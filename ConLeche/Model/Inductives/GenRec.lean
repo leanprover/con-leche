@@ -33,7 +33,6 @@ the kit's recursor over the recursor type's value telescope, `recTele`).  So:
 
 namespace ConLeche.Model
 open ConLeche.Sem ConLeche.SetModel SetTheory
-open ConLeche.SetTheory (GraphRecKit tagged)
 open ConLeche.SetTheory.Tower (TeleS FitsS TeleEq)
 open ConLeche (Env Expr Name Level ConstantInfo ConstantVal RecRule ρ₀ σ₀)
 
@@ -157,9 +156,9 @@ theorem recLeaf_iota_rule {ℓ K : Nat} {nT : Nat → Nat}
     (D : RecFam V ℓ K (Nat × Nat × List V) nT) {c j : Nat} (hc : c < K)
     {xs is fs : List V} {x Rv : V} (hx : xs.length = D.rP c)
     (hfit : FitsS (D.T c) (xs ++ is ++ [x]))
-    (hdec : (D.kit xs).Dec (tagged c (D.tupOf c is) x) (c, j, fs))
+    (hdec : (D.kit xs).Dec (c, D.tupOf c is, x) (c, j, fs))
     (hrhs : appList Rv (xs ++ fs) =
-      (D.kit xs).st (c, j, fs) (graph (fun v => (D.kit xs).recAt v) ((D.kit xs).pred (c, j, fs)))) :
+      (D.kit xs).foldStep (c, j, fs)) :
     appList (D.leaf c) (xs ++ is ++ [x]) = appList Rv (xs ++ fs) := by
   rw [D.leaf_iota hc hx hfit hdec, hrhs]
 

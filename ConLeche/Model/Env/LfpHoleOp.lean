@@ -2,7 +2,6 @@ module
 
 public import ConLeche.Model.Env.BlockLfpTup
 import ConLeche.SetModel.Truth
-import ConLeche.SetModel.TaggedSum
 
 public section
 

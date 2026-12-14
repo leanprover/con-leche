@@ -5,7 +5,6 @@ public import ConLeche.Model.Inductives.GenNodeFamFit
 import ConLeche.Model.Inductives.GenSplitRun
 import ConLeche.Model.Inductives.GenSplit
 import ConLeche.Model.Inductives.GenRecPreRun
-import ConLeche.Model.Inductives.BlockRecs
 import ConLeche.Model.Inductives.GenWalkSynRun
 import ConLeche.Verify.Inductives.GenRecScoped
 import ConLeche.Verify.Inductives.GenNodeFacts
@@ -15,7 +14,6 @@ import ConLeche.Model.Inductives.BlockInstall
 import ConLeche.Model.Inductives.BlockOff
 import ConLeche.Model.Inductives.GenOutLive
 import ConLeche.Verify.Inductives.NestNfScope
-import ConLeche.Semantics.Inductives.BlockConsFind
 import ConLeche.Model.Inductives.NodeTrueVal
 
 public section
@@ -36,63 +34,6 @@ variable {env env₁ : Env} {block : List ConstantInfo} {p p₁ : BlockShape} {i
   {sortsss : List (List (List Level))} {kinds : List (List (List NestFieldKind))}
   {nfs : List (List Expr)} {pos : NestState} {isorts : List (List Level)} {nb : Bool}
   {out : List (ConstantVal × TargetMajor × List Expr)}
-
-/-- **The model-free reading of the container fields at an outside callee, from the run**
-(`genWalkSynOutS_of` at the run's facts, as `genWalkSynS_run`). -/
-theorem genWalkSynOutS_run (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
-    (hN : NatFacts env)
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
-    (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps)
-    (hClps : ∀ c ∈ p.allCtors, c.1.levelParams = p.lps)
-    (hresM : ∀ ms ∈ p.members, ConLeche.reservedBasisNames.contains ms.cvT.name = false)
-    (hnd : p.memberNames.Nodup)
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
-    (hPos : ConLeche.PositivityRun (pureOps .verified) env₁ env₁.find? p₁ kinds nfs pos)
-    (mC : EnvModel V (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁))
-    (R : GenRecRun .verified (mkFEnv env₁) env₁
-      (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁ nb pos block out) :
-    GenWalkSynOut R env₁ p₁ kinds := by
-  obtain ⟨-, -, -, -, -, he⟩ := blockInds_keeps hInd
-  obtain ⟨m₁, -, -, -, -, -⟩ := blockFormers_dummy m hoff hcov hInd hAt hresM hnd
-  have hSF := m₁.storedFacts (natFacts_formers hN hInd hAt hresM)
-  have hrun := rootRunS_of m₁.wf hInd hAt hlps hClps hCtors hPos
-  have hmem : ∀ ms ∈ p₁.members, ∃ c, c < p₁.k ∧ blkMem p₁ c = ms := by
-    intro ms hms
-    obtain ⟨c, hc, rfl⟩ := List.getElem_of_mem hms
-    exact ⟨c, hc, Option.some.inj ((blkMem_getElem? hc).symm.trans (List.getElem?_eq_getElem hc))⟩
-  have henv₁ : ∀ n, (env.find? n).isSome = true → (env₁.find? n).isSome = true := by
-    intro n hn
-    rw [he, ConLeche.Semantics.consBlockInds_find?_of_ne fun cv hcv hcn => ?_]
-    · exact hn
-    obtain ⟨ms, hms, rfl⟩ := List.mem_map.mp hcv
-    have hfr := ConLeche.Semantics.checkBlockInds_fresh hInd ms.cvT (List.mem_map_of_mem hms)
-    rw [(hAt ms hms).name, hcn] at hfr
-    rw [hfr] at hn; exact nomatch hn
-  have hTres : ∀ ms ∈ p₁.members, ms.cvT.type.constsResolve env₁ = true := by
-    intro ms hms
-    obtain ⟨c, hc, rfl⟩ := hmem ms hms
-    exact Expr.constsResolve_of_find henv₁ (blockFormer_facts hInd hAt hlps hc).1
-  have hCres : ∀ c, c < p₁.k → ∀ j, j < (blkMem p₁ c).ctors.length →
-      (blkCtor p₁ c j).1.type.constsResolve env₁ = true := fun c hc j hj =>
-    (ConLeche.checkConstantVal_typeWF (ctorRun_at hCtors hc hj).1).2.2.1
-  have hMc : ∀ ms ∈ p₁.members, ms.cvT.type.hasFvar = false := fun ms hms => by
-    obtain ⟨c, hc, rfl⟩ := hmem ms hms
-    exact (blockFormer_facts hInd hAt hlps hc).2.1
-  have hT : ∀ cv ∈ p₁.formers, ConLeche.ScB 0 cv.type := fun cv hcv => by
-    obtain ⟨ms, hms, rfl⟩ := List.mem_map.mp hcv
-    obtain ⟨c, hc, rfl⟩ := hmem ms hms
-    exact ConLeche.ScB.of_closed (blockFormer_facts hInd hAt hlps hc).2.1
-      (blockFormer_facts hInd hAt hlps hc).2.2.1 0
-  have hct : ∀ ctorList ∈ p₁.memberCtors, ∀ c ∈ ctorList, ConLeche.ScB 0 c.1.type :=
-    fun ctorList hL ct hct => by
-      obtain ⟨c, j, hc, hj, rfl⟩ := memberCtors_blkCtor hL hct
-      have h := ConLeche.checkConstantVal_typeWF (ctorRun_at hCtors hc hj).1
-      exact ConLeche.ScB.of_closed h.1 h.2.2.2 0
-  have hTbl := ConLeche.genRun_tbl_scoped R m₁.wf mC.wf hMc hT hct
-    (ConLeche.checkBlockPositivity_nfScoped m₁.wf hMc hT hct hPos)
-  exact genWalkSynOutS_of hSF hrun hTres hCres R
-    (blockGenScoped m₁.wf mC.wf hInd hAt hlps hCtors hPos R) hTbl
 
 /-- **THE CONTAINER ARM AT NODE `0` AT THE RUN** (`genNodeLandRootOutS_of` at the walk's
 container fields `genWalkDomOutS_of`), at the owner map of parent pointers. -/

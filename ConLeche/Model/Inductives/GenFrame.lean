@@ -10,7 +10,7 @@ import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.BinderLoop
 import ConLeche.Verify.ExceptBind
 import ConLeche.Verify.IndFrame
-import ConLeche.Model.Inductives.NestPosOut
+public import ConLeche.Model.Inductives.PosOcc
 public import ConLeche.Model.Inductives.GenSplit
 import ConLeche.Verify.Inductives.NestCallSyn
 
@@ -54,71 +54,6 @@ variable {V : Type w} [SetTheory V]
 section Erase
 
 variable {M : Name → List Nat → V} {φ : Name → Nat}
-
-/-- **`eval` reads no annotation.** -/
-theorem eval_erasedEq (σ : Nat → V) :
-    ∀ {a b : Expr}, Expr.ErasedEq a b → ∀ ρ : BVarIdx → V, eval M φ σ ρ a = eval M φ σ ρ b := by
-  intro a
-  induction a with
-  | bvar i => intro b h ρ; cases b <;> simp_all [Expr.ErasedEq]
-  | fvar i ty => intro b h ρ; cases b <;> simp_all [Expr.ErasedEq]
-  | sort u => intro b h ρ; cases b <;> simp_all [Expr.ErasedEq]
-  | const n us => intro b h ρ; cases b <;> simp_all [Expr.ErasedEq]
-  | lit l => intro b h ρ; cases b <;> simp_all [Expr.ErasedEq]
-  | app f a ihf iha =>
-    intro b h ρ; cases b <;> simp only [Expr.ErasedEq] at h
-    simp only [eval_app, ihf h.1 ρ, iha h.2 ρ]
-  | lam ty bd iht ihb =>
-    intro b h ρ; cases b <;> simp only [Expr.ErasedEq] at h
-    simp only [eval_lam, iht h.1 ρ]
-    congr 1; funext x; exact ihb h.2 _
-  | forallE ty bd iht ihb =>
-    intro b h ρ; cases b <;> simp only [Expr.ErasedEq] at h
-    simp only [eval_forallE, iht h.1 ρ]
-    congr 1; funext x; exact ihb h.2 _
-  | letE ty v bd iht ihv ihb =>
-    intro b h ρ; cases b <;> simp only [Expr.ErasedEq] at h
-    simp only [eval_letE, ihv h.2.1 ρ]
-    exact ihb h.2.2 _
-  | proj s i e ihe =>
-    intro b h ρ; cases b <;> simp only [Expr.ErasedEq] at h
-    obtain ⟨rfl, rfl, h⟩ := h
-    simp only [eval_proj, ihe h ρ]
-
-/-- **The invariant reads no annotation.** -/
-theorem WD_erasedEq (σ : Nat → V) :
-    ∀ {a b : Expr}, Expr.ErasedEq a b → ∀ ρ : BVarIdx → V,
-      (WellDenoted M φ σ ρ a ↔ WellDenoted M φ σ ρ b) := by
-  intro a
-  induction a with
-  | bvar i => intro b h ρ; cases b <;> simp_all [Expr.ErasedEq]
-  | fvar i ty => intro b h ρ; cases b <;> simp_all [Expr.ErasedEq]
-  | sort u => intro b h ρ; cases b <;> simp_all [Expr.ErasedEq]
-  | const n us => intro b h ρ; cases b <;> simp_all [Expr.ErasedEq]
-  | lit l => intro b h ρ; cases b <;> simp_all [Expr.ErasedEq]
-  | app f a ihf iha =>
-    intro b h ρ; cases b <;> simp only [Expr.ErasedEq] at h
-    rw [WD_app, WD_app, ihf h.1 ρ, iha h.2 ρ, eval_erasedEq σ h.1 ρ, eval_erasedEq σ h.2 ρ]
-  | lam ty bd iht ihb =>
-    intro b h ρ; cases b <;> simp only [Expr.ErasedEq] at h
-    rw [WD_lam, WD_lam, iht h.1 ρ, eval_erasedEq σ h.1 ρ]
-    exact and_congr Iff.rfl (and_congr Iff.rfl
-      (forall_congr' fun x => imp_congr Iff.rfl (ihb h.2 _)))
-  | forallE ty bd iht ihb =>
-    intro b h ρ; cases b <;> simp only [Expr.ErasedEq] at h
-    rw [WD_forallE, WD_forallE, iht h.1 ρ, eval_erasedEq σ h.1 ρ]
-    refine and_congr Iff.rfl (and_congr Iff.rfl (and_congr
-      (forall_congr' fun x => imp_congr Iff.rfl (ihb h.2 _))
-      (forall_congr' fun x => imp_congr Iff.rfl ?_)))
-    rw [eval_erasedEq σ h.2 _]
-  | letE ty v bd iht ihv ihb =>
-    intro b h ρ; cases b <;> simp only [Expr.ErasedEq] at h
-    rw [WD_letE, WD_letE, ihv h.2.1 ρ, eval_erasedEq σ h.2.1 ρ]
-    exact and_congr Iff.rfl (ihb h.2.2 _)
-  | proj s i e ihe =>
-    intro b h ρ; cases b <;> simp only [Expr.ErasedEq] at h
-    obtain ⟨rfl, rfl, h⟩ := h
-    rw [WD_proj, WD_proj, ihe h ρ, eval_erasedEq σ h ρ]
 
 theorem WDTy_erasedEq (σ : Nat → V) {a b : Expr} (h : Expr.ErasedEq a b) (ρ : BVarIdx → V) :
     WellDenotedTy M φ σ ρ a ↔ WellDenotedTy M φ σ ρ b := by
@@ -264,17 +199,6 @@ theorem sortRowAt {env : Env} (hwf : ConLeche.EnvWF env) {M : Name → List Nat 
   exact ⟨hwd, IsTy_of_mem_univ hm⟩
 
 /-! ## 4. Helpers -/
-
-omit [SetTheory V] in
-/-- Below the length of a prefix, setting the prefix or the whole list agrees (any base). -/
-theorem setFs_take_agree_at {σ : Nat → V} {i : Nat} {xs : List V} {k l : Nat} (hl : l < i + k) :
-    setFs σ i (xs.take k) l = setFs σ i xs l := by
-  have h : setFs σ i xs l = setFs σ i (xs.take k ++ xs.drop k) l := by
-    rw [List.take_append_drop]
-  rw [h, setFs_append]
-  by_cases hk : k ≤ xs.length
-  · rw [setFs_lt (xs.drop k) (by simp; omega)]
-  · rw [List.drop_eq_nil_of_le (by omega), setFs_nil]
 
 omit [SetTheory V] in
 theorem getD_append_left' {α : Type} {as bs : List α} {i : Nat} (d : α) (h : i < as.length) :
@@ -491,55 +415,17 @@ theorem genIhTy_graded {env : Env} (hwf : ConLeche.EnvWF env) {M : Name → List
   -- the stored type's grading along the prefix
   have hokT := closeOk_classGenRecTy hg hmaj hmot0
   have hWo := wdOpen_of_WDTy_closeTelescope (M := M) (φ := φ) ρ₀ _ _ σ₀ 0 hokT (hTE' ▸ hWT)
-  have hpreWD : ∀ j, j < g.pre.length →
-      WellDenotedTy M φ (setFs σ₀ 0 (xs ++ fs)) ρ₀ (g.pre.getD j default) := by
-    intro j hj
-    have hfit : FitsS (openTele M φ ρ₀ σ₀ 0 ((g.pre ++ ifs.map g.binder ++ [maj]).take j))
-        (xs.take j) := by
-      rw [List.append_assoc, List.take_append_of_le_length (by omega)]
-      exact FitsS_openTele_take ρ₀ hxs j
-    have h := wdOpen_dom_at hWo (by simp; omega) hfit
-    rw [List.append_assoc, getD_append_left' _ hj] at h
-    have hsj := hpreS j _ (List.getElem?_eq_getElem hj)
-    rw [← getD_of_lt default hj] at hsj
-    refine ⟨(WD_congr_σ (d := j) (fun l' hl' => ?_) ρ₀ hsj.1.fvarsBelow).mp h.1, ?_⟩
-    · rw [setFs_take_agree hl', setFs_append xs fs, setFs_lt fs (show l' < 0 + xs.length by omega)]
-    · rw [← eval_congr_σ (d := j) (fun l' hl' => ?_) ρ₀ hsj.1.fvarsBelow]
-      · exact h.2
-      · rw [setFs_take_agree hl', setFs_append xs fs, setFs_lt fs (show l' < 0 + xs.length by omega)]
+  rw [List.append_assoc, wdOpen_append] at hWo
   have hagx : ∀ l', l' < g.pre.length → setFs σ₀ 0 (xs ++ fs) l' = setFs σ₀ 0 xs l' := by
     intro l' hl'
     rw [setFs_append, setFs_lt _ (by omega)]
   -- the minor domain's grading, then its fields'
   have hTmWD : WellDenotedTy M φ (setFs σ₀ 0 xs) ρ₀ Tm := by
-    have h := hpreWD _ hkpre
-    rw [List.getD_eq_getElem?_getD, hpreT, Option.getD_some] at h
-    refine ⟨(WD_congr_σ (d := g.pre.length) (fun l' hl' => hagx l' hl') ρ₀
-      (Expr.fvarsBelow_mono (by omega) hTs.1.fvarsBelow)).mp h.1, ?_⟩
-    rw [← eval_congr_σ (d := g.pre.length) (fun l' hl' => hagx l' hl') ρ₀
-      (Expr.fvarsBelow_mono (by omega) hTs.1.fvarsBelow)]
-    exact h.2
+    have h := (wdOpen_prefix hWo hxs hpreS hkpre).2
+    rwa [List.getD_eq_getElem?_getD, hpreT, Option.getD_some] at h
   have hWm := wdOpen_of_WDTy_closeTelescope (M := M) (φ := φ) ρ₀ _ _ (setFs σ₀ 0 xs)
     g.pre.length hokm (hTE ▸ hTmWD)
-  have hfldWD : ∀ i, i < x.nF →
-      WellDenotedTy M φ (setFs σ₀ 0 (xs ++ fs)) ρ₀ ((fvs.map g.binder).getD i default) := by
-    intro i hi
-    have hfit : FitsS (openTele M φ ρ₀ (setFs σ₀ 0 xs) g.pre.length
-        ((fvs.map g.binder ++ ihs).take i)) (fs.take i) := by
-      rw [List.take_append_of_le_length (by simp; omega)]
-      exact FitsS_openTele_take ρ₀ hfs' i
-    have h := wdOpen_dom_at hWm (by simp; omega) hfit
-    rw [getD_append_left' _ (by simp; omega)] at h
-    have hsi := ScB.openPis_binders (fun _ => rfl) hop htyD' i _
-      (List.getElem?_eq_getElem (show i < (fvs.map g.binder).length by simp; omega))
-    rw [← getD_of_lt default] at hsi
-    have hag : ∀ l', l' < g.pre.length + i →
-        setFs (setFs σ₀ 0 xs) g.pre.length (fs.take i) l' = setFs σ₀ 0 (xs ++ fs) l' := by
-      intro l' hl'
-      rw [setFs_take_agree_at hl', hσ]
-    refine ⟨(WD_congr_σ hag ρ₀ hsi.1.fvarsBelow).mp h.1, ?_⟩
-    rw [← eval_congr_σ hag ρ₀ hsi.1.fvarsBelow]
-    exact h.2
+  rw [wdOpen_append] at hWm
   -- the leaves placed
   have hσok : FvarsOk M φ (setFs σ₀ 0 (xs ++ fs))
       (ys.getD (x.nF + l) default).fvarTypeD := by
@@ -548,38 +434,15 @@ theorem genIhTy_graded {env : Env} (hwf : ConLeche.EnvWF env) {M : Name → List
     · have hjp : j < g.pre.length := by omega
       have hE := hdomO j hjp
       rw [WDTy_erasedEq _ hE, eval_erasedEq _ hE]
-      refine ⟨?_, hpreWD j hjp⟩
-      have hmem := FitsS_openTele_mem ρ₀ g.pre (fun k b hb => by
-        simpa using (hpreS k b hb).1.fvarsBelow) hxs j (xs.getD j empty) (g.pre.getD j default)
-        (by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega)]; rfl)
-        (by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hjp]; rfl)
-      have hsj := hpreS j _ (List.getElem?_eq_getElem hjp)
-      rw [← getD_of_lt default hjp] at hsj
-      have hv : setFs σ₀ 0 (xs ++ fs) j = xs.getD j empty := by
-        have := setFs_at (xs ++ fs) (σ := σ₀) (i := 0) (k := j) (by simp; omega)
-        rw [Nat.zero_add] at this
-        rw [this, List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
-          List.getElem?_append_left (by omega)]
-      rw [hv, eval_congr_σ (d := g.pre.length) (fun l' hl' => hagx l' hl') ρ₀
-        (Expr.fvarsBelow_mono (by omega) hsj.1.fvarsBelow)]
-      exact hmem
+      simpa using wdOpen_fvar hWo hxs (by simpa using hpreS)
+        (τ := setFs σ₀ 0 (xs ++ fs)) (by simpa using hagx) hjp
     · have hiy : i < ys.length := by rw [hysl]; simp; omega
       have hE := hdomY i hiy
       rw [getD_append_left' _ (by simp; omega)] at hE
       rw [WDTy_erasedEq _ hE, eval_erasedEq _ hE]
-      refine ⟨?_, hfldWD i hi⟩
-      have hmem := FitsS_openTele_mem ρ₀ (fvs.map g.binder) (fun k b hb =>
-        (ScB.openPis_binders (fun _ => rfl) hop htyD' k b hb).1.fvarsBelow) hfs' i
-        (fs.getD i empty) ((fvs.map g.binder).getD i default)
-        (by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega)]; rfl)
-        (by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simp; omega)]; rfl)
-      have hv : setFs σ₀ 0 (xs ++ fs) (g.pre.length + i) = fs.getD i empty := by
-        have := setFs_at (xs ++ fs) (σ := σ₀) (i := 0) (k := g.pre.length + i) (by simp; omega)
-        rw [Nat.zero_add] at this
-        rw [this, List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
-          List.getElem?_append_right (by omega), hxl, Nat.add_sub_cancel_left]
-      rw [hv, ← hσ]
-      exact hmem
+      rw [← hσ]
+      exact wdOpen_fvar hWm hfs' (ScB.openPis_binders (fun _ => rfl) hop htyD')
+        (fun _ _ => rfl) (by simp; omega)
   -- the claims
   have hFr : Frame (g.pre.length + (x.nF + l)) (ys.getD (x.nF + l) default).fvarTypeD := by
     refine ⟨hHS.1, hHS.2, fun lf hlf => ?_⟩
@@ -721,29 +584,5 @@ theorem genCallTy_fit {env : Env} (hwf : ConLeche.EnvWF env) {M : Name → List 
   refine ⟨?_, hsp, hne⟩
   rw [List.length_map]
   exact R.idxLen qq (List.mem_of_getElem? hqq) fvs ws bs idx res hop hws hparts
-
-/-- **F7's `callTy` from the stored type's inference** (`genCallTy_fit` at a decoding fit:
-`hdecl`, F4's `decInv_of_declared`). -/
-theorem genCallTy_of {env : Env} (hwf : ConLeche.EnvWF env) {M : Name → List Nat → V}
-    {φ : Name → Nat} (hW : WhnfClaim env M φ) (hI : InferClaim env M φ)
-    {g : ClassGen} (hg : ClassGenScoped g) {rd : ClassRead} {K : Nat} {c0 : Nat} {T S : Expr}
-    (hT : classGenRecTy g c0 = some T)
-    (hmot0 : g.nP + (ConLeche.ClassRead.motiveSlot ⟨g.slots, []⟩ c0).getD 0 < g.pre.length)
-    (hinf : inferTypeCore .verified false env 0 T = .ok S) (hTf : T.hasFvar = false)
-    (hWT : WellDenotedTy M φ σ₀ ρ₀ T)
-    {C : TgtCls V} (hrun : ∀ c, c < K → ∀ j, j < C.nCt c → GenRuleRun g rd K c j)
-    (hdecl : ∀ xs : List V, FitsS (openTele M φ ρ₀ σ₀ 0 g.pre) xs →
-      ∀ c, c < K → ∀ j, j < C.nCt c → ∀ (i : V) (fs : List V), i ∈ˢ C.Is xs c →
-      C.fit xs c i j fs →
-      FitsS (evalTele M φ (setFs σ₀ 0 xs) (genCtorAt g rd c j).nF ρ₀ (genCtorAt g rd c j).tyD) fs) :
-    ∀ xs : List V, FitsS (openTele M φ ρ₀ σ₀ 0 g.pre) xs →
-    ∀ c, c < K → ∀ j, j < C.nCt c → ∀ (i : V) (fs : List V), i ∈ˢ C.Is xs c →
-    C.fit xs c i j fs → ∀ q ∈ genIhd M φ g rd xs c j fs, q.t < K ∧ ∀ bs, FitsS q.tele bs →
-      (q.is bs).length = (genCi g rd q.t).nIdx ∧
-      SpineOk (xs.getD (genMotPos g (genClsOf rd q.t)) empty) (q.is bs ++ [q.x bs]) ∧
-      appList (xs.getD (genMotPos g (genClsOf rd q.t)) empty) (q.is bs ++ [q.x bs]) ≠ pt :=
-  fun xs hxs c hc j hj i fs hi hf =>
-    genCallTy_fit hwf hW hI hg hT hmot0 hinf hTf hWT (hrun c hc j hj) xs hxs fs
-      (hdecl xs hxs c hc j hj i fs hi hf)
 
 end ConLeche.Model

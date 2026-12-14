@@ -312,25 +312,10 @@ theorem genMinor_ctorFit {env : Env} (m : EnvModel V env) (hoff : OffBase env m.
     · exact ⟨j, hlt, rfl⟩
     · omega
   refine ⟨ci, hci, hcil, fun xs hxs => ?_⟩
-  have hxl : xs.length = g.pre.length := FitsS.length_eq (T := openTele m.M φ ρ₀ σ₀ 0 g.pre) hxs
   -- the stored type's grading along the prefix
   have hokT := closeOk_classGenRecTy hg hmaj hmot0
   have hWo := wdOpen_of_WDTy_closeTelescope (M := m.M) (φ := φ) ρ₀ _ _ σ₀ 0 hokT (hTE' ▸ hWT)
-  have hpreWD : ∀ j, j < g.pre.length →
-      WellDenotedTy m.M φ (setFs σ₀ 0 xs) ρ₀ (g.pre.getD j default) := by
-    intro j hj
-    have hfit : FitsS (openTele m.M φ ρ₀ σ₀ 0 ((g.pre ++ ifs.map g.binder ++ [maj]).take j))
-        (xs.take j) := by
-      rw [List.append_assoc, List.take_append_of_le_length (by omega)]
-      exact FitsS_openTele_take ρ₀ hxs j
-    have h := wdOpen_dom_at hWo (by simp; omega) hfit
-    rw [List.append_assoc, getD_append_left' _ hj] at h
-    have hsj := hpreS j _ (List.getElem?_eq_getElem hj)
-    rw [← getD_of_lt default hj] at hsj
-    refine ⟨(WD_congr_σ (d := j) (fun l' hl' => setFs_take_agree hl') ρ₀ hsj.1.fvarsBelow).mp h.1,
-      ?_⟩
-    rw [← eval_congr_σ (d := j) (fun l' hl' => setFs_take_agree hl') ρ₀ hsj.1.fvarsBelow]
-    exact h.2
+  rw [List.append_assoc, wdOpen_append] at hWo
   have hσok : FvarsOk m.M φ (setFs σ₀ 0 xs)
       (Expr.mkAppN (.const x.cv.name (g.cls.getD cls default).lvls) ds') := by
     intro lf hlf
@@ -338,15 +323,7 @@ theorem genMinor_ctorFit {env : Env} (m : EnvModel V env) (hoff : OffBase env m.
     have hjp : j < g.pre.length := by omega
     have hE := hdomO j hjp
     rw [WDTy_erasedEq _ hE, eval_erasedEq _ hE]
-    refine ⟨?_, hpreWD j hjp⟩
-    have hmem := FitsS_openTele_mem ρ₀ g.pre (fun k b hb => by
-      simpa using (hpreS k b hb).1.fvarsBelow) hxs j (xs.getD j empty) (g.pre.getD j default)
-      (by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega)]; rfl)
-      (by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hjp]; rfl)
-    have hv : setFs σ₀ 0 xs j = xs.getD j empty := by
-      have := setFs_at xs (σ := σ₀) (i := 0) (k := j) (by omega)
-      rwa [Nat.zero_add] at this
-    rw [hv]; exact hmem
+    exact wdOpen_prefix hWo hxs hpreS hjp
   -- the fit
   have hsp' : ((ci.toConstantVal.type.instantiateLevelParams ci.toConstantVal.levelParams
       (g.cls.getD cls default).lvls).stripPis ds'.length).isSome = true := by

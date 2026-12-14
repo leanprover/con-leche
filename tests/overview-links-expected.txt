@@ -430,40 +430,36 @@
    104    /-- every recorded block's lfp clause and records -/
    105    lfp_ok : ∀ D ∈ lfpBlocks, LfpOk env M D
 
-== ConLeche/Model/Claims.lean#L33-L65
-    33  /-- Head normalisation, conditional on the point. -/
-    34  @[expose] def WhnfCoreClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
-    35    ∀ {d : Nat} {e e' : Expr}, whnfCore .verified false env d e = .ok e' → Frame d e →
-    36      ∀ σ : Nat → V, FvarsOk M φ σ e → WellDenoted M φ σ ρ₀ e → eval M φ σ ρ₀ e ≠ pt →
-    37        WellDenoted M φ σ ρ₀ e' ∧ eval M φ σ ρ₀ e = eval M φ σ ρ₀ e'
-    38  
-    39  /-- The reduction loop, conditional on the point. -/
-    40  @[expose] def WhnfClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
-    41    ∀ {d : Nat} {e e' : Expr}, whnf .verified false env d e = .ok e' → Frame d e →
-    42      ∀ σ : Nat → V, FvarsOk M φ σ e → WellDenoted M φ σ ρ₀ e → eval M φ σ ρ₀ e ≠ pt →
-    43        WellDenoted M φ σ ρ₀ e' ∧ eval M φ σ ρ₀ e = eval M φ σ ρ₀ e'
-    44  
-    45  /-- Definitional equality, conditional on the point. -/
-    46  @[expose] def DefEqClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
-    47    ∀ {d : Nat} {a b : Expr}, ConLeche.isDefEqCore .verified false env d a b = .ok true →
-    48      Frame d a → Frame d b →
-    49      ∀ σ : Nat → V, FvarsOk M φ σ a → FvarsOk M φ σ b →
-    50        WellDenoted M φ σ ρ₀ a → WellDenoted M φ σ ρ₀ b →
-    51        eval M φ σ ρ₀ a ≠ pt → eval M φ σ ρ₀ b ≠ pt → eval M φ σ ρ₀ a = eval M φ σ ρ₀ b
-    52  
-    53  /-- Inference, establishment: the subject's grading is a conclusion. -/
-    54  @[expose] def InferClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
-    55    ∀ {d : Nat} {e t : Expr}, inferTypeCore .verified false env d e = .ok t → Frame d e →
-    56      ∀ σ : Nat → V, FvarsOk M φ σ e →
-    57        WellDenoted M φ σ ρ₀ e ∧ WellDenotedTy M φ σ ρ₀ t ∧ eval M φ σ ρ₀ e ∈ˢ eval M φ σ ρ₀ t
-    58  
-    59  /-- **The io inference family, premise form**: the io lane consumes the subject's grading
-    60  instead of establishing it. -/
-    61  @[expose] def InferClaimIO (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
-    62    ∀ {d : Nat} {e t : Expr}, inferTypeIO .verified false env d e = .ok t → Frame d e →
-    63      ∀ σ : Nat → V, FvarsOk M φ σ e → WellDenoted M φ σ ρ₀ e →
-    64        IORel M φ σ ρ₀ t (eval M φ σ ρ₀ e)
-    65  
+== ConLeche/Model/Claims.lean#L34-L62
+    34  /-- Head normalisation, conditional on the point. -/
+    35  @[expose] def WhnfCoreClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+    36    ∀ {d : Nat} {e e' : Expr}, whnfCore .verified false env d e = .ok e' → Frame d e →
+    37      ∀ σ : Nat → V, FvarsOk M φ σ e → WellDenoted M φ σ ρ₀ e → eval M φ σ ρ₀ e ≠ pt →
+    38        WellDenoted M φ σ ρ₀ e' ∧ eval M φ σ ρ₀ e = eval M φ σ ρ₀ e'
+    39  
+    40  /-- The reduction loop, conditional on the point. -/
+    41  @[expose] def WhnfClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+    42    ∀ {d : Nat} {e e' : Expr}, whnf .verified false env d e = .ok e' → Frame d e →
+    43      ∀ σ : Nat → V, FvarsOk M φ σ e → WellDenoted M φ σ ρ₀ e → eval M φ σ ρ₀ e ≠ pt →
+    44        WellDenoted M φ σ ρ₀ e' ∧ eval M φ σ ρ₀ e = eval M φ σ ρ₀ e'
+    45  
+    46  /-- Definitional equality, conditional on the point. -/
+    47  @[expose] def DefEqClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+    48    ∀ {d : Nat} {a b : Expr}, ConLeche.isDefEqCore .verified false env d a b = .ok true →
+    49      Rules.DefEqSem M φ d a b
+    50  
+    51  /-- Inference, establishment: the subject's grading is a conclusion. -/
+    52  @[expose] def InferClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+    53    ∀ {d : Nat} {e t : Expr}, inferTypeCore .verified false env d e = .ok t → Frame d e →
+    54      ∀ σ : Nat → V, FvarsOk M φ σ e →
+    55        WellDenoted M φ σ ρ₀ e ∧ WellDenotedTy M φ σ ρ₀ t ∧ eval M φ σ ρ₀ e ∈ˢ eval M φ σ ρ₀ t
+    56  
+    57  /-- **The io inference family, premise form**: the io lane consumes the subject's grading
+    58  instead of establishing it. -/
+    59  @[expose] def InferClaimIO (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+    60    ∀ {d : Nat} {e t : Expr}, inferTypeIO .verified false env d e = .ok t → Frame d e →
+    61      ∀ σ : Nat → V, FvarsOk M φ σ e → WellDenoted M φ σ ρ₀ e →
+    62        IORel M φ σ ρ₀ t (eval M φ σ ρ₀ e)
 
 == ConLeche/Model/Rules/IORel.lean#L53-L79
     53  
@@ -592,58 +588,57 @@
 == ConLeche/SetModel/Access.lean#L224
    224  theorem closed_of_acc (hw : w ≠ 0) (hA : A ∈ˢ (tg w : V)) (hmaps : MapsTuple w k Is Φ)
 
-== ConLeche/SetModel/GraphRec.lean#L52-L91
-    52  inductive Eval : V → V → Prop
-    53    | step {u : V} {d : R} {f : V → V} :
-    54      u ∈ˢ U → K.Dec u d → (∀ j, j ∈ˢ K.pred d → Eval j (f j)) →
-    55      Eval u (K.st d (graph f (K.pred d)))
+== ConLeche/SetModel/GraphRec.lean#L49-L87
+    49  inductive Eval : ι → V → Prop
+    50    | step {u : ι} {d : R} {f : K.Pos d → V} :
+    51      U u → K.Dec u d → (∀ p, Eval (K.child d p) (f p)) → Eval u (K.st d f)
+    52  
+    53  theorem Eval.mem (s : K.Sound) {u : ι} {v : V} (h : K.Eval u v) : v ∈ˢ K.B u := by
+    54    induction h with
+    55    | step hu hd _ ih => exact s.hst _ hu _ hd _ ih
     56  
-    57  theorem Eval.mem (s : K.Sound) {u v : V} (h : K.Eval u v) : v ∈ˢ K.B u := by
-    58    induction h with
-    59    | step hu hd _ ih =>
-    60      apply s.hst _ hu _ hd
-    61      intro j hj
-    62      rw [app_graph hj]
-    63      exact ih j hj
-    64  
-    65  theorem Eval.unique (s : K.Sound) {u v w : V} (h : K.Eval u v) (h' : K.Eval u w) : v = w := by
-    66    induction h generalizing w with
-    67    | @step u d f hu hd hf ih =>
-    68      cases h' with
-    69      | @step _ e g _ he hg =>
-    70        rcases s.huniq u hu d e hd he with rfl | hs
-    71        · exact congrArg (K.st d) (graph_congr fun j hj => ih j hj (hg j hj))
-    72        · exact hs _ _ (Eval.mem K s (.step hu hd hf)) (Eval.mem K s (.step hu he hg))
-    73  
-    74  noncomputable def recAt (u : V) : V :=
-    75    open Classical in
-    76    if h : ∃ v, K.Eval u v then h.choose else pt
+    57  theorem Eval.unique (s : K.Sound) {u : ι} {v w : V} (h : K.Eval u v) (h' : K.Eval u w) : v = w := by
+    58    induction h generalizing w with
+    59    | @step u d f hu hd hf ih =>
+    60      cases h' with
+    61      | @step _ e g _ he hg =>
+    62        rcases s.huniq u hu d e hd he with rfl | hs
+    63        · exact congrArg (K.st d) (funext fun p => ih p (hg p))
+    64        · exact hs _ _ (Eval.mem K s (.step hu hd hf)) (Eval.mem K s (.step hu he hg))
+    65  
+    66  noncomputable def recAt (u : ι) : V :=
+    67    open Classical in
+    68    if h : ∃ v, K.Eval u v then h.choose else pt
+    69  
+    70  theorem eval_recAt (s : K.Sound) : ∀ u, U u → K.Eval u (K.recAt u) := by
+    71    refine s.ind (fun u => K.Eval u (K.recAt u)) ?_
+    72    intro u hu ⟨d, hd, ih⟩
+    73    have h : ∃ v, K.Eval u v :=
+    74      ⟨_, .step (f := fun p => K.recAt (K.child d p)) hu hd fun p => ih p (s.closed u hu d hd p)⟩
+    75    rw [recAt, dite_eq_left h]
+    76    exact h.choose_spec
     77  
-    78  theorem eval_recAt (s : K.Sound) : ∀ u, u ∈ˢ U → K.Eval u (K.recAt u) := by
-    79    refine s.ind (fun u => K.Eval u (K.recAt u)) ?_
-    80    intro u hu ⟨d, hd, ih⟩
-    81    have h : ∃ v, K.Eval u v := ⟨_, .step (f := K.recAt) hu hd ih⟩
-    82    rw [recAt, dite_eq_left h]
-    83    exact h.choose_spec
-    84  
-    85  theorem rec_mem_B (s : K.Sound) {u : V} (hu : u ∈ˢ U) : K.recAt u ∈ˢ K.B u :=
-    86    Eval.mem K s (K.eval_recAt s u hu)
-    87  
-    88  theorem rec_eq (s : K.Sound) {u : V} {d : R} (hu : u ∈ˢ U) (hd : K.Dec u d) :
-    89      K.recAt u = K.st d (graph K.recAt (K.pred d)) :=
-    90    Eval.unique K s (K.eval_recAt s u hu)
-    91      (.step hu hd fun j hj => K.eval_recAt s j (s.hpred u hu d hd j hj))
+    78  theorem rec_mem_B (s : K.Sound) {u : ι} (hu : U u) : K.recAt u ∈ˢ K.B u :=
+    79    Eval.mem K s (K.eval_recAt s u hu)
+    80  
+    81  noncomputable def foldStep (d : R) : V :=
+    82    K.st d fun p => K.recAt (K.child d p)
+    83  
+    84  theorem rec_eq (s : K.Sound) {u : ι} {d : R} (hu : U u) (hd : K.Dec u d) :
+    85      K.recAt u = K.foldStep d :=
+    86    Eval.unique K s (K.eval_recAt s u hu)
+    87      (.step hu hd fun p => K.eval_recAt s _ (s.closed u hu d hd p))
 
-== ConLeche/Model/Inductives/BlockStep.lean#L353-L361
-   353  theorem blockInstall (hgen : GenOpen V) :
-   354      ∀ {env env₂ : Env} {block : List ConstantInfo} {nPd : Nat}
-   355      {p₀ : ConLeche.BlockShape} (m : EnvModel V env),
-   356      OffBase env m.M → LfpCover m [] → NatFacts env →
-   357      ConLeche.readBlock nPd block = .ok p₀ →
-   358      (∀ c ∈ block, ConLeche.reservedBasisNames.contains c.name = false) →
-   359      ConLeche.Semantics.BlockRun env block p₀ env₂ → ConLeche.EnvWF env₂ →
-   360      (∀ M' : Name → List Nat → V, AgreeOn env m.M M' → StrLaw env₂ M') →
-   361      ∃ m' : EnvModel V env₂, AgreeOn env m.M m'.M ∧ LfpCover m' [] ∧ NatFacts env₂ := by
+== ConLeche/Model/Inductives/BlockStep.lean#L326-L334
+   326  theorem blockInstall (hgen : GenOpen V) :
+   327      ∀ {env env₂ : Env} {block : List ConstantInfo} {nPd : Nat}
+   328      {p₀ : ConLeche.BlockShape} (m : EnvModel V env),
+   329      OffBase env m.M → LfpCover m [] → NatFacts env →
+   330      ConLeche.readBlock nPd block = .ok p₀ →
+   331      (∀ c ∈ block, ConLeche.reservedBasisNames.contains c.name = false) →
+   332      ConLeche.Semantics.BlockRun env block p₀ env₂ → ConLeche.EnvWF env₂ →
+   333      (∀ M' : Name → List Nat → V, AgreeOn env m.M M' → StrLaw env₂ M') →
+   334      ∃ m' : EnvModel V env₂, AgreeOn env m.M m'.M ∧ LfpCover m' [] ∧ NatFacts env₂ := by
 
 == ConLeche/Kernel/CoreDefs.lean#L709-L717
    709  /-- The certified structural-`Nat` operations.  Six of them
@@ -656,8 +651,8 @@
    716    [natPredName, natAddName, natSubName, natMulName, natPowName,
    717     natBeqName, natBleName]
 
-== ConLeche/Model/NatEqs.lean#L533
-   533  theorem natOpsS_install {M M' : Name → List Nat → V}
+== ConLeche/Model/NatEqs.lean#L517
+   517  theorem natOpsS_install {M M' : Name → List Nat → V}
 
 == ConLeche/Kernel/NatOpPins.lean#L1-L16
      1  module
@@ -677,8 +672,8 @@
     15  variants are listed in `natOpPinSets` in the order below.  That list is
     16  what the shipped binary hands the fold as its PIN-LIST PARAMETER (task
 
-== ConLeche/Model/DivModCert.lean#L849
-   849  theorem divModS_install {M M' : Name → List Nat → V}
+== ConLeche/Model/DivModCert.lean#L841
+   841  theorem divModS_install {M M' : Name → List Nat → V}
 
 == ConLeche/Kernel/Checker.lean#L120-L130
    120  def checkByteOp (ops : CheckerOps m) (env env2 : Env) (c : Name) : m Unit := do

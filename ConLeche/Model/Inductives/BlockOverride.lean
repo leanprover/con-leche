@@ -29,7 +29,7 @@ into the carrier's fibre at the result indices:
   parameters and the carrier's holes — `instPisWith (nestPhs nP)` read by
   `eval_instPisWith_phs`, the whole applications put back by
   `Verify/Inductives/HoleBack`'s `substFvars_replaceApps_erasedEq` (read by `eval_substFvars`,
-  `eval_erasedEqP`), and each put-back application `T_m.{lps} p⃗` is the hole: the former leaf at
+  `eval_erasedEq`), and each put-back application `T_m.{lps} p⃗` is the hole: the former leaf at
   the parameters (`formerLeaf_appParams`);
 * **the constructor type's value** (`ofStored_ctorType_eval`) for the read datum
   (`BlockData.ofStored`), hence **the leaves' type laws**: a constructor's leaf lies in its
@@ -179,7 +179,7 @@ theorem override_eval (hloc : d.LvLocal) (hk : d.names.length = d.k) {M : Name �
       (Expr.WScoped.of_not_hasFvar (d := 0) hfv).fvarsBelow)
   rw [← holeBack_val hloc hk hM hp,
     ← eval_substFvars (fun i _ => holeBack_closed _ _ _ i),
-    eval_erasedEqP _ _ ρ (holeBack_erasedEq (us := d.lps.map .param) (Nat.le_refl _) hfv h0),
+    eval_erasedEq _ (holeBack_erasedEq (us := d.lps.map .param) (Nat.le_refl _) hfv h0) ρ,
     eval_instPisWith_phs hs h0,
     range_map_crestVal hlen, eval_fvar_irrel hbf]
 
@@ -206,7 +206,7 @@ theorem override_tele (hloc : d.LvLocal) (hk : d.names.length = d.k) {M : Name �
     rfl
   rw [← holeBack_val hloc hk hM hp,
     ← evalTele_substFvars (fun i _ => holeBack_closed _ _ _ i) n ρ₀ hsA,
-    evalTele_eq_of_erasedEq n ρ₀ (holeBack_erasedEq (us := d.lps.map .param) (Nat.le_refl _) hfv h0),
+    evalTele_erasedEq n _ _ ρ₀ (holeBack_erasedEq (us := d.lps.map .param) (Nat.le_refl _) hfv h0),
     (evalTele_instPisWith (nestPhs d.nP) n ρ₀ hargs (by rw [nestPhs_length]; exact hs) h0).2.1,
     nestPhs_map_eval, range_map_crestVal hlen, nestPhs_length,
     Sem.evalTele_fvar_irrel _ _ n _ hbf]
@@ -457,34 +457,6 @@ theorem getAppArgs_instPisWithO : ∀ (as : List Expr) {ty A : Expr} (m : Nat) (
   | _ :: _, .proj _ _ _, _, _, _, _, _, _, h, _, _, _, _ => by
     simp [ConLeche.instPisWith] at h
 
-/-- Erasure-equal terms have arguments of equal values. -/
-theorem getAppArgs_eval_erasedEq : ∀ {X Y : Expr} (ρ : BVarIdx → V), Expr.ErasedEq X Y →
-    X.getAppArgs.map (eval M φ σ ρ) = Y.getAppArgs.map (eval M φ σ ρ)
-  | .app f a, .app g b, ρ, ⟨hf, ha⟩ => by
-    simp only [Expr.getAppArgs, List.map_append, List.map_cons, List.map_nil]
-    rw [getAppArgs_eval_erasedEq ρ hf, eval_erasedEqP a b ρ ha]
-  | .app _ _, .bvar _, _, h | .app _ _, .fvar _ _, _, h | .app _ _, .sort _, _, h
-  | .app _ _, .const _ _, _, h | .app _ _, .lam _ _, _, h | .app _ _, .forallE _ _, _, h
-  | .app _ _, .letE _ _ _, _, h | .app _ _, .lit _, _, h | .app _ _, .proj _ _ _, _, h => h.elim
-  | .bvar _, Y, _, h | .fvar _ _, Y, _, h | .sort _, Y, _, h | .const _ _, Y, _, h
-  | .lam _ _, Y, _, h | .forallE _ _, Y, _, h | .letE _ _ _, Y, _, h | .lit _, Y, _, h
-  | .proj _ _ _, Y, _, h => by cases Y <;> simp_all [Expr.ErasedEq, Expr.getAppArgs]
-
-omit [SetTheory V] in
-theorem ErasedEq.piBody : ∀ (n : Nat) {a b : Expr}, Expr.ErasedEq a b →
-    Expr.ErasedEq (piBody n a) (piBody n b)
-  | 0, _, _, h => h
-  | n + 1, .forallE _ B, .forallE _ B', h => ErasedEq.piBody n h.2
-  | _ + 1, .forallE _ _, .bvar _, h | _ + 1, .forallE _ _, .fvar _ _, h
-  | _ + 1, .forallE _ _, .sort _, h | _ + 1, .forallE _ _, .const _ _, h
-  | _ + 1, .forallE _ _, .app _ _, h | _ + 1, .forallE _ _, .lam _ _, h
-  | _ + 1, .forallE _ _, .letE _ _ _, h | _ + 1, .forallE _ _, .lit _, h
-  | _ + 1, .forallE _ _, .proj _ _ _, h => h.elim
-  | n + 1, .bvar _, b, h | n + 1, .fvar _ _, b, h | n + 1, .sort _, b, h
-  | n + 1, .const _ _, b, h | n + 1, .app _ _, b, h | n + 1, .lam _ _, b, h
-  | n + 1, .letE _ _ _, b, h | n + 1, .lit _, b, h | n + 1, .proj _ _ _, b, h => by
-    cases b <;> first | exact h | exact h.elim
-
 omit [SetTheory V] in
 theorem piBody_substFvars {b D : Nat} {s : Nat → Expr} : ∀ (n : Nat) {e : Expr},
     (e.stripPis n).isSome = true →
@@ -542,7 +514,7 @@ theorem ofStored_resIdx {env₀ : Env} {M : Name → List Nat → V} (hM₀ : Ag
   have herased := holeBack_erasedEq (names := names) (us := lps.map .param) (b := nP + names.length)
     (D := nP + names.length) (Nat.le_refl _) hfv h0
   rw [hcr] at herased
-  have hpb := ErasedEq.piBody (nF c j) herased
+  have hpb := piBody_erasedEq (nF c j) herased
   rw [piBody_substFvars _ hsA, hbody, substFvars_mkAppN_list] at hpb
   have hsc : Expr.substFvars (nP + names.length) (nP + names.length)
       (holeBack names (lps.map .param) nP) (.fvar (nP + c) ty) =
@@ -552,8 +524,8 @@ theorem ofStored_resIdx {env₀ : Env} {M : Name → List Nat → V} (hM₀ : Ag
     simp only [show ¬ (nP + c < nP) by omega, ↓reduceIte, Nat.add_sub_cancel_left]
   rw [hsc] at hpb
   -- the crest side
-  have hA' := getAppArgs_eval_erasedEq (M := M) (φ := ψ)
-    (σ := (crestVal ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps)))) (pushList fs ρ₀) hpb
+  have hA' := args_eval_erasedEq (M := M) (φ := ψ)
+    (σ := crestVal ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps))) (ρ := pushList fs ρ₀) hpb
   rw [ConLeche.Expr.getAppArgs_mkAppN, ConLeche.Expr.getAppArgs_mkAppN] at hA'
   -- the stored side
   have hargs0 : ∀ a ∈ nestPhs nP, a.looseBVarsBounded 0 = true := by

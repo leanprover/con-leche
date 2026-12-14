@@ -79,10 +79,17 @@ def FitsS : {n : Nat} → TeleS V n → List V → Prop
   | _, .cons _ _, [] => False
   | _, .cons A B, a :: as => a ∈ˢ A ∧ FitsS (B a) as
 
+/-! ## The tower with a terminal set (task NOTERM, L1) -/
+
+/-- **The tuple tower with a terminal set `Q`**: the right-nested `sigmaSet w` over the
+telescope, ending in `Q` at the values.  `towerSet w T` is the terminal unit
+by definition; a payload with a trailing proposition (an index equation) is the
+terminal truth value. -/
 noncomputable def towerSetQ (w : Nat) {n : Nat} : TeleS V n → (List V → V) → V
   | .nil => fun Q => Q []
   | .cons A B => fun Q => sigmaSet w A fun a => towerSetQ w (B a) fun as => Q (a :: as)
 
+/-- The tupler with a terminal value. -/
 noncomputable def mkTowerQ (as : List V) (q : V) : V := as.foldr spair q
 
 @[simp] theorem towerSetQ_nil (w : Nat) (Q : List V → V) : towerSetQ w (.nil : TeleS V 0) Q = Q [] :=
@@ -95,9 +102,16 @@ theorem towerSetQ_cons (w : Nat) {n : Nat} (A : V) (B : V → TeleS V n) (Q : Li
 theorem mkTowerQ_cons (a : V) (as : List V) (q : V) :
     mkTowerQ (a :: as) q = spair a (mkTowerQ as q) := rfl
 
+/-- The carrier: the right-nested `sigmaSet w` tower over the
+telescope, terminated by the unit at level `w` (`unitSetAt w`: `{pt}`
+at `0`, `{∅}` above — task #342 C). -/
 noncomputable def towerSet (w : Nat) {n : Nat} (T : TeleS V n) : V :=
   towerSetQ w T fun _ => unitSetAt w
 
+/-- The uniform tupler: the right-nested Kuratowski pair tower with
+`∅` (the sole member of the positive-level unit `unitSetAt (w+1)`) as
+terminator.  The tupler is read only in the graph regime (`w ≠ 0`); a
+squash-regime member is `pt` outright. -/
 noncomputable def mkTower (as : List V) : V := mkTowerQ as empty
 
 /-- **The uniform semantic projection family**: `projS i = sfst ∘
@@ -164,6 +178,10 @@ theorem fitsS_mem_teleNth : ∀ {n} {T : TeleS V n} {as : List V},
   | _, .cons _ B, a :: as, hf, i + 1, h =>
     fitsS_mem_teleNth (T := B a) (as := as) hf.2 i (Nat.lt_of_succ_lt_succ h)
 
+/-! ### The "point at level `0`" wrapper -/
+
+/-- **The value at a level**: the point at `0`, `x` above (what `tupW`, `injW` and `unitAt`
+each spell). -/
 noncomputable def ptAt (w : Nat) (x : V) : V := if w = 0 then pt else x
 
 theorem ptAt_zero (x : V) : ptAt 0 x = (pt : V) := rfl
@@ -213,6 +231,9 @@ theorem mem_towerSetQ {w n : Nat} {T : TeleS V n} {Q : List V → V} {x : V}
         · rw [ptAt_pos hw] at hy ⊢
           exact spair_mem hw hf.1 hy
 
+/-- **Membership in the tower with a terminal set**: the point at level `0` exactly when some
+fit and terminal value exist (the terminal values truth values there), above `0` a tupled fit
+and terminal value. -/
 theorem mem_towerSetQ_iff {w n : Nat} {T : TeleS V n} {Q : List V → V} {x : V}
     (hQ : w = 0 → ∀ as, FitsS T as → Q as ∈ˢ (univZero : V)) :
     x ∈ˢ towerSetQ w T Q ↔
@@ -223,6 +244,7 @@ theorem mem_towerSetQ_iff {w n : Nat} {T : TeleS V n} {Q : List V → V} {x : V}
   · simp [hw, ptAt, and_comm, and_assoc, and_left_comm]
   · simp [hw, ptAt]
 
+/-- Above `0`, the tower with a terminal set is its tupled fits. -/
 theorem mem_towerSetQ_pos {w : Nat} (hw : w ≠ 0) {n : Nat} {T : TeleS V n} {Q : List V → V}
     {x : V} : x ∈ˢ towerSetQ w T Q ↔ ∃ as q, FitsS T as ∧ q ∈ˢ Q as ∧ x = mkTowerQ as q := by
   rw [mem_towerSetQ_iff fun h => absurd h hw]
@@ -242,14 +264,21 @@ theorem mem_towerSet {w n : Nat} {T : TeleS V n} {x : V} :
   · simp [mem_unitSetAt_iff, hw, ptAt]
   · simp [mem_unitSetAt_iff, unitAt_pos hw, mkTower]
 
+/-- **The tupled fit at a level is a member of the tower.** -/
 theorem ptAt_mkTower_mem {w n : Nat} {T : TeleS V n} {as : List V} (has : FitsS T as) :
     ptAt w (mkTower as) ∈ˢ towerSet w T :=
   mem_towerSet.mpr ⟨as, has, rfl⟩
 
+/-! ## The law families (frozen in the DESIGN amendment) -/
+
+/-- **Intro** (graph regime): a fitting tuple's tower is in the
+carrier. -/
 theorem mkTower_mem {w n : Nat} (hw : w ≠ 0) {T : TeleS V n} {as : List V}
     (hf : FitsS T as) : mkTower as ∈ˢ towerSet w T :=
   mem_towerSet.mpr ⟨as, hf, (ptAt_pos hw _).symm⟩
 
+/-- **Intro** (squash regime): the carrier at `w = 0` is the truth
+value of fittability. -/
 theorem pt_mem_tower {n : Nat} {T : TeleS V n} {as : List V}
     (hf : FitsS T as) : (pt : V) ∈ˢ towerSet 0 T :=
   ptAt_mkTower_mem (w := 0) hf
@@ -281,6 +310,8 @@ theorem towerSet_elim {w : Nat} (hw : w ≠ 0) {n : Nat} (T : TeleS V n) {x : V}
   rw [ptAt_pos hw, projList_mkTower n as hf.length_eq]
   exact ⟨hf, rfl⟩
 
+/-- **Elim** (squash regime): a `w = 0` carrier member is `pt`, and
+some tuple fits. -/
 theorem towerSet_zero_elim {n : Nat} (T : TeleS V n) {x : V} (hx : x ∈ˢ towerSet 0 T) :
     x = pt ∧ ∃ as, FitsS T as := by
   have ⟨as, hf, he⟩ := mem_towerSet.mp hx
@@ -295,6 +326,9 @@ theorem mkTower_inj {as bs : List V} (hlen : as.length = bs.length)
   intro i h1 h2
   rw [← projS_mkTower i as h1, ← projS_mkTower i bs h2, h]
 
+/-! ### Typing, congruence, level -/
+
+/-- **Formation**: domains and terminal sets in `univ w`. -/
 theorem towerSetQ_mem_univ {w n : Nat} (T : TeleS V n) {Q : List V → V}
     (hb : BoundS w T) (hQ : ∀ as, FitsS T as → Q as ∈ˢ (univ w : V)) :
     towerSetQ w T Q ∈ˢ (univ w : V) := by
@@ -306,6 +340,9 @@ theorem towerSetQ_mem_univ {w n : Nat} (T : TeleS V n) {Q : List V → V}
       (fun a ha => ih a (hb.2 a ha) (Q := fun as => Q (a :: as)) fun as hf => hQ (a :: as) ⟨ha, hf⟩)
     rwa [show Nat.max w w = w from Nat.max_self w] at h
 
+/-- **Formation**: the carrier lives at the structure's own level,
+given the per-field bound (cumulativity is applied by the consumer
+when a field's sort is `< w`). -/
 theorem towerSet_mem_univ {w n : Nat} (T : TeleS V n) (hb : BoundS w T) :
     towerSet w T ∈ˢ (univ w : V) :=
   towerSetQ_mem_univ T hb fun _ _ => unitSetAt_mem_univ w

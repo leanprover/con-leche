@@ -53,7 +53,7 @@ theorem genRun_rules
     (hdeclR : ∀ c, c < out.length → ∀ j, j < (R.g.ctors.getD (genClsOf R.rd c) []).length →
       RNF envC (genCtorAt R.g R.rd c j).tyD)
     (hsub : GenLpsSub pp DB) (hlive : GenParamsLive mC R.g R.rd out.length DB Dc mc cvc)
-    (hind : GenClassInd mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) :
+    (hind : GenClassInd mC.M R.g R.rd out.length DB Dc mc cvc) :
     ∀ hS : ∀ ψ, (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ).Split,
     ∀ (φ : Name → Nat) (n : Name) (cv : ConstantVal) (mI rP : Nat) (isK : Bool)
     (rules : List RecRule), envC.find? n = none →

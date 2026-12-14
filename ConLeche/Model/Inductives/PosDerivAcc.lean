@@ -73,15 +73,20 @@ an ordinary kind, and reading as the input at the frames. -/
   (k = .ordinary → nf.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = false) ∧
   ∀ σ, P σ → evalF M φ nf σ = evalF M φ e σ
 
+inductive FieldTele (M : Name → List Nat → V) (φ : Name → Nat)
+    (F : NestFieldKind → Nat → ((Nat → V) → Prop) → Expr → Expr → Prop) :
+    List NestFieldKind → List Expr → Nat → ((Nat → V) → Prop) → Expr → Prop where
+  | nil {d P e} : FieldTele M φ F [] [] d P e
+  | cons {k ks nd nds d P A B} :
+    F k d P nd A →
+    FieldTele M φ F ks nds (d + 1) (underDom P d (evalF M φ A))
+      (B.instantiate1 (.fvar d A)) →
+    FieldTele M φ F (k :: ks) (nd :: nds) d P (.forallE A B)
+
 /-- **The walked fields' outputs, field by field** (the old `OutTele`), each under the earlier
 input domains opened at their levels. -/
-@[expose] def OutTele (ctx : NestCtx) (prog : List NestHole) :
-    List NestFieldKind → List Expr → Nat → ((Nat → V) → Prop) → Expr → Prop
-  | [], [], _, _, _ => True
-  | k :: ks, nd :: nds, d, P, .forallE A B =>
-    OutOk M φ ctx prog d P k nd A ∧
-      OutTele ctx prog ks nds (d + 1) (underDom P d (evalF M φ A)) (B.instantiate1 (.fvar d A))
-  | _, _, _, _, _ => False
+abbrev OutTele (ctx : NestCtx) (prog : List NestHole) :=
+  FieldTele M φ fun k d P => OutOk M φ ctx prog d P k
 
 /-- **What a telescope walk leaves at its result** (the old `ResultAt`): the opened rest is the
 result, the relation agrees off the holes, the result is scoped at its depth. -/
@@ -407,7 +412,7 @@ theorem posD_acc {M : Name → List Nat → V} {φ : Name → Nat} {w : Nat} {ct
     exact K.ctorsCons hnd hcrest hty hsort htele hu4 hres hidx hrest ihtele ihrest
   | teleNil =>
     intro _ _ hfr P R _ hR
-    exact ⟨⟨rfl, hR.agree, hfr.1⟩, trivial⟩
+    exact ⟨⟨rfl, hR.agree, hfr.1⟩, .nil⟩
   | @teleCons prog base nF j a b k nd ks nds res ts ts' ha hb iha ihb =>
     intro hcovk hhi hfr P R hP hR
     obtain ⟨hPb, hPa⟩ := FrameDom.open hfr hP
@@ -420,8 +425,7 @@ theorem posD_acc {M : Name → List Nat → V} {φ : Name → Nat} {w : Nat} {ct
       (by omega) hfr' hPb (hR.underBoth hhi (evalF M φ a))
     rw [show base + (j + 1) + nF = base + j + (nF + 1) by omega,
       show base + (j + 1) = base + j + 1 by omega] at hPi
-    rw [show base + (j + 1) = base + j + 1 by omega] at hO
-    exact ⟨⟨⟨Af, hAf, hszf, hinvf⟩, hPi⟩, hokf, hO⟩
+    exact ⟨⟨⟨Af, hAf, hszf, hinvf⟩, hPi⟩, .cons hokf hO⟩
   | @seed n us ds L grp ts hnm hquot hC hds hdsw hleaf hmem hfr ih =>
     exact K.seed hnm hquot hC hds hdsw hleaf hmem hfr ih
 

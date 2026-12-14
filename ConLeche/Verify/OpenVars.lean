@@ -1,7 +1,5 @@
 module
 
-import ConLeche.Kernel.ExprOps
-import ConLeche.Verify.Shift
 public import ConLeche.Verify.Subst
 
 public section

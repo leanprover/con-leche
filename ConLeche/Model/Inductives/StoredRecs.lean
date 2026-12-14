@@ -190,84 +190,9 @@ end Laws
 
 section Types
 
-open ConLeche.Model.Rules (setFList openPisAtFvars_dom openPisAtFvars_sem WD_piDom_of_fit)
+open ConLeche.Model.Rules (openPisAtFvars_sem)
 
 variable {env : Env} {M : Name → List Nat → V} {φ : Name → Nat}
-
-/-- **An opened domain at a fit** reads as the telescope's domain there (the domain of the
-`k`-th binder, opened at the fit's values). -/
-theorem openDom_fit {n : Nat} {X : Expr} {fvsX : List Expr} {rX : Expr}
-    (hf : X.hasFvar = false) (hb : X.looseBVarsBounded 0 = true) (hs : (X.stripPis n).isSome = true)
-    (hw : WellDenoted M φ σ₀ ρ₀ X) (hopX : ConLeche.openPisAtFvars n X 0 = some (fvsX, rX)) :
-    ∀ k, k < n → ∀ zs : List V, zs.length = k → FitsS (evalTele M φ σ₀ k ρ₀ X) zs →
-      ∃ D, fvsX[k]? = some (.fvar (0 + k) D) ∧ Frame k D ∧
-        FvarsOk M φ (setFList σ₀ 0 zs) D ∧
-        WellDenotedTy M φ (setFList σ₀ 0 zs) ρ₀ D ∧
-        eval M φ (setFList σ₀ 0 zs) ρ₀ D = eval M φ σ₀ (pushList zs ρ₀) (piDom k X) := by
-  intro k hk zs hl hfit
-  obtain ⟨fvsk, D, B, hopk, hfvk⟩ := openPisAtFvars_dom n hopX k hk
-  have hs1 : (X.stripPis (k + 1)).isSome = true := Rules.stripPis_mono hs (by omega)
-  obtain ⟨hfr, hσr, -, -, -, hdomk⟩ := openPisAtFvars_sem k zs σ₀ hopk
-    (frame0_of_closed hf hb) (Rules.stripPis_mono hs (by omega)) hl
-    (fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hf)) hw hfit
-  obtain ⟨hev, hwd⟩ := hdomk hs1 D B rfl
-  rw [Nat.zero_add] at hfr
-  obtain ⟨hfD, -, -, -, hsD, -⟩ := Rules.Frame.binder (Or.inr rfl) hfr
-  have hT := WD_piDom_of_fit k hs1 hw hfit
-  refine ⟨D, hfvk, hfD, hσr.of_subset hsD, ⟨(hwd ρ₀).mpr hT.1, ?_⟩, hev ρ₀⟩
-  rw [hev ρ₀]; exact hT.2
-
-/-- **Two telescopes with equal domains along the fits are equal along the fits** (`TeleEq`). -/
-theorem teleEq_of_doms {σ : Nat → V} :
-    ∀ (n : Nat) (ρ : ConLeche.BVarIdx → V) (S G : Expr), (S.stripPis n).isSome = true →
-      (G.stripPis n).isSome = true →
-      (∀ k, k < n → ∀ zs : List V, zs.length = k → FitsS (evalTele M φ σ k ρ S) zs →
-        eval M φ σ (pushList zs ρ) (piDom k S) = eval M φ σ (pushList zs ρ) (piDom k G)) →
-      TeleEq (evalTele M φ σ n ρ S) (evalTele M φ σ n ρ G)
-  | 0, _, _, _, _, _, _ => trivial
-  | n + 1, ρ, .forallE A B, .forallE A' B', hS, hG, h => by
-    simp only [ConLeche.Expr.stripPis, Option.isSome_map] at hS hG
-    refine ⟨h 0 (by omega) [] rfl trivial, fun a ha => ?_⟩
-    refine teleEq_of_doms n (push a ρ) B B' hS hG fun k hk zs hl hfit => ?_
-    exact h (k + 1) (by omega) (a :: zs) (by simp [hl]) (FitsS_cons.mpr ⟨ha, hfit⟩)
-  | n + 1, _, .forallE _ _, .bvar _, _, hG, _ | n + 1, _, .forallE _ _, .fvar _ _, _, hG, _
-  | n + 1, _, .forallE _ _, .sort _, _, hG, _ | n + 1, _, .forallE _ _, .const _ _, _, hG, _
-  | n + 1, _, .forallE _ _, .app _ _, _, hG, _ | n + 1, _, .forallE _ _, .lam _ _, _, hG, _
-  | n + 1, _, .forallE _ _, .letE _ _ _, _, hG, _ | n + 1, _, .forallE _ _, .lit _, _, hG, _
-  | n + 1, _, .forallE _ _, .proj _ _ _, _, hG, _ => by simp [ConLeche.Expr.stripPis] at hG
-  | n + 1, _, .bvar _, _, hS, _, _ | n + 1, _, .fvar _ _, _, hS, _, _
-  | n + 1, _, .sort _, _, hS, _, _ | n + 1, _, .const _ _, _, hS, _, _
-  | n + 1, _, .app _ _, _, hS, _, _ | n + 1, _, .lam _ _, _, hS, _, _
-  | n + 1, _, .letE _ _ _, _, hS, _, _ | n + 1, _, .lit _, _, hS, _, _
-  | n + 1, _, .proj _ _ _, _, hS, _, _ => by simp [ConLeche.Expr.stripPis] at hS
-
-/-- **A telescope equal along the fits is equal along the fits at fewer binders.** -/
-theorem teleEq_evalTele_le {σ : Nat → V} :
-    ∀ (n k : Nat), k ≤ n → ∀ (ρ : ConLeche.BVarIdx → V) (S G : Expr),
-      (S.stripPis n).isSome = true → (G.stripPis n).isSome = true →
-      TeleEq (evalTele M φ σ n ρ S) (evalTele M φ σ n ρ G) →
-      TeleEq (evalTele M φ σ k ρ S) (evalTele M φ σ k ρ G)
-  | _, 0, _, _, _, _, _, _, _ => trivial
-  | n + 1, k + 1, hk, ρ, .forallE A B, .forallE A' B', hS, hG, h => by
-    simp only [ConLeche.Expr.stripPis, Option.isSome_map] at hS hG
-    obtain ⟨hA, hT⟩ := TeleEq_cons.mp h
-    exact ⟨hA, fun a ha => teleEq_evalTele_le n k (by omega) (push a ρ) B B' hS hG (hT a ha)⟩
-  | 0, _ + 1, hk, _, _, _, _, _, _ => absurd hk (by omega)
-  | n + 1, k + 1, _, _, .forallE _ _, .bvar _, _, hG, _
-  | n + 1, k + 1, _, _, .forallE _ _, .fvar _ _, _, hG, _
-  | n + 1, k + 1, _, _, .forallE _ _, .sort _, _, hG, _
-  | n + 1, k + 1, _, _, .forallE _ _, .const _ _, _, hG, _
-  | n + 1, k + 1, _, _, .forallE _ _, .app _ _, _, hG, _
-  | n + 1, k + 1, _, _, .forallE _ _, .lam _ _, _, hG, _
-  | n + 1, k + 1, _, _, .forallE _ _, .letE _ _ _, _, hG, _
-  | n + 1, k + 1, _, _, .forallE _ _, .lit _, _, hG, _
-  | n + 1, k + 1, _, _, .forallE _ _, .proj _ _ _, _, hG, _ => by
-    simp [ConLeche.Expr.stripPis] at hG
-  | n + 1, k + 1, _, _, .bvar _, _, hS, _, _ | n + 1, k + 1, _, _, .fvar _ _, _, hS, _, _
-  | n + 1, k + 1, _, _, .sort _, _, hS, _, _ | n + 1, k + 1, _, _, .const _ _, _, hS, _, _
-  | n + 1, k + 1, _, _, .app _ _, _, hS, _, _ | n + 1, k + 1, _, _, .lam _ _, _, hS, _, _
-  | n + 1, k + 1, _, _, .letE _ _ _, _, hS, _, _ | n + 1, k + 1, _, _, .lit _, _, hS, _, _
-  | n + 1, k + 1, _, _, .proj _ _ _, _, hS, _, _ => by simp [ConLeche.Expr.stripPis] at hS
 
 /-- **The stored type, in the model** (`recTyCheck` at an environment, at a model valued as
 the base off its names, so the claims hold): at every level assignment the stored type is a graded
@@ -300,22 +225,8 @@ theorem storedTy_sem {envG : Env} (m : EnvModel V envG) (hoff : OffBase envG m.M
   have hpin : ∀ i, i < n → ∃ a b, sfvs[i]? = some a ∧ gfvs[i]? = some b ∧
       ConLeche.isDefEqCore .verified false envG i a.fvarTypeD b.fvarTypeD = .ok true :=
     fun i hi => ConLeche.recDomsAt_inv hdoms i (Nat.zero_le _) (by omega)
-  have hiff := fitsS_evalTele_iff_of_defeq hcl hSf hSb hsS hwS hGf hGb hsG (hGw φ).1 hopS hopG hpin
   -- the domains agree along the fits
-  have hdom : ∀ k, k < n → ∀ zs : List V, zs.length = k →
-      FitsS (evalTele m.M φ σ₀ k ρ₀ S) zs →
-      eval m.M φ σ₀ (pushList zs ρ₀) (piDom k S) = eval m.M φ σ₀ (pushList zs ρ₀) (piDom k G) := by
-    intro k hk zs hl hfit
-    obtain ⟨D, hD, hfD, hσD, hwD, hevD⟩ := openDom_fit hSf hSb hsS hwS hopS k hk zs hl hfit
-    obtain ⟨D0, hD0, hfD0, hσD0, hwD0, hevD0⟩ := openDom_fit hGf hGb hsG (hGw φ).1 hopG k hk zs hl
-      ((hiff k (by omega) zs).mp hfit)
-    obtain ⟨a, b, ha, hb, hd⟩ := hpin k hk
-    rw [hD] at ha; rw [hD0] at hb
-    obtain rfl := Option.some.inj ha
-    obtain rfl := Option.some.inj hb
-    rw [← hevD, ← hevD0]
-    exact hcl.defeq hd hfD hfD0 _ hσD hσD0 hwD.1 hwD0.1 hwD.2.ne_pt hwD0.2.ne_pt
-  have hTE := teleEq_of_doms n ρ₀ S G hsS hsG hdom
+  have hTE := teleEq_of_defeq hcl hSf hSb hsS hwS hGf hGb hsG (hGw φ).1 hopS hopG hpin
   -- the bodies agree along the fits
   have hbody : ∀ zs : List V, FitsS (evalTele m.M φ σ₀ n ρ₀ S) zs →
       eval m.M φ σ₀ (pushList zs ρ₀) (piBody n S) =
@@ -355,15 +266,11 @@ theorem storedRhs_sem {envG : Env} (m : EnvModel V envG) (hoff : OffBase envG m.
   have hfg := frame0_of_closed hgf hgb
   have hσs : FvarsOk m.M φ σ₀ s := fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hsf)
   have hσg : FvarsOk m.M φ σ₀ g := fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hgf)
-  obtain ⟨hws, hwts, hms⟩ := hcl.infer hts hfs σ₀ hσs
-  obtain ⟨hwg, hwtg, hmg⟩ := hcl.infer htg hfg σ₀ hσg
-  obtain ⟨hfts, hlts⟩ := infer_closed m.wf hts hsf hsb
-  obtain ⟨hftg, hltg⟩ := infer_closed m.wf htg hgf hgb
-  have hT : eval m.M φ σ₀ ρ₀ ts = eval m.M φ σ₀ ρ₀ tg :=
-    hcl.defeq hdT hfts hftg σ₀ (fvarsOk_of_nil hlts) (fvarsOk_of_nil hltg) hwts.1 hwtg.1
-      hwts.2.ne_pt hwtg.2.ne_pt
-  refine ⟨hws, IsTy.eq_of_ne_pt hwtg.2 (hT ▸ hms) hmg fun h1 h2 => ?_⟩
-  exact hcl.defeq hdS hfs hfg σ₀ hσs hσg hws hwg h1 h2
+  have ⟨hwg, hwtg, hmg⟩ := hcl.infer htg hfg σ₀ hσg
+  have ⟨hftg, hltg⟩ := infer_closed m.wf htg hgf hgb
+  have ⟨hws, hms⟩ := InferClaim.convert hcl.infer hcl.defeq m.wf hts hdT hfs hσs hftg
+    (fvarsOk_of_nil hltg) hwtg
+  exact ⟨hws, (hcl.defeq hdS).atType hfs hfg hσs hσg hws hwg hwtg.2 hms hmg⟩
 
 end Types
 

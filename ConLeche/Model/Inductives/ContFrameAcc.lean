@@ -240,26 +240,25 @@ open Classical in
 /-- **`hwalk_of_frameCtorAcc` at every index tuple** (from `FrameCtorAccT`). -/
 theorem hwalk_of_frameCtorAccT {w : Nat}
     {Q : Nat → Nat → Prop} {nP : Nat} {R₀ : FrameRel V} {G : Nat → Prop}
-    {σ σ' : Nat → V} (hR : R₀ σ σ')
-    (hidx : ∀ g, g < D.N → G g → D.idx ψ (kp σ) g = D.idx ψ (kp σ') g)
+    {M : Name → List Nat → V} (hcl : LfpClause M D)
+    {σ σ' : Nat → V} (hR : R₀ σ σ') (hp : FitsS (D.params ψ) (kp σ))
+    (hall : ∀ g, g < D.N → G g)
+    (hidx : ∀ g, g < D.N → D.idx ψ (kp σ) g = D.idx ψ (kp σ') g)
     (hgrow : ∀ o, AdmS Q o → HoldsF σ o → HoldsF σ' o) {g j : Nat}
     (hacc : FrameCtorAccT D ψ kp w Q nP R₀ G g j) {t : V} {fs : List V}
-    (hf : D.HFits ψ (kp σ)
-      (fun x => if G x then D.carrier ψ (kp σ') x else D.carrier ψ (kp σ) x) t g j fs) :
+    {Y : Nat → V} (hY : InTupleSpace (D.w ψ) D.N (D.idx ψ (kp σ')) Y)
+    (hle : TupleLe D.N (D.idx ψ (kp σ')) Y (D.carrier ψ (kp σ')))
+    (hg : g < D.N) (hf : D.HFits ψ (kp σ) Y t g j fs) :
     D.HFits ψ (kp σ') (D.carrier ψ (kp σ')) t g j fs := by
   classical
-  have hY : InTupleSpace (D.w ψ) D.N (D.idx ψ (kp σ))
-      (mixT G (D.carrier ψ (kp σ)) (D.carrier ψ (kp σ'))) := by
-    intro m hm
-    unfold mixT
-    split
-    · rename_i hGm; rw [hidx m hm hGm]; exact lfpTuple_mem _ _ _ _ m hm
-    · exact lfpTuple_mem _ _ _ _ m hm
-  have hmm : mixT G (D.carrier ψ (kp σ)) (mixT G (D.carrier ψ (kp σ)) (D.carrier ψ (kp σ'))) =
-      fun x => if G x then D.carrier ψ (kp σ') x else D.carrier ψ (kp σ) x := by
-    funext x; unfold mixT; by_cases hx : G x <;> simp [hx]
-  obtain ⟨_, -, -, hsup⟩ := hacc
-  obtain ⟨B, gi, -, hgi, htr⟩ := hsup σ σ' _ hR hY t fs (by rw [hmm]; exact hf)
+  have hX : InTupleSpace (D.w ψ) D.N (D.idx ψ (kp σ)) (D.carrier ψ (kp σ')) :=
+    fun m hm => by rw [hidx m hm]; exact lfpTuple_mem _ _ _ _ m hm
+  have ⟨_, _, _, hsup⟩ := hacc
+  have ⟨B, gi, _, hgi, htr⟩ := hsup σ σ' _ hR hX t fs (hcl.fitsMono _ _ hp Y _
+    (fun m hm => by rw [hidx m hm]; exact hY m hm)
+    (fun m hm => by unfold mixT; rw [ite_eq_left (hall m hm)]; exact hX m hm)
+    (fun m hm => by unfold mixT; rw [ite_eq_left (hall m hm), hidx m hm]; exact hle m hm)
+    g hg t j fs hf)
   have := htr σ' (D.carrier ψ (kp σ')) hR (lfpTuple_mem _ _ _ _) fun b hb => by
     have hb' := hgi b hb
     revert hb'
@@ -268,10 +267,7 @@ theorem hwalk_of_frameCtorAccT {w : Nat}
     | inl o => exact fun ⟨hQ, hH⟩ => ⟨hQ, hgrow o hQ hH⟩
     | inr o =>
       rintro ⟨hG, h1, h2, h3⟩
-      refine ⟨hG, h1, by rw [← hidx o.1 h1 hG]; exact h2, ?_⟩
-      have e : mixT G (D.carrier ψ (kp σ)) (D.carrier ψ (kp σ')) o.1 = D.carrier ψ (kp σ') o.1 := by
-        unfold mixT; rw [ite_eq_left hG]
-      rw [← e]; exact h3
+      exact ⟨hG, h1, by rw [← hidx o.1 h1]; exact h2, h3⟩
   rwa [mixT_self] at this
 
 

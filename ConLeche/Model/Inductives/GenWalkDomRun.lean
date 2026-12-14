@@ -73,7 +73,7 @@ theorem walkField_dom {M₁ M : Name → List Nat → V} {p : ConLeche.BlockShap
   rw [hnP] at hfn hlt hfree hbs hval
   have htk : t < d.k := by omega
   rw [hnd] at hres hfR
-  obtain ⟨hresB, hresW⟩ := RNF.closeTelescope bs _ w hres
+  have ⟨hresB, hresW⟩ := (RNF.closeTelescope bs _ w).mp hres
   obtain ⟨hlenB, hIN, hxE, hidx⟩ := walkField_syn hsF hsB (by omega : d.nP + t < d.nP + d.k + i)
     hfn (fun x hx => by
       obtain ⟨m, hm, rfl⟩ := List.getElem_of_mem hx

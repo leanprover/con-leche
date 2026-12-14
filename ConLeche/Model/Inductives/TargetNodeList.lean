@@ -1,5 +1,7 @@
 module
 
+public import ConLeche.Model.Env.BlockLfpTup
+public import ConLeche.Model.Inductives.TargetClasses
 public import ConLeche.Model.Inductives.TargetNodePres
 public import ConLeche.Model.Inductives.TargetNodeTie
 import ConLeche.Verify.Inductives.ClassMatchRun
@@ -81,29 +83,7 @@ container above. -/
 @[expose] def nlLive (b : Nat) : Prop :=
   FitsS ((nlDb mC DB ns b).params (nlψ envC ns ψ b)) (nlFr mC ctx nP ns ψ xs b)
 
-/-- A strict bound of every depth: the list's greatest height, plus two. -/
-@[expose] def nlDd (ns : List PosTree) : Nat := (ns.map (·.height)).foldr max 0 + 2
-
-/-- Node `b`'s depth (`0` the root): the bound minus its tree's height. -/
-@[expose] def nlDp (ns : List PosTree) (b : Nat) : Nat :=
-  if b = 0 then 0 else nlDd ns - (ns.getD (b - 1) default).height
-
 end Data
-
-theorem le_foldr_max {l : List Nat} {x : Nat} (h : x ∈ l) : x ≤ l.foldr max 0 := by
-  induction l with
-  | nil => exact absurd h (List.not_mem_nil)
-  | cons a l ih =>
-    rcases List.mem_cons.mp h with rfl | h
-    · exact Nat.le_max_left _ _
-    · exact Nat.le_trans (ih h) (Nat.le_max_right _ _)
-
-theorem nlDp_lt (ns : List PosTree) (b : Nat) : nlDp ns b < nlDd ns := by
-  unfold nlDp
-  split
-  · unfold nlDd; omega
-  · have := PosTree.height_pos (ns.getD (b - 1) default)
-    unfold nlDd; omega
 
 theorem getD_mem_of_lt {ns : List PosTree} {b : Nat} (h0 : 0 < b) (hb : b ≤ ns.length) :
     ns.getD (b - 1) default ∈ ns := by
@@ -176,49 +156,6 @@ variable {envC : Env} {mC : EnvModel V envC} {ctx : NestCtx} {p : BlockShape}
   {Mj : Nat → TargetMajor} {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
   {G : Nat → List V → Prop} {K : Nat} {ns : List PosTree} {xs : List V}
 
-/-- **The presentation's DYNAMIC part over a node list** at the call relation `call` — the
-admissible frames, their three kit facts, and the calls — stated at the list's data (the
-fields of `TgtNodePres` that the static part does not fix). -/
-structure TgtNodeDyn {envC : Env} (mC : EnvModel V envC) (ctx : NestCtx) (p : BlockShape)
-    (formerTys : List Expr) (C : TgtCls V) (Mj : Nat → TargetMajor) (DB : LfpDatum V)
-    (nP K : Nat) (ns : List PosTree) (ψ : Name → Nat) (xs : List V)
-    (call : Nat → Nat → List V → V → Prop) where
-  Adm : Nat → (Nat → Nat → V → V → Prop) → List V → Prop
-  hAdm : ∀ b, b < ns.length + 1 → ∀ G ρ, Adm b G ρ → nlLive mC ctx DB nP ns ψ xs b ∧
-    FitsS ((nlDb mC DB ns b).params (nlψ envC ns ψ b)) ρ ∧
-      ∀ c, c < (nlDb mC DB ns b).N → (nlDb mC DB ns b).idx (nlψ envC ns ψ b) ρ c
-        = (nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b) c
-  top : ∀ b, b < ns.length + 1 → nlLive mC ctx DB nP ns ψ xs b → ∀ G, (∀ b' c t y,
-      b' < ns.length + 1 → nlDp ns b' < nlDp ns b → c < (nlDb mC DB ns b').N →
-      nlLive mC ctx DB nP ns ψ xs b' →
-      t ∈ˢ (nlDb mC DB ns b').idx (nlψ envC ns ψ b') (nlFr mC ctx nP ns ψ xs b') c →
-      y ∈ˢ app ((nlDb mC DB ns b').carrier (nlψ envC ns ψ b')
-        (nlFr mC ctx nP ns ψ xs b') c) t → G b' c t y) →
-    Adm b G (nlFr mC ctx nP ns ψ xs b)
-  trans : ∀ b, b < ns.length + 1 → ∀ G,
-    (∀ b' c t y, G b' c t y →
-      y ∈ˢ app ((nlDb mC DB ns b').carrier (nlψ envC ns ψ b') (nlFr mC ctx nP ns ψ xs b') c) t) →
-    ∀ ρ, Adm b G ρ → ∀ Y,
-    InTupleSpace ((nlDb mC DB ns b).w (nlψ envC ns ψ b)) (nlDb mC DB ns b).N
-      ((nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)) Y →
-    TupleLe (nlDb mC DB ns b).N
-      ((nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)) Y
-      ((nlDb mC DB ns b).carrier (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)) →
-    ∀ t c j fs, c < (nlDb mC DB ns b).N →
-      (nlDb mC DB ns b).HFits (nlψ envC ns ψ b) ρ Y t c j fs →
-      (nlDb mC DB ns b).HFits (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)
-        ((nlDb mC DB ns b).carrier (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)) t c j fs
-  hcall : ∀ c b, c < K → nlRel envC ctx p formerTys C Mj ns xs c b → ∀ t j fs,
-    t ∈ˢ (nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b) (C.m c) →
-    (nlDb mC DB ns b).HFits (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)
-      ((nlDb mC DB ns b).carrier (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)) t
-      (C.m c) j fs →
-    ∀ c' t' y, c' < K → t' ∈ˢ C.Is xs c' → y ∈ˢ app (C.Cr xs c') t' →
-      call c j fs (tagged c' t' y) →
-      ∃ b', nlRel envC ctx p formerTys C Mj ns xs c' b' ∧
-        NodeLands (ns.length + 1) (nlDb mC DB ns) (nlψ envC ns ψ)
-          (nlFr mC ctx nP ns ψ xs) (nlDp ns) Adm b (C.m c) t j fs b' (C.m c') t' y
-
 /-! ### The admissible frames -/
 
 /-- Every node's block is recorded. -/
@@ -270,7 +207,7 @@ the fitting `is`, is the hole's true value applied to `is` (a member hole: node 
 hole: the node whose group introduced it). -/
 @[expose] def HoleOwn (own : Nat → Nat → Nat × Nat) (b l o c : Nat) (is : List V) : Prop :=
   own b l = (o, c) ∧
-  o < ns.length + 1 ∧ nlDp ns o < nlDp ns b ∧ nlLive mC ctx DB nP ns ψ xs o ∧
+  nlLive mC ctx DB nP ns ψ xs o ∧
     c < (nlDb mC DB ns o).N ∧
     FitsS ((nlDb mC DB ns o).ids c (nlψ envC ns ψ o) (nlFr mC ctx nP ns ψ xs o)) is ∧
     appList (nlVal mC ctx ns ψ xs b l) is =
@@ -303,8 +240,8 @@ the true frame's index sets. -/
   nlLive mC ctx DB nP ns ψ xs b ∧ (b = 0 → ρ = nlFr mC ctx nP ns ψ xs 0) ∧
     (b ≠ 0 → ∃ σ, AdmVal mC ctx DB nP ns ψ xs own b G σ ∧ ρ = nlKey mC ns ψ b σ ∧
       FitsS ((nlDb mC DB ns b).params (nlψ envC ns ψ b)) ρ ∧
-      ∀ c, c < (nlDb mC DB ns b).N → (nlDb mC DB ns b).idx (nlψ envC ns ψ b) ρ c
-        = (nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b) c)
+      ∀ c, c < (nlDb mC DB ns b).N → (nlDb mC DB ns b).holeTy (nlψ envC ns ψ b) ρ c
+        = (nlDb mC DB ns b).holeTy (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b) c)
 
 /-- **`NodeMonoA` at the valuations placing the key's leaves** (the form the admissible frames'
 `trans` reads, an admissible valuation being typed, `AdmVal.ty`): the walk's monotonicity reads
@@ -324,6 +261,7 @@ the key at its frames, so it reaches only typed ones (`NodeMonoRun.lean`). -/
       ((nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)) Y
       ((nlDb mC DB ns b).carrier (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)) →
     ∀ t c j fs, c < (nlDb mC DB ns b).N →
+      t ∈ˢ (nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b) c →
       (nlDb mC DB ns b).HFits (nlψ envC ns ψ b) (nlKey mC ns ψ b σ) Y t c j fs →
       (nlDb mC DB ns b).HFits (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)
         ((nlDb mC DB ns b).carrier (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)) t c j fs
@@ -348,13 +286,14 @@ theorem AdmVal.below {own : Nat → Nat → Nat × Nat} {b : Nat} {G : Nat → N
   by_cases hex : ∃ o c, HoleOwn mC ctx DB nP ns ψ xs own b l o c is
   · obtain ⟨o, c, ho⟩ := hex
     have h := hG _ _ _ _ (hown o c ho)
-    rw [ho.2.2.2.2.2.2]; exact h
+    rw [ho.2.2.2.2]; exact h
   · exact hno hex
 
 /-- **The true valuation is admissible** once the shallower live nodes' true elements satisfy
 `G` (every owner is shallower). -/
 theorem admValS_true {own : Nat → Nat → Nat × Nat} {b : Nat} {G : Nat → Nat → V → V → Prop}
-    (hG : ∀ b' c t y, b' < ns.length + 1 → nlDp ns b' < nlDp ns b →
+    (hlt : ∀ l, nlHole ctx ns b l → (own b l).1 < b)
+    (hG : ∀ b' c t y, b' < b →
       c < (nlDb mC DB ns b').N → nlLive mC ctx DB nP ns ψ xs b' →
       t ∈ˢ (nlDb mC DB ns b').idx (nlψ envC ns ψ b') (nlFr mC ctx nP ns ψ xs b') c →
       y ∈ˢ app ((nlDb mC DB ns b').carrier (nlψ envC ns ψ b')
@@ -363,59 +302,15 @@ theorem admValS_true {own : Nat → Nat → Nat × Nat} {b : Nat} {G : Nat → N
     AdmVal mC ctx DB nP ns ψ xs own b G (nlVal mC ctx ns ψ xs b) where
   agree _ _ := rfl
   ty := hty
-  hole l _ is _ y hy := by
-    refine ⟨fun o c ho => hG o c _ y ho.2.1 ho.2.2.1 ho.2.2.2.2.1 ho.2.2.2.1
-      (ptAt_mkTower_mem ho.2.2.2.2.2.1) ?_, fun _ => hy⟩
-    rw [← ho.2.2.2.2.2.2]; exact hy
+  hole l hl is _ y hy := by
+    refine ⟨fun o c ho => ?_, fun _ => hy⟩
+    have ⟨he, live, hc, hf, hv⟩ := ho
+    have h := hlt l hl
+    rw [he] at h
+    rw [hv] at hy
+    exact hG o c _ y h hc live (ptAt_mkTower_mem hf) hy
 
 end AdmFacts
-
-/-- **The dynamic part from the calls**, at the admissible frames `nodeAdm` of an owner map
-`own`: `hAdm` and `top` by the admissibility's own clauses and the true valuation's
-(`admValS_true`); `trans` at node `0` by the clause's `fitsMono` (`lfpS_trans_self`), at a
-derived node by its monotonicity at the typed valuations (`NodeMonoTy`) below the true valuation
-(`AdmVal.below`), the true valuation placing the live derived nodes' keys (`htv`). -/
-@[expose] def tgtNodeDynS_of_calls {envC : Env} {mC : EnvModel V envC} {ctx : NestCtx}
-    {p : BlockShape} {formerTys : List Expr} {C : TgtCls V} {Mj : Nat → TargetMajor}
-    {DB : LfpDatum V} {nP K : Nat} {ns : List PosTree} {ψ : Name → Nat} {xs : List V}
-    {call : Nat → Nat → List V → V → Prop} (own : Nat → Nat → Nat × Nat)
-    (hDB : DB ∈ mC.lfpBlocks)
-    (hmono : ∀ b, 0 < b → b < ns.length + 1 → nlLive mC ctx DB nP ns ψ xs b →
-      NodeMonoTy mC ctx DB nP ns ψ xs b)
-    (htv : ∀ b, 0 < b → b < ns.length + 1 → nlLive mC ctx DB nP ns ψ xs b →
-      NodeKeyPlaced mC.M ψ (ns.getD (b - 1) default) (nlVal mC ctx ns ψ xs b))
-    (hcall : ∀ c b, c < K → nlRel envC ctx p formerTys C Mj ns xs c b → ∀ t j fs,
-      t ∈ˢ (nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b) (C.m c) →
-      (nlDb mC DB ns b).HFits (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)
-        ((nlDb mC DB ns b).carrier (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)) t
-        (C.m c) j fs →
-      ∀ c' t' y, c' < K → t' ∈ˢ C.Is xs c' → y ∈ˢ app (C.Cr xs c') t' →
-        call c j fs (tagged c' t' y) →
-        ∃ b', nlRel envC ctx p formerTys C Mj ns xs c' b' ∧
-          NodeLands (ns.length + 1) (nlDb mC DB ns) (nlψ envC ns ψ)
-            (nlFr mC ctx nP ns ψ xs) (nlDp ns) (nodeAdm mC ctx DB nP ns ψ xs own) b (C.m c) t j
-            fs b' (C.m c') t' y) :
-    TgtNodeDyn mC ctx p formerTys C Mj DB nP K ns ψ xs call where
-  Adm := nodeAdm mC ctx DB nP ns ψ xs own
-  hAdm := fun b _ G ρ h => by
-    by_cases hb : b = 0
-    · subst hb; rw [h.2.1 rfl]; exact ⟨h.1, h.1, fun _ _ => rfl⟩
-    · obtain ⟨_, -, rfl, hf, hi⟩ := h.2.2 hb
-      exact ⟨h.1, hf, hi⟩
-  top := fun b hbn hl G hG => by
-    refine ⟨hl, fun hb => by subst hb; rfl, fun hb => ⟨_,
-      admValS_true hG (htv b (Nat.pos_of_ne_zero hb) hbn hl), ?_, ?_, fun _ _ => ?_⟩⟩
-    · exact (nlKeyS_val mC ctx nP ns ψ xs hb).symm
-    · exact hl
-    · rfl
-  trans := fun b hbn G hG ρ hA Y hY hle t c j fs hc hf => by
-    by_cases hb : b = 0
-    · rw [hA.2.1 hb] at hf; subst hb
-      exact lfpS_trans_self (mC.lfp_ok _ (nlDbS_mem hDB ns 0)).1 hA.1 hY hle hc hf
-    · obtain ⟨σ, hσ, rfl, hfit, hidx⟩ := hA.2.2 hb
-      exact hmono b (Nat.pos_of_ne_zero hb) hbn hA.1 σ hσ.ty hσ.agree
-        (fun l hl is hlen => hσ.below hG hl is hlen) hfit hidx Y hY hle t c j fs hc hf
-  hcall := hcall
 
 /-- **The class tie at a related pair** (member arm: the block itself; outside arm:
 `tgtNodeTie`). -/
@@ -446,84 +341,153 @@ theorem nlRelS_tie {ex : List Name} (hcov : LfpCover mC ex) (hF : NodeListFacts 
     exact tgtNodeTie hcov hMo (hcls c hc hMo) (hsel c hc hMo) hlv
       (hfrT c hc _ ht hNM hl) ⟨D, hD, h1, h2⟩ hlps hF.par (hF.sc _ ht)
 
-/-- **THE NODE PRESENTATION OVER A NODE LIST**, on values: its static part proved, its dynamic
-part (`TgtNodeDyn`) and the frame tie (`NodeFrameTie`) the premises; it covers every live
-class once `NodeListCover` holds. -/
-theorem tgtNodePresS_of_list {ex : List Name} (hcov : LfpCover mC ex)
-    (hDB : DB ∈ mC.lfpBlocks) (hF : NodeListFacts mC ctx ns)
-    (hok : (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G).Ok mC.M K)
-    (hcls : ∀ c, c < K → (Mj c).member = none → TgtOutCls mC (Mj c) (Dc c) (mc c) (cvc c))
-    (hsel : ∀ c, c < K → (Mj c).member = none → Dc c = lfpSel mC DB (Mj c).ind)
-    {call : Nat → Nat → List V → V → Prop}
-    (Dy : TgtNodeDyn mC ctx p formerTys (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G) Mj DB nP K
-      ns ψ xs call)
-    (hfrT : NodeFrameTie envC mC ctx p formerTys (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G) Mj
-      ns ψ xs K)
-    (hcover : NodeListCover envC ctx p formerTys (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G) Mj ns
-      xs K) :
-    ∃ P : TgtNodePres (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G) mC.M K xs call,
-      TgtNodeHex P := by
-  have htie := fun (c b : Nat) (hc : c < K) hR =>
-    nlRelS_tie (memTgt := memTgt) (G := G) hcov hF hcls hsel hfrT (c := c) (b := b) hc hR
-  have hmemB : ∀ b, nlDb mC DB ns b ∈ mC.lfpBlocks := by
+theorem classInd_of_list {C : TgtCls V} (hDB : DB ∈ mC.lfpBlocks) (hok : C.Ok mC.M K)
+    (htie : ∀ c b, c < K → nlRel envC ctx p formerTys C Mj ns xs c b →
+      C.D c = nlDb mC DB ns b ∧ C.ψ c = nlψ envC ns ψ b ∧ C.ps c xs = nlFr mC ctx nP ns ψ xs b)
+    (hcover : NodeListCover envC ctx p formerTys C Mj ns xs K)
+    {call : Branches (Nat × V × V) (Nat × Nat × List V)} (own : Nat → Nat → Nat × Nat)
+    (hlt : ∀ b, 0 < b → b ≤ ns.length → ∀ l, nlHole ctx ns b l → (own b l).1 < b)
+    (hmono : ∀ b, 0 < b → b < ns.length + 1 → nlLive mC ctx DB nP ns ψ xs b →
+      NodeMonoTy mC ctx DB nP ns ψ xs b)
+    (htv : ∀ b, 0 < b → b < ns.length + 1 → nlLive mC ctx DB nP ns ψ xs b →
+      NodeKeyPlaced mC.M ψ (ns.getD (b - 1) default) (nlVal mC ctx ns ψ xs b))
+    (hcall : ∀ c b, c < K → nlRel envC ctx p formerTys C Mj ns xs c b → ∀ t j fs,
+      t ∈ˢ (nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b) (C.m c) →
+      (nlDb mC DB ns b).HFits (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)
+        ((nlDb mC DB ns b).carrier (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)) t
+        (C.m c) j fs →
+      ∀ pos : call.Pos (c, j, fs),
+        let v := call.child (c, j, fs) pos
+        InTup K (C.Is xs) (C.Cr xs) v →
+        ∃ b', nlRel envC ctx p formerTys C Mj ns xs v.1 b' ∧
+          NodeLands (ns.length + 1) (nlDb mC DB ns) (nlψ envC ns ψ)
+            (nlFr mC ctx nP ns ψ xs) (nodeAdm mC ctx DB nP ns ψ xs own) b (C.m c) t j
+            fs b' (C.m v.1) v.2.1 v.2.2) :
+    C.ClassInd K call xs := by
+  classical
+  intro Q hstep ⟨c, t, x⟩ hu
+  let D := nlDb mC DB ns
+  let L := nlψ envC ns ψ
+  let F := nlFr mC ctx nP ns ψ xs
+  let Rel := nlRel envC ctx p formerTys C Mj ns xs
+  let Good := fun b m t y =>
+    y ∈ˢ app ((D b).carrier (L b) (F b) m) t ∧
+    ∀ c, c < K → Rel c b → C.m c = m → Q (c, t, y)
+  have visit : ∀ n b, ns.length - b = n → b < ns.length + 1 →
+      ∀ G ρ, nodeAdm mC ctx DB nP ns ψ xs own b G ρ →
+      (∀ b' m t y, G b' m t y → Good b' m t y) →
+      ∀ m, m < (D b).N → ∀ t, t ∈ˢ (D b).idx (L b) (F b) m →
+      ∀ y, y ∈ˢ app ((D b).carrier (L b) ρ m) t → Good b m t y := by
+    intro n
+    induction n using Nat.strongRecOn with
+    | ind n ih =>
+      intro b hn hb G ρ hρ hG m hm t ht y hy
+      have hcl := (mC.lfp_ok _ (nlDbS_mem hDB ns b)).1
+      have hfr : FitsS ((D b).params (L b)) ρ ∧
+          ∀ i, i < (D b).N → (D b).idx (L b) ρ i = (D b).idx (L b) (F b) i := by
+        by_cases h : b = 0
+        · subst b; rw [hρ.2.1 rfl]; exact ⟨hρ.1, fun _ _ => rfl⟩
+        · obtain ⟨_, -, rfl, hf, hi⟩ := hρ.2.2 h
+          exact ⟨hf, fun i hi' => LfpDatum.idx_eq_of_holeTy (hi i hi')⟩
+      have ⟨hp, hi⟩ := hfr
+      rw [← hi m hm] at ht
+      refine hcl.induction hp (Good b) ?_ m hm t ht y hy
+      intro Y hY _ hgood m hm t ht j fs hf
+      change t ∈ˢ (D b).idx (L b) ρ m at ht
+      rw [hi m hm] at ht
+      have hY' : InTupleSpace ((D b).w (L b)) (D b).N ((D b).idx (L b) (F b)) Y :=
+        fun i hi' => by rw [← hi i hi']; exact hY i hi'
+      have here : ∀ i, i < (D b).N → ∀ s, s ∈ˢ (D b).idx (L b) (F b) i →
+          ∀ x, x ∈ˢ app (Y i) s → Good b i s x :=
+        fun i hi' s hs => hgood i hi' s ((hi i hi').symm ▸ hs)
+      have hle : TupleLe (D b).N ((D b).idx (L b) (F b)) Y ((D b).carrier (L b) (F b)) :=
+        fun i hi' s hs x hx => (here i hi' s hs x hx).1
+      have hfit : (D b).HFits (L b) (F b) ((D b).carrier (L b) (F b)) t m j fs := by
+        by_cases h : b = 0
+        · rw [hρ.2.1 h] at hf; subst b
+          exact lfpS_trans_self hcl hρ.1 hY' hle hm hf
+        · have ht' := ht
+          obtain ⟨σ, hσ, rfl, hfit, hidx⟩ := hρ.2.2 h
+          exact hmono b (Nat.pos_of_ne_zero h) hb hρ.1 σ hσ.ty hσ.agree
+            (fun l hl is hlen => hσ.below (fun _ _ _ _ h => (hG _ _ _ _ h).1) hl is hlen)
+            hfit hi Y hY' hle t m j fs hm ht' hf
+      have hmem := hcl.inj_mem hρ.1 hm ht hfit
+      refine ⟨hmem, ?_⟩
+      rintro c hc hr rfl
+      have ⟨hd, hψ, hps⟩ := htie c b hc hr
+      have htC : t ∈ˢ C.Is xs c := by rw [TgtCls.Is_of hr.1, hd, hψ, hps]; exact ht
+      refine hstep (c, t, (D b).inj (L b) (C.m c) j fs) ⟨hc, htC, ?_⟩
+        ⟨(c, j, fs), ⟨hc, ?_, t, htC, ?_, ?_⟩, ?_⟩
+      · change (D b).inj (L b) (C.m c) j fs ∈ˢ app (C.Cr xs c) t
+        rw [TgtCls.Cr, hd, hψ, hps]; exact hmem
+      · change j < C.nCt c
+        rw [TgtCls.nCt, hd]; exact hfit.1
+      · change C.fit xs c t j fs
+        rw [TgtCls.fit, hd, hψ, hps]; exact hfit
+      · simp only [TgtCls.injX, hd, hψ]; rfl
+      intro pos hv
+      have ⟨b', hr', land⟩ := hcall c b hc hr t j fs ht hfit pos hv
+      change Q (call.child (c, j, fs) pos)
+      change InTup K (C.Is xs) (C.Cr xs) (call.child (c, j, fs) pos) at hv
+      generalize call.child (c, j, fs) pos = v at hv hr' land ⊢
+      have ⟨d, s, z⟩ := v
+      have ⟨hd', hs, _⟩ := hv
+      have ⟨hD, hL, hF⟩ := htie d b' hd' hr'
+      have hm' := hok.lt_N hd'
+      change s ∈ˢ C.Is xs d at hs
+      rw [TgtCls.Is_of hr'.1, hD, hL, hF] at hs
+      rw [hD] at hm'
+      suffices Good b' (C.m d) s z from this.2 d hd' hr' rfl
+      rcases land G ρ hρ Y hY' hf with ⟨rfl, h⟩ | h | ⟨hlt, hb', ρ', hρ', h⟩
+      · exact here _ hm' s hs z h
+      · exact hG _ _ _ _ h
+      · refine ih _ ?_ b' rfl hb' _ ρ' hρ' ?_ _ hm' s hs z h
+        · omega
+        · rintro i k w v (hw | ⟨rfl, hk, hz, hw⟩)
+          · exact hG _ _ _ _ hw
+          · exact here _ hk w hz v hw
+  have top : ∀ b, b < ns.length + 1 → nlLive mC ctx DB nP ns ψ xs b →
+      ∀ m, m < (D b).N → ∀ t, t ∈ˢ (D b).idx (L b) (F b) m →
+      ∀ y, y ∈ˢ app ((D b).carrier (L b) (F b) m) t → Good b m t y := by
     intro b
-    unfold nlDb
-    split
-    · exact hDB
-    · exact lfpSel_mem_blocks hDB _
-  refine ⟨{
-    nC := ns.length + 1
-    Db := nlDb mC DB ns
-    ψb := nlψ envC ns ψ
-    frb := nlFr mC ctx nP ns ψ xs
-    live := nlLive mC ctx DB nP ns ψ xs
-    dp := nlDp ns
-    Dd := nlDd ns
-    hD := fun b _ => nlDp_lt ns b
-    Adm := Dy.Adm
-    hcl := fun b _ => (mC.lfp_ok _ (hmemB b)).1
-    hAdm := Dy.hAdm
-    top := Dy.top
-    trans := Dy.trans
-    Rel := nlRel envC ctx p formerTys (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G) Mj ns xs
-    mOf := fun c _ => (tgtClsOf mC.M ψ DB nP memTgt Mj Dc mc cvc G).m c
-    hb := fun c b _ hR => by
-      obtain ⟨-, ⟨-, rfl⟩ | ⟨-, hbl, -⟩⟩ := hR
-      · omega
-      · omega
-    hm := fun c b hc hR => by
-      rw [← (htie c b hc hR).1]
-      exact hok.lt_N hc
-    hDb := fun c b hc hR => (htie c b hc hR).1
-    hψb := fun c b hc hR => (htie c b hc hR).2.1
-    hfr := fun c b hc hR => (htie c b hc hR).2.2
-    hmc := fun _ _ _ _ => rfl
-    hG := fun _ _ _ hR => hR.1
-    hlive := fun c b hc hR => by
-      obtain ⟨hD, hψ', hfr⟩ := htie c b hc hR
-      have h := hR.1.2
-      unfold nlLive
-      rw [← hD, ← hψ', ← hfr]
-      exact h
-    hnCt := fun c b hc hR t j fs hf => by
-      have h := hf.1
-      rw [← (htie c b hc hR).1] at h
-      exact h
-    hcall := fun c b hc hR t j fs ht hf c' t' y hc' ht' hy hcl =>
-      Dy.hcall c b hc hR t j fs ht hf c' t' y hc' ht' hy hcl }, ?_⟩
-  intro c hc hl
-  by_cases hm : (Mj c).member.isSome = true
-  · exact ⟨0, hl, Or.inl ⟨hm, rfl⟩⟩
-  · have hMo : (Mj c).member = none := by
-      cases h : (Mj c).member with
-      | none => rfl
-      | some _ => rw [h] at hm; exact absurd rfl hm
-    obtain ⟨t, ht, hNM⟩ := hcover c hc hMo hl
-    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem ht
-    refine ⟨i + 1, hl, Or.inr ⟨by omega, by omega, ?_⟩⟩
-    rw [Nat.add_sub_cancel, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi,
-      Option.getD_some]
-    exact hNM
+    induction b using Nat.strongRecOn with
+    | ind b ih =>
+      intro hb hl
+      refine visit _ b rfl hb Good _ ⟨hl, fun h => by subst b; rfl, fun h => ⟨_,
+        admValS_true (hlt b (Nat.pos_of_ne_zero h) (Nat.le_of_lt_succ hb)) ?_
+          (htv b (Nat.pos_of_ne_zero h) hb hl), ?_, hl, fun _ _ => rfl⟩⟩
+        (fun _ _ _ _ h => h)
+      · exact fun b' m t y hlt hm hl' ht hy =>
+          ih b' hlt (Nat.lt_trans hlt hb) hl' m hm t ht y hy
+      · exact (nlKeyS_val mC ctx nP ns ψ xs h).symm
+  have ⟨hc, ht, hx⟩ := hu
+  change t ∈ˢ C.Is xs c at ht
+  change x ∈ˢ app (C.Cr xs c) t at hx
+  have hl := TgtCls.live_of_mem_Is ht
+  have cover : ∃ b, Rel c b := by
+    by_cases hm : (Mj c).member.isSome = true
+    · exact ⟨0, hl, Or.inl ⟨hm, rfl⟩⟩
+    · have hMo : (Mj c).member = none := by
+        cases h : (Mj c).member with
+        | none => rfl
+        | some _ => rw [h] at hm; exact absurd rfl hm
+      obtain ⟨t, ht, hNM⟩ := hcover c hc hMo hl
+      obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem ht
+      refine ⟨i + 1, hl, Or.inr ⟨by omega, by omega, ?_⟩⟩
+      rw [Nat.add_sub_cancel, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi,
+        Option.getD_some]
+      exact hNM
+  have ⟨b, hr⟩ := cover
+  have hb : b < ns.length + 1 := by
+    obtain ⟨-, ⟨-, rfl⟩ | ⟨-, hbl, -⟩⟩ := hr <;> omega
+  have ⟨hd, hψ, hps⟩ := htie c b hc hr
+  have hm := hok.lt_N hc
+  have hp := hl.2
+  rw [TgtCls.Is_of hl] at ht
+  unfold TgtCls.Cr at hx
+  rw [hd, hψ, hps] at ht hx hp
+  rw [hd] at hm
+  exact (top b hb hp _ hm t ht x hx).2 c hc hr rfl
 
 end Build
 

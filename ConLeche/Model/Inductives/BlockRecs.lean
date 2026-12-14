@@ -253,36 +253,6 @@ theorem blockGenScoped (hwf₁ : ConLeche.EnvWF env₁)
     (ConLeche.checkBlockPositivity_nfScoped hwf₁ hMc hT hct hPos)
 
 omit [SetTheory V] in
-/-- **The generated recursors' environment is well formed** (`genRecCheck_recsWF`). -/
-theorem blockRecsWF {envC : Env} (hwfC : ConLeche.EnvWF envC) {nb : Bool}
-    (hctx : ConLeche.blockNestCtx (m := ConLeche.CheckM) p₁ env₁.find? = .ok (ctx, holes))
-    (hcls : ConLeche.checkBlockClasses (pureOps .verified) (mkFEnv env₁) p₁ ctx.params
-      = .ok (rd, Ms))
-    {tbl : List ConLeche.NestCtorNf}
-    (hRec : ConLeche.checkBlockRec (m := ConLeche.CheckM) (pureOps .verified) envC p₁ nb
-      ctx.params tbl rd Ms block = .ok out) :
-    ConLeche.EnvWF (ConLeche.consBlockRecsT p₁ 0 out envC) := by
-  have hRec' : ConLeche.genRecCheck (pureOps .verified) (mkFEnv envC) p₁
-      nb ctx.params tbl rd Ms block = .ok out := hRec
-  have hpl : ctx.params.length = p₁.nP := by
-    obtain ⟨cvTa0, fvsP, rest, -, hop, rfl, -⟩ := ConLeche.blockNestCtx_inv hctx
-    exact ConLeche.Verify.openPisAtFvars_length _ hop
-  have hMs : ∀ M ∈ Ms, ConLeche.ClassOutParams p₁.nP M := by
-    intro M hM
-    obtain ⟨C⟩ := ConLeche.checkBlockClasses_run hcls
-    obtain ⟨hlenK, hallK⟩ := ConLeche.classMajors_run C.hMs
-    obtain ⟨i, hi⟩ := List.getElem?_of_mem hM
-    obtain ⟨key, hkey⟩ : ∃ key, C.keys[i]? = some key := by
-      have := (List.getElem?_eq_some_iff.mp hi).1
-      exact ⟨_, List.getElem?_eq_getElem (by omega)⟩
-    obtain ⟨M', hM', ⟨R⟩⟩ := hallK i key hkey
-    obtain rfl := Option.some.inj (hi.symm.trans hM')
-    cases R.major with
-    | member => intro h; exact nomatch h
-    | outside I us nPc nIdx ctors sI hfn ht hnq hct hdsLen hdsSc => exact fun _ => ⟨hdsLen, hdsSc⟩
-  exact ConLeche.Cached.genRecCheck_recsWF hwfC hRec' hpl hMs
-
-omit [SetTheory V] in
 /-- **A member class, read off its major's run**: the block's member at its levels and canonical
 parameters, its former type the member's. -/
 theorem genRun_memberMajor {envC : Env} {nb : Bool}

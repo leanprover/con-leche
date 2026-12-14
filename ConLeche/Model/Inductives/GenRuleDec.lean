@@ -3,6 +3,8 @@ module
 public import ConLeche.Model.Inductives.GenRecRules
 public import ConLeche.Model.Inductives.GenRecPins
 public import ConLeche.Model.Inductives.GenRuleFree
+public import ConLeche.Verify.Subst
+import ConLeche.Model.Inductives.PosOcc
 import ConLeche.Verify.Inductives.TargetAuxFire
 import ConLeche.Verify.IndFrame
 
@@ -64,78 +66,34 @@ theorem RNF.of_erase {env : Env} {a b : Expr} (h : eraseFVars a = eraseFVars b) 
 theorem RNF.fvar {env : Env} (i : Nat) (T : Expr) : RNF env (.fvar i T) := by
   simp [RNF, F0, Expr.constsResolve]
 
-theorem RNF.of_constsResolve {env : Env} : ∀ {e : Expr}, e.constsResolve env = true → RNF env e
-  | .bvar _, _ | .sort _, _ | .const _ _, _ | .lit _, _ => by
-    first | rfl | assumption
-  | .fvar i T, _ => RNF.fvar i T
-  | .app f a, h => by
-    simp only [Expr.constsResolve, Bool.and_eq_true] at h
-    have := RNF.of_constsResolve h.1; have := RNF.of_constsResolve h.2
-    simp_all [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve]
-  | .lam t b, h => by
-    simp only [Expr.constsResolve, Bool.and_eq_true] at h
-    have := RNF.of_constsResolve h.1; have := RNF.of_constsResolve h.2
-    simp_all [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve]
-  | .forallE t b, h => by
-    simp only [Expr.constsResolve, Bool.and_eq_true] at h
-    have := RNF.of_constsResolve h.1; have := RNF.of_constsResolve h.2
-    simp_all [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve]
-  | .letE t v b, h => by
-    simp only [Expr.constsResolve, Bool.and_eq_true] at h
-    have := RNF.of_constsResolve h.1.1; have := RNF.of_constsResolve h.1.2
-    have := RNF.of_constsResolve h.2
-    simp_all [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve]
-  | .proj s i e, h => by
-    simp only [Expr.constsResolve, Bool.and_eq_true] at h
-    have := RNF.of_constsResolve h.2
-    simp_all [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve]
+theorem RNF.resolve {env : Env} (e : Expr) :
+    e.constsResolve env = true ↔ RNF env e ∧
+      ∀ l ∈ e.fvarLeaves, l.2.constsResolve env = true := by
+  induction e <;>
+    simp only [RNF, eraseFVars, Expr.replaceFVars, Option.getD_some, F0, Expr.constsResolve, Expr.fvarLeaves,
+      Bool.and_eq_true, List.forall_mem_append, List.forall_mem_cons, List.not_mem_nil,
+      false_implies, implies_true, and_true, true_and] at * <;>
+    grind only
 
-theorem RNF.abstract1 {env : Env} (i : Nat) :
-    ∀ (e : Expr) (k : Nat), RNF env (e.abstract1 i k) → RNF env e := by
-  intro e
-  induction e with
-  | fvar j T => intro _ _; exact RNF.fvar j T
-  | app f a ihf iha =>
-    intro k h
-    simp only [RNF, Expr.abstract1, eraseFVars, Expr.replaceFVars, Expr.constsResolve,
-      Bool.and_eq_true] at ihf iha h ⊢
-    exact ⟨ihf k h.1, iha k h.2⟩
-  | lam t b iht ihb =>
-    intro k h
-    simp only [RNF, Expr.abstract1, eraseFVars, Expr.replaceFVars, Expr.constsResolve,
-      Bool.and_eq_true] at iht ihb h ⊢
-    exact ⟨iht k h.1, ihb (k + 1) h.2⟩
-  | forallE t b iht ihb =>
-    intro k h
-    simp only [RNF, Expr.abstract1, eraseFVars, Expr.replaceFVars, Expr.constsResolve,
-      Bool.and_eq_true] at iht ihb h ⊢
-    exact ⟨iht k h.1, ihb (k + 1) h.2⟩
-  | letE t v b iht ihv ihb =>
-    intro k h
-    simp only [RNF, Expr.abstract1, eraseFVars, Expr.replaceFVars, Expr.constsResolve,
-      Bool.and_eq_true] at iht ihv ihb h ⊢
-    exact ⟨⟨iht k h.1.1, ihv k h.1.2⟩, ihb (k + 1) h.2⟩
-  | proj s j e ih =>
-    intro k h
-    simp only [RNF, Expr.abstract1, eraseFVars, Expr.replaceFVars, Expr.constsResolve,
-      Bool.and_eq_true] at ih h ⊢
-    exact ⟨h.1, ih k h.2⟩
-  | _ => intro k h; exact h
+theorem RNF.of_constsResolve {env : Env} {e : Expr} (h : e.constsResolve env = true) : RNF env e :=
+  ((RNF.resolve e).mp h).1
+
+theorem RNF.abstract1 {env : Env} (i : Nat) (e : Expr) (k : Nat) :
+    RNF env (e.abstract1 i k) ↔ RNF env e := by
+  unfold RNF eraseFVars
+  induction e generalizing k <;> simp_all [Expr.abstract1, Expr.replaceFVars, Expr.constsResolve, F0]
+  split <;> rfl
 
 /-- A closed telescope's pieces carry its constants. -/
-theorem RNF.closeTelescope {env : Env} :
-    ∀ (nds : List Expr) (i : Nat) (b : Expr),
-      RNF env (ConLeche.closeTelescope nds i b) → (∀ nd ∈ nds, RNF env nd) ∧ RNF env b
-  | [], _, b, h => ⟨(fun _ h' => nomatch h'), h⟩
-  | d :: nds, i, b, h => by
-    simp only [ConLeche.closeTelescope, RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve,
-      Bool.and_eq_true] at h
-    have h2 : RNF env (ConLeche.closeTelescope nds (i + 1) b) := RNF.abstract1 i _ 0 h.2
-    obtain ⟨hn, hb⟩ := RNF.closeTelescope nds (i + 1) b h2
-    refine ⟨fun nd hnd => ?_, hb⟩
-    rcases List.mem_cons.mp hnd with rfl | hnd
-    · exact h.1
-    · exact hn nd hnd
+theorem RNF.closeTelescope {env : Env} (nds : List Expr) (i : Nat) (b : Expr) :
+    RNF env (ConLeche.closeTelescope nds i b) ↔ (∀ nd ∈ nds, RNF env nd) ∧ RNF env b := by
+  induction nds generalizing i with
+  | nil => simp [ConLeche.closeTelescope]
+  | cons d nds ih =>
+    have hpi : ∀ t b, RNF env (.forallE t b) ↔ RNF env t ∧ RNF env b := by
+      intro t b
+      simp only [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true]
+    rw [ConLeche.closeTelescope, hpi, RNF.abstract1, ih, List.forall_mem_cons, and_assoc]
 
 theorem RNF.mkAppN {env : Env} :
     ∀ (as : List Expr) (f : Expr), RNF env (Expr.mkAppN f as) ↔ RNF env f ∧ ∀ a ∈ as, RNF env a
@@ -149,37 +107,25 @@ theorem RNF.mkAppN {env : Env} :
     rw [happ]
     simp only [List.mem_cons, forall_eq_or_imp, and_assoc]
 
+theorem RNF.erased {env : Env} {e : Expr} (h : RNF env e) :
+    ∃ t, Expr.ErasedEq e t ∧ t.constsResolve env = true := by
+  refine ⟨e.replaceFVars (fun i => some (.fvar i (.sort .zero))), ?_, ?_⟩
+  · clear h
+    induction e <;> simp_all [Expr.replaceFVars, Expr.ErasedEq]
+  · have he : (e.replaceFVars (fun i => some (.fvar i (.sort .zero)))).constsResolve env =
+        (eraseFVars e).constsResolve env := by
+      clear h
+      induction e <;> simp_all [eraseFVars, F0, Expr.replaceFVars, Expr.constsResolve]
+    exact he.trans h
+
 /-- **`eval` reads no annotation**: a term whose constants resolve, annotations forgotten, reads
 alike in two models agreeing on the environment. -/
 theorem eval_congr_M_rnf {env : Env} {M M' : Name → List Nat → V} {φ : Name → Nat}
     (hM : AgreeOn env M M') {σ : Nat → V} :
     ∀ {e : Expr} (ρ : BVarIdx → V), RNF env e → eval M φ σ ρ e = eval M' φ σ ρ e := by
-  intro e
-  induction e with
-  | bvar | fvar | sort => intro _ _; rfl
-  | const n us | lit l =>
-    intro ρ h
-    exact eval_congr_M hM ρ (by simpa [RNF, eraseFVars, Expr.replaceFVars] using h)
-  | app f a ihf iha =>
-    intro ρ h
-    simp only [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true] at h
-    simp only [eval_app, ihf ρ h.1, iha ρ h.2]
-  | lam ty b iht ihb =>
-    intro ρ h
-    simp only [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true] at h
-    simp only [eval_lam, iht ρ h.1]; congr 1; funext x; exact ihb _ h.2
-  | forallE ty b iht ihb =>
-    intro ρ h
-    simp only [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true] at h
-    simp only [eval_forallE, iht ρ h.1]; congr 1; funext x; exact ihb _ h.2
-  | letE ty v b _ ihv ihb =>
-    intro ρ h
-    simp only [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true] at h
-    simp only [eval_letE, ihv ρ h.1.2]; exact ihb _ h.2
-  | proj s i e ih =>
-    intro ρ h
-    simp only [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true] at h
-    simp only [eval_proj, ih ρ h.2]
+  intro e ρ h
+  have ⟨t, he, ht⟩ := h.erased
+  rw [eval_erasedEq σ he ρ, eval_erasedEq σ he ρ, eval_congr_M hM ρ ht]
 
 /-- An opened telescope of resolving domains reads alike in two agreeing models. -/
 theorem openTele_congr_M_rnf {env : Env} {M M' : Name → List Nat → V} {φ : Name → Nat}
@@ -253,23 +199,9 @@ end Pins
 /-- **The `ih` pieces of recursor `c`'s `j`-th rule resolve, annotations forgotten** (the pieces
 `genIhd` evaluates: the `ih` binders, the index arguments, the applied field). -/
 @[expose] def GenIhdRNF (env : Env) (g : ClassGen) (rd : ClassRead) (c j : Nat) : Prop :=
-  ∀ q ∈ (genCtorAt g rd c j).recs,
-    (∀ b ∈ (((g.ihParts q.2.1 q.2.2
-        ((((ConLeche.targetPiDomsWith (((ConLeche.openPisAtFvars (genCtorAt g rd c j).nF
-          (genCtorAt g rd c j).tyD g.pre.length).map (·.1)).getD []) (genCtorAt g rd c j).tyN)).getD
-          []).getD q.1 default) (g.pre.length + (genCtorAt g rd c j).nF)).getD ([], [])).1.map
-          g.binder), RNF env b) ∧
-    (∀ e ∈ ((g.ihParts q.2.1 q.2.2
-        ((((ConLeche.targetPiDomsWith (((ConLeche.openPisAtFvars (genCtorAt g rd c j).nF
-          (genCtorAt g rd c j).tyD g.pre.length).map (·.1)).getD []) (genCtorAt g rd c j).tyN)).getD
-          []).getD q.1 default) (g.pre.length + (genCtorAt g rd c j).nF)).getD ([], [])).2,
-        RNF env e) ∧
-    RNF env (Expr.mkAppN ((((ConLeche.openPisAtFvars (genCtorAt g rd c j).nF
-          (genCtorAt g rd c j).tyD g.pre.length).map (·.1)).getD []).getD q.1 default)
-      ((g.ihParts q.2.1 q.2.2
-        ((((ConLeche.targetPiDomsWith (((ConLeche.openPisAtFvars (genCtorAt g rd c j).nF
-          (genCtorAt g rd c j).tyD g.pre.length).map (·.1)).getD []) (genCtorAt g rd c j).tyN)).getD
-          []).getD q.1 default) (g.pre.length + (genCtorAt g rd c j).nF)).getD ([], [])).1)
+  ∀ r ∈ (genCtorAt g rd c j).recs,
+    let f := genRecField g (genCtorAt g rd c j) r
+    (∀ b ∈ f.binders, RNF env b) ∧ (∀ e ∈ f.indices, RNF env e) ∧ RNF env f.major
 
 /-- **The `ih` data reads alike in two models agreeing on `env`**, where its pieces resolve. -/
 theorem genIhdS_congr {env : Env} {M M' : Name → List Nat → V} (hM : AgreeOn env M M')
@@ -277,8 +209,8 @@ theorem genIhdS_congr {env : Env} {M M' : Name → List Nat → V} (hM : AgreeOn
     (xs fs : List V) : genIhd M' ψ g rd xs c j fs = genIhd M ψ g rd xs c j fs := by
   unfold genIhd
   refine List.map_congr_left fun q hq => ?_
-  obtain ⟨hb, he, hx⟩ := h q hq
-  simp only
+  have ⟨hb, he, hx⟩ := h q hq
+  simp only [GenRecField.read]
   rw [← openTele_congr_M_rnf hM ρ₀ _ _ _ hb]
   congr 1
   · funext as
@@ -390,7 +322,7 @@ theorem genIhdRNF_of {env : Env} {g : ClassGen} (hg : ClassGenScoped g) {rd : Cl
   obtain rfl := find?_name_self hnd hx hfind
   have hT' : RNF env T' := hpre T' (List.mem_of_getElem? hpreT)
   obtain ⟨fvs', res', ws', ihs', concl, hop', hws', rfl, -, hih'⟩ := minorTy_spec' hmin
-  have hT2 := (RNF.closeTelescope _ _ _ hT').1
+  have hT2 := ((RNF.closeTelescope _ _ _).mp hT').1
   have hfl := ConLeche.Verify.openPisAtFvars_length _ hop
   have hfl' := ConLeche.Verify.openPisAtFvars_length _ hop'
   have hfv : ∀ y ∈ fvs, ∃ i T, y = .fvar i T := fun y hy => by
@@ -407,12 +339,12 @@ theorem genIhdRNF_of {env : Env} {g : ClassGen} (hg : ClassGenScoped g) {rd : Cl
   obtain ⟨xs, idx, r, ih, -, hpart, -, -⟩ := hih l q hl
   obtain ⟨xs', idx', hpart', hihl⟩ := hih' l q hl
   have hih2 := hT2 _ (List.mem_append_right _ (List.mem_of_getElem? hihl))
-  obtain ⟨hbs', hbody'⟩ := RNF.closeTelescope _ _ _ hih2
+  have ⟨hbs', hbody'⟩ := (RNF.closeTelescope _ _ _).mp hih2
   have hidx' := ((RNF.mkAppN _ _).mp hbody').2
   have hwq : eraseFVars (ws.getD q.1 default) = eraseFVars (ws'.getD q.1 default) := by
     exact map_eq_getD default hwsE q.1
   obtain ⟨hxsE, hidxE⟩ := ihParts_erase hwq hpart hpart'
-  simp only [hop, hws, hpart, Option.map_some, Option.getD_some]
+  simp only [genRecField, genW, genFvs, hop, hws, hpart, Option.map_some, Option.getD_some]
   refine ⟨fun b hb => ?_, fun e he => ?_, ?_⟩
   · obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hb
     obtain ⟨y', hy', hE⟩ := exists_of_map_eq hxsE hy
@@ -454,7 +386,7 @@ theorem genRun_pre_rnf
   simp only [Option.pure_def, Option.some.injEq] at hgty
   rw [← hgty] at hR
   intro b hb
-  exact (RNF.closeTelescope _ _ _ hR).1 b
+  exact ((RNF.closeTelescope _ _ _).mp hR).1 b
     (List.mem_append_left _ (List.mem_append_left _ hb))
 
 omit [SetTheory V] in

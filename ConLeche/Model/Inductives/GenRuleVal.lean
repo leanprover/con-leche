@@ -204,7 +204,7 @@ theorem appList_classGenRule {M : Name → List Nat → V} {φ : Name → Nat} {
       obtain ⟨xs', idx, r, ih, hih', hparts, hr, hihe⟩ := hihs l q hq
       have hq1 := hrecs q (List.mem_of_getElem? hq)
       rw [hih', Option.map_some, Option.map_some, Option.map_some, Option.some.injEq]
-      dsimp only
+      dsimp only [genRecField, GenRecField.read, genW, genFvs]
       rw [hop, Option.map_some, Option.getD_some, hws, Option.getD_some, hparts,
         Option.getD_some, hihe]
       rw [eval_closeLams ρ₀ _ _ _ _ (ih_scoped hg hfvs hq1 (hwsB _ hq1) hparts).1]

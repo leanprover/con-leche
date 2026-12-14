@@ -27,8 +27,7 @@ public section
 
 namespace ConLeche.Model
 open ConLeche.Sem ConLeche.SetModel SetTheory
-open ConLeche.SetTheory (GraphRecKit tagged unionSet mem_unionSet tagged_mem_unionSet tagged_inj
-  InTupleSpace TupleLe lfpTuple_mem)
+open ConLeche.SetTheory (InTupleSpace TupleLe lfpTuple_mem)
 open ConLeche.SetTheory.Tower (TeleS FitsS TeleEq mkTower ptAt ptAt_mkTower_mem)
 open ConLeche (Env Expr Name Level ConstantInfo ConstantVal TargetMajor ClassGen ClassRead
   instPisWith ρ₀ σ₀)

@@ -32,6 +32,23 @@ open Expr
 
 /-! ## Inversion lemmas -/
 
+theorem CheckM.bind_eq_ok {α β : Type} {x : CheckM α} {f : α → CheckM β} {b : β} :
+    (x >>= f) = .ok b ↔ ∃ a, x = .ok a ∧ f a = .ok b := by
+  cases x <;> simp [Bind.bind, Except.bind]
+
+theorem CheckM.liftFueled_ok {α : Type} {o : Option α} {a : α} {s : String} :
+    (liftFueled s o : CheckM α) = .ok a ↔ o = some a := by
+  cases o <;> simp [liftFueled, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
+
+theorem CheckM.guard_ok {x y : CheckM Bool} :
+    (x >>= fun b => if b then y else pure false) = .ok true ↔ x = .ok true ∧ y = .ok true := by
+  rw [CheckM.bind_eq_ok]
+  constructor
+  · rintro ⟨_ | _, hx, hy⟩
+    · exact nomatch hy
+    · exact ⟨hx, hy⟩
+  · exact fun h => ⟨true, h.1, h.2⟩
+
 set_option linter.unusedSimpArgs false in
 /-- Inversion for `whnfCore` on applications: either a β step
 happened (uniform, no certificate), or an ι step (with the stuck-major
@@ -45,36 +62,15 @@ theorem whnfCoreBody_app_inv {r : CoreFns} {env : Env} {d : Nat} {f a e' : Expr}
         (∃ e'', iotaRec mode r env d (.app f' a) = .ok (some e'') ∧
           r.whnfCore c d e'' = .ok e') ∨
         e' = .app f' a) := by
-  simp only [whnfCoreBody, Bind.bind, Except.bind] at h
-  cases hwf : r.whnfCore c d f with
-  | error err => rw [hwf] at h; exact nomatch h
-  | ok f' =>
-  rw [hwf] at h
-  dsimp only at h
-  refine ⟨f', rfl, ?_⟩
-  match f', h with
-  | .lam ty body, h => exact Or.inl ⟨ty, body, rfl, h⟩
-  | .sort u, h => ?_
-  | .fvar i t', h => ?_
-  | .const n' us, h => ?_
-  | .forallE t' b', h => ?_
-  | .bvar i, h => ?_
-  | .app f'' a'', h => ?_
-  | .letE t' v' b', h => ?_
-  | .lit l', h => ?_
-  | .proj s' i' e'', h => ?_
-  all_goals
-    try simp only [Bind.bind, Except.bind] at h
-    cases hio : iotaRec mode r env d (.app _ a) with
-    | error err => rw [hio] at h; exact nomatch h
-    | ok o =>
-      rw [hio] at h
-      dsimp only at h
-      cases o with
-      | some e'' => exact Or.inr (Or.inl ⟨e'', rfl, h⟩)
-      | none =>
-        simp only [pure, Except.pure, Except.ok.injEq] at h
-        exact Or.inr (Or.inr h.symm)
+  simp only [whnfCoreBody, CheckM.bind_eq_ok] at h
+  have ⟨f', hf, h⟩ := h
+  refine ⟨f', hf, ?_⟩
+  split at h
+  · exact Or.inl ⟨_, _, rfl, h⟩
+  · simp only [CheckM.bind_eq_ok] at h
+    obtain ⟨_ | e'', hi, h⟩ := h
+    · exact Or.inr (Or.inr (Except.ok.inj h).symm)
+    · exact Or.inr (Or.inl ⟨e'', hi, h⟩)
 
 /-- Inversion for one iteration of the reduction loop
 (`whnfStep`): head-normalize, then either the literal acceleration
@@ -96,38 +92,22 @@ theorem whnfStep_inv {r : CoreFns} {env : Env} {d : Nat} {k : Expr → CheckM Ex
           k e₂ = .ok e') ∨
        (reduceNat r env d e₁ = .ok none ∧
         unfoldDefinition env e₁ = none ∧ e' = e₁)) := by
-  simp only [whnfStep, Bind.bind, Except.bind] at h
-  cases hwc : r.whnfCore false d e with
-  | error err => rw [hwc] at h; exact nomatch h
-  | ok e₁ =>
-  rw [hwc] at h
-  dsimp only at h
-  cases hrn : reduceNat r env d e₁ with
-  | error err => rw [hrn] at h; exact nomatch h
-  | ok o =>
-  rw [hrn] at h
-  dsimp only at h
+  simp only [whnfStep, CheckM.bind_eq_ok] at h
+  have ⟨e₁, hw, o, hr, h⟩ := h
+  refine ⟨e₁, hw, ?_⟩
   cases o with
   | some e₂ =>
-    refine ⟨e₁, rfl, Or.inl ⟨e₂, hrn, ?_⟩⟩
+    refine Or.inl ⟨e₂, hr, ?_⟩
     dsimp only at h
-    by_cases hl : e₂.isLit = true
-    · rw [ite_eq_left hl] at h
-      simp only [pure, Except.pure, Except.ok.injEq] at h
-      exact Or.inl ⟨hl, h.symm⟩
-    · rw [ite_eq_right hl] at h
-      exact Or.inr h
+    split at h
+    · exact Or.inl ⟨by assumption, (Except.ok.inj h).symm⟩
+    · exact Or.inr h
   | none =>
-  dsimp only at h
-  cases hu : unfoldDefinition env e₁ with
-  | some e₂ =>
-    rw [hu] at h
     dsimp only at h
-    exact ⟨e₁, rfl, Or.inr (Or.inl ⟨hrn, e₂, hu, h⟩)⟩
-  | none =>
-    rw [hu] at h
-    simp only [pure, Except.pure, Except.ok.injEq] at h
-    exact ⟨e₁, rfl, Or.inr (Or.inr ⟨hrn, hu, h.symm⟩)⟩
+    split at h
+    · rename_i e₂ hu
+      exact Or.inr (Or.inl ⟨hr, e₂, hu, h⟩)
+    · exact Or.inr (Or.inr ⟨hr, by assumption, (Except.ok.inj h).symm⟩)
 
 /-- Inversion for the λ-rule of `inferTypeCore` (infer-only: the
 domain is reused whole).  The last conjunct is the **codomain
@@ -143,32 +123,13 @@ theorem inferBody_lam_inv {r : CoreFns} {env : Env} {d : Nat}
       r.infer (d + 1)
         (body.instantiate1 (.fvar d ty)) = .ok bt ∧
       t = .forallE ty (bt.abstract1 d) := by
-  simp only [inferBody, pure, Except.pure, Bind.bind, Except.bind] at h
-  cases htty : r.infer d ty with
-  | error err => rw [htty] at h; exact nomatch h
-  | ok tty =>
-  rw [htty] at h
-  dsimp only at h
-  cases hwtty : r.whnf d tty with
-  | error err => rw [hwtty] at h; exact nomatch h
-  | ok wtty =>
-  rw [hwtty] at h
-  dsimp only at h
-  revert h
-  match wtty with
-  | .sort u => ?_
-  | .bvar _ | .fvar _ _ | .const _ _ | .app _ _ | .lam _ _
-  | .forallE _ _ | .letE _ _ _ | .lit _ | .proj _ _ _ =>
-    intro h; simp [throw, throwThe, MonadExceptOf.throw] at h
-  intro h
-  dsimp only at h
-  cases hbt : r.infer (d + 1)
-      (body.instantiate1 (.fvar d ty)) with
-  | error err => rw [hbt] at h; exact nomatch h
-  | ok bt =>
-  rw [hbt] at h
-  simp only [pure, Except.pure, Except.ok.injEq] at h
-  exact ⟨tty, u, bt, rfl, hwtty, rfl, h.symm⟩
+  simp only [inferBody, CheckM.bind_eq_ok] at h
+  have ⟨tty, hty, w, hw, h⟩ := h
+  cases w with
+  | sort =>
+    have ⟨bt, hb, he⟩ := CheckM.bind_eq_ok.mp h
+    exact ⟨tty, _, bt, hty, hw, hb, (Except.ok.inj he).symm⟩
+  | _ => exact nomatch h
 
 /-- Inversion for the application rule of `inferTypeCore` (task #100
 de-gating: the per-argument re-check runs unconditionally — the former
@@ -180,43 +141,16 @@ theorem inferBody_app_inv {r : CoreFns} {env : Env} {d : Nat} {f a t : Expr}
       r.whnf d tf = .ok (.forallE ty' body') ∧
       t = body'.instantiate1 a ∧
       ∃ ta, r.infer d a = .ok ta ∧ defeqArg r d a ta ty' = .ok true := by
-  simp only [inferBody, pure, Except.pure, Bind.bind, Except.bind] at h
-  cases htf : r.infer d f with
-  | error err => rw [htf] at h; exact nomatch h
-  | ok tf =>
-  rw [htf] at h
-  dsimp only at h
-  cases hw : r.whnf d tf with
-  | error err => rw [hw] at h; exact nomatch h
-  | ok w =>
-  rw [hw] at h
-  dsimp only at h
-  match w, h with
-  | .forallE ty' body', h => ?_
-  | .sort u, h => exact nomatch h
-  | .fvar i t2, h => exact nomatch h
-  | .const n2 us, h => exact nomatch h
-  | .lam t2 b2, h => exact nomatch h
-  | .bvar i, h => exact nomatch h
-  | .app f2 a2, h => exact nomatch h
-  | .letE t2 v2 b2, h => exact nomatch h
-  | .lit l2, h => exact nomatch h
-  | .proj s2 i2 e2, h => exact nomatch h
-  dsimp only at h
-  cases hta : r.infer d a with
-  | error err => rw [hta] at h; exact nomatch h
-  | ok ta =>
-  rw [hta] at h
-  dsimp only at h
-  cases hde : defeqArg r d a ta ty' with
-  | error err => rw [hde] at h; exact nomatch h
-  | ok b =>
-  rw [hde] at h
-  cases b with
-  | false => simp [throw, throwThe, MonadExceptOf.throw] at h
-  | true =>
-    simp only [ite_true, pure, Except.pure, Except.ok.injEq] at h
-    exact ⟨tf, ty', body', rfl, hw, h.symm, ta, rfl, hde⟩
+  simp only [inferBody, CheckM.bind_eq_ok] at h
+  have ⟨tf, hf, w, hw, h⟩ := h
+  cases w with
+  | forallE =>
+    simp only [CheckM.bind_eq_ok] at h
+    have ⟨ta, ha, b, hb, h⟩ := h
+    cases b with
+    | false => exact nomatch h
+    | true => exact ⟨tf, _, _, hf, hw, (Except.ok.inj h).symm, ta, ha, hb⟩
+  | _ => exact nomatch h
 
 /-- `inferBody_app_inv` at the knot, the argument check read at its flag. -/
 theorem inferTypeCore_app_inv {env : Env} {d : Nat} {f a t : Expr}
@@ -242,38 +176,14 @@ theorem inferBody_forall_inv {r : CoreFns} {env : Env} {d : Nat}
         (body.instantiate1 (.fvar d ty)) = .ok bt ∧
       ensureSort r env (d + 1) bt = .ok v ∧
       t = .sort (.imax u v) := by
-  simp only [inferBody, pure, Except.pure, Bind.bind, Except.bind] at h
-  try dsimp only at h
-  cases hty : r.infer d ty with
-  | error err => rw [hty] at h; exact nomatch h
-  | ok tty =>
-  rw [hty] at h
-  dsimp only at h
-  cases hwt : r.whnf d tty with
-  | error err => rw [hwt] at h; exact nomatch h
-  | ok w =>
-  rw [hwt] at h
-  dsimp only at h
-  revert h
-  match w with
-  | .sort u => ?_
-  | .bvar _ | .fvar _ _ | .const _ _ | .app _ _ | .lam _ _
-  | .forallE _ _ | .letE _ _ _ | .lit _ | .proj _ _ _ =>
-    intro h; simp [throw, throwThe, MonadExceptOf.throw] at h
-  intro h
-  dsimp only at h
-  cases hbt : r.infer (d + 1)
-      (body.instantiate1 (.fvar d ty)) with
-  | error err => rw [hbt] at h; exact nomatch h
-  | ok bt =>
-  rw [hbt] at h
-  dsimp only at h
-  cases hes : ensureSort r env (d + 1) bt with
-  | error err => rw [hes] at h; exact nomatch h
-  | ok v =>
-  rw [hes] at h
-  simp only [pure, Except.pure, Except.ok.injEq] at h
-  exact ⟨tty, u, bt, v, rfl, hwt, rfl, hes, h.symm⟩
+  simp only [inferBody, CheckM.bind_eq_ok] at h
+  have ⟨tty, hty, w, hw, h⟩ := h
+  cases w with
+  | sort =>
+    simp only [CheckM.bind_eq_ok] at h
+    have ⟨bt, hb, v, hv, he⟩ := h
+    exact ⟨tty, _, bt, v, hty, hw, hb, hv, (Except.ok.inj he).symm⟩
+  | _ => exact nomatch h
 
 /-- `inferBody_forall_inv` at the knot. -/
 theorem inferTypeCore_forall_inv {env : Env} {d : Nat} {ty body t : Expr}
@@ -289,20 +199,12 @@ theorem inferTypeCore_forall_inv {env : Env} {d : Nat} {ty body t : Expr}
 theorem ensureSort_inv {r : CoreFns} {env : Env} {d : Nat} {t : Expr} {u : Level}
     (h : ensureSort r env d t = .ok u) : r.whnf d t = .ok (.sort u) := by
   unfold ensureSort at h
-  simp only [Bind.bind, Except.bind] at h
-  cases hw : r.whnf d t with
-  | error err => rw [hw] at h; exact nomatch h
-  | ok w =>
-  rw [hw] at h
-  revert h
-  match w with
-  | .sort u' => ?_
-  | .bvar _ | .fvar _ _ | .const _ _ | .app _ _ | .lam _ _
-  | .forallE _ _ | .letE _ _ _ | .lit _ | .proj _ _ _ =>
-    intro h; simp [throw, throwThe, MonadExceptOf.throw] at h
-  intro h
-  simp only [pure, Except.pure, Except.ok.injEq] at h
-  rw [h]
+  have ⟨w, hw, he⟩ := CheckM.bind_eq_ok.mp h
+  cases w with
+  | sort =>
+    cases Except.ok.inj he
+    exact hw
+  | _ => exact nomatch he
 
 /-- `ensureSort_inv` at the knot. -/
 theorem ensureSortCore_inv {env : Env} {d : Nat} {t : Expr} {u : Level}
@@ -334,24 +236,11 @@ theorem inferBody_letE_inv {r : CoreFns} {env : Env} {d : Nat}
       r.infer d v = .ok tv ∧
       r.defeq d tv ty = .ok true ∧
       r.infer d (b.instantiate1 v) = .ok t := by
-  simp only [inferBody, Bind.bind, Except.bind] at h
-  cases hty : r.infer d ty with
-  | error err => simp [hty] at h
-  | ok tty =>
-  cases hes : ensureSort r env d tty with
-  | error err => simp [hty, hes] at h
-  | ok u =>
-  cases hv : r.infer d v with
-  | error err => simp [hty, hes, hv] at h
-  | ok tv =>
-  cases hde : r.defeq d tv ty with
-  | error err => simp [hty, hes, hv, hde] at h
-  | ok r =>
-  cases r with
-  | false => simp [hty, hes, hv, hde, throw, throwThe, MonadExceptOf.throw] at h
-  | true =>
-    simp only [hty, hes, hv, hde] at h
-    exact ⟨tty, u, tv, rfl, hes, rfl, hde, h⟩
+  simp only [inferBody, CheckM.bind_eq_ok] at h
+  have ⟨tty, hty, u, hu, tv, hv, ok, he, h⟩ := h
+  cases ok with
+  | false => exact nomatch h
+  | true => exact ⟨tty, u, tv, hty, hu, hv, he, h⟩
 
 /-- The ζ arm of `whnfCore`: the body at the value. -/
 theorem whnfCoreBody_letE_inv {r : CoreFns} {env : Env} {d : Nat}
@@ -718,151 +607,46 @@ theorem iotaRec_inv {R : CoreFns} {env : Env} {d : Nat} {e eout : Expr}
           major.getAppArgs ((e.getAppArgs.take mI).drop rP) = .ok true)) ∧
       eout = r.iotaReduct cv.levelParams us rP
         (e.getAppArgs.take rP ++ major.getAppArgs.drop cnP) := by
-  simp only [iotaRec, Bind.bind, Except.bind] at h
-  revert h
-  cases hfn : e.getAppFn with
-  | bvar i => intro h; exact nomatch h
-  | fvar i ty => intro h; exact nomatch h
-  | sort u => intro h; exact nomatch h
-  | app f a => intro h; exact nomatch h
-  | lam ty body => intro h; exact nomatch h
-  | forallE ty body => intro h; exact nomatch h
-  | letE ty v body => intro h; exact nomatch h
-  | lit l => intro h; exact nomatch h
-  | proj sn i pe => intro h; exact nomatch h
-  | const c us =>
-  intro h
-  dsimp only at h
-  revert h
-  match hfc : env.find? c with
-  | none => intro h; exact nomatch h
-  | some (.axiomInfo _) => intro h; exact nomatch h
-  | some (.defnInfo _ _ _) => intro h; exact nomatch h
-  | some (.thmInfo _) => intro h; exact nomatch h
-  | some (.indInfo _ _) => intro h; exact nomatch h
-  | some (.ctorInfo _ _ _ _) => intro h; exact nomatch h
-  | some (.recInfo cv mI rP isK rules) => ?_
-  intro h
-  dsimp only at h
-  by_cases hlen : e.getAppArgs.length = mI + 1 ∧
-      us.length = cv.levelParams.length ∧ (Expr.peelPis (mI + 1) cv.type).isSome = true
-  case neg => rw [ite_eq_right hlen] at h; exact nomatch h
-  rw [ite_eq_left hlen] at h
-  try simp only [Bind.bind, Except.bind] at h
-  cases hprep : prepareMajor mode R env d c isK rules
-      (e.getAppArgs.getD mI (.bvar 0)) with
-  | error err => rw [hprep] at h; exact nomatch h
-  | ok major =>
-  rw [hprep] at h
-  dsimp only at h
-  revert h
-  cases hmfn : major.getAppFn with
-  | bvar i => intro h; exact nomatch h
-  | fvar i ty => intro h; exact nomatch h
-  | sort u => intro h; exact nomatch h
-  | app f a => intro h; exact nomatch h
-  | lam ty body => intro h; exact nomatch h
-  | forallE ty body => intro h; exact nomatch h
-  | letE ty v body => intro h; exact nomatch h
-  | lit l => intro h; exact nomatch h
-  | proj sn i pe => intro h; exact nomatch h
-  | const cj usj =>
-  intro h
-  dsimp only at h
-  revert h
-  match hfj : env.find? cj with
-  | none => intro h; exact nomatch h
-  | some (.axiomInfo _) => intro h; exact nomatch h
-  | some (.defnInfo _ _ _) => intro h; exact nomatch h
-  | some (.thmInfo _) => intro h; exact nomatch h
-  | some (.indInfo _ _) => intro h; exact nomatch h
-  | some (.recInfo _ _ _ _ _) => intro h; exact nomatch h
-  | some (.ctorInfo cvj cnP cnF induct) => ?_
-  intro h
-  dsimp only at h
-  revert h
-  cases hrule : rules.find? (fun r' => r'.ctor == cj) with
-  | none => intro h; exact nomatch h
-  | some r =>
-  intro h
-  dsimp only at h
-  by_cases hml : major.getAppArgs.length = cnP + r.nfields
-  case neg => rw [ite_eq_right hml] at h; exact nomatch h
-  rw [ite_eq_left hml] at h
-  try simp only [Bind.bind, Except.bind] at h
-  -- Task #342 (r1): the case-3 decision is a certificate family, gated
-  -- off at the trusted mode — one `mode.verifiedChecks` split outside
-  -- the case split's.
-  by_cases hμ : mode.verifiedChecks = true
-  case neg =>
-    rw [ite_eq_right hμ] at h
-    simp only [pure, Except.pure, ↓reduceIte, Except.ok.injEq,
-      Option.some.injEq] at h
-    exact ⟨c, us, cv, mI, rP, isK, rules, major, cj, usj, cvj, cnP,
-      cnF, induct, r, rfl, hfc, hlen.1, hlen.2.1, hprep, hmfn, hfj, hrule,
-      hml, fun hμ' => absurd hμ' hμ, h.symm⟩
-  rw [ite_eq_left hμ] at h
-  generalize hcmp : recFireComparands r cnP cv.levelParams us cvj.levelParams
-    e.getAppArgs rP = cmp at h
-  cases hc3 : iotaCaseAt R.whnf env.find? isK induct cmp.1 with
-  | error err => rw [hc3] at h; exact nomatch h
-  | ok c3 =>
-  rw [hc3] at h
-  dsimp only at h
-  by_cases h3 : c3 = true
-  · rw [ite_eq_left h3] at h
-    try simp only [Bind.bind, Except.bind] at h
-    cases hlev : Level.isEquivList usj cmp.1 with
-    | false => simp [hlev, pure, Except.pure] at h
-    | true =>
-    simp only [hlev, ↓reduceIte] at h
-    try simp only [Bind.bind, Except.bind] at h
-    cases hpeq : defEqList R env d (major.getAppArgs.take cnP)
-        cmp.2 with
-    | error err => rw [hpeq] at h; exact nomatch h
-    | ok rp =>
-    rw [hpeq] at h
-    dsimp only at h
-    cases rp with
-    | false => simp [pure, Except.pure] at h
-    | true =>
-    simp only [↓reduceIte] at h
-    try simp only [Bind.bind, Except.bind] at h
-    cases hmcerts : iotaCertsFull R env d
-        (cvj.type.instantiateLevelParams cvj.levelParams usj)
-        major.getAppArgs with
-    | error err => rw [hmcerts] at h; exact nomatch h
-    | ok rmc =>
-    rw [hmcerts] at h
-    dsimp only at h
-    cases rmc with
-    | false => simp [pure, Except.pure] at h
-    | true =>
-    simp only [↓reduceIte] at h
-    try simp only [Bind.bind, Except.bind] at h
-    -- the index block (`iotaIndexOk`)
-    cases hidx : iotaIndexOk R env d mI rP cnP
-        (cvj.type.instantiateLevelParams cvj.levelParams usj)
-        major.getAppArgs ((e.getAppArgs.take mI).drop rP) with
-    | error err => rw [hidx] at h; exact nomatch h
-    | ok ri =>
-    rw [hidx] at h
-    dsimp only at h
-    cases ri with
-    | false => simp [pure, Except.pure] at h
-    | true =>
-    simp only [↓reduceIte, pure, Except.pure, Except.ok.injEq,
-      Option.some.injEq] at h
-    exact ⟨c, us, cv, mI, rP, isK, rules, major, cj, usj, cvj, cnP,
-      cnF, induct, r, rfl, hfc, hlen.1, hlen.2.1, hprep, hmfn, hfj, hrule,
-      hml, fun _ => ⟨c3, by rw [hcmp]; exact hc3,
-        fun _ => by rw [hcmp]; exact ⟨hlev, hpeq, hmcerts, hidx⟩⟩, h.symm⟩
-  · rw [ite_eq_right h3] at h
-    simp only [pure, Except.pure, ↓reduceIte, Except.ok.injEq,
-      Option.some.injEq] at h
-    exact ⟨c, us, cv, mI, rP, isK, rules, major, cj, usj, cvj, cnP,
-      cnF, induct, r, rfl, hfc, hlen.1, hlen.2.1, hprep, hmfn, hfj, hrule,
-      hml, fun _ => ⟨c3, by rw [hcmp]; exact hc3, fun h3' => absurd h3' h3⟩, h.symm⟩
+  simp only [iotaRec] at h
+  split at h
+  · rename_i c us hf
+    split at h
+    · rename_i cv mI rP isK rules hfc
+      split at h
+      · rename_i hlen
+        have ⟨major, hprep, hm⟩ := CheckM.bind_eq_ok.mp h
+        split at hm
+        · rename_i cj usj hmfn
+          split at hm
+          · rename_i cvj cnP cnF induct hfj
+            split at hm
+            · rename_i r hrule
+              split at hm
+              · rename_i hml
+                have ⟨ok, hcert, hout⟩ := CheckM.bind_eq_ok.mp hm
+                cases ok with
+                | false => exact nomatch hout
+                | true =>
+                  refine ⟨c, us, cv, mI, rP, isK, rules, major, cj, usj, cvj, cnP, cnF,
+                    induct, r, hf, hfc, hlen.1, hlen.2.1, hprep, hmfn, hfj, hrule, hml, ?_,
+                    (Option.some.inj (Except.ok.inj hout)).symm⟩
+                  -- Task #342 (r1): the case-3 decision is a certificate family, gated
+                  -- off at the trusted mode — one `mode.verifiedChecks` split outside
+                  -- the case split's.
+                  intro hμ
+                  rw [ite_eq_left hμ] at hcert
+                  have ⟨c3, hc3, h3⟩ := CheckM.bind_eq_ok.mp hcert
+                  refine ⟨c3, hc3, fun ht => ?_⟩
+                  -- the index block (`iotaIndexOk`)
+                  simp only [ht, ↓reduceIte, CheckM.guard_ok, CheckM.liftFueled_ok] at h3
+                  exact h3
+              · exact nomatch hm
+            · exact nomatch hm
+          · exact nomatch hm
+        · exact nomatch hm
+      · exact nomatch h
+    · exact nomatch h
+  · exact nomatch h
 
 /-- Inversion of the canonical-index comparison where the recursor has
 indices: the constructor telescope's residual exists and its index
@@ -911,288 +695,59 @@ theorem majorToCtor_inv {r : CoreFns} {env : Env} {d : Nat} {recName : Name} {is
          ust.length = cvT.levelParams.length ∧
          major' = Expr.mkAppN (.const tbl.ctor ust)
            (etaFabArgsE T tmaj.getAppArgs major tbl.numFields)))) := by
-  simp only [majorToCtor, Bind.bind, Except.bind] at h
-  revert h
-  cases hca : isCtorApp env major with
-  | true =>
-    intro h
-    simp only [↓reduceIte, pure, Except.pure, Except.ok.injEq] at h
-    exact Or.inl h.symm
-  | false =>
-  simp only [Bool.false_eq_true, ↓reduceIte]
-  match hrs : rules with
-  | [] =>
-    intro h; dsimp only at h
-    simp only [pure, Except.pure, Except.ok.injEq] at h
-    exact Or.inl h.symm
-  | _ :: _ :: _ =>
-    intro h; dsimp only at h
-    simp only [pure, Except.pure, Except.ok.injEq] at h
-    exact Or.inl h.symm
-  | [rl] =>
-  intro h
-  dsimp only at h
-  revert h
-  match hfj : env.find? rl.ctor with
-  | none =>
-    intro h; dsimp only at h
-    simp only [pure, Except.pure, Except.ok.injEq] at h
-    exact Or.inl h.symm
-  | some (.axiomInfo _) | some (.defnInfo _ _ _) | some (.thmInfo _)
-  | some (.indInfo _ _) | some (.recInfo _ _ _ _ _) =>
-    intro h; dsimp only at h
-    simp only [pure, Except.pure, Except.ok.injEq] at h
-    exact Or.inl h.symm
-  | some (.ctorInfo cvj cnP cnF T) =>
-  intro h
-  dsimp only at h
-  revert h
-  match hfT : env.find? T with
-  | none =>
-    intro h; dsimp only at h
-    simp only [pure, Except.pure, Except.ok.injEq] at h
-    exact Or.inl h.symm
-  | some (.axiomInfo _) | some (.defnInfo _ _ _) | some (.thmInfo _)
-  | some (.ctorInfo _ _ _ _) | some (.recInfo _ _ _ _ _) =>
-    intro h; dsimp only at h
-    simp only [pure, Except.pure, Except.ok.injEq] at h
-    exact Or.inl h.symm
-  | some (.indInfo cvT caps) =>
-  intro h
-  dsimp only at h
-  by_cases hK : isK = true
-  · rw [ite_eq_left hK] at h
-    try simp only [Bind.bind, Except.bind] at h
-    cases hti : r.inferIO d major with
-    | error err => rw [hti] at h; exact nomatch h
-    | ok tmaj₀ =>
-    rw [hti] at h
-    dsimp only at h
-    cases htw : r.whnf d tmaj₀ with
-    | error err => rw [htw] at h; exact nomatch h
-    | ok tmaj =>
-    rw [htw] at h
-    dsimp only at h
-    revert h
-    cases hth : tmaj.getAppFn with
-    | bvar i =>
-      intro h; dsimp only at h
-      simp only [pure, Except.pure, Except.ok.injEq] at h
-      exact Or.inl h.symm
-    | fvar i ty =>
-      intro h; dsimp only at h
-      simp only [pure, Except.pure, Except.ok.injEq] at h
-      exact Or.inl h.symm
-    | sort u =>
-      intro h; dsimp only at h
-      simp only [pure, Except.pure, Except.ok.injEq] at h
-      exact Or.inl h.symm
-    | app f a =>
-      intro h; dsimp only at h
-      simp only [pure, Except.pure, Except.ok.injEq] at h
-      exact Or.inl h.symm
-    | lam ty body =>
-      intro h; dsimp only at h
-      simp only [pure, Except.pure, Except.ok.injEq] at h
-      exact Or.inl h.symm
-    | forallE ty body =>
-      intro h; dsimp only at h
-      simp only [pure, Except.pure, Except.ok.injEq] at h
-      exact Or.inl h.symm
-    | letE ty v body =>
-      intro h; dsimp only at h
-      simp only [pure, Except.pure, Except.ok.injEq] at h
-      exact Or.inl h.symm
-    | lit l =>
-      intro h; dsimp only at h
-      simp only [pure, Except.pure, Except.ok.injEq] at h
-      exact Or.inl h.symm
-    | proj sn i pe =>
-      intro h; dsimp only at h
-      simp only [pure, Except.pure, Except.ok.injEq] at h
-      exact Or.inl h.symm
-    | const T' ust =>
-    intro h
-    dsimp only at h
-    by_cases hTl : T' = T ∧ cvj.levelParams.length = ust.length
-    case neg =>
-      rw [ite_eq_right hTl] at h
-      simp only [pure, Except.pure, Except.ok.injEq] at h
-      exact Or.inl h.symm
-    obtain ⟨rfl, hlvl⟩ := hTl
-    rw [ite_eq_left ⟨rfl, hlvl⟩] at h
-    by_cases harK1 : cnP ≤ tmaj.getAppArgs.length
-    case neg =>
-      rw [ite_eq_right harK1] at h
-      simp only [pure, Except.pure, Except.ok.injEq] at h
-      exact Or.inl h.symm
-    rw [ite_eq_left harK1] at h
-    cases hguard : (Expr.mkAppN (.const rl.ctor ust)
-          (tmaj.getAppArgs.take cnP)).wscopedB d &&
-        (Expr.mkAppN (.const rl.ctor ust)
-          (tmaj.getAppArgs.take cnP)).looseBVarsBounded 0 &&
-        (Expr.mkAppN (.const rl.ctor ust)
-          (tmaj.getAppArgs.take cnP)).fvarLeaves.all
-          (fun l => major.fvarLeaves.contains l) with
-    | false =>
-      rw [hguard] at h
-      simp only [Bool.false_eq_true, ↓reduceIte, pure, Except.pure,
-        Except.ok.injEq] at h
-      exact Or.inl h.symm
-    | true =>
-    rw [hguard] at h
-    simp only [↓reduceIte] at h
-    try simp only [Bind.bind, Except.bind] at h
-    cases htf : r.inferIO d
-        (Expr.mkAppN (.const rl.ctor ust)
-          (tmaj.getAppArgs.take cnP)) with
-    | error err => rw [htf] at h; exact nomatch h
-    | ok tfab =>
-    rw [htf] at h
-    dsimp only at h
-    cases hdeq : r.defeq d tmaj tfab with
-    | error err => rw [hdeq] at h; exact nomatch h
-    | ok bde =>
-    rw [hdeq] at h
-    dsimp only at h
-    cases bde with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, pure, Except.pure,
-        Except.ok.injEq] at h
-      exact Or.inl h.symm
-    | true =>
-    simp only [↓reduceIte] at h
-    try simp only [Bind.bind, Except.bind] at h
+  by_cases he : major' = major
+  · exact Or.inl he
+  right
+  have hne : (pure major : CheckM Expr) ≠ .ok major' := fun h => he (Except.ok.inj h).symm
+  unfold majorToCtor at h
+  split at h <;> try contradiction
+  split at h <;> try contradiction
+  rename_i rl
+  split at h <;> try contradiction
+  rename_i cvj cnP cnF T hfj
+  split at h <;> try contradiction
+  rename_i cvT caps hfT
+  split at h
+  · rename_i hK
+    simp only [CheckM.bind_eq_ok] at h
+    have ⟨t₀, ht, t, hw, hrun⟩ := h
+    split at hrun <;> try contradiction
+    rename_i T' ust hth
+    split at hrun <;> try contradiction
+    rename_i hT
+    obtain ⟨rfl, hlvl⟩ := hT
+    split at hrun <;> try contradiction
+    rename_i har
+    split at hrun <;> try contradiction
+    rename_i hg
+    simp only [Bool.and_eq_true] at hg
+    simp only [CheckM.bind_eq_ok] at hrun
+    have ⟨tf, htf, b, hd, hcert⟩ := hrun
+    cases b <;> try contradiction
     -- Task #342 (r1): proof irrelevance here is a certificate family,
     -- gated off at the trusted mode (`certAtI mode (proofIrrelI ...)`
     -- in the cached twin).
-    by_cases hμ : mode.verifiedChecks = true
-    case neg =>
-      rw [ite_eq_right hμ] at h
-      simp only [pure, Except.pure, ↓reduceIte, Except.ok.injEq] at h
-      subst h
-      simp only [Bool.and_eq_true] at hguard
-      exact Or.inr ⟨hguard.1.1, hguard.1.2, hguard.2,
-        rl, cvj, cnP, cnF, tmaj₀, tmaj, T', ust, cvT, caps,
-        rfl, hfj, hfT, rfl, htw, hth,
-        Or.inl ⟨hK, hlvl, harK1, rfl,
-          ⟨tfab, htf, hdeq⟩, fun hμ' => absurd hμ' hμ⟩⟩
-    rw [ite_eq_left hμ] at h
-    cases hpi : proofIrrel r d
-        (Expr.mkAppN (.const rl.ctor ust)
-          (tmaj.getAppArgs.take cnP)) major with
-    | error err => rw [hpi] at h; exact nomatch h
-    | ok bpi =>
-    rw [hpi] at h
-    dsimp only at h
-    cases bpi with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, pure, Except.pure,
-        Except.ok.injEq] at h
-      exact Or.inl h.symm
-    | true =>
-    simp only [↓reduceIte, pure, Except.pure, Except.ok.injEq] at h
-    subst h
-    simp only [Bool.and_eq_true] at hguard
-    exact Or.inr ⟨hguard.1.1, hguard.1.2, hguard.2,
-      rl, cvj, cnP, cnF, tmaj₀, tmaj, T', ust, cvT, caps,
-      rfl, hfj, hfT, rfl, htw, hth,
-      Or.inl ⟨hK, hlvl, harK1, rfl,
-        ⟨tfab, htf, hdeq⟩, fun _ => hpi⟩⟩
-  · rw [ite_eq_right hK] at h
-    cases hE : etaRescueTable? (env.findTable? T) rl.ctor cvj cvT caps with
-    | none =>
-      rw [hE] at h
-      dsimp only at h
-      simp only [pure, Except.pure, Except.ok.injEq] at h
-      exact Or.inl h.symm
-    | some tbl =>
-    rw [hE] at h
-    dsimp only at h
-    try simp only [Bind.bind, Except.bind] at h
-    cases hti : r.inferIO d major with
-    | error err => rw [hti] at h; exact nomatch h
-    | ok tmaj₀ =>
-    rw [hti] at h
-    dsimp only at h
-    cases htw : r.whnf d tmaj₀ with
-    | error err => rw [htw] at h; exact nomatch h
-    | ok tmaj =>
-    rw [htw] at h
-    dsimp only at h
-    revert h
-    cases hth : tmaj.getAppFn with
-    | bvar i =>
-      intro h; dsimp only at h
-      simp only [pure, Except.pure, Except.ok.injEq] at h
-      exact Or.inl h.symm
-    | fvar i ty =>
-      intro h; dsimp only at h
-      simp only [pure, Except.pure, Except.ok.injEq] at h
-      exact Or.inl h.symm
-    | sort u =>
-      intro h; dsimp only at h
-      simp only [pure, Except.pure, Except.ok.injEq] at h
-      exact Or.inl h.symm
-    | app f a =>
-      intro h; dsimp only at h
-      simp only [pure, Except.pure, Except.ok.injEq] at h
-      exact Or.inl h.symm
-    | lam ty body =>
-      intro h; dsimp only at h
-      simp only [pure, Except.pure, Except.ok.injEq] at h
-      exact Or.inl h.symm
-    | forallE ty body =>
-      intro h; dsimp only at h
-      simp only [pure, Except.pure, Except.ok.injEq] at h
-      exact Or.inl h.symm
-    | letE ty v body =>
-      intro h; dsimp only at h
-      simp only [pure, Except.pure, Except.ok.injEq] at h
-      exact Or.inl h.symm
-    | lit l =>
-      intro h; dsimp only at h
-      simp only [pure, Except.pure, Except.ok.injEq] at h
-      exact Or.inl h.symm
-    | proj sn i pe =>
-      intro h; dsimp only at h
-      simp only [pure, Except.pure, Except.ok.injEq] at h
-      exact Or.inl h.symm
-    | const T' ust =>
-    intro h
-    dsimp only at h
-    by_cases hTl : T' = T ∧ tmaj.getAppArgs.length = tbl.numParams ∧
-        ust.length = cvT.levelParams.length
-    case neg =>
-      rw [ite_eq_right hTl] at h
-      simp only [pure, Except.pure, Except.ok.injEq] at h
-      exact Or.inl h.symm
-    rw [ite_eq_left hTl] at h
-    obtain ⟨rfl, hplen, hlvl⟩ := hTl
-    cases hguard : (Expr.mkAppN (.const tbl.ctor ust)
-          (etaFabArgsE T' tmaj.getAppArgs major
-            tbl.numFields)).wscopedB d &&
-        (Expr.mkAppN (.const tbl.ctor ust)
-          (etaFabArgsE T' tmaj.getAppArgs major
-            tbl.numFields)).looseBVarsBounded 0 &&
-        (Expr.mkAppN (.const tbl.ctor ust)
-          (etaFabArgsE T' tmaj.getAppArgs major
-            tbl.numFields)).fvarLeaves.all
-          (fun l => major.fvarLeaves.contains l) with
-    | false =>
-      rw [hguard] at h
-      simp only [Bool.false_eq_true, ↓reduceIte, pure, Except.pure,
-        Except.ok.injEq] at h
-      exact Or.inl h.symm
-    | true =>
-    rw [hguard] at h
-    simp only [↓reduceIte, pure, Except.pure, Except.ok.injEq] at h
-    subst h
-    simp only [Bool.and_eq_true] at hguard
-    exact Or.inr ⟨hguard.1.1, hguard.1.2, hguard.2,
-      rl, cvj, cnP, cnF, tmaj₀, tmaj, T', ust, cvT, caps,
-      rfl, hfj, hfT, rfl, htw, hth,
-      Or.inr ⟨tbl, hE, hplen, hlvl, rfl⟩⟩
+    have ⟨ok, hp, hfab⟩ := CheckM.bind_eq_ok.mp hcert
+    cases ok <;> try contradiction
+    obtain rfl := Except.ok.inj hfab
+    exact ⟨hg.1.1, hg.1.2, hg.2, rl, cvj, cnP, cnF, t₀, t, T', ust,
+      cvT, caps, rfl, hfj, hfT, ht, hw, hth, Or.inl ⟨hK, hlvl, har, rfl,
+        ⟨tf, htf, hd⟩, fun hμ => by rwa [ite_eq_left hμ] at hp⟩⟩
+  · split at h <;> try contradiction
+    rename_i tbl hE
+    simp only [CheckM.bind_eq_ok] at h
+    have ⟨t₀, ht, t, hw, hrun⟩ := h
+    split at hrun <;> try contradiction
+    rename_i T' ust hth
+    split at hrun <;> try contradiction
+    rename_i hT
+    obtain ⟨rfl, hplen, hlvl⟩ := hT
+    split at hrun <;> try contradiction
+    rename_i hg
+    simp only [Bool.and_eq_true] at hg
+    obtain rfl := Except.ok.inj hrun
+    exact ⟨hg.1.1, hg.1.2, hg.2, rl, cvj, cnP, cnF, t₀, t, T', ust,
+      cvT, caps, rfl, hfj, hfT, ht, hw, hth, Or.inr ⟨tbl, hE, hplen, hlvl, rfl⟩⟩
 
 /-- Inversion of one pairwise-defeq step. -/
 theorem defEqList_step_inv {r : CoreFns} {env : Env} {d : Nat} {a b : Expr}
@@ -1200,17 +755,7 @@ theorem defEqList_step_inv {r : CoreFns} {env : Env} {d : Nat} {a b : Expr}
     (h : defEqList r env d (a :: as) (b :: bs) = .ok true) :
     r.defeq d a b = .ok true ∧
     defEqList r env d as bs = .ok true := by
-  simp only [defEqList, Bind.bind, Except.bind] at h
-  cases hde : r.defeq d a b with
-  | error err => rw [hde] at h; exact nomatch h
-  | ok r =>
-  rw [hde] at h
-  dsimp only at h
-  cases r with
-  | false => simp [pure, Except.pure] at h
-  | true =>
-  simp only [↓reduceIte] at h
-  exact ⟨rfl, h⟩
+  rwa [defEqList, CheckM.guard_ok] at h
 
 /-- Inversion of the lazy delta same-head spine congruence: both sides
 are applications of the same constant, at pointwise-equivalent levels,
@@ -1262,22 +807,37 @@ theorem iotaCertsFull_step_inv {r : CoreFns} {env : Env} {d : Nat}
     ∃ ta, r.infer d arg = .ok ta ∧
       r.defeq d ta ty = .ok true ∧
       iotaCertsFull r env d (body.instantiate1 arg) rest = .ok true := by
-  simp only [iotaCertsFull, Bind.bind, Except.bind] at h
-  cases hta : r.infer d arg with
-  | error err => rw [hta] at h; exact nomatch h
-  | ok ta =>
-  rw [hta] at h
-  dsimp only at h
-  cases hde : r.defeq d ta ty with
-  | error err => rw [hde] at h; exact nomatch h
-  | ok r =>
-  rw [hde] at h
-  dsimp only at h
-  cases r with
-  | false => simp [pure, Except.pure] at h
-  | true =>
-  simp only [↓reduceIte] at h
-  exact ⟨ta, rfl, hde, h⟩
+  rw [iotaCertsFull, CheckM.bind_eq_ok] at h
+  simp only [CheckM.guard_ok] at h
+  exact h
+
+/-- Inversion of a successful proof-irrelevance certification: both
+types' sorts are `Prop`. -/
+theorem proofIrrel_inv {r : CoreFns} {d : Nat} {a b : Expr}
+    (h : proofIrrel r d a b = .ok true) :
+    ∃ ta sta uT tb stb vT,
+      r.inferIO d a = .ok ta ∧
+      r.inferIO d ta = .ok sta ∧
+      r.whnf d sta = .ok (.sort uT) ∧
+      Level.isEquiv uT .zero = some true ∧
+      r.inferIO d b = .ok tb ∧
+      r.inferIO d tb = .ok stb ∧
+      r.whnf d stb = .ok (.sort vT) ∧
+      Level.isEquiv vT .zero = some true := by
+  simp only [proofIrrel, CheckM.bind_eq_ok] at h
+  have ⟨ta, ha, sta, hsa, wa, hwa, h₁⟩ := h
+  split at h₁
+  · simp only [CheckM.bind_eq_ok] at h₁
+    have ⟨okA, hA, tb, hb, stb, hsb, wb, hwb, h₂⟩ := h₁
+    split at h₂
+    · have ⟨okB, hB, h₃⟩ := CheckM.bind_eq_ok.mp h₂
+      have hab : (okA && okB) = true := Except.ok.inj h₃
+      simp only [Bool.and_eq_true] at hab
+      obtain ⟨rfl, rfl⟩ := hab
+      exact ⟨ta, sta, _, tb, stb, _, ha, hsa, hwa, CheckM.liftFueled_ok.mp hA, hb, hsb, hwb,
+        CheckM.liftFueled_ok.mp hB⟩
+    · exact nomatch h₂
+  · exact nomatch h₁
 
 /-- Inversion of a successful hoisted `Prop`-branch certification
 (task #168): either the fast "yes" arm fired — both sides'
@@ -1297,155 +857,14 @@ theorem propIrrel_inv {r : CoreFns} {env : Env} {d : Nat} {a b : Expr}
       r.inferIO d tb = .ok stb ∧
       r.whnf d stb = .ok (.sort vT) ∧
       Level.isEquiv vT .zero = true := by
-  simp only [propIrrel, Bind.bind, Except.bind] at h
+  unfold propIrrel at h
   split at h
-  · simp [pure, Except.pure] at h
+  · exact nomatch h
   split at h
-  · next hc =>
+  · rename_i hc
     simp only [Bool.and_eq_true] at hc
-    exact Or.inl ⟨hc.1, hc.2⟩
-  refine Or.inr ?_
-  cases hta : r.inferIO d a with
-  | error err => rw [hta] at h; exact nomatch h
-  | ok ta =>
-  rw [hta] at h
-  dsimp only at h
-  cases hsta : r.inferIO d ta with
-  | error err => rw [hsta] at h; exact nomatch h
-  | ok sta =>
-  rw [hsta] at h
-  dsimp only at h
-  cases hwta : r.whnf d sta with
-  | error err => rw [hwta] at h; exact nomatch h
-  | ok wta =>
-  rw [hwta] at h
-  match wta, h with
-  | .sort uT, h => ?_
-  | .bvar i2, h => exact nomatch h
-  | .fvar i2 t2, h => exact nomatch h
-  | .const n2 us2, h => exact nomatch h
-  | .app f2 a2, h => exact nomatch h
-  | .lam t2 b2, h => exact nomatch h
-  | .forallE t2 b2, h => exact nomatch h
-  | .letE t2 v2 b2, h => exact nomatch h
-  | .lit l2, h => exact nomatch h
-  | .proj s2 i2 e3, h => exact nomatch h
-  dsimp only at h
-  generalize heq1 : Level.isEquiv uT .zero = okA at h
-  try dsimp only at h
-  try simp only [Bind.bind, Except.bind, pure, Except.pure] at h
-  try dsimp only at h
-  cases htb : r.inferIO d b with
-  | error err => rw [htb] at h; exact nomatch h
-  | ok tb =>
-  rw [htb] at h
-  dsimp only at h
-  cases hstb : r.inferIO d tb with
-  | error err => rw [hstb] at h; exact nomatch h
-  | ok stb =>
-  rw [hstb] at h
-  dsimp only at h
-  cases hwtb : r.whnf d stb with
-  | error err => rw [hwtb] at h; exact nomatch h
-  | ok wtb =>
-  rw [hwtb] at h
-  match wtb, h with
-  | .sort vT, h => ?_
-  | .bvar i2, h => exact nomatch h
-  | .fvar i2 t2, h => exact nomatch h
-  | .const n2 us2, h => exact nomatch h
-  | .app f2 a2, h => exact nomatch h
-  | .lam t2 b2, h => exact nomatch h
-  | .forallE t2 b2, h => exact nomatch h
-  | .letE t2 v2 b2, h => exact nomatch h
-  | .lit l2, h => exact nomatch h
-  | .proj s2 i2 e3, h => exact nomatch h
-  dsimp only at h
-  generalize heq2 : Level.isEquiv vT .zero = okB at h
-  try dsimp only at h
-  try simp only [pure, Except.pure, Except.ok.injEq] at h
-  obtain ⟨rfl, rfl⟩ : okA = true ∧ okB = true := by
-    have := h
-    cases okA <;> cases okB <;> simp_all
-  exact ⟨ta, sta, uT, tb, stb, vT, rfl, hsta, hwta, heq1, rfl, hstb, hwtb, heq2⟩
-
-/-- Inversion of a successful proof-irrelevance certification: both
-types' sorts are `Prop`. -/
-theorem proofIrrel_inv {r : CoreFns} {d : Nat} {a b : Expr}
-    (h : proofIrrel r d a b = .ok true) :
-    ∃ ta sta uT tb stb vT,
-      r.inferIO d a = .ok ta ∧
-      r.inferIO d ta = .ok sta ∧
-      r.whnf d sta = .ok (.sort uT) ∧
-      Level.isEquiv uT .zero = true ∧
-      r.inferIO d b = .ok tb ∧
-      r.inferIO d tb = .ok stb ∧
-      r.whnf d stb = .ok (.sort vT) ∧
-      Level.isEquiv vT .zero = true := by
-  simp only [proofIrrel, Bind.bind, Except.bind] at h
-  cases hta : r.inferIO d a with
-  | error err => rw [hta] at h; exact nomatch h
-  | ok ta =>
-  rw [hta] at h
-  dsimp only at h
-  cases hsta : r.inferIO d ta with
-  | error err => rw [hsta] at h; exact nomatch h
-  | ok sta =>
-  rw [hsta] at h
-  dsimp only at h
-  cases hwta : r.whnf d sta with
-  | error err => rw [hwta] at h; exact nomatch h
-  | ok wta =>
-  rw [hwta] at h
-  match wta, h with
-  | .sort uT, h => ?_
-  | .bvar i2, h => exact nomatch h
-  | .fvar i2 t2, h => exact nomatch h
-  | .const n2 us2, h => exact nomatch h
-  | .app f2 a2, h => exact nomatch h
-  | .lam t2 b2, h => exact nomatch h
-  | .forallE t2 b2, h => exact nomatch h
-  | .letE t2 v2 b2, h => exact nomatch h
-  | .lit l2, h => exact nomatch h
-  | .proj s2 i2 e3, h => exact nomatch h
-  dsimp only at h
-  generalize heq1 : Level.isEquiv uT .zero = okA at h
-  try dsimp only at h
-  try simp only [Bind.bind, Except.bind, pure, Except.pure] at h
-  try dsimp only at h
-  cases htb : r.inferIO d b with
-  | error err => rw [htb] at h; exact nomatch h
-  | ok tb =>
-  rw [htb] at h
-  dsimp only at h
-  cases hstb : r.inferIO d tb with
-  | error err => rw [hstb] at h; exact nomatch h
-  | ok stb =>
-  rw [hstb] at h
-  dsimp only at h
-  cases hwtb : r.whnf d stb with
-  | error err => rw [hwtb] at h; exact nomatch h
-  | ok wtb =>
-  rw [hwtb] at h
-  match wtb, h with
-  | .sort vT, h => ?_
-  | .bvar i2, h => exact nomatch h
-  | .fvar i2 t2, h => exact nomatch h
-  | .const n2 us2, h => exact nomatch h
-  | .app f2 a2, h => exact nomatch h
-  | .lam t2 b2, h => exact nomatch h
-  | .forallE t2 b2, h => exact nomatch h
-  | .letE t2 v2 b2, h => exact nomatch h
-  | .lit l2, h => exact nomatch h
-  | .proj s2 i2 e3, h => exact nomatch h
-  dsimp only at h
-  generalize heq2 : Level.isEquiv vT .zero = okB at h
-  try dsimp only at h
-  try simp only [pure, Except.pure, Except.ok.injEq] at h
-  obtain ⟨rfl, rfl⟩ : okA = true ∧ okB = true := by
-    have := h
-    cases okA <;> cases okB <;> simp_all
-  exact ⟨ta, sta, uT, tb, stb, vT, rfl, hsta, hwta, heq1, rfl, hstb, hwtb, heq2⟩
+    exact Or.inl hc
+  · exact Or.inr (proofIrrel_inv h)
 
 set_option maxHeartbeats 3200000 in
 /-- Inversion of a successful structural eta certification. -/

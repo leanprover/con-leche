@@ -4,7 +4,7 @@ public import ConLeche.Model.Inductives.GenDeclRun
 import ConLeche.Model.Inductives.GenRuleDec
 import ConLeche.Verify.Inductives.GenRunFacts
 import ConLeche.Verify.Inductives.GenRecCons
-import ConLeche.Verify.EnvWF
+import ConLeche.Verify.EnvExt.Reads
 
 public section
 
@@ -32,22 +32,11 @@ variable {V : Type w} [SetTheory V]
 
 /-! ## 1. Resolution, annotations forgotten, under instantiation -/
 
-theorem constsResolve_instantiate1_of {env : Env} {v : Expr}
-    (hv : v.constsResolve env = true) :
-    ∀ (e : Expr) (k : Nat), e.constsResolve env = true →
-      (e.instantiate1 v k).constsResolve env = true := by
-  intro e
-  induction e <;> intro k h <;> simp_all [Expr.instantiate1, Expr.constsResolve]
-  case bvar i =>
-    split
-    · exact hv
-    · split <;> simp [Expr.constsResolve]
-
 theorem RNF.instantiate1 {env : Env} {v e : Expr} (hv : RNF env v) (he : RNF env e) (k : Nat) :
     RNF env (e.instantiate1 v k) := by
   unfold RNF at *
   rw [eraseFVars_instantiate1]
-  exact constsResolve_instantiate1_of hv _ k he
+  exact ConLeche.Verify.res_instantiate1 hv _ k he
 
 theorem RNF.instPisWith {env : Env} :
     ∀ {as : List Expr} {e r : Expr}, (∀ a ∈ as, RNF env a) → RNF env e →
@@ -84,7 +73,7 @@ theorem genRun_ds_rnf
   simp only [Option.pure_def, Option.some.injEq] at hgty
   rw [← hgty] at hR
   have hRm : RNF envC maj :=
-    (RNF.closeTelescope _ _ _ hR).1 maj (List.mem_append_right _ List.mem_cons_self)
+    ((RNF.closeTelescope _ _ _).mp hR).1 maj (List.mem_append_right _ List.mem_cons_self)
   obtain ⟨-, -, -, -, rfl⟩ := ConLeche.ClassGen.major_inv hmaj
   intro d hd
   rw [genCi, hcl] at hd

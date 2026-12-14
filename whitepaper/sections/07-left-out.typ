@@ -39,7 +39,7 @@ first field to its bytes (#src("ConLeche/Rules/Rel.lean", 157, 159)[strProj]) an
 binary `Nat` operations] on literals with machine arithmetic. The folding is sound only for
 the operations as the toolchain defines them, so the checker compares
 each stream's definition against #src("ConLeche/Kernel/NatOpPins.lean", 8, 21)[a pinned copy] and the model
-#src("ConLeche/Model/NatEqs.lean", 533, 536)[establishes the operations' recurrences] from that comparison.]
+#src("ConLeche/Model/NatEqs.lean", 517, 520)[establishes the operations' recurrences] from that comparison.]
 
 #left-out[Quotients][`Quot`, `Quot.mk`, `Quot.lift`, `Quot.ind` and the
 axiom `Quot.sound` have #src("ConLeche/Kernel/Basis/Quot.lean", 8, 14)[a built-in pin] and are modelled by #src("ConLeche/SetTheory/Derive/Quot.lean", 65, 67)[the
@@ -135,7 +135,7 @@ variable, reads alike at every valuation. The
 the paper's on the same terms, with clauses for projections and
 literals. In place of a satisfied context, the claims ask that
 #src("ConLeche/Semantics/EvalWD.lean", 594, 597)[every free variable's value lies in what its own type annotation denotes]
-(#src("ConLeche/Model/Claims.lean", 53, 57)[the inference claim], for instance).
+(#src("ConLeche/Model/Claims.lean", 51, 55)[the inference claim], for instance).
 
 *Six relations, and a mode index.* Beside reduction,
 definitional equality and inference the real description has three

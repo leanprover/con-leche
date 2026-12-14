@@ -534,7 +534,7 @@ which holds in both cases, is used here only for monotonicity.
 #real[
   The operator is read off the stored constructor types with the
   positivity check's variable (a _hole_) standing for the family
-  (#src("ConLeche/Model/Env/LfpHoleOp.lean", 112, 114)[the hole operator]),
+  (#src("ConLeche/Model/Env/LfpHoleOp.lean", 111, 113)[the hole operator]),
   and accessibility is read off the positivity
   check's run, case by case. A reading that mentions no hole is
   #src("ConLeche/Semantics/Inductives/HoleAcc.lean", 101, 102)[constant]
@@ -544,7 +544,7 @@ which holds in both cases, is used here only for monotonicity.
   (the reflexive field); a hole applied to hole-free arguments is
   #src("ConLeche/Semantics/Inductives/HoleAcc.lean", 309, 312)[accessible with the bound ${pt}$]
   (the recursive field). Assembled along the fields, that is
-  #src("ConLeche/Model/Inductives/BlockAcc.lean", 439, 444)[the fit's accessibility, for both kinds of family, with a bound in the universe for a type-valued one]
+  #src("ConLeche/Model/Inductives/BlockAcc.lean", 524, 529)[the fit's accessibility, for both kinds of family, with a bound in the universe for a type-valued one]
   (#src("ConLeche/SetModel/Access.lean", 56, 63)[the notion above]), and
   #src("ConLeche/Model/Env/Lfp.lean", 260, 263)[the operator's monotonicity] follows from it, as in the fragment.
   The fragment's simplification is to take the field kinds from the
@@ -666,7 +666,7 @@ every constructor denotes the point.
   (#src("ConLeche/Model/Env/Lfp.lean", 265, 268)[the fixed-point equation]).
   Its constructors are
   #src("ConLeche/SetModel/TaggedSum.lean", 65)[tagged pairs] of
-  #src("ConLeche/SetModel/TupleTower.lean", 86)[nested pairs], the
+  #src("ConLeche/SetModel/TupleTower.lean", 93)[nested pairs], the
   two kinds of family in
   #src("ConLeche/SetModel/TaggedSum.lean", 61, 62)[one carrier].
 ]
@@ -729,17 +729,17 @@ is read by its values, and there is nothing to construct.
 #real[
   The recursor's graph is an inductive predicate in Lean, shared by
   all sorts. Over the set of majors, the graph is
-  #src("ConLeche/SetModel/GraphRec.lean", 52, 55)[the least relation]
+  #src("ConLeche/SetModel/GraphRec.lean", 49, 51)[the least relation]
   closed under the rules, each read over the decodings of a major.
   The graph has
-  #src("ConLeche/SetModel/GraphRec.lean", 65, 83)[exactly one value at every major]
+  #src("ConLeche/SetModel/GraphRec.lean", 57, 76)[exactly one value at every major]
   by the family's own induction, and the equation at any decoding is
-  #src("ConLeche/SetModel/GraphRec.lean", 88, 91)[the $iota$ law].
+  #src("ConLeche/SetModel/GraphRec.lean", 81, 87)[the $iota$ law].
   The one fact about sorts it asks is a premise: at every major,
-  #src("ConLeche/SetModel/GraphRec.lean", 27, 28)[two decodings are equal, or the motive's value there has at most one member].
+  #src("ConLeche/SetModel/GraphRec.lean", 41, 42)[two decodings are equal, or the motive's value there has at most one member].
   This is the elimination rule of @sec:ind-checks, read three ways
-  (#src("ConLeche/Model/Inductives/TargetClasses.lean", 238, 242)[the three cases],
-  #src("ConLeche/Model/Inductives/TargetClasses.lean", 243)[the theorem]).
+  (#src("ConLeche/Model/Inductives/TargetClasses.lean", 237, 241)[the three cases],
+  #src("ConLeche/Model/Inductives/TargetClasses.lean", 242)[the theorem]).
   At $ell = 0$ the motive's values are truth values; at a type-valued
   family, tagged tuples are injective; at a proposition-valued family
   with a large eliminator, the subsingleton criterion makes the
@@ -846,7 +846,7 @@ and #src("ConLeche/Model/Rules/IotaSound.lean", 923)[the law] gives the rest.
   Every rule of the recursor of an accepted block
   #src("whitepaper/Fragment/InstallIota.lean", 827, 833)[satisfies its $iota$ law] in the model of @sec:ind-model.
   (Via #src("whitepaper/Fragment/IndRec.lean", 280, 290)[the equation on the semantic recursor]\; in con-leche,
-  #src("ConLeche/Model/Inductives/GenRecLaw.lean", 170, 173)[the graph's equation], lifted to the law of @def:iota-law.)
+  #src("ConLeche/Model/Inductives/GenRecLaw.lean", 165, 168)[the graph's equation], lifted to the law of @def:iota-law.)
 ] <thm:iota>
 
 #proof[
@@ -1091,7 +1091,7 @@ block's auxiliary recursor reads the minor premises of its own motive,
 
 #real[
   The block step is one theorem,
-  #src("ConLeche/Model/Inductives/BlockStep.lean", 351, 353)[the install of a block],
+  #src("ConLeche/Model/Inductives/BlockStep.lean", 324, 326)[the install of a block],
   read off the checker's run stage by stage. The rules of a stored
   recursor are read off its type there as here, and the checker
   accepts a recursor only where that reading is the one through its

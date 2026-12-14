@@ -471,7 +471,7 @@ value (`hval`).  A byte's number is graded along the tower entries `byteTowerOk`
 (`htw`), `Nat.mod`'s value by its pinned type (`hmodH`). -/
 theorem byteOpsS_install {M M' : Name → List Nat → V}
     {c : Name} {lps : List Name} {type' value' : Expr} {hint : ReducibilityHint}
-    (hde : ∀ φ, DefEqClaimV env M φ)
+    (hde : ∀ φ, DefEqClaim env M φ)
     (hprev : ByteOps env M) (hnh : NatHeads env M)
     (hct : ∀ n ci, env.find? n = some ci → ConstTy M ci)
     (htow : ∀ φ, TowerOk env M φ)

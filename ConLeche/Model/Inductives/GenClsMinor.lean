@@ -272,37 +272,6 @@ theorem genMinor_syn {g : ClassGen} (hg : ClassGenScoped g) {s cls : Nat} {C : N
   · obtain ⟨l, hl, rfl⟩ := List.getElem_of_mem hb
     exact (hihS l _ (List.getElem?_eq_getElem hl)).1.fvarsBelow
 
-/-- **`genIhd` at one recursive field**, its pieces named. -/
-theorem genIhdS_getElem {M : Name → List Nat → V} {φ : Name → Nat} {g : ClassGen}
-    {rd : ClassRead} {xs : List V} {c j : Nat} {fs : List V} {l : Nat} {q : Nat × Nat × Nat}
-    {x : ClassCtor} (hxe : genCtorAt g rd c j = x)
-    {fvs ws bs idx : List Expr} {res : Expr}
-    (hq : x.recs[l]? = some q)
-    (hop : ConLeche.openPisAtFvars x.nF x.tyD g.pre.length = some (fvs, res))
-    (hws : ConLeche.targetPiDomsWith fvs x.tyN = some ws)
-    (hparts : g.ihParts q.2.1 q.2.2 (ws.getD q.1 default) (g.pre.length + x.nF) = some (bs, idx)) :
-    (genIhd M φ g rd xs c j fs)[l]? = some
-      { t := genRecIdx rd q.2.1, n := (bs.map g.binder).length
-        tele := openTele M φ ρ₀ (setFs σ₀ 0 (xs ++ fs)) (g.pre.length + x.nF) (bs.map g.binder)
-        is := fun as => idx.map (eval M φ (setFs (setFs σ₀ 0 (xs ++ fs))
-          (g.pre.length + x.nF) as) ρ₀)
-        x := fun as => eval M φ (setFs (setFs σ₀ 0 (xs ++ fs)) (g.pre.length + x.nF) as) ρ₀
-          (Expr.mkAppN (fvs.getD q.1 default) bs) } := by
-  subst hxe
-  unfold genIhd
-  rw [List.getElem?_map, hq, Option.map_some]
-  generalize hO : ConLeche.openPisAtFvars (genCtorAt g rd c j).nF (genCtorAt g rd c j).tyD
-    g.pre.length = O
-  rw [hop] at hO; subst hO
-  dsimp only [Option.map_some, Option.getD_some]
-  generalize hW : ConLeche.targetPiDomsWith fvs (genCtorAt g rd c j).tyN = W
-  rw [hws] at hW; subst hW
-  dsimp only [Option.getD_some]
-  generalize hP : g.ihParts q.2.1 q.2.2 (ws.getD q.1 default)
-    (g.pre.length + (genCtorAt g rd c j).nF) = P
-  rw [hparts] at hP; subst hP
-  rfl
-
 set_option maxHeartbeats 800000 in
 -- one reading of the minor premise's whole telescope
 /-- **The minor premise's typing, on values** (`GenFam.good_of`'s `hminor`): at a prefix spine

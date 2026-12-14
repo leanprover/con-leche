@@ -1,6 +1,7 @@
 module
 
-public import ConLeche.Model.Rules.IORel
+public import ConLeche.Model.Rules.Motive
+import ConLeche.Verify.InferLeaves
 
 public section
 
@@ -45,10 +46,7 @@ variable {V : Type w} [SetTheory V]
 /-- Definitional equality, conditional on the point. -/
 @[expose] def DefEqClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
   ∀ {d : Nat} {a b : Expr}, ConLeche.isDefEqCore .verified false env d a b = .ok true →
-    Frame d a → Frame d b →
-    ∀ σ : Nat → V, FvarsOk M φ σ a → FvarsOk M φ σ b →
-      WellDenoted M φ σ ρ₀ a → WellDenoted M φ σ ρ₀ b →
-      eval M φ σ ρ₀ a ≠ pt → eval M φ σ ρ₀ b ≠ pt → eval M φ σ ρ₀ a = eval M φ σ ρ₀ b
+    Rules.DefEqSem M φ d a b
 
 /-- Inference, establishment: the subject's grading is a conclusion. -/
 @[expose] def InferClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
@@ -67,5 +65,22 @@ instead of establishing it. -/
 theorem eq_of_IsTy_of_ne_pt {x y : V} (hx : IsTy x) (hy : IsTy y)
     (h : x ≠ pt → y ≠ pt → x = y) : x = y :=
   h hx.ne_pt hy.ne_pt
+
+theorem InferClaim.convert {env : Env} {M : Name → List Nat → V} {φ : Name → Nat}
+    (hinf : InferClaim env M φ) (hde : DefEqClaim env M φ) (hwf : EnvWF env)
+    {d : Nat} {e t u : Expr} {σ : Nat → V}
+    (hi : inferTypeCore .verified false env d e = .ok t)
+    (hd : isDefEqCore .verified false env d t u = .ok true)
+    (hfe : Frame d e) (hσe : FvarsOk M φ σ e) (hfu : Frame d u) (hσu : FvarsOk M φ σ u)
+    (hu : WellDenotedTy M φ σ ρ₀ u) :
+    WellDenoted M φ σ ρ₀ e ∧ eval M φ σ ρ₀ e ∈ˢ eval M φ σ ρ₀ u := by
+  have ⟨he, ht, hm⟩ := hinf hi hfe σ hσe
+  have hsub := ConLeche.inferTypeCore_fvarLeaves hwf hi hfe.1
+  have hft : Frame d t :=
+    ⟨ConLeche.inferTypeCore_WScoped hwf hi hfe.1,
+      ConLeche.inferTypeCore_looseBVars hwf hi hfe.1 hfe.2.1 hfe.2.2,
+      fun l hl => hfe.2.2 l (hsub l hl)⟩
+  have heq := (hde hd).types hft hfu (hσe.of_subset hsub) hσu ht hu
+  exact ⟨he, heq ▸ hm⟩
 
 end ConLeche.Model

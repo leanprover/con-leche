@@ -29,12 +29,10 @@ leaves are graded at its frames by the key's `familyKeyCheck` certificates
   PLACING THE KEY'S LEAVES, an admissible valuation's hole values lying in their hole types,
   `AdmVal.ty`, the old `AdmVal.sat`): the walk reads the key at its frames, so it cannot
   reach an untyped one;
-* **the patch** (`nodeMonoOnS_patch`): a valuation agreeing with the true one above the frames
+* **the patch**: a valuation agreeing with the true one above the frames
   the node's frame is derived under (`t.anc`) reads the key alike, so a cache hit (`t.anc = []`,
   its key below every frame hole) is handled at the empty stack;
-* **the block's level** (no premise): where the block does not live at the walk's level above
-  `Prop`, no member's index telescope has a fit at the true key (N3, `keyInst_sort`), so no
-  constructor fits at all (the clause's `resIdxFit`) and the monotonicity is vacuous.
+* **the block's level**: the visited index gives a fit at the true key (N3, `keyInst_sort`).
 -/
 
 namespace ConLeche.Model
@@ -48,116 +46,6 @@ variable {V : Type w} [SetTheory V]
 
 variable {env₁ envC : Env} {mC : EnvModel V envC} {ctx : NestCtx} {DB : LfpDatum V} {nP : Nat}
   {ns : List PosTree} {ψ : Name → Nat} {xs : List V}
-
-/-! ## The monotonicity at a class of valuations -/
-
-section On
-
-variable (mC ctx DB nP ns ψ xs)
-
-/-- **`NodeMono` at the valuations satisfying `H`.** -/
-@[expose] def NodeMonoOn (H : (Nat → V) → Prop) (b : Nat) : Prop :=
-  ∀ σ : Nat → V, H σ → (∀ l, ¬ nlHole ctx ns b l → σ l = nlVal mC ctx ns ψ xs b l) →
-    (∀ l, nlHole ctx ns b l → ∀ is : List V, is.length = nlArity ctx ns b l →
-      appList (σ l) is ⊆ˢ appList (nlVal mC ctx ns ψ xs b l) is) →
-    FitsS ((nlDb mC DB ns b).params (nlψ envC ns ψ b)) (nlKey mC ns ψ b σ) →
-    (∀ c, c < (nlDb mC DB ns b).N →
-      (nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlKey mC ns ψ b σ) c
-        = (nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b) c) →
-    ∀ Y, InTupleSpace ((nlDb mC DB ns b).w (nlψ envC ns ψ b)) (nlDb mC DB ns b).N
-      ((nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)) Y →
-    TupleLe (nlDb mC DB ns b).N
-      ((nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)) Y
-      ((nlDb mC DB ns b).carrier (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)) →
-    ∀ t c j fs, c < (nlDb mC DB ns b).N →
-      (nlDb mC DB ns b).HFits (nlψ envC ns ψ b) (nlKey mC ns ψ b σ) Y t c j fs →
-      (nlDb mC DB ns b).HFits (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)
-        ((nlDb mC DB ns b).carrier (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)) t c j fs
-
-end On
-
-/-- **A derived node's monotonicity from its constructors' accessibility, at a class of
-valuations** (`nodeMonoS_of_ctorAcc` with the relation asked only at the valuations of `H`). -/
-theorem nodeMonoOnS_of_ctorAcc {M : Name → List Nat → V} {b : Nat} (hb : b ≠ 0)
-    (hcl : LfpClause M (nlDb mC DB ns b)) {w' : Nat} {Q : Nat → Nat → Prop}
-    {R₀ : FrameRel V} {Gc : Nat → Prop} {H : (Nat → V) → Prop}
-    (hQ : ∀ i n, Q i n → nlHole ctx ns b i ∧ n = nlArity ctx ns b i)
-    (hGc : ∀ c, c < (nlDb mC DB ns b).N → Gc c)
-    (hR : ∀ σ : Nat → V, H σ → (∀ l, ¬ nlHole ctx ns b l → σ l = nlVal mC ctx ns ψ xs b l) →
-      (∀ l, nlHole ctx ns b l → ∀ is : List V, is.length = nlArity ctx ns b l →
-        appList (σ l) is ⊆ˢ appList (nlVal mC ctx ns ψ xs b l) is) →
-      FitsS ((nlDb mC DB ns b).params (nlψ envC ns ψ b)) (nlKey mC ns ψ b σ) →
-      (∀ c, c < (nlDb mC DB ns b).N →
-        (nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlKey mC ns ψ b σ) c
-          = (nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b) c) →
-      R₀ σ (nlVal mC ctx ns ψ xs b))
-    (hacc : ∀ g j, g < (nlDb mC DB ns b).N → j < (nlDb mC DB ns b).nctors g →
-      FrameCtorAccT (nlDb mC DB ns b) (nlψ envC ns ψ b) (nlKey mC ns ψ b) w' Q ctx.nP R₀ Gc
-        g j) :
-    NodeMonoOn mC ctx DB nP ns ψ xs H b := by
-  classical
-  intro σ hH hag hbelow hfit hidx Y hY hle t c j fs hc hf
-  have hval := nlKeyS_val mC ctx nP ns ψ xs hb
-  have hY' : InTupleSpace ((nlDb mC DB ns b).w (nlψ envC ns ψ b)) (nlDb mC DB ns b).N
-      ((nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlKey mC ns ψ b σ)) Y :=
-    fun m hm => by rw [hidx m hm]; exact hY m hm
-  have hX : InTupleSpace ((nlDb mC DB ns b).w (nlψ envC ns ψ b)) (nlDb mC DB ns b).N
-      ((nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlKey mC ns ψ b σ))
-      (fun x => if Gc x then (nlDb mC DB ns b).carrier (nlψ envC ns ψ b)
-        (nlKey mC ns ψ b (nlVal mC ctx ns ψ xs b)) x
-        else (nlDb mC DB ns b).carrier (nlψ envC ns ψ b) (nlKey mC ns ψ b σ) x) := by
-    intro m hm
-    simp only [ite_eq_left (hGc m hm)]
-    rw [hidx m hm, ← hval]; exact lfpTuple_mem _ _ _ _ m hm
-  have hle' : TupleLe (nlDb mC DB ns b).N
-      ((nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlKey mC ns ψ b σ)) Y
-      (fun x => if Gc x then (nlDb mC DB ns b).carrier (nlψ envC ns ψ b)
-        (nlKey mC ns ψ b (nlVal mC ctx ns ψ xs b)) x
-        else (nlDb mC DB ns b).carrier (nlψ envC ns ψ b) (nlKey mC ns ψ b σ) x) := by
-    intro m hm
-    simp only [ite_eq_left (hGc m hm)]
-    rw [hidx m hm, hval]; exact hle m hm
-  have hf' := hcl.fitsMono _ _ hfit Y _ hY' hX hle' c hc t j fs hf
-  have h := hwalk_of_frameCtorAccT (hR σ hH hag hbelow hfit hidx)
-    (fun g hg _ => by rw [hidx g hg, hval])
-    (fun o hQo hHo => by
-      obtain ⟨hl, hn⟩ := hQ o.1 _ hQo
-      exact hbelow o.1 hl o.2.1 hn _ hHo) (hacc c j hc hf.1) hf'
-  rwa [hval] at h
-
-/-! ## The patch above a level -/
-
-/-- **A valuation patched above `h`**: `σ` below, `τ` from `h` on. -/
-@[expose] def patch (h : Nat) (σ τ : Nat → V) : Nat → V :=
-  fun l => if l < h then σ l else τ l
-
-omit [SetTheory V] in
-theorem patchS_lt {h : Nat} {σ τ : Nat → V} {l : Nat} (hl : l < h) : patch h σ τ l = σ l := by
-  unfold patch; rw [ite_eq_left hl]
-
-omit [SetTheory V] in
-theorem patchS_ge {h : Nat} {σ τ : Nat → V} {l : Nat} (hl : h ≤ l) : patch h σ τ l = τ l := by
-  unfold patch; rw [ite_eq_right (by omega)]
-
-/-- **The patch**: a key scoped below `h` reads alike at a valuation and at its patch by the true
-valuation above `h`, so the monotonicity at the patched valuations is the monotonicity. -/
-theorem nodeMonoOnS_patch {b h : Nat} {H H' : (Nat → V) → Prop}
-    (hds : ∀ x ∈ (ns.getD (b - 1) default).key.ds, Expr.WScoped h x)
-    (hH : ∀ σ, H σ → H' (patch h σ (nlVal mC ctx ns ψ xs b)))
-    (h' : NodeMonoOn mC ctx DB nP ns ψ xs H' b) : NodeMonoOn mC ctx DB nP ns ψ xs H b := by
-  intro σ hσ hag hbelow hfit hidx Y hY hle t c j fs hc hf
-  have hk : nlKey mC ns ψ b (patch h σ (nlVal mC ctx ns ψ xs b)) = nlKey mC ns ψ b σ :=
-    List.map_congr_left fun x hx =>
-      eval_congr_σ (fun l hl => patchS_lt hl) ρ₀ (hds x hx).fvarsBelow
-  refine h' _ (hH σ hσ) (fun l hl => ?_) (fun l hl is => ?_) (by rw [hk]; exact hfit)
-    (by rw [hk]; exact hidx) Y hY hle t c j fs hc (by rw [hk]; exact hf)
-  · by_cases hlh : l < h
-    · rw [patchS_lt hlh]; exact hag l hl
-    · rw [patchS_ge (by omega)]
-  · intro hn
-    by_cases hlh : l < h
-    · rw [patchS_lt hlh]; exact hbelow l hl is hn
-    · rw [patchS_ge (by omega)]; exact Subset.refl _
 
 /-! ## The flat hole relation -/
 
@@ -248,7 +136,7 @@ theorem holeVal_carrier_ptFree {D : LfpDatum V} (hkN : D.k ≤ D.N) {ψ : Name �
 
 set_option maxHeartbeats 1600000 in
 -- the frame rule inverted, the walked constructors' judgment and one `FrameAt.ctorAcc` per
--- constructor, then `nodeMonoOnS_of_ctorAcc`; the level case split (N3) doubles it
+-- constructor, then `hwalk_of_frameCtorAccT`
 /-- **A derived node's monotonicity from its own frame derivation** (see the module docstring),
 at the valuations placing its key's leaves.  The premises: the model `m₁` of the walk's
 environment, the node's block one of its blocks holding the node's head at the key's arities,
@@ -290,8 +178,8 @@ theorem nodeMonoTyS_of_walk (m₁ : EnvModel V env₁) (hoff₁ : OffBase env₁
   have hval := nlKeyS_val mC ctx nP ns ψ xs hb
   unfold nlLive at hlive
   rw [← hval] at hlive
-  change NodeMonoOn mC ctx DB nP ns ψ xs
-    (NodeKeyPlaced mC.M ψ (ns.getD (b - 1) default)) b
+  intro σ hσ hag hbelow hfit hidx Y hY hle u c j fs hc hu hf
+  rw [← hval] at hidx hY hle hu ⊢
   let τ := nlVal mC ctx ns ψ xs b
   generalize ht : ns.getD (b - 1) default = t at *
   generalize hDdef : nlDb mC DB ns b = D at *
@@ -317,22 +205,43 @@ theorem nodeMonoTyS_of_walk (m₁ : EnvModel V env₁) (hoff₁ : OffBase env₁
     fun σ hσ x hx => ⟨hσ.2.2 x hx, F.keyArgsWD hoff₁ hne' hσ.2.2 x hx⟩
   have hP₀τ : P₀ τ := ⟨fun _ _ => rfl, fun _ _ _ _ _ => Subset.refl _, hgrT⟩
   -- N3 at the true valuation
-  have hN3 : ∀ c, InGrp D t.grp c → ∀ is,
-      FitsS (D.ids c (keyLv D ψ t.key.lvls) (keyVals m₁.M ψ t.key.ds τ)) is →
-        D.w (keyLv D ψ t.key.lvls) = w := by
-    intro c hc is his
-    obtain ⟨-, -, -, -, hST, hsort, -, hsem⟩ := F.keyInst hoff₁ (F.gidx_lt hc.1)
-    rw [F.member_gidx hc.1] at hST hsort hsem
+  have hW : w ≠ 0 → D.w (keyLv D ψ t.key.lvls) = w := by
+    intro _
+    rw [← hψ, ← hkp'] at hu
+    have ⟨is, his, _⟩ := ConLeche.SetModel.mem_towerSet_elim' hu
+    have ⟨_, _, _, _, hST, hsort, _, hsem⟩ := F.keyInst hoff₁ (F.gidx_lt (hall c hc).1)
+    rw [F.member_gidx (hall c hc).1] at hST hsort hsem
     rw [keyInst_sort m₁ hST hsort ((hsem ψ τ (hgr τ hP₀τ)).2 (by rw [hψ, hkp']; exact hlive))
       his]
     exact hw
   -- the patch: the valuations agreeing with the true one above the frames
-  refine nodeMonoOnS_patch (h := ctx.hiAt t.anc.length) (H' := fun σ =>
-      NodeKeyPlaced mC.M ψ t σ ∧ ∀ l, ctx.hiAt t.anc.length ≤ l → σ l = τ l)
-    (fun x hx => (hkey x (ht ▸ hx)).2.1)
-    (fun σ hσ => ⟨fun x hx => FvarsOk.congr_σ (fun l hl => (patchS_lt hl).symm)
-      (hkey x hx).2.1 (hσ x hx), fun l hl => patchS_ge hl⟩) ?_
-  by_cases hW : w ≠ 0 → D.w (keyLv D ψ t.key.lvls) = w
+  let σ' := fun l => if l < ctx.hiAt t.anc.length then σ l else τ l
+  have he : ∀ l, l < ctx.hiAt t.anc.length → σ' l = σ l := fun _ h => ite_eq_left h
+  have hk : nlKey mC ns ψ b σ' = nlKey mC ns ψ b σ := by
+    unfold nlKey
+    rw [ht]
+    exact List.map_congr_left fun x hx => eval_congr_σ he ρ₀ (hkey x hx).2.1.fvarsBelow
+  rw [← hk] at hfit hidx hf
+  have hP : P₀ σ' := by
+    refine ⟨fun l hl => ?_, fun l hlo hhi is hn => ?_, hann σ' fun x hx =>
+      FvarsOk.congr_σ (fun l hl => (he l hl).symm) (hkey x hx).2.1 (hσ x hx)⟩
+    · by_cases h : l < ctx.hiAt t.anc.length
+      · exact (he l h).trans (hag l fun h' => hl ⟨h'.1, h⟩)
+      · exact ite_eq_right h
+    · rw [he l hhi]
+      exact hbelow l ⟨hlo, by
+        show l < ctx.hiAt (ns.getD (b - 1) default).occ.length
+        rw [ht]; exact Nat.lt_of_lt_of_le hhi hocc⟩ is hn
+  suffices hacc : FrameCtorAccT D (keyLv D ψ t.key.lvls) (keyVals m₁.M ψ t.key.ds) w
+      (HoleQ ctx t.anc) ctx.nP (fitRel D (keyLv D ψ t.key.lvls) (keyVals m₁.M ψ t.key.ds) R₀)
+      (InGrp D t.grp) c j by
+    rw [hψ, hkp'] at hacc
+    refine hwalk_of_frameCtorAccT (m₁.lfp_ok _ hD).1
+      ⟨⟨hP, hP₀τ⟩, hfit, hlive⟩ hfit hall hidx ?_ hacc hY hle hc hf
+    intro o ho hy
+    have ⟨hlo, hhi⟩ := holeQS_lt ho
+    exact hP.2.1 o.1 hlo hhi o.2.1 (hQ _ _ ho).2 _ hy
+
   · let K : ContAccKit m₁.M ψ w ctx env₁ :=
       ContAccKit.nested m₁ ψ w ctx (frameStepS_of (frameReadS_of m₁ hoff₁ ψ w ctx))
     have hJ : CtorsJ m₁ ψ w ctx
@@ -378,50 +287,6 @@ theorem nodeMonoTyS_of_walk (m₁ : EnvModel V env₁) (hoff₁ : OffBase env₁
             hcr hty hsort)
         (fun _ hx => hx) L[j] hmem
       exact F.ctorAcc hoff₁ hR₀ hgr hW hg.1 hj hfc hwk
-    rw [hψ, hkp'] at hacc
-    subst hDdef
-    refine nodeMonoOnS_of_ctorAcc hb (m₁.lfp_ok _ hD).1 (Q := HoleQ ctx t.anc)
-      (R₀ := fitRel (nlDb mC DB ns b) (nlψ envC ns ψ b) (nlKey mC ns ψ b) R₀)
-      (Gc := InGrp (nlDb mC DB ns b) t.grp) hQ hall ?_ hacc
-    intro σ ⟨hTσ, habove⟩ hag hbelow hfit _
-    refine ⟨⟨⟨fun l hl => ?_, fun l hl1 hl2 is hn => hbelow l ⟨hl1, by
-        show l < ctx.hiAt (ns.getD (b - 1) default).occ.length
-        rw [ht]; exact Nat.lt_of_lt_of_le hl2 hocc⟩ is hn,
-      hann σ hTσ⟩, hP₀τ⟩, hfit, hlive⟩
-    by_cases hlh : ctx.hiAt t.anc.length ≤ l
-    · exact habove l hlh
-    · exact hag l fun ⟨h1, _⟩ => hl ⟨h1, by omega⟩
-  · -- the block is not at the walk's level: no constructor fits at all
-    have hw0 : w ≠ 0 := fun h => hW fun h' => absurd h h'
-    have hnofit : ∀ c, c < D.N → ∀ is,
-        ¬ FitsS (D.ids c (keyLv D ψ t.key.lvls) (keyVals m₁.M ψ t.key.ds τ)) is :=
-      fun c hc is his => hW fun _ => hN3 c (hall c hc) is his
-    intro σ _ _ _ hfit hidx Y hY _ tt c j fs hc hf
-    exfalso
-    rw [hDdef] at hfit hidx hY hf hc
-    rw [← hψ, ← hkp'] at hfit hf
-    rw [← hψ] at hidx hY
-    rw [← hval, ← hkp'] at hidx hY
-    have hle0 : TupleLe D.N (D.idx (keyLv D ψ t.key.lvls) (keyVals m₁.M ψ t.key.ds σ)) Y
-        (D.carrier (keyLv D ψ t.key.lvls) (keyVals m₁.M ψ t.key.ds σ)) := by
-      intro m hm u hu
-      rw [hidx m hm] at hu
-      obtain ⟨is, his, -⟩ := ConLeche.SetModel.mem_towerSet_elim' hu
-      exact absurd his (hnofit m hm is)
-    have hY' : InTupleSpace (D.w (keyLv D ψ t.key.lvls)) D.N
-        (D.idx (keyLv D ψ t.key.lvls) (keyVals m₁.M ψ t.key.ds σ)) Y :=
-      fun m hm => by rw [hidx m hm]; exact hY m hm
-    have hcl : LfpClause m₁.M D := (m₁.lfp_ok D hD).1
-    have hf' := hcl.fitsMono _ _ hfit Y _ hY' (lfpTuple_mem _ _ _ _) hle0 c hc tt j fs hf
-    have hres := hcl.resIdxFit _ _ hfit c hc j hf'.1 fs hf'.2.1
-    have hmem := ptAt_mkTower_mem (w := D.u c (keyLv D ψ t.key.lvls)) hres
-    have hmem' : ptAt (D.u c (keyLv D ψ t.key.lvls)) (mkTower (D.resIdx (keyLv D ψ t.key.lvls)
-        c j (keyVals m₁.M ψ t.key.ds σ)
-        (D.holes (keyLv D ψ t.key.lvls) (keyVals m₁.M ψ t.key.ds σ)
-          (D.carrier (keyLv D ψ t.key.lvls) (keyVals m₁.M ψ t.key.ds σ))) fs)) ∈ˢ
-        D.idx (keyLv D ψ t.key.lvls) (keyVals m₁.M ψ t.key.ds τ) c := by
-      rw [← hidx c hc]; exact hmem
-    obtain ⟨is, his, -⟩ := ConLeche.SetModel.mem_towerSet_elim' hmem'
-    exact hnofit c hc is his
+    exact hacc c j hc hf.1
 
 end ConLeche.Model

@@ -34,7 +34,7 @@ the class data (`TgtCls`, `TargetClasses.lean`; member and outside classes, `mem
 
 namespace ConLeche.Model
 open ConLeche.Sem ConLeche.SetModel SetTheory
-open ConLeche.SetTheory (GraphRecKit tagged unionSet mem_unionSet tagged_mem_unionSet tagged_inj)
+open ConLeche.SetTheory (FamilyRecursor InTup)
 open ConLeche.SetTheory.Tower (TeleS FitsS TeleEq projList projList_mkTower projList_pt ptAt
   ptAt_pos ptAt_zero)
 open ConLeche (Name Expr ρ₀ σ₀)
@@ -91,18 +91,18 @@ variable {M : Name → List Nat → V} {K : Nat} {nT : Nat → Nat} (G : GenFam 
   G.mot xs c (projList (G.C.nIdx c) i) x
 
 /-- famKit's calls at the prefix spine `xs`: the generated calls. -/
-@[expose] def call (xs : List V) : Nat → Nat → List V → V → Prop :=
+@[expose] noncomputable def call (xs : List V) : ConLeche.SetTheory.Branches (Nat × V × V) (Nat × Nat × List V) :=
   genCall (G.ihd xs) G.C.tupOf
 
 /-- famKit's step at the prefix spine `xs`: the generated step. -/
-@[expose] noncomputable def st (xs : List V) : Nat × Nat × List V → V → V :=
-  genStep (G.mn xs) (G.ihd xs) G.C.tupOf
+@[expose] noncomputable def st (xs : List V) (d : Nat × Nat × List V) :
+    ((G.call xs).Pos d → V) → V :=
+  genStep (G.mn xs) (G.ihd xs) d
 
 @[expose] noncomputable def kit (xs : List V) :
-    GraphRecKit G.ℓ (unionSet K (G.C.Is xs) (G.C.Cr xs)) (Nat × Nat × List V) where
-  Dec := famDec (K := K) (G.C.Is xs) G.C.injX G.C.nCt (G.C.fit xs)
-  pred := famPred (K := K) (G.C.Is xs) (G.C.Cr xs) (G.call xs)
-  B := famMot K (G.F xs)
+    FamilyRecursor V G.ℓ (InTup K (G.C.Is xs) (G.C.Cr xs)) (Nat × Nat × List V) where
+  toIndexedContainer := G.C.container K (G.call xs) xs
+  B := fun v => G.F xs v.1 v.2.1 v.2.2
   st := G.st xs
 
 /-- Recursor `c`'s body at a spine: the motive at the prefix, the indices and the major. -/
@@ -145,8 +145,8 @@ variable (G) in
   hsplit := fun c hc ps x hfit => split_mem hS hc hfit
   hconcl := fun c hc ps x hfit => by
     obtain ⟨-, hl, his, -⟩ := hS c hc ps x hfit
-    show famMot K (G.F _) _ = _
-    rw [famMot_tagged hc, F, TgtCls.projList_tupOf G.ok hc hl his, B]
+    change G.F _ c (G.C.tupOf c (ps.drop G.rP)) x = _
+    rw [F, TgtCls.projList_tupOf G.ok hc hl his, B]
     simp
 
 /-! ## 4. famKit's premises from the generated rule's rows -/
@@ -162,7 +162,7 @@ theorem good_of {xs : List V}
     (hcall : ∀ c, c < K → ∀ j, j < G.C.nCt c → ∀ (i : V) (fs : List V),
       i ∈ˢ G.C.Is xs c → G.C.fit xs c i j fs → ∀ q ∈ G.ihd xs c j fs, q.t < K ∧
         ∀ bs, FitsS q.tele bs →
-          tagged q.t (G.C.tupOf q.t (q.is bs)) (q.x bs) ∈ˢ unionSet K (G.C.Is xs) (G.C.Cr xs))
+          InTup K (G.C.Is xs) (G.C.Cr xs) (q.t, G.C.tupOf q.t (q.is bs), q.x bs))
     (hminor : ∀ c, c < K → ∀ j, j < G.C.nCt c → ∀ (i : V) (fs : List V),
       i ∈ˢ G.C.Is xs c → G.C.fit xs c i j fs →
       ∀ hs : List V, hs.length = (G.ihd xs c j fs).length →
@@ -177,17 +177,12 @@ theorem good_of {xs : List V}
     obtain ⟨hl, is, his, rfl⟩ := TgtCls.Is_cases hi
     rw [F, TgtCls.projList_tupOf G.ok hc hl his]
     exact hmot c hc hl is his x hx
-  refine ⟨fun _ _ _ _ => sep_subset, ?_, ?_, TgtCls.huniq G.ok hF hlic, hind⟩
-  · intro u hu
-    obtain ⟨c, hc, i, hi, x, hx, rfl⟩ := mem_unionSet.mp hu
-    change famMot K (G.F xs) (tagged c i x) ∈ˢ (univ G.ℓ : V)
-    rw [famMot_tagged hc]
-    exact hF c hc i hi x hx
-  · intro u _ e he g hg
-    have ⟨c, j, fs⟩ := e
+  refine ⟨fun _ hu => hF _ hu.1 _ hu.2.1 _ hu.2.2, ?_, ?_, TgtCls.huniq G.ok hF hlic, hind⟩
+  · intro u _ ⟨c, j, fs⟩ he ⟨q, hq, bs, hbs⟩
+    have ⟨hc, hj, i, hi, hfit, _⟩ := he
+    exact (hcall c hc j hj i fs hi hfit q hq).2 bs hbs
+  · intro u _ ⟨c, j, fs⟩ he g hg
     obtain ⟨hc, hj, i, hi, hfit, rfl⟩ := he
-    change G.st xs (c, j, fs) g ∈ˢ famMot K (G.F xs) (tagged c i (G.C.injX c j fs))
-    rw [famMot_tagged hc]
     exact genStepS_mem hF (hcall c hc j hj i fs hi hfit) (hminor c hc j hj i fs hi hfit) hg
 
 end GenFam

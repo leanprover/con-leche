@@ -40,8 +40,7 @@ fit at the carrier) are the clause's.  The rows here need only the clauses (`Tgt
 
 namespace ConLeche.Model
 open ConLeche.Sem ConLeche.SetModel SetTheory
-open ConLeche.SetTheory (GraphRecKit tagged unionSet mem_unionSet tagged_mem_unionSet tagged_inj
-  InTupleSpace TupleLe huniq_of_dec huniq_of_prop)
+open ConLeche.SetTheory (InTup InTupleSpace TupleLe)
 open ConLeche.SetTheory.Tower (TeleS FitsS towerSet mkTower ptAt projList towerSet_elim
   towerSet_zero_elim ptAt_mkTower_mem ptAt_pos ptAt_zero projS_pt projS_mkTower)
 open ConLeche.SetTheory (eq_pt_of_mem_univZero univ_zero)
@@ -246,20 +245,23 @@ theorem huniq {M : Name → List Nat → V} {K : Nat} (h : C.Ok M K) {xs : List 
       F c i x ∈ˢ (univ ℓ : V))
     (hlic : ℓ ≠ 0 → ∀ c, c < K → (C.D c).w (C.ψ c) = 0 → ∀ i, i ∈ˢ C.Is xs c →
       ∀ j fs j' fs', C.fit xs c i j fs → C.fit xs c i j' fs' → j = j' ∧ fs = fs') :
-    ∀ v, v ∈ˢ unionSet K (C.Is xs) (C.Cr xs) → ∀ e e',
+    ∀ v, InTup K (C.Is xs) (C.Cr xs) v → ∀ e e',
       famDec (K := K) (C.Is xs) C.injX C.nCt (C.fit xs) v e →
       famDec (K := K) (C.Is xs) C.injX C.nCt (C.fit xs) v e' →
-      e = e' ∨ ∀ y y', y ∈ˢ famMot K F v → y' ∈ˢ famMot K F v → y = y' := by
+      e = e' ∨ ∀ y y', y ∈ˢ F v.1 v.2.1 v.2.2 → y' ∈ˢ F v.1 v.2.1 v.2.2 → y = y' := by
+  intro v hv e e' he he'
   by_cases hℓ : ℓ = 0
-  · refine huniq_of_prop fun v hv => ?_
-    obtain ⟨c, hc, i, hi, x, hx, rfl⟩ := mem_unionSet.mp hv
-    rw [famMot_tagged hc, ← hℓ]; exact hF c hc i hi x hx
-  refine huniq_of_dec fun v _ e e' he he' => ?_
-  obtain ⟨c, j, fs⟩ := e
-  obtain ⟨c', j', fs'⟩ := e'
-  obtain ⟨hc, -, i, hi, hf, rfl⟩ := he
-  obtain ⟨-, -, i', hi', hf', heq⟩ := he'
-  obtain ⟨rfl, rfl, hinjE⟩ := tagged_inj heq
+  · have h₀ := hF _ hv.1 _ hv.2.1 _ hv.2.2
+    rw [hℓ, univ_zero] at h₀
+    exact .inr fun _ _ hy hy' =>
+      (eq_pt_of_mem_univZero h₀ hy).trans (eq_pt_of_mem_univZero h₀ hy').symm
+  left
+  have ⟨c, j, fs⟩ := e
+  have ⟨c', j', fs'⟩ := e'
+  obtain ⟨hc, _, i, hi, hf, rfl⟩ := he
+  have ⟨_, _, i', _, hf', heq⟩ := he'
+  obtain ⟨rfl, hpair⟩ := Prod.mk.inj heq
+  obtain ⟨rfl, hinjE⟩ := Prod.mk.inj hpair
   suffices hj : j = j' ∧ fs = fs' by rw [hj.1, hj.2]
   by_cases hw : (C.D c).w (C.ψ c) = 0
   · exact hlic hℓ c hc hw i hi j fs j' fs' hf hf'
@@ -268,15 +270,17 @@ theorem huniq {M : Name → List Nat → V} {K : Nat} (h : C.Ok M K) {xs : List 
 
 /-! ## 2. The class induction -/
 
+@[expose] def container (C : TgtCls V) (K : Nat)
+    (call : ConLeche.SetTheory.Branches (Nat × V × V) (Nat × Nat × List V)) (xs : List V) :
+    ConLeche.SetTheory.IndexedContainer (Nat × V × V) (Nat × Nat × List V) where
+  toBranches := call
+  Dec := famDec (K := K) (C.Is xs) C.injX C.nCt (C.fit xs)
+
 /-- **The induction over the classes' majors at a call relation** (`TgtClassIndG` on values, at
 one prefix spine): `famKit`'s `hind`. -/
-@[expose] def ClassInd (C : TgtCls V) (K : Nat) (call : Nat → Nat → List V → V → Prop)
-    (xs : List V) : Prop :=
-  ∀ P : V → Prop,
-    (∀ v, v ∈ˢ unionSet K (C.Is xs) (C.Cr xs) →
-      (∃ e, famDec (K := K) (C.Is xs) C.injX C.nCt (C.fit xs) v e ∧
-        ∀ y, y ∈ˢ famPred (K := K) (C.Is xs) (C.Cr xs) call e → P y) → P v) →
-    ∀ v, v ∈ˢ unionSet K (C.Is xs) (C.Cr xs) → P v
+@[expose] def ClassInd (C : TgtCls V) (K : Nat)
+    (call : ConLeche.SetTheory.Branches (Nat × V × V) (Nat × Nat × List V)) (xs : List V) : Prop :=
+  (C.container K call xs).Induction (InTup K (C.Is xs) (C.Cr xs))
 
 end TgtCls
 

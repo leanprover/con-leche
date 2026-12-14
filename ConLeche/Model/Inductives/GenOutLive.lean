@@ -63,35 +63,12 @@ omit [SetTheory V]
 theorem RNF.of_instantiate1 {env : Env} (v : Expr) :
     ∀ (e : Expr) (k : Nat), RNF env (e.instantiate1 v k) → RNF env e := by
   intro e
-  induction e with
-  | bvar i => intro _ _; rfl
-  | fvar j T => intro _ _; exact RNF.fvar j T
-  | app f a ihf iha =>
-    intro k h
-    simp only [RNF, Expr.instantiate1, eraseFVars, Expr.replaceFVars, Expr.constsResolve,
-      Bool.and_eq_true] at ihf iha h ⊢
-    exact ⟨ihf k h.1, iha k h.2⟩
-  | lam t b iht ihb =>
-    intro k h
-    simp only [RNF, Expr.instantiate1, eraseFVars, Expr.replaceFVars, Expr.constsResolve,
-      Bool.and_eq_true] at iht ihb h ⊢
-    exact ⟨iht k h.1, ihb (k + 1) h.2⟩
-  | forallE t b iht ihb =>
-    intro k h
-    simp only [RNF, Expr.instantiate1, eraseFVars, Expr.replaceFVars, Expr.constsResolve,
-      Bool.and_eq_true] at iht ihb h ⊢
-    exact ⟨iht k h.1, ihb (k + 1) h.2⟩
-  | letE t v' b iht ihv ihb =>
-    intro k h
-    simp only [RNF, Expr.instantiate1, eraseFVars, Expr.replaceFVars, Expr.constsResolve,
-      Bool.and_eq_true] at iht ihv ihb h ⊢
-    exact ⟨⟨iht k h.1.1, ihv k h.1.2⟩, ihb (k + 1) h.2⟩
-  | proj s j e ih =>
-    intro k h
-    simp only [RNF, Expr.instantiate1, eraseFVars, Expr.replaceFVars, Expr.constsResolve,
-      Bool.and_eq_true] at ih h ⊢
-    exact ⟨h.1, ih k h.2⟩
-  | _ => intro k h; exact h
+  induction e <;> intro k h <;>
+    simp_all [RNF, Expr.instantiate1, eraseFVars, Expr.replaceFVars, Expr.constsResolve, F0]
+  case app ihf iha => exact ⟨ihf k h.1, iha k h.2⟩
+  case lam iht ihb | forallE iht ihb => exact ⟨iht k h.1, ihb (k + 1) h.2⟩
+  case letE iht ihv ihb => exact ⟨⟨iht k h.1.1, ihv k h.1.2⟩, ihb (k + 1) h.2⟩
+  case proj ih => exact ih k h.2
 
 /-- **An inferred term's constants resolve**, annotations forgotten (at the full grade). -/
 theorem Infer.rnf {env : Env} :
@@ -145,47 +122,6 @@ theorem Infer.rnf {env : Env} :
     simp only [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true]
       at h1' ⊢
     exact ⟨hs, h1'⟩
-
-/-- **Resolution from resolution off the annotations and at the leaves.** -/
-theorem res_of_rnf {env : Env} :
-    ∀ {e : Expr}, RNF env e → (∀ l ∈ e.fvarLeaves, Res env l.2) → Res env e := by
-  intro e
-  induction e with
-  | fvar i T ih =>
-    intro _ hl
-    simp only [Res, Expr.constsResolve]
-    exact hl (i, T) (by simp [Expr.fvarLeaves])
-  | app f a ihf iha =>
-    intro h hl
-    simp only [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true] at h
-    simp only [Res, Expr.constsResolve, Bool.and_eq_true]
-    exact ⟨ihf h.1 fun l hl' => hl l (by simp [Expr.fvarLeaves, hl']),
-      iha h.2 fun l hl' => hl l (by simp [Expr.fvarLeaves, hl'])⟩
-  | lam t b iht ihb =>
-    intro h hl
-    simp only [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true] at h
-    simp only [Res, Expr.constsResolve, Bool.and_eq_true]
-    exact ⟨iht h.1 fun l hl' => hl l (by simp [Expr.fvarLeaves, hl']),
-      ihb h.2 fun l hl' => hl l (by simp [Expr.fvarLeaves, hl'])⟩
-  | forallE t b iht ihb =>
-    intro h hl
-    simp only [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true] at h
-    simp only [Res, Expr.constsResolve, Bool.and_eq_true]
-    exact ⟨iht h.1 fun l hl' => hl l (by simp [Expr.fvarLeaves, hl']),
-      ihb h.2 fun l hl' => hl l (by simp [Expr.fvarLeaves, hl'])⟩
-  | letE t v b iht ihv ihb =>
-    intro h hl
-    simp only [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true] at h
-    simp only [Res, Expr.constsResolve, Bool.and_eq_true]
-    exact ⟨⟨iht h.1.1 fun l hl' => hl l (by simp [Expr.fvarLeaves, hl']),
-      ihv h.1.2 fun l hl' => hl l (by simp [Expr.fvarLeaves, hl'])⟩,
-      ihb h.2 fun l hl' => hl l (by simp [Expr.fvarLeaves, hl'])⟩
-  | proj s j e ih =>
-    intro h hl
-    simp only [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true] at h
-    simp only [Res, Expr.constsResolve, Bool.and_eq_true]
-    exact ⟨h.1, ih h.2 fun l hl' => hl l (by simp [Expr.fvarLeaves, hl'])⟩
-  | _ => intro h _; exact h
 
 /-- The variables an opening introduces resolve. -/
 theorem res_openPisAtFvars_fvs {env : Env} :
@@ -301,15 +237,18 @@ theorem checkSpineAt_ext {env₁ env₂ : Env} (hx : EnvExt env₁ env₂) (d : 
           | false => rfl
     | _ => rfl
 
-/-- A certificate run infers each of its arguments. -/
-theorem CertsF.infer {env : Env} :
-    ∀ {d : Nat} {T : Expr} {args : List Expr}, ConLeche.Rules.CertsF env d T args →
-      ∀ a ∈ args, ∃ ta, ConLeche.Rules.Infer env .full d a ta
-  | _, _, _, .nil => fun _ h => nomatch h
-  | _, _, _, .cert hta _ hrest => fun a ha => by
+theorem CertsF.res {env : Env} {d : Nat} {T : Expr} {args : List Expr}
+    (h : ConLeche.Rules.CertsF env d T args) :
+    ∀ a ∈ args, (∀ l ∈ a.fvarLeaves, Res env l.2) → Res env a := by
+  induction args generalizing T with
+  | nil => exact fun _ h => nomatch h
+  | cons x xs ih =>
+    cases h with
+    | cert hta _ rest =>
+    intro a ha hl
     rcases List.mem_cons.mp ha with rfl | ha
-    · exact ⟨_, hta⟩
-    · exact CertsF.infer hrest a ha
+    · exact (RNF.resolve _).mpr ⟨Infer.rnf hta rfl, hl⟩
+    · exact ih rest a ha hl
 
 end Res
 
@@ -357,7 +296,8 @@ theorem genRun_preWD
     (mC : EnvModel V envC) (hoff : OffBase envC mC.M) (hg : ConLeche.ClassGenScoped R.g)
     {c : Nat} (hc : c < out.length) (ψ : Name → Nat) {xs : List V}
     (hfit : FitsS (openTele mC.M ψ ρ₀ σ₀ 0 R.g.pre) xs) {j : Nat} (hj : j < R.g.pre.length) :
-    Sem.WellDenotedTy mC.M ψ (setFs σ₀ 0 xs) ρ₀ (R.g.pre.getD j default) := by
+    setFs σ₀ 0 xs j ∈ˢ eval mC.M ψ (setFs σ₀ 0 xs) ρ₀ (R.g.pre.getD j default) ∧
+      Sem.WellDenotedTy mC.M ψ (setFs σ₀ 0 xs) ρ₀ (R.g.pre.getD j default) := by
   obtain ⟨rc, cls, gty, rhss, -, hcls, -, -, hgty, -, -, hok, -⟩ := R.out_at hc
   have hcl : genClsOf R.rd c = cls := by
     simp [genClsOf, List.getD_eq_getElem?_getD, hcls]
@@ -378,13 +318,7 @@ theorem genRun_preWD
   rw [hTeq] at hWT
   have hWO := wdOpen_of_WDTy_closeTelescope ρ₀ _ _ σ₀ 0 hok' hWT
   rw [List.append_assoc, wdOpen_append] at hWO
-  have h := wdOpen_dom_at hWO hj (FitsS_openTele_take ρ₀ hfit j)
-  have hsj := hpreS j _ (List.getElem?_eq_getElem hj)
-  rw [← getD_of_lt default hj] at hsj
-  have hag' : ∀ l, l < j → setFs σ₀ 0 (xs.take j) l = setFs σ₀ 0 xs l :=
-    fun l hl => setFs_take_agree_at (by omega)
-  exact ⟨(WD_congr_σ hag' ρ₀ hsj.1.fvarsBelow).mp h.1,
-    by rw [← eval_congr_σ hag' ρ₀ hsj.1.fvarsBelow]; exact h.2⟩
+  exact wdOpen_prefix hWO hfit hpreS hj
 
 end Run
 

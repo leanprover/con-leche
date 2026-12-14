@@ -243,31 +243,15 @@ theorem genRun_pinDs
     have hjP : j < R.g.nP := fvarLeaves_lt_of_fvarsBelow hfbA hFa.1 _ hlf
     have hjp : j < R.g.pre.length := by rw [hpl]; omega
     have hE := hdomO j hjp
-    have hsj := hpreS j _ (List.getElem?_eq_getElem hjp)
-    rw [← getD_of_lt default hjp] at hsj
     rw [WDTy_erasedEq _ hE, eval_erasedEq _ hE]
-    refine ⟨?_, ?_⟩
-    · have hmem := FitsS_openTele_mem ρ₀ R.g.pre (fun k b hb => by
-          have := (hpreS k b hb).1.fvarsBelow; simpa using this) hzfit' j
-        (zs.getD j empty) (R.g.pre.getD j default)
-        (by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega)]; rfl)
-        (by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hjp]; rfl)
-      have hv : setFs σ₀ 0 zs j = zs.getD j empty := by
-        have := setFs_at zs (σ := σ₀) (i := 0) (k := j) (by omega)
-        rwa [Nat.zero_add] at this
-      rw [hv]; exact hmem
-    · have h := wdOpen_dom_at hWO hjp (FitsS_openTele_take ρ₀ hzfit' j)
-      have hag' : ∀ l, l < j → setFs σ₀ 0 (zs.take j) l = setFs σ₀ 0 zs l :=
-        fun l hl => setFs_take_agree_at (by omega)
-      exact ⟨(WD_congr_σ hag' ρ₀ hsj.1.fvarsBelow).mp h.1,
-        by rw [← eval_congr_σ hag' ρ₀ hsj.1.fvarsBelow]; exact h.2⟩
+    exact wdOpen_prefix hWO hzfit' hpreS hjp
   -- the claim, then erasure, then the recursors' model
   have hwd := (hI hta hFa (setFs σ₀ 0 zs) hσok).1
   rw [WD_erasedEq _ hargi] at hwd
   have hRd : RNF envC d := by
     have hR : RNF envC t.1.type := RNF.of_constsResolve hres
     rw [hTeq] at hR
-    have hmR := (RNF.closeTelescope _ _ _ hR).1 maj (by simp)
+    have hmR := ((RNF.closeTelescope _ _ _).mp hR).1 maj (by simp)
     rw [hmajE] at hmR
     exact ((RNF.mkAppN _ _).mp hmR).2 d (List.mem_append_left _ hd)
   exact (WD_congr_M_rnf hag ρ₀ hRd).mp hwd

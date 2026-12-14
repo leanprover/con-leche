@@ -604,6 +604,12 @@ section Param
 
 variable {w kX kY : Nat} {IsX IsY : Nat → V}
 
+/-- **THE NESTED CASE: the least tuple is accessible in its parameter.**
+If the joint operator `Θ` (parameter components first, then its own) is
+`A`-accessible and maps the space into itself, then `X ↦ lfp_Y Θ(X, Y)`
+is `accPaths A`-accessible — no key, no wide operator, no container
+presentation.  (W) of each section and its monotonicity come from
+`closed_of_acc` / `AccTuple.monoTuple`. -/
 theorem lfpP_acc {Θ : (Nat → V) → Nat → V} {A : V} (hA : w ≠ 0 → A ∈ˢ (tg w : V))
     (hmaps : ∀ X Y, InTupleSpace w kX IsX X → InTupleSpace w kY IsY Y →
       InTupleSpace w kY IsY (Θ (catT kX X Y)))

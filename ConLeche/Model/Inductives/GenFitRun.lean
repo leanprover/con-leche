@@ -3,6 +3,7 @@ module
 public import ConLeche.Model.Inductives.GenRecStageRun
 import ConLeche.Model.Env.CanonCrest
 import ConLeche.Model.Inductives.BlockRead
+import ConLeche.Model.Inductives.BlockFormers
 import ConLeche.Semantics.EvalLift
 
 public section
@@ -36,50 +37,18 @@ theorem fitsS_evalTele_split {M : Name → List Nat → V} {φ : Name → Nat} {
     ∀ (a b : Nat) {e : Expr} (ρ : Nat → V) (as : List V), (e.stripPis a).isSome = true →
       FitsS (evalTele M φ σ (a + b) ρ e) as →
       FitsS (evalTele M φ σ a ρ e) (as.take a) ∧
-        FitsS (evalTele M φ σ b (pushList (as.take a) ρ) (piBody a e)) (as.drop a)
-  | 0, b, e, ρ, as, _, h => by
-    rw [Nat.zero_add] at h
-    refine ⟨?_, ?_⟩
-    · rw [List.take_zero]; exact trivial
-    · rw [List.take_zero, List.drop_zero]; exact h
-  | a + 1, b, .forallE A B, ρ, as, hs, h => by
-    rw [show a + 1 + b = (a + b) + 1 by omega] at h
-    cases as with
-    | nil => simp [evalTele, FitsS] at h
-    | cons x xs =>
-      simp only [evalTele, FitsS] at h
-      have hs' : (B.stripPis a).isSome = true := by
-        simpa [ConLeche.Expr.stripPis] using hs
-      obtain ⟨h1, h2⟩ := fitsS_evalTele_split a b (push x ρ) xs hs' h.2
-      exact ⟨⟨h.1, h1⟩, by simpa [pushList, piBody] using h2⟩
-  | _ + 1, _, .bvar _, _, _, hs, _ | _ + 1, _, .fvar _ _, _, _, hs, _
-  | _ + 1, _, .sort _, _, _, hs, _ | _ + 1, _, .const _ _, _, _, hs, _
-  | _ + 1, _, .app _ _, _, _, hs, _ | _ + 1, _, .lam _ _, _, _, hs, _
-  | _ + 1, _, .letE _ _ _, _, _, hs, _ | _ + 1, _, .lit _, _, _, hs, _
-  | _ + 1, _, .proj _ _ _, _, _, hs, _ => by simp [ConLeche.Expr.stripPis] at hs
+        FitsS (evalTele M φ σ b (pushList (as.take a) ρ) (piBody a e)) (as.drop a) := by
+  intro a b e ρ as hs h
+  apply (fitsS_evalTele_add a b hs (by simp [h.length_eq])).mp
+  rwa [List.take_append_drop]
 
-/-- **Two fits join to a fit of the longer telescope** (`fitsS_evalTele_split`'s converse). -/
-theorem fitsS_evalTele_join {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V} :
-    ∀ (a b : Nat) {e : Expr} (ρ : Nat → V) (as bs : List V), (e.stripPis a).isSome = true →
-      as.length = a → FitsS (evalTele M φ σ a ρ e) as →
-      FitsS (evalTele M φ σ b (pushList as ρ) (piBody a e)) bs →
-      FitsS (evalTele M φ σ (a + b) ρ e) (as ++ bs)
-  | 0, b, e, ρ, as, bs, _, hl, _, h => by
-    obtain rfl := List.length_eq_zero_iff.mp hl
-    rw [Nat.zero_add, List.nil_append]; exact h
-  | a + 1, b, .forallE A B, ρ, x :: xs, bs, hs, hl, h1, h2 => by
-    rw [show a + 1 + b = (a + b) + 1 by omega]
-    simp only [evalTele, FitsS, List.cons_append] at h1 ⊢
-    have hs' : (B.stripPis a).isSome = true := by
-      simpa [ConLeche.Expr.stripPis] using hs
-    exact ⟨h1.1, fitsS_evalTele_join a b (push x ρ) xs bs hs' (by simpa using hl) h1.2
-      (by simpa [pushList, piBody] using h2)⟩
-  | _ + 1, _, .forallE _ _, _, [], _, _, hl, _, _ => by simp at hl
-  | _ + 1, _, .bvar _, _, _, _, hs, _, _, _ | _ + 1, _, .fvar _ _, _, _, _, hs, _, _, _
-  | _ + 1, _, .sort _, _, _, _, hs, _, _, _ | _ + 1, _, .const _ _, _, _, _, hs, _, _, _
-  | _ + 1, _, .app _ _, _, _, _, hs, _, _, _ | _ + 1, _, .lam _ _, _, _, _, hs, _, _, _
-  | _ + 1, _, .letE _ _ _, _, _, _, hs, _, _, _ | _ + 1, _, .lit _, _, _, _, hs, _, _, _
-  | _ + 1, _, .proj _ _ _, _, _, _, hs, _, _, _ => by simp [ConLeche.Expr.stripPis] at hs
+private theorem ctorLevel_agree {ps qs : List Name} {φ ψ : Name → Nat} {us : List Level}
+    (hp : ps = qs) (hu : lv φ us = qs.map ψ) :
+    ∀ q ∈ ps, Level.assign ps (us.map (Level.eval φ)) q = ψ q := by
+  subst qs
+  change us.map (Level.eval φ) = _ at hu
+  rw [hu]
+  exact assign_map_self ψ ps
 
 /-! ## 2. A constructor spine read at its class -/
 
@@ -113,25 +82,17 @@ theorem ctorSpine_class {env : Env} (m : EnvModel V env) {D : LfpDatum V}
           (ys.drop D.nP) := by
   obtain ⟨-, -, -, ⟨-, hrdC⟩, -⟩ := m.lfp_ok D hD
   obtain ⟨cv', iT', hf', -, hlps, -⟩ := hrdC c hc j hj
-  rw [hf] at hf'
-  obtain hcv : cv' = cv := by injection hf' with h; injection h with h1; exact h1.symm
+  have hcv := (ConstantInfo.ctorInfo.inj (Option.some.inj (hf'.symm.trans hf))).1
   subst cv'
-  obtain ⟨cv2, nPc, nF, iT2, hf2, bs, args, hstrip, hlen⟩ := hcc c hc j hj
-  rw [hf] at hf2
-  obtain ⟨h1, h2, h3, h4⟩ : cv2 = cv ∧ nPc = D.nP ∧ nF = D.nF c j ∧ iT2 = iT := by
-    injection hf2 with h; injection h with h1 h2 h3 h4
-    exact ⟨h1.symm, h2.symm, h3.symm, h4.symm⟩
+  have ⟨cv2, nPc, nF, iT2, hf2, bs, args, hstrip, hlen⟩ := hcc c hc j hj
+  have ⟨h1, h2, h3, h4⟩ := ConstantInfo.ctorInfo.inj (Option.some.inj (hf2.symm.trans hf))
   subst cv2 nPc nF iT2
   have hdef : cv.type.allLevelParamsDefined cv.levelParams = true := by
     have := (m.wf.consts _ (ConLeche.Env.find?_mem hf)).2.1
     simpa [ConstantInfo.toConstantVal] using this
   have hs : (cv.type.stripPis (D.nP + D.nF c j)).isSome = true := by rw [hstrip]; rfl
   have hsP := (stripPis_add_isSome _ _ hs).1
-  have hag : ∀ q ∈ cv.levelParams, Level.assign cv.levelParams (usj.map (Level.eval φ)) q = ψ q := by
-    intro q hq
-    have : usj.map (Level.eval φ) = D.lps.map ψ := hlv
-    rw [this, hlps]; rw [hlps] at hq
-    exact assign_map_self ψ D.lps q hq
+  have hag := ctorLevel_agree hlps hlv
   have hfit0 := hfit
   simp only [teleS] at hfit
   rw [evalTele_instLevels_assign husj _ ρ₀ hdef, evalTele_congr_φ hag _ ρ₀ hdef, hyl] at hfit
@@ -203,25 +164,17 @@ theorem ctorSpine_forward {env : Env} (m : EnvModel V env) {D : LfpDatum V}
     appList (m.M (D.ctorName c j) (lv φ usj)) (ps ++ fs) = D.inj ψ c j fs := by
   obtain ⟨hcl, -, -, ⟨-, hrdC⟩, -⟩ := m.lfp_ok D hD
   obtain ⟨cv', iT', hf', -, hlps, hpf, -⟩ := hrdC c hc j hj
-  rw [hf] at hf'
-  obtain hcv : cv' = cv := by injection hf' with h; injection h with h1; exact h1.symm
+  have hcv := (ConstantInfo.ctorInfo.inj (Option.some.inj (hf'.symm.trans hf))).1
   subst cv'
-  obtain ⟨cv2, nPc, nF, iT2, hf2, bs, args, hstrip, hlen⟩ := hcc c hc j hj
-  rw [hf] at hf2
-  obtain ⟨h1, h2, h3, h4⟩ : cv2 = cv ∧ nPc = D.nP ∧ nF = D.nF c j ∧ iT2 = iT := by
-    injection hf2 with h; injection h with h1 h2 h3 h4
-    exact ⟨h1.symm, h2.symm, h3.symm, h4.symm⟩
+  have ⟨cv2, nPc, nF, iT2, hf2, bs, args, hstrip, hlen⟩ := hcc c hc j hj
+  have ⟨h1, h2, h3, h4⟩ := ConstantInfo.ctorInfo.inj (Option.some.inj (hf2.symm.trans hf))
   subst cv2 nPc nF iT2
   have hdef : cv.type.allLevelParamsDefined cv.levelParams = true := by
     have := (m.wf.consts _ (ConLeche.Env.find?_mem hf)).2.1
     simpa [ConstantInfo.toConstantVal] using this
   have hs : (cv.type.stripPis (D.nP + D.nF c j)).isSome = true := by rw [hstrip]; rfl
   have hsP := (stripPis_add_isSome _ _ hs).1
-  have hag : ∀ q ∈ cv.levelParams, Level.assign cv.levelParams (usj.map (Level.eval φ)) q = ψ q := by
-    intro q hq
-    have : usj.map (Level.eval φ) = D.lps.map ψ := hlv
-    rw [this, hlps]; rw [hlps] at hq
-    exact assign_map_self ψ D.lps q hq
+  have hag := ctorLevel_agree hlps hlv
   obtain ⟨hT, -⟩ := ctor_reads_carrier m hD hc hj hf hs hp σ₀
   have hpl : ps.length = D.nP := hp.length_eq
   have hfl : fs.length = D.nF c j := by
@@ -231,7 +184,7 @@ theorem ctorSpine_forward {env : Env} (m : EnvModel V env) {D : LfpDatum V}
     simp only [teleS]
     rw [evalTele_instLevels_assign husj _ ρ₀ hdef, evalTele_congr_φ hag _ ρ₀ hdef,
       List.length_append, hpl, hfl]
-    exact fitsS_evalTele_join _ _ ρ₀ ps fs hsP hpl (hpf ψ ps hp hsP) (hT.fitsS_iff.mpr hfs)
+    exact (fitsS_evalTele_add _ _ hsP hpl).mpr ⟨hpf ψ ps hp hsP, hT.fitsS_iff.mpr hfs⟩
   have hct := m.const_at hf husj φ σ₀ ρ₀
   simp only [ConstantInfo.toConstantVal] at hct
   obtain ⟨hwd, hmem⟩ := hct
@@ -494,17 +447,12 @@ theorem ctorPars_forward {env : Env} (m : EnvModel V env) {D : LfpDatum V}
     FitsS (teleS m.M φ D.nP (cv.type.instantiateLevelParams cv.levelParams usj)) ps := by
   obtain ⟨-, -, -, ⟨-, hrdC⟩, -⟩ := m.lfp_ok D hD
   obtain ⟨cv', iT', hf', -, hlps, hpf, -⟩ := hrdC c hc j hj
-  rw [hf] at hf'
-  obtain hcv : cv' = cv := by injection hf' with h; injection h with h1; exact h1.symm
+  have hcv := (ConstantInfo.ctorInfo.inj (Option.some.inj (hf'.symm.trans hf))).1
   subst cv'
   have hdef : cv.type.allLevelParamsDefined cv.levelParams = true := by
     have := (m.wf.consts _ (ConLeche.Env.find?_mem hf)).2.1
     simpa [ConstantInfo.toConstantVal] using this
-  have hag : ∀ q ∈ cv.levelParams, Level.assign cv.levelParams (usj.map (Level.eval φ)) q = ψ q := by
-    intro q hq
-    have : usj.map (Level.eval φ) = D.lps.map ψ := hlv
-    rw [this, hlps]; rw [hlps] at hq
-    exact assign_map_self ψ D.lps q hq
+  have hag := ctorLevel_agree hlps hlv
   simp only [teleS]
   rw [evalTele_instLevels_assign husj _ ρ₀ hdef, evalTele_congr_φ hag _ ρ₀ hdef]
   exact hpf ψ ps hp hsP

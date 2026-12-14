@@ -253,7 +253,7 @@ theorem stripPis_of_openPis :
 `BlockPosRun.lean`). -/
 theorem looseBVarsBounded_nestCrest {names : List Name} {us : List Level}
     {ds holes : List Expr} {cty crest : Expr} (hb : cty.looseBVarsBounded 0 = true)
-    (hds : ∀ x ∈ ds ++ holes, ∃ i ty, x = .fvar i ty)
+    (hds : ∀ x ∈ ds ++ holes, x.looseBVarsBounded 0 = true)
     (h : ConLeche.nestCrest names us ds holes cty = some crest) :
     crest.looseBVarsBounded 0 = true := by
   unfold ConLeche.nestCrest at h
@@ -264,12 +264,9 @@ theorem looseBVarsBounded_nestCrest {names : List Name} {us : List Level}
     (Expr.looseBVarsBounded_replaceApps (fun c us' r hr => ?_) _ 0
       (looseBVarsBounded_instPisWith (fun x hx => ?_) hb he))
   · unfold ConLeche.nestKeyMap at hr
-    have hmem : r ∈ ds ++ holes := by
-      split at hr
-      · exact List.mem_append_left _ (List.mem_of_getElem? hr)
-      · exact List.mem_append_right _ (List.mem_of_getElem? hr)
-    obtain ⟨i, ty, rfl⟩ := hds r hmem
-    rfl
+    split at hr
+    · exact hds r (List.mem_append_left _ (List.mem_of_getElem? hr))
+    · exact hds r (List.mem_append_right _ (List.mem_of_getElem? hr))
   · obtain ⟨m, -, -, -, rfl⟩ := ConLeche.nestCanonSub_some hr
     rfl
   · simp only [ConLeche.nestPhs, List.mem_map, List.mem_range] at hx
@@ -519,9 +516,10 @@ theorem rootCrest_frame {env : Env} {p : BlockShape}
       exact ⟨by omega, hw⟩
   · refine AccSyn.looseBVarsBounded_nestCrest hcb (fun x hx => ?_) hcr
     rcases List.mem_append.mp hx with hx | hx
-    · exact hfvI x hx
-    · obtain ⟨i, ty, rfl, -⟩ := hhole x hx
-      exact ⟨_, _, rfl⟩
+    · obtain ⟨_, _, rfl⟩ := hfvI x hx
+      rfl
+    · obtain ⟨_, _, rfl, -⟩ := hhole x hx
+      rfl
   · obtain ⟨a, ha, hl'⟩ := ConLeche.fvarLeaves_nestCrest hcl hlen hcr l hl
     rcases List.mem_append.mp ha with ha | ha
     · exact hkeyF a ha l hl'

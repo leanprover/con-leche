@@ -143,37 +143,35 @@ theorem openFits_evalTele {M : Name → List Nat → V} {φ : Name → Nat} :
     ∀ (n : Nat) {e : Expr} {d : Nat} {τ : Nat → V} {fs : List V},
       (e.stripPis n).isSome = true → e.fvarsBelow d →
       FitsS (evalTele M φ τ n ρ₀ e) fs →
-      OpenFits M φ e d τ fs ∧ ∀ i, i < n →
+      ∀ i, i < n →
+        (∀ P, P τ → chainS M φ e d P i (setFs τ d (fs.take i))) ∧
         teleNth (evalTele M φ τ n ρ₀ e) i (fs.take i) =
-          evalF M φ (openDomE e d i) (setFs τ d (fs.take i))
-  | 0, e, d, τ, [], _, _, _ => ⟨by cases e <;> trivial, fun i hi => absurd hi (Nat.not_lt_zero _)⟩
-  | 0, _, _, _, _ :: _, _, _, hf => hf.elim
-  | n + 1, .forallE A B, d, τ, [], _, _, hf => hf.elim
-  | n + 1, .forallE A B, d, τ, a :: fs, hst, hfb, hf => by
-    simp only [Expr.stripPis, Option.isSome_map] at hst
-    obtain ⟨ha, hf⟩ := hf
-    have hBb : B.fvarsBelow d := hfb.2
-    obtain ⟨hT, -⟩ := evalTele_open (M := M) (φ := φ) (σ := τ) (d := d) a (dom := A) n 0 ρ₀ hBb hst
-    rw [instE_zero] at hT
-    have hst' : ((B.instantiate1 (.fvar d A)).stripPis n).isSome = true :=
-      (evalTele_instantiate1 (M := M) (φ := φ) (σ := τ) (a := .fvar d A) rfl n B 0 ρ₀ hst).1
-    have hfb' : (B.instantiate1 (.fvar d A)).fvarsBelow (d + 1) :=
-      ConLeche.Expr.fvarsBelow_instantiate1 0 hBb
-    have hf' : FitsS (evalTele M φ (setF τ d a) n ρ₀ (B.instantiate1 (.fvar d A))) fs := by
-      rw [hT]; exact hf
-    obtain ⟨hO, hN⟩ := openFits_evalTele n hst' hfb' hf'
-    refine ⟨⟨ha, hO⟩, fun i hi => ?_⟩
-    cases i with
-    | zero => simp [evalTele, teleNth, openDomE, evalF]
-    | succ i =>
-      simp only [evalTele, List.take_succ_cons, teleNth, openDomE, setFs_cons]
-      rw [← hT]
-      exact hN i (by omega)
-  | n + 1, .bvar _, _, _, _, hst, _, _ | n + 1, .fvar _ _, _, _, _, hst, _, _
-  | n + 1, .sort _, _, _, _, hst, _, _ | n + 1, .const _ _, _, _, _, hst, _, _
-  | n + 1, .app _ _, _, _, _, hst, _, _ | n + 1, .lam _ _, _, _, _, hst, _, _
-  | n + 1, .letE _ _ _, _, _, _, hst, _, _ | n + 1, .lit _, _, _, _, hst, _, _
-  | n + 1, .proj _ _ _, _, _, _, hst, _, _ => by simp [Expr.stripPis] at hst
+          evalF M φ (openDomE e d i) (setFs τ d (fs.take i)) := by
+  intro n
+  induction n with
+  | zero => intro e d τ fs _ _ _ i hi; omega
+  | succ n ih =>
+    intro e d τ fs hst hfb hf i hi
+    obtain ⟨A, B, rfl, hB⟩ := stripPis_succ hst
+    cases fs with
+    | nil => exact hf.elim
+    | cons a fs =>
+      cases i with
+      | zero =>
+        refine ⟨fun P hP => ?_, ?_⟩
+        · simpa using (chainS.zero (M := M) (φ := φ) (e := .forallE A B) (d := d) hP)
+        · simp [evalTele, teleNth, openDomE, evalF]
+      | succ i =>
+        have hBb : B.fvarsBelow d := hfb.2
+        have ⟨hT, _⟩ := evalTele_open (M := M) (φ := φ) (σ := τ) (d := d) a (dom := A) n 0 ρ₀ hBb hB
+        rw [instE_zero] at hT
+        have hf' : FitsS (evalTele M φ (setF τ d a) n ρ₀ (B.instantiate1 (.fvar d A))) fs := by
+          rw [hT]; exact hf.2
+        have ⟨hO, hN⟩ := ih (d := d + 1) (Expr.stripPis_instantiate1_isSome n 0 hB)
+          (Expr.fvarsBelow_instantiate1 0 hBb) hf' i (by omega)
+        simp only [evalTele, List.take_succ_cons, teleNth, openDomE, setFs_cons]
+        rw [← hT]
+        exact ⟨fun P hP => .succ (hO _ ⟨τ, a, rfl, hP, hf.1⟩), hN⟩
 
 
 /-! ## A walked crest of a container frame, opened at one frame -/
@@ -202,11 +200,11 @@ theorem FrameAt.crestOpen {env : Env} {m : EnvModel V env} {ctx : NestCtx}
     {fs : List V} (hfs : FitsS (D.fields (keyLv D φ us) g j (keyVals m.M φ ds σ₀)
       (D.holes (keyLv D φ us) (keyVals m.M φ ds σ₀) Y)) fs) :
     nF = D.nF g j ∧ Frame (ctx.hiAt prog.length + grp.length) crest ∧
-    ∃ P : (Nat → V) → Prop, P (frFrame m φ us ds grp D (ctx.hiAt prog.length) σ₀ Y) ∧
-      FrameDom m.M φ P crest ∧
-      OpenFits m.M φ crest (ctx.hiAt prog.length + grp.length)
-        (frFrame m φ us ds grp D (ctx.hiAt prog.length) σ₀ Y) fs ∧
+    ∃ P : (Nat → V) → Prop, FrameDom m.M φ P crest ∧
       ∀ i, i < D.nF g j →
+        chainS m.M φ crest (ctx.hiAt prog.length + grp.length) P i
+          (setFs (frFrame m φ us ds grp D (ctx.hiAt prog.length) σ₀ Y)
+            (ctx.hiAt prog.length + grp.length) (fs.take i)) ∧
         teleNth (D.fields (keyLv D φ us) g j (keyVals m.M φ ds σ₀)
           (D.holes (keyLv D φ us) (keyVals m.M φ ds σ₀) Y)) i (fs.take i) =
         evalF m.M φ (openDomE crest (ctx.hiAt prog.length + grp.length) i)
@@ -224,10 +222,9 @@ theorem FrameAt.crestOpen {env : Env} {m : EnvModel V env} {ctx : NestCtx}
   obtain ⟨hfr, hdom⟩ := F.crestDom hoff hR₀ (fun σ hσ => hσ ▸ hgr) hcl hbcl hcr hty hsort
   subst hnF
   have hfit' := (TeleEq.fitsS_iff hT).mp hfs
-  obtain ⟨hO, hN⟩ := openFits_evalTele _ hst hfr.1.fvarsBelow hfit'
-  refine ⟨rfl, hfr, _, ⟨σ₀, σ₀, _, ⟨⟨rfl, rfl⟩, hfit, hfit⟩, ⟨Y, hY, rfl⟩, rfl⟩, hdom, hO,
-    fun i hi => ?_⟩
+  refine ⟨rfl, hfr, _, hdom, fun i hi => ?_⟩
+  have ⟨hO, hN⟩ := openFits_evalTele _ hst hfr.1.fvarsBelow hfit' i hi
   rw [teleNth_teleEq hT i hfs]
-  exact hN i hi
+  exact ⟨hO _ ⟨σ₀, σ₀, _, ⟨⟨rfl, rfl⟩, hfit, hfit⟩, ⟨Y, hY, rfl⟩, rfl⟩, hN⟩
 
 end ConLeche.Model

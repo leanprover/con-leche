@@ -1042,7 +1042,7 @@ least-fixed-point records of the installed inductive blocks.
 The proof states semantic claims for successful reduction, equality
 checking and inference, at every valuation of the free variables that
 satisfies `FvarsOk`, subject to scoping assumptions. The
-[claim definitions](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Claims.lean#L33-L65)
+[claim definitions](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Claims.lean#L34-L62)
 give the precise conditions:
 
 * Reduction preserves the value and `WellDenoted` when the original
@@ -1225,9 +1225,9 @@ universe
 A recursor is interpreted using the least relation closed under its rules. The
 block's induction principle shows that this relation gives a unique value at
 each major premise
-([`ConLeche/SetModel/GraphRec.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/SetModel/GraphRec.lean#L52-L91)).
+([`ConLeche/SetModel/GraphRec.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/SetModel/GraphRec.lean#L49-L87)).
 The model construction for an installed block is proved by
-[`blockInstall` in `ConLeche/Model/Inductives/BlockStep.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Inductives/BlockStep.lean#L353-L361).
+[`blockInstall` in `ConLeche/Model/Inductives/BlockStep.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Inductives/BlockStep.lean#L326-L334).
 
 ## 6. The Nat operations
 
@@ -1249,7 +1249,7 @@ It performs the equation checks before storing the operation, so the operation's
 own fast path cannot justify them. A definition that fails these checks is
 declined. The model proof derives the literal results
 from the certified equations
-([`natOpsS_install`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/NatEqs.lean#L533)).
+([`natOpsS_install`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/NatEqs.lean#L517)).
 
 ### Well-founded operations
 
@@ -1262,7 +1262,7 @@ To accept a definition, the checker must match it by definitional equality to
 a pinned definition, match the relevant pinned types, and check the associated
 certificate proofs. The certificates characterize the operation using
 `Nat.ble`; the model proof uses their checked statements to justify literal
-reduction ([`divModS_install`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/DivModCert.lean#L849)).
+reduction ([`divModS_install`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/DivModCert.lean#L841)).
 The soundness theorem is parameterized by the list of pins.
 
 ### Byte array operations

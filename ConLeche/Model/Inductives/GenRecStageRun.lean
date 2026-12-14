@@ -212,11 +212,7 @@ structure GenBlockRecords
   under a large eliminator is the block's own (`genLic_member`) -/
   propFields : pp.large = true → LfpPropFields DB
 
-/-- **The Gen lane's open rows of the generated recursors' stage** (`GenStageInputs` but what
-the block step proves: the constructors' model off the basis, the generator's scoping, the laws'
-transport and the block install's records): the outside classes' records, the majors' names, the
-class induction, the declared types' resolution and every new rule's rows. -/
-structure GenOpenRows
+structure GenStageInputs
     (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModel V envC) (DB : LfpDatum V) (Dc : Nat → LfpDatum V) (mc : Nat → Nat)
     (cvc : Nat → ConstantVal)
@@ -227,7 +223,7 @@ structure GenOpenRows
   majNames : GenMajNames R.g
   /-- the class induction at every fitting prefix (`genRun_ind_plain` at a block whose classes
   are all members, `genRun_ind` otherwise) -/
-  pres : GenClassInd mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC
+  pres : GenClassInd mC.M R.g R.rd out.length DB Dc mc cvc
   /-- the generator's declared constructor types resolve in the constructors' environment
   (model-free: `ClassCtorRun.hD`, the stored constructor type resolving) -/
   declRnf : ∀ c, c < out.length → ∀ j, j < (R.g.ctors.getD (genClsOf R.rd c) []).length →
@@ -240,17 +236,6 @@ structure GenOpenRows
     ∀ rl ∈ rules,
     GenRuleIn mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp
       (consBlockRecsT pp 0 out envC) R.g R.rd φ n cv mI rP isK rl ((out.map (·.1.name)).idxOf n)
-
-/-- **What the generated recursors' stage still takes from the block install**: the Gen lane's
-open rows (`GenOpenRows`), and what the block step proves: the constructors' model off the
-basis, the generator's scoping, the cons transport of the laws but the fired ι contract, and the
-block install's records. -/
-structure GenStageInputs
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
-    (mC : EnvModel V envC) (DB : LfpDatum V) (Dc : Nat → LfpDatum V) (mc : Nat → Nat)
-    (cvc : Nat → ConstantVal)
-    (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length) : Prop
-    extends GenOpenRows R mC DB Dc mc cvc hC where
   /-- the constructors' model is off the basis (the install's `normalize`) -/
   hoff : OffBase envC mC.M
   /-- the generator's inputs are scoped (`genScoped_of_run` at the block install) -/
@@ -329,6 +314,8 @@ theorem genRecStage_run
         exact Nat.min_eq_left (by rw [genNT, hrPe]; exact Nat.le_add_right _ _)
       rw [← List.take_append_drop rP xs, List.append_assoc] at hF
       exact genFam_callBack (HH _) (genFam_prefixFit (HH _) hc hpl hF) hc hj hIs hfD
+    have ⟨hwd, hok⟩ := genRuleOk_run R mC H.hoff H.hg hnames HH
+      (genRun_idxLen R mC.wf H.hg hnames) H.declRnf φ hn hf hrl I.fields
     have hrows := genRuleRowsS_of R H.hg (fun c _ => rfl) (hS := hS) φ hn hf hrl
       (genRuleDecS_all hS hc hsp I.ctorFit
         (by
@@ -338,13 +325,9 @@ theorem genRecStage_run
             (H.declRnf _ hc))
         I.width I.propCase
         (genPropFields_run R mC hC H.blk.licIn H.blk.propFields hc))
-      (genRuleIhdS_of R H.hg hnames φ hc) hcall
-      (genRuleOk_run R mC H.hoff H.hg hnames HH (genRun_idxLen R mC.wf H.hg hnames) H.declRnf φ
-        hn hf hrl I.fields)
+      (genRuleIhdS_of R H.hg hnames φ hc) hcall hok
     have hiota := genRuleIota_of hc hrP hrows
-    refine recRuleLawS_of hrP (fun us hus => ⟨genRuleWd_run R mC H.hoff H.hg hnames HH
-      (genRun_idxLen R mC.wf H.hg hnames) H.declRnf φ hn hf hrl us hus, ?_⟩)
-      hiota ?_ ?_
+    refine recRuleLawS_of hrP (fun us hus => ⟨hwd us hus, ?_⟩) hiota ?_ ?_
     · exact genRulePins_of' R H.hg φ hn hf hrl I.pinDs us hus
     · have hLv := genLv_of (genRun_levels R mC H.outLink hn hf hrl) I.lvAt
       have hRd := fun ψ => genClsReadS_run (ψ := ψ) H.hg H.blk.link H.outLink hc

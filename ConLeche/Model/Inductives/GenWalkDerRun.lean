@@ -2,6 +2,8 @@ module
 
 public import ConLeche.Model.Inductives.GenWalkDerSyn
 import ConLeche.Model.Inductives.GenRulesRun
+import ConLeche.Model.Inductives.GenDeclRun
+import ConLeche.Model.Inductives.GenSplitRun
 import ConLeche.Model.Inductives.GenParamsLive
 import ConLeche.Model.Inductives.GenRecPreRun
 import ConLeche.Model.Inductives.BlockRecs
@@ -27,7 +29,6 @@ import ConLeche.Model.Inductives.GenIndRun
 import ConLeche.Model.Inductives.GenNodeGrpHolesRun
 import ConLeche.Model.Inductives.GenNodeListOpenRun
 public import ConLeche.Model.Inductives.BlockStep
-public import ConLeche.Model.Inductives.GenNodeLandDer
 public import ConLeche.Model.Inductives.GenWalkDomOutRun
 import ConLeche.Model.Inductives.GenOpenRun
 
@@ -36,14 +37,13 @@ public section
 /-!
 # The derived nodes' walked fields at the run (task NOTERM, Gen bulk X9)
 
-`genWalkDerS_of` — `GenWalkDer` (`GenNodeLandDer.lean`), the derived-node arm's walk reading:
+The derived-node arm of class induction:
 at a node `b > 0` matching an outside class `c`, a generated `ih` of a decoding of `c` at the
 true carrier lands. The model-free reading of the call (`GenWalkDerSyn`, `GenWalkDerSyn.lean`)
 gives the field's shape; its value is read at every admissible valuation `σ` of the node's frame
 stack and hole tuple `Y` (`derRead`: `FrameAt.crestOpen` at the frame's frame and the telescope
-readings `RecRead`/`ProgRead`/`NestRead`), the generator's pieces being the walked ones moved
-(`walkPieces_readL`; the two decompositions of the walked normal form agree up to annotations,
-`closeTelescope_erasedEq_inv`, and exactly below the binders, `closeTelescope_eraseAbove_inv`):
+reading `FieldPath.readAt`), the generator's pieces being the walked ones moved
+(`walkPieces_readL`):
 
 * **a member hole** — the callee is the member's class (`genCi_member_idx`), owned by node `0`:
   the index fit at the true frame from the leaf's grading at the true valuation (the hole's
@@ -72,206 +72,6 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal NestFieldKind NestCt
   NestState mkFEnv closeTelescope openPisAtFvars ErasedEqs)
 
 universe w
-
-/-! ## Syntax: a closed telescope's decomposition, up to annotations -/
-
-/-- **A closed telescope over a non-binder leaf decomposes uniquely up to annotations.** -/
-theorem closeTelescope_erasedEq_inv :
-    ∀ (bs bs' : List Expr) (d : Nat) (w w' : Expr),
-      (∀ x ∈ bs, x.looseBVarsBounded 0 = true) → w.looseBVarsBounded 0 = true →
-      (∀ x ∈ bs', x.looseBVarsBounded 0 = true) → w'.looseBVarsBounded 0 = true →
-      (∀ a b, w ≠ .forallE a b) → (∀ a b, w' ≠ .forallE a b) →
-      Expr.ErasedEq (closeTelescope bs d w) (closeTelescope bs' d w') →
-      ErasedEqs bs bs' ∧ Expr.ErasedEq w w'
-  | [], [], _, _, _, _, _, _, _, _, _, h => ⟨trivial, h⟩
-  | [], _ :: _, _, w, _, _, _, _, _, hw, _, h => by
-    exfalso
-    simp only [closeTelescope] at h
-    cases w <;> simp [Expr.ErasedEq] at h
-    exact hw _ _ rfl
-  | _ :: _, [], _, _, w', _, _, _, _, _, hw', h => by
-    exfalso
-    simp only [closeTelescope] at h
-    cases w' <;> simp [Expr.ErasedEq] at h
-    exact hw' _ _ rfl
-  | a :: bs, a' :: bs', d, w, w', hb, hw, hb', hw', hnw, hnw', h => by
-    simp only [closeTelescope, Expr.ErasedEq] at h
-    obtain ⟨ha, hX⟩ := h
-    have hC := ConLeche.closeTelescope_bounded bs (d + 1) w
-      (fun x hx => hb x (List.mem_cons_of_mem _ hx)) hw
-    have hC' := ConLeche.closeTelescope_bounded bs' (d + 1) w'
-      (fun x hx => hb' x (List.mem_cons_of_mem _ hx)) hw'
-    have hi := Expr.ErasedEq.instantiate1 (v := .fvar d a) (v' := .fvar d a) (k := 0) hX
-      (Expr.ErasedEq.rfl _)
-    have h1 := erasedEq_abstract1_instantiate1 (d := d) (ty := a) _ 0 hC
-    have h2 := erasedEq_abstract1_instantiate1 (d := d) (ty := a) _ 0 hC'
-    have hCC := (h1.symm.trans hi).trans h2
-    obtain ⟨h3, h4⟩ := closeTelescope_erasedEq_inv bs bs' (d + 1) w w'
-      (fun x hx => hb x (List.mem_cons_of_mem _ hx)) hw
-      (fun x hx => hb' x (List.mem_cons_of_mem _ hx)) hw' hnw hnw' hCC
-    exact ⟨⟨ha, h3⟩, h4⟩
-
-/-- A leaf headed by a variable or a constant is no binder. -/
-theorem ne_forallE_of_getAppFn {w f : Expr} (h : w.getAppFn = f)
-    (hf : ∀ a b, f ≠ .forallE a b) : ∀ a b, w ≠ .forallE a b := by
-  intro a b hw
-  subst hw
-  exact hf a b (by rw [← h]; rfl)
-
-theorem erasedEqs_map₂ {f : Expr → Expr} (hf : ∀ {x y}, Expr.ErasedEq x y → Expr.ErasedEq (f x) (f y)) :
-    ∀ {as bs : List Expr}, ErasedEqs as bs → ErasedEqs (as.map f) (bs.map f)
-  | [], [], _ => trivial
-  | _ :: _, _ :: _, ⟨h1, h2⟩ => ⟨hf h1, erasedEqs_map₂ hf h2⟩
-
-theorem erasedEqs_len : ∀ {as bs : List Expr}, ErasedEqs as bs → as.length = bs.length
-  | [], [], _ => rfl
-  | _ :: _, _ :: _, ⟨_, h⟩ => by simp [erasedEqs_len h]
-
-/-! ### Exactly, below the binders -/
-
-/-- The variables at or above `d` with their annotations forgotten (the others untouched). -/
-@[expose] def eraseAbove (d : Nat) : Expr → Expr
-  | .fvar i ty => if d ≤ i then .fvar i (.sort .zero) else .fvar i ty
-  | .app f a => .app (eraseAbove d f) (eraseAbove d a)
-  | .lam t b => .lam (eraseAbove d t) (eraseAbove d b)
-  | .forallE t b => .forallE (eraseAbove d t) (eraseAbove d b)
-  | .letE t v b => .letE (eraseAbove d t) (eraseAbove d v) (eraseAbove d b)
-  | .proj s i e => .proj s i (eraseAbove d e)
-  | e => e
-
-theorem eraseAbove_abstract1 (d j : Nat) :
-    ∀ (X : Expr) (k : Nat), eraseAbove d (X.abstract1 j k) = (eraseAbove d X).abstract1 j k := by
-  intro X
-  induction X with
-  | fvar i ty _ =>
-    intro k
-    by_cases hij : i = j
-    · subst hij; by_cases h : d ≤ i <;> simp [Expr.abstract1, eraseAbove, h]
-    · by_cases h : d ≤ i <;> simp [Expr.abstract1, eraseAbove, h, hij]
-  | app f a ihf iha => intro k; simp only [Expr.abstract1, eraseAbove, ihf, iha]
-  | lam t b iht ihb => intro k; simp only [Expr.abstract1, eraseAbove, iht, ihb]
-  | forallE t b iht ihb => intro k; simp only [Expr.abstract1, eraseAbove, iht, ihb]
-  | letE t v b iht ihv ihb => intro k; simp only [Expr.abstract1, eraseAbove, iht, ihv, ihb]
-  | proj s i e ih => intro k; simp only [Expr.abstract1, eraseAbove, ih]
-  | bvar => intro k; rfl
-  | sort => intro k; rfl
-  | const => intro k; rfl
-  | lit => intro k; rfl
-
-theorem eraseAbove_closeTelescope (d₀ : Nat) :
-    ∀ (bs : List Expr) (d : Nat) (w : Expr),
-      eraseAbove d₀ (closeTelescope bs d w) = closeTelescope (bs.map (eraseAbove d₀)) d
-        (eraseAbove d₀ w)
-  | [], _, _ => rfl
-  | a :: bs, d, w => by
-    simp only [closeTelescope, eraseAbove, List.map_cons, eraseAbove_abstract1,
-      eraseAbove_closeTelescope d₀ bs (d + 1) w]
-
-theorem eraseAbove_consistent {d₀ j : Nat} (hj : d₀ ≤ j) :
-    ∀ X : Expr, Expr.fvarConsistent j (.sort .zero) (eraseAbove d₀ X) := by
-  intro X
-  induction X with
-  | fvar i ty _ =>
-    by_cases h : d₀ ≤ i
-    · simp [eraseAbove, h, Expr.fvarConsistent]
-    · simp only [eraseAbove, h, ite_false, Expr.fvarConsistent]; omega
-  | app f a ihf iha => exact ⟨ihf, iha⟩
-  | lam t b iht ihb => exact ⟨iht, ihb⟩
-  | forallE t b iht ihb => exact ⟨iht, ihb⟩
-  | letE t v b iht ihv ihb => exact ⟨iht, ihv, ihb⟩
-  | proj s i e ih => exact ih
-  | bvar => trivial
-  | sort => trivial
-  | const => trivial
-  | lit => trivial
-
-theorem eraseAbove_bounded (d₀ : Nat) :
-    ∀ (X : Expr) (k : Nat), (eraseAbove d₀ X).looseBVarsBounded k = X.looseBVarsBounded k := by
-  intro X
-  induction X with
-  | fvar i ty _ => intro k; by_cases h : d₀ ≤ i <;> simp [eraseAbove, h, Expr.looseBVarsBounded]
-  | app f a ihf iha => intro k; simp only [eraseAbove, Expr.looseBVarsBounded, ihf, iha]
-  | lam t b iht ihb => intro k; simp only [eraseAbove, Expr.looseBVarsBounded, iht, ihb]
-  | forallE t b iht ihb => intro k; simp only [eraseAbove, Expr.looseBVarsBounded, iht, ihb]
-  | letE t v b iht ihv ihb =>
-    intro k; simp only [eraseAbove, Expr.looseBVarsBounded, iht, ihv, ihb]
-  | proj s i e ih => intro k; simp only [eraseAbove, Expr.looseBVarsBounded, ih]
-  | bvar => intro k; rfl
-  | sort => intro k; rfl
-  | const => intro k; rfl
-  | lit => intro k; rfl
-
-theorem eraseAbove_of_fvarsBelow {d₀ : Nat} :
-    ∀ {X : Expr}, X.fvarsBelow d₀ → eraseAbove d₀ X = X := by
-  intro X
-  induction X with
-  | fvar i ty _ => intro h; simp only [Expr.fvarsBelow] at h; simp [eraseAbove]; omega
-  | app f a ihf iha => intro h; simp only [eraseAbove, ihf h.1, iha h.2]
-  | lam t b iht ihb => intro h; simp only [eraseAbove, iht h.1, ihb h.2]
-  | forallE t b iht ihb => intro h; simp only [eraseAbove, iht h.1, ihb h.2]
-  | letE t v b iht ihv ihb => intro h; simp only [eraseAbove, iht h.1, ihv h.2.1, ihb h.2.2]
-  | proj s i e ih => intro h; simp only [eraseAbove, ih h]
-  | bvar => intro _; rfl
-  | sort => intro _; rfl
-  | const => intro _; rfl
-  | lit => intro _; rfl
-
-theorem eraseAbove_getAppArgs (d₀ : Nat) :
-    ∀ (w : Expr), (eraseAbove d₀ w).getAppArgs = w.getAppArgs.map (eraseAbove d₀)
-  | .app f a => by
-    simp only [eraseAbove, Expr.getAppArgs, eraseAbove_getAppArgs d₀ f, List.map_append,
-      List.map_cons, List.map_nil]
-  | .fvar i ty => by by_cases h : d₀ ≤ i <;> simp [eraseAbove, h, Expr.getAppArgs]
-  | .bvar _ | .sort _ | .const _ _ | .lam _ _ | .forallE _ _ | .letE _ _ _ | .lit _
-  | .proj _ _ _ => rfl
-
-theorem eraseAbove_forallE_inv {d₀ : Nat} {w a b : Expr} (h : eraseAbove d₀ w = .forallE a b) :
-    ∃ a' b', w = .forallE a' b' := by
-  cases w with
-  | forallE a' b' => exact ⟨a', b', rfl⟩
-  | fvar i ty => by_cases hi : d₀ ≤ i <;> simp [eraseAbove, hi] at h
-  | _ => simp [eraseAbove] at h
-
-/-- **A closed telescope over a non-binder leaf decomposes uniquely, exactly below its
-binders** (the annotations of the variables at or above `d₀` forgotten). -/
-theorem closeTelescope_eraseAbove_inv {d₀ : Nat} :
-    ∀ (bs bs' : List Expr) (d : Nat) (w w' : Expr), d₀ ≤ d →
-      (∀ x ∈ bs, x.looseBVarsBounded 0 = true) → w.looseBVarsBounded 0 = true →
-      (∀ x ∈ bs', x.looseBVarsBounded 0 = true) → w'.looseBVarsBounded 0 = true →
-      (∀ a b, w ≠ .forallE a b) → (∀ a b, w' ≠ .forallE a b) →
-      closeTelescope (bs.map (eraseAbove d₀)) d (eraseAbove d₀ w) =
-        closeTelescope (bs'.map (eraseAbove d₀)) d (eraseAbove d₀ w') →
-      eraseAbove d₀ w = eraseAbove d₀ w'
-  | [], [], _, _, _, _, _, _, _, _, _, _, h => h
-  | [], _ :: _, _, w, _, _, _, _, _, _, hw, _, h => by
-    exfalso
-    simp only [closeTelescope, List.map_nil, List.map_cons] at h
-    obtain ⟨a', b', rfl⟩ := eraseAbove_forallE_inv h
-    exact hw _ _ rfl
-  | _ :: _, [], _, _, w', _, _, _, _, _, _, hw', h => by
-    exfalso
-    simp only [closeTelescope, List.map_nil, List.map_cons] at h
-    obtain ⟨a', b', rfl⟩ := eraseAbove_forallE_inv h.symm
-    exact hw' _ _ rfl
-  | a :: bs, a' :: bs', d, w, w', hd, hb, hw, hb', hw', hnw, hnw', h => by
-    simp only [closeTelescope, List.map_cons, Expr.forallE.injEq] at h
-    obtain ⟨-, hX⟩ := h
-    have hC : ∀ (bs : List Expr) (w : Expr), (∀ x ∈ bs, x.looseBVarsBounded 0 = true) →
-        w.looseBVarsBounded 0 = true →
-        Expr.instantiate1 (Expr.abstract1
-          (closeTelescope (bs.map (eraseAbove d₀)) (d + 1) (eraseAbove d₀ w)) d 0)
-          (.fvar d (.sort .zero)) 0 =
-          closeTelescope (bs.map (eraseAbove d₀)) (d + 1) (eraseAbove d₀ w) := by
-      intro bs w hb hw
-      rw [← eraseAbove_closeTelescope]
-      exact abstract1_instantiate1 _ 0 (eraseAbove_consistent hd _) (by
-        rw [eraseAbove_bounded]; exact ConLeche.closeTelescope_bounded bs (d + 1) w hb hw)
-    have hCC := congrArg (fun X => Expr.instantiate1 X (.fvar d (.sort .zero)) 0) hX
-    rw [hC bs w (fun x hx => hb x (List.mem_cons_of_mem _ hx)) hw,
-      hC bs' w' (fun x hx => hb' x (List.mem_cons_of_mem _ hx)) hw'] at hCC
-    exact closeTelescope_eraseAbove_inv bs bs' (d + 1) w w' (by omega)
-      (fun x hx => hb x (List.mem_cons_of_mem _ hx)) hw
-      (fun x hx => hb' x (List.mem_cons_of_mem _ hx)) hw' hnw hnw' hCC
 
 /-! ## A derived node's walked field, read at one valuation and hole tuple -/
 
@@ -304,52 +104,27 @@ theorem derRead {env₁ : Env} {m₁ : EnvModel V env₁} (hoff₁ : OffBase env
       (D.idx (keyLv D ψ u.key.lvls) (keyVals m₁.M ψ u.key.ds σ)) Y)
     {fs : List V} (hfs : FitsS (D.fields (keyLv D ψ u.key.lvls) g j
       (keyVals m₁.M ψ u.key.ds σ) (D.holes (keyLv D ψ u.key.lvls) (keyVals m₁.M ψ u.key.ds σ) Y))
-      fs) {r1 : Nat} (hr1 : r1 < nF) (hin : r1 < nds.length) :
-    nF = D.nF g j ∧
-    fs.getD r1 empty ∈ˢ evalF m₁.M ψ (openDomE crest (derHi ctx u) r1)
-      (setFs (frFrame m₁ ψ u.key.lvls u.key.ds u.grp D (ctx.hiAt u.anc.length) σ Y) (derHi ctx u)
-        (fs.take r1)) ∧
-    (∀ t, (ks[r1]? = some (.recursive t) ∨ ks[r1]? = some (.reflexive t)) →
-      RecRead m₁.M ψ ctx (ctx.hiAt (derStk ctx u).length) (derHi ctx u + r1)
-        (fun τ => τ = setFs (frFrame m₁ ψ u.key.lvls u.key.ds u.grp D (ctx.hiAt u.anc.length) σ Y)
-          (derHi ctx u) (fs.take r1)) t (nds[r1]'hin) (openDomE crest (derHi ctx u) r1)) ∧
-    (ks[r1]? = some .inProgress → ∃ Pi : (Nat → V) → Prop,
-      ProgRead m₁.M ψ ctx (derStk ctx u) (derHi ctx u + r1) Pi (nds[r1]'hin)
-        (openDomE crest (derHi ctx u) r1) ∧
-      Pi (setFs (frFrame m₁ ψ u.key.lvls u.key.ds u.grp D (ctx.hiAt u.anc.length) σ Y)
-        (derHi ctx u) (fs.take r1))) ∧
-    (∀ b, ks[r1]? = some (.nested b) → ∃ Pi : (Nat → V) → Prop,
-      NestRead m₁.M ψ env₁ ctx (derStk ctx u) (derHi ctx u + r1) Pi ts (nds[r1]'hin)
-        (openDomE crest (derHi ctx u) r1) ∧
-      Pi (setFs (frFrame m₁ ψ u.key.lvls u.key.ds u.grp D (ctx.hiAt u.anc.length) σ Y)
-        (derHi ctx u) (fs.take r1))) := by
-  obtain ⟨hnF, hfr, P, hP, hdom, hO, hN⟩ := F.crestOpen hoff₁ ψ hg hj hfc hcl hbcl hcr hty hsort
+      fs) {r1 : Nat} (hr1 : r1 < nF) (hin : r1 < nds.length)
+    {bs : List Expr} {w : Expr}
+    (hp : FieldPath env₁ (derHi ctx u + r1) (openDomE crest (derHi ctx u) r1) bs w) :
+    let τ := setFs (frFrame m₁ ψ u.key.lvls u.key.ds u.grp D (ctx.hiAt u.anc.length) σ Y)
+      (derHi ctx u) (fs.take r1)
+    let d := derHi ctx u + r1
+    fs.getD r1 empty ∈ˢ evalF m₁.M ψ (openDomE crest (derHi ctx u) r1) τ ∧
+    FramesAt d bs ∧ Frame (d + bs.length) w ∧
+    evalF m₁.M ψ (openDomE crest (derHi ctx u) r1) τ =
+      piTele (openTele m₁.M ψ ρ₀ τ d bs) (fun as => eval m₁.M ψ (setFs τ d as) ρ₀ w) ∧
+    ∀ as, FitsS (openTele m₁.M ψ ρ₀ τ d bs) as →
+      FvarsOk m₁.M ψ (setFs τ d as) w ∧ WellDenotedTy m₁.M ψ (setFs τ d as) ρ₀ w := by
+  have ⟨hnF, hfr, P, hdom, hfields⟩ := F.crestOpen hoff₁ ψ hg hj hfc hcl hbcl hcr hty hsort
     hgr hfit hY hfs
   subst hnF
   have hred : RedSound m₁.M ψ env₁ := redSoundS_of m₁ hoff₁ ψ
-  have hSl : (derStk ctx u).length = u.grp.length + u.anc.length := by
-    simp [derStk, ConLeche.grpNews]
-  have hSTK : ctx.hiAt (derStk ctx u).length = derHi ctx u := by
-    simp only [derHi, NestCtx.hiAt, hSl]; omega
   have hfr0 : Frame (derHi ctx u + 0) crest := by simpa [derHi] using hfr
-  have hO' := OpenFits.take r1 hO
-  have hlt : (fs.take r1).length = r1 := by
-    simp only [List.length_take]; have := hfs.length_eq; omega
-  refine ⟨rfl, ?_, fun t hk => ?_, fun hk => ?_, fun b hk => ?_⟩
-  · have hm := hfs.getD_mem hr1 empty
-    rw [hN r1 hr1] at hm
-    simpa [derHi] using hm
-  · have hT := tele_recTele hred htele (by simp only [derHi, NestCtx.hiAt]; omega) hfr0 hdom
-    have h := recTele_at' hT hP (by simpa [derHi] using hO') hlt t hin hk
-    simpa [derHi] using h
-  · have hT := tele_progTele hred htele (by rw [hSTK]; simp) hfr0 hdom
-    obtain ⟨Pi, hR, hcl'⟩ := progTele_get r1 hT hin hk
-    exact ⟨Pi, by simpa [derHi] using hR, by
-      simpa [derHi] using hcl' _ _ hP (by simpa [derHi] using hO') hlt⟩
-  · have hT := tele_nestTele hred htele (by rw [hSTK]; simp) hfr0 hdom
-    obtain ⟨Pi, hR, hcl'⟩ := nestTele_get r1 hT b hin hk
-    exact ⟨Pi, by simpa [derHi] using hR, by
-      simpa [derHi] using hcl' _ _ hP (by simpa [derHi] using hO') hlt⟩
+  have ⟨hO, hN⟩ := hfields r1 hr1
+  have hm := hfs.getD_mem hr1 empty
+  rw [hN] at hm
+  exact ⟨hm, hp.readAt hred htele hfr0 hdom hin hO⟩
 
 end Read
 
@@ -518,22 +293,6 @@ theorem blk_idxOf_member {env : Env} {m : EnvModel V env} {ctx : NestCtx}
     Option.getD_some]
   exact (hcov.block D hD).nodup.idxOf_getElem mm (by rw [hkN]; exact hmm)
 
-theorem erasedEqs_drop : ∀ (n : Nat) {as bs : List Expr}, ErasedEqs as bs →
-    ErasedEqs (as.drop n) (bs.drop n)
-  | 0, _, _, h => h
-  | _ + 1, [], [], _ => trivial
-  | n + 1, _ :: _, _ :: _, ⟨_, h⟩ => erasedEqs_drop n h
-
-theorem list_eq_of_map_eq {f : Expr → Expr} : ∀ {as bs : List Expr}, as.map f = bs.map f →
-    (∀ x ∈ as, f x = x) → (∀ x ∈ bs, f x = x) → as = bs
-  | [], [], _, _, _ => rfl
-  | [], _ :: _, h, _, _ | _ :: _, [], h, _, _ => by simp at h
-  | a :: as, b :: bs, h, ha, hb => by
-    simp only [List.map_cons, List.cons.injEq] at h
-    rw [← ha a List.mem_cons_self, ← hb b List.mem_cons_self, h.1,
-      list_eq_of_map_eq h.2 (fun x hx => ha x (List.mem_cons_of_mem _ hx))
-        (fun x hx => hb x (List.mem_cons_of_mem _ hx))]
-
 end Facts
 
 /-! ## The derived nodes' walked fields -/
@@ -545,11 +304,7 @@ variable {V : Type w} [SetTheory V]
 set_option maxHeartbeats 4000000 in
 -- one call at a derived node: the class tie, the syntax, the frame's reading at every admissible
 -- valuation and the three landings, in one proof (as `genWalkDomOutS_of` at the root)
-/-- **THE DERIVED NODES' WALKED FIELDS** (`GenWalkDer`, see the module docstring), from the
-model-free reading of the calls (`GenWalkDerSyn` at every listed node), the nodes' resolution
-(`hres`), the node bridges and the true valuations' placement, the outside classes' records and
-containers, and the members' true values. -/
-theorem genWalkDerS_of {env₁ : Env} {p₁ : BlockShape} {nb : Bool} {pos : NestState}
+private theorem classInd_of_walk {env₁ : Env} {p₁ : BlockShape} {nb : Bool} {pos : NestState}
     {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
     (hnd₁ : p₁.memberNames.Nodup)
     (m₁ : EnvModel V env₁) (hoff₁ : OffBase env₁ m₁.M)
@@ -597,10 +352,48 @@ theorem genWalkDerS_of {env₁ : Env} {p₁ : BlockShape} {nb : Bool} {pos : Nes
       nodeVal mC.M ψ R.ctx [] xs (R.ctx.nP + m')
         = DB.holeVal ψ (xs.take R.g.nP) (DB.carrier ψ (xs.take R.g.nP)) m')
     (htv : ∀ b, 0 < b → b < ns.length + 1 → nlLive mC R.ctx DB R.g.nP ns ψ xs b →
-      NodeKeyPlaced mC.M ψ (ns.getD (b - 1) default) (nlVal mC R.ctx ns ψ xs b)) :
-    GenWalkDer mC R.g R.rd out.length DB Dc mc cvc R.ctx p₁ (p₁.formers.map (·.type)) ns
-      (nlOwn mC DB R.ctx ns par) par ψ xs := by
-  intro c b hc hb0 hR t₀ j fs ht hf q hq bs₀ hbs₀ hlq hIs
+      NodeKeyPlaced mC.M ψ (ns.getD (b - 1) default) (nlVal mC R.ctx ns ψ xs b))
+    (hroot : GenNodeLandRootOut mC R.g R.rd out.length DB Dc mc cvc R.ctx p₁
+      (p₁.formers.map (·.type)) ns (nlOwn mC DB R.ctx ns par) ψ xs)
+    (hC : (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
+    (hW : GenWalkDomMem mC R.g R.rd out.length DB Dc mc cvc)
+    (hrun : ∀ c, c < out.length → ∀ j, j < (genCls mC.M ψ R.g R.rd DB Dc mc cvc).nCt c →
+      GenRuleRun R.g R.rd out.length c j)
+    (hnF : ∀ c, c < out.length → (genCi R.g R.rd c).member.isSome = true →
+      ∀ j, j < (genCls mC.M ψ R.g R.rd DB Dc mc cvc).nCt c →
+        (genCtorAt R.g R.rd c j).nF = DB.nF ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).m c) j)
+    (hmono : ∀ b, 0 < b → b < ns.length + 1 → nlLive mC R.ctx DB R.g.nP ns ψ xs b →
+      NodeMonoTy mC R.ctx DB R.g.nP ns ψ xs b)
+    (hcover : NodeListCover (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) R.ctx p₁
+      (p₁.formers.map (·.type)) (genCls mC.M ψ R.g R.rd DB Dc mc cvc)
+      (fun c => R.g.cls.getD (genClsOf R.rd c) default) ns xs out.length) :
+    (genCls mC.M ψ R.g R.rd DB Dc mc cvc).ClassInd out.length
+      (genCall (genIhd mC.M ψ R.g R.rd xs) (genCls mC.M ψ R.g R.rd DB Dc mc cvc).tupOf) xs := by
+  let call := genCall (genIhd mC.M ψ R.g R.rd xs) (genCls mC.M ψ R.g R.rd DB Dc mc cvc).tupOf
+  have owner_lt : ∀ b, 0 < b → b ≤ ns.length → ∀ l, nlHole R.ctx ns b l →
+      (nlOwn mC DB R.ctx ns par b l).1 < b := by
+    intro b h0 hb l hl
+    unfold nlOwn
+    split
+    · exact h0
+    · rename_i hm
+      have hi : l - R.ctx.hiAt 0 < (ns.getD (b - 1) default).occ.length := by
+        have := hl.2
+        simp only [NestCtx.hiAt] at this hm ⊢
+        omega
+      exact (holeOwner_chain hPP hanc hokid b h0 hb _ hi).2.1
+  refine classInd_of_list (C := genCls mC.M ψ R.g R.rd DB Dc mc cvc) (call := call)
+    hDB hC (fun c b hc hr => nlRelS_tie hcovC hF hcls hsel hfrT hc hr)
+    hcover (nlOwn mC DB R.ctx ns par) owner_lt hmono htv ?_
+  intro c b hc hR t₀ j fs ht hf ⟨q, hq, bs₀, hbs₀⟩
+  dsimp only [call, genCall]
+  intro ⟨hc', hIs, hy⟩
+  have hlq := TgtCls.live_of_mem_Is hIs
+  rcases Nat.eq_zero_or_pos b with rfl | hb0
+  · cases hm : (R.g.cls.getD (genClsOf R.rd q.t) default).member with
+    | none => exact hroot c hc hR t₀ j fs ht hf q hq bs₀ hbs₀ hlq hm
+    | some _ => exact ⟨0, genNodeLand_rootOwn hC hxs hW hrun hnF hc hR ht hq hbs₀ hlq
+        (by rw [hm]; rfl)⟩
   obtain ⟨hl, hRb⟩ := hR
   obtain ⟨-, hbl, hNM⟩ : 0 < b ∧ b ≤ ns.length ∧ NodeMajor
       (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) p₁ (p₁.formers.map (·.type)) R.ctx
@@ -621,15 +414,7 @@ theorem genWalkDerS_of {env₁ : Env} {p₁ : BlockShape} {nb : Bool} {pos : Nes
   have T := hcls c hc hmo
   rw [hmc] at ht hf
   -- the generator's `ih`
-  obtain ⟨l, hql⟩ := List.mem_iff_getElem?.mp hq
-  have hql0 := hql
-  unfold genIhd at hql0
-  rw [List.getElem?_map] at hql0
-  cases hr : (genCtorAt R.g R.rd c j).recs[l]? with
-  | none => rw [hr] at hql0; exact nomatch hql0
-  | some r =>
-  rw [hr, Option.map_some, Option.some.injEq] at hql0
-  have hqt : q.t = genRecIdx R.rd r.2.1 := by rw [← hql0]
+  have ⟨l, r, hr, hql, hqt⟩ := genIhd_mem hq
   rw [hqt] at hlq hIs ⊢
   -- the model-free reading
   obtain ⟨ctor, ctors, crest, ks, nds, cur, ts, ty, sv, fvs, res, xsO, leaf', hctorC, hnF, hgc,
@@ -671,20 +456,11 @@ theorem genWalkDerS_of {env₁ : Env} {p₁ : BlockShape} {nb : Bool} {pos : Nes
     rw [hxl, show R.g.pre.length = R.pre.length from rfl, genRun_pre_length R hg, hctxnP]; omega
   have hfl : fs.length = (genCtorAt R.g R.rd c j).nF := by rw [hf.2.1.length_eq, ← hnFD, hnF]
   have hqx := genIhdS_x rfl hop hxl hfl hr hql
-  have hip : R.g.ihParts r.2.1 r.2.2 (genW R.g (genCtorAt R.g R.rd c j) r.1)
-      (R.g.pre.length + (genCtorAt R.g R.rd c j).nF) =
-      some (xsO, leaf'.getAppArgs.drop (R.g.cls.getD r.2.1 default).nPc) := by
-    unfold ConLeche.ClassGen.ihParts; rw [hopW]; rfl
-  simp only [genW, genFvs] at hip
   have hnPcC : (R.g.cls.getD r.2.1 default).nPc = (genCi R.g R.rd (genRecIdx R.rd r.2.1)).nPc := by
     simp only [genCi]; rw [hcl']
-  have hqtele : FitsS (openTele mC.M ψ ρ₀ (setFs σ₀ 0 (xs ++ fs))
-      (R.g.pre.length + (genCtorAt R.g R.rd c j).nF) (xsO.map Expr.fvarTypeD)) bs₀ := by
-    subst hql0; dsimp only at hbs₀; rw [hip] at hbs₀; exact hbs₀
-  have hqis : ∀ as, q.is as = (leaf'.getAppArgs.drop (genCi R.g R.rd (genRecIdx R.rd r.2.1)).nPc).map
-      (eval mC.M ψ (setFs (setFs σ₀ 0 (xs ++ fs)) (R.g.pre.length + (genCtorAt R.g R.rd c j).nF) as)
-        ρ₀) := by
-    intro as; subst hql0; dsimp only; rw [hip]; simp only [Option.getD_some]; rw [hnPcC]
+  have ⟨hopen, hqis⟩ := genIhd_open hr hql hopW
+  have hqtele := hopen bs₀ hbs₀
+  rw [hnPcC] at hqis
   -- the rule's frame is the crest's off the holes
   have hHi0 : R.ctx.hiAt 0 ≤ R.ctx.hiAt (ns.getD (b - 1) default).anc.length := by
     simp only [NestCtx.hiAt]; omega
@@ -730,8 +506,8 @@ theorem genWalkDerS_of {env₁ : Env} {p₁ : BlockShape} {nb : Bool} {pos : Nes
       AdmVal mC R.ctx DB R.g.nP ns ψ xs (nlOwn mC DB R.ctx ns par) b G σ →
       FitsS ((nlDb mC DB ns b).params (nlψ (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) ns ψ b)) (nlKey mC ns ψ b σ) →
       (∀ c', c' < (nlDb mC DB ns b).N →
-        (nlDb mC DB ns b).idx (nlψ (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) ns ψ b) (nlKey mC ns ψ b σ) c'
-          = (nlDb mC DB ns b).idx (nlψ (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) ns ψ b) (nlFr mC R.ctx R.g.nP ns ψ xs b) c') →
+        (nlDb mC DB ns b).holeTy (nlψ (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) ns ψ b) (nlKey mC ns ψ b σ) c'
+          = (nlDb mC DB ns b).holeTy (nlψ (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) ns ψ b) (nlFr mC R.ctx R.g.nP ns ψ xs b) c') →
       ∀ Y, InTupleSpace ((nlDb mC DB ns b).w (nlψ (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) ns ψ b)) (nlDb mC DB ns b).N
         ((nlDb mC DB ns b).idx (nlψ (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) ns ψ b) (nlFr mC R.ctx R.g.nP ns ψ xs b)) Y →
       (nlDb mC DB ns b).HFits (nlψ (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) ns ψ b) (nlKey mC ns ψ b σ) Y t₀ (mc c) j fs →
@@ -752,27 +528,25 @@ theorem genWalkDerS_of {env₁ : Env} {p₁ : BlockShape} {nb : Bool} {pos : Nes
     refine ⟨fun v hv => (hσ.agree v fun h' => absurd h'.1 (by omega)).trans
         (nlValS_lt_nP mC R.ctx ns ψ xs b hv),
       fun x hx => ⟨h x hx, F.keyArgsWD hoff₁ hne h x hx⟩, by rw [hB.hψ, hB.hkp]; exact hfit,
-      by rw [hB.hψ, hB.hkp]; exact fun c' hc' => by rw [hidx c' hc']; exact hY c' hc',
+      by
+        rw [hB.hψ, hB.hkp]
+        intro c' hc'
+        rw [LfpDatum.idx_eq_of_holeTy (hidx c' hc')]
+        exact hY c' hc',
       by rw [hB.hψ, hB.hkp]; exact hfY.2.1⟩
   have hliveB : nlLive mC R.ctx DB R.g.nP ns ψ xs b := by
     have h := hl.2; unfold nlLive; rw [← htieC.1, ← htieC.2.1, ← htieC.2.2]; exact h
   have hkT : nlKey mC ns ψ b (nlVal mC R.ctx ns ψ xs b) = nlFr mC R.ctx R.g.nP ns ψ xs b :=
     nlKeyS_val mC R.ctx R.g.nP ns ψ xs (by omega)
-  have hT := hadm (fun _ _ _ _ => True) _ (admValS_true (fun _ _ _ _ _ _ _ _ _ _ => trivial)
+  have hT := hadm (fun _ _ _ _ => True) _ (admValS_true (owner_lt b hb0 hbl)
+      (fun _ _ _ _ _ _ _ _ _ => trivial)
       (htv b hb0 (by omega) hliveB)) (by rw [hkT]; exact hliveB) (fun _ _ => by rw [hkT])
     _ (lfpTuple_mem _ _ _ _) (by rw [hkT]; exact hf)
-  rcases hshape with ⟨bs, w, ty', i, N, lv, P, hnd, hfn, hiP, hiD, hHF, hargsN, hsi, hN, hmemK,
-      hprogK, hgrpK, hcond⟩ |
+  rcases hshape with ⟨bs, w, ty', i, N, lv, P, hnd, hfn, hiP, hiD, hHF, hp, har, hargsN, hsi, hN,
+      hmemK, hprogK, hgrpK, hcond⟩ |
     ⟨bk, bs, w, n, us, nI, anc, grp, ts', hk, hnd, hfn, hnInd, hmoq, hnm, hCq, hlenA, hdsW, hidxW,
-      hHF, hkid, hlenB, hxE, hidx, hCM⟩
+      hHF, hp, ⟨cty, hinstLeaf⟩, hkid, hlenB, hxE, hidx, hCM⟩
   · -- a hole leaf
-    have hkind : (∃ t, i = R.ctx.nP + t ∧
-        (ks[r.1]? = some (.recursive t) ∨ ks[r.1]? = some (.reflexive t))) ∨
-        ks[r.1]? = some .inProgress := by
-      by_cases h0 : i < R.ctx.hiAt 0
-      · obtain ⟨t, h1, h2, -⟩ := hmemK h0
-        exact Or.inl ⟨t, h1, h2⟩
-      · exact Or.inr (hprogK (Nat.le_of_not_lt h0)).1
     have hnd' : nds[r.1]'hin = closeTelescope bs (derHi R.ctx (ns.getD (b - 1) default) + r.1) w := by
       rw [List.getElem?_eq_getElem hin] at hnd; exact Option.some.inj hnd
     -- the reading at one valuation, given the class's parameter count
@@ -804,101 +578,24 @@ theorem genWalkDerS_of {env₁ : Env} {p₁ : BlockShape} {nb : Bool} {pos : Nes
           (i < R.ctx.hiAt 0 → ∃ t, i = R.ctx.nP + t ∧ (q.is bs₀).length = R.ctx.nIdxs.getD t 0) := by
       intro hPl σ Y hσP hgr hfit hY hfs
       obtain ⟨hlenB, hxE, hidx, -⟩ := hcond hPl
-      obtain ⟨-, hmemF, hrec, hprog, -⟩ := derRead hoff₁ F ψ hmm hj hfc hcl hbcl hcr hty hsort htele
-        hgr hfit hY hfs hr1 hin
-      -- the reading's decomposition
-      obtain ⟨bs', w', i'', ty'', hnd'', hfn', hmemA, hFs', hFw', hargsO, hbsO, hval, hwd⟩ :
-          ∃ (bs' : List Expr) (w' : Expr) (i'' : Nat) (ty'' : Expr),
-            nds[r.1]'hin = closeTelescope bs' (derHi R.ctx (ns.getD (b - 1) default) + r.1) w' ∧
-            w'.getAppFn = .fvar i'' ty'' ∧
-            (i'' < R.ctx.hiAt 0 → ∃ t, i'' = R.ctx.nP + t ∧
-              w'.getAppArgs.length = R.ctx.nIdxs.getD t 0) ∧
-            FramesAt (derHi R.ctx (ns.getD (b - 1) default) + r.1) bs' ∧
-            Frame (derHi R.ctx (ns.getD (b - 1) default) + r.1 + bs'.length) w' ∧
-            (∀ x ∈ w'.getAppArgs, x.nestOcc R.ctx.names R.ctx.nP
-              (derHi R.ctx (ns.getD (b - 1) default)) = false) ∧
-            (∀ x ∈ bs', x.nestOcc R.ctx.names R.ctx.nP
-              (derHi R.ctx (ns.getD (b - 1) default)) = false) ∧
-            evalF m₁.M ψ (openDomE crest (derHi R.ctx (ns.getD (b - 1) default)) r.1)
-              (setFs (frFrame m₁ ψ (ns.getD (b - 1) default).key.lvls
-                (ns.getD (b - 1) default).key.ds (ns.getD (b - 1) default).grp (nlDb mC DB ns b)
-                (R.ctx.hiAt (ns.getD (b - 1) default).anc.length) σ Y)
-                (derHi R.ctx (ns.getD (b - 1) default)) (fs.take r.1)) =
-              piTele (openTele m₁.M ψ ρ₀ (setFs (frFrame m₁ ψ (ns.getD (b - 1) default).key.lvls
-                (ns.getD (b - 1) default).key.ds (ns.getD (b - 1) default).grp (nlDb mC DB ns b)
-                (R.ctx.hiAt (ns.getD (b - 1) default).anc.length) σ Y)
-                (derHi R.ctx (ns.getD (b - 1) default)) (fs.take r.1))
-                (derHi R.ctx (ns.getD (b - 1) default) + r.1) bs') (fun as =>
-                  appList ((setFs (frFrame m₁ ψ (ns.getD (b - 1) default).key.lvls
-                    (ns.getD (b - 1) default).key.ds (ns.getD (b - 1) default).grp
-                    (nlDb mC DB ns b) (R.ctx.hiAt (ns.getD (b - 1) default).anc.length) σ Y)
-                    (derHi R.ctx (ns.getD (b - 1) default)) (fs.take r.1)) i'')
-                  (w'.getAppArgs.map (eval m₁.M ψ (setFs (setFs (frFrame m₁ ψ
-                    (ns.getD (b - 1) default).key.lvls (ns.getD (b - 1) default).key.ds
-                    (ns.getD (b - 1) default).grp (nlDb mC DB ns b)
-                    (R.ctx.hiAt (ns.getD (b - 1) default).anc.length) σ Y)
-                    (derHi R.ctx (ns.getD (b - 1) default)) (fs.take r.1))
-                    (derHi R.ctx (ns.getD (b - 1) default) + r.1) as) ρ₀))) ∧
-            ∀ as, FitsS (openTele m₁.M ψ ρ₀ (setFs (frFrame m₁ ψ (ns.getD (b - 1) default).key.lvls
-                (ns.getD (b - 1) default).key.ds (ns.getD (b - 1) default).grp (nlDb mC DB ns b)
-                (R.ctx.hiAt (ns.getD (b - 1) default).anc.length) σ Y)
-                (derHi R.ctx (ns.getD (b - 1) default)) (fs.take r.1))
-                (derHi R.ctx (ns.getD (b - 1) default) + r.1) bs') as →
-              WellDenotedTy m₁.M ψ (setFs (setFs (frFrame m₁ ψ (ns.getD (b - 1) default).key.lvls
-                (ns.getD (b - 1) default).key.ds (ns.getD (b - 1) default).grp (nlDb mC DB ns b)
-                (R.ctx.hiAt (ns.getD (b - 1) default).anc.length) σ Y)
-                (derHi R.ctx (ns.getD (b - 1) default)) (fs.take r.1))
-                (derHi R.ctx (ns.getD (b - 1) default) + r.1) as) ρ₀ w' := by
-        rcases hkind with ⟨t, -, hk⟩ | hk
-        · obtain ⟨bs', w', ty'', h1, h2, -, h4, h5, h6, -, h8, h9, hv⟩ := hrec t hk
-          obtain ⟨hv1, hv2⟩ := hv _ rfl
-          exact ⟨bs', w', _, ty'', h1, h2, fun _ => ⟨t, rfl, h4⟩, h5, h6,
-            fun x hx => by rw [← hSTK]; exact h8 x hx,
-            fun x hx => by rw [← hSTK]; exact h9 x hx, hv1, hv2⟩
-        · obtain ⟨Pi, hR, hPi⟩ := hprog hk
-          obtain ⟨bs', w', ty'', i'', h, h1, h2, h3, -, -, -, h7, h8, -, h10, h11, hv⟩ := hR
-          obtain ⟨hv1, hv2⟩ := hv _ hPi
-          exact ⟨bs', w', i'', ty'', h1, h2, fun h' => absurd h3 (by omega), h7, h8, fun x hx => by rw [← hSTK]; exact h10 x hx,
-            fun x hx => by rw [← hSTK]; exact h11 x hx, hv1, hv2⟩
-      -- the two decompositions agree up to annotations
-      have hbsB' : ∀ x ∈ bs', x.looseBVarsBounded 0 = true := by
-        intro x hx
-        obtain ⟨m', hm', rfl⟩ := List.getElem_of_mem hx
-        exact (hFs' m' hm').2.1
-      obtain ⟨hbb, hww⟩ := closeTelescope_erasedEq_inv bs bs' _ w w'
-        (fun x hx => (hHF.1 x hx).1) hHF.2 hbsB' hFw'.2.1
-        (ne_forallE_of_getAppFn hfn (by intro a b h; cases h))
-        (ne_forallE_of_getAppFn hfn' (by intro a b h; cases h))
-        (by rw [← hnd', hnd'']; exact Expr.ErasedEq.rfl _)
-      have hii : i = i'' := by
-        have h := (erasedEq_getApp w w' hww).1
-        rw [hfn, hfn'] at h; exact h
-      subst hii
+      have ⟨hmemF, hFs, hFw, hval, hwd⟩ := derRead hoff₁ F ψ hmm hj hfc hcl hbcl hcr hty hsort
+        htele hgr hfit hY hfs hr1 hin hp
       -- the generator's pieces are the walked ones moved
-      have hxl' : xsO.length = bs'.length := by
-        rw [ConLeche.Verify.openPisAtFvars_length _ hopW, ← hlenB, erasedEqs_len hbb]
-      have hxE' := erasedEqs_trans hxE (erasedEqs_map₂ (fun h => h.substFvars) hbb)
-      have hidx' := erasedEqs_trans hidx
-        (erasedEqs_map₂ (fun h => h.substFvars) (erasedEqs_of_getApp hww))
-      rw [hnd''] at hndR
-      obtain ⟨hbsR, hargsR⟩ := walkedPieces_rnf hndR
-      obtain ⟨hT, hI⟩ := walkPieces_readL hM' (fun v hv => (hsFB v hv).1)
+      have hxl' : xsO.length = bs.length := by
+        rw [ConLeche.Verify.openPisAtFvars_length _ hopW, hlenB]
+      rw [hnd'] at hndR
+      have ⟨hbsR, hargsR⟩ := walkedPieces_rnf hndR
+      have ⟨hT, hI⟩ := walkPieces_readL hM' (fun v hv => (hsFB v hv).1)
         (fun v hv => (hsFB v hv).2) (lo := R.ctx.nP)
-        (hi := derHi R.ctx (ns.getD (b - 1) default)) (hσR σ Y hσP) hFs'
-        (fun x hx => Expr.fvarsBelow_getAppArgs w' hFw'.1.fvarsBelow _ hx)
-        (fun x hx => ⟨hbsO x hx, hbsR x hx⟩) (fun x hx => ⟨hargsO x hx, hargsR x hx⟩) hxl' hxE'
-        hidx'
+        (hi := derHi R.ctx (ns.getD (b - 1) default)) (hσR σ Y hσP) hFs
+        (fun x hx => Expr.fvarsBelow_getAppArgs w hFw.1.fvarsBelow _ hx)
+        (fun x hx => ⟨by rw [← hSTK]; exact (hHF.1 x hx).2, hbsR x hx⟩)
+        (fun x hx => ⟨by rw [← hSTK]; exact hargsN x hx, hargsR x hx⟩) hxl' hxE hidx
       have hfit' := (FitsS_of_heq (by simp [hxl']) hT bs₀).mp hqtele
       rw [hval] at hmemF
       have hmx := appList_mem _ hmemF hfit'
-      rw [← hqx bs₀ hbs₀.length_eq] at hmx
-      have hqi : q.is bs₀ = w'.getAppArgs.map (eval m₁.M ψ (setFs (setFs (frFrame m₁ ψ
-          (ns.getD (b - 1) default).key.lvls (ns.getD (b - 1) default).key.ds
-          (ns.getD (b - 1) default).grp (nlDb mC DB ns b)
-          (R.ctx.hiAt (ns.getD (b - 1) default).anc.length) σ Y)
-          (derHi R.ctx (ns.getD (b - 1) default)) (fs.take r.1))
-          (derHi R.ctx (ns.getD (b - 1) default) + r.1) bs₀) ρ₀) := by
-        rw [hqis]; exact hI bs₀ hfit'.length_eq
+      rw [← hqx bs₀ hbs₀.length_eq, eval_fieldHole hfn (by omega)] at hmx
+      have hqi := (hqis bs₀).trans (hI bs₀ hfit'.length_eq)
       have hτi : setFs (frFrame m₁ ψ (ns.getD (b - 1) default).key.lvls
           (ns.getD (b - 1) default).key.ds (ns.getD (b - 1) default).grp (nlDb mC DB ns b)
           (R.ctx.hiAt (ns.getD (b - 1) default).anc.length) σ Y)
@@ -907,27 +604,45 @@ theorem genWalkDerS_of {env₁ : Env} {p₁ : BlockShape} {nb : Bool} {pos : Nes
           (ns.getD (b - 1) default).key.ds (ns.getD (b - 1) default).grp (nlDb mC DB ns b)
           (R.ctx.hiAt (ns.getD (b - 1) default).anc.length) σ Y i := setFs_lt _ hiD
       rw [← hqi, hτi] at hmx
-      have hw := hwd bs₀ hfit'
-      rw [← Expr.mkAppN_getApp w', hfn'] at hw
+      have hw := (hwd bs₀ hfit').2
+      rw [← Expr.mkAppN_getApp w, hfn] at hw
       obtain ⟨hwd', hty'⟩ := hw
       obtain ⟨-, -, hsp⟩ := (WD_mkAppN_iff _ _).mp hwd'
       rw [eval_mkAppN_appList] at hty'
       rw [eval_fvar, setFs_lt _ (by omega), hτi, ← hqi] at hsp hty'
-      refine ⟨hmx, hsp, hty'.ne_pt, by rw [hqi, List.length_map, (erasedEq_getApp w w' hww).2.1],
-        fun h0 => ?_⟩
-      obtain ⟨t, ht, hlen⟩ := hmemA h0
-      exact ⟨t, ht, by rw [hqi, List.length_map, hlen]⟩
+      exact ⟨hmx, hsp, hty'.ne_pt, by rw [hqi, List.length_map],
+        fun h0 => ⟨_, (Nat.add_sub_of_le hiP).symm, by rw [hqi, List.length_map, har h0]⟩⟩
     -- the visit at an admissible valuation: below the node's derivation stack, the hole's value
-    have hvisit : ∀ (hPl : P.length = (genCi R.g R.rd (genRecIdx R.rd r.2.1)).nPc),
-        i < R.ctx.hiAt (ns.getD (b - 1) default).anc.length →
-        DerVisit mC R.ctx DB R.g.nP ns ψ xs (nlOwn mC DB R.ctx ns par) b t₀
-          ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).m c) j fs fun σ _ =>
-            q.x bs₀ ∈ˢ appList (σ i) (q.is bs₀) := by
-      intro hPl hia G σ hσ hfit hidx Y hY hfY
+    let C := genCls mC.M ψ R.g R.rd DB Dc mc cvc
+    have hhole : ∀ b', nlRel (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) R.ctx p₁
+        (p₁.formers.map (·.type)) C (fun c => R.g.cls.getD (genClsOf R.rd c) default) ns xs
+        (genRecIdx R.rd r.2.1) b' →
+        P.length = (genCi R.g R.rd (genRecIdx R.rd r.2.1)).nPc →
+        i < R.ctx.hiAt (ns.getD (b - 1) default).anc.length → nlHole R.ctx ns b i →
+        (q.is bs₀).length = nlArity R.ctx ns b i →
+        HoleOwn mC R.ctx DB R.g.nP ns ψ xs (nlOwn mC DB R.ctx ns par) b i b'
+          (C.m (genRecIdx R.rd r.2.1)) (q.is bs₀) →
+        NodeLands (ns.length + 1) (nlDb mC DB ns)
+          (nlψ (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) ns ψ)
+          (nlFr mC R.ctx R.g.nP ns ψ xs)
+          (nodeAdm mC R.ctx DB R.g.nP ns ψ xs (nlOwn mC DB R.ctx ns par)) b (C.m c) t₀ j fs
+          b' (C.m (genRecIdx R.rd r.2.1)) (C.tupOf (genRecIdx R.rd r.2.1) (q.is bs₀)) (q.x bs₀) := by
+      intro b' hRq hPl hia hhole hlen hown G ρ hA Y hY hfY
+      obtain ⟨σ, hσ, rfl, hfit, hidx⟩ := hA.2.2 (Nat.ne_of_gt hb0)
+      change (nlDb mC DB ns b).HFits _ _ _ _ ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).m c) _ _ at hfY
       rw [hmc] at hfY
       obtain ⟨a1, a2, a3, a4, a5⟩ := hadm G σ hσ hfit hidx Y hY hfY
       have h := (hread hPl σ Y a1 a2 a3 a4 a5).1
-      rwa [frFrame_lt hia] at h
+      rw [frFrame_lt hia] at h
+      have hG := (hσ.hole i hhole (q.is bs₀) hlen (q.x bs₀) h).1 _ _ hown
+      have htie := nlRelS_tie (memTgt := fun c =>
+        ((R.g.cls.getD (genClsOf R.rd c) default).member).getD 0) (G := fun _ _ => True) hcovC hF
+        hcls hsel hfrT hqK hRq
+      refine Or.inr (Or.inl ?_)
+      unfold TgtCls.tupOf TgtCls.u
+      rw [show C.D (genRecIdx R.rd r.2.1) = nlDb mC DB ns b' from htie.1,
+        show C.ψ (genRecIdx R.rd r.2.1) = nlψ _ ns ψ b' from htie.2.1]
+      exact hG
     by_cases h0 : i < R.ctx.hiAt 0
     · -- a member hole: the callee is the member's class, owned by node `0`
       obtain ⟨t, rfl, -, hNt, -, -, hPl⟩ := hmemK h0
@@ -955,12 +670,11 @@ theorem genWalkDerS_of {env₁ : Env} {p₁ : BlockShape} {nb : Bool} {pos : Nes
       have hfitT : FitsS (DB.ids t ψ (xs.take R.g.nP)) (q.is bs₀) := by
         unfold LfpDatum.holeVal at hspT hneT
         exact fitsS_of_appList_lamTele _ _ _ (by rw [hlenT, hnIdx t htl]) hspT hneT
-      refine ⟨0, hqK, ⟨hlq, Or.inl ⟨hmqS, rfl⟩⟩, Or.inr (Or.inl ⟨R.ctx.nP + t,
-        ⟨by omega, Nat.lt_of_lt_of_le h0 (hiAt_le_hiAt (Nat.zero_le _))⟩, ?_, ?_,
-        hvisit hPl (Nat.lt_of_lt_of_le h0 hHi0)⟩)⟩
+      refine ⟨0, ⟨hlq, Or.inl ⟨hmqS, rfl⟩⟩, hhole 0 ⟨hlq, Or.inl ⟨hmqS, rfl⟩⟩ hPl
+        (Nat.lt_of_lt_of_le h0 hHi0)
+        ⟨by omega, Nat.lt_of_lt_of_le h0 (hiAt_le_hiAt (Nat.zero_le _))⟩ ?_ ?_⟩
       · rw [hlenT]; unfold nlArity; rw [ite_eq_left h0, Nat.add_sub_cancel_left]
-      · refine ⟨by rw [nlOwnS_member h0, hmqv, Nat.add_sub_cancel_left], Nat.succ_pos _,
-          nlDp_zero_lt hb0 hbl, ?_, ?_, ?_, ?_⟩
+      · refine ⟨by rw [nlOwnS_member h0, hmqv, Nat.add_sub_cancel_left], ?_, ?_, ?_, ?_⟩
         · unfold nlLive; rw [nlDbS_zero, nlψS_zero, nlFrS_zero]
           have h := hlq.2; rwa [hDq, hψq, hpq] at h
         · rw [nlDbS_zero, hmqv]; rw [hnames] at htl; omega
@@ -977,9 +691,9 @@ theorem genWalkDerS_of {env₁ : Env} {p₁ : BlockShape} {nb : Bool} {pos : Nes
       obtain ⟨i', rfl⟩ : ∃ i', i = R.ctx.hiAt 0 + i' := ⟨i - R.ctx.hiAt 0, by omega⟩
       have hi'a : i' < (ns.getD (b - 1) default).anc.length := by simp only [NestCtx.hiAt] at hia; omega
       have hi'o : i' < (ns.getD (b - 1) default).occ.length := by rw [← hancO]; exact hi'a
-      obtain ⟨b'', h0'', hb'', -, -, ho0, hkid'', hnotanc, hi''o, himgE, hentE⟩ :=
+      have ⟨ho0, holt, b'', h0'', hb'', hkid'', hnotanc, hi''o, himgE, hentE⟩ :=
         holeOwner_chain hPP hanc hokid b hb0 hbl i' hi'o
-      obtain ⟨-, hol, hdpo⟩ := holeOwnerS_lt hPP hanc b hb0 hbl i' hi'o
+      have hol := Nat.le_trans (Nat.le_of_lt holt) hbl
       have huo := getD_mem_of_lt ho0 hol
       have hBo := hbr _ ho0 hol
       have hokidO := hokid _ huo _ hkid''
@@ -1055,7 +769,7 @@ theorem genWalkDerS_of {env₁ : Env} {p₁ : BlockShape} {nb : Bool} {pos : Nes
               (nlFr mC R.ctx R.g.nP ns ψ xs (holeOwner ns par b i')))
             ((nlDb mC DB ns (holeOwner ns par b i')).names.idxOf (ns.getD (holeOwner ns par b i' - 1) default).grp[k].1) := by
         rw [nlValS_eq_of_img mC R.ctx ns ψ xs himgE, hiO]
-        exact nlValS_kidGrp hcovS hDB hF hok hanc ho0 hol hBo hliveO h0'' hb'' hkid'' hk
+        exact nlValS_kidGrp hDB hF hok hanc ho0 hol hBo FO hliveO h0'' hb'' hkid'' hk
       -- the hole's entry and arity
       have hent : (ns.getD (b - 1) default).occ.reverse.getD i' default =
           { key := ⟨(ns.getD (holeOwner ns par b i' - 1) default).grp[k].1, (ns.getD (holeOwner ns par b i' - 1) default).key.lvls, (ns.getD (holeOwner ns par b i' - 1) default).key.ds⟩, base := R.ctx.hiAt (ns.getD (holeOwner ns par b i' - 1) default).anc.length,
@@ -1084,10 +798,10 @@ theorem genWalkDerS_of {env₁ : Env} {p₁ : BlockShape} {nb : Bool} {pos : Nes
       have hkNo : (nlDb mC DB ns (holeOwner ns par b i')).k ≤
           (nlDb mC DB ns (holeOwner ns par b i')).N := (m₁.lfp_ok _ hBo.hD).1.kN
       have hn0 : ¬ R.ctx.hiAt 0 + i' < R.ctx.hiAt 0 := by omega
-      refine ⟨holeOwner ns par b i', hqK, hRq, Or.inr (Or.inl ⟨R.ctx.hiAt 0 + i',
-        ⟨by omega, by rw [← hancO]; exact hia⟩, ?_, ?_, hvisit hPl hia⟩)⟩
+      refine ⟨holeOwner ns par b i', hRq, hhole _ hRq hPl hia
+        ⟨by omega, by rw [← hancO]; exact hia⟩ ?_ ?_⟩
       · rw [hlenT, hlenH]; unfold nlArity; rw [ite_eq_right hn0, Nat.add_sub_cancel_left, hent]
-      · refine ⟨?_, Nat.lt_succ_of_le hol, hdpo, hliveO, by rw [hmqv]; omega, by
+      · refine ⟨?_, hliveO, by rw [hmqv]; omega, by
           rw [hmqv]; exact hfitT, by rw [hmqv, hTV, LfpDatum.holeVal_app hfitT]⟩
         simp only [nlOwn, hn0, ite_false, Nat.add_sub_cancel_left]
         rw [hmqv, hent]
@@ -1139,7 +853,8 @@ theorem genWalkDerS_of {env₁ : Env} {p₁ : BlockShape} {nb : Bool} {pos : Nes
       have hhk := Option.some.inj hh
       subst hhk
       obtain ⟨-, -, -, hnI, -⟩ := F.keyInst hoff₁ hk
-      refine ⟨b, hqK, hRq, Or.inl ⟨rfl, fun G σ hσ hfit hidx Y hY hfY => ?_⟩⟩
+      refine ⟨b, hRq, fun G ρ hA Y hY hfY => Or.inl ⟨rfl, ?_⟩⟩
+      obtain ⟨σ, hσ, rfl, hfit, hidx⟩ := hA.2.2 (Nat.ne_of_gt hb0)
       rw [hmc] at hfY
       obtain ⟨a1, a2, a3, a4, a5⟩ := hadm G σ hσ hfit hidx Y hY hfY
       obtain ⟨hx, hsp, hne, hlen, -⟩ := hread hPl σ Y a1 a2 a3 a4 a5
@@ -1246,73 +961,36 @@ theorem genWalkDerS_of {env₁ : Env} {p₁ : BlockShape} {nb : Bool} {pos : Nes
         FitsS ((nlDb mC DB ns b').params (keyLv (nlDb mC DB ns b') ψ us))
           (keyVals m₁.M ψ (ns.getD (b' - 1) default).key.ds (kidVal mC R.ctx DB ns ψ xs b b' σ Y)) := by
       intro σ Y hσP hgr hfit hY hfs
-      obtain ⟨-, hmemF, -, -, hnest⟩ := derRead hoff₁ F ψ hmm hj hfc hcl hbcl hcr hty hsort htele
-        hgr hfit hY hfs hr1 hin
-      obtain ⟨Pi, hR, hPi⟩ := hnest bk hk
-      obtain ⟨bs'', w'', n'', us'', nPc'', nI'', L'', cty'', grp'', anc'', kids'', hnd'', hfn'',
-        -, hC'', hlen'', hinst'', hidxO, hdsO, -, -, hFs'', hFw'', -, hbsO, hv⟩ := hR
-      obtain ⟨hval, hwd⟩ := hv _ hPi
-      have hbsB'' : ∀ x ∈ bs'', x.looseBVarsBounded 0 = true := by
-        intro x hx
-        obtain ⟨m', hm', rfl⟩ := List.getElem_of_mem hx
-        exact (hFs'' m' hm').2.1
-      have hnf : ∀ a b, Expr.const n us ≠ .forallE a b := by intro a b h; cases h
-      have hnf'' : ∀ a b, Expr.const n'' us'' ≠ .forallE a b := by intro a b h; cases h
-      obtain ⟨hbb, hww⟩ := closeTelescope_erasedEq_inv bs bs'' _ w w''
-        (fun x hx => (hHF.1 x hx).1) hHF.2 hbsB'' hFw''.2.1
-        (ne_forallE_of_getAppFn hfn hnf) (ne_forallE_of_getAppFn hfn'' hnf'')
-        (by rw [← hnd', hnd'']; exact Expr.ErasedEq.rfl _)
-      have hhd := (erasedEq_getApp w w'' hww).1
-      rw [hfn, hfn''] at hhd
-      obtain ⟨rfl, rfl⟩ := hhd
-      rw [hCq] at hC''
-      obtain ⟨rfl, rfl⟩ : (genCi R.g R.rd (genRecIdx R.rd r.2.1)).nPc = nPc'' ∧
-          (genCi R.g R.rd (genRecIdx R.rd r.2.1)).ctors = L'' := by simpa using hC''
-      -- the parameters, exactly
-      have hE := closeTelescope_eraseAbove_inv (d₀ := derHi R.ctx (ns.getD (b - 1) default)) bs bs'' _ w w''
-        (Nat.le_add_right _ _) (fun x hx => (hHF.1 x hx).1) hHF.2 hbsB'' hFw''.2.1
-        (ne_forallE_of_getAppFn hfn hnf) (ne_forallE_of_getAppFn hfn'' hnf'')
-        (by rw [← eraseAbove_closeTelescope, ← eraseAbove_closeTelescope, ← hnd', hnd''])
-      have htake : w''.getAppArgs.take (genCi R.g R.rd (genRecIdx R.rd r.2.1)).nPc =
-          w.getAppArgs.take (genCi R.g R.rd (genRecIdx R.rd r.2.1)).nPc := by
-        have h2 := congrArg (fun e => (Expr.getAppArgs e).take
-          (genCi R.g R.rd (genRecIdx R.rd r.2.1)).nPc) hE
-        simp only [eraseAbove_getAppArgs, ← List.map_take] at h2
-        refine list_eq_of_map_eq h2.symm (fun x hx => eraseAbove_of_fvarsBelow ?_)
-          (fun x hx => eraseAbove_of_fvarsBelow ?_)
-        · rw [← hSTK]; exact (hdsO x hx).2.fvarsBelow
-        · rw [← hSTK]; exact (hdsW x hx).fvarsBelow
+      have ⟨hmemF, hFs, hFw, hval, hwd⟩ := derRead hoff₁ F ψ hmm hj hfc hcl hbcl hcr hty hsort
+        htele hgr hfit hY hfs hr1 hin hp
       -- the generator's pieces are the walked ones moved
-      have hxl' : xsO.length = bs''.length := by
-        rw [ConLeche.Verify.openPisAtFvars_length _ hopW, ← hlenB, erasedEqs_len hbb]
-      have hxE' := erasedEqs_trans hxE (erasedEqs_map₂ (fun h => h.substFvars) hbb)
-      have hidx' := erasedEqs_trans hidx (erasedEqs_map₂ (fun h => h.substFvars)
-        (erasedEqs_drop (genCi R.g R.rd (genRecIdx R.rd r.2.1)).nPc (erasedEqs_of_getApp hww)))
-      rw [hnd''] at hndR
-      obtain ⟨hbsR, hargsR⟩ := walkedPieces_rnf hndR
-      obtain ⟨hT, hI⟩ := walkPieces_readL hM' (fun v hv => (hsFB v hv).1)
+      have hxl' : xsO.length = bs.length := by
+        rw [ConLeche.Verify.openPisAtFvars_length _ hopW, hlenB]
+      rw [hnd'] at hndR
+      have ⟨hbsR, hargsR⟩ := walkedPieces_rnf hndR
+      have ⟨hT, hI⟩ := walkPieces_readL hM' (fun v hv => (hsFB v hv).1)
         (fun v hv => (hsFB v hv).2) (lo := R.ctx.nP)
-        (hi := derHi R.ctx (ns.getD (b - 1) default)) (hσR σ Y hσP) hFs''
-        (fun x hx => Expr.fvarsBelow_getAppArgs w'' hFw''.1.fvarsBelow _ (List.mem_of_mem_drop hx))
-        (fun x hx => ⟨by rw [← hSTK]; exact hbsO x hx, hbsR x hx⟩)
-        (fun x hx => ⟨by rw [← hSTK]; exact hidxO x hx, hargsR x (List.mem_of_mem_drop hx)⟩)
-        hxl' hxE' hidx'
+        (hi := derHi R.ctx (ns.getD (b - 1) default)) (hσR σ Y hσP) hFs
+        (fun x hx => Expr.fvarsBelow_getAppArgs w hFw.1.fvarsBelow _ (List.mem_of_mem_drop hx))
+        (fun x hx => ⟨by rw [← hSTK]; exact (hHF.1 x hx).2, hbsR x hx⟩)
+        (fun x hx => ⟨by rw [← hSTK]; exact hidxW x hx, hargsR x (List.mem_of_mem_drop hx)⟩)
+        hxl' hxE hidx
       have hfit' := (FitsS_of_heq (by simp [hxl']) hT bs₀).mp hqtele
       rw [hval] at hmemF
       have hmx := appList_mem _ hmemF hfit'
       rw [← hqx bs₀ hbs₀.length_eq] at hmx
       have hqi := (hqis bs₀).trans (hI bs₀ hfit'.length_eq)
       obtain ⟨hFv, hWD⟩ := hwd bs₀ hfit'
-      have hw : w'' = Expr.mkAppN (.const ((nlDb mC DB ns b').member (mc (genRecIdx R.rd r.2.1)))
-          us) ((ns.getD (b' - 1) default).key.ds ++ w''.getAppArgs.drop (genCi R.g R.rd (genRecIdx R.rd r.2.1)).nPc) := by
-        rw [hmemk, hKds, ← htake, List.take_append_drop, ← hfn'', Expr.mkAppN_getApp]
+      have hw : w = Expr.mkAppN (.const ((nlDb mC DB ns b').member (mc (genRecIdx R.rd r.2.1)))
+          us) ((ns.getD (b' - 1) default).key.ds ++ w.getAppArgs.drop (genCi R.g R.rd (genRecIdx R.rd r.2.1)).nPc) := by
+        rw [hmemk, hKds, List.take_append_drop, ← hfn, Expr.mkAppN_getApp]
       rw [hw] at hWD hmx hFv
-      have hlenI : (w''.getAppArgs.drop (genCi R.g R.rd (genRecIdx R.rd r.2.1)).nPc).length =
+      have hlenI : (w.getAppArgs.drop (genCi R.g R.rd (genRecIdx R.rd r.2.1)).nPc).length =
           (nlDb mC DB ns b').nIdx (mc (genRecIdx R.rd r.2.1)) := by
         have hnI := hBlkK.nIdx _ hmmk _ us
-          (w.getAppArgs.take (genCi R.g R.rd (genRecIdx R.rd r.2.1)).nPc) nI'' cty''
-          (by rw [← hKds]; exact hBk.hlenP) (by rw [hmemk, ← htake]; exact hinst'')
-        rw [List.length_drop, hlen'', ← hnI]; omega
+          (w.getAppArgs.take (genCi R.g R.rd (genRecIdx R.rd r.2.1)).nPc) nI cty
+          (by rw [← hKds]; exact hBk.hlenP) (by rw [hmemk]; exact hinstLeaf)
+        rw [List.length_drop, hlenA, ← hnI]; omega
       obtain ⟨hk1, -, hk3⟩ := contLeaf m₁ hBk.hD hmmk (hBlkK.lpsNodup _ hmmk)
         (by rw [← hKlv]; exact hBk.hul) hBk.hlenP hlenI hWD
       rw [hk3] at hmx
@@ -1328,7 +1006,7 @@ theorem genWalkDerS_of {env₁ : Env} {p₁ : BlockShape} {nb : Bool} {pos : Nes
           (fs.take r.1)) (derHi R.ctx (ns.getD (b - 1) default) + r.1) bs₀) =
           keyVals m₁.M ψ (ns.getD (b' - 1) default).key.ds (kidVal mC R.ctx DB ns ψ xs b b' σ Y) :=
         List.map_congr_left fun x hx => eval_congr_σ hτ ρ₀ (hKsc x hx).fvarsBelow
-      rw [hkv, show keyVals m₁.M ψ (w''.getAppArgs.drop
+      rw [hkv, show keyVals m₁.M ψ (w.getAppArgs.drop
         (genCi R.g R.rd (genRecIdx R.rd r.2.1)).nPc) _ = q.is bs₀ from hqi.symm] at hmx
       refine ⟨hmx, fun x hx => ?_, by rw [← hkv]; exact hk1⟩
       have hx' := hFv.of_subset (fun l hl => leaves_mkAppN_argS (List.mem_append_left _ hx) hl)
@@ -1341,8 +1019,8 @@ theorem genWalkDerS_of {env₁ : Env} {p₁ : BlockShape} {nb : Bool} {pos : Nes
         nlψ (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) ns ψ b' := htieQ.2.1
     have hψK : keyLv (nlDb mC DB ns b') ψ us = nlψ (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) ns ψ b' := by
       rw [← hKlv]; exact hBk.hψ
-    refine ⟨b', hqK, hRq, Or.inr (Or.inr ⟨h0', hb', hp', hlt', hkid',
-      fun G σ hσ hfit hidx Y hY hfY => ?_⟩)⟩
+    refine ⟨b', hRq, fun G ρ hA Y hY hfY => ?_⟩
+    obtain ⟨σ, hσ, rfl, hfit, hidx⟩ := hA.2.2 (Nat.ne_of_gt hb0)
     rw [hmc] at hfY
     obtain ⟨a1, a2, a3, a4, a5⟩ := hadm G σ hσ hfit hidx Y hY hfY
     obtain ⟨hx, hFvK, hfK⟩ := hreadK σ Y a1 a2 a3 a4 a5
@@ -1370,16 +1048,17 @@ theorem genWalkDerS_of {env₁ : Env} {p₁ : BlockShape} {nb : Bool} {pos : Nes
     have hk' : FitsS ((nlDb mC DB ns b').params (keyLv (nlDb mC DB ns b') ψ (ns.getD (b' - 1) default).key.lvls))
         (keyVals m₁.M ψ (ns.getD (b' - 1) default).key.ds (nlVal mC R.ctx ns ψ xs b')) := by
       rw [hBk.hψ, hBk.hkp, nlKeyS_val mC R.ctx R.g.nP ns ψ xs (by omega)]; exact hliveK
-    have hidxK : ∀ c', c' < (nlDb mC DB ns b').N →
-        (nlDb mC DB ns b').idx (nlψ (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) ns ψ b') (nlKey mC ns ψ b' (kidVal mC R.ctx DB ns ψ xs b b' σ Y)) c' =
-          (nlDb mC DB ns b').idx (nlψ (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) ns ψ b') (nlFr mC R.ctx R.g.nP ns ψ xs b') c' := by
-      intro c' hc'
-      have h := FK.n2_idx hoff₁ hag (fun x hx => ⟨hpl x hx, FK.keyArgsWD hoff₁ hneK hpl x hx⟩)
+    refine Or.inr (Or.inr ⟨hlt', Nat.lt_succ_of_le hb', _,
+      ⟨hliveK, fun h => absurd h (Nat.ne_of_gt h0'), fun _ => ⟨_,
+        admValS_kid hoff₁ hDB hF hok hanc hb0 hbl hB F h0' hb' hkid' hp' hlt'
+          hA.1 hσ hidx hY ((hBk.hann _).mpr hFvK),
+        rfl, by rw [← hBk.hψ, ← hBk.hkp, hKlv]; exact hfK, ?_⟩⟩, ?_⟩)
+    · intro c' hc'
+      have h := FK.n2 hoff₁ hag (fun x hx => ⟨hpl x hx, FK.keyArgsWD hoff₁ hneK hpl x hx⟩)
         (fun x hx => ⟨hplT x hx, FK.keyArgsWD hoff₁ hneK hplT x hx⟩) hk hk'
         (show c' < (nlDb mC DB ns b').k by rw [← hBlkK.wid]; exact hc')
       rw [hkσ, hBk.hψ, hBk.hkp, hBk.hkp, nlKeyS_val mC R.ctx R.g.nP ns ψ xs (by omega)] at h
       exact h
-    refine ⟨(hBk.hann _).mpr hFvK, by rw [← hBk.hψ, ← hBk.hkp, hKlv]; exact hfK, hidxK, ?_⟩
     rw [hmqv, TgtCls.tupOf, TgtCls.u, hDqN, hψqN, hmqv, ← hψK, ← hBk.hkp]
     exact hx
 
@@ -1388,6 +1067,7 @@ theorem genWalkDerS_of {env₁ : Env} {p₁ : BlockShape} {nb : Bool} {pos : Nes
 theorem genOpenS_of : GenOpen V := by
   intro env env₁ block p p₁ isRec sortsss kinds nfs pos isorts nb out m hoff hcov hN hInd hAt
     hlps hClps hresM hresC hnd hndC hCtors hPos hsorts mC hagC hformC hctorC hLC hoffC hcovC R
+    hndO hres
   have hDB : (BlockData.ofRun m.M p₁ isorts).toLfp ∈ mC.lfpBlocks := by
     rw [hLC]; exact List.mem_cons_self
   obtain ⟨m₁, hag₁, hL₁, hoff₁, hcov₁⟩ :=
@@ -1408,7 +1088,6 @@ theorem genOpenS_of : GenOpen V := by
   have hmaj := genRun_majNames hInd hndC mC hcovC R
   have hwf := genRun_recsWF mC.wf R
   have B := blockGenRecords m hInd hAt hlps hndC mC hagC hcovC hLC R hg O hwf hwOut hfields hprop
-  refine ⟨genOutDc mC _ R.g R.rd, genOutMc mC _ R.g R.rd, genOutCvc mC _ R.g R.rd, hC, ?_⟩
   have hdeclR := genRun_declRnf R mC B.memCtors O
   have h0 : 0 < p₁.k := R.hk
   have hF := blockFormer_facts hInd hAt hlps h0
@@ -1416,21 +1095,24 @@ theorem genOpenS_of : GenOpen V := by
     (Dc := genOutDc mC (BlockData.ofRun m.M p₁ isorts).toLfp R.g R.rd)
     (mc := genOutMc mC (BlockData.ofRun m.M p₁ isorts).toLfp R.g R.rd)
     (cvc := genOutCvc mC (BlockData.ofRun m.M p₁ isorts).toLfp R.g R.rd)
-  suffices hind : GenClassInd mC.M R.g R.rd out.length (genRunTys out)
-      (BlockData.ofRun m.M p₁ isorts).toLfp _ _ _ hC from
-      { rows :=
-          { outLink := O
-            majNames := hmaj
-            pres := hind
-            declRnf := hdeclR
-            rules := genRun_rules R mC hC hoffC hg L B.memCtors B.licIn hwf B.own O hmaj hdeclR
-              (genLpsSubS_ofRun m.M p₁ isorts) hpl hind }
-        wOut := hwOut
-        fields := hfields
-        propFields := hprop }
+  refine genRecStage_run R mC hC ?_
+  suffices hind : GenClassInd mC.M R.g R.rd out.length (BlockData.ofRun m.M p₁ isorts).toLfp
+      (genOutDc mC (BlockData.ofRun m.M p₁ isorts).toLfp R.g R.rd)
+      (genOutMc mC (BlockData.ofRun m.M p₁ isorts).toLfp R.g R.rd)
+      (genOutCvc mC (BlockData.ofRun m.M p₁ isorts).toLfp R.g R.rd) from
+    { outLink := O
+      majNames := hmaj
+      pres := hind
+      declRnf := hdeclR
+      rules := genRun_rules R mC hC hoffC hg L B.memCtors B.licIn hwf B.own O hmaj hdeclR
+        (genLpsSubS_ofRun m.M p₁ isorts) hpl hind
+      hoff := hoffC
+      hg := hg
+      laws := fun _ hrec => genLaws_of hInd hndC R mC hndO hres
+        (agreeOn_recConsM (genRun_names_fresh R)) hrec
+      blk := B }
   intro ψ xs hxs Q step u hu
-  have ⟨i, hi, _⟩ := ConLeche.SetTheory.mem_unionSet.mp hu
-  have hex := Nat.zero_lt_of_lt hi
+  have hex := Nat.zero_lt_of_lt hu.1
   have hcls : ∀ c, c < out.length → (R.g.cls.getD (genClsOf R.rd c) default).member = none →
       TgtOutCls mC (R.g.cls.getD (genClsOf R.rd c) default)
         (genOutDc mC (BlockData.ofRun m.M p₁ isorts).toLfp R.g R.rd c)
@@ -1471,9 +1153,10 @@ theorem genOpenS_of : GenOpen V := by
     rw [(hAt ms hms).name, hcn] at hfr
     rw [hfr] at hn; exact nomatch hn
   have hagE : AgreeOn env m.M m₁.M := fun n hn => (hagC n hn).trans (hag₁ n (henv₁ n hn)).symm
+  have ⟨hmemSyn, houtSyn⟩ := genWalkSynS_run m hoff hcov hN hInd hAt hlps hClps hresM hnd
+    hCtors hPos mC R
   have hroot := genNodeLandRootOutS_run (par := par) m hoff hInd hAt hlps hClps hnd hCtors hPos m₁
-    hagE hoff₁ hcov₁ mC hagC hDB R
-    (genWalkSynOutS_run m hoff hcov hN hInd hAt hlps hClps hresM hnd hCtors hPos mC R) hcls
+    hagE hoff₁ hcov₁ mC hagC hDB R houtSyn hcls
     (fun _ _ _ => rfl) (hctx ▸ hforest) (hctx ▸ hok) hxs (hctx ▸ hbr)
     (genRun_memberTrue m hInd hAt hlps mC hagC hDB R hg ψ hxs) (hctx ▸ htv)
   rw [← hctx] at hroot
@@ -1539,29 +1222,20 @@ theorem genOpenS_of : GenOpen V := by
         = (BlockData.ofRun m.M p₁ isorts).toLfp.holeVal ψ (xs.take R.g.nP)
           ((BlockData.ofRun m.M p₁ isorts).toLfp.carrier ψ (xs.take R.g.nP)) m' := by
     rw [hctxR]; exact genRun_memberTrue m hInd hAt hlps mC hagC hDB R hg ψ hxs
-  have hwalk := genWalkDerS_of hnd₁ m₁ hoff₁ mC hcovC hM hDB hkN R hg hctxnP hnames hcovS hnm₁ hcont
+  have hnd' := genCtorNamesS_of R hmaj
+  have hW := genWalkDomMemS_of (isorts := isorts) m hoff hcov hInd hAt hlps hClps hresM hnd
+    hCtors hPos mC hagC R hmemSyn
+  exact classInd_of_walk hnd₁ m₁ hoff₁ mC hcovC hM hDB hkN R hg hctxnP hnames hcovS hnm₁ hcont
     hcls (fun _ _ _ => rfl) hok hsyn
     (fun t ht ctors hc x hx crest ks nds cur ts' hcr htele nd hnd =>
       (((hres t ht).2 ctors hc x hx crest ks nds cur ts' hcr htele).2.2 nd hnd).2)
     hF hPP hanc (fun t ht k hk => (hok t ht).2.2.1 k hk) hxs hfrT hbr hnIdx htrue
-    (fun b hb0 hbl _ => hplace _ (getD_mem_of_lt hb0 (by omega)))
-  have hder := genNodeLandDerS_of hcovC hF hcls (fun _ _ _ => rfl) hfrT hPP hanc
-    (fun t ht k hk => (hok t ht).2.2.1 k hk)
-    (fun b h0 hb => nodeGrpHolesS_of hoff₁ hcovS hDB hF hok hanc h0 hb (hbr b h0 hb)
-      (htv b h0 (by omega)) _)
-    hwalk
-  have hland := genNodeFieldLandS_run m hoff hcov hN hInd hAt hlps hClps hresM hnd hCtors hPos mC hagC R hC
-    hg L O B.memCtors hmaj hxs (genNodeFieldLandRestS_of hroot hder)
-  let own := nlOwn mC (BlockData.ofRun m.M p₁ isorts).toLfp R.ctx ns par
-  let call := (genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ (hC ψ)).call xs
-  have ⟨P, hp⟩ := tgtNodePresS_of_list (call := call) hcovC hDB hF (hC ψ) hcls
-    (fun _ _ _ => rfl)
-    (tgtNodeDynS_of_calls own hDB hmono htv fun c b hc hr t j fs ht hf _ _ _ _ ht' _ h => by
-      have ⟨q, hq, bs, hbs, hv⟩ := h
-      obtain ⟨rfl, rfl, rfl⟩ := ConLeche.SetTheory.tagged_inj hv
-      exact hland c b hc hr t j fs ht hf q hq bs hbs (TgtCls.live_of_mem_Is ht') ht')
-    hfrT (nodeListCoverS_of_reached hcoverR)
-  exact classInd_of_pres P hp Q step u hu
+    htv
+    hroot (hC ψ) (hW _ _ _)
+    (fun c hc j hj => genRuleRunS_of_run R hnd' hc (genRun_nCtS R mC B.memCtors O ψ c hc j hj)
+      (genRun_idxLen R mC.wf hg hnd' c hc j (genRun_nCtS R mC B.memCtors O ψ c hc j hj)))
+    (fun c hc hcm j hj => genRun_nF_member R mC L B.memCtors O ψ hc hcm hj)
+    hmono (nodeListCoverS_of_reached hcoverR) Q step u hu
 
 end Main
 

@@ -42,10 +42,10 @@ universe w
 variable {V : Type w} [SetTheory V]
 
 omit [SetTheory V] in
-/-- Below the length of a prefix, setting the prefix or the whole list agrees. -/
-theorem setFs_take_agree {σ : Nat → V} {xs : List V} {k l : Nat} (hl : l < k) :
-    setFs σ 0 (xs.take k) l = setFs σ 0 xs l := by
-  have h : setFs σ 0 xs l = setFs σ 0 (xs.take k ++ xs.drop k) l := by
+/-- Below the length of a prefix, setting the prefix or the whole list agrees (any base). -/
+theorem setFs_take_agree_at {σ : Nat → V} {i : Nat} {xs : List V} {k l : Nat} (hl : l < i + k) :
+    setFs σ i (xs.take k) l = setFs σ i xs l := by
+  have h : setFs σ i xs l = setFs σ i (xs.take k ++ xs.drop k) l := by
     rw [List.take_append_drop]
   rw [h, setFs_append]
   by_cases hk : k ≤ xs.length
@@ -60,6 +60,36 @@ theorem FitsS_openTele_take {M : Name → List Nat → V} {φ : Name → Nat} (�
   have hl : as.length = bs.length := by simpa using h.length_eq
   rw [← List.take_append_drop k bs, ← List.take_append_drop k as] at h
   exact ((FitsS_openTele_append ρ _ _ σ i (by simp [hl])).mp h).1
+
+theorem wdOpen_fvar {M : Name → List Nat → V} {φ : Name → Nat} {ρ : BVarIdx → V}
+    {P : (Nat → V) → Prop} {σ τ : Nat → V} {i : Nat} {bs : List Expr} {xs : List V}
+    (h : WDOpen M φ ρ P σ i bs) (hf : FitsS (openTele M φ ρ σ i bs) xs)
+    (hs : ∀ k b, bs[k]? = some b → ScB (i + k) b)
+    (hag : ∀ l, l < i + bs.length → τ l = setFs σ i xs l) {k : Nat} (hk : k < bs.length) :
+    τ (i + k) ∈ˢ eval M φ τ ρ (bs.getD k default) ∧
+      WellDenotedTy M φ τ ρ (bs.getD k default) := by
+  have hlen : xs.length = bs.length := hf.length_eq
+  have hb : bs[k]? = some (bs.getD k default) := by
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk]; rfl
+  have hsc := (hs k _ hb).1.fvarsBelow
+  have ha : ∀ l, l < i + k → setFs σ i xs l = τ l := fun l hl => (hag l (by omega)).symm
+  have hp : ∀ l, l < i + k → setFs σ i (xs.take k) l = τ l :=
+    fun l hl => (setFs_take_agree_at hl).trans (ha l hl)
+  have hw := wdOpen_dom_at h hk (FitsS_openTele_take ρ hf k)
+  refine ⟨?_, (WD_congr_σ hp ρ hsc).mp hw.1, ?_⟩
+  · rw [hag _ (by omega), setFs_at xs (by omega), ← eval_congr_σ ha ρ hsc]
+    exact FitsS_openTele_mem ρ bs (fun j b hj => (hs j b hj).1.fvarsBelow) hf k _ _
+      (by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega)]; rfl) hb
+  · rw [← eval_congr_σ hp ρ hsc]
+    exact hw.2
+
+theorem wdOpen_prefix {M : Name → List Nat → V} {φ : Name → Nat}
+    {P : (Nat → V) → Prop} {bs : List Expr} {xs : List V}
+    (h : WDOpen M φ ρ₀ P σ₀ 0 bs) (hf : FitsS (openTele M φ ρ₀ σ₀ 0 bs) xs)
+    (hs : ∀ k b, bs[k]? = some b → ScB k b) {k : Nat} (hk : k < bs.length) :
+    setFs σ₀ 0 xs k ∈ˢ eval M φ (setFs σ₀ 0 xs) ρ₀ (bs.getD k default) ∧
+      WellDenotedTy M φ (setFs σ₀ 0 xs) ρ₀ (bs.getD k default) := by
+  simpa using wdOpen_fvar h hf (by simpa using hs) (τ := setFs σ₀ 0 xs) (fun _ _ => rfl) hk
 
 set_option maxHeartbeats 1600000 in
 -- one proof through the rule's whole λ-telescope, the minor premise and every `ih`
@@ -167,21 +197,13 @@ theorem WD_classGenRule {M : Name → List Nat → V} {φ : Name → Nat} {g : C
   have hxl : xs.length = g.pre.length := by simpa using hxs.length_eq
   -- the minor premise's domain, graded and holding the minor, at the prefix's values
   have hk : g.nP + s < g.pre.length := by omega
-  have hdom := wdOpen_dom_at hpre hk (FitsS_openTele_take ρ₀ hxs (g.nP + s))
+  have ⟨hm, hTy⟩ := wdOpen_prefix hpre hxs hpre0 hk
+  have hv := setFs_at xs (σ := σ₀) (i := 0) (k := g.nP + s) (by omega)
+  rw [Nat.zero_add] at hv
+  rw [hv] at hm
   have hT' : g.pre.getD (g.nP + s) default = T := by
     rw [List.getD_eq_getElem?_getD, hpreT]; rfl
-  rw [hT'] at hdom
-  have hag : ∀ l, l < g.nP + s → setFs σ₀ 0 (xs.take (g.nP + s)) l = setFs σ₀ 0 xs l :=
-    fun l hl => setFs_take_agree hl
-  have hTy : WellDenotedTy M φ (setFs σ₀ 0 xs) ρ₀ T :=
-    ⟨(WD_congr_σ hag ρ₀ hTs.1.fvarsBelow).mp hdom.1, by
-      rw [← eval_congr_σ hag ρ₀ hTs.1.fvarsBelow]; exact hdom.2⟩
-  have hm : xs.getD (g.nP + s) empty ∈ˢ eval M φ (setFs σ₀ 0 xs) ρ₀ T := by
-    have := FitsS_openTele_mem ρ₀ g.pre (fun k b hb => by
-      rw [Nat.zero_add]; exact (hpre0 k b hb).1.fvarsBelow) hxs (g.nP + s)
-      (xs.getD (g.nP + s) empty) T
-      (by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega)]; rfl) hpreT
-    exact this
+  rw [hT'] at hm hTy
   rw [hTE] at hTy hm
   rw [eval_closeTelescope ρ₀ _ _ _ _ hokM] at hm
   have hW := wdOpen_of_WDTy_closeTelescope ρ₀ _ _ _ _ hokM hTy

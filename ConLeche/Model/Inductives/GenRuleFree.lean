@@ -46,37 +46,11 @@ theorem eraseFVars_instantiate1 (v : Expr) :
     ∀ (e : Expr) (k : Nat),
       eraseFVars (e.instantiate1 v k) = (eraseFVars e).instantiate1 (eraseFVars v) k := by
   intro e
-  induction e with
-  | bvar i =>
-    intro k
-    simp only [Expr.instantiate1, eraseFVars, Expr.replaceFVars]
-    split
-    · rfl
-    · split <;> rfl
-  | fvar i T _ => intro k; rfl
-  | sort u => intro k; rfl
-  | const n us => intro k; rfl
-  | lit l => intro k; rfl
-  | app f a ihf iha =>
-    intro k
-    simp only [Expr.instantiate1, eraseFVars, Expr.replaceFVars] at ihf iha ⊢
-    rw [ihf, iha]
-  | lam t b iht ihb =>
-    intro k
-    simp only [Expr.instantiate1, eraseFVars, Expr.replaceFVars] at iht ihb ⊢
-    rw [iht, ihb]
-  | forallE t b iht ihb =>
-    intro k
-    simp only [Expr.instantiate1, eraseFVars, Expr.replaceFVars] at iht ihb ⊢
-    rw [iht, ihb]
-  | letE t v' b iht ihv ihb =>
-    intro k
-    simp only [Expr.instantiate1, eraseFVars, Expr.replaceFVars] at iht ihv ihb ⊢
-    rw [iht, ihv, ihb]
-  | proj s i e ih =>
-    intro k
-    simp only [Expr.instantiate1, eraseFVars, Expr.replaceFVars] at ih ⊢
-    rw [ih]
+  induction e <;> intro k <;>
+    simp_all only [eraseFVars, Expr.replaceFVars, Option.getD_some, Expr.instantiate1, F0]
+  split
+  · rfl
+  · split <;> rfl
 
 theorem eraseFVars_getAppArgs : ∀ (e : Expr),
     (eraseFVars e).getAppArgs = e.getAppArgs.map eraseFVars := by

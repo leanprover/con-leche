@@ -285,7 +285,7 @@ theorem inj_mem (h : LfpClause M D) {ψ : Name → Nat} {ps : List V}
   rw [← h.carrier_eq hp hc]
   exact (h.fibre ψ ps hp _ (lfpTuple_mem _ _ _ _) c hc t ht _).mpr ⟨j, fs, hf, rfl⟩
 
-/-- **Induction on the carrier** (task NOTERM, L5 Block; what a member class's `GraphRecKit.ind`
+/-- **Induction on the carrier** (task NOTERM, L5 Block; what a member class's `FamilyRecursor.Sound.ind`
 row reads): a property of the carrier's elements, one per component and index tuple, holds on
 the whole carrier as soon as it holds at every injection of a hole fit at a tuple of the space
 below the carrier all of whose elements have it (`lfpTuple_induction` at the separated tuple,

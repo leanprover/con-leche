@@ -4,7 +4,6 @@ public import ConLeche.SetModel.Ops
 public import ConLeche.SetModel.Value
 public import ConLeche.SetModel.Tower
 public import ConLeche.SetModel.TupleTower
-public import ConLeche.SetModel.UnionRec
 public import ConLeche.SetModel.GraphRec
 public import ConLeche.SetTheory.Derive.LfpTuple
 public import ConLeche.SetModel.TaggedSum
@@ -29,9 +28,7 @@ Set constructions over an abstract `SetTheory V` that mention neither
   structures: `sigmaSet`-built, unit-terminated pair towers, the
   tupler `mkTower` and the projection family (namespace
   `ConLeche.SetTheory.Tower`);
-* `UnionRec` — the disjoint union of a block's values (`unionSet`,
-  `tagged`), the index set of the recursor's graph;
-* `GraphRec` — the recursor family's graph (`GraphRecKit.Eval`);
+* `GraphRec` — the recursor family's evaluation relation (`FamilyRecursor.Eval`);
 * `Access` — the closure witness (W) from ACCESSIBILITY:
   `closed_of_acc` (a uniformly
   bounded, accessible operator mapping the tuple space into itself has a

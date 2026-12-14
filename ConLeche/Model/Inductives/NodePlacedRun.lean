@@ -111,9 +111,7 @@ theorem genRun_nodePlaced (m : EnvModel V env) (hoff : OffBase env m.M)
   have certs₁ := checkSpineAt_certs hsp₁
   have hgood : ∀ a ∈ hk.key.ds, ∀ l ∈ a.fvarLeaves, Res env₁ l.2 := fun a ha l hl =>
     (stackLeaf_good hS₁ hfindR hbaseR hStk l ((hdsL a ha).2.2 l hl)).1
-  have hdsR : ∀ a ∈ hk.key.ds, Res env₁ a := fun a ha => by
-    obtain ⟨ta, hta⟩ := CertsF.infer certs₁ a ha
-    exact res_of_rnf (Infer.rnf hta rfl) fun l hl => hgood a ha l hl
+  have hdsR : ∀ a ∈ hk.key.ds, Res env₁ a := fun a ha => CertsF.res certs₁ a ha (hgood a ha)
   have hRT : Res env₁ (tyC.instantiateLevelParams cvC.levelParams hk.key.lvls) :=
     res_inst _ _ (familyTelescope_res hx₁ hr hfam₁)
   have hspC := (checkSpineAt_ext hx _ _ hRT hdsR).trans hsp₁

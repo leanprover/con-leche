@@ -14,8 +14,8 @@ The value-level home of the generated recursors' rule and stage assembly
 obligation `BlockRecStaged` (`GenRec.lean`).
 
 * `GenFam.iota_dec` / `GenFam.iota_step` — at a prefix spine, a constructor's decoding fit
-  gives a decoding of the kit, and the kit's step at the recursor's graph is the minor applied
-  to the fields and the `ih` λs at the recursor leaves (`genIhVal_graph`: the RHS row);
+  gives a decoding of the recursor, and its step at `recAt` is the minor applied
+  to the fields and the `ih` λs at the recursor leaves (`RecFam.leaf_fold`: the RHS row);
 * `GenRuleRows` — the rows of one stored rule on values, the run-reading's obligation:
   the constructor application is its class's injection, the fields fit at the carrier at the
   recursor's indices, the `ih`s call fitting spines, and the stored right-hand side computes the
@@ -34,7 +34,6 @@ obligation `BlockRecStaged` (`GenRec.lean`).
 
 namespace ConLeche.Model
 open ConLeche.Sem ConLeche.SetModel SetTheory
-open ConLeche.SetTheory (GraphRecKit tagged unionSet mem_unionSet tagged_mem_unionSet tagged_inj)
 open ConLeche.SetTheory.Tower (TeleS FitsS TeleEq)
 open ConLeche (Env Expr Name Level ConstantInfo ConstantVal RecRule ρ₀ σ₀)
 
@@ -53,30 +52,26 @@ major. -/
 theorem iota_dec (hS : G.Split) {c j : Nat} (hc : c < K) {xs is fs : List V} {x : V}
     (hx : xs.length = G.rP) (hfit : FitsS (G.T c) (xs ++ is ++ [x])) (hj : j < G.C.nCt c)
     (hfitD : G.C.fit xs c (G.C.tupOf c is) j fs) (hxe : x = G.C.injX c j fs) :
-    ((G.fam hS).kit xs).Dec (tagged c ((G.fam hS).tupOf c is) x) (c, j, fs) := by
+    ((G.fam hS).kit xs).Dec (c, (G.fam hS).tupOf c is, x) (c, j, fs) := by
   have hmem := (split_mem hS hc hfit).1
   rw [List.take_left' hx, List.drop_left' hx] at hmem
   exact ⟨hc, hj, _, hmem, hfitD, by rw [hxe]; rfl⟩
 
-/-- **The kit's step at the recursor's graph** is the minor applied to the fields and the `ih`
+/-- **The step at `recAt`** is the minor applied to the fields and the `ih`
 λs at the recursor leaves, where every `ih` calls a fitting spine of its callee. -/
 theorem iota_step (hS : G.Split) {c j : Nat} {xs fs : List V} (hx : xs.length = G.rP)
     (hih : ∀ q ∈ G.ihd xs c j fs, q.t < K ∧
       ∀ bs, FitsS q.tele bs → FitsS (G.T q.t) (xs ++ q.is bs ++ [q.x bs])) :
-    ((G.fam hS).kit xs).st (c, j, fs)
-        (graph (fun v => ((G.fam hS).kit xs).recAt v) (((G.fam hS).kit xs).pred (c, j, fs))) =
+    ((G.fam hS).kit xs).foldStep (c, j, fs) =
       appList (G.mn xs c j) (fs ++ (G.ihd xs c j fs).map fun q =>
         lamTele q.tele fun bs => appList ((G.fam hS).leaf q.t) (xs ++ q.is bs ++ [q.x bs])) := by
-  show appList (G.mn xs c j) (fs ++ (G.ihd xs c j fs).map (genIhVal G.C.tupOf _)) = _
+  change appList (G.mn xs c j) (fs ++ (G.ihd xs c j fs).attach.map
+    (genIhVal fun p => ((G.fam hS).kit xs).recAt ((G.call xs).child (c, j, fs) p))) = _
   congr 2
-  refine List.map_congr_left fun q hq => ?_
-  obtain ⟨ht, hq'⟩ := hih q hq
-  refine genIhVal_graph (G.fam hS) q hx (fun bs hbs => hq' bs hbs) fun bs hbs => ?_
-  refine mem_famPred.mpr ⟨?_, q, hq, bs, hbs, rfl⟩
-  have hu := (G.fam hS).mem_union ht (hq' bs hbs)
-  have h := RecFam.take_drop_split (D := G.fam hS) (c := q.t) (is := q.is bs) hx
-  rw [RecFam.codeAt, h.1, h.2] at hu
-  exact hu
+  rw [← List.attach_map_val (l := G.ihd xs c j fs)]
+  refine List.map_congr_left fun ⟨q, hq⟩ _ => lamTele_congr q.tele fun bs hbs => ?_
+  rw [dite_eq_left hbs]
+  exact (RecFam.leaf_fold (D := G.fam hS) (c := q.t) hx ((hih q hq).2 bs hbs)).symm
 
 end GenFam
 

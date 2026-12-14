@@ -2,6 +2,7 @@ module
 
 public import ConLeche.Model.Inductives.NestPosAcc
 public import ConLeche.Model.Inductives.NestPosOut
+public import ConLeche.Semantics.EvalTele
 import ConLeche.Verify.Abstract
 
 public section
@@ -24,7 +25,7 @@ the reading is `evalF M φ e` (`NestPosAcc.lean`), a function of the level-index
   `noBVar_not_mentNH` and `mentNH_body`): the domain reads only levels the Π's output mentions,
   the body's output's mentions are the Π's plus the bound level;
 * `eval_abstract1'`: closing a binder without the annotation-consistency premise (`eval` does not
-  read annotations, `eval_erasedEqP`);
+  read annotations, `eval_erasedEq`);
 * the output's leaf bookkeeping (`OutMent`), syntactic, copied from `NestPosAcc.lean`.
 -/
 
@@ -151,39 +152,113 @@ theorem mentPS_forallE_body {lo hi dep : Nat} {a nb : Expr} :
 
 /-! ## Closing a binder, annotations erased -/
 
-/-- `eval` ignores what erasure ignores. -/
-theorem eval_erasedEqP {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V} :
-    ∀ (a b : Expr) (ρ : Nat → V), Expr.ErasedEq a b → eval M φ σ ρ a = eval M φ σ ρ b := by
+section Erase
+
+variable {M : Name → List Nat → V} {φ : Name → Nat}
+
+/-- **`eval` reads no annotation.** -/
+theorem eval_erasedEq (σ : Nat → V) :
+    ∀ {a b : Expr}, Expr.ErasedEq a b → ∀ ρ : BVarIdx → V, eval M φ σ ρ a = eval M φ σ ρ b := by
   intro a
   induction a with
-  | bvar i => intro b ρ h; cases b <;> simp_all [Expr.ErasedEq]
-  | fvar i ty => intro b ρ h; cases b <;> simp_all [Expr.ErasedEq]
-  | sort u => intro b ρ h; cases b <;> simp_all [Expr.ErasedEq]
-  | const n us => intro b ρ h; cases b <;> simp_all [Expr.ErasedEq]
-  | lit l => intro b ρ h; cases b <;> simp_all [Expr.ErasedEq]
+  | bvar i => intro b h ρ; cases b <;> simp_all [Expr.ErasedEq]
+  | fvar i ty => intro b h ρ; cases b <;> simp_all [Expr.ErasedEq]
+  | sort u => intro b h ρ; cases b <;> simp_all [Expr.ErasedEq]
+  | const n us => intro b h ρ; cases b <;> simp_all [Expr.ErasedEq]
+  | lit l => intro b h ρ; cases b <;> simp_all [Expr.ErasedEq]
   | app f a ihf iha =>
-    intro b ρ h
-    cases b <;> simp only [Expr.ErasedEq] at h
-    simp only [eval_app]; rw [ihf _ ρ h.1, iha _ ρ h.2]
-  | lam t c iht ihc =>
-    intro b ρ h
-    cases b <;> simp only [Expr.ErasedEq] at h
-    simp only [eval_lam]; rw [iht _ ρ h.1]
-    congr 1; funext x; exact ihc _ _ h.2
-  | forallE t c iht ihc =>
-    intro b ρ h
-    cases b <;> simp only [Expr.ErasedEq] at h
-    simp only [eval_forallE]; rw [iht _ ρ h.1]
-    congr 1; funext x; exact ihc _ _ h.2
-  | letE t v c iht ihv ihc =>
-    intro b ρ h
-    cases b <;> simp only [Expr.ErasedEq] at h
-    simp only [eval_letE]; rw [ihv _ ρ h.2.1]; exact ihc _ _ h.2.2
-  | proj s i e ih =>
-    intro b ρ h
-    cases b <;> simp only [Expr.ErasedEq] at h
+    intro b h ρ; cases b <;> simp only [Expr.ErasedEq] at h
+    simp only [eval_app, ihf h.1 ρ, iha h.2 ρ]
+  | lam ty bd iht ihb =>
+    intro b h ρ; cases b <;> simp only [Expr.ErasedEq] at h
+    simp only [eval_lam, iht h.1 ρ]
+    congr 1; funext x; exact ihb h.2 _
+  | forallE ty bd iht ihb =>
+    intro b h ρ; cases b <;> simp only [Expr.ErasedEq] at h
+    simp only [eval_forallE, iht h.1 ρ]
+    congr 1; funext x; exact ihb h.2 _
+  | letE ty v bd iht ihv ihb =>
+    intro b h ρ; cases b <;> simp only [Expr.ErasedEq] at h
+    simp only [eval_letE, ihv h.2.1 ρ]
+    exact ihb h.2.2 _
+  | proj s i e ihe =>
+    intro b h ρ; cases b <;> simp only [Expr.ErasedEq] at h
     obtain ⟨rfl, rfl, h⟩ := h
-    simp only [eval_proj]; rw [ih _ ρ h]
+    simp only [eval_proj, ihe h ρ]
+
+/-- **The invariant reads no annotation.** -/
+theorem WD_erasedEq (σ : Nat → V) :
+    ∀ {a b : Expr}, Expr.ErasedEq a b → ∀ ρ : BVarIdx → V,
+      (WellDenoted M φ σ ρ a ↔ WellDenoted M φ σ ρ b) := by
+  intro a
+  induction a with
+  | bvar i => intro b h ρ; cases b <;> simp_all [Expr.ErasedEq]
+  | fvar i ty => intro b h ρ; cases b <;> simp_all [Expr.ErasedEq]
+  | sort u => intro b h ρ; cases b <;> simp_all [Expr.ErasedEq]
+  | const n us => intro b h ρ; cases b <;> simp_all [Expr.ErasedEq]
+  | lit l => intro b h ρ; cases b <;> simp_all [Expr.ErasedEq]
+  | app f a ihf iha =>
+    intro b h ρ; cases b <;> simp only [Expr.ErasedEq] at h
+    rw [WD_app, WD_app, ihf h.1 ρ, iha h.2 ρ, eval_erasedEq σ h.1 ρ, eval_erasedEq σ h.2 ρ]
+  | lam ty bd iht ihb =>
+    intro b h ρ; cases b <;> simp only [Expr.ErasedEq] at h
+    rw [WD_lam, WD_lam, iht h.1 ρ, eval_erasedEq σ h.1 ρ]
+    exact and_congr Iff.rfl (and_congr Iff.rfl
+      (forall_congr' fun x => imp_congr Iff.rfl (ihb h.2 _)))
+  | forallE ty bd iht ihb =>
+    intro b h ρ; cases b <;> simp only [Expr.ErasedEq] at h
+    rw [WD_forallE, WD_forallE, iht h.1 ρ, eval_erasedEq σ h.1 ρ]
+    refine and_congr Iff.rfl (and_congr Iff.rfl (and_congr
+      (forall_congr' fun x => imp_congr Iff.rfl (ihb h.2 _))
+      (forall_congr' fun x => imp_congr Iff.rfl ?_)))
+    rw [eval_erasedEq σ h.2 _]
+  | letE ty v bd iht ihv ihb =>
+    intro b h ρ; cases b <;> simp only [Expr.ErasedEq] at h
+    rw [WD_letE, WD_letE, ihv h.2.1 ρ, eval_erasedEq σ h.2.1 ρ]
+    exact and_congr Iff.rfl (ihb h.2.2 _)
+  | proj s i e ihe =>
+    intro b h ρ; cases b <;> simp only [Expr.ErasedEq] at h
+    obtain ⟨rfl, rfl, h⟩ := h
+    rw [WD_proj, WD_proj, ihe h ρ, eval_erasedEq σ h ρ]
+
+/-- A telescope's values ignore what erasure ignores. -/
+theorem evalTele_erasedEq :
+    ∀ (n : Nat) (a b : Expr) (ρ : Nat → V), Expr.ErasedEq a b →
+      evalTele M φ σ n ρ a = evalTele M φ σ n ρ b := by
+  intro n
+  induction n with
+  | zero => intro _ _ _ _; rfl
+  | succ n ih =>
+    intro a b ρ h
+    cases a <;> cases b <;> simp only [Expr.ErasedEq] at h <;> try rfl
+    rename_i A B A' B'
+    simp only [evalTele]
+    rw [eval_erasedEq _ h.1 ρ]
+    congr 1; funext x
+    exact ih B B' _ h.2
+
+end Erase
+
+omit [SetTheory V] in
+theorem piBody_erasedEq (n : Nat) {a b : Expr} (h : Expr.ErasedEq a b) :
+    Expr.ErasedEq (piBody n a) (piBody n b) := by
+  induction n generalizing a b with
+  | zero => exact h
+  | succ n ih =>
+    cases a <;> cases b <;> simp only [Expr.ErasedEq] at h
+    case forallE.forallE => exact ih h.2
+    all_goals exact h
+
+/-- Erasure-equal spines have arguments of equal values. -/
+theorem args_eval_erasedEq {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V}
+    {ρ : Nat → V} {a b : Expr} (h : Expr.ErasedEq a b) :
+    a.getAppArgs.map (eval M φ σ ρ) = b.getAppArgs.map (eval M φ σ ρ) := by
+  have ⟨_, hl, hx⟩ := erasedEq_getApp _ _ h
+  apply List.ext_getElem
+  · simpa using hl
+  intro i hi hj
+  rw [List.getElem_map, List.getElem_map]
+  exact eval_erasedEq _ (hx i _ _ (List.getElem?_eq_getElem _) (List.getElem?_eq_getElem _)) _
 
 /-- **Closing a binder** with no annotation premise: `eval` does not read annotations. -/
 theorem eval_abstract1' {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V} {d : Nat}
@@ -191,48 +266,7 @@ theorem eval_abstract1' {M : Name → List Nat → V} {φ : Name → Nat} {σ : 
     (ρ : Nat → V) :
     eval M φ σ (push x ρ) (e.abstract1 d) = eval M φ (setF σ d x) ρ e := by
   rw [← eval_open (ty := .sort .zero) (ConLeche.WScoped.abstract1 0 hw).fvarsBelow x ρ]
-  exact eval_erasedEqP _ _ ρ (erasedEq_abstract1_instantiate1 e 0 hb)
-
-/-- The grading ignores what erasure ignores. -/
-theorem WD_erasedEqP {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V} :
-    ∀ (a b : Expr) (ρ : Nat → V), Expr.ErasedEq a b →
-      (WellDenoted M φ σ ρ a ↔ WellDenoted M φ σ ρ b) := by
-  intro a
-  induction a with
-  | bvar i => intro b ρ h; cases b <;> simp_all [Expr.ErasedEq]
-  | fvar i ty => intro b ρ h; cases b <;> simp_all [Expr.ErasedEq]
-  | sort u => intro b ρ h; cases b <;> simp_all [Expr.ErasedEq]
-  | const n us => intro b ρ h; cases b <;> simp_all [Expr.ErasedEq]
-  | lit l => intro b ρ h; cases b <;> simp_all [Expr.ErasedEq]
-  | app f a ihf iha =>
-    intro b ρ h
-    cases b <;> simp only [Expr.ErasedEq] at h
-    rw [WD_app, WD_app, ihf _ ρ h.1, iha _ ρ h.2, eval_erasedEqP _ _ ρ h.1,
-      eval_erasedEqP _ _ ρ h.2]
-  | lam t c iht ihc =>
-    intro b ρ h
-    cases b <;> simp only [Expr.ErasedEq] at h
-    rw [WD_lam, WD_lam, iht _ ρ h.1, eval_erasedEqP _ _ ρ h.1]
-    exact and_congr_right fun _ => and_congr_right fun _ =>
-      forall_congr' fun x => imp_congr_right fun _ => ihc _ _ h.2
-  | forallE t c iht ihc =>
-    intro b ρ h
-    cases b <;> simp only [Expr.ErasedEq] at h
-    rw [WD_forallE, WD_forallE, iht _ ρ h.1, eval_erasedEqP _ _ ρ h.1]
-    refine and_congr_right fun _ => and_congr_right fun _ => and_congr
-      (forall_congr' fun x => imp_congr_right fun _ => ihc _ _ h.2)
-      (forall_congr' fun x => imp_congr_right fun _ => ?_)
-    rw [eval_erasedEqP _ _ _ h.2]
-  | letE t v c iht ihv ihc =>
-    intro b ρ h
-    cases b <;> simp only [Expr.ErasedEq] at h
-    rw [WD_letE, WD_letE, ihv _ ρ h.2.1, eval_erasedEqP _ _ ρ h.2.1]
-    exact and_congr_right fun _ => ihc _ _ h.2.2
-  | proj s i e ih =>
-    intro b ρ h
-    cases b <;> simp only [Expr.ErasedEq] at h
-    obtain ⟨rfl, rfl, h⟩ := h
-    rw [WD_proj, WD_proj, ih _ ρ h, eval_erasedEqP _ _ ρ h]
+  exact eval_erasedEq _ (erasedEq_abstract1_instantiate1 e 0 hb) ρ
 
 /-- **Closing a binder**, for the grading, with no annotation premise. -/
 theorem WD_abstract1' {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V} {d : Nat}
@@ -240,7 +274,7 @@ theorem WD_abstract1' {M : Name → List Nat → V} {φ : Name → Nat} {σ : Na
     (ρ : Nat → V) :
     WellDenoted M φ σ (push x ρ) (e.abstract1 d) ↔ WellDenoted M φ (setF σ d x) ρ e := by
   rw [← WD_open (ty := .sort .zero) (ConLeche.WScoped.abstract1 0 hw).fvarsBelow x ρ]
-  exact WD_erasedEqP _ _ ρ (erasedEq_abstract1_instantiate1 e 0 hb)
+  exact WD_erasedEq _ (erasedEq_abstract1_instantiate1 e 0 hb) ρ
 
 /-! ## The output's leaves (syntactic) -/
 

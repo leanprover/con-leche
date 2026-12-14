@@ -111,8 +111,6 @@ theorem genRun_tiePre
     have hpar : ∀ (i : Nat) (x : Expr), R.ctx.params[i]? = some x →
         ∃ ty, x = .fvar i ty ∧ ConLeche.ScB i ty := fun i x hx => hg.params i x hx
     obtain ⟨slotBs, hpreEq⟩ := ClassGen.pre_params hg
-    obtain ⟨-, hpreS⟩ := ConLeche.ClassGen.prefixBinders_scoped hg hg.pre
-    have hxl : xs.length = R.g.pre.length := by simpa using hfit.length_eq
     have hleaf : ∀ x ∈ R.ctx.params, ∀ l ∈ x.fvarLeaves, l.1 < R.ctx.params.length ∧
         R.g.pre.getD l.1 default = l.2 ∧ ConLeche.ScB l.1 l.2 := by
       intro x hx l hl
@@ -133,18 +131,8 @@ theorem genRun_tiePre
     refine ⟨hpar, fun x hx l hl => (hleaf x hx l hl).2.2.2, fun x hx l hl => ?_⟩
     obtain ⟨hi, hget, -⟩ := hleaf x hx l hl
     have hip : l.1 < R.g.pre.length := by omega
-    rw [prefixVal_eq_setFs]
-    refine ⟨?_, ?_⟩
-    · have hmem := FitsS_openTele_mem ρ₀ R.g.pre (fun k b hb => by
-          have := (hpreS k b hb).1.fvarsBelow; simpa using this) hfit l.1
-        (xs.getD l.1 empty) (R.g.pre.getD l.1 default)
-        (by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega)]; rfl)
-        (by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hip]; rfl)
-      have hv : setFs σ₀ 0 xs l.1 = xs.getD l.1 empty := by
-        have := setFs_at xs (σ := σ₀) (i := 0) (k := l.1) (by omega)
-        rwa [Nat.zero_add] at this
-      rw [hv, ← hget]; exact hmem
-    · rw [← hget]; exact genRun_preWD R mC hoff hg hc₀ ψ hfit hip
+    rw [prefixVal_eq_setFs, ← hget]
+    exact genRun_preWD R mC hoff hg hc₀ ψ hfit hip
   · rw [hk]
     exact ⟨fun i x h => by simp at h, fun x hx => by simp at hx, fun x hx => by simp at hx⟩
 
@@ -358,8 +346,7 @@ theorem genRun_classFamFit (m : EnvModel V env) (hoff : OffBase env m.M)
     | false => rw [blockInds_find_off hInd hAt hc']; exact hn
   have hparR : ∀ x ∈ R.ctx.params, Res env₁ x := res_openPisAtFvars_fvs _ 0 hR0 hop
   have hdsR : ∀ a ∈ Mj.ds, Res env₁ a := fun a ha => by
-    obtain ⟨ta, hta⟩ := CertsF.infer certs₁ a ha
-    refine res_of_rnf (Infer.rnf hta rfl) fun l hl => ?_
+    refine CertsF.res certs₁ a ha fun l hl => ?_
     have := hparR _ (hleaves a ha l hl)
     simpa [Res, Expr.constsResolve] using this
   -- the key, at the constructors' environment
@@ -371,8 +358,7 @@ theorem genRun_classFamFit (m : EnvModel V env) (hoff : OffBase env m.M)
   obtain ⟨-, hcl, hbcl, hST, hsem⟩ := familyInst mC hoffC hrec.hD hrec.hmm hfCm hfamC hul ψ
   -- the leaves of the key's parameters: the prefix's first binders
   obtain ⟨slotBs, hpreEq⟩ := ClassGen.pre_params hg
-  obtain ⟨hplen, hpreS⟩ := ConLeche.ClassGen.prefixBinders_scoped hg hg.pre
-  have hxl : xs.length = R.g.pre.length := by simpa using hfit.length_eq
+  have hplen := (ConLeche.ClassGen.prefixBinders_scoped hg hg.pre).1
   have hpl : R.g.params.length = p₁.nP := hg.params_len
   have hnP : R.g.nP = p₁.nP := rfl
   have hleaf : ∀ a ∈ Mj.ds, ∀ l ∈ a.fvarLeaves, l.1 < p₁.nP ∧
@@ -390,17 +376,8 @@ theorem genRun_classFamFit (m : EnvModel V env) (hoff : OffBase env m.M)
   have hFv : ∀ a ∈ Mj.ds, FvarsOk mC.M ψ (setFs σ₀ 0 xs) a := fun a ha l hl => by
     obtain ⟨hi, hget, -⟩ := hleaf a ha l hl
     have hip : l.1 < R.g.pre.length := by omega
-    refine ⟨?_, ?_⟩
-    · have hmem := FitsS_openTele_mem ρ₀ R.g.pre (fun k b hb => by
-          have := (hpreS k b hb).1.fvarsBelow; simpa using this) hfit l.1
-        (xs.getD l.1 empty) (R.g.pre.getD l.1 default)
-        (by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega)]; rfl)
-        (by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hip]; rfl)
-      have hv : setFs σ₀ 0 xs l.1 = xs.getD l.1 empty := by
-        have := setFs_at xs (σ := σ₀) (i := 0) (k := l.1) (by omega)
-        rwa [Nat.zero_add] at this
-      rw [hv, ← hget]; exact hmem
-    · rw [← hget]; exact genRun_preWD R mC hoffC hg hc ψ hfit hip
+    rw [← hget]
+    exact genRun_preWD R mC hoffC hg hc ψ hfit hip
   have hdsS : ∀ a ∈ Mj.ds, ConLeche.ScB p₁.nP a := fun a ha => by
     have := hg.ds (genClsOf R.rd c) a (by rw [← hMj] at ha; exact ha)
     exact this

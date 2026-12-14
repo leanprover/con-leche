@@ -89,80 +89,26 @@ theorem rootReads_teleNth {M₁ : Name → List Nat → V} {p : BlockShape} {env
 
 /-! ## 5. A walked output at a field, read at a fit of the earlier domains -/
 
-/-- **Values fitting a telescope's opened domains** one after the other (`openDomE`'s
-levels): each value lies in its domain at the frame holding the earlier ones. -/
-@[expose] def OpenFits (M : Name → List Nat → V) (φ : Name → Nat) :
-    Expr → Nat → (Nat → V) → List V → Prop
-  | _, _, _, [] => True
-  | .forallE A B, d, σ, a :: pre =>
-    a ∈ˢ evalF M φ A σ ∧ OpenFits M φ (B.instantiate1 (.fvar d A)) (d + 1) (setF σ d a) pre
-  | _, _, _, _ :: _ => False
-
-/-! ## 6. A fit of the flat telescope opens the telescope -/
-
-/-- **A fit of the flat telescope of opened domains fits the opened telescope** (`OpenFits`),
-domain by domain, at the frame holding the earlier values (`blockFrame_snoc`). -/
-theorem openFits_of_fitsS_teleOfDom {M : Name → List Nat → V} {φ : Name → Nat}
-    (nP k : Nat) (ps hs : List V) (e₀ : Expr) :
-    ∀ (n : Nat) (e : Expr) (pre as : List V),
-      (∀ m, openDomE e (nP + k + pre.length) m = openDomE e₀ (nP + k) (pre.length + m)) →
-      (e.stripPis n).isSome = true →
-      FitsS (teleOfDom (fun l pre hs => evalF M φ (openDomE e₀ (nP + k) l)
-        (blockFrame nP k ps hs pre)) hs pre.length n pre) as →
-      OpenFits M φ e (nP + k + pre.length) (blockFrame nP k ps hs pre) as
-  | 0, _, _, [], _, _, _ => by cases ‹Expr› <;> trivial
-  | 0, _, _, _ :: _, _, _, hf => hf.elim
-  | n + 1, .forallE A B, pre, [], _, _, _ => trivial
-  | n + 1, .forallE A B, pre, a :: as, he, hst, hf => by
-    have hst' : ((B.instantiate1 (.fvar (nP + k + pre.length) A)).stripPis n).isSome = true :=
-      (evalTele_instantiate1 (M := M) (φ := φ) (σ := blockFrame nP k ps hs pre)
-        (a := .fvar (nP + k + pre.length) A) rfl n B 0 ρ₀
-        (by simpa [Expr.stripPis] using hst)).1
-    have hA : openDomE e₀ (nP + k) pre.length = A := by
-      have := he 0; simp only [openDomE, Nat.add_zero] at this; exact this.symm
-    obtain ⟨ha, hrest⟩ := hf
-    refine ⟨by rw [← hA]; exact ha, ?_⟩
-    rw [blockFrame_snoc]
-    have := openFits_of_fitsS_teleOfDom nP k ps hs e₀ n
-      (B.instantiate1 (.fvar (nP + k + pre.length) A)) (pre ++ [a]) as (fun m => by
-        have := he (m + 1)
-        simp only [openDomE] at this
-        rw [List.length_append, List.length_singleton, ← Nat.add_assoc, this,
-          show pre.length + (m + 1) = pre.length + 1 + m by omega]) hst'
-      (by simpa using hrest)
-    simpa [Nat.add_assoc] using this
-  | n + 1, .bvar _, _, _, _, hst, _ | n + 1, .fvar _ _, _, _, _, hst, _
-  | n + 1, .sort _, _, _, _, hst, _ | n + 1, .const _ _, _, _, _, hst, _
-  | n + 1, .app _ _, _, _, _, hst, _ | n + 1, .lam _ _, _, _, _, hst, _
-  | n + 1, .letE _ _ _, _, _, _, hst, _ | n + 1, .lit _, _, _, _, hst, _
-  | n + 1, .proj _ _ _, _, _, _, hst, _ => by simp [Expr.stripPis] at hst
-
 /-- **The datum's fields at a hole tuple open the root crest** (`RootReads.fields` +
-`openFits_of_fitsS_teleOfDom`), given the crest's `nF` binders. -/
+`chainS_blockFrame`), given the crest's `nF` binders. -/
 theorem rootReads_openFits {M₁ : Name → List Nat → V} {p : BlockShape} {env₁ : Env}
     {d : BlockData V} {ψ : Name → Nat} {ps : List V} {c j : Nat}
     (h : RootReads M₁ p env₁ d ψ ps c j) {X : Nat → V}
     (hX : InTupleSpace (d.w ψ) d.k (d.toLfp.idx ψ ps) X)
     (hst : ((rootCrest p env₁ c j).stripPis (d.nF c j)).isSome = true) {fs : List V}
-    (hfs : FitsS (d.fields ψ c j ps (d.toLfp.holes ψ ps X)) fs) :
-    OpenFits M₁ ψ (rootCrest p env₁ c j) (d.nP + d.k)
-      (blockFrame d.nP d.k ps (d.toLfp.holes ψ ps X) []) fs := by
-  have hT := (TeleEq.fitsS_iff (h.fields X hX)).mp hfs
-  simpa using openFits_of_fitsS_teleOfDom (M := M₁) (φ := ψ) d.nP d.k ps
-    (d.toLfp.holes ψ ps X) (rootCrest p env₁ c j) (d.nF c j) (rootCrest p env₁ c j) []
-    fs (fun m => by simp) hst hT
-
-/-- `OpenFits` of a list gives it of every prefix. -/
-theorem OpenFits.take {M : Name → List Nat → V} {φ : Name → Nat} :
-    ∀ (i : Nat) {e : Expr} {d : Nat} {σ : Nat → V} {as : List V},
-      OpenFits M φ e d σ as → OpenFits M φ e d σ (as.take i)
-  | 0, _, _, _, _, _ => by cases ‹Expr› <;> simp [OpenFits]
-  | _ + 1, _, _, _, [], h => h
-  | i + 1, .forallE _ _, _, _, _ :: _, h => ⟨h.1, OpenFits.take i h.2⟩
-  | _ + 1, .bvar _, _, _, _ :: _, h | _ + 1, .fvar _ _, _, _, _ :: _, h
-  | _ + 1, .sort _, _, _, _ :: _, h | _ + 1, .const _ _, _, _, _ :: _, h
-  | _ + 1, .app _ _, _, _, _ :: _, h | _ + 1, .lam _ _, _, _, _ :: _, h
-  | _ + 1, .letE _ _ _, _, _, _ :: _, h | _ + 1, .lit _, _, _, _ :: _, h
-  | _ + 1, .proj _ _ _, _, _, _ :: _, h => h.elim
+    (hfs : FitsS (d.fields ψ c j ps (d.toLfp.holes ψ ps X)) fs) {i : Nat} (hi : i < d.nF c j) :
+    chainS M₁ ψ (rootCrest p env₁ c j) (d.nP + d.k) (holeFrames d ψ ps) i
+      (blockFrame d.nP d.k ps (d.toLfp.holes ψ ps X) (fs.take i)) := by
+  have hl : (fs.take i).length = i := by rw [List.length_take, hfs.length_eq]; omega
+  have hσ : holeFrames d ψ ps (blockFrame d.nP d.k ps (d.toLfp.holes ψ ps X) []) := ⟨X, hX, rfl⟩
+  have hchain := chainS_blockFrame (M := M₁) (φ := ψ) (fs.take i) (d.nF c j)
+    (rootCrest p env₁ c j) [] _ hσ (by omega) hst fun j' hj => by
+      have hj' : j' < i := by omega
+      have hm := hfs.getD_mem (Nat.lt_trans hj' hi) empty
+      rw [rootReads_teleNth h hX hfs (Nat.lt_trans hj' hi)] at hm
+      simp only [List.getD_eq_getElem?_getD, List.getElem?_take_of_lt hj', List.take_take,
+        Nat.min_eq_left (Nat.le_of_lt hj'), List.nil_append, List.length_nil, Nat.add_zero] at hm ⊢
+      exact hm
+  simpa [hl] using hchain
 
 end ConLeche.Model

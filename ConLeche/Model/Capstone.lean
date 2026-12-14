@@ -100,14 +100,14 @@ theorem harvestClaims (m : EnvModel V env) (hoff : OffBase env m.M) (φ : Name �
     HarvestClaims env m.M φ :=
   ⟨(checkSound m hoff φ).2.1, (checkSound m hoff φ).2.2.1, (checkSound m hoff φ).2.2.2.1⟩
 
-/-- The definitional-equality claim in the literal installs' shape (`DefEqClaimV`). -/
+/-- The definitional-equality claim in the literal installs' shape (`DefEqClaim`). -/
 theorem defEqClaimV (m : EnvModel V env) (hoff : OffBase env m.M) (φ : Name → Nat) :
-    DefEqClaimV env m.M φ :=
+    DefEqClaim env m.M φ :=
   (checkSound m hoff φ).2.2.1
 
-/-- The inference claim in the literal installs' shape (`InferClaimV`). -/
+/-- The inference claim in the literal installs' shape (`InferClaim`). -/
 theorem inferClaimV (m : EnvModel V env) (hoff : OffBase env m.M) (φ : Name → Nat) :
-    InferClaimV env m.M φ :=
+    InferClaim env m.M φ :=
   (checkSound m hoff φ).2.2.2.1
 
 /-! ## The business end -/

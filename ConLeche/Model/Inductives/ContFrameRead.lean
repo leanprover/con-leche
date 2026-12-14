@@ -2,8 +2,7 @@ module
 
 public import ConLeche.Model.Inductives.ContKey
 public import ConLeche.Model.Inductives.ContAccRel
-import ConLeche.Model.Inductives.PosDerivShape
-import ConLeche.Verify.Inductives.PosNodes
+import ConLeche.Model.Inductives.BlockAccSyn
 import ConLeche.Verify.IndFrame
 import ConLeche.Model.Inductives.BlockFormers
 import ConLeche.Model.Rules.OpenKit
@@ -514,30 +513,6 @@ theorem FrameAt.holeRel (F : FrameAt m ctx prog us ds grp D) (hoff : OffBase env
   rw [hmm]
   exact ⟨by simpa [grpMms] using htl, (F.grp_member htl).1, (F.keyInst hoff htl).2.2.2.1⟩
 
-/-- A crest at a key is bvar-closed where the stored type, the key's parameters and the holes
-are (`AccSyn.looseBVarsBounded_nestCrest` at closed parameters). -/
-theorem looseBVarsBounded_nestCrestR {names : List Name} {us : List Level}
-    {ds holes : List Expr} {cty crest : Expr} (hb : cty.looseBVarsBounded 0 = true)
-    (hds : ∀ x ∈ ds ++ holes, x.looseBVarsBounded 0 = true)
-    (h : ConLeche.nestCrest names us ds holes cty = some crest) :
-    crest.looseBVarsBounded 0 = true := by
-  unfold ConLeche.nestCrest at h
-  obtain ⟨A, hA, rfl⟩ := Option.map_eq_some_iff.mp h
-  unfold ConLeche.nestCanonCrest at hA
-  obtain ⟨e0, he, rfl⟩ := Option.map_eq_some_iff.mp hA
-  refine ConLeche.looseBVarsBounded_replaceFVars (fun i r hr => ?_) _ 0
-    (ConLeche.Expr.looseBVarsBounded_replaceApps (fun c us' r hr => ?_) _ 0
-      (ConLeche.looseBVarsBounded_instPisWith (fun x hx => ?_) hb he))
-  · unfold ConLeche.nestKeyMap at hr
-    split at hr
-    · exact hds r (List.mem_append_left _ (List.mem_of_getElem? hr))
-    · exact hds r (List.mem_append_right _ (List.mem_of_getElem? hr))
-  · obtain ⟨m, -, -, -, rfl⟩ := ConLeche.nestCanonSub_some hr
-    rfl
-  · simp only [ConLeche.nestPhs, List.mem_map, List.mem_range] at hx
-    obtain ⟨i, -, rfl⟩ := hx
-    rfl
-
 theorem mem_grpHoles {hi : Nat} {grp : List (Name × Expr)} {a : Expr}
     (h : a ∈ ConLeche.grpHoles hi grp) :
     ∃ i, ∃ hi' : i < grp.length, a = .fvar (hi + i) grp[i].2 := by
@@ -575,7 +550,7 @@ theorem FrameAt.crestDom (F : FrameAt m ctx prog us ds grp D) (hoff : OffBase en
     exact ⟨by omega, hW.mono (by omega)⟩
   have hfr : Frame (ctx.hiAt prog.length + grp.length) crest := by
     refine ⟨ConLeche.WScoped_nestCrest hcl hlen (fun a ha => ?_) hcr,
-      looseBVarsBounded_nestCrestR hbcl (fun a ha => ?_) hcr, fun l hl => ?_⟩
+      AccSyn.looseBVarsBounded_nestCrest hbcl (fun a ha => ?_) hcr, fun l hl => ?_⟩
     · rcases List.mem_append.mp ha with ha | ha
       · exact (F.key a ha).2.1.mono (by omega)
       · exact (hhole a ha).1
@@ -815,146 +790,6 @@ theorem FrameAt.crestRead (F : FrameAt m ctx prog us ds grp D) (φ : Name → Na
 
 end CrestRead
 
-/-! ## A walked frame constructor's telescope, for the producer -/
-
-section Walked
-
-/-- **A walked telescope's normal form, opened** at any frames (`memberCtorD_open` off the
-root): it opens at the base; every opened domain is erasure-equal to its field's output. -/
-theorem teleD_open {env : Env} (henv : ConLeche.EnvWF env) {ctx : NestCtx}
-    {prog : List NestHole} {nF : Nat} {crest cur : Expr} {ks : List NestFieldKind}
-    {nds : List Expr} {ts : List PosTree} (hcl : crest.looseBVarsBounded 0 = true)
-    (htele : PosD (pureOps .verified) env ctx
-      (.tele prog (ctx.hiAt prog.length) nF 0 crest ks nds cur) ts) :
-    ∃ (xs : List Expr) (rest : Expr),
-      ConLeche.openPisAtFvars nF (closeTelescope nds (ctx.hiAt prog.length) cur)
-        (ctx.hiAt prog.length) = some (xs, rest) ∧ ks.length = nF ∧ nds.length = nF ∧
-      ∀ (i : Nat) (x : Expr), xs[i]? = some x → ∃ nd, nds[i]? = some nd ∧
-        Expr.ErasedEq x.fvarTypeD nd := by
-  obtain ⟨hkl, hnl, xs₀, hop₀, hall⟩ := ConLeche.posD_tele_open htele
-  rw [Nat.add_zero] at hop₀
-  obtain ⟨hcurcl, hxcl⟩ := ConLeche.Verify.openPisAtFvars_bounded nF hop₀ hcl
-  have hxl₀ : xs₀.length = nF := ConLeche.Verify.openPisAtFvars_length nF hop₀
-  have hndcl : ∀ p ∈ nds, p.looseBVarsBounded 0 = true := by
-    intro p hp
-    obtain ⟨i, hi⟩ := List.getElem?_of_mem hp
-    have hil : i < xs₀.length := by
-      rw [hxl₀, ← hnl]; exact (List.getElem?_eq_some_iff.mp hi).1
-    obtain ⟨k, nd, ts', -, hnd, hd, -⟩ := hall i _ (List.getElem?_eq_getElem hil)
-    rw [hi] at hnd
-    obtain rfl := Option.some.inj hnd
-    exact (posD_field_out henv hd (hxcl _ (List.getElem_mem hil)) (by omega)).1
-  obtain ⟨xs, rest, hop, hdoms⟩ := fields_open hcurcl hnl hndcl
-  exact ⟨xs, rest, hop, hkl, hnl, hdoms⟩
-
-set_option maxHeartbeats 400000 in
--- one walk's two transports and the U4 bookkeeping, in one proof (as `memberCtorAcc`)
-/-- **A walked constructor's telescope, read for the producer** (`memberCtorAcc` at any frames,
-from the `ctors` judgment's `CtorWalkedA`): every field accessible as an OUTPUT telescope, the
-bounds and the ordinary outputs reading only the parameters and the ordinary earlier fields
-(`TMent`, U4), and the opened rest the walk's result. -/
-theorem walkedCtorAcc {env : Env} (hwf : ConLeche.EnvWF env) {M : Name → List Nat → V}
-    {φ : Name → Nat} {w : Nat} {ctx : NestCtx} {prog : List NestHole} {cnP kk nF : Nat}
-    (hhi : ctx.hiAt prog.length = cnP + kk) (hcP : ctx.nP = cnP)
-    {crest cur : Expr} {ks : List NestFieldKind} {nds : List Expr} {ts : List PosTree}
-    (htele : PosD (pureOps .verified) env ctx
-      (.tele prog (ctx.hiAt prog.length) nF 0 crest ks nds cur) ts)
-    (hU4 : ((List.range nF).any fun i => ks.getD i .ordinary != .ordinary &&
-      ConLeche.structUsedLater (closeTelescope nds (ctx.hiAt prog.length) cur) 0 i) = false)
-    (hfr : Frame (cnP + kk) crest) {P : (Nat → V) → Prop} {R : FrameRel V}
-    (hdom : ∀ σ σ', R σ σ' → P σ ∧ P σ')
-    (hPi : PiAccThen M φ w ctx prog (ResultAt ctx prog (ctx.hiAt prog.length + nF) cur) nF
-      (ctx.hiAt prog.length) nds R crest)
-    (hOut : OutTele M φ ctx prog ks nds (ctx.hiAt prog.length) P crest)
-    (hsm : ∀ m, m < nF → ∀ σ σ₀, underTeleF (fun l => evalF M φ (openDomE crest (cnP + kk) l))
-      (cnP + kk) 0 m R σ σ₀ → SmallAt w (evalF M φ (openDomE crest (cnP + kk) m) σ)) :
-    ∃ Af : Nat → (Nat → V) → V, nds.length = nF ∧ ks.length = nF ∧
-      TeleAccF w Af (HoleQ ctx prog) (fun l => evalF M φ (nds.getD l default)) (cnP + kk) 0 nF
-        R ∧
-      (∀ l, InvOnF (TMent cnP kk (ordOf ks) l) (Af l)) ∧
-      (∀ l, ordOf ks l = true →
-        InvOnF (TMent cnP kk (ordOf ks) l) (evalF M φ (nds.getD l default))) ∧
-      openRestE crest (cnP + kk) nF = cur := by
-  rw [hhi] at hPi hOut
-  obtain ⟨Af, htA, hinv, hQf⟩ := teleAccF_of_piAccThen
-    (Qf := ResultAt ctx prog (cnP + kk + nF) cur) crest (cnP + kk) nF 0 crest nds R
-    (fun m => by simp) (fun m hm σ σ₀ hr => by simpa using hsm m hm σ σ₀ hr) (by simpa using hPi)
-  obtain ⟨xs, rest, hop, hkl, hnl, hxs⟩ := teleD_open hwf hfr.2.1 htele
-  rw [hhi] at hop hU4
-  obtain ⟨htO, -⟩ := teleAccF_out (M := M) (φ := φ) (ctx := ctx) (prog := prog)
-    (Af := Af) (Q := HoleQ ctx prog) (w := w) crest (cnP + kk) nds nF 0 crest ks nds P R
-    (fun m => by simp) (fun m => by simp) hkl hdom (by simpa using hOut) htA
-  obtain ⟨hcurE, -, hcurW⟩ := hQf
-  have hcurE' : openRestE crest (cnP + kk) nF = cur := by simpa using hcurE
-  have hget := OutTele.get hOut
-  have hWN : Expr.WScoped (cnP + kk) (closeTelescope nds (cnP + kk) cur) := by
-    refine ConLeche.closeTelescope_wscoped nds (cnP + kk) cur (fun i nd h => (hget i nd h).2.1) ?_
-    rw [hnl]; exact hcurW
-  have htm : ∀ i nd, nds[i]? = some nd → ∀ l, nd.nestOcc [] l (l + 1) = true →
-      ¬ (cnP ≤ l ∧ l < cnP + kk) → TMent cnP kk (ordOf ks) i l := by
-    intro i nd hnd l hl hnh
-    by_cases hlp : l < cnP
-    · exact Or.inl hlp
-    have hi : i < nF := by rw [← hnl]; exact (List.getElem?_eq_some_iff.mp hnd).1
-    obtain ⟨z, hz, rfl⟩ := leaf_of_nestOcc' hl
-    have hzl := Expr.fvarLeaves_lt_of_wscoped (hget i nd hnd).2.1 z hz
-    refine Or.inr ⟨by omega, hzl, ?_⟩
-    cases ho : ordOf ks (z.1 - (cnP + kk)) with
-    | true => rfl
-    | false =>
-      exfalso
-      have hno : (ks.getD (z.1 - (cnP + kk)) .ordinary != .ordinary) = true := by
-        simpa [ordOf] using ho
-      have hU : ConLeche.structUsedLater (closeTelescope nds (cnP + kk) cur) 0
-          (z.1 - (cnP + kk)) = false := by
-        cases hu : ConLeche.structUsedLater (closeTelescope nds (cnP + kk) cur) 0
-          (z.1 - (cnP + kk))
-        · rfl
-        · have := List.any_eq_false.mp hU4 (z.1 - (cnP + kk)) (List.mem_range.mpr (by omega))
-          simp [hu, -List.getD_eq_getElem?_getD, hno] at this
-      obtain ⟨x, hx⟩ : ∃ x, xs[i]? = some x :=
-        ⟨_, List.getElem?_eq_getElem (by rw [ConLeche.Verify.openPisAtFvars_length nF hop]; omega)⟩
-      have hfree := u4_nestOccAt hop hWN hU (by omega) (by omega) hx
-      obtain ⟨nd', hnd', hE⟩ := hxs i x hx
-      rw [hnd] at hnd'
-      obtain rfl := Option.some.inj hnd'
-      rw [erasedEq_nestOcc _ _ hE, show cnP + kk + (z.1 - (cnP + kk)) = z.1 by omega] at hfree
-      rw [hfree] at hl
-      exact Bool.false_ne_true hl
-  classical
-  refine ⟨fun l => if l < nF then Af l else fun _ => empty, hnl, hkl,
-    TeleAccF.congrAf' 0 nF (fun l' _ hl' => by simp only [ite_eq_left (show l' < nF by omega)])
-      htO, fun l => ?_, fun l hol => ?_, hcurE'⟩
-  · by_cases hl : l < nF
-    · simp only [ite_eq_left hl]
-      obtain ⟨nd, hnd⟩ : ∃ nd, nds[l]? = some nd := ⟨_, List.getElem?_eq_getElem (by omega)⟩
-      have h0 := hinv l nd hl hnd
-      rw [Nat.zero_add] at h0
-      refine h0.mono fun i hi => ?_
-      rcases hi with ⟨hm, hh⟩ | hp
-      · exact htm l nd hnd i hm (by rw [hcP, hhi] at hh; exact hh)
-      · exact Or.inl (by rw [hcP] at hp; exact hp)
-    · simp only [ite_eq_right hl]; exact InvOnF.const _ _
-  · by_cases hl : l < nF
-    · obtain ⟨nd, hnd⟩ : ∃ nd, nds[l]? = some nd := ⟨_, List.getElem?_eq_getElem (by omega)⟩
-      have hord : ks[l]? = some .ordinary := by
-        obtain ⟨kk', hkk⟩ : ∃ kk', ks[l]? = some kk' := ⟨_, List.getElem?_eq_getElem (by omega)⟩
-        rw [hkk]
-        have : (ks.getD l .ordinary != .ordinary) = false := by simpa [ordOf] using hol
-        rw [List.getD_eq_getElem?_getD, hkk] at this
-        simpa using this
-      have hno := (hget l nd hnd).2.2 hord
-      rw [hcP, hhi] at hno
-      rw [List.getD_eq_getElem?_getD, hnd, Option.getD_some]
-      intro σ σ' hag
-      refine eval_congr_ment nd ρ₀ fun l' hl' => hag l' (htm l nd hnd l' hl' fun ⟨h1, h2⟩ => ?_)
-      rw [nestOcc_of_ment h1 h2 nd hl'] at hno
-      exact Bool.noConfusion hno
-    · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]
-      intro σ σ' _; rfl
-
-end Walked
-
 /-! ## The frames as constructor frames, the fields' sizes, N2 -/
 
 section Frames
@@ -1029,24 +864,6 @@ theorem FrameAt.n2 (F : FrameAt m ctx prog us ds grp D) (hoff : OffBase env m.M)
   rw [F.member_gidx hc] at hsem
   rw [← (hsem φ σ₀ hσ).2 hk, ← (hsem φ σ₀' hσ').2 hk']
   exact invOnF_of_nestOcc (M := m.M) (φ := φ) hocc σ₀ σ₀' hag
-
-/-- N2's index sets. -/
-theorem FrameAt.n2_idx (F : FrameAt m ctx prog us ds grp D) (hoff : OffBase env m.M)
-    {φ : Name → Nat} {σ₀ σ₀' : Nat → V}
-    (hag : ∀ l, ¬ (ctx.nP ≤ l ∧ l < ctx.hiAt prog.length) → σ₀ l = σ₀' l)
-    (hσ : ∀ x ∈ ds, FvarsOk m.M φ σ₀ x ∧ WellDenoted m.M φ σ₀ ρ₀ x)
-    (hσ' : ∀ x ∈ ds, FvarsOk m.M φ σ₀' x ∧ WellDenoted m.M φ σ₀' ρ₀ x)
-    (hk : FitsS (D.params (keyLv D φ us)) (keyVals m.M φ ds σ₀))
-    (hk' : FitsS (D.params (keyLv D φ us)) (keyVals m.M φ ds σ₀')) {c : Nat} (hc : c < D.k) :
-    D.idx (keyLv D φ us) (keyVals m.M φ ds σ₀) c =
-      D.idx (keyLv D φ us) (keyVals m.M φ ds σ₀') c := by
-  have h := F.n2 hoff hag hσ hσ' hk hk' hc
-  unfold LfpDatum.idx
-  refine SetTheory.ext fun t => ⟨fun ht => ?_, fun ht => ?_⟩
-  · obtain ⟨is, his, rfl⟩ := ConLeche.SetModel.mem_towerSet_elim' ht
-    exact ptAt_mkTower_mem ((piTele_univ_fitsS_iff h is).1.mp his)
-  · obtain ⟨is, his, rfl⟩ := ConLeche.SetModel.mem_towerSet_elim' ht
-    exact ptAt_mkTower_mem ((piTele_univ_fitsS_iff h is).1.mpr his)
 
 end Frames
 
@@ -1188,7 +1005,7 @@ theorem FrameAt.ctorAcc (F : FrameAt m ctx prog us ds grp D) (hoff : OffBase env
   have hfr' : Frame (cnP + kk) crest := by rw [← hb]; exact hfr
   have htele' := htele
   rw [← hiAt_frame'] at htele' hU4 hPi hO
-  obtain ⟨Af, hnl, hkl, htA, hAf, hFo, hcurE⟩ := walkedCtorAcc m.wf hhi' hcnP htele' hU4 hfr'
+  have ⟨Af, hnl, hkl, htA, hAf, hFo, hcurE⟩ := walkedCtorAcc hhi' hcnP htele' hU4 hfr'
     hRel.dom hPi hO hsm
   rw [hhi'] at hO
   -- the output telescope at a frame
@@ -1464,8 +1281,8 @@ theorem frameReadS_of {env : Env} (m : EnvModel V env) (hoff : OffBase env m.M) 
     rw [F.member_gidx hc.1] at hST hsort hsem
     rw [keyInst_sort m hST hsort ((hsem φ σ (hgr σ (hR₀.dom σ σ' hr.1).1)).2 hr.2.1) his]
     exact hok.2
-  refine ⟨hN3, fun σ σ' hr c hc => F.n2_idx hoff (hR₀.agree σ σ' hr.1)
-    (hgr σ (hR₀.dom σ σ' hr.1).1) (hgr σ' (hR₀.dom σ σ' hr.1).2) hr.2.1 hr.2.2 hc.1,
+  refine ⟨hN3, fun σ σ' hr c hc => LfpDatum.idx_eq_of_holeTy (F.n2 hoff (hR₀.agree σ σ' hr.1)
+    (hgr σ (hR₀.dom σ σ' hr.1).1) (hgr σ' (hR₀.dom σ σ' hr.1).2) hr.2.1 hr.2.2 hc.1),
     fun g j hg hj => ?_⟩
   by_cases hW : w ≠ 0 → D.w (keyLv D φ us) = w
   · obtain ⟨nP', L, hL, hLl, hLj⟩ := (F.cov.block D hD).ctors g hg.1

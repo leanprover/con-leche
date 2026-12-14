@@ -19,13 +19,9 @@ Generic laws the block install's lanes share:
   `nestCanonCrest`) reads, at a free-variable valuation `σ`, as its `n`-fold body under the
   values `σ 0, …, σ (n - 1)`; the opening is scoped below `n` (`wscoped_instPisWith_phs`);
 * **a spine up to erasure** (`erasedEq_mkAppN`);
-* **the same at the telescope level** (`evalTele_eq_of_erasedEq`, `evalTele_substFvars`; the
+* **the same at the telescope level** (`evalTele_erasedEq`, `evalTele_substFvars`; the
   opened type's is `CtorCrest`'s `evalTele_instPisWith`): the value telescope of an erased or
-  substituted type;
-* **telescopes with the same fits at every prefix agree** (`teleEq_of_prefixFits`): two value
-  telescopes of terms whose `k`-prefixes have the same fits for every `k ≤ n` have equal
-  domains along the fits (`TeleEq`) — what a binder-wise definitional equality claim gives
-  (`fitsS_evalTele_iff_of_defeq`).
+  substituted type.
 -/
 
 namespace ConLeche.Model
@@ -102,24 +98,6 @@ section TeleSteps
 
 variable {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V}
 
-/-- **Erasure-equal types have one telescope.** -/
-theorem evalTele_eq_of_erasedEq : ∀ (n : Nat) {e e' : Expr} (ρ : BVarIdx → V),
-    Expr.ErasedEq e e' → evalTele M φ σ n ρ e = evalTele M φ σ n ρ e'
-  | 0, _, _, _, _ => rfl
-  | n + 1, .forallE A B, e', ρ, h => by
-    cases e' with
-    | forallE A' B' =>
-      obtain ⟨hA, hB⟩ := h
-      simp only [evalTele]
-      rw [eval_erasedEqP A A' ρ hA]
-      congr 1; funext x
-      exact evalTele_eq_of_erasedEq n (push x ρ) hB
-    | _ => simp [Expr.ErasedEq] at h
-  | _ + 1, .bvar _, e', _, h | _ + 1, .fvar _ _, e', _, h | _ + 1, .sort _, e', _, h
-  | _ + 1, .const _ _, e', _, h | _ + 1, .app _ _, e', _, h | _ + 1, .lam _ _, e', _, h
-  | _ + 1, .letE _ _ _, e', _, h | _ + 1, .lit _, e', _, h
-  | _ + 1, .proj _ _ _, e', _, h => by cases e' <;> simp_all [Expr.ErasedEq, evalTele]
-
 /-- **A substituted type's telescope** is the type's at the substituted valuation. -/
 theorem evalTele_substFvars {b D : Nat} {s : Nat → Expr}
     (hs : ∀ i, i < b → (s i).looseBVarsBounded 0 = true) :
@@ -151,38 +129,6 @@ theorem teleEq_comp : ∀ {n : Nat} {T T' T'' : TeleS V n}, TeleEq T T' → Tele
     obtain ⟨rfl, h1⟩ := ConLeche.SetTheory.Tower.TeleEq_cons.mp h
     obtain ⟨rfl, h2⟩ := ConLeche.SetTheory.Tower.TeleEq_cons.mp h'
     exact ConLeche.SetTheory.Tower.TeleEq_cons.mpr ⟨rfl, fun a ha => teleEq_comp (h1 a ha) (h2 a ha)⟩
-
-/-- **Two value telescopes whose prefixes have the same fits agree along the fits** (see the
-module docstring). -/
-theorem teleEq_of_prefixFits {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V} :
-    ∀ (n : Nat) {ρ : BVarIdx → V} {C C0 : Expr},
-      (C.stripPis n).isSome = true → (C0.stripPis n).isSome = true →
-      (∀ k, k ≤ n → ∀ zs : List V,
-        (FitsS (evalTele M φ σ k ρ C) zs ↔ FitsS (evalTele M φ σ k ρ C0) zs)) →
-      TeleEq (evalTele M φ σ n ρ C) (evalTele M φ σ n ρ C0)
-  | 0, _, _, _, _, _, _ => trivial
-  | n + 1, ρ, .forallE A B, .forallE A0 B0, hs, hs0, h => by
-    simp only [ConLeche.Expr.stripPis, Option.isSome_map] at hs hs0
-    have hA : eval M φ σ ρ A = eval M φ σ ρ A0 := by
-      refine SetTheory.ext fun z => ?_
-      have h1 := h 1 (by omega) [z]
-      simp only [evalTele, FitsS_cons] at h1
-      simpa using h1
-    refine ⟨hA, fun a ha => teleEq_of_prefixFits n hs hs0 fun k hk zs => ?_⟩
-    have h1 := h (k + 1) (by omega) (a :: zs)
-    have ha0 : a ∈ˢ eval M φ σ ρ A0 := hA ▸ ha
-    simp only [evalTele, FitsS_cons] at h1
-    exact ⟨fun hz => (h1.mp ⟨ha, hz⟩).2, fun hz => (h1.mpr ⟨ha0, hz⟩).2⟩
-  | _ + 1, _, .forallE _ _, .bvar _, _, h, _ | _ + 1, _, .forallE _ _, .fvar _ _, _, h, _
-  | _ + 1, _, .forallE _ _, .sort _, _, h, _ | _ + 1, _, .forallE _ _, .const _ _, _, h, _
-  | _ + 1, _, .forallE _ _, .app _ _, _, h, _ | _ + 1, _, .forallE _ _, .lam _ _, _, h, _
-  | _ + 1, _, .forallE _ _, .letE _ _ _, _, h, _ | _ + 1, _, .forallE _ _, .lit _, _, h, _
-  | _ + 1, _, .forallE _ _, .proj _ _ _, _, h, _
-  | _ + 1, _, .bvar _, _, h, _, _ | _ + 1, _, .fvar _ _, _, h, _, _
-  | _ + 1, _, .sort _, _, h, _, _ | _ + 1, _, .const _ _, _, h, _, _
-  | _ + 1, _, .app _ _, _, h, _, _ | _ + 1, _, .lam _ _, _, h, _, _
-  | _ + 1, _, .letE _ _ _, _, h, _, _ | _ + 1, _, .lit _, _, h, _, _
-  | _ + 1, _, .proj _ _ _, _, h, _, _ => by simp [ConLeche.Expr.stripPis] at h
 
 /-! ## A bound variable the term does not read -/
 

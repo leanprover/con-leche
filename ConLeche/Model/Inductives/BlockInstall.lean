@@ -455,9 +455,8 @@ theorem blockCtor_parsTeleEq (m : EnvModel V env) (hoff : OffBase env m.M)
     rw [List.getElem?_map] at hb
     obtain ⟨b', hb', rfl⟩ := Option.map_eq_some_iff.mp hb
     exact ⟨a, b', ha, hb', by rw [Nat.zero_add] at hd; exact hd⟩
-  have h1 := teleEq_of_prefixFits p₁.nP hsC hsT fun k hk zs =>
-    fitsS_evalTele_iff_of_defeq (harvestClaims mX hoffX ψ) hfC hlbC hsC hwC hfT hlbT hsT hwT hopC
-      hopT hpin k hk zs
+  have h1 := teleEq_of_defeq (harvestClaims mX hoffX ψ) hfC hlbC hsC hwC hfT hlbT hsT hwT hopC
+    hopT hpin
   have h2 := blockFormers_parsTeleEq m hoff hInd hAt isorts c hc ψ
   have h3 : teleS mX.M ψ p₁.nP (blkMem p₁ c).cvT.type = teleS m.M ψ p₁.nP (blkMem p₁ c).cvT.type :=
     (evalTele_congr_M hagX _ _ hcrT).symm

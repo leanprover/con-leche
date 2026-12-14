@@ -31,8 +31,8 @@ theorem holeOwner_chain {ctx : NestCtx} (hPP : ParentPtrs ns par)
       k.occ = (ConLeche.grpNews t.key.lvls t.key.ds (ctx.hiAt t.anc.length) t.grp).reverse
         ++ t.anc) :
     ∀ (b : Nat), 0 < b → b ≤ ns.length → ∀ i, i < (ns.getD (b - 1) default).occ.length →
-      ∃ b'', 0 < b'' ∧ b'' ≤ ns.length ∧ par b'' = holeOwner ns par b i ∧
-        holeOwner ns par b i < b'' ∧ 0 < holeOwner ns par b i ∧
+      0 < holeOwner ns par b i ∧ holeOwner ns par b i < b ∧
+      ∃ b'', 0 < b'' ∧ b'' ≤ ns.length ∧
         ns.getD (b'' - 1) default ∈ (ns.getD (holeOwner ns par b i - 1) default).kids ∧
         ¬ i < (ns.getD (holeOwner ns par b i - 1) default).anc.length ∧
         i < (ns.getD (b'' - 1) default).occ.length ∧
@@ -57,12 +57,12 @@ theorem holeOwner_chain {ctx : NestCtx} (hPP : ParentPtrs ns par)
         · exact he
         · rw [he] at hc; exact absurd hc (Nat.not_lt_zero _)
       have hi' : i < (ns.getD (par b - 1) default).occ.length := by rw [← hao]; exact hc
-      obtain ⟨b'', h1, h2, h3, h4, h5, h6, h7, h8, h9, h10⟩ :=
+      have ⟨ho, hlt, b'', h1, h2, h6, h7, h8, h9, h10⟩ :=
         ih (par b) hpb hp0 (by omega) i hi'
-      refine ⟨b'', h1, h2, h3, h4, h5, h6, h7, h8, ?_, ?_⟩
+      refine ⟨ho, Nat.lt_trans hlt hpb, b'', h1, h2, h6, h7, h8, ?_, ?_⟩
       · rw [← h9, hocc, nestHoleImg_append _ _ (by simp only [NestCtx.hiAt]; omega), hao]
       · rw [← h10, hocc, kid_occ_reverse_getD hc, hao]
     · rw [ite_eq_right hc]
-      exact ⟨b, h0, hb, rfl, hpb, hp0, hk, hc, hi, rfl, rfl⟩
+      exact ⟨hp0, hpb, b, h0, hb, hk, hc, hi, rfl, rfl⟩
 
 end ConLeche.Model

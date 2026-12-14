@@ -32,7 +32,7 @@ agreeing with the pre-block model on `env` (the "dummy pass").  The old route
 
 * **the walk's crest is the canonical crest up to annotations** (`nestCrest` puts the parameter
   variables and the holes back with their annotations only), so `eval`, `evalTele` and
-  `WellDenoted` agree on the two (`eval_erasedEqP`, `WD_erasedEqP`, `evalTele_erasedEq`);
+  `WellDenoted` agree on the two (`eval_erasedEq`, `WD_erasedEq`, `evalTele_erasedEq`);
 * **the hole frames place the walk's leaves** (`fvarsOk_holeFrame`): a parameter variable is an
   opener of member 0's telescope (`openPisAtFvars_sem`), a hole the variable `nP + t` typed by
   member `t`'s former at the parameters, and a hole value inhabits that type
@@ -62,30 +62,6 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal BlockShape MemberSha
 universe w
 
 variable {V : Type w} [SetTheory V]
-
-/-! ## Annotations are not read -/
-
-section Erased
-
-variable {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V}
-
-/-- A telescope's values ignore what erasure ignores. -/
-theorem evalTele_erasedEq :
-    ∀ (n : Nat) (a b : Expr) (ρ : Nat → V), Expr.ErasedEq a b →
-      evalTele M φ σ n ρ a = evalTele M φ σ n ρ b := by
-  intro n
-  induction n with
-  | zero => intro _ _ _ _; rfl
-  | succ n ih =>
-    intro a b ρ h
-    cases a <;> cases b <;> simp only [Expr.ErasedEq] at h <;> try rfl
-    rename_i A B A' B'
-    simp only [evalTele]
-    rw [eval_erasedEqP _ _ ρ h.1]
-    congr 1; funext x
-    exact ih B B' _ h.2
-
-end Erased
 
 /-! ## Opened telescopes, at a valuation holding the values -/
 
@@ -293,9 +269,9 @@ theorem fvarsOk_hole {T0 Tt : Expr} {nP : Nat} {fvsP : List Expr} {rest : Expr}
   rw [hty] at hr'
   obtain rfl := Option.some.inj hr'
   have hev' : eval M φ σ ρ₀ ty = eval M φ σ₀ (pushList ps ρ₀) (piBody nP Tt) := by
-    rw [← eval_erasedEqP _ _ _ hE, hev]
+    rw [← eval_erasedEq _ hE _, hev]
   have hwd' : WellDenoted M φ σ ρ₀ ty ↔ WellDenoted M φ σ₀ (pushList ps ρ₀) (piBody nP Tt) := by
-    rw [← WD_erasedEqP _ _ _ hE, hwdr]
+    rw [← WD_erasedEq _ hE _, hwdr]
   intro l hl
   simp only [Expr.fvarLeaves, List.mem_cons] at hl
   rcases hl with rfl | hl
@@ -318,33 +294,6 @@ theorem checked_graded {env : Env} (m : EnvModel V env) (hoff : OffBase env m.M)
   obtain ⟨-, -, hb, hf, stype, u, hl, hr, hst, hens⟩ := ConLeche.checkConstantVal_inv h
   obtain ⟨hwd, hm⟩ := sortRow (harvestClaims m hoff ψ) m.wf hst hens hf hb
   exact ⟨hf, hb, hr, hl, hwd, IsTy_of_mem_univ hm⟩
-
-omit [SetTheory V] in
-/-- A crest at a key of variables is bvar-closed when the stored type is. -/
-theorem looseBVarsBounded_nestCrest' {names : List Name} {us : List Level}
-    {ds holes : List Expr} {cty crest : Expr} (hb : cty.looseBVarsBounded 0 = true)
-    (hds : ∀ x ∈ ds ++ holes, ∃ i ty, x = .fvar i ty)
-    (h : ConLeche.nestCrest names us ds holes cty = some crest) :
-    crest.looseBVarsBounded 0 = true := by
-  unfold ConLeche.nestCrest at h
-  obtain ⟨A, hA, rfl⟩ := Option.map_eq_some_iff.mp h
-  unfold ConLeche.nestCanonCrest at hA
-  obtain ⟨e0, he, rfl⟩ := Option.map_eq_some_iff.mp hA
-  refine ConLeche.looseBVarsBounded_replaceFVars (fun i r hr => ?_) _ 0
-    (Expr.looseBVarsBounded_replaceApps (fun c us' r hr => ?_) _ 0
-      (ConLeche.looseBVarsBounded_instPisWith (fun x hx => ?_) hb he))
-  · unfold ConLeche.nestKeyMap at hr
-    have hmem : r ∈ ds ++ holes := by
-      split at hr
-      · exact List.mem_append_left _ (List.mem_of_getElem? hr)
-      · exact List.mem_append_right _ (List.mem_of_getElem? hr)
-    obtain ⟨i, ty, rfl⟩ := hds r hmem
-    rfl
-  · obtain ⟨m, -, -, -, rfl⟩ := ConLeche.nestCanonSub_some hr
-    rfl
-  · simp only [ConLeche.nestPhs, List.mem_map, List.mem_range] at hx
-    obtain ⟨i, -, rfl⟩ := hx
-    rfl
 
 section Crest
 
@@ -451,6 +400,68 @@ theorem walkCtx_syntax {find? : Name → Option ConstantInfo}
       · exact List.mem_append_right _ hx
       · exact List.mem_append_left _ (hlf l hl)
 
+/-- **The walk context's parameters and member holes are placed at every hole frame** (see the
+module docstring). -/
+theorem basePlaced_holeFrame (hoff : OffBase env m.M) (hag₁ : AgreeOn env m.M m₁.M)
+    (hchk : ∀ ms ∈ p.members, ConLeche.checkConstantVal (pureOps .verified) env ms.cvT = .ok ())
+    (hbody : ∀ t, t < p.k → ∃ (s : Level) (bs : List Expr),
+      (blkMem p t).cvT.type.stripPis (p.nP + (blkMem p t).nIdx) = some (bs, .sort s) ∧
+      ∀ ψ : Name → Nat, s.eval ψ = p.resSort.eval ψ)
+    (hparsFit : ∀ t, t < p.k → ∀ (ψ : Name → Nat) (ps : List V),
+      FitsS ((BlockData.ofRun m.M p isorts).pars t ψ) ps ↔
+        FitsS ((BlockData.ofRun m.M p isorts).params ψ) ps)
+    (hk0 : 0 < p.k) {find? : Name → Option ConstantInfo} {fvsP holes : List Expr} {rest : Expr}
+    (hop0 : openPisAtFvars p.nP (blkMem p 0).cvT.type 0 = some (fvsP, rest))
+    (hholes : ConLeche.nestHoles (p.nestCtx fvsP find?) = some holes)
+    (ψ : Name → Nat) {ps : List V}
+    (hps : FitsS ((BlockData.ofRun m.M p isorts).params ψ) ps) {X : Nat → V}
+    (hX : InTupleSpace ((BlockData.ofRun m.M p isorts).w ψ) (BlockData.ofRun m.M p isorts).k
+      ((BlockData.ofRun m.M p isorts).toLfp.idx ψ ps) X) :
+    ∀ x ∈ fvsP ++ holes, FvarsOk m₁.M ψ (blockFrame p.nP p.k ps
+      ((BlockData.ofRun m.M p isorts).toLfp.holes ψ ps X) []) x := by
+  have hgr := fun ms (hms : ms ∈ p.members) => checked_graded m hoff (hchk ms hms)
+  have fit (i : Nat) (hi : i < p.k) :
+      (blkMem p i).cvT.type.hasFvar = false ∧
+      (blkMem p i).cvT.type.looseBVarsBounded 0 = true ∧
+      ((blkMem p i).cvT.type.stripPis p.nP).isSome = true ∧
+      WellDenoted m₁.M ψ σ₀ ρ₀ (blkMem p i).cvT.type ∧
+      FitsS (evalTele m₁.M ψ σ₀ p.nP ρ₀ (blkMem p i).cvT.type) ps := by
+    have ⟨hf, hb, hr, _, hw⟩ := hgr _ (blkMem_mem hi) ψ
+    refine ⟨hf, hb, ?_, (WD_congr_M hag₁ _ hr).mp hw.1, ?_⟩
+    · have ⟨_, _, hst, _⟩ := hbody i hi
+      exact (stripPis_add_isSome p.nP (blkMem p i).nIdx
+        (show ((blkMem p i).cvT.type.stripPis (p.nP + (blkMem p i).nIdx)).isSome = true by
+          rw [hst]; rfl)).1
+    · rw [← evalTele_congr_M hag₁ _ _ hr]
+      exact (hparsFit i hi ψ ps).mpr hps
+  -- member 0
+  have ⟨hf0, hbb0, hs0, hwd0₁, hfit0⟩ := fit 0 hk0
+  -- the frames
+  have hσp : ∀ l, l < p.nP → blockFrame p.nP p.k ps
+      ((BlockData.ofRun m.M p isorts).toLfp.holes ψ ps X) [] l = ps.getD l empty := by
+    intro l hl; unfold blockFrame; simp [hl]
+  obtain ⟨hPar, -⟩ := open_at_fit hop0 hf0 hbb0 hs0 hwd0₁ hfit0 hσp
+  intro x hx
+  rcases List.mem_append.mp hx with hx | hx
+  · exact hPar x hx
+  obtain ⟨i, cv, ty', hcvi, hty, rfl⟩ := ConLeche.nestHoles_mem hholes x hx
+  have hcvi' : (p.members.map (·.cvT))[i]? = some cv := hcvi
+  rw [List.getElem?_map] at hcvi'
+  obtain ⟨ms, hmsi, rfl⟩ := Option.map_eq_some_iff.mp hcvi'
+  have hi : i < p.k := (List.getElem?_eq_some_iff.mp hmsi).1
+  have hbi : blkMem p i = ms := blkMem_of_getElem? hmsi
+  subst ms
+  have ⟨hft, hbt, hst, hwdt₁, hfitt⟩ := fit i hi
+  have hTy := holeTy_eval m m₁ isorts hag₁ hbody (fun t ht => by
+    exact (hgr _ (blkMem_mem ht) ψ).2.2.1) hi ψ ps
+  refine fvarsOk_hole hop0 hf0 hbb0 hs0 hwd0₁ hfit0 hσp hft hbt hst hwdt₁ hfitt hty ?_ ⟨?_, ?_⟩
+  · rw [show (p.nestCtx fvsP find?).nP = p.nP from rfl, hTy,
+      blockFrame_hole (by omega) (by omega), Nat.add_sub_cancel_left,
+      LfpDatum.holes_getD hi]
+    exact LfpDatum.holeVal_mem (Nat.le_refl _) hX.toU hi
+  · exact WD_piBody_of_fit p.nP hst hwdt₁ hfitt
+  · rw [hTy]; exact IsTy_piTele _ fun _ _ => IsTy_univ _
+
 /-- **The walk's crest is framed and is a graded type at every hole frame** (see the module
 docstring): the input `hP` of the accessibility walk (`memberCtorD_teleAccF`), at the crest
 of a closed constructor type the positivity stage typed at the holes' context
@@ -479,91 +490,27 @@ theorem crest_frameDom (hoff : OffBase env m.M) (hag₁ : AgreeOn env m.M m₁.M
   have hcv0 : p.formers.head? = some (blkMem p 0).cvT := by
     rw [List.head?_eq_getElem?]
     simp only [BlockShape.formers, List.getElem?_map, blkMem_getElem? hk0, Option.map_some]
-  generalize (blkMem p 0).cvT = cvTa0 at hop0 hcv0
   have hk : p.memberNames.length = p.k := by simp [BlockShape.memberNames, BlockShape.k]
   have hgr := fun ms (hms : ms ∈ p.members) => checked_graded m hoff (hchk ms hms)
   have hcl : ∀ ms ∈ p.members, ms.cvT.type.hasFvar = false ∧
       ms.cvT.type.looseBVarsBounded 0 = true := fun ms hms =>
     ⟨(hgr ms hms ψ).1, (hgr ms hms ψ).2.1⟩
   obtain ⟨hlenH, hvar, hbnd, hlf⟩ := walkCtx_syntax hcl hcv0 hop0 hholes
-  -- member 0
-  obtain ⟨ms0, hms0⟩ : ∃ ms0, p.members.head? = some ms0 := by
-    cases h : p.members with
-    | nil => simp [BlockShape.formers, h] at hcv0
-    | cons a _ => exact ⟨a, rfl⟩
-  have hcv0' : ms0.cvT = cvTa0 := by
-    simp [BlockShape.formers, hms0] at hcv0; exact hcv0
-  subst hcv0'
-  have hb0 : blkMem p 0 = ms0 := blkMem_of_getElem? (by rwa [List.head?_eq_getElem?] at hms0)
-  have hms0m : ms0 ∈ p.members := List.mem_of_mem_head? hms0
-  obtain ⟨hf0, hbb0, hr0, -, hwd0⟩ := hgr ms0 hms0m ψ
-  have hs0 : (ms0.cvT.type.stripPis p.nP).isSome = true := by
-    obtain ⟨_, _, hst, -⟩ := hbody 0 hk0
-    have : ((blkMem p 0).cvT.type.stripPis (p.nP + (blkMem p 0).nIdx)).isSome = true := by
-      rw [hst]; rfl
-    rw [hb0] at this
-    exact (stripPis_add_isSome _ _ this).1
-  have hfit0 : FitsS (evalTele m₁.M ψ σ₀ p.nP ρ₀ ms0.cvT.type) ps := by
-    rw [← evalTele_congr_M hag₁ _ _ hr0]
-    have : (BlockData.ofRun m.M p isorts).params ψ =
-        evalTele m.M ψ σ₀ p.nP ρ₀ ms0.cvT.type := by
-      show teleS m.M ψ p.nP (blkMem p 0).cvT.type = _
-      rw [hb0]
-    rw [← this]; exact hps
-  have hwd0₁ : WellDenoted m₁.M ψ σ₀ ρ₀ ms0.cvT.type := (WD_congr_M hag₁ _ hr0).mp hwd0.1
   -- the frame
   have hfr : Frame (p.nP + p.k) crest := by
     refine ⟨ConLeche.WScoped_nestCrest hcf (by simp [hk, hlenH])
         (fun x hx => (hvar x hx).1) hcrest,
-      looseBVarsBounded_nestCrest' hcb (fun x hx => (hvar x hx).2) hcrest, fun l hl => ?_⟩
+      AccSyn.looseBVarsBounded_nestCrest hcb (fun x hx => ?_) hcrest, fun l hl => ?_⟩
+    · obtain ⟨_, _, rfl⟩ := (hvar x hx).2
+      rfl
     obtain ⟨a, ha, hla⟩ := ConLeche.fvarLeaves_nestCrest hcf
       (by simp [hk, hlenH]) hcrest l hl
     simpa [Expr.fvarTypeD] using hbnd _ (hlf a ha l hla)
   refine ⟨hfr, ?_⟩
   -- the frames
   rintro σ ⟨X, hX, rfl⟩
-  have hσp : ∀ l, l < p.nP → blockFrame p.nP p.k ps
-      ((BlockData.ofRun m.M p isorts).toLfp.holes ψ ps X) [] l = ps.getD l empty := by
-    intro l hl; unfold blockFrame; simp [hl]
-  obtain ⟨hPar, -⟩ := open_at_fit hop0 hf0 hbb0 hs0 hwd0₁ hfit0 hσp
-  have hplace : ∀ x ∈ fvsP ++ holes, FvarsOk m₁.M ψ (blockFrame p.nP p.k ps
-      ((BlockData.ofRun m.M p isorts).toLfp.holes ψ ps X) []) x := by
-    intro x hx
-    rcases List.mem_append.mp hx with hx | hx
-    · exact hPar x hx
-    obtain ⟨i, cv, ty', hcvi, hty, rfl⟩ := ConLeche.nestHoles_mem hholes x hx
-    have hcvi' : (p.members.map (·.cvT))[i]? = some cv := hcvi
-    rw [List.getElem?_map] at hcvi'
-    obtain ⟨ms, hmsi, rfl⟩ := Option.map_eq_some_iff.mp hcvi'
-    have hi : i < p.k := (List.getElem?_eq_some_iff.mp hmsi).1
-    have hbi : blkMem p i = ms := blkMem_of_getElem? hmsi
-    have hmsm : ms ∈ p.members := List.mem_of_getElem? hmsi
-    obtain ⟨hft, hbt, hrt, -, hwdt⟩ := hgr ms hmsm ψ
-    have hst : (ms.cvT.type.stripPis p.nP).isSome = true := by
-      obtain ⟨_, _, hst, -⟩ := hbody i hi
-      have : ((blkMem p i).cvT.type.stripPis (p.nP + (blkMem p i).nIdx)).isSome = true := by
-        rw [hst]; rfl
-      rw [hbi] at this
-      exact (stripPis_add_isSome _ _ this).1
-    have hfitt : FitsS (evalTele m₁.M ψ σ₀ p.nP ρ₀ ms.cvT.type) ps := by
-      rw [← evalTele_congr_M hag₁ _ _ hrt]
-      have h := (hparsFit i hi ψ ps).mpr hps
-      have : (BlockData.ofRun m.M p isorts).pars i ψ =
-          evalTele m.M ψ σ₀ p.nP ρ₀ ms.cvT.type := by
-        show teleS m.M ψ p.nP (blkMem p i).cvT.type = _
-        rw [hbi]
-      rwa [this] at h
-    have hwdt₁ : WellDenoted m₁.M ψ σ₀ ρ₀ ms.cvT.type := (WD_congr_M hag₁ _ hrt).mp hwdt.1
-    have hTy := holeTy_eval m m₁ isorts hag₁ hbody (fun t ht => by
-      exact (hgr _ (blkMem_mem ht) ψ).2.2.1) hi ψ ps
-    rw [hbi] at hTy
-    refine fvarsOk_hole hop0 hf0 hbb0 hs0 hwd0₁ hfit0 hσp hft hbt hst hwdt₁ hfitt hty ?_ ⟨?_, ?_⟩
-    · rw [show (p.nestCtx fvsP env₁.find?).nP = p.nP from rfl, hTy,
-        blockFrame_hole (by omega) (by omega), Nat.add_sub_cancel_left,
-        LfpDatum.holes_getD hi]
-      exact LfpDatum.holeVal_mem (Nat.le_refl _) hX.toU hi
-    · exact WD_piBody_of_fit p.nP hst hwdt₁ hfitt
-    · rw [hTy]; exact IsTy_piTele _ fun _ _ => IsTy_univ _
+  have hplace := basePlaced_holeFrame m m₁ isorts hoff hag₁ hchk hbody hparsFit hk0
+    hop0 hholes ψ hps hX
   have hσc : FvarsOk m₁.M ψ (blockFrame p.nP p.k ps
       ((BlockData.ofRun m.M p isorts).toLfp.holes ψ ps X) []) crest := by
     intro l hl
@@ -898,33 +845,6 @@ theorem fitsS_of_appList_lamTele : ∀ {n : Nat} (T : TeleS V n) (g : List V →
 
 /-! ## The result indices -/
 
-omit [SetTheory V] in
-theorem piBody_erasedEq : ∀ (n : Nat) {a b : Expr}, Expr.ErasedEq a b →
-    Expr.ErasedEq (piBody n a) (piBody n b)
-  | 0, _, _, h => h
-  | n + 1, a, b, h => by
-    cases a <;> cases b <;> simp only [Expr.ErasedEq] at h <;> first
-      | exact piBody_erasedEq n h.2
-      | exact h
-      | simp [piBody, Expr.ErasedEq] at h ⊢ <;> exact h
-
-/-- Erasure-equal spines have arguments of equal values. -/
-theorem args_eval_erasedEq {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V}
-    {ρ : Nat → V} {a b : Expr} (h : Expr.ErasedEq a b) :
-    a.getAppArgs.map (eval M φ σ ρ) = b.getAppArgs.map (eval M φ σ ρ) := by
-  obtain ⟨-, hl, hx⟩ := erasedEq_getApp _ _ h
-  refine List.ext_getElem? fun i => ?_
-  rw [List.getElem?_map, List.getElem?_map]
-  cases ha : a.getAppArgs[i]? with
-  | none =>
-    rw [List.getElem?_eq_none (by rw [← hl]; exact (List.getElem?_eq_none_iff.mp ha))]
-  | some x =>
-    obtain ⟨y, hy⟩ : ∃ y, b.getAppArgs[i]? = some y :=
-      ⟨_, List.getElem?_eq_getElem (by rw [← hl]; exact (List.getElem?_eq_some_iff.mp ha).1)⟩
-    rw [hy]
-    simp only [Option.map_some, Option.some.injEq]
-    exact eval_erasedEqP _ _ ρ (hx i x y ha hy)
-
 section ResIdx
 
 variable {env env₁ : Env} {m : EnvModel V env} {m₁ : EnvModel V env₁}
@@ -1252,68 +1172,6 @@ section FieldsOk
 
 variable {M : Name → List Nat → V} {φ : Name → Nat}
 
-/-- **The frames of the walk under its first `i` fields**: the input frames, extended by each
-opened domain in turn (the frames `OutTele` reads its `i`-th output at). -/
-@[expose] def chainS (M : Name → List Nat → V) (φ : Name → Nat) :
-    Expr → Nat → ((Nat → V) → Prop) → Nat → (Nat → V) → Prop
-  | _, _, P, 0 => P
-  | .forallE A B, d, P, i + 1 =>
-    chainS M φ (B.instantiate1 (.fvar d A)) (d + 1) (underDom P d (evalF M φ A)) i
-  | _, _, P, _ + 1 => P
-
-/-- **`OutTele`, field by field**: the `i`-th output is closed, scoped at its level, and reads
-as the `i`-th opened domain at the frames under the first `i` fields. -/
-theorem outTele_flat {ctx : NestCtx} {prog : List ConLeche.NestHole} :
-    ∀ (ks : List NestFieldKind) (nds : List Expr) (e : Expr) (d : Nat) (P : (Nat → V) → Prop),
-      OutTele M φ ctx prog ks nds d P e →
-      ∀ i nd, nds[i]? = some nd → nd.looseBVarsBounded 0 = true ∧ Expr.WScoped (d + i) nd ∧
-        ∀ σ, chainS M φ e d P i σ → evalF M φ nd σ = evalF M φ (openDomE e d i) σ
-  | [], [], _, _, _, _, i, nd, h => by simp at h
-  | k :: ks, nd₀ :: nds, .forallE A B, d, P, h, i, nd, hnd => by
-    obtain ⟨⟨hb, hw, -, hev⟩, hrest⟩ := h
-    cases i with
-    | zero =>
-      simp only [List.getElem?_cons_zero, Option.some.injEq] at hnd
-      subst hnd
-      exact ⟨hb, by simpa using hw, fun σ hσ => hev σ hσ⟩
-    | succ i =>
-      obtain ⟨h1, h2, h3⟩ := outTele_flat ks nds _ (d + 1) _ hrest i nd (by simpa using hnd)
-      exact ⟨h1, by rw [show d + (i + 1) = d + 1 + i by omega]; exact h2, fun σ hσ => h3 σ hσ⟩
-  | [], _ :: _, _, _, _, h, _, _, _ | _ :: _, [], _, _, _, h, _, _, _ => by
-    cases ‹Expr› <;> exact h.elim
-  | _ :: _, _ :: _, .bvar _, _, _, h, _, _, _ | _ :: _, _ :: _, .fvar _ _, _, _, h, _, _, _
-  | _ :: _, _ :: _, .sort _, _, _, h, _, _, _ | _ :: _, _ :: _, .const _ _, _, _, h, _, _, _
-  | _ :: _, _ :: _, .app _ _, _, _, h, _, _, _ | _ :: _, _ :: _, .lam _ _, _, _, h, _, _, _
-  | _ :: _, _ :: _, .letE _ _ _, _, _, h, _, _, _ | _ :: _, _ :: _, .lit _, _, _, h, _, _, _
-  | _ :: _, _ :: _, .proj _ _ _, _, _, h, _, _, _ => h.elim
-
-/-- **A constructor frame holding a fit of the opened domains lies under the fields.** -/
-theorem chainS_blockFrame {nP k : Nat} {ps hs : List V} :
-    ∀ (xs : List V) (n : Nat) (e : Expr) (pre : List V) (P : (Nat → V) → Prop),
-      P (blockFrame nP k ps hs pre) → xs.length ≤ n → (e.stripPis n).isSome = true →
-      (∀ i, i < xs.length → xs.getD i empty ∈ˢ
-        evalF M φ (openDomE e (nP + k + pre.length) i) (blockFrame nP k ps hs (pre ++ xs.take i))) →
-      chainS M φ e (nP + k + pre.length) P xs.length (blockFrame nP k ps hs (pre ++ xs))
-  | [], _, _, pre, P, hP, _, _, _ => by simpa [chainS] using hP
-  | x :: xs, n, e, pre, P, hP, hl, hst, hfit => by
-    obtain ⟨n', rfl⟩ : ∃ n', n = n' + 1 := ⟨n - 1, by simp at hl; omega⟩
-    match e, hst with
-    | .forallE A B, hst =>
-      simp only [Expr.stripPis, Option.isSome_map] at hst
-      have hx : x ∈ˢ evalF M φ A (blockFrame nP k ps hs pre) := by
-        simpa [openDomE] using hfit 0 (by simp)
-      have hP' : underDom P (nP + k + pre.length) (evalF M φ A)
-          (blockFrame nP k ps hs (pre ++ [x])) :=
-        ⟨_, x, (blockFrame_snoc nP k ps hs pre x).symm, hP, hx⟩
-      have := chainS_blockFrame xs n' (B.instantiate1 (.fvar (nP + k + pre.length) A))
-        (pre ++ [x]) _ hP' (by simp at hl; omega) (Expr.stripPis_instantiate1_isSome n' 0 hst)
-        (fun i hi => by
-          have := hfit (i + 1) (by simp; omega)
-          simp only [openDomE, List.take_succ_cons, List.getD_cons_succ] at this
-          simpa [Nat.add_assoc] using this)
-      simp only [List.length_cons, chainS]
-      simpa [Nat.add_assoc] using this
-
 /-- A flat telescope whose domains lie in a universe along every fit is small there. -/
 theorem teleIn_teleOfDom {w : Nat} {D : Nat → List V → List V → V} {hs : List V} :
     ∀ (n l : Nat) (pre : List V),
@@ -1362,7 +1220,7 @@ theorem fieldsTeleIn_of_walk {env₁ : Env} (m₁ : EnvModel V env₁) (hoff₁ 
     (hisP : (Level.isEquiv s .zero) = false) :
     TeleIn (s.eval ψ) (teleOfDom (fun l pre hs => evalF m₁.M ψ (openDomE C (nP + k) l)
       (blockFrame nP k ps hs pre)) hs 0 nF []) := by
-  have hflat := outTele_flat (M := m₁.M) (φ := ψ) ks nds C (nP + k) P hout
+  have hflat := OutTele.get hout
   -- the normal form's opened domains are the outputs, up to annotations
   obtain ⟨xs', rest', hop', -, hdomE⟩ := open_of_erasedEq_closeTelescope nds (nP + k) cur tyN
     (fun nd hnd => by
@@ -1462,9 +1320,9 @@ theorem fieldsTeleIn_of_walk {env₁ : Env} (m₁ : EnvModel V env₁) (hoff₁ 
       have := chainS_blockFrame (M := m₁.M) (φ := ψ) xs nF C [] P hP0 (by omega) hstC
         (fun i hi => by simpa using hfit i hi)
       simpa [hxl] using this
-    have hev := (hflat l nd hnd).2.2 _ hchain
+    have hev := (hflat l nd hnd).2.2.2 _ hchain
     refine ⟨D, hfv, hwD, hσD, ⟨hwdD, IsTy_of_mem_univ hmD'⟩, hmD', ?_⟩
-    rw [show eval m₁.M ψ (fr xs) ρ₀ D = eval m₁.M ψ (fr xs) ρ₀ nd from eval_erasedEqP _ _ _ hE]
+    rw [show eval m₁.M ψ (fr xs) ρ₀ D = eval m₁.M ψ (fr xs) ρ₀ nd from eval_erasedEq _ hE _]
     exact hev
   refine teleIn_teleOfDom nF 0 [] fun xs hl hfit => ?_
   obtain ⟨D, -, -, -, -, hm, hev⟩ := key xs.length hl xs rfl (fun i hi => by

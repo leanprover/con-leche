@@ -38,7 +38,7 @@ typing (`GenClsCall`, `genCallTy`) and the rule frame's grading rows (`GenClsFra
 
 namespace ConLeche.Model
 open ConLeche.Sem ConLeche.SetModel SetTheory
-open ConLeche.SetTheory (GraphRecKit tagged unionSet mem_unionSet tagged_mem_unionSet)
+open ConLeche.SetTheory (InTup)
 open ConLeche.SetTheory.Tower (TeleS FitsS FitsS_append)
 open ConLeche (Env Expr Name Level ConstantInfo ConstantVal TargetMajor ClassGen ClassRead
   ClassGenScoped classGenRecTy ρ₀ σ₀)
@@ -307,7 +307,7 @@ constructors' model `m`:
   `GenClsMinor`);
 * `minor`, `lic`, `ind` — `good_of`'s minor, large-elimination and induction rows at every
   fitting prefix. -/
-structure GenSplitHyps {env : Env} (m : EnvModel V env) (g : ClassGen) (rd : ClassRead)
+structure GenTyping {env : Env} (m : EnvModel V env) (g : ClassGen) (rd : ClassRead)
     (K : Nat) (tys : Nat → Expr) (ψ : Name → Nat) (C : TgtCls V)
     (G : GenFam V m.M K (genNT g rd)) : Prop where
   hg : ClassGenScoped g
@@ -325,6 +325,10 @@ structure GenSplitHyps {env : Env} (m : EnvModel V env) (g : ClassGen) (rd : Cla
       (q.is bs).length = (genCi g rd q.t).nIdx ∧
       SpineOk (xs.getD (genMotPos g (genClsOf rd q.t)) empty) (q.is bs ++ [q.x bs]) ∧
       appList (xs.getD (genMotPos g (genClsOf rd q.t)) empty) (q.is bs ++ [q.x bs]) ≠ pt
+
+structure GenSplitHyps {env : Env} (m : EnvModel V env) (g : ClassGen) (rd : ClassRead)
+    (K : Nat) (tys : Nat → Expr) (ψ : Name → Nat) (C : TgtCls V)
+    (G : GenFam V m.M K (genNT g rd)) : Prop extends GenTyping m g rd K tys ψ C G where
   minor : ∀ xs : List V, FitsS (openTele m.M ψ ρ₀ σ₀ 0 g.pre) xs →
     ∀ c, c < K → ∀ j, j < C.nCt c → ∀ (i : V) (fs : List V),
       i ∈ˢ C.Is xs c → C.fit xs c i j fs →
@@ -373,20 +377,18 @@ theorem genFam_hmot (H : GenSplitHyps m g rd K tys ψ C (genFamOf m.M g rd K tys
   rw [appList_append]
   exact app_mem_piV h1 hx
 
-/-- **`good_of`'s call row** at a fitting prefix: every `ih` call is a major of its callee's
-class (the call's motive application spine-ok: its indices fit the motive's index binders and
-the applied field lies in the major domain, which is graded, so the class is live there). -/
-theorem genFam_hcall (H : GenSplitHyps m g rd K tys ψ C (genFamOf m.M g rd K tys ψ C hC))
-    {xs : List V} (hxs : FitsS (openTele m.M ψ ρ₀ σ₀ 0 g.pre) xs) :
-    ∀ c, c < K → ∀ j, j < C.nCt c → ∀ (i : V) (fs : List V),
-      i ∈ˢ C.Is xs c → C.fit xs c i j fs →
-      ∀ q ∈ (genFamOf m.M g rd K tys ψ C hC).ihd xs c j fs, q.t < K ∧
-        ∀ bs, FitsS q.tele bs → tagged q.t (C.tupOf q.t (q.is bs)) (q.x bs) ∈ˢ
-          unionSet K (C.Is xs) (C.Cr xs) := by
-  intro c hc j hj i fs hi hf q hq
-  obtain ⟨ht, hcall⟩ := H.callTy xs hxs c hc j hj i fs hi hf q hq
-  refine ⟨ht, fun bs hbs => ?_⟩
-  obtain ⟨hisl, hsp, hne⟩ := hcall bs hbs
+/-- **Every `ih` call lands at a live class**, its indices fitting the callee's index telescope
+(`genFam_hcall`'s chain, from the call typing alone). -/
+theorem genFam_callLive (H : GenTyping m g rd K tys ψ C (genFamOf m.M g rd K tys ψ C hC))
+    {xs : List V} (hxs : FitsS (openTele m.M ψ ρ₀ σ₀ 0 g.pre) xs) {q : GenIh V}
+    (ht : q.t < K) {bs : List V}
+    (hcall : (q.is bs).length = (genCi g rd q.t).nIdx ∧
+      SpineOk (xs.getD (genMotPos g (genClsOf rd q.t)) empty) (q.is bs ++ [q.x bs]) ∧
+      appList (xs.getD (genMotPos g (genClsOf rd q.t)) empty) (q.is bs ++ [q.x bs]) ≠ pt) :
+    C.Live xs q.t ∧ FitsS (C.ids xs q.t) (q.is bs) ∧
+    q.x bs ∈ˢ appList (m.M ((C.D q.t).member (C.m q.t)) ((C.D q.t).lps.map (C.ψ q.t)))
+      (C.ps q.t xs ++ q.is bs) := by
+  have ⟨hisl, hsp, hne⟩ := hcall
   have hxl : xs.length = g.pre.length := FitsS.length_eq (T := openTele m.M ψ ρ₀ σ₀ 0 g.pre) hxs
   obtain ⟨ty, hty⟩ := genTyD (rd := rd) H.hg (H.htys q.t ht)
   obtain ⟨T, hT, hpre⟩ := H.motTy q.t ht
@@ -398,8 +400,24 @@ theorem genFam_hcall (H : GenSplitHyps m g rd K tys ψ C (genFamOf m.M g rd K ty
     hty' hsp'
   simp only [genCi] at heq
   rw [heq] at hmaj
+  exact ⟨hl, hids, hmaj⟩
+
+/-- **`good_of`'s call row** at a fitting prefix: every `ih` call is a major of its callee's
+class (the call's motive application spine-ok: its indices fit the motive's index binders and
+the applied field lies in the major domain, which is graded, so the class is live there). -/
+theorem genFam_hcall (H : GenSplitHyps m g rd K tys ψ C (genFamOf m.M g rd K tys ψ C hC))
+    {xs : List V} (hxs : FitsS (openTele m.M ψ ρ₀ σ₀ 0 g.pre) xs) :
+    ∀ c, c < K → ∀ j, j < C.nCt c → ∀ (i : V) (fs : List V),
+      i ∈ˢ C.Is xs c → C.fit xs c i j fs →
+      ∀ q ∈ (genFamOf m.M g rd K tys ψ C hC).ihd xs c j fs, q.t < K ∧
+        ∀ bs, FitsS q.tele bs →
+          InTup K (C.Is xs) (C.Cr xs) (q.t, C.tupOf q.t (q.is bs), q.x bs) := by
+  intro c hc j hj i fs hi hf q hq
+  obtain ⟨ht, hcall⟩ := H.callTy xs hxs c hc j hj i fs hi hf q hq
+  refine ⟨ht, fun bs hbs => ?_⟩
+  have ⟨hl, hids, hmaj⟩ := genFam_callLive H.toGenTyping hxs ht (hcall bs hbs)
   obtain ⟨hI, hX⟩ := TgtCls.split_of_former hC ht hl hids hmaj
-  exact tagged_mem_unionSet ht hI hX
+  exact ⟨ht, hI, hX⟩
 
 /-- **`Good` at every fitting prefix**, from the rows. -/
 theorem genFam_good (H : GenSplitHyps m g rd K tys ψ C (genFamOf m.M g rd K tys ψ C hC))

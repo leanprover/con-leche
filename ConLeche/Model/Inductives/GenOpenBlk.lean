@@ -2,6 +2,7 @@ module
 
 public import ConLeche.Model.Inductives.BlockStep
 public import ConLeche.Model.Inductives.GenRuleRowsRun
+public import ConLeche.Model.Inductives.TargetClass
 import ConLeche.Model.Inductives.GenRecPreRun
 import ConLeche.Verify.Inductives.GenNodeFacts
 

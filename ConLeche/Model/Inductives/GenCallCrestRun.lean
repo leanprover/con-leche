@@ -50,7 +50,7 @@ theorem genIhdS_x {M : Name → List Nat → V} {φ : Name → Nat} {g : ClassGe
   obtain ⟨ty, hfv⟩ := ConLeche.openPisAtFvars_index _ _ _ hop r.1 (fvs.getD r.1 default)
     (by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega)]; rfl)
   intro as has
-  simp only [hop, Option.map_some, Option.getD_some] at has ⊢
+  simp only [genRecField, GenRecField.read, genW, genFvs, hop, Option.map_some, Option.getD_some] at has ⊢
   generalize hP : g.ihParts r.2.1 r.2.2
     (((ConLeche.targetPiDomsWith fvs (genCtorAt g rd c j).tyN).getD []).getD r.1 default)
     (g.pre.length + (genCtorAt g rd c j).nF) = P

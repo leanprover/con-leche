@@ -43,8 +43,7 @@ theorem RecEtaTele.done_sound {d : Nat} {f T e te : Expr}
   refine ⟨hfe, fun l hl => Or.inl (hsube l hl), fun σ hσf hσT hwf hokT hm => ?_⟩
   have hσe : FvarsOk M φ σ e := hσf.of_subset hsube
   obtain ⟨hwe, hokte, hme⟩ := hZ σ hσe
-  have heq : eval M φ σ ρ₀ te = eval M φ σ ρ₀ T :=
-    hd hfte hfT σ (hσe.of_subset hsubte) hσT hokte.1 hokT.1 hokte.2.ne_pt hokT.2.ne_pt
+  have heq := hd.types hfte hfT (hσe.of_subset hsubte) hσT hokte hokT
   exact ⟨hwe, IsTy.eq_of_ne_pt hokT.2 (heq ▸ hme) hm fun _ hnf => (hY σ hσf hwf hnf).2.symm⟩
 
 /-- One binder: the abstraction of the opened expansion, which at every value of the variable

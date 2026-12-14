@@ -17,7 +17,7 @@ public section
 /-!
 # The derived nodes' resolution invariant (task NOTERM, Gen bulk X7)
 
-What the derived nodes' walked-field reading (`GenWalkDer`, `GenNodeLandDer.lean`) needs of
+What the derived nodes' walked-field reading (`GenWalkDerRun.lean`) needs of
 resolution, the analogue at a derived node of the root's (`rootCrest_res`, `posD_teleOut`,
 `GenWalkSynRun.lean`): at the walk's environment `env₁`,
 
@@ -71,9 +71,8 @@ theorem frameKey_res (hS : StoredFacts env₁) (hfind : ∀ n, ctx.find? n = env
   obtain ⟨⟨nI, hnI⟩, hkty⟩ := hinst _ (ConLeche.headD_mem_of_ne_nil hne)
   obtain ⟨cvC, caps, tyC, hf, -, -⟩ := ConLeche.nestInstType_inv hnI
   obtain ⟨_, -, hsp⟩ := familyKeyCheck_inv hf hkty
-  have hdsR : ∀ a ∈ ds, Res env₁ a := fun a ha => by
-    obtain ⟨ta, hta⟩ := CertsF.infer (checkSpineAt_certs hsp) a ha
-    exact res_of_rnf (Infer.rnf hta rfl) fun l hl =>
+  have hdsR : ∀ a ∈ ds, Res env₁ a := fun a ha =>
+    CertsF.res (checkSpineAt_certs hsp) a ha fun l hl =>
       (stackLeaf_good hS (funext hfind) hbase hst l (hleaf a ha l hl)).1
   refine ⟨hdsR, fun q hq => ?_⟩
   obtain ⟨⟨nI', hnI'⟩, -⟩ := hinst q hq
@@ -117,46 +116,13 @@ theorem frameCrest_res (hS : StoredFacts env₁) (hfind : ∀ n, ctx.find? n = e
     obtain ⟨q, hq, rfl⟩ := hy
     exact res_fvar.mpr (hgrp q (List.mem_of_getElem? hq))
 
-/-- **The walk keeps resolution** (see the module docstring), the walk's whnf keeping it. -/
-theorem posD_res {ops : CheckerOps CheckM} {env : Env}
-    (hwr : ∀ d e w, ops.whnf env d e = .ok w → Res env e → Res env w) :
-    ∀ {J : PosJ} {ts : List PosTree}, PosD ops env ctx J ts → match J with
-      | .field _ _ _ e _ nd => Res env e → Res env nd
-      | .tele _ _ _ _ cur _ nds res => Res env cur → Res env res ∧ ∀ nd ∈ nds, Res env nd
-      | _ => True := by
-  intro J ts h
-  induction h with
-  | @const prog dep kb e w hw hocc =>
-    intro he
-    split
-    · exact hwr _ _ _ hw he
-    · exact he
-  | @pi prog dep kb e a b k nb ts hw hocc ha hb ihb =>
-    intro he
-    obtain ⟨haR, hbR⟩ := res_forall.mp (hwr _ _ _ hw he)
-    exact res_forall.mpr ⟨haR, res_abstract1 dep nb 0 (ihb (res_open haR hbR))⟩
-  | @hole prog dep kb e w i ty hw => exact hwr _ _ _ hw
-  | @frameHole prog dep kb e w i ty h hw => exact hwr _ _ _ hw
-  | @contNew prog dep kb e w n us L nPc nI cty grp ts hw => exact hwr _ _ _ hw
-  | @contHit prog dep kb e w n us L nPc nI cty grp ts hw => exact hwr _ _ _ hw
-  | teleNil => exact fun h => ⟨h, fun _ hx => nomatch hx⟩
-  | @teleCons prog base nF j a b k nd ks nds res ts ts' ha hb' iha ihb =>
-    intro hc
-    obtain ⟨haR, hbR⟩ := res_forall.mp hc
-    obtain ⟨hres, hnds⟩ := ihb (res_open haR hbR)
-    refine ⟨hres, fun x hx => ?_⟩
-    rcases List.mem_cons.mp hx with rfl | hx
-    · exact iha haR
-    · exact hnds x hx
-  | _ => trivial
-
 /-- **A walked field's domains and indices** (the pieces `walkPieces_readL` reads): a resolving
 normal form closing a telescope over a leaf has its domains and the leaf's arguments resolving
 with their annotations forgotten. -/
 theorem walkedPieces_rnf {env : Env} {bs : List Expr} {d : Nat} {w : Expr}
     (h : RNF env (closeTelescope bs d w)) :
     (∀ x ∈ bs, RNF env x) ∧ ∀ x ∈ w.getAppArgs, RNF env x := by
-  obtain ⟨hbs, hw⟩ := RNF.closeTelescope bs d w h
+  have ⟨hbs, hw⟩ := (RNF.closeTelescope bs d w).mp h
   exact ⟨hbs, ((RNF.mkAppN _ _).mp (by rw [Expr.mkAppN_getApp]; exact hw)).2⟩
 
 /-- **Every walked field at a walk node's frame resolves** (see the module docstring): at every

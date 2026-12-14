@@ -46,34 +46,6 @@ universe w
 
 variable {V : Type w} [SetTheory V]
 
-/-! ## The Gen lane's open rows -/
-
-/-- **The Gen lane's open rows of the generated stage, at a run's class data**: the rows of
-`GenStageInputs` (`GenOpenRows`) and the three rows
-of the block install's records (`GenBlockRecords`) the block step does not prove: an outside
-class's width, a large `Prop` block's fields, the class data's `Prop` fields. -/
-structure GenBlockOpen {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : ConLeche.NestState}
-    {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
-    (mC : EnvModel V envC) (DB : LfpDatum V) (Dc : Nat → LfpDatum V) (mc : Nat → Nat)
-    (cvc : Nat → ConstantVal)
-    (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length) : Prop where
-  rows : GenOpenRows R mC DB Dc mc cvc hC
-  wOut : ∀ (ψ : Name → Nat) (xs : List V) (c : Nat), c < out.length →
-    (genCi R.g R.rd c).member = none → ∀ i : V, i ∈ˢ (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Is xs c →
-    (Dc c).w ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).ψ c) = Level.eval ψ pp.resSort
-  fields : pp.large = true → ∀ (ψ : Name → Nat), DB.w ψ = 0 → ∀ (ps : List V),
-    FitsS (DB.params ψ) ps → ∀ (t : V) (m j : Nat) (fs fs' : List V),
-    DB.HFits ψ ps (DB.carrier ψ ps) t m j fs → DB.HFits ψ ps (DB.carrier ψ ps) t m j fs' →
-    fs = fs'
-  propFields : pp.large = true → LfpPropFields DB
-
-/-- **The Gen lane's open rows at a uniform block** (`GenBlockOpen`: the rows of
-`GenStageInputs` the block step does not prove): at the block's situation at its
-constructors' environment — the pre-block model valued as the base off its names and covered, the
-formers' and the constructors' checks and the positivity and index-sort stages, the real model at
-the constructors' environment (`blockCtors_model`'s facts) — every run record of the generated
-stage has class data and rows. -/
 @[expose] def GenOpen (V : Type w) [SetTheory V] : Prop :=
   ∀ {env env₁ : Env} {block : List ConstantInfo} {p p₁ : BlockShape} {isRec : Bool}
     {sortsss : List (List (List Level))} {kinds : List (List (List NestFieldKind))}
@@ -99,12 +71,13 @@ stage has class data and rows. -/
       mC.M (blkCtor p₁ c j).1.name vals = (BlockData.ofRun m.M p₁ isorts).ctorLeaf c j vals) →
     mC.lfpBlocks = (BlockData.ofRun m.M p₁ isorts).toLfp :: m.lfpBlocks →
     OffBase (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) mC.M → LfpCover mC [] →
-    ∀ R : GenRecRun .verified (mkFEnv env₁) env₁
-      (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁ nb pos block out,
-    ∃ (Dc : Nat → LfpDatum V) (mc : Nat → Nat) (cvc : Nat → ConstantVal)
-      (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd (BlockData.ofRun m.M p₁ isorts).toLfp Dc mc
-        cvc).Ok mC.M out.length),
-      GenBlockOpen R mC (BlockData.ofRun m.M p₁ isorts).toLfp Dc mc cvc hC
+    GenRecRun .verified (mkFEnv env₁) env₁
+      (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁ nb pos block out →
+    (out.map (·.1.name)).Nodup →
+    (∀ g ∈ out, ConLeche.reservedRecName g.1.name = false ∧
+      ConLeche.reservedBasisNames.contains g.1.name = false) →
+    BlockRecStaged (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)
+      (ConLeche.consBlockRecsT p₁ 0 out (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) mC
 
 /-! ## The recursors' conses, as lookups -/
 
@@ -425,9 +398,6 @@ theorem blockInstall (hgen : GenOpen V) :
   obtain ⟨m₁, -, -, -, -, -⟩ := blockFormers_dummy m hoff hcov hInd hAt hresM hnd
   have hSF := m₁.storedFacts (natFacts_formers hN hInd hAt hresM)
   obtain ⟨R⟩ := blockGenRecRun hSF hCtors hctx hcls hst hRec
-  have hg := blockGenScoped m₁.wf mC.wf hInd hAt hlps hCtors hPos R
-  obtain ⟨Dc, mc, cvc, hC, H⟩ := hgen m hoff hcov hN hInd hAt hlps hClps hresM hresC hnd hndC
-    hCtors hPos hsorts mC hagC hformC hctorC hLC hoffC hcovC R
   -- the stored recursors
   have hRec' : ConLeche.genRecCheck (pureOps .verified)
       (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁
@@ -448,13 +418,9 @@ theorem blockInstall (hgen : GenOpen V) :
     obtain ⟨RR⟩ := ConLeche.genRecCheck_run hRec'
     rw [ConLeche.Cached.genRecCheck_out_names hRec']
     exact ConLeche.Cached.targetRecPins_nodup RR.pins
-  obtain ⟨mG, hagG, hfindG, hLG⟩ := genRecStage_run R mC hC
-    { toGenOpenRows := H.rows, hoff := hoffC, hg := hg,
-      laws := fun _ hrec => genLaws_of hInd hndC R mC hndO
-        (fun g hg' => ⟨ConLeche.Cached.genRecCheck_out_unreserved hRec' g hg', hresB g hg'⟩)
-        (agreeOn_recConsM (genRun_names_fresh R)) hrec,
-      blk := blockGenRecords m hInd hAt hlps hndC mC hagC hcovC hLC R hg H.rows.outLink
-        (blockRecsWF mC.wf hctx hcls hRec) H.wOut H.fields H.propFields }
+  have ⟨mG, hagG, hfindG, hLG⟩ := hgen m hoff hcov hN hInd hAt hlps hClps hresM hresC hnd hndC
+    hCtors hPos hsorts mC hagC hformC hctorC hLC hoffC hcovC R hndO
+    fun g hg' => ⟨ConLeche.Cached.genRecCheck_out_unreserved hRec' g hg', hresB g hg'⟩
   have hwfS := ConLeche.Semantics.declBlockRun_recsWF mC.wf hctx hcls hRec hS
   have hagGn : AgreeOn (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) mC.M mG.normalize.M := by
     intro n hn

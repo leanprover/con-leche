@@ -206,9 +206,8 @@ theorem genRun_width
   have hmin := H.minor pre hxsC c hc i hjC _ fs htupIs hfitC hv (List.length_map _) hhs
   -- the motive there is a truth value
   have hgood := genFam_good H hxsC
-  have hFu := hgood.hB _ (ConLeche.SetTheory.tagged_mem_unionSet hc htupIs
-    (TgtCls.inj_mem (hC ψ) hc htupIs hfitC))
-  simp only [GenFam.kit, famMot_tagged hc] at hFu
+  have hFu := hgood.hB (c, _, _) ⟨hc, htupIs, TgtCls.inj_mem (hC ψ) hc htupIs hfitC⟩
+  simp only [GenFam.kit] at hFu
   have h0 : Level.eval ψ R.g.elim = 0 := hℓ
   have hF0 := hFu
   change _ ∈ˢ (univ (Level.eval ψ R.g.elim) : V) at hF0

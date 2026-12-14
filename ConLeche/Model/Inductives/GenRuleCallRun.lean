@@ -83,18 +83,7 @@ theorem genFam_callBack (H : GenSplitHyps m g rd K tys ψ C (genFamOf m.M g rd K
   intro q hq
   obtain ⟨ht, hcall⟩ := H.callTy xs hxs c hc j hj i fs hi hf q hq
   refine ⟨ht, fun bs hbs => ?_⟩
-  obtain ⟨hisl, hsp, hne⟩ := hcall bs hbs
-  have hxl : xs.length = g.pre.length := FitsS.length_eq (T := openTele m.M ψ ρ₀ σ₀ 0 g.pre) hxs
-  obtain ⟨ty, hty⟩ := genTyD (rd := rd) H.hg (H.htys q.t ht)
-  obtain ⟨T, hT, hpre⟩ := H.motTy q.t ht
-  have hm := genMot_mem H.hg (H.cls_lt q.t ht) hT hpre hxs hty
-  obtain ⟨hfit, hmaj⟩ := fitsS_of_mem_piTele_piV hm hsp hne hisl
-  obtain ⟨hty', hsp'⟩ := genMajor_graded H.hg (H.htys q.t ht) (H.cls_lt q.t ht)
-    (H.motPos q.t ht) (H.wd q.t ht) hxs hty hfit
-  obtain ⟨hl, hids, heq⟩ := genCls_live (H.read q.t ht) hxl (H.guard q.t xs) hfit.length_eq
-    hty' hsp'
-  simp only [genCi] at heq
-  rw [heq] at hmaj
+  have ⟨hl, hids, hmaj⟩ := genFam_callLive H.toGenTyping hxs ht (hcall bs hbs)
   exact genFam_back H ht hxs hl hids hmaj
 
 /-- **A fitting recursor spine's prefix fits the shared prefix.** -/

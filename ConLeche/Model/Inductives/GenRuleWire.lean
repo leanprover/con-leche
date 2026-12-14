@@ -2,7 +2,7 @@ module
 
 public import ConLeche.Model.Inductives.GenExtraRowsTU
 public import ConLeche.Model.Inductives.GenSplitRun
-import ConLeche.Model.Cover
+public import ConLeche.Model.Cover
 
 public section
 
@@ -187,25 +187,10 @@ free variables' annotations forgotten (`eval_congr_M_rnf`). -/
 theorem evalTele_congr_M_rnf {env : Env} {M M' : Name → List Nat → V} {φ : Name → Nat}
     (hM : AgreeOn env M M') {σ : Nat → V} :
     ∀ (n : Nat) (ρ : BVarIdx → V) {e : Expr}, RNF env e →
-      evalTele M φ σ n ρ e = evalTele M' φ σ n ρ e
-  | 0, _, _, _ => rfl
-  | n + 1, ρ, .forallE A B, h => by
-    have hA : RNF env A := by
-      simp only [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true] at h ⊢
-      exact h.1
-    have hB : RNF env B := by
-      simp only [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true] at h ⊢
-      exact h.2
-    simp only [evalTele]
-    rw [eval_congr_M_rnf hM _ hA]
-    congr 1; funext a
-    exact evalTele_congr_M_rnf hM n (push a ρ) hB
-  | n + 1, ρ, .bvar _, _ | n + 1, ρ, .fvar _ _, _ | n + 1, ρ, .sort _, _
-  | n + 1, ρ, .const _ _, _ | n + 1, ρ, .app _ _, _ | n + 1, ρ, .lam _ _, _
-  | n + 1, ρ, .letE _ _ _, _ | n + 1, ρ, .lit _, _ | n + 1, ρ, .proj _ _ _, _ => by
-    simp only [evalTele]
-    congr 1; funext _
-    exact evalTele_congr_M_rnf hM n ρ (e := .bvar 0) rfl
+      evalTele M φ σ n ρ e = evalTele M' φ σ n ρ e := by
+  intro n ρ e h
+  have ⟨t, he, ht⟩ := h.erased
+  rw [evalTele_erasedEq n _ _ ρ he, evalTele_erasedEq n _ _ ρ he, evalTele_congr_M hM n ρ ht]
 
 /-- **`GenDeclTele` from the declared readings** (`GenDecl.fit_iff`, `GenSplitRun.lean`, at the
 constructors' model) moved to any model agreeing with it on `env`, the declared types resolving

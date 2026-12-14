@@ -1,6 +1,8 @@
 module
 
 public import ConLeche.Model.Env.Lfp
+import ConLeche.SetModel.IdxTuple
+import ConLeche.SetModel.PiTeleSort
 
 public section
 
@@ -41,6 +43,16 @@ theorem holes_getD {ψ : Name → Nat} {ps : List V} {X : Nat → V} {t : Nat} (
 the block's universe. -/
 @[expose] noncomputable def holeTy (ψ : Name → Nat) (ps : List V) (t : Nat) : V :=
   piTele (D.ids t ψ ps) fun _ => (univ (D.w ψ) : V)
+
+theorem idx_eq_of_holeTy {ψ : Name → Nat} {ps qs : List V} {c : Nat}
+    (h : D.holeTy ψ ps c = D.holeTy ψ qs c) : D.idx ψ ps c = D.idx ψ qs c := by
+  unfold holeTy at h
+  unfold LfpDatum.idx
+  refine SetTheory.ext fun t => ⟨fun ht => ?_, fun ht => ?_⟩
+  · obtain ⟨is, his, rfl⟩ := ConLeche.SetModel.mem_towerSet_elim' ht
+    exact ptAt_mkTower_mem ((piTele_univ_fitsS_iff h is).1.mp his)
+  · obtain ⟨is, his, rfl⟩ := ConLeche.SetModel.mem_towerSet_elim' ht
+    exact ptAt_mkTower_mem ((piTele_univ_fitsS_iff h is).1.mpr his)
 
 /-- **A hole value inhabits its member's hole type** at a tuple of families of types. -/
 theorem holeVal_mem (hkN : D.k ≤ D.N) {ψ : Name → Nat} {ps : List V} {X : Nat → V}

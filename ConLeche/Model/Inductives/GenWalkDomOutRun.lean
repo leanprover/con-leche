@@ -167,15 +167,7 @@ theorem genWalkDomOutS_of {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool
   have hM : AgreeOff env₁ (rootCtx p₁ env₁).names m₁.M mC.M := hO1.symm.trans hO2
   have hcovC : ContCover m₁ (rootCtx p₁ env₁) := rootCtx_contCover hcov₁
   -- the generator's `ih`
-  obtain ⟨l, hql⟩ := List.mem_iff_getElem?.mp hq
-  have hql0 := hql
-  unfold genIhd at hql0
-  rw [List.getElem?_map] at hql0
-  cases hr : (genCtorAt R.g R.rd c j).recs[l]? with
-  | none => rw [hr] at hql0; exact nomatch hql0
-  | some r =>
-  rw [hr, Option.map_some, Option.some.injEq] at hql0
-  have hqt : q.t = genRecIdx R.rd r.2.1 := by rw [← hql0]
+  have ⟨l, r, hr, hql, hqt⟩ := genIhd_mem hq
   rw [hqt] at hmq hlq ⊢
   -- the member constructor and its derivation, its forest listed
   have hj : j < (blkMem p₁ tc).ctors.length := hf.1
@@ -213,7 +205,7 @@ theorem genWalkDomOutS_of {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool
   have hgd : nds.getD r.1 default = closeTelescope bsW (p₁.nP + p₁.k + r.1) w := by
     rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hin, Option.getD_some]; exact hndW
   rw [hgd] at hres
-  obtain ⟨hresB, hresW⟩ := RNF.closeTelescope bsW _ w hres
+  have ⟨hresB, hresW⟩ := (RNF.closeTelescope bsW _ w).mp hres
   have hwB : w.looseBVarsBounded 0 = true := hFw.2.1
   have hbsB : ∀ x ∈ bsW, x.looseBVarsBounded 0 = true := by
     intro x hx
@@ -265,20 +257,11 @@ theorem genWalkDomOutS_of {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool
       exact this)
   rw [← hlnP] at hidx hCM
   -- the generator's `ih`, as the walked field moved
-  have hip : R.g.ihParts r.2.1 r.2.2 (genW R.g (genCtorAt R.g R.rd c j) r.1)
-      (R.g.pre.length + (genCtorAt R.g R.rd c j).nF) =
-      some (xsO, leaf'.getAppArgs.drop (R.g.cls.getD r.2.1 default).nPc) := by
-    unfold ConLeche.ClassGen.ihParts; rw [hop]; rfl
-  simp only [genW, genFvs] at hip
   have hnPcC : (R.g.cls.getD r.2.1 default).nPc = nPcW := by
     rw [hlnP]; simp only [genCi]; rw [hcls']
-  have hqtele : FitsS (openTele mC.M ψ ρ₀ (setFs σ₀ 0 (xs ++ fs))
-      (R.g.pre.length + (genCtorAt R.g R.rd c j).nF) (xsO.map Expr.fvarTypeD)) bs₀ := by
-    subst hql0; dsimp only at hbs₀; rw [hip] at hbs₀; exact hbs₀
-  have hqis : ∀ as, q.is as = (leaf'.getAppArgs.drop nPcW).map
-      (eval mC.M ψ (setFs (setFs σ₀ 0 (xs ++ fs)) (R.g.pre.length + (genCtorAt R.g R.rd c j).nF) as)
-        ρ₀) := by
-    intro as; subst hql0; dsimp only; rw [hip]; simp only [Option.getD_some]; rw [hnPcC]
+  have ⟨hteleQ, hqis⟩ := genIhd_open hr hql hop
+  have hqtele := hteleQ bs₀ hbs₀
+  rw [hnPcC] at hqis
   have hxl : xs.length = R.g.pre.length := by simpa using hxs.length_eq
   have hfl : fs.length = (blkCtor p₁ tc j).2 := hf.2.1.length_eq
   have hqx := genIhdS_x rfl hopD hxl (by rw [hfl, hnFx]) hr hql bs₀ hbs₀.length_eq
@@ -286,46 +269,6 @@ theorem genWalkDomOutS_of {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool
     rw [ConLeche.Verify.openPisAtFvars_length _ hop, hlenB]
   -- the rule's frame is the crest's off the holes
   have hpsl : (xs.take R.g.nP).length = p₁.nP := hps.length_eq
-  have hσ : ∀ (Y : Nat → V), ∀ v,
-      v < (BlockData.ofRun m.M p₁ isorts).nP + (BlockData.ofRun m.M p₁ isorts).k + r.1 →
-      ¬ ((BlockData.ofRun m.M p₁ isorts).nP ≤ v ∧
-        v < (BlockData.ofRun m.M p₁ isorts).nP + (BlockData.ofRun m.M p₁ isorts).k) →
-      eval mC.M ψ (setFs σ₀ 0 (xs ++ fs)) ρ₀ (s v) =
-        blockFrame (BlockData.ofRun m.M p₁ isorts).nP (BlockData.ofRun m.M p₁ isorts).k
-          (xs.take R.g.nP) ((BlockData.ofRun m.M p₁ isorts).toLfp.holes ψ (xs.take R.g.nP) Y)
-          (fs.take r.1) v := by
-    intro Y v hv hnh
-    have hmin := hpsl
-    simp only [List.length_take] at hmin
-    have hsetAt : ∀ k, k < (xs ++ fs).length → setFs σ₀ 0 (xs ++ fs) k = (xs ++ fs).getD k empty :=
-      fun k hk => by have := setFs_at (xs ++ fs) (σ := (σ₀ : Nat → V)) (i := 0) (k := k) hk
-                     rwa [Nat.zero_add] at this
-    by_cases hvP : v < p₁.nP
-    · obtain ⟨ty, hty⟩ := hsP v hvP
-      rw [hty, eval_fvar, hsetAt v (by simp; omega)]
-      unfold blockFrame
-      simp only [show v < (BlockData.ofRun m.M p₁ isorts).nP from hvP, ↓reduceIte]
-      rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_append_left
-        (by omega), List.getElem?_take_of_lt (by omega)]
-    · have hv2 : p₁.nP + p₁.k ≤ v := by
-        simp only [show (BlockData.ofRun m.M p₁ isorts).nP = p₁.nP from rfl,
-          show (BlockData.ofRun m.M p₁ isorts).k = p₁.k from rfl] at hnh; omega
-      obtain ⟨i', rfl⟩ : ∃ i', v = p₁.nP + p₁.k + i' := ⟨v - (p₁.nP + p₁.k), by omega⟩
-      have hi' : i' < r.1 := by
-        simp only [show (BlockData.ofRun m.M p₁ isorts).nP = p₁.nP from rfl,
-          show (BlockData.ofRun m.M p₁ isorts).k = p₁.k from rfl] at hv; omega
-      obtain ⟨ty, hty⟩ := hsI i' hi'
-      rw [hty, eval_fvar, hsetAt _ (by simp; omega)]
-      unfold blockFrame
-      simp only [show ¬ p₁.nP + p₁.k + i' < (BlockData.ofRun m.M p₁ isorts).nP by
-          show ¬ p₁.nP + p₁.k + i' < p₁.nP; omega,
-        show ¬ p₁.nP + p₁.k + i' < (BlockData.ofRun m.M p₁ isorts).nP +
-          (BlockData.ofRun m.M p₁ isorts).k by show ¬ p₁.nP + p₁.k + i' < p₁.nP + p₁.k; omega,
-        ↓reduceIte]
-      rw [show p₁.nP + p₁.k + i' - ((BlockData.ofRun m.M p₁ isorts).nP +
-        (BlockData.ofRun m.M p₁ isorts).k) = i' from by show p₁.nP + p₁.k + i' - (p₁.nP + p₁.k) = i'; omega]
-      rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_append_right
-        (by omega), List.getElem?_take_of_lt hi', show R.g.pre.length + i' - xs.length = i' by omega]
   -- the walked pieces' facts
   have hargsF : ∀ x ∈ w.getAppArgs.drop nPcW,
       x.fvarsBelow (p₁.nP + p₁.k + r.1 + bsW.length) := fun x hx =>
@@ -384,7 +327,8 @@ theorem genWalkDomOutS_of {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool
     intro Y hY hfY
     obtain ⟨hval, hwd⟩ := hsem Y hY fs hfY.2.1
     obtain ⟨hT, hI⟩ := walkPieces_readL hM (fun v hv => (hsFB v hv).1) (fun v hv => (hsFB v hv).2)
-      (lo := p₁.nP) (hi := p₁.nP + p₁.k) (hσ Y) hFs hargsF hbsN hargsN hxl' hxE hidx
+      (lo := p₁.nP) (hi := p₁.nP + p₁.k) (eval_genFrame hxl hpsl (by rw [hfl]; exact hi) hsP hsI _)
+      hFs hargsF hbsN hargsN hxl' hxE hidx
     have hfit' := (FitsS_of_heq (by simp [hxl']) hT bs₀).mp hqtele
     have hfx := hfY.2.1.getD_mem hi empty
     change fs.getD r.1 empty ∈ˢ teleNth ((BlockData.ofRun m.M p₁ isorts).fields ψ tc j
@@ -490,33 +434,17 @@ theorem genWalkDomOutS_of {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool
       exact hgrp, hCM⟩
   rw [hmc'] at hfY
   obtain ⟨hplY, hfitY, hmemY⟩ := hperY Y hY hfY
-  have hidxY : ∀ c', c' < (Dc (genRecIdx R.rd r.2.1)).k →
-      (Dc (genRecIdx R.rd r.2.1)).idx (keyLv (Dc (genRecIdx R.rd r.2.1)) ψ us)
-        (keyVals m₁.M ψ (w.getAppArgs.take nPcW)
-          (rootVal (rootCtx p₁ env₁) (BlockData.ofRun m.M p₁ isorts).toLfp ψ (xs.take R.g.nP) Y
-            (nlVal mC (rootCtx p₁ env₁) ns ψ xs (i0 + 1)))) c' =
-      (Dc (genRecIdx R.rd r.2.1)).idx (keyLv (Dc (genRecIdx R.rd r.2.1)) ψ us)
-        (keyVals m₁.M ψ (w.getAppArgs.take nPcW) (nlVal mC (rootCtx p₁ env₁) ns ψ xs (i0 + 1)))
-        c' := fun c' hc' =>
-    F.n2_idx hoff₁ (fun l hl => by
-        unfold rootVal; rw [ite_eq_right (by simpa using hl)])
-      (fun x hx => ⟨hplY x hx, F.keyArgsWD hoff₁ hne' hplY x hx⟩)
-      (fun x hx => ⟨hplT x hx, F.keyArgsWD hoff₁ hne' hplT x hx⟩) hfitY hfitT hc'
-  have hidxF : ∀ c', c' < (Dc (genRecIdx R.rd r.2.1)).N →
-      (Dc (genRecIdx R.rd r.2.1)).idx (nlψ (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) ns ψ
-        (i0 + 1)) (nlKey mC ns ψ (i0 + 1)
-          (rootVal (rootCtx p₁ env₁) (BlockData.ofRun m.M p₁ isorts).toLfp ψ (xs.take R.g.nP) Y
-            (nlVal mC (rootCtx p₁ env₁) ns ψ xs (i0 + 1)))) c' =
-      (Dc (genRecIdx R.rd r.2.1)).idx (nlψ (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) ns ψ
-        (i0 + 1)) (nlFr mC (rootCtx p₁ env₁) R.g.nP ns ψ xs (i0 + 1)) c' := by
-    intro c' hc'
-    rw [← nlKeyS_val mC (rootCtx p₁ env₁) R.g.nP ns ψ xs (Nat.succ_ne_zero i0), ← hψB, ← hkpB,
-      ← hkpB]
-    exact hidxY c' (by rw [← hBlk.wid]; exact hc')
   rw [hDb]
-  refine ⟨?_, ?_, hidxF, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_⟩
   · rw [hB.hann, hb'u]; exact hplY
   · rw [← hψB, ← hkpB]; exact hfitY
+  · intro c' hc'
+    rw [← nlKeyS_val mC (rootCtx p₁ env₁) R.g.nP ns ψ xs (Nat.succ_ne_zero i0), ← hψB, ← hkpB,
+      ← hkpB]
+    exact F.n2 hoff₁ (fun l hl => by unfold rootVal; rw [ite_eq_right (by simpa using hl)])
+      (fun x hx => ⟨hplY x hx, F.keyArgsWD hoff₁ hne' hplY x hx⟩)
+      (fun x hx => ⟨hplT x hx, F.keyArgsWD hoff₁ hne' hplT x hx⟩)
+      hfitY hfitT (by rw [← hBlk.wid]; exact hc')
   · rw [hmq']
     show _ ∈ˢ SetTheory.app _ (ptAt ((genCls mC.M ψ R.g R.rd (BlockData.ofRun m.M p₁ isorts).toLfp
       Dc mc cvc).u (genRecIdx R.rd r.2.1)) (mkTower (q.is bs₀)))

@@ -192,8 +192,7 @@ theorem nodeBridgeS_of {envC : Env} {m₁ : EnvModel V env₁} {mC : EnvModel V 
     rw [hqC] at hk
     obtain ⟨_, _, hsp⟩ := familyKeyCheck_inv (by rw [hfind]; exact hf) hk
     intro a ha
-    obtain ⟨ta, hta⟩ := CertsF.infer (checkSpineAt_certs hsp) a ha
-    exact res_of_rnf (Infer.rnf hta rfl) fun l hl => (hres a ha l hl).1
+    exact CertsF.res (checkSpineAt_certs hsp) a ha fun l hl => (hres a ha l hl).1
   refine
     { hD := hnl ▸ hDs₁
       head := hhead
@@ -230,8 +229,7 @@ theorem stackKey_res (hS₁ : ConLeche.Verify.StoredFacts env₁)
   obtain ⟨cvC, capsC, tyC, hfC0, -, -⟩ := ConLeche.nestInstType_inv hnI
   refine ⟨by rw [← hfind, hfC0]; rfl, fun a ha => ?_⟩
   obtain ⟨_, _, hsp⟩ := familyKeyCheck_inv hfC0 hkty
-  obtain ⟨ta, hta⟩ := CertsF.infer (checkSpineAt_certs hsp) a ha
-  exact res_of_rnf (Infer.rnf hta rfl) fun l hl =>
+  exact CertsF.res (checkSpineAt_certs hsp) a ha fun l hl =>
     (stackLeaf_good hS₁ (funext hfind) hbase hS l ((hds a ha).2.2 l hl)).1
 
 /-- **The stack's leaves placed at its true valuation, their types read in the walk's model**

@@ -38,6 +38,11 @@ def piBody : Nat → Expr → Expr
   | n + 1, .forallE _ B => piBody n B
   | _ + 1, e => e
 
+theorem stripPis_succ {n : Nat} {e : Expr} (h : (e.stripPis (n + 1)).isSome = true) :
+    ∃ A B, e = .forallE A B ∧ (B.stripPis n).isSome = true := by
+  cases e <;> simp [Expr.stripPis] at h
+  exact ⟨_, _, rfl, h⟩
+
 variable (M φ σ) in
 /-- **The value telescope of the first `n` binders** of a term, read at `ρ` (junk past the
 binders it has; never read there, `eval_piTele` asks for `n` of them). -/

@@ -13,12 +13,12 @@ positivity derivation, never on the run: a recursive or reflexive field's walked
 a closed telescope `closeTelescope bs dep w` of hole-free domains over the member hole applied
 to hole-free indices, and the field's INPUT `e` reads, at every frame of a set `P` where `e` is
 a placed, graded type, as `piTele` of the opened domains of the hole's value applied to the
-indices' values, the leaf a graded type along every fit of the domains (`RecRead`,
-`posD_recRead`; the whnf steps by `whnf_stepS`, the binders by `FrameDom.open`).
+indices' values, the leaf a graded type along every fit of the domains (`FieldRead`,
+`posD_fieldRead`; the whnf steps by `whnf_stepS`, the binders by `FrameDom.open`).
 
-Along a telescope walk (`RecTele`, `tele_recTele`) every recursive field has this reading
-under the earlier input domains opened at their levels, and `recTele_at` reads field
-`pre.length` at a frame extended by a fit `pre` of the earlier domains (`OpenFits`).
+Along a telescope walk (`FieldTele`, `FieldTele.of_walk`) every recursive field has this reading
+under the earlier input domains opened at their levels, and `readField` reads field
+`i` at a frame extended by a fit of the earlier domains (`chainS`).
 -/
 
 namespace ConLeche.Model
@@ -47,252 +47,200 @@ theorem FramesAt.cons {dep : Nat} {a : Expr} {bs : List Expr} (ha : Frame dep a)
     rw [show dep + 1 + m = dep + (m + 1) by omega] at this
     simpa using this
 
-/-- **What a recursive field's walk gives at its frames** (see the module docstring): its walked
-normal form `nd` a closed telescope of hole-free framed domains over the member hole `nP + t`
-applied to its full arity of hole-free indices, and its input `e` read at every frame of `P` as
-`piTele` of the opened domains of the hole applied to the indices, the leaf a graded type along
-every fit. -/
-@[expose] def RecRead (M : Name → List Nat → V) (φ : Name → Nat) (ctx : NestCtx) (hi dep : Nat)
-    (P : (Nat → V) → Prop) (t : Nat) (nd e : Expr) : Prop :=
-  ∃ (bs : List Expr) (w ty : Expr), nd = closeTelescope bs dep w ∧
-    w.getAppFn = .fvar (ctx.nP + t) ty ∧ ctx.nP + t < ctx.hiAt 0 ∧
-    w.getAppArgs.length = ctx.nIdxs.getD t 0 ∧
-    FramesAt dep bs ∧ Frame (dep + bs.length) w ∧ CloseOk closeTelescope dep bs w ∧
-    (∀ x ∈ w.getAppArgs, x.nestOcc ctx.names ctx.nP hi = false) ∧
-    (∀ b ∈ bs, b.nestOcc ctx.names ctx.nP hi = false) ∧
-    ∀ σ, P σ →
-      evalF M φ e σ = piTele (openTele M φ ρ₀ σ dep bs) (fun as =>
-        appList (σ (ctx.nP + t)) (w.getAppArgs.map (eval M φ (setFs σ dep as) ρ₀))) ∧
-      ∀ as, FitsS (openTele M φ ρ₀ σ dep bs) as → WellDenotedTy M φ (setFs σ dep as) ρ₀ w
+inductive FieldLeaf (env : Env) (ctx : NestCtx) (prog : List NestHole) (ts : List PosTree)
+    (w : Expr) : NestFieldKind → Prop where
+  | member {k i ty} :
+    (k = .recursive (i - ctx.nP) ∨ k = .reflexive (i - ctx.nP)) →
+    w.getAppFn = .fvar i ty → ctx.nP ≤ i → i < ctx.hiAt 0 →
+    w.getAppArgs.length = ctx.nIdxs.getD (i - ctx.nP) 0 →
+    (∀ x ∈ w.getAppArgs, x.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = false) →
+    FieldLeaf env ctx prog ts w k
+  | progress {i ty h} :
+    w.getAppFn = .fvar i ty → ctx.hiAt 0 ≤ i → i < ctx.hiAt prog.length →
+    prog.reverse[i - ctx.hiAt 0]? = some h → w.getAppArgs.length = h.nIdx →
+    (∀ x ∈ w.getAppArgs, x.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = false) →
+    FieldLeaf env ctx prog ts w .inProgress
+  | nested {b n us nPc nI L cty grp anc kids} :
+    w.getAppFn = .const n us → ctx.names.contains n = false →
+    ConLeche.nestContainer ctx n = some (nPc, L) → w.getAppArgs.length = nPc + nI →
+    ConLeche.nestInstType (m := ConLeche.CheckM) ctx (pureOps .verified) env (ctx.hiAt prog.length)
+      ⟨n, us, w.getAppArgs.take nPc⟩ = .ok (nI, cty) →
+    (∀ x ∈ w.getAppArgs.drop nPc, x.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = false) →
+    (∀ x ∈ w.getAppArgs.take nPc, x.bvarB = 0 ∧ Expr.WScoped (ctx.hiAt prog.length) x) →
+    n ∈ grp.map (·.1) → PosTree.node prog anc ⟨n, us, w.getAppArgs.take nPc⟩ grp kids ∈ ts →
+    FieldLeaf env ctx prog ts w (.nested b)
 
-private theorem posD_recReadS_aux {M : Name → List Nat → V} {φ : Name → Nat} {ctx : NestCtx}
-    {env : Env} (hred : RedSound M φ env) {J : PosJ} {ts : List PosTree}
+inductive FieldPath (env : Env) : Nat → Expr → List Expr → Expr → Prop where
+  | leaf {d e w} : (pureOps .verified).whnf env d e = .ok w → FieldPath env d e [] w
+  | pi {d e a b bs w} :
+    (pureOps .verified).whnf env d e = .ok (.forallE a b) →
+    FieldPath env (d + 1) (b.instantiate1 (.fvar d a)) bs w →
+    FieldPath env d e (a :: bs) w
+
+theorem posD_fieldPath {ctx : NestCtx} {env : Env} {J : PosJ} {ts : List PosTree}
     (h : PosD (pureOps .verified) env ctx J ts) :
     ∀ {prog : List NestHole} {dep kb : Nat} {e : Expr} {k : NestFieldKind} {nf : Expr},
-      J = .field prog dep kb e k nf → ∀ t, (k = .recursive t ∨ k = .reflexive t) →
-      ctx.hiAt 0 ≤ dep → Frame dep e → ∀ {P : (Nat → V) → Prop}, FrameDom M φ P e →
-      nf.looseBVarsBounded 0 = true ∧ Expr.WScoped dep nf ∧
-        RecRead M φ ctx (ctx.hiAt prog.length) dep P t nf e := by
+      J = .field prog dep kb e k nf → k ≠ .ordinary →
+      ∃ bs w, nf = closeTelescope bs dep w ∧ FieldPath env dep e bs w ∧
+        FieldLeaf env ctx prog ts w k ∧
+        ∀ x ∈ bs, x.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = false := by
   induction h with
-  | const hw hocc =>
-    intro prog dep kb e k nf hJ t hk
-    injection hJ with h1 h2 h3 h4 h5 h6
-    subst h5
-    rcases hk with hk | hk <;> exact nomatch hk
+  | const =>
+    intro prog dep kb e k nf hJ hk
+    cases hJ
+    exact (hk rfl).elim
   | @pi prog₀ dep₀ kb₀ e₀ a b k₀ nb ts hw hocc ha hb ih =>
-    intro prog dep kb e k nf hJ t hk hhi hfr P hP
-    injection hJ with h1 h2 h3 h4 h5 h6
-    subst h1 h2 h3 h4 h5 h6
-    obtain ⟨hfw, -, hPw, heq⟩ := whnf_stepS hred hw hfr hP
-    obtain ⟨hPb, -⟩ := FrameDom.open hfw hPw
-    obtain ⟨hfa, hwb, hbb, hLb, -, -⟩ := Rules.Frame.binder (Or.inr rfl) hfw
-    obtain ⟨hnbB, hnbW, bs, w, ty, rfl, hfn, hlt, hlen, hFs, hFw, hok, hfree, hbs, hval⟩ :=
-      ih rfl t hk (by omega) (Rules.Frame.open hfa hwb hbb hLb) hPb
-    refine ⟨?_, ?_, a :: bs, w, ty, rfl, hfn, hlt, hlen, FramesAt.cons hfa hFs,
-      by simpa [Nat.add_assoc, Nat.add_comm 1] using hFw,
-      ⟨hnbB, hnbW.fvarsBelow, hok⟩, hfree, ?_, fun σ hσ => ⟨?_, ?_⟩⟩
-    · simp only [Expr.looseBVarsBounded, Bool.and_eq_true]
-      exact ⟨hfa.2.1, ConLeche.looseBVarsBounded_abstract1 _ 0 hnbB⟩
-    · simp only [Expr.WScoped]
+    intro prog dep kb e k nf hJ hk
+    cases hJ
+    obtain ⟨bs, w, rfl, hp, hl, hbs⟩ := ih rfl hk
+    exact ⟨a :: bs, w, rfl, .pi hw hp, hl, List.forall_mem_cons.mpr ⟨ha, hbs⟩⟩
+  | hole hw _ hfn hlo hhi hlen hfree =>
+    intro prog dep kb e k nf hJ _
+    cases hJ
+    exact ⟨[], _, rfl, .leaf hw, .member (by split <;> simp) hfn hlo hhi hlen hfree,
+      fun _ hx => nomatch hx⟩
+  | frameHole hw _ hfn hlo hhi hk hfree har =>
+    intro prog dep kb e k nf hJ _
+    cases hJ
+    exact ⟨[], _, rfl, .leaf hw, .progress hfn hlo hhi hk har hfree, fun _ hx => nomatch hx⟩
+  | @contNew pr _ _ _ w n us L nPc nI cty grp ts hw _ hfn hnm hq hlen _ hidx hds
+      hdsw hnI hhead _ _ _ =>
+    intro prog dep kb e k nf hJ _
+    cases hJ
+    have hm : (n, cty) ∈ grp := List.mem_of_getElem? (by rw [← List.head?_eq_getElem?]; exact hhead)
+    exact ⟨[], _, rfl, .leaf hw, .nested hfn hnm hq hlen hnI hidx
+      (fun x hx => ⟨(hds x hx).1, hdsw x hx⟩) (List.mem_map_of_mem (f := (·.1)) hm)
+      (List.mem_singleton_self _), fun _ hx => nomatch hx⟩
+  | contHit hw _ hfn hnm hq hlen _ hidx hds hdsw hnI hmem _ _ =>
+    intro prog dep kb e k nf hJ _
+    cases hJ
+    exact ⟨[], _, rfl, .leaf hw, .nested hfn hnm hq hlen hnI hidx
+      (fun x hx => ⟨(hds x hx).1, Expr.WScoped.mono
+        (by simp only [NestCtx.hiAt]; omega) (hdsw x hx)⟩) hmem (List.mem_singleton_self _),
+      fun _ hx => nomatch hx⟩
+  | _ => intro _ _ _ _ _ _ hJ; cases hJ
+
+theorem FieldPath.read {M : Name → List Nat → V} {φ : Name → Nat} {env : Env}
+    {dep : Nat} {P : (Nat → V) → Prop} {e w : Expr} {bs : List Expr}
+    (hp : FieldPath env dep e bs w) (hred : RedSound M φ env)
+    (hfr : Frame dep e) (hP : FrameDom M φ P e) :
+    (closeTelescope bs dep w).looseBVarsBounded 0 = true ∧
+    Expr.WScoped dep (closeTelescope bs dep w) ∧
+    FramesAt dep bs ∧ Frame (dep + bs.length) w ∧ CloseOk closeTelescope dep bs w ∧
+    ∀ σ, P σ →
+      evalF M φ e σ = piTele (openTele M φ ρ₀ σ dep bs) (fun as => eval M φ (setFs σ dep as) ρ₀ w) ∧
+      ∀ as, FitsS (openTele M φ ρ₀ σ dep bs) as →
+        FvarsOk M φ (setFs σ dep as) w ∧ WellDenotedTy M φ (setFs σ dep as) ρ₀ w := by
+  induction hp generalizing P with
+  | leaf hw =>
+    have ⟨hfw, _, hPw, heq⟩ := whnf_stepS hred hw hfr hP
+    refine ⟨hfw.2.1, hfw.1, fun m hm => absurd hm (Nat.not_lt_zero _), hfw, trivial,
+      fun σ hσ => ⟨?_, fun as hfit => ?_⟩⟩
+    · rw [heq σ hσ]
+      simp only [evalF, openTele, piTele_nil, setFs_nil]
+    · cases as with
+      | nil => simpa using hPw σ hσ
+      | cons _ _ => exact hfit.elim
+  | @pi dep₀ e a b bs w hw _ ih =>
+    have ⟨hfw, _, hPw, heq⟩ := whnf_stepS hred hw hfr hP
+    have ⟨hPb, _⟩ := FrameDom.open hfw hPw
+    have ⟨hfa, hwb, hbb, hLb, _, _⟩ := Rules.Frame.binder (Or.inr rfl) hfw
+    have ⟨hnbB, hnbW, hFs, hFw, hok, hval⟩ := ih (Rules.Frame.open hfa hwb hbb hLb) hPb
+    refine ⟨?_, ?_, FramesAt.cons hfa hFs, by simpa [Nat.add_assoc, Nat.add_comm 1] using hFw,
+      ⟨hnbB, hnbW.fvarsBelow, hok⟩, fun σ hσ => ⟨?_, ?_⟩⟩
+    · exact Bool.and_eq_true_iff.mpr ⟨hfa.2.1, ConLeche.looseBVarsBounded_abstract1 _ 0 hnbB⟩
+    · simp only [closeTelescope, Expr.WScoped]
       exact ⟨hfa.1, ConLeche.WScoped.abstract1 0 hnbW⟩
-    · intro x hx
-      rcases List.mem_cons.mp hx with rfl | hx
-      · exact ha
-      · exact hbs x hx
     · rw [heq σ hσ]
       simp only [evalF, eval_forallE, openTele, piTele_cons]
       refine piV_congr fun x hx => ?_
       rw [← eval_open hwb.fvarsBelow x ρ₀ (ty := a)]
       have h := (hval (setF σ dep₀ x) ⟨σ, x, rfl, hσ, hx⟩).1
       simp only [evalF] at h
-      rw [h, setF_lt x (by omega)]
+      rw [h]
       rfl
     · intro as hfit
       cases as with
       | nil => exact hfit.elim
       | cons x as =>
-        obtain ⟨hx, hfit⟩ := hfit
         rw [setFs_cons]
-        exact (hval (setF σ dep₀ x) ⟨σ, x, rfl, hσ, hx⟩).2 as hfit
-  | @hole prog₀ dep₀ kb₀ e₀ w₀ i₀ ty₀ hw hocc hfn hlo hhi' hlen hfree =>
-    intro prog dep kb e k nf hJ t hk hhi hfr P hP
-    injection hJ with h1 h2 h3 h4 h5 h6
-    subst h1 h2 h3 h4 h6
-    have ht : i₀ - ctx.nP = t := by
-      by_cases hkb : kb₀ = 0
-      · simp only [hkb, ↓reduceIte] at h5
-        rcases hk with hk | hk
-        · rw [hk] at h5; injection h5
-        · rw [hk] at h5; exact nomatch h5
-      · simp only [hkb, ↓reduceIte] at h5
-        rcases hk with hk | hk
-        · rw [hk] at h5; exact nomatch h5
-        · rw [hk] at h5; injection h5
-    subst ht
-    have hi : ctx.nP + (i₀ - ctx.nP) = i₀ := by omega
-    obtain ⟨hfw, -, hPw, heq⟩ := whnf_stepS hred hw hfr hP
-    refine ⟨hfw.2.1, hfw.1, [], w₀, ty₀, rfl, ?_, ?_, hlen, ?_, ?_, trivial, hfree, ?_, ?_⟩
-    · rw [hi]; exact hfn
-    · omega
-    · intro m hm; exact absurd hm (Nat.not_lt_zero _)
-    · simpa using hfw
-    · intro b hb; simp at hb
-    intro σ hσ
-    refine ⟨?_, fun as hfit => ?_⟩
-    · rw [heq σ hσ]
-      simp only [evalF, openTele, piTele_nil, setFs_nil]
-      conv => lhs; rw [← Expr.mkAppN_getApp w₀]
-      rw [eval_mkAppN_appList, hfn, eval_fvar, hi]
-    · cases as with
-      | nil => simpa using (hPw σ hσ).2
-      | cons _ _ => exact hfit.elim
-  | frameHole hw hocc hfn hlo hhi hk hfree har =>
-    intro prog dep kb e k nf hJ t hk'
-    injection hJ with h1 h2 h3 h4 h5 h6
-    subst h5
-    rcases hk' with hk' | hk' <;> exact nomatch hk'
-  | contNew =>
-    intro prog dep kb e k nf hJ t hk
-    injection hJ with h1 h2 h3 h4 h5 h6
-    subst h5
-    rcases hk with hk | hk <;> exact nomatch hk
-  | contHit =>
-    intro prog dep kb e k nf hJ t hk
-    injection hJ with h1 h2 h3 h4 h5 h6
-    subst h5
-    rcases hk with hk | hk <;> exact nomatch hk
-  | frame => intro _ _ _ _ _ _ hJ; exact nomatch hJ
-  | ctorsNil => intro _ _ _ _ _ _ hJ; exact nomatch hJ
-  | ctorsCons => intro _ _ _ _ _ _ hJ; exact nomatch hJ
-  | teleNil => intro _ _ _ _ _ _ hJ; exact nomatch hJ
-  | teleCons => intro _ _ _ _ _ _ hJ; exact nomatch hJ
-  | seed => intro _ _ _ _ _ _ hJ; exact nomatch hJ
+        exact (hval (setF σ dep₀ x) ⟨σ, x, rfl, hσ, hfit.1⟩).2 as hfit.2
 
-/-- **A recursive or reflexive field's walk, read at its frames** (`RecRead`). -/
-theorem posD_recRead {M : Name → List Nat → V} {φ : Name → Nat} {ctx : NestCtx} {env : Env}
-    (hred : RedSound M φ env) {prog : List NestHole} {dep kb : Nat} {e : Expr}
-    {k : NestFieldKind} {nf : Expr} {ts : List PosTree}
-    (h : PosD (pureOps .verified) env ctx (.field prog dep kb e k nf) ts) (t : Nat)
-    (hk : k = .recursive t ∨ k = .reflexive t) (hhi : ctx.hiAt 0 ≤ dep) (hfr : Frame dep e)
-    {P : (Nat → V) → Prop} (hP : FrameDom M φ P e) :
-    RecRead M φ ctx (ctx.hiAt prog.length) dep P t nf e :=
-  (posD_recReadS_aux hred h rfl t hk hhi hfr hP).2.2
+inductive FieldRead (M : Name → List Nat → V) (φ : Name → Nat) (env : Env) (ctx : NestCtx)
+    (prog : List NestHole) (ts : List PosTree) (dep : Nat) (P : (Nat → V) → Prop)
+    (e : Expr) (k : NestFieldKind) : Expr → Prop where
+  | mk {bs w} :
+    (closeTelescope bs dep w).looseBVarsBounded 0 = true →
+    Expr.WScoped dep (closeTelescope bs dep w) → FieldLeaf env ctx prog ts w k →
+    FramesAt dep bs → Frame (dep + bs.length) w → CloseOk closeTelescope dep bs w →
+    (∀ b ∈ bs, b.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = false) →
+    (∀ σ, P σ →
+      evalF M φ e σ = piTele (openTele M φ ρ₀ σ dep bs) (fun as => eval M φ (setFs σ dep as) ρ₀ w) ∧
+      ∀ as, FitsS (openTele M φ ρ₀ σ dep bs) as →
+        FvarsOk M φ (setFs σ dep as) w ∧ WellDenotedTy M φ (setFs σ dep as) ρ₀ w) →
+    FieldRead M φ env ctx prog ts dep P e k (closeTelescope bs dep w)
+
+theorem posD_fieldRead {M : Name → List Nat → V} {φ : Name → Nat} {ctx : NestCtx}
+    {env : Env} (hred : RedSound M φ env) {J : PosJ} {ts : List PosTree}
+    (h : PosD (pureOps .verified) env ctx J ts) :
+    ∀ {prog : List NestHole} {dep kb : Nat} {e : Expr} {k : NestFieldKind} {nf : Expr},
+      J = .field prog dep kb e k nf → k ≠ .ordinary →
+      Frame dep e → ∀ {P : (Nat → V) → Prop}, FrameDom M φ P e →
+        FieldRead M φ env ctx prog ts dep P e k nf := by
+  intro prog dep kb e k nf hJ hk hfr P hP
+  obtain ⟨bs, w, rfl, hp, hl, hbs⟩ := posD_fieldPath h hJ hk
+  have ⟨hb, hw, hFs, hFw, hok, hv⟩ := hp.read hred hfr hP
+  exact .mk hb hw hl hFs hFw hok hbs hv
+
+theorem eval_fieldHole {M : Name → List Nat → V} {φ : Name → Nat}
+    {w ty : Expr} {i d : Nat} (hfn : w.getAppFn = .fvar i ty) (hi : i < d)
+    (σ : Nat → V) (as : List V) :
+    eval M φ (setFs σ d as) ρ₀ w =
+      appList (σ i) (w.getAppArgs.map (eval M φ (setFs σ d as) ρ₀)) := by
+  conv => lhs; rw [← Expr.mkAppN_getApp w]
+  rw [eval_mkAppN_appList, hfn, eval_fvar, setFs_lt as hi]
 
 /-! ## 2. Along a telescope -/
 
-/-- **The walked fields' readings, field by field** (`OutTele`'s twin): every recursive or
-reflexive field has its `RecRead` under the earlier input domains opened at their levels. -/
-@[expose] def RecTele (M : Name → List Nat → V) (φ : Name → Nat) (ctx : NestCtx) (hi : Nat) :
-    List NestFieldKind → List Expr → Nat → ((Nat → V) → Prop) → Expr → Prop
-  | [], [], _, _, _ => True
-  | k :: ks, nd :: nds, d, P, .forallE A B =>
-    (∀ t, (k = .recursive t ∨ k = .reflexive t) → RecRead M φ ctx hi d P t nd A) ∧
-      RecTele M φ ctx hi ks nds (d + 1) (underDom P d (evalF M φ A))
-        (B.instantiate1 (.fvar d A))
-  | _, _, _, _, _ => False
-
-private theorem tele_recTeleS_aux {M : Name → List Nat → V} {φ : Name → Nat} {ctx : NestCtx}
-    {env : Env} (hred : RedSound M φ env) {J : PosJ} {ts : List PosTree}
-    (h : PosD (pureOps .verified) env ctx J ts) :
-    ∀ {prog : List NestHole} {base nF j : Nat} {cur : Expr} {ks : List NestFieldKind}
-      {nds : List Expr} {res : Expr},
-      J = .tele prog base nF j cur ks nds res → ctx.hiAt 0 ≤ base + j → Frame (base + j) cur →
-      ∀ {P : (Nat → V) → Prop}, FrameDom M φ P cur →
-        RecTele M φ ctx (ctx.hiAt prog.length) ks nds (base + j) P cur := by
-  induction h with
-  | teleNil =>
-    intro prog base nF j cur ks nds res hJ _ _ P _
-    injection hJ with h1 h2 h3 h4 h5 h6 h7 h8
-    subst h6 h7
-    trivial
-  | @teleCons prog₀ base₀ nF₀ j₀ a b k nd ks₀ nds₀ res₀ ts ts' ha hb iha ihb =>
-    intro prog base nF j cur ks nds res hJ hhi hfr P hP
-    injection hJ with h1 h2 h3 h4 h5 h6 h7 h8
-    subst h1 h2 h4 h5 h6 h7
-    obtain ⟨hPb, hPa⟩ := FrameDom.open hfr hP
-    obtain ⟨hfa, hwb, hbb, hLb, -, -⟩ := Rules.Frame.binder (Or.inr rfl) hfr
-    have hfr' := Rules.Frame.open hfa hwb hbb hLb
-    rw [show base₀ + j₀ + 1 = base₀ + (j₀ + 1) by omega] at hfr'
-    have hT := ihb rfl (by omega) hfr' hPb
-    rw [show base₀ + (j₀ + 1) = base₀ + j₀ + 1 by omega] at hT
-    exact ⟨fun t hk => posD_recRead hred ha t hk hhi hfa hPa, hT⟩
-  | const => intro _ _ _ _ _ _ _ _ hJ; exact nomatch hJ
-  | pi => intro _ _ _ _ _ _ _ _ hJ; exact nomatch hJ
-  | hole => intro _ _ _ _ _ _ _ _ hJ; exact nomatch hJ
-  | frameHole => intro _ _ _ _ _ _ _ _ hJ; exact nomatch hJ
-  | contNew => intro _ _ _ _ _ _ _ _ hJ; exact nomatch hJ
-  | contHit => intro _ _ _ _ _ _ _ _ hJ; exact nomatch hJ
-  | frame => intro _ _ _ _ _ _ _ _ hJ; exact nomatch hJ
-  | ctorsNil => intro _ _ _ _ _ _ _ _ hJ; exact nomatch hJ
-  | ctorsCons => intro _ _ _ _ _ _ _ _ hJ; exact nomatch hJ
-  | seed => intro _ _ _ _ _ _ _ _ hJ; exact nomatch hJ
-
-/-- **A telescope walk's recursive fields, read at their frames** (`RecTele`). -/
-theorem tele_recTele {M : Name → List Nat → V} {φ : Name → Nat} {ctx : NestCtx} {env : Env}
-    (hred : RedSound M φ env) {prog : List NestHole} {base nF j : Nat} {cur : Expr}
+theorem FieldTele.of_walk {M : Name → List Nat → V} {φ : Name → Nat}
+    {F : NestFieldKind → Nat → ((Nat → V) → Prop) → Expr → Expr → Prop}
+    {ctx : NestCtx} {env : Env} {prog : List NestHole} {base nF j lo : Nat} {cur : Expr}
     {ks : List NestFieldKind} {nds : List Expr} {res : Expr} {ts : List PosTree}
     (h : PosD (pureOps .verified) env ctx (.tele prog base nF j cur ks nds res) ts)
-    (hhi : ctx.hiAt 0 ≤ base + j) (hfr : Frame (base + j) cur) {P : (Nat → V) → Prop}
-    (hP : FrameDom M φ P cur) :
-    RecTele M φ ctx (ctx.hiAt prog.length) ks nds (base + j) P cur :=
-  tele_recTeleS_aux hred h rfl hhi hfr hP
+    (hhi : lo ≤ base + j) (hfr : Frame (base + j) cur) {P : (Nat → V) → Prop}
+    (hP : FrameDom M φ P cur)
+    (read : ∀ {d A k nd us Q}, PosD (pureOps .verified) env ctx (.field prog d 0 A k nd) us →
+      (∀ t ∈ us, t ∈ ts) → lo ≤ d → Frame d A → FrameDom M φ Q A → F k d Q nd A) :
+    FieldTele M φ F ks nds (base + j) P cur := by
+  induction ks generalizing nF j cur nds ts P with
+  | nil => cases h; exact .nil
+  | cons k ks ih =>
+    cases h with
+    | teleCons ha hb =>
+      have ⟨hPb, hPa⟩ := FrameDom.open hfr hP
+      have ⟨hfa, hwb, hbb, hLb, _, _⟩ := Rules.Frame.binder (Or.inr rfl) hfr
+      refine .cons (read ha (fun _ ht => List.mem_append_left _ ht) hhi hfa hPa)
+        (ih hb (by omega) (Rules.Frame.open hfa hwb hbb hLb) hPb ?_)
+      exact fun h' hs => read h' fun t ht => List.mem_append_right _ (hs t ht)
 
-/-- **A recursive field of a walked telescope, read at a fit of the earlier domains**: field
-`pre.length`'s reading holds at the frame `setFs σ d pre` (a frame of `P` extended by a fit of
-the earlier opened domains), at its opened input domain. -/
-theorem recTele_at {M : Name → List Nat → V} {φ : Name → Nat} {ctx : NestCtx} {hi : Nat} :
-    ∀ (pre : List V) {ks : List NestFieldKind} {nds : List Expr} {d : Nat}
-      {P : (Nat → V) → Prop} {e : Expr} {σ : Nat → V},
-      RecTele M φ ctx hi ks nds d P e → P σ → OpenFits M φ e d σ pre →
-      ∀ (t : Nat) (hi' : pre.length < nds.length),
-        (ks[pre.length]? = some (.recursive t) ∨ ks[pre.length]? = some (.reflexive t)) →
-        RecRead M φ ctx hi (d + pre.length) (fun τ => τ = setFs σ d pre) t (nds[pre.length]'hi')
-          (openDomE e d pre.length)
-  | [], ks, nds, d, P, e, σ, hT, hP, _, t, hi', hk => by
-    match ks, nds, e, hT with
-    | k :: ks', nd :: nds', .forallE A B, ⟨hr, _⟩ =>
-      have hk' : k = .recursive t ∨ k = .reflexive t := by
-        rcases hk with hk | hk <;> simp at hk <;> simp [hk]
-      obtain ⟨bs, w, ty, h1, h2, h3, h4, h5, h6, h7, h8, h9, hv⟩ := hr t hk'
-      exact ⟨bs, w, ty, h1, h2, h3, h4, h5, h6, h7, h8, h9, fun τ hτ => (by
-        rw [hτ]; exact hv _ hP)⟩
-  | a :: pre, ks, nds, d, P, e, σ, hT, hP, hF, t, hi', hk => by
-    match ks, nds, e, hT, hF with
-    | k :: ks', nd :: nds', .forallE A B, ⟨_, hT'⟩, hF =>
-      have h := recTele_at pre hT' ⟨σ, a, rfl, hP, hF.1⟩ hF.2 t (by simpa using hi')
-        (by simpa using hk)
-      simp only [List.length_cons, openDomE, List.getElem_cons_succ]
-      rw [show d + (pre.length + 1) = d + 1 + pre.length by omega, setFs_cons]
-      exact h
-
-/-- `recTele_at` at a field index `i` named apart. -/
-theorem recTele_at' {M : Name → List Nat → V} {φ : Name → Nat} {ctx : NestCtx} {hi : Nat}
-    {pre : List V} {ks : List NestFieldKind} {nds : List Expr} {d : Nat}
-    {P : (Nat → V) → Prop} {e : Expr} {σ : Nat → V}
-    (hT : RecTele M φ ctx hi ks nds d P e) (hP : P σ) (hF : OpenFits M φ e d σ pre)
-    {i : Nat} (hl : pre.length = i) (t : Nat) (hi' : i < nds.length)
-    (hk : ks[i]? = some (.recursive t) ∨ ks[i]? = some (.reflexive t)) :
-    RecRead M φ ctx hi (d + i) (fun τ => τ = setFs σ d pre) t (nds[i]'hi') (openDomE e d i) := by
-  subst hl
-  exact recTele_at pre hT hP hF t hi' hk
+theorem readField {M : Name → List Nat → V} {φ : Name → Nat} {ctx : NestCtx} {env : Env}
+    (hred : RedSound M φ env) {prog : List NestHole} {base nF j i : Nat} {cur : Expr}
+    {ks : List NestFieldKind} {nds : List Expr} {res : Expr} {ts : List PosTree}
+    (h : PosD (pureOps .verified) env ctx (.tele prog base nF j cur ks nds res) ts)
+    (hfr : Frame (base + j) cur) {P : (Nat → V) → Prop}
+    (hP : FrameDom M φ P cur) (hi : i < nds.length) :
+    ∃ k Q, ks[i]? = some k ∧ (∀ σ, chainS M φ cur (base + j) P i σ → Q σ) ∧
+      (k ≠ .ordinary → ∃ us nf, (∀ t ∈ us, t ∈ ts) ∧ nds[i] = nf ∧
+        FieldRead M φ env ctx prog us (base + j + i) Q (openDomE cur (base + j) i) k nf) := by
+  have ht := FieldTele.of_walk (F := fun k d Q nd e =>
+      k ≠ .ordinary → ∃ us nf, (∀ t ∈ us, t ∈ ts) ∧ nd = nf ∧
+        FieldRead M φ env ctx prog us d Q e k nf)
+    h (Nat.zero_le _) hfr hP fun ha hs _ hfa hPa hne =>
+      ⟨_, _, hs, rfl, posD_fieldRead hred ha rfl hne hfa hPa⟩
+  have ⟨k, Q, heq, hr, hQ⟩ := ht.get hi
+  exact ⟨k, Q, heq, hQ, hr⟩
 
 /-! ## 3. At the root crest -/
-
-/-- A block frame is the empty one with the fields set past the holes. -/
-theorem blockFrame_eq_setFs (nP k : Nat) (ps hs : List V) :
-    ∀ pre : List V, blockFrame nP k ps hs pre = setFs (blockFrame nP k ps hs []) (nP + k) pre := by
-  intro pre
-  funext l
-  by_cases h1 : l < nP + k
-  · rw [setFs_lt pre h1]; unfold blockFrame; simp [h1]
-  · by_cases h2 : l < nP + k + pre.length
-    · obtain ⟨m, rfl⟩ : ∃ m, l = nP + k + m := ⟨l - (nP + k), by omega⟩
-      rw [setFs_at pre (by omega)]
-      unfold blockFrame; simp [show ¬ nP + k + m < nP by omega, h1]
-    · rw [setFs_ge pre (by omega)]
-      unfold blockFrame
-      simp only [show ¬ l < nP by omega, h1, ↓reduceIte, List.getD_nil]
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]; rfl
 
 /-- **A recursive field of a member constructor, read at the root crest** (`RootReads` and the
 root walk's telescope derivation): at a hole tuple and fitting fields, the datum's `i`-th field
@@ -333,18 +281,24 @@ theorem rootField_read {M₁ : Name → List Nat → V} {p : ConLeche.BlockShape
           (blockFrame d.nP d.k ps (d.toLfp.holes ψ ps X) (fs.take i)) (d.nP + d.k + i) bs) as →
         WellDenotedTy M₁ ψ (setFs (blockFrame d.nP d.k ps (d.toLfp.holes ψ ps X) (fs.take i))
           (d.nP + d.k + i) as) ρ₀ w := by
-  have hσ0 : holeFrames d ψ ps (blockFrame d.nP d.k ps (d.toLfp.holes ψ ps X) []) := ⟨X, hX, rfl⟩
-  have hT := tele_recTele hred htele (by omega) (by simpa using hfr) h.dom
-  rw [Nat.add_zero, ← hd] at hT
-  have hF := OpenFits.take i (rootReads_openFits h hX hst hfs)
-  have hl : (fs.take i).length = i := by
-    rw [List.length_take, hfs.length_eq]; omega
-  obtain ⟨bs, w, ty, h1, h2, h3, h4, h5, h6, h7, h8, h9, hv⟩ :=
-    recTele_at' hT hσ0 hF hl t hin hk
-  obtain ⟨hval, hwd⟩ := hv _ rfl
-  rw [← blockFrame_eq_setFs] at hval hwd
-  refine ⟨bs, w, ty, h1, h2, h3, h4, h5, h6, h7, h8, h9, ?_, hwd⟩
-  rw [rootReads_teleNth h hX hfs hi]
-  exact hval
+  have ht := readField hred htele (by simpa using hfr) h.dom hin
+  rw [Nat.add_zero, ← hd] at ht
+  have ⟨k, Q, heq, hQ, hr⟩ := ht
+  rw [heq, Option.some.injEq, Option.some.injEq] at hk
+  have ⟨us, nf, _, hnd, hread⟩ := hr (by rcases hk with rfl | rfl <;> simp)
+  cases hread with
+  | @mk bs w _ _ hl hFs hFw hok hbs hv =>
+    cases hl with
+    | @member _ l ty hl hfn hlo hlt hlen hfree =>
+      have he : l - (rootCtx p env₁).nP = t := by
+        rcases hl with rfl | rfl <;> simp at hk <;> exact hk
+      subst t
+      have ⟨hval, hwd⟩ := hv _ (hQ _ (rootReads_openFits h hX hst hfs hi))
+      rw [Nat.add_sub_of_le hlo]
+      refine ⟨bs, w, ty, hnd, hfn, hlt, hlen, hFs, hFw, hok, hfree, hbs, ?_,
+        fun as ha => (hwd as ha).2⟩
+      rw [rootReads_teleNth h hX hfs hi, hval]
+      exact congrArg _ (funext (eval_fieldHole hfn (by omega) _))
+    | progress | nested => simp at hk
 
 end ConLeche.Model

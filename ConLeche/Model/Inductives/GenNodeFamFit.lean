@@ -137,9 +137,8 @@ theorem stackLeaf_good {env : Env} (hS : StoredFacts env) {ctx : NestCtx}
     rw [hfam] at hfam'
     obtain rfl : tyC = tyC' := Except.ok.inj hfam'
     have certs := checkSpineAt_certs hsp
-    have hdsR : ∀ a ∈ hk.key.ds, Res env a := fun a ha => by
-      obtain ⟨ta, hta⟩ := CertsF.infer certs a ha
-      exact res_of_rnf (Infer.rnf hta rfl) fun l hl => (hdsL a ha l hl).1
+    have hdsR : ∀ a ∈ hk.key.ds, Res env a := fun a ha =>
+      CertsF.res certs a ha fun l hl => (hdsL a ha l hl).1
     have hRT : Res env (tyC.instantiateLevelParams cvC.levelParams hk.key.lvls) :=
       res_inst _ _ (familyTelescope_res hx hwfc.2.2.1 hfam)
     have hbT : tyC.looseBVarsBounded 0 = true :=
@@ -314,9 +313,8 @@ theorem genRun_nodeFamFit (m : EnvModel V env) (hoff : OffBase env m.M)
       Res env₁ l.2 ∧ l.2.looseBVarsBounded 0 = true := fun a ha l hl =>
     stackLeaf_good hS₁ hfindR hbase (hleaf t ht).1 l ((hleaf t ht).2 a ha l hl)
   have certs₁ := checkSpineAt_certs hsp₁
-  have hdsR : ∀ a ∈ t.key.ds, Res env₁ a := fun a ha => by
-    obtain ⟨ta, hta⟩ := CertsF.infer certs₁ a ha
-    exact res_of_rnf (Infer.rnf hta rfl) fun l hl => (hgood a ha l hl).1
+  have hdsR : ∀ a ∈ t.key.ds, Res env₁ a := fun a ha =>
+    CertsF.res certs₁ a ha fun l hl => (hgood a ha l hl).1
   have hRT : Res env₁ (tyC.instantiateLevelParams cv.levelParams t.key.lvls) :=
     res_inst _ _ (familyTelescope_res hx₁ hr hfam₁)
   -- the key at the constructors' environment

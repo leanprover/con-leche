@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Semantics.EvalKit
+public import ConLeche.Semantics.EvalWD
 public import ConLeche.Rules.Rel
 import ConLeche.Rules.Rigid
 
