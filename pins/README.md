@@ -4,7 +4,6 @@ Committed **generated data**: one pin dump per DISTINCT set of
 pinned definitions (named after the toolchain that first needed it),
 and the built-in prelude of the repository's own toolchain:
 
-    pins/leanprover-lean4-pr-releases-pr-release-17118-bd0d5ed.json  lean4#17118: `PUnit` a `Type u`, certificates over `SUnit`
     pins/leanprover-lean4-nightly-nightly-2026-12-12.json     lean4 master since the Char validity predicates were renamed
     pins/leanprover-lean4-nightly-nightly-2026-11-16.json     lean4 master since its wf-recursion changes
     pins/leanprover-lean4-nightly-nightly-2026-09-10.json     the dump matching the repository toolchain (v4.36.0)
@@ -30,12 +29,11 @@ Carries, for every pin-certified `Nat` operation — `Nat.div`,
   theorems, elaborated against the real toolchain prelude and made
   self-contained (closed over each operation's own dependency cone, so
   they check against dependency-sliced streams too).
-* the **type pins**: for each of `PUnit`, `Decidable.rec` and
-  `Decidable.casesOn` that the pin or the certificates mention, its
-  type in that toolchain (`typePinNames` in `ConLeche/PinGen.lean`).
-  These are the constants the certificates use whose types differ
-  between the supported toolchains (`PUnit` became a `Type u` in
-  lean4#17118, `Decidable` a structure on lean4 master), so a
+* the **type pins**: for each of `Decidable.rec` and `Decidable.casesOn`
+  that the pin or the certificates mention, its type in that toolchain
+  (`typePinNames` in `ConLeche/PinGen.lean`).  These are the constants
+  the certificates use whose types differ between the supported
+  toolchains (`Decidable` became a structure on lean4 master), so a
   stream can resolve every name a foreign variant's certificates
   mention and still make them ill-typed.  The checker compares each
   stored type against its pin by definitional equality before anything
@@ -138,10 +136,7 @@ changes — `Nat.bitwise` and with it `Nat.land`/`Nat.lor`/`Nat.xor`
 are respelled; the nightly-2026-12-12 variant covers lean4 master after
 `Nat.isValidChar` became `Nat.IsValidChar` (lean4#17112): its pinned
 definitions equal the 2026-11-16 ones, only the `String`, `Char.ofNat`
-and bitwise certificates differ; the pr-release-17118-bd0d5ed variant
-covers lean4#17118, where `PUnit` is a `Type u` and the `Nat.div`/`Nat.mod`
-certificates use `SUnit` in its place: its pinned definitions equal the
-2026-12-12 ones).
+and bitwise certificates differ).
 
 **The prelude is one file**, the repository toolchain's — unlike the
 dumps it IS renamed and regenerated at a toolchain bump: the root

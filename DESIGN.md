@@ -129314,3 +129314,14 @@ older variants alone DECLINE `Nat.div`/`Nat.mod` there, the nightly ones at the 
 **Not done (kernel rules of #17118).**  con-leche keeps its unit-like definitional equality and has
 no install-time restriction of η to structures that cannot be unit types; against #17118 both accept
 more than official.  Neither changes a verdict of an official-accepted stream.
+
+## TASK #672 — #671 reverted: lean4#17118's `PUnit : Type u` change is withdrawn upstream (2026-12-14, agent/672-unrevert-punit, base master dae5c6174)
+
+**Ruling (maintainer, 2026-12-14).**  Upstream reverts the `PUnit : Type u` change of lean4#17118,
+so #671 goes as well.
+
+**Change.**  The code, pins and tests of #671 reverted (`git revert` of dae5c6174, this journal kept):
+`typePinNames := [Decidable.rec, Decidable.casesOn]` again, the five committed dumps back to their
+pre-#671 contents (no `PUnit` type pin), the `pr-release-17118-bd0d5ed` pinner and dump, fixture
+`natop_punit_type` and `natopPUnitOldDecline` deleted.  Should `PUnit` ever become a `Type`, the
+#671 record says what breaks and how it was fixed.

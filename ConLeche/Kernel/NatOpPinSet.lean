@@ -19,9 +19,8 @@ whose guards pass, whose pin is definitionally equal to the stream's
 stored value and whose certificates check.  Before that comparison
 the gate checks the variant's **type pins** (task #364): for each
 operation, the toolchain's types of the few constants its certificates
-use whose types differ between supported toolchains (`PUnit`, a
-`Type u` since lean4#17118, and `Decidable.rec` and
-`Decidable.casesOn`, rewritten when `Decidable` became a
+use whose types differ between supported toolchains (`Decidable.rec`
+and `Decidable.casesOn`, rewritten when `Decidable` became a
 structure), so that a variant whose certificates would be ill-typed
 against the stream is recognised by a boolean comparison before they
 are checked.
