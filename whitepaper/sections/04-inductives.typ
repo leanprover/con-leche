@@ -738,8 +738,8 @@ is read by its values, and there is nothing to construct.
   The one fact about sorts it asks is a premise: at every major,
   #src("ConLeche/SetModel/GraphRec.lean", 41, 42)[two decodings are equal, or the motive's value there has at most one member].
   This is the elimination rule of @sec:ind-checks, read three ways
-  (#src("ConLeche/Model/Inductives/TargetClasses.lean", 237, 241)[the three cases],
-  #src("ConLeche/Model/Inductives/TargetClasses.lean", 242)[the theorem]).
+  (#src("ConLeche/Model/Inductives/TargetClasses.lean", 251, 255)[the three cases],
+  #src("ConLeche/Model/Inductives/TargetClasses.lean", 256)[the theorem]).
   At $ell = 0$ the motive's values are truth values; at a type-valued
   family, tagged tuples are injective; at a proposition-valued family
   with a large eliminator, the subsingleton criterion makes the
@@ -846,7 +846,7 @@ and #src("ConLeche/Model/Rules/IotaSound.lean", 923)[the law] gives the rest.
   Every rule of the recursor of an accepted block
   #src("whitepaper/Fragment/InstallIota.lean", 827, 833)[satisfies its $iota$ law] in the model of @sec:ind-model.
   (Via #src("whitepaper/Fragment/IndRec.lean", 280, 290)[the equation on the semantic recursor]\; in con-leche,
-  #src("ConLeche/Model/Inductives/GenRecLaw.lean", 165, 168)[the graph's equation], lifted to the law of @def:iota-law.)
+  #src("ConLeche/Model/Inductives/GenRecRules.lean", 322, 325)[the graph's equation], lifted to the law of @def:iota-law.)
 ] <thm:iota>
 
 #proof[

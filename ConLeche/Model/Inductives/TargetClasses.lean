@@ -209,6 +209,28 @@ theorem eq_pt_of_fitsS_teleIn_zero : ∀ {n : Nat} {T : TeleS V n} {as : List V}
     · exact eq_pt_of_mem_univZero (univ_zero (V := V) ▸ (TeleIn_cons.mp hT).1) hf.1
     · exact eq_pt_of_fitsS_teleIn_zero ((TeleIn_cons.mp hT).2 b hf.1) hf.2 a ha
 
+/-- **A hole fit at the carrier from a fit of the fields** (`fit_of_fields` at any parameters):
+fields fitting component `m`'s constructor `j`'s field telescope at the carrier's holes hole-fit
+it at the tuple of their result indices, an index of the component. -/
+theorem hfits_of_fields {Mc : Name → List Nat → V}
+    {D : LfpDatum V} (hcl : LfpClause Mc D) {ψ : Name → Nat}
+    {ps : List V} (hp : FitsS (D.params ψ) ps) {m j : Nat} (hm : m < D.N) (hj : j < D.nctors m)
+    {fs : List V} (hfs : FitsS (D.fields ψ m j ps (D.holes ψ ps (D.carrier ψ ps))) fs) :
+    D.HFits ψ ps (D.carrier ψ ps)
+        (ptAt (D.u m ψ) (mkTower (D.resIdx ψ m j ps (D.holes ψ ps (D.carrier ψ ps)) fs))) m j fs ∧
+      ptAt (D.u m ψ) (mkTower (D.resIdx ψ m j ps (D.holes ψ ps (D.carrier ψ ps)) fs))
+        ∈ˢ D.idx ψ ps m := by
+  have hri := hcl.resIdxFit ψ ps hp m hm j hj fs hfs
+  refine ⟨⟨hj, hfs, hri.length_eq, fun l hl' => ?_⟩, ptAt_mkTower_mem hri⟩
+  have hlen := hri.length_eq
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some]
+  by_cases hu : D.u m ψ = 0
+  · have h0 : TeleIn 0 (D.ids m ψ ps) := by
+      have := hcl.idxOk ψ ps hp m hm; rw [← hu]; exact this
+    rw [hu, ptAt_zero, projS_pt]
+    exact TgtCls.eq_pt_of_fitsS_teleIn_zero h0 hri _ (List.getElem_mem _)
+  · rw [ptAt_pos hu, projS_mkTower]
+
 /-- **A constructor's fields at the carrier's holes decode** (the old decoding row `hdec`, on
 the clause): at a live class, fields fitting constructor `j`'s field telescope at the holes of
 the carrier hole-fit it at the tuple of the result indices, an index of the class. -/
@@ -221,16 +243,8 @@ theorem fit_of_fields {M : Name → List Nat → V} {K : Nat} (h : C.Ok M K) {c 
       C.tupOf c ((C.D c).resIdx (C.ψ c) (C.m c) j (C.ps c xs)
         ((C.D c).holes (C.ψ c) (C.ps c xs) ((C.D c).carrier (C.ψ c) (C.ps c xs))) fs)
         ∈ˢ C.Is xs c := by
-  have hri := (h.cl c hc).resIdxFit _ _ hl.2 _ (h.lt_N hc) j hj fs hfs
-  refine ⟨⟨hj, hfs, hri.length_eq, fun l hl' => ?_⟩, tupOf_mem_Is hl hri⟩
-  have hlen := hri.length_eq
-  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some]
-  by_cases hu : C.u c = 0
-  · have h0 : TeleIn 0 (C.ids xs c) := by
-      have := (h.cl c hc).idxOk _ _ hl.2 _ (h.lt_N hc); rw [← hu]; exact this
-    rw [tupOf, hu, ptAt_zero, projS_pt]
-    exact eq_pt_of_fitsS_teleIn_zero h0 hri _ (List.getElem_mem _)
-  · rw [tupOf, ptAt_pos hu, projS_mkTower]
+  rw [Is_of hl]
+  exact hfits_of_fields (h.cl c hc) hl.2 (h.lt_N hc) hj hfs
 
 /-! ### Uniqueness -/
 

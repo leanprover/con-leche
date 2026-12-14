@@ -1,35 +1,18 @@
 module
 
-public import ConLeche.Model.Inductives.GenExtraRowsTU
+import ConLeche.Model.Inductives.PosOcc
 public import ConLeche.Model.Inductives.GenSplitRun
 public import ConLeche.Model.Cover
 
 public section
 
 /-!
-# The decoding row at every width, and the block install's two missing records
-(task NOTERM, wave B, L5 Gen bulk phase 2, G2)
-
-The decoding row `GenRuleDec` (`GenRecRules.lean`) at a `Prop` class under a large eliminator
-(class width `0`, motive universe `ℓ ≠ 0`) — the mechanical port of the old
-`blockRuleDeclaredFit_sq` (`BlockRuleFit.lean`, deleted): the subsingleton criterion under the
-counting guard, NOT a change of `RecRuleLaw`.
+# Block installation records and declared telescopes
 
 * `LfpPropFields` — the old `BlockCtorFacts.srcProp` (`blockCtorFieldProp`/`srcVals_of_fit`) on
   values: at a `Prop`-valued block a constructor's fields are determined by its result indices,
   at ANY two parameter frames and hole tuples (every field is a truth value, the point, or a
   source of an index argument — the large-elimination criterion the block's check enforces);
-* `GenPropCase` — at width `0` under a large eliminator, the class has at most one constructor
-  (the counting guard, the old `genCount`) and the fired constructor's result indices at its OWN
-  parameter frame are the recursor's indices (the ι rule's index pin `IotaIndexPin` at the
-  point, with `LfpResIdx`: the old `blockRuleIdxPin_run`/`hpinW`);
-* `GenWidthL` — the width row reduced to the motive universe: `ℓ ≠ 0`, or the `ℓ = 0` route;
-* `genRuleDecS_all` — `GenRuleDec` at every width from `GenCtorFit` (the fired constructor
-  read at its class, `GenExtraRowsTU.lean`), `GenDeclTele`, `GenWidthL`, and, at width `0`,
-  `GenPropCase` and `LfpPropFields`: the fired major lies in the carrier at the prefix and the
-  recursor's index tuple (the split), decodes there (`carrier_case`), the decoding is the rule's
-  constructor (at most one) at fields with the same result indices, hence the same fields.
-
 The two block-install records the lane still takes (`LfpResIdx`, `GenDeclRun.lean`; `LfpCtorParsBack`) are stated
 here exactly, for `LfpCtorReads` to carry.
 -/
@@ -69,116 +52,6 @@ arbitrary hole tuple it is not.)
     D.resIdx ψ m j ps (D.holes ψ ps (D.carrier ψ ps)) fs =
       D.resIdx ψ m j ps' (D.holes ψ ps' (D.carrier ψ ps')) fs' →
     fs = fs'
-
-/-! ## 2. The decoding row at every width -/
-
-section Dec
-
-variable {Mc : Name → List Nat → V} {K : Nat} {nT : Nat → Nat}
-  {Gm : (Name → Nat) → GenFam V Mc K nT}
-
-/-- **The width row, by the motive universe**: a large eliminator, or the `ℓ = 0` route (the
-right-hand side in the recursor's body). -/
-@[expose] def GenWidthL (M' : Name → List Nat → V) (env₃ : Env)
-    (Gm : (Name → Nat) → GenFam V Mc K nT) (φ : Name → Nat) (cv : ConstantVal) (mI rP : Nat)
-    (rl : RecRule) (c : Nat) : Prop :=
-  RuleSpine env₃ M' φ cv mI rP rl fun us usj xs ys cnP =>
-    (Gm (Level.assign cv.levelParams (lv φ us))).ℓ ≠ 0 ∨
-      ((Gm (Level.assign cv.levelParams (lv φ us))).ℓ = 0 ∧
-        (ParamsAgree M' φ cv us rl usj xs ys cnP mI rP →
-          appList (evalS M' φ ((RecRule.rhs rl).instantiateLevelParams cv.levelParams us))
-            (xs.take rP ++ ys.drop cnP) ∈ˢ
-          (Gm (Level.assign cv.levelParams (lv φ us))).B c
-            (xs.take rP ++ xs.drop rP ++ [ctorApp M' φ rl usj ys])))
-
-/-- **The `Prop` class under a large eliminator** (the old counting guard `genCount` and index
-pin `hpinW`): at class width `0` and `ℓ ≠ 0` the class has at most one constructor, and the
-fired constructor's result indices at its own parameter frame are the recursor's indices. -/
-@[expose] def GenPropCase (M' : Name → List Nat → V) (env₃ : Env) (g : ClassGen)
-    (rd : ClassRead) (Gm : (Name → Nat) → GenFam V Mc K nT) (φ : Name → Nat) (cv : ConstantVal)
-    (mI rP : Nat) (rl : RecRule) (c : Nat) : Prop :=
-  RuleSpine env₃ M' φ cv mI rP rl fun us _ xs ys cnP =>
-    let G := Gm (Level.assign cv.levelParams (lv φ us))
-    (G.C.D c).w (G.C.ψ c) = 0 → G.ℓ ≠ 0 →
-    ∀ j, (g.ctors.getD (genClsOf rd c) [])[j]? = some (genCtorAt g rd c j) →
-      RecRule.ctor rl = (genCtorAt g rd c j).cv.name →
-      G.C.nCt c ≤ 1 ∧
-      (G.C.D c).resIdx (G.C.ψ c) (G.C.m c) j (ys.take cnP)
-          ((G.C.D c).holes (G.C.ψ c) (ys.take cnP) ((G.C.D c).carrier (G.C.ψ c) (ys.take cnP)))
-          (ys.drop cnP) = xs.drop rP
-
-/-- **`GenRuleDec` at every width** (the old `blockRuleDeclaredFit_any`): injectivity at a
-nonzero width, the subsingleton criterion at width `0` under a large eliminator, the `ℓ = 0`
-route otherwise. -/
-theorem genRuleDecS_all {M' : Name → List Nat → V} {env₃ : Env} {g : ClassGen} {rd : ClassRead}
-    (hS : ∀ ψ, (Gm ψ).Split) {φ : Name → Nat} {cv : ConstantVal} {mI rP : Nat} {rl : RecRule}
-    {c : Nat} (hc : c < K) (hsp : GenSpine M' Gm φ cv mI rP c)
-    (hfitC : GenCtorFit M' env₃ g rd Gm φ cv mI rP rl c)
-    (htele : GenDeclTele M' g rd Gm rP c)
-    (hw : GenWidthL M' env₃ Gm φ cv mI rP rl c)
-    (hprop : GenPropCase M' env₃ g rd Gm φ cv mI rP rl c)
-    (hpf : ∀ (ψ : Name → Nat) (xs : List V) (i : V), (Gm ψ).ℓ ≠ 0 → i ∈ˢ (Gm ψ).C.Is xs c →
-      ((Gm ψ).C.D c).w ((Gm ψ).C.ψ c) = 0 → LfpPropFields ((Gm ψ).C.D c)) :
-    GenRuleDec M' Mc env₃ g rd Gm φ cv mI rP rl c := by
-  intro us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp' hpin hfit hfitj j hxj hnm
-  rcases hw us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp' hpin hfit hfitj with
-    hℓ | hprop0
-  case inr => exact Or.inr hprop0
-  refine Or.inl ?_
-  have hinj := genCtorInj_of hc hfitC
-  obtain ⟨hj, hlen, hci⟩ :=
-    hinj us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp' hpin hfit hfitj j hxj hnm
-  obtain ⟨-, -, hpC, hfsC⟩ :=
-    hfitC us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp' hpin hfit hfitj j hxj hnm
-  obtain ⟨hl, his, hti, hx⟩ := genMajor_of_split hS hc hsp hus hfit
-  have hok := (Gm (Level.assign cv.levelParams (lv φ us))).ok
-  have hcl := hok.cl c hc
-  rw [hci] at hx
-  obtain ⟨j', fs', hf', heq⟩ :=
-    hcl.carrier_case hl.2 (hok.lt_N hc) (TgtCls.idx_of_mem_Is hti) hx
-  have hpl : (xs.take rP).length = rP := by
-    rw [List.length_take, hxl, Nat.min_eq_left]
-    have hmI := hsp.1
-    have hrP := ((hsp.2 us hus).1)
-    have := (Gm (Level.assign cv.levelParams (lv φ us))).hrP c hc
-    omega
-  have hfin : (Gm (Level.assign cv.levelParams (lv φ us))).C.fit (xs.take rP) c
-      ((Gm (Level.assign cv.levelParams (lv φ us))).C.tupOf c (xs.drop rP)) j (ys.drop cnP) := by
-    by_cases hw0 : ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).w
-        ((Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c) = 0
-    · -- the subsingleton criterion: one constructor, fields fixed by the result indices
-      obtain ⟨hct, hres⟩ :=
-        hprop us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp' hpin hfit hfitj hw0 hℓ
-          j hxj hnm
-      have hj' : j' = j := by
-        have h1 : j' < (Gm (Level.assign cv.levelParams (lv φ us))).C.nCt c := hf'.1
-        have h2 : j < (Gm (Level.assign cv.levelParams (lv φ us))).C.nCt c := hj
-        omega
-      subst hj'
-      have hri' := hcl.resIdxFit _ _ hl.2 _ (hok.lt_N hc) j' hf'.1 fs' hf'.2.1
-      have hre : ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).resIdx
-            ((Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c)
-            ((Gm (Level.assign cv.levelParams (lv φ us))).C.m c) j'
-            ((Gm (Level.assign cv.levelParams (lv φ us))).C.ps c (xs.take rP))
-            (((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).holes
-              ((Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c)
-              ((Gm (Level.assign cv.levelParams (lv φ us))).C.ps c (xs.take rP))
-              (((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).carrier
-                ((Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c)
-                ((Gm (Level.assign cv.levelParams (lv φ us))).C.ps c (xs.take rP)))) fs'
-          = xs.drop rP :=
-        TgtCls.eq_of_projS_tupOf hok hc hl his hri' fun l hl' => hf'.2.2.2 l hl'
-      have hfe := hpf _ _ _ hℓ hti hw0 _ hw0 _ (hok.lt_N hc) j' hf'.1 _ _ _ _ hpC hl.2 hfsC hf'.2.1
-        (hres.trans hre.symm)
-      rw [hfe]
-      exact hf'
-    · obtain ⟨rfl, rfl⟩ := hcl.mkInj _ hw0 _ (hok.lt_N hc) j (ys.drop cnP) j' fs' hj hf'.1 hlen
-        hf'.2.1.length_eq heq
-      exact hf'
-  refine ⟨hj, hci, hfin, ?_⟩
-  exact htele _ (xs.take rP) j hxj hj hl hpl _ hfin.2.1
-
-end Dec
 
 /-! ## 3. The declared telescope from the declared readings -/
 

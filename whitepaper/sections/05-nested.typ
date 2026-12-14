@@ -409,7 +409,7 @@ $TreeRec1$ the major is an application of a constructor of `List`.
 The recursor's fit puts its value in the class at the recursor's
 parameters, and `List`'s fixed-point equation at that instantiation
 identifies its constructor and fields with the rule's
-(#src("ConLeche/Model/Inductives/GenRecLaw.lean", 165, 168)[the graph's equation, lifted to the law]).
+(#src("ConLeche/Model/Inductives/GenRecRules.lean", 322, 325)[the graph's equation, lifted to the law]).
 
 The family, the recursors and their $iota$ laws are what the
 installation argument of @sec:ind-model reads, so a nested block

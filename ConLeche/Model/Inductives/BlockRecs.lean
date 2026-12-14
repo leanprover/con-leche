@@ -386,15 +386,14 @@ theorem blockGenRecords (m : EnvModel V env) {isorts : List (List Level)}
       (BlockData.ofRun m.M p₁ isorts).toLfp.HFits ψ ps
         ((BlockData.ofRun m.M p₁ isorts).toLfp.carrier ψ ps) t m' j fs →
       (BlockData.ofRun m.M p₁ isorts).toLfp.HFits ψ ps
-        ((BlockData.ofRun m.M p₁ isorts).toLfp.carrier ψ ps) t m' j fs' → fs = fs')
-    (hprop : p₁.large = true → LfpPropFields (BlockData.ofRun m.M p₁ isorts).toLfp) :
+        ((BlockData.ofRun m.M p₁ isorts).toLfp.carrier ψ ps) t m' j fs' → fs = fs') :
     GenBlockRecords R mC (BlockData.ofRun m.M p₁ isorts).toLfp Dc mc cvc := by
   obtain ⟨hm, -, -, -, -, -⟩ := blockInds_keeps hInd
   have hallC : p₁.allCtors = p.allCtors := by unfold BlockShape.allCtors; rw [hm]
   have hmemb := genRun_memberMajor R hg
   refine ⟨blockGenLink m hInd hAt hlps mC hag hLC R hg, fun c hc t hmt => ?_,
     fun D hD => (mC.lfp_ok D hD).2.2.2.2.2.2, ⟨fun ψ => rfl, hwOut, fun t ht => ?_, hfields⟩, hwf,
-    fun ψ c hc => ?_, hprop⟩
+    fun ψ c hc => ?_⟩
   · obtain ⟨ms, hms, heq, -⟩ := hmemb _ t hmt
     have ht : t < p₁.k := (List.getElem?_eq_some_iff.mp hms).1
     have hbm : blkMem p₁ t = ms := Option.some.inj ((blkMem_getElem? ht).symm.trans hms)

@@ -218,8 +218,9 @@ fitting constructor application is the point (`mkZero`, the constructor's type a
 /-- **(U) at the class**: at a point constructor application the conditional comparisons of
 the parameters and the index pin are equations (both sides fit one telescope of types:
 `FitsS.eq_of_cond`). -/
-@[expose] def GenExtraU (env : Env) (M : Name → List Nat → V) (φ : Name → Nat)
-    (cv : ConstantVal) (mI rP : Nat) (rl : RecRule) : Prop :=
+@[expose] def GenExtraU (env : Env) (M : Name → List Nat → V)
+    (Gm : (Name → Nat) → GenFam V Mc K nT) (φ : Name → Nat)
+    (cv : ConstantVal) (mI rP : Nat) (rl : RecRule) (c : Nat) : Prop :=
   ∀ us : List Level, us.length = cv.levelParams.length →
   ∀ (cvj : ConstantVal) (cnP cnF : Nat) (iT : Name),
     env.find? (RecRule.ctor rl) = some (.ctorInfo cvj cnP cnF iT) →
@@ -230,20 +231,13 @@ the parameters and the index pin are equations (both sides fit one telescope of 
       FitsS (teleS M φ (mI + 1) (cv.type.instantiateLevelParams cv.levelParams us))
         (xs ++ [ctorApp M φ rl usj ys]) →
       FitsS (teleS M φ ys.length (cvj.type.instantiateLevelParams cvj.levelParams usj)) ys →
-      SpineOk (M (RecRule.ctor rl) (lv φ usj)) ys →
-      (RecRule.fire rl = .plain → ctorApp M φ rl usj ys = pt →
-        ∀ i, i < cnP → i < mI →
-          ys.getD i empty ≠ pt → xs.getD i empty ≠ pt → ys.getD i empty = xs.getD i empty) →
-      (∀ lvls pins, RecRule.fire rl = .nested lvls pins → ctorApp M φ rl usj ys = pt →
-        ∀ i, i < cnP →
-          ys.getD i empty ≠ pt → pinVal M φ cv us pins i (xs.take rP) ≠ pt →
-          ys.getD i empty = pinVal M φ cv us pins i (xs.take rP)) →
-      (ctorApp M φ rl usj ys = pt →
-        IotaIndexPinC M φ (cvj.type.instantiateLevelParams cvj.levelParams usj) ys.length ys
-          cnP mI rP xs) →
+      ParamsAgree M φ cv us rl usj xs ys cnP mI rP →
       ctorApp M φ rl usj ys = pt →
+      ys.take cnP = (Gm (Level.assign cv.levelParams (lv φ us))).C.ps c (xs.take rP) ∧
+      (IotaIndexPinC M φ (cvj.type.instantiateLevelParams cvj.levelParams usj) ys.length ys
+          cnP mI rP xs →
         IotaIndexPin M φ (cvj.type.instantiateLevelParams cvj.levelParams usj) ys.length ys
-          cnP mI rP xs
+          cnP mI rP xs)
 
 /-- **`RecRuleExtra` at a new rule**: the K law from the ι law at its witness (`genExtra_K`),
 the constructor's arity at the class's datum (`genExtra_arity`), (S) from the family's split at
@@ -254,7 +248,7 @@ theorem genRecRuleExtra (hS : ∀ ψ, (Gm ψ).Split) {env : Env} {φ : Name → 
     (hK : isK = true → RecRule.nfields rl = 0 ∧ GenKWit env M' φ cv mI rP rl)
     (hid : GenCtorId env Gm rl c) (hnz : GenNZ env M' Gm φ cv mI rP rl c)
     (hT : GenExtraT env M' φ cv mI rP rl) (hP : GenExtraP env M' φ cv mI rP rl)
-    (hU : GenExtraU env M' φ cv mI rP rl) :
+    (hU : GenExtraU env M' Gm φ cv mI rP rl c) :
     RecRuleExtra env M' φ n cv mI rP isK rl := by
   intro us hus
   refine ⟨fun hk => ⟨(hK hk).1, genExtra_K hι (hK hk).2 us hus⟩, ?_⟩
@@ -262,7 +256,9 @@ theorem genRecRuleExtra (hS : ∀ ψ, (Gm ψ).Split) {env : Env} {φ : Name → 
   refine ⟨genExtra_arity hid hfj, fun _ => ⟨fun hnzj => genExtra_S hS hc hsp hnz hus hfj hnzj,
     fun hnzj => hT us hus cvj cnP cnF iT hfj hnzj, fun usj husj hsub => ⟨?_, ?_⟩⟩⟩
   · exact hP us hus cvj cnP cnF iT hfj usj husj hsub
-  · exact hU us hus cvj cnP cnF iT hfj usj husj hsub
+  · intro xs ys hxl hyl hfit hfitj _ hplain hnested hpin hpt
+    exact (hU us hus cvj cnP cnF iT hfj usj husj hsub xs ys hxl hyl hfit hfitj
+      ⟨hplain, hnested⟩ hpt).2 (hpin hpt)
 
 end Core
 

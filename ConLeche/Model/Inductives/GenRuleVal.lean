@@ -88,6 +88,24 @@ theorem ih_scoped {g : ClassGen} (hg : ClassGenScoped g) {x : ClassCtor} {fvs ws
       exact ScB.fvar (by omega) hty'
   exact ⟨closeOk_closeLams_of_scoped hbs hbody, ScB.of_closeLams hbs hbody⟩
 
+/-- **A λ-telescope applies along a fit** of a telescope of types. -/
+theorem spineOk_lamTele {n : Nat} (T : TeleS V n) {g : List V → V} {as : List V}
+    (hT : TeleTy T) (h : FitsS T as) : SpineOk (lamTele T g) as := by
+  induction T generalizing as g with
+  | nil => cases as with
+    | nil => trivial
+    | cons => nomatch h
+  | cons A T ih =>
+    cases as with
+    | nil => nomatch h
+    | cons a as =>
+      have ⟨ha, hfit⟩ := FitsS_cons.mp h
+      have ⟨hA, hT'⟩ := TeleTy_cons.mp hT
+      rw [lamTele_cons]
+      refine ⟨appliesTo_lamV hA ha, ?_⟩
+      rw [app_lamV ha]
+      exact ih a (hT' a ha) hfit
+
 /-- **The stored generated rule's value at a fitting spine** (`classGenRule` at recursor `c`'s
 class and `j`-th constructor `x`): at a prefix `xs` fitting the shared prefix and fields `fs`
 fitting `x`'s declared type at the prefix's values, the rule applied to `xs ++ fs` is the minor
@@ -101,7 +119,8 @@ theorem appList_classGenRule {M : Name → List Nat → V} {φ : Name → Nat} {
     (hN : ∀ t r, recOf t = some r → M r (rlvls.map (Level.eval φ)) = N (genRecIdx rd t))
     {xs fs : List V} (hxs : FitsS (openTele M φ ρ₀ σ₀ 0 g.pre) xs)
     (hfs : FitsS (evalTele M φ (setFs σ₀ 0 xs) (genCtorAt g rd c j).nF ρ₀
-      (genCtorAt g rd c j).tyD) fs) :
+      (genCtorAt g rd c j).tyD) fs) (hwd : WellDenoted M φ σ₀ ρ₀ rhs) :
+    SpineOk (eval M φ σ₀ ρ₀ rhs) (xs ++ fs) ∧
     appList (eval M φ σ₀ ρ₀ rhs) (xs ++ fs) =
       appList (xs.getD (g.nP + genMinorSlot g rd c j) empty)
         (fs ++ (genIhd M φ g rd xs c j fs).map fun q =>
@@ -173,6 +192,9 @@ theorem appList_classGenRule {M : Name → List Nat → V} {φ : Name → Nat} {
     refine (FitsS_openTele_append ρ₀ g.pre _ σ₀ 0 hxl).mpr ⟨hxs, ?_⟩
     rw [Nat.zero_add]
     exact (FitsS_of_heq (by simp [hfl]) hheq fs).mpr hfs
+  have hTT := teleTy_of_wdOpen _ ((WD_closeLams ρ₀ _ _ σ₀ 0
+    (closeOk_closeLams_of_scoped hbs hbody)).mp hwd)
+  refine ⟨spineOk_lamTele _ hTT hfit, ?_⟩
   rw [appList_lamTele _ hfit, eval_mkAppN_appList, List.map_append]
   have hfl' : fs.length = x.nF := by
     have := (FitsS_of_heq (by simp [hfl]) hheq fs).mpr hfs

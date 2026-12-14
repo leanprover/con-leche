@@ -30,17 +30,8 @@ The rows `GenRecRules.lean` and `GenRecPins.lean` name, discharged from the run:
 
 Not here: `GenPinDs` (the class parameters graded at every fitting prefix — by the stored
 type's inference at the major's depth, the claims, and annotation-invariance of `WellDenoted`;
-no index fit is available) and `GenRuleDec` (restated by F13 in `GenRecRules.lean`: the
-constructor application is the class's injection — the constructor spine's parameters are not
-tied to the prefix by `RecRuleLaw`'s premises — or, at motive universe `0`, the right-hand side
-lies in the recursor's body).
-
-* `genRuleDecS_of` — `GenRuleDec` from three rows: `GenCtorInj` (the fired constructor spine
-  is the class's injection of the rule's constructor at the fields), `GenDeclTele` (the class's
-  field telescope at the carrier fits into the declared one at the prefix: F4's `declared_reads`)
-  and `GenWidth` (the class's width is nonzero, or the motive universe is `0` and the
-  right-hand side lies in the recursor's body); at nonzero width the decoding is
-  `carrier_case` at the recursor's major (`genMajor_of_split`) and `mkInj`.
+no index fit is available) and `GenRuleDec` (the fired constructor's decoding at the
+recursor's index tuple, proved in `GenRuleRowsRun.lean`).
 -/
 
 namespace ConLeche.Model
@@ -341,8 +332,8 @@ theorem genIhdRNF_of {env : Env} {g : ClassGen} (hg : ClassGenScoped g) {rd : Cl
   have hih2 := hT2 _ (List.mem_append_right _ (List.mem_of_getElem? hihl))
   have ⟨hbs', hbody'⟩ := (RNF.closeTelescope _ _ _).mp hih2
   have hidx' := ((RNF.mkAppN _ _).mp hbody').2
-  have hwq : eraseFVars (ws.getD q.1 default) = eraseFVars (ws'.getD q.1 default) := by
-    exact map_eq_getD default hwsE q.1
+  have hwq : eraseFVars (ws.getD q.1 default) = eraseFVars (ws'.getD q.1 default) :=
+    map_eq_getD default hwsE q.1
   obtain ⟨hxsE, hidxE⟩ := ihParts_erase hwq hpart hpart'
   simp only [genRecField, genW, genFvs, hop, hws, hpart, Option.map_some, Option.getD_some]
   refine ⟨fun b hb => ?_, fun e he => ?_, ?_⟩
@@ -438,21 +429,6 @@ section Dec
 
 variable {Mc : Name → List Nat → V} {K : Nat} {nT : Nat → Nat}
   {Gm : (Name → Nat) → GenFam V Mc K nT}
-
-/-- **The fired constructor spine is the class's injection** of the rule's constructor `j` at the
-fields (from the constructor's own fit: `ctor_reads_carrier` at its parameters, the clause's
-`ctor`, `injFrame` and the rule's levels — the block install's reading of the constructor). -/
-@[expose] def GenCtorInj (M' : Name → List Nat → V) (env₃ : Env) (g : ClassGen) (rd : ClassRead)
-    (Gm : (Name → Nat) → GenFam V Mc K nT) (φ : Name → Nat) (cv : ConstantVal) (mI rP : Nat)
-    (rl : RecRule) (c : Nat) : Prop :=
-  RuleSpine env₃ M' φ cv mI rP rl fun us usj _ ys cnP =>
-    ∀ j, (g.ctors.getD (genClsOf rd c) [])[j]? = some (genCtorAt g rd c j) →
-      RecRule.ctor rl = (genCtorAt g rd c j).cv.name →
-      j < (Gm (Level.assign cv.levelParams (lv φ us))).C.nCt c ∧
-      (ys.drop cnP).length = ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).nF
-        ((Gm (Level.assign cv.levelParams (lv φ us))).C.m c) j ∧
-      ctorApp M' φ rl usj ys =
-        (Gm (Level.assign cv.levelParams (lv φ us))).C.injX c j (ys.drop cnP)
 
 /-- **Fields fitting the class's field telescope at the carrier fit the declared field
 telescope at the prefix** (F4's `declared_reads` at `genCls_declared_member`/`genCls_declared_out`:

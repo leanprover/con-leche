@@ -82,9 +82,6 @@ FALLBACK = {
     ('ConLeche.Verify.Frontend.FalseLines', 'ConLeche.Verify.Frontend.Digits'),
     ('ConLeche.Verify.Frontend.FalseLines', 'ConLeche.Verify.Scan.Proof.JsonParseCorrect'),
     ('ConLeche.Verify.Frontend.FalseLines', 'ConLeche.Verify.Scan.Proof.Line'),
-    # task #644: ConLeche.Model.Inductives.GenRuleWire (two imports down) -> GenExtraRows through
-    # GenExtraRowsTU: Unknown identifier `recRuleLevelsS_plain` (`:256`)
-    ('ConLeche.Model.Inductives.GenExtraRowsTU', 'ConLeche.Model.Inductives.GenExtraRows'),
     # task #644: ConLeche.Verify.Inductives.ClassGenReadFacts's own statements: Unknown
     # identifier `Expr` (`:28`), `Expr.ErasedEq`, `Level` (re-exported by these two)
     ('ConLeche.Verify.Inductives.ClassGenReadFacts', 'ConLeche.Verify.Inductives.ClassGenScope'),

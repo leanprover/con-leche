@@ -1,7 +1,6 @@
 module
 
 public import ConLeche.Model.Inductives.GenSplitRun
-import ConLeche.Model.Inductives.GenExtraRowsTU
 import ConLeche.Model.Inductives.GenRunRows
 public import ConLeche.Verify.Inductives.GenRunFacts
 import ConLeche.Model.Env.CanonCrest
@@ -153,6 +152,59 @@ theorem genRun_levels
     injection hfj with h; injection h
   rw [hul, hlp]
 
+/-- **A class's `i`-th constructor, at its datum** (member or outside class alike): below the
+datum's constructor count, the datum's constructor name, stored at the datum's parameter and
+field counts, the datum recorded and the component a member. -/
+theorem genRun_ctor_cls
+    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
+    (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
+    {cvc : Nat → ConstantVal}
+    (hL : GenBlockLink mC R.g R.rd out.length DB) (hM : GenMemCtors envC R.g R.rd out.length DB)
+    (hO : GenOutLink mC R.g R.rd out.length DB Dc mc cvc) (ψ : Name → Nat) {c : Nat}
+    (hc : c < out.length) {i : Nat} {ctor : ConstantVal × Nat}
+    (hctor : (genCi R.g R.rd c).ctors[i]? = some ctor) :
+    (genCls mC.M ψ R.g R.rd DB Dc mc cvc).D c ∈ mC.lfpBlocks ∧
+    (genCls mC.M ψ R.g R.rd DB Dc mc cvc).m c < ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).D c).k ∧
+    i < ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).D c).nctors
+      ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).m c) ∧
+    ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).D c).ctorName
+      ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).m c) i = ctor.1.name ∧
+    ctor.2 = ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).D c).nF
+      ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).m c) i ∧
+    ∃ iT, envC.find? ctor.1.name = some (.ctorInfo ctor.1
+      ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).D c).nP
+      (((genCls mC.M ψ R.g R.rd DB Dc mc cvc).D c).nF
+        ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).m c) i) iT) := by
+  cases hm : (genCi R.g R.rd c).member with
+  | some tm =>
+    have hs : (R.g.cls.getD (genClsOf R.rd c) default).member.isSome = true := by
+      simp only [genCi] at hm; rw [hm]; rfl
+    obtain ⟨h1, -, h3, -⟩ := genClsS_member (M := mC.M) (ψ := ψ) (DB := DB) (Dc := Dc)
+      (mc := mc) (cvc := cvc) hs
+    have ht' : ((R.g.cls.getD (genClsOf R.rd c) default).member).getD 0 = tm := by
+      simp only [genCi] at hm; rw [hm]; rfl
+    rw [h1, h3, ht']
+    obtain ⟨hnct, hall⟩ := hM c hc tm hm
+    obtain ⟨hname, nP0, iT0, hfC⟩ := hall i ctor hctor
+    have htm : tm < DB.k := (hL.mem c hc tm hm).1
+    have hi : i < DB.nctors tm := by rw [hnct]; exact (List.getElem?_eq_some_iff.mp hctor).1
+    obtain ⟨-, hrdC⟩ := (mC.lfp_ok DB hL.hD).2.2.2.1
+    obtain ⟨cv', iT', hf', -⟩ := hrdC tm htm i hi
+    rw [hname, hfC] at hf'
+    obtain ⟨rfl, rfl, h3, rfl⟩ : ctor.1 = cv' ∧ nP0 = DB.nP ∧ ctor.2 = DB.nF tm i ∧ iT0 = iT' := by
+      injection hf' with h; injection h with h1 h2 h3 h4; exact ⟨h1, h2, h3, h4⟩
+    rw [h3] at hfC
+    exact ⟨hL.hD, htm, hi, hname, h3, iT0, hfC⟩
+  | none =>
+    obtain ⟨h1, -, h3, -⟩ := genClsS_out (M := mC.M) (ψ := ψ) (DB := DB) (Dc := Dc)
+      (mc := mc) (cvc := cvc) (g := R.g) (rd := R.rd) (c := c) hm
+    rw [h1, h3]
+    obtain ⟨hrec, -⟩ := hO c hc hm
+    obtain ⟨hi, ⟨iT, hfc⟩, hnPc, hnF, -, -⟩ := hrec.ctor_at hctor
+    have hname : (Dc c).ctorName (mc c) i = ctor.1.name := (ConLeche.Env.find?_name hfc).symm
+    rw [hname, hnPc, hnF] at hfc
+    exact ⟨hrec.hD, hrec.hmm, hi, hname, hnF, iT, hfc⟩
+
 /-- **`GenRuleIn.ctorId`**: the rule's constructor is its class's `j`-th, its field count the
 stored one, the class's datum's capability records at the post-recursor environment. -/
 theorem genRun_ctorId
@@ -178,42 +230,10 @@ theorem genRun_ctorId
     (LfpOk.transport mC.wf (M' := mC.M) (fun _ _ => rfl)
       (fun n ci hf _ => hext.find n ci hf) (mC.lfp_ok D hD)).2.2.2.2.1
   intro ψ
-  change ∃ j, j < (genCls mC.M ψ R.g R.rd DB Dc mc cvc).nCt c ∧
-    RecRule.ctor rl = ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).D c).ctorName
-      ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).m c) j ∧
-    (∀ (cvj : ConstantVal) (cnP cnF : Nat) (iT : Name),
-      (consBlockRecsT pp 0 out envC).find? (RecRule.ctor rl) = some (.ctorInfo cvj cnP cnF iT) →
-        RecRule.nfields rl = cnF) ∧
-    LfpCaps (consBlockRecsT pp 0 out envC) ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).D c) ∧
-    (genCls mC.M ψ R.g R.rd DB Dc mc cvc).m c < ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).D c).k
-  simp only [TgtCls.nCt]
-  cases hm : (genCi R.g R.rd c).member with
-  | some tm =>
-    have hs : (R.g.cls.getD (genClsOf R.rd c) default).member.isSome = true := by
-      simp only [genCi] at hm; rw [hm]; rfl
-    obtain ⟨h1, -, h3, -⟩ := genClsS_member (M := mC.M) (ψ := ψ) (DB := DB) (Dc := Dc)
-      (mc := mc) (cvc := cvc) hs
-    have ht' : ((R.g.cls.getD (genClsOf R.rd c) default).member).getD 0 = tm := by
-      simp only [genCi] at hm; rw [hm]; rfl
-    rw [h1, h3, ht']
-    obtain ⟨hnct, hall⟩ := hM c hc tm hm
-    obtain ⟨hname, nP, iT, hfC⟩ := hall i ctor hctor
-    have hi : i < DB.nctors tm := by rw [hnct]; exact (List.getElem?_eq_some_iff.mp hctor).1
-    refine ⟨i, hi, by rw [hrc, hname], fun cvj cnP cnF iT' hfj => ?_, hcaps _ hL.hD,
-      (hL.mem c hc tm hm).1⟩
-    rw [hrc, hext.find _ _ hfC] at hfj
-    injection hfj with h; injection h with _ _ h3
-    rw [hrn, h3]
-  | none =>
-    obtain ⟨h1, -, h3, -⟩ := genClsS_out (M := mC.M) (ψ := ψ) (DB := DB) (Dc := Dc)
-      (mc := mc) (cvc := cvc) (g := R.g) (rd := R.rd) (c := c) hm
-    rw [h1, h3]
-    obtain ⟨hi, hname, ⟨iT, hf3⟩, -, -⟩ := genRun_out_ctor R mC hO hc hm hctor
-    obtain ⟨hrec, -⟩ := hO c hc hm
-    refine ⟨i, hi, by rw [hrc, hname], fun cvj cnP cnF iT' hfj => ?_, hcaps _ hrec.hD,
-      hrec.hmm⟩
-    rw [hrc, hf3] at hfj
-    injection hfj with h; injection h with _ _ h3
-    rw [hrn, h3]
+  have ⟨hD, hm, hi, hname, hnF, iT, hfc⟩ := genRun_ctor_cls R mC hL hM hO ψ hc hctor
+  refine ⟨i, hi, hrc.trans hname.symm, ?_, hcaps _ hD, hm⟩
+  intro cvj cnP cnF iT' hfj
+  rw [hrc, hext.find _ _ hfc] at hfj
+  exact hrn.trans (hnF.trans (ConstantInfo.ctorInfo.inj (Option.some.inj hfj)).2.2.1)
 
 end ConLeche.Model

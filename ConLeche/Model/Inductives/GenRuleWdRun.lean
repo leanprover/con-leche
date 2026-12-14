@@ -48,16 +48,6 @@ theorem WD_congr_M_rnf {env : Env} {M M' : Name → List Nat → V} {φ : Name �
   have ⟨t, he, ht⟩ := h.erased
   rw [WD_erasedEq σ he ρ, WD_erasedEq σ he ρ, WD_congr_M hM ρ ht]
 
-/-- **A λ-telescope applies along a fit** of a telescope of types. -/
-theorem spineOk_lamTele : ∀ {n : Nat} (T : TeleS V n) {g : List V → V} {as : List V},
-    TeleTy T → FitsS T as → SpineOk (lamTele T g) as
-  | _, .nil, _, [], _, _ => trivial
-  | _, .cons A T, g, a :: as, hT, h => by
-    obtain ⟨ha, hfit⟩ := FitsS_cons.mp h
-    obtain ⟨hA, hT'⟩ := TeleTy_cons.mp hT
-    rw [lamTele_cons]
-    exact ⟨appliesTo_lamV hA ha, by rw [app_lamV ha]; exact spineOk_lamTele (T a) (hT' a ha) hfit⟩
-
 /-! ## 2. The calls at a field fit -/
 
 section Call
@@ -93,20 +83,8 @@ section Run
 variable {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestState}
   {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
 
-/-- **The fired constructor's fields fit the rule's declared fields at the recursor's prefix**
-(where the parameters agree off the point): the rule frame's field row. -/
-@[expose] def GenFieldsFit (M' : Name → List Nat → V) (env₃ : Env) (g : ClassGen)
-    (rd : ClassRead) (φ : Name → Nat) (cv : ConstantVal) (mI rP : Nat) (rl : RecRule)
-    (c : Nat) : Prop :=
-  RuleSpine env₃ M' φ cv mI rP rl fun us usj xs ys cnP =>
-    ParamsAgree M' φ cv us rl usj xs ys cnP mI rP →
-    ∀ j, (g.ctors.getD (genClsOf rd c) [])[j]? = some (genCtorAt g rd c j) →
-      RecRule.ctor rl = (genCtorAt g rd c j).cv.name →
-      FitsS (evalTele M' (Level.assign cv.levelParams (lv φ us)) (setFs σ₀ 0 (xs.take rP))
-        (genCtorAt g rd c j).nF ρ₀ (genCtorAt g rd c j).tyD) (ys.drop cnP)
-
 -- the run at one rule unfolded, then `WD_classGenRule`'s five premises
-theorem genRuleOk_run
+theorem genRuleWD_run
     (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModel V envC) (hoff : OffBase envC mC.M) (hg : ClassGenScoped R.g)
     (hnames : GenCtorNames R.g)
@@ -129,20 +107,14 @@ theorem genRuleOk_run
     (φ : Name → Nat) {n : Name} {cv : ConstantVal} {mI rP : Nat} {isK : Bool}
     {rules : List RecRule} (hn : envC.find? n = none)
     (hf : (consBlockRecsT pp 0 out envC).find? n = some (.recInfo cv mI rP isK rules))
-    {rl : RecRule} (hrl : rl ∈ rules)
-    (hfld : GenFieldsFit (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc
-      cvc hC) hS out pp) (consBlockRecsT pp 0 out envC) R.g R.rd φ cv mI rP rl
-      ((out.map (·.1.name)).idxOf n)) :
-    (∀ us : List Level, us.length = cv.levelParams.length →
+    {rl : RecRule} (hrl : rl ∈ rules) :
+    ∀ us : List Level, us.length = cv.levelParams.length →
       WellDenoted (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC)
-        hS out pp) φ σ₀ ρ₀ ((RecRule.rhs rl).instantiateLevelParams cv.levelParams us)) ∧
-    GenRuleOk (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC)
-      hS out pp) (consBlockRecsT pp 0 out envC) φ cv mI rP rl := by
+        hS out pp) φ σ₀ ρ₀ ((RecRule.rhs rl).instantiateLevelParams cv.levelParams us) := by
   obtain ⟨c, t, gty, hc, ht, hidx, htn, hci, hlps, -, hgty, hty, hok0⟩ := R.new_find hf hn
   obtain ⟨rfl, rfl, rfl, -, rfl⟩ : t.1 = cv ∧ pp.majorIdxAt c = mI ∧ pp.rulePrefixAt c = rP ∧
       recKExpected pp t.2.1 = isK ∧ generatedRules (pp.rulePrefixAt c) t.2.1 t.2.2 = rules := by
     injection hci with h1 h2 h3 h4 h5; exact ⟨h1.symm, h2.symm, h3.symm, h4.symm, h5.symm⟩
-  rw [hidx] at hfld
   obtain ⟨i, ctor, x, gen, -, -, hxi, hxcv, -, hrc, -, hrr, -, hgen, -, ⟨RR⟩⟩ :=
     R.rule_at ht hrl
   obtain ⟨hrP, hmI⟩ := R.prefix_eq hg hc
@@ -264,51 +236,7 @@ theorem genRuleOk_run
       have hTT := teleTy_of_WD (M := mC.M) (φ := ψ) (σ := σ₀) _ hst (H.wd q.t ht').1
       exact spineOk_of_mem _ (RecFam.leaf_mem (D := (genGm mC.M R.g R.rd out.length (genRunTys out)
         DB Dc mc cvc hC ψ).fam (hS ψ)) ht') hTT hF
-  refine ⟨hwdAll, ?_⟩
-  have hxi' : (R.g.ctors.getD (genClsOf R.rd c) [])[i]? = some (genCtorAt R.g R.rd c i) := by
-    rw [hxe]; exact hxi
-  have hxm : genCtorAt R.g R.rd c i ∈ R.g.ctors.getD (genClsOf R.rd c) [] :=
-    List.mem_of_getElem? hxi'
-  obtain ⟨fvs, res, body, hop, hfl, hgenE, hok⟩ := classGenRule_closeOk hg hxm hgen'
-  intro us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp hpin hfit hfitj hpa
-  generalize hM' : genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC)
-    hS out pp = M' at *
-  -- the rule's value: a λ-telescope of types
-  have hwd := hwdAll us hus
-  rw [hrr, WD_instLevels_assign hus RR.hlp ρ₀] at hwd
-  show SpineOk (eval M' φ σ₀ ρ₀ ((RecRule.rhs rl).instantiateLevelParams t.1.levelParams us)) _
-  rw [hrr, eval_instLevels_assign hus RR.hlp ρ₀]
-  generalize hψ : Level.assign t.1.levelParams (us.map (Level.eval φ)) = ψ at hwd ⊢
-  rw [hgenE] at hwd ⊢
-  rw [eval_closeLams ρ₀ _ σ₀ 0 body hok]
-  have hTT := teleTy_of_wdOpen _ ((WD_closeLams ρ₀ body _ σ₀ 0 hok).mp hwd)
-  refine spineOk_lamTele _ hTT ?_
-  -- the prefix and the fields fit
-  have hpreL : (xs.take (pp.rulePrefixAt c)).length = R.g.pre.length := by
-    rw [List.length_take, hxl, hmI, hrP]; omega
-  have hfit' : FitsS (evalTele M' ψ σ₀ (genNT R.g R.rd c + 1) ρ₀ (genRunTys out c))
-      (xs ++ [ctorApp M' φ rl usj ys]) := by
-    have h := hfit
-    simp only [teleS] at h
-    rw [evalTele_instLevels_assign hus _ ρ₀ hlpd, hmI] at h
-    rw [htc, ← hψ]; exact h
-  obtain ⟨ifs, maj, -, hifl, -, hheq, -⟩ := evalTele_classGenRecTy (M := M') (φ := ψ) hg hgty'
-    hmot0 σ₀ ρ₀
-  have hfo := (FitsS_of_heq (by simp [hifl]; omega) hheq _).mp hfit'
-  rw [List.append_assoc, ← List.take_append_drop (pp.rulePrefixAt c) xs, List.append_assoc] at hfo
-  have hxs := ((FitsS_openTele_append ρ₀ R.g.pre _ σ₀ 0 hpreL).mp hfo).1
-  have hfs := hfld us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp hpin hfit hfitj hpa i
-    hxi' (by rw [hxe, hxcv, hrc])
-  rw [hψ] at hfs
-  refine (FitsS_openTele_append ρ₀ R.g.pre _ σ₀ 0 hpreL).mpr ⟨hxs, ?_⟩
-  have hnPl : R.g.nP ≤ R.g.pre.length := by
-    rw [(ConLeche.ClassGen.prefixBinders_scoped hg hg.pre).1]; omega
-  have hb : Expr.fvarsBelow R.g.pre.length (genCtorAt R.g R.rd c i).tyD :=
-    ConLeche.Expr.fvarsBelow_mono hnPl (hg.tyD _ _ hxm).1.fvarsBelow
-  obtain ⟨-, hheq2, -⟩ := openTele_openPisAtFvars (M := M') (φ := ψ) ρ₀ _
-    (setFs σ₀ 0 (xs.take (pp.rulePrefixAt c))) hop hb
-  rw [Nat.zero_add]
-  exact (FitsS_of_heq (by simp [hfl]) hheq2 _).mpr hfs
+  exact hwdAll
 
 end Run
 

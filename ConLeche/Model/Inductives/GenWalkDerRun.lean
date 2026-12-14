@@ -1083,11 +1083,9 @@ theorem genOpenS_of : GenOpen V := by
   have hwOut := genRun_wOut R mC hoffC hcovC (BlockData.ofRun m.M p₁ isorts).toLfp hfindI
   have hfields := blockFields_run m hoff hcov hInd hAt hlps hClps hresM hresC hnd hndC hCtors
     hPos hsorts
-  have hprop := blockPropFields_run m hoff hcov hInd hAt hlps hClps hresM hresC hnd hndC hCtors
-    hPos hsorts
   have hmaj := genRun_majNames hInd hndC mC hcovC R
   have hwf := genRun_recsWF mC.wf R
-  have B := blockGenRecords m hInd hAt hlps hndC mC hagC hcovC hLC R hg O hwf hwOut hfields hprop
+  have B := blockGenRecords m hInd hAt hlps hndC mC hagC hcovC hLC R hg O hwf hwOut hfields
   have hdeclR := genRun_declRnf R mC B.memCtors O
   have h0 : 0 < p₁.k := R.hk
   have hF := blockFormer_facts hInd hAt hlps h0
@@ -1095,22 +1093,9 @@ theorem genOpenS_of : GenOpen V := by
     (Dc := genOutDc mC (BlockData.ofRun m.M p₁ isorts).toLfp R.g R.rd)
     (mc := genOutMc mC (BlockData.ofRun m.M p₁ isorts).toLfp R.g R.rd)
     (cvc := genOutCvc mC (BlockData.ofRun m.M p₁ isorts).toLfp R.g R.rd)
-  refine genRecStage_run R mC hC ?_
-  suffices hind : GenClassInd mC.M R.g R.rd out.length (BlockData.ofRun m.M p₁ isorts).toLfp
-      (genOutDc mC (BlockData.ofRun m.M p₁ isorts).toLfp R.g R.rd)
-      (genOutMc mC (BlockData.ofRun m.M p₁ isorts).toLfp R.g R.rd)
-      (genOutCvc mC (BlockData.ofRun m.M p₁ isorts).toLfp R.g R.rd) from
-    { outLink := O
-      majNames := hmaj
-      pres := hind
-      declRnf := hdeclR
-      rules := genRun_rules R mC hC hoffC hg L B.memCtors B.licIn hwf B.own O hmaj hdeclR
-        (genLpsSubS_ofRun m.M p₁ isorts) hpl hind
-      hoff := hoffC
-      hg := hg
-      laws := fun _ hrec => genLaws_of hInd hndC R mC hndO hres
-        (agreeOn_recConsM (genRun_names_fresh R)) hrec
-      blk := B }
+  refine genRecStage_run R mC hC hoffC hg B O hmaj hdeclR (genLpsSubS_ofRun m.M p₁ isorts)
+    hpl (fun _ hrec => genLaws_of hInd hndC R mC hndO hres
+      (agreeOn_recConsM (genRun_names_fresh R)) hrec) ?_
   intro ψ xs hxs Q step u hu
   have hex := Nat.zero_lt_of_lt hu.1
   have hcls : ∀ c, c < out.length → (R.g.cls.getD (genClsOf R.rd c) default).member = none →

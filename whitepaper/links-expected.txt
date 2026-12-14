@@ -4512,15 +4512,15 @@
     41    huniq : ∀ u, U u → ∀ d d', K.Dec u d → K.Dec u d' →
     42      d = d' ∨ ∀ v v', v ∈ˢ K.B u → v' ∈ˢ K.B u → v = v'
 
-== ConLeche/Model/Inductives/TargetClasses.lean#L237-L241
-   237  /-- **`famKit`'s `huniq` at the classes** (`genUniq`): two decodings of a major are equal, or
-   238  the motive's value there is a subsingleton.  At `ℓ = 0` the motive is a truth value (`hF`); at
-   239  a class of nonzero width the clause's injection is injective (`mkInj`); at a `Prop`-valued class
-   240  under a large eliminator the premise `hlic` (fits at one index tuple coincide: the elimination
-   241  guard's criterion). -/
+== ConLeche/Model/Inductives/TargetClasses.lean#L251-L255
+   251  /-- **`famKit`'s `huniq` at the classes** (`genUniq`): two decodings of a major are equal, or
+   252  the motive's value there is a subsingleton.  At `ℓ = 0` the motive is a truth value (`hF`); at
+   253  a class of nonzero width the clause's injection is injective (`mkInj`); at a `Prop`-valued class
+   254  under a large eliminator the premise `hlic` (fits at one index tuple coincide: the elimination
+   255  guard's criterion). -/
 
-== ConLeche/Model/Inductives/TargetClasses.lean#L242
-   242  theorem huniq {M : Name → List Nat → V} {K : Nat} (h : C.Ok M K) {xs : List V} {ℓ : Nat}
+== ConLeche/Model/Inductives/TargetClasses.lean#L256
+   256  theorem huniq {M : Name → List Nat → V} {K : Nat} (h : C.Ok M K) {xs : List V} {ℓ : Nat}
 
 == whitepaper/Fragment/Rules.lean#L95-L174
     95    /-- **ι** (`Red.iota`, `Rel.lean:200`): a stored recursor applied to
@@ -4825,11 +4825,11 @@
    289        = appList (S.minorAt mins j)
    290            (fs.reverse ++ c.recFields.map (S.ihSem M ls ps m mins fs)) :=
 
-== ConLeche/Model/Inductives/GenRecLaw.lean#L165-L168
-   165  /-- **The ι equation of one rule from its rows** (both routes): at the decoding row the kit's
-   166  step (`iota_dec`, `iota_step`, `recLeaf_iota_rule`); at the `Prop` row both sides lie in one
-   167  truth value. -/
-   168  theorem genRuleIota_of {env : Env} {M Mc : Name → List Nat → V} {φ : Name → Nat} {n : Name}
+== ConLeche/Model/Inductives/GenRecRules.lean#L322-L325
+   322      conv => lhs; arg 2; lhs; rw [← hpre]
+   323      refine recLeaf_iota_rule (j := i) (G.fam (hS ψ)) hc hpreL hfitT ?_ ?_
+   324      · exact GenFam.iota_dec (hS ψ) hc hpreL hfitT hj hfitD hci
+   325      · rw [GenFam.iota_step (hS ψ) hpreL hih', hv, hihd']
 
 == whitepaper/Fragment/Ctx.lean#L161-L167
    161  /-- **Fitting values compared where neither is the point are equal**:
@@ -5993,11 +5993,11 @@
    489    rw [hd] at hm
    490    exact (top b hb hp _ hm t ht x hx).2 c hc hr rfl
 
-== ConLeche/Model/Inductives/GenRecLaw.lean#L165-L168
-   165  /-- **The ι equation of one rule from its rows** (both routes): at the decoding row the kit's
-   166  step (`iota_dec`, `iota_step`, `recLeaf_iota_rule`); at the `Prop` row both sides lie in one
-   167  truth value. -/
-   168  theorem genRuleIota_of {env : Env} {M Mc : Name → List Nat → V} {φ : Name → Nat} {n : Name}
+== ConLeche/Model/Inductives/GenRecRules.lean#L322-L325
+   322      conv => lhs; arg 2; lhs; rw [← hpre]
+   323      refine recLeaf_iota_rule (j := i) (G.fam (hS ψ)) hc hpreL hfitT ?_ ?_
+   324      · exact GenFam.iota_dec (hS ψ) hc hpreL hfitT hj hfitD hci
+   325      · rw [GenFam.iota_step (hS ψ) hpreL hih', hv, hihd']
 
 >>> whitepaper/sections/06-extensionality.typ
 

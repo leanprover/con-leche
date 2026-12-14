@@ -1,6 +1,12 @@
 module
 
 public import ConLeche.Model.Inductives.GenRecStageRun
+public import ConLeche.Model.Inductives.GenLevelRow
+public import ConLeche.Model.Inductives.GenRuleWire
+import ConLeche.Model.Inductives.GenDeclRun
+import ConLeche.Model.Inductives.CtorCrest
+import ConLeche.Verify.InferLemmas
+import ConLeche.Verify.InstLevels
 import ConLeche.Model.Env.CanonCrest
 import ConLeche.Model.Inductives.BlockRead
 import ConLeche.Model.Inductives.BlockFormers
@@ -194,7 +200,7 @@ theorem ctorSpine_forward {env : Env} (m : EnvModel V env) {D : LfpDatum V}
     stripPis_instLevels _ _ _ (by rw [List.length_append, hpl, hfl]; exact hs)
   rw [eval_piTele _ ρ₀ hsT] at hmem
   refine ⟨hfit, spineOk_of_mem _ hmem (teleTy_of_WD _ hsT hwd.1) hfit, ?_⟩
-  obtain ⟨hhf, hti⟩ := hcl.hfits_of_fields hp (Nat.lt_of_lt_of_le hc hcl.kN) hj hfs
+  have ⟨hhf, hti⟩ := TgtCls.hfits_of_fields hcl hp (Nat.lt_of_lt_of_le hc hcl.kN) hj hfs
   have hct' := hcl.ctor _ (Nat.lt_of_lt_of_le hc hcl.kN) j _ _ _ _ hp hti hhf
   rw [show lv φ usj = D.lps.map ψ from hlv]
   exact hct'
@@ -215,6 +221,39 @@ are the class's at the prefix). -/
     FitsS (teleS M' φ rP (cv.type.instantiateLevelParams cv.levelParams us)) xs →
     RuleParamsRead M' φ cv cnP us rl xs ps →
     (Gm (Level.assign cv.levelParams (lv φ us))).C.ps c xs = ps
+
+/-- Two application spines over a constant head and one other head, of one length, have equal
+arguments. -/
+theorem mkAppN_const_args {H : Expr} {n : Name} {us : List Level} {as bs : List Expr}
+    (h : Expr.mkAppN H as = Expr.mkAppN (.const n us) bs) (hl : as.length = bs.length) :
+    as = bs := by
+  have h1 := congrArg Expr.getAppArgs h
+  rw [ConLeche.Expr.getAppArgs_mkAppN, ConLeche.Expr.getAppArgs_mkAppN] at h1
+  have h0 : (Expr.const n us).getAppArgs = [] := rfl
+  rw [h0, List.nil_append] at h1
+  have hlen := congrArg List.length h1
+  rw [List.length_append] at hlen
+  have hH : H.getAppArgs = [] := List.eq_nil_of_length_eq_zero (by omega)
+  rw [hH, List.nil_append] at h1
+  exact h1
+
+theorem pinned_indices {M : Name → List Nat → V} {φ : Name → Nat} {TC : Expr}
+    {ys xs res : List V} {cnP mI rP : Nat} {n : Name} {us : List Level} {args : List Expr}
+    (hpin : IotaIndexPin M φ TC ys.length ys cnP mI rP xs)
+    (hb : piBody ys.length TC = Expr.mkAppN (.const n us) args)
+    (ha : args.length = cnP + (mI - rP)) (hx : xs.length - rP = mI - rP)
+    (he : (args.drop cnP).map (eval M φ σ₀ (pushList ys ρ₀)) = res) :
+    res = xs.drop rP := by
+  rw [← he]
+  refine List.ext_getElem (by simp; omega) fun i hi hj => ?_
+  have hi' : i < mI - rP := by simpa [hx] using hj
+  have ⟨H, cs, hH, hor, hc⟩ := hpin
+  have heq := mkAppN_const_args (hH.symm.trans hb) (by rcases hor with h | h <;> omega)
+  have hv := hc i hi'
+  rw [heq, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some,
+    List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some] at hv
+  rw [List.getElem_map, List.getElem_drop, List.getElem_drop]
+  exact hv
 
 /-- **`GenFit2DecL` from the constructor's reading at its class** (`ctorSpine_class`): the
 fired spine's parameters are the class's at the prefix (`GenParsRead`), fit the datum's
@@ -262,44 +301,12 @@ theorem genFit2_of (hag : AgreeOn envC mC.M M') (hext : EnvExtS envC env)
   simp only [List.take_left' hpl, List.drop_left' hpl] at hp hfs hin hargs
   -- the pinned indices are the result indices
   have hpin' := ((iotaIndexPinS_iff hag hTV _ _ _ _ _ _).1).mpr hpin
-  obtain ⟨H, cargs, hHe, hor, hcp⟩ := hpin'
   have hcl := (Gm (Level.assign cv.levelParams (lv φ us))).ok.cl c hc
   have hri := hcl.resIdxFit _ _ hp _ ((Gm _).ok.lt_N hc) j hj fs hfs
-  have hrl := hri.length_eq
-  have hnIc := hnI (Level.assign cv.levelParams (lv φ us))
-  have his : is = ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).resIdx
-      ((Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c)
-      ((Gm (Level.assign cv.levelParams (lv φ us))).C.m c) j ps
-      (((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).holes
-        ((Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c) ps
-        (((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).carrier
-          ((Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c) ps)) fs := by
-    apply List.ext_getElem (by rw [hil, hrl, hnIc])
-    intro i hi1 hi2
-    have hi : i < mI - rP := by rw [← hil]; exact hi1
-    have hlen2 : cargs.length = ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).nP +
-        (mI - rP) := by
-      rcases hor with h | h
-      · omega
-      · rw [h]
-    have hargsE : args = cargs := by
-      have ha := congrArg Expr.getAppArgs (hHe.symm.trans hpbody)
-      rw [ConLeche.Expr.getAppArgs_mkAppN, ConLeche.Expr.getAppArgs_mkAppN] at ha
-      simp only [Expr.getAppArgs, List.nil_append] at ha
-      have hl := congrArg List.length ha
-      rw [List.length_append, hal, hlen2, hnIc] at hl
-      have hH : H.getAppArgs = [] := List.eq_nil_of_length_eq_zero (by omega)
-      rw [hH, List.nil_append] at ha
-      exact ha.symm
-    have hq := hcp i hi
-    rw [← hpl] at hq
-    have hx : (xs ++ is).getD (rP + i) empty = is[i] := by
-      rw [List.getD_eq_getElem?_getD, List.getElem?_append_right (by omega),
-        show rP + i - xs.length = i by omega, List.getElem?_eq_getElem hi1, Option.getD_some]
-    rw [hx] at hq
-    rw [← hq]
-    rw [List.getElem_of_eq hargs.symm hi2, List.getElem_map, List.getElem_drop, ← hargsE,
-      List.getD_eq_getElem?_getD, hpl, List.getElem?_eq_getElem, Option.getD_some]
+  have his := pinned_indices hpin' hpbody (by rw [hal, hnI])
+    (by rw [List.length_append, hxl, hil]; omega) hargs
+  rw [List.drop_left' hxl] at his
+  have his := his.symm
   have hpsE := hps us hus _ xs ps rfl hxl hxs hpr
   refine ⟨⟨hG _ _, by rw [hpsE]; exact hp⟩, ?_, ?_⟩
   · show FitsS (((Gm _).C.D c).ids ((Gm _).C.m c) ((Gm _).C.ψ c) ((Gm _).C.ps c xs)) is
@@ -499,9 +506,8 @@ theorem genExtraU_of (hag : AgreeOn envC mC.M M') (hext : EnvExtS envC env)
     (hpb : ∀ ψ, LfpCtorParsBack envC mC.M ((Gm ψ).C.D c))
     (hres : ∀ ψ, LfpResIdx envC mC.M ((Gm ψ).C.D c))
     (hpc : GenParsCond mC M' Gm φ cv mI rP rl c) :
-    GenExtraU env M' φ cv mI rP rl := by
-  intro us hus cvj cnP cnF iT hfj usj husj hsub xs ys hxl hyl hfit hfitj hspj hplain hnested
-    hpinC hpt
+    GenExtraU env M' Gm φ cv mI rP rl c := by
+  intro us hus cvj cnP cnF iT hfj usj husj hsub xs ys hxl hyl hfit hfitj hpa hpt
   obtain ⟨j, hj, hname, hnf, -, hm⟩ := hid (Level.assign cv.levelParams (lv φ us))
   obtain ⟨hcl0, -, -, ⟨-, hrdC⟩, -⟩ := mC.lfp_ok _ (hD (Level.assign cv.levelParams (lv φ us)))
   obtain ⟨cv₁, iT₁, hf₁, -, hlps₁, -⟩ := hrdC _ hm j hj
@@ -548,14 +554,15 @@ theorem genExtraU_of (hag : AgreeOn envC mC.M M') (hext : EnvExtS envC env)
   have hpsE : ys.take ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).nP =
       (Gm (Level.assign cv.levelParams (lv φ us))).C.ps c (xs.take rP) :=
     ConLeche.SetTheory.Tower.FitsS.eq_of_cond_getD hTT hys1 hcp1 fun i hi =>
-      hpc us hus _ usj xs ys rfl hxl hplain hnested hpt i hi
+      hpc us hus _ usj xs ys rfl hxl hpa.1 hpa.2 hpt i hi
+  refine ⟨hpsE, fun hpinC => ?_⟩
   -- the result indices are the recursor's indices
   rw [hpsE] at hp hfs hargs
   have hok := (Gm (Level.assign cv.levelParams (lv φ us))).ok
   have hcl := hok.cl c hc
   have hri := hcl.resIdxFit _ _ hp _ (hok.lt_N hc) j hj _ hfs
   have hTI := (hcl.idxOk _ _ hp _ (hok.lt_N hc)).teleTy
-  have hpinC' := ((iotaIndexPinS_iff hag hTV _ _ _ _ _ _).2).mpr (hpinC hpt)
+  have hpinC' := ((iotaIndexPinS_iff hag hTV _ _ _ _ _ _).2).mpr hpinC
   obtain ⟨H, cargs, hHe, hor, hcp⟩ := hpinC'
   have hnI : ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).nIdx
       ((Gm (Level.assign cv.levelParams (lv φ us))).C.m c) = mI - rP := by
