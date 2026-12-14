@@ -129325,3 +129325,28 @@ so #671 goes as well.
 pre-#671 contents (no `PUnit` type pin), the `pr-release-17118-bd0d5ed` pinner and dump, fixture
 `natop_punit_type` and `natopPUnitOldDecline` deleted.  Should `PUnit` ever become a `Type`, the
 #671 record says what breaks and how it was fixed.
+
+## TASK #673 — a JSON export not in its format is a reject, exit 1 (2026-12-14, agent/673-malformed-reject, base master 310a937fd)
+
+**Ruling (maintainer, 2026-12-14).**  The JSON export stream has a precise specification (task #641:
+the JSON relation and the schema decoder) and a verified scanner, so any failure to read the input
+as that format is a REJECT (`CheckError.invalid`, exit 1), not an error (exit 3).  The `.olean`
+reader, the input-size guard, I/O and usage errors are unchanged.
+
+**Change.**  `ScanErr.toError` (`ConLeche/Frontend/ExportC.lean`): every scanner tag is `.invalid`
+except `noProgress`, the scanner's termination guard, which no input reaches (a fault of ours,
+`.internal`).  The tag stays in `ErrTag`: the scanner's ~110 guard sites throw it, and taking it out
+would mean proving each guard unreachable in the code, for no change of behaviour.  `applyLine`'s
+failures (undefined or rebound name/level/expression index, unknown quotient kind, a misplaced meta
+line) become `.invalid` at the four apply sites (`applyFinalLine`, `feedChunk`, `applyRecs`,
+`applyList`) and in the proof mirror `applyOk_toOption` (`ConLeche/Verify/Frontend/Lines.lean`); no
+other theorem states the parse's error class.  `ScanStop.noProgress` and `feedChunk`'s progress guard
+stay internal.  The driver's prelude report folds its `.internal`/`.invalid` arms into one message
+("not a valid export"); docs updated (`Frontend/Export.lean` header, `CheckError.exitCode`,
+`Kernel/Error.lean`, `Driver/Cli.lean` header and `--help`, OVERVIEW's exit table and scanner
+paragraph).
+
+**Verdicts 3 → 1** (`tests/e2e-expected.txt`): `malformed_midstream`, `rounds_forward_ref`,
+`rounds_error_late`, `meta_line_absent`, `meta_line_second`, `meta_line_late`, `blank_line_mid`,
+`blank_line_final`, `meta_line_free`, `meta_line_not_json`, `ind_rec_all_missing`,
+`binder_pw_field`.  The only exit-3 rows left there are the four `--compare` usage errors.

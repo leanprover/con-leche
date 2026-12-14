@@ -16,8 +16,8 @@ namespace ConLeche
 error type the whole accept path reports (task #295): the kernel's
 steps, the fold, and the frontend's parse and prelude alike.  The
 three cases are the three verdicts the driver exits with
-(`CheckError.exitCode`, `ConLeche/Driver/Run.lean`): 2 declined, 1 rejected, 3 an
-error of unclear cause or a malformed input.
+(`CheckError.exitCode`, `ConLeche/Driver/CheckMain.lean`): 2 declined, 1 rejected (an
+invalid declaration, or an export not in its format), 3 an error of unclear cause.
 
 Where a failure has a POSITION the type is `CheckError × Nat`, and the
 `Nat` is read in the step's own unit: the input's LINE number in the

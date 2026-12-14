@@ -310,14 +310,14 @@ describes the scheduler and the format of the log.
 
 The exit code is the verdict. The codes follow the convention of the
 Lean kernel arena
-([the exit-code mapping in `ConLeche/Driver/CheckMain.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/CheckMain.lean#L39)).
+([the exit-code mapping in `ConLeche/Driver/CheckMain.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/CheckMain.lean#L38)).
 
 | exit | verdict | meaning |
 |---|---|---|
 | 0 | accepted | Every declaration checked. |
-| 1 | rejected | A declaration is invalid: for example a type error, a bad inductive type, or a proof of the wrong statement. Or a string in the export is not Unicode text (§14), or a byte array literal in it is not pairs of lowercase hexadecimal digits. |
+| 1 | rejected | A declaration is invalid: for example a type error, a bad inductive type, or a proof of the wrong statement. Or the export does not follow its format: a line is not JSON or not one of the format's records, it uses an index that no earlier line defines, or a string in it is not Unicode text (§14). |
 | 2 | declined | The checker found a feature that it does not support, and says which. It claims nothing about the input. |
-| 3 | error | Bad usage, malformed or missing input, or an internal failure. |
+| 3 | error | Bad usage, missing or unreadable input, a malformed `.olean` file, or an internal failure. |
 
 * A rejection says something about the input. A decline says something
   about the checker.
@@ -744,7 +744,7 @@ The stream parser produces declaration records for the checker. Its
 parallel path processes windows of lines and falls back to serial parsing
 when necessary; the result of each window carries evidence that it
 advances the serial parse. Thus
-[`checkMainG_ndjson_accept`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/CheckMain.lean#L423-L428)
+[`checkMainG_ndjson_accept`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/CheckMain.lean#L418-L423)
 relates an accepted stream run to parsing the file as a whole and
 accepting its records.
 
@@ -769,6 +769,9 @@ theorem scanLineFwd_ok_iff (b : ByteArray) (i : USize) (r : LineRec) (j : USize)
     scanLineFwd b i = .ok r j ↔
       (∃ v, JsonText (lineAt b i) v ∧ decodeLine v = some r) ∧ j = nextLine b i
 ```
+
+A line that fails either stage makes the export invalid, and the checker
+rejects it (exit 1).
 
 [`ConLeche/Verify/Scan/Main.lean`](ConLeche/Verify/Scan/Main.lean)
 states these theorems from the specification alone: the JSON value and

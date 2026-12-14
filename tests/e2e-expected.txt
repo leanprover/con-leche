@@ -438,9 +438,9 @@
 # must be dependency-aware, and there is no such generator.
 0 direct_nested_dep.ndjson
 # malformed_midstream.ndjson: a truncated JSON record after valid
-# lines — malformed input is a hard error (exit 3) with the line
-# number, identically under the streaming frontend (task #57).
-3 malformed_midstream.ndjson
+# lines — a line not in the format is a reject (exit 1, task #673) with
+# the line number, identically under the streaming frontend (task #57).
+1 malformed_midstream.ndjson
 # final_line_no_newline.ndjson (task #329): basis_binderinfo.ndjson
 # without its final newline.  The pipelined parse cuts each read at its
 # last newline; the bytes after the last one are the stream's last
@@ -474,14 +474,14 @@
 # rounds_forward_ref.ndjson (task #329): prop_proj.ndjson with one
 # application reading expression 58, which the last line binds: a
 # forward reference, across chunks when the chunks are small.  The
-# serial parse's error at that line (exit 3); the rounds parse falls
-# back and gives it.  Target verdict = today's.
-3 rounds_forward_ref.ndjson
+# serial parse's reject at that line (exit 1, an undefined index); the
+# rounds parse falls back and gives it.  Target verdict = today's.
+1 rounds_forward_ref.ndjson
 # rounds_error_late.ndjson (task #329): prop_proj.ndjson with a line
 # near the end cut short: a malformed line in a late chunk, the serial
-# parse's error at its line (exit 3) whichever path reads it.  Target
+# parse's reject at its line (exit 1) whichever path reads it.  Target
 # verdict = today's.
-3 rounds_error_late.ndjson
+1 rounds_error_late.ndjson
 # The line placement (task #488, issue #15; scripts/mk_meta_line_fixtures.py
 # over prop_proj.ndjson).  The format's first line is its `meta` header
 # and every later line a record; Lean's reader skips the first line and
@@ -489,22 +489,22 @@
 # record (meta_line_absent), the header again as line 2
 # (meta_line_second) or midway (meta_line_late), an empty line midway
 # (blank_line_mid) or after the last record (blank_line_final) are
-# malformed (exit 3), on the serial parse and the rounds parse alike.
+# malformed, a reject (exit 1), on the serial parse and the rounds parse alike.
 # What the header holds is not read, but it must be a JSON object
 # (task #641: meta_line_free_int, other contents than lean4export's,
-# exit 0; meta_line_not_json, a member without its colon, exit 3;
+# exit 0; meta_line_not_json, a member without its colon, exit 1;
 # meta_line_free, a fraction `2.5`, which the grammar's integers-only
-# numbers do not have, exit 3 -- it was accepted while the header was
+# numbers do not have, exit 1 -- it was accepted while the header was
 # only bracket-balanced), and a file of no lines checks nothing
 # (empty_file, exit 0, as Lean's reader).  Target verdict = today's.
-3 meta_line_absent.ndjson
-3 meta_line_second.ndjson
-3 meta_line_late.ndjson
-3 blank_line_mid.ndjson
-3 blank_line_final.ndjson
-3 meta_line_free.ndjson
+1 meta_line_absent.ndjson
+1 meta_line_second.ndjson
+1 meta_line_late.ndjson
+1 blank_line_mid.ndjson
+1 blank_line_final.ndjson
+1 meta_line_free.ndjson
 0 meta_line_free_int.ndjson
-3 meta_line_not_json.ndjson
+1 meta_line_not_json.ndjson
 0 empty_file.ndjson
 # The line format is JSON, then the schema (task #641, over
 # prop_proj.ndjson): a key written with escapes (json_escaped_key,
@@ -1654,11 +1654,11 @@
 # "'TwoBool.mk', listed in the `all` field of 'TwoBool', is not a stored
 # inductive type".  Both accepted before (the scanner dropped `all`).
 # ind_rec_all_missing: the first recursor's `all` key deleted.  The
-# format requires it on types and recursors: a malformed line, 3
+# format requires it on types and recursors: a malformed line, 1
 # ("missing key"); accepted before.
 1 ind_rec_all_bad.ndjson
 1 ind_type_all_bad.ndjson
-3 ind_rec_all_missing.ndjson
+1 ind_rec_all_missing.ndjson
 # ind_rule_binder_bad: the tutorial's `PredWithTypeField` (arena
 # 056_predWithTypeField, the accepting control) with ONE binder type
 # inside the recursor rule's λ prefix retargeted — the field binder
@@ -3377,12 +3377,9 @@
 # binder_pw_field (task #342): the legacy binder field `pw` is no
 # longer part of the format; a stream carrying it is malformed
 # (unknown key, the same recogniser error as any other key outside the
-# dialect) -- exit 3 (bad usage, malformed input, or an internal
-# failure of unclear cause; `ConLeche.CheckError.exitCode`,
-# `ConLeche/Driver/CheckMain.lean`), not a REJECT (exit 1 is reserved
-# for a well-formed stream whose declaration is invalid, and for a
-# string that is no `String`, `ScanErr.toError`).
-3 binder_pw_field.ndjson
+# dialect) -- a reject, exit 1, as every line not in the format is
+# (`ScanErr.toError`, task #673).
+1 binder_pw_field.ndjson
 # natop_typepin_foreign (task #364): a pin variant whose certificates
 # would be ill-typed against the stream.  The stream is the v4.35.0
 # `Init` cone of `Nat.gcd`, `Nat.ble`, `Nat.mod`, `Bool` and every

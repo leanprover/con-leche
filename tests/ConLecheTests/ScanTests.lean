@@ -141,13 +141,16 @@ def digitPattern (k : Nat) : String :=
   ++ String.toUTF8 "\"}") == some .badSurrogate
 #guard scanErrB ((String.toUTF8 "{\"ie\":9,\"strVal\":\"\\x").push 0xFF
   ++ String.toUTF8 "\"}") == some .badEscape
--- a string that is no `String` is a reject (`invalid`, exit 1);
--- malformed JSON is an error (`internal`, exit 3)
+-- a line that is not one of the format's is a reject (`invalid`, exit 1);
+-- only the scanner's progress guard, which no input reaches, is an
+-- error (`internal`, exit 3)
 #guard (match ScanErr.toError ⟨0, .badUtf8⟩ with | .invalid _ => true | _ => false)
 #guard (match ScanErr.toError ⟨0, .badSurrogate⟩ with | .invalid _ => true | _ => false)
 #guard (match ScanErr.toError ⟨0, .badByteArrayVal⟩ with | .invalid _ => true | _ => false)
-#guard (match ScanErr.toError ⟨0, .badEscape⟩ with | .internal _ => true | _ => false)
-#guard (match ScanErr.toError ⟨0, .expectedString⟩ with | .internal _ => true | _ => false)
+#guard (match ScanErr.toError ⟨0, .badEscape⟩ with | .invalid _ => true | _ => false)
+#guard (match ScanErr.toError ⟨0, .expectedString⟩ with | .invalid _ => true | _ => false)
+#guard (match ScanErr.toError ⟨0, .unknownKey⟩ with | .invalid _ => true | _ => false)
+#guard (match ScanErr.toError ⟨0, .noProgress⟩ with | .internal _ => true | _ => false)
 
 -- a binder keeps its `name` and `binderInfo`
 #guard (scan1 "{\"ie\":5,\"lam\":{\"binderInfo\":\"instImplicit\",\"body\":4,\"name\":1,\"type\":0}}").any fun

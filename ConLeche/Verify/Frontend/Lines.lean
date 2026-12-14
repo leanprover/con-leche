@@ -135,7 +135,7 @@ theorem lt_nextLine {b : ByteArray} {i : USize} (h : nextLine b i ≠ 0) : i < n
 
 theorem applyOk_toOption (st : StateD) (r : LineRec) (n : Nat) :
     (match applyLine st r n with
-      | .error msg => (Except.error (.internal msg, n + 1) : Except (CheckError × Nat) StateD)
+      | .error msg => (Except.error (.invalid msg, n + 1) : Except (CheckError × Nat) StateD)
       | .ok (.inr v) => .error (v.toError, n + 1)
       | .ok (.inl st) => .ok st).toOption = applyOk st r n := by
   unfold applyOk

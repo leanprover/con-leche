@@ -101,7 +101,7 @@ private def bogusFalse (r : ParseResultD) : Bool :=
     | .error _ => true
   | .error _ => false
 
--- a rebound index is a parse error (the property the file theorem
+-- a rebound index is a reject (the property the file theorem
 -- reads off the tables: an entry bound once is the entry every later
 -- line reads)
 #guard
@@ -109,7 +109,7 @@ private def bogusFalse (r : ParseResultD) : Bool :=
       "{\"in\":1,\"str\":{\"pre\":0,\"str\":\"a\"}}\n" ++
       "{\"in\":1,\"str\":{\"pre\":0,\"str\":\"b\"}}\n").toUTF8] with
   | .ok _ => false
-  | .error (.internal _, 3) => true
+  | .error (.invalid _, 3) => true
   | .error _ => false
 
 end ConLecheTests

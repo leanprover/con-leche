@@ -10,8 +10,8 @@
 == ConLeche/Driver/Cli.lean#L131
    131  def helpText : String := String.intercalate "\n" [
 
-== ConLeche/Driver/CheckMain.lean#L39
-    39    | .notImplemented _ => 2
+== ConLeche/Driver/CheckMain.lean#L38
+    38    | .notImplemented _ => 2
 
 == ConLeche/IsModel.lean#L236-L237
    236  (`ModelOf`).  Of a declaration stream `ds`, it is a model of `(· ∈ constantsOf ds)`. -/
@@ -244,13 +244,13 @@
    336        parseChunks [b] = .ok r ∧
    337        Cached.checkDecls .verified natOpPinSets Cached.maxNatSizeDefault (preparePrelude pre r.decls) = .ok env := by
 
-== ConLeche/Driver/CheckMain.lean#L423-L428
-   423  theorem checkMainG_ndjson_accept {file : String} {mode : CheckMode} {maxNatSize : Nat}
-   424      {pace : Pace} {jobs : Nat} {fs : FS} {hs hs' : HS}
-   425      (h : (checkMainG (.ndjson file) mode maxNatSize pace jobs : ModelIO _) fs hs (.ok 0) hs') :
-   426      ∃ pre b r env, Frontend.builtinPreludeE = .ok pre ∧ fs.file file = some b ∧
-   427        Frontend.parseChunks [b] = .ok r ∧
-   428        Cached.checkDecls mode natOpPinSets maxNatSize (Frontend.preparePrelude pre r.decls) = .ok env := by
+== ConLeche/Driver/CheckMain.lean#L418-L423
+   418  theorem checkMainG_ndjson_accept {file : String} {mode : CheckMode} {maxNatSize : Nat}
+   419      {pace : Pace} {jobs : Nat} {fs : FS} {hs hs' : HS}
+   420      (h : (checkMainG (.ndjson file) mode maxNatSize pace jobs : ModelIO _) fs hs (.ok 0) hs') :
+   421      ∃ pre b r env, Frontend.builtinPreludeE = .ok pre ∧ fs.file file = some b ∧
+   422        Frontend.parseChunks [b] = .ok r ∧
+   423        Cached.checkDecls mode natOpPinSets maxNatSize (Frontend.preparePrelude pre r.decls) = .ok env := by
 
 == ConLeche/Verify/Cached/StreamIndex.lean#L526-L530
    526  theorem checkDecls_of_jobs {ds : Array Declaration} {justify : Option Env}

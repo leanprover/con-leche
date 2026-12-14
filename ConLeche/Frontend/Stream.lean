@@ -90,7 +90,7 @@ def applyRecs (st : StateD) (rs : @& Array LineRec) (k : Nat) (lineNo : Nat) :
     Except (CheckError × Nat) (StateD × Nat) :=
   if h : k < rs.size then
     match applyLine st rs[k] lineNo with
-    | .error msg => .error (.internal msg, lineNo + 1)
+    | .error msg => .error (.invalid msg, lineNo + 1)
     | .ok (.inr v) => .error (v.toError, lineNo + 1)
     | .ok (.inl st) => applyRecs st rs (k + 1) (lineNo + 1)
   else .ok (st, lineNo)
@@ -115,7 +115,7 @@ def applyList (st : StateD) : List LineRec → Nat → Except (CheckError × Nat
   | [], n => .ok (st, n)
   | r :: rs, n =>
     match applyLine st r n with
-    | .error msg => .error (.internal msg, n + 1)
+    | .error msg => .error (.invalid msg, n + 1)
     | .ok (.inr v) => .error (v.toError, n + 1)
     | .ok (.inl st) => applyList st rs (n + 1)
 

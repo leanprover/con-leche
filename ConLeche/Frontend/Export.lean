@@ -47,13 +47,14 @@ exit code is `CheckError.exitCode` for both halves.
 
 Declaration kinds the checker cannot represent yet map to
 `CheckError.notImplemented`, which the driver turns into the arena's
-"declined" exit code — as opposed to malformed input, which is a hard
-error (`CheckError.internal`).  A record that CONTRADICTS ITSELF — an
-inductive block whose redundant fields disagree with the block's own
-declarations (task #271, issues #5 and #7) — maps to
-`CheckError.invalid`, the arena's "rejected" exit code: the stream is
-well formed and says something false about a declaration official's
-replay regenerates and compares.
+"declined" exit code.  Everything else the parse refuses maps to
+`CheckError.invalid`, the arena's "rejected" exit code: a line that is
+not one of the format's (`ScanErr.toError`), an index no entry binds
+or one bound twice, a header out of place (`applyLine`'s failures, the
+`M` below), and a record that CONTRADICTS ITSELF — an inductive block
+whose redundant fields disagree with the block's own declarations
+(task #271, issues #5 and #7), which official's replay regenerates and
+compares.
 -/
 
 namespace ConLeche.Frontend
