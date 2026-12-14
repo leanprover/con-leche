@@ -163,7 +163,7 @@ theorem RecFam.leaf_app_mem {ℓ K : Nat} {R : Type w} {nT : Nat → Nat} (D : R
     {c : Nat} (hc : c < K) {ps : List V} {x : V} (hfit : FitsS (D.T c) (ps ++ [x])) :
     appList (D.leaf c) (ps ++ [x]) ∈ˢ D.B c (ps ++ [x]) ∧ D.B c (ps ++ [x]) ∈ˢ (univ ℓ : V) := by
   refine ⟨appList_mem _ (D.leaf_mem hc) hfit, ?_⟩
-  have hB := (D.kit _).hB _ (D.mem_union hc hfit)
+  have hB := (D.sound c hc _ _ hfit).hB _ (D.mem_union hc hfit)
   rw [RecFam.codeAt, D.hconcl c hc _ _ hfit] at hB
   exact hB
 
@@ -247,87 +247,5 @@ theorem genRecM_leaf {ℓ : (Name → Nat) → Nat} {K : Nat} {nT : Nat → Nat}
     (hn : n ∈ names) (vals : List Nat) :
     genRecM Mc names lps idx F n vals = (F (Level.assign lps vals)).leaf (idx n) := by
   rw [genRecM, recConsM_of_mem hn]
-
-/-- **The fired ι contract at the post-recursor environment** (`RecRules`'s cons): every
-recursor stored before the cons keeps its rules' laws (the transport along the extension,
-deviation 2 of wave A: `RecRulesCons`), every new one satisfies them. -/
-theorem genRecRulesS_cons {envC env₃ : Env} {M' : Name → List Nat → V}
-    (hold : ∀ (φ : Name → Nat) (n : Name) (cv : ConstantVal) (mI rP : Nat) (isK : Bool)
-      (rules : List RecRule), envC.find? n = some (.recInfo cv mI rP isK rules) →
-      env₃.find? n = some (.recInfo cv mI rP isK rules) →
-      ∀ rl ∈ rules, RecRuleLaw env₃ M' φ n cv mI rP isK rl)
-    (hnew : ∀ (φ : Name → Nat) (n : Name) (cv : ConstantVal) (mI rP : Nat) (isK : Bool)
-      (rules : List RecRule), envC.find? n = none →
-      env₃.find? n = some (.recInfo cv mI rP isK rules) →
-      ∀ rl ∈ rules, RecRuleLaw env₃ M' φ n cv mI rP isK rl)
-    (hfind : ∀ (n : Name) (c : ConstantInfo), envC.find? n = some c → env₃.find? n = some c) :
-    RecRules env₃ M' := by
-  intro φ n cv mI rP isK rules hf rl hrl
-  cases hC : envC.find? n with
-  | none => exact hnew φ n cv mI rP isK rules hC hf rl hrl
-  | some ci =>
-    have h3 := hfind n ci hC
-    rw [hf] at h3
-    obtain rfl := Option.some.inj h3
-    exact hold φ n cv mI rP isK rules hC hf rl hrl
-
-/-! ## 4. The stage -/
-
-/-- **A new recursor's type law at its leaf**, from the reading of its stored type: the
-family's telescope is the type's value telescope and its body the type's body (at the
-positional assignment), and the type is a graded type. -/
-theorem genRec_const_ty {ℓ : (Name → Nat) → Nat} {K : Nat} {nT : Nat → Nat}
-    {M' : Name → List Nat → V} {lps : List Name}
-    {F : (ψ : Name → Nat) → RecFam V (ℓ ψ) K (Nat × Nat × List V) nT} {n : Name} {c : Nat}
-    (hc : c < K) {T : Expr} (hstrip : (T.stripPis (nT c + 1)).isSome = true)
-    (hleaf : ∀ vals : List Nat, M' n vals = (F (Level.assign lps vals)).leaf c)
-    (hT : ∀ vals : List Nat, vals.length = lps.length →
-      TeleEq ((F (Level.assign lps vals)).T c)
-        (evalTele M' (Level.assign lps vals) σ₀ (nT c + 1) ρ₀ T))
-    (hB : ∀ vals : List Nat, vals.length = lps.length → ∀ as,
-      FitsS ((F (Level.assign lps vals)).T c) as →
-      (F (Level.assign lps vals)).B c as =
-        eval M' (Level.assign lps vals) σ₀ (pushList as ρ₀) (piBody (nT c + 1) T))
-    (hwd : ∀ vals : List Nat, vals.length = lps.length →
-      WellDenotedTy M' (Level.assign lps vals) σ₀ ρ₀ T) :
-    ∀ vals : List Nat, vals.length = lps.length →
-      WellDenotedTy M' (Level.assign lps vals) σ₀ ρ₀ T ∧
-        M' n vals ∈ˢ eval M' (Level.assign lps vals) σ₀ ρ₀ T := fun vals hl =>
-  ⟨hwd vals hl, by rw [hleaf]; exact recLeaf_const_ty _ hc hstrip (hT vals hl) (hB vals hl)⟩
-
-/-- **The generated recursors' stage** (`genRecStage` on values): at the recursors' model
-(`genRecM`, agreeing with the old one off the fresh recursor names), every new constant a
-recursor whose type law is its leaf's (`genRec_const_ty`), the other laws at the new model
-given (the fired ι contract by `genRecRulesS_cons`), the recorded blocks' clauses carried. -/
-theorem genRecStaged {envC env₃ : Env} (mC : EnvModel V envC) (hwf : ConLeche.EnvWF env₃)
-    (hfind : ∀ (n : Name) (c : ConstantInfo), envC.find? n = some c → env₃.find? n = some c)
-    {ℓ : (Name → Nat) → Nat} {K : Nat} {nT : Nat → Nat} {names lps : List Name}
-    {idx : Name → Nat} {F : (ψ : Name → Nat) → RecFam V (ℓ ψ) K (Nat × Nat × List V) nT}
-    (hfresh : ∀ n ∈ names, envC.find? n = none)
-    (hnew : ∀ n ci, env₃.find? n = some ci → envC.find? n = none →
-      n ∈ names ∧ idx n < K ∧ ci.toConstantVal.levelParams = lps ∧
-      (∃ cv mI rP isK rules, ci = .recInfo cv mI rP isK rules) ∧
-      (ci.toConstantVal.type.stripPis (nT (idx n) + 1)).isSome = true ∧
-      (∀ vals : List Nat, vals.length = lps.length →
-        TeleEq ((F (Level.assign lps vals)).T (idx n))
-          (evalTele (genRecM mC.M names lps idx F) (Level.assign lps vals) σ₀
-            (nT (idx n) + 1) ρ₀ ci.toConstantVal.type)) ∧
-      (∀ vals : List Nat, vals.length = lps.length → ∀ as,
-        FitsS ((F (Level.assign lps vals)).T (idx n)) as →
-        (F (Level.assign lps vals)).B (idx n) as =
-          eval (genRecM mC.M names lps idx F) (Level.assign lps vals) σ₀ (pushList as ρ₀)
-            (piBody (nT (idx n) + 1) ci.toConstantVal.type)) ∧
-      (∀ vals : List Nat, vals.length = lps.length →
-        WellDenotedTy (genRecM mC.M names lps idx F) (Level.assign lps vals) σ₀ ρ₀
-          ci.toConstantVal.type))
-    (hlaws : EnvLaws V env₃ (genRecM mC.M names lps idx F))
-    (hlfp : ∀ D ∈ mC.lfpBlocks, LfpOk env₃ (genRecM mC.M names lps idx F) D) :
-    BlockRecStaged envC env₃ mC := by
-  refine blockRecStagedS_of mC hwf hfind (agreeOn_recConsM hfresh) (fun n ci hf hC => ?_)
-    hlaws hlfp
-  obtain ⟨hn, hc, hlps, hrec, hstrip, hT, hB, hwd⟩ := hnew n ci hf hC
-  refine ⟨hrec, fun vals hlen => ?_⟩
-  rw [hlps] at hlen ⊢
-  exact genRec_const_ty hc hstrip (fun vals => genRecM_leaf hn vals) hT hB hwd vals hlen
 
 end ConLeche.Model

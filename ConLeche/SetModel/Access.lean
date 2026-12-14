@@ -116,7 +116,7 @@ noncomputable def stage : BT V → Nat → V
 /-- A tree's code: its set of `A`-paths. -/
 noncomputable def code : BT V → V
   | .leaf => empty
-  | .node f => binUnion unitSet (sUnion (image (fun a => image (kpair a) (code (f a))) A))
+  | .node f => binUnion unitSet (sigmaPairs A fun a => code (f a))
 
 /-- The chosen tree of a code. -/
 noncomputable def pick (c : V) : BT V :=
@@ -124,24 +124,21 @@ noncomputable def pick (c : V) : BT V :=
 
 /-- **The limit tuple**: the union of the stages over all codes. -/
 noncomputable def limTup : Nat → V :=
-  fun m => famOf (fun i => sUnion (image (fun c => app (stage Is Φ A (pick A c) m) i)
-    (power (accPaths A)))) (Is m)
+  unionTup Is (power (accPaths A)) fun c => stage Is Φ A (pick A c)
 
 variable {w k Is Φ A}
 
 theorem mem_code_node {f : V → BT V} {p : V} :
     p ∈ˢ code A (.node f) ↔ p = pt ∨ ∃ a, a ∈ˢ A ∧ ∃ q, q ∈ˢ code A (f a) ∧ p = kpair a q := by
-  simp only [code]
-  rw [mem_binUnion, mem_unitSet_iff, mem_sUnion]
-  constructor
-  · rintro (h | ⟨s, hs, hp⟩)
-    · exact Or.inl h
-    · obtain ⟨a, ha, rfl⟩ := mem_image.mp hs
-      obtain ⟨q, hq, rfl⟩ := mem_image.mp hp
-      exact Or.inr ⟨a, ha, q, hq, rfl⟩
-  · rintro (h | ⟨a, ha, q, hq, rfl⟩)
-    · exact Or.inl h
-    · exact Or.inr ⟨_, mem_image.mpr ⟨a, ha, rfl⟩, mem_image.mpr ⟨q, hq, rfl⟩⟩
+  simp only [code, mem_binUnion, mem_unitSet_iff, mem_sigmaPairs]
+
+theorem code_child {f : V → BT V} {a : V} (ha : a ∈ˢ A) (q : V) :
+    kpair a q ∈ˢ code A (.node f) ↔ q ∈ˢ code A (f a) := by
+  refine ⟨fun h => ?_, fun h => mem_code_node.mpr (.inr ⟨a, ha, q, h, rfl⟩)⟩
+  rcases mem_code_node.mp h with h | ⟨b, _, r, hr, e⟩
+  · exact absurd h.symm (pt_ne_kpair a q)
+  · obtain ⟨rfl, rfl⟩ := kpair_inj e
+    exact hr
 
 theorem code_sub : ∀ T : BT V, code A T ⊆ˢ accPaths A
   | .leaf => by simp only [code]; exact empty_subset _
@@ -152,90 +149,74 @@ theorem code_sub : ∀ T : BT V, code A T ⊆ˢ accPaths A
     · exact kpair_mem_accPaths ha (code_sub (f a) q hq)
 
 /-- The stage depends on the tree only through its code. -/
-theorem stage_eq_of_code : ∀ T T' : BT V, code A T = code A T' →
-    stage Is Φ A T = stage Is Φ A T'
-  | .leaf, .leaf, _ => rfl
-  | .leaf, .node f, h => by
-    exfalso
-    have : (pt : V) ∈ˢ code A (.node f) := mem_code_node.mpr (Or.inl rfl)
-    rw [← h] at this
-    simp only [code] at this
-    exact not_mem_empty _ this
-  | .node f, .leaf, h => by
-    exfalso
-    have : (pt : V) ∈ˢ code A (.node f) := mem_code_node.mpr (Or.inl rfl)
-    rw [h] at this
-    simp only [code] at this
-    exact not_mem_empty _ this
-  | .node f, .node f', h => by
-    have hsub : ∀ a, a ∈ˢ A → code A (f a) = code A (f' a) := by
+theorem stage_eq_of_code (T T' : BT V) (h : code A T = code A T') :
+    stage Is Φ A T = stage Is Φ A T' := by
+  have hne (f : V → BT V) : code A (.node f) ≠ code A .leaf := by
+    intro he
+    have hp : pt ∈ˢ code A (.node f) := mem_code_node.mpr (.inl rfl)
+    rw [he, code] at hp
+    exact not_mem_empty pt hp
+  induction T generalizing T' with
+  | leaf =>
+    cases T' with
+    | leaf => rfl
+    | node g => exact absurd h.symm (hne g)
+  | node f ih =>
+    cases T' with
+    | leaf => exact absurd h (hne f)
+    | node g =>
+      simp only [stage]
+      apply congrArg Φ
+      funext m
+      apply congrArg (fun F => famOf F (Is m))
+      funext i
+      apply congrArg sUnion
+      apply image_congr
       intro a ha
-      apply Subset.antisymm
-      · intro q hq
-        have : kpair a q ∈ˢ code A (.node f') := h ▸ mem_code_node.mpr (Or.inr ⟨a, ha, q, hq, rfl⟩)
-        rcases mem_code_node.mp this with h1 | ⟨a', _, q', hq', h2⟩
-        · exact absurd h1.symm (pt_ne_kpair a q)
-        · obtain ⟨rfl, rfl⟩ := kpair_inj h2; exact hq'
-      · intro q hq
-        have : kpair a q ∈ˢ code A (.node f) := h ▸ mem_code_node.mpr (Or.inr ⟨a, ha, q, hq, rfl⟩)
-        rcases mem_code_node.mp this with h1 | ⟨a', _, q', hq', h2⟩
-        · exact absurd h1.symm (pt_ne_kpair a q)
-        · obtain ⟨rfl, rfl⟩ := kpair_inj h2; exact hq'
-    simp only [stage]
-    congr 1
-    funext m
-    unfold unionTup
-    congr 1
-    funext i
-    congr 1
-    exact image_congr fun a ha => by
-      show app (stage Is Φ A (f a) m) i = app (stage Is Φ A (f' a) m) i
-      rw [stage_eq_of_code (f a) (f' a) (hsub a ha)]
+      have e : code A (f a) = code A (g a) := ext fun q => by
+        rw [← code_child ha, ← code_child ha, h]
+      exact congrArg (fun X => app (X m) i) (ih a _ e)
 
 theorem emptyTup_mem : InTupleSpace w k Is (emptyTup Is) :=
   fun _ _ => famOf_mem_famSpace fun _ _ => empty_mem_strictU w
+
+theorem unionTup_mem (hw : w ≠ 0) (hA : A ∈ˢ (tg w : V)) {F : V → Nat → V}
+    (hF : ∀ a, InTupleSpace w k Is (F a)) : InTupleSpace w k Is (unionTup Is A F) :=
+  fun m hm => famOf_mem_famSpace fun _ hi =>
+    strictU_famUnion_mem hw hA fun a _ => famSpace_app (hF a m hm) hi
 
 theorem stage_mem (hw : w ≠ 0) (hA : A ∈ˢ (tg w : V)) (hmaps : MapsTuple w k Is Φ) :
     ∀ T : BT V, InTupleSpace w k Is (stage Is Φ A T)
   | .leaf => emptyTup_mem
   | .node f => by
     simp only [stage]
-    refine hmaps _ fun m hm => famOf_mem_famSpace fun i hi => ?_
-    exact strictU_famUnion_mem hw hA fun a _ =>
-      famSpace_app (stage_mem hw hA hmaps (f a) m hm) hi
-
-theorem mem_limTup {m : Nat} {i y : V} (hi : i ∈ˢ Is m) :
-    y ∈ˢ app (limTup Is Φ A m) i ↔ ∃ T : BT V, y ∈ˢ app (stage Is Φ A T m) i := by
-  unfold limTup
-  rw [app_famOf hi, mem_sUnion]
-  constructor
-  · rintro ⟨s, hs, hy⟩
-    obtain ⟨c, -, rfl⟩ := mem_image.mp hs
-    exact ⟨_, hy⟩
-  · rintro ⟨T, hT⟩
-    refine ⟨_, mem_image.mpr ⟨code A T, mem_power.mpr (code_sub T), rfl⟩, ?_⟩
-    have hex : ∃ T', code A T' = code A T := ⟨T, rfl⟩
-    have : pick A (code A T) = Classical.choose hex := by unfold pick; exact dite_eq_left hex
-    rw [this, stage_eq_of_code _ _ (Classical.choose_spec hex)]
-    exact hT
-
-theorem limTup_mem (hw : w ≠ 0) (hA : A ∈ˢ (tg w : V)) (hmaps : MapsTuple w k Is Φ) :
-    InTupleSpace w k Is (limTup Is Φ A) := by
-  intro m hm
-  refine famOf_mem_famSpace fun i hi => ?_
-  exact strictU_famUnion_mem hw ((tg_isTGUniverse hw).power_mem (accPaths_mem hw hA)) fun c _ =>
-    famSpace_app (stage_mem hw hA hmaps _ m hm) hi
+    exact hmaps _ (unionTup_mem hw hA fun a => stage_mem hw hA hmaps (f a))
 
 theorem mem_unionTup {F : V → Nat → V} {m : Nat} {i y : V} (hi : i ∈ˢ Is m) :
     y ∈ˢ app (unionTup Is A F m) i ↔ ∃ a, a ∈ˢ A ∧ y ∈ˢ app (F a m) i := by
-  unfold unionTup
-  rw [app_famOf hi, mem_sUnion]
+  simp only [unionTup, app_famOf hi, mem_sUnion, mem_image]
   constructor
-  · rintro ⟨s, hs, hy⟩
-    obtain ⟨a, ha, rfl⟩ := mem_image.mp hs
+  · rintro ⟨_, ⟨a, ha, rfl⟩, hy⟩
     exact ⟨a, ha, hy⟩
   · rintro ⟨a, ha, hy⟩
-    exact ⟨_, mem_image.mpr ⟨a, ha, rfl⟩, hy⟩
+    exact ⟨_, ⟨a, ha, rfl⟩, hy⟩
+
+theorem mem_limTup {m : Nat} {i y : V} (hi : i ∈ˢ Is m) :
+    y ∈ˢ app (limTup Is Φ A m) i ↔ ∃ T : BT V, y ∈ˢ app (stage Is Φ A T m) i := by
+  rw [limTup, mem_unionTup hi]
+  constructor
+  · rintro ⟨c, _, hy⟩
+    exact ⟨_, hy⟩
+  · rintro ⟨T, hT⟩
+    refine ⟨code A T, mem_power.mpr (code_sub T), ?_⟩
+    have hex : ∃ T', code A T' = code A T := ⟨T, rfl⟩
+    rw [pick, dite_eq_left hex, stage_eq_of_code _ _ (Classical.choose_spec hex)]
+    exact hT
+
+theorem limTup_mem (hw : w ≠ 0) (hA : A ∈ˢ (tg w : V)) (hmaps : MapsTuple w k Is Φ) :
+    InTupleSpace w k Is (limTup Is Φ A) :=
+  unionTup_mem hw ((tg_isTGUniverse hw).power_mem (accPaths_mem hw hA))
+    fun _ => stage_mem hw hA hmaps _
 
 /-- **(W) from accessibility.**  At a positive level, an operator that
 maps the tuple space into itself and is `A`-accessible for a set `A` of
@@ -250,19 +231,13 @@ theorem closed_of_acc (hw : w ≠ 0) (hA : A ∈ˢ (tg w : V)) (hmaps : MapsTupl
     fun a ha => (mem_limTup (hgL a ha).2.1).mp (hgL a ha).2.2
   classical
   let f : V → BT V := fun a => if h : a ∈ˢ B then Classical.choose (hT a h) else .leaf
-  have hstage : x ∈ˢ app (stage Is Φ A (.node f) m) i := by
-    simp only [stage]
-    refine hsupp _ (stage_mem hw hA hmaps (.node f) |> fun _ => ?_) ?_
-    · intro m' hm'
-      refine famOf_mem_famSpace fun i' hi' => ?_
-      exact strictU_famUnion_mem hw hA fun a _ =>
-        famSpace_app (stage_mem hw hA hmaps (f a) m' hm') hi'
-    · intro a ha
-      refine ⟨(hgL a ha).1, (hgL a ha).2.1, (mem_unionTup (hgL a ha).2.1).mpr ⟨a, hBA a ha, ?_⟩⟩
-      have : f a = Classical.choose (hT a ha) := dite_eq_left ha
-      rw [this]
-      exact Classical.choose_spec (hT a ha)
-  exact (mem_limTup hi).mpr ⟨_, hstage⟩
+  refine (mem_limTup hi).mpr ⟨.node f, ?_⟩
+  simp only [stage]
+  refine hsupp _ (unionTup_mem hw hA fun a => stage_mem hw hA hmaps (f a)) fun a ha => ?_
+  refine ⟨(hgL a ha).1, (hgL a ha).2.1, (mem_unionTup (hgL a ha).2.1).mpr ⟨a, hBA a ha, ?_⟩⟩
+  have he : f a = Classical.choose (hT a ha) := dite_eq_left ha
+  rw [he]
+  exact Classical.choose_spec (hT a ha)
 
 end Iter
 
@@ -328,13 +303,13 @@ section Readings
 variable {w kI : Nat} {IsI : Nat → V}
 
 /-- Skolemisation of supports over a set of positions. -/
-theorem skolem_supp {S : V} {Q : V → V → (V → Nat × V × V) → Prop}
+theorem skolem_supp {β : Type _} [Nonempty β] {S : V} {Q : V → V → (V → β) → Prop}
     (h : ∀ a, a ∈ˢ S → ∃ B g, Q a B g) :
-    ∃ (Bf : V → V) (gf : V → V → Nat × V × V), ∀ a, a ∈ˢ S → Q a (Bf a) (gf a) := by
+    ∃ (Bf : V → V) (gf : V → V → β), ∀ a, a ∈ˢ S → Q a (Bf a) (gf a) := by
   classical
   refine ⟨fun a => if h' : a ∈ˢ S then Classical.choose (h a h') else empty,
     fun a => if h' : a ∈ˢ S then Classical.choose (Classical.choose_spec (h a h'))
-      else fun _ => (0, empty, empty), fun a ha => ?_⟩
+      else fun _ => Classical.ofNonempty, fun a ha => ?_⟩
   simp only [dite_eq_left ha]
   exact Classical.choose_spec (Classical.choose_spec (h a ha))
 
@@ -385,7 +360,8 @@ support of `f` is the glued supports of its values, indexed by
 theorem accRead_pi {D A : V} {G : V → (Nat → V) → V} (hG : ∀ d, d ∈ˢ D → AccRead w kI IsI (G d) A) :
     AccRead w kI IsI (fun X => piSet D fun d => G d X) (sigmaPairs D fun _ => A) := by
   intro X hX f hf
-  obtain ⟨Bf, gf, hsk⟩ := skolem_supp (S := D)
+  letI : Nonempty V := ⟨empty⟩
+  have ⟨Bf, gf, hsk⟩ := skolem_supp (β := Nat × V × V) (S := D)
     (Q := fun d B g => B ⊆ˢ A ∧ (∀ a, a ∈ˢ B → InTup kI IsI X (g a)) ∧
       ∀ X', InTupleSpace w kI IsI X' → (∀ a, a ∈ˢ B → InTup kI IsI X' (g a)) → app f d ∈ˢ G d X')
     fun d hd => hG d hd X hX _ (app_mem_of_mem_piSet hf hd)
@@ -445,7 +421,8 @@ theorem accRead_comp {kY : Nat} {IsY : Nat → V} {Ψ : (Nat → V) → Nat → 
     AccRead w kI IsI (fun X => G (Ψ X)) (sigmaPairs A2 fun _ => A1) := by
   intro X hX x hx
   obtain ⟨B2, g2, hB2, hg2, hs2⟩ := hG (Ψ X) (hmaps X hX) x hx
-  obtain ⟨Bf, gf, hsk⟩ := skolem_supp (S := B2)
+  letI : Nonempty V := ⟨empty⟩
+  have ⟨Bf, gf, hsk⟩ := skolem_supp (β := Nat × V × V) (S := B2)
     (Q := fun b B g => B ⊆ˢ A1 ∧ (∀ a, a ∈ˢ B → InTup kI IsI X (g a)) ∧
       ∀ X', InTupleSpace w kI IsI X' → (∀ a, a ∈ˢ B → InTup kI IsI X' (g a)) →
         (g2 b).2.2 ∈ˢ app (Ψ X' (g2 b).1) (g2 b).2.1)
@@ -527,65 +504,6 @@ theorem AccTuple.section {kO : Nat} {IsO : Nat → V} {Θ : (Nat → V) → Nat 
     · exact inTup_catT.mpr (Or.inl ⟨h1, h2⟩)
     · exact inTup_catT.mpr (Or.inr ⟨h1, h' a (mem_sep.mpr ⟨ha, h1⟩)⟩)
 
-/-- **THE NESTED CASE: the least tuple is accessible in its parameter.**
-If the joint operator `Θ` (parameter components first, then its own) is
-`A`-accessible and maps the space into itself, then `X ↦ lfp_Y Θ(X, Y)`
-is `accPaths A`-accessible — no key, no wide operator, no container
-presentation.  (W) of each section and its monotonicity come from
-`closed_of_acc` / `AccTuple.monoTuple`. -/
-theorem lfpP_acc {Θ : (Nat → V) → Nat → V} {A : V} (hA : w ≠ 0 → A ∈ˢ (tg w : V))
-    (hmaps : ∀ X Y, InTupleSpace w kX IsX X → InTupleSpace w kY IsY Y →
-      InTupleSpace w kY IsY (Θ (catT kX X Y)))
-    (hacc : AccTuple w (kX + kY) (catT kX IsX IsY) kY IsY Θ A) :
-    AccTuple w kX IsX kY IsY (lfpP w kX kY IsY Θ) (accPaths A) := by
-  -- (W) and monotonicity of every section
-  have hcl : ∀ X, InTupleSpace w kX IsX X → ∃ L, IsClosedTuple w kY IsY (fun Y => Θ (catT kX X Y)) L :=
-    fun X hX => AccW.closed ⟨A, hA, hacc.section hX⟩ fun Y hY => hmaps X Y hX hY
-  have hmono : ∀ X, InTupleSpace w kX IsX X → MonoTuple w kY IsY (fun Y => Θ (catT kX X Y)) :=
-    fun X hX => (hacc.section hX).monoTuple
-  intro X hX
-  -- the property proved by induction over the least tuple at `X`
-  let P : Nat → V → V → Prop := fun m i y =>
-    ∃ (B : V) (g : V → Nat × V × V), B ⊆ˢ accPaths A ∧ (∀ a, a ∈ˢ B → InTup kX IsX X (g a)) ∧
-      ∀ X', InTupleSpace w kX IsX X' → (∀ a, a ∈ˢ B → InTup kX IsX X' (g a)) →
-        y ∈ˢ app (lfpP w kX kY IsY Θ X' m) i
-  have hind := lfpTuple_induction (hcl X hX) (hmono X hX) (fun Y hY => hmaps X Y hX hY) P ?_
-  · intro m hm i hi y hy
-    exact hind m hm i hi y hy
-  intro m hm i hi y hy
-  have hS := sepTuple_mem w kY IsY (fun Y => Θ (catT kX X Y)) P
-  obtain ⟨B0, g0, hB0, hg0, hs0⟩ := hacc _ (catT_mem hX hS) m hm i hi y hy
-  -- the sub-support of every support position: a leaf in `X`, or `P`'s
-  obtain ⟨Bf, gf, hsk⟩ := skolem_supp (S := B0)
-    (Q := fun a B g => B ⊆ˢ accPaths A ∧ (∀ q, q ∈ˢ B → InTup kX IsX X (g q)) ∧
-      ∀ X', InTupleSpace w kX IsX X' → (∀ q, q ∈ˢ B → InTup kX IsX X' (g q)) →
-        InTup (kX + kY) (catT kX IsX IsY) (catT kX X' (lfpP w kX kY IsY Θ X')) (g0 a))
-    (by
-      intro a ha
-      rcases inTup_catT.mp (hg0 a ha) with ⟨h1, h2⟩ | ⟨h1, h2⟩
-      · refine ⟨unitSet, fun _ => g0 a, fun q hq => ?_, fun _ _ => h2, fun X' _ h' => ?_⟩
-        · rw [mem_unitSet_iff.mp hq]; exact pt_mem_accPaths A
-        · exact inTup_catT.mpr (Or.inl ⟨h1, h' pt pt_mem_unitSet⟩)
-      · obtain ⟨h2a, h2b, h2c⟩ := h2
-        obtain ⟨B, g, hB, hg, hs⟩ := (mem_app_sepTuple_imp h2b h2c).2
-        exact ⟨B, g, hB, hg, fun X' hX' h' =>
-          inTup_catT.mpr (Or.inr ⟨h1, h2a, h2b, hs X' hX' h'⟩)⟩)
-  refine ⟨sigmaPairs B0 Bf, fun p => gf (sfst p) (ssnd p), ?_, ?_, ?_⟩
-  · intro p hp
-    obtain ⟨a, ha, q, hq, rfl⟩ := mem_glue.mp hp
-    exact kpair_mem_accPaths (hB0 a ha) ((hsk a ha).1 q hq)
-  · intro p hp
-    obtain ⟨a, ha, q, hq, rfl⟩ := mem_glue.mp hp
-    simp only [sfst_kpair, ssnd_kpair]
-    exact (hsk a ha).2.1 q hq
-  · intro X' hX' h'
-    have hL' := lfpTuple_mem w kY IsY (fun Y => Θ (catT kX X' Y))
-    refine lfpTuple_closed (hcl X' hX') (hmono X' hX') (fun Y hY => hmaps X' Y hX' hY)
-      m hm i hi y ?_
-    refine hs0 _ (catT_mem hX' hL') fun a ha => (hsk a ha).2.2 X' hX' fun q hq => ?_
-    have := h' (kpair a q) (mem_sigmaPairs.mpr ⟨a, ha, q, hq, rfl⟩)
-    simpa only [sfst_kpair, ssnd_kpair] using this
-
 end Param
 
 /-! ## The least tuple in an abstract parameter, on a group -/
@@ -609,18 +527,6 @@ def AccJointG {P O : Type _} (w kY : Nat) (IsY : P → Nat → V) (Sp : P → Pr
         (∀ b, b ∈ˢ B → ItemIn kY G HasP (IsY p) p Y (g b)) ∧
         ∀ p' Y', Rp p p' → Sp p' → InTupleSpace w kY (IsY p') Y' →
           (∀ b, b ∈ˢ B → ItemIn kY G HasP (IsY p') p' Y' (g b)) → x ∈ˢ app (Θ p' Y' m) i
-
-/-- Skolemisation of supports over a set of positions, items in any
-nonempty type. -/
-theorem skolem_suppG {β : Type _} [Nonempty β] {S : V} {Q : V → V → (V → β) → Prop}
-    (h : ∀ a, a ∈ˢ S → ∃ B g, Q a B g) :
-    ∃ (Bf : V → V) (gf : V → V → β), ∀ a, a ∈ˢ S → Q a (Bf a) (gf a) := by
-  classical
-  refine ⟨fun a => if h' : a ∈ˢ S then Classical.choose (h a h') else empty,
-    fun a => if h' : a ∈ˢ S then Classical.choose (Classical.choose_spec (h a h'))
-      else fun _ => Classical.ofNonempty, fun a ha => ?_⟩
-  simp only [dite_eq_left ha]
-  exact Classical.choose_spec (Classical.choose_spec (h a ha))
 
 /-- **The container case at a frame's group**: the parameter is the
 enclosing frame (abstract, related by `Rp`), the group `G` the reached
@@ -657,7 +563,7 @@ theorem lfpP_acc_group {P O : Type _} [Nonempty O] {w kY : Nat} {IsY : P → Nat
   have hS := sepTuple_mem w kY (IsY p) (Θ p) Q
   obtain ⟨B0, g0, hB0, hg0, hs0⟩ := hacc p _ hp hS m hm hG i hi y hy
   -- the sub-support of every support position: a parameter item, or `Q`'s
-  obtain ⟨Bf, gf, hsk⟩ := skolem_suppG (β := O) (S := B0)
+  have ⟨Bf, gf, hsk⟩ := skolem_supp (β := O) (S := B0)
     (Q := fun a B g => B ⊆ˢ accPaths (A p) ∧ (∀ q, q ∈ˢ B → HasP p (g q)) ∧
       ∀ p', Rp p p' → Sp p' → (∀ q, q ∈ˢ B → HasP p' (g q)) →
         ItemIn kY G HasP (IsY p') p' (lfpTuple w kY (IsY p') (Θ p')) (g0 a))
@@ -693,6 +599,41 @@ theorem lfpP_acc_group {P O : Type _} [Nonempty O] {w kY : Nat} {IsY : P → Nat
     simpa only [sfst_kpair, ssnd_kpair] using this
 
 end ParamGroup
+
+section Param
+
+variable {w kX kY : Nat} {IsX IsY : Nat → V}
+
+theorem lfpP_acc {Θ : (Nat → V) → Nat → V} {A : V} (hA : w ≠ 0 → A ∈ˢ (tg w : V))
+    (hmaps : ∀ X Y, InTupleSpace w kX IsX X → InTupleSpace w kY IsY Y →
+      InTupleSpace w kY IsY (Θ (catT kX X Y)))
+    (hacc : AccTuple w (kX + kY) (catT kX IsX IsY) kY IsY Θ A) :
+    AccTuple w kX IsX kY IsY (lfpP w kX kY IsY Θ) (accPaths A) := by
+  letI : Nonempty V := ⟨empty⟩
+  have hcl : ∀ X, InTupleSpace w kX IsX X → ∃ L, IsClosedTuple w kY IsY (fun Y => Θ (catT kX X Y)) L :=
+    fun X hX => AccW.closed ⟨A, hA, hacc.section hX⟩ fun Y hY => hmaps X Y hX hY
+  have hj : AccJointG w kY (fun _ => IsY) (InTupleSpace w kX IsX) (fun _ _ => True)
+      (InTup kX IsX) (fun _ => True) (fun X Y => Θ (catT kX X Y)) (fun _ => A) := by
+    intro X Y hX hY m hm _ i hi x hx
+    have ⟨B, g, hB, hg, hs⟩ := hacc _ (catT_mem hX hY) m hm i hi x hx
+    let split (t : Nat × V × V) : (Nat × V × V) ⊕ (Nat × V × V) :=
+      if t.1 < kX then .inl t else .inr (t.1 - kX, t.2)
+    have iff' (U W : Nat → V) (t : Nat × V × V) :
+        ItemIn kY (fun _ => True) (InTup kX IsX) IsY U W (split t) ↔
+          InTup (kX + kY) (catT kX IsX IsY) (catT kX U W) t := by
+      rw [inTup_catT]
+      by_cases h : t.1 < kX
+      · simp [split, h, Nat.not_le_of_gt h, ItemIn]
+      · simp [split, h, Nat.le_of_not_gt h, ItemIn]
+    exact ⟨B, split ∘ g, hB, fun a ha => (iff' X Y _).mpr (hg a ha),
+      fun U W _ hU hW h => hs _ (catT_mem hU hW) fun a ha => (iff' U W _).mp (h a ha)⟩
+  intro X hX m hm i hi x hx
+  have ⟨B, g, hB, hg, hs⟩ := lfpP_acc_group (fun _ _ _ _ _ => rfl) hcl
+    (fun U hU W hW => hmaps U W hU hW) (fun _ hU => ⟨A, hacc.section hU⟩)
+    hj X hX m hm trivial i hi x hx
+  exact ⟨B, g, hB, hg, fun U => hs U trivial⟩
+
+end Param
 
 /-! ## The group's section of a least tuple (Bekić at a group) -/
 

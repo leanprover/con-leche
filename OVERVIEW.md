@@ -1220,12 +1220,12 @@ indexed by the types' indices. For mutual blocks it uses a least fixed tuple of
 families; nested fields use the container's own fixed point. The positivity
 check supports the accessibility argument that places the fixed point in the
 universe
-([`closed_of_acc` in `ConLeche/SetModel/Access.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/SetModel/Access.lean#L243)).
+([`closed_of_acc` in `ConLeche/SetModel/Access.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/SetModel/Access.lean#L224)).
 
 A recursor is interpreted using the least relation closed under its rules. The
 block's induction principle shows that this relation gives a unique value at
 each major premise
-([`ConLeche/SetModel/GraphRec.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/SetModel/GraphRec.lean#L36-L40)).
+([`ConLeche/SetModel/GraphRec.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/SetModel/GraphRec.lean#L52-L91)).
 The model construction for an installed block is proved by
 [`blockInstall` in `ConLeche/Model/Inductives/BlockStep.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Inductives/BlockStep.lean#L353-L361).
 

@@ -636,28 +636,4 @@ theorem ContAccKit.nested_ctorsJ {env : Env} (m : EnvModel V env) (φ : Name →
     (ctx : NestCtx) (hframe : FrameStepS m φ w ctx) :
     (ContAccKit.nested m φ w ctx hframe).ctorsJ = CtorsJ m φ w ctx := by rfl
 
-/-- **A nested member constructor's fields as a `TeleAccF`** (`memberCtorD_teleAccF` at the
-nested kit, the counterpart of the flat kit's use): the container premise is coverage and the
-walk context's sort at the level, read only when some field's kind is not flat. -/
-theorem memberCtorD_teleAccF_nested {env : Env} (m : EnvModel V env) {φ : Name → Nat}
-    {w : Nat} {ctx : NestCtx} (hread : FrameReadS m φ w ctx) (hred : RedSound m.M φ env)
-    {nF : Nat} {crest cur : Expr} {ks : List NestFieldKind} {nds : List Expr} {ts : List PosTree}
-    (htele : PosD (pureOps .verified) env ctx (.tele [] (ctx.hiAt 0) nF 0 crest ks nds cur) ts)
-    (hhead : ConLeche.nestResHead cur = true)
-    (hok : cur.getAppArgs.all (fun a => !a.nestOcc ctx.names ctx.nP (ctx.hiAt 0)) = true)
-    (hcov : (∃ k ∈ ks, k.flat = false) → ContOk m φ w ctx) (hfr : Frame (ctx.hiAt 0) crest)
-    {P : (Nat → V) → Prop} {R : FrameRel V} (hP : FrameDom m.M φ P crest)
-    (hR : HoleRelA w ctx [] P R)
-    (hsm : ∀ mi, mi < nF → ∀ σ σ₀, underTeleF (fun l => evalF m.M φ (openDomE crest (ctx.hiAt 0) l))
-      (ctx.hiAt 0) 0 mi R σ σ₀ → SmallAt w (evalF m.M φ (openDomE crest (ctx.hiAt 0) mi) σ)) :
-    ∃ Af : Nat → (Nat → V) → V,
-      TeleAccF w Af (HoleQ ctx []) (fun l => evalF m.M φ (openDomE crest (ctx.hiAt 0) l))
-        (ctx.hiAt 0) 0 nF R ∧
-      (∀ (i : Nat) (nd : Expr), i < nF → nds[i]? = some nd →
-        InvOnF (MentP ctx.nP (ctx.hiAt 0) nd) (Af i)) ∧
-      ResultIdxConst m.M φ (underTeleF (fun l => evalF m.M φ (openDomE crest (ctx.hiAt 0) l))
-        (ctx.hiAt 0) 0 nF R) (openRestE crest (ctx.hiAt 0) nF) :=
-  memberCtorD_teleAccF (ContAccKit.nested m φ w ctx (frameStepS_of hread)) hred htele hhead hok
-    hcov hfr hP hR hsm
-
 end ConLeche.Model

@@ -285,57 +285,6 @@ theorem substFvars_mkPisOf {b D : Nat} {s : Nat → Expr} :
   | t :: r, X => by
     simp only [Expr.mkPisOf, Expr.substFvars, List.map_cons, substFvars_mkPisOf r X]
 
-/-- **Two erasure-equal towers of one length** are erasure-equal binder by
-binder and in their bodies. -/
-theorem ErasedEq.mkPisOf_inv :
-    ∀ {tele tele' : List Expr} {X X' : Expr}, tele.length = tele'.length →
-      ErasedEq (Expr.mkPisOf tele X) (Expr.mkPisOf tele' X') →
-      (∀ (l : Nat) (p p' : Expr), tele[l]? = some p → tele'[l]? = some p' →
-        ErasedEq p p') ∧ ErasedEq X X'
-  | [], [], _, _, _, h => ⟨fun l p p' hp _ => by simp at hp, h⟩
-  | [], _ :: _, _, _, hl, _ => by simp at hl
-  | _ :: _, [], _, _, hl, _ => by simp at hl
-  | t :: r, t' :: r', X, X', hl, h => by
-    simp only [Expr.mkPisOf, ErasedEq] at h
-    obtain ⟨ht, hr⟩ := h
-    obtain ⟨hall, hX⟩ := ErasedEq.mkPisOf_inv (by simpa using hl) hr
-    refine ⟨fun l p p' hp hp' => ?_, hX⟩
-    cases l with
-    | zero =>
-      simp only [List.getElem?_cons_zero, Option.some.injEq] at hp hp'
-      subst hp; subst hp'
-      exact ht
-    | succ l => exact hall l p p' (by simpa using hp) (by simpa using hp')
-
-/-- **Opening commutes with the substitution**, at variables above `b`
-moved to the same positions above `D`. -/
-theorem substFvars_instantiateList {b D : Nat} {s : Nat → Expr}
-    (hs : ∀ v, v < b → (s v).looseBVarsBounded 0 = true) :
-    ∀ (m : Nat) (osW osR : List Expr), osW.length = m → osR.length = m →
-      (∀ j, j < m → ∃ ty ty', osW[j]? = some (.fvar (b + m - 1 - j) ty) ∧
-        osR[j]? = some (.fvar (D + m - 1 - j) ty')) →
-      ∀ (e : Expr) (d : Nat),
-        ErasedEq ((Expr.substFvars b D s e).instantiateList osR d)
-          (Expr.substFvars b D s (e.instantiateList osW d))
-  | 0, [], [], _, _, _, e, d => by
-    rw [instantiateList_nil, instantiateList_nil]; exact ErasedEq.rfl _
-  | m + 1, w :: ws, r :: rs, hw, hr, hall, e, d => by
-    obtain ⟨ty, ty', hw0, hr0⟩ := hall 0 (by omega)
-    simp only [List.getElem?_cons_zero, Option.some.injEq] at hw0 hr0
-    subst hw0; subst hr0
-    rw [instantiateList_cons, instantiateList_cons, substFvars_instantiate1 hs]
-    refine ErasedEq.instantiate1 (substFvars_instantiateList hs m ws rs (by simpa using hw)
-      (by simpa using hr) (fun j hj => ?_) e (d + 1)) ?_
-    · obtain ⟨t1, t2, h1, h2⟩ := hall (j + 1) (by omega)
-      refine ⟨t1, t2, ?_, ?_⟩
-      · simp only [List.getElem?_cons_succ] at h1
-        rw [show b + (m + 1) - 1 - (j + 1) = b + m - 1 - j by omega] at h1; exact h1
-      · simp only [List.getElem?_cons_succ] at h2
-        rw [show D + (m + 1) - 1 - (j + 1) = D + m - 1 - j by omega] at h2; exact h2
-    · rw [substFvars_fvar_ge (by omega)]
-      show _ = _
-      simp only [show b + (m + 1) - 1 - 0 - b + D = D + (m + 1) - 1 - 0 by omega]
-
 end Expr
 
 end ConLeche

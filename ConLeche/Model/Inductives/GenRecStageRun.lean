@@ -1,6 +1,6 @@
 module
 
-import ConLeche.Model.Inductives.GenRecFinal
+import ConLeche.Model.RecRulesCons
 import ConLeche.Model.Inductives.GenSplitRun
 import ConLeche.Model.Inductives.GenExtraRowsTU
 import ConLeche.Model.Inductives.GenRunRows
@@ -284,18 +284,11 @@ theorem genRecStage_run
   have hag : AgreeOn envC mC.M
       (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp) :=
     agreeOn_recConsM (genRun_names_fresh R)
-  refine genRecStage
-    (Gm := genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC)
-    (names := out.map fun t : ConstantVal × TargetMajor × List Expr => t.1.name)
-    (lps := recLps pp)
-    (idx := fun n => (out.map fun t : ConstantVal × TargetMajor × List Expr => t.1.name).idxOf n)
-    (hS := hS) mC
-    { wf := H.blk.wf
-      ext := envExtS_genRec R mC.wf
-      fresh := genRun_names_fresh R
-      types := fun n ci hf hn => ?_
-      laws := H.laws hS
-      rules := fun φ n cv mI rP isK rules hn hf rl hrl => ?_ }
+  have ext := envExtS_genRec R mC.wf
+  refine blockRecStagedS_of mC H.blk.wf ext.find hag (fun n ci hf hn => ?_)
+    (H.laws hS (recRulesS_ext ext mC.wf mC.laws.rec_ctors hag mC.laws.rec_rules
+      fun φ n cv mI rP isK rules hf hn rl hrl => ?_))
+    fun D hD => LfpOk.transport mC.wf hag (fun n ci hf _ => ext.find n ci hf) (mC.lfp_ok D hD)
   · obtain ⟨hmem, hlt, hlps, hrec, t, hget, hcv, hok, hgen⟩ := genRun_new_rows R hf hn
     have hgt : out.getD ((out.map (·.1.name)).idxOf n) default = t := by
       rw [List.getD_eq_getElem?_getD, hget, Option.getD_some]
@@ -310,11 +303,10 @@ theorem genRecStage_run
     have hres : (genRunTys out ((out.map (·.1.name)).idxOf n)).constsResolve envC = true := by
       rw [← hty, hcv]; exact (ConLeche.classConstOk_inv hok).2.2.2.2.2.1
     obtain ⟨hstrip, hTe, hB⟩ := genTypeRows (hS := hS) hag H.hg hT hmot hres
-    refine ⟨hmem, hlt, hlps, hrec, ?_, fun vals _ => ?_, fun vals _ as has => ?_,
-      fun vals _ => genRun_new_wdTy_of R mC H.hoff hag hf hn _⟩
-    · rw [hty]; exact hstrip
-    · rw [hty]; exact hTe _
-    · rw [hty]; exact hB _ as has
+    refine ⟨hrec, fun vals _ => ⟨genRun_new_wdTy_of R mC H.hoff hag hf hn _, ?_⟩⟩
+    unfold genRecMS
+    rw [genRecM_leaf hmem, hlps, hty]
+    exact recLeaf_const_ty _ hlt hstrip (hTe _) (hB _)
   · have hR := genRun_new_rows R hf hn
     have hc : (out.map (·.1.name)).idxOf n < out.length := hR.2.1
     have I := H.rules hS φ n cv mI rP isK rules hn hf rl hrl
@@ -349,8 +341,10 @@ theorem genRecStage_run
       (genRuleIhdS_of R H.hg hnames φ hc) hcall
       (genRuleOk_run R mC H.hoff H.hg hnames HH (genRun_idxLen R mC.wf H.hg hnames) H.declRnf φ
         hn hf hrl I.fields)
-    refine ⟨hc, hrP, hrows, fun us hus => ⟨genRuleWd_run R mC H.hoff H.hg hnames HH
-      (genRun_idxLen R mC.wf H.hg hnames) H.declRnf φ hn hf hrl us hus, ?_⟩, ?_, ?_⟩
+    have hiota := genRuleIota_of hc hrP hrows
+    refine recRuleLawS_of hrP (fun us hus => ⟨genRuleWd_run R mC H.hoff H.hg hnames HH
+      (genRun_idxLen R mC.wf H.hg hnames) H.declRnf φ hn hf hrl us hus, ?_⟩)
+      hiota ?_ ?_
     · exact genRulePins_of' R H.hg φ hn hf hrl I.pinDs us hus
     · have hLv := genLv_of (genRun_levels R mC H.outLink hn hf hrl) I.lvAt
       have hRd := fun ψ => genClsReadS_run (ψ := ψ) H.hg H.blk.link H.outLink hc
@@ -361,7 +355,7 @@ theorem genRecStage_run
       have hP := genExtraPS_of mC hag hext hS hc hsp (genRun_ctorId R mC hC H.blk.link H.blk.memCtors H.outLink hn hf hrl) (fun ψ => (hRd ψ).hD)
         (fun ψ => (H.blk.own ψ _ hc).ctorConcl) hLv.1
         (fun ψ => lfpOwn_lps_nodup (hRd ψ).hD (H.blk.own ψ _ hc) (hRd ψ).hmm)
-      exact genRecRuleExtra hS hc hsp (genIotaS_of_rows hc hrP hrows) I.kwit (genRun_ctorId R mC hC H.blk.link H.blk.memCtors H.outLink hn hf hrl) hnz
+      exact genRecRuleExtra hS hc hsp hiota I.kwit (genRun_ctorId R mC hC H.blk.link H.blk.memCtors H.outLink hn hf hrl) hnz
         I.extraT hP I.extraU
     · obtain ⟨-, -, -, -, t, hget, hcv, hok, hgen⟩ := hR
       have hgt : out.getD ((out.map (·.1.name)).idxOf n) default = t := by

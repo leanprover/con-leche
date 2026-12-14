@@ -78,10 +78,6 @@ theorem erasedEqs_append_right : ∀ {A B C D : List Expr}, A.length = C.length 
   | [], _, _ :: _, _, hl, _ | _ :: _, _, [], _, hl, _ => by simp at hl
   | _ :: A, _, _ :: C, _, hl, h => erasedEqs_append_right (by simpa using hl) h.2
 
-theorem erasedEqs_symm : ∀ {as bs : List Expr}, ErasedEqs as bs → ErasedEqs bs as
-  | [], [], _ => trivial
-  | _ :: _, _ :: _, ⟨h1, h2⟩ => ⟨Expr.ErasedEq.symm h1, erasedEqs_symm h2⟩
-
 theorem erasedEqs_append_left : ∀ {A B C D : List Expr}, A.length = C.length →
     ErasedEqs (A ++ B) (C ++ D) → ErasedEqs A C
   | [], _, [], _, _, _ => trivial

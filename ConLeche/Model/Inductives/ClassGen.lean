@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Model.Inductives.TargetClasses
+public import ConLeche.SetModel.RecFam
 
 public section
 
@@ -35,25 +35,10 @@ open ConLeche.SetModel SetTheory
 open ConLeche.SetTheory (GraphRecKit tagged unionSet mem_unionSet tagged_mem_unionSet tagged_inj
   IsTy_of_mem_univ)
 open ConLeche.SetTheory.Tower (TeleS FitsS)
-open ConLeche (Name)
 
 universe w
 
 variable {V : Type w} [SetTheory V]
-
-/-! ## 1. The member classes -/
-
-/-- **A plain block's member classes**: class `c` is member `c` of the block's datum at the
-recursor's level assignment and the prefix's first `nP` values. -/
-@[expose] def memberCls (D : LfpDatum V) (ψ : Name → Nat) (G : Nat → List V → Prop) :
-    TgtCls V :=
-  TgtCls.single D ψ (fun xs => xs.take D.nP) id G
-
-/-- **The member classes are clauses.** -/
-theorem memberCls_ok {M : Name → List Nat → V} {D : LfpDatum V} (hcl : LfpClause M D)
-    (ψ : Name → Nat) (G : Nat → List V → Prop) {K : Nat} (hK : K ≤ D.k) :
-    (memberCls D ψ G).Ok M K :=
-  ⟨fun _ _ => hcl, fun _ hc => Nat.lt_of_lt_of_le hc hK⟩
 
 /-! ## 2. The generated rule's shape on values -/
 

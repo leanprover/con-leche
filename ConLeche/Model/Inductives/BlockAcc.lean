@@ -550,27 +550,6 @@ theorem ofRun_fitAcc {env₁ : Env} (M₀ : Name → List Nat → V) (m₁ : Env
     (fun c hc j hj => (hbb c j hc hj).2.2.2.1) (fun c hc j hj => (hbb c j hc hj).2.2.2.2)
   exact ⟨A, hA, hacc⟩
 
-/-- **The hole fit of a flat block is accessible** (`ofRun_fitAcc` at the flat kit: no field is
-a container instance). -/
-theorem ofRun_fitAcc_flat {env₁ : Env} (M₀ : Name → List Nat → V) (m₁ : EnvModel V env₁)
-    (hoff₁ : OffBase env₁ m₁.M) {p : BlockShape} {kinds : List (List (List NestFieldKind))}
-    {nfs : List (List Expr)} {pos : ConLeche.NestState} (isorts : List (List Level))
-    (hrun : RootRun env₁ p kinds nfs pos)
-    (hflat : ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
-      ∀ k ∈ (kinds.getD c []).getD j [], k.flat = true)
-    (hC : ∀ (ψ : Name → Nat) (ps : List V),
-      FitsS ((BlockData.ofRun M₀ p isorts).params ψ) ps →
-      ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
-        RootReads m₁.M p env₁ (BlockData.ofRun M₀ p isorts) ψ ps c j)
-    (ψ : Name → Nat) (ps : List V) (hps : FitsS ((BlockData.ofRun M₀ p isorts).params ψ) ps) :
-    ∃ A, ((BlockData.ofRun M₀ p isorts).w ψ ≠ 0 →
-        A ∈ˢ (tg ((BlockData.ofRun M₀ p isorts).w ψ) : V)) ∧
-      (BlockData.ofRun M₀ p isorts).toLfp.FitAcc ψ ps A :=
-  ofRun_fitAcc M₀ m₁ hoff₁ isorts hrun
-    (fun ψ => ContAccKit.flat m₁.M ψ (p.resSort.eval ψ) (rootCtx p env₁) env₁)
-    (fun _ c hc j hj ⟨k, hk, hf⟩ => by rw [hflat c hc j hj k hk] at hf; exact Bool.noConfusion hf)
-    hC ψ ps hps
-
 /-! ## The walk's outputs, for the constructors' lane -/
 
 /-- The empty relation is a hole relation of any frames. -/

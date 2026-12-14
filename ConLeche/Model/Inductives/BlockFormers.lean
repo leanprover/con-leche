@@ -986,29 +986,6 @@ theorem blockFormer_facts
     (ConLeche.checkBlockInds_declaredFacts hdecl hInd).1 _ (List.mem_of_getElem? hj)
   exact ⟨g3, g1, g4, blockFormers_hT hInd hlps c, ⟨s, bs, hst, hs⟩, d3, d1, d4⟩
 
-/-- **Member `c`'s former type reads as the run datum's telescope**: its parameters, then its
-indices, into the block's universe; and the telescope's domains are types along the fits. -/
-theorem blockFormer_eval (m : EnvModel V env) (hoff : OffBase env m.M)
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms) (isorts : List (List Level))
-    {c : Nat} (hc : c < p₁.k) (ψ : Name → Nat) :
-    evalS m.M ψ (blkMem p₁ c).cvT.type =
-        piTele ((BlockData.ofRun m.M p₁ isorts).pars c ψ) (fun ps =>
-          piTele ((BlockData.ofRun m.M p₁ isorts).ids c ψ ps) fun _ =>
-            (univ ((BlockData.ofRun m.M p₁ isorts).w ψ) : V)) ∧
-      TeleTy (teleS m.M ψ (p₁.nP + (blkMem p₁ c).nIdx) (blkMem p₁ c).cvT.type) := by
-  obtain ⟨s, -, ⟨bs, hst⟩, hs⟩ := blockFormer_run hInd hc
-  have hsI : ((blkMem p₁ c).cvT.type.stripPis (p₁.nP + (blkMem p₁ c).nIdx)).isSome = true := by
-    rw [hst]; rfl
-  refine ⟨ofStored_former_eval (V := V) (M₀ := m.M) (names := p₁.memberNames) (lps := p₁.lps)
-    (k := p₁.k) (nP := p₁.nP) (resSort := p₁.resSort) (nIdx := fun c => (blkMem p₁ c).nIdx)
-    (formerTy := fun c => (blkMem p₁ c).cvT.type)
-    (u := fun c ψ => idxUniv (restrictLv p₁.lps ψ) (isorts.getD c []))
-    (nctors := fun c => (blkMem p₁ c).ctors.length) (ctorName := fun c j => (blkCtor p₁ c j).1.name)
-    (nF := fun c j => (blkCtor p₁ c j).2) (crest := blkCrest p₁) (idxArgs := blkIdxArgs p₁)
-    (mm := c) hsI (stripPis_snd_eq_piBody _ hst).symm hs ψ, ?_⟩
-  exact teleTy_of_WD _ hsI (blockFormer_sem m hoff hInd hAt hc ψ).1.1
-
 end Facts
 
 end ConLeche.Model

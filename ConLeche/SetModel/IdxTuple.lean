@@ -46,34 +46,6 @@ theorem projS_ptAt_mkTower {w n : Nat} {T : TeleS V n} (hI : TeleIn w T) {is : L
   · rw [ptAt_pos hw, projS_mkTower l is (by omega), List.getD_eq_getElem?_getD,
       List.getElem?_eq_getElem (by omega), Option.getD_some]
 
-/-- The index list of a tuple (at level `0` every index is a proof). -/
-noncomputable def isOfW (w n : Nat) (t : V) : List V :=
-  if w = 0 then List.replicate n pt else projList n t
-
-/-- A fit of a `Prop`-regime telescope is the points. -/
-theorem FitsS.eq_replicate_of_teleIn0 : ∀ {n : Nat} {T : TeleS V n} {is : List V},
-    TeleIn 0 T → FitsS T is → is = List.replicate n pt
-  | _, .nil, [], _, _ => rfl
-  | _, .nil, _ :: _, _, h => h.elim
-  | _, .cons _ _, [], _, h => h.elim
-  | _, .cons A T, a :: is, hb, hf => by
-    obtain ⟨ha, hf'⟩ := FitsS_cons.mp hf
-    have hpt : a = pt := by
-      have := hb.1; rw [univ_zero] at this; exact eq_pt_of_mem_univZero this ha
-    subst hpt
-    rw [List.replicate_succ]
-    exact congrArg _ (FitsS.eq_replicate_of_teleIn0 (hb.2 pt ha) hf')
-
-/-- **The decoding of an index tuple** is its index list. -/
-theorem isOfW_ptAt_mkTower {w n : Nat} {T : TeleS V n} (hI : TeleIn w T) {is : List V}
-    (hf : FitsS T is) : isOfW w n (ptAt w (mkTower is)) = is := by
-  by_cases hw : w = 0
-  · rw [isOfW, ite_eq_left hw]
-    subst hw
-    exact (FitsS.eq_replicate_of_teleIn0 hI hf).symm
-  · rw [isOfW, ptAt_pos hw, ite_eq_right hw]
-    exact projList_mkTower _ _ hf.length_eq
-
 /-- **A tuple of the index set is the tuple of a fitting list.** -/
 theorem mem_towerSet_elim' {w n : Nat} {T : TeleS V n} {t : V} (ht : t ∈ˢ towerSet w T) :
     ∃ is : List V, FitsS T is ∧ t = ptAt w (mkTower is) := by

@@ -189,19 +189,6 @@ theorem holeOwnerS_lt (hPP : ParentPtrs ns par)
       exact ⟨h.1, h.2.1, Nat.lt_trans h.2.2 hdp⟩
     · exact ⟨hp0, by omega, hdp⟩
 
-/-- **The owner of a hole of a listed entry is listed** (`HoleOwn`'s first clause). -/
-theorem nlOwnS_lt (hPP : ParentPtrs ns par) (hanc : ∀ t ∈ ns, t.anc = t.occ ∨ t.anc = [])
-    {b l : Nat} (h0 : 0 < b) (hb : b ≤ ns.length) (hl : nlHole ctx ns b l) :
-    (nlOwn mC DB ctx ns par b l).1 < ns.length + 1 := by
-  unfold nlOwn
-  split
-  · exact Nat.succ_pos _
-  · rename_i hm
-    have hi : l - ctx.hiAt 0 < (ns.getD (b - 1) default).occ.length := by
-      have := hl.2; simp only [NestCtx.hiAt] at this hm ⊢; omega
-    have := (holeOwnerS_lt hPP hanc b h0 hb _ hi).2.1
-    exact Nat.lt_succ_of_le this
-
 /-- **The owner of a hole of a listed entry is shallower** (`HoleOwn`'s second clause). -/
 theorem nlOwnS_dp (hPP : ParentPtrs ns par) (hanc : ∀ t ∈ ns, t.anc = t.occ ∨ t.anc = [])
     {b l : Nat} (h0 : 0 < b) (hb : b ≤ ns.length) (hl : nlHole ctx ns b l) :

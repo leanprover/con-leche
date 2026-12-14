@@ -251,12 +251,6 @@ theorem memberCtorD_nodes {nF : Nat} {crest : Expr} {ks : List NestFieldKind} {t
   obtain ⟨nds, cur, ht, -⟩ := h
   exact ⟨fun t htt => posD_top ht t htt, posD_nodes ht⟩
 
-/-- **A seed's parameters' leaves are the canonical variables'.** -/
-theorem posD_seed_leaves {key : NestKey} {ts : List PosTree}
-    (h : PosD ops env ctx (.seed key) ts) : ∀ x ∈ key.ds, SeedLeaves ctx x := by
-  cases h with
-  | seed _ _ _ _ _ hleaf _ _ => exact hleaf
-
 /-- **A seed's nodes**: its root occurs at no frame, and every node of its
 forest is a node. -/
 theorem seedD_nodes {key : NestKey} {ts : List PosTree} (h : PosD ops env ctx (.seed key) ts) :

@@ -113,48 +113,6 @@ theorem not_forallE_of_getAppFn {T : Expr} {c : Name} {us : List Level}
     (h : T.getAppFn = .const c us) : ∀ ty body, T ≠ .forallE ty body := by
   rintro ty body rfl; exact nomatch h
 
-/-! ## Transport along the substitution laws
-
-One lemma does every substitution: an operation `f` on `Expr` that commutes with `∀` and whose
-`eval`/`WellDenoted` are those of the original at a transformed valuation carries the claim
-from the original (at the transformed valuation) to the image. -/
-
-/-- **The claim through a valuation-changing operation** (see the section note). `τ` says how
-the valuation pair moves under a binder. -/
-theorem IORel_transport (f : Expr → Expr)
-    (σ' : (BVarIdx → V) → Nat → V) (ρ' : (BVarIdx → V) → BVarIdx → V)
-    (hfa : ∀ ty body, f (.forallE ty body) = .forallE (f ty) (f body))
-    (hev : ∀ e ρ, eval M φ σ ρ (f e) = eval M φ (σ' ρ) (ρ' ρ) e)
-    (hwd : ∀ e ρ, WellDenoted M φ σ ρ (f e) ↔ WellDenoted M φ (σ' ρ) (ρ' ρ) e)
-    (hpush : ∀ x ρ, σ' (push x ρ) = σ' ρ ∧ ρ' (push x ρ) = push x (ρ' ρ)) :
-    ∀ (e : Expr) (ρ : BVarIdx → V) (v : V),
-      IORel M φ (σ' ρ) (ρ' ρ) e v → IORel M φ σ ρ (f e) v := by
-  have hmem : ∀ e ρ v, IOMem M φ (σ' ρ) (ρ' ρ) e v → IOMem M φ σ ρ (f e) v := by
-    intro e ρ v ⟨⟨hw, hty⟩, hm⟩
-    exact ⟨⟨(hwd e ρ).mpr hw, by rw [hev]; exact hty⟩, by rw [hev]; exact hm⟩
-  intro e
-  induction e with
-  | forallE ty body _ ihb =>
-    intro ρ v h
-    rcases h with h | h | h
-    · exact Or.inl h
-    · exact Or.inr (Or.inl (hmem _ ρ v h))
-    · refine Or.inr (Or.inr ?_)
-      rw [hfa, IOHered_forallE]
-      rw [IOHered_forallE] at h
-      obtain ⟨⟨hw, hty⟩, ⟨F, hF⟩, ⟨x₀, hx₀, hne⟩, hall⟩ := h
-      refine ⟨⟨(hwd ty ρ).mpr hw, by rw [hev]; exact hty⟩, ⟨F, by rw [hev]; exact hF⟩,
-        ⟨x₀, by rw [hev]; exact hx₀, hne⟩, fun x hx => ?_⟩
-      rw [hev] at hx
-      apply ihb (push x ρ)
-      rw [(hpush x ρ).1, (hpush x ρ).2]
-      exact hall x hx
-  | _ =>
-    intro ρ v h
-    rcases h with h | h | h
-    · exact Or.inl h
-    · exact Or.inr (Or.inl (hmem _ ρ v h))
-    · obtain ⟨_, _, he⟩ := h.forallE; exact nomatch he
 
 /-- **The claim through instantiation at a closed, graded term**: the claim under the bound
 variable's update is the claim at the instantiated type. -/
@@ -198,29 +156,6 @@ theorem IORel_inst0 {a : Expr} (ha : a.looseBVarsBounded 0 = true)
     (hwa : ∀ ρ : BVarIdx → V, WellDenoted M φ σ ρ a) {e : Expr} {ρ : BVarIdx → V} {v : V}
     (h : IORel M φ σ (push (eval M φ σ ρ a) ρ) e v) : IORel M φ σ ρ (e.instantiate1 a) v :=
   IORel_instantiate1 ha hwa e 0 ρ v (by rw [instE_zero]; exact h)
-
-/-- **The claim through the substitution of a free variable** (the application's argument
-replacing the opened binder's variable), closed and graded. -/
-theorem IORel_substFvarAt {p : Nat} {a : Expr} (ha : a.looseBVarsBounded 0 = true)
-    (hwa : WellDenoted M φ σ ρ₀ a) (e : Expr) (ρ : BVarIdx → V) (v : V)
-    (h : IORel M φ (substFvarAtVal M φ p a σ) ρ e v) :
-    IORel M φ σ ρ (Expr.substFvarAt p a e) v :=
-  IORel_transport (M := M) (φ := φ) (σ := σ) (Expr.substFvarAt p a)
-    (fun _ => substFvarAtVal M φ p a σ) id (fun _ _ => rfl)
-    (fun e ρ => eval_substFvarAt ha e ρ) (fun e ρ => WD_substFvarAt ha hwa e ρ)
-    (fun _ _ => ⟨rfl, rfl⟩) e ρ v h
-
-/-- **The claim through a parallel substitution of free variables** (closed, graded
-substituents). -/
-theorem IORel_substFvars {b D : Nat} {s : Nat → Expr}
-    (hs : ∀ i, i < b → (s i).looseBVarsBounded 0 = true)
-    (hws : ∀ i, i < b → WellDenoted M φ σ ρ₀ (s i)) (e : Expr) (ρ : BVarIdx → V) (v : V)
-    (h : IORel M φ (substFvarsVal M φ b D s σ) ρ e v) :
-    IORel M φ σ ρ (Expr.substFvars b D s e) v :=
-  IORel_transport (M := M) (φ := φ) (σ := σ) (Expr.substFvars b D s)
-    (fun _ => substFvarsVal M φ b D s σ) id (fun _ _ => rfl)
-    (fun e ρ => eval_substFvars hs e ρ) (fun e ρ => WD_substFvars hs hws e ρ)
-    (fun _ _ => ⟨rfl, rfl⟩) e ρ v h
 
 /-- **The claim at an opened body** is the claim under the value pushed: free variables are
 read below the scope (`eval_congr_σ`), the opened variable at `x`.  Both directions: the

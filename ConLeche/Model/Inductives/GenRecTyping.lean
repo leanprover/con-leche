@@ -1,11 +1,12 @@
 module
 
-public import ConLeche.Model.Inductives.GenRecFinal
+public import ConLeche.Model.RecRulesCons
 public import ConLeche.Verify.Inductives.GenRecCons
 public import ConLeche.Model.Claims
 public import ConLeche.Model.Install
 import ConLeche.Model.Harvest
 import ConLeche.Model.Capstone
+public import ConLeche.Semantics.EvalClose
 
 public section
 

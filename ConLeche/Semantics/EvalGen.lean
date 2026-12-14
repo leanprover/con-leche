@@ -53,10 +53,6 @@ theorem piTele_of_heq {n m : Nat} (h : n = m) {T : TeleS V n} {T' : TeleS V m} (
     (B : List V → V) : piTele T B = piTele T' B := by
   subst h; cases hT; rfl
 
-theorem lamTele_of_heq {n m : Nat} (h : n = m) {T : TeleS V n} {T' : TeleS V m} (hT : HEq T T')
-    (B : List V → V) : lamTele T B = lamTele T' B := by
-  subst h; cases hT; rfl
-
 omit [SetTheory V] in
 theorem heq_cons {n m : Nat} (h : n = m) (A : V) {T : V → TeleS V n} {T' : V → TeleS V m}
     (hT : ∀ a, HEq (T a) (T' a)) : HEq (TeleS.cons A T) (TeleS.cons A T') := by
@@ -197,32 +193,6 @@ theorem FitsS_openTele_append (ρ : BVarIdx → V) :
     simp only [List.cons_append, openTele, FitsS, setFs_cons, List.length_cons]
     rw [FitsS_openTele_append ρ bs cs (setF σ i a) (i + 1) hl,
       show i + 1 + bs.length = i + (bs.length + 1) by omega, and_assoc]
-
-/-- **The function space of an appended opened telescope** is the nested one. -/
-theorem piTele_openTele_append (ρ : BVarIdx → V) (B : List V → V) :
-    ∀ (bs cs : List Expr) (σ : Nat → V) (i : Nat),
-      piTele (openTele M φ ρ σ i (bs ++ cs)) B =
-        piTele (openTele M φ ρ σ i bs) fun as =>
-          piTele (openTele M φ ρ (setFs σ i as) (i + bs.length) cs) fun ds => B (as ++ ds)
-  | [], cs, σ, i => by simp [openTele]
-  | b :: bs, cs, σ, i => by
-    simp only [List.cons_append, openTele, piTele_cons, List.length_cons]
-    congr 1; funext x
-    rw [piTele_openTele_append ρ (fun as => B (x :: as)) bs cs (setF σ i x) (i + 1)]
-    simp only [setFs_cons, show i + 1 + bs.length = i + (bs.length + 1) by omega]
-
-/-- **The λ-abstraction over an appended opened telescope** is the nested one. -/
-theorem lamTele_openTele_append (ρ : BVarIdx → V) (B : List V → V) :
-    ∀ (bs cs : List Expr) (σ : Nat → V) (i : Nat),
-      lamTele (openTele M φ ρ σ i (bs ++ cs)) B =
-        lamTele (openTele M φ ρ σ i bs) fun as =>
-          lamTele (openTele M φ ρ (setFs σ i as) (i + bs.length) cs) fun ds => B (as ++ ds)
-  | [], cs, σ, i => by simp [openTele]
-  | b :: bs, cs, σ, i => by
-    simp only [List.cons_append, openTele, lamTele_cons, List.length_cons]
-    congr 1; funext x
-    rw [lamTele_openTele_append ρ (fun as => B (x :: as)) bs cs (setF σ i x) (i + 1)]
-    simp only [setFs_cons, show i + 1 + bs.length = i + (bs.length + 1) by omega]
 
 /-! ## 4. Closing scoped pieces -/
 

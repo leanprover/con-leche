@@ -1,9 +1,10 @@
 module
 
-public import ConLeche.Kernel.Inductives.BlockTail
 import ConLeche.Verify.ExceptBind
 import ConLeche.Verify.Inductives.DirectInv
 import ConLeche.Verify.Inductives.BlockWF
+public import ConLeche.Kernel.Inductives.BlockInstall
+public import ConLeche.Kernel.Inductives.StreamRecs
 
 public section
 
@@ -405,83 +406,5 @@ theorem streamRule_corr {rP : Nat}
   refine ⟨i, tgtRuleAt M rP c rhssG[i], List.mem_map.mpr ⟨(c, rhssG[i]),
     List.mem_of_getElem? (List.getElem?_zip_eq_some.mpr ⟨hc, List.getElem?_eq_getElem hil⟩), rfl⟩,
     ?_, ?_, ?_⟩ <;> unfold tgtRuleAt <;> cases M.member <;> simp [he, List.getElem?_eq_getElem hil] <;> rfl
-
-/-- The generated recursor entry at block position `j`. -/
-@[expose] def recEntryG (q : BlockShape) (j : Nat)
-    (g : ConstantVal × TargetMajor × List Expr) : ConstantInfo :=
-  .recInfo g.1 (q.majorIdxAt j) (q.rulePrefixAt j)
-    (recKExpected q g.2.1) (generatedRules (q.rulePrefixAt j) g.2.1 g.2.2)
-
-/-- The stored recursor entry at block position `j`: the record's type
-and right-hand sides at the generated recursor. -/
-@[expose] def recEntryS (q : BlockShape) (j : Nat)
-    (rc : RecShape) (g : ConstantVal × TargetMajor × List Expr) : ConstantInfo :=
-  .recInfo { g.1 with type := rc.cvR.type } (q.majorIdxAt j) (q.rulePrefixAt j)
-    (recKExpected q g.2.1) (generatedRules (q.rulePrefixAt j) g.2.1 (rc.rules.map (·.rhs)))
-
-/-- **The stream's recursors against the generated ones**: every lookup and
-every member of the first is the second's, or a stored entry whose
-generated entry the second holds at the same name (`Q` the positions'
-facts). -/
-@[expose] def StreamCorr (q : BlockShape)
-    (Q : Nat → RecShape → ConstantVal × TargetMajor × List Expr → Prop) (envS envG : Env) : Prop :=
-  (∀ n ci, envS.find? n = some ci → envG.find? n = some ci ∨
-    ∃ j rc g, Q j rc g ∧ g.1.name = n ∧ envG.find? n = some (recEntryG q j g) ∧
-      ci = recEntryS q j rc g) ∧
-  (∀ c ∈ envS.consts, c ∈ envG.consts ∨
-    ∃ j rc g, Q j rc g ∧ c = recEntryS q j rc g ∧ recEntryG q j g ∈ envG.consts)
-
-theorem StreamCorr.refl (q : BlockShape)
-    (Q : Nat → RecShape → ConstantVal × TargetMajor × List Expr → Prop) (env : Env) :
-    StreamCorr q Q env env :=
-  ⟨fun _ _ h => Or.inl h, fun _ h => Or.inl h⟩
-
-theorem StreamCorr.cons {q : BlockShape}
-    {Q : Nat → RecShape → ConstantVal × TargetMajor × List Expr → Prop} {envS envG : Env}
-    (h : StreamCorr q Q envS envG) {j : Nat} {rc : RecShape}
-    {g : ConstantVal × TargetMajor × List Expr} (hQ : Q j rc g) :
-    StreamCorr q Q ⟨recEntryS q j rc g :: envS.consts, envS.tables⟩
-      ⟨recEntryG q j g :: envG.consts, envG.tables⟩ := by
-  obtain ⟨hf, hm⟩ := h
-  refine ⟨fun n ci hci => ?_, fun c hc => ?_⟩
-  · rw [Env.find?_cons] at hci
-    have hG : ∀ n', Env.find? ⟨recEntryG q j g :: envG.consts, envG.tables⟩ n'
-        = if g.1.name = n' then some (recEntryG q j g) else envG.find? n' := fun n' => by
-      rw [Env.find?_cons]; rfl
-    by_cases hn : g.1.name = n
-    · rw [ite_eq_left (show (recEntryS q j rc g).name = n from hn)] at hci
-      exact Or.inr ⟨j, rc, g, hQ, hn, by rw [hG, ite_eq_left hn], (Option.some.inj hci).symm⟩
-    · rw [ite_eq_right (show ¬ (recEntryS q j rc g).name = n from hn)] at hci
-      rw [hG, ite_eq_right hn]
-      exact hf n ci hci
-  · rcases List.mem_cons.mp hc with rfl | hc
-    · exact Or.inr ⟨j, rc, g, hQ, rfl, List.mem_cons_self⟩
-    · rcases hm c hc with h | ⟨j', rc', g', hQ', he, hmem⟩
-      · exact Or.inl (List.mem_cons_of_mem _ h)
-      · exact Or.inr ⟨j', rc', g', hQ', he, List.mem_cons_of_mem _ hmem⟩
-
-/-- **The recursors' conses keep the correspondence**, at the stored and
-the generated family. -/
-theorem StreamCorr.consBlockRecsT {q : BlockShape}
-    {Q : Nat → RecShape → ConstantVal × TargetMajor × List Expr → Prop} :
-    ∀ {m : Nat} {recs : List RecShape} {out : List (ConstantVal × TargetMajor × List Expr)}
-      {envS envG : Env}, out.length = recs.length →
-      (∀ i rc g, recs[i]? = some rc → out[i]? = some g → Q (m + i) rc g) →
-      StreamCorr q Q envS envG →
-      StreamCorr q Q (ConLeche.consBlockRecsT q m (streamRecs recs out) envS)
-        (ConLeche.consBlockRecsT q m out envG)
-  | _, [], [], _, _, _, _, h => h
-  | _, [], _ :: _, _, _, hl, _, _ => by simp at hl
-  | _, _ :: _, [], _, _, hl, _, _ => by simp at hl
-  | m, rc :: recs, g :: out, envS, envG, hl, hQ, h => by
-    simp only [streamRecs, List.zipWith_cons_cons, ConLeche.consBlockRecsT]
-    exact StreamCorr.consBlockRecsT (m := m + 1) (recs := recs) (out := out)
-      (envS := ⟨recEntryS q m rc g :: envS.consts, envS.tables⟩)
-      (envG := ⟨recEntryG q m g :: envG.consts, envG.tables⟩)
-      (by simpa using hl)
-      (fun i rc' g' hr hg => by
-        have := hQ (i + 1) rc' g' (by simpa using hr) (by simpa using hg)
-        rwa [show m + (i + 1) = m + 1 + i by omega] at this)
-      (h.cons (by simpa using hQ 0 rc g rfl rfl))
 
 end ConLeche

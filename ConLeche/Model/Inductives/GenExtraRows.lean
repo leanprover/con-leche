@@ -109,23 +109,6 @@ theorem map_param_subst' : ∀ {lps : List Name} {us : List Level}, lps.Nodup �
 
 /-! ## 2. The levels row -/
 
-/-- `RecRuleLevels` at a plain rule. -/
-theorem recRuleLevelsS_plain {env : Env} {rl : RecRule} (h : RecRule.fire rl = .plain) :
-    RecRuleLevels env rl := by
-  intro cvj cnP cnF iT _
-  simp [ConLeche.recFireLevelCount, h]
-
-/-- `RecRuleLevels` at a `.nested` rule, from the levels' count. -/
-theorem recRuleLevelsS_nested {env : Env} {rl : RecRule} {lvls : List Level} {pins : List Expr}
-    (h : RecRule.fire rl = .nested lvls pins)
-    (hl : ∀ (cvj : ConstantVal) (cnP cnF : Nat) (iT : Name),
-      env.find? (RecRule.ctor rl) = some (.ctorInfo cvj cnP cnF iT) →
-      lvls.length = cvj.levelParams.length) :
-    RecRuleLevels env rl := by
-  intro cvj cnP cnF iT hf
-  simp only [ConLeche.recFireLevelCount, h]
-  exact hl cvj cnP cnF iT hf
-
 /-! ## 3. (P): a `Prop` block's constructor applications are the point -/
 
 /-- **At a `Prop`-valued block every fitting constructor application is the point**: the

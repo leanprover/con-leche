@@ -2,7 +2,6 @@ module
 
 public import ConLeche.Model.Inductives.ContLeaf
 public import ConLeche.Model.Inductives.PosDerivAcc
-import ConLeche.Model.Env.BlockLfpMono
 
 public section
 
@@ -237,63 +236,6 @@ theorem FrameAccOut.comap {w : Nat} {Q Q' : Nat → Nat → Prop} {nP : Nat}
 
 /-! ## Monotonicity from accessibility -/
 
-/-- **The carrier grows where the held items grow** (the old `carrier_le_on_group'`, now a
-corollary of accessibility): at related frames where every admissible item held at the first is
-held at the second, the group's carrier at the first's key values lies below the second's. -/
-theorem FrameAccOut.famLe {w : Nat} {Q : Nat → Nat → Prop} {nP : Nat} {R₀ : FrameRel V}
-    {G : Nat → Prop} (h : FrameAccOut D ψ kp w Q nP R₀ G) {σ σ' : Nat → V} (hR : R₀ σ σ')
-    (hgrow : ∀ o, AdmS Q o → HoldsF σ o → HoldsF σ' o) {c : Nat} (hc : G c) :
-    FamLe (D.idx ψ (kp σ) c) (D.carrier ψ (kp σ) c) (D.carrier ψ (kp σ') c) := by
-  obtain ⟨_, -, -, hacc⟩ := h
-  intro t ht x hx
-  obtain ⟨B, g, -, hg, hs⟩ := hacc c hc σ σ' hR t ht x hx
-  exact hs σ' hR fun b hb => hgrow _ (hg b hb).1 (hg b hb).2
-
-open Classical in
-/-- **A container constructor's hole fits move to the larger carrier** (`LfpClause.
-carrier_le_on_group'`'s `hwalk`, from one constructor's accessibility — the old `ctor_transfer`
-from `posD_mono` is not needed): at related frames whose key values are `ps` and `ps'`, the
-group's index sets agreeing, where every admissible enclosing item held at the first frame is
-held at the second, a fit at the tuple that is the larger carrier on the group (the smaller off
-it) is a fit at the larger carrier. -/
-theorem hwalk_of_frameCtorAcc {w : Nat}
-    {Q : Nat → Nat → Prop} {nP : Nat} {R₀ : FrameRel V} {G : Nat → Prop}
-    {σ σ' : Nat → V} (hR : R₀ σ σ')
-    (hidx : ∀ g, g < D.N → G g → D.idx ψ (kp σ) g = D.idx ψ (kp σ') g)
-    (hgrow : ∀ o, AdmS Q o → HoldsF σ o → HoldsF σ' o) {g j : Nat}
-    (hacc : FrameCtorAcc D ψ kp w Q nP R₀ G g j) {t : V} (ht : t ∈ˢ D.idx ψ (kp σ) g)
-    {fs : List V}
-    (hf : D.HFits ψ (kp σ)
-      (fun x => if G x then D.carrier ψ (kp σ') x else D.carrier ψ (kp σ) x) t g j fs) :
-    D.HFits ψ (kp σ') (D.carrier ψ (kp σ')) t g j fs := by
-  classical
-  -- the smaller carrier with the larger one on the group, as a group tuple
-  have hY : InTupleSpace (D.w ψ) D.N (D.idx ψ (kp σ))
-      (mixT G (D.carrier ψ (kp σ)) (D.carrier ψ (kp σ'))) := by
-    intro m hm
-    unfold mixT
-    split
-    · rename_i hGm; rw [hidx m hm hGm]; exact lfpTuple_mem _ _ _ _ m hm
-    · exact lfpTuple_mem _ _ _ _ m hm
-  have hmm : mixT G (D.carrier ψ (kp σ)) (mixT G (D.carrier ψ (kp σ)) (D.carrier ψ (kp σ'))) =
-      fun x => if G x then D.carrier ψ (kp σ') x else D.carrier ψ (kp σ) x := by
-    funext x; unfold mixT; by_cases hx : G x <;> simp [hx]
-  obtain ⟨_, -, -, hsup⟩ := hacc
-  obtain ⟨B, gi, -, hgi, htr⟩ := hsup σ σ' _ hR hY t ht fs (by rw [hmm]; exact hf)
-  have := htr σ' (D.carrier ψ (kp σ')) hR (lfpTuple_mem _ _ _ _) fun b hb => by
-    have hb' := hgi b hb
-    revert hb'
-    unfold GrpItem
-    cases gi b with
-    | inl o => exact fun ⟨hQ, hH⟩ => ⟨hQ, hgrow o hQ hH⟩
-    | inr o =>
-      rintro ⟨hG, h1, h2, h3⟩
-      refine ⟨hG, h1, by rw [← hidx o.1 h1 hG]; exact h2, ?_⟩
-      have e : mixT G (D.carrier ψ (kp σ)) (D.carrier ψ (kp σ')) o.1 = D.carrier ψ (kp σ') o.1 := by
-        unfold mixT; rw [ite_eq_left hG]
-      rw [← e]; exact h3
-  rwa [mixT_self] at this
-
 open Classical in
 /-- **`hwalk_of_frameCtorAcc` at every index tuple** (from `FrameCtorAccT`). -/
 theorem hwalk_of_frameCtorAccT {w : Nat}
@@ -332,20 +274,6 @@ theorem hwalk_of_frameCtorAccT {w : Nat}
       rw [← e]; exact h3
   rwa [mixT_self] at this
 
-open Classical in
-/-- **The container case of the carrier's growth, closed by accessibility**
-(`LfpClause.carrier_le_on_group'` with its `hwalk` from `hwalk_of_frameCtorAcc`): the group's
-constructors accessible along the relation, the group's index sets agreeing, the held items
-growing, the group's carrier at the first frame's key values lies below the second's. -/
-theorem carrier_le_on_group_of_acc {M : Name → List Nat → V} (h : LfpClause M D) {w : Nat}
-    {Q : Nat → Nat → Prop} {nP : Nat} {R₀ : FrameRel V} {G : Nat → Prop}
-    {σ σ' : Nat → V} (hR : R₀ σ σ') (hs : KeyFitS D ψ kp σ) (hs' : KeyFitS D ψ kp σ')
-    (hidx : ∀ g, g < D.N → G g → D.idx ψ (kp σ) g = D.idx ψ (kp σ') g)
-    (hgrow : ∀ o, AdmS Q o → HoldsF σ o → HoldsF σ' o)
-    (hacc : ∀ g j, G g → j < D.nctors g → FrameCtorAcc D ψ kp w Q nP R₀ G g j) :
-    ∀ g, g < D.N → G g → FamLe (D.idx ψ (kp σ) g) (D.carrier ψ (kp σ) g) (D.carrier ψ (kp σ') g) :=
-  h.carrier_le_on_group' hs hs' G hidx fun g _ hG _ ht j _ hf =>
-    hwalk_of_frameCtorAcc hR hidx hgrow (hacc g j hG hf.1) ht hf
 
 /-! ## The leaf -/
 

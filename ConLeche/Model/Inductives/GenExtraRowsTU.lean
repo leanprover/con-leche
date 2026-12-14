@@ -2,7 +2,6 @@ module
 
 public import ConLeche.Model.Inductives.GenRuleDec
 public import ConLeche.Model.Inductives.GenExtraRows
-import ConLeche.Semantics.EvalGen
 
 public section
 
@@ -125,24 +124,6 @@ section Decl
 variable {Mc : Name → List Nat → V} {K : Nat} {nT : Nat → Nat}
   {Gm : (Name → Nat) → GenFam V Mc K nT}
 
-/-- **F13's `GenDeclTele` from the declared telescope's reading**: where the declared field
-telescope at the prefix is `TeleEq` to the class's field telescope at the carrier (F4's
-`genCls_declared_member`/`genCls_declared_out`, moved to the recursors' model by
-`evalTele_congr_M`), fields fitting one fit the other. -/
-theorem genDeclTele_of {M' : Name → List Nat → V} {g : ClassGen} {rd : ClassRead} {rP c : Nat}
-    (hTE : ∀ (ψ : Name → Nat) (pre : List V) (j : Nat),
-      (g.ctors.getD (genClsOf rd c) [])[j]? = some (genCtorAt g rd c j) →
-      (Gm ψ).C.Live pre c → pre.length = rP →
-      ∃ h : ((Gm ψ).C.D c).nF ((Gm ψ).C.m c) j = (genCtorAt g rd c j).nF,
-        TeleEq (h ▸ ((Gm ψ).C.D c).fields ((Gm ψ).C.ψ c) ((Gm ψ).C.m c) j ((Gm ψ).C.ps c pre)
-            (((Gm ψ).C.D c).holes ((Gm ψ).C.ψ c) ((Gm ψ).C.ps c pre)
-              (((Gm ψ).C.D c).carrier ((Gm ψ).C.ψ c) ((Gm ψ).C.ps c pre))))
-          (evalTele M' ψ (setFs σ₀ 0 pre) (genCtorAt g rd c j).nF ρ₀ (genCtorAt g rd c j).tyD)) :
-    GenDeclTele M' g rd Gm rP c := by
-  intro ψ pre j hxj _ hl hpl fs hfs
-  obtain ⟨h, hT⟩ := hTE ψ pre j hxj hl hpl
-  refine hT.fitsS_iff.mp ((FitsS_of_heq h (by first | exact eqRec_heq _ _ | exact cast_heq _ _ | simp) fs).mp hfs)
-
 end Decl
 
 /-! ## (T) -/
@@ -151,87 +132,6 @@ section T
 
 variable {Mc : Name → List Nat → V} {K : Nat} {nT : Nat → Nat}
   {Gm : (Name → Nat) → GenFam V Mc K nT}
-
-/-- **The rule's constructor, read at any levels and at its class's frame**: the rule's
-constructor is component `m`'s `j`-th constructor of the class's datum `D` (`hD`), and
-(a) any fitting application of it at levels `usj` is the injection at the assignment of
-`usj`'s values of its fields, its parameters fitting there (the constructor's reading at its
-own parameters, `ctor_reads_carrier`, and the clause's `ctor`); (b) at the class's frame
-`ps` (the class's parameters at a live prefix) and the comparand levels, fields fitting the
-class's field telescope at the carrier make a fitting, spine-ok constructor spine `ps ++ fs`
-(LfpCtorReadsS's parameter clause and `ctor_reads_carrier`). -/
-@[expose] def GenCtorBack (M' : Name → List Nat → V) (env₃ : Env)
-    (Gm : (Name → Nat) → GenFam V Mc K nT) (φ : Name → Nat) (cv : ConstantVal) (rP : Nat)
-    (rl : RecRule) (c : Nat) : Prop :=
-  ∀ us : List Level, us.length = cv.levelParams.length →
-  ∀ (cvj : ConstantVal) (cnP cnF : Nat) (iT : Name),
-    env₃.find? (RecRule.ctor rl) = some (.ctorInfo cvj cnP cnF iT) →
-  ∃ j, j < (Gm (Level.assign cv.levelParams (lv φ us))).C.nCt c ∧
-    (∀ usj : List Level, usj.length = cvj.levelParams.length → ∀ ys : List V,
-      ys.length = cnP + RecRule.nfields rl →
-      FitsS (teleS M' φ ys.length (cvj.type.instantiateLevelParams cvj.levelParams usj)) ys →
-      SpineOk (M' (RecRule.ctor rl) (lv φ usj)) ys →
-      ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).w
-          (Level.assign ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).lps (lv φ usj)) ≠ 0 ∧
-      (ys.drop cnP).length = ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).nF
-        ((Gm (Level.assign cv.levelParams (lv φ us))).C.m c) j ∧
-      ctorApp M' φ rl usj ys =
-        ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).inj
-          (Level.assign ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).lps (lv φ usj))
-          ((Gm (Level.assign cv.levelParams (lv φ us))).C.m c) j (ys.drop cnP)) ∧
-    ∀ pre : List V, (Gm (Level.assign cv.levelParams (lv φ us))).C.Live pre c →
-    ∀ fs : List V,
-      FitsS (((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).fields
-          ((Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c)
-          ((Gm (Level.assign cv.levelParams (lv φ us))).C.m c) j
-          ((Gm (Level.assign cv.levelParams (lv φ us))).C.ps c pre)
-          (((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).holes
-            ((Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c)
-            ((Gm (Level.assign cv.levelParams (lv φ us))).C.ps c pre)
-            (((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).carrier
-              ((Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c)
-              ((Gm (Level.assign cv.levelParams (lv φ us))).C.ps c pre)))) fs →
-      ∃ usj' : List Level, usj'.length = cvj.levelParams.length ∧
-        Level.substFn φ cvj.levelParams usj' =
-          Level.substFn φ cvj.levelParams (cmpLevels rl cnP cv cvj rP us) ∧
-        ((Gm (Level.assign cv.levelParams (lv φ us))).C.ps c pre).length = cnP ∧
-        let ys' := (Gm (Level.assign cv.levelParams (lv φ us))).C.ps c pre ++ fs
-        FitsS (teleS M' φ ys'.length (cvj.type.instantiateLevelParams cvj.levelParams usj')) ys' ∧
-        SpineOk (M' (RecRule.ctor rl) (lv φ usj')) ys' ∧
-        ctorApp M' φ rl usj' ys' =
-          (Gm (Level.assign cv.levelParams (lv φ us))).C.injX c j fs
-
-/-- **(T) from the class's rows**: a fitting constructor application landing as the major of a
-fitting recursor spine, no point, at a family never `Prop` (`GenNZ`: the class's width is
-nonzero), is the injection of a hole fit at the class's parameters (`carrier_case`), which
-`mkInj` (both widths nonzero, `injFrame`) identifies with the rule's constructor at the spine's
-fields; the class's own spine at the comparand levels (`GenCtorBack` (b)) has the same value. -/
-theorem genExtraTS_of {M' : Name → List Nat → V} {env₃ : Env} (hS : ∀ ψ, (Gm ψ).Split)
-    {φ : Name → Nat} {cv : ConstantVal} {mI rP c : Nat} {rl : RecRule} (hc : c < K)
-    (hsp : GenSpine M' Gm φ cv mI rP c) (hnz : GenNZ env₃ M' Gm φ cv mI rP rl c)
-    (hb : GenCtorBack M' env₃ Gm φ cv rP rl c) :
-    GenExtraT env₃ M' φ cv mI rP rl := by
-  intro us hus cvj cnP cnF iT hfj hnzj usj husj xs ys hxl hyl hfit hfitj hspj hne
-  obtain ⟨j, hj, hown, hback⟩ := hb us hus cvj cnP cnF iT hfj
-  obtain ⟨hwj, hfl, happ⟩ := hown usj husj ys hyl hfitj hspj
-  have hw := hnz us hus cvj cnP cnF iT hfj hnzj xs _ hxl hfit
-  obtain ⟨hl, -, hti, hx⟩ := genMajor_of_split hS hc hsp hus hfit
-  have hok := (Gm (Level.assign cv.levelParams (lv φ us))).ok
-  have hcl := hok.cl c hc
-  obtain ⟨j', fs', hf', heq⟩ :=
-    hcl.carrier_case hl.2 (hok.lt_N hc) (TgtCls.idx_of_mem_Is hti) hx
-  -- the two injections at one assignment
-  rw [happ, hcl.injFrame _ _ hwj hw] at heq
-  obtain ⟨rfl, hfs⟩ := hcl.mkInj _ hw _ (hok.lt_N hc) j (ys.drop cnP) j' fs' hj hf'.1 hfl
-    hf'.2.1.length_eq heq
-  rw [← hfs] at hf'
-  obtain ⟨usj', hl', hsub', hpl, hfit', hsp', happ'⟩ := hback (xs.take rP) hl _ hf'.2.1
-  have hlen : ((Gm (Level.assign cv.levelParams (lv φ us))).C.ps c (xs.take rP) ++
-      ys.drop cnP).length = ys.length := by
-    rw [List.length_append, hpl, List.length_drop, hyl]; omega
-  refine ⟨usj', _, hl', hsub', hlen, ?_, hfit', hsp', ?_⟩
-  · rw [List.drop_left' hpl]
-  · rw [happ', happ, hcl.injFrame _ _ hwj hw]; rfl
 
 end T
 

@@ -302,9 +302,6 @@ levels, the parameters at the canonical variables, every member application at i
 
 theorem rootCtx_names (p : BlockShape) (env : Env) : (rootCtx p env).names = p.memberNames := rfl
 theorem rootCtx_nP (p : BlockShape) (env : Env) : (rootCtx p env).nP = p.nP := rfl
-theorem rootCtx_nIdxs (p : BlockShape) (env : Env) : (rootCtx p env).nIdxs = p.nIdxs := rfl
-theorem rootCtx_sort (p : BlockShape) (env : Env) : (rootCtx p env).sort = p.resSort := rfl
-theorem rootCtx_find (p : BlockShape) (env : Env) : (rootCtx p env).find? = env.find? := rfl
 
 /-- **The walk's first hole-free level** is past the parameters and the member holes. -/
 theorem rootCtx_hiAt (p : BlockShape) (env : Env) : (rootCtx p env).hiAt 0 = p.nP + p.k := by

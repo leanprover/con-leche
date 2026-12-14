@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Model.Inductives.TargetNodeList
-public import ConLeche.Model.Inductives.ContFrameAcc
+public import ConLeche.Model.Inductives.NestPosAcc
 
 public section
 
@@ -33,57 +33,6 @@ variable {V : Type w} [SetTheory V]
 variable {envC : Env} {mC : EnvModel V envC} {ctx : NestCtx} {DB : LfpDatum V} {nP : Nat}
   {ns : List PosTree} {ψ : Name → Nat} {xs : List V}
 
-/-- **A derived node's monotonicity from its constructors' accessibility**: along a relation
-relating every valuation below the true one (where the key fits with the true index sets) to the
-true one, whose admissible items are hole levels of the node, every constructor of the node's
-block accessible over a group covering the block's components. -/
-theorem nodeMonoS_of_ctorAcc {M : Name → List Nat → V} {b : Nat} (hb : b ≠ 0)
-    (hcl : LfpClause M (nlDb mC DB ns b)) {w' : Nat} {Q : Nat → Nat → Prop}
-    {R₀ : FrameRel V} {Gc : Nat → Prop}
-    (hQ : ∀ i n, Q i n → nlHole ctx ns b i)
-    (hGc : ∀ c, c < (nlDb mC DB ns b).N → Gc c)
-    (hR : ∀ σ : Nat → V, (∀ l, ¬ nlHole ctx ns b l → σ l = nlVal mC ctx ns ψ xs b l) →
-      (∀ l, nlHole ctx ns b l → ∀ is : List V,
-        appList (σ l) is ⊆ˢ appList (nlVal mC ctx ns ψ xs b l) is) →
-      FitsS ((nlDb mC DB ns b).params (nlψ envC ns ψ b)) (nlKey mC ns ψ b σ) →
-      (∀ c, c < (nlDb mC DB ns b).N →
-        (nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlKey mC ns ψ b σ) c
-          = (nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b) c) →
-      R₀ σ (nlVal mC ctx ns ψ xs b))
-    (hacc : ∀ g j, g < (nlDb mC DB ns b).N → j < (nlDb mC DB ns b).nctors g →
-      FrameCtorAccT (nlDb mC DB ns b) (nlψ envC ns ψ b) (nlKey mC ns ψ b) w' Q ctx.nP R₀ Gc
-        g j) :
-    NodeMono mC ctx DB nP ns ψ xs b := by
-  classical
-  intro σ hag hbelow hfit hidx Y hY hle t c j fs hc hf
-  have hval := nlKeyS_val mC ctx nP ns ψ xs hb
-  -- the fit at the true carrier, at the same frame
-  have hY' : InTupleSpace ((nlDb mC DB ns b).w (nlψ envC ns ψ b)) (nlDb mC DB ns b).N
-      ((nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlKey mC ns ψ b σ)) Y :=
-    fun m hm => by rw [hidx m hm]; exact hY m hm
-  have hX : InTupleSpace ((nlDb mC DB ns b).w (nlψ envC ns ψ b)) (nlDb mC DB ns b).N
-      ((nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlKey mC ns ψ b σ))
-      (fun x => if Gc x then (nlDb mC DB ns b).carrier (nlψ envC ns ψ b)
-        (nlKey mC ns ψ b (nlVal mC ctx ns ψ xs b)) x
-        else (nlDb mC DB ns b).carrier (nlψ envC ns ψ b) (nlKey mC ns ψ b σ) x) := by
-    intro m hm
-    simp only [ite_eq_left (hGc m hm)]
-    rw [hidx m hm, ← hval]; exact lfpTuple_mem _ _ _ _ m hm
-  have hle' : TupleLe (nlDb mC DB ns b).N
-      ((nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlKey mC ns ψ b σ)) Y
-      (fun x => if Gc x then (nlDb mC DB ns b).carrier (nlψ envC ns ψ b)
-        (nlKey mC ns ψ b (nlVal mC ctx ns ψ xs b)) x
-        else (nlDb mC DB ns b).carrier (nlψ envC ns ψ b) (nlKey mC ns ψ b σ) x) := by
-    intro m hm
-    simp only [ite_eq_left (hGc m hm)]
-    rw [hidx m hm, hval]; exact hle m hm
-  have hf' := hcl.fitsMono _ _ hfit Y _ hY' hX hle' c hc t j fs hf
-  -- along the relation
-  have h := hwalk_of_frameCtorAccT (hR σ hag hbelow hfit hidx)
-    (fun g hg _ => by rw [hidx g hg, hval])
-    (fun o hQo hH => hbelow o.1 (hQ o.1 _ hQo) o.2.1 _ hH) (hacc c j hc hf.1) hf'
-  rwa [hval] at h
-
 /-- **An admissible item of a node's frame stack is a hole level at its arity** (`HoleQ` at the
 node's derivation stack `anc`, which is its occurrence stack or empty, `PosNodeOk`). -/
 theorem holeQS_nlArity {b : Nat} {anc : List ConLeche.NestHole}
@@ -104,55 +53,5 @@ theorem holeQS_nlArity {b : Nat} {anc : List ConLeche.NestHole}
       rw [ite_eq_right (by omega), Nat.add_sub_cancel_left, List.getD_eq_getElem?_getD, hj,
         Option.getD_some]
     · simp at hj
-
-/-- **`NodeMonoA` from the constructors' accessibility** (`nodeMonoS_of_ctorAcc` at the holes'
-arities): the admissible items are hole levels of the node at their arity, and the relation
-relates every valuation below the true one at the holes' arities. -/
-theorem nodeMonoAS_of_ctorAcc {M : Name → List Nat → V} {b : Nat} (hb : b ≠ 0)
-    (hcl : LfpClause M (nlDb mC DB ns b)) {w' : Nat} {Q : Nat → Nat → Prop}
-    {R₀ : FrameRel V} {Gc : Nat → Prop}
-    (hQ : ∀ i n, Q i n → nlHole ctx ns b i ∧ n = nlArity ctx ns b i)
-    (hGc : ∀ c, c < (nlDb mC DB ns b).N → Gc c)
-    (hR : ∀ σ : Nat → V, (∀ l, ¬ nlHole ctx ns b l → σ l = nlVal mC ctx ns ψ xs b l) →
-      (∀ l, nlHole ctx ns b l → ∀ is : List V, is.length = nlArity ctx ns b l →
-        appList (σ l) is ⊆ˢ appList (nlVal mC ctx ns ψ xs b l) is) →
-      FitsS ((nlDb mC DB ns b).params (nlψ envC ns ψ b)) (nlKey mC ns ψ b σ) →
-      (∀ c, c < (nlDb mC DB ns b).N →
-        (nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlKey mC ns ψ b σ) c
-          = (nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b) c) →
-      R₀ σ (nlVal mC ctx ns ψ xs b))
-    (hacc : ∀ g j, g < (nlDb mC DB ns b).N → j < (nlDb mC DB ns b).nctors g →
-      FrameCtorAccT (nlDb mC DB ns b) (nlψ envC ns ψ b) (nlKey mC ns ψ b) w' Q ctx.nP R₀ Gc
-        g j) :
-    NodeMonoA mC ctx DB nP ns ψ xs b := by
-  classical
-  intro σ hag hbelow hfit hidx Y hY hle t c j fs hc hf
-  have hval := nlKeyS_val mC ctx nP ns ψ xs hb
-  have hY' : InTupleSpace ((nlDb mC DB ns b).w (nlψ envC ns ψ b)) (nlDb mC DB ns b).N
-      ((nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlKey mC ns ψ b σ)) Y :=
-    fun m hm => by rw [hidx m hm]; exact hY m hm
-  have hX : InTupleSpace ((nlDb mC DB ns b).w (nlψ envC ns ψ b)) (nlDb mC DB ns b).N
-      ((nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlKey mC ns ψ b σ))
-      (fun x => if Gc x then (nlDb mC DB ns b).carrier (nlψ envC ns ψ b)
-        (nlKey mC ns ψ b (nlVal mC ctx ns ψ xs b)) x
-        else (nlDb mC DB ns b).carrier (nlψ envC ns ψ b) (nlKey mC ns ψ b σ) x) := by
-    intro m hm
-    simp only [ite_eq_left (hGc m hm)]
-    rw [hidx m hm, ← hval]; exact lfpTuple_mem _ _ _ _ m hm
-  have hle' : TupleLe (nlDb mC DB ns b).N
-      ((nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlKey mC ns ψ b σ)) Y
-      (fun x => if Gc x then (nlDb mC DB ns b).carrier (nlψ envC ns ψ b)
-        (nlKey mC ns ψ b (nlVal mC ctx ns ψ xs b)) x
-        else (nlDb mC DB ns b).carrier (nlψ envC ns ψ b) (nlKey mC ns ψ b σ) x) := by
-    intro m hm
-    simp only [ite_eq_left (hGc m hm)]
-    rw [hidx m hm, hval]; exact hle m hm
-  have hf' := hcl.fitsMono _ _ hfit Y _ hY' hX hle' c hc t j fs hf
-  have h := hwalk_of_frameCtorAccT (hR σ hag hbelow hfit hidx)
-    (fun g hg _ => by rw [hidx g hg, hval])
-    (fun o hQo hH => by
-      obtain ⟨hl, hn⟩ := hQ o.1 _ hQo
-      exact hbelow o.1 hl o.2.1 hn _ hH) (hacc c j hc hf.1) hf'
-  rwa [hval] at h
 
 end ConLeche.Model

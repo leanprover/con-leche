@@ -263,26 +263,6 @@ theorem outs_getD {α β : Type} [Inhabited β] {outs : List (List α)} {f : α 
     ((outs.map (·.map f)).getD c []).getD j d = f o := by
   simp [List.getD_eq_getElem?_getD, hc, hj]
 
-/-- **M2′ at every stored constructor** (official's uniform check): its
-canonical crest (every whole member application `T_m.{lps} p⃗` replaced by
-its hole) mentions no member constant. -/
-theorem checkBlockPositivity_m2 {ops : CheckerOps CheckM} {env₁ : Env}
-    {find? : Name → Option ConstantInfo} {p : BlockShape}
-    {kinds : List (List (List NestFieldKind))} {nfs : List (List Expr)} {pos : NestState}
-    (h : PositivityRun ops env₁ find? p kinds nfs pos) :
-    ∃ cvTa0 fvsP rest holes, p.formers.head? = some cvTa0 ∧
-      openPisAtFvars p.nP cvTa0.type 0 = some (fvsP, rest) ∧
-      nestHoles (p.nestCtx fvsP find?) = some holes ∧
-      ∀ (c : Nat) (cs : List (ConstantVal × Nat)), p.memberCtors[c]? = some cs →
-        ∀ (j : Nat) (ctor : ConstantVal × Nat), cs[j]? = some ctor →
-          ∃ A, nestRootCanon (p.nestCtx fvsP find?) ctor.1 = some A ∧
-            A.nestOcc (p.nestCtx fvsP find?).names 0 0 = false := by
-  obtain ⟨cvTa0, fvsP, rest, holes, outs, hcv', hpq', hh, hU, -, -, -, -⟩ :=
-    checkBlockPositivity_inv h
-  exact ⟨cvTa0, fvsP, rest, holes, hcv', hpq', hh, fun c cs hc j ctor hj =>
-    nestRootCanon_nestOcc_zero
-      (nestUniform_inv hU cs (List.mem_of_getElem? hc) ctor (List.mem_of_getElem? hj))⟩
-
 /-- **The check's positivity stage, constructor by constructor**: the
 root frame's crest `crest` (at a constructor of the block's own levels:
 its whole member applications replaced by the holes, then instantiated at

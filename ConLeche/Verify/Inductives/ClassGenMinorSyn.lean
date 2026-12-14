@@ -43,43 +43,6 @@ open Expr
 
 /-! ## A tighter scope -/
 
-/-- A term scoped at `d` whose closure leaves all lie below `lo` is
-scoped at `lo`. -/
-theorem WScoped.of_leaves_below {lo : Nat} :
-    ∀ {e : Expr} {d : Nat}, WScoped d e → (∀ l ∈ e.fvarLeaves, l.1 < lo) → WScoped lo e := by
-  intro e
-  induction e with
-  | fvar i ty _ =>
-    intro d hw hl
-    simp only [WScoped] at hw ⊢
-    exact ⟨hl (i, ty) (by simp [fvarLeaves]), hw.2⟩
-  | app f a ihf iha =>
-    intro d hw hl
-    simp only [WScoped] at hw ⊢
-    exact ⟨ihf hw.1 fun l h => hl l (by simp [fvarLeaves, h]),
-      iha hw.2 fun l h => hl l (by simp [fvarLeaves, h])⟩
-  | lam ty b iht ihb =>
-    intro d hw hl
-    simp only [WScoped] at hw ⊢
-    exact ⟨iht hw.1 fun l h => hl l (by simp [fvarLeaves, h]),
-      ihb hw.2 fun l h => hl l (by simp [fvarLeaves, h])⟩
-  | forallE ty b iht ihb =>
-    intro d hw hl
-    simp only [WScoped] at hw ⊢
-    exact ⟨iht hw.1 fun l h => hl l (by simp [fvarLeaves, h]),
-      ihb hw.2 fun l h => hl l (by simp [fvarLeaves, h])⟩
-  | letE ty v b iht ihv ihb =>
-    intro d hw hl
-    simp only [WScoped] at hw ⊢
-    exact ⟨iht hw.1 fun l h => hl l (by simp [fvarLeaves, h]),
-      ihv hw.2.1 fun l h => hl l (by simp [fvarLeaves, h]),
-      ihb hw.2.2 fun l h => hl l (by simp [fvarLeaves, h])⟩
-  | proj s i x ih =>
-    intro d hw hl
-    simp only [WScoped] at hw ⊢
-    exact ih hw fun l h => hl l (by simpa [fvarLeaves] using h)
-  | _ => intro _ _ _; simp [WScoped]
-
 /-! ## The minor premise, spelled out -/
 
 /-- The recursive fields a constructor's minor premise walks: field

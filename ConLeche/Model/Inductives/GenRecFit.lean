@@ -2,6 +2,7 @@ module
 
 public import ConLeche.Model.Inductives.GenRecExtra
 import ConLeche.Model.Inductives.GenClsSem
+public import ConLeche.Model.Inductives.GenRecRules
 
 public section
 

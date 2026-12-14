@@ -53,15 +53,7 @@ theorem le_idxUniv {ψ : Name → Nat} {isorts : List Level} {s : Level} (h : s 
     s.eval ψ ≤ idxUniv ψ isorts :=
   le_foldl_max' _ 0 _ (Or.inl (List.mem_map.mpr ⟨s, h, rfl⟩))
 
-/-- A telescope small in a universe is small in every larger one. -/
-theorem TeleIn.mono {w₁ w₂ : Nat} (h : w₁ ≤ w₂) :
-    ∀ {n : Nat} {T : TeleS V n}, TeleIn w₁ T → TeleIn w₂ T
-  | _, .nil, _ => trivial
-  | _, .cons _ _, hT => ⟨univ_mono h _ hT.1, fun a ha => TeleIn.mono h (hT.2 a ha)⟩
-
 /-! ## The walk -/
-
-theorem piDom_zero_forallE (A B : Expr) : piDom 0 (.forallE A B) = A := rfl
 theorem piDom_succ_forallE (k : Nat) (A B : Expr) : piDom (k + 1) (.forallE A B) = piDom k B :=
   rfl
 
@@ -92,41 +84,5 @@ theorem teleIn_evalTele_of_sortRows {u : Nat} (n : Nat) {ρ : Nat → V} {e : Ex
   teleIn_evalTele_of_rows n hs fun k hk zs hzs => univ_mono (hs_le k hk) _ (hrow k hk zs hzs)
 
 /-! ## The sourced fields -/
-
-/-- **The unsourced fields are proofs** (`FieldsBoundSrc`): along every fit, a domain whose
-source is `none` (no index it literally is) lies in `univ 0`. -/
-@[expose] def FieldsSrc : {n : Nat} → TeleS V n → List (Option Nat) → Prop
-  | _, .nil, _ => True
-  | _, .cons _ _, [] => True
-  | _, .cons A B, s :: ss => (s = none → A ∈ˢ (univ 0 : V)) ∧ ∀ a, a ∈ˢ A → FieldsSrc (B a) ss
-
-/-- **The sourced-field bound from rows.** -/
-theorem fieldsSrcS_evalTele_of_rows : ∀ (n : Nat) {ρ : Nat → V} {e : Expr}
-    (srcs : List (Option Nat)), (e.stripPis n).isSome = true →
-    (∀ k, k < n → srcs[k]? = some none → ∀ zs : List V, FitsS (evalTele M φ σ k ρ e) zs →
-      eval M φ σ (pushList zs ρ) (piDom k e) ∈ˢ (univ 0 : V)) →
-    FieldsSrc (evalTele M φ σ n ρ e) srcs
-  | 0, _, _, _, _, _ => trivial
-  | n + 1, ρ, .forallE A B, [], hs, _ => trivial
-  | n + 1, ρ, .forallE A B, s :: ss, hs, hrow => by
-    simp only [ConLeche.Expr.stripPis, Option.isSome_map] at hs
-    refine ⟨fun h => hrow 0 (by omega) (by simp [h]) [] trivial, fun a ha => ?_⟩
-    exact fieldsSrcS_evalTele_of_rows n ss hs fun k hk hk' zs hzs =>
-      hrow (k + 1) (by omega) (by simpa using hk') (a :: zs) ⟨ha, hzs⟩
-  | _ + 1, _, .bvar _, _, hs, _ | _ + 1, _, .fvar _ _, _, hs, _ | _ + 1, _, .sort _, _, hs, _
-  | _ + 1, _, .const _ _, _, hs, _ | _ + 1, _, .app _ _, _, hs, _ | _ + 1, _, .lam _ _, _, hs, _
-  | _ + 1, _, .letE _ _ _, _, hs, _ | _ + 1, _, .lit _, _, hs, _
-  | _ + 1, _, .proj _ _ _, _, hs, _ => by
-    simp [ConLeche.Expr.stripPis] at hs
-
-/-- A sourced-field bound is a statement about the fits only: it crosses an equal telescope. -/
-theorem FieldsSrc.of_teleEq : ∀ {n : Nat} {T T' : TeleS V n} {srcs : List (Option Nat)},
-    ConLeche.SetTheory.Tower.TeleEq T T' → FieldsSrc T srcs → FieldsSrc T' srcs
-  | _, .nil, .nil, _, _, _ => trivial
-  | _, .cons _ _, .cons _ _, [], _, _ => trivial
-  | _, .cons _ _, .cons _ _, _ :: _, he, h => by
-    obtain ⟨hA, hB⟩ := ConLeche.SetTheory.Tower.TeleEq_cons.mp he
-    subst hA
-    exact ⟨h.1, fun a ha => FieldsSrc.of_teleEq (hB a ha) (h.2 a ha)⟩
 
 end ConLeche.Model

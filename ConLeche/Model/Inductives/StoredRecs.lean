@@ -437,179 +437,79 @@ end Rules
 
 section Conses
 
-/-- The recursor entry the install conses at block position `m` (`consBlockRecsT`'s head). -/
-@[expose] def recEntryAt (q : BlockShape) (m : Nat) (t : ConstantVal × TargetMajor × List Expr) :
-    ConstantInfo :=
-  .recInfo t.1 (q.majorIdxAt m) (q.rulePrefixAt m) (ConLeche.recKExpected q t.2.1)
-    (ConLeche.generatedRules (q.rulePrefixAt m) t.2.1 t.2.2)
+@[expose] def recEntryAt (q : BlockShape) (full : Bool) (m : Nat)
+    (t : ConstantVal × TargetMajor × List Expr) : ConstantInfo :=
+  .recInfo t.1 (q.majorIdxAt m) (q.rulePrefixAt m) (full && ConLeche.recKExpected q t.2.1)
+    (if full then ConLeche.generatedRules (q.rulePrefixAt m) t.2.1 t.2.2 else [])
 
-/-- The entries `consBlockRecsT` conses, in order. -/
-@[expose] def recEntries (q : BlockShape) : Nat → List (ConstantVal × TargetMajor × List Expr) →
-    List ConstantInfo
-  | _, [] => []
-  | m, t :: rest => recEntryAt q m t :: recEntries q (m + 1) rest
+@[expose] def recEntries (q : BlockShape) (full : Bool) (m : Nat)
+    (L : List (ConstantVal × TargetMajor × List Expr)) : List ConstantInfo :=
+  (L.zipIdx m).map fun (t, i) => recEntryAt q full i t
 
 omit [SetTheory V] in
-theorem consBlockRecsT_eq_list (q : BlockShape) :
-    ∀ (m : Nat) (L : List (ConstantVal × TargetMajor × List Expr)) (env : Env),
-      ConLeche.consBlockRecsT q m L env = ⟨(recEntries q m L).reverse ++ env.consts, env.tables⟩
-  | _, [], env => by cases env; rfl
-  | m, (cv, M, rhss) :: rest, env => by
-    simp only [ConLeche.consBlockRecsT, recEntries, List.reverse_cons, List.append_assoc]
-    rw [consBlockRecsT_eq_list q (m + 1) rest]
+theorem consBlockRecsT_eq_list (q : BlockShape) (m : Nat)
+    (L : List (ConstantVal × TargetMajor × List Expr)) (env : Env) :
+    ConLeche.consBlockRecsT q m L env = ⟨(recEntries q true m L).reverse ++ env.consts, env.tables⟩ := by
+  induction L generalizing m env with
+  | nil => rfl
+  | cons t ts ih =>
+    rw [ConLeche.consBlockRecsT, ih]
+    simp only [recEntries, List.zipIdx_cons, List.map_cons, List.reverse_cons, List.append_assoc]
     rfl
 
 omit [SetTheory V] in
-theorem recEntries_mem {q : BlockShape} :
-    ∀ {m : Nat} {L : List (ConstantVal × TargetMajor × List Expr)} {c : ConstantInfo},
-      c ∈ recEntries q m L → ∃ j t, L[j]? = some t ∧ c = recEntryAt q (m + j) t
-  | _, [], _, h => nomatch h
-  | m, t :: rest, c, h => by
-    rcases List.mem_cons.mp h with rfl | h
-    · exact ⟨0, t, rfl, rfl⟩
-    · obtain ⟨j, t', hj, rfl⟩ := recEntries_mem h
-      exact ⟨j + 1, t', by simpa using hj, by rw [Nat.add_assoc, Nat.add_comm 1 j]⟩
-
-omit [SetTheory V] in
-theorem recEntries_names {q : BlockShape} :
-    ∀ (m : Nat) (L : List (ConstantVal × TargetMajor × List Expr)),
-      (recEntries q m L).map (·.name) = L.map (·.1.name)
-  | _, [] => rfl
-  | m, t :: rest => by
-    simp only [recEntries, List.map_cons, recEntries_names (m + 1) rest]
+theorem consBlockRecsBare_eq_list (q : BlockShape) (m : Nat)
+    (L : List (ConstantVal × TargetMajor × List Expr)) (env : Env) :
+    ConLeche.consBlockRecsBare q m (L.map fun t => (t.1, t.2.1.nIdx)) env =
+      ⟨(recEntries q false m L).reverse ++ env.consts, env.tables⟩ := by
+  induction L generalizing m env with
+  | nil => rfl
+  | cons t ts ih =>
+    rw [List.map_cons, ConLeche.consBlockRecsBare, ih]
+    simp only [recEntries, List.zipIdx_cons, List.map_cons, List.reverse_cons, List.append_assoc]
     rfl
 
+variable {q : BlockShape} {full : Bool} {L : List (ConstantVal × TargetMajor × List Expr)}
+
 omit [SetTheory V] in
-/-- **A lookup above the recursors' conses**: the one below, or the entry at a position. -/
-theorem find?_consBlockRecsT_pos {q : BlockShape} {m : Nat}
-    {L : List (ConstantVal × TargetMajor × List Expr)} {env : Env} {n : Name} {ci : ConstantInfo}
-    (h : (ConLeche.consBlockRecsT q m L env).find? n = some ci) :
-    env.find? n = some ci ∨ ∃ j t, L[j]? = some t ∧ t.1.name = n ∧ ci = recEntryAt q (m + j) t := by
-  rw [consBlockRecsT_eq_list] at h
-  have h' : List.find? (·.name == n) ((recEntries q m L).reverse ++ env.consts) = some ci := h
-  rw [List.find?_append] at h'
-  cases hx : (recEntries q m L).reverse.find? (·.name == n) with
-  | none => rw [hx] at h'; exact Or.inl h'
+theorem recEntries_mem {c : ConstantInfo} (h : c ∈ recEntries q full 0 L) :
+    ∃ j t, L[j]? = some t ∧ c = recEntryAt q full j t := by
+  obtain ⟨⟨t, j⟩, hj, rfl⟩ := List.mem_map.mp h
+  exact ⟨j, t, List.mem_zipIdx_iff_getElem?.mp hj, rfl⟩
+
+omit [SetTheory V] in
+theorem recEntries_names (q : BlockShape) (full : Bool) (m : Nat)
+    (L : List (ConstantVal × TargetMajor × List Expr)) :
+    (recEntries q full m L).map (·.name) = L.map (·.1.name) := by
+  induction L generalizing m with
+  | nil => rfl
+  | cons t ts ih => exact congrArg (t.1.name :: ·) (ih (m + 1))
+
+omit [SetTheory V] in
+theorem find?_entries_pos {env : Env} {n : Name} {ci : ConstantInfo}
+    (h : (Env.mk ((recEntries q full 0 L).reverse ++ env.consts) env.tables).find? n = some ci) :
+    env.find? n = some ci ∨ ∃ j t, L[j]? = some t ∧ t.1.name = n ∧ ci = recEntryAt q full j t := by
+  change List.find? (fun c : ConstantInfo => c.name == n) ((recEntries q full 0 L).reverse ++ env.consts) = some ci at h
+  rw [List.find?_append] at h
+  cases hx : (recEntries q full 0 L).reverse.find? (·.name == n) with
+  | none => rw [hx] at h; exact Or.inl h
   | some x =>
-    rw [hx] at h'
-    obtain rfl := Option.some.inj h'
+    rw [hx] at h
+    obtain rfl := Option.some.inj h
     obtain ⟨j, t, hj, rfl⟩ := recEntries_mem (List.mem_reverse.mp (List.mem_of_find?_eq_some hx))
-    have := List.find?_some hx
-    simp only [beq_iff_eq] at this
-    exact Or.inr ⟨j, t, hj, this, rfl⟩
+    have hn := List.find?_some hx
+    simp only [beq_iff_eq] at hn
+    exact Or.inr ⟨j, t, hj, hn, rfl⟩
 
 omit [SetTheory V] in
-/-- **The entry at a position** is found at its name, the names distinct and fresh below. -/
-theorem find?_consBlockRecsT_at {q : BlockShape} {m : Nat}
-    {L : List (ConstantVal × TargetMajor × List Expr)} {env : Env}
-    (hnd : (L.map (·.1.name)).Nodup) {j : Nat} {t : ConstantVal × TargetMajor × List Expr}
-    (hj : L[j]? = some t) :
-    (ConLeche.consBlockRecsT q m L env).find? t.1.name = some (recEntryAt q (m + j) t) := by
-  rw [consBlockRecsT_eq_list]
-  have hmem : recEntryAt q (m + j) t ∈ (recEntries q m L).reverse := by
-    refine List.mem_reverse.mpr ?_
-    clear hnd
-    induction L generalizing m j with
-    | nil => exact nomatch hj
-    | cons t' rest ih =>
-      cases j with
-      | zero => obtain rfl := Option.some.inj hj; exact List.mem_cons_self
-      | succ j =>
-        have := ih (m := m + 1) (j := j) (by simpa using hj)
-        rw [show m + 1 + j = m + (j + 1) by omega] at this
-        exact List.mem_cons_of_mem _ this
-  have hnd' : ((recEntries q m L).reverse.map (·.name)).Nodup := by
+theorem find?_entries_at (env : Env) (hnd : (L.map (·.1.name)).Nodup)
+    {j : Nat} {t : ConstantVal × TargetMajor × List Expr} (hj : L[j]? = some t) :
+    (Env.mk ((recEntries q full 0 L).reverse ++ env.consts) env.tables).find? t.1.name =
+      some (recEntryAt q full j t) := by
+  have hmem : recEntryAt q full j t ∈ (recEntries q full 0 L).reverse :=
+    List.mem_reverse.mpr (List.mem_map.mpr ⟨(t, j), List.mem_zipIdx_iff_getElem?.mpr hj, rfl⟩)
+  have hnd' : ((recEntries q full 0 L).reverse.map (·.name)).Nodup := by
     rw [List.map_reverse, (List.reverse_perm _).nodup_iff, recEntries_names]; exact hnd
-  exact find?_append_nodup hnd' hmem env
-
-/-- The rule-less recursor entry the comparison environment conses at block position `m`
-(`consBlockRecsBare`'s head). -/
-@[expose] def bareEntryAt (q : BlockShape) (m : Nat) (t : ConstantVal × TargetMajor × List Expr) :
-    ConstantInfo :=
-  .recInfo t.1 (q.majorIdxAt m) (q.rulePrefixAt m) false []
-
-/-- The entries `consBlockRecsBare` conses for a generated family, in order. -/
-@[expose] def bareEntries (q : BlockShape) : Nat → List (ConstantVal × TargetMajor × List Expr) →
-    List ConstantInfo
-  | _, [] => []
-  | m, t :: rest => bareEntryAt q m t :: bareEntries q (m + 1) rest
-
-omit [SetTheory V] in
-theorem consBlockRecsBare_eq_list (q : BlockShape) :
-    ∀ (m : Nat) (L : List (ConstantVal × TargetMajor × List Expr)) (env : Env),
-      ConLeche.consBlockRecsBare q m (L.map fun t => (t.1, t.2.1.nIdx)) env =
-        ⟨(bareEntries q m L).reverse ++ env.consts, env.tables⟩
-  | _, [], env => by cases env; rfl
-  | m, t :: rest, env => by
-    simp only [List.map_cons, ConLeche.consBlockRecsBare, bareEntries, List.reverse_cons,
-      List.append_assoc]
-    rw [consBlockRecsBare_eq_list q (m + 1) rest]
-    rfl
-
-omit [SetTheory V] in
-theorem bareEntries_mem {q : BlockShape} :
-    ∀ {m : Nat} {L : List (ConstantVal × TargetMajor × List Expr)} {c : ConstantInfo},
-      c ∈ bareEntries q m L → ∃ j t, L[j]? = some t ∧ c = bareEntryAt q (m + j) t
-  | _, [], _, h => nomatch h
-  | m, t :: rest, c, h => by
-    rcases List.mem_cons.mp h with rfl | h
-    · exact ⟨0, t, rfl, rfl⟩
-    · obtain ⟨j, t', hj, rfl⟩ := bareEntries_mem h
-      exact ⟨j + 1, t', by simpa using hj, by rw [Nat.add_assoc, Nat.add_comm 1 j]⟩
-
-omit [SetTheory V] in
-theorem bareEntries_names {q : BlockShape} :
-    ∀ (m : Nat) (L : List (ConstantVal × TargetMajor × List Expr)),
-      (bareEntries q m L).map (·.name) = L.map (·.1.name)
-  | _, [] => rfl
-  | m, t :: rest => by
-    simp only [bareEntries, List.map_cons, bareEntries_names (m + 1) rest]
-    rfl
-
-omit [SetTheory V] in
-/-- **A lookup above the rule-less recursors' conses**: the one below, or the entry at a
-position. -/
-theorem find?_consBlockRecsBare_pos {q : BlockShape} {m : Nat}
-    {L : List (ConstantVal × TargetMajor × List Expr)} {env : Env} {n : Name} {ci : ConstantInfo}
-    (h : (ConLeche.consBlockRecsBare q m (L.map fun t => (t.1, t.2.1.nIdx)) env).find? n =
-      some ci) :
-    env.find? n = some ci ∨ ∃ j t, L[j]? = some t ∧ t.1.name = n ∧ ci = bareEntryAt q (m + j) t := by
-  rw [consBlockRecsBare_eq_list] at h
-  have h' : List.find? (·.name == n) ((bareEntries q m L).reverse ++ env.consts) = some ci := h
-  rw [List.find?_append] at h'
-  cases hx : (bareEntries q m L).reverse.find? (·.name == n) with
-  | none => rw [hx] at h'; exact Or.inl h'
-  | some x =>
-    rw [hx] at h'
-    obtain rfl := Option.some.inj h'
-    obtain ⟨j, t, hj, rfl⟩ := bareEntries_mem (List.mem_reverse.mp (List.mem_of_find?_eq_some hx))
-    have := List.find?_some hx
-    simp only [beq_iff_eq] at this
-    exact Or.inr ⟨j, t, hj, this, rfl⟩
-
-omit [SetTheory V] in
-/-- **The rule-less entry at a position** is found at its name, the names distinct. -/
-theorem find?_consBlockRecsBare_at {q : BlockShape} {m : Nat}
-    {L : List (ConstantVal × TargetMajor × List Expr)} {env : Env}
-    (hnd : (L.map (·.1.name)).Nodup) {j : Nat} {t : ConstantVal × TargetMajor × List Expr}
-    (hj : L[j]? = some t) :
-    (ConLeche.consBlockRecsBare q m (L.map fun t => (t.1, t.2.1.nIdx)) env).find? t.1.name =
-      some (bareEntryAt q (m + j) t) := by
-  rw [consBlockRecsBare_eq_list]
-  have hmem : bareEntryAt q (m + j) t ∈ (bareEntries q m L).reverse := by
-    refine List.mem_reverse.mpr ?_
-    clear hnd
-    induction L generalizing m j with
-    | nil => exact nomatch hj
-    | cons t' rest ih =>
-      cases j with
-      | zero => obtain rfl := Option.some.inj hj; exact List.mem_cons_self
-      | succ j =>
-        have := ih (m := m + 1) (j := j) (by simpa using hj)
-        rw [show m + 1 + j = m + (j + 1) by omega] at this
-        exact List.mem_cons_of_mem _ this
-  have hnd' : ((bareEntries q m L).reverse.map (·.name)).Nodup := by
-    rw [List.map_reverse, (List.reverse_perm _).nodup_iff, bareEntries_names]; exact hnd
   exact find?_append_nodup hnd' hmem env
 
 end Conses
@@ -683,9 +583,9 @@ theorem bareRecs_model {envC : Env} {q : BlockShape}
       mB.M = mG.M ∧
         OffBase (ConLeche.consBlockRecsBare q 0 (out.map fun t => (t.1, t.2.1.nIdx)) envC)
           mG.M := by
-  have hfrE : ∀ c ∈ (bareEntries q 0 out).reverse, envC.find? c.name = none := by
+  have hfrE : ∀ c ∈ (recEntries q false 0 out).reverse, envC.find? c.name = none := by
     intro c hc
-    obtain ⟨j, t, hj, rfl⟩ := bareEntries_mem (List.mem_reverse.mp hc)
+    obtain ⟨j, t, hj, rfl⟩ := recEntries_mem (List.mem_reverse.mp hc)
     exact hfr t (List.mem_of_getElem? hj)
   have hextB : ∀ n ci, envC.find? n = some ci →
       (ConLeche.consBlockRecsBare q 0 (out.map fun t => (t.1, t.2.1.nIdx)) envC).find? n =
@@ -701,26 +601,23 @@ theorem bareRecs_model {envC : Env} {q : BlockShape}
     obtain ⟨j, t, hj, rfl⟩ := recEntries_mem (List.mem_reverse.mp hc)
     exact hfr t (List.mem_of_getElem? hj)
   have hfindG : ∀ (j : Nat) (g : ConstantVal × TargetMajor × List Expr), out[j]? = some g →
-      (ConLeche.consBlockRecsT q 0 out envC).find? g.1.name = some (recEntryAt q j g) := by
-    intro j g hg
-    have := find?_consBlockRecsT_at (q := q) (m := 0) (env := envC) hnd hg
-    rwa [Nat.zero_add] at this
+      (ConLeche.consBlockRecsT q 0 out envC).find? g.1.name = some (recEntryAt q true j g) := by
+    rw [consBlockRecsT_eq_list]
+    exact fun _ _ hg => find?_entries_at envC hnd hg
   -- a lookup at the comparison environment is the one below or a rule-less entry
   have hcases : ∀ n ci,
       (ConLeche.consBlockRecsBare q 0 (out.map fun t => (t.1, t.2.1.nIdx)) envC).find? n =
         some ci → envC.find? n = some ci ∨ ∃ j g, out[j]? = some g ∧ g.1.name = n ∧
-          ci = bareEntryAt q j g := by
-    intro n ci hf
-    rcases find?_consBlockRecsBare_pos hf with h | ⟨j, t, hj, hn, rfl⟩
-    · exact Or.inl h
-    · exact Or.inr ⟨j, t, hj, hn, by rw [Nat.zero_add]⟩
+          ci = recEntryAt q false j g := by
+    rw [consBlockRecsBare_eq_list]
+    exact fun _ _ hf => find?_entries_pos (env := envC) hf
   -- the laws
-  have hfresh : FreshRecs envC (bareEntries q 0 out).reverse := by
+  have hfresh : FreshRecs envC (recEntries q false 0 out).reverse := by
     refine ⟨hfrE, ?_, fun c hc => ?_, fun c hc => ?_⟩
-    · rw [List.map_reverse, (List.reverse_perm _).nodup_iff, bareEntries_names]; exact hnd
-    · obtain ⟨j, t, hj, rfl⟩ := bareEntries_mem (List.mem_reverse.mp hc)
+    · rw [List.map_reverse, (List.reverse_perm _).nodup_iff, recEntries_names]; exact hnd
+    · obtain ⟨j, t, hj, rfl⟩ := recEntries_mem (List.mem_reverse.mp hc)
       exact ⟨_, _, _, _, _, rfl, fun r hr => nomatch hr⟩
-    · obtain ⟨j, t, hj, rfl⟩ := bareEntries_mem (List.mem_reverse.mp hc)
+    · obtain ⟨j, t, hj, rfl⟩ := recEntries_mem (List.mem_reverse.mp hc)
       exact ⟨hnres t (List.mem_of_getElem? hj), hresB t (List.mem_of_getElem? hj)⟩
   have hxB : EnvExtS envC
       (ConLeche.consBlockRecsBare q 0 (out.map fun t => (t.1, t.2.1.nIdx)) envC) := by
@@ -731,7 +628,7 @@ theorem bareRecs_model {envC : Env} {q : BlockShape}
     rcases hcases _ _ hf with hC | ⟨j, g, -, -, he⟩
     · exact recRuleLawS_ext hxB mC.wf mC.laws.rec_ctors hagG hC hrl
         (mC.laws.rec_rules φ n cv mI rP isK rules hC rl hrl)
-    · simp only [bareEntryAt, ConstantInfo.recInfo.injEq] at he
+    · simp only [recEntryAt, Bool.false_and, Bool.false_eq_true, ↓reduceIte, ConstantInfo.recInfo.injEq] at he
       obtain ⟨-, -, -, -, rfl⟩ := he
       exact nomatch hrl
   have hlaws : EnvLaws V
@@ -755,9 +652,10 @@ theorem bareRecs_model {envC : Env} {q : BlockShape}
     cases hG : (ConLeche.consBlockRecsT q 0 out envC).find? n with
     | none => rfl
     | some ci =>
-      rcases find?_consBlockRecsT_pos hG with hC | ⟨j, g, hg, rfl, -⟩
+      rw [consBlockRecsT_eq_list] at hG
+      rcases find?_entries_pos (env := envC) hG with hC | ⟨j, g, hg, rfl, -⟩
       · rw [hextB _ _ hC] at hn; exact nomatch hn
-      · rw [find?_consBlockRecsBare_at hnd hg] at hn; exact nomatch hn
+      · rw [consBlockRecsBare_eq_list, find?_entries_at envC hnd hg] at hn; exact nomatch hn
 
 /-- **THE STORED RECURSORS' STAGE ON VALUES** (the old `blockRecStagedAt_stored`): from a model
 of the generated recursors' environment, valued as the base off its names, agreeing with the
@@ -801,10 +699,10 @@ theorem storedRecs_staged {envC : Env} {q : BlockShape}
   obtain ⟨mB, hMB, hoffB⟩ := bareRecs_model mC mG hoffG hagG hfr hnd hnres hresB hwfB
   rw [← hMB] at hoffB
   have hfindB : ∀ (j : Nat) (g : ConstantVal × TargetMajor × List Expr), out[j]? = some g →
-      (ConLeche.consBlockRecsBare q 0 (out.map fun t => (t.1, t.2.1.nIdx)) envC).find? g.1.name = some (bareEntryAt q j g) := by
-    intro j g hg
-    have := find?_consBlockRecsBare_at (q := q) (m := 0) (env := envC) hnd hg
-    rwa [Nat.zero_add] at this
+      (ConLeche.consBlockRecsBare q 0 (out.map fun t => (t.1, t.2.1.nIdx)) envC).find? g.1.name =
+        some (recEntryAt q false j g) := by
+    rw [consBlockRecsBare_eq_list]
+    exact fun _ _ hg => find?_entries_at envC hnd hg
   -- the check, position by position (a record with rules was compared with the generated
   -- recursor itself: at a block whose recursors carry no rules, every record carries none)
   obtain ⟨-, hall⟩ := ConLeche.streamRecsCheck_inv hS
@@ -837,17 +735,17 @@ theorem storedRecs_staged {envC : Env} {q : BlockShape}
   have hcases : ∀ n ci, (ConLeche.consBlockRecsT q 0 (ConLeche.streamRecs q.recs out) envC).find? n
       = some ci → envC.find? n = some ci ∨ ∃ j rc g, q.recs[j]? = some rc ∧ out[j]? = some g ∧
         g.1.name = n ∧
-        ci = recEntryAt q j ({ g.1 with type := rc.cvR.type }, g.2.1, rc.rules.map (·.rhs)) := by
+        ci = recEntryAt q true j ({ g.1 with type := rc.cvR.type }, g.2.1, rc.rules.map (·.rhs)) := by
     intro n ci hf
-    rcases find?_consBlockRecsT_pos hf with h | ⟨j, t, hj, hn, rfl⟩
+    rw [consBlockRecsT_eq_list] at hf
+    rcases find?_entries_pos (env := envC) hf with h | ⟨j, t, hj, hn, rfl⟩
     · exact Or.inl h
     · obtain ⟨rc, g, hr, hg, rfl⟩ := ConLeche.streamRecs_getElem? hj
-      exact Or.inr ⟨j, rc, g, hr, hg, hn, by rw [Nat.zero_add]⟩
+      exact Or.inr ⟨j, rc, g, hr, hg, hn, rfl⟩
   have hfindG : ∀ (j : Nat) (g : ConstantVal × TargetMajor × List Expr), out[j]? = some g →
-      (ConLeche.consBlockRecsT q 0 out envC).find? g.1.name = some (recEntryAt q j g) := by
-    intro j g hg
-    have := find?_consBlockRecsT_at (q := q) (m := 0) (env := envC) hnd hg
-    rwa [Nat.zero_add] at this
+      (ConLeche.consBlockRecsT q 0 out envC).find? g.1.name = some (recEntryAt q true j g) := by
+    rw [consBlockRecsT_eq_list]
+    exact fun _ _ hg => find?_entries_at envC hnd hg
   -- the stored entries' constructor lookups and families read as the generated ones'
   have hctorSG : ∀ c cvj cnP cnF iT,
       (ConLeche.consBlockRecsT q 0 (ConLeche.streamRecs q.recs out) envC).find? c =
@@ -890,11 +788,12 @@ theorem storedRecs_staged {envC : Env} {q : BlockShape}
         envC.find? (RecRule.ctor r) = some (.ctorInfo cvj cnP cnF T) := by
     intro c cv mI rP isK rules hf r hr
     obtain ⟨cvj, cnP, cnF, T, hc⟩ := mG.laws.rec_ctors c cv mI rP isK rules hf r hr
-    rcases find?_consBlockRecsT_pos hc with h | ⟨j, t, -, -, he⟩
+    rw [consBlockRecsT_eq_list] at hc
+    rcases find?_entries_pos (env := envC) hc with h | ⟨j, t, -, -, he⟩
     · exact ⟨cvj, cnP, cnF, T, h⟩
     · exact nomatch he
   -- the laws at the stored install
-  have hfresh : FreshRecs envC (recEntries q 0 (ConLeche.streamRecs q.recs out)).reverse := by
+  have hfresh : FreshRecs envC (recEntries q true 0 (ConLeche.streamRecs q.recs out)).reverse := by
     refine ⟨fun c hc => ?_, ?_, fun c hc => ?_, fun c hc => ?_⟩
     · obtain ⟨j, t, hj, rfl⟩ := recEntries_mem (List.mem_reverse.mp hc)
       exact hfrL t (List.mem_of_getElem? hj)
@@ -907,7 +806,6 @@ theorem storedRecs_staged {envC : Env} {q : BlockShape}
       obtain ⟨-, rG, hrG, -, -, hrlE⟩ := ConLeche.streamRule_corr
         (rhssS := rc.rules.map (·.rhs)) (rhssG := g.2.2) (by rw [List.length_map]; exact hlr) hr'
       rw [hrlE]
-      rw [Nat.zero_add] at hrG
       exact hrc _ _ _ _ _ _ (hfindG _ g hg) rG hrG
     · obtain ⟨j, t, hj, rfl⟩ := recEntries_mem (List.mem_reverse.mp hc)
       obtain ⟨g, hg, hgn, -⟩ := ConLeche.mem_streamRecs (List.mem_of_getElem? hj)
@@ -924,7 +822,7 @@ theorem storedRecs_staged {envC : Env} {q : BlockShape}
     · exact recRuleLawS_ext hxS mC.wf mC.laws.rec_ctors hagG hC hrl
         (mC.laws.rec_rules φ n cv mI rP isK rules hC rl hrl)
     obtain ⟨hmI, hrP, htyc, hrules'⟩ := hpos j rc g hr hg
-    simp only [recEntryAt, ConstantInfo.recInfo.injEq] at he
+    simp only [recEntryAt, Bool.true_and, ↓reduceIte, ConstantInfo.recInfo.injEq] at he
     obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := he
     have hrules := hrules' (ne_nil_of_mem_generatedRules hrl)
     obtain ⟨hlr, hallr⟩ := ConLeche.streamRulesCheck_inv hrules

@@ -174,23 +174,6 @@ theorem tgtOutCls_atR {env : Env} {mp : EnvModel V env} (hcov : LfpCover mp [])
   obtain ⟨rfl, rfl⟩ : cvI = cv' ∧ caps = caps' := by simpa using hf'
   exact ⟨cvI, hD, hmm, hmem, ⟨caps, hf⟩, hnd, hcov.nodup D hD, hcov.len D hD, hlen, hj⟩
 
-/-- **The outside class, from the major's run and coverage**: the
-carrier's coverage records the major's (stored, not the block's)
-inductive as a member of some block, which owns its constructors. -/
-theorem tgtOutCls_ofR {env : Env} {mp : EnvModel V env} (hcov : LfpCover mp [])
-    {mode : CheckMode}
-    {p : BlockShape} {pfvs fvs : List Expr}
-    {mty : Expr} {M : TargetMajor}
-    (Rm : ConLeche.TargetMajorRun (ConLeche.pureOps mode) (mkFEnv env) p pfvs fvs mty M)
-    (hM : M.member = none) :
-    ∃ D mm cvI, TgtOutCls mp M D mm cvI := by
-  obtain ⟨sI, -, -, hnq, -, -, -, -, hinst, -⟩ := Rm.outside_facts hM
-  obtain ⟨cvI, caps, hf⟩ := targetOutsideInst_find hinst
-  rw [mkFEnv_find?] at hf
-  obtain ⟨D, hD, mm, hmm, hmem⟩ := hcov.cover M.ind cvI caps hf (by simp) hnq
-  obtain ⟨cv, h⟩ := tgtOutCls_atR hcov Rm hM hD hmm hmem
-  exact ⟨D, mm, cv, h⟩
-
 /-- **The outside class at the SELECTED block** (`lfpSel`), from the
 major's run. -/
 theorem tgtOutCls_selR {env : Env} {mp : EnvModel V env} (hcov : LfpCover mp [])

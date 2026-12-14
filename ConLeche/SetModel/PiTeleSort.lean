@@ -127,12 +127,6 @@ theorem piTele_univ_tail_eq {m : Nat} : ∀ {n : Nat} {T T' : TeleS V n}
       (F' := fun bs => F' (v :: bs)) hv hfit.2 hfit'.2
   | _, .cons _ _, .cons _ _, _, _, _, _, [], _, hfit, _ => hfit.elim
 
-/-- A telescope over a universe that a walk reads above `0`, along a fit, is above `0`. -/
-theorem univ_ne_zero_of_walk {n : Nat} {T : TeleS V n} {as : List V} {w w' : Nat}
-    (hfit : FitsS T as) (ht : TowerEndsPt n (piTele T fun _ => (univ w : V)) w') (hw : w' ≠ 0) :
-    w ≠ 0 :=
-  (towerPath_of_fits w hfit).ne_zero ht hw
-
 /-- **Off a fit, abstractions over two telescopes of one function space over universes agree**
 (the cross-telescope form of `appList_lamTele_nofit`, task NOTERM sub-lane N): where the
 telescopes have a fit they agree stage by stage (`piTele_univ_cons_eq`), so the applied

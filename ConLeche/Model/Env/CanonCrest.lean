@@ -244,18 +244,4 @@ theorem EnvModel.member_mem_tower {env : Env} (m : EnvModel V env) {D : LfpDatum
   have h := (m.const_ty _ _ hf (D.lps.map ψ) (by rw [List.length_map, ← hlps]; rfl)).2
   exact h
 
-/-- **A recorded member's telescope reads alike at two level assignments agreeing on its
-parameters** (`EnvModelM.tower_congr`). -/
-theorem EnvModel.tower_congr {env : Env} (m : EnvModel V env) {D : LfpDatum V}
-    (hD : D ∈ m.lfpBlocks) {mm : Nat} (hmm : mm < D.k) {cv : ConstantVal}
-    {caps : ConLeche.IndCaps} (hf : env.find? (D.member mm) = some (.indInfo cv caps))
-    {ψ₁ ψ₂ : Name → Nat} (hag : ∀ q ∈ cv.levelParams, ψ₁ q = ψ₂ q) :
-    (piTele (D.pars mm ψ₁) fun ps => piTele (D.ids mm ψ₁ ps) fun _ => (univ (D.w ψ₁) : V)) =
-      piTele (D.pars mm ψ₂) fun ps => piTele (D.ids mm ψ₂ ps) fun _ => (univ (D.w ψ₂) : V) := by
-  obtain ⟨cv', caps', hf', -, -, -, hval, -⟩ := (m.lfp_ok D hD).2.2.1 mm hmm
-  rw [hf] at hf'
-  obtain ⟨rfl, rfl⟩ : cv = cv' ∧ caps = caps' := by simpa using hf'
-  rw [← hval ψ₁, ← hval ψ₂]
-  exact eval_congr_φ hag ρ₀ (m.wf.consts _ (ConLeche.Env.find?_mem hf)).2.1
-
 end ConLeche.Model

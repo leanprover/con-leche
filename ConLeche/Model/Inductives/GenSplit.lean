@@ -404,7 +404,7 @@ theorem genFam_hcall (H : GenSplitHyps m g rd K tys ψ C (genFamOf m.M g rd K ty
 /-- **`Good` at every fitting prefix**, from the rows. -/
 theorem genFam_good (H : GenSplitHyps m g rd K tys ψ C (genFamOf m.M g rd K tys ψ C hC))
     {xs : List V} (hxs : FitsS (openTele m.M ψ ρ₀ σ₀ 0 g.pre) xs) :
-    (genFamOf m.M g rd K tys ψ C hC).Good xs :=
+    ((genFamOf m.M g rd K tys ψ C hC).kit xs).Sound :=
   GenFam.good_of (genFam_hmot H hxs) (genFam_hcall H hxs) (H.minor xs hxs) (H.lic xs hxs)
     (H.ind xs hxs)
 

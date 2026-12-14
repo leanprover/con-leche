@@ -2,7 +2,6 @@ module
 
 public import ConLeche.Model.Inductives.GenRecRules
 public import ConLeche.Model.Inductives.GenRecPins
-public import ConLeche.Model.Inductives.GenRecExtra
 public import ConLeche.Model.Inductives.GenRuleFree
 import ConLeche.Verify.Inductives.TargetAuxFire
 import ConLeche.Verify.IndFrame
@@ -535,55 +534,6 @@ the two telescopes are `TeleEq`). -/
       (((Gm ψ).C.D c).holes ((Gm ψ).C.ψ c) ((Gm ψ).C.ps c pre)
         (((Gm ψ).C.D c).carrier ((Gm ψ).C.ψ c) ((Gm ψ).C.ps c pre)))) fs →
     FitsS (evalTele M' ψ (setFs σ₀ 0 pre) (genCtorAt g rd c j).nF ρ₀ (genCtorAt g rd c j).tyD) fs
-
-/-- **The class's width is nonzero, or the `Prop` route holds** at every fired spine. -/
-@[expose] def GenWidth (M' : Name → List Nat → V) (env₃ : Env) (Gm : (Name → Nat) → GenFam V Mc K nT)
-    (φ : Name → Nat) (cv : ConstantVal) (mI rP : Nat) (rl : RecRule) (c : Nat) : Prop :=
-  RuleSpine env₃ M' φ cv mI rP rl fun us usj xs ys cnP =>
-    ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).w
-        ((Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c) ≠ 0 ∨
-      ((Gm (Level.assign cv.levelParams (lv φ us))).ℓ = 0 ∧
-        (ParamsAgree M' φ cv us rl usj xs ys cnP mI rP →
-          appList (evalS M' φ ((RecRule.rhs rl).instantiateLevelParams cv.levelParams us))
-            (xs.take rP ++ ys.drop cnP) ∈ˢ
-          (Gm (Level.assign cv.levelParams (lv φ us))).B c
-            (xs.take rP ++ xs.drop rP ++ [ctorApp M' φ rl usj ys])))
-
-/-- **`GenRuleDec` from the injection row, the declared telescope and the width**: at a class
-of nonzero width the fired major lies in the class's carrier at the recursor's index tuple
-(`genMajor_of_split`), decodes there (`carrier_case`), and the decoding is the rule's
-constructor at the fields (`mkInj` against `GenCtorInj`); the declared fields fit by
-`GenDeclTele`.  Otherwise the `Prop` route. -/
-theorem genRuleDecS_of {M' : Name → List Nat → V} {env₃ : Env} {g : ClassGen} {rd : ClassRead}
-    (hS : ∀ ψ, (Gm ψ).Split) {φ : Name → Nat} {cv : ConstantVal} {mI rP : Nat} {rl : RecRule}
-    {c : Nat} (hc : c < K) (hsp : GenSpine M' Gm φ cv mI rP c)
-    (hinj : GenCtorInj M' env₃ g rd Gm φ cv mI rP rl c)
-    (htele : GenDeclTele M' g rd Gm rP c)
-    (hw : GenWidth M' env₃ Gm φ cv mI rP rl c) :
-    GenRuleDec M' Mc env₃ g rd Gm φ cv mI rP rl c := by
-  intro us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp' hpin hfit hfitj j hxj hnm
-  rcases hw us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp' hpin hfit hfitj with
-    hw0 | hprop
-  case inr => exact Or.inr hprop
-  refine Or.inl ?_
-  obtain ⟨hj, hlen, hci⟩ :=
-    hinj us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp' hpin hfit hfitj j hxj hnm
-  obtain ⟨hl, -, hti, hx⟩ := genMajor_of_split hS hc hsp hus hfit
-  have hok := (Gm (Level.assign cv.levelParams (lv φ us))).ok
-  have hcl := hok.cl c hc
-  rw [hci] at hx
-  obtain ⟨j', fs', hf', heq⟩ :=
-    hcl.carrier_case hl.2 (hok.lt_N hc) (TgtCls.idx_of_mem_Is hti) hx
-  obtain ⟨rfl, rfl⟩ := hcl.mkInj _ hw0 _ (hok.lt_N hc) j (ys.drop cnP) j' fs' hj hf'.1 hlen
-    hf'.2.1.length_eq heq
-  refine ⟨hj, hci, hf', ?_⟩
-  have hpl : (xs.take rP).length = rP := by
-    rw [List.length_take, hxl, Nat.min_eq_left]
-    have hmI := hsp.1
-    have hrP := ((hsp.2 us hus).1)
-    have := (Gm (Level.assign cv.levelParams (lv φ us))).hrP c hc
-    omega
-  exact htele _ (xs.take rP) j hxj hj hl hpl _ hf'.2.1
 
 end Dec
 

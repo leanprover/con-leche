@@ -164,15 +164,4 @@ theorem grpHvS_ptFree {D : LfpDatum V} (hkN : D.k ≤ D.N) {ψ : Name → Nat}
 
 /-! ## Monotonicity from accessibility, over frames -/
 
-/-- **An accessible reading grows where the holes grow** (`SetModel/TeleAccMonoS.lean` over
-frames): at two related frames where every admissible item the first holds is held at the
-second, a small member at the first is a member at the second — no separate monotonicity
-induction (task #327). -/
-theorem AccOnF.mem_of_holds {w : Nat} {Q : Nat → Nat → Prop} {R : FrameRel V}
-    {A a : (Nat → V) → V} (h : AccOnF w Q R A a) {σ σ' : Nat → V} (hRs : R σ σ)
-    (hR' : R σ σ') (hgrow : ∀ o, AdmS Q o → HoldsF σ o → HoldsF σ' o) {x : V}
-    (hxw : SmallAt w x) (hx : x ∈ˢ a σ) : x ∈ˢ a σ' := by
-  obtain ⟨B, g, -, hg, ht⟩ := h σ σ hRs x hxw hx
-  exact ht σ' hR' fun b hb => hgrow _ (hg b hb).1 (hg b hb).2
-
 end ConLeche.Model

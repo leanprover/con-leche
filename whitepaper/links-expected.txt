@@ -3979,44 +3979,30 @@
    173  `ConLeche/SetModel/Access.lean`. -/
    174  theorem closedFam_zero {Φ : (ι → V) → ι → V} (hmaps : MapsFam 0 Φ) : ∃ L, IsClosedFam 0 Φ L := by
 
-== ConLeche/Model/Env/LfpHoleOp.lean#L123-L125
-   123  /-- **The hole operator**: component `c` is the family of its fibres over its index-tuple set. -/
-   124  @[expose] noncomputable def holeOp (ψ : Name → Nat) (ps : List V) (X : Nat → V) (c : Nat) : V :=
-   125    famOf (D.holeFib ψ ps X c) (D.idx ψ ps c)
+== ConLeche/Model/Env/LfpHoleOp.lean#L112-L114
+   112  /-- **The hole operator**: component `c` is the family of its fibres over its index-tuple set. -/
+   113  @[expose] noncomputable def holeOp (ψ : Name → Nat) (ps : List V) (X : Nat → V) (c : Nat) : V :=
+   114    famOf (D.holeFib ψ ps X c) (D.idx ψ ps c)
 
-== ConLeche/Semantics/Inductives/HoleAcc.lean#L127-L128
-   127  /-- **Hole-free**: the reading is the same at related frames. -/
-   128  def ConstOnF (R : FrameRel V) (a : (Nat → V) → V) : Prop := ∀ σ σ', R σ σ' → a σ = a σ'
+== ConLeche/Semantics/Inductives/HoleAcc.lean#L101-L102
+   101  /-- **Hole-free**: the reading is the same at related frames. -/
+   102  def ConstOnF (R : FrameRel V) (a : (Nat → V) → V) : Prop := ∀ σ σ', R σ σ' → a σ = a σ'
 
-== ConLeche/Semantics/Inductives/HoleAcc.lean#L172-L177
-   172  /-- **`pi`**: a Π with a hole-free domain and a positive codomain is positive, its fibres types
-   173  at both frames. -/
-   174  theorem MonoOnF.pi {R : FrameRel V} {d : Nat} {D B : (Nat → V) → V} (hD : ConstOnF R D)
-   175      (hB : MonoOnF (R.under d D) B)
-   176      (hT : ∀ σ σ', R σ σ' → (∀ x, x ∈ˢ D σ → IsTy (B (setF σ d x))) ∧
-   177        (∀ x, x ∈ˢ D σ' → IsTy (B (setF σ' d x)))) :
+== ConLeche/Semantics/Inductives/HoleAcc.lean#L235-L242
+   235  /-- **Π over a hole-free domain** (the old `AccOn.pi`): the support of a member over a small
+   236  domain is the glued supports of its values (no admissible item names the bound level, `hQd`);
+   237  a member over a domain that is not small is the point, whose membership needs no item. -/
+   238  theorem AccOnF.pi {w : Nat} {Q : Nat → Nat → Prop} {R : FrameRel V} {d : Nat}
+   239      (hQd : ∀ i n, Q i n → i ≠ d) {D B : (Nat → V) → V} (hD : ConstOnF R D)
+   240      {Bb : (Nat → V) → V} (hB : AccOnF w Q (R.underBoth d D) Bb B)
+   241      (hT : FibTyOnF R d D B) (hP : w ≠ 0 → PtOnF (R.underBoth d D) B) :
+   242      AccOnF w Q R (piBoundF w d D Bb) (piF d D B) := by
 
-== ConLeche/Semantics/Inductives/HoleAcc.lean#L343-L350
-   343  /-- **Π over a hole-free domain** (the old `AccOn.pi`): the support of a member over a small
-   344  domain is the glued supports of its values (no admissible item names the bound level, `hQd`);
-   345  a member over a domain that is not small is the point, whose membership needs no item. -/
-   346  theorem AccOnF.pi {w : Nat} {Q : Nat → Nat → Prop} {R : FrameRel V} {d : Nat}
-   347      (hQd : ∀ i n, Q i n → i ≠ d) {D B : (Nat → V) → V} (hD : ConstOnF R D)
-   348      {Bb : (Nat → V) → V} (hB : AccOnF w Q (R.underBoth d D) Bb B)
-   349      (hT : FibTyOnF R d D B) (hP : w ≠ 0 → PtOnF (R.underBoth d D) B) :
-   350      AccOnF w Q R (piBoundF w d D Bb) (piF d D B) := by
-
-== ConLeche/Semantics/Inductives/HoleAcc.lean#L192-L195
-   192  /-- **`holeApp`**: a hole applied to hole-free arguments, at its full arity, is positive. -/
-   193  theorem MonoOnF.holeApp {R : FrameRel V} {h : Nat} {es : List ((Nat → V) → V)}
-   194      (hh : HoleOnF R h es.length) (hes : ∀ e ∈ es, ConstOnF R e) :
-   195      MonoOnF R (holeAppF h es) := by
-
-== ConLeche/Semantics/Inductives/HoleAcc.lean#L416-L419
-   416  /-- **A member hole at its full arity, at hole-free arguments.** -/
-   417  theorem AccOnF.holeApp {w : Nat} {Q : Nat → Nat → Prop} {R : FrameRel V} {h : Nat}
-   418      {es : List ((Nat → V) → V)} (hQ : Q h es.length) (hes : ∀ e ∈ es, ConstOnF R e) :
-   419      AccOnF w Q R (fun _ => unitSet) (holeAppF h es) := by
+== ConLeche/Semantics/Inductives/HoleAcc.lean#L309-L312
+   309  /-- **A member hole at its full arity, at hole-free arguments.** -/
+   310  theorem AccOnF.holeApp {w : Nat} {Q : Nat → Nat → Prop} {R : FrameRel V} {h : Nat}
+   311      {es : List ((Nat → V) → V)} (hQ : Q h es.length) (hes : ∀ e ∈ es, ConstOnF R e) :
+   312      AccOnF w Q R (fun _ => unitSet) (holeAppF h es) := by
 
 == ConLeche/Model/Inductives/BlockAcc.lean#L439-L444
    439  /-- **THE HOLE FIT IS ACCESSIBLE** (`BlockData.lfpClause`'s `hfitAcc` at the run's datum, the
@@ -4068,12 +4054,12 @@
    302  theorem closed_of_acc (hn : n ≠ 0) (hA : A ∈ˢ (univ n : V)) (hmaps : MapsFam n Φ)
    303      (hacc : AccFam n Φ A) : ∃ L, IsClosedFam n Φ L := by
 
-== ConLeche/SetModel/Access.lean#L240-L244
-   240  /-- **(W) from accessibility.**  At a positive level, an operator that
-   241  maps the tuple space into itself and is `A`-accessible for a set `A` of
-   242  the level has a closed tuple.  No monotonicity is used. -/
-   243  theorem closed_of_acc (hw : w ≠ 0) (hA : A ∈ˢ (tg w : V)) (hmaps : MapsTuple w k Is Φ)
-   244      (hacc : AccTuple w k Is k Is Φ A) : ∃ L, IsClosedTuple w k Is Φ L := by
+== ConLeche/SetModel/Access.lean#L221-L225
+   221  /-- **(W) from accessibility.**  At a positive level, an operator that
+   222  maps the tuple space into itself and is `A`-accessible for a set `A` of
+   223  the level has a closed tuple.  No monotonicity is used. -/
+   224  theorem closed_of_acc (hw : w ≠ 0) (hA : A ∈ˢ (tg w : V)) (hmaps : MapsTuple w k Is Φ)
+   225      (hacc : AccTuple w k Is k Is Φ A) : ∃ L, IsClosedTuple w k Is Φ L := by
 
 == whitepaper/Fragment/Access.lean#L163-L198
    163  /-- Lean-level well-founded trees branching over the sets: a leaf, or
@@ -4302,17 +4288,17 @@
   1542      (hco : S.ContOk M ls ps) (hz : S.z ls = true) {is : List V} {t : V} :
   1543      t ∈ˢ S.Fam M ls ps is ↔ t = pt ∧ ∃ x, S.Mem M ls ps is x := by
 
-== ConLeche/SetTheory/Derive/LfpTuple.lean#L78-L87
-    78  /-- **The least pre-fixed tuple of `Φ`** — componentwise, fibrewise the
-    79  intersection of the closed tuples when there is one (separated from a
-    80  chosen closed tuple), dropped to `∅` if it left `strictU w`; the empty
-    81  tuple otherwise. -/
-    82  noncomputable def lfpTuple (w k : Nat) (Is : Nat → V) (Φ : (Nat → V) → Nat → V) : Nat → V :=
-    83    fun m =>
-    84      if h : ∃ L, IsClosedTuple w k Is Φ L then
-    85        famOf (fun i => dropTo (strictU w) (sep (app (Classical.choose h m) i)
-    86          (fun x => ∀ X, IsClosedTuple w k Is Φ X → x ∈ˢ app (X m) i))) (Is m)
-    87      else famOf (fun _ => empty) (Is m)
+== ConLeche/SetTheory/Derive/LfpTuple.lean#L76-L85
+    76  /-- **The least pre-fixed tuple of `Φ`** — componentwise, fibrewise the
+    77  intersection of the closed tuples when there is one (separated from a
+    78  chosen closed tuple), dropped to `∅` if it left `strictU w`; the empty
+    79  tuple otherwise. -/
+    80  noncomputable def lfpTuple (w k : Nat) (Is : Nat → V) (Φ : (Nat → V) → Nat → V) : Nat → V :=
+    81    fun m =>
+    82      if h : ∃ L, IsClosedTuple w k Is Φ L then
+    83        famOf (fun i => dropTo (strictU w) (sep (app (Classical.choose h m) i)
+    84          (fun x => ∀ X, IsClosedTuple w k Is Φ X → x ∈ˢ app (X m) i))) (Is m)
+    85      else famOf (fun _ => empty) (Is m)
 
 == ConLeche/Model/Env/Lfp.lean#L170-L175
    170    /-- `Φ` maps the tuple space into itself -/
@@ -4322,13 +4308,13 @@
    174    fitAcc : ∀ (ψ : Name → Nat) (ps : List V), FitsS (D.params ψ) ps →
    175      ∃ A, (D.w ψ ≠ 0 → A ∈ˢ (tg (D.w ψ) : V)) ∧ D.FitAcc ψ ps A
 
-== ConLeche/SetModel/Access.lean#L298-L303
-   298  theorem AccW.closed {w k : Nat} {Is : Nat → V} {Φ : (Nat → V) → Nat → V}
-   299      (h : AccW w k Is Φ) (hmaps : MapsTuple w k Is Φ) : ∃ L, IsClosedTuple w k Is Φ L := by
-   300    by_cases hw : w = 0
-   301    · subst hw; exact closedTuple_zero hmaps
-   302    · obtain ⟨A, hA, hacc⟩ := h
-   303      exact closed_of_acc hw (hA hw) hmaps hacc
+== ConLeche/SetModel/Access.lean#L273-L278
+   273  theorem AccW.closed {w k : Nat} {Is : Nat → V} {Φ : (Nat → V) → Nat → V}
+   274      (h : AccW w k Is Φ) (hmaps : MapsTuple w k Is Φ) : ∃ L, IsClosedTuple w k Is Φ L := by
+   275    by_cases hw : w = 0
+   276    · subst hw; exact closedTuple_zero hmaps
+   277    · obtain ⟨A, hA, hacc⟩ := h
+   278      exact closed_of_acc hw (hA hw) hmaps hacc
 
 == ConLeche/Model/Env/Lfp.lean#L260-L263
    260  /-- **The operator is monotone.** -/
@@ -4357,8 +4343,8 @@
 == ConLeche/SetModel/TaggedSum.lean#L65
     65  noncomputable def inj (i : Nat) (a : V) : V := spair (vnat i) a
 
-== ConLeche/SetModel/TupleTower.lean#L93
-    93  noncomputable def mkTower : List V → V
+== ConLeche/SetModel/TupleTower.lean#L86
+    86  noncomputable def mkTowerQ (as : List V) (q : V) : V := as.foldr spair q
 
 == ConLeche/SetModel/TaggedSum.lean#L61-L62
     61  noncomputable def sumSet (w : Nat) (f : Nat → V) : V :=
@@ -4486,39 +4472,52 @@
    324      {is : List V} {t : V} (ht : t ∈ˢ S.Fam M ls ps is) :
    325      S.recSem M ls ps m mins is t ∈ˢ appList m (is.reverse ++ [t]) := by
 
-== ConLeche/SetModel/GraphRec.lean#L100-L104
-   100  /-- **The recursor family's graph**: the least fixed point of the graph
-   101  functor, over families of the axiomatic level `tg ℓ` — a relation,
-   102  whose fibres are sets of values, not types (no drop ever fires: the
-   103  level is closed under subsets). -/
-   104  noncomputable def gGraph : V := lfpFamIn (tg ℓ) U (gStep ℓ U Dec pred B st)
+== ConLeche/SetModel/GraphRec.lean#L52-L55
+    52  inductive Eval : V → V → Prop
+    53    | step {u : V} {d : R} {f : V → V} :
+    54      u ∈ˢ U → K.Dec u d → (∀ j, j ∈ˢ K.pred d → Eval j (f j)) →
+    55      Eval u (K.st d (graph f (K.pred d)))
 
-== ConLeche/SetModel/GraphRec.lean#L232-L234
-   232  /-- **The recursion theorem, from induction**: the graph has exactly
-   233  one value at every major. -/
-   234  theorem exu : ∀ u, u ∈ˢ U → Single K.G u := by
+== ConLeche/SetModel/GraphRec.lean#L65-L83
+    65  theorem Eval.unique (s : K.Sound) {u v w : V} (h : K.Eval u v) (h' : K.Eval u w) : v = w := by
+    66    induction h generalizing w with
+    67    | @step u d f hu hd hf ih =>
+    68      cases h' with
+    69      | @step _ e g _ he hg =>
+    70        rcases s.huniq u hu d e hd he with rfl | hs
+    71        · exact congrArg (K.st d) (graph_congr fun j hj => ih j hj (hg j hj))
+    72        · exact hs _ _ (Eval.mem K s (.step hu hd hf)) (Eval.mem K s (.step hu he hg))
+    73  
+    74  noncomputable def recAt (u : V) : V :=
+    75    open Classical in
+    76    if h : ∃ v, K.Eval u v then h.choose else pt
+    77  
+    78  theorem eval_recAt (s : K.Sound) : ∀ u, u ∈ˢ U → K.Eval u (K.recAt u) := by
+    79    refine s.ind (fun u => K.Eval u (K.recAt u)) ?_
+    80    intro u hu ⟨d, hd, ih⟩
+    81    have h : ∃ v, K.Eval u v := ⟨_, .step (f := K.recAt) hu hd ih⟩
+    82    rw [recAt, dite_eq_left h]
+    83    exact h.choose_spec
 
-== ConLeche/SetModel/GraphRec.lean#L270-L274
-   270  /-- **The ι law, at ANY decoding**: the recursor at a major is the
-   271  step at that decoding, the `ih`s being the recursor at the
-   272  predecessors. -/
-   273  theorem rec_eq {u : V} {d : R} (hu : u ∈ˢ U) (hd : K.Dec u d) :
-   274      K.recAt u = K.st d (graph (fun j => K.recAt j) (K.pred d)) := by
+== ConLeche/SetModel/GraphRec.lean#L88-L91
+    88  theorem rec_eq (s : K.Sound) {u : V} {d : R} (hu : u ∈ˢ U) (hd : K.Dec u d) :
+    89      K.recAt u = K.st d (graph K.recAt (K.pred d)) :=
+    90    Eval.unique K s (K.eval_recAt s u hu)
+    91      (.step hu hd fun j hj => K.eval_recAt s j (s.hpred u hu d hd j hj))
 
-== ConLeche/SetModel/GraphRec.lean#L190-L192
-   190    /-- **the sort-dependent fact**: decodings are unique, or the bound is a subsingleton -/
-   191    huniq : ∀ u, u ∈ˢ U → ∀ d d', Dec u d → Dec u d' →
-   192      d = d' ∨ ∀ v v', v ∈ˢ B u → v' ∈ˢ B u → v = v'
+== ConLeche/SetModel/GraphRec.lean#L27-L28
+    27    huniq : ∀ u, u ∈ˢ U → ∀ d d', K.Dec u d → K.Dec u d' →
+    28      d = d' ∨ ∀ v v', v ∈ˢ K.B u → v' ∈ˢ K.B u → v = v'
 
-== ConLeche/Model/Inductives/TargetClasses.lean#L259-L263
-   259  /-- **`famKit`'s `huniq` at the classes** (`genUniq`): two decodings of a major are equal, or
-   260  the motive's value there is a subsingleton.  At `ℓ = 0` the motive is a truth value (`hF`); at
-   261  a class of nonzero width the clause's injection is injective (`mkInj`); at a `Prop`-valued class
-   262  under a large eliminator the premise `hlic` (fits at one index tuple coincide: the elimination
-   263  guard's criterion). -/
+== ConLeche/Model/Inductives/TargetClasses.lean#L238-L242
+   238  /-- **`famKit`'s `huniq` at the classes** (`genUniq`): two decodings of a major are equal, or
+   239  the motive's value there is a subsingleton.  At `ℓ = 0` the motive is a truth value (`hF`); at
+   240  a class of nonzero width the clause's injection is injective (`mkInj`); at a `Prop`-valued class
+   241  under a large eliminator the premise `hlic` (fits at one index tuple coincide: the elimination
+   242  guard's criterion). -/
 
-== ConLeche/Model/Inductives/TargetClasses.lean#L264
-   264  theorem huniq {M : Name → List Nat → V} {K : Nat} (h : C.Ok M K) {xs : List V} {ℓ : Nat}
+== ConLeche/Model/Inductives/TargetClasses.lean#L243
+   243  theorem huniq {M : Name → List Nat → V} {K : Nat} (h : C.Ok M K) {xs : List V} {ℓ : Nat}
 
 == whitepaper/Fragment/Rules.lean#L95-L174
     95    /-- **ι** (`Red.iota`, `Rel.lean:200`): a stored recursor applied to
@@ -4674,46 +4673,46 @@
    262          piResidual (cvj.type.instantiateLevelParams cvj.levelParams usj)
    263            major.getAppArgs = some residual) →
 
-== ConLeche/Model/Env/Laws.lean#L269-L307
-   269  
-   270  /-- The value of nested pin `i` of a rule under the recursor's rule prefix `zs` (the open
-   271  reading `denote … rP (openRev 0 rP pin)` chained along the prefix, `Term.instRevChain`). -/
-   272  @[expose] noncomputable def pinVal (M : Name → List Nat → V) (φ : Name → Nat)
-   273      (cv : ConstantVal) (us : List Level) (pins : List Expr) (i : Nat) (zs : List V) : V :=
-   274    eval M φ σ₀ (pushList zs ρ₀) ((pins.getD i default).instantiateLevelParams cv.levelParams us)
-   275  
-   276  /-- **The constructor residual's index pin** (`IotaIndexPin`): the constructor type's body
-   277  past its `n` binders is syntactically a spine whose trailing arguments, read under the
-   278  constructor's arguments `ys`, are the recursor's index arguments. -/
-   279  @[expose] def IotaIndexPin (M : Name → List Nat → V) (φ : Name → Nat) (TC : Expr) (n : Nat)
-   280      (ys : List V) (cnP mI rP : Nat) (xs : List V) : Prop :=
-   281    ∃ (H : Expr) (cargs : List Expr), piBody n TC = Expr.mkAppN H cargs ∧
-   282      (mI = rP ∨ cargs.length = cnP + (mI - rP)) ∧
-   283      ∀ i, i < mI - rP →
-   284        eval M φ σ₀ (pushList ys ρ₀) (cargs.getD (cnP + i) default) = xs.getD (rP + i) empty
-   285  
-   286  /-- The index pin compared where neither side is the point (`IotaIndexPinC`). -/
-   287  @[expose] def IotaIndexPinC (M : Name → List Nat → V) (φ : Name → Nat) (TC : Expr) (n : Nat)
-   288      (ys : List V) (cnP mI rP : Nat) (xs : List V) : Prop :=
-   289    ∃ (H : Expr) (cargs : List Expr), piBody n TC = Expr.mkAppN H cargs ∧
-   290      (mI = rP ∨ cargs.length = cnP + (mI - rP)) ∧
-   291      ∀ i, i < mI - rP →
-   292        eval M φ σ₀ (pushList ys ρ₀) (cargs.getD (cnP + i) default) ≠ pt →
-   293        xs.getD (rP + i) empty ≠ pt →
-   294        eval M φ σ₀ (pushList ys ρ₀) (cargs.getD (cnP + i) default) = xs.getD (rP + i) empty
-   295  
-   296  /-- The rule's constructor applied at levels `usj` to the values `ys`. -/
-   297  noncomputable abbrev ctorApp (M : Name → List Nat → V) (φ : Name → Nat) (rl : RecRule)
-   298      (usj : List Level) (ys : List V) : V :=
-   299    appList (M (RecRule.ctor rl) (lv φ usj)) ys
-   300  
-   301  /-- The comparand levels of the rule's constructor at the recursor's levels `us`. -/
-   302  @[expose] def cmpLevels (rl : RecRule) (cnP : Nat) (cv cvj : ConstantVal) (rP : Nat)
-   303      (us : List Level) : List Level :=
-   304    (ConLeche.recFireComparands rl cnP cv.levelParams us cvj.levelParams [] rP).1
-   305  
-   306  /-- **A rule's parameters, read in the rule prefix** (`RuleParamsRead`): the values `ps` are
-   307  the prefix's leading values, or at a nested rule its pins under the prefix. -/
+== ConLeche/Model/Env/Laws.lean#L268-L306
+   268  
+   269  /-- The value of nested pin `i` of a rule under the recursor's rule prefix `zs` (the open
+   270  reading `denote … rP (openRev 0 rP pin)` chained along the prefix, `Term.instRevChain`). -/
+   271  @[expose] noncomputable def pinVal (M : Name → List Nat → V) (φ : Name → Nat)
+   272      (cv : ConstantVal) (us : List Level) (pins : List Expr) (i : Nat) (zs : List V) : V :=
+   273    eval M φ σ₀ (pushList zs ρ₀) ((pins.getD i default).instantiateLevelParams cv.levelParams us)
+   274  
+   275  /-- **The constructor residual's index pin** (`IotaIndexPin`): the constructor type's body
+   276  past its `n` binders is syntactically a spine whose trailing arguments, read under the
+   277  constructor's arguments `ys`, are the recursor's index arguments. -/
+   278  @[expose] def IotaIndexPin (M : Name → List Nat → V) (φ : Name → Nat) (TC : Expr) (n : Nat)
+   279      (ys : List V) (cnP mI rP : Nat) (xs : List V) : Prop :=
+   280    ∃ (H : Expr) (cargs : List Expr), piBody n TC = Expr.mkAppN H cargs ∧
+   281      (mI = rP ∨ cargs.length = cnP + (mI - rP)) ∧
+   282      ∀ i, i < mI - rP →
+   283        eval M φ σ₀ (pushList ys ρ₀) (cargs.getD (cnP + i) default) = xs.getD (rP + i) empty
+   284  
+   285  /-- The index pin compared where neither side is the point (`IotaIndexPinC`). -/
+   286  @[expose] def IotaIndexPinC (M : Name → List Nat → V) (φ : Name → Nat) (TC : Expr) (n : Nat)
+   287      (ys : List V) (cnP mI rP : Nat) (xs : List V) : Prop :=
+   288    ∃ (H : Expr) (cargs : List Expr), piBody n TC = Expr.mkAppN H cargs ∧
+   289      (mI = rP ∨ cargs.length = cnP + (mI - rP)) ∧
+   290      ∀ i, i < mI - rP →
+   291        eval M φ σ₀ (pushList ys ρ₀) (cargs.getD (cnP + i) default) ≠ pt →
+   292        xs.getD (rP + i) empty ≠ pt →
+   293        eval M φ σ₀ (pushList ys ρ₀) (cargs.getD (cnP + i) default) = xs.getD (rP + i) empty
+   294  
+   295  /-- The rule's constructor applied at levels `usj` to the values `ys`. -/
+   296  noncomputable abbrev ctorApp (M : Name → List Nat → V) (φ : Name → Nat) (rl : RecRule)
+   297      (usj : List Level) (ys : List V) : V :=
+   298    appList (M (RecRule.ctor rl) (lv φ usj)) ys
+   299  
+   300  /-- The comparand levels of the rule's constructor at the recursor's levels `us`. -/
+   301  @[expose] def cmpLevels (rl : RecRule) (cnP : Nat) (cv cvj : ConstantVal) (rP : Nat)
+   302      (us : List Level) : List Level :=
+   303    (ConLeche.recFireComparands rl cnP cv.levelParams us cvj.levelParams [] rP).1
+   304  
+   305  /-- **A rule's parameters, read in the rule prefix** (`RuleParamsRead`): the values `ps` are
+   306  the prefix's leading values, or at a nested rule its pins under the prefix. -/
 
 == whitepaper/Fragment/EnvModel.lean#L121-L188
    121  /-- **The ι law of one recursor rule** (con-leche's `RecRuleLaw`,
@@ -5855,13 +5854,12 @@
    185      appList (M (D.member mm) (D.lps.map ψ)) (ps ++ is)
    186        = SetTheory.app (D.carrier ψ ps mm) (ptAt (D.u mm ψ) (mkTower is))
 
-== ConLeche/Semantics/Inductives/HoleAcc.lean#L28-L33
-    28  | case | monotone | accessible | bound | the point |
-    29  |---|---|---|---|---|
-    30  | a hole-free reading | `ConstOnF.monoOnF` | `ConstOnF.accOnF` | `∅` | `ConstOnF.ptOnF` |
-    31  | the `whnf` step | `MonoOnF.of_eqOn` | `AccOnF.of_eqOn` | the reduct's | `PtOnF.of_eqOn` |
-    32  | Π, hole-free domain | `MonoOnF.pi` | `AccOnF.pi` | `piBoundF` | `PtOnF.pi` |
-    33  | a hole at hole-free arguments | `MonoOnF.holeApp` | `AccOnF.holeApp` | `{pt}` | `PtOnF.holeApp` |
+== ConLeche/Semantics/Inductives/HoleAcc.lean#L133-L137
+   133  def AccOnF (w : Nat) (Q : Nat → Nat → Prop) (R : FrameRel V) (A : (Nat → V) → V)
+   134      (a : (Nat → V) → V) : Prop :=
+   135    ∀ σ σ₀, R σ σ₀ → ∀ x, SmallAt w x → x ∈ˢ a σ →
+   136      ∃ (B : V) (g : V → Occ V), B ⊆ˢ A σ ∧ (∀ b, b ∈ˢ B → AdmS Q (g b) ∧ HoldsF σ (g b)) ∧
+   137        ∀ σ', R σ σ' → (∀ b, b ∈ˢ B → HoldsF σ' (g b)) → x ∈ˢ a σ'
 
 == ConLeche/Model/Inductives/ContAcc.lean#L13-L35
     13  /-!
@@ -5888,99 +5886,58 @@
     34    through the TRUNCATION of the frame holes (`truncS`, `FrameAccOut.comap`) — the old
     35    `HoleRelA.extendEmpty`/`frameAccOut_unextend`/`KeyAcc` triple is one frame map;
 
-== ConLeche/SetModel/Access.lean#L530-L540
-   530  /-- **THE NESTED CASE: the least tuple is accessible in its parameter.**
-   531  If the joint operator `Θ` (parameter components first, then its own) is
-   532  `A`-accessible and maps the space into itself, then `X ↦ lfp_Y Θ(X, Y)`
-   533  is `accPaths A`-accessible — no key, no wide operator, no container
-   534  presentation.  (W) of each section and its monotonicity come from
-   535  `closed_of_acc` / `AccTuple.monoTuple`. -/
-   536  theorem lfpP_acc {Θ : (Nat → V) → Nat → V} {A : V} (hA : w ≠ 0 → A ∈ˢ (tg w : V))
-   537      (hmaps : ∀ X Y, InTupleSpace w kX IsX X → InTupleSpace w kY IsY Y →
-   538        InTupleSpace w kY IsY (Θ (catT kX X Y)))
-   539      (hacc : AccTuple w (kX + kY) (catT kX IsX IsY) kY IsY Θ A) :
-   540      AccTuple w kX IsX kY IsY (lfpP w kX kY IsY Θ) (accPaths A) := by
+== ConLeche/SetModel/Access.lean#L607-L611
+   607  theorem lfpP_acc {Θ : (Nat → V) → Nat → V} {A : V} (hA : w ≠ 0 → A ∈ˢ (tg w : V))
+   608      (hmaps : ∀ X Y, InTupleSpace w kX IsX X → InTupleSpace w kY IsY Y →
+   609        InTupleSpace w kY IsY (Θ (catT kX X Y)))
+   610      (hacc : AccTuple w (kX + kY) (catT kX IsX IsY) kY IsY Θ A) :
+   611      AccTuple w kX IsX kY IsY (lfpP w kX kY IsY Θ) (accPaths A) := by
 
-== ConLeche/Semantics/Inductives/HoleAcc.lean#L28-L33
-    28  | case | monotone | accessible | bound | the point |
-    29  |---|---|---|---|---|
-    30  | a hole-free reading | `ConstOnF.monoOnF` | `ConstOnF.accOnF` | `∅` | `ConstOnF.ptOnF` |
-    31  | the `whnf` step | `MonoOnF.of_eqOn` | `AccOnF.of_eqOn` | the reduct's | `PtOnF.of_eqOn` |
-    32  | Π, hole-free domain | `MonoOnF.pi` | `AccOnF.pi` | `piBoundF` | `PtOnF.pi` |
-    33  | a hole at hole-free arguments | `MonoOnF.holeApp` | `AccOnF.holeApp` | `{pt}` | `PtOnF.holeApp` |
+== ConLeche/Model/Inductives/NodeMonoRun.lean#L120-L126
+   120    have hf' := hcl.fitsMono _ _ hfit Y _ hY' hX hle' c hc t j fs hf
+   121    have h := hwalk_of_frameCtorAccT (hR σ hH hag hbelow hfit hidx)
+   122      (fun g hg _ => by rw [hidx g hg, hval])
+   123      (fun o hQo hHo => by
+   124        obtain ⟨hl, hn⟩ := hQ o.1 _ hQo
+   125        exact hbelow o.1 hl o.2.1 hn _ hHo) (hacc c j hc hf.1) hf'
+   126    rwa [hval] at h
 
-== ConLeche/SetModel/HoleClose.lean#L17-L20
-    17  * `lfpTuple_le_on` — the least tuple lies below `B` on a group `G` of
-    18    its components as soon as the operator, at the least tuple with its
-    19    `G`-components replaced by `B`'s, does: a container frame abstracts
-    20    only the reached part of its group, the rest is read concretely.
+== ConLeche/Model/Inductives/TargetNodePres.lean#L147-L164
+   147  theorem classInd_of_pres (P : TgtNodePres C M K xs call) (hex : TgtNodeHex P) :
+   148      C.ClassInd K call xs := by
+   149    classical
+   150    intro Q hstep u hu
+   151    let Good := fun b m t y =>
+   152      y ∈ˢ app ((P.Db b).carrier (P.ψb b) (P.frb b) m) t ∧
+   153      ∀ c, c < K → P.Rel c b → P.mOf c b = m → Q (tagged c t y)
+   154    have visit : ∀ n b, P.Dd - P.dp b = n → b < P.nC → ∀ G ρ, P.Adm b G ρ →
+   155        (∀ b' m t y, G b' m t y → Good b' m t y) →
+   156        ∀ m, m < (P.Db b).N → ∀ t, t ∈ˢ (P.Db b).idx (P.ψb b) (P.frb b) m →
+   157        ∀ y, y ∈ˢ app ((P.Db b).carrier (P.ψb b) ρ m) t → Good b m t y := by
+   158      intro n
+   159      induction n using Nat.strongRecOn with
+   160      | ind n ih =>
+   161        intro b hn hb G ρ hρ hG m hm t ht y hy
+   162        have ⟨hl, hp, hi⟩ := P.hAdm b hb G ρ hρ
+   163        rw [← hi m hm] at ht
+   164        refine (P.hcl b hb).induction hp (Good b) ?_ m hm t ht y hy
 
-== ConLeche/SetModel/NestRec.lean#L8-L46
-     8  /-!
-     9  # The nested recursor's graph kit: majors over several CLASSES
-    10  
-    11  The graph kit (`SetModel/GraphRec.lean`, `GraphRecKit`) asks ONE thing of
-    12  the majors: an induction principle (`ind`).  At a flat block the majors
-    13  are the members' carriers and `ind` is the block's lfp induction.  At a
-    14  NESTED block the recursor family also ranges over the CONTAINER CLASSES
-    15  — `List Tree`, `Rose T`, `List (Rose T)` — each the least fixed point of
-    16  its OWN operator, at its OWN instantiation (the container's lfp clause at
-    17  the parameter frame the instantiation reads).  This module builds the
-    18  kit over such a family of classes and proves `ind` from the classes'
-    19  own clauses, by a STRENGTHENED PREDICATE:
-    20  
-    21  * a class is a clause (`SClause`: an operator per parameter frame, its
-    22    fit relation and injections) at its TRUE frame `fr b`;
-    23  * its container fields' classes are reached, during the induction, at
-    24    SEPARATED frames — the instantiation read at the enclosing class's
-    25    separated tuple; which frames count is the kit's `Adm` (admissible:
-    26    "a frame whose parameter positions hold elements satisfying `G`");
-    27  * at such a frame the class's own induction runs with the predicate
-    28    "lies in the TRUE class ∧ the property"; membership in the true class
-    29    is re-established at each constructor by the class's clause at the
-    30    TRUE frame (the fibre law, backwards, and closure), after moving the
-    31    constructor's fit from the separated frame and tuple to the true ones
-    32    (`trans`).  The only inclusion the induction itself produces is the
-    33    separation `sep ⊆ carrier`.
-    34  
-    35  **What is used of a class** (charter items 2, 4): its clause at each
-    36  frame the induction visits (`OkAt`: monotone in its own holes, a closed
-    37  tuple, the fibre law) and ONE fact per class tying a frame to the true
-    38  one, `trans`: a constructor fitting at an admissible frame, at holes
-    39  below the true carrier, fits at the true frame and the true carrier.  At
-    40  the term level `trans` is `LfpDatum.hfits_mono` along the relation
-    41  between the instantiation's two hole frames (the constructor's
-    42  positivity AT THE INSTANTIATION, `CtorPos` — what `nestPos`'s container
-    43  descent certifies, keyed by the instantiation) followed by the clause's
-    44  own `fitsMono` at the true frame.  Nothing is asked of a container "in
-    45  its parameter": no monotonicity of its value or carrier, no Bekić, no
-    46  joint (wide) operator.
-
-== ConLeche/SetModel/NestRecCls.lean#L6-L29
-     6  /-!
-     7  # The nested kit's induction at the RECURSOR's classes
-     8  
-     9  The nested kit `NestKit` (`SetModel/NestRec.lean`: `trans` at every
-    10  admissible frame) proves the induction principle of its majors,
-    11  the tagged elements `nenc b m t x` of every CLAUSE class `b` (a member
-    12  block, or a container at an instantiation — a positivity NODE),
-    13  component `m`.  `NestNodeInd` is that principle, DECODED (a major's
-    14  predecessors are the kit's `pred` at a decoding at the true frame and
-    15  carrier), and the one interface the recursor side reads; `NestKit.toNodeInd`
-    16  is its instance.
-    17  
-    18  The recursor model's graph kit (`graphKitG`,
-    19  `Model/Inductives/BlockRecGraph.lean`) is stated over the RECURSOR's
-    20  classes: recursor `c`'s majors are `tagged c t x`, its decodings are the
-    21  rule data's, and its predecessors are the rule's call targets (`predR`).
-    22  `NestNodeInd.ind_recNodesOn` transports the one to the other, with
-    23  SEVERAL nodes per class (`Rel c b`: node `b` visits recursor `c`'s class
-    24  at component `mOf c b`; one instantiation may be visited at several
-    25  nodes), on a set `S` of classes that have nodes.
-    26  The property is read back along every node of a class: `P'` holds at the
-    27  node major `nenc b (mOf c b) t x` when `P` holds at `tagged c t x`
-    28  for every related recursor `c`; the kit's predecessors must contain every
-    29  related recursor's call targets (`hpredR`).
+== ConLeche/Model/Inductives/TargetNodePres.lean#L200-L214
+   200    have top : ∀ n b, P.dp b = n → b < P.nC → P.live b →
+   201        ∀ m, m < (P.Db b).N → ∀ t, t ∈ˢ (P.Db b).idx (P.ψb b) (P.frb b) m →
+   202        ∀ y, y ∈ˢ app ((P.Db b).carrier (P.ψb b) (P.frb b) m) t → Good b m t y := by
+   203      intro n
+   204      induction n using Nat.strongRecOn with
+   205      | ind n ih =>
+   206        rintro b rfl hb hl
+   207        refine visit _ b rfl hb _ _ (P.top b hb hl Good ?_) (fun _ _ _ _ h => h)
+   208        exact fun b' m t y hb' hlt hm hl' ht hy => ih _ hlt b' rfl hb' hl' m hm t ht y hy
+   209    obtain ⟨c, hc, t, ht, x, hx, rfl⟩ := mem_unionSet.mp hu
+   210    have ⟨b, hr⟩ := hex c hc (TgtCls.live_of_mem_Is ht)
+   211    have ⟨hI, hCr, _⟩ := P.cls_eq hc hr
+   212    rw [hI] at ht
+   213    rw [hCr] at hx
+   214    exact (top _ b rfl (P.hb c b hc hr) (P.hlive c b hc hr) _ (P.hm c b hc hr) t ht x hx).2 c hc hr rfl
 
 == ConLeche/Model/Inductives/GenRecLaw.lean#L170-L173
    170  /-- **The ι equation of one rule from its rows** (both routes): at the decoding row the kit's
@@ -6193,14 +6150,14 @@
    229  /-- **(C) the η law** (`fixEntryEtaCore`): a member is the constructor at the parameters and
    230  its own projections below the tag. -/
 
-== ConLeche/Model/Inductives/BlockTables.lean#L201-L207
+== ConLeche/Model/Inductives/BlockTables.lean#L200-L206
+   200  /-- **The block's projection tables extend the tower projection law** (see the module
    201  docstring), at every model `M` of an environment `E` extending the constructors' environment
    202  whose block names are the leaves.  Premises from other lanes: the datum's level locality
    203  (`hloc`), the constructors' crest facts (`hcrest`, as `blockCtors_model`'s) and the fields'
    204  smallness at a `Prop`-valued instance of a block not literally `Prop` (`hfieldsZ`, the
    205  constructor check's field sorts `FieldSorts`, below the block's sort). -/
    206  theorem blockTables_towerOk (m : EnvModel V env) (hoff : OffBase env m.M)
-   207      (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
 
 == ConLeche/Rules/Rel.lean#L482
    482    #342 L18). -/
@@ -7347,14 +7304,14 @@
    713  reached by reduction, and then a sort. -/
    714  inductive FormerSort (env : Env) : Nat → Nat → Expr → Level → Prop where
 
-== ConLeche/Model/Inductives/BlockTables.lean#L201-L207
+== ConLeche/Model/Inductives/BlockTables.lean#L200-L206
+   200  /-- **The block's projection tables extend the tower projection law** (see the module
    201  docstring), at every model `M` of an environment `E` extending the constructors' environment
    202  whose block names are the leaves.  Premises from other lanes: the datum's level locality
    203  (`hloc`), the constructors' crest facts (`hcrest`, as `blockCtors_model`'s) and the fields'
    204  smallness at a `Prop`-valued instance of a block not literally `Prop` (`hfieldsZ`, the
    205  constructor check's field sorts `FieldSorts`, below the block's sort). -/
    206  theorem blockTables_towerOk (m : EnvModel V env) (hoff : OffBase env m.M)
-   207      (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
 
 == ConLeche/Model/Inductives/StructTower.lean#L183-L186
    183  /-- **(A) the typing law** (`fixEntryTypingCore`): a member `x` of the family at parameters `vs`

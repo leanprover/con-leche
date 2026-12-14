@@ -33,23 +33,6 @@ universe u
 variable {V : Type u} [SetTheory V] {M : Name → List Nat → V} {φ : LevelParam → Nat}
   {σ : Nat → V}
 
-/-- **Instantiating a spine of closed arguments at descending indices** (outermost first) reads
-under the arguments' values pushed. -/
-theorem eval_instSeq : ∀ (ws : List Expr), (∀ w ∈ ws, w.looseBVarsBounded 0 = true) →
-    ∀ (e : Expr) (ρ : BVarIdx → V),
-      eval M φ σ ρ (Expr.instSeq ws (ws.length - 1) e) =
-        eval M φ σ (pushList (ws.map (eval M φ σ ρ)) ρ) e
-  | [], _, _, _ => rfl
-  | w :: ws, h, e, ρ => by
-    have hw : w.looseBVarsBounded 0 = true := h w (List.mem_cons_self ..)
-    rw [show (w :: ws).length - 1 = ws.length by simp, Expr.instSeq,
-      eval_instSeq ws (fun a ha => h a (List.mem_cons_of_mem _ ha)) _ ρ,
-      eval_instantiate1 hw e ws.length, eval_closed hw _ ρ]
-    have := pushList_instE (eval M φ σ ρ w) (ws.map (eval M φ σ ρ)) 0 ρ
-    rw [instE_zero, Nat.zero_add, List.length_map] at this
-    rw [← this]
-    rfl
-
 /-- **The `l`-th domain of a telescope opened at levels `d, d + 1, …`** (`openPisAtFvars`'s
 annotations; junk past the binders). -/
 def openDomE : Expr → Nat → Nat → Expr

@@ -1,8 +1,6 @@
 module
 
 public import ConLeche.Model.Inductives.BlockAcc
-public import ConLeche.Semantics.EvalClose
-public import ConLeche.Verify.Inductives.GenWalkFacts
 
 public section
 
@@ -41,43 +39,7 @@ variable {V : Type w} [SetTheory V]
 
 /-! ## 1. The walked normal form, closed -/
 
-omit [SetTheory V] in
-/-- **A recursive field's walked normal form is a closed telescope** over hole-free domains,
-ending in the member hole `nP + t` applied to its hole-free indices. -/
-theorem walkRecShape_close {ctx : NestCtx} {hi : Nat} :
-    ∀ {dep t : Nat} {nb : Expr}, ConLeche.WalkRecShape ctx hi dep t nb →
-      ∃ (bs : List Expr) (w ty : Expr), nb = ConLeche.closeTelescope bs dep w ∧
-        w.getAppFn = .fvar (ctx.nP + t) ty ∧ ctx.nP + t < ctx.hiAt 0 ∧
-        w.getAppArgs.length = ctx.nIdxs.getD t 0 ∧
-        (∀ x ∈ w.getAppArgs, x.nestOcc ctx.names ctx.nP hi = false) ∧
-        ∀ b ∈ bs, b.nestOcc ctx.names ctx.nP hi = false
-  | _, _, _, .leaf (w := w) (ty := ty) hfn hhi hlen hfree =>
-    ⟨[], w, ty, rfl, hfn, hhi, hlen, hfree, fun _ hb => nomatch hb⟩
-  | dep, _, _, .pi (a := a) ha hb => by
-    obtain ⟨bs, w, ty, rfl, hfn, hhi, hlen, hfree, hbs⟩ := walkRecShape_close hb
-    refine ⟨a :: bs, w, ty, rfl, hfn, hhi, hlen, hfree, fun b hb' => ?_⟩
-    rcases List.mem_cons.mp hb' with rfl | hb'
-    · exact ha
-    · exact hbs b hb'
-
 /-! ## 2. Its value -/
-
-/-- **The value of a recursive field's walked normal form**: where the closing is scoped
-(`CloseOk`) and the hole lies below the telescope's levels, it is `piTele` of its opened domains
-of the hole's value applied to the indices' values. -/
-theorem eval_walkRec {M : Name → List Nat → V} {φ : Name → Nat} (σ : Nat → V)
-    {bs : List Expr} {dep h : Nat} {w ty : Expr}
-    (hok : CloseOk ConLeche.closeTelescope dep bs w) (hfn : w.getAppFn = .fvar h ty)
-    (hh : h < dep) :
-    eval M φ σ ρ₀ (ConLeche.closeTelescope bs dep w) =
-      piTele (openTele M φ ρ₀ σ dep bs) fun as =>
-        appList (σ h) (w.getAppArgs.map (eval M φ (setFs σ dep as) ρ₀)) := by
-  rw [eval_closeTelescope ρ₀ bs σ dep w hok]
-  refine congrArg (piTele _) (funext fun as => ?_)
-  have hw := Expr.mkAppN_getApp w
-  rw [hfn] at hw
-  conv => lhs; rw [← hw]
-  rw [eval_mkAppN, eval_fvar, setFs_lt as hh, appList, List.foldl_map]
 
 /-! ## 3. Field sets along a fit -/
 
@@ -135,41 +97,6 @@ levels): each value lies in its domain at the frame holding the earlier ones. -/
   | .forallE A B, d, σ, a :: pre =>
     a ∈ˢ evalF M φ A σ ∧ OpenFits M φ (B.instantiate1 (.fvar d A)) (d + 1) (setF σ d a) pre
   | _, _, _, _ :: _ => False
-
-/-- An output telescope at a nonempty output list is a `∀` at a field. -/
-theorem outTele_inv {M : Name → List Nat → V} {φ : Name → Nat} {ctx : NestCtx}
-    {prog : List ConLeche.NestHole} {ks : List ConLeche.NestFieldKind} {nds : List Expr}
-    {d : Nat} {P : (Nat → V) → Prop} {e : Expr}
-    (h : OutTele M φ ctx prog ks nds d P e) (hn : nds ≠ []) :
-    ∃ k ks' nd nds' A B, ks = k :: ks' ∧ nds = nd :: nds' ∧ e = .forallE A B ∧
-      OutOk M φ ctx prog d P k nd A ∧
-      OutTele M φ ctx prog ks' nds' (d + 1) (underDom P d (evalF M φ A))
-        (B.instantiate1 (.fvar d A)) := by
-  cases ks <;> cases nds <;> cases e <;> simp only [OutTele] at h
-  all_goals first
-    | exact absurd rfl hn
-    | exact h.elim
-    | exact ⟨_, _, _, _, _, _, rfl, rfl, rfl, h.1, h.2⟩
-
-/-- **The walked output of field `i` reads as the walked telescope's `i`-th opened domain** at
-every frame of `P` extended by a fit of the earlier domains (`OutTele`, field by field). -/
-theorem outTele_at {M : Name → List Nat → V} {φ : Name → Nat} {ctx : NestCtx}
-    {prog : List ConLeche.NestHole} :
-    ∀ (pre : List V) {ks : List ConLeche.NestFieldKind} {nds : List Expr} {d : Nat}
-      {P : (Nat → V) → Prop} {e : Expr} {σ : Nat → V},
-      OutTele M φ ctx prog ks nds d P e → P σ → OpenFits M φ e d σ pre →
-      (hi : pre.length < nds.length) →
-      evalF M φ (nds[pre.length]'hi) (setFs σ d pre) =
-        evalF M φ (openDomE e d pre.length) (setFs σ d pre)
-  | [], _, nds, _, _, _, σ, hT, hP, _, hi => by
-    obtain ⟨k, ks', nd, nds', A, B, rfl, rfl, rfl, hok, -⟩ :=
-      outTele_inv hT (List.ne_nil_of_length_pos hi)
-    exact hok.2.2.2 σ hP
-  | a :: pre, _, nds, d, P, _, σ, hT, hP, hF, hi => by
-    obtain ⟨k, ks', nd, nds', A, B, rfl, rfl, rfl, -, hT'⟩ :=
-      outTele_inv hT (List.ne_nil_of_length_pos (Nat.lt_of_le_of_lt (Nat.zero_le _) hi))
-    have h := outTele_at pre hT' ⟨σ, a, rfl, hP, hF.1⟩ hF.2 (by simpa using hi)
-    simpa [setFs_cons, openDomE] using h
 
 /-! ## 6. A fit of the flat telescope opens the telescope -/
 

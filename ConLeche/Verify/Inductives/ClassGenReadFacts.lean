@@ -120,12 +120,6 @@ theorem fvarLeaves_mkAppN_head {i : Nat} {T : Expr} :
   | a :: as, f, h => fvarLeaves_mkAppN_head as (f := .app f a)
       (by simp only [Expr.fvarLeaves, List.mem_append]; exact Or.inl h)
 
-
-/-- The index of a variable (`0` off variables). -/
-@[expose] def fvIdx : Expr → Nat
-  | .fvar i _ => i
-  | _ => 0
-
 /-! ## Inference peeled along a telescope (from `StructFrameKit.lean`) -/
 
 section Infer
@@ -142,17 +136,6 @@ theorem whnf_sort_eq {env : Env} {d : Nat} {u : Level} {e' : Expr}
   rw [ConLeche.whnf_sort] at h
   exact (Except.ok.inj h).symm
 
-theorem ensureSortCore_sort_eq {env : Env} {d : Nat} {u v : Level}
-    (h : ensureSortCore mode false env d (.sort u) = .ok v) : v = u :=
-  Expr.sort.inj (whnf_sort_eq (ConLeche.ensureSortCore_inv h))
-
-theorem inferTypeCore_sort_inv {env : Env} {d : Nat} {u : Level} {t : Expr}
-    (h : inferTypeCore mode false env d (.sort u) = .ok t) :
-    t = .sort (.succ u) := by
-  rw [ConLeche.inferTypeCore_unfold] at h
-  simp only [ConLeche.inferBody, pure, Except.pure] at h
-  exact (Except.ok.inj h).symm
-
 /-- A run on an application spine carries a run on its head. -/
 theorem inferTypeCore_mkAppN_fn_inv {env : Env} {d : Nat} :
     ∀ (as : List Expr) {f t : Expr},
@@ -163,47 +146,6 @@ theorem inferTypeCore_mkAppN_fn_inv {env : Env} {d : Nat} :
     obtain ⟨tfa, hfa⟩ := inferTypeCore_mkAppN_fn_inv as (f := .app f a) h
     obtain ⟨tf, _, _, hf, -⟩ := ConLeche.inferTypeCore_app_inv' hfa
     exact ⟨tf, hf⟩
-
-/-- **A spine into a sort**: applying a head whose type is a
-Π-telescope of the spine's length ending in `Sort s` types at
-`Sort s` — the sort carries no bound variables, so the per-argument
-instantiations leave it alone. -/
-theorem inferTypeCore_mkAppN_sort {env : Env} {d : Nat} :
-    ∀ (as : List Expr) {f ty : Expr} {bs : List Expr}
-      {s : Level} {t : Expr},
-      inferTypeCore mode false env d f = .ok ty →
-      ty.stripPis as.length = some (bs, .sort s) →
-      inferTypeCore mode false env d (Expr.mkAppN f as) = .ok t →
-      t = .sort s
-  | [], f, ty, bs, s, t, hf, hst, h => by
-    obtain rfl : ty = t := Except.ok.inj (hf.symm.trans h)
-    simp only [List.length_nil, Expr.stripPis, Option.some.injEq,
-      Prod.mk.injEq] at hst
-    exact hst.2
-  | a :: as, f, ty, bs, s, t, hf, hst, h => by
-    obtain ⟨dom, body, rfl⟩ :
-        ∃ dom body, ty = .forallE dom body := by
-      cases ty <;> first
-        | exact ⟨_, _, rfl⟩
-        | simp [Expr.stripPis] at hst
-    obtain ⟨tfa, hfa⟩ := inferTypeCore_mkAppN_fn_inv as (f := .app f a) h
-    obtain ⟨tf, ty', body', hf', hw, rfl, -⟩ :=
-      ConLeche.inferTypeCore_app_inv' hfa
-    obtain rfl : tf = .forallE dom body :=
-      Except.ok.inj (hf'.symm.trans hf)
-    obtain ⟨rfl, rfl⟩ := Expr.forallE.inj (ConLeche.whnf_forallE_eq hw)
-    simp only [List.length_cons, Expr.stripPis, Option.map_eq_some_iff] at hst
-    obtain ⟨⟨bs', body₀⟩, hst', heq⟩ := hst
-    simp only [Prod.mk.injEq] at heq
-    obtain ⟨-, rfl⟩ := heq
-    have hsome := Expr.stripPis_instantiate1_isSome (v := a) as.length
-      (e := body') 0 (by rw [hst']; rfl)
-    obtain ⟨⟨bs'', body''⟩, hst''⟩ := Option.isSome_iff_exists.mp hsome
-    obtain ⟨hb, -⟩ := Expr.stripPis_instantiate1_eq (v := a) as.length 0
-      hst' hst''
-    rw [Expr.instantiate1_sort] at hb
-    subst hb
-    exact inferTypeCore_mkAppN_sort as hfa hst'' h
 
 /-- **An application spine inferred to a sort applies a head whose type
 ends in a sort after `m` binders to exactly `m` arguments.** -/

@@ -259,44 +259,6 @@ theorem tele_nestTele {M : Name → List Nat → V} {φ : Name → Nat} {ctx : N
     NestTele M φ env ctx prog ts ks nds (base + j) P cur :=
   tele_nestTeleS_aux hred h rfl hhi hfr hP
 
-/-- **A container field of a walked telescope, read at a fit of the earlier domains**. -/
-theorem nestTele_at {M : Name → List Nat → V} {φ : Name → Nat} {env : Env} {ctx : NestCtx}
-    {prog : List NestHole} {T : List PosTree} :
-    ∀ (pre : List V) {ks : List NestFieldKind} {nds : List Expr} {d : Nat}
-      {P : (Nat → V) → Prop} {e : Expr} {σ : Nat → V},
-      NestTele M φ env ctx prog T ks nds d P e → P σ → OpenFits M φ e d σ pre →
-      ∀ (b : Bool) (hi' : pre.length < nds.length), ks[pre.length]? = some (.nested b) →
-        NestRead M φ env ctx prog (d + pre.length) (fun τ => τ = setFs σ d pre) T
-          (nds[pre.length]'hi') (openDomE e d pre.length)
-  | [], ks, nds, d, P, e, σ, hT, hP, _, b, hi', hk => by
-    match ks, nds, e, hT with
-    | k :: ks', nd :: nds', .forallE A B, ⟨hr, _⟩ =>
-      have hk' : k = .nested b := by simpa using hk
-      obtain ⟨bs, w, n, us, nPc, nI, L, cty, grp, anc, kids, h1, h2, h3, h4, h5, h6, h7, h8, h9,
-        h10, h11, h12, h13, h14, hv⟩ := hr b hk'
-      exact ⟨bs, w, n, us, nPc, nI, L, cty, grp, anc, kids, h1, h2, h3, h4, h5, h6, h7, h8, h9,
-        h10, h11, h12, h13, h14, fun τ hτ => (by rw [hτ]; exact hv _ hP)⟩
-  | a :: pre, ks, nds, d, P, e, σ, hT, hP, hF, b, hi', hk => by
-    match ks, nds, e, hT, hF with
-    | k :: ks', nd :: nds', .forallE A B, ⟨_, hT'⟩, hF =>
-      have h := nestTele_at pre hT' ⟨σ, a, rfl, hP, hF.1⟩ hF.2 b (by simpa using hi')
-        (by simpa using hk)
-      simp only [List.length_cons, openDomE, List.getElem_cons_succ]
-      rw [show d + (pre.length + 1) = d + 1 + pre.length by omega, setFs_cons]
-      exact h
-
-/-- `nestTele_at` at a field index `i` named apart. -/
-theorem nestTele_at' {M : Name → List Nat → V} {φ : Name → Nat} {env : Env} {ctx : NestCtx}
-    {prog : List NestHole} {T : List PosTree} {pre : List V} {ks : List NestFieldKind}
-    {nds : List Expr} {d : Nat} {P : (Nat → V) → Prop} {e : Expr} {σ : Nat → V}
-    (hT : NestTele M φ env ctx prog T ks nds d P e) (hP : P σ) (hF : OpenFits M φ e d σ pre)
-    {i : Nat} (hl : pre.length = i) (b : Bool) (hi' : i < nds.length)
-    (hk : ks[i]? = some (.nested b)) :
-    NestRead M φ env ctx prog (d + i) (fun τ => τ = setFs σ d pre) T (nds[i]'hi')
-      (openDomE e d i) := by
-  subst hl
-  exact nestTele_at pre hT hP hF b hi' hk
-
 /-- **A container field of a walked telescope, its reading at one frame set**: field `i`'s
 reading holds at a set of frames holding every frame of `P` extended by a fit of the earlier
 domains (the syntax once, the semantics at every such frame). -/

@@ -1,8 +1,6 @@
 module
 
 public import ConLeche.Model.Env.EnvModel
-public import ConLeche.Model.Env.LfpAcc
-public import ConLeche.Semantics.Inductives.TeleAccF
 import ConLeche.Semantics.EvalKit
 
 public section
@@ -108,32 +106,6 @@ theorem contLeaf {env : Env} (m : EnvModel V env) {D : LfpDatum V} (hD : D ∈ m
 namespace LfpDatum
 
 variable {D : LfpDatum V}
-
-/-- **A member hole of a smaller tuple holds an admissible item only where the larger one does**
-(the holes grow with the tuple): at a fitting index list the item is the tuple's occurrence, which
-the larger tuple holds; off a fit the hole does not read the tuple (`holds_of_nofit`). -/
-theorem holdsS_grow (hkN : D.k ≤ D.N) {ψ : Name → Nat} {ps : List V} {X X' : Nat → V}
-    (hX : InTupleSpace (D.w ψ) D.N (D.idx ψ ps) X)
-    (hX' : InTupleSpace (D.w ψ) D.N (D.idx ψ ps) X') (hle : TupleLe D.N (D.idx ψ ps) X X')
-    {o : Occ V} (hQ : AdmS D.MemberQ o) (hH : HoldsS (D.holes ψ ps X) o) :
-    HoldsS (D.holes ψ ps X') o := by
-  by_cases hfit : FitsS (D.ids o.1 ψ ps) o.2.1
-  · have hin := inTup_occOf hkN hQ hfit hH
-    exact holds_of_inTup hQ hfit ⟨hin.1, hin.2.1, hle _ hin.1 _ hin.2.1 _ hin.2.2⟩
-  · exact holds_of_nofit hX hX' hkN hQ hfit hH
-
-/-- **The same at a constructor's frame**: a member hole level of the frame of a smaller tuple's
-holes holds an admissible item only where the larger tuple's frame does. -/
-theorem holdsF_grow (hkN : D.k ≤ D.N) {ψ : Name → Nat} {ps : List V} {X X' : Nat → V}
-    (hX : InTupleSpace (D.w ψ) D.N (D.idx ψ ps) X)
-    (hX' : InTupleSpace (D.w ψ) D.N (D.idx ψ ps) X') (hle : TupleLe D.N (D.idx ψ ps) X X')
-    {pre pre' : List V} {o : Occ V} (h1 : D.nP ≤ o.1) (h2 : o.1 < D.nP + D.k)
-    (hn : o.2.1.length = D.nIdx (o.1 - D.nP))
-    (hH : HoldsF (blockFrame D.nP D.k ps (D.holes ψ ps X) pre) o) :
-    HoldsF (blockFrame D.nP D.k ps (D.holes ψ ps X') pre') o := by
-  unfold HoldsF at hH ⊢
-  rw [blockFrame_hole h1 h2] at hH ⊢
-  exact holdsS_grow hkN hX hX' hle (o := (o.1 - D.nP, o.2)) ⟨by omega, hn⟩ hH
 
 end LfpDatum
 

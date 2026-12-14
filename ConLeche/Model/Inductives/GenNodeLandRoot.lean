@@ -3,8 +3,10 @@ module
 public import ConLeche.Model.Inductives.GenWalkBlkRun
 import ConLeche.Model.Inductives.GenSplitRun
 import ConLeche.Model.Inductives.GenDeclRun
-import ConLeche.Model.Inductives.GenRunRowsMF
 import ConLeche.Model.Inductives.TargetNodeOwn
+import ConLeche.Model.Inductives.GenCallCrestRun
+import ConLeche.Model.Inductives.GenIndRun
+public import ConLeche.Model.Inductives.GenRunRowsMF
 
 public section
 
@@ -237,8 +239,7 @@ there at the callee's index tuple. -/
                 (nlKey mC ns ψ b' (rootVal ctx DB ψ (xs.take g.nP) Y (nlVal mC ctx ns ψ xs b')))
                 c'
               = (nlDb mC DB ns b').idx (nlψ envC ns ψ b') (nlFr mC ctx g.nP ns ψ xs b') c') ∧
-          q.x bs ∈ˢ app ((lfpSClause (nlDb mC DB ns b') (nlψ envC ns ψ b')
-              ((nlDb mC DB ns b').idx (nlψ envC ns ψ b') (nlFr mC ctx g.nP ns ψ xs b'))).carrier
+          q.x bs ∈ˢ app ((nlDb mC DB ns b').carrier (nlψ envC ns ψ b')
               (nlKey mC ns ψ b' (rootVal ctx DB ψ (xs.take g.nP) Y (nlVal mC ctx ns ψ xs b')))
               ((genCls mC.M ψ g rd DB Dc mc cvc).m q.t))
             ((genCls mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs))

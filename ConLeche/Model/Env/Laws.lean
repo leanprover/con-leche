@@ -2,7 +2,6 @@ module
 
 public import ConLeche.Semantics.EvalKit
 public import ConLeche.Semantics.DivModEval
-import ConLeche.Verify.ProjTele
 public import ConLeche.Verify.EnvGuards
 public import ConLeche.Kernel.Install
 public import ConLeche.Verify.ByteOpFrag

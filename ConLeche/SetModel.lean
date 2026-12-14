@@ -8,14 +8,10 @@ public import ConLeche.SetModel.UnionRec
 public import ConLeche.SetModel.GraphRec
 public import ConLeche.SetTheory.Derive.LfpTuple
 public import ConLeche.SetModel.TaggedSum
-public import ConLeche.SetModel.HoleClose
-public import ConLeche.SetModel.NestRec
-public import ConLeche.SetModel.NestRecCls
 public import ConLeche.SetModel.Access
 public import ConLeche.SetModel.PiTele
 public import ConLeche.SetModel.PiTeleSort
 public import ConLeche.SetModel.Truth
-public import ConLeche.SetModel.RecTele
 
 @[expose] public section
 
@@ -35,22 +31,7 @@ Set constructions over an abstract `SetTheory V` that mention neither
   `ConLeche.SetTheory.Tower`);
 * `UnionRec` — the disjoint union of a block's values (`unionSet`,
   `tagged`), the index set of the recursor's graph;
-* `GraphRec` — the recursor family's GRAPH as a least fixed point,
-  functional by the majors' induction alone (`GraphRecKit.exu`): one
-  mechanism at every sort;
-* `HoleClose` — closing the holes: the least tuple below
-  a bound on a group of its components (the container case of
-  "positivity ⇒ monotone"), operators compared through their fibre laws;
-* `NestRec` — the nested recursor's graph kit: majors over several classes (the members and the
-  container instantiations, each the lfp of its own operator at its own
-  frame), `ind` by the strengthened predicate ("in the TRUE class ∧ the
-  property") with no container parameter-monotonicity and no Bekić,
-  `exu` under `huniq` in both regimes;
-* `NestRecCls` — the kit's induction, decoded (`NestNodeInd`,
-  `NestKit.toNodeInd`), transported to the
-  RECURSOR's classes: a class visited at one or several
-  nodes, and the graph kit's `ind` over the recursors' tagged majors
-  follows (`NestNodeInd.ind_recNodesOn`);
+* `GraphRec` — the recursor family's graph (`GraphRecKit.Eval`);
 * `Access` — the closure witness (W) from ACCESSIBILITY:
   `closed_of_acc` (a uniformly
   bounded, accessible operator mapping the tuple space into itself has a

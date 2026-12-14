@@ -3,7 +3,6 @@ module
 public import ConLeche.Verify.EnvWF
 import ConLeche.Kernel.Inductives.BlockTail
 public import ConLeche.Verify.Inductives.RecCheckRun
-public import ConLeche.Verify.Inductives.BlockRecRun
 import ConLeche.Verify.ExceptBind
 import ConLeche.Verify.Inductives.DirectInv
 import ConLeche.Verify.CheckerF
@@ -464,18 +463,6 @@ theorem classConstOk_litShapeAt {env : Env} {cv : ConstantVal}
   rw [ite_eq_right (by simpa using hs)] at h
   close_throw h
 
-/-- **A `classConstOk` run's facts** (`ConstChecked`): the guards and the
-inference are the run's; the stored type is the checked one. -/
-theorem classConstOk_checked {env : Env} {cv : ConstantVal}
-    (h : classConstOk (pureOps mode) (mkFEnv env) cv = .ok ()) :
-    ConstChecked mode env cv cv := by
-  obtain ⟨hfr, hnd, hlb, hfv, hlp, hcr, stype, u, hinf, hsort⟩ :=
-    classConstOk_inv h
-  exact {
-    name := rfl, lps := rfl, fresh := hfr,
-    nodup := hnd, bounded := hlb, noFvar := hfv, lpsDef := hlp, resolves := hcr,
-    sorted := ⟨stype, u, hinf, hsort⟩ }
-
 /-- **One recursor's generated type, as `classRecTyOk` ran**: the record's
 member, rule prefix and major index are the generated ones; the STORED
 constant `cvG` is the record's name and level parameters over the
@@ -491,12 +478,6 @@ structure ClassRecTyRun (mode : CheckMode) (fe : FEnv) (g : ClassGen) (k : Nat)
   hgty : classGenRecTy g c = some gty
   hcvG : cvG = { rc.cvR with type := gty }
   hcv : classConstOk (pureOps mode) fe cvG = .ok ()
-
-/-- The stored constant's type is the generated one. -/
-theorem ClassRecTyRun.type_eq {fe : FEnv} {g : ClassGen} {k : Nat} {rc : RecShape} {c : Nat}
-    {cvG : ConstantVal} (T : ClassRecTyRun mode fe g k rc c cvG) : cvG.type = T.gty := by
-  have := congrArg ConstantVal.type T.hcvG
-  simpa using this
 
 /-- **`classRecTyOk`, inverted.** -/
 theorem classRecTyOk_run {fe : FEnv} {g : ClassGen} {k : Nat} {rc : RecShape}
@@ -1049,17 +1030,6 @@ theorem genRuleAt (R : GenRecRun mode fe₁ env₁ fe p nb pos block out)
         r.1
         (R.g.nP + R.g.slots.length + x.nF) gen rhs) :=
   genStageRuleAt R.toStage hr hctor hrhs
-
-/-- **A generated rule binds the rule prefix and its constructor's fields** (the ι step's peel,
-`RuleWF`): the record's prefix is the generator's, a prefix of the major's telescope, and the
-rule's check stripped that many λs (`classRuleCheck`). -/
-theorem genRuleBinds (R : GenRecRun mode fe₁ env₁ fe p nb pos block out)
-    {j : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}
-    (hr : (tgtRs out)[j]? = some r) {i : Nat} {ctor : ConstantVal × Nat}
-    (hctor : r.2.2.2[i]? = some ctor) {rhs : Expr} (hrhs : r.2.1[i]? = some rhs) :
-    p.rulePrefixAt j ≤ p.majorIdxAt j ∧
-      (rhs.stripLams (p.rulePrefixAt j + ctor.2)).isSome = true :=
-  genStageRuleBinds R.toStage hr hctor hrhs
 
 end Run
 

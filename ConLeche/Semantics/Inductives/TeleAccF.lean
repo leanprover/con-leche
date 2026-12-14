@@ -170,25 +170,4 @@ theorem invOnF_tagr {nP k : Nat} {ord : Nat → Bool} {l : Nat} {a : (Nat → V)
     simp only [e1, e2, ↓reduceIte]
     exact hag.2 _ (by omega) h3
 
-/-- **The frames two fitting field lists reach are related under the fields**: the lifted
-relation, under `n` fields of the flat telescope read at the frames. -/
-theorem underTeleF_fit {nP k : Nat} {ps : List V} {Dom : Nat → (Nat → V) → V}
-    {R : FrameRel V} :
-    ∀ (l n : Nat) (pre fs : List V) (hs hs' : List V), pre.length = l →
-      R (blockFrame nP k ps hs pre) (blockFrame nP k ps hs' pre) →
-      FitsS (teleOfDom (fun l pre hs => Dom l (blockFrame nP k ps hs pre)) hs l n pre) fs →
-      FitsS (teleOfDom (fun l pre hs => Dom l (blockFrame nP k ps hs pre)) hs' l n pre) fs →
-      underTeleF Dom (nP + k) l n R (blockFrame nP k ps hs (pre ++ fs))
-        (blockFrame nP k ps hs' (pre ++ fs))
-  | _, 0, pre, [], _, _, _, hR, _, _ => by simpa [underTeleF] using hR
-  | _, 0, _, _ :: _, _, _, _, _, h, _ => h.elim
-  | _, _ + 1, _, [], _, _, _, _, h, _ => h.elim
-  | l, n + 1, pre, a :: fs, hs, hs', hl, hR, ⟨ha, hf⟩, ⟨ha', hf'⟩ => by
-    have hR' : R.underBoth (nP + k + l) (Dom l) (blockFrame nP k ps hs (pre ++ [a]))
-        (blockFrame nP k ps hs' (pre ++ [a])) := by
-      refine ⟨a, _, _, ?_, ?_, hR, ha, ha'⟩ <;> rw [← blockFrame_snoc, hl]
-    have := underTeleF_fit (R := R.underBoth (nP + k + l) (Dom l)) (l + 1) n (pre ++ [a]) fs
-      hs hs' (by simp [hl]) hR' hf hf'
-    simpa [underTeleF] using this
-
 end ConLeche.Sem

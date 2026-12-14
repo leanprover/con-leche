@@ -235,13 +235,6 @@ variable {env env₁ : Env} {block : List ConstantInfo} {p p₁ : BlockShape} {i
   {nfs : List (List Expr)} {pos : ConLeche.NestState} {nb : Bool}
   {out : List (ConstantVal × TargetMajor × List Expr)}
 
-/-- **The coverage at every class data and prefix** (`NodeListCover` does not read them). -/
-theorem genNodeListCover {envC : Env} {ctx : NestCtx} {p : BlockShape} {formerTys : List Expr}
-    {C : TgtCls V} {Mj : Nat → TargetMajor} {ns : List PosTree} {K : Nat}
-    (h : ∀ c, c < K → (Mj c).member = none → ∃ t ∈ ns, NodeMajor envC p formerTys ctx (Mj c) t)
-    (xs : List V) : NodeListCover envC ctx p formerTys C Mj ns xs K :=
-  nodeListCoverS_of_reached h
-
 end List
 
 /-! ## The frame tie, up to the read-back key's fit -/

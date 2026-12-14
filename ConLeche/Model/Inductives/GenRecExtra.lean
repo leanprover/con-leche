@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Model.Inductives.GenRecRules
+public import ConLeche.Model.Inductives.GenRecLaw
 
 public section
 
@@ -19,7 +19,6 @@ constructor's types; here every clause is about the CLASS the major lies in, rea
   the index tuple, the class live, the indices fitting (the family's `Split` + `split_of_former`);
 * `genExtra_S` — (S): a class of nonzero width has no point in its carrier (`carrier_case`,
   `injNePt`);
-* `genIotaS_of_rows` — the fired ι law (`GenIota`) from the rule's rows (`GenRuleRows`);
 * `genExtra_K` — the K law from the fired ι law at a witness spine (`GenKWit`, the old
   `RecRuleKWit`);
 * `genRecRuleExtra` — `RecRuleExtra` from the family, the ι law, the constructor's arity
@@ -130,29 +129,9 @@ holding. -/
       ParamsAgree M φ cv us rl usj xs ys cnP mI rP ∧
       ctorApp M φ rl usj ys = a
 
-/-- **The fired ι law** (`RecRuleLaw`'s third conjunct), as `genRuleIota_of` gives it. -/
-@[expose] def GenIota (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) (n : Name)
-    (cv : ConstantVal) (mI rP : Nat) (rl : RecRule) : Prop :=
-  RuleSpine env M φ cv mI rP rl fun us usj xs ys cnP =>
-    ParamsAgree M φ cv us rl usj xs ys cnP mI rP →
-    appList (M n (lv φ us)) (xs ++ [ctorApp M φ rl usj ys]) =
-        appList (evalS M φ ((RecRule.rhs rl).instantiateLevelParams cv.levelParams us))
-          (xs.take rP ++ ys.drop cnP) ∧
-      SpineOk (evalS M φ ((RecRule.rhs rl).instantiateLevelParams cv.levelParams us))
-        (xs.take rP ++ ys.drop cnP)
-
-/-- **The fired ι law from the rule's rows** (`genRuleIota_of`). -/
-theorem genIotaS_of_rows {env : Env} {M : Name → List Nat → V} {φ : Name → Nat} {n : Name}
-    {cv : ConstantVal} {mI rP : Nat} {rl : RecRule} {hS : ∀ ψ, (Gm ψ).Split} {c : Nat}
-    (hc : c < K) (hrP : rP ≤ mI) (h : GenRuleRows env M Mc φ n cv mI rP rl Gm hS c) :
-    GenIota env M φ n cv mI rP rl := by
-  intro us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp hpin hfit hfitj
-  exact genRuleIota_of hc hrP h us hus cvj cnP cnF iT hfj usj xs ys
-    hxl hyl husj hsub hsp hpin hfit hfitj
-
 /-- **The K law** from the fired ι law at the witness spine. -/
 theorem genExtra_K {env : Env} {M : Name → List Nat → V} {φ : Name → Nat} {n : Name}
-    {cv : ConstantVal} {mI rP : Nat} {rl : RecRule} (hι : GenIota env M φ n cv mI rP rl)
+    {cv : ConstantVal} {mI rP : Nat} {rl : RecRule} (hι : GenIotaLaw env M φ n cv mI rP rl)
     (hw : GenKWit env M φ cv mI rP rl) (us : List Level)
     (hus : us.length = cv.levelParams.length) :
     ∀ (xs : List V) (a : V), xs.length = mI →
@@ -271,7 +250,7 @@ the constructor's arity at the class's datum (`genExtra_arity`), (S) from the fa
 a class of nonzero width (`genExtra_S`), and the class rows (T), (P), (U). -/
 theorem genRecRuleExtra (hS : ∀ ψ, (Gm ψ).Split) {env : Env} {φ : Name → Nat} {n : Name}
     {cv : ConstantVal} {mI rP c : Nat} {isK : Bool} {rl : RecRule} (hc : c < K)
-    (hsp : GenSpine M' Gm φ cv mI rP c) (hι : GenIota env M' φ n cv mI rP rl)
+    (hsp : GenSpine M' Gm φ cv mI rP c) (hι : GenIotaLaw env M' φ n cv mI rP rl)
     (hK : isK = true → RecRule.nfields rl = 0 ∧ GenKWit env M' φ cv mI rP rl)
     (hid : GenCtorId env Gm rl c) (hnz : GenNZ env M' Gm φ cv mI rP rl c)
     (hT : GenExtraT env M' φ cv mI rP rl) (hP : GenExtraP env M' φ cv mI rP rl)

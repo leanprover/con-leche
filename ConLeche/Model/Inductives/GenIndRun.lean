@@ -1,8 +1,6 @@
 module
 
 public import ConLeche.Model.Inductives.GenDeclRun
-public import ConLeche.Model.Inductives.GenCallCrestRun
-import ConLeche.Model.Inductives.GenClassNodes
 import ConLeche.Model.Inductives.GenRuleDec
 import ConLeche.Verify.Inductives.GenRunFacts
 import ConLeche.Verify.Inductives.GenRecCons
@@ -20,12 +18,6 @@ public section
   does its level instantiation; the parameters `ds` are the canonical parameters at a member
   class (free variables) and arguments of the stored recursor type's major domain at an outside
   one (`classConstOk`, `RNF.closeTelescope`, `RNF.mkAppN`); `RNF.instPisWith` closes.
-* `genRun_ind` — the class induction `GenClassInd` (`GenStageInputs.pres`' consumer) at
-  every block: at a block whose classes are all members by `genClsS_classInd_walk` (the
-  positivity walk's reading of the declared fields, `GenWalkDomBlk`), at a block with an outside
-  class by `genClassIndS_of_list`/`genNodeListS_of_calls` (the node lists,
-  `GenNodeListBlk`, which carries the walk's fields' landing `GenNodeFieldLand`; the
-  generated calls land by `genNodeCallsS_of_fields`).
 -/
 
 namespace ConLeche.Model
@@ -168,82 +160,4 @@ theorem genRun_nF_member
   obtain ⟨-, -, hnF', -⟩ : cv = ctor.1 ∧ DB.nP = nP' ∧ DB.nF t j = ctor.2 ∧ iT = iT' := by
     injection hf' with h; injection h with h1 h2 h3 h4; exact ⟨h1, h2, h3, h4⟩
   rw [hmt, hnF, hnF']
-
-/-! ## 4. The block-install premises of the class induction -/
-
-/-- **The positivity walk reads the declared fields as the clause's field domains** at a block
-whose classes are all members (the block install: the walk's soundness at the datum entry, the
-walked normal form `x.tyN` of each declared field against the canonical crest; `GenWalkDom` at
-every level assignment and every fitting prefix). -/
-@[expose] def GenWalkDomBlk (mC : EnvModel V envC) (g : ClassGen) (rd : ClassRead) (K : Nat)
-    (DB : LfpDatum V) (Dc : Nat → LfpDatum V) (mc : Nat → Nat) (cvc : Nat → ConstantVal) :
-    Prop :=
-  (∀ c, c < K → (g.cls.getD (genClsOf rd c) default).member.isSome = true) →
-  ∀ (ψ : Name → Nat) (xs : List V), FitsS (openTele mC.M ψ ρ₀ σ₀ 0 g.pre) xs →
-    GenWalkDom (genCls mC.M ψ g rd DB Dc mc cvc) K DB ψ (fun xs => xs.take g.nP) g rd
-      (genIhd mC.M ψ g rd) xs
-
-/-- **The positivity walk's node lists** at a block with an outside class (the block install:
-`checkBlockPositivity_derivM`'s derivation, `BlockPosRun`): at every level assignment and
-fitting prefix, a positivity context, the block shape and formers the class match reads, and a
-node list with its node facts, the frame tie, the coverage of the live outside classes
-(`nodeListFactsS_of`, `nodeFrameTieS_of`, `nodeListCoverS_of_reached` reduce these to the walk's
-records), an owner map `own` (one designated owner per hole: the node list's parent pointers),
-the derived nodes' monotonicity below their true valuations at the holes' arities and at the
-valuations placing their keys (`NodeMonoTy`: the accessibility of the nodes' frame derivations),
-the true valuation placing the live derived nodes' keys and the landing of the walk's fields at the
-admissible frames of `own` (`GenNodeFieldLand`: the walk's soundness at its recorded normal
-forms). -/
-@[expose] def GenNodeListBlk (mC : EnvModel V envC) (g : ClassGen) (rd : ClassRead) (K : Nat)
-    (DB : LfpDatum V) (Dc : Nat → LfpDatum V) (mc : Nat → Nat) (cvc : Nat → ConstantVal) :
-    Prop :=
-  ∀ (ψ : Name → Nat) (xs : List V), FitsS (openTele mC.M ψ ρ₀ σ₀ 0 g.pre) xs →
-    ∃ (ctx : ConLeche.NestCtx) (p : BlockShape) (formerTys : List Expr)
-      (ns : List ConLeche.PosTree) (own : Nat → Nat → Nat × Nat),
-      NodeListFacts mC ctx ns ∧
-      NodeFrameTie envC mC ctx p formerTys (genCls mC.M ψ g rd DB Dc mc cvc)
-        (fun c => g.cls.getD (genClsOf rd c) default) ns ψ xs K ∧
-      NodeListCover envC ctx p formerTys (genCls mC.M ψ g rd DB Dc mc cvc)
-        (fun c => g.cls.getD (genClsOf rd c) default) ns xs K ∧
-      (∀ b, 0 < b → b < ns.length + 1 → nlLive mC ctx DB g.nP ns ψ xs b →
-        NodeMonoTy mC ctx DB g.nP ns ψ xs b) ∧
-      (∀ b, 0 < b → b < ns.length + 1 → nlLive mC ctx DB g.nP ns ψ xs b →
-        NodeKeyPlaced mC.M ψ (ns.getD (b - 1) default) (nlVal mC ctx ns ψ xs b)) ∧
-      GenNodeFieldLand mC g rd K DB Dc mc cvc ctx p formerTys ns own ψ xs
-
-/-! ## 5. The class induction at a run -/
-
-/-- **THE CLASS INDUCTION AT A RUN** (`GenClassInd`, the `pres` field's consumer): at a block
-whose classes are all members from the walk's field reading (`genClsS_classInd_walk`), at a
-block with an outside class from the walk's node lists and their calls' landing
-(`genClassIndS_of_list`). -/
-theorem genRun_ind
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
-    (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
-    {cvc : Nat → ConstantVal}
-    (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
-    (hg : ConLeche.ClassGenScoped R.g) (L : GenBlockLink mC R.g R.rd out.length DB)
-    (O : GenOutLink mC R.g R.rd out.length DB Dc mc cvc)
-    (hM : GenMemCtors envC R.g R.rd out.length DB) (hmaj : GenMajNames R.g)
-    {ex : List Name} (hcov : LfpCover mC ex)
-    (hsel : ∀ c, c < out.length → (R.g.cls.getD (genClsOf R.rd c) default).member = none →
-      Dc c = lfpSel mC DB (R.g.cls.getD (genClsOf R.rd c) default).ind)
-    (hW : GenWalkDomBlk mC R.g R.rd out.length DB Dc mc cvc)
-    (hN : GenNodeListBlk mC R.g R.rd out.length DB Dc mc cvc) :
-    GenClassInd mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC := by
-  have hnd := genCtorNamesS_of R hmaj
-  by_cases hall : ∀ c, c < out.length →
-      (R.g.cls.getD (genClsOf R.rd c) default).member.isSome = true
-  · intro ψ xs hxs
-    exact genClsS_classInd_walk (hC ψ) hall
-      (fun c hc j hj => genRuleRunS_of_run R hnd hc (genRun_nCtS R mC hM O ψ c hc j hj)
-        (genRun_idxLen R mC.wf hg hnd c hc j (genRun_nCtS R mC hM O ψ c hc j hj)))
-      (fun c hc j hj => genRun_nF_member R mC L hM O ψ hc (hall c hc) hj)
-      hxs.length_eq (hW hall ψ xs hxs)
-  · refine genClassIndS_of_list hcov L.hD (fun c hc hm => (O c hc hm).1) hsel
-      (genNodeListS_of_calls L.hD fun ψ xs hxs => ?_)
-    obtain ⟨ctx, p, formerTys, ns, own, hF, hfrT, hcover, hmono, htv, hland⟩ := hN ψ xs hxs
-    exact ⟨ctx, p, formerTys, ns, own, hF, hmono, htv, genNodeCallsS_of_fields hland, hfrT,
-      hcover⟩
-
 end ConLeche.Model

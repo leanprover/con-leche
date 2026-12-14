@@ -9,6 +9,7 @@ import ConLeche.Model.Inductives.NodeMonoRun
 import ConLeche.Model.Inductives.BlockOff
 import ConLeche.Model.Inductives.ContCover
 import ConLeche.Verify.Inductives.HoleImg
+import ConLeche.Model.Inductives.GenCallCrestRun
 
 public section
 
@@ -186,8 +187,8 @@ theorem genWalkDomOutS_of {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool
       rfl
     have h0 : (default : ConLeche.MemberShape).ctors = [] := rfl
     rw [this, h0] at hj; exact absurd hj (Nat.not_lt_zero _)
-  have hRR := rootReads_of_run m hoff m₁ hag₁ hoff₁ isorts hInd hAt hCtors hrun hnd₁ hout ψ _ hps
-    tc htck j hj
+  have hRR := (ctorReads_of_run m hoff m₁ hag₁ hoff₁ isorts hInd hAt hCtors hrun hnd₁ hout
+    ψ _ hps tc htck j hj).1
   obtain ⟨A, -, -, -, -, hstA, -, -, hE, hfr, -⟩ := rootCtor_facts hCtors hrun hnd₁ htck hj
   obtain ⟨-, hho, hallP, -⟩ := checkBlockPositivity_derivS hrun.wf hrun.run hrun.formerFvar
     hrun.ctorFvar hrun.ctorLps
@@ -517,22 +518,6 @@ theorem genWalkDomOutS_of {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool
   · rw [hB.hann, hb'u]; exact hplY
   · rw [← hψB, ← hkpB]; exact hfitY
   · rw [hmq']
-    have hcar : (lfpSClause (Dc (genRecIdx R.rd r.2.1))
-        (nlψ (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) ns ψ (i0 + 1))
-        ((Dc (genRecIdx R.rd r.2.1)).idx
-          (nlψ (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) ns ψ (i0 + 1))
-          (nlFr mC (rootCtx p₁ env₁) R.g.nP ns ψ xs (i0 + 1)))).carrier
-          (nlKey mC ns ψ (i0 + 1)
-            (rootVal (rootCtx p₁ env₁) (BlockData.ofRun m.M p₁ isorts).toLfp ψ (xs.take R.g.nP) Y
-              (nlVal mC (rootCtx p₁ env₁) ns ψ xs (i0 + 1)))) (mc (genRecIdx R.rd r.2.1)) =
-        (Dc (genRecIdx R.rd r.2.1)).carrier
-          (nlψ (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) ns ψ (i0 + 1))
-          (nlKey mC ns ψ (i0 + 1)
-            (rootVal (rootCtx p₁ env₁) (BlockData.ofRun m.M p₁ isorts).toLfp ψ (xs.take R.g.nP) Y
-              (nlVal mC (rootCtx p₁ env₁) ns ψ xs (i0 + 1)))) (mc (genRecIdx R.rd r.2.1)) :=
-      ConLeche.SetTheory.lfpTuple_congr_Is (fun c' hc' => (hidxF c' hc').symm)
-        (by rw [hBlk.wid]; exact hmm)
-    rw [hcar]
     show _ ∈ˢ SetTheory.app _ (ptAt ((genCls mC.M ψ R.g R.rd (BlockData.ofRun m.M p₁ isorts).toLfp
       Dc mc cvc).u (genRecIdx R.rd r.2.1)) (mkTower (q.is bs₀)))
     rw [TgtCls.u, hDq, hmq', hψC, ← hkpB, ← hψB]

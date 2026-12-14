@@ -1,7 +1,6 @@
 module
 
 public import ConLeche.Model.Inductives.BlockCtors
-import ConLeche.Verify.Inductives.UniformOcc
 import ConLeche.Verify.InferLeaves
 import ConLeche.Verify.Leaves
 import ConLeche.Verify.Abstract
@@ -42,76 +41,6 @@ section Pars
 variable {env env₁ : Env} {p₀ p : BlockShape} {isRec : Bool}
   {sortsss : List (List (List Level))} {kinds : List (List (List NestFieldKind))}
   {nfs : List (List Expr)} {pos : ConLeche.NestState}
-
-omit [SetTheory V] in
-/-- **A constructor's parameter domains name no member** (the positivity stage's uniformity
-check, official's `check_uniform_ind_occs`). -/
-theorem ctorParDoms_memberFree (hrun : RootRun env₁ p kinds nfs pos) {c j : Nat} (hc : c < p.k)
-    (hj : j < (blkMem p c).ctors.length) :
-    ∃ lo hi, (blkCtor p c j).1.type.piDomsOcc p.memberNames lo hi p.nP = false := by
-  obtain ⟨_, fvsP, _, _, _, -, -, -, hU, -⟩ := ConLeche.checkBlockPositivity_inv hrun.run
-  have hu := ConLeche.nestUniform_inv hU _ (List.mem_of_getElem? (memberCtors_blk hc)) _
-    (List.mem_of_getElem? (blkCtor_getElem? hj))
-  simp only [ConLeche.nestUniformOk, Bool.and_eq_true, Bool.not_eq_true'] at hu
-  exact ⟨_, _, hu.1⟩
-
-/-- **A constructor's parameter telescope fits exactly where the block's does, at every model
-agreeing with the pre-block model** (`ofStored_lfpOk`'s `hpars` at the final model, and its
-converse; see the module docstring). -/
-theorem ctorPars_iff_at (m : EnvModel V env) (hoff : OffBase env m.M)
-    (m₁ : EnvModel V env₁) (hag₁ : AgreeOn env m.M m₁.M) (hoff₁ : OffBase env₁ m₁.M)
-    (isorts : List (List Level))
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p₀ isRec = .ok (env₁, p))
-    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms)
-    (hctors : ConLeche.BlockCtorsRun .verified env₁ env₁ p p.members sortsss)
-    (hrun : RootRun env₁ p kinds nfs pos) (hnd : p.memberNames.Nodup)
-    {M : Name → List Nat → V} (hM : AgreeOn env m.M M)
-    {c j : Nat} (hc : c < p.k) (hj : j < (blkMem p c).ctors.length) (ψ : Name → Nat)
-    (ps : List V) :
-    FitsS (teleS M ψ p.nP (blkCtor p c j).1.type) ps ↔
-      FitsS ((BlockData.ofRun m.M p isorts).params ψ) ps := by
-  have hk := m₁.laws.basis_pinned.natKinds
-  have hO : AgreeOff env₁ p.memberNames m₁.M M :=
-    (agreeOff_of_run hInd hAt hnd m.wf m₁.wf hk hag₁).symm.trans
-      (agreeOff_of_run hInd hAt hnd m.wf m₁.wf hk hM)
-  obtain ⟨hcc, -⟩ := ctorRun_at hctors hc hj
-  obtain ⟨-, -, -, -, -, -, -, hr, -⟩ := ConLeche.checkConstantVal_inv hcc
-  obtain ⟨lo, hi, hdom⟩ := ctorParDoms_memberFree hrun hc hj
-  show FitsS (evalTele M ψ σ₀ p.nP ρ₀ (blkCtor p c j).1.type) ps ↔ _
-  rw [← evalTele_congr_off_doms hO p.nP ρ₀ hr hdom]
-  exact ctorPars_iff_of_run m hoff m₁ hag₁ hoff₁ isorts hInd hAt hctors hc hj ψ ps
-
-/-- **A uniform block's stored constructors at the final model** (`ofStored_lfpOk`'s `hctor`
-for the run's datum, `ctorStored_of_run` with its `hpars` from `ctorPars_iff_at`). -/
-theorem ctorStored_at (m : EnvModel V env) (hoff : OffBase env m.M)
-    (m₁ : EnvModel V env₁) (hag₁ : AgreeOn env m.M m₁.M) (hoff₁ : OffBase env₁ m₁.M)
-    (isorts : List (List Level))
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p₀ isRec = .ok (env₁, p))
-    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms)
-    (hctors : ConLeche.BlockCtorsRun .verified env₁ env₁ p p.members sortsss)
-    (hrun : RootRun env₁ p kinds nfs pos) (hnd : p.memberNames.Nodup)
-    {envS : Env} {M : Name → List Nat → V} (hM : AgreeOn env m.M M)
-    (hfind : ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
-      envS.find? (blkCtor p c j).1.name =
-        some (.ctorInfo (blkCtor p c j).1 p.nP (blkCtor p c j).2 (blkMem p c).cvT.name)) :
-    ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length → ∃ cv iT ty,
-      envS.find? (blkCtor p c j).1.name = some (.ctorInfo cv p.nP (blkCtor p c j).2 iT) ∧
-      cv.type.hasFvar = false ∧ cv.levelParams = p.lps ∧
-      (∀ (ψ : Name → Nat) (ps : List V), FitsS (teleS m.M ψ p.nP (blkMem p 0).cvT.type) ps →
-        (cv.type.stripPis p.nP).isSome = true → FitsS (teleS M ψ p.nP cv.type) ps) ∧
-      ConLeche.nestCanonCrest p.memberNames (cv.levelParams.map .param) p.nP cv.type =
-        some (blkCrest p c j) ∧
-      (blkCrest p c j).nestOcc p.memberNames 0 0 = false ∧
-      ((blkCrest p c j).stripPis (blkCtor p c j).2).isSome = true ∧
-      piBody (blkCtor p c j).2 (blkCrest p c j) =
-        Expr.mkAppN (.fvar (p.nP + c) ty) (blkIdxArgs p c j) ∧
-      (blkCrest p c j).constsResolve env₁ = true ∧
-      (∀ a ∈ blkIdxArgs p c j, a.constsResolve env₁ = true) ∧
-      ∃ (bs es : List Expr), cv.type.stripPis (p.nP + (blkCtor p c j).2)
-        = some (bs, Expr.mkAppN (.const (p.memberNames.getD c .anonymous)
-            (cv.levelParams.map .param)) (ConLeche.structPsAt (blkCtor p c j).2 p.nP ++ es)) :=
-  ctorStored_of_run hctors hrun hnd hfind fun _ hc _ hj ψ ps hps =>
-    (ctorPars_iff_at m hoff m₁ hag₁ hoff₁ isorts hInd hAt hctors hrun hnd hM hc hj ψ ps).mpr hps
 
 end Pars
 

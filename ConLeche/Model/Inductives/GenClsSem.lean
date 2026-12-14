@@ -209,45 +209,8 @@ theorem decInv_of_declared (h : C.Ok M K) {c : Nat} (hc : c < K) {xs : List V}
   have hri := (h.cl c hc).resIdxFit _ _ hl.2 _ (h.lt_N hc) j hj fs hfs
   rw [hE fs hfs, eq_of_projS_tupOf h hc hl his hri hproj]
 
-/-- **The declared body at fitting fields is the carrier's fibre** at the declared result
-indices' tuple (the clause's `leaf`). -/
-theorem body_of_declared (h : C.Ok M K) {c : Nat} (hc : c < K) {xs : List V} (hl : C.Live xs c)
-    {j : Nat} (hj : j < C.nCt c) {E : List V → List V}
-    (hE : ∀ fs, FitsS ((C.D c).fields (C.ψ c) (C.m c) j (C.ps c xs)
-        ((C.D c).holes (C.ψ c) (C.ps c xs) ((C.D c).carrier (C.ψ c) (C.ps c xs)))) fs →
-      E fs = (C.D c).resIdx (C.ψ c) (C.m c) j (C.ps c xs)
-        ((C.D c).holes (C.ψ c) (C.ps c xs) ((C.D c).carrier (C.ψ c) (C.ps c xs))) fs)
-    {fs : List V}
-    (hfs : FitsS ((C.D c).fields (C.ψ c) (C.m c) j (C.ps c xs)
-        ((C.D c).holes (C.ψ c) (C.ps c xs) ((C.D c).carrier (C.ψ c) (C.ps c xs)))) fs) :
-    appList (M ((C.D c).member (C.m c)) ((C.D c).lps.map (C.ψ c)))
-        (C.ps c xs ++ (C.D c).resIdx (C.ψ c) (C.m c) j (C.ps c xs)
-          ((C.D c).holes (C.ψ c) (C.ps c xs) ((C.D c).carrier (C.ψ c) (C.ps c xs))) fs)
-      = app (C.Cr xs c) (C.tupOf c (E fs)) := by
-  have hri := (h.cl c hc).resIdxFit _ _ hl.2 _ (h.lt_N hc) j hj fs hfs
-  rw [hE fs hfs]
-  exact former_eq h hc hl hri
-
 end TgtCls
 
 /-! ## 4. The declared result indices: the block install's fact -/
-
-/-- **The recorded result indices are the stored constructor type's** (the premise of the
-decoding at the class's indices): `LfpOk`'s `LfpResIdx` at the model (`Model/Env/Lfp.lean`),
-read off any recorded block by `EnvModel.genResIdx`. -/
-abbrev GenResIdx {env : Env} (m : EnvModel V env) (D : LfpDatum V) : Prop :=
-  LfpResIdx env m.M D
-
-/-- **Every recorded block's result indices are its stored constructors'** (`LfpOk`'s last
-record). -/
-theorem EnvModel.genResIdx {env : Env} (m : EnvModel V env) {D : LfpDatum V}
-    (hD : D ∈ m.lfpBlocks) : GenResIdx m D :=
-  (m.lfp_ok D hD).2.2.2.2.2.2
-
-/-- **Every recorded block's constructors' parameter binders fit only where its parameters do**
-(`LfpOk`'s last record, `LfpCtorPars`). -/
-theorem EnvModel.ctorParsBack {env : Env} (m : EnvModel V env) {D : LfpDatum V}
-    (hD : D ∈ m.lfpBlocks) : LfpCtorPars env m.M D :=
-  (m.lfp_ok D hD).2.2.2.2.2.1
 
 end ConLeche.Model

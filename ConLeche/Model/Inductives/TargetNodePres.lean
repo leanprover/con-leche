@@ -1,31 +1,8 @@
 module
 
-import ConLeche.SetModel.NestRecCls
-public import ConLeche.Model.Inductives.TargetNestKit
 public import ConLeche.Model.Inductives.TargetClasses
 
 public section
-
-/-!
-# The class induction from a NODE PRESENTATION, on values (task NOTERM, wave B, L5 Target)
-
-`TargetNodePres.lean` over the value classes (`TgtCls`, `TargetClasses.lean`) and the value
-clauses (`lfpNestKit`, `TargetNestKit.lean`): the class induction `TgtCls.ClassInd` (famKit's
-`hind`) is the node kit's induction over node majors (`NestNodeInd.ind_recNodesOn`) along a
-class→node relation at which the classes' data are the nodes' and the calls land at related
-nodes.  A presentation's nodes are `nC` recorded clauses `Db b` at level assignments `ψb b`,
-TRUE parameter lists `frb b`, depths `dp b` and admissible frames `Adm` (with `hcl`, `hAdm`,
-`trans`, `top`); the class tie (`hDb`/`hψb`/`hfr`/`hmc`/`hG`) is the classes' `TgtCls` data at
-a related pair; the calls (`hcall`) land (`NodeLands`) at a node related to the callee's class.
-
-* `TgtNodePres`, `TgtNodePres.kit`, `TgtNodePres.empty`;
-* `TgtNodeHex` — every live class is related to a node;
-* `classInd_of_pres` — `ClassInd` from a presentation and its tie.
-
-What produces a presentation (the node list of the positivity walk, its admissible frames, the
-calls' landing: `TargetNode{List,Adm,Dyn,DynOf,Cover,Sem,Tie,Calls}`, `TargetCall*`) is the node
-route; it is not ported here.
--/
 
 namespace ConLeche.Model
 open ConLeche.SetModel SetTheory ConLeche.SetTheory
@@ -35,6 +12,10 @@ open ConLeche (Name)
 universe w
 
 variable {V : Type w} [SetTheory V]
+
+@[expose] def addOwn (G : Nat → Nat → V → V → Prop) (b N : Nat) (Is Y : Nat → V) :
+    Nat → Nat → V → V → Prop :=
+  fun b' c t y => G b' c t y ∨ (b' = b ∧ c < N ∧ t ∈ˢ Is c ∧ y ∈ˢ app (Y c) t)
 
 /-- **A call target lands at node `b'`** from node `b`'s decoding
 `(m, t, j, fs)`: at every admissible visit `(G, ρ)` of `b` and every hole
@@ -51,8 +32,7 @@ caller's tuple added to the hypotheses. -/
     (Db b).HFits (ψb b) ρ Y t m j fs →
     (b' = b ∧ y ∈ˢ app (Y m') t') ∨ G b' m' t' y ∨
       (dp b < dp b' ∧ b' < nC ∧ ∃ ρ', Adm b' (addOwn G b (Db b).N ((Db b).idx (ψb b) (frb b)) Y) ρ' ∧
-        y ∈ˢ app ((lfpSClause (Db b') (ψb b') ((Db b').idx (ψb b') (frb b'))).carrier
-          ρ' m') t')
+        y ∈ˢ app ((Db b').carrier (ψb b') ρ' m') t')
 
 section Pres
 
@@ -86,8 +66,7 @@ structure TgtNodePres where
   fitting at holes below the true carrier fits at the true frame -/
   trans : ∀ b, b < nC → ∀ G,
     (∀ b' c t y, G b' c t y →
-      y ∈ˢ app ((lfpSClause (Db b') (ψb b') (pinIdx (Db b') (ψb b') (frb b') (live b'))).carrier
-        (frb b') c) t) →
+      y ∈ˢ app ((Db b').carrier (ψb b') (frb b') c) t) →
     ∀ ρ, Adm b G ρ → ∀ Y,
     InTupleSpace ((Db b).w (ψb b)) (Db b).N ((Db b).idx (ψb b) (frb b)) Y →
     TupleLe (Db b).N ((Db b).idx (ψb b) (frb b)) Y ((Db b).carrier (ψb b) (frb b)) →
@@ -139,14 +118,6 @@ namespace TgtNodePres
 
 variable (P : TgtNodePres C M K xs call)
 
-/-- The presentation's clause at node `b`. -/
-@[expose] noncomputable def cl (b : Nat) : SClause V (List V) :=
-  lfpSClause (P.Db b) (P.ψb b) (pinIdx (P.Db b) (P.ψb b) (P.frb b) (P.live b))
-
-theorem cl_carrier {b : Nat} (hl : P.live b) :
-    (P.cl b).carrier (P.frb b) = (P.Db b).carrier (P.ψb b) (P.frb b) := by
-  unfold cl; rw [pinIdxS_of hl]; exact lfpSClauseS_carrier rfl
-
 /-- The class tie, read at the class data. -/
 theorem cls_eq {c b : Nat} (hc : c < K) (hR : P.Rel c b) :
     C.Is xs c
@@ -169,74 +140,7 @@ theorem cls_eq {c b : Nat} (hc : c < K) (hR : P.Rel c b) :
   · funext j fs; simp only [TgtCls.injX, hD, hψ, hm]
   · simp only [TgtCls.fit, hD, hψ, hf, hm]
 
-/-- A preliminary kit (no predecessors): its majors `U` depend only on
-the nodes. -/
-@[expose] noncomputable def kit0 : NestKit V (List V) :=
-  lfpNestKit (M := M) P.nC P.Db P.ψb P.frb P.live P.dp P.Dd P.hD P.Adm (fun _ => empty)
-    P.hcl P.hAdm P.trans (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ u hu => absurd hu (not_mem_empty u))
-    P.top
-
-/-- **The predecessors of a node decoding**: the call targets of the
-related classes' true decodings, each at its callee node. -/
-@[expose] noncomputable def pred (e : NDec V) : V :=
-  sep P.kit0.U fun u => ∃ c, c < K ∧ P.Rel c e.cls ∧ P.mOf c e.cls = e.c ∧
-    e.t ∈ˢ (P.Db e.cls).idx (P.ψb e.cls) (P.frb e.cls) e.c ∧
-    (P.Db e.cls).HFits (P.ψb e.cls) (P.frb e.cls) ((P.Db e.cls).carrier (P.ψb e.cls)
-      (P.frb e.cls)) e.t e.c e.j e.fs ∧
-    ∃ c' t' y b', c' < K ∧ P.Rel c' b' ∧
-      t' ∈ˢ C.Is xs c' ∧
-      y ∈ˢ app (C.Cr xs c') t' ∧
-      call c e.j e.fs (tagged c' t' y) ∧
-      NodeLands P.nC P.Db P.ψb P.frb P.dp P.Adm e.cls e.c e.t e.j e.fs b' (P.mOf c' b') t' y ∧
-      u = nenc b' (P.mOf c' b') t' y
-
-/-- **The node kit**, its predecessors `pred`. -/
-@[expose] noncomputable def kit : NestKit V (List V) :=
-  lfpNestKit (M := M) P.nC P.Db P.ψb P.frb P.live P.dp P.Dd P.hD P.Adm P.pred P.hcl P.hAdm
-    P.trans (fun b _ G ρ' hρ Y hY c t j fs _ _ hf u hu => by
-      obtain ⟨-, c0, -, -, hm0, -, -, c', t', y, b', hc', hR', ht', hy', -, hL, rfl⟩ :=
-        mem_sep.mp hu
-      have hb' := P.hb c' b' hc' hR'
-      obtain ⟨hIs', -⟩ := P.cls_eq hc' hR'
-      refine ⟨b', P.mOf c' b', t', y, hb', P.hm c' b' hc' hR', P.hlive c' b' hc' hR',
-        by rw [← hIs']; exact ht', rfl, ?_⟩
-      rcases hL G ρ' hρ Y hY hf with h | h | ⟨hlt, -, h⟩
-      · exact Or.inl h
-      · exact Or.inr (Or.inl h)
-      · exact Or.inr (Or.inr ⟨hlt, h⟩))
-    P.top
-
 end TgtNodePres
-
-/-- **The empty presentation**: no node, no related class (for a prefix
-spine at which no class is guarded). -/
-@[expose] def TgtNodePres.empty :
-    TgtNodePres C M K xs call where
-  nC := 0
-  Db := C.D
-  ψb := C.ψ
-  frb := fun _ => []
-  live := fun _ => False
-  dp := fun _ => 0
-  Dd := 0
-  hD := fun _ h => absurd h (Nat.not_lt_zero _)
-  Adm := fun _ _ _ => False
-  hcl := fun _ h => absurd h (Nat.not_lt_zero _)
-  hAdm := fun _ h => absurd h (Nat.not_lt_zero _)
-  top := fun _ h => absurd h (Nat.not_lt_zero _)
-  trans := fun _ h => absurd h (Nat.not_lt_zero _)
-  Rel := fun _ _ => False
-  mOf := fun _ _ => 0
-  hb := fun _ _ _ h => h.elim
-  hm := fun _ _ _ h => h.elim
-  hDb := fun _ _ _ h => h.elim
-  hψb := fun _ _ _ h => h.elim
-  hfr := fun _ _ _ h => h.elim
-  hmc := fun _ _ _ h => h.elim
-  hG := fun _ _ _ h => h.elim
-  hlive := fun _ _ _ h => h.elim
-  hnCt := fun _ _ _ h => h.elim
-  hcall := fun _ _ _ h => h.elim
 
 /-- **The class induction from a node presentation** whose relation covers every live class
 at the prefix spine (`tgtClassInd_of_pres`; an unlive class has no major). -/
@@ -244,52 +148,70 @@ theorem classInd_of_pres (P : TgtNodePres C M K xs call) (hex : TgtNodeHex P) :
     C.ClassInd K call xs := by
   classical
   intro Q hstep u hu
+  let Good := fun b m t y =>
+    y ∈ˢ app ((P.Db b).carrier (P.ψb b) (P.frb b) m) t ∧
+    ∀ c, c < K → P.Rel c b → P.mOf c b = m → Q (tagged c t y)
+  have visit : ∀ n b, P.Dd - P.dp b = n → b < P.nC → ∀ G ρ, P.Adm b G ρ →
+      (∀ b' m t y, G b' m t y → Good b' m t y) →
+      ∀ m, m < (P.Db b).N → ∀ t, t ∈ˢ (P.Db b).idx (P.ψb b) (P.frb b) m →
+      ∀ y, y ∈ˢ app ((P.Db b).carrier (P.ψb b) ρ m) t → Good b m t y := by
+    intro n
+    induction n using Nat.strongRecOn with
+    | ind n ih =>
+      intro b hn hb G ρ hρ hG m hm t ht y hy
+      have ⟨hl, hp, hi⟩ := P.hAdm b hb G ρ hρ
+      rw [← hi m hm] at ht
+      refine (P.hcl b hb).induction hp (Good b) ?_ m hm t ht y hy
+      intro Y hY _ hgood m hm t ht j fs hf
+      rw [hi m hm] at ht
+      have hY' : InTupleSpace ((P.Db b).w (P.ψb b)) (P.Db b).N
+          ((P.Db b).idx (P.ψb b) (P.frb b)) Y :=
+        fun i hi' => by rw [← hi i hi']; exact hY i hi'
+      have own : ∀ i, i < (P.Db b).N → ∀ s, s ∈ˢ (P.Db b).idx (P.ψb b) (P.frb b) i →
+          ∀ x, x ∈ˢ app (Y i) s → Good b i s x :=
+        fun i hi' s hs => hgood i hi' s ((hi i hi').symm ▸ hs)
+      have hfit := P.trans b hb G (fun _ _ _ _ h => (hG _ _ _ _ h).1) ρ hρ Y hY'
+        (fun i hi' s hs x hx => (own i hi' s hs x hx).1) t m j fs hm hf
+      have htrue := P.top b hb hl (fun _ _ _ _ => True) fun _ _ _ _ _ _ _ _ _ _ => trivial
+      have hmem := (P.hcl b hb).inj_mem (P.hAdm b hb _ _ htrue).2.1 hm ht hfit
+      refine ⟨hmem, ?_⟩
+      rintro c hc hr rfl
+      have ⟨hI, hCr, hinj, hfit'⟩ := P.cls_eq hc hr
+      have htC : t ∈ˢ C.Is xs c := hI.symm ▸ ht
+      refine hstep _ (tagged_mem_unionSet hc htC (by rw [hCr]; exact hmem))
+        ⟨(c, j, fs), ⟨hc, P.hnCt c b hc hr t j fs hfit, t, htC, (hfit' t j fs).mpr hfit,
+          by rw [hinj]⟩, ?_⟩
+      intro v hv
+      have ⟨hvU, hcall⟩ := mem_famPred.mp hv
+      obtain ⟨d, hd, s, hs, x, hx, rfl⟩ := mem_unionSet.mp hvU
+      have ⟨b', hr', land⟩ := P.hcall c b hc hr t j fs ht hfit d s x hd hs hx hcall
+      have hm' := P.hm d b' hd hr'
+      rw [(P.cls_eq hd hr').1] at hs
+      suffices Good b' (P.mOf d b') s x from this.2 d hd hr' rfl
+      rcases land G ρ hρ Y hY' hf with ⟨rfl, h⟩ | h | ⟨hlt, hb', ρ', hρ', h⟩
+      · exact own _ hm' s hs x h
+      · exact hG _ _ _ _ h
+      · refine ih _ ?_ b' rfl hb' _ ρ' hρ' ?_ _ hm' s hs x h
+        · have := P.hD b' hb'
+          omega
+        · rintro i k z w (hw | ⟨rfl, hk, hz, hw⟩)
+          · exact hG _ _ _ _ hw
+          · exact own _ hk z hz w hw
+  have top : ∀ n b, P.dp b = n → b < P.nC → P.live b →
+      ∀ m, m < (P.Db b).N → ∀ t, t ∈ˢ (P.Db b).idx (P.ψb b) (P.frb b) m →
+      ∀ y, y ∈ˢ app ((P.Db b).carrier (P.ψb b) (P.frb b) m) t → Good b m t y := by
+    intro n
+    induction n using Nat.strongRecOn with
+    | ind n ih =>
+      rintro b rfl hb hl
+      refine visit _ b rfl hb _ _ (P.top b hb hl Good ?_) (fun _ _ _ _ h => h)
+      exact fun b' m t y hb' hlt hm hl' ht hy => ih _ hlt b' rfl hb' hl' m hm t ht y hy
   obtain ⟨c, hc, t, ht, x, hx, rfl⟩ := mem_unionSet.mp hu
-  have hg : C.Live xs c := TgtCls.live_of_mem_Is ht
-  exact P.kit.toNodeInd.ind_recNodesOn K (fun c => C.Live xs c) P.Rel P.mOf
-      C.nCt (C.Is xs) (C.Cr xs) C.injX (C.fit xs) (famPred (K := K) (C.Is xs) (C.Cr xs) call)
-      (fun c hc hg => hex c hc hg) P.hb P.hm
-      (fun c b hc hR => by
-        rw [(P.cls_eq hc hR).1]
-        show _ = pinIdx (P.Db b) (P.ψb b) (P.frb b) (P.live b) (P.mOf c b)
-        rw [pinIdxS_of (P.hlive c b hc hR)])
-      (fun c b hc hR => by
-        rw [(P.cls_eq hc hR).2.1]
-        exact (P.cl_carrier (P.hlive c b hc hR)).symm ▸ rfl)
-      (fun c b hc hR j fs => by rw [(P.cls_eq hc hR).2.2.1]; rfl)
-      (fun c b hc hR t j fs hf => P.hnCt c b hc hR t j fs (by
-        have := hf
-        change (P.Db b).HFits (P.ψb b) (P.frb b) ((P.cl b).carrier (P.frb b)) t (P.mOf c b) j fs
-          at this
-        rwa [P.cl_carrier (P.hlive c b hc hR)] at this))
-      (fun c b hc hR t j fs hf => ((P.cls_eq hc hR).2.2.2 t j fs).mpr (by
-        have := hf
-        change (P.Db b).HFits (P.ψb b) (P.frb b) ((P.cl b).carrier (P.frb b)) t (P.mOf c b) j fs
-          at this
-        rwa [P.cl_carrier (P.hlive c b hc hR)] at this))
-      (fun c b hc hR t j fs ht hf v hv => by
-        obtain ⟨hvU, hcall⟩ := mem_famPred.mp hv
-        obtain ⟨c', hc', t', ht', y, hy, rfl⟩ := mem_unionSet.mp hvU
-        have hf' : (P.Db b).HFits (P.ψb b) (P.frb b) ((P.Db b).carrier (P.ψb b) (P.frb b)) t
-            (P.mOf c b) j fs := by
-          have := hf
-          change (P.Db b).HFits (P.ψb b) (P.frb b) ((P.cl b).carrier (P.frb b)) t (P.mOf c b) j fs
-            at this
-          rwa [P.cl_carrier (P.hlive c b hc hR)] at this
-        have ht0 : t ∈ˢ (P.Db b).idx (P.ψb b) (P.frb b) (P.mOf c b) := by
-          have := ht
-          change t ∈ˢ pinIdx (P.Db b) (P.ψb b) (P.frb b) (P.live b) (P.mOf c b) at this
-          rwa [pinIdxS_of (P.hlive c b hc hR)] at this
-        obtain ⟨b', hR', hL⟩ := P.hcall c b hc hR t j fs ht0 hf' c' t' y hc' ht' hy hcall
-        refine ⟨c', t', y, hc', rfl, b', hR', mem_sep.mpr ⟨?_, c, hc, hR, rfl, ht0, hf',
-          c', t', y, b', hc', hR', ht', hy, hcall, hL, rfl⟩⟩
-        obtain ⟨hIs', hCr', -⟩ := P.cls_eq hc' hR'
-        refine P.kit0.nenc_mem_U (P.hb c' b' hc' hR') (P.hm c' b' hc' hR') ?_ ?_
-        · show t' ∈ˢ pinIdx (P.Db b') (P.ψb b') (P.frb b') (P.live b') (P.mOf c' b')
-          rw [pinIdxS_of (P.hlive c' b' hc' hR'), ← hIs']; exact ht'
-        · show y ∈ˢ app ((P.cl b').carrier (P.frb b') (P.mOf c' b')) t'
-          rw [P.cl_carrier (P.hlive c' b' hc' hR'), ← hCr']; exact hy)
-      Q hstep c hc hg t ht x hx
+  have ⟨b, hr⟩ := hex c hc (TgtCls.live_of_mem_Is ht)
+  have ⟨hI, hCr, _⟩ := P.cls_eq hc hr
+  rw [hI] at ht
+  rw [hCr] at hx
+  exact (top _ b rfl (P.hb c b hc hr) (P.hlive c b hc hr) _ (P.hm c b hc hr) t ht x hx).2 c hc hr rfl
 
 end Build
 

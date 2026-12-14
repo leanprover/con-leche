@@ -2,6 +2,7 @@ module
 
 public import ConLeche.Model.Inductives.ClassGen
 public import ConLeche.Model.Inductives.GenRec
+public import ConLeche.Model.Inductives.TargetClasses
 
 public section
 
@@ -22,9 +23,6 @@ the class data (`TgtCls`, `TargetClasses.lean`; member and outside classes, `mem
   calls and step at a prefix spine;
 * `GenFam.Good xs` — famKit's premises at `xs` (motive typing, step typing, the large
   elimination criterion, the class induction);
-* `GenFam.kit` — the kit at EVERY prefix spine, total: the classes' guard strengthened by
-  `Good` (`GenFam.C'`), so that off `Good` the classes are empty and the premises vacuous
-  (no choice of a junk kit);
 * `GenFam.Split` — the recursor side's reading, the one row the family asks of the run: at a
   fitting recursor spine the prefix is `Good`, the class live, the index spine fits the class's
   index telescope and the major lies in the class's former at its parameters and the indices
@@ -100,72 +98,12 @@ variable {M : Name → List Nat → V} {K : Nat} {nT : Nat → Nat} (G : GenFam 
 @[expose] noncomputable def st (xs : List V) : Nat × Nat × List V → V → V :=
   genStep (G.mn xs) (G.ihd xs) G.C.tupOf
 
-/-- **famKit's premises at the classes `C`** at the prefix spine `xs`. -/
-@[expose] def GoodAt (C : TgtCls V) (xs : List V) : Prop :=
-  (∀ c, c < K → ∀ i, i ∈ˢ C.Is xs c → ∀ x, x ∈ˢ app (C.Cr xs c) i →
-    G.F xs c i x ∈ˢ (univ G.ℓ : V)) ∧
-  (∀ c, c < K → ∀ j, j < C.nCt c → ∀ (i : V) (fs : List V),
-    i ∈ˢ C.Is xs c → C.fit xs c i j fs → ∀ g : V,
-    (∀ v, v ∈ˢ famPred (K := K) (C.Is xs) (C.Cr xs) (G.call xs) (c, j, fs) →
-      app g v ∈ˢ famMot K (G.F xs) v) →
-    G.st xs (c, j, fs) g ∈ˢ G.F xs c i (C.injX c j fs)) ∧
-  (G.ℓ ≠ 0 → ∀ c, c < K → (C.D c).w (C.ψ c) = 0 → ∀ i, i ∈ˢ C.Is xs c →
-    ∀ j fs j' fs', C.fit xs c i j fs → C.fit xs c i j' fs' → j = j' ∧ fs = fs') ∧
-  C.ClassInd K (G.call xs) xs
-
-/-- famKit's premises at the family's classes. -/
-@[expose] def Good (xs : List V) : Prop := G.GoodAt G.C xs
-
-/-- **The classes guarded by `Good`**: the family's classes where famKit's premises hold, empty
-elsewhere. -/
-@[expose] def C' : TgtCls V := { G.C with G := fun c xs => G.C.G c xs ∧ G.Good xs }
-
-theorem ok' : G.C'.Ok M K := ⟨G.ok.cl, G.ok.mem⟩
-
-theorem live'_iff {xs : List V} {c : Nat} : G.C'.Live xs c ↔ G.C.Live xs c ∧ G.Good xs := by
-  simp only [TgtCls.Live, C']
-  exact ⟨fun ⟨⟨a, b⟩, c⟩ => ⟨⟨a, c⟩, b⟩, fun ⟨⟨a, c⟩, b⟩ => ⟨⟨a, b⟩, c⟩⟩
-
-theorem Is'_of {xs : List V} (h : G.Good xs) : G.C'.Is xs = G.C.Is xs := by
-  funext c
-  by_cases hl : G.C.Live xs c
-  · rw [TgtCls.Is_of ((G.live'_iff).mpr ⟨hl, h⟩), TgtCls.Is_of hl]; rfl
-  · rw [TgtCls.Is_of_not (fun h' => hl ((G.live'_iff).mp h').1), TgtCls.Is_of_not hl]
-
-theorem Is'_of_not {xs : List V} (h : ¬ G.Good xs) (c : Nat) : G.C'.Is xs c = empty :=
-  TgtCls.Is_of_not fun h' => h ((G.live'_iff).mp h').2
-
-/-- **famKit's premises at the guarded classes, everywhere**: from `Good` where it holds,
-vacuously elsewhere. -/
-theorem goodAt' (xs : List V) : G.GoodAt G.C' xs := by
-  by_cases h : G.Good xs
-  · have hIs := G.Is'_of h
-    obtain ⟨h1, h2, h3, h4⟩ := h
-    refine ⟨?_, ?_, ?_, ?_⟩
-    · rw [hIs]; exact h1
-    · rw [hIs]; exact h2
-    · rw [hIs]; exact h3
-    · simp only [TgtCls.ClassInd] at h4 ⊢
-      rw [hIs]; exact h4
-  · have he : ∀ c i, ¬ i ∈ˢ G.C'.Is xs c := fun c i hi => by
-      rw [G.Is'_of_not h c] at hi; exact not_mem_empty i hi
-    refine ⟨fun c _ i hi => absurd hi (he c i), fun c _ j _ i _ hi => absurd hi (he c i),
-      fun _ c _ _ i hi => absurd hi (he c i), fun P _ v hv => ?_⟩
-    obtain ⟨c, -, i, hi, -⟩ := mem_unionSet.mp hv
-    exact absurd hi (he c i)
-
-/-- **The kit at a prefix spine**, total. -/
 @[expose] noncomputable def kit (xs : List V) :
-    GraphRecKit G.ℓ (unionSet K (G.C'.Is xs) (G.C'.Cr xs)) (Nat × Nat × List V) :=
-  G.C'.kitAt G.ok' G.ℓ xs (G.call xs) (G.F xs) (G.st xs) (G.goodAt' xs).1 (G.goodAt' xs).2.1
-    (G.goodAt' xs).2.2.1 (G.goodAt' xs).2.2.2
-
-theorem kit_B (xs : List V) : (G.kit xs).B = famMot K (G.F xs) := rfl
-theorem kit_st (xs : List V) : (G.kit xs).st = G.st xs := rfl
-theorem kit_pred (xs : List V) :
-    (G.kit xs).pred = famPred (K := K) (G.C'.Is xs) (G.C'.Cr xs) (G.call xs) := rfl
-theorem kit_Dec (xs : List V) :
-    (G.kit xs).Dec = famDec (K := K) (G.C'.Is xs) G.C'.injX G.C'.nCt (G.C'.fit xs) := rfl
+    GraphRecKit G.ℓ (unionSet K (G.C.Is xs) (G.C.Cr xs)) (Nat × Nat × List V) where
+  Dec := famDec (K := K) (G.C.Is xs) G.C.injX G.C.nCt (G.C.fit xs)
+  pred := famPred (K := K) (G.C.Is xs) (G.C.Cr xs) (G.call xs)
+  B := famMot K (G.F xs)
+  st := G.st xs
 
 /-- Recursor `c`'s body at a spine: the motive at the prefix, the indices and the major. -/
 @[expose] noncomputable def B (c : Nat) (as : List V) : V :=
@@ -178,7 +116,7 @@ recursor spine the prefix is `Good`, the class live, the index spine fits the cl
 telescope and the major lies in the class's former at its parameters and the indices. -/
 @[expose] def Split : Prop :=
   ∀ c, c < K → ∀ (ps : List V) (x : V), FitsS (G.T c) (ps ++ [x]) →
-    G.Good (ps.take G.rP) ∧ G.C.Live (ps.take G.rP) c ∧
+    (G.kit (ps.take G.rP)).Sound ∧ G.C.Live (ps.take G.rP) c ∧
     FitsS (G.C.ids (ps.take G.rP) c) (ps.drop G.rP) ∧
     x ∈ˢ appList (M ((G.C.D c).member (G.C.m c)) ((G.C.D c).lps.map (G.C.ψ c)))
       (G.C.ps c (ps.take G.rP) ++ ps.drop G.rP)
@@ -187,10 +125,10 @@ variable {G}
 
 theorem split_mem (hS : G.Split) {c : Nat} (hc : c < K) {ps : List V} {x : V}
     (hfit : FitsS (G.T c) (ps ++ [x])) :
-    G.C.tupOf c (ps.drop G.rP) ∈ˢ G.C'.Is (ps.take G.rP) c ∧
-      x ∈ˢ app (G.C'.Cr (ps.take G.rP) c) (G.C.tupOf c (ps.drop G.rP)) := by
-  obtain ⟨hg, hl, his, hx⟩ := hS c hc ps x hfit
-  exact TgtCls.split_of_former G.ok' hc ((G.live'_iff).mpr ⟨hl, hg⟩) his hx
+    G.C.tupOf c (ps.drop G.rP) ∈ˢ G.C.Is (ps.take G.rP) c ∧
+      x ∈ˢ app (G.C.Cr (ps.take G.rP) c) (G.C.tupOf c (ps.drop G.rP)) := by
+  have ⟨_, hl, his, hx⟩ := hS c hc ps x hfit
+  exact TgtCls.split_of_former G.ok hc hl his hx
 
 variable (G) in
 /-- **The generated family** (`RecFam`), at the recursor side's reading. -/
@@ -198,10 +136,11 @@ variable (G) in
   rP := fun _ => G.rP
   T := G.T
   B := G.B
-  Is := G.C'.Is
-  Cr := G.C'.Cr
+  Is := G.C.Is
+  Cr := G.C.Cr
   tupOf := G.C.tupOf
   kit := G.kit
+  sound := fun c hc ps x hfit => (hS c hc ps x hfit).1
   hrP := G.hrP
   hsplit := fun c hc ps x hfit => split_mem hS hc hfit
   hconcl := fun c hc ps x hfit => by
@@ -232,17 +171,24 @@ theorem good_of {xs : List V}
       appList (G.mn xs c j) (fs ++ hs) ∈ˢ G.F xs c i (G.C.injX c j fs))
     (hlic : G.ℓ ≠ 0 → ∀ c, c < K → (G.C.D c).w (G.C.ψ c) = 0 → ∀ i, i ∈ˢ G.C.Is xs c →
       ∀ j fs j' fs', G.C.fit xs c i j fs → G.C.fit xs c i j' fs' → j = j' ∧ fs = fs')
-    (hind : G.C.ClassInd K (G.call xs) xs) : G.Good xs := by
-  refine ⟨fun c hc i hi x hx => ?_, fun c hc j hj i fs hi hf g hg => ?_, hlic, hind⟩
-  · obtain ⟨hl, is, his, rfl⟩ := TgtCls.Is_cases hi
+    (hind : G.C.ClassInd K (G.call xs) xs) : (G.kit xs).Sound := by
+  have hF : ∀ c, c < K → ∀ i, i ∈ˢ G.C.Is xs c → ∀ x, x ∈ˢ app (G.C.Cr xs c) i →
+      G.F xs c i x ∈ˢ (univ G.ℓ : V) := fun c hc i hi x hx => by
+    obtain ⟨hl, is, his, rfl⟩ := TgtCls.Is_cases hi
     rw [F, TgtCls.projList_tupOf G.ok hc hl his]
     exact hmot c hc hl is his x hx
-  · have hF : ∀ c, c < K → ∀ i, i ∈ˢ G.C.Is xs c → ∀ x, x ∈ˢ app (G.C.Cr xs c) i →
-        G.F xs c i x ∈ˢ (univ G.ℓ : V) := fun c hc i hi x hx => by
-      obtain ⟨hl, is, his, rfl⟩ := TgtCls.Is_cases hi
-      rw [F, TgtCls.projList_tupOf G.ok hc hl his]
-      exact hmot c hc hl is his x hx
-    exact genStepS_mem hF (hcall c hc j hj i fs hi hf) (hminor c hc j hj i fs hi hf) hg
+  refine ⟨fun _ _ _ _ => sep_subset, ?_, ?_, TgtCls.huniq G.ok hF hlic, hind⟩
+  · intro u hu
+    obtain ⟨c, hc, i, hi, x, hx, rfl⟩ := mem_unionSet.mp hu
+    change famMot K (G.F xs) (tagged c i x) ∈ˢ (univ G.ℓ : V)
+    rw [famMot_tagged hc]
+    exact hF c hc i hi x hx
+  · intro u _ e he g hg
+    have ⟨c, j, fs⟩ := e
+    obtain ⟨hc, hj, i, hi, hfit, rfl⟩ := he
+    change G.st xs (c, j, fs) g ∈ˢ famMot K (G.F xs) (tagged c i (G.C.injX c j fs))
+    rw [famMot_tagged hc]
+    exact genStepS_mem hF (hcall c hc j hj i fs hi hfit) (hminor c hc j hj i fs hi hfit) hg
 
 end GenFam
 

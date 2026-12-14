@@ -18,7 +18,7 @@ stored names: the dummy model `m₁` of the formers' environment (`blockFormers_
 clause's obligations at the run's datum `BlockData.ofRun m.M p₁ isorts` (the formers' `hidxOk`,
 `hparsFit`; the accessibility at the nested kit, `ofRun_fitAcc` with `frameReadS_of`; the
 constructors' `hresIdxFit`, `hfieldsOk` through the walk's outputs `rootOutS_of_run`; the level
-locality), the fields at a `Prop`-valued instance (`hfieldsZ`, `fieldsZ_of_run`) and the real
+locality), the fields at a `Prop`-valued instance (`hfieldsZ`) and the real
 model at the constructors' environment (`blockCtors_model`).  The block step is `blockInstall`
 (`BlockStep.lean`).
 -/
@@ -150,7 +150,7 @@ theorem blockCtorsStage
     fun ψ _ _ _ _ _ =>
       by rw [ContAccKit.nested_ok]; exact ⟨rootCtx_contCover hcov₁, rfl⟩
   have hout := rootOutS_of_run m₁ hoff₁ hrun K hK
-  have hC := rootReads_of_run m hoff m₁ hag₁ hoff₁ isorts hInd hAt hCtors hrun hnd₁ hout
+  have hC := ctorReads_of_run m hoff m₁ hag₁ hoff₁ isorts hInd hAt hCtors hrun hnd₁ hout
   -- the level locality
   have hlpsC : ∀ c, c < p₁.k → ∀ j, j < (blkMem p₁ c).ctors.length →
       (blkCtor p₁ c j).1.levelParams = p₁.lps := hrun.ctorLps
@@ -160,14 +160,15 @@ theorem blockCtorsStage
   refine ⟨hloc, hcrest, fun ψ ps hps hw hprop c hc j hj => ?_, ?_⟩
   · have hisP : (Level.isEquiv p₁.resSort .zero) = false := by
       rw [← blockInds_isProp hInd]; exact hprop
-    have h := fieldsZ_of_run m hoff m₁ hag₁ hoff₁ isorts hInd hAt hCtors hrun hnd₁ hout hisP ψ ps
-      hps c hc j hj
-    rwa [hw] at h
+    rw [← hw]
+    exact (hC ψ ps hps c hc j hj).2.1 hisP _ (lfpTuple_mem _ _ _ _)
   exact blockCtors_model m hoff hcov hInd hAt hlps hClps hresM hresC hnd hndC hCtors isorts hloc
     (blockFormers_idxOk m hoff hInd hAt hlps hsorts m₁ hag₁ hoff₁)
-    (ofRun_fitAcc m.M m₁ hoff₁ isorts hrun K hK hC)
-    (resIdxFit_of_run m hoff m₁ hag₁ hoff₁ isorts hInd hAt hCtors hrun hnd₁ hout)
-    (fieldsOk_of_run m hoff m₁ hag₁ hoff₁ isorts hInd hAt hCtors hrun hnd₁ hout) hcrest
+    (ofRun_fitAcc m.M m₁ hoff₁ isorts hrun K hK fun ψ ps hp c hc j hj =>
+      (hC ψ ps hp c hc j hj).1)
+    (fun ψ ps hp c hc j hj => (hC ψ ps hp c hc j hj).2.2 _ (lfpTuple_mem _ _ _ _))
+    (fun ψ ps hp hw X hX c hc j hj =>
+      (hC ψ ps hp c hc j hj).2.1 (isEquiv_zero_false_of_ne hw) X hX) hcrest
 
 end Ctors
 

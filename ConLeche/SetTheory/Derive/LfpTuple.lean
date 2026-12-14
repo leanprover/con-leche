@@ -13,14 +13,12 @@ whose `m`-th component (`m < k`) is a family over member `m`'s own
 index-tuple set `Is m` (`famSpace w (Is m)`), ordered componentwise
 (`TupleLe`).  No member tag enters any index set: the tuple is a
 meta-level object, its components are the members' own families.
-This is `LfpFam.lean` componentwise:
 
     lfpTuple w k Is Φ m = famOf (i ↦ {x ∈ app (L₀ m) i | ∀ closed X, x ∈ app (X m) i}) (Is m)
 
 over a classically chosen closed tuple `L₀` (the empty tuple when
 there is none), a fibre that left `strictU w` dropped to `∅` (`dropTo`,
-`LfpFam.lean`: an intersection of strict sets need not be strict) —
-TOTAL, as `lfpFamSet` is.  Under a closed
+`LfpFam.lean`: an intersection of strict sets need not be strict). Under a closed
 tuple, monotonicity and `MapsTuple` nothing is dropped, the least pre-fixed tuple is a fixed point
 (`lfpTuple_eq`) and supports simultaneous structural induction
 (`lfpTuple_induction`).
@@ -89,10 +87,6 @@ noncomputable def lfpTuple (w k : Nat) (Is : Nat → V) (Φ : (Nat → V) → Na
 section Laws
 
 variable {w k : Nat} {Is : Nat → V} {Φ : (Nat → V) → Nat → V}
-
-theorem lfpTuple_of_not (h : ¬ ∃ L, IsClosedTuple w k Is Φ L) (m : Nat) :
-    lfpTuple w k Is Φ m = famOf (fun _ => empty) (Is m) := by
-  unfold lfpTuple; exact dite_eq_right h
 
 theorem forall_of_mem_app_lfpTuple (h : ∃ L, IsClosedTuple w k Is Φ L) {m : Nat} {i x : V}
     (hi : i ∈ˢ Is m) (hx : x ∈ˢ app (lfpTuple w k Is Φ m) i) :
@@ -226,71 +220,6 @@ the fixed point.
 section Congr
 
 variable {w k : Nat} {Is Is' : Nat → V} {Φ Φ' : (Nat → V) → Nat → V}
-
-/-- Two presentations agreeing below `k` have the same closed tuples. -/
-theorem isClosedTuple_congr (hIs : ∀ m, m < k → Is m = Is' m)
-    (hΦ : ∀ X, InTupleSpace w k Is X → ∀ m, m < k → Φ X m = Φ' X m) {X : Nat → V} :
-    IsClosedTuple w k Is Φ X ↔ IsClosedTuple w k Is' Φ' X := by
-  have hsp : InTupleSpace w k Is X ↔ InTupleSpace w k Is' X := by
-    constructor
-    · intro h m hm; rw [← hIs m hm]; exact h m hm
-    · intro h m hm; rw [hIs m hm]; exact h m hm
-  constructor
-  · rintro ⟨hX, hle⟩
-    refine ⟨hsp.mp hX, fun m hm => ?_⟩
-    rw [← hIs m hm, ← hΦ X hX m hm]; exact hle m hm
-  · rintro ⟨hX, hle⟩
-    have hX' := hsp.mpr hX
-    refine ⟨hX', fun m hm => ?_⟩
-    rw [hIs m hm, hΦ X hX' m hm]; exact hle m hm
-
-/-- **The least tuple is a congruence** in the operator (on the tuple
-space) and the index sets, below `k`. -/
-theorem lfpTuple_congr (hIs : ∀ m, m < k → Is m = Is' m)
-    (hΦ : ∀ X, InTupleSpace w k Is X → ∀ m, m < k → Φ X m = Φ' X m) {m : Nat} (hm : m < k) :
-    lfpTuple w k Is Φ m = lfpTuple w k Is' Φ' m := by
-  have hcl : (∃ L, IsClosedTuple w k Is Φ L) ↔ ∃ L, IsClosedTuple w k Is' Φ' L :=
-    ⟨fun ⟨L, hL⟩ => ⟨L, (isClosedTuple_congr hIs hΦ).mp hL⟩,
-      fun ⟨L, hL⟩ => ⟨L, (isClosedTuple_congr hIs hΦ).mpr hL⟩⟩
-  by_cases h : ∃ L, IsClosedTuple w k Is Φ L
-  · have h' := hcl.mp h
-    refine famSpace_ext (lfpTuple_mem w k Is Φ m hm)
-      (by rw [hIs m hm]; exact lfpTuple_mem w k Is' Φ' m hm) fun i hi => ?_
-    have hi' : i ∈ˢ Is' m := by rw [← hIs m hm]; exact hi
-    unfold lfpTuple
-    rw [dite_eq_left h, dite_eq_left h', app_famOf hi, app_famOf hi']
-    congr 1
-    apply SetTheory.ext
-    intro x
-    rw [mem_sep, mem_sep]
-    constructor
-    · rintro ⟨-, hx⟩
-      have hx' : ∀ X, IsClosedTuple w k Is' Φ' X → x ∈ˢ app (X m) i :=
-        fun X hX => hx X ((isClosedTuple_congr hIs hΦ).mpr hX)
-      exact ⟨hx' _ (Classical.choose_spec h'), hx'⟩
-    · rintro ⟨-, hx⟩
-      have hx' : ∀ X, IsClosedTuple w k Is Φ X → x ∈ˢ app (X m) i :=
-        fun X hX => hx X ((isClosedTuple_congr hIs hΦ).mp hX)
-      exact ⟨hx' _ (Classical.choose_spec h), hx'⟩
-  · rw [lfpTuple_of_not h, lfpTuple_of_not (fun h' => h (hcl.mpr h')), hIs m hm]
-
-/-- **The least tuple reads only the index sets below its width** (the operator fixed). -/
-theorem lfpTuple_congr_Is (hIs : ∀ m, m < k → Is m = Is' m) {m : Nat} (hm : m < k) :
-    lfpTuple w k Is Φ m = lfpTuple w k Is' Φ m :=
-  lfpTuple_congr hIs (fun _ _ _ _ => rfl) hm
-
-/-- **The least tuple reads its operator on the tuple space only.** -/
-theorem lfpTuple_congr_op (hΦ : ∀ X, InTupleSpace w k Is X → ∀ m, m < k → Φ X m = Φ' X m)
-    {m : Nat} (hm : m < k) : lfpTuple w k Is Φ m = lfpTuple w k Is Φ' m :=
-  lfpTuple_congr (fun _ _ => rfl) hΦ hm
-
-/-- **Monotonicity in the operator**: a componentwise smaller operator has a smaller least
-tuple, where the larger one has a closed tuple. -/
-theorem lfpTuple_mono_op (hΦ' : ∃ L, IsClosedTuple w k Is Φ' L)
-    (h : ∀ X, InTupleSpace w k Is X → TupleLe k Is (Φ X) (Φ' X)) :
-    TupleLe k Is (lfpTuple w k Is Φ) (lfpTuple w k Is Φ') := fun m hm i hi =>
-  subset_app_lfpTuple hΦ' hm hi (famSpace_app (lfpTuple_mem w k Is Φ m hm) hi) fun X hX =>
-    lfpTuple_le ⟨hX.1, fun j hj l hl => Subset.trans (h X hX.1 j hj l hl) (hX.2 j hj l hl)⟩ m hm i hi
 
 end Congr
 

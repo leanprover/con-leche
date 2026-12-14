@@ -42,10 +42,10 @@ agreeing with the pre-block model on `env` (the "dummy pass").  The old route
   its type reduces to a sort (`WhnfClaim`);
 * **the crest's opened domains read as the datum's fields** (`fields_teleEq_openDom`, the `hT` of
   `LfpDatum.fitAcc_of_teleAccF`);
-* **the result indices fit** (`resIdxFit_of_run`): under fitting fields the crest's body, the
+* **the result indices fit**: under fitting fields the crest's body, the
   hole applied to the result indices, is graded at the carrier's hole frame, so the indices fit
   the hole's telescope;
-* **the fields are small** (`fieldsOk_of_run`): the per-field sort check on the walk's normal
+* **the fields are small**: the per-field sort check on the walk's normal
   form, read through the walk's output telescope (`OutTele`, the accessibility lane's), bounds
   every field in the block's universe; along the root relation (`fieldsSmall_of_run`, the `hsm`
   of `memberCtorD_teleAccF`);
@@ -1620,74 +1620,6 @@ theorem ctorReads_of_run (m : EnvModel V env) (hoff : OffBase env m.M)
       fun hw0 => hF (isEquiv_zero_false_of_ne hw0)⟩, hF,
     fun X hX fs hfs => resIdxFit_at hagO hc hA hres hocc hst hhd hlen hE ψ hp hdom hX fs hfs⟩
 
-/-- **The root crest's readings at the hole frames, at the run** (`RootReads`, the input of
-the accessibility lane's `ofRun_fitAcc`). -/
-theorem rootReads_of_run (m : EnvModel V env) (hoff : OffBase env m.M)
-    (m₁ : EnvModel V env₁) (hag₁ : AgreeOn env m.M m₁.M) (hoff₁ : OffBase env₁ m₁.M)
-    (isorts : List (List Level))
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p₀ isRec = .ok (env₁, p))
-    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms)
-    (hctors : ConLeche.BlockCtorsRun .verified env₁ env₁ p p.members sortsss)
-    (hrun : RootRun env₁ p kinds nfs pos) (hnd : p.memberNames.Nodup)
-    (hout : RootOut m₁ p kinds nfs) :
-    ∀ (ψ : Name → Nat) (ps : List V), FitsS ((BlockData.ofRun m.M p isorts).params ψ) ps →
-      ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
-        RootReads m₁.M p env₁ (BlockData.ofRun m.M p isorts) ψ ps c j :=
-  fun ψ ps hps c hc j hj => (ctorReads_of_run m hoff m₁ hag₁ hoff₁ isorts hInd hAt hctors hrun
-    hnd hout ψ ps hps c hc j hj).1
-
-/-- **The constructors' fields are small** (`BlockData.lfpClause`'s `hfieldsOk`, at the run). -/
-theorem fieldsOk_of_run (m : EnvModel V env) (hoff : OffBase env m.M)
-    (m₁ : EnvModel V env₁) (hag₁ : AgreeOn env m.M m₁.M) (hoff₁ : OffBase env₁ m₁.M)
-    (isorts : List (List Level))
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p₀ isRec = .ok (env₁, p))
-    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms)
-    (hctors : ConLeche.BlockCtorsRun .verified env₁ env₁ p p.members sortsss)
-    (hrun : RootRun env₁ p kinds nfs pos) (hnd : p.memberNames.Nodup)
-    (hout : RootOut m₁ p kinds nfs) :
-    let d := BlockData.ofRun m.M p isorts
-    ∀ (ψ : Name → Nat) (ps : List V), FitsS (d.params ψ) ps → d.w ψ ≠ 0 →
-      ∀ X, InTupleSpace (d.w ψ) d.k (d.toLfp.idx ψ ps) X → ∀ c, c < d.k → ∀ j, j < d.nctors c →
-        TeleIn (d.w ψ) (d.fields ψ c j ps (d.toLfp.holes ψ ps X)) :=
-  fun ψ ps hps hw0 X hX c hc j hj => (ctorReads_of_run m hoff m₁ hag₁ hoff₁ isorts hInd hAt
-    hctors hrun hnd hout ψ ps hps c hc j hj).2.1 (isEquiv_zero_false_of_ne hw0) X hX
-
-/-- **The constructors' fields are proofs at a `Prop`-valued instance of a block not literally
-`Prop`** (`blockTables_towerOk`'s `hfieldsZ`, at the run): the per-field sort check bounds every
-field's sort by the block's, whose value is `0` there. -/
-theorem fieldsZ_of_run (m : EnvModel V env) (hoff : OffBase env m.M)
-    (m₁ : EnvModel V env₁) (hag₁ : AgreeOn env m.M m₁.M) (hoff₁ : OffBase env₁ m₁.M)
-    (isorts : List (List Level))
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p₀ isRec = .ok (env₁, p))
-    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms)
-    (hctors : ConLeche.BlockCtorsRun .verified env₁ env₁ p p.members sortsss)
-    (hrun : RootRun env₁ p kinds nfs pos) (hnd : p.memberNames.Nodup)
-    (hout : RootOut m₁ p kinds nfs) (hisP : (Level.isEquiv p.resSort .zero) = false) :
-    let d := BlockData.ofRun m.M p isorts
-    ∀ (ψ : Name → Nat) (ps : List V), FitsS (d.params ψ) ps →
-      ∀ c, c < d.k → ∀ j, j < d.nctors c →
-        TeleIn (d.w ψ) (d.fields ψ c j ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps))) :=
-  fun ψ ps hps c hc j hj => (ctorReads_of_run m hoff m₁ hag₁ hoff₁ isorts hInd hAt
-    hctors hrun hnd hout ψ ps hps c hc j hj).2.1 hisP _ (lfpTuple_mem _ _ _ _)
-
-/-- **The constructors' result indices fit** (`BlockData.lfpClause`'s `hresIdxFit`, at the
-run): at the carrier, a tuple of the space. -/
-theorem resIdxFit_of_run (m : EnvModel V env) (hoff : OffBase env m.M)
-    (m₁ : EnvModel V env₁) (hag₁ : AgreeOn env m.M m₁.M) (hoff₁ : OffBase env₁ m₁.M)
-    (isorts : List (List Level))
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p₀ isRec = .ok (env₁, p))
-    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms)
-    (hctors : ConLeche.BlockCtorsRun .verified env₁ env₁ p p.members sortsss)
-    (hrun : RootRun env₁ p kinds nfs pos) (hnd : p.memberNames.Nodup)
-    (hout : RootOut m₁ p kinds nfs) :
-    let d := BlockData.ofRun m.M p isorts
-    ∀ (ψ : Name → Nat) (ps : List V), FitsS (d.params ψ) ps →
-      ∀ c, c < d.k → ∀ j, j < d.nctors c → ∀ fs : List V,
-        FitsS (d.fields ψ c j ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps))) fs →
-        FitsS (d.ids c ψ ps) (d.resIdx ψ c j ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps)) fs) :=
-  fun ψ ps hps c hc j hj fs hfs => (ctorReads_of_run m hoff m₁ hag₁ hoff₁ isorts hInd hAt
-    hctors hrun hnd hout ψ ps hps c hc j hj).2.2 _ (lfpTuple_mem _ _ _ _) fs hfs
-
 omit [SetTheory V] in
 /-- Off the block's constructors, `blkCtor` is the default. -/
 theorem blkCtor_out {p : BlockShape} {c j : Nat} (h : ¬ (c < p.k ∧ j < (blkMem p c).ctors.length)) :
@@ -1726,92 +1658,6 @@ theorem crests_lvLocal (hctors : ConLeche.BlockCtorsRun .verified env₁ env₁ 
     | some A => exact nestCanonCrest_allLevelParamsDefined (hT c j) hA
   exact ⟨hC, fun c j a ha => ConLeche.allLevelParamsDefined_getAppArgs
     (piBody_allLevelParamsDefined _ (hC c j)) a ha⟩
-
-/-- **A constructor's parameter telescope fits exactly where the block's does**, at the formers'
-model (`ofStored_lfpOk`'s `hpars`, read at `m₁`, both directions): its domains are
-definitionally its member's (the constructor stage's `checkStructDomsAt`), whose fits are
-member 0's (`hparsFit`). -/
-theorem ctorPars_iff_of_run (m : EnvModel V env) (hoff : OffBase env m.M)
-    (m₁ : EnvModel V env₁) (hag₁ : AgreeOn env m.M m₁.M) (hoff₁ : OffBase env₁ m₁.M)
-    (isorts : List (List Level))
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p₀ isRec = .ok (env₁, p))
-    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms)
-    (hctors : ConLeche.BlockCtorsRun .verified env₁ env₁ p p.members sortsss)
-    {c j : Nat} (hc : c < p.k) (hj : j < (blkMem p c).ctors.length) (ψ : Name → Nat)
-    (ps : List V) :
-    FitsS (teleS m₁.M ψ p.nP (blkCtor p c j).1.type) ps ↔
-      FitsS ((BlockData.ofRun m.M p isorts).params ψ) ps := by
-  obtain ⟨hcc, -, fvsP, crest₀, tfvs, trest, -, -, hopP, hopT, hpin, -, -⟩ := ctorRun_at hctors hc hj
-  obtain ⟨-, -, hbC, hfC, -⟩ := ConLeche.checkConstantVal_inv hcc
-  obtain ⟨s, hccv, ⟨bs, hst⟩, -⟩ := blockFormer_run hInd hc
-  obtain ⟨-, -, hbT, hfT, -, -, -, hrT, -⟩ := ConLeche.checkConstantVal_inv hccv
-  have hwC := (checked_graded m₁ hoff₁ hcc ψ).2.2.2.2
-  have hwT := (WD_congr_M hag₁ _ hrT).mp (blockFormer_sem m hoff hInd hAt hc ψ).1.1
-  have hsT : ((blkMem p c).cvT.type.stripPis p.nP).isSome = true :=
-    stripPis_of_openPisAtFvars p.nP hopT
-  have hiff := fitsS_evalTele_iff_of_defeq (harvestClaims m₁ hoff₁ ψ) hfC hbC
-    (stripPis_of_openPisAtFvars p.nP hopP) hwC.1 hfT hbT hsT hwT hopP hopT hpin p.nP
-    (Nat.le_refl _) ps
-  refine hiff.trans ?_
-  have hpf := blockFormers_parsFit m hoff hInd hAt isorts c hc ψ ps
-  change FitsS (teleS m.M ψ p.nP (blkMem p c).cvT.type) ps ↔ _ at hpf
-  rwa [teleS, evalTele_congr_M hag₁ _ _ hrT] at hpf
-
-/-- `ctorPars_iff_of_run`'s direction from the block's parameters. -/
-theorem ctorPars_of_run (m : EnvModel V env) (hoff : OffBase env m.M)
-    (m₁ : EnvModel V env₁) (hag₁ : AgreeOn env m.M m₁.M) (hoff₁ : OffBase env₁ m₁.M)
-    (isorts : List (List Level))
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p₀ isRec = .ok (env₁, p))
-    (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms)
-    (hctors : ConLeche.BlockCtorsRun .verified env₁ env₁ p p.members sortsss)
-    {c j : Nat} (hc : c < p.k) (hj : j < (blkMem p c).ctors.length) (ψ : Name → Nat)
-    (ps : List V) (hps : FitsS ((BlockData.ofRun m.M p isorts).params ψ) ps) :
-    FitsS (teleS m₁.M ψ p.nP (blkCtor p c j).1.type) ps :=
-  (ctorPars_iff_of_run m hoff m₁ hag₁ hoff₁ isorts hInd hAt hctors hc hj ψ ps).mpr hps
-
-/-- **A uniform block's stored constructors** (`ofStored_lfpOk`'s `hctor`, at the run's datum),
-at an environment storing every constructor as declared (`hfind`) and a model whose
-constructors' parameter telescopes read as at `m₁` (`hparsM`). -/
-theorem ctorStored_of_run {envS : Env} {M : Name → List Nat → V}
-    (hctors : ConLeche.BlockCtorsRun .verified env₁ env₁ p p.members sortsss)
-    (hrun : RootRun env₁ p kinds nfs pos) (hnd : p.memberNames.Nodup)
-    (hfind : ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
-      envS.find? (blkCtor p c j).1.name =
-        some (.ctorInfo (blkCtor p c j).1 p.nP (blkCtor p c j).2 (blkMem p c).cvT.name))
-    (hpars : ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length → ∀ (ψ : Name → Nat) (ps : List V),
-      FitsS (teleS M₀ ψ p.nP (blkMem p 0).cvT.type) ps →
-      FitsS (teleS M ψ p.nP (blkCtor p c j).1.type) ps) :
-    ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length → ∃ cv iT ty,
-      envS.find? (blkCtor p c j).1.name = some (.ctorInfo cv p.nP (blkCtor p c j).2 iT) ∧
-      cv.type.hasFvar = false ∧ cv.levelParams = p.lps ∧
-      (∀ (ψ : Name → Nat) (ps : List V), FitsS (teleS M₀ ψ p.nP (blkMem p 0).cvT.type) ps →
-        (cv.type.stripPis p.nP).isSome = true → FitsS (teleS M ψ p.nP cv.type) ps) ∧
-      ConLeche.nestCanonCrest p.memberNames (cv.levelParams.map .param) p.nP cv.type =
-        some (blkCrest p c j) ∧
-      (blkCrest p c j).nestOcc p.memberNames 0 0 = false ∧
-      ((blkCrest p c j).stripPis (blkCtor p c j).2).isSome = true ∧
-      piBody (blkCtor p c j).2 (blkCrest p c j) =
-        Expr.mkAppN (.fvar (p.nP + c) ty) (blkIdxArgs p c j) ∧
-      (blkCrest p c j).constsResolve env₁ = true ∧
-      (∀ a ∈ blkIdxArgs p c j, a.constsResolve env₁ = true) ∧
-      ∃ (bs es : List Expr), cv.type.stripPis (p.nP + (blkCtor p c j).2)
-        = some (bs, Expr.mkAppN (.const (p.memberNames.getD c .anonymous)
-            (cv.levelParams.map .param)) (ConLeche.structPsAt (blkCtor p c j).2 p.nP ++ es)) := by
-  intro c hc j hj
-  obtain ⟨A, ty, hA, hcr, hocc, hst, hhd, -, -⟩ := rootCtor_facts hctors hrun hnd hc hj
-  obtain ⟨-, ⟨bs, es, hshape⟩, -⟩ := ctorRun_at hctors hc hj
-  have hl := hrun.ctorLps c hc j hj
-  have hres : (blkCrest p c j).constsResolve env₁ = true := by
-    obtain ⟨hcc, -⟩ := ctorRun_at hctors hc hj
-    obtain ⟨-, -, -, -, -, -, -, hr, -⟩ := ConLeche.checkConstantVal_inv hcc
-    rw [hcr]; exact nestCanonCrest_constsResolve hr hA
-  refine ⟨(blkCtor p c j).1, (blkMem p c).cvT.name, ty, hfind c hc j hj, hrun.ctorFvar c hc j hj,
-    hl, fun ψ ps h _ => hpars c hc j hj ψ ps h, by rw [hl, hcr]; exact hA, by rw [hcr]; exact hocc,
-    by rw [hcr]; exact hst, ?_, hres,
-    fun a ha => constsResolve_getAppArgs _ (piBody_constsResolve _ hres) a ha, bs, es,
-    by rw [hl]; exact hshape⟩
-  unfold blkIdxArgs
-  rw [hcr, ← hhd, Expr.mkAppN_getApp]
 
 end Run
 

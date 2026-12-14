@@ -36,10 +36,6 @@ fit at the carrier) are the clause's.  The rows here need only the clauses (`Tgt
   `ctor` and the fixed point);
 * `dec_of_mem` — every major decodes (`carrier_case`);
 * `huniq` — `famKit`'s uniqueness row (`genUniq`);
-* `ClassInd` — `famKit`'s induction row, as an interface (`TgtClassIndG`); `classInd_single` —
-  it at classes of ONE clause at ONE frame (a plain block's member classes), from the clause's
-  carrier induction (`LfpClause.induction`) and a landing premise for the calls;
-* `kitAt` — the kit at a prefix spine, `huniq` filled in.
 -/
 
 namespace ConLeche.Model
@@ -205,14 +201,6 @@ theorem ctor_eq {M : Name → List Nat → V} {K : Nat} (h : C.Ok M K) {c : Nat}
       = C.injX c j fs :=
   (h.cl c hc).ctor _ (h.lt_N hc) j _ _ _ _ (live_of_mem_Is hi).2 (idx_of_mem_Is hi) hf
 
-/-- **A decoding fit is a decoding** of the tagged injection, a major of the classes' union. -/
-theorem dec_of_fit {M : Name → List Nat → V} {K : Nat} (h : C.Ok M K) {c : Nat} (hc : c < K)
-    {xs : List V} {i : V} (hi : i ∈ˢ C.Is xs c) {j : Nat} {fs : List V}
-    (hf : C.fit xs c i j fs) :
-    famDec (K := K) (C.Is xs) C.injX C.nCt (C.fit xs) (tagged c i (C.injX c j fs)) (c, j, fs) ∧
-      tagged c i (C.injX c j fs) ∈ˢ unionSet K (C.Is xs) (C.Cr xs) :=
-  ⟨⟨hc, hf.1, i, hi, hf, rfl⟩, tagged_mem_unionSet hc hi (inj_mem h hc hi hf)⟩
-
 /-- At a telescope of `Prop` domains every fitting value is the point. -/
 theorem eq_pt_of_fitsS_teleIn_zero : ∀ {n : Nat} {T : TeleS V n} {as : List V},
     TeleIn 0 T → FitsS T as → ∀ a ∈ as, a = pt
@@ -244,15 +232,6 @@ theorem fit_of_fields {M : Name → List Nat → V} {K : Nat} (h : C.Ok M K) {c 
     rw [tupOf, hu, ptAt_zero, projS_pt]
     exact eq_pt_of_fitsS_teleIn_zero h0 hri _ (List.getElem_mem _)
   · rw [tupOf, ptAt_pos hu, projS_mkTower]
-
-/-- **Every major decodes** (the clause's case analysis at the fixed point). -/
-theorem dec_of_mem {M : Name → List Nat → V} {K : Nat} (h : C.Ok M K) {xs : List V} {v : V}
-    (hv : v ∈ˢ unionSet K (C.Is xs) (C.Cr xs)) :
-    ∃ e, famDec (K := K) (C.Is xs) C.injX C.nCt (C.fit xs) v e := by
-  obtain ⟨c, hc, i, hi, x, hx, rfl⟩ := mem_unionSet.mp hv
-  obtain ⟨j, fs, hf, rfl⟩ :=
-    (h.cl c hc).carrier_case (live_of_mem_Is hi).2 (h.lt_N hc) (idx_of_mem_Is hi) hx
-  exact ⟨(c, j, fs), hc, hf.1, i, hi, hf, rfl⟩
 
 /-! ### Uniqueness -/
 
@@ -298,69 +277,6 @@ one prefix spine): `famKit`'s `hind`. -/
       (∃ e, famDec (K := K) (C.Is xs) C.injX C.nCt (C.fit xs) v e ∧
         ∀ y, y ∈ˢ famPred (K := K) (C.Is xs) (C.Cr xs) call e → P y) → P v) →
     ∀ v, v ∈ˢ unionSet K (C.Is xs) (C.Cr xs) → P v
-
-/-- **Classes of one clause at one frame** (a plain block's member classes): every class is
-the datum `D` at `ψ`, at the parameters `ps xs`, at its own component `m c`. -/
-@[expose] def single (D : LfpDatum V) (ψ : Name → Nat) (ps : List V → List V) (m : Nat → Nat)
-    (G : Nat → List V → Prop) : TgtCls V :=
-  ⟨fun _ => D, fun _ => ψ, m, fun _ => ps, G⟩
-
-/-- **The class induction at classes of one clause** (lfp induction): where every call of a
-decoding whose fields hole-fit at a tuple `Y` below the carrier (the hole tuple of the
-induction) lands, tagged at a live class, in `Y`'s component of its class. -/
-theorem classInd_single {M : Name → List Nat → V} {D : LfpDatum V} {ψ : Name → Nat}
-    {ps : List V → List V} {m : Nat → Nat} {G : Nat → List V → Prop} {K : Nat}
-    (h : (single D ψ ps m G).Ok M K) {call : Nat → Nat → List V → V → Prop} {xs : List V}
-    (hland : ∀ Y, InTupleSpace (D.w ψ) D.N (D.idx ψ (ps xs)) Y →
-      TupleLe D.N (D.idx ψ (ps xs)) Y (D.carrier ψ (ps xs)) →
-      ∀ c, c < K → (single D ψ ps m G).Live xs c → ∀ t, t ∈ˢ D.idx ψ (ps xs) (m c) →
-      ∀ j fs, D.HFits ψ (ps xs) Y t (m c) j fs →
-      ∀ v, v ∈ˢ famPred (K := K) ((single D ψ ps m G).Is xs) ((single D ψ ps m G).Cr xs)
-          call (c, j, fs) →
-        ∃ c' t' y, c' < K ∧ (single D ψ ps m G).Live xs c' ∧ t' ∈ˢ D.idx ψ (ps xs) (m c') ∧
-          y ∈ˢ app (Y (m c')) t' ∧ v = tagged c' t' y) :
-    (single D ψ ps m G).ClassInd K call xs := by
-  intro P hstep v hv
-  obtain ⟨c0, hc0, i0, hi0, x0, hx0, rfl⟩ := mem_unionSet.mp hv
-  have hp : FitsS (D.params ψ) (ps xs) := (live_of_mem_Is hi0).2
-  have hcl : LfpClause M D := h.cl c0 hc0
-  let Pm : Nat → V → V → Prop := fun n t y =>
-    ∀ c, c < K → m c = n → (single D ψ ps m G).Live xs c → P (tagged c t y)
-  have hind := hcl.induction hp Pm fun Y hY hle hYP n _ t ht j fs hf => by
-    intro c hc hmc hl
-    subst hmc
-    have hfC : (single D ψ ps m G).fit xs c t j fs :=
-      hcl.fitsMono ψ (ps xs) hp Y _ hY (ConLeche.SetTheory.lfpTuple_mem _ _ _ _) hle _
-        (h.lt_N hc) t j fs hf
-    have hti : t ∈ˢ (single D ψ ps m G).Is xs c := by
-      rw [Is_of hl]; exact ht
-    obtain ⟨hdec, hmem⟩ := dec_of_fit h hc hti hfC
-    refine hstep _ hmem ⟨_, hdec, fun y hy => ?_⟩
-    obtain ⟨c', t', y', hc', hl', ht', hy', rfl⟩ := hland Y hY hle c hc hl t ht j fs hf y hy
-    exact hYP (m c') (h.lt_N hc') t' ht' y' hy' c' hc' rfl hl'
-  exact hind (m c0) (h.lt_N hc0) i0 (idx_of_mem_Is hi0) x0 hx0 c0 hc0 rfl (live_of_mem_Is hi0)
-
-/-! ## 3. The kit at a prefix spine -/
-
-/-- **The graph kit at the classes** (`famKit`), at the prefix spine `xs`: `huniq` from the
-clauses, the step's typing `hstep`, the motive's typing `hF` and the class induction `hind`
-given. -/
-@[expose] noncomputable def kitAt (C : TgtCls V) {M : Name → List Nat → V} {K : Nat}
-    (h : C.Ok M K) (ℓ : Nat) (xs : List V) (call : Nat → Nat → List V → V → Prop)
-    (F : Nat → V → V → V) (st : Nat × Nat × List V → V → V)
-    (hF : ∀ c, c < K → ∀ i, i ∈ˢ C.Is xs c → ∀ x, x ∈ˢ app (C.Cr xs c) i →
-      F c i x ∈ˢ (univ ℓ : V))
-    (hstep : ∀ c, c < K → ∀ j, j < C.nCt c → ∀ (i : V) (fs : List V),
-      i ∈ˢ C.Is xs c → C.fit xs c i j fs → ∀ g : V,
-      (∀ v, v ∈ˢ famPred (K := K) (C.Is xs) (C.Cr xs) call (c, j, fs) →
-        app g v ∈ˢ famMot K F v) →
-      st (c, j, fs) g ∈ˢ F c i (C.injX c j fs))
-    (hlic : ℓ ≠ 0 → ∀ c, c < K → (C.D c).w (C.ψ c) = 0 → ∀ i, i ∈ˢ C.Is xs c →
-      ∀ j fs j' fs', C.fit xs c i j fs → C.fit xs c i j' fs' → j = j' ∧ fs = fs')
-    (hind : C.ClassInd K call xs) :
-    GraphRecKit ℓ (unionSet K (C.Is xs) (C.Cr xs)) (Nat × Nat × List V) :=
-  famKit ℓ (C.Is xs) (C.Cr xs) C.injX C.nCt (C.fit xs) call F st hF hstep
-    (huniq h hF hlic) hind
 
 end TgtCls
 

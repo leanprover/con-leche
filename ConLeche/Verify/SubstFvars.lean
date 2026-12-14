@@ -79,21 +79,6 @@ theorem substFvars_instantiate1 (hs : ∀ i, i < b → (s i).looseBVarsBounded 0
     intro k; simp only [instantiate1, substFvars, iht, ihv, ihb]
   | proj n i e ih => intro k; simp only [instantiate1, substFvars, ih]
 
-/-- **Substitution commutes with instantiating a Π telescope.** -/
-theorem substFvars_instPisWith (hs : ∀ i, i < b → (s i).looseBVarsBounded 0 = true) :
-    ∀ (as : List Expr) {e r : Expr}, ConLeche.instPisWith as e = some r →
-      ConLeche.instPisWith (as.map (substFvars b D s)) (substFvars b D s e) = some (substFvars b D s r)
-  | [], e, r, h => by
-    simp only [ConLeche.instPisWith, Option.some.injEq] at h
-    subst h; rfl
-  | a :: as, e, r, h => by
-    match e, h with
-    | .forallE ty body, h =>
-      simp only [ConLeche.instPisWith] at h
-      simp only [List.map_cons, substFvars, ConLeche.instPisWith]
-      rw [← substFvars_instantiate1 hs a body 0]
-      exact substFvars_instPisWith hs as h
-
 
 /-! ## A container frame's constructor type IS the recorded one, substituted
 

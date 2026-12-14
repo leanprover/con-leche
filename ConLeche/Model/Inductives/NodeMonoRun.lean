@@ -76,11 +76,6 @@ variable (mC ctx DB nP ns ψ xs)
 
 end On
 
-/-- `NodeMonoA` is the monotonicity at every valuation. -/
-theorem nodeMonoAS_of_on {b : Nat} (h : NodeMonoOn mC ctx DB nP ns ψ xs (fun _ => True) b) :
-    NodeMonoA mC ctx DB nP ns ψ xs b :=
-  fun σ => h σ trivial
-
 /-- **A derived node's monotonicity from its constructors' accessibility, at a class of
 valuations** (`nodeMonoS_of_ctorAcc` with the relation asked only at the valuations of `H`). -/
 theorem nodeMonoOnS_of_ctorAcc {M : Name → List Nat → V} {b : Nat} (hb : b ≠ 0)
@@ -129,12 +124,6 @@ theorem nodeMonoOnS_of_ctorAcc {M : Name → List Nat → V} {b : Nat} (hb : b �
       obtain ⟨hl, hn⟩ := hQ o.1 _ hQo
       exact hbelow o.1 hl o.2.1 hn _ hHo) (hacc c j hc hf.1) hf'
   rwa [hval] at h
-
-/-- Weakening the class of valuations. -/
-theorem NodeMonoOn.mono {H H' : (Nat → V) → Prop} {b : Nat}
-    (h : NodeMonoOn mC ctx DB nP ns ψ xs H' b) (hH : ∀ σ, H σ → H' σ) :
-    NodeMonoOn mC ctx DB nP ns ψ xs H b :=
-  fun σ hσ => h σ (hH σ hσ)
 
 /-! ## The patch above a level -/
 

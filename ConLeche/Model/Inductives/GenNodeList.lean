@@ -165,22 +165,6 @@ theorem genOut_cls
   refine ⟨rc, cls, cvG, rhss, M₀, nfs, hrc, hc, hlt, hM₀, hMs, ho, T, hMR, ?_⟩
   exact hnfs
 
-/-- The same, at `tgtMajor`. -/
-theorem genTgtMajor
-    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
-      block out) {i : Nat} (hi : i < (ConLeche.tgtRs out).length) :
-    ∃ cls M₀ nfs, R.rd.recCls[i]? = some cls ∧ cls < R.Ms.length ∧ R.Ms₀[cls]? = some M₀ ∧
-      R.Ms[cls]? = some { M₀ with nfs := nfs } ∧
-      (out.getD i default).2.1 = { M₀ with nfs := nfs } ∧
-      Nonempty (ClassMajorRun .verified (mkFEnv envC) p R.ctx.params
-        (R.keys.getD cls default) M₀) ∧
-      ConLeche.targetMajorNfs (pureOps .verified) envC p (p.formers.map (·.type))
-        M₀.pfvs M₀.lvls M₀.ds M₀.ctors R.st.ctorNfs.toList = .ok nfs := by
-  have hi' : i < out.length := by simpa [ConLeche.tgtRs] using hi
-  obtain ⟨-, cls, cvG, rhss, M₀, nfs, -, hc, hlt, hM₀, hMs, ho, -, hMR, hnfs⟩ := genOut_cls R hi'
-  refine ⟨cls, M₀, nfs, hc, hlt, hM₀, hMs, ?_, hMR, hnfs⟩
-  simp [List.getD_eq_getElem?_getD, ho]
-
 /-- **A class checked as a MEMBER major**: `TargetMajorRun`'s member arm. -/
 theorem _root_.ConLeche.ClassMajorRun.member_of {mode : CheckMode} {fe : FEnv}
     {p : BlockShape} {pfvs : List Expr}

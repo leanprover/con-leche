@@ -199,40 +199,6 @@ theorem groupCtors_mem {nPc : Nat} :
       · exact nomatch h
     · exact nomatch h
 
-/-- **The pure group listing**: its constructors are its containers',
-and every container's constructors are listed (at the frame's parameter
-count, or none). -/
-theorem groupCtors_spec {nPc : Nat} :
-    ∀ {cs : List Name} {ctors : List (ConstantVal × Nat)}, groupCtors ctx nPc cs = some ctors →
-      (∀ x ∈ ctors, ∃ c ∈ cs, ∃ nP' L, nestContainer ctx c = some (nP', L) ∧
-          (nP' = nPc ∨ L = []) ∧ x ∈ L) ∧
-        ∀ c ∈ cs, ∃ nP' L, nestContainer ctx c = some (nP', L) ∧
-          (nP' = nPc ∨ L = []) ∧ ∀ x ∈ L, x ∈ ctors
-  | [], ctors, h => by
-    simp only [groupCtors, Option.some.injEq] at h; subst h
-    exact ⟨fun _ hx => (nomatch hx), fun _ hc => (nomatch hc)⟩
-  | c :: cs, ctors, h => by
-    simp only [groupCtors] at h
-    split at h
-    · rename_i nP' L hq
-      split at h
-      · rename_i hok
-        have hok' : nP' = nPc ∨ L = [] := by
-          simp only [Bool.or_eq_true, beq_iff_eq, List.isEmpty_iff] at hok; exact hok
-        obtain ⟨rest, hr, rfl⟩ := Option.map_eq_some_iff.mp h
-        obtain ⟨hin, hall⟩ := groupCtors_spec hr
-        refine ⟨fun x hx => ?_, fun c' hc' => ?_⟩
-        · rcases List.mem_append.mp hx with hx | hx
-          · exact ⟨c, List.mem_cons_self, nP', L, hq, hok', hx⟩
-          · obtain ⟨c', hc', rest'⟩ := hin x hx
-            exact ⟨c', List.mem_cons_of_mem _ hc', rest'⟩
-        · rcases List.mem_cons.mp hc' with rfl | hc'
-          · exact ⟨nP', L, hq, hok', fun x hx => List.mem_append_left _ hx⟩
-          · obtain ⟨nP'', L', h1, h2, h3⟩ := hall c' hc'
-            exact ⟨nP'', L', h1, h2, fun x hx => List.mem_append_right _ (h3 x hx)⟩
-      · exact nomatch h
-    · exact nomatch h
-
 /-! ## The telescope -/
 
 section Tele
@@ -1041,29 +1007,6 @@ theorem params_readback {ctx : NestCtx} (hroot : NestRootOk ctx) (prog : List Ne
   simp only [Expr.replaceFVars, id]
   rw [nestHoleImg_lt_nP (prog := prog) hi]
   rfl
-
-/-- **A member constructor's entry, recorded at the root key** (K.53′'s
-root-frame entries): at a recorded root frame, a member constructor of
-the block's own levels whose member-abstracted crest is derived
-(`MemberCtorD`) has its normal form's entry — at the block's own levels
-and parameters, read back — in the table. -/
-theorem rootEntry_mem {holes : List Expr} {tbl : List NestCtorNf}
-    {css : List (List (ConstantVal × Nat))} (hroot : NestRootOk ctx)
-    (hrec : CtorsRecRoot ops env ctx holes tbl css) {c : Nat} {cs : List (ConstantVal × Nat)}
-    (hc : css[c]? = some cs) {ctor : ConstantVal × Nat} (hctor : ctor ∈ cs)
-    (hlps : ctor.1.levelParams = ctx.lps) {crest : Expr}
-    (hcr : nestCrest ctx.names (ctx.lps.map .param) ctx.params holes ctor.1.type = some crest)
-    {ks : List NestFieldKind} {tyN : Expr} {ts : List PosTree}
-    (hd : MemberCtorD ops env ctx ctor.2 crest ks tyN ts) :
-    (⟨ctor.1.name, ctx.lps.map .param, ctx.params, tyN.replaceFVars (nestHoleImg ctx [])⟩ :
-      NestCtorNf) ∈ tbl := by
-  obtain ⟨nds, cur, htele, rfl, -⟩ := hd
-  have hcr' : nestCrest ctx.names (ctx.lps.map .param) ctx.params holes
-      (ctor.1.type.instantiateLevelParams ctor.1.levelParams (ctx.lps.map .param)) = some crest := by
-    rw [rootCrest_eq _ _ hlps]; exact hcr
-  have h := hrec c cs hc ctor hctor crest ks nds cur ts hcr' htele
-  unfold nestCtorNf at h
-  rwa [params_readback hroot []] at h
 
 /-- **The check's positivity stage, derived**: the context
 `checkBlockPositivity` builds, and — at a context whose stored constants

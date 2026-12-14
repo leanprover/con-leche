@@ -90,11 +90,6 @@ result, the relation agrees off the holes, the result is scoped at its depth. -/
   fun R r => r = res ∧ R.AgreesOff (fun l => ctx.nP ≤ l ∧ l < ctx.hiAt prog.length) ∧
     Expr.WScoped D res
 
-/-- **A member constructor's result** (the old `ResultIdxConst`): a variable applied to
-arguments whose readings are hole-free. -/
-@[expose] def ResultIdxConst (R : FrameRel V) (r : Expr) : Prop :=
-  (∃ i ty, r.getAppFn = .fvar i ty) ∧ ∀ x ∈ r.getAppArgs, ConstOnF R (evalF M φ x)
-
 variable (w : Nat) (ctx : NestCtx)
 
 /-- **What a field derivation proves** (the old `AccJ` at `field`). -/
@@ -222,21 +217,6 @@ structure ContAccKit (M : Name → List Nat → V) (φ : Name → Nat) (w : Nat)
     PosD (pureOps .verified) env ctx (.frame [] us ds grp) ts →
     frameJ [] us ds grp → seedJ ⟨n, us, ds⟩
 
-/-- **The kit of a block with no container field**: no container rule is reached (`ok` is
-`False`), the container judgments prove nothing. -/
-def ContAccKit.flat (M : Name → List Nat → V) (φ : Name → Nat) (w : Nat) (ctx : NestCtx)
-    (env : Env) : ContAccKit M φ w ctx env where
-  ok := False
-  frameJ _ _ _ _ := True
-  ctorsJ _ _ _ _ _ _ _ := True
-  seedJ _ := True
-  contNew := by intros; contradiction
-  contHit := by intros; contradiction
-  frame := by intros; trivial
-  ctorsNil := trivial
-  ctorsCons := by intros; trivial
-  seed := by intros; trivial
-
 /-- **What a derivation proves** (the old `AccJ`). -/
 @[expose] def AccJ {M : Name → List Nat → V} {φ : Name → Nat} {w : Nat} {ctx : NestCtx}
     {env : Env} (K : ContAccKit M φ w ctx env) : PosJ → Prop
@@ -322,19 +302,6 @@ theorem accConclS_hole {w : Nat} {ctx : NestCtx} {prog : List NestHole} {P : (Na
     SizeOnF.const (unitSet_mem_tg w), InvOnF.const _ _⟩
 
 variable {w : Nat} {ctx : NestCtx}
-
-theorem PiAccThen.mono {prog : List NestHole} {Qf Qf' : FrameRel V → Expr → Prop}
-    (hQ : ∀ R r, Qf R r → Qf' R r) :
-    ∀ (n d : Nat) (nds : List Expr) (R : FrameRel V) (r : Expr),
-      PiAccThen M φ w ctx prog Qf n d nds R r → PiAccThen M φ w ctx prog Qf' n d nds R r
-  | 0, _, _, R, r, h => hQ R r h
-  | n + 1, d, _ :: nds, _, .forallE _ _, h => ⟨h.1, PiAccThen.mono hQ n (d + 1) nds _ _ h.2⟩
-  | _ + 1, _, [], _, .forallE _ _, h => h.elim
-  | _ + 1, _, _, _, .bvar _, h | _ + 1, _, _, _, .fvar _ _, h
-  | _ + 1, _, _, _, .sort _, h | _ + 1, _, _, _, .const _ _, h
-  | _ + 1, _, _, _, .app _ _, h | _ + 1, _, _, _, .lam _ _, h
-  | _ + 1, _, _, _, .letE _ _ _, h | _ + 1, _, _, _, .lit _, h
-  | _ + 1, _, _, _, .proj _ _ _, h => by cases ‹List Expr› <;> exact h.elim
 
 end Steps
 
@@ -459,75 +426,5 @@ theorem posD_acc {M : Name → List Nat → V} {φ : Name → Nat} {w : Nat} {ct
     exact K.seed hnm hquot hC hds hdsw hleaf hmem hfr ih
 
 /-! ## The member constructor -/
-
-/-- **A derived member constructor is accessible** (the old `memberCtorD_acc`): its telescope's
-derivation at no frames, read along a root hole relation at frames where the crest is a placed,
-graded type: every field accessible under the earlier ones, each bound reading only its field's
-output's non-hole levels and the parameters, the result's indices hole-free — the kit's `ok`
-needed only when some field's kind is not flat. -/
-theorem memberCtorD_acc {M : Name → List Nat → V} {φ : Name → Nat} {w : Nat} {ctx : NestCtx}
-    {env : Env} (K : ContAccKit M φ w ctx env) (hred : RedSound M φ env) {nF : Nat}
-    {crest cur : Expr} {ks : List NestFieldKind} {nds : List Expr} {ts : List PosTree}
-    (htele : PosD (pureOps .verified) env ctx (.tele [] (ctx.hiAt 0) nF 0 crest ks nds cur) ts)
-    (hhead : ConLeche.nestResHead cur = true)
-    (hok : cur.getAppArgs.all (fun a => !a.nestOcc ctx.names ctx.nP (ctx.hiAt 0)) = true)
-    (hcov : (∃ k ∈ ks, k.flat = false) → K.ok) (hfr : Frame (ctx.hiAt 0) crest)
-    {P : (Nat → V) → Prop} {R : FrameRel V} (hP : FrameDom M φ P crest)
-    (hR : HoleRelA w ctx [] P R) :
-    PiAccThen M φ w ctx [] (ResultIdxConst M φ) nF (ctx.hiAt 0) nds R crest := by
-  have h := (posD_acc K hred htele hcov (by simp) hfr hP hR).1
-  refine PiAccThen.mono (fun R' r ⟨hr, hag, _⟩ => ?_) nF _ _ R crest h
-  subst hr
-  simp only [List.all_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at hok
-  refine ⟨?_, fun x hx => constOnF_of_nestOcc (names := ctx.names) hag (hok x hx)⟩
-  unfold ConLeche.nestResHead at hhead
-  split at hhead
-  · rename_i i ty heq; exact ⟨i, ty, heq⟩
-  · exact nomatch hhead
-
-/-- **The flat member constructor** (no container field): the derivation alone, at the flat
-kit. -/
-theorem memberCtorD_accS_flat {M : Name → List Nat → V} {φ : Name → Nat} {w : Nat}
-    {ctx : NestCtx} {env : Env} (hred : RedSound M φ env) {nF : Nat} {crest cur : Expr}
-    {ks : List NestFieldKind} {nds : List Expr} {ts : List PosTree}
-    (htele : PosD (pureOps .verified) env ctx (.tele [] (ctx.hiAt 0) nF 0 crest ks nds cur) ts)
-    (hhead : ConLeche.nestResHead cur = true)
-    (hok : cur.getAppArgs.all (fun a => !a.nestOcc ctx.names ctx.nP (ctx.hiAt 0)) = true)
-    (hflat : ∀ k ∈ ks, k.flat = true) (hfr : Frame (ctx.hiAt 0) crest)
-    {P : (Nat → V) → Prop} {R : FrameRel V} (hP : FrameDom M φ P crest)
-    (hR : HoleRelA w ctx [] P R) :
-    PiAccThen M φ w ctx [] (ResultIdxConst M φ) nF (ctx.hiAt 0) nds R crest :=
-  memberCtorD_acc (ContAccKit.flat M φ w ctx env) hred htele hhead hok
-    (fun ⟨k, hk, hf⟩ => by rw [hflat k hk] at hf; exact Bool.noConfusion hf) hfr hP hR
-
-/-- **The member constructor's fields as a `TeleAccF`** (`teleAccF_of_piAccThen` at the walked
-crest): the flat telescope of the crest's opened domains, one bound per field reading only its
-output's mentioned levels (`MentP`), the result's indices hole-free under the fields — given the
-fields' smallness along the relation (`hsm`, the fields' sizes).  This is the shape
-`LfpDatum.fitAcc_of_teleAccF`'s `htele` takes, once the bounds' `MentP` is read as `TMent`
-(U4, the Block side). -/
-theorem memberCtorD_teleAccF {M : Name → List Nat → V} {φ : Name → Nat} {w : Nat}
-    {ctx : NestCtx} {env : Env} (K : ContAccKit M φ w ctx env) (hred : RedSound M φ env)
-    {nF : Nat} {crest cur : Expr} {ks : List NestFieldKind} {nds : List Expr} {ts : List PosTree}
-    (htele : PosD (pureOps .verified) env ctx (.tele [] (ctx.hiAt 0) nF 0 crest ks nds cur) ts)
-    (hhead : ConLeche.nestResHead cur = true)
-    (hok : cur.getAppArgs.all (fun a => !a.nestOcc ctx.names ctx.nP (ctx.hiAt 0)) = true)
-    (hcov : (∃ k ∈ ks, k.flat = false) → K.ok) (hfr : Frame (ctx.hiAt 0) crest)
-    {P : (Nat → V) → Prop} {R : FrameRel V} (hP : FrameDom M φ P crest)
-    (hR : HoleRelA w ctx [] P R)
-    (hsm : ∀ m, m < nF → ∀ σ σ₀, underTeleF (fun l => evalF M φ (openDomE crest (ctx.hiAt 0) l))
-      (ctx.hiAt 0) 0 m R σ σ₀ → SmallAt w (evalF M φ (openDomE crest (ctx.hiAt 0) m) σ)) :
-    ∃ Af : Nat → (Nat → V) → V,
-      TeleAccF w Af (HoleQ ctx []) (fun l => evalF M φ (openDomE crest (ctx.hiAt 0) l))
-        (ctx.hiAt 0) 0 nF R ∧
-      (∀ (i : Nat) (nd : Expr), i < nF → nds[i]? = some nd →
-        InvOnF (MentP ctx.nP (ctx.hiAt 0) nd) (Af i)) ∧
-      ResultIdxConst M φ (underTeleF (fun l => evalF M φ (openDomE crest (ctx.hiAt 0) l))
-        (ctx.hiAt 0) 0 nF R) (openRestE crest (ctx.hiAt 0) nF) := by
-  have h := memberCtorD_acc K hred htele hhead hok hcov hfr hP hR
-  obtain ⟨Af, ht, hinv, hres⟩ := teleAccF_of_piAccThen (Qf := ResultIdxConst M φ) crest
-    (ctx.hiAt 0) nF 0 crest nds R (fun m => by simp) (fun m hm σ σ₀ hr => by
-      simpa using hsm m hm σ σ₀ hr) (by simpa using h)
-  exact ⟨Af, ht, fun i nd hi hnd => by simpa using hinv i nd hi hnd, by simpa using hres⟩
 
 end ConLeche.Model

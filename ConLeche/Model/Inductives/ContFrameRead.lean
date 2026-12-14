@@ -395,14 +395,6 @@ theorem gidx_get (F : FrameAt m ctx prog us ds grp D) {c : Nat} (hc : c < D.k) :
   rw [List.getElem_map] at this
   exact this
 
-theorem gidx_member (F : FrameAt m ctx prog us ds grp D) {i : Nat} (hi : i < grp.length) :
-    gidx grp D (D.names.idxOf grp[i].1) = i := by
-  unfold gidx
-  rw [(F.grp_member hi).2]
-  have := F.nodup.idxOf_getElem i (by rw [List.length_map]; exact hi)
-  rw [List.getElem_map] at this
-  exact this
-
 theorem member_gidx (F : FrameAt m ctx prog us ds grp D) {c : Nat} (hc : c < D.k) :
     D.names.idxOf (grp[gidx grp D c]'(F.gidx_lt hc)).1 = c := by
   rw [F.gidx_get hc, F.idxOf_member hc]
@@ -1511,26 +1503,5 @@ theorem frameReadS_of {env : Env} (m : EnvModel V env) (hoff : OffBase env m.M) 
 end FrameRead
 
 /-! ## The nested block's hole fit -/
-
-/-- **The hole fit of a nested block is accessible** (`ofRun_fitAcc` at the nested kit, its frame
-rule `frameReadS_of`): at a model of the formers' environment valued as the base off its stored
-names and covering every stored inductive but the block's members. -/
-theorem ofRun_fitAcc_nested {env₁ : Env} (M₀ : Name → List Nat → V) (m₁ : EnvModel V env₁)
-    (hoff₁ : OffBase env₁ m₁.M) {p : ConLeche.BlockShape}
-    {kinds : List (List (List NestFieldKind))} {nfs : List (List Expr)}
-    {pos : ConLeche.NestState} (isorts : List (List Level))
-    (hrun : RootRun env₁ p kinds nfs pos) (hcov : LfpCover m₁ p.memberNames)
-    (hC : ∀ (ψ : Name → Nat) (ps : List V),
-      FitsS ((BlockData.ofRun M₀ p isorts).params ψ) ps →
-      ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
-        RootReads m₁.M p env₁ (BlockData.ofRun M₀ p isorts) ψ ps c j)
-    (ψ : Name → Nat) (ps : List V) (hps : FitsS ((BlockData.ofRun M₀ p isorts).params ψ) ps) :
-    ∃ A, ((BlockData.ofRun M₀ p isorts).w ψ ≠ 0 →
-        A ∈ˢ (tg ((BlockData.ofRun M₀ p isorts).w ψ) : V)) ∧
-      (BlockData.ofRun M₀ p isorts).toLfp.FitAcc ψ ps A :=
-  ofRun_fitAcc M₀ m₁ hoff₁ isorts hrun
-    (fun ψ => ContAccKit.nested m₁ ψ (p.resSort.eval ψ) (rootCtx p env₁)
-      (frameStepS_of (frameReadS_of m₁ hoff₁ ψ _ _)))
-    (fun _ _ _ _ _ _ => by rw [ContAccKit.nested_ok]; exact ⟨rootCtx_contCover hcov, rfl⟩) hC ψ ps hps
 
 end ConLeche.Model

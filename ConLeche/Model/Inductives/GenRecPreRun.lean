@@ -2,7 +2,6 @@ module
 
 public import ConLeche.Model.Inductives.GenRecStage
 public import ConLeche.Model.Inductives.GenRecAssembly
-public import ConLeche.Verify.Inductives.RecStageFacts
 import ConLeche.Verify.Inductives.ClassGenReadFacts
 import ConLeche.Verify.Inductives.NestScope
 import ConLeche.Verify.CheckerF
@@ -115,51 +114,6 @@ theorem genRun_class
   obtain ⟨M, hM, hrun⟩ := hallM i _ (List.getElem?_eq_getElem hik)
   obtain ⟨nfs, hMs, -⟩ := hallN i M hM
   exact ⟨_, M, nfs, hMs, hM, hrun⟩
-
-/-- **A member class**: the block's member `t`, its index count the
-member's. -/
-theorem genRun_member
-    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
-      block out)
-    {cls t : Nat} (hm : (R.Ms.getD cls default).member = some t) :
-    ∃ ms, p.members[t]? = some ms ∧ (R.Ms.getD cls default).nIdx = ms.nIdx ∧
-      t < p.k := by
-  have hi : cls < R.Ms.length := by
-    rcases Nat.lt_or_ge cls R.Ms.length with hl | hl
-    · exact hl
-    · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none hl] at hm
-      exact nomatch hm
-  obtain ⟨key, M₀, nfs, hMs, -, ⟨CR⟩⟩ := genRun_class R hi
-  have hget : R.Ms.getD cls default = { M₀ with nfs := nfs } := by
-    rw [List.getD_eq_getElem?_getD, hMs, Option.getD_some]
-  rw [hget] at hm ⊢
-  have hmaj := CR.major
-  cases hmaj with
-  | member I t' ms hfn ht hms hpar nfs' =>
-    obtain rfl : t' = t := by simpa using hm
-    refine ⟨ms, hms, rfl, ?_⟩
-    have := (List.getElem?_eq_some_iff.mp hms).1
-    exact this
-  | outside => exact nomatch hm
-
-/-- The member recursor's record names its class's member. -/
-theorem genRun_recTgt
-    (R : GenRecRun .verified (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos
-      block out)
-    {c t : Nat} (hc : c < (tgtRs out).length) (hm : ((out.getD c default).2.1).member = some t) :
-    p.recTgtAt c = t := by
-  obtain ⟨rc, cls, cvG, rhss, hrc, hcls, -, ⟨T⟩, -, hM, -⟩ := genRun_at R hc
-  rw [hM] at hm
-  show (p.recs.getD c default).tgt = t
-  rw [List.getD_eq_getElem?_getD, hrc, Option.getD_some, T.htgt]
-  show ((R.Ms.getD cls default).member.getD p.k) = t
-  rw [hm]; rfl
-
-/-- The rule count is the class's constructor count. -/
-theorem genRun_nCt {c : Nat} (hc : c < (tgtRs out).length) :
-    blockRecNCt (tgtRs out) c = ((out.getD c default).2.1).ctors.length := by
-  have hc' : c < out.length := by simpa [tgtRs] using hc
-  simp [blockRecNCt, tgtRs, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hc']
 
 /-! ## The stored conclusion is the motive applied -/
 

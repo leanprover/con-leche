@@ -1,8 +1,6 @@
 module
 
 public import ConLeche.Model.Inductives.GenRuleSyn
-public import ConLeche.Verify.ConstsBound
-import ConLeche.Verify.Inductives.NestCallSyn
 import ConLeche.Verify.Abstract
 import ConLeche.Verify.Inductives.NestScope
 import ConLeche.Verify.Inductives.ClassGenMinorSyn
@@ -38,9 +36,6 @@ open ConLeche (Env Expr Name Level ConstantVal ClassGen ClassCtor)
 
 /-- Every free variable forgotten. -/
 @[expose] def eraseFVars (e : Expr) : Expr := e.replaceFVars fun _ => some F0
-
-/-- **Constants bound, the free variables forgotten.** -/
-@[expose] def CBNF (env : Env) (e : Expr) : Prop := ConstsBound env (eraseFVars e)
 
 @[simp] theorem eraseFVars_fvar (i : Nat) (T : Expr) : eraseFVars (.fvar i T) = F0 := rfl
 
@@ -83,13 +78,6 @@ theorem eraseFVars_instantiate1 (v : Expr) :
     simp only [Expr.instantiate1, eraseFVars, Expr.replaceFVars] at ih ⊢
     rw [ih]
 
-theorem eraseFVars_mkAppN : ∀ (as : List Expr) (f : Expr),
-    eraseFVars (Expr.mkAppN f as) = Expr.mkAppN (eraseFVars f) (as.map eraseFVars)
-  | [], _ => rfl
-  | a :: as, f => by
-    show eraseFVars (Expr.mkAppN (.app f a) as) = _
-    rw [eraseFVars_mkAppN as]; rfl
-
 theorem eraseFVars_getAppArgs : ∀ (e : Expr),
     (eraseFVars e).getAppArgs = e.getAppArgs.map eraseFVars := by
   intro e
@@ -100,159 +88,6 @@ theorem eraseFVars_getAppArgs : ∀ (e : Expr),
   | _ => rfl
 
 /-! ## `CBNF` -/
-
-theorem constsBound_eraseFVars {env : Env} : ∀ (e : Expr), ConstsBound env e → CBNF env e := by
-  intro e
-  induction e with
-  | fvar i T _ => intro _; simp [CBNF, F0]
-  | app f a ihf iha =>
-    intro h; rw [ConLeche.Verify.constsBound_app] at h
-    simp only [CBNF, eraseFVars, Expr.replaceFVars, ConLeche.Verify.constsBound_app] at ihf iha ⊢
-    exact ⟨ihf h.1, iha h.2⟩
-  | lam t b iht ihb =>
-    intro h; rw [ConLeche.Verify.constsBound_lam] at h
-    simp only [CBNF, eraseFVars, Expr.replaceFVars, ConLeche.Verify.constsBound_lam] at iht ihb ⊢
-    exact ⟨iht h.1, ihb h.2⟩
-  | forallE t b iht ihb =>
-    intro h; rw [ConLeche.Verify.constsBound_forallE] at h
-    simp only [CBNF, eraseFVars, Expr.replaceFVars,
-      ConLeche.Verify.constsBound_forallE] at iht ihb ⊢
-    exact ⟨iht h.1, ihb h.2⟩
-  | letE t v b iht ihv ihb =>
-    intro h; rw [ConLeche.Verify.constsBound_letE] at h
-    simp only [CBNF, eraseFVars, Expr.replaceFVars, ConLeche.Verify.constsBound_letE] at iht ihv ihb ⊢
-    exact ⟨iht h.1, ihv h.2.1, ihb h.2.2⟩
-  | proj s i e ih =>
-    intro h; rw [ConLeche.Verify.constsBound_proj] at h
-    simp only [CBNF, eraseFVars, Expr.replaceFVars, ConLeche.Verify.constsBound_proj] at ih ⊢
-    exact ih h
-  | _ => intro h; exact h
-
-theorem eraseFVars_of_erasedEq : ∀ {a b : Expr}, Expr.ErasedEq a b → eraseFVars a = eraseFVars b
-  | .bvar i, .bvar j, h => by obtain rfl : i = j := h; rfl
-  | .fvar _ _, .fvar _ _, _ => rfl
-  | .sort _, .sort _, h => by obtain rfl := h; rfl
-  | .const _ _, .const _ _, h => by obtain ⟨rfl, rfl⟩ := h; rfl
-  | .lit _, .lit _, h => by obtain rfl := h; rfl
-  | .app f a, .app g b, h => by
-    show Expr.app (eraseFVars f) (eraseFVars a) = Expr.app (eraseFVars g) (eraseFVars b)
-    rw [eraseFVars_of_erasedEq h.1, eraseFVars_of_erasedEq h.2]
-  | .lam t b, .lam t' b', h => by
-    obtain ⟨h1, h2⟩ := h
-    show Expr.lam (eraseFVars t) (eraseFVars b) = Expr.lam (eraseFVars t') (eraseFVars b')
-    rw [eraseFVars_of_erasedEq h1, eraseFVars_of_erasedEq h2]
-  | .forallE t b, .forallE t' b', h => by
-    obtain ⟨h1, h2⟩ := h
-    show Expr.forallE (eraseFVars t) (eraseFVars b)
-      = Expr.forallE (eraseFVars t') (eraseFVars b')
-    rw [eraseFVars_of_erasedEq h1, eraseFVars_of_erasedEq h2]
-  | .letE t v b, .letE t' v' b', h => by
-    obtain ⟨h1, h2, h3⟩ := h
-    show Expr.letE (eraseFVars t) (eraseFVars v) (eraseFVars b)
-      = Expr.letE (eraseFVars t') (eraseFVars v') (eraseFVars b')
-    rw [eraseFVars_of_erasedEq h1, eraseFVars_of_erasedEq h2, eraseFVars_of_erasedEq h3]
-  | .proj s i e, .proj s' i' e', h => by
-    obtain ⟨rfl, rfl, h1⟩ := h
-    show Expr.proj s i (eraseFVars e) = Expr.proj s i (eraseFVars e')
-    rw [eraseFVars_of_erasedEq h1]
-  | .bvar _, .fvar _ _, h | .bvar _, .sort _, h | .bvar _, .const _ _, h | .bvar _, .app _ _, h
-  | .bvar _, .lam _ _, h | .bvar _, .forallE _ _, h | .bvar _, .letE _ _ _, h
-  | .bvar _, .lit _, h | .bvar _, .proj _ _ _, h => by simp [Expr.ErasedEq] at h
-  | .fvar _ _, .bvar _, h | .fvar _ _, .sort _, h | .fvar _ _, .const _ _, h
-  | .fvar _ _, .app _ _, h | .fvar _ _, .lam _ _, h | .fvar _ _, .forallE _ _, h
-  | .fvar _ _, .letE _ _ _, h | .fvar _ _, .lit _, h | .fvar _ _, .proj _ _ _, h => by
-    simp [Expr.ErasedEq] at h
-  | .sort _, .bvar _, h | .sort _, .fvar _ _, h | .sort _, .const _ _, h | .sort _, .app _ _, h
-  | .sort _, .lam _ _, h | .sort _, .forallE _ _, h | .sort _, .letE _ _ _, h
-  | .sort _, .lit _, h | .sort _, .proj _ _ _, h => by simp [Expr.ErasedEq] at h
-  | .const _ _, .bvar _, h | .const _ _, .fvar _ _, h | .const _ _, .sort _, h
-  | .const _ _, .app _ _, h | .const _ _, .lam _ _, h | .const _ _, .forallE _ _, h
-  | .const _ _, .letE _ _ _, h | .const _ _, .lit _, h | .const _ _, .proj _ _ _, h => by
-    simp [Expr.ErasedEq] at h
-  | .app _ _, .bvar _, h | .app _ _, .fvar _ _, h | .app _ _, .sort _, h
-  | .app _ _, .const _ _, h | .app _ _, .lam _ _, h | .app _ _, .forallE _ _, h
-  | .app _ _, .letE _ _ _, h | .app _ _, .lit _, h | .app _ _, .proj _ _ _, h => by
-    simp [Expr.ErasedEq] at h
-  | .lam _ _, .bvar _, h | .lam _ _, .fvar _ _, h | .lam _ _, .sort _, h
-  | .lam _ _, .const _ _, h | .lam _ _, .app _ _, h | .lam _ _, .forallE _ _, h
-  | .lam _ _, .letE _ _ _, h | .lam _ _, .lit _, h | .lam _ _, .proj _ _ _, h => by
-    simp [Expr.ErasedEq] at h
-  | .forallE _ _, .bvar _, h | .forallE _ _, .fvar _ _, h | .forallE _ _, .sort _, h
-  | .forallE _ _, .const _ _, h | .forallE _ _, .app _ _, h | .forallE _ _, .lam _ _, h
-  | .forallE _ _, .letE _ _ _, h | .forallE _ _, .lit _, h
-  | .forallE _ _, .proj _ _ _, h => by simp [Expr.ErasedEq] at h
-  | .letE _ _ _, .bvar _, h | .letE _ _ _, .fvar _ _, h | .letE _ _ _, .sort _, h
-  | .letE _ _ _, .const _ _, h | .letE _ _ _, .app _ _, h | .letE _ _ _, .lam _ _, h
-  | .letE _ _ _, .forallE _ _, h | .letE _ _ _, .lit _, h
-  | .letE _ _ _, .proj _ _ _, h => by simp [Expr.ErasedEq] at h
-  | .lit _, .bvar _, h | .lit _, .fvar _ _, h | .lit _, .sort _, h | .lit _, .const _ _, h
-  | .lit _, .app _ _, h | .lit _, .lam _ _, h | .lit _, .forallE _ _, h
-  | .lit _, .letE _ _ _, h | .lit _, .proj _ _ _, h => by simp [Expr.ErasedEq] at h
-  | .proj _ _ _, .bvar _, h | .proj _ _ _, .fvar _ _, h | .proj _ _ _, .sort _, h
-  | .proj _ _ _, .const _ _, h | .proj _ _ _, .app _ _, h | .proj _ _ _, .lam _ _, h
-  | .proj _ _ _, .forallE _ _, h | .proj _ _ _, .letE _ _ _, h
-  | .proj _ _ _, .lit _, h => by simp [Expr.ErasedEq] at h
-
-theorem CBNF_abstract1 {env : Env} (i : Nat) :
-    ∀ (e : Expr) (k : Nat), CBNF env (e.abstract1 i k) → CBNF env e := by
-  intro e
-  induction e with
-  | fvar j T _ => intro _ _; simp [CBNF, F0]
-  | app f a ihf iha =>
-    intro k h
-    simp only [CBNF, Expr.abstract1, eraseFVars, Expr.replaceFVars,
-      ConLeche.Verify.constsBound_app] at ihf iha h ⊢
-    exact ⟨ihf k h.1, iha k h.2⟩
-  | lam t b iht ihb =>
-    intro k h
-    simp only [CBNF, Expr.abstract1, eraseFVars, Expr.replaceFVars,
-      ConLeche.Verify.constsBound_lam] at iht ihb h ⊢
-    exact ⟨iht k h.1, ihb (k + 1) h.2⟩
-  | forallE t b iht ihb =>
-    intro k h
-    simp only [CBNF, Expr.abstract1, eraseFVars, Expr.replaceFVars,
-      ConLeche.Verify.constsBound_forallE] at iht ihb h ⊢
-    exact ⟨iht k h.1, ihb (k + 1) h.2⟩
-  | letE t v b iht ihv ihb =>
-    intro k h
-    simp only [CBNF, Expr.abstract1, eraseFVars, Expr.replaceFVars,
-      ConLeche.Verify.constsBound_letE] at iht ihv ihb h ⊢
-    exact ⟨iht k h.1, ihv k h.2.1, ihb (k + 1) h.2.2⟩
-  | proj s j e ih =>
-    intro k h
-    simp only [CBNF, Expr.abstract1, eraseFVars, Expr.replaceFVars,
-      ConLeche.Verify.constsBound_proj] at ih h ⊢
-    exact ih k h
-  | _ => intro k h; exact h
-
-/-- A closed telescope's pieces carry its constants. -/
-theorem CBNF_closeTelescope {env : Env} :
-    ∀ (nds : List Expr) (i : Nat) (b : Expr),
-      CBNF env (ConLeche.closeTelescope nds i b) → (∀ nd ∈ nds, CBNF env nd) ∧ CBNF env b
-  | [], _, b, h => ⟨(fun _ h' => nomatch h'), h⟩
-  | d :: nds, i, b, h => by
-    simp only [ConLeche.closeTelescope, CBNF, eraseFVars, Expr.replaceFVars,
-      ConLeche.Verify.constsBound_forallE] at h
-    have h2 : CBNF env (ConLeche.closeTelescope nds (i + 1) b) :=
-      CBNF_abstract1 i _ 0 h.2
-    obtain ⟨hn, hb⟩ := CBNF_closeTelescope nds (i + 1) b h2
-    refine ⟨fun nd hnd => ?_, hb⟩
-    rcases List.mem_cons.mp hnd with rfl | hnd
-    · exact h.1
-    · exact hn nd hnd
-
-theorem CBNF_mkAppN {env : Env} :
-    ∀ (as : List Expr) (f : Expr),
-      CBNF env (Expr.mkAppN f as) ↔ CBNF env f ∧ ∀ a ∈ as, CBNF env a
-  | [], f => by simp; rfl
-  | a :: as, f => by
-    have ih := CBNF_mkAppN (env := env) as (.app f a)
-    show CBNF env (Expr.mkAppN (.app f a) as) ↔ _
-    rw [ih]
-    have happ : CBNF env (.app f a) ↔ CBNF env f ∧ CBNF env a := by
-      simp only [CBNF, eraseFVars, Expr.replaceFVars, ConLeche.Verify.constsBound_app]
-    rw [happ]
-    simp only [List.mem_cons, forall_eq_or_imp, and_assoc]
 
 /-! ## Openings at different variables agree after erasure -/
 
@@ -414,49 +249,6 @@ theorem minorTy_spec' {g : ClassGen} {c : Nat} {x : ClassCtor} {d : Nat} {T : Ex
 
 /-! ## `CBNF` and the environment crossing -/
 
-theorem eraseFVarTys_idem : ∀ (e : Expr), e.eraseFVarTys.eraseFVarTys = e.eraseFVarTys := by
-  intro e
-  induction e <;> simp_all [Expr.eraseFVarTys, Expr.replaceFVars]
-
-theorem erasedEq_eraseFVarTys (e : Expr) : Expr.ErasedEq e e.eraseFVarTys :=
-  ConLeche.Expr.eraseFVarTys_eq_iff.mp (eraseFVarTys_idem e).symm
-
-theorem constsBound_eraseFVarTys_of_CBNF {env : Env} :
-    ∀ (e : Expr), CBNF env e → ConstsBound env e.eraseFVarTys := by
-  intro e
-  induction e with
-  | fvar i T _ => intro _; simp [Expr.eraseFVarTys, Expr.replaceFVars]
-  | app f a ihf iha =>
-    intro h
-    simp only [CBNF, eraseFVars, Expr.eraseFVarTys, Expr.replaceFVars,
-      ConLeche.Verify.constsBound_app] at ihf iha h ⊢
-    exact ⟨ihf h.1, iha h.2⟩
-  | lam t b iht ihb =>
-    intro h
-    simp only [CBNF, eraseFVars, Expr.eraseFVarTys, Expr.replaceFVars,
-      ConLeche.Verify.constsBound_lam] at iht ihb h ⊢
-    exact ⟨iht h.1, ihb h.2⟩
-  | forallE t b iht ihb =>
-    intro h
-    simp only [CBNF, eraseFVars, Expr.eraseFVarTys, Expr.replaceFVars,
-      ConLeche.Verify.constsBound_forallE] at iht ihb h ⊢
-    exact ⟨iht h.1, ihb h.2⟩
-  | letE t v b iht ihv ihb =>
-    intro h
-    simp only [CBNF, eraseFVars, Expr.eraseFVarTys, Expr.replaceFVars,
-      ConLeche.Verify.constsBound_letE] at iht ihv ihb h ⊢
-    exact ⟨iht h.1, ihv h.2.1, ihb h.2.2⟩
-  | proj s i e ih =>
-    intro h
-    simp only [CBNF, eraseFVars, Expr.eraseFVarTys, Expr.replaceFVars,
-      ConLeche.Verify.constsBound_proj] at ih h ⊢
-    exact ih h
-  | _ => intro h; exact h
-
-theorem CBNF_of_erasedEq {env : Env} {a b : Expr} (h : Expr.ErasedEq a b) :
-    CBNF env a ↔ CBNF env b := by
-  unfold CBNF; rw [eraseFVars_of_erasedEq h]
-
 theorem ihParts_erase {g : ClassGen} {t tele : Nat} {w w' : Expr} {d d' : Nat}
     {xs idx xs' idx' : List Expr} (hw : eraseFVars w = eraseFVars w')
     (h : g.ihParts t tele w d = some (xs, idx)) (h' : g.ihParts t tele w' d' = some (xs', idx')) :
@@ -471,33 +263,5 @@ theorem ihParts_erase {g : ClassGen} {t tele : Nat} {w w' : Expr} {d d' : Nat}
   obtain ⟨hl, hx⟩ := openPis_erase tele hw hop hop'
   refine ⟨hx, ?_⟩
   rw [List.map_drop, List.map_drop, ← eraseFVars_getAppArgs, ← eraseFVars_getAppArgs, hl]
-
-/-- A class's constructor, as the generator read it, is determined by the
-class and the stream's constructor. -/
-theorem classCtorRun_unique {mode : ConLeche.CheckMode} {env : Env}
-    {p : ConLeche.BlockShape} {formerTys : List Expr} {rd : ConLeche.ClassRead}
-    {Ms : List ConLeche.TargetMajor} {c : Nat} {ctor : ConstantVal × Nat} {x x' : ClassCtor}
-    (C : ConLeche.ClassCtorRun mode env p formerTys rd Ms c ctor x)
-    (C' : ConLeche.ClassCtorRun mode env p formerTys rd Ms c ctor x') : x = x' := by
-  have he0 : C.e0 = C'.e0 := by
-    have h1 := C.he0; have h2 := C'.he0
-    rw [C.hE] at h1; rw [C'.hE] at h2
-    exact Option.some.inj (h1.symm.trans h2)
-  have hsl : (C.s, C.ihs) = (C'.s, C'.ihs) := by
-    have := C.hslot.symm.trans C'.hslot
-    injection this
-  obtain ⟨-, hihs⟩ := Prod.mk.inj hsl
-  have hop : (C.fvs, C.o) = (C'.fvs, C'.o) := by
-    have h1 := C.hopen; have h2 := C'.hopen
-    rw [he0] at h1
-    exact Option.some.inj (h1.symm.trans h2)
-  obtain ⟨hfvs, -⟩ := Prod.mk.inj hop
-  have hk : x.kinds = x'.kinds := by
-    have h1 := C.hkinds; have h2 := C'.hkinds
-    rw [hihs, hfvs] at h1
-    have := h1.symm.trans h2
-    injection this
-  have hD : x.tyD = x'.tyD := Option.some.inj (C.hD.symm.trans C'.hD)
-  rw [C.hx, C'.hx, hk, hD, he0]
 
 end ConLeche.Model

@@ -303,7 +303,7 @@ theorem recEntries_ruleCtors {q : BlockShape} {envC : Env}
     (h : ∀ (j : Nat) (g : ConstantVal × TargetMajor × List Expr), L[j]? = some g →
       ∀ x ∈ g.2.1.ctors, ∃ nPc nF T,
       envC.find? x.1.name = some (.ctorInfo x.1 nPc nF T)) :
-    ∀ c ∈ (recEntries q 0 L).reverse, ∃ cv mI rP isK rules,
+    ∀ c ∈ (recEntries q true 0 L).reverse, ∃ cv mI rP isK rules,
       c = ConstantInfo.recInfo cv mI rP isK rules ∧
       ∀ r ∈ rules, ∃ cvj cnP cnF T,
         envC.find? (RecRule.ctor r) = some (.ctorInfo cvj cnP cnF T) := by

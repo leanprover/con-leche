@@ -2,6 +2,7 @@ module
 
 public import ConLeche.SetModel.TeleAcc
 public import ConLeche.Semantics.Eval
+import ConLeche.SetModel.Access
 
 @[expose] public section
 
@@ -24,13 +25,6 @@ The value form of `Semantics/Inductives/{HoleMono, HoleAcc}.lean`.  There a read
 * a **Π** reads `piF d D B σ = piV (D σ) fun x => B (setF σ d x)`, `B` the reading of the body
   opened at level `d` (`eval_open`); a **hole application** reads `holeAppF h es σ = appList
   (σ h) (es.map (fun e => e σ))`.
-
-| case | monotone | accessible | bound | the point |
-|---|---|---|---|---|
-| a hole-free reading | `ConstOnF.monoOnF` | `ConstOnF.accOnF` | `∅` | `ConstOnF.ptOnF` |
-| the `whnf` step | `MonoOnF.of_eqOn` | `AccOnF.of_eqOn` | the reduct's | `PtOnF.of_eqOn` |
-| Π, hole-free domain | `MonoOnF.pi` | `AccOnF.pi` | `piBoundF` | `PtOnF.pi` |
-| a hole at hole-free arguments | `MonoOnF.holeApp` | `AccOnF.holeApp` | `{pt}` | `PtOnF.holeApp` |
 
 The items, smallness and guards are `SetModel/TeleAcc.lean`'s (`Occ`, `SmallAt`); an item
 names a frame LEVEL here (`HoldsF`), a member there (`HoldsS`); `TeleAccF.lean` maps one to
@@ -56,11 +50,6 @@ namespace FrameRel
 def AgreesOff (R : FrameRel V) (P : Nat → Prop) : Prop :=
   ∀ σ σ', R σ σ' → ∀ l, ¬ P l → σ l = σ' l
 
-/-- **Under a binder opened at level `d`** of domain `A`: the same value at both frames, a
-member of the first frame's domain (the monotonicity relation). -/
-def under (R : FrameRel V) (d : Nat) (A : (Nat → V) → V) : FrameRel V :=
-  fun τ τ' => ∃ x σ σ', τ = setF σ d x ∧ τ' = setF σ' d x ∧ R σ σ' ∧ x ∈ˢ A σ
-
 /-- **Under a binder opened at level `d`**, the value in the domain at both frames (the
 accessibility relation). -/
 def underBoth (R : FrameRel V) (d : Nat) (A : (Nat → V) → V) : FrameRel V :=
@@ -81,11 +70,6 @@ theorem setF_agree {σ σ' : Nat → V} {P : Nat → Prop} (h : ∀ l, ¬ P l �
   · rfl
   · exact h l hl
 
-theorem AgreesOff.under {R : FrameRel V} {P : Nat → Prop} (h : R.AgreesOff P) (d : Nat)
-    (A : (Nat → V) → V) : (R.under d A).AgreesOff P := by
-  rintro _ _ ⟨x, σ, σ', rfl, rfl, hR, -⟩
-  exact setF_agree (h σ σ' hR) d x
-
 theorem AgreesOff.underBoth {R : FrameRel V} {P : Nat → Prop} (h : R.AgreesOff P) (d : Nat)
     (A : (Nat → V) → V) : (R.underBoth d A).AgreesOff P := by
   rintro _ _ ⟨x, σ, σ', rfl, rfl, hR, -, -⟩
@@ -101,11 +85,6 @@ theorem Sub.underBoth {R R' : FrameRel V} (h : R.Sub R') (d : Nat) (A : (Nat →
   rintro _ _ ⟨x, σ, σ', rfl, rfl, hR, hx, hx'⟩
   exact ⟨x, σ, σ', rfl, rfl, h σ σ' hR, hx, hx'⟩
 
-theorem Sub.under {R R' : FrameRel V} (h : R.Sub R') (d : Nat) (A : (Nat → V) → V) :
-    (R.under d A).Sub (R'.under d A) := by
-  rintro _ _ ⟨x, σ, σ', rfl, rfl, hR, hx⟩
-  exact ⟨x, σ, σ', rfl, rfl, h σ σ' hR, hx⟩
-
 end FrameRel
 
 /-! ## The readings of the two cases with structure -/
@@ -119,22 +98,12 @@ readings. -/
 noncomputable def holeAppF (h : Nat) (es : List ((Nat → V) → V)) : (Nat → V) → V :=
   fun σ => appList (σ h) (es.map (fun e => e σ))
 
-/-! ## Monotonicity -/
-
-/-- **Positive**: the reading grows along the relation. -/
-def MonoOnF (R : FrameRel V) (a : (Nat → V) → V) : Prop := ∀ σ σ', R σ σ' → a σ ⊆ˢ a σ'
-
 /-- **Hole-free**: the reading is the same at related frames. -/
 def ConstOnF (R : FrameRel V) (a : (Nat → V) → V) : Prop := ∀ σ σ', R σ σ' → a σ = a σ'
 
 /-- **The reading reads only the levels `Mp`.** -/
 def InvOnF (Mp : Nat → Prop) (a : (Nat → V) → V) : Prop :=
   ∀ σ σ' : Nat → V, (∀ l, Mp l → σ l = σ' l) → a σ = a σ'
-
-/-- **The hole order at level `h`**: at related frames the hole's values, applied to any `n`
-arguments, grow. -/
-def HoleOnF (R : FrameRel V) (h n : Nat) : Prop :=
-  ∀ σ σ', R σ σ' → ∀ as : List V, as.length = n → appList (σ h) as ⊆ˢ appList (σ' h) as
 
 omit [SetTheory V] in
 theorem InvOnF.mono {Mp Mp' : Nat → Prop} {a : (Nat → V) → V} (h : InvOnF Mp a)
@@ -150,54 +119,6 @@ omit [SetTheory V] in
 theorem ConstOnF.of_invOnF {R : FrameRel V} {P : Nat → Prop} (hR : R.AgreesOff P)
     {a : (Nat → V) → V} (h : InvOnF (fun l => ¬ P l) a) : ConstOnF R a :=
   fun σ σ' hr => h σ σ' (hR σ σ' hr)
-
-theorem ConstOnF.monoOnF {R : FrameRel V} {a : (Nat → V) → V} (h : ConstOnF R a) :
-    MonoOnF R a :=
-  fun σ σ' hR => by rw [h σ σ' hR]; exact Subset.refl _
-
-omit [SetTheory V] in
-theorem ConstOnF.anti {R R' : FrameRel V} {a : (Nat → V) → V} (h : ConstOnF R a)
-    (hs : R'.Sub R) : ConstOnF R' a :=
-  fun σ σ' hR => h σ σ' (hs σ σ' hR)
-
-/-- **The `whnf` step**: a term whose reading is a positive reduct's, at every frame of the
-domain `P` the relation lives in, is positive. -/
-theorem MonoOnF.of_eqOn {R : FrameRel V} {P : (Nat → V) → Prop}
-    (hdom : ∀ σ σ', R σ σ' → P σ ∧ P σ') {a b : (Nat → V) → V}
-    (heq : ∀ σ, P σ → a σ = b σ) (hb : MonoOnF R b) : MonoOnF R a := by
-  intro σ σ' hR
-  rw [heq σ (hdom σ σ' hR).1, heq σ' (hdom σ σ' hR).2]
-  exact hb σ σ' hR
-
-/-- **`pi`**: a Π with a hole-free domain and a positive codomain is positive, its fibres types
-at both frames. -/
-theorem MonoOnF.pi {R : FrameRel V} {d : Nat} {D B : (Nat → V) → V} (hD : ConstOnF R D)
-    (hB : MonoOnF (R.under d D) B)
-    (hT : ∀ σ σ', R σ σ' → (∀ x, x ∈ˢ D σ → IsTy (B (setF σ d x))) ∧
-      (∀ x, x ∈ˢ D σ' → IsTy (B (setF σ' d x)))) :
-    MonoOnF R (piF d D B) := by
-  intro σ σ' hR
-  show piV (D σ) _ ⊆ˢ piV (D σ') _
-  rw [← hD σ σ' hR]
-  exact piV_subset_mono (fun x hx => hB _ _ ⟨x, σ, σ', rfl, rfl, hR, hx⟩) (hT σ σ' hR).1
-    fun x hx => (hT σ σ' hR).2 x (hD σ σ' hR ▸ hx)
-
-/-- The hole order survives a binder opened at another level. -/
-theorem HoleOnF.under {R : FrameRel V} {h n : Nat} (hh : HoleOnF R h n) {d : Nat}
-    (hd : h ≠ d) (A : (Nat → V) → V) : HoleOnF (R.under d A) h n := by
-  rintro _ _ ⟨x, σ, σ', rfl, rfl, hR, -⟩ as has
-  simp only [setF, hd, ↓reduceIte]
-  exact hh σ σ' hR as has
-
-/-- **`holeApp`**: a hole applied to hole-free arguments, at its full arity, is positive. -/
-theorem MonoOnF.holeApp {R : FrameRel V} {h : Nat} {es : List ((Nat → V) → V)}
-    (hh : HoleOnF R h es.length) (hes : ∀ e ∈ es, ConstOnF R e) :
-    MonoOnF R (holeAppF h es) := by
-  intro σ σ' hR
-  show appList _ _ ⊆ˢ appList _ _
-  have hmap : es.map (fun e => e σ) = es.map (fun e => e σ') := List.map_congr_left fun e he => hes e he σ σ' hR
-  rw [hmap]
-  exact hh σ σ' hR _ (by simp)
 
 /-! ## Accessibility -/
 
@@ -244,24 +165,6 @@ theorem SizeOnF.anti {w : Nat} {R R' : FrameRel V} {A : (Nat → V) → V} (h : 
     (hs : R'.Sub R) : SizeOnF w R' A :=
   fun σ σ₀ hR => h σ σ₀ (hs σ σ₀ hR)
 
-theorem PtOnF.anti {R R' : FrameRel V} {a : (Nat → V) → V} (h : PtOnF R a)
-    (hs : R'.Sub R) : PtOnF R' a :=
-  fun σ σ' hR => h σ σ' (hs σ σ' hR)
-
-theorem PtFreeOnF.anti {Q : Nat → Nat → Prop} {R R' : FrameRel V} (h : PtFreeOnF Q R)
-    (hs : R'.Sub R) : PtFreeOnF Q R' :=
-  fun σ σ₀ hR => h σ σ₀ (hs σ σ₀ hR)
-
-theorem AccOnF.congrQ {w : Nat} {Q Q' : Nat → Nat → Prop} (hQ : ∀ i n, Q i n ↔ Q' i n)
-    {R : FrameRel V} {A a : (Nat → V) → V} (h : AccOnF w Q R A a) : AccOnF w Q' R A a := by
-  intro σ σ₀ hR x hxw hx
-  obtain ⟨B, g, hB, hg, hs⟩ := h σ σ₀ hR x hxw hx
-  exact ⟨B, g, hB, fun b hb => ⟨(hQ _ _).mp (hg b hb).1, (hg b hb).2⟩, hs⟩
-
-theorem PtFreeOnF.congrQ {Q Q' : Nat → Nat → Prop} (hQ : ∀ i n, Q i n ↔ Q' i n)
-    {R : FrameRel V} (h : PtFreeOnF Q R) : PtFreeOnF Q' R :=
-  fun σ σ₀ hR i vs hq => h σ σ₀ hR i vs ((hQ _ _).mpr hq)
-
 /-! ### Binders -/
 
 /-- **Point-freeness survives a binder** opened at a level no admissible item names. -/
@@ -299,17 +202,6 @@ theorem AccOnF.of_eqOn {w : Nat} {Q : Nat → Nat → Prop} {R : FrameRel V}
   rw [heq σ (hdom σ σ₀ hR).1] at hx
   obtain ⟨B, g, hB, hg, hs⟩ := hb σ σ₀ hR x hxw hx
   exact ⟨B, g, hB, hg, fun σ' hR' h' => by rw [heq σ' (hdom σ σ' hR').2]; exact hs σ' hR' h'⟩
-
-/-- Skolemisation of supports over a set. -/
-theorem skolem_occ {S : V} {Q : V → V → (V → Occ V) → Prop}
-    (h : ∀ a, a ∈ˢ S → ∃ B g, Q a B g) :
-    ∃ (Bf : V → V) (gf : V → V → Occ V), ∀ a, a ∈ˢ S → Q a (Bf a) (gf a) := by
-  classical
-  refine ⟨fun a => if h' : a ∈ˢ S then Classical.choose (h a h') else empty,
-    fun a => if h' : a ∈ˢ S then Classical.choose (Classical.choose_spec (h a h'))
-      else fun _ => (0, [], empty), fun a ha => ?_⟩
-  simp only [dite_eq_left ha]
-  exact Classical.choose_spec (Classical.choose_spec (h a ha))
 
 /-- A small function's domain and values are small. -/
 theorem small_of_mem_piSet {w : Nat} (hw : w ≠ 0) {D f : V} {F : V → V}
@@ -371,7 +263,8 @@ theorem AccOnF.pi {w : Nat} {Q : Nat → Nat → Prop} {R : FrameRel V} {d : Nat
     by_cases hfp : f = pt
     · rw [hfp, app_pt]; exact SmallAt.pt w hw
     · exact (small_of_mem_piSet hw (mem_piSet_of_mem_piV hf hfp) (hfw hw)).2 x hx
-  obtain ⟨Bf, gf, hsk⟩ := skolem_occ (S := D σ)
+  letI : Nonempty V := ⟨empty⟩
+  have ⟨Bf, gf, hsk⟩ := skolem_supp (β := Occ V) (S := D σ)
     (Q := fun x B' g => B' ⊆ˢ Bb (setF σ d x) ∧
       (∀ b, b ∈ˢ B' → AdmS Q (g b) ∧ HoldsF (setF σ d x) (g b)) ∧
       ∀ τ', R.underBoth d D (setF σ d x) τ' → (∀ b, b ∈ˢ B' → HoldsF τ' (g b)) →

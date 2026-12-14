@@ -1,6 +1,7 @@
 module
 
 import ConLeche.Kernel.Inductives.Positivity
+import ConLeche.Verify.InferLemmas
 public import ConLeche.Verify.Inductives.ReplaceApps
 public import ConLeche.Verify.Inductives.DirectGen
 public section
@@ -32,43 +33,6 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal NestCtx instPisWith 
 
 
 /-! ## Constant replacement by variables commutes with opening -/
-
-/-- Two lists pointwise erasure-equal. -/
-@[expose] def Expr.ErasedEqL : List Expr → List Expr → Prop
-  | [], [] => True
-  | a :: as, b :: bs => Expr.ErasedEq a b ∧ Expr.ErasedEqL as bs
-  | _, _ => False
-
-/-- Pointwise erasure-equal lists of one length are erasure-equal. -/
-theorem erasedEqL_of_getElem : ∀ {as bs : List Expr}, as.length = bs.length →
-    (∀ (q : Nat) (a b : Expr), as[q]? = some a → bs[q]? = some b → Expr.ErasedEq a b) →
-    Expr.ErasedEqL as bs
-  | [], [], _, _ => trivial
-  | [], _ :: _, h, _ => by simp at h
-  | _ :: _, [], h, _ => by simp at h
-  | a :: as, b :: bs, h, he =>
-    ⟨he 0 a b rfl rfl, erasedEqL_of_getElem (by simpa using h)
-      fun q a' b' h1 h2 => he (q + 1) a' b' h1 h2⟩
-
-/-- Two lists of variables at the same consecutive indices are
-erasure-equal. -/
-theorem erasedEqL_of_fvarIdx :
-    ∀ (as bs : List Expr) (o : Nat),
-      (∀ (i : Nat) (x : Expr), as[i]? = some x → ∃ ty, x = .fvar (o + i) ty) →
-      (∀ (i : Nat) (x : Expr), bs[i]? = some x → ∃ ty, x = .fvar (o + i) ty) →
-      as.length = bs.length → Expr.ErasedEqL as bs
-  | [], [], _, _, _, _ => trivial
-  | [], _ :: _, _, _, _, h => by simp at h
-  | _ :: _, [], _, _, _, h => by simp at h
-  | a :: as, b :: bs, o, ha, hb, h => by
-    obtain ⟨ta, rfl⟩ := ha 0 a rfl
-    obtain ⟨tb, rfl⟩ := hb 0 b rfl
-    refine ⟨rfl, erasedEqL_of_fvarIdx as bs (o + 1) (fun i x hx => ?_) (fun i x hx => ?_)
-      (by simpa using h)⟩
-    · obtain ⟨ty, hty⟩ := ha (i + 1) x hx
-      exact ⟨ty, by rw [hty]; congr 1; omega⟩
-    · obtain ⟨ty, hty⟩ := hb (i + 1) x hx
-      exact ⟨ty, by rw [hty]; congr 1; omega⟩
 
 /-- **A variable replacement that only re-annotates is invisible to
 erasure.** -/
@@ -277,43 +241,6 @@ theorem holeAbs_memberApp {ctx : NestCtx} (hnd : ctx.names.Nodup) {t : Nat}
 /-! ## Peeling a read Π-telescope along its opening -/
 
 /-! ## The walk's own term: parameters at the former's variables -/
-
-/-- The concrete opening IS an instantiation at its variables. -/
-theorem instPisWith_of_openPis :
-    ∀ (n : Nat) {e : Expr} {i : Nat} {fvs : List Expr} {r : Expr},
-      openPisAtFvars n e i = some (fvs, r) → instPisWith fvs e = some r
-  | 0, e, i, fvs, r, h => by
-    simp only [openPisAtFvars, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h
-    rfl
-  | n + 1, e, i, fvs, r, h => by
-    match e, h with
-    | .forallE dom body, h =>
-      simp only [openPisAtFvars] at h
-      split at h
-      · next fvs' r' hop =>
-        simp only [Option.some.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl⟩ := h
-        show instPisWith fvs' (body.instantiate1 (.fvar i dom)) = some r'
-        exact instPisWith_of_openPis n hop
-      · exact nomatch h
-
-/-- Instantiation at erasure-equal arguments gives erasure-equal results. -/
-theorem instPisWith_erasedEq :
-    ∀ {as bs : List Expr} {e e' r : Expr}, Expr.ErasedEqL as bs →
-      Expr.ErasedEq e e' → instPisWith as e = some r →
-      ∃ r', instPisWith bs e' = some r' ∧ Expr.ErasedEq r r'
-  | [], [], e, e', r, _, he, h => by
-    simp only [instPisWith, Option.some.injEq] at h
-    subst h
-    exact ⟨e', rfl, he⟩
-  | a :: as, b :: bs, e, e', r, ⟨hab, hrest⟩, he, h => by
-    match e, e', he, h with
-    | .forallE t₁ b₁, .forallE t₂ b₂, he, h =>
-      obtain ⟨-, hb⟩ := he
-      have h' : instPisWith as (b₁.instantiate1 a) = some r := h
-      show ∃ r', instPisWith bs (b₂.instantiate1 b) = some r' ∧ _
-      exact instPisWith_erasedEq hrest (Expr.ErasedEq.instantiate1 hb hab) h'
 
 /-- A shift from `p` fixes a term whose variables lie below `p`. -/
 theorem Expr.shiftFromN_eq_self_of_fvarsBelow {p : Nat} :

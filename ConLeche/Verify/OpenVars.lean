@@ -31,45 +31,4 @@ theorem openFvars_succ (d k : Nat) :
     openFvars d (k + 1) =
       Expr.fvar d (.sort .zero) :: openFvars (d + 1) k := by rfl
 
-/-! ## The reverse opening
-
-The bookkeeping order of a binder-by-binder reading: substitute
-the *innermost* loose variable first, each at cut `0`, the opener
-indices ascending with the substitution order.  `Expr.instSeq` at real
-arguments relates to *this* opening, which is why the nested iota rules'
-parameter premise is stated over it: both the fire site and the
-install meet at the base-`0` reverse opening of the stored pin. -/
-
-/-- Open `n` loose variables innermost-first, each at cut `0`, with
-ascending opener indices from `d`. -/
-@[expose] def openRev (d : Nat) : Nat → Expr → Expr
-  | 0, e => e
-  | n + 1, e =>
-    (openRev d n e).instantiate1 (.fvar (d + n) (.sort .zero)) 0
-
-/-- Substituting a variable above the reverse opening's range commutes
-to the outside (the opening touches only the variables below it). -/
-theorem openRev_instantiate1_above {a : Expr}
-    (hba : a.looseBVarsBounded 0 = true) (d : Nat) :
-    ∀ (n : Nat) (e : Expr) (k : Nat),
-      openRev d n (e.instantiate1 a (n + k)) =
-        (openRev d n e).instantiate1 a k := by
-  intro n
-  induction n with
-  | zero => intro e k; rw [Nat.zero_add]; rfl
-  | succ n ih =>
-    intro e k
-    show (openRev d n (e.instantiate1 a (n + 1 + k))).instantiate1 _ 0 = _
-    rw [show n + 1 + k = n + (k + 1) from by omega, ih e (k + 1),
-      Expr.instantiate1_instantiate1 hba rfl _ 0 k (Nat.zero_le k)]
-    rfl
-
-/-- The special case the induction on real arguments consumes. -/
-theorem openRev_instantiate1_top {a : Expr}
-    (hba : a.looseBVarsBounded 0 = true) (d n : Nat) (e : Expr) :
-    openRev d n (e.instantiate1 a n) = (openRev d n e).instantiate1 a 0 := by
-  have h := openRev_instantiate1_above hba d n e 0
-  rw [Nat.add_zero] at h
-  exact h
-
 end ConLeche.Verify

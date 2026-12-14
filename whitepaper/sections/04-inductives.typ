@@ -534,17 +534,15 @@ which holds in both cases, is used here only for monotonicity.
 #real[
   The operator is read off the stored constructor types with the
   positivity check's variable (a _hole_) standing for the family
-  (#src("ConLeche/Model/Env/LfpHoleOp.lean", 123, 125)[the hole operator]),
-  and monotonicity and accessibility are read off the positivity
+  (#src("ConLeche/Model/Env/LfpHoleOp.lean", 112, 114)[the hole operator]),
+  and accessibility is read off the positivity
   check's run, case by case. A reading that mentions no hole is
-  #src("ConLeche/Semantics/Inductives/HoleAcc.lean", 127, 128)[constant]
+  #src("ConLeche/Semantics/Inductives/HoleAcc.lean", 101, 102)[constant]
   (the ordinary field); a function space over a hole-free domain,
   its fibres types, is
-  #src("ConLeche/Semantics/Inductives/HoleAcc.lean", 172, 177)[positive when its body is]
-  and #src("ConLeche/Semantics/Inductives/HoleAcc.lean", 343, 350)[accessible with its body's bound glued over the domain]
+  #src("ConLeche/Semantics/Inductives/HoleAcc.lean", 235, 242)[accessible with its body's bound glued over the domain]
   (the reflexive field); a hole applied to hole-free arguments is
-  #src("ConLeche/Semantics/Inductives/HoleAcc.lean", 192, 195)[positive]
-  and #src("ConLeche/Semantics/Inductives/HoleAcc.lean", 416, 419)[accessible with the bound ${pt}$]
+  #src("ConLeche/Semantics/Inductives/HoleAcc.lean", 309, 312)[accessible with the bound ${pt}$]
   (the recursive field). Assembled along the fields, that is
   #src("ConLeche/Model/Inductives/BlockAcc.lean", 439, 444)[the fit's accessibility, for both kinds of family, with a bound in the universe for a type-valued one]
   (#src("ConLeche/SetModel/Access.lean", 56, 63)[the notion above]), and
@@ -567,7 +565,7 @@ member of $cal(U)_n$ and $Phi(L) subset.eq L$ fibrewise.
   Let $n >= 1$. An operator $Phi$ on families that maps families in
   $cal(U)_n$ to families in $cal(U)_n$ and is accessible with a bound
   $A in cal(U)_n$ #src("whitepaper/Fragment/Access.lean", 292, 303)[has a closed family] in $cal(U)_n$
-  (#src("ConLeche/SetModel/Access.lean", 240, 244)[as in con-leche]):
+  (#src("ConLeche/SetModel/Access.lean", 221, 225)[as in con-leche]):
   $ exists L in cal(U)_n. thin Phi(L) subset.eq L. $
 ] <thm:closed-of-acc>
 
@@ -651,14 +649,14 @@ every constructor denotes the point.
 
 #real[
   The least fixed point is
-  #src("ConLeche/SetTheory/Derive/LfpTuple.lean", 78, 87)[the same construction]
+  #src("ConLeche/SetTheory/Derive/LfpTuple.lean", 76, 85)[the same construction]
   over a tuple of families, one per type former of the block, each a
   graph over an index set. What the model records of an installed
   block is one clause: the operator maps the universe to itself and
   its fit is accessible, for both kinds of family
   (#src("ConLeche/Model/Env/Lfp.lean", 170, 175)[the operator]).
   So it has a closed family
-  (#src("ConLeche/SetModel/Access.lean", 298, 303)[the constant family at a proposition, and from accessibility for a type-valued family])
+  (#src("ConLeche/SetModel/Access.lean", 273, 278)[the constant family at a proposition, and from accessibility for a type-valued family])
   and is
   #src("ConLeche/Model/Env/Lfp.lean", 260, 263)[monotone]\;
   its fibres are the tagged tuples of fitting fields
@@ -668,7 +666,7 @@ every constructor denotes the point.
   (#src("ConLeche/Model/Env/Lfp.lean", 265, 268)[the fixed-point equation]).
   Its constructors are
   #src("ConLeche/SetModel/TaggedSum.lean", 65)[tagged pairs] of
-  #src("ConLeche/SetModel/TupleTower.lean", 93)[nested pairs], the
+  #src("ConLeche/SetModel/TupleTower.lean", 86)[nested pairs], the
   two kinds of family in
   #src("ConLeche/SetModel/TaggedSum.lean", 61, 62)[one carrier].
 ]
@@ -729,21 +727,19 @@ at every argument. Then so is the recursor's set, since an abstraction
 is read by its values, and there is nothing to construct.
 
 #real[
-  The recursor is built the same way, except that its graph is also a
-  least fixed point inside the set theory (the proof calls this the
-  _graph route_), and one construction serves every sort. Over the set
-  of majors, the graph is
-  #src("ConLeche/SetModel/GraphRec.lean", 100, 104)[the least relation]
+  The recursor's graph is an inductive predicate in Lean, shared by
+  all sorts. Over the set of majors, the graph is
+  #src("ConLeche/SetModel/GraphRec.lean", 52, 55)[the least relation]
   closed under the rules, each read over the decodings of a major.
   The graph has
-  #src("ConLeche/SetModel/GraphRec.lean", 232, 234)[exactly one value at every major]
+  #src("ConLeche/SetModel/GraphRec.lean", 65, 83)[exactly one value at every major]
   by the family's own induction, and the equation at any decoding is
-  #src("ConLeche/SetModel/GraphRec.lean", 270, 274)[the $iota$ law].
+  #src("ConLeche/SetModel/GraphRec.lean", 88, 91)[the $iota$ law].
   The one fact about sorts it asks is a premise: at every major,
-  #src("ConLeche/SetModel/GraphRec.lean", 190, 192)[two decodings are equal, or the motive's value there has at most one member].
+  #src("ConLeche/SetModel/GraphRec.lean", 27, 28)[two decodings are equal, or the motive's value there has at most one member].
   This is the elimination rule of @sec:ind-checks, read three ways
-  (#src("ConLeche/Model/Inductives/TargetClasses.lean", 259, 263)[the three cases],
-  #src("ConLeche/Model/Inductives/TargetClasses.lean", 264)[the theorem]).
+  (#src("ConLeche/Model/Inductives/TargetClasses.lean", 238, 242)[the three cases],
+  #src("ConLeche/Model/Inductives/TargetClasses.lean", 243)[the theorem]).
   At $ell = 0$ the motive's values are truth values; at a type-valued
   family, tagged tuples are injective; at a proposition-valued family
   with a large eliminator, the subsingleton criterion makes the
@@ -801,7 +797,7 @@ that is the function space's domain, which therefore holds the argument.
   kernel. The law there is proved without the comparisons: when the
   redex is not the point, the major is a tagged tuple, which ties the
   constructor application to the recursor's levels and parameters
-  (#src("ConLeche/Model/Env/Laws.lean", 269, 307)[what the law
+  (#src("ConLeche/Model/Env/Laws.lean", 268, 306)[what the law
   provides instead]).
 ]
 

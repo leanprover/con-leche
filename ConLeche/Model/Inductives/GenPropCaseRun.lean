@@ -7,6 +7,7 @@ import ConLeche.Model.Inductives.GenDeclRun
 import ConLeche.Model.Inductives.GenRecPreRun
 import ConLeche.Model.Inductives.BlockRead
 import ConLeche.Semantics.EvalLift
+import ConLeche.Verify.Inductives.RecStageFacts
 
 public section
 

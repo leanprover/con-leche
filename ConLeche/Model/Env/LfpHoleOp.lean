@@ -84,17 +84,6 @@ theorem blockInj_frame {w w' : Nat} (hw : w ≠ 0) (hw' : w' ≠ 0) (j : Nat) (f
     blockInj w j fs = (blockInj w' j fs : V) := by
   unfold blockInj; rw [ptAt_pos hw, ptAt_pos hw']
 
-/-- Above `Prop` the injection is injective (at field lists of one length). -/
-theorem blockInj_inj {w : Nat} (hw : w ≠ 0) {j j' : Nat} {fs fs' : List V}
-    (hl : fs.length = fs'.length) (h : blockInj w j fs = (blockInj w j' fs' : V)) :
-    j = j' ∧ fs = fs' := by
-  unfold blockInj at h
-  rw [ptAt_pos hw, ptAt_pos hw] at h
-  obtain ⟨rfl, h2⟩ := inj_inj h
-  refine ⟨rfl, ?_⟩
-  have := mkTower_inj (by simp [hl]) h2
-  exact List.append_cancel_right this
-
 /-! ## The operator -/
 
 namespace LfpDatum
@@ -190,12 +179,6 @@ theorem holeOp_maps {ψ : Name → Nat} {ps : List V}
       exact towerSetQ_mem_univ _ (hF hw X hX c hc j hj).boundS fun _ _ =>
         towerSet_mem_univ _ ⟨truthVal_mem_univ_all _ _, fun _ _ => trivial⟩
     · rw [ite_eq_right hj]; exact empty_mem_univ _
-
-/-- The hole operator reads the tuple only through the member components. -/
-theorem holeOp_congr {ψ : Name → Nat} {ps : List V} {X Y : Nat → V}
-    (h : ∀ m, m < D.k → X m = Y m) (c : Nat) : D.holeOp ψ ps X c = D.holeOp ψ ps Y c := by
-  unfold holeOp holeFib ctorFib
-  rw [holes_congr h]
 
 end LfpDatum
 

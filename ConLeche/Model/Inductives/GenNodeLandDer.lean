@@ -174,9 +174,7 @@ a kid of the node. -/
                     (nlKey mC ns ψ b' (kidVal mC ctx DB ns ψ xs b b' σ Y)) c'
                   = (nlDb mC DB ns b').idx (nlψ envC ns ψ b') (nlFr mC ctx g.nP ns ψ xs b')
                     c') ∧
-              q.x bs ∈ˢ SetTheory.app ((lfpSClause (nlDb mC DB ns b') (nlψ envC ns ψ b')
-                  ((nlDb mC DB ns b').idx (nlψ envC ns ψ b')
-                    (nlFr mC ctx g.nP ns ψ xs b'))).carrier
+              q.x bs ∈ˢ SetTheory.app ((nlDb mC DB ns b').carrier (nlψ envC ns ψ b')
                   (nlKey mC ns ψ b' (kidVal mC ctx DB ns ψ xs b b' σ Y))
                   ((genCls mC.M ψ g rd DB Dc mc cvc).m q.t))
                 ((genCls mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs))))

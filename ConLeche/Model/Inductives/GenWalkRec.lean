@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.Model.Inductives.GenWalkRun
+public import ConLeche.Semantics.EvalClose
 
 public section
 

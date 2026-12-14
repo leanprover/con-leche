@@ -155,27 +155,6 @@ structure NodeListFacts {envC : Env} (mC : EnvModel V envC) (ctx : NestCtx)
   /-- the stacks are progressively scoped -/
   sc : ∀ t ∈ ns, ConLeche.ProgScB ctx t.occ
 
-/-- **The node facts from coverage** (`NodeListFacts.blk`): a listed node's container is a
-covered stored inductive whose `all` holds the node's group, so one recorded block holds both
-(`LfpCover.cover`, `lfp_names_all`); the other fields are the model-free node facts. -/
-theorem nodeListFactsS_of {envC : Env} {mC : EnvModel V envC} {ctx : NestCtx}
-    {ns : List PosTree} {ex : List Name} (hcov : LfpCover mC ex)
-    (hkey : ∀ t ∈ ns, ∃ cv caps, envC.find? t.key.cname = some (.indInfo cv caps) ∧
-      t.key.cname ∉ ex ∧ t.key.cname ≠ ConLeche.quotName ∧
-      ∀ n ∈ t.grp.map (·.1), n ∈ caps.all)
-    (hlps : ∀ t ∈ ns, ∀ n ∈ t.grp.map (·.1), lpsOf envC t.key.cname = lpsOf envC n)
-    (hpar : ∀ x ∈ ctx.params, ConLeche.ScB ctx.nP x)
-    (hsc : ∀ t ∈ ns, ConLeche.ProgScB ctx t.occ) : NodeListFacts mC ctx ns where
-  blk t ht n hn := by
-    obtain ⟨cv, caps, hf, hex, hq, hall⟩ := hkey t ht
-    obtain ⟨D, hD, hmem⟩ := lfp_cover_mem hcov hf hex hq
-    refine ⟨D, hD, hmem, ?_⟩
-    rw [lfp_names_all hcov hD hmem hf]
-    exact hall n hn
-  lps := hlps
-  par := hpar
-  sc := hsc
-
 /-! ## A clause's own `trans` -/
 
 /-- **`trans` at the TRUE frame itself** (node `0`, whose only admissible frame is its true
@@ -218,9 +197,7 @@ structure TgtNodeDyn {envC : Env} (mC : EnvModel V envC) (ctx : NestCtx) (p : Bl
     Adm b G (nlFr mC ctx nP ns ψ xs b)
   trans : ∀ b, b < ns.length + 1 → ∀ G,
     (∀ b' c t y, G b' c t y →
-      y ∈ˢ app ((lfpSClause (nlDb mC DB ns b') (nlψ envC ns ψ b')
-        (pinIdx (nlDb mC DB ns b') (nlψ envC ns ψ b') (nlFr mC ctx nP ns ψ xs b')
-          (nlLive mC ctx DB nP ns ψ xs b'))).carrier (nlFr mC ctx nP ns ψ xs b') c) t) →
+      y ∈ˢ app ((nlDb mC DB ns b').carrier (nlψ envC ns ψ b') (nlFr mC ctx nP ns ψ xs b') c) t) →
     ∀ ρ, Adm b G ρ → ∀ Y,
     InTupleSpace ((nlDb mC DB ns b).w (nlψ envC ns ψ b)) (nlDb mC DB ns b).N
       ((nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)) Y →
@@ -329,53 +306,6 @@ the true frame's index sets. -/
       ∀ c, c < (nlDb mC DB ns b).N → (nlDb mC DB ns b).idx (nlψ envC ns ψ b) ρ c
         = (nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b) c)
 
-/-- **A derived node's frame is monotone below its true valuation** (the node's positivity at
-its instantiation; what accessibility proves of the node's frame derivation): at a valuation
-agreeing with the true one off the holes, whose hole values lie below the true ones, where the
-key fits the block with the true index sets, a fit at holes below the true carrier is a fit at
-the true frame and carrier.  (Every-list form; the admissible frames' `trans` reads the
-arity form `NodeMonoA`.) -/
-@[expose] def NodeMono (b : Nat) : Prop :=
-  ∀ σ : Nat → V, (∀ l, ¬ nlHole ctx ns b l → σ l = nlVal mC ctx ns ψ xs b l) →
-    (∀ l, nlHole ctx ns b l → ∀ is : List V,
-      appList (σ l) is ⊆ˢ appList (nlVal mC ctx ns ψ xs b l) is) →
-    FitsS ((nlDb mC DB ns b).params (nlψ envC ns ψ b)) (nlKey mC ns ψ b σ) →
-    (∀ c, c < (nlDb mC DB ns b).N →
-      (nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlKey mC ns ψ b σ) c
-        = (nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b) c) →
-    ∀ Y, InTupleSpace ((nlDb mC DB ns b).w (nlψ envC ns ψ b)) (nlDb mC DB ns b).N
-      ((nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)) Y →
-    TupleLe (nlDb mC DB ns b).N
-      ((nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)) Y
-      ((nlDb mC DB ns b).carrier (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)) →
-    ∀ t c j fs, c < (nlDb mC DB ns b).N →
-      (nlDb mC DB ns b).HFits (nlψ envC ns ψ b) (nlKey mC ns ψ b σ) Y t c j fs →
-      (nlDb mC DB ns b).HFits (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)
-        ((nlDb mC DB ns b).carrier (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)) t c j fs
-
-/-- **`NodeMono` at the holes' arities** (the form the admissible frames' `trans` reads): the
-hole values below the true ones only at index lists of the hole's arity (`nlArity`, the lengths
-the accessibility's admissible items `HoleQ` have).  An admissible valuation from a visit's hole
-tuple (the landing's deeper arm) is below the true one only there: at a shorter list a hole value
-is a graph over the remaining indices, not a subset of the true one. -/
-@[expose] def NodeMonoA (b : Nat) : Prop :=
-  ∀ σ : Nat → V, (∀ l, ¬ nlHole ctx ns b l → σ l = nlVal mC ctx ns ψ xs b l) →
-    (∀ l, nlHole ctx ns b l → ∀ is : List V, is.length = nlArity ctx ns b l →
-      appList (σ l) is ⊆ˢ appList (nlVal mC ctx ns ψ xs b l) is) →
-    FitsS ((nlDb mC DB ns b).params (nlψ envC ns ψ b)) (nlKey mC ns ψ b σ) →
-    (∀ c, c < (nlDb mC DB ns b).N →
-      (nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlKey mC ns ψ b σ) c
-        = (nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b) c) →
-    ∀ Y, InTupleSpace ((nlDb mC DB ns b).w (nlψ envC ns ψ b)) (nlDb mC DB ns b).N
-      ((nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)) Y →
-    TupleLe (nlDb mC DB ns b).N
-      ((nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)) Y
-      ((nlDb mC DB ns b).carrier (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)) →
-    ∀ t c j fs, c < (nlDb mC DB ns b).N →
-      (nlDb mC DB ns b).HFits (nlψ envC ns ψ b) (nlKey mC ns ψ b σ) Y t c j fs →
-      (nlDb mC DB ns b).HFits (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)
-        ((nlDb mC DB ns b).carrier (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)) t c j fs
-
 /-- **`NodeMonoA` at the valuations placing the key's leaves** (the form the admissible frames'
 `trans` reads, an admissible valuation being typed, `AdmVal.ty`): the walk's monotonicity reads
 the key at its frames, so it reaches only typed ones (`NodeMonoRun.lean`). -/
@@ -410,9 +340,7 @@ hole value, applied to any index list, is below the true value. -/
 theorem AdmVal.below {own : Nat → Nat → Nat × Nat} {b : Nat} {G : Nat → Nat → V → V → Prop}
     {σ : Nat → V} (hσ : AdmVal mC ctx DB nP ns ψ xs own b G σ)
     (hG : ∀ b' c t y, G b' c t y →
-      y ∈ˢ app ((lfpSClause (nlDb mC DB ns b') (nlψ envC ns ψ b')
-        (pinIdx (nlDb mC DB ns b') (nlψ envC ns ψ b') (nlFr mC ctx nP ns ψ xs b')
-          (nlLive mC ctx DB nP ns ψ xs b'))).carrier (nlFr mC ctx nP ns ψ xs b') c) t)
+      y ∈ˢ app ((nlDb mC DB ns b').carrier (nlψ envC ns ψ b') (nlFr mC ctx nP ns ψ xs b') c) t)
     {l : Nat} (hl : nlHole ctx ns b l) (is : List V) (hlen : is.length = nlArity ctx ns b l) :
     appList (σ l) is ⊆ˢ appList (nlVal mC ctx ns ψ xs b l) is := by
   intro y hy
@@ -420,7 +348,6 @@ theorem AdmVal.below {own : Nat → Nat → Nat × Nat} {b : Nat} {G : Nat → N
   by_cases hex : ∃ o c, HoleOwn mC ctx DB nP ns ψ xs own b l o c is
   · obtain ⟨o, c, ho⟩ := hex
     have h := hG _ _ _ _ (hown o c ho)
-    rw [pinIdxS_of ho.2.2.2.1, lfpSClauseS_carrier rfl] at h
     rw [ho.2.2.2.2.2.2]; exact h
   · exact hno hex
 

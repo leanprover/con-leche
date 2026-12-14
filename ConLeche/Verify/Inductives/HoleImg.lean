@@ -100,28 +100,8 @@ end ConLeche
 
 namespace ConLeche
 
-/-- A read-back hole is a constant's spine. -/
-theorem nestHoleImg_spine {ctx : NestCtx} : ∀ {prog : List NestHole} {v : Nat} {e : Expr},
-    nestHoleImg ctx prog v = some e → ∃ c us args, e = Expr.mkAppN (.const c us) args
-  | [], v, e, h => by
-    simp only [nestHoleImg] at h
-    split at h
-    · exact ⟨_, _, _, (Option.some.inj h).symm⟩
-    · exact nomatch h
-  | hh :: prog, v, e, h => by
-    simp only [nestHoleImg] at h
-    split at h
-    · exact ⟨_, _, _, (Option.some.inj h).symm⟩
-    · exact nestHoleImg_spine h
-
 end ConLeche
 
 namespace ConLeche
-
-/-- A spine over a head that is no `∀` is no `∀`. -/
-theorem Expr.mkAppN_ne_forallE : ∀ (args : List Expr) {f : Expr},
-    (∀ a b, f ≠ .forallE a b) → ∀ a b, Expr.mkAppN f args ≠ .forallE a b
-  | [], _, hf => hf
-  | x :: xs, f, _ => Expr.mkAppN_ne_forallE xs (f := .app f x) (fun _ _ h => nomatch h)
 
 end ConLeche

@@ -137,19 +137,6 @@ theorem AgreeOff.trans {env : Env} {names : List Name} {M M' M'' : Name → List
     obtain ⟨h1', h2', h3', h4', h5', h6'⟩ := h'.bytes hs
     exact ⟨h1.trans h1', h2.trans h2', h3.trans h3', h4.trans h4', h5.trans h5', h6.trans h6'⟩
 
-omit [SetTheory V] in
-/-- Agreement on all of `env` is agreement off any names. -/
-theorem AgreeOn.agreeOff {env : Env} {names : List Name} {M M' : Name → List Nat → V}
-    (h : AgreeOn env M M') : AgreeOff env names M M' where
-  off n hn _ := h n hn
-  nat hs := by
-    simp only [ConLeche.natLitStored, Bool.and_eq_true] at hs
-    exact ⟨h _ hs.1.2, h _ hs.2⟩
-  str hs := h _ (ConLeche.strLitStored_iff.mp hs).2.2
-  bytes hs := by
-    obtain ⟨-, -, -, -, h5, -, h7, h8, h9, -, h11, h12⟩ := ConLeche.byteLitStored_iff.mp hs
-    exact ⟨h _ h5, h _ h7, h _ h8, h _ h9, h _ h11, h _ h12⟩
-
 /-- **Reading alike off the members**: a term resolving in `env` and naming no member reads
 alike in two models agreeing off the members (`eval` reads no annotation and no projection's
 structure name, `nestOcc` neither). -/
