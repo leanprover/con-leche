@@ -129350,3 +129350,15 @@ paragraph).
 `rounds_error_late`, `meta_line_absent`, `meta_line_second`, `meta_line_late`, `blank_line_mid`,
 `blank_line_final`, `meta_line_free`, `meta_line_not_json`, `ind_rec_all_missing`,
 `binder_pw_field`.  The only exit-3 rows left there are the four `--compare` usage errors.
+
+## TASK #674 — every scanner failure is a reject, the progress guard's included (2026-12-14, agent/674-scan-reject, base master 7eeb9191c)
+
+#673 kept `ScanErr.noProgress` an internal error (exit 3), on the reading that it would be a fault
+of the scanner.  It need not be: `scanLineFwd_err_iff` says the scanner fails, under any tag,
+exactly on the lines that are no JSON text the schema decodes, so whichever guard reports a
+failure, the line is not in the format and the reject is proved right.  `ScanErr.toError` is now
+`.invalid` for every tag.  Found by con-agua's ronsync21: L's scanner reports a failure without a
+tag, so with `noProgress` internal upstream, L could not have rejected a scan failure without
+proving the ~110 guards unreachable.  The two apply-level guards ("the line scanner made no
+progress": an `ok` that does not advance) are not scanner failures and stay internal.  No verdict
+changes (no fixture reaches a progress guard).

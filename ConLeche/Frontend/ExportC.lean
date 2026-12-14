@@ -579,13 +579,11 @@ has a specification (`ConLeche/Verify/Scan/Spec/Schema.lean`), so a
 line that is not one of its lines — malformed JSON, a member the
 schema does not have or lacks, a string that is no `String`, a byte
 array literal that denotes no bytes — is a reject (exit 1), as a
-declaration that does not check is.  The one exception is the
-scanner's progress guard (`noProgress`), which no input reaches: it
-would be a fault of the scanner, an internal error (exit 3). -/
+declaration that does not check is.  Every failure of the scanner is
+one: it fails exactly on the lines the specification does not have
+(`scanLineFwd_err_iff`), whichever guard reports it. -/
 def ScanErr.toError (e : ScanErr) : CheckError :=
-  match e.what with
-  | .noProgress => .internal (ScanErr.render e)
-  | _ => .invalid (ScanErr.render e)
+  .invalid (ScanErr.render e)
 
 /-- Scan and apply the LAST line of a stream — the one no newline
 ends — after `lineNo` lines.  A syntactic failure is reported at its
