@@ -998,15 +998,24 @@ def decEq : (a b : Expr) → Decidable (a = b)
   | .proj .., .forallE .. | .proj .., .letE .. | .proj .., .lit .. =>
     isFalse (fun e => Expr.noConfusion e)
 
+/-- `decEq` with its terms borrowed, for `ptrDecStruct`'s fallback.  The
+structural `decEq` takes its terms owned, and the fallback's call sits in
+the code of every function that inlines `ptrDecStruct` (`enterBeq`, so
+`beqGoX`): an owned argument there makes `beqGoX`'s own parameters owned
+(the compiler keeps its self tail calls), a reference-count pair per
+node and an exclusivity read that answers "shared" (`withExcl`).  Not
+inlined, so the borrow holds. -/
+@[noinline] def decEqB (a b : @& Expr) : Decidable (a = b) := decEq a b
+
 /-- Identity, decided, inside the equality itself: the pointer test at
 runtime, the structural decision in the pure model.  The equality's own
 probes (`enterBeq`'s `pa == pb`, `probeHit`'s passed filter) reach it
 on equal addresses only, where the runtime pointer test answers
 `isTrue` and the fallback is not run; it is the one compiled reference
-to the structural `decEq`, which `decEqPtr` does not exist yet to
-replace.  Code outside the equality uses `ptrDec`. -/
+to the structural `decEq` (through `decEqB`), which `decEqPtr` does
+not exist yet to replace.  Code outside the equality uses `ptrDec`. -/
 @[inline] def ptrDecStruct (a b : Expr) : Decidable (a = b) :=
-  ConLeche.ptrDecEq withPtrEq ConLeche.withPtrEq_eq a b (fun _ => decEq a b)
+  ConLeche.ptrDecEq withPtrEq ConLeche.withPtrEq_eq a b (fun _ => decEqB a b)
 
 /-- Does the entry at `key` identify the pair `(a, b)`?  The stored
 addresses are the filter; the stored objects, tested by identity, are

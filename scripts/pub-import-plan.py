@@ -1106,6 +1106,11 @@ FALLBACK = {
     # `blockRecCtorTy`, `:330`).
     ('ConLeche.Model.Inductives.GenRecFit1', 'ConLeche.Model.Inductives.GenClsSem'),
     ('ConLeche.Model.Inductives.GenRecFit1', 'ConLeche.Model.Inductives.GenRecFitBase'),
+    # task #675 (v4.37.0): `GenRecC`'s public statements name `streamRecs`
+    # (`StreamRecsInv`, `GenRecC.lean:1313`), which the census no longer
+    # attributes to the importing module.  MEASURED by demoting it alone
+    # (unknown identifier `streamRecs`).
+    ('ConLeche.Verify.Cached.GenRecC', 'ConLeche.Verify.Inductives.StreamRecsInv'),
 }
 
 # `whitepaper/` (task #324) is its own lake library — the paper's Lean

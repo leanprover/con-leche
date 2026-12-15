@@ -292,7 +292,7 @@ ConLeche.instDecidableEqReducibilityHint.decEq
 ConLeche.instInhabitedConstantVal.default
 ConLeche.instInhabitedDeclaration.default
 
-# ConLeche.Kernel.Expr — the Expr/Level data structure: constructors and computed fields, the executed equality (beqMemo, its pointer and hash guards; Level.decEqPtr and Literal's pointer-first instance at the leaves, the literal hash below 2^64; Expr's instance, which runs decEqPtr; the structural Expr.decEq only as ptrDecStruct's fallback, behind a pointer test that answers true at both its sites)
+# ConLeche.Kernel.Expr — the Expr/Level data structure: constructors and computed fields, the executed equality (beqMemo, its pointer and hash guards; Level.decEqPtr and Literal's pointer-first instance at the leaves, Expr's instance, which runs decEqPtr; the structural Expr.decEq only as ptrDecStruct's fallback (through decEqB, its borrowing wrapper), behind a pointer test that answers true at both its sites)
 ConLeche.Expr.BeqSt.record
 ConLeche.Expr.BeqSt.recordEq
 ConLeche.Expr.EqPair.dflt
@@ -303,6 +303,7 @@ ConLeche.Expr.bvar
 ConLeche.Expr.bvarPool
 ConLeche.Expr.const
 ConLeche.Expr.decEq
+ConLeche.Expr.decEqB
 ConLeche.Expr.forallE
 ConLeche.Expr.fvar
 ConLeche.Expr.instDecidableEq

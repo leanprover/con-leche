@@ -1605,13 +1605,13 @@ ConLeche uses the following conversion and elimination rules:
   without a normal form need not stop the comparison (§3).
 * Theorems are opaque: their values are never unfolded (§3).
 * A recursor's major premise is rescued from its type or projections before
-  reduction; a major premise that is a proof is never reduced, as in
-  lean4#15371; the released kernel reduces it (§3). The structure rescue
-  applies at every instance of a structure with η, as in lean4#16595; the
-  released kernel skips instances that are propositions.
-* The checker supports η for partially applied constructors and a wider
-  notion of unit-likeness, including function spaces into unit-like types
-  and structures whose fields are propositions or unit-like types (§3).
+  reduction; as in the official kernel, a major premise that is a proof is
+  never reduced (§3). The structure rescue applies at every instance of a
+  structure with η, as in lean4#16595; the released kernel skips instances
+  that are propositions.
+* The checker has a wider notion of unit-likeness, including function spaces
+  into unit-like types and structures whose fields are propositions or
+  unit-like types (§3).
 * A partially applied recursor of a K-like or η type is η-expanded and
   ι-reduced, as in lean4#15374 (§3).
 * An input whose inductive types declare the feature flags is checked at them,
