@@ -24,7 +24,7 @@ blocks, from the positivity stage's derivation of every member constructor
   frames, `LfpDatum.holeRelAS_accRel`): every field accessible under the earlier ones
   (`teleAccF_of_piAccThen`), and the walk's outputs reading as its inputs at the frames
   (`OutTele`, what the constructors' lane reads for the fields' sizes);
-* **the outputs, not the inputs, are the telescope the producer reads** (`teleAccF_out`,
+* **the outputs, not the inputs, are the telescope the producer reads** (`teleAccF_of_piAccThen`,
   `teleEq_out`): an ordinary field's output names no hole, its input may (a hole under a redex the
   walk reduces away), and the producer (`LfpDatum.fitAcc_of_teleAccF`) asks the ordinary domains
   to read no hole at ANY hole list;
@@ -73,15 +73,6 @@ theorem teleEq_trans : ∀ {n : Nat} {T T' T'' : TeleS V n}, TeleEq T T' → Tel
 section Out
 
 variable {M : Name → List Nat → V} {φ : Name → Nat} {ctx : NestCtx} {prog : List NestHole}
-
-/-- **The frames of the walk under its first `i` fields**: the input frames, extended by each
-opened domain in turn (the frames `OutTele` reads its `i`-th output at). -/
-inductive chainS (M : Name → List Nat → V) (φ : Name → Nat) :
-    Expr → Nat → ((Nat → V) → Prop) → Nat → (Nat → V) → Prop where
-  | zero {e d P σ} : P σ → chainS M φ e d P 0 σ
-  | succ {A B d P i σ} :
-    chainS M φ (B.instantiate1 (.fvar d A)) (d + 1) (underDom P d (evalF M φ A)) i σ →
-    chainS M φ (.forallE A B) d P (i + 1) σ
 
 /-- **A constructor frame holding a fit of the opened domains lies under the fields.** -/
 theorem chainS_blockFrame {nP k : Nat} {ps hs : List V} :
@@ -150,68 +141,111 @@ theorem underBoth_congr {R : FrameRel V} {d : Nat} {A A' : (Nat → V) → V}
   · rintro ⟨x, σ, σ', rfl, rfl, hR, hx, hx'⟩
     exact ⟨x, σ, σ', rfl, rfl, hR, (h σ σ' hR).1 ▸ hx, (h σ σ' hR).2 ▸ hx'⟩
 
-/-- **A walked telescope's accessibility moves onto its outputs** (see the module docstring):
-where the outputs read as the inputs at the frames of the relation (`OutTele`), the
-accessibility over the opened inputs is one over the outputs, and the relations under them
-coincide. -/
-theorem teleAccF_out {w : Nat} {Af : Nat → (Nat → V) → V} {Q : Nat → Nat → Prop}
-    (e₀ : Expr) (base : Nat) (ndsA : List Expr) :
+private theorem outTele_cons_align {e₀ A B nd : Expr} {ndsA nds : List Expr} {base l : Nat}
+    (he : ∀ m, openDomE (.forallE A B) (base + l) m = openDomE e₀ base (l + m))
+    (hnd : ∀ m, (nd :: nds)[m]? = ndsA[l + m]?) :
+    openDomE e₀ base l = A ∧ ndsA.getD l default = nd ∧
+    (∀ m, openDomE (B.instantiate1 (.fvar (base + l) A)) (base + (l + 1)) m =
+      openDomE e₀ base (l + 1 + m)) ∧ (∀ m, nds[m]? = ndsA[l + 1 + m]?) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · have h := he 0
+    simp only [openDomE, Nat.add_zero] at h
+    exact h.symm
+  · have h := hnd 0
+    simp only [List.getElem?_cons_zero, Nat.add_zero] at h
+    rw [List.getD_eq_getElem?_getD, ← h]
+    rfl
+  · intro m
+    have h := he (m + 1)
+    simp only [openDomE] at h
+    rw [show base + (l + 1) = base + l + 1 by omega, h,
+      show l + (m + 1) = l + 1 + m by omega]
+  · intro m
+    have h := hnd (m + 1)
+    simp only [List.getElem?_cons_succ] at h
+    rw [h, show l + (m + 1) = l + 1 + m by omega]
+
+/-- **The walked telescope's accessibility is `TeleAccF`**: the bound and the size of each
+input field give accessibility of the corresponding output field where their values agree.
+The bound reads only the levels the output mentions, and `Qf` holds below the input fields. -/
+theorem teleAccF_of_piAccThen {w : Nat} {Qf : FrameRel V → Expr → Prop} (e₀ : Expr)
+    (base : Nat) (ndsA : List Expr) :
     ∀ (n l : Nat) (e : Expr) (ks : List NestFieldKind) (nds : List Expr)
       (P : (Nat → V) → Prop) (R : FrameRel V),
       (∀ m, openDomE e (base + l) m = openDomE e₀ base (l + m)) →
       (∀ m, nds[m]? = ndsA[l + m]?) → ks.length = n →
       (∀ σ σ', R σ σ' → P σ ∧ P σ') →
+      (∀ m, m < n → ∀ σ σ₀, underTeleF (fun l => evalF M φ (openDomE e₀ base l)) base l m R
+        σ σ₀ → SmallAt w (evalF M φ (openDomE e₀ base (l + m)) σ)) →
       OutTele M φ ctx prog ks nds (base + l) P e →
-      TeleAccF w Af Q (fun l => evalF M φ (openDomE e₀ base l)) base l n R →
-      TeleAccF w Af Q (fun l => evalF M φ (ndsA.getD l default)) base l n R ∧
-        underTeleF (fun l => evalF M φ (openDomE e₀ base l)) base l n R =
-          underTeleF (fun l => evalF M φ (ndsA.getD l default)) base l n R := by
+      PiAccThen M φ w ctx prog Qf n (base + l) nds R e →
+      ∃ Af : Nat → (Nat → V) → V,
+        TeleAccF w Af (HoleQ ctx prog) (fun l => evalF M φ (ndsA.getD l default)) base l n R ∧
+        (∀ (i : Nat) (nd : Expr), i < n → nds[i]? = some nd →
+          InvOnF (MentP ctx.nP (ctx.hiAt prog.length) nd) (Af (l + i))) ∧
+        (∀ i, l + n ≤ i → Af i = fun _ => empty) ∧
+        Qf (underTeleF (fun l => evalF M φ (openDomE e₀ base l)) base l n R)
+          (openRestE e (base + l) n) := by
   intro n
   induction n with
-  | zero => intros; exact ⟨trivial, rfl⟩
+  | zero =>
+    intro l e ks nds P R he hnd hlen hdom hsm hout hP
+    exact ⟨fun _ _ => empty, trivial, fun _ _ h => absurd h (by omega), fun _ _ => rfl, hP⟩
   | succ n ih =>
-    intro l e ks nds P R he hnd hlen hdom hout htele
+    intro l e ks nds P R he hnd hlen hdom hsm hout hP
     cases hout with
     | nil => simp at hlen
     | @cons k ks nd nds _ _ A B hok hrest =>
+      have ⟨⟨Af0, hacc, hsz, hinv⟩, hP⟩ := hP
       have ⟨_, _, _, heq⟩ := hok
-      have ⟨hacc, hsz, hsm, htl⟩ := htele
-      have hA : openDomE e₀ base l = A := by
-        have := he 0; simp only [openDomE, Nat.add_zero] at this; exact this.symm
-      have hN : ndsA.getD l default = nd := by
-        have := hnd 0
-        simp only [List.getElem?_cons_zero, Nat.add_zero] at this
-        rw [List.getD_eq_getElem?_getD, ← this]; rfl
+      have ⟨hA, hN, he', hnd'⟩ := outTele_cons_align he hnd
       have hEq : ∀ σ, P σ → evalF M φ (openDomE e₀ base l) σ =
           evalF M φ (ndsA.getD l default) σ := by
         intro σ hσ; rw [hA, hN]; exact (heq σ hσ).symm
       have hUB : R.underBoth (base + l) (evalF M φ (openDomE e₀ base l)) =
           R.underBoth (base + l) (evalF M φ (ndsA.getD l default)) :=
         underBoth_congr fun σ σ' hR => ⟨hEq σ (hdom σ σ' hR).1, hEq σ' (hdom σ σ' hR).2⟩
-      have he' : ∀ m, openDomE (B.instantiate1 (.fvar (base + l) A)) (base + (l + 1)) m =
-          openDomE e₀ base (l + 1 + m) := by
-        intro m
-        have := he (m + 1)
-        simp only [openDomE] at this
-        rw [show base + (l + 1) = base + l + 1 by omega, this,
-          show l + (m + 1) = l + 1 + m by omega]
-      have hnd' : ∀ m, nds[m]? = ndsA[l + 1 + m]? := by
-        intro m
-        have := hnd (m + 1)
-        simp only [List.getElem?_cons_succ] at this
-        rw [this, show l + (m + 1) = l + 1 + m by omega]
-      have hdom' : ∀ σ σ', R.underBoth (base + l) (evalF M φ (openDomE e₀ base l)) σ σ' →
+      have hdom' : ∀ σ σ', R.underBoth (base + l) (evalF M φ A) σ σ' →
           underDom P (base + l) (evalF M φ A) σ ∧ underDom P (base + l) (evalF M φ A) σ' := by
         rintro _ _ ⟨x, σ, σ', rfl, rfl, hR, hx, hx'⟩
-        rw [hA] at hx hx'
         exact ⟨⟨σ, x, rfl, (hdom σ σ' hR).1, hx⟩, ⟨σ', x, rfl, (hdom σ σ' hR).2, hx'⟩⟩
-      have ⟨h1, h2⟩ := ih (l + 1) _ ks nds _ _ he' hnd' (by simpa using hlen) hdom' hrest htl
-      refine ⟨⟨AccOnF.of_eqOn hdom (fun σ hσ => (hEq σ hσ).symm) hacc, hsz,
-        fun σ σ₀ hR => by
-          show SmallAt w (evalF M φ (ndsA.getD l default) σ)
-          rw [← hEq σ (hdom σ σ₀ hR).1]; exact hsm σ σ₀ hR, hUB ▸ h1⟩, ?_⟩
-      show underTeleF _ base (l + 1) n _ = underTeleF _ base (l + 1) n _
-      rw [h2, hUB]
+      have hsm' : ∀ m, m < n → ∀ σ σ₀, underTeleF (fun l => evalF M φ (openDomE e₀ base l)) base
+          (l + 1) m (R.underBoth (base + l) (evalF M φ A)) σ σ₀ →
+          SmallAt w (evalF M φ (openDomE e₀ base (l + 1 + m)) σ) := by
+        intro m hm σ σ₀ hr
+        have := hsm (m + 1) (by omega) σ σ₀ (by simpa [underTeleF, hA] using hr)
+        rwa [show l + (m + 1) = l + 1 + m by omega] at this
+      rw [show base + l + 1 = base + (l + 1) by omega] at hP
+      have ⟨Af', htele, hinv', htail, hQf⟩ := ih (l + 1) _ ks nds _ _ he' hnd'
+        (by simpa using hlen) hdom' hsm' hrest hP
+      classical
+      have hRel : R.underBoth (base + l) (evalF M φ A) =
+          R.underBoth (base + l) (evalF M φ (ndsA.getD l default)) := hA ▸ hUB
+      refine ⟨fun l' => if l' = l then Af0 else Af' l', ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩
+      · simp only [ite_true, hN]
+        exact AccOnF.of_eqOn hdom (fun σ hσ => heq σ hσ) hacc
+      · simp only [ite_true]; exact hsz
+      · intro σ σ₀ hr
+        show SmallAt w (evalF M φ (ndsA.getD l default) σ)
+        have hsmall := hsm 0 (by omega) σ σ₀ hr
+        simp only [Nat.add_zero] at hsmall
+        rw [← hEq σ (hdom σ σ₀ hr).1]
+        exact hsmall
+      · exact hRel ▸ TeleAccF.congrAf (l + 1) n
+          (fun l' hl' => by simp only [show l' ≠ l by omega, ite_false]) htele
+      · intro i nd' hi hnd
+        cases i with
+        | zero =>
+          simp only [List.getElem?_cons_zero, Option.some.injEq] at hnd
+          subst hnd; simpa using hinv
+        | succ i =>
+          simp only [List.getElem?_cons_succ] at hnd
+          simp only [show l + (i + 1) ≠ l by omega, ite_false]
+          have := hinv' i nd' (by omega) hnd
+          rwa [show l + 1 + i = l + (i + 1) by omega] at this
+      · intro i hi
+        simp only [ite_eq_right (show i ≠ l by omega), htail i (by omega)]
+      · simpa [underTeleF, openRestE, hA, show base + l + 1 = base + (l + 1) by omega] using hQf
 
 /-- **The flat telescopes of the inputs and of the outputs are equal at the frames**, along the
 walk's `OutTele` (field `l` at level `nP + k + l`). -/
@@ -235,27 +269,14 @@ theorem teleEq_out {nP k : Nat} (ps hs : List V) (e₀ : Expr) (ndsA : List Expr
     | nil => simp at hlen
     | @cons kk ks nd nds _ _ A B hok hrest =>
       have ⟨_, _, _, heq⟩ := hok
-      have hA : openDomE e₀ (nP + k) pre.length = A := by
-        have := he 0; simp only [openDomE, Nat.add_zero] at this; exact this.symm
-      have hN : ndsA.getD pre.length default = nd := by
-        have := hnd 0
-        simp only [List.getElem?_cons_zero, Nat.add_zero] at this
-        rw [List.getD_eq_getElem?_getD, ← this]; rfl
+      have ⟨hA, hN, he', hnd'⟩ := outTele_cons_align he hnd
       refine ConLeche.SetTheory.Tower.TeleEq_cons.mpr ⟨?_, fun a ha => ?_⟩
       · show evalF M φ (openDomE e₀ (nP + k) pre.length) _ = evalF M φ (ndsA.getD pre.length default) _
         rw [hA, hN]; exact (heq _ hP).symm
       · have := ih (B.instantiate1 (.fvar (nP + k + pre.length) A)) ks nds
           (pre ++ [a]) (underDom P (nP + k + pre.length) (evalF M φ A))
-          (fun m => by
-            have := he (m + 1)
-            simp only [openDomE] at this
-            rw [List.length_append, List.length_singleton, ← Nat.add_assoc, this,
-              show pre.length + (m + 1) = pre.length + 1 + m by omega])
-          (fun m => by
-            have := hnd (m + 1)
-            simp only [List.getElem?_cons_succ] at this
-            rw [this, List.length_append, List.length_singleton,
-              show pre.length + (m + 1) = pre.length + 1 + m by omega])
+          (by rwa [List.length_append, List.length_singleton])
+          (by rwa [List.length_append, List.length_singleton])
           (by simpa using hlen)
           ⟨_, a, (blockFrame_snoc nP k ps hs pre a).symm, hP, by
             show a ∈ˢ evalF M φ A _
@@ -290,16 +311,6 @@ theorem u4_nestOccAt {b nF j l : Nat} {tyN rest : Expr} {xs : List Expr} {x : Ex
 /-- **The ordinary fields** of a walked telescope, by kind. -/
 @[expose] def ordOf (ks : List NestFieldKind) (l : Nat) : Bool := !(ks.getD l .ordinary != .ordinary)
 
-/-- `TeleAccF` reads the bounds of its own fields only. -/
-theorem TeleAccF.congrAf' {w : Nat} {Af Af' : Nat → (Nat → V) → V} {Q : Nat → Nat → Prop}
-    {Dom : Nat → (Nat → V) → V} {base : Nat} :
-    ∀ (l n : Nat) {R : FrameRel V}, (∀ l', l ≤ l' → l' < l + n → Af l' = Af' l') →
-      TeleAccF w Af Q Dom base l n R → TeleAccF w Af' Q Dom base l n R
-  | _, 0, _, _, _ => trivial
-  | l, n + 1, _, h, ⟨h1, h2, h3, h4⟩ => by
-    rw [h l (Nat.le_refl _) (by omega)] at h1 h2
-    exact ⟨h1, h2, h3, TeleAccF.congrAf' (l + 1) n (fun l' hl' hl'' => h l' (by omega) (by omega)) h4⟩
-
 /-! ## A walked frame constructor's telescope, for the producer -/
 
 section Walked
@@ -332,10 +343,11 @@ theorem walkedCtorAcc {env : Env} {M : Name → List Nat → V}
         InvOnF (TMent cnP kk (ordOf ks) l) (evalF M φ (nds.getD l default))) ∧
       openRestE crest (cnP + kk) nF = cur := by
   rw [hhi] at hPi hOut
-  have ⟨Af, htA, hinv, hQf⟩ := teleAccF_of_piAccThen
-    (Qf := ResultAt ctx prog (cnP + kk + nF) cur) crest (cnP + kk) nF 0 crest nds R
-    (fun m => by simp) (fun m hm σ σ₀ hr => by simpa using hsm m hm σ σ₀ hr) hPi
   have ⟨hkl, hnl, xs₀, hop₀, _⟩ := ConLeche.posD_tele_open htele
+  have ⟨Af, htO, hinv, htail, hQf⟩ := teleAccF_of_piAccThen
+    (Qf := ResultAt ctx prog (cnP + kk + nF) cur) crest (cnP + kk) nds nF 0 crest ks nds P R
+    (fun m => by simp) (fun m => by simp) hkl hdom
+    (fun m hm σ σ₀ hr => by simpa using hsm m hm σ σ₀ hr) (by simpa using hOut) hPi
   rw [Nat.add_zero] at hop₀
   have hcurcl := (ConLeche.Verify.openPisAtFvars_bounded nF hop₀ hfr.2.1).1
   have hget := OutTele.get hOut
@@ -345,9 +357,6 @@ theorem walkedCtorAcc {env : Env} {M : Name → List Nat → V}
       exact (hget i nd hi).1) hcurcl (Expr.ErasedEq.rfl _)
   rw [hnl] at hop
   rw [hhi] at hU4
-  have ⟨htO, _⟩ := teleAccF_out (M := M) (φ := φ) (ctx := ctx) (prog := prog)
-    (Af := Af) (Q := HoleQ ctx prog) (w := w) crest (cnP + kk) nds nF 0 crest ks nds P R
-    (fun m => by simp) (fun m => by simp) hkl hdom (by simpa using hOut) htA
   have ⟨hcurE, _, hcurW⟩ := hQf
   have hcurE' : openRestE crest (cnP + kk) nF = cur := by simpa using hcurE
   -- the normal form is scoped at the walk's depth
@@ -384,20 +393,16 @@ theorem walkedCtorAcc {env : Env} {M : Name → List Nat → V}
       rw [erasedEq_nestOcc _ _ hE, show cnP + kk + (z.1 - (cnP + kk)) = z.1 by omega] at hfree
       rw [hfree] at hl
       exact Bool.false_ne_true hl
-  classical
-  refine ⟨fun l => if l < nF then Af l else fun _ => empty, hnl, hkl,
-    TeleAccF.congrAf' 0 nF (fun l' _ hl' => by simp only [ite_eq_left (show l' < nF by omega)])
-      htO, fun l => ?_, fun l hol => ?_, hcurE'⟩
+  refine ⟨Af, hnl, hkl, htO, fun l => ?_, fun l hol => ?_, hcurE'⟩
   · by_cases hl : l < nF
-    · simp only [ite_eq_left hl]
-      obtain ⟨nd, hnd⟩ : ∃ nd, nds[l]? = some nd := ⟨_, List.getElem?_eq_getElem (by omega)⟩
+    · have ⟨nd, hnd⟩ : ∃ nd, nds[l]? = some nd := ⟨_, List.getElem?_eq_getElem (by omega)⟩
       have h0 := hinv l nd hl hnd
       rw [Nat.zero_add] at h0
       refine h0.mono fun i hi => ?_
       rcases hi with ⟨hm, hh⟩ | hp
       · exact htm l nd hnd i hm (by rw [hcP, hhi] at hh; exact hh)
       · exact Or.inl (by rw [hcP] at hp; exact hp)
-    · simp only [ite_eq_right hl]; exact InvOnF.const _ _
+    · rw [htail l (by omega)]; exact InvOnF.const _ _
   · by_cases hl : l < nF
     · obtain ⟨nd, hnd⟩ : ∃ nd, nds[l]? = some nd := ⟨_, List.getElem?_eq_getElem (by omega)⟩
       have hord : ks[l]? = some .ordinary := by
@@ -447,7 +452,8 @@ theorem memberCtorAcc {env : Env} {model : EnvModel V env}
       (∀ x ∈ (openRestE crest (nP + k) nF).getAppArgs, x.nestOcc ctx.names nP (nP + k) = false) := by
   have ⟨nds, cur, htele, htyN, hU4, _, hok⟩ := hd
   have hfr' : Frame (ctx.hiAt 0) crest := by rw [hhi]; exact hfr
-  have ⟨hPi, hOut⟩ := posD_acc K hred htele hcov (by simp) hfr' hP hR
+  have hPi := posD_acc K hred htele hcov (by simp) hfr' hP hR
+  have hOut := (posD_walk.{w} htele).out hred (by simp) hfr' hP
   rw [htyN] at hU4
   have ⟨Af, hnl, hkl, htA, hAf, hF, hcurE⟩ :=
     walkedCtorAcc hhi hcP htele hU4 hfr hR.dom hPi hOut hsm
@@ -624,16 +630,5 @@ theorem ofRun_fitAcc {env₁ : Env} (M₀ : Name → List Nat → V) (m₁ : Env
       (fun t ht => by rw [rootCtx_nIdx p env₁ (by rw [← hdk]; exact ht)]; exact (hdI t).symm) hq)
     (fun c hc j hj => (hbb c j hc hj).2.2.2.1) (fun c hc j hj => (hbb c j hc hj).2.2.2.2)
   exact ⟨A, hA, hacc⟩
-
-/-! ## The walk's outputs, for the constructors' lane -/
-
-/-- The empty relation is a hole relation of any frames. -/
-theorem holeRelAS_bot (w : Nat) (ctx : NestCtx) (prog : List NestHole) (P : (Nat → V) → Prop) :
-    HoleRelA w ctx prog P (fun _ _ => False) where
-  dom _ _ h := h.elim
-  agree _ _ h := h.elim
-  symm _ _ h := h
-  ptFree _ _ _ h := h.elim
-  lrefl _ _ h := h
 
 end ConLeche.Model

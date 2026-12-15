@@ -2,17 +2,18 @@ module
 
 public import ConLeche.Model.Inductives.GenClsRhs
 import ConLeche.Model.Claims
+public import ConLeche.Verify.Inductives.ClassGenSyntax
 import ConLeche.Verify.Inductives.ClassGenReadFacts
 import ConLeche.Verify.Deep
 import ConLeche.Verify.Leaves
 import ConLeche.Verify.InferLeaves
 import ConLeche.Verify.InferLemmas
-import ConLeche.Verify.BinderLoop
-import ConLeche.Verify.ExceptBind
-import ConLeche.Verify.IndFrame
+import ConLeche.Model.Rules.Motive
+import ConLeche.Verify.Inductives.ReplaceApps
+import ConLeche.Verify.Rules.InferBridge
+import ConLeche.Model.Inductives.NestPosOut
 public import ConLeche.Model.Inductives.PosOcc
 public import ConLeche.Model.Inductives.GenSplit
-import ConLeche.Verify.Inductives.NestCallSyn
 
 public section
 
@@ -25,8 +26,6 @@ frame is a graded type at every fit of the frame (`genIhTy_graded`, `GenClsRhs`'
 The minor premise's own grading does not reach it (a `WDOpen` reaches a domain only past
 members of the earlier ones, which may be empty); the stored recursor type's INFERENCE does:
 
-* `infer_openPis_dom` — a successful inference of a telescope infers each opened domain at its
-  depth, and reduces its type to a sort;
 * `sortRowAt` — an inferred domain at depth `d`, framed and with its leaves placed, is graded
   and lies in its sort (the claims);
 * `eval_erasedEq` / `WD_erasedEq` — `eval` and the invariant read no annotation, so they agree
@@ -138,44 +137,6 @@ theorem fvarLeaves_lt_of_fvarsBelow {d : Nat} :
 
 /-! ## 2. Inference along an opened telescope -/
 
-/-- **A successful inference of a telescope infers every opened domain** at its depth, its type
-reducing to a sort. -/
-theorem infer_openPis_dom {env : Env} :
-    ∀ (n : Nat) {d : Nat} {e s : Expr} {fvs : List Expr} {o : Expr},
-      openPisAtFvars n e d = some (fvs, o) →
-      inferTypeCore .verified false env d e = .ok s →
-      ∀ k, k < n → ∃ t u, inferTypeCore .verified false env (d + k)
-          (fvs.getD k default).fvarTypeD = .ok t ∧
-        whnf .verified false env (d + k) t = .ok (.sort u)
-  | 0, _, _, _, _, _, _, _, k, hk => absurd hk (Nat.not_lt_zero _)
-  | n + 1, d, e, s, fvs, o, hop, hinf, k, hk => by
-    match e, hop with
-    | .forallE ty bd, hop =>
-      simp only [openPisAtFvars] at hop
-      split at hop
-      · next fvs' o' hop' =>
-        simp only [Option.some.injEq, Prod.mk.injEq] at hop
-        obtain ⟨rfl, -⟩ := hop
-        cases k with
-        | zero =>
-          have h := hinf
-          rw [ConLeche.inferTypeCore_forallE_eq] at h
-          obtain ⟨tty, htty, h⟩ := exceptBind_ok h
-          obtain ⟨w0, hw0, h⟩ := exceptBind_ok h
-          cases w0 with
-          | sort u => exact ⟨tty, u, by simpa [Expr.fvarTypeD] using htty, by simpa using hw0⟩
-          | _ => simp [throw, throwThe, MonadExceptOf.throw] at h
-        | succ k =>
-          obtain ⟨-, -, bt₁, hbt₁, -, -⟩ := inferTypeCore_forallE_peel hinf
-          obtain ⟨t, u, ht, hu⟩ := infer_openPis_dom n hop' hbt₁ k (by omega)
-          refine ⟨t, u, ?_, ?_⟩
-          · rw [show d + (k + 1) = d + 1 + k by omega]; simpa using ht
-          · rw [show d + (k + 1) = d + 1 + k by omega]; exact hu
-      · exact nomatch hop
-    | .bvar _, hop | .fvar _ _, hop | .sort _, hop | .const _ _, hop | .app _ _, hop
-    | .lam _ _, hop | .letE _ _ _, hop | .lit _, hop | .proj _ _ _, hop =>
-      simp [openPisAtFvars] at hop
-
 /-! ## 3. The sort row at a depth -/
 
 /-- **An inferred type at depth `d`**, framed, its leaves placed, its inferred type reducing to
@@ -205,44 +166,132 @@ theorem getD_append_left' {α : Type} {as bs : List α} {i : Nat} (d : α) (h : 
     (as ++ bs).getD i d = as.getD i d := by
   simp only [List.getD_eq_getElem?_getD, List.getElem?_append_left h]
 
-/-- **A leaf of an opened domain** is a leaf of the subject or an opener with its domain. -/
-theorem openPis_dom_leaf {n d : Nat} {e o : Expr} {fvs : List Expr}
-    (hop : openPisAtFvars n e d = some (fvs, o)) {k : Nat} (hk : k < fvs.length)
-    {lf : Nat × Expr} (hl : lf ∈ (fvs.getD k default).fvarTypeD.fvarLeaves) :
-    lf ∈ e.fvarLeaves ∨ ∃ i, i < fvs.length ∧ lf = (d + i, (fvs.getD i default).fvarTypeD) := by
-  have hget : fvs.getD k default = fvs[k] := by
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk]; rfl
-  obtain ⟨ty, hty⟩ := ConLeche.openPisAtFvars_index n e d hop k fvs[k]
-    (List.getElem?_eq_getElem hk)
-  rw [hget, hty] at hl
-  simp only [Expr.fvarTypeD] at hl
-  have hx : lf ∈ (Expr.fvar (d + k) ty).fvarLeaves := by
-    simp only [Expr.fvarLeaves, List.mem_cons]; exact Or.inr hl
-  rcases ConLeche.Verify.openPisAtFvars_leaves n hop lf
-      (Or.inr ⟨_, hty ▸ List.getElem_mem hk, hx⟩) with h | h
-  · exact Or.inl h
-  · right
-    obtain ⟨i, hi, hfi⟩ := List.getElem_of_mem h
-    obtain ⟨ty', hty'⟩ := ConLeche.openPisAtFvars_index n e d hop i fvs[i]
-      (List.getElem?_eq_getElem hi)
-    rw [hty'] at hfi
-    simp only [Expr.fvar.injEq] at hfi
-    refine ⟨i, hi, ?_⟩
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some, hty']
-    obtain ⟨h1, h2⟩ := hfi
-    exact Prod.ext h1.symm h2.symm
+inductive CheckedType (env : Env) (Γ : List Expr) (e : Expr) : Prop
+  | intro {d : Nat} {a t : Expr} {u : Level} :
+    Expr.ErasedEq a e → Frame d a → inferTypeCore .verified false env d a = .ok t →
+    whnf .verified false env d t = .ok (.sort u) →
+    (∀ l ∈ a.fvarLeaves, l.1 < Γ.length ∧ Expr.ErasedEq l.2 (Γ.getD l.1 default)) →
+    CheckedType env Γ e
 
-/-- A closed nonempty telescope's body is bounded (`CloseOk`'s last rest). -/
-theorem closeOk_body_bounded {body : Expr} :
-    ∀ {i : Nat} {bs : List Expr}, bs ≠ [] → CloseOk closeTelescope i bs body →
-      body.looseBVarsBounded 0 = true
-  | _, [], h, _ => absurd rfl h
-  | _, [_], _, ⟨hb, _, _⟩ => by simpa [closeTelescope] using hb
-  | _, _ :: b :: bs, _, ⟨_, _, hok⟩ => closeOk_body_bounded (List.cons_ne_nil b bs) hok
+namespace CheckedType
 
+variable {env : Env} {Γ : List Expr} {e : Expr}
+
+theorem stored {cv : ConLeche.ConstantVal}
+    (hok : ConLeche.classConstOk (ConLeche.pureOps .verified) (ConLeche.mkFEnv env) cv = .ok ()) :
+    CheckedType env [] cv.type := by
+  have ⟨_, _, hb, hf, _, _, _, _, hi, hs⟩ := ConLeche.classConstOk_inv hok
+  have hnil := Expr.fvarLeaves_eq_nil_of_not_hasFvar hf
+  refine .intro (.rfl _) ⟨Expr.WScoped.of_not_hasFvar hf, hb, ?_⟩ hi
+    (ConLeche.ensureSortCore_inv hs) ?_
+  all_goals intro l hl; rw [hnil] at hl; contradiction
+
+theorem weaken (h : CheckedType env Γ e) (Δ : List Expr) : CheckedType env (Γ ++ Δ) e := by
+  have ⟨he, hf, hi, hs, hl⟩ := h
+  refine .intro he hf hi hs fun l hlf => ?_
+  have ⟨hk, ha⟩ := hl l hlf
+  rw [getD_append_left' _ hk]
+  exact ⟨by simp; omega, ha⟩
+
+theorem restrict {Δ : List Expr} (h : CheckedType env (Γ ++ Δ) e)
+    (hb : e.fvarsBelow Γ.length) : CheckedType env Γ e := by
+  have ⟨he, hf, hi, hs, hl⟩ := h
+  refine .intro he hf hi hs fun l hlf => ?_
+  have hk := fvarLeaves_lt_of_fvarsBelow (fvarsBelow_of_erasedEq he hb) hf.1 l hlf
+  have ha := (hl l hlf).2
+  rw [getD_append_left' _ hk] at ha
+  exact ⟨hk, ha⟩
+
+theorem telescope (hwf : ConLeche.EnvWF env) {bs : List Expr} {body : Expr} {d : Nat}
+    (h : CheckedType env Γ (closeTelescope bs d body)) (hd : Γ.length = d)
+    (hok : CloseOk closeTelescope d bs body) :
+    CheckedType env (Γ ++ bs) body ∧
+      ∀ b ∈ bs, CheckedType env (Γ ++ bs) b := by
+  induction bs generalizing Γ d with
+  | nil =>
+    rw [List.append_nil]
+    exact ⟨h, fun _ h => nomatch h⟩
+  | cons b bs ih =>
+    subst d
+    cases h with
+    | @intro k a t u he hf hi _ hl =>
+      cases a <;> simp only [closeTelescope, Expr.ErasedEq] at he
+      case forallE A B =>
+        have hw := Expr.WScoped_of_leaves (.forallE A B) fun l hlf =>
+          And.intro (hl l hlf).1 (Expr.WScoped_leaves _ hf.1 l hlf).2
+        rw [ConLeche.inferTypeCore_depth_inv hwf hf.1.to_wscopedB hw.to_wscopedB] at hi
+        have ⟨_, _, _, _, ha, hua, hb, hub, _⟩ := ConLeche.inferTypeCore_forall_inv hi
+        have ⟨hA, hwB, hbB, hlB, hsa, hsb⟩ := Rules.Frame.binder (Or.inr rfl)
+          (show Frame Γ.length (.forallE A B) from ⟨hw, hf.2⟩)
+        have hdom : CheckedType env Γ b :=
+          .intro he.1 hA ha hua fun l hlf => hl l (hsa l hlf)
+        have hrest : CheckedType env (Γ ++ [b]) (closeTelescope bs (Γ.length + 1) body) := by
+          have her := Expr.ErasedEq.trans (Expr.ErasedEq.instantiate1 he.2
+            (v := .fvar Γ.length A) (v' := .fvar Γ.length b) rfl)
+            (erasedEq_abstract1_instantiate1 _ 0 hok.1)
+          refine .intro her (Rules.Frame.open hA hwB hbB hlB) hb
+            (ConLeche.ensureSortCore_inv hub) fun l hlf => ?_
+          have old : l ∈ (Expr.forallE A B).fvarLeaves ∨ l = (Γ.length, A) := by
+            rcases Expr.fvarLeaves_instantiate1 B 0 hlf with h | h
+            · exact .inl (hsb l h)
+            simp only [Expr.fvarLeaves, List.mem_cons] at h
+            exact h.elim Or.inr fun ha => .inl (hsa l ha)
+          rcases old with h | rfl
+          · have ⟨hk, ha⟩ := hl l h
+            rw [getD_append_left' _ hk]
+            exact ⟨by simp; omega, ha⟩
+          · simpa [List.getD_eq_getElem?_getD] using he.1
+        have ⟨ht, htail⟩ := ih hrest (by simp) hok.2.2
+        rw [List.append_assoc, List.singleton_append] at ht htail
+        refine ⟨ht, fun x hx => ?_⟩
+        rcases List.mem_cons.mp hx with rfl | hx
+        · exact hdom.weaken _
+        · exact htail x hx
+
+theorem minor (hwf : ConLeche.EnvWF env) {g : ClassGen} (hg : ClassGenScoped g)
+    {c : Nat} {T : Expr} (h : CheckedType env [] T) (hT : classGenRecTy g c = some T)
+    (hmot : genMotPos g c < g.pre.length) {k : Nat} {A : Expr}
+    (hpre : g.pre[k]? = some A) (hA : ScB k A) :
+    CheckedType env g.pre A := by
+  have ⟨ifs, maj, hmaj, _, he, _⟩ := ConLeche.classGenRecTy_spec hg hT
+  rw [he] at h
+  have H := (h.telescope hwf rfl (closeOk_classGenRecTy hg hmaj hmot)).2 A
+    (List.mem_append_left _ (List.mem_append_left _ (List.mem_of_getElem? hpre)))
+  rw [List.nil_append, List.append_assoc] at H
+  exact H.restrict (hA.mono (Nat.le_of_lt (List.getElem?_eq_some_iff.mp hpre).1)).1.fvarsBelow
+
+theorem arity {k n : Nat} {u : Level} {T B : Expr} {as : List Expr}
+    (h : CheckedType env Γ (Expr.mkAppN (.fvar k B) as)) (hk : Γ[k]? = some T)
+    (hT : ConLeche.EndsInSort n u T) : as.length = n := by
+  cases h with
+  | @intro d a t v he hfr hi hs hl =>
+    obtain ⟨f, args, rfl, hf, hlen⟩ := ConLeche.erasedEq_mkAppN_inv _ he
+    cases f <;> simp only [Expr.ErasedEq] at hf
+    case fvar i A =>
+      subst i
+      have hA := (hl (k, A) (ConLeche.fvarLeaves_mkAppN_head args
+        (by simp [Expr.fvarLeaves]))).2
+      simp only [List.getD_eq_getElem?_getD, hk, Option.getD_some] at hA
+      have ⟨_, hfn⟩ := ConLeche.inferTypeCore_mkAppN_fn_inv args hi
+      obtain ⟨_, rfl⟩ := ConLeche.Rules.inferTypeCore_fvar_inv hfn
+      exact hlen.symm.trans (ConLeche.inferTypeCore_mkAppN_endsInSort_len args hfn
+        (ConLeche.EndsInSort.of_erasedEq _ hA hT) hi hs)
+
+theorem denoted (hwf : ConLeche.EnvWF env) {M : Name → List Nat → V} {φ : Name → Nat}
+    (hW : WhnfClaim env M φ) (hI : InferClaim env M φ) (h : CheckedType env Γ e)
+    {σ : Nat → V} (hΓ : ∀ k, k < Γ.length →
+      σ k ∈ˢ eval M φ σ ρ₀ (Γ.getD k default) ∧ WellDenotedTy M φ σ ρ₀ (Γ.getD k default)) :
+    WellDenotedTy M φ σ ρ₀ e := by
+  have ⟨he, hf, hi, hs, hl⟩ := h
+  rw [← WDTy_erasedEq σ he]
+  refine sortRowAt hwf hW hI hi hs hf fun l hlf => ?_
+  have ⟨hk, hA⟩ := hl l hlf
+  rw [WDTy_erasedEq _ hA, eval_erasedEq _ hA]
+  exact hΓ _ hk
+
+end CheckedType
 /-! ## 5. The `ih` binder types at the rule frame -/
 
-set_option maxHeartbeats 1600000 in
 -- one walk through the stored type's inference, two openings and the frame's placement
 /-- **Every `ih` binder type of the generated rule is a graded type at every frame fit**
 (`WD_classGenRule`'s `hihTy`): the stored recursor type `T` (of any recursor of the family: the
@@ -253,10 +302,10 @@ the prefix's and the fields' openers, placed by the frame's fit and graded by th
 grading; the claims grade it, and erasure carries the grading to the generator's term. -/
 theorem genIhTy_graded {env : Env} (hwf : ConLeche.EnvWF env) {M : Name → List Nat → V}
     {φ : Name → Nat} (hW : WhnfClaim env M φ) (hI : InferClaim env M φ)
-    {g : ClassGen} (hg : ClassGenScoped g) {c0 : Nat} {T S : Expr}
+    {g : ClassGen} (hg : ClassGenScoped g) {c0 : Nat} {T : Expr}
     (hT : classGenRecTy g c0 = some T)
     (hmot0 : g.nP + (ConLeche.ClassRead.motiveSlot ⟨g.slots, []⟩ c0).getD 0 < g.pre.length)
-    (hinf : inferTypeCore .verified false env 0 T = .ok S) (hTf : T.hasFvar = false)
+    (hcheck : CheckedType env [] T)
     (hWT : WellDenotedTy M φ σ₀ ρ₀ T)
     {s cls : Nat} {C : Name} (hslot : genSlotOf g cls C = some s) {x : ClassCtor}
     (hx : x ∈ g.ctors.getD cls []) (hxC : x.cv.name = C)
@@ -272,7 +321,9 @@ theorem genIhTy_graded {env : Env} (hwf : ConLeche.EnvWF env) {M : Name → List
         g.ihParts q.2.1 q.2.2 (ws.getD q.1 default) (g.pre.length + x.nF) = some (bs, idx) →
         WellDenotedTy M φ (setFs σ₀ 0 (xs ++ fs)) ρ₀
           (closeTelescope (bs.map g.binder) (g.pre.length + x.nF)
-            (Expr.mkAppN (g.motVar q.2.1) (idx ++ [Expr.mkAppN (fvs.getD q.1 default) bs]))) := by
+            (Expr.mkAppN (g.motVar q.2.1) (idx ++ [Expr.mkAppN (fvs.getD q.1 default) bs]))) ∧
+        (∀ A, g.motiveTy q.2.1 (genMotPos g q.2.1) = some A →
+          g.pre[genMotPos g q.2.1]? = some A → idx.length = (g.cls.getD q.2.1 default).nIdx) := by
   intro xs fs hxs hfs l q fvs ws bs idx res hq hop hws hparts
   obtain ⟨ihs0, hs⟩ := genSlotOf_spec hslot
   obtain ⟨Tm, ws', ihs, hpreT, hTs, hws', hihl, hihE, hihB, hmc, hTE, hokm⟩ :=
@@ -289,9 +340,6 @@ theorem genIhTy_graded {env : Env} (hwf : ConLeche.EnvWF env) {M : Name → List
   have hkpre : g.nP + s < g.pre.length := (List.getElem?_eq_some_iff.mp hpreT).1
   have htyD' : ScB g.pre.length x.tyD := (hg.tyD cls x hx).mono (by omega)
   obtain ⟨hfl, hfvs0, hres⟩ := ScB.openPis hop htyD'
-  have hfl' : fs.length = x.nF := by simpa using hfs.length_eq
-  have hll : l < ihs.length := by
-    rw [hihl]; exact (List.getElem?_eq_some_iff.mp hq).1
   -- the fields' fit, as an opened telescope
   obtain ⟨-, hheq, -⟩ := openTele_openPisAtFvars (M := M) (φ := φ) ρ₀ x.nF (setFs σ₀ 0 xs) hop
     htyD'.1.fvarsBelow
@@ -306,112 +354,14 @@ theorem genIhTy_graded {env : Env} (hwf : ConLeche.EnvWF env) {M : Name → List
     obtain ⟨ty, hye, hty⟩ := hfvs0 k _ (List.getElem?_eq_getElem (by omega))
     exact ⟨ty, by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega),
       Option.getD_some, hye], hty⟩
-  have hihS : ∀ b ∈ ihs, ScB (g.pre.length + x.nF) b := by
-    intro b hb
-    obtain ⟨l', hl', rfl⟩ := List.getElem_of_mem hb
-    obtain ⟨q', hq'⟩ : ∃ q', x.recs[l']? = some q' :=
-      ⟨_, List.getElem?_eq_getElem (by rw [← hihl]; exact hl')⟩
-    obtain ⟨bs'', idx'', hparts'', hmq', hb''⟩ := hihE l' q' hq'
-    rw [List.getElem?_eq_getElem hl'] at hb''
-    rw [Option.some.inj hb'']
-    have hq1 := (ConLeche.ClassGen.recs_mem (List.mem_of_getElem? hq')).1
-    have hwq : ScB (g.pre.length + x.nF) (ws.getD q'.1 default) :=
-      ScB.targetPiDomsWith_getD hws ((hg.tyN cls x hx).mono (by omega)) (fun a ha => by
-        obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem ha
-        obtain ⟨ty, hye, hty⟩ := hfvs0 k _ (List.getElem?_eq_getElem hk)
-        rw [hye]; exact ScB.fvar (by omega) hty) (by omega)
-    exact (genIh_close hfvsk hq1 hwq hmq' hparts'').2
-  -- the stored type opened to its minor slot
-  obtain ⟨ifs, maj, hmaj, -, hTE', hnds, hbody⟩ := ConLeche.classGenRecTy_spec hg hT
-  have hTb : T.looseBVarsBounded 0 = true := by
-    rw [hTE']; exact ConLeche.closeTelescope_bounded _ 0 _ hnds hbody
-  have hTScB : ScB 0 T := ⟨Expr.WScoped.of_not_hasFvar hTf, hTb⟩
-  obtain ⟨xsO, restO, hopT, -, hdomT⟩ := open_of_erasedEq_closeTelescope
-    (g.pre ++ ifs.map g.binder ++ [maj]) 0 _ T hnds hbody (by rw [hTE']; exact Expr.ErasedEq.rfl _)
-  obtain ⟨hxsOl, hxsO, -⟩ := ScB.openPis hopT hTScB
-  have hkn : g.nP + s < (g.pre ++ ifs.map g.binder ++ [maj]).length := by simp; omega
-  have hkO : g.nP + s < xsO.length := by rw [hxsOl]; exact hkn
-  obtain ⟨t1, u1, hinf1, hw1⟩ := infer_openPis_dom _ hopT hinf (g.nP + s) hkn
-  rw [Nat.zero_add] at hinf1 hw1
-  have hnth : ∀ j, j < g.pre.length →
-      (g.pre ++ ifs.map g.binder ++ [maj])[j]? = g.pre[j]? := fun j hj => by
-    rw [List.append_assoc, List.getElem?_append_left hj]
-  have hdomO : ∀ j, j < g.pre.length →
-      Expr.ErasedEq (xsO.getD j default).fvarTypeD (g.pre.getD j default) := by
-    intro j hj
-    have hjO : j < xsO.length := by rw [hxsOl]; simp; omega
-    refine hdomT j _ _ (by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hjO]; rfl) ?_
-    rw [hnth j hj, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj]; rfl
-  have hScO : ∀ j, j < xsO.length → ScB j (xsO.getD j default).fvarTypeD := by
-    intro j hj
-    obtain ⟨ty, hye, hty⟩ := hxsO j _ (List.getElem?_eq_getElem hj)
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj, Option.getD_some, hye]
-    simpa [Expr.fvarTypeD] using hty
-  have hDk : Expr.ErasedEq (xsO.getD (g.nP + s) default).fvarTypeD Tm := by
-    have := hdomO _ hkpre
-    rwa [show g.pre.getD (g.nP + s) default = Tm by
-      rw [List.getD_eq_getElem?_getD, hpreT]; rfl] at this
-  have hDkS := hScO _ hkO
-  -- the minor domain inferred at the rule prefix, opened there
-  have hinf2 : inferTypeCore .verified false env g.pre.length
-      (xsO.getD (g.nP + s) default).fvarTypeD = .ok t1 := by
-    rw [ConLeche.inferTypeCore_depth_inv hwf (Expr.WScoped.to_wscopedB (hDkS.mono (by omega)).1)
-      (Expr.WScoped.to_wscopedB hDkS.1)]
-    exact hinf1
-  have hbFs : ∀ p ∈ fvs.map g.binder ++ ihs, p.looseBVarsBounded 0 = true := by
-    intro p hp
-    rcases List.mem_append.mp hp with hp | hp
-    · obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hp
-      exact (ScB.openPis_binders (fun _ => rfl) hop htyD' k _ (List.getElem?_eq_getElem hk)).2
-    · exact (hihS p hp).2
-  have hne : fvs.map g.binder ++ ihs ≠ [] := by
-    intro h
-    have := congrArg List.length h
-    simp only [List.length_append, List.length_map, List.length_nil] at this
-    omega
-  obtain ⟨ys, rest2, hop2, -, hdom2⟩ := open_of_erasedEq_closeTelescope (fvs.map g.binder ++ ihs)
-    g.pre.length _ _ hbFs (closeOk_body_bounded hne hokm) (hTE ▸ hDk)
-  obtain ⟨hysl, hysS, -⟩ := ScB.openPis hop2 (hDkS.mono (by omega))
-  have hkF : x.nF + l < (fvs.map g.binder ++ ihs).length := by simp; omega
-  obtain ⟨t2, u2, hinf3, hw3⟩ := infer_openPis_dom _ hop2 hinf2 (x.nF + l) hkF
-  have hyk : x.nF + l < ys.length := by rw [hysl]; exact hkF
-  have hdomY : ∀ i, i < ys.length → Expr.ErasedEq (ys.getD i default).fvarTypeD
-      ((fvs.map g.binder ++ ihs).getD i default) := by
-    intro i hi
-    refine hdom2 i _ _ (by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi]; rfl) ?_
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by rw [← hysl]; exact hi)]; rfl
-  have hScY : ∀ i, i < ys.length → ScB (g.pre.length + i) (ys.getD i default).fvarTypeD := by
-    intro i hi
-    obtain ⟨ty, hye, hty⟩ := hysS i _ (List.getElem?_eq_getElem hi)
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some, hye]
-    simpa [Expr.fvarTypeD] using hty
-  have hH : Expr.ErasedEq (ys.getD (x.nF + l) default).fvarTypeD (ihs.getD l default) := by
-    have := hdomY _ hyk
-    rwa [show (fvs.map g.binder ++ ihs).getD (x.nF + l) default = ihs.getD l default by
-      simp only [List.getD_eq_getElem?_getD]
-      rw [List.getElem?_append_right (by simp [hfl])]
-      simp [hfl]] at this
-  have hihl2 : ihs.getD l default = closeTelescope (bs.map g.binder) (g.pre.length + x.nF)
-      (Expr.mkAppN (g.motVar q.2.1) (idx ++ [Expr.mkAppN (fvs.getD q.1 default) bs])) := by
-    rw [List.getD_eq_getElem?_getD, hihl']; rfl
-  have hHS := hScY _ hyk
-  have hHb : Expr.fvarsBelow (g.pre.length + x.nF) (ys.getD (x.nF + l) default).fvarTypeD :=
-    fvarsBelow_of_erasedEq hH (hihB _ (by
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hll]; exact List.getElem_mem _))
-  -- the leaves of the `ih` binder: the prefix's and the fields' openers
-  have hcases : ∀ lf ∈ (ys.getD (x.nF + l) default).fvarTypeD.fvarLeaves,
-      (∃ j, j < g.nP + s ∧ lf = (j, (xsO.getD j default).fvarTypeD)) ∨
-      (∃ i, i < x.nF ∧ lf = (g.pre.length + i, (ys.getD i default).fvarTypeD)) := by
-    intro lf hlf
-    have hlt := fvarLeaves_lt_of_fvarsBelow hHb hHS.1 lf hlf
-    rcases openPis_dom_leaf hop2 hyk hlf with h | ⟨i, hi, rfl⟩
-    · left
-      have hlk := Expr.fvarLeaves_lt_of_wscoped hDkS.1 lf h
-      rcases openPis_dom_leaf hopT hkO h with h' | ⟨j, hj, rfl⟩
-      · rw [Expr.fvarLeaves_eq_nil_of_not_hasFvar hTf] at h'; exact nomatch h'
-      · exact ⟨j, by simpa using hlk, by simp⟩
-    · right
-      exact ⟨i, by simp at hlt; omega, rfl⟩
+  have hminor := hcheck.minor hwf hg hT hmot0 hpreT hTs
+  rw [hTE] at hminor
+  have hchecked := (hminor.telescope hwf rfl hokm).2 _ (List.mem_append_right _
+    (List.mem_of_getElem? hihl'))
+  rw [← List.append_assoc] at hchecked
+  have hb := hihB _ (List.mem_of_getElem? hihl')
+  have hty := hchecked.restrict (by rw [List.length_append, List.length_map, hfl]; exact hb)
+  have ⟨ifs, maj, hmaj, _, hTE', _⟩ := ConLeche.classGenRecTy_spec hg hT
   -- the stored type's grading along the prefix
   have hokT := closeOk_classGenRecTy hg hmaj hmot0
   have hWo := wdOpen_of_WDTy_closeTelescope (M := M) (φ := φ) ρ₀ _ _ σ₀ 0 hokT (hTE' ▸ hWT)
@@ -426,32 +376,36 @@ theorem genIhTy_graded {env : Env} (hwf : ConLeche.EnvWF env) {M : Name → List
   have hWm := wdOpen_of_WDTy_closeTelescope (M := M) (φ := φ) ρ₀ _ _ (setFs σ₀ 0 xs)
     g.pre.length hokm (hTE ▸ hTmWD)
   rw [wdOpen_append] at hWm
-  -- the leaves placed
-  have hσok : FvarsOk M φ (setFs σ₀ 0 (xs ++ fs))
-      (ys.getD (x.nF + l) default).fvarTypeD := by
-    intro lf hlf
-    rcases hcases lf hlf with ⟨j, hj, rfl⟩ | ⟨i, hi, rfl⟩
-    · have hjp : j < g.pre.length := by omega
-      have hE := hdomO j hjp
-      rw [WDTy_erasedEq _ hE, eval_erasedEq _ hE]
+  constructor
+  · refine hty.denoted hwf hW hI fun k hk => ?_
+    by_cases ht : k < g.pre.length
+    · rw [getD_append_left' _ ht]
       simpa using wdOpen_fvar hWo hxs (by simpa using hpreS)
-        (τ := setFs σ₀ 0 (xs ++ fs)) (by simpa using hagx) hjp
-    · have hiy : i < ys.length := by rw [hysl]; simp; omega
-      have hE := hdomY i hiy
-      rw [getD_append_left' _ (by simp; omega)] at hE
-      rw [WDTy_erasedEq _ hE, eval_erasedEq _ hE]
-      rw [← hσ]
-      exact wdOpen_fvar hWm hfs' (ScB.openPis_binders (fun _ => rfl) hop htyD')
-        (fun _ _ => rfl) (by simp; omega)
-  -- the claims
-  have hFr : Frame (g.pre.length + (x.nF + l)) (ys.getD (x.nF + l) default).fvarTypeD := by
-    refine ⟨hHS.1, hHS.2, fun lf hlf => ?_⟩
-    rcases hcases lf hlf with ⟨j, hj, rfl⟩ | ⟨i, hi, rfl⟩
-    · exact (hScO j (by omega)).2
-    · exact (hScY i (by rw [hysl]; simp; omega)).2
-  have hfin := sortRowAt hwf hW hI hinf3 hw3 hFr hσok
-  rw [WDTy_erasedEq _ hH, hihl2] at hfin
-  exact hfin
+        (τ := setFs σ₀ 0 (xs ++ fs)) (by simpa using hagx) ht
+    · have hi : k - g.pre.length < (fvs.map g.binder).length := by
+        rw [List.length_append] at hk
+        omega
+      have hd : (g.pre ++ fvs.map g.binder).getD k default =
+          (fvs.map g.binder).getD (k - g.pre.length) default := by
+        rw [List.getD_eq_getElem?_getD, List.getElem?_append_right (by omega),
+          List.getD_eq_getElem?_getD]
+      rw [hd, ← hσ]
+      have h := wdOpen_fvar hWm hfs' (ScB.openPis_binders (fun _ => rfl) hop htyD')
+        (fun _ _ => rfl) hi
+      rwa [Nat.add_sub_of_le (Nat.le_of_not_gt ht)] at h
+  intro A hA hpre
+  have hq1 := (ConLeche.ClassGen.recs_mem (List.mem_of_getElem? hq)).1
+  have hwq : ScB (g.pre.length + x.nF) (ws.getD q.1 default) :=
+    ScB.targetPiDomsWith_getD hws ((hg.tyN cls x hx).mono (by omega)) (fun a ha => by
+      obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem ha
+      have ⟨ty, hye, hty⟩ := hfvs0 k _ (List.getElem?_eq_getElem hk)
+      rw [hye]; exact ScB.fvar (by omega) hty) (by omega)
+  have hbody := (hty.telescope hwf (by simp [hfl]) (genIh_close hfvsk hq1 hwq hmq hparts).1).1
+  rw [motVar_eq_genMotPos] at hbody
+  have hpre' : (g.pre ++ fvs.map g.binder ++ bs.map g.binder)[genMotPos g q.2.1]? = some A := by
+    rw [List.append_assoc, List.getElem?_append_left hmq, hpre]
+  have hn := hbody.arity hpre' (ConLeche.ClassGen.motiveTy_endsInSort hA)
+  simpa using hn
 
 /-! ## 6. The calls of a graded `ih` binder -/
 
@@ -500,7 +454,7 @@ theorem genIh_spine {M : Name → List Nat → V} {φ : Name → Nat} {g : Class
 /-- **The run's facts about one generated rule** (model-free): recursor `c`'s `j`-th
 constructor `x` has its minor slot `s` (the class's first constructor of that name), its
 generated rule, its declared fields' opening, and every recursive field calls a recursor of the
-family at the field's class, its `ih` indices numbering the callee class's indices. -/
+family at the field's class. -/
 structure GenRuleRun (g : ClassGen) (rd : ClassRead) (K : Nat) (c j : Nat) : Prop where
   slot : ∃ s, genSlotOf g (genClsOf rd c) (genCtorAt g rd c j).cv.name = some s
   mem : genCtorAt g rd c j ∈ g.ctors.getD (genClsOf rd c) []
@@ -512,15 +466,7 @@ structure GenRuleRun (g : ClassGen) (rd : ClassRead) (K : Nat) (c j : Nat) : Pro
     g.pre.length = some (fvs, res)
   callee : ∀ q ∈ (genCtorAt g rd c j).recs,
     genClsOf rd (genRecIdx rd q.2.1) = q.2.1 ∧ genRecIdx rd q.2.1 < K
-  idxLen : ∀ q ∈ (genCtorAt g rd c j).recs, ∀ (fvs ws bs idx : List Expr) (res : Expr),
-    openPisAtFvars (genCtorAt g rd c j).nF (genCtorAt g rd c j).tyD g.pre.length =
-      some (fvs, res) →
-    ConLeche.targetPiDomsWith fvs (genCtorAt g rd c j).tyN = some ws →
-    g.ihParts q.2.1 q.2.2 (ws.getD q.1 default) (g.pre.length + (genCtorAt g rd c j).nF) =
-      some (bs, idx) →
-    idx.length = (genCi g rd (genRecIdx rd q.2.1)).nIdx
 
-set_option maxHeartbeats 800000 in
 -- the `ih` record unfolded at one recursive field
 /-- **The call typing at a frame fit** (fields fitting the declared field telescope; F7's `callTy`'s core) (`genIhTy_graded` + `genIh_spine`): at a
 prefix fit and fields fitting the declared field telescope (`hdecl`: a decoding fit gives it,
@@ -528,10 +474,12 @@ F4's `decInv_of_declared`), every `ih` of the family's data calls a recursor of 
 indices numbering the callee class's, the callee's motive applied spine-ok and off the point. -/
 theorem genCallTy_fit {env : Env} (hwf : ConLeche.EnvWF env) {M : Name → List Nat → V}
     {φ : Name → Nat} (hW : WhnfClaim env M φ) (hI : InferClaim env M φ)
-    {g : ClassGen} (hg : ClassGenScoped g) {rd : ClassRead} {K : Nat} {c0 : Nat} {T S : Expr}
+    {g : ClassGen} (hg : ClassGenScoped g) {rd : ClassRead} {K : Nat} {c0 : Nat} {T : Expr}
     (hT : classGenRecTy g c0 = some T)
     (hmot0 : g.nP + (ConLeche.ClassRead.motiveSlot ⟨g.slots, []⟩ c0).getD 0 < g.pre.length)
-    (hinf : inferTypeCore .verified false env 0 T = .ok S) (hTf : T.hasFvar = false)
+    (hcheck : CheckedType env [] T)
+    (mot : ∀ c, c < K → ∃ A, g.motiveTy (genClsOf rd c) (genMotPos g (genClsOf rd c)) = some A ∧
+      g.pre[genMotPos g (genClsOf rd c)]? = some A)
     (hWT : WellDenotedTy M φ σ₀ ρ₀ T)
     {c j : Nat} (R : GenRuleRun g rd K c j) :
     ∀ xs : List V, FitsS (openTele M φ ρ₀ σ₀ 0 g.pre) xs → ∀ fs : List V,
@@ -578,11 +526,13 @@ theorem genCallTy_fit {env : Env} (hwf : ConLeche.EnvWF env) {M : Name → List 
       obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem ha
       obtain ⟨ty, hye, hty⟩ := hfvs0 k _ (List.getElem?_eq_getElem hk)
       rw [hye]; exact ScB.fvar (by omega) hty) (by omega)
-  have hty := genIhTy_graded hwf hW hI hg hT hmot0 hinf hTf hWT hslot R.mem rfl R.find hrule
+  have ⟨hty, harity⟩ := genIhTy_graded hwf hW hI hg hT hmot0 hcheck hWT hslot R.mem rfl R.find hrule
     xs fs hxs hfs l qq fvs ws bs idx res hqq hop hws hparts
-  obtain ⟨hsp, hne⟩ := genIh_spine hxl hfvsk hq1 hwq hmq hparts hty as has
+  have ⟨hsp, hne⟩ := genIh_spine hxl hfvsk hq1 hwq hmq hparts hty as has
+  have ⟨A, hA, hpre⟩ := mot _ hlt
+  rw [hcl] at hA hpre
   refine ⟨?_, hsp, hne⟩
-  rw [List.length_map]
-  exact R.idxLen qq (List.mem_of_getElem? hqq) fvs ws bs idx res hop hws hparts
+  rw [List.length_map, genCi, hcl]
+  exact harity A hA hpre
 
 end ConLeche.Model

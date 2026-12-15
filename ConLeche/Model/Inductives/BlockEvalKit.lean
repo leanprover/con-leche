@@ -5,7 +5,6 @@ import ConLeche.Kernel.Inductives.Positivity
 public import ConLeche.Model.Env.Laws
 import ConLeche.Verify.Inductives.RecCheckRun
 import ConLeche.Verify.Inductives.ReplaceApps
-import ConLeche.Model.Inductives.PosOcc
 
 public section
 

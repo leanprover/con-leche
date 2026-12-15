@@ -22,37 +22,6 @@ abbrev ResO (env : Env) (o : Option Expr) : Prop := ∀ x, o = some x → Res en
 
 theorem resO_none {env : Env} : ResO env none := fun _ h => nomatch h
 
-theorem natOpResult_cases {c : Name} {a b : Nat} {x : Expr} (h : natOpResult c a b = some x) :
-    (∃ n, x = .lit (.natVal n)) ∨
-      ((c = natBeqName ∨ c = natBleName) ∧
-        (x = .const boolTrueName [] ∨ x = .const boolFalseName [])) := by
-  have key : ∀ {G : Prop} {q : Prop} [Decidable q] {u v : Option Expr},
-      (q → u = some x → G) → (¬q → v = some x → G) → (if q then u else v) = some x → G := by
-    intro G q _ u v h₁ h₂ he
-    by_cases hq : q
-    · exact h₁ hq (by simpa only [hq, ↓reduceIte] using he)
-    · exact h₂ hq (by simpa only [hq, ↓reduceIte] using he)
-  have hbool : ∀ q [Decidable q], ((if q then boolTrueName else boolFalseName) = boolTrueName ∨
-      (if q then boolTrueName else boolFalseName) = boolFalseName) := by
-    intro q _
-    by_cases hq : q <;> simp [hq]
-  unfold natOpResult at h
-  revert h
-  repeat' refine key (fun hq => ?_) (fun hq => ?_)
-  all_goals
-    intro h
-    first
-    | (obtain rfl := Option.some.inj h; exact .inl ⟨_, rfl⟩)
-    | (obtain rfl := Option.some.inj h
-       rcases hbool (a = b) with he | he
-       · exact .inr ⟨.inl hq, .inl (by rw [he])⟩
-       · exact .inr ⟨.inl hq, .inr (by rw [he])⟩)
-    | (obtain rfl := Option.some.inj h
-       rcases hbool (a ≤ b) with he | he
-       · exact .inr ⟨.inr hq, .inl (by rw [he])⟩
-       · exact .inr ⟨.inr hq, .inr (by rw [he])⟩)
-    | simp at h
-
 theorem nat_of_rawNatLit {w : Expr} {n : Nat} (hw : Res env₁ w) (h : rawNatLit? w = some n) :
     (env₁.find? natName).isSome = true ∨ (env₁.find? natZeroName).isSome = true ∨
       (env₁.find? natSuccName).isSome = true := by

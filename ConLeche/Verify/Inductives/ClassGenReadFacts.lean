@@ -4,8 +4,6 @@ public import ConLeche.Verify.Inductives.ClassGenScope
 public import ConLeche.Verify.Inductives.ClassGenSyntax
 import ConLeche.Verify.IndFrame
 import ConLeche.Verify.InferLemmas
-import ConLeche.Verify.BinderLoop
-import ConLeche.Verify.ExceptBind
 
 public section
 
@@ -14,9 +12,7 @@ public section
 
 The model-free half of `Model/Inductives/ClassGenRead.lean` (whose reading half went with the
 `Term` semantics, task NOTERM): erasure-equal spines, a closed telescope's sort ending, the
-motive slots' count, a motive type's sort ending, a spine's head leaves, `fvIdx`; and from `StructFrameKit.lean`
-an inference peeled along an opened telescope (`inferTypeCore_openPis_body`).  (The copies
-in `ClassGenRead.lean` and `StructFrameKit.lean` are their owners' to delete when it is ported.)
+motive slots' count, a motive type's sort ending, a spine's head leaves, `fvIdx`.
 -/
 
 namespace ConLeche
@@ -185,63 +181,6 @@ theorem inferTypeCore_mkAppN_endsInSort_len {envK : Env} {d : Nat} {s : Level} :
         have := inferTypeCore_mkAppN_endsInSort_len as (f := .app f a) hfa
           (ConLeche.EndsInSort.instantiate1' m 0 hT) h hw
         simp [this]
-
-/-- **One ∀ binder of a successful inference, peeled.**  The ∀ clause's
-own witnesses: the codomain's sort `v` and
-the node's own sort. -/
-theorem inferTypeCore_forallE_peel {envK : Env}
-    {d : Nat} {ty bd s : Expr}
-    (h : ConLeche.inferTypeCore .verified false envK d (.forallE ty bd) = .ok s) :
-    ∃ (udom v : Level) (bt₁ : Expr),
-      ConLeche.inferTypeCore .verified false envK (d + 1) (bd.instantiate1 (.fvar d ty)) =
-        .ok bt₁ ∧
-      ConLeche.ensureSortCore .verified false envK (d + 1) bt₁ = .ok v ∧
-      s = .sort (.imax udom v) := by
-  rw [ConLeche.inferTypeCore_forallE_eq] at h
-  obtain ⟨tty, htty, h⟩ := exceptBind_ok h
-  obtain ⟨w0, hw0, h⟩ := exceptBind_ok h
-  clear htty hw0
-  cases w0 with
-  | sort udom =>
-    obtain ⟨bt₁, hbt₁, h⟩ := exceptBind_ok h
-    obtain ⟨v, hv, h⟩ := exceptBind_ok h
-    refine ⟨udom, v, bt₁, hbt₁, hv, ?_⟩
-    simpa [pure, Except.pure] using h.symm
-  | _ => simp [throw, throwThe, MonadExceptOf.throw] at h
-
-/-- **A successful inference of a telescope infers its opened body**, and
-sorts it. -/
-theorem inferTypeCore_openPis_body {envK : Env} :
-    ∀ (n : Nat) {d : Nat} {e s : Expr} {fvs : List Expr} {o : Expr},
-      openPisAtFvars (n + 1) e d = some (fvs, o) →
-      ConLeche.inferTypeCore .verified false envK d e = .ok s →
-      ∃ bt u, ConLeche.inferTypeCore .verified false envK (d + (n + 1)) o = .ok bt ∧
-        ConLeche.ensureSortCore .verified false envK (d + (n + 1)) bt = .ok u
-  | n, d, e, s, fvs, o, hop, hinf => by
-    match e, hop with
-    | .forallE ty bd, hop =>
-      simp only [openPisAtFvars] at hop
-      split at hop
-      · next fvs' o' hop' =>
-        simp only [Option.some.injEq, Prod.mk.injEq] at hop
-        obtain ⟨-, rfl⟩ := hop
-        obtain ⟨udom, v, bt₁, hbt₁, hv, -⟩ := inferTypeCore_forallE_peel hinf
-        cases n with
-        | zero =>
-          simp only [openPisAtFvars, Option.some.injEq, Prod.mk.injEq] at hop'
-          obtain ⟨-, rfl⟩ := hop'
-          exact ⟨bt₁, v, hbt₁, hv⟩
-        | succ n =>
-          obtain ⟨bt, u, hbt, hu⟩ := inferTypeCore_openPis_body n hop' hbt₁
-          refine ⟨bt, u, ?_, ?_⟩
-          · rw [show d + (n + 1 + 1) = d + 1 + (n + 1) by omega]
-            exact hbt
-          · rw [show d + (n + 1 + 1) = d + 1 + (n + 1) by omega]
-            exact hu
-      · exact nomatch hop
-    | .bvar _, hop | .fvar _ _, hop | .sort _, hop | .const _ _, hop | .app _ _, hop
-    | .lam _ _, hop | .letE _ _ _, hop | .lit _, hop | .proj _ _ _, hop =>
-      simp [openPisAtFvars] at hop
 
 end Infer
 

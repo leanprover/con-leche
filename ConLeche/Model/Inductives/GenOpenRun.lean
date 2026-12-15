@@ -1,6 +1,5 @@
 module
 
-public import ConLeche.Model.Inductives.GenWalkBlkRun
 public import ConLeche.Model.Inductives.GenBlockFields
 public import ConLeche.Model.Inductives.GenWOutRun
 import ConLeche.Verify.Cached.GenRecC

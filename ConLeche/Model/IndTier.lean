@@ -2,7 +2,7 @@ module
 
 public import ConLeche.Model.Fold
 import ConLeche.Model.BasisCover
-import ConLeche.Model.Inductives.GenWalkDerRun
+import ConLeche.Model.Inductives.GenOpen
 
 public section
 

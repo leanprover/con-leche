@@ -1,7 +1,6 @@
 module
 
 public import ConLeche.Model.Rules.Motive
-import ConLeche.Verify.InferLeaves
 
 public section
 

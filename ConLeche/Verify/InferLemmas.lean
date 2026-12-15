@@ -256,6 +256,20 @@ needs.  They are `V`-free inversions of the checker, which is what this
 module is for, and the model tier's projection case consumes them from
 here. -/
 
+/-- `whnf` is the identity on sorts. -/
+theorem whnf_sort (env : Env) (d : Nat) (u : Level) :
+    whnf mode eager env d (.sort u) = .ok (.sort u) := by
+  -- one iteration of the reduction loop suffices (task #106: the step
+  -- budget is `irreducible`, so peel it with its positivity witness)
+  obtain ⟨k, hk⟩ := whnfLoopFuel_succ
+  rw [whnf_unfold]
+  show whnfLoop (pureFns mode eager env) env d whnfLoopFuel _ = _
+  rw [hk]
+  show whnfStep (pureFns mode eager env) env d _ (.sort u) = _
+  unfold whnfStep
+  rw [whnfCore_def, whnfCore_unfold]
+  rfl
+
 theorem whnf_forallE_eq {env : Env} {d : Nat}
     {t b e' : Expr}
     (h : whnf mode eager env d (.forallE t b) = .ok e') :
@@ -866,7 +880,6 @@ theorem propIrrel_inv {r : CoreFns} {env : Env} {d : Nat} {a b : Expr}
     exact Or.inl hc
   · exact Or.inr (proofIrrel_inv h)
 
-set_option maxHeartbeats 3200000 in
 /-- Inversion of a successful structural eta certification. -/
 theorem structEtaCertWith_inv {r : CoreFns} {env : Env} {d : Nat} {a b wtb : Expr}
     (h : structEtaCertWith r env d a b wtb = .ok true) :
@@ -1470,9 +1483,7 @@ theorem inferBody_proj_inv {r : CoreFns} {env : Env} {d : Nat} {sn : Name} {i : 
 /-! ## The tower-entry helpers (task #175 wiring W2c)
 
 Shared by the inversion's consumers: the stored entry type is a stored
-constant's closed type, and `instPisAt` preserves scoping.
-(`instPisAt_WScoped` moved here from `BridgeWfImp` so the leaf modules
-can reach it.) -/
+constant's closed type. -/
 
 /-- A stored projection entry's body is well-formed (`EnvWF`'s table
 clause at the view, task #175 S1): fvar-free, level-defined,
@@ -1570,43 +1581,6 @@ theorem projEntry_typeAt_looseBVars {env : Env} (henv : EnvWF env) {T : Name}
   rw [hl, Nat.add_sub_cancel] at this
   exact this
 
-/-- Instantiating a `∀`-telescope at scoped arguments produces scoped
-domains and a scoped residual. -/
-theorem instPisAt_WScoped {d : Nat} :
-    ∀ (args : List Expr) (ty : Expr) {doms : List Expr} {res : Expr},
-      Expr.instPisAt args ty = some (doms, res) → WScoped d ty →
-      (∀ a ∈ args, WScoped d a) →
-      (∀ x ∈ doms, WScoped d x) ∧ WScoped d res
-  | [], ty, doms, res, h, hty, _ => by
-    simp only [Expr.instPisAt, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h
-    exact ⟨(fun x hx => nomatch hx), hty⟩
-  | a :: as, ty, doms, res, h, hty, hargs => by
-    cases ty with
-    | forallE dom body =>
-      simp only [Expr.instPisAt] at h
-      revert h
-      cases hrec : Expr.instPisAt as (body.instantiate1 a) with
-      | none => intro h; exact nomatch h
-      | some p =>
-        obtain ⟨ds, rest⟩ := p
-        intro h
-        simp only [Option.map_some, Option.some.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl⟩ := h
-        simp only [WScoped] at hty
-        obtain ⟨hdom, hbody⟩ := hty
-        have hinst : WScoped d (body.instantiate1 a) :=
-          WScoped.instantiate1_gen (hargs a List.mem_cons_self) 0 hbody
-        obtain ⟨hds, hres⟩ := instPisAt_WScoped as _ hrec hinst
-          (fun x hx => hargs x (List.mem_cons_of_mem _ hx))
-        exact ⟨fun x hx => by
-          rcases List.mem_cons.mp hx with rfl | hx
-          · exact hdom
-          · exact hds x hx, hres⟩
-    | bvar _ | fvar _ _ | sort _ | const _ _ | app _ _ | lam _ _
-    | letE _ _ _ | lit _ | proj _ _ _ => exact nomatch h
-
 /-! ## Well-scopedness preservation through reduction -/
 
 /-- The constructor form of a literal is closed. -/
@@ -1627,131 +1601,34 @@ theorem reduceProjCore_pres {env : Env} {sn : Name} {i : Nat}
   · exact hlit hl
   · exact hargs hc _ (getD_mem (by omega))
 
+theorem Verify.natOpResult_cases {c : Name} {a b : Nat} {x : Expr} (h : natOpResult c a b = some x) :
+    (∃ n, x = .lit (.natVal n)) ∨
+      ((c = natBeqName ∨ c = natBleName) ∧
+        (x = .const boolTrueName [] ∨ x = .const boolFalseName [])) := by
+  unfold natOpResult at h
+  revert h
+  repeat' refine iteInduction (motive := fun r => r = some x → _) (fun _ => ?_) (fun _ => ?_)
+  all_goals intro h; simp only [Option.some.injEq, reduceCtorEq] at h
+  all_goals subst x; simp_all
+  all_goals grind
+
 /-- The fast-path reducts are closed atoms. -/
 theorem natOpResult_shape {c : Name} {a b : Nat} {e₂ : Expr}
     (h : natOpResult c a b = some e₂) :
     (∃ n, e₂ = .lit (.natVal n)) ∨ (∃ bn, e₂ = .const bn []) := by
-  unfold natOpResult at h
-  by_cases h1 : c = natPredName
-  · rw [ite_eq_left h1] at h
-    exact Or.inl ⟨_, (Option.some.inj h).symm⟩
-  rw [ite_eq_right h1] at h
-  by_cases h2 : c = natAddName
-  · rw [ite_eq_left h2] at h
-    exact Or.inl ⟨_, (Option.some.inj h).symm⟩
-  rw [ite_eq_right h2] at h
-  by_cases h3 : c = natSubName
-  · rw [ite_eq_left h3] at h
-    exact Or.inl ⟨_, (Option.some.inj h).symm⟩
-  rw [ite_eq_right h3] at h
-  by_cases h4 : c = natMulName
-  · rw [ite_eq_left h4] at h
-    exact Or.inl ⟨_, (Option.some.inj h).symm⟩
-  rw [ite_eq_right h4] at h
-  by_cases h5 : c = natPowName
-  · rw [ite_eq_left h5] at h
-    exact Or.inl ⟨_, (Option.some.inj h).symm⟩
-  rw [ite_eq_right h5] at h
-  by_cases h6 : c = natDivName
-  · rw [ite_eq_left h6] at h
-    exact Or.inl ⟨_, (Option.some.inj h).symm⟩
-  rw [ite_eq_right h6] at h
-  by_cases h7 : c = natModName
-  · rw [ite_eq_left h7] at h
-    exact Or.inl ⟨_, (Option.some.inj h).symm⟩
-  rw [ite_eq_right h7] at h
-  by_cases h8 : c = natGcdName
-  · rw [ite_eq_left h8] at h
-    exact Or.inl ⟨_, (Option.some.inj h).symm⟩
-  rw [ite_eq_right h8] at h
-  by_cases h9 : c = natLandName
-  · rw [ite_eq_left h9] at h
-    exact Or.inl ⟨_, (Option.some.inj h).symm⟩
-  rw [ite_eq_right h9] at h
-  by_cases h10 : c = natLorName
-  · rw [ite_eq_left h10] at h
-    exact Or.inl ⟨_, (Option.some.inj h).symm⟩
-  rw [ite_eq_right h10] at h
-  by_cases h11 : c = natXorName
-  · rw [ite_eq_left h11] at h
-    exact Or.inl ⟨_, (Option.some.inj h).symm⟩
-  rw [ite_eq_right h11] at h
-  by_cases h12 : c = natShiftLeftName
-  · rw [ite_eq_left h12] at h
-    exact Or.inl ⟨_, (Option.some.inj h).symm⟩
-  rw [ite_eq_right h12] at h
-  by_cases h13 : c = natShiftRightName
-  · rw [ite_eq_left h13] at h
-    exact Or.inl ⟨_, (Option.some.inj h).symm⟩
-  rw [ite_eq_right h13] at h
-  by_cases h15 : c = natBeqName
-  · rw [ite_eq_left h15] at h
-    exact Or.inr ⟨_, (Option.some.inj h).symm⟩
-  rw [ite_eq_right h15] at h
-  by_cases h16 : c = natBleName
-  · rw [ite_eq_left h16] at h
-    exact Or.inr ⟨_, (Option.some.inj h).symm⟩
-  rw [ite_eq_right h16] at h
-  exact nomatch h
+  rcases Verify.natOpResult_cases h with hn | ⟨_, rfl | rfl⟩
+  · exact .inl hn
+  · exact .inr ⟨_, rfl⟩
+  · exact .inr ⟨_, rfl⟩
 
 /-- The fast-path reducts: a literal, or a `Bool` constructor from
 `Nat.beq`/`Nat.ble`. -/
 theorem natOpResult_const {c : Name} {a b : Nat} {bn : Name}
     (h : natOpResult c a b = some (.const bn [])) :
     (c = natBeqName ∨ c = natBleName) ∧ (bn = boolTrueName ∨ bn = boolFalseName) := by
-  unfold natOpResult at h
-  by_cases h0 : c = natPredName
-  · rw [ite_eq_left h0] at h; simp at h
-  rw [ite_eq_right h0] at h
-  by_cases h1 : c = natAddName
-  · rw [ite_eq_left h1] at h; simp at h
-  rw [ite_eq_right h1] at h
-  by_cases h2 : c = natSubName
-  · rw [ite_eq_left h2] at h; simp at h
-  rw [ite_eq_right h2] at h
-  by_cases h3 : c = natMulName
-  · rw [ite_eq_left h3] at h; simp at h
-  rw [ite_eq_right h3] at h
-  by_cases h4 : c = natPowName
-  · rw [ite_eq_left h4] at h; simp at h
-  rw [ite_eq_right h4] at h
-  by_cases h5 : c = natDivName
-  · rw [ite_eq_left h5] at h; simp at h
-  rw [ite_eq_right h5] at h
-  by_cases h6 : c = natModName
-  · rw [ite_eq_left h6] at h; simp at h
-  rw [ite_eq_right h6] at h
-  by_cases h7 : c = natGcdName
-  · rw [ite_eq_left h7] at h; simp at h
-  rw [ite_eq_right h7] at h
-  by_cases h8 : c = natLandName
-  · rw [ite_eq_left h8] at h; simp at h
-  rw [ite_eq_right h8] at h
-  by_cases h9 : c = natLorName
-  · rw [ite_eq_left h9] at h; simp at h
-  rw [ite_eq_right h9] at h
-  by_cases h10 : c = natXorName
-  · rw [ite_eq_left h10] at h; simp at h
-  rw [ite_eq_right h10] at h
-  by_cases h11 : c = natShiftLeftName
-  · rw [ite_eq_left h11] at h; simp at h
-  rw [ite_eq_right h11] at h
-  by_cases h12 : c = natShiftRightName
-  · rw [ite_eq_left h12] at h; simp at h
-  rw [ite_eq_right h12] at h
-  by_cases hb : c = natBeqName
-  · rw [ite_eq_left hb] at h
-    simp only [Option.some.injEq, Expr.const.injEq] at h
-    refine ⟨Or.inl hb, ?_⟩
-    split at h <;> simp_all
-  rw [ite_eq_right hb] at h
-  by_cases hl : c = natBleName
-  · rw [ite_eq_left hl] at h
-    simp only [Option.some.injEq, Expr.const.injEq] at h
-    refine ⟨Or.inr hl, ?_⟩
-    split at h <;> simp_all
-  rw [ite_eq_right hl] at h
-  exact nomatch h
+  rcases Verify.natOpResult_cases h with ⟨_, he⟩ | ⟨hc, hb⟩
+  · cases he
+  · exact ⟨hc, hb.imp (fun he => (Expr.const.inj he).1) (fun he => (Expr.const.inj he).1)⟩
 
 /-- Literal acceleration's reducts, precisely: a literal, or a `Bool`
 constructor. -/
@@ -1759,132 +1636,17 @@ theorem reduceNat_inv_bool {r : CoreFns} {env : Env} {d : Nat} {e e₂ : Expr}
     (h : reduceNat r env d e = .ok (some e₂)) :
     (∃ n, e₂ = .lit (.natVal n)) ∨
     (∃ bn, e₂ = .const bn [] ∧ (bn = boolTrueName ∨ bn = boolFalseName)) := by
-  revert h
-  match e with
-  | .app (.const c []) a => ?_
-  | .app (.app (.const c []) a) b => ?_
-  | .bvar _ | .fvar _ _ | .sort _ | .lam _ _ | .forallE _ _
-  | .letE _ _ _ | .lit _ | .proj _ _ _ | .const _ _ =>
-    intro h; simp [reduceNat, pure, Except.pure] at h
-  | .app (.bvar _) _ | .app (.fvar _ _) _ | .app (.sort _) _
-  | .app (.lam _ _) _ | .app (.forallE _ _) _
-  | .app (.letE _ _ _) _ | .app (.lit _) _ | .app (.proj _ _ _) _ =>
-    intro h; simp [reduceNat, pure, Except.pure] at h
-  | .app (.const c (_ :: _)) _ =>
-    intro h; simp [reduceNat, pure, Except.pure] at h
-  | .app (.app (.bvar _) _) _ | .app (.app (.fvar _ _) _) _
-  | .app (.app (.sort _) _) _ | .app (.app (.app _ _) _) _
-  | .app (.app (.lam _ _) _) _ | .app (.app (.forallE _ _) _) _
-  | .app (.app (.letE _ _ _) _) _ | .app (.app (.lit _) _) _
-  | .app (.app (.proj _ _ _) _) _ =>
-    intro h; simp [reduceNat, pure, Except.pure] at h
-  | .app (.app (.const c (_ :: _)) _) _ =>
-    intro h; simp [reduceNat, pure, Except.pure] at h
-  · intro h
-    simp only [reduceNat, Bind.bind, Except.bind] at h
-    revert h
-    split
-    · intro h
-      revert h
-      cases hw0 : r.whnf d a with
-      | error err => intro h; exact nomatch h
-      | ok a0 =>
-      intro h
-      dsimp only at h
-      revert h
-      match rawNatLit? a0 with
-      | some n =>
-        intro h
-        simp only [pure, Except.pure, Except.ok.injEq, Option.some.injEq] at h
-        exact Or.inl ⟨n + 1, h.symm⟩
-      | none => intro h; simp [pure, Except.pure] at h
-    · intro h
-      split at h
-      · revert h
-        cases hw0 : r.whnf d a with
-        | error err => intro h; exact nomatch h
-        | ok a0 =>
-        intro h
-        dsimp only at h
-        revert h
-        match rawByteLit? a0 with
-        | some b =>
-          intro h
-          simp only [pure, Except.pure, Except.ok.injEq] at h
-          split at h
-          · exact Or.inl ⟨_, (Option.some.inj h).symm⟩
-          · exact nomatch h
-        | none => intro h; simp [pure, Except.pure] at h
-      · simp [pure, Except.pure] at h
-  · intro h
-    simp only [reduceNat, Bind.bind, Except.bind] at h
-    revert h
-    split
-    · rename_i hcond
-      intro h
-      revert h
-      cases hw1 : r.whnf d a with
-      | error err => intro h; exact nomatch h
-      | ok a' =>
-      intro h
-      dsimp only at h
-      revert h
-      match rawNatLit? a' with
-      | none => intro h; simp [pure, Except.pure] at h
-      | some n₁ =>
-        intro h
-        revert h
-        cases hw2 : r.whnf d b with
-        | error err => intro h; exact nomatch h
-        | ok b' =>
-        intro h
-        dsimp only at h
-        revert h
-        match rawNatLit? b' with
-        | some n₂ =>
-          intro h
-          dsimp only at h
-          cases hres : natOpResult c n₁ n₂ with
-          | none => rw [hres] at h; simp [pure, Except.pure] at h
-          | some r =>
-            rw [hres] at h
-            simp only [pure, Except.pure, Except.ok.injEq,
-              Option.some.injEq] at h
-            subst h
-            rcases natOpResult_shape hres with hl | ⟨bn, rfl⟩
-            · exact Or.inl hl
-            · obtain ⟨-, hb⟩ := natOpResult_const hres
-              exact Or.inr ⟨bn, rfl, hb⟩
-        | none => intro h; simp [pure, Except.pure] at h
-    · intro h
-      split at h
-      · revert h
-        cases hw1 : r.whnf d a with
-        | error err => intro h; exact nomatch h
-        | ok a' =>
-        intro h
-        dsimp only at h
-        revert h
-        match rawByteLit? a' with
-        | none => intro h; simp [pure, Except.pure] at h
-        | some ba =>
-          intro h
-          revert h
-          cases hw2 : r.whnf d b with
-          | error err => intro h; exact nomatch h
-          | ok b' =>
-          intro h
-          dsimp only at h
-          revert h
-          match rawNatLit? b' with
-          | some i =>
-            intro h
-            simp only [pure, Except.pure, Except.ok.injEq] at h
-            split at h
-            · exact Or.inl ⟨_, (Option.some.inj h).symm⟩
-            · exact nomatch h
-          | none => intro h; simp [pure, Except.pure] at h
-      · simp [pure, Except.pure] at h
+  have op {c a b} (he : natOpResult c a b = some e₂) :
+      (∃ n, e₂ = .lit (.natVal n)) ∨
+      (∃ bn, e₂ = .const bn [] ∧ (bn = boolTrueName ∨ bn = boolFalseName)) := by
+    rcases Verify.natOpResult_cases he with hn | ⟨_, rfl | rfl⟩
+    · exact .inl hn
+    · exact .inr ⟨_, rfl, .inl rfl⟩
+    · exact .inr ⟨_, rfl, .inr rfl⟩
+  simp only [reduceNat, Bind.bind, Except.bind, pure, Except.pure] at h
+  repeat' split at h
+  all_goals simp only [Except.ok.injEq, Option.some.injEq, reduceCtorEq] at h
+  all_goals solve | exact op h | exact .inl ⟨_, h.symm⟩
 
 /-- Literal acceleration produces closed atoms: a literal or a
 `Bool`-constant head. -/

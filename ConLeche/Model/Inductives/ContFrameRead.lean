@@ -15,7 +15,6 @@ import ConLeche.Verify.Inductives.NestScope
 import ConLeche.Verify.Inductives.NestNfScope
 import ConLeche.Verify.Shift
 import ConLeche.Verify.Leaves
-import ConLeche.Verify.Inductives.NestCallSyn
 import ConLeche.Verify.LooseBVar
 import ConLeche.SetModel.IdxTuple
 
@@ -39,7 +38,7 @@ value form of the old `frameIterAcc`'s reading (`ContAccFrame.lean`, `ContWalk.l
   the space, `grpHv`); a walked crest is the recorded canonical crest substituted
   (`Expr.frameCrest_eq`), so read at a frame it is the recorded fields at the frame's key values
   and holes (`eval_substFvars`, `LfpCtorReads`), and its result indices — hole-free, the `ctors`
-  rule — the recorded ones; the walk's accessibility over its outputs (`teleAccF_out`, U4) is,
+  rule — the recorded ones; the walk's accessibility over its outputs (`teleAccF_of_piAccThen`, U4) is,
   at the frame's parameters, a hole-list accessibility (`teleAccS_of_teleAccF`), whose bound
   and supports (`teleBoundS_support`) are the constructor's: a frame item is an enclosing item or
   an occurrence of the group tuple.

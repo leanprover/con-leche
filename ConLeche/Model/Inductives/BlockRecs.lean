@@ -233,7 +233,9 @@ theorem blockGenScoped (hwf₁ : ConLeche.EnvWF env₁)
     ConLeche.ClassGenScoped R.g ∧
     (∀ e ∈ R.st.ctorNfs.toList, ConLeche.ScB p₁.nP e.ty) ∧
     (∀ ms ∈ p₁.members, ms.cvT.type.hasFvar = false) ∧
-    (∀ ms ∈ p₁.members, ms.cvT.type.constsResolve env = true) := by
+    (∀ ms ∈ p₁.members, ms.cvT.type.constsResolve env = true) ∧
+    (∀ cv ∈ p₁.formers, ConLeche.ScB 0 cv.type) ∧
+    (∀ gs ∈ p₁.memberCtors, ∀ c ∈ gs, ConLeche.ScB 0 c.1.type) := by
   have hf : ∀ ms ∈ p₁.members, ms.cvT.type.constsResolve env = true ∧
       ms.cvT.type.hasFvar = false ∧ ms.cvT.type.looseBVarsBounded 0 = true := by
     intro ms hms
@@ -254,7 +256,8 @@ theorem blockGenScoped (hwf₁ : ConLeche.EnvWF env₁)
   have hnf := ConLeche.checkBlockPositivity_nfScoped hwf₁ hMc hT hct hPos
   exact ⟨ConLeche.genScoped_of_run R hwf₁ hwfC hMc hT
     (by simp [BlockShape.memberNames, BlockShape.formers]) hct hnf,
-    ConLeche.genRun_tbl_scoped R hwf₁ hwfC hMc hT hct hnf, hMc, fun ms hm => (hf ms hm).1⟩
+    ConLeche.genRun_tbl_scoped R hwf₁ hwfC hMc hT hct hnf, hMc, (fun ms hm => (hf ms hm).1),
+    hT, hct⟩
 
 omit [SetTheory V] in
 /-- **A member class, read off its major's run**: the block's member at its levels and canonical
@@ -396,7 +399,7 @@ theorem blockGenRecords (m : EnvModel V env) {isorts : List (List Level)}
   have hallC : p₁.allCtors = p.allCtors := by unfold BlockShape.allCtors; rw [hm]
   have hmemb := genRun_memberMajor R hg
   refine ⟨blockGenLink m hInd hAt hlps mC hag hLC R hg, fun c hc t hmt => ?_,
-    fun D hD => (mC.lfp_ok D hD).2.2.2.2.2.2, ⟨fun ψ => rfl, hwOut, fun t ht => ?_, hfields⟩, hwf,
+    ⟨fun ψ => rfl, hwOut, fun t ht => ?_, hfields⟩, hwf,
     fun ψ c hc => ?_⟩
   · obtain ⟨ms, hms, heq, -⟩ := hmemb _ t hmt
     have ht : t < p₁.k := (List.getElem?_eq_some_iff.mp hms).1

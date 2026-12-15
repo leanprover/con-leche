@@ -13,8 +13,6 @@ public section
   values: at a `Prop`-valued block a constructor's fields are determined by its result indices,
   at ANY two parameter frames and hole tuples (every field is a truth value, the point, or a
   source of an index argument — the large-elimination criterion the block's check enforces);
-The two block-install records the lane still takes (`LfpResIdx`, `GenDeclRun.lean`; `LfpCtorParsBack`) are stated
-here exactly, for `LfpCtorReads` to carry.
 -/
 
 namespace ConLeche.Model
@@ -27,15 +25,6 @@ universe w
 variable {V : Type w} [SetTheory V]
 
 /-! ## 1. The block install's records -/
-
-/-- **A recorded constructor's parameter binders fit only at the block's parameters** (the
-converse of `LfpCtorReads`'s parameter clause): a spine fitting the stored constructor type's
-first `nP` binders fits the block's parameter telescope. -/
-@[expose] def LfpCtorParsBack (env : Env) (M : Name → List Nat → V) (D : LfpDatum V) : Prop :=
-  ∀ c, c < D.k → ∀ j, j < D.nctors c → ∀ (cv : ConstantVal) (iT : Name),
-    env.find? (D.ctorName c j) = some (.ctorInfo cv D.nP (D.nF c j) iT) →
-    ∀ (ψ : Name → Nat) (ps : List V), (cv.type.stripPis D.nP).isSome = true →
-      FitsS (teleS M ψ D.nP cv.type) ps → FitsS (D.params ψ) ps
 
 /-- **At a `Prop`-valued block a constructor's fields are determined by its result indices**
 (the old `BlockCtorFacts.srcProp`, the block's large-elimination criterion, on values): two
@@ -64,22 +53,6 @@ theorem evalTele_congr_M_rnf {env : Env} {M M' : Name → List Nat → V} {φ : 
   intro n ρ e h
   have ⟨t, he, ht⟩ := h.erased
   rw [evalTele_erasedEq n _ _ ρ he, evalTele_erasedEq n _ _ ρ he, evalTele_congr_M hM n ρ ht]
-
-/-- **`GenDeclTele` from the declared readings** (`GenDecl.fit_iff`, `GenSplitRun.lean`, at the
-constructors' model) moved to any model agreeing with it on `env`, the declared types resolving
-there (`RNF`). -/
-theorem genDeclTele_of_decl {env : Env} {m : EnvModel V env} {K : Nat} {nT : Nat → Nat}
-    {Gm : (Name → Nat) → GenFam V m.M K nT} {M' : Name → List Nat → V} {g : ClassGen}
-    {rd : ClassRead} {c : Nat} (hag : AgreeOn env m.M M')
-    (hdecl : ∀ ψ j, j < (Gm ψ).C.nCt c → GenDecl m ψ g rd (Gm ψ).C c j)
-    (hrnf : ∀ j, j < (g.ctors.getD (genClsOf rd c) []).length →
-      RNF env (genCtorAt g rd c j).tyD) :
-    GenDeclTele M' g rd Gm g.pre.length c := by
-  intro ψ pre j hxj hj hl hpl fs hfs
-  have hjl : j < (g.ctors.getD (genClsOf rd c) []).length :=
-    (List.getElem?_eq_some_iff.mp hxj).1
-  rw [← evalTele_congr_M_rnf hag _ _ (hrnf j hjl)]
-  exact ((hdecl ψ j hj).fit_iff pre hpl hl fs).mpr hfs
 
 /-! ## 4. The rule's levels row at a run -/
 

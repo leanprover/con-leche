@@ -1,7 +1,6 @@
 module
 
 public import ConLeche.Model.Env.EnvModel
-public import ConLeche.SetModel.RecFam
 
 public section
 
@@ -13,22 +12,15 @@ The recursors' stage of the uniform block install, with set-valued leaves.  The 
 `BlockRecAssembly.blockRecStaged_runR`) installs a Term leaf per recursor — the projection of a
 Σ'-chain CHOICE of a tuple satisfying the spelled ι equations (`blockRecAV`) — and proves the
 family premise `BlockRecPre` (types formed, equations truth values and graded, a candidate
-tuple: `genRecPre_hCand` through the graph producer `graphRecPre_coreR`).  Here the leaf IS the
-graph producer's candidate: recursor `c`'s value is `RecFam.leaf` (`SetModel/RecFam.lean`,
-the kit's recursor over the recursor type's value telescope, `recTele`).  So:
-
+tuple: `genRecPre_hCand` through the graph producer `graphRecPre_coreR`).
 * there is no equation list (`iotaEqsAV`, `blockRecEqs`, `heqB`, `heqP`, `hEq`), no chain
   frame (`chainFrame`, `liftEsK`, `interp_Rb_chain`), no leaf closedness or parameter footprint
   (`BlockRecLeafOk.closed`/`par`/`wd`);
 * the stage's obligation is `BlockRecStaged`: a model at the recursors' environment agreeing
   with the old one on its names (the old third clause, `denote` stability, is `eval_congr_M`);
 * the generic stage is `blockRecStagedS_of`: the old constants' laws cross by `AgreeOn`, each
-  new constant is a recursor whose type law is given (`recLeaf_const_ty` from the leaf), and
-  the value laws and block records at the new model are given (deviation 2 of wave A: the
-  transports are the installs');
-* a rule's ι equation (`RecRuleLaw`'s third conjunct) is `recLeaf_iota_rule`: the rule's
-  spine decodes in the kit and the stored right-hand side computes the kit's step
-  (`GenIotaRows`, the rows the run-reading lanes discharge).
+  new constant is a recursor whose type law is given, and the value laws and block records
+  at the new model are given (deviation 2 of wave A: the transports are the installs').
 -/
 
 namespace ConLeche.Model
@@ -129,37 +121,5 @@ theorem blockRecStagedS_of {envC env₃ : Env} (mC : EnvModel V envC) (hwf : Con
       have hn : (envC.find? n).isSome = true := by rw [hC]; rfl
       rw [← hag n hn]
       exact mC.ctor_arity n cv nP nF T hC vals hlen
-
-/-! ## 3. A recursor's type law at its leaf -/
-
-/-- **`mem_type` of a recursor leaf** (`famCandG_mem` + `blockRecAV_facts`'s typing): where the
-family's telescope is the stored type's value telescope and its body the type's body, the leaf
-lies in the stored type's value. -/
-theorem recLeaf_const_ty {ℓ K : Nat} {R : Type w} {nT : Nat → Nat} (D : RecFam V ℓ K R nT)
-    {c : Nat} (hc : c < K) {M' : Name → List Nat → V} {φ : Name → Nat} {T : Expr}
-    (hstrip : (T.stripPis (nT c + 1)).isSome = true)
-    (hT : TeleEq (D.T c) (evalTele M' φ σ₀ (nT c + 1) ρ₀ T))
-    (hB : ∀ as, FitsS (D.T c) as →
-      D.B c as = eval M' φ σ₀ (pushList as ρ₀) (piBody (nT c + 1) T)) :
-    D.leaf c ∈ˢ eval M' φ σ₀ ρ₀ T := by
-  rw [eval_piTele (nT c + 1) ρ₀ hstrip, ← piTele_congr_tele hT hB]
-  exact D.leaf_mem hc
-
-/-! ## 4. A rule's ι equation at its leaf -/
-
-/-- **The ι equation of a rule at the leaf** (`famCandG_hCand` + `blockRecAV_iota` at one rule):
-where the rule's spine `xs ++ is ++ [x]` fits recursor `c`, its major decodes as the rule's
-constructor `j` at the fields `fs`, and the right-hand side's value `Rv` at the prefix and the
-fields is the kit's step there, the recursor at the rule's spine is the right-hand side at the
-prefix and the fields. -/
-theorem recLeaf_iota_rule {ℓ K : Nat} {nT : Nat → Nat}
-    (D : RecFam V ℓ K (Nat × Nat × List V) nT) {c j : Nat} (hc : c < K)
-    {xs is fs : List V} {x Rv : V} (hx : xs.length = D.rP c)
-    (hfit : FitsS (D.T c) (xs ++ is ++ [x]))
-    (hdec : (D.kit xs).Dec (c, D.tupOf c is, x) (c, j, fs))
-    (hrhs : appList Rv (xs ++ fs) =
-      (D.kit xs).foldStep (c, j, fs)) :
-    appList (D.leaf c) (xs ++ is ++ [x]) = appList Rv (xs ++ fs) := by
-  rw [D.leaf_iota hc hx hfit hdec, hrhs]
 
 end ConLeche.Model

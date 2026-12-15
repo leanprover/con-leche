@@ -1,17 +1,12 @@
 module
 
 public import ConLeche.Model.Env.Lfp
-public import ConLeche.SetModel.RecFam
+public import ConLeche.SetModel.PiTele
 
 public section
 
 /-!
 # The recursor's classes on values (task NOTERM, wave B, L5 Target)
-
-The value-level home of `TargetClasses.lean` (`tgtClsD`/`tgtClsψ`/`tgtClsFr`/`tgtClsM`,
-`tgtClsIs`/`tgtClsCr`/`tgtClsInj`/`tgtClsU`/`tgtClsNIdx`/`tgtClsTup`/`tgtClsFit`), of
-`ClassGenUniq.genUniq` and of the class induction's interface (`TgtClassIndG`,
-`TargetClassRows.lean`), in the shape `famKit` (`SetModel/RecFam.lean`) reads.
 
 Every recursor class `c` is ONE recorded lfp clause (`LfpDatum`, `Model/Env/Lfp.lean`) read at
 a level assignment `ψ c`, a parameter list `ps c xs` (a function of the recursor's prefix spine
@@ -35,7 +30,6 @@ fit at the carrier) are the clause's.  The rows here need only the clauses (`Tgt
 * `ctor_eq`, `inj_mem`, `dec_of_fit` — a fitting constructor spine is a decoding (the clause's
   `ctor` and the fixed point);
 * `dec_of_mem` — every major decodes (`carrier_case`);
-* `huniq` — `famKit`'s uniqueness row (`genUniq`);
 -/
 
 namespace ConLeche.Model
@@ -246,56 +240,25 @@ theorem fit_of_fields {M : Name → List Nat → V} {K : Nat} (h : C.Ok M K) {c 
   rw [Is_of hl]
   exact hfits_of_fields (h.cl c hc) hl.2 (h.lt_N hc) hj hfs
 
-/-! ### Uniqueness -/
-
-/-- **`famKit`'s `huniq` at the classes** (`genUniq`): two decodings of a major are equal, or
-the motive's value there is a subsingleton.  At `ℓ = 0` the motive is a truth value (`hF`); at
-a class of nonzero width the clause's injection is injective (`mkInj`); at a `Prop`-valued class
-under a large eliminator the premise `hlic` (fits at one index tuple coincide: the elimination
-guard's criterion). -/
-theorem huniq {M : Name → List Nat → V} {K : Nat} (h : C.Ok M K) {xs : List V} {ℓ : Nat}
-    {F : Nat → V → V → V}
-    (hF : ∀ c, c < K → ∀ i, i ∈ˢ C.Is xs c → ∀ x, x ∈ˢ app (C.Cr xs c) i →
-      F c i x ∈ˢ (univ ℓ : V))
-    (hlic : ℓ ≠ 0 → ∀ c, c < K → (C.D c).w (C.ψ c) = 0 → ∀ i, i ∈ˢ C.Is xs c →
-      ∀ j fs j' fs', C.fit xs c i j fs → C.fit xs c i j' fs' → j = j' ∧ fs = fs') :
-    ∀ v, InTup K (C.Is xs) (C.Cr xs) v → ∀ e e',
-      famDec (K := K) (C.Is xs) C.injX C.nCt (C.fit xs) v e →
-      famDec (K := K) (C.Is xs) C.injX C.nCt (C.fit xs) v e' →
-      e = e' ∨ ∀ y y', y ∈ˢ F v.1 v.2.1 v.2.2 → y' ∈ˢ F v.1 v.2.1 v.2.2 → y = y' := by
-  intro v hv e e' he he'
-  by_cases hℓ : ℓ = 0
-  · have h₀ := hF _ hv.1 _ hv.2.1 _ hv.2.2
-    rw [hℓ, univ_zero] at h₀
-    exact .inr fun _ _ hy hy' =>
-      (eq_pt_of_mem_univZero h₀ hy).trans (eq_pt_of_mem_univZero h₀ hy').symm
-  left
-  have ⟨c, j, fs⟩ := e
-  have ⟨c', j', fs'⟩ := e'
-  obtain ⟨hc, _, i, hi, hf, rfl⟩ := he
-  have ⟨_, _, i', _, hf', heq⟩ := he'
-  obtain ⟨rfl, hpair⟩ := Prod.mk.inj heq
-  obtain ⟨rfl, hinjE⟩ := Prod.mk.inj hpair
-  suffices hj : j = j' ∧ fs = fs' by rw [hj.1, hj.2]
-  by_cases hw : (C.D c).w (C.ψ c) = 0
-  · exact hlic hℓ c hc hw i hi j fs j' fs' hf hf'
-  · exact (h.cl c hc).mkInj _ hw (C.m c) (h.lt_N hc) j fs j' fs' hf.1 hf'.1
-      hf.2.1.length_eq hf'.2.1.length_eq hinjE
-
-/-! ## 2. The class induction -/
-
-@[expose] def container (C : TgtCls V) (K : Nat)
-    (call : ConLeche.SetTheory.Branches (Nat × V × V) (Nat × Nat × List V)) (xs : List V) :
-    ConLeche.SetTheory.IndexedContainer (Nat × V × V) (Nat × Nat × List V) where
-  toBranches := call
-  Dec := famDec (K := K) (C.Is xs) C.injX C.nCt (C.fit xs)
-
-/-- **The induction over the classes' majors at a call relation** (`TgtClassIndG` on values, at
-one prefix spine): `famKit`'s `hind`. -/
-@[expose] def ClassInd (C : TgtCls V) (K : Nat)
-    (call : ConLeche.SetTheory.Branches (Nat × V × V) (Nat × Nat × List V)) (xs : List V) : Prop :=
-  (C.container K call xs).Induction (InTup K (C.Is xs) (C.Cr xs))
-
 end TgtCls
+
+/-- **A generated `ih`** at a rule's frame: its callee class, its own telescope, its index and
+major arguments at the telescope's values. -/
+structure GenIh (V : Type w) where
+  t : Nat
+  n : Nat
+  tele : TeleS V n
+  is : List V → List V
+  x : List V → V
+
+@[expose] def TgtCls.ClassInd (C : TgtCls V) (K : Nat)
+    (ihd : Nat → Nat → List V → List (GenIh V)) (xs : List V) : Prop :=
+  ∀ P : Nat → V → V → Prop,
+    (∀ c, c < K → ∀ i, i ∈ˢ C.Is xs c → ∀ j fs, C.fit xs c i j fs →
+      (∀ q ∈ ihd c j fs, ∀ bs, FitsS q.tele bs →
+        InTup K (C.Is xs) (C.Cr xs) (q.t, C.tupOf q.t (q.is bs), q.x bs) →
+        P q.t (C.tupOf q.t (q.is bs)) (q.x bs)) →
+      P c i (C.injX c j fs)) →
+    ∀ c, c < K → ∀ i, i ∈ˢ C.Is xs c → ∀ x, x ∈ˢ app (C.Cr xs c) i → P c i x
 
 end ConLeche.Model

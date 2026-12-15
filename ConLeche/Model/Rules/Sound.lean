@@ -39,6 +39,13 @@ universe w
 
 variable {V : Type w} [SetTheory V] {env : Env} {φ : Name → Nat}
 
+private theorem pointOfNonPi {M : Name → List Nat → V} {g : Grade} {d : Nat} {T tt : Expr}
+    (h : ∀ a b, T ≠ .forallE a b) (hg : g = .io) (sem : InferSem M φ g d T tt)
+    {w : Level} (hr : Red env d tt (.sort w)) (hrs : RedSem M φ d tt (.sort w))
+    (hw : w.eval φ = 0) : PropPt M φ d T := by
+  subst g
+  exact propPt_of_not_forallE sem hrs hr hw h
+
 mutual
 
 theorem red_sound (m : EnvModel V env) (hin : RulesInputs m φ) :
@@ -187,35 +194,25 @@ theorem infer_sound (m : EnvModel V env) (hin : RulesInputs m φ) :
 /-- **Proof irrelevance at the io grade**: a type whose io-inferred sort reduces to a sort
 evaluating to zero holds only the point in its io claim — by recursion over the type's own io
 inference, whose ∀ case recurses into the ∀'s body (`propPt_forallE`). -/
-theorem prop_pt_io (m : EnvModel V env) (hin : RulesInputs m φ) :
-    ∀ {g : Grade} {d : Nat} {T tt : Expr}, Infer env g d T tt → g = .io →
+theorem prop_pt_io (m : EnvModel V env) (hin : RulesInputs m φ)
+    {g : Grade} {d : Nat} {T tt : Expr} : Infer env g d T tt → g = .io →
       InferSem m.M φ g d T tt →
       ∀ {w : Level}, Red env d tt (.sort w) → RedSem m.M φ d tt (.sort w) →
         w.eval φ = 0 → PropPt m.M φ d T
-  | _, _, _, _, .forallE _ _ hbs hv, rfl, hsem, _, hr, hrs, hw0 =>
-    propPt_forallE hsem hrs hr hw0
-      (prop_pt_io m hin hbs rfl (infer_sound m hin hbs) hv (red_sound m hin hv)
+  | .forallE _ _ hbs hv => fun hg hsem _ hr hrs hw0 =>
+    propPt_forallE (by rw [hg] at hsem; exact hsem) hrs hr hw0
+      (prop_pt_io m hin hbs hg (infer_sound m hin hbs) hv (red_sound m hin hv)
         (eval_zero_of_red_imax hr hw0))
-  | _, _, _, _, .sort, rfl, hsem, _, hr, hrs, hw0 =>
-    propPt_of_not_forallE hsem hrs hr hw0 (fun _ _ h => nomatch h)
-  | _, _, _, _, .fvar _, rfl, hsem, _, hr, hrs, hw0 =>
-    propPt_of_not_forallE hsem hrs hr hw0 (fun _ _ h => nomatch h)
-  | _, _, _, _, .const _ _, rfl, hsem, _, hr, hrs, hw0 =>
-    propPt_of_not_forallE hsem hrs hr hw0 (fun _ _ h => nomatch h)
-  | _, _, _, _, .natLit _, rfl, hsem, _, hr, hrs, hw0 =>
-    propPt_of_not_forallE hsem hrs hr hw0 (fun _ _ h => nomatch h)
-  | _, _, _, _, .strLit _ _, rfl, hsem, _, hr, hrs, hw0 =>
-    propPt_of_not_forallE hsem hrs hr hw0 (fun _ _ h => nomatch h)
-  | _, _, _, _, .byteLit _ _, rfl, hsem, _, hr, hrs, hw0 =>
-    propPt_of_not_forallE hsem hrs hr hw0 (fun _ _ h => nomatch h)
-  | _, _, _, _, .lam _ _ _, rfl, hsem, _, hr, hrs, hw0 =>
-    propPt_of_not_forallE hsem hrs hr hw0 (fun _ _ h => nomatch h)
-  | _, _, _, _, .letE _ _ _ _ _, rfl, hsem, _, hr, hrs, hw0 =>
-    propPt_of_not_forallE hsem hrs hr hw0 (fun _ _ h => nomatch h)
-  | _, _, _, _, .app _ _ _ _, rfl, hsem, _, hr, hrs, hw0 =>
-    propPt_of_not_forallE hsem hrs hr hw0 (fun _ _ h => nomatch h)
-  | _, _, _, _, .proj _ _ _ _ _ _ _, rfl, hsem, _, hr, hrs, hw0 =>
-    propPt_of_not_forallE hsem hrs hr hw0 (fun _ _ h => nomatch h)
+  | .sort => pointOfNonPi (fun _ _ h => nomatch h)
+  | .fvar _ => pointOfNonPi (fun _ _ h => nomatch h)
+  | .const .. => pointOfNonPi (fun _ _ h => nomatch h)
+  | .natLit _ => pointOfNonPi (fun _ _ h => nomatch h)
+  | .strLit .. => pointOfNonPi (fun _ _ h => nomatch h)
+  | .byteLit .. => pointOfNonPi (fun _ _ h => nomatch h)
+  | .lam .. => pointOfNonPi (fun _ _ h => nomatch h)
+  | .letE .. => pointOfNonPi (fun _ _ h => nomatch h)
+  | .app .. => pointOfNonPi (fun _ _ h => nomatch h)
+  | .proj .. => pointOfNonPi (fun _ _ h => nomatch h)
 
 theorem formerSort_sound (m : EnvModel V env) (hin : RulesInputs m φ) :
     ∀ {d n : Nat} {e : Expr} {s : Level}, FormerSort env d n e s → FormerSortSem m.M φ d n e s

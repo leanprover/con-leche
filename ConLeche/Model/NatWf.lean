@@ -36,229 +36,6 @@ theorem natLitVal_two (M : Name → List Nat → V) :
     natLitVal M 2 = SetTheory.app (M ConLeche.natSuccName [])
       (SetTheory.app (M ConLeche.natSuccName []) (M ConLeche.natZeroName [])) := rfl
 
-/-! ## The clause dispatch, unpacked per operation
-
-Each lemma below is `DivModClausesV`'s branch for one operation, read
-at the model's level-free constants.  `divModClausesV_divmod`
-(`Semantics/DivModEval.lean`) is already valuation-generic and is reused for
-`Nat.div`/`Nat.mod`. -/
-
-section Unpack
-
-/-- `Nat.gcd`'s two clauses. -/
-theorem divModClausesS_gcd {x y : V}
-    (h : DivModClausesV V (fun n => M n [])
-      ConLeche.natGcdName x y) :
-    (SetTheory.app (SetTheory.app
-        (M ConLeche.natBleName [])
-        (natLitVal M 1)) x
-      = M ConLeche.boolTrueName [] →
-      SetTheory.app (SetTheory.app
-          (M ConLeche.natGcdName []) x) y
-        = SetTheory.app (SetTheory.app
-            (M ConLeche.natGcdName [])
-            (SetTheory.app (SetTheory.app
-              (M ConLeche.natModName []) y) x)) x) ∧
-    (SetTheory.app (SetTheory.app
-        (M ConLeche.natBleName [])
-        (natLitVal M 1)) x
-      = M ConLeche.boolFalseName [] →
-      SetTheory.app (SetTheory.app
-        (M ConLeche.natGcdName []) x) y = y) := by
-  rw [natLitVal_one]
-  simpa +decide only [DivModClausesV, ite_false, ite_true] using h
-
-/-- `Nat.shiftLeft`'s two clauses. -/
-theorem divModClausesS_shiftLeft {x y : V}
-    (h : DivModClausesV V (fun n => M n [])
-      ConLeche.natShiftLeftName x y) :
-    (SetTheory.app (SetTheory.app
-        (M ConLeche.natBleName [])
-        (natLitVal M 1)) y
-      = M ConLeche.boolTrueName [] →
-      SetTheory.app (SetTheory.app
-          (M ConLeche.natShiftLeftName []) x) y
-        = SetTheory.app (SetTheory.app
-            (M ConLeche.natShiftLeftName [])
-            (SetTheory.app (SetTheory.app
-              (M ConLeche.natMulName [])
-              (natLitVal M 2)) x))
-            (SetTheory.app (SetTheory.app
-              (M ConLeche.natSubName []) y)
-              (natLitVal M 1))) ∧
-    (SetTheory.app (SetTheory.app
-        (M ConLeche.natBleName [])
-        (natLitVal M 1)) y
-      = M ConLeche.boolFalseName [] →
-      SetTheory.app (SetTheory.app
-        (M ConLeche.natShiftLeftName []) x) y = x) := by
-  rw [natLitVal_one, natLitVal_two]
-  simpa +decide only [DivModClausesV, ite_false, ite_true] using h
-
-/-- `Nat.shiftRight`'s two clauses. -/
-theorem divModClausesS_shiftRight {x y : V}
-    (h : DivModClausesV V (fun n => M n [])
-      ConLeche.natShiftRightName x y) :
-    (SetTheory.app (SetTheory.app
-        (M ConLeche.natBleName [])
-        (natLitVal M 1)) y
-      = M ConLeche.boolTrueName [] →
-      SetTheory.app (SetTheory.app
-          (M ConLeche.natShiftRightName []) x) y
-        = SetTheory.app (SetTheory.app
-            (M ConLeche.natDivName [])
-            (SetTheory.app (SetTheory.app
-              (M ConLeche.natShiftRightName []) x)
-              (SetTheory.app (SetTheory.app
-                (M ConLeche.natSubName []) y)
-                (natLitVal M 1))))
-            (natLitVal M 2)) ∧
-    (SetTheory.app (SetTheory.app
-        (M ConLeche.natBleName [])
-        (natLitVal M 1)) y
-      = M ConLeche.boolFalseName [] →
-      SetTheory.app (SetTheory.app
-        (M ConLeche.natShiftRightName []) x) y
-        = x) := by
-  rw [natLitVal_one, natLitVal_two]
-  simpa +decide only [DivModClausesV, ite_false, ite_true] using h
-
-/-- `Nat.land`'s two clauses. -/
-theorem divModClausesS_land {x y : V}
-    (h : DivModClausesV V (fun n => M n [])
-      ConLeche.natLandName x y) :
-    (SetTheory.app (SetTheory.app
-        (M ConLeche.natBleName [])
-        (natLitVal M 1)) x
-      = M ConLeche.boolTrueName [] →
-      SetTheory.app (SetTheory.app
-          (M ConLeche.natLandName []) x) y
-        = SetTheory.app (SetTheory.app
-            (M ConLeche.natAddName [])
-            (SetTheory.app (SetTheory.app
-              (M ConLeche.natMulName [])
-              (natLitVal M 2))
-              (SetTheory.app (SetTheory.app
-                (M ConLeche.natLandName [])
-                (SetTheory.app (SetTheory.app
-                  (M ConLeche.natDivName []) x)
-                  (natLitVal M 2)))
-                (SetTheory.app (SetTheory.app
-                  (M ConLeche.natDivName []) y)
-                  (natLitVal M 2)))))
-            (SetTheory.app (SetTheory.app
-              (M ConLeche.natMulName [])
-              (SetTheory.app (SetTheory.app
-                (M ConLeche.natModName []) x)
-                (natLitVal M 2)))
-              (SetTheory.app (SetTheory.app
-                (M ConLeche.natModName []) y)
-                (natLitVal M 2)))) ∧
-    (SetTheory.app (SetTheory.app
-        (M ConLeche.natBleName [])
-        (natLitVal M 1)) x
-      = M ConLeche.boolFalseName [] →
-      SetTheory.app (SetTheory.app
-        (M ConLeche.natLandName []) x) y
-        = M ConLeche.natZeroName []) := by
-  rw [natLitVal_one, natLitVal_two]
-  simpa +decide only [DivModClausesV, ite_false, ite_true] using h
-
-/-- `Nat.lor`'s two clauses. -/
-theorem divModClausesS_lor {x y : V}
-    (h : DivModClausesV V (fun n => M n [])
-      ConLeche.natLorName x y) :
-    (SetTheory.app (SetTheory.app
-        (M ConLeche.natBleName [])
-        (natLitVal M 1)) x
-      = M ConLeche.boolTrueName [] →
-      SetTheory.app (SetTheory.app
-          (M ConLeche.natLorName []) x) y
-        = SetTheory.app (SetTheory.app
-            (M ConLeche.natAddName [])
-            (SetTheory.app (SetTheory.app
-              (M ConLeche.natMulName [])
-              (natLitVal M 2))
-              (SetTheory.app (SetTheory.app
-                (M ConLeche.natLorName [])
-                (SetTheory.app (SetTheory.app
-                  (M ConLeche.natDivName []) x)
-                  (natLitVal M 2)))
-                (SetTheory.app (SetTheory.app
-                  (M ConLeche.natDivName []) y)
-                  (natLitVal M 2)))))
-            (SetTheory.app (SetTheory.app
-              (M ConLeche.natSubName [])
-              (SetTheory.app (SetTheory.app
-                (M ConLeche.natAddName [])
-                (SetTheory.app (SetTheory.app
-                  (M ConLeche.natModName []) x)
-                  (natLitVal M 2)))
-                (SetTheory.app (SetTheory.app
-                  (M ConLeche.natModName []) y)
-                  (natLitVal M 2))))
-              (SetTheory.app (SetTheory.app
-                (M ConLeche.natMulName [])
-                (SetTheory.app (SetTheory.app
-                  (M ConLeche.natModName []) x)
-                  (natLitVal M 2)))
-                (SetTheory.app (SetTheory.app
-                  (M ConLeche.natModName []) y)
-                  (natLitVal M 2))))) ∧
-    (SetTheory.app (SetTheory.app
-        (M ConLeche.natBleName [])
-        (natLitVal M 1)) x
-      = M ConLeche.boolFalseName [] →
-      SetTheory.app (SetTheory.app
-        (M ConLeche.natLorName []) x) y = y) := by
-  rw [natLitVal_one, natLitVal_two]
-  simpa +decide only [DivModClausesV, ite_false, ite_true] using h
-
-/-- `Nat.xor`'s two clauses. -/
-theorem divModClausesS_xor {x y : V}
-    (h : DivModClausesV V (fun n => M n [])
-      ConLeche.natXorName x y) :
-    (SetTheory.app (SetTheory.app
-        (M ConLeche.natBleName [])
-        (natLitVal M 1)) x
-      = M ConLeche.boolTrueName [] →
-      SetTheory.app (SetTheory.app
-          (M ConLeche.natXorName []) x) y
-        = SetTheory.app (SetTheory.app
-            (M ConLeche.natAddName [])
-            (SetTheory.app (SetTheory.app
-              (M ConLeche.natMulName [])
-              (natLitVal M 2))
-              (SetTheory.app (SetTheory.app
-                (M ConLeche.natXorName [])
-                (SetTheory.app (SetTheory.app
-                  (M ConLeche.natDivName []) x)
-                  (natLitVal M 2)))
-                (SetTheory.app (SetTheory.app
-                  (M ConLeche.natDivName []) y)
-                  (natLitVal M 2)))))
-            (SetTheory.app (SetTheory.app
-              (M ConLeche.natModName [])
-              (SetTheory.app (SetTheory.app
-                (M ConLeche.natAddName [])
-                (SetTheory.app (SetTheory.app
-                  (M ConLeche.natModName []) x)
-                  (natLitVal M 2)))
-                (SetTheory.app (SetTheory.app
-                  (M ConLeche.natModName []) y)
-                  (natLitVal M 2))))
-              (natLitVal M 2))) ∧
-    (SetTheory.app (SetTheory.app
-        (M ConLeche.natBleName [])
-        (natLitVal M 1)) x
-      = M ConLeche.boolFalseName [] →
-      SetTheory.app (SetTheory.app
-        (M ConLeche.natXorName []) x) y = y) := by
-  rw [natLitVal_one, natLitVal_two]
-  simpa +decide only [DivModClausesV, ite_false, ite_true] using h
-
-end Unpack
-
 /-! ## The per-operation strong inductions -/
 
 /-- The common induction for `Nat.div` and `Nat.mod` (they share their
@@ -276,86 +53,39 @@ theorem natOpS_divmod (hops : NatOps env M) (hnh : NatHeads env M)
           (if c = ConLeche.natDivName then a / b else a % b) := by
   have hcmem : c ∈ ConLeche.natDivModNames := by
     rcases hc with rfl | rfl <;> decide
-  obtain ⟨hg, hpins, hclauses⟩ := hdm c hcmem ci hf
-  obtain ⟨hs, -, -⟩ := ConLeche.natOpGuard_inv hg
+  have ⟨hg, hpins, hclauses⟩ := hdm c hcmem ci hf
+  have ⟨hs, _, _⟩ := ConLeche.natOpGuard_inv hg
   have hdeps := ConLeche.natOpDepsOk_inv hpins
   have hdepmem : ConLeche.natSubName ∈ ConLeche.natOpDeps c ∧
       ConLeche.natBleName ∈ ConLeche.natOpDeps c := by
     rcases hc with rfl | rfl <;> exact ⟨by decide, by decide⟩
-  obtain ⟨_, hfsu, -⟩ := hdeps ConLeche.natSubName hdepmem.1
-  obtain ⟨_, hfbl, -⟩ := hdeps ConLeche.natBleName hdepmem.2
+  have ⟨_, hfsu, _⟩ := hdeps ConLeche.natSubName hdepmem.1
+  have ⟨_, hfbl, _⟩ := hdeps ConLeche.natBleName hdepmem.2
   intro a b
   induction a using Nat.strongRecOn with
   | ind a ih =>
-    have hamem := natLitS_mem hnh hs a
-    have hbmem := natLitS_mem hnh hs b
-    obtain ⟨hrec, hgt, hzero⟩ :=
-      divModClausesV_divmod hc (hclauses _ _ hamem hbmem)
+    have ⟨hrec, hgt, hzero⟩ := divModClausesV_divmod hc
+      (hclauses _ _ (natLitS_mem hnh hs a) (natLitS_mem hnh hs b))
+    rw [← natLitVal_one, natOpS_ble hops hnh hfbl] at hzero
     by_cases hb0 : b = 0
-    · subst hb0
+    · subst b
       -- `ble 1 0` is `false`: the second base clause fires
-      have h1 : SetTheory.app (SetTheory.app
-          (M ConLeche.natBleName [])
-          (SetTheory.app (M ConLeche.natSuccName [])
-            (M ConLeche.natZeroName [])))
-          (natLitVal M 0)
-          = M ConLeche.boolFalseName [] := by
-        have h := natOpS_ble hops hnh hfbl 1 0
-        rw [natLitVal_one] at h
-        rw [h, ite_eq_right (by omega)]
-      rw [hzero h1]
-      rcases hc with rfl | rfl
-      · rw [ite_eq_left rfl, ite_eq_left rfl, Nat.div_zero]
-        rfl
-      · rw [ite_eq_right (by decide), ite_eq_right (by decide), Nat.mod_zero]
+      rw [hzero rfl]
+      rcases hc with rfl | rfl <;> simp +decide [Nat.div_zero, Nat.mod_zero] <;> rfl
     · by_cases hba : b ≤ a
-      · have h1 : SetTheory.app (SetTheory.app
-            (M ConLeche.natBleName [])
-            (natLitVal M b))
-            (natLitVal M a)
-            = M ConLeche.boolTrueName [] := by
-          rw [natOpS_ble hops hnh hfbl b a, ite_eq_left hba]
-        have h2 : SetTheory.app (SetTheory.app
-            (M ConLeche.natBleName [])
-            (SetTheory.app (M ConLeche.natSuccName [])
-              (M ConLeche.natZeroName [])))
-            (natLitVal M b)
-            = M ConLeche.boolTrueName [] := by
-          have h := natOpS_ble hops hnh hfbl 1 b
-          rw [natLitVal_one] at h
-          rw [h, ite_eq_left (by omega)]
-        have hsub : SetTheory.app (SetTheory.app
-            (M ConLeche.natSubName [])
-            (natLitVal M a))
-            (natLitVal M b)
-            = natLitVal M ((a - b)) :=
-          natOpS_sub hops hnh hfsu a b
-        have hlt : a - b < a := Nat.sub_lt (by omega) (by omega)
-        have hih := ih (a - b) hlt
-        rw [hrec h1 h2, hsub, hih]
-        by_cases hcd : c = ConLeche.natDivName
-        · subst hcd
-          rw [ite_eq_left rfl, ite_eq_left rfl, ite_eq_left rfl]
-          have hd : a / b = (a - b) / b + 1 := by
-            rw [Nat.div_eq_ite a b, ite_eq_left ⟨by omega, hba⟩]
-          rw [hd]
+      · rw [← natLitVal_one, natOpS_ble hops hnh hfbl, natOpS_ble hops hnh hfbl,
+          ite_eq_left hba, ite_eq_left (by omega : 1 ≤ b)] at hrec
+        rw [hrec rfl rfl, natOpS_sub hops hnh hfsu,
+          ih (a - b) (Nat.sub_lt (by omega) (by omega))]
+        by_cases hd : c = ConLeche.natDivName
+        · simp only [ite_eq_left hd]
+          rw [Nat.div_eq_ite a b, ite_eq_left ⟨by omega, hba⟩]
           rfl
-        · rw [ite_eq_right hcd, ite_eq_right hcd, ite_eq_right hcd]
-          have hmo : a % b = (a - b) % b := Nat.mod_eq_sub_mod hba
-          rw [hmo]
-      · have h1 : SetTheory.app (SetTheory.app
-            (M ConLeche.natBleName [])
-            (natLitVal M b))
-            (natLitVal M a)
-            = M ConLeche.boolFalseName [] := by
-          rw [natOpS_ble hops hnh hfbl b a, ite_eq_right hba]
-        rw [hgt h1]
+        · simp only [ite_eq_right hd, Nat.mod_eq_sub_mod hba]
+      · rw [natOpS_ble hops hnh hfbl, ite_eq_right hba] at hgt
         have hab : a < b := by omega
-        by_cases hcd : c = ConLeche.natDivName
-        · subst hcd
-          rw [ite_eq_left rfl, ite_eq_left rfl, Nat.div_eq_of_lt hab]
-          rfl
-        · rw [ite_eq_right hcd, ite_eq_right hcd, Nat.mod_eq_of_lt hab]
+        rw [hgt rfl, Nat.div_eq_of_lt hab, Nat.mod_eq_of_lt hab]
+        split <;> rfl
 
 /-- `Nat.div` on numerals. -/
 theorem natOpS_div (hops : NatOps env M) (hnh : NatHeads env M)
@@ -398,25 +128,21 @@ theorem natOpS_gcd (hops : NatOps env M) (hnh : NatHeads env M)
           (natLitVal M a))
         (natLitVal M b)
       = natLitVal M ((Nat.gcd a b)) := by
-  obtain ⟨hg, hpins, hclauses⟩ := hdm ConLeche.natGcdName (by decide) ci hf
-  obtain ⟨hs, -, -⟩ := ConLeche.natOpGuard_inv hg
-  have hdeps := ConLeche.natOpDepsOk_inv hpins
-  obtain ⟨_, hfbl, -⟩ := hdeps ConLeche.natBleName (by decide)
-  obtain ⟨_, hfmo, -⟩ := hdeps ConLeche.natModName (by decide)
+  have ⟨hg, hpins, clauses⟩ := hdm _ (by decide) _ hf
+  have ⟨hs, _, _⟩ := ConLeche.natOpGuard_inv hg
+  have deps := ConLeche.natOpDepsOk_inv hpins
+  have ⟨_, ble, _⟩ := deps ConLeche.natBleName (by decide)
+  have ⟨_, mod, _⟩ := deps ConLeche.natModName (by decide)
   intro a b
   induction a using Nat.strongRecOn generalizing b with
   | ind a ih =>
-    obtain ⟨hrec, hbase⟩ := divModClausesS_gcd
-      (hclauses _ _ (natLitS_mem hnh hs a)
-        (natLitS_mem hnh hs b))
-    by_cases ha0 : a = 0
-    · subst ha0
-      have h1 := natOpS_ble hops hnh hfbl 1 0
-      rw [ite_eq_right (by omega)] at h1
-      rw [hbase h1, Nat.gcd_zero_left]
-    · have h1 := natOpS_ble hops hnh hfbl 1 a
-      rw [hrec (by rw [h1, ite_eq_left (by omega)]),
-        natOpS_mod hops hnh hdm hfmo b a,
+    have h := clauses _ _ (natLitS_mem hnh hs a) (natLitS_mem hnh hs b)
+    simp +decide only [DivModClausesV, ite_false, ite_true] at h
+    rw [← natLitVal_one, natOpS_ble hops hnh ble] at h
+    by_cases ha : a = 0
+    · subst a
+      rw [h.2 rfl, Nat.gcd_zero_left]
+    · rw [h.1 (by rw [ite_eq_left (by omega : 1 ≤ a)]), natOpS_mod hops hnh hdm mod,
         ih (b % a) (Nat.mod_lt _ (by omega)) a, Nat.gcd_rec a b]
 
 /-- `Nat.shiftLeft` on numerals. -/
@@ -431,33 +157,23 @@ theorem natOpS_shiftLeft (hops : NatOps env M) (hnh : NatHeads env M)
           (natLitVal M a))
         (natLitVal M b)
       = natLitVal M ((Nat.shiftLeft a b)) := by
-  obtain ⟨hg, hpins, hclauses⟩ :=
-    hdm ConLeche.natShiftLeftName (by decide) ci hf
-  obtain ⟨hs, -, -⟩ := ConLeche.natOpGuard_inv hg
-  have hdeps := ConLeche.natOpDepsOk_inv hpins
-  obtain ⟨_, hfbl, -⟩ := hdeps ConLeche.natBleName (by decide)
-  obtain ⟨_, hfsu, -⟩ := hdeps ConLeche.natSubName (by decide)
-  obtain ⟨_, hfmu, -⟩ := hdeps ConLeche.natMulName (by decide)
+  have ⟨hg, hpins, clauses⟩ := hdm _ (by decide) _ hf
+  have ⟨hs, _, _⟩ := ConLeche.natOpGuard_inv hg
+  have deps := ConLeche.natOpDepsOk_inv hpins
+  have ⟨_, ble, _⟩ := deps ConLeche.natBleName (by decide)
+  have ⟨_, sub, _⟩ := deps ConLeche.natSubName (by decide)
+  have ⟨_, op, _⟩ := deps ConLeche.natMulName (by decide)
+  have laws := fun a b => clauses _ _ (natLitS_mem hnh hs a) (natLitS_mem hnh hs b)
+  simp +decide only [DivModClausesV, ite_false, ite_true] at laws
   intro a b
-  induction b using Nat.strongRecOn generalizing a with
-  | ind b ih =>
-    obtain ⟨hrec, hbase⟩ := divModClausesS_shiftLeft
-      (hclauses _ _ (natLitS_mem hnh hs a)
-        (natLitS_mem hnh hs b))
-    by_cases hb0 : b = 0
-    · subst hb0
-      have h1 := natOpS_ble hops hnh hfbl 1 0
-      rw [ite_eq_right (by omega)] at h1
-      rw [hbase h1]
-      exact rfl
-    · have h1 := natOpS_ble hops hnh hfbl 1 b
-      rw [ite_eq_left (by omega)] at h1
-      rw [hrec h1, natOpS_mul hops hnh hfmu 2 a,
-        natOpS_sub hops hnh hfsu b 1,
-        ih (b - 1) (by omega) (2 * a)]
-      obtain ⟨k, rfl⟩ : ∃ k, b = k + 1 := ⟨b - 1, by omega⟩
-      simp only [Nat.add_sub_cancel]
-      rfl
+  induction b generalizing a with
+  | zero => exact (laws a 0).2 ((natOpS_ble hops hnh ble 1 0).trans rfl)
+  | succ b ih =>
+    have h := (laws a (b + 1)).1
+    rw [← natLitVal_two, ← natLitVal_one, natOpS_ble hops hnh ble,
+      ite_eq_left (by omega : 1 ≤ b + 1)] at h
+    rw [h rfl, natOpS_sub hops hnh sub, Nat.add_sub_cancel, natOpS_mul hops hnh op, ih]
+    rfl
 
 /-- `Nat.shiftRight` on numerals. -/
 theorem natOpS_shiftRight (hops : NatOps env M) (hnh : NatHeads env M)
@@ -471,33 +187,49 @@ theorem natOpS_shiftRight (hops : NatOps env M) (hnh : NatHeads env M)
           (natLitVal M a))
         (natLitVal M b)
       = natLitVal M ((Nat.shiftRight a b)) := by
-  obtain ⟨hg, hpins, hclauses⟩ :=
-    hdm ConLeche.natShiftRightName (by decide) ci hf
-  obtain ⟨hs, -, -⟩ := ConLeche.natOpGuard_inv hg
-  have hdeps := ConLeche.natOpDepsOk_inv hpins
-  obtain ⟨_, hfbl, -⟩ := hdeps ConLeche.natBleName (by decide)
-  obtain ⟨_, hfsu, -⟩ := hdeps ConLeche.natSubName (by decide)
-  obtain ⟨_, hfdi, -⟩ := hdeps ConLeche.natDivName (by decide)
+  have ⟨hg, hpins, clauses⟩ := hdm _ (by decide) _ hf
+  have ⟨hs, _, _⟩ := ConLeche.natOpGuard_inv hg
+  have deps := ConLeche.natOpDepsOk_inv hpins
+  have ⟨_, ble, _⟩ := deps ConLeche.natBleName (by decide)
+  have ⟨_, sub, _⟩ := deps ConLeche.natSubName (by decide)
+  have ⟨_, op, _⟩ := deps ConLeche.natDivName (by decide)
+  have laws := fun a b => clauses _ _ (natLitS_mem hnh hs a) (natLitS_mem hnh hs b)
+  simp +decide only [DivModClausesV, ite_false, ite_true] at laws
   intro a b
-  induction b using Nat.strongRecOn generalizing a with
-  | ind b ih =>
-    obtain ⟨hrec, hbase⟩ := divModClausesS_shiftRight
-      (hclauses _ _ (natLitS_mem hnh hs a)
-        (natLitS_mem hnh hs b))
-    by_cases hb0 : b = 0
-    · subst hb0
-      have h1 := natOpS_ble hops hnh hfbl 1 0
-      rw [ite_eq_right (by omega)] at h1
-      rw [hbase h1]
-      exact rfl
-    · have h1 := natOpS_ble hops hnh hfbl 1 b
-      rw [ite_eq_left (by omega)] at h1
-      rw [hrec h1, natOpS_sub hops hnh hfsu b 1,
-        ih (b - 1) (by omega) a,
-        natOpS_div hops hnh hdm hfdi (Nat.shiftRight a (b - 1)) 2]
-      obtain ⟨k, rfl⟩ : ∃ k, b = k + 1 := ⟨b - 1, by omega⟩
-      simp only [Nat.add_sub_cancel]
-      rfl
+  induction b generalizing a with
+  | zero => exact (laws a 0).2 ((natOpS_ble hops hnh ble 1 0).trans rfl)
+  | succ b ih =>
+    have h := (laws a (b + 1)).1
+    rw [← natLitVal_two, ← natLitVal_one, natOpS_ble hops hnh ble,
+      ite_eq_left (by omega : 1 ≤ b + 1)] at h
+    rw [h rfl, natOpS_sub hops hnh sub, Nat.add_sub_cancel, ih, natOpS_div hops hnh hdm op]
+    rfl
+
+local macro "bitwise_numerals " hops:ident hnh:ident hdm:ident hf:ident
+    base:ident step:ident "[" extra:ident* "]" : tactic => `(tactic| (
+  have ⟨hg, pins, clauses⟩ := $hdm _ (by decide) _ $hf
+  have ⟨hs, _, _⟩ := ConLeche.natOpGuard_inv hg
+  have deps := ConLeche.natOpDepsOk_inv pins
+  have ⟨_, ble, _⟩ := deps ConLeche.natBleName (by decide)
+  have ⟨_, add, _⟩ := deps ConLeche.natAddName (by decide)
+  have ⟨_, mul, _⟩ := deps ConLeche.natMulName (by decide)
+  have ⟨_, div, _⟩ := deps ConLeche.natDivName (by decide)
+  have ⟨_, mod, _⟩ := deps ConLeche.natModName (by decide)
+  intro a b
+  induction a using Nat.strongRecOn generalizing b with
+  | ind a ih =>
+    have h := clauses _ _ (natLitS_mem $hnh hs a) (natLitS_mem $hnh hs b)
+    simp +decide only [DivModClausesV, ite_false, ite_true] at h
+    rw [← natLitVal_two, ← natLitVal_one, natOpS_ble $hops $hnh ble] at h
+    by_cases ha : a = 0
+    · subst a
+      rw [h.2 rfl, $base 0 b rfl] <;> rfl
+    · have hp : 1 ≤ a := by omega
+      rw [h.1 (by rw [ite_eq_left hp]), $step a b (Nat.ble_eq_true_of_le hp)]
+      have recEq := ih (a / 2) (Nat.div_lt_self hp (by decide)) (b / 2)
+      simp only [natOpS_div $hops $hnh $hdm div, natOpS_mod $hops $hnh $hdm mod,
+        recEq, natOpS_mul $hops $hnh mul, natOpS_add $hops $hnh add, $[($extra)],*]
+      rfl))
 
 /-- `Nat.land` on numerals. -/
 theorem natOpS_land (hops : NatOps env M) (hnh : NatHeads env M)
@@ -510,42 +242,7 @@ theorem natOpS_land (hops : NatOps env M) (hnh : NatHeads env M)
           (natLitVal M a))
         (natLitVal M b)
       = natLitVal M ((Nat.land a b)) := by
-  obtain ⟨hg, hpins, hclauses⟩ :=
-    hdm ConLeche.natLandName (by decide) ci hf
-  obtain ⟨hs, -, -⟩ := ConLeche.natOpGuard_inv hg
-  have hdeps := ConLeche.natOpDepsOk_inv hpins
-  obtain ⟨_, hfbl, -⟩ := hdeps ConLeche.natBleName (by decide)
-  obtain ⟨_, hfad, -⟩ := hdeps ConLeche.natAddName (by decide)
-  obtain ⟨_, hfmu, -⟩ := hdeps ConLeche.natMulName (by decide)
-  obtain ⟨_, hfdi, -⟩ := hdeps ConLeche.natDivName (by decide)
-  obtain ⟨_, hfmo, -⟩ := hdeps ConLeche.natModName (by decide)
-  intro a b
-  induction a using Nat.strongRecOn generalizing b with
-  | ind a ih =>
-    obtain ⟨hrec, hbase⟩ := divModClausesS_land
-      (hclauses _ _ (natLitS_mem hnh hs a)
-        (natLitS_mem hnh hs b))
-    by_cases ha0 : a = 0
-    · subst ha0
-      have h1 := natOpS_ble hops hnh hfbl 1 0
-      rw [ite_eq_right (by omega)] at h1
-      rw [hbase h1, show Nat.land 0 b = 0 from PinGen.landBaseCert 0 b rfl]
-      exact rfl
-    · have h1 := natOpS_ble hops hnh hfbl 1 a
-      rw [ite_eq_left (by omega)] at h1
-      rw [hrec h1, natOpS_div hops hnh hdm hfdi a 2,
-        natOpS_div hops hnh hdm hfdi b 2,
-        ih (a / 2) (Nat.div_lt_self (by omega) (by omega)) (b / 2),
-        natOpS_mul hops hnh hfmu 2 (Nat.land (a / 2) (b / 2)),
-        natOpS_mod hops hnh hdm hfmo a 2,
-        natOpS_mod hops hnh hdm hfmo b 2,
-        natOpS_mul hops hnh hfmu (a % 2) (b % 2),
-        natOpS_add hops hnh hfad
-          (2 * Nat.land (a / 2) (b / 2)) _,
-        show Nat.land a b = 2 * Nat.land (a / 2) (b / 2) + _ from
-          PinGen.landRecCert a b
-            (Nat.ble_eq_true_of_le (by omega : 1 ≤ a))]
-      exact rfl
+  bitwise_numerals hops hnh hdm hf PinGen.landBaseCert PinGen.landRecCert []
 
 /-- `Nat.lor` on numerals. -/
 theorem natOpS_lor (hops : NatOps env M) (hnh : NatHeads env M)
@@ -558,45 +255,10 @@ theorem natOpS_lor (hops : NatOps env M) (hnh : NatHeads env M)
           (natLitVal M a))
         (natLitVal M b)
       = natLitVal M ((Nat.lor a b)) := by
-  obtain ⟨hg, hpins, hclauses⟩ :=
-    hdm ConLeche.natLorName (by decide) ci hf
-  obtain ⟨hs, -, -⟩ := ConLeche.natOpGuard_inv hg
-  have hdeps := ConLeche.natOpDepsOk_inv hpins
-  obtain ⟨_, hfbl, -⟩ := hdeps ConLeche.natBleName (by decide)
-  obtain ⟨_, hfad, -⟩ := hdeps ConLeche.natAddName (by decide)
-  obtain ⟨_, hfmu, -⟩ := hdeps ConLeche.natMulName (by decide)
-  obtain ⟨_, hfdi, -⟩ := hdeps ConLeche.natDivName (by decide)
-  obtain ⟨_, hfmo, -⟩ := hdeps ConLeche.natModName (by decide)
-  obtain ⟨_, hfsu, -⟩ := hdeps ConLeche.natSubName (by decide)
-  intro a b
-  induction a using Nat.strongRecOn generalizing b with
-  | ind a ih =>
-    obtain ⟨hrec, hbase⟩ := divModClausesS_lor
-      (hclauses _ _ (natLitS_mem hnh hs a)
-        (natLitS_mem hnh hs b))
-    by_cases ha0 : a = 0
-    · subst ha0
-      have h1 := natOpS_ble hops hnh hfbl 1 0
-      rw [ite_eq_right (by omega)] at h1
-      rw [hbase h1, show Nat.lor 0 b = b from PinGen.lorBaseCert 0 b rfl]
-    · have h1 := natOpS_ble hops hnh hfbl 1 a
-      rw [ite_eq_left (by omega)] at h1
-      rw [hrec h1, natOpS_div hops hnh hdm hfdi a 2,
-        natOpS_div hops hnh hdm hfdi b 2,
-        ih (a / 2) (Nat.div_lt_self (by omega) (by omega)) (b / 2),
-        natOpS_mul hops hnh hfmu 2 (Nat.lor (a / 2) (b / 2)),
-        natOpS_mod hops hnh hdm hfmo a 2,
-        natOpS_mod hops hnh hdm hfmo b 2,
-        natOpS_add hops hnh hfad (a % 2) (b % 2),
-        natOpS_mul hops hnh hfmu (a % 2) (b % 2),
-        natOpS_sub hops hnh hfsu (a % 2 + b % 2)
-          (a % 2 * (b % 2)),
-        natOpS_add hops hnh hfad
-          (2 * Nat.lor (a / 2) (b / 2)) _,
-        show Nat.lor a b = 2 * Nat.lor (a / 2) (b / 2) + _ from
-          PinGen.lorRecCert a b
-            (Nat.ble_eq_true_of_le (by omega : 1 ≤ a))]
-      exact rfl
+  have ⟨_, deps, _⟩ := hdm _ (by decide) _ hf
+  have ⟨_, sub, _⟩ := ConLeche.natOpDepsOk_inv deps ConLeche.natSubName (by decide)
+  have hsub := natOpS_sub hops hnh sub
+  bitwise_numerals hops hnh hdm hf PinGen.lorBaseCert PinGen.lorRecCert [hsub]
 
 /-- `Nat.xor` on numerals. -/
 theorem natOpS_xor (hops : NatOps env M) (hnh : NatHeads env M)
@@ -609,41 +271,6 @@ theorem natOpS_xor (hops : NatOps env M) (hnh : NatHeads env M)
           (natLitVal M a))
         (natLitVal M b)
       = natLitVal M ((Nat.xor a b)) := by
-  obtain ⟨hg, hpins, hclauses⟩ :=
-    hdm ConLeche.natXorName (by decide) ci hf
-  obtain ⟨hs, -, -⟩ := ConLeche.natOpGuard_inv hg
-  have hdeps := ConLeche.natOpDepsOk_inv hpins
-  obtain ⟨_, hfbl, -⟩ := hdeps ConLeche.natBleName (by decide)
-  obtain ⟨_, hfad, -⟩ := hdeps ConLeche.natAddName (by decide)
-  obtain ⟨_, hfmu, -⟩ := hdeps ConLeche.natMulName (by decide)
-  obtain ⟨_, hfdi, -⟩ := hdeps ConLeche.natDivName (by decide)
-  obtain ⟨_, hfmo, -⟩ := hdeps ConLeche.natModName (by decide)
-  intro a b
-  induction a using Nat.strongRecOn generalizing b with
-  | ind a ih =>
-    obtain ⟨hrec, hbase⟩ := divModClausesS_xor
-      (hclauses _ _ (natLitS_mem hnh hs a)
-        (natLitS_mem hnh hs b))
-    by_cases ha0 : a = 0
-    · subst ha0
-      have h1 := natOpS_ble hops hnh hfbl 1 0
-      rw [ite_eq_right (by omega)] at h1
-      rw [hbase h1, show Nat.xor 0 b = b from PinGen.xorBaseCert 0 b rfl]
-    · have h1 := natOpS_ble hops hnh hfbl 1 a
-      rw [ite_eq_left (by omega)] at h1
-      rw [hrec h1, natOpS_div hops hnh hdm hfdi a 2,
-        natOpS_div hops hnh hdm hfdi b 2,
-        ih (a / 2) (Nat.div_lt_self (by omega) (by omega)) (b / 2),
-        natOpS_mul hops hnh hfmu 2 (Nat.xor (a / 2) (b / 2)),
-        natOpS_mod hops hnh hdm hfmo a 2,
-        natOpS_mod hops hnh hdm hfmo b 2,
-        natOpS_add hops hnh hfad (a % 2) (b % 2),
-        natOpS_mod hops hnh hdm hfmo (a % 2 + b % 2) 2,
-        natOpS_add hops hnh hfad
-          (2 * Nat.xor (a / 2) (b / 2)) _,
-        show Nat.xor a b = 2 * Nat.xor (a / 2) (b / 2) + _ from
-          PinGen.xorRecCert a b
-            (Nat.ble_eq_true_of_le (by omega : 1 ≤ a))]
-      exact rfl
+  bitwise_numerals hops hnh hdm hf PinGen.xorBaseCert PinGen.xorRecCert []
 
 end ConLeche.Model

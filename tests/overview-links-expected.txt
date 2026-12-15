@@ -87,10 +87,10 @@
     98    checkDeclsWith mode pins maxNatSize ds none
 
 == ConLeche/Model/PureChecker.lean#L31-L34
-    31  /-- **Every stream the checker accepts has a model in every set theory.** -/
-    32  theorem model_exists (V : Type w) [SetTheory V]
-    33      (pins : List NatOpPinSet) (maxNatSize : Nat) (ds : Array Declaration)
-    34      (accepted : (checkDecls .verified pins maxNatSize ds).isOk) :
+    31  theorem model_exists (V : Type w) [SetTheory V]
+    32      (pins : List NatOpPinSet) (maxNatSize : Nat) (ds : Array Declaration)
+    33      (accepted : (checkDecls .verified pins maxNatSize ds).isOk) :
+    34      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) := by
 
 == ConLeche/Model/StreamConsts.lean#L215-L220
    215        c.toConstantVal.levelParams = cv.levelParams ∧
@@ -215,14 +215,14 @@
    223        fs C .private ci)
    224      (hty : ci.type = .const falseName []) : False :=
 
-== ConLeche/Model/Modular/IsModel.lean#L65-L71
-    65  theorem modular_isModel (V : Type w) [SetTheory V]
-    66      (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat)
-    67      (hok : ∀ j ≤ i, LocalOk pins dev j) :
-    68      ∃ model : Nat → Name → List Nat → V,
-    69        (∀ j ≤ i, IsModel V (model j) (· ∈ constantsOf (dev j).decls)) ∧
-    70        ∀ j ≤ i, ∀ n, ((dev j).context.find? n).isSome = true →
-    71          (dev j).src n ≤ i ∧ model j n = model ((dev j).src n) n := by
+== ConLeche/Model/Modular/IsModel.lean#L64-L70
+    64  theorem modular_isModel (V : Type w) [SetTheory V]
+    65      (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat)
+    66      (hok : ∀ j ≤ i, LocalOk pins dev j) :
+    67      ∃ model : Nat → Name → List Nat → V,
+    68        (∀ j ≤ i, IsModel V (model j) (· ∈ constantsOf (dev j).decls)) ∧
+    69        ∀ j ≤ i, ∀ n, ((dev j).context.find? n).isSome = true →
+    70          (dev j).src n ≤ i ∧ model j n = model ((dev j).src n) n := by
 
 == tests/ConLecheTests/Axioms.lean#L126-L130
    126  -/
@@ -268,11 +268,11 @@
     47  /-- **The model along the run.** -/
     48  theorem declsRun_model (hind : IndTier V) {ds : List Declaration} {p q : Nat × FEnv}
 
-== ConLeche/Verify/Cached/MainC.lean#L34-L37
-    34  variable {pins : List NatOpPinSet}
-    35  
-    36  /-- **Acceptance**: what the fold accepts carries the model. -/
-    37  theorem checkDecls_inv {ds : Array Declaration} {env' : Env}
+== ConLeche/Verify/Cached/MainC.lean#L45-L48
+    45  theorem checkDecls_sound {ds : Array Declaration} {env' : Env}
+    46      (h : checkDecls .verified pins maxNatSize ds = .ok env') :
+    47      Nonempty (EnvModel V env') :=
+    48    (checkDecls_inv h).nonempty
 
 == tests/layering.sh#L1-L3
      1  #!/usr/bin/env bash
@@ -430,36 +430,36 @@
    104    /-- every recorded block's lfp clause and records -/
    105    lfp_ok : ∀ D ∈ lfpBlocks, LfpOk env M D
 
-== ConLeche/Model/Claims.lean#L34-L62
-    34  /-- Head normalisation, conditional on the point. -/
-    35  @[expose] def WhnfCoreClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
-    36    ∀ {d : Nat} {e e' : Expr}, whnfCore .verified false env d e = .ok e' → Frame d e →
-    37      ∀ σ : Nat → V, FvarsOk M φ σ e → WellDenoted M φ σ ρ₀ e → eval M φ σ ρ₀ e ≠ pt →
-    38        WellDenoted M φ σ ρ₀ e' ∧ eval M φ σ ρ₀ e = eval M φ σ ρ₀ e'
-    39  
-    40  /-- The reduction loop, conditional on the point. -/
-    41  @[expose] def WhnfClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
-    42    ∀ {d : Nat} {e e' : Expr}, whnf .verified false env d e = .ok e' → Frame d e →
-    43      ∀ σ : Nat → V, FvarsOk M φ σ e → WellDenoted M φ σ ρ₀ e → eval M φ σ ρ₀ e ≠ pt →
-    44        WellDenoted M φ σ ρ₀ e' ∧ eval M φ σ ρ₀ e = eval M φ σ ρ₀ e'
-    45  
-    46  /-- Definitional equality, conditional on the point. -/
-    47  @[expose] def DefEqClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
-    48    ∀ {d : Nat} {a b : Expr}, ConLeche.isDefEqCore .verified false env d a b = .ok true →
-    49      Rules.DefEqSem M φ d a b
-    50  
-    51  /-- Inference, establishment: the subject's grading is a conclusion. -/
-    52  @[expose] def InferClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
-    53    ∀ {d : Nat} {e t : Expr}, inferTypeCore .verified false env d e = .ok t → Frame d e →
-    54      ∀ σ : Nat → V, FvarsOk M φ σ e →
-    55        WellDenoted M φ σ ρ₀ e ∧ WellDenotedTy M φ σ ρ₀ t ∧ eval M φ σ ρ₀ e ∈ˢ eval M φ σ ρ₀ t
-    56  
-    57  /-- **The io inference family, premise form**: the io lane consumes the subject's grading
-    58  instead of establishing it. -/
-    59  @[expose] def InferClaimIO (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
-    60    ∀ {d : Nat} {e t : Expr}, inferTypeIO .verified false env d e = .ok t → Frame d e →
-    61      ∀ σ : Nat → V, FvarsOk M φ σ e → WellDenoted M φ σ ρ₀ e →
-    62        IORel M φ σ ρ₀ t (eval M φ σ ρ₀ e)
+== ConLeche/Model/Claims.lean#L33-L61
+    33  /-- Head normalisation, conditional on the point. -/
+    34  @[expose] def WhnfCoreClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+    35    ∀ {d : Nat} {e e' : Expr}, whnfCore .verified false env d e = .ok e' → Frame d e →
+    36      ∀ σ : Nat → V, FvarsOk M φ σ e → WellDenoted M φ σ ρ₀ e → eval M φ σ ρ₀ e ≠ pt →
+    37        WellDenoted M φ σ ρ₀ e' ∧ eval M φ σ ρ₀ e = eval M φ σ ρ₀ e'
+    38  
+    39  /-- The reduction loop, conditional on the point. -/
+    40  @[expose] def WhnfClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+    41    ∀ {d : Nat} {e e' : Expr}, whnf .verified false env d e = .ok e' → Frame d e →
+    42      ∀ σ : Nat → V, FvarsOk M φ σ e → WellDenoted M φ σ ρ₀ e → eval M φ σ ρ₀ e ≠ pt →
+    43        WellDenoted M φ σ ρ₀ e' ∧ eval M φ σ ρ₀ e = eval M φ σ ρ₀ e'
+    44  
+    45  /-- Definitional equality, conditional on the point. -/
+    46  @[expose] def DefEqClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+    47    ∀ {d : Nat} {a b : Expr}, ConLeche.isDefEqCore .verified false env d a b = .ok true →
+    48      Rules.DefEqSem M φ d a b
+    49  
+    50  /-- Inference, establishment: the subject's grading is a conclusion. -/
+    51  @[expose] def InferClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+    52    ∀ {d : Nat} {e t : Expr}, inferTypeCore .verified false env d e = .ok t → Frame d e →
+    53      ∀ σ : Nat → V, FvarsOk M φ σ e →
+    54        WellDenoted M φ σ ρ₀ e ∧ WellDenotedTy M φ σ ρ₀ t ∧ eval M φ σ ρ₀ e ∈ˢ eval M φ σ ρ₀ t
+    55  
+    56  /-- **The io inference family, premise form**: the io lane consumes the subject's grading
+    57  instead of establishing it. -/
+    58  @[expose] def InferClaimIO (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+    59    ∀ {d : Nat} {e t : Expr}, inferTypeIO .verified false env d e = .ok t → Frame d e →
+    60      ∀ σ : Nat → V, FvarsOk M φ σ e → WellDenoted M φ σ ρ₀ e →
+    61        IORel M φ σ ρ₀ t (eval M φ σ ρ₀ e)
 
 == ConLeche/Model/Rules/IORel.lean#L53-L79
     53  
@@ -530,9 +530,9 @@
     36            InferBridge env (inferTypeCore .verified eager env) ∧
     37              InferIOBridge env (inferTypeIO .verified eager env) := by
 
-== ConLeche/Model/Rules/Sound.lean#L44-L45
-    44  theorem red_sound (m : EnvModel V env) (hin : RulesInputs m φ) :
-    45      ∀ {d : Nat} {e e' : Expr}, Red env d e e' → RedSem m.M φ d e e'
+== ConLeche/Model/Rules/Sound.lean#L51-L52
+    51  theorem red_sound (m : EnvModel V env) (hin : RulesInputs m φ) :
+    52      ∀ {d : Nat} {e e' : Expr}, Red env d e e' → RedSem m.M φ d e e'
 
 == ConLeche/Model/Rules/Recompose.lean#L29-L33
     29  /-- **The soundness at one environment — the five claims**, recomposed from the bridge and the
@@ -588,46 +588,41 @@
 == ConLeche/SetModel/Access.lean#L224
    224  theorem closed_of_acc (hw : w ≠ 0) (hA : A ∈ˢ (tg w : V)) (hmaps : MapsTuple w k Is Φ)
 
-== ConLeche/SetModel/GraphRec.lean#L49-L87
-    49  inductive Eval : ι → V → Prop
-    50    | step {u : ι} {d : R} {f : K.Pos d → V} :
-    51      U u → K.Dec u d → (∀ p, Eval (K.child d p) (f p)) → Eval u (K.st d f)
-    52  
-    53  theorem Eval.mem (s : K.Sound) {u : ι} {v : V} (h : K.Eval u v) : v ∈ˢ K.B u := by
-    54    induction h with
-    55    | step hu hd _ ih => exact s.hst _ hu _ hd _ ih
-    56  
-    57  theorem Eval.unique (s : K.Sound) {u : ι} {v w : V} (h : K.Eval u v) (h' : K.Eval u w) : v = w := by
-    58    induction h generalizing w with
-    59    | @step u d f hu hd hf ih =>
-    60      cases h' with
-    61      | @step _ e g _ he hg =>
-    62        rcases s.huniq u hu d e hd he with rfl | hs
-    63        · exact congrArg (K.st d) (funext fun p => ih p (hg p))
-    64        · exact hs _ _ (Eval.mem K s (.step hu hd hf)) (Eval.mem K s (.step hu he hg))
-    65  
-    66  noncomputable def recAt (u : ι) : V :=
-    67    open Classical in
-    68    if h : ∃ v, K.Eval u v then h.choose else pt
-    69  
-    70  theorem eval_recAt (s : K.Sound) : ∀ u, U u → K.Eval u (K.recAt u) := by
-    71    refine s.ind (fun u => K.Eval u (K.recAt u)) ?_
-    72    intro u hu ⟨d, hd, ih⟩
-    73    have h : ∃ v, K.Eval u v :=
-    74      ⟨_, .step (f := fun p => K.recAt (K.child d p)) hu hd fun p => ih p (s.closed u hu d hd p)⟩
-    75    rw [recAt, dite_eq_left h]
-    76    exact h.choose_spec
-    77  
-    78  theorem rec_mem_B (s : K.Sound) {u : ι} (hu : U u) : K.recAt u ∈ˢ K.B u :=
-    79    Eval.mem K s (K.eval_recAt s u hu)
-    80  
-    81  noncomputable def foldStep (d : R) : V :=
-    82    K.st d fun p => K.recAt (K.child d p)
-    83  
-    84  theorem rec_eq (s : K.Sound) {u : ι} {d : R} (hu : U u) (hd : K.Dec u d) :
-    85      K.recAt u = K.foldStep d :=
-    86    Eval.unique K s (K.eval_recAt s u hu)
-    87      (.step hu hd fun p => K.eval_recAt s _ (s.closed u hu d hd p))
+== ConLeche/Model/Inductives/GenFam.lean#L147-L180
+   147    refine hind (G.Result xs) ?_
+   148    intro c hc i hi j fs hf ih
+   149    have hty := hF c hc i hi _ (TgtCls.inj_mem G.ok hc hi hf)
+   150    refine ⟨?_, ?_, mem, hty⟩
+   151    · classical
+   152      let f := fun (q : GenIh V) (bs : List V) =>
+   153        if h : q ∈ G.ihd xs c j fs ∧ FitsS q.tele bs then
+   154          (ih q h.1 bs h.2 ((hcall c hc j hf.1 i fs hi hf q h.1).2 bs h.2)).ex.choose
+   155        else pt
+   156      refine ⟨_, .ctor (f := f) hc hi hf rfl fun q hq bs hbs => ?_⟩
+   157      dsimp only [f]
+   158      rw [dite_eq_left (And.intro hq hbs)]
+   159      exact Exists.choose_spec _
+   160    intro v w hv hw
+   161    by_cases hℓ : G.ℓ = 0
+   162    · rw [hℓ, univ_zero] at hty
+   163      exact (eq_pt_of_mem_univZero hty (mem hv)).trans (eq_pt_of_mem_univZero hty (mem hw)).symm
+   164    have inj : ∀ j' fs', G.C.fit xs c i j' fs' → G.C.injX c j fs = G.C.injX c j' fs' →
+   165        j = j' ∧ fs = fs' := by
+   166      intro j' fs' hf' he
+   167      by_cases h : (G.C.D c).w (G.C.ψ c) = 0
+   168      · exact hlic hℓ c hc h i hi j fs j' fs' hf hf'
+   169      exact (G.ok.cl c hc).mkInj _ h _ (G.ok.lt_N hc) j fs j' fs' hf.1 hf'.1
+   170        hf.2.1.length_eq hf'.2.1.length_eq he
+   171    cases hv with
+   172    | ctor _ _ hf₁ e₁ h₁ =>
+   173      cases hw with
+   174      | ctor _ _ hf₂ e₂ h₂ =>
+   175        obtain ⟨rfl, rfl⟩ := inj _ _ hf₁ e₁
+   176        obtain ⟨rfl, rfl⟩ := inj _ _ hf₂ e₂
+   177        congr 2
+   178        refine List.map_congr_left fun q hq => lamTele_congr _ fun bs hbs => ?_
+   179        exact (ih q hq bs hbs ((hcall c hc _ hf.1 i fs hi hf q hq).2 bs hbs)).unique
+   180          (h₁ q hq bs hbs) (h₂ q hq bs hbs)
 
 == ConLeche/Model/Inductives/BlockStep.lean#L326-L334
    326  theorem blockInstall (hgen : GenOpen V) :
@@ -1172,10 +1167,10 @@
     28  def enableAbortOnNonlinear : IO Unit := do
 
 == ConLeche/Model/PureChecker.lean#L31-L34
-    31  /-- **Every stream the checker accepts has a model in every set theory.** -/
-    32  theorem model_exists (V : Type w) [SetTheory V]
-    33      (pins : List NatOpPinSet) (maxNatSize : Nat) (ds : Array Declaration)
-    34      (accepted : (checkDecls .verified pins maxNatSize ds).isOk) :
+    31  theorem model_exists (V : Type w) [SetTheory V]
+    32      (pins : List NatOpPinSet) (maxNatSize : Nat) (ds : Array Declaration)
+    33      (accepted : (checkDecls .verified pins maxNatSize ds).isOk) :
+    34      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) := by
 
 == ConLeche/SetTheory/Core.lean#L95-L133
     95  /-- A model of set theory of exactly the strength the checker needs:

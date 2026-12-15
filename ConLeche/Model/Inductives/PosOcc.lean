@@ -25,8 +25,7 @@ the reading is `evalF M φ e` (`NestPosAcc.lean`), a function of the level-index
   `noBVar_not_mentNH` and `mentNH_body`): the domain reads only levels the Π's output mentions,
   the body's output's mentions are the Π's plus the bound level;
 * `eval_abstract1'`: closing a binder without the annotation-consistency premise (`eval` does not
-  read annotations, `eval_erasedEq`);
-* the output's leaf bookkeeping (`OutMent`), syntactic, copied from `NestPosAcc.lean`.
+  read annotations, `eval_erasedEq`).
 -/
 
 namespace ConLeche.Model
@@ -83,28 +82,7 @@ theorem eval_congr_ment {M : Name → List Nat → V} {φ : Name → Nat} {σ σ
 theorem nestOcc_of_ment {names : List Name} {lo hi l : Nat} (hlo : lo ≤ l) (hhi : l < hi) :
     ∀ e : Expr, e.nestOcc [] l (l + 1) = true → e.nestOcc names lo hi = true := by
   intro e
-  induction e with
-  | bvar | sort | lit => intro h; simp [Expr.nestOcc] at h
-  | const => intro h; simp [Expr.nestOcc] at h
-  | fvar i ty =>
-    intro h
-    simp only [Expr.nestOcc, decide_eq_true_eq] at h ⊢
-    omega
-  | app f a ihf iha =>
-    intro h; simp only [Expr.nestOcc, Bool.or_eq_true] at h ⊢
-    exact h.imp ihf iha
-  | lam t b iht ihb =>
-    intro h; simp only [Expr.nestOcc, Bool.or_eq_true] at h ⊢
-    exact h.imp iht ihb
-  | forallE t b iht ihb =>
-    intro h; simp only [Expr.nestOcc, Bool.or_eq_true] at h ⊢
-    exact h.imp iht ihb
-  | letE t v b iht ihv ihb =>
-    intro h; simp only [Expr.nestOcc, Bool.or_eq_true] at h ⊢
-    exact h.imp (fun h => h.imp iht ihv) ihb
-  | proj s i e ih =>
-    intro h; simp only [Expr.nestOcc] at h ⊢
-    exact ih h
+  induction e <;> simp [Expr.nestOcc] <;> grind
 
 /-- **A term with no occurrence in `[lo, hi)` reads no level there.** -/
 theorem invOnF_of_nestOcc {M : Name → List Nat → V} {φ : Name → Nat} {names : List Name}
@@ -283,40 +261,14 @@ theorem nestOcc_nil_of_leaves' {q : Nat} :
     ∀ (e : Expr), (∀ z ∈ e.fvarLeaves, z.1 ≠ q) → e.nestOcc [] q (q + 1) = false := by
   intro e
   induction e with
-  | bvar _ => intro _; rfl
-  | sort _ => intro _; rfl
-  | lit _ => intro _; rfl
-  | const n _ => intro _; simp [Expr.nestOcc]
   | fvar i ty _ =>
     intro h
     have := h (i, ty) (by simp [Expr.fvarLeaves])
     simp only [Expr.nestOcc, decide_eq_false_iff_not]
     omega
-  | app f a ihf iha =>
-    intro h
-    simp only [Expr.nestOcc, Bool.or_eq_false_iff]
-    exact ⟨ihf fun z hz => h z (by simp [Expr.fvarLeaves, hz]),
-      iha fun z hz => h z (by simp [Expr.fvarLeaves, hz])⟩
-  | lam ty b iht ihb =>
-    intro h
-    simp only [Expr.nestOcc, Bool.or_eq_false_iff]
-    exact ⟨iht fun z hz => h z (by simp [Expr.fvarLeaves, hz]),
-      ihb fun z hz => h z (by simp [Expr.fvarLeaves, hz])⟩
-  | forallE ty b iht ihb =>
-    intro h
-    simp only [Expr.nestOcc, Bool.or_eq_false_iff]
-    exact ⟨iht fun z hz => h z (by simp [Expr.fvarLeaves, hz]),
-      ihb fun z hz => h z (by simp [Expr.fvarLeaves, hz])⟩
-  | letE t v b iht ihv ihb =>
-    intro h
-    simp only [Expr.nestOcc, Bool.or_eq_false_iff]
-    exact ⟨⟨iht fun z hz => h z (by simp [Expr.fvarLeaves, hz]),
-      ihv fun z hz => h z (by simp [Expr.fvarLeaves, hz])⟩,
-      ihb fun z hz => h z (by simp [Expr.fvarLeaves, hz])⟩
-  | proj _ _ e ihe =>
-    intro h
-    simp only [Expr.nestOcc]
-    exact ihe fun z hz => h z (by simp [Expr.fvarLeaves, hz])
+  | _ =>
+    simp only [Expr.nestOcc, Bool.or_eq_false_iff, Expr.fvarLeaves, List.forall_mem_append,
+      List.contains_nil] <;> grind
 
 /-- An occurrence in `[q, q + 1)` is a leaf at `q`. -/
 theorem leaf_of_nestOcc' {q : Nat} {e : Expr} (h : e.nestOcc [] q (q + 1) = true) :
@@ -324,36 +276,5 @@ theorem leaf_of_nestOcc' {q : Nat} {e : Expr} (h : e.nestOcc [] q (q + 1) = true
   refine Classical.byContradiction fun hn => ?_
   rw [nestOcc_nil_of_leaves' e fun z hz hq => hn ⟨z, hz, hq⟩] at h
   exact Bool.false_ne_true h
-
-/-- **The output mentions only the input's leaves** (below the depth). -/
-@[expose] def OutMent (dep : Nat) (e nf : Expr) : Prop :=
-  ∀ q, q < dep → nf.nestOcc [] q (q + 1) = true → ∃ l ∈ e.fvarLeaves, l.1 = q
-
-theorem outMentS_self (dep : Nat) (e : Expr) : OutMent dep e e :=
-  fun _ _ h => leaf_of_nestOcc' h
-
-theorem OutMent.trans {dep : Nat} {e w nf : Expr} (h : OutMent dep w nf)
-    (hsub : LeavesSub w e) : OutMent dep e nf := by
-  intro q hq ho
-  obtain ⟨l, hl, rfl⟩ := h q hq ho
-  exact ⟨l, hsub l hl, rfl⟩
-
-/-- **A Π's output mentions only its input's leaves**, from its body's one level down. -/
-theorem OutMent.forallE {dep : Nat} {a b nb : Expr}
-    (hb : OutMent (dep + 1) (b.instantiate1 (.fvar dep a)) nb) :
-    OutMent dep (.forallE a b) (.forallE a (nb.abstract1 dep)) := by
-  intro q hq ho
-  simp only [ConLeche.Expr.nestOcc, Bool.or_eq_true] at ho
-  rcases ho with ho | ho
-  · obtain ⟨l, hl, rfl⟩ := leaf_of_nestOcc' ho
-    exact ⟨l, by simp [Expr.fvarLeaves, hl], rfl⟩
-  · rw [nestOcc_abstract1 (by omega) nb 0] at ho
-    obtain ⟨l, hl, hlq⟩ := hb q (by omega) ho
-    rcases ConLeche.Expr.fvarLeaves_instantiate1 b 0 hl with hl' | hl'
-    · exact ⟨l, by simp [Expr.fvarLeaves, hl'], hlq⟩
-    · simp only [Expr.fvarLeaves, List.mem_cons] at hl'
-      rcases hl' with rfl | hl'
-      · simp at hlq; omega
-      · exact ⟨l, by simp [Expr.fvarLeaves, hl'], hlq⟩
 
 end ConLeche.Model

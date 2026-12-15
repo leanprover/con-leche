@@ -339,7 +339,7 @@ structure GenSplitHyps {env : Env} (m : EnvModel V env) (g : ClassGen) (rd : Cla
   lic : ∀ xs : List V, FitsS (openTele m.M ψ ρ₀ σ₀ 0 g.pre) xs →
     G.ℓ ≠ 0 → ∀ c, c < K → (C.D c).w (C.ψ c) = 0 → ∀ i, i ∈ˢ C.Is xs c →
       ∀ j fs j' fs', C.fit xs c i j fs → C.fit xs c i j' fs' → j = j' ∧ fs = fs'
-  ind : ∀ xs : List V, FitsS (openTele m.M ψ ρ₀ σ₀ 0 g.pre) xs → C.ClassInd K (G.call xs) xs
+  ind : ∀ xs : List V, FitsS (openTele m.M ψ ρ₀ σ₀ 0 g.pre) xs → C.ClassInd K (G.ihd xs) xs
 
 section Rows
 
@@ -419,13 +419,6 @@ theorem genFam_hcall (H : GenSplitHyps m g rd K tys ψ C (genFamOf m.M g rd K ty
   obtain ⟨hI, hX⟩ := TgtCls.split_of_former hC ht hl hids hmaj
   exact ⟨ht, hI, hX⟩
 
-/-- **`Good` at every fitting prefix**, from the rows. -/
-theorem genFam_good (H : GenSplitHyps m g rd K tys ψ C (genFamOf m.M g rd K tys ψ C hC))
-    {xs : List V} (hxs : FitsS (openTele m.M ψ ρ₀ σ₀ 0 g.pre) xs) :
-    ((genFamOf m.M g rd K tys ψ C hC).kit xs).Sound :=
-  GenFam.good_of (genFam_hmot H hxs) (genFam_hcall H hxs) (H.minor xs hxs) (H.lic xs hxs)
-    (H.ind xs hxs)
-
 /-- **THE RECURSOR SIDE'S READING of the generated family** (`GenFam.Split`, the old
 `GenClsSplit`): at a fitting recursor spine, the stored type's telescope splits into the
 prefix, the class's index binders and the major domain; the prefix is `Good`, the graded major
@@ -464,7 +457,10 @@ theorem genFamOf_split (H : GenSplitHyps m g rd K tys ψ C (genFamOf m.M g rd K 
   obtain ⟨hl, hids, heq⟩ := genCls_live (H.read c hc) hxl (H.guard c _) hisl hty' hsp'
   simp only [genCi] at heq
   rw [heq] at hx
-  exact ⟨genFam_good H hxs, hl, hids, hx⟩
+  have ⟨hi, hm⟩ := TgtCls.split_of_former hC hc hl hids hx
+  exact ⟨GenFam.good_of (G := genFamOf m.M g rd K tys ψ C hC)
+    (genFam_hmot H hxs) (genFam_hcall H hxs) (H.minor _ hxs) (H.lic _ hxs)
+    (H.ind _ hxs) c hc _ hi x hm, hl, hids, hx⟩
 
 end Rows
 

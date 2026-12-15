@@ -212,36 +212,23 @@ private theorem gk_erase_mkPisOf : ∀ (bs : List Expr) (b : Expr),
     show Expr.eraseFVarTys (.forallE ty (Expr.mkPisOf bs b)) = _
     rw [List.map_cons, Expr.mkPisOf, ← gk_erase_mkPisOf bs b]; rfl
 
-private theorem gk_stripPis_eq_mkPisOf : ∀ {n : Nat} {e r : Expr} {bs : List Expr},
-    e.stripPis n = some (bs, r) → e = Expr.mkPisOf bs r
-  | 0, e, r, bs, h => by
+theorem gk_stripPis_eq_mkPisOf {n : Nat} {e r : Expr} {bs : List Expr}
+    (h : e.stripPis n = some (bs, r)) : e = Expr.mkPisOf bs r ∧ bs.length = n := by
+  induction n generalizing e bs with
+  | zero =>
     simp only [Expr.stripPis, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h; rfl
-  | n + 1, e, r, bs, h => by
+    obtain ⟨rfl, rfl⟩ := h
+    exact ⟨rfl, rfl⟩
+  | succ n ih =>
     cases e with
     | forallE ty b =>
       simp only [Expr.stripPis] at h
-      obtain ⟨⟨bs', r'⟩, h1, h2⟩ := Option.map_eq_some_iff.mp h
+      have ⟨⟨bs', r'⟩, h1, h2⟩ := Option.map_eq_some_iff.mp h
       simp only [Prod.mk.injEq] at h2
       obtain ⟨rfl, rfl⟩ := h2
-      rw [gk_stripPis_eq_mkPisOf h1]; rfl
+      have ⟨eq, len⟩ := ih h1
+      rw [eq, List.length_cons, len]; exact ⟨rfl, rfl⟩
     | _ => simp [Expr.stripPis] at h
-
-private theorem gk_erase_getAppFn :
-    ∀ (x : Expr), x.eraseFVarTys.getAppFn = x.getAppFn.eraseFVarTys := by
-  intro x
-  induction x with
-  | app f a ihf _ => exact ihf
-  | _ => rfl
-
-private theorem gk_erase_getAppArgs :
-    ∀ (x : Expr), x.eraseFVarTys.getAppArgs = x.getAppArgs.map Expr.eraseFVarTys := by
-  intro x
-  induction x with
-  | app f a ihf _ =>
-    show (Expr.app f.eraseFVarTys a.eraseFVarTys).getAppArgs = _
-    simp only [Expr.getAppArgs, ihf, List.map_append, List.map_cons, List.map_nil]
-  | _ => rfl
 
 private theorem gk_erase_erase : ∀ (x : Expr), x.eraseFVarTys.eraseFVarTys = x.eraseFVarTys := by
   intro x
@@ -251,7 +238,7 @@ private theorem gk_erase_eq_const {x : Expr} {I : Name} {us : List Level}
     (h : x.eraseFVarTys = .const I us) : x = .const I us := by
   cases x <;> simp_all [Expr.eraseFVarTys, Expr.replaceFVars]
 
-private theorem gk_erasedEqs_iff : ∀ {as bs : List Expr},
+theorem gk_erasedEqs_iff : ∀ {as bs : List Expr},
     ErasedEqs as bs ↔ as.map Expr.eraseFVarTys = bs.map Expr.eraseFVarTys
   | [], [] => by simp [ErasedEqs]
   | [], _ :: _ => by simp [ErasedEqs]
@@ -418,14 +405,14 @@ theorem k53_rename {ops : CheckerOps CheckM} {env : Env} {p : BlockShape}
     (Expr.eraseFVarTys_eq_iff.mpr hleafR).symm
   have hRfn : leafR.getAppFn = .const I us := by
     apply gk_erase_eq_const
-    rw [← gk_erase_getAppFn, hEleafR, hσleaf, gk_erase_mkAppN, Expr.getAppFn_mkAppN]; rfl
+    rw [← Expr.eraseFVarTys_getAppFn, hEleafR, hσleaf, gk_erase_mkAppN, Expr.getAppFn_mkAppN]; rfl
   have hRargs : leafR.getAppArgs.map Expr.eraseFVarTys
       = (leaf.getAppArgs.map (Expr.substFvars a bR s)).map Expr.eraseFVarTys := by
-    rw [← gk_erase_getAppArgs, hEleafR, hσleaf, gk_erase_mkAppN, Expr.getAppArgs_mkAppN]; rfl
+    rw [← Expr.eraseFVarTys_getAppArgs, hEleafR, hσleaf, gk_erase_mkAppN, Expr.getAppArgs_mkAppN]; rfl
   refine ⟨ws, teleR, leafR, I, us, us', leafW.getAppArgs.take Mt.nPc, fR, hws,
     by rw [hwsD]; exact hstR, hRfn, hI,
     by rw [hwR, Option.getD_some]; exact hfR, ?_, hment, hcm, fun x hx => ?_⟩
-  · rw [← Expr.eraseFVarTys_eq_iff.mpr hfRe, gk_stripPis_eq_mkPisOf hstrip]
+  · rw [← Expr.eraseFVarTys_eq_iff.mpr hfRe, (gk_stripPis_eq_mkPisOf hstrip).1]
     have hleafW : leafW = Expr.mkAppN (.const I us')
         (leafW.getAppArgs.take Mt.nPc ++ leafW.getAppArgs.drop Mt.nPc) := by
       rw [List.take_append_drop, ← hW, Expr.mkAppN_getApp]

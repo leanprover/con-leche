@@ -2,36 +2,19 @@ module
 
 public import ConLeche.Model.Inductives.GenRecRules
 public import ConLeche.Model.Inductives.GenRecPins
-public import ConLeche.Model.Inductives.GenRuleFree
+public import ConLeche.Model.Inductives.GenRuleSyn
 public import ConLeche.Verify.Subst
 import ConLeche.Model.Inductives.PosOcc
-import ConLeche.Verify.Inductives.TargetAuxFire
-import ConLeche.Verify.IndFrame
 
 public section
 
 /-!
 # The generated rules' decoding rows (task NOTERM, wave B, L5 Gen bulk, sub-lane F9)
 
-The rows `GenRecRules.lean` and `GenRecPins.lean` name, discharged from the run:
-
 * `RNF env e` — the constants of `e` resolve, the free variables' annotations forgotten
-  (`(eraseFVars e).constsResolve env`); it depends only on the erasure, is implied by
+  (`(stripTys e).constsResolve env`); it depends only on the erasure, is implied by
   `constsResolve`, passes to the pieces of a closed telescope and of a spine, and makes `eval`
   read alike in two models agreeing on `env` (`eval_congr_M_rnf`: `eval` reads no annotation);
-* `genRuleIhdS_of` — `GenRuleIhd`: the `ih` pieces of a generated rule are the minor premise's
-  (`classGenRule_spec`, `minorTy_spec'`) opened at another depth (`targetPiDomsWith_erase`,
-  `ihParts_erase`), and the minor premise is a binder of the stored type, which resolves in the
-  constructors' environment (`classConstOk`);
-* `genPinLps_of` — `GenPinLps` at an outside class (`GenRecRun.nestedRead`);
-* `genRulePins_of'` — the pins' grading with the two pin rows asked only at outside classes;
-* `genIhdS_congr`, `genIhdRNF_of`, `genRun_ihdRNF`, `genRuleIhdS_of` — `GenRuleIhd` at a run,
-  under the model-free `GenCtorNames` (a class's constructors carry distinct names).
-
-Not here: `GenPinDs` (the class parameters graded at every fitting prefix — by the stored
-type's inference at the major's depth, the claims, and annotation-invariance of `WellDenoted`;
-no index fit is available) and `GenRuleDec` (the fired constructor's decoding at the
-recursor's index tuple, proved in `GenRuleRowsRun.lean`).
 -/
 
 namespace ConLeche.Model
@@ -47,21 +30,23 @@ variable {V : Type w} [SetTheory V]
 
 /-! ## 1. Constants resolving, annotations forgotten -/
 
-/-- **The constants of `e` resolve in `env`, the free variables' annotations forgotten.** -/
-@[expose] def RNF (env : Env) (e : Expr) : Prop := (eraseFVars e).constsResolve env = true
+/-- The free variables with their annotations forgotten (indices kept). -/
+@[expose] def stripTys (e : Expr) : Expr := e.replaceFVars fun i => some (.fvar i (.sort .zero))
 
-theorem RNF.of_erase {env : Env} {a b : Expr} (h : eraseFVars a = eraseFVars b) :
-    RNF env a ↔ RNF env b := by
-  unfold RNF; rw [h]
+theorem erased_stripTys (e : Expr) : Expr.ErasedEq e (stripTys e) := by
+  induction e <;> simp_all [stripTys, Expr.replaceFVars, Expr.ErasedEq]
+
+/-- **The constants of `e` resolve in `env`, the free variables' annotations forgotten.** -/
+@[expose] def RNF (env : Env) (e : Expr) : Prop := (stripTys e).constsResolve env = true
 
 theorem RNF.fvar {env : Env} (i : Nat) (T : Expr) : RNF env (.fvar i T) := by
-  simp [RNF, F0, Expr.constsResolve]
+  rfl
 
 theorem RNF.resolve {env : Env} (e : Expr) :
     e.constsResolve env = true ↔ RNF env e ∧
       ∀ l ∈ e.fvarLeaves, l.2.constsResolve env = true := by
   induction e <;>
-    simp only [RNF, eraseFVars, Expr.replaceFVars, Option.getD_some, F0, Expr.constsResolve, Expr.fvarLeaves,
+    simp only [RNF, stripTys, Expr.replaceFVars, Option.getD_some, Expr.constsResolve, Expr.fvarLeaves,
       Bool.and_eq_true, List.forall_mem_append, List.forall_mem_cons, List.not_mem_nil,
       false_implies, implies_true, and_true, true_and] at * <;>
     grind only
@@ -71,8 +56,8 @@ theorem RNF.of_constsResolve {env : Env} {e : Expr} (h : e.constsResolve env = t
 
 theorem RNF.abstract1 {env : Env} (i : Nat) (e : Expr) (k : Nat) :
     RNF env (e.abstract1 i k) ↔ RNF env e := by
-  unfold RNF eraseFVars
-  induction e generalizing k <;> simp_all [Expr.abstract1, Expr.replaceFVars, Expr.constsResolve, F0]
+  unfold RNF stripTys
+  induction e generalizing k <;> simp_all [Expr.abstract1, Expr.replaceFVars, Expr.constsResolve]
   split <;> rfl
 
 /-- A closed telescope's pieces carry its constants. -/
@@ -83,7 +68,7 @@ theorem RNF.closeTelescope {env : Env} (nds : List Expr) (i : Nat) (b : Expr) :
   | cons d nds ih =>
     have hpi : ∀ t b, RNF env (.forallE t b) ↔ RNF env t ∧ RNF env b := by
       intro t b
-      simp only [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true]
+      simp only [RNF, stripTys, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true]
     rw [ConLeche.closeTelescope, hpi, RNF.abstract1, ih, List.forall_mem_cons, and_assoc]
 
 theorem RNF.mkAppN {env : Env} :
@@ -94,20 +79,13 @@ theorem RNF.mkAppN {env : Env} :
     show RNF env (Expr.mkAppN (.app f a) as) ↔ _
     rw [ih]
     have happ : RNF env (.app f a) ↔ RNF env f ∧ RNF env a := by
-      simp only [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true]
+      simp only [RNF, stripTys, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true]
     rw [happ]
     simp only [List.mem_cons, forall_eq_or_imp, and_assoc]
 
 theorem RNF.erased {env : Env} {e : Expr} (h : RNF env e) :
-    ∃ t, Expr.ErasedEq e t ∧ t.constsResolve env = true := by
-  refine ⟨e.replaceFVars (fun i => some (.fvar i (.sort .zero))), ?_, ?_⟩
-  · clear h
-    induction e <;> simp_all [Expr.replaceFVars, Expr.ErasedEq]
-  · have he : (e.replaceFVars (fun i => some (.fvar i (.sort .zero)))).constsResolve env =
-        (eraseFVars e).constsResolve env := by
-      clear h
-      induction e <;> simp_all [eraseFVars, F0, Expr.replaceFVars, Expr.constsResolve]
-    exact he.trans h
+    ∃ t, Expr.ErasedEq e t ∧ t.constsResolve env = true :=
+  ⟨stripTys e, erased_stripTys e, h⟩
 
 /-- **`eval` reads no annotation**: a term whose constants resolve, annotations forgotten, reads
 alike in two models agreeing on the environment. -/
@@ -130,60 +108,15 @@ theorem openTele_congr_M_rnf {env : Env} {M M' : Name → List Nat → V} {φ : 
     congr 1; funext x
     exact openTele_congr_M_rnf hM ρ bs _ _ fun b' hb' => h b' (List.mem_cons_of_mem _ hb')
 
-/-! ## 2. The pins -/
-
-section Pins
-
-variable {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestState}
-  {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
-
-omit [SetTheory V] in
-/-- **`GenPinLps` at an outside class**: the pins read off the stored type name only the
-recursor's level parameters (`GenRecRun.nestedRead`). -/
-theorem genPinLps_of
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
-    {c : Nat} {t : ConstantVal × TargetMajor × List Expr} (ht : out[c]? = some t)
-    (hm : t.2.1.member = none) : GenPinLps t.1 (pp.rulePrefixAt c) t.2.1 := by
-  obtain ⟨-, -, hpins, -⟩ := R.nestedRead ht hm
-  intro d hd
-  exact (hpins _ (List.mem_map_of_mem hd)).2.1
-
-/-- **The pins' grading at a new rule, the pin rows asked at outside classes only** (at a
-member class no rule fires `.nested`). -/
-theorem genRulePins_of' {M' : Name → List Nat → V}
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
-    (hg : ClassGenScoped R.g) (φ : Name → Nat) {n : Name} {cv : ConstantVal} {mI rP : Nat}
-    {isK : Bool} {rules : List RecRule} (hn : envC.find? n = none)
-    (hf : (consBlockRecsT pp 0 out envC).find? n = some (.recInfo cv mI rP isK rules))
-    {rl : RecRule} (hrl : rl ∈ rules)
-    (hds : (R.g.cls.getD (R.rd.recCls.getD ((out.map (·.1.name)).idxOf n) 0) default).member
-        = none →
-      GenPinDs M' φ cv rP (R.g.cls.getD (R.rd.recCls.getD ((out.map (·.1.name)).idxOf n) 0)
-        default)) :
-    ∀ us : List Level, us.length = cv.levelParams.length →
-      ∀ lvls pins, RecRule.fire rl = .nested lvls pins → ∀ i, i < pins.length →
-        ∀ zs : List V, zs.length = rP →
-          FitsS (teleS M' φ rP (cv.type.instantiateLevelParams cv.levelParams us)) zs →
-          WellDenoted M' φ σ₀ (pushList zs ρ₀)
-            ((pins.getD i default).instantiateLevelParams cv.levelParams us) := by
-  obtain ⟨c, t, gty, hc, ht, hidx, -, hci, -, hM, -⟩ := R.new_find hf hn
-  obtain ⟨rfl, rfl, rfl, -, rfl⟩ : t.1 = cv ∧ pp.majorIdxAt c = mI ∧ pp.rulePrefixAt c = rP ∧
-      recKExpected pp t.2.1 = isK ∧ generatedRules (pp.rulePrefixAt c) t.2.1 t.2.2 = rules := by
-    injection hci with h1 h2 h3 h4 h5; exact ⟨h1.symm, h2.symm, h3.symm, h4.symm, h5.symm⟩
-  intro us hus lvls pins hfn
-  cases hmb : t.2.1.member with
-  | some _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hfire, _⟩ := R.rule_at ht hrl
-    rw [hfire, hmb] at hfn; exact nomatch hfn
-  | none =>
-    have hmb' : (R.g.cls.getD (R.rd.recCls.getD ((out.map (·.1.name)).idxOf n) 0)
-        default).member = none := by rw [hidx, ← hM]; exact hmb
-    have hlp : GenPinLps t.1 (pp.rulePrefixAt c)
-        (R.g.cls.getD (R.rd.recCls.getD ((out.map (·.1.name)).idxOf n) 0) default) := by
-      rw [hidx, ← hM]; exact genPinLps_of R ht hmb
-    exact genRulePins_of R hg φ hn hf hrl (hds hmb') hlp us hus lvls pins hfn
-
-end Pins
+/-- **The invariant reads no annotation either**: a term whose constants resolve, annotations
+forgotten, is graded alike in two models agreeing on the environment. -/
+theorem WD_congr_M_rnf {env : Env} {M M' : Name → List Nat → V} {φ : Name → Nat}
+    (hM : AgreeOn env M M') {σ : Nat → V} :
+    ∀ {e : Expr} (ρ : BVarIdx → V), RNF env e →
+      (WellDenoted M φ σ ρ e ↔ WellDenoted M' φ σ ρ e) := by
+  intro e ρ h
+  have ⟨t, he, ht⟩ := h.erased
+  rw [WD_erasedEq σ he ρ, WD_erasedEq σ he ρ, WD_congr_M hM ρ ht]
 
 /-! ## 3. The `ih` data across the recursors' cons -/
 
@@ -192,7 +125,8 @@ end Pins
 @[expose] def GenIhdRNF (env : Env) (g : ClassGen) (rd : ClassRead) (c j : Nat) : Prop :=
   ∀ r ∈ (genCtorAt g rd c j).recs,
     let f := genRecField g (genCtorAt g rd c j) r
-    (∀ b ∈ f.binders, RNF env b) ∧ (∀ e ∈ f.indices, RNF env e) ∧ RNF env f.major
+    RNF env (ConLeche.closeTelescope f.binders f.depth
+      (Expr.mkAppN (g.motVar f.target) (f.indices ++ [f.major])))
 
 /-- **The `ih` data reads alike in two models agreeing on `env`**, where its pieces resolve. -/
 theorem genIhdS_congr {env : Env} {M M' : Name → List Nat → V} (hM : AgreeOn env M M')
@@ -200,33 +134,16 @@ theorem genIhdS_congr {env : Env} {M M' : Name → List Nat → V} (hM : AgreeOn
     (xs fs : List V) : genIhd M' ψ g rd xs c j fs = genIhd M ψ g rd xs c j fs := by
   unfold genIhd
   refine List.map_congr_left fun q hq => ?_
-  have ⟨hb, he, hx⟩ := h q hq
+  have ⟨hb, hbody⟩ := (RNF.closeTelescope _ _ _).mp (h q hq)
+  have he := ((RNF.mkAppN _ _).mp hbody).2
   simp only [GenRecField.read]
   rw [← openTele_congr_M_rnf hM ρ₀ _ _ _ hb]
   congr 1
   · funext as
-    exact List.map_congr_left fun e hei => (eval_congr_M_rnf hM ρ₀ (he e hei)).symm
+    exact List.map_congr_left fun e hei =>
+      (eval_congr_M_rnf hM ρ₀ (he e (List.mem_append_left _ hei))).symm
   · funext as
-    exact (eval_congr_M_rnf hM ρ₀ hx).symm
-
-/-! ### The pieces resolve, from the stored type -/
-
-omit [SetTheory V] in
-/-- The slot the generator finds is a minor slot of the class and the name. -/
-theorem genSlotOf_slot {g : ClassGen} {c : Nat} {C : Name} {s : Nat}
-    (h : genSlotOf g c C = some s) : ∃ ihs0, g.slots[s]? = some (.minor c C ihs0) := by
-  unfold genSlotOf at h
-  have hs := List.mem_range.mp (List.mem_of_find?_eq_some h)
-  have hp := List.find?_some h
-  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hs, Option.getD_some] at hp
-  revert hp
-  cases hsl : g.slots[s] with
-  | motive _ => intro hp; exact nomatch hp
-  | minor c' C' ihs0 =>
-    intro hp
-    simp only [Bool.and_eq_true, beq_iff_eq] at hp
-    obtain ⟨rfl, rfl⟩ := hp
-    exact ⟨ihs0, by rw [List.getElem?_eq_getElem hs, hsl]⟩
+    exact (eval_congr_M_rnf hM ρ₀ (he _ (List.mem_append_right _ List.mem_cons_self))).symm
 
 omit [SetTheory V] in
 theorem inj_of_nodup_map {α β : Type} {f : α → β} :
@@ -241,18 +158,6 @@ theorem inj_of_nodup_map {α β : Type} {f : α → β} :
     · rcases List.mem_cons.mp hb with hb' | hb'
       · subst hb'; exact absurd (he.symm ▸ List.mem_map_of_mem ha') hnd.1
       · exact inj_of_nodup_map hnd.2 ha' hb' he
-
-omit [SetTheory V] in
-theorem map_eq_getD {α β : Type} {f : α → β} (d : α) :
-    ∀ {l l' : List α}, l.map f = l'.map f → ∀ i, f (l.getD i d) = f (l'.getD i d)
-  | [], [], _, _ => rfl
-  | [], _ :: _, h, _ => nomatch h
-  | _ :: _, [], h, _ => nomatch h
-  | a :: l, a' :: l', h, i => by
-    simp only [List.map_cons, List.cons.injEq] at h
-    cases i with
-    | zero => simpa using h.1
-    | succ i => simpa using map_eq_getD d h.2 i
 
 omit [SetTheory V] in
 /-- At distinct names, the constructor found by its name is itself. -/
@@ -274,82 +179,6 @@ theorem ClassCtor.recs_lt {x : ClassCtor} {q : Nat × Nat × Nat} (hq : q ∈ x.
     intro hq
     simp only [Option.some.injEq] at hq
     rw [← hq]; exact List.mem_range.mp hi
-
-omit [SetTheory V] in
-/-- The binders and the leaf of an `ih`: its variables are free variables. -/
-theorem ihParts_fvars {g : ClassGen} {t tele : Nat} {w : Expr} {d : Nat} {xs idx : List Expr}
-    (h : g.ihParts t tele w d = some (xs, idx)) : ∀ y ∈ xs, ∃ i T, y = .fvar i T := by
-  unfold ClassGen.ihParts at h
-  obtain ⟨⟨ys, leaf⟩, hop, h⟩ := Option.bind_eq_some_iff.mp h
-  simp only [Option.pure_def, Option.some.injEq, Prod.mk.injEq] at h
-  obtain ⟨rfl, -⟩ := h
-  intro y hy
-  obtain ⟨k, hk⟩ := List.getElem?_of_mem hy
-  obtain ⟨T, rfl⟩ := ConLeche.openPisAtFvars_index _ _ _ hop k y hk
-  exact ⟨_, T, rfl⟩
-
-omit [SetTheory V] in
-/-- Two lists agreeing after a map: every element of the first has a partner in the second. -/
-theorem exists_of_map_eq {α β : Type} {f : α → β} {l l' : List α} (h : l.map f = l'.map f)
-    {a : α} (ha : a ∈ l) : ∃ a' ∈ l', f a' = f a := by
-  have : f a ∈ l'.map f := h ▸ List.mem_map_of_mem ha
-  exact List.mem_map.mp this
-
-/-- **The `ih` pieces resolve where the shared prefix does** (the minor premise of the rule's
-constructor is a binder of the prefix): the rule's pieces are the minor premise's `ih` pieces
-opened at the rule frame (`targetPiDomsWith_erase`, `ihParts_erase`). -/
-theorem genIhdRNF_of {env : Env} {g : ClassGen} (hg : ClassGenScoped g) {rd : ClassRead}
-    {c j : Nat} (hnd : ((g.ctors.getD (genClsOf rd c) []).map (·.cv.name)).Nodup)
-    (hpre : ∀ b ∈ g.pre, RNF env b)
-    (hx : genCtorAt g rd c j ∈ g.ctors.getD (genClsOf rd c) [])
-    {recOf : Nat → Option Name} {rlvls : List Level} {gen : Expr}
-    (hgen : ConLeche.classGenRule g recOf rlvls (genClsOf rd c) (genCtorAt g rd c j) = some gen) :
-    GenIhdRNF env g rd c j := by
-  unfold GenIhdRNF
-  generalize genCtorAt g rd c j = x at hx hgen ⊢
-  obtain ⟨s, fvs, res, ws, ihs, hslot, -, hop, hws, -, -, hih⟩ := classGenRule_spec hgen
-  obtain ⟨ihs0, hss⟩ := genSlotOf_slot hslot
-  obtain ⟨x', T', hfind, hmin, hpreT⟩ := ConLeche.ClassGen.prefixBinders_minor hg hss
-  obtain rfl := find?_name_self hnd hx hfind
-  have hT' : RNF env T' := hpre T' (List.mem_of_getElem? hpreT)
-  obtain ⟨fvs', res', ws', ihs', concl, hop', hws', rfl, -, hih'⟩ := minorTy_spec' hmin
-  have hT2 := ((RNF.closeTelescope _ _ _).mp hT').1
-  have hfl := ConLeche.Verify.openPisAtFvars_length _ hop
-  have hfl' := ConLeche.Verify.openPisAtFvars_length _ hop'
-  have hfv : ∀ y ∈ fvs, ∃ i T, y = .fvar i T := fun y hy => by
-    obtain ⟨k, hk⟩ := List.getElem?_of_mem hy
-    obtain ⟨T, rfl⟩ := ConLeche.openPisAtFvars_index _ _ _ hop k y hk
-    exact ⟨_, T, rfl⟩
-  have hfv' : ∀ y ∈ fvs', ∃ i T, y = .fvar i T := fun y hy => by
-    obtain ⟨k, hk⟩ := List.getElem?_of_mem hy
-    obtain ⟨T, rfl⟩ := ConLeche.openPisAtFvars_index _ _ _ hop' k y hk
-    exact ⟨_, T, rfl⟩
-  have hwsE := targetPiDomsWith_erase fvs fvs' hfv hfv' (by rw [hfl, hfl']) rfl hws hws'
-  intro q hq
-  obtain ⟨l, hl⟩ := List.getElem?_of_mem hq
-  obtain ⟨xs, idx, r, ih, -, hpart, -, -⟩ := hih l q hl
-  obtain ⟨xs', idx', hpart', hihl⟩ := hih' l q hl
-  have hih2 := hT2 _ (List.mem_append_right _ (List.mem_of_getElem? hihl))
-  have ⟨hbs', hbody'⟩ := (RNF.closeTelescope _ _ _).mp hih2
-  have hidx' := ((RNF.mkAppN _ _).mp hbody').2
-  have hwq : eraseFVars (ws.getD q.1 default) = eraseFVars (ws'.getD q.1 default) :=
-    map_eq_getD default hwsE q.1
-  obtain ⟨hxsE, hidxE⟩ := ihParts_erase hwq hpart hpart'
-  simp only [genRecField, genW, genFvs, hop, hws, hpart, Option.map_some, Option.getD_some]
-  refine ⟨fun b hb => ?_, fun e he => ?_, ?_⟩
-  · obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hb
-    obtain ⟨y', hy', hE⟩ := exists_of_map_eq hxsE hy
-    have := (RNF.of_erase hE).mp (hbs' _ (List.mem_map_of_mem hy'))
-    exact this
-  · obtain ⟨e', he', hE⟩ := exists_of_map_eq hidxE he
-    exact (RNF.of_erase hE).mp (hidx' _ (List.mem_append_left _ he'))
-  · refine (RNF.mkAppN _ _).mpr ⟨?_, fun y hy => ?_⟩
-    · have hq1 : q.1 < fvs.length := by rw [hfl]; exact ClassCtor.recs_lt hq
-      obtain ⟨i, T, he⟩ := hfv _ (List.getElem_mem hq1)
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hq1, Option.getD_some, he]
-      exact RNF.fvar i T
-    · obtain ⟨i, T, rfl⟩ := ihParts_fvars hpart y hy
-      exact RNF.fvar i T
 
 /-! ### At a run -/
 
@@ -380,69 +209,6 @@ theorem genRun_pre_rnf
   exact ((RNF.closeTelescope _ _ _).mp hR).1 b
     (List.mem_append_left _ (List.mem_append_left _ hb))
 
-omit [SetTheory V] in
-/-- **Every constructor of recursor `c`'s class has its `ih` pieces resolving** at a run. -/
-theorem genRun_ihdRNF
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
-    (hg : ClassGenScoped R.g) (hnd : GenCtorNames R.g) {c : Nat} (hc : c < out.length)
-    (j : Nat) : GenIhdRNF envC R.g R.rd c j := by
-  obtain ⟨rc, cls, gty, rhss, -, hcls, -, -, -, -, -, -, hrules⟩ := R.out_at hc
-  have hcl : genClsOf R.rd c = cls := by
-    simp [genClsOf, List.getD_eq_getElem?_getD, hcls]
-  have hgc : genCtorAt R.g R.rd c j = (R.g.ctors.getD cls []).getD j default := by
-    simp only [genCtorAt, hcl]
-  by_cases hj : j < (R.g.ctors.getD cls []).length
-  · have hxj : (R.g.ctors.getD cls [])[j]? = some (genCtorAt R.g R.rd c j) := by
-      rw [hgc, ← List.getElem_eq_getD default, List.getElem?_eq_getElem hj]
-    obtain ⟨gen, -, -, hgen, -⟩ := (ConLeche.classRulesOk_run hrules).2 j _ hxj
-    rw [← hcl] at hgen hxj
-    exact genIhdRNF_of hg (hnd _) (genRun_pre_rnf R hc) (List.mem_of_getElem? hxj) hgen
-  · have hd : genCtorAt R.g R.rd c j = default := by
-      rw [hgc, show (R.g.ctors.getD cls []).getD j default
-        = ((R.g.ctors.getD cls [])[j]?).getD default from List.getD_eq_getElem?_getD,
-        List.getElem?_eq_none (by omega)]; rfl
-    intro q hq
-    rw [hd] at hq
-    change q ∈ ([] : List (Nat × Nat × Nat)) at hq
-    exact nomatch hq
-
-/-- **`GenRuleIhd` at a run** (F8's row): the `ih` data reads alike at the recursors' model
-and the constructors'. -/
-theorem genRuleIhdS_of {Mc : Name → List Nat → V}
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
-    (hg : ClassGenScoped R.g) (hnd : GenCtorNames R.g) {K : Nat} {nT : Nat → Nat}
-    {Gm : (Name → Nat) → GenFam V Mc K nT} {hS : ∀ ψ, (Gm ψ).Split}
-    (φ : Name → Nat) {cv : ConstantVal} {mI rP : Nat} {rl : RecRule} {c : Nat}
-    (hc : c < out.length) :
-    GenRuleIhd (genRecMS Mc Gm hS out pp) Mc (consBlockRecsT pp 0 out envC) R.g R.rd φ cv mI rP
-      rl c := by
-  have hag : AgreeOn envC Mc (genRecMS Mc Gm hS out pp) := agreeOn_recConsM (genRun_names_fresh R)
-  intro us _ _ _ _ _ _ _ xs ys _ _ _ _ _ _ _ _ j
-  exact genIhdS_congr hag (genRun_ihdRNF R hg hnd hc j) _ _ _
-
 end RunIhd
-
-
-/-! ## The decoding row at a class of nonzero width -/
-
-section Dec
-
-variable {Mc : Name → List Nat → V} {K : Nat} {nT : Nat → Nat}
-  {Gm : (Name → Nat) → GenFam V Mc K nT}
-
-/-- **Fields fitting the class's field telescope at the carrier fit the declared field
-telescope at the prefix** (F4's `declared_reads` at `genCls_declared_member`/`genCls_declared_out`:
-the two telescopes are `TeleEq`). -/
-@[expose] def GenDeclTele (M' : Name → List Nat → V) (g : ClassGen) (rd : ClassRead)
-    (Gm : (Name → Nat) → GenFam V Mc K nT) (rP : Nat) (c : Nat) : Prop :=
-  ∀ (ψ : Name → Nat) (pre : List V) (j : Nat),
-    (g.ctors.getD (genClsOf rd c) [])[j]? = some (genCtorAt g rd c j) →
-    j < (Gm ψ).C.nCt c → (Gm ψ).C.Live pre c → pre.length = rP → ∀ fs : List V,
-    FitsS (((Gm ψ).C.D c).fields ((Gm ψ).C.ψ c) ((Gm ψ).C.m c) j ((Gm ψ).C.ps c pre)
-      (((Gm ψ).C.D c).holes ((Gm ψ).C.ψ c) ((Gm ψ).C.ps c pre)
-        (((Gm ψ).C.D c).carrier ((Gm ψ).C.ψ c) ((Gm ψ).C.ps c pre)))) fs →
-    FitsS (evalTele M' ψ (setFs σ₀ 0 pre) (genCtorAt g rd c j).nF ρ₀ (genCtorAt g rd c j).tyD) fs
-
-end Dec
 
 end ConLeche.Model

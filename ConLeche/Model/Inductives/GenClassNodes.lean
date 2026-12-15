@@ -20,7 +20,6 @@ induction along the generated family's calls. -/
 @[expose] def GenClassInd (Mc : Name → List Nat → V) (g : ClassGen) (rd : ClassRead) (K : Nat)
     (DB : LfpDatum V) (Dc : Nat → LfpDatum V) (mc : Nat → Nat) (cvc : Nat → ConstantVal) : Prop :=
   ∀ (ψ : Name → Nat) (xs : List V), FitsS (openTele Mc ψ ρ₀ σ₀ 0 g.pre) xs →
-    (genCls Mc ψ g rd DB Dc mc cvc).ClassInd K
-      (genCall (genIhd Mc ψ g rd xs) (genCls Mc ψ g rd DB Dc mc cvc).tupOf) xs
+    (genCls Mc ψ g rd DB Dc mc cvc).ClassInd K (genIhd Mc ψ g rd xs) xs
 
 end ConLeche.Model

@@ -9,15 +9,6 @@ public section
 /-!
 # The generated calls fit their callees, on values (task NOTERM, wave B, L5 Gen bulk)
 
-The `ih` call row of a generated rule (`GenRuleCall`, `GenRecRules.lean`) from the split's
-premises (`GenSplitHyps`):
-
-* `genFam_back` — the converse of the split at the family itself: a fitting prefix, a live class,
-  indices fitting its index telescope and a major in its former fit the family's telescope
-  (`genBackLS_of`'s core, at the constructors' model);
-* `genFam_callBack` — at a decoding of a fitting prefix every `ih` call's spine fits its
-  callee's telescope (the call typing `callTy` puts the applied field in the callee's major
-  domain, which is graded, so the callee is live — `genFam_hcall`'s chain — and `genFam_back`).
 -/
 
 namespace ConLeche.Model
@@ -69,22 +60,6 @@ theorem genFam_back (H : GenSplitHyps m g rd K tys ψ C (genFamOf m.M g rd K tys
     rw [Nat.zero_add, hmajV is hisl, show g.cls.getD (genClsOf rd c) default = genCi g rd c from rfl,
       hR.former_eq, ← hR.ps_eq xs hxl']
     exact hx
-
-/-- **Every `ih` call of a decoding fits its callee's telescope** (the `hih` row): the call
-typing (`callTy`) at a fitting prefix puts the applied field in the callee's graded major
-domain, so the callee is live, its indices fit and the field lies in its former
-(`genFam_hcall`'s chain); `genFam_back` closes. -/
-theorem genFam_callBack (H : GenSplitHyps m g rd K tys ψ C (genFamOf m.M g rd K tys ψ C hC))
-    {xs : List V} (hxs : FitsS (openTele m.M ψ ρ₀ σ₀ 0 g.pre) xs) {c j : Nat} (hc : c < K)
-    (hj : j < C.nCt c) {i : V} {fs : List V} (hi : i ∈ˢ C.Is xs c) (hf : C.fit xs c i j fs) :
-    ∀ q ∈ (genFamOf m.M g rd K tys ψ C hC).ihd xs c j fs, q.t < K ∧
-      ∀ bs, FitsS q.tele bs →
-        FitsS ((genFamOf m.M g rd K tys ψ C hC).T q.t) (xs ++ q.is bs ++ [q.x bs]) := by
-  intro q hq
-  obtain ⟨ht, hcall⟩ := H.callTy xs hxs c hc j hj i fs hi hf q hq
-  refine ⟨ht, fun bs hbs => ?_⟩
-  have ⟨hl, hids, hmaj⟩ := genFam_callLive H.toGenTyping hxs ht (hcall bs hbs)
-  exact genFam_back H ht hxs hl hids hmaj
 
 /-- **A fitting recursor spine's prefix fits the shared prefix.** -/
 theorem genFam_prefixFit (H : GenSplitHyps m g rd K tys ψ C (genFamOf m.M g rd K tys ψ C hC))

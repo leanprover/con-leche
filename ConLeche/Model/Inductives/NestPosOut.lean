@@ -26,33 +26,10 @@ open ConLeche (Env Expr Name Level NestCtx closeTelescope openPisAtFvars)
 /-- The occurrence test ignores what erasure ignores. -/
 theorem erasedEq_nestOcc {names : List Name} {lo hi : Nat} :
     ∀ (a b : Expr), Expr.ErasedEq a b → a.nestOcc names lo hi = b.nestOcc names lo hi := by
-  intro a
-  induction a with
-  | bvar i => intro b h; cases b <;> simp_all [Expr.ErasedEq, Expr.nestOcc]
-  | fvar i ty _ => intro b h; cases b <;> simp_all [Expr.ErasedEq, Expr.nestOcc]
-  | sort u => intro b h; cases b <;> simp_all [Expr.ErasedEq, Expr.nestOcc]
-  | const n us => intro b h; cases b <;> simp_all [Expr.ErasedEq, Expr.nestOcc]
-  | lit l => intro b h; cases b <;> simp_all [Expr.ErasedEq, Expr.nestOcc]
-  | app f a ihf iha =>
-    intro b h
-    cases b <;> simp only [Expr.ErasedEq] at h
-    simp only [Expr.nestOcc, ihf _ h.1, iha _ h.2]
-  | lam ty bd iht ihb =>
-    intro b h
-    cases b <;> simp only [Expr.ErasedEq] at h
-    simp only [Expr.nestOcc, iht _ h.1, ihb _ h.2]
-  | forallE ty bd iht ihb =>
-    intro b h
-    cases b <;> simp only [Expr.ErasedEq] at h
-    simp only [Expr.nestOcc, iht _ h.1, ihb _ h.2]
-  | letE ty v bd iht ihv ihb =>
-    intro b h
-    cases b <;> simp only [Expr.ErasedEq] at h
-    simp only [Expr.nestOcc, iht _ h.1, ihv _ h.2.1, ihb _ h.2.2]
-  | proj s i e ih =>
-    intro b h
-    cases b <;> simp only [Expr.ErasedEq] at h
-    simp only [Expr.nestOcc, ih _ h.2.2]
+  have occ (e : Expr) : e.eraseFVarTys.nestOcc names lo hi = e.nestOcc names lo hi := by
+    induction e <;> simp_all only [Expr.eraseFVarTys, Expr.replaceFVars, Option.getD_some, Expr.nestOcc]
+  intro a b h
+  rw [← occ a, ← occ b, Expr.eraseFVarTys_eq_iff.mpr h]
 
 /-- Closing a bvar-bounded term then re-opening it gives it back up to
 erasure (`abstract1_instantiate1` without the annotation premise). -/
@@ -127,34 +104,15 @@ theorem erasedEq_getApp :
     ∀ (e e' : Expr), Expr.ErasedEq e e' →
       Expr.ErasedEq e.getAppFn e'.getAppFn ∧ e.getAppArgs.length = e'.getAppArgs.length ∧
       ∀ (i : Nat) (x x' : Expr), e.getAppArgs[i]? = some x → e'.getAppArgs[i]? = some x' → Expr.ErasedEq x x' := by
-  intro e
-  induction e with
-  | app f a ihf _ =>
-    intro e' h
-    cases e' with
-    | app f' a' =>
-      obtain ⟨hf, ha⟩ := h
-      obtain ⟨h1, h2, h3⟩ := ihf f' hf
-      refine ⟨h1, by simp [Expr.getAppArgs, h2], fun i x x' hx hx' => ?_⟩
-      simp only [Expr.getAppArgs] at hx hx'
-      by_cases hi : i < f.getAppArgs.length
-      · rw [List.getElem?_append_left hi] at hx
-        rw [List.getElem?_append_left (by omega)] at hx'
-        exact h3 i x x' hx hx'
-      · rw [List.getElem?_append_right (by omega)] at hx
-        rw [List.getElem?_append_right (by omega)] at hx'
-        rw [h2] at hx
-        cases hq : i - f'.getAppArgs.length with
-        | zero =>
-          rw [hq] at hx hx'
-          simp only [List.getElem?_cons_zero, Option.some.injEq] at hx hx'
-          subst hx hx'
-          exact ha
-        | succ q => rw [hq] at hx; simp at hx
-    | _ => simp [Expr.ErasedEq] at h
-  | _ =>
-    intro e' h
-    cases e' <;> simp_all [Expr.ErasedEq, Expr.getAppFn, Expr.getAppArgs]
+  intro e e' h
+  have he := Expr.eraseFVarTys_eq_iff.mpr h
+  have hs := congrArg Expr.getAppArgs he
+  rw [Expr.eraseFVarTys_getAppArgs, Expr.eraseFVarTys_getAppArgs] at hs
+  refine ⟨?_, by simpa using congrArg List.length hs, ?_⟩
+  · rw [← Expr.eraseFVarTys_eq_iff, ← Expr.eraseFVarTys_getAppFn, ← Expr.eraseFVarTys_getAppFn, he]
+  intro i x x' hx hx'
+  have hi := congrArg (fun as => as[i]?) hs
+  simpa [List.getElem?_map, hx, hx', Expr.eraseFVarTys_eq_iff] using hi
 
 /-- **Opening a term erasure-equal to a closed telescope**: it opens, its
 body is the telescope's body and its domains the closed pieces, up to

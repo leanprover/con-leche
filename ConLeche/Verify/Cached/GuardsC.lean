@@ -61,57 +61,9 @@ private theorem lpdP_cut_spec {ps : List Name} {e : Expr} (h : ¬ e.hasLP = true
 theorem allLevelParamsDefinedP_spec {ps : List Name} : ∀ {e : Expr},
     Expr.allLevelParamsDefinedP ps e = Expr.allLevelParamsDefined ps e := by
   intro e
-  induction e with
-  | bvar i =>
-    rw [Expr.allLevelParamsDefinedP.eq_def]
-    split
-    · simp only [Expr.allLevelParamsDefined]
-    · next h => exact lpdP_cut_spec h
-  | lit l =>
-    rw [Expr.allLevelParamsDefinedP.eq_def]
-    split
-    · simp only [Expr.allLevelParamsDefined]
-    · next h => exact lpdP_cut_spec h
-  | sort u =>
-    rw [Expr.allLevelParamsDefinedP.eq_def]
-    split
-    · simp only [Expr.allLevelParamsDefined]
-    · next h => exact lpdP_cut_spec h
-  | const n us =>
-    rw [Expr.allLevelParamsDefinedP.eq_def]
-    split
-    · simp only [Expr.allLevelParamsDefined]
-    · next h => exact lpdP_cut_spec h
-  | fvar idx ty iht =>
-    rw [Expr.allLevelParamsDefinedP.eq_def]
-    split
-    · simp only [iht, Expr.allLevelParamsDefined]
-    · next h => exact lpdP_cut_spec h
-  | app f a ihf iha =>
-    rw [Expr.allLevelParamsDefinedP.eq_def]
-    split
-    · simp only [ihf, iha, Expr.allLevelParamsDefined]
-    · next h => exact lpdP_cut_spec h
-  | lam ty bd iht ihb =>
-    rw [Expr.allLevelParamsDefinedP.eq_def]
-    split
-    · simp only [iht, ihb, Expr.allLevelParamsDefined]
-    · next h => exact lpdP_cut_spec h
-  | forallE ty bd iht ihb =>
-    rw [Expr.allLevelParamsDefinedP.eq_def]
-    split
-    · simp only [iht, ihb, Expr.allLevelParamsDefined]
-    · next h => exact lpdP_cut_spec h
-  | letE ty val bd iht ihv ihb =>
-    rw [Expr.allLevelParamsDefinedP.eq_def]
-    split
-    · simp only [iht, ihv, ihb, Expr.allLevelParamsDefined]
-    · next h => exact lpdP_cut_spec h
-  | proj s i sub ihe =>
-    rw [Expr.allLevelParamsDefinedP.eq_def]
-    split
-    · simp only [ihe, Expr.allLevelParamsDefined]
-    · next h => exact lpdP_cut_spec h
+  induction e <;> rw [allLevelParamsDefinedP.eq_def] <;>
+    refine iteInduction (motive := (· = _)) (fun _ => ?_) lpdP_cut_spec <;>
+    simp only [allLevelParamsDefined, *]
 
 /-- **`Expr.allLevelParamsDefined` is `Expr.allLevelParamsDefined` of
 the erasure.** -/
@@ -122,47 +74,7 @@ theorem allLevelParamsDefinedC_spec {ps : List Name} {e : Expr} :
   · rw [Expr.resBool_eq]; exact allLevelParamsDefinedP_spec
   · next h => exact lpdP_cut_spec h
 
-/-! ## The fabrication leaf guard
-
-`Expr.fvarLeaves` recurses into `fvar` annotations, so it is
-well-founded on `sizeF` rather than structural: its per-constructor
-equations have to be named before anything can rewrite with them. -/
-
-private theorem fvarLeaves_bvar (i : Nat) :
-    (Expr.bvar i).fvarLeaves = [] := by simp [Expr.fvarLeaves]
-
-private theorem fvarLeaves_sort (u : Level) :
-    (Expr.sort u).fvarLeaves = [] := by simp [Expr.fvarLeaves]
-
-private theorem fvarLeaves_const (n : Name) (us : List Level) :
-    (Expr.const n us).fvarLeaves = [] := by simp [Expr.fvarLeaves]
-
-private theorem fvarLeaves_lit (l : Literal) :
-    (Expr.lit l).fvarLeaves = [] := by simp [Expr.fvarLeaves]
-
-private theorem fvarLeaves_fvar (idx : Nat) (ty : Expr) :
-    (Expr.fvar idx ty).fvarLeaves = (idx, ty) :: ty.fvarLeaves := by
-  rw [Expr.fvarLeaves]
-
-private theorem fvarLeaves_app (f a : Expr) :
-    (Expr.app f a).fvarLeaves = f.fvarLeaves ++ a.fvarLeaves := by
-  rw [Expr.fvarLeaves]
-
-private theorem fvarLeaves_lam (ty b : Expr) :
-    (Expr.lam ty b).fvarLeaves = ty.fvarLeaves ++ b.fvarLeaves := by
-  rw [Expr.fvarLeaves]
-
-private theorem fvarLeaves_forallE (ty b : Expr) :
-    (Expr.forallE ty b).fvarLeaves = ty.fvarLeaves ++ b.fvarLeaves := by
-  rw [Expr.fvarLeaves]
-
-private theorem fvarLeaves_letE (ty v b : Expr) :
-    (Expr.letE ty v b).fvarLeaves
-      = ty.fvarLeaves ++ v.fvarLeaves ++ b.fvarLeaves := by
-  rw [Expr.fvarLeaves]
-
-private theorem fvarLeaves_proj (s : Name) (i : Nat) (e : Expr) :
-    (Expr.proj s i e).fvarLeaves = e.fvarLeaves := by rw [Expr.fvarLeaves]
+/-! ## The fabrication leaf guard -/
 
 /-- The clone's `fvarB == 0` shortcut on the leaf walks: a node whose
 cached fvar range is zero has no `fvar` node outside annotations at
@@ -171,10 +83,7 @@ all, hence no reachable leaf (the counterpart of
 private theorem fvarLeaves_nil_of_fvarsBelow_zero : ∀ (e : Expr),
     Expr.fvarsBelow 0 e → e.fvarLeaves = [] := by
   intro e
-  induction e <;> intro hb <;>
-    simp_all [Expr.fvarsBelow, fvarLeaves_bvar, fvarLeaves_sort,
-      fvarLeaves_const, fvarLeaves_lit, fvarLeaves_app,
-      fvarLeaves_lam, fvarLeaves_forallE, fvarLeaves_letE, fvarLeaves_proj]
+  induction e <;> intro hb <;> simp_all [fvarsBelow, fvarLeaves]
 
 /-- Erasure of a cached leaf list (componentwise the identity). -/
 @[expose] def leavesEr (xs : List (Nat × Expr)) : List (Nat × Expr) :=
@@ -251,6 +160,14 @@ theorem SeenInv.dropGray {G : Expr → Prop}
     · exact Or.inr hg
     · exact Or.inl (by rw [heq]; exact he)
 
+private theorem finishLeaves {G : Expr → Prop} {acc : List (Nat × Expr)} {e : Expr}
+    {out : List (Nat × Expr) × Std.HashMap Expr Unit}
+    (h : (∀ l, l ∈ leavesEr out.1 ↔ l ∈ leavesEr acc ∨ l ∈ e.fvarLeaves) ∧
+      SeenInv (fun y => G y ∨ y = e) out.1 out.2) :
+    (∀ l, l ∈ leavesEr out.1 ↔ l ∈ leavesEr acc ∨ l ∈ e.fvarLeaves) ∧
+      SeenInv G out.1 out.2 :=
+  ⟨h.1, h.2.dropGray fun l hl => (h.1 l).mpr (.inr hl)⟩
+
 /-- **The leaf walk accumulates exactly the erasure's leaves** (as a
 *set*: the `seen` dedup makes the list itself smaller than
 `Expr.fvarLeaves`), keeps every annotation field-correct, and restores
@@ -264,339 +181,53 @@ theorem fvarLeavesGoC_spec : ∀ {e : Expr},
           l ∈ leavesEr acc ∨ l ∈ (Expr.fvarLeaves e)) ∧
         SeenInv G (Expr.fvarLeavesGoC acc seen e).1 (Expr.fvarLeavesGoC acc seen e).2 := by
   intro e
-  induction e with
-  | bvar i =>
-    intro G acc seen hseen hG
-    rw [Expr.fvarLeavesGoC.eq_def]
-    have hnil : (Expr.fvarLeaves (Expr.bvar i)) = [] :=
-      fvarLeaves_bvar i
-    split
-    · exact ⟨by simp [hnil], hseen⟩
-    · split
-      · rename_i u hhit
-        exact ⟨by simp [hnil], hseen⟩
-      · exact ⟨by simp [hnil],
-          (hseen.insertGray _).dropGray (by simp [hnil])⟩
-  | sort u =>
-    intro G acc seen hseen hG
-    rw [Expr.fvarLeavesGoC.eq_def]
-    have hnil : (Expr.fvarLeaves (Expr.sort u)) = [] :=
-      fvarLeaves_sort u
-    split
-    · exact ⟨by simp [hnil], hseen⟩
-    · split
-      · rename_i v hhit
-        exact ⟨by simp [hnil], hseen⟩
-      · exact ⟨by simp [hnil],
-          (hseen.insertGray _).dropGray (by simp [hnil])⟩
-  | const n us =>
-    intro G acc seen hseen hG
-    rw [Expr.fvarLeavesGoC.eq_def]
-    have hnil : (Expr.fvarLeaves (Expr.const n us)) = [] :=
-      fvarLeaves_const n us
-    split
-    · exact ⟨by simp [hnil], hseen⟩
-    · split
-      · rename_i v hhit
-        exact ⟨by simp [hnil], hseen⟩
-      · exact ⟨by simp [hnil],
-          (hseen.insertGray _).dropGray (by simp [hnil])⟩
-  | lit l =>
-    intro G acc seen hseen hG
-    rw [Expr.fvarLeavesGoC.eq_def]
-    have hnil : (Expr.fvarLeaves (Expr.lit l)) = [] :=
-      fvarLeaves_lit l
-    split
-    · exact ⟨by simp [hnil], hseen⟩
-    · split
-      · rename_i v hhit
-        exact ⟨by simp [hnil], hseen⟩
-      · exact ⟨by simp [hnil],
-          (hseen.insertGray _).dropGray (by simp [hnil])⟩
-  | fvar idx ty iht =>
-    intro G acc seen hseen hG
-    have herase : (Expr.fvar idx ty)
-        = Expr.fvar idx ty := rfl
-    have hlv : (Expr.fvarLeaves (Expr.fvar idx ty))
-        = (idx, ty) :: (Expr.fvarLeaves ty) := by
-      rw [herase, fvarLeaves_fvar]
-    rw [Expr.fvarLeavesGoC.eq_def]
-    split
-    · rename_i hcut
-      have : (Expr.fvarLeaves (Expr.fvar idx ty)) = [] :=
-        fvarLeaves_nil_of_fvarsBelow_zero _
-          (fvarB_le (Nat.le_of_eq (by simpa using hcut)))
-      exact ⟨by simp [this], hseen⟩
-    · split
-      · rename_i v hhit
-        rcases hseen _ _ hhit with hsub | hgray
-        · exact ⟨fun l => ⟨Or.inl, fun h => h.elim id (hsub l)⟩, hseen⟩
-        · exact absurd (hG _ hgray) (Nat.lt_irrefl _)
-      · dsimp only
-        have hGty : ∀ y, (G y ∨ y = (Expr.fvar idx ty)) →
-            ty.sizeF < y.sizeF := by
-          intro y hy
-          have hs : (Expr.fvar idx ty).sizeF
-              = ty.sizeF + 1 := by rw [herase]; rfl
-          rcases hy with hy | hy
-          · have := hG y hy; omega
-          · rw [hy]; omega
-        obtain ⟨h2, h3⟩ := iht
-          ((hseen.insertGray _).mono
-            (fun l h => by rw [leavesEr_cons]; exact List.mem_cons_of_mem _ h)
-            (fun _ h => h))
-          hGty
-        rcases hp : Expr.fvarLeavesGoC ((idx, ty) :: acc) (seen.insert _ ()) ty
-          with ⟨acc1, seen1⟩
-        rw [hp] at h2 h3
-        have hmem : ∀ l, l ∈ leavesEr acc1 ↔
-            l ∈ leavesEr acc ∨
-              l ∈ (Expr.fvarLeaves (Expr.fvar idx ty)) := by
-          intro l
-          rw [h2, hlv]
-          simp only [leavesEr_cons, List.mem_cons]
-          grind
-        exact ⟨hmem, h3.dropGray (fun l hl => (hmem l).mpr (Or.inr hl))⟩
-  | app f a ihf iha =>
-    intro G acc seen hseen hG
-    have herase : (Expr.app f a)
-        = Expr.app f a := rfl
-    have hlv : (Expr.fvarLeaves (Expr.app f a))
-        = (Expr.fvarLeaves f) ++ (Expr.fvarLeaves a) := by
-      rw [herase, fvarLeaves_app]
-    have hsz : (Expr.app f a).sizeF
-        = f.sizeF + a.sizeF + 1 := by rw [herase]; rfl
-    rw [Expr.fvarLeavesGoC.eq_def]
-    split
-    · rename_i hcut
-      have : (Expr.fvarLeaves (Expr.app f a)) = [] :=
-        fvarLeaves_nil_of_fvarsBelow_zero _
-          (fvarB_le (Nat.le_of_eq (by simpa using hcut)))
-      exact ⟨by simp [this], hseen⟩
-    · split
-      · rename_i v hhit
-        rcases hseen _ _ hhit with hsub | hgray
-        · exact ⟨fun l => ⟨Or.inl, fun h => h.elim id (hsub l)⟩, hseen⟩
-        · exact absurd (hG _ hgray) (Nat.lt_irrefl _)
-      · dsimp only
-        have hGf : ∀ y, (G y ∨ y = (Expr.app f a)) →
-            f.sizeF < y.sizeF := by
-          intro y hy
-          rcases hy with hy | hy
-          · have := hG y hy; omega
-          · rw [hy]; omega
-        obtain ⟨h2, h3⟩ := ihf (hseen.insertGray _) hGf
-        rcases hp : Expr.fvarLeavesGoC acc (seen.insert _ ()) f with ⟨acc1, seen1⟩
-        rw [hp] at h2 h3
-        have hGa : ∀ y, (G y ∨ y = (Expr.app f a)) →
-            a.sizeF < y.sizeF := by
-          intro y hy
-          rcases hy with hy | hy
-          · have := hG y hy; omega
-          · rw [hy]; omega
-        obtain ⟨h5, h6⟩ := iha h3 hGa
-        rcases hq : Expr.fvarLeavesGoC acc1 seen1 a with ⟨acc2, seen2⟩
-        rw [hq] at h5 h6
-        have hmem : ∀ l, l ∈ leavesEr acc2 ↔
-            l ∈ leavesEr acc ∨
-              l ∈ (Expr.fvarLeaves (Expr.app f a)) := by
-          intro l
-          rw [h5, h2, hlv, List.mem_append]
-          grind
-        exact ⟨hmem, h6.dropGray (fun l hl => (hmem l).mpr (Or.inr hl))⟩
-  | lam ty bd iht ihb =>
-    intro G acc seen hseen hG
-    have herase : (Expr.lam ty bd)
-        = Expr.lam ty bd := rfl
-    have hlv : (Expr.fvarLeaves (Expr.lam ty bd))
-        = (Expr.fvarLeaves ty) ++ (Expr.fvarLeaves bd) := by
-      rw [herase, fvarLeaves_lam]
-    have hsz : (Expr.lam ty bd).sizeF
-        = ty.sizeF + bd.sizeF + 1 := by rw [herase]; rfl
-    rw [Expr.fvarLeavesGoC.eq_def]
-    split
-    · rename_i hcut
-      have : (Expr.fvarLeaves (Expr.lam ty bd)) = [] :=
-        fvarLeaves_nil_of_fvarsBelow_zero _
-          (fvarB_le (Nat.le_of_eq (by simpa using hcut)))
-      exact ⟨by simp [this], hseen⟩
-    · split
-      · rename_i v hhit
-        rcases hseen _ _ hhit with hsub | hgray
-        · exact ⟨fun l => ⟨Or.inl, fun h => h.elim id (hsub l)⟩, hseen⟩
-        · exact absurd (hG _ hgray) (Nat.lt_irrefl _)
-      · dsimp only
-        have hGt : ∀ y, (G y ∨ y = (Expr.lam ty bd)) →
-            ty.sizeF < y.sizeF := by
-          intro y hy
-          rcases hy with hy | hy
-          · have := hG y hy; omega
-          · rw [hy]; omega
-        obtain ⟨h2, h3⟩ := iht (hseen.insertGray _) hGt
-        rcases hp : Expr.fvarLeavesGoC acc (seen.insert _ ()) ty with ⟨acc1, seen1⟩
-        rw [hp] at h2 h3
-        have hGb : ∀ y, (G y ∨ y = (Expr.lam ty bd)) →
-            bd.sizeF < y.sizeF := by
-          intro y hy
-          rcases hy with hy | hy
-          · have := hG y hy; omega
-          · rw [hy]; omega
-        obtain ⟨h5, h6⟩ := ihb h3 hGb
-        rcases hq : Expr.fvarLeavesGoC acc1 seen1 bd with ⟨acc2, seen2⟩
-        rw [hq] at h5 h6
-        have hmem : ∀ l, l ∈ leavesEr acc2 ↔
-            l ∈ leavesEr acc ∨
-              l ∈ (Expr.fvarLeaves (Expr.lam ty bd)) := by
-          intro l
-          rw [h5, h2, hlv, List.mem_append]
-          grind
-        exact ⟨hmem, h6.dropGray (fun l hl => (hmem l).mpr (Or.inr hl))⟩
-  | forallE ty bd iht ihb =>
-    intro G acc seen hseen hG
-    have herase : (Expr.forallE ty bd)
-        = Expr.forallE ty bd := rfl
-    have hlv : (Expr.fvarLeaves (Expr.forallE ty bd))
-        = (Expr.fvarLeaves ty) ++ (Expr.fvarLeaves bd) := by
-      rw [herase, fvarLeaves_forallE]
-    have hsz : (Expr.forallE ty bd).sizeF
-        = ty.sizeF + bd.sizeF + 1 := by rw [herase]; rfl
-    rw [Expr.fvarLeavesGoC.eq_def]
-    split
-    · rename_i hcut
-      have : (Expr.fvarLeaves (Expr.forallE ty bd)) = [] :=
-        fvarLeaves_nil_of_fvarsBelow_zero _
-          (fvarB_le (Nat.le_of_eq (by simpa using hcut)))
-      exact ⟨by simp [this], hseen⟩
-    · split
-      · rename_i v hhit
-        rcases hseen _ _ hhit with hsub | hgray
-        · exact ⟨fun l => ⟨Or.inl, fun h => h.elim id (hsub l)⟩, hseen⟩
-        · exact absurd (hG _ hgray) (Nat.lt_irrefl _)
-      · dsimp only
-        have hGt : ∀ y,
-            (G y ∨ y = (Expr.forallE ty bd)) →
-            ty.sizeF < y.sizeF := by
-          intro y hy
-          rcases hy with hy | hy
-          · have := hG y hy; omega
-          · rw [hy]; omega
-        obtain ⟨h2, h3⟩ := iht (hseen.insertGray _) hGt
-        rcases hp : Expr.fvarLeavesGoC acc (seen.insert _ ()) ty with ⟨acc1, seen1⟩
-        rw [hp] at h2 h3
-        have hGb : ∀ y,
-            (G y ∨ y = (Expr.forallE ty bd)) →
-            bd.sizeF < y.sizeF := by
-          intro y hy
-          rcases hy with hy | hy
-          · have := hG y hy; omega
-          · rw [hy]; omega
-        obtain ⟨h5, h6⟩ := ihb h3 hGb
-        rcases hq : Expr.fvarLeavesGoC acc1 seen1 bd with ⟨acc2, seen2⟩
-        rw [hq] at h5 h6
-        have hmem : ∀ l, l ∈ leavesEr acc2 ↔
-            l ∈ leavesEr acc ∨
-              l ∈ (Expr.fvarLeaves (Expr.forallE ty bd)) := by
-          intro l
-          rw [h5, h2, hlv, List.mem_append]
-          grind
-        exact ⟨hmem, h6.dropGray (fun l hl => (hmem l).mpr (Or.inr hl))⟩
-  | letE ty val bd iht ihv ihb =>
-    intro G acc seen hseen hG
-    have herase : (Expr.letE ty val bd)
-        = Expr.letE ty val bd := rfl
-    have hlv : (Expr.fvarLeaves (Expr.letE ty val bd))
-        = (Expr.fvarLeaves ty) ++ (Expr.fvarLeaves val)
-            ++ (Expr.fvarLeaves bd) := by
-      rw [herase, fvarLeaves_letE]
-    have hsz : (Expr.letE ty val bd).sizeF
-        = ty.sizeF + val.sizeF + bd.sizeF + 1 := by
-      rw [herase]; rfl
-    rw [Expr.fvarLeavesGoC.eq_def]
-    split
-    · rename_i hcut
-      have : (Expr.fvarLeaves (Expr.letE ty val bd)) = [] :=
-        fvarLeaves_nil_of_fvarsBelow_zero _
-          (fvarB_le (Nat.le_of_eq (by simpa using hcut)))
-      exact ⟨by simp [this], hseen⟩
-    · split
-      · rename_i v hhit
-        rcases hseen _ _ hhit with hsub | hgray
-        · exact ⟨fun l => ⟨Or.inl, fun h => h.elim id (hsub l)⟩, hseen⟩
-        · exact absurd (hG _ hgray) (Nat.lt_irrefl _)
-      · dsimp only
-        have hGt : ∀ y,
-            (G y ∨ y = (Expr.letE ty val bd)) →
-            ty.sizeF < y.sizeF := by
-          intro y hy
-          rcases hy with hy | hy
-          · have := hG y hy; omega
-          · rw [hy]; omega
-        obtain ⟨h2, h3⟩ := iht (hseen.insertGray _) hGt
-        rcases hp : Expr.fvarLeavesGoC acc (seen.insert _ ()) ty with ⟨acc1, seen1⟩
-        rw [hp] at h2 h3
-        have hGv : ∀ y,
-            (G y ∨ y = (Expr.letE ty val bd)) →
-            val.sizeF < y.sizeF := by
-          intro y hy
-          rcases hy with hy | hy
-          · have := hG y hy; omega
-          · rw [hy]; omega
-        obtain ⟨h5, h6⟩ := ihv h3 hGv
-        rcases hq : Expr.fvarLeavesGoC acc1 seen1 val with ⟨acc2, seen2⟩
-        rw [hq] at h5 h6
-        have hGb : ∀ y,
-            (G y ∨ y = (Expr.letE ty val bd)) →
-            bd.sizeF < y.sizeF := by
-          intro y hy
-          rcases hy with hy | hy
-          · have := hG y hy; omega
-          · rw [hy]; omega
-        obtain ⟨h8, h9⟩ := ihb h6 hGb
-        rcases hr : Expr.fvarLeavesGoC acc2 seen2 bd with ⟨acc3, seen3⟩
-        rw [hr] at h8 h9
-        have hmem : ∀ l, l ∈ leavesEr acc3 ↔
-            l ∈ leavesEr acc ∨
-              l ∈ (Expr.fvarLeaves (Expr.letE ty val bd)) := by
-          intro l
-          rw [h8, h5, h2, hlv, List.mem_append, List.mem_append]
-          grind
-        exact ⟨hmem, h9.dropGray (fun l hl => (hmem l).mpr (Or.inr hl))⟩
-  | proj s i sub ihe =>
-    intro G acc seen hseen hG
-    have herase : (Expr.proj s i sub)
-        = Expr.proj s i sub := rfl
-    have hlv : (Expr.fvarLeaves (Expr.proj s i sub))
-        = (Expr.fvarLeaves sub) := by rw [herase, fvarLeaves_proj]
-    have hsz : (Expr.proj s i sub).sizeF
-        = sub.sizeF + 1 := by rw [herase]; rfl
-    rw [Expr.fvarLeavesGoC.eq_def]
-    split
-    · rename_i hcut
-      have : (Expr.fvarLeaves (Expr.proj s i sub)) = [] :=
-        fvarLeaves_nil_of_fvarsBelow_zero _
-          (fvarB_le (Nat.le_of_eq (by simpa using hcut)))
-      exact ⟨by simp [this], hseen⟩
-    · split
-      · rename_i v hhit
-        rcases hseen _ _ hhit with hsub | hgray
-        · exact ⟨fun l => ⟨Or.inl, fun h => h.elim id (hsub l)⟩, hseen⟩
-        · exact absurd (hG _ hgray) (Nat.lt_irrefl _)
-      · dsimp only
-        have hGs : ∀ y, (G y ∨ y = (Expr.proj s i sub)) →
-            sub.sizeF < y.sizeF := by
-          intro y hy
-          rcases hy with hy | hy
-          · have := hG y hy; omega
-          · rw [hy]; omega
-        obtain ⟨h2, h3⟩ := ihe (hseen.insertGray _) hGs
-        rcases hp : Expr.fvarLeavesGoC acc (seen.insert _ ()) sub with ⟨acc1, seen1⟩
-        rw [hp] at h2 h3
-        have hmem : ∀ l, l ∈ leavesEr acc1 ↔
-            l ∈ leavesEr acc ∨
-              l ∈ (Expr.fvarLeaves (Expr.proj s i sub)) := by
-          intro l
-          rw [h2, hlv]
-        exact ⟨hmem, h3.dropGray (fun l hl => (hmem l).mpr (Or.inr hl))⟩
+  induction hn : e.sizeF using Nat.strongRecOn generalizing e with
+  | _ n ih =>
+  intro G acc seen hseen hG
+  rw [← hn] at hG
+  rw [fvarLeavesGoC.eq_def]
+  split
+  · rename_i hcut
+    have hnil := fvarLeaves_nil_of_fvarsBelow_zero e (fvarB_le (Nat.le_of_eq (by simpa using hcut)))
+    exact ⟨by simp [hnil], hseen⟩
+  split
+  · rename_i u hit
+    rcases hseen e u hit with hsub | hgray
+    · exact ⟨fun l => ⟨Or.inl, fun h => h.elim id (hsub l)⟩, hseen⟩
+    · exact absurd (hG e hgray) (Nat.lt_irrefl _)
+  refine finishLeaves ?_
+  have start := hseen.insertGray e
+  have child (x : Expr) (hx : x.sizeF < e.sizeF) :=
+    fun {a s} (hs : SeenInv (fun y => G y ∨ y = e) a s) =>
+      ih x.sizeF (hn ▸ hx) rfl hs (by
+        intro y hy
+        rcases hy with hy | rfl
+        · exact Nat.lt_trans hx (hG y hy)
+        · exact hx)
+  cases e with
+  | bvar | sort | const | lit => exact ⟨by simp [fvarLeaves], start⟩
+  | fvar i ty =>
+    have ⟨mem, inv⟩ := child ty (by simp [sizeF])
+      (start.mono (acc' := (i, ty) :: acc) (fun l h => List.mem_cons_of_mem _ h) (fun _ h => h))
+    refine ⟨?_, inv⟩
+    intro l
+    rw [mem, fvarLeaves, leavesEr_cons, List.mem_cons, List.mem_cons, or_assoc, or_left_comm]
+  | proj _ _ x =>
+    rw [fvarLeaves]
+    exact child x (by simp [sizeF]) start
+  | app x y | lam x y | forallE x y =>
+    have ⟨mx, sx⟩ := child x (by simp only [sizeF]; omega) start
+    have ⟨my, sy⟩ := child y (by simp only [sizeF]; omega) sx
+    refine ⟨?_, sy⟩
+    intro l
+    rw [my, mx, fvarLeaves, List.mem_append, or_assoc]
+  | letE x y z =>
+    have ⟨mx, sx⟩ := child x (by simp only [sizeF]; omega) start
+    have ⟨my, sy⟩ := child y (by simp only [sizeF]; omega) sx
+    have ⟨mz, sz⟩ := child z (by simp only [sizeF]; omega) sy
+    refine ⟨?_, sz⟩
+    intro l
+    simp only [mz, my, mx, fvarLeaves, List.mem_append, or_assoc]
 
 /-! ### The base leaf list
 
@@ -665,47 +296,9 @@ theorem leavesSubP_spec {bl : List (Nat × Expr)} {B' : List (Nat × Expr)}
     (hbl : LeafBase bl B') : ∀ {e : Expr},
     Expr.leavesSubP bl e = ((Expr.fvarLeaves e).all fun l => B'.contains l) := by
   intro e
-  induction e with
-  | bvar i =>
-    rw [Expr.leavesSubP.eq_def]; split
-    · next h => exact leavesSubP_cut_spec h
-    · simp [fvarLeaves_bvar]
-  | sort u =>
-    rw [Expr.leavesSubP.eq_def]; split
-    · next h => exact leavesSubP_cut_spec h
-    · simp [fvarLeaves_sort]
-  | const n us =>
-    rw [Expr.leavesSubP.eq_def]; split
-    · next h => exact leavesSubP_cut_spec h
-    · simp [fvarLeaves_const]
-  | lit l =>
-    rw [Expr.leavesSubP.eq_def]; split
-    · next h => exact leavesSubP_cut_spec h
-    · simp [fvarLeaves_lit]
-  | fvar idx ty iht =>
-    rw [Expr.leavesSubP.eq_def]; split
-    · next h => exact leavesSubP_cut_spec h
-    · simp only [fvarLeaves_fvar, List.all_cons, leafMem_spec hbl, iht]
-  | app f a ihf iha =>
-    rw [Expr.leavesSubP.eq_def]; split
-    · next h => exact leavesSubP_cut_spec h
-    · simp only [fvarLeaves_app, List.all_append, ihf, iha]
-  | lam ty bd iht ihb =>
-    rw [Expr.leavesSubP.eq_def]; split
-    · next h => exact leavesSubP_cut_spec h
-    · simp only [fvarLeaves_lam, List.all_append, iht, ihb]
-  | forallE ty bd iht ihb =>
-    rw [Expr.leavesSubP.eq_def]; split
-    · next h => exact leavesSubP_cut_spec h
-    · simp only [fvarLeaves_forallE, List.all_append, iht, ihb]
-  | letE ty val bd iht ihv ihb =>
-    rw [Expr.leavesSubP.eq_def]; split
-    · next h => exact leavesSubP_cut_spec h
-    · simp only [fvarLeaves_letE, List.all_append, iht, ihv, ihb]
-  | proj s i sub ihe =>
-    rw [Expr.leavesSubP.eq_def]; split
-    · next h => exact leavesSubP_cut_spec h
-    · simp only [fvarLeaves_proj, ihe]
+  induction e <;> rw [leavesSubP.eq_def] <;>
+    refine iteInduction (motive := (· = _)) leavesSubP_cut_spec (fun _ => ?_) <;>
+    simp only [fvarLeaves, List.all_nil, List.all_cons, List.all_append, leafMem_spec hbl, *]
 
 /-- **The cached leaf-subset test decides the `Expr`-level
 leaf-subset boolean.** -/

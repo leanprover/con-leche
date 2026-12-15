@@ -1,24 +1,11 @@
 module
 
-public import ConLeche.Model.Inductives.GenDeclRun
+public import ConLeche.Model.Inductives.GenRunRowsMF
 import ConLeche.Model.Inductives.GenRuleDec
-import ConLeche.Verify.Inductives.GenRunFacts
 import ConLeche.Verify.Inductives.GenRecCons
 import ConLeche.Verify.EnvExt.Reads
 
 public section
-
-/-!
-# The declared constructors resolve, and the class induction at a run (Gen bulk phase 3, H3)
-
-* `genRun_declRnf` — `GenStageInputs.declRnf`: the generator's declared constructor types
-  `x.tyD = instPisWith ds (targetCtorAt M ctor)` (`GenRecRun.ctor_decl`) resolve in `envC`, the
-  annotations forgotten (`RNF`): the constructor is stored (a member's by `GenMemCtors`, an
-  outside class's by its record `TgtOutCls.ctor_at`), so its type resolves (`EnvWF`), and so
-  does its level instantiation; the parameters `ds` are the canonical parameters at a member
-  class (free variables) and arguments of the stored recursor type's major domain at an outside
-  one (`classConstOk`, `RNF.closeTelescope`, `RNF.mkAppN`); `RNF.instPisWith` closes.
--/
 
 namespace ConLeche.Model
 open ConLeche.Sem ConLeche.SetModel SetTheory
@@ -35,7 +22,14 @@ variable {V : Type w} [SetTheory V]
 theorem RNF.instantiate1 {env : Env} {v e : Expr} (hv : RNF env v) (he : RNF env e) (k : Nat) :
     RNF env (e.instantiate1 v k) := by
   unfold RNF at *
-  rw [eraseFVars_instantiate1]
+  have h : stripTys (e.instantiate1 v k) = (stripTys e).instantiate1 (stripTys v) k := by
+    clear he hv
+    induction e generalizing k <;>
+      simp_all only [stripTys, Expr.replaceFVars, Option.getD_some, Expr.instantiate1]
+    split
+    · rfl
+    · split <;> rfl
+  rw [h]
   exact ConLeche.Verify.res_instantiate1 hv _ k he
 
 theorem RNF.instPisWith {env : Env} :
@@ -48,7 +42,7 @@ theorem RNF.instPisWith {env : Env} :
     | .forallE t b, h =>
       have h' : ConLeche.instPisWith as (b.instantiate1 a) = some r := h
       have hb : RNF env b := by
-        simp only [RNF, eraseFVars_forallE, Expr.constsResolve, Bool.and_eq_true] at he
+        simp only [RNF, stripTys, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true] at he
         exact he.2
       exact RNF.instPisWith (fun x hx => has x (List.mem_cons_of_mem _ hx))
         (RNF.instantiate1 (has a List.mem_cons_self) hb 0) h'
@@ -79,74 +73,4 @@ theorem genRun_ds_rnf
   rw [genCi, hcl] at hd
   exact ((RNF.mkAppN _ _).mp hRm).2 d (List.mem_append_left _ hd)
 
-/-- **`GenStageInputs.declRnf`**: the generator's declared constructor types resolve in the
-constructors' environment, the annotations forgotten. -/
-theorem genRun_declRnf
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
-    (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
-    {cvc : Nat → ConstantVal}
-    (hM : GenMemCtors envC R.g R.rd out.length DB)
-    (O : GenOutLink mC R.g R.rd out.length DB Dc mc cvc) :
-    ∀ c, c < out.length → ∀ j, j < (R.g.ctors.getD (genClsOf R.rd c) []).length →
-      RNF envC (genCtorAt R.g R.rd c j).tyD := by
-  intro c hc j hj
-  have hx : (R.g.ctors.getD (genClsOf R.rd c) [])[j]? = some (genCtorAt R.g R.rd c j) := by
-    rw [genCtorAt, List.getD_eq_getElem?_getD (l := R.g.ctors.getD (genClsOf R.rd c) []),
-      List.getElem?_eq_getElem hj]
-    rfl
-  obtain ⟨ctor, hctor, -, -, hD0⟩ := R.ctor_decl hx
-  -- the constructor is stored, so its type resolves
-  have hstored : ∃ nP nF iT, envC.find? ctor.1.name = some (.ctorInfo ctor.1 nP nF iT) := by
-    cases hm : (genCi R.g R.rd c).member with
-    | some t =>
-      obtain ⟨-, nP, iT, hf⟩ := (hM c hc t hm).2 j ctor hctor
-      exact ⟨nP, ctor.2, iT, hf⟩
-    | none =>
-      obtain ⟨hrec, -⟩ := O c hc hm
-      obtain ⟨-, ⟨iT, hf⟩, -, -, -, -⟩ := hrec.ctor_at hctor
-      exact ⟨_, _, iT, (ConLeche.Env.find?_name hf) ▸ hf⟩
-  obtain ⟨nP, nF, iT, hf⟩ := hstored
-  have hty : ctor.1.type.constsResolve envC = true :=
-    (mC.wf.consts _ (ConLeche.Env.find?_mem hf)).2.2.1
-  have hT0 : RNF envC (ConLeche.targetCtorAt (genCi R.g R.rd c) ctor.1) := by
-    apply RNF.of_constsResolve
-    unfold ConLeche.targetCtorAt
-    split
-    · exact hty
-    · rw [ConLeche.Expr.constsResolve_instantiateLevelParams]; exact hty
-  exact RNF.instPisWith (genRun_ds_rnf R hc) hT0 hD0
-
-/-! ## 3. A plain block's field counts -/
-
-/-- **A member class's declared field counts are its datum's.** -/
-theorem genRun_nF_member
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
-    (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
-    {cvc : Nat → ConstantVal} (L : GenBlockLink mC R.g R.rd out.length DB)
-    (hM : GenMemCtors envC R.g R.rd out.length DB)
-    (O : GenOutLink mC R.g R.rd out.length DB Dc mc cvc) (ψ : Name → Nat) {c : Nat}
-    (hc : c < out.length) (hms : (R.g.cls.getD (genClsOf R.rd c) default).member.isSome = true)
-    {j : Nat} (hj : j < (genCls mC.M ψ R.g R.rd DB Dc mc cvc).nCt c) :
-    (genCtorAt R.g R.rd c j).nF = DB.nF ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).m c) j := by
-  have hjg := genRun_nCtS R mC hM O ψ c hc j hj
-  have hx : (R.g.ctors.getD (genClsOf R.rd c) [])[j]? = some (genCtorAt R.g R.rd c j) := by
-    rw [genCtorAt, List.getD_eq_getElem?_getD (l := R.g.ctors.getD (genClsOf R.rd c) []),
-      List.getElem?_eq_getElem hjg]
-    rfl
-  obtain ⟨ctor, hctor, -, hnF, -⟩ := R.ctor_decl hx
-  obtain ⟨t, hm⟩ : ∃ t, (genCi R.g R.rd c).member = some t := Option.isSome_iff_exists.mp hms
-  obtain ⟨h1, -, h3, -⟩ := genClsS_member (M := mC.M) (ψ := ψ) (DB := DB) (Dc := Dc)
-    (mc := mc) (cvc := cvc) hms
-  have hmt : (genCls mC.M ψ R.g R.rd DB Dc mc cvc).m c = t := by
-    rw [h3]; simp only [genCi] at hm; rw [hm]; rfl
-  simp only [TgtCls.nCt] at hj
-  obtain ⟨ht, -⟩ := L.mem c hc t hm
-  have hjD : j < DB.nctors t := by rw [h1, hmt] at hj; exact hj
-  obtain ⟨cv, iT, hf, -⟩ := lfp_ctor_stored L.hD ht hjD
-  obtain ⟨hnm, nP', iT', hf'⟩ := (hM c hc t hm).2 j ctor hctor
-  rw [hnm] at hf
-  rw [hf] at hf'
-  obtain ⟨-, -, hnF', -⟩ : cv = ctor.1 ∧ DB.nP = nP' ∧ DB.nF t j = ctor.2 ∧ iT = iT' := by
-    injection hf' with h; injection h with h1 h2 h3 h4; exact ⟨h1, h2, h3, h4⟩
-  rw [hmt, hnF, hnF']
 end ConLeche.Model

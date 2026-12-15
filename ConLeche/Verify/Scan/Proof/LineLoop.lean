@@ -43,37 +43,49 @@ abbrev LineSt := Option (IdxKey × Nat) × FoldPayload
 @[simp] theorem LinePayload.toSpec_isAbsent (pl : LinePayload) : pl.toSpec.isAbsent = pl.isAbsent := by
   cases pl <;> rfl
 
+inductive LineSlot where
+  | index (key : IdxKey)
+  | payload {α : Type} (get : Json → Option α) (mk : α → FoldPayload)
+  | unknown
+
+@[expose] def lineSlot : Key → LineSlot
+  | .kIn => .index .in
+  | .kIl => .index .il
+  | .kIe => .index .ie
+  | .kBvar => .payload Json.nat? fun n => .expr (.bvar n)
+  | .kSort => .payload Json.nat? fun n => .expr (.sort n)
+  | .kSucc => .payload Json.nat? fun n => .level (.succ n)
+  | .kParam => .payload Json.nat? fun n => .level (.param n)
+  | .kMax => .payload Json.natPair? fun p => .level (.max p.1 p.2)
+  | .kImax => .payload Json.natPair? fun p => .level (.imax p.1 p.2)
+  | .kStr => .payload decodeStrName .name
+  | .kNum => .payload decodeNumName .name
+  | .kApp => .payload decodeApp .expr
+  | .kLam => .payload decodeLam .expr
+  | .kForallE => .payload decodeForall .expr
+  | .kLetE => .payload decodeLet .expr
+  | .kConst => .payload decodeConst .expr
+  | .kProj => .payload decodeProj .expr
+  | .kNatVal => .payload Json.natVal? fun n => .expr (.natVal n)
+  | .kStrVal => .payload Json.str? fun s => .expr (.strVal s)
+  | .kByteArrayVal => .payload Json.byteArrayVal? fun b => .expr (.byteArrayVal b)
+  | .kAxiom => .payload decodeAxiom .decl
+  | .kDef => .payload decodeDef .decl
+  | .kThm => .payload decodeThm .decl
+  | .kOpaque => .payload decodeOpaque .decl
+  | .kQuot => .payload decodeQuot .decl
+  | .kInductive => .payload decodeInductive .decl
+  | .kMeta => .payload Json.object? fun _ => .header
+  | _ => .unknown
+
+@[expose] def LineSlot.field : LineSlot → Option (BitField LineSt)
+  | .index k => some (.of 1 Json.nat? fun n (_, pl) => (some (k, n), pl))
+  | .payload get mk => some (.of 2 get fun x (ix, _) => (ix, mk x))
+  | .unknown => none
+
 /-- The keys of a line: an index key has the seen-bit `1`, a payload
 key `2`. -/
-@[expose] def lineFields : Key → Option (BitField LineSt)
-  | .kIn => some (.of 1 Json.nat? fun n (_, pl) => (some (.in, n), pl))
-  | .kIl => some (.of 1 Json.nat? fun n (_, pl) => (some (.il, n), pl))
-  | .kIe => some (.of 1 Json.nat? fun n (_, pl) => (some (.ie, n), pl))
-  | .kBvar => some (.of 2 Json.nat? fun n (ix, _) => (ix, .expr (.bvar n)))
-  | .kSort => some (.of 2 Json.nat? fun n (ix, _) => (ix, .expr (.sort n)))
-  | .kSucc => some (.of 2 Json.nat? fun n (ix, _) => (ix, .level (.succ n)))
-  | .kParam => some (.of 2 Json.nat? fun n (ix, _) => (ix, .level (.param n)))
-  | .kMax => some (.of 2 Json.natPair? fun (a, d) (ix, _) => (ix, .level (.max a d)))
-  | .kImax => some (.of 2 Json.natPair? fun (a, d) (ix, _) => (ix, .level (.imax a d)))
-  | .kStr => some (.of 2 decodeStrName fun r (ix, _) => (ix, .name r))
-  | .kNum => some (.of 2 decodeNumName fun r (ix, _) => (ix, .name r))
-  | .kApp => some (.of 2 decodeApp fun r (ix, _) => (ix, .expr r))
-  | .kLam => some (.of 2 decodeLam fun r (ix, _) => (ix, .expr r))
-  | .kForallE => some (.of 2 decodeForall fun r (ix, _) => (ix, .expr r))
-  | .kLetE => some (.of 2 decodeLet fun r (ix, _) => (ix, .expr r))
-  | .kConst => some (.of 2 decodeConst fun r (ix, _) => (ix, .expr r))
-  | .kProj => some (.of 2 decodeProj fun r (ix, _) => (ix, .expr r))
-  | .kNatVal => some (.of 2 Json.natVal? fun n (ix, _) => (ix, .expr (.natVal n)))
-  | .kStrVal => some (.of 2 Json.str? fun s (ix, _) => (ix, .expr (.strVal s)))
-  | .kByteArrayVal => some (.of 2 Json.byteArrayVal? fun b (ix, _) => (ix, .expr (.byteArrayVal b)))
-  | .kAxiom => some (.of 2 decodeAxiom fun d (ix, _) => (ix, .decl d))
-  | .kDef => some (.of 2 decodeDef fun d (ix, _) => (ix, .decl d))
-  | .kThm => some (.of 2 decodeThm fun d (ix, _) => (ix, .decl d))
-  | .kOpaque => some (.of 2 decodeOpaque fun d (ix, _) => (ix, .decl d))
-  | .kQuot => some (.of 2 decodeQuot fun d (ix, _) => (ix, .decl d))
-  | .kInductive => some (.of 2 decodeInductive fun d (ix, _) => (ix, .decl d))
-  | .kMeta => some (.of 2 Json.object? fun _ (ix, _) => (ix, .header))
-  | _ => none
+@[expose] def lineFields (k : Key) : Option (BitField LineSt) := (lineSlot k).field
 
 /-- The record at the end of a line: its payload and index key matched. -/
 @[expose] def lineFin (st : LineSt) : Option LineRec := closeLine st.2 st.1
@@ -99,38 +111,22 @@ theorem seenOf_cases (st : LineSt) :
   unfold seenOf
   cases st.1.isSome <;> cases st.2.isAbsent <;> decide
 
--- `known` runs `simp` on every key of `keyTable` in four seen-states, about
--- 280 calls in one declaration: twice the default budget.
-set_option maxHeartbeats 400000 in
-theorem lineMember_eq (k : String) (v : Json) (st : LineSt) :
-    decodeLineMember k v st.1 st.2 =
-      match lineFields (Key.ofString k) with
-      | none => none
-      | some f => if (seenOf st &&& f.mask) != 0 then none else f.read v st := by
-  obtain ⟨ix, pl⟩ := st
-  have hix : ∀ a p : Bool, (((if a then 1 else 0) ||| (if p then 0 else 2) : UInt32) &&& 1 != 0) = a := by
-    decide
-  have hpl : ∀ a p : Bool, (((if a then 1 else 0) ||| (if p then 0 else 2) : UInt32) &&& 2 != 0) = !p := by
-    decide
-  have known : ∀ e ∈ keyTable, decodeLineMember e.1 v ix pl =
-      match lineFields e.2 with
-      | none => none
-      | some f => if (seenOf (ix, pl) &&& f.mask) != 0 then none else f.read v (ix, pl) := by
-    simp only [keyTable, List.forall_mem_cons, List.not_mem_nil, false_imp_iff, implies_true]
-    and_intros
-    all_goals simp only [decodeLineMember, memberRead, lineFields, seenOf, BitField.of, hix, hpl]
-    all_goals cases ix.isSome <;> cases pl.isAbsent <;>
-      simp [Option.map_eq_bind, Function.comp_def, Option.bind_assoc]
+private def LineSlot.read (v : Json) : LineSlot → Option ((IdxKey × Nat) ⊕ FoldPayload)
+  | .index k => (fun n => .inl (k, n)) <$> v.nat?
+  | .payload get mk => (.inr ∘ mk) <$> get v
+  | .unknown => none
+
+private theorem read_slot (k : String) (v : Json) :
+    memberRead k v = (lineSlot (Key.ofString k)).read v := by
   by_cases hu : Key.ofString k = .kUnknown
-  · have hk : k ∉ lineKeys := by
-      intro hk
-      simp only [lineKeys, List.mem_cons, List.not_mem_nil, or_false] at hk
-      rcases hk with h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h |
-        h | h | h | h | h | h | h <;> subst h <;> exact absurd hu (by decide)
-    rw [hu]
-    simp only [decodeLineMember, memberRead_of_not_mem hk]
+  · have valid : ∀ key ∈ lineKeys, Key.ofString key ≠ .kUnknown := by decide +kernel
+    rw [memberRead_of_not_mem (fun hk => valid k hk hu), hu]
     rfl
-  · exact known _ (Key.ofString_mem hu)
+  · have known : ∀ e ∈ keyTable, memberRead e.1 v = (lineSlot e.2).read v := by
+      simp only [keyTable, List.forall_mem_cons, List.not_mem_nil, false_imp_iff, implies_true,
+        and_true]
+      and_intros <;> rfl
+    exact known _ (Key.ofString_mem hu)
 
 theorem seen_idx (ix : Option (IdxKey × Nat)) (pl : FoldPayload) :
     (seenOf (ix, pl) &&& 1 != 0) = ix.isSome := by
@@ -139,6 +135,22 @@ theorem seen_idx (ix : Option (IdxKey × Nat)) (pl : FoldPayload) :
 theorem seen_pl (ix : Option (IdxKey × Nat)) (pl : FoldPayload) :
     (seenOf (ix, pl) &&& 2 != 0) = !pl.isAbsent := by
   unfold seenOf; generalize ix.isSome = a; generalize pl.isAbsent = p; revert a p; decide
+
+theorem lineMember_eq (k : String) (v : Json) (st : LineSt) :
+    decodeLineMember k v st.1 st.2 =
+      match lineFields (Key.ofString k) with
+      | none => none
+      | some f => if (seenOf st &&& f.mask) != 0 then none else f.read v st := by
+  have ⟨ix, pl⟩ := st
+  rw [decodeLineMember, read_slot, lineFields]
+  cases lineSlot (Key.ofString k) with
+  | unknown => rfl
+  | index key =>
+    simp only [LineSlot.read, LineSlot.field, BitField.of, seen_idx]
+    cases v.nat? <;> cases ix.isSome <;> rfl
+  | payload get mk =>
+    simp only [LineSlot.read, LineSlot.field, BitField.of, seen_pl]
+    cases get v <;> cases pl.isAbsent <;> rfl
 
 theorem seen_or1 {ix : Option (IdxKey × Nat)} (h : ix.isSome = false) (pl : FoldPayload)
     (p : IdxKey × Nat) : seenOf (ix, pl) ||| 1 = seenOf (some p, pl) := by
@@ -152,7 +164,8 @@ theorem lineFields_seen {K : Key} {f : BitField LineSt} (hf : lineFields K = som
     {st st' : LineSt} (hr : f.read v st = some st') (hd : ¬ (seenOf st &&& f.mask != 0) = true) :
     seenOf st ||| f.mask = seenOf st' := by
   obtain ⟨ix, pl⟩ := st
-  cases K <;> simp only [lineFields, reduceCtorEq, Option.some.injEq] at hf <;> subst hf <;>
+  cases K <;> simp only [lineFields, lineSlot, LineSlot.field, reduceCtorEq, Option.some.injEq] at hf <;>
+    subst hf <;>
     simp only [BitField.of, Option.map_eq_some_iff] at hr <;> obtain ⟨x, -, rfl⟩ := hr <;>
     simp only [BitField.of] at hd ⊢
   all_goals first

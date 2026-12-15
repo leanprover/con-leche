@@ -11,7 +11,7 @@ stream, checking what the official kernel checks (on a few features
 it declines instead; @sec:left-out). It comes with a proof, written in
 Lean itself, of what an acceptance means: every stream the
 checker accepts
-#src("ConLeche/Model/PureChecker.lean", 32, 35)[has a model in set theory].
+#src("ConLeche/Model/PureChecker.lean", 31, 34)[has a model in set theory].
 #src("ConLeche/IsModel.lean", 237, 238)[Each constant is assigned a set], each type denotes a set, and every
 constant of the stream holds in the model on its own: it is a member
 of the set its type denotes, a definition denotes what its value

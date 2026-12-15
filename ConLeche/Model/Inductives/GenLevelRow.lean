@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Model.Inductives.GenRunRows
-public import ConLeche.Model.Inductives.GenExtraRows
+public import ConLeche.Model.Inductives.GenRecFit
 
 public section
 
@@ -22,6 +22,20 @@ open ConLeche (Env Expr Name Level ConstantInfo ConstantVal RecRule ρ₀ σ₀)
 universe w
 
 variable {V : Type w} [SetTheory V]
+
+/-- **The constructor's levels are its class's** at a fired spine (the comparand levels' value,
+`cmpLevels`: the recursor's at a member class, the major's at an outside one). -/
+@[expose] def GenLv {Mc : Name → List Nat → V} {K : Nat} {nT : Nat → Nat}
+    (env : Env) (Gm : (Name → Nat) → GenFam V Mc K nT) (φ : Name → Nat) (cv : ConstantVal)
+    (rP : Nat) (rl : RecRule) (c : Nat) : Prop :=
+  ∀ us : List Level, us.length = cv.levelParams.length →
+  ∀ (cvj : ConstantVal) (cnP cnF : Nat) (iT : Name),
+    env.find? (RecRule.ctor rl) = some (.ctorInfo cvj cnP cnF iT) →
+  ∀ usj : List Level, usj.length = cvj.levelParams.length →
+    Level.substFn φ cvj.levelParams usj =
+      Level.substFn φ cvj.levelParams (cmpLevels rl cnP cv cvj rP us) →
+    lv φ usj = ((Gm (Level.assign cv.levelParams (lv φ us))).C.D c).lps.map
+      ((Gm (Level.assign cv.levelParams (lv φ us))).C.ψ c)
 
 omit [SetTheory V] in
 /-- The positional assignment of a mapped list reads the map on its own parameters. -/

@@ -15,8 +15,6 @@ public section
 The rows of `GenOpen` (`BlockStep.lean`) that are records of the block or of its recorded
 blocks rather than facts of the generated stage:
 
-* `lfpCtorParsBackS_ofOk` — the converse parameter clause the generated rows read
-  (`LfpCtorParsBack`, `GenRuleWire.lean`) is the recorded `LfpCtorPars` (inside `LfpOk`);
 * `genLpsSubS_ofRun` — the run's datum's level parameters are the recursors' (`GenLpsSub`);
 * `genOutDc`/`genOutMc`/`genOutCvc` — the outside classes' data, canonically selected
   (`lfpSel`), its member and inductive chosen where a record exists; `genOut_rec` — every

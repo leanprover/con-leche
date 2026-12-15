@@ -169,7 +169,7 @@ A step of fixpoint induction sees an *approximation* of the knot, not the
 knot.  Every approximation lies below the knot in the flat order (that is
 admissible, and the bodies are monotone in their record, by the
 `@[record_monotone]` lemmas), so a step may also use that every success of
-the approximation is a success of the knot (`CoreFns.SuccLe`): facts
+the approximation is a success of the knot (`CheckM.ok_of_le`): facts
 already proved about the knot then apply inside the step. -/
 
 theorem CheckM.flat_eq_of_le {β : Type} {x y : CheckM β} (h : x ⊑ y) (hx : x ≠ CheckM.bot) :
@@ -178,24 +178,10 @@ theorem CheckM.flat_eq_of_le {β : Type} {x y : CheckM β} (h : x ⊑ y) (hx : x
   · exact absurd rfl hx
   · rfl
 
-/-- Every success of `r` is the same success of `s`. -/
-@[expose] def CoreFns.SuccLe (r s : CoreFns) : Prop :=
-  (∀ c d e v, r.whnfCore c d e = .ok v → s.whnfCore c d e = .ok v) ∧
-  (∀ d e v, r.whnf d e = .ok v → s.whnf d e = .ok v) ∧
-  (∀ d e v, r.infer d e = .ok v → s.infer d e = .ok v) ∧
-  (∀ d a b v, r.defeq d a b = .ok v → s.defeq d a b = .ok v) ∧
-  (∀ d a b v, r.defeqE d a b = .ok v → s.defeqE d a b = .ok v) ∧
-  (∀ d e v, r.inferIO d e = .ok v → s.inferIO d e = .ok v)
-
 /-- Below in the flat order, successes agree. -/
 theorem CheckM.ok_of_le {β : Type} {x y : CheckM β} {v : β} (h : x ⊑ y) (hx : x = .ok v) :
     y = .ok v :=
   (CheckM.flat_eq_of_le h (by rw [hx]; exact fun h => nomatch h)) ▸ hx
-
-theorem CoreFns.SuccLe.of_le {r s : CoreFns} (h : r ⊑ s) : CoreFns.SuccLe r s :=
-  ⟨fun c d e _ => CheckM.ok_of_le (h.1 c d e), fun d e _ => CheckM.ok_of_le (h.2.1 d e),
-   fun d e _ => CheckM.ok_of_le (h.2.2.1 d e), fun d a b _ => CheckM.ok_of_le (h.2.2.2.1 d a b),
-   fun d a b _ => CheckM.ok_of_le (h.2.2.2.2.1 d a b), fun d e _ => CheckM.ok_of_le (h.2.2.2.2.2 d e)⟩
 
 /-- `x ⊑ g` is admissible. -/
 theorem admissible_le {α : Sort u} [CCPO α] (g : α) : admissible (fun x => x ⊑ g) :=
@@ -207,8 +193,7 @@ theorem admissible_le {α : Sort u} [CCPO α] (g : α) : admissible (fun x => x 
 record lies below the knot in the flat order: wherever the approximation is
 defined it agrees with the knot, so a step may use every result of the
 approximation as the knot's own (successes *and* errors), and knot-level
-lemmas proved earlier apply.  `knot_induct_sat_le` below is its special case
-for success claims, exposed as `CoreFns.SuccLe`. -/
+lemmas proved earlier apply. -/
 
 /-- The approximation record of `knot_induct`'s premises lies below the knot. -/
 private theorem knotRec_le {mode : CheckMode} {env : Env} {wc io dq inf wh}
@@ -314,62 +299,6 @@ theorem knot_induct_le (mode : CheckMode) (env : Env)
   intro eager
   obtain ⟨hwc, hwh, hinf, hdq, hio⟩ := h eager
   exact ⟨hwc.2, hwh.2, hinf.2, hdq.2, hio.2⟩
-
-section SatLe
-variable (Qwc : Bool → Nat → Expr → Bool → Expr → Prop)
-  (Qwh Qinf Qio : Bool → Nat → Expr → Expr → Prop)
-  (Qdq : Bool → Nat → Expr → Expr → Bool → Prop)
-
-/-- **Knot induction for success claims, with the knot in view.**  As
-`knot_induct_sat`, but every step also knows that the record's successes are
-the knot's (`CoreFns.SuccLe`), so knot-level lemmas proved earlier apply
-inside the step. -/
-theorem knot_induct_sat_le (mode : CheckMode) (env : Env)
-    (swc : ∀ r eager, CoreFns.Sat Qwc Qwh Qinf Qio Qdq r eager →
-      CoreFns.SuccLe r (pureFns mode eager env) →
-      ∀ c d e v, whnfCoreBody mode r env c d e = .ok v → Qwc eager d e c v)
-    (swh : ∀ r eager, CoreFns.Sat Qwc Qwh Qinf Qio Qdq r eager →
-      CoreFns.SuccLe r (pureFns mode eager env) →
-      ∀ d e v, whnfBody r env d e = .ok v → Qwh eager d e v)
-    (sinf : ∀ r eager, CoreFns.Sat Qwc Qwh Qinf Qio Qdq r eager →
-      CoreFns.SuccLe r (pureFns mode eager env) →
-      ∀ d e v, inferBody r env d e = .ok v → Qinf eager d e v)
-    (sio : ∀ r eager, CoreFns.SatIO Qwc Qwh Qio Qdq r eager →
-      CoreFns.SuccLe r.ioView ((pureFns mode eager env).ioView) →
-      ∀ d e v, inferBodyIO r.ioView env d e = .ok v → Qio eager d e v)
-    (sdq : ∀ r eager, CoreFns.Sat Qwc Qwh Qinf Qio Qdq r eager →
-      CoreFns.SuccLe r (pureFns mode eager env) →
-      ∀ d a b v, defeqBody mode eager r env d a b = .ok v → Qdq eager d a b v) :
-    ∀ eager, CoreFns.Sat Qwc Qwh Qinf Qio Qdq (pureFns mode eager env) eager := by
-  have h := knot_induct_le mode env
-    (fun eager wc => ∀ d e c v, wc d e c = .ok v → Qwc eager d e c v)
-    (fun eager wh => ∀ d e v, wh d e = .ok v → Qwh eager d e v)
-    (fun eager inf => ∀ d e v, inf d e = .ok v → Qinf eager d e v)
-    (fun eager io => ∀ d e v, io d e = .ok v → Qio eager d e v)
-    (fun eager dq => ∀ d a b v, dq d a b = .ok v → Qdq eager d a b v)
-    (fun _ => CheckM.admissible_runs3 _) (fun _ => CheckM.admissible_runs2 _)
-    (fun _ => CheckM.admissible_runs2 _) (fun _ => CheckM.admissible_runs2 _)
-    (fun _ => CheckM.admissible_runs3 _)
-    (fun _ _ _ _ _ hwc hio hdq hinf hwh hle eager d e c v hv =>
-      swc _ eager ⟨⟨fun c d e v => hwc eager d e c v, hwh eager, hdq eager, hdq true, hio eager⟩,
-        hinf eager⟩ (.of_le (hle eager)) c d e v hv)
-    (fun _ _ _ _ _ hwc hio hdq hinf hwh hle eager =>
-      swh _ eager ⟨⟨fun c d e v => hwc eager d e c v, hwh eager, hdq eager, hdq true, hio eager⟩,
-        hinf eager⟩ (.of_le (hle eager)))
-    (fun _ _ _ _ _ hwc hio hdq hinf hwh hle eager =>
-      sinf _ eager ⟨⟨fun c d e v => hwc eager d e c v, hwh eager, hdq eager, hdq true, hio eager⟩,
-        hinf eager⟩ (.of_le (hle eager)))
-    (fun _ _ _ _ hwc hio hdq hwh hle eager =>
-      sio _ eager ⟨fun c d e v => hwc eager d e c v, hwh eager, hdq eager, hdq true, hio eager⟩
-        (.of_le (hle eager)))
-    (fun _ _ _ _ _ hwc hio hdq hinf hwh hle eager =>
-      sdq _ eager ⟨⟨fun c d e v => hwc eager d e c v, hwh eager, hdq eager, hdq true, hio eager⟩,
-        hinf eager⟩ (.of_le (hle eager)))
-  intro eager
-  obtain ⟨hwc, hwh, hinf, hdq, hio⟩ := h eager
-  exact ⟨⟨fun c d e v => hwc d e c v, hwh, hdq, (h true).2.2.2.1, hio⟩, hinf⟩
-
-end SatLe
 
 /-! ## Two-point admissibility -/
 

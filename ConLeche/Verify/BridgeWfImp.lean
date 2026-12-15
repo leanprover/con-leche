@@ -20,7 +20,7 @@ every operation call.  At each call site it comes from
 * the scoping-preservation lemmas for the operations' outputs
   (`inferTypeCore_WScoped`), and
 * scoping of the iota-theorem check's opened telescopes
-  (`openPisAtFvars_WScoped`, `instPisAt_WScoped`, `instLamsAt_WScoped`
+  (`openPisAtFvars_WScoped`, `instLamsAt_WScoped`
   — the defeq comparisons run at the opened depth, over variables of
   that frame).
 

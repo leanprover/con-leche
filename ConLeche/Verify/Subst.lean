@@ -67,47 +67,9 @@ theorem ErasedEq.instantiate1 :
       split
       · exact hv
       · split <;> simp [ErasedEq]
-  | fvar idx ty =>
+  | _ =>
     intro e' v v' k he hv
-    match e', he with
-    | .fvar j ty', he => simpa [Expr.instantiate1, ErasedEq] using he
-  | sort u =>
-    intro e' v v' k he hv
-    match e', he with
-    | .sort u', he => simpa [Expr.instantiate1, ErasedEq] using he
-  | const n us =>
-    intro e' v v' k he hv
-    match e', he with
-    | .const n' us', he => simpa [Expr.instantiate1, ErasedEq] using he
-  | app f a ihf iha =>
-    intro e' v v' k he hv
-    match e', he with
-    | .app g b, he =>
-      exact ⟨ihf he.1 hv, iha he.2 hv⟩
-  | lam ty body ihty ihbody =>
-    intro e' v v' k he hv
-    match e', he with
-    | .lam ty' body', he =>
-      exact ⟨ihty he.1 hv, ihbody he.2 hv⟩
-  | forallE ty body ihty ihbody =>
-    intro e' v v' k he hv
-    match e', he with
-    | .forallE ty' body', he =>
-      exact ⟨ihty he.1 hv, ihbody he.2 hv⟩
-  | letE ty vl body ihty ihv ihbody =>
-    intro e' v v' k he hv
-    match e', he with
-    | .letE ty' vl' body', he =>
-      exact ⟨ihty he.1 hv, ihv he.2.1 hv, ihbody he.2.2 hv⟩
-  | lit l =>
-    intro e' v v' k he hv
-    match e', he with
-    | .lit l', he => simpa [Expr.instantiate1, ErasedEq] using he
-  | proj sn i pe ih =>
-    intro e' v v' k he hv
-    match e', he with
-    | .proj sn' i' pe', he =>
-      exact ⟨he.1, he.2.1, ih he.2.2 hv⟩
+    cases e' <;> simp only [ErasedEq] at he <;> grind [ErasedEq, Expr.instantiate1]
 
 /-- Lifting a bvar-closed expression is the identity. -/
 theorem liftLooseBVars_eq_self {k : Nat} :
@@ -213,111 +175,10 @@ theorem ErasedEq.symm : ∀ {e₁ e₂ : Expr}, ErasedEq e₁ e₂ → ErasedEq 
 residual of the prefix strips the remaining binders. -/
 theorem ErasedEq.trans :
     ∀ {e₁ e₂ e₃ : Expr}, ErasedEq e₁ e₂ → ErasedEq e₂ e₃ → ErasedEq e₁ e₃ := by
-  intro e₁
-  induction e₁ with
-  | bvar i =>
-    intro e₂ e₃ h12 h23
-    match e₂, h12 with
-    | .bvar j, h12 =>
-      match e₃, h23 with
-      | .bvar l, h23 =>
-        have a : i = j := h12
-        have b : j = l := h23
-        show i = l
-        omega
-  | fvar idx ty =>
-    intro e₂ e₃ h12 h23
-    match e₂, h12 with
-    | .fvar j ty₂, h12 =>
-      match e₃, h23 with
-      | .fvar l ty₃, h23 =>
-        have a : idx = j := h12
-        have b : j = l := h23
-        show idx = l
-        omega
-  | sort u =>
-    intro e₂ e₃ h12 h23
-    match e₂, h12 with
-    | .sort u₂, h12 =>
-      match e₃, h23 with
-      | .sort u₃, h23 =>
-        have a : u = u₂ := h12
-        have b : u₂ = u₃ := h23
-        show u = u₃
-        exact a.trans b
-  | const n us =>
-    intro e₂ e₃ h12 h23
-    match e₂, h12 with
-    | .const n₂ us₂, h12 =>
-      match e₃, h23 with
-      | .const n₃ us₃, h23 =>
-        have a : n = n₂ ∧ us = us₂ := h12
-        have b : n₂ = n₃ ∧ us₂ = us₃ := h23
-        exact show n = n₃ ∧ us = us₃ from
-          ⟨a.1.trans b.1, a.2.trans b.2⟩
-  | app fe a ihf iha =>
-    intro e₂ e₃ h12 h23
-    match e₂, h12 with
-    | .app g b, h12 =>
-      match e₃, h23 with
-      | .app h c, h23 =>
-        have x : ErasedEq fe g ∧ ErasedEq a b := h12
-        have y : ErasedEq g h ∧ ErasedEq b c := h23
-        exact show ErasedEq fe h ∧ ErasedEq a c from
-          ⟨ihf x.1 y.1, iha x.2 y.2⟩
-  | lam ty body ihty ihbody =>
-    intro e₂ e₃ h12 h23
-    match e₂, h12 with
-    | .lam ty₂ body₂, h12 =>
-      match e₃, h23 with
-      | .lam ty₃ body₃, h23 =>
-        have x : ErasedEq ty ty₂ ∧ ErasedEq body body₂ := h12
-        have y : ErasedEq ty₂ ty₃ ∧ ErasedEq body₂ body₃ := h23
-        exact show ErasedEq ty ty₃ ∧ ErasedEq body body₃ from
-          ⟨ihty x.1 y.1, ihbody x.2 y.2⟩
-  | forallE ty body ihty ihbody =>
-    intro e₂ e₃ h12 h23
-    match e₂, h12 with
-    | .forallE ty₂ body₂, h12 =>
-      match e₃, h23 with
-      | .forallE ty₃ body₃, h23 =>
-        have x : ErasedEq ty ty₂ ∧ ErasedEq body body₂ := h12
-        have y : ErasedEq ty₂ ty₃ ∧ ErasedEq body₂ body₃ := h23
-        exact show ErasedEq ty ty₃ ∧ ErasedEq body body₃ from
-          ⟨ihty x.1 y.1, ihbody x.2 y.2⟩
-  | letE ty vl body ihty ihv ihbody =>
-    intro e₂ e₃ h12 h23
-    match e₂, h12 with
-    | .letE ty₂ vl₂ body₂, h12 =>
-      match e₃, h23 with
-      | .letE ty₃ vl₃ body₃, h23 =>
-        have x : ErasedEq ty ty₂ ∧ ErasedEq vl vl₂ ∧ ErasedEq body body₂ :=
-          h12
-        have y : ErasedEq ty₂ ty₃ ∧ ErasedEq vl₂ vl₃ ∧
-            ErasedEq body₂ body₃ := h23
-        exact show ErasedEq ty ty₃ ∧ ErasedEq vl vl₃ ∧
-            ErasedEq body body₃ from
-          ⟨ihty x.1 y.1, ihv x.2.1 y.2.1, ihbody x.2.2 y.2.2⟩
-  | lit l =>
-    intro e₂ e₃ h12 h23
-    match e₂, h12 with
-    | .lit l₂, h12 =>
-      match e₃, h23 with
-      | .lit l₃, h23 =>
-        have a : l = l₂ := h12
-        have b : l₂ = l₃ := h23
-        show l = l₃
-        exact a.trans b
-  | proj sn i pe ih =>
-    intro e₂ e₃ h12 h23
-    match e₂, h12 with
-    | .proj sn₂ i₂ pe₂, h12 =>
-      match e₃, h23 with
-      | .proj sn₃ i₃ pe₃, h23 =>
-        have x : sn = sn₂ ∧ i = i₂ ∧ ErasedEq pe pe₂ := h12
-        have y : sn₂ = sn₃ ∧ i₂ = i₃ ∧ ErasedEq pe₂ pe₃ := h23
-        exact show sn = sn₃ ∧ i = i₃ ∧ ErasedEq pe pe₃ from
-          ⟨x.1.trans y.1, x.2.1.trans y.2.1, ih x.2.2 y.2.2⟩
+  intro e₁ e₂ e₃ h g
+  induction e₂ generalizing e₁ e₃ <;>
+    cases e₁ <;> simp only [ErasedEq] at h <;>
+    cases e₃ <;> simp only [ErasedEq] at g ⊢ <;> grind
 
 /-- Instantiate a sequence of arguments at descending indices (the
 per-domain effect of peeling a telescope). -/

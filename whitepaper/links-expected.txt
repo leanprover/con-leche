@@ -27,11 +27,11 @@
 
 >>> whitepaper/sections/01-introduction.typ
 
-== ConLeche/Model/PureChecker.lean#L32-L35
-    32  theorem model_exists (V : Type w) [SetTheory V]
-    33      (pins : List NatOpPinSet) (maxNatSize : Nat) (ds : Array Declaration)
-    34      (accepted : (checkDecls .verified pins maxNatSize ds).isOk) :
-    35      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) := by
+== ConLeche/Model/PureChecker.lean#L31-L34
+    31  theorem model_exists (V : Type w) [SetTheory V]
+    32      (pins : List NatOpPinSet) (maxNatSize : Nat) (ds : Array Declaration)
+    33      (accepted : (checkDecls .verified pins maxNatSize ds).isOk) :
+    34      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) := by
 
 == ConLeche/IsModel.lean#L237-L238
    237  def IsModel (V : Type w) [SetTheory V] (model : Name → List Nat → V)
@@ -1869,9 +1869,9 @@
   2281  
   2282  end
 
-== ConLeche/Model/Rules/Sound.lean#L44-L45
-    44  theorem red_sound (m : EnvModel V env) (hin : RulesInputs m φ) :
-    45      ∀ {d : Nat} {e e' : Expr}, Red env d e e' → RedSem m.M φ d e e'
+== ConLeche/Model/Rules/Sound.lean#L51-L52
+    51  theorem red_sound (m : EnvModel V env) (hin : RulesInputs m φ) :
+    52      ∀ {d : Nat} {e e' : Expr}, Red env d e e' → RedSem m.M φ d e e'
 
 == whitepaper/Fragment/Sound.lean#L111-L125
    111  theorem beta_sound {Γ : List Expr} {A b a : Expr} :
@@ -4004,13 +4004,13 @@
    311      {es : List ((Nat → V) → V)} (hQ : Q h es.length) (hes : ∀ e ∈ es, ConstOnF R e) :
    312      AccOnF w Q R (fun _ => unitSet) (holeAppF h es) := by
 
-== ConLeche/Model/Inductives/BlockAcc.lean#L515-L520
-   515  /-- **THE HOLE FIT IS ACCESSIBLE** (`BlockData.lfpClause`'s `hfitAcc` at the run's datum, the
-   516  old `blockAccTuple_of_run`): at every parameter fit, from the positivity stage's derivation of
-   517  every member constructor read along the datum's accessibility relation at a model `m₁` of the
-   518  formers' environment (its frame rule `K`, read at a non-flat field only), and the
-   519  crest's readings at the hole frames (`RootReads`, the constructors' lane's). -/
-   520  theorem ofRun_fitAcc {env₁ : Env} (M₀ : Name → List Nat → V) (m₁ : EnvModel V env₁)
+== ConLeche/Model/Inductives/BlockAcc.lean#L521-L526
+   521  /-- **THE HOLE FIT IS ACCESSIBLE** (`BlockData.lfpClause`'s `hfitAcc` at the run's datum, the
+   522  old `blockAccTuple_of_run`): at every parameter fit, from the positivity stage's derivation of
+   523  every member constructor read along the datum's accessibility relation at a model `m₁` of the
+   524  formers' environment (its frame rule `K`, read at a non-flat field only), and the
+   525  crest's readings at the hole frames (`RootReads`, the constructors' lane's). -/
+   526  theorem ofRun_fitAcc {env₁ : Env} (M₀ : Name → List Nat → V) (m₁ : EnvModel V env₁)
 
 == ConLeche/SetModel/Access.lean#L56-L63
     56  /-- **`A`-accessibility** of an operator from `kI`-tuples over `IsI` to
@@ -4472,55 +4472,83 @@
    324      {is : List V} {t : V} (ht : t ∈ˢ S.Fam M ls ps is) :
    325      S.recSem M ls ps m mins is t ∈ˢ appList m (is.reverse ++ [t]) := by
 
-== ConLeche/SetModel/GraphRec.lean#L49-L51
-    49  inductive Eval : ι → V → Prop
-    50    | step {u : ι} {d : R} {f : K.Pos d → V} :
-    51      U u → K.Dec u d → (∀ p, Eval (K.child d p) (f p)) → Eval u (K.st d f)
+== ConLeche/Model/Inductives/GenFam.lean#L75-L81
+    75  inductive Eval (xs : List V) : Nat → V → V → V → Prop
+    76    | ctor {c j : Nat} {i x : V} {fs : List V} {f : GenIh V → List V → V} :
+    77      c < K → i ∈ˢ G.C.Is xs c → G.C.fit xs c i j fs → x = G.C.injX c j fs →
+    78      (∀ q ∈ G.ihd xs c j fs, ∀ bs, FitsS q.tele bs →
+    79        Eval xs q.t (G.C.tupOf q.t (q.is bs)) (q.x bs) (f q bs)) →
+    80      Eval xs c i x (appList (G.mn xs c j) (fs ++ (G.ihd xs c j fs).map fun q =>
+    81        lamTele q.tele (f q)))
 
-== ConLeche/SetModel/GraphRec.lean#L57-L76
-    57  theorem Eval.unique (s : K.Sound) {u : ι} {v w : V} (h : K.Eval u v) (h' : K.Eval u w) : v = w := by
-    58    induction h generalizing w with
-    59    | @step u d f hu hd hf ih =>
-    60      cases h' with
-    61      | @step _ e g _ he hg =>
-    62        rcases s.huniq u hu d e hd he with rfl | hs
-    63        · exact congrArg (K.st d) (funext fun p => ih p (hg p))
-    64        · exact hs _ _ (Eval.mem K s (.step hu hd hf)) (Eval.mem K s (.step hu he hg))
-    65  
-    66  noncomputable def recAt (u : ι) : V :=
-    67    open Classical in
-    68    if h : ∃ v, K.Eval u v then h.choose else pt
-    69  
-    70  theorem eval_recAt (s : K.Sound) : ∀ u, U u → K.Eval u (K.recAt u) := by
-    71    refine s.ind (fun u => K.Eval u (K.recAt u)) ?_
-    72    intro u hu ⟨d, hd, ih⟩
-    73    have h : ∃ v, K.Eval u v :=
-    74      ⟨_, .step (f := fun p => K.recAt (K.child d p)) hu hd fun p => ih p (s.closed u hu d hd p)⟩
-    75    rw [recAt, dite_eq_left h]
-    76    exact h.choose_spec
+== ConLeche/Model/Inductives/GenFam.lean#L147-L180
+   147    refine hind (G.Result xs) ?_
+   148    intro c hc i hi j fs hf ih
+   149    have hty := hF c hc i hi _ (TgtCls.inj_mem G.ok hc hi hf)
+   150    refine ⟨?_, ?_, mem, hty⟩
+   151    · classical
+   152      let f := fun (q : GenIh V) (bs : List V) =>
+   153        if h : q ∈ G.ihd xs c j fs ∧ FitsS q.tele bs then
+   154          (ih q h.1 bs h.2 ((hcall c hc j hf.1 i fs hi hf q h.1).2 bs h.2)).ex.choose
+   155        else pt
+   156      refine ⟨_, .ctor (f := f) hc hi hf rfl fun q hq bs hbs => ?_⟩
+   157      dsimp only [f]
+   158      rw [dite_eq_left (And.intro hq hbs)]
+   159      exact Exists.choose_spec _
+   160    intro v w hv hw
+   161    by_cases hℓ : G.ℓ = 0
+   162    · rw [hℓ, univ_zero] at hty
+   163      exact (eq_pt_of_mem_univZero hty (mem hv)).trans (eq_pt_of_mem_univZero hty (mem hw)).symm
+   164    have inj : ∀ j' fs', G.C.fit xs c i j' fs' → G.C.injX c j fs = G.C.injX c j' fs' →
+   165        j = j' ∧ fs = fs' := by
+   166      intro j' fs' hf' he
+   167      by_cases h : (G.C.D c).w (G.C.ψ c) = 0
+   168      · exact hlic hℓ c hc h i hi j fs j' fs' hf hf'
+   169      exact (G.ok.cl c hc).mkInj _ h _ (G.ok.lt_N hc) j fs j' fs' hf.1 hf'.1
+   170        hf.2.1.length_eq hf'.2.1.length_eq he
+   171    cases hv with
+   172    | ctor _ _ hf₁ e₁ h₁ =>
+   173      cases hw with
+   174      | ctor _ _ hf₂ e₂ h₂ =>
+   175        obtain ⟨rfl, rfl⟩ := inj _ _ hf₁ e₁
+   176        obtain ⟨rfl, rfl⟩ := inj _ _ hf₂ e₂
+   177        congr 2
+   178        refine List.map_congr_left fun q hq => lamTele_congr _ fun bs hbs => ?_
+   179        exact (ih q hq bs hbs ((hcall c hc _ hf.1 i fs hi hf q hq).2 bs hbs)).unique
+   180          (h₁ q hq bs hbs) (h₂ q hq bs hbs)
 
-== ConLeche/SetModel/GraphRec.lean#L81-L87
-    81  noncomputable def foldStep (d : R) : V :=
-    82    K.st d fun p => K.recAt (K.child d p)
-    83  
-    84  theorem rec_eq (s : K.Sound) {u : ι} {d : R} (hu : U u) (hd : K.Dec u d) :
-    85      K.recAt u = K.foldStep d :=
-    86    Eval.unique K s (K.eval_recAt s u hu)
-    87      (.step hu hd fun p => K.eval_recAt s _ (s.closed u hu d hd p))
+== ConLeche/Model/Inductives/GenFam.lean#L221-L234
+   221  theorem leaf_iota (s : G.Split) {c j : Nat} (hc : c < K) {xs is fs : List V} {x : V}
+   222      (hl : xs.length = G.rP) (hf : FitsS (G.T c) (xs ++ is ++ [x]))
+   223      (hi : G.C.tupOf c is ∈ˢ G.C.Is xs c) (hd : G.C.fit xs c (G.C.tupOf c is) j fs)
+   224      (he : x = G.C.injX c j fs)
+   225      (calls : ∀ q ∈ G.ihd xs c j fs, q.t < K ∧
+   226        ∀ bs, FitsS q.tele bs → FitsS (G.T q.t) (xs ++ q.is bs ++ [q.x bs])) :
+   227      appList (G.leaf s c) (xs ++ is ++ [x]) =
+   228        appList (G.mn xs c j) (fs ++ (G.ihd xs c j fs).map fun q =>
+   229          lamTele q.tele fun bs => appList (G.leaf s q.t) (xs ++ q.is bs ++ [q.x bs])) := by
+   230    have r := (s c hc _ _ hf).1
+   231    rw [List.take_left' hl, List.drop_left' hl] at r
+   232    exact r.unique (leaf_eval s hc hl hf) (.ctor (f := fun q bs =>
+   233      appList (G.leaf s q.t) (xs ++ q.is bs ++ [q.x bs])) hc hi hd he
+   234        fun q hq bs hbs => leaf_eval s (calls q hq).1 hl ((calls q hq).2 bs hbs))
 
-== ConLeche/SetModel/GraphRec.lean#L41-L42
-    41    huniq : ∀ u, U u → ∀ d d', K.Dec u d → K.Dec u d' →
-    42      d = d' ∨ ∀ v v', v ∈ˢ K.B u → v' ∈ˢ K.B u → v = v'
+== ConLeche/Model/Inductives/GenFam.lean#L160-L170
+   160    intro v w hv hw
+   161    by_cases hℓ : G.ℓ = 0
+   162    · rw [hℓ, univ_zero] at hty
+   163      exact (eq_pt_of_mem_univZero hty (mem hv)).trans (eq_pt_of_mem_univZero hty (mem hw)).symm
+   164    have inj : ∀ j' fs', G.C.fit xs c i j' fs' → G.C.injX c j fs = G.C.injX c j' fs' →
+   165        j = j' ∧ fs = fs' := by
+   166      intro j' fs' hf' he
+   167      by_cases h : (G.C.D c).w (G.C.ψ c) = 0
+   168      · exact hlic hℓ c hc h i hi j fs j' fs' hf hf'
+   169      exact (G.ok.cl c hc).mkInj _ h _ (G.ok.lt_N hc) j fs j' fs' hf.1 hf'.1
+   170        hf.2.1.length_eq hf'.2.1.length_eq he
 
-== ConLeche/Model/Inductives/TargetClasses.lean#L251-L255
-   251  /-- **`famKit`'s `huniq` at the classes** (`genUniq`): two decodings of a major are equal, or
-   252  the motive's value there is a subsingleton.  At `ℓ = 0` the motive is a truth value (`hF`); at
-   253  a class of nonzero width the clause's injection is injective (`mkInj`); at a `Prop`-valued class
-   254  under a large eliminator the premise `hlic` (fits at one index tuple coincide: the elimination
-   255  guard's criterion). -/
-
-== ConLeche/Model/Inductives/TargetClasses.lean#L256
-   256  theorem huniq {M : Name → List Nat → V} {K : Nat} (h : C.Ok M K) {xs : List V} {ℓ : Nat}
+== ConLeche/Model/Inductives/GenFam.lean#L125-L126
+   125      (hlic : G.ℓ ≠ 0 → ∀ c, c < K → (G.C.D c).w (G.C.ψ c) = 0 → ∀ i, i ∈ˢ G.C.Is xs c →
+   126        ∀ j fs j' fs', G.C.fit xs c i j fs → G.C.fit xs c i j' fs' → j = j' ∧ fs = fs')
 
 == whitepaper/Fragment/Rules.lean#L95-L174
     95    /-- **ι** (`Red.iota`, `Rel.lean:200`): a stored recursor applied to
@@ -4825,11 +4853,10 @@
    289        = appList (S.minorAt mins j)
    290            (fs.reverse ++ c.recFields.map (S.ihSem M ls ps m mins fs)) :=
 
-== ConLeche/Model/Inductives/GenRecRules.lean#L322-L325
-   322      conv => lhs; arg 2; lhs; rw [← hpre]
-   323      refine recLeaf_iota_rule (j := i) (G.fam (hS ψ)) hc hpreL hfitT ?_ ?_
-   324      · exact GenFam.iota_dec (hS ψ) hc hpreL hfitT hj hfitD hci
-   325      · rw [GenFam.iota_step (hS ψ) hpreL hih', hv, hihd']
+== ConLeche/Model/Inductives/GenRuleWdRun.lean#L347-L349
+   347        rw [hleaf, hval]
+   348        conv => lhs; arg 2; lhs; rw [← he]
+   349        exact GenFam.leaf_iota (hS ψ) hc hpl hfitT hi hd hci calls
 
 == whitepaper/Fragment/Ctx.lean#L161-L167
    161  /-- **Fitting values compared where neither is the point are equal**:
@@ -5235,11 +5262,11 @@
     46  theorem model_exists {ds : List Decl} (h : Checks Env.empty ds) :
     47      ∃ M : Name → List Nat → V, IsModel V M (constantsOf ds) := by
 
-== ConLeche/Model/PureChecker.lean#L32-L35
-    32  theorem model_exists (V : Type w) [SetTheory V]
-    33      (pins : List NatOpPinSet) (maxNatSize : Nat) (ds : Array Declaration)
-    34      (accepted : (checkDecls .verified pins maxNatSize ds).isOk) :
-    35      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) := by
+== ConLeche/Model/PureChecker.lean#L31-L34
+    31  theorem model_exists (V : Type w) [SetTheory V]
+    32      (pins : List NatOpPinSet) (maxNatSize : Nat) (ds : Array Declaration)
+    33      (accepted : (checkDecls .verified pins maxNatSize ds).isOk) :
+    34      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) := by
 
 == whitepaper/Fragment/Holds.lean#L247-L250
    247  theorem install_ind_holds {env : Env} {S : IndSpec} (hs : Env.Scoped env) (m : BlockModel V env)
@@ -5864,18 +5891,18 @@
    136      ∃ (B : V) (g : V → Occ V), B ⊆ˢ A σ ∧ (∀ b, b ∈ˢ B → AdmS Q (g b) ∧ HoldsF σ (g b)) ∧
    137        ∀ σ', R σ σ' → (∀ b, b ∈ˢ B → HoldsF σ' (g b)) → x ∈ˢ a σ'
 
-== ConLeche/Model/Inductives/ContAcc.lean#L591-L601
-   591  /-- **The frame rule from its reading half** (the accessibility half of the old
-   592  `frameIterAcc`): `frameAccOutS_of` at the relation's fitting pairs. -/
-   593  theorem frameStepS_of (h : FrameReadS m φ w ctx) : FrameStepS m φ w ctx := by
-   594    intro prog us ds grp ctors ts hne hhd hhdC hnd hinst hblk hgrp hctors hkty hwalk ih hok D hD mm
-   595      hmm hhead hul hlenP hkey P₀ R₀ hR₀ hgr
-   596    obtain ⟨hwD, hIs, hper⟩ := h hne hhd hhdC hnd hinst hblk hgrp hctors hkty hwalk ih hok D hD mm
-   597      hmm hhead hul hlenP hkey hR₀ hgr
-   598    have hC := (m.lfp_ok D hD).1
-   599    exact ⟨hwD, frameAccOutS_of hC (fun c hc => Nat.lt_of_lt_of_le hc.1 hC.kN)
-   600      (fun σ σ' hr => hr.2.1) (fun σ σ' ⟨hr, h1, h2⟩ => ⟨hR₀.symm σ σ' hr, h2, h1⟩)
-   601      (fun σ σ' hr c hc => hIs σ σ' hr c hc) hper⟩
+== ConLeche/Model/Inductives/ContAcc.lean#L593-L603
+   593  /-- **The frame rule from its reading half** (the accessibility half of the old
+   594  `frameIterAcc`): `frameAccOutS_of` at the relation's fitting pairs. -/
+   595  theorem frameStepS_of (h : FrameReadS m φ w ctx) : FrameStepS m φ w ctx := by
+   596    intro prog us ds grp ctors ts hne hhd hhdC hnd hinst hblk hgrp hctors hkty hwalk ih hok D hD mm
+   597      hmm hhead hul hlenP hkey P₀ R₀ hR₀ hgr
+   598    obtain ⟨hwD, hIs, hper⟩ := h hne hhd hhdC hnd hinst hblk hgrp hctors hkty hwalk ih hok D hD mm
+   599      hmm hhead hul hlenP hkey hR₀ hgr
+   600    have hC := (m.lfp_ok D hD).1
+   601    exact ⟨hwD, frameAccOutS_of hC (fun c hc => Nat.lt_of_lt_of_le hc.1 hC.kN)
+   602      (fun σ σ' hr => hr.2.1) (fun σ σ' ⟨hr, h1, h2⟩ => ⟨hR₀.symm σ σ' hr, h2, h1⟩)
+   603      (fun σ σ' hr c hc => hIs σ σ' hr c hc) hper⟩
 
 == ConLeche/SetModel/Access.lean#L607-L617
    607  /-- **THE NESTED CASE: the least tuple is accessible in its parameter.**
@@ -5890,102 +5917,135 @@
    616      (hacc : AccTuple w (kX + kY) (catT kX IsX IsY) kY IsY Θ A) :
    617      AccTuple w kX IsX kY IsY (lfpP w kX kY IsY Θ) (accPaths A) := by
 
-== ConLeche/Model/Inductives/NodeMonoRun.lean#L239-L243
-   239      refine hwalk_of_frameCtorAccT (m₁.lfp_ok _ hD).1
-   240        ⟨⟨hP, hP₀τ⟩, hfit, hlive⟩ hfit hall hidx ?_ hacc hY hle hc hf
-   241      intro o ho hy
-   242      have ⟨hlo, hhi⟩ := holeQS_lt ho
-   243      exact hP.2.1 o.1 hlo hhi o.2.1 (hQ _ _ ho).2 _ hy
+== ConLeche/Model/Inductives/Restriction.lean#L64-L87
+    64    have group : ∀ c, c < D.N → InGrp D grp c := by
+    65      intro c hc
+    66      rw [(F.cov.block D F.hD).wid] at hc
+    67      exact ⟨hc, (F.grp_iff _).mpr (F.member_mem hc)⟩
+    68    have same := eq σ τ ⟨⟨.inl rfl, .inr rfl⟩, ks, kt⟩
+    69    refine ⟨ks, kt, fun c hc => same c (group c hc), ?_⟩
+    70    intro Y hY le c hc i hi j fs hf
+    71    have ⟨_, _, _, sup⟩ := acc c j (group c hc) hf.1
+    72    have ⟨B, g, _, items, carry⟩ := sup σ τ Y ⟨⟨.inl rfl, .inr rfl⟩, ks, kt⟩ hY i hi fs
+    73      ((m.lfp_ok D F.hD).1.fitsMono _ _ ks Y _ hY
+    74        (fun b hb => by unfold mixT; rw [ite_eq_left (group b hb)]; exact hY b hb)
+    75        (fun b hb => by unfold mixT; rw [ite_eq_left (group b hb)]; exact fun _ _ => Subset.refl _)
+    76        c hc i j fs hf)
+    77    have hh := carry τ (D.carrier (keyLv D ψ us) (keyVals m.M ψ ds τ))
+    78      ⟨⟨.inl rfl, .inr rfl⟩, ks, kt⟩ (lfpTuple_mem _ _ _ _) fun z hz => by
+    79      have hz' := items z hz
+    80      revert hz'
+    81      unfold GrpItem
+    82      cases g z with
+    83      | inl o => exact fun ⟨ho, hy⟩ => ⟨ho, h.grow o ho hy⟩
+    84      | inr o =>
+    85        intro ⟨hg, hb, hr, hy⟩
+    86        exact ⟨hg, hb, by rw [← same _ hg]; exact hr, le _ hb _ hr _ hy⟩
+    87    rwa [mixT_self] at hh
 
-== ConLeche/Model/Inductives/TargetNodeList.lean#L344-L381
-   344  theorem classInd_of_list {C : TgtCls V} (hDB : DB ∈ mC.lfpBlocks) (hok : C.Ok mC.M K)
-   345      (htie : ∀ c b, c < K → nlRel envC ctx p formerTys C Mj ns xs c b →
-   346        C.D c = nlDb mC DB ns b ∧ C.ψ c = nlψ envC ns ψ b ∧ C.ps c xs = nlFr mC ctx nP ns ψ xs b)
-   347      (hcover : NodeListCover envC ctx p formerTys C Mj ns xs K)
-   348      {call : Branches (Nat × V × V) (Nat × Nat × List V)} (own : Nat → Nat → Nat × Nat)
-   349      (hlt : ∀ b, 0 < b → b ≤ ns.length → ∀ l, nlHole ctx ns b l → (own b l).1 < b)
-   350      (hmono : ∀ b, 0 < b → b < ns.length + 1 → nlLive mC ctx DB nP ns ψ xs b →
-   351        NodeMonoTy mC ctx DB nP ns ψ xs b)
-   352      (htv : ∀ b, 0 < b → b < ns.length + 1 → nlLive mC ctx DB nP ns ψ xs b →
-   353        NodeKeyPlaced mC.M ψ (ns.getD (b - 1) default) (nlVal mC ctx ns ψ xs b))
-   354      (hcall : ∀ c b, c < K → nlRel envC ctx p formerTys C Mj ns xs c b → ∀ t j fs,
-   355        t ∈ˢ (nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b) (C.m c) →
-   356        (nlDb mC DB ns b).HFits (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)
-   357          ((nlDb mC DB ns b).carrier (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)) t
-   358          (C.m c) j fs →
-   359        ∀ pos : call.Pos (c, j, fs),
-   360          let v := call.child (c, j, fs) pos
-   361          InTup K (C.Is xs) (C.Cr xs) v →
-   362          ∃ b', nlRel envC ctx p formerTys C Mj ns xs v.1 b' ∧
-   363            NodeLands (ns.length + 1) (nlDb mC DB ns) (nlψ envC ns ψ)
-   364              (nlFr mC ctx nP ns ψ xs) (nodeAdm mC ctx DB nP ns ψ xs own) b (C.m c) t j
-   365              fs b' (C.m v.1) v.2.1 v.2.2) :
-   366      C.ClassInd K call xs := by
-   367    classical
-   368    intro Q hstep ⟨c, t, x⟩ hu
-   369    let D := nlDb mC DB ns
-   370    let L := nlψ envC ns ψ
-   371    let F := nlFr mC ctx nP ns ψ xs
-   372    let Rel := nlRel envC ctx p formerTys C Mj ns xs
-   373    let Good := fun b m t y =>
-   374      y ∈ˢ app ((D b).carrier (L b) (F b) m) t ∧
-   375      ∀ c, c < K → Rel c b → C.m c = m → Q (c, t, y)
-   376    have visit : ∀ n b, ns.length - b = n → b < ns.length + 1 →
-   377        ∀ G ρ, nodeAdm mC ctx DB nP ns ψ xs own b G ρ →
-   378        (∀ b' m t y, G b' m t y → Good b' m t y) →
-   379        ∀ m, m < (D b).N → ∀ t, t ∈ˢ (D b).idx (L b) (F b) m →
-   380        ∀ y, y ∈ˢ app ((D b).carrier (L b) ρ m) t → Good b m t y := by
-   381      intro n
+== ConLeche/Model/Inductives/ClassStep.lean#L58-L102
+    58  theorem induce (step : ClassStep C K ihd xs P) (cl : LfpClause M D)
+    59      (I : Instance C K xs D φ ps atClass) (R : Restriction D φ ps ds)
+    60      (fields : ∀ Y, InTupleSpace (D.w φ) D.N (D.idx φ ds) Y →
+    61        TupleLe D.N (D.idx φ ds) Y (D.carrier φ ps) →
+    62        Holds C K xs P atClass Y →
+    63        ∀ c, c < K → C.Live xs c → atClass c → ∀ i, i ∈ˢ C.Is xs c →
+    64        ∀ j fs, D.HFits φ ds Y i (C.m c) j fs → C.fit xs c i j fs →
+    65        ∀ q ∈ ihd c j fs, ∀ bs, FitsS q.tele bs →
+    66          InTup K (C.Is xs) (C.Cr xs) (q.t, C.tupOf q.t (q.is bs), q.x bs) →
+    67          P q.t (C.tupOf q.t (q.is bs)) (q.x bs)) (ok : C.Ok M K) :
+    68      Holds C K xs P atClass (D.carrier φ ds) := by
+    69    have idx : ∀ c, c < K → C.Live xs c → atClass c →
+    70        C.m c < D.N ∧ C.Is xs c = D.idx φ ds (C.m c) := by
+    71      intro c hc hl ha
+    72      have ⟨hd, hv, he⟩ := I.identify c hc hl ha
+    73      have hm := ok.lt_N hc
+    74      rw [hd] at hm
+    75      refine ⟨hm, ?_⟩
+    76      rw [TgtCls.Is_of hl, hd, hv, he, R.idx _ hm]
+    77    have all := cl.induction R.fit
+    78      (fun m i x => x ∈ˢ app (D.carrier φ ps m) i ∧
+    79        ∀ c, c < K → C.Live xs c → atClass c → C.m c = m → P c i x)
+    80    refine fun c hc hl ha i hi x hx => (all ?_ _ (idx c hc hl ha).1 _
+    81      ((idx c hc hl ha).2 ▸ hi) _ hx).2 c hc hl ha rfl
+    82    intro Y hY _ ih m hm t ht j fs hf
+    83    have le : TupleLe D.N (D.idx φ ds) Y (D.carrier φ ps) :=
+    84      fun b hb r hr y hy => (ih b hb r hr y hy).1
+    85    have hfull := R.lift Y hY le m hm t ht j fs hf
+    86    refine ⟨cl.inj_mem R.full hm (by rw [← R.idx m hm]; exact ht) hfull, ?_⟩
+    87    intro a hka live hit eq
+    88    subst m
+    89    have ⟨hd, hv, he⟩ := I.identify a hka live hit
+    90    have hi' : t ∈ˢ C.Is xs a := by rw [(idx a hka live hit).2]; exact ht
+    91    have hfit : C.fit xs a t j fs := by
+    92      rw [TgtCls.fit, hd, hv, he]
+    93      exact hfull
+    94    have hY' : Holds C K xs P atClass Y := by
+    95      intro b hb hlb hab r hr y hy
+    96      have ⟨hmb, hidx⟩ := idx b hb hlb hab
+    97      rw [hidx] at hr
+    98      exact (ih _ hmb _ hr _ hy).2 b hb hlb hab rfl
+    99    have h := step.intro a hka t hi' j fs hfit
+   100      (fields Y hY le hY' a hka live hit t hi' j fs hf hfit)
+   101    rw [TgtCls.injX, hd, hv] at h
+   102    exact h
 
-== ConLeche/Model/Inductives/TargetNodeList.lean#L449-L490
-   449    have top : ∀ b, b < ns.length + 1 → nlLive mC ctx DB nP ns ψ xs b →
-   450        ∀ m, m < (D b).N → ∀ t, t ∈ˢ (D b).idx (L b) (F b) m →
-   451        ∀ y, y ∈ˢ app ((D b).carrier (L b) (F b) m) t → Good b m t y := by
-   452      intro b
-   453      induction b using Nat.strongRecOn with
-   454      | ind b ih =>
-   455        intro hb hl
-   456        refine visit _ b rfl hb Good _ ⟨hl, fun h => by subst b; rfl, fun h => ⟨_,
-   457          admValS_true (hlt b (Nat.pos_of_ne_zero h) (Nat.le_of_lt_succ hb)) ?_
-   458            (htv b (Nat.pos_of_ne_zero h) hb hl), ?_, hl, fun _ _ => rfl⟩⟩
-   459          (fun _ _ _ _ h => h)
-   460        · exact fun b' m t y hlt hm hl' ht hy =>
-   461            ih b' hlt (Nat.lt_trans hlt hb) hl' m hm t ht y hy
-   462        · exact (nlKeyS_val mC ctx nP ns ψ xs h).symm
-   463    have ⟨hc, ht, hx⟩ := hu
-   464    change t ∈ˢ C.Is xs c at ht
-   465    change x ∈ˢ app (C.Cr xs c) t at hx
-   466    have hl := TgtCls.live_of_mem_Is ht
-   467    have cover : ∃ b, Rel c b := by
-   468      by_cases hm : (Mj c).member.isSome = true
-   469      · exact ⟨0, hl, Or.inl ⟨hm, rfl⟩⟩
-   470      · have hMo : (Mj c).member = none := by
-   471          cases h : (Mj c).member with
-   472          | none => rfl
-   473          | some _ => rw [h] at hm; exact absurd rfl hm
-   474        obtain ⟨t, ht, hNM⟩ := hcover c hc hMo hl
-   475        obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem ht
-   476        refine ⟨i + 1, hl, Or.inr ⟨by omega, by omega, ?_⟩⟩
-   477        rw [Nat.add_sub_cancel, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi,
-   478          Option.getD_some]
-   479        exact hNM
-   480    have ⟨b, hr⟩ := cover
-   481    have hb : b < ns.length + 1 := by
-   482      obtain ⟨-, ⟨-, rfl⟩ | ⟨-, hbl, -⟩⟩ := hr <;> omega
-   483    have ⟨hd, hψ, hps⟩ := htie c b hc hr
-   484    have hm := hok.lt_N hc
-   485    have hp := hl.2
-   486    rw [TgtCls.Is_of hl] at ht
-   487    unfold TgtCls.Cr at hx
-   488    rw [hd, hψ, hps] at ht hx hp
-   489    rw [hd] at hm
-   490    exact (top b hb hp _ hm t ht x hx).2 c hc hr rfl
+== ConLeche/Model/Inductives/ClassCalls.lean#L88-L137
+    88  theorem slot {D : LfpDatum V} {φ : Name → Nat} {ps ds : List V} {Y : Nat → V}
+    89      {m : Nat} (hm : m < D.N) (hY : InTupleSpace (D.w φ) D.N (D.idx φ ds) Y)
+    90      (le : TupleLe D.N (D.idx φ ds) Y (D.carrier φ ps))
+    91      (eq : D.holeTy φ ds m = D.holeTy φ ps m)
+    92      (level : J.ctx.sort.eval J.ψ ≠ 0 → D.w φ ≠ 0)
+    93      {atClass : Nat → Prop} (I : ClassStep.Instance J.C J.K J.xs D φ ps atClass)
+    94      (ih : ClassStep.Holds J.C J.K J.xs J.P atClass Y)
+    95      {N : Name} {us : List Level} {es : List Expr}
+    96      (value : eval J.M J.ψ (prefixVal J.xs) ρ₀ (Expr.mkAppN (.const N us) es) =
+    97        D.holeVal φ ps (D.carrier φ ps) m)
+    98      (arity : ∀ c, c < J.K → (J.major c).ind = N → es.length = (J.major c).nPc)
+    99      (hit : ∀ c, c < J.K → (J.major c).ind = N → J.Matches c us es →
+   100        atClass c ∧ J.C.m c = m) :
+   101      J.Slot (D.nIdx m) (D.holeVal φ ds Y m) (D.holeVal φ ps (D.carrier φ ps) m) N us es := by
+   102    have hc : InTupleSpace (D.w φ) D.N (D.idx φ ps) (D.carrier φ ps) := lfpTuple_mem _ _ _ _
+   103    refine ⟨value, ?_, ?_, arity, ?_⟩
+   104    · intro as ha
+   105      by_cases hf : FitsS (D.ids m φ ds) as
+   106      · rw [LfpDatum.holeVal_app hf, LfpDatum.holeVal_app ((piTele_univ_fitsS_iff eq as).1.mp hf)]
+   107        exact le _ hm _ (ptAt_mkTower_mem hf)
+   108      unfold LfpDatum.holeVal
+   109      rw [appList_lamTele_nofit_tele eq
+   110        (fun _ h => (IsTy_of_mem_strictU (famSpace_app (hY m hm) (ptAt_mkTower_mem h))).ne_pt)
+   111        (fun _ h => (IsTy_of_mem_strictU (famSpace_app (hc m hm) (ptAt_mkTower_mem h))).ne_pt)
+   112        ha hf]
+   113      exact Subset.refl _
+   114    · intro hw as ha ht
+   115      unfold LfpDatum.holeVal at ht
+   116      rcases appList_lamTele_full (D.ids m φ ps)
+   117          (fun bs => app (D.carrier φ ps m) (ptAt (D.u m φ) (mkTower bs))) ha with
+   118        ⟨hf, he⟩ | ⟨_, he | he⟩
+   119      · rw [he] at ht
+   120        exact ((mem_strictU_pos (level hw)).mp
+   121          (famSpace_app (hc m hm) (ptAt_mkTower_mem hf))).2.2 ht
+   122      · rw [he] at ht
+   123        exact not_mem_empty _ ht
+   124      · rw [he] at ht
+   125        exact not_mem_self _ ht
+   126    · intro c hck hn he as ha ne y hy hi
+   127      have ⟨hit', em⟩ := hit c hck hn he
+   128      subst m
+   129      refine ih.hole I hck (TgtCls.live_of_mem_Is hi) hit' ?_ hi hy
+   130      rcases appList_lamTele_full (D.ids (J.C.m c) φ ds)
+   131          (fun bs => app (Y (J.C.m c)) (ptAt (D.u (J.C.m c) φ) (mkTower bs))) ha with
+   132        ⟨hf, _⟩ | ⟨_, h | h⟩
+   133      · exact hf
+   134      · unfold LfpDatum.holeVal at hy
+   135        rw [h] at hy
+   136        exact absurd hy (not_mem_empty _)
+   137      · exact absurd h ne
 
-== ConLeche/Model/Inductives/GenRecRules.lean#L322-L325
-   322      conv => lhs; arg 2; lhs; rw [← hpre]
-   323      refine recLeaf_iota_rule (j := i) (G.fam (hS ψ)) hc hpreL hfitT ?_ ?_
-   324      · exact GenFam.iota_dec (hS ψ) hc hpreL hfitT hj hfitD hci
-   325      · rw [GenFam.iota_step (hS ψ) hpreL hih', hv, hihd']
+== ConLeche/Model/Inductives/GenRuleWdRun.lean#L347-L349
+   347        rw [hleaf, hval]
+   348        conv => lhs; arg 2; lhs; rw [← he]
+   349        exact GenFam.leaf_iota (hS ψ) hc hpl hfitT hi hd hci calls
 
 >>> whitepaper/sections/06-extensionality.typ
 
@@ -7553,12 +7613,12 @@
    596      | byteArrayVal b =>
    597        exact (byteLitOk_congr hM (by simpa [ConLeche.Expr.constsResolve] using h) b).1
 
-== ConLeche/Model/Claims.lean#L51-L55
-    51  /-- Inference, establishment: the subject's grading is a conclusion. -/
-    52  @[expose] def InferClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
-    53    ∀ {d : Nat} {e t : Expr}, inferTypeCore .verified false env d e = .ok t → Frame d e →
-    54      ∀ σ : Nat → V, FvarsOk M φ σ e →
-    55        WellDenoted M φ σ ρ₀ e ∧ WellDenotedTy M φ σ ρ₀ t ∧ eval M φ σ ρ₀ e ∈ˢ eval M φ σ ρ₀ t
+== ConLeche/Model/Claims.lean#L50-L54
+    50  /-- Inference, establishment: the subject's grading is a conclusion. -/
+    51  @[expose] def InferClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+    52    ∀ {d : Nat} {e t : Expr}, inferTypeCore .verified false env d e = .ok t → Frame d e →
+    53      ∀ σ : Nat → V, FvarsOk M φ σ e →
+    54        WellDenoted M φ σ ρ₀ e ∧ WellDenotedTy M φ σ ρ₀ t ∧ eval M φ σ ρ₀ e ∈ˢ eval M φ σ ρ₀ t
 
 == ConLeche/Rules/Rel.lean#L784-L793
    784          (cvT.type.instantiateLevelParams cvT.levelParams us) s →
@@ -7630,9 +7690,9 @@
     36            InferBridge env (inferTypeCore .verified eager env) ∧
     37              InferIOBridge env (inferTypeIO .verified eager env) := by
 
-== ConLeche/Model/Rules/Sound.lean#L44-L45
-    44  theorem red_sound (m : EnvModel V env) (hin : RulesInputs m φ) :
-    45      ∀ {d : Nat} {e e' : Expr}, Red env d e e' → RedSem m.M φ d e e'
+== ConLeche/Model/Rules/Sound.lean#L51-L52
+    51  theorem red_sound (m : EnvModel V env) (hin : RulesInputs m φ) :
+    52      ∀ {d : Nat} {e e' : Expr}, Red env d e e' → RedSem m.M φ d e e'
 
 == ConLeche/Model/Rules/Recompose.lean#L46-L49
     46  /-- The four sealed claims. -/
@@ -7691,11 +7751,11 @@
     14  cached and pure sides are *the same terms*, so the value relation is
     15  equality.
 
-== ConLeche/Verify/Cached/MainC.lean#L43-L46
-    43  /-- **Acceptance**: what the fold accepts carries the model. -/
-    44  theorem checkDecls_sound {ds : Array Declaration} {env' : Env}
-    45      (h : checkDecls .verified pins maxNatSize ds = .ok env') :
-    46      Nonempty (EnvModel V env') :=
+== ConLeche/Verify/Cached/MainC.lean#L44-L47
+    44  /-- **Acceptance**: what the fold accepts carries the model. -/
+    45  theorem checkDecls_sound {ds : Array Declaration} {env' : Env}
+    46      (h : checkDecls .verified pins maxNatSize ds = .ok env') :
+    47      Nonempty (EnvModel V env') :=
 
 == ConLeche/Modular.lean#L217-L235
    217  structure ImportOk (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat) : Prop where
@@ -7722,14 +7782,14 @@
    278  theorem modular : ∀ k, (∀ i < k, dev.Valid i) →
    279      ∃ m : (i : Nat) → i < k → S.Mod (dev.own i), dev.Compatible k m
 
-== ConLeche/Model/Modular/IsModel.lean#L65-L71
-    65  theorem modular_isModel (V : Type w) [SetTheory V]
-    66      (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat)
-    67      (hok : ∀ j ≤ i, LocalOk pins dev j) :
-    68      ∃ model : Nat → Name → List Nat → V,
-    69        (∀ j ≤ i, IsModel V (model j) (· ∈ constantsOf (dev j).decls)) ∧
-    70        ∀ j ≤ i, ∀ n, ((dev j).context.find? n).isSome = true →
-    71          (dev j).src n ≤ i ∧ model j n = model ((dev j).src n) n := by
+== ConLeche/Model/Modular/IsModel.lean#L64-L70
+    64  theorem modular_isModel (V : Type w) [SetTheory V]
+    65      (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat)
+    66      (hok : ∀ j ≤ i, LocalOk pins dev j) :
+    67      ∃ model : Nat → Name → List Nat → V,
+    68        (∀ j ≤ i, IsModel V (model j) (· ∈ constantsOf (dev j).decls)) ∧
+    69        ∀ j ≤ i, ∀ n, ((dev j).context.find? n).isSome = true →
+    70          (dev j).src n ≤ i ∧ model j n = model ((dev j).src n) n := by
 
 == ConLeche/Verify/Driver/Routes.lean#L346-L347
    346  theorem localOk (j : Nat) : LocalOk pins R.dev j :=

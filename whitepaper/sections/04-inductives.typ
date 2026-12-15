@@ -544,7 +544,7 @@ which holds in both cases, is used here only for monotonicity.
   (the reflexive field); a hole applied to hole-free arguments is
   #src("ConLeche/Semantics/Inductives/HoleAcc.lean", 309, 312)[accessible with the bound ${pt}$]
   (the recursive field). Assembled along the fields, that is
-  #src("ConLeche/Model/Inductives/BlockAcc.lean", 515, 520)[the fit's accessibility, for both kinds of family, with a bound in the universe for a type-valued one]
+  #src("ConLeche/Model/Inductives/BlockAcc.lean", 521, 526)[the fit's accessibility, for both kinds of family, with a bound in the universe for a type-valued one]
   (#src("ConLeche/SetModel/Access.lean", 56, 63)[the notion above]), and
   #src("ConLeche/Model/Env/Lfp.lean", 260, 263)[the operator's monotonicity] follows from it, as in the fragment.
   The fragment's simplification is to take the field kinds from the
@@ -729,17 +729,16 @@ is read by its values, and there is nothing to construct.
 #real[
   The recursor's graph is an inductive predicate in Lean, shared by
   all sorts. Over the set of majors, the graph is
-  #src("ConLeche/SetModel/GraphRec.lean", 49, 51)[the least relation]
+  #src("ConLeche/Model/Inductives/GenFam.lean", 75, 81)[the least relation]
   closed under the rules, each read over the decodings of a major.
   The graph has
-  #src("ConLeche/SetModel/GraphRec.lean", 57, 76)[exactly one value at every major]
+  #src("ConLeche/Model/Inductives/GenFam.lean", 147, 180)[exactly one value at every major]
   by the family's own induction, and the equation at any decoding is
-  #src("ConLeche/SetModel/GraphRec.lean", 81, 87)[the $iota$ law].
-  The one fact about sorts it asks is a premise: at every major,
-  #src("ConLeche/SetModel/GraphRec.lean", 41, 42)[two decodings are equal, or the motive's value there has at most one member].
+  #src("ConLeche/Model/Inductives/GenFam.lean", 221, 234)[the $iota$ law].
+  At every major,
+  #src("ConLeche/Model/Inductives/GenFam.lean", 160, 170)[two decodings are equal, or the motive's value there has at most one member].
   This is the elimination rule of @sec:ind-checks, read three ways
-  (#src("ConLeche/Model/Inductives/TargetClasses.lean", 251, 255)[the three cases],
-  #src("ConLeche/Model/Inductives/TargetClasses.lean", 256)[the theorem]).
+  (#src("ConLeche/Model/Inductives/GenFam.lean", 125, 126)[the elimination guard]).
   At $ell = 0$ the motive's values are truth values; at a type-valued
   family, tagged tuples are injective; at a proposition-valued family
   with a large eliminator, the subsingleton criterion makes the
@@ -846,7 +845,7 @@ and #src("ConLeche/Model/Rules/IotaSound.lean", 923)[the law] gives the rest.
   Every rule of the recursor of an accepted block
   #src("whitepaper/Fragment/InstallIota.lean", 827, 833)[satisfies its $iota$ law] in the model of @sec:ind-model.
   (Via #src("whitepaper/Fragment/IndRec.lean", 280, 290)[the equation on the semantic recursor]\; in con-leche,
-  #src("ConLeche/Model/Inductives/GenRecRules.lean", 322, 325)[the graph's equation], lifted to the law of @def:iota-law.)
+  #src("ConLeche/Model/Inductives/GenRuleWdRun.lean", 347, 349)[the graph's equation], lifted to the law of @def:iota-law.)
 ] <thm:iota>
 
 #proof[
@@ -1062,7 +1061,7 @@ block's auxiliary recursor reads the minor premises of its own motive,
   the constants of $D$
   #src("whitepaper/Fragment/Main.lean", 46, 47)[have a model in it]:
   $ exists M. thin M "is a model of the constants of" D $
-  (#src("ConLeche/Model/PureChecker.lean", 32, 35)[con-leche's main theorem]).
+  (#src("ConLeche/Model/PureChecker.lean", 31, 34)[con-leche's main theorem]).
 ] <thm:accepted-model>
 
 #proof[

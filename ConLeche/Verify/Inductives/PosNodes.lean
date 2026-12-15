@@ -243,20 +243,6 @@ theorem posD_nodes : ∀ {j : PosJ} {ts : List PosTree}, PosD ops env ctx j ts �
         Or.inr ⟨rfl, fun x hx => ⟨(hds x hx).2, hdsw x hx⟩⟩⟩
     · exact ih t ht
 
-/-- **A member constructor's nodes**: its roots occur at no frame, and
-every node of its forest is a node. -/
-theorem memberCtorD_nodes {nF : Nat} {crest : Expr} {ks : List NestFieldKind} {tyN : Expr}
-    {ts : List PosTree} (h : MemberCtorD ops env ctx nF crest ks tyN ts) :
-    (∀ t ∈ ts, t.occ = []) ∧ ∀ t ∈ PosTree.forest ts, PosNodeOk ops env ctx t := by
-  obtain ⟨nds, cur, ht, -⟩ := h
-  exact ⟨fun t htt => posD_top ht t htt, posD_nodes ht⟩
-
-/-- **A seed's nodes**: its root occurs at no frame, and every node of its
-forest is a node. -/
-theorem seedD_nodes {key : NestKey} {ts : List PosTree} (h : PosD ops env ctx (.seed key) ts) :
-    (∀ t ∈ ts, t.occ = []) ∧ ∀ t ∈ PosTree.forest ts, PosNodeOk ops env ctx t :=
-  ⟨fun t htt => posD_top h t htt, posD_nodes h⟩
-
 /-! ## A derived telescope, opened -/
 
 /-- **A derived telescope, opened**: one kind and one output per field,
@@ -291,23 +277,6 @@ theorem posD_tele_open : ∀ {J : PosJ} {ts : List PosTree}, PosD ops env ctx J 
         rw [show base + j + (i + 1) = base + (j + 1) + i by omega]
         exact h3
   | _ => trivial
-
-/-! ## The reached-major tie
-
-The nested recursor's classes are the block's members and the nodes
-REACHED from them by calls (`PosTree.Reached`: a member constructor's
-or a seed's roots, and every kid of a reached node); a reached node is
-strictly lower than its caller (`PosTree.height_kid`).  Outside majors no member
-constructor reaches (official's auxiliary types whnf erases, a group mate
-nothing calls: `corner_posderiv_major_{delta,group}`) are seeds' roots or
-unreached: the recursor stage inducts on them at the true frame after the
-reached classes. -/
-
-/-- **The nodes reached from the roots `ts`**: a root, or a kid of a
-reached node. -/
-inductive PosTree.Reached (ts : List PosTree) : PosTree → Prop where
-  | root {t : PosTree} : t ∈ ts → PosTree.Reached ts t
-  | kid {t k : PosTree} : PosTree.Reached ts t → k ∈ t.kids → PosTree.Reached ts k
 
 theorem PosTree.mem_forest_of_mem {ts : List PosTree} {t : PosTree} (h : t ∈ ts) :
     t ∈ PosTree.forest ts := by

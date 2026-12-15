@@ -352,7 +352,7 @@ container's own family; the field ranges over its least fixed point
 $op("lfp")(H_W)$. Read as an operator of the two arguments, the
 container's operator is accessible by
 #src("ConLeche/Semantics/Inductives/HoleAcc.lean", 133, 137)[the same accessibility condition as in §4],
-#src("ConLeche/Model/Inductives/ContAcc.lean", 591, 601)[run on the frame]\;
+#src("ConLeche/Model/Inductives/ContAcc.lean", 593, 603)[run on the frame]\;
 and
 #src("ConLeche/SetModel/Access.lean", 607, 617)[the least fixed point of such an operator is accessible in its first argument]:
 the supports of an element's sub-values are collected along paths into
@@ -363,7 +363,7 @@ instantiation is what makes the argument go through.
 
 #real[
   For the recursor, con-leche uses the constructor's accessibility to
-  #src("ConLeche/Model/Inductives/NodeMonoRun.lean", 239, 243)[transport a fit]
+  #src("ConLeche/Model/Inductives/Restriction.lean", 64, 87)[transport a fit]
   from the smaller valuation to the container's actual parameters.
 ]
 
@@ -399,8 +399,8 @@ induction over all the classes together: the induction principle of
 `Tree`'s family, which at the nested field `List (Tree α)` hands over
 to the induction principle of `List`'s family at that instantiation,
 and so on as deep as the walk went
-(#src("ConLeche/Model/Inductives/TargetNodeList.lean", 344, 381)[the induction over the classes],
-#src("ConLeche/Model/Inductives/TargetNodeList.lean", 449, 490)[read at the recursors' classes]).
+(#src("ConLeche/Model/Inductives/ClassStep.lean", 58, 102)[the induction over the classes],
+#src("ConLeche/Model/Inductives/ClassCalls.lean", 88, 137)[read at the recursors' classes]).
 Each recursor is then this relation restricted to its class, curried
 over its arguments.
 
@@ -409,7 +409,7 @@ $TreeRec1$ the major is an application of a constructor of `List`.
 The recursor's fit puts its value in the class at the recursor's
 parameters, and `List`'s fixed-point equation at that instantiation
 identifies its constructor and fields with the rule's
-(#src("ConLeche/Model/Inductives/GenRecRules.lean", 322, 325)[the graph's equation, lifted to the law]).
+(#src("ConLeche/Model/Inductives/GenRuleWdRun.lean", 347, 349)[the graph's equation, lifted to the law]).
 
 The family, the recursors and their $iota$ laws are what the
 installation argument of @sec:ind-model reads, so a nested block

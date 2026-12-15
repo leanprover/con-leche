@@ -34,48 +34,9 @@ namespace ConLeche
 
 theorem Expr.ErasedEq.ranges : ∀ {a b : Expr}, Expr.ErasedEq a b →
     a.fvarRange = b.fvarRange ∧ a.bvarBound = b.bvarBound := by
-  intro a
-  induction a with
-  | bvar i => intro b h; cases b <;> simp_all [Expr.ErasedEq, Expr.fvarRange, Expr.bvarBound]
-  | fvar i ty => intro b h; cases b <;> simp_all [Expr.ErasedEq, Expr.fvarRange, Expr.bvarBound]
-  | sort u => intro b h; cases b <;> simp_all [Expr.ErasedEq, Expr.fvarRange, Expr.bvarBound]
-  | const n us => intro b h; cases b <;> simp_all [Expr.ErasedEq, Expr.fvarRange, Expr.bvarBound]
-  | lit l => intro b h; cases b <;> simp_all [Expr.ErasedEq, Expr.fvarRange, Expr.bvarBound]
-  | app f a ihf iha =>
-    intro b h
-    cases b <;> simp only [Expr.ErasedEq] at h
-    obtain ⟨h1, h2⟩ := h
-    obtain ⟨e1, e2⟩ := ihf h1
-    obtain ⟨e3, e4⟩ := iha h2
-    simp [Expr.fvarRange, Expr.bvarBound, e1, e2, e3, e4]
-  | lam t b' iht ihb =>
-    intro b h
-    cases b <;> simp only [Expr.ErasedEq] at h
-    obtain ⟨h1, h2⟩ := h
-    obtain ⟨e1, e2⟩ := iht h1
-    obtain ⟨e3, e4⟩ := ihb h2
-    simp [Expr.fvarRange, Expr.bvarBound, e1, e2, e3, e4]
-  | forallE t b' iht ihb =>
-    intro b h
-    cases b <;> simp only [Expr.ErasedEq] at h
-    obtain ⟨h1, h2⟩ := h
-    obtain ⟨e1, e2⟩ := iht h1
-    obtain ⟨e3, e4⟩ := ihb h2
-    simp [Expr.fvarRange, Expr.bvarBound, e1, e2, e3, e4]
-  | letE t v b' iht ihv ihb =>
-    intro b h
-    cases b <;> simp only [Expr.ErasedEq] at h
-    obtain ⟨h1, h2, h3⟩ := h
-    obtain ⟨e1, e2⟩ := iht h1
-    obtain ⟨e3, e4⟩ := ihv h2
-    obtain ⟨e5, e6⟩ := ihb h3
-    simp [Expr.fvarRange, Expr.bvarBound, e1, e2, e3, e4, e5, e6]
-  | proj s i e ih =>
-    intro b h
-    cases b <;> simp only [Expr.ErasedEq] at h
-    obtain ⟨-, -, h1⟩ := h
-    obtain ⟨e1, e2⟩ := ih h1
-    simp [Expr.fvarRange, Expr.bvarBound, e1, e2]
+  intro a b h
+  induction a generalizing b <;> cases b <;>
+    simp only [Expr.ErasedEq] at h <;> simp only [Expr.fvarRange, Expr.bvarBound] <;> grind
 
 /-- **The canonical move forgets annotations**: erasure-equal terms whose
 free variables are all mapped move to one term. -/
@@ -85,7 +46,6 @@ theorem replaceFVars_eq_of_erasedEq {g : Nat → Option Expr} {d : Nat}
       a.replaceFVars g = b.replaceFVars g := by
   intro a
   induction a with
-  | bvar i => intro b h _; cases b <;> simp_all [Expr.ErasedEq]
   | fvar i ty =>
     intro b h ha
     cases b <;> simp only [Expr.ErasedEq] at h
@@ -93,38 +53,10 @@ theorem replaceFVars_eq_of_erasedEq {g : Nat → Option Expr} {d : Nat}
     simp only [Expr.fvarsBelow] at ha
     obtain ⟨x, hx⟩ := Option.isSome_iff_exists.mp (hg _ ha)
     simp [Expr.replaceFVars, hx]
-  | sort u => intro b h _; cases b <;> simp_all [Expr.ErasedEq]
-  | const n us => intro b h _; cases b <;> simp_all [Expr.ErasedEq]
-  | lit l => intro b h _; cases b <;> simp_all [Expr.ErasedEq]
-  | app f a ihf iha =>
+  | _ =>
     intro b h ha
-    cases b <;> simp only [Expr.ErasedEq] at h
-    simp only [Expr.fvarsBelow] at ha
-    simp only [Expr.replaceFVars, ihf h.1 ha.1, iha h.2 ha.2]
-  | lam t b' iht ihb =>
-    intro b h ha
-    cases b <;> simp only [Expr.ErasedEq] at h
-    obtain ⟨h1, h2⟩ := h
-    simp only [Expr.fvarsBelow] at ha
-    simp only [Expr.replaceFVars, iht h1 ha.1, ihb h2 ha.2]
-  | forallE t b' iht ihb =>
-    intro b h ha
-    cases b <;> simp only [Expr.ErasedEq] at h
-    obtain ⟨h1, h2⟩ := h
-    simp only [Expr.fvarsBelow] at ha
-    simp only [Expr.replaceFVars, iht h1 ha.1, ihb h2 ha.2]
-  | letE t v b' iht ihv ihb =>
-    intro b h ha
-    cases b <;> simp only [Expr.ErasedEq] at h
-    obtain ⟨h1, h2, h3⟩ := h
-    simp only [Expr.fvarsBelow] at ha
-    simp only [Expr.replaceFVars, iht h1 ha.1, ihv h2 ha.2.1, ihb h3 ha.2.2]
-  | proj s i e ih =>
-    intro b h ha
-    cases b <;> simp only [Expr.ErasedEq] at h
-    obtain ⟨rfl, rfl, h1⟩ := h
-    simp only [Expr.fvarsBelow] at ha
-    simp only [Expr.replaceFVars, ih h1 ha]
+    cases b <;> simp only [Expr.ErasedEq] at h <;>
+      simp only [Expr.fvarsBelow, Expr.replaceFVars] at ha ⊢ <;> grind
 
 theorem targetCanonParams_eq_of_erasedEq {pfvs : List Expr} {a b : Expr}
     (h : Expr.ErasedEq a b) (ha : a.fvarB ≤ pfvs.length) :

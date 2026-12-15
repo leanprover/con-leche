@@ -257,15 +257,17 @@ theorem ctorsConsS {prog : List NestHole} {hi : Nat} {us : List Level} {ds : Lis
       ConLeche.structUsedLater (ConLeche.closeTelescope nds hi cur) 0 i) = false)
     (hres : ConLeche.nestResHead cur = true)
     (hidx : cur.getAppArgs.all (fun x => !x.nestOcc ctx.names ctx.nP hi) = true)
+    (hred : RedSound m.M φ env)
     (ihtele : TeleAccJ m.M φ w ctx (ContOk m φ w ctx) prog hi nF 0 crest ks nds cur)
     (ihrest : CtorsJ m φ w ctx prog hi us ds names holes cs) :
     CtorsJ m φ w ctx prog hi us ds names holes ((cv, nF) :: cs) := by
   intro hok hhi P R hR Q hprem hQ x hx
   rcases List.mem_cons.mp hx with rfl | hx
-  · obtain ⟨hfr, hP⟩ := hprem (cv, nF) crest (hQ _ List.mem_cons_self) hcrest ⟨ty, sv, hty, hsort⟩
-    have := ihtele (fun _ => hok) (by omega) hfr hP hR
+  · have ⟨hfr, hP⟩ := hprem (cv, nF) crest (hQ _ List.mem_cons_self) hcrest ⟨ty, sv, hty, hsort⟩
+    have ha := ihtele (fun _ => hok) (by omega) hfr hP hR
+    have ho := (posD_walk.{w} htele).out hred (by omega) hfr hP
     exact ⟨ConLeche.nodup_of_nameNodup hnd, crest, ks, nds, cur, _, hcrest, hfr, hP, htele, hu4,
-      hres, hidx, this.1, this.2⟩
+      hres, hidx, ha, ho⟩
   · exact ihrest hok hhi hR Q hprem (fun y hy => hQ y (List.mem_cons_of_mem _ hy)) x hx
 
 end Ctors
@@ -625,23 +627,16 @@ theorem posD_acc {env : Env} {m : EnvModel V env} {φ : Name → Nat} {w : Nat} 
   induction h with
   | @const prog dep kb e wt hw hocc =>
     intro _ hhi hfr P R hP hR
-    obtain ⟨hfw, hsub, -, heq⟩ := whnf_stepS hred hw hfr hP
+    have ⟨_, _, _, heq⟩ := whnf_stepS hred hw hfr hP
     have hco : ConstOnF R (evalF m.M φ wt) := constOnF_of_nestOcc hR.agree hocc
-    refine ⟨AccConcl.of_eqOn hR.dom heq ⟨fun _ => hco.ptOnF, _, hco.accOnF,
-      SizeOnF.const (empty_mem_tg w), InvOnF.const _ _⟩, ?_, ?_⟩
-    · split
-      · exact (outMentS_self dep wt).trans hsub
-      · exact outMentS_self dep e
-    · split
-      · exact ⟨hfw.2.1, hfw.1, fun _ => hocc, fun σ hσ => (heq σ hσ).symm⟩
-      · rename_i hne
-        exact ⟨hfr.2.1, hfr.1, fun _ => by simpa using hne, fun _ _ => rfl⟩
+    exact AccConcl.of_eqOn hR.dom heq ⟨fun _ => hco.ptOnF, _, hco.accOnF,
+      SizeOnF.const (empty_mem_tg w), InvOnF.const _ _⟩
   | @pi prog dep kb e a b k nb ts hw hocc ha hb ihb =>
     intro hcovk hhi hfr P R hP hR
-    obtain ⟨hfw, hsub, hPw, heq⟩ := whnf_stepS hred hw hfr hP
+    have ⟨hfw, _, hPw, heq⟩ := whnf_stepS hred hw hfr hP
     obtain ⟨hPb, -⟩ := FrameDom.open hfw hPw
     obtain ⟨hfa, hwb, hbb, hLb, -, -⟩ := Rules.Frame.binder (Or.inr rfl) hfw
-    obtain ⟨⟨hTRb, Ab, hAb, hszb, hinvb⟩, houtb, hokb⟩ :=
+    have ⟨hTRb, Ab, hAb, hszb, hinvb⟩ :=
       ihb hcovk (by omega) (Rules.Frame.open hfa hwb hbb hLb) hPb
         (hR.underBoth hhi (evalF m.M φ a))
     have hA : ConstOnF R (evalF m.M φ a) := constOnF_of_nestOcc hR.agree ha
@@ -653,78 +648,58 @@ theorem posD_acc {env : Env} {m : EnvModel V env} {φ : Name → Nat} {w : Nat} 
     have hpi : evalF m.M φ (.forallE a b) =
         piF dep (evalF m.M φ a) (evalF m.M φ (b.instantiate1 (.fvar dep a))) :=
       evalF_forallE hwb.fvarsBelow
-    refine ⟨AccConcl.of_eqOn hR.dom heq ?_, (OutMent.forallE houtb).trans hsub, ?_⟩
-    · rw [hpi]
-      exact ⟨fun hw => PtOnF.pi hA hT (hTRb hw), _, AccOnF.pi hQd hA hAb hT hTRb,
-        SizeOnF.pi hA hszb,
-        InvOnF.pi (invOnF_forallE_dom ha) (hinvb.mono fun l hl => mentPS_forallE_body l hl)⟩
-    · obtain ⟨hnbB, hnbW, hnbO, hnbr⟩ := hokb
-      refine ⟨?_, ?_, fun hk => ?_, fun σ hσ => ?_⟩
-      · simp only [Expr.looseBVarsBounded, Bool.and_eq_true]
-        exact ⟨hfa.2.1, ConLeche.looseBVarsBounded_abstract1 nb 0 hnbB⟩
-      · simp only [Expr.WScoped]
-        exact ⟨hfa.1, ConLeche.WScoped.abstract1 0 hnbW⟩
-      · simp only [ConLeche.Expr.nestOcc, ha, Bool.false_or]
-        rw [nestOcc_abstract1 (by omega) nb 0]
-        exact hnbO hk
-      · rw [heq σ hσ, hpi]
-        simp only [evalF, piF, eval_forallE]
-        refine piV_congr fun x hx => ?_
-        rw [eval_abstract1' hnbB hnbW]
-        exact hnbr _ ⟨σ, x, rfl, hσ, hx⟩
+    refine AccConcl.of_eqOn hR.dom heq ?_
+    rw [hpi]
+    exact ⟨fun hw => PtOnF.pi hA hT (hTRb hw), _, AccOnF.pi hQd hA hAb hT hTRb,
+      SizeOnF.pi hA hszb,
+      InvOnF.pi (invOnF_forallE_dom ha) (hinvb.mono fun l hl => mentPS_forallE_body l hl)⟩
   | @hole prog dep kb e wt i ty hw hocc hfn hlo hhi' hlen hfree =>
     intro _ hhi hfr P R hP hR
-    obtain ⟨hfw, hsub, -, heq⟩ := whnf_stepS hred hw hfr hP
+    have ⟨_, _, _, heq⟩ := whnf_stepS hred hw hfr hP
     have hQ : HoleQ ctx prog i wt.getAppArgs.length := by
       refine Or.inl ⟨i - ctx.nP, ?_, by omega, hlen⟩
       simp only [NestCtx.hiAt] at hhi'; omega
-    refine ⟨AccConcl.of_eqOn hR.dom heq (accConclS_hole hR hfn hfree hQ),
-      (outMentS_self dep wt).trans hsub, hfw.2.1, hfw.1, fun hk => ?_,
-      fun σ hσ => (heq σ hσ).symm⟩
-    split at hk <;> cases hk
+    exact AccConcl.of_eqOn hR.dom heq (accConclS_hole hR hfn hfree hQ)
   | @frameHole prog dep kb e wt i ty h hw hocc hfn hlo hhi' hk hfree har =>
     intro _ hhi hfr P R hP hR
-    obtain ⟨hfw, hsub, -, heq⟩ := whnf_stepS hred hw hfr hP
+    have ⟨_, _, _, heq⟩ := whnf_stepS hred hw hfr hP
     have hQ : HoleQ ctx prog i wt.getAppArgs.length :=
       Or.inr ⟨i - ctx.hiAt 0, h, hk, by omega, har⟩
-    exact ⟨AccConcl.of_eqOn hR.dom heq (accConclS_hole hR hfn hfree hQ),
-      (outMentS_self dep wt).trans hsub, hfw.2.1, hfw.1, nofun, fun σ hσ => (heq σ hσ).symm⟩
+    exact AccConcl.of_eqOn hR.dom heq (accConclS_hole hR hfn hfree hQ)
   | @contNew prog dep kb e wt n us L nPc nI cty grp ts hw hocc hfn hnm hC hlen hquot hidx hds
       hdsw hnI hhead hsc hfrD ihf =>
     intro hcovk hhi hfr P R hP hR
-    obtain ⟨hfw, hsub, hPw, heq⟩ := whnf_stepS hred hw hfr hP
+    obtain ⟨hfw, _, hPw, heq⟩ := whnf_stepS hred hw hfr hP
     have hc := contNewS hfn hnm hC hlen hquot hidx hds hnI hhead ihf (hcovk rfl) hfw hPw hR
-    exact ⟨AccConcl.of_eqOn hR.dom heq hc, (outMentS_self dep wt).trans hsub, hfw.2.1, hfw.1,
-      nofun, fun σ hσ => (heq σ hσ).symm⟩
+    exact AccConcl.of_eqOn hR.dom heq hc
   | @contHit prog dep kb e wt n us L nPc nI cty grp ts hw hocc hfn hnm hC hlen hquot hidx hds
       hdsw hnI hmem hfrD ihf =>
     intro hcovk hhi hfr P R hP hR
-    obtain ⟨hfw, hsub, hPw, heq⟩ := whnf_stepS hred hw hfr hP
+    obtain ⟨hfw, _, hPw, heq⟩ := whnf_stepS hred hw hfr hP
     have hc := contHitS hfn hnm hC hlen hquot hidx hds hnI hmem hfrD ihf (hcovk rfl) hfw hPw hR
-    exact ⟨AccConcl.of_eqOn hR.dom heq hc, (outMentS_self dep wt).trans hsub, hfw.2.1, hfw.1,
-      nofun, fun σ hσ => (heq σ hσ).symm⟩
+    exact AccConcl.of_eqOn hR.dom heq hc
   | @frame prog us ds grp ctors ts hne hhd hhdC hnd hinst hblk hgrp hctors hkty hwalk ih =>
     exact hframe hne hhd hhdC hnd hinst hblk hgrp hctors hkty hwalk ih
   | ctorsNil => exact ctorsNilS
   | @ctorsCons prog hi us ds names holes cv nF cs crest ty sv ks nds cur ts ts' hnd hcrest hty
       hsort htele hu4 hres hidx hrest ihtele ihrest =>
-    exact ctorsConsS hnd hcrest hty hsort htele hu4 hres hidx ihtele ihrest
+    exact ctorsConsS hnd hcrest hty hsort htele hu4 hres hidx hred ihtele ihrest
   | teleNil =>
     intro _ _ hfr P R _ hR
-    exact ⟨⟨rfl, hR.agree, hfr.1⟩, .nil⟩
+    exact ⟨rfl, hR.agree, hfr.1⟩
   | @teleCons prog base nF j a b k nd ks nds res ts ts' ha hb iha ihb =>
     intro hcovk hhi hfr P R hP hR
     obtain ⟨hPb, hPa⟩ := FrameDom.open hfr hP
     obtain ⟨hfa, hwb, hbb, hLb, -, -⟩ := Rules.Frame.binder (Or.inr rfl) hfr
-    obtain ⟨⟨-, Af, hAf, hszf, hinvf⟩, -, hokf⟩ :=
+    have ⟨_, Af, hAf, hszf, hinvf⟩ :=
       iha (fun hk => hcovk ⟨k, List.mem_cons_self, hk⟩) hhi hfa hPa hR
     have hfr' := Rules.Frame.open hfa hwb hbb hLb
     rw [show base + j + 1 = base + (j + 1) by omega] at hfr'
-    obtain ⟨hPi, hO⟩ := ihb (fun ⟨k', hk', hkf⟩ => hcovk ⟨k', List.mem_cons_of_mem _ hk', hkf⟩)
+    have hPi := ihb (fun ⟨k', hk', hkf⟩ => hcovk ⟨k', List.mem_cons_of_mem _ hk', hkf⟩)
       (by omega) hfr' hPb (hR.underBoth hhi (evalF m.M φ a))
     rw [show base + (j + 1) + nF = base + j + (nF + 1) by omega,
       show base + (j + 1) = base + j + 1 by omega] at hPi
-    exact ⟨⟨⟨Af, hAf, hszf, hinvf⟩, hPi⟩, .cons hokf hO⟩
+    exact ⟨⟨Af, hAf, hszf, hinvf⟩, hPi⟩
   | seed => trivial
 
 end ConLeche.Model

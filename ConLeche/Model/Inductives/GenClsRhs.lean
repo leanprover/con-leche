@@ -91,7 +91,6 @@ theorem wdOpen_prefix {M : Name → List Nat → V} {φ : Name → Nat}
       WellDenotedTy M φ (setFs σ₀ 0 xs) ρ₀ (bs.getD k default) := by
   simpa using wdOpen_fvar h hf (by simpa using hs) (τ := setFs σ₀ 0 xs) (fun _ _ => rfl) hk
 
-set_option maxHeartbeats 1600000 in
 -- one proof through the rule's whole λ-telescope, the minor premise and every `ih`
 /-- **The stored generated rule is graded** (the rule's grading row, before the level
 instantiation: apply `WD_instLevels`).  At recursor `c`'s class `cls` and `j`-th constructor
@@ -127,7 +126,13 @@ theorem WD_classGenRule {M : Name → List Nat → V} {φ : Name → Nat} {g : C
         SpineOk (N q.t) (xs ++ q.is bs ++ [q.x bs]) ∧
         appList (N q.t) (xs ++ q.is bs ++ [q.x bs]) ∈ˢ
           appList (xs.getD (genMotPos g (genClsOf rd q.t)) empty) (q.is bs ++ [q.x bs])) :
-    WellDenoted M φ σ₀ ρ₀ rhs := by
+    WellDenoted M φ σ₀ ρ₀ rhs ∧
+    ∀ xs fs, FitsS (openTele M φ ρ₀ σ₀ 0 g.pre) xs →
+      FitsS (evalTele M φ (setFs σ₀ 0 xs) x.nF ρ₀ x.tyD) fs →
+      SpineOk (eval M φ σ₀ ρ₀ rhs) (xs ++ fs) ∧
+      appList (eval M φ σ₀ ρ₀ rhs) (xs ++ fs) =
+        appList (xs.getD (g.nP + s) empty) (fs ++ (genIhd M φ g rd xs c j fs).map fun q =>
+          lamTele q.tele fun bs => appList (N q.t) (xs ++ q.is bs ++ [q.x bs])) := by
   obtain ⟨ihs0, hs⟩ := genSlotOf_spec hslot
   obtain ⟨sR, fvs, res, ws, ihsR, hslotR, -, hop, hws, rfl, hlenR, hihsR⟩ :=
     classGenRule_spec hrule
@@ -191,9 +196,33 @@ theorem WD_classGenRule {M : Name → List Nat → V} {φ : Name → Nat} {g : C
       obtain ⟨ty, hye, hty⟩ := hfvs0 k _ (List.getElem?_eq_getElem hk)
       rw [hye]; exact ScB.fvar (by omega) hty
     · exact hihsS a ha
-  rw [WD_closeLams ρ₀ _ _ σ₀ 0 (closeOk_closeLams_of_scoped hbs hbody), wdOpen_append,
-    Nat.zero_add]
-  refine WDOpen.mono_fit _ hpre fun xs hxs _ => ?_
+  let body := Expr.mkAppN (g.slotVar s) (fvs ++ ihsR)
+  let calls := fun (xs fs : List V) => (genIhd M φ g rd xs c j fs).map fun q =>
+    lamTele q.tele fun bs => appList (N q.t) (xs ++ q.is bs ++ [q.x bs])
+  have close := closeOk_closeLams_of_scoped hbs hbody
+  suffices frame : ∀ xs, FitsS (openTele M φ ρ₀ σ₀ 0 g.pre) xs →
+      (∃ Q, WDOpen M φ ρ₀ Q (setFs σ₀ 0 xs) g.pre.length (fvs.map g.binder)) ∧
+      ∀ fs, FitsS (openTele M φ ρ₀ (setFs σ₀ 0 xs) g.pre.length (fvs.map g.binder)) fs →
+        WellDenoted M φ (setFs σ₀ 0 (xs ++ fs)) ρ₀ body ∧
+        eval M φ (setFs σ₀ 0 (xs ++ fs)) ρ₀ body =
+          appList (xs.getD (g.nP + s) empty) (fs ++ calls xs fs) by
+    have hw : WellDenoted M φ σ₀ ρ₀ (closeLams (g.pre ++ fvs.map g.binder) 0 body) := by
+      rw [WD_closeLams ρ₀ _ _ σ₀ 0 close, wdOpen_append, Nat.zero_add]
+      refine WDOpen.mono_fit _ hpre fun xs hxs _ => ?_
+      have ⟨_, hW⟩ := (frame xs hxs).1
+      refine WDOpen.mono_fit _ hW fun fs hfs _ => ?_
+      have hxl : xs.length = g.pre.length := hxs.length_eq
+      simpa [setFs_append, hxl] using (frame xs hxs).2 fs hfs |>.1
+    refine ⟨hw, fun xs fs hxs hf => ?_⟩
+    have ⟨_, he, _⟩ := openTele_openPisAtFvars (M := M) (φ := φ) ρ₀ x.nF (setFs σ₀ 0 xs)
+      hop htyD'.1.fvarsBelow
+    have hfs := (FitsS_of_heq (by simp [hfl]) he fs).mpr hf
+    have fit := (FitsS_openTele_append ρ₀ g.pre (fvs.map g.binder) σ₀ 0 hxs.length_eq).mpr
+      ⟨hxs, by rw [Nat.zero_add]; exact hfs⟩
+    have ht := teleTy_of_wdOpen _ ((WD_closeLams ρ₀ _ _ σ₀ 0 close).mp hw)
+    rw [eval_closeLams ρ₀ _ σ₀ 0 _ close, appList_lamTele _ fit]
+    exact ⟨spineOk_lamTele _ ht fit, ((frame xs hxs).2 fs hfs).2⟩
+  intro xs hxs
   have hxl : xs.length = g.pre.length := by simpa using hxs.length_eq
   -- the minor premise's domain, graded and holding the minor, at the prefix's values
   have hk : g.nP + s < g.pre.length := by omega
@@ -209,10 +238,9 @@ theorem WD_classGenRule {M : Name → List Nat → V} {φ : Name → Nat} {g : C
   have hW := wdOpen_of_WDTy_closeTelescope ρ₀ _ _ _ _ hokM hTy
   have hTT := teleTy_of_wdOpen _ hW
   rw [wdOpen_append] at hW
-  refine WDOpen.mono_fit _ hW fun fs hfs hQ => ?_
+  refine ⟨⟨_, hW⟩, fun fs hfs => ?_⟩
   have hτ : setFs (setFs σ₀ 0 xs) g.pre.length fs = setFs σ₀ 0 (xs ++ fs) := by
     rw [setFs_append, Nat.zero_add, hxl]
-  rw [hτ] at hQ ⊢
   -- the fields' fit, as the declared telescope's
   obtain ⟨-, hheq, -⟩ := openTele_openPisAtFvars (M := M) (φ := φ) ρ₀ x.nF (setFs σ₀ 0 xs) hop
     htyD'.1.fvarsBelow
@@ -222,7 +250,8 @@ theorem WD_classGenRule {M : Name → List Nat → V} {φ : Name → Nat} {g : C
   -- each `ih`: the rule's λ graded and in the minor premise's `ih` domain
   have hih : ∀ (l : Nat) (ih ihM : Expr), ihsR[l]? = some ih → ihsM[l]? = some ihM →
       WellDenoted M φ (setFs σ₀ 0 (xs ++ fs)) ρ₀ ih ∧
-      eval M φ (setFs σ₀ 0 (xs ++ fs)) ρ₀ ih ∈ˢ eval M φ (setFs σ₀ 0 (xs ++ fs)) ρ₀ ihM := by
+      eval M φ (setFs σ₀ 0 (xs ++ fs)) ρ₀ ih ∈ˢ eval M φ (setFs σ₀ 0 (xs ++ fs)) ρ₀ ihM ∧
+      (calls xs fs)[l]? = some (eval M φ (setFs σ₀ 0 (xs ++ fs)) ρ₀ ih) := by
     intro l ih ihM hl hlM
     have hll : l < x.recs.length := by
       have := (List.getElem?_eq_some_iff.mp hl).1; omega
@@ -260,17 +289,8 @@ theorem WD_classGenRule {M : Name → List Nat → V} {φ : Name → Nat} {g : C
       intro as
       rw [eval_mkAppN_appList, motVar_eq_genMotPos, eval_fvar,
         setFs_lt as (by omega), hat, hget, List.map_append, List.map_singleton]
-    have hvR : ∀ as : List V, eval M φ (setFs (setFs σ₀ 0 (xs ++ fs)) (g.pre.length + x.nF) as)
-        ρ₀ (Expr.mkAppN (.const r rlvls) (genPvars g ++ idx ++
-          [Expr.mkAppN (fvs.getD q.1 default) bs])) =
-        appList (N (genRecIdx rd q.2.1))
-          (xs ++ idx.map (eval M φ (setFs (setFs σ₀ 0 (xs ++ fs)) (g.pre.length + x.nF) as) ρ₀) ++
-            [eval M φ (setFs (setFs σ₀ 0 (xs ++ fs)) (g.pre.length + x.nF) as) ρ₀
-              (Expr.mkAppN (fvs.getD q.1 default) bs)]) := by
-      intro as
-      rw [eval_mkAppN_appList, eval_const, hN _ _ hr, List.map_append, List.map_append,
-        List.map_singleton]
-      congr 2
+    have hpvs (as : List V) : (genPvars g).map
+        (eval M φ (setFs (setFs σ₀ 0 (xs ++ fs)) (g.pre.length + x.nF) as) ρ₀) = xs := by
       rw [List.map_congr_left (g := eval M φ (setFs σ₀ 0 (xs ++ fs)) ρ₀) fun a ha => by
         obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem ha
         obtain ⟨T, hT, -⟩ := hpv k _ (List.getElem?_eq_getElem hk)
@@ -279,7 +299,7 @@ theorem WD_classGenRule {M : Name → List Nat → V} {φ : Name → Nat} {g : C
         obtain ⟨T, hT, -⟩ := hpv k a ha; exact ⟨T, by rw [Nat.zero_add]; exact hT⟩)
         (by simp [genPvars_length]; omega)]
       rw [List.drop_zero, genPvars_length, List.take_left' hxl]
-    refine ⟨?_, ?_⟩
+    refine ⟨?_, ?_, ?_⟩
     · rw [hihe, WD_closeLams ρ₀ _ _ _ _ hokR]
       refine WDOpen.mono_fit _ hWI fun as has hWm => ?_
       rw [WD_mkAppN_iff]
@@ -292,33 +312,47 @@ theorem WD_classGenRule {M : Name → List Nat → V} {φ : Name → Nat} {g : C
             rw [hT]; simp
           · exact hWargs a (List.mem_append_left _ ha)
         · exact hWargs a (List.mem_append_right _ ha)
-      · have h := (hcall xs fs hxs hfsE _ hqm as has).1
-        have hv := hvR as
-        rw [eval_mkAppN_appList] at hv
-        rw [show eval M φ (setFs (setFs σ₀ 0 (xs ++ fs)) (g.pre.length + x.nF) as) ρ₀
-            (.const r rlvls) = N (genRecIdx rd q.2.1) by rw [eval_const, hN _ _ hr]]
-        rw [List.map_append, List.map_append, List.map_singleton]
-        have hpvs : (genPvars g).map
-            (eval M φ (setFs (setFs σ₀ 0 (xs ++ fs)) (g.pre.length + x.nF) as) ρ₀) = xs := by
-          rw [List.map_congr_left (g := eval M φ (setFs σ₀ 0 (xs ++ fs)) ρ₀) fun a ha => by
-            obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem ha
-            obtain ⟨T, hT, -⟩ := hpv k _ (List.getElem?_eq_getElem hk)
-            rw [hT, eval_fvar, eval_fvar, setFs_lt as (by have := genPvars_length g; omega)]]
-          rw [eval_fvars_setFs σ₀ ρ₀ (i := 0) (fun k a ha => by
-            obtain ⟨T, hT, -⟩ := hpv k a ha; exact ⟨T, by rw [Nat.zero_add]; exact hT⟩)
-            (by simp [genPvars_length]; omega)]
-          rw [List.drop_zero, genPvars_length, List.take_left' hxl]
-        rw [hpvs]
-        exact h
+      · rw [eval_const, hN _ _ hr, List.map_append, List.map_append, List.map_singleton, hpvs]
+        exact (hcall xs fs hxs hfsE _ hqm as has).1
     · rw [hihe, eval_closeLams ρ₀ _ _ _ _ hokR, eval_closeTelescope ρ₀ _ _ _ _ hokI]
       refine lamTele_mem _ (fun as has => ?_) fun as has => ?_
-      · rw [hvR, hvM]
+      · rw [eval_mkAppN_appList, eval_const, hN _ _ hr, List.map_append, List.map_append,
+          List.map_singleton, hpvs, hvM]
         have h := (hcall xs fs hxs hfsE _ hqm as has).2
         rw [hrt q (List.mem_of_getElem? hq)] at h
         exact h
       · exact (wdOpen_at_fit _ hWI has).2
+    · rw [hihe, eval_closeLams ρ₀ _ _ _ _ hokR]
+      unfold calls
+      rw [List.getElem?_map, hq', Option.map_some, Option.some.injEq]
+      refine lamTele_congr _ fun as _ => ?_
+      rw [eval_mkAppN_appList, eval_const, hN _ _ hr, List.map_append, List.map_append,
+        List.map_singleton, hpvs]
   -- the body
-  rw [WD_mkAppN_iff]
+  unfold body
+  rw [WD_mkAppN_iff, eval_mkAppN_appList]
+  constructor
+  case right =>
+    rw [List.map_append]
+    congr 1
+    · show setFs σ₀ 0 (xs ++ fs) (g.nP + s) = _
+      have hat := setFs_at (xs ++ fs) (σ := σ₀) (i := 0) (k := g.nP + s) (by simp; omega)
+      rw [Nat.zero_add] at hat
+      rw [hat]
+      simp only [List.getD_eq_getElem?_getD,
+        List.getElem?_append_left (show g.nP + s < xs.length by omega)]
+    congr 1
+    · rw [eval_fvars_setFs σ₀ ρ₀ (i := g.pre.length) (fun k y hy => by
+        have ⟨ty, hye, _⟩ := hfvs0 k y hy; exact ⟨ty, hye⟩) (by simp; omega)]
+      rw [List.drop_left' hxl, hfl, ← hfl', List.take_length]
+    refine List.ext_getElem? fun l => ?_
+    rw [List.getElem?_map]
+    have hlen : (calls xs fs).length = x.recs.length := by simp [calls, genIhd, hxe]
+    cases hl : ihsR[l]? with
+    | none => rw [List.getElem?_eq_none (by have := List.getElem?_eq_none_iff.mp hl; omega)]; rfl
+    | some ih =>
+      have hl' := (List.getElem?_eq_some_iff.mp hl).1
+      exact (hih l ih _ hl (List.getElem?_eq_getElem (by omega))).2.2.symm
   refine ⟨by simp [ClassGen.slotVar], fun a ha => ?_, ?_⟩
   · rcases List.mem_append.mp ha with ha | ha
     · obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem ha
@@ -352,6 +386,6 @@ theorem WD_classGenRule {M : Name → List Nat → V} {φ : Name → Nat} {g : C
     | some ih =>
       rw [hlr] at hh
       obtain rfl := (Option.some.inj hh).symm
-      exact (hih l ih b hlr hb).2
+      exact (hih l ih b hlr hb).2.1
 
 end ConLeche.Model

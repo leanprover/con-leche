@@ -1,8 +1,6 @@
 module
 
 public import ConLeche.Model.Inductives.BlockCtors
-import ConLeche.Model.Inductives.ContFrameRead
-import ConLeche.Model.Inductives.GenWalkRec
 
 public section
 
@@ -19,7 +17,7 @@ public section
   the walk's syntax — one output per field, the result bvar-closed, the normal form framed at the
   holes' context with the crest's leaves (`posD_walk`, by induction on the derivation: the
   walk's whnf keeps scope, bound and leaves; a Π's body is closed back over its variable) — and
-  the accessibility lane's reading of the outputs (`posD_acc`).
+  the equality between the interpreted outputs and opened inputs (`WalkTele.out`).
 -/
 
 namespace ConLeche.Model
@@ -50,10 +48,9 @@ variable {env₁ : Env} {p : BlockShape} {kinds : List (List (List NestFieldKind
   {nfs : List (List Expr)} {pos : ConLeche.NestState}
 
 /-- **The root walk's outputs, at the run** (`RootOut`, the constructors' lane's premise): the
-walk's syntax by `posD_walk`, its reading by `posD_acc` at the root context covering the
-nested fields (`hcov`). -/
+the closed normal form and its interpretation from the same positivity reading (`posD_walk`). -/
 theorem rootOutS_of_run (m₁ : EnvModel V env₁) (hoff₁ : OffBase env₁ m₁.M)
-    (hrun : RootRun env₁ p kinds nfs pos) (hcov : ContCover m₁ (rootCtx p env₁)) :
+    (hrun : RootRun env₁ p kinds nfs pos) :
     RootOut m₁ p kinds nfs := by
   intro ψ c hc j hj
   obtain ⟨hro, hho, hall, -⟩ := checkBlockPositivity_derivS hrun.wf hrun.run hrun.formerFvar
@@ -61,16 +58,14 @@ theorem rootOutS_of_run (m₁ : EnvModel V env₁) (hoff₁ : OffBase env₁ m�
   obtain ⟨ts, hcr, ⟨nds, cur, htele, htyN, -⟩, -⟩ := hall c hc j hj
   have hfr := rootCrest_frame hrun.formerFvar hrun.formerBVar hro hho hc
     (hrun.ctorFvar c hc j hj) (hrun.ctorBVar c hc j hj) hcr
-  have hsyn := posD_walk.{0} htele
+  have hsyn := posD_walk.{w} htele
   have hlen := hsyn.length
   have ⟨hcur, hfrN, hsubN⟩ := hsyn.frame hrun.wf hfr
   simp only [Nat.add_zero] at hfrN hsubN
   have hhi := rootCtx_hiAt p env₁
   rw [hhi] at htyN hfrN hsubN
   refine ⟨nds, cur, htyN, hlen, hcur, htyN ▸ hfrN, htyN ▸ hsubN, fun {P} hP => ?_⟩
-  have h := (posD_acc (frameStepS_of (frameReadS_of m₁ hoff₁ ψ (p.resSort.eval ψ) _))
-    (redSoundS_of m₁ hoff₁ ψ) htele (fun _ => ⟨hcov, rfl⟩) (by simp) hfr hP
-    (holeRelAS_bot _ _ _ P)).2
+  have h := hsyn.out (redSoundS_of m₁ hoff₁ ψ) (by simp) hfr hP
   rw [Nat.add_zero, hhi] at h
   exact h
 

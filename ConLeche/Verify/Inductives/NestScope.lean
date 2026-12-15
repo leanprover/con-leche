@@ -34,30 +34,7 @@ theorem WScoped.of_fvarsBelow : ∀ {e : Expr} {d d' : Nat}, WScoped d e →
     intro d d' hw hb
     simp only [WScoped] at hw ⊢
     exact ⟨hb, hw.2⟩
-  | app f a ihf iha =>
-    intro d d' hw hb
-    simp only [WScoped, Expr.fvarsBelow] at hw hb ⊢
-    exact ⟨ihf hw.1 hb.1, iha hw.2 hb.2⟩
-  | lam ty b iht ihb =>
-    intro d d' hw hb
-    simp only [WScoped, Expr.fvarsBelow] at hw hb ⊢
-    exact ⟨iht hw.1 hb.1, ihb hw.2 hb.2⟩
-  | forallE ty b iht ihb =>
-    intro d d' hw hb
-    simp only [WScoped, Expr.fvarsBelow] at hw hb ⊢
-    exact ⟨iht hw.1 hb.1, ihb hw.2 hb.2⟩
-  | letE ty v b iht ihv ihb =>
-    intro d d' hw hb
-    simp only [WScoped, Expr.fvarsBelow] at hw hb ⊢
-    exact ⟨iht hw.1 hb.1, ihv hw.2.1 hb.2.1, ihb hw.2.2 hb.2.2⟩
-  | proj s i e ih =>
-    intro d d' hw hb
-    simp only [WScoped, Expr.fvarsBelow] at hw hb ⊢
-    exact ih hw hb
-  | bvar _ => intros; simp [WScoped]
-  | sort _ => intros; simp [WScoped]
-  | const _ _ => intros; simp [WScoped]
-  | lit _ => intros; simp [WScoped]
+  | _ => simp only [WScoped, Expr.fvarsBelow] at * <;> grind
 
 /-- A context whose stored constants are closed. -/
 @[expose] def NestCtxOk (ctx : NestCtx) : Prop :=
@@ -278,9 +255,6 @@ theorem fvarLeaves_replaceApps_replaceFVars_whole {f : Name → List Level → O
     exact ⟨i, a, ha, hl⟩
   intro x
   induction x with
-  | bvar i => intro _ l hl; simp [Expr.replaceApps, Expr.replaceFVars, fvarLeaves] at hl
-  | sort u => intro _ l hl; simp [Expr.replaceApps, Expr.replaceFVars, fvarLeaves] at hl
-  | lit v => intro _ l hl; simp [Expr.replaceApps, Expr.replaceFVars, fvarLeaves] at hl
   | fvar idx ty _ =>
     intro hb l hl
     simp only [Expr.fvarsBelow] at hb
@@ -301,26 +275,11 @@ theorem fvarLeaves_replaceApps_replaceFVars_whole {f : Name → List Level → O
     · simp only [Expr.fvarsBelow] at hb
       simp only [Expr.replaceFVars, fvarLeaves, List.mem_append] at hl
       exact hl.elim (iha hb.1 l) (ihx hb.2 l)
-  | lam t body iht ihb =>
+  | _ =>
     intro hb l hl
     simp only [Expr.fvarsBelow] at hb
-    simp only [Expr.replaceApps, Expr.replaceFVars, fvarLeaves, List.mem_append] at hl
-    exact hl.elim (iht hb.1 l) (ihb hb.2 l)
-  | forallE t body iht ihb =>
-    intro hb l hl
-    simp only [Expr.fvarsBelow] at hb
-    simp only [Expr.replaceApps, Expr.replaceFVars, fvarLeaves, List.mem_append] at hl
-    exact hl.elim (iht hb.1 l) (ihb hb.2 l)
-  | letE t v body iht ihv ihb =>
-    intro hb l hl
-    simp only [Expr.fvarsBelow] at hb
-    simp only [Expr.replaceApps, Expr.replaceFVars, fvarLeaves, List.mem_append] at hl
-    exact hl.elim (·.elim (iht hb.1 l) (ihv hb.2.1 l)) (ihb hb.2.2 l)
-  | proj s i x ih =>
-    intro hb l hl
-    simp only [Expr.fvarsBelow] at hb
-    simp only [Expr.replaceApps, Expr.replaceFVars, fvarLeaves] at hl
-    exact ih hb l hl
+    simp only [Expr.replaceApps, Expr.replaceFVars, fvarLeaves, List.mem_append,
+      List.not_mem_nil] at hl <;> grind
 
 /-- **A seed's parameters** (`nestSeedOf`): at a walk context whose
 canonical variables are `nP` in number, every parameter of a class whose
@@ -367,41 +326,15 @@ theorem looseBVarsBounded_replaceFVars {g : Nat → Option Expr}
       (e.replaceFVars g).looseBVarsBounded k = true := by
   intro e
   induction e with
-  | bvar i => intro k h; simpa [Expr.replaceFVars] using h
   | fvar idx ty _ =>
     intro k _
     simp only [Expr.replaceFVars]
     cases hc : g idx with
     | none => simp [looseBVarsBounded]
     | some r => exact looseBVarsBounded_mono (Nat.zero_le k) (hg idx r hc)
-  | sort u => intro k _; simp [Expr.replaceFVars, looseBVarsBounded]
-  | lit v => intro k _; simp [Expr.replaceFVars, looseBVarsBounded]
-  | const c us => intro k _; simp [Expr.replaceFVars, looseBVarsBounded]
-  | app a b iha ihb =>
+  | _ =>
     intro k h
-    simp only [looseBVarsBounded, Bool.and_eq_true] at h
-    simp only [Expr.replaceFVars, looseBVarsBounded, Bool.and_eq_true]
-    exact ⟨iha k h.1, ihb k h.2⟩
-  | lam ty b iht ihb =>
-    intro k h
-    simp only [looseBVarsBounded, Bool.and_eq_true] at h
-    simp only [Expr.replaceFVars, looseBVarsBounded, Bool.and_eq_true]
-    exact ⟨iht k h.1, ihb (k + 1) h.2⟩
-  | forallE ty b iht ihb =>
-    intro k h
-    simp only [looseBVarsBounded, Bool.and_eq_true] at h
-    simp only [Expr.replaceFVars, looseBVarsBounded, Bool.and_eq_true]
-    exact ⟨iht k h.1, ihb (k + 1) h.2⟩
-  | letE ty v b iht ihv ihb =>
-    intro k h
-    simp only [looseBVarsBounded, Bool.and_eq_true] at h
-    simp only [Expr.replaceFVars, looseBVarsBounded, Bool.and_eq_true]
-    exact ⟨⟨iht k h.1.1, ihv k h.1.2⟩, ihb (k + 1) h.2⟩
-  | proj s i e ihe =>
-    intro k h
-    simp only [looseBVarsBounded] at h
-    simp only [Expr.replaceFVars, looseBVarsBounded]
-    exact ihe k h
+    simp only [Expr.replaceFVars, looseBVarsBounded, Bool.and_eq_true] at h ⊢ <;> grind
 
 /-- **A seed's parameters are closed** under binders: the class's are,
 and the holes and the canonical variables they are replaced by are

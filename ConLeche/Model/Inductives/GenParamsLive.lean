@@ -9,16 +9,13 @@ public section
 /-!
 # The classes live at every fitting prefix (task NOTERM, Gen bulk phase 4, J5)
 
-`GenParamsLive` (`GenFitWire.lean`, fit1's premise at a member class): at every prefix spine
-fitting the generator's shared prefix, every member class's parameters fit its datum's
-parameter telescope (`genParamsLive_member`, `genParamsLive_of`): the prefix's first `nP`
+At every prefix spine fitting the generator's shared prefix, every member class's parameters fit
+its datum's parameter telescope (`genParamsLive_member`): the prefix's first `nP`
 binders are the canonical parameters (`ClassGen.prefixBinders`), and those open the first
 member's former type (`genRun_ctx`), so the first `nP` values fit that type's value telescope
 (`openTele_openPisAtFvars`) — which IS the run's datum's parameter telescope
 (`BlockData.ofRun`: `params ψ = teleS M₀ ψ nP (blkMem p 0).cvT.type`), read in the model `M₀`
-the former type resolves in (`evalTele_congr_M`). The old route (`genParams_fit_run`) compared
-nothing either.  An outside class's rule fits by the stored type's inference
-(`genRun_fit1_out`, `GenOutFit1.lean`, the old `genFit1_core`), not through its record.
+the former type resolves in (`evalTele_congr_M`).
 -/
 
 namespace ConLeche.Model
@@ -82,27 +79,5 @@ theorem genParamsLive_member {env envI envC : Env} {p : BlockShape} {nb : Bool}
   show FitsS (evalTele M₀ ψ σ₀ p.nP ρ₀ (blkMem p 0).cvT.type) (xs.take p.nP)
   rw [evalTele_congr_M hag p.nP ρ₀ hres]
   exact h2
-
-/-- **`GenParamsLive` at the run's datum** (`genParamsLive_member`). -/
-theorem genParamsLive_of {env envI envC : Env} {p : BlockShape} {nb : Bool}
-    {pos : NestState} {block : List ConstantInfo}
-    {out : List (ConstantVal × TargetMajor × List Expr)}
-    (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) p nb pos block out)
-    (hg : ConLeche.ClassGenScoped R.g) (mC : EnvModel V envC) (M₀ : Name → List Nat → V)
-    (hag : AgreeOn env M₀ mC.M)
-    (hres : (blkMem p 0).cvT.type.constsResolve env = true)
-    (hfv : (blkMem p 0).cvT.type.hasFvar = false) (isorts : List (List Level))
-    {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal} :
-    GenParamsLive mC R.g R.rd out.length (BlockData.ofRun M₀ p isorts).toLfp Dc mc cvc := by
-  intro ψ xs hfit c hc hmS
-  cases hm : (genCi R.g R.rd c).member with
-  | none => rw [hm] at hmS; exact nomatch hmS
-  | some t =>
-    have hms : (R.g.cls.getD (genClsOf R.rd c) default).member.isSome = true := by
-      simp only [genCi] at hm; rw [hm]; rfl
-    obtain ⟨h1, h2, -, h4⟩ := genClsS_member (M := mC.M) (ψ := ψ)
-      (DB := (BlockData.ofRun M₀ p isorts).toLfp) (Dc := Dc) (mc := mc) (cvc := cvc) hms
-    rw [h1, h2, h4]
-    exact genParamsLive_member R hg M₀ mC.M hag hres hfv isorts ψ xs hfit
 
 end ConLeche.Model

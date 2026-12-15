@@ -69,15 +69,7 @@ theorem substFvars_instantiate1 (hs : ∀ i, i < b → (s i).looseBVarsBounded 0
     · rw [show (Expr.fvar i ty).instantiate1 v k = .fvar i ty from rfl,
         substFvars_fvar_ge (by omega)]
       rfl
-  | sort u => intro k; rfl
-  | const n us => intro k; rfl
-  | lit l => intro k; rfl
-  | app f a ihf iha => intro k; simp only [instantiate1, substFvars, ihf, iha]
-  | lam ty body iht ihb => intro k; simp only [instantiate1, substFvars, iht, ihb]
-  | forallE ty body iht ihb => intro k; simp only [instantiate1, substFvars, iht, ihb]
-  | letE ty val body iht ihv ihb =>
-    intro k; simp only [instantiate1, substFvars, iht, ihv, ihb]
-  | proj n i e ih => intro k; simp only [instantiate1, substFvars, ih]
+  | _ => intro k; simp only [instantiate1, substFvars, *]
 
 
 /-! ## A container frame's constructor type IS the recorded one, substituted
@@ -294,26 +286,10 @@ theorem replaceApps_canon_instantiateLevelParams {names lps : List Name} {us : L
       rw [hh] at hocc
       simp only [nestOcc, Bool.or_eq_false_iff] at hocc
       simp only [instantiateLevelParams, iha hocc.1, ihx hocc.2]
-  | lam t body iht ihb =>
+  | _ =>
     intro hocc
-    simp only [replaceApps, nestOcc, Bool.or_eq_false_iff] at hocc
-    simp only [instantiateLevelParams, replaceApps, iht hocc.1, ihb hocc.2]
-  | forallE t body iht ihb =>
-    intro hocc
-    simp only [replaceApps, nestOcc, Bool.or_eq_false_iff] at hocc
-    simp only [instantiateLevelParams, replaceApps, iht hocc.1, ihb hocc.2]
-  | letE t v body iht ihv ihb =>
-    intro hocc
-    simp only [replaceApps, nestOcc, Bool.or_eq_false_iff] at hocc
-    simp only [instantiateLevelParams, replaceApps, iht hocc.1.1, ihv hocc.1.2, ihb hocc.2]
-  | proj s i x ih =>
-    intro hocc
-    simp only [replaceApps, nestOcc] at hocc
-    simp only [instantiateLevelParams, replaceApps, ih hocc]
-  | bvar i => intro _; rfl
-  | fvar i ty _ => intro _; rfl
-  | sort u => intro _; rfl
-  | lit l => intro _; rfl
+    simp only [replaceApps, nestOcc, Bool.or_eq_false_iff, instantiateLevelParams] at hocc ⊢ <;>
+      grind
 
 /-- **Two replacements that hit the same nodes agree after the variable
 replacement** when their images do, on a term whose variables lie below
@@ -369,25 +345,11 @@ theorem replaceApps_replaceFVars_congr {f₁ f₂ : Name → List Level → Opti
     | none =>
       rw [h2 hh]
       simp only [replaceFVars, iha hb.1, ihx hb.2]
-  | lam t body iht ihb =>
-    intro hb; simp only [fvarsBelow] at hb
-    simp only [replaceApps, replaceFVars, iht hb.1, ihb hb.2]
-  | forallE t body iht ihb =>
-    intro hb; simp only [fvarsBelow] at hb
-    simp only [replaceApps, replaceFVars, iht hb.1, ihb hb.2]
-  | letE t v body iht ihv ihb =>
-    intro hb; simp only [fvarsBelow] at hb
-    simp only [replaceApps, replaceFVars, iht hb.1, ihv hb.2.1, ihb hb.2.2]
-  | proj s i x ih =>
-    intro hb; simp only [fvarsBelow] at hb
-    simp only [replaceApps, replaceFVars, ih hb]
-  | bvar i => intro _; rfl
   | fvar i ty _ =>
     intro hb
     simp only [fvarsBelow] at hb
     simp only [replaceApps, replaceFVars, hg i hb]
-  | sort u => intro _; rfl
-  | lit l => intro _; rfl
+  | _ => simp only [fvarsBelow, replaceApps, replaceFVars] at * <;> grind
 
 /-- **Parallel substitution is a variable replacement** on a term whose
 variables lie below its range. -/
@@ -400,25 +362,7 @@ theorem substFvars_eq_replaceFVars {b D : Nat} {s : Nat → Expr} :
     intro hb
     simp only [fvarsBelow] at hb
     simp [substFvars, replaceFVars, hb]
-  | app a x iha ihx =>
-    intro hb; simp only [fvarsBelow] at hb
-    simp only [substFvars, replaceFVars, iha hb.1, ihx hb.2]
-  | lam t body iht ihb =>
-    intro hb; simp only [fvarsBelow] at hb
-    simp only [substFvars, replaceFVars, iht hb.1, ihb hb.2]
-  | forallE t body iht ihb =>
-    intro hb; simp only [fvarsBelow] at hb
-    simp only [substFvars, replaceFVars, iht hb.1, ihb hb.2]
-  | letE t v body iht ihv ihb =>
-    intro hb; simp only [fvarsBelow] at hb
-    simp only [substFvars, replaceFVars, iht hb.1, ihv hb.2.1, ihb hb.2.2]
-  | proj s' i x ih =>
-    intro hb; simp only [fvarsBelow] at hb
-    simp only [substFvars, replaceFVars, ih hb]
-  | bvar i => intro _; rfl
-  | sort u => intro _; rfl
-  | const c v => intro _; rfl
-  | lit l => intro _; rfl
+  | _ => simp only [fvarsBelow, substFvars, replaceFVars] at * <;> grind
 
 /-- **The container substitution law, syntactically** (see the section
 header): the frame's constructor type at the key `(us, ds)`, its group

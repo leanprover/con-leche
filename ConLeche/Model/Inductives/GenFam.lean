@@ -1,6 +1,5 @@
 module
 
-public import ConLeche.Model.Inductives.ClassGen
 public import ConLeche.Model.Inductives.GenRec
 public import ConLeche.Model.Inductives.TargetClasses
 
@@ -9,32 +8,15 @@ public section
 /-!
 # The generated recursor family from the class data, on values (task NOTERM, wave B, L5 Gen)
 
-The assembly of a block's generated recursors as ONE `RecFam` (`SetModel/RecFam.lean`) from
-the class data (`TgtCls`, `TargetClasses.lean`; member and outside classes, `memberCls` /
-`tgtClsOf`) and the generated rule's shape on values (`GenIh`, `genCall`, `genStep`,
-`ClassGen.lean`).  It replaces the old route `GenRecAssembly.genIhdAV`/`genCallT` →
-`ClassRecKit.graphKitR` → `BlockRecTower.famCandG` → `blockRecAV`:
-
 * `GenFam` — the data: classes `C` (class `c` is recursor `c`'s), the motive universe `ℓ`, the
   common prefix length `rP`, recursor `c`'s value telescope `T c`, and at a prefix spine `xs`
   the motives' values `mot xs c is x`, the minors' values `mn xs c j` and the `ih` data
   `ihd xs c j fs`;
-* `GenFam.F`, `call`, `st` — famKit's motive (at an index TUPLE, read back by `projList`),
-  calls and step at a prefix spine;
-* `GenFam.Good xs` — famKit's premises at `xs` (motive typing, step typing, the large
-  elimination criterion, the class induction);
-* `GenFam.Split` — the recursor side's reading, the one row the family asks of the run: at a
-  fitting recursor spine the prefix is `Good`, the class live, the index spine fits the class's
-  index telescope and the major lies in the class's former at its parameters and the indices
-  (the major domain's value, the old `GenClsSplit`/`hsplit` reading);
-* `GenFam.fam` — the `RecFam` (`hsplit` from `Split` through the clause's `leaf`,
-  `hconcl` by `projList` of the index tuple);
-* `fam_leaf_mem_type` — a recursor's type law from the reading of its stored type.
 -/
 
 namespace ConLeche.Model
 open ConLeche.Sem ConLeche.SetModel SetTheory
-open ConLeche.SetTheory (FamilyRecursor InTup)
+open ConLeche.SetTheory (InTup IsTy_of_mem_univ univ_zero eq_pt_of_mem_univZero)
 open ConLeche.SetTheory.Tower (TeleS FitsS TeleEq projList projList_mkTower projList_pt ptAt
   ptAt_pos ptAt_zero)
 open ConLeche (Name Expr ρ₀ σ₀)
@@ -90,20 +72,19 @@ variable {M : Name → List Nat → V} {K : Nat} {nT : Nat → Nat} (G : GenFam 
 @[expose] noncomputable def F (xs : List V) (c : Nat) (i x : V) : V :=
   G.mot xs c (projList (G.C.nIdx c) i) x
 
-/-- famKit's calls at the prefix spine `xs`: the generated calls. -/
-@[expose] noncomputable def call (xs : List V) : ConLeche.SetTheory.Branches (Nat × V × V) (Nat × Nat × List V) :=
-  genCall (G.ihd xs) G.C.tupOf
+inductive Eval (xs : List V) : Nat → V → V → V → Prop
+  | ctor {c j : Nat} {i x : V} {fs : List V} {f : GenIh V → List V → V} :
+    c < K → i ∈ˢ G.C.Is xs c → G.C.fit xs c i j fs → x = G.C.injX c j fs →
+    (∀ q ∈ G.ihd xs c j fs, ∀ bs, FitsS q.tele bs →
+      Eval xs q.t (G.C.tupOf q.t (q.is bs)) (q.x bs) (f q bs)) →
+    Eval xs c i x (appList (G.mn xs c j) (fs ++ (G.ihd xs c j fs).map fun q =>
+      lamTele q.tele (f q)))
 
-/-- famKit's step at the prefix spine `xs`: the generated step. -/
-@[expose] noncomputable def st (xs : List V) (d : Nat × Nat × List V) :
-    ((G.call xs).Pos d → V) → V :=
-  genStep (G.mn xs) (G.ihd xs) d
-
-@[expose] noncomputable def kit (xs : List V) :
-    FamilyRecursor V G.ℓ (InTup K (G.C.Is xs) (G.C.Cr xs)) (Nat × Nat × List V) where
-  toIndexedContainer := G.C.container K (G.call xs) xs
-  B := fun v => G.F xs v.1 v.2.1 v.2.2
-  st := G.st xs
+structure Result (xs : List V) (c : Nat) (i x : V) : Prop where
+  ex : ∃ v, G.Eval xs c i x v
+  unique : ∀ {v w}, G.Eval xs c i x v → G.Eval xs c i x w → v = w
+  mem : ∀ {v}, G.Eval xs c i x v → v ∈ˢ G.F xs c i x
+  ty : G.F xs c i x ∈ˢ (univ G.ℓ : V)
 
 /-- Recursor `c`'s body at a spine: the motive at the prefix, the indices and the major. -/
 @[expose] noncomputable def B (c : Nat) (as : List V) : V :=
@@ -116,40 +97,12 @@ recursor spine the prefix is `Good`, the class live, the index spine fits the cl
 telescope and the major lies in the class's former at its parameters and the indices. -/
 @[expose] def Split : Prop :=
   ∀ c, c < K → ∀ (ps : List V) (x : V), FitsS (G.T c) (ps ++ [x]) →
-    (G.kit (ps.take G.rP)).Sound ∧ G.C.Live (ps.take G.rP) c ∧
+    G.Result (ps.take G.rP) c (G.C.tupOf c (ps.drop G.rP)) x ∧ G.C.Live (ps.take G.rP) c ∧
     FitsS (G.C.ids (ps.take G.rP) c) (ps.drop G.rP) ∧
     x ∈ˢ appList (M ((G.C.D c).member (G.C.m c)) ((G.C.D c).lps.map (G.C.ψ c)))
       (G.C.ps c (ps.take G.rP) ++ ps.drop G.rP)
 
 variable {G}
-
-theorem split_mem (hS : G.Split) {c : Nat} (hc : c < K) {ps : List V} {x : V}
-    (hfit : FitsS (G.T c) (ps ++ [x])) :
-    G.C.tupOf c (ps.drop G.rP) ∈ˢ G.C.Is (ps.take G.rP) c ∧
-      x ∈ˢ app (G.C.Cr (ps.take G.rP) c) (G.C.tupOf c (ps.drop G.rP)) := by
-  have ⟨_, hl, his, hx⟩ := hS c hc ps x hfit
-  exact TgtCls.split_of_former G.ok hc hl his hx
-
-variable (G) in
-/-- **The generated family** (`RecFam`), at the recursor side's reading. -/
-@[expose] noncomputable def fam (hS : G.Split) : RecFam V G.ℓ K (Nat × Nat × List V) nT where
-  rP := fun _ => G.rP
-  T := G.T
-  B := G.B
-  Is := G.C.Is
-  Cr := G.C.Cr
-  tupOf := G.C.tupOf
-  kit := G.kit
-  sound := fun c hc ps x hfit => (hS c hc ps x hfit).1
-  hrP := G.hrP
-  hsplit := fun c hc ps x hfit => split_mem hS hc hfit
-  hconcl := fun c hc ps x hfit => by
-    obtain ⟨-, hl, his, -⟩ := hS c hc ps x hfit
-    change G.F _ c (G.C.tupOf c (ps.drop G.rP)) x = _
-    rw [F, TgtCls.projList_tupOf G.ok hc hl his, B]
-    simp
-
-/-! ## 4. famKit's premises from the generated rule's rows -/
 
 /-- **`Good` from the generated rows** at a prefix spine: the motive is a family in `univ ℓ`
 over the classes' fitting index spines and majors (`hmot`), every `ih` of a decoding calls a
@@ -171,19 +124,114 @@ theorem good_of {xs : List V}
       appList (G.mn xs c j) (fs ++ hs) ∈ˢ G.F xs c i (G.C.injX c j fs))
     (hlic : G.ℓ ≠ 0 → ∀ c, c < K → (G.C.D c).w (G.C.ψ c) = 0 → ∀ i, i ∈ˢ G.C.Is xs c →
       ∀ j fs j' fs', G.C.fit xs c i j fs → G.C.fit xs c i j' fs' → j = j' ∧ fs = fs')
-    (hind : G.C.ClassInd K (G.call xs) xs) : (G.kit xs).Sound := by
+    (hind : G.C.ClassInd K (G.ihd xs) xs) :
+    ∀ c, c < K → ∀ i, i ∈ˢ G.C.Is xs c → ∀ x, x ∈ˢ app (G.C.Cr xs c) i →
+      G.Result xs c i x := by
   have hF : ∀ c, c < K → ∀ i, i ∈ˢ G.C.Is xs c → ∀ x, x ∈ˢ app (G.C.Cr xs c) i →
       G.F xs c i x ∈ˢ (univ G.ℓ : V) := fun c hc i hi x hx => by
     obtain ⟨hl, is, his, rfl⟩ := TgtCls.Is_cases hi
     rw [F, TgtCls.projList_tupOf G.ok hc hl his]
     exact hmot c hc hl is his x hx
-  refine ⟨fun _ hu => hF _ hu.1 _ hu.2.1 _ hu.2.2, ?_, ?_, TgtCls.huniq G.ok hF hlic, hind⟩
-  · intro u _ ⟨c, j, fs⟩ he ⟨q, hq, bs, hbs⟩
-    have ⟨hc, hj, i, hi, hfit, _⟩ := he
-    exact (hcall c hc j hj i fs hi hfit q hq).2 bs hbs
-  · intro u _ ⟨c, j, fs⟩ he g hg
-    obtain ⟨hc, hj, i, hi, hfit, rfl⟩ := he
-    exact genStepS_mem hF (hcall c hc j hj i fs hi hfit) (hminor c hc j hj i fs hi hfit) hg
+  have mem : ∀ {c i x v}, G.Eval xs c i x v → v ∈ˢ G.F xs c i x := by
+    intro c i x v h
+    induction h with
+    | @ctor c j i x fs f hc hi hf he _ ih =>
+      subst x
+      refine hminor c hc j hf.1 i fs hi hf _ (List.length_map _) fun l q h hq hh => ?_
+      rw [List.getElem?_map, hq, Option.map_some, Option.some.injEq] at hh
+      subst h
+      have hq' := List.mem_of_getElem? hq
+      refine lamTele_mem _ (ih q hq') fun bs hbs => ?_
+      have ⟨ht, hi', hx⟩ := (hcall c hc j hf.1 i fs hi hf q hq').2 bs hbs
+      exact IsTy_of_mem_univ (hF _ ht _ hi' _ hx)
+  refine hind (G.Result xs) ?_
+  intro c hc i hi j fs hf ih
+  have hty := hF c hc i hi _ (TgtCls.inj_mem G.ok hc hi hf)
+  refine ⟨?_, ?_, mem, hty⟩
+  · classical
+    let f := fun (q : GenIh V) (bs : List V) =>
+      if h : q ∈ G.ihd xs c j fs ∧ FitsS q.tele bs then
+        (ih q h.1 bs h.2 ((hcall c hc j hf.1 i fs hi hf q h.1).2 bs h.2)).ex.choose
+      else pt
+    refine ⟨_, .ctor (f := f) hc hi hf rfl fun q hq bs hbs => ?_⟩
+    dsimp only [f]
+    rw [dite_eq_left (And.intro hq hbs)]
+    exact Exists.choose_spec _
+  intro v w hv hw
+  by_cases hℓ : G.ℓ = 0
+  · rw [hℓ, univ_zero] at hty
+    exact (eq_pt_of_mem_univZero hty (mem hv)).trans (eq_pt_of_mem_univZero hty (mem hw)).symm
+  have inj : ∀ j' fs', G.C.fit xs c i j' fs' → G.C.injX c j fs = G.C.injX c j' fs' →
+      j = j' ∧ fs = fs' := by
+    intro j' fs' hf' he
+    by_cases h : (G.C.D c).w (G.C.ψ c) = 0
+    · exact hlic hℓ c hc h i hi j fs j' fs' hf hf'
+    exact (G.ok.cl c hc).mkInj _ h _ (G.ok.lt_N hc) j fs j' fs' hf.1 hf'.1
+      hf.2.1.length_eq hf'.2.1.length_eq he
+  cases hv with
+  | ctor _ _ hf₁ e₁ h₁ =>
+    cases hw with
+    | ctor _ _ hf₂ e₂ h₂ =>
+      obtain ⟨rfl, rfl⟩ := inj _ _ hf₁ e₁
+      obtain ⟨rfl, rfl⟩ := inj _ _ hf₂ e₂
+      congr 2
+      refine List.map_congr_left fun q hq => lamTele_congr _ fun bs hbs => ?_
+      exact (ih q hq bs hbs ((hcall c hc _ hf.1 i fs hi hf q hq).2 bs hbs)).unique
+        (h₁ q hq bs hbs) (h₂ q hq bs hbs)
+
+@[expose] noncomputable def leaf (G : GenFam V M K nT) (s : G.Split) (c : Nat) : V :=
+  open Classical in
+  lamTele (G.T c) fun as =>
+    if h : c < K ∧ FitsS (G.T c) (as.dropLast ++ [as.getLastD pt]) then
+      (s c h.1 _ _ h.2).1.ex.choose
+    else pt
+
+theorem leaf_mem (s : G.Split) {c : Nat} (hc : c < K) :
+    G.leaf s c ∈ˢ piTele (G.T c) (G.B c) := by
+  have body : ∀ as, FitsS (G.T c) as →
+      appList (G.leaf s c) as ∈ˢ G.B c as ∧ IsTy (G.B c as) := by
+    intro as hf
+    have h := hf.eq_dropLast
+    rw [leaf, appList_lamTele _ hf]
+    have hf' := h ▸ hf
+    rw [dite_eq_left (And.intro hc hf')]
+    have ⟨r, hl, his, _⟩ := s c hc _ _ hf'
+    have hm := r.mem r.ex.choose_spec
+    have ht := r.ty
+    rw [F, TgtCls.projList_tupOf G.ok hc hl his] at hm ht
+    exact ⟨hm, IsTy_of_mem_univ ht⟩
+  refine lamTele_mem _ (fun as hf => ?_) fun as hf => (body as hf).2
+  have hm := (body as hf).1
+  rw [leaf, appList_lamTele _ hf] at hm
+  exact hm
+
+theorem leaf_eval (s : G.Split) {c : Nat} (hc : c < K) {xs is : List V} {x : V}
+    (hl : xs.length = G.rP) (hf : FitsS (G.T c) (xs ++ is ++ [x])) :
+    G.Eval xs c (G.C.tupOf c is) x (appList (G.leaf s c) (xs ++ is ++ [x])) := by
+  rw [leaf, appList_lamTele _ hf]
+  split
+  · rename_i hp
+    have he := (s c hc _ _ hp.2).1.ex.choose_spec
+    generalize (s c hc _ _ hp.2).1.ex.choose = v at he ⊢
+    rw [List.dropLast_concat, List.getLastD_concat, List.take_left' hl, List.drop_left' hl] at he
+    exact he
+  · rename_i hp
+    exact absurd ⟨hc, by rw [List.dropLast_concat, List.getLastD_concat]; exact hf⟩ hp
+
+theorem leaf_iota (s : G.Split) {c j : Nat} (hc : c < K) {xs is fs : List V} {x : V}
+    (hl : xs.length = G.rP) (hf : FitsS (G.T c) (xs ++ is ++ [x]))
+    (hi : G.C.tupOf c is ∈ˢ G.C.Is xs c) (hd : G.C.fit xs c (G.C.tupOf c is) j fs)
+    (he : x = G.C.injX c j fs)
+    (calls : ∀ q ∈ G.ihd xs c j fs, q.t < K ∧
+      ∀ bs, FitsS q.tele bs → FitsS (G.T q.t) (xs ++ q.is bs ++ [q.x bs])) :
+    appList (G.leaf s c) (xs ++ is ++ [x]) =
+      appList (G.mn xs c j) (fs ++ (G.ihd xs c j fs).map fun q =>
+        lamTele q.tele fun bs => appList (G.leaf s q.t) (xs ++ q.is bs ++ [q.x bs])) := by
+  have r := (s c hc _ _ hf).1
+  rw [List.take_left' hl, List.drop_left' hl] at r
+  exact r.unique (leaf_eval s hc hl hf) (.ctor (f := fun q bs =>
+    appList (G.leaf s q.t) (xs ++ q.is bs ++ [q.x bs])) hc hi hd he
+      fun q hq bs hbs => leaf_eval s (calls q hq).1 hl ((calls q hq).2 bs hbs))
 
 end GenFam
 

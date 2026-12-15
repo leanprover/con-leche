@@ -172,12 +172,14 @@ theorem openPis_mkPisOf_swap :
       ∀ (d : Nat) (X X' : Expr) (xs : List Expr) (r : Expr),
       openPisAtFvars n (mkPisOf tele X) d = some (xs, r) →
       ∃ G : Expr → Expr, (∀ f a, G (.app f a) = .app (G f) (G a)) ∧
-        (∀ n us, G (.const n us) = .const n us) ∧ r = G X ∧
+        (∀ n us, G (.const n us) = .const n us) ∧
+        (∀ x, x.looseBVarsBounded 0 = true → G x = x) ∧ r = G X ∧
         openPisAtFvars n (mkPisOf tele X') d = some (xs, G X')
   | 0, [], _, d, X, X', xs, r, h => by
     simp only [openPisAtFvars, Option.some.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h
-    exact ⟨id, fun _ _ => rfl, fun _ _ => rfl, rfl, by simp [mkPisOf, openPisAtFvars]⟩
+    exact ⟨id, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, rfl,
+      by simp [mkPisOf, openPisAtFvars]⟩
   | n + 1, a :: tele, hl, d, X, X', xs, r, h => by
     have hl' : tele.length = n := by simpa using hl
     obtain ⟨tl, htl, hinst⟩ := instantiate1_mkPisOf (.fvar d a) tele 0
@@ -189,12 +191,14 @@ theorem openPis_mkPisOf_swap :
       rw [hrec] at h
       simp only [Option.some.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, rfl⟩ := h
-      obtain ⟨G, hGa, hGc, hr, h'⟩ := openPis_mkPisOf_swap n tl (by omega) (d + 1) _
+      have ⟨G, hGa, hGc, closed, hr, h'⟩ := openPis_mkPisOf_swap n tl (by omega) (d + 1) _
         (X'.instantiate1 (.fvar d a) tele.length) fvs e hrec
       refine ⟨fun e => G (e.instantiate1 (.fvar d a) tele.length), fun f a' => ?_,
-        fun n us => ?_, hr, by rw [h']⟩
+        fun n us => ?_, fun x hx => ?_, hr, by rw [h']⟩
       · show G (.app _ _) = _; rw [hGa]
       · show G (.const n us) = _; rw [hGc]
+      · dsimp only
+        rw [instantiate1_eq_self (looseBVarsBounded_mono (Nat.zero_le _) hx), closed x hx]
 
 end Expr
 

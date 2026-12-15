@@ -19,11 +19,7 @@ public section
   `GenDeclRun.genRun_decl_lfp`): a member's are the canonical parameters, an outside
   major's the major type's first `nPc` arguments;
 * `GenRecRun.ctx_params_scb` — the canonical parameters are scoped below the block's parameter
-  count (`NodeListFacts.par`);
-* `PosTree.forest_progScB` — every node of a derivation forest whose roots' stacks are scoped
-  (at the walk's roots, empty) has a scoped stack (`NodeListFacts.sc`): a kid's stack is its
-  parent's ancestors' with the parent's group pushed, at the parent's key — scoped at the
-  ancestors' depth by `PosNodeOk` (the ancestors being the parent's own stack or empty).
+  count (`NodeListFacts.par`).
 -/
 
 namespace ConLeche
@@ -120,32 +116,5 @@ theorem PosNodeOk.kid_progScB {ops : CheckerOps CheckM} {env : Env} {ctx : NestC
   simp only [grpNews, List.mem_map] at hh
   obtain ⟨p, -, rfl⟩ := hh
   rfl
-
-/-- **Every node of a forest has a scoped stack** where its roots do. -/
-theorem PosTree.forest_progScB {ops : CheckerOps CheckM} {env : Env} {ctx : NestCtx} :
-    ∀ (n : Nat) (t : PosTree), t.height ≤ n → ProgScB ctx t.occ →
-      (∀ u ∈ t.nodes, PosNodeOk ops env ctx u) → ∀ u ∈ t.nodes, ProgScB ctx u.occ
-  | 0, t, hn, _, _, _, _ => by
-    cases t with
-    | node => simp [PosTree.height] at hn
-  | n + 1, t, hn, ht, hok, u, hu => by
-    rcases PosTree.mem_nodes.mp hu with rfl | hu
-    · exact ht
-    obtain ⟨k, hk, hu⟩ := PosTree.mem_forest_iff.mp hu
-    have hokt := hok t (PosTree.mem_nodes.mpr (Or.inl rfl))
-    refine PosTree.forest_progScB n k (by have := PosTree.height_kid hk; omega)
-      (hokt.kid_progScB ht k hk) (fun v hv => hok v ?_) u hu
-    exact PosTree.mem_nodes.mpr (Or.inr (PosTree.mem_forest_iff.mpr ⟨k, hk, hv⟩))
-
-/-- **Every node of a walk's forest has a scoped stack** (`NodeListFacts.sc`): the roots occur
-at the empty stack. -/
-theorem PosTree.forest_progScB_roots {ops : CheckerOps CheckM} {env : Env} {ctx : NestCtx}
-    {ts : List PosTree} (hroot : ∀ r ∈ ts, r.occ = [])
-    (hok : ∀ u ∈ PosTree.forest ts, PosNodeOk ops env ctx u) :
-    ∀ u ∈ PosTree.forest ts, ProgScB ctx u.occ := by
-  intro u hu
-  obtain ⟨t, ht, hu⟩ := PosTree.mem_forest_iff.mp hu
-  refine PosTree.forest_progScB _ t (Nat.le_refl _) (by rw [hroot t ht]; trivial)
-    (fun v hv => hok v (PosTree.mem_forest_iff.mpr ⟨t, ht, hv⟩)) u hu
 
 end ConLeche

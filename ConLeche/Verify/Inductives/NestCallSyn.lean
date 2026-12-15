@@ -36,6 +36,20 @@ theorem eraseFVarTys_eq_iff : ∀ {a b : Expr}, a.eraseFVarTys = b.eraseFVarTys 
   induction a <;> intro b <;> cases b <;>
     simp_all [eraseFVarTys, replaceFVars, ErasedEq, and_comm, and_left_comm]
 
+theorem eraseFVarTys_getAppFn (x : Expr) :
+    x.eraseFVarTys.getAppFn = x.getAppFn.eraseFVarTys := by
+  induction x with
+  | app _ _ ih _ => exact ih
+  | _ => rfl
+
+theorem eraseFVarTys_getAppArgs (x : Expr) :
+    x.eraseFVarTys.getAppArgs = x.getAppArgs.map Expr.eraseFVarTys := by
+  induction x with
+  | app f a ih _ =>
+    show (Expr.app f.eraseFVarTys a.eraseFVarTys).getAppArgs = _
+    simp only [Expr.getAppArgs, ih, List.map_append, List.map_cons, List.map_nil]
+  | _ => rfl
+
 /-! ## Reading a closed telescope back and opening it -/
 
 /-- One binder closed (`abstract1`), the holes replaced, reopened at `x`:
@@ -63,30 +77,10 @@ theorem replaceFVars_abstract1_instantiate1 {f : Nat → Option Expr} {v : Nat}
       | some y =>
         simp only [Option.getD_some]
         exact instantiate1_eq_self (looseBVarsBounded_mono (Nat.zero_le k) (hf i y hfi))
-  | sort u => intro k _; rfl
-  | const n us => intro k _; rfl
-  | lit l => intro k _; rfl
-  | app a b iha ihb =>
+  | _ =>
     intro k hb
-    simp only [looseBVarsBounded, Bool.and_eq_true] at hb
-    simp only [abstract1, replaceFVars, instantiate1, iha k hb.1, ihb k hb.2]
-  | lam t b iht ihb =>
-    intro k hb
-    simp only [looseBVarsBounded, Bool.and_eq_true] at hb
-    simp only [abstract1, replaceFVars, instantiate1, iht k hb.1, ihb (k + 1) hb.2]
-  | forallE t b iht ihb =>
-    intro k hb
-    simp only [looseBVarsBounded, Bool.and_eq_true] at hb
-    simp only [abstract1, replaceFVars, instantiate1, iht k hb.1, ihb (k + 1) hb.2]
-  | letE t w b iht ihw ihb =>
-    intro k hb
-    simp only [looseBVarsBounded, Bool.and_eq_true] at hb
-    simp only [abstract1, replaceFVars, instantiate1, iht k hb.1.1, ihw k hb.1.2,
-      ihb (k + 1) hb.2]
-  | proj n i e ih =>
-    intro k hb
-    simp only [looseBVarsBounded] at hb
-    simp only [abstract1, replaceFVars, instantiate1, ih k hb]
+    simp only [looseBVarsBounded, Bool.and_eq_true, abstract1, replaceFVars, instantiate1] at hb ⊢ <;>
+      grind
 
 end Expr
 
@@ -219,32 +213,18 @@ theorem replaceFVars_erasedEq_substFvars {g : Nat → Option Expr} {b D : Nat} {
     ∀ (X : Expr), X.fvarsBelow b → ErasedEq (X.replaceFVars g) (substFvars b D s X) := by
   intro X
   induction X with
-  | bvar i => intro _; exact ErasedEq.rfl _
   | fvar i ty _ =>
     intro h
     simp only [fvarsBelow] at h
     simp only [replaceFVars, substFvars, ite_eq_left h]
     exact hs i h ty
-  | sort u => intro _; exact ErasedEq.rfl _
-  | const n us => intro _; exact ErasedEq.rfl _
-  | lit l => intro _; exact ErasedEq.rfl _
-  | app f a ihf iha =>
-    intro h; exact ⟨ihf h.1, iha h.2⟩
-  | lam t body iht ihb =>
-    intro h; exact ⟨iht h.1, ihb h.2⟩
-  | forallE t body iht ihb =>
-    intro h; exact ⟨iht h.1, ihb h.2⟩
-  | letE t v body iht ihv ihb =>
-    intro h; exact ⟨iht h.1, ihv h.2.1, ihb h.2.2⟩
-  | proj n i e ih =>
-    intro h; exact ⟨rfl, rfl, ih h⟩
+  | _ => simp only [fvarsBelow, replaceFVars, substFvars, ErasedEq] at * <;> grind
 
 /-- `substFvars` keeps erasure equality. -/
 theorem ErasedEq.substFvars {b D : Nat} {s : Nat → Expr} :
     ∀ {x y : Expr}, ErasedEq x y → ErasedEq (Expr.substFvars b D s x) (Expr.substFvars b D s y) := by
   intro x
   induction x with
-  | bvar i => intro y h; cases y <;> simp_all [ErasedEq, Expr.substFvars]
   | fvar i ty _ =>
     intro y h
     cases y <;> simp only [ErasedEq] at h
@@ -252,29 +232,9 @@ theorem ErasedEq.substFvars {b D : Nat} {s : Nat → Expr} :
     by_cases hi : i < b
     · simp only [Expr.substFvars, ite_eq_left hi]; exact ErasedEq.rfl _
     · simp only [Expr.substFvars, ite_eq_right hi]; simp [ErasedEq]
-  | sort u => intro y h; cases y <;> simp_all [ErasedEq, Expr.substFvars]
-  | const n us => intro y h; cases y <;> simp_all [ErasedEq, Expr.substFvars]
-  | lit l => intro y h; cases y <;> simp_all [ErasedEq, Expr.substFvars]
-  | app f a ihf iha =>
+  | _ =>
     intro y h
-    cases y <;> simp only [ErasedEq] at h
-    exact ⟨ihf h.1, iha h.2⟩
-  | lam t body iht ihb =>
-    intro y h
-    cases y <;> simp only [ErasedEq] at h
-    exact ⟨iht h.1, ihb h.2⟩
-  | forallE t body iht ihb =>
-    intro y h
-    cases y <;> simp only [ErasedEq] at h
-    exact ⟨iht h.1, ihb h.2⟩
-  | letE t v body iht ihv ihb =>
-    intro y h
-    cases y <;> simp only [ErasedEq] at h
-    exact ⟨iht h.1, ihv h.2.1, ihb h.2.2⟩
-  | proj n i e ih =>
-    intro y h
-    cases y <;> simp only [ErasedEq] at h
-    exact ⟨h.1, h.2.1, ih h.2.2⟩
+    cases y <;> simp only [ErasedEq] at h <;> simp only [Expr.substFvars, ErasedEq] <;> grind
 
 /-- `substFvars` passes a Π-tower. -/
 theorem substFvars_mkPisOf {b D : Nat} {s : Nat → Expr} :

@@ -145,7 +145,7 @@ theorem blockCtorsStage
   have K : ∀ ψ : Name → Nat, FrameStepS m₁ ψ (p₁.resSort.eval ψ) (rootCtx p₁ env₁) :=
     fun ψ => frameStepS_of (frameReadS_of m₁ hoff₁ ψ _ _)
   have hK := rootCtx_contCover hcov₁
-  have hout := rootOutS_of_run m₁ hoff₁ hrun hK
+  have hout := rootOutS_of_run m₁ hoff₁ hrun
   have hC := ctorReads_of_run m hoff m₁ hag₁ hoff₁ isorts hInd hAt hCtors hrun hnd₁ hout
   -- the level locality
   have hlpsC : ∀ c, c < p₁.k → ∀ j, j < (blkMem p₁ c).ctors.length →

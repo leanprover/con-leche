@@ -1,23 +1,17 @@
 module
 
-public import ConLeche.Model.Inductives.GenOpenRun
-import ConLeche.Model.Inductives.GenExtraRun
-import ConLeche.Model.Inductives.GenIndRun
-import ConLeche.Model.Inductives.ContKey
-import ConLeche.Model.Inductives.GenWOutRun
-import ConLeche.Model.Inductives.BlockRecs
-import ConLeche.Model.Inductives.RunEnv
+public import ConLeche.Model.Inductives.GenSplit
+public import ConLeche.Model.Inductives.GenRuleDec
+public import ConLeche.Model.Install
+public import ConLeche.Verify.EnvExt.Reads
+public import ConLeche.Rules.Rel
+import ConLeche.Model.Inductives.GenRecPreRun
 import ConLeche.Model.Inductives.GenRecTyping
 import ConLeche.Model.Inductives.GenClsRhs
 import ConLeche.Model.Capstone
-import ConLeche.Model.Rules.IotaSound
-import ConLeche.Model.Rules.Kit
-import ConLeche.Model.Rules.Sound
-import ConLeche.Semantics.Inductives.BlockConsFind
 import ConLeche.Verify.EnvExt
+import ConLeche.Verify.EnvBound
 import ConLeche.Verify.CheckerF
-import ConLeche.Verify.Inductives.GenRecScoped
-import ConLeche.Verify.Inductives.GenNodeFacts
 import ConLeche.Verify.Inductives.NestContInv
 
 public section
@@ -26,18 +20,15 @@ public section
 # The outside keys' resolution kit (task NOTERM, wave B, L5 Gen bulk, W5)
 
 Model-free facts about the class check's typing of an outside class's key against its family
-(`familyKeyCheck` at the formers' environment, `targetMajorPins_key`), consumed by the node
-route (`GenNodeTieRun`):
+(`familyKeyCheck` at the formers' environment, `targetMajorPins_key`):
 
-* the key check moves to the constructors' environment (`checkSpineAt_ext`: the knot at an
-  extension, `knot_ext`), its subjects resolving at the formers' environment — the family
-  telescope (`familyTelescope_res`: the stored type or its reduct) and the key's parameters
+* the family telescope (`familyTelescope_res`: the stored type or its reduct) and the key's parameters
   (`Infer.rnf`: an inferred term's constants resolve, annotations forgotten);
 * `genRun_out_key` — the key was checked; `genRun_preWD` — the prefix's domains are graded at
   every fit of the prefix.
 
 An outside class's rule parameters do not go through the key: they fit the constructor's
-parameter binders by the stored recursor type's inference (`genRun_fit1_out`,
+parameter binders by the stored type's inference (`genMinor_ctorFit`,
 `GenOutFit1.lean`), so no comparison of the recorded family's parameter telescope with its
 reduct's is needed (at a definition-headed family the value does not decide it stage by stage).
 -/
@@ -64,7 +55,7 @@ theorem RNF.of_instantiate1 {env : Env} (v : Expr) :
     ∀ (e : Expr) (k : Nat), RNF env (e.instantiate1 v k) → RNF env e := by
   intro e
   induction e <;> intro k h <;>
-    simp_all [RNF, Expr.instantiate1, eraseFVars, Expr.replaceFVars, Expr.constsResolve, F0]
+    simp_all [RNF, Expr.instantiate1, stripTys, Expr.replaceFVars, Expr.constsResolve]
   case app ihf iha => exact ⟨ihf k h.1, iha k h.2⟩
   case lam iht ihb | forallE iht ihb => exact ⟨iht k h.1, ihb (k + 1) h.2⟩
   case letE iht ihv ihb => exact ⟨⟨iht k h.1.1, ihv k h.1.2⟩, ihb (k + 1) h.2⟩
@@ -77,36 +68,36 @@ theorem Infer.rnf {env : Env} :
   | _, _, _, _, .sort, _ => rfl
   | _, _, _, _, .fvar _, _ => RNF.fvar _ _
   | _, _, _, _, .const hf _, _ => by
-    simp only [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, hf, Option.isSome_some]
+    simp only [RNF, stripTys, Expr.replaceFVars, Expr.constsResolve, hf, Option.isSome_some]
   | _, _, _, _, .natLit h, _ => by
-    simpa [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, ConLeche.natLitStored] using h
+    simpa [RNF, stripTys, Expr.replaceFVars, Expr.constsResolve, ConLeche.natLitStored] using h
   | _, _, _, _, .strLit h _, _ => by
-    simp_all [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve]
+    simp_all [RNF, stripTys, Expr.replaceFVars, Expr.constsResolve]
   | _, _, _, _, .byteLit h _, _ => by
-    simpa [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve] using h
+    simpa [RNF, stripTys, Expr.replaceFVars, Expr.constsResolve] using h
   | _, _, _, _, .forallE h1 _ h3 _, hg => by
     have h1' := Infer.rnf h1 hg
     have h3' := RNF.of_instantiate1 _ _ 0 (Infer.rnf h3 hg)
-    simp only [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true]
+    simp only [RNF, stripTys, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true]
       at h1' h3' ⊢
     exact ⟨h1', h3'⟩
   | _, _, _, _, .lam h1 _ h3, hg => by
     have h1' := Infer.rnf (h1 hg) rfl
     have h3' := RNF.of_instantiate1 _ _ 0 (Infer.rnf h3 hg)
-    simp only [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true]
+    simp only [RNF, stripTys, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true]
       at h1' h3' ⊢
     exact ⟨h1', h3'⟩
   | _, _, _, _, .letE h1 _ h3 _ h5, hg => by
     have h1' := Infer.rnf (h1 hg) rfl
     have h3' := Infer.rnf (h3 hg) rfl
     have h5' := RNF.of_instantiate1 _ _ 0 (Infer.rnf h5 hg)
-    simp only [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true]
+    simp only [RNF, stripTys, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true]
       at h1' h3' h5' ⊢
     exact ⟨⟨h1', h3'⟩, h5'⟩
   | _, _, _, _, .app h1 _ h3 _, hg => by
     have h1' := Infer.rnf h1 hg
     have h3' := Infer.rnf (h3 hg) rfl
-    simp only [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true]
+    simp only [RNF, stripTys, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true]
       at h1' h3' ⊢
     exact ⟨h1', h3'⟩
   | _, _, _, _, .proj (sn := sn) h1 _ _ hp _ _ _, hg => by
@@ -119,7 +110,7 @@ theorem Infer.rnf {env : Env} :
         · assumption
         · exact nomatch htb
       · exact nomatch hp
-    simp only [RNF, eraseFVars, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true]
+    simp only [RNF, stripTys, Expr.replaceFVars, Expr.constsResolve, Bool.and_eq_true]
       at h1' ⊢
     exact ⟨hs, h1'⟩
 
@@ -199,56 +190,17 @@ theorem familyTelescope_res {env : Env} (hx : EnvExt env env) {cv : ConstantVal}
     subst hred
     exact res_whnfTelescope hx _ 0 hr hq
 
-/-- **A spine check moves to an extension** on subjects resolving before it (the knot at an
-extension, `knot_ext`). -/
-theorem checkSpineAt_ext {env₁ env₂ : Env} (hx : EnvExt env₁ env₂) (d : Nat) :
-    ∀ (ds : List Expr) {T : Expr}, Res env₁ T → (∀ a ∈ ds, Res env₁ a) →
-      ConLeche.checkSpineAt (pureOps .verified) env₂ d T ds
-        = ConLeche.checkSpineAt (pureOps .verified) env₁ d T ds
-  | [], _, _, _ => rfl
-  | a :: as, T, hT, hds => by
-    have ha := hds a List.mem_cons_self
-    unfold ConLeche.checkSpineAt
-    cases T with
-    | forallE ty body =>
-      obtain ⟨hty, hb⟩ := res_forall.mp hT
-      obtain ⟨hinf, hP⟩ := (ConLeche.Verify.knot_ext .verified hx false).infer d ha
-      have hinf' : (pureOps .verified).inferType env₂ d a
-          = (pureOps .verified).inferType env₁ d a := hinf
-      simp only
-      rw [hinf']
-      cases hi : (pureOps .verified).inferType env₁ d a with
-      | error e => rfl
-      | ok ta =>
-        have hta : Res env₁ ta := hP ta hi
-        obtain ⟨hdq, -⟩ := (ConLeche.Verify.knot_ext .verified hx false).defeq d hta hty
-        have hdq' : (pureOps .verified).isDefEq env₂ d ta ty
-            = (pureOps .verified).isDefEq env₁ d ta ty := hdq
-        simp only [bind, Except.bind]
-        rw [hdq']
-        cases (pureOps .verified).isDefEq env₁ d ta ty with
-        | error e => rfl
-        | ok b =>
-          cases b with
-          | true =>
-            simp only [↓reduceIte]
-            exact checkSpineAt_ext hx d as (res_instantiate1 ha body 0 hb)
-              fun x hx' => hds x (List.mem_cons_of_mem _ hx')
-          | false => rfl
-    | _ => rfl
-
-theorem CertsF.res {env : Env} {d : Nat} {T : Expr} {args : List Expr}
-    (h : ConLeche.Rules.CertsF env d T args) :
-    ∀ a ∈ args, (∀ l ∈ a.fvarLeaves, Res env l.2) → Res env a := by
+theorem CertsF.rnf {env : Env} {d : Nat} {T : Expr} {args : List Expr}
+    (h : ConLeche.Rules.CertsF env d T args) : ∀ a ∈ args, RNF env a := by
   induction args generalizing T with
   | nil => exact fun _ h => nomatch h
   | cons x xs ih =>
     cases h with
     | cert hta _ rest =>
-    intro a ha hl
+    intro a ha
     rcases List.mem_cons.mp ha with rfl | ha
-    · exact (RNF.resolve _).mpr ⟨Infer.rnf hta rfl, hl⟩
-    · exact ih rest a ha hl
+    · exact Infer.rnf hta rfl
+    · exact ih rest a ha
 
 end Res
 
@@ -290,7 +242,7 @@ theorem genRun_out_key
   exact hkey
 
 /-- **The prefix's domains are graded at every fit of the prefix** (the stored recursor type's
-grading, `classConstOk_wdTy`, opened: `genRun_pinDs`'s step). -/
+grading, `classConstOk_wdTy`, opened). -/
 theorem genRun_preWD
     (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModel V envC) (hoff : OffBase envC mC.M) (hg : ConLeche.ClassGenScoped R.g)

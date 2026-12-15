@@ -4,6 +4,7 @@ public import ConLeche.Verify.BetaSpine
 import ConLeche.Verify.Abstract
 import ConLeche.Verify.AbstractRange
 import ConLeche.Verify.InferLeaves
+import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.Leaves
 
 public section
@@ -236,20 +237,6 @@ theorem bind_okB {α β : Type} {x : Except CheckError α}
 theorem okB_bind {α β : Type} (a : α)
     {g : α → Except CheckError β} :
     ((Except.ok a : Except CheckError α) >>= g) = g a := rfl
-
-/-- `whnf` is the identity on sorts. -/
-theorem whnf_sort (env : Env) (d : Nat) (u : Level) :
-    whnf mode eager env d (.sort u) = .ok (.sort u) := by
-  -- one iteration of the reduction loop suffices (task #106: the step
-  -- budget is `irreducible`, so peel it with its positivity witness)
-  obtain ⟨k, hk⟩ := whnfLoopFuel_succ
-  rw [whnf_unfold]
-  show whnfLoop (pureFns mode eager env) env d whnfLoopFuel _ = _
-  rw [hk]
-  show whnfStep (pureFns mode eager env) env d _ (.sort u) = _
-  unfold whnfStep
-  rw [whnfCore_def, whnfCore_unfold]
-  rfl
 
 end Unfold
 

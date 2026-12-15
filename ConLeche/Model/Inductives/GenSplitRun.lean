@@ -26,8 +26,6 @@ The remaining rows of `GenSplitHyps` (`GenSplit.lean`):
   the callee's index telescope (the chain of `genFam_hcall`, without `minor`);
 * `genFam_minor` — `good_of`'s minor row (`GenSplitHyps.minor`) from F6's `genMinor_mem` and
   F4's decoding (`decInv_of_declared`, `dec_of_declared`);
-* `genDeclS_of` — `GenDecl` from the clause records (`declared_reads`) and the result-index
-  premise `GenDeclRes` (F4's `GenResIdx` at the generator's declared type);
 * `GenBlockLink`, `genClsReadS_member` — a member class's reading from the block's link;
 * `GenSplitRun`, `genSplitHyps_of`, `genFamOf_split_of` — the split at one level assignment
   (`callTy` by `genCallTy_of`, `minor` by `genFam_minor`);
@@ -72,56 +70,9 @@ structure GenDecl {env : Env} (m : EnvModel V env) (ψ : Name → Nat) (g : Clas
           ((C.D c).holes (C.ψ c) (C.ps c xs) ((C.D c).carrier (C.ψ c) (C.ps c xs))) fs
   ctor : m.M (genCtorAt g rd c j).cv.name ((genCi g rd c).lvls.map (Level.eval ψ)) =
     m.M ((C.D c).ctorName (C.m c) j) ((C.D c).lps.map (C.ψ c))
-
-/-! ## 4b. The declared constructor's reading from the clause records -/
-
-section Decl
-
-variable {env : Env} {m : EnvModel V env} {ψ : Name → Nat} {g : ClassGen} {rd : ClassRead}
-  {C : TgtCls V} {c j : Nat}
-
-/-- **The declared result indices are the clause's** (F4's `GenResIdx`, moved to the
-generator's declared type `x.tyD` opened at the rule frame): the premise `GenDecl.res` asks. -/
-@[expose] def GenDeclRes (m : EnvModel V env) (ψ : Name → Nat) (g : ClassGen) (rd : ClassRead)
-    (C : TgtCls V) (c j : Nat) : Prop :=
-  ∀ (fvs : List Expr) (res : Expr),
-    ConLeche.openPisAtFvars (genCtorAt g rd c j).nF (genCtorAt g rd c j).tyD g.pre.length =
-      some (fvs, res) →
-    ∀ xs : List V, xs.length = g.pre.length → C.Live xs c → ∀ fs : List V,
-    FitsS ((C.D c).fields (C.ψ c) (C.m c) j (C.ps c xs)
-        ((C.D c).holes (C.ψ c) (C.ps c xs) ((C.D c).carrier (C.ψ c) (C.ps c xs)))) fs →
-      (res.getAppArgs.drop (genCi g rd c).nPc).map (eval m.M ψ (setFs σ₀ 0 (xs ++ fs)) ρ₀) =
-        (C.D c).resIdx (C.ψ c) (C.m c) j (C.ps c xs)
-          ((C.D c).holes (C.ψ c) (C.ps c xs) ((C.D c).carrier (C.ψ c) (C.ps c xs))) fs
-
-/-- **`GenDecl` from the clause's records** (`declared_reads`): the declared type `x.tyD` is
-`instPisWith ds T0` (`ClassCtorRun.hD`), `T0` reading past the parameters as the stored
-constructor type at the class's levels (`DeclaredLev`: `declared_lev_member`/`declared_lev_out`),
-the class's parameters the parameter expressions read at the prefix (`GenClsRead.ps_eq`), the
-constructor the clause's `j`-th at the clause's field count, its levels the class's; the result
-indices by `GenDeclRes`. -/
-theorem genDeclS_of (hD : C.D c ∈ m.lfpBlocks) (hmk : C.m c < (C.D c).k) (hj : j < C.nCt c)
-    {cv : ConstantVal} {iT : Name}
-    (hf : env.find? ((C.D c).ctorName (C.m c) j) =
-      some (.ctorInfo cv (C.D c).nP ((C.D c).nF (C.m c) j) iT))
-    (hs : (cv.type.stripPis ((C.D c).nP + (C.D c).nF (C.m c) j)).isSome = true)
-    {T0 : Expr} (hlev : DeclaredLev m.M ψ (C.ψ c) (C.D c).nP T0 cv.type)
-    (hs0 : (T0.stripPis ((C.D c).nP + (C.D c).nF (C.m c) j)).isSome = true)
-    (hdc : ∀ a ∈ (genCi g rd c).ds, a.looseBVarsBounded 0 = true)
-    (hdl : (genCi g rd c).ds.length = (C.D c).nP)
-    (hD0 : ConLeche.instPisWith (genCi g rd c).ds T0 = some (genCtorAt g rd c j).tyD)
-    (hnF : (genCtorAt g rd c j).nF = (C.D c).nF (C.m c) j)
-    (hname : (genCtorAt g rd c j).cv.name = (C.D c).ctorName (C.m c) j)
-    (hlvl : (genCi g rd c).lvls.map (Level.eval ψ) = (C.D c).lps.map (C.ψ c))
-    (hps : ∀ xs : List V, xs.length = g.pre.length →
-      C.ps c xs = (genCi g rd c).ds.map (eval m.M ψ (setFs σ₀ 0 xs) ρ₀))
-    (hres : GenDeclRes m ψ g rd C c j) : GenDecl m ψ g rd C c j := by
-  refine ⟨fun xs hxl hl fs => ?_, hres, by rw [hname, hlvl]⟩
-  obtain ⟨hT, -⟩ := declared_reads m hD hmk hj hf hs hlev hs0 hdc hdl hD0 (hps xs hxl).symm hl.2
-  rw [hnF]
-  exact hT.fitsS_iff
-
-end Decl
+  lvls : (genCi g rd c).lvls.map (Level.eval ψ) = (C.D c).lps.map (C.ψ c)
+  nF : (genCtorAt g rd c j).nF = (C.D c).nF (C.m c) j
+  resolve : RNF env (genCtorAt g rd c j).tyD
 
 /-! ## 4c. The member classes' reading from the block's link -/
 
@@ -334,20 +285,11 @@ theorem genRun_ty_at
 /-- **The rules' run facts** (`GenRuleRun`, model-free) at a stored recursor and a constructor
 of its class: the generated rule exists (`classRulesOk_run`), so its minor slot, its declared
 fields' opening and its callees do (`classGenRule_spec`, `genRecIdx_spec`); the constructor is
-the class's first of its name (`GenCtorNames`).  `hidx`: the `ih` indices number the callee
-class's (the walked field's leaf is the callee class's former at its parameters and indices,
-node agreement K.53′; not derived here). -/
+the class's first of its name (`GenCtorNames`). -/
 theorem genRuleRunS_of_run
     (R : ConLeche.GenRecRun .verified (ConLeche.mkFEnv env₁) env₁ (ConLeche.mkFEnv envC) pp nb pos
       block out) (hnd : GenCtorNames R.g) {c j : Nat} (hc : c < out.length)
-    (hj : j < (R.g.ctors.getD (genClsOf R.rd c) []).length)
-    (hidx : ∀ q ∈ (genCtorAt R.g R.rd c j).recs, ∀ (fvs ws bs idx : List Expr) (res : Expr),
-      ConLeche.openPisAtFvars (genCtorAt R.g R.rd c j).nF (genCtorAt R.g R.rd c j).tyD
-        R.g.pre.length = some (fvs, res) →
-      ConLeche.targetPiDomsWith fvs (genCtorAt R.g R.rd c j).tyN = some ws →
-      R.g.ihParts q.2.1 q.2.2 (ws.getD q.1 default)
-        (R.g.pre.length + (genCtorAt R.g R.rd c j).nF) = some (bs, idx) →
-      idx.length = (genCi R.g R.rd (genRecIdx R.rd q.2.1)).nIdx) :
+    (hj : j < (R.g.ctors.getD (genClsOf R.rd c) []).length) :
     GenRuleRun R.g R.rd out.length c j := by
   obtain ⟨rc, cls, gty, rhss, -, hcls, -, -, -, -, -, -, hrules⟩ := R.out_at hc
   have hgc : genClsOf R.rd c = cls := by
@@ -367,7 +309,7 @@ theorem genRuleRunS_of_run
   have hlo : R.cvGs.length = out.length := by
     rw [(genRun_lengths R).2, (genRun_lengths R).1]
   refine ⟨⟨s, by rw [hgc]; exact hslot⟩, hmem, ?_, ⟨_, _, gen, by rw [hgc]; exact hgen⟩,
-    ⟨fvs, res, hop⟩, fun q hq => ?_, hidx⟩
+    ⟨fvs, res, hop⟩, fun q hq => ?_⟩
   · obtain ⟨x', hx'⟩ : ∃ x', (R.g.ctors.getD (genClsOf R.rd c) []).find?
         (·.cv.name == (genCtorAt R.g R.rd c j).cv.name) = some x' := by
       cases h : (R.g.ctors.getD (genClsOf R.rd c) []).find?
@@ -402,8 +344,8 @@ levels, instantiated at the parameters) fit where the record's index telescope d
 `genFamOf` at its class data `genCls`, from the block's link to its member classes
 (`GenBlockLink`), the outside classes' records (`GenOutLink`), the claims' model premise
 (`OffBase`), the generator's scoping (`hg`), the classes' constructor names (`GenCtorNames`),
-the `ih` index counts (`hidx`), the class counts (`hnCt`), the declared constructors' readings
-(`hdecl`, by `genDeclS_of` from the records and `GenDeclRes`), the large-elimination criterion
+the class counts (`hnCt`), the declared constructors' readings
+(`hdecl`), the large-elimination criterion
 (`lic`) and the class induction (`ind`: `genClsS_classInd` at a plain block, `GenClassInd`
 with outside classes). -/
 theorem genSplitHyps_run
@@ -417,14 +359,6 @@ theorem genSplitHyps_run
     (hnd : GenCtorNames R.g)
     (hnCt : ∀ ψ c, c < out.length → ∀ j, j < (genCls mC.M ψ R.g R.rd DB Dc mc cvc).nCt c →
       j < (R.g.ctors.getD (genClsOf R.rd c) []).length)
-    (hidx : ∀ c, c < out.length → ∀ j, j < (R.g.ctors.getD (genClsOf R.rd c) []).length →
-      ∀ q ∈ (genCtorAt R.g R.rd c j).recs, ∀ (fvs ws bs idx : List Expr) (res : Expr),
-      ConLeche.openPisAtFvars (genCtorAt R.g R.rd c j).nF (genCtorAt R.g R.rd c j).tyD
-        R.g.pre.length = some (fvs, res) →
-      ConLeche.targetPiDomsWith fvs (genCtorAt R.g R.rd c j).tyN = some ws →
-      R.g.ihParts q.2.1 q.2.2 (ws.getD q.1 default)
-        (R.g.pre.length + (genCtorAt R.g R.rd c j).nF) = some (bs, idx) →
-      idx.length = (genCi R.g R.rd (genRecIdx R.rd q.2.1)).nIdx)
     (hdecl : ∀ ψ c, c < out.length → ∀ j, j < (genCls mC.M ψ R.g R.rd DB Dc mc cvc).nCt c →
       GenDecl mC ψ R.g R.rd (genCls mC.M ψ R.g R.rd DB Dc mc cvc) c j)
     (lic : ∀ ψ (xs : List V), FitsS (openTele mC.M ψ ρ₀ σ₀ 0 R.g.pre) xs →
@@ -466,7 +400,7 @@ theorem genSplitHyps_run
       have ⟨hrec, hul, hlen, hix, hids⟩ := hO c hc hm
       exact genClsReadS_out hm hrec hul hlen hix (hids ψ)
   have run := fun c hc j (hj : j < C.nCt c) =>
-    genRuleRunS_of_run R hnd hc (hnCt ψ c hc j hj) (hidx c hc j (hnCt ψ c hc j hj))
+    genRuleRunS_of_run R hnd hc (hnCt ψ c hc j hj)
   have lt := fun c (hc : c < out.length) =>
     genRun_cls_lt R (c := c) (by simpa [ConLeche.tgtRs] using hc)
   have ty := fun c (hc : c < out.length) => (genRun_ty_at R hc).1
@@ -478,9 +412,9 @@ theorem genSplitHyps_run
   refine ⟨hg, fun _ _ => trivial, lt, ty, pos, mty, wd, read, ?_⟩
   intro xs hxs c hc j hj i fs hi hf
   have ⟨_, cv, hcv, hok⟩ := genRun_ty_at R hc
-  have ⟨_, _, _, hTf, _, _, S, _, hinf, _⟩ := ConLeche.classConstOk_inv hok
-  rw [hcv] at hTf hinf
-  exact genCallTy_fit mC.wf hW hI hg (ty c hc) (pos c hc) hinf hTf (wd c hc)
+  have hcheck := CheckedType.stored hok
+  rw [hcv] at hcheck
+  exact genCallTy_fit mC.wf hW hI hg (ty c hc) (pos c hc) hcheck mty (wd c hc)
     (run c hc j hj) xs hxs fs (((hdecl ψ c hc j hj).fit_iff xs
       (FitsS.length_eq (T := openTele mC.M ψ ρ₀ σ₀ 0 R.g.pre) hxs)
       (TgtCls.live_of_mem_Is hi) fs).mpr hf.2.1)

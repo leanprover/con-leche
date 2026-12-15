@@ -370,7 +370,8 @@ theorem checkBlockPositivity_derivS {env : Env} (hwf : ConLeche.EnvWF env)
               (blkCtor p c j).1.type = some A ∧ A.nestOcc (rootCtx p env).names 0 0 = false) ∧
           ConLeche.TreeRec (pureOps .verified) env (rootCtx p env) pos.ctorNfs.toList ts) ∧
       ConLeche.CtorsRecRoot (pureOps .verified) env (rootCtx p env) (rootHoles p env)
-        pos.ctorNfs.toList p.memberCtors := by
+        pos.ctorNfs.toList p.memberCtors ∧
+      ConLeche.DerivCache (pureOps .verified) env (rootCtx p env) pos := by
   have hcl' : ∀ (c : Nat) (cs : List (ConstantVal × Nat)), p.memberCtors[c]? = some cs →
       ∀ (j : Nat) (ctor : ConstantVal × Nat), cs[j]? = some ctor → ctor.1.type.hasFvar = false := by
     intro c cs hc j ctor hj
@@ -427,10 +428,10 @@ theorem checkBlockPositivity_derivS {env : Env} (hwf : ConLeche.EnvWF env)
       rw [← ConLeche.Verify.openPisAtFvars_length _ h2]; exact (List.getElem?_eq_some_iff.mp hi).1
     simp only [Expr.WScoped] at hw ⊢
     exact ⟨by simp only [NestCtx.hiAt, BlockShape.nestCtx]; omega, hw.2⟩
-  obtain ⟨hmem, hroot, -⟩ := h
+  have ⟨hmem, hroot, cache⟩ := h
     (ConLeche.nestCtx_ok_of_envWF hwf p fvsP hT).1 hpar hcl' hlps'
   refine ⟨⟨rest, by rw [hfv]; exact hro⟩, by rw [hho, hctx]; exact h3, fun c hc j hj => ?_,
-    by rw [hctx, hho]; exact hroot⟩
+    by rw [hctx, hho]; exact hroot, by rw [hctx]; exact cache⟩
   obtain ⟨crest, ks, ts, hcr, hd, hks, htr⟩ := hmem c _ (memberCtors_blk hc) j _ (blkCtor_getElem? hj)
   obtain ⟨crest', tyN, hcr', hnf, hty, hlp, hsorts, hocc⟩ :=
     hall c _ (memberCtors_blk hc) j _ (blkCtor_getElem? hj)

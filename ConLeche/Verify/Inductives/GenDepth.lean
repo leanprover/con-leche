@@ -156,7 +156,6 @@ theorem option_mapM_rel {α β γ : Type} :
       option_mapM_rel l hbs (fun a' ha' b' hb' => hp a' (List.mem_cons_of_mem _ ha') b' hb')]
     rfl
 
-set_option maxHeartbeats 1600000 in
 /-- **A minor premise's type, one level deeper**: built at `d + 1` it is
 the one built at `d` shifted from any cut `p ≤ d` below which the
 generator's outside inputs sit. -/

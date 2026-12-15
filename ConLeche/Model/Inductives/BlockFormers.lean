@@ -11,7 +11,6 @@ import ConLeche.Model.Rules.OpenKit
 import ConLeche.Model.Fold
 import ConLeche.Model.Inductives.StructBody
 import ConLeche.Verify.Inductives.NfMemberFree
-import ConLeche.Model.Inductives.BlockEvalKit
 
 public section
 

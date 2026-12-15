@@ -98,8 +98,7 @@ theorem subst_go_map (σ : Level → Level) :
       show _ = σ (if p = n then v else subst.go ps vs n)
       simp [h]
 
-/-- Composition of datum instantiations, under the same
-parameter-definedness the level side's `substFn_map_subst` has: parameters
+/-- Composition of datum instantiations when the parameters
 of the datum are covered by the inner substitution. -/
 theorem substPW_comp {ks : List Name} {us : List Level}
     {ps : List Name} {vs : List Level} {pw : PropWhen}

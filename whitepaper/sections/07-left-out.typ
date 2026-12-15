@@ -135,7 +135,7 @@ variable, reads alike at every valuation. The
 the paper's on the same terms, with clauses for projections and
 literals. In place of a satisfied context, the claims ask that
 #src("ConLeche/Semantics/EvalWD.lean", 594, 597)[every free variable's value lies in what its own type annotation denotes]
-(#src("ConLeche/Model/Claims.lean", 51, 55)[the inference claim], for instance).
+(#src("ConLeche/Model/Claims.lean", 50, 54)[the inference claim], for instance).
 
 *Six relations, and a mode index.* Beside reduction,
 definitional equality and inference the real description has three
@@ -153,7 +153,7 @@ states as a relation of its own.
 program, its proof has three parts where the paper has one. #src("ConLeche/Verify/Rules/Bridge.lean", 32, 37)[The bridge] turns an accepting
 run into a derivation. The core's mutually recursive functions are a
 least fixed point, and the bridge is one fixpoint induction over them in
-which each step of the checker lands on one rule. #src("ConLeche/Model/Rules/Sound.lean", 44, 45)[The soundness] is the paper's
+which each step of the checker lands on one rule. #src("ConLeche/Model/Rules/Sound.lean", 51, 52)[The soundness] is the paper's
 induction: one structural induction over the six relations, each case a
 lemma about one rule, never mentioning the implementation. #src("ConLeche/Model/Rules/Recompose.lean", 46, 49)[The
 recomposition] puts them together, claim by claim. It bridges the run,
@@ -199,7 +199,7 @@ equality and inference. #src("ConLeche/Verify/Cached/SimC.lean", 10, 15)[A simul
 that every successful run of the cached core is a successful run of the
 pure core, with the memo tables' invariant
 preserved\; the main
-theorem #src("ConLeche/Verify/Cached/MainC.lean", 43, 46)[composes it with the fold's soundness].
+theorem #src("ConLeche/Verify/Cached/MainC.lean", 44, 47)[composes it with the fold's soundness].
 
 *Modular checking.* In the fragment, a module's context, its imported
 views, and the module each context name is read from are given, and
@@ -210,7 +210,7 @@ records. A context there is a list of the records its imports present,
 in an order in which every record reads only itself and earlier
 records. con-leche proves #src("ConLeche/Modular/Generic.lean", 278, 279)[the theorem]
 over the interface of @sec:mod-iface, and its instance for con-leche's
-models gives #src("ConLeche/Model/Modular/IsModel.lean", 65, 71)[the modular
+models gives #src("ConLeche/Model/Modular/IsModel.lean", 64, 70)[the modular
 theorem]. The executable computes a module's context from the `.olean`
 files and checks the module's own records against it, one module per
 run, and
