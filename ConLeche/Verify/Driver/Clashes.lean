@@ -479,10 +479,10 @@ private theorem qsort_sort_perm {α : Type} (lt : α → α → Bool) {n : Nat} 
   | case1 as lo hi w hlo hhi h mid hmid as' he hge =>
     have := qpartition_perm as lt lo hi w hlo hhi
     rw [he] at this; exact this
-  | case2 as lo hi w hlo hhi h mid hmid as' he hlt ih1 ih2 ih3 =>
+  | case2 as lo hi w hlo hhi h mid hmid as' he hlt ih1 ih2 =>
     have := qpartition_perm as lt lo hi w hlo hhi
     rw [he] at this
-    exact (ih3.trans ih1).trans this
+    exact (ih2.trans ih1).trans this
   | case3 => exact Vector.Perm.refl _
 
 theorem qsort_mem {α : Type} (as : Array α) (lt : α → α → Bool) (x : α) :

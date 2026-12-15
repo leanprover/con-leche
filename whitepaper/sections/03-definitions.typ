@@ -35,7 +35,7 @@ not shown. A name is stored at most once.
 
 *Constants.* The grammar of @sec:terms gains one form: a #src("whitepaper/Fragment/Syntax.lean", 35, 36)[constant $c$]
 of the environment, used at a list of levels $arrow(ell)$,
-#src("ConLeche/Kernel/Expr.lean", 452, 462)[one per level parameter] of its declaration.
+#src("ConLeche/Kernel/Expr.lean", 426, 436)[one per level parameter] of its declaration.
 
 $
   e & colon.double.eq dots | c.\{arrow(ell)\}

@@ -118,51 +118,25 @@
 #       this gate.
 #
 #   ConLeche/Kernel/NatHash.lean       extern
-#       `natBigHash` (task #598) — THE ONE NATIVE FUNCTION the checker
-#       carries, the maintainer's one deliberate exception to "no C":
-#       the hash of a `Nat` literal of 2^64 and more, all its 64-bit
-#       words mixed with Lean's `mixHash` (`native/nat_hash.c`, a few
-#       lines).  VENDORED FROM lean4#16146 (fixes lean4#15686) under
-#       upstream's symbol `lean_nat_big_hash`; a toolchain that ships the
-#       PR fails the link on the duplicate symbol, and then the file, the
-#       module and this entry go.  Lean has no word access to a big
-#       `Nat`, and a hash of `n mod 2^64` alone put every literal sharing
-#       its low bits in one memo bucket (DESIGN #598).  To the proofs it
-#       is an opaque function of the number: a hash, which no statement
-#       reads beyond "equal literals, equal hashes".
+#       `natHash` (tasks #598, #675): the hash of a `Nat` literal, all
+#       its 64-bit words mixed, declared against the runtime's own
+#       `lean_nat_hash` (lean4#16146, `lean.h`; Lean's
+#       `Literal.natHash` is the same declaration, which con-leche does
+#       not import).  `Hashable Nat` is `n mod 2^64` alone and put every
+#       literal sharing its low bits in one memo bucket (DESIGN #598).
+#       To the proofs it is an opaque function of the number: a hash,
+#       which no statement reads beyond "equal literals, equal hashes".
 #
 #   THE BUILD AND NATIVE SURFACE (task #450) — not Lean, so not scanned
 #   for tokens, but trusted all the same: the package's build file
-#   (`lakefile.lean`, Lean code that Lake runs to build the binary,
-#   compiling and linking the C below) and every native source in the
-#   tree (`*.c`, `*.h`, `*.cc`, `*.cpp`, `*.S`, `*.s`; today
-#   `native/nat_hash.c`, the literal hash `natBigHash`).  Each is
+#   (`lakefile.toml`, the targets Lake builds the binary from) and every
+#   native source in the tree (`*.c`, `*.h`, `*.cc`, `*.cpp`, `*.S`,
+#   `*.s`; today none).  Each is
 #   PINNED by its SHA-256 in `NATIVE` below with its reason: a change to
 #   one, and a native source or a `lakefile.*` that is not listed, fails
 #   the gate until a reviewer re-pins it here (the failure prints the new
 #   digest).  The other projects' `lakefile.toml`s (`bridge/`,
 #   `pinners/`) build no part of the binary and are not listed.
-#
-#   ConLeche/Kernel/Exclusive.lean     unsafe, implemented_by
-#       `withExclusive` (tasks #314, #317) — THE ONE
-#       `unsafe`-implemented primitive of the substitution walks.  It
-#       is *defined* as `k false` and `@[implemented_by]` the compiled
-#       `k (isExclusiveUnsafe a)` — the reference-count read the
-#       official kernel's `replace_fn` keys its cache on
-#       (`is_likely_unshared`); the walks memoise exactly the nodes it
-#       reports shared.  The obligation `h : k true = k false` is what
-#       justifies the substitution: the continuation cannot observe the
-#       answer, so the compiled program computes the definition's
-#       value — the same arrangement as `Init.Util`'s `withPtrAddr`
-#       (`k 0` in the model, the address in the binary).  Every use in
-#       the tree goes through `withExcl`, whose continuation returns a
-#       `Squash` (a `Subsingleton`), so `h` is `Subsingleton.elim` and
-#       the walks' theorems (`Verify/Cached/OpsC.lean`) hold whatever
-#       the read answers.  The file's own docstring is the
-#       justification (and cites the Lean RFC that proposes the
-#       primitive for `Init/Util.lean`); the task #314 and #316
-#       records read the generated C for the trap the primitive exists
-#       to avoid (a hidden reference before the read).
 #
 #   ConLeche/Driver/CheckPool.lean     unsafe
 #       THE PERSISTENT MARK BEFORE THE CHECK PHASE.  Three term-level
@@ -269,7 +243,6 @@ ALLOW = {
     'ConLeche/Challenge.lean':       {'sorry'},
     'ConLeche/Kernel/Expr.lean':     {'computed_field'},
     'ConLeche/Kernel/Name.lean':     {'computed_field'},
-    'ConLeche/Kernel/Exclusive.lean': {'unsafe', 'implemented_by'},
     'ConLeche/Kernel/NatHash.lean':  {'extern'},
 }
 
@@ -534,10 +507,8 @@ for f, t in stale:
 # Pinned by content: path -> (sha256, reason).  See the header.
 import hashlib
 NATIVE = {
-    'lakefile.lean': ('0c873ad7bf6aed24ca5a9fd56da3865890af2c550ef24946a1264b5d27f8fa20',
-        'the build: the targets, and the C compile and link of native/'),
-    'native/nat_hash.c': ('82c433e24141511e997a50a488ddf267408a7b45188ee8829536c74fad2f851b',
-        'natBigHash, the hash of a big Nat literal (vendored from lean4#16146)'),
+    'lakefile.toml': ('2bee8564f9eb44d352458e395e35f50c34f037605bba351698becfd40e4db7ce',
+        'the build: the targets, and the one precompiled module (natHash)'),
 }
 NATIVE_EXT = ('.c', '.h', '.cc', '.cpp', '.S', '.s')
 found = set(f for f in os.listdir('.') if f.startswith('lakefile.'))

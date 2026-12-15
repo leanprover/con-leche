@@ -1,9 +1,7 @@
 module
 
 public import ConLeche.Kernel.Name
-public import ConLeche.Kernel.Exclusive
 public import ConLeche.Kernel.NatHash
-public import ConLeche.Kernel.MixHash
 
 /-!
 # Kernel expressions
@@ -190,33 +188,8 @@ not a walk over the number's words. -/
 /-- Every literal equality runs `Literal.decEqPtr`. -/
 instance : DecidableEq Literal := Literal.decEq
 
-/-- `2^64`: from it on `natHash` calls the C.  `@[noinline]`: the compiler
-emits a `Nat` literal of 2^32 or more as `lean_cstr_to_nat("…")`, a GMP
-decimal parse and an allocation at every evaluation, and it inlines a
-plain top-level constant too (lean4#16007); as a `@[noinline]` constant
-it is parsed once.  (A shift test, `n >>> 64 == 0`, has no parse but
-allocates the shifted `Nat` for a big `n`: +18 % instructions on the
-big-literal walk of C20's ck318.) -/
-@[noinline] def natHashWordBound : Nat := 18446744073709551616
-
-/-- **The hash of a `Nat` literal** (task #598): lean4#16146's
-`Literal.natHash`, the number itself below `2^64`, all its 64-bit words
-mixed above (fixes lean4#15686).  `Hashable Nat` is `n mod 2^64` alone,
-so literals that agree in their low 64 bits shared one hash (DESIGN
-#598).  Below `2^64` the hash is computed here (by the inline scalar
-comparison and conversion); above, by the vendored C `natBigHash`
-(`Kernel/NatHash.lean`; at the bump to a toolchain that ships
-lean4#16146 this definition becomes
-`@[extern "lean_nat_hash"] opaque natHash (n : @& Nat) : UInt64`, the
-runtime's own hash, and the C and `natHashWordBound` go).  An `Expr` node
-computes it once, at construction (the computed field `Expr.data`).  The
-`.olean` reader never reads Lean's stored hashes
-(`Frontend/Olean/Region.lean`), so this hash is ours alone; it is
-upstream's value all the same. -/
-def natHash (n : Nat) : UInt64 :=
-  if n < natHashWordBound then UInt64.ofNat n else natBigHash n
-
-/-- A literal's hash: `natHash` for numbers, the string's own hash
+/-- A literal's hash: `natHash` for numbers (the runtime's hash over all
+the number's bits, `Kernel/NatHash.lean`), the string's own hash
 (`lean_string_hash`, over all its bytes) for strings, the byte array's
 (`lean_byte_array_hash`, over all its bytes) for byte arrays. -/
 def Literal.hash : Literal → UInt64
@@ -308,9 +281,10 @@ the roundtrip lemmas `omega`-provable. -/
 /-- Truncate a mixed hash to the packed word's 32 bits. -/
 @[inline] def hash32 (w : UInt64) : UInt64 := w % 4294967296
 
-/-- Combine two 32-bit hashes (held in `UInt64`s) with `mixHash32`, the
-combinator that is a bijection in each argument when the other is fixed
-(`Kernel/MixHash.lean`, lean4#16107). -/
+/-- Combine two 32-bit hashes (held in `UInt64`s) with Init's `mixHash32`
+(lean4#16107, `lean.h`'s `static inline` `lean_uint32_mix_hash`, the block
+step of MurmurHash3_x86_32), the combinator that is a bijection in each
+argument when the other is fixed (the `data` field's docstring below). -/
 @[inline] def mix32 (h k : UInt64) : UInt64 :=
   (mixHash32 h.toUInt32 k.toUInt32).toUInt64
 
@@ -892,6 +866,30 @@ continuation's result does not depend on the address — is then
     (k : USize → β) : β :=
   withPtrAddr a k (fun _ _ => Subsingleton.elim _ _)
 
+/-- `withIsExclusive` (`Init/Util.lean`) into a subsingleton: its side
+condition — the continuation's result does not depend on the answer — is
+then `Subsingleton.elim`.  `withIsExclusive a k h` runs `k` on whether
+`a` is exclusive (single-threaded, reference count 1) in compiled code,
+and is `k false` in the logic; persistent and multi-threaded objects
+answer `false`, the safe side.  The walks use the answer only to skip
+the memo for a node that cannot be reached again — the official
+kernel's `replace_fn` and `expr_eq_fn` caches guard on the same read
+(`is_likely_unshared`, `is_shared`) — and their results are `Squash`es
+(`BeqOutX` here, the walk results of `ConLeche/Cached/ExprOpsC.lean`),
+whose terms carry their proofs beside an unobservable memo.
+
+The read counts the references to `a`, so `a` must reach it BORROWED:
+an owned parameter, a `let` keeping the object alive across the call, a
+closure capturing it or a `Prod` holding it is a second reference, and
+the read then answers `false` for every node.  This function is
+`@[inline]` down to the stdlib's borrowed parameter, and its callers pass
+their nodes borrowed (`@&`).  The check is the IR audit of the tasks
+#314 and #316 records (DESIGN.md): the generated C of every walk shows
+no `lean_inc_ref` of the node before `lean_is_exclusive_obj`. -/
+@[inline] def withExcl {α : Type u} {β : Type v} [Subsingleton β] (a : @& α)
+    (k : Bool → β) : β :=
+  withIsExclusive a k (Subsingleton.elim _ _)
+
 /-- **The specification of expression equality**: the structural
 decision, the one the kernel, `by decide` and `#guard` reduce (the
 instance below).  No `deriving DecidableEq` (task #554): compiled code
@@ -1031,16 +1029,16 @@ parameters owned (see `BeqSt.recordEq`). -/
 
 The memo is the substitution walks' (`ConLeche/Cached/ExprOpsC.lean`,
 "The substitution walks"), and the tree has ONE such discipline: at
-every recursive child position `withExclusive`
-(`ConLeche/Kernel/Exclusive.lean`) reads the count of the BORROWED
+every recursive child position `withExcl` (over Init's
+`withIsExclusive`, above) reads the count of the BORROWED
 node, and only a pair whose two nodes are both SHARED is probed and
 recorded — a pair with an exclusive side cannot be queried again
 within this comparison, so it costs no key, no probe and no entry.
 This is the official kernel's `expr_eq_fn::check_cache` guard
 (`src/kernel/expr_eq_fn.cpp`: `if (is_shared(a) && is_shared(b))` in
 front of the probe and the write), which the task #240 record could
-not port because a Lean walk saw its arguments owned; task #317's
-`withExclusive` reads a borrowed node's count, and `beqGoX`'s terms
+not port because a Lean walk saw its arguments owned; `withExcl`
+reads a borrowed node's count, and `beqGoX`'s terms
 are borrowed already.
 
 The child step `enterBeq` plays `enter*P`'s part: the pointer test,
@@ -1189,9 +1187,8 @@ proved-equal pairs are stored.  The root pair reaches it past
 `beqMemo`'s pointer and word tests and is never asked.  The terms are
 borrowed (`@&`): the write-back is the only consumer that stores
 them, and owned terms cost a reference-count pair per node — and the
-exclusivity read would then answer `false` at every node
-(`ConLeche/Kernel/Exclusive.lean`, "The borrowed-parameter
-requirement"). -/
+exclusivity read would then answer `false` at every node (`withExcl`
+above). -/
 def beqGoX (st : BeqOk) (a b : @& Expr) : BeqOutX a b :=
   match a, b with
   | .bvar i, .bvar j =>

@@ -134,7 +134,7 @@ theorem repr_isDec (n : Nat) : IsDec (lit (toString n)) n := by
     unfold Nat.repr Nat.toDigits
     rw [hds, List.append_nil]
     simp only [lit, String.toUTF8_eq_toByteArray, String.toByteArray_ofList, List.utf8Encode,
-      List.data_toByteArray, List.toList_toArray]
+      List.toList_toArray]
     exact utf8Encode_digits ds hdig
   rw [hlit]
   refine ⟨by simpa using hne, ?_, ?_, hval⟩

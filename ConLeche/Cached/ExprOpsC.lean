@@ -48,8 +48,8 @@ ONE walk per operation — `instantiate1XP`, `instantiateLiftXP`,
 design, as landed:
 
 * **Memoise only what is shared.**  At every compound node past the
-  cutoff the walk asks `withExclusive`
-  (`ConLeche/Kernel/Exclusive.lean`) whether the node is an EXCLUSIVE
+  cutoff the walk asks `Expr.withExcl` (over Init's
+  `withIsExclusive`) whether the node is an EXCLUSIVE
   object — single-threaded, reference count 1.  An exclusive node
   cannot be reached twice, so it is rebuilt with the memo untouched:
   no key, no probe, no insert.  A shared node (count `> 1`,
@@ -85,7 +85,7 @@ design, as landed:
 **The borrowed-parameter convention is a REQUIREMENT, not an
 optimisation.**  The node is borrowed (`@&`) all the way down, and so
 is the replacement.  An owned parameter is a reference of its own, and
-the count `withExclusive` reads would then be "in-tree references
+the count `withIsExclusive` reads would then be "in-tree references
 + 1" — every child of a held root would answer shared, and the memo
 would degenerate to the always-memoised walk.  Borrowed, the count is
 the number of references INSIDE the term (plus the caller's at the
@@ -103,7 +103,7 @@ a `Squash` of the rebuilt term with its proof of equality to the PLAIN
 descent (`*P`, the reference — `Verify/Cached/OpsC.lean` proves each
 `*P` equal to the specification) beside the memo, which is
 unobservable.  The result is a `Subsingleton`, which is the obligation
-`withExclusive` and `withPtrAddr` each ask of their continuation — so
+`withIsExclusive` and `withPtrAddr` each ask of their continuation — so
 the wrapper's theorem holds whatever the reference count and the
 address are, by the primitives' contracts, never by a case analysis on
 either.  Each walk's `enter*P` is the child step: the cutoff, the
@@ -111,12 +111,9 @@ compound test, then the exclusivity read; its `rec` argument is the
 descent itself, inlined, so the recursive call is applied to the
 subterm and termination is the walk's own.
 
-Nothing here adds to the trust surface beyond the one allowlisted
-escape: `withPtrAddr` and `withPtrEq` are `Init.Util`'s (and the tree
-already relies on both, in `Expr.beqGoX` and `Name.decEqPtr`), and
-`withExclusive` is `ConLeche/Kernel/Exclusive.lean`'s — the walks' one
-`unsafe`-implemented primitive, whose module docstring is the
-justification `tests/trust-surface.sh` points at. -/
+Nothing here adds to the trust surface: `withPtrAddr`, `withPtrEq` and
+`withIsExclusive` are `Init.Util`'s (the tree relies on all three in
+`Expr.beqGoX` and `Name.decEqPtr` too). -/
 
 /-- The nodes a memo entry can save a descent of. -/
 @[inline] def isCompound : Expr → Bool
@@ -1018,7 +1015,7 @@ def replaceFVarsC (f : Nat → Option Expr) (e : @& Expr) : Expr :=
 member constant at the block's levels replaced by its hole, `fvar`
 annotations not entered.  No field records which constants a node
 mentions, so there is no cutoff: like `nestOccC`, the walk decides its
-leaves directly and probes only a compound node `withExclusive`
+leaves directly and probes only a compound node `withExcl`
 reports shared.  `targetAbsP_spec` (`ConLeche/Verify/Cached/IndWalksC.lean`)
 reads the descent as `targetAbs`. -/
 
@@ -1384,8 +1381,8 @@ record EVERY node it decided — a probe that compared the stored node
 with the query by `Expr.beq`, and an entry for every leaf.  Instead:
 
 * **memoise only what is shared** — at every compound child past the
-  cutoff, `withExclusive` (`ConLeche/Kernel/Exclusive.lean`) on the
-  node (borrowed); an exclusive node is descended with the memo
+  cutoff, `Expr.withExcl` (over Init's `withIsExclusive`) on
+  the node (borrowed); an exclusive node is descended with the memo
   untouched (no key, no probe, no insert), a shared one is probed and
   recorded on a miss.  A node with one reference cannot be reached
   again, so recording it is pure loss;
@@ -1406,7 +1403,7 @@ with the query by `Expr.beq`, and an entry for every leaf.  Instead:
 
 A walk's result is a `Squash` of `{ r : Bool // r = <the plain
 descent> }` beside the memo — a `Subsingleton`, which is the
-obligation `withExclusive` and `withPtrAddr` each ask of their
+obligation `withIsExclusive` and `withPtrAddr` each ask of their
 continuation — and the wrapper reads the decision off it with
 `resBool`.  The plain descents (`*P`) carry the cutoff and are proved
 equal to their `ConLeche.Expr` specifications in
@@ -1812,7 +1809,7 @@ constants `names`, annotations included, a `.proj` node naming its
 structure).  Neither has a cached field to cut off on — no field
 records which constants a node mentions — so, like `constsResolveFC`,
 each walk decides its leaves directly and probes only a compound node
-`withExclusive` reports shared.  Both stop at the first occurrence.
+`withExcl` reports shared.  Both stop at the first occurrence.
 `nestOccP_spec` and `mentionsAnyConstP_spec`
 (`ConLeche/Verify/Cached/IndWalksC.lean`) read the descents as the
 specifications. -/
@@ -2068,7 +2065,7 @@ def depthC (e : @& Expr) : Nat :=
 
 /-- Core of `fvarLeavesC` (memoized set accumulation).
 
-**The one walk of the tree whose memo is not the `withExclusive`
+**The one walk of the tree whose memo is not the `withExcl`
 idiom, and why** (task #319, which put that idiom in front of every
 other traversal memo — the substitution walks, `Expr.beqGoX`, and the
 `Bool`-valued walks above).  This memo is a visited SET, and its

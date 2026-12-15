@@ -3,8 +3,8 @@ module
 public import ConLeche.Kernel.Expr
 public import Std.Data.HashSet
 /- The `#guard`s are EVALUATED, so the module is needed at the meta level
-too; the evaluation calls the vendored C through the precompiled
-`ConLecheNative` library. -/
+too; the evaluation calls the runtime's `lean_nat_hash` through the
+precompiled `ConLecheNative` library. -/
 meta import ConLeche.Kernel.Expr
 meta import Std.Data.HashSet
 
@@ -13,7 +13,8 @@ public section
 /-!
 # The literal hash
 
-`natHash` is lean4#16146's `Literal.natHash` (fixes lean4#15686): the
+`natHash` is the runtime's `lean_nat_hash`, lean4#16146's
+`Literal.natHash` (fixes lean4#15686): the
 number itself below `2^64`, all its 64-bit words mixed with `mixHash`
 above.  The checks are the PR's own test (`tests/elab/issue15686.lean`)
 on our hash, plus its value on a few words.

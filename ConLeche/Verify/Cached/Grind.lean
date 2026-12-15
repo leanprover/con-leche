@@ -88,17 +88,16 @@ theorem triple_iff_run {β : Type} {s₀ : CState} {c : CheckCM β}
   constructor
   · intro ⟨h⟩ v' s' hr
     have := h s₀ rfl
-    rw [StateT.wp_apply_eq, StateT.run, hr] at this
+    rw [StateT.wp_apply_eq, StateT.run, hr, Except.wp_apply_eq, Lean.Order.pushExcept_ok] at this
     exact this
   · intro h
     refine ⟨fun s hs => ?_⟩
     obtain rfl : s = s₀ := hs
-    rw [StateT.wp_apply_eq, StateT.run]
+    rw [StateT.wp_apply_eq, StateT.run, Except.wp_apply_eq]
     cases hc : c s with
     | ok r => obtain ⟨v, s'⟩ := r; exact h v s' hc
     | error e =>
-      show (⊤ : CheckError → Prop) e
-      rw [Lean.Order.top_apply, Lean.Order.top_prop_eq]; trivial
+      rw [Lean.Order.pushExcept_error, Lean.Order.top_apply, Lean.Order.top_prop_eq]; trivial
 
 /-! ## 2. The pure side's answer
 

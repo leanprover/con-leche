@@ -1410,8 +1410,8 @@ what those operations see or terminate the process with exit code 0, and
 Lean's compiler and runtime must execute the code as written. A theorem
 composing several runs assumes the same snapshot for all of them.
 
-The checker also uses a C function to hash large `Nat` literals; the proof
-assumes it behaves as a function of the number. The boundary is described
+The checker also uses the Lean runtime's hash of `Nat` literals, a C
+function; the proof assumes it behaves as a function of the number. The boundary is described
 in [`CheckerIO`](ConLeche/Frontend/CheckerIO.lean), and
 `tests/trust-surface.sh` checks parts of it textually.
 
@@ -1463,7 +1463,6 @@ These modules turn input files into declarations and check them.
 | [ConLeche/Kernel/](./ConLeche/Kernel/) | The pure checker specification, including expression checking, declaration installation, inductive types, and pinned declarations. |
 | [ConLeche/Cached/](./ConLeche/Cached/) | The cached checker used by the binary, including declaration checking and stream indexing. |
 | [ConLeche/PinGen/](./ConLeche/PinGen/), [pins/](./pins/) | Generation of the Nat operation pins and certificates, and their committed output. |
-| [native/](./native/) | The C implementation of the hash for large `Nat` literals. |
 
 ### Semantics and proofs
 
@@ -1634,13 +1633,6 @@ ConLeche uses the following conversion and elimination rules:
   never a proposition, has no η law and is not `Nat`, the other side is
   head-normalized at once. The official kernel does this only for
   `Bool.true` (§3).
-* A `Nat` literal's hash reads all its bits; the released kernel hashes its
-  low 64 bits, so literals that agree there share a memo bucket (§9).
-* A term's hash combines its subterms' hashes with a function that is a
-  bijection in each argument, as Lean does from v4.37. The released
-  kernel's combination loses information in the argument, so along a long
-  chain `f (f (… a))` the hashes repeat and memo lookups compare the
-  chain's terms structurally.
 
 The soundness proof covers the checker's acceptances beyond the official
 kernel.

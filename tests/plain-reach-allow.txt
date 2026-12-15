@@ -325,8 +325,6 @@ ConLeche.Literal.hash
 ConLeche.levelHasParam
 ConLeche.levelsHash
 ConLeche.levelsHaveParam
-ConLeche.natHash
-ConLeche.natHashWordBound
 
 # ConLeche.Kernel.ExprOps — O(spine) readers (getAppFn, mkAppN, piResult, stripPis, peelPis, lamBody: the ι step's peel, once per rule and declaration) and the field-read guards (bvarB, fvarB, looseBVarsBounded, hasFvar)
 ConLeche.Expr.bvarBoundGo
@@ -406,8 +404,8 @@ ConLeche.Name.render
 ConLeche.Name.str
 ConLeche.instDecidableEqName
 
-# ConLeche.Kernel.NatHash — the vendored C hash of a literal at or above 2^64 (`@[extern]`, lean4#16146), once per literal node at construction
-ConLeche.natBigHash
+# ConLeche.Kernel.NatHash — the runtime's hash of a literal (`@[extern "lean_nat_hash"]`, lean4#16146), once per literal node at construction
+ConLeche.natHash
 
 # ConLeche.Kernel.PropRead — propIrrelI's fast arms: head-only reads of spines and telescopes (they are that fast path)
 ConLeche.Expr.binderDom

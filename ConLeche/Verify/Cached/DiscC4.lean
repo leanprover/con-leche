@@ -502,14 +502,17 @@ theorem stuckIrrelC_spec (ih : SSimC .verified eager env f) (henv : EnvWF env) {
     vcgen [stuckIrrelI.eq_def, recEtaCertC_spec ih henv, structEtaCertC_spec ih,
       structUnitCertC_spec ih henv, proofIrrelC_spec ih] <;> finish
 
-/-- One head-normalization step simulates its pure mirror. -/
+/-- One head-normalization step simulates its pure mirror.  The head is a
+variable with its equation `hh`: the loop passes its `have h := i.getAppFn`,
+which `vcgen` introduces as a local, and `finish` discharges `hh` there. -/
 theorem whnfCoreStepC_spec (ih : SSimC .verified eager env f)
-    (henv : EnvWF env) {c : Bool} {d : Nat} {i : Expr} {s₀ : CState} (hs : CSOK .verified eager env s₀)
-    (hw : Expr.WScoped d i) :
+    (henv : EnvWF env) {c : Bool} {d : Nat} {h i : Expr} {s₀ : CState} (hs : CSOK .verified eager env s₀)
+    (hw : Expr.WScoped d i) (hh : h = i.getAppFn) :
     ⦃fun s => s = s₀⦄
-      whnfCoreStepI .verified (mkFEnv env) eager f c d i.getAppFn i
+      whnfCoreStepI .verified (mkFEnv env) eager f c d h i
     ⦃fun v s' => CSOK .verified eager env s' ∧
       whnfCoreStepW .verified (pureFns .verified eager env) env c d i = .ok v ∧ StepWS d v; ⊤⦄ := by
+  subst hh
   sym only [conleche_grind, whnfCoreStepW, List.drop_zero, reduceProjCoreF_eq] =>
     vcgen [whnfCoreStepI.eq_def, inst1M_spec hs, ih.whnfCore_spec, ih.whnf_spec,
       whnfAppC_spec ih henv _ (Nat.sub_zero _),

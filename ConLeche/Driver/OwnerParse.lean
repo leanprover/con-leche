@@ -130,7 +130,7 @@ theorem sameB_iff {α : Type} [BEq α] [LawfulBEq α] {ptrEq} (hw : ∀ a b k h,
 /-- Mark one value persistent: the escape `Runtime.markPersistent`, the
 identity on the value. -/
 def markOne {α : Type} (x : α) : IO Unit := do
-  let _ ← unsafe Runtime.markPersistent x
+  unsafe (discard (Runtime.markPersistent x) : BaseIO Unit)
 
 /-- Mark the ELEMENTS of an array persistent, not the array (which is
 dropped later).  The escape is
