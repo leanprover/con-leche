@@ -572,8 +572,8 @@ the `Expr`-typed driver quadratic — or worse — on shared declarations.
 
 The walk is the substitution walks' design over a `Bool`
 (`ConLeche/Cached/ExprOpsC.lean`, "The `Bool`-valued walks"): a plain
-descent `constsResolveFP`, a child step that reads `withExclusive`
-(`ConLeche/Kernel/Exclusive.lean`) on the BORROWED node, and a walk
+descent `constsResolveFP`, a child step that reads `Expr.withExcl`
+(`Kernel/Expr.lean`, over Init's `withIsExclusive`) on the BORROWED node, and a walk
 carrying its own proof against the plain descent, memoising only what
 the read reports shared, under the node's address as key.  There is no
 cutoff — no cached field decides whether a constant resolves — so the
@@ -581,7 +581,7 @@ structural per-call `Std.HashMap` this replaced (task #319) recorded
 EVERY node it met, leaves included; this walk decides `bvar`, `sort`,
 `lit` and `const` directly, never records them, and probes only a
 compound node (`fvar` included: its annotation is descended) that
-`withExclusive` reports shared.  `fe` is read-only and borrowed. -/
+`withExcl` reports shared.  `fe` is read-only and borrowed. -/
 
 /-- The plain descent of `constsResolveFC`: the reference the walk is
 verified against (`constsResolveFP_spec`,
@@ -611,7 +611,7 @@ exclusivity read (there is no cutoff). -/
     (rec : Unit → Squash (Expr.ResB0 (constsResolveFP fe) e)) :
     Squash (Expr.ResB0 (constsResolveFP fe) e) :=
   if !Expr.isCompoundF e then rec () else
-  withExcl e fun excl =>
+  Expr.withExcl e fun excl =>
     if excl then rec () else memo.shared e fun _ => rec ()
 
 /-- The walk of `constsResolveFC`. -/

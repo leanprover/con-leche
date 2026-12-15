@@ -3004,8 +3004,7 @@ end KeyTable
 /-! ## A key the classifier knows is its spelling's text -/
 
 theorem fromUTF8_lit (s : String) : String.fromUTF8? ⟨⟨lit s⟩⟩ = some s := by
-  rw [Json.fromUTF8_eq_some_iff, lit_eq_toByteArray, ← String.utf8Encode_toList, List.utf8Encode,
-    List.toList_data_toByteArray]
+  rw [Json.fromUTF8_eq_some_iff, lit_eq_toByteArray, ← String.utf8Encode_toList, List.utf8Encode]
 
 theorem lit_inj {s t : String} (h : lit s = lit t) : s = t := by
   have := fromUTF8_lit s

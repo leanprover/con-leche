@@ -1106,18 +1106,22 @@ FALLBACK = {
     # `blockRecCtorTy`, `:330`).
     ('ConLeche.Model.Inductives.GenRecFit1', 'ConLeche.Model.Inductives.GenClsSem'),
     ('ConLeche.Model.Inductives.GenRecFit1', 'ConLeche.Model.Inductives.GenRecFitBase'),
+    # task #675 (v4.37.0): `GenRecC`'s public statements name `streamRecs`
+    # (`StreamRecsInv`, `GenRecC.lean:1313`), which the census no longer
+    # attributes to the importing module.  MEASURED by demoting it alone
+    # (unknown identifier `streamRecs`).
+    ('ConLeche.Verify.Cached.GenRecC', 'ConLeche.Verify.Inductives.StreamRecsInv'),
 }
 
 # `whitepaper/` (task #324) is its own lake library — the paper's Lean
 # fragment, which imports nothing from `ConLeche.*` — outside the census
-# roots of `tests/shake.sh` and outside this plan.  `lakefile.lean` is the
-# package's build script, not a module, and so are the pinners'
-# (`pinners/*/lakefile.lean`).  So are a pinner's forked sources
-# (`pinners/*/`, task #578): built only by that pinner, on its own
-# toolchain.
+# roots of `tests/shake.sh` and outside this plan.  So are the pinners:
+# their build scripts (`pinners/*/lakefile.lean`) are not modules, and a
+# pinner's forked sources (`pinners/*/`, task #578) are built only by that
+# pinner, on its own toolchain.
 files=[f for f in subprocess.check_output(['git','ls-files','*.lean']).decode().split()
        if not f.startswith(('tests/e2e/src/','tests/trust-surface/','bridge/','scripts/',
-                            'whitepaper/','pinners/')) and f != 'lakefile.lean']
+                            'whitepaper/','pinners/'))]
 mod=lambda f: f[:-5].replace('/','.')
 fileof={mod(f):f for f in files}
 UMBRELLA={'ConLeche.lean','ConLeche/Frontend/Olean.lean','ConLeche/SetModel.lean','ConLeche/Semantics.lean',

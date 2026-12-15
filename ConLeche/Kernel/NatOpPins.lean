@@ -47,11 +47,11 @@ A dump is named after the toolchain that FIRST needed it, not after
 the repository toolchain: a toolchain bump whose Init a committed pin set
 still matches adds nothing (maintainer's ruling, task #328:
 *"if the previous works with the new Init we should not add one"*) —
-Today the repository toolchain is v4.36.0 and its dump is the
-nightly-2026-09-10 one; lean4 master's wf-recursion changes
-(2026-11-12) needed the dump generated on nightly-2026-11-16 (task
-#578), and lean4#17112 (`Nat.isValidChar` became `Nat.IsValidChar`,
-2026-12-11) the newest one, generated on nightly-2026-12-12 (task
+Today the repository toolchain is v4.37.0 and its dump is the
+nightly-2026-11-16 one: lean4 master's wf-recursion changes
+(2026-11-12) needed it (task #578), v4.36.0 and older match the
+nightly-2026-09-10 one, and lean4#17112 (`Nat.isValidChar` became
+`Nat.IsValidChar`, 2026-12-11) needed the newest one, generated on nightly-2026-12-12 (task
 #668).  "Matches"
 is the install gate's own criterion — the stored values definitionally
 equal to a variant's pins, its certificates checking — so it is

@@ -598,8 +598,12 @@ case_ "--olean-version with --check-graph: read" 0 --check-graph --olean-version
   --search-path=$LIB TinyUse
 case_grep "--olean-version with --compare: a mismatch" 3 "format version 2, but --olean-version=4.38.0" \
   --olean --compare --olean-version=4.38.0 --search-path=$MSP -- CmpChal CmpSol
+# a comparison reads the toolchain's Init too, in its format (4 from 4.37.0): the fixtures
+# rewritten in that format, read as 4.37.0 wrote them
+rm -rf "$LV"; python3 -I tests/olean/reframe4.py "$LIB" "$LV" --version 4.37.0
 case_ "--olean-version with --compare: read" 0 \
-  --olean --compare --olean-version=4.36.0 --search-path=$MSP -- CmpChal CmpSol
+  --olean --compare --olean-version=4.37.0 --search-path=$LV:$INIT -- CmpChal CmpSol
+rm -rf "$LV"
 case_grep "--olean-version with --schedule: a mismatch" 3 "format version 2, but --olean-version=4.38.0" \
   --olean --schedule-commands --olean-version=4.38.0 --search-path=$LIB TinyUse
 for part in olean.server olean.private; do
@@ -874,7 +878,8 @@ reads_ "a public import and an import all: LvA exported, LvB and LvC whole" 0 \
   "loads 3 modules (2 private, 1 exported)" "$LIB" LvN
 reads_ "a private import of an import is not loaded: NlX's nl never meets NlY's" 0 \
   "0 names held twice" "$MSP" NlM
-reads_ "two proofs of one statement, both loaded: merged" 0 "77 names held twice" "$MSP" TeqBoth
+# the count is over the whole loaded closure, the toolchain's Init included (112 on v4.37.0)
+reads_ "two proofs of one statement, both loaded: merged" 0 "112 names held twice" "$MSP" TeqBoth
 swap_() { # <dir> <stand-in module> <module whose files take its place>
   rm -f "$1/$2".olean*
   for f in "$LIB/$3".olean*; do cp "$f" "$1/$2${f#$LIB/$3}"; done

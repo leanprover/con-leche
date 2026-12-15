@@ -92,7 +92,7 @@
 # NOTES ON THE ENVIRONMENT
 #
 #   * Toolchain: installed by `elan` from the repo's `lean-toolchain`
-#     (leanprover/lean4:v4.36.0 at the time of writing).  Never pin the
+#     (leanprover/lean4:v4.37.0 at the time of writing).  Never pin the
 #     version here — `lean-toolchain` is the single source, and
 #     `tests/pindump.sh` independently runs the checker over the
 #     running toolchain's `Init` export and fails unless a committed
@@ -153,9 +153,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .lake
-          key: lake-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lakefile.lean', 'native/**', 'lake-manifest.json') }}-${{ github.sha }}
+          key: lake-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-${{ github.sha }}
           restore-keys: |
-            lake-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lakefile.lean', 'native/**', 'lake-manifest.json') }}-
+            lake-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-
             lake-${{ runner.os }}-
 
       # THE WARNING-FREE RULE (CLAUDE.md: "`lake build` must stay

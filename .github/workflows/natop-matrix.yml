@@ -68,7 +68,7 @@
 # The per-toolchain work is ALL in `scripts/natop-matrix.sh` and
 # `scripts/olean-matrix.sh`, on purpose: they are runnable on a
 # developer machine exactly as CI runs them (`scripts/natop-matrix.sh
-# v4.33.0`, `scripts/olean-matrix.sh v4.36.0`), which is how a drift
+# v4.33.0`, `scripts/olean-matrix.sh v4.37.0`), which is how a drift
 # report gets diagnosed.  Nothing in this file does checking logic.
 #
 # THE .olean READER ROW.  The reader reads the files a toolchain wrote:
@@ -237,9 +237,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .lake
-          key: lake-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lakefile.lean', 'native/**', 'lake-manifest.json') }}-${{ github.sha }}
+          key: lake-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-${{ github.sha }}
           restore-keys: |
-            lake-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lakefile.lean', 'native/**', 'lake-manifest.json') }}-
+            lake-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-
             lake-${{ runner.os }}-
 
       - name: lake build con-leche
@@ -389,9 +389,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .lake
-          key: lake-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lakefile.lean', 'native/**', 'lake-manifest.json') }}-${{ github.sha }}
+          key: lake-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-${{ github.sha }}
           restore-keys: |
-            lake-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lakefile.lean', 'native/**', 'lake-manifest.json') }}-
+            lake-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json') }}-
             lake-${{ runner.os }}-
 
       - name: Download the binary

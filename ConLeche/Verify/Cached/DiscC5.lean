@@ -249,7 +249,7 @@ theorem defeqBinders_zero (lam : Bool) (d : Nat) (fvs : List Expr) (ty₁ body�
     defeqBinders mode r lam 0 d fvs ty₁ body₁ ty₂ body₂ = (do
       unless ← defeqDomain r d fvs ty₁ ty₂ (ty₂.instantiateList fvs) do return false
       bindersLeafP r mode lam d (.fvar d (ty₂.instantiateList fvs) :: fvs) body₁ body₂ : CheckM Bool) := by
-  rw [defeqBinders.eq_1]
+  rw [defeqBinders.eq_def]
   rfl
 
 theorem defeqBinders_succ (lam : Bool) (n d : Nat) (fvs : List Expr)
@@ -257,7 +257,7 @@ theorem defeqBinders_succ (lam : Bool) (n d : Nat) (fvs : List Expr)
     defeqBinders mode r lam (n + 1) d fvs ty₁ body₁ ty₂ body₂ = (do
       unless ← defeqDomain r d fvs ty₁ ty₂ (ty₂.instantiateList fvs) do return false
       bindersStepP r mode lam n d (.fvar d (ty₂.instantiateList fvs) :: fvs) body₁ body₂ : CheckM Bool) := by
-  rw [defeqBinders.eq_1]
+  rw [defeqBinders.eq_def]
   refine congrArg (defeqDomain r d fvs ty₁ ty₂ (ty₂.instantiateList fvs) >>= ·)
     (funext fun x => ?_)
   cases x

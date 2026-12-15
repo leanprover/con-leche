@@ -505,8 +505,8 @@ theorem nestContNewS_spec (henv : EnvWF env) {ctx : NestCtx}
     ⦃fun v s' => CSOK .verified false env s' ∧
       nestContNew ctx (pureOps .verified) env rec' prog kb n us ds nPc cty st = .ok v; ⊤⦄ := by
   sym only [conleche_grind, nestContNew.eq_1, allWS_nestWalkStack hds] =>
-    vcgen [nestContNew, nestGrowGroupS_spec henv hc, nestFrameS_spec henv hc hrec _ _ us ds nPc
-      (allWS_nestWalkStack hds)] <;> finish
+    vcgen [nestContNew, nestGrowGroupS_spec henv hc, nestFrameS_spec henv hc hrec _ _ us ds nPc]
+      <;> finish
 
 theorem nestContKeyS_spec (henv : EnvWF env) {ctx : NestCtx}
     (hc : NestCtxOk ctx) (hrec : RecSpec .verified env rec rec')

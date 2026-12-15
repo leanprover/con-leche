@@ -21,10 +21,9 @@ open System Lake DSL
 --     PinDump                                the executable root
 --     ConLeche.PinGen{,.Dump,.Prelude}       the generator
 --     ConLeche.PinGen.Certs                  the certificate theorems
---     ConLeche.Kernel.{PtrDecEq,Name,PropWhen,Exclusive,Expr}
+--     ConLeche.Kernel.{PtrDecEq,Name,PropWhen,Expr}
 --                                            the checker's Expr datatypes
---     ConLeche.Kernel.MixHash                the node-hash combinator
---     ConLeche.Kernel.NatHash                the literal hash (its C below)
+--     ConLeche.Kernel.NatHash                the literal hash
 --
 -- — and the last two lines are the reason the generator is not free-standing:
 -- a dump is an encoding of `ConLeche.Expr`, so the generator builds the
@@ -48,14 +47,21 @@ open System Lake DSL
 --      `ConLeche/PinGen/Certs.lean`) and say at its top why it is
 --      forked and how it differs.
 --
--- THIS PINNER FORKS `ConLeche.Kernel.PtrDecEq`: its toolchain predates
--- lean4's `withPtrEq` change of 2026-11 (the repository toolchain,
--- v4.36.0, has it), so its `withPtrEqDecEq` takes no pointer test and its
--- `withPtrEq` hides the body `withPtrEq_eq` needs.  The shared library
--- below lists the cone explicitly, minus that module and `NatHash` (the
--- native section's), and `PinnerFork` serves the fixed copy from this
--- directory.  The v4.33.0, v4.34.0-rc2 and nightly-2026-09-10 pinners
--- hold the same copy.
+-- THIS PINNER FORKS TWO MODULES; the v4.33.0, v4.34.0-rc2 and
+-- nightly-2026-09-10 pinners hold the same two copies.
+--
+-- * `ConLeche.Kernel.PtrDecEq`: its toolchain predates lean4's
+--   `withPtrEq` change of 2026-11, so its `withPtrEqDecEq` takes no
+--   pointer test and its `withPtrEq` hides the body `withPtrEq_eq` needs.
+-- * `ConLeche.Kernel.NatHash`: its toolchain predates v4.37.0 (the
+--   repository toolchain), whose runtime has `lean_nat_hash`, the shared
+--   file's `@[extern]` target (lean4#16146), and whose Init has
+--   `mixHash32` and `withIsExclusive`, which `ConLeche.Kernel.Expr` uses.
+--   The copy defines all three in plain Lean, with the runtime's hash
+--   values.
+--
+-- The shared library below lists the cone explicitly, minus those two
+-- modules, and `PinnerFork` serves the fixed copies from this directory.
 
 package pinner
 
@@ -63,35 +69,13 @@ lean_lib ConLecheShared where
   srcDir := "../.."
   roots := #[`ConLeche.PinGen, `ConLeche.PinGen.Dump, `ConLeche.PinGen.Prelude,
     `ConLeche.PinGen.Certs, `ConLeche.Kernel.Name, `ConLeche.Kernel.PropWhen,
-    `ConLeche.Kernel.Expr, `ConLeche.Kernel.Exclusive, `ConLeche.Kernel.MixHash]
+    `ConLeche.Kernel.Expr]
 
 lean_lib PinnerFork where
   srcDir := "."
-  roots := #[`ConLeche.Kernel.PtrDecEq]
+  roots := #[`ConLeche.Kernel.PtrDecEq, `ConLeche.Kernel.NatHash]
 
 @[default_target]
 lean_exe «natop-pins-export» where
   srcDir := "../.."
   root := `PinDump
-
--- THE LITERAL HASH'S C (task #598).  `ConLeche.Kernel.Expr` hashes a big
--- `Nat` literal with `natBigHash`, the C of lean4#16146 vendored as
--- `native/nat_hash.c` (see the root `lakefile.lean`), so the executable
--- links it: compiled by the toolchain's own C compiler, linked as a static
--- library through the module's own library, declared last so that it owns
--- the module.  This is why a pinner is a `lakefile.lean`: a custom target
--- needs code.  Once the toolchains have lean4#16146, the section goes with
--- the root's.
-target nat_hash.o pkg : FilePath := do
-  let oFile := pkg.buildDir / "native" / "nat_hash.o"
-  let srcJob ← inputTextFile <| pkg.dir / ".." / ".." / "native" / "nat_hash.c"
-  buildLeanO oFile srcJob #[] #["-fPIC", "-O3"]
-
-target libconleche_native pkg : FilePath := do
-  let o ← fetch <| pkg.target ``nat_hash.o
-  buildStaticLib (pkg.staticLibDir / nameToStaticLib "conleche_native") #[o]
-
-lean_lib ConLecheNative where
-  srcDir := "../.."
-  roots := #[`ConLeche.Kernel.NatHash]
-  moreLinkObjs := #[libconleche_native]

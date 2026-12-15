@@ -21,9 +21,9 @@ open System Lake DSL
 --     PinDump                                the executable root
 --     ConLeche.PinGen{,.Dump,.Prelude}       the generator
 --     ConLeche.PinGen.Certs                  the certificate theorems
---     ConLeche.Kernel.{PtrDecEq,Name,PropWhen,Exclusive,Expr}
+--     ConLeche.Kernel.{PtrDecEq,Name,PropWhen,Expr}
 --                                            the checker's Expr datatypes
---     ConLeche.Kernel.NatHash                the literal hash (no C here, below)
+--     ConLeche.Kernel.NatHash                the literal hash
 --
 -- — and the last two lines are the reason the generator is not
 -- free-standing: a dump is an encoding of `ConLeche.Expr`, so the
@@ -49,20 +49,13 @@ open System Lake DSL
 --
 -- No fork exists here: this toolchain (lean4 master past the
 -- wf-recursion changes of 2026-11-12, lean4#16408 and #16409) has the
--- repository toolchain's `withPtrEqDecEq` calling convention, so the
+-- repository toolchain's `withPtrEqDecEq` calling convention, its
+-- runtime's `lean_nat_hash` and its Init's `mixHash32` and
+-- `withIsExclusive` (lean4#16146, #16107, #15323), so the
 -- root stays the whole `ConLeche` hierarchy and any module the cone
 -- grows into resolves without editing this file.  `lake build` here
 -- builds the executable and nothing else, so that root is never built
 -- as a library.
---
--- NO NATIVE SECTION, unlike the other pinners.  `ConLeche.Kernel.Expr`
--- hashes a big `Nat` literal with `natBigHash`, the extern
--- `lean_nat_big_hash`, which the other toolchains get from the C of
--- lean4#16146 vendored as `native/nat_hash.c` (task #598).  This
--- toolchain ships lean4#16146: its runtime defines the symbol, and
--- linking the vendored C as well fails on the duplicate.  So
--- `ConLeche.Kernel.NatHash` is an ordinary module of the shared library
--- here, and the runtime's definition is the one linked.
 
 package pinner
 

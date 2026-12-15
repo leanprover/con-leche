@@ -68,10 +68,10 @@ on it.  It is unsafe only in that the marked closure is never freed, and the pro
 after. -/
 def Jobs.build (ds : Array Declaration) (justify : Option ConLeche.Env := none) :
     IO (Jobs ds justify) := do
-  let _ ← unsafe Runtime.markPersistent ds
+  unsafe (discard (Runtime.markPersistent ds) : BaseIO Unit)
   let J : Jobs ds justify := ⟨(ConLeche.Cached.buildIndex ds).freeze, rfl,
     ConLeche.Cached.solutionOf justify ds, rfl⟩
-  let _ ← unsafe Runtime.markPersistent J
+  unsafe (discard (Runtime.markPersistent J) : BaseIO Unit)
   return J
 
 /-- **The index of the records, not marked**: for a check phase that is one of many in the
@@ -82,7 +82,7 @@ def Jobs.plain (ds : Array Declaration) : Jobs ds :=
 /-- What every worker reads besides the records and the index (an `--olean` run's references to
 the values still in their files), marked persistent as they are (`Jobs.build` says why). -/
 def markShared {α : Type} (x : α) : IO Unit := do
-  let _ ← unsafe Runtime.markPersistent x
+  unsafe (discard (Runtime.markPersistent x) : BaseIO Unit)
 
 /-- What the check phase establishes: every job passes. -/
 abbrev JAll (mode : ConLeche.CheckMode) (maxNatSize : Nat) {ds : Array Declaration} {justify : Option ConLeche.Env} (J : Jobs ds justify) : Prop :=

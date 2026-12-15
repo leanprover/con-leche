@@ -129362,3 +129362,121 @@ tag, so with `noProgress` internal upstream, L could not have rejected a scan fa
 proving the ~110 guards unreachable.  The two apply-level guards ("the line scanner made no
 progress": an `ok` that does not advance) are not scanner failures and stay internal.  No verdict
 changes (no fixture reaches a progress guard).
+
+## TASK #675 — toolchain v4.36.0 → v4.37.0 (2026-12-15, agent/675-lean-4.37, base master 442df7eda)
+
+The bump to the v4.37.0 release, with the three clean-ups planned for it (lean4#15323, #16107,
+#16146 are all in the tag; lean4#17071, the fast `String.toNat`, is not, so `readNatDC` stays).
+
+**`withIsExclusive` replaces `Kernel/Exclusive.lean`** (lean4#15323).  Init's
+`withIsExclusive (a : @& α) (k : Bool → β) (h : k true = k false) : β` is our `withExclusive`
+lifted upstream (the RFC lean4#15235).  The module, its `unsafe`/`implemented_by` pair and its
+trust-surface entry are gone; the trust surface is 23 escapes in 6 allowlisted files.  The one
+helper the walks used, `withExcl` (the `Subsingleton` form), is now `Expr.withExcl` in
+`Kernel/Expr.lean`, next to its twin `Expr.withAddr`, over the stdlib primitive; its docstring
+carries the borrowed-parameter requirement the module header stated.  No proof mentioned the
+primitive (the walks' theorems go through their `Squash` results), so none changed.  IR audit:
+the walks' generated C reads exclusivity at the same 241 (`ExprOpsC`), 13 (`StateC`) and 12
+(`IndPositivity`) sites, and `withExcl` is inlined at every one.
+
+**`mixHash32` is Init's** (lean4#16107).  `Kernel/MixHash.lean` is gone; `Expr.mix32` calls
+Init's `mixHash32`, an `@[extern "lean_uint32_mix_hash"] opaque` whose C is `static inline` in
+`lean.h`, so the combine is inlined into `Expr.data` (the generated C calls the inline function;
+no out-of-line call, the #638 concern).  `ExprHashTests`' five pinned values pass unchanged
+(the interpreter runs Init's compiled code).  Measured against a variant that kept our Lean copy
+on v4.37.0: identical instruction counts (±0.01 %).
+
+**The literal hash is the runtime's** (lean4#16146).  The v4.37.0 runtime exports
+`lean_nat_big_hash`, which clashes with the vendored `native/nat_hash.c`.  Per the ruling,
+`Kernel/NatHash.lean` now declares `@[extern "lean_nat_hash"] opaque natHash (n : @& Nat) :
+UInt64` against `lean.h`'s inline whole hash; `natBigHash`, `natHashWordBound`, the Lean-side
+scalar test and the C are gone.  The module stays a library of its own, precompiled
+(`precompileModules`): the interpreter cannot call a `static inline` function, and the
+elaboration-time pin splices and `LitHashTests`' `#guard`s evaluate `natHash`.  With the C gone
+the build has no code, so `lakefile.lean` goes back to **`lakefile.toml`** (the plan recorded
+in #598), comments carried over; the trust surface pins `lakefile.toml`, CI cache keys,
+`tests/layering.sh`, `scripts/{pub-import-plan.py,executed-decls.lean}` and the bridge's manifest
+follow.  `LitHashTests` passes unchanged.
+
+**Pinners.**  The v4.33.0, v4.34.0-rc2 and nightly-2026-09-10 toolchains have none of the
+three, and `Kernel/Expr.lean` is in every pinner's cone.  Each of the three now also forks
+`ConLeche/Kernel/NatHash.lean`: `natHash` in plain Lean with the runtime's values (the words
+folded with `mixHash`), and `mixHash32` and `withIsExclusive` restated at the root (the latter
+at its logical definition `k false`).  No pinner compiles C any more.  The nightly-2026-11-16
+and nightly-2026-12-12 toolchains have all three and share every file.  All five pinners
+reproduce their dumps byte for byte.  **No new pin dump**: v4.37.0's `Init` is accepted with
+the committed sets (its generated dump equals nightly-2026-11-16's apart from the meta fields).
+The prelude is `pins/leanprover-lean4-v4.37.0.prelude.ndjson`, body identical to v4.36.0's.
+
+**Source repairs for v4.37.0.**
+- `unsafe Runtime.markPersistent x` at a polymorphic or dependent type fails to elaborate
+  (`Nonempty ({α} → α → BaseIO α)`, the abstracted type); the four marks
+  (`OwnerParse.markOne`, `CheckPool.{Jobs.build, markShared}`) are
+  `unsafe (discard (Runtime.markPersistent x) : BaseIO Unit)`, the same escape and call.
+- Equation lemmas keep `have`s (the new `Eqns.lean`), and `vcgen` introduces a `have` as a local
+  that spec lookup does not see through.  `whnfCoreStepC_spec` is stated over a variable head
+  `h` with `hh : h = i.getAppFn` (`finish` discharges it at the loop); `nestContNewS_spec` leaves
+  `nestFrameS_spec`'s scope premise to `finish` instead of instantiating it with
+  `allWS_nestWalkStack hds` (which pinned the head to the unfolded `nestWalkStack`);
+  `blockMemberCounts_length` adds a `dsimp only`.
+- `defeqBinders.eq_1` is now the successor case: the two unfolding lemmas use `eq_def`.
+- `wp` of an `Except` no longer reduces by `rfl` (`PredTrans.apply` is not exposed):
+  `triple_iff_run` rewrites with `Except.wp_apply_eq` and `Lean.Order.pushExcept_{ok,error}`.
+- `List.utf8Encode`'s body changed: two rewrites lose `List.toList_data_toByteArray`, one simp
+  set `List.data_toByteArray`; the qsort functional induction has one hypothesis fewer.
+
+**A borrow regression, repaired.**  The first branch build measured init-full +6.1 %,
+init-prelude +8.2 %, discarded-argument-match +26 %, and neither clean-up was the cause (a
+variant with the old `withExclusive`, another with our Lean `mixHash32`: unchanged).  The
+compiler's borrow trace: on v4.37.0 `Expr.beqGoX`'s `@&` parameters became owned ("tail call
+preservation of `beqGoX`"), because `enterBeq`'s inlined `ptrDecStruct` now leaves the
+structural fallback `Expr.decEq f₁ f₂` (owned parameters) in `beqGoX`'s code, so the children
+became owned and with them the parameters.  Every recursive call then paid a reference-count
+pair, and the exclusivity reads in `enterBeq` answered "shared", so the memo recorded and probed
+pairs it used to skip.  The fallback now calls `Expr.decEqB (a b : @& Expr)`, `@[noinline]`,
+`decEq` with borrowed terms (plain-reach allowlists it beside `decEq`); `beqGoX` is
+`st @&a @&b` again, as on v4.36.0.
+
+**Performance**: `instructions:u`, one run per stream, `--jobs=1`, verified mode; master
+442df7eda on v4.36.0 against this branch (2324af7d3) on v4.37.0.  The small streams' common
+~+0.3 M is fixed per-run cost.
+
+| stream | before | after | Δ |
+|---|---|---|---|
+| `let-ladder` | 2.567 G | 2.585 G | +0.72 % |
+| `beta-ladder` | 4.926 G | 4.960 G | +0.70 % |
+| `init-prelude` | 1.273 G | 1.276 G | +0.25 % |
+| `grind-ring-5` | 8.689 G | 8.712 G | +0.26 % |
+| `app-lam` | 21.99 G | 22.14 G | +0.66 % |
+| `church-numerals` | 0.202 G | 0.203 G | +0.43 % |
+| `discarded-argument-match` | 0.196 G | 0.197 G | +0.38 % |
+| `shared-subterm` | 0.123 G | 0.123 G | +0.36 % |
+| other arena perf streams (10) | 0.03–0.07 G | | +0.5 … +1.2 % |
+| `init-full` | 252.56 G | 253.04 G | +0.19 % |
+
+**Gate fallout.**  `tests/olean.sh`: the toolchain's `Init` is format 4, so the compare-read
+case under `--olean-version` runs on the fixtures rewritten in format 4 as 4.37.0 wrote them
+(`reframe4.py`), and TeqBoth's closure-wide "names held twice" is 112 on v4.37.0's `Init`
+(77 on v4.36.0).  `tests/shake.sh`: three allowlist lines are no longer proposed (dropped);
+`DiscC1`'s `public import SimCEff` removal is compensated by the `--only` run (allowlisted);
+`GenRecC`'s `public import StreamRecsInv` is reported demotable but its statements name
+`streamRecs` (measured: unknown identifier), a `FALLBACK` entry.  Whitepaper anchors into
+`Kernel/Expr.lean` moved (text unchanged).  OVERVIEW: the module map loses `native/`, the
+runtime-assumption sentence names the runtime's hash, and §14 loses the two hash departures
+(v4.37.0 hashes as we do) and follows the released kernel's lean4#15371 (a proof major is not
+reduced) and #15373 (η for partial constructor applications); the wider unit-likeness stays
+(lean4#15372 was reverted, #16443).  *Not reviewed here:* the rest of §14 against v4.37.0's
+other kernel changes (lean4#15103 proofs not reduced in `is_def_eq_core`, #16512, #16279,
+#16046).  README's `withExclusive` link points at the deleted file's last commit; its sentence
+("until then") is the maintainer's to update.
+
+**Bridge** on Mathlib's `v4.37.0` tag; builds warning-free.
+
+**Gates.**  `lake build`, `lake test` warning-free; bridge warning-free; `tests/arena.sh` green
+on the final tree: layering, pindump (a committed set matches v4.37.0's `Init`, the prelude
+reproduced, five of five pinners reproduced), trust surface (23 escapes in 6 allowlisted
+files), overview links (142), whitepaper links (577), fragment, quote, no-local-paths,
+challenge, shake (483/483 allowlisted), pub-imports, plain-reach (882), binary-link, olean gate
+722/722, self-check (olean 99 550, json 6 027 declarations), olean compare 0 differences,
+axioms pinned (75 theorems), arena tutorial 90/92, e2e 713/713, the trusted and `--jobs`
+sweeps without divergence.
