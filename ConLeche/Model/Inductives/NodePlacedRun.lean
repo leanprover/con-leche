@@ -69,7 +69,7 @@ theorem genRun_nodePlaced (m : EnvModel V env) (hoff : OffBase env m.M)
     (hbase : StackBasePlaced mC.M mC.M ψ R.ctx xs) :
     ∀ t ∈ ns, NodeKeyPlaced mC.M ψ t (nodeVal mC.M ψ R.ctx t.occ xs) := by
   obtain ⟨m₁, -, -, -, -, -⟩ := blockFormers_dummy m hoff hcov hInd hAt hresM hnd
-  have hg := blockGenScoped m₁.wf mC.wf hInd hAt hlps hCtors hPos R
+  have hg := (blockGenScoped m₁.wf mC.wf hInd hAt hlps hCtors hPos R).1
   have hS₁ : StoredFacts env₁ := EnvModel.storedFacts m₁ (natFacts_formers hN hInd hAt hresM)
   have hx : EnvExt env₁ (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) :=
     envExt_blockCtors hS₁ hCtors
@@ -144,7 +144,7 @@ theorem genRun_nodePlaced_fit (m : EnvModel V env) (hoff : OffBase env m.M)
     (hF : NodeListFacts mC R.ctx ns) :
     ∀ t ∈ ns, NodeKeyPlaced mC.M ψ t (nodeVal mC.M ψ R.ctx t.occ xs) := by
   obtain ⟨m₁, -, -, -, -, -⟩ := blockFormers_dummy m hoff hcov hInd hAt hresM hnd
-  have hg := blockGenScoped m₁.wf mC.wf hInd hAt hlps hCtors hPos R
+  have hg := (blockGenScoped m₁.wf mC.wf hInd hAt hlps hCtors hPos R).1
   exact genRun_nodePlaced m hoff hcov hN hInd hAt hlps hresM hnd hCtors hPos mC hoffC R ψ xs hok
     hleaf hF (stackBasePlacedS_run m hoff hInd hAt hlps isorts mC hagC hDB R hg ψ hfit)
 

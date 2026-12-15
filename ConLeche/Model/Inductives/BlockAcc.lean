@@ -4,7 +4,7 @@ public import ConLeche.Model.Inductives.BlockAccSyn
 public import ConLeche.Model.Inductives.ContAcc
 public import ConLeche.Model.Capstone
 import ConLeche.Model.Inductives.NestPosOut
-import ConLeche.Verify.Inductives.PosNodes
+import ConLeche.Verify.IndFrame
 import ConLeche.Verify.Inductives.NestCallSyn
 import ConLeche.Model.Rules.Sound
 import ConLeche.Verify.LooseBVar
@@ -114,27 +114,6 @@ theorem chainS_blockFrame {nP k : Nat} {ps hs : List V} :
     apply chainS.succ
     simpa [Nat.add_assoc] using this
 
-theorem FieldTele.get {M : Name → List Nat → V} {φ : Name → Nat}
-    {F : NestFieldKind → Nat → ((Nat → V) → Prop) → Expr → Expr → Prop}
-    {ks : List NestFieldKind} {nds : List Expr} {d i : Nat} {P : (Nat → V) → Prop} {e : Expr}
-    (h : FieldTele M φ F ks nds d P e) (hi : i < nds.length) :
-    ∃ k Pi, ks[i]? = some k ∧ F k (d + i) Pi (nds[i]'hi) (openDomE e d i) ∧
-      ∀ σ, chainS M φ e d P i σ → Pi σ := by
-  induction h generalizing i with
-  | nil => simp at hi
-  | @cons k ks nd nds d P A B hr _ ih =>
-    cases i with
-    | zero =>
-      refine ⟨k, P, rfl, hr, fun σ hσ => ?_⟩
-      cases hσ with | zero h => exact h
-    | succ i =>
-      have ⟨k', Pi, hk, hR, hP⟩ := ih (i := i) (by simpa using hi)
-      refine ⟨k', Pi, hk, ?_, fun σ hσ => ?_⟩
-      · simp only [openDomE, List.getElem_cons_succ]
-        rw [show d + (i + 1) = d + 1 + i by omega]
-        exact hR
-      · cases hσ with | succ h => exact hP σ h
-
 /-- **A walked field's output, positionally**: bvar-closed, scoped at its depth, hole-free at an
 ordinary kind. -/
 theorem OutTele.get :
@@ -143,10 +122,22 @@ theorem OutTele.get :
         nd.looseBVarsBounded 0 = true ∧ Expr.WScoped (d + i) nd ∧
         (ks[i]? = some .ordinary → nd.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = false) ∧
         ∀ σ, chainS M φ e d P i σ → evalF M φ nd σ = evalF M φ (openDomE e d i) σ := by
-  intro ks nds d P e h i nd hn
-  obtain ⟨hi, rfl⟩ := List.getElem?_eq_some_iff.mp hn
-  have ⟨k, Pi, hk, ⟨hb, hw, ho, he⟩, hp⟩ := FieldTele.get h hi
-  exact ⟨hb, hw, fun h' => ho (Option.some.inj (hk.symm.trans h')), fun σ hσ => he σ (hp σ hσ)⟩
+  intro ks nds d P e h
+  induction h with
+  | nil => simp
+  | @cons k ks nd nds d P A B hr _ ih =>
+    intro i x hx
+    cases i with
+    | zero =>
+      obtain rfl := Option.some.inj hx
+      have ⟨hb, hw, ho, he⟩ := hr
+      refine ⟨hb, hw, fun h => ho (Option.some.inj h), fun σ hσ => ?_⟩
+      cases hσ with | zero h => exact he σ h
+    | succ i =>
+      have ⟨hb, hw, ho, he⟩ := ih i x hx
+      rw [show d + (i + 1) = d + 1 + i by omega]
+      refine ⟨hb, hw, ho, fun σ hσ => ?_⟩
+      cases hσ with | succ h => exact he σ h
 
 /-- The relation one binder down depends on the domain only at the related frames. -/
 theorem underBoth_congr {R : FrameRel V} {d : Nat} {A A' : (Nat → V) → V}
@@ -436,23 +427,23 @@ the relation, the derivation gives the walk's outputs reading as the inputs (`Ou
 field accessible as an OUTPUT telescope with one bound per field, the bounds and the ordinary
 outputs reading only the parameters and the ordinary earlier fields (`TMent`, U4), and the result
 indices — the opened crest's rest — hole-free. -/
-theorem memberCtorAcc {env : Env} {M : Name → List Nat → V}
-    {φ : Name → Nat} {w : Nat} {ctx : NestCtx} (K : ContAccKit M φ w ctx env)
-    (hred : RedSound M φ env) {nP k nF : Nat} (hhi : ctx.hiAt 0 = nP + k) (hcP : ctx.nP = nP)
+theorem memberCtorAcc {env : Env} {model : EnvModel V env}
+    {φ : Name → Nat} {w : Nat} {ctx : NestCtx} (K : FrameStepS model φ w ctx)
+    (hred : RedSound model.M φ env) {nP k nF : Nat} (hhi : ctx.hiAt 0 = nP + k) (hcP : ctx.nP = nP)
     {crest tyN : Expr} {ks : List NestFieldKind} {ts : List PosTree}
     (hd : ConLeche.MemberCtorD (pureOps .verified) env ctx nF crest ks tyN ts)
-    (hcov : (∃ k ∈ ks, k.flat = false) → K.ok) (hfr : Frame (nP + k) crest)
-    {P : (Nat → V) → Prop} {R : FrameRel V} (hP : FrameDom M φ P crest)
+    (hcov : (∃ k ∈ ks, k.flat = false) → ContOk model φ w ctx) (hfr : Frame (nP + k) crest)
+    {P : (Nat → V) → Prop} {R : FrameRel V} (hP : FrameDom model.M φ P crest)
     (hR : HoleRelA w ctx [] P R)
-    (hsm : ∀ m, m < nF → ∀ σ σ₀, underTeleF (fun l => evalF M φ (openDomE crest (nP + k) l))
-      (nP + k) 0 m R σ σ₀ → SmallAt w (evalF M φ (openDomE crest (nP + k) m) σ)) :
+    (hsm : ∀ m, m < nF → ∀ σ σ₀, underTeleF (fun l => evalF model.M φ (openDomE crest (nP + k) l))
+      (nP + k) 0 m R σ σ₀ → SmallAt w (evalF model.M φ (openDomE crest (nP + k) m) σ)) :
     ∃ (nds : List Expr) (Af : Nat → (Nat → V) → V),
       nds.length = nF ∧ ks.length = nF ∧
-      OutTele M φ ctx [] ks nds (nP + k) P crest ∧
-      TeleAccF w Af (HoleQ ctx []) (fun l => evalF M φ (nds.getD l default)) (nP + k) 0 nF R ∧
+      OutTele model.M φ ctx [] ks nds (nP + k) P crest ∧
+      TeleAccF w Af (HoleQ ctx []) (fun l => evalF model.M φ (nds.getD l default)) (nP + k) 0 nF R ∧
       (∀ l, InvOnF (TMent nP k (ordOf ks) l) (Af l)) ∧
       (∀ l, ordOf ks l = true →
-        InvOnF (TMent nP k (ordOf ks) l) (evalF M φ (nds.getD l default))) ∧
+        InvOnF (TMent nP k (ordOf ks) l) (evalF model.M φ (nds.getD l default))) ∧
       (∀ x ∈ (openRestE crest (nP + k) nF).getAppArgs, x.nestOcc ctx.names nP (nP + k) = false) := by
   have ⟨nds, cur, htele, htyN, hU4, _, hok⟩ := hd
   have hfr' : Frame (ctx.hiAt 0) crest := by rw [hhi]; exact hfr
@@ -524,15 +515,14 @@ set_option maxHeartbeats 800000 in
 /-- **THE HOLE FIT IS ACCESSIBLE** (`BlockData.lfpClause`'s `hfitAcc` at the run's datum, the
 old `blockAccTuple_of_run`): at every parameter fit, from the positivity stage's derivation of
 every member constructor read along the datum's accessibility relation at a model `m₁` of the
-formers' environment (its container rules by a kit `K`, read at a non-flat field only), and the
+formers' environment (its frame rule `K`, read at a non-flat field only), and the
 crest's readings at the hole frames (`RootReads`, the constructors' lane's). -/
 theorem ofRun_fitAcc {env₁ : Env} (M₀ : Name → List Nat → V) (m₁ : EnvModel V env₁)
     (hoff₁ : OffBase env₁ m₁.M) {p : BlockShape} {kinds : List (List (List NestFieldKind))}
     {nfs : List (List Expr)} {pos : ConLeche.NestState} (isorts : List (List Level))
     (hrun : RootRun env₁ p kinds nfs pos)
-    (K : ∀ ψ : Name → Nat, ContAccKit m₁.M ψ (p.resSort.eval ψ) (rootCtx p env₁) env₁)
-    (hcov : ∀ ψ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
-      (∃ k ∈ (kinds.getD c []).getD j [], k.flat = false) → (K ψ).ok)
+    (K : ∀ ψ : Name → Nat, FrameStepS m₁ ψ (p.resSort.eval ψ) (rootCtx p env₁))
+    (hcov : ContCover m₁ (rootCtx p env₁))
     (hC : ∀ (ψ : Name → Nat) (ps : List V),
       FitsS ((BlockData.ofRun M₀ p isorts).params ψ) ps →
       ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
@@ -596,7 +586,7 @@ theorem ofRun_fitAcc {env₁ : Env} (M₀ : Name → List Nat → V) (m₁ : Env
     rw [← hdF] at hdD
     obtain ⟨nds, Af, hnl, hkl, hOut, htA, hAf, hF, hfree⟩ :=
       memberCtorAcc (K ψ) (redSoundS_of m₁ hoff₁ ψ) hhi' (by rw [rootCtx_nP, hdP]) hdD
-        (hcov ψ c hc' j hj') ⟨hW, hB, hLB⟩ hRd.dom hR' hsm
+        (fun _ => ⟨hcov, rfl⟩) ⟨hW, hB, hLB⟩ hRd.dom hR' hsm
     refine ⟨(nds, Af, (kinds.getD c []).getD j []), fun _ _ => ⟨fun X hX => ?_, hAf, hF, ?_,
       fun X X' hX hX' fs hf hf' => ?_⟩⟩
     · have h1 := hRd.fields X hX
@@ -645,33 +635,5 @@ theorem holeRelAS_bot (w : Nat) (ctx : NestCtx) (prog : List NestHole) (P : (Nat
   symm _ _ h := h
   ptFree _ _ _ h := h.elim
   lrefl _ _ h := h
-
-/-- **The root walk's outputs read as its inputs** (`posD_acc`'s second conjunct at the root,
-what the constructors' lane reads for the fields' sorts, C (5)): every member constructor's
-derived telescope, its normal form the outputs closed over the result, and at any frames where
-the crest is a placed, graded type, the outputs reading as the opened inputs (`OutTele`). -/
-theorem rootWalk_outTele {env₁ : Env} (m₁ : EnvModel V env₁) (hoff₁ : OffBase env₁ m₁.M)
-    {p : BlockShape} {kinds : List (List (List NestFieldKind))} {nfs : List (List Expr)}
-    {pos : ConLeche.NestState} (hrun : RootRun env₁ p kinds nfs pos) (ψ : Name → Nat)
-    (K : ContAccKit m₁.M ψ (p.resSort.eval ψ) (rootCtx p env₁) env₁)
-    {c j : Nat} (hc : c < p.k) (hj : j < (blkMem p c).ctors.length)
-    (hcov : (∃ k ∈ (kinds.getD c []).getD j [], k.flat = false) → K.ok) :
-    ∃ ts nds cur,
-      PosD (pureOps .verified) env₁ (rootCtx p env₁)
-        (.tele [] ((rootCtx p env₁).hiAt 0) (blkCtor p c j).2 0 (rootCrest p env₁ c j)
-          ((kinds.getD c []).getD j []) nds cur) ts ∧
-      (nfs.getD c []).getD j default = ConLeche.closeTelescope nds ((rootCtx p env₁).hiAt 0) cur ∧
-      ∀ {P : (Nat → V) → Prop}, FrameDom m₁.M ψ P (rootCrest p env₁ c j) →
-        OutTele m₁.M ψ (rootCtx p env₁) [] ((kinds.getD c []).getD j []) nds
-          ((rootCtx p env₁).hiAt 0) P (rootCrest p env₁ c j) := by
-  obtain ⟨hro, hho, hall, -⟩ := checkBlockPositivity_derivS hrun.wf hrun.run hrun.formerFvar
-    hrun.ctorFvar hrun.ctorLps
-  obtain ⟨ts, hcr, ⟨nds, cur, htele, htyN, -⟩, -⟩ := hall c hc j hj
-  obtain ⟨hW, hB, hLB⟩ := rootCrest_frame hrun.formerFvar hrun.formerBVar hro hho hc
-    (hrun.ctorFvar c hc j hj) (hrun.ctorBVar c hc j hj) hcr
-  refine ⟨ts, nds, cur, htele, htyN, fun {P} hP => ?_⟩
-  have h := (posD_acc K (redSoundS_of m₁ hoff₁ ψ) htele hcov (by simp) ⟨hW, hB, hLB⟩ hP
-    (holeRelAS_bot _ _ _ P)).2
-  simpa using h
 
 end ConLeche.Model

@@ -230,27 +230,31 @@ theorem blockGenScoped (hwf₁ : ConLeche.EnvWF env₁)
     {nb : Bool}
     (R : GenRecRun .verified (mkFEnv env₁) env₁
       (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁ nb pos block out) :
-    ConLeche.ClassGenScoped R.g := by
-  have hmem : ∀ ms ∈ p₁.members, ∃ c, c < p₁.k ∧ blkMem p₁ c = ms := by
+    ConLeche.ClassGenScoped R.g ∧
+    (∀ e ∈ R.st.ctorNfs.toList, ConLeche.ScB p₁.nP e.ty) ∧
+    (∀ ms ∈ p₁.members, ms.cvT.type.hasFvar = false) ∧
+    (∀ ms ∈ p₁.members, ms.cvT.type.constsResolve env = true) := by
+  have hf : ∀ ms ∈ p₁.members, ms.cvT.type.constsResolve env = true ∧
+      ms.cvT.type.hasFvar = false ∧ ms.cvT.type.looseBVarsBounded 0 = true := by
     intro ms hms
     obtain ⟨c, hc, rfl⟩ := List.getElem_of_mem hms
-    exact ⟨c, hc, Option.some.inj ((blkMem_getElem? hc).symm.trans (List.getElem?_eq_getElem hc))⟩
-  have hMc : ∀ ms ∈ p₁.members, ms.cvT.type.hasFvar = false := fun ms hms => by
-    obtain ⟨c, hc, rfl⟩ := hmem ms hms
-    exact (blockFormer_facts hInd hAt hlps hc).2.1
+    rw [← show blkMem p₁ c = _ from Option.some.inj
+      ((blkMem_getElem? hc).symm.trans (List.getElem?_eq_getElem hc))]
+    have ⟨hr, hv, hb, _⟩ := blockFormer_facts hInd hAt hlps hc
+    exact ⟨hr, hv, hb⟩
+  have hMc := fun ms hms => (hf ms hms).2.1
   have hT : ∀ cv ∈ p₁.formers, ConLeche.ScB 0 cv.type := fun cv hcv => by
     obtain ⟨ms, hms, rfl⟩ := List.mem_map.mp hcv
-    obtain ⟨c, hc, rfl⟩ := hmem ms hms
-    exact ConLeche.ScB.of_closed (blockFormer_facts hInd hAt hlps hc).2.1
-      (blockFormer_facts hInd hAt hlps hc).2.2.1 0
+    exact ConLeche.ScB.of_closed (hMc ms hms) (hf ms hms).2.2 0
   have hct : ∀ ctorList ∈ p₁.memberCtors, ∀ c ∈ ctorList, ConLeche.ScB 0 c.1.type :=
     fun ctorList hL ct hct => by
       obtain ⟨c, j, hc, hj, rfl⟩ := memberCtors_blkCtor hL hct
       have h := ConLeche.checkConstantVal_typeWF (ctorRun_at hCtors hc hj).1
       exact ConLeche.ScB.of_closed h.1 h.2.2.2 0
-  exact ConLeche.genScoped_of_run R hwf₁ hwfC hMc hT
-    (by simp [BlockShape.memberNames, BlockShape.formers]) hct
-    (ConLeche.checkBlockPositivity_nfScoped hwf₁ hMc hT hct hPos)
+  have hnf := ConLeche.checkBlockPositivity_nfScoped hwf₁ hMc hT hct hPos
+  exact ⟨ConLeche.genScoped_of_run R hwf₁ hwfC hMc hT
+    (by simp [BlockShape.memberNames, BlockShape.formers]) hct hnf,
+    ConLeche.genRun_tbl_scoped R hwf₁ hwfC hMc hT hct hnf, hMc, fun ms hm => (hf ms hm).1⟩
 
 omit [SetTheory V] in
 /-- **A member class, read off its major's run**: the block's member at its levels and canonical

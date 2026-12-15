@@ -374,7 +374,7 @@ theorem genRun_walkFacts (hN : NatFacts env)
         (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁).find? n = some (.indInfo cv caps)) ∧
       ∀ hs, ConLeche.nestHoles R.ctx = some hs → ∀ a ∈ R.ctx.params ++ hs,
         ∀ l ∈ a.fvarLeaves, ConLeche.Verify.Res env₁ l.2 ∧ l.2.looseBVarsBounded 0 = true := by
-  have hg := blockGenScoped m₁.wf mC.wf hInd hAt hlps hCtors hPos R
+  have hg := (blockGenScoped m₁.wf mC.wf hInd hAt hlps hCtors hPos R).1
   have hS₁ := EnvModel.storedFacts m₁ (natFacts_formers hN hInd hAt hresM)
   have hx := envExt_blockCtors hS₁ hCtors
   obtain ⟨-, -, -, -, hctx, -⟩ := ConLeche.genRun_ctx R

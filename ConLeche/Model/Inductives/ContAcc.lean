@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.Model.Inductives.ContFrameAcc
+public import ConLeche.Verify.Inductives.PosDeriv
 import ConLeche.Verify.Inductives.NestContInv
 import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.Leaves
@@ -11,14 +12,14 @@ import ConLeche.Verify.Inductives.NestScope
 public section
 
 /-!
-# The concrete container kit, on values (task NOTERM, L5 Cont)
+# The container rules, on values (task NOTERM, L5 Cont)
 
 The value form of the container half of `PosDerivAcc.lean` (`ContOk`, `FrameAccJ`, the `ctors`
 judgment's `CtorWalkedA`, `contNew_accD`, `keyAcc_of_frameD`/`contHit_acc`) and of `ContSem.lean`'s
-coverage (`ContCover`, `ContBlockOk`): a `ContAccKit m.M φ w ctx env` for nested blocks, over
+coverage (`ContCover`, `ContBlockOk`): `posD_acc` for nested blocks, over
 `EnvModel`'s recorded blocks (`LfpDatum`).
 
-* **the kit's `ok`** (`ContOk`): coverage (`ContCover`: the walk's context reads the
+* **the container premise** (`ContOk`): coverage (`ContCover`: the walk's context reads the
   environment, every stored inductive but `Quot` off the block is a member of a recorded block,
   every recorded block read as `ContBlockOk` says) and the walk context's sort at the level;
 * **a frame's judgment** (`FrameJ`): at every recorded block holding the frame's head, along
@@ -33,7 +34,7 @@ coverage (`ContCover`, `ContBlockOk`): a `ContAccKit m.M φ w ctx env` for neste
   the frame's conclusion; a cache hit reads its frame's conclusion at the empty frame stack
   through the TRUNCATION of the frame holes (`truncS`, `FrameAccOut.comap`) — the old
   `HoleRelA.extendEmpty`/`frameAccOut_unextend`/`KeyAcc` triple is one frame map;
-* **the frame rule** is the kit's remaining input (`FrameStepS`): the frame's conclusion from its
+* **the frame rule** is the induction's input (`FrameStepS`): the frame's conclusion from its
   walked constructors.  `frameAccOutS_of` (`ContFrameAcc.lean`) reduces it to one constructor's
   accessibility (`FrameCtorAcc`) and the index sets agreeing along the relation; what produces
   those from `CtorWalkedA` (the crest's reading as the recorded fields, `frameCrest_eq` +
@@ -136,7 +137,7 @@ structure ContCover {env : Env} (m : EnvModel V env) (ctx : NestCtx) : Prop wher
     n ≠ ConLeche.quotName → ∃ D ∈ m.lfpBlocks, ∃ mm, mm < D.k ∧ D.member mm = n
   block : ∀ D ∈ m.lfpBlocks, ContBlockOk env ctx D
 
-/-- **What the container rules read** (the kit's `ok`, the old `ContOk`). -/
+/-- **What the container rules read** (`ContOk`). -/
 @[expose] def ContOk {env : Env} (m : EnvModel V env) (φ : Name → Nat) (w : Nat)
     (ctx : NestCtx) : Prop :=
   ContCover m ctx ∧ ctx.sort.eval φ = w
@@ -203,7 +204,7 @@ accessible along the relation and their outputs reading as the inputs. -/
     Frame hi crest ∧ FrameDom m.M φ P crest) →
   (∀ x ∈ cs, Q x) → ∀ x ∈ cs, CtorWalkedA m φ w ctx prog hi us ds names holes P R x
 
-/-- **The frame rule** (the kit's remaining input, see the module docstring): the `frame` rule's
+/-- **The frame rule** (the induction's input, see the module docstring): the `frame` rule's
 premises and its walked constructors' judgment give the frame's conclusion. -/
 @[expose] def FrameStepS : Prop :=
   ∀ {prog : List NestHole} {us : List Level} {ds : List Expr} {grp : List (Name × Expr)}
@@ -601,39 +602,129 @@ theorem frameStepS_of (h : FrameReadS m φ w ctx) : FrameStepS m φ w ctx := by
 
 end FrameStep
 
-/-! ## The kit -/
+/-- **What a derivation proves** (the old `AccJ`). -/
+@[expose] def AccJ {env : Env} (m : EnvModel V env) (φ : Name → Nat) (w : Nat)
+    (ctx : NestCtx) : PosJ → Prop
+  | .field prog dep _ e k nf => FieldAcc m.M φ w ctx (ContOk m φ w ctx) prog dep e k nf
+  | .tele prog base nF j cur ks nds res =>
+    TeleAccJ m.M φ w ctx (ContOk m φ w ctx) prog base nF j cur ks nds res
+  | .ctors prog hi us ds names holes cs => CtorsJ m φ w ctx prog hi us ds names holes cs
+  | .frame prog us ds grp => FrameJ m φ w ctx prog us ds grp
+  | .seed _ => True
 
-/-- **The concrete container kit** of a walk over a model's recorded blocks (see the module
-docstring), given its frame rule. -/
-def ContAccKit.nested {env : Env} (m : EnvModel V env) (φ : Name → Nat) (w : Nat)
-    (ctx : NestCtx) (hframe : FrameStepS m φ w ctx) : ContAccKit m.M φ w ctx env where
-  ok := ContOk m φ w ctx
-  frameJ := FrameJ m φ w ctx
-  ctorsJ := CtorsJ m φ w ctx
-  seedJ _ := True
-  contNew := by
-    intro _ _ _ _ _ _ _ _ _ _ _ _ hfn hnm hC hlen hquot hidx hds _ hnI hhead _ _ ihf hok _ hfr _ _
-      hP hR
-    exact contNewS hfn hnm hC hlen hquot hidx hds hnI hhead ihf hok hfr hP hR
-  contHit := by
-    intro _ _ _ _ _ _ _ _ _ _ _ _ hfn hnm hC hlen hquot hidx hds _ hnI hmem hfrD ihf hok _ hfr _ _
-      hP hR
-    exact contHitS hfn hnm hC hlen hquot hidx hds hnI hmem hfrD ihf hok hfr hP hR
-  frame := fun hne hhd hhdC hnd hinst hblk hgrp hctors hkty hwalk ih =>
-    hframe hne hhd hhdC hnd hinst hblk hgrp hctors hkty hwalk ih
-  ctorsNil := ctorsNilS
-  ctorsCons := fun hnd hcrest hty hsort htele hu4 hres hidx _ ihtele ihrest =>
-    ctorsConsS hnd hcrest hty hsort htele hu4 hres hidx ihtele ihrest
-  seed := fun _ _ _ _ _ _ _ _ _ => trivial
+/-! ## THE INDUCTION -/
 
-/-- The nested kit's container premise is coverage and the walk context's sort at the level. -/
-theorem ContAccKit.nested_ok {env : Env} (m : EnvModel V env) (φ : Name → Nat) (w : Nat)
-    (ctx : NestCtx) (hframe : FrameStepS m φ w ctx) :
-    (ContAccKit.nested m φ w ctx hframe).ok = ContOk m φ w ctx := by rfl
-
-/-- The nested kit's constructor-list judgment is `CtorsJ`. -/
-theorem ContAccKit.nested_ctorsJ {env : Env} (m : EnvModel V env) (φ : Name → Nat) (w : Nat)
-    (ctx : NestCtx) (hframe : FrameStepS m φ w ctx) :
-    (ContAccKit.nested m φ w ctx hframe).ctorsJ = CtorsJ m φ w ctx := by rfl
+-- the twelve rule cases of one `induction`, each unfolding the motive's definitions
+/-- **THE DERIVATION IS ACCESSIBLE** (the old `posD_acc`, on values): every judgment of a
+positivity derivation reads accessibly in the holes, by induction on the derivation, the
+container cases by the frame rule. -/
+theorem posD_acc {env : Env} {m : EnvModel V env} {φ : Name → Nat} {w : Nat} {ctx : NestCtx}
+    (hframe : FrameStepS m φ w ctx) (hred : RedSound m.M φ env) :
+    ∀ {j : PosJ} {ts : List PosTree}, PosD (pureOps .verified) env ctx j ts → AccJ m φ w ctx j := by
+  intro j ts h
+  induction h with
+  | @const prog dep kb e wt hw hocc =>
+    intro _ hhi hfr P R hP hR
+    obtain ⟨hfw, hsub, -, heq⟩ := whnf_stepS hred hw hfr hP
+    have hco : ConstOnF R (evalF m.M φ wt) := constOnF_of_nestOcc hR.agree hocc
+    refine ⟨AccConcl.of_eqOn hR.dom heq ⟨fun _ => hco.ptOnF, _, hco.accOnF,
+      SizeOnF.const (empty_mem_tg w), InvOnF.const _ _⟩, ?_, ?_⟩
+    · split
+      · exact (outMentS_self dep wt).trans hsub
+      · exact outMentS_self dep e
+    · split
+      · exact ⟨hfw.2.1, hfw.1, fun _ => hocc, fun σ hσ => (heq σ hσ).symm⟩
+      · rename_i hne
+        exact ⟨hfr.2.1, hfr.1, fun _ => by simpa using hne, fun _ _ => rfl⟩
+  | @pi prog dep kb e a b k nb ts hw hocc ha hb ihb =>
+    intro hcovk hhi hfr P R hP hR
+    obtain ⟨hfw, hsub, hPw, heq⟩ := whnf_stepS hred hw hfr hP
+    obtain ⟨hPb, -⟩ := FrameDom.open hfw hPw
+    obtain ⟨hfa, hwb, hbb, hLb, -, -⟩ := Rules.Frame.binder (Or.inr rfl) hfw
+    obtain ⟨⟨hTRb, Ab, hAb, hszb, hinvb⟩, houtb, hokb⟩ :=
+      ihb hcovk (by omega) (Rules.Frame.open hfa hwb hbb hLb) hPb
+        (hR.underBoth hhi (evalF m.M φ a))
+    have hA : ConstOnF R (evalF m.M φ a) := constOnF_of_nestOcc hR.agree ha
+    have hT : FibTyOnF R dep (evalF m.M φ a) (evalF m.M φ (b.instantiate1 (.fvar dep a))) :=
+      fun σ σ' hr => ⟨fun x hx => (hPb _ ⟨σ, x, rfl, (hR.dom σ σ' hr).1, hx⟩).2.2,
+        fun x hx => (hPb _ ⟨σ', x, rfl, (hR.dom σ σ' hr).2, hx⟩).2.2⟩
+    have hQd : ∀ i n, HoleQ ctx prog i n → i ≠ dep := fun i n hq => by
+      have := holeQS_lt hq; omega
+    have hpi : evalF m.M φ (.forallE a b) =
+        piF dep (evalF m.M φ a) (evalF m.M φ (b.instantiate1 (.fvar dep a))) :=
+      evalF_forallE hwb.fvarsBelow
+    refine ⟨AccConcl.of_eqOn hR.dom heq ?_, (OutMent.forallE houtb).trans hsub, ?_⟩
+    · rw [hpi]
+      exact ⟨fun hw => PtOnF.pi hA hT (hTRb hw), _, AccOnF.pi hQd hA hAb hT hTRb,
+        SizeOnF.pi hA hszb,
+        InvOnF.pi (invOnF_forallE_dom ha) (hinvb.mono fun l hl => mentPS_forallE_body l hl)⟩
+    · obtain ⟨hnbB, hnbW, hnbO, hnbr⟩ := hokb
+      refine ⟨?_, ?_, fun hk => ?_, fun σ hσ => ?_⟩
+      · simp only [Expr.looseBVarsBounded, Bool.and_eq_true]
+        exact ⟨hfa.2.1, ConLeche.looseBVarsBounded_abstract1 nb 0 hnbB⟩
+      · simp only [Expr.WScoped]
+        exact ⟨hfa.1, ConLeche.WScoped.abstract1 0 hnbW⟩
+      · simp only [ConLeche.Expr.nestOcc, ha, Bool.false_or]
+        rw [nestOcc_abstract1 (by omega) nb 0]
+        exact hnbO hk
+      · rw [heq σ hσ, hpi]
+        simp only [evalF, piF, eval_forallE]
+        refine piV_congr fun x hx => ?_
+        rw [eval_abstract1' hnbB hnbW]
+        exact hnbr _ ⟨σ, x, rfl, hσ, hx⟩
+  | @hole prog dep kb e wt i ty hw hocc hfn hlo hhi' hlen hfree =>
+    intro _ hhi hfr P R hP hR
+    obtain ⟨hfw, hsub, -, heq⟩ := whnf_stepS hred hw hfr hP
+    have hQ : HoleQ ctx prog i wt.getAppArgs.length := by
+      refine Or.inl ⟨i - ctx.nP, ?_, by omega, hlen⟩
+      simp only [NestCtx.hiAt] at hhi'; omega
+    refine ⟨AccConcl.of_eqOn hR.dom heq (accConclS_hole hR hfn hfree hQ),
+      (outMentS_self dep wt).trans hsub, hfw.2.1, hfw.1, fun hk => ?_,
+      fun σ hσ => (heq σ hσ).symm⟩
+    split at hk <;> cases hk
+  | @frameHole prog dep kb e wt i ty h hw hocc hfn hlo hhi' hk hfree har =>
+    intro _ hhi hfr P R hP hR
+    obtain ⟨hfw, hsub, -, heq⟩ := whnf_stepS hred hw hfr hP
+    have hQ : HoleQ ctx prog i wt.getAppArgs.length :=
+      Or.inr ⟨i - ctx.hiAt 0, h, hk, by omega, har⟩
+    exact ⟨AccConcl.of_eqOn hR.dom heq (accConclS_hole hR hfn hfree hQ),
+      (outMentS_self dep wt).trans hsub, hfw.2.1, hfw.1, nofun, fun σ hσ => (heq σ hσ).symm⟩
+  | @contNew prog dep kb e wt n us L nPc nI cty grp ts hw hocc hfn hnm hC hlen hquot hidx hds
+      hdsw hnI hhead hsc hfrD ihf =>
+    intro hcovk hhi hfr P R hP hR
+    obtain ⟨hfw, hsub, hPw, heq⟩ := whnf_stepS hred hw hfr hP
+    have hc := contNewS hfn hnm hC hlen hquot hidx hds hnI hhead ihf (hcovk rfl) hfw hPw hR
+    exact ⟨AccConcl.of_eqOn hR.dom heq hc, (outMentS_self dep wt).trans hsub, hfw.2.1, hfw.1,
+      nofun, fun σ hσ => (heq σ hσ).symm⟩
+  | @contHit prog dep kb e wt n us L nPc nI cty grp ts hw hocc hfn hnm hC hlen hquot hidx hds
+      hdsw hnI hmem hfrD ihf =>
+    intro hcovk hhi hfr P R hP hR
+    obtain ⟨hfw, hsub, hPw, heq⟩ := whnf_stepS hred hw hfr hP
+    have hc := contHitS hfn hnm hC hlen hquot hidx hds hnI hmem hfrD ihf (hcovk rfl) hfw hPw hR
+    exact ⟨AccConcl.of_eqOn hR.dom heq hc, (outMentS_self dep wt).trans hsub, hfw.2.1, hfw.1,
+      nofun, fun σ hσ => (heq σ hσ).symm⟩
+  | @frame prog us ds grp ctors ts hne hhd hhdC hnd hinst hblk hgrp hctors hkty hwalk ih =>
+    exact hframe hne hhd hhdC hnd hinst hblk hgrp hctors hkty hwalk ih
+  | ctorsNil => exact ctorsNilS
+  | @ctorsCons prog hi us ds names holes cv nF cs crest ty sv ks nds cur ts ts' hnd hcrest hty
+      hsort htele hu4 hres hidx hrest ihtele ihrest =>
+    exact ctorsConsS hnd hcrest hty hsort htele hu4 hres hidx ihtele ihrest
+  | teleNil =>
+    intro _ _ hfr P R _ hR
+    exact ⟨⟨rfl, hR.agree, hfr.1⟩, .nil⟩
+  | @teleCons prog base nF j a b k nd ks nds res ts ts' ha hb iha ihb =>
+    intro hcovk hhi hfr P R hP hR
+    obtain ⟨hPb, hPa⟩ := FrameDom.open hfr hP
+    obtain ⟨hfa, hwb, hbb, hLb, -, -⟩ := Rules.Frame.binder (Or.inr rfl) hfr
+    obtain ⟨⟨-, Af, hAf, hszf, hinvf⟩, -, hokf⟩ :=
+      iha (fun hk => hcovk ⟨k, List.mem_cons_self, hk⟩) hhi hfa hPa hR
+    have hfr' := Rules.Frame.open hfa hwb hbb hLb
+    rw [show base + j + 1 = base + (j + 1) by omega] at hfr'
+    obtain ⟨hPi, hO⟩ := ihb (fun ⟨k', hk', hkf⟩ => hcovk ⟨k', List.mem_cons_of_mem _ hk', hkf⟩)
+      (by omega) hfr' hPb (hR.underBoth hhi (evalF m.M φ a))
+    rw [show base + (j + 1) + nF = base + j + (nF + 1) by omega,
+      show base + (j + 1) = base + j + 1 by omega] at hPi
+    exact ⟨⟨⟨Af, hAf, hszf, hinvf⟩, hPi⟩, .cons hokf hO⟩
+  | seed => trivial
 
 end ConLeche.Model

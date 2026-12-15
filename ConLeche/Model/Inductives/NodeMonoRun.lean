@@ -15,7 +15,7 @@ public section
 
 `NodeMono` (`TargetNodeList.lean`) at a derived node `b` of a node list, from the node's frame
 derivation (`PosNodeOk`'s `.frame` judgment at the stack `t.anc`) read at a model `m₁` of the
-WALK's environment: the `.ctors` sub-derivation is accessible (`posD_acc` at the nested kit,
+WALK's environment: the `.ctors` sub-derivation is accessible (`posD_acc` at the frame rule,
 `CtorsJ`), its walked constructors are (`FrameAt.ctorAcc`), and the constructors'
 accessibility along the hole relation's fitting pairs gives the monotonicity.
 
@@ -242,13 +242,11 @@ theorem nodeMonoTyS_of_walk (m₁ : EnvModel V env₁) (hoff₁ : OffBase env₁
     have ⟨hlo, hhi⟩ := holeQS_lt ho
     exact hP.2.1 o.1 hlo hhi o.2.1 (hQ _ _ ho).2 _ hy
 
-  · let K : ContAccKit m₁.M ψ w ctx env₁ :=
-      ContAccKit.nested m₁ ψ w ctx (frameStepS_of (frameReadS_of m₁ hoff₁ ψ w ctx))
-    have hJ : CtorsJ m₁ ψ w ctx
+  · have hJ : CtorsJ m₁ ψ w ctx
         ((ConLeche.grpNews t.key.lvls t.key.ds (ctx.hiAt t.anc.length) t.grp).reverse ++ t.anc)
         (ctx.hiAt t.anc.length + t.grp.length) t.key.lvls t.key.ds (t.grp.map (·.1))
         (ConLeche.grpHoles (ctx.hiAt t.anc.length) t.grp) ctors :=
-      ContAccKit.nested_ctorsJ m₁ ψ w ctx _ ▸ posD_acc K (redSoundS_of m₁ hoff₁ ψ) hwalk
+      posD_acc (frameStepS_of (frameReadS_of m₁ hoff₁ ψ w ctx)) (redSoundS_of m₁ hoff₁ ψ) hwalk
     have hokK : ContOk m₁ ψ w ctx := ⟨hcov, hw⟩
     -- every group constructor accessible
     have hacc : ∀ g j, g < D.N → j < D.nctors g →

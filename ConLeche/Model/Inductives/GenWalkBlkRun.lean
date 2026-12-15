@@ -1,16 +1,13 @@
 module
 
 public import ConLeche.Model.Inductives.GenWalkDomRun
-import ConLeche.Model.Inductives.BlockCtorsStage
-import ConLeche.Model.Inductives.BlockOff
+import ConLeche.Model.Inductives.GenClsData
 import ConLeche.Model.Inductives.GenRuleSyn
 import ConLeche.Model.Inductives.GenRuleDec
 import ConLeche.Verify.Inductives.PosDerivInv
 import ConLeche.Verify.InferLeaves
 import ConLeche.Verify.Cached.Erase
-public import ConLeche.Model.Cover
 public import ConLeche.Model.Inductives.GenSplit
-public import ConLeche.Verify.Inductives.BlockInv
 
 public section
 
@@ -33,11 +30,11 @@ public section
   walked one moved by `callSubst` (`targetPiDomsWith_close`, `dom_erasedEq_callSubst`), the
   ordinary, frame-hole and container kinds excluded by the K.53′ tower's member head
   (`k53_head`, `nestOcc_substFvars_zero`), the normal form resolving (the walk's whnf keeps
-  resolution, `knot_ext` at the formers' environment; `posD_teleOut`); `genWalkSynS_run` at the
+  resolution, `knot_ext` at the formers' environment; `posD_walk`); `genOpenS_of` at the
   premises of `GenOpen`, `genRun_ind_plain_run` the class induction without the premise.
 * `genWalkDomBlkS_of` — `GenWalkDomBlk` at the situation of `GenOpen`, from `GenWalkSyn`:
   the crest's readings `RootReads` at the dummy model of the formers' environment
-  (`ctorReads_of_run`), the walk's derivation (`rootWalk_outTele`), one field by `walkField_dom`.
+  (`ctorReads_of_run`), the walk's derivation (`checkBlockPositivity_derivS`), one field by `walkField_dom`.
 -/
 
 namespace ConLeche.Model
@@ -142,23 +139,24 @@ theorem eval_genFrame {M : Name → List Nat → V} {ψ : Name → Nat} {xs fs :
       List.getD_eq_getElem?_getD, List.getElem?_append_right (by omega),
       List.getElem?_take_of_lt (by omega), show d + j - xs.length = j by omega]
 
+@[expose] def RootCtorRead {env₁ : Env} (m₁ : EnvModel V env₁) (p : BlockShape)
+    (D : BlockData V) : Prop :=
+  ∀ ψ ps, FitsS (D.params ψ) ps → ∀ c j, j < (blkMem p c).ctors.length →
+    c < p.k ∧ RootReads m₁.M p env₁ D ψ ps c j ∧
+    Frame ((rootCtx p env₁).hiAt 0) (rootCrest p env₁ c j) ∧
+    ((rootCrest p env₁ c j).stripPis (blkCtor p c j).2).isSome = true
+
 /-- **The walked-field row at the own-group calls** (`GenWalkDomMem`) at the situation of
 `GenOpen`, from the model-free field reading `GenWalkSyn` (see the module docstring). -/
-theorem genWalkDomMemS_of {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool}
-    {sortsss : List (List (List Level))} {kinds : List (List (List NestFieldKind))}
+theorem genWalkDomMemS_of {env env₁ : Env} {p₁ : BlockShape}
+    {kinds : List (List (List NestFieldKind))}
     {nfs : List (List Expr)} {pos : NestState} {isorts : List (List Level)}
     {nb : Bool} {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
-    (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
-    (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps)
-    (hClps : ∀ c ∈ p.allCtors, c.1.levelParams = p.lps)
-    (hresM : ∀ ms ∈ p.members, ConLeche.reservedBasisNames.contains ms.cvT.name = false)
-    (hnd : p.memberNames.Nodup)
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
-    (hPos : ConLeche.PositivityRun (pureOps .verified) env₁ env₁.find? p₁ kinds nfs pos)
+    (m : EnvModel V env) (m₁ : EnvModel V env₁) (hoff₁ : OffBase env₁ m₁.M)
     (mC : EnvModel V (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁))
-    (hagC : AgreeOn env m.M mC.M)
+    (hrun : RootRun env₁ p₁ kinds nfs pos)
+    (hM : AgreeOff env₁ (rootCtx p₁ env₁).names m₁.M mC.M)
+    (hread : RootCtorRead m₁ p₁ (BlockData.ofRun m.M p₁ isorts))
     (R : GenRecRun .verified (mkFEnv env₁) env₁
       (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁ nb pos block out)
     (hsyn : GenWalkSyn R env₁ p₁ kinds)
@@ -176,21 +174,6 @@ theorem genWalkDomMemS_of {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool
     have := hl.2; rw [hDc, hψc, hpc] at this; exact this
   rw [hmc'] at hf ⊢
   -- the models
-  obtain ⟨hm, -, -, hnm₁, -, -⟩ := blockInds_keeps hInd
-  have hnd₁ : p₁.memberNames.Nodup := by rw [hnm₁]; exact hnd
-  obtain ⟨m₁, hag₁, -, hoff₁, hcov₁, -⟩ := blockFormers_dummy m hoff hcov hInd hAt hresM hnd
-  have hrun := rootRunS_of m₁.wf hInd hAt hlps hClps hCtors hPos
-  let K : ∀ ψ : Name → Nat, ContAccKit m₁.M ψ (p₁.resSort.eval ψ) (rootCtx p₁ env₁) env₁ :=
-    fun ψ => ContAccKit.nested m₁ ψ (p₁.resSort.eval ψ) (rootCtx p₁ env₁)
-      (frameStepS_of (frameReadS_of m₁ hoff₁ ψ _ _))
-  have hK : ∀ (ψ : Name → Nat) (c : Nat), c < p₁.k → ∀ j, j < (blkMem p₁ c).ctors.length →
-      (∃ k ∈ (kinds.getD c []).getD j [], k.flat = false) → (K ψ).ok :=
-    fun ψ _ _ _ _ _ =>
-      by rw [ContAccKit.nested_ok]; exact ⟨rootCtx_contCover hcov₁, rfl⟩
-  have hout := rootOutS_of_run m₁ hoff₁ hrun K hK
-  have hO1 := agreeOff_of_run hInd hAt hnd₁ m.wf m₁.wf m₁.laws.basis_pinned.natKinds hag₁
-  have hO2 := agreeOff_of_run hInd hAt hnd₁ m.wf m₁.wf m₁.laws.basis_pinned.natKinds hagC
-  have hM : AgreeOff env₁ (rootCtx p₁ env₁).names m₁.M mC.M := hO1.symm.trans hO2
   -- the generator's `ih`
   have hrm : r ∈ (genCtorAt R.g R.rd c j).recs := List.mem_of_getElem? hr
   unfold genIhd at hq
@@ -199,19 +182,9 @@ theorem genWalkDomMemS_of {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool
   subst hq
   -- the member constructor
   have hj : j < (blkMem p₁ tc).ctors.length := hf.1
-  have htck : tc < p₁.k := by
-    refine Nat.lt_of_not_le fun hk => ?_
-    have : blkMem p₁ tc = default := by
-      unfold blkMem
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by simp only [BlockShape.k] at hk; omega)]
-      rfl
-    have h0 : (default : ConLeche.MemberShape).ctors = [] := rfl
-    rw [this, h0] at hj; exact absurd hj (Nat.not_lt_zero _)
-  have hRR := (ctorReads_of_run m hoff m₁ hag₁ hoff₁ isorts hInd hAt hCtors hrun hnd₁ hout
-    ψ _ hps tc htck j hj).1
-  obtain ⟨ts, nds, cur, htele, -, -⟩ := rootWalk_outTele m₁ hoff₁ hrun ψ (K ψ) htck hj
-    (hK ψ tc htck j hj)
-  obtain ⟨A, -, -, -, -, hstA, -, -, hE, hfr, -⟩ := rootCtor_facts hCtors hrun hnd₁ htck hj
+  have ⟨htck, hRR, hfr, hst⟩ := hread ψ _ hps tc j hj
+  have ⟨ts, _, ⟨nds, cur, htele, _, _⟩, _⟩ := (checkBlockPositivity_derivS hrun.wf hrun.run
+    hrun.formerFvar hrun.ctorFvar hrun.ctorLps).2.2.1 tc htck j hj
   obtain ⟨t, s, N, lps, params, fR, leafR, teleR, I, us, us', Pw, xsO, leaf', -, hi, hin, hk,
     hmt, hres, hsFB, hsP, hsI, hsh, hpl, hfR, hstW, hlf, hK, hPw, hop⟩ :=
     hsyn c hc tc htc j l r hr hqm ts nds cur htele
@@ -226,8 +199,7 @@ theorem genWalkDomMemS_of {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool
       some (xsO, leaf'.getAppArgs.drop (R.g.cls.getD r.2.1 default).nPc) := by
     unfold ClassGen.ihParts; rw [hop]; rfl
   obtain ⟨-, htk, hdom, hfit⟩ := walkField_dom (M := mC.M) hRR (redSoundS_of m₁ hoff₁ ψ)
-    (by rw [rootCtx_hiAt]; rfl) rfl hM htele (by rw [rootCtx_hiAt]; exact hfr)
-    (by rw [stripPis_isSome_erasedEq _ hE]; exact hstA) hY hf.2.1 hi hin hk
+    (by rw [rootCtx_hiAt]; rfl) rfl hM htele hfr hst hY hf.2.1 hi hin hk
     (fun h => rootCtx_nIdx p₁ env₁ h) hres
     (s := s) (σR := setFs σ₀ 0 (xs ++ fs)) (fun v hv => (hsFB v hv).1) (fun v hv => (hsFB v hv).2)
     (eval_genFrame hxl hpsl (by rw [hfl]; exact hi) hsP hsI _) hsh hpl hfR hstW hlf hK hPw hop

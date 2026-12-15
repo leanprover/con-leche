@@ -42,7 +42,7 @@ at a node `b > 0` matching an outside class `c`, a generated `ih` of a decoding 
 true carrier lands. The model-free reading of the call (`GenWalkDerSyn`, `GenWalkDerSyn.lean`)
 gives the field's shape; its value is read at every admissible valuation `σ` of the node's frame
 stack and hole tuple `Y` (`derRead`: `FrameAt.crestOpen` at the frame's frame and the telescope
-reading `FieldPath.readAt`), the generator's pieces being the walked ones moved
+reading `FieldMeaning.read`), the generator's pieces being the walked ones moved
 (`walkPieces_readL`):
 
 * **a member hole** — the callee is the member's class (`genCi_member_idx`), owned by node `0`:
@@ -95,18 +95,15 @@ theorem derRead {env₁ : Env} {m₁ : EnvModel V env₁} (hoff₁ : OffBase env
       (cv.type.instantiateLevelParams cv.levelParams u.key.lvls) = some crest)
     (hty : (pureOps .verified).inferType env₁ (derHi ctx u) crest = .ok ty)
     (hsort : (pureOps .verified).ensureSort env₁ (derHi ctx u) ty = .ok sv)
-    {ks : List NestFieldKind} {nds : List Expr} {cur : Expr} {ts : List PosTree}
-    (htele : PosD (pureOps .verified) env₁ ctx
-      (.tele (derStk ctx u) (derHi ctx u) nF 0 crest ks nds cur) ts)
     {σ Y : Nat → V} (hgr : ∀ x ∈ u.key.ds, FvarsOk m₁.M ψ σ x ∧ WellDenoted m₁.M ψ σ ρ₀ x)
     (hfit : FitsS (D.params (keyLv D ψ u.key.lvls)) (keyVals m₁.M ψ u.key.ds σ))
     (hY : InTupleSpace (D.w (keyLv D ψ u.key.lvls)) D.N
       (D.idx (keyLv D ψ u.key.lvls) (keyVals m₁.M ψ u.key.ds σ)) Y)
     {fs : List V} (hfs : FitsS (D.fields (keyLv D ψ u.key.lvls) g j
       (keyVals m₁.M ψ u.key.ds σ) (D.holes (keyLv D ψ u.key.lvls) (keyVals m₁.M ψ u.key.ds σ) Y))
-      fs) {r1 : Nat} (hr1 : r1 < nF) (hin : r1 < nds.length)
+      fs) {r1 : Nat} (hr1 : r1 < nF) (hDomain : FieldDomain.{w} (derHi ctx u) crest r1)
     {bs : List Expr} {w : Expr}
-    (hp : FieldPath env₁ (derHi ctx u + r1) (openDomE crest (derHi ctx u) r1) bs w) :
+    (hp : FieldMeaning.{w} env₁ (derHi ctx u + r1) (openDomE crest (derHi ctx u) r1) bs w) :
     let τ := setFs (frFrame m₁ ψ u.key.lvls u.key.ds u.grp D (ctx.hiAt u.anc.length) σ Y)
       (derHi ctx u) (fs.take r1)
     let d := derHi ctx u + r1
@@ -120,11 +117,12 @@ theorem derRead {env₁ : Env} {m₁ : EnvModel V env₁} (hoff₁ : OffBase env
     hgr hfit hY hfs
   subst hnF
   have hred : RedSound m₁.M ψ env₁ := redSoundS_of m₁ hoff₁ ψ
-  have hfr0 : Frame (derHi ctx u + 0) crest := by simpa [derHi] using hfr
+  have ⟨hf, hd⟩ := hDomain hfr hdom
+  have ⟨_, _, hFs, hFw, _, hv⟩ := hp.read hred hf hd
   have ⟨hO, hN⟩ := hfields r1 hr1
   have hm := hfs.getD_mem hr1 empty
   rw [hN] at hm
-  exact ⟨hm, hp.readAt hred htele hfr0 hdom hin hO⟩
+  exact ⟨hm, hFs, hFw, hv _ hO⟩
 
 end Read
 
@@ -326,7 +324,7 @@ private theorem classInd_of_walk {env₁ : Env} {p₁ : BlockShape} {nb : Bool} 
       Dc c = lfpSel mC DB (genCi R.g R.rd c).ind)
     {ns : List PosTree} {par : Nat → Nat}
     (hok : ∀ t ∈ ns, PosNodeOk (pureOps .verified) env₁ R.ctx t)
-    (hsyn : ∀ t ∈ ns, GenWalkDerSyn R t)
+    (hsyn : ∀ t ∈ ns, GenWalkDerSyn.{w} R t)
     (hres : ∀ t ∈ ns, ∀ (ctors : List (ConstantVal × Nat)),
       ConLeche.groupCtors R.ctx t.key.ds.length (t.grp.map (·.1)) = some ctors →
       ∀ x ∈ ctors, ∀ (crest : Expr) (ks : List NestFieldKind) (nds : List Expr) (cur : Expr)
@@ -418,7 +416,7 @@ private theorem classInd_of_walk {env₁ : Env} {p₁ : BlockShape} {nb : Bool} 
   rw [hqt] at hlq hIs ⊢
   -- the model-free reading
   obtain ⟨ctor, ctors, crest, ks, nds, cur, ts, ty, sv, fvs, res, xsO, leaf', hctorC, hnF, hgc,
-    hctorIn, hcr, hty, hsort, htele, hts, hr1, hin, hqK, hcl', hop, hgF, hopW, hsFB, hsP, hsI,
+    hctorIn, hcr, hty, hsort, htele, hts, hr1, hin, hDomain, hqK, hcl', hop, hgF, hopW, hsFB, hsP, hsI,
     hsImg, hshape⟩ := hsyn _ hu c hc hNM j l r hr
   -- the node's frame
   obtain ⟨hfrN, -, hkidsN, -, -, hancN⟩ := hok _ hu
@@ -579,7 +577,7 @@ private theorem classInd_of_walk {env₁ : Env} {p₁ : BlockShape} {nb : Bool} 
       intro hPl σ Y hσP hgr hfit hY hfs
       obtain ⟨hlenB, hxE, hidx, -⟩ := hcond hPl
       have ⟨hmemF, hFs, hFw, hval, hwd⟩ := derRead hoff₁ F ψ hmm hj hfc hcl hbcl hcr hty hsort
-        htele hgr hfit hY hfs hr1 hin hp
+        hgr hfit hY hfs hr1 hDomain hp
       -- the generator's pieces are the walked ones moved
       have hxl' : xsO.length = bs.length := by
         rw [ConLeche.Verify.openPisAtFvars_length _ hopW, hlenB]
@@ -962,7 +960,7 @@ private theorem classInd_of_walk {env₁ : Env} {p₁ : BlockShape} {nb : Bool} 
           (keyVals m₁.M ψ (ns.getD (b' - 1) default).key.ds (kidVal mC R.ctx DB ns ψ xs b b' σ Y)) := by
       intro σ Y hσP hgr hfit hY hfs
       have ⟨hmemF, hFs, hFw, hval, hwd⟩ := derRead hoff₁ F ψ hmm hj hfc hcl hbcl hcr hty hsort
-        htele hgr hfit hY hfs hr1 hin hp
+        hgr hfit hY hfs hr1 hDomain hp
       -- the generator's pieces are the walked ones moved
       have hxl' : xsO.length = bs.length := by
         rw [ConLeche.Verify.openPisAtFvars_length _ hopW, hlenB]
@@ -1072,7 +1070,7 @@ theorem genOpenS_of : GenOpen V := by
     rw [hLC]; exact List.mem_cons_self
   obtain ⟨m₁, hag₁, hL₁, hoff₁, hcov₁⟩ :=
     blockFormers_agreeC m hoff hcov hInd hAt hlps hresM hnd isorts mC hagC hformC
-  have hg := blockGenScoped m₁.wf mC.wf hInd hAt hlps hCtors hPos R
+  have ⟨hg, hTbl, hMc, hresolve⟩ := blockGenScoped m₁.wf mC.wf hInd hAt hlps hCtors hPos R
   have L := blockGenLink m hInd hAt hlps mC hagC hLC R hg
   have hC := genClsS_ok_run R mC hcovC hDB (fun c hc t hm => (L.mem c hc t hm).1)
   have hfindI : ∀ n cv caps,
@@ -1138,13 +1136,6 @@ theorem genOpenS_of : GenOpen V := by
     rw [(hAt ms hms).name, hcn] at hfr
     rw [hfr] at hn; exact nomatch hn
   have hagE : AgreeOn env m.M m₁.M := fun n hn => (hagC n hn).trans (hag₁ n (henv₁ n hn)).symm
-  have ⟨hmemSyn, houtSyn⟩ := genWalkSynS_run m hoff hcov hN hInd hAt hlps hClps hresM hnd
-    hCtors hPos mC R
-  have hroot := genNodeLandRootOutS_run (par := par) m hoff hInd hAt hlps hClps hnd hCtors hPos m₁
-    hagE hoff₁ hcov₁ mC hagC hDB R houtSyn hcls
-    (fun _ _ _ => rfl) (hctx ▸ hforest) (hctx ▸ hok) hxs (hctx ▸ hbr)
-    (genRun_memberTrue m hInd hAt hlps mC hagC hDB R hg ψ hxs) (hctx ▸ htv)
-  rw [← hctx] at hroot
   obtain ⟨-, -, -, hnm, -, he⟩ := blockInds_keeps hInd
   have hnd₁ : p₁.memberNames.Nodup := by rw [hnm]; exact hnd
   have hO1 := agreeOff_of_run hInd hAt hnd₁ m.wf m₁.wf m₁.laws.basis_pinned.natKinds hagE
@@ -1167,32 +1158,42 @@ theorem genOpenS_of : GenOpen V := by
     have h := (mC.lfp_ok _ hDB).1.kN
     have hk : (BlockData.ofRun m.M p₁ isorts).toLfp.k = p₁.k := rfl
     simpa [BlockShape.memberNames, hk, BlockShape.k] using h
-  have hmemS : ∀ ms ∈ p₁.members, ∃ c, c < p₁.k ∧ blkMem p₁ c = ms := by
-    intro ms hms
-    obtain ⟨c, hc, rfl⟩ := List.getElem_of_mem hms
-    exact ⟨c, hc, Option.some.inj ((blkMem_getElem? hc).symm.trans (List.getElem?_eq_getElem hc))⟩
-  have hMc : ∀ ms ∈ p₁.members, ms.cvT.type.hasFvar = false := fun ms hms => by
-    obtain ⟨c, hc, rfl⟩ := hmemS ms hms
-    exact (blockFormer_facts hInd hAt hlps hc).2.1
-  have hT : ∀ cv ∈ p₁.formers, ConLeche.ScB 0 cv.type := fun cv hcv => by
-    obtain ⟨ms, hms, rfl⟩ := List.mem_map.mp hcv
-    obtain ⟨c, hc, rfl⟩ := hmemS ms hms
-    exact ConLeche.ScB.of_closed (blockFormer_facts hInd hAt hlps hc).2.1
-      (blockFormer_facts hInd hAt hlps hc).2.2.1 0
-  have hct : ∀ ctorList ∈ p₁.memberCtors, ∀ c ∈ ctorList, ConLeche.ScB 0 c.1.type :=
-    fun ctorList hL ct hct => by
-      obtain ⟨c, j, hc, hj, rfl⟩ := memberCtors_blkCtor hL hct
-      have h := ConLeche.checkConstantVal_typeWF (ctorRun_at hCtors hc hj).1
-      exact ConLeche.ScB.of_closed h.1 h.2.2.2 0
-  have hTbl := ConLeche.genRun_tbl_scoped R m₁.wf mC.wf hMc hT hct
-    (ConLeche.checkBlockPositivity_nfScoped m₁.wf hMc hT hct hPos)
+  have hSF := m₁.storedFacts (natFacts_formers hN hInd hAt hresM)
+  have hrun := rootRunS_of m₁.wf hInd hAt hlps hClps hCtors hPos
+  have hTres := fun ms hm => Expr.constsResolve_of_find henv₁ (hresolve ms hm)
+  have hCres : ∀ c, c < p₁.k → ∀ j, j < (blkMem p₁ c).ctors.length →
+      (blkCtor p₁ c j).1.type.constsResolve env₁ = true := fun c hc j hj =>
+    (ConLeche.checkConstantVal_typeWF (ctorRun_at hCtors hc hj).1).2.2.1
+  have ⟨hmemSyn, houtSyn⟩ := genWalkSynS_of hSF hrun hTres hCres R hg hTbl
+  have hcovR := rootCtx_contCover hcov₁
+  have hout := rootOutS_of_run m₁ hoff₁ hrun hcovR
+  have hreads := ctorReads_of_run m hoff m₁ hagE hoff₁ isorts hInd hAt hCtors hrun hnd₁ hout
+  have hread : RootCtorRead m₁ p₁ (BlockData.ofRun m.M p₁ isorts) := by
+    intro ψ ps hps tc j hj
+    have htck : tc < p₁.k := by
+      refine Nat.lt_of_not_le fun hk => ?_
+      have : blkMem p₁ tc = default := by
+        unfold blkMem
+        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by simp only [BlockShape.k] at hk; omega)]
+        rfl
+      have h0 : (default : ConLeche.MemberShape).ctors = [] := rfl
+      rw [this, h0] at hj; exact absurd hj (Nat.not_lt_zero _)
+    obtain ⟨A, -, -, -, -, hstA, -, -, hE, hfr, -⟩ := rootCtor_facts hCtors hrun hnd₁ htck hj
+    refine ⟨htck, (hreads ψ ps hps tc htck j hj).1, ?_, ?_⟩
+    · rw [rootCtx_hiAt]; exact hfr
+    · rw [stripPis_isSome_erasedEq _ hE]; exact hstA
+  have hroot := genNodeLandRootOutS_run (par := par) m m₁ hoff₁ mC hrun hM hread hcovR
+    hDB R houtSyn hcls
+    (fun _ _ _ => rfl) (hctxR ▸ hforest) (hctxR ▸ hok) hxs (hctxR ▸ hbr)
+    (genRun_memberTrue m hInd hAt hlps mC hagC hDB R hg ψ hxs) (hctxR ▸ htv)
+  rw [← hctxR] at hroot
   have hcB : ConLeche.NestCtxOk R.ctx ∧ ConLeche.NestCtxB R.ctx := by
     rw [hctx]; exact ConLeche.nestCtx_ok_of_envWF m₁.wf p₁ R.ctx.params hMc
   have hcont : ∀ c, c < out.length → (genCi R.g R.rd c).member = none →
       ConLeche.nestContainer R.ctx (genCi R.g R.rd c).ind =
         some ((genCi R.g R.rd c).nPc, (genCi R.g R.rd c).ctors) :=
     fun c hc hm => genRun_cont hCtors R hfind hc hm
-  have hsyn : ∀ t ∈ ns, GenWalkDerSyn R t := fun t ht =>
+  have hsyn : ∀ t ∈ ns, GenWalkDerSyn.{w} R t := fun t ht =>
     genWalkDerSynS_of m₁.wf R hg hTbl hcB.1 hcB.2 hF.par hcont (hok t ht) (hF.sc t ht) (hrec t ht)
   have hres := genRun_nodeRes hN hInd hAt hlps hresM hnd hCtors hPos mC m₁ R hok hleaf
   have hnIdx : ∀ t, t < R.ctx.names.length →
@@ -1208,8 +1209,7 @@ theorem genOpenS_of : GenOpen V := by
           ((BlockData.ofRun m.M p₁ isorts).toLfp.carrier ψ (xs.take R.g.nP)) m' := by
     rw [hctxR]; exact genRun_memberTrue m hInd hAt hlps mC hagC hDB R hg ψ hxs
   have hnd' := genCtorNamesS_of R hmaj
-  have hW := genWalkDomMemS_of (isorts := isorts) m hoff hcov hInd hAt hlps hClps hresM hnd
-    hCtors hPos mC hagC R hmemSyn
+  have hW := genWalkDomMemS_of m m₁ hoff₁ mC hrun hM hread R (hmemSyn hnd₁)
   exact classInd_of_walk hnd₁ m₁ hoff₁ mC hcovC hM hDB hkN R hg hctxnP hnames hcovS hnm₁ hcont
     hcls (fun _ _ _ => rfl) hok hsyn
     (fun t ht ctors hc x hx crest ks nds cur ts' hcr htele nd hnd =>

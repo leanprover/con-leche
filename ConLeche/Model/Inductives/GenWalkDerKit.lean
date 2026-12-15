@@ -1,10 +1,9 @@
 module
 
-public import ConLeche.Model.Inductives.GenWalkProg
+public import ConLeche.Model.Inductives.GenWalkRec
 public import ConLeche.Model.Inductives.ContFrameRead
 public import ConLeche.Model.Inductives.TargetCallTie
 public import ConLeche.Model.Inductives.TargetNodeRb
-import ConLeche.Model.Inductives.GenWalkOutRun
 import ConLeche.Verify.Inductives.HoleImg
 import ConLeche.Verify.Inductives.PosNodes
 import ConLeche.Verify.Shift
@@ -17,7 +16,7 @@ public section
 
 The pieces the derived nodes' walked-field reading (`GenWalkDerRun.lean`) shares:
 
-* `posD_ctors_typed` — a frame's constructors, each derived and typed (the `ctors` rule, model
+* `WalkCtors` — a frame's constructors, each derived and typed (the `ctors` rule, model
   free);
 * `entryDs_readback`, `readback_erasedEq_substFvars` — a derived node's recorded parameters are
   its key read back; below a stack's holes the call's one substitution is the read-back, up to
@@ -39,40 +38,6 @@ universe w
 variable {V : Type w} [SetTheory V]
 
 /-! ## Syntax -/
-
-/-- **A frame's constructors, each derived and TYPED** (with the
-constructor's inference at the frame's depth). -/
-theorem posD_ctors_typed {ops : ConLeche.CheckerOps CheckM} {env : Env} {ctx : NestCtx} :
-    ∀ {J : ConLeche.PosJ} {ts : List PosTree}, PosD ops env ctx J ts → match J with
-    | .ctors prog hi us ds names holes cs => ∀ x ∈ cs, ∃ crest ks nds cur ts' ty u,
-        ConLeche.nestCrest names us ds holes (x.1.type.instantiateLevelParams x.1.levelParams us)
-          = some crest ∧ ops.inferType env hi crest = .ok ty ∧
-        ops.ensureSort env hi ty = .ok u ∧
-        PosD ops env ctx (.tele prog hi x.2 0 crest ks nds cur) ts' ∧ ∀ t ∈ ts', t ∈ ts
-    | .frame prog us ds grp => ∃ ctors, ConLeche.groupCtors ctx ds.length (grp.map (·.1))
-          = some ctors ∧
-        ∀ x ∈ ctors, ∃ crest ks nds cur ts' ty u,
-          ConLeche.nestCrest (grp.map (·.1)) us ds (ConLeche.grpHoles (ctx.hiAt prog.length) grp)
-            (x.1.type.instantiateLevelParams x.1.levelParams us) = some crest ∧
-          ops.inferType env (ctx.hiAt prog.length + grp.length) crest = .ok ty ∧
-          ops.ensureSort env (ctx.hiAt prog.length + grp.length) ty = .ok u ∧
-          PosD ops env ctx (.tele ((ConLeche.grpNews us ds (ctx.hiAt prog.length) grp).reverse ++ prog)
-            (ctx.hiAt prog.length + grp.length) x.2 0 crest ks nds cur) ts' ∧ ∀ t ∈ ts', t ∈ ts
-    | _ => True := by
-  intro J ts h
-  induction h with
-  | frame _ _ _ _ _ _ _ hctors _ _ ih => exact ⟨_, hctors, ih⟩
-  | ctorsNil => intro x hx; exact nomatch hx
-  | @ctorsCons prog hi us ds names holes cv nF cs crest ty sv ks nds cur ts ts' _ hcrest hty hsort
-      htele _ _ _ _ _ ihrest =>
-    intro x hx
-    rcases List.mem_cons.mp hx with rfl | hx
-    · exact ⟨crest, ks, nds, cur, ts, ty, sv, hcrest, hty, hsort, htele,
-        fun t ht => List.mem_append_left _ ht⟩
-    · obtain ⟨c', k', n', cu', ts'', ty', u', h1, h2, h3, h4, h5⟩ := ihrest x hx
-      exact ⟨c', k', n', cu', ts'', ty', u', h1, h2, h3, h4,
-        fun t ht => List.mem_append_right _ (h5 t ht)⟩
-  | _ => trivial
 
 theorem replaceFVars_congr_belowD {f g : Nat → Option Expr} {d : Nat}
     (hfg : ∀ v, v < d → f v = g v) :
@@ -119,23 +84,6 @@ theorem entryDs_readback {ops : ConLeche.CheckerOps ConLeche.CheckM} {env : Env}
         x hb
       rwa [List.append_nil] at this
     rw [e1, nodeRb, e2]
-
-/-- **The one substitution below the holes is the read-back**, up to the
-variables' annotations. -/
-theorem readback_erasedEq_substFvars {ctx : NestCtx} {prog : List NestHole} {fvsF : List Expr}
-    {b D : Nat} (hb : ctx.hiAt prog.length ≤ b) {x : Expr}
-    (hx : x.fvarsBelow (ctx.hiAt prog.length)) :
-    Expr.ErasedEq (nodeRb ctx prog x) (Expr.substFvars b D (callSubst ctx prog fvsF) x) := by
-  rw [nodeRb, substFvars_congr_below' hb x hx]
-  refine Expr.replaceFVars_erasedEq_substFvars (fun v hv ty => ?_) x hx
-  by_cases h1 : v < ctx.nP
-  · rw [nestHoleImg_none_of_lt h1]
-    simp only [callSubst, ite_eq_left h1, Option.getD_none]
-    simp [Expr.ErasedEq]
-  · obtain ⟨e, he⟩ := ConLeche.nestHoleImg_isSome (Nat.le_of_not_lt h1) prog hv
-    simp only [callSubst, ite_eq_right h1, ite_eq_left hv, he, Option.getD_some]
-    exact Expr.ErasedEq.rfl _
-
 
 /-! ## A fit of a value telescope, opened -/
 

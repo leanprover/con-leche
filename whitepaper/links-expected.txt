@@ -4004,13 +4004,13 @@
    311      {es : List ((Nat → V) → V)} (hQ : Q h es.length) (hes : ∀ e ∈ es, ConstOnF R e) :
    312      AccOnF w Q R (fun _ => unitSet) (holeAppF h es) := by
 
-== ConLeche/Model/Inductives/BlockAcc.lean#L524-L529
-   524  /-- **THE HOLE FIT IS ACCESSIBLE** (`BlockData.lfpClause`'s `hfitAcc` at the run's datum, the
-   525  old `blockAccTuple_of_run`): at every parameter fit, from the positivity stage's derivation of
-   526  every member constructor read along the datum's accessibility relation at a model `m₁` of the
-   527  formers' environment (its container rules by a kit `K`, read at a non-flat field only), and the
-   528  crest's readings at the hole frames (`RootReads`, the constructors' lane's). -/
-   529  theorem ofRun_fitAcc {env₁ : Env} (M₀ : Name → List Nat → V) (m₁ : EnvModel V env₁)
+== ConLeche/Model/Inductives/BlockAcc.lean#L515-L520
+   515  /-- **THE HOLE FIT IS ACCESSIBLE** (`BlockData.lfpClause`'s `hfitAcc` at the run's datum, the
+   516  old `blockAccTuple_of_run`): at every parameter fit, from the positivity stage's derivation of
+   517  every member constructor read along the datum's accessibility relation at a model `m₁` of the
+   518  formers' environment (its frame rule `K`, read at a non-flat field only), and the
+   519  crest's readings at the hole frames (`RootReads`, the constructors' lane's). -/
+   520  theorem ofRun_fitAcc {env₁ : Env} (M₀ : Name → List Nat → V) (m₁ : EnvModel V env₁)
 
 == ConLeche/SetModel/Access.lean#L56-L63
     56  /-- **`A`-accessibility** of an operator from `kI`-tuples over `IsI` to
@@ -5864,30 +5864,18 @@
    136      ∃ (B : V) (g : V → Occ V), B ⊆ˢ A σ ∧ (∀ b, b ∈ˢ B → AdmS Q (g b) ∧ HoldsF σ (g b)) ∧
    137        ∀ σ', R σ σ' → (∀ b, b ∈ˢ B → HoldsF σ' (g b)) → x ∈ˢ a σ'
 
-== ConLeche/Model/Inductives/ContAcc.lean#L13-L35
-    13  /-!
-    14  # The concrete container kit, on values (task NOTERM, L5 Cont)
-    15  
-    16  The value form of the container half of `PosDerivAcc.lean` (`ContOk`, `FrameAccJ`, the `ctors`
-    17  judgment's `CtorWalkedA`, `contNew_accD`, `keyAcc_of_frameD`/`contHit_acc`) and of `ContSem.lean`'s
-    18  coverage (`ContCover`, `ContBlockOk`): a `ContAccKit m.M φ w ctx env` for nested blocks, over
-    19  `EnvModel`'s recorded blocks (`LfpDatum`).
-    20  
-    21  * **the kit's `ok`** (`ContOk`): coverage (`ContCover`: the walk's context reads the
-    22    environment, every stored inductive but `Quot` off the block is a member of a recorded block,
-    23    every recorded block read as `ContBlockOk` says) and the walk context's sort at the level;
-    24  * **a frame's judgment** (`FrameJ`): at every recorded block holding the frame's head, along
-    25    every hole relation of the walk's context at whose frames the key's parameters are placed and
-    26    graded, the block at the level at the fitting pairs and the group's carriers accessible at
-    27    the key's values (`FrameAccOut`, `ContFrameAcc.lean`).  No depth: the key's parameters are
-    28    read at the enclosing frame itself (`keyVals`), so `FrameRel.drop`/`dropBase`/`unlift` go;
-    29  * **the `ctors` judgment** (`CtorsJ`): every constructor of the list, at the frames of a hole
-    30    relation where its crest is a placed, graded type, walked (`CtorWalkedA`: its telescope's
-    31    `PiAccThen` and `OutTele`, the `ctors` rule's facts);
-    32  * **the container rules** (`contNewS`, `contHitS`): the leaf (`accConclS_of_frameAccOut`) at
-    33    the frame's conclusion; a cache hit reads its frame's conclusion at the empty frame stack
-    34    through the TRUNCATION of the frame holes (`truncS`, `FrameAccOut.comap`) — the old
-    35    `HoleRelA.extendEmpty`/`frameAccOut_unextend`/`KeyAcc` triple is one frame map;
+== ConLeche/Model/Inductives/ContAcc.lean#L591-L601
+   591  /-- **The frame rule from its reading half** (the accessibility half of the old
+   592  `frameIterAcc`): `frameAccOutS_of` at the relation's fitting pairs. -/
+   593  theorem frameStepS_of (h : FrameReadS m φ w ctx) : FrameStepS m φ w ctx := by
+   594    intro prog us ds grp ctors ts hne hhd hhdC hnd hinst hblk hgrp hctors hkty hwalk ih hok D hD mm
+   595      hmm hhead hul hlenP hkey P₀ R₀ hR₀ hgr
+   596    obtain ⟨hwD, hIs, hper⟩ := h hne hhd hhdC hnd hinst hblk hgrp hctors hkty hwalk ih hok D hD mm
+   597      hmm hhead hul hlenP hkey hR₀ hgr
+   598    have hC := (m.lfp_ok D hD).1
+   599    exact ⟨hwD, frameAccOutS_of hC (fun c hc => Nat.lt_of_lt_of_le hc.1 hC.kN)
+   600      (fun σ σ' hr => hr.2.1) (fun σ σ' ⟨hr, h1, h2⟩ => ⟨hR₀.symm σ σ' hr, h2, h1⟩)
+   601      (fun σ σ' hr c hc => hIs σ σ' hr c hc) hper⟩
 
 == ConLeche/SetModel/Access.lean#L607-L617
    607  /-- **THE NESTED CASE: the least tuple is accessible in its parameter.**

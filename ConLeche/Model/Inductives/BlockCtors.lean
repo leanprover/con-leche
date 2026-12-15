@@ -1341,7 +1341,7 @@ variable {env env₁ : Env} {p₀ p : BlockShape} {isRec : Bool}
   {nfs : List (List Expr)} {pos : ConLeche.NestState}
 
 /-- **The walk's syntactic outputs at the root**, what the constructors' lane reads of the
-accessibility lane's walk (`rootWalk_outTele`, plus the normal form's scope): each member
+accessibility lane's walk (`posD_acc`, plus the normal form's scope): each member
 constructor's normal form is its outputs closed over the result, framed at the holes' context
 with leaves among the crest's, the result closed, one output per field, and the outputs read as
 the opened crest's domains at any frames where the crest is a placed, graded type. -/

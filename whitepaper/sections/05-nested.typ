@@ -352,7 +352,7 @@ container's own family; the field ranges over its least fixed point
 $op("lfp")(H_W)$. Read as an operator of the two arguments, the
 container's operator is accessible by
 #src("ConLeche/Semantics/Inductives/HoleAcc.lean", 133, 137)[the same accessibility condition as in §4],
-#src("ConLeche/Model/Inductives/ContAcc.lean", 13, 35)[run on the frame]\;
+#src("ConLeche/Model/Inductives/ContAcc.lean", 591, 601)[run on the frame]\;
 and
 #src("ConLeche/SetModel/Access.lean", 607, 617)[the least fixed point of such an operator is accessible in its first argument]:
 the supports of an element's sub-values are collected along paths into

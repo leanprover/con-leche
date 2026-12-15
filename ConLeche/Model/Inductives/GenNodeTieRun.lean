@@ -280,7 +280,7 @@ theorem genRun_classFamFit (m : EnvModel V env) (hoff : OffBase env m.M)
         ((genCi R.g R.rd c).ds.map (eval mC.M ψ (prefixVal xs) ρ₀)) := by
   -- the formers' environment and its extension
   obtain ⟨m₁, -, -, -, -, -⟩ := blockFormers_dummy m hoff hcov hInd hAt hresM hnd
-  have hg := blockGenScoped m₁.wf mC.wf hInd hAt hlps hCtors hPos R
+  have hg := (blockGenScoped m₁.wf mC.wf hInd hAt hlps hCtors hPos R).1
   have hS₁ : ConLeche.Verify.StoredFacts env₁ :=
     EnvModel.storedFacts m₁ (natFacts_formers hN hInd hAt hresM)
   have hx : EnvExt env₁ (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) :=

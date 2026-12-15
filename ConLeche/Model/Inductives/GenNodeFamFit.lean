@@ -261,7 +261,7 @@ theorem genRun_nodeFamFit (m : EnvModel V env) (hoff : OffBase env m.M)
     NodeFamFit (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) mC R.ctx ns ψ xs := by
   -- the formers' environment, its extension, the walk's context
   obtain ⟨m₁, -, -, -, -, -⟩ := blockFormers_dummy m hoff hcov hInd hAt hresM hnd
-  have hg := blockGenScoped m₁.wf mC.wf hInd hAt hlps hCtors hPos R
+  have hg := (blockGenScoped m₁.wf mC.wf hInd hAt hlps hCtors hPos R).1
   have hS₁ : StoredFacts env₁ := EnvModel.storedFacts m₁ (natFacts_formers hN hInd hAt hresM)
   have hx : EnvExt env₁ (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) :=
     envExt_blockCtors hS₁ hCtors
@@ -383,7 +383,7 @@ theorem genRun_nodeFrameTie_placed (m : EnvModel V env) (hoff : OffBase env m.M)
       (genCls mC.M ψ R.g R.rd DB Dc mc cvc) (fun c => R.g.cls.getD (genClsOf R.rd c) default)
       ns ψ xs out.length := by
   obtain ⟨m₁, -, -, -, -, -⟩ := blockFormers_dummy m hoff hcov hInd hAt hresM hnd
-  have hg := blockGenScoped m₁.wf mC.wf hInd hAt hlps hCtors hPos R
+  have hg := (blockGenScoped m₁.wf mC.wf hInd hAt hlps hCtors hPos R).1
   exact genRun_nodeFrameTie m hoff hInd hAt hlps hnd mC (blockCtors_ext hCtors) hagC hoffC R hg
     (blockFormers_scB hInd hAt hlps) h0 ψ hfit
     (genRun_nodeKeyFit m hoff hcov hN hInd hAt hlps hresM hnd hCtors hPos mC hoffC hcovC DB R ψ

@@ -68,9 +68,19 @@ theorem walkField_dom {M₁ M : Name → List Nat → V} {p : ConLeche.BlockShap
             ((leaf'.getAppArgs.drop nPc).map (eval M ψ (setFs σR D as) ρ₀))) ∧
       ∀ as, FitsS (openTele M ψ ρ₀ σR D (xsO.map Expr.fvarTypeD)) as →
         FitsS (d.ids t ψ ps) ((leaf'.getAppArgs.drop nPc).map (eval M ψ (setFs σR D as) ρ₀)) := by
-  obtain ⟨bs, w, ty, hnd, hfn, hlt, hlen, hFs, hFw, -, hfree, hbs, hval, hwd⟩ :=
-    rootField_read h hred hd htele hfr hst hX hfs hi hin hk
-  rw [hnP] at hfn hlt hfree hbs hval
+  have ⟨k, _, bs, w, heq, _, hnd, hl, hFs, hFw, _, hbs, hsem⟩ :=
+    rootField_read h hred hd htele hfr hst hi hin (by rcases hk with hk | hk <;> simp [hk])
+  rw [heq, Option.some.injEq, Option.some.injEq] at hk
+  cases hl with
+  | progress | nested => simp at hk
+  | @member _ l ty hm hfn hlo hlt hlen hfree =>
+  have he : l - (rootCtx p env₁).nP = t := by
+    rcases hm with rfl | rfl <;> simp at hk <;> exact hk
+  rw [he] at hlen
+  have hl : l = d.nP + t := by omega
+  rw [hl] at hfn hlt
+  have ⟨hval, hwd⟩ := hsem X hX fs hfs
+  rw [hnP] at hfree hbs
   have htk : t < d.k := by omega
   rw [hnd] at hres hfR
   have ⟨hresB, hresW⟩ := (RNF.closeTelescope bs _ w).mp hres
@@ -91,9 +101,9 @@ theorem walkField_dom {M₁ M : Name → List Nat → V} {p : ConLeche.BlockShap
   refine ⟨hIN, htk, ?_, fun as hfit => ?_⟩
   · rw [hval, piTele_of_heq (by simp [hxl]) hT.symm]
     refine piTele_congr _ fun as hfit => ?_
-    rw [hσc, hI as (by rw [hfit.length_eq, List.length_map, hxl])]
+    rw [eval_fieldHole hfn (by omega), hσc, hI as (by rw [hfit.length_eq, List.length_map, hxl])]
   · have hfit' := (FitsS_of_heq (by simp [hxl]) hT as).mp hfit
-    have hw := hwd as hfit'
+    have hw := (hwd as hfit').2
     rw [← Expr.mkAppN_getApp w, hfn] at hw
     obtain ⟨hwd', hty'⟩ := hw
     obtain ⟨-, -, hsp⟩ := (WD_mkAppN_iff _ _).mp hwd'

@@ -37,18 +37,13 @@ variable {env env₁ : Env} {block : List ConstantInfo} {p p₁ : BlockShape} {i
 
 /-- **THE CONTAINER ARM AT NODE `0` AT THE RUN** (`genNodeLandRootOutS_of` at the walk's
 container fields `genWalkDomOutS_of`), at the owner map of parent pointers. -/
-theorem genNodeLandRootOutS_run (m : EnvModel V env) (hoff : OffBase env m.M)
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
-    (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps)
-    (hClps : ∀ c ∈ p.allCtors, c.1.levelParams = p.lps)
-    (hnd : p.memberNames.Nodup)
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
-    (hPos : ConLeche.PositivityRun (pureOps .verified) env₁ env₁.find? p₁ kinds nfs pos)
-    (m₁ : EnvModel V env₁) (hag₁ : AgreeOn env m.M m₁.M) (hoff₁ : OffBase env₁ m₁.M)
-    (hcov₁ : LfpCover m₁ p₁.memberNames)
+theorem genNodeLandRootOutS_run
+    (m : EnvModel V env) (m₁ : EnvModel V env₁) (hoff₁ : OffBase env₁ m₁.M)
     (mC : EnvModel V (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁))
-    (hagC : AgreeOn env m.M mC.M)
+    (hrun : RootRun env₁ p₁ kinds nfs pos)
+    (hM : AgreeOff env₁ (rootCtx p₁ env₁).names m₁.M mC.M)
+    (hread : RootCtorRead m₁ p₁ (BlockData.ofRun m.M p₁ isorts))
+    (hcovC : ContCover m₁ (rootCtx p₁ env₁))
     (hDB : (BlockData.ofRun m.M p₁ isorts).toLfp ∈ mC.lfpBlocks)
     (R : GenRecRun .verified (mkFEnv env₁) env₁
       (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁ nb pos block out)
@@ -76,7 +71,7 @@ theorem genNodeLandRootOutS_run (m : EnvModel V env) (hoff : OffBase env m.M)
       (rootCtx p₁ env₁) p₁ (p₁.formers.map (·.type)) ns
       (nlOwn mC (BlockData.ofRun m.M p₁ isorts).toLfp (rootCtx p₁ env₁) ns par) ψ xs := by
   refine genNodeLandRootOutS_of (fun b l hl => nlOwnS_member hl) htrue (fun m' hm' => ?_) ?_
-    (genWalkDomOutS_of m hoff hInd hAt hlps hClps hnd hCtors hPos m₁ hag₁ hoff₁ hcov₁ mC hagC R
+    (genWalkDomOutS_of m m₁ hoff₁ mC hrun hM hread hcovC R
       hsynO hcls hsel hforest hok hxs hbr htrue htv)
   · have htl : m' < p₁.members.length := by
       simpa [rootCtx_names, BlockShape.memberNames] using hm'

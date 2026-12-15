@@ -16,7 +16,7 @@ public section
 `blockCtorsStage`, at a model `m` of the pre-block environment valued as the base off its
 stored names: the dummy model `m₁` of the formers' environment (`blockFormers_dummy`), the
 clause's obligations at the run's datum `BlockData.ofRun m.M p₁ isorts` (the formers' `hidxOk`,
-`hparsFit`; the accessibility at the nested kit, `ofRun_fitAcc` with `frameReadS_of`; the
+`hparsFit`; the accessibility of nested fields, `ofRun_fitAcc` with `frameReadS_of`; the
 constructors' `hresIdxFit`, `hfieldsOk` through the walk's outputs `rootOutS_of_run`; the level
 locality), the fields at a `Prop`-valued instance (`hfieldsZ`) and the real
 model at the constructors' environment (`blockCtors_model`).  The block step is `blockInstall`
@@ -141,15 +141,11 @@ theorem blockCtorsStage
   -- the dummy model of the formers' environment
   obtain ⟨m₁, hag₁, -, hoff₁, hcov₁, -⟩ := blockFormers_dummy m hoff hcov hInd hAt hresM hnd
   have hrun := rootRunS_of m₁.wf hInd hAt hlps hClps hCtors hPos
-  -- the nested kit: its frame rule `frameReadS_of`, its coverage the dummy model's
-  let K : ∀ ψ : Name → Nat, ContAccKit m₁.M ψ (p₁.resSort.eval ψ) (rootCtx p₁ env₁) env₁ :=
-    fun ψ => ContAccKit.nested m₁ ψ (p₁.resSort.eval ψ) (rootCtx p₁ env₁)
-      (frameStepS_of (frameReadS_of m₁ hoff₁ ψ _ _))
-  have hK : ∀ (ψ : Name → Nat) (c : Nat), c < p₁.k → ∀ j, j < (blkMem p₁ c).ctors.length →
-      (∃ k ∈ (kinds.getD c []).getD j [], k.flat = false) → (K ψ).ok :=
-    fun ψ _ _ _ _ _ =>
-      by rw [ContAccKit.nested_ok]; exact ⟨rootCtx_contCover hcov₁, rfl⟩
-  have hout := rootOutS_of_run m₁ hoff₁ hrun K hK
+  -- the frame rule `frameReadS_of` and the dummy model's coverage
+  have K : ∀ ψ : Name → Nat, FrameStepS m₁ ψ (p₁.resSort.eval ψ) (rootCtx p₁ env₁) :=
+    fun ψ => frameStepS_of (frameReadS_of m₁ hoff₁ ψ _ _)
+  have hK := rootCtx_contCover hcov₁
+  have hout := rootOutS_of_run m₁ hoff₁ hrun hK
   have hC := ctorReads_of_run m hoff m₁ hag₁ hoff₁ isorts hInd hAt hCtors hrun hnd₁ hout
   -- the level locality
   have hlpsC : ∀ c, c < p₁.k → ∀ j, j < (blkMem p₁ c).ctors.length →

@@ -1,12 +1,11 @@
 module
 
 public import ConLeche.Model.Inductives.GenNodeLandRoot
-public import ConLeche.Model.Inductives.GenWalkNest
+import ConLeche.Model.Inductives.GenWalkRec
 public import ConLeche.Model.Inductives.GenWalkOutRun
 public import ConLeche.Model.Inductives.GenNodeForest
 import ConLeche.Model.Inductives.ContFrameRead
 import ConLeche.Model.Inductives.NodeMonoRun
-import ConLeche.Model.Inductives.BlockOff
 import ConLeche.Model.Inductives.ContCover
 import ConLeche.Verify.Inductives.HoleImg
 import ConLeche.Model.Inductives.GenCallCrestRun
@@ -23,7 +22,7 @@ listed by `GenMemberForests`) matches the callee class (`GenWalkSynOut`), and at
 tuple `Y` the decoding's fields fit at:
 
 * the field's value lies in the field's domain, read at the crest's frame of `Y`
-  (`rootFieldNest_read`): `piTele` of the walked domains of the walked container instance
+  (`rootField_read`): `piTele` of the walked domains of the walked container instance
   `C.{us} (ds ++ is)` — the generator's `ih` telescope and indices, moved (`walkPieces_readL`);
 * the instance is graded there, so its parameters fit the container's block and it is the
   carrier's component at the index tuple (`contLeaf`); the parameters read below the member
@@ -100,22 +99,16 @@ theorem blockFrame_rootVal {envC : Env} {mC : EnvModel V envC} {p : BlockShape} 
 the situation of `GenOpen`, from the model-free container reading `GenWalkSynOut`, the outside
 classes' records and selections, the listed member forests, the node bridges, the members' true
 values and the live nodes' true key placement. -/
-theorem genWalkDomOutS_of {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool}
-    {sortsss : List (List (List Level))} {kinds : List (List (List NestFieldKind))}
+theorem genWalkDomOutS_of {env env₁ : Env} {p₁ : BlockShape}
+    {kinds : List (List (List NestFieldKind))}
     {nfs : List (List Expr)} {pos : NestState} {isorts : List (List Level)}
     {nb : Bool} {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
-    (m : EnvModel V env) (hoff : OffBase env m.M)
-    (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁))
-    (hAt : ∀ ms ∈ p.members, ConLeche.MemberAt env p.nP ms)
-    (hlps : ∀ ms ∈ p.members, ms.cvT.levelParams = p.lps)
-    (hClps : ∀ c ∈ p.allCtors, c.1.levelParams = p.lps)
-    (hnd : p.memberNames.Nodup)
-    (hCtors : ConLeche.BlockCtorsRun .verified env₁ env₁ p₁ p₁.members sortsss)
-    (hPos : ConLeche.PositivityRun (pureOps .verified) env₁ env₁.find? p₁ kinds nfs pos)
-    (m₁ : EnvModel V env₁) (hag₁ : AgreeOn env m.M m₁.M) (hoff₁ : OffBase env₁ m₁.M)
-    (hcov₁ : LfpCover m₁ p₁.memberNames)
+    (m : EnvModel V env) (m₁ : EnvModel V env₁) (hoff₁ : OffBase env₁ m₁.M)
     (mC : EnvModel V (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁))
-    (hagC : AgreeOn env m.M mC.M)
+    (hrun : RootRun env₁ p₁ kinds nfs pos)
+    (hM : AgreeOff env₁ (rootCtx p₁ env₁).names m₁.M mC.M)
+    (hread : RootCtorRead m₁ p₁ (BlockData.ofRun m.M p₁ isorts))
+    (hcovC : ContCover m₁ (rootCtx p₁ env₁))
     (R : GenRecRun .verified (mkFEnv env₁) env₁
       (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁ nb pos block out)
     (hsynO : GenWalkSynOut R env₁ p₁ kinds)
@@ -151,37 +144,12 @@ theorem genWalkDomOutS_of {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool
     have := hl.2; rw [hDc, hψc, hpc] at this; exact this
   rw [hmc'] at hf
   -- the models
-  obtain ⟨hm, -, -, hnm₁, -, -⟩ := blockInds_keeps hInd
-  have hnd₁ : p₁.memberNames.Nodup := by rw [hnm₁]; exact hnd
-  have hrun := rootRunS_of m₁.wf hInd hAt hlps hClps hCtors hPos
-  let K : ∀ ψ : Name → Nat, ContAccKit m₁.M ψ (p₁.resSort.eval ψ) (rootCtx p₁ env₁) env₁ :=
-    fun ψ => ContAccKit.nested m₁ ψ (p₁.resSort.eval ψ) (rootCtx p₁ env₁)
-      (frameStepS_of (frameReadS_of m₁ hoff₁ ψ _ _))
-  have hK : ∀ (ψ : Name → Nat) (c : Nat), c < p₁.k → ∀ j, j < (blkMem p₁ c).ctors.length →
-      (∃ k ∈ (kinds.getD c []).getD j [], k.flat = false) → (K ψ).ok :=
-    fun ψ _ _ _ _ _ =>
-      by rw [ContAccKit.nested_ok]; exact ⟨rootCtx_contCover hcov₁, rfl⟩
-  have hout := rootOutS_of_run m₁ hoff₁ hrun K hK
-  have hO1 := agreeOff_of_run hInd hAt hnd₁ m.wf m₁.wf m₁.laws.basis_pinned.natKinds hag₁
-  have hO2 := agreeOff_of_run hInd hAt hnd₁ m.wf m₁.wf m₁.laws.basis_pinned.natKinds hagC
-  have hM : AgreeOff env₁ (rootCtx p₁ env₁).names m₁.M mC.M := hO1.symm.trans hO2
-  have hcovC : ContCover m₁ (rootCtx p₁ env₁) := rootCtx_contCover hcov₁
   -- the generator's `ih`
   have ⟨l, r, hr, hql, hqt⟩ := genIhd_mem hq
   rw [hqt] at hmq hlq ⊢
   -- the member constructor and its derivation, its forest listed
   have hj : j < (blkMem p₁ tc).ctors.length := hf.1
-  have htck : tc < p₁.k := by
-    refine Nat.lt_of_not_le fun hk => ?_
-    have : blkMem p₁ tc = default := by
-      unfold blkMem
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by simp only [BlockShape.k] at hk; omega)]
-      rfl
-    have h0 : (default : ConLeche.MemberShape).ctors = [] := rfl
-    rw [this, h0] at hj; exact absurd hj (Nat.not_lt_zero _)
-  have hRR := (ctorReads_of_run m hoff m₁ hag₁ hoff₁ isorts hInd hAt hCtors hrun hnd₁ hout
-    ψ _ hps tc htck j hj).1
-  obtain ⟨A, -, -, -, -, hstA, -, -, hE, hfr, -⟩ := rootCtor_facts hCtors hrun hnd₁ htck hj
+  have ⟨htck, hRR, hfr, hst⟩ := hread ψ _ hps tc j hj
   obtain ⟨-, hho, hallP, -⟩ := checkBlockPositivity_derivS hrun.wf hrun.run hrun.formerFvar
     hrun.ctorFvar hrun.ctorLps
   obtain ⟨-, hcr, -⟩ := hallP tc htck j hj
@@ -198,10 +166,14 @@ theorem genWalkDomOutS_of {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool
     hsynO c hc tc htc j l r hr hmq tsM nds cur htele
   have hd : (BlockData.ofRun m.M p₁ isorts).nP + (BlockData.ofRun m.M p₁ isorts).k =
       (rootCtx p₁ env₁).hiAt 0 := by rw [rootCtx_hiAt]; rfl
-  obtain ⟨bsW, w, n, us, nPcW, nI, L, cty, grp, anc, kids, hndW, hfn, -, hC, hlenA, hnI, hidxF,
-    hdsF, hgrp, hnode, hFs, hFw, -, hbsF, hsem⟩ :=
-    rootFieldNest_read hRR (redSoundS_of m₁ hoff₁ ψ) hd htele (by rw [rootCtx_hiAt]; exact hfr)
-      (by rw [stripPis_isSome_erasedEq _ hE]; exact hstA) hi hin hk
+  have ⟨k, _, bsW, w, heq, hsub, hndW, hl, hFs, hFw, _, hbsF, hsem⟩ :=
+    rootField_read hRR (redSoundS_of m₁ hoff₁ ψ) hd htele hfr hst hi hin (by rw [hk]; simp)
+  obtain rfl := Option.some.inj (hk.symm.trans heq)
+  cases hl with
+  | member hm => simp at hm
+  | @nested _ n us nPcW nI L cty grp anc kids hfn _ hC hlenA hnI hidxF hdsF hgrp hn =>
+  simp only [List.length_nil] at hdsF hidxF hnI
+  have hnode := hsub _ hn
   have hgd : nds.getD r.1 default = closeTelescope bsW (p₁.nP + p₁.k + r.1) w := by
     rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hin, Option.getD_some]; exact hndW
   rw [hgd] at hres

@@ -18,7 +18,7 @@ public section
 # The derived nodes' resolution invariant (task NOTERM, Gen bulk X7)
 
 What the derived nodes' walked-field reading (`GenWalkDerRun.lean`) needs of
-resolution, the analogue at a derived node of the root's (`rootCrest_res`, `posD_teleOut`,
+resolution, the analogue at a derived node of the root's (`rootCrest_res`, `posD_walk`,
 `GenWalkSynRun.lean`): at the walk's environment `env₁`,
 
 * `frameKey_res`, `posNode_res` — a walk node's key parameters and its group's types resolve
@@ -31,8 +31,8 @@ resolution, the analogue at a derived node of the root's (`rootCrest_res`, `posD
 * `frameCrest_res` — a frame constructor's crest at the key and the frame's holes resolves (the
   stored constructor type's canonical crest, `nestCanonCrest_constsResolve`, the key's
   parameters and the group holes put in);
-* `posD_res` — the walk keeps resolution: every walked normal form of a telescope whose subject
-  resolves resolves (the `Res` part of `posD_teleOut`, without its scoping premises);
+* `WalkTele.resolve` — the walk keeps resolution: every walked normal form of a telescope whose subject
+  resolves resolves (the `Res` part of `posD_walk`, without its scoping premises);
 * `nodeFrameField_res` — the two at a node's frame: every walked field of every frame
   constructor resolves; `walkedPieces_rnf` reads a walked field's domains and indices off it
   (what `walkPieces_readL` takes);
@@ -149,7 +149,7 @@ theorem nodeFrameField_res (hS : StoredFacts env₁) (hfind : ∀ n, ctx.find? n
     fun d e w hw he => ((ConLeche.Verify.knot_ext .verified hx₁ false).whnf d he).2 w hw
   obtain ⟨hds, hgrp⟩ := frameKey_res hS hfind hbase hok.1 hleaf.1 hleaf.2
   have hcrR := frameCrest_res hS hfind hds hgrp hc hx hcr
-  obtain ⟨hcur, hnds⟩ := posD_res hwr htele hcrR
+  have ⟨hcur, hnds⟩ := (posD_walk.{0} htele).resolve hwr hcrR
   exact ⟨hcrR, hcur, fun nd hnd => ⟨hnds nd hnd, RNF.of_constsResolve (hnds nd hnd)⟩⟩
 
 end Syntax
