@@ -248,7 +248,7 @@ def nestInstTypeC (ctx : NestCtx) (fe : FEnv) (hi : Nat) (key : NestKey) :
   if pb.1.any (fun b => Expr.nestOccC ctx.names ctx.nP hi b) then
     throw (.invalid "nested positivity: a container's index telescope mentions the block \
       (official: unknown constant)")
-  unless ← liftFueled "level comparison" (Level.isEquiv s ctx.sort) do
+  unless Level.isEquiv s ctx.sort do
     throw (.invalid "nested positivity: mutually inductive types must live in the \
       same universe")
   pure (pb.1.length, ty)
@@ -344,10 +344,10 @@ def checkStructFieldSortsIC (fe : FEnv) (isProp large : Bool)
     let ty ← inferI mode fe false checkFuel false (nP + j) fv.fvarTypeD
     let u ← ensureSortI mode fe false checkFuel (nP + j) ty
     if !isProp then
-      unless ← liftFueled "level comparison" (Level.leq u s) do
+      unless Level.leq u s do
         throw (.invalid "a constructor field lives in a larger universe than its inductive type")
     else if large then
-      unless Level.isEquiv u .zero == some true || idxArgs.contains fv do
+      unless Level.isEquiv u .zero || idxArgs.contains fv do
         throw (.invalid "direct sum: large eliminator with a non-propositional \
           field outside the indices")
     checkStructFieldSortsIC fe isProp large s nP fvs idxArgs j
@@ -541,7 +541,7 @@ def checkAbsCtorSortsC (fe : FEnv) (ctx : NestCtx) :
         parameters")
     let xq ← unwrapOr (openPisAtFvarsC c.2 o.2 (ctx.hiAt 0))
       (.internal "direct rec: abstracted constructor fields")
-    checkStructFieldSortsIC mode fe (Level.isEquiv ctx.sort .zero == some true)
+    checkStructFieldSortsIC mode fe (Level.isEquiv ctx.sort .zero)
       false ctx.sort (ctx.hiAt 0) xq.1 [] c.2
     checkAbsCtorSortsC fe ctx cs os
   | _, _ => pure ()

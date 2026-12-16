@@ -136,7 +136,7 @@ elimination level parameter, which is
 fresh at the large eliminator and `.anonymous` at the small one. -/
 abbrev BlockShapeOk (nPd : Nat) (block : List ConstantInfo) (p : BlockShape) : Prop :=
   p.nP = nPd ∧
-  p.isProp = (Level.isEquiv p.resSort .zero == some true) ∧
+  p.isProp = (Level.isEquiv p.resSort .zero) ∧
   p.members ≠ [] ∧
   (∀ ms ∈ p.members, ms.cvT.levelParams = p.lps) ∧
   (∀ c ∈ p.allCtors, c.1.levelParams = p.lps) ∧
@@ -169,7 +169,7 @@ private theorem readBlock_inv_aux {nPd : Nat} {block : List ConstantInfo}
     (hlpsAll : ∀ c ∈ cvT0 :: cvTs', c.levelParams = cvT0.levelParams)
     (hcs : ∀ c ∈ cs, c.2.1 = nPd ∧ c.1.levelParams = cvT0.levelParams)
     (hnP : p.nP = nPd)
-    (hisProp : p.isProp = (Level.isEquiv p.resSort .zero == some true))
+    (hisProp : p.isProp = (Level.isEquiv p.resSort .zero))
     (hlargeT : p.large = true → cvT0.levelParams.contains p.elim = false)
     (hlargeF : p.large = false → p.elim = Name.anonymous)
     (hmembers : p.members = (((cvT0 :: cvTs').zip nIdxs).zip

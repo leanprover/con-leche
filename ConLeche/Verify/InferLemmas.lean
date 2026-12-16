@@ -706,7 +706,7 @@ theorem iotaRec_inv {R : CoreFns} {env : Env} {d : Nat} {e eout : Expr}
             e.getAppArgs rP).1 = .ok c3 ∧ (c3 = true →
         Level.isEquivList usj
           (recFireComparands r cnP cv.levelParams us cvj.levelParams
-            e.getAppArgs rP).1 = some true ∧
+            e.getAppArgs rP).1 = true ∧
         defEqList R env d (major.getAppArgs.take cnP)
           (recFireComparands r cnP cv.levelParams us cvj.levelParams
             e.getAppArgs rP).2 = .ok true ∧
@@ -813,15 +813,9 @@ theorem iotaRec_inv {R : CoreFns} {env : Env} {d : Nat} {e eout : Expr}
   · rw [ite_eq_left h3] at h
     try simp only [Bind.bind, Except.bind] at h
     cases hlev : Level.isEquivList usj cmp.1 with
-    | none => rw [hlev] at h; simp [liftFueled] at h
-    | some bl =>
-    rw [hlev] at h
-    simp only [liftFueled, pure, Except.pure] at h
-    try dsimp only at h
-    cases bl with
-    | false => simp [pure, Except.pure] at h
+    | false => simp [hlev, pure, Except.pure] at h
     | true =>
-    simp only [↓reduceIte] at h
+    simp only [hlev, ↓reduceIte] at h
     try simp only [Bind.bind, Except.bind] at h
     cases hpeq : defEqList R env d (major.getAppArgs.take cnP)
         cmp.2 with
@@ -1226,7 +1220,7 @@ theorem defeqSpine_inv {r : CoreFns} {env : Env} {d : Nat} {a b : Expr}
     (h : defeqSpine r env d a b = .ok true) :
     ∃ n us us', a.getAppFn = .const n us ∧ b.getAppFn = .const n us' ∧
       a.getAppArgs.length = b.getAppArgs.length ∧
-      Level.isEquivList us us' = some true ∧
+      Level.isEquivList us us' = true ∧
       defEqList r env d a.getAppArgs.reverse
         b.getAppArgs.reverse = .ok true := by
   simp only [defeqSpine] at h
@@ -1253,9 +1247,8 @@ theorem defeqSpine_inv {r : CoreFns} {env : Env} {d : Nat} {a b : Expr}
     intro h
     revert h
     match hlev : Level.isEquivList us us' with
-    | some true => intro h; exact ⟨n, us, us', rfl, rfl, hlen, hlev, h⟩
-    | some false => intro h; simp [pure, Except.pure] at h
-    | none => intro h; simp [pure, Except.pure] at h
+    | true => intro h; exact ⟨n, us, us', rfl, rfl, hlen, hlev, h⟩
+    | false => intro h; simp [pure, Except.pure] at h
   case isFalse =>
     intro h; simp [pure, Except.pure] at h
 
@@ -1299,11 +1292,11 @@ theorem propIrrel_inv {r : CoreFns} {env : Env} {d : Nat} {a b : Expr}
       r.inferIO d a = .ok ta ∧
       r.inferIO d ta = .ok sta ∧
       r.whnf d sta = .ok (.sort uT) ∧
-      Level.isEquiv uT .zero = some true ∧
+      Level.isEquiv uT .zero = true ∧
       r.inferIO d b = .ok tb ∧
       r.inferIO d tb = .ok stb ∧
       r.whnf d stb = .ok (.sort vT) ∧
-      Level.isEquiv vT .zero = some true := by
+      Level.isEquiv vT .zero = true := by
   simp only [propIrrel, Bind.bind, Except.bind] at h
   split at h
   · simp [pure, Except.pure] at h
@@ -1338,11 +1331,8 @@ theorem propIrrel_inv {r : CoreFns} {env : Env} {d : Nat} {a b : Expr}
   | .lit l2, h => exact nomatch h
   | .proj s2 i2 e3, h => exact nomatch h
   dsimp only at h
-  cases heq1 : Level.isEquiv uT .zero with
-  | none => rw [heq1] at h; simp [liftFueled] at h
-  | some okA =>
-  rw [heq1] at h
-  try dsimp only [liftFueled] at h
+  generalize heq1 : Level.isEquiv uT .zero = okA at h
+  try dsimp only at h
   try simp only [Bind.bind, Except.bind, pure, Except.pure] at h
   try dsimp only at h
   cases htb : r.inferIO d b with
@@ -1371,11 +1361,8 @@ theorem propIrrel_inv {r : CoreFns} {env : Env} {d : Nat} {a b : Expr}
   | .lit l2, h => exact nomatch h
   | .proj s2 i2 e3, h => exact nomatch h
   dsimp only at h
-  cases heq2 : Level.isEquiv vT .zero with
-  | none => rw [heq2] at h; simp [liftFueled] at h
-  | some okB =>
-  rw [heq2] at h
-  try dsimp only [liftFueled] at h
+  generalize heq2 : Level.isEquiv vT .zero = okB at h
+  try dsimp only at h
   try simp only [pure, Except.pure, Except.ok.injEq] at h
   obtain ⟨rfl, rfl⟩ : okA = true ∧ okB = true := by
     have := h
@@ -1390,11 +1377,11 @@ theorem proofIrrel_inv {r : CoreFns} {d : Nat} {a b : Expr}
       r.inferIO d a = .ok ta ∧
       r.inferIO d ta = .ok sta ∧
       r.whnf d sta = .ok (.sort uT) ∧
-      Level.isEquiv uT .zero = some true ∧
+      Level.isEquiv uT .zero = true ∧
       r.inferIO d b = .ok tb ∧
       r.inferIO d tb = .ok stb ∧
       r.whnf d stb = .ok (.sort vT) ∧
-      Level.isEquiv vT .zero = some true := by
+      Level.isEquiv vT .zero = true := by
   simp only [proofIrrel, Bind.bind, Except.bind] at h
   cases hta : r.inferIO d a with
   | error err => rw [hta] at h; exact nomatch h
@@ -1422,11 +1409,8 @@ theorem proofIrrel_inv {r : CoreFns} {d : Nat} {a b : Expr}
   | .lit l2, h => exact nomatch h
   | .proj s2 i2 e3, h => exact nomatch h
   dsimp only at h
-  cases heq1 : Level.isEquiv uT .zero with
-  | none => rw [heq1] at h; simp [liftFueled] at h
-  | some okA =>
-  rw [heq1] at h
-  try dsimp only [liftFueled] at h
+  generalize heq1 : Level.isEquiv uT .zero = okA at h
+  try dsimp only at h
   try simp only [Bind.bind, Except.bind, pure, Except.pure] at h
   try dsimp only at h
   cases htb : r.inferIO d b with
@@ -1455,11 +1439,8 @@ theorem proofIrrel_inv {r : CoreFns} {d : Nat} {a b : Expr}
   | .lit l2, h => exact nomatch h
   | .proj s2 i2 e3, h => exact nomatch h
   dsimp only at h
-  cases heq2 : Level.isEquiv vT .zero with
-  | none => rw [heq2] at h; simp [liftFueled] at h
-  | some okB =>
-  rw [heq2] at h
-  try dsimp only [liftFueled] at h
+  generalize heq2 : Level.isEquiv vT .zero = okB at h
+  try dsimp only at h
   try simp only [pure, Except.pure, Except.ok.injEq] at h
   obtain ⟨rfl, rfl⟩ : okA = true ∧ okB = true := by
     have := h
@@ -1483,7 +1464,7 @@ theorem structEtaCertWith_inv {r : CoreFns} {env : Env} {d : Nat} {a b wtb : Exp
       wtb.getAppArgs.length = tbl.numParams ∧
       us'.length = cvT.levelParams.length ∧
       cvc.levelParams = cvT.levelParams ∧
-      Level.isEquivList us us' = some true ∧
+      Level.isEquivList us us' = true ∧
       defEqList r env d (a.getAppArgs.take tbl.numParams)
         wtb.getAppArgs = .ok true ∧
       defEqList r env d (a.getAppArgs.drop tbl.numParams)
@@ -1556,11 +1537,8 @@ theorem structEtaCertWith_inv {r : CoreFns} {env : Env} {d : Nat} {a b wtb : Exp
   rw [ite_eq_left hcond] at h
   obtain ⟨he1, he2, he6, he7, he8⟩ := hcond
   try simp only [Bind.bind, Except.bind] at h
-  cases hlev : Level.isEquivList us us' with
-  | none => rw [hlev] at h; simp [liftFueled] at h
-  | some okL => ?_
-  rw [hlev] at h
-  try dsimp only [liftFueled] at h
+  generalize hlev : Level.isEquivList us us' = okL at h
+  try dsimp only at h
   try simp only [Bind.bind, Except.bind, pure, Except.pure] at h
   cases okL with
   | false => simp at h
@@ -1782,7 +1760,7 @@ theorem isPropType_inv {r : CoreFns} {d : Nat} {T : Expr}
     (h : isPropType r d T = .ok true) :
     ∃ tt u, r.inferIO d T = .ok tt ∧
       r.whnf d tt = .ok (.sort u) ∧
-      Level.isEquiv u .zero = some true := by
+      Level.isEquiv u .zero = true := by
   simp only [isPropType, Bind.bind, Except.bind] at h
   cases htt : r.inferIO d T with
   | error e => rw [htt] at h; exact nomatch h
@@ -1796,13 +1774,7 @@ theorem isPropType_inv {r : CoreFns} {d : Nat} {T : Expr}
   cases w with
   | sort u =>
     refine ⟨tt, u, rfl, hw, ?_⟩
-    dsimp only at h
-    cases hu : Level.isEquiv u .zero with
-    | none => rw [hu] at h; exact nomatch h
-    | some v =>
-      rw [hu] at h
-      simp only [liftFueled, pure, Except.pure, Except.ok.injEq] at h
-      rw [h]
+    simpa [pure, Except.pure] using h
   | _ => exact nomatch h
 
 /-- Inversion of the field loop of the unit-like test, one field. -/

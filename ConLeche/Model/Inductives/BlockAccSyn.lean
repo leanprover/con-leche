@@ -370,7 +370,7 @@ theorem checkBlockPositivity_derivS {env : Env} (hwf : ConLeche.EnvWF env)
           (∃ xq sorts, openPisAtFvars (blkCtor p c j).2 ((nfs.getD c []).getD j default)
               ((rootCtx p env).hiAt 0) = some xq ∧
             ConLeche.FieldSorts .verified env
-              (Level.isEquiv p.resSort .zero == some true) false p.resSort
+              (Level.isEquiv p.resSort .zero) false p.resSort
               ((rootCtx p env).hiAt 0) xq.1 [] (blkCtor p c j).2 sorts) ∧
           (∃ A, ConLeche.nestCanonCrest (rootCtx p env).names (p.lps.map .param) p.nP
               (blkCtor p c j).1.type = some A ∧ A.nestOcc (rootCtx p env).names 0 0 = false) ∧

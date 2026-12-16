@@ -168,8 +168,7 @@ theorem targetMajorOfS_spec (henv : EnvWF env) {p : BlockShape} {pfvs fvs : List
     ⦃fun v s' => CSOK .verified false env s' ∧
       targetMajorOf (pureOps .verified) (mkFEnv env) p pfvs fvs mty = .ok v; ⊤⦄ := by
   sym only [conleche_grind, targetMajorOf.eq_1, unwrapOr] =>
-    vcgen [targetMajorOf, unwrapOr, targetOutsideInstS_spec henv hs,
-      liftFueledS_spec (mode := .verified) (env := env)] <;> finish
+    vcgen [targetMajorOf, unwrapOr, targetOutsideInstS_spec henv hs] <;> finish
 
 /-- The pin typing at the cached driver. -/
 theorem targetPinTysS_spec (henv : EnvWF env) {d : Nat} :

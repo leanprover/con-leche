@@ -35,8 +35,7 @@ theorem propIrrelC_spec (ih : SSimC mode eager env f) {d : Nat} {a b : Expr} {s�
         ⊤⦄ := by
   sym only [conleche_grind, propIrrel, mkFEnv_find_fun, mkFEnv_findTable_fun] =>
     vcgen [propIrrelI.eq_def, ih.inferIO_spec, ih.whnf_spec, isEquivLM_spec (mode := mode) (eager :=
-        eager) (env := env),
-      liftFueled_spec (mode := mode) (eager := eager) (env := env)] <;>
+        eager) (env := env)] <;>
       -- the pure side is nine binds deep, one `CheckM.ok_bind` generation each
       finish (gen := 12)
 
@@ -48,8 +47,7 @@ theorem proofIrrelC_spec (ih : SSimC mode eager env f) {d : Nat} {a b : Expr} {s
         := by
   sym only [conleche_grind, proofIrrel] =>
     vcgen [proofIrrelI.eq_def, ih.inferIO_spec, ih.whnf_spec, isEquivLM_spec (mode := mode) (eager :=
-        eager) (env := env),
-      liftFueled_spec (mode := mode) (eager := eager) (env := env)] <;>
+        eager) (env := env)] <;>
       -- the pure side is nine binds deep, one `CheckM.ok_bind` generation each
       finish (gen := 12)
 
@@ -87,8 +85,7 @@ theorem isPropTypeC_spec (ih : SSimC mode eager env f) {d : Nat} {T : Expr} {s�
         isPropType (pureFns mode eager env) d T = .ok v; ⊤⦄ := by
   sym only [conleche_grind, isPropType] =>
     vcgen [isPropTypeI.eq_def, ih.inferIO_spec, ih.whnf_spec,
-      isEquivLM_spec (mode := mode) (eager := eager) (env := env),
-      liftFueled_spec (mode := mode) (eager := eager) (env := env)] <;> finish
+      isEquivLM_spec (mode := mode) (eager := eager) (env := env)] <;> finish
 
 /-- `majorIsProofI` simulates its pure original: the head-symbol arms
 are the same pure reads on both sides (`mkFEnv_find_fun`). -/
@@ -220,7 +217,7 @@ table). -/
       wtb.getAppArgs.length = tbl.numParams ∧
       us'.length = cvT.levelParams.length ∧
       cvc.levelParams = cvT.levelParams then
-    if ← liftFueled "level comparison" (Level.isEquivList us us') then
+    if Level.isEquivList us us' then
       if ← defEqList r env depth (a.getAppArgs.take tbl.numParams) wtb.getAppArgs then
         defEqList r env depth (a.getAppArgs.drop tbl.numParams) (etaProjs T b tbl.numFields)
       else pure false
@@ -326,8 +323,7 @@ theorem structEtaCertWithC_spec (ih : SSimC mode eager env f) {d : Nat} {a b wtb
     ⦃fun v s' => CSOK mode eager env s' ∧
         structEtaCertWith (pureFns mode eager env) env d a b wtb = .ok v; ⊤⦄ := by
   sym only [conleche_grind, seta_notConst, setaBodyP] =>
-    vcgen [structEtaCertWithI.eq_def, isEquivListLM_spec (mode := mode) (eager := eager) (env := env),
-      liftFueled_spec (mode := mode) (eager := eager) (env := env), defEqListC_spec ih,
+    vcgen [structEtaCertWithI.eq_def, isEquivListLM_spec (mode := mode) (eager := eager) (env := env), defEqListC_spec ih,
       projNodesC_spec (mode := mode) (eager := eager) (env := env)] <;> finish
 
 /-- The partial-constructor gate reads the same store on both sides. -/

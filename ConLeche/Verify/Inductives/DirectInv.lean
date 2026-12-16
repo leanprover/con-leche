@@ -272,9 +272,9 @@ abbrev FieldSorts (mode : CheckMode) (env : Env) (isProp large : Bool)
   ∀ i, i < j → ∃ fv ty u, fvs[i]? = some fv ∧ sorts[i]? = some u ∧
     inferTypeCore mode false env (nP + i) (Expr.fvarTypeD fv) = .ok ty ∧
     ensureSortCore mode false env (nP + i) ty = .ok u ∧
-    (isProp = false → Level.leq u s = some true) ∧
+    (isProp = false → Level.leq u s = true) ∧
     (isProp = true → large = true →
-      (Level.isEquiv u .zero == some true) = true ∨ idxArgs.contains fv = true)
+      (Level.isEquiv u .zero) = true ∨ idxArgs.contains fv = true)
 
 /-- `checkStructFieldSortsI`, inverted: an accepting walk has its fields' sorts. -/
 theorem checkStructFieldSortsI_inv {env : Env} {isProp large : Bool}
@@ -296,9 +296,9 @@ theorem checkStructFieldSortsI_inv {env : Env} {isProp large : Bool}
     -- the guard, as one fact per branch
     suffices hs :
         checkStructFieldSortsI (pureOps mode) env isProp large s nP fvs idxArgs j = .ok () ∧
-        (isProp = false → Level.leq u s = some true) ∧
+        (isProp = false → Level.leq u s = true) ∧
         (isProp = true → large = true →
-          (Level.isEquiv u .zero == some true) = true ∨ idxArgs.contains fv = true) by
+          (Level.isEquiv u .zero) = true ∨ idxArgs.contains fv = true) by
       obtain ⟨hrest, hleq, hz⟩ := hs
       obtain ⟨rest, hlen, hall⟩ := checkStructFieldSortsI_inv hrest
       refine ⟨rest ++ [u], by simp [hlen], ?_⟩
@@ -315,29 +315,19 @@ theorem checkStructFieldSortsI_inv {env : Env} {isProp large : Bool}
           hty, hu, hleq, hz⟩
     by_cases hnp : (!isProp) = true
     · rw [ite_eq_left hnp] at h
-      obtain ⟨b, hb, h⟩ := exceptBind_ok h
-      have hb' : Level.leq u s = some b := by
-        cases hl : Level.leq u s with
-        | none =>
-          rw [hl] at hb
-          exact absurd hb (by simp [liftFueled, throw, throwThe, MonadExceptOf.throw])
-        | some b' =>
-          rw [hl] at hb
-          simp only [liftFueled, pure, Except.pure, Except.ok.injEq] at hb
-          rw [hb]
-      cases b with
+      cases hb' : Level.leq u s with
       | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte] at h
+        simp only [hb', Bool.false_eq_true, ↓reduceIte] at h
         close_throw
       | true =>
-      rw [ite_eq_left rfl] at h
-      refine ⟨h, fun _ => hb', fun hp => ?_⟩
+      rw [hb', ite_eq_left rfl] at h
+      refine ⟨h, fun _ => rfl, fun hp => ?_⟩
       simp [hp] at hnp
     · rw [ite_eq_right hnp] at h
       have hp : isProp = true := by simpa using hnp
       by_cases hl : large = true
       · rw [ite_eq_left hl] at h
-        by_cases hz : (Level.isEquiv u .zero == some true || idxArgs.contains fv) = true
+        by_cases hz : (Level.isEquiv u .zero || idxArgs.contains fv) = true
         · rw [ite_eq_left hz] at h
           refine ⟨h, fun h0 => ?_, fun _ _ => ?_⟩
           · rw [hp] at h0

@@ -45,7 +45,7 @@ with
 deriving Repr, Inhabited
 
 /-- Hashing a level is an `O(1)` field read (the memo maps keyed by
-`Level` — `lsimpC`, `lnzC`, `eqvC` — probe with this). -/
+`Level` — `lnzC`, `eqvC` — probe with this). -/
 instance : Hashable Level := ⟨Level.hashData⟩
 
 /-- The specification of level equality: the structural decision. -/

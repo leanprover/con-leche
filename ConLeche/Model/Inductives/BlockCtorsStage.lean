@@ -158,7 +158,7 @@ theorem blockCtorsStage
   have hloc := blockFormers_lvLocal (V := V) m.M isorts hInd hlps hCl hIl
   have hcrest := blockCrest_facts hCtors hrun hnd₁
   refine ⟨hloc, hcrest, fun ψ ps hps hw hprop c hc j hj => ?_, ?_⟩
-  · have hisP : (Level.isEquiv p₁.resSort .zero == some true) = false := by
+  · have hisP : (Level.isEquiv p₁.resSort .zero) = false := by
       rw [← blockInds_isProp hInd]; exact hprop
     have h := fieldsZ_of_run m hoff m₁ hag₁ hoff₁ isorts hInd hAt hCtors hrun hnd₁ hout hisP ψ ps
       hps c hc j hj

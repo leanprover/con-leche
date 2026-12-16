@@ -56,7 +56,7 @@ with $u, v$ levels and $p$ a level parameter of the enclosing
 declaration.  A _valuation_ $phi$ maps each level parameter to a
 natural number, and a level
 #src("whitepaper/Fragment/Level.lean", 50, 56)[means the natural number] $phi(u)$
-(#src("ConLeche/Kernel/Level.lean", 273, 278)[as in con-leche]):
+(#src("ConLeche/Kernel/Level.lean", 246, 251)[as in con-leche]):
 $
   phi(0) = 0, quad phi(u + 1) = phi(u) + 1, quad
   phi(max(u, v)) = max(phi(u), phi(v)), \
@@ -74,10 +74,10 @@ $
   u <= v "answered yes" & <==> forall phi. thin phi(u) <= phi(v), \
   u = v "answered yes" & <==> forall phi. thin phi(u) = phi(v)
 $
-(#src("ConLeche/Kernel/Level.lean", 144, 146)[the real $<=$],
-#src("ConLeche/Kernel/Level.lean", 164, 167)[the real $=$] and their
-#src("ConLeche/Verify/Level.lean", 165, 166)[soundness]
-#src("ConLeche/Verify/Level.lean", 193, 194)[proofs]).  We write
+(#src("ConLeche/Kernel/Level.lean", 134, 134)[the real $<=$],
+#src("ConLeche/Kernel/Level.lean", 140, 141)[the real $=$] and the proofs
+that they #src("ConLeche/Verify/Level.lean", 272, 272)[meet]
+#src("ConLeche/Verify/Level.lean", 288, 288)[this specification]).  We write
 $u eq.dot v$ for "the oracle says $u = v$".
 
 == The three relations <sec:rules>
@@ -319,8 +319,8 @@ itself in place of the variable.
 
 #real[
   The checker substitutes the value in the same way, both when it
-  #src("ConLeche/Kernel/Core.lean", 1068, 1070)[reduces] and when it
-  #src("ConLeche/Kernel/Core.lean", 1320, 1325)[infers]\; it keeps no
+  #src("ConLeche/Kernel/Core.lean", 1053, 1055)[reduces] and when it
+  #src("ConLeche/Kernel/Core.lean", 1305, 1310)[infers]\; it keeps no
   variables bound to values.
   The official kernel opens the body at such a variable instead, which
   avoids copying the value when the body uses it many times; for

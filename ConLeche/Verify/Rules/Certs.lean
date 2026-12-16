@@ -154,7 +154,7 @@ theorem isPropType_bridge (hw : WhnfBridge env r.whnf)
     (hio : InferIOBridge env r.inferIO) {d : Nat} {T : Expr}
     (h : isPropType r d T = .ok true) :
     ∃ tt u, Infer env .io d T tt ∧ Red env d tt (.sort u) ∧
-      Level.isEquiv u .zero = some true := by
+      Level.isEquiv u .zero = true := by
   obtain ⟨tt, u, htt, hwt, hu⟩ := isPropType_inv h
   exact ⟨tt, u, hio htt, hw hwt, hu⟩
 

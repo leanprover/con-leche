@@ -189,7 +189,7 @@ defeq with the members abstracted — over the class's recursor prefix
 def targetClassMatch (ops : CheckerOps m) (env : Env) (p : BlockShape) (formerTys : List Expr)
     (pfvs : List Expr) (us : List Level) (ds : List Expr) (lvls : List Level) (eds : List Expr) :
     m Bool := do
-  unless Level.isEquivList us lvls == some true do return false
+  unless Level.isEquivList us lvls do return false
   targetParamsDefEq ops env (pfvs.length + formerTys.length)
     (targetAbs p.memberNames (p.lps.map .param) (targetHoles formerTys pfvs.length)) pfvs ds eds
 
@@ -283,7 +283,7 @@ def targetMajorOf (ops : CheckerOps m) (fe : FEnv) (p : BlockShape) (pfvs fvs : 
       -- Prop inductive, or the converse) is refused here: the
       -- elimination guard is the BLOCK's (`blockLargeElimAllowed`),
       -- and it says nothing about another universe's inductive
-      unless ← liftFueled "level comparison" (Level.isEquiv sI p.resSort) do
+      unless Level.isEquiv sI p.resSort do
         throw (.invalid "target rec: the recursor's major lives in another universe than \
           the block (Q1)")
       pure { ind := I, lvls := us, ds := ds, nPc := nPc, nIdx := nIdx, ctors := ctors,

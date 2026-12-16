@@ -254,8 +254,7 @@ theorem checkThmValCI_spec (henv : EnvWF env)
       v = .thmInfo cv; ⊤⦄ := by
   sym only [conleche_grind, checkThmVal.eq_1, Expr.allLevelParamsDefinedC_spec,
       constsResolveFC_spec, constsResolveF_eq, @wscoped_of_hasFvar_false 0 value] =>
-    vcgen [checkThmValCI, inferK_spec henv, opSIxC_spec henv,
-      liftFueled_spec (mode := .verified) (eager := false) (env := env), defeqK_spec henv] <;>
+    vcgen [checkThmValCI, inferK_spec henv, opSIxC_spec henv, defeqK_spec henv] <;>
       -- `ematch := 6` (the default 5 fails since the pure side became a `CheckM` program):
       -- one E-matching round per pure-side bind (`CheckM.ok_bind`), six binds deep
       finish (ematch := 6)

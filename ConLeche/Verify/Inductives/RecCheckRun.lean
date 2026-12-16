@@ -67,7 +67,7 @@ inductive TargetMajorRun (ops : CheckerOps CheckM) (fe : FEnv) (p : BlockShape)
       (hment : ∃ x ∈ mty.getAppArgs.take nPc, x.nestOcc p.memberNames 0 0 = true)
       (hinst : targetOutsideInst ops fe I us (mty.getAppArgs.take nPc)
         = .ok (nIdx, sI))
-      (hsort : Level.isEquiv sI p.resSort = some true) (nfs : List NestCtorNf) :
+      (hsort : Level.isEquiv sI p.resSort = true) (nfs : List NestCtorNf) :
       TargetMajorRun ops fe p pfvs fvs mty
         { ind := I, lvls := us, ds := mty.getAppArgs.take nPc, nPc := nPc, nIdx := nIdx,
           ctors := ctors, member := none, nfs := nfs, pfvs := pfvs }
@@ -89,7 +89,7 @@ theorem TargetMajorRun.outside_facts {ops : CheckerOps CheckM} {fe : FEnv} {p : 
       M.ds = mty.getAppArgs.take M.nPc ∧ M.ds.length = M.nPc ∧
       (∀ x ∈ M.ds, x.bvarB = 0 ∧ x.fvarB ≤ p.nP) ∧
       targetOutsideInst ops fe M.ind M.lvls M.ds = .ok (M.nIdx, sI) ∧
-      Level.isEquiv sI p.resSort = some true := by
+      Level.isEquiv sI p.resSort = true := by
   cases R with
   | member => exact nomatch hM
   | outside I us nPc nIdx ctors sI hfn ht hnq hct hl hsc _ hinst hs =>
@@ -143,16 +143,8 @@ theorem targetMajorOf_run {ops : CheckerOps CheckM} {fe : FEnv} {p : BlockShape}
             case isFalse => close_throw h
             next hment =>
             obtain ⟨⟨nIdx, sI⟩, hinst, h⟩ := exceptBind_ok h
-            obtain ⟨bq, hbq, h⟩ := exceptBind_ok h
             split at h
             · next hs =>
-              have hs : sI.isEquiv p.resSort = some true := by
-                unfold liftFueled at hbq
-                split at hbq
-                · next a ha =>
-                  simp only [pure, Except.pure, Except.ok.injEq] at hbq
-                  subst hbq; subst hs; exact ha
-                · simp [throw, throwThe, MonadExceptOf.throw] at hbq
               simp only [pure, Except.pure, Except.ok.injEq] at h
               subst h
               simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, decide_eq_true_eq]

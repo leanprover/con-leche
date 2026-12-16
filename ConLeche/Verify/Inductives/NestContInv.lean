@@ -198,7 +198,7 @@ structure NestInstFacts (ctx : NestCtx) (hi : Nat) (key : NestKey) (lps : List N
   lvls : key.lvls.length = lps.length
   strip : (tyC.stripPis key.ds.length).isSome = true
   inst : instPisWith key.ds (tyC.instantiateLevelParams lps key.lvls) = some cty
-  sort : ∃ s, cty.piBinders.2 = .sort s ∧ Level.isEquiv s ctx.sort = some true
+  sort : ∃ s, cty.piBinders.2 = .sort s ∧ Level.isEquiv s ctx.sort = true
   occ : (cty.piBinders.1.any fun b => b.nestOcc ctx.names ctx.nP hi) = false
   count : nI = cty.piBinders.1.length
 
@@ -241,16 +241,8 @@ theorem nestInstType_inv {ctx : NestCtx} {ops : CheckerOps CheckM} {env : Env} {
       · simp [throw, throwThe, MonadExceptOf.throw] at h
       rename_i hocc
       split at h
-      · simp at h
-      rename_i bl hbl
-      split at h
       · rename_i hbt
-        have hlev : Level.isEquiv s ctx.sort = some true := by
-          unfold liftFueled at hbl
-          split at hbl
-          · rename_i a ha; simp only [pure, Except.pure, Except.ok.injEq] at hbl; subst hbl
-            simpa using ha.trans (congrArg some hbt)
-          · simp [throw, throwThe, MonadExceptOf.throw] at hbl
+        have hlev : Level.isEquiv s ctx.sort = true := by simpa using hbt
         simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl⟩ := h
         refine ⟨cv, caps, tyC, hf, hfam, by simpa using hl, by simpa using hstrip,
@@ -291,7 +283,7 @@ theorem nestInstType_of {ctx : NestCtx} {ops : CheckerOps CheckM} {env : Env} {h
     nestInstType (m := CheckM) ctx ops env hi key = .ok (nI, cty) := by
   obtain ⟨hl, hstrip, hty, ⟨s, hs, hlev⟩, hocc, rfl⟩ := h
   unfold nestInstType
-  simp [bind, Except.bind, hf, hfam, unwrapOr, hl, hstrip, hty, hs, hocc, liftFueled, hlev, pure,
+  simp [bind, Except.bind, hf, hfam, unwrapOr, hl, hstrip, hty, hs, hocc, hlev, pure,
     Except.pure]
 
 /-- The checks of a telescope hold at a smaller hole range: only the index telescope's occurrence

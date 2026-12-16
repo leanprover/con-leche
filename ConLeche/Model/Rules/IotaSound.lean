@@ -411,7 +411,7 @@ theorem Red.rescueEta_sound {env : Env} (m : EnvModel V env) {d : Nat}
 /-! ## The ι step -/
 
 theorem length_eq_of_isEquivList {us vs : List Level}
-    (h : ConLeche.Level.isEquivList us vs = some true) : us.length = vs.length := by
+    (h : ConLeche.Level.isEquivList us vs = true) : us.length = vs.length := by
   have := congrArg List.length (lv_eq_of_isEquivList h (fun _ => 0))
   simpa using this
 
@@ -642,7 +642,7 @@ theorem Red.iota_app_sound {env : Env} (m : EnvModel V env) {d : Nat} {e : Expr}
     (hlv : c3 = true →
       Level.isEquivList usj
         (ConLeche.recFireComparands rl cnP cv.levelParams us cvj.levelParams
-          e.getAppArgs rP).1 = some true)
+          e.getAppArgs rP).1 = true)
     (hparams : c3 = true →
       DefEqListSem m.M φ d (major.getAppArgs.take cnP)
         (ConLeche.recFireComparands rl cnP cv.levelParams us cvj.levelParams
@@ -939,7 +939,7 @@ theorem Red.iota_sound {env : Env} (m : EnvModel V env) {d : Nat} {e : Expr} {c 
     (hlv : c3 = true →
       Level.isEquivList usj
         (ConLeche.recFireComparands rl cnP cv.levelParams us cvj.levelParams
-          e.getAppArgs rP).1 = some true)
+          e.getAppArgs rP).1 = true)
     (hparams : c3 = true →
       DefEqListSem m.M φ d (major.getAppArgs.take cnP)
         (ConLeche.recFireComparands rl cnP cv.levelParams us cvj.levelParams

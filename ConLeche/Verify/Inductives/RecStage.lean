@@ -108,10 +108,10 @@ structure RecFamFacts (mode : CheckMode) (env : Env) (p : BlockShape)
   k_pos : 0 < p.k
   /-- the counting half of the elimination guard -/
   small : blockLargeElimAllowed p false = true ∨
-    ∀ u ∈ cvRus.map (·.2.2), Level.isEquiv u Level.zero = some true
+    ∀ u ∈ cvRus.map (·.2.2), Level.isEquiv u Level.zero = true
   /-- the elimination-level PIN -/
   pin : ∀ u ∈ cvRus.map (·.2.2),
-    Level.isEquiv u (structElimLevel p.elim p.large) = some true
+    Level.isEquiv u (structElimLevel p.elim p.large) = true
   /-- the shared rule prefix, shared syntactically (a generated family) -/
   prefixAgree : RecPrefixSame p (cvRus.map (·.1))
 

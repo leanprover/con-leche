@@ -149,7 +149,7 @@ member 0's. -/
 theorem checkBlockAgree_inv {env : Env} {nP : Nat} {cvTa0 : ConstantVal} {s0 : Level} :
     ∀ {cvs : List (ConstantVal × Level)},
       checkBlockAgree (pureOps mode) env nP cvTa0 s0 cvs = .ok () →
-      ∀ q ∈ cvs, (Level.isEquiv q.2 s0 == some true) = true ∧
+      ∀ q ∈ cvs, (Level.isEquiv q.2 s0) = true ∧
         ∃ tfvs0 trest0 tfvs trest,
           openPisAtFvars nP cvTa0.type 0 = some (tfvs0, trest0) ∧
           openPisAtFvars nP q.1.type 0 = some (tfvs, trest) ∧
@@ -173,17 +173,10 @@ theorem checkBlockAgree_inv {env : Env} {nP : Nat} {cvTa0 : ConstantVal} {s0 : L
     try simp only at h
     obtain ⟨u, hdoms, h⟩ := exceptBind_ok h
     try simp only at h
-    obtain ⟨b, hb, h⟩ := exceptBind_ok h
-    cases ho : Level.isEquiv s s0 with
-    | none => rw [ho] at hb; exact nomatch hb
-    | some b' =>
-    rw [ho] at hb
-    obtain rfl : b' = b := Except.ok.inj hb
-    cases b' with
-    | false => close_throw
+    cases hs : Level.isEquiv s s0 with
+    | false => simp only [hs] at h; close_throw
     | true =>
-    have hs : (Level.isEquiv s s0 == some true) = true := by simp [ho]
-    try simp only [ite_true] at h
+    simp only [hs, ite_true] at h
     intro q hq
     simp only [List.mem_cons] at hq
     rcases hq with rfl | hq

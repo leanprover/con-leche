@@ -315,7 +315,7 @@ theorem blockPropFields_run (m : EnvModel V env) (hoff : OffBase env m.M) (hcov 
       exact hpt (by omega)
     | true =>
       rcases hz hP hL with h | h
-      · have h' : Level.isEquiv u .zero = some true := by simpa using h
+      · have h' : Level.isEquiv u .zero = true := by simpa using h
         exact hpt ((Level.isEquiv_sound h' ψ).trans rfl)
       · obtain ⟨l, hl⟩ := List.getElem?_of_mem (List.contains_iff_mem.mp h)
         rw [hb i l fv hfv hl, hb' i l fv hfv hl]

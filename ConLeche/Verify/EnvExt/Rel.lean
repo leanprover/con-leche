@@ -168,11 +168,11 @@ theorem proofIrrel_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
     Rel.bind (K.whnf d htt) fun w _ => ?_
   cases w with
   | sort uT =>
-    refine Rel.bind Rel.triv fun okA _ => Rel.bind (K.inferIO d hb) fun tb htb =>
+    refine Rel.bind (K.inferIO d hb) fun tb htb =>
       Rel.bind (K.inferIO d htb) fun tt' htt' => Rel.bind (K.whnf d htt') fun w' _ => ?_
     cases w' with
     | sort vT =>
-      exact Rel.bind Rel.triv fun okB _ => Rel.ok trivial
+      exact Rel.ok trivial
     | _ => exact Rel.ok trivial
   | _ => exact Rel.ok trivial
 
@@ -185,11 +185,11 @@ theorem propIrrel_rel (hx : EnvExt env₁ env₂) {a b : Expr} (ha : Res env₁ 
     Rel.bind (K.whnf d htt) fun w _ => ?_
   cases w with
   | sort uT =>
-    refine Rel.bind Rel.triv fun okA _ => Rel.bind (K.inferIO d hb) fun tb htb =>
+    refine Rel.bind (K.inferIO d hb) fun tb htb =>
       Rel.bind (K.inferIO d htb) fun tt' htt' => Rel.bind (K.whnf d htt') fun w' _ => ?_
     cases w' with
     | sort vT =>
-      exact Rel.bind Rel.triv fun okB _ => Rel.ok trivial
+      exact Rel.ok trivial
     | _ => exact Rel.ok trivial
   | _ => exact Rel.ok trivial
 
@@ -225,8 +225,7 @@ theorem structEtaCertWith_rel (hx : EnvExt env₁ env₂) {a b wtb : Expr} (ha :
               | some tbl =>
               dsimp only
               refine Rel.ite (fun _ => ?_) fun _ => Rel.ok trivial
-              refine Rel.bind Rel.triv fun v _ => ?_
-              refine Rel.iteB v (fun _ => ?_) fun _ => Rel.ok trivial
+              refine Rel.ite (fun _ => ?_) fun _ => Rel.ok trivial
               have hargsA := res_getAppArgs ha
               refine Rel.bind (defEqList_rel K d _ _ (res_take hargsA _)
                 (res_getAppArgs hw)) fun v' _ => ?_

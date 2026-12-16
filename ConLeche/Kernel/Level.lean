@@ -8,22 +8,11 @@ public import ConLeche.Kernel.PropWhen
 /-!
 # Level operations
 
-Implementation of universe level comparison, following the official kernel /
-nanoda (`level.rs` there): `simplify` normalizes, `leqCore` decides
-`eval l ≤ eval r + diff` with the same case order as nanoda's `leq_core`
-(so reduction happens the same way), and antisymmetry gives equivalence.
-
-`leqCore`'s termination argument is nontrivial (the `imax` by-cases rule
-substitutes into both sides), so it takes fuel.  Running out of fuel — or
-hitting a case that is unreachable for simplified input — is reported as
-`none`, which callers must never read as a verdict: a check that REQUIRES
-a comparison lifts it with `liftFueled`, which DECLINES (our resource
-limit).  A comparison against `zero` may read `none` as
-"no": `simplify` sends every always-zero level to `zero`, where
-`isEquiv` answers on its syntactic fast path.
-
-Soundness of all of this (w.r.t. evaluation of levels into `Nat`) is proved
-in `ConLeche.Verify.Level`.
+Substitution, the zero-ness readings, and the universe level
+comparison: `leq` and `isEquiv` decide `≤` and `=` of levels at every
+assignment of their parameters, through the guarded normal form
+(`norm`, task #677).  Both are total and complete: soundness and
+completeness against `Level.eval` are proved in `ConLeche.Verify.Level`.
 -/
 
 namespace ConLeche.Level
@@ -59,120 +48,104 @@ def isNeverZero : Level → Bool
   | .max l r => isNeverZero l || isNeverZero r
   | .imax _ r => isNeverZero r
 
-/-- `max` of two simplified levels, pulling out common `succ`s. -/
-def combining : Level → Level → Level
-  | .zero, r => r
-  | l, .zero => l
-  | .succ l, .succ r => .succ (combining l r)
-  | l, r => .max l r
+/-! ## Comparison (task #677)
 
-/-- Normalize a level: resolve `max`/`imax` where possible. -/
-def simplify : Level → Level
-  | .zero => .zero
-  | .param n => .param n
-  | .succ l => .succ (simplify l)
-  | .max l r => combining (simplify l) (simplify r)
-  | .imax l r =>
-    let ls := simplify l
-    let rs := simplify r
-    if ls = .zero || ls = .succ .zero then rs
-    else match rs with
-      | .zero => .zero
-      | .succ _ => combining ls rs
-      | _ => .imax ls rs
+A level is compared through its *guarded normal form*: a list of
+`Guarded` pieces whose maximum it is, at every assignment.  A piece
+carries a guard, a list of parameters that must all be nonzero for the
+piece to count, and is either a constant `k` or a parameter `x` plus
+`k` (then `x` itself is part of the guard).  `imax u v` is distributed
+until its right side is a parameter `x`, which splits it: zero (the
+`imax` is `0`) or positive (`x` joins the guard of everything in `u`).
 
-mutual
+`l ≤ r` holds at every assignment exactly when every piece of `l` is
+dominated by one piece of `r` (`Guarded.le`: a weaker or equal guard,
+the same parameter, a larger offset).  The completeness proof
+(`ConLeche.Verify.Level`) chooses, per piece of `l`, the assignment
+that sets the guard to `1` (and the piece's parameter to a value larger
+than every constant of `r`).  The algorithm and proof follow the
+separation argument of Géran ("A Canonical Form for Universe Levels in
+Impredicative Type Theory"), as ported to Lean by Lean4Lean (Mario
+Carneiro) and lean4#15198 (Arthur Adjedj), but without the canonical
+map: the comparison needs no canonicity, so the normal form is a
+plain list, with neither sorting nor subsumption. -/
 
-/-- Decide `eval l ≤ eval r + diff` for simplified `l`, `r`. -/
-def leqCore (fuel : Nat) (l r : Level) (diff : Int) : Option Bool :=
-  match fuel with
-  | 0 => none
-  | fuel + 1 =>
-    if l = .zero ∧ diff ≥ 0 then some true
-    else if r = .zero ∧ diff < 0 then some false
-    else rest fuel l r diff
+/-- A piece of a level's guarded normal form. -/
+inductive Guarded where
+  /-- `k`, where every parameter of the guard is nonzero; else `0`. -/
+  | const (guard : List Name) (k : Nat)
+  /-- `x + k`, where `x` and every parameter of the guard are nonzero;
+  else `0`. -/
+  | var (guard : List Name) (x : Name) (k : Nat)
 
-/-- The cases after the cheap `zero` short-cuts, in nanoda's order. -/
-def rest (fuel : Nat) (l r : Level) (diff : Int) : Option Bool :=
-  match l, r with
-  | .param a, .param x => some (a = x && diff ≥ 0)
-  | .param _, .zero => some false
-  | .zero, .param _ => some (diff ≥ 0)
-  | .succ s, _ => leqCore fuel s r (diff - 1)
-  | _, .succ s => leqCore fuel l s (diff + 1)
-  | .max a b, _ => do
-    if ← leqCore fuel a r diff then leqCore fuel b r diff else pure false
-  | .param _, .max x y => do
-    if ← leqCore fuel l x diff then pure true else leqCore fuel l y diff
-  | .zero, .max x y => do
-    if ← leqCore fuel l x diff then pure true else leqCore fuel l y diff
-  | _, _ =>
-    match l, r with
-    | .imax a b, .imax x y =>
-      if a = x && b = y && diff ≥ 0 then some true else imaxRules fuel l r diff
-    | _, _ => imaxRules fuel l r diff
+/-- Every name of `a` occurs in `b`. -/
+def subsetNames (a b : List Name) : Bool := a.all b.contains
 
-/-- The `imax` rules (nanoda's cases 10–15): case-split on a parameter, or
-distribute a nested `max`/`imax` on the right of an `imax`. -/
-def imaxRules (fuel : Nat) (l r : Level) (diff : Int) : Option Bool :=
-  match l, r with
-  | .imax _ (.param p), _ => byCases fuel p l r diff
-  | _, .imax _ (.param p) => byCases fuel p l r diff
-  | .imax a (.imax x y), _ => leqCore fuel (.max (.imax a y) (.imax x y)) r diff
-  | .imax a (.max x y), _ => leqCore fuel (simplify (.max (.imax a x) (.imax a y))) r diff
-  | _, .imax x (.imax j k) => leqCore fuel l (.max (.imax x k) (.imax j k)) diff
-  | _, .imax x (.max j k) => leqCore fuel l (simplify (.max (.imax x j) (.imax x k))) diff
-  | _, _ => none  -- unreachable for simplified input; an internal error
+/-- Add the constant piece `k` at `guard` (nothing for `k = 0`). -/
+def addConst (guard : List Name) (k : Nat) (acc : List Guarded) : List Guarded :=
+  if k = 0 then acc else .const guard k :: acc
 
-/-- Split on the parameter `p` being zero or positive. -/
-def byCases (fuel : Nat) (p : Name) (l r : Level) (diff : Int) : Option Bool := do
-  let l0 := simplify (subst [p] [.zero] l)
-  let r0 := simplify (subst [p] [.zero] r)
-  if ← leqCore fuel l0 r0 diff then
-    let ls := simplify (subst [p] [.succ (.param p)] l)
-    let rs := simplify (subst [p] [.succ (.param p)] r)
-    leqCore fuel ls rs diff
-  else pure false
+/-- Add `x` to a guard. -/
+def addGuard (x : Name) (guard : List Name) : List Name :=
+  if guard.contains x then guard else x :: guard
 
-end
+/-- The termination measure of `normAux`: an `imax`'s right side weighs
+double, so that `imax u (imax v w)` may become `imax (max u v) w`. -/
+def normWeight : Level → Nat
+  | .zero | .param _ => 0
+  | .succ u => normWeight u + 1
+  | .max u v => normWeight u + normWeight v + 1
+  | .imax u v => normWeight u + 2 * normWeight v + 1
 
-/-- A generous fuel bound for `leqCore`; exceeded only by pathological input
-(a `max` chain deeper than the bound: `tests/e2e/level_fuel_*`), which
-the checker then DECLINES — never a verdict. -/
-def defaultFuel : Nat := 10000
+/-- Prepend the pieces of `l + k` at `guard` to `acc`.  An `imax` chain
+`imax u (imax v w)` is read as `imax (max u v) w` (equal at every
+assignment), so a chain of `n` binders costs `n` steps; only a `max` on
+the right of an `imax` copies its left side. -/
+def normAux : Level → List Name → Nat → List Guarded → List Guarded
+  | .zero, g, k, acc => addConst g k acc
+  | .succ u, g, k, acc => normAux u g (k + 1) acc
+  | .max u v, g, k, acc => normAux v g k (normAux u g k acc)
+  | .param x, g, k, acc => .var g x k :: addConst g k acc
+  | .imax _ .zero, g, k, acc => addConst g k acc
+  | .imax u (.succ v), g, k, acc => normAux v g (k + 1) (normAux u g k acc)
+  | .imax u (.max v w), g, k, acc => normAux (.imax u w) g k (normAux (.imax u v) g k acc)
+  | .imax u (.imax v w), g, k, acc => normAux (.imax (.max u v) w) g k acc
+  | .imax u (.param x), g, k, acc => normAux u (addGuard x g) k (.var g x k :: addConst g k acc)
+termination_by l => normWeight l
+decreasing_by all_goals simp only [normWeight]; omega
 
-/-- Decide `l ≤ r` semantically; `none` is an exhausted comparison. -/
-def leq (l r : Level) : Option Bool :=
-  leqCore defaultFuel (simplify l) (simplify r) 0
+/-- The guarded normal form of a level. -/
+def norm (l : Level) : List Guarded := normAux l [] 0 []
 
-/-- Decide semantic equality of two levels; `none` is an exhausted comparison.
-Syntactic equality decides directly — first on the levels themselves
-(`l == r`, which is pointer- and hash-first, task #176 P2), then on
-their simplified forms (the reference kernels' fast path); otherwise
-antisymmetric `leq`, short-circuited.
+/-- Domination of one piece by another: wherever the first counts, the
+second counts and is at least as large. -/
+def Guarded.le : Guarded → Guarded → Bool
+  | .const g k, .const h m => k ≤ m && subsetNames h g
+  | .const g k, .var h y m => k ≤ m + 1 && g.contains y && subsetNames h g
+  | .var _ _ _, .const _ _ => false
+  | .var g x k, .var h y m => x == y && k ≤ m && subsetNames h (x :: g)
 
-**Conformance note (restrictions-are-findings, task #176 P2).**  The
-first disjunct is what official's `is_equivalent` does and con-leche did
-not: `bool is_equivalent(level const & lhs, level const & rhs) {
-return lhs == rhs || normalize(lhs) == normalize(rhs); }`
-(`level.cpp:518`).  It is *provably redundant* here — `l = r` implies
-`simplify l = simplify r` — so the alignment is verdict-neutral by
-construction, not merely accept-superset: `isEquiv_eq_withoutPtr` and
-`isEquiv_of_beq` (`Verify/Level.lean`) pin both directions.  What it
-buys is speed: `simplify` allocates, `l == r` on a shared level is one
-pointer compare. -/
-def isEquiv (l r : Level) : Option Bool := do
-  if l == r then pure true
-  else if simplify l = simplify r then pure true
-  else if ← leq l r then leq r l else pure false
+/-- Every piece of `a` is dominated by a piece of `b`. -/
+def normLe (a b : List Guarded) : Bool := a.all fun t => b.any t.le
 
-/-- Decide pointwise semantic equality of two level lists (`false` on length
+/-- Decide `l ≤ r` at every assignment (complete: `Verify.Level.leq_iff`).
+Syntactic equality first, pointer- and hash-first (official `is_geq`'s
+`u == v` disjunct). -/
+def leq (l r : Level) : Bool := l == r || normLe (norm l) (norm r)
+
+/-- Decide `l = r` at every assignment (complete:
+`Verify.Level.isEquiv_iff`).  Syntactic equality first, pointer- and
+hash-first (official `is_equivalent`'s `lhs == rhs`, `level.cpp`): on a
+shared level one pointer compare. -/
+def isEquiv (l r : Level) : Bool :=
+  l == r || (let a := norm l; let b := norm r; normLe a b && normLe b a)
+
+/-- Decide pointwise equality of two level lists (`false` on length
 mismatch). -/
-def isEquivList : List Level → List Level → Option Bool
-  | [], [] => some true
-  | l :: ls, r :: rs => do
-    if ← isEquiv l r then isEquivList ls rs else pure false
-  | _, _ => some false
+def isEquivList : List Level → List Level → Bool
+  | [], [] => true
+  | l :: ls, r :: rs => isEquiv l r && isEquivList ls rs
+  | _, _ => false
 
 /-- Certainly nonzero under *every* level assignment (`succ`-headed
 somewhere along every `max`, and along the `imax` right spine).

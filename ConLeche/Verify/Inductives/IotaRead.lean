@@ -313,15 +313,12 @@ theorem listRel_length {α β : Type} {r : α → β → Bool} :
     simp [listRel_length h.2]
   | [], _ :: _, h | _ :: _, [], h => by simp [listRel] at h
 
-theorem isEquivList_length : ∀ {us vs : List Level}, Level.isEquivList us vs = some true →
+theorem isEquivList_length : ∀ {us vs : List Level}, Level.isEquivList us vs = true →
     us.length = vs.length
   | [], [], _ => rfl
   | u :: us, v :: vs, h => by
-    simp only [Level.isEquivList, bind, Option.bind_eq_some_iff] at h
-    obtain ⟨b, -, h⟩ := h
-    cases b with
-    | true => simp [isEquivList_length h]
-    | false => simp at h
+    simp only [Level.isEquivList, Bool.and_eq_true] at h
+    simp [isEquivList_length h.2]
   | [], _ :: _, h | _ :: _, [], h => by simp [Level.isEquivList] at h
 
 end ConLeche

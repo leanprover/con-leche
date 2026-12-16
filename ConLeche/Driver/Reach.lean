@@ -841,7 +841,7 @@ def validateCtx (ds : Array Declaration) (hs : Array Name) : Except CheckError U
 def typeIsPropC (fe : FEnv) (cv : ConstantVal) : CheckCM Bool := do
   let jsty ← inferI .verified fe false checkFuel false 0 cv.type
   let u ← opSIxC .verified fe 0 jsty
-  liftFueled "level comparison" (Level.isEquiv u .zero)
+  pure (Level.isEquiv u .zero)
 
 /-- **The part of the context below a name**: the records before the first one storing it (the
 specification's `Module.part`). -/

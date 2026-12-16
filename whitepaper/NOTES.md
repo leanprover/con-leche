@@ -654,3 +654,9 @@ by `FvarsOk`, each free variable's value in what its own type annotation denotes
 environment model `EnvModel` has the shape of the input's models, so its laws, the ι law among
 them, are stated on values and the bridge to `IsModel` reads the clauses off them directly. The
 fragment's `interp` now matches `Expr.eval` clause by clause on the fragment's terms.
+
+**(2026-12-16) The level oracle is now proved complete.** Item 4's premise is out of date:
+`Verify/Level.lean` proves `leq` and `isEquiv` sound *and complete* for `eval` (`leq_iff`,
+`isEquiv_iff`; con-leche compares levels through a guarded normal form, task #677). The
+fragment's `LevelOracle` class is now exactly what the real checker proves; the model proof
+still consumes only the `= true` direction.

@@ -185,7 +185,7 @@ def targetParamsDefEqC (fe : FEnv) (d : Nat) (names : List Name) (lvls : List Le
 def targetClassMatchC (fe : FEnv) (p : BlockShape) (formerTys : List Expr)
     (pfvs : List Expr) (us : List Level) (ds : List Expr) (lvls : List Level) (eds : List Expr) :
     CheckCM Bool := do
-  unless Level.isEquivList us lvls == some true do return false
+  unless Level.isEquivList us lvls do return false
   targetParamsDefEqC mode fe (pfvs.length + formerTys.length) p.memberNames (p.lps.map .param)
     (targetHoles formerTys pfvs.length) pfvs ds eds
 

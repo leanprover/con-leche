@@ -72,14 +72,6 @@ theorem ws_of_ws0 {d : Nat} {e : Expr} (h : WScoped 0 e) : WScoped d e :=
     CvsWS (cv :: l) = (WScoped 0 cv.type ∧ CvsWS l) := by
   simp [CvsWS]
 
-/-- The level comparison's resource lift at the cached driver (operation-free). -/
-theorem liftFueledS_spec {env : Env} {α : Type} {what : String} {o : Option α} {s₀ : CState}
-    (hs : CSOK mode false env s₀) :
-    ⦃fun s => s = s₀⦄ (liftFueled what o : CheckCM α)
-    ⦃fun v s' => CSOK mode false env s' ∧ (liftFueled what o : CheckM α) = .ok v; ⊤⦄ := by
-  sym only [conleche_grind, liftFueled.eq_1, liftFueled.eq_2] =>
-    vcgen [liftFueled] <;> finish
-
 /-! ## 2. The single-environment stages, simulated -/
 
 section Sims
@@ -145,8 +137,7 @@ theorem checkBlockAgreeS_spec (henv : EnvWF env) {nP : Nat}
     obtain ⟨cvTa, s⟩ := x
     intro _ _ _
     sym only [conleche_grind, checkBlockAgree.eq_2, unwrapOr, List.map_cons] =>
-      vcgen [checkBlockAgree, unwrapOr, checkBlockDomsAtS_spec henv,
-        liftFueledS_spec (mode := .verified) (env := env), ih] <;> finish
+      vcgen [checkBlockAgree, unwrapOr, checkBlockDomsAtS_spec henv, ih] <;> finish
 
 theorem checkBlockIndsS_spec (henv : EnvWF env)
     {p : BlockShape} {isRec : Bool} {s₀ : CState} (hs : CSOK .verified false env s₀) :

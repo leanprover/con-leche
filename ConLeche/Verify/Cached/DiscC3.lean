@@ -827,8 +827,7 @@ major's `margs`, read as lists past the case decision. -/
         (cvj.levelParams.map Level.param)
     | .levels lvls => substLevelTreesM cv.levelParams us lvls
   if ← iotaCase3I mode fe eager lv fe.find? isK induct cmpLvls then do
-    let oL ← isEquivListLM usj cmpLvls
-    if ← liftFueled "level comparison" oL then do
+    if ← isEquivListLM usj cmpLvls then do
       let argsL ← pure (args.toList.take k)
       let margsL ← pure margs.toList
       let cmpArgs : List Expr ←
@@ -853,7 +852,7 @@ major's `margs`, read as lists past the case decision. -/
     (cnP : Nat) (rl : RecRule) (margs : List Expr) : CheckM Bool := do
   let cmp := recFireComparands rl cnP cv.levelParams us cvj.levelParams args rP
   if ← iotaCaseAt r.whnf env.find? isK induct cmp.1 then do
-    if ← liftFueled "level comparison" (Level.isEquivList usj cmp.1) then
+    if Level.isEquivList usj cmp.1 then
       if ← defEqList r env depth (margs.take cnP) cmp.2 then
         if ← iotaCertsFull r env depth
             (cvj.type.instantiateLevelParams cvj.levelParams usj)
@@ -1124,7 +1123,7 @@ theorem iotaCertC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {d : Nat
   obtain ⟨_, nF, _, hfj⟩ := ctorVal?_some hfj
   sym only [conleche_grind, iotaCertP, iotaCaseAt, constTyOf, ConstantInfo.toConstantVal,
       Option.isSome_some, EnvWF.ctorTy_closed henv hfj] =>
-    vcgen [iotaCertI, liftFueled, substLevelTreesM, iotaCase3C_spec ih henv, isEquivListLM_spec (mode := mode) (eager := eager) (env := env),
+    vcgen [iotaCertI, substLevelTreesM, iotaCase3C_spec ih henv, isEquivListLM_spec (mode := mode) (eager := eager) (env := env),
       pinArgsC_spec (mode := mode) (eager := eager) (env := env),
       defEqListC_spec ih, constTyAtM_spec (mode := mode) (eager := eager) (env := env),
       iotaCertsFullC_spec ih, iotaIndexOkC_spec ih] <;> finish

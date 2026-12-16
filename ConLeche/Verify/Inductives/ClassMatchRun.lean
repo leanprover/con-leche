@@ -196,7 +196,7 @@ the parameters matched pairwise over the prefix with the holes on top. -/
 theorem targetClassMatch_true {p : BlockShape} {formerTys pfvs : List Expr}
     {us lvls : List Level} {ds eds : List Expr}
     (h : targetClassMatch ops env p formerTys pfvs us ds lvls eds = .ok true) :
-    Level.isEquivList us lvls = some true ∧
+    Level.isEquivList us lvls = true ∧
       targetParamsDefEq ops env (pfvs.length + formerTys.length)
         (targetAbs p.memberNames (p.lps.map .param) (targetHoles formerTys pfvs.length)) pfvs
         ds eds = .ok true := by
@@ -280,10 +280,10 @@ namespace ConLeche
 
 /-! ## A class matches its own instantiation -/
 
-theorem isEquivList_self : ∀ (us : List Level), Level.isEquivList us us = some true
+theorem isEquivList_self : ∀ (us : List Level), Level.isEquivList us us = true
   | [] => rfl
   | u :: us => by
-    have h : Level.isEquiv u u = some true := Level.isEquiv_of_beq (by simp)
+    have h : Level.isEquiv u u = true := Level.isEquiv_of_beq (by simp)
     simp [Level.isEquivList, h, isEquivList_self us]
 
 theorem targetParamsDefEq_self {ops : CheckerOps CheckM} {env : Env} {d : Nat}
