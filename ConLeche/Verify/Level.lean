@@ -5,19 +5,17 @@ public import ConLeche.Kernel.Level
 public section
 
 /-!
-# Soundness of the level operations
+# Soundness and completeness of the level operations
 
 Levels are given semantics by evaluation into `Nat` under an assignment of
 the parameters (`Level.eval`).  The results proved here:
 
-* `eval_simplify`: `simplify` preserves evaluation.
-* `leqCore_sound`: `leqCore … = some true` implies `eval φ l ≤ eval φ r + diff`
-  for every assignment `φ`.
-* `isEquiv_sound`: `isEquiv l r = some true` implies `eval φ l = eval φ r`
-  for every assignment `φ`.
+* `eval_subst`: substitution is evaluation at the substituted assignment.
+* `leq_iff`: `leq l r = true ↔ ∀ φ, eval φ l ≤ eval φ r`.
+* `isEquiv_iff`: `isEquiv l r = true ↔ ∀ φ, eval φ l = eval φ r`, and
+  `isEquivList_iff` pointwise.
 
-Only the `true` direction is needed: a `false` verdict leads to rejection,
-which needs no justification, and `none` is an internal error.
+Both directions hold: the comparison is complete (task #677).
 -/
 
 namespace ConLeche.Level
@@ -35,170 +33,283 @@ theorem eval_subst (φ : Name → Nat) (ks : List Name) (vs : List Level) (l : L
     eval φ (subst ks vs l) = eval (substFn φ ks vs) l := by
   fun_induction subst with grind [eval, eval_subst_go]
 
-theorem eval_combining (φ : Name → Nat) (l r : Level) :
-    eval φ (combining l r) = Max.max (eval φ l) (eval φ r) := by
-  fun_induction combining with grind [eval]
+/-! ## The guarded normal form (task #677)
 
-theorem eval_simplify (φ : Name → Nat) (l : Level) :
-    eval φ (simplify l) = eval φ l := by
-  fun_induction simplify with grind [eval, eval_combining]
+`normAux` is exact (`evalNorm_normAux`), a domination is sound
+(`Guarded.le_sound`), and pieces of a normal form that is bounded by
+another at every assignment are each dominated (`normLe_complete`):
+for a constant piece `k` at guard `g`, the assignment that is `1` on
+`g` and `0` elsewhere; for a parameter piece `x + k`, the same with `x`
+raised above every constant and offset of the other side.  Following
+the separation theorem of Géran, "A Canonical Form for Universe Levels
+in Impredicative Type Theory", in the form Lean4Lean (Mario Carneiro,
+`Lean4Lean/Verify/Level.lean`, `NormLevel.separation`) proves it. -/
 
-/-- The semantic statement decided by `leqCore fuel l r diff = some true`. -/
-def Sem (l r : Level) (diff : Int) : Prop :=
-  ∀ φ : Name → Nat, (eval φ l : Int) ≤ eval φ r + diff
+/-- The value of a piece. -/
+def Guarded.eval (φ : Name → Nat) : Guarded → Nat
+  | .const g k => if ∀ z ∈ g, φ z ≠ 0 then k else 0
+  | .var g x k => if φ x ≠ 0 ∧ ∀ z ∈ g, φ z ≠ 0 then φ x + k else 0
 
-private theorem bind_and_some_true {x y : Option Bool}
-    (h : (do if ← x then y else pure false : Option Bool) = some true) :
-    x = some true ∧ y = some true := by
-  cases x with
-  | none => simp_all [Bind.bind, Option.bind]
-  | some b => cases b <;> simp_all [Bind.bind, Option.bind, Pure.pure]
+/-- The value of a normal form: the maximum of its pieces. -/
+def evalNorm (φ : Name → Nat) : List Guarded → Nat
+  | [] => 0
+  | t :: ts => Max.max (t.eval φ) (evalNorm φ ts)
 
-private theorem bind_or_some_true {x y : Option Bool}
-    (h : (do if ← x then pure true else y : Option Bool) = some true) :
-    x = some true ∨ y = some true := by
-  cases x with
-  | none => simp_all [Bind.bind, Option.bind]
-  | some b => cases b <;> simp_all [Bind.bind, Option.bind, Pure.pure]
+theorem subsetNames_iff {a b : List Name} : subsetNames a b = true ↔ ∀ z ∈ a, z ∈ b := by
+  simp [subsetNames]
 
-/-- Point update of an assignment. -/
-private def upd (φ : Name → Nat) (p : Name) (v : Nat) : Name → Nat :=
-  fun n => if p = n then v else φ n
+theorem evalNorm_addConst (φ : Name → Nat) (g : List Name) (k : Nat) (acc : List Guarded) :
+    evalNorm φ (addConst g k acc)
+      = Max.max (evalNorm φ acc) (if ∀ z ∈ g, φ z ≠ 0 then k else 0) := by
+  unfold addConst
+  split
+  · subst_vars; split <;> simp
+  · simp only [evalNorm, Guarded.eval]; omega
 
-private theorem eval_subst_single (φ : Name → Nat) (p : Name) (v : Level) (l : Level) :
-    eval φ (subst [p] [v] l) = eval (upd φ p (eval φ v)) l := by
-  rw [eval_subst]
-  have h : substFn φ [p] [v] = upd φ p (eval φ v) := by
-    funext n; simp [substFn, upd]
-  rw [h]
+theorem guard_addGuard (φ : Name → Nat) (x : Name) (g : List Name) :
+    (∀ z ∈ addGuard x g, φ z ≠ 0) ↔ φ x ≠ 0 ∧ ∀ z ∈ g, φ z ≠ 0 := by
+  unfold addGuard
+  split
+  · next h =>
+    have hx : x ∈ g := by simpa using h
+    exact ⟨fun H => ⟨H x hx, H⟩, fun H => H.2⟩
+  · simp
 
-/-- `byCases` is sound for an arbitrary split parameter. -/
-theorem byCases_sound {fuel : Nat}
-    (ih : ∀ l r diff, leqCore fuel l r diff = some true → Sem l r diff)
-    {p : Name} {l r : Level} {diff : Int}
-    (h : byCases fuel p l r diff = some true) : Sem l r diff := by
-  unfold byCases at h
-  obtain ⟨h0, hs⟩ := bind_and_some_true h
-  have s0 := ih _ _ _ h0
-  have ss := ih _ _ _ hs
-  intro φ
-  by_cases hp : φ p = 0
-  · have := s0 (upd φ p 0)
-    rw [eval_simplify, eval_simplify, eval_subst_single, eval_subst_single] at this
-    have hupd : upd (upd φ p 0) p (eval (upd φ p 0) Level.zero) = φ := by
-      funext n; simp only [upd, eval]; split <;> simp_all
-    rw [hupd] at this
-    exact this
-  · obtain ⟨k, hk⟩ : ∃ k, φ p = k + 1 := ⟨φ p - 1, by omega⟩
-    have := ss (upd φ p k)
-    rw [eval_simplify, eval_simplify, eval_subst_single, eval_subst_single] at this
-    have hupd : upd (upd φ p k) p (eval (upd φ p k) (Level.succ (Level.param p))) = φ := by
-      funext n; simp only [upd, eval]; split <;> simp_all
-    rw [hupd] at this
-    exact this
+/-- `normAux` adds exactly `l + k` at its guard. -/
+theorem evalNorm_normAux (φ : Name → Nat) (l : Level) (g : List Name) (k : Nat)
+    (acc : List Guarded) :
+    evalNorm φ (normAux l g k acc)
+      = Max.max (evalNorm φ acc) (if ∀ z ∈ g, φ z ≠ 0 then eval φ l + k else 0) := by
+  fun_induction normAux l g k acc <;>
+    simp only [evalNorm, Guarded.eval, evalNorm_addConst, eval, guard_addGuard, *] <;> grind
 
-private theorem eval_imax_imax (φ : Name → Nat) (a x y : Level) :
-    eval φ (Level.imax a (.imax x y)) = eval φ (Level.max (.imax a y) (.imax x y)) := by
-  simp only [eval]; grind
+theorem evalNorm_norm (φ : Name → Nat) (l : Level) : evalNorm φ (norm l) = eval φ l := by
+  simp [norm, evalNorm_normAux, evalNorm]
 
-private theorem eval_imax_max (φ : Name → Nat) (a x y : Level) :
-    eval φ (Level.imax a (.max x y)) = eval φ (Level.max (.imax a x) (.imax a y)) := by
-  simp only [eval]; grind
+/-- A domination is sound. -/
+theorem Guarded.le_sound {t t' : Guarded} (h : t.le t' = true) (φ : Name → Nat) :
+    t.eval φ ≤ t'.eval φ := by
+  cases t <;> cases t' <;>
+    simp only [Guarded.le, Bool.and_eq_true, decide_eq_true_eq, subsetNames_iff,
+      List.contains_iff_mem, List.mem_cons, beq_iff_eq, Bool.false_eq_true] at h <;>
+    simp only [Guarded.eval]
+  · obtain ⟨hk, hs⟩ := h
+    split <;> split <;> grind
+  · obtain ⟨⟨hk, hy⟩, hs⟩ := h
+    split <;> split <;> grind
+  · obtain ⟨⟨rfl, hk⟩, hs⟩ := h
+    split <;> split <;> grind
 
-/-- Soundness of `leqCore` (with `rest`, `imaxRules`, `byCases`):
-a `some true` verdict means `l ≤ r + diff` under every assignment. -/
-theorem leqCore_sound : ∀ {fuel : Nat} {l r : Level} {diff : Int},
-    leqCore fuel l r diff = some true → Sem l r diff := by
-  intro fuel
-  induction fuel with
-  | zero => intro l r diff h; simp [leqCore] at h
-  | succ fuel ih =>
-    have imaxRules_sound : ∀ {l r diff}, imaxRules fuel l r diff = some true → Sem l r diff := by
-      intro l r diff h
-      unfold imaxRules at h
-      split at h
-      · exact byCases_sound (fun _ _ _ => ih) h
-      · exact byCases_sound (fun _ _ _ => ih) h
-      · intro φ; have H := ih h φ; rw [eval_imax_imax]; exact H
-      · intro φ; have H := ih h φ; rw [eval_simplify] at H; rw [eval_imax_max]; exact H
-      · intro φ; have H := ih h φ; rw [eval_imax_imax]; exact H
-      · intro φ; have H := ih h φ; rw [eval_simplify] at H; rw [eval_imax_max]; exact H
-      · simp at h
-    have rest_sound : ∀ {l r diff}, rest fuel l r diff = some true → Sem l r diff := by
-      intro l r diff h
-      unfold rest at h
-      split at h
-      · simp only [Option.some.injEq, Bool.and_eq_true, decide_eq_true_eq] at h
-        obtain ⟨rfl, hd⟩ := h
-        intro φ; omega
-      · simp at h
-      · simp only [Option.some.injEq, decide_eq_true_eq] at h
-        intro φ; simp only [eval]; omega
-      · intro φ; have H := ih h φ; simp only [eval]; push_cast; omega
-      · intro φ; have H := ih h φ; simp only [eval] at H ⊢; push_cast at H ⊢; omega
-      · obtain ⟨h1, h2⟩ := bind_and_some_true h
-        intro φ; have H1 := ih h1 φ; have H2 := ih h2 φ
-        simp only [eval] at H1 H2 ⊢; omega
-      · rcases bind_or_some_true h with h1 | h1 <;>
-          { intro φ; have H := ih h1 φ; simp only [eval] at H ⊢; omega }
-      · rcases bind_or_some_true h with h1 | h1 <;>
-          { intro φ; have H := ih h1 φ; simp only [eval] at H ⊢; omega }
-      · split at h
-        · split at h
-          · subst_eqs
-            rename_i hcond
-            simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
-            obtain ⟨⟨rfl, rfl⟩, hd⟩ := hcond
-            intro φ; omega
-          · exact imaxRules_sound h
-        · exact imaxRules_sound h
-    intro l r diff h
-    unfold leqCore at h
-    split at h
-    · next hc =>
-      obtain ⟨rfl, hd⟩ := hc
-      intro φ; simp only [eval]; omega
-    · split at h
-      · simp at h
-      · exact rest_sound h
+theorem le_evalNorm_of_mem {t : Guarded} {ts : List Guarded} (h : t ∈ ts) (φ : Name → Nat) :
+    t.eval φ ≤ evalNorm φ ts := by
+  induction ts with
+  | nil => cases h
+  | cons t' ts ih =>
+    rcases List.mem_cons.mp h with rfl | h
+    · simp only [evalNorm]; omega
+    · have := ih h; simp only [evalNorm]; omega
 
-theorem leq_sound {l r : Level} (h : leq l r = some true) :
-    ∀ φ, eval φ l ≤ eval φ r := by
-  intro φ
-  have := leqCore_sound (fuel := defaultFuel) (by simpa [leq] using h) φ
-  rw [eval_simplify, eval_simplify] at this
-  omega
+theorem exists_le_of_le_evalNorm {n : Nat} {φ : Name → Nat} :
+    ∀ {ts : List Guarded}, 0 < n → n ≤ evalNorm φ ts → ∃ t ∈ ts, n ≤ t.eval φ
+  | [], h0, h => by simp [evalNorm] at h; omega
+  | t :: ts, h0, h => by
+    simp only [evalNorm] at h
+    by_cases ht : n ≤ t.eval φ
+    · exact ⟨t, List.mem_cons_self, ht⟩
+    · obtain ⟨t', h', hle⟩ := exists_le_of_le_evalNorm (φ := φ) (ts := ts) h0 (by omega)
+      exact ⟨t', List.mem_cons_of_mem _ h', hle⟩
 
-/-- **Conformance, task #176 P2 (restrictions-are-findings).**  The
-`l == r` disjunct `isEquiv` gained — official's
-`is_equivalent(lhs, rhs) = lhs == rhs || normalize lhs == normalize rhs`
-(`level.cpp:518`) — is *redundant*: `isEquiv` is equal to the
-definition without it, because `l = r` implies
-`simplify l = simplify r`, which already returned `some true`.  So the
-alignment is verdict-neutral in **both** directions, not merely an
-accept-superset. -/
-theorem isEquiv_eq_withoutPtr (l r : Level) :
-    isEquiv l r
-      = (if simplify l = simplify r then pure true
-         else do if ← leq l r then leq r l else pure false) := by
-  rw [isEquiv]
-  by_cases h : (l == r) = true
-  · rw [ite_eq_left h, ite_eq_left (congrArg simplify (eq_of_beq h))]
-  · rw [ite_eq_right h]
+theorem normLe_sound {a b : List Guarded} (h : normLe a b = true) (φ : Name → Nat) :
+    evalNorm φ a ≤ evalNorm φ b := by
+  induction a with
+  | nil => simp [evalNorm]
+  | cons t a ih =>
+    simp only [normLe, List.all_cons, Bool.and_eq_true, List.any_eq_true] at h
+    obtain ⟨⟨t', ht', hle⟩, hrest⟩ := h
+    have := Guarded.le_sound hle φ
+    have := le_evalNorm_of_mem ht' φ
+    have := ih hrest
+    simp only [evalNorm]; omega
 
-/-- The disjunct, read off: syntactically equal levels are equivalent. -/
-theorem isEquiv_of_beq {l r : Level} (h : (l == r) = true) :
-    isEquiv l r = some true := by rw [isEquiv, ite_eq_left h]; rfl
+/-- The largest constant or offset of a normal form. -/
+def bound : List Guarded → Nat
+  | [] => 0
+  | .const _ k :: ts => Max.max k (bound ts)
+  | .var _ _ k :: ts => Max.max k (bound ts)
 
-theorem isEquiv_sound {l r : Level} (h : isEquiv l r = some true) :
-    ∀ φ, eval φ l = eval φ r := by
-  intro φ
-  by_cases hss : simplify l = simplify r
-  · have := congrArg (eval φ) hss
-    rwa [eval_simplify, eval_simplify] at this
-  · rw [isEquiv_eq_withoutPtr, ite_eq_right hss] at h
-    obtain ⟨h1, h2⟩ := bind_and_some_true h
-    exact Nat.le_antisymm (leq_sound h1 φ) (leq_sound h2 φ)
+theorem le_bound_const {g : List Name} {k : Nat} {ts : List Guarded}
+    (h : Guarded.const g k ∈ ts) : k ≤ bound ts := by
+  induction ts with
+  | nil => cases h
+  | cons t ts ih =>
+    rcases List.mem_cons.mp h with rfl | h
+    · simp only [bound]; omega
+    · have := ih h; cases t <;> simp only [bound] <;> omega
+
+theorem le_bound_var {g : List Name} {x : Name} {k : Nat} {ts : List Guarded}
+    (h : Guarded.var g x k ∈ ts) : k ≤ bound ts := by
+  induction ts with
+  | nil => cases h
+  | cons t ts ih =>
+    rcases List.mem_cons.mp h with rfl | h
+    · simp only [bound]; omega
+    · have := ih h; cases t <;> simp only [bound] <;> omega
+
+/-- The normal form has no constant piece `0`. -/
+def NoZero (ts : List Guarded) : Prop := ∀ g, Guarded.const g 0 ∉ ts
+
+theorem NoZero.addConst {g : List Name} {k : Nat} {acc : List Guarded} (h : NoZero acc) :
+    NoZero (addConst g k acc) := by
+  intro g' hm
+  unfold Level.addConst at hm
+  split at hm
+  · exact h g' hm
+  · rcases List.mem_cons.mp hm with he | hm
+    · cases he; omega
+    · exact h g' hm
+
+theorem noZero_normAux (l : Level) (g : List Name) (k : Nat) (acc : List Guarded)
+    (h : NoZero acc) : NoZero (normAux l g k acc) := by
+  fun_induction normAux l g k acc with
+  | case1 => exact h.addConst
+  | case2 _ _ _ _ ih => exact ih h
+  | case3 _ _ _ _ _ ihu ihv => exact ihv (ihu h)
+  | case4 x g k acc =>
+    intro g' hm
+    rcases List.mem_cons.mp hm with he | hm
+    · cases he
+    · exact h.addConst g' hm
+  | case5 => exact h.addConst
+  | case6 _ _ _ _ _ ihu ihv => exact ihv (ihu h)
+  | case7 _ _ _ _ _ _ ih1 ih2 => exact ih2 (ih1 h)
+  | case8 _ _ _ _ _ _ ih1 ih2 => exact ih2 (ih1 h)
+  | case9 u x g k acc ih =>
+    refine ih ?_
+    intro g' hm
+    rcases List.mem_cons.mp hm with he | hm
+    · cases he
+    · exact h.addConst g' hm
+
+theorem noZero_norm (l : Level) : NoZero (norm l) :=
+  noZero_normAux l [] 0 [] (fun _ h => nomatch h)
+
+/-- Separation: a piece bounded by a normal form at every assignment is
+dominated by one of its pieces. -/
+theorem Guarded.exists_le {t : Guarded} (ht : ∀ g, t ≠ .const g 0) {b : List Guarded}
+    (h : ∀ φ, t.eval φ ≤ evalNorm φ b) : ∃ t' ∈ b, t.le t' = true := by
+  match t with
+  | .const g k =>
+    have hk : k ≠ 0 := fun e => ht g (by rw [e])
+    let φ : Name → Nat := fun z => if z ∈ g then 1 else 0
+    have hg : ∀ z ∈ g, φ z ≠ 0 := fun z hz => by simp [φ, hz]
+    have h1 : k ≤ evalNorm φ b := by
+      have := h φ; simp only [Guarded.eval, ite_eq_left hg] at this; exact this
+    obtain ⟨t', ht', hle⟩ := exists_le_of_le_evalNorm (by omega) h1
+    refine ⟨t', ht', ?_⟩
+    have hsub : ∀ {h' : List Name}, (∀ z ∈ h', φ z ≠ 0) → ∀ z ∈ h', z ∈ g := by
+      intro h' H z hz; have := H z hz; simp only [φ] at this; split at this <;> simp_all
+    match t' with
+    | .const h' m =>
+      simp only [Guarded.eval] at hle
+      split at hle
+      · next H =>
+        simp only [Guarded.le, Bool.and_eq_true, decide_eq_true_eq, subsetNames_iff]
+        exact ⟨hle, hsub H⟩
+      · omega
+    | .var h' y m =>
+      simp only [Guarded.eval] at hle
+      split at hle
+      · next H =>
+        have hy : y ∈ g := hsub (h' := [y]) (by simpa using H.1) y (by simp)
+        have hφy : φ y = 1 := by simp [φ, hy]
+        simp only [Guarded.le, Bool.and_eq_true, decide_eq_true_eq, subsetNames_iff,
+          List.contains_iff_mem]
+        exact ⟨⟨by omega, hy⟩, hsub H.2⟩
+      · omega
+  | .var g x k =>
+    let N := bound b + 2
+    let φ : Name → Nat := fun z => if z = x then N else if z ∈ g then 1 else 0
+    have hx : φ x = N := by simp [φ]
+    have hg : ∀ z ∈ g, φ z ≠ 0 := fun z hz => by simp only [φ]; split <;> simp_all [N]
+    have h1 : N + k ≤ evalNorm φ b := by
+      have := h φ
+      simp only [Guarded.eval, hx] at this
+      rw [ite_eq_left ⟨by simp [N], hg⟩] at this; exact this
+    obtain ⟨t', ht', hle⟩ := exists_le_of_le_evalNorm (by omega) h1
+    refine ⟨t', ht', ?_⟩
+    have hsub : ∀ {h' : List Name}, (∀ z ∈ h', φ z ≠ 0) → ∀ z ∈ h', z = x ∨ z ∈ g := by
+      intro h' H z hz; have := H z hz; simp only [φ] at this
+      split at this
+      · exact .inl ‹_›
+      · split at this <;> simp_all
+    match t' with
+    | .const h' m =>
+      have := le_bound_const ht'
+      simp only [Guarded.eval] at hle
+      split at hle <;> omega
+    | .var h' y m =>
+      have hm := le_bound_var ht'
+      simp only [Guarded.eval] at hle
+      split at hle
+      · next H =>
+        by_cases hyx : y = x
+        · subst hyx
+          simp only [Guarded.le, Bool.and_eq_true, decide_eq_true_eq, subsetNames_iff,
+            beq_self_eq_true, true_and, List.mem_cons]
+          exact ⟨by omega, hsub H.2⟩
+        · have : φ y ≤ 1 := by simp only [φ, ite_eq_right hyx]; split <;> omega
+          omega
+      · omega
+
+theorem normLe_complete {a b : List Guarded} (ha : NoZero a)
+    (h : ∀ φ, evalNorm φ a ≤ evalNorm φ b) : normLe a b = true := by
+  simp only [normLe, List.all_eq_true, List.any_eq_true]
+  intro t hta
+  exact Guarded.exists_le (fun g e => ha g (e ▸ hta))
+    (fun φ => Nat.le_trans (le_evalNorm_of_mem hta φ) (h φ))
+
+/-- **Completeness and soundness of `leq`.** -/
+theorem leq_iff {l r : Level} : leq l r = true ↔ ∀ φ, eval φ l ≤ eval φ r := by
+  constructor
+  · intro h φ
+    simp only [leq, Bool.or_eq_true] at h
+    rcases h with h | h
+    · rw [eq_of_beq h]; exact Nat.le_refl _
+    · have := normLe_sound h φ; rwa [evalNorm_norm, evalNorm_norm] at this
+  · intro h
+    simp only [leq, Bool.or_eq_true]
+    exact .inr (normLe_complete (noZero_norm l) fun φ => by
+      rw [evalNorm_norm, evalNorm_norm]; exact h φ)
+
+theorem leq_sound {l r : Level} (h : leq l r = true) : ∀ φ, eval φ l ≤ eval φ r :=
+  leq_iff.mp h
+
+/-- **Completeness and soundness of `isEquiv`.** -/
+theorem isEquiv_iff {l r : Level} : isEquiv l r = true ↔ ∀ φ, eval φ l = eval φ r := by
+  have key : (normLe (norm l) (norm r) && normLe (norm r) (norm l)) = true
+      ↔ ∀ φ, eval φ l = eval φ r := by
+    rw [Bool.and_eq_true]
+    constructor
+    · intro ⟨h1, h2⟩ φ
+      have := normLe_sound h1 φ; have := normLe_sound h2 φ
+      rw [evalNorm_norm, evalNorm_norm] at *; omega
+    · intro h
+      refine ⟨normLe_complete (noZero_norm l) fun φ => ?_,
+        normLe_complete (noZero_norm r) fun φ => ?_⟩ <;>
+        simp [evalNorm_norm, h φ]
+  simp only [isEquiv, Bool.or_eq_true, key]
+  constructor
+  · rintro (h | h)
+    · intro φ; rw [eq_of_beq h]
+    · exact h
+  · exact .inr
+
+theorem isEquiv_sound {l r : Level} (h : isEquiv l r = true) : ∀ φ, eval φ l = eval φ r :=
+  isEquiv_iff.mp h
+
+/-- Syntactically equal levels are equivalent. -/
+theorem isEquiv_of_beq {l r : Level} (h : (l == r) = true) : isEquiv l r = true := by
+  simp [isEquiv, h]
 
 /-- Pointwise evaluation equality of two level lists. -/
 def EvalEqList (φ : Name → Nat) : List Level → List Level → Prop
@@ -206,15 +317,19 @@ def EvalEqList (φ : Name → Nat) : List Level → List Level → Prop
   | u :: us, v :: vs => eval φ u = eval φ v ∧ EvalEqList φ us vs
   | _, _ => False
 
-/-- Pointwise soundness of level-list equivalence. -/
-theorem isEquivList_sound : ∀ {us vs : List Level}, isEquivList us vs = some true →
-    ∀ φ, EvalEqList φ us vs
-  | [], [], _, φ => trivial
-  | u :: us, v :: vs, h, φ => by
-    obtain ⟨h1, h2⟩ := bind_and_some_true (by simpa [isEquivList] using h)
-    exact ⟨isEquiv_sound h1 φ, isEquivList_sound h2 φ⟩
-  | [], _ :: _, h, φ => by simp [isEquivList] at h
-  | _ :: _, [], h, φ => by simp [isEquivList] at h
+/-- **Completeness and soundness of `isEquivList`.** -/
+theorem isEquivList_iff : ∀ {us vs : List Level},
+    isEquivList us vs = true ↔ ∀ φ, EvalEqList φ us vs
+  | [], [] => by simp [isEquivList, EvalEqList]
+  | u :: us, v :: vs => by
+    simp only [isEquivList, Bool.and_eq_true, isEquiv_iff, isEquivList_iff, EvalEqList]
+    exact ⟨fun ⟨h1, h2⟩ φ => ⟨h1 φ, h2 φ⟩, fun h => ⟨fun φ => (h φ).1, fun φ => (h φ).2⟩⟩
+  | [], _ :: _ => by simp [isEquivList, EvalEqList]
+  | _ :: _, [] => by simp [isEquivList, EvalEqList]
+
+theorem isEquivList_sound {us vs : List Level} (h : isEquivList us vs = true) :
+    ∀ φ, EvalEqList φ us vs :=
+  isEquivList_iff.mp h
 
 /-- Pointwise-equivalent substitutions induce the same assignment. -/
 theorem substFn_congr {φ : Name → Nat} : ∀ {ks : List Name} {us vs : List Level},
