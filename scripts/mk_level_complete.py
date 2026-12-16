@@ -19,8 +19,18 @@ it), so the streams are written here rather than exported.
       | mk : Sort u → A` — the field's sort `u+1` against the type's,
       `leq (u+1) (max 1 (imax (u+1) u))`.
 
+  level_dup_chain        `def s.{u,v,w} : Sort (A+1) := Sort (B+1)`, where
+      `A = max w (X ⊔ … ⊔ X)` and `B = max X' (w ⊔ … ⊔ w)`, 10 000 copies each, of
+      `X = max (u+1) v` and `X' = max v (u+1)` (task #678: the normal form merges
+      duplicate pieces; it had 20 000 pieces a side, compared pairwise).
+  level_dag_tower        `def s.{u,v,w} : Sort (T+1) := Sort X'` with `T = max T' T'`,
+      20 levels deep over `X` (shared: 20 level nodes, a tree of 2^20 leaves):
+      the normal form is memoised per node.  Deeper towers stay out of reach of the other level
+      walks (parameter check, zero-ness, substitution), which walk the tree.
+
 Usage: scripts/mk_level_complete.py   (writes under tests/e2e/)
 """
+import gzip
 import json
 import os
 
@@ -37,6 +47,19 @@ def dump(name, recs):
         for r in recs:
             f.write(json.dumps(r, separators=(",", ":"), ensure_ascii=False) + "\n")
     print("%s: %d lines" % (name, len(recs)))
+
+
+def dump_gz(name, recs):
+    """`level_dup_chain` has ~20k lines: committed gzipped, deterministically (as
+    `scripts/mk_level_fuel.py`; `tests/arena.sh` reads the `.gz`)."""
+    p = os.path.join(ROOT, "tests/e2e", name + ".gz")
+    text = "".join(json.dumps(r, separators=(",", ":"), ensure_ascii=False) + "\n"
+                   for r in recs)
+    with open(p, "wb") as raw, \
+            gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0,
+                          compresslevel=9) as f:
+        f.write(text.encode("utf-8"))
+    print("%s.gz: %d lines" % (name, len(recs)))
 
 
 class S:
@@ -132,6 +155,46 @@ def level_complete_leq():
     dump("level_complete_leq.ndjson", s.recs)
 
 
+def level_dup(name, big, out=dump):
+    s = S()
+    d = s.name("s")
+    u = s.name("u")
+    v = s.name("v")
+    w = s.name("w")
+    lu = s.lvl(param=u)
+    lv = s.lvl(param=v)
+    lw = s.lvl(param=w)
+    su = s.lvl(succ=lu)
+    X = s.lvl(max=[su, lv])
+    X2 = s.lvl(max=[lv, su])
+    A, B = big(s, X, X2, lw)
+    ty = s.ex(sort=s.lvl(succ=A))
+    val = s.ex(sort=B)
+    s.recs.append({"def": {"all": [d], "hints": {"regular": 1}, "levelParams": [u, v, w],
+                           "name": d, "safety": "safe", "type": ty, "value": val}})
+    out(name, s.recs)
+
+
+def rep(s, X, n):
+    acc = X
+    for _ in range(n - 1):
+        acc = s.lvl(max=[X, acc])
+    return acc
+
+
+def chain(s, X, X2, W):
+    return s.lvl(max=[W, rep(s, X, 10000)]), s.lvl(max=[X2, rep(s, W, 10000)])
+
+
+def tower(s, X, X2, W):
+    acc = X
+    for _ in range(20):
+        acc = s.lvl(max=[acc, acc])
+    return acc, X2
+
+
 if __name__ == "__main__":
     level_complete_equiv()
     level_complete_leq()
+    level_dup("level_dup_chain.ndjson", chain, dump_gz)
+    level_dup("level_dag_tower.ndjson", tower)

@@ -10,7 +10,6 @@ import ConLeche.Semantics.Inductives.BlockConsFind
 import ConLeche.Model.Rules.OpenKit
 import ConLeche.Model.Fold
 import ConLeche.Model.Inductives.StructBody
-import ConLeche.Verify.PropWhen
 import ConLeche.Verify.Inductives.NfMemberFree
 import ConLeche.Model.Inductives.BlockEvalKit
 

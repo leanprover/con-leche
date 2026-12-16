@@ -324,14 +324,20 @@
 == ConLeche/Kernel/Core.lean#L931
    931  def recEtaCert (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
 
-== ConLeche/Kernel/Level.lean#L118
-   118  def norm (l : Level) : List Guarded := normAux l [] 0 []
+== ConLeche/Kernel/Level.lean#L277
+   277  def norm (l : Level) : CNF := NF.canon (normGo l none Memo.empty).1
 
-== ConLeche/Verify/Level.lean#L272
-   272  theorem leq_iff {l r : Level} : leq l r = true ↔ ∀ φ, eval φ l ≤ eval φ r := by
+== ConLeche/Verify/Level.lean#L1409
+  1409  theorem norm_eq_iff {l r : Level} : norm l = norm r ↔ ∀ φ, eval φ l = eval φ r := by
 
-== ConLeche/Verify/Level.lean#L288
-   288  theorem isEquiv_iff {l r : Level} : isEquiv l r = true ↔ ∀ φ, eval φ l = eval φ r := by
+== ConLeche/Kernel/Level.lean#L375
+   375  def flat : Level → Flat
+
+== ConLeche/Verify/Level.lean#L847
+   847  theorem leq_iff {l r : Level} : leq l r = true ↔ ∀ φ, eval φ l ≤ eval φ r := by
+
+== ConLeche/Verify/Level.lean#L1507
+  1507  theorem isEquiv_iff {l r : Level} : isEquiv l r = true ↔ ∀ φ, eval φ l = eval φ r := by
 
 == ConLeche/Kernel/CoreDefs.lean#L528-L537
    528  def litProj? (env : Env) (sn : Name) (i : Nat) : Expr → Option Expr

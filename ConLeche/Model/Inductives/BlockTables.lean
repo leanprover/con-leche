@@ -9,7 +9,6 @@ import ConLeche.Verify.Inductives.DirectInv
 import ConLeche.Verify.Inductives.BlockWF
 import ConLeche.Verify.Inductives.BlockInv
 import ConLeche.Verify.Inductives.NfMemberFree
-import ConLeche.Verify.PropWhen
 import ConLeche.Verify.LooseBVar
 import ConLeche.SetModel.IdxTuple
 import ConLeche.SetModel.PiTeleSort
@@ -341,7 +340,7 @@ theorem blockTables_towerOk (m : EnvModel V env) (hoff : OffBase env m.M)
         -- the rows of the guard, at `Prop`
         have hz : ∀ ψ : Name → Nat, p₁.resSort.eval ψ = 0 := by
           rw [blockInds_isProp hInd] at hprop
-          exact fun ψ => ConLeche.Level.isEquiv_sound (beq_iff_eq.mp hprop) ψ
+          exact fun ψ => ConLeche.Level.isEquiv_sound (by simpa using hprop) ψ
         have hR : RowsAt M φ (t.entry i') us (blkCtor p₁ i 0).1 0 := by
           rcases G with ⟨cvT, caps, s, hf, hs, hnz⟩ | hr | ⟨cvT, caps, u, hf, ht, hu⟩
           · exfalso

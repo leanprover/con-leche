@@ -73,6 +73,17 @@ private def U := Level.max (.imax (.succ u) u) (n 1)
 #guard !leq (n 2) (.max (.imax (n 2) a) (.succ a))
 #guard leq (n 2) (.max (n 1) (.succ (.succ a)))
 
+-- The canonical form (task #678): duplicates merge, dominated pieces go, the order of
+-- the pieces does not matter.
+#guard norm (.max u (.max u u)) == norm u
+#guard norm (.max (.max a b) c) == norm (.max c (.max b a))
+#guard norm (.max (plus a 2) (plus a 3)) == norm (plus a 3)
+#guard norm (.max u (.imax u v)) == norm (.max u v)
+#guard norm (.imax a (.imax b c)) == norm (.imax (.max b a) c)
+#guard norm (.max (.succ u) (n 1)) == norm (.max (n 1) (.imax (.succ u) u))
+#guard !(norm (.max (n 1) a) == norm a)
+#guard !(norm u == norm v)
+
 -- Lists: pointwise, `false` on a length mismatch.
 #guard isEquivList [.max a b, .imax u u] [.max b a, u]
 #guard !isEquivList [a] [a, a]
@@ -80,5 +91,9 @@ private def U := Level.max (.imax (.succ u) u) (n 1)
 /-- info: 'ConLeche.Level.isEquiv_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms ConLeche.Level.isEquiv_iff
+
+/-- info: 'ConLeche.Level.norm_eq_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ConLeche.Level.norm_eq_iff
 
 end ConLecheTests.LevelTests

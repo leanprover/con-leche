@@ -1,7 +1,6 @@
 module
 
 public import ConLeche.Model.Rules.Kit
-import ConLeche.Verify.PropWhen
 
 public section
 

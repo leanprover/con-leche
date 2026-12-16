@@ -917,16 +917,29 @@ cases and proof irrelevance before head-normalizing the terms. For certain
 fully applied constructors of non-propositional types, it can head-normalize
 the other term immediately to compare constructor heads.
 
-Universe levels are compared through a normal form
-([`Level.norm`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Level.lean#L118)). A level is the
-maximum of a list of pieces. A piece is a constant, or a parameter plus a
-constant, and it has a guard, a list of parameters: the piece counts only
-where every parameter of its guard is nonzero, and is `0` elsewhere. One level
-is at most another at every assignment of its parameters exactly when every
-piece of the first is dominated by a single piece of the second. The
-comparison is sound and complete
-([`Level.leq_iff`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Level.lean#L272),
-[`Level.isEquiv_iff`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Level.lean#L288)).
+Universe levels are compared through a canonical normal form
+([`Level.norm`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Level.lean#L277)). A level is the
+maximum of its pieces. A piece is a constant, or a parameter plus a
+constant, and it has a guard, a set of parameters: the piece counts only
+where every parameter of its guard is nonzero, and is `0` elsewhere. The
+normal form maps each guard and parameter to the largest constant met for
+it, and it keeps only the pieces that no other piece dominates. Two levels
+have equal normal forms exactly when they are equal at every assignment of
+their parameters
+([`Level.norm_eq_iff`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Level.lean#L1409)).
+
+The normal form is computed once per level node, so a level that shares
+subterms costs as many steps as it has distinct nodes. One level is at
+most another at every assignment exactly when every piece of the first is
+dominated by a single piece of the second. Before the normal form, both
+comparisons try a cheaper reading
+([`Level.flat`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Level.lean#L375)):
+the level as the maximum of parameters, constants and `imax`-terms, each
+plus an offset. It settles most comparisons, and it can only answer that
+two levels are equal or ordered. Both comparisons are sound and
+complete
+([`Level.leq_iff`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Level.lean#L847),
+[`Level.isEquiv_iff`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Level.lean#L1507)).
 
 ### Recursor reduction
 
