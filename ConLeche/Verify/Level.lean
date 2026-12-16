@@ -14,6 +14,8 @@ the parameters (`Level.eval`).  The results proved here:
 * `leq_iff`: `leq l r = true ↔ ∀ φ, eval φ l ≤ eval φ r`.
 * `isEquiv_iff`: `isEquiv l r = true ↔ ∀ φ, eval φ l = eval φ r`, and
   `isEquivList_iff` pointwise.
+* `norm_eq_iff`: `norm l = norm r ↔ ∀ φ, eval φ l = eval φ r` — the
+  normal form is canonical (task #678).
 
 Both directions hold: the comparison is complete (task #677).
 -/
@@ -607,18 +609,547 @@ theorem leq_iff {l r : Level} : leq l r = true ↔ ∀ φ, eval φ l ≤ eval φ
 theorem leq_sound {l r : Level} (h : leq l r = true) : ∀ φ, eval φ l ≤ eval φ r :=
   leq_iff.mp h
 
+/-! ### Canonicity (task #678)
+
+Guards are sorted by `nameLt` without duplicates, and a parameter
+piece's parameter is not in its guard (`Canon`), so a key is determined
+by the set it stands for.  Two minimised normal forms that are equal at
+every assignment are then equal maps (`minimize_ext`): every piece of
+one is dominated by a piece of the other, and back, and the only piece
+of a minimised form that dominates one of its pieces is that piece. -/
+
+theorem nameCmp_swap : ∀ a b : Name, nameCmp b a = (nameCmp a b).swap
+  | .anonymous, .anonymous => rfl
+  | .anonymous, .str .. => rfl
+  | .anonymous, .num .. => rfl
+  | .str .., .anonymous => rfl
+  | .num .., .anonymous => rfl
+  | .str .., .num .. => rfl
+  | .num .., .str .. => rfl
+  | .str p s, .str q t => by
+    simp only [nameCmp, nameCmp_swap p q, Ordering.swap_then]
+    rw [Std.OrientedCmp.eq_swap (cmp := compare) (a := t) (b := s)]
+  | .num p n, .num q m => by
+    simp only [nameCmp, nameCmp_swap p q, Ordering.swap_then]
+    rw [Std.OrientedCmp.eq_swap (cmp := compare) (a := m) (b := n)]
+
+theorem nameCmp_eq_iff : ∀ {a b : Name}, nameCmp a b = .eq ↔ a = b
+  | .anonymous, .anonymous => by simp [nameCmp]
+  | .anonymous, .str .. => by simp [nameCmp]
+  | .anonymous, .num .. => by simp [nameCmp]
+  | .str .., .anonymous => by simp [nameCmp]
+  | .num .., .anonymous => by simp [nameCmp]
+  | .str .., .num .. => by simp [nameCmp]
+  | .num .., .str .. => by simp [nameCmp]
+  | .str p s, .str q t => by
+    simp only [nameCmp, Ordering.then_eq_eq, nameCmp_eq_iff (a := p) (b := q),
+      Std.LawfulEqCmp.compare_eq_iff_eq, Name.str.injEq]
+  | .num p n, .num q m => by
+    simp only [nameCmp, Ordering.then_eq_eq, nameCmp_eq_iff (a := p) (b := q),
+      Std.LawfulEqCmp.compare_eq_iff_eq, Name.num.injEq]
+
+theorem nameCmp_trans {a b c : Name} : nameCmp a b = .lt → nameCmp b c = .lt →
+    nameCmp a c = .lt := by
+  induction a generalizing b c with
+  | anonymous => cases b <;> cases c <;> simp [nameCmp]
+  | str p s ih =>
+    cases b <;> cases c <;> simp only [nameCmp, reduceCtorEq, imp_self, implies_true,
+      false_implies]
+    case str.str.str q t r u =>
+      simp only [Ordering.then_eq_lt]
+      intro h1 h2
+      rcases h1 with h1 | ⟨h1, h1'⟩ <;> rcases h2 with h2 | ⟨h2, h2'⟩
+      · exact .inl (ih h1 h2)
+      · rw [nameCmp_eq_iff.mp h2] at h1; exact .inl h1
+      · rw [nameCmp_eq_iff.mp h1]; exact .inl h2
+      · rw [nameCmp_eq_iff.mp h1, nameCmp_eq_iff.mp h2]
+        exact .inr ⟨nameCmp_eq_iff.mpr rfl, Std.TransCmp.lt_trans h1' h2'⟩
+  | num p n ih =>
+    cases b <;> cases c <;> simp only [nameCmp, reduceCtorEq, imp_self, implies_true,
+      false_implies, imp_false]
+    case num.num.num q m r k =>
+      simp only [Ordering.then_eq_lt]
+      intro h1 h2
+      rcases h1 with h1 | ⟨h1, h1'⟩ <;> rcases h2 with h2 | ⟨h2, h2'⟩
+      · exact .inl (ih h1 h2)
+      · rw [nameCmp_eq_iff.mp h2] at h1; exact .inl h1
+      · rw [nameCmp_eq_iff.mp h1]; exact .inl h2
+      · rw [nameCmp_eq_iff.mp h1, nameCmp_eq_iff.mp h2]
+        exact .inr ⟨nameCmp_eq_iff.mpr rfl, Std.TransCmp.lt_trans h1' h2'⟩
+
+theorem nameLt_irrefl (a : Name) : nameLt a a = false := by
+  simp [nameLt, nameCmp_eq_iff.mpr rfl]
+
+theorem nameLt_trans {a b c : Name} (h1 : nameLt a b = true) (h2 : nameLt b c = true) :
+    nameLt a c = true := by
+  simp only [nameLt, Bool.or_eq_true, decide_eq_true_eq, Bool.and_eq_true, beq_iff_eq,
+    UInt64.lt_iff_toNat_lt] at *
+  rcases h1 with h1 | ⟨h1, h1'⟩ <;> rcases h2 with h2 | ⟨h2, h2'⟩
+  · exact .inl (by omega)
+  · exact .inl (by rw [← h2]; exact h1)
+  · exact .inl (by rw [h1]; exact h2)
+  · exact .inr ⟨h1.trans h2, nameCmp_trans h1' h2'⟩
+
+theorem nameLt_total {a b : Name} (h : a ≠ b) : nameLt a b = true ∨ nameLt b a = true := by
+  simp only [nameLt, Bool.or_eq_true, decide_eq_true_eq, Bool.and_eq_true, beq_iff_eq,
+    UInt64.lt_iff_toNat_lt]
+  have hne : nameCmp a b ≠ .eq := fun e => h (nameCmp_eq_iff.mp e)
+  have hs := nameCmp_swap a b
+  by_cases hh : a.hashData = b.hashData
+  · cases hc : nameCmp a b
+    · exact .inl (.inr ⟨hh, rfl⟩)
+    · exact absurd hc hne
+    · rw [hc] at hs; exact .inr (.inr ⟨hh.symm, hs⟩)
+  · have : a.hashData.toNat ≠ b.hashData.toNat := fun e => hh (UInt64.toNat_inj.mp e)
+    omega
+
+/-- A guard in canonical order: sorted by `nameLt`, no duplicates. -/
+def Sorted (g : List Name) : Prop := g.Pairwise fun a b => nameLt a b = true
+
+theorem Sorted.not_mem_erase {g : List Name} (h : Sorted g) (y : Name) : y ∉ g.erase y := by
+  have hnd : g.Nodup := h.imp fun {a b} hab e => by subst e; simp [nameLt_irrefl] at hab
+  exact hnd.not_mem_erase
+
+theorem Sorted.erase {g : List Name} (h : Sorted g) (y : Name) : Sorted (g.erase y) :=
+  h.sublist (List.erase_sublist)
+
+theorem sorted_guardUnion {a b : List Name} (ha : Sorted a) (hb : Sorted b) :
+    Sorted (guardUnion a b) := by
+  fun_induction guardUnion a b with
+  | case1 => exact hb
+  | case2 => exact ha
+  | case3 x xs y ys hxy ih =>
+    have hxy : x = y := by simpa using hxy
+    subst hxy
+    simp only [Sorted, List.pairwise_cons] at ha hb ⊢
+    refine ⟨fun z hz => ?_, ih ha.2 hb.2⟩
+    rcases mem_guardUnion.mp hz with hz | hz
+    · exact ha.1 z hz
+    · exact hb.1 z hz
+  | case4 x xs y ys _ hlt ih =>
+    have hb' := hb
+    simp only [Sorted, List.pairwise_cons] at ha hb ⊢
+    refine ⟨fun z hz => ?_, ih ha.2 hb'⟩
+    rcases mem_guardUnion.mp hz with hz | hz
+    · exact ha.1 z hz
+    · rcases List.mem_cons.mp hz with rfl | hz
+      · exact hlt
+      · exact nameLt_trans hlt (hb.1 z hz)
+  | case5 x xs y ys hxy hlt ih =>
+    have ha' := ha
+    have hyx : nameLt y x = true := by
+      have hne : x ≠ y := by simpa using hxy
+      rcases nameLt_total hne with h | h
+      · simp_all
+      · exact h
+    simp only [Sorted, List.pairwise_cons] at ha hb ⊢
+    refine ⟨fun z hz => ?_, ih ha' hb.2⟩
+    rcases mem_guardUnion.mp hz with hz | hz
+    · rcases List.mem_cons.mp hz with rfl | hz
+      · exact hyx
+      · exact nameLt_trans hyx (ha.1 z hz)
+    · exact hb.1 z hz
+
+/-- Sorted guards with the same members are equal. -/
+theorem Sorted.ext : ∀ {a b : List Name}, Sorted a → Sorted b → (∀ z, z ∈ a ↔ z ∈ b) → a = b
+  | [], [], _, _, _ => rfl
+  | x :: _, [], _, _, h => absurd ((h x).mp (List.mem_cons_self)) (by simp)
+  | [], y :: _, _, _, h => absurd ((h y).mpr (List.mem_cons_self)) (by simp)
+  | x :: xs, y :: ys, ha, hb, h => by
+    simp only [Sorted, List.pairwise_cons] at ha hb
+    have hxy : x = y := by
+      refine Classical.byContradiction fun hne => ?_
+      have hx : x ∈ ys := by
+        rcases List.mem_cons.mp ((h x).mp List.mem_cons_self) with e | e
+        · exact absurd e hne
+        · exact e
+      have hy : y ∈ xs := by
+        rcases List.mem_cons.mp ((h y).mpr List.mem_cons_self) with e | e
+        · exact absurd e.symm hne
+        · exact e
+      have := nameLt_trans (ha.1 y hy) (hb.1 x hx)
+      simp [nameLt_irrefl] at this
+    subst hxy
+    refine congrArg _ (Sorted.ext ha.2 hb.2 fun z => ?_)
+    have hz := h z
+    simp only [List.mem_cons] at hz
+    constructor
+    · intro hz'
+      have hne : z ≠ x := fun e => by
+        subst e; have := ha.1 _ hz'; simp [nameLt_irrefl] at this
+      exact (hz.mp (.inr hz')).resolve_left hne
+    · intro hz'
+      have hne : z ≠ x := fun e => by
+        subst e; have := hb.1 _ hz'; simp [nameLt_irrefl] at this
+      exact (hz.mpr (.inr hz')).resolve_left hne
+
+/-- A key in canonical form. -/
+def KeyOK : Key → Prop
+  | (g, none) => Sorted g
+  | (g, some x) => Sorted g ∧ x ∉ g
+
+/-- Every key of the map is canonical. -/
+def Canon (m : NF) : Prop := ∀ key k, m[key]? = some k → KeyOK key
+
+theorem canon_empty : Canon {} := by simp [Canon]
+
+theorem Canon.insertMax {m : NF} (hm : Canon m) {key : Key} {k : Nat} (hk : KeyOK key) :
+    Canon (NF.insertMax m key k) := by
+  intro key' k' h
+  simp only [NF.insertMax, Std.HashMap.getElem?_alter] at h
+  split at h
+  · next he => have : key = key' := by simpa using he
+               exact this ▸ hk
+  · exact hm key' k' h
+
+theorem Canon.foldl_insertMax {e : Key → Key} :
+    ∀ {l : List (Key × Nat)} {a : NF}, Canon a → (∀ p ∈ l, KeyOK (e p.1)) →
+      Canon (l.foldl (fun acc p => NF.insertMax acc (e p.1) p.2) a)
+  | [], _, ha, _ => ha
+  | p :: ps, _, ha, hl => by
+    simp only [List.foldl_cons]
+    exact Canon.foldl_insertMax (ha.insertMax (hl p List.mem_cons_self))
+      fun q hq => hl q (List.mem_cons_of_mem _ hq)
+
+theorem Canon.toList {m : NF} (hm : Canon m) : ∀ p ∈ m.toList, KeyOK p.1 :=
+  fun p hp => hm p.1 p.2 (Std.HashMap.mem_toList_iff_getElem?_eq_some.mp hp)
+
+theorem Canon.union {a b : NF} (ha : Canon a) (hb : Canon b) : Canon (NF.union a b) := by
+  rw [NF.union, Std.HashMap.fold_eq_foldl_toList]
+  exact Canon.foldl_insertMax (e := id) ha hb.toList
+
+theorem keyOK_extKey {c : List Name} (hc : Sorted c) : ∀ {key : Key}, KeyOK key →
+    KeyOK (extKey c key)
+  | (_, none), hk => sorted_guardUnion hc hk
+  | (_, some y), hk => ⟨(sorted_guardUnion hc hk.1).erase y,
+      (sorted_guardUnion hc hk.1).not_mem_erase y⟩
+
+theorem Canon.extend {c : List Name} (hc : Sorted c) {u acc : NF} (hu : Canon u)
+    (ha : Canon acc) : Canon (NF.extend c u acc) := by
+  rw [NF.extend, Std.HashMap.fold_eq_foldl_toList]
+  exact Canon.foldl_insertMax ha fun p hp => keyOK_extKey hc (hu.toList p hp)
+
+theorem Canon.shift {m : NF} (hm : Canon m) (s : Nat) : Canon (NF.shift m s) := by
+  refine Canon.insertMax (fun key k h => ?_) (List.Pairwise.nil : Sorted [])
+  simp only [Std.HashMap.getElem?_map, Option.map_eq_some_iff] at h
+  obtain ⟨k', h, -⟩ := h
+  exact hm key k' h
+
+theorem sorted_condOf {key : Key} {k : Nat} {c : List Name} (hk : KeyOK key)
+    (h : condOf key k = some c) : Sorted c := by
+  obtain ⟨g, _ | x⟩ := key
+  · simp only [condOf] at h; split at h
+    · cases h
+    · cases h; exact hk
+  · simp only [condOf, Option.some.injEq] at h
+    subst h
+    exact sorted_guardUnion (List.pairwise_singleton _ _) hk.1
+
+theorem sorted_conds {v : NF} (hv : Canon v) : ∀ c ∈ NF.conds v, Sorted c := by
+  have key : ∀ (l : List (Key × Nat)) (cs : List (List Name)), (∀ p ∈ l, KeyOK p.1) →
+      (∀ c ∈ cs, Sorted c) → ∀ c ∈ l.foldl (fun cs p => addCondOf cs p.1 p.2) cs,
+        Sorted c := by
+    intro l
+    induction l with
+    | nil => exact fun _ _ h => h
+    | cons p ps ih =>
+      intro cs hl hcs
+      refine ih _ (fun q hq => hl q (List.mem_cons_of_mem _ hq)) ?_
+      intro c hc
+      simp only [addCondOf] at hc
+      split at hc
+      · next c' h =>
+        simp only [addCond] at hc
+        split at hc
+        · exact hcs c hc
+        · rcases List.mem_cons.mp hc with rfl | hc
+          · exact sorted_condOf (hl p List.mem_cons_self) h
+          · exact hcs c (List.mem_filter.mp hc).1
+      · exact hcs c hc
+  rw [NF.conds, Std.HashMap.fold_eq_foldl_toList]
+  exact key _ _ hv.toList (by simp)
+
+theorem Canon.imax {u v : NF} (hu : Canon u) (hv : Canon v) : Canon (NF.imax u v) := by
+  rw [NF.imax]
+  suffices ∀ (cs : List (List Name)), (∀ c ∈ cs, Sorted c) → ∀ (acc : NF), Canon acc →
+      Canon (cs.foldl (fun acc c => NF.extend c u acc) acc) from
+    this _ (sorted_conds hv) _ hv
+  intro cs
+  induction cs with
+  | nil => exact fun _ _ h => h
+  | cons c cs ih =>
+    exact fun hcs _ h => ih (fun c' hc' => hcs c' (List.mem_cons_of_mem _ hc'))
+      _ (Canon.extend (hcs c List.mem_cons_self) hu h)
+
+/-- Every memoised normal form is canonical in its keys. -/
+def MemoCanon (memo : Memo) : Prop := ∀ (l : Level) (r : NF), memo[l]? = some r → Canon r
+
+theorem normGo_canon (l : Level) (pre : Option NF) (memo : Memo) (hm : MemoCanon memo)
+    (hpre : ∀ a, pre = some a → Canon a) :
+    MemoCanon (normGo l pre memo).2 ∧ Canon (normGo l pre memo).1 := by
+  induction l, pre, memo using normGo.induct with
+  | case1 memo r v w b memo1 h ihv ihw =>
+    rw [normGo.eq_1, h]
+    obtain ⟨hm1, hb⟩ := h ▸ ihv hm (by simp)
+    exact ihw hm1 (by rintro a ⟨⟩; exact (hpre r rfl).union hb)
+  | case2 l memo r b memo1 h hl ihl =>
+    rw [normGo.eq_2 l memo r hl, h]
+    obtain ⟨hm1, hb⟩ := h ▸ ihl hm (by simp)
+    exact ⟨hm1, (hpre r rfl).imax hb⟩
+  | case3 memo => rw [normGo.eq_3]; exact ⟨hm, canon_empty⟩
+  | case4 memo x =>
+    rw [normGo.eq_4]
+    exact ⟨hm, canon_empty.insertMax ⟨List.Pairwise.nil, List.not_mem_nil⟩⟩
+  | case5 memo u b memo1 h ihu =>
+    rw [normGo.eq_5, h]
+    obtain ⟨hm1, hb⟩ := h ▸ ihu hm (by simp)
+    exact ⟨hm1, hb.shift 1⟩
+  | case6 memo u v r h => rw [normGo.eq_6, h]; exact ⟨hm, hm _ _ h⟩
+  | case7 memo u v a memo1 hu b memo2 hv hn ihu ihv =>
+    rw [normGo.eq_6, hn, hu]
+    simp only [hv]
+    obtain ⟨hm1, ha⟩ := hu ▸ ihu hm (by simp)
+    obtain ⟨hm2, hb⟩ := hv ▸ ihv hm1 (by simp)
+    refine ⟨fun l' r' h' => ?_, ha.union hb⟩
+    rw [Std.HashMap.getElem?_insert] at h'
+    split at h'
+    · cases h'; exact ha.union hb
+    · exact hm2 l' r' h'
+  | case8 memo u v r h => rw [normGo.eq_7, h]; exact ⟨hm, hm _ _ h⟩
+  | case9 memo u v a memo1 hu r memo2 hv hn ihu ihv =>
+    rw [normGo.eq_7, hn, hu]
+    simp only [hv]
+    obtain ⟨hm1, ha⟩ := hu ▸ ihu hm (by simp)
+    obtain ⟨hm2, hr⟩ := hv ▸ ihv hm1 (by rintro a' ⟨⟩; exact ha)
+    refine ⟨fun l' r' h' => ?_, hr⟩
+    rw [Std.HashMap.getElem?_insert] at h'
+    split at h'
+    · cases h'; exact hr
+    · exact hm2 l' r' h'
+
+/-! ### Minimisation -/
+
+theorem pieceLe_refl (key : Key) (k : Nat) : pieceLe key k key k = true := by
+  obtain ⟨g, _ | x⟩ := key <;> simp +contextual [pieceLe, subsetNames]
+
+/-- Domination at every assignment is `pieceLe` (separation on one piece). -/
+theorem pieceLe_complete {key key' : Key} {k k' : Nat} (hk : key.2 = none → k ≠ 0)
+    (h : ∀ φ, pieceEval φ key k ≤ pieceEval φ key' k') : pieceLe key k key' k' = true := by
+  obtain ⟨q, hq, hle⟩ := exists_pieceLe hk (b := [(key', k')]) fun φ => by
+    simp only [evalList]; have := h φ; omega
+  simp only [List.mem_singleton] at hq
+  subst hq; exact hle
+
+theorem pieceLe_trans {key key' key'' : Key} {k k' k'' : Nat} (hk : key.2 = none → k ≠ 0)
+    (h1 : pieceLe key k key' k' = true) (h2 : pieceLe key' k' key'' k'' = true) :
+    pieceLe key k key'' k'' = true :=
+  pieceLe_complete hk fun φ => Nat.le_trans (pieceLe_sound h1 φ) (pieceLe_sound h2 φ)
+
+/-- Mutually dominating canonical pieces are equal. -/
+theorem pieceLe_antisymm {key key' : Key} {k k' : Nat} (hk : KeyOK key) (hk' : KeyOK key')
+    (h1 : pieceLe key k key' k' = true) (h2 : pieceLe key' k' key k = true) :
+    key = key' ∧ k = k' := by
+  obtain ⟨g, _ | x⟩ := key <;> obtain ⟨h, _ | y⟩ := key' <;>
+    simp only [pieceLe, Bool.and_eq_true, decide_eq_true_eq, subsetNames_iff,
+      List.contains_iff_mem, List.mem_cons, beq_iff_eq, Bool.false_eq_true,
+      KeyOK] at h1 h2 hk hk'
+  · obtain ⟨hkk, hs1⟩ := h1
+    obtain ⟨hkk', hs2⟩ := h2
+    refine ⟨?_, by omega⟩
+    rw [Sorted.ext hk hk' fun z => ⟨hs2 z, hs1 z⟩]
+  · obtain ⟨⟨rfl, hkk⟩, hs1⟩ := h1
+    obtain ⟨⟨-, hkk'⟩, hs2⟩ := h2
+    refine ⟨?_, by omega⟩
+    have : g = h := Sorted.ext hk.1 hk'.1 fun z => by
+      constructor
+      · intro hz
+        rcases hs2 z hz with rfl | hz'
+        · exact absurd hz hk.2
+        · exact hz'
+      · intro hz
+        rcases hs1 z hz with rfl | hz'
+        · exact absurd hz hk'.2
+        · exact hz'
+    rw [this]
+
+theorem length_filter_lt {α : Type} {P Q : α → Bool} : ∀ {L : List α},
+    (∀ x ∈ L, P x = true → Q x = true) → ∀ y ∈ L, Q y = true → P y = false →
+      (L.filter P).length < (L.filter Q).length
+  | [], _, _, hy, _, _ => nomatch hy
+  | x :: xs, hPQ, y, hy, hQ, hP => by
+    have mono : ∀ {L : List α}, (∀ x ∈ L, P x = true → Q x = true) →
+        (L.filter P).length ≤ (L.filter Q).length := by
+      intro L h
+      induction L with
+      | nil => simp
+      | cons z zs ih =>
+        have := ih fun w hw => h w (List.mem_cons_of_mem _ hw)
+        simp only [List.filter_cons]
+        have hz := h z List.mem_cons_self
+        split <;> split <;> simp_all <;> omega
+    have hxs : ∀ w ∈ xs, P w = true → Q w = true := fun w hw => hPQ w (List.mem_cons_of_mem _ hw)
+    rcases List.mem_cons.mp hy with rfl | hy'
+    · have := mono hxs
+      simp only [List.filter_cons, hQ, hP]
+      simp; omega
+    · have := length_filter_lt hxs y hy' hQ hP
+      simp only [List.filter_cons]
+      have hx := hPQ x List.mem_cons_self
+      split <;> split <;> simp_all <;> omega
+
+theorem getElem?_minimize {m : NF} {key : Key} {k : Nat} :
+    (NF.minimize m)[key]? = some k ↔ m[key]? = some k ∧
+      ∀ key' k', m[key']? = some k' → key' ≠ key → pieceLe key k key' k' = false := by
+  simp only [NF.minimize, Std.HashMap.getElem?_filter', Option.filter_eq_some_iff,
+    Bool.not_eq_true', ← Std.HashMap.any_toList, List.any_eq_false,
+    Std.HashMap.mem_toList_iff_getElem?_eq_some, Bool.and_eq_true, bne_iff_ne, ne_eq,
+    not_and, Bool.not_eq_true, Prod.forall]
+
+theorem minimize_sub {m : NF} {key : Key} {k : Nat} (h : (NF.minimize m)[key]? = some k) :
+    m[key]? = some k := (getElem?_minimize.mp h).1
+
+/-- Every piece is dominated by an undominated one. -/
+theorem exists_max {m : NF} (hz : NoZero m) (hc : Canon m) {key : Key} {k : Nat}
+    (h : m[key]? = some k) :
+    ∃ key' k', (NF.minimize m)[key']? = some k' ∧ pieceLe key k key' k' = true := by
+  let above (key : Key) (k : Nat) : Key × Nat → Bool := fun q => q.1 != key && pieceLe key k q.1 q.2
+  suffices ∀ n key k, m[key]? = some k → (m.toList.filter (above key k)).length < n →
+      ∃ key' k', (NF.minimize m)[key']? = some k' ∧ pieceLe key k key' k' = true from
+    this _ key k h (Nat.lt_succ_self _)
+  intro n
+  induction n with
+  | zero => intro _ _ _ h; omega
+  | succ n ih =>
+    intro key k h hn
+    have hnz : key.2 = none → k ≠ 0 := by
+      intro hn0 hk0; obtain ⟨g, x⟩ := key; simp only at hn0; subst hn0 hk0; exact hz g h
+    by_cases hd : ∃ key' k', m[key']? = some k' ∧ key' ≠ key ∧ pieceLe key k key' k' = true
+    · obtain ⟨key', k', h', hne, hle⟩ := hd
+      have hlt : (m.toList.filter (above key' k')).length
+          < (m.toList.filter (above key k)).length := by
+        refine length_filter_lt (fun q hq hP => ?_) (key', k')
+          (Std.HashMap.mem_toList_iff_getElem?_eq_some.mpr h') ?_ ?_
+        · simp only [above, Bool.and_eq_true, bne_iff_ne, ne_eq] at hP ⊢
+          have hq' := Std.HashMap.mem_toList_iff_getElem?_eq_some.mp hq
+          refine ⟨fun e => ?_, pieceLe_trans hnz hle hP.2⟩
+          have : q.2 = k := by rw [e] at hq'; rw [hq'] at h; cases h; rfl
+          have hle' := hP.2
+          rw [e, this] at hle'
+          exact hne (pieceLe_antisymm (hc _ _ h') (hc _ _ h) hle' hle).1
+        · simp [above, hne, hle]
+        · simp [above]
+      obtain ⟨key'', k'', hmin, hle'⟩ := ih key' k' h' (by omega)
+      exact ⟨key'', k'', hmin, pieceLe_trans hnz hle hle'⟩
+    · refine ⟨key, k, getElem?_minimize.mpr ⟨h, fun key' k' h' hne => ?_⟩, pieceLe_refl _ _⟩
+      cases hb : pieceLe key k key' k'
+      · rfl
+      · exact absurd ⟨key', k', h', hne, hb⟩ hd
+
+theorem evalNF_minimize {m : NF} (hz : NoZero m) (hc : Canon m) (φ : Name → Nat) :
+    evalNF φ (NF.minimize m) = evalNF φ m := by
+  refine eq_of_le_iff fun n => ?_
+  rw [evalNF_le_iff, evalNF_le_iff]
+  constructor
+  · intro H key k h
+    obtain ⟨key', k', hmin, hle⟩ := exists_max hz hc h
+    exact Nat.le_trans (pieceLe_sound hle φ) (H key' k' hmin)
+  · exact fun H key k h => H key k (minimize_sub h)
+
+theorem minimize_some {a b : NF} (hza : NoZero a) (hca : Canon a) (hzb : NoZero b)
+    (hcb : Canon b) (hab : ∀ φ, evalNF φ a = evalNF φ b) {key : Key} {k : Nat}
+    (h : (NF.minimize a)[key]? = some k) : (NF.minimize b)[key]? = some k := by
+  obtain ⟨ha, hmax⟩ := getElem?_minimize.mp h
+  have hnz : key.2 = none → k ≠ 0 := by
+    intro hn0 hk0; obtain ⟨g, x⟩ := key; simp only at hn0; subst hn0 hk0; exact hza g ha
+  -- a piece of `b` above `(key, k)`, and an undominated one above it
+  obtain ⟨q, hq, hle⟩ := exists_pieceLe hnz (b := b.toList) fun φ => by
+    rw [← evalNF, ← hab]; exact evalNF_le_iff.mp (Nat.le_refl _) key k ha
+  have hq' := Std.HashMap.mem_toList_iff_getElem?_eq_some.mp hq
+  obtain ⟨key2, k2, hmin2, hle2⟩ := exists_max hzb hcb hq'
+  have h2 := minimize_sub hmin2
+  have hnz2 : key2.2 = none → k2 ≠ 0 := by
+    intro hn0 hk0; obtain ⟨g, x⟩ := key2; simp only at hn0; subst hn0 hk0; exact hzb g h2
+  -- and a piece of `a` above that
+  obtain ⟨q', hq'', hle3⟩ := exists_pieceLe hnz2 (b := a.toList) fun φ => by
+    rw [← evalNF, hab]; exact evalNF_le_iff.mp (Nat.le_refl _) key2 k2 h2
+  have hq3 := Std.HashMap.mem_toList_iff_getElem?_eq_some.mp hq''
+  have h13 := pieceLe_trans hnz (pieceLe_trans hnz hle hle2) hle3
+  have hkey : q'.1 = key := by
+    refine Classical.byContradiction fun hne => ?_
+    rw [hmax q'.1 q'.2 hq3 hne] at h13; cases h13
+  have hk : q'.2 = k := by rw [hkey] at hq3; rw [hq3] at ha; cases ha; rfl
+  rw [hkey, hk] at hle3
+  obtain ⟨e1, e2⟩ := pieceLe_antisymm (hcb _ _ h2) (hca _ _ ha) hle3
+    (pieceLe_trans hnz hle hle2)
+  rw [← e1, ← e2]; exact hmin2
+
+/-- Minimised normal forms equal at every assignment are equal maps. -/
+theorem minimize_ext {a b : NF} (hza : NoZero a) (hca : Canon a) (hzb : NoZero b)
+    (hcb : Canon b) (hab : ∀ φ, evalNF φ a = evalNF φ b) (key : Key) :
+    (NF.minimize a)[key]? = (NF.minimize b)[key]? := by
+  cases ha : (NF.minimize a)[key]? with
+  | some k => rw [minimize_some hza hca hzb hcb hab ha]
+  | none =>
+    cases hb : (NF.minimize b)[key]? with
+    | none => rfl
+    | some k =>
+      rw [minimize_some hzb hcb hza hca (fun φ => (hab φ).symm) hb] at ha; cases ha
+
+theorem canon_eq_iff_equiv {a b : NF} :
+    NF.canon a = NF.canon b ↔ Std.HashMap.Equiv (NF.minimize a) (NF.minimize b) := by
+  constructor
+  · intro h
+    exact ⟨Std.ExtDHashMap.exact (congrArg Std.ExtHashMap.inner h)⟩
+  · intro h
+    exact congrArg Std.ExtHashMap.mk (Std.ExtDHashMap.sound h.1)
+
+/-- Two normal forms, exact for `l` and `r`, have equal canonical forms
+exactly when `l` and `r` are equal at every assignment. -/
+theorem canon_eq_iff {l r : Level} {a b : NF} (hza : NoZero a) (hca : Canon a)
+    (hzb : NoZero b) (hcb : Canon b) (hae : ∀ φ, evalNF φ a = eval φ l)
+    (hbe : ∀ φ, evalNF φ b = eval φ r) :
+    NF.canon a = NF.canon b ↔ ∀ φ, eval φ l = eval φ r := by
+  constructor
+  · intro h φ
+    have hk : ∀ key, (NF.minimize a)[key]? = (NF.minimize b)[key]? := fun _ =>
+      (canon_eq_iff_equiv.mp h).getElem?_eq
+    have : evalNF φ (NF.minimize a) = evalNF φ (NF.minimize b) :=
+      eq_of_le_iff fun n => by simp only [evalNF_le_iff, hk]
+    rw [← hae, ← hbe, ← evalNF_minimize hza hca, ← evalNF_minimize hzb hcb, this]
+  · intro h
+    exact canon_eq_iff_equiv.mpr <| Std.HashMap.Equiv.of_forall_getElem?_eq
+      (minimize_ext hza hca hzb hcb fun φ => by rw [hae, hbe, h])
+
+/-! ### The canonical form -/
+
+theorem normGo_all (l : Level) {memo : Memo} (hm : MemoOK memo) (hc : MemoCanon memo) :
+    (MemoOK (normGo l none memo).2 ∧ MemoCanon (normGo l none memo).2)
+      ∧ NoZero (normGo l none memo).1 ∧ Canon (normGo l none memo).1
+      ∧ ∀ φ, evalNF φ (normGo l none memo).1 = eval φ l :=
+  have h1 := normGo_none l hm
+  have h2 := normGo_canon l none memo hc (by simp)
+  ⟨⟨h1.1, h2.1⟩, h1.2.1, h2.2, h1.2.2⟩
+
+theorem memoCanon_empty : MemoCanon {} := by simp [MemoCanon]
+
+/-- **The normal form is canonical**: equal exactly for levels equal at
+every assignment. -/
+theorem norm_eq_iff {l r : Level} : norm l = norm r ↔ ∀ φ, eval φ l = eval φ r := by
+  obtain ⟨-, ha, hca, hae⟩ := normGo_all l memoOK_empty memoCanon_empty
+  obtain ⟨-, hb, hcb, hbe⟩ := normGo_all r memoOK_empty memoCanon_empty
+  exact canon_eq_iff ha hca hb hcb hae hbe
+
 /-- **Completeness and soundness of `isEquiv`.** -/
 theorem isEquiv_iff {l r : Level} : isEquiv l r = true ↔ ∀ φ, eval φ l = eval φ r := by
-  obtain ⟨hm, ha, hae⟩ := normGo_none l memoOK_empty
-  obtain ⟨-, hb, hbe⟩ := normGo_none r hm
-  have key1 := normLe_iff ha hae hbe
-  have key2 := normLe_iff hb hbe hae
-  simp only [isEquiv, Bool.or_eq_true, Bool.and_eq_true, key1, key2]
+  obtain ⟨⟨hm, hmc⟩, ha, hca, hae⟩ := normGo_all l memoOK_empty memoCanon_empty
+  obtain ⟨-, hb, hcb, hbe⟩ := normGo_all r hm hmc
+  have key := canon_eq_iff ha hca hb hcb hae hbe
+  simp only [isEquiv, Bool.or_eq_true, beq_iff_eq, key]
   constructor
-  · rintro (h | ⟨h1, h2⟩)
-    · intro φ; rw [eq_of_beq h]
-    · intro φ; have := h1 φ; have := h2 φ; omega
-  · intro h; exact .inr ⟨fun φ => Nat.le_of_eq (h φ), fun φ => Nat.le_of_eq (h φ).symm⟩
+  · rintro (h | h)
+    · intro φ; rw [h]
+    · exact h
+  · exact .inr
 
 theorem isEquiv_sound {l r : Level} (h : isEquiv l r = true) : ∀ φ, eval φ l = eval φ r :=
   isEquiv_iff.mp h
@@ -626,6 +1157,7 @@ theorem isEquiv_sound {l r : Level} (h : isEquiv l r = true) : ∀ φ, eval φ l
 /-- Syntactically equal levels are equivalent. -/
 theorem isEquiv_of_beq {l r : Level} (h : (l == r) = true) : isEquiv l r = true := by
   simp [isEquiv, h]
+
 
 /-- Pointwise evaluation equality of two level lists. -/
 def EvalEqList (φ : Name → Nat) : List Level → List Level → Prop

@@ -2907,6 +2907,14 @@
 # comparison is incomplete); official v4.38.0 accepts (lean4#15198); here 0 since #677.
 0 level_complete_equiv.ndjson
 0 level_complete_leq.ndjson
+# --- task #678: the normal form is a map, merged by key and memoised per level node
+# (`scripts/mk_level_complete.py`).  level_dup_chain: `Sort (A+1)` against `Sort (B+1)`,
+# `A = max w (X ⊔ … ⊔ X)`, `B = max X' (w ⊔ … ⊔ w)`, 10 000 copies each (master 65745f482:
+# 60.2 G instructions, its piece lists compared pairwise; here 0.13 G).  level_dag_tower: a
+# `max T T` tower 20 deep (a DAG of 20 nodes, a tree of 2^20 leaves; master 2.05 G, here
+# 0.20 G, the rest being the tree walk of the parameter check).  Official accepts both.
+0 level_dup_chain.ndjson
+0 level_dag_tower.ndjson
 # --- Recursor-check additions, bad side (lane SMALLFIX;
 # `scripts/mk_rec_kbad.py`).  Official 1, TARGET 1 for all three.
 # k7: `Color.rec_1`, a copy of `Color.rec` whose major reaches `Color`

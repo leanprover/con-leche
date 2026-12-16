@@ -2,6 +2,7 @@ module
 
 public import ConLeche.Kernel.Expr
 public import ConLeche.Kernel.PropWhen
+public import Std.Data.ExtHashMap
 
 @[expose] public section
 
@@ -208,9 +209,6 @@ termination_by 2 * sizeOf l + pre.elim 0 (fun _ => 1)
 decreasing_by all_goals (subst_vars; simp only [Option.elim, Level.succ.sizeOf_spec,
   Level.max.sizeOf_spec, Level.imax.sizeOf_spec]; omega)
 
-/-- The guarded normal form of a level. -/
-def norm (l : Level) : NF := (normGo l none {}).1
-
 /-- Domination of one piece by another: wherever the first counts, the
 second counts and is at least as large. -/
 def pieceLe : Key → Nat → Key → Nat → Bool
@@ -218,6 +216,23 @@ def pieceLe : Key → Nat → Key → Nat → Bool
   | (g, none), k, (h, some y), m => k ≤ m + 1 && g.contains y && subsetNames h g
   | (_, some _), _, (_, none), _ => false
   | (g, some x), k, (h, some y), m => x == y && k ≤ m && subsetNames h (x :: g)
+
+/-- Drop every piece dominated by a piece at another key (Géran's
+minimisation).  Which pieces stay depends on the map's contents only,
+not on the order of their insertion. -/
+def NF.minimize (m : NF) : NF :=
+  m.filter fun key k => !m.any fun key' k' => key' != key && pieceLe key k key' k'
+
+/-- A canonical normal form: equal exactly for levels that are equal at
+every assignment (`Verify.Level.norm_eq_iff`). -/
+abbrev CNF := Std.ExtHashMap Key Nat
+
+/-- The canonical form of a normal form: its undominated pieces, as an
+extensional map. -/
+def NF.canon (m : NF) : CNF := ⟨⟨Quotient.mk _ (NF.minimize m).inner⟩⟩
+
+/-- The canonical normal form of a level. -/
+def norm (l : Level) : CNF := NF.canon (normGo l none {}).1
 
 /-- Every piece of `a` is dominated by a piece of `b`. -/
 def normLe (a b : NF) : Bool := a.all fun key k => b.any fun key' m => pieceLe key k key' m
@@ -229,12 +244,13 @@ def leq (l r : Level) : Bool :=
   l == r || (let (a, memo) := normGo l none {}; normLe a (normGo r none memo).1)
 
 /-- Decide `l = r` at every assignment (complete:
-`Verify.Level.isEquiv_iff`).  Syntactic equality first, pointer- and
-hash-first (official `is_equivalent`'s `lhs == rhs`, `level.cpp`): on a
-shared level one pointer compare.  One memo serves both sides. -/
+`Verify.Level.isEquiv_iff`): equal canonical forms.  Syntactic equality
+first, pointer- and hash-first (official `is_equivalent`'s `lhs == rhs`,
+`level.cpp`): on a shared level one pointer compare.  One memo serves
+both sides. -/
 def isEquiv (l r : Level) : Bool :=
-  l == r || (let (a, memo) := normGo l none {}; let b := (normGo r none memo).1
-    normLe a b && normLe b a)
+  l == r || (let (a, memo) := normGo l none {}
+    NF.canon a == NF.canon (normGo r none memo).1)
 
 /-- Decide pointwise equality of two level lists (`false` on length
 mismatch). -/

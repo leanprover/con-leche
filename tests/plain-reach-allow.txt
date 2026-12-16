@@ -366,17 +366,28 @@ ConLeche.natLitSupportedF
 ConLeche.natOpGuardF
 ConLeche.strLitNames
 
-# ConLeche.Kernel.Level — the level algorithms (levels are small trees; the cached tier memoises them by level, the official kernel runs the same walks)
+# ConLeche.Kernel.Level — the level algorithms (levels are small; the normal form is built once per level node within a comparison (`normGo`, memoised per max/imax node), the cached tier memoises the verdicts by level, the official kernel runs the same walks)
 ConLeche.Expr.instantiateLevelParams
-ConLeche.Level.Guarded.le
-ConLeche.Level.addConst
-ConLeche.Level.addGuard
+ConLeche.Level.NF.conds
+ConLeche.Level.NF.extend
+ConLeche.Level.NF.imax
+ConLeche.Level.NF.shift
+ConLeche.Level.NF.union
+ConLeche.Level.addCond
+ConLeche.Level.addCondOf
 ConLeche.Level.allParamsDefined
+ConLeche.Level.condOf
+ConLeche.Level.extKey
+ConLeche.Level.guardUnion
 ConLeche.Level.isAlwaysZero
 ConLeche.Level.isEquiv
 ConLeche.Level.leq
+ConLeche.Level.nameCmp
+ConLeche.Level.nameLt
 ConLeche.Level.norm
-ConLeche.Level.normAux
+ConLeche.Level.normGo
+ConLeche.Level.normLe
+ConLeche.Level.pieceLe
 ConLeche.Level.subst
 ConLeche.Level.subst.go
 ConLeche.Level.substPW
