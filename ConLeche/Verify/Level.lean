@@ -33,276 +33,592 @@ theorem eval_subst (φ : Name → Nat) (ks : List Name) (vs : List Level) (l : L
     eval φ (subst ks vs l) = eval (substFn φ ks vs) l := by
   fun_induction subst with grind [eval, eval_subst_go]
 
-/-! ## The guarded normal form (task #677)
+/-! ## The guarded normal form (tasks #677, #678)
 
-`normAux` is exact (`evalNorm_normAux`), a domination is sound
-(`Guarded.le_sound`), and pieces of a normal form that is bounded by
-another at every assignment are each dominated (`normLe_complete`):
-for a constant piece `k` at guard `g`, the assignment that is `1` on
-`g` and `0` elsewhere; for a parameter piece `x + k`, the same with `x`
-raised above every constant and offset of the other side.  Following
-the separation theorem of Géran, "A Canonical Form for Universe Levels
-in Impredicative Type Theory", in the form Lean4Lean (Mario Carneiro,
+A normal form is read as the maximum of its pieces (`evalNF`); every
+operation on it is exact (`evalNF_union`, `evalNF_shift`,
+`evalNF_imax`), so `normGo` is (`normGo_spec`, with the memo's
+invariant `MemoOK`).  A domination is sound (`pieceLe_sound`), and
+pieces of a normal form that is bounded by another at every assignment
+are each dominated (`listLe_complete`): for a constant piece `k` at
+guard `g`, the assignment that is `1` on `g` and `0` elsewhere; for a
+parameter piece `x + k`, the same with `x` raised above every constant
+and offset of the other side.  Following the separation theorem of
+Géran, "A Canonical Form for Universe Levels in Impredicative Type
+Theory", in the form Lean4Lean (Mario Carneiro,
 `Lean4Lean/Verify/Level.lean`, `NormLevel.separation`) proves it. -/
 
-/-- The value of a piece. -/
-def Guarded.eval (φ : Name → Nat) : Guarded → Nat
-  | .const g k => if ∀ z ∈ g, φ z ≠ 0 then k else 0
-  | .var g x k => if φ x ≠ 0 ∧ ∀ z ∈ g, φ z ≠ 0 then φ x + k else 0
+/-- A guard holds: all its parameters are nonzero. -/
+def Holds (φ : Name → Nat) (g : List Name) : Prop := ∀ z ∈ g, φ z ≠ 0
 
-/-- The value of a normal form: the maximum of its pieces. -/
-def evalNorm (φ : Name → Nat) : List Guarded → Nat
+instance (φ : Name → Nat) (g : List Name) : Decidable (Holds φ g) :=
+  inferInstanceAs (Decidable (∀ z ∈ g, φ z ≠ 0))
+
+/-- The value of a piece. -/
+def pieceEval (φ : Name → Nat) : Key → Nat → Nat
+  | (g, none), k => if Holds φ g then k else 0
+  | (g, some x), k => if φ x ≠ 0 ∧ Holds φ g then φ x + k else 0
+
+/-- The value of a list of pieces: their maximum. -/
+def evalList (φ : Name → Nat) : List (Key × Nat) → Nat
   | [] => 0
-  | t :: ts => Max.max (t.eval φ) (evalNorm φ ts)
+  | p :: ps => Max.max (pieceEval φ p.1 p.2) (evalList φ ps)
+
+/-- The value of a normal form. -/
+def evalNF (φ : Name → Nat) (m : NF) : Nat := evalList φ m.toList
+
+theorem evalList_le_iff {φ : Name → Nat} {n : Nat} :
+    ∀ {l : List (Key × Nat)}, evalList φ l ≤ n ↔ ∀ p ∈ l, pieceEval φ p.1 p.2 ≤ n
+  | [] => by simp [evalList]
+  | p :: ps => by
+    rw [evalList, Nat.max_le, evalList_le_iff (l := ps)]
+    simp only [List.mem_cons, forall_eq_or_imp]
+
+theorem evalNF_le_iff {φ : Name → Nat} {n : Nat} {m : NF} :
+    evalNF φ m ≤ n ↔ ∀ key k, m[key]? = some k → pieceEval φ key k ≤ n := by
+  simp only [evalNF, evalList_le_iff]
+  constructor
+  · intro h key k hk
+    exact h (key, k) (Std.HashMap.mem_toList_iff_getElem?_eq_some.mpr hk)
+  · intro h p hp
+    exact h p.1 p.2 (Std.HashMap.mem_toList_iff_getElem?_eq_some.mp hp)
+
+theorem eq_of_le_iff {a b : Nat} (h : ∀ n, a ≤ n ↔ b ≤ n) : a = b :=
+  Nat.le_antisymm ((h b).mpr (Nat.le_refl _)) ((h a).mp (Nat.le_refl _))
+
+theorem evalNF_empty (φ : Name → Nat) : evalNF φ {} = 0 := by
+  simp [evalNF, evalList]
+
+theorem pieceEval_max (φ : Name → Nat) (key : Key) (a b : Nat) :
+    pieceEval φ key (Nat.max a b) = Max.max (pieceEval φ key a) (pieceEval φ key b) := by
+  obtain ⟨g, _ | x⟩ := key <;> simp only [pieceEval] <;> split <;> simp <;> omega
+
+theorem evalNF_insertMax (φ : Name → Nat) (m : NF) (key : Key) (k : Nat) :
+    evalNF φ (NF.insertMax m key k) = Max.max (evalNF φ m) (pieceEval φ key k) := by
+  refine eq_of_le_iff fun n => ?_
+  simp only [Nat.max_le, evalNF_le_iff, NF.insertMax, Std.HashMap.getElem?_alter]
+  constructor
+  · intro h
+    refine ⟨fun key' k' hk => ?_, ?_⟩
+    · by_cases he : key = key'
+      · subst he
+        have := h key (Nat.max k' k) (by simp [hk])
+        rw [pieceEval_max] at this; exact (Nat.max_le.mp this).1
+      · exact h key' k' (by simp [he, hk])
+    · cases hm : m[key]? with
+      | none => exact h key k (by simp [hm])
+      | some k' =>
+        have := h key (Nat.max k' k) (by simp [hm])
+        rw [pieceEval_max] at this; exact (Nat.max_le.mp this).2
+  · intro ⟨h1, h2⟩ key' k' hk
+    by_cases he : key = key'
+    · subst he
+      simp only [beq_self_eq_true, ite_true] at hk
+      cases hm : m[key]? with
+      | none => simp only [hm, Option.some.injEq] at hk; subst hk; exact h2
+      | some k'' =>
+        simp only [hm, Option.some.injEq] at hk
+        rw [← hk, pieceEval_max]; exact Nat.max_le.mpr ⟨h1 key k'' hm, h2⟩
+    · simp only [beq_iff_eq, he, ite_false] at hk
+      exact h1 key' k' hk
+
+/-- Inserting a list of pieces, each key mapped by `e`. -/
+theorem evalNF_foldl_insertMax (φ : Name → Nat) (e : Key → Key) :
+    ∀ (l : List (Key × Nat)) (a : NF),
+      evalNF φ (l.foldl (fun acc p => NF.insertMax acc (e p.1) p.2) a)
+        = Max.max (evalNF φ a) (evalList φ (l.map fun p => (e p.1, p.2)))
+  | [], a => by simp [evalList]
+  | p :: ps, a => by
+    simp only [List.foldl_cons, List.map_cons, evalList, evalNF_foldl_insertMax φ e ps,
+      evalNF_insertMax]
+    omega
+
+theorem evalNF_union (φ : Name → Nat) (a b : NF) :
+    evalNF φ (NF.union a b) = Max.max (evalNF φ a) (evalNF φ b) := by
+  have := evalNF_foldl_insertMax φ id b.toList a
+  simp only [id] at this
+  simpa [NF.union, Std.HashMap.fold_eq_foldl_toList, evalNF] using this
+
+theorem pieceEval_add_le {φ : Name → Nat} {key : Key} {k s n : Nat} (hs : s ≤ n) :
+    pieceEval φ key (k + s) ≤ n ↔ pieceEval φ key k ≤ n - s := by
+  obtain ⟨g, _ | x⟩ := key <;> simp only [pieceEval]
+  all_goals split <;> omega
+
+theorem evalNF_shift (φ : Name → Nat) (m : NF) (s : Nat) :
+    evalNF φ (NF.shift m s) = evalNF φ m + s := by
+  rw [NF.shift, evalNF_insertMax]
+  refine eq_of_le_iff fun n => ?_
+  have hs : pieceEval φ ([], none) s = s := by simp [pieceEval, Holds]
+  rw [hs, Nat.max_le, evalNF_le_iff]
+  constructor
+  · intro ⟨h, hsn⟩
+    have : evalNF φ m ≤ n - s := evalNF_le_iff.mpr fun key k hk =>
+      (pieceEval_add_le hsn).mp (h key (k + s) (by simp [Std.HashMap.getElem?_map, hk]))
+    omega
+  · intro h
+    have hsn : s ≤ n := by omega
+    have hm : evalNF φ m ≤ n - s := by omega
+    refine ⟨fun key k' hk => ?_, hsn⟩
+    simp only [Std.HashMap.getElem?_map, Option.map_eq_some_iff] at hk
+    obtain ⟨k, hk, rfl⟩ := hk
+    exact (pieceEval_add_le hsn).mpr (evalNF_le_iff.mp hm key k hk)
+
+theorem mem_guardUnion {z : Name} : ∀ {a b : List Name}, z ∈ guardUnion a b ↔ z ∈ a ∨ z ∈ b := by
+  intro a b
+  fun_induction guardUnion a b <;> simp_all <;> grind
+
+theorem holds_guardUnion {φ : Name → Nat} {a b : List Name} :
+    Holds φ (guardUnion a b) ↔ Holds φ a ∧ Holds φ b := by
+  simp only [Holds, mem_guardUnion]; grind
+
+theorem holds_erase {φ : Name → Nat} {y : Name} {g : List Name} :
+    (φ y ≠ 0 ∧ Holds φ (g.erase y)) ↔ (φ y ≠ 0 ∧ Holds φ g) := by
+  simp only [Holds]
+  constructor
+  · intro ⟨hy, h⟩
+    refine ⟨hy, fun z hz => ?_⟩
+    by_cases hzy : z = y
+    · subst hzy; exact hy
+    · exact h z ((List.mem_erase_of_ne hzy).mpr hz)
+  · intro ⟨hy, h⟩
+    exact ⟨hy, fun z hz => h z (List.mem_of_mem_erase hz)⟩
+
+theorem pieceEval_extKey (φ : Name → Nat) (c : List Name) (key : Key) (k : Nat) :
+    pieceEval φ (extKey c key) k = if Holds φ c then pieceEval φ key k else 0 := by
+  obtain ⟨g, _ | y⟩ := key
+  · simp only [extKey, pieceEval]
+    have h := holds_guardUnion (φ := φ) (a := c) (b := g)
+    split <;> split <;> (try split) <;> grind
+  · simp only [extKey, pieceEval]
+    have h := holds_erase (φ := φ) (y := y) (g := guardUnion c g)
+    rw [holds_guardUnion] at h
+    split <;> split <;> (try split) <;> grind
+
+theorem evalList_extKey (φ : Name → Nat) (c : List Name) :
+    ∀ l : List (Key × Nat), evalList φ (l.map fun p => (extKey c p.1, p.2))
+      = if Holds φ c then evalList φ l else 0
+  | [] => by simp [evalList]
+  | p :: ps => by
+    simp only [List.map_cons, evalList, evalList_extKey φ c ps, pieceEval_extKey]
+    split <;> simp
+
+theorem evalNF_extend (φ : Name → Nat) (c : List Name) (u acc : NF) :
+    evalNF φ (NF.extend c u acc)
+      = Max.max (evalNF φ acc) (if Holds φ c then evalNF φ u else 0) := by
+  rw [NF.extend, Std.HashMap.fold_eq_foldl_toList, evalNF_foldl_insertMax, evalList_extKey]
+  rfl
+
+/-- One of the conditions holds. -/
+def AnyHolds (φ : Name → Nat) (cs : List (List Name)) : Prop := ∃ c ∈ cs, Holds φ c
+
+instance (φ : Name → Nat) (cs : List (List Name)) : Decidable (AnyHolds φ cs) :=
+  inferInstanceAs (Decidable (∃ c ∈ cs, Holds φ c))
 
 theorem subsetNames_iff {a b : List Name} : subsetNames a b = true ↔ ∀ z ∈ a, z ∈ b := by
   simp [subsetNames]
 
-theorem evalNorm_addConst (φ : Name → Nat) (g : List Name) (k : Nat) (acc : List Guarded) :
-    evalNorm φ (addConst g k acc)
-      = Max.max (evalNorm φ acc) (if ∀ z ∈ g, φ z ≠ 0 then k else 0) := by
-  unfold addConst
-  split
-  · subst_vars; split <;> simp
-  · simp only [evalNorm, Guarded.eval]; omega
-
-theorem guard_addGuard (φ : Name → Nat) (x : Name) (g : List Name) :
-    (∀ z ∈ addGuard x g, φ z ≠ 0) ↔ φ x ≠ 0 ∧ ∀ z ∈ g, φ z ≠ 0 := by
-  unfold addGuard
+theorem anyHolds_addCond {φ : Name → Nat} {c : List Name} {cs : List (List Name)} :
+    AnyHolds φ (addCond c cs) ↔ Holds φ c ∨ AnyHolds φ cs := by
+  unfold addCond AnyHolds
   split
   · next h =>
-    have hx : x ∈ g := by simpa using h
-    exact ⟨fun H => ⟨H x hx, H⟩, fun H => H.2⟩
-  · simp
+    simp only [List.any_eq_true, subsetNames_iff] at h
+    obtain ⟨c', hc', hsub⟩ := h
+    exact ⟨.inr, fun H => H.elim (fun hc => ⟨c', hc', fun z hz => hc z (hsub z hz)⟩) id⟩
+  · simp only [List.mem_cons, List.mem_filter, Bool.not_eq_true', Bool.eq_false_iff]
+    constructor
+    · rintro ⟨c', rfl | ⟨hc', _⟩, h⟩
+      · exact .inl h
+      · exact .inr ⟨c', hc', h⟩
+    · rintro (h | ⟨c', hc', h⟩)
+      · exact ⟨c, .inl rfl, h⟩
+      · by_cases hs : subsetNames c c' = true
+        · rw [subsetNames_iff] at hs
+          exact ⟨c, .inl rfl, fun z hz => h z (hs z hz)⟩
+        · exact ⟨c', .inr ⟨hc', hs⟩, h⟩
 
-/-- `normAux` adds exactly `l + k` at its guard. -/
-theorem evalNorm_normAux (φ : Name → Nat) (l : Level) (g : List Name) (k : Nat)
-    (acc : List Guarded) :
-    evalNorm φ (normAux l g k acc)
-      = Max.max (evalNorm φ acc) (if ∀ z ∈ g, φ z ≠ 0 then eval φ l + k else 0) := by
-  fun_induction normAux l g k acc <;>
-    simp only [evalNorm, Guarded.eval, evalNorm_addConst, eval, guard_addGuard, *] <;> grind
+theorem condOf_holds (φ : Name → Nat) (key : Key) (k : Nat) :
+    (∃ c, condOf key k = some c ∧ Holds φ c) ↔ pieceEval φ key k ≠ 0 := by
+  obtain ⟨g, _ | x⟩ := key
+  · simp only [condOf, pieceEval]
+    by_cases hk : k = 0
+    · subst hk; simp
+    · by_cases hg : Holds φ g
+      · simp only [hk, hg, ↓reduceIte]; exact ⟨fun _ => hk, fun _ => ⟨g, rfl, hg⟩⟩
+      · simp only [hk, hg, ↓reduceIte]
+        exact ⟨fun ⟨c, hc, h⟩ => absurd (Option.some.inj hc ▸ h) hg, fun h => absurd rfl h⟩
+  · simp only [condOf, pieceEval, Option.some.injEq, exists_eq_left', holds_guardUnion]
+    have : Holds φ [x] ↔ φ x ≠ 0 := by simp [Holds]
+    rw [this]
+    split
+    · next h => exact ⟨fun _ => by omega, fun _ => h⟩
+    · next h => exact ⟨fun h' => absurd h' h, fun h' => absurd rfl h'⟩
 
-theorem evalNorm_norm (φ : Name → Nat) (l : Level) : evalNorm φ (norm l) = eval φ l := by
-  simp [norm, evalNorm_normAux, evalNorm]
+theorem evalList_ne_zero {φ : Name → Nat} :
+    ∀ {l : List (Key × Nat)}, evalList φ l ≠ 0 ↔ ∃ p ∈ l, pieceEval φ p.1 p.2 ≠ 0
+  | [] => by simp [evalList]
+  | p :: ps => by
+    simp only [evalList, List.mem_cons, exists_eq_or_imp, ← evalList_ne_zero (l := ps)]
+    omega
+
+theorem anyHolds_conds (φ : Name → Nat) (v : NF) :
+    AnyHolds φ (NF.conds v) ↔ evalNF φ v ≠ 0 := by
+  have key : ∀ (l : List (Key × Nat)) (cs : List (List Name)),
+      AnyHolds φ (l.foldl (fun cs p => addCondOf cs p.1 p.2) cs) ↔ AnyHolds φ cs ∨ ∃ p ∈ l, pieceEval φ p.1 p.2 ≠ 0 := by
+    intro l
+    induction l with
+    | nil => simp
+    | cons p ps ih =>
+      intro cs
+      rw [List.foldl_cons, ih]
+      simp only [List.mem_cons, exists_eq_or_imp, ← condOf_holds φ p.1 p.2]
+      unfold addCondOf
+      cases condOf p.1 p.2 with
+      | none => simp
+      | some c =>
+        simp only [anyHolds_addCond, Option.some.injEq, exists_eq_left']
+        simp only [or_assoc, or_comm]
+  rw [NF.conds, Std.HashMap.fold_eq_foldl_toList, key, evalNF, evalList_ne_zero]
+  simp [AnyHolds]
+
+theorem evalNF_foldl_extend (φ : Name → Nat) (u : NF) :
+    ∀ (cs : List (List Name)) (acc : NF),
+      evalNF φ (cs.foldl (fun acc c => NF.extend c u acc) acc)
+        = Max.max (evalNF φ acc) (if AnyHolds φ cs then evalNF φ u else 0)
+  | [], acc => by simp [AnyHolds]
+  | c :: cs, acc => by
+    simp only [List.foldl_cons, evalNF_foldl_extend φ u cs, evalNF_extend, AnyHolds,
+      List.mem_cons, exists_eq_or_imp]
+    by_cases h1 : Holds φ c <;> by_cases h2 : ∃ a ∈ cs, Holds φ a <;> simp [h1, h2] <;> omega
+
+theorem evalNF_imax (φ : Name → Nat) (u v : NF) :
+    evalNF φ (NF.imax u v)
+      = if evalNF φ v = 0 then 0 else Max.max (evalNF φ u) (evalNF φ v) := by
+  rw [NF.imax, evalNF_foldl_extend]
+  have := anyHolds_conds φ v
+  by_cases h : evalNF φ v = 0
+  · simp only [h, ite_true]; split <;> simp_all
+  · simp only [h, ite_false, ite_eq_left_iff.mpr (fun H => absurd (this.mpr h) H)]
+    omega
+
+/-! ### No constant piece `0` -/
+
+/-- No constant key holds the offset `0`. -/
+def NoZero (m : NF) : Prop := ∀ g, m[((g, none) : Key)]? ≠ some 0
+
+theorem noZero_empty : NoZero {} := by simp [NoZero]
+
+theorem NoZero.insertMax {m : NF} (hm : NoZero m) {key : Key} {k : Nat}
+    (hk : key.2 = none → k ≠ 0) : NoZero (NF.insertMax m key k) := by
+  intro g
+  simp only [NF.insertMax, Std.HashMap.getElem?_alter]
+  split
+  · next he =>
+    have he : key = (g, none) := by simpa using he
+    have := hm g
+    subst he
+    cases h : m[((g, none) : Key)]? <;> simp_all <;> omega
+  · exact hm g
+
+theorem NoZero.foldl_insertMax {e : Key → Key} (he : ∀ key, (e key).2 = key.2) :
+    ∀ {l : List (Key × Nat)} {a : NF}, NoZero a →
+      (∀ p ∈ l, p.1.2 = none → p.2 ≠ 0) →
+      NoZero (l.foldl (fun acc p => NF.insertMax acc (e p.1) p.2) a)
+  | [], _, ha, _ => ha
+  | p :: ps, _, ha, hl => by
+    simp only [List.foldl_cons]
+    refine NoZero.foldl_insertMax he (ha.insertMax fun h => hl p (List.mem_cons_self) ?_)
+      fun q hq => hl q (List.mem_cons_of_mem _ hq)
+    rwa [he] at h
+
+theorem NoZero.toList {m : NF} (hm : NoZero m) : ∀ p ∈ m.toList, p.1.2 = none → p.2 ≠ 0 := by
+  rintro ⟨⟨g, x⟩, k⟩ hp hx
+  simp only at hx; subst hx
+  intro hk; subst hk
+  exact hm g (Std.HashMap.mem_toList_iff_getElem?_eq_some.mp hp)
+
+theorem NoZero.union {a b : NF} (ha : NoZero a) (hb : NoZero b) : NoZero (NF.union a b) := by
+  rw [NF.union, Std.HashMap.fold_eq_foldl_toList]
+  exact NoZero.foldl_insertMax (e := id) (fun _ => rfl) ha hb.toList
+
+theorem NoZero.extend {c : List Name} {u acc : NF} (hu : NoZero u) (ha : NoZero acc) :
+    NoZero (NF.extend c u acc) := by
+  rw [NF.extend, Std.HashMap.fold_eq_foldl_toList]
+  refine NoZero.foldl_insertMax (e := extKey c) ?_ ha hu.toList
+  rintro ⟨g, _ | y⟩ <;> rfl
+
+theorem NoZero.imax {u v : NF} (hu : NoZero u) (hv : NoZero v) : NoZero (NF.imax u v) := by
+  rw [NF.imax]
+  suffices ∀ (cs : List (List Name)) (acc : NF), NoZero acc →
+      NoZero (cs.foldl (fun acc c => NF.extend c u acc) acc) from this _ _ hv
+  intro cs
+  induction cs with
+  | nil => exact fun _ h => h
+  | cons c cs ih => exact fun _ h => ih _ (hu.extend h)
+
+theorem NoZero.shift {m : NF} {s : Nat} (hs : s ≠ 0) :
+    NoZero (NF.shift m s) := by
+  refine NoZero.insertMax (fun g => ?_) (fun _ => hs)
+  simp only [Std.HashMap.getElem?_map]
+  cases m[((g, none) : Key)]? <;> simp; omega
+
+/-! ### The walk -/
+
+/-- Every memoised normal form is exact for its level. -/
+def MemoOK (memo : Memo) : Prop :=
+  ∀ (l : Level) (r : NF), memo[l]? = some r → NoZero r ∧ ∀ φ, evalNF φ r = eval φ l
+
+/-- What `normGo l pre` computes: `l`, or `imax u l` where `pre` is the
+normal form of `u`. -/
+def preEval (φ : Name → Nat) : Option NF → Level → Nat
+  | none, l => eval φ l
+  | some a, l => if eval φ l = 0 then 0 else Max.max (evalNF φ a) (eval φ l)
+
+theorem MemoOK.insert {memo : Memo} (hm : MemoOK memo) {l : Level} {r : NF} (hr : NoZero r)
+    (he : ∀ φ, evalNF φ r = eval φ l) : MemoOK (memo.insert l r) := by
+  intro l' r' h
+  rw [Std.HashMap.getElem?_insert] at h
+  split at h
+  · next hl =>
+    have hl : l = l' := by simpa using hl
+    subst hl; cases h; exact ⟨hr, he⟩
+  · exact hm l' r' h
+
+theorem normGo_spec (l : Level) (pre : Option NF) (memo : Memo) (hm : MemoOK memo)
+    (hpre : ∀ a, pre = some a → NoZero a) :
+    MemoOK (normGo l pre memo).2 ∧ NoZero (normGo l pre memo).1
+      ∧ ∀ φ, evalNF φ (normGo l pre memo).1 = preEval φ pre l := by
+  induction l, pre, memo using normGo.induct with
+  | case1 memo r v w b memo1 h ihv ihw =>
+    rw [normGo.eq_1, h]
+    obtain ⟨hm1, hb, hbe⟩ := h ▸ ihv hm (by simp)
+    obtain ⟨hm2, hz, he⟩ := ihw hm1 (by
+      rintro a ⟨⟩; exact (hpre r rfl).union hb)
+    refine ⟨hm2, hz, fun φ => ?_⟩
+    rw [he φ]
+    simp only [preEval, eval, evalNF_union, hbe φ]
+    split <;> split <;> omega
+  | case2 l memo r b memo1 h hl ihl =>
+    rw [normGo.eq_2 l memo r hl, h]
+    obtain ⟨hm1, hb, hbe⟩ := h ▸ ihl hm (by simp)
+    refine ⟨hm1, (hpre r rfl).imax hb, fun φ => ?_⟩
+    simp only [evalNF_imax, preEval, hbe φ]
+  | case3 memo =>
+    rw [normGo.eq_3]
+    exact ⟨hm, noZero_empty, fun φ => by simp [evalNF_empty, preEval, eval]⟩
+  | case4 memo x =>
+    rw [normGo.eq_4]
+    refine ⟨hm, noZero_empty.insertMax (by simp), fun φ => ?_⟩
+    simp only [evalNF_insertMax, evalNF_empty, preEval, eval, pieceEval, Holds]
+    by_cases h : φ x = 0 <;> simp [h]
+  | case5 memo u b memo1 h ihu =>
+    rw [normGo.eq_5, h]
+    obtain ⟨hm1, hb, hbe⟩ := h ▸ ihu hm (by simp)
+    exact ⟨hm1, NoZero.shift (by omega), fun φ => by simp [evalNF_shift, preEval, eval, hbe φ]⟩
+  | case6 memo u v r h =>
+    rw [normGo.eq_6, h]
+    obtain ⟨hr, he⟩ := hm _ _ h
+    exact ⟨hm, hr, he⟩
+  | case7 memo u v a memo1 hu b memo2 hv hn ihu ihv =>
+    rw [normGo.eq_6, hn, hu]
+    simp only [hv]
+    obtain ⟨hm1, ha, hae⟩ := hu ▸ ihu hm (by simp)
+    obtain ⟨hm2, hb, hbe⟩ := hv ▸ ihv hm1 (by simp)
+    have he : ∀ φ, evalNF φ (NF.union a b) = eval φ (u.max v) := fun φ => by
+      simp [evalNF_union, hae φ, hbe φ, eval, preEval] at *
+    exact ⟨hm2.insert (ha.union hb) he, ha.union hb, he⟩
+  | case8 memo u v r h =>
+    rw [normGo.eq_7, h]
+    obtain ⟨hr, he⟩ := hm _ _ h
+    exact ⟨hm, hr, he⟩
+  | case9 memo u v a memo1 hu r memo2 hv hn ihu ihv =>
+    rw [normGo.eq_7, hn, hu]
+    simp only [hv]
+    obtain ⟨hm1, ha, hae⟩ := hu ▸ ihu hm (by simp)
+    obtain ⟨hm2, hr, hre⟩ := hv ▸ ihv hm1 (by rintro a' ⟨⟩; exact ha)
+    have he : ∀ φ, evalNF φ r = eval φ (u.imax v) := fun φ => by
+      rw [hre φ]; simp only [preEval, eval, hae φ]
+    exact ⟨hm2.insert hr he, hr, he⟩
+
+/-! ### Separation -/
 
 /-- A domination is sound. -/
-theorem Guarded.le_sound {t t' : Guarded} (h : t.le t' = true) (φ : Name → Nat) :
-    t.eval φ ≤ t'.eval φ := by
-  cases t <;> cases t' <;>
-    simp only [Guarded.le, Bool.and_eq_true, decide_eq_true_eq, subsetNames_iff,
+theorem pieceLe_sound {key key' : Key} {k m : Nat} (h : pieceLe key k key' m = true)
+    (φ : Name → Nat) : pieceEval φ key k ≤ pieceEval φ key' m := by
+  obtain ⟨g, _ | x⟩ := key <;> obtain ⟨h', _ | y⟩ := key' <;>
+    simp only [pieceLe, Bool.and_eq_true, decide_eq_true_eq, subsetNames_iff,
       List.contains_iff_mem, List.mem_cons, beq_iff_eq, Bool.false_eq_true] at h <;>
-    simp only [Guarded.eval]
+    simp only [pieceEval]
   · obtain ⟨hk, hs⟩ := h
-    split <;> split <;> grind
+    split <;> split <;> (simp only [Holds] at *; grind)
   · obtain ⟨⟨hk, hy⟩, hs⟩ := h
-    split <;> split <;> grind
+    split <;> split <;> (simp only [Holds] at *; grind)
   · obtain ⟨⟨rfl, hk⟩, hs⟩ := h
-    split <;> split <;> grind
+    split <;> split <;> (simp only [Holds] at *; grind)
 
-theorem le_evalNorm_of_mem {t : Guarded} {ts : List Guarded} (h : t ∈ ts) (φ : Name → Nat) :
-    t.eval φ ≤ evalNorm φ ts := by
-  induction ts with
-  | nil => cases h
-  | cons t' ts ih =>
-    rcases List.mem_cons.mp h with rfl | h
-    · simp only [evalNorm]; omega
-    · have := ih h; simp only [evalNorm]; omega
+theorem le_evalList_of_mem {p : Key × Nat} {ps : List (Key × Nat)} (h : p ∈ ps)
+    (φ : Name → Nat) : pieceEval φ p.1 p.2 ≤ evalList φ ps :=
+  evalList_le_iff.mp (Nat.le_refl _) p h
 
-theorem exists_le_of_le_evalNorm {n : Nat} {φ : Name → Nat} :
-    ∀ {ts : List Guarded}, 0 < n → n ≤ evalNorm φ ts → ∃ t ∈ ts, n ≤ t.eval φ
-  | [], h0, h => by simp [evalNorm] at h; omega
-  | t :: ts, h0, h => by
-    simp only [evalNorm] at h
-    by_cases ht : n ≤ t.eval φ
-    · exact ⟨t, List.mem_cons_self, ht⟩
-    · obtain ⟨t', h', hle⟩ := exists_le_of_le_evalNorm (φ := φ) (ts := ts) h0 (by omega)
-      exact ⟨t', List.mem_cons_of_mem _ h', hle⟩
+theorem exists_le_of_le_evalList {n : Nat} {φ : Name → Nat} :
+    ∀ {ps : List (Key × Nat)}, 0 < n → n ≤ evalList φ ps → ∃ p ∈ ps, n ≤ pieceEval φ p.1 p.2
+  | [], h0, h => by simp [evalList] at h; omega
+  | p :: ps, h0, h => by
+    simp only [evalList] at h
+    by_cases hp : n ≤ pieceEval φ p.1 p.2
+    · exact ⟨p, List.mem_cons_self, hp⟩
+    · obtain ⟨p', h', hle⟩ := exists_le_of_le_evalList (φ := φ) (ps := ps) h0 (by omega)
+      exact ⟨p', List.mem_cons_of_mem _ h', hle⟩
 
-theorem normLe_sound {a b : List Guarded} (h : normLe a b = true) (φ : Name → Nat) :
-    evalNorm φ a ≤ evalNorm φ b := by
-  induction a with
-  | nil => simp [evalNorm]
-  | cons t a ih =>
-    simp only [normLe, List.all_cons, Bool.and_eq_true, List.any_eq_true] at h
-    obtain ⟨⟨t', ht', hle⟩, hrest⟩ := h
-    have := Guarded.le_sound hle φ
-    have := le_evalNorm_of_mem ht' φ
-    have := ih hrest
-    simp only [evalNorm]; omega
+/-- Every piece of `a` is dominated by a piece of `b`, on lists. -/
+def listLe (a b : List (Key × Nat)) : Bool :=
+  a.all fun p => b.any fun q => pieceLe p.1 p.2 q.1 q.2
 
-/-- The largest constant or offset of a normal form. -/
-def bound : List Guarded → Nat
+theorem normLe_eq (a b : NF) : normLe a b = listLe a.toList b.toList := by
+  simp [normLe, listLe, ← Std.HashMap.all_toList, ← Std.HashMap.any_toList]
+
+theorem listLe_sound {a b : List (Key × Nat)} (h : listLe a b = true) (φ : Name → Nat) :
+    evalList φ a ≤ evalList φ b := by
+  refine evalList_le_iff.mpr fun p hp => ?_
+  simp only [listLe, List.all_eq_true, List.any_eq_true] at h
+  obtain ⟨q, hq, hle⟩ := h p hp
+  exact Nat.le_trans (pieceLe_sound hle φ) (le_evalList_of_mem hq φ)
+
+/-- The largest offset of a list of pieces. -/
+def bound : List (Key × Nat) → Nat
   | [] => 0
-  | .const _ k :: ts => Max.max k (bound ts)
-  | .var _ _ k :: ts => Max.max k (bound ts)
+  | p :: ps => Max.max p.2 (bound ps)
 
-theorem le_bound_const {g : List Name} {k : Nat} {ts : List Guarded}
-    (h : Guarded.const g k ∈ ts) : k ≤ bound ts := by
-  induction ts with
+theorem le_bound {p : Key × Nat} {ps : List (Key × Nat)} (h : p ∈ ps) : p.2 ≤ bound ps := by
+  induction ps with
   | nil => cases h
-  | cons t ts ih =>
+  | cons q ps ih =>
     rcases List.mem_cons.mp h with rfl | h
     · simp only [bound]; omega
-    · have := ih h; cases t <;> simp only [bound] <;> omega
+    · have := ih h; simp only [bound]; omega
 
-theorem le_bound_var {g : List Name} {x : Name} {k : Nat} {ts : List Guarded}
-    (h : Guarded.var g x k ∈ ts) : k ≤ bound ts := by
-  induction ts with
-  | nil => cases h
-  | cons t ts ih =>
-    rcases List.mem_cons.mp h with rfl | h
-    · simp only [bound]; omega
-    · have := ih h; cases t <;> simp only [bound] <;> omega
-
-/-- The normal form has no constant piece `0`. -/
-def NoZero (ts : List Guarded) : Prop := ∀ g, Guarded.const g 0 ∉ ts
-
-theorem NoZero.addConst {g : List Name} {k : Nat} {acc : List Guarded} (h : NoZero acc) :
-    NoZero (addConst g k acc) := by
-  intro g' hm
-  unfold Level.addConst at hm
-  split at hm
-  · exact h g' hm
-  · rcases List.mem_cons.mp hm with he | hm
-    · cases he; omega
-    · exact h g' hm
-
-theorem noZero_normAux (l : Level) (g : List Name) (k : Nat) (acc : List Guarded)
-    (h : NoZero acc) : NoZero (normAux l g k acc) := by
-  fun_induction normAux l g k acc with
-  | case1 => exact h.addConst
-  | case2 _ _ _ _ ih => exact ih h
-  | case3 _ _ _ _ _ ihu ihv => exact ihv (ihu h)
-  | case4 x g k acc =>
-    intro g' hm
-    rcases List.mem_cons.mp hm with he | hm
-    · cases he
-    · exact h.addConst g' hm
-  | case5 => exact h.addConst
-  | case6 _ _ _ _ _ ihu ihv => exact ihv (ihu h)
-  | case7 _ _ _ _ _ _ ih1 ih2 => exact ih2 (ih1 h)
-  | case8 _ _ _ _ _ _ ih => exact ih h
-  | case9 u x g k acc ih =>
-    refine ih ?_
-    intro g' hm
-    rcases List.mem_cons.mp hm with he | hm
-    · cases he
-    · exact h.addConst g' hm
-
-theorem noZero_norm (l : Level) : NoZero (norm l) :=
-  noZero_normAux l [] 0 [] (fun _ h => nomatch h)
-
-/-- Separation: a piece bounded by a normal form at every assignment is
-dominated by one of its pieces. -/
-theorem Guarded.exists_le {t : Guarded} (ht : ∀ g, t ≠ .const g 0) {b : List Guarded}
-    (h : ∀ φ, t.eval φ ≤ evalNorm φ b) : ∃ t' ∈ b, t.le t' = true := by
-  match t with
-  | .const g k =>
-    have hk : k ≠ 0 := fun e => ht g (by rw [e])
+/-- Separation: a piece bounded by a list of pieces at every assignment is
+dominated by one of them. -/
+theorem exists_pieceLe {key : Key} {k : Nat} (hk : key.2 = none → k ≠ 0)
+    {b : List (Key × Nat)} (h : ∀ φ, pieceEval φ key k ≤ evalList φ b) :
+    ∃ q ∈ b, pieceLe key k q.1 q.2 = true := by
+  obtain ⟨g, _ | x⟩ := key
+  · have hk : k ≠ 0 := hk rfl
     let φ : Name → Nat := fun z => if z ∈ g then 1 else 0
-    have hg : ∀ z ∈ g, φ z ≠ 0 := fun z hz => by simp [φ, hz]
-    have h1 : k ≤ evalNorm φ b := by
-      have := h φ; simp only [Guarded.eval, ite_eq_left hg] at this; exact this
-    obtain ⟨t', ht', hle⟩ := exists_le_of_le_evalNorm (by omega) h1
-    refine ⟨t', ht', ?_⟩
-    have hsub : ∀ {h' : List Name}, (∀ z ∈ h', φ z ≠ 0) → ∀ z ∈ h', z ∈ g := by
+    have hg : Holds φ g := fun z hz => by simp [φ, hz]
+    have h1 : k ≤ evalList φ b := by
+      have := h φ; simp only [pieceEval, ite_eq_left hg] at this; exact this
+    obtain ⟨⟨⟨h', y⟩, m⟩, hq, hle⟩ := exists_le_of_le_evalList (by omega) h1
+    refine ⟨_, hq, ?_⟩
+    have hsub : ∀ {h' : List Name}, Holds φ h' → ∀ z ∈ h', z ∈ g := by
       intro h' H z hz; have := H z hz; simp only [φ] at this; split at this <;> simp_all
-    match t' with
-    | .const h' m =>
-      simp only [Guarded.eval] at hle
+    cases y with
+    | none =>
+      simp only [pieceEval] at hle
       split at hle
       · next H =>
-        simp only [Guarded.le, Bool.and_eq_true, decide_eq_true_eq, subsetNames_iff]
+        simp only [pieceLe, Bool.and_eq_true, decide_eq_true_eq, subsetNames_iff]
         exact ⟨hle, hsub H⟩
       · omega
-    | .var h' y m =>
-      simp only [Guarded.eval] at hle
+    | some y =>
+      simp only [pieceEval] at hle
       split at hle
       · next H =>
-        have hy : y ∈ g := hsub (h' := [y]) (by simpa using H.1) y (by simp)
+        have hy : y ∈ g := hsub (h' := [y]) (by simpa [Holds] using H.1) y (by simp)
         have hφy : φ y = 1 := by simp [φ, hy]
-        simp only [Guarded.le, Bool.and_eq_true, decide_eq_true_eq, subsetNames_iff,
+        simp only [pieceLe, Bool.and_eq_true, decide_eq_true_eq, subsetNames_iff,
           List.contains_iff_mem]
         exact ⟨⟨by omega, hy⟩, hsub H.2⟩
       · omega
-  | .var g x k =>
-    let N := bound b + 2
+  · let N := bound b + 2
     let φ : Name → Nat := fun z => if z = x then N else if z ∈ g then 1 else 0
     have hx : φ x = N := by simp [φ]
-    have hg : ∀ z ∈ g, φ z ≠ 0 := fun z hz => by simp only [φ]; split <;> simp_all [N]
-    have h1 : N + k ≤ evalNorm φ b := by
+    have hg : Holds φ g := fun z hz => by simp only [φ]; split <;> simp_all [N]
+    have h1 : N + k ≤ evalList φ b := by
       have := h φ
-      simp only [Guarded.eval, hx] at this
+      simp only [pieceEval, hx] at this
       rw [ite_eq_left ⟨by simp [N], hg⟩] at this; exact this
-    obtain ⟨t', ht', hle⟩ := exists_le_of_le_evalNorm (by omega) h1
-    refine ⟨t', ht', ?_⟩
-    have hsub : ∀ {h' : List Name}, (∀ z ∈ h', φ z ≠ 0) → ∀ z ∈ h', z = x ∨ z ∈ g := by
+    obtain ⟨⟨⟨h', y⟩, m⟩, hq, hle⟩ := exists_le_of_le_evalList (by omega) h1
+    refine ⟨_, hq, ?_⟩
+    have hm := le_bound hq
+    simp only at hm
+    have hsub : ∀ {h' : List Name}, Holds φ h' → ∀ z ∈ h', z = x ∨ z ∈ g := by
       intro h' H z hz; have := H z hz; simp only [φ] at this
       split at this
       · exact .inl ‹_›
       · split at this <;> simp_all
-    match t' with
-    | .const h' m =>
-      have := le_bound_const ht'
-      simp only [Guarded.eval] at hle
+    cases y with
+    | none =>
+      simp only [pieceEval] at hle
       split at hle <;> omega
-    | .var h' y m =>
-      have hm := le_bound_var ht'
-      simp only [Guarded.eval] at hle
+    | some y =>
+      simp only [pieceEval] at hle
       split at hle
       · next H =>
         by_cases hyx : y = x
         · subst hyx
-          simp only [Guarded.le, Bool.and_eq_true, decide_eq_true_eq, subsetNames_iff,
+          simp only [pieceLe, Bool.and_eq_true, decide_eq_true_eq, subsetNames_iff,
             beq_self_eq_true, true_and, List.mem_cons]
           exact ⟨by omega, hsub H.2⟩
         · have : φ y ≤ 1 := by simp only [φ, ite_eq_right hyx]; split <;> omega
           omega
       · omega
 
-theorem normLe_complete {a b : List Guarded} (ha : NoZero a)
-    (h : ∀ φ, evalNorm φ a ≤ evalNorm φ b) : normLe a b = true := by
-  simp only [normLe, List.all_eq_true, List.any_eq_true]
-  intro t hta
-  exact Guarded.exists_le (fun g e => ha g (e ▸ hta))
-    (fun φ => Nat.le_trans (le_evalNorm_of_mem hta φ) (h φ))
+theorem listLe_complete {a b : List (Key × Nat)} (ha : ∀ p ∈ a, p.1.2 = none → p.2 ≠ 0)
+    (h : ∀ φ, evalList φ a ≤ evalList φ b) : listLe a b = true := by
+  simp only [listLe, List.all_eq_true, List.any_eq_true]
+  intro p hp
+  exact exists_pieceLe (ha p hp) fun φ => Nat.le_trans (le_evalList_of_mem hp φ) (h φ)
+
+/-! ### The comparison -/
+
+theorem normGo_none (l : Level) {memo : Memo} (hm : MemoOK memo) :
+    MemoOK (normGo l none memo).2 ∧ NoZero (normGo l none memo).1
+      ∧ ∀ φ, evalNF φ (normGo l none memo).1 = eval φ l :=
+  normGo_spec l none memo hm (by simp)
+
+theorem memoOK_empty : MemoOK {} := by simp [MemoOK]
+
+/-- Two normal forms, exact for `l` and `r`: `normLe` decides `≤`. -/
+theorem normLe_iff {l r : Level} {a b : NF} (ha : NoZero a) (hae : ∀ φ, evalNF φ a = eval φ l)
+    (hbe : ∀ φ, evalNF φ b = eval φ r) :
+    normLe a b = true ↔ ∀ φ, eval φ l ≤ eval φ r := by
+  rw [normLe_eq]
+  constructor
+  · intro h φ
+    have := listLe_sound h φ
+    rwa [← evalNF, ← evalNF, hae, hbe] at this
+  · intro h
+    exact listLe_complete ha.toList fun φ => by
+      rw [← evalNF, ← evalNF, hae, hbe]; exact h φ
 
 /-- **Completeness and soundness of `leq`.** -/
 theorem leq_iff {l r : Level} : leq l r = true ↔ ∀ φ, eval φ l ≤ eval φ r := by
+  obtain ⟨hm, ha, hae⟩ := normGo_none l memoOK_empty
+  obtain ⟨-, -, hbe⟩ := normGo_none r hm
+  have key := normLe_iff ha hae hbe
+  simp only [leq, Bool.or_eq_true, key]
   constructor
-  · intro h φ
-    simp only [leq, Bool.or_eq_true] at h
-    rcases h with h | h
-    · rw [eq_of_beq h]; exact Nat.le_refl _
-    · have := normLe_sound h φ; rwa [evalNorm_norm, evalNorm_norm] at this
-  · intro h
-    simp only [leq, Bool.or_eq_true]
-    exact .inr (normLe_complete (noZero_norm l) fun φ => by
-      rw [evalNorm_norm, evalNorm_norm]; exact h φ)
+  · rintro (h | h)
+    · intro φ; rw [eq_of_beq h]; exact Nat.le_refl _
+    · exact h
+  · exact .inr
 
 theorem leq_sound {l r : Level} (h : leq l r = true) : ∀ φ, eval φ l ≤ eval φ r :=
   leq_iff.mp h
 
 /-- **Completeness and soundness of `isEquiv`.** -/
 theorem isEquiv_iff {l r : Level} : isEquiv l r = true ↔ ∀ φ, eval φ l = eval φ r := by
-  have key : (normLe (norm l) (norm r) && normLe (norm r) (norm l)) = true
-      ↔ ∀ φ, eval φ l = eval φ r := by
-    rw [Bool.and_eq_true]
-    constructor
-    · intro ⟨h1, h2⟩ φ
-      have := normLe_sound h1 φ; have := normLe_sound h2 φ
-      rw [evalNorm_norm, evalNorm_norm] at *; omega
-    · intro h
-      refine ⟨normLe_complete (noZero_norm l) fun φ => ?_,
-        normLe_complete (noZero_norm r) fun φ => ?_⟩ <;>
-        simp [evalNorm_norm, h φ]
-  simp only [isEquiv, Bool.or_eq_true, key]
+  obtain ⟨hm, ha, hae⟩ := normGo_none l memoOK_empty
+  obtain ⟨-, hb, hbe⟩ := normGo_none r hm
+  have key1 := normLe_iff ha hae hbe
+  have key2 := normLe_iff hb hbe hae
+  simp only [isEquiv, Bool.or_eq_true, Bool.and_eq_true, key1, key2]
   constructor
-  · rintro (h | h)
+  · rintro (h | ⟨h1, h2⟩)
     · intro φ; rw [eq_of_beq h]
-    · exact h
-  · exact .inr
+    · intro φ; have := h1 φ; have := h2 φ; omega
+  · intro h; exact .inr ⟨fun φ => Nat.le_of_eq (h φ), fun φ => Nat.le_of_eq (h φ).symm⟩
 
 theorem isEquiv_sound {l r : Level} (h : isEquiv l r = true) : ∀ φ, eval φ l = eval φ r :=
   isEquiv_iff.mp h

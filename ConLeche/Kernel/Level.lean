@@ -48,97 +48,193 @@ def isNeverZero : Level → Bool
   | .max l r => isNeverZero l || isNeverZero r
   | .imax _ r => isNeverZero r
 
-/-! ## Comparison (task #677)
+/-! ## Comparison (tasks #677, #678)
 
-A level is compared through its *guarded normal form*: a list of
-`Guarded` pieces whose maximum it is, at every assignment.  A piece
-carries a guard, a list of parameters that must all be nonzero for the
-piece to count, and is either a constant `k` or a parameter `x` plus
-`k` (then `x` itself is part of the guard).  `imax u v` is distributed
-until its right side is a parameter `x`, which splits it: zero (the
-`imax` is `0`) or positive (`x` joins the guard of everything in `u`).
+A level is compared through its *guarded normal form* (`NF`): a map
+from keys to offsets, whose pieces' maximum the level is, at every
+assignment.  A key is a guard, a set of parameters that must all be
+nonzero for the piece to count, and optionally a parameter `x`: the
+key `(g, none)` with offset `k` is the constant `k` where `g` is
+nonzero (and `0` elsewhere), the key `(g, some x)` with offset `k` is
+`x + k` where `x` and `g` are nonzero.  Each key holds the largest
+offset met for it, so `max u u` has the pieces of `u`, once.
+
+The normal form is built bottom-up (`normGo`), one level node at a
+time, and memoised per `max`/`imax` node (`Memo`, keyed by the level:
+hash and pointer first), so a level shared within a level is
+normalised once.  `succ` shifts every offset; `max` merges; `imax u v`
+is `0` where `v` is, so it is `v`'s pieces together with `u`'s pieces
+under each condition under which `v` is nonzero (`NF.conds`: a
+constant piece under its guard, a parameter piece under its guard and
+its parameter; a condition that contains another is dropped).  An
+`imax` chain `imax u (imax v w)` is read as `imax (max u v) w` (equal
+at every assignment), so a chain of `n` binders costs `n` steps.
 
 `l ≤ r` holds at every assignment exactly when every piece of `l` is
-dominated by one piece of `r` (`Guarded.le`: a weaker or equal guard,
-the same parameter, a larger offset).  The completeness proof
+dominated by one piece of `r` (`pieceLe`: a weaker or equal guard, the
+same parameter, a larger offset).  The completeness proof
 (`ConLeche.Verify.Level`) chooses, per piece of `l`, the assignment
 that sets the guard to `1` (and the piece's parameter to a value larger
 than every constant of `r`).  The algorithm and proof follow the
 separation argument of Géran ("A Canonical Form for Universe Levels in
 Impredicative Type Theory"), as ported to Lean by Lean4Lean (Mario
-Carneiro) and lean4#15198 (Arthur Adjedj), but without the canonical
-map: the comparison needs no canonicity, so the normal form is a
-plain list, with neither sorting nor subsumption. -/
+Carneiro) and lean4#15198 (Arthur Adjedj); the comparison needs no
+canonical form, so the map keeps dominated pieces. -/
 
-/-- A piece of a level's guarded normal form. -/
-inductive Guarded where
-  /-- `k`, where every parameter of the guard is nonzero; else `0`. -/
-  | const (guard : List Name) (k : Nat)
-  /-- `x + k`, where `x` and every parameter of the guard are nonzero;
-  else `0`. -/
-  | var (guard : List Name) (x : Name) (k : Nat)
+/-- The structural order of names (anonymous, then strings, then
+numbers; prefix first). -/
+def nameCmp : Name → Name → Ordering
+  | .anonymous, .anonymous => .eq
+  | .anonymous, _ => .lt
+  | _, .anonymous => .gt
+  | .str p s, .str q t => (nameCmp p q).then (compare s t)
+  | .str .., .num .. => .lt
+  | .num .., .str .. => .gt
+  | .num p n, .num q m => (nameCmp p q).then (compare n m)
+
+/-- The order of a guard's names: the cached hash first, the structure
+on a collision. -/
+def nameLt (a b : Name) : Bool :=
+  a.hashData < b.hashData || (a.hashData == b.hashData && nameCmp a b == .lt)
+
+/-- The union of two guards, each sorted by `nameLt` without
+duplicates; so is the result. -/
+def guardUnion : List Name → List Name → List Name
+  | [], b => b
+  | a, [] => a
+  | x :: xs, y :: ys =>
+    if x == y then x :: guardUnion xs ys
+    else if nameLt x y then x :: guardUnion xs (y :: ys)
+    else y :: guardUnion (x :: xs) ys
 
 /-- Every name of `a` occurs in `b`. -/
 def subsetNames (a b : List Name) : Bool := a.all b.contains
 
-/-- Add the constant piece `k` at `guard` (nothing for `k = 0`). -/
-def addConst (guard : List Name) (k : Nat) (acc : List Guarded) : List Guarded :=
-  if k = 0 then acc else .const guard k :: acc
+/-- A piece's key: its guard, a sorted list of parameters without
+duplicates, and its parameter, if any (not in the guard). -/
+abbrev Key := List Name × Option Name
 
-/-- Add `x` to a guard. -/
-def addGuard (x : Name) (guard : List Name) : List Name :=
-  if guard.contains x then guard else x :: guard
+/-- A guarded normal form: every key with the largest offset met for
+it.  A constant key's offset is never `0`. -/
+abbrev NF := Std.HashMap Key Nat
 
-/-- The termination measure of `normAux`: an `imax`'s right side weighs
-double, so that `imax u (imax v w)` may become `imax (max u v) w`. -/
-def normWeight : Level → Nat
-  | .zero | .param _ => 0
-  | .succ u => normWeight u + 1
-  | .max u v => normWeight u + normWeight v + 1
-  | .imax u v => normWeight u + 2 * normWeight v + 1
+/-- Add a piece, keeping the larger offset at a key already present. -/
+@[inline] def NF.insertMax (m : NF) (key : Key) (k : Nat) : NF :=
+  m.alter key fun
+    | none => some k
+    | some k' => some (Nat.max k' k)
 
-/-- Prepend the pieces of `l + k` at `guard` to `acc`.  An `imax` chain
-`imax u (imax v w)` is read as `imax (max u v) w` (equal at every
-assignment), so a chain of `n` binders costs `n` steps; only a `max` on
-the right of an `imax` copies its left side. -/
-def normAux : Level → List Name → Nat → List Guarded → List Guarded
-  | .zero, g, k, acc => addConst g k acc
-  | .succ u, g, k, acc => normAux u g (k + 1) acc
-  | .max u v, g, k, acc => normAux v g k (normAux u g k acc)
-  | .param x, g, k, acc => .var g x k :: addConst g k acc
-  | .imax _ .zero, g, k, acc => addConst g k acc
-  | .imax u (.succ v), g, k, acc => normAux v g (k + 1) (normAux u g k acc)
-  | .imax u (.max v w), g, k, acc => normAux (.imax u w) g k (normAux (.imax u v) g k acc)
-  | .imax u (.imax v w), g, k, acc => normAux (.imax (.max u v) w) g k acc
-  | .imax u (.param x), g, k, acc => normAux u (addGuard x g) k (.var g x k :: addConst g k acc)
-termination_by l => normWeight l
-decreasing_by all_goals simp only [normWeight]; omega
+/-- The pieces of both: the normal form of `max`. -/
+def NF.union (a b : NF) : NF := b.fold (fun acc key k => NF.insertMax acc key k) a
+
+/-- The normal form of `l + s` from that of `l` (`s ≥ 1`): every offset
+`+ s`, and the constant `s` (where a piece's guard fails, `l + s` is
+still `s`). -/
+def NF.shift (m : NF) (s : Nat) : NF :=
+  NF.insertMax (m.map fun _ k => k + s) ([], none) s
+
+/-- A key with the condition `c` added to its guard. -/
+def extKey (c : List Name) : Key → Key
+  | (g, none) => (guardUnion c g, none)
+  | (g, some y) => ((guardUnion c g).erase y, some y)
+
+/-- Add the pieces of `u`, each under the condition `c` too. -/
+def NF.extend (c : List Name) (u acc : NF) : NF :=
+  u.fold (fun acc key k => NF.insertMax acc (extKey c key) k) acc
+
+/-- Add a condition to a list of conditions, unless one of them is
+contained in it; drop those that contain it. -/
+def addCond (c : List Name) (cs : List (List Name)) : List (List Name) :=
+  if cs.any (subsetNames · c) then cs else c :: cs.filter (!subsetNames c ·)
+
+/-- The condition under which a piece is nonzero (none for a constant
+`0`). -/
+def condOf : Key → Nat → Option (List Name)
+  | (g, none), k => if k = 0 then none else some g
+  | (g, some x), _ => some (guardUnion [x] g)
+
+/-- Add the condition of a piece. -/
+def addCondOf (cs : List (List Name)) (key : Key) (k : Nat) : List (List Name) :=
+  match condOf key k with
+  | some c => addCond c cs
+  | none => cs
+
+/-- Conditions under which `v` is nonzero, one of which holds wherever
+it is. -/
+def NF.conds (v : NF) : List (List Name) := v.fold addCondOf []
+
+/-- The normal form of `imax u v` from those of `u` and `v`. -/
+def NF.imax (u v : NF) : NF := (NF.conds v).foldl (fun acc c => NF.extend c u acc) v
+
+/-- The normal forms of the `max`/`imax` nodes met so far. -/
+abbrev Memo := Std.HashMap Level NF
+
+/-- The normal form of `l` (`pre = none`), or of `imax u l` where `pre
+= some a` and `a` is the normal form of `u`.  The second reads an
+`imax` chain `imax u (imax v w)` as `imax (max u v) w`. -/
+def normGo (l : Level) (pre : Option NF) (memo : Memo) : NF × Memo :=
+  match pre with
+  | some a =>
+    match _hl : l with
+    | .imax v w =>
+      let (b, memo) := normGo v none memo
+      normGo w (some (NF.union a b)) memo
+    | _ =>
+      let (b, memo) := normGo l none memo
+      (NF.imax a b, memo)
+  | none =>
+    match l with
+    | .zero => ({}, memo)
+    | .param x => (NF.insertMax {} ([], some x) 0, memo)
+    | .succ u =>
+      let (a, memo) := normGo u none memo
+      (NF.shift a 1, memo)
+    | .max u v =>
+      match memo[l]? with
+      | some r => (r, memo)
+      | none =>
+        let (a, memo) := normGo u none memo
+        let (b, memo) := normGo v none memo
+        let r := NF.union a b
+        (r, memo.insert l r)
+    | .imax u v =>
+      match memo[l]? with
+      | some r => (r, memo)
+      | none =>
+        let (a, memo) := normGo u none memo
+        let (r, memo) := normGo v (some a) memo
+        (r, memo.insert l r)
+termination_by 2 * sizeOf l + pre.elim 0 (fun _ => 1)
+decreasing_by all_goals (subst_vars; simp only [Option.elim, Level.succ.sizeOf_spec,
+  Level.max.sizeOf_spec, Level.imax.sizeOf_spec]; omega)
 
 /-- The guarded normal form of a level. -/
-def norm (l : Level) : List Guarded := normAux l [] 0 []
+def norm (l : Level) : NF := (normGo l none {}).1
 
 /-- Domination of one piece by another: wherever the first counts, the
 second counts and is at least as large. -/
-def Guarded.le : Guarded → Guarded → Bool
-  | .const g k, .const h m => k ≤ m && subsetNames h g
-  | .const g k, .var h y m => k ≤ m + 1 && g.contains y && subsetNames h g
-  | .var _ _ _, .const _ _ => false
-  | .var g x k, .var h y m => x == y && k ≤ m && subsetNames h (x :: g)
+def pieceLe : Key → Nat → Key → Nat → Bool
+  | (g, none), k, (h, none), m => k ≤ m && subsetNames h g
+  | (g, none), k, (h, some y), m => k ≤ m + 1 && g.contains y && subsetNames h g
+  | (_, some _), _, (_, none), _ => false
+  | (g, some x), k, (h, some y), m => x == y && k ≤ m && subsetNames h (x :: g)
 
 /-- Every piece of `a` is dominated by a piece of `b`. -/
-def normLe (a b : List Guarded) : Bool := a.all fun t => b.any t.le
+def normLe (a b : NF) : Bool := a.all fun key k => b.any fun key' m => pieceLe key k key' m
 
 /-- Decide `l ≤ r` at every assignment (complete: `Verify.Level.leq_iff`).
 Syntactic equality first, pointer- and hash-first (official `is_geq`'s
-`u == v` disjunct). -/
-def leq (l r : Level) : Bool := l == r || normLe (norm l) (norm r)
+`u == v` disjunct).  One memo serves both sides. -/
+def leq (l r : Level) : Bool :=
+  l == r || (let (a, memo) := normGo l none {}; normLe a (normGo r none memo).1)
 
 /-- Decide `l = r` at every assignment (complete:
 `Verify.Level.isEquiv_iff`).  Syntactic equality first, pointer- and
 hash-first (official `is_equivalent`'s `lhs == rhs`, `level.cpp`): on a
-shared level one pointer compare. -/
+shared level one pointer compare.  One memo serves both sides. -/
 def isEquiv (l r : Level) : Bool :=
-  l == r || (let a := norm l; let b := norm r; normLe a b && normLe b a)
+  l == r || (let (a, memo) := normGo l none {}; let b := (normGo r none memo).1
+    normLe a b && normLe b a)
 
 /-- Decide pointwise equality of two level lists (`false` on length
 mismatch). -/
