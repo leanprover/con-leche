@@ -318,26 +318,106 @@ def simpleLe (l r : Level) : Bool :=
   | (some _, _), (none, _) => false
   | (some x, k), (some y, m) => x == y && k ≤ m
 
-/-- Decide `l ≤ r` at every assignment (complete: `Verify.Level.leq_iff`).
-Syntactic equality first, pointer- and hash-first (official `is_geq`'s
-`u == v` disjunct); simple levels directly.  One memo serves both sides. -/
-def leq (l r : Level) : Bool :=
-  l == r || if isSimple l && isSimple r then simpleLe l r else
+/-! ### The cheap stage
+
+Before the normal form, both comparisons try a cheap one, as official
+does (lean4#15198 keeps its earlier normalisation in front of the
+canonical form): `flat` reads a level as the maximum of `b + k` with
+`b` a parameter, `0` or an `imax`, merged by base and ordered by the
+base's hash (`max` of equal children is read once, so a `max x x`
+tower costs its depth).  It is not complete; it only answers `true`. -/
+
+/-- A level as the maximum of offset bases `b + k`. -/
+abbrev Flat := List (Level × Nat)
+
+/-- Add `b + k`: at an equal base the larger offset, else before the
+first base of a larger hash. -/
+def flatIns (e : Level × Nat) : Flat → Flat
+  | [] => [e]
+  | f :: fs =>
+    if e.1 == f.1 then (f.1, Nat.max f.2 e.2) :: fs
+    else if e.1.hashData < f.1.hashData then e :: f :: fs
+    else f :: flatIns e fs
+
+/-- The pieces of both. -/
+def flatUnion (a b : Flat) : Flat := b.foldl (fun acc e => flatIns e acc) a
+
+/-- Drop the constants when another piece has an offset at least as
+large. -/
+def flatPrune (fs : Flat) : Flat :=
+  let c := fs.foldl (fun c e => if e.1 == .zero then Nat.max c e.2 else c) 0
+  if fs.any (fun e => !(e.1 == .zero) && decide (c ≤ e.2)) then
+    fs.filter (fun e => !(e.1 == .zero))
+  else fs
+
+/-- `l + 1` from `l`. -/
+def flatSucc (fs : Flat) : Flat :=
+  if fs.isEmpty then [(.zero, 1)] else fs.map fun e => (e.1, e.2 + 1)
+
+/-- `b + k` as a level. -/
+def addOffset (b : Level) : Nat → Level
+  | 0 => b
+  | k + 1 => .succ (addOffset b k)
+
+/-- The maximum as a level. -/
+def flatToLevel : Flat → Level
+  | [] => .zero
+  | [(b, k)] => addOffset b k
+  | (b, k) :: fs => .max (addOffset b k) (flatToLevel fs)
+
+/-- The cheap reading of a level.  `imax u v` is `max u v` where `v` has
+a piece with an offset, `0` where `v` has no piece, `v` where `u` has
+none, `u` where both read alike, and else an `imax` base. -/
+def flat : Level → Flat
+  | .zero => []
+  | .param x => [(.param x, 0)]
+  | .succ u => flatSucc (flat u)
+  | .max a b => if a == b then flat a else flatPrune (flatUnion (flat a) (flat b))
+  | .imax a b =>
+    let fb := flat b
+    if fb.any (fun e => e.2 != 0) then flatPrune (flatUnion (flat a) fb)
+    else if fb.isEmpty then []
+    else
+      let fa := flat a
+      if fa.isEmpty then fb
+      else if fa == fb then fa
+      else [(.imax (flatToLevel fa) (flatToLevel fb), 0)]
+
+/-- Every piece of `a` is below a piece of `b`: the same base with a
+larger offset, or a constant below an offset. -/
+def flatLe (a b : Flat) : Bool :=
+  a.all fun e => b.any fun f => (e.1 == f.1 || e.1 == .zero) && decide (e.2 ≤ f.2)
+
+/-! ### The decisions -/
+
+/-- `≤` through the normal forms (simple levels directly). -/
+def leqNF (l r : Level) : Bool :=
+  if isSimple l && isSimple r then simpleLe l r else
     (let (a, memo) := normGo l none Memo.empty; normLe a (normGo r none memo).1)
 
+/-- Decide `l ≤ r` at every assignment (complete: `Verify.Level.leq_iff`).
+Syntactic equality first, pointer- and hash-first (official `is_geq`'s
+`u == v` disjunct), then the cheap stage, then the normal forms. -/
+def leq (l r : Level) : Bool :=
+  l == r || flatLe (flat l) (flat r) || leqNF l r
+
+/-- `=` through the canonical forms.  Against `0` (the proposition test)
+the zero-ness datum decides (`isAlwaysZero`, official `is_zero`); two
+simple levels are equal at every assignment only if they are equal.
+One memo serves both sides. -/
+def isEquivNF (l r : Level) : Bool :=
+  match r with
+  | .zero => isAlwaysZero l
+  | _ => !(isSimple l && isSimple r) && (let (a, memo) := normGo l none Memo.empty
+    NF.canon a == NF.canon (normGo r none memo).1)
+
 /-- Decide `l = r` at every assignment (complete:
-`Verify.Level.isEquiv_iff`): equal canonical forms.  Syntactic equality
-first, pointer- and hash-first (official `is_equivalent`'s `lhs == rhs`,
-`level.cpp`): on a shared level one pointer compare.  Against `0` (the
-proposition test, a third of all comparisons) the zero-ness datum
-decides (`isAlwaysZero`, official `is_zero`); two simple levels are equal
-at every assignment only if they are equal.  One memo serves both
-sides. -/
+`Verify.Level.isEquiv_iff`).  Syntactic equality first, pointer- and
+hash-first (official `is_equivalent`'s `lhs == rhs`, `level.cpp`): on a
+shared level one pointer compare; then the cheap stage; then the
+canonical forms. -/
 def isEquiv (l r : Level) : Bool :=
-  l == r || match r with
-    | .zero => isAlwaysZero l
-    | _ => !(isSimple l && isSimple r) && (let (a, memo) := normGo l none Memo.empty
-      NF.canon a == NF.canon (normGo r none memo).1)
+  l == r || flat l == flat r || isEquivNF l r
 
 /-- Decide pointwise equality of two level lists (`false` on length
 mismatch). -/

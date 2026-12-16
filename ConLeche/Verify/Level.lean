@@ -606,6 +606,176 @@ theorem normLe_iff {l r : Level} {a b : NF} (ha : NoZero a) (hae : ∀ φ, evalN
     exact listLe_complete ha.toList fun φ => by
       rw [← evalNF, ← evalNF, hae, hbe]; exact h φ
 
+/-! ### The cheap stage -/
+
+/-- The value of a list of offset bases: their maximum. -/
+def evalFlat (φ : Name → Nat) : Flat → Nat
+  | [] => 0
+  | e :: fs => Max.max (eval φ e.1 + e.2) (evalFlat φ fs)
+
+theorem evalFlat_le_iff {φ : Name → Nat} {n : Nat} :
+    ∀ {fs : Flat}, evalFlat φ fs ≤ n ↔ ∀ e ∈ fs, eval φ e.1 + e.2 ≤ n
+  | [] => by simp [evalFlat]
+  | e :: fs => by
+    rw [evalFlat, Nat.max_le, evalFlat_le_iff (fs := fs)]
+    simp only [List.mem_cons, forall_eq_or_imp]
+
+theorem le_evalFlat_of_mem {φ : Name → Nat} {e : Level × Nat} {fs : Flat} (h : e ∈ fs) :
+    eval φ e.1 + e.2 ≤ evalFlat φ fs :=
+  evalFlat_le_iff.mp (Nat.le_refl _) e h
+
+theorem evalFlat_flatIns (φ : Name → Nat) (e : Level × Nat) :
+    ∀ fs : Flat, evalFlat φ (flatIns e fs) = Max.max (eval φ e.1 + e.2) (evalFlat φ fs)
+  | [] => by simp [flatIns, evalFlat]
+  | f :: fs => by
+    simp only [flatIns]
+    split
+    · next h =>
+      have h := eq_of_beq h
+      simp only [evalFlat, h]
+      have : eval φ f.1 + Nat.max f.2 e.2
+          = Max.max (eval φ f.1 + f.2) (eval φ f.1 + e.2) := by
+        simp only [Nat.max_def, Max.max]; split <;> split <;> omega
+      rw [this]; omega
+    · split
+      · simp only [evalFlat]; try omega
+      · simp only [evalFlat, evalFlat_flatIns φ e fs]; try omega
+
+theorem evalFlat_flatUnion (φ : Name → Nat) (a b : Flat) :
+    evalFlat φ (flatUnion a b) = Max.max (evalFlat φ a) (evalFlat φ b) := by
+  unfold flatUnion
+  induction b generalizing a with
+  | nil => simp [evalFlat]
+  | cons e es ih => simp only [List.foldl_cons, ih, evalFlat_flatIns, evalFlat]; omega
+
+theorem evalFlat_flatPrune (φ : Name → Nat) (fs : Flat) :
+    evalFlat φ (flatPrune fs) = evalFlat φ fs := by
+  simp only [flatPrune]
+  split
+  · next h =>
+    -- every constant is at most `c`, and some other piece reaches `c`
+    have hc : ∀ e ∈ fs, (e.1 == .zero) = true →
+        e.2 ≤ fs.foldl (fun c e => if e.1 == .zero then Nat.max c e.2 else c) 0 := by
+      have key : ∀ (l : Flat) (c₀ : Nat), c₀ ≤ l.foldl
+          (fun c e => if e.1 == .zero then Nat.max c e.2 else c) c₀ ∧
+          ∀ e ∈ l, (e.1 == .zero) = true →
+            e.2 ≤ l.foldl (fun c e => if e.1 == .zero then Nat.max c e.2 else c) c₀ := by
+        intro l
+        induction l with
+        | nil => intro c₀; simp
+        | cons e es ih =>
+          intro c₀
+          simp only [List.foldl_cons, List.mem_cons, forall_eq_or_imp]
+          by_cases hz : (e.1 == .zero) = true
+          · obtain ⟨h1, h2⟩ := ih (Nat.max c₀ e.2)
+            simp only [hz, ite_true]
+            exact ⟨Nat.le_trans (Nat.le_max_left _ _) h1,
+              fun _ => Nat.le_trans (Nat.le_max_right _ _) h1, h2⟩
+          · obtain ⟨h1, h2⟩ := ih c₀
+            simp only [hz]
+            exact ⟨h1, fun h => absurd h (by simp), h2⟩
+      exact (key fs 0).2
+    obtain ⟨g, hg, hgc⟩ := List.any_eq_true.mp h
+    simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at hgc
+    refine eq_of_le_iff fun n => ?_
+    rw [evalFlat_le_iff, evalFlat_le_iff]
+    constructor
+    · intro H e he
+      by_cases hz : (e.1 == .zero) = true
+      · have hgn := H g (List.mem_filter.mpr ⟨hg, by simp [hgc.1]⟩)
+        have := hc e he hz
+        rw [eq_of_beq hz]; simp only [eval]; omega
+      · exact H e (List.mem_filter.mpr ⟨he, by simpa using hz⟩)
+    · exact fun H e he => H e (List.mem_filter.mp he).1
+  · rfl
+
+theorem evalFlat_flatSucc (φ : Name → Nat) (fs : Flat) :
+    evalFlat φ (flatSucc fs) = evalFlat φ fs + 1 := by
+  unfold flatSucc
+  split
+  · next h => simp only [List.isEmpty_iff] at h; subst h; simp [evalFlat, eval]
+  · next h =>
+    have key : ∀ (fs : Flat), fs ≠ [] →
+        evalFlat φ (fs.map fun e => (e.1, e.2 + 1)) = evalFlat φ fs + 1 := by
+      intro fs
+      induction fs with
+      | nil => intro h; exact absurd rfl h
+      | cons e es ih =>
+        intro _
+        cases es with
+        | nil => simp [evalFlat]; omega
+        | cons e' es' =>
+          simp only [List.map_cons] at ih ⊢
+          simp only [evalFlat] at ih ⊢
+          rw [ih (by simp)]; omega
+    exact key fs (by simpa using h)
+
+theorem eval_addOffset (φ : Name → Nat) (b : Level) : ∀ k, eval φ (addOffset b k) = eval φ b + k
+  | 0 => rfl
+  | k + 1 => by simp only [addOffset, eval, eval_addOffset φ b k]; omega
+
+theorem eval_flatToLevel (φ : Name → Nat) : ∀ fs : Flat, eval φ (flatToLevel fs) = evalFlat φ fs
+  | [] => rfl
+  | [(b, k)] => by simp [flatToLevel, evalFlat, eval_addOffset]
+  | (b, k) :: f :: fs => by
+    simp only [flatToLevel, eval, eval_addOffset, eval_flatToLevel φ (f :: fs), evalFlat]
+
+/-- The cheap reading is exact. -/
+theorem evalFlat_flat (φ : Name → Nat) : ∀ l : Level, evalFlat φ (flat l) = eval φ l
+  | .zero => rfl
+  | .param x => by simp [flat, evalFlat, eval]
+  | .succ u => by simp only [flat, evalFlat_flatSucc, evalFlat_flat φ u, eval]
+  | .max a b => by
+    simp only [flat]
+    split
+    · next h => rw [evalFlat_flat φ a, eval, ← eq_of_beq h]; omega
+    · rw [evalFlat_flatPrune, evalFlat_flatUnion, evalFlat_flat φ a, evalFlat_flat φ b, eval]
+  | .imax a b => by
+    have ha := evalFlat_flat φ a
+    have hb := evalFlat_flat φ b
+    simp only [flat, eval]
+    rw [← ha, ← hb]
+    clear ha hb
+    generalize flat a = fa
+    generalize flat b = fb
+    split
+    · next h =>
+      obtain ⟨e, he, hk⟩ := List.any_eq_true.mp h
+      have hle : eval φ e.1 + e.2 ≤ evalFlat φ fb := le_evalFlat_of_mem he
+      simp only [bne_iff_ne, ne_eq] at hk
+      have hb0 : evalFlat φ fb ≠ 0 := by omega
+      rw [evalFlat_flatPrune, evalFlat_flatUnion, ite_eq_right hb0]
+    · split
+      · next h => simp only [List.isEmpty_iff] at h; subst h; simp [evalFlat]
+      · split
+        · next h =>
+          simp only [List.isEmpty_iff] at h; subst h
+          simp only [evalFlat]; split <;> omega
+        · split
+          · next h =>
+            have h := eq_of_beq h; subst h
+            split <;> omega
+          · simp only [evalFlat, eval, eval_flatToLevel]; omega
+
+theorem flatLe_sound {a b : Flat} (h : flatLe a b = true) (φ : Name → Nat) :
+    evalFlat φ a ≤ evalFlat φ b := by
+  refine evalFlat_le_iff.mpr fun e he => ?_
+  obtain ⟨f, hf, hle⟩ := List.any_eq_true.mp (List.all_eq_true.mp h e he)
+  simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at hle
+  have := le_evalFlat_of_mem (φ := φ) hf
+  rcases hle with ⟨h1 | h1, hk⟩
+  · rw [eq_of_beq h1]; omega
+  · rw [eq_of_beq h1]; simp only [eval]; omega
+
+theorem flat_sound_le {l r : Level} (h : flatLe (flat l) (flat r) = true) (φ : Name → Nat) :
+    eval φ l ≤ eval φ r := by
+  have := flatLe_sound h φ
+  rwa [evalFlat_flat, evalFlat_flat] at this
+
+theorem flat_sound_eq {l r : Level} (h : (flat l == flat r) = true) (φ : Name → Nat) :
+    eval φ l = eval φ r := by
+  rw [← evalFlat_flat φ l, ← evalFlat_flat φ r, eq_of_beq h]
+
 /-! ### Simple levels -/
 
 /-- The value of a simple level, read off its view. -/
@@ -663,27 +833,25 @@ theorem eq_of_simple {l r : Level} (hl : isSimple l = true) (hr : isSimple r = t
     simp only [decide_eq_true_eq, Bool.false_eq_true, Bool.and_eq_true, beq_iff_eq,
       false_imp_iff, Prod.mk.injEq] <;> intros <;> simp_all <;> omega
 
-/-- **Completeness and soundness of `leq`.** -/
-theorem leq_iff {l r : Level} : leq l r = true ↔ ∀ φ, eval φ l ≤ eval φ r := by
+theorem leqNF_iff {l r : Level} : leqNF l r = true ↔ ∀ φ, eval φ l ≤ eval φ r := by
   obtain ⟨hm, ha, hae⟩ := normGo_none l memoOK_empty
   obtain ⟨-, -, hbe⟩ := normGo_none r hm
-  have key := normLe_iff ha hae hbe
-  simp only [leq, Bool.or_eq_true]
+  unfold leqNF
   split
   · next hs =>
     simp only [Bool.and_eq_true] at hs
-    rw [simpleLe_iff hs.1 hs.2]
-    constructor
-    · rintro (h | h)
-      · intro φ; rw [eq_of_beq h]; exact Nat.le_refl _
-      · exact h
-    · exact .inr
-  · rw [key]
-    constructor
-    · rintro (h | h)
-      · intro φ; rw [eq_of_beq h]; exact Nat.le_refl _
-      · exact h
-    · exact .inr
+    exact simpleLe_iff hs.1 hs.2
+  · exact normLe_iff ha hae hbe
+
+/-- **Completeness and soundness of `leq`.** -/
+theorem leq_iff {l r : Level} : leq l r = true ↔ ∀ φ, eval φ l ≤ eval φ r := by
+  simp only [leq, Bool.or_eq_true, leqNF_iff]
+  constructor
+  · rintro ((h | h) | h)
+    · intro φ; rw [eq_of_beq h]; exact Nat.le_refl _
+    · exact flat_sound_le h
+    · exact h
+  · exact .inr
 
 theorem leq_sound {l r : Level} (h : leq l r = true) : ∀ φ, eval φ l ≤ eval φ r :=
   leq_iff.mp h
@@ -1307,31 +1475,46 @@ theorem isAlwaysZero_iff {s : Level} : s.isAlwaysZero = true ↔ ∀ φ, eval φ
   · next he => rw [he] at hs; simpa [PropWhen.holds] using hs.symm
   · cases h
 
-/-- **Completeness and soundness of `isEquiv`.** -/
-theorem isEquiv_iff {l r : Level} : isEquiv l r = true ↔ ∀ φ, eval φ l = eval φ r := by
+theorem isEquivNF_sound {l r : Level} (h : isEquivNF l r = true) :
+    ∀ φ, eval φ l = eval φ r := by
   obtain ⟨⟨hm, hmc⟩, ha, hca, hae⟩ := normGo_all l memoOK_empty memoCanon_empty
   obtain ⟨-, hb, hcb, hbe⟩ := normGo_all r hm hmc
   have key := canon_eq_iff ha hca hb hcb hae hbe
-  unfold isEquiv
-  rw [Bool.or_eq_true]
+  unfold isEquivNF at h
+  split at h
+  · rw [isAlwaysZero_iff] at h; simpa [eval] using h
+  · simp only [Bool.and_eq_true, beq_iff_eq, key] at h
+    exact h.2
+
+/-- Levels equal at every assignment are syntactically equal or equal
+by the canonical forms. -/
+theorem isEquivNF_complete {l r : Level} (h : ∀ φ, eval φ l = eval φ r) :
+    l = r ∨ isEquivNF l r = true := by
+  obtain ⟨⟨hm, hmc⟩, ha, hca, hae⟩ := normGo_all l memoOK_empty memoCanon_empty
+  obtain ⟨-, hb, hcb, hbe⟩ := normGo_all r hm hmc
+  have key := canon_eq_iff ha hca hb hcb hae hbe
+  unfold isEquivNF
   split
-  · rw [isAlwaysZero_iff]
-    simp only [eval]
-    constructor
-    · rintro (h | h)
-      · intro φ; rw [eq_of_beq h]; rfl
-      · exact h
-    · exact .inr
-  · simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq, key]
-    constructor
-    · rintro (h | ⟨-, h⟩)
-      · intro φ; rw [h]
-      · exact h
-    · intro h
-      cases hs : (isSimple l && isSimple r)
-      · exact .inr ⟨rfl, h⟩
-      · simp only [Bool.and_eq_true] at hs
-        exact .inl (eq_of_simple hs.1 hs.2 h)
+  · exact .inr (isAlwaysZero_iff.mpr fun φ => by simpa [eval] using h φ)
+  · cases hs : (isSimple l && isSimple r)
+    · refine .inr ?_
+      simp only [Bool.not_false, Bool.true_and, beq_iff_eq, key]
+      exact h
+    · simp only [Bool.and_eq_true] at hs
+      exact .inl (eq_of_simple hs.1 hs.2 h)
+
+/-- **Completeness and soundness of `isEquiv`.** -/
+theorem isEquiv_iff {l r : Level} : isEquiv l r = true ↔ ∀ φ, eval φ l = eval φ r := by
+  simp only [isEquiv, Bool.or_eq_true]
+  constructor
+  · rintro ((h | h) | h)
+    · intro φ; rw [eq_of_beq h]
+    · exact flat_sound_eq h
+    · exact isEquivNF_sound h
+  · intro h
+    rcases isEquivNF_complete h with h' | h'
+    · exact .inl (.inl (by rw [h']; exact beq_self_eq_true r))
+    · exact .inr h'
 
 theorem isEquiv_sound {l r : Level} (h : isEquiv l r = true) : ∀ φ, eval φ l = eval φ r :=
   isEquiv_iff.mp h
