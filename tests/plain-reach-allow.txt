@@ -368,10 +368,14 @@ ConLeche.strLitNames
 
 # ConLeche.Kernel.Level — the level algorithms (levels are small; the normal form is built once per level node within a comparison (`normGo`, memoised per max/imax node), the cached tier memoises the verdicts by level, the official kernel runs the same walks)
 ConLeche.Expr.instantiateLevelParams
+ConLeche.Level.Memo.empty
 ConLeche.Level.NF.conds
+ConLeche.Level.NF.empty
 ConLeche.Level.NF.extend
 ConLeche.Level.NF.imax
+ConLeche.Level.NF.minimize
 ConLeche.Level.NF.shift
+ConLeche.Level.NF.undominated
 ConLeche.Level.NF.union
 ConLeche.Level.addCond
 ConLeche.Level.addCondOf
@@ -381,13 +385,15 @@ ConLeche.Level.extKey
 ConLeche.Level.guardUnion
 ConLeche.Level.isAlwaysZero
 ConLeche.Level.isEquiv
+ConLeche.Level.isSimple
 ConLeche.Level.leq
 ConLeche.Level.nameCmp
 ConLeche.Level.nameLt
-ConLeche.Level.norm
 ConLeche.Level.normGo
 ConLeche.Level.normLe
 ConLeche.Level.pieceLe
+ConLeche.Level.simpleLe
+ConLeche.Level.simpleView
 ConLeche.Level.subst
 ConLeche.Level.subst.go
 ConLeche.Level.substPW

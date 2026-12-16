@@ -1243,21 +1243,95 @@ theorem norm_eq_iff {l r : Level} : norm l = norm r ↔ ∀ φ, eval φ l = eval
   obtain ⟨-, hb, hcb, hbe⟩ := normGo_all r memoOK_empty memoCanon_empty
   exact canon_eq_iff ha hca hb hcb hae hbe
 
+/-! ### The zero test -/
+
+end ConLeche.Level
+
+namespace ConLeche.PropWhen
+
+/-! The readout of the zero-ness datum is sound. -/
+
+
+private theorem beq_zero_and (x y : Nat) :
+    ((x == 0) && (y == 0)) = (Max.max x y == 0) := by
+  cases hx : x == 0 <;> cases hy : y == 0 <;> simp_all <;> omega
+
+theorem zeronessOf_sound (φ : Name → Nat) :
+    ∀ l : Level, (Level.zeronessOf l).holds φ = (Level.eval φ l == 0)
+  | .zero => by simp [Level.zeronessOf, Level.eval]
+  | .succ l => by simp [Level.zeronessOf, Level.eval]
+  | .param n => by simp [Level.zeronessOf, Level.eval]
+  | .max a b => by
+    rw [Level.zeronessOf, holds_inter, zeronessOf_sound φ a,
+      zeronessOf_sound φ b, beq_zero_and]
+    rfl
+  | .imax a b => by
+    rw [Level.zeronessOf, zeronessOf_sound φ b]
+    show _ = ((if Level.eval φ b = 0 then 0
+      else Max.max (Level.eval φ a) (Level.eval φ b)) == 0)
+    by_cases hb : Level.eval φ b = 0
+    · simp [hb]
+    · have hm : ¬ Max.max (Level.eval φ a) (Level.eval φ b) = 0 := by
+        omega
+      have h1 : (Level.eval φ b == 0) = false := by simpa using hb
+      have h2 : (Max.max (Level.eval φ a) (Level.eval φ b) == 0) = false :=
+        by simpa using hm
+      rw [h1, ite_eq_right hb, h2]
+
+end ConLeche.PropWhen
+
+namespace ConLeche.Level
+
+/-- A level zero at every valuation is seen to be: its zero-ness datum needs no
+parameter to vanish. -/
+theorem isAlwaysZero_of_eval {s : Level} (h : ∀ ψ : Name → Nat, Level.eval ψ s = 0) :
+    s.isAlwaysZero = true := by
+  have hh : ∀ ψ : Name → Nat, (Level.zeronessOf s).holds ψ = true := fun ψ => by
+    rw [PropWhen.zeronessOf_sound, h ψ]; rfl
+  unfold Level.isAlwaysZero
+  generalize Level.zeronessOf s = pw at hh
+  cases pw with
+  | never => exact nomatch hh (fun _ => 0)
+  | ifAllZero ps =>
+    cases ps with
+    | nil => rfl
+    | cons p ps =>
+      have := hh (fun _ => 1)
+      simp [PropWhen.holds] at this
+
+theorem isAlwaysZero_iff {s : Level} : s.isAlwaysZero = true ↔ ∀ φ, eval φ s = 0 := by
+  refine ⟨fun h φ => ?_, isAlwaysZero_of_eval⟩
+  have hs := PropWhen.zeronessOf_sound φ s
+  unfold Level.isAlwaysZero at h
+  split at h
+  · next he => rw [he] at hs; simpa [PropWhen.holds] using hs.symm
+  · cases h
+
 /-- **Completeness and soundness of `isEquiv`.** -/
 theorem isEquiv_iff {l r : Level} : isEquiv l r = true ↔ ∀ φ, eval φ l = eval φ r := by
   obtain ⟨⟨hm, hmc⟩, ha, hca, hae⟩ := normGo_all l memoOK_empty memoCanon_empty
   obtain ⟨-, hb, hcb, hbe⟩ := normGo_all r hm hmc
   have key := canon_eq_iff ha hca hb hcb hae hbe
-  simp only [isEquiv, Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq, key]
-  constructor
-  · rintro (h | ⟨-, h⟩)
-    · intro φ; rw [h]
-    · exact h
-  · intro h
-    cases hs : (isSimple l && isSimple r)
-    · exact .inr ⟨rfl, h⟩
-    · simp only [Bool.and_eq_true] at hs
-      exact .inl (eq_of_simple hs.1 hs.2 h)
+  unfold isEquiv
+  rw [Bool.or_eq_true]
+  split
+  · rw [isAlwaysZero_iff]
+    simp only [eval]
+    constructor
+    · rintro (h | h)
+      · intro φ; rw [eq_of_beq h]; rfl
+      · exact h
+    · exact .inr
+  · simp only [Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq, key]
+    constructor
+    · rintro (h | ⟨-, h⟩)
+      · intro φ; rw [h]
+      · exact h
+    · intro h
+      cases hs : (isSimple l && isSimple r)
+      · exact .inr ⟨rfl, h⟩
+      · simp only [Bool.and_eq_true] at hs
+        exact .inl (eq_of_simple hs.1 hs.2 h)
 
 theorem isEquiv_sound {l r : Level} (h : isEquiv l r = true) : ∀ φ, eval φ l = eval φ r :=
   isEquiv_iff.mp h

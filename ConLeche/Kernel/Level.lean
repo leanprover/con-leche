@@ -275,44 +275,6 @@ def norm (l : Level) : CNF := NF.canon (normGo l none Memo.empty).1
 /-- Every piece of `a` is dominated by a piece of `b`. -/
 def normLe (a b : NF) : Bool := a.all fun key k => b.any fun key' m => pieceLe key k key' m
 
-/-- A simple level as its parameter (none for `0`) and its constant. -/
-def simpleView : Level → Option Name × Nat
-  | .succ u => let (x, k) := simpleView u; (x, k + 1)
-  | .param x => (some x, 0)
-  | _ => (none, 0)
-
-/-- `≤` of simple levels at every assignment: `k ≤ m` and `k ≤ y + m`
-when `k ≤ m`; `x + k ≤ y + m` when `x = y` and `k ≤ m`. -/
-def simpleLe (l r : Level) : Bool :=
-  match simpleView l, simpleView r with
-  | (none, k), (_, m) => k ≤ m
-  | (some _, _), (none, _) => false
-  | (some x, k), (some y, m) => x == y && k ≤ m
-
-/-- Decide `l ≤ r` at every assignment (complete: `Verify.Level.leq_iff`).
-Syntactic equality first, pointer- and hash-first (official `is_geq`'s
-`u == v` disjunct); simple levels directly.  One memo serves both sides. -/
-def leq (l r : Level) : Bool :=
-  l == r || if isSimple l && isSimple r then simpleLe l r else
-    (let (a, memo) := normGo l none Memo.empty; normLe a (normGo r none memo).1)
-
-/-- Decide `l = r` at every assignment (complete:
-`Verify.Level.isEquiv_iff`): equal canonical forms.  Syntactic equality
-first, pointer- and hash-first (official `is_equivalent`'s `lhs == rhs`,
-`level.cpp`): on a shared level one pointer compare.  Two simple levels
-are equal at every assignment only if they are equal.  One memo serves
-both sides. -/
-def isEquiv (l r : Level) : Bool :=
-  l == r || (!(isSimple l && isSimple r) && (let (a, memo) := normGo l none Memo.empty
-    NF.canon a == NF.canon (normGo r none memo).1))
-
-/-- Decide pointwise equality of two level lists (`false` on length
-mismatch). -/
-def isEquivList : List Level → List Level → Bool
-  | [], [] => true
-  | l :: ls, r :: rs => isEquiv l r && isEquivList ls rs
-  | _, _ => false
-
 /-- Certainly nonzero under *every* level assignment (`succ`-headed
 somewhere along every `max`, and along the `imax` right spine).
 Conservative: `false` does not mean "can be zero". -/
@@ -341,6 +303,48 @@ def isAlwaysZero (s : Level) : Bool :=
   match zeronessOf s with
   | .ifAllZero [] => true
   | _ => false
+
+/-- A simple level as its parameter (none for `0`) and its constant. -/
+def simpleView : Level → Option Name × Nat
+  | .succ u => let (x, k) := simpleView u; (x, k + 1)
+  | .param x => (some x, 0)
+  | _ => (none, 0)
+
+/-- `≤` of simple levels at every assignment: `k ≤ m` and `k ≤ y + m`
+when `k ≤ m`; `x + k ≤ y + m` when `x = y` and `k ≤ m`. -/
+def simpleLe (l r : Level) : Bool :=
+  match simpleView l, simpleView r with
+  | (none, k), (_, m) => k ≤ m
+  | (some _, _), (none, _) => false
+  | (some x, k), (some y, m) => x == y && k ≤ m
+
+/-- Decide `l ≤ r` at every assignment (complete: `Verify.Level.leq_iff`).
+Syntactic equality first, pointer- and hash-first (official `is_geq`'s
+`u == v` disjunct); simple levels directly.  One memo serves both sides. -/
+def leq (l r : Level) : Bool :=
+  l == r || if isSimple l && isSimple r then simpleLe l r else
+    (let (a, memo) := normGo l none Memo.empty; normLe a (normGo r none memo).1)
+
+/-- Decide `l = r` at every assignment (complete:
+`Verify.Level.isEquiv_iff`): equal canonical forms.  Syntactic equality
+first, pointer- and hash-first (official `is_equivalent`'s `lhs == rhs`,
+`level.cpp`): on a shared level one pointer compare.  Against `0` (the
+proposition test, a third of all comparisons) the zero-ness datum
+decides (`isAlwaysZero`, official `is_zero`); two simple levels are equal
+at every assignment only if they are equal.  One memo serves both
+sides. -/
+def isEquiv (l r : Level) : Bool :=
+  l == r || match r with
+    | .zero => isAlwaysZero l
+    | _ => !(isSimple l && isSimple r) && (let (a, memo) := normGo l none Memo.empty
+      NF.canon a == NF.canon (normGo r none memo).1)
+
+/-- Decide pointwise equality of two level lists (`false` on length
+mismatch). -/
+def isEquivList : List Level → List Level → Bool
+  | [], [] => true
+  | l :: ls, r :: rs => isEquiv l r && isEquivList ls rs
+  | _, _ => false
 
 /-- Is `u` zero at every valuation at which `s` is?  Exact: `s` is zero exactly where
 its datum's parameters are, and so is `u`, so the implication holds exactly when `u`'s
