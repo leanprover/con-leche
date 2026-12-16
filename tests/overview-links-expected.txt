@@ -297,32 +297,41 @@
 == ConLeche/Kernel/Env.lean#L55
     55  inductive CheckMode where
 
-== ConLeche/Kernel/Core.lean#L1151
-  1151  def whnfBody (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
+== ConLeche/Kernel/Core.lean#L1136
+  1136  def whnfBody (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
 
-== ConLeche/Kernel/Core.lean#L1863-L1881
-  1863  def defeqBody (eager : Bool) (r : CoreFns) (env : Env) : Nat → Expr → Expr → CheckM Bool :=
-  1864    fun depth a b => do
-  1865      if a == b then pure true else
-  1866      match ctorTargetFor env eager a b with
-  1867      | some c =>
-  1868        let w ← r.whnf depth a
-  1869        match ctorHeadAgainst env c w with
-  1870        | some true => defeqLazy mode eager r env depth w b
-  1871        | some false => pure false
-  1872        | none => defeqLazy mode eager r env depth a b
-  1873      | none =>
-  1874      match ctorTargetFor env eager b a with
-  1875      | some c =>
-  1876        let w ← r.whnf depth b
-  1877        match ctorHeadAgainst env c w with
-  1878        | some true => defeqLazy mode eager r env depth a w
-  1879        | some false => pure false
-  1880        | none => defeqLazy mode eager r env depth a b
-  1881      | none => defeqLazy mode eager r env depth a b
+== ConLeche/Kernel/Core.lean#L1847-L1865
+  1847  def defeqBody (eager : Bool) (r : CoreFns) (env : Env) : Nat → Expr → Expr → CheckM Bool :=
+  1848    fun depth a b => do
+  1849      if a == b then pure true else
+  1850      match ctorTargetFor env eager a b with
+  1851      | some c =>
+  1852        let w ← r.whnf depth a
+  1853        match ctorHeadAgainst env c w with
+  1854        | some true => defeqLazy mode eager r env depth w b
+  1855        | some false => pure false
+  1856        | none => defeqLazy mode eager r env depth a b
+  1857      | none =>
+  1858      match ctorTargetFor env eager b a with
+  1859      | some c =>
+  1860        let w ← r.whnf depth b
+  1861        match ctorHeadAgainst env c w with
+  1862        | some true => defeqLazy mode eager r env depth a w
+  1863        | some false => pure false
+  1864        | none => defeqLazy mode eager r env depth a b
+  1865      | none => defeqLazy mode eager r env depth a b
 
-== ConLeche/Kernel/Core.lean#L946
-   946  def recEtaCert (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
+== ConLeche/Kernel/Core.lean#L931
+   931  def recEtaCert (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
+
+== ConLeche/Kernel/Level.lean#L118
+   118  def norm (l : Level) : List Guarded := normAux l [] 0 []
+
+== ConLeche/Verify/Level.lean#L272
+   272  theorem leq_iff {l r : Level} : leq l r = true ↔ ∀ φ, eval φ l ≤ eval φ r := by
+
+== ConLeche/Verify/Level.lean#L288
+   288  theorem isEquiv_iff {l r : Level} : isEquiv l r = true ↔ ∀ φ, eval φ l = eval φ r := by
 
 == ConLeche/Kernel/CoreDefs.lean#L528-L537
    528  def litProj? (env : Env) (sn : Name) (i : Nat) : Expr → Option Expr
@@ -342,11 +351,11 @@
    479      if c == stringOfListName && ofListOn env then some (strLitOfList s) else none
    480    | _, _ => none
 
-== ConLeche/Kernel/Core.lean#L1343
-  1343  def inferBodyIO (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
+== ConLeche/Kernel/Core.lean#L1328
+  1328  def inferBodyIO (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
 
-== ConLeche/Verify/Cached/BridgeC.lean#L357
-   357  theorem checkDeclStepC_run {env : Env} (henv : EnvWF env) {pd : Declaration}
+== ConLeche/Verify/Cached/BridgeC.lean#L356
+   356  theorem checkDeclStepC_run {env : Env} (henv : EnvWF env) {pd : Declaration}
 
 == ConLeche/IsModel.lean#L138-L139
    138  /-- **The set a term denotes**: see the module docstring. -/
@@ -1000,18 +1009,18 @@
     68        (structProjBodies ms.declared.name p.nP c.2 c.1.type).bind fun bodies =>
     69          (blockTables p rest).map (⟨ms.declared.name, p.lps, p.nP, c.1.name, c.2, bodies⟩ :: ·)
 
-== ConLeche/Kernel/Core.lean#L1199-L1209
-  1199  def checkProjGuard (inf wh : Nat → Expr → CheckM Expr) (env : Env) (entry : ProjEntry)
-  1200      (us : List Level) : CheckM Unit :=
-  1201    match env.find? entry.structName with
-  1202    | some (.indInfo cvT caps) => do
-  1203      match ← projGuardSort wh cvT caps us with
-  1204      | none => pure ()
-  1205      | some guardSort =>
-  1206        match projGuardRows env.find? entry us with
-  1207        | some rows => checkGuardRows inf wh guardSort rows
-  1208        | none => throw (.invalid "projection from a propositional structure must be a proposition")
-  1209    | _ => throw (.invalid "projection from a propositional structure must be a proposition")
+== ConLeche/Kernel/Core.lean#L1184-L1194
+  1184  def checkProjGuard (inf wh : Nat → Expr → CheckM Expr) (env : Env) (entry : ProjEntry)
+  1185      (us : List Level) : CheckM Unit :=
+  1186    match env.find? entry.structName with
+  1187    | some (.indInfo cvT caps) => do
+  1188      match ← projGuardSort wh cvT caps us with
+  1189      | none => pure ()
+  1190      | some guardSort =>
+  1191        match projGuardRows env.find? entry us with
+  1192        | some rows => checkGuardRows inf wh guardSort rows
+  1193        | none => throw (.invalid "projection from a propositional structure must be a proposition")
+  1194    | _ => throw (.invalid "projection from a propositional structure must be a proposition")
 
 == ConLeche/Kernel/FEnv.lean#L203-L228
    203  structure FEnv where

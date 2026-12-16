@@ -188,13 +188,13 @@
     55    | imax a b => imaxNat (eval φ a) (eval φ b)
     56    | param n => φ n
 
-== ConLeche/Kernel/Level.lean#L273-L278
-   273  def eval (φ : Name → Nat) : Level → Nat
-   274    | .zero => 0
-   275    | .succ l => eval φ l + 1
-   276    | .max l r => Max.max (eval φ l) (eval φ r)
-   277    | .imax l r => if eval φ r = 0 then 0 else Max.max (eval φ l) (eval φ r)
-   278    | .param n => φ n
+== ConLeche/Kernel/Level.lean#L246-L251
+   246  def eval (φ : Name → Nat) : Level → Nat
+   247    | .zero => 0
+   248    | .succ l => eval φ l + 1
+   249    | .max l r => Max.max (eval φ l) (eval φ r)
+   250    | .imax l r => if eval φ r = 0 then 0 else Max.max (eval φ l) (eval φ r)
+   251    | .param n => φ n
 
 == whitepaper/Fragment/Level.lean#L130-L145
    130  /-- **The level oracle** — the checker's decision procedures for `≤` and
@@ -214,24 +214,18 @@
    144  
    145  namespace Level
 
-== ConLeche/Kernel/Level.lean#L144-L146
-   144  /-- Decide `l ≤ r` semantically; `none` is an exhausted comparison. -/
-   145  def leq (l r : Level) : Option Bool :=
-   146    leqCore defaultFuel (simplify l) (simplify r) 0
+== ConLeche/Kernel/Level.lean#L134
+   134  def leq (l r : Level) : Bool := l == r || normLe (norm l) (norm r)
 
-== ConLeche/Kernel/Level.lean#L164-L167
-   164  def isEquiv (l r : Level) : Option Bool := do
-   165    if l == r then pure true
-   166    else if simplify l = simplify r then pure true
-   167    else if ← leq l r then leq r l else pure false
+== ConLeche/Kernel/Level.lean#L140-L141
+   140  def isEquiv (l r : Level) : Bool :=
+   141    l == r || (let a := norm l; let b := norm r; normLe a b && normLe b a)
 
-== ConLeche/Verify/Level.lean#L165-L166
-   165  theorem leq_sound {l r : Level} (h : leq l r = some true) :
-   166      ∀ φ, eval φ l ≤ eval φ r := by
+== ConLeche/Verify/Level.lean#L272
+   272  theorem leq_iff {l r : Level} : leq l r = true ↔ ∀ φ, eval φ l ≤ eval φ r := by
 
-== ConLeche/Verify/Level.lean#L193-L194
-   193  theorem isEquiv_sound {l r : Level} (h : isEquiv l r = some true) :
-   194      ∀ φ, eval φ l = eval φ r := by
+== ConLeche/Verify/Level.lean#L288
+   288  theorem isEquiv_iff {l r : Level} : isEquiv l r = true ↔ ∀ φ, eval φ l = eval φ r := by
 
 == whitepaper/Fragment/Rules.lean#L56-L798
     56  mutual
@@ -1179,7 +1173,7 @@
    362        Red env d a a' → DefEq env d a' b → DefEq env d a b
    363    /-- Two sorts (`Core.lean:1581`). -/
    364    | sort {d : Nat} {u v : Level} :
-   365        Level.isEquiv u v = some true → DefEq env d (.sort u) (.sort v)
+   365        Level.isEquiv u v = true → DefEq env d (.sort u) (.sort v)
    366    /-- Two free variables of the same index (`Kernel/Core.lean`).  The
    367    carried types are NOT compared, as the checker does not compare them:
 
@@ -1278,18 +1272,18 @@
    795        Infer env Γ (b.inst v) B →
    796        Infer env Γ (letE T v b) B
 
-== ConLeche/Kernel/Core.lean#L1068-L1070
-  1068      | .letE _ v b =>
-  1069        -- Task #342 S0: ζ
-  1070        r.whnfCore cheap depth (b.instantiate1 v)
+== ConLeche/Kernel/Core.lean#L1053-L1055
+  1053      | .letE _ v b =>
+  1054        -- Task #342 S0: ζ
+  1055        r.whnfCore cheap depth (b.instantiate1 v)
 
-== ConLeche/Kernel/Core.lean#L1320-L1325
-  1320      | .letE ty v b => do
-  1321        -- Task #342 S0: official `infer_let`
-  1322        let _ ← ensureSort r env depth (← r.infer depth ty)
-  1323        unless ← r.defeq depth (← r.infer depth v) ty do
-  1324          throw (.invalid "let value type mismatch")
-  1325        r.infer depth (b.instantiate1 v)
+== ConLeche/Kernel/Core.lean#L1305-L1310
+  1305      | .letE ty v b => do
+  1306        -- Task #342 S0: official `infer_let`
+  1307        let _ ← ensureSort r env depth (← r.infer depth ty)
+  1308        unless ← r.defeq depth (← r.infer depth v) ty do
+  1309          throw (.invalid "let value type mismatch")
+  1310        r.infer depth (b.instantiate1 v)
 
 >>> whitepaper/sections/02b-model-proof.typ
 
@@ -2224,39 +2218,39 @@
    545  "reduce, then continue": `redL`.
    546  -/
 
-== ConLeche/Kernel/Core.lean#L1461-L1467
-  1461  /-- The innermost level of `defeqBinders`: the opened bodies, and for
-  1462  two λ-telescopes at the verified mode their FULL-grade types. -/
-  1463  def defeqBindersInner (r : CoreFns) (lam : Bool) (depth : Nat) (b₁ b₂ : Expr) : CheckM Bool := do
-  1464    unless ← r.defeq (depth + 1) b₁ b₂ do return false
-  1465    if lam && mode.verifiedChecks then
-  1466      unless ← r.defeq (depth + 1) (← r.infer (depth + 1) b₁)
-  1467          (← r.infer (depth + 1) b₂) do return false
+== ConLeche/Kernel/Core.lean#L1445-L1451
+  1445  /-- The innermost level of `defeqBinders`: the opened bodies, and for
+  1446  two λ-telescopes at the verified mode their FULL-grade types. -/
+  1447  def defeqBindersInner (r : CoreFns) (lam : Bool) (depth : Nat) (b₁ b₂ : Expr) : CheckM Bool := do
+  1448    unless ← r.defeq (depth + 1) b₁ b₂ do return false
+  1449    if lam && mode.verifiedChecks then
+  1450      unless ← r.defeq (depth + 1) (← r.infer (depth + 1) b₁)
+  1451          (← r.infer (depth + 1) b₂) do return false
 
-== ConLeche/Kernel/Core.lean#L547-L552
-   547        -- Task #342 S0: the λ/η tax (T2)
-   548        if mode.verifiedChecks then
-   549          unless ← r.defeq (depth + 1)
-   550              (← r.infer (depth + 1)
-   551                (body₁.instantiate1 (.fvar depth ty₁)))
-   552              (cod₂.instantiate1 (.fvar depth ty₁)) do return false
+== ConLeche/Kernel/Core.lean#L532-L537
+   532        -- Task #342 S0: the λ/η tax (T2)
+   533        if mode.verifiedChecks then
+   534          unless ← r.defeq (depth + 1)
+   535              (← r.infer (depth + 1)
+   536                (body₁.instantiate1 (.fvar depth ty₁)))
+   537              (cod₂.instantiate1 (.fvar depth ty₁)) do return false
 
-== ConLeche/Kernel/Core.lean#L830-L844
-   830      | some (.recInfo cv mI rP isK rules) =>
-   831        let args := e.getAppArgs
-   832        -- checker change #9: the recursor's level arity, guarded as
-   833        -- `unfoldDefinition` guards it (`Core.lean:174`).  The official
-   834        -- kernel tests this immediately before instantiating the rule's
-   835        -- RHS (`src/kernel/inductive.h:105`, present since v4.0.0);
-   836        -- lean4lean does the same (`Inductive/Reduce.lean:98`) and
-   837        -- nanoda's `subst_expr_levels` asserts it.  Without it
-   838        -- `rl.rhs.instantiateLevelParams cv.levelParams us` can leak a
-   839        -- level parameter the subject never had.  Ungated: the reference has it
-   840        -- unconditionally, so a mode gate would break parity.
-   841        -- task #342 L18: the stored type's syntactic arity, which the
-   842        -- uncertified recursor spine is read against
-   843        if args.length = mI + 1 ∧ us.length = cv.levelParams.length ∧
-   844            (Expr.peelPis (mI + 1) cv.type).isSome = true then
+== ConLeche/Kernel/Core.lean#L815-L829
+   815      | some (.recInfo cv mI rP isK rules) =>
+   816        let args := e.getAppArgs
+   817        -- checker change #9: the recursor's level arity, guarded as
+   818        -- `unfoldDefinition` guards it (`Core.lean:174`).  The official
+   819        -- kernel tests this immediately before instantiating the rule's
+   820        -- RHS (`src/kernel/inductive.h:105`, present since v4.0.0);
+   821        -- lean4lean does the same (`Inductive/Reduce.lean:98`) and
+   822        -- nanoda's `subst_expr_levels` asserts it.  Without it
+   823        -- `rl.rhs.instantiateLevelParams cv.levelParams us` can leak a
+   824        -- level parameter the subject never had.  Ungated: the reference has it
+   825        -- unconditionally, so a mode gate would break parity.
+   826        -- task #342 L18: the stored type's syntactic arity, which the
+   827        -- uncertified recursor spine is read against
+   828        if args.length = mI + 1 ∧ us.length = cv.levelParams.length ∧
+   829            (Expr.peelPis (mI + 1) cv.type).isSome = true then
 
 == whitepaper/Fragment/ValueReading.lean#L175-L182
    175  /-- **Untyped lambda congruence is unsound** in the value-driven model: the
@@ -2484,13 +2478,13 @@
    469      (hA : DefEqSem m φ Γ A₂ A₁)
    470      (hbody : DefEqSem m φ (A₁ :: Γ) b₁ (.app (b.liftN 1) (.bvar 0)))
 
-== ConLeche/Kernel/Core.lean#L1329-L1334
-  1329  /-- **The io inference body** (tasks #161, #170, #346): official's
-  1330  `infer_type_core` with `infer_only = true`.  It differs from
-  1331  `inferBody` at three clauses: an application's argument is not
-  1332  checked against the domain, a λ's domain is not checked to be a type,
-  1333  and a `let`'s type and value are not checked (the body is inferred at
-  1334  the value).  The computed types and the "function expected" rejection
+== ConLeche/Kernel/Core.lean#L1314-L1319
+  1314  /-- **The io inference body** (tasks #161, #170, #346): official's
+  1315  `infer_type_core` with `infer_only = true`.  It differs from
+  1316  `inferBody` at three clauses: an application's argument is not
+  1317  checked against the domain, a λ's domain is not checked to be a type,
+  1318  and a `let`'s type and value are not checked (the body is inferred at
+  1319  the value).  The computed types and the "function expected" rejection
 
 >>> whitepaper/sections/03-definitions.typ
 
@@ -2614,21 +2608,21 @@
    120    | pi A B => pi (instL ps ls A) (instL ps ls B)
    121    | letE T v b => letE (instL ps ls T) (instL ps ls v) (instL ps ls b)
 
-== ConLeche/Kernel/Level.lean#L234-L247
-   234  def Expr.instantiateLevelParams (ks : List Name) (us : List Level) : Expr → Expr
-   235    | .bvar i => .bvar i
-   236    | .fvar idx ty => .fvar idx (ty.instantiateLevelParams ks us)
-   237    | .sort u => .sort (Level.subst ks us u)
-   238    | .const n vs => .const n (vs.map (Level.subst ks us))
-   239    | .app f a => .app (f.instantiateLevelParams ks us) (a.instantiateLevelParams ks us)
-   240    | .lam ty body =>
-   241      .lam (ty.instantiateLevelParams ks us) (body.instantiateLevelParams ks us)
-   242    | .forallE ty body =>
-   243      .forallE (ty.instantiateLevelParams ks us) (body.instantiateLevelParams ks us)
-   244    | .letE ty val body => .letE (ty.instantiateLevelParams ks us)
-   245        (val.instantiateLevelParams ks us) (body.instantiateLevelParams ks us)
-   246    | .lit l => .lit l
-   247    | .proj s i e => .proj s i (e.instantiateLevelParams ks us)
+== ConLeche/Kernel/Level.lean#L207-L220
+   207  def Expr.instantiateLevelParams (ks : List Name) (us : List Level) : Expr → Expr
+   208    | .bvar i => .bvar i
+   209    | .fvar idx ty => .fvar idx (ty.instantiateLevelParams ks us)
+   210    | .sort u => .sort (Level.subst ks us u)
+   211    | .const n vs => .const n (vs.map (Level.subst ks us))
+   212    | .app f a => .app (f.instantiateLevelParams ks us) (a.instantiateLevelParams ks us)
+   213    | .lam ty body =>
+   214      .lam (ty.instantiateLevelParams ks us) (body.instantiateLevelParams ks us)
+   215    | .forallE ty body =>
+   216      .forallE (ty.instantiateLevelParams ks us) (body.instantiateLevelParams ks us)
+   217    | .letE ty val body => .letE (ty.instantiateLevelParams ks us)
+   218        (val.instantiateLevelParams ks us) (body.instantiateLevelParams ks us)
+   219    | .lit l => .lit l
+   220    | .proj s i e => .proj s i (e.instantiateLevelParams ks us)
 
 == whitepaper/Fragment/Rules.lean#L749-L753
    749    /-- A stored constant at the right number of levels has its
@@ -2911,7 +2905,7 @@
 
 == ConLeche/Model/Rules/DefEqSound.lean#L46-L48
     46  theorem DefEq.const_soundU {d : Nat} {n : Name} {us us' : List Level}
-    47      (h : Level.isEquivList us us' = some true) :
+    47      (h : Level.isEquivList us us' = true) :
     48      DefEqSemU M φ d (.const n us) (.const n us') := fun _ _ _ _ _ _ _ => by
 
 == whitepaper/Fragment/Sound.lean#L267-L272
@@ -3253,10 +3247,10 @@
     90      let ty ← ops.inferType env (nP + j) fv.fvarTypeD
     91      let u ← ops.ensureSort env (nP + j) ty
     92      if !isProp then
-    93        unless ← liftFueled "level comparison" (Level.leq u s) do
+    93        unless Level.leq u s do
     94          throw (.invalid "a constructor field lives in a larger universe than its inductive type")
     95      else if large then
-    96        unless Level.isEquiv u .zero == some true || idxArgs.contains fv do
+    96        unless Level.isEquiv u .zero || idxArgs.contains fv do
     97          throw (.invalid "direct sum: large eliminator with a non-propositional \
     98            field outside the indices")
     99      checkStructFieldSortsI ops env isProp large s nP fvs idxArgs j
@@ -4665,7 +4659,7 @@
    248        (c3 = true →
    249          Level.isEquivList usj
    250            (recFireComparands rl cnP cv.levelParams us cvj.levelParams
-   251              e.getAppArgs rP).1 = some true) →
+   251              e.getAppArgs rP).1 = true) →
    252        (c3 = true →
    253          DefEqList env d (major.getAppArgs.take cnP)
    254            (recFireComparands rl cnP cv.levelParams us cvj.levelParams
@@ -5493,7 +5487,7 @@
    631    if ty.piBinders.1.any (fun b => b.nestOcc ctx.names ctx.nP hi) then
    632      throw (.invalid "nested positivity: a container's index telescope mentions the block \
    633        (official: unknown constant)")
-   634    unless ← liftFueled "level comparison" (Level.isEquiv s ctx.sort) do
+   634    unless Level.isEquiv s ctx.sort do
    635      throw (.invalid "nested positivity: mutually inductive types must live in the \
    636        same universe")
    637    pure (ty.piBinders.1.length, ty)
@@ -5719,7 +5713,7 @@
    248        (c3 = true →
    249          Level.isEquivList usj
    250            (recFireComparands rl cnP cv.levelParams us cvj.levelParams
-   251              e.getAppArgs rP).1 = some true) →
+   251              e.getAppArgs rP).1 = true) →
    252        (c3 = true →
 
 == ConLeche/Kernel/Inductives/BlockRec.lean#L82-L84
@@ -5788,7 +5782,7 @@
    283        -- Prop inductive, or the converse) is refused here: the
    284        -- elimination guard is the BLOCK's (`blockLargeElimAllowed`),
    285        -- and it says nothing about another universe's inductive
-   286        unless ← liftFueled "level comparison" (Level.isEquiv sI p.resSort) do
+   286        unless Level.isEquiv sI p.resSort do
    287          throw (.invalid "target rec: the recursor's major lives in another universe than \
    288            the block (Q1)")
    289        pure { ind := I, lvls := us, ds := ds, nPc := nPc, nIdx := nIdx, ctors := ctors,
@@ -6152,9 +6146,9 @@
 
 == ConLeche/Rules/Rel.lean#L445-L456
    445        Infer env .io d a ta → Infer env .io d ta tta →
-   446        Red env d tta (.sort u) → Level.isEquiv u .zero = some true →
+   446        Red env d tta (.sort u) → Level.isEquiv u .zero = true →
    447        Infer env .io d b tb → Infer env .io d tb ttb →
-   448        Red env d ttb (.sort v) → Level.isEquiv v .zero = some true →
+   448        Red env d ttb (.sort v) → Level.isEquiv v .zero = true →
    449        DefEq env d a b
    450    /-- **Structure η** (`structEtaCert` → `structEtaCertWith`,
    451    `Kernel/Core.lean`): `a` is a fully applied constructor of an
@@ -6173,7 +6167,7 @@
    293        fab.fvarLeaves.all (fun l => major.fvarLeaves.contains l) = true →
    294        Infer env .io d fab tf → DefEq env d tmaj tf →
    295        Infer env .io d major tp → Infer env .io d tp ttp →
-   296        Red env d ttp (.sort v) → Level.isEquiv v .zero = some true →
+   296        Red env d ttp (.sort v) → Level.isEquiv v .zero = true →
    297        Red env d major fab
    298    /-- **The structure-η rescue** (`majorToCtor`'s η branch,
    299    `Kernel/Core.lean`; official `to_cnstr_when_structure`): at an

@@ -903,19 +903,30 @@ results.
 
 The checker reduces terms to weak-head normal form and uses reduction to
 compare terms for definitional equality. `whnfCore` performs β, ζ, ι,
-projection and quotient reduction; [`whnf`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1151)
+projection and quotient reduction; [`whnf`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1136)
 also unfolds definitions and reduces supported `Nat` operations on literals.
 Theorems are opaque: reduction never unfolds their values.
 
-[Definitional equality](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1863-L1881)
+[Definitional equality](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1847-L1865)
 uses lazy unfolding, function and structure η, proof irrelevance, and the
 inductive type's flags for unit-likeness and K-like reduction. A recursor of a
 K-like or η type, applied to fewer arguments than its major premise needs, is
 η-expanded and ι-reduced
-([`recEtaCert`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L946)). It tries easy
+([`recEtaCert`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L931)). It tries easy
 cases and proof irrelevance before head-normalizing the terms. For certain
 fully applied constructors of non-propositional types, it can head-normalize
 the other term immediately to compare constructor heads.
+
+Universe levels are compared through a normal form
+([`Level.norm`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Level.lean#L118)). A level is the
+maximum of a list of pieces. A piece is a constant, or a parameter plus a
+constant, and it has a guard, a list of parameters: the piece counts only
+where every parameter of its guard is nonzero, and is `0` elsewhere. One level
+is at most another at every assignment of its parameters exactly when every
+piece of the first is dominated by a single piece of the second. The
+comparison is sound and complete
+([`Level.leq_iff`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Level.lean#L272),
+[`Level.isEquiv_iff`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Level.lean#L288)).
 
 ### Recursor reduction
 
@@ -948,7 +959,7 @@ is an opaque theorem.
 ### Type inference
 
 The checker uses full inference for a declaration's own terms and
-[infer-only inference](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1343)
+[infer-only inference](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1328)
 for terms encountered during reduction and equality checking. Infer-only
 inference skips checks on application arguments, lambda domains, and
 let-expression types and values. Verified mode also compares the types of
@@ -968,7 +979,7 @@ monotonicity side conditions are derived per body by the
 budgets; exhausting one is an error, not a rejection of the input.
 
 The cached checker uses memoization and a recursion budget; exhausting the
-budget is an error. [`checkDeclStepC_run`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/BridgeC.lean#L357)
+budget is an error. [`checkDeclStepC_run`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/BridgeC.lean#L356)
 relates a successful verified cached declaration check to a successful pure
 check.
 
@@ -1579,7 +1590,7 @@ structure-like member, or, where the record declares flags, of a member with
 Lean's kernel instead computes projection types from the constructor type when
 needed. For a projection from a propositional structure, the checker verifies
 the required proposition restrictions at the use, rather than storing them
-([`checkProjGuard`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1199-L1209)).
+([`checkProjGuard`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1184-L1194)).
 
 ### Lookup indexes and omitted values
 
@@ -1619,7 +1630,10 @@ ConLeche uses the following conversion and elimination rules:
   (§5). Without flags, the features are derived from the declarations.
 * An input that declares `Quot` at `Sort (max 1 u)` has quotients of
   propositions as types, as in lean4#15023 (§5).
-* Universe levels are compared semantically.
+* Universe levels are compared semantically and completely. Official v4.37.0
+  can reject levels that are equal at every assignment, such as
+  `max (imax (u+1) u) 1` and `max (max (imax (u+1) u) 1) (u+1)`; from v4.38.0
+  its comparison is complete as well (lean4#15198).
 * Without declared feature flags, a non-nested block with one family and one constructor, whose result sort
   can be zero, can have a large eliminator; the released kernel gives it a
   small eliminator. For a `Prop` family, each field must be a proof or a

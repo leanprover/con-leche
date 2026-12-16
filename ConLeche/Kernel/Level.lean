@@ -89,7 +89,18 @@ def addConst (guard : List Name) (k : Nat) (acc : List Guarded) : List Guarded :
 def addGuard (x : Name) (guard : List Name) : List Name :=
   if guard.contains x then guard else x :: guard
 
-/-- Prepend the pieces of `l + k` at `guard` to `acc`. -/
+/-- The termination measure of `normAux`: an `imax`'s right side weighs
+double, so that `imax u (imax v w)` may become `imax (max u v) w`. -/
+def normWeight : Level → Nat
+  | .zero | .param _ => 0
+  | .succ u => normWeight u + 1
+  | .max u v => normWeight u + normWeight v + 1
+  | .imax u v => normWeight u + 2 * normWeight v + 1
+
+/-- Prepend the pieces of `l + k` at `guard` to `acc`.  An `imax` chain
+`imax u (imax v w)` is read as `imax (max u v) w` (equal at every
+assignment), so a chain of `n` binders costs `n` steps; only a `max` on
+the right of an `imax` copies its left side. -/
 def normAux : Level → List Name → Nat → List Guarded → List Guarded
   | .zero, g, k, acc => addConst g k acc
   | .succ u, g, k, acc => normAux u g (k + 1) acc
@@ -98,9 +109,10 @@ def normAux : Level → List Name → Nat → List Guarded → List Guarded
   | .imax _ .zero, g, k, acc => addConst g k acc
   | .imax u (.succ v), g, k, acc => normAux v g (k + 1) (normAux u g k acc)
   | .imax u (.max v w), g, k, acc => normAux (.imax u w) g k (normAux (.imax u v) g k acc)
-  | .imax u (.imax v w), g, k, acc => normAux (.imax v w) g k (normAux (.imax u w) g k acc)
+  | .imax u (.imax v w), g, k, acc => normAux (.imax (.max u v) w) g k acc
   | .imax u (.param x), g, k, acc => normAux u (addGuard x g) k (.var g x k :: addConst g k acc)
-termination_by l => sizeOf l
+termination_by l => normWeight l
+decreasing_by all_goals simp only [normWeight]; omega
 
 /-- The guarded normal form of a level. -/
 def norm (l : Level) : List Guarded := normAux l [] 0 []

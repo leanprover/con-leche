@@ -182,7 +182,7 @@ theorem noZero_normAux (l : Level) (g : List Name) (k : Nat) (acc : List Guarded
   | case5 => exact h.addConst
   | case6 _ _ _ _ _ ihu ihv => exact ihv (ihu h)
   | case7 _ _ _ _ _ _ ih1 ih2 => exact ih2 (ih1 h)
-  | case8 _ _ _ _ _ _ ih1 ih2 => exact ih2 (ih1 h)
+  | case8 _ _ _ _ _ _ ih => exact ih h
   | case9 u x g k acc ih =>
     refine ih ?_
     intro g' hm
