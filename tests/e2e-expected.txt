@@ -2889,19 +2889,24 @@
 # TARGET 0 (`pos=accept keys=[C]`).
 0 complete_c10_idx_delta_recfield.ndjson
 # --- Level-comparison fuel (lane SMALLFIX; `scripts/mk_level_fuel.py`).
-# `Level.leq`'s fuel (`Level.defaultFuel` = 10000) is OUR resource
-# limit: its exhaustion DECLINES (charter item 9; `liftFueled`,
-# `Kernel/Core.lean`).  Each stream spells `u` (resp. `max v u`) as a
-# left-nested `max` chain one deeper than the fuel, which `simplify`
-# keeps and official's `normalize` collapses.  Official (v4.34.0,
-# `addDecl`) accepts all three; TARGET 2.  Before the lane: const and
-# sort exit 3 ("internal error: fuel exhausted"), mutual exit 1 (the
-# block's universe agreement read `none` as "not equivalent").
+# Each stream spells `u` (resp. `max v u`) as a left-nested `max` chain
+# 10001 deep, which exhausted the former level comparison's fuel (a
+# DECLINE, exit 2, until task #677).  Since task #677 the comparison is
+# total (`Level.leq`/`isEquiv` on the guarded normal form, no fuel): all
+# three accepted, as official (v4.34.0, `addDecl`) accepts them.
 # Committed gzipped (`.ndjson.gz`, ~10k lines each; the script writes
 # the .gz form deterministically).
-2 level_fuel_const.ndjson
-2 level_fuel_sort.ndjson
-2 level_fuel_mutual.ndjson
+0 level_fuel_const.ndjson
+0 level_fuel_sort.ndjson
+0 level_fuel_mutual.ndjson
+# --- task #677: the level comparison is complete (`scripts/mk_level_complete.py`).
+# level_complete_equiv: `def s.{u} : Sort (V+1) := Sort U`, `U = max (imax (u+1) u) 1`,
+# `V = max U (u+1)` (Zulip, lean4lean › Universes).  level_complete_leq: `inductive A.{u} :
+# Sort (max 1 (imax (u+1) u)) | mk : Sort u → A`, the field's `u+1` below the type's sort.
+# Both semantically valid.  Official v4.37.0 (our toolchain, run) REJECTS both (its
+# comparison is incomplete); official v4.38.0 accepts (lean4#15198); here 0 since #677.
+0 level_complete_equiv.ndjson
+0 level_complete_leq.ndjson
 # --- Recursor-check additions, bad side (lane SMALLFIX;
 # `scripts/mk_rec_kbad.py`).  Official 1, TARGET 1 for all three.
 # k7: `Color.rec_1`, a copy of `Color.rec` whose major reaches `Color`
@@ -3584,9 +3589,9 @@
 1 natop_dep_opaque.ndjson
 1 natop_dep_thm.ndjson
 # -- task #480: a projection's guard at a def-headed structure asks each row to be zero
-# wherever the walked sort is, by zero-ness: exact, and it takes no fuel.  level_fuel_guard:
-# the row and the sort at a level chain deeper than `Level.leq`'s fuel, which the former test
-# read as a refusal.  Official 0 (run); the structure of `ind_defhead_sort_u` passes official's
+# wherever the walked sort is, by zero-ness: exact.  level_fuel_guard: the row and the sort
+# at a 10001-deep level chain (deeper than the fuel the level comparison took until task
+# #677), which the former test read as a refusal.  Official 0 (run); the structure of `ind_defhead_sort_u` passes official's
 # block check, so its rows lie under its sort at every level.  `scripts/mk_level_fuel.py`.
 0 level_fuel_guard.ndjson
 # -- task #480, K.52 read against official.  ind_nest_key_own_ctor: a key `K T T.base` naming the
