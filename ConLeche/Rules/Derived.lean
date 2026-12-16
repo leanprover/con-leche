@@ -122,7 +122,7 @@ equivalent levels, the spines pairwise (the checker compares them last
 to first, official `is_def_eq_args`; `DefEqList.reverse`). -/
 theorem DefEq.constSpine {d : Nat} {a b : Expr} {n : Name} {us us' : List Level}
     (ha : a.getAppFn = .const n us) (hb : b.getAppFn = .const n us')
-    (hus : Level.isEquivList us us' = some true)
+    (hus : Level.isEquivList us us' = true)
     (hargs : DefEqList env d a.getAppArgs b.getAppArgs) :
     DefEq env d a b :=
   .spine (by rw [ha, hb]; exact .const hus) hargs

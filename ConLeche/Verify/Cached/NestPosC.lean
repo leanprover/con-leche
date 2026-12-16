@@ -202,9 +202,8 @@ theorem nestInstTypeS_spec (henv : EnvWF env) {ctx : NestCtx} (hc : NestCtxOk ct
       InstWS key.ds v.2; ⊤⦄ := by
   -- `gen`: E-matching evaluates the pure side bind by bind (`CheckM.pure_bind`), one
   -- generation per bind, through six binds and two guards
-  sym only [conleche_grind, nestInstType.eq_1, unwrapOr.eq_1, liftFueled.eq_1,
-      → nestCtx_find_closed hc, → instWS_instPisWith] =>
-    vcgen [nestInstType, unwrapOr, liftFueled, familyTelescopeS_spec henv] <;> finish (gen := 12)
+  sym only [conleche_grind, nestInstType.eq_1, unwrapOr.eq_1, → nestCtx_find_closed hc, → instWS_instPisWith] =>
+    vcgen [nestInstType, unwrapOr, familyTelescopeS_spec henv] <;> finish (gen := 12)
 
 theorem nestGrowGroupS_spec (henv : EnvWF env) {ctx : NestCtx} (hc : NestCtxOk ctx) (hi : Nat)
     (us : List Level) (ds : List Expr) :
@@ -410,9 +409,8 @@ theorem checkStructFieldSortsIS_spec (henv : EnvWF env)
       vcgen [checkStructFieldSortsI] <;> finish
   | succ j ih =>
     intro _ hs
-    sym only [conleche_grind, checkStructFieldSortsI.eq_2, unwrapOr.eq_1, liftFueled.eq_1,
-        → hfvs.get] =>
-      vcgen [checkStructFieldSortsI, unwrapOr, liftFueled, inferS_spec henv,
+    sym only [conleche_grind, checkStructFieldSortsI.eq_2, unwrapOr.eq_1, → hfvs.get] =>
+      vcgen [checkStructFieldSortsI, unwrapOr, inferS_spec henv,
         sortS_spec henv, ih] <;>
         finish
 

@@ -614,10 +614,10 @@ def defeqSpineI (eager : Bool) (lv : Nat) (depth : Nat) (a b : Expr) :
       let aargs ← pure (Expr.getAppArgsC a)
       let bargs ← pure (Expr.getAppArgsC b)
       if n = n' ∧ aargs.length = bargs.length then
-        match ← isEquivListLM us us' with
-        -- last to first, as the spec (official `is_def_eq_args`)
-        | some true => defEqListI eager lv depth aargs.reverse bargs.reverse
-        | _ => pure false
+        if ← isEquivListLM us us' then
+          -- last to first, as the spec (official `is_def_eq_args`)
+          defEqListI eager lv depth aargs.reverse bargs.reverse
+        else pure false
       else pure false
     | _ => pure false
   | _ => pure false
@@ -632,14 +632,14 @@ def proofIrrelI (eager : Bool) (lv : Nat) (depth : Nat) (a b : Expr) :
   match wtta with
   | .sort uT => do
     let z ← pure .zero
-    let okA ← liftFueled "level comparison" (← isEquivLM uT z)
+    let okA ← isEquivLM uT z
     let tb ← inferI eager lv true depth b
     let ttb ← inferI eager lv true depth tb
     let wttb ← whnfI eager lv depth ttb
     match wttb with
     | .sort vT => do
       let z ← pure .zero
-      let okB ← liftFueled "level comparison" (← isEquivLM vT z)
+      let okB ← isEquivLM vT z
       pure (okA && okB)
     | _ => pure false
   | _ => pure false
@@ -661,14 +661,14 @@ def propIrrelI (eager : Bool) (lv : Nat) (depth : Nat) (a b : Expr) :
   match wtta with
   | .sort uT => do
     let z ← pure .zero
-    let okA ← liftFueled "level comparison" (← isEquivLM uT z)
+    let okA ← isEquivLM uT z
     let tb ← inferI eager lv true depth b
     let ttb ← inferI eager lv true depth tb
     let wttb ← whnfI eager lv depth ttb
     match wttb with
     | .sort vT => do
       let z ← pure .zero
-      let okB ← liftFueled "level comparison" (← isEquivLM vT z)
+      let okB ← isEquivLM vT z
       pure (okA && okB)
     | _ => pure false
   | _ => pure false
@@ -696,8 +696,7 @@ def structEtaCertWithI (eager : Bool) (lv : Nat) (depth : Nat)
                   targs.length = tbl.numParams ∧
                   us'.length = cvT.levelParams.length ∧
                   cvc.levelParams = cvT.levelParams then do
-                if ← liftFueled "level comparison"
-                    (← isEquivListLM us us') then do
+                if ← isEquivListLM us us' then do
                   -- no type-application certificate (task #342 L11b)
                   if ← defEqListI eager lv depth
                       (aargs.take tbl.numParams) targs then do
@@ -759,7 +758,7 @@ def isPropTypeI (eager : Bool) (lv : Nat) (depth : Nat) (T : Expr) : CheckCM Boo
   match w with
   | .sort u => do
     let z ← pure .zero
-    liftFueled "level comparison" (← isEquivLM u z)
+    isEquivLM u z
   | _ => pure false
 termination_by (lv, 13, 0, 0)
 
@@ -1042,8 +1041,7 @@ def iotaRecI (eager : Bool) (lv : Nat) (depth : Nat) (c : Name) (us : List Level
                     (cvj.levelParams.map Level.param)
                 | .levels lvls => substLevelTreesM cv.levelParams us lvls
               if ← iotaCase3I eager lv fe.find? isK induct cmpLvls then do
-                let oL ← isEquivListLM usj cmpLvls
-                if ← liftFueled "level comparison" oL then do
+                if ← isEquivListLM usj cmpLvls then do
                   let argsL ← pure (args.toList.take (mI + 1))
                   let margsL ← pure margs.toList
                   let cmpArgs : List Expr ←
@@ -1786,7 +1784,7 @@ def quickDefEqI (eager : Bool) (lv : Nat) (depth : Nat) (a b : Expr) :
   if a == b then pure (some true) else
   match a, b with
   | .sort u, .sort v => do
-    let ok ← liftFueled "level comparison" (← isEquivLM u v)
+    let ok ← isEquivLM u v
     pure (some ok)
   | .lit l₁, .lit l₂ => pure (some (l₁ == l₂))
   | .forallE ty₁ body₁, .forallE ty₂ body₂ => do
@@ -1947,7 +1945,7 @@ def defeqStuckI (eager : Bool) (lv : Nat) (depth : Nat) (a b : Expr) :
     else stuckIrrelI eager lv depth a b
   | .const n us, .const n' us' =>
     if n = n' then do
-      if ← liftFueled "level comparison" (← isEquivListLM us us') then
+      if ← isEquivListLM us us' then
         pure true
       else stuckIrrelI eager lv depth a b
     else stuckIrrelI eager lv depth a b

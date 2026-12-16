@@ -37,13 +37,13 @@ proofs".
    consumers (the knot's `SimC`, the install and driver theorems) take.
 2. **The pure side's answer is an equation** (§2): `p = .ok v`, the
    `CheckM` computation `p` succeeds with `v`.  A post states the cached
-   value AS the pure answer, never `∃ w, v = w ∧ p = .ok w`.  Four
+   value AS the pure answer, never `∃ w, v = w ∧ p = .ok w`.  Three
    program equations evaluate the pure side's steps (`CheckM.ok_bind`,
-   `CheckM.pure_eq`, `CheckM.pure_bind`, `liftFueled_some_bind`).
+   `CheckM.pure_eq`, `CheckM.pure_bind`).
 3. **The triple forms of `SimC`/`CEff`** (§3): `SimC.triple`/
    `SimC.of_triple` at a value relation that is equality up to a side
    condition `W`, `SimC.tripleVC`/`SimC.of_tripleVC` at `RelVC` (plain
-   equality), `CEff.triple`; and the one shared effect, `liftFueled_spec`.
+   equality), `CEff.triple`.
 4. **Scope side conditions as named predicates** (§4): `AllWS`, `OptWS`,
    `StepWS` and the generic `ListAll` over a named element predicate,
    each with one equation per constructor or list operation, so that no
@@ -102,12 +102,11 @@ theorem triple_iff_run {β : Type} {s₀ : CState} {c : CheckCM β}
 /-! ## 2. The pure side's answer
 
 The pure side is a `CheckM` (`Except`) computation and its answer a plain
-equation `p = .ok v`: no predicate, no witness.  Four equations evaluate
+equation `p = .ok v`: no predicate, no witness.  Three equations evaluate
 the program steps a walk's verification condition reaches: a step whose
 answer is known (`CheckM.ok_bind`, matched modulo the E-graph, so the
 callee spec's `x = .ok a` turns the bind `x >>= f` into `f a`), a `pure`
-(`CheckM.pure_eq`, and `CheckM.pure_bind` past one) and a `liftFueled` of
-a present answer. -/
+(`CheckM.pure_eq`, and `CheckM.pure_bind` past one). -/
 
 @[conleche_grind =] theorem CheckM.ok_bind {α β : Type} (a : α) (f : α → CheckM β) :
     (Except.ok a >>= f : CheckM β) = f a := rfl
@@ -119,10 +118,6 @@ a present answer. -/
 `CheckM.ok_bind`, one E-matching round each). -/
 @[conleche_grind =] theorem CheckM.pure_bind {α β : Type} (a : α) (f : α → CheckM β) :
     (Pure.pure a >>= f : CheckM β) = f a := rfl
-
-/-- A `liftFueled` of a present answer is that answer. -/
-@[conleche_grind =] theorem liftFueled_some_bind {α β : Type} (w : String) (a : α)
-    (g : α → CheckM β) : (liftFueled w (some a) >>= g : CheckM β) = g a := rfl
 
 /-! ## 3. The triple forms of `SimC` and `CEff` -/
 
@@ -168,13 +163,6 @@ theorem CEff.triple {β : Type} {Q : β → Prop} {s₀ : CState} {c : CheckCM �
     (h : CEff mode eager env s₀ Q c) :
     ⦃fun s => s = s₀⦄ c ⦃fun v s' => CSOK mode eager env s' ∧ Q v; ⊤⦄ :=
   triple_iff_run.mpr h
-
-/-- The resource-exhaustion lift (`liftFueled`) is the same on both sides. -/
-theorem liftFueled_spec {α : Type} {s₀ : CState} (hs : CSOK mode eager env s₀)
-    (what : String) (o : Option α) :
-    ⦃fun s => s = s₀⦄ (liftFueled what o : CheckCM α)
-    ⦃fun a s' => CSOK mode eager env s' ∧ (liftFueled what o : CheckM α) = .ok a; ⊤⦄ :=
-  (SimC.liftFueled what o hs).tripleVC
 
 /-! ## 4. Scope side conditions
 

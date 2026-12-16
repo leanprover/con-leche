@@ -1336,13 +1336,10 @@ theorem teleIn_teleOfDom {w : Nat} {D : Nat → List V → List V → V} {hs : L
 omit [SetTheory V] in
 /-- A sort whose value at some assignment is not `0` is not literally `Prop`. -/
 theorem isEquiv_zero_false_of_ne {s : Level} {ψ : Name → Nat} (hw0 : s.eval ψ ≠ 0) :
-    (Level.isEquiv s .zero == some true) = false := by
+    (Level.isEquiv s .zero) = false := by
   cases h : Level.isEquiv s .zero with
-  | none => rfl
-  | some b =>
-    cases b with
-    | false => rfl
-    | true => exact absurd ((Level.isEquiv_sound h ψ).trans rfl) hw0
+  | false => rfl
+  | true => exact absurd ((Level.isEquiv_sound h ψ).trans rfl) hw0
 
 /-- **The fields are small, from the normal form's sort check** (the clause's `fieldsOk`): every
 field of the walk's normal form `tyN` (its opened domain `D`) is inferred into a sort below the
@@ -1360,9 +1357,9 @@ theorem fieldsTeleIn_of_walk {env₁ : Env} (m₁ : EnvModel V env₁) (hoff₁ 
     (htyN : tyN = ConLeche.closeTelescope nds (nP + k) cur)
     (hfrN : Frame (nP + k) tyN) (hsubN : LeavesSub tyN C) (hcur : cur.looseBVarsBounded 0 = true)
     {xq : List Expr × Expr} (hxq : openPisAtFvars nF tyN (nP + k) = some xq)
-    (hsorts : ConLeche.FieldSorts .verified env₁ (Level.isEquiv s .zero == some true) false s
+    (hsorts : ConLeche.FieldSorts .verified env₁ (Level.isEquiv s .zero) false s
       (nP + k) xq.1 [] nF sorts)
-    (hisP : (Level.isEquiv s .zero == some true) = false) :
+    (hisP : (Level.isEquiv s .zero) = false) :
     TeleIn (s.eval ψ) (teleOfDom (fun l pre hs => evalF m₁.M ψ (openDomE C (nP + k) l)
       (blockFrame nP k ps hs pre)) hs 0 nF []) := by
   have hflat := outTele_flat (M := m₁.M) (φ := ψ) ks nds C (nP + k) P hout
@@ -1558,7 +1555,7 @@ theorem ctorReads_of_run (m : EnvModel V env) (hoff : OffBase env m.M)
     ∀ (ψ : Name → Nat) (ps : List V), FitsS ((BlockData.ofRun m.M p isorts).params ψ) ps →
       ∀ c, c < p.k → ∀ j, j < (blkMem p c).ctors.length →
         RootReads m₁.M p env₁ (BlockData.ofRun m.M p isorts) ψ ps c j ∧
-        ((Level.isEquiv p.resSort .zero == some true) = false → ∀ X, InTupleSpace
+        ((Level.isEquiv p.resSort .zero) = false → ∀ X, InTupleSpace
           ((BlockData.ofRun m.M p isorts).w ψ) p.k ((BlockData.ofRun m.M p isorts).toLfp.idx ψ ps) X →
           TeleIn ((BlockData.ofRun m.M p isorts).w ψ) ((BlockData.ofRun m.M p isorts).fields ψ c j
             ps ((BlockData.ofRun m.M p isorts).toLfp.holes ψ ps X))) ∧
@@ -1601,7 +1598,7 @@ theorem ctorReads_of_run (m : EnvModel V env) (hoff : OffBase env m.M)
     fun X _ => fields_teleEq_openDom hagO isorts hA hres hocc hst hE hfr.1 ψ hp
       (LfpDatum.holes_length _ _ _)
   -- the fields are small
-  have hF : (Level.isEquiv p.resSort .zero == some true) = false → ∀ X, InTupleSpace
+  have hF : (Level.isEquiv p.resSort .zero) = false → ∀ X, InTupleSpace
       ((BlockData.ofRun m.M p isorts).w ψ) p.k ((BlockData.ofRun m.M p isorts).toLfp.idx ψ ps) X →
       TeleIn ((BlockData.ofRun m.M p isorts).w ψ) ((BlockData.ofRun m.M p isorts).fields ψ c j
         ps ((BlockData.ofRun m.M p isorts).toLfp.holes ψ ps X)) := by
@@ -1665,7 +1662,7 @@ theorem fieldsZ_of_run (m : EnvModel V env) (hoff : OffBase env m.M)
     (hAt : ∀ ms ∈ p₀.members, ConLeche.MemberAt env p₀.nP ms)
     (hctors : ConLeche.BlockCtorsRun .verified env₁ env₁ p p.members sortsss)
     (hrun : RootRun env₁ p kinds nfs pos) (hnd : p.memberNames.Nodup)
-    (hout : RootOut m₁ p kinds nfs) (hisP : (Level.isEquiv p.resSort .zero == some true) = false) :
+    (hout : RootOut m₁ p kinds nfs) (hisP : (Level.isEquiv p.resSort .zero) = false) :
     let d := BlockData.ofRun m.M p isorts
     ∀ (ψ : Name → Nat) (ps : List V), FitsS (d.params ψ) ps →
       ∀ c, c < d.k → ∀ j, j < d.nctors c →

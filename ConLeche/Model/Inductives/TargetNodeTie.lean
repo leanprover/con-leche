@@ -56,20 +56,13 @@ valuation. -/
 
 /-- Equivalent level lists have equal values. -/
 theorem map_eval_of_isEquivList (φ : Name → Nat) :
-    ∀ {us vs : List Level}, ConLeche.Level.isEquivList us vs = some true →
+    ∀ {us vs : List Level}, ConLeche.Level.isEquivList us vs = true →
       us.map (Level.eval φ) = vs.map (Level.eval φ)
   | [], [], _ => rfl
   | u :: us, v :: vs, h => by
-    unfold ConLeche.Level.isEquivList at h
-    cases hx : ConLeche.Level.isEquiv u v with
-    | none => simp [hx] at h
-    | some bb =>
-      cases bb with
-      | false => simp [hx] at h
-      | true =>
-        simp only [hx] at h
-        simp only [List.map_cons, List.cons.injEq]
-        exact ⟨Level.isEquiv_sound hx φ, map_eval_of_isEquivList φ (by simpa using h)⟩
+    simp only [ConLeche.Level.isEquivList, Bool.and_eq_true] at h
+    simp only [List.map_cons, List.cons.injEq]
+    exact ⟨Level.isEquiv_sound h.1 φ, map_eval_of_isEquivList φ h.2⟩
   | [], _ :: _, h => nomatch h
   | _ :: _, [], h => nomatch h
 
@@ -85,7 +78,7 @@ theorem tgtNodeTie {envC : Env} {mC : EnvModel V envC} {ex : List Name}
     (hm : (Mj c).member = none)
     (hcls : TgtOutCls mC (Mj c) (Dc c) (mc c) (cvc c))
     (hsel : Dc c = lfpSel mC D0 (Mj c).ind)
-    (hlv : Level.isEquivList (Mj c).lvls t.key.lvls = some true)
+    (hlv : Level.isEquivList (Mj c).lvls t.key.lvls = true)
     (hfr : (Mj c).ds.map (eval M ψ (prefixVal xs) ρ₀)
       = (t.key.ds.map (nodeRb ctx t.occ)).map (eval M ψ (prefixVal xs) ρ₀))
     (hblk : ∃ D ∈ mC.lfpBlocks, t.key.cname ∈ D.names ∧ (Mj c).ind ∈ D.names)

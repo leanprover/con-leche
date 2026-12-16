@@ -129,7 +129,7 @@ theorem checkAbsCtorSorts_inv {ops : CheckerOps CheckM} {env : Env} {ctx : NestC
         os[j]? = some o →
         o.2.allLevelParamsDefined ctx.lps = true ∧
         ∃ xq, openPisAtFvars ctor.2 o.2 (ctx.hiAt 0) = some xq ∧
-          checkStructFieldSortsI ops env (Level.isEquiv ctx.sort .zero == some true) false
+          checkStructFieldSortsI ops env (Level.isEquiv ctx.sort .zero) false
             ctx.sort (ctx.hiAt 0) xq.1 [] ctor.2 = .ok ()
   | [], _, _, j, ctor, _, hj, _ => by simp at hj
   | _ :: _, [], _, j, ctor, _, _, ho => by simp at ho
@@ -308,7 +308,7 @@ theorem checkBlockPositivity_inv_gen {ops : CheckerOps CheckM} {env₁ : Env}
             ops.ensureSort env₁ ((p.nestCtx fvsP find?).hiAt 0) ty = .ok u) ∧
           tyN.allLevelParamsDefined p.lps = true ∧
           (∃ xq, openPisAtFvars ctor.2 tyN ((p.nestCtx fvsP find?).hiAt 0) = some xq ∧
-            checkStructFieldSortsI ops env₁ (Level.isEquiv p.resSort .zero == some true) false
+            checkStructFieldSortsI ops env₁ (Level.isEquiv p.resSort .zero) false
               p.resSort ((p.nestCtx fvsP find?).hiAt 0) xq.1 [] ctor.2 = .ok ()) ∧
           ∃ A, nestCanonCrest (p.nestCtx fvsP find?).names (p.lps.map .param) p.nP
               ctor.1.type = some A ∧

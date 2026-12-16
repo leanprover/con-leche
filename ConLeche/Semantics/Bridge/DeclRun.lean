@@ -227,14 +227,9 @@ theorem declThmRun_of {env env₂ : Env}
   rw [hsort2] at h
   try dsimp only at h
   cases hpz : Level.isEquiv u2 Level.zero with
-  | none => rw [hpz] at h; simp [liftFueled] at h
-  | some bz =>
-  rw [hpz] at h
-  cases bz with
-  | false => simp [liftFueled, pure, Except.pure] at h
+  | false => simp [hpz] at h
   | true =>
-  simp only [liftFueled, pure, Except.pure] at h
-  try dsimp only at h
+  simp only [hpz] at h
   by_cases hlbv : value.looseBVarsBounded 0 = true
   case neg => simp [hlbv] at h
   simp only [hlbv] at h

@@ -32,7 +32,7 @@ keyed on `Expr` values with:
 
 A hash-cons table is deliberately **not** used: it would reintroduce
 the deleted arena's central data structure.  The `Level`-keyed and
-`Name`-keyed caches (`lsimpC`, `eqvC`, `constTyAt`, …) are the one
+`Name`-keyed caches (`eqvC`, `constTyAt`, …) are the one
 place where structural hashing survives.
 -/
 
@@ -292,7 +292,6 @@ structure CState where
   layout: the C++ kernel keys its infer cache by `infer_only`. -/
   inferIOC : Std.HashMap Expr Expr := {}
   defeqC : Std.HashMap (Expr × Expr) Bool := {}
-  lsimpC : Std.HashMap Level Level := {}
   lnzC : Std.HashMap Level Bool := {}
   eqvC : Std.HashMap (Level × Level) Bool := {}
   instC : Std.HashMap (Expr × List Expr × Nat) Expr := {}
@@ -385,61 +384,37 @@ not memoized). -/
 
 Levels are plain trees here (there is no level arena), so the level
 memos are keyed structurally — the one place a non-`O(1)` hash is
-paid.  The *results* are cached (`lsimpC`, `lnzC`, `eqvC`), so a
+paid.  The *results* are cached (`lnzC`, `eqvC`), so a
 decided comparison is never recomputed. -/
 
 @[inline] def substLevelTreesM (ks : List Name) (us : List Level)
     (ls : List Level) : CheckCM (List Level) :=
   pure (ls.map (Level.subst ks us))
 
-/-- Level equivalence with a persistent result cache: simplify both
-sides, compare, then the `leqCore` cascade both ways.
+/-- Level equivalence (`Level.isEquiv`) with a persistent result cache.
 
 The `l == r` head test is official's `is_equivalent` disjunct
-(`level.cpp:518`, task #176 P2) and is what makes the *shared* case —
-the overwhelming majority: the parser hands one object per stream
-level index — cost one pointer compare instead of a
-`(Level × Level)`-keyed memo probe.  It writes no cache entry, so the
-`CSOK.eqv` invariant is untouched. -/
-def isEquivLM (l r : Level) : CheckCM (Option Bool) :=
-  if l == r then pure (some true) else
+(`level.cpp`) and is what makes the *shared* case — the overwhelming
+majority: the parser hands one object per stream level index — cost
+one pointer compare instead of a `(Level × Level)`-keyed memo probe.
+It writes no cache entry, so the `CSOK.eqv` invariant is untouched. -/
+def isEquivLM (l r : Level) : CheckCM Bool :=
+  if l == r then pure true else
   modifyGet fun s =>
     match s.eqvC[(l, r)]? with
-    | some b => (some b, s)
+    | some b => (b, s)
     | none =>
-      let mp := s.lsimpC
+      let b := Level.isEquiv l r
       let ec := s.eqvC
-      let s := { s with lsimpC := {}, eqvC := {} }
-      let (ls, mp) :=
-        match mp[l]? with
-        | some x => (x, mp)
-        | none => let x := Level.simplify l; (x, mp.insert l x)
-      let (rs, mp) :=
-        match mp[r]? with
-        | some x => (x, mp)
-        | none => let x := Level.simplify r; (x, mp.insert r x)
-      if ls == rs then
-        (some true, { s with lsimpC := mp, eqvC := ec.insert (l, r) true })
-      else
-        match Level.leqCore Level.defaultFuel ls rs 0 with
-        | some false =>
-          (some false, { s with lsimpC := mp, eqvC := ec.insert (l, r) false })
-        | some true =>
-          match Level.leqCore Level.defaultFuel rs ls 0 with
-          | some b =>
-            (some b, { s with lsimpC := mp, eqvC := ec.insert (l, r) b })
-          | none => (none, { s with lsimpC := mp, eqvC := ec })
-        | none => (none, { s with lsimpC := mp, eqvC := ec })
+      let s := { s with eqvC := {} }
+      (b, { s with eqvC := ec.insert (l, r) b })
 
 /-- Pointwise `isEquivLM`. -/
-def isEquivListLM : List Level → List Level → CheckCM (Option Bool)
-  | [], [] => pure (some true)
+def isEquivListLM : List Level → List Level → CheckCM Bool
+  | [], [] => pure true
   | l :: ls, r :: rs => do
-    match ← isEquivLM l r with
-    | none => pure none
-    | some false => pure (some false)
-    | some true => isEquivListLM ls rs
-  | _, _ => pure (some false)
+    if ← isEquivLM l r then isEquivListLM ls rs else pure false
+  | _, _ => pure false
 
 /-! ## Lazy stored-constant conversions -/
 

@@ -194,7 +194,7 @@ theorem blockCtors_ext
 omit [SetTheory V] in
 theorem blockInds_isProp
     (hInd : ConLeche.checkBlockInds (pureOps .verified) env p isRec = .ok (env₁, p₁)) :
-    p₁.isProp = (Level.isEquiv p₁.resSort .zero == some true) := by
+    p₁.isProp = (Level.isEquiv p₁.resSort .zero) := by
   obtain ⟨-, -, -, s0, -, -, hq, -⟩ := ConLeche.checkBlockInds_shape hInd
   subst hq; rfl
 

@@ -449,8 +449,7 @@ theorem iotaRec_rel (mode : CheckMode) {e : Expr} (he : Res env₁ e) :
                     fun _ => Rel.ok resO_none
                 refine Rel.bind (iotaCaseAt_rel K hx isK hTs _) fun c3 _ => ?_
                 refine Rel.iteB c3 (fun _ => ?_) fun _ => Rel.ok trivial
-                refine Rel.bind Rel.triv fun v₁ _ => ?_
-                refine Rel.iteB v₁ (fun _ => ?_) fun _ => Rel.ok trivial
+                refine Rel.ite (fun _ => ?_) fun _ => Rel.ok trivial
                 refine Rel.bind (defEqList_rel K d _ _ (res_take hmargs _) hcmp) fun v₂ _ => ?_
                 refine Rel.iteB v₂ (fun _ => ?_) fun _ => Rel.ok trivial
                 have htyI := res_inst cvj.levelParams usj hty

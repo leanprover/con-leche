@@ -82,13 +82,8 @@ theorem defeqSpine_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
     | const n' us' =>
       dsimp only
       refine Rel.ite (fun _ => ?_) fun _ => Rel.ok trivial
-      cases Level.isEquivList us us' with
-      | none => exact Rel.ok trivial
-      | some v =>
-        cases v with
-        | false => exact Rel.ok trivial
-        | true =>
-          exact defEqList_rel K d _ _ (fun x hx => res_getAppArgs ha x (List.mem_reverse.mp hx))
+      refine Rel.ite (fun _ => ?_) fun _ => Rel.ok trivial
+      exact defEqList_rel K d _ _ (fun x hx => res_getAppArgs ha x (List.mem_reverse.mp hx))
             (fun x hx => res_getAppArgs hb x (List.mem_reverse.mp hx))
     | _ => exact Rel.ok trivial
   | _ => exact Rel.ok trivial
@@ -407,8 +402,7 @@ theorem defeqStuck_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
     | const n' us' =>
       dsimp only
       refine Rel.ite (fun _ => ?_) fun _ => hst ha hb
-      refine Rel.bind Rel.triv fun v _ => ?_
-      exact Rel.iteB v (fun _ => Rel.ok trivial) fun _ => hst ha hb
+      exact Rel.ite (fun _ => Rel.ok trivial) fun _ => hst ha hb
     | lam t body => exact hlam' (res_lam.mp hb).1 (res_lam.mp hb).2 ha
     | _ => exact hst ha hb
   | lam t body =>

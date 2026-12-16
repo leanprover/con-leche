@@ -61,7 +61,7 @@ def checkThmVal (ops : CheckerOps m) (env : Env) (cv : ConstantVal)
   -- the type of a theorem must be a proposition
   let stype ← ops.inferType env 0 cv.type
   let u ← ops.ensureSort env 0 stype
-  unless (← liftFueled "level comparison" (Level.isEquiv u .zero)) do
+  unless Level.isEquiv u .zero do
     throw (.invalid s!"type of theorem {cv.name} is not a proposition")
   unless value.looseBVarsBounded 0 do
     throw (.invalid s!"loose bound variable in value of {cv.name}")

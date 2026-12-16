@@ -160,7 +160,6 @@ ConLeche.Expr.natPred?
 ConLeche.checkFuel
 ConLeche.defeqLoopFuel
 ConLeche.bindersFuel
-ConLeche.liftFueled
 ConLeche.projIndexedStructLike
 ConLeche.projMissError
 ConLeche.unitLikeFuel
@@ -369,16 +368,15 @@ ConLeche.strLitNames
 
 # ConLeche.Kernel.Level — the level algorithms (levels are small trees; the cached tier memoises them by level, the official kernel runs the same walks)
 ConLeche.Expr.instantiateLevelParams
+ConLeche.Level.Guarded.le
+ConLeche.Level.addConst
+ConLeche.Level.addGuard
 ConLeche.Level.allParamsDefined
-ConLeche.Level.byCases
-ConLeche.Level.combining
-ConLeche.Level.imaxRules
 ConLeche.Level.isAlwaysZero
 ConLeche.Level.isEquiv
 ConLeche.Level.leq
-ConLeche.Level.leqCore
-ConLeche.Level.rest
-ConLeche.Level.simplify
+ConLeche.Level.norm
+ConLeche.Level.normAux
 ConLeche.Level.subst
 ConLeche.Level.subst.go
 ConLeche.Level.substPW

@@ -369,8 +369,7 @@ theorem quickDefEqC_spec (ih : SSimC mode eager env f) {d : Nat} {a b : Expr} {s
         .ok v; ⊤⦄ := by
   sym only [conleche_grind, quickDefEq] =>
     vcgen [quickDefEqI.eq_def,
-      isEquivLM_spec (mode := mode) (eager := eager) (env := env), liftFueled_spec (mode := mode)
-          (eager := eager) (env := env),
+      isEquivLM_spec (mode := mode) (eager := eager) (env := env),
       defeqBindersC_spec ih bindersFuel] <;> finish
 
 /-- Offsets simulate their specification. -/
@@ -653,8 +652,7 @@ theorem defeqStuckC_spec (ih : SSimC .verified eager env f) (henv : EnvWF env) {
       defeqStuck .verified (pureFns .verified eager env) env d a b = .ok v; ⊤⦄ := by
   sym only [conleche_grind, defeqStuck, mkFEnv_strLit, strLitToConstructor_WScoped] =>
     vcgen [defeqStuckI.eq_def, ih.defeq_spec, stuckIrrelC_spec ih henv, etaCertC_spec ih, defEqListC_spec ih,
-      isEquivListLM_spec (mode := .verified) (eager := eager) (env := env),
-      liftFueled_spec (mode := .verified) (eager := eager) (env := env)] <;> finish
+      isEquivListLM_spec (mode := .verified) (eager := eager) (env := env)] <;> finish
 
 section PureBody
 

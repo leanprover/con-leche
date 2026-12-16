@@ -371,7 +371,7 @@ theorem keyInstS {env : Env} (m : EnvModel V env) (hoff : OffBase env m.M) {ctx 
     cty.looseBVarsBounded 0 = true ∧ Expr.WScoped hi cty ∧
     (∀ l ∈ cty.fvarLeaves, ∃ x ∈ ds, l ∈ x.fvarLeaves) ∧ nI = D.nIdx c ∧
     SortTele (D.nIdx c) cty ∧
-    (∃ s, piBody (D.nIdx c) cty = .sort s ∧ Level.isEquiv s ctx.sort = some true) ∧
+    (∃ s, piBody (D.nIdx c) cty = .sort s ∧ Level.isEquiv s ctx.sort = true) ∧
     cty.nestOcc ctx.names ctx.nP hi = false ∧
     ∀ (φ : Name → Nat) (σ : Nat → V), (∀ x ∈ ds, FvarsOk m.M φ σ x ∧ WellDenoted m.M φ σ ρ₀ x) →
       WellDenoted m.M φ σ ρ₀ cty ∧
@@ -448,7 +448,7 @@ theorem keyInstS {env : Env} (m : EnvModel V env) (hoff : OffBase env m.M) {ctx 
 theorem keyInst_sort {env : Env} (m : EnvModel V env) {ctx : NestCtx} {D : LfpDatum V} {c : Nat}
     {us : List Level} {ds : List Expr} {cty : Expr}
     (hSTc : SortTele (D.nIdx c) cty)
-    (hsort : ∃ s, piBody (D.nIdx c) cty = .sort s ∧ Level.isEquiv s ctx.sort = some true)
+    (hsort : ∃ s, piBody (D.nIdx c) cty = .sort s ∧ Level.isEquiv s ctx.sort = true)
     {φ : Name → Nat} {σ : Nat → V}
     (heq : eval m.M φ σ ρ₀ cty = piTele (D.ids c (keyLv D φ us) (keyVals m.M φ ds σ))
       fun _ => (univ (D.w (keyLv D φ us)) : V))

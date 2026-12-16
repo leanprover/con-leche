@@ -77,19 +77,12 @@ theorem field_eq_projS : ∀ (i : Nat) (x : V), ConLeche.field i x =
 
 /-- Equivalent level lists read alike. -/
 theorem lv_eq_of_isEquivList : ∀ {us us' : List Level},
-    ConLeche.Level.isEquivList us us' = some true → ∀ φ : Name → Nat,
+    ConLeche.Level.isEquivList us us' = true → ∀ φ : Name → Nat,
     us.map (Level.eval φ) = us'.map (Level.eval φ)
   | [], [], _, _ => rfl
   | u :: us, v :: vs, h, φ => by
-    have hb : ∀ {x y : Option Bool},
-        (do if ← x then y else pure false : Option Bool) = some true →
-        x = some true ∧ y = some true := by
-      intro x y h
-      cases x with
-      | none => simp_all [Bind.bind, Option.bind]
-      | some b => cases b <;> simp_all [Bind.bind, Option.bind, Pure.pure]
-    obtain ⟨h1, h2⟩ := hb (by simpa [ConLeche.Level.isEquivList] using h)
-    simp only [List.map_cons, ConLeche.Level.isEquiv_sound h1 φ, lv_eq_of_isEquivList h2 φ]
+    simp only [ConLeche.Level.isEquivList, Bool.and_eq_true] at h
+    simp only [List.map_cons, ConLeche.Level.isEquiv_sound h.1 φ, lv_eq_of_isEquivList h.2 φ]
   | [], _ :: _, h, _ => by simp [ConLeche.Level.isEquivList] at h
   | _ :: _, [], h, _ => by simp [ConLeche.Level.isEquivList] at h
 

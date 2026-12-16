@@ -96,7 +96,7 @@ def checkBlockAgreeC (fe : FEnv) (nP : Nat) (cvTa0 : ConstantVal) (s0 : Level) :
     unless tq.1.length == tq0.1.length do
       throw (.invalid "parameters of all inductive datatypes must match")
     checkBlockDomsAtC mode fe 0 tq.1 (tq0.1.map Expr.fvarTypeD) nP
-    unless ← liftFueled "level comparison" (Level.isEquiv s s0) do
+    unless Level.isEquiv s s0 do
       throw (.invalid "mutually inductive types must live in the same universe")
     checkBlockAgreeC fe nP cvTa0 s0 rest
 
@@ -133,10 +133,10 @@ def checkStructFieldSortsC (fe : FEnv) (isProp large : Bool) (s : Level) (nP : N
     let ty ← inferI mode fe false checkFuel false (nP + j) fv.fvarTypeD
     let u ← ensureSortI mode fe false checkFuel (nP + j) ty
     if !isProp then
-      unless ← liftFueled "level comparison" (Level.leq u s) do
+      unless Level.leq u s do
         throw (.invalid "a constructor field lives in a larger universe than its inductive type")
     else if large then
-      unless Level.isEquiv u .zero == some true || idxArgs.contains fv do
+      unless Level.isEquiv u .zero || idxArgs.contains fv do
         throw (.invalid "direct sum: large eliminator with a non-propositional \
           field outside the indices")
     checkStructFieldSortsC fe isProp large s nP fvs idxArgs j
@@ -319,7 +319,7 @@ def targetMajorOfC (fe : FEnv) (p : BlockShape) (pfvs fvs : List Expr) (mty : Ex
           instantiation that is no auxiliary type of the block (official generates no such \
           auxiliary recursor: `elim_nested_inductive`, `is_nested`)")
       let (nIdx, sI) ← targetOutsideInstC mode fe I us ds
-      unless ← liftFueled "level comparison" (Level.isEquiv sI p.resSort) do
+      unless Level.isEquiv sI p.resSort do
         throw (.invalid "target rec: the recursor's major lives in another universe than \
           the block (Q1)")
       pure { ind := I, lvls := us, ds := ds, nPc := nPc, nIdx := nIdx, ctors := ctors,

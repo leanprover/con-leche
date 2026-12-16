@@ -248,7 +248,7 @@ inductive Red (env : Env) : Nat → Expr → Expr → Prop where
       (c3 = true →
         Level.isEquivList usj
           (recFireComparands rl cnP cv.levelParams us cvj.levelParams
-            e.getAppArgs rP).1 = some true) →
+            e.getAppArgs rP).1 = true) →
       (c3 = true →
         DefEqList env d (major.getAppArgs.take cnP)
           (recFireComparands rl cnP cv.levelParams us cvj.levelParams
@@ -293,7 +293,7 @@ inductive Red (env : Env) : Nat → Expr → Expr → Prop where
       fab.fvarLeaves.all (fun l => major.fvarLeaves.contains l) = true →
       Infer env .io d fab tf → DefEq env d tmaj tf →
       Infer env .io d major tp → Infer env .io d tp ttp →
-      Red env d ttp (.sort v) → Level.isEquiv v .zero = some true →
+      Red env d ttp (.sort v) → Level.isEquiv v .zero = true →
       Red env d major fab
   /-- **The structure-η rescue** (`majorToCtor`'s η branch,
   `Kernel/Core.lean`; official `to_cnstr_when_structure`): at an
@@ -362,7 +362,7 @@ inductive DefEq (env : Env) : Nat → Expr → Expr → Prop where
       Red env d a a' → DefEq env d a' b → DefEq env d a b
   /-- Two sorts (`Core.lean:1581`). -/
   | sort {d : Nat} {u v : Level} :
-      Level.isEquiv u v = some true → DefEq env d (.sort u) (.sort v)
+      Level.isEquiv u v = true → DefEq env d (.sort u) (.sort v)
   /-- Two free variables of the same index (`Kernel/Core.lean`).  The
   carried types are NOT compared, as the checker does not compare them:
   at a well-formed call `CtxOk` pins every opened variable's type, so
@@ -373,7 +373,7 @@ inductive DefEq (env : Env) : Nat → Expr → Expr → Prop where
   /-- Two constants of the same name at equivalent levels
   (`Kernel/Core.lean`). -/
   | const {d : Nat} {n : Name} {us us' : List Level} :
-      Level.isEquivList us us' = some true →
+      Level.isEquivList us us' = true →
       DefEq env d (.const n us) (.const n us')
   /-- The packed zero against `Nat.zero` (`Kernel/Core.lean`; no
   support guard is read there). -/
@@ -443,9 +443,9 @@ inductive DefEq (env : Env) : Nat → Expr → Expr → Prop where
   `eq_pt_of_IORel_prop`). -/
   | proofIrrel {d : Nat} {a ta tta b tb ttb : Expr} {u v : Level} :
       Infer env .io d a ta → Infer env .io d ta tta →
-      Red env d tta (.sort u) → Level.isEquiv u .zero = some true →
+      Red env d tta (.sort u) → Level.isEquiv u .zero = true →
       Infer env .io d b tb → Infer env .io d tb ttb →
-      Red env d ttb (.sort v) → Level.isEquiv v .zero = some true →
+      Red env d ttb (.sort v) → Level.isEquiv v .zero = true →
       DefEq env d a b
   /-- **Structure η** (`structEtaCert` → `structEtaCertWith`,
   `Kernel/Core.lean`): `a` is a fully applied constructor of an
@@ -469,7 +469,7 @@ inductive DefEq (env : Env) : Nat → Expr → Expr → Prop where
       wtb.getAppArgs.length = tbl.numParams →
       us'.length = cvT.levelParams.length →
       cvc.levelParams = cvT.levelParams →
-      Level.isEquivList us us' = some true →
+      Level.isEquivList us us' = true →
       DefEqList env d (a.getAppArgs.take tbl.numParams) wtb.getAppArgs →
       DefEqList env d (a.getAppArgs.drop tbl.numParams)
         (etaProjs T b tbl.numFields) →
@@ -567,7 +567,7 @@ inductive UnitFields (env : Env) : Nat → Expr → Nat → Prop where
   | nil {d : Nat} {tele : Expr} : UnitFields env d tele 0
   | prop {d n : Nat} {dom body tt : Expr} {u : Level} :
       Infer env .io d dom tt → Red env d tt (.sort u) →
-      Level.isEquiv u .zero = some true →
+      Level.isEquiv u .zero = true →
       UnitFields env (d + 1) (body.instantiate1 (.fvar d dom)) n →
       UnitFields env d (.forallE dom body) (n + 1)
   | unit {d n : Nat} {dom body : Expr} :

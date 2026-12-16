@@ -160,7 +160,7 @@ def checkBlockAgree (ops : CheckerOps m) (env : Env) (nP : Nat)
     unless tq.1.length == tq0.1.length do
       throw (.invalid "parameters of all inductive datatypes must match")
     checkBlockDomsAt ops env 0 tq.1 (tq0.1.map Expr.fvarTypeD) nP
-    unless ← liftFueled "level comparison" (Level.isEquiv s s0) do
+    unless Level.isEquiv s s0 do
       throw (.invalid "mutually inductive types must live in the same universe")
     checkBlockAgree ops env nP cvTa0 s0 rest
 
@@ -243,7 +243,7 @@ def checkAbsCtorSorts (ops : CheckerOps m) (env : Env) (ctx : NestCtx) :
         parameters")
     let xq ← unwrapOr (openPisAtFvars c.2 o.2 (ctx.hiAt 0))
       (.internal "direct rec: abstracted constructor fields")
-    checkStructFieldSortsI ops env (Level.isEquiv ctx.sort .zero == some true) false
+    checkStructFieldSortsI ops env (Level.isEquiv ctx.sort .zero) false
       ctx.sort (ctx.hiAt 0) xq.1 [] c.2
     checkAbsCtorSorts ops env ctx cs os
   | _, _ => pure ()

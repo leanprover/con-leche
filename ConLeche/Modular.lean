@@ -125,7 +125,7 @@ def RecordScoped (R : Env) (d : Declaration) : Prop :=
 (its type's type reduces to a sort of level zero). -/
 def TypeIsProp (mode : CheckMode) (E : Env) (ty : Expr) : Prop :=
   ∃ stype u, inferTypeCore mode false E 0 ty = .ok stype ∧
-    ensureSortCore mode false E 0 stype = .ok u ∧ Level.isEquiv u .zero = some true
+    ensureSortCore mode false E 0 stype = .ok u ∧ Level.isEquiv u .zero = true
 
 /-- **The names an expression reads**: its constants, a literal's support names and a
 projection's structure (the names `Expr.constsResolve` asks stored). -/

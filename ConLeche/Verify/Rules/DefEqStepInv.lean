@@ -41,7 +41,7 @@ inductive QuickExit (μ : CheckMode) (r : CoreFns) (d : Nat) : Expr → Expr →
   | refl {a : Expr} : QuickExit μ r d a a
   /-- Two sorts at equivalent levels. -/
   | sort {u v : Level} :
-      Level.isEquiv u v = some true →
+      Level.isEquiv u v = true →
       QuickExit μ r d (.sort u) (.sort v)
   /-- Two equal literals. -/
   | lit {l : Literal} : QuickExit μ r d (.lit l) (.lit l)
@@ -134,14 +134,8 @@ theorem quickDefEq_inv {d : Nat} {a b : Expr}
   rw [ite_eq_right hab] at h
   split at h
   · rename_i u v
-    simp only [Bind.bind, Except.bind] at h
-    cases hle : Level.isEquiv u v with
-    | none => rw [hle] at h; simp [liftFueled, throw, throwThe, MonadExceptOf.throw] at h
-    | some r =>
-      rw [hle] at h
-      simp only [liftFueled, pure, Except.pure, Except.ok.injEq, Option.some.injEq] at h
-      subst h
-      exact .sort hle
+    simp only [pure, Except.pure, Except.ok.injEq, Option.some.injEq] at h
+    exact .sort h
   · rename_i l₁ l₂
     simp only [pure, Except.pure, Except.ok.injEq, Option.some.injEq] at h
     obtain rfl : l₁ = l₂ := eq_of_beq h
@@ -180,7 +174,7 @@ inductive DefeqStuckExit (μ : CheckMode) (r : CoreFns) (env : Env) (d : Nat) :
       DefeqStuckExit μ r env d (.fvar i ty₁) (.fvar i ty₂)
   /-- The same constant at equivalent levels. -/
   | const {n : Name} {us us' : List Level} :
-      Level.isEquivList us us' = some true →
+      Level.isEquivList us us' = true →
       DefeqStuckExit μ r env d (.const n us) (.const n us')
   /-- The stuck spine congruence (the equal-length guard is
   `defEqList`'s own). -/
@@ -218,13 +212,8 @@ theorem defeqStuck_inv {d : Nat} {a b : Expr}
     · next hnn =>
       subst hnn
       cases hle : Level.isEquivList us us' with
-      | none => rw [hle] at h; exact nomatch h
-      | some r =>
-        rw [hle] at h
-        dsimp only [liftFueled] at h
-        cases r with
-        | false => exact hfall h
-        | true => exact .const hle
+      | false => rw [hle] at h; exact hfall h
+      | true => exact .const hle
     · exact hfall h
   · -- the stuck spine congruence
     rename_i f₁ a₁ f₂ a₂

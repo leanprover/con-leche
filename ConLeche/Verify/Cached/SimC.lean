@@ -19,7 +19,7 @@ are what a triple says about one run (`triple_iff_run`,
 `SimC.of_triple`), the form the knot (`SSimC`), the binder loops' tail
 compositions and the driver's run theorems consume, with the few
 run-level combinators they use (`SimC.pure`, `SimC.throw`, `SimC.wp`,
-`SimC.wr`, `SimC.liftFueled`, `CEff.pure`).
+`SimC.wr`, `CEff.pure`).
 
 * `CSOK mode eager env s` — the cached-state invariant: the lazy
   stored-constant caches hold `RelC`-related conversions of the
@@ -287,9 +287,8 @@ structure CSOK (mode : CheckMode) (eager : Bool) (env : Env) (s : CState) : Prop
   defeqC : ∀ a b r, s.defeqC[(a, b)]? = some r →
     ∀ d, (Expr.wscopedB d a) = true → (Expr.wscopedB d b) = true →
       isDefEqCore mode eager env d a b = .ok r
-  lsimp : ∀ u v, s.lsimpC[u]? = some v → v = Level.simplify u
   lnz : ∀ u b, s.lnzC[u]? = some b → b = Level.isNonZero u
-  eqv : ∀ l r b, s.eqvC[(l, r)]? = some b → Level.isEquiv l r = some b
+  eqv : ∀ l r b, s.eqvC[(l, r)]? = some b → Level.isEquiv l r = b
   instC : ∀ (k : Expr) (vs : List Expr) (d : Nat) (r : Expr),
     s.instC[(k, vs, d)]? = some r →
       r = (Expr.instantiateList k vs d)
@@ -300,17 +299,16 @@ structure CSOK (mode : CheckMode) (eager : Bool) (env : Env) (s : CState) : Prop
 /-- The environment-free residue: exactly the clauses `flushC`
 preserves — the level-operation memos. -/
 structure CSOKF (s : CState) : Prop where
-  lsimp : ∀ u v, s.lsimpC[u]? = some v → v = Level.simplify u
   lnz : ∀ u b, s.lnzC[u]? = some b → b = Level.isNonZero u
-  eqv : ∀ l r b, s.eqvC[(l, r)]? = some b → Level.isEquiv l r = some b
+  eqv : ∀ l r b, s.eqvC[(l, r)]? = some b → Level.isEquiv l r = b
 
 /-- Every invariant state carries the residue. -/
 theorem CSOK.residue {env : Env} {s : CState} (h : CSOK mode eager env s) :
-    CSOKF s := ⟨h.lsimp, h.lnz, h.eqv⟩
+    CSOKF s := ⟨h.lnz, h.eqv⟩
 
 /-- A declaration's fresh state, empty memos at a maximum `Nat` size, carries the residue. -/
 theorem CSOKF.fresh (maxNatSize : Nat) : CSOKF ({ maxNatSize := maxNatSize } : CState) := by
-  refine ⟨?_, ?_, ?_⟩ <;> (intros; simp_all)
+  refine ⟨?_, ?_⟩ <;> (intros; simp_all)
 
 /-! ## Flush
 
@@ -325,13 +323,13 @@ surviving components are the residue and the dropped caches' clauses
 are vacuous. -/
 theorem flushC_csok {env' : Env} {s : CState} (hs : CSOKF s) :
     CSOK mode eager env' s.flushed := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hs.lsimp, hs.lnz, hs.eqv,
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hs.lnz, hs.eqv,
     ?_, ModeMemosOK.empty⟩ <;> (intros; simp_all [CState.flushed])
 
 /-- Flushing preserves the residue (it touches none of its
 components). -/
 theorem CSOKF.flushed {s : CState} (hs : CSOKF s) : CSOKF s.flushed :=
-  ⟨hs.lsimp, hs.lnz, hs.eqv⟩
+  ⟨hs.lnz, hs.eqv⟩
 
 /-! ## The simulation and effect relations -/
 
@@ -370,7 +368,7 @@ theorem CSOK.enterEager {s : CState} (hs : CSOK mode eager env s) :
   | true => exact hs
   | false =>
     exact ⟨hs.constTy, hs.constVal, hs.ruleBody, hs.eager.whnfCoreC, hs.eager.whnfCoreCheapC,
-      hs.eager.whnfC, hs.eager.inferC, hs.eager.inferIOC, hs.eager.defeqC, hs.lsimp, hs.lnz,
+      hs.eager.whnfC, hs.eager.inferC, hs.eager.inferIOC, hs.eager.defeqC, hs.lnz,
       hs.eqv, hs.instC, ModeMemosOK.empty⟩
 
 /-- The left state: the caller's plain memos, the run's six fields as
@@ -383,7 +381,7 @@ theorem CSOK.leaveEager {s₀ s₂ : CState} (hs₀ : CSOK mode eager env s₀)
   | true => exact hs₂
   | false =>
     exact ⟨hs₂.constTy, hs₂.constVal, hs₂.ruleBody, hs₀.whnfCoreC, hs₀.whnfCoreCheapC,
-      hs₀.whnfC, hs₀.inferC, hs₀.inferIOC, hs₀.defeqC, hs₂.lsimp, hs₂.lnz, hs₂.eqv, hs₂.instC,
+      hs₀.whnfC, hs₀.inferC, hs₀.inferIOC, hs₀.defeqC, hs₂.lnz, hs₂.eqv, hs₂.instC,
       hs₂.modeMemos⟩
 
 /-- **A run on the eager tower's memos** simulates what the run
@@ -460,13 +458,6 @@ protected theorem wr {β α : Type} {P : β → α → Prop}
   intro v' s' hr
   obtain ⟨hs', v, hP, hp⟩ := h v' s' hr
   exact ⟨hs', v, hP, himp v hp⟩
-
-protected theorem liftFueled {α : Type} (what : String) (o : Option α)
-    (hs : CSOK mode eager env s₀) :
-    SimC mode eager env s₀ RelVC (liftFueled what o) (liftFueled what o) := by
-  cases o with
-  | some a => exact SimC.pure hs rfl
-  | none => exact SimC.throw
 
 end SimC
 

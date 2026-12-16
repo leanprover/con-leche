@@ -427,7 +427,7 @@ theorem FrameAt.keyInst (F : FrameAt m ctx prog us ds grp D) (hoff : OffBase env
     grp[i].2.looseBVarsBounded 0 = true ∧ Expr.WScoped (ctx.hiAt prog.length) grp[i].2 ∧
     (∀ l ∈ grp[i].2.fvarLeaves, ∃ x ∈ ds, l ∈ x.fvarLeaves) ∧
     grp[i].2.piBinders.1.length = D.nIdx c ∧ SortTele (D.nIdx c) grp[i].2 ∧
-    (∃ s, piBody (D.nIdx c) grp[i].2 = .sort s ∧ Level.isEquiv s ctx.sort = some true) ∧
+    (∃ s, piBody (D.nIdx c) grp[i].2 = .sort s ∧ Level.isEquiv s ctx.sort = true) ∧
     grp[i].2.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = false ∧
     ∀ (φ : Name → Nat) (σ : Nat → V), (∀ x ∈ ds, FvarsOk m.M φ σ x ∧ WellDenoted m.M φ σ ρ₀ x) →
       WellDenoted m.M φ σ ρ₀ grp[i].2 ∧

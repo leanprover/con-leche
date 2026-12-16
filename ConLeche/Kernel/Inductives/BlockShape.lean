@@ -258,7 +258,7 @@ def majorIdxAt (p : BlockShape) (r : Nat) : Nat :=
 #195 at k members: the sort is read off member 0's checked telescope,
 the other members' being `Level.isEquiv` to it). -/
 def withSort (p : BlockShape) (s : Level) : BlockShape :=
-  { p with resSort := s, isProp := Level.isEquiv s .zero == some true }
+  { p with resSort := s, isProp := Level.isEquiv s .zero }
 
 @[simp] theorem withSort_members (p : BlockShape) (s : Level) :
     (p.withSort s).members = p.members := rfl
@@ -271,7 +271,7 @@ def withSort (p : BlockShape) (s : Level) : BlockShape :=
 @[simp] theorem withSort_large (p : BlockShape) (s : Level) :
     (p.withSort s).large = p.large := rfl
 @[simp] theorem withSort_isProp (p : BlockShape) (s : Level) :
-    (p.withSort s).isProp = (Level.isEquiv s .zero == some true) := rfl
+    (p.withSort s).isProp = (Level.isEquiv s .zero) := rfl
 @[simp] theorem withSort_k (p : BlockShape) (s : Level) : (p.withSort s).k = p.k := rfl
 @[simp] theorem withSort_numCtors (p : BlockShape) (s : Level) :
     (p.withSort s).numCtors = p.numCtors := rfl
@@ -511,7 +511,7 @@ def readBlockShape (nPd : Nat) (block : List ConstantInfo) : Except CheckError B
           let s : Level := match cvT0.type.stripPis (nP + nIdxs.headD 0) with
             | some (_, .sort s) => s
             | _ => .zero
-          let isProp := Level.isEquiv s .zero == some true
+          let isProp := Level.isEquiv s .zero
           let ctors : List (ConstantVal × Nat) :=
             cs.map fun (c : ConstantVal × Nat × Nat) => (c.1, c.2.2)
           let groups := blockGroups names lps nP k ctors

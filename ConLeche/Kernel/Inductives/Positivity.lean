@@ -631,7 +631,7 @@ def nestInstType (ctx : NestCtx) (ops : CheckerOps m) (env : Env) (hi : Nat) (ke
   if ty.piBinders.1.any (fun b => b.nestOcc ctx.names ctx.nP hi) then
     throw (.invalid "nested positivity: a container's index telescope mentions the block \
       (official: unknown constant)")
-  unless ← liftFueled "level comparison" (Level.isEquiv s ctx.sort) do
+  unless Level.isEquiv s ctx.sort do
     throw (.invalid "nested positivity: mutually inductive types must live in the \
       same universe")
   pure (ty.piBinders.1.length, ty)

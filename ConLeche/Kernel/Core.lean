@@ -151,20 +151,6 @@ definitions below that mention `mode` take it as their first explicit
 argument (after the monad instances). -/
 variable (mode : CheckMode)
 
-/-- Lift a fuel-style partial result.  Its only client is the level
-comparison (`Level.leq`/`isEquiv`), whose `none` is its fuel running out
-(`Level.defaultFuel`) — OUR resource limit, so a DECLINE (exit 2), never
-a verdict (charter item 9).  Every check that REQUIRES a comparison between two
-levels neither of which is `zero` goes through here, so an exhausted
-comparison cannot read as "not equivalent".  (A comparison against
-`zero` cannot misread: `simplify` sends every always-zero level to
-`zero`, and `isEquiv` answers `true` on that fast path, so its `none`
-only ever stands for a true "no".) -/
-def liftFueled {m : Type → Type} [Monad m] [MonadExceptOf CheckError m] {α : Type}
-    (what : String) : Option α → m α
-  | some a => pure a
-  | none => throw (.notImplemented s!"resource limit: fuel exhausted: {what}")
-
 /-- Literal acceleration (the official kernel's `reduceNat`, run in the
 `whnf` loop *before* delta-unfolding): pack `Nat.succ` applied to a
 literal back into a literal, compute the certified binary `Nat`
@@ -285,11 +271,11 @@ def proofIrrel (r : CoreFns) (depth : Nat) (a b : Expr) :
   let ta ← r.inferIO depth a
   match ← r.whnf depth (← r.inferIO depth ta) with
   | .sort uT =>
-    let okA ← liftFueled "level comparison" (Level.isEquiv uT .zero)
+    let okA := Level.isEquiv uT .zero
     let tb ← r.inferIO depth b
     match ← r.whnf depth (← r.inferIO depth tb) with
     | .sort vT =>
-      let okB ← liftFueled "level comparison" (Level.isEquiv vT .zero)
+      let okB := Level.isEquiv vT .zero
       pure (okA && okB)
     | _ => pure false
   | _ => pure false
@@ -329,11 +315,11 @@ def propIrrel (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
   let ta ← r.inferIO depth a
   match ← r.whnf depth (← r.inferIO depth ta) with
   | .sort uT =>
-    let okA ← liftFueled "level comparison" (Level.isEquiv uT .zero)
+    let okA := Level.isEquiv uT .zero
     let tb ← r.inferIO depth b
     match ← r.whnf depth (← r.inferIO depth tb) with
     | .sort vT =>
-      let okB ← liftFueled "level comparison" (Level.isEquiv vT .zero)
+      let okB := Level.isEquiv vT .zero
       pure (okA && okB)
     | _ => pure false
   | _ => pure false
@@ -360,8 +346,7 @@ def structEtaCertWith (r : CoreFns) (env : Env) (depth : Nat)
                   wtb.getAppArgs.length = tbl.numParams ∧
                   us'.length = cvT.levelParams.length ∧
                   cvc.levelParams = cvT.levelParams then
-                if ← liftFueled "level comparison"
-                    (Level.isEquivList us us') then
+                if Level.isEquivList us us' then
                   -- no certificate on the type application: `wtb` is the
                   -- reduced type of `b`, a type, so its spine fits the
                   -- former's telescope (task #342 L11b)
@@ -441,7 +426,7 @@ def structEtaCert (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
 head-normalises to a sort equivalent to `Prop`. -/
 def isPropType (r : CoreFns) (depth : Nat) (T : Expr) : CheckM Bool := do
   match ← r.whnf depth (← r.inferIO depth T) with
-  | .sort u => liftFueled "level comparison" (Level.isEquiv u .zero)
+  | .sort u => pure (Level.isEquiv u .zero)
   | _ => pure false
 
 /-- **Is a recursor's major premise a proof?** (official's
@@ -881,7 +866,7 @@ def iotaRec (r : CoreFns) (env : Env) (depth : Nat) (e : Expr) :
                 -- `certAtI mode (do ...)` (`ConLeche/Cached/CoreC.lean`)
                 if ← (if mode.verifiedChecks then
                     (iotaCaseAt r.whnf env.find? isK induct cmp.1 >>= fun c3 => if c3 then do
-                      if ← liftFueled "level comparison" (Level.isEquivList usj cmp.1) then
+                      if Level.isEquivList usj cmp.1 then
                         if ← defEqList r env depth (margs.take cnP) cmp.2 then
                           if ← iotaCertsFull r env depth
                               (cvj.type.instantiateLevelParams cvj.levelParams usj)
@@ -1445,10 +1430,9 @@ def defeqSpine (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
     match b.getAppFn with
     | .const n' us' =>
       if n = n' ∧ a.getAppArgs.length = b.getAppArgs.length then
-        match Level.isEquivList us us' with
-        | some true =>
+        if Level.isEquivList us us' then
           defEqList r env depth a.getAppArgs.reverse b.getAppArgs.reverse
-        | _ => pure false
+        else pure false
       else pure false
     | _ => pure false
   | _ => pure false
@@ -1511,7 +1495,7 @@ def quickDefEq (r : CoreFns) (depth : Nat) (a b : Expr) : CheckM (Option Bool) :
   if a == b then pure (some true) else
   match a, b with
   | .sort u, .sort v => do
-    let ok ← liftFueled "level comparison" (Level.isEquiv u v)
+    let ok := Level.isEquiv u v
     pure (some ok)
   | .lit l₁, .lit l₂ => pure (some (l₁ == l₂))
   | .forallE ty₁ body₁, .forallE ty₂ body₂ => do
@@ -1752,7 +1736,7 @@ def defeqStuck (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
     else stuckIrrel mode r env depth (.fvar i ty₁) (.fvar j ty₂)
   | .const n us, .const n' us' =>
     if n = n' then do
-      if ← liftFueled "level comparison" (Level.isEquivList us us') then
+      if Level.isEquivList us us' then
         pure true
       else stuckIrrel mode r env depth (.const n us) (.const n' us')
     else stuckIrrel mode r env depth (.const n us) (.const n' us')

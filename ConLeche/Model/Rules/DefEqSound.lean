@@ -36,7 +36,7 @@ variable {V : Type w} [SetTheory V] {M : Name → List Nat → V} {φ : Name →
 theorem DefEq.refl_soundU {d : Nat} {a : Expr} : DefEqSemU M φ d a a :=
   fun _ _ _ _ _ _ _ => rfl
 
-theorem DefEq.sort_soundU {d : Nat} {u v : Level} (h : Level.isEquiv u v = some true) :
+theorem DefEq.sort_soundU {d : Nat} {u v : Level} (h : Level.isEquiv u v = true) :
     DefEqSemU M φ d (.sort u) (.sort v) := fun _ _ _ _ _ _ _ => by
   simp only [eval_sort, ConLeche.Level.isEquiv_sound h φ]
 
@@ -44,7 +44,7 @@ theorem DefEq.fvar_soundU {d i : Nat} {ty₁ ty₂ : Expr} :
     DefEqSemU M φ d (.fvar i ty₁) (.fvar i ty₂) := fun _ _ _ _ _ _ _ => rfl
 
 theorem DefEq.const_soundU {d : Nat} {n : Name} {us us' : List Level}
-    (h : Level.isEquivList us us' = some true) :
+    (h : Level.isEquivList us us' = true) :
     DefEqSemU M φ d (.const n us) (.const n us') := fun _ _ _ _ _ _ _ => by
   simp only [eval_const, lv_eq_of_isEquivList h φ]
 
@@ -54,14 +54,14 @@ theorem DefEq.natZero_soundU {d : Nat} :
 
 theorem DefEq.refl_sound {d : Nat} {a : Expr} : DefEqSem M φ d a a := DefEq.refl_soundU.cond
 
-theorem DefEq.sort_sound {d : Nat} {u v : Level} (h : Level.isEquiv u v = some true) :
+theorem DefEq.sort_sound {d : Nat} {u v : Level} (h : Level.isEquiv u v = true) :
     DefEqSem M φ d (.sort u) (.sort v) := (DefEq.sort_soundU h).cond
 
 theorem DefEq.fvar_sound {d i : Nat} {ty₁ ty₂ : Expr} :
     DefEqSem M φ d (.fvar i ty₁) (.fvar i ty₂) := DefEq.fvar_soundU.cond
 
 theorem DefEq.const_sound {d : Nat} {n : Name} {us us' : List Level}
-    (h : Level.isEquivList us us' = some true) :
+    (h : Level.isEquivList us us' = true) :
     DefEqSem M φ d (.const n us) (.const n us') := (DefEq.const_soundU h).cond
 
 theorem DefEq.natZero_sound {d : Nat} :
@@ -443,7 +443,7 @@ theorem DefEq.structEta_sound {env : Env} (m : EnvModel V env) {d : Nat}
     (htlen : wtb.getAppArgs.length = tbl.numParams)
     (hlv : us'.length = cvT.levelParams.length)
     (hlps : cvc.levelParams = cvT.levelParams)
-    (hus : Level.isEquivList us us' = some true)
+    (hus : Level.isEquivList us us' = true)
     (hparams : DefEqListSem m.M φ d (a.getAppArgs.take tbl.numParams) wtb.getAppArgs)
     (hfields : DefEqListSem m.M φ d (a.getAppArgs.drop tbl.numParams)
       (ConLeche.etaProjs T b tbl.numFields)) :

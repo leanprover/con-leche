@@ -645,9 +645,6 @@ private theorem defeqSpine_shift (_henv : EnvWF env)
   simp only [List.length_map]
   refine ite_congr' (fun _ => ?_) (fun _ => rfl)
   cases Level.isEquivList us us' with
-  | none => rfl
-  | some r =>
-    cases r with
     | true =>
       rw [← List.map_reverse, ← List.map_reverse]
       exact defEqList_shift _henv ih hpd
@@ -673,8 +670,6 @@ private theorem proofIrrel_shift (_henv : EnvWF env)
   cases w <;> try rfl
   case fvar => rw [shiftFrom_fvar]
   case sort u =>
-  refine bind_congr_eq rfl ?_
-  intro okA _
   refine bind_congr _ (ih.inferIO hpd hwb) ?_
   intro tb htb
   have hwtb : WScoped d tb := ih.wsIO htb hwb
@@ -721,8 +716,6 @@ private theorem structEtaCertWith_shift (henv : EnvWF env)
       | some tbl =>
       dsimp only
       refine ite_congr' (fun _ => ?_) (fun _ => rfl)
-      refine bind_congr_eq rfl ?_
-      intro okl _
       refine ite_congr' (fun _ => ?_) (fun _ => rfl)
       have h2 := defEqList_shift henv ih hpd (as := a.getAppArgs.take tbl.numParams)
         (bs := wtb.getAppArgs)
@@ -1085,8 +1078,6 @@ private theorem propIrrel_shift (_henv : EnvWF env)
   cases w <;> try rfl
   case fvar => rw [shiftFrom_fvar]
   case sort u =>
-  refine bind_congr_eq rfl ?_
-  intro okA _
   refine bind_congr _ (ih.inferIO hpd hwb) ?_
   intro tb htb
   have hwtb : WScoped d tb := ih.wsIO htb hwb
@@ -1439,8 +1430,6 @@ private theorem iotaRec_shift (henv : EnvWF env)
             refine bind_congr_eq rfl fun c3 _ => ?_
             by_cases h3 : c3 = true
             · rw [ite_eq_left h3, ite_eq_left h3]
-              refine bind_congr_eq rfl ?_
-              intro b₀ _
               refine ite_congr' (fun _ => ?_) (fun _ => rfl)
               refine bind_congr_eq h1 ?_
               intro b₁ _
@@ -2676,8 +2665,6 @@ private theorem defeqStuck_shift (henv : EnvWF env)
     exact ite_congr' (fun _ => rfl) (fun _ => hstuck)
   case const.const n us n' us' =>
     refine ite_congr' (fun _ => ?_) (fun _ => hstuck)
-    refine bind_congr_eq rfl ?_
-    intro bb _
     exact ite_congr' (fun _ => rfl) (fun _ => hstuck)
   case app.app f₁ a₁ f₂ a₂ =>
     -- spine-wise congruence (task #106): one head comparison and the
