@@ -129480,3 +129480,99 @@ challenge, shake (483/483 allowlisted), pub-imports, plain-reach (882), binary-l
 722/722, self-check (olean 99 550, json 6 027 declarations), olean compare 0 differences,
 axioms pinned (75 theorems), arena tutorial 90/92, e2e 713/713, the trusted and `--jobs`
 sweeps without divergence.
+
+## TASK #677 — complete level comparison (2026-12-16, agent/677-level-complete, base master 61dd3abd7)
+
+**Why.**  Zulip (lean4lean › Universes): `U = max (imax (u+1) u) 1` and `V = max U (u+1)` are
+equal at every assignment, but official v4.37.0 and con-leche (nanoda's `simplify`/`leqCore`)
+did not identify them; `leq (u+1) (max 1 (imax (u+1) u))` answered `false` too.  `leqCore` took
+fuel (10000; exhaustion declined) and `Verify/Level.lean` proved soundness only.  Official made
+its comparison complete in lean4#15198 (first in v4.38.0-rc1): Lean4Lean's port of Géran's
+canonical form, as a fallback after the old normaliser.
+
+**Design: the guarded normal form, not the canonical map.**  The maintainer's addendum allowed
+any complete algorithm with simpler data structures.  The comparison needs no canonicity, only
+*separation* (Géran's Theorem 39, Lean4Lean's `NormLevel.separation`): if `l ≤ r` at every
+assignment, every sublevel of `l` is dominated by ONE sublevel of `r`.  So the normal form is a
+plain list of pieces (`Level.Guarded`): `const g k` (`k` where every parameter of the guard `g`
+is nonzero, else `0`) and `var g x k` (`x + k` where `x` and the guard are nonzero).  No sorting,
+no keys, no merging, no subsumption, no `Name` order, no `TreeMap` (Lean4Lean's proof needs two
+axioms about it, lean4#12798).
+
+* `normAux l g k acc` prepends the pieces of `l + k` at guard `g` (accumulator, `List.cons`):
+  `zero` → `const g k` (nothing for `k = 0`); `succ` → `k+1`; `max` → both sides;
+  `param x` → `var g x k`, `const g k`; `imax _ zero` → `const g k`; `imax u (succ v)` →
+  `u`, `v` at `k+1`; `imax u (max v w)` → `imax u v`, `imax u w`;
+  `imax u (imax v w)` → `imax (max u v) w`; `imax u (param x)` → `var g x k`, `const g k`, and
+  `u` at guard `x :: g` (`addGuard`: unless already there).  Termination by `normWeight` (an
+  `imax`'s right side weighs double).  `norm l = normAux l [] 0 []`.
+* `Guarded.le` (domination): `const g k ≤ const h m` iff `k ≤ m ∧ h ⊆ g`;
+  `const g k ≤ var h y m` iff `k ≤ m+1 ∧ y ∈ g ∧ h ⊆ g`; `var ≤ const` never;
+  `var g x k ≤ var h y m` iff `x = y ∧ k ≤ m ∧ h ⊆ x :: g`.  `⊆` is `subsetNames`
+  (`a.all b.contains`).
+* `normLe a b = a.all fun t => b.any t.le`; `leq l r = l == r || normLe (norm l) (norm r)`;
+  `isEquiv l r = l == r || (normLe a b && normLe b a)` with `a := norm l`, `b := norm r`;
+  `isEquivList` pointwise (`false` on a length mismatch).  All `Bool`: no `Option`, no fuel.
+
+**The imax chain.**  The first version distributed `imax u (imax v w)` as upstream does, into
+`imax u w` and `imax v w`.  That copies the tail: a right-nested chain of `n` binders (every
+recursor type) costs `2^n`, and the Init export ran out of memory (killed after 3.16 T
+instructions).  `imax u (imax v w) = imax (max u v) w` at every assignment, so the chain is
+linear; only a `max` on the right of an `imax` copies its left side (crafted inputs may still
+blow up, as upstream's).
+
+**Proofs** (`Verify/Level.lean`, ~280 lines, no new axioms: `propext`, `Classical.choice`,
+`Quot.sound`, pinned in `tests/ConLecheTests/LevelTests.lean`):
+
+```
+theorem leq_iff {l r : Level} : leq l r = true ↔ ∀ φ, eval φ l ≤ eval φ r
+theorem isEquiv_iff {l r : Level} : isEquiv l r = true ↔ ∀ φ, eval φ l = eval φ r
+theorem isEquivList_iff : ∀ {us vs : List Level},
+    isEquivList us vs = true ↔ ∀ φ, EvalEqList φ us vs
+```
+
+`evalNorm_normAux` (exactness, one `fun_induction … <;> grind`), `Guarded.le_sound`,
+`normLe_sound`, `noZero_norm` (no `const _ 0` piece) and `Guarded.exists_le` (separation: for
+`const g k` the assignment `1` on `g`, `0` elsewhere; for `var g x k` additionally
+`x ↦ bound b + 2`, above every constant and offset of the other side).  `leq_sound`,
+`isEquiv_sound`, `isEquivList_sound`, `isEquiv_of_beq` stay as corollaries for the consumers.
+
+**Consumers.**  `liftFueled` is deleted (its only client), with `SimC.liftFueled`,
+`liftFueled_spec`, `liftFueledS_spec`, `liftFueled_some_bind`; the `unless ← liftFueled …`
+sites are `unless Level.isEquiv … do`, `let ok ← liftFueled … (Level.isEquiv …)` became
+`let ok := …`, `== some true` went.  Deleted with them: `combining`, `simplify`, `leqCore`,
+`rest`, `imaxRules`, `byCases`, `defaultFuel`, `isEquiv_eq_withoutPtr`, the `lsimpC` memo and
+its `CSOK.lsimp` clause, `simplifyMemo`/`LsimpOK`.  `isEquivLM` keeps the `eqvC` verdict memo
+(`Bool` now; a miss runs `Level.isEquiv`), proved by one `vcgen` over `isEquivLM_eq`.  The
+proofs were repaired against the new code (the rule statements' `= some true` became
+`= true`; inversions lost their `none` branch).  `tests/plain-reach-allow.txt`: the Level
+block lists `Guarded.le`, `addConst`, `addGuard`, `norm`, `normAux` (the spec is the best
+code: levels are small trees and the cached tier memoises the verdict) and drops the deleted
+functions.
+
+**No fast path.**  `simplify` is gone; the only fast path is `l == r` (official's).
+Measured (`instructions:u`, `--jobs=1`, verified, one run each; master 61dd3abd7 rebuilt vs
+this lane): a v4.38-nightly `Init` export (68 661 declarations) 294.80 G → 294.53 G
+(−0.09 %); the matching `Std` export (121 096 declarations) 467.93 G → 464.94 G (−0.64 %);
+`init-prelude` −0.86 %; the arena perf streams −0.45 % … +0.03 % (`app-lam`
++0.03 %, `grind-ring-5` −0.04 %, `let-ladder` −0.00 %).
+
+**Verdicts.**  New e2e fixtures (`scripts/mk_level_complete.py`, forged streams: official
+v4.37.0 rejects both — run with `addDecl` — so they cannot be exported):
+`level_complete_equiv` (`def s.{u} : Sort (V+1) := Sort U`) and `level_complete_leq`
+(`inductive A.{u} : Sort (max 1 (imax (u+1) u)) | mk : Sort u → A`), 0 here (master: 1).
+`level_fuel_const`, `_sort`, `_mutual`: 2 → 0 (no fuel to exhaust; official accepts them).
+OVERVIEW §3 describes the comparison; §14 now says it is complete and that v4.37.0's is not
+(v4.38.0 is, lean4#15198).  Whitepaper: the oracle paragraph cites `leq_iff`/`isEquiv_iff`;
+NOTES item 4 (completeness assumed, never proved) is out of date, a dated note says so.
+
+**For the con-ron / con-agua syncs.**  Port `Guarded`, `addConst`, `addGuard`, `normAux`
+(nine cases above, the `imax (max u v) w` rewrite included), `norm`, `subsetNames`,
+`Guarded.le`, `normLe`, `leq`, `isEquiv`, `isEquivList` literally; delete the
+simplify/leqCore cascade, the level fuel and its decline, and the `lsimpC`-style simplify memo;
+the `level_fuel_*` fixtures become accepts, the two `level_complete_*` fixtures are new accepts.
+
+**Gates.**  `lake build`, `lake test` warning-free; `tests/arena.sh` green on the lane (link
+gates re-run after their update): plain-reach (880), olean gate 722/722, self-check, olean
+compare 0 differences, axioms pinned (75), arena tutorial 90/92, e2e 715/715, the trusted and
+`--jobs` sweeps without divergence.
