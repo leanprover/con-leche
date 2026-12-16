@@ -1,6 +1,7 @@
 module
 
 import ConLeche.Model.Inductives.BlockLfpOk
+import ConLeche.Model.Inductives.BlockEvalKit
 import ConLeche.Model.Inductives.BlockRun
 import ConLeche.Model.Inductives.PosDerivAcc
 public import ConLeche.Model.Rules.OpenKit
@@ -372,11 +373,16 @@ theorem holeTy_eval (hag₁ : AgreeOn env m.M m₁.M)
   have hb := (stripPis_snd_eq_piBody _ hst).symm
   obtain ⟨-, h2⟩ := stripPis_add_isSome p.nP (blkMem p t).nIdx hs
   rw [eval_piTele _ _ h2]
-  show _ = piTele (evalTele m.M ψ σ₀ (blkMem p t).nIdx (pushList ps ρ₀)
-    (piBody p.nP (blkMem p t).cvT.type)) fun _ => (univ (p.resSort.eval ψ) : V)
-  rw [← evalTele_congr_M hag₁ _ _ (piBody_constsResolve _ (hres t ht))]
-  refine piTele_congr _ fun is _ => ?_
+  unfold LfpDatum.holeTy
+  have heq := evalTele_congr_M (φ := ψ) (σ := σ₀) hag₁ (blkMem p t).nIdx (pushList ps ρ₀)
+    (piBody_constsResolve p.nP (hres t ht))
+  refine piTele_congr_tele (by
+      change TeleEq _ (evalTele m.M ψ σ₀ (blkMem p t).nIdx (pushList ps ρ₀)
+        (piBody p.nP (blkMem p t).cvT.type))
+      rw [← heq]; exact TeleEq.refl _)
+    fun is _ => ?_
   rw [← piBody_add, hb, eval_sort, hsv]
+  rfl
 
 omit [SetTheory V] in
 /-- **The walk's context, syntactically**: the parameter variables (member 0's opened
@@ -875,20 +881,23 @@ theorem WDTy_piBody_of_fitC {M : Name → List Nat → V} {φ : Name → Nat} {�
 /-- **An abstraction over a telescope, applied along a spine to something other than the point,
 was applied to a fit** (each step a graph, never the point, so each argument lies in its
 domain). -/
-theorem fitsS_of_appList_lamTele : ∀ {n : Nat} (T : TeleS V n) (g : List V → V) (as : List V),
-    as.length = n → SpineOk (lamTele T g) as → appList (lamTele T g) as ≠ pt → FitsS T as
-  | _, .nil, _, as, hl, _, _ => by
+theorem fitsS_of_appList_lamTele : ∀ {n : Nat} (T : TeleS V n) (g : List V → V) (as : List V)
+    {hT : HasTele T} {hg : HasListFun n g},
+    as.length = n → SpineOk (lamTele T g hT hg) as → appList (lamTele T g hT hg) as ≠ pt → FitsS T as
+  | _, .nil, _, as, _, _, hl, _, _ => by
     obtain rfl := List.eq_nil_of_length_eq_zero hl
     trivial
-  | _, .cons A T, g, as, hl, hsp, hne => by
+  | _, .cons A T, g, as, hT, hg, hl, hsp, hne => by
     obtain ⟨a, as', rfl⟩ : ∃ a as', as = a :: as' := by
       cases as with
       | nil => simp at hl
       | cons a as' => exact ⟨a, as', rfl⟩
     obtain ⟨happ, hsp'⟩ := hsp
-    have hne' : appList (SetTheory.app (lamTele (.cons A T) g) a) as' ≠ pt := hne
-    have hlam : lamTele (.cons A T) g = lamV A fun a => lamTele (T a) fun as => g (a :: as) := rfl
-    by_cases hpt : lamTele (.cons A T) g = pt
+    have hne' : appList (SetTheory.app (lamTele (.cons A T) g hT hg) a) as' ≠ pt := hne
+    have hlam : lamTele (.cons A T) g hT hg =
+        lamV A (fun a => lamTele (T a) (fun as => g (a :: as)) (hT.step a) (hg.step a))
+          (hasGraph_lamTele hT hg) := lamTele_cons A T g
+    by_cases hpt : lamTele (.cons A T) g hT hg = pt
     · rw [hpt, app_pt, appList_pt] at hne'; exact absurd rfl hne'
     rw [hlam] at hpt happ hne' hsp'
     rw [lamV_eq_graph hpt] at happ

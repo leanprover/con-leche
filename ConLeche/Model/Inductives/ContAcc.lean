@@ -194,6 +194,7 @@ accessible along the relation and their outputs reading as the inputs. -/
     (names : List Name) (holes : List Expr) (cs : List (ConstantVal × Nat)) : Prop :=
   ContOk m φ w ctx → ctx.hiAt prog.length = hi →
   ∀ {P : (Nat → V) → Prop} {R : FrameRel V}, HoleRelA w ctx prog P R →
+  (∀ σ σ', R σ σ' → ∀ l, hi ≤ l → σ l = empty) →
   ∀ (Q : ConstantVal × Nat → Prop),
   (∀ (x : ConstantVal × Nat) (crest : Expr), Q x →
     ConLeche.nestCrest names us ds holes (x.1.type.instantiateLevelParams x.1.levelParams us)
@@ -239,7 +240,7 @@ variable {env : Env} {m : EnvModel V env} {φ : Name → Nat} {w : Nat} {ctx : N
 
 theorem ctorsNilS {prog : List NestHole} {hi : Nat} {us : List Level} {ds : List Expr}
     {names : List Name} {holes : List Expr} : CtorsJ m φ w ctx prog hi us ds names holes [] :=
-  by intro _ _ _ _ _ _ _ _ _ hx; exact nomatch hx
+  by intro _ _ _ _ _ _ _ _ _ _ hx; exact nomatch hx
 
 /-- **One frame constructor walked** (the old `ctorsCons` case of `posD_acc`). -/
 theorem ctorsConsS {prog : List NestHole} {hi : Nat} {us : List Level} {ds : List Expr}
@@ -259,13 +260,13 @@ theorem ctorsConsS {prog : List NestHole} {hi : Nat} {us : List Level} {ds : Lis
     (ihtele : TeleAccJ m.M φ w ctx (ContOk m φ w ctx) prog hi nF 0 crest ks nds cur)
     (ihrest : CtorsJ m φ w ctx prog hi us ds names holes cs) :
     CtorsJ m φ w ctx prog hi us ds names holes ((cv, nF) :: cs) := by
-  intro hok hhi P R hR Q hprem hQ x hx
+  intro hok hhi P R hR hemp Q hprem hQ x hx
   rcases List.mem_cons.mp hx with rfl | hx
   · obtain ⟨hfr, hP⟩ := hprem (cv, nF) crest (hQ _ List.mem_cons_self) hcrest ⟨ty, sv, hty, hsort⟩
-    have := ihtele (fun _ => hok) (by omega) hfr hP hR
+    have := ihtele (fun _ => hok) (by omega) hfr hP hR (fun σ σ' hr l hl => hemp σ σ' hr l (by omega))
     exact ⟨ConLeche.nodup_of_nameNodup hnd, crest, ks, nds, cur, _, hcrest, hfr, hP, htele, hu4,
       hres, hidx, this.1, this.2⟩
-  · exact ihrest hok hhi hR Q hprem (fun y hy => hQ y (List.mem_cons_of_mem _ hy)) x hx
+  · exact ihrest hok hhi hR hemp Q hprem (fun y hy => hQ y (List.mem_cons_of_mem _ hy)) x hx
 
 end Ctors
 
@@ -448,9 +449,9 @@ theorem HoleRelA.trunc {prog : List NestHole} {P : (Nat → V) → Prop} {R : Fr
     · rw [ite_eq_left hlt, ite_eq_left hlt]
       exact hR.agree σ' τ' hr l fun ⟨h1, _⟩ => hl ⟨h1, hlt⟩
     · rw [ite_eq_right hlt, ite_eq_right hlt]
-  symm := by
+  rrefl := by
     rintro _ _ ⟨σ', τ', hr, rfl, rfl⟩
-    exact ⟨τ', σ', hR.symm σ' τ' hr, rfl, rfl⟩
+    exact ⟨τ', τ', hR.rrefl σ' τ' hr, rfl, rfl⟩
   ptFree hw := by
     rintro _ _ ⟨σ', τ', hr, rfl, rfl⟩ i vs hq
     have hq' : HoleQ ctx prog i vs.length := by
@@ -463,6 +464,94 @@ theorem HoleRelA.trunc {prog : List NestHole} {P : (Nat → V) → Prop} {R : Fr
   lrefl := by
     rintro _ _ ⟨σ', τ', hr, rfl, -⟩
     exact ⟨σ', σ', hR.lrefl σ' τ' hr, rfl, rfl⟩
+  ptHit := by
+    rintro _ _ ⟨σ', τ', hr, rfl, rfl⟩ i vs hq hnp
+    have hq' : HoleQ ctx prog i vs.length := by
+      rcases hq with h | ⟨j, hk, hj, -⟩
+      · exact Or.inl h
+      · simp at hj
+    have hlt : i < ctx.hiAt 0 := (holeQS_lt hq).2
+    rw [truncS_lt hlt] at hnp ⊢
+    exact hR.ptHit σ' τ' hr i vs hq' hnp
+  defRel := by
+    let h0 := ctx.hiAt 0
+    let T : FrameRel V := fun σ τ => ∃ σ' τ', R σ' τ' ∧ σ = truncS h0 σ' ∧ τ = truncS h0 τ'
+    have hemp : ∀ σ τ, T σ τ → ∀ j, h0 ≤ j → σ j = empty := by
+      rintro _ _ ⟨σ', τ', -, rfl, rfl⟩ j hj
+      simp [truncS, show ¬ j < h0 by omega]
+    have hag : T.AgreesAbove h0 := by
+      rintro _ _ ⟨σ', τ', -, rfl, rfl⟩ j hj
+      simp [truncS, show ¬ j < h0 by omega]
+    refine ⟨h0, ⟨hag, fun tail => ?_⟩, hemp⟩
+    obtain ⟨dep₀, hR_def, hR_emp⟩ := hR.defRel
+    let M₀ := max dep₀ h0
+    obtain ⟨hR_defM, hR_empM⟩ := def_lift_emptyAbove (Nat.le_max_left dep₀ h0) hR_def hR_emp
+    let K := M₀ - h0
+    let emptyTail : Nat → V := fun _ => empty
+    by_cases htail : ∀ j, h0 ≤ j → tail j = empty
+    · let mkFrame : (Fin h0 → V) → (Fin K → V) → Nat → V := fun xs a =>
+        patch M₀ (fun i : Fin M₀ =>
+          if h : i.val < h0 then xs ⟨i.val, by omega⟩ else a ⟨i.val - h0, by omega⟩) emptyTail
+      let T1 : (Fin (K + (K + (h0 + h0))) → V) → (Fin M₀ → V) := fun w i =>
+        if h : i.val < h0 then (ftake (fdrop (fdrop w))) ⟨i.val, by omega⟩
+        else (ftake w) ⟨i.val - h0, by omega⟩
+      let T2 : (Fin (K + (K + (h0 + h0))) → V) → (Fin M₀ → V) := fun w i =>
+        if h : i.val < h0 then (fdrop (fdrop (fdrop w))) ⟨i.val, by omega⟩
+        else (ftake (fdrop w)) ⟨i.val - h0, by omega⟩
+      have hT1 : ∀ i : Fin M₀, DefFun (K + (K + (h0 + h0))) fun w => T1 w i := fun i => by
+        dsimp only [T1]; split <;> fo_def
+      have hT2 : ∀ i : Fin M₀, DefFun (K + (K + (h0 + h0))) fun w => T2 w i := fun i => by
+        dsimp only [T2]; split <;> fo_def
+      have hR_comp : DefRel (K + (K + (h0 + h0))) fun w =>
+          R (mkFrame (ftake (fdrop (fdrop w))) (ftake w))
+            (mkFrame (fdrop (fdrop (fdrop w))) (ftake (fdrop w))) :=
+        DefRelCtx.comp (α := (Fin M₀ → V) × (Fin M₀ → V)) (hR_defM.2 emptyTail)
+          (T := fun w => (T1 w, T2 w)) (fun idx => by fo_def [hT1, hT2])
+      have hEx : DefRelCtx fun p : (Fin h0 → V) × (Fin h0 → V) =>
+          ∃ (a' : Fin K → V) (a : Fin K → V),
+            R (mkFrame p.1 a) (mkFrame p.2 a') := by
+        unfold DefRelCtx; dsimp only [DefCtx.arity, DefCtx.decode]
+        exact DefRel.exists_fin_curry (DefRel.exists_fin_curry hR_comp)
+      refine hEx.congr fun p => ?_
+      have htrunc_eq : ∀ (xs : Fin h0 → V) (a : Fin K → V),
+          patch h0 xs tail = truncS h0 (mkFrame xs a) := by
+        intro xs a; funext l
+        by_cases hl : l < h0
+        · simp [patch, truncS, mkFrame, hl, show l < M₀ by omega]
+        · simp [patch, truncS, hl, htail l (Nat.le_of_not_lt hl)]
+      constructor
+      · rintro ⟨a', a, hr⟩
+        exact ⟨_, _, hr, htrunc_eq p.1 a, htrunc_eq p.2 a'⟩
+      · rintro ⟨σ', τ', hr, h1, h2⟩
+        change patch h0 p.1 tail = truncS h0 σ' at h1
+        change patch h0 p.2 tail = truncS h0 τ' at h2
+        refine ⟨fun i => τ' (h0 + i.val), fun i => σ' (h0 + i.val), ?_⟩
+        have hσ' : σ' = mkFrame p.1 (fun i => σ' (h0 + i.val)) := by
+          funext l
+          by_cases hl1 : l < h0
+          · have := congrFun h1 l
+            simp only [patch, hl1, ↓reduceDIte, truncS] at this
+            simp [mkFrame, patch, hl1, show l < M₀ by omega, this]
+          · by_cases hl2 : l < M₀
+            · simp [mkFrame, patch, hl1, hl2, show h0 + (l - h0) = l by omega]
+            · simp [mkFrame, patch, hl2, emptyTail, hR_empM σ' τ' hr l (Nat.le_of_not_lt hl2)]
+        have hτ' : τ' = mkFrame p.2 (fun i => τ' (h0 + i.val)) := by
+          funext l
+          by_cases hl1 : l < h0
+          · have := congrFun h2 l
+            simp only [patch, hl1, ↓reduceDIte, truncS] at this
+            simp [mkFrame, patch, hl1, show l < M₀ by omega, this]
+          · by_cases hl2 : l < M₀
+            · simp [mkFrame, patch, hl1, hl2, show h0 + (l - h0) = l by omega]
+            · have he := hR_empM σ' τ' hr l (Nat.le_of_not_lt hl2)
+              rw [hR_defM.1 σ' τ' hr l (Nat.le_of_not_lt hl2)] at he
+              simp [mkFrame, patch, hl2, emptyTail, he]
+        rw [← hσ', ← hτ']
+        exact hr
+    · refine (by fo_def : DefRelCtx fun _ : (Fin h0 → V) × (Fin h0 → V) => False).congr fun p =>
+        ⟨False.elim, fun hT => htail fun j hj => ?_⟩
+      have := hemp _ _ hT j hj
+      simpa [patch, Nat.not_lt_of_ge hj] using this
 
 /-- **A container instance whose frame is a cache hit** (the old `keyAcc_of_frameD` +
 `contHit_acc`): the frame's conclusion at the empty frame stack, along the walk's relation
@@ -524,9 +613,15 @@ theorem contHitS {prog : List NestHole} {dep : Nat} {wt : Expr} {n : Name} {us :
       rcases hq with h | ⟨j, hk, hj, -⟩
       · exact Or.inl h
       · simp at hj)
-    (fun σ o hQ => by
-      have hlt : o.1 < ctx.hiAt 0 := (holeQS_lt hQ).2
-      unfold HoldsF; rw [truncS_lt hlt])
+    (fun σ i n hQ => truncS_lt (holeQS_lt hQ).2)
+    (fun dep tail => ⟨ctx.hiAt 0, fun _ => empty,
+      ⟨fun l => by
+        by_cases hl : l < ctx.hiAt 0
+        · by_cases hl' : l < dep
+          · exact (DefFun.proj ⟨l, hl'⟩).congr fun xs => by simp [truncS, hl, patch, hl']
+          · exact (DefFun.const (tail l)).congr fun xs => by simp [truncS, hl, patch, hl']
+        · exact DefFun.empty.congr fun xs => by simp [truncS, hl]⟩,
+      fun xs l hl => by simp [truncS, show ¬ l < ctx.hiAt 0 by omega]⟩)
   refine accConclS_of_frameAccOut m hD hmm ((hok.1.block D hD).lpsNodup mm hmm) hul hlenP
     (by rw [List.length_drop]; omega) hR hP
     (fun x hx => constOnF_of_nestOcc hR.agree (hidx x hx))
@@ -595,8 +690,23 @@ theorem frameStepS_of (h : FrameReadS m φ w ctx) : FrameStepS m φ w ctx := by
   obtain ⟨hwD, hIs, hper⟩ := h hne hhd hhdC hnd hinst hblk hgrp hctors hkty hwalk ih hok D hD mm
     hmm hhead hul hlenP hkey hR₀ hgr
   have hC := (m.lfp_ok D hD).1
-  exact ⟨hwD, frameAccOutS_of hC (fun c hc => Nat.lt_of_lt_of_le hc.1 hC.kN)
-    (fun σ σ' hr => hr.2.1) (fun σ σ' ⟨hr, h1, h2⟩ => ⟨hR₀.symm σ σ' hr, h2, h1⟩)
+  have hkp_def : ∀ {m' : Nat} {σs : (Fin m' → V) → Nat → V},
+      DefFrame m' σs → DefList m' D.nP fun env => keyVals m.M φ ds (σs env) := by
+    intro m' σs hσs
+    refine ⟨fun env => by simp [keyVals, hlenP], fun i hi => ?_⟩
+    simp only [keyVals, List.getD_eq_getElem?_getD, List.getElem?_map]
+    have hi' : i < ds.length := by omega
+    rw [List.getElem?_eq_getElem hi']
+    exact (DefFun.eval_frame m.M φ ds[i] hσs DefFrame.ρ₀_const).congr fun env => rfl
+  have hRdef : ∃ dep, (fitRel D (keyLv D φ us) (keyVals m.M φ ds) R₀).Def dep := by
+    obtain ⟨dep, hdef, _⟩ := hR₀.defRel
+    exact ⟨dep, hdef.restrict fun tail =>
+      ConLeche.SetTheory.Tower.DefRel.fitsS_apply
+        (ConLeche.SetTheory.Tower.DefTeleS.lfpDatum_params D (keyLv D φ us))
+        (hkp_def (DefFrame.patch_apply (fun i => DefFun.proj i) tail))⟩
+  exact ⟨hwD, frameAccOutS_of hC (finQ_holeQ ctx prog) hRdef hkp_def
+    (fun c hc => Nat.lt_of_lt_of_le hc.1 hC.kN)
+    (fun σ σ' hr => hr.2.1) (fun σ σ' ⟨hr, _, h2⟩ => ⟨hR₀.rrefl σ σ' hr, h2, h2⟩)
     (fun σ σ' hr c hc => hIs σ σ' hr c hc) hper⟩
 
 end FrameStep
@@ -648,6 +758,7 @@ theorem memberCtorD_teleAccF_nested {env : Env} (m : EnvModel V env) {φ : Name 
     (hcov : (∃ k ∈ ks, k.flat = false) → ContOk m φ w ctx) (hfr : Frame (ctx.hiAt 0) crest)
     {P : (Nat → V) → Prop} {R : FrameRel V} (hP : FrameDom m.M φ P crest)
     (hR : HoleRelA w ctx [] P R)
+    (hemp : ∀ σ σ', R σ σ' → ∀ l, ctx.hiAt 0 ≤ l → σ l = empty)
     (hsm : ∀ mi, mi < nF → ∀ σ σ₀, underTeleF (fun l => evalF m.M φ (openDomE crest (ctx.hiAt 0) l))
       (ctx.hiAt 0) 0 mi R σ σ₀ → SmallAt w (evalF m.M φ (openDomE crest (ctx.hiAt 0) mi) σ)) :
     ∃ Af : Nat → (Nat → V) → V,
@@ -655,9 +766,10 @@ theorem memberCtorD_teleAccF_nested {env : Env} (m : EnvModel V env) {φ : Name 
         (ctx.hiAt 0) 0 nF R ∧
       (∀ (i : Nat) (nd : Expr), i < nF → nds[i]? = some nd →
         InvOnF (MentP ctx.nP (ctx.hiAt 0) nd) (Af i)) ∧
+      (∀ i dep, DefBound dep (Af i)) ∧
       ResultIdxConst m.M φ (underTeleF (fun l => evalF m.M φ (openDomE crest (ctx.hiAt 0) l))
         (ctx.hiAt 0) 0 nF R) (openRestE crest (ctx.hiAt 0) nF) :=
   memberCtorD_teleAccF (ContAccKit.nested m φ w ctx (frameStepS_of hread)) hred htele hhead hok
-    hcov hfr hP hR hsm
+    hcov hfr hP hR hemp hsm
 
 end ConLeche.Model

@@ -178,7 +178,7 @@ theorem ctorApp_pt_of_w0 {env : Env} (m : EnvModel V env) {D : LfpDatum V}
   simp only [ConstantInfo.toConstantVal] at hmemI
   have hev := hval (Level.assign D.lps (lv φ usj))
   simp only [evalS] at hev
-  rw [hlI, hev, hw] at hmemI
+  rw [hlI, hev] at hmemI
   -- split the arguments at the parameters
   obtain ⟨avs, havs⟩ : ∃ avs, avs = (args.map fun x =>
       x.instantiateLevelParams cv.levelParams usj).map (eval m.M φ σ₀ (pushList ys ρ₀)) :=
@@ -194,7 +194,7 @@ theorem ctorApp_pt_of_w0 {env : Env} (m : EnvModel V env) {D : LfpDatum V}
   have hm1 := appList_mem _ hmemI hfit1
   have hfit2 := fitsS_of_spineOk hm1 hsp.2 hne2 (by simp [hal])
   have hm2 := appList_mem _ hm1 hfit2
-  rw [univ_zero] at hm2
+  rw [hw, univ_zero] at hm2
   exact eq_pt_of_mem_univZero hm2 hin
 
 /-- **The constructor's levels are its class's** at a fired spine (the comparand levels' value,

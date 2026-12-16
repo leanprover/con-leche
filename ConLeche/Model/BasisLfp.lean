@@ -25,7 +25,8 @@ block are `lfp0S_stored`, `lfp0S_reads`, `lfp0S_ctorReads`, `lfp0S_caps`.
 
 namespace ConLeche.Model
 open ConLeche.Sem ConLeche.SetTheory ConLeche.SetModel SetTheory
-open ConLeche.SetTheory.Tower (TeleS FitsS TeleEq towerSet mkTower ptAt projS)
+open ConLeche.SetTheory.Tower (TeleS FitsS TeleEq towerSet mkTower ptAt projS
+  DefTeleS HasTele DefListFun DefListTeleS)
 open ConLeche (Name Level Env Expr ConstantVal ConstantInfo IndCaps σ₀ ρ₀)
 
 universe w
@@ -39,7 +40,11 @@ only fibre (at the point) is `F` of the family's own fibre; constructor `j` has 
 over the one hole (`flds j S`). -/
 @[expose] noncomputable def lfp0 (nm : Name) (w : (Name → Nat) → Nat) (F : V → V)
     (inj : Nat → List V → V) (n : Nat) (cn : Nat → Name) (nf : Nat → Nat)
-    (flds : (j : Nat) → V → TeleS V (nf j)) : LfpDatum V where
+    (flds : (j : Nat) → V → TeleS V (nf j))
+    (hF_def : DefFun 1 (fun v => F (v 0)) := by fo_def)
+    (hinj_def : ∀ j, DefListFun 0 (nf j) (fun _ fs => inj j fs) := by intro j; fo_def)
+    (hflds_def : ∀ j, DefTeleS 1 (nf j) (fun v => flds j (v 0)) := by intro j; fo_def) :
+    LfpDatum V where
   names := [nm]
   lps := []
   k := 1
@@ -51,39 +56,85 @@ over the one hole (`flds j S`). -/
   nIdx := fun _ => 0
   ids := fun _ _ _ => .nil
   u := fun _ _ => 0
-  Φ := fun _ _ X _ => famOf (fun _ => F (app (X 0) pt)) unitSet
+  Φ := fun _ _ X _ => famOf (fun _ => F (app (X 0) pt)) unitSet (hasGraph_const _ _)
   inj := fun _ _ j fs => inj j fs
   nctors := fun _ => n
   ctorName := fun _ j => cn j
   nF := fun _ j => nf j
   fields := fun _ _ j _ hs => flds j (hs.getD 0 empty)
   resIdx := fun _ _ _ _ _ _ => []
+  params_def := fun _ => DefTeleS.nil
+  pars_def := fun _ _ => DefTeleS.nil
+  ids_def_at := fun _ _ _ => DefTeleS.nil
+  ids_def := fun _ _ => DefTeleS.nil
+  Φ_def_at := fun _ _ =>
+    ⟨fun X Y hXY m hm => by
+      obtain rfl : m = 0 := Nat.lt_one_iff.mp hm
+      exact famOf_congr fun _ _ => by rw [hXY 0 Nat.one_pos],
+     fun m hm => by
+      obtain rfl : m = 0 := Nat.lt_one_iff.mp hm
+      exact DefFun.famOf_apply_curry
+        (G := fun _ xs => F (app (padTuple xs 0) pt))
+        (h := fun _ => hasGraph_const _ _)
+        (DefFun.comp_tuple (k := 1 + 1) hF_def fun _ =>
+          DefFun.app_apply
+            (DefFun.padTuple_lt_apply (k := 1 + 1) (N := 1) Nat.one_pos
+              (DefFun.proj ⟨1, by decide⟩))
+            DefFun.pt)
+        (DefFun.const _)⟩
+  Φ_def := fun _ c hc => by
+    obtain rfl : c = 0 := Nat.lt_one_iff.mp hc
+    exact DefFun.famOf_apply_curry
+      (G := fun _ v => F (app (padTuple (ftake v) 0) pt))
+      (h := fun _ => hasGraph_const _ _)
+      (DefFun.comp_tuple (k := (1 + 0) + 1) hF_def fun _ =>
+        DefFun.app_apply
+          (DefFun.padTuple_lt_apply (k := (1 + 0) + 1) (N := 1) Nat.one_pos
+            ((DefFun.ftake_proj (k := 1) (p := 0) ⟨0, Nat.one_pos⟩).comp
+              (fun j => DefFun.proj j.succ)))
+          DefFun.pt)
+      (DefFun.const _)
+  fields_def_at := fun _ _ j _ =>
+    (hflds_def j).congr fun v => by simp
+  fields_def := fun _ _ j =>
+    (hflds_def j).congr fun v => by
+      simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn]
+      rfl
+  resIdx_len := fun _ _ _ _ _ _ => rfl
+  resIdx_def_at := fun _ _ _ _ _ => DefFun.empty
+  resIdx_def := fun _ _ _ _ => DefFun.empty
+  inj_def := fun _ _ j => hinj_def j
 
 section Lfp0
 
 variable {nm : Name} {w : (Name → Nat) → Nat} {F : V → V} {fits : V → Nat → List V → Prop}
   {inj : Nat → List V → V} {n : Nat} {cn : Nat → Name} {nf : Nat → Nat}
   {flds : (j : Nat) → V → TeleS V (nf j)}
+  {hF_def : DefFun 1 (fun v => F (v 0))}
+  {hinj_def : ∀ j, DefListFun 0 (nf j) (fun _ fs => inj j fs)}
+  {hflds_def : ∀ j, DefTeleS 1 (nf j) (fun v => flds j (v 0))}
 
 theorem lfp0S_idx (ψ : Name → Nat) (ps : List V) (c : Nat) :
-    (lfp0 nm w F inj n cn nf flds).idx ψ ps c = (unitSet : V) := by
+    (lfp0 nm w F inj n cn nf flds hF_def hinj_def hflds_def).idx ψ ps c = (unitSet : V) := by
   show towerSet 0 (TeleS.nil : TeleS V 0) = _
   rw [ConLeche.SetTheory.Tower.towerSet_nil, unitSetAt_zero]
 
 theorem app_lfp0S_Φ (ψ : Name → Nat) (ps : List V) (X : Nat → V) (c : Nat) :
-    app ((lfp0 nm w F inj n cn nf flds).Φ ψ ps X c) pt = F (app (X 0) pt) :=
+    app ((lfp0 nm w F inj n cn nf flds hF_def hinj_def hflds_def).Φ ψ ps X c) pt =
+      F (app (X 0) pt) :=
   app_famOf pt_mem_unitSet
 
 /-- The one hole is the family's only fibre. -/
 theorem lfp0S_holes (ψ : Name → Nat) (ps : List V) (X : Nat → V) :
-    ((lfp0 nm w F inj n cn nf flds).holes ψ ps X).getD 0 empty = app (X 0) pt := rfl
+    ((lfp0 nm w F inj n cn nf flds hF_def hinj_def hflds_def).holes ψ ps X).getD 0 empty =
+      app (X 0) pt := rfl
 
 /-- **The carrier's only fibre is `C`**, the least `F`-closed set of the strict universe. -/
 theorem lfp0S_carrier {ψ : Name → Nat} {ps : List V} {C : V}
     (hCu : C ∈ˢ (strictU (w ψ) : V)) (hC : F C ⊆ˢ C)
     (hleast : ∀ S, S ∈ˢ (strictU (w ψ) : V) → F S ⊆ˢ S → C ⊆ˢ S) :
-    app ((lfp0 nm w F inj n cn nf flds).carrier ψ ps 0) pt = C := by
-  let D := lfp0 nm w F inj n cn nf flds
+    app ((lfp0 nm w F inj n cn nf flds hF_def hinj_def hflds_def).carrier ψ ps 0) pt = C := by
+  let D := lfp0 nm w F inj n cn nf flds hF_def hinj_def hflds_def
   have hI : D.idx ψ ps = fun _ => (unitSet : V) := funext (lfp0S_idx ψ ps)
   have hclC : IsClosedTuple (D.w ψ) D.N (D.idx ψ ps) (D.Φ ψ ps)
       (fun _ => famOf (fun _ => C) unitSet) := by
@@ -94,10 +145,12 @@ theorem lfp0S_carrier {ψ : Name → Nat} {ps : List V} {C : V}
     rw [app_famOf pt_mem_unitSet]
     exact hC x hx
   refine Subset.antisymm ?_ ?_
-  · have h := lfpTuple_le hclC 0 Nat.one_pos pt (by rw [hI]; exact pt_mem_unitSet)
+  · have h := lfpTuple_le (hΦ := D.Φ_def_at ψ ps) hclC 0 Nat.one_pos pt
+      (by rw [hI]; exact pt_mem_unitSet)
     rwa [app_famOf pt_mem_unitSet] at h
   · have hpt : pt ∈ˢ D.idx ψ ps 0 := by rw [hI]; exact pt_mem_unitSet
-    refine subset_app_lfpTuple ⟨_, hclC⟩ Nat.one_pos hpt hCu fun X hX => ?_
+    refine subset_app_lfpTuple (hΦ := D.Φ_def_at ψ ps) ⟨_, hclC⟩ Nat.one_pos hpt hCu
+      fun X hX => ?_
     refine hleast _ (famSpace_app (hX.1 0 Nat.one_pos) hpt) fun x hx => ?_
     refine hX.2 0 Nat.one_pos pt hpt x ?_
     show x ∈ˢ app (D.Φ ψ ps X 0) pt
@@ -107,7 +160,7 @@ theorem lfp0S_carrier {ψ : Name → Nat} {ps : List V} {C : V}
 /-- `lfp0`'s hole fit, unfolded. -/
 theorem lfp0S_hfits {ψ : Name → Nat} {ps : List V} {X : Nat → V} {t : V} {c j : Nat}
     {fs : List V} :
-    (lfp0 nm w F inj n cn nf flds).HFits ψ ps X t c j fs ↔
+    (lfp0 nm w F inj n cn nf flds hF_def hinj_def hflds_def).HFits ψ ps X t c j fs ↔
       j < n ∧ FitsS (flds j (app (X 0) pt)) fs :=
   ⟨fun ⟨h1, h2, _, _⟩ => ⟨h1, h2⟩,
     fun ⟨h1, h2⟩ => ⟨h1, h2, rfl, fun l hl => absurd hl (Nat.not_lt_zero l)⟩⟩
@@ -129,13 +182,14 @@ theorem lfp0S_clause {M : Name → List Nat → V} {C : (Name → Nat) → V}
     (hfok : ∀ (ψ : Name → Nat) (S : V), w ψ ≠ 0 → S ∈ˢ (univ (w ψ) : V) →
       ∀ j, j < n → TeleIn (w ψ) (flds j S))
     (hFacc : ∀ ψ, ∃ A, (w ψ ≠ 0 → A ∈ˢ (tg (w ψ) : V)) ∧ ∀ S j fs, fits S j fs →
-      ∃ (B : V) (g : V → V), B ⊆ˢ A ∧ (∀ b, b ∈ˢ B → g b ∈ˢ S) ∧
-        ∀ S', (∀ b, b ∈ˢ B → g b ∈ˢ S') → fits S' j fs) :
-    LfpClause M (lfp0 nm w F inj n cn nf flds) where
+      ∃ (B g : V), B ⊆ˢ A ∧ g ∈ˢ piSet B (fun _ => S) ∧
+        ∀ S', (∀ b, b ∈ˢ B → app g b ∈ˢ S') → fits S' j fs) :
+    LfpClause M (lfp0 nm w F inj n cn nf flds hF_def hinj_def hflds_def) where
   kN := Nat.le_refl 1
   idxOk := fun _ _ _ _ _ => trivial
   maps := fun ψ ps _ => by
-    have hI : (lfp0 nm w F inj n cn nf flds).idx ψ ps = fun _ => (unitSet : V) :=
+    have hI : (lfp0 nm w F inj n cn nf flds hF_def hinj_def hflds_def).idx ψ ps =
+        fun _ => (unitSet : V) :=
       funext (lfp0S_idx ψ ps)
     rw [hI]
     intro X hX m _
@@ -143,14 +197,20 @@ theorem lfp0S_clause {M : Name → List Nat → V} {C : (Name → Nat) → V}
       hmaps ψ _ (famSpace_app (hX 0 Nat.one_pos) pt_mem_unitSet)
   fitAcc := fun ψ ps _ => by
     obtain ⟨A, hA, hF⟩ := hFacc ψ
-    have hpt : (pt : V) ∈ˢ (lfp0 nm w F inj n cn nf flds).idx ψ ps 0 := by
+    have hpt : (pt : V) ∈ˢ
+        (lfp0 nm w F inj n cn nf flds hF_def hinj_def hflds_def).idx ψ ps 0 := by
       rw [lfp0S_idx]; exact pt_mem_unitSet
     refine ⟨A, hA, fun X _ c _ t j fs hf => ?_⟩
     obtain ⟨hj, hsp⟩ := lfp0S_hfits.mp hf
     obtain ⟨B, g, hB, hg, hs⟩ := hF _ j fs ((hholes (app (X 0) pt) j fs).mpr ⟨hj, hsp⟩)
-    refine ⟨B, fun b => (0, pt, g b), hB, fun b hb => ⟨Nat.one_pos, hpt, hg b hb⟩,
+    let g' : V := graph (fun b => occEnc 0 pt (app g b)) B
+    refine ⟨B, g', hB, graph_mem_piSet fun b hb =>
+        occEnc_mem_occSpace.mpr ⟨Nat.one_pos, hpt, app_mem_of_mem_piSet hg hb⟩,
       fun X' _ h' => lfp0S_hfits.mpr ?_⟩
-    exact (hholes (app (X' 0) pt) j fs).mp (hs _ fun b hb => (h' b hb).2.2)
+    refine (hholes (app (X' 0) pt) j fs).mp (hs _ fun b hb => ?_)
+    have hmem := h' b hb
+    rw [show app g' b = occEnc 0 pt (app g b) from app_graph hb] at hmem
+    exact (occEnc_mem_occSpace.mp hmem).2.2
   fibre := fun ψ ps _ X _ c _ t ht x => by
     rw [lfp0S_idx] at ht
     obtain rfl := mem_unitSet_iff.mp ht
@@ -161,7 +221,8 @@ theorem lfp0S_clause {M : Name → List Nat → V} {C : (Name → Nat) → V}
     obtain rfl : mm = 0 := Nat.lt_one_iff.mp hmm
     obtain rfl : ps = [] := List.eq_nil_of_length_eq_zero hp.length_eq
     obtain rfl : is = [] := List.eq_nil_of_length_eq_zero hi.length_eq
-    show M nm [] = app ((lfp0 nm w F inj n cn nf flds).carrier ψ [] 0) pt
+    show M nm [] =
+      app ((lfp0 nm w F inj n cn nf flds hF_def hinj_def hflds_def).carrier ψ [] 0) pt
     rw [hleaf ψ, lfp0S_carrier (hCu ψ) (hC ψ) (hleast ψ)]
   mkZero := fun ψ hw _ j fs => hzero ψ hw j fs
   mkInj := fun ψ hw _ _ j fs j' fs' hj hj' hl hl' h => hinjI ψ hw j fs j' fs' hj hj' hl hl' h
@@ -185,7 +246,7 @@ constructors. -/
 theorem lfp0S_stored {env : Env}
     (hT : ∃ cv caps, env.find? nm = some (.indInfo cv caps))
     (hC : ∀ j, j < n → ∃ cv nP nF iT, env.find? (cn j) = some (.ctorInfo cv nP nF iT)) :
-    LfpStored env (lfp0 nm w F inj n cn nf flds) := by
+    LfpStored env (lfp0 nm w F inj n cn nf flds hF_def hinj_def hflds_def) := by
   refine ⟨fun mm hmm => ?_, fun _ _ j hj => hC j hj⟩
   obtain rfl : mm = 0 := Nat.lt_one_iff.mp hmm
   exact hT
@@ -195,7 +256,7 @@ theorem lfp0S_reads {env : Env} {M : Name → List Nat → V} {cv : ConstantVal}
     {s : Level} (hf : env.find? nm = some (.indInfo cv caps)) (hlps : cv.levelParams = [])
     (hlen : caps.nparams + caps.nIdx = 0) (hty : cv.type = .sort s)
     (hw : ∀ ψ : Name → Nat, s.eval ψ = w ψ) (hwc : ∀ ψ₁ ψ₂ : Name → Nat, w ψ₁ = w ψ₂) :
-    LfpReads env M (lfp0 nm w F inj n cn nf flds) := fun mm hmm => by
+    LfpReads env M (lfp0 nm w F inj n cn nf flds hF_def hinj_def hflds_def) := fun mm hmm => by
   obtain rfl : mm = 0 := Nat.lt_one_iff.mp hmm
   refine ⟨cv, caps, hf, hlps, hlen.symm, fun _ => ⟨?_, s, ?_⟩, fun ψ => ?_, fun ψ₁ ψ₂ _ => ?_⟩
   · rw [hlen, hty]; rfl
@@ -214,7 +275,7 @@ theorem lfp0S_caps {env : Env} {cv : ConstantVal} {caps : IndCaps}
         cv'.type.stripPis (nPc + nF)
           = some (bs, Expr.mkAppN (.const nm (cv'.levelParams.map .param))
               (ConLeche.structPsAt nF nPc ++ es))) :
-    LfpCaps env (lfp0 (V := V) nm w F inj n cn nf flds) := by
+    LfpCaps env (lfp0 (V := V) nm w F inj n cn nf flds hF_def hinj_def hflds_def) := by
   refine ⟨fun mm hmm => ?_, fun c hc j hj => ?_⟩
   · obtain rfl : mm = 0 := Nat.lt_one_iff.mp hmm
     exact ⟨cv, caps, hf, hz, hlen.symm⟩
@@ -234,7 +295,7 @@ theorem lfp0S_ctorReads {env : Env} {M : Name → List Nat → V}
           TeleEq (evalTele M ψ (crestVal [] hs) (nf j) ρ₀ A) (flds j (hs.getD 0 empty)) ∧
           ∀ fs : List V, FitsS (flds j (hs.getD 0 empty)) fs →
             eval M ψ (crestVal [] hs) (pushList fs ρ₀) (piBody (nf j) A) = hs.getD 0 empty) :
-    LfpCtorReads env M (lfp0 (V := V) nm w F inj n cn nf flds) := by
+    LfpCtorReads env M (lfp0 (V := V) nm w F inj n cn nf flds hF_def hinj_def hflds_def) := by
   refine ⟨rfl, fun c hc j hj => ?_⟩
   obtain rfl : c = 0 := Nat.lt_one_iff.mp hc
   obtain ⟨cv, iT, hf, hcf, hl, A, hA, hocc, hstrip, ⟨ty, hbody⟩, hrd⟩ := h j hj
@@ -252,7 +313,7 @@ type's conclusion has no argument. -/
 theorem lfp0S_ctorRes {env : Env} {M : Name → List Nat → V}
     (h : ∀ j, j < n → ∀ cv iT, env.find? (cn j) = some (.ctorInfo cv 0 (nf j) iT) →
       (piBody (nf j) cv.type).getAppArgs = []) :
-    LfpCtorRes env M (lfp0 (V := V) nm w F inj n cn nf flds) := by
+    LfpCtorRes env M (lfp0 (V := V) nm w F inj n cn nf flds hF_def hinj_def hflds_def) := by
   refine ⟨fun c _ j _ cv iT _ ψ ps hp => ?_, fun c hc j hj cv iT hf ψ ps fs _ _ => ?_⟩
   · obtain rfl : ps = [] := List.eq_nil_of_length_eq_zero hp.length_eq
     trivial
@@ -268,7 +329,7 @@ end Lfp0
 /-- The zero-constructor datum at sort level `w`. -/
 @[expose] noncomputable def emptyLfp (nm : Name) (w : Nat) : LfpDatum V :=
   lfp0 nm (fun _ => w) (fun _ => empty) (fun _ _ => unitAt w) 0 (fun _ => nm) (fun _ => 0)
-    (fun _ _ => .nil)
+    (fun _ _ => .nil) (DefFun.empty) (fun _ => DefListFun.constV _) (fun _ => DefTeleS.nil)
 
 /-- **The clause of a zero-constructor type** whose leaf is the empty set — `Empty` at
 `w = 1`, `False` at `w = 0`. -/
@@ -293,7 +354,12 @@ theorem emptyLfpS_clause {M : Name → List Nat → V} {nm : Name} (w : Nat)
 
 /-- The zero/successor fibre: `{∅} ∪ {vsucc m ∣ m ∈ S}`. -/
 @[expose] noncomputable def natFS (S : V) : V :=
-  sUnion (upair (upair empty empty) (image vsucc S))
+  sUnion (upair (upair empty empty)
+    (image vsucc S (hasImage_of_defFun1 (DefFun.vsucc_apply (DefFun.proj 0)) S)))
+
+@[fo_def] theorem defFun_natFS {k : Nat} {S : (Fin k → V) → V} (hS : DefFun k S) :
+    DefFun k fun env => natFS (S env) := by
+  unfold natFS; fo_def [DefFun.vsucc_apply]
 
 /-- `Nat`'s constructors' field counts. -/
 @[expose] def natNF : Nat → Nat
@@ -305,6 +371,11 @@ theorem emptyLfpS_clause {M : Name → List Nat → V} {nm : Name} (w : Nat)
   | 0, _ => .nil
   | _ + 1, S => .cons S fun _ => .nil
 
+theorem defTeleS_natFlds (j : Nat) : DefTeleS (V := V) 1 (natNF j) fun v => natFlds j (v 0) := by
+  cases j with
+  | zero => trivial
+  | succ _ => exact ⟨DefFun.proj 0, trivial⟩
+
 /-- `Nat`'s constructors' fit at the hole `S`. -/
 @[expose] def natFits (S : V) (j : Nat) (fs : List V) : Prop :=
   (j = 0 ∧ fs = []) ∨ (j = 1 ∧ ∃ m, fs = [m] ∧ m ∈ˢ S)
@@ -313,9 +384,18 @@ theorem emptyLfpS_clause {M : Name → List Nat → V} {nm : Name} (w : Nat)
 @[expose] noncomputable def natInj (j : Nat) (fs : List V) : V :=
   if j = 0 then empty else vsucc (fs.headD empty)
 
+theorem defListFun_natInj (j : Nat) :
+    DefListFun (V := V) 0 (natNF j) fun _ fs => natInj j fs := by
+  cases j with
+  | zero => exact DefFun.empty
+  | succ _ =>
+    show DefFun 1 fun v => natInj (_ + 1) [v 0]
+    exact (DefFun.vsucc_apply (DefFun.proj 0)).congr fun _ => rfl
+
 /-- The pinned `Nat`'s datum (sort level `1`), its constructors `zn` and `sn`. -/
 @[expose] noncomputable def natLfp (nm zn sn : Name) : LfpDatum V :=
   lfp0 nm (fun _ => 1) natFS natInj 2 (fun j => if j = 0 then zn else sn) natNF natFlds
+    (defFun_natFS (DefFun.proj 0)) defListFun_natInj defTeleS_natFlds
 
 theorem mem_natF {S x : V} : x ∈ˢ natFS S ↔ x = empty ∨ ∃ m, m ∈ˢ S ∧ x = vsucc m := by
   unfold natFS
@@ -347,15 +427,15 @@ theorem natLfpS_clause {M : Name → List Nat → V} {nm zn sn : Name}
   lfp0S_clause (C := fun _ => omega) (fits := natFits)
     (fun _ S hS => by
       have hS' := mem_tg_of_mem_strictU hS
-      have hU : IsTGUniverse (Mem (V := V)) (tg 1) := tg_isTGUniverse (by decide)
+      have hU : IsGrothendieck (Mem (V := V)) (tg 1) := tg_isGrothendieck (by decide)
       have h0 : (empty : V) ∈ˢ tg 1 := hU.empty_mem hS'
-      refine (mem_strictU_pos (by decide)).mpr ⟨hU.sUnion_mem (hU.upair_mem hS'
-        (hU.upair_mem hS' h0 h0) (hU.image_mem hS' ?_)), fun he => ?_, fun hp => ?_⟩
-      · intro m hm
-        have hmU : m ∈ˢ (tg 1 : V) := hU.transitive hS' hm
-        exact hU.binUnion_mem hS' hmU (hU.sing_mem hS' hmU)
+      refine (mem_strictU_pos (by decide)).mpr ⟨hU.sUnion_mem (hU.upair_mem
+        (hU.upair_mem h0 h0) (hU.image_mem_of_def hS' (fun m hm => ?_) _
+          (DefFunOn.of_defFun1 (DefFun.vsucc_apply (DefFun.proj 0))))), fun hp => ?_, fun hp => ?_⟩
+      · have hmU : m ∈ˢ (tg 1 : V) := hU.transitive hS' hm
+        exact hU.binUnion_mem hmU (hU.sing_mem hmU)
       · have h1 : (empty : V) ∈ˢ natFS S := mem_natF.mpr (Or.inl rfl)
-        rw [he] at h1
+        rw [hp] at h1
         have h2 := empty_mem_ptTag (V := V)
         rw [← mem_pt.mp h1] at h2
         exact not_mem_empty _ h2
@@ -426,10 +506,14 @@ theorem natLfpS_clause {M : Name → List Nat → V} {nm zn sn : Name}
     (fun _ => by
       refine ⟨unitSet, fun _ => unitSet_mem_tg 1, fun S j fs h => ?_⟩
       rcases h with h | ⟨hj, m, hfs, hm⟩
-      · exact ⟨empty, fun _ => empty, empty_subset _, fun b hb => absurd hb (not_mem_empty b),
+      · exact ⟨empty, empty, empty_subset _,
+          mem_piSet.mpr ⟨empty_subset _, fun b hb => absurd hb (not_mem_empty b)⟩,
           fun _ _ => Or.inl h⟩
-      · exact ⟨unitSet, fun _ => m, Subset.refl _, fun _ _ => hm,
-          fun _ h' => Or.inr ⟨hj, m, hfs, h' pt pt_mem_unitSet⟩⟩)
+      · exact ⟨unitSet, graph (fun _ => m) unitSet, Subset.refl _,
+          graph_mem_piSet fun _ _ => hm,
+          fun _ h' => Or.inr ⟨hj, m, hfs, by
+            have := h' pt pt_mem_unitSet
+            rwa [app_graph pt_mem_unitSet] at this⟩⟩)
 
 /-! ## `Eq`: two parameters, one index, one field-less constructor
 
@@ -441,8 +525,23 @@ operator is constant in the tuple — at the parameters `[α, a]` the fibre over
 @[expose] noncomputable def eqFib (ps : List V) (t : V) : V :=
   truthVal (ps.getD 1 empty = projS 0 t)
 
+@[fo_def] theorem defFun_eqFib_const {k : Nat} (ps : List V) {T : (Fin k → V) → V}
+    (hT : DefFun k T) : DefFun k fun env => eqFib ps (T env) := by
+  unfold eqFib; fo_def
+
+@[fo_def] theorem defFun_eqFib {k : Nat} {Ps : (Fin k → V) → List V} (hPs : DefList k 2 Ps)
+    {T : (Fin k → V) → V} (hT : DefFun k T) :
+    DefFun k fun env => eqFib (Ps env) (T env) := by
+  unfold eqFib; fo_def
+
 /-- `Eq`'s index telescope at the parameters: one index in `α`. -/
 @[expose] noncomputable def eqIds (ps : List V) : TeleS V 1 := .cons (ps.getD 0 empty) fun _ => .nil
+
+theorem hasTele_eqIds (ps : List V) : HasTele (eqIds ps) := ⟨DefFun.const _, trivial⟩
+
+@[fo_def] theorem defTeleS_eqIds {k : Nat} {Ps : (Fin k → V) → List V} (hPs : DefList k 2 Ps) :
+    DefTeleS k 1 fun env => eqIds (Ps env) :=
+  ⟨hPs.getD 0 (by decide), trivial⟩
 
 /-- **`Eq`'s datum**: the former `nm` at the level parameters `lps`, parameters `α : Sort lv`
 and `a : α`, the index `b : α`, the constructor `cn` with no field and the result index `a`. -/
@@ -459,13 +558,52 @@ and `a : α`, the index `b : α`, the constructor `cn` with no field and the res
   nIdx := fun _ => 1
   ids := fun _ _ ps => eqIds ps
   u := fun _ ψ => lv ψ
-  Φ := fun ψ ps _ _ => famOf (eqFib ps) (towerSet (lv ψ) (eqIds ps))
+  Φ := fun ψ ps _ _ => famOf (eqFib ps)
+    (towerSet (lv ψ) (eqIds ps) (hasTele_eqIds ps))
+    (hasGraph_of_defFun1 (defFun_eqFib_const ps (DefFun.proj 0)))
   inj := fun _ _ _ _ => pt
   nctors := fun _ => 1
   ctorName := fun _ _ => cn
   nF := fun _ _ => 0
   fields := fun _ _ _ _ _ => .nil
   resIdx := fun _ _ _ ps _ _ => [ps.getD 1 empty]
+  params_def := fun ψ => ⟨DefFun.const _, ⟨DefFun.proj 0, trivial⟩⟩
+  pars_def := fun _ ψ => ⟨DefFun.const _, ⟨DefFun.proj 0, trivial⟩⟩
+  ids_def_at := fun _ _ ps => hasTele_eqIds ps
+  ids_def := fun _ _ => ⟨DefFun.proj 1, trivial⟩
+  Φ_def_at := fun ψ ps =>
+    ⟨fun _ _ _ m hm => by obtain rfl : m = 0 := Nat.lt_one_iff.mp hm; rfl,
+     fun m hm => by
+      obtain rfl : m = 0 := Nat.lt_one_iff.mp hm
+      exact DefFun.famOf_apply_curry
+        (defFun_eqFib_const ps (DefFun.proj 0))
+        (DefFun.const _)⟩
+  Φ_def := fun ψ c hc => by
+    obtain rfl : c = 0 := Nat.lt_one_iff.mp hc
+    have hPs : DefList (V := V) ((1 + 2) + 1) 2 fun w => List.ofFn (fdrop (ftail w)) :=
+      ⟨fun _ => by simp, fun i hi =>
+        (DefFun.fdrop_proj (k := 1) (p := 2) ⟨i, hi⟩).weaken.congr fun w => by
+          rcases (show i = 0 ∨ i = 1 by omega) with rfl | rfl <;> rfl⟩
+    exact DefFun.famOf_apply_curry
+      (defFun_eqFib hPs (DefFun.proj 0))
+      (ConLeche.SetTheory.Tower.DefFun.towerSet_apply
+        (defTeleS_eqIds ⟨fun _ => by simp, fun i hi =>
+          (DefFun.fdrop_proj (k := 1) (p := 2) ⟨i, hi⟩).congr fun v => by
+            rcases (show i = 0 ∨ i = 1 by omega) with rfl | rfl <;> rfl⟩))
+  fields_def_at := fun _ _ _ _ => trivial
+  fields_def := fun _ _ _ => trivial
+  resIdx_len := fun _ _ _ _ _ _ => rfl
+  resIdx_def_at := fun _ _ _ ps l => by
+    cases l with
+    | zero => exact DefFun.const _
+    | succ _ => exact DefFun.empty
+  resIdx_def := fun _ _ _ l => by
+    cases l with
+    | zero =>
+      exact ((DefFun.ftake_proj (k := 2) (p := 1) ⟨1, by decide⟩).comp
+        (fun i => DefFun.ftake_proj (k := 2 + 1) (p := 0) i)).congr fun v => rfl
+    | succ _ => exact DefFun.empty
+  inj_def := fun _ _ _ => DefFun.pt
 
 section EqLfp
 
@@ -473,10 +611,12 @@ variable {nm cn : Name} {lps : List Name} {lv : (Name → Nat) → Nat}
 
 /-- `Eq`'s operator is constant, so its carrier is the operator's value. -/
 theorem app_eqLfpS_carrier {ψ : Name → Nat} {ps : List V} {t : V}
-    (ht : t ∈ˢ towerSet (lv ψ) (eqIds ps)) :
+    (ht : t ∈ˢ towerSet (lv ψ) (eqIds ps) (hasTele_eqIds ps)) :
     app ((eqLfp (V := V) nm cn lps lv).carrier ψ ps 0) t = eqFib ps t := by
   let D := eqLfp (V := V) nm cn lps lv
-  let K : Nat → V := fun _ => famOf (eqFib ps) (towerSet (lv ψ) (eqIds ps))
+  let K : Nat → V := fun _ => famOf (eqFib ps)
+    (towerSet (lv ψ) (eqIds ps) (hasTele_eqIds ps))
+    (hasGraph_of_defFun1 (defFun_eqFib_const ps (DefFun.proj 0)))
   have hK : InTupleSpace (D.w ψ) D.N (D.idx ψ ps) K := fun _ _ =>
     famOf_mem_famSpace fun _ _ => by
       show _ ∈ˢ (strictU 0 : V); rw [strictU_zero]; exact truthVal_mem_univZero _
@@ -484,8 +624,8 @@ theorem app_eqLfpS_carrier {ψ : Name → Nat} {ps : List V} {t : V}
     ⟨hK, TupleLe.refl _ _ _⟩
   have hmono : MonoTuple (D.w ψ) D.N (D.idx ψ ps) (D.Φ ψ ps) :=
     fun _ _ _ _ _ => TupleLe.refl _ _ _
-  have h1 := lfpTuple_le hcl 0 Nat.one_pos t ht
-  have h2 := lfpTuple_closed ⟨K, hcl⟩ hmono (fun _ _ => hK) 0 Nat.one_pos t ht
+  have h1 := lfpTuple_le (hΦ := D.Φ_def_at ψ ps) hcl 0 Nat.one_pos t ht
+  have h2 := lfpTuple_closed (hΦ := D.Φ_def_at ψ ps) ⟨K, hcl⟩ hmono (fun _ _ => hK) 0 Nat.one_pos t ht
   have hKt : app (K 0) t = eqFib ps t := app_famOf ht
   rw [← hKt]
   exact Subset.antisymm h1 h2
@@ -523,13 +663,14 @@ theorem eqLfpS_clause {M : Name → List Nat → V}
     famOf_mem_famSpace fun _ _ => by
       show _ ∈ˢ (strictU 0 : V); rw [strictU_zero]; exact truthVal_mem_univZero _
   fitAcc := fun ψ ps _ => ⟨empty, fun hw => absurd rfl hw, fun X _ c _ t j fs hf =>
-    ⟨empty, fun _ => (0, pt, pt), empty_subset _, fun b hb => absurd hb (not_mem_empty b),
+    ⟨empty, empty, empty_subset _,
+      mem_piSet.mpr ⟨empty_subset _, fun b hb => absurd hb (not_mem_empty b)⟩,
       fun Y _ _ => by
         obtain ⟨hj, hfs, hl, hidx⟩ := hf
         exact ⟨hj, hfs, hl, hidx⟩⟩⟩
   fibre := fun ψ ps _ X _ c _ t ht x => by
-    show x ∈ˢ app (famOf (eqFib ps) _) t ↔ _
-    rw [app_famOf (show t ∈ˢ towerSet (lv ψ) (eqIds ps) from ht)]
+    show x ∈ˢ app (famOf (eqFib ps) _ _) t ↔ _
+    rw [app_famOf (show t ∈ˢ towerSet (lv ψ) (eqIds ps) (hasTele_eqIds ps) from ht)]
     unfold eqFib
     rw [mem_truthVal]
     constructor

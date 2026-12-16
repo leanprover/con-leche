@@ -77,8 +77,13 @@ theorem EnvLaws.agree {env : Env} (hwf : ConLeche.EnvWF env) {M M' : Name → Li
     have h1 : (env.find? ConLeche.natName).isSome = true := by rw [hfN]; rfl
     have h2 : (env.find? ConLeche.natZeroName).isSome = true := by rw [hfZ]; rfl
     have h3 : (env.find? ConLeche.natSuccName).isSome = true := by rw [hfS]; rfl
-    rw [← hM _ h1, ← hM _ h2, ← hM _ h3]
-    exact h.nat_heads hs
+    obtain ⟨hz, hsc, hty⟩ := h.nat_heads hs
+    have h1' : M' ConLeche.natName [] = M ConLeche.natName [] := (congrFun (hM _ h1) []).symm
+    refine ⟨?_, ?_, ?_⟩
+    · rwa [← hM _ h1, ← hM _ h2]
+    · rw [← hM _ h3]
+      rwa [piR_ext h1' (fun _ _ => h1')]
+    · rwa [← hM _ h1]
   nat_ops c hcN ci hf := by
     obtain ⟨hg, hpin, hlaws⟩ := h.nat_ops c hcN ci hf
     obtain ⟨hN, -, -, -, -⟩ := ConLeche.Verify.natOpGuard_stored hg hpin

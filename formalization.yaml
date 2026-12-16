@@ -72,7 +72,7 @@ status:
     (`ConLeche/Model/PureChecker.lean`).  Not covered: the `--trusted`
     mode, and what `ConLeche/Frontend/CheckerIO.lean` assumes of the
     real files.  The proof is parametric in a type satisfying the
-    `SetTheory` interface (ZF without infinity and choice plus an
+    `SetTheory` interface (first-order ZFC without infinity plus an
     omega-chain of Grothendieck universes).
   # The only `sorry` in the repository is the deliberate hole in the
   # Comparator challenge module `ConLeche/Challenge.lean`.

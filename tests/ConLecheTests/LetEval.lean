@@ -35,7 +35,8 @@ example : WellDenoted M φ σ ρ (.letE (.fvar 0 (.sort .zero)) (.sort .zero) (.
 
 /-- ζ, at every valuation (the value closed, as every `let` value the checker substitutes). -/
 example (ty v b : Expr) (hv : v.looseBVarsBounded 0 = true) :
-    eval M φ σ ρ (.letE ty v b) = eval M φ σ ρ (b.instantiate1 v) :=
-  (eval_inst0 hv b ρ).symm
+    eval M φ σ ρ (.letE ty v b) = eval M φ σ ρ (b.instantiate1 v) := by
+  rw [eval_letE]
+  exact (eval_inst0 hv b ρ).symm
 
 end ConLeche.LetEvalTest

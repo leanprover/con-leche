@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.SetTheory.Derive.LfpTuple
+import ConLeche.SetTheory.DefTactic
 @[expose] public section
 
 /-!
@@ -43,26 +44,31 @@ the other components are held at the least tuple itself): if the operator, at th
 `G`-components replaced by `B`'s, lies below `B` on `G`, then so does
 the least tuple.  By induction (`lfpTuple_induction`) at the separation
 "on `G`, inside `B`": no Bekić needed. -/
-theorem lfpTuple_le_on (h : ∃ L, IsClosedTuple w k Is Φ L) (hmono : MonoTuple w k Is Φ)
-    (hmaps : MapsTuple w k Is Φ) (G : Nat → Prop) {B : Nat → V} (hB : InTupleSpace w k Is B)
+theorem lfpTuple_le_on {hΦ : DefTupleOp k Φ} (h : ∃ L, IsClosedTuple w k Is Φ L)
+    (hmono : MonoTuple w k Is Φ) (hmaps : MapsTuple w k Is Φ)
+    (G : Nat → Prop) {B : Nat → V} (hB : InTupleSpace w k Is B)
     (hZ : ∀ g, g < k → G g →
-      FamLe (Is g) (Φ (fun x => if G x then B x else lfpTuple w k Is Φ x) g) (B g)) :
-    ∀ g, g < k → G g → FamLe (Is g) (lfpTuple w k Is Φ g) (B g) := by
+      FamLe (Is g) (Φ (fun x => if G x then B x else lfpTuple w k Is Φ hΦ x) g) (B g)) :
+    ∀ g, g < k → G g → FamLe (Is g) (lfpTuple w k Is Φ hΦ g) (B g) := by
   let P : Nat → V → V → Prop := fun m i x => G m → x ∈ˢ app (B m) i
-  have hZmem : InTupleSpace w k Is (fun x => if G x then B x else lfpTuple w k Is Φ x) := by
+  have hPdef : ∀ m, m < k → DefRel 2 fun v => P m (v 0) (v 1) := fun m _ => by
+    fo_def [P]
+  have hZmem : InTupleSpace w k Is (fun x => if G x then B x else lfpTuple w k Is Φ hΦ x) := by
     intro m hm
     by_cases hg : G m
     · simp only [ite_eq_left hg]; exact hB m hm
     · simp only [ite_eq_right hg]; exact lfpTuple_mem w k Is Φ m hm
-  have hSZ : TupleLe k Is (sepTuple w k Is Φ P)
-      (fun x => if G x then B x else lfpTuple w k Is Φ x) := by
+  have hSZ : TupleLe k Is (sepTuple_of_def w k Is Φ hΦ P hPdef)
+      (fun x => if G x then B x else lfpTuple w k Is Φ hΦ x) := by
     intro m hm i hi y hy
     have hy' := mem_app_sepTuple_imp hi hy
     by_cases hg : G m
     · simp only [ite_eq_left hg]; exact hy'.2 hg
     · simp only [ite_eq_right hg]; exact hy'.1
-  have hind := lfpTuple_induction h hmono hmaps P fun m hm i hi x hx hg => by
-    have hx' := hmono _ _ (sepTuple_mem w k Is Φ P) hZmem hSZ m hm i hi x hx
+  have hind := lfpTuple_induction_of_def h hmono hmaps P hPdef fun m hm i hi x hx hg => by
+    have hSmem := sepTuple_mem w k Is Φ hΦ P
+      (hasSep_sepTuple_of_def hΦ hPdef) (hasGraph_sepTuple_of_def hΦ hPdef)
+    have hx' := hmono _ _ hSmem hZmem hSZ m hm i hi x hx
     exact hZ m hm hg i hi x hx'
   intro g hg hG i hi x hx
   exact hind g hg i hi x hx hG

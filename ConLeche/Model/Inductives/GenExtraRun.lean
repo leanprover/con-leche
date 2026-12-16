@@ -117,13 +117,14 @@ theorem genRun_pinDs
     (mC : EnvModel V envC) (hoff : OffBase envC mC.M) (hg : ClassGenScoped R.g)
     {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
     {hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length}
-    {hS : ∀ ψ, (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ).Split}
+    {hCdef : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Def R.g.pre.length out.length}
+    {hS : ∀ ψ, (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC hCdef ψ).Split}
     (φ : Name → Nat) {n : Name} {cv : ConstantVal} {mI rP : Nat} {isK : Bool}
     {rules : List RecRule} (hn : envC.find? n = none)
     (hf : (consBlockRecsT pp 0 out envC).find? n = some (.recInfo cv mI rP isK rules)) :
     (R.g.cls.getD (R.rd.recCls.getD ((out.map (·.1.name)).idxOf n) 0) default).member = none →
-    GenPinDs (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC)
-        hS out pp) φ cv rP
+    GenPinDs (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC
+        hCdef) hS out pp) φ cv rP
       (R.g.cls.getD (R.rd.recCls.getD ((out.map (·.1.name)).idxOf n) 0) default) := by
   intro _
   obtain ⟨c, t, gty, hc, ht, hidx, -, hci, -, -, hgty, hty, hok0⟩ := R.new_find hf hn
@@ -134,7 +135,7 @@ theorem genRun_pinDs
   obtain ⟨-, -, -, hTf, hlpd, hres, S, -, hinf, -⟩ := ConLeche.classConstOk_inv hok0
   have hrP : pp.rulePrefixAt c = R.g.pre.length := (R.prefix_eq hg hc).1
   have hag : AgreeOn envC mC.M (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out)
-      DB Dc mc cvc hC) hS out pp) := agreeOn_recConsM (genRun_names_fresh R)
+      DB Dc mc cvc hC hCdef) hS out pp) := agreeOn_recConsM (genRun_names_fresh R)
   -- the stored type, its shape
   have hgty' : ConLeche.classGenRecTy R.g (R.rd.recCls.getD c 0) = some t.1.type := by rw [hty]; exact hgty
   obtain ⟨s', hs', hsl'⟩ := genRun_motive R (c := c) (by simpa [ConLeche.tgtRs] using hc)

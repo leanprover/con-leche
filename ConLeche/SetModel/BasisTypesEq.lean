@@ -2,6 +2,7 @@ module
 
 public import ConLeche.SetModel.Value
 public import ConLeche.SetModel.PiTele
+import ConLeche.SetModel.DefTactic
 
 @[expose] public section
 
@@ -41,8 +42,9 @@ universe w
 variable (V : Type w) [SetTheory V]
 
 /-- **The point inhabits a function space whose fibres are types holding it.** -/
-theorem pt_mem_piV_of_ty {A : V} {B : V → V} (h : ∀ x, x ∈ˢ A → (pt : V) ∈ˢ B x)
-    (hB : ∀ x, x ∈ˢ A → IsTy (B x)) : (pt : V) ∈ˢ piV A B :=
+theorem pt_mem_piV_of_ty {A : V} {B : V → V} {hS : HasSigmaPairs A B}
+    (h : ∀ x, x ∈ˢ A → (pt : V) ∈ˢ B x)
+    (hB : ∀ x, x ∈ˢ A → IsTy (B x)) : (pt : V) ∈ˢ piV A B hS :=
   (pt_mem_piV_iff hB).mpr h
 
 /-! ## `Eq` -/
@@ -84,6 +86,11 @@ theorem pt_mem_eqReflTyV (u : Nat) : (pt : V) ∈ˢ eqReflTyV V u :=
 /-- `Eq.rec`'s motive space at `α`, `a`: `∀ b, a = b → Sort w`. -/
 noncomputable def eqRecMotiveSpace (w : Nat) (A a : V) : V :=
   piV A fun b => piV (eqv a b) fun _ => univ w
+
+@[fo_def] theorem defFun_eqRecMotiveSpace {V : Type w} [SetTheory V] {k : Nat} (w : Nat)
+    {A a : (Fin k → V) → V} (hA : DefFun k A) (ha : DefFun k a) :
+    DefFun k fun env => eqRecMotiveSpace V w (A env) (a env) := by
+  unfold eqRecMotiveSpace; fo_def
 
 /-- `Eq.rec.{w,u}`'s type:
 `∀ α a (motive : ∀ b, a = b → Sort w), motive a refl → ∀ b (t : a = b), motive b t`. -/
@@ -186,12 +193,18 @@ noncomputable def quotLiftTyV (u v c : Nat) : V :=
     piV (piV A fun _ => B) fun f => piV (quotInvSpace V A R f) fun _ =>
       piV (quotSet c A R) fun _ => B
 
-theorem quotLiftV_mem' (u v c : Nat) : quotLiftV V u v c ∈ˢ quotLiftTyV V u v c :=
-  quotLiftV_mem V u v c
+theorem quotLiftV_mem' {u v c : Nat} (huc : u ≤ c) :
+    quotLiftV V u v c ∈ˢ quotLiftTyV V u v c :=
+  quotLiftV_mem V huc
 
 /-- `Quot.ind`'s motive space: `Quot α r → Prop`. -/
 noncomputable def quotIndMotiveSpace (c : Nat) (A R : V) : V :=
   piV (quotSet c A R) fun _ => univ 0
+
+@[fo_def] theorem defFun_quotIndMotiveSpace {V : Type w} [SetTheory V] {k : Nat} (c : Nat)
+    {A R : (Fin k → V) → V} (hA : DefFun k A) (hR : DefFun k R) :
+    DefFun k fun env => quotIndMotiveSpace V c (A env) (R env) := by
+  unfold quotIndMotiveSpace; fo_def
 
 /-- `Quot.ind.{u}`'s type: `∀ α r (β : Quot α r → Prop), (∀ a, β (Quot.mk r a)) →
 ∀ q, β q`. -/

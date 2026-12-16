@@ -37,17 +37,18 @@ its body. -/
 theorem genTypeRows {envC : Env} {Mc M' : Name → List Nat → V} (hag : AgreeOn envC Mc M')
     {g : ClassGen} (hg : ClassGenScoped g) {rd : ClassRead} {K : Nat} {tys : Nat → Expr}
     {C : (Name → Nat) → TgtCls V} {hC : ∀ ψ, (C ψ).Ok Mc K}
-    {hS : ∀ ψ, (genFamOf Mc g rd K tys ψ (C ψ) (hC ψ)).Split} {c : Nat}
+    {hCdef : ∀ ψ, (C ψ).Def g.pre.length K}
+    {hS : ∀ ψ, (genFamOf Mc g rd K tys ψ (C ψ) (hC ψ) (hCdef ψ)).Split} {c : Nat}
     (hT : classGenRecTy g (genClsOf rd c) = some (tys c))
     (hmot : genMotPos g (genClsOf rd c) < g.pre.length)
     (hres : (tys c).constsResolve envC = true) :
     ((tys c).stripPis (genNT g rd c + 1)).isSome = true ∧
     (∀ ψ : Name → Nat,
-      TeleEq (((genFamOf Mc g rd K tys ψ (C ψ) (hC ψ)).fam (hS ψ)).T c)
+      TeleEq (((genFamOf Mc g rd K tys ψ (C ψ) (hC ψ) (hCdef ψ)).fam (hS ψ)).T c)
         (evalTele M' ψ σ₀ (genNT g rd c + 1) ρ₀ (tys c))) ∧
     ∀ (ψ : Name → Nat) (as : List V),
-      FitsS (((genFamOf Mc g rd K tys ψ (C ψ) (hC ψ)).fam (hS ψ)).T c) as →
-      ((genFamOf Mc g rd K tys ψ (C ψ) (hC ψ)).fam (hS ψ)).B c as =
+      FitsS (((genFamOf Mc g rd K tys ψ (C ψ) (hC ψ) (hCdef ψ)).fam (hS ψ)).T c) as →
+      ((genFamOf Mc g rd K tys ψ (C ψ) (hC ψ) (hCdef ψ)).fam (hS ψ)).B c as =
         eval M' ψ σ₀ (pushList as ρ₀) (piBody (genNT g rd c + 1) (tys c)) := by
   obtain ⟨-, -, -, -, hs, -, -⟩ := evalTele_classGenRecTy (M := Mc) (φ := fun _ => 0) hg hT hmot
     σ₀ ρ₀

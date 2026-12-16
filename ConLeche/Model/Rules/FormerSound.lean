@@ -45,7 +45,7 @@ theorem FormerSort.pi_sound {d n : Nat} {e dom b : Expr} {s : Level}
   obtain ⟨hfty, hwb, hbb, hLb, hsty, hsb⟩ := Frame.binder (Or.inr rfl) hf'
   have hσ' := hσ.of_subset hsub
   rw [WD_forallE] at hw'
-  refine .inr ⟨_, _, heq.trans (eval_forallE ..), fun x hx => ?_⟩
+  refine .inr ⟨_, _, _, heq.trans (eval_forallE ..), fun x hx => ?_⟩
   have h := hrec (Frame.open hfty hwb hbb hLb) (setF σ d x)
     (FvarsOk.open (hσ'.of_subset hsty) (hσ'.of_subset hsb) hfty.1 hwb hx ⟨hw'.1, hw'.2.1⟩)
     ((WD_open hwb.fvarsBelow x ρ₀).mpr (hw'.2.2.1 x hx))

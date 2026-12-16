@@ -40,21 +40,19 @@ theorem eval_natZeroA_type (hN : M natName [] = omega) :
 
 theorem eval_natSuccA_type (hN : M natName [] = omega) :
     eval M φ σ ρ natSuccA.toConstantVal.type = natSuccTyV V := by
-  show piV (M natName []) (fun _ => M natName []) = _
-  rw [hN]; rfl
+  simp only [natSuccA, ConstantInfo.toConstantVal, natT, BasisDSL.pi, BasisDSL.cnst, eval_forallE,
+    eval_const, List.map_nil, hN]
+  rfl
 
 theorem eval_natRecA_type (hN : M natName [] = omega) (hZ : M natZeroName [] = natzero)
     (hS : M natSuccName [] = natSuccV V) :
     eval M φ σ ρ natRecA.toConstantVal.type = natRecTyV V (φ uN) := by
-  show piV (piV (M natName []) fun _ => univ (φ uN)) (fun mot =>
-      piV (app mot (M natZeroName [])) fun _ =>
-        piV (piV (M natName []) fun n => piV (app mot n) fun _ =>
-            app mot (app (M natSuccName []) n)) fun _ =>
-          piV (M natName []) fun t => app mot t) = _
-  rw [hN, hZ, hS]
+  simp only [natRecA, ConstantInfo.toConstantVal, natRecMotive, natRecSucc, natT, BasisDSL.piI,
+    BasisDSL.pi, BasisDSL.cnst, BasisDSL.srt, BasisDSL.bv, eval_forallE, eval_app, eval_bvar,
+    eval_const, eval_sort, push, List.map_nil, hN, hZ, hS]
   unfold natRecTyV natMotiveSpace
   refine piV_congr fun mot _ => piV_congr fun _ _ => ?_
-  rw [natStepSpace_eq_app]
+  exact piV_ext (natStepSpace_eq_app V mot) fun _ _ => rfl
 
 theorem WD_natA_type : WellDenoted M φ σ ρ natA.toConstantVal.type := by
   show WellDenoted M φ σ ρ (.sort (.succ .zero)); simp
@@ -77,7 +75,9 @@ theorem WD_natRecA_type (hN : M natName [] = omega) (hZ : M natZeroName [] = nat
       eval M φ σ ρ' (.forallE (.const natName []) (.sort (.param uN))) =
         natMotiveSpace V (φ uN) := by
     intro ρ'
-    refine ⟨?_, by show piV (M natName []) _ = _; rw [hN]; rfl⟩
+    refine ⟨?_, by
+      simp only [eval_forallE, eval_const, eval_sort, List.map_nil, Level.eval, hN]
+      rfl⟩
     rw [WD_forallE]
     simp only [eval_const, List.map_nil, hN, eval_sort, Level.eval]
     exact ⟨by simp, IsTy_omega, fun _ _ => by simp, fun _ _ => IsTy_univ _⟩
@@ -132,8 +132,9 @@ theorem eval_falseA_type : eval M φ σ ρ falseA.toConstantVal.type = (univ 0 :
 theorem eval_recEmpty_type {n : Name} (hE : M n [] = empty) :
     eval M φ σ ρ (.forallE (.forallE (.const n []) (.sort (.param uN)))
       (.forallE (.const n []) (.app (.bvar 1) (.bvar 0)))) = emptyRecTyV V (φ uN) := by
-  show piV (piV (M n []) fun _ => univ (φ uN)) (fun mot => piV (M n []) fun t => app mot t) = _
-  rw [hE]; rfl
+  simp only [eval_forallE, eval_const, eval_sort, eval_app, eval_bvar, push, List.map_nil,
+    Level.eval, hE]
+  rfl
 
 theorem WD_recEmpty_type {n : Name} (hE : M n [] = empty) :
     WellDenoted M φ σ ρ (.forallE (.forallE (.const n []) (.sort (.param uN)))

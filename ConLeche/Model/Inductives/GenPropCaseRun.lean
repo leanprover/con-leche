@@ -62,7 +62,8 @@ theorem genRun_propCase
     (mC : EnvModel V envC) (hg : ClassGenScoped R.g) (hnames : GenCtorNames R.g)
     {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
     {hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length}
-    {hS : ∀ ψ, (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ).Split}
+    {hCdef : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Def R.g.pre.length out.length}
+    {hS : ∀ ψ, (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC hCdef ψ).Split}
     (hL : GenBlockLink mC R.g R.rd out.length DB) (hM : GenMemCtors envC R.g R.rd out.length DB)
     (hO : GenOutLink mC R.g R.rd out.length DB Dc mc cvc)
     (hlic : GenLicIn R mC DB Dc mc cvc)
@@ -73,15 +74,15 @@ theorem genRun_propCase
     (hf : (consBlockRecsT pp 0 out envC).find? n = some (.recInfo cv mI rP isK rules))
     {rl : RecRule} (hrl : rl ∈ rules)
     (hcf : GenCtorFit (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc
-        cvc hC) hS out pp) (consBlockRecsT pp 0 out envC) R.g R.rd
-      (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) φ cv mI rP rl
+        cvc hC hCdef) hS out pp) (consBlockRecsT pp 0 out envC) R.g R.rd
+      (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC hCdef) φ cv mI rP rl
       ((out.map (·.1.name)).idxOf n))
     (hlv : GenLv (consBlockRecsT pp 0 out envC)
-      (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) φ cv rP rl
+      (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC hCdef) φ cv rP rl
       ((out.map (·.1.name)).idxOf n)) :
-    GenPropCase (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC)
-      hS out pp) (consBlockRecsT pp 0 out envC) R.g R.rd
-      (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) φ cv mI rP rl
+    GenPropCase (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC
+        hCdef) hS out pp) (consBlockRecsT pp 0 out envC) R.g R.rd
+      (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC hCdef) φ cv mI rP rl
       ((out.map (·.1.name)).idxOf n) := by
   have hsp := genSpineS_of R hg (fun c _ => rfl) (hS := hS) φ hn hf
   obtain ⟨c, t, gty, hc, ht, hidx, -, hci, hlps, hmaj, -, -, -⟩ := R.new_find hf hn
@@ -90,7 +91,7 @@ theorem genRun_propCase
     injection hci with h1 h2 h3 h4 h5; exact ⟨h1.symm, h2.symm, h3.symm, h4.symm, h5.symm⟩
   rw [hidx] at hcf hlv hsp ⊢
   have hag : AgreeOn envC mC.M (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out)
-      DB Dc mc cvc hC) hS out pp) := agreeOn_recConsM (genRun_names_fresh R)
+      DB Dc mc cvc hC hCdef) hS out pp) := agreeOn_recConsM (genRun_names_fresh R)
   have hext := envExtS_genRec R mC.wf
   intro us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp' hpin hfitR hfitj
   dsimp only [genGm, genFamOf]
@@ -184,9 +185,9 @@ theorem genRun_propCase
     obtain ⟨hHF, htI⟩ := (hC ψ).cl c hc |>.hfits_of_fields hpar hN hjD hfld
     have hctorLaw := ((hC ψ).cl c hc).ctor ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).m c) hN j ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).ψ c) (ys.take ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).D c).nP) (ys.drop ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).D c).nP) _ hpar htI hHF
     have happ : ctorApp (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc
-        cvc hC) hS out pp) φ rl usj ys = pt := by
-      show appList (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC)
-        hS out pp (RecRule.ctor rl) (lv φ usj)) ys = pt
+        cvc hC hCdef) hS out pp) φ rl usj ys = pt := by
+      show appList (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC
+        hCdef) hS out pp (RecRule.ctor rl) (lv φ usj)) ys = pt
       rw [hMeq, ← List.take_append_drop ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).D c).nP ys]
       rw [hctorLaw]
       exact ((hC ψ).cl c hc).mkZero ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).ψ c) hw ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).m c) j _

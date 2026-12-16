@@ -54,6 +54,13 @@ DIR   = os.environ.get('PUBPLAN_DIR', '_tmp/m3')
 # a tree whose `rfl`s stop closing, so they stay public and the gate must not
 # ask for them again.
 FALLBACK = {
+    # first-order SetTheory refactor + fo_def tactic:
+    # `SetTheory/DefTactic.lean` and `SetModel/DefTactic.lean` register `attribute [fo_def]`
+    # in a `public section` on declarations from `Basic`, `LfpTuple`, and `Quot`, which Lean
+    # requires to be `public import`ed (`Unknown constant ... imported privately` if demoted).
+    ('ConLeche.SetTheory.DefTactic', 'ConLeche.SetTheory.Basic'),
+    ('ConLeche.SetModel.DefTactic', 'ConLeche.SetTheory.Derive.LfpTuple'),
+    ('ConLeche.SetModel.DefTactic', 'ConLeche.SetTheory.Derive.Quot'),
     # task #630: `BasisBlock.lean`'s statements name `blockSplitRecs` (`Kernel.Install`'s
     # re-export, `BasisBlock.lean:39`) and reach `BasisKind.installed` by dot-notation
     # (`EnvPreds`, `:29`); the census attributes them elsewhere since `Positivity` imports

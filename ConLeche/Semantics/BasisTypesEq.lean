@@ -139,16 +139,17 @@ theorem eval_eqRecMotive {M : Name → List Nat → V} {φ : Name → Nat} {σ :
 theorem eval_eqRecA_type {M : Name → List Nat → V} {φ : Name → Nat} (σ : Nat → V)
     (ρ : BVarIdx → V) (h : EqAt M (φ uN)) (hR : M eqReflName [φ uN] = pt) :
     eval M φ σ ρ eqRecA.toConstantVal.type = eqRecTyV V (φ u1N) (φ uN) := by
+  simp only [eqRecA, ConstantInfo.toConstantVal, BasisDSL.piI, BasisDSL.pi, BasisDSL.ap2,
+    BasisDSL.ap3, BasisDSL.cnst, BasisDSL.srt, BasisDSL.bv, BasisDSL.u, eval_forallE,
+    eval_sort, eval_bvar, Level.eval, push, eqRecTyV]
   refine piV_congr fun A hA => piV_congr fun a ha => ?_
-  show piV (eval M φ σ (push a (push A ρ)) ConLeche.eqRecMotive) _ = _
-  rw [eval_eqRecMotive h hA ha]
-  refine piV_congr fun mot _ => ?_
-  show piV (app (app mot a) (app (app (M eqReflName [φ uN]) A) a)) _ = _
-  rw [hR, app_pt, app_pt]
-  refine piV_congr fun _ _ => piV_congr fun b hb => ?_
-  show piV (app (app (app (M eqName [φ uN]) A) a) b) _ = _
-  rw [h.app₃ hA ha hb]
-  rfl
+  refine piV_ext (eval_eqRecMotive h hA ha ρ) fun mot _ => ?_
+  refine piV_ext (by simp only [eval_app, eval_bvar, eval_const, List.map_cons, List.map_nil,
+      Level.eval, push]; rw [show φ BasisDSL.uN = φ uN from rfl, hR, app_pt, app_pt]) fun _ _ => ?_
+  refine piV_congr fun b hb => ?_
+  refine piV_ext ?_ fun _ _ => by simp only [eval_app, eval_bvar, push]
+  simp only [eval_app, eval_bvar, eval_const, List.map_cons, List.map_nil, Level.eval, push]
+  exact h.app₃ hA ha hb
 
 theorem WD_eqRecA_type {M : Name → List Nat → V} {φ : Name → Nat} (σ : Nat → V)
     (ρ : BVarIdx → V) (h : EqAt M (φ uN)) (hR : M eqReflName [φ uN] = pt) :
@@ -234,15 +235,12 @@ theorem WD_eqRecMinor {M : Name → List Nat → V} {φ : Name → Nat} {σ : Na
 theorem eval_eqRecRule_rhs {M : Name → List Nat → V} {φ : Name → Nat} (σ : Nat → V)
     (ρ : BVarIdx → V) (h : EqAt M (φ uN)) (hR : M eqReflName [φ uN] = pt) :
     eval M φ σ ρ ConLeche.Semantics.eqRecRule.rhs = eqRecRhs V (φ u1N) (φ uN) := by
+  simp only [ConLeche.Semantics.eqRecRule, eval_lam, eval_sort, Level.eval, eval_bvar, push,
+    eqRecRhs]
   refine lamV_congr fun A hA => lamV_congr fun a ha => ?_
-  show lamV (eval M φ σ (push a (push A ρ)) ConLeche.eqRecMotive) _ = _
-  rw [eval_eqRecMotive h hA ha]
-  refine lamV_congr fun mot hm => ?_
-  show lamV (eval M φ σ (push mot (push a (push A ρ)))
-    (.app (.app (.bvar 0) (.bvar 1)) (.app (.app (.const eqReflName [.param uN]) (.bvar 2))
-      (.bvar 1)))) _ = _
-  rw [(WD_eqRecMinor (σ := σ) hR hA ha hm ρ).2]
-  rfl
+  refine lamV_ext (eval_eqRecMotive h hA ha ρ) fun mot hm => ?_
+  exact lamV_ext (WD_eqRecMinor (σ := σ) hR hA ha (mem_of_eq (eval_eqRecMotive h hA ha ρ) hm) ρ).2
+    fun _ _ => rfl
 
 theorem WD_eqRecRule_rhs {M : Name → List Nat → V} {φ : Name → Nat} (σ : Nat → V)
     (ρ : BVarIdx → V) (h : EqAt M (φ uN)) (hR : M eqReflName [φ uN] = pt) :
@@ -410,16 +408,15 @@ theorem eval_quotLiftH {M : Name → List Nat → V} {φ : Name → Nat} {σ : N
 theorem eval_quotLiftA_type {M : Name → List Nat → V} {φ : Name → Nat} (σ : Nat → V)
     (ρ : BVarIdx → V) (hQ : M quotName [φ uN] = quotV V (φ uN) (qcl lf (φ uN))) (h : EqAt M (φ vN)) :
     eval M φ σ ρ quotLiftA.toConstantVal.type = quotLiftTyV V (φ uN) (φ vN) (qcl lf (φ uN)) := by
+  simp only [quotLiftA, ConstantInfo.toConstantVal, ConLeche.quotRel, BasisDSL.piI, BasisDSL.pi,
+    BasisDSL.ap2, BasisDSL.cnst, BasisDSL.srt, BasisDSL.bv, BasisDSL.u, BasisDSL.v, eval_forallE,
+    eval_sort, Level.eval, eval_bvar, push, quotLiftTyV, relSpace]
   refine piV_congr fun A hA => piV_congr fun R hR => piV_congr fun B hB =>
     piV_congr fun f hf => ?_
-  show piV (eval M φ σ (push f (push B (push R (push A ρ)))) ConLeche.quotLiftH) _ = _
-  rw [eval_quotLiftH (A := A) h hB hf]
-  exact piV_congr fun x _ => by
-    show piV (eval M φ σ (push x (push f (push B (push R (push A ρ)))))
-      (.app (.app (.const quotName [.param uN]) (.bvar 4)) (.bvar 3))) _ = _
-    rw [(WD_quotSpine_bv (σ := σ) (l := .param uN) (i := 4) (j := 3)
-      (ρ := push x (push f (push B (push R (push A ρ))))) (le_qcl lf _) hQ hA hR).2]
-    rfl
+  refine piV_ext (eval_quotLiftH (A := A) h hB hf) fun x _ => ?_
+  exact piV_ext (WD_quotSpine_bv (σ := σ) (l := .param uN) (i := 4) (j := 3)
+    (ρ := push x (push f (push B (push R (push A ρ))))) (le_qcl lf _) hQ hA hR).2
+    fun _ _ => rfl
 
 theorem WD_quotLiftA_type {M : Name → List Nat → V} {φ : Name → Nat} (σ : Nat → V)
     (ρ : BVarIdx → V) (hQ : M quotName [φ uN] = quotV V (φ uN) (qcl lf (φ uN))) (h : EqAt M (φ vN)) :
@@ -483,18 +480,15 @@ theorem eval_quotIndA_type {M : Name → List Nat → V} {φ : Name → Nat} (σ
     (ρ : BVarIdx → V) (hQ : M quotName [φ uN] = quotV V (φ uN) (qcl lf (φ uN)))
     (hMk : M quotMkName [φ uN] = quotMkV V (φ uN) (qcl lf (φ uN))) :
     eval M φ σ ρ quotIndA.toConstantVal.type = quotIndTyV V (φ uN) (qcl lf (φ uN)) := by
+  simp only [quotIndA, ConstantInfo.toConstantVal, ConLeche.quotRel, BasisDSL.piI, BasisDSL.pi,
+    BasisDSL.ap2, BasisDSL.cnst, BasisDSL.srt, BasisDSL.bv, BasisDSL.u, eval_forallE, eval_sort,
+    Level.eval, quotIndTyV, relSpace]
   refine piV_congr fun A hA => piV_congr fun R hR => ?_
-  show piV (eval M φ σ (push R (push A ρ)) ConLeche.quotIndMotive) _ = _
-  rw [eval_quotIndMotive hQ hA hR]
-  refine piV_congr fun β _ => ?_
-  show piV (eval M φ σ (push β (push R (push A ρ))) ConLeche.quotIndMk) _ = _
-  rw [eval_quotIndMk hMk hA hR]
-  refine piV_congr fun mi _ => ?_
-  show piV (eval M φ σ (push mi (push β (push R (push A ρ))))
-    (.app (.app (.const quotName [.param uN]) (.bvar 3)) (.bvar 2))) _ = _
-  rw [(WD_quotSpine_bv (σ := σ) (l := .param uN) (i := 3) (j := 2)
-    (ρ := push mi (push β (push R (push A ρ)))) (le_qcl lf _) hQ hA hR).2]
-  rfl
+  refine piV_ext (eval_quotIndMotive hQ hA hR) fun β _ => ?_
+  refine piV_ext (eval_quotIndMk hMk hA hR) fun mi _ => ?_
+  exact piV_ext (WD_quotSpine_bv (σ := σ) (l := .param uN) (i := 3) (j := 2)
+    (ρ := push mi (push β (push R (push A ρ)))) (le_qcl lf _) hQ hA hR).2
+    fun _ _ => by simp only [eval_app, eval_bvar, push]
 
 theorem WD_quotIndA_type {M : Name → List Nat → V} {φ : Name → Nat} (σ : Nat → V)
     (ρ : BVarIdx → V) (hQ : M quotName [φ uN] = quotV V (φ uN) (qcl lf (φ uN)))

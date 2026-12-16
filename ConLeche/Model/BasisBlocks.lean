@@ -189,8 +189,10 @@ theorem natHeadsS_of_noSucc {M : Name → List Nat → V} (h : env.find? natSucc
 theorem natHeadsS_natSucc {env' : Env} {M : Name → List Nat → V} (hN : M natName [] = omega)
     (hZ : M natZeroName [] = natzero) (hS : M natSuccName [] = natSuccV V) :
     NatHeads env' M := fun _ => by
-  rw [hN, hZ, hS]
-  exact ⟨natzero_mem, natSuccV_mem V, IsTy_omega⟩
+  refine ⟨?_, ?_, ?_⟩
+  · rw [hZ, hN]; exact natzero_mem
+  · rw [hS, piR_ext hN (fun _ _ => hN)]; exact natSuccV_mem V
+  · rw [hN]; exact IsTy_omega
 
 /-! ## The four conses -/
 

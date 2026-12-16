@@ -266,7 +266,7 @@ theorem extendQuotLift (K : ConsTransport V) (m : EnvModel V env) (hfresh : env.
     show MWith m.M quotLiftName (quotLiftLeaf V lf) quotLiftName [u, v] ∈ˢ
       eval _ (Level.assign [uN, vN] [u, v]) σ₀ ρ₀ quotLiftA.toConstantVal.type
     rw [eval_quotLiftA_type σ₀ ρ₀ hQ' hE', hu, hv, MWith_self]
-    exact quotLiftV_mem' V u v (qcl lf u)
+    exact quotLiftV_mem' V (le_qcl lf u)
 
 /-! ## `Quot.ind` -/
 

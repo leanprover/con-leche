@@ -272,6 +272,18 @@ end Pins
           (genCtorAt g rd c j).tyD g.pre.length).map (·.1)).getD []) (genCtorAt g rd c j).tyN)).getD
           []).getD q.1 default) (g.pre.length + (genCtorAt g rd c j).nF)).getD ([], [])).1)
 
+private theorem genIh_mk_eq {V : Type w} [SetTheory V] {t n : Nat}
+    {tele tele' : TeleS V n} {is is' : List V → List V} {x x' : List V → V}
+    {ht1 : ConLeche.SetTheory.Tower.HasTele tele} {ht2 : ConLeche.SetTheory.Tower.HasTele tele'}
+    {hl1 : ∀ bs, (is bs).length = (is []).length} {hl2 : ∀ bs, (is' bs).length = (is' []).length}
+    {hi1 : DefList n (is []).length fun v => is (List.ofFn v)}
+    {hi2 : DefList n (is' []).length fun v => is' (List.ofFn v)}
+    {hx1 : ConLeche.SetTheory.Tower.HasListFun n x}
+    {hx2 : ConLeche.SetTheory.Tower.HasListFun n x'}
+    (ht : tele = tele') (his : is = is') (hx : x = x') :
+    GenIh.mk t n tele is x ht1 hl1 hi1 hx1 = GenIh.mk t n tele' is' x' ht2 hl2 hi2 hx2 := by
+  subst ht; subst his; subst hx; rfl
+
 /-- **The `ih` data reads alike in two models agreeing on `env`**, where its pieces resolve. -/
 theorem genIhdS_congr {env : Env} {M M' : Name → List Nat → V} (hM : AgreeOn env M M')
     {g : ClassGen} {rd : ClassRead} {c j : Nat} (h : GenIhdRNF env g rd c j) (ψ : Name → Nat)
@@ -280,8 +292,7 @@ theorem genIhdS_congr {env : Env} {M M' : Name → List Nat → V} (hM : AgreeOn
   refine List.map_congr_left fun q hq => ?_
   obtain ⟨hb, he, hx⟩ := h q hq
   simp only
-  rw [← openTele_congr_M_rnf hM ρ₀ _ _ _ hb]
-  congr 1
+  refine genIh_mk_eq (openTele_congr_M_rnf hM ρ₀ _ _ _ hb).symm ?_ ?_
   · funext as
     exact List.map_congr_left fun e hei => (eval_congr_M_rnf hM ρ₀ (he e hei)).symm
   · funext as

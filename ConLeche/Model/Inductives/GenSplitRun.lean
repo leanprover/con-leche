@@ -209,6 +209,7 @@ section Rows
 
 variable {env : Env} {m : EnvModel V env} {g : ClassGen} {rd : ClassRead} {K : Nat}
   {tys : Nat → Expr} {ψ : Name → Nat} {C : TgtCls V} {hC : C.Ok m.M K}
+  {hCdef : C.Def g.pre.length K}
 
 /-- **Every `ih` call lands at a live class**, its indices fitting the callee's index telescope
 (`genFam_hcall`'s chain, from the call typing alone). -/
@@ -258,7 +259,7 @@ theorem genFam_minor (hg : ClassGenScoped g)
     (hdecl : ∀ c, c < K → ∀ j, j < C.nCt c → GenDecl m ψ g rd C c j)
     (callTy : ∀ xs : List V, FitsS (openTele m.M ψ ρ₀ σ₀ 0 g.pre) xs →
       ∀ c, c < K → ∀ j, j < C.nCt c → ∀ (i : V) (fs : List V), i ∈ˢ C.Is xs c →
-      C.fit xs c i j fs → ∀ q ∈ (genFamOf m.M g rd K tys ψ C hC).ihd xs c j fs, q.t < K ∧
+      C.fit xs c i j fs → ∀ q ∈ (genFamOf m.M g rd K tys ψ C hC hCdef).ihd xs c j fs, q.t < K ∧
         ∀ bs, FitsS q.tele bs →
         (q.is bs).length = (genCi g rd q.t).nIdx ∧
         SpineOk (xs.getD (genMotPos g (genClsOf rd q.t)) empty) (q.is bs ++ [q.x bs]) ∧
@@ -266,13 +267,14 @@ theorem genFam_minor (hg : ClassGenScoped g)
     (xs : List V) (hxs : FitsS (openTele m.M ψ ρ₀ σ₀ 0 g.pre) xs) :
     ∀ c, c < K → ∀ j, j < C.nCt c → ∀ (i : V) (fs : List V),
       i ∈ˢ C.Is xs c → C.fit xs c i j fs →
-      ∀ hs : List V, hs.length = ((genFamOf m.M g rd K tys ψ C hC).ihd xs c j fs).length →
+      ∀ hs : List V, hs.length = ((genFamOf m.M g rd K tys ψ C hC hCdef).ihd xs c j fs).length →
       (∀ (l : Nat) (q : GenIh V) (h : V),
-        ((genFamOf m.M g rd K tys ψ C hC).ihd xs c j fs)[l]? = some q → hs[l]? = some h →
-        h ∈ˢ piTele q.tele fun bs =>
-          (genFamOf m.M g rd K tys ψ C hC).F xs q.t (C.tupOf q.t (q.is bs)) (q.x bs)) →
-      appList ((genFamOf m.M g rd K tys ψ C hC).mn xs c j) (fs ++ hs) ∈ˢ
-        (genFamOf m.M g rd K tys ψ C hC).F xs c i (C.injX c j fs) := by
+        ((genFamOf m.M g rd K tys ψ C hC hCdef).ihd xs c j fs)[l]? = some q → hs[l]? = some h →
+        h ∈ˢ piTele q.tele (fun bs =>
+          (genFamOf m.M g rd K tys ψ C hC hCdef).F xs q.t (C.tupOf q.t (q.is bs)) (q.x bs))
+          q.tele_def (ConLeche.SetTheory.Tower.DefListFun.of_defList fun _ _ _ _ hL => by fo_def)) →
+      appList ((genFamOf m.M g rd K tys ψ C hC hCdef).mn xs c j) (fs ++ hs) ∈ˢ
+        (genFamOf m.M g rd K tys ψ C hC hCdef).F xs c i (C.injX c j fs) := by
   intro c hc j hj i fs hi hf hs hhl hhs
   have hxl : xs.length = g.pre.length := FitsS.length_eq (T := openTele m.M ψ ρ₀ σ₀ 0 g.pre) hxs
   have R := hrun c hc j hj
@@ -306,12 +308,13 @@ theorem genFam_minor (hg : ClassGenScoped g)
   -- the `ih` values in the raw binder types
   have hhs' : ∀ (l : Nat) (q : GenIh V) (h : V), (genIhd m.M ψ g rd xs c j fs)[l]? = some q →
       hs[l]? = some h →
-      h ∈ˢ piTele q.tele fun bs =>
-        appList (xs.getD (genMotPos g (genClsOf rd q.t)) empty) (q.is bs ++ [q.x bs]) := by
+      h ∈ˢ piTele q.tele (fun bs =>
+        appList (xs.getD (genMotPos g (genClsOf rd q.t)) empty) (q.is bs ++ [q.x bs]))
+        q.tele_def (ConLeche.SetTheory.Tower.DefListFun.of_defList fun _ _ _ _ hL => by fo_def) := by
     intro l q h hq hh
     have hmem := hhs l q h hq hh
     obtain ⟨ht, hct⟩ := callTy xs hxs c hc j hj i fs hi hf q (List.mem_of_getElem? hq)
-    refine (piTele_congr q.tele fun bs hbs => ?_) ▸ hmem
+    refine (congrArg (h ∈ˢ ·) (piTele_congr q.tele fun bs hbs => ?_)).mp hmem
     obtain ⟨hl', hids⟩ := genFam_callLive hg cls_lt htys motPos motTy wd read guard hxs ht
       (hct bs hbs)
     show appList (xs.getD (genMotPos g (genClsOf rd q.t)) empty)
@@ -321,7 +324,7 @@ theorem genFam_minor (hg : ClassGenScoped g)
     fun q hq => (R.callee q hq).1
   have hmin := genMinor_mem hg hslot rfl R.mem rfl R.find hrule hrt hop hxl hm hfs hhl hhs'
   -- the conclusion, read as the motive at the decoding
-  have hmn : (genFamOf m.M g rd K tys ψ C hC).mn xs c j = xs.getD (g.nP + s) empty := by
+  have hmn : (genFamOf m.M g rd K tys ψ C hC hCdef).mn xs c j = xs.getD (g.nP + s) empty := by
     show xs.getD (g.nP + genMinorSlot g rd c j) empty = _
     rw [genMinorSlot_of rfl rfl hslot]
   rw [hmn]
@@ -381,11 +384,12 @@ section Split
 
 variable {env : Env} {m : EnvModel V env} {g : ClassGen} {rd : ClassRead} {K : Nat}
   {tys : Nat → Expr} {ψ : Name → Nat} {C : TgtCls V} {hC : C.Ok m.M K}
+  {hCdef : C.Def g.pre.length K}
 
 /-- **`GenSplitHyps` from the split's premises**: the call typing by the stored type's
 inference (`genCallTy_of`), the minor row by `genFam_minor`. -/
-theorem genSplitHyps_of (H : GenSplitRun m g rd K tys ψ C (genFamOf m.M g rd K tys ψ C hC)) :
-    GenSplitHyps m g rd K tys ψ C (genFamOf m.M g rd K tys ψ C hC) := by
+theorem genSplitHyps_of (H : GenSplitRun m g rd K tys ψ C (genFamOf m.M g rd K tys ψ C hC hCdef)) :
+    GenSplitHyps m g rd K tys ψ C (genFamOf m.M g rd K tys ψ C hC hCdef) := by
   have motPos : ∀ c, c < K → genMotPos g (genClsOf rd c) < g.pre.length := fun c hc => by
     obtain ⟨s, hs⟩ := H.mot c hc; exact (genMot_of H.hg hs).1
   have motTy : ∀ c, c < K → ∃ T, g.motiveTy (genClsOf rd c) (genMotPos g (genClsOf rd c)) =
@@ -400,7 +404,7 @@ theorem genSplitHyps_of (H : GenSplitRun m g rd K tys ψ C (genFamOf m.M g rd K 
       (TgtCls.live_of_mem_Is hi) fs).mpr hf.2.1
   have callTy : ∀ xs : List V, FitsS (openTele m.M ψ ρ₀ σ₀ 0 g.pre) xs →
       ∀ c, c < K → ∀ j, j < C.nCt c → ∀ (i : V) (fs : List V), i ∈ˢ C.Is xs c →
-      C.fit xs c i j fs → ∀ q ∈ (genFamOf m.M g rd K tys ψ C hC).ihd xs c j fs, q.t < K ∧
+      C.fit xs c i j fs → ∀ q ∈ (genFamOf m.M g rd K tys ψ C hC hCdef).ihd xs c j fs, q.t < K ∧
         ∀ bs, FitsS q.tele bs →
         (q.is bs).length = (genCi g rd q.t).nIdx ∧
         SpineOk (xs.getD (genMotPos g (genClsOf rd q.t)) empty) (q.is bs ++ [q.x bs]) ∧
@@ -410,13 +414,13 @@ theorem genSplitHyps_of (H : GenSplitRun m g rd K tys ψ C (genFamOf m.M g rd K 
     exact genCallTy_of m.wf H.hW H.hI H.hg (H.htys c hc) (motPos c hc) hinf hTf (H.wd c hc)
       H.hrun hdecl' xs hxs c hc
   exact ⟨H.hg, H.guard, H.cls_lt, H.htys, motPos, motTy, H.wd, H.read, callTy,
-    genFam_minor (hC := hC) H.hg H.cls_lt H.htys motPos motTy H.wd H.read H.guard H.hrun
+    genFam_minor (hC := hC) (hCdef := hCdef) H.hg H.cls_lt H.htys motPos motTy H.wd H.read H.guard H.hrun
       H.hdecl callTy, H.lic, H.ind⟩
 
 /-- **THE SPLIT OF THE GENERATED FAMILY at one level assignment**, from its premises. -/
 theorem genFamOf_split_of
-    (H : GenSplitRun m g rd K tys ψ C (genFamOf m.M g rd K tys ψ C hC)) :
-    (genFamOf m.M g rd K tys ψ C hC).Split :=
+    (H : GenSplitRun m g rd K tys ψ C (genFamOf m.M g rd K tys ψ C hC hCdef)) :
+    (genFamOf m.M g rd K tys ψ C hC hCdef).Split :=
   genFamOf_split (genSplitHyps_of H)
 
 end Split
@@ -459,6 +463,7 @@ theorem genSplitRunS_of_run
     (mC : EnvModel V envC) (hoff : OffBase envC mC.M) (ψ : Name → Nat)
     {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
     {hC : (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length}
+    {hCdef : (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Def R.g.pre.length out.length}
     (hg : ClassGenScoped R.g)
     (read : ∀ c, c < out.length → GenClsRead mC ψ R.g R.rd (genCls mC.M ψ R.g R.rd DB Dc mc cvc) c)
     (hrun : ∀ c, c < out.length → ∀ j, j < (genCls mC.M ψ R.g R.rd DB Dc mc cvc).nCt c →
@@ -466,7 +471,7 @@ theorem genSplitRunS_of_run
     (hdecl : ∀ c, c < out.length → ∀ j, j < (genCls mC.M ψ R.g R.rd DB Dc mc cvc).nCt c →
       GenDecl mC ψ R.g R.rd (genCls mC.M ψ R.g R.rd DB Dc mc cvc) c j)
     (lic : ∀ xs : List V, FitsS (openTele mC.M ψ ρ₀ σ₀ 0 R.g.pre) xs →
-      (genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ hC).ℓ ≠ 0 →
+      (genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ hC hCdef).ℓ ≠ 0 →
       ∀ c, c < out.length →
       ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).D c).w ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).ψ c)
         = 0 →
@@ -475,9 +480,9 @@ theorem genSplitRunS_of_run
         (genCls mC.M ψ R.g R.rd DB Dc mc cvc).fit xs c i j' fs' → j = j' ∧ fs = fs')
     (ind : ∀ xs : List V, FitsS (openTele mC.M ψ ρ₀ σ₀ 0 R.g.pre) xs →
       (genCls mC.M ψ R.g R.rd DB Dc mc cvc).ClassInd out.length
-        ((genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ hC).call xs) xs) :
+        ((genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ hC hCdef).call xs) xs) :
     GenSplitRun mC R.g R.rd out.length (genRunTys out) ψ (genCls mC.M ψ R.g R.rd DB Dc mc cvc)
-      (genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ hC) := by
+      (genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ hC hCdef) := by
   obtain ⟨hW0, hW, hD, hI, -⟩ := checkSound mC hoff ψ
   refine ⟨hg, fun _ _ => trivial, fun c hc => ?_, fun c hc => (genRun_ty_at R hc).1,
     fun c hc => ?_, fun c hc => ?_, fun c hc => ?_, hW, hI, read, hrun, hdecl, lic, ind⟩
@@ -577,6 +582,7 @@ theorem genSplitHyps_run
     (mC : EnvModel V envC) (hoff : OffBase envC mC.M)
     {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
     (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
+    (hCdef : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Def R.g.pre.length out.length)
     (hg : ClassGenScoped R.g) (hL : GenBlockLink mC R.g R.rd out.length DB)
     (hO : GenOutLink mC R.g R.rd out.length DB Dc mc cvc)
     (hnd : GenCtorNames R.g)
@@ -593,7 +599,7 @@ theorem genSplitHyps_run
     (hdecl : ∀ ψ c, c < out.length → ∀ j, j < (genCls mC.M ψ R.g R.rd DB Dc mc cvc).nCt c →
       GenDecl mC ψ R.g R.rd (genCls mC.M ψ R.g R.rd DB Dc mc cvc) c j)
     (lic : ∀ ψ (xs : List V), FitsS (openTele mC.M ψ ρ₀ σ₀ 0 R.g.pre) xs →
-      (genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ (hC ψ)).ℓ ≠ 0 →
+      (genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ (hC ψ) (hCdef ψ)).ℓ ≠ 0 →
       ∀ c, c < out.length →
       ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).D c).w ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).ψ c)
         = 0 →
@@ -602,10 +608,10 @@ theorem genSplitHyps_run
         (genCls mC.M ψ R.g R.rd DB Dc mc cvc).fit xs c i j' fs' → j = j' ∧ fs = fs')
     (ind : ∀ ψ (xs : List V), FitsS (openTele mC.M ψ ρ₀ σ₀ 0 R.g.pre) xs →
       (genCls mC.M ψ R.g R.rd DB Dc mc cvc).ClassInd out.length
-        ((genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ (hC ψ)).call xs) xs) :
+        ((genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ (hC ψ) (hCdef ψ)).call xs) xs) :
     ∀ ψ, GenSplitHyps mC R.g R.rd out.length (genRunTys out) ψ
       (genCls mC.M ψ R.g R.rd DB Dc mc cvc)
-      (genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ (hC ψ)) := by
+      (genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ (hC ψ) (hCdef ψ)) := by
   intro ψ
   refine genSplitHyps_of (genSplitRunS_of_run R mC hoff ψ hg (fun c hc => ?_)
     (fun c hc j hj => genRuleRunS_of_run R hnd hc (hnCt ψ c hc j hj)
@@ -625,6 +631,7 @@ theorem genFamOf_split_run
     (mC : EnvModel V envC) (hoff : OffBase envC mC.M)
     {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
     (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
+    (hCdef : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Def R.g.pre.length out.length)
     (hg : ClassGenScoped R.g) (hL : GenBlockLink mC R.g R.rd out.length DB)
     (hO : GenOutLink mC R.g R.rd out.length DB Dc mc cvc)
     (hnd : GenCtorNames R.g)
@@ -641,7 +648,7 @@ theorem genFamOf_split_run
     (hdecl : ∀ ψ c, c < out.length → ∀ j, j < (genCls mC.M ψ R.g R.rd DB Dc mc cvc).nCt c →
       GenDecl mC ψ R.g R.rd (genCls mC.M ψ R.g R.rd DB Dc mc cvc) c j)
     (lic : ∀ ψ (xs : List V), FitsS (openTele mC.M ψ ρ₀ σ₀ 0 R.g.pre) xs →
-      (genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ (hC ψ)).ℓ ≠ 0 →
+      (genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ (hC ψ) (hCdef ψ)).ℓ ≠ 0 →
       ∀ c, c < out.length →
       ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).D c).w ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).ψ c)
         = 0 →
@@ -650,9 +657,9 @@ theorem genFamOf_split_run
         (genCls mC.M ψ R.g R.rd DB Dc mc cvc).fit xs c i j' fs' → j = j' ∧ fs = fs')
     (ind : ∀ ψ (xs : List V), FitsS (openTele mC.M ψ ρ₀ σ₀ 0 R.g.pre) xs →
       (genCls mC.M ψ R.g R.rd DB Dc mc cvc).ClassInd out.length
-        ((genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ (hC ψ)).call xs) xs) :
-    ∀ ψ, (genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ (hC ψ)).Split := fun ψ =>
-  genFamOf_split (genSplitHyps_run R mC hoff hC hg hL hO hnd hnCt hidx hdecl lic ind ψ)
+        ((genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ (hC ψ) (hCdef ψ)).call xs) xs) :
+    ∀ ψ, (genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ (hC ψ) (hCdef ψ)).Split := fun ψ =>
+  genFamOf_split (genSplitHyps_run R mC hoff hC hCdef hg hL hO hnd hnCt hidx hdecl lic ind ψ)
 
 end Run
 

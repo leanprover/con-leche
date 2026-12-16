@@ -364,10 +364,10 @@ the checker builds.
 
 A model is a function `model : Name → List Nat → V`. It gives the set
 that a constant denotes at the values of its universe level parameters.
-[`IsModel V model C`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L236-L237)
+[`IsModel V model C`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L429-L430)
 says that `model` satisfies every constant in the set `C`. It satisfies
 a constant `c`
-([`ModelOf`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L225-L226))
+([`ModelOf`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L418-L419))
 if, at every list of level values, one per level parameter of `c`:
 
 * `model c.name vals` is a member of what the type of `c` denotes;
@@ -385,7 +385,7 @@ conditions.
 
 For a list of declarations `ds`, the set `C` is
 `(· ∈ constantsOf ds)`. Each declaration contributes these constants
-([`Declaration.constants`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L174-L182)):
+([`Declaration.constants`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L367-L375)):
 
 | Declaration | Constants |
 |---|---|
@@ -403,7 +403,7 @@ names its parts.
 #### Recursor rules
 
 A recursor's rule holds
-([`RuleHolds`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L212-L216))
+([`RuleHolds`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L405-L409))
 if the two sides of its ι equation denote the same set at all values of
 the equation's binders. The ι equation (`iotaEqOf`) consists of these
 binders and two sides: the recursor applied to a constructor, and the
@@ -411,7 +411,7 @@ rule's right-hand side. The binders are the recursor's parameters,
 motives and minor premises, followed by the constructor's fields. Each
 value is a member of the set that its binder's type denotes at the
 values before it
-([`ForallBinders`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L194-L198)).
+([`ForallBinders`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L387-L391)).
 
 The equation is constructed from the recursor's own type, without
 looking up a constructor. The checker accepts a recursor only when this
@@ -419,7 +419,7 @@ construction agrees with the one obtained through its constructor (§14).
 
 ### How a term denotes a set
 
-[`Expr.eval model φ σ ρ e`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L138-L139)
+[`Expr.eval model φ σ ρ e`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L257-L258)
 is the set that the term `e` denotes, where `φ` gives a natural number
 to every universe parameter, `σ` a set to every free variable (by its
 level) and `ρ` a set to every bound variable. It
@@ -463,7 +463,7 @@ whatever the model gives them. Their own declarations fix that meaning.
 
 * Where `C` declares `False.rec` as the prelude does
   (`DeclaresFalse`), `False` denotes the empty set
-  ([`IsModel.false_empty` in `ConLeche/Semantics/IsModelBasis.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Semantics/IsModelBasis.lean#L44)).
+  ([`IsModel.false_empty` in `ConLeche/Semantics/IsModelBasis.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Semantics/IsModelBasis.lean#L45)).
 * Where `C` declares `Eq`, `Eq.refl` and `Eq.rec` as the prelude does
   (`DeclaresEq`), `@Eq A a b` denotes the truth value of `a = b`
   (`IsModel.eq_eqv` in the same file).
@@ -521,7 +521,7 @@ If exit 0 is possible on a snapshot where the file contains the bytes
 
 ### No accepted file declares a theorem of type `False`
 
-[Theorem `main_no_False`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L56-L58)
+[Theorem `main_no_False`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L57-L59)
 is the consistency corollary for a lean4export file: no exit 0 of
 `-- <file>` is possible on a snapshot where the file is a
 `jsonWithTheoremFalse` file.
@@ -585,7 +585,7 @@ declaration whose value uses `sorry`; the model treats it as an axiom
 with that statement. The theorems are about the challenge's input alone.
 
 For two lean4export files,
-[`main_compare_json_model`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L64-L67)
+[`main_compare_json_model`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L66-L69)
 says that if `--compare -- <c> <s>` can exit 0, the run read the file
 `c`, the file parses, and its records have a model. The corresponding
 theorem for the checking functions is
@@ -596,7 +596,7 @@ accepts the challenge's records with them, the challenge's records
 have a model.
 
 For `.olean` files,
-[`main_compare_model`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L93-L102)
+[`main_compare_model`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L95-L104)
 is about `--olean --compare --trusted-search-path=<T> --search-path=<D> -- <c> <s>`.
 The challenge's directories are `T`, or `D` if `T` names none
 (`Driver.trustedOr`). If the run can exit 0 on a snapshot, then on
@@ -624,7 +624,7 @@ A development can be checked one module at a time (§0). The theorems
 then give one model per module, and the models agree on what the
 modules see of each other.
 
-[Theorem `main_modular`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L119-L135)
+[Theorem `main_modular`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L121-L137)
 has two hypotheses, on one snapshot `fs`:
 
 * `--check-graph --search-path=<dirs> -- <root>` can exit 0;
@@ -648,13 +648,13 @@ A module `m` sees `n` as `m'`'s if the header of `m` loads a part of
 part where some path of imports loads `m'` whole, else the exported
 part (`Olean.Loads`).
 
-[`main_modular_one`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L141-L154)
+[`main_modular_one`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L143-L156)
 gives the same family from one exit 0 of
 `--olean --modular --search-path=<dirs> -- <root>`.
 
 #### A modular comparison
 
-[`main_modular_compare`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L163-L183)
+[`main_modular_compare`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L165-L185)
 combines modular checking with comparison. Its hypotheses are the
 commands that `--schedule-commands --compare -- <c> <s>` prints, each with
 `--trusted-search-path=<T> --search-path=<D>`, on one snapshot:
@@ -670,7 +670,7 @@ of `C`. The constants of `C` include its holes, each as the axiom of its
 statement. `main_modular_compare_one` gives the same from one exit 0
 of `--olean --modular --compare`.
 
-[`main_modular_compare_no_False`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L209-L224)
+[`main_modular_compare_no_False`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L212-L227)
 adds, under the same hypotheses, that the private part of `C` contains no
 constant of type `False`, including a hole `x : False`. The family
 alone does not give this: the compare worker reads `C` with the
@@ -981,7 +981,7 @@ judgement or an accepted-implies-derivable theorem.
 ### One evaluation
 
 The proof reads the checker's own expressions with the function of the
-statement, [`Expr.eval`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L138-L139) (§1). There is
+statement, [`Expr.eval`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L257-L258) (§1). There is
 no second term language and no partial reading: every expression,
 well typed or not, has a value.
 
@@ -989,18 +989,18 @@ An open expression is evaluated at a valuation `σ` of its free variables,
 indexed by de Bruijn level. Opening a binder at a fresh free variable and
 evaluating at a valuation that gives that variable the value `x` is the
 same as evaluating the body with `x` pushed onto the bound variables
-([`eval_open`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Semantics/Eval.lean#L370-L372)). The other laws
+([`eval_open`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Semantics/Eval.lean#L413-L415)). The other laws
 of `Expr.eval` that the proof uses, for substitution, universe
 instantiation and environment growth, are in the same module.
 
 ### The semantic invariant
 
-[`WellDenoted`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Semantics/EvalWD.lean#L142-L161)
+[`WellDenoted`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Semantics/EvalWD.lean#L143-L162)
 records the conditions the evaluation needs, recursively through an
 expression. For example, a binder's domain must evaluate to a type, and
 an application must apply either the proof point or a function graph to
 a member of its domain.
-[`FvarsOk`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Semantics/EvalWD.lean#L654-L655)
+[`FvarsOk`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Semantics/EvalWD.lean#L655-L656)
 asks of a valuation that each free variable's value lies in the value of
 each of its type annotations; it is how the claims speak about a local
 context.
@@ -1196,14 +1196,14 @@ indexed by the types' indices. For mutual blocks it uses a least fixed tuple of
 families; nested fields use the container's own fixed point. The positivity
 check supports the accessibility argument that places the fixed point in the
 universe
-([`closed_of_acc` in `ConLeche/SetModel/Access.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/SetModel/Access.lean#L243)).
+([`closed_of_acc` in `ConLeche/SetModel/Access.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/SetModel/Access.lean#L599)).
 
 A recursor is interpreted using the least relation closed under its rules. The
 block's induction principle shows that this relation gives a unique value at
 each major premise
 ([`ConLeche/SetModel/GraphRec.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/SetModel/GraphRec.lean#L36-L40)).
 The model construction for an installed block is proved by
-[`blockInstall` in `ConLeche/Model/Inductives/BlockStep.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Inductives/BlockStep.lean#L353-L361).
+[`blockInstall` in `ConLeche/Model/Inductives/BlockStep.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Inductives/BlockStep.lean#L356-L364).
 
 ## 6. The Nat operations
 
@@ -1259,7 +1259,7 @@ through the projections of `UInt8`, `BitVec` and `Fin`.
 `(UInt8.ofNat n).toBitVec.toFin.val` is `Nat.mod n 256` by definitional
 equality. Together the two equations give the number of each byte of a
 literal. The model proof derives the literal results from them
-([`byteOpsS_install`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/ByteEqs.lean#L472)).
+([`byteOpsS_install`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/ByteEqs.lean#L473)).
 
 The certification reads the declarations its equations name, such as
 `ByteArray.mk`, `Array.mk`, `List.cons` and `Nat.mod`, with their expected
@@ -1313,31 +1313,48 @@ its relation to a consistency analysis of Lean.
 
 ### The interface
 
-The [`SetTheory` class](https://github.com/leanprover/con-leche/blob/master/ConLeche/SetTheory/Core.lean#L95-L133)
+The strictly first-order [`SetTheory` class](https://github.com/leanprover/con-leche/blob/master/ConLeche/SetTheory/Core.lean#L73-L110)
 specifies membership, extensionality, pairing, union, power set,
-regularity and replacement for arbitrary Lean functions. It also assumes
-an ω-chain of Grothendieck universes, each a member of the next; the
-[`IsTGUniverse` predicate](https://github.com/leanprover/con-leche/blob/master/ConLeche/SetTheory/Core.lean#L89-L93)
-states universehood in Tarski's form with transitivity.
+regularity, a first-order replacement schema over countable object-language
+formulas (`Formula` in `ConLeche/SetTheory/Formula.lean`, evaluated over
+`Mem` with finite parameter tuples in `V`), and the first-order Jech-form
+Axiom of Choice (`choice` yielding an internal choice function
+`IsChoiceFn`). It also assumes an ω-chain of Grothendieck universes, each a
+member of the next; the
+[`IsGrothendieck` structure](https://github.com/leanprover/con-leche/blob/master/ConLeche/SetTheory/Core.lean#L56-L67)
+states universehood in SGA4 form (transitivity, pairing, power set, indexed
+unions).
 
-Infinity is derived from the interface, and choice comes from Lean's
-meta-logic. The derived set operations are in `ConLeche/SetTheory/Derive/*`.
+Infinity is derived from the interface, and choice is an explicit
+first-order axiom on `V` rather than global meta-level selection.
+Compositional first-order definability witnesses (`DefRel`, `DefFun` in
+`ConLeche/SetTheory/Definable.lean`, discharged by `fo_def` in
+`ConLeche/SetTheory/DefTactic.lean` outside `Challenge`'s specification
+closure) certify replacement instances (`HasImage`, `HasSep`), and
+proof-carrying set constructors (`HasGraph` for function graphs and `lamV`,
+`HasSigmaPairs` for dependent pairs/sums and `piV`, choice-free `quotLiftR`
+for quotients, and internal `WF A` tree codes in
+`ConLeche/SetModel/Access.lean` for `closed_of_acc`) keep every set-forming
+step inside first-order ZFC⁻ plus universes. The derived set operations are
+in `ConLeche/SetTheory/Derive/*`.
 
 ### The bridge and relative consistency
 
 The separate `bridge/lean4lean-model` package relates the interface to
 Carneiro's consistency analysis of Lean. Its theorem
-[`carneiro_implies_conleche`](https://github.com/leanprover/con-leche/blob/master/bridge/lean4lean-model/ConLecheBridge/Carneiro.lean#L200-L202)
+[`carneiro_implies_conleche`](https://github.com/leanprover/con-leche/blob/master/bridge/lean4lean-model/ConLecheBridge/Carneiro.lean#L336-L338)
 constructs a `SetTheory` instance on Mathlib's `ZFSet` from a strictly
 increasing ω-sequence of inaccessible cardinals, the hypothesis used in
 that analysis. The main ConLeche libraries do not depend on Mathlib.
 
 The consistency result is relative to the existence of a `SetTheory`
-instance: under that assumption, an accepted input with Lean's `False`
-declaration cannot also declare a constant of type `False` (§1). The
-Lean proof does not establish the existence of such an instance without
-an additional assumption, so it does not prove Lean's own consistency
-unconditionally.
+instance, packaged by the `*_no_False` theorems as
+[`ModelExists`](https://github.com/leanprover/con-leche/blob/master/ConLeche/SetTheory/Core.lean#L185-L186)
+(essentially the consistency / non-vacuity of this first-order set theory):
+under that assumption, an accepted input with Lean's `False` declaration
+cannot also declare a constant of type `False` (§1). The Lean proof does not
+establish the existence of such an instance without an additional
+assumption, so it does not prove Lean's own consistency unconditionally.
 
 ## 8. Axioms
 
@@ -1349,7 +1366,8 @@ how it handles compiler-trust declarations.
 The checker accepts `propext` and `Classical.choice` after checking their
 [pinned types and prerequisite inductive shapes](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/StdAxioms.lean#L185-L214).
 Both are true in the set model: `propext` by extensionality of
-propositions and `Classical.choice` by choice. `Quot.sound` belongs to
+propositions and `Classical.choice` by the internal universe choice
+function `univChoiceFn` derived from `SetTheory.choice`. `Quot.sound` belongs to
 the pinned `Quot` block.
 
 The checker checks a `sorryAx` declaration for well-formedness but
@@ -1523,7 +1541,9 @@ execution modes:
 - The arena tutorial and end-to-end fixtures have pinned verdicts; the suites
   also run in trusted mode and with different worker counts.
 - `tests/challenge.sh` checks that the challenge builds with only its expected
-  `sorry` warnings. `scripts/selfcheck.sh` compares the challenge with the
+  `sorry` warnings, and `tests/old-set-theory.sh` checks that the replaced
+  second-order `SetTheory` class is preserved verbatim (modulo namespace) and
+  still implies the current first-order class. `scripts/selfcheck.sh` compares the challenge with the
   solution using both `.olean` files and exported JSON, and checks the
   justified names against `comparator.json`.
 - `tests/olean.sh` checks committed and corrupted `.olean` fixtures, while

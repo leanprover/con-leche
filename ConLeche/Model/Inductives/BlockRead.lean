@@ -294,6 +294,40 @@ theorem nestOcc_mkAppN_args {names : List Name} {lo hi : Nat} :
 
 /-! ## The datum -/
 
+private theorem defListTeleS_congr' : ∀ {n m k : Nat} {F F' : (Fin k → V) → List V → TeleS V m},
+    DefListTeleS k n m F → (∀ env as, as.length = n → F env as = F' env as) →
+    DefListTeleS k n m F'
+  | 0, _, _, _, _, hF, heq => DefTeleS.congr hF fun env => heq env [] rfl
+  | n + 1, _, _, _, _, hF, heq =>
+    defListTeleS_congr' (n := n) hF fun v as hl => heq (ftail v) (v 0 :: as) (by simp [hl])
+
+private theorem defListTeleS_of_defList_aux {m : Nat} (F : List V → TeleS V m) :
+    ∀ (n r p : Nat) (pre : (Fin p → V) → List V), DefList p r pre →
+      (∀ (q : Nat) (L : (Fin q → V) → List V), DefList q (r + n) L →
+        DefTeleS q m fun env => F (L env)) →
+      DefListTeleS p n m fun env as => F (pre env ++ as)
+  | 0, _, p, pre, hpre, hq => (hq p pre hpre).congr fun env => by simp
+  | n + 1, r, p, pre, hpre, hq => by
+    show DefListTeleS (p + 1) n m fun v as => F (pre (ftail v) ++ (v 0 :: as))
+    have hpre' : DefList (p + 1) (r + 1) fun v => pre (ftail v) ++ [v 0] :=
+      DefList.append
+        ⟨fun v => hpre.length (ftail v),
+         fun i hi => DefFun.comp_tuple (hpre.getD i hi) fun j => DefFun.proj j.succ⟩
+        (DefList.cons (DefFun.proj 0) DefList.nil)
+    refine defListTeleS_congr'
+      (defListTeleS_of_defList_aux F n (r + 1) (p + 1) (fun v => pre (ftail v) ++ [v 0]) hpre'
+        fun q L hL => hq q L (by rwa [show r + (n + 1) = r + 1 + n by omega]))
+      fun v as _ => by simp [List.append_assoc]
+
+theorem defListTeleS_of_defList {n m : Nat} {F : List V → TeleS V m}
+    (hF : ∀ (p : Nat) (L : (Fin p → V) → List V), DefList p n L →
+      DefTeleS p m fun env => F (L env)) :
+    DefListTeleS 0 n m fun _ as => F as :=
+  defListTeleS_congr'
+    (defListTeleS_of_defList_aux F n 0 0 (fun _ => []) DefList.nil
+      fun q L hL => hF q L (by simpa using hL))
+    fun _ as _ => by simp
+
 /-- **A uniform block's value datum, read off its stored types at the model `M₀`** (see the
 module docstring). -/
 @[expose] noncomputable def BlockData.ofStored (M₀ : Name → List Nat → V)
@@ -316,6 +350,44 @@ module docstring). -/
   nF := nF
   fields := fun ψ c j ps hs => evalTele M₀ ψ (crestVal ps hs) (nF c j) ρ₀ (crest c j)
   resIdx := fun ψ c j ps hs fs => (idxArgs c j).map (eval M₀ ψ (crestVal ps hs) (pushList fs ρ₀))
+  params_def := fun ψ =>
+    DefTeleS.evalTele_apply M₀ ψ nP (formerTy 0) (DefFrame.const _) (DefFrame.const _)
+  pars_def := fun m ψ =>
+    DefTeleS.evalTele_apply M₀ ψ nP (formerTy m) (DefFrame.const _) (DefFrame.const _)
+  ids_def_at := fun c ψ ps =>
+    DefTeleS.evalTele_apply M₀ ψ (nIdx c) (piBody nP (formerTy c))
+      (DefFrame.const _) (DefFrame.const _)
+  ids_def := fun c ψ => defListTeleS_of_defList fun _ _ hPs =>
+    DefTeleS.evalTele_apply M₀ ψ (nIdx c) (piBody nP (formerTy c))
+      (DefFrame.const _) (DefFrame.pushList_apply hPs (DefFrame.const _))
+  fields_def_at := fun ψ c j ps => defListTeleS_of_defList fun _ _ hHs =>
+    DefTeleS.evalTele_apply M₀ ψ (nF c j) (crest c j)
+      (DefFrame.crestVal_apply_constPs ps hHs) (DefFrame.const _)
+  fields_def := fun ψ c j =>
+    DefTeleS.evalTele_apply M₀ ψ (nF c j) (crest c j)
+      (DefFrame.crestVal_apply
+        (DefList.ofFn fun i => DefFun.ftake_proj i)
+        (DefList.ofFn fun i => DefFun.fdrop_proj i))
+      (DefFrame.const _)
+  resIdx_len := fun _ _ _ _ _ _ => by simp
+  resIdx_def_at := fun ψ c j ps l =>
+    DefFun.list_getD_apply l
+      (DefList.map (idxArgs c j) fun a _ =>
+        DefFun.eval_frame M₀ ψ a
+          (DefFrame.crestVal_apply_constPs ps (DefList.ofFn fun i => DefFun.ftake_proj i))
+          (DefFrame.pushList_apply (DefList.ofFn fun i => DefFun.fdrop_proj i) (DefFrame.const _)))
+      DefFun.empty
+  resIdx_def := fun ψ c j l =>
+    DefFun.list_getD_apply l
+      (DefList.map (idxArgs c j) fun a _ =>
+        DefFun.eval_frame M₀ ψ a
+          (DefFrame.crestVal_apply
+            (DefList.ofFn fun i => DefFun.comp_tuple (DefFun.ftake_proj i) fun _ =>
+              DefFun.ftake_proj _)
+            (DefList.ofFn fun i => DefFun.comp_tuple (DefFun.fdrop_proj i) fun _ =>
+              DefFun.ftake_proj _))
+          (DefFrame.pushList_apply (DefList.ofFn fun i => DefFun.fdrop_proj i) (DefFrame.const _)))
+      DefFun.empty
 
 variable {M₀ : Name → List Nat → V} {names lps : List Name} {k nP : Nat} {resSort : Level}
   {nIdx : Nat → Nat} {formerTy : Nat → Expr} {u : Nat → (Name → Nat) → Nat}
@@ -335,14 +407,12 @@ theorem ofStored_former_eval {mm : Nat}
       piTele (d.pars mm ψ) fun ps => piTele (d.ids mm ψ ps) fun _ => (univ (d.w ψ) : V) := by
   intro d
   obtain ⟨h1, h2⟩ := stripPis_add_isSome nP (nIdx mm) hstrip
-  show eval M₀ ψ σ₀ ρ₀ (formerTy mm) = piTele (evalTele M₀ ψ σ₀ nP ρ₀ (formerTy mm)) fun ps =>
-    piTele (evalTele M₀ ψ σ₀ (nIdx mm) (pushList ps ρ₀) (piBody nP (formerTy mm))) fun _ =>
-      (univ (resSort.eval ψ) : V)
-  rw [eval_piTele nP ρ₀ h1]
+  rw [evalS, eval_piTele nP ρ₀ h1]
   refine piTele_congr _ fun ps _ => ?_
   rw [eval_piTele (nIdx mm) _ h2]
   refine piTele_congr _ fun is _ => ?_
   rw [← piBody_add, hbody, eval_sort, hs ψ]
+  rfl
 
 /-- **A constructor's crest reads as its hole telescope** in every model agreeing with `M₀` off
 the members (`AgreeOff`) where the crest and its result indices resolve and the crest names no

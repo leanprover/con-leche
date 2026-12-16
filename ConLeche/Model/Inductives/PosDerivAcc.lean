@@ -102,6 +102,7 @@ variable (w : Nat) (ctx : NestCtx)
     (k : NestFieldKind) (nf : Expr) : Prop :=
   (k.flat = false → ok) → ctx.hiAt prog.length ≤ dep → Frame dep e →
   ∀ {P : (Nat → V) → Prop} {R : FrameRel V}, FrameDom M φ P e → HoleRelA w ctx prog P R →
+    (∀ σ σ', R σ σ' → ∀ l, dep ≤ l → σ l = empty) →
     AccConcl w ctx prog nf R (evalF M φ e) ∧ OutMent dep e nf ∧
       OutOk M φ ctx prog dep P k nf e
 
@@ -111,6 +112,7 @@ variable (w : Nat) (ctx : NestCtx)
   ((∃ k ∈ ks, k.flat = false) → ok) → ctx.hiAt prog.length ≤ base + j →
   Frame (base + j) cur →
   ∀ {P : (Nat → V) → Prop} {R : FrameRel V}, FrameDom M φ P cur → HoleRelA w ctx prog P R →
+    (∀ σ σ', R σ σ' → ∀ l, base + j ≤ l → σ l = empty) →
     PiAccThen M φ w ctx prog (ResultAt ctx prog (base + j + nF) res) nF (base + j) nds R cur ∧
       OutTele M φ ctx prog ks nds (base + j) P cur
 
@@ -318,8 +320,8 @@ theorem accConclS_hole {w : Nat} {ctx : NestCtx} {prog : List NestHole} {P : (Na
   have hQ' : HoleQ ctx prog i (wt.getAppArgs.map (evalF M φ)).length := by
     rw [List.length_map]; exact hQ
   rw [hrd]
-  exact ⟨fun hw => PtOnF.holeApp (hR.ptFree hw) hQ', _, AccOnF.holeApp hQ' hcs,
-    SizeOnF.const (unitSet_mem_tg w), InvOnF.const _ _⟩
+  exact ⟨fun hw => PtOnF.holeApp (hR.ptFree hw) hQ', _, AccOnF.holeApp hQ' hcs hR.ptHit,
+    SizeOnF.const (unitSet_mem_tg w), InvOnF.const _ _, fun dep => DefBound.const dep unitSet⟩
 
 variable {w : Nat} {ctx : NestCtx}
 
@@ -351,11 +353,12 @@ theorem posD_acc {M : Name → List Nat → V} {φ : Name → Nat} {w : Nat} {ct
   intro j ts h
   induction h with
   | @const prog dep kb e wt hw hocc =>
-    intro _ hhi hfr P R hP hR
+    intro _ hhi hfr P R hP hR _
     obtain ⟨hfw, hsub, -, heq⟩ := whnf_stepS hred hw hfr hP
     have hco : ConstOnF R (evalF M φ wt) := constOnF_of_nestOcc hR.agree hocc
     refine ⟨AccConcl.of_eqOn hR.dom heq ⟨fun _ => hco.ptOnF, _, hco.accOnF,
-      SizeOnF.const (empty_mem_tg w), InvOnF.const _ _⟩, ?_, ?_⟩
+      SizeOnF.const (empty_mem_tg w), InvOnF.const _ _, fun dep => DefBound.const dep empty⟩,
+      ?_, ?_⟩
     · split
       · exact (outMentS_self dep wt).trans hsub
       · exact outMentS_self dep e
@@ -364,13 +367,29 @@ theorem posD_acc {M : Name → List Nat → V} {φ : Name → Nat} {w : Nat} {ct
       · rename_i hne
         exact ⟨hfr.2.1, hfr.1, fun _ => by simpa using hne, fun _ _ => rfl⟩
   | @pi prog dep kb e a b k nb ts hw hocc ha hb ihb =>
-    intro hcovk hhi hfr P R hP hR
+    intro hcovk hhi hfr P R hP hR hemp
     obtain ⟨hfw, hsub, hPw, heq⟩ := whnf_stepS hred hw hfr hP
     obtain ⟨hPb, -⟩ := FrameDom.open hfw hPw
     obtain ⟨hfa, hwb, hbb, hLb, -, -⟩ := Rules.Frame.binder (Or.inr rfl) hfw
-    obtain ⟨⟨hTRb, Ab, hAb, hszb, hinvb⟩, houtb, hokb⟩ :=
+    have hRd : ∀ σ σ', R σ σ' → R (setF σ dep empty) (setF σ' dep empty) := by
+      intro σ σ' hr
+      have hσ : σ dep = empty := hemp σ σ' hr dep (Nat.le_refl _)
+      have hσ' : σ' dep = empty :=
+        (hR.agree σ σ' hr dep (fun ⟨_, h2⟩ => by omega)).symm.trans hσ
+      have e1 : setF σ dep empty = σ := funext fun l => by
+        by_cases hl : l = dep <;> simp [setF, hl, hσ]
+      have e2 : setF σ' dep empty = σ' := funext fun l => by
+        by_cases hl : l = dep <;> simp [setF, hl, hσ']
+      rw [e1, e2]; exact hr
+    have hAd : ∀ σ, evalF M φ a (setF σ dep empty) = evalF M φ a σ := fun σ =>
+      eval_congr_σ (fun l hl => setF_lt empty hl) ρ₀ hfa.1.fvarsBelow
+    have hemp' : ∀ σ σ', R.underBoth dep (evalF M φ a) σ σ' → ∀ l, dep + 1 ≤ l → σ l = empty := by
+      rintro _ _ ⟨x, σ, σ', rfl, rfl, hr, -, -⟩ l hl
+      simp only [setF, show l ≠ dep by omega, ↓reduceIte]
+      exact hemp σ σ' hr l (by omega)
+    obtain ⟨⟨hTRb, Ab, hAb, hszb, hinvb, hBbdef⟩, houtb, hokb⟩ :=
       ihb hcovk (by omega) (Rules.Frame.open hfa hwb hbb hLb) hPb
-        (hR.underBoth hhi (evalF M φ a))
+        (hR.underBoth hhi (evalF M φ a) (fun d' => defBound_evalF d' a) hRd hAd) hemp'
     have hA : ConstOnF R (evalF M φ a) := constOnF_of_nestOcc hR.agree ha
     have hT : FibTyOnF R dep (evalF M φ a) (evalF M φ (b.instantiate1 (.fvar dep a))) :=
       fun σ σ' hr => ⟨fun x hx => (hPb _ ⟨σ, x, rfl, (hR.dom σ σ' hr).1, hx⟩).2.2,
@@ -380,11 +399,19 @@ theorem posD_acc {M : Name → List Nat → V} {φ : Name → Nat} {w : Nat} {ct
     have hpi : evalF M φ (.forallE a b) =
         piF dep (evalF M φ a) (evalF M φ (b.instantiate1 (.fvar dep a))) :=
       evalF_forallE hwb.fvarsBelow
+    have hSig : ∀ τ : Nat → V, HasSigmaPairs (evalF M φ a τ) fun x =>
+        evalF M φ (b.instantiate1 (.fvar dep a)) (setF τ dep x) := fun τ =>
+      hasSigmaPairs_of_defFun1
+        ((defBound_evalF (M := M) (φ := φ) (dep + 1) _).defFun1_setF τ (by omega))
+    obtain ⟨depR, hRdef, -⟩ := hR.defRel
     refine ⟨AccConcl.of_eqOn hR.dom heq ?_, (OutMent.forallE houtb).trans hsub, ?_⟩
     · rw [hpi]
-      exact ⟨fun hw => PtOnF.pi hA hT (hTRb hw), _, AccOnF.pi hQd hA hAb hT hTRb,
+      exact ⟨fun hw => PtOnF.pi hA (fun σ σ' _ => ⟨hSig σ, hSig σ'⟩) hT (hTRb hw), _,
+        AccOnF.pi hQd (finQ_holeQ ctx prog) hRdef hA
+          (defBound_evalF (max depR (dep + 1)) _) (hBbdef (max depR (dep + 1))) hAb hT hTRb,
         SizeOnF.pi hA hszb,
-        InvOnF.pi (invOnF_forallE_dom ha) (hinvb.mono fun l hl => mentPS_forallE_body l hl)⟩
+        InvOnF.pi (invOnF_forallE_dom ha) (hinvb.mono fun l hl => mentPS_forallE_body l hl),
+        fun d' => DefBound.piBoundF (defBound_evalF d' a) (hBbdef (max d' (dep + 1)))⟩
     · obtain ⟨hnbB, hnbW, hnbO, hnbr⟩ := hokb
       refine ⟨?_, ?_, fun hk => ?_, fun σ hσ => ?_⟩
       · simp only [Expr.looseBVarsBounded, Bool.and_eq_true]
@@ -394,13 +421,13 @@ theorem posD_acc {M : Name → List Nat → V} {φ : Name → Nat} {w : Nat} {ct
       · simp only [ConLeche.Expr.nestOcc, ha, Bool.false_or]
         rw [nestOcc_abstract1 (by omega) nb 0]
         exact hnbO hk
-      · rw [heq σ hσ, hpi]
-        simp only [evalF, piF, eval_forallE]
+      · rw [heq σ hσ, hpi, piF_eq (hSig σ)]
+        simp only [evalF, eval_forallE]
         refine piV_congr fun x hx => ?_
         rw [eval_abstract1' hnbB hnbW]
         exact hnbr _ ⟨σ, x, rfl, hσ, hx⟩
   | @hole prog dep kb e wt i ty hw hocc hfn hlo hhi' hlen hfree =>
-    intro _ hhi hfr P R hP hR
+    intro _ hhi hfr P R hP hR _
     obtain ⟨hfw, hsub, -, heq⟩ := whnf_stepS hred hw hfr hP
     have hQ : HoleQ ctx prog i wt.getAppArgs.length := by
       refine Or.inl ⟨i - ctx.nP, ?_, by omega, hlen⟩
@@ -410,7 +437,7 @@ theorem posD_acc {M : Name → List Nat → V} {φ : Name → Nat} {w : Nat} {ct
       fun σ hσ => (heq σ hσ).symm⟩
     split at hk <;> cases hk
   | @frameHole prog dep kb e wt i ty h hw hocc hfn hlo hhi' hk hfree har =>
-    intro _ hhi hfr P R hP hR
+    intro _ hhi hfr P R hP hR _
     obtain ⟨hfw, hsub, -, heq⟩ := whnf_stepS hred hw hfr hP
     have hQ : HoleQ ctx prog i wt.getAppArgs.length :=
       Or.inr ⟨i - ctx.hiAt 0, h, hk, by omega, har⟩
@@ -418,7 +445,7 @@ theorem posD_acc {M : Name → List Nat → V} {φ : Name → Nat} {w : Nat} {ct
       (outMentS_self dep wt).trans hsub, hfw.2.1, hfw.1, nofun, fun σ hσ => (heq σ hσ).symm⟩
   | @contNew prog dep kb e wt n us L nPc nI cty grp ts hw hocc hfn hnm hC hlen hquot hidx hds
       hdsw hnI hhead hsc hfrD ihf =>
-    intro hcovk hhi hfr P R hP hR
+    intro hcovk hhi hfr P R hP hR _
     obtain ⟨hfw, hsub, hPw, heq⟩ := whnf_stepS hred hw hfr hP
     have hc := K.contNew hocc hfn hnm hC hlen hquot hidx hds hdsw hnI hhead hsc hfrD ihf
       (hcovk rfl) hhi hfw hPw hR
@@ -426,7 +453,7 @@ theorem posD_acc {M : Name → List Nat → V} {φ : Name → Nat} {w : Nat} {ct
       nofun, fun σ hσ => (heq σ hσ).symm⟩
   | @contHit prog dep kb e wt n us L nPc nI cty grp ts hw hocc hfn hnm hC hlen hquot hidx hds
       hdsw hnI hmem hfrD ihf =>
-    intro hcovk hhi hfr P R hP hR
+    intro hcovk hhi hfr P R hP hR _
     obtain ⟨hfw, hsub, hPw, heq⟩ := whnf_stepS hred hw hfr hP
     have hc := K.contHit hocc hfn hnm hC hlen hquot hidx hds hdsw hnI hmem hfrD ihf
       (hcovk rfl) hhi hfw hPw hR
@@ -439,22 +466,40 @@ theorem posD_acc {M : Name → List Nat → V} {φ : Name → Nat} {w : Nat} {ct
       hsort htele hu4 hres hidx hrest ihtele ihrest =>
     exact K.ctorsCons hnd hcrest hty hsort htele hu4 hres hidx hrest ihtele ihrest
   | teleNil =>
-    intro _ _ hfr P R _ hR
+    intro _ _ hfr P R _ hR _
     exact ⟨⟨rfl, hR.agree, hfr.1⟩, trivial⟩
   | @teleCons prog base nF j a b k nd ks nds res ts ts' ha hb iha ihb =>
-    intro hcovk hhi hfr P R hP hR
+    intro hcovk hhi hfr P R hP hR hemp
     obtain ⟨hPb, hPa⟩ := FrameDom.open hfr hP
     obtain ⟨hfa, hwb, hbb, hLb, -, -⟩ := Rules.Frame.binder (Or.inr rfl) hfr
-    obtain ⟨⟨-, Af, hAf, hszf, hinvf⟩, -, hokf⟩ :=
-      iha (fun hk => hcovk ⟨k, List.mem_cons_self, hk⟩) hhi hfa hPa hR
+    obtain ⟨⟨-, Af, hAf, hszf, hinvf, hAf_def⟩, -, hokf⟩ :=
+      iha (fun hk => hcovk ⟨k, List.mem_cons_self, hk⟩) hhi hfa hPa hR hemp
     have hfr' := Rules.Frame.open hfa hwb hbb hLb
     rw [show base + j + 1 = base + (j + 1) by omega] at hfr'
+    have hRd : ∀ σ σ', R σ σ' → R (setF σ (base + j) empty) (setF σ' (base + j) empty) := by
+      intro σ σ' hr
+      have hσ : σ (base + j) = empty := hemp σ σ' hr (base + j) (Nat.le_refl _)
+      have hσ' : σ' (base + j) = empty :=
+        (hR.agree σ σ' hr (base + j) (fun ⟨_, h2⟩ => by omega)).symm.trans hσ
+      have e1 : setF σ (base + j) empty = σ := funext fun l => by
+        by_cases hl : l = base + j <;> simp [setF, hl, hσ]
+      have e2 : setF σ' (base + j) empty = σ' := funext fun l => by
+        by_cases hl : l = base + j <;> simp [setF, hl, hσ']
+      rw [e1, e2]; exact hr
+    have hAd : ∀ σ, evalF M φ a (setF σ (base + j) empty) = evalF M φ a σ := fun σ =>
+      eval_congr_σ (fun l hl => setF_lt empty hl) ρ₀ hfa.1.fvarsBelow
+    have hemp' : ∀ σ σ', R.underBoth (base + j) (evalF M φ a) σ σ' →
+        ∀ l, base + (j + 1) ≤ l → σ l = empty := by
+      rintro _ _ ⟨x, σ, σ', rfl, rfl, hr, -, -⟩ l hl
+      simp only [setF, show l ≠ base + j by omega, ↓reduceIte]
+      exact hemp σ σ' hr l (by omega)
     obtain ⟨hPi, hO⟩ := ihb (fun ⟨k', hk', hkf⟩ => hcovk ⟨k', List.mem_cons_of_mem _ hk', hkf⟩)
-      (by omega) hfr' hPb (hR.underBoth hhi (evalF M φ a))
+      (by omega) hfr' hPb
+      (hR.underBoth hhi (evalF M φ a) (fun d' => defBound_evalF d' a) hRd hAd) hemp'
     rw [show base + (j + 1) + nF = base + j + (nF + 1) by omega,
       show base + (j + 1) = base + j + 1 by omega] at hPi
     rw [show base + (j + 1) = base + j + 1 by omega] at hO
-    exact ⟨⟨⟨Af, hAf, hszf, hinvf⟩, hPi⟩, hokf, hO⟩
+    exact ⟨⟨⟨Af, hAf, hszf, hinvf, hAf_def⟩, hPi⟩, hokf, hO⟩
   | @seed n us ds L grp ts hnm hquot hC hds hdsw hleaf hmem hfr ih =>
     exact K.seed hnm hquot hC hds hdsw hleaf hmem hfr ih
 
@@ -473,9 +518,10 @@ theorem memberCtorD_acc {M : Name → List Nat → V} {φ : Name → Nat} {w : N
     (hok : cur.getAppArgs.all (fun a => !a.nestOcc ctx.names ctx.nP (ctx.hiAt 0)) = true)
     (hcov : (∃ k ∈ ks, k.flat = false) → K.ok) (hfr : Frame (ctx.hiAt 0) crest)
     {P : (Nat → V) → Prop} {R : FrameRel V} (hP : FrameDom M φ P crest)
-    (hR : HoleRelA w ctx [] P R) :
+    (hR : HoleRelA w ctx [] P R)
+    (hemp : ∀ σ σ', R σ σ' → ∀ l, ctx.hiAt 0 ≤ l → σ l = empty) :
     PiAccThen M φ w ctx [] (ResultIdxConst M φ) nF (ctx.hiAt 0) nds R crest := by
-  have h := (posD_acc K hred htele hcov (by simp) hfr hP hR).1
+  have h := (posD_acc K hred htele hcov (by simp) hfr hP hR (by simpa using hemp)).1
   refine PiAccThen.mono (fun R' r ⟨hr, hag, _⟩ => ?_) nF _ _ R crest h
   subst hr
   simp only [List.all_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at hok
@@ -495,10 +541,11 @@ theorem memberCtorD_accS_flat {M : Name → List Nat → V} {φ : Name → Nat} 
     (hok : cur.getAppArgs.all (fun a => !a.nestOcc ctx.names ctx.nP (ctx.hiAt 0)) = true)
     (hflat : ∀ k ∈ ks, k.flat = true) (hfr : Frame (ctx.hiAt 0) crest)
     {P : (Nat → V) → Prop} {R : FrameRel V} (hP : FrameDom M φ P crest)
-    (hR : HoleRelA w ctx [] P R) :
+    (hR : HoleRelA w ctx [] P R)
+    (hemp : ∀ σ σ', R σ σ' → ∀ l, ctx.hiAt 0 ≤ l → σ l = empty) :
     PiAccThen M φ w ctx [] (ResultIdxConst M φ) nF (ctx.hiAt 0) nds R crest :=
   memberCtorD_acc (ContAccKit.flat M φ w ctx env) hred htele hhead hok
-    (fun ⟨k, hk, hf⟩ => by rw [hflat k hk] at hf; exact Bool.noConfusion hf) hfr hP hR
+    (fun ⟨k, hk, hf⟩ => by rw [hflat k hk] at hf; exact Bool.noConfusion hf) hfr hP hR hemp
 
 /-- **The member constructor's fields as a `TeleAccF`** (`teleAccF_of_piAccThen` at the walked
 crest): the flat telescope of the crest's opened domains, one bound per field reading only its
@@ -515,6 +562,7 @@ theorem memberCtorD_teleAccF {M : Name → List Nat → V} {φ : Name → Nat} {
     (hcov : (∃ k ∈ ks, k.flat = false) → K.ok) (hfr : Frame (ctx.hiAt 0) crest)
     {P : (Nat → V) → Prop} {R : FrameRel V} (hP : FrameDom M φ P crest)
     (hR : HoleRelA w ctx [] P R)
+    (hemp : ∀ σ σ', R σ σ' → ∀ l, ctx.hiAt 0 ≤ l → σ l = empty)
     (hsm : ∀ m, m < nF → ∀ σ σ₀, underTeleF (fun l => evalF M φ (openDomE crest (ctx.hiAt 0) l))
       (ctx.hiAt 0) 0 m R σ σ₀ → SmallAt w (evalF M φ (openDomE crest (ctx.hiAt 0) m) σ)) :
     ∃ Af : Nat → (Nat → V) → V,
@@ -522,12 +570,13 @@ theorem memberCtorD_teleAccF {M : Name → List Nat → V} {φ : Name → Nat} {
         (ctx.hiAt 0) 0 nF R ∧
       (∀ (i : Nat) (nd : Expr), i < nF → nds[i]? = some nd →
         InvOnF (MentP ctx.nP (ctx.hiAt 0) nd) (Af i)) ∧
+      (∀ i dep, DefBound dep (Af i)) ∧
       ResultIdxConst M φ (underTeleF (fun l => evalF M φ (openDomE crest (ctx.hiAt 0) l))
         (ctx.hiAt 0) 0 nF R) (openRestE crest (ctx.hiAt 0) nF) := by
-  have h := memberCtorD_acc K hred htele hhead hok hcov hfr hP hR
-  obtain ⟨Af, ht, hinv, hres⟩ := teleAccF_of_piAccThen (Qf := ResultIdxConst M φ) crest
+  have h := memberCtorD_acc K hred htele hhead hok hcov hfr hP hR hemp
+  obtain ⟨Af, ht, hinv, hdef, hres⟩ := teleAccF_of_piAccThen (Qf := ResultIdxConst M φ) crest
     (ctx.hiAt 0) nF 0 crest nds R (fun m => by simp) (fun m hm σ σ₀ hr => by
       simpa using hsm m hm σ σ₀ hr) (by simpa using h)
-  exact ⟨Af, ht, fun i nd hi hnd => by simpa using hinv i nd hi hnd, by simpa using hres⟩
+  exact ⟨Af, ht, fun i nd hi hnd => by simpa using hinv i nd hi hnd, hdef, by simpa using hres⟩
 
 end ConLeche.Model

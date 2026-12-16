@@ -191,9 +191,39 @@ theorem nodeGrpHolesS_of {env₁ envC : Env} {m₁ : EnvModel V env₁} {mC : En
       (ns.getD (b - 1) default).key.lvls)) (keyVals m₁.M ψ (ns.getD (b - 1) default).key.ds
         (nlVal mC ctx ns ψ xs b)) := by
     rw [hB.hψ, hB.hkp, nlKeyS_val mC ctx nP ns ψ xs (by omega)]; exact hlive
-  have hn2 := F.n2 hoff₁ hag (fun x hx => ⟨hpl x hx, F.keyArgsWD hoff₁ hne hpl x hx⟩)
+  have hn2_raw := F.n2 hoff₁ hag (fun x hx => ⟨hpl x hx, F.keyArgsWD hoff₁ hne hpl x hx⟩)
     (fun x hx => ⟨hplT x hx, F.keyArgsWD hoff₁ hne hplT x hx⟩) hk hk' hmmk
-  rw [hB.hψ, hB.hkp, hB.hkp, hkσ, nlKeyS_val mC ctx nP ns ψ xs (by omega)] at hn2
+  have hpi_eq : ∀ {ψ₁ ψ₂ : Name → Nat} {ps₁ ps₂ : List V}
+      {hT1 : ConLeche.SetTheory.Tower.HasTele ((nlDb mC DB ns b).ids
+        ((nlDb mC DB ns b).names.idxOf (ns.getD (b - 1) default).grp[i].1) ψ₁ ps₁)}
+      {hT2 : ConLeche.SetTheory.Tower.HasTele ((nlDb mC DB ns b).ids
+        ((nlDb mC DB ns b).names.idxOf (ns.getD (b - 1) default).grp[i].1) ψ₂ ps₂)}
+      {hB1 : ConLeche.SetTheory.Tower.HasListFun ((nlDb mC DB ns b).nIdx
+        ((nlDb mC DB ns b).names.idxOf (ns.getD (b - 1) default).grp[i].1))
+        (fun _ => (univ ((nlDb mC DB ns b).w ψ₁) : V))}
+      {hB2 : ConLeche.SetTheory.Tower.HasListFun ((nlDb mC DB ns b).nIdx
+        ((nlDb mC DB ns b).names.idxOf (ns.getD (b - 1) default).grp[i].1))
+        (fun _ => (univ ((nlDb mC DB ns b).w ψ₂) : V))},
+      ψ₁ = ψ₂ → ps₁ = ps₂ →
+      piTele ((nlDb mC DB ns b).ids
+        ((nlDb mC DB ns b).names.idxOf (ns.getD (b - 1) default).grp[i].1) ψ₁ ps₁)
+        (fun _ => (univ ((nlDb mC DB ns b).w ψ₁) : V)) hT1 hB1 =
+      piTele ((nlDb mC DB ns b).ids
+        ((nlDb mC DB ns b).names.idxOf (ns.getD (b - 1) default).grp[i].1) ψ₂ ps₂)
+        (fun _ => (univ ((nlDb mC DB ns b).w ψ₂) : V)) hT2 hB2 := by
+    intro ψ₁ ψ₂ ps₁ ps₂ hT1 hT2 hB1 hB2 hψ hps
+    subst hψ hps
+    rfl
+  have hn2 : piTele ((nlDb mC DB ns b).ids
+        ((nlDb mC DB ns b).names.idxOf (ns.getD (b - 1) default).grp[i].1)
+        (nlψ envC ns ψ b) (nlKey mC ns ψ b σ))
+        (fun _ => (univ ((nlDb mC DB ns b).w (nlψ envC ns ψ b)) : V)) =
+      piTele ((nlDb mC DB ns b).ids
+        ((nlDb mC DB ns b).names.idxOf (ns.getD (b - 1) default).grp[i].1)
+        (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b))
+        (fun _ => (univ ((nlDb mC DB ns b).w (nlψ envC ns ψ b)) : V)) :=
+    (hpi_eq hB.hψ.symm (by rw [hB.hkp, hkσ])).trans
+      (hn2_raw.trans (hpi_eq hB.hψ (by rw [hB.hkp, nlKeyS_val mC ctx nP ns ψ xs (by omega)])))
   have hiff := (piTele_univ_fitsS_iff hn2 is).1
   have hTV := nlValS_kidGrp hcovC hDB hF hok hanc h0 hb hB hlive h0'' hb'' hkid hi
   refine ⟨hiff, fun hf => ?_, fun hnf => ?_⟩

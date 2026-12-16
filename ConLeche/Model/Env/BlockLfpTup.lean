@@ -60,7 +60,7 @@ theorem holes_congr {ψ : Name → Nat} {ps : List V} {X Y : Nat → V}
     (h : ∀ m, m < D.k → X m = Y m) : D.holes ψ ps X = D.holes ψ ps Y := by
   unfold holes holeVal
   refine List.map_congr_left fun m hm => ?_
-  rw [h m (List.mem_range.mp hm)]
+  exact lamTele_congr _ fun is _ => by rw [h m (List.mem_range.mp hm)]
 
 end LfpDatum
 

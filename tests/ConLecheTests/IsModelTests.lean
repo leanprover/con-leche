@@ -94,16 +94,49 @@ theorem T_a_ne_T_b {ds : List Declaration} {model : Name → List Nat → V}
   have hmA : (empty : V) ∈ˢ app m (model taN []) := by rw [hmc _ hTa]; exact empty_mem_univ 0
   have hmB : (unitSet : V) ∈ˢ app m (model tbN []) := by rw [hmc _ hTb]; exact unitSet_mem_univ 0
   -- a rule's equation there: `T.rec` at the constructor is the selected minor
-  have hrule : ∀ (ca : Name) (sel : V → V → V),
-      app (app (app (app (model trecN [1]) m) empty) unitSet) (model ca []) =
-        app (app (app (lamV (piV (model tN []) fun _ => (univ 1 : V)) fun mo =>
-          lamV (app mo (model taN [])) fun a => lamV (app mo (model tbN [])) fun b =>
-            sel a b) m) empty) unitSet →
-      app (app (app (app (model trecN [1]) m) empty) unitSet) (model ca []) = sel empty unitSet := by
-    intro ca sel he
-    rw [he, app_lamV hm, app_lamV hmA, app_lamV hmB]
-  have ha := hrule taN (fun a _ => a) (hrules 0 ruleA rfl _ iotaEqOf_ruleA m hm empty hmA unitSet hmB)
-  have hb := hrule tbN (fun _ b => b) (hrules 1 ruleB rfl _ iotaEqOf_ruleB m hm empty hmA unitSet hmB)
+  have hrm : m ∈ˢ Expr.eval model φ1 σ₀ ρ₀ tMotive := by
+    simp only [tMotive, piA, srt, cnst, u, eval_forallE, eval_const, eval_sort, List.map_nil,
+      Level.eval, φ1, Level.assign, ite_true]
+    exact hm
+  have hrmA : (empty : V) ∈ˢ Expr.eval model φ1 σ₀ (push m ρ₀) tMinA := by
+    simp only [tMinA, bv, cnst, eval_app, eval_bvar, eval_const, push, List.map_nil]
+    exact hmA
+  have hrmB : (unitSet : V) ∈ˢ Expr.eval model φ1 σ₀ (push empty (push m ρ₀)) tMinB := by
+    simp only [tMinB, bv, cnst, eval_app, eval_bvar, eval_const, push, List.map_nil]
+    exact hmB
+  have hrm' : m ∈ˢ Expr.eval model φ1 σ₀ (push unitSet (push empty (push m ρ₀))) tMotive := by
+    simp only [tMotive, piA, srt, cnst, u, eval_forallE, eval_const, eval_sort, List.map_nil,
+      Level.eval, φ1, Level.assign, ite_true]
+    exact hm
+  have hrmA' : (empty : V) ∈ˢ
+      Expr.eval model φ1 σ₀ (push m (push unitSet (push empty (push m ρ₀)))) tMinA := by
+    simp only [tMinA, bv, cnst, eval_app, eval_bvar, eval_const, push, List.map_nil]
+    exact hmA
+  have hrmB' : (unitSet : V) ∈ˢ
+      Expr.eval model φ1 σ₀ (push empty (push m (push unitSet (push empty (push m ρ₀))))) tMinB := by
+    simp only [tMinB, bv, cnst, eval_app, eval_bvar, eval_const, push, List.map_nil]
+    exact hmB
+  have hrStep : ∀ body : Expr,
+      app (app (app (Expr.eval model φ1 σ₀ (push unitSet (push empty (push m ρ₀)))
+          (lm "motive" tMotive <| lm "a" tMinA <| lm "b" tMinB <| body))
+        m) empty) unitSet =
+      Expr.eval model φ1 σ₀
+        (push unitSet (push empty (push m (push unitSet (push empty (push m ρ₀)))))) body := by
+    intro body
+    simp only [lm]
+    rw [eval_lam, app_lamV hrm', eval_lam, app_lamV hrmA', eval_lam, app_lamV hrmB']
+  have ha : Expr.eval model φ1 σ₀ (push unitSet (push empty (push m ρ₀))) (tEq taN ruleA.rhs).lhs =
+      Expr.eval model φ1 σ₀ (push unitSet (push empty (push m ρ₀))) (tEq taN ruleA.rhs).rhs :=
+    hrules 0 ruleA rfl _ iotaEqOf_ruleA m hrm empty hrmA unitSet hrmB
+  have hb : Expr.eval model φ1 σ₀ (push unitSet (push empty (push m ρ₀))) (tEq tbN ruleB.rhs).lhs =
+      Expr.eval model φ1 σ₀ (push unitSet (push empty (push m ρ₀))) (tEq tbN ruleB.rhs).rhs :=
+    hrules 1 ruleB rfl _ iotaEqOf_ruleB m hrm empty hrmA unitSet hrmB
+  have hφu : Level.eval φ1 u = 1 := rfl
+  simp only [tEq, Expr.mkAppN, cnst, bv, eval_app, eval_const, eval_bvar, push, List.map_cons,
+    List.map_nil, hφu] at ha hb
+  rw [ruleA, rule, hrStep] at ha
+  rw [ruleB, rule, hrStep] at hb
+  simp only [bv, eval_bvar, push] at ha hb
   rw [hab, hb] at ha
   exact not_mem_empty _ (ha ▸ pt_mem_unitSet)
 

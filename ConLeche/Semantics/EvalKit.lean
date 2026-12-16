@@ -69,7 +69,7 @@ theorem sound_forallE {ρ : BVarIdx → V} {A B : Expr} {u v : Level}
   refine ⟨?_, ?_⟩
   · rw [WD_forallE]
     exact ⟨hwA, IsTy_of_mem_univ hA, hwB, fun x hx => IsTy_of_mem_univ (hB x hx)⟩
-  · have h := piV_mem_univ hA hB
+  · have h := piV_mem_univ (hS := hasSigmaPairs_eval M φ σ ρ _ B) hA hB
     simp only [eval_forallE, eval_sort, Level.eval]
     by_cases hv : v.eval φ = 0
     · simpa [hv] using h
@@ -112,8 +112,8 @@ theorem sound_app {ρ : BVarIdx → V} {f a A B : Expr} (hba : a.looseBVarsBound
   exact app_mem_piV hf ha
 
 /-- First projection of a Σ-member at a pair of universes. -/
-theorem sfst_mem_sigma {u v : Nat} {A p : V} {Bf : V → V}
-    (hA : A ∈ˢ (univ u : V)) (hp : p ∈ˢ sigmaSet (Nat.max u v) A Bf) : sfst p ∈ˢ A := by
+theorem sfst_mem_sigma {u v : Nat} {A p : V} {Bf : V → V} {hS : HasSigmaPairs A Bf}
+    (hA : A ∈ˢ (univ u : V)) (hp : p ∈ˢ sigmaSet (Nat.max u v) A Bf hS) : sfst p ∈ˢ A := by
   obtain ⟨a, b, ha, hb, h0, hne⟩ := mem_sigma_elim hp
   by_cases hw : Nat.max u v = 0
   · have hu : u = 0 := Nat.le_zero.mp (hw ▸ Nat.le_max_left u v)
@@ -122,9 +122,9 @@ theorem sfst_mem_sigma {u v : Nat} {A p : V} {Bf : V → V}
   · rw [hne hw, sfst_spair]; exact ha
 
 /-- Second projection of a Σ-member: in the fibre over the first. -/
-theorem ssnd_mem_sigma {u v : Nat} {A p : V} {Bf : V → V}
+theorem ssnd_mem_sigma {u v : Nat} {A p : V} {Bf : V → V} {hS : HasSigmaPairs A Bf}
     (hA : A ∈ˢ (univ u : V)) (hB : ∀ x, x ∈ˢ A → Bf x ∈ˢ (univ v : V))
-    (hp : p ∈ˢ sigmaSet (Nat.max u v) A Bf) : ssnd p ∈ˢ Bf (sfst p) := by
+    (hp : p ∈ˢ sigmaSet (Nat.max u v) A Bf hS) : ssnd p ∈ˢ Bf (sfst p) := by
   obtain ⟨a, b, ha, hb, h0, hne⟩ := mem_sigma_elim hp
   by_cases hw : Nat.max u v = 0
   · have hu : u = 0 := Nat.le_zero.mp (hw ▸ Nat.le_max_left u v)

@@ -35,7 +35,7 @@ obligation `BlockRecStaged` (`GenRec.lean`).
 namespace ConLeche.Model
 open ConLeche.Sem ConLeche.SetModel SetTheory
 open ConLeche.SetTheory (GraphRecKit tagged unionSet mem_unionSet tagged_mem_unionSet tagged_inj)
-open ConLeche.SetTheory.Tower (TeleS FitsS TeleEq)
+open ConLeche.SetTheory.Tower (TeleS FitsS TeleEq HasListFun DefListFun)
 open ConLeche (Env Expr Name Level ConstantInfo ConstantVal RecRule ρ₀ σ₀)
 
 universe w
@@ -48,31 +48,50 @@ namespace GenFam
 
 variable {Mc : Name → List Nat → V} {K : Nat} {nT : Nat → Nat} {G : GenFam V Mc K nT}
 
+@[fo_def] theorem _root_.ConLeche.SetModel.DefListFun.genIh_appList_const
+    (f : V) (xs : List V) (q : GenIh V) :
+    DefListFun 0 q.n fun _ bs => appList f (xs ++ q.is bs ++ [q.x bs]) :=
+  DefListFun.of_defList fun _ _ _ _ hL => by fo_def
+
 /-- **A decoding fit at the recursor's indices is a decoding of the kit** at the constructed
 major. -/
 theorem iota_dec (hS : G.Split) {c j : Nat} (hc : c < K) {xs is fs : List V} {x : V}
     (hx : xs.length = G.rP) (hfit : FitsS (G.T c) (xs ++ is ++ [x])) (hj : j < G.C.nCt c)
     (hfitD : G.C.fit xs c (G.C.tupOf c is) j fs) (hxe : x = G.C.injX c j fs) :
-    ((G.fam hS).kit xs).Dec (tagged c ((G.fam hS).tupOf c is) x) (c, j, fs) := by
+    ((G.fam hS).kit xs).Dec (tagged c ((G.fam hS).tupOf c is) x) (encFamDec c j fs) := by
   have hmem := (split_mem hS hc hfit).1
   rw [List.take_left' hx, List.drop_left' hx] at hmem
-  exact ⟨hc, hj, _, hmem, hfitD, by rw [hxe]; rfl⟩
+  exact (famDecV_enc (Is := G.C'.Is xs) (injX := G.C'.injX) (nCt := G.C'.nCt) (nF := G.C'.nF)
+    (fit := G.C'.fit xs) hfitD.2.1.length_eq).mpr ⟨hc, hj, _, hmem, hfitD, by rw [hxe]; rfl⟩
 
 /-- **The kit's step at the recursor's graph** is the minor applied to the fields and the `ih`
 λs at the recursor leaves, where every `ih` calls a fitting spine of its callee. -/
-theorem iota_step (hS : G.Split) {c j : Nat} {xs fs : List V} (hx : xs.length = G.rP)
+theorem iota_step (hS : G.Split) {c j : Nat} (hc : c < K) (hj : j < G.C.nCt c)
+    {xs fs : List V} (hfs : fs.length = G.C.nF c j) (hx : xs.length = G.rP)
     (hih : ∀ q ∈ G.ihd xs c j fs, q.t < K ∧
-      ∀ bs, FitsS q.tele bs → FitsS (G.T q.t) (xs ++ q.is bs ++ [q.x bs])) :
-    ((G.fam hS).kit xs).st (c, j, fs)
-        (graph (fun v => ((G.fam hS).kit xs).recAt v) (((G.fam hS).kit xs).pred (c, j, fs))) =
+      ∀ bs, FitsS q.tele bs → FitsS (G.T q.t) (xs ++ q.is bs ++ [q.x bs]))
+    {hG : HasGraph (((G.fam hS).kit xs).pred (encFamDec c j fs))
+      (fun v => ((G.fam hS).kit xs).recAt v)} :
+    ((G.fam hS).kit xs).st (encFamDec c j fs)
+        (graph (fun v => ((G.fam hS).kit xs).recAt v)
+          (((G.fam hS).kit xs).pred (encFamDec c j fs)) hG) =
       appList (G.mn xs c j) (fs ++ (G.ihd xs c j fs).map fun q =>
         lamTele q.tele fun bs => appList ((G.fam hS).leaf q.t) (xs ++ q.is bs ++ [q.x bs])) := by
-  show appList (G.mn xs c j) (fs ++ (G.ihd xs c j fs).map (genIhVal G.C.tupOf _)) = _
+  change famStV (K := K) G.C'.nCt G.C'.nF (G.st xs) (encFamDec c j fs) _ = _
+  rw [famStV_enc (nCt := G.C'.nCt) (nF := G.C'.nF) hc hj hfs]
+  show appList (G.mn xs c j) (fs ++ (G.ihd xs c j fs).map fun q =>
+    genIhVal G.C.tupOf _ q _) = _
   congr 2
   refine List.map_congr_left fun q hq => ?_
   obtain ⟨ht, hq'⟩ := hih q hq
-  refine genIhVal_graph (G.fam hS) q hx (fun bs hbs => hq' bs hbs) fun bs hbs => ?_
-  refine mem_famPred.mpr ⟨?_, q, hq, bs, hbs, rfl⟩
+  refine genIhVal_graph (G.fam hS) q ht hx
+    (ConLeche.SetTheory.Tower.DefListFun.of_defList fun _ _ _ _ hL =>
+      DefFun.tgtCls_tupOf_apply G.C q.t hL)
+    (fun bs hbs => hq' bs hbs) fun bs hbs => ?_
+  change _ ∈ˢ famPredV (K := K) (G.C'.Is xs) (G.C'.Cr xs) G.C'.nCt G.C'.nF (G.call xs) _
+    (encFamDec c j fs)
+  rw [mem_famPredV_enc (nCt := G.C'.nCt) (nF := G.C'.nF) hc hj hfs]
+  refine ⟨?_, q, hq, bs, hbs, rfl⟩
   have hu := (G.fam hS).mem_union ht (hq' bs hbs)
   have h := RecFam.take_drop_split (D := G.fam hS) (c := q.t) (is := q.is bs) hx
   rw [RecFam.codeAt, h.1, h.2] at hu
@@ -159,7 +178,7 @@ asked to be the class's: the clause's constructor law reads only the injection.)
 
 /-- At a fitting spine a family's leaf applied lies in the body, which is a set of the motive
 universe. -/
-theorem RecFam.leaf_app_mem {ℓ K : Nat} {R : Type w} {nT : Nat → Nat} (D : RecFam V ℓ K R nT)
+theorem RecFam.leaf_app_mem {ℓ K : Nat} {nT : Nat → Nat} (D : RecFam V ℓ K nT)
     {c : Nat} (hc : c < K) {ps : List V} {x : V} (hfit : FitsS (D.T c) (ps ++ [x])) :
     appList (D.leaf c) (ps ++ [x]) ∈ˢ D.B c (ps ++ [x]) ∧ D.B c (ps ++ [x]) ∈ˢ (univ ℓ : V) := by
   refine ⟨appList_mem _ (D.leaf_mem hc) hfit, ?_⟩
@@ -187,10 +206,14 @@ theorem genRuleIota_of {env : Env} {M Mc : Name → List Nat → V} {φ : Name �
     rw [List.take_append_drop]
   rw [hleaf, hsplit]
   rcases hrow with ⟨j, hj, hci, hfitD, hih, hrhs⟩ | ⟨hℓ, hmem⟩
-  · refine recLeaf_iota_rule (j := j) _ hc hx hfitF ?_ ?_
+  · have hGr : HasGraph (((Gm (Level.assign cv.levelParams (lv φ us))).fam (hS _)).kit
+        (xs.take rP) |>.pred (encFamDec c j (ys.drop cnP)))
+        (fun v => ((Gm (Level.assign cv.levelParams (lv φ us))).fam (hS _)).kit (xs.take rP) |>.recAt v) :=
+      hasGraph_of_defFun1 (by fo_def)
+    refine recLeaf_iota_rule (j := j) _ hc hx hfitF ?_ (hG := hGr) ?_
     · exact GenFam.iota_dec (hS _) hc hx hfitF hj hfitD hci
     · rw [hrhs]
-      exact (GenFam.iota_step (hS _) hx hih).symm
+      exact (GenFam.iota_step (hS _) hc hj hfitD.2.1.length_eq hx hih).symm
   · have hfit' : FitsS (((Gm (Level.assign cv.levelParams (lv φ us))).fam (hS _)).T c)
         ((xs.take rP ++ xs.drop rP) ++ [ctorApp M φ rl usj ys]) := by
       exact hfitF
@@ -236,14 +259,14 @@ theorem recRuleLawS_of {env : Env} {M : Name → List Nat → V} {φ : Name → 
 `lps`; the old model elsewhere. -/
 @[expose] noncomputable def genRecM {ℓ : (Name → Nat) → Nat} {K : Nat} {nT : Nat → Nat}
     (Mc : Name → List Nat → V) (names : List Name) (lps : List Name) (idx : Name → Nat)
-    (F : (ψ : Name → Nat) → RecFam V (ℓ ψ) K (Nat × Nat × List V) nT) :
+    (F : (ψ : Name → Nat) → RecFam V (ℓ ψ) K nT) :
     Name → List Nat → V :=
   recConsM Mc names fun n vals => (F (Level.assign lps vals)).leaf (idx n)
 
 /-- A recursor's value in the recursors' model is its family leaf. -/
 theorem genRecM_leaf {ℓ : (Name → Nat) → Nat} {K : Nat} {nT : Nat → Nat}
     {Mc : Name → List Nat → V} {names lps : List Name} {idx : Name → Nat}
-    {F : (ψ : Name → Nat) → RecFam V (ℓ ψ) K (Nat × Nat × List V) nT} {n : Name}
+    {F : (ψ : Name → Nat) → RecFam V (ℓ ψ) K nT} {n : Name}
     (hn : n ∈ names) (vals : List Nat) :
     genRecM Mc names lps idx F n vals = (F (Level.assign lps vals)).leaf (idx n) := by
   rw [genRecM, recConsM_of_mem hn]
@@ -278,7 +301,7 @@ family's telescope is the type's value telescope and its body the type's body (a
 positional assignment), and the type is a graded type. -/
 theorem genRec_const_ty {ℓ : (Name → Nat) → Nat} {K : Nat} {nT : Nat → Nat}
     {M' : Name → List Nat → V} {lps : List Name}
-    {F : (ψ : Name → Nat) → RecFam V (ℓ ψ) K (Nat × Nat × List V) nT} {n : Name} {c : Nat}
+    {F : (ψ : Name → Nat) → RecFam V (ℓ ψ) K nT} {n : Name} {c : Nat}
     (hc : c < K) {T : Expr} (hstrip : (T.stripPis (nT c + 1)).isSome = true)
     (hleaf : ∀ vals : List Nat, M' n vals = (F (Level.assign lps vals)).leaf c)
     (hT : ∀ vals : List Nat, vals.length = lps.length →
@@ -302,7 +325,7 @@ given (the fired ι contract by `genRecRulesS_cons`), the recorded blocks' claus
 theorem genRecStaged {envC env₃ : Env} (mC : EnvModel V envC) (hwf : ConLeche.EnvWF env₃)
     (hfind : ∀ (n : Name) (c : ConstantInfo), envC.find? n = some c → env₃.find? n = some c)
     {ℓ : (Name → Nat) → Nat} {K : Nat} {nT : Nat → Nat} {names lps : List Name}
-    {idx : Name → Nat} {F : (ψ : Name → Nat) → RecFam V (ℓ ψ) K (Nat × Nat × List V) nT}
+    {idx : Name → Nat} {F : (ψ : Name → Nat) → RecFam V (ℓ ψ) K nT}
     (hfresh : ∀ n ∈ names, envC.find? n = none)
     (hnew : ∀ n ci, env₃.find? n = some ci → envC.find? n = none →
       n ∈ names ∧ idx n < K ∧ ci.toConstantVal.levelParams = lps ∧

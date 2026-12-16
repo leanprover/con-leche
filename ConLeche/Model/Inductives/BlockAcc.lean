@@ -286,6 +286,7 @@ theorem memberCtorAcc {env : Env} (hwf : ConLeche.EnvWF env) {M : Name → List 
     (hcov : (∃ k ∈ ks, k.flat = false) → K.ok) (hfr : Frame (nP + k) crest)
     {P : (Nat → V) → Prop} {R : FrameRel V} (hP : FrameDom M φ P crest)
     (hR : HoleRelA w ctx [] P R)
+    (hemp : ∀ σ σ', R σ σ' → ∀ l, nP + k ≤ l → σ l = empty)
     (hsm : ∀ m, m < nF → ∀ σ σ₀, underTeleF (fun l => evalF M φ (openDomE crest (nP + k) l))
       (nP + k) 0 m R σ σ₀ → SmallAt w (evalF M φ (openDomE crest (nP + k) m) σ)) :
     ∃ (nds : List Expr) (Af : Nat → (Nat → V) → V),
@@ -293,14 +294,16 @@ theorem memberCtorAcc {env : Env} (hwf : ConLeche.EnvWF env) {M : Name → List 
       OutTele M φ ctx [] ks nds (nP + k) P crest ∧
       TeleAccF w Af (HoleQ ctx []) (fun l => evalF M φ (nds.getD l default)) (nP + k) 0 nF R ∧
       (∀ l, InvOnF (TMent nP k (ordOf ks) l) (Af l)) ∧
+      (∀ l dep, DefBound dep (Af l)) ∧
       (∀ l, ordOf ks l = true →
         InvOnF (TMent nP k (ordOf ks) l) (evalF M φ (nds.getD l default))) ∧
       (∀ x ∈ (openRestE crest (nP + k) nF).getAppArgs, x.nestOcc ctx.names nP (nP + k) = false) := by
   obtain ⟨nds, cur, htele, htyN, hU4, -, hok⟩ := hd
   have hfr' : Frame (ctx.hiAt 0) crest := by rw [hhi]; exact hfr
   obtain ⟨hPi, hOut⟩ := posD_acc K hred htele hcov (by simp) hfr' hP hR
+    (fun σ σ' hr l hl => hemp σ σ' hr l (by rw [← hhi]; simpa using hl))
   rw [Nat.add_zero, hhi] at hPi hOut
-  obtain ⟨Af, htA, hinv, hQf⟩ := teleAccF_of_piAccThen
+  obtain ⟨Af, htA, hinv, hdef, hQf⟩ := teleAccF_of_piAccThen
     (Qf := ResultAt ctx [] (nP + k + nF) cur) crest (nP + k) nF 0 crest nds R
     (fun m => by simp) (fun m hm σ σ₀ hr => by simpa using hsm m hm σ σ₀ hr) (by simpa using hPi)
   obtain ⟨xs, rest, hop, hkl, hnl, hxs⟩ := memberCtorD_open hwf hfr'.2.1 htele htyN
@@ -349,7 +352,7 @@ theorem memberCtorAcc {env : Env} (hwf : ConLeche.EnvWF env) {M : Name → List 
   classical
   refine ⟨nds, fun l => if l < nF then Af l else fun _ => empty, hnl, hkl, hOut,
     TeleAccF.congrAf' 0 nF (fun l' _ hl' => by simp only [ite_eq_left (show l' < nF by omega)])
-      htO, fun l => ?_, fun l hol => ?_, ?_⟩
+      htO, fun l => ?_, fun l dep => ?_, fun l hol => ?_, ?_⟩
   · by_cases hl : l < nF
     · simp only [ite_eq_left hl]
       obtain ⟨nd, hnd⟩ : ∃ nd, nds[l]? = some nd := ⟨_, List.getElem?_eq_getElem (by omega)⟩
@@ -360,6 +363,9 @@ theorem memberCtorAcc {env : Env} (hwf : ConLeche.EnvWF env) {M : Name → List 
       · exact htm l nd hnd i hm (by rw [hcP, List.length_nil, hhi] at hh; exact hh)
       · exact Or.inl (by rw [hcP] at hp; exact hp)
     · simp only [ite_eq_right hl]; exact InvOnF.const _ _
+  · by_cases hl : l < nF
+    · simp only [ite_eq_left hl]; exact hdef l dep
+    · simp only [ite_eq_right hl]; exact DefBound.const dep empty
   · by_cases hl : l < nF
     · obtain ⟨nd, hnd⟩ : ∃ nd, nds[l]? = some nd := ⟨_, List.getElem?_eq_getElem (by omega)⟩
       have hord : ks[l]? = some .ordinary := by
@@ -480,6 +486,7 @@ theorem ofRun_fitAcc {env₁ : Env} (M₀ : Name → List Nat → V) (m₁ : Env
               (blockFrame d.toLfp.nP d.toLfp.k ps hs pre)) (d.toLfp.holes ψ ps X) 0
               (d.toLfp.nF c j) [])) ∧
         (∀ l, InvOnF (TMent d.toLfp.nP d.toLfp.k (ordOf b.2.2) l) (b.2.1 l)) ∧
+        (∀ l dep, DefBound dep (b.2.1 l)) ∧
         (∀ l, ordOf b.2.2 l = true →
           InvOnF (TMent d.toLfp.nP d.toLfp.k (ordOf b.2.2) l) (evalF m₁.M ψ (b.1.getD l default))) ∧
         TeleAccF (d.toLfp.w ψ) b.2.1 (HoleQ (rootCtx p env₁) [])
@@ -509,10 +516,13 @@ theorem ofRun_fitAcc {env₁ : Env} (M₀ : Name → List Nat → V) (m₁ : Env
     have hsm := hRd.small
     rw [hdw] at hsm
     rw [← hdF] at hdD
-    obtain ⟨nds, Af, hnl, hkl, hOut, htA, hAf, hF, hfree⟩ :=
+    obtain ⟨nds, Af, hnl, hkl, hOut, htA, hAf, hAf_def, hF, hfree⟩ :=
       memberCtorAcc hrun.wf (K ψ) (redSoundS_of m₁ hoff₁ ψ) hhi' (by rw [rootCtx_nP, hdP]) hdD
-        (hcov ψ c hc' j hj') ⟨hW, hB, hLB⟩ hRd.dom hR' hsm
-    refine ⟨(nds, Af, (kinds.getD c []).getD j []), fun _ _ => ⟨fun X hX => ?_, hAf, hF, ?_,
+        (hcov ψ c hc' j hj') ⟨hW, hB, hLB⟩ hRd.dom hR'
+        (fun σ σ' hr l hl => liftRel_emptyAbove d.nP d.k ps [] (d.toLfp.accRel ψ ps) σ σ' hr l
+          (by simpa using hl))
+        hsm
+    refine ⟨(nds, Af, (kinds.getD c []).getD j []), fun _ _ => ⟨fun X hX => ?_, hAf, hAf_def, hF, ?_,
       fun X X' hX hX' fs hf hf' => ?_⟩⟩
     · have h1 := hRd.fields X hX
       have h2 := teleEq_out (M := m₁.M) (φ := ψ) (ctx := rootCtx p env₁) (prog := [])
@@ -542,12 +552,14 @@ theorem ofRun_fitAcc {env₁ : Env} (M₀ : Name → List Nat → V) (m₁ : Env
     (fun c j l => evalF m₁.M ψ ((bb c j).1.getD l default))
     (fun c hc j hj X hX => (hbb c j hc hj).1 X hX)
     (fun c j => ordOf (bb c j).2.2) (fun c j => (bb c j).2.1)
-    (fun c hc j hj => (hbb c j hc hj).2.1) (fun c hc j hj => (hbb c j hc hj).2.2.1)
+    (fun c hc j hj => (hbb c j hc hj).2.1) (fun c hc j hj => (hbb c j hc hj).2.2.2.1)
+    (fun c hc j hj l => (hbb c j hc hj).2.2.1 l _)
+    (fun c hc j hj l _ => defBound_evalF _ _)
     (Q := HoleQ (rootCtx p env₁) [])
     (fun i n hq => LfpDatum.holeQS_root (D := d.toLfp) (by rw [rootCtx_nP]; exact hdP.symm)
       (by rw [rootCtx_names_length]; exact hdk.symm)
       (fun t ht => by rw [rootCtx_nIdx p env₁ (by rw [← hdk]; exact ht)]; exact (hdI t).symm) hq)
-    (fun c hc j hj => (hbb c j hc hj).2.2.2.1) (fun c hc j hj => (hbb c j hc hj).2.2.2.2)
+    (fun c hc j hj => (hbb c j hc hj).2.2.2.2.1) (fun c hc j hj => (hbb c j hc hj).2.2.2.2.2)
   exact ⟨A, hA, hacc⟩
 
 /-- **The hole fit of a flat block is accessible** (`ofRun_fitAcc` at the flat kit: no field is
@@ -578,9 +590,13 @@ theorem holeRelAS_bot (w : Nat) (ctx : NestCtx) (prog : List NestHole) (P : (Nat
     HoleRelA w ctx prog P (fun _ _ => False) where
   dom _ _ h := h.elim
   agree _ _ h := h.elim
-  symm _ _ h := h
+  rrefl _ _ h := h.elim
   ptFree _ _ _ h := h.elim
   lrefl _ _ h := h
+  ptHit _ _ h := h.elim
+  defRel := ⟨0, ⟨fun _ _ h => h.elim, fun _ =>
+    (by fo_def : DefRelCtx fun _ : (Fin 0 → V) × (Fin 0 → V) => False).congr fun _ =>
+      ⟨False.elim, False.elim⟩⟩, fun _ _ h => h.elim⟩
 
 /-- **The root walk's outputs read as its inputs** (`posD_acc`'s second conjunct at the root,
 what the constructors' lane reads for the fields' sorts, C (5)): every member constructor's
@@ -607,7 +623,7 @@ theorem rootWalk_outTele {env₁ : Env} (m₁ : EnvModel V env₁) (hoff₁ : Of
     (hrun.ctorFvar c hc j hj) (hrun.ctorBVar c hc j hj) hcr
   refine ⟨ts, nds, cur, htele, htyN, fun {P} hP => ?_⟩
   have h := (posD_acc K (redSoundS_of m₁ hoff₁ ψ) htele hcov (by simp) ⟨hW, hB, hLB⟩ hP
-    (holeRelAS_bot _ _ _ P)).2
+    (holeRelAS_bot _ _ _ P) (fun _ _ h => h.elim)).2
   simpa using h
 
 end ConLeche.Model

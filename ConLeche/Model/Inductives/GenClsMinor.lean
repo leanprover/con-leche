@@ -272,6 +272,24 @@ theorem genMinor_syn {g : ClassGen} (hg : ClassGenScoped g) {s cls : Nat} {C : N
   · obtain ⟨l, hl, rfl⟩ := List.getElem_of_mem hb
     exact (hihS l _ (List.getElem?_eq_getElem hl)).1.fvarsBelow
 
+private theorem genIh_mk_heq {V : Type w} [SetTheory V] {t1 t2 n1 n2 : Nat}
+    {tele1 : TeleS V n1} {tele2 : TeleS V n2}
+    {is1 is2 : List V → List V} {x1 x2 : List V → V}
+    {ht1 : ConLeche.SetTheory.Tower.HasTele tele1}
+    {ht2 : ConLeche.SetTheory.Tower.HasTele tele2}
+    {hl1 : ∀ bs, (is1 bs).length = (is1 []).length}
+    {hl2 : ∀ bs, (is2 bs).length = (is2 []).length}
+    {hi1 : DefList n1 (is1 []).length fun v => is1 (List.ofFn v)}
+    {hi2 : DefList n2 (is2 []).length fun v => is2 (List.ofFn v)}
+    {hx1 : ConLeche.SetTheory.Tower.HasListFun n1 x1}
+    {hx2 : ConLeche.SetTheory.Tower.HasListFun n2 x2}
+    (ht : t1 = t2) (hn : n1 = n2) (htele : HEq tele1 tele2) (his : is1 = is2) (hx : x1 = x2) :
+    GenIh.mk t1 n1 tele1 is1 x1 ht1 hl1 hi1 hx1 =
+      GenIh.mk t2 n2 tele2 is2 x2 ht2 hl2 hi2 hx2 := by
+  subst ht; subst hn
+  obtain rfl := eq_of_heq htele
+  subst his; subst hx; rfl
+
 /-- **`genIhd` at one recursive field**, its pieces named. -/
 theorem genIhdS_getElem {M : Name → List Nat → V} {φ : Name → Nat} {g : ClassGen}
     {rd : ClassRead} {xs : List V} {c j : Nat} {fs : List V} {l : Nat} {q : Nat × Nat × Nat}
@@ -287,21 +305,38 @@ theorem genIhdS_getElem {M : Name → List Nat → V} {φ : Name → Nat} {g : C
         is := fun as => idx.map (eval M φ (setFs (setFs σ₀ 0 (xs ++ fs))
           (g.pre.length + x.nF) as) ρ₀)
         x := fun as => eval M φ (setFs (setFs σ₀ 0 (xs ++ fs)) (g.pre.length + x.nF) as) ρ₀
-          (Expr.mkAppN (fvs.getD q.1 default) bs) } := by
+          (Expr.mkAppN (fvs.getD q.1 default) bs)
+        tele_def := ConLeche.Sem.DefTeleS.openTele_apply M φ (bs.map g.binder)
+          (g.pre.length + x.nF) DefFrame.ρ₀_const (DefFrame.const (setFs σ₀ 0 (xs ++ fs)))
+        is_len := fun _ => by simp
+        is_def :=
+          have hm := DefList.map idx fun e _ =>
+            DefFun.eval_frame M φ e
+              (defFrame_setFs_list (g.pre.length + x.nF) (DefFrame.const (setFs σ₀ 0 (xs ++ fs)))
+                (DefList.ofFn (V := V) (n := (bs.map g.binder).length) fun i => DefFun.proj i))
+              DefFrame.ρ₀_const
+          (by simp : idx.length = (idx.map (eval M φ (setFs (setFs σ₀ 0 (xs ++ fs))
+            (g.pre.length + x.nF) []) ρ₀)).length) ▸ hm
+        x_def := ConLeche.Sem.DefListFun.eval_setFs M φ
+          (Expr.mkAppN (fvs.getD q.1 default) bs) (bs.map g.binder) (g.pre.length + x.nF)
+          (DefFrame.const (setFs σ₀ 0 (xs ++ fs))) DefFrame.ρ₀_const } := by
   subst hxe
   unfold genIhd
-  rw [List.getElem?_map, hq, Option.map_some]
-  generalize hO : ConLeche.openPisAtFvars (genCtorAt g rd c j).nF (genCtorAt g rd c j).tyD
-    g.pre.length = O
-  rw [hop] at hO; subst hO
-  dsimp only [Option.map_some, Option.getD_some]
-  generalize hW : ConLeche.targetPiDomsWith fvs (genCtorAt g rd c j).tyN = W
-  rw [hws] at hW; subst hW
-  dsimp only [Option.getD_some]
-  generalize hP : g.ihParts q.2.1 q.2.2 (ws.getD q.1 default)
-    (g.pre.length + (genCtorAt g rd c j).nF) = P
-  rw [hparts] at hP; subst hP
-  rfl
+  rw [List.getElem?_map, hq, Option.map_some, Option.some.injEq]
+  dsimp only
+  have hfvq : (((ConLeche.openPisAtFvars (genCtorAt g rd c j).nF (genCtorAt g rd c j).tyD
+        g.pre.length).map (·.1)).getD []).getD q.1 default = fvs.getD q.1 default := by
+    rw [hop, Option.map_some, Option.getD_some]
+  have hbi : (g.ihParts q.2.1 q.2.2
+      (((ConLeche.targetPiDomsWith (((ConLeche.openPisAtFvars (genCtorAt g rd c j).nF
+        (genCtorAt g rd c j).tyD g.pre.length).map (·.1)).getD [])
+        (genCtorAt g rd c j).tyN).getD []).getD q.1 default)
+      (g.pre.length + (genCtorAt g rd c j).nF)).getD ([], []) = (bs, idx) := by
+    rw [hop, Option.map_some, Option.getD_some, hws, Option.getD_some, hparts, Option.getD_some]
+  refine genIh_mk_heq rfl (by rw [congrArg Prod.fst hbi]) ?_ ?_ ?_
+  · rw [congrArg Prod.fst hbi]
+  · funext as; rw [congrArg Prod.snd hbi]
+  · funext as; rw [congrArg Prod.fst hbi, hfvq]
 
 set_option maxHeartbeats 800000 in
 -- one reading of the minor premise's whole telescope
@@ -329,8 +364,9 @@ theorem genMinor_mem {M : Name → List Nat → V} {φ : Name → Nat} {g : Clas
     (hhl : hv.length = (genIhd M φ g rd xs c j fs).length)
     (hhs : ∀ (l : Nat) (q : GenIh V) (h : V), (genIhd M φ g rd xs c j fs)[l]? = some q →
       hv[l]? = some h →
-      h ∈ˢ piTele q.tele fun bs =>
-        appList (xs.getD (genMotPos g (genClsOf rd q.t)) empty) (q.is bs ++ [q.x bs])) :
+      h ∈ˢ piTele q.tele (fun bs =>
+        appList (xs.getD (genMotPos g (genClsOf rd q.t)) empty) (q.is bs ++ [q.x bs]))
+        q.tele_def (ConLeche.SetTheory.Tower.DefListFun.of_defList fun _ _ _ _ hL => by fo_def)) :
     appList (xs.getD (g.nP + s) empty) (fs ++ hv) ∈ˢ
       appList (xs.getD (genMotPos g cls) empty)
         ((res.getAppArgs.drop (g.cls.getD cls default).nPc).map
@@ -392,7 +428,6 @@ theorem genMinor_mem {M : Name → List Nat → V} {φ : Name → Nat} {g : Clas
     have hq' := genIhdS_getElem (M := M) (φ := φ) (xs := xs) (fs := fs) hxe hq hop hws hparts
     have hmem := hhs l _ h hq' hh
     rw [hτ, eval_closeTelescope ρ₀ _ _ _ _ hokq]
-    rw [hrt q (List.mem_of_getElem? hq)] at hmem
     have hat := setFs_at (xs ++ fs) (σ := σ₀) (i := 0) (k := genMotPos g q.2.1)
       (by simp; omega)
     rw [Nat.zero_add] at hat
@@ -408,8 +443,9 @@ theorem genMinor_mem {M : Name → List Nat → V} {φ : Name → Nat} {g : Clas
       intro as
       rw [eval_mkAppN_appList, motVar_eq_genMotPos, eval_fvar,
         setFs_lt as (by omega), hat, hget, List.map_append, List.map_singleton]
-    simp only [key]
-    exact hmem
+    refine (congrArg (h ∈ˢ ·) (piTele_congr _ fun as _ => ?_)).mp hmem
+    dsimp only
+    rw [hrt q (List.mem_of_getElem? hq), key as]
   have hfit : FitsS (openTele M φ ρ₀ (setFs σ₀ 0 xs) g.pre.length (fvs.map g.binder ++ ihs))
       (fs ++ hv) :=
     (FitsS_openTele_append ρ₀ _ ihs (setFs σ₀ 0 xs) g.pre.length (by simp [hfl, hfl'])).mpr

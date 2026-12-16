@@ -136,14 +136,15 @@ theorem blockRecStagedS_of {envC env₃ : Env} (mC : EnvModel V envC) (hwf : Con
 /-- **`mem_type` of a recursor leaf** (`famCandG_mem` + `blockRecAV_facts`'s typing): where the
 family's telescope is the stored type's value telescope and its body the type's body, the leaf
 lies in the stored type's value. -/
-theorem recLeaf_const_ty {ℓ K : Nat} {R : Type w} {nT : Nat → Nat} (D : RecFam V ℓ K R nT)
+theorem recLeaf_const_ty {ℓ K : Nat} {nT : Nat → Nat} (D : RecFam V ℓ K nT)
     {c : Nat} (hc : c < K) {M' : Name → List Nat → V} {φ : Name → Nat} {T : Expr}
     (hstrip : (T.stripPis (nT c + 1)).isSome = true)
     (hT : TeleEq (D.T c) (evalTele M' φ σ₀ (nT c + 1) ρ₀ T))
     (hB : ∀ as, FitsS (D.T c) as →
       D.B c as = eval M' φ σ₀ (pushList as ρ₀) (piBody (nT c + 1) T)) :
     D.leaf c ∈ˢ eval M' φ σ₀ ρ₀ T := by
-  rw [eval_piTele (nT c + 1) ρ₀ hstrip, ← piTele_congr_tele hT hB]
+  rw [eval_piTele (nT c + 1) ρ₀ hstrip,
+    ← piTele_congr_tele (hT := D.hT_def c) (hB := D.hB_def c) hT hB]
   exact D.leaf_mem hc
 
 /-! ## 4. A rule's ι equation at its leaf -/
@@ -154,14 +155,16 @@ constructor `j` at the fields `fs`, and the right-hand side's value `Rv` at the 
 fields is the kit's step there, the recursor at the rule's spine is the right-hand side at the
 prefix and the fields. -/
 theorem recLeaf_iota_rule {ℓ K : Nat} {nT : Nat → Nat}
-    (D : RecFam V ℓ K (Nat × Nat × List V) nT) {c j : Nat} (hc : c < K)
+    (D : RecFam V ℓ K nT) {c j : Nat} (hc : c < K)
     {xs is fs : List V} {x Rv : V} (hx : xs.length = D.rP c)
     (hfit : FitsS (D.T c) (xs ++ is ++ [x]))
-    (hdec : (D.kit xs).Dec (tagged c (D.tupOf c is) x) (c, j, fs))
+    (hdec : (D.kit xs).Dec (tagged c (D.tupOf c is) x) (encFamDec c j fs))
+    {hG : HasGraph ((D.kit xs).pred (encFamDec c j fs)) (fun v => (D.kit xs).recAt v)}
     (hrhs : appList Rv (xs ++ fs) =
-      (D.kit xs).st (c, j, fs) (graph (fun v => (D.kit xs).recAt v) ((D.kit xs).pred (c, j, fs)))) :
+      (D.kit xs).st (encFamDec c j fs)
+        (graph (fun v => (D.kit xs).recAt v) ((D.kit xs).pred (encFamDec c j fs)) hG)) :
     appList (D.leaf c) (xs ++ is ++ [x]) = appList Rv (xs ++ fs) := by
-  rw [D.leaf_iota hc hx hfit hdec, hrhs]
+  rw [D.leaf_iota hc hx hfit hdec (hG := hG), hrhs]
 
 /-- **The rows of one stored rule's ι equation**, at a use of the recursor `n` (levels `us`)
 and of its rule's constructor (levels `usj`), on values: wherever `RecRuleLaw`'s fit premises
@@ -171,7 +174,7 @@ constructor application) decodes as the rule's constructor at the constructor sp
 and the stored right-hand side computes the kit's step there, with its application clauses. -/
 @[expose] def GenIotaRows (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) (n : Name)
     (cv : ConstantVal) (mI rP : Nat) (rl : RecRule) {ℓ : (Name → Nat) → Nat} {K : Nat}
-    {nT : Nat → Nat} (F : (ψ : Name → Nat) → RecFam V (ℓ ψ) K (Nat × Nat × List V) nT)
+    {nT : Nat → Nat} (F : (ψ : Name → Nat) → RecFam V (ℓ ψ) K nT)
     (c : Nat) : Prop :=
   ∀ us : List Level, us.length = cv.levelParams.length →
     let ψ := Level.assign cv.levelParams (lv φ us)
@@ -193,18 +196,21 @@ and the stored right-hand side computes the kit's step there, with its applicati
       (xs.take rP).length = (F ψ).rP c ∧
       FitsS ((F ψ).T c) (xs.take rP ++ xs.drop rP ++ [ctorApp M φ rl usj ys]) ∧
       (∃ j, ((F ψ).kit (xs.take rP)).Dec
-        (tagged c ((F ψ).tupOf c (xs.drop rP)) (ctorApp M φ rl usj ys)) (c, j, ys.drop cnP) ∧
+        (tagged c ((F ψ).tupOf c (xs.drop rP)) (ctorApp M φ rl usj ys))
+        (encFamDec c j (ys.drop cnP)) ∧
+        ∃ hG : HasGraph (((F ψ).kit (xs.take rP)).pred (encFamDec c j (ys.drop cnP)))
+            (fun v => ((F ψ).kit (xs.take rP)).recAt v),
         appList (evalS M φ rhs) (xs.take rP ++ ys.drop cnP) =
-          ((F ψ).kit (xs.take rP)).st (c, j, ys.drop cnP)
+          ((F ψ).kit (xs.take rP)).st (encFamDec c j (ys.drop cnP))
             (graph (fun v => ((F ψ).kit (xs.take rP)).recAt v)
-              (((F ψ).kit (xs.take rP)).pred (c, j, ys.drop cnP)))) ∧
+              (((F ψ).kit (xs.take rP)).pred (encFamDec c j (ys.drop cnP))) hG)) ∧
       SpineOk (evalS M φ rhs) (xs.take rP ++ ys.drop cnP)
 
 /-- **A rule's ι equation, from its rows** — `RecRuleLaw`'s third conjunct at the leaf (the
 old `blockRecHnew_of`/`blockRuleRhsOk_base` route through `blockRecAV_iota`). -/
 theorem recRuleIota_of_rows {env : Env} {M : Name → List Nat → V} {φ : Name → Nat} {n : Name}
     {cv : ConstantVal} {mI rP : Nat} {rl : RecRule} {ℓ : (Name → Nat) → Nat} {K : Nat}
-    {nT : Nat → Nat} {F : (ψ : Name → Nat) → RecFam V (ℓ ψ) K (Nat × Nat × List V) nT}
+    {nT : Nat → Nat} {F : (ψ : Name → Nat) → RecFam V (ℓ ψ) K nT}
     {c : Nat} (hc : c < K) (h : GenIotaRows env M φ n cv mI rP rl F c) :
     ∀ us : List Level, us.length = cv.levelParams.length →
     let TV := cv.type.instantiateLevelParams cv.levelParams us
@@ -226,12 +232,12 @@ theorem recRuleIota_of_rows {env : Env} {M : Name → List Nat → V} {φ : Name
         SpineOk (evalS M φ rhs) (xs.take rP ++ ys.drop cnP) := by
   intro us hus _ _ cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub _ hsp hpin hfit hfitj
   obtain ⟨hleaf, hrows⟩ := h us hus
-  obtain ⟨hx, hfitF, ⟨j, hdec, hrhs⟩, hok⟩ :=
+  obtain ⟨hx, hfitF, ⟨j, hdec, hG, hrhs⟩, hok⟩ :=
     hrows cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp hpin hfit hfitj
   refine ⟨?_, hok⟩
   have hsplit : xs ++ [ctorApp M φ rl usj ys] = xs.take rP ++ xs.drop rP ++ [ctorApp M φ rl usj ys] := by
     rw [List.take_append_drop]
   rw [hleaf, hsplit]
-  exact recLeaf_iota_rule _ hc hx hfitF hdec hrhs
+  exact recLeaf_iota_rule _ hc hx hfitF hdec (hG := hG) hrhs
 
 end ConLeche.Model

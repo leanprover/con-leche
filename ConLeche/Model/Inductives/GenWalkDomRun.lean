@@ -27,6 +27,36 @@ universe w
 
 variable {V : Type w} [SetTheory V]
 
+private theorem defFrame_setFs_apply' {k : Nat} :
+    ∀ (n : Nat) {σ : (Fin k → V) → Nat → V} (i : Nat) {As : (Fin k → V) → List V},
+      DefFrame k σ → DefList k n As → DefFrame k fun env => setFs (σ env) i (As env)
+  | 0, _, _, As, hσ, hAs => ⟨fun l => (hσ.slot l).congr fun env => by
+    rw [List.eq_nil_of_length_eq_zero (hAs.length env), setFs_nil]⟩
+  | n + 1, σ, i, As, hσ, hAs => by
+    let As' : (Fin k → V) → List V := fun env => (As env).tail
+    have hAs' : DefList k n As' :=
+      ⟨fun env => by have := hAs.length env; cases h : As env <;> simp_all [As'],
+       fun l hl => (hAs.getD (l + 1) (Nat.succ_lt_succ hl)).congr fun env => by
+         have := hAs.length env; cases h : As env with
+         | nil => simp [h] at this | cons _ _ => simp [As', h]⟩
+    have h0 := hAs.getD 0 (Nat.zero_lt_succ n)
+    have hstep := defFrame_setFs_apply' n (i + 1) (DefFrame.setF_apply i hσ h0) hAs'
+    exact ⟨fun l => (hstep.slot l).congr fun env => by
+      have := hAs.length env
+      cases h : As env with
+      | nil => simp [h] at this
+      | cons a as => simp [As', h, setFs_cons]⟩
+
+theorem hasListFun_walkDom {M : Name → List Nat → V} {φ : Name → Nat} (f : V) (σ : Nat → V)
+    (n D : Nat) (args : List Expr) :
+    ConLeche.SetTheory.Tower.HasListFun n fun as =>
+      appList f (args.map (eval M φ (setFs σ D as) ρ₀)) :=
+  ConLeche.SetTheory.Tower.DefListFun.of_defList fun _ _ _ _ hAs =>
+    DefFun.appList_apply (DefFun.const f)
+      (DefList.map args fun x _ =>
+        DefFun.eval_frame M φ x (defFrame_setFs_apply' n D (DefFrame.const σ) hAs)
+          DefFrame.ρ₀_const)
+
 /-- **One recursive field read at the rule's frame** (see the module docstring). -/
 theorem walkField_dom {M₁ M : Name → List Nat → V} {p : ConLeche.BlockShape} {env₁ : Env}
     {d : BlockData V} {ψ : Name → Nat} {ps : List V} {c j : Nat}
@@ -65,7 +95,11 @@ theorem walkField_dom {M₁ M : Name → List Nat → V} {p : ConLeche.BlockShap
       teleNth (d.fields ψ c j ps (d.toLfp.holes ψ ps X)) i (fs.take i) =
         piTele (openTele M ψ ρ₀ σR D (xsO.map Expr.fvarTypeD)) (fun as =>
           appList ((d.toLfp.holes ψ ps X).getD t empty)
-            ((leaf'.getAppArgs.drop nPc).map (eval M ψ (setFs σR D as) ρ₀))) ∧
+            ((leaf'.getAppArgs.drop nPc).map (eval M ψ (setFs σR D as) ρ₀)))
+          (DefTeleS.openTele_apply M ψ (xsO.map Expr.fvarTypeD) D DefFrame.ρ₀_const
+            (DefFrame.const σR))
+          (hasListFun_walkDom ((d.toLfp.holes ψ ps X).getD t empty) σR
+            (xsO.map Expr.fvarTypeD).length D (leaf'.getAppArgs.drop nPc)) ∧
       ∀ as, FitsS (openTele M ψ ρ₀ σR D (xsO.map Expr.fvarTypeD)) as →
         FitsS (d.ids t ψ ps) ((leaf'.getAppArgs.drop nPc).map (eval M ψ (setFs σR D as) ρ₀)) := by
   obtain ⟨bs, w, ty, hnd, hfn, hlt, hlen, hFs, hFw, -, hfree, hbs, hval, hwd⟩ :=
@@ -89,7 +123,7 @@ theorem walkField_dom {M₁ M : Name → List Nat → V} {p : ConLeche.BlockShap
       (d.toLfp.holes ψ ps X).getD t empty := by
     rw [blockFrame_hole (by omega) (by omega), Nat.add_sub_cancel_left]
   refine ⟨hIN, htk, ?_, fun as hfit => ?_⟩
-  · rw [hval, piTele_of_heq (by simp [hxl]) hT.symm]
+  · rw [hval, piTele_of_heq (hBm := hasListFun_walkDom _ _ _ _ _) (by simp [hxl]) hT.symm]
     refine piTele_congr _ fun as hfit => ?_
     rw [hσc, hI as (by rw [hfit.length_eq, List.length_map, hxl])]
   · have hfit' := (FitsS_of_heq (by simp [hxl]) hT as).mp hfit

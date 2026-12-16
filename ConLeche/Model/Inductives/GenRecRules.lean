@@ -85,8 +85,9 @@ variable {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestState}
 @[expose] noncomputable def genGm (Mc : Name → List Nat → V) (g : ClassGen) (rd : ClassRead)
     (K : Nat) (tys : Nat → Expr) (DB : LfpDatum V) (Dc : Nat → LfpDatum V) (mc : Nat → Nat)
     (cvc : Nat → ConstantVal) (hC : ∀ ψ, (genCls Mc ψ g rd DB Dc mc cvc).Ok Mc K)
+    (hCdef : ∀ ψ, (genCls Mc ψ g rd DB Dc mc cvc).Def g.pre.length K)
     (ψ : Name → Nat) : GenFam V Mc K (genNT g rd) :=
-  genFamOf Mc g rd K tys ψ (genCls Mc ψ g rd DB Dc mc cvc) (hC ψ)
+  genFamOf Mc g rd K tys ψ (genCls Mc ψ g rd DB Dc mc cvc) (hC ψ) (hCdef ψ)
 
 /-- **The recursors' model of a run** (`genRecM` at the run's names, positions and level
 parameters). -/
@@ -211,24 +212,25 @@ theorem genRuleRowsS_of {Mc : Name → List Nat → V} {envC : Env}
     (htys : ∀ c, c < out.length → tys c = (out.getD c default).1.type)
     {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
     {hC : ∀ ψ, (genCls Mc ψ R.g R.rd DB Dc mc cvc).Ok Mc out.length}
-    {hS : ∀ ψ, (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC ψ).Split}
+    {hCdef : ∀ ψ, (genCls Mc ψ R.g R.rd DB Dc mc cvc).Def R.g.pre.length out.length}
+    {hS : ∀ ψ, (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC hCdef ψ).Split}
     (φ : Name → Nat) {n : Name} {cv : ConstantVal} {mI rP : Nat} {isK : Bool}
     {rules : List RecRule} (hn : envC.find? n = none)
     (hf : (consBlockRecsT pp 0 out envC).find? n = some (.recInfo cv mI rP isK rules))
     {rl : RecRule} (hrl : rl ∈ rules)
-    (hdec : GenRuleDec (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp)
-      Mc (consBlockRecsT pp 0 out envC) R.g R.rd (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC)
+    (hdec : GenRuleDec (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC hCdef) hS out pp)
+      Mc (consBlockRecsT pp 0 out envC) R.g R.rd (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC hCdef)
       φ cv mI rP rl ((out.map (·.1.name)).idxOf n))
-    (hihd : GenRuleIhd (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp)
+    (hihd : GenRuleIhd (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC hCdef) hS out pp)
       Mc (consBlockRecsT pp 0 out envC) R.g R.rd φ cv mI rP rl ((out.map (·.1.name)).idxOf n))
-    (hih : GenRuleCall (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp)
-      Mc (consBlockRecsT pp 0 out envC) (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC)
+    (hih : GenRuleCall (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC hCdef) hS out pp)
+      Mc (consBlockRecsT pp 0 out envC) (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC hCdef)
       φ cv mI rP rl ((out.map (·.1.name)).idxOf n))
-    (hok : GenRuleOk (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp)
+    (hok : GenRuleOk (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC hCdef) hS out pp)
       (consBlockRecsT pp 0 out envC) φ cv mI rP rl) :
     GenRuleRows (consBlockRecsT pp 0 out envC)
-      (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp) Mc φ n cv mI
-      rP rl (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS
+      (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC hCdef) hS out pp) Mc φ n cv mI
+      rP rl (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC hCdef) hS
       ((out.map (·.1.name)).idxOf n) := by
   -- the run at the recursor
   obtain ⟨c, t, gty, hc, ht, hidx, htn, hci, hlps, -, hgty, hty, hok0⟩ := R.new_find hf hn
@@ -246,7 +248,7 @@ theorem genRuleRowsS_of {Mc : Name → List Nat → V} {envC : Env}
   have hnd : t.1.levelParams.Nodup := ConLeche.nodup_of_nameNodup hnodup
   have hmem : n ∈ out.map (·.1.name) := List.mem_map.mpr ⟨t, List.mem_of_getElem? ht, htn⟩
   have hfresh := genRun_names_fresh R
-  have hag : AgreeOn envC Mc (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS
+  have hag : AgreeOn envC Mc (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC hCdef) hS
       out pp) := agreeOn_recConsM hfresh
   have htc : tys c = t.1.type := by rw [htys c hc, List.getD_eq_getElem?_getD, ht]; rfl
   have hgty' : ConLeche.classGenRecTy R.g (genClsOf R.rd c) = some (tys c) := by
@@ -261,7 +263,7 @@ theorem genRuleRowsS_of {Mc : Name → List Nat → V} {envC : Env}
   intro us hus ψ TV rhs G
   refine ⟨?_, hrP, ?_⟩
   · show genRecM Mc (out.map (·.1.name)) (recLps pp) (fun n => (out.map (·.1.name)).idxOf n)
-      (fun ψ => (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC ψ).fam (hS ψ)) n (lv φ us) = _
+      (fun ψ => (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC hCdef ψ).fam (hS ψ)) n (lv φ us) = _
     rw [genRecM_leaf hmem, hidx, ← hlps]
   intro cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub TVj hsp hpin hfit hfitj pre fs
   have hxi' : (R.g.ctors.getD (genClsOf R.rd c) [])[i]? = some (genCtorAt R.g R.rd c i) := by
@@ -272,9 +274,9 @@ theorem genRuleRowsS_of {Mc : Name → List Nat → V} {envC : Env}
   have hihd' := hihd us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp hpin hfit hfitj i
   have hok' := hok us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp hpin hfit hfitj
   -- the recursor spine at the stored type, at the level assignment
-  have hfit' : FitsS (evalTele (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC)
+  have hfit' : FitsS (evalTele (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC hCdef)
       hS out pp) ψ σ₀ (genNT R.g R.rd c + 1) ρ₀ (tys c)) (xs ++ [ctorApp (genRecMS Mc
-      (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp) φ rl usj ys]) := by
+      (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC hCdef) hS out pp) φ rl usj ys]) := by
     have h := hfit
     simp only [teleS] at h
     rw [evalTele_instLevels_assign hus _ ρ₀ hlpd, hmI] at h
@@ -284,7 +286,7 @@ theorem genRuleRowsS_of {Mc : Name → List Nat → V} {envC : Env}
   have hpreL : (xs.take (pp.rulePrefixAt c)).length = R.g.pre.length := by
     rw [List.length_take, hxl, hmI, hrP]; omega
   have hfitT : FitsS (G.T c) (pre ++ xs.drop (pp.rulePrefixAt c) ++ [ctorApp
-      (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp) φ rl usj ys]) := by
+      (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC hCdef) hS out pp) φ rl usj ys]) := by
     show FitsS ((G.fam (hS ψ)).T c) _
     rw [hpre]
     exact ((hTE ψ).fitsS_iff).mpr hfit'
@@ -301,15 +303,15 @@ theorem genRuleRowsS_of {Mc : Name → List Nat → V} {envC : Env}
     hj hIs hfitD
   refine Or.inl ⟨i, hj, hci, hfitD, hih', ?_⟩
   · -- the right-hand side row
-    have hrhs : evalS (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp)
-        φ rhs = eval (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp)
+    have hrhs : evalS (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC hCdef) hS out pp)
+        φ rhs = eval (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC hCdef) hS out pp)
           ψ σ₀ ρ₀ gen := by
       show eval _ φ σ₀ ρ₀ ((RecRule.rhs rl).instantiateLevelParams t.1.levelParams us) = _
       rw [hrr]
       exact eval_instLevels_assign hus RR.hlp ρ₀
     -- the prefix fits the shared prefix
     obtain ⟨ifs, maj, -, hifl, -, hheq, -⟩ := evalTele_classGenRecTy
-      (M := genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp) (φ := ψ)
+      (M := genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC hCdef) hS out pp) (φ := ψ)
       hg hgty' hmot σ₀ ρ₀
     have hfo := (FitsS_of_heq (by simp [hifl]; omega) hheq _).mp hfit'
     rw [List.append_assoc, ← hpre, List.append_assoc] at hfo
@@ -320,13 +322,13 @@ theorem genRuleRowsS_of {Mc : Name → List Nat → V} {envC : Env}
         (t.1.levelParams.map .param) (genClsOf R.rd c) (genCtorAt R.g R.rd c i) = some gen := by
       rw [hxe]; exact hgen
     have hN : ∀ t' r, ConLeche.classRecOf R.rd.recCls R.cvGs t' = some r →
-        genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp r
+        genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC hCdef) hS out pp r
             ((t.1.levelParams.map Level.param).map (Level.eval ψ)) =
           (G.fam (hS ψ)).leaf (genRecIdx R.rd t') := by
       intro t' r hr
       obtain ⟨hrm, hri⟩ := classRecOf_idx R hr
       show genRecM Mc (out.map (·.1.name)) (recLps pp) (fun n => (out.map (·.1.name)).idxOf n)
-        (fun ψ => (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC ψ).fam (hS ψ)) r _ = _
+        (fun ψ => (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC hCdef ψ).fam (hS ψ)) r _ = _
       rw [genRecM_leaf hrm, hri, ← hlps, List.map_map]
       have hv : (t.1.levelParams.map (Level.eval ψ ∘ Level.param)) = lv φ us := by
         show t.1.levelParams.map (fun p => ψ p) = _

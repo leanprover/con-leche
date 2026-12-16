@@ -319,10 +319,18 @@ theorem nat_heads : NatHeads C MC := by
   obtain ⟨ciZ, hEZ⟩ := Option.isSome_iff_exists.mp htrio.2.1
   obtain ⟨ciS, hES⟩ := Option.isSome_iff_exists.mp htrio.2.2
   have hb := S.basis_pinned
-  rw [BasisPinned.val_nil_eq hb hbE hfN hEN (by decide) rfl (pinnedValS_nat (V := V) []),
-    BasisPinned.val_nil_eq hb hbE hfZ hEZ (by decide) rfl (pinnedValS_natZero (V := V) []),
-    BasisPinned.val_nil_eq hb hbE hfS hES (by decide) rfl (pinnedValS_natSucc (V := V) [])]
-  exact (S.m natName).laws.nat_heads hsE
+  have hN : MC natName [] = (S.m natName).M natName [] :=
+    BasisPinned.val_nil_eq hb hbE hfN hEN (by decide) rfl (pinnedValS_nat (V := V) [])
+  have hZ : MC natZeroName [] = (S.m natName).M natZeroName [] :=
+    BasisPinned.val_nil_eq hb hbE hfZ hEZ (by decide) rfl (pinnedValS_natZero (V := V) [])
+  have hS : MC natSuccName [] = (S.m natName).M natSuccName [] :=
+    BasisPinned.val_nil_eq hb hbE hfS hES (by decide) rfl (pinnedValS_natSucc (V := V) [])
+  obtain ⟨hl1, hl2, hl3⟩ := (S.m natName).laws.nat_heads hsE
+  refine ⟨?_, ?_, ?_⟩
+  · rwa [hN, hZ]
+  · rw [hS, SetModel.piR_ext hN fun _ _ => hN]
+    exact hl2
+  · rwa [hN]
 
 theorem eq_law : EqLaw C MC := by
   intro ci p hf hl u A a b hA ha hb

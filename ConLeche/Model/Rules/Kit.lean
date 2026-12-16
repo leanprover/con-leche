@@ -143,8 +143,8 @@ theorem rawNatLit_facts {env : Env} (hh : NatHeads env M)
 /-- **The argument of an application that is not the point lies in its head's domain**: the
 head is not the point (`app_pt`), so it is read at a positive kind, where its application
 clause reads the argument off the graph (`AppliesTo.mem`). -/
-theorem arg_mem_of_head {f a : V} {b : Nat} {N : V} {Y : V → V} (hap : AppliesTo f a)
-    (hne : SetTheory.app f a ≠ pt) (hf : f ∈ˢ piR b N Y) : a ∈ˢ N := by
+theorem arg_mem_of_head {f a : V} {b : Nat} {N : V} {Y : V → V} {hS : HasSigmaPairs N Y}
+    (hap : AppliesTo f a) (hne : SetTheory.app f a ≠ pt) (hf : f ∈ˢ piR b N Y hS) : a ∈ˢ N := by
   have hfne : f ≠ pt := fun h => hne (by rw [h, app_pt])
   have hb : b ≠ 0 := fun h => hfne (eq_pt_of_mem_piR_zero (h ▸ hf))
   rw [piR_pos hb] at hf

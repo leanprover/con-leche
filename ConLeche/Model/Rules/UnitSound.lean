@@ -31,7 +31,8 @@ variable {V : Type w} [SetTheory V] {M : Name → List Nat → V} {φ : Name →
 
 /-- **Two members of a function space whose fibres are types are equal where all their
 applications are.** -/
-theorem piV_ext {A f g : V} {B : V → V} (hf : f ∈ˢ piV A B) (hg : g ∈ˢ piV A B)
+theorem piV_ext {A f g : V} {B : V → V} {hS : HasSigmaPairs A B}
+    (hf : f ∈ˢ piV A B hS) (hg : g ∈ˢ piV A B hS)
     (hB : ∀ x, x ∈ˢ A → IsTy (B x)) (h : ∀ x, x ∈ˢ A → app f x = app g x) : f = g := by
   rw [← lamV_eta hf hB, ← lamV_eta hg hB]
   exact lamV_congr h
@@ -60,12 +61,13 @@ theorem open_app {d : Nat} {a dom : Expr} {σ : Nat → V} (hfa : Frame d a) (hf
     {z : V} (hz : z ∈ˢ eval M φ σ ρ₀ dom) :
     FvarsOk M φ (setF σ d z) (.app a (.fvar d dom)) ∧
       eval M φ (setF σ d z) ρ₀ (.app a (.fvar d dom)) = SetTheory.app (eval M φ σ ρ₀ a) z ∧
-      (∀ B : V → V, WellDenoted M φ σ ρ₀ a → eval M φ σ ρ₀ a ∈ˢ piV (eval M φ σ ρ₀ dom) B →
+      (∀ (B : V → V) {hS : HasSigmaPairs (eval M φ σ ρ₀ dom) B}, WellDenoted M φ σ ρ₀ a →
+        eval M φ σ ρ₀ a ∈ˢ piV (eval M φ σ ρ₀ dom) B hS →
         WellDenoted M φ (setF σ d z) ρ₀ (.app a (.fvar d dom))) := by
   have hag : ∀ l, l < d → setF σ d z l = σ l := fun l hl => setF_lt z hl
   have hfba : Expr.fvarsBelow d a := hfa.1.fvarsBelow
   refine ⟨fun l hl => ?_, by rw [eval_app, eval_fvar, setF_same, eval_congr_σ hag _ hfba],
-    fun B hwa hmem => ?_⟩
+    fun B {hS} hwa hmem => ?_⟩
   · rw [ConLeche.Expr.fvarLeaves] at hl
     rcases List.mem_append.mp hl with h2 | h2
     · exact FvarsOk.congr_below hag hfa.1 hσa l h2

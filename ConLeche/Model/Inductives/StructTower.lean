@@ -83,8 +83,36 @@ theorem FieldOk_pt : ∀ i : Nat, FieldOk i (pt : V)
   | i + 1 => ⟨sigmaOk_pt, by rw [ssnd_pt]; exact FieldOk_pt i⟩
 where
   sigmaOk_pt : SigmaOk (pt : V) :=
-    ⟨0, 0, unitSet, fun _ => unitSet, pt_mem_sigma pt_mem_unitSet pt_mem_unitSet,
+    ⟨0, 0, unitSet, fun _ => unitSet, hasSigmaPairs_const unitSet unitSet,
+      pt_mem_sigma pt_mem_unitSet pt_mem_unitSet,
       unitSet_mem_univ 0, fun _ _ => unitSet_mem_univ 0⟩
+
+private theorem mkTowerQ_mem_tg {w' : Nat} (hw : w' ≠ 0) :
+    ∀ {n : Nat} {T : TeleS V n} {Q : List V → V} {as : List V} {q : V},
+      TeleIn w' T → (∀ bs, FitsS T bs → Q bs ∈ˢ (univ w' : V)) → FitsS T as → q ∈ˢ Q as →
+      mkTowerQ as q ∈ˢ tg w'
+  | _, .nil, _, [], q, _, hQ, _, hq =>
+    (tg_isGrothendieck hw).transitive (mem_tg_of_mem_univ (hQ [] trivial)) hq
+  | _, .cons A B, Q, a :: as, q, hT, hQ, has, hq => by
+    have ha : a ∈ˢ tg w' := (tg_isGrothendieck hw).transitive (mem_tg_of_mem_univ hT.1) has.1
+    have hrest : mkTowerQ as q ∈ˢ tg w' :=
+      mkTowerQ_mem_tg hw (hT.2 a has.1) (fun bs hbs => hQ (a :: bs) ⟨has.1, hbs⟩) has.2 hq
+    rw [mkTowerQ_cons, spair_eq_kpair]
+    exact (tg_isGrothendieck hw).kpair_mem ha hrest
+
+private theorem nonPtTg_mem_univ_succ {w' : Nat} (_hw : w' ≠ 0) :
+    let S := sep (tg w') (fun z : V => z ≠ pt)
+      (hasSep_of_defPred (DefRel.not (DefRel.eq_apply (DefFun.proj 0) DefFun.pt)))
+    S ∈ˢ (univ (w' + 1) : V) := by
+  intro S
+  refine mem_univ_of_tg_strict ((tg_isGrothendieck (Nat.succ_ne_zero w')).mem_of_subset_mem
+    (tg_mem_tg w') sep_subset) ⟨?_, fun hp => (mem_sep.mp hp).2 rfl⟩
+  intro hSpt
+  have hemp : (empty : V) ∈ˢ pt := hSpt ▸ mem_sep.mpr ⟨empty_mem_tg w', pt_ne_empty.symm⟩
+  have htag := mem_pt.mp hemp
+  have hmem := empty_mem_ptTag (V := V)
+  rw [← htag] at hmem
+  exact not_mem_empty _ hmem
 
 /-- A tupled fit with a terminal value, in a tower of small domains and terminal sets, is
 graded along its tupled part. -/
@@ -94,13 +122,19 @@ theorem FieldOk_mkTowerQ {w' : Nat} (hw : w' ≠ 0) :
       ∀ i, i < n → FieldOk i (mkTowerQ as q)
   | _, .nil, _, _, _, _, _, _, _, i, hi => absurd hi (Nat.not_lt_zero i)
   | _, .cons A B, Q, a :: as, q, hT, hQ, has, hq, i, hi => by
-    have hmem : mkTowerQ (a :: as) q ∈ˢ sigmaSet (Nat.max w' w') A
-        (fun a => towerSetQ w' (B a) fun bs => Q (a :: bs)) := by
-      rw [show Nat.max w' w' = w' from Nat.max_self w']
-      exact mkTowerQ_mem (T := .cons A B) hw has hq
-    have hsig : SigmaOk (mkTowerQ (a :: as) q) :=
-      ⟨w', w', A, _, hmem, hT.1, fun x hx =>
-        towerSetQ_mem_univ (B x) (hT.2 x hx).boundS fun bs hbs => hQ (x :: bs) ⟨hx, hbs⟩⟩
+    have hrest : mkTowerQ as q ∈ˢ tg w' :=
+      mkTowerQ_mem_tg hw (hT.2 a has.1) (fun bs hbs => hQ (a :: bs) ⟨has.1, hbs⟩) has.2 hq
+    let S := sep (tg w') (fun z : V => z ≠ pt)
+      (hasSep_of_defPred (DefRel.not (DefRel.eq_apply (DefFun.proj 0) DefFun.pt)))
+    have hne : Nat.max w' (w' + 1) ≠ 0 := by simp
+    have hsig : SigmaOk (mkTowerQ (a :: as) q) := by
+      by_cases hpt : mkTowerQ as q = pt
+      · exact ⟨w', w' + 1, A, fun _ => unitSet, hasSigmaPairs_const A unitSet,
+          by rw [mkTowerQ_cons, hpt]; exact spair_mem hne has.1 pt_mem_unitSet,
+          hT.1, fun _ _ => unitSet_mem_univ (w' + 1)⟩
+      · exact ⟨w', w' + 1, A, fun _ => S, hasSigmaPairs_const A S,
+          by rw [mkTowerQ_cons]; exact spair_mem hne has.1 (mem_sep.mpr ⟨hrest, hpt⟩),
+          hT.1, fun _ _ => nonPtTg_mem_univ_succ hw⟩
     cases i with
     | zero => exact hsig
     | succ i =>
@@ -116,21 +150,39 @@ theorem FieldOk_blockInj {w' n : Nat} {T : TeleS V n} (hT : w' ≠ 0 → TeleIn 
   by_cases hw : w' = 0
   · subst hw; exact FieldOk_pt (i + 1)
   have hT := hT hw
-  -- the terminal: the one-field tower of the trivial index equations
-  let Q : List V → V := fun _ => towerSet w' (.cons (truthVal True : V) fun _ => .nil)
-  have hQ : ∀ bs, FitsS T bs → Q bs ∈ˢ (univ w' : V) := fun _ _ =>
-    towerSet_mem_univ _ ⟨truthVal_mem_univ_all _ _, fun _ _ => trivial⟩
-  have hq : mkTower [pt] ∈ˢ Q fs := by
-    have h := (mem_towerSet_truth (V := V) (w := w') (p := True) (x := ptAt w' (mkTower [pt]))).mpr
-      ⟨trivial, rfl⟩
-    rwa [ptAt_pos hw] at h
-  have htup : mkTower (fs ++ [pt]) = mkTowerQ fs (mkTower [pt]) := (mkTowerQ_mkTower fs [pt]).symm
+  -- the terminal: the singleton of `mkTower [pt]`
+  have hpt : (pt : V) ∈ˢ tg w' :=
+    (tg_isGrothendieck hw).transitive (unitSet_mem_tg w') pt_mem_unitSet
+  have hmk : mkTower [(pt : V)] ∈ˢ tg w' := by
+    show spair (pt : V) empty ∈ˢ tg w'
+    rw [spair_eq_kpair]
+    exact (tg_isGrothendieck hw).kpair_mem hpt (empty_mem_tg w')
+  have hsing : sing (mkTower [(pt : V)]) ∈ˢ (univ w' : V) := by
+    refine mem_univ_of_tg_strict ((tg_isGrothendieck hw).sing_mem hmk) ?_
+    exact strict_of_kpairs fun z hz => by
+      rw [mem_sing.mp hz]
+      exact ⟨pt, empty, by
+        show spair (pt : V) (mkTower []) = kpair pt empty
+        rw [show (mkTower [] : V) = empty from rfl, spair_eq_kpair]⟩
+  let Q : List V → V := fun _ => sing (mkTower [(pt : V)])
+  have hQ : ∀ bs, FitsS T bs → Q bs ∈ˢ (univ w' : V) := fun _ _ => hsing
+  have hq : mkTower [(pt : V)] ∈ˢ Q fs := mem_sing.mpr rfl
+  have htup : mkTower (fs ++ [(pt : V)]) = mkTowerQ fs (mkTower [(pt : V)]) :=
+    (mkTowerQ_mkTower fs [pt]).symm
+  have hmem_tg : mkTowerQ fs (mkTower [(pt : V)]) ∈ˢ tg w' := mkTowerQ_mem_tg hw hT hQ hfs hq
+  let S := sep (tg w') (fun z : V => z ≠ pt)
+    (hasSep_of_defPred (DefRel.not (DefRel.eq_apply (DefFun.proj 0) DefFun.pt)))
+  have hne : Nat.max w' (w' + 1) ≠ 0 := by simp
   unfold blockInj
   rw [ptAt_pos hw]
-  refine ⟨⟨w', w', omega, fun _ => towerSetQ w' T Q, ?_, omega_mem_univ_of_ne_zero hw,
-    fun _ _ => towerSetQ_mem_univ T hT.boundS hQ⟩, ?_⟩
-  · rw [show Nat.max w' w' = w' from Nat.max_self w', htup]
-    exact spair_mem hw (vnat_mem_omega 0) (mkTowerQ_mem hw hfs hq)
+  refine ⟨?_, ?_⟩
+  · by_cases hpt' : mkTowerQ fs (mkTower [(pt : V)]) = pt
+    · exact ⟨w', w' + 1, omega, fun _ => unitSet, hasSigmaPairs_const omega unitSet,
+        by rw [htup, hpt']; exact spair_mem hne (vnat_mem_omega 0) pt_mem_unitSet,
+        omega_mem_univ_of_ne_zero hw, fun _ _ => unitSet_mem_univ (w' + 1)⟩
+    · exact ⟨w', w' + 1, omega, fun _ => S, hasSigmaPairs_const omega S,
+        by rw [htup]; exact spair_mem hne (vnat_mem_omega 0) (mem_sep.mpr ⟨hmem_tg, hpt'⟩),
+        omega_mem_univ_of_ne_zero hw, fun _ _ => nonPtTg_mem_univ_succ hw⟩
   · rw [show ssnd (inj 0 (mkTower (fs ++ [pt]))) = mkTower (fs ++ [pt]) from ssnd_inj 0 _, htup]
     exact FieldOk_mkTowerQ hw hT hQ hfs hq i hi
 

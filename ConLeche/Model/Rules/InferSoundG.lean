@@ -213,7 +213,7 @@ theorem Infer.lam_soundIO {d : Nat} {ty body bt : Expr}
   rw [lamV_eq_graph (lamV_ne_pt_of hx₀ hx₀')]
   refine Or.inr (Or.inr ?_)
   rw [IOHered_forallE]
-  refine ⟨hT, ⟨_, rfl⟩, ⟨x₀, hx₀, by rw [app_graph hx₀]; exact hx₀'⟩, fun x hx => ?_⟩
+  refine ⟨hT, ⟨_, _, rfl⟩, ⟨x₀, hx₀, by rw [app_graph hx₀]; exact hx₀'⟩, fun x hx => ?_⟩
   rw [app_graph hx]
   exact hrow x hx
 
@@ -274,7 +274,7 @@ theorem Infer.app_soundIO {env : Env} {d : Nat} {f a tf ty body : Expr}
       injection heq with hty hbody
       subst hty hbody
       rw [IOHered_forallE] at h
-      obtain ⟨-, ⟨F, hF⟩, -, hall⟩ := h
+      obtain ⟨-, ⟨F, _, hF⟩, -, hall⟩ := h
       have ha2 : eval M φ σ ρ₀ a ∈ˢ eval M φ σ ρ₀ ty := by
         rw [hF] at hap; exact (appliesTo_graph.mp hap).2
       exact IORel_inst0 hfa.2.1 (fun ρ => (WD_closed hfa.2.1 ρ ρ₀).mpr hoka) (hall _ ha2)

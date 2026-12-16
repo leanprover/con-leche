@@ -183,12 +183,37 @@ theorem eval_sortTele {n : Nat} {e : Expr} {s : Level} (h : SortTele n e)
   rw [eval_piTele n ρ (SortTele.stripPis n e h)]
   exact piTele_congr _ fun as _ => by rw [hs, eval_sort]
 
+theorem defListTeleS_evalTele_pushList (M : Name → List Nat → V) (φ : Name → Nat)
+    (σ : Nat → V) (e : Expr) :
+    ∀ {k a b : Nat} {ρ : (Fin k → V) → BVarIdx → V}, DefFrame k ρ →
+      ConLeche.SetTheory.Tower.DefListTeleS k a b fun env as =>
+        evalTele M φ σ b (pushList as (ρ env)) e
+  | _, 0, b, _, hρ => DefTeleS.evalTele_apply M φ b e (DefFrame.const σ) hρ
+  | _, a + 1, b, ρ, hρ => by
+    have hρ' : DefFrame (_ + 1) fun v => push (v 0) (ρ (ftail v)) :=
+      DefFrame.push_apply (DefFun.proj 0) ⟨fun i => (hρ.slot i).weaken⟩
+    exact defListTeleS_evalTele_pushList M φ σ e (a := a) hρ'
+
 /-- **Split at `a` binders**: the first `a` domains, then the rest under them. -/
 theorem eval_sortTele_split {a b : Nat} {e : Expr} {s : Level} (h : SortTele (a + b) e)
     (hs : piBody (a + b) e = .sort s) (ρ : Nat → V) :
     eval M φ σ ρ e = piTele ((evalTele M φ σ a ρ e).append fun as =>
-      evalTele M φ σ b (pushList as ρ) (piBody a e)) fun _ => (univ (s.eval φ) : V) := by
-  rw [piTele_append, eval_piTele a ρ (Rules.stripPis_mono (SortTele.stripPis _ e h) (by omega))]
+      evalTele M φ σ b (pushList as ρ) (piBody a e)) (fun _ => (univ (s.eval φ) : V))
+      (ConLeche.SetTheory.Tower.DefTeleS.append
+        (DefTeleS.evalTele_apply M φ a e (DefFrame.const σ) (DefFrame.const ρ))
+        (defListTeleS_evalTele_pushList M φ σ (piBody a e) (DefFrame.const ρ)))
+      (ConLeche.SetTheory.Tower.DefListFun.constV _) := by
+  rw [piTele_append (T := evalTele M φ σ a ρ e)
+        (F := fun as => evalTele M φ σ b (pushList as ρ) (piBody a e))
+        (B := fun _ => (univ (s.eval φ) : V))
+        (hTF := ConLeche.SetTheory.Tower.DefTeleS.append
+          (DefTeleS.evalTele_apply M φ a e (DefFrame.const σ) (DefFrame.const ρ))
+          (defListTeleS_evalTele_pushList M φ σ (piBody a e) (DefFrame.const ρ)))
+        (hB := ConLeche.SetTheory.Tower.DefListFun.constV _)
+        (hFas := fun as => DefTeleS.evalTele_apply M φ b (piBody a e)
+          (DefFrame.const σ) (DefFrame.const (pushList as ρ)))
+        (hBas := fun _ => ConLeche.SetTheory.Tower.DefListFun.constV _),
+    eval_piTele a ρ (Rules.stripPis_mono (SortTele.stripPis _ e h) (by omega))]
   refine piTele_congr _ fun as _ => ?_
   rw [piBody_add] at hs
   exact eval_sortTele (SortTele.rest a b e h) hs _
@@ -432,13 +457,26 @@ theorem keyInstS {env : Env} (m : EnvModel V env) (hoff : OffBase env m.M) {ctx 
   rw [show (piTele (D.pars c (keyLv D φ us)) fun ps =>
       piTele (D.ids c (keyLv D φ us) ps) fun _ => (univ (D.w (keyLv D φ us)) : V)) =
       piTele ((D.pars c (keyLv D φ us)).append (D.ids c (keyLv D φ us)))
-        fun _ => (univ (D.w (keyLv D φ us)) : V) from
+        (fun _ => (univ (D.w (keyLv D φ us)) : V)) from
       (piTele_append (D.pars c (keyLv D φ us)) (D.ids c (keyLv D φ us))
-        fun _ => (univ (D.w (keyLv D φ us)) : V)).symm] at hE
+        (fun _ => (univ (D.w (keyLv D φ us)) : V))
+        (hTF := ConLeche.SetTheory.Tower.DefTeleS.append (D.pars_def c (keyLv D φ us))
+          (ConLeche.SetTheory.Tower.DefListTeleS.lfpDatum_ids D c (keyLv D φ us)))
+        (hB := ConLeche.SetTheory.Tower.DefListFun.constV _)
+        (hFas := D.ids_def_at c (keyLv D φ us))
+        (hBas := fun _ => ConLeche.SetTheory.Tower.DefListFun.constV _)).symm] at hE
   rw [hdl] at hE hfitT hR hs'
   have hpars : FitsS (D.pars c (keyLv D φ us)) (keyVals m.M φ ds σ) :=
     ((m.lfp_ok D hD).1.parsFit c hc _ _).mpr hfit
-  have htail := piTele_univ_tail_eq hE.symm hfitT hpars
+  have htail := piTele_univ_tail_eq
+    (F := fun as => evalTele m.M φ σ (D.nIdx c) (pushList as ρ₀)
+      (piBody D.nP (tyC.instantiateLevelParams cvC.levelParams us)))
+    (F' := D.ids c (keyLv D φ us))
+    (hFas := DefTeleS.evalTele_apply m.M φ (D.nIdx c)
+      (piBody D.nP (tyC.instantiateLevelParams cvC.levelParams us))
+      (DefFrame.const σ) (DefFrame.const (pushList (keyVals m.M φ ds σ) ρ₀)))
+    (hF'as := D.ids_def_at c (keyLv D φ us) (keyVals m.M φ ds σ))
+    hE.symm hfitT hpars
   rw [hR]
   rw [piBody_add] at hs'
   rw [eval_sortTele (SortTele.rest _ _ _ (by rw [← hdl]; exact hST')) hs']

@@ -42,11 +42,12 @@ theorem genRun_width
     (hnames : GenCtorNames R.g)
     {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
     {hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length}
+    {hCdef : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Def R.g.pre.length out.length}
     (hL : GenBlockLink mC R.g R.rd out.length DB) (hM : GenMemCtors envC R.g R.rd out.length DB)
     (hO : GenOutLink mC R.g R.rd out.length DB Dc mc cvc)
     (HH : ∀ ψ, GenSplitHyps mC R.g R.rd out.length (genRunTys out) ψ
       (genCls mC.M ψ R.g R.rd DB Dc mc cvc)
-      (genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ (hC ψ)))
+      (genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ (hC ψ) (hCdef ψ)))
     (hidxL : ∀ c, c < out.length → ∀ j, j < (R.g.ctors.getD (genClsOf R.rd c) []).length →
       ∀ q ∈ (genCtorAt R.g R.rd c j).recs, ∀ (fvs ws bs idx : List Expr) (res : Expr),
       ConLeche.openPisAtFvars (genCtorAt R.g R.rd c j).nF (genCtorAt R.g R.rd c j).tyD
@@ -59,17 +60,17 @@ theorem genRun_width
       RNF envC (genCtorAt R.g R.rd c j).tyD)
     (hdecl : ∀ ψ c, c < out.length → ∀ j, j < (genCls mC.M ψ R.g R.rd DB Dc mc cvc).nCt c →
       GenDecl mC ψ R.g R.rd (genCls mC.M ψ R.g R.rd DB Dc mc cvc) c j)
-    {hS : ∀ ψ, (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ).Split}
+    {hS : ∀ ψ, (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC hCdef ψ).Split}
     (φ : Name → Nat) {n : Name} {cv : ConstantVal} {mI rP : Nat} {isK : Bool}
     {rules : List RecRule} (hn : envC.find? n = none)
     (hf : (consBlockRecsT pp 0 out envC).find? n = some (.recInfo cv mI rP isK rules))
     {rl : RecRule} (hrl : rl ∈ rules)
     (hfld : GenFieldsFit (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc
-      cvc hC) hS out pp) (consBlockRecsT pp 0 out envC) R.g R.rd φ cv mI rP rl
+      cvc hC hCdef) hS out pp) (consBlockRecsT pp 0 out envC) R.g R.rd φ cv mI rP rl
       ((out.map (·.1.name)).idxOf n)) :
-    GenWidthL (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC)
-      hS out pp) (consBlockRecsT pp 0 out envC)
-      (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) φ cv mI rP rl
+    GenWidthL (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC
+        hCdef) hS out pp) (consBlockRecsT pp 0 out envC)
+      (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC hCdef) φ cv mI rP rl
       ((out.map (·.1.name)).idxOf n) := by
   obtain ⟨c, t, gty, hc, ht, hidx, htn, hci, hlps, hmaj, hgty, hty, hok0⟩ := R.new_find hf hn
   obtain ⟨rfl, rfl, rfl, -, rfl⟩ : t.1 = cv ∧ pp.majorIdxAt c = mI ∧ pp.rulePrefixAt c = rP ∧
@@ -91,7 +92,7 @@ theorem genRun_width
   have hnd : t.1.levelParams.Nodup := ConLeche.nodup_of_nameNodup hnodup
   have hmem : n ∈ out.map (·.1.name) := List.mem_map.mpr ⟨t, List.mem_of_getElem? ht, htn⟩
   have hag : AgreeOn envC mC.M (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out)
-      DB Dc mc cvc hC) hS out pp) := agreeOn_recConsM (genRun_names_fresh R)
+      DB Dc mc cvc hC hCdef) hS out pp) := agreeOn_recConsM (genRun_names_fresh R)
   have htc : genRunTys out c = t.1.type := by
     simp [genRunTys, List.getD_eq_getElem?_getD, ht]
   have hgty' : ConLeche.classGenRecTy R.g (genClsOf R.rd c) = some (genRunTys out c) := by
@@ -113,7 +114,7 @@ theorem genRun_width
     show (R.g.cls.getD (R.rd.recCls.getD c 0) default).ctors[i]? = some ctor
     rw [← hmaj]; exact hctor
   intro us hus cvj cnP cnF iT hfj usj xs ys hxl hyl husj hsub hsp hpin hfit hfitj
-  by_cases hℓ : (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC
+  by_cases hℓ : (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC hCdef
       (Level.assign t.1.levelParams (lv φ us))).ℓ = 0
   case neg => exact Or.inl hℓ
   refine Or.inr ⟨hℓ, fun hpa => ?_⟩
@@ -121,9 +122,9 @@ theorem genRun_width
   have H := HH ψ
   -- the recursor spine at the family's telescope
   have hfit' : FitsS (evalTele (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out)
-      DB Dc mc cvc hC) hS out pp) ψ σ₀ (genNT R.g R.rd c + 1) ρ₀ (genRunTys out c))
+      DB Dc mc cvc hC hCdef) hS out pp) ψ σ₀ (genNT R.g R.rd c + 1) ρ₀ (genRunTys out c))
       (xs ++ [ctorApp (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc
-        cvc hC) hS out pp) φ rl usj ys]) := by
+        cvc hC hCdef) hS out pp) φ rl usj ys]) := by
     have h := hfit
     simp only [teleS] at h
     rw [evalTele_instLevels_assign hus _ ρ₀ hlpd, hmI, hψ] at h
@@ -132,16 +133,16 @@ theorem genRun_width
     List.take_append_drop _ _
   have hpreL : (xs.take (pp.rulePrefixAt c)).length = R.g.pre.length := by
     rw [List.length_take, hxl, hmI, hrP]; omega
-  have hfitT : FitsS (((genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ).fam
-      (hS ψ)).T c) (xs.take (pp.rulePrefixAt c) ++ xs.drop (pp.rulePrefixAt c) ++
-        [ctorApp (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC)
-          hS out pp) φ rl usj ys]) := by
+  have hfitT : FitsS (((genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC hCdef
+      ψ).fam (hS ψ)).T c) (xs.take (pp.rulePrefixAt c) ++ xs.drop (pp.rulePrefixAt c) ++
+        [ctorApp (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC
+          hCdef) hS out pp) φ rl usj ys]) := by
     rw [hpre]
     exact ((hTE ψ).fitsS_iff).mpr hfit'
   -- the prefix fits the shared prefix (at both models)
   obtain ⟨ifs, maj, -, hifl, -, hheq, -⟩ := evalTele_classGenRecTy
-    (M := genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp)
-    (φ := ψ) hg hgty' hmot σ₀ ρ₀
+    (M := genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC hCdef) hS
+      out pp) (φ := ψ) hg hgty' hmot σ₀ ρ₀
   have hfo := (FitsS_of_heq (by simp [hifl]; omega) hheq _).mp hfit'
   rw [List.append_assoc, ← hpre, List.append_assoc] at hfo
   have hxs := ((FitsS_openTele_append ρ₀ R.g.pre _ σ₀ 0 hpreL).mp hfo).1
@@ -157,7 +158,7 @@ theorem genRun_width
   -- the class is live at the prefix
   have hl : (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Live (xs.take (pp.rulePrefixAt c)) c := by
     obtain ⟨-, hl, -, -⟩ := hS ψ c hc _ _ hfitT
-    have hrPG : (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ).rP =
+    have hrPG : (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC hCdef ψ).rP =
         (xs.take (pp.rulePrefixAt c)).length := hpreL.symm
     rw [hrPG, List.take_left' rfl] at hl
     exact hl
@@ -171,7 +172,7 @@ theorem genRun_width
   obtain ⟨hW, hI⟩ : WhnfClaim envC mC.M ψ ∧ InferClaim envC mC.M ψ :=
     ⟨(checkSound mC hoff ψ).2.1, (checkSound mC hoff ψ).2.2.2.1⟩
   have hWT : WellDenotedTy mC.M ψ σ₀ ρ₀ (genRunTys out c) := H.wd c hc
-  let G := genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ
+  let G := genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC hCdef ψ
   let pre := xs.take (pp.rulePrefixAt c)
   let fs := ys.drop cnP
   let hv := (G.ihd pre c i fs).map fun q =>
@@ -213,12 +214,12 @@ theorem genRun_width
   rw [h0, ConLeche.SetTheory.univ_zero] at hF0
   -- the right-hand side is the minor applied
   have hrhs : appList (evalS (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB
-      Dc mc cvc hC) hS out pp) φ ((RecRule.rhs rl).instantiateLevelParams t.1.levelParams us))
+      Dc mc cvc hC hCdef) hS out pp) φ ((RecRule.rhs rl).instantiateLevelParams t.1.levelParams us))
       (pre ++ fs) = appList (G.mn pre c i) (fs ++ hv) := by
     have h1 : evalS (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc
-        hC) hS out pp) φ ((RecRule.rhs rl).instantiateLevelParams t.1.levelParams us) =
-        eval (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS
-          out pp) ψ σ₀ ρ₀ gen := by
+        hC hCdef) hS out pp) φ ((RecRule.rhs rl).instantiateLevelParams t.1.levelParams us) =
+        eval (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC
+          hCdef) hS out pp) ψ σ₀ ρ₀ gen := by
       show eval _ φ σ₀ ρ₀ ((RecRule.rhs rl).instantiateLevelParams t.1.levelParams us) = _
       rw [hrr, ← hψ]
       exact eval_instLevels_assign hus RR.hlp ρ₀
@@ -228,14 +229,14 @@ theorem genRun_width
         (t.1.levelParams.map .param) (genClsOf R.rd c) (genCtorAt R.g R.rd c i) = some gen := by
       rw [hxe]; exact hgen
     have hN : ∀ t' r, ConLeche.classRecOf R.rd.recCls R.cvGs t' = some r →
-        genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp r
-            ((t.1.levelParams.map Level.param).map (Level.eval ψ)) =
+        genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC hCdef) hS
+          out pp r ((t.1.levelParams.map Level.param).map (Level.eval ψ)) =
           (G.fam (hS ψ)).leaf (genRecIdx R.rd t') := by
       intro t' r hr
       obtain ⟨hrm, hri⟩ := classRecOf_idx R hr
       show genRecM mC.M (out.map (·.1.name)) (recLps pp) (fun n => (out.map (·.1.name)).idxOf n)
-        (fun ψ => (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ).fam (hS ψ))
-        r _ = _
+        (fun ψ => (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC hCdef ψ).fam
+          (hS ψ)) r _ = _
       rw [genRecM_leaf hrm, hri, ← hlps, List.map_map]
       have hv' : (t.1.levelParams.map (Level.eval ψ ∘ Level.param)) = lv φ us := by
         show t.1.levelParams.map (fun p => ψ p) = _
@@ -247,13 +248,13 @@ theorem genRun_width
     rfl
   -- both the right-hand side and the recursor leaf at the spine are the point
   have hpt : appList (evalS (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB
-      Dc mc cvc hC) hS out pp) φ ((RecRule.rhs rl).instantiateLevelParams t.1.levelParams us))
+      Dc mc cvc hC hCdef) hS out pp) φ ((RecRule.rhs rl).instantiateLevelParams t.1.levelParams us))
       (pre ++ fs) = pt := by
     rw [hrhs]; exact ConLeche.SetTheory.eq_pt_of_mem_univZero hF0 hmin
   obtain ⟨hlm, hBu⟩ := RecFam.leaf_app_mem (G.fam (hS ψ)) hc hfitT
   have hB0 : (G.fam (hS ψ)).B c (xs.take (pp.rulePrefixAt c) ++ xs.drop (pp.rulePrefixAt c) ++
-      [ctorApp (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC)
-        hS out pp) φ rl usj ys]) ∈ˢ (ConLeche.SetTheory.univZero : V) := by
+      [ctorApp (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC
+        hCdef) hS out pp) φ rl usj ys]) ∈ˢ (ConLeche.SetTheory.univZero : V) := by
     have hBu' := hBu
     change _ ∈ˢ (univ (Level.eval ψ R.g.elim) : V) at hBu'
     rw [h0, ConLeche.SetTheory.univ_zero] at hBu'

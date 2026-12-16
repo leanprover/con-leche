@@ -44,7 +44,7 @@ member of, or hereditarily in the body under the argument.  Nothing at any other
     (BVarIdx → V) → Expr → V → Prop
   | ρ, .forallE ty body, v =>
     WellDenotedTy M φ σ ρ ty ∧
-      (∃ F : V → V, v = graph F (eval M φ σ ρ ty)) ∧
+      (∃ (F : V → V) (hF : HasGraph (eval M φ σ ρ ty) F), v = graph F (eval M φ σ ρ ty) hF) ∧
       (∃ x, x ∈ˢ eval M φ σ ρ ty ∧ SetTheory.app v x ≠ pt) ∧
       ∀ x, x ∈ˢ eval M φ σ ρ ty →
         SetTheory.app v x = pt ∨ IOMem M φ σ (push x ρ) body (SetTheory.app v x) ∨
@@ -67,7 +67,7 @@ variable {σ : Nat → V}
 theorem IOHered_forallE {ρ : BVarIdx → V} {ty body : Expr} {v : V} :
     IOHered M φ σ ρ (.forallE ty body) v ↔
       WellDenotedTy M φ σ ρ ty ∧
-        (∃ F : V → V, v = graph F (eval M φ σ ρ ty)) ∧
+        (∃ (F : V → V) (hF : HasGraph (eval M φ σ ρ ty) F), v = graph F (eval M φ σ ρ ty) hF) ∧
         (∃ x, x ∈ˢ eval M φ σ ρ ty ∧ SetTheory.app v x ≠ pt) ∧
         ∀ x, x ∈ˢ eval M φ σ ρ ty → IORel M φ σ (push x ρ) body (SetTheory.app v x) := by
   rw [IOHered]; rfl
@@ -142,8 +142,10 @@ theorem IORel_transport (f : Expr → Expr)
     · refine Or.inr (Or.inr ?_)
       rw [hfa, IOHered_forallE]
       rw [IOHered_forallE] at h
-      obtain ⟨⟨hw, hty⟩, ⟨F, hF⟩, ⟨x₀, hx₀, hne⟩, hall⟩ := h
-      refine ⟨⟨(hwd ty ρ).mpr hw, by rw [hev]; exact hty⟩, ⟨F, by rw [hev]; exact hF⟩,
+      obtain ⟨⟨hw, hty⟩, ⟨F, hG, hF⟩, ⟨x₀, hx₀, hne⟩, hall⟩ := h
+      refine ⟨⟨(hwd ty ρ).mpr hw, by rw [hev]; exact hty⟩,
+        ⟨F, hG.ext (hev ty ρ).symm (fun _ _ => rfl),
+          hF.trans (graph_ext (hev ty ρ).symm (fun _ _ => rfl))⟩,
         ⟨x₀, by rw [hev]; exact hx₀, hne⟩, fun x hx => ?_⟩
       rw [hev] at hx
       apply ihb (push x ρ)
@@ -175,9 +177,10 @@ theorem IORel_instantiate1 {a : Expr} (ha : a.looseBVarsBounded 0 = true)
       show IOHered M φ σ ρ (.forallE (ty.instantiate1 a k) (body.instantiate1 a (k + 1))) v
       rw [IOHered_forallE]
       rw [IOHered_forallE] at h
-      obtain ⟨⟨hw, hty⟩, ⟨F, hF⟩, ⟨x₀, hx₀, hne⟩, hall⟩ := h
+      obtain ⟨⟨hw, hty⟩, ⟨F, hG, hF⟩, ⟨x₀, hx₀, hne⟩, hall⟩ := h
       refine ⟨⟨(WD_instantiate1 ha _ k ρ (hwa ρ)).mpr hw, by rw [eval_instantiate1 ha]; exact hty⟩,
-        ⟨F, by rw [eval_instantiate1 ha]; exact hF⟩,
+        ⟨F, hG.ext (eval_instantiate1 ha ty k ρ).symm (fun _ _ => rfl),
+          hF.trans (graph_ext (eval_instantiate1 ha ty k ρ).symm (fun _ _ => rfl))⟩,
         ⟨x₀, by rw [eval_instantiate1 ha]; exact hx₀, hne⟩, fun x hx => ?_⟩
       rw [eval_instantiate1 ha] at hx
       apply ihb (k + 1) (push x ρ)
@@ -258,10 +261,14 @@ theorem IORel_open {d : Nat} {ty : Expr} {x : V} :
     refine or_congr Iff.rfl (or_congr Iff.rfl ?_)
     show IOHered M φ (setF σ d x) ρ
         (.forallE (A.instantiate1 (.fvar d ty) k) (B.instantiate1 (.fvar d ty) (k + 1))) v ↔ _
-    rw [IOHered_forallE, IOHered_forallE, WellDenotedTy, WellDenotedTy, hev A k ρ hA,
-      hwd A k ρ hA]
-    refine and_congr Iff.rfl (and_congr Iff.rfl (and_congr Iff.rfl
-      (forall_congr' fun y => imp_congr Iff.rfl ?_)))
+    rw [IOHered_forallE, IOHered_forallE, WellDenotedTy, WellDenotedTy, hwd A k ρ hA]
+    have hAev := hev A k ρ hA
+    refine and_congr (by rw [hAev]) (and_congr ?_ (and_congr (by rw [hAev])
+      (forall_congr' fun y => imp_congr (by rw [hAev]) ?_)))
+    · exact ⟨fun ⟨F, hG, hF⟩ =>
+        ⟨F, hG.ext hAev (fun _ _ => rfl), hF.trans (graph_ext hAev (fun _ _ => rfl))⟩,
+        fun ⟨F, hG, hF⟩ =>
+        ⟨F, hG.ext hAev.symm (fun _ _ => rfl), hF.trans (graph_ext hAev.symm (fun _ _ => rfl))⟩⟩
     rw [ihB (k + 1) (push y ρ) _ hB, push_instE]
   | _ =>
     intro k ρ v he

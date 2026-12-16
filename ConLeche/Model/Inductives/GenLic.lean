@@ -67,9 +67,10 @@ theorem genLic_run {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : NestSt
     (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal}
     (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
+    {hCdef : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Def R.g.pre.length out.length}
     (H : GenLicIn R mC DB Dc mc cvc) :
     ∀ ψ (xs : List V), FitsS (openTele mC.M ψ ρ₀ σ₀ 0 R.g.pre) xs →
-    (genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ (hC ψ)).ℓ ≠ 0 →
+    (genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ (hC ψ) (hCdef ψ)).ℓ ≠ 0 →
     ∀ c, c < out.length →
     ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).D c).w ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).ψ c)
       = 0 →
@@ -143,8 +144,9 @@ theorem genLic_member {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : Nes
     (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal}
     (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
+    {hCdef : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Def R.g.pre.length out.length}
     (H : GenLicIn R mC DB Dc mc cvc) (ψ : Name → Nat) (xs : List V)
-    (hℓ : (genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ (hC ψ)).ℓ ≠ 0)
+    (hℓ : (genFamOf mC.M R.g R.rd out.length (genRunTys out) ψ _ (hC ψ) (hCdef ψ)).ℓ ≠ 0)
     {c : Nat} (hc : c < out.length)
     (hw : ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).D c).w
       ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).ψ c) = 0)

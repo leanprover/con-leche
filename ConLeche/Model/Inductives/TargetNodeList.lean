@@ -204,23 +204,24 @@ structure TgtNodeDyn {envC : Env} (mC : EnvModel V envC) (ctx : NestCtx) (p : Bl
     (formerTys : List Expr) (C : TgtCls V) (Mj : Nat → TargetMajor) (DB : LfpDatum V)
     (nP K : Nat) (ns : List PosTree) (ψ : Name → Nat) (xs : List V)
     (call : Nat → Nat → List V → V → Prop) where
-  Adm : Nat → (Nat → Nat → V → V → Prop) → List V → Prop
-  hAdm : ∀ b, b < ns.length + 1 → ∀ G ρ, Adm b G ρ → nlLive mC ctx DB nP ns ψ xs b ∧
+  Adm : Nat → V → List V → Prop
+  hAdm : ∀ b, b < ns.length + 1 → ∀ G : V, ∀ ρ, Adm b G ρ → nlLive mC ctx DB nP ns ψ xs b ∧
     FitsS ((nlDb mC DB ns b).params (nlψ envC ns ψ b)) ρ ∧
       ∀ c, c < (nlDb mC DB ns b).N → (nlDb mC DB ns b).idx (nlψ envC ns ψ b) ρ c
         = (nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b) c
-  top : ∀ b, b < ns.length + 1 → nlLive mC ctx DB nP ns ψ xs b → ∀ G, (∀ b' c t y,
+  top : ∀ b, b < ns.length + 1 → nlLive mC ctx DB nP ns ψ xs b → ∀ G : V, (∀ b' c t y,
       b' < ns.length + 1 → nlDp ns b' < nlDp ns b → c < (nlDb mC DB ns b').N →
       nlLive mC ctx DB nP ns ψ xs b' →
       t ∈ˢ (nlDb mC DB ns b').idx (nlψ envC ns ψ b') (nlFr mC ctx nP ns ψ xs b') c →
       y ∈ˢ app ((nlDb mC DB ns b').carrier (nlψ envC ns ψ b')
-        (nlFr mC ctx nP ns ψ xs b') c) t → G b' c t y) →
+        (nlFr mC ctx nP ns ψ xs b') c) t → nenc b' c t y ∈ˢ G) →
     Adm b G (nlFr mC ctx nP ns ψ xs b)
-  trans : ∀ b, b < ns.length + 1 → ∀ G,
-    (∀ b' c t y, G b' c t y →
+  trans : ∀ b, b < ns.length + 1 → ∀ G : V,
+    (∀ b' c t y, nenc b' c t y ∈ˢ G →
       y ∈ˢ app ((lfpSClause (nlDb mC DB ns b') (nlψ envC ns ψ b')
         (pinIdx (nlDb mC DB ns b') (nlψ envC ns ψ b') (nlFr mC ctx nP ns ψ xs b')
-          (nlLive mC ctx DB nP ns ψ xs b'))).carrier (nlFr mC ctx nP ns ψ xs b') c) t) →
+          (nlLive mC ctx DB nP ns ψ xs b'))).carrier
+          (frOf (nlDb mC DB ns b').nP (nlFr mC ctx nP ns ψ xs b')) c) t) →
     ∀ ρ, Adm b G ρ → ∀ Y,
     InTupleSpace ((nlDb mC DB ns b).w (nlψ envC ns ψ b)) (nlDb mC DB ns b).N
       ((nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)) Y →
@@ -231,6 +232,14 @@ structure TgtNodeDyn {envC : Env} (mC : EnvModel V envC) (ctx : NestCtx) (p : Bl
       (nlDb mC DB ns b).HFits (nlψ envC ns ψ b) ρ Y t c j fs →
       (nlDb mC DB ns b).HFits (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)
         ((nlDb mC DB ns b).carrier (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)) t c j fs
+  pred : NDec V → V
+  hpred : ∀ b, b < ns.length + 1 → ∀ c t j fs, ∀ u, u ∈ˢ pred ⟨b, c, t, j, fs⟩ →
+    ∃ b' m' t' y, b' < ns.length + 1 ∧ m' < (nlDb mC DB ns b').N ∧
+      nlLive mC ctx DB nP ns ψ xs b' ∧
+      t' ∈ˢ (nlDb mC DB ns b').idx (nlψ envC ns ψ b') (nlFr mC ctx nP ns ψ xs b') m' ∧
+      u = nenc b' m' t' y ∧
+      NodeLands (ns.length + 1) (nlDb mC DB ns) (nlψ envC ns ψ)
+        (nlFr mC ctx nP ns ψ xs) (nlDp ns) Adm b c t j fs b' m' t' y
   hcall : ∀ c b, c < K → nlRel envC ctx p formerTys C Mj ns xs c b → ∀ t j fs,
     t ∈ˢ (nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b) (C.m c) →
     (nlDb mC DB ns b).HFits (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)
@@ -239,8 +248,9 @@ structure TgtNodeDyn {envC : Env} (mC : EnvModel V envC) (ctx : NestCtx) (p : Bl
     ∀ c' t' y, c' < K → t' ∈ˢ C.Is xs c' → y ∈ˢ app (C.Cr xs c') t' →
       call c j fs (tagged c' t' y) →
       ∃ b', nlRel envC ctx p formerTys C Mj ns xs c' b' ∧
-        NodeLands (ns.length + 1) (nlDb mC DB ns) (nlψ envC ns ψ)
-          (nlFr mC ctx nP ns ψ xs) (nlDp ns) Adm b (C.m c) t j fs b' (C.m c') t' y
+        nenc b' (C.m c') t' y ∈ˢ pred ⟨b, C.m c, t, j, fs⟩
+  hcall_sep : ∀ c, c < K → ∀ j, j < C.nCt c → ∀ fs, fs.length = C.nF c j →
+    HasSep (unionSet K (C.Is xs) (C.Cr xs)) (call c j fs)
 
 /-! ### The admissible frames -/
 
@@ -305,7 +315,7 @@ owner map `own` (the old `AdmVal`, on values): the true valuation off the holes;
 level and index list of the hole's arity (`nlArity`), every element of the hole's value is one
 `G` holds of at the hole's designated owner there, and, where the designated owner does not own
 the hole there (`HoleOwn` fails), an element of the true value. -/
-structure AdmVal (own : Nat → Nat → Nat × Nat) (b : Nat) (G : Nat → Nat → V → V → Prop)
+structure AdmVal (own : Nat → Nat → Nat × Nat) (b : Nat) (G : V)
     (σ : Nat → V) : Prop where
   agree : ∀ l, ¬ nlHole ctx ns b l → σ l = nlVal mC ctx ns ψ xs b l
   /-- the key's leaves placed (its hole values in their hole types: the old `AdmVal.sat`) -/
@@ -313,7 +323,7 @@ structure AdmVal (own : Nat → Nat → Nat × Nat) (b : Nat) (G : Nat → Nat �
   hole : ∀ l, nlHole ctx ns b l → ∀ (is : List V), is.length = nlArity ctx ns b l → ∀ (y : V),
     y ∈ˢ appList (σ l) is →
     (∀ o c, HoleOwn mC ctx DB nP ns ψ xs own b l o c is →
-      G o c (ptAt ((nlDb mC DB ns o).u c (nlψ envC ns ψ o)) (mkTower is)) y) ∧
+      nenc o c (ptAt ((nlDb mC DB ns o).u c (nlψ envC ns ψ o)) (mkTower is)) y ∈ˢ G) ∧
     ((¬ ∃ o c, HoleOwn mC ctx DB nP ns ψ xs own b l o c is) →
       y ∈ˢ appList (nlVal mC ctx ns ψ xs b l) is)
 
@@ -321,7 +331,7 @@ structure AdmVal (own : Nat → Nat → Nat × Nat) (b : Nat) (G : Nat → Nat �
 only at a live node; node `0` at its true frame only; a derived node at its key's parameters read
 at an admissible valuation of its frame stack (`AdmVal`), where they fit the node's block with
 the true frame's index sets. -/
-@[expose] def nodeAdm (own : Nat → Nat → Nat × Nat) (b : Nat) (G : Nat → Nat → V → V → Prop)
+@[expose] def nodeAdm (own : Nat → Nat → Nat × Nat) (b : Nat) (G : V)
     (ρ : List V) : Prop :=
   nlLive mC ctx DB nP ns ψ xs b ∧ (b = 0 → ρ = nlFr mC ctx nP ns ψ xs 0) ∧
     (b ≠ 0 → ∃ σ, AdmVal mC ctx DB nP ns ψ xs own b G σ ∧ ρ = nlKey mC ns ψ b σ ∧
@@ -407,12 +417,13 @@ variable {envC : Env} {mC : EnvModel V envC} {ctx : NestCtx} {DB : LfpDatum V} {
 
 /-- **An admissible valuation lies below the true one where `G`'s elements are true**: every
 hole value, applied to any index list, is below the true value. -/
-theorem AdmVal.below {own : Nat → Nat → Nat × Nat} {b : Nat} {G : Nat → Nat → V → V → Prop}
+theorem AdmVal.below {own : Nat → Nat → Nat × Nat} {b : Nat} {G : V}
     {σ : Nat → V} (hσ : AdmVal mC ctx DB nP ns ψ xs own b G σ)
-    (hG : ∀ b' c t y, G b' c t y →
+    (hG : ∀ b' c t y, nenc b' c t y ∈ˢ G →
       y ∈ˢ app ((lfpSClause (nlDb mC DB ns b') (nlψ envC ns ψ b')
         (pinIdx (nlDb mC DB ns b') (nlψ envC ns ψ b') (nlFr mC ctx nP ns ψ xs b')
-          (nlLive mC ctx DB nP ns ψ xs b'))).carrier (nlFr mC ctx nP ns ψ xs b') c) t)
+          (nlLive mC ctx DB nP ns ψ xs b'))).carrier
+          (frOf (nlDb mC DB ns b').nP (nlFr mC ctx nP ns ψ xs b')) c) t)
     {l : Nat} (hl : nlHole ctx ns b l) (is : List V) (hlen : is.length = nlArity ctx ns b l) :
     appList (σ l) is ⊆ˢ appList (nlVal mC ctx ns ψ xs b l) is := by
   intro y hy
@@ -420,18 +431,18 @@ theorem AdmVal.below {own : Nat → Nat → Nat × Nat} {b : Nat} {G : Nat → N
   by_cases hex : ∃ o c, HoleOwn mC ctx DB nP ns ψ xs own b l o c is
   · obtain ⟨o, c, ho⟩ := hex
     have h := hG _ _ _ _ (hown o c ho)
-    rw [pinIdxS_of ho.2.2.2.1, lfpSClauseS_carrier rfl] at h
+    rw [pinIdxS_of ho.2.2.2.1, lfpSClauseS_carrier_list ho.2.2.2.1.length_eq rfl] at h
     rw [ho.2.2.2.2.2.2]; exact h
   · exact hno hex
 
 /-- **The true valuation is admissible** once the shallower live nodes' true elements satisfy
 `G` (every owner is shallower). -/
-theorem admValS_true {own : Nat → Nat → Nat × Nat} {b : Nat} {G : Nat → Nat → V → V → Prop}
+theorem admValS_true {own : Nat → Nat → Nat × Nat} {b : Nat} {G : V}
     (hG : ∀ b' c t y, b' < ns.length + 1 → nlDp ns b' < nlDp ns b →
       c < (nlDb mC DB ns b').N → nlLive mC ctx DB nP ns ψ xs b' →
       t ∈ˢ (nlDb mC DB ns b').idx (nlψ envC ns ψ b') (nlFr mC ctx nP ns ψ xs b') c →
       y ∈ˢ app ((nlDb mC DB ns b').carrier (nlψ envC ns ψ b')
-        (nlFr mC ctx nP ns ψ xs b') c) t → G b' c t y)
+        (nlFr mC ctx nP ns ψ xs b') c) t → nenc b' c t y ∈ˢ G)
     (hty : NodeKeyPlaced mC.M ψ (ns.getD (b - 1) default) (nlVal mC ctx ns ψ xs b)) :
     AdmVal mC ctx DB nP ns ψ xs own b G (nlVal mC ctx ns ψ xs b) where
   agree _ _ := rfl
@@ -457,6 +468,14 @@ derived node by its monotonicity at the typed valuations (`NodeMonoTy`) below th
       NodeMonoTy mC ctx DB nP ns ψ xs b)
     (htv : ∀ b, 0 < b → b < ns.length + 1 → nlLive mC ctx DB nP ns ψ xs b →
       NodeKeyPlaced mC.M ψ (ns.getD (b - 1) default) (nlVal mC ctx ns ψ xs b))
+    (pred : NDec V → V)
+    (hpred : ∀ b, b < ns.length + 1 → ∀ c t j fs, ∀ u, u ∈ˢ pred ⟨b, c, t, j, fs⟩ →
+      ∃ b' m' t' y, b' < ns.length + 1 ∧ m' < (nlDb mC DB ns b').N ∧
+        nlLive mC ctx DB nP ns ψ xs b' ∧
+        t' ∈ˢ (nlDb mC DB ns b').idx (nlψ envC ns ψ b') (nlFr mC ctx nP ns ψ xs b') m' ∧
+        u = nenc b' m' t' y ∧
+        NodeLands (ns.length + 1) (nlDb mC DB ns) (nlψ envC ns ψ)
+          (nlFr mC ctx nP ns ψ xs) (nlDp ns) (nodeAdm mC ctx DB nP ns ψ xs own) b c t j fs b' m' t' y)
     (hcall : ∀ c b, c < K → nlRel envC ctx p formerTys C Mj ns xs c b → ∀ t j fs,
       t ∈ˢ (nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b) (C.m c) →
       (nlDb mC DB ns b).HFits (nlψ envC ns ψ b) (nlFr mC ctx nP ns ψ xs b)
@@ -465,9 +484,9 @@ derived node by its monotonicity at the typed valuations (`NodeMonoTy`) below th
       ∀ c' t' y, c' < K → t' ∈ˢ C.Is xs c' → y ∈ˢ app (C.Cr xs c') t' →
         call c j fs (tagged c' t' y) →
         ∃ b', nlRel envC ctx p formerTys C Mj ns xs c' b' ∧
-          NodeLands (ns.length + 1) (nlDb mC DB ns) (nlψ envC ns ψ)
-            (nlFr mC ctx nP ns ψ xs) (nlDp ns) (nodeAdm mC ctx DB nP ns ψ xs own) b (C.m c) t j
-            fs b' (C.m c') t' y) :
+          nenc b' (C.m c') t' y ∈ˢ pred ⟨b, C.m c, t, j, fs⟩)
+    (hcall_sep : ∀ c, c < K → ∀ j, j < C.nCt c → ∀ fs, fs.length = C.nF c j →
+      HasSep (unionSet K (C.Is xs) (C.Cr xs)) (call c j fs)) :
     TgtNodeDyn mC ctx p formerTys C Mj DB nP K ns ψ xs call where
   Adm := nodeAdm mC ctx DB nP ns ψ xs own
   hAdm := fun b _ G ρ h => by
@@ -488,7 +507,10 @@ derived node by its monotonicity at the typed valuations (`NodeMonoTy`) below th
     · obtain ⟨σ, hσ, rfl, hfit, hidx⟩ := hA.2.2 hb
       exact hmono b (Nat.pos_of_ne_zero hb) hbn hA.1 σ hσ.ty hσ.agree
         (fun l hl is hlen => hσ.below hG hl is hlen) hfit hidx Y hY hle t c j fs hc hf
+  pred := pred
+  hpred := hpred
   hcall := hcall
+  hcall_sep := hcall_sep
 
 /-- **The class tie at a related pair** (member arm: the block itself; outside arm:
 `tgtNodeTie`). -/
@@ -550,6 +572,7 @@ theorem tgtNodePresS_of_list {ex : List Name} (hcov : LfpCover mC ex)
     ψb := nlψ envC ns ψ
     frb := nlFr mC ctx nP ns ψ xs
     live := nlLive mC ctx DB nP ns ψ xs
+    hfrb := fun _ _ hl => hl.length_eq
     dp := nlDp ns
     Dd := nlDd ns
     hD := fun b _ => nlDp_lt ns b
@@ -582,8 +605,11 @@ theorem tgtNodePresS_of_list {ex : List Name} (hcov : LfpCover mC ex)
       have h := hf.1
       rw [← (htie c b hc hR).1] at h
       exact h
+    pred := Dy.pred
+    hpred := Dy.hpred
     hcall := fun c b hc hR t j fs ht hf c' t' y hc' ht' hy hcl =>
-      Dy.hcall c b hc hR t j fs ht hf c' t' y hc' ht' hy hcl }, ?_⟩
+      Dy.hcall c b hc hR t j fs ht hf c' t' y hc' ht' hy hcl
+    hcall_sep := Dy.hcall_sep }, ?_⟩
   intro c hc hl
   by_cases hm : (Mj c).member.isSome = true
   · exact ⟨0, hl, Or.inl ⟨hm, rfl⟩⟩

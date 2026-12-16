@@ -286,13 +286,15 @@ theorem choice_memV (m : EnvModel V env) {cv : ConstantVal}
   have hApinT : cv.type = choiceA.type := by
     simp only [ConstantVal.matchesPin, Bool.and_eq_true, beq_iff_eq] at hApin
     exact hApin.2
-  rw [choice_type_eq hApinT]
-  simp only [eval_forallE, eval_app, eval_const, eval_bvar, eval_sort, push, List.map,
-    Level.eval]
-  rw [choiceV]
+  rw [choice_type_eq hApinT, eval_forallE, eval_sort, Level.eval, choiceV]
   refine lamV_mem (fun A hA => ?_) fun _ _ => IsTy_piV
-  rw [← dneg_eq_nonemptyV m hfN hlpN htyN hfNi hlpNi htyNi hfNr hlpNr htyNr hA]
-  exact lamV_mem (fun _ hh => schoice_mem (exists_mem_of_dneg V hh).choose_spec)
+  rw [eval_forallE]
+  have hdom : eval m.M φ σ₀ (push A ρ₀) (.app (.const nonemptyName [.param uN]) (.bvar 0)) =
+      dnegSpace V A := by
+    simp only [eval_app, eval_const, eval_bvar, push, List.map, Level.eval]
+    exact (dneg_eq_nonemptyV m hfN hlpN htyN hfNi hlpNi htyNi hfNr hlpNr htyNr hA).symm
+  rw [piV_ext (B' := fun _ => A) hdom (fun _ _ => by simp only [eval_bvar, push])]
+  exact lamV_mem (fun _ hh => app_univChoiceFn_mem hA (exists_mem_of_dneg V hh))
     fun _ _ => IsTy_of_mem_univ hA
 
 end ConLeche.Model

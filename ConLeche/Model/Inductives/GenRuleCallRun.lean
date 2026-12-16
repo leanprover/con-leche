@@ -31,16 +31,17 @@ variable {V : Type w} [SetTheory V]
 
 variable {env : Env} {m : EnvModel V env} {g : ClassGen} {rd : ClassRead} {K : Nat}
   {tys : Nat → Expr} {ψ : Name → Nat} {C : TgtCls V} {hC : C.Ok m.M K}
+  {hCdef : C.Def g.pre.length K}
 
 /-- **The converse of the split at the family**: a fitting prefix, class `c` live, indices
 fitting its index telescope and a major in its former fit the family's telescope. -/
-theorem genFam_back (H : GenSplitHyps m g rd K tys ψ C (genFamOf m.M g rd K tys ψ C hC))
+theorem genFam_back (H : GenSplitHyps m g rd K tys ψ C (genFamOf m.M g rd K tys ψ C hC hCdef))
     {c : Nat} (hc : c < K) {xs is : List V} {x : V}
     (hxs : FitsS (openTele m.M ψ ρ₀ σ₀ 0 g.pre) xs) (hlive : C.Live xs c)
     (hids : FitsS (C.ids xs c) is)
     (hx : x ∈ˢ appList (m.M ((C.D c).member (C.m c)) ((C.D c).lps.map (C.ψ c)))
       (C.ps c xs ++ is)) :
-    FitsS ((genFamOf m.M g rd K tys ψ C hC).T c) (xs ++ is ++ [x]) := by
+    FitsS ((genFamOf m.M g rd K tys ψ C hC hCdef).T c) (xs ++ is ++ [x]) := by
   have hg := H.hg
   have hR := H.read c hc
   have hxl' : xs.length = g.pre.length := FitsS.length_eq (T := openTele m.M ψ ρ₀ σ₀ 0 g.pre) hxs
@@ -74,12 +75,12 @@ theorem genFam_back (H : GenSplitHyps m g rd K tys ψ C (genFamOf m.M g rd K tys
 typing (`callTy`) at a fitting prefix puts the applied field in the callee's graded major
 domain, so the callee is live, its indices fit and the field lies in its former
 (`genFam_hcall`'s chain); `genFam_back` closes. -/
-theorem genFam_callBack (H : GenSplitHyps m g rd K tys ψ C (genFamOf m.M g rd K tys ψ C hC))
+theorem genFam_callBack (H : GenSplitHyps m g rd K tys ψ C (genFamOf m.M g rd K tys ψ C hC hCdef))
     {xs : List V} (hxs : FitsS (openTele m.M ψ ρ₀ σ₀ 0 g.pre) xs) {c j : Nat} (hc : c < K)
     (hj : j < C.nCt c) {i : V} {fs : List V} (hi : i ∈ˢ C.Is xs c) (hf : C.fit xs c i j fs) :
-    ∀ q ∈ (genFamOf m.M g rd K tys ψ C hC).ihd xs c j fs, q.t < K ∧
+    ∀ q ∈ (genFamOf m.M g rd K tys ψ C hC hCdef).ihd xs c j fs, q.t < K ∧
       ∀ bs, FitsS q.tele bs →
-        FitsS ((genFamOf m.M g rd K tys ψ C hC).T q.t) (xs ++ q.is bs ++ [q.x bs]) := by
+        FitsS ((genFamOf m.M g rd K tys ψ C hC hCdef).T q.t) (xs ++ q.is bs ++ [q.x bs]) := by
   intro q hq
   obtain ⟨ht, hcall⟩ := H.callTy xs hxs c hc j hj i fs hi hf q hq
   refine ⟨ht, fun bs hbs => ?_⟩
@@ -98,9 +99,9 @@ theorem genFam_callBack (H : GenSplitHyps m g rd K tys ψ C (genFamOf m.M g rd K
   exact genFam_back H ht hxs hl hids hmaj
 
 /-- **A fitting recursor spine's prefix fits the shared prefix.** -/
-theorem genFam_prefixFit (H : GenSplitHyps m g rd K tys ψ C (genFamOf m.M g rd K tys ψ C hC))
+theorem genFam_prefixFit (H : GenSplitHyps m g rd K tys ψ C (genFamOf m.M g rd K tys ψ C hC hCdef))
     {c : Nat} (hc : c < K) {xs rest : List V} (hxl : xs.length = g.pre.length)
-    (hfit : FitsS ((genFamOf m.M g rd K tys ψ C hC).T c) (xs ++ rest)) :
+    (hfit : FitsS ((genFamOf m.M g rd K tys ψ C hC hCdef).T c) (xs ++ rest)) :
     FitsS (openTele m.M ψ ρ₀ σ₀ 0 g.pre) xs := by
   change FitsS (evalTele m.M ψ σ₀ (genNT g rd c + 1) ρ₀ (tys c)) _ at hfit
   obtain ⟨ifs, maj, -, hlen, -, hheq, -⟩ :=

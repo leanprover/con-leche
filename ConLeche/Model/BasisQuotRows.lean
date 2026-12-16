@@ -529,11 +529,21 @@ theorem fitsS_quotLiftTV6 {M : Name → List Nat → V} {φ : Name → Nat}
 
 theorem eval_quotLiftRule_rhs {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V}
     {ρ : ConLeche.BVarIdx → V} (hE : EqAt M (φ vN)) :
-    eval M φ σ ρ quotLiftRule.rhs = quotLiftRhs V (φ uN) (φ vN) :=
-  lamV_congr fun A _ => lamV_congr fun R _ => lamV_congr fun B hB => lamV_congr fun f hf => by
-    show lamV (eval M φ σ (push f (push B (push R (push A ρ)))) ConLeche.quotLiftH) _ = _
-    rw [eval_quotLiftH (A := A) (R := R) hE hB hf]
-    rfl
+    eval M φ σ ρ quotLiftRule.rhs = quotLiftRhs V (φ uN) (φ vN) := by
+  dsimp only [quotLiftRule, quotLiftRhs]
+  rw [eval_lam]
+  refine lamV_ext (by simp [eval_sort, Level.eval]) fun A _ => ?_
+  rw [eval_lam]
+  refine lamV_ext (by simp [eval_forallE, eval_bvar, eval_sort, Level.eval, push, relSpace])
+    fun R _ => ?_
+  rw [eval_lam]
+  refine lamV_ext (by simp [eval_sort, Level.eval]) fun B hB => ?_
+  rw [eval_lam]
+  refine lamV_ext (by simp [eval_forallE, eval_bvar, push]) fun f hf => ?_
+  rw [eval_lam]
+  refine lamV_ext (eval_quotLiftH (A := A) (R := R) hE hB hf) fun _ _ => ?_
+  rw [eval_lam]
+  exact lamV_ext (by simp [eval_bvar, push]) fun _ _ => by simp [eval_app, eval_bvar, push]
 
 theorem quotLiftRhsS_app {u v : Nat} {A R B f h a : V}
     (hA : A ∈ˢ (univ u : V)) (hR : R ∈ˢ relSpace V A) (hB : B ∈ˢ (univ v : V))
@@ -587,9 +597,8 @@ theorem quotLiftV_fired {u v c : Nat} (huc : u ≤ c) {A R B f h a : V}
     (hf : f ∈ˢ piV A fun _ => B) (hh : h ∈ˢ quotInvSpace V A R f) (ha : a ∈ˢ A) :
     appList (quotLiftV V u v c) [A, R, B, f, h, quotClass c A R a] = app f a := by
   simp only [appList_cons, appList_nil]
-  rw [quotLiftV_app V hA hR hB hf hh, quotLiftR_app V (quotClass_mem ha)]
-  obtain ⟨hrep, hcls⟩ := qrep_spec (u := c) (R := R) (quotClass_mem (u := c) ha)
-  exact app_eq_of_quotClass_eq (univ_mono huc _ hA) hrep ha (quotInv_of_mem V hh) hcls.symm
+  rw [quotLiftV_app V hA hR hB hf hh,
+    quotLiftR_app V (univ_mono huc _ hA) hf (quotInv_of_mem V hh) ha]
 
 /-- **`Quot.lift`'s rule law on values** (`quotLiftLaw`, `quotLiftExtra`, `quotLiftFit`). -/
 theorem quotLiftLaw {M : Name → List Nat → V} {q x : Name}

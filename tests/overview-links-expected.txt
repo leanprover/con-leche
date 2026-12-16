@@ -13,45 +13,45 @@
 == ConLeche/Driver/CheckMain.lean#L38
     38    | .notImplemented _ => 2
 
-== ConLeche/IsModel.lean#L236-L237
-   236  (`ModelOf`).  Of a declaration stream `ds`, it is a model of `(· ∈ constantsOf ds)`. -/
-   237  def IsModel (V : Type w) [SetTheory V] (model : Name → List Nat → V)
+== ConLeche/IsModel.lean#L429-L430
+   429  (`ModelOf`).  Of a declaration stream `ds`, it is a model of `(· ∈ constantsOf ds)`. -/
+   430  def IsModel (V : Type w) [SetTheory V] (model : Name → List Nat → V)
 
-== ConLeche/IsModel.lean#L225-L226
-   225  It reads `c` alone. -/
-   226  def ModelOf {V : Type w} [SetTheory V] (model : Name → List Nat → V) (c : ConstantInfo) : Prop :=
+== ConLeche/IsModel.lean#L418-L419
+   418  It reads `c` alone. -/
+   419  def ModelOf {V : Type w} [SetTheory V] (model : Name → List Nat → V) (c : ConstantInfo) : Prop :=
 
-== ConLeche/IsModel.lean#L174-L182
-   174    there. -/
-   175  def Declaration.constants : Declaration → List ConstantInfo
-   176    | .axiomDecl cv =>
-   177      if cv.name = quotSoundName then [quotAt .sound cv]
-   178      else if cv.name = sorryAxName then []
-   179      else [.axiomInfo cv]
-   180    | .defnDecl cv v hint => if usesSorry v then [.axiomInfo cv] else [.defnInfo cv v hint]
-   181    | .thmDecl cv _ => [.thmInfo cv]
-   182    | .opaqueDecl cv _ => [.axiomInfo cv]
+== ConLeche/IsModel.lean#L367-L375
+   367    there. -/
+   368  def Declaration.constants : Declaration → List ConstantInfo
+   369    | .axiomDecl cv =>
+   370      if cv.name = quotSoundName then [quotAt .sound cv]
+   371      else if cv.name = sorryAxName then []
+   372      else [.axiomInfo cv]
+   373    | .defnDecl cv v hint => if usesSorry v then [.axiomInfo cv] else [.defnInfo cv v hint]
+   374    | .thmDecl cv _ => [.thmInfo cv]
+   375    | .opaqueDecl cv _ => [.axiomInfo cv]
 
-== ConLeche/IsModel.lean#L212-L216
-   212  def RuleHolds (V : Type w) [SetTheory V] (model : Name → List Nat → V)
-   213      (φ : LevelParam → Nat) (cv : ConstantVal) (mI rP i : Nat) (rl : RecRule) : Prop :=
-   214    ∀ eqn, iotaEqOf cv mI rP i rl = some eqn →
-   215      ForallBinders V model φ eqn.binders ρ₀ fun ρ =>
-   216        Expr.eval model φ σ₀ ρ eqn.lhs = Expr.eval model φ σ₀ ρ eqn.rhs
+== ConLeche/IsModel.lean#L405-L409
+   405  def RuleHolds (V : Type w) [SetTheory V] (model : Name → List Nat → V)
+   406      (φ : LevelParam → Nat) (cv : ConstantVal) (mI rP i : Nat) (rl : RecRule) : Prop :=
+   407    ∀ eqn, iotaEqOf cv mI rP i rl = some eqn →
+   408      ForallBinders V model φ eqn.binders ρ₀ fun ρ =>
+   409        Expr.eval model φ σ₀ ρ eqn.lhs = Expr.eval model φ σ₀ ρ eqn.rhs
 
-== ConLeche/IsModel.lean#L194-L198
-   194  def ForallBinders (V : Type w) [SetTheory V] (model : Name → List Nat → V) (φ : LevelParam → Nat) :
-   195      List Expr → (BVarIdx → V) → ((BVarIdx → V) → Prop) → Prop
-   196    | [], ρ, P => P ρ
-   197    | d :: ds, ρ, P =>
-   198      ∀ x, x ∈ˢ Expr.eval model φ σ₀ ρ d → ForallBinders V model φ ds (push x ρ) P
+== ConLeche/IsModel.lean#L387-L391
+   387  def ForallBinders (V : Type w) [SetTheory V] (model : Name → List Nat → V) (φ : LevelParam → Nat) :
+   388      List Expr → (BVarIdx → V) → ((BVarIdx → V) → Prop) → Prop
+   389    | [], ρ, P => P ρ
+   390    | d :: ds, ρ, P =>
+   391      ∀ x, x ∈ˢ Expr.eval model φ σ₀ ρ d → ForallBinders V model φ ds (push x ρ) P
 
-== ConLeche/IsModel.lean#L138-L139
-   138  /-- **The set a term denotes**: see the module docstring. -/
-   139  noncomputable def Expr.eval (model : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Nat → V) :
+== ConLeche/IsModel.lean#L257-L258
+   257  /-- **The set a term denotes**: see the module docstring. -/
+   258  noncomputable def Expr.eval (model : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Nat → V)
 
-== ConLeche/Semantics/IsModelBasis.lean#L44
-    44  theorem IsModel.false_empty (h : IsModel V model R) (hF : DeclaresFalse R) :
+== ConLeche/Semantics/IsModelBasis.lean#L45
+    45  theorem IsModel.false_empty (h : IsModel V model R) (hF : DeclaresFalse R) :
 
 == ConLeche/Semantics/NoFalse.lean#L41-L45
     41  theorem checkDecls_declaresFalse_of_constant {pins : List NatOpPinSet} {maxNatSize : Nat}
@@ -63,10 +63,10 @@
 == ConLeche/Frontend/CheckerIO.lean#L371
    371  def ModelIO.CanGive {α : Type} (x : ModelIO α) (fs : FS) (v : α) : Prop :=
 
-== ConLeche/MainTheorem.lean#L56-L58
-    56  theorem main_no_False (V : Type w) [SetTheory V] {file : String} {fs : FS} {b : ByteArray}
-    57      (h : ModelIO.CanGive (Driver.runArgs ["--", file]) fs 0) (hb : fs.file file = some b)
-    58      (hF : jsonWithTheoremFalse [b]) : False :=
+== ConLeche/MainTheorem.lean#L57-L59
+    57  theorem main_no_False (hM : ModelExists.{w}) {file : String} {fs : FS} {b : ByteArray}
+    58      (h : ModelIO.CanGive (Driver.runArgs ["--", file]) fs 0) (hb : fs.file file = some b)
+    59      (hF : jsonWithTheoremFalse [b]) : False :=
 
 == ConLeche/Accepts.lean#L53-L63
     53  def jsonWithTheoremFalse (chunks : List ByteArray) : Prop :=
@@ -109,11 +109,11 @@
     89    | .quotDecl _ _, _ => False
     90  
 
-== ConLeche/MainTheorem.lean#L64-L67
-    64  theorem main_compare_json_model (V : Type w) [SetTheory V] {c s : String} {fs : FS}
-    65      (h : ModelIO.CanGive (Driver.runArgs ["--compare", "--", c, s]) fs 0) :
-    66      ∃ bC rC, fs.file c = some bC ∧ parseChunks [bC] = .ok rC ∧
-    67        ∃ model, IsModel V model (· ∈ constantsOf rC.decls.toList) :=
+== ConLeche/MainTheorem.lean#L66-L69
+    66  theorem main_compare_json_model (V : Type w) [SetTheory V] {c s : String} {fs : FS}
+    67      (h : ModelIO.CanGive (Driver.runArgs ["--compare", "--", c, s]) fs 0) :
+    68      ∃ bC rC, fs.file c = some bC ∧ parseChunks [bC] = .ok rC ∧
+    69        ∃ model, IsModel V model (· ∈ constantsOf rC.decls.toList) :=
 
 == ConLeche/Model/Solution.lean#L123-L127
    123  theorem solution_model_exists (V : Type w) [SetTheory V]
@@ -127,93 +127,93 @@
    105      (dsS ds : Array Declaration) : Except (CheckError × Nat) Env :=
    106    checkDeclsWith mode pins maxNatSize ds (some (streamEnv dsS.toList))
 
-== ConLeche/MainTheorem.lean#L93-L102
-    93  theorem main_compare_model (V : Type w) [SetTheory V] {T D c s : String} {C S : Name} {fs : FS}
-    94      (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
-    95      (h : ModelIO.CanGive (Driver.runArgs ["--olean", "--compare", "--trusted-search-path=" ++ T,
-    96        "--search-path=" ++ D, "--", c, s]) fs 0) :
-    97      ∀ fs', FS.AgreeUnder (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs fs' →
-    98        (∀ m, Olean.InClosure (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs'
-    99          #[C] m → ∃ d, Olean.ViewOf
-   100            (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs' m d) ∧
-   101        ∃ model, IsModel V model (Olean.closureConstants
-   102          (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs' #[C]) :=
+== ConLeche/MainTheorem.lean#L95-L104
+    95  theorem main_compare_model (V : Type w) [SetTheory V] {T D c s : String} {C S : Name} {fs : FS}
+    96      (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
+    97      (h : ModelIO.CanGive (Driver.runArgs ["--olean", "--compare", "--trusted-search-path=" ++ T,
+    98        "--search-path=" ++ D, "--", c, s]) fs 0) :
+    99      ∀ fs', FS.AgreeUnder (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs fs' →
+   100        (∀ m, Olean.InClosure (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs'
+   101          #[C] m → ∃ d, Olean.ViewOf
+   102            (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs' m d) ∧
+   103        ∃ model, IsModel V model (Olean.closureConstants
+   104          (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs' #[C]) :=
 
-== ConLeche/MainTheorem.lean#L119-L135
-   119  theorem main_modular (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}
-   120      (hr : Olean.parseModName root = some r)
-   121      (h : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--search-path=" ++ dirs, "--", root])
-   122        fs 0)
-   123      (hwork : ∀ m', Olean.HdrClosure (Driver.searchPathOf dirs) fs [r] m' → ∃ root',
-   124        Olean.parseModName root' = some m' ∧ ModelIO.CanGive
-   125          (Driver.runArgs ["--olean", "--module", "--search-path=" ++ dirs, "--", root']) fs 0) :
-   126      (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
-   127        ∃ d, Olean.ViewOf (Driver.searchPathOf dirs) fs m d) ∧
-   128      (∀ m m' p, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
-   129        Olean.Loads (Driver.searchPathOf dirs) fs m m' p →
-   130        ∃ d, Olean.PartOf (Driver.searchPathOf dirs) fs m' p d) ∧
-   131      ∃ model : Name → (Name → List Nat → V),
-   132        (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
-   133          IsModel V (model m) (Olean.moduleConstants (Driver.searchPathOf dirs) fs m)) ∧
-   134        (∀ m n m', Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
-   135          Olean.Sees (Driver.searchPathOf dirs) fs m n m' → model m n = model m' n) :=
+== ConLeche/MainTheorem.lean#L121-L137
+   121  theorem main_modular (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}
+   122      (hr : Olean.parseModName root = some r)
+   123      (h : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--search-path=" ++ dirs, "--", root])
+   124        fs 0)
+   125      (hwork : ∀ m', Olean.HdrClosure (Driver.searchPathOf dirs) fs [r] m' → ∃ root',
+   126        Olean.parseModName root' = some m' ∧ ModelIO.CanGive
+   127          (Driver.runArgs ["--olean", "--module", "--search-path=" ++ dirs, "--", root']) fs 0) :
+   128      (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   129        ∃ d, Olean.ViewOf (Driver.searchPathOf dirs) fs m d) ∧
+   130      (∀ m m' p, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   131        Olean.Loads (Driver.searchPathOf dirs) fs m m' p →
+   132        ∃ d, Olean.PartOf (Driver.searchPathOf dirs) fs m' p d) ∧
+   133      ∃ model : Name → (Name → List Nat → V),
+   134        (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   135          IsModel V (model m) (Olean.moduleConstants (Driver.searchPathOf dirs) fs m)) ∧
+   136        (∀ m n m', Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   137          Olean.Sees (Driver.searchPathOf dirs) fs m n m' → model m n = model m' n) :=
 
-== ConLeche/MainTheorem.lean#L141-L154
-   141  theorem main_modular_one (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}
-   142      (hr : Olean.parseModName root = some r)
-   143      (h : ModelIO.CanGive
-   144        (Driver.runArgs ["--olean", "--modular", "--search-path=" ++ dirs, "--", root]) fs 0) :
-   145      (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
-   146        ∃ d, Olean.ViewOf (Driver.searchPathOf dirs) fs m d) ∧
-   147      (∀ m m' p, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
-   148        Olean.Loads (Driver.searchPathOf dirs) fs m m' p →
-   149        ∃ d, Olean.PartOf (Driver.searchPathOf dirs) fs m' p d) ∧
-   150      ∃ model : Name → (Name → List Nat → V),
-   151        (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
-   152          IsModel V (model m) (Olean.moduleConstants (Driver.searchPathOf dirs) fs m)) ∧
-   153        (∀ m n m', Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
-   154          Olean.Sees (Driver.searchPathOf dirs) fs m n m' → model m n = model m' n) :=
+== ConLeche/MainTheorem.lean#L143-L156
+   143  theorem main_modular_one (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}
+   144      (hr : Olean.parseModName root = some r)
+   145      (h : ModelIO.CanGive
+   146        (Driver.runArgs ["--olean", "--modular", "--search-path=" ++ dirs, "--", root]) fs 0) :
+   147      (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   148        ∃ d, Olean.ViewOf (Driver.searchPathOf dirs) fs m d) ∧
+   149      (∀ m m' p, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   150        Olean.Loads (Driver.searchPathOf dirs) fs m m' p →
+   151        ∃ d, Olean.PartOf (Driver.searchPathOf dirs) fs m' p d) ∧
+   152      ∃ model : Name → (Name → List Nat → V),
+   153        (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   154          IsModel V (model m) (Olean.moduleConstants (Driver.searchPathOf dirs) fs m)) ∧
+   155        (∀ m n m', Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   156          Olean.Sees (Driver.searchPathOf dirs) fs m n m' → model m n = model m' n) :=
 
-== ConLeche/MainTheorem.lean#L163-L183
-   163  theorem main_modular_compare (V : Type w) [SetTheory V] {T D c s : String} {C S : Name}
-   164      {fs : FS} (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
-   165      (hgraph : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--compare",
-   166        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0)
-   167      (hwork : ∀ m, Olean.HdrClosure
-   168          (⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none, none⟩ : Driver.CmpReq).solRoots fs
-   169          [C, S] m → m ≠ C →
-   170        ∃ root', Olean.parseModName root' = some m ∧ ModelIO.CanGive (Driver.runArgs
-   171          ["--olean", "--module", "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--",
-   172            root']) fs 0)
-   173      (hcmp : ModelIO.CanGive (Driver.runArgs ["--olean", "--module", "--compare",
-   174        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0) :
-   175      let sp := Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)
-   176      ∀ fs', FS.AgreeUnder sp fs fs' →
-   177        (∀ m, Olean.InClosure sp fs' #[C] m → ∃ d, Olean.ViewOf sp fs' m d) ∧
-   178        (∀ m m' p, Olean.InClosure sp fs' #[C] m → Olean.Loads sp fs' m m' p →
-   179          ∃ d, Olean.PartOf sp fs' m' p d) ∧
-   180        ∃ model : Name → (Name → List Nat → V),
-   181          (∀ m, Olean.InClosure sp fs' #[C] m → IsModel V (model m) (Olean.moduleConstants sp fs' m)) ∧
-   182          (∀ m n m', Olean.InClosure sp fs' #[C] m → Olean.Sees sp fs' m n m' →
-   183            model m n = model m' n) :=
+== ConLeche/MainTheorem.lean#L165-L185
+   165  theorem main_modular_compare (V : Type w) [SetTheory V] {T D c s : String} {C S : Name}
+   166      {fs : FS} (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
+   167      (hgraph : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--compare",
+   168        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0)
+   169      (hwork : ∀ m, Olean.HdrClosure
+   170          (⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none, none⟩ : Driver.CmpReq).solRoots fs
+   171          [C, S] m → m ≠ C →
+   172        ∃ root', Olean.parseModName root' = some m ∧ ModelIO.CanGive (Driver.runArgs
+   173          ["--olean", "--module", "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--",
+   174            root']) fs 0)
+   175      (hcmp : ModelIO.CanGive (Driver.runArgs ["--olean", "--module", "--compare",
+   176        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0) :
+   177      let sp := Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)
+   178      ∀ fs', FS.AgreeUnder sp fs fs' →
+   179        (∀ m, Olean.InClosure sp fs' #[C] m → ∃ d, Olean.ViewOf sp fs' m d) ∧
+   180        (∀ m m' p, Olean.InClosure sp fs' #[C] m → Olean.Loads sp fs' m m' p →
+   181          ∃ d, Olean.PartOf sp fs' m' p d) ∧
+   182        ∃ model : Name → (Name → List Nat → V),
+   183          (∀ m, Olean.InClosure sp fs' #[C] m → IsModel V (model m) (Olean.moduleConstants sp fs' m)) ∧
+   184          (∀ m n m', Olean.InClosure sp fs' #[C] m → Olean.Sees sp fs' m n m' →
+   185            model m n = model m' n) :=
 
-== ConLeche/MainTheorem.lean#L209-L224
-   209  theorem main_modular_compare_no_False (V : Type w) [SetTheory V] {T D c s : String}
-   210      {C S : Name} {fs : FS} {ci : ConstantInfo}
-   211      (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
-   212      (hgraph : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--compare",
-   213        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0)
-   214      (hwork : ∀ m, Olean.HdrClosure
-   215          (⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none, none⟩ : Driver.CmpReq).solRoots fs
-   216          [C, S] m → m ≠ C →
-   217        ∃ root', Olean.parseModName root' = some m ∧ ModelIO.CanGive (Driver.runArgs
-   218          ["--olean", "--module", "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--",
-   219            root']) fs 0)
-   220      (hcmp : ModelIO.CanGive (Driver.runArgs ["--olean", "--module", "--compare",
-   221        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0)
-   222      (hci : Olean.InModulePart (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D))
-   223        fs C .private ci)
-   224      (hty : ci.type = .const falseName []) : False :=
+== ConLeche/MainTheorem.lean#L212-L227
+   212  theorem main_modular_compare_no_False (hM : ModelExists.{w}) {T D c s : String}
+   213      {C S : Name} {fs : FS} {ci : ConstantInfo}
+   214      (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
+   215      (hgraph : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--compare",
+   216        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0)
+   217      (hwork : ∀ m, Olean.HdrClosure
+   218          (⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none, none⟩ : Driver.CmpReq).solRoots fs
+   219          [C, S] m → m ≠ C →
+   220        ∃ root', Olean.parseModName root' = some m ∧ ModelIO.CanGive (Driver.runArgs
+   221          ["--olean", "--module", "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--",
+   222            root']) fs 0)
+   223      (hcmp : ModelIO.CanGive (Driver.runArgs ["--olean", "--module", "--compare",
+   224        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0)
+   225      (hci : Olean.InModulePart (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D))
+   226        fs C .private ci)
+   227      (hty : ci.type = .const falseName []) : False :=
 
 == ConLeche/Model/Modular/IsModel.lean#L65-L71
     65  theorem modular_isModel (V : Type w) [SetTheory V]
@@ -348,40 +348,40 @@
 == ConLeche/Verify/Cached/BridgeC.lean#L357
    357  theorem checkDeclStepC_run {env : Env} (henv : EnvWF env) {pd : Declaration}
 
-== ConLeche/IsModel.lean#L138-L139
-   138  /-- **The set a term denotes**: see the module docstring. -/
-   139  noncomputable def Expr.eval (model : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Nat → V) :
+== ConLeche/IsModel.lean#L257-L258
+   257  /-- **The set a term denotes**: see the module docstring. -/
+   258  noncomputable def Expr.eval (model : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Nat → V)
 
-== ConLeche/Semantics/Eval.lean#L370-L372
-   370  theorem eval_open {d : Nat} {ty e : Expr} (he : Expr.fvarsBelow d e) (x : V)
-   371      (ρ : BVarIdx → V) :
-   372      eval M φ (setF σ d x) ρ (e.instantiate1 (.fvar d ty)) = eval M φ σ (push x ρ) e := by
+== ConLeche/Semantics/Eval.lean#L413-L415
+   413  theorem eval_open {d : Nat} {ty e : Expr} (he : Expr.fvarsBelow d e) (x : V)
+   414      (ρ : BVarIdx → V) :
+   415      eval M φ (setF σ d x) ρ (e.instantiate1 (.fvar d ty)) = eval M φ σ (push x ρ) e := by
 
-== ConLeche/Semantics/EvalWD.lean#L142-L161
-   142  def WellDenoted (M : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Nat → V) :
-   143      (BVarIdx → V) → Expr → Prop
-   144    | ρ, .forallE A B =>
-   145      WellDenoted M φ σ ρ A ∧ IsTy (eval M φ σ ρ A) ∧
-   146      (∀ x, x ∈ˢ eval M φ σ ρ A → WellDenoted M φ σ (push x ρ) B) ∧
-   147      (∀ x, x ∈ˢ eval M φ σ ρ A → IsTy (eval M φ σ (push x ρ) B))
-   148    | ρ, .lam A b =>
-   149      WellDenoted M φ σ ρ A ∧ IsTy (eval M φ σ ρ A) ∧
-   150      (∀ x, x ∈ˢ eval M φ σ ρ A → WellDenoted M φ σ (push x ρ) b)
-   151    | ρ, .app f a =>
-   152      WellDenoted M φ σ ρ f ∧ WellDenoted M φ σ ρ a ∧ AppliesTo (eval M φ σ ρ f) (eval M φ σ ρ a)
-   153    | ρ, .letE _ v b => WellDenoted M φ σ ρ v ∧ WellDenoted M φ σ (push (eval M φ σ ρ v) ρ) b
-   154    | ρ, .proj _ i e => WellDenoted M φ σ ρ e ∧ FieldOk (i + 1) (eval M φ σ ρ e)
-   155    | _, .lit (.natVal n) => NatLitOk M n
-   156    | _, .lit (.strVal s) => StrLitOk M s
-   157    | _, .lit (.byteArrayVal b) => ByteLitOk M b
-   158    | _, .bvar _ => True
-   159    | _, .fvar _ _ => True
-   160    | _, .sort _ => True
-   161    | _, .const _ _ => True
+== ConLeche/Semantics/EvalWD.lean#L143-L162
+   143  def WellDenoted (M : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Nat → V) :
+   144      (BVarIdx → V) → Expr → Prop
+   145    | ρ, .forallE A B =>
+   146      WellDenoted M φ σ ρ A ∧ IsTy (eval M φ σ ρ A) ∧
+   147      (∀ x, x ∈ˢ eval M φ σ ρ A → WellDenoted M φ σ (push x ρ) B) ∧
+   148      (∀ x, x ∈ˢ eval M φ σ ρ A → IsTy (eval M φ σ (push x ρ) B))
+   149    | ρ, .lam A b =>
+   150      WellDenoted M φ σ ρ A ∧ IsTy (eval M φ σ ρ A) ∧
+   151      (∀ x, x ∈ˢ eval M φ σ ρ A → WellDenoted M φ σ (push x ρ) b)
+   152    | ρ, .app f a =>
+   153      WellDenoted M φ σ ρ f ∧ WellDenoted M φ σ ρ a ∧ AppliesTo (eval M φ σ ρ f) (eval M φ σ ρ a)
+   154    | ρ, .letE _ v b => WellDenoted M φ σ ρ v ∧ WellDenoted M φ σ (push (eval M φ σ ρ v) ρ) b
+   155    | ρ, .proj _ i e => WellDenoted M φ σ ρ e ∧ FieldOk (i + 1) (eval M φ σ ρ e)
+   156    | _, .lit (.natVal n) => NatLitOk M n
+   157    | _, .lit (.strVal s) => StrLitOk M s
+   158    | _, .lit (.byteArrayVal b) => ByteLitOk M b
+   159    | _, .bvar _ => True
+   160    | _, .fvar _ _ => True
+   161    | _, .sort _ => True
+   162    | _, .const _ _ => True
 
-== ConLeche/Semantics/EvalWD.lean#L654-L655
-   654  def FvarsOk (M : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Nat → V) (e : Expr) : Prop :=
-   655    ∀ l ∈ e.fvarLeaves, σ l.1 ∈ˢ eval M φ σ ρ₀ l.2 ∧ WellDenotedTy M φ σ ρ₀ l.2
+== ConLeche/Semantics/EvalWD.lean#L655-L656
+   655  def FvarsOk (M : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Nat → V) (e : Expr) : Prop :=
+   656    ∀ l ∈ e.fvarLeaves, σ l.1 ∈ˢ eval M φ σ ρ₀ l.2 ∧ WellDenotedTy M φ σ ρ₀ l.2
 
 == ConLeche/Model/Env/EnvModel.lean#L76-L105
     76  structure EnvModel (env : Env) where
@@ -468,7 +468,7 @@
     67  theorem IOHered_forallE {ρ : BVarIdx → V} {ty body : Expr} {v : V} :
     68      IOHered M φ σ ρ (.forallE ty body) v ↔
     69        WellDenotedTy M φ σ ρ ty ∧
-    70          (∃ F : V → V, v = graph F (eval M φ σ ρ ty)) ∧
+    70          (∃ (F : V → V) (hF : HasGraph (eval M φ σ ρ ty) F), v = graph F (eval M φ σ ρ ty) hF) ∧
     71          (∃ x, x ∈ˢ eval M φ σ ρ ty ∧ SetTheory.app v x ≠ pt) ∧
     72          ∀ x, x ∈ˢ eval M φ σ ρ ty → IORel M φ σ (push x ρ) body (SetTheory.app v x) := by
     73    rw [IOHered]; rfl
@@ -574,26 +574,26 @@
 == ConLeche/Kernel/Basis.lean#L229
    229  def quotFormOk (find? : Name → Option ConstantInfo) (k : QuotKind) (cv : ConstantVal) : Bool :=
 
-== ConLeche/SetModel/Access.lean#L243
-   243  theorem closed_of_acc (hw : w ≠ 0) (hA : A ∈ˢ (tg w : V)) (hmaps : MapsTuple w k Is Φ)
+== ConLeche/SetModel/Access.lean#L599
+   599  theorem closed_of_acc {w k : Nat} {Is : Nat → V} {Φ : (Nat → V) → Nat → V} {A : V}
 
 == ConLeche/SetModel/GraphRec.lean#L36-L40
     36  **The theorem** (`GraphRecKit.exu`): the graph has EXACTLY ONE value at
     37  every major.  Its proof is the kit's `ind` — an induction principle
-    38  over the majors, the only fact ever asked of the carriers — with the
-    39  predicate "the graph's fibre is a singleton".  Existence needs the
-    40  step's typing (`hst`); uniqueness needs ONE sort-dependent fact,
+    38  over the majors (guarded by `HasSep U P`), the only fact ever asked of
+    39  the carriers — with the definable predicate `Single K.G` ("the graph's
+    40  fibre is a singleton").  Existence needs the step's typing (`hst`);
 
-== ConLeche/Model/Inductives/BlockStep.lean#L353-L361
-   353  theorem blockInstall (hgen : GenOpen V) :
-   354      ∀ {env env₂ : Env} {block : List ConstantInfo} {nPd : Nat}
-   355      {p₀ : ConLeche.BlockShape} (m : EnvModel V env),
-   356      OffBase env m.M → LfpCover m [] → NatFacts env →
-   357      ConLeche.readBlock nPd block = .ok p₀ →
-   358      (∀ c ∈ block, ConLeche.reservedBasisNames.contains c.name = false) →
-   359      ConLeche.Semantics.BlockRun env block p₀ env₂ → ConLeche.EnvWF env₂ →
-   360      (∀ M' : Name → List Nat → V, AgreeOn env m.M M' → StrLaw env₂ M') →
-   361      ∃ m' : EnvModel V env₂, AgreeOn env m.M m'.M ∧ LfpCover m' [] ∧ NatFacts env₂ := by
+== ConLeche/Model/Inductives/BlockStep.lean#L356-L364
+   356  theorem blockInstall (hgen : GenOpen V) :
+   357      ∀ {env env₂ : Env} {block : List ConstantInfo} {nPd : Nat}
+   358      {p₀ : ConLeche.BlockShape} (m : EnvModel V env),
+   359      OffBase env m.M → LfpCover m [] → NatFacts env →
+   360      ConLeche.readBlock nPd block = .ok p₀ →
+   361      (∀ c ∈ block, ConLeche.reservedBasisNames.contains c.name = false) →
+   362      ConLeche.Semantics.BlockRun env block p₀ env₂ → ConLeche.EnvWF env₂ →
+   363      (∀ M' : Name → List Nat → V, AgreeOn env m.M M' → StrLaw env₂ M') →
+   364      ∃ m' : EnvModel V env₂, AgreeOn env m.M m'.M ∧ LfpCover m' [] ∧ NatFacts env₂ := by
 
 == ConLeche/Kernel/CoreDefs.lean#L709-L717
    709  /-- The certified structural-`Nat` operations.  Six of them
@@ -666,8 +666,8 @@
   1029    else []
   1030  
 
-== ConLeche/Model/ByteEqs.lean#L472
-   472  theorem byteOpsS_install {M M' : Name → List Nat → V}
+== ConLeche/Model/ByteEqs.lean#L473
+   473  theorem byteOpsS_install {M M' : Name → List Nat → V}
 
 == ConLeche/Kernel/CoreDefs.lean#L1061-L1067
   1061  def byteOpGuard (env : Env) (c : Name) : Bool :=
@@ -758,58 +758,68 @@
    251      if a = 0 then none
    252      else if b > natCountMax then some (natCountTooBig "Nat.shiftLeft")
 
-== ConLeche/SetTheory/Core.lean#L95-L133
-    95  /-- A model of set theory of exactly the strength the checker needs:
-    96  membership, the six ZF⁻ axioms (extensionality, pairing, union, power
-    97  set, regularity, Lean-level replacement), and an ω-chain of
-    98  Grothendieck universes.  Infinity is derivable; choice is inherited
-    99  from the meta-logic (`Classical.choice`); see the module docstring. -/
-   100  class SetTheory (V : Type u) where
-   101    /-- Set membership. -/
-   102    Mem : V → V → Prop
-   103    /-- Extensionality: sets with the same members are equal. -/
-   104    ext : ∀ {x y : V}, (∀ z, Mem z x ↔ Mem z y) → x = y
-   105    /-- Pairing: the unordered pair. -/
-   106    upair : V → V → V
-   107    /-- Characterization of the unordered pair. -/
-   108    mem_upair : ∀ {z a b : V}, Mem z (upair a b) ↔ z = a ∨ z = b
-   109    /-- Union: the union of the members. -/
-   110    sUnion : V → V
-   111    /-- Characterization of the union. -/
-   112    mem_sUnion : ∀ {z x : V}, Mem z (sUnion x) ↔ ∃ y, Mem y x ∧ Mem z y
-   113    /-- Power set. -/
-   114    power : V → V
-   115    /-- Characterization of the power set: members are the subsets. -/
-   116    mem_power : ∀ {z x : V}, Mem z (power x) ↔ ∀ w, Mem w z → Mem w x
-   117    /-- Regularity: every nonempty set has an `∈`-minimal member. -/
-   118    regularity : ∀ x : V, (∃ y, Mem y x) → ∃ y, Mem y x ∧ ¬ ∃ z, Mem z y ∧ Mem z x
-   119    /-- Replacement, as a Lean-level scheme: the image of a set under an
-   120    arbitrary function `V → V`. -/
-   121    image : (V → V) → V → V
-   122    /-- Characterization of the replacement image. -/
-   123    mem_image : ∀ {f : V → V} {a z : V}, Mem z (image f a) ↔ ∃ w, Mem w a ∧ z = f w
-   124    /-- An ω-chain of Grothendieck universes: the sets interpreting the
-   125    universe tower (Carneiro's ω-many inaccessibles, op. cit.;
-   126    intended model `V_{κ n}`). -/
-   127    univChain : Nat → V
-   128    /-- The chain increases strictly: each universe is a member of the
-   129    next. -/
-   130    univChain_mem : ∀ n : Nat, Mem (univChain n) (univChain (n + 1))
-   131    /-- Each chain member is a Grothendieck universe (Tarski's Axiom A
-   132    matrix with transitivity, `IsTGUniverse`). -/
-   133    univChain_tg : ∀ n : Nat, IsTGUniverse Mem (univChain n)
+== ConLeche/SetTheory/Core.lean#L73-L110
+    73  class SetTheory (V : Type u) where
+    74    /-- Set membership. -/
+    75    Mem : V → V → Prop
+    76    /-- Extensionality: sets with the same members are equal. -/
+    77    ext : ∀ {x y : V}, (∀ z, Mem z x ↔ Mem z y) → x = y
+    78    /-- Pairing: the unordered pair. -/
+    79    upair : V → V → V
+    80    /-- Characterization of the unordered pair. -/
+    81    mem_upair : ∀ {z a b : V}, Mem z (upair a b) ↔ z = a ∨ z = b
+    82    /-- Union: the union of the members. -/
+    83    sUnion : V → V
+    84    /-- Characterization of the union. -/
+    85    mem_sUnion : ∀ {z x : V}, Mem z (sUnion x) ↔ ∃ y, Mem y x ∧ Mem z y
+    86    /-- Power set. -/
+    87    power : V → V
+    88    /-- Characterization of the power set: members are the subsets. -/
+    89    mem_power : ∀ {z x : V}, Mem z (power x) ↔ ∀ w, Mem w z → Mem w x
+    90    /-- Regularity: every nonempty set has an `∈`-minimal member. -/
+    91    regularity : ∀ x : V, (∃ y, Mem y x) → ∃ y, Mem y x ∧ ¬ ∃ z, Mem z y ∧ Mem z x
+    92    /-- First-order replacement schema: for any formula `φ` in `2 + p` free
+    93    variables and parameters `params : Fin p → V`, if `φ` is functional on
+    94    `a` (relating each `x ∈ a` to a unique `y`), the image exists as a set.
+    95    Index `0` is `y` and index `1` is `x`, aligning with `DefFun 1`. -/
+    96    replacement : ∀ {p : Nat} (φ : Formula (2 + p)) (params : Fin p → V) (a : V),
+    97      (∀ x, Mem x a →
+    98        ExistsUnique fun y => φ.eval Mem (fappend (fcons y (fcons x Fin.elim0)) params)) →
+    99      ∃ b : V, ∀ z, Mem z b ↔
+   100        ∃ x, Mem x a ∧ φ.eval Mem (fappend (fcons z (fcons x Fin.elim0)) params)
+   101    /-- Axiom of Choice (Jech form): every set of nonempty sets admits a
+   102    set-level choice function. -/
+   103    choice : ∀ x : V, (∀ a, Mem a x → ∃ y, Mem y a) → ∃ f : V, IsChoiceFn Mem f x
+   104    /-- An ω-chain of Grothendieck universes: the sets interpreting the
+   105    universe tower (intended model `V_{κ n}`). -/
+   106    univChain : Nat → V
+   107    /-- The chain increases strictly: each universe is a member of the next. -/
+   108    univChain_mem : ∀ n : Nat, Mem (univChain n) (univChain (n + 1))
+   109    /-- Each chain member is a Grothendieck universe (`IsGrothendieck`). -/
+   110    univChain_grothendieck : ∀ n : Nat, IsGrothendieck Mem (univChain n)
 
-== ConLeche/SetTheory/Core.lean#L89-L93
-    89  def IsTGUniverse {V : Type u} (mem : V → V → Prop) (u : V) : Prop :=
-    90    (∀ y z, mem y u → mem z y → mem z u) ∧
-    91    (∀ y z, mem y u → (∀ w, mem w z → mem w y) → mem z u) ∧
-    92    (∀ y, mem y u → ∃ p, mem p u ∧ ∀ z, (∀ w, mem w z → mem w y) → mem z p) ∧
-    93    (∀ y, (∀ w, mem w y → mem w u) → Equinumerous mem y u ∨ mem y u)
+== ConLeche/SetTheory/Core.lean#L56-L67
+    56  structure IsGrothendieck {V : Type u} (Mem : V → V → Prop) (u : V) : Prop where
+    57    /-- *Transitivity*: members of members are members. -/
+    58    transitivity : ∀ y z, Mem y u → Mem z y → Mem z u
+    59    /-- *Pairing*: unordered pairs of members are members. -/
+    60    pairing : ∀ a b, Mem a u → Mem b u → ∃ p, Mem p u ∧ IsUpair Mem p a b
+    61    /-- *Power sets*: power sets of members are members. -/
+    62    powerSet : ∀ y, Mem y u → ∃ p, Mem p u ∧ ∀ z, Mem z p ↔ ∀ w, Mem w z → Mem w y
+    63    /-- *Indexed union*: the union of the range of any internal function graph
+    64    `g : I → u` with `I ∈ u` is a member of `u`. -/
+    65    indexedUnion : ∀ I g, Mem I u → IsFunGraph Mem g I u →
+    66      ∃ w, Mem w u ∧ ∀ z, Mem z w ↔
+    67        ∃ i y p, Mem i I ∧ Mem y u ∧ Mem p g ∧ IsKPair Mem p i y ∧ Mem z y
 
-== bridge/lean4lean-model/ConLecheBridge/Carneiro.lean#L200-L202
-   200  theorem carneiro_implies_conleche :
-   201      OmegaInaccessibles.{u} → Nonempty (Σ V : Type (u + 1), ConLeche.SetTheory V) :=
-   202    fun h => ⟨⟨ZFSet.{u}, setTheoryOfCarneiro h⟩⟩
+== bridge/lean4lean-model/ConLecheBridge/Carneiro.lean#L336-L338
+   336  theorem carneiro_implies_conleche :
+   337      OmegaInaccessibles.{u} → Nonempty (Σ V : Type (u + 1), ConLeche.SetTheory V) :=
+   338    fun h => ⟨⟨ZFSet.{u}, setTheoryOfCarneiro h⟩⟩
+
+== ConLeche/SetTheory/Core.lean#L185-L186
+   185  def ModelExists : Prop :=
+   186    Nonempty (Σ V : Type u, SetTheory V)
 
 == ConLeche/Kernel/StdAxioms.lean#L185-L214
    185  def stdAxiomOk (env : Env) (cv : ConstantVal) : Bool :=
@@ -1076,10 +1086,10 @@
 == ConLeche/Accepts.lean#L53
     53  def jsonWithTheoremFalse (chunks : List ByteArray) : Prop :=
 
-== ConLeche/MainTheorem.lean#L56-L58
-    56  theorem main_no_False (V : Type w) [SetTheory V] {file : String} {fs : FS} {b : ByteArray}
-    57      (h : ModelIO.CanGive (Driver.runArgs ["--", file]) fs 0) (hb : fs.file file = some b)
-    58      (hF : jsonWithTheoremFalse [b]) : False :=
+== ConLeche/MainTheorem.lean#L57-L59
+    57  theorem main_no_False (hM : ModelExists.{w}) {file : String} {fs : FS} {b : ByteArray}
+    58      (h : ModelIO.CanGive (Driver.runArgs ["--", file]) fs 0) (hb : fs.file file = some b)
+    59      (hF : jsonWithTheoremFalse [b]) : False :=
 
 == ConLeche/MainTheorem.lean#L47-L50
     47  theorem main_json_model (V : Type w) [SetTheory V] {file : String} {fs : FS}
@@ -1087,13 +1097,13 @@
     49      ∃ b r, fs.file file = some b ∧ parseChunks [b] = .ok r ∧
     50        ∃ model, IsModel V model (· ∈ constantsOf r.decls.toList) :=
 
-== ConLeche/IsModel.lean#L236-L237
-   236  (`ModelOf`).  Of a declaration stream `ds`, it is a model of `(· ∈ constantsOf ds)`. -/
-   237  def IsModel (V : Type w) [SetTheory V] (model : Name → List Nat → V)
+== ConLeche/IsModel.lean#L429-L430
+   429  (`ModelOf`).  Of a declaration stream `ds`, it is a model of `(· ∈ constantsOf ds)`. -/
+   430  def IsModel (V : Type w) [SetTheory V] (model : Name → List Nat → V)
 
-== ConLeche/IsModel.lean#L138-L139
-   138  /-- **The set a term denotes**: see the module docstring. -/
-   139  noncomputable def Expr.eval (model : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Nat → V) :
+== ConLeche/IsModel.lean#L257-L258
+   257  /-- **The set a term denotes**: see the module docstring. -/
+   258  noncomputable def Expr.eval (model : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Nat → V)
 
 == ConLeche/Driver/Cli.lean#L339
    339  def runArgs {m : Type → Type} [CheckerIO m] (args : List String) : m UInt8 :=
@@ -1132,51 +1142,50 @@
     33      (pins : List NatOpPinSet) (maxNatSize : Nat) (ds : Array Declaration)
     34      (accepted : (checkDecls .verified pins maxNatSize ds).isOk) :
 
-== ConLeche/SetTheory/Core.lean#L95-L133
-    95  /-- A model of set theory of exactly the strength the checker needs:
-    96  membership, the six ZF⁻ axioms (extensionality, pairing, union, power
-    97  set, regularity, Lean-level replacement), and an ω-chain of
-    98  Grothendieck universes.  Infinity is derivable; choice is inherited
-    99  from the meta-logic (`Classical.choice`); see the module docstring. -/
-   100  class SetTheory (V : Type u) where
-   101    /-- Set membership. -/
-   102    Mem : V → V → Prop
-   103    /-- Extensionality: sets with the same members are equal. -/
-   104    ext : ∀ {x y : V}, (∀ z, Mem z x ↔ Mem z y) → x = y
-   105    /-- Pairing: the unordered pair. -/
-   106    upair : V → V → V
-   107    /-- Characterization of the unordered pair. -/
-   108    mem_upair : ∀ {z a b : V}, Mem z (upair a b) ↔ z = a ∨ z = b
-   109    /-- Union: the union of the members. -/
-   110    sUnion : V → V
-   111    /-- Characterization of the union. -/
-   112    mem_sUnion : ∀ {z x : V}, Mem z (sUnion x) ↔ ∃ y, Mem y x ∧ Mem z y
-   113    /-- Power set. -/
-   114    power : V → V
-   115    /-- Characterization of the power set: members are the subsets. -/
-   116    mem_power : ∀ {z x : V}, Mem z (power x) ↔ ∀ w, Mem w z → Mem w x
-   117    /-- Regularity: every nonempty set has an `∈`-minimal member. -/
-   118    regularity : ∀ x : V, (∃ y, Mem y x) → ∃ y, Mem y x ∧ ¬ ∃ z, Mem z y ∧ Mem z x
-   119    /-- Replacement, as a Lean-level scheme: the image of a set under an
-   120    arbitrary function `V → V`. -/
-   121    image : (V → V) → V → V
-   122    /-- Characterization of the replacement image. -/
-   123    mem_image : ∀ {f : V → V} {a z : V}, Mem z (image f a) ↔ ∃ w, Mem w a ∧ z = f w
-   124    /-- An ω-chain of Grothendieck universes: the sets interpreting the
-   125    universe tower (Carneiro's ω-many inaccessibles, op. cit.;
-   126    intended model `V_{κ n}`). -/
-   127    univChain : Nat → V
-   128    /-- The chain increases strictly: each universe is a member of the
-   129    next. -/
-   130    univChain_mem : ∀ n : Nat, Mem (univChain n) (univChain (n + 1))
-   131    /-- Each chain member is a Grothendieck universe (Tarski's Axiom A
-   132    matrix with transitivity, `IsTGUniverse`). -/
-   133    univChain_tg : ∀ n : Nat, IsTGUniverse Mem (univChain n)
+== ConLeche/SetTheory/Core.lean#L73-L110
+    73  class SetTheory (V : Type u) where
+    74    /-- Set membership. -/
+    75    Mem : V → V → Prop
+    76    /-- Extensionality: sets with the same members are equal. -/
+    77    ext : ∀ {x y : V}, (∀ z, Mem z x ↔ Mem z y) → x = y
+    78    /-- Pairing: the unordered pair. -/
+    79    upair : V → V → V
+    80    /-- Characterization of the unordered pair. -/
+    81    mem_upair : ∀ {z a b : V}, Mem z (upair a b) ↔ z = a ∨ z = b
+    82    /-- Union: the union of the members. -/
+    83    sUnion : V → V
+    84    /-- Characterization of the union. -/
+    85    mem_sUnion : ∀ {z x : V}, Mem z (sUnion x) ↔ ∃ y, Mem y x ∧ Mem z y
+    86    /-- Power set. -/
+    87    power : V → V
+    88    /-- Characterization of the power set: members are the subsets. -/
+    89    mem_power : ∀ {z x : V}, Mem z (power x) ↔ ∀ w, Mem w z → Mem w x
+    90    /-- Regularity: every nonempty set has an `∈`-minimal member. -/
+    91    regularity : ∀ x : V, (∃ y, Mem y x) → ∃ y, Mem y x ∧ ¬ ∃ z, Mem z y ∧ Mem z x
+    92    /-- First-order replacement schema: for any formula `φ` in `2 + p` free
+    93    variables and parameters `params : Fin p → V`, if `φ` is functional on
+    94    `a` (relating each `x ∈ a` to a unique `y`), the image exists as a set.
+    95    Index `0` is `y` and index `1` is `x`, aligning with `DefFun 1`. -/
+    96    replacement : ∀ {p : Nat} (φ : Formula (2 + p)) (params : Fin p → V) (a : V),
+    97      (∀ x, Mem x a →
+    98        ExistsUnique fun y => φ.eval Mem (fappend (fcons y (fcons x Fin.elim0)) params)) →
+    99      ∃ b : V, ∀ z, Mem z b ↔
+   100        ∃ x, Mem x a ∧ φ.eval Mem (fappend (fcons z (fcons x Fin.elim0)) params)
+   101    /-- Axiom of Choice (Jech form): every set of nonempty sets admits a
+   102    set-level choice function. -/
+   103    choice : ∀ x : V, (∀ a, Mem a x → ∃ y, Mem y a) → ∃ f : V, IsChoiceFn Mem f x
+   104    /-- An ω-chain of Grothendieck universes: the sets interpreting the
+   105    universe tower (intended model `V_{κ n}`). -/
+   106    univChain : Nat → V
+   107    /-- The chain increases strictly: each universe is a member of the next. -/
+   108    univChain_mem : ∀ n : Nat, Mem (univChain n) (univChain (n + 1))
+   109    /-- Each chain member is a Grothendieck universe (`IsGrothendieck`). -/
+   110    univChain_grothendieck : ∀ n : Nat, IsGrothendieck Mem (univChain n)
 
-== bridge/lean4lean-model/ConLecheBridge/Carneiro.lean#L200-L202
-   200  theorem carneiro_implies_conleche :
-   201      OmegaInaccessibles.{u} → Nonempty (Σ V : Type (u + 1), ConLeche.SetTheory V) :=
-   202    fun h => ⟨⟨ZFSet.{u}, setTheoryOfCarneiro h⟩⟩
+== bridge/lean4lean-model/ConLecheBridge/Carneiro.lean#L336-L338
+   336  theorem carneiro_implies_conleche :
+   337      OmegaInaccessibles.{u} → Nonempty (Σ V : Type (u + 1), ConLeche.SetTheory V) :=
+   338    fun h => ⟨⟨ZFSet.{u}, setTheoryOfCarneiro h⟩⟩
 
 == ConLeche/Driver/Cli.lean#L138
    138    "  --trusted           Skip the checks only the proof needs; outside the theorem",
@@ -1192,21 +1201,21 @@
     84    ∃ f d e, ModelIO.CanGive (readFiles sp m p) fs (.ok f) ∧ decodeModuleSpec f p = some d ∧
     85      e ∈ d.constants ∧ c ∈ entryConstants e
 
-== ConLeche/MainTheorem.lean#L141-L154
-   141  theorem main_modular_one (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}
-   142      (hr : Olean.parseModName root = some r)
-   143      (h : ModelIO.CanGive
-   144        (Driver.runArgs ["--olean", "--modular", "--search-path=" ++ dirs, "--", root]) fs 0) :
-   145      (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
-   146        ∃ d, Olean.ViewOf (Driver.searchPathOf dirs) fs m d) ∧
-   147      (∀ m m' p, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
-   148        Olean.Loads (Driver.searchPathOf dirs) fs m m' p →
-   149        ∃ d, Olean.PartOf (Driver.searchPathOf dirs) fs m' p d) ∧
-   150      ∃ model : Name → (Name → List Nat → V),
-   151        (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
-   152          IsModel V (model m) (Olean.moduleConstants (Driver.searchPathOf dirs) fs m)) ∧
-   153        (∀ m n m', Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
-   154          Olean.Sees (Driver.searchPathOf dirs) fs m n m' → model m n = model m' n) :=
+== ConLeche/MainTheorem.lean#L143-L156
+   143  theorem main_modular_one (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}
+   144      (hr : Olean.parseModName root = some r)
+   145      (h : ModelIO.CanGive
+   146        (Driver.runArgs ["--olean", "--modular", "--search-path=" ++ dirs, "--", root]) fs 0) :
+   147      (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   148        ∃ d, Olean.ViewOf (Driver.searchPathOf dirs) fs m d) ∧
+   149      (∀ m m' p, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   150        Olean.Loads (Driver.searchPathOf dirs) fs m m' p →
+   151        ∃ d, Olean.PartOf (Driver.searchPathOf dirs) fs m' p d) ∧
+   152      ∃ model : Name → (Name → List Nat → V),
+   153        (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   154          IsModel V (model m) (Olean.moduleConstants (Driver.searchPathOf dirs) fs m)) ∧
+   155        (∀ m n m', Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   156          Olean.Sees (Driver.searchPathOf dirs) fs m n m' → model m n = model m' n) :=
 
 == ConLeche/OleanInput.lean#L97-L98
     97  def Sees (sp : Roots) (fs : FS) (m n m' : Name) : Prop :=
@@ -1239,24 +1248,24 @@
 == ConLeche/Driver/Cli.lean#L157
    157    "  --schedule          Check each module in its own --module process",
 
-== ConLeche/MainTheorem.lean#L119-L135
-   119  theorem main_modular (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}
-   120      (hr : Olean.parseModName root = some r)
-   121      (h : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--search-path=" ++ dirs, "--", root])
-   122        fs 0)
-   123      (hwork : ∀ m', Olean.HdrClosure (Driver.searchPathOf dirs) fs [r] m' → ∃ root',
-   124        Olean.parseModName root' = some m' ∧ ModelIO.CanGive
-   125          (Driver.runArgs ["--olean", "--module", "--search-path=" ++ dirs, "--", root']) fs 0) :
-   126      (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
-   127        ∃ d, Olean.ViewOf (Driver.searchPathOf dirs) fs m d) ∧
-   128      (∀ m m' p, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
-   129        Olean.Loads (Driver.searchPathOf dirs) fs m m' p →
-   130        ∃ d, Olean.PartOf (Driver.searchPathOf dirs) fs m' p d) ∧
-   131      ∃ model : Name → (Name → List Nat → V),
-   132        (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
-   133          IsModel V (model m) (Olean.moduleConstants (Driver.searchPathOf dirs) fs m)) ∧
-   134        (∀ m n m', Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
-   135          Olean.Sees (Driver.searchPathOf dirs) fs m n m' → model m n = model m' n) :=
+== ConLeche/MainTheorem.lean#L121-L137
+   121  theorem main_modular (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}
+   122      (hr : Olean.parseModName root = some r)
+   123      (h : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--search-path=" ++ dirs, "--", root])
+   124        fs 0)
+   125      (hwork : ∀ m', Olean.HdrClosure (Driver.searchPathOf dirs) fs [r] m' → ∃ root',
+   126        Olean.parseModName root' = some m' ∧ ModelIO.CanGive
+   127          (Driver.runArgs ["--olean", "--module", "--search-path=" ++ dirs, "--", root']) fs 0) :
+   128      (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   129        ∃ d, Olean.ViewOf (Driver.searchPathOf dirs) fs m d) ∧
+   130      (∀ m m' p, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   131        Olean.Loads (Driver.searchPathOf dirs) fs m m' p →
+   132        ∃ d, Olean.PartOf (Driver.searchPathOf dirs) fs m' p d) ∧
+   133      ∃ model : Name → (Name → List Nat → V),
+   134        (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   135          IsModel V (model m) (Olean.moduleConstants (Driver.searchPathOf dirs) fs m)) ∧
+   136        (∀ m n m', Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+   137          Olean.Sees (Driver.searchPathOf dirs) fs m n m' → model m n = model m' n) :=
 
 == ConLeche/Driver/Cli.lean#L165
    165    "  --schedule-commands       Print the worker commands instead of running them",
@@ -1267,39 +1276,39 @@
 == ConLeche/Cached/Justify.lean#L188
    188  def justifyWhy (J : Solution) (fe : FEnv) (cv : ConstantVal) : Option String :=
 
-== ConLeche/MainTheorem.lean#L64-L67
-    64  theorem main_compare_json_model (V : Type w) [SetTheory V] {c s : String} {fs : FS}
-    65      (h : ModelIO.CanGive (Driver.runArgs ["--compare", "--", c, s]) fs 0) :
-    66      ∃ bC rC, fs.file c = some bC ∧ parseChunks [bC] = .ok rC ∧
-    67        ∃ model, IsModel V model (· ∈ constantsOf rC.decls.toList) :=
+== ConLeche/MainTheorem.lean#L66-L69
+    66  theorem main_compare_json_model (V : Type w) [SetTheory V] {c s : String} {fs : FS}
+    67      (h : ModelIO.CanGive (Driver.runArgs ["--compare", "--", c, s]) fs 0) :
+    68      ∃ bC rC, fs.file c = some bC ∧ parseChunks [bC] = .ok rC ∧
+    69        ∃ model, IsModel V model (· ∈ constantsOf rC.decls.toList) :=
 
 == ConLeche/Driver/Cli.lean#L151
    151    "  --trusted-search-path=DIRS",
 
-== ConLeche/MainTheorem.lean#L93-L102
-    93  theorem main_compare_model (V : Type w) [SetTheory V] {T D c s : String} {C S : Name} {fs : FS}
-    94      (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
-    95      (h : ModelIO.CanGive (Driver.runArgs ["--olean", "--compare", "--trusted-search-path=" ++ T,
-    96        "--search-path=" ++ D, "--", c, s]) fs 0) :
-    97      ∀ fs', FS.AgreeUnder (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs fs' →
-    98        (∀ m, Olean.InClosure (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs'
-    99          #[C] m → ∃ d, Olean.ViewOf
-   100            (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs' m d) ∧
-   101        ∃ model, IsModel V model (Olean.closureConstants
-   102          (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs' #[C]) :=
+== ConLeche/MainTheorem.lean#L95-L104
+    95  theorem main_compare_model (V : Type w) [SetTheory V] {T D c s : String} {C S : Name} {fs : FS}
+    96      (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
+    97      (h : ModelIO.CanGive (Driver.runArgs ["--olean", "--compare", "--trusted-search-path=" ++ T,
+    98        "--search-path=" ++ D, "--", c, s]) fs 0) :
+    99      ∀ fs', FS.AgreeUnder (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs fs' →
+   100        (∀ m, Olean.InClosure (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs'
+   101          #[C] m → ∃ d, Olean.ViewOf
+   102            (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs' m d) ∧
+   103        ∃ model, IsModel V model (Olean.closureConstants
+   104          (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs' #[C]) :=
 
-== ConLeche/MainTheorem.lean#L163-L175
-   163  theorem main_modular_compare (V : Type w) [SetTheory V] {T D c s : String} {C S : Name}
-   164      {fs : FS} (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
-   165      (hgraph : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--compare",
-   166        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0)
-   167      (hwork : ∀ m, Olean.HdrClosure
-   168          (⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none, none⟩ : Driver.CmpReq).solRoots fs
-   169          [C, S] m → m ≠ C →
-   170        ∃ root', Olean.parseModName root' = some m ∧ ModelIO.CanGive (Driver.runArgs
-   171          ["--olean", "--module", "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--",
-   172            root']) fs 0)
-   173      (hcmp : ModelIO.CanGive (Driver.runArgs ["--olean", "--module", "--compare",
-   174        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0) :
-   175      let sp := Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)
+== ConLeche/MainTheorem.lean#L165-L177
+   165  theorem main_modular_compare (V : Type w) [SetTheory V] {T D c s : String} {C S : Name}
+   166      {fs : FS} (hc : Olean.parseModName c = some C) (hs : Olean.parseModName s = some S)
+   167      (hgraph : ModelIO.CanGive (Driver.runArgs ["--check-graph", "--compare",
+   168        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0)
+   169      (hwork : ∀ m, Olean.HdrClosure
+   170          (⟨C, S, Driver.searchPathOf T, Driver.searchPathOf D, none, none⟩ : Driver.CmpReq).solRoots fs
+   171          [C, S] m → m ≠ C →
+   172        ∃ root', Olean.parseModName root' = some m ∧ ModelIO.CanGive (Driver.runArgs
+   173          ["--olean", "--module", "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--",
+   174            root']) fs 0)
+   175      (hcmp : ModelIO.CanGive (Driver.runArgs ["--olean", "--module", "--compare",
+   176        "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs 0) :
+   177      let sp := Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)
 

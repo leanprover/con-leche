@@ -57,7 +57,8 @@ theorem Junk.not_pt {x : V} (h : Junk x) : ¬ (pt : V) ∈ˢ x := by
 
 /-- **A function applied off its domain is junk**: the point (truth-value regime) or a graph,
 which off its domain applies to the empty set. -/
-theorem app_junk_of_not_mem {A f a : V} {B : V → V} (hf : f ∈ˢ piV A B) (ha : ¬ a ∈ˢ A) :
+theorem app_junk_of_not_mem {A f a : V} {B : V → V} {hS : HasSigmaPairs A B}
+    (hf : f ∈ˢ piV A B hS) (ha : ¬ a ∈ˢ A) :
     Junk (SetTheory.app f a) := by
   by_cases hp : f = pt
   · subst hp; exact Or.inr (app_pt a)
@@ -69,15 +70,18 @@ theorem app_junk_of_not_mem {A f a : V} {B : V → V} (hf : f ∈ˢ piV A B) (ha
 
 /-- **An application off a fit of its function space's telescope is junk.** -/
 theorem appList_junk_of_no_fit : ∀ {n : Nat} (T : TeleS V n) {B : List V → V} {f : V}
-    {as : List V}, f ∈ˢ piTele T B → as.length = n → ¬ FitsS T as → Junk (appList f as)
-  | _, .nil, _, _, [], _, _, h => absurd trivial h
-  | _, .nil, _, _, _ :: _, _, hl, _ => by simp at hl
-  | _, .cons _ _, _, _, [], _, hl, _ => by simp at hl
-  | _, .cons A T, B, f, a :: as, hf, hl, hn => by
+    {as : List V} {hT : ConLeche.SetTheory.Tower.HasTele T}
+    {hB : ConLeche.SetTheory.Tower.HasListFun n B},
+    f ∈ˢ piTele T B hT hB → as.length = n → ¬ FitsS T as → Junk (appList f as)
+  | _, .nil, _, _, [], _, _, _, _, h => absurd trivial h
+  | _, .nil, _, _, _ :: _, _, _, _, hl, _ => by simp at hl
+  | _, .cons _ _, _, _, [], _, _, _, hl, _ => by simp at hl
+  | _, .cons A T, B, f, a :: as, hT, hB, hf, hl, hn => by
     rw [piTele_cons] at hf
     rw [appList_cons]
     by_cases ha : a ∈ˢ A
-    · exact appList_junk_of_no_fit (T a) (app_mem_piV hf ha) (by simpa using hl)
+    · exact appList_junk_of_no_fit (T a) (hT := hT.step a) (hB := hB.step a)
+        (app_mem_piV hf ha) (by simpa using hl)
         fun h => hn (FitsS_cons.mpr ⟨ha, h⟩)
     · exact (app_junk_of_not_mem hf ha).appList as
 
@@ -148,8 +152,14 @@ theorem stackHole_ptFree {env : Env} (m : EnvModel V env) (hoff : OffBase env m.
   rw [show (piTele (D.pars mm (keyLv D φ us)) fun ps =>
       piTele (D.ids mm (keyLv D φ us) ps) fun _ => (univ (D.w (keyLv D φ us)) : V)) =
       piTele ((D.pars mm (keyLv D φ us)).append (D.ids mm (keyLv D φ us)))
-        fun _ => (univ (D.w (keyLv D φ us)) : V) from
-      (piTele_append _ _ fun _ => (univ (D.w (keyLv D φ us)) : V)).symm] at hf
+        (fun _ => (univ (D.w (keyLv D φ us)) : V)) from
+      (piTele_append (D.pars mm (keyLv D φ us)) (D.ids mm (keyLv D φ us))
+        (fun _ => (univ (D.w (keyLv D φ us)) : V))
+        (hTF := ConLeche.SetTheory.Tower.DefTeleS.append (D.pars_def mm (keyLv D φ us))
+          (ConLeche.SetTheory.Tower.DefListTeleS.lfpDatum_ids D mm (keyLv D φ us)))
+        (hB := ConLeche.SetTheory.Tower.DefListFun.constV _)
+        (hFas := D.ids_def_at mm (keyLv D φ us))
+        (hBas := fun _ => ConLeche.SetTheory.Tower.DefListFun.constV _)).symm] at hf
   have hmap : D.lps.map (keyLv D φ us) = us.map (Level.eval φ) :=
     map_assign_self ((hcov.block D hD).lpsNodup mm hmm) (by simpa using hul)
   rw [hmap] at hf

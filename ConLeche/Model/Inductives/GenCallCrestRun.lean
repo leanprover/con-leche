@@ -117,7 +117,8 @@ against the canonical crest `LfpCtorReads`). -/
       (ihd xs c j fs)[l]? = some q →
       (∀ bs, FitsS q.tele bs → FitsS (D.ids (C.m q.t) ψ (ps xs)) (q.is bs)) ∧
       teleNth (D.fields ψ (C.m c) j (ps xs) (D.holes ψ (ps xs) Y)) r.1 (fs.take r.1) =
-        piTele q.tele fun bs => appList ((D.holes ψ (ps xs) Y).getD (C.m q.t) empty) (q.is bs)
+        piTele q.tele (fun bs => appList ((D.holes ψ (ps xs) Y).getD (C.m q.t) empty) (q.is bs))
+          q.tele_def (ConLeche.SetTheory.Tower.DefListFun.of_defList fun _ _ _ _ hL => by fo_def)
 
 /-! ## 3. The own-group landing -/
 
@@ -150,7 +151,9 @@ theorem genCallCrestS_of {M : Name → List Nat → V} {ψ : Name → Nat} {g : 
     rw [hr, Option.map_some, Option.some.injEq] at hql'
     have hrm : r ∈ (genCtorAt g rd c j).recs := List.mem_of_getElem? hr
     obtain ⟨-, hqK⟩ := R.callee r hrm
-    have hqt : q.t = genRecIdx rd r.2.1 := by rw [← hql']
+    have hqt : q.t = genRecIdx rd r.2.1 := by
+      have hqt' := congrArg GenIh.t hql'
+      exact hqt'.symm
     have hqtK : q.t < K := hqt ▸ hqK
     obtain ⟨hDq, hψq, hpq⟩ := hone q.t hqtK
     have hlq : C.Live xs q.t := by

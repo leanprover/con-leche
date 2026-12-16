@@ -385,14 +385,18 @@ the union over $omega$. This is
 the hereditarily finite sets satisfy every other law in this list.
 
 #real[
-  The set theory is one class: ZF without infinity, plus a chain of
-  universes each of which is a Grothendieck universe stated as the
-  matrix of Tarski's Axiom A with transitivity
-  (#src("ConLeche/SetTheory/Core.lean", 89, 93)[the universe property],
-  #src("ConLeche/SetTheory/Core.lean", 95, 100)[the class]). The
+  The set theory is one class: first-order ZFC without infinity, plus
+  a chain of universes each of which is a Grothendieck universe:
+  transitive, and closed under pairs, power sets and the unions of
+  families indexed by a member
+  (#src("ConLeche/SetTheory/Core.lean", 56, 67)[the universe property],
+  #src("ConLeche/SetTheory/Core.lean", 73, 77)[the class]). The
   closure laws of the list, and infinity, are derived from it; the
   fragment takes the derived laws as its interface, as it does for
-  the rest of §2's laws.
+  the rest of §2's laws. Replacement there is the first-order schema:
+  the real proof's $F$ is a function that a formula of set theory
+  defines, and its countable union is indexed by the members of the
+  set theory's own $omega$, not by the numbers of the meta-theory.
 ]
 
 === The operator
@@ -534,26 +538,26 @@ which holds in both cases, is used here only for monotonicity.
 #real[
   The operator is read off the stored constructor types with the
   positivity check's variable (a _hole_) standing for the family
-  (#src("ConLeche/Model/Env/LfpHoleOp.lean", 123, 125)[the hole operator]),
+  (#src("ConLeche/Model/Env/LfpHoleOp.lean", 231, 233)[the hole operator]),
   and monotonicity and accessibility are read off the positivity
   check's run, case by case. A reading that mentions no hole is
-  #src("ConLeche/Semantics/Inductives/HoleAcc.lean", 127, 128)[constant]
+  #src("ConLeche/Semantics/Inductives/HoleAcc.lean", 479, 480)[constant]
   (the ordinary field); a function space over a hole-free domain,
   its fibres types, is
-  #src("ConLeche/Semantics/Inductives/HoleAcc.lean", 172, 177)[positive when its body is]
-  and #src("ConLeche/Semantics/Inductives/HoleAcc.lean", 343, 350)[accessible with its body's bound glued over the domain]
+  #src("ConLeche/Semantics/Inductives/HoleAcc.lean", 524, 529)[positive when its body is]
+  and #src("ConLeche/Semantics/Inductives/HoleAcc.lean", 764, 771)[accessible with its body's bound glued over the domain]
   (the reflexive field); a hole applied to hole-free arguments is
-  #src("ConLeche/Semantics/Inductives/HoleAcc.lean", 192, 195)[positive]
-  and #src("ConLeche/Semantics/Inductives/HoleAcc.lean", 416, 419)[accessible with the bound ${pt}$]
+  #src("ConLeche/Semantics/Inductives/HoleAcc.lean", 547, 550)[positive]
+  and #src("ConLeche/Semantics/Inductives/HoleAcc.lean", 985, 988)[accessible with the bound ${pt}$]
   (the recursive field). Assembled along the fields, that is
-  #src("ConLeche/Model/Inductives/BlockAcc.lean", 439, 444)[the fit's accessibility, for both kinds of family, with a bound in the universe for a type-valued one]
-  (#src("ConLeche/SetModel/Access.lean", 56, 63)[the notion above]), and
-  #src("ConLeche/Model/Env/Lfp.lean", 260, 263)[the operator's monotonicity] follows from it, as in the fragment.
+  #src("ConLeche/Model/Inductives/BlockAcc.lean", 445, 450)[the fit's accessibility, for both kinds of family, with a bound in the universe for a type-valued one]
+  (#src("ConLeche/SetModel/Access.lean", 133, 140)[the notion above]), and
+  #src("ConLeche/Model/Env/Lfp.lean", 527, 530)[the operator's monotonicity] follows from it, as in the fragment.
   The fragment's simplification is to take the field kinds from the
   specification instead of the run. The universe bound on the fields the real proof records
   from a check made for the proof alone, the constructor type-checked
   with the holes in context
-  (#src("ConLeche/Model/Env/Lfp.lean", 212, 215)[the recorded bound]);
+  (#src("ConLeche/Model/Env/Lfp.lean", 479, 482)[the recorded bound]);
   the fragment reads it off the constructor's ordinary typing.
 ]
 
@@ -567,7 +571,7 @@ member of $cal(U)_n$ and $Phi(L) subset.eq L$ fibrewise.
   Let $n >= 1$. An operator $Phi$ on families that maps families in
   $cal(U)_n$ to families in $cal(U)_n$ and is accessible with a bound
   $A in cal(U)_n$ #src("whitepaper/Fragment/Access.lean", 292, 303)[has a closed family] in $cal(U)_n$
-  (#src("ConLeche/SetModel/Access.lean", 240, 244)[as in con-leche]):
+  (#src("ConLeche/SetModel/Access.lean", 596, 600)[as in con-leche]):
   $ exists L in cal(U)_n. thin Phi(L) subset.eq L. $
 ] <thm:closed-of-acc>
 
@@ -651,26 +655,26 @@ every constructor denotes the point.
 
 #real[
   The least fixed point is
-  #src("ConLeche/SetTheory/Derive/LfpTuple.lean", 78, 87)[the same construction]
+  #src("ConLeche/SetTheory/Derive/LfpTuple.lean", 381, 387)[the same construction]
   over a tuple of families, one per type former of the block, each a
   graph over an index set. What the model records of an installed
   block is one clause: the operator maps the universe to itself and
   its fit is accessible, for both kinds of family
-  (#src("ConLeche/Model/Env/Lfp.lean", 170, 175)[the operator]).
+  (#src("ConLeche/Model/Env/Lfp.lean", 437, 442)[the operator]).
   So it has a closed family
-  (#src("ConLeche/SetModel/Access.lean", 298, 303)[the constant family at a proposition, and from accessibility for a type-valued family])
+  (#src("ConLeche/SetModel/Access.lean", 691, 696)[the constant family at a proposition, and from accessibility for a type-valued family])
   and is
-  #src("ConLeche/Model/Env/Lfp.lean", 260, 263)[monotone]\;
+  #src("ConLeche/Model/Env/Lfp.lean", 527, 530)[monotone]\;
   its fibres are the tagged tuples of fitting fields
-  (#src("ConLeche/Model/Env/Lfp.lean", 176, 180)[the fibres]),
+  (#src("ConLeche/Model/Env/Lfp.lean", 443, 447)[the fibres]),
   and the type former denotes
-  #src("ConLeche/Model/Env/Lfp.lean", 101, 103)[the least fixed point]
-  (#src("ConLeche/Model/Env/Lfp.lean", 265, 268)[the fixed-point equation]).
+  #src("ConLeche/Model/Env/Lfp.lean", 317, 319)[the least fixed point]
+  (#src("ConLeche/Model/Env/Lfp.lean", 532, 535)[the fixed-point equation]).
   Its constructors are
-  #src("ConLeche/SetModel/TaggedSum.lean", 65)[tagged pairs] of
-  #src("ConLeche/SetModel/TupleTower.lean", 93)[nested pairs], the
+  #src("ConLeche/SetModel/TaggedSum.lean", 256)[tagged pairs] of
+  #src("ConLeche/SetModel/TupleTower.lean", 508)[nested pairs], the
   two kinds of family in
-  #src("ConLeche/SetModel/TaggedSum.lean", 61, 62)[one carrier].
+  #src("ConLeche/SetModel/TaggedSum.lean", 244, 245)[one carrier].
 ]
 
 === The recursor
@@ -733,17 +737,17 @@ is read by its values, and there is nothing to construct.
   least fixed point inside the set theory (the proof calls this the
   _graph route_), and one construction serves every sort. Over the set
   of majors, the graph is
-  #src("ConLeche/SetModel/GraphRec.lean", 100, 104)[the least relation]
+  #src("ConLeche/SetModel/GraphRec.lean", 171, 175)[the least relation]
   closed under the rules, each read over the decodings of a major.
   The graph has
-  #src("ConLeche/SetModel/GraphRec.lean", 232, 234)[exactly one value at every major]
+  #src("ConLeche/SetModel/GraphRec.lean", 395, 397)[exactly one value at every major]
   by the family's own induction, and the equation at any decoding is
-  #src("ConLeche/SetModel/GraphRec.lean", 270, 274)[the $iota$ law].
+  #src("ConLeche/SetModel/GraphRec.lean", 435, 439)[the $iota$ law].
   The one fact about sorts it asks is a premise: at every major,
-  #src("ConLeche/SetModel/GraphRec.lean", 190, 192)[two decodings are equal, or the motive's value there has at most one member].
+  #src("ConLeche/SetModel/GraphRec.lean", 345, 347)[two decodings are equal, or the motive's value there has at most one member].
   This is the elimination rule of @sec:ind-checks, read three ways
-  (#src("ConLeche/Model/Inductives/TargetClasses.lean", 259, 263)[the three cases],
-  #src("ConLeche/Model/Inductives/TargetClasses.lean", 264)[the theorem]).
+  (#src("ConLeche/Model/Inductives/TargetClasses.lean", 263, 267)[the three cases],
+  #src("ConLeche/Model/Inductives/TargetClasses.lean", 268)[the theorem]).
   At $ell = 0$ the motive's values are truth values; at a type-valued
   family, tagged tuples are injective; at a proposition-valued family
   with a large eliminator, the subsingleton criterion makes the
@@ -850,7 +854,7 @@ and #src("ConLeche/Model/Rules/IotaSound.lean", 923)[the law] gives the rest.
   Every rule of the recursor of an accepted block
   #src("whitepaper/Fragment/InstallIota.lean", 827, 833)[satisfies its $iota$ law] in the model of @sec:ind-model.
   (Via #src("whitepaper/Fragment/IndRec.lean", 280, 290)[the equation on the semantic recursor]\; in con-leche,
-  #src("ConLeche/Model/Inductives/GenRecLaw.lean", 170, 173)[the graph's equation], lifted to the law of @def:iota-law.)
+  #src("ConLeche/Model/Inductives/GenRecLaw.lean", 190, 193)[the graph's equation], lifted to the law of @def:iota-law.)
 ] <thm:iota>
 
 #proof[
@@ -1095,7 +1099,7 @@ block's auxiliary recursor reads the minor premises of its own motive,
 
 #real[
   The block step is one theorem,
-  #src("ConLeche/Model/Inductives/BlockStep.lean", 351, 353)[the install of a block],
+  #src("ConLeche/Model/Inductives/BlockStep.lean", 354, 356)[the install of a block],
   read off the checker's run stage by stage. The rules of a stored
   recursor are read off its type there as here, and the checker
   accepts a recursor only where that reading is the one through its
@@ -1109,7 +1113,7 @@ block's auxiliary recursor reads the minor premises of its own motive,
   #src("whitepaper/Fragment/Main.lean", 76, 79)[no constant of the input has type $I$],
   a theorem among them; this follows from
   #src("whitepaper/Fragment/Main.lean", 59, 62)[any model of constants that include $I$'s recursor]
-  (#src("ConLeche/Semantics/IsModelBasis.lean", 136, 137)[as in con-leche]).
+  (#src("ConLeche/Semantics/IsModelBasis.lean", 134, 135)[as in con-leche]).
   In the environment the input ends in,
   #src("whitepaper/Fragment/Main.lean", 89, 91)[no closed term $e$ has] $tack e => I$.
 ] <cor:consistency>

@@ -222,6 +222,7 @@ theorem genRun_ind
     (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal}
     (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
+    {hCdef : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Def R.g.pre.length out.length}
     (hg : ConLeche.ClassGenScoped R.g) (L : GenBlockLink mC R.g R.rd out.length DB)
     (O : GenOutLink mC R.g R.rd out.length DB Dc mc cvc)
     (hM : GenMemCtors envC R.g R.rd out.length DB) (hmaj : GenMajNames R.g)
@@ -230,7 +231,7 @@ theorem genRun_ind
       Dc c = lfpSel mC DB (R.g.cls.getD (genClsOf R.rd c) default).ind)
     (hW : GenWalkDomBlk mC R.g R.rd out.length DB Dc mc cvc)
     (hN : GenNodeListBlk mC R.g R.rd out.length DB Dc mc cvc) :
-    GenClassInd mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC := by
+    GenClassInd mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC hCdef := by
   have hnd := genCtorNamesS_of R hmaj
   by_cases hall : ∀ c, c < out.length →
       (R.g.cls.getD (genClsOf R.rd c) default).member.isSome = true
@@ -241,8 +242,9 @@ theorem genRun_ind
       (fun c hc j hj => genRun_nF_member R mC L hM O ψ hc (hall c hc) hj)
       hxs.length_eq (hW hall ψ xs hxs)
   · refine genClassIndS_of_list hcov L.hD (fun c hc hm => (O c hc hm).1) hsel
-      (genNodeListS_of_calls L.hD fun ψ xs hxs => ?_)
-    obtain ⟨ctx, p, formerTys, ns, own, hF, hfrT, hcover, hmono, htv, hland⟩ := hN ψ xs hxs
+      (genNodeListS_of_calls hcov L.hD (fun c hc hm => (O c hc hm).1) hsel fun ψ xs hxs => ?_)
+    obtain ⟨ctx, p, formerTys, ns, own, hF, hfrT, hcover, hmono, htv, hland⟩ :=
+      hN ψ xs hxs
     exact ⟨ctx, p, formerTys, ns, own, hF, hmono, htv, genNodeCallsS_of_fields hland, hfrT,
       hcover⟩
 

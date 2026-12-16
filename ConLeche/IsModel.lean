@@ -66,12 +66,15 @@ state their facts about this same function (its laws are in `ConLeche/Semantics/
 with no second semantics and no translation in between.  Being total, it keeps the proofs'
 bookkeeping out of the statement: what a term needs for its value to be the one the checker's
 typing promises (the invariant `Sem.WellDenoted`) is a predicate of the proofs, not a premise
-of the reading.
+of the reading.  Because the set theory is strictly first-order, `lamV` and `piV` ask that the
+body's graph is a set, and the recursion (`Expr.evalDef`) carries a first-order definition of
+each value (`DefFun`).
 
 ## The set theory
 
 `SetTheory V` (`ConLeche/SetTheory/Core.lean`) is membership `∈ˢ` with extensionality,
-pairing, union, power set, regularity, replacement, and an ω-chain of Grothendieck universes.
+pairing, union, power set, regularity, first-order replacement, choice, and an ω-chain of
+Grothendieck universes.
 The reading uses these derived sets (`ConLeche/SetTheory/Derive/*`): `empty`; the pair with its
 projections `sfst`/`ssnd`; `app f a`, the value of a graph at a point (`app pt _ = pt`); the
 proof point `pt`, the truth values `truthVal p` (`{pt}` if `p`, `∅` otherwise) and
@@ -135,23 +138,213 @@ own second field there, which is the point: the field is a proof). -/
 noncomputable def strLitVal (model : Name → List Nat → V) (s : String) : V :=
   app (app (model stringOfByteArrayName []) (byteLitVal model s.toUTF8)) pt
 
+/-- `field i` preserves first-order definability. -/
+theorem DefFun.field_apply {k : Nat} : ∀ (i : Nat) {P : (Fin k → V) → V},
+    DefFun k P → DefFun k fun env => field i (P env)
+  | 0, _, hP => DefFun.sfst_apply hP
+  | i + 1, _, hP => DefFun.field_apply i (DefFun.ssnd_apply hP)
+
+/-- Pushing a definable value onto a definable de Bruijn environment preserves definability. -/
+theorem defFun_push {k : Nat} {F : (Fin k → V) → V} {ρs : (Fin k → V) → BVarIdx → V}
+    (hF : DefFun k F) (hρ : ∀ i, DefFun k fun env => ρs env i) :
+    ∀ i, DefFun k fun env => push (F env) (ρs env) i
+  | 0 => hF
+  | i + 1 => hρ i
+
+theorem defFun1_fcons {d : Nat} {F : (Fin (d + 1) → V) → V}
+    (hF : DefFun (d + 1) F) (xs : Fin d → V) :
+    DefFun 1 fun v => F (fcons (v 0) xs) := by
+  let Gs : Fin (d + 1) → (Fin 1 → V) → V
+    | ⟨0, _⟩ => fun v => v 0
+    | ⟨i + 1, h⟩ => fun _ => xs ⟨i, Nat.lt_of_succ_lt_succ h⟩
+  have hGs : ∀ j : Fin (d + 1), DefFun 1 (Gs j) := by
+    rintro ⟨j, hj⟩
+    cases j with
+    | zero => exact DefFun.proj 0
+    | succ j => exact DefFun.const (xs ⟨j, Nat.lt_of_succ_lt_succ hj⟩)
+  refine (DefFun.comp hF hGs).congr fun v => ?_
+  congr 1
+  funext ⟨j, hj⟩
+  cases j with
+  | zero => rfl
+  | succ j => rfl
+
+/-- Proof-carrying worker for `Expr.eval`: evaluates `e` under `k`-parameterized free- and
+bound-variable valuations `σs` and `ρs`, paired with a `DefFun k` witness. -/
+noncomputable def Expr.evalDef (model : Name → List Nat → V) (φ : LevelParam → Nat) :
+    (k : Nat) →
+    (σs : (Fin k → V) → Nat → V) → (∀ l, DefFun k fun env => σs env l) →
+    (ρs : (Fin k → V) → BVarIdx → V) → (∀ i, DefFun k fun env => ρs env i) →
+    Expr → { f : (Fin k → V) → V // DefFun k f }
+  | _, _, _, ρs, hρ, .bvar i => ⟨fun env => ρs env i, hρ i⟩
+  | _, σs, hσ, _, _, .fvar l _ => ⟨fun env => σs env l, hσ l⟩
+  | _, _, _, _, _, .sort u => ⟨fun _ => univ (Level.eval φ u), DefFun.const _⟩
+  | _, _, _, _, _, .const n us => ⟨fun _ => model n (us.map (Level.eval φ)), DefFun.const _⟩
+  | k, σs, hσ, ρs, hρ, .app f a =>
+    let f' := Expr.evalDef model φ k σs hσ ρs hρ f
+    let a' := Expr.evalDef model φ k σs hσ ρs hρ a
+    ⟨fun env => SetTheory.app (f'.1 env) (a'.1 env), DefFun.app_apply f'.2 a'.2⟩
+  | k, σs, hσ, ρs, hρ, .lam ty body =>
+    let ty' := Expr.evalDef model φ k σs hσ ρs hρ ty
+    let body' := Expr.evalDef model φ (k + 1)
+      (fun env => σs (ftail env)) (fun l => (hσ l).weaken)
+      (fun env => push (env 0) (ρs (ftail env))) (defFun_push (DefFun.proj 0) fun i => (hρ i).weaken)
+      body
+    ⟨fun env => lamV (ty'.1 env) (fun x => body'.1 (fcons x env))
+        (hasGraph_of_defFun1 (defFun1_fcons body'.2 env)),
+      DefFun.lamV_apply body'.2 ty'.2⟩
+  | k, σs, hσ, ρs, hρ, .forallE ty body =>
+    let ty' := Expr.evalDef model φ k σs hσ ρs hρ ty
+    let body' := Expr.evalDef model φ (k + 1)
+      (fun env => σs (ftail env)) (fun l => (hσ l).weaken)
+      (fun env => push (env 0) (ρs (ftail env))) (defFun_push (DefFun.proj 0) fun i => (hρ i).weaken)
+      body
+    ⟨fun env => piV (ty'.1 env) (fun x => body'.1 (fcons x env))
+        (hasSigmaPairs_of_defFun1 (defFun1_fcons body'.2 env)),
+      DefFun.piV_apply ty'.2 body'.2⟩
+  | k, σs, hσ, ρs, hρ, .letE _ v body =>
+    let v' := Expr.evalDef model φ k σs hσ ρs hρ v
+    Expr.evalDef model φ k σs hσ (fun env => push (v'.1 env) (ρs env))
+      (defFun_push v'.2 hρ) body
+  | _, _, _, _, _, .lit (.natVal n) => ⟨fun _ => natLitVal model n, DefFun.const _⟩
+  | _, _, _, _, _, .lit (.strVal s) => ⟨fun _ => strLitVal model s, DefFun.const _⟩
+  | _, _, _, _, _, .lit (.byteArrayVal b) => ⟨fun _ => byteLitVal model b, DefFun.const _⟩
+  | k, σs, hσ, ρs, hρ, .proj _ i e =>
+    let e' := Expr.evalDef model φ k σs hσ ρs hρ e
+    ⟨fun env => field (i + 1) (e'.1 env), DefFun.field_apply (i + 1) e'.2⟩
+
+theorem evalDef_eq_at (model : Name → List Nat → V) (φ : LevelParam → Nat) :
+    ∀ (e : Expr) {k₁ k₂ : Nat}
+      {σs₁ : (Fin k₁ → V) → Nat → V} {hσ₁ : ∀ l, DefFun k₁ fun env => σs₁ env l}
+      {ρs₁ : (Fin k₁ → V) → BVarIdx → V} {hρ₁ : ∀ i, DefFun k₁ fun env => ρs₁ env i}
+      {σs₂ : (Fin k₂ → V) → Nat → V} {hσ₂ : ∀ l, DefFun k₂ fun env => σs₂ env l}
+      {ρs₂ : (Fin k₂ → V) → BVarIdx → V} {hρ₂ : ∀ i, DefFun k₂ fun env => ρs₂ env i}
+      {env₁ : Fin k₁ → V} {env₂ : Fin k₂ → V},
+      (∀ l, σs₁ env₁ l = σs₂ env₂ l) → (∀ i, ρs₁ env₁ i = ρs₂ env₂ i) →
+      (Expr.evalDef model φ k₁ σs₁ hσ₁ ρs₁ hρ₁ e).1 env₁ =
+        (Expr.evalDef model φ k₂ σs₂ hσ₂ ρs₂ hρ₂ e).1 env₂
+  | .bvar i, _, _, _, _, _, _, _, _, _, _, _, _, _, hρ => hρ i
+  | .fvar l _, _, _, _, _, _, _, _, _, _, _, _, _, hσ, _ => hσ l
+  | .sort _, _, _, _, _, _, _, _, _, _, _, _, _, _, _ => rfl
+  | .const _ _, _, _, _, _, _, _, _, _, _, _, _, _, _, _ => rfl
+  | .app f a, _, _, _, _, _, _, _, _, _, _, _, _, hσ, hρ => by
+    simp only [Expr.evalDef]
+    rw [evalDef_eq_at model φ f hσ hρ, evalDef_eq_at model φ a hσ hρ]
+  | .lam ty body, _, _, _, _, _, _, _, _, _, _, _, _, hσ, hρ => by
+    simp only [Expr.evalDef]
+    refine lamV_ext (evalDef_eq_at model φ ty hσ hρ) fun x _ => ?_
+    exact evalDef_eq_at model φ body hσ fun
+      | 0 => rfl
+      | i + 1 => hρ i
+  | .forallE ty body, _, _, _, _, _, _, _, _, _, _, _, _, hσ, hρ => by
+    simp only [Expr.evalDef]
+    refine piV_ext (evalDef_eq_at model φ ty hσ hρ) fun x _ => ?_
+    exact evalDef_eq_at model φ body hσ fun
+      | 0 => rfl
+      | i + 1 => hρ i
+  | .letE _ v body, _, _, _, _, _, _, _, _, _, _, _, _, hσ, hρ => by
+    simp only [Expr.evalDef]
+    refine evalDef_eq_at model φ body hσ fun
+      | 0 => evalDef_eq_at model φ v hσ hρ
+      | i + 1 => hρ i
+  | .lit (.natVal _), _, _, _, _, _, _, _, _, _, _, _, _, _, _ => rfl
+  | .lit (.strVal _), _, _, _, _, _, _, _, _, _, _, _, _, _, _ => rfl
+  | .lit (.byteArrayVal _), _, _, _, _, _, _, _, _, _, _, _, _, _, _ => rfl
+  | .proj _ i e, _, _, _, _, _, _, _, _, _, _, _, _, hσ, hρ => by
+    simp only [Expr.evalDef]
+    rw [evalDef_eq_at model φ e hσ hρ]
+
 /-- **The set a term denotes**: see the module docstring. -/
-noncomputable def Expr.eval (model : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Nat → V) :
-    (BVarIdx → V) → Expr → V
-  | ρ, .bvar i => ρ i
-  | _, .fvar l _ => σ l
-  | _, .sort u => univ (Level.eval φ u)
-  | _, .const n us => model n (us.map (Level.eval φ))
-  | ρ, .app f a => SetTheory.app (Expr.eval model φ σ ρ f) (Expr.eval model φ σ ρ a)
-  | ρ, .lam ty body =>
-    lamV (Expr.eval model φ σ ρ ty) fun x => Expr.eval model φ σ (push x ρ) body
-  | ρ, .forallE ty body =>
-    piV (Expr.eval model φ σ ρ ty) fun x => Expr.eval model φ σ (push x ρ) body
-  | ρ, .letE _ v body => Expr.eval model φ σ (push (Expr.eval model φ σ ρ v) ρ) body
-  | _, .lit (.natVal n) => natLitVal model n
-  | _, .lit (.strVal s) => strLitVal model s
-  | _, .lit (.byteArrayVal b) => byteLitVal model b
-  | ρ, .proj _ i e => field (i + 1) (Expr.eval model φ σ ρ e)
+noncomputable def Expr.eval (model : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Nat → V)
+    (ρ : BVarIdx → V) (e : Expr) : V :=
+  (Expr.evalDef model φ 0 (fun _ => σ) (fun _ => DefFun.const _) (fun _ => ρ)
+    (fun _ => DefFun.const _) e).1 Fin.elim0
+
+theorem defFun_eval_apply (model : Name → List Nat → V) (φ : LevelParam → Nat)
+    {k : Nat} {σs : (Fin k → V) → Nat → V} (hσ : ∀ l, DefFun k fun env => σs env l)
+    {ρs : (Fin k → V) → BVarIdx → V} (hρ : ∀ i, DefFun k fun env => ρs env i)
+    (e : Expr) :
+    DefFun k fun env => Expr.eval model φ (σs env) (ρs env) e :=
+  (Expr.evalDef model φ k σs hσ ρs hρ e).2.congr fun _ =>
+    evalDef_eq_at model φ e (fun _ => rfl) (fun _ => rfl)
+
+theorem hasGraph_eval (model : Name → List Nat → V) (φ : LevelParam → Nat)
+    (σ : Nat → V) (ρ : BVarIdx → V) (A : V) (body : Expr) :
+    HasGraph A fun x => Expr.eval model φ σ (push x ρ) body :=
+  hasGraph_of_defFun1 <|
+    defFun_eval_apply model φ (k := 1) (σs := fun _ => σ) (fun _ => DefFun.const _)
+      (ρs := fun env => push (env 0) ρ)
+      (defFun_push (DefFun.proj 0) fun _ => DefFun.const _) body
+
+theorem hasSigmaPairs_eval (model : Name → List Nat → V) (φ : LevelParam → Nat)
+    (σ : Nat → V) (ρ : BVarIdx → V) (A : V) (body : Expr) :
+    HasSigmaPairs A fun x => Expr.eval model φ σ (push x ρ) body :=
+  hasSigmaPairs_of_defFun1 <|
+    defFun_eval_apply model φ (k := 1) (σs := fun _ => σ) (fun _ => DefFun.const _)
+      (ρs := fun env => push (env 0) ρ)
+      (defFun_push (DefFun.proj 0) fun _ => DefFun.const _) body
+
+@[simp] theorem eval_bvar (model : Name → List Nat → V) (φ : LevelParam → Nat)
+    (σ : Nat → V) (ρ : BVarIdx → V) (i : BVarIdx) :
+    Expr.eval model φ σ ρ (.bvar i) = ρ i := rfl
+
+@[simp] theorem eval_fvar (model : Name → List Nat → V) (φ : LevelParam → Nat)
+    (σ : Nat → V) (ρ : BVarIdx → V) (l : Nat) (ty : Expr) :
+    Expr.eval model φ σ ρ (.fvar l ty) = σ l := rfl
+
+@[simp] theorem eval_sort (model : Name → List Nat → V) (φ : LevelParam → Nat)
+    (σ : Nat → V) (ρ : BVarIdx → V) (u : Level) :
+    Expr.eval model φ σ ρ (.sort u) = univ (Level.eval φ u) := rfl
+
+@[simp] theorem eval_const (model : Name → List Nat → V) (φ : LevelParam → Nat)
+    (σ : Nat → V) (ρ : BVarIdx → V) (n : Name) (us : List Level) :
+    Expr.eval model φ σ ρ (.const n us) = model n (us.map (Level.eval φ)) := rfl
+
+@[simp] theorem eval_app (model : Name → List Nat → V) (φ : LevelParam → Nat)
+    (σ : Nat → V) (ρ : BVarIdx → V) (f a : Expr) :
+    Expr.eval model φ σ ρ (.app f a) =
+      SetTheory.app (Expr.eval model φ σ ρ f) (Expr.eval model φ σ ρ a) := rfl
+
+@[simp] theorem eval_lam (model : Name → List Nat → V) (φ : LevelParam → Nat)
+    (σ : Nat → V) (ρ : BVarIdx → V) (ty body : Expr) :
+    Expr.eval model φ σ ρ (.lam ty body) =
+      lamV (Expr.eval model φ σ ρ ty) (fun x => Expr.eval model φ σ (push x ρ) body)
+        (hasGraph_eval model φ σ ρ (Expr.eval model φ σ ρ ty) body) := by
+  simp only [Expr.eval, Expr.evalDef]
+  refine lamV_congr fun x _ => ?_
+  exact evalDef_eq_at model φ body (fun _ => rfl) (fun | 0 => rfl | _ + 1 => rfl)
+
+@[simp] theorem eval_forallE (model : Name → List Nat → V) (φ : LevelParam → Nat)
+    (σ : Nat → V) (ρ : BVarIdx → V) (ty body : Expr) :
+    Expr.eval model φ σ ρ (.forallE ty body) =
+      piV (Expr.eval model φ σ ρ ty) (fun x => Expr.eval model φ σ (push x ρ) body)
+        (hasSigmaPairs_eval model φ σ ρ (Expr.eval model φ σ ρ ty) body) := by
+  simp only [Expr.eval, Expr.evalDef]
+  refine piV_congr fun x _ => ?_
+  exact evalDef_eq_at model φ body (fun _ => rfl) (fun | 0 => rfl | _ + 1 => rfl)
+
+@[simp] theorem eval_letE (model : Name → List Nat → V) (φ : LevelParam → Nat)
+    (σ : Nat → V) (ρ : BVarIdx → V) (ty v body : Expr) :
+    Expr.eval model φ σ ρ (.letE ty v body) =
+      Expr.eval model φ σ (push (Expr.eval model φ σ ρ v) ρ) body := by
+  simp only [Expr.eval, Expr.evalDef]
+  exact evalDef_eq_at model φ body (fun _ => rfl) (fun _ => rfl)
+
+@[simp] theorem eval_lit_nat (model : Name → List Nat → V) (φ : LevelParam → Nat)
+    (σ : Nat → V) (ρ : BVarIdx → V) (n : Nat) :
+    Expr.eval model φ σ ρ (.lit (.natVal n)) = natLitVal model n := rfl
+
+@[simp] theorem eval_lit_str (model : Name → List Nat → V) (φ : LevelParam → Nat)
+    (σ : Nat → V) (ρ : BVarIdx → V) (s : String) :
+    Expr.eval model φ σ ρ (.lit (.strVal s)) = strLitVal model s := rfl
+
+@[simp] theorem eval_lit_byte (model : Name → List Nat → V) (φ : LevelParam → Nat)
+    (σ : Nat → V) (ρ : BVarIdx → V) (b : ByteArray) :
+    Expr.eval model φ σ ρ (.lit (.byteArrayVal b)) = byteLitVal model b := rfl
+
+@[simp] theorem eval_proj (model : Name → List Nat → V) (φ : LevelParam → Nat)
+    (σ : Nat → V) (ρ : BVarIdx → V) (T : Name) (i : Nat) (e : Expr) :
+    Expr.eval model φ σ ρ (.proj T i e) = field (i + 1) (Expr.eval model φ σ ρ e) := rfl
 
 /-- The variable environment a closed term is read at (it reads none of it). -/
 noncomputable def ρ₀ : BVarIdx → V := fun _ => empty

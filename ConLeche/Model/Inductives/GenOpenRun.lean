@@ -143,13 +143,21 @@ theorem genOpenS_of (hnodes : GenNodeListOpen V) : GenOpen V := by
   have hg := blockGenScoped m₁.wf mC.wf hInd hAt hlps hCtors hPos R
   have L := blockGenLink m hInd hAt hlps mC hagC hLC R hg
   have hC := genClsS_ok_run R mC hcovC hDB (fun c hc t hm => (L.mem c hc t hm).1)
-  refine ⟨genOutDc mC _ R.g R.rd, genOutMc mC _ R.g R.rd, genOutCvc mC _ R.g R.rd, hC, ?_⟩
   -- the outside classes' records and the block install's records
   have hfindI : ∀ n cv caps,
       (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁).find? n = some (.indInfo cv caps) →
       env₁.find? n = some (.indInfo cv caps) :=
     fun _ _ _ h => ConLeche.Semantics.consBlockCtors_find?_indInfo h
   have O := genRun_outLink R mC hoffC hcovC (BlockData.ofRun m.M p₁ isorts).toLfp hfindI
+  have hCdef : ∀ ψ, (genCls mC.M ψ R.g R.rd (BlockData.ofRun m.M p₁ isorts).toLfp
+      (genOutDc mC (BlockData.ofRun m.M p₁ isorts).toLfp R.g R.rd)
+      (genOutMc mC (BlockData.ofRun m.M p₁ isorts).toLfp R.g R.rd)
+      (genOutCvc mC (BlockData.ofRun m.M p₁ isorts).toLfp R.g R.rd)).Def
+      R.g.pre.length out.length := fun ψ =>
+    genCls_def L.nP
+      (by rw [(ConLeche.ClassGen.prefixBinders_scoped hg hg.pre).1]; exact Nat.le_add_right _ _)
+      fun c hc hm => (O c hc hm).2.2.1
+  refine ⟨genOutDc mC _ R.g R.rd, genOutMc mC _ R.g R.rd, genOutCvc mC _ R.g R.rd, hC, hCdef, ?_⟩
   have hwOut := genRun_wOut R mC hoffC hcovC (BlockData.ofRun m.M p₁ isorts).toLfp hfindI
   have hfields := blockFields_run m hoff hcov hInd hAt hlps hClps hresM hresC hnd hndC hCtors
     hPos hsorts
@@ -161,11 +169,11 @@ theorem genOpenS_of (hnodes : GenNodeListOpen V) : GenOpen V := by
   have hdeclR := genRun_declRnf R mC B.memCtors O
   -- the class induction
   have hind : GenClassInd mC.M R.g R.rd out.length (genRunTys out)
-      (BlockData.ofRun m.M p₁ isorts).toLfp _ _ _ hC := by
+      (BlockData.ofRun m.M p₁ isorts).toLfp _ _ _ hC hCdef := by
     by_cases hall : ∀ c, c < out.length →
         (R.g.cls.getD (genClsOf R.rd c) default).member.isSome = true
     · exact genRun_ind_plain m hoff hcov hInd hAt hlps hClps hresM hnd hCtors hPos mC hagC R hC
-        hg L O B.memCtors hmaj hall
+        (hCdef := hCdef) hg L O B.memCtors hmaj hall
         (genWalkSynS_run m hoff hcov hN hInd hAt hlps hClps hresM hnd hCtors hPos mC R)
     · have hex : ∃ c, c < out.length ∧
           (R.g.cls.getD (genClsOf R.rd c) default).member = none := by
@@ -173,7 +181,7 @@ theorem genOpenS_of (hnodes : GenNodeListOpen V) : GenOpen V := by
         cases hmc : (R.g.cls.getD (genClsOf R.rd c) default).member with
         | none => exact absurd ⟨c, hc, hmc⟩ hne
         | some _ => rfl
-      exact genRun_ind R mC hC hg L O B.memCtors hmaj hcovC (fun _ _ _ => rfl)
+      exact genRun_ind R mC hC (hCdef := hCdef) hg L O B.memCtors hmaj hcovC (fun _ _ _ => rfl)
         (fun h => absurd h hall)
         (hnodes m hoff hcov hN hInd hAt hlps hClps hresM hresC hnd hndC hCtors hPos hsorts mC hagC
           hformC hctorC hLC hoffC hcovC R hex)
@@ -190,8 +198,8 @@ theorem genOpenS_of (hnodes : GenNodeListOpen V) : GenOpen V := by
           majNames := hmaj
           pres := hind
           declRnf := hdeclR
-          rules := genRun_rules R mC hC hoffC hg L B.memCtors B.licIn hwf B.own O hmaj hdeclR
-            (genLpsSubS_ofRun m.M p₁ isorts) hpl hind }
+          rules := genRun_rules R mC hC (hCdef := hCdef) hoffC hg L B.memCtors B.licIn hwf B.own O
+            hmaj hdeclR (genLpsSubS_ofRun m.M p₁ isorts) hpl hind }
       wOut := hwOut
       fields := hfields
       propFields := hprop }

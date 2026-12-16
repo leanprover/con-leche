@@ -160,6 +160,57 @@ theorem tgtClsOf_ok {M' : Name → List Nat → V} {K : Nat} (hB : LfpClause M' 
         (cvc := cvc) (G := G) (DB := DB) (memTgt := memTgt) hm
       rw [h1, h3]; exact (hO c hc hm).2
 
+theorem _root_.ConLeche.SetTheory.DefFrame.prefixVal_apply {rP : Nat} :
+    DefFrame (V := V) rP fun v => prefixVal (List.ofFn v) := by
+  refine ⟨fun l => ?_⟩
+  unfold prefixVal
+  by_cases hl : l < rP
+  · exact (DefFun.proj (V := V) ⟨l, hl⟩).congr fun v => by
+      simp [List.getD_eq_getElem?_getD, hl]
+  · exact (DefFun.empty (V := V)).congr fun v => by
+      simp [List.getD_eq_getElem?_getD, Nat.not_lt.mp hl]
+
+/-- **First-order definability of `tgtClsOf`**: when member classes read `nP ≤ rP` prefix
+parameters (`DB.nP = nP`), outside classes have `(Mj c).ds.length = (Dc c).nP`, and the
+guard `G` is `DefRel rP`. -/
+theorem tgtClsOf_def {K rP : Nat} (hDB : DB.nP = nP) (hnP : nP ≤ rP)
+    (hds : ∀ c, c < K → (Mj c).member = none → (Mj c).ds.length = (Dc c).nP)
+    (hG : ∀ c, c < K → DefRel rP fun v => G c (List.ofFn v)) :
+    (tgtClsOf M ψ DB nP memTgt Mj Dc mc cvc G).Def rP K := by
+  refine ⟨fun c hc xs hxs => ?_, fun c hc => ?_, hG⟩
+  · cases hm : (Mj c).member with
+    | some _ =>
+      have hs : (Mj c).member.isSome = true := by rw [hm]; rfl
+      obtain ⟨hD, -, -, hps⟩ := tgtClsOf_mem (M := M) (ψ := ψ) (nP := nP) (Dc := Dc) (mc := mc)
+        (cvc := cvc) (G := G) (DB := DB) (memTgt := memTgt) hs
+      rw [hD, hps, List.length_take, hxs, Nat.min_eq_left hnP, hDB]
+    | none =>
+      obtain ⟨hD, -, -, hps⟩ := tgtClsOf_out (M := M) (ψ := ψ) (nP := nP) (Dc := Dc) (mc := mc)
+        (cvc := cvc) (G := G) (DB := DB) (memTgt := memTgt) hm
+      rw [hD, hps, List.length_map, hds c hc hm]
+  · cases hm : (Mj c).member with
+    | some _ =>
+      have hs : (Mj c).member.isSome = true := by rw [hm]; rfl
+      obtain ⟨hD, -, -, hps⟩ := tgtClsOf_mem (M := M) (ψ := ψ) (nP := nP) (Dc := Dc) (mc := mc)
+        (cvc := cvc) (G := G) (DB := DB) (memTgt := memTgt) hs
+      have htake : DefList rP (min nP rP) fun v => (List.ofFn v).take nP :=
+        DefList.take nP (DefList.ofFn (V := V) fun i => DefFun.proj i)
+      have hlen : min nP rP = ((tgtClsOf M ψ DB nP memTgt Mj Dc mc cvc G).D c).nP := by
+        rw [hD, Nat.min_eq_left hnP, hDB]
+      exact hlen ▸ ⟨fun v => by rw [hps, htake.length v],
+        fun i hi => (htake.getD i hi).congr fun v => by rw [hps]⟩
+    | none =>
+      obtain ⟨hD, -, -, hps⟩ := tgtClsOf_out (M := M) (ψ := ψ) (nP := nP) (Dc := Dc) (mc := mc)
+        (cvc := cvc) (G := G) (DB := DB) (memTgt := memTgt) hm
+      have hmap : DefList rP (Mj c).ds.length fun v =>
+          (Mj c).ds.map (eval M ψ (prefixVal (List.ofFn v)) ρ₀) :=
+        DefList.map (Mj c).ds fun e _ =>
+          DefFun.eval_frame M ψ e (DefFrame.prefixVal_apply (V := V) (rP := rP)) DefFrame.ρ₀_const
+      have hlen : (Mj c).ds.length = ((tgtClsOf M ψ DB nP memTgt Mj Dc mc cvc G).D c).nP := by
+        rw [hD, hds c hc hm]
+      exact hlen ▸ ⟨fun v => by rw [hps, hmap.length v],
+        fun i hi => (hmap.getD i hi).congr fun v => by rw [hps]⟩
+
 end Of
 
 end ConLeche.Model

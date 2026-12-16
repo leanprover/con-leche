@@ -50,6 +50,15 @@ theorem projS_ptAt_mkTower {w n : Nat} {T : TeleS V n} (hI : TeleIn w T) {is : L
 noncomputable def isOfW (w n : Nat) (t : V) : List V :=
   if w = 0 then List.replicate n pt else projList n t
 
+@[fo_def] theorem DefList.isOfW_apply {k : Nat} (w n : Nat) {F : (Fin k → V) → V}
+    (hF : DefFun k F) : DefList k n fun env => isOfW w n (F env) := by
+  unfold isOfW
+  by_cases hw : w = 0
+  · simp only [hw, ↓reduceIte]
+    exact DefList.replicate n DefFun.pt
+  · simp only [hw, ↓reduceIte]
+    exact DefList.projList_apply n hF
+
 /-- A fit of a `Prop`-regime telescope is the points. -/
 theorem FitsS.eq_replicate_of_teleIn0 : ∀ {n : Nat} {T : TeleS V n} {is : List V},
     TeleIn 0 T → FitsS T is → is = List.replicate n pt
@@ -75,7 +84,8 @@ theorem isOfW_ptAt_mkTower {w n : Nat} {T : TeleS V n} (hI : TeleIn w T) {is : L
     exact projList_mkTower _ _ hf.length_eq
 
 /-- **A tuple of the index set is the tuple of a fitting list.** -/
-theorem mem_towerSet_elim' {w n : Nat} {T : TeleS V n} {t : V} (ht : t ∈ˢ towerSet w T) :
+theorem mem_towerSet_elim' {w n : Nat} {T : TeleS V n} {hT : HasTele T} {t : V}
+    (ht : t ∈ˢ towerSet w T hT) :
     ∃ is : List V, FitsS T is ∧ t = ptAt w (mkTower is) := by
   by_cases hw : w = 0
   · subst hw

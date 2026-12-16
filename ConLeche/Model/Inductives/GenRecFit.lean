@@ -68,12 +68,13 @@ theorem genSpineS_of {Mc : Name → List Nat → V}
     (htys : ∀ c, c < out.length → tys c = (out.getD c default).1.type)
     {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
     {hC : ∀ ψ, (genCls Mc ψ R.g R.rd DB Dc mc cvc).Ok Mc out.length}
-    {hS : ∀ ψ, (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC ψ).Split}
+    {hCdef : ∀ ψ, (genCls Mc ψ R.g R.rd DB Dc mc cvc).Def R.g.pre.length out.length}
+    {hS : ∀ ψ, (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC hCdef ψ).Split}
     (φ : Name → Nat) {n : Name} {cv : ConstantVal} {mI rP : Nat} {isK : Bool}
     {rules : List RecRule} (hn : envC.find? n = none)
     (hf : (consBlockRecsT pp 0 out envC).find? n = some (.recInfo cv mI rP isK rules)) :
-    GenSpine (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS out pp)
-      (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) φ cv mI rP
+    GenSpine (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC hCdef) hS out pp)
+      (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC hCdef) φ cv mI rP
       ((out.map (·.1.name)).idxOf n) := by
   obtain ⟨c, t, gty, hc, ht, hidx, -, hci, -, -, hgty, hty, hok0⟩ := R.new_find hf hn
   obtain ⟨rfl, rfl, rfl, -, -⟩ : t.1 = cv ∧ pp.majorIdxAt c = mI ∧ pp.rulePrefixAt c = rP ∧
@@ -83,7 +84,7 @@ theorem genSpineS_of {Mc : Name → List Nat → V}
   obtain ⟨hrP, hmI⟩ := R.prefix_eq hg hc
   obtain ⟨-, -, -, -, hlpd, hres, -⟩ := ConLeche.classConstOk_inv hok0
   have hfresh := genRun_names_fresh R
-  have hag : AgreeOn envC Mc (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC) hS
+  have hag : AgreeOn envC Mc (genRecMS Mc (genGm Mc R.g R.rd out.length tys DB Dc mc cvc hC hCdef) hS
       out pp) := agreeOn_recConsM hfresh
   have htc : tys c = t.1.type := by rw [htys c hc, List.getD_eq_getElem?_getD, ht]; rfl
   have hgty' : ConLeche.classGenRecTy R.g (genClsOf R.rd c) = some (tys c) := by

@@ -170,7 +170,7 @@ not a rule of its relations.
   η law of the structure's _projection table_, the record of its
   fields' types that the checker stores for every one-constructor,
   index-free type (@sec:left-out, "Projections")
-  (#src("ConLeche/Model/Inductives/StructTower.lean", 229, 230)[a member is the constructor at the parameters and its own projections]).
+  (#src("ConLeche/Model/Inductives/StructTower.lean", 281, 282)[a member is the constructor at the parameters and its own projections]).
   It is proved when
   #src("ConLeche/Model/Inductives/BlockTables.lean", 201, 207)[the checker stores the table],
   by the argument above on the tagged tuple.
@@ -206,13 +206,13 @@ type-valued, and a truth value when it is proposition-valued.
   #src("ConLeche/Rules/Rel.lean", 482, 482)[any unit-like type] (Lean's:
   a Π-type whose codomain is unit-like, or a structure whose fields are
   propositions or unit-like), with
-  #src("ConLeche/Model/Rules/UnitSound.lean", 402, 402)[its soundness case].
+  #src("ConLeche/Model/Rules/UnitSound.lean", 404, 404)[its soundness case].
   A structure is unit-like by its η law and its fields'
   unit-likeness; a structure without fields has no field to check. The
   η law is its projection table's, which every structure-like block
   member has, whatever its field count, and it is established at
   installation from the fixed point
-  (#src("ConLeche/Model/Inductives/StructTower.lean", 333, 335)[the table's η law, at every field count]).
+  (#src("ConLeche/Model/Inductives/StructTower.lean", 385, 387)[the table's η law, at every field count]).
   Neither `PUnit` nor `True` is special to the checker: both are
   installed like any other block.
 ]

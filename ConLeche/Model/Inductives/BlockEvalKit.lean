@@ -5,7 +5,6 @@ import ConLeche.Kernel.Inductives.Positivity
 public import ConLeche.Model.Env.Laws
 import ConLeche.Verify.Inductives.RecCheckRun
 import ConLeche.Verify.Inductives.ReplaceApps
-import ConLeche.Model.Inductives.PosOcc
 
 public section
 
@@ -101,6 +100,40 @@ theorem wscoped_instPisWith_phs {n : Nat} {ty A : Expr} (hfv : ty.hasFvar = fals
 section TeleSteps
 
 variable {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V}
+
+/-- `eval` ignores what erasure ignores. -/
+theorem eval_erasedEqP :
+    ∀ (a b : Expr) (ρ : Nat → V), Expr.ErasedEq a b → eval M φ σ ρ a = eval M φ σ ρ b := by
+  intro a
+  induction a with
+  | bvar i => intro b ρ h; cases b <;> simp_all [Expr.ErasedEq]
+  | fvar i ty => intro b ρ h; cases b <;> simp_all [Expr.ErasedEq]
+  | sort u => intro b ρ h; cases b <;> simp_all [Expr.ErasedEq]
+  | const n us => intro b ρ h; cases b <;> simp_all [Expr.ErasedEq]
+  | lit l => intro b ρ h; cases b <;> simp_all [Expr.ErasedEq]
+  | app f a ihf iha =>
+    intro b ρ h
+    cases b <;> simp only [Expr.ErasedEq] at h
+    simp only [eval_app]; rw [ihf _ ρ h.1, iha _ ρ h.2]
+  | lam t c iht ihc =>
+    intro b ρ h
+    cases b <;> simp only [Expr.ErasedEq] at h
+    simp only [eval_lam]; rw [iht _ ρ h.1]
+    congr 1; funext x; exact ihc _ _ h.2
+  | forallE t c iht ihc =>
+    intro b ρ h
+    cases b <;> simp only [Expr.ErasedEq] at h
+    simp only [eval_forallE]; rw [iht _ ρ h.1]
+    congr 1; funext x; exact ihc _ _ h.2
+  | letE t v c _ ihv ihc =>
+    intro b ρ h
+    cases b <;> simp only [Expr.ErasedEq] at h
+    simp only [eval_letE]; rw [ihv _ ρ h.2.1]; exact ihc _ _ h.2.2
+  | proj s i e ih =>
+    intro b ρ h
+    cases b <;> simp only [Expr.ErasedEq] at h
+    obtain ⟨rfl, rfl, h⟩ := h
+    simp only [eval_proj]; rw [ih _ ρ h]
 
 /-- **Erasure-equal types have one telescope.** -/
 theorem evalTele_eq_of_erasedEq : ∀ (n : Nat) {e e' : Expr} (ρ : BVarIdx → V),

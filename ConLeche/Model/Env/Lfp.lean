@@ -3,6 +3,7 @@ module
 public import ConLeche.Model.Env.Laws
 public import ConLeche.SetModel.Access
 import ConLeche.SetModel.PiTele
+import ConLeche.SetModel.DefTactic
 
 public section
 
@@ -40,14 +41,15 @@ analysis, the fit's growth — are proved here on the value datum exactly as on 
 
 namespace ConLeche.Model
 open ConLeche.Sem ConLeche.SetModel ConLeche.SetTheory
-open ConLeche.SetTheory.Tower (TeleS FitsS TeleEq projS towerSet mkTower ptAt)
+open ConLeche.SetTheory.Tower (TeleS FitsS TeleEq projS towerSet mkTower ptAt
+  DefTeleS HasTele DefListFun HasListFun DefListTeleS)
 open ConLeche (Name Level Env Expr ConstantVal ConstantInfo IndCaps σ₀ ρ₀)
 
 universe w
 
 /-- **The part of a block's representation the lfp clause reads**, on values (see the module
 docstring). -/
-structure LfpDatum (V : Type w) where
+structure LfpDatum (V : Type w) [SetTheory V] where
   /-- the members' names, by position -/
   names : List Name
   /-- the block's level parameters (the leaves are read at `lps.map ψ`) -/
@@ -86,30 +88,296 @@ structure LfpDatum (V : Type w) where
   /-- component `c`'s constructor `j`'s result index values, at the parameters, the holes and
   the fields -/
   resIdx : (Name → Nat) → Nat → Nat → List V → List V → List V → List V
+  /-- first-order definability of `params` -/
+  params_def : ∀ ψ, HasTele (params ψ)
+  /-- first-order definability of `pars` -/
+  pars_def : ∀ m ψ, HasTele (pars m ψ)
+  /-- first-order definability of `ids` at fixed parameters -/
+  ids_def_at : ∀ c ψ ps, HasTele (ids c ψ ps)
+  /-- first-order definability of `ids` as a list-consuming telescope in parameters -/
+  ids_def : ∀ c ψ, DefListTeleS 0 nP (nIdx c) fun _ ps => ids c ψ ps
+  /-- first-order definability of `Φ` at fixed parameters -/
+  Φ_def_at : ∀ ψ ps, DefTupleOp N (Φ ψ ps)
+  /-- first-order definability of `Φ` jointly in tuple and parameters -/
+  Φ_def : ∀ ψ c, c < N → DefFun (N + nP) fun v => Φ ψ (List.ofFn (fdrop v)) (padTuple (ftake v)) c
+  /-- first-order definability of `fields` as a list-consuming telescope in holes -/
+  fields_def_at : ∀ ψ c j ps, DefListTeleS 0 k (nF c j) fun _ hs => fields ψ c j ps hs
+  /-- first-order definability of `fields` jointly in parameters and holes -/
+  fields_def : ∀ ψ c j, DefTeleS (nP + k) (nF c j) fun v =>
+    fields ψ c j (List.ofFn (ftake v)) (List.ofFn (fdrop v))
+  /-- `resIdx` has fixed length independent of `(ps, hs, fs)` -/
+  resIdx_len : ∀ ψ c j ps hs fs, (resIdx ψ c j ps hs fs).length = (resIdx ψ c j [] [] []).length
+  /-- first-order definability of `resIdx` at fixed parameters -/
+  resIdx_def_at : ∀ ψ c j ps l, DefFun (k + nF c j) fun v =>
+    (resIdx ψ c j ps (List.ofFn (ftake v)) (List.ofFn (fdrop v))).getD l empty
+  /-- first-order definability of `resIdx` jointly in parameters, holes, and fields -/
+  resIdx_def : ∀ ψ c j l, DefFun (nP + k + nF c j) fun v =>
+    (resIdx ψ c j (List.ofFn (ftake (ftake v))) (List.ofFn (fdrop (ftake v)))
+      (List.ofFn (fdrop v))).getD l empty
+  /-- first-order definability of constructor injections -/
+  inj_def : ∀ ψ c j, DefListFun 0 (nF c j) fun _ fs => inj ψ c j fs
 
 namespace LfpDatum
 
 variable {V : Type w} [SetTheory V] (D : LfpDatum V)
+
+private theorem list_ofFn_getD {n : Nat} {L : List V} (hL : L.length = n) :
+    (List.ofFn fun i : Fin n => L.getD i.val empty) = L := by
+  apply List.ext_getElem (by simp [hL])
+  intro i h1 h2
+  simp only [List.getElem_ofFn, List.getD_eq_getElem?_getD,
+    List.getElem?_eq_getElem h2, Option.getD_some]
+
+private theorem defListTeleS_congr : ∀ {n m k : Nat} {F F' : (Fin k → V) → List V → TeleS V m},
+    DefListTeleS k n m F → (∀ env as, as.length = n → F env as = F' env as) →
+    DefListTeleS k n m F'
+  | 0, _, _, _, _, hF, heq => DefTeleS.congr hF fun env => heq env [] rfl
+  | n + 1, _, _, _, _, hF, heq =>
+    defListTeleS_congr (n := n) hF fun v as hl => heq (ftail v) (v 0 :: as) (by simp [hl])
+
+private theorem defListTeleS_comp_tuple : ∀ {n m k p : Nat}
+    {F : (Fin k → V) → List V → TeleS V m} {Gs : Fin k → (Fin p → V) → V},
+    DefListTeleS k n m F → (∀ i, DefFun p (Gs i)) →
+    DefListTeleS p n m fun env as => F (fun i => Gs i env) as
+  | 0, _, _, _, _, _, hF, hG => DefTeleS.comp_tuple hF hG
+  | n + 1, m, k, p, F, Gs, hF, hG =>
+    defListTeleS_congr (n := n) (m := m) (k := p + 1)
+      (defListTeleS_comp_tuple (n := n) (m := m) (k := k + 1) (p := p + 1)
+        (Gs := fun i v => match i with
+          | ⟨0, _⟩ => v 0
+          | ⟨j + 1, hj⟩ => Gs ⟨j, Nat.lt_of_succ_lt_succ hj⟩ (ftail v))
+        hF
+        (fun i => match i with
+          | ⟨0, _⟩ => DefFun.proj 0
+          | ⟨j + 1, hj⟩ => DefFun.comp_tuple (hG ⟨j, Nat.lt_of_succ_lt_succ hj⟩)
+              (fun l => DefFun.proj l.succ)))
+      fun v as _ => by
+        have hft : ftail (fun i : Fin (k + 1) => match i with
+            | ⟨0, _⟩ => v 0
+            | ⟨j + 1, hj⟩ => Gs ⟨j, Nat.lt_of_succ_lt_succ hj⟩ (ftail v)) =
+            fun j => Gs j (ftail v) := by
+          funext j; rfl
+        rw [hft]; rfl
+
+private theorem defListTeleS_apply_defList : ∀ {n m k : Nat}
+    {F : (Fin k → V) → List V → TeleS V m} {L : (Fin k → V) → List V},
+    DefListTeleS k n m F → DefList k n L → DefTeleS k m fun env => F env (L env)
+  | 0, _, _, F, L, hF, hL => hF.congr fun env => by
+    cases h : L env with
+    | nil => rfl
+    | cons _ _ => have := hL.length env; simp [h] at this
+  | n + 1, m, k, F, L, hF, hL => by
+    let L' : (Fin k → V) → List V := fun env => (L env).tail
+    have hL' : DefList k n L' :=
+      ⟨fun env => by have := hL.length env; cases h : L env <;> simp_all [L'],
+       fun i hi => (hL.getD (i + 1) (Nat.succ_lt_succ hi)).congr fun env => by
+         have := hL.length env
+         cases h : L env with
+         | nil => simp [h] at this
+         | cons _ _ => simp [L', h]⟩
+    have h0 : DefFun k fun env => (L env).getD 0 empty := hL.getD 0 (Nat.zero_lt_succ n)
+    have hstep : DefListTeleS k n m fun env as => F env ((L env).getD 0 empty :: as) :=
+      defListTeleS_congr
+        (defListTeleS_comp_tuple
+          (Gs := Fin.cases (fun env => (L env).getD 0 empty) (fun i env => env i))
+          hF (fun i => Fin.cases
+            (motive := fun j => DefFun k
+              (Fin.cases (fun env => (L env).getD 0 empty) (fun i env => env i) j))
+            h0 (fun j => DefFun.proj j) i))
+        fun env as _ => by
+          have hft : ftail (fun i : Fin (k + 1) =>
+              Fin.cases (fun w => (L w).getD 0 empty) (fun j w => w j) i env) = env := by
+            funext j; rfl
+          rw [hft]; rfl
+    refine (defListTeleS_apply_defList hstep hL').congr fun env => ?_
+    have := hL.length env
+    cases h : L env with
+    | nil => simp [h] at this
+    | cons _ _ => simp [L', h]
+
+@[fo_def] theorem _root_.ConLeche.SetTheory.Tower.DefTeleS.lfpDatum_params {m : Nat}
+    (D : LfpDatum V) (ψ : Name → Nat) :
+    DefTeleS m D.nP fun _ => D.params ψ :=
+  DefTeleS.const (D.params_def ψ)
+
+@[fo_def] theorem _root_.ConLeche.SetTheory.Tower.DefTeleS.lfpDatum_pars {m : Nat}
+    (D : LfpDatum V) (mm : Nat) (ψ : Name → Nat) :
+    DefTeleS m D.nP fun _ => D.pars mm ψ :=
+  DefTeleS.const (D.pars_def mm ψ)
+
+@[fo_def] theorem _root_.ConLeche.SetTheory.Tower.DefListTeleS.lfpDatum_ids {m : Nat}
+    (D : LfpDatum V) (c : Nat) (ψ : Name → Nat) :
+    DefListTeleS m D.nP (D.nIdx c) fun _ ps => D.ids c ψ ps :=
+  defListTeleS_comp_tuple (Gs := fun i _ => i.elim0) (D.ids_def c ψ) fun i => i.elim0
+
+@[fo_def] theorem _root_.ConLeche.SetTheory.Tower.DefTeleS.lfpDatum_ids_const {m : Nat}
+    (D : LfpDatum V) (c : Nat) (ψ : Name → Nat) (ps : List V) :
+    DefTeleS m (D.nIdx c) fun _ => D.ids c ψ ps :=
+  DefTeleS.const (D.ids_def_at c ψ ps)
+
+@[fo_def] theorem _root_.ConLeche.SetTheory.Tower.DefTeleS.lfpDatum_ids {m : Nat}
+    (D : LfpDatum V) (c : Nat) (ψ : Name → Nat) {Ps : (Fin m → V) → List V}
+    (hPs : DefList m D.nP Ps) :
+    DefTeleS m (D.nIdx c) fun env => D.ids c ψ (Ps env) :=
+  defListTeleS_apply_defList (DefListTeleS.lfpDatum_ids D c ψ) hPs
+
+@[fo_def] theorem _root_.ConLeche.SetTheory.Tower.DefListTeleS.lfpDatum_fields_constPs {m : Nat}
+    (D : LfpDatum V) (ψ : Name → Nat) (c j : Nat) (ps : List V) :
+    DefListTeleS m D.k (D.nF c j) fun _ hs => D.fields ψ c j ps hs :=
+  defListTeleS_comp_tuple (Gs := fun i _ => i.elim0) (D.fields_def_at ψ c j ps) fun i => i.elim0
+
+@[fo_def] theorem _root_.ConLeche.SetTheory.Tower.DefTeleS.lfpDatum_fields_constPs {m : Nat}
+    (D : LfpDatum V) (ψ : Name → Nat) (c j : Nat) (ps : List V)
+    {Hs : (Fin m → V) → List V} (hHs : DefList m D.k Hs) :
+    DefTeleS m (D.nF c j) fun env => D.fields ψ c j ps (Hs env) :=
+  defListTeleS_apply_defList (DefListTeleS.lfpDatum_fields_constPs D ψ c j ps) hHs
+
+@[fo_def] theorem _root_.ConLeche.SetTheory.Tower.DefTeleS.lfpDatum_fields {m : Nat}
+    (D : LfpDatum V) (ψ : Name → Nat) (c j : Nat)
+    {Ps Hs : (Fin m → V) → List V} (hPs : DefList m D.nP Ps) (hHs : DefList m D.k Hs) :
+    DefTeleS m (D.nF c j) fun env => D.fields ψ c j (Ps env) (Hs env) :=
+  (DefTeleS.comp_tuple (D.fields_def ψ c j)
+    (DefFun.fappend_apply (fun i => hPs.getD i.val i.isLt)
+      (fun i => hHs.getD i.val i.isLt))).congr fun env => by
+    rw [ftake_fappend, fdrop_fappend, list_ofFn_getD (hPs.length env),
+      list_ofFn_getD (hHs.length env)]
+
+@[fo_def] theorem _root_.ConLeche.SetTheory.DefFun.lfpDatum_resIdx_getD_constPs {m : Nat}
+    (D : LfpDatum V) (ψ : Name → Nat) (c j l : Nat) (ps : List V)
+    {Hs Fs : (Fin m → V) → List V} (hHs : DefList m D.k Hs) (hFs : DefList m (D.nF c j) Fs) :
+    DefFun m fun env => (D.resIdx ψ c j ps (Hs env) (Fs env)).getD l empty :=
+  (DefFun.comp_tuple (D.resIdx_def_at ψ c j ps l)
+    (DefFun.fappend_apply (fun i => hHs.getD i.val i.isLt)
+      (fun i => hFs.getD i.val i.isLt))).congr fun env => by
+    rw [ftake_fappend, fdrop_fappend, list_ofFn_getD (hHs.length env),
+      list_ofFn_getD (hFs.length env)]
+
+@[fo_def] theorem _root_.ConLeche.SetTheory.DefFun.lfpDatum_resIdx_getD {m : Nat}
+    (D : LfpDatum V) (ψ : Name → Nat) (c j l : Nat)
+    {Ps Hs Fs : (Fin m → V) → List V}
+    (hPs : DefList m D.nP Ps) (hHs : DefList m D.k Hs) (hFs : DefList m (D.nF c j) Fs) :
+    DefFun m fun env => (D.resIdx ψ c j (Ps env) (Hs env) (Fs env)).getD l empty :=
+  (DefFun.comp_tuple (D.resIdx_def ψ c j l)
+    (DefFun.fappend_apply
+      (DefFun.fappend_apply (fun i => hPs.getD i.val i.isLt)
+        (fun i => hHs.getD i.val i.isLt))
+      (fun i => hFs.getD i.val i.isLt))).congr fun env => by
+    rw [ftake_fappend, fdrop_fappend, ftake_fappend, fdrop_fappend,
+      list_ofFn_getD (hPs.length env), list_ofFn_getD (hHs.length env),
+      list_ofFn_getD (hFs.length env)]
+
+@[fo_def] theorem _root_.ConLeche.SetTheory.DefList.lfpDatum_resIdx_constPs {m : Nat}
+    (D : LfpDatum V) (ψ : Name → Nat) (c j : Nat) (ps : List V)
+    {Hs Fs : (Fin m → V) → List V} (hHs : DefList m D.k Hs) (hFs : DefList m (D.nF c j) Fs) :
+    DefList m (D.resIdx ψ c j [] [] []).length fun env => D.resIdx ψ c j ps (Hs env) (Fs env) :=
+  ⟨fun env => D.resIdx_len ψ c j ps (Hs env) (Fs env),
+   fun l _ => DefFun.lfpDatum_resIdx_getD_constPs D ψ c j l ps hHs hFs⟩
+
+@[fo_def] theorem _root_.ConLeche.SetTheory.DefList.lfpDatum_resIdx {m : Nat}
+    (D : LfpDatum V) (ψ : Name → Nat) (c j : Nat)
+    {Ps Hs Fs : (Fin m → V) → List V}
+    (hPs : DefList m D.nP Ps) (hHs : DefList m D.k Hs) (hFs : DefList m (D.nF c j) Fs) :
+    DefList m (D.resIdx ψ c j [] [] []).length fun env =>
+      D.resIdx ψ c j (Ps env) (Hs env) (Fs env) :=
+  ⟨fun env => D.resIdx_len ψ c j (Ps env) (Hs env) (Fs env),
+   fun l _ => DefFun.lfpDatum_resIdx_getD D ψ c j l hPs hHs hFs⟩
+
+@[fo_def] theorem _root_.ConLeche.SetTheory.DefFun.lfpDatum_inj {m : Nat}
+    (D : LfpDatum V) (ψ : Name → Nat) (c j : Nat)
+    {Fs : (Fin m → V) → List V} (hFs : DefList m (D.nF c j) Fs) :
+    DefFun m fun env => D.inj ψ c j (Fs env) :=
+  DefListFun.apply_defList
+    (DefListFun.comp_tuple (Gs := fun i _ => i.elim0) (D.inj_def ψ c j) fun i => i.elim0) hFs
+
+@[fo_def] theorem _root_.ConLeche.SetModel.DefListFun.piTele_const {k n m : Nat}
+    {F : (Fin k → V) → List V → TeleS V m} (c : V)
+    {hF' : ∀ env as, HasTele (F env as)} {hB' : ∀ _env _as, HasListFun m fun _ => c}
+    (hF : DefListTeleS k n m F) :
+    DefListFun k n fun env as => piTele (F env as) (fun _ => c) (hF' env as) (hB' env as) :=
+  DefListFun.piTele_tail hF (DefListFun.constV c)
 
 /-- Member `mm`'s name. -/
 @[expose] def member (mm : Nat) : Name := D.names.getD mm .anonymous
 
 /-- The tuple of index-tuple sets at the parameters. -/
 @[expose] noncomputable def idx (ψ : Name → Nat) (ps : List V) : Nat → V :=
-  fun c => towerSet (D.u c ψ) (D.ids c ψ ps)
+  fun c => towerSet (D.u c ψ) (D.ids c ψ ps) (D.ids_def_at c ψ ps)
+
+@[fo_def] theorem _root_.ConLeche.SetTheory.DefFun.lfpDatum_idx_const {m : Nat}
+    (D : LfpDatum V) (ψ : Name → Nat) (ps : List V) (c : Nat) :
+    DefFun m fun _ => D.idx ψ ps c :=
+  DefFun.const _
+
+@[fo_def] theorem _root_.ConLeche.SetTheory.DefFun.lfpDatum_idx {m : Nat}
+    (D : LfpDatum V) (ψ : Name → Nat) {Ps : (Fin m → V) → List V} (hPs : DefList m D.nP Ps)
+    (c : Nat) : DefFun m fun env => D.idx ψ (Ps env) c := by
+  unfold idx
+  exact ConLeche.SetTheory.Tower.DefFun.towerSet_apply (DefTeleS.lfpDatum_ids D c ψ hPs)
 
 /-- **The carrier**: the least pre-fixed tuple of the operator. -/
 @[expose] noncomputable def carrier (ψ : Name → Nat) (ps : List V) : Nat → V :=
-  lfpTuple (D.w ψ) D.N (D.idx ψ ps) (D.Φ ψ ps)
+  lfpTuple (D.w ψ) D.N (D.idx ψ ps) (D.Φ ψ ps) (D.Φ_def_at ψ ps)
+
+@[fo_def] theorem _root_.ConLeche.SetTheory.DefFun.lfpDatum_carrier_const {k : Nat}
+    (D : LfpDatum V) (ψ : Name → Nat) (ps : List V) (m : Nat) :
+    DefFun k fun _ => D.carrier ψ ps m :=
+  DefFun.const _
+
+@[fo_def] theorem _root_.ConLeche.SetTheory.DefFun.lfpDatum_carrier {k : Nat}
+    (D : LfpDatum V) (ψ : Name → Nat) {Ps : (Fin k → V) → List V} (hPs : DefList k D.nP Ps)
+    {m : Nat} (hm : m < D.N) : DefFun k fun env => D.carrier ψ (Ps env) m := by
+  unfold carrier
+  refine DefFun.lfpTuple_apply (fun c _ => DefFun.lfpDatum_idx D ψ hPs c)
+    (fun env => D.Φ_def_at ψ (Ps env)) (fun c hc => ?_) hm
+  exact (DefFun.comp_tuple (D.Φ_def ψ c hc)
+    (DefFun.fappend_apply (fun i => DefFun.ftake_proj i)
+      (fun i => (hPs.getD i.val i.isLt).comp fun j => DefFun.fdrop_proj j))).congr fun v => by
+    rw [ftake_fappend, fdrop_fappend, list_ofFn_getD (hPs.length (fdrop v))]
 
 /-- **Member `m`'s hole value** at the tuple `X`: the abstraction over its indices of `X m` at
 the index tuple. -/
 @[expose] noncomputable def holeVal (ψ : Name → Nat) (ps : List V) (X : Nat → V) (m : Nat) : V :=
-  lamTele (D.ids m ψ ps) fun is => SetTheory.app (X m) (ptAt (D.u m ψ) (mkTower is))
+  lamTele (D.ids m ψ ps) (fun is => SetTheory.app (X m) (ptAt (D.u m ψ) (mkTower is)))
+    (D.ids_def_at m ψ ps)
+    (DefListFun.of_defList fun p _ L _ hL => by fo_def)
+
+@[fo_def] theorem _root_.ConLeche.SetTheory.DefFun.lfpDatum_holeVal {k : Nat}
+    (D : LfpDatum V) (ψ : Name → Nat) {Ps : (Fin k → V) → List V} (hPs : DefList k D.nP Ps)
+    {X : (Fin k → V) → Nat → V} {m : Nat} (hX : DefFun k fun env => X env m) :
+    DefFun k fun env => D.holeVal ψ (Ps env) (X env) m := by
+  unfold holeVal
+  refine DefFun.lamTele_apply (DefTeleS.lfpDatum_ids D m ψ hPs) ?_
+  exact DefListFun.of_defList fun p E L hE hL =>
+    DefFun.app_apply (DefFun.comp_tuple hX fun i => hE i)
+      (ConLeche.SetTheory.Tower.DefFun.ptAt_apply _
+        (ConLeche.SetTheory.Tower.DefFun.mkTower_apply hL))
+
+@[fo_def] theorem _root_.ConLeche.SetTheory.DefFun.lfpDatum_holeVal_constPs {k : Nat}
+    (D : LfpDatum V) (ψ : Name → Nat) (ps : List V)
+    {X : (Fin k → V) → Nat → V} {m : Nat} (hX : DefFun k fun env => X env m) :
+    DefFun k fun env => D.holeVal ψ ps (X env) m := by
+  unfold holeVal
+  refine DefFun.lamTele_apply (DefTeleS.lfpDatum_ids_const D m ψ ps) ?_
+  exact DefListFun.of_defList fun p E L hE hL =>
+    DefFun.app_apply (DefFun.comp_tuple hX fun i => hE i)
+      (ConLeche.SetTheory.Tower.DefFun.ptAt_apply _
+        (ConLeche.SetTheory.Tower.DefFun.mkTower_apply hL))
 
 /-- **The holes** at `(ps, X)`, one per member. -/
 @[expose] noncomputable def holes (ψ : Name → Nat) (ps : List V) (X : Nat → V) : List V :=
   (List.range D.k).map (D.holeVal ψ ps X)
+
+@[fo_def] theorem _root_.ConLeche.SetTheory.DefList.lfpDatum_holes {k : Nat}
+    (D : LfpDatum V) (ψ : Name → Nat) {Ps : (Fin k → V) → List V} (hPs : DefList k D.nP Ps)
+    {X : (Fin k → V) → Nat → V} (hX : ∀ m, m < D.k → DefFun k fun env => X env m) :
+    DefList k D.k fun env => D.holes ψ (Ps env) (X env) :=
+  DefList.map_range D.k fun m hm => DefFun.lfpDatum_holeVal D ψ hPs (hX m hm)
+
+@[fo_def] theorem _root_.ConLeche.SetTheory.DefList.lfpDatum_holes_constPs {k : Nat}
+    (D : LfpDatum V) (ψ : Name → Nat) (ps : List V)
+    {X : (Fin k → V) → Nat → V} (hX : ∀ m, m < D.k → DefFun k fun env => X env m) :
+    DefList k D.k fun env => D.holes ψ ps (X env) :=
+  DefList.map_range D.k fun m hm => DefFun.lfpDatum_holeVal_constPs D ψ ps (hX m hm)
 
 /-- **The hole fit**: `fs` fits component `c`'s constructor `j` at the holes of `(ps, X)`, and
 its result index values are the components of the index tuple `t`. -/
@@ -122,10 +390,10 @@ its result index values are the components of the index tuple `t`. -/
 /-- **The hole fit is accessible with the bound `A`** (`LfpDatum.FitAcc`). -/
 @[expose] def FitAcc (ψ : Name → Nat) (ps : List V) (A : V) : Prop :=
   ∀ X, InTupleSpace (D.w ψ) D.N (D.idx ψ ps) X → ∀ c, c < D.N → ∀ (t : V) (j : Nat) (fs : List V),
-    D.HFits ψ ps X t c j fs → ∃ (B : V) (g : V → Nat × V × V), B ⊆ˢ A ∧
-      (∀ b, b ∈ˢ B → InTup D.N (D.idx ψ ps) X (g b)) ∧
+    D.HFits ψ ps X t c j fs → ∃ (B g : V), B ⊆ˢ A ∧
+      g ∈ˢ piSet B (fun _ => occSpace D.N (D.idx ψ ps) X) ∧
       ∀ X', InTupleSpace (D.w ψ) D.N (D.idx ψ ps) X' →
-        (∀ b, b ∈ˢ B → InTup D.N (D.idx ψ ps) X' (g b)) → D.HFits ψ ps X' t c j fs
+        (∀ b, b ∈ˢ B → app g b ∈ˢ occSpace D.N (D.idx ψ ps) X') → D.HFits ψ ps X' t c j fs
 
 variable {D}
 
@@ -136,8 +404,7 @@ theorem FitAcc.mono {ψ : Name → Nat} {ps : List V} {A : V} (h : D.FitAcc ψ p
     {c : Nat} (hc : c < D.N) {t : V} {j : Nat} {fs : List V} (hf : D.HFits ψ ps X t c j fs) :
     D.HFits ψ ps Y t c j fs := by
   obtain ⟨B, g, -, hg, hs⟩ := h X hX c hc t j fs hf
-  exact hs Y hY fun b hb =>
-    ⟨(hg b hb).1, (hg b hb).2.1, hXY _ (hg b hb).1 _ (hg b hb).2.1 _ (hg b hb).2.2⟩
+  exact hs Y hY fun b hb => occSpace_mono hXY _ (app_mem_of_mem_piSet hg hb)
 
 /-- **An operator whose fibres are the injections of an accessible fit is accessible.** -/
 theorem FitAcc.accTuple {ψ : Name → Nat} {ps : List V} {A : V} (h : D.FitAcc ψ ps A)
@@ -255,7 +522,7 @@ theorem fitsMono (h : LfpClause M D) (ψ : Name → Nat) (ps : List V) (hp : Fit
 /-- **(W)**: the operator has a closed tuple. -/
 theorem closed (h : LfpClause M D) {ψ : Name → Nat} {ps : List V} (hp : FitsS (D.params ψ) ps) :
     ∃ L, IsClosedTuple (D.w ψ) D.N (D.idx ψ ps) (D.Φ ψ ps) L :=
-  (h.acc ψ ps hp).closed (h.maps ψ ps hp)
+  (h.acc ψ ps hp).closed (hΦ := D.Φ_def_at ψ ps) (h.maps ψ ps hp)
 
 /-- **The operator is monotone.** -/
 theorem mono (h : LfpClause M D) {ψ : Name → Nat} {ps : List V} (hp : FitsS (D.params ψ) ps) :
@@ -288,10 +555,11 @@ theorem inj_mem (h : LfpClause M D) {ψ : Name → Nat} {ps : List V}
 /-- **Induction on the carrier** (task NOTERM, L5 Block; what a member class's `GraphRecKit.ind`
 row reads): a property of the carrier's elements, one per component and index tuple, holds on
 the whole carrier as soon as it holds at every injection of a hole fit at a tuple of the space
-below the carrier all of whose elements have it (`lfpTuple_induction` at the separated tuple,
+below the carrier all of whose elements have it (`lfpTuple_induction_of_def` at the separated tuple,
 read through `fibre`). -/
 theorem induction (h : LfpClause M D) {ψ : Name → Nat} {ps : List V}
     (hp : FitsS (D.params ψ) ps) (P : Nat → V → V → Prop)
+    (hPdef : ∀ m, m < D.N → DefRel 2 fun v => P m (v 0) (v 1) := by fo_def)
     (hP : ∀ Y, InTupleSpace (D.w ψ) D.N (D.idx ψ ps) Y →
       TupleLe D.N (D.idx ψ ps) Y (D.carrier ψ ps) →
       (∀ m, m < D.N → ∀ t, t ∈ˢ D.idx ψ ps m → ∀ y, y ∈ˢ SetTheory.app (Y m) t → P m t y) →
@@ -299,11 +567,13 @@ theorem induction (h : LfpClause M D) {ψ : Name → Nat} {ps : List V}
         P c t (D.inj ψ c j fs)) :
     ∀ c, c < D.N → ∀ t, t ∈ˢ D.idx ψ ps c → ∀ x, x ∈ˢ SetTheory.app (D.carrier ψ ps c) t →
       P c t x := by
-  refine lfpTuple_induction (h.closed hp) (h.mono hp) (h.maps ψ ps hp) P
+  refine lfpTuple_induction_of_def (h.closed hp) (h.mono hp) (h.maps ψ ps hp) P hPdef
     fun c hc t ht x hx => ?_
-  have hS := sepTuple_mem (D.w ψ) D.N (D.idx ψ ps) (D.Φ ψ ps) P
+  have hS := sepTuple_mem (D.w ψ) D.N (D.idx ψ ps) (D.Φ ψ ps) (D.Φ_def_at ψ ps) P
+    (hasSep_sepTuple_of_def (D.Φ_def_at ψ ps) hPdef)
+    (hasGraph_sepTuple_of_def (D.Φ_def_at ψ ps) hPdef)
   obtain ⟨j, fs, hf, rfl⟩ := (h.fibre ψ ps hp _ hS c hc t ht x).mp hx
-  exact hP _ hS (sepTuple_le _ _ _ _ P)
+  exact hP _ hS (sepTuple_le _ _ _ _ _ _ _ _)
     (fun m _ t ht y hy => (mem_app_sepTuple_imp ht hy).2) c hc t ht j fs hf
 
 end LfpClause
@@ -332,6 +602,16 @@ function space over its own parameters and indices into the block's universe. -/
 /-- The free-variable valuation of a canonical crest: the parameters at levels `0 ..< nP`,
 then the holes. -/
 @[expose] noncomputable def crestVal (ps hs : List V) : Nat → V := fun l => (ps ++ hs).getD l empty
+
+@[fo_def] theorem _root_.ConLeche.SetTheory.DefFrame.crestVal_apply_constPs {m nH : Nat}
+    (ps : List V) {Hs : (Fin m → V) → List V} (hHs : DefList m nH Hs) :
+    DefFrame m fun env => crestVal ps (Hs env) :=
+  ⟨fun l => DefFun.list_getD_apply l (DefList.append (DefList.const ps) hHs) DefFun.empty⟩
+
+@[fo_def] theorem _root_.ConLeche.SetTheory.DefFrame.crestVal_apply {m nP nH : Nat}
+    {Ps Hs : (Fin m → V) → List V} (hPs : DefList m nP Ps) (hHs : DefList m nH Hs) :
+    DefFrame m fun env => crestVal (Ps env) (Hs env) :=
+  ⟨fun l => DefFun.list_getD_apply l (DefList.append hPs hHs) DefFun.empty⟩
 
 /-- **A recorded block's constructors read as their hole telescopes** (`LfpCtorReads`): the
 stored constructor type's parameters fit where the block's do; its canonical abstraction

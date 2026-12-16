@@ -2,9 +2,10 @@ module
 
 public import ConLeche.SetModel.Ops
 public import ConLeche.SetTheory.Derive.Quot
-public import ConLeche.SetTheory.Derive.Choice
+import ConLeche.SetTheory.Derive.Choice
 public import ConLeche.SetTheory.Derive.LfpTuple
 public import ConLeche.SetModel.TupleTower
+import ConLeche.SetModel.DefTactic
 
 @[expose] public section
 
@@ -29,11 +30,13 @@ Each constant's application law is `app_lamV` down its binders: no
 premise beyond domain membership, at every level.
 
 `Empty.rec` is the point: its inner abstraction is over `∅`.
-`quotLiftR` is the quotient lift as an abstraction over the quotient
-set.  The other `SetTheory` operators used here (`natrec`, `schoice`,
-`quotSet`, `quotClass`, `qrep`, `sigmaSet`, `sfst`/`ssnd`, `lfpFamSet`,
-`lfpTuple`) need no replacement; the least fixed points' families are
-members of the value-read family space `lfpFamSpace` (`famOf`).
+`quotLiftR` is the choice-free bounded separation graph over
+`prod (quotSet c A R) B` (or `pt` when all values of `f` on `A` are
+`pt`), with `quotLiftV` definable without `qrep`.  `choiceV` uses the
+internal universe choice function `univChoiceFn u` (no global `schoice`).
+`natRecV` uses internal Dedekind recursion `natrec`.  The least fixed
+points' families are members of the value-read family space
+`lfpFamSpace` (`famOf`).
 -/
 
 namespace ConLeche.SetModel
@@ -71,9 +74,17 @@ theorem natSuccV_memV : natSuccV V ∈ˢ piV (omega : V) fun _ => omega :=
 /-- `Nat → Sort u`, the motive space. -/
 noncomputable def natMotiveSpace (u : Nat) : V := piV omega fun _ => univ u
 
+@[fo_def] theorem defFun_natMotiveSpace {V : Type w} [SetTheory V] {k : Nat} (u : Nat) :
+    DefFun k fun (_ : Fin k → V) => natMotiveSpace V u :=
+  DefFun.const _
+
 /-- `(n : Nat) → M n → M (n+1)`, the minor-premise space. -/
 noncomputable def natStepSpace (M : V) : V :=
   piV omega fun n => piV (app M n) fun _ => app M (natsucc n)
+
+@[fo_def] theorem defFun_natStepSpace {V : Type w} [SetTheory V] {k : Nat} {M : (Fin k → V) → V}
+    (hM : DefFun k M) : DefFun k fun env => natStepSpace V (M env) := by
+  unfold natStepSpace; fo_def
 
 /-- `Nat.rec.{u}`. -/
 noncomputable def natRecV (u : Nat) : V :=
@@ -124,20 +135,28 @@ empty `A` it is `{pt}` (task #342, L16). -/
 noncomputable def psigmaFibreSpace (v : Nat) (A : V) : V :=
   piV A fun _ => univ v
 
+@[fo_def] theorem defFun_psigmaFibreSpace {V : Type w} [SetTheory V] {k : Nat} (v : Nat)
+    {A : (Fin k → V) → V} (hA : DefFun k A) :
+    DefFun k fun env => psigmaFibreSpace V v (A env) := by
+  unfold psigmaFibreSpace; fo_def
+
 theorem psigmaFibre_apply {v : Nat} {A B a : V} (hB : B ∈ˢ psigmaFibreSpace V v A)
     (ha : a ∈ˢ A) : app B a ∈ˢ (univ v : V) :=
   app_mem_piV hB ha
 
 /-- Over an inhabited `A` the fibre space is the graph space. -/
-theorem lamR_mem_psigmaFibreSpace {v : Nat} {A x : V} {F : V → V} (hx : x ∈ˢ A)
-    (hF : ∀ y, y ∈ˢ A → F y ∈ˢ (univ v : V)) : lamR (v + 1) A F ∈ˢ psigmaFibreSpace V v A := by
+theorem lamR_mem_psigmaFibreSpace {v : Nat} {A x : V} {F : V → V}
+    {hG : HasGraph A F} (hx : x ∈ˢ A)
+    (hF : ∀ y, y ∈ˢ A → F y ∈ˢ (univ v : V)) :
+    lamR (v + 1) A F hG ∈ˢ psigmaFibreSpace V v A := by
   unfold psigmaFibreSpace
   rw [piV_univ_eq_pos (Nat.succ_ne_zero v) hx _ fun _ _ => ⟨v, rfl⟩]
   exact lamR_mem hF
 
 /-- A family of types over `A` is in the fibre space. -/
 theorem lamV_mem_psigmaFibreSpace {v : Nat} {A : V} {F : V → V}
-    (hF : ∀ x, x ∈ˢ A → F x ∈ˢ (univ v : V)) : lamV A F ∈ˢ psigmaFibreSpace V v A :=
+    {hG : HasGraph A F} (hF : ∀ x, x ∈ˢ A → F x ∈ˢ (univ v : V)) :
+    lamV A F hG ∈ˢ psigmaFibreSpace V v A :=
   lamV_mem hF fun _ _ => IsTy_univ v
 
 /-- The fibre space is inhabited: by the constant family `∅` (the
@@ -233,6 +252,10 @@ the space is `{pt}`. -/
 noncomputable def relSpace (A : V) : V :=
   piV A fun _ => piV A fun _ => univ 0
 
+@[fo_def] theorem defFun_relSpace {V : Type w} [SetTheory V] {k : Nat} {A : (Fin k → V) → V}
+    (hA : DefFun k A) : DefFun k fun env => relSpace V (A env) := by
+  unfold relSpace; fo_def
+
 /-- **The level a quotient is built at**, over its domain level `u`: `u` in the released
 kernel's form, `max 1 u` in the lifted one of lean4 PR #15023 (`ConLeche.quotSortOf`), where a
 quotient of a proposition is a type. -/
@@ -283,19 +306,77 @@ theorem quotMkV_app {u c : Nat} {A R a : V} (hA : A ∈ˢ (univ u : V))
     app (app (app (quotMkV V u c) A) R) a = quotClass c A R a := by
   rw [quotMkV, app_lamV hA, app_lamV hR, app_lamV ha]
 
-/-- The lift of `f` to the quotient: the abstraction over the quotient
-set applying `f` to each class's representative. -/
-noncomputable def quotLiftR (u : Nat) (A R f : V) : V :=
-  lamV (quotSet u A R) fun q => app f (qrep u A R q)
+open Classical in
+/-- Choice-free quotient lift at construction level `c`: `pt` if `f` sends every member of `A`
+to `pt`, otherwise the bounded separation graph inside `prod (quotSet c A R) B`. -/
+noncomputable def quotLiftR (c : Nat) (A R B f : V) : V :=
+  if ∀ a, a ∈ˢ A → app f a = pt then pt
+  else sep (prod (quotSet c A R) B)
+    (fun p => ∃ a, a ∈ˢ A ∧ ∃ x y, p = kpair x y ∧ x = quotClass c A R a ∧ y = app f a)
 
-theorem quotLiftR_app {u : Nat} {A R f q : V} (hq : q ∈ˢ quotSet u A R) :
-    app (quotLiftR V u A R f) q = app f (qrep u A R q) := by
-  rw [quotLiftR]; exact app_lamV hq
+@[fo_def] theorem DefFun.quotLiftR_apply {V : Type w} [SetTheory V] {k : Nat} (c : Nat)
+    {A R B f : (Fin k → V) → V}
+    (hA : DefFun k A) (hR : DefFun k R) (hB : DefFun k B) (hf : DefFun k f) :
+    DefFun k fun env => quotLiftR V c (A env) (R env) (B env) (f env) := by
+  unfold quotLiftR; fo_def
 
-theorem quotLiftR_mem {u : Nat} {A R f B : V}
-    (hf : f ∈ˢ piV A fun _ => B) (hB : IsTy B) :
-    quotLiftR V u A R f ∈ˢ piV (quotSet u A R) fun _ => B :=
-  lamV_mem (fun _q hq => app_mem_piV hf (qrep_spec hq).1) fun _ _ => hB
+theorem quotLiftR_app {c : Nat} {A R B f a : V}
+    (hA : A ∈ˢ (univ c : V))
+    (hf : f ∈ˢ piV A fun _ => B)
+    (hinv : ∀ a' b', a' ∈ˢ A → b' ∈ˢ A → (∃ w, w ∈ˢ app (app R a') b') →
+      app f a' = app f b')
+    (ha : a ∈ˢ A) :
+    app (quotLiftR V c A R B f) (quotClass c A R a) = app f a := by
+  unfold quotLiftR
+  by_cases hc : ∀ x, x ∈ˢ A → app f x = pt
+  · rw [ite_eq_left hc, app_pt, hc a ha]
+  · rw [ite_eq_right hc]
+    let S := sep (prod (quotSet c A R) B)
+      (fun p => ∃ a', a' ∈ˢ A ∧ ∃ x y, p = kpair x y ∧ x = quotClass c A R a' ∧ y = app f a')
+    have hSne : S ≠ pt := by
+      intro heq
+      have htag : (ptTag : V) ∈ˢ S := heq ▸ ptTag_mem_pt
+      obtain ⟨x, -, y, -, hkp⟩ := mem_prod.mp (sep_subset _ htag)
+      exact ptTag_ne_kpair x y hkp
+    have hmem : kpair (quotClass c A R a) (app f a) ∈ˢ S :=
+      mem_sep.mpr ⟨mem_prod.mpr ⟨quotClass c A R a, quotClass_mem ha,
+          app f a, app_mem_piV hf ha, rfl⟩,
+        a, ha, quotClass c A R a, app f a, rfl, rfl, rfl⟩
+    refine app_eq_of_unique hSne hmem fun y' hy' => ?_
+    obtain ⟨_, a', ha', x, y, hkp, rfl, rfl⟩ := mem_sep.mp hy'
+    obtain ⟨hcls, rfl⟩ := kpair_inj hkp
+    exact (app_eq_of_quotClass_eq hA ha ha' hinv hcls).symm
+
+theorem quotLiftR_mem {c : Nat} {A R B f : V}
+    (hA : A ∈ˢ (univ c : V)) (hB : IsTy B)
+    (hf : f ∈ˢ piV A fun _ => B)
+    (hinv : ∀ a b, a ∈ˢ A → b ∈ˢ A → (∃ w, w ∈ˢ app (app R a) b) →
+      app f a = app f b) :
+    quotLiftR V c A R B f ∈ˢ piV (quotSet c A R) fun _ => B := by
+  unfold quotLiftR
+  by_cases hc : ∀ a, a ∈ˢ A → app f a = pt
+  · rw [ite_eq_left hc]
+    refine (pt_mem_piV_iff (fun _ _ => hB)).mpr fun q hq => ?_
+    obtain ⟨a, ha, rfl⟩ := quotClass_surj hq
+    rw [← hc a ha]
+    exact app_mem_piV hf ha
+  · rw [ite_eq_right hc]
+    have hnex : ∃ a₀, a₀ ∈ˢ A ∧ app f a₀ ≠ pt :=
+      Classical.byContradiction fun hne => hc fun a ha =>
+        Classical.byContradiction fun hne_pt => hne ⟨a, ha, hne_pt⟩
+    obtain ⟨a₀, ha₀, hne_pt⟩ := hnex
+    have hB0 : ¬ B ∈ˢ (univZero : V) := fun hz =>
+      hne_pt (eq_pt_of_mem_univZero hz (app_mem_piV hf ha₀))
+    rw [piV_eq_pos Nat.one_ne_zero (quotClass_mem (u := c) (R := R) ha₀) hB0,
+      piR_pos Nat.one_ne_zero, mem_piSet]
+    refine ⟨sep_subset, fun q hq => ?_⟩
+    obtain ⟨a, ha, rfl⟩ := quotClass_surj hq
+    refine ⟨app f a, mem_sep.mpr ⟨mem_prod.mpr ⟨quotClass c A R a, quotClass_mem ha,
+        app f a, app_mem_piV hf ha, rfl⟩,
+      a, ha, quotClass c A R a, app f a, rfl, rfl, rfl⟩, fun y' hy' => ?_⟩
+    obtain ⟨_, a', ha', x, y, hkp, rfl, rfl⟩ := mem_sep.mp hy'
+    obtain ⟨hcls, rfl⟩ := kpair_inj hkp
+    exact (app_eq_of_quotClass_eq hA ha ha' hinv hcls).symm
 
 /-! ## `Quot.lift` -/
 
@@ -303,6 +384,12 @@ theorem quotLiftR_mem {u : Nat} {A R f B : V}
 noncomputable def quotInvSpace (A R f : V) : V :=
   piV A fun a => piV A fun b =>
     piV (app (app R a) b) fun _ => eqv (app f a) (app f b)
+
+@[fo_def] theorem defFun_quotInvSpace {V : Type w} [SetTheory V] {k : Nat}
+    {A R f : (Fin k → V) → V}
+    (hA : DefFun k A) (hR : DefFun k R) (hf : DefFun k f) :
+    DefFun k fun env => quotInvSpace V (A env) (R env) (f env) := by
+  unfold quotInvSpace; fo_def
 
 /-- The invariance premise, read off a proof's membership: three
 eliminations. -/
@@ -325,7 +412,7 @@ noncomputable def quotLiftV (u v c : Nat) : V :=
     lamV (relSpace V A) fun R =>
       lamV (univ v) fun B =>
         lamV (piV A fun _ => B) fun f =>
-          lamV (quotInvSpace V A R f) fun _ => quotLiftR V c A R f
+          lamV (quotInvSpace V A R f) fun _ => quotLiftR V c A R B f
 
 /-- **ι for `Quot.lift`**: five βs, no premise but domain membership. -/
 theorem quotLiftV_app {u v c : Nat} {A R B f h : V}
@@ -333,19 +420,20 @@ theorem quotLiftV_app {u v c : Nat} {A R B f h : V}
     (hB : B ∈ˢ (univ v : V)) (hf : f ∈ˢ piV A fun _ => B)
     (hh : h ∈ˢ quotInvSpace V A R f) :
     app (app (app (app (app (quotLiftV V u v c) A) R) B) f) h =
-      quotLiftR V c A R f := by
+      quotLiftR V c A R B f := by
   rw [quotLiftV, app_lamV hA, app_lamV hR, app_lamV hB, app_lamV hf, app_lamV hh]
 
 /-- `Quot.lift` inhabits its type. -/
-theorem quotLiftV_mem (u v c : Nat) :
+theorem quotLiftV_mem {u v c : Nat} (huc : u ≤ c) :
     quotLiftV V u v c ∈ˢ piV (univ u : V) fun A =>
       piV (relSpace V A) fun R =>
         piV (univ v : V) fun B =>
           piV (piV A fun _ => B) fun f =>
             piV (quotInvSpace V A R f) fun _ =>
               piV (quotSet c A R) fun _ => B :=
-  lamV_mem (fun _ _ => lamV_mem (fun _ _ => lamV_mem (fun _ hB =>
-    lamV_mem (fun _ hf => lamV_mem (fun _ _ => quotLiftR_mem V hf (IsTy_of_mem_univ hB))
+  lamV_mem (fun _ hA => lamV_mem (fun _ _ => lamV_mem (fun _ hB =>
+    lamV_mem (fun _ hf => lamV_mem (fun _ hh =>
+      quotLiftR_mem V (univ_mono huc _ hA) (IsTy_of_mem_univ hB) hf (quotInv_of_mem V hh))
       fun _ _ => IsTy_piV) fun _ _ => IsTy_piV) fun _ _ => IsTy_piV)
     fun _ _ => IsTy_piV) fun _ _ => IsTy_piV
 
@@ -354,6 +442,10 @@ theorem quotLiftV_mem (u v c : Nat) :
 /-- `¬¬A`, i.e. `(A → False) → False`: a truth value. -/
 noncomputable def dnegSpace (A : V) : V :=
   piR 0 (piR 0 A fun _ => empty) fun _ => empty
+
+@[fo_def] theorem defFun_dnegSpace {V : Type w} [SetTheory V] {k : Nat} {A : (Fin k → V) → V}
+    (hA : DefFun k A) : DefFun k fun env => dnegSpace V (A env) := by
+  unfold dnegSpace; fo_def
 
 theorem piR_zero_empty (B : V → V) : piR 0 (empty : V) B = unitSet := by
   rw [piR_zero, truthVal_eq_unitSet (fun x hx => absurd hx (not_mem_empty x))]
@@ -366,8 +458,8 @@ theorem empty_mem_univZero : (empty : V) ∈ˢ (univZero : V) := by
 /-- The value-read `¬¬A` is `dnegSpace`: every fibre is `False`. -/
 theorem piV_dneg_eq (A : V) :
     (piV (piV A fun _ => (empty : V)) fun _ => (empty : V)) = dnegSpace V A := by
-  rw [piV_eq_zero fun _ _ => empty_mem_univZero V, dnegSpace,
-    piV_eq_zero fun _ _ => empty_mem_univZero V]
+  rw [piV_eq_zero fun _ _ => empty_mem_univZero V, dnegSpace]
+  exact piR_ext (piV_eq_zero fun _ _ => empty_mem_univZero V) fun _ _ => rfl
 
 /-- A `¬¬A` inhabitant witnesses that `A` is inhabited. -/
 theorem exists_mem_of_dneg {A h : V} (hh : h ∈ˢ dnegSpace V A) :
@@ -382,18 +474,18 @@ theorem exists_mem_of_dneg {A h : V} (hh : h ∈ˢ dnegSpace V A) :
     rw [dnegSpace] at hh
     exact not_mem_empty _ (app_mem_piR hh hpt fun _ _ _ => empty_mem_univZero V)
 
-/-- `Classical.choice.{u}`. -/
+/-- `Classical.choice.{u}`, using the internal universe choice function `univChoiceFn u`. -/
 noncomputable def choiceV (u : Nat) : V :=
-  lamV (univ u) fun A => lamV (dnegSpace V A) fun _ => schoice A
+  lamV (univ u) fun A => lamV (dnegSpace V A) fun _ => app (univChoiceFn u) A
 
 theorem choiceV_app {u : Nat} {A h : V} (hA : A ∈ˢ (univ u : V))
-    (hh : h ∈ˢ dnegSpace V A) : app (app (choiceV V u) A) h = schoice A := by
+    (hh : h ∈ˢ dnegSpace V A) : app (app (choiceV V u) A) h = app (univChoiceFn u) A := by
   rw [choiceV, app_lamV hA, app_lamV hh]
 
 /-- `Classical.choice` inhabits its type. -/
 theorem choiceV_mem (u : Nat) :
     choiceV V u ∈ˢ piV (univ u : V) fun A => piV (dnegSpace V A) fun _ => A :=
-  lamV_mem (fun _ hA => lamV_mem (fun _ hh => schoice_mem (exists_mem_of_dneg V hh).choose_spec)
+  lamV_mem (fun _ hA => lamV_mem (fun _ hh => app_univChoiceFn_mem hA (exists_mem_of_dneg V hh))
     fun _ _ => IsTy_of_mem_univ hA) fun _ _ => IsTy_piV
 
 /-! ## `Empty.rec` -/
@@ -401,6 +493,10 @@ theorem choiceV_mem (u : Nat) :
 /-- `Empty.{u} → Sort v`: `{pt}`, the domain being empty. -/
 noncomputable def emptyMotiveSpace (v : Nat) : V :=
   piV empty fun _ => univ v
+
+@[fo_def] theorem defFun_emptyMotiveSpace {V : Type w} [SetTheory V] {k : Nat} (v : Nat) :
+    DefFun k fun (_ : Fin k → V) => emptyMotiveSpace V v :=
+  DefFun.const _
 
 /-- `Empty.rec.{u,v}`: an abstraction over an abstraction over `∅`,
 the point. -/
@@ -418,6 +514,11 @@ for EVERY functor. -/
 
 /-- `I → Sort w`, the family space, as the value reading has it. -/
 noncomputable def lfpFamSpace (w : Nat) (I : V) : V := piV I fun _ => univ w
+
+@[fo_def] theorem defFun_lfpFamSpace {V : Type w} [SetTheory V] {k : Nat} (w : Nat)
+    {I : (Fin k → V) → V} (hI : DefFun k I) :
+    DefFun k fun env => lfpFamSpace V w (I env) := by
+  unfold lfpFamSpace; fo_def
 
 /-- **The family space is the families of types** (`famSpaceIn`, whose
 empty-index case is the value reading's `{pt}`; task #342, L16). -/
@@ -437,8 +538,9 @@ theorem lfpFamSpace_eq_pos (w : Nat) {I i : V} (hi : i ∈ˢ I) :
 /-- **The value reading's abstraction of a family of non-points is the
 family** (`famOf`): the graph over an inhabited domain, the point over an
 empty one. -/
-theorem lamV_eq_famOf {A : V} {F : V → V} (h : ∀ x, x ∈ˢ A → F x ≠ pt) :
-    lamV A F = famOf F A := by
+theorem lamV_eq_famOf {A : V} {F : V → V} {hG : HasGraph A F}
+    (h : ∀ x, x ∈ˢ A → F x ≠ pt) :
+    lamV A F hG = famOf F A hG := by
   by_cases hA : ∃ x, x ∈ˢ A
   · obtain ⟨x, hx⟩ := hA
     rw [famOf_of_ne ⟨x, hx⟩]
@@ -447,8 +549,8 @@ theorem lamV_eq_famOf {A : V} {F : V → V} (h : ∀ x, x ∈ˢ A → F x ≠ pt
     exact lamV_of_empty fun x hx => hA ⟨x, hx⟩
 
 /-- A family of types is in the type `I → Sort w`. -/
-theorem famOf_mem_lfpFamSpace {w : Nat} {I : V} {G : V → V}
-    (h : ∀ i, i ∈ˢ I → G i ∈ˢ (univ w : V)) : famOf G I ∈ˢ lfpFamSpace V w I := by
+theorem famOf_mem_lfpFamSpace {w : Nat} {I : V} {G : V → V} {hG : HasGraph I G}
+    (h : ∀ i, i ∈ˢ I → G i ∈ˢ (univ w : V)) : famOf G I hG ∈ˢ lfpFamSpace V w I := by
   rw [lfpFamSpace_eq]; exact famOf_mem_famSpaceIn h
 
 /-- The least fixed points' family space is inside the type `I → Sort w`. -/
@@ -459,6 +561,11 @@ theorem famSpace_subset_lfpFamSpace (w : Nat) (I : V) : famSpace w I ⊆ˢ lfpFa
 /-- `(I → Sort w) → (I → Sort w)`, the functor space. -/
 noncomputable def lfpFamFunSpace (w : Nat) (I : V) : V :=
   piV (lfpFamSpace V w I) fun _ => lfpFamSpace V w I
+
+@[fo_def] theorem defFun_lfpFamFunSpace {V : Type w} [SetTheory V] {k : Nat} (w : Nat)
+    {I : (Fin k → V) → V} (hI : DefFun k I) :
+    DefFun k fun env => lfpFamFunSpace V w (I env) := by
+  unfold lfpFamFunSpace; fo_def
 
 /-- `lfpFam.{u,w}`. -/
 noncomputable def lfpFamV (u w : Nat) : V :=

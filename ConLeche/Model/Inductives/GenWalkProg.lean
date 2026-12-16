@@ -47,7 +47,9 @@ graded type along every fit. -/
     (∀ b ∈ bs, b.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = false) ∧
     ∀ σ, P σ →
       evalF M φ e σ = piTele (openTele M φ ρ₀ σ dep bs) (fun as =>
-        appList (σ i) (w.getAppArgs.map (eval M φ (setFs σ dep as) ρ₀))) ∧
+        appList (σ i) (w.getAppArgs.map (eval M φ (setFs σ dep as) ρ₀)))
+        (DefTeleS.openTele_apply M φ bs dep DefFrame.ρ₀_const (DefFrame.const σ))
+        (hasListFun_walkRec σ bs dep i w) ∧
       ∀ as, FitsS (openTele M φ ρ₀ σ dep bs) as → WellDenotedTy M φ (setFs σ dep as) ρ₀ w
 
 private theorem posD_progReadS_aux {M : Name → List Nat → V} {φ : Name → Nat} {ctx : NestCtx}
@@ -90,8 +92,8 @@ private theorem posD_progReadS_aux {M : Name → List Nat → V} {φ : Name → 
       rw [← eval_open hwb.fvarsBelow x ρ₀ (ty := a)]
       have h := (hval (setF σ dep₀ x) ⟨σ, x, rfl, hσ, hx⟩).1
       simp only [evalF] at h
-      rw [h, setF_lt x (by omega)]
-      rfl
+      rw [h]
+      exact piTele_congr _ fun as _ => by rw [setF_lt x (by omega)]; rfl
     · intro as hfit
       cases as with
       | nil => exact hfit.elim

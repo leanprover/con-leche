@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.SetModel.TaggedSum
+
 @[expose] public section
 
 /-!
@@ -18,7 +19,7 @@ Everything here is over the bare `SetTheory` interface; no syntax.
 
 namespace ConLeche.SetTheory
 
-open Tower (natFibre natFibre_vnat)
+open Tower (boundFibre boundFibre_vnat_lt hasSigmaPairs_boundFibre)
 
 universe u
 
@@ -41,11 +42,24 @@ theorem tagged_inj {c c' : Nat} {i x i' x' : V} (h : tagged c i x = tagged c' i'
   obtain ⟨h3, h4⟩ := kpair_inj h2
   exact ⟨vnat_inj h1, h3, h4⟩
 
+@[fo_def] theorem DefFun.tagged_apply {p : Nat} (c : Nat) {I X : (Fin p → V) → V}
+    (hI : DefFun p I) (hX : DefFun p X) :
+    DefFun p fun env => tagged c (I env) (X env) := by
+  unfold tagged; fo_def
+
+theorem hasSep_unionDom (k : Nat) :
+    HasSep (omega : V) fun c => ∃ n, n < k ∧ c = vnat n := by
+  fo_def
+
+theorem hasSigmaPairs_app (A X : V) : HasSigmaPairs A (fun i => app X i) := by
+  fo_def
+
 /-- **The disjoint union** of the values of the first `k` components of
 a tuple of families. -/
 noncomputable def unionSet (k : Nat) (Is : Nat → V) (X : Nat → V) : V :=
-  sigmaPairs (sep omega fun c => ∃ n, n < k ∧ c = vnat n)
-    (natFibre fun c => sigmaPairs (Is c) fun i => app (X c) i)
+  sigmaPairs (sep omega (fun c => ∃ n, n < k ∧ c = vnat n) (hasSep_unionDom k))
+    (boundFibre k fun c => sigmaPairs (Is c) (fun i => app (X c) i) (hasSigmaPairs_app (Is c) (X c)))
+    (hasSigmaPairs_boundFibre _ k _)
 
 theorem mem_unionSet {k : Nat} {Is X : Nat → V} {u : V} :
     u ∈ˢ unionSet k Is X ↔
@@ -55,16 +69,42 @@ theorem mem_unionSet {k : Nat} {Is X : Nat → V} {u : V} :
   constructor
   · rintro ⟨t, ht, p, hp, rfl⟩
     obtain ⟨-, n, hn, rfl⟩ := mem_sep.mp ht
-    rw [natFibre_vnat] at hp
+    rw [boundFibre_vnat_lt _ hn] at hp
     obtain ⟨i, hi, x, hx, rfl⟩ := mem_sigmaPairs.mp hp
     exact ⟨n, hn, i, hi, x, hx, rfl⟩
   · rintro ⟨c, hc, i, hi, x, hx, rfl⟩
     refine ⟨vnat c, mem_sep.mpr ⟨vnat_mem_omega c, c, hc, rfl⟩, kpair i x, ?_, rfl⟩
-    rw [natFibre_vnat]
+    rw [boundFibre_vnat_lt _ hc]
     exact mem_sigmaPairs.mpr ⟨i, hi, x, hx, rfl⟩
 
 theorem tagged_mem_unionSet {k : Nat} {Is X : Nat → V} {c : Nat} (hc : c < k) {i x : V}
     (hi : i ∈ˢ Is c) (hx : x ∈ˢ app (X c) i) : tagged c i x ∈ˢ unionSet k Is X :=
   mem_unionSet.mpr ⟨c, hc, i, hi, x, hx, rfl⟩
+
+theorem unionSet_congr {k : Nat} {Is Is' X X' : Nat → V}
+    (hIs : ∀ c, c < k → Is c = Is' c) (hX : ∀ c, c < k → X c = X' c) :
+    unionSet k Is X = unionSet k Is' X' := by
+  apply ext fun u => ?_
+  rw [mem_unionSet, mem_unionSet]
+  constructor
+  · rintro ⟨c, hc, i, hi, x, hx, rfl⟩
+    exact ⟨c, hc, i, hIs c hc ▸ hi, x, hX c hc ▸ hx, rfl⟩
+  · rintro ⟨c, hc, i, hi, x, hx, rfl⟩
+    exact ⟨c, hc, i, (hIs c hc).symm ▸ hi, x, (hX c hc).symm ▸ hx, rfl⟩
+
+@[fo_def] theorem DefFun.unionSet_apply {p : Nat} (k : Nat) {Is X : Nat → (Fin p → V) → V}
+    (hIs : ∀ c, c < k → DefFun p (Is c)) (hX : ∀ c, c < k → DefFun p (X c)) :
+    DefFun p fun env => unionSet k (fun c => Is c env) (fun c => X c env) := by
+  unfold unionSet; fo_def
+
+@[fo_def] theorem DefFun.unionSet_apply' {p : Nat} (k : Nat) {Is X : (Fin p → V) → Nat → V}
+    (hIs : ∀ c, c < k → DefFun p fun env => Is env c)
+    (hX : ∀ c, c < k → DefFun p fun env => X env c) :
+    DefFun p fun env => unionSet k (Is env) (X env) :=
+  DefFun.unionSet_apply k (Is := fun c env => Is env c) (X := fun c env => X env c) hIs hX
+
+theorem DefFun.unionSet_const {p : Nat} (k : Nat) (Is X : Nat → V) :
+    DefFun p fun _ => unionSet k Is X :=
+  DefFun.const _
 
 end ConLeche.SetTheory

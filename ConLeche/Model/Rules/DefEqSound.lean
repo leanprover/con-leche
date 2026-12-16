@@ -88,11 +88,11 @@ theorem DefEq.redL_sound {d : Nat} {a a' b : Expr}
 `graph_dom_unique`): they are equal where neither is the point. -/
 theorem eq_of_appliesTo {f a b : V} (hf : f ≠ pt) (ha : AppliesTo f a) (hb : AppliesTo f b)
     (h : a ≠ pt → b ≠ pt → a = b) : a = b := by
-  obtain ⟨F₁, A₁, hg₁, hT₁, hm₁⟩ := ha.resolve_left hf
-  obtain ⟨F₂, A₂, hg₂, -, hm₂⟩ := hb.resolve_left hf
-  have hA : A₁ = A₂ := graph_dom_unique (hg₁.symm.trans hg₂)
+  obtain ⟨F₁, A₁, _, hT₁, hTy₁, hm₁⟩ := ha.resolve_left hf
+  obtain ⟨F₂, A₂, _, hT₂, -, hm₂⟩ := hb.resolve_left hf
+  have hA : A₁ = A₂ := graph_dom_unique (hT₁.symm.trans hT₂)
   rw [← hA] at hm₂
-  exact hT₁.eq_of_ne_pt hm₁ hm₂ h
+  exact hTy₁.eq_of_ne_pt hm₁ hm₂ h
 
 /-- The packed successor: the two arguments of the successor (not the point, the redex being
 not) lie in its graph's domain, so they are equal where neither is the point. -/
@@ -415,7 +415,7 @@ theorem DefEq.eta_sound {d : Nat} {ty₁ body₁ b tb ty₂ B t₁ : Expr}
     have h := IsTy.eq_of_ne_pt hIB' hm₁ hm₂ fun hn₁ hn₂ =>
       hbody hfopen hfapp _ hσopen hσapp hw₁ hwapp hn₁ hn₂
     rwa [eval_open hwb₁.fvarsBelow, hevapp] at h
-  rw [eval_lam, lamV_congr hpt, ← hdom]
+  rw [eval_lam, lamV_ext hdom.symm hpt]
   exact lamV_eta hmem fun x hx => hIB x hx
 
 /-! ## Structure η -/

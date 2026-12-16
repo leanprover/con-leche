@@ -38,40 +38,55 @@ variable {V : Type w} [SetTheory V]
 
 /-- **A walk's tower over a telescope ending in a universe ends at that universe** along a fit
 of the telescope. -/
-theorem towerEndsPt_piTele_univ {w : Nat} : ∀ {n : Nat} {T : TeleS V n} {w' : Nat}
-    {as : List V}, TowerEndsPt n (piTele T fun _ => (univ w' : V)) w → FitsS T as → w = w'
-  | 0, .nil, w', [], h, _ => by
-    rcases h with h | h
-    · exact absurd h (IsTy_univ w').ne_pt
-    · exact (univ_injective h).symm
-  | _ + 1, .cons A T, w', a :: as, h, hfit => by
-    rw [piTele_cons] at h
-    rcases h with h | ⟨A', B', heq, hB'⟩
-    · exact absurd h IsTy_piV.ne_pt
-    have hp := towerPath_of_fits w' (T := .cons A T) hfit
-    rw [piTele_cons] at hp
-    have hs := hp.strict
-    have hB : ∀ x, x ∈ˢ A → ∃ y, y ∈ˢ piTele (T x) fun _ => (univ w' : V) :=
-      fun x _ => (towerEnds_piTele_univ w' (T x)).nonempty
-    have hne := piV_nonempty hB
-    have h₁ := piV_eq_piSet_of hs hne
-    have h₂ := piV_eq_piSet_of (heq ▸ hs) (heq ▸ hne)
-    have hset : piSet A (fun x => piTele (T x) fun _ => (univ w' : V)) = piSet A' B' := by
-      rw [← h₁, ← h₂, heq]
-    obtain ⟨ha', hBa⟩ := piSet_inj hset hB (FitsS_cons.mp hfit).1
-    have h' := hB' a ha'
-    rw [← hBa] at h'
-    exact towerEndsPt_piTele_univ h' (FitsS_cons.mp hfit).2
-  | _ + 1, .cons _ _, _, [], _, hfit => hfit.elim
+theorem towerEndsPt_piTele_univ {w : Nat} {n : Nat} {T : TeleS V n} {w' : Nat}
+    {as : List V} {hT : ConLeche.SetTheory.Tower.HasTele T}
+    (h : TowerEndsPt n (piTele T (fun _ => (univ w' : V)) hT (ConLeche.SetTheory.Tower.DefListFun.constV _)) w)
+    (hfit : FitsS T as) : w = w' :=
+  univ_injective ((towerPath_of_fits w' hfit).univ_eq h).symm
+
+private theorem towerEnds_piTele2_univ {w' m : Nat} :
+    ∀ {n : Nat} (P : TeleS V n) (I : List V → TeleS V m)
+      {hP : ConLeche.SetTheory.Tower.HasTele P}
+      {hI : ∀ ps, ConLeche.SetTheory.Tower.HasTele (I ps)}
+      {hB : ConLeche.SetTheory.Tower.HasListFun n fun ps =>
+        piTele (I ps) (fun _ => (univ w' : V)) (hI ps) (ConLeche.SetTheory.Tower.DefListFun.constV _)},
+      TowerEnds (n + m) (piTele P (fun ps =>
+        piTele (I ps) (fun _ => (univ w' : V)) (hI ps) (ConLeche.SetTheory.Tower.DefListFun.constV _)) hP hB) w'
+  | 0, .nil, I, _, _, _ => by
+    rw [Nat.zero_add, piTele_nil]
+    exact towerEnds_piTele_univ w' (I [])
+  | n + 1, .cons A P, I, hP, hI, hB => by
+    rw [piTele_cons, show n + 1 + m = (n + m) + 1 by omega]
+    exact ⟨_, _, hasSigmaPairs_piTele hP hB, rfl, fun a _ =>
+      towerEnds_piTele2_univ (P a) (fun ps => I (a :: ps))⟩
+
+private theorem towerPath2_of_fits {w' m : Nat} :
+    ∀ {n : Nat} {P : TeleS V n} {I : List V → TeleS V m} {ps is : List V}
+      {hP : ConLeche.SetTheory.Tower.HasTele P}
+      {hI : ∀ ps, ConLeche.SetTheory.Tower.HasTele (I ps)}
+      {hB : ConLeche.SetTheory.Tower.HasListFun n fun ps =>
+        piTele (I ps) (fun _ => (univ w' : V)) (hI ps) (ConLeche.SetTheory.Tower.DefListFun.constV _)},
+      FitsS P ps → FitsS (I ps) is →
+      TowerPath (n + m) (piTele P (fun ps =>
+        piTele (I ps) (fun _ => (univ w' : V)) (hI ps) (ConLeche.SetTheory.Tower.DefListFun.constV _)) hP hB) w'
+  | 0, .nil, I, [], _, _, _, _, _, hi => by
+    rw [Nat.zero_add, piTele_nil]
+    exact towerPath_of_fits w' hi
+  | n + 1, .cons A P, I, a :: ps, is, hP, hI, hB, hp, hi => by
+    rw [piTele_cons, show n + 1 + m = (n + m) + 1 by omega]
+    exact .succ (fun x _ => towerEnds_piTele2_univ (P x) (fun ps => I (x :: ps)))
+      hp.1 (towerPath2_of_fits hp.2 hi)
 
 /-- The same for a parameter telescope followed by index telescopes. -/
 theorem towerEndsPt_piTele2_univ {w w' n m : Nat} {P : TeleS V n} {I : List V → TeleS V m}
-    {ps is : List V}
-    (h : TowerEndsPt (n + m) (piTele P fun ps => piTele (I ps) fun _ => (univ w' : V)) w)
-    (hp : FitsS P ps) (hi : FitsS (I ps) is) : w = w' := by
-  have hl : ps.length = n := hp.length_eq
-  rw [← piTele_append P I (fun _ => (univ w' : V)), Nat.add_comm] at h
-  exact towerEndsPt_piTele_univ h ((ConLeche.SetTheory.Tower.FitsS_append P I hl).mpr ⟨hp, hi⟩)
+    {ps is : List V} {hP : ConLeche.SetTheory.Tower.HasTele P}
+    {hI : ∀ ps, ConLeche.SetTheory.Tower.HasTele (I ps)}
+    {hB : ConLeche.SetTheory.Tower.HasListFun n fun ps =>
+      piTele (I ps) (fun _ => (univ w' : V)) (hI ps) (ConLeche.SetTheory.Tower.DefListFun.constV _)}
+    (h : TowerEndsPt (n + m) (piTele P (fun ps =>
+      piTele (I ps) (fun _ => (univ w' : V)) (hI ps) (ConLeche.SetTheory.Tower.DefListFun.constV _)) hP hB) w)
+    (hp : FitsS P ps) (hi : FitsS (I ps) is) : w = w' :=
+  univ_injective ((towerPath2_of_fits hp hi).univ_eq h).symm
 
 /-! ## 2. (S): the class's width at a fitting spine -/
 
@@ -211,7 +226,8 @@ row `ids` reversed as given) and the stored type's facts: it is the generated ty
 theorem genBackLS_of {envC : Env} {m : EnvModel V envC} {M' : Name → List Nat → V}
     (hag : AgreeOn envC m.M M') {g : ClassGen} (hg : ClassGenScoped g) {rd : ClassRead}
     {K : Nat} {tys : Nat → Expr} {C : (Name → Nat) → TgtCls V}
-    {hC : ∀ ψ, (C ψ).Ok m.M K} {φ : Name → Nat} {cv : ConstantVal} {mI rP c : Nat}
+    {hC : ∀ ψ, (C ψ).Ok m.M K} {hCdef : ∀ ψ, (C ψ).Def g.pre.length K}
+    {φ : Name → Nat} {cv : ConstantVal} {mI rP c : Nat}
     (hty : cv.type = tys c) (hmI : mI = genNT g rd c) (hrP : rP = g.pre.length)
     (hcls : genClsOf rd c < g.cls.length)
     (htys : classGenRecTy g (genClsOf rd c) = some (tys c))
@@ -221,7 +237,7 @@ theorem genBackLS_of {envC : Env} {m : EnvModel V envC} {M' : Name → List Nat 
     (hR : ∀ us : List Level, us.length = cv.levelParams.length →
       GenClsRead m (Level.assign cv.levelParams (lv φ us)) g rd
         (C (Level.assign cv.levelParams (lv φ us))) c) :
-    GenBackL M' (fun ψ => genFamOf m.M g rd K tys ψ (C ψ) (hC ψ)) φ cv mI rP c := by
+    GenBackL M' (fun ψ => genFamOf m.M g rd K tys ψ (C ψ) (hC ψ) (hCdef ψ)) φ cv mI rP c := by
   intro us hus xs is x hxl hpre hlive hids hx
   -- move both fits to the stored type at `m.M`, `ψ`
   have hmove : ∀ n, evalTele M' φ σ₀ n ρ₀ (cv.type.instantiateLevelParams cv.levelParams us) =

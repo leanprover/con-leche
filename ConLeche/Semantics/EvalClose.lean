@@ -101,6 +101,33 @@ noncomputable def openTele (ρ : BVarIdx → V) : (σ : Nat → V) → (i : Nat)
   | _, _, [] => .nil
   | σ, i, b :: bs => .cons (eval M φ σ ρ b) fun x => openTele ρ (setF σ i x) (i + 1) bs
 
+@[fo_def] theorem DefTeleS.openTele_apply (M : Name → List Nat → V) (φ : LevelParam → Nat) :
+    ∀ {k : Nat} (bs : List Expr) {ρ : (Fin k → V) → BVarIdx → V} {σ : (Fin k → V) → Nat → V}
+      (i : Nat), DefFrame k ρ → DefFrame k σ →
+      ConLeche.SetTheory.Tower.DefTeleS k bs.length fun env =>
+        openTele M φ (ρ env) (σ env) i bs
+  | _, [], _, _, _, _, _ => trivial
+  | _, b :: bs, ρ, σ, i, hρ, hσ => by
+    refine ⟨DefFun.eval_frame M φ b hσ hρ, ?_⟩
+    have hρ' : DefFrame (_ + 1) fun v => ρ (ftail v) := ⟨fun j => (hρ.slot j).weaken⟩
+    have hσ' : DefFrame (_ + 1) fun v => setF (σ (ftail v)) i (v 0) :=
+      DefFrame.setF_apply i ⟨fun l => (hσ.slot l).weaken⟩ (DefFun.proj 0)
+    exact DefTeleS.openTele_apply M φ bs (i + 1) hρ' hσ'
+
+@[fo_def] theorem DefListFun.eval_setFs (M : Name → List Nat → V) (φ : LevelParam → Nat)
+    (body : Expr) :
+    ∀ {k : Nat} (bs : List Expr) {σ : (Fin k → V) → Nat → V} {ρ : (Fin k → V) → BVarIdx → V}
+      (i : Nat), DefFrame k σ → DefFrame k ρ →
+      ConLeche.SetTheory.Tower.DefListFun k bs.length fun env as =>
+        eval M φ (setFs (σ env) i as) (ρ env) body
+  | _, [], σ, ρ, i, hσ, hρ =>
+    (DefFun.eval_frame M φ body hσ hρ).congr fun _ => rfl
+  | _, _ :: bs, σ, ρ, i, hσ, hρ => by
+    have hσ' : DefFrame (_ + 1) fun v => setF (σ (ftail v)) i (v 0) :=
+      DefFrame.setF_apply i ⟨fun l => (hσ.slot l).weaken⟩ (DefFun.proj 0)
+    have hρ' : DefFrame (_ + 1) fun v => ρ (ftail v) := ⟨fun j => (hρ.slot j).weaken⟩
+    exact DefListFun.eval_setFs M φ body bs (i + 1) hσ' hρ'
+
 /-! ## 2. Closing a binder, annotations ignored -/
 
 /-- **Closing a binder, at any annotations** (`eval_abstract1` without `fvarConsistent` and

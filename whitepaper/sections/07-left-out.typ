@@ -20,14 +20,14 @@ the table]\; in the model a structure value is the tagged tuple of
 @sec:ext-eta and a projection reads a component, which
 #src("ConLeche/Model/Inductives/BlockTables.lean", 201, 207)[the
 install of the table] establishes
-(#src("ConLeche/Model/Inductives/StructTower.lean", 183, 186)[its typing law]
-and #src("ConLeche/Model/Inductives/StructTower.lean", 213, 214)[its ι law]).]
+(#src("ConLeche/Model/Inductives/StructTower.lean", 235, 238)[its typing law]
+and #src("ConLeche/Model/Inductives/StructTower.lean", 265, 266)[its ι law]).]
 
 #left-out[Mutual inductive types][Several types declared together,
 each constructor free to mention any of them. The real checker
 checks such a block the same way as a single type, with
 a tuple of operators, one per type of the block, and each type's
-family is a component of their #src("ConLeche/SetTheory/Derive/LfpTuple.lean", 8, 12)[simultaneous
+family is a component of their #src("ConLeche/SetTheory/Derive/LfpTuple.lean", 9, 13)[simultaneous
 least fixed point]. The argument is the one for a single type, with
 more indices, so this document skips it.]
 
@@ -42,7 +42,7 @@ each stream's definition against #src("ConLeche/Kernel/NatOpPins.lean", 8, 21)[a
 #src("ConLeche/Model/NatEqs.lean", 533, 536)[establishes the operations' recurrences] from that comparison.]
 
 #left-out[Quotients][`Quot`, `Quot.mk`, `Quot.lift`, `Quot.ind` and the
-axiom `Quot.sound` have #src("ConLeche/Kernel/Basis/Quot.lean", 8, 14)[a built-in pin] and are modelled by #src("ConLeche/SetTheory/Derive/Quot.lean", 65, 67)[the
+axiom `Quot.sound` have #src("ConLeche/Kernel/Basis/Quot.lean", 8, 14)[a built-in pin] and are modelled by #src("ConLeche/SetTheory/Derive/Quot.lean", 141, 143)[the
 set-theoretic quotient of a set by a relation], for which the pinned
 constants are #src("ConLeche/Model/BasisQuot.lean", 211, 215)[shown to be members of their types].]
 
@@ -69,7 +69,7 @@ names.]
 checker accepts exactly Lean's three standard axioms: `propext` and `Classical.choice`,
 each #src("ConLeche/Kernel/StdAxioms.lean", 8, 15)[pinned to the toolchain's statement] and each #src("ConLeche/Model/AxiomMem.lean", 280, 282)[true in the
 model] (`propext` by the extensionality of truth values, `choice` by
-choice in the meta-logic), and `Quot.sound` as
+the set theory's axiom of choice), and `Quot.sound` as
 part of the pinned `Quot` block above. Any other axiom record declines
 the stream, with two tolerated exceptions: a declared but unused
 `sorryAx` installs nothing, and Lean's deprecated compiler-trust axioms are
@@ -127,14 +127,14 @@ the paper's interpretation on the full syntax: on the fragment's terms
 the two agree clause by clause. Beside the
 model and the level valuation it takes two valuations of variables:
 one of the de Bruijn indices under binders, as in the paper, and one
-of the free variables, #src("ConLeche/Semantics/Eval.lean", 19, 20)[by the depth at which each was opened].
+of the free variables, #src("ConLeche/Semantics/Eval.lean", 20, 21)[by the depth at which each was opened].
 So opening a binder at a value only sets that valuation at one depth,
 and no variable is ever shifted; a stored term, having no free
 variable, reads alike at every valuation. The
-#src("ConLeche/Semantics/EvalWD.lean", 112, 114)[semantic invariant] is
+#src("ConLeche/Semantics/EvalWD.lean", 113, 115)[semantic invariant] is
 the paper's on the same terms, with clauses for projections and
 literals. In place of a satisfied context, the claims ask that
-#src("ConLeche/Semantics/EvalWD.lean", 594, 597)[every free variable's value lies in what its own type annotation denotes]
+#src("ConLeche/Semantics/EvalWD.lean", 595, 598)[every free variable's value lies in what its own type annotation denotes]
 (#src("ConLeche/Model/Claims.lean", 53, 57)[the inference claim], for instance).
 
 *Six relations, and a mode index.* Beside reduction,
@@ -160,11 +160,11 @@ recomposition] puts them together, claim by claim. It bridges the run,
 applies the soundness, and hands the result to the declaration fold.
 
 *The statement over `Expr.eval`.* The main theorem is stated over
-#src("ConLeche/IsModel.lean", 237, 238)[`IsModel`], a notion of model of the
+#src("ConLeche/IsModel.lean", 430, 431)[`IsModel`], a notion of model of the
 input stream itself: a model gives every constant a set at
 the values of its universe levels, and every constant of every declaration holds in it, each
 on its own. Its
-terms are read by #src("ConLeche/IsModel.lean", 139, 140)[`Expr.eval`], a total
+terms are read by #src("ConLeche/IsModel.lean", 258, 259)[`Expr.eval`], a total
 function on the checker's own terms with one equation per syntax form. A constant is a
 member of what its type denotes, a definition is what its value denotes, and every recursor
 rule's ι equation holds.
@@ -218,7 +218,7 @@ run, and
 of an import closure together give the local checks].
 
 Over the files themselves,
-#src("ConLeche/MainTheorem.lean", 119, 135)[the modular theorem] gives one model per module
+#src("ConLeche/MainTheorem.lean", 121, 137)[the modular theorem] gives one model per module
 of the closure, each a model of its module's constants as the `.olean` files hold them, and a
 name a module sees as another module's (its header loads a part of that module holding a
 constant of that name: `Sees`, over `Loads`, Lean's import lattice) has the value that

@@ -88,6 +88,16 @@ theorem ih_scoped {g : ClassGen} (hg : ClassGenScoped g) {x : ClassCtor} {fvs ws
       exact ScB.fvar (by omega) hty'
   exact ⟨closeOk_closeLams_of_scoped hbs hbody, ScB.of_closeLams hbs hbody⟩
 
+private theorem lamTele_heq {V : Type w} [SetTheory V] {n m : Nat} (hn : n = m)
+    {T : TeleS V n} {T' : TeleS V m} {f : List V → V} {f' : List V → V}
+    {hT : ConLeche.SetTheory.Tower.HasTele T} {hT' : ConLeche.SetTheory.Tower.HasTele T'}
+    {hf : ConLeche.SetTheory.Tower.HasListFun n f} {hf' : ConLeche.SetTheory.Tower.HasListFun m f'}
+    (hTeq : HEq T T') (hfeq : ∀ bs, FitsS T' bs → f bs = f' bs) :
+    lamTele T f hT hf = lamTele T' f' hT' hf' := by
+  subst hn
+  obtain rfl := eq_of_heq hTeq
+  exact lamTele_congr T fun bs hbs => hfeq bs hbs
+
 /-- **The stored generated rule's value at a fitting spine** (`classGenRule` at recursor `c`'s
 class and `j`-th constructor `x`): at a prefix `xs` fitting the shared prefix and fields `fs`
 fitting `x`'s declared type at the prefix's values, the rule applied to `xs ++ fs` is the minor
@@ -205,21 +215,36 @@ theorem appList_classGenRule {M : Name → List Nat → V} {φ : Name → Nat} {
       have hq1 := hrecs q (List.mem_of_getElem? hq)
       rw [hih', Option.map_some, Option.map_some, Option.map_some, Option.some.injEq]
       dsimp only
-      rw [hop, Option.map_some, Option.getD_some, hws, Option.getD_some, hparts,
-        Option.getD_some, hihe]
-      rw [eval_closeLams ρ₀ _ _ _ _ (ih_scoped hg hfvs hq1 (hwsB _ hq1) hparts).1]
-      congr 1; funext bs
-      rw [eval_mkAppN_appList, eval_const, hN _ _ hr, List.map_append, List.map_append,
-        List.map_singleton]
-      congr 2
-      have hpv := genPvars_scoped hg
-      rw [List.map_congr_left (g := eval M φ (setFs σ₀ 0 (xs ++ fs)) ρ₀) fun a ha => by
-        obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem ha
-        obtain ⟨T, hT, -⟩ := hpv k _ (List.getElem?_eq_getElem hk)
-        rw [hT, eval_fvar, eval_fvar, setFs_lt bs (by have := genPvars_length g; omega)]]
-      rw [eval_fvars_setFs σ₀ ρ₀ (i := 0) (fun k a ha => by
-        obtain ⟨T, hT, -⟩ := hpv k a ha; exact ⟨T, by rw [Nat.zero_add]; exact hT⟩)
-        (by simp [genPvars_length]; omega)]
-      rw [List.drop_zero, genPvars_length, List.take_left' hxl]
+      have hfvq : (((ConLeche.openPisAtFvars (genCtorAt g rd c j).nF (genCtorAt g rd c j).tyD
+            g.pre.length).map (·.1)).getD []).getD q.1 default = fvs.getD q.1 default := by
+        rw [hop, Option.map_some, Option.getD_some]
+      have hbi : (g.ihParts q.2.1 q.2.2
+          (((ConLeche.targetPiDomsWith (((ConLeche.openPisAtFvars (genCtorAt g rd c j).nF
+            (genCtorAt g rd c j).tyD g.pre.length).map (·.1)).getD [])
+            (genCtorAt g rd c j).tyN).getD []).getD q.1 default)
+          (g.pre.length + (genCtorAt g rd c j).nF)).getD ([], []) = (xs', idx) := by
+        rw [hop, Option.map_some, Option.getD_some, hws, Option.getD_some, hparts, Option.getD_some]
+      have hn : (((g.ihParts q.2.1 q.2.2
+          (((ConLeche.targetPiDomsWith (((ConLeche.openPisAtFvars (genCtorAt g rd c j).nF
+            (genCtorAt g rd c j).tyD g.pre.length).map (·.1)).getD [])
+            (genCtorAt g rd c j).tyN).getD []).getD q.1 default)
+          (g.pre.length + (genCtorAt g rd c j).nF)).getD ([], [])).1.map g.binder).length =
+          (xs'.map g.binder).length := by
+        rw [hbi]
+      rw [hihe, eval_closeLams ρ₀ _ _ _ _ (ih_scoped hg hfvs hq1 (hwsB _ hq1) hparts).1]
+      refine lamTele_heq (V := V) hn.symm ?_ fun bs _ => ?_
+      · rw [congrArg Prod.fst hbi]
+      · rw [congrArg Prod.fst hbi, congrArg Prod.snd hbi, hfvq, eval_mkAppN_appList, eval_const,
+          hN _ _ hr, List.map_append, List.map_append, List.map_singleton]
+        congr 2
+        have hpv := genPvars_scoped hg
+        rw [List.map_congr_left (g := eval M φ (setFs σ₀ 0 (xs ++ fs)) ρ₀) fun a ha => by
+          obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem ha
+          obtain ⟨T, hT, -⟩ := hpv k _ (List.getElem?_eq_getElem hk)
+          rw [hT, eval_fvar, eval_fvar, setFs_lt bs (by have := genPvars_length g; omega)]]
+        rw [eval_fvars_setFs σ₀ ρ₀ (i := 0) (fun k a ha => by
+          obtain ⟨T, hT, -⟩ := hpv k a ha; exact ⟨T, by rw [Nat.zero_add]; exact hT⟩)
+          (by simp [genPvars_length]; omega)]
+        rw [List.drop_zero, genPvars_length, List.take_left' hxl]
 
 end ConLeche.Model

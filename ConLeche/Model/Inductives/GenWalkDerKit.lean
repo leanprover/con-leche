@@ -214,18 +214,46 @@ theorem FrameAt.crestOpen {env : Env} {m : EnvModel V env} {ctx : NestCtx}
             (ctx.hiAt prog.length + grp.length) (fs.take i)) := by
   obtain ⟨hnF, hst, -, hTE⟩ := F.crestRead φ hg hj hfc hcr
   have hT := hTE σ₀ Y hfit hY
-  let R₀ : FrameRel V := fun a b => a = σ₀ ∧ b = σ₀
-  have hR₀ : HoleRelA 0 ctx prog (fun σ => σ = σ₀) R₀ :=
+  let σ₁ : Nat → V := patch (ctx.hiAt prog.length)
+    (fun i : Fin (ctx.hiAt prog.length) => σ₀ i.val) (fun _ => empty)
+  have hσ₁ : ∀ l, l < ctx.hiAt prog.length → σ₁ l = σ₀ l := fun l hl => by
+    simp [σ₁, patch, hl]
+  have hk₁ : keyVals m.M φ ds σ₁ = keyVals m.M φ ds σ₀ := by
+    unfold keyVals
+    refine List.map_congr_left fun x hx => ?_
+    exact eval_congr_σ hσ₁ ρ₀ (F.key x hx).2.1.fvarsBelow
+  have hgr₁ : ∀ x ∈ ds, FvarsOk m.M φ σ₁ x ∧ WellDenoted m.M φ σ₁ ρ₀ x := fun x hx => by
+    have hs := (F.key x hx).2.1
+    exact ⟨FvarsOk.congr_σ (fun l hl => (hσ₁ l hl).symm) hs (hgr x hx).1,
+      (WD_congr_σ (fun l hl => (hσ₁ l hl).symm) ρ₀ hs.fvarsBelow).mp (hgr x hx).2⟩
+  have hfit₁ : FitsS (D.params (keyLv D φ us)) (keyVals m.M φ ds σ₁) := by
+    rw [hk₁]; exact hfit
+  have hY₁ : InTupleSpace (D.w (keyLv D φ us)) D.N
+      (D.idx (keyLv D φ us) (keyVals m.M φ ds σ₁)) Y := by
+    rw [hk₁]; exact hY
+  let R₀ : FrameRel V := fun a b => a = σ₁ ∧ b = σ₁
+  have hR₀ : HoleRelA 0 ctx prog (fun σ => σ = σ₁) R₀ :=
     { dom := fun _ _ h => ⟨h.1, h.2⟩
-      agree := fun _ _ h l _ => by rw [h.1, h.2]
-      symm := fun _ _ h => ⟨h.2, h.1⟩
+      agree := fun _ _ h _ _ => by rw [h.1, h.2]
+      rrefl := fun _ _ h => ⟨h.2, h.2⟩
       ptFree := fun h => absurd rfl h
-      lrefl := fun _ _ h => ⟨h.1, h.1⟩ }
-  obtain ⟨hfr, hdom⟩ := F.crestDom hoff hR₀ (fun σ hσ => hσ ▸ hgr) hcl hbcl hcr hty hsort
+      lrefl := fun _ _ h => ⟨h.1, h.1⟩
+      ptHit := fun _ _ h i vs _ hnp => by
+        rw [h.1] at hnp; rw [h.2, appList_eq_pt_of_not_noPtPrefix hnp]; exact Subset.refl _
+      defRel := ⟨ctx.hiAt prog.length, FrameRel.Def.eq_const _ σ₁, fun _ _ h j hj => by
+        rw [h.1]; simp [σ₁, patch, Nat.not_lt_of_ge hj]⟩ }
+  obtain ⟨hfr, hdom⟩ := F.crestDom hoff hR₀ (fun σ hσ => hσ ▸ hgr₁) hcl hbcl hcr hty hsort
   subst hnF
   have hfit' := (TeleEq.fitsS_iff hT).mp hfs
   obtain ⟨hO, hN⟩ := openFits_evalTele _ hst hfr.1.fvarsBelow hfit'
-  refine ⟨rfl, hfr, _, ⟨σ₀, σ₀, _, ⟨⟨rfl, rfl⟩, hfit, hfit⟩, ⟨Y, hY, rfl⟩, rfl⟩, hdom, hO,
+  have hfrEq : frFrame m φ us ds grp D (ctx.hiAt prog.length) σ₁ Y =
+      frFrame m φ us ds grp D (ctx.hiAt prog.length) σ₀ Y := by
+    funext l
+    unfold frFrame
+    by_cases hl : l < ctx.hiAt prog.length
+    · rw [frameExt_lt hl, frameExt_lt hl, hσ₁ l hl]
+    · rw [frameExt_ge (Nat.le_of_not_lt hl), frameExt_ge (Nat.le_of_not_lt hl), hk₁]
+  refine ⟨rfl, hfr, _, ⟨σ₁, σ₁, _, ⟨⟨rfl, rfl⟩, hfit₁, hfit₁⟩, ⟨Y, hY₁, rfl⟩, hfrEq.symm⟩, hdom, hO,
     fun i hi => ?_⟩
   rw [teleNth_teleEq hT i hfs]
   exact hN i hi

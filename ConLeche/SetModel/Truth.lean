@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.SetModel.Ops
-public import ConLeche.SetTheory.Derive.Sigma
+public import ConLeche.SetTheory.DefTactic
 
 @[expose] public section
 
@@ -50,9 +50,9 @@ theorem pt_mem_of_mem_univZero {P x : V} (hP : P ∈ˢ (univZero : V)) (hx : x �
     (pt : V) ∈ˢ P := eq_pt_of_mem_univZero hP hx ▸ hx
 
 /-- **The `Prop`-level pair of two truth values is their conjunction.** -/
-theorem sigmaSet_zero_truth {P : V} {Q : V → V} (hP : P ∈ˢ (univZero : V))
-    (hQ : ∀ x, x ∈ˢ P → Q x ∈ˢ (univZero : V)) :
-    sigmaSet 0 P Q = truthVal ((pt : V) ∈ˢ P ∧ (pt : V) ∈ˢ Q pt) := by
+theorem sigmaSet_zero_truth {P : V} {Q : V → V} {hS : HasSigmaPairs P Q}
+    (hP : P ∈ˢ (univZero : V)) (hQ : ∀ x, x ∈ˢ P → Q x ∈ˢ (univZero : V)) :
+    sigmaSet 0 P Q hS = truthVal ((pt : V) ∈ˢ P ∧ (pt : V) ∈ˢ Q pt) := by
   rw [sigmaSet_zero]
   refine truthVal_congr ⟨fun ⟨x, hx, y, hy⟩ => ?_, fun ⟨h1, h2⟩ => ⟨pt, h1, pt, h2⟩⟩
   have hxp := eq_pt_of_mem_univZero hP hx
@@ -109,6 +109,18 @@ theorem pt_mem_allTruth_iff {ps : List Prop} : (pt : V) ∈ˢ allTruth ps ↔ �
 theorem mem_allTruth {ps : List Prop} {x : V} (hx : x ∈ˢ allTruth ps) : x = pt ∧ ∀ p ∈ ps, p :=
   ⟨eq_pt_of_mem_truthVal hx, of_mem_truthVal hx⟩
 
+@[fo_def] theorem DefFun.allTruth_map_apply {α : Type _} {k : Nat} (l : List α)
+    {R : α → (Fin k → V) → Prop} (hR : ∀ x ∈ l, DefRel k (R x)) :
+    DefFun k fun env => (allTruth (l.map fun x => R x env) : V) :=
+  DefFun.truthVal_apply ((DefRel.listForall l hR).congr fun _ =>
+    ⟨fun h p hp => by obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hp; exact h x hx,
+     fun h x hx => h _ (List.mem_map.mpr ⟨x, hx, rfl⟩)⟩)
+
+@[fo_def] theorem DefFun.allTruth_map_range_apply {k : Nat} (n : Nat)
+    {R : Nat → (Fin k → V) → Prop} (hR : ∀ i, i < n → DefRel k (R i)) :
+    DefFun k fun env => (allTruth ((List.range n).map fun i => R i env) : V) :=
+  DefFun.allTruth_map_apply (List.range n) fun i hi => hR i (List.mem_range.mp hi)
+
 /-! ## Equations -/
 
 /-- **The truth value of two value lists being equal** (the index equations). -/
@@ -156,6 +168,19 @@ theorem pt_mem_eqsTruth_iff {as bs : List V} : (pt : V) ∈ˢ eqsTruth as bs ↔
 theorem mem_eqsTruth {as bs : List V} {x : V} (hx : x ∈ˢ eqsTruth as bs) : x = pt ∧ as = bs :=
   ⟨eq_pt_of_mem_truthVal hx, of_mem_truthVal hx⟩
 
+@[fo_def] theorem DefFun.eqsTruth_apply {k n : Nat} {L1 L2 : (Fin k → V) → List V}
+    (h1 : DefList k n L1) (h2 : DefList k n L2) :
+    DefFun k fun env => eqsTruth (L1 env) (L2 env) := by
+  refine DefFun.truthVal_apply ((DefRel.finForall_lt (n := n) fun i hi =>
+    DefRel.eq_apply (h1.getD i hi) (h2.getD i hi)).congr fun env => ?_)
+  constructor
+  · intro h
+    refine List.ext_getElem (by rw [h1.length env, h2.length env]) fun i hi1 hi2 => ?_
+    simpa [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi1,
+      List.getElem?_eq_getElem hi2] using h i (by rw [← h1.length env]; exact hi1)
+  · intro h i _
+    rw [h]
+
 /-- **The implication chain of equations into `∅`** (the set form of `eqChainAV`):
 `(e₀ = ı₀) → (e₁ = ı₁) → … → ∅`. -/
 noncomputable def eqChainV : List (V × V) → V
@@ -195,9 +220,9 @@ theorem piV_eqChainV_empty (eqs : List (V × V)) :
 
 /-- **`pt` inhabits a function space whose fibres are inhabited truth values** (the
 canonical proof of a ∀ over propositions). -/
-theorem pt_mem_piV_truth {A : V} {B : V → V}
+theorem pt_mem_piV_truth {A : V} {B : V → V} {hS : HasSigmaPairs A B}
     (h : ∀ x, x ∈ˢ A → B x ∈ˢ (univZero : V) ∧ (pt : V) ∈ˢ B x) :
-    (pt : V) ∈ˢ piV A B := by
+    (pt : V) ∈ˢ piV A B hS := by
   rw [piV_eq_zero fun x hx => (h x hx).1]
   exact pt_mem_piR_zero_of fun x hx => (h x hx).2
 

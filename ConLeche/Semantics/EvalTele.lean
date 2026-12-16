@@ -32,6 +32,28 @@ def pushList : List V → (BVarIdx → V) → BVarIdx → V
   | [], ρ => ρ
   | a :: as, ρ => pushList as (push a ρ)
 
+@[fo_def] theorem DefFrame.pushList_apply {k : Nat} :
+    ∀ {n : Nat} {L : (Fin k → V) → List V} {ρ : (Fin k → V) → BVarIdx → V},
+      DefList k n L → DefFrame k ρ → DefFrame k fun env => pushList (L env) (ρ env)
+  | 0, L, ρ, hL, hρ =>
+    ⟨fun i => (hρ.slot i).congr fun env => by
+      rw [List.eq_nil_of_length_eq_zero (hL.length env), pushList]⟩
+  | n + 1, L, ρ, hL, hρ => by
+    let L' : (Fin k → V) → List V := fun env => (L env).tail
+    have hL' : DefList k n L' :=
+      ⟨fun env => by have := hL.length env; cases h : L env <;> simp_all [L'],
+       fun i hi => (hL.getD (i + 1) (Nat.succ_lt_succ hi)).congr fun env => by
+         have := hL.length env; cases h : L env with
+         | nil => simp [h] at this
+         | cons _ _ => simp [L', h]⟩
+    have h0 := hL.getD 0 (Nat.zero_lt_succ n)
+    have hstep := DefFrame.pushList_apply hL' (DefFrame.push_apply h0 hρ)
+    exact ⟨fun i => (hstep.slot i).congr fun env => by
+      have := hL.length env
+      cases h : L env with
+      | nil => simp [h] at this
+      | cons a as => simp [L', h, pushList]⟩
+
 /-- The body of the first `n` binders of a ∀-telescope. -/
 def piBody : Nat → Expr → Expr
   | 0, e => e
@@ -45,6 +67,39 @@ noncomputable def evalTele : (n : Nat) → (BVarIdx → V) → Expr → TeleS V 
   | 0, _, _ => .nil
   | n + 1, ρ, .forallE A B => .cons (eval M φ σ ρ A) fun a => evalTele n (push a ρ) B
   | n + 1, ρ, _ => .cons empty fun _ => evalTele n ρ (.bvar 0)
+
+@[fo_def] theorem DefTeleS.evalTele_apply (M : Name → List Nat → V) (φ : LevelParam → Nat) :
+    ∀ {k : Nat} (n : Nat) (e : Expr) {σ : (Fin k → V) → Nat → V} {ρ : (Fin k → V) → BVarIdx → V},
+      DefFrame k σ → DefFrame k ρ →
+      ConLeche.SetTheory.Tower.DefTeleS k n fun env => evalTele M φ (σ env) n (ρ env) e
+  | _, 0, _, _, _, _, _ => trivial
+  | _, n + 1, .forallE A B, σ, ρ, hσ, hρ => by
+    refine ⟨DefFun.eval_frame M φ A hσ hρ, ?_⟩
+    have hσ' : DefFrame (_ + 1) fun v => σ (ftail v) := ⟨fun l => (hσ.slot l).weaken⟩
+    have hρ' : DefFrame (_ + 1) fun v => push (v 0) (ρ (ftail v)) :=
+      DefFrame.push_apply (DefFun.proj 0) ⟨fun i => (hρ.slot i).weaken⟩
+    exact DefTeleS.evalTele_apply M φ n B hσ' hρ'
+  | _, n + 1, .bvar _, σ, ρ, hσ, hρ | _, n + 1, .fvar _ _, σ, ρ, hσ, hρ
+  | _, n + 1, .sort _, σ, ρ, hσ, hρ | _, n + 1, .const _ _, σ, ρ, hσ, hρ
+  | _, n + 1, .app _ _, σ, ρ, hσ, hρ | _, n + 1, .lam _ _, σ, ρ, hσ, hρ
+  | _, n + 1, .letE _ _ _, σ, ρ, hσ, hρ | _, n + 1, .lit _, σ, ρ, hσ, hρ
+  | _, n + 1, .proj _ _ _, σ, ρ, hσ, hρ => by
+    refine ⟨DefFun.empty, ?_⟩
+    have hσ' : DefFrame (_ + 1) fun v => σ (ftail v) := ⟨fun l => (hσ.slot l).weaken⟩
+    have hρ' : DefFrame (_ + 1) fun v => ρ (ftail v) := ⟨fun i => (hρ.slot i).weaken⟩
+    exact DefTeleS.evalTele_apply M φ n (.bvar 0) hσ' hρ'
+
+@[fo_def] theorem DefListFun.eval_pushList (M : Name → List Nat → V) (φ : LevelParam → Nat)
+    (e : Expr) :
+    ∀ {k n : Nat} {σ : (Fin k → V) → Nat → V} {ρ : (Fin k → V) → BVarIdx → V},
+      DefFrame k σ → DefFrame k ρ →
+      ConLeche.SetTheory.Tower.DefListFun k n fun env as => eval M φ (σ env) (pushList as (ρ env)) e
+  | _, 0, σ, ρ, hσ, hρ => DefFun.eval_frame M φ e hσ hρ
+  | _, n + 1, σ, ρ, hσ, hρ => by
+    have hσ' : DefFrame (_ + 1) fun v => σ (ftail v) := ⟨fun l => (hσ.slot l).weaken⟩
+    have hρ' : DefFrame (_ + 1) fun v => push (v 0) (ρ (ftail v)) :=
+      DefFrame.push_apply (DefFun.proj 0) ⟨fun i => (hρ.slot i).weaken⟩
+    exact DefListFun.eval_pushList M φ e (n := n) hσ' hρ'
 
 /-- **An `n`-fold ∀ reads as the telescope's function space.** -/
 theorem eval_piTele : ∀ (n : Nat) {e : Expr} (ρ : BVarIdx → V), (e.stripPis n).isSome = true →

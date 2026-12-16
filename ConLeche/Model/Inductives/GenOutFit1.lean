@@ -384,7 +384,8 @@ theorem genRun_fit1_out
     (mC : EnvModel V envC) (hoff : OffBase envC mC.M) {DB : LfpDatum V}
     {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
     (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
-    (hS : ∀ ψ, (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ).Split)
+    {hCdef : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Def R.g.pre.length out.length}
+    (hS : ∀ ψ, (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC hCdef ψ).Split)
     (hg : ConLeche.ClassGenScoped R.g)
     (hL : GenBlockLink mC R.g R.rd out.length DB) (hM : GenMemCtors envC R.g R.rd out.length DB)
     (hO : GenOutLink mC R.g R.rd out.length DB Dc mc cvc)
@@ -397,18 +398,20 @@ theorem genRun_fit1_out
     {rl : RecRule} (hrl : rl ∈ rules)
     (hmo : (genCi R.g R.rd ((out.map (·.1.name)).idxOf n)).member = none) :
     GenFit1 (consBlockRecsT pp 0 out envC)
-      (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp)
+      (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC hCdef) hS out
+        pp)
       φ cv rP rl := by
   intro us hus cvj cnP cnF iT hfj usj husj hsub' xs ps hxl hxs hpr
   have hc : (out.map (·.1.name)).idxOf n < out.length := (genRun_new_rows R hf hn).2.1
   have hag : AgreeOn envC mC.M
-      (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp) :=
+      (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC hCdef) hS out
+        pp) :=
     agreeOn_recConsM (genRun_names_fresh R)
   have hext := envExtS_genRec R mC.wf
   generalize hψ : Level.assign cv.levelParams (lv φ us) = ψ
   -- the rule's constructor, the class's datum
   have hRd := genClsReadS_run (ψ := ψ) hg hL hO hc
-  have hGC : (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ).C =
+  have hGC : (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC hCdef ψ).C =
       genCls mC.M ψ R.g R.rd DB Dc mc cvc := rfl
   obtain ⟨j, hj, hname, -, -, hm⟩ := genRun_ctorId R mC hC hL hM hO hn hf hrl ψ
   rw [hGC] at hj hname hm
@@ -419,7 +422,7 @@ theorem genRun_fit1_out
   obtain ⟨h1, h2, h3, h4⟩ : cvj = cv₁ ∧ cnP = _ ∧ cnF = _ ∧ iT = iT₁ := by
     injection hfE with h; injection h with h1 h2 h3 h4; exact ⟨h1, h2, h3, h4⟩
   subst h1 h2 h3 h4
-  have hlvAt := genRun_lvAt R mC hC hL hM hO hown hsub φ hn hf hrl
+  have hlvAt := genRun_lvAt R mC hC (hCdef := hCdef) hL hM hO hown hsub φ hn hf hrl
   have hlvj := (genLv_of (genRun_levels R mC hO hn hf hrl) hlvAt).1 us hus _ _ _ _ hfj usj husj
     hsub'
   obtain ⟨hlpsj, -, -⟩ := hlvAt us hus _ _ _ _ hfj
@@ -529,7 +532,8 @@ theorem genRun_fit1_all
     (mC : EnvModel V envC) (hoff : OffBase envC mC.M) {DB : LfpDatum V}
     {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
     (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
-    (hS : ∀ ψ, (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC ψ).Split)
+    {hCdef : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Def R.g.pre.length out.length}
+    (hS : ∀ ψ, (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC hCdef ψ).Split)
     (hg : ConLeche.ClassGenScoped R.g)
     (hL : GenBlockLink mC R.g R.rd out.length DB) (hM : GenMemCtors envC R.g R.rd out.length DB)
     (hO : GenOutLink mC R.g R.rd out.length DB Dc mc cvc)
@@ -542,7 +546,8 @@ theorem genRun_fit1_all
     (hf : (consBlockRecsT pp 0 out envC).find? n = some (.recInfo cv mI rP isK rules))
     {rl : RecRule} (hrl : rl ∈ rules) :
     GenFit1 (consBlockRecsT pp 0 out envC)
-      (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) hS out pp)
+      (genRecMS mC.M (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC hCdef) hS out
+        pp)
       φ cv rP rl := by
   cases hm : (genCi R.g R.rd ((out.map (·.1.name)).idxOf n)).member with
   | none => exact genRun_fit1_out R mC hoff hC hS hg hL hM hO hown hsub hnames φ hn hf hrl hm

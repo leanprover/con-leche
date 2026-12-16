@@ -138,7 +138,7 @@ theorem genWalkDomOutS_of {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool
         (nlVal mC (rootCtx p₁ env₁) ns ψ xs b)) :
     GenWalkDomOut mC R.g R.rd out.length (BlockData.ofRun m.M p₁ isorts).toLfp Dc mc cvc
       (rootCtx p₁ env₁) p₁ (p₁.formers.map (·.type)) ns ψ xs := by
-  intro c hc hcm hl t₀ _ j fs hf q hq bs₀ hbs₀ hlq hmq
+  intro c hc hcm hl t₀ _ j fs hf q hq ⟨bs₀, hbs₀⟩ hlq hmq
   -- the class, a member's
   obtain ⟨hDc, hψc, hmc, hpc⟩ := genClsS_member (M := mC.M) (ψ := ψ)
     (DB := (BlockData.ofRun m.M p₁ isorts).toLfp) (Dc := Dc) (mc := mc) (cvc := cvc) hcm
@@ -271,16 +271,15 @@ theorem genWalkDomOutS_of {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool
   simp only [genW, genFvs] at hip
   have hnPcC : (R.g.cls.getD r.2.1 default).nPc = nPcW := by
     rw [hlnP]; simp only [genCi]; rw [hcls']
-  have hqtele : FitsS (openTele mC.M ψ ρ₀ (setFs σ₀ 0 (xs ++ fs))
-      (R.g.pre.length + (genCtorAt R.g R.rd c j).nF) (xsO.map Expr.fvarTypeD)) bs₀ := by
-    subst hql0; dsimp only at hbs₀; rw [hip] at hbs₀; exact hbs₀
+  have hqtele : ∀ bs, FitsS q.tele bs → FitsS (openTele mC.M ψ ρ₀ (setFs σ₀ 0 (xs ++ fs))
+      (R.g.pre.length + (genCtorAt R.g R.rd c j).nF) (xsO.map Expr.fvarTypeD)) bs := by
+    intro bs hbs; subst hql0; dsimp only at hbs; rw [hip] at hbs; exact hbs
   have hqis : ∀ as, q.is as = (leaf'.getAppArgs.drop nPcW).map
       (eval mC.M ψ (setFs (setFs σ₀ 0 (xs ++ fs)) (R.g.pre.length + (genCtorAt R.g R.rd c j).nF) as)
         ρ₀) := by
     intro as; subst hql0; dsimp only; rw [hip]; simp only [Option.getD_some]; rw [hnPcC]
   have hxl : xs.length = R.g.pre.length := by simpa using hxs.length_eq
   have hfl : fs.length = (blkCtor p₁ tc j).2 := hf.2.1.length_eq
-  have hqx := genIhdS_x rfl hopD hxl (by rw [hfl, hnFx]) hr hql bs₀ hbs₀.length_eq
   have hxl' : xsO.length = bsW.length := by
     rw [ConLeche.Verify.openPisAtFvars_length _ hop, hlenB]
   -- the rule's frame is the crest's off the holes
@@ -361,30 +360,32 @@ theorem genWalkDomOutS_of {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool
   have hdsB : ∀ x ∈ w.getAppArgs.take nPcW, x.fvarsBelow (p₁.nP + p₁.k) := fun x hx => by
     have := (hdsF x hx).2; rw [rootCtx_hiAt] at this; exact this.fvarsBelow
   -- at every hole tuple the decoding's fields fit at
-  have hperY : ∀ Y, InTupleSpace ((BlockData.ofRun m.M p₁ isorts).toLfp.w ψ)
-      (BlockData.ofRun m.M p₁ isorts).toLfp.N
-      ((BlockData.ofRun m.M p₁ isorts).toLfp.idx ψ (xs.take R.g.nP)) Y →
-      (BlockData.ofRun m.M p₁ isorts).toLfp.HFits ψ (xs.take R.g.nP) Y t₀ tc j fs →
-      (∀ x ∈ w.getAppArgs.take nPcW, FvarsOk m₁.M ψ
-        (rootVal (rootCtx p₁ env₁) (BlockData.ofRun m.M p₁ isorts).toLfp ψ (xs.take R.g.nP) Y
-          (nlVal mC (rootCtx p₁ env₁) ns ψ xs (i0 + 1))) x) ∧
-      FitsS ((Dc (genRecIdx R.rd r.2.1)).params (keyLv (Dc (genRecIdx R.rd r.2.1)) ψ us))
-        (keyVals m₁.M ψ (w.getAppArgs.take nPcW)
+  have hperY : ∀ bs, FitsS q.tele bs →
+      ∀ Y, InTupleSpace ((BlockData.ofRun m.M p₁ isorts).toLfp.w ψ)
+        (BlockData.ofRun m.M p₁ isorts).toLfp.N
+        ((BlockData.ofRun m.M p₁ isorts).toLfp.idx ψ (xs.take R.g.nP)) Y →
+        (BlockData.ofRun m.M p₁ isorts).toLfp.HFits ψ (xs.take R.g.nP) Y t₀ tc j fs →
+        (∀ x ∈ w.getAppArgs.take nPcW, FvarsOk m₁.M ψ
           (rootVal (rootCtx p₁ env₁) (BlockData.ofRun m.M p₁ isorts).toLfp ψ (xs.take R.g.nP) Y
-            (nlVal mC (rootCtx p₁ env₁) ns ψ xs (i0 + 1)))) ∧
-      q.x bs₀ ∈ˢ SetTheory.app ((Dc (genRecIdx R.rd r.2.1)).carrier
-          (keyLv (Dc (genRecIdx R.rd r.2.1)) ψ us)
+            (nlVal mC (rootCtx p₁ env₁) ns ψ xs (i0 + 1))) x) ∧
+        FitsS ((Dc (genRecIdx R.rd r.2.1)).params (keyLv (Dc (genRecIdx R.rd r.2.1)) ψ us))
           (keyVals m₁.M ψ (w.getAppArgs.take nPcW)
             (rootVal (rootCtx p₁ env₁) (BlockData.ofRun m.M p₁ isorts).toLfp ψ (xs.take R.g.nP) Y
-              (nlVal mC (rootCtx p₁ env₁) ns ψ xs (i0 + 1))))
-          (mc (genRecIdx R.rd r.2.1)))
-        (ptAt ((Dc (genRecIdx R.rd r.2.1)).u (mc (genRecIdx R.rd r.2.1))
-          (keyLv (Dc (genRecIdx R.rd r.2.1)) ψ us)) (mkTower (q.is bs₀))) := by
-    intro Y hY hfY
+              (nlVal mC (rootCtx p₁ env₁) ns ψ xs (i0 + 1)))) ∧
+        q.x bs ∈ˢ SetTheory.app ((Dc (genRecIdx R.rd r.2.1)).carrier
+            (keyLv (Dc (genRecIdx R.rd r.2.1)) ψ us)
+            (keyVals m₁.M ψ (w.getAppArgs.take nPcW)
+              (rootVal (rootCtx p₁ env₁) (BlockData.ofRun m.M p₁ isorts).toLfp ψ (xs.take R.g.nP) Y
+                (nlVal mC (rootCtx p₁ env₁) ns ψ xs (i0 + 1))))
+            (mc (genRecIdx R.rd r.2.1)))
+          (ptAt ((Dc (genRecIdx R.rd r.2.1)).u (mc (genRecIdx R.rd r.2.1))
+            (keyLv (Dc (genRecIdx R.rd r.2.1)) ψ us)) (mkTower (q.is bs))) := by
+    intro bs hbs Y hY hfY
+    have hqx := genIhdS_x rfl hopD hxl (by rw [hfl, hnFx]) hr hql bs hbs.length_eq
     obtain ⟨hval, hwd⟩ := hsem Y hY fs hfY.2.1
     obtain ⟨hT, hI⟩ := walkPieces_readL hM (fun v hv => (hsFB v hv).1) (fun v hv => (hsFB v hv).2)
       (lo := p₁.nP) (hi := p₁.nP + p₁.k) (hσ Y) hFs hargsF hbsN hargsN hxl' hxE hidx
-    have hfit' := (FitsS_of_heq (by simp [hxl']) hT bs₀).mp hqtele
+    have hfit' := (FitsS_of_heq (by simp [hxl']) hT bs).mp (hqtele bs hbs)
     have hfx := hfY.2.1.getD_mem hi empty
     change fs.getD r.1 empty ∈ˢ teleNth ((BlockData.ofRun m.M p₁ isorts).fields ψ tc j
       (List.take R.g.nP xs) ((BlockData.ofRun m.M p₁ isorts).toLfp.holes ψ (List.take R.g.nP xs) Y))
@@ -392,7 +393,7 @@ theorem genWalkDomOutS_of {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool
     rw [hval] at hfx
     have hmx := appList_mem _ hfx hfit'
     rw [← hqx] at hmx
-    obtain ⟨hFv, hWd⟩ := hwd bs₀ hfit'
+    obtain ⟨hFv, hWd⟩ := hwd bs hfit'
     have hw : w = Expr.mkAppN (.const ((Dc (genRecIdx R.rd r.2.1)).member
         (mc (genRecIdx R.rd r.2.1))) us) (w.getAppArgs.take nPcW ++ w.getAppArgs.drop nPcW) := by
       rw [hmem, ← hfn, List.take_append_drop, Expr.mkAppN_getApp]
@@ -402,19 +403,19 @@ theorem genWalkDomOutS_of {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool
     have hkv : keyVals m₁.M ψ (w.getAppArgs.take nPcW)
         (setFs (blockFrame (BlockData.ofRun m.M p₁ isorts).nP (BlockData.ofRun m.M p₁ isorts).k
           (xs.take R.g.nP) ((BlockData.ofRun m.M p₁ isorts).toLfp.holes ψ (xs.take R.g.nP) Y)
-          (fs.take r.1)) (p₁.nP + p₁.k + r.1) bs₀) =
+          (fs.take r.1)) (p₁.nP + p₁.k + r.1) bs) =
         keyVals m₁.M ψ (w.getAppArgs.take nPcW)
           (rootVal (rootCtx p₁ env₁) (BlockData.ofRun m.M p₁ isorts).toLfp ψ (xs.take R.g.nP) Y
             (nlVal mC (rootCtx p₁ env₁) ns ψ xs (i0 + 1))) :=
-      List.map_congr_left fun x hx => eval_congr_σ (hagR Y bs₀) ρ₀ (hdsB x hx)
+      List.map_congr_left fun x hx => eval_congr_σ (hagR Y bs) ρ₀ (hdsB x hx)
     have hiv : keyVals m₁.M ψ (w.getAppArgs.drop nPcW)
         (setFs (blockFrame (BlockData.ofRun m.M p₁ isorts).nP (BlockData.ofRun m.M p₁ isorts).k
           (xs.take R.g.nP) ((BlockData.ofRun m.M p₁ isorts).toLfp.holes ψ (xs.take R.g.nP) Y)
-          (fs.take r.1)) (p₁.nP + p₁.k + r.1) bs₀) = q.is bs₀ := by
-      rw [hqis]; exact (hI bs₀ (by rw [hfit'.length_eq, hlenB])).symm
+          (fs.take r.1)) (p₁.nP + p₁.k + r.1) bs) = q.is bs := by
+      rw [hqis]; exact (hI bs (by rw [hfit'.length_eq, hlenB])).symm
     refine ⟨fun x hx => ?_, by rw [← hkv]; exact hk1, by rw [← hkv, ← hiv]; exact hmx⟩
     have hx' := hFv.of_subset (fun l hl => leaves_mkAppN_argS (List.mem_append_left _ hx) hl)
-    exact FvarsOk.congr_σ (hagR Y bs₀) (by
+    exact FvarsOk.congr_σ (hagR Y bs) (by
       have := (hdsF x hx).2; rwa [rootCtx_hiAt] at this) hx'
   -- the node is live: its true frame, at the true carrier
   have hagT : ∀ l, l < p₁.nP + p₁.k →
@@ -446,7 +447,7 @@ theorem genWalkDomOutS_of {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool
     List.map_congr_left fun x hx => eval_congr_σ hagT ρ₀ (hdsB x hx)
   have hfitT : FitsS ((Dc (genRecIdx R.rd r.2.1)).params (keyLv (Dc (genRecIdx R.rd r.2.1)) ψ us))
       (keyVals m₁.M ψ (w.getAppArgs.take nPcW) (nlVal mC (rootCtx p₁ env₁) ns ψ xs (i0 + 1))) := by
-    rw [← hkvT]; exact (hperY _ (lfpTuple_mem _ _ _ _) hf).2.1
+    rw [← hkvT]; exact (hperY bs₀ hbs₀ _ (lfpTuple_mem _ _ _ _) hf).2.1
   have hlive : nlLive mC (rootCtx p₁ env₁) (BlockData.ofRun m.M p₁ isorts).toLfp R.g.nP ns ψ xs
       (i0 + 1) := by
     unfold nlLive
@@ -482,13 +483,13 @@ theorem genWalkDomOutS_of {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool
   have hψC : (genCls mC.M ψ R.g R.rd (BlockData.ofRun m.M p₁ isorts).toLfp Dc mc cvc).ψ
       (genRecIdx R.rd r.2.1) = keyLv (Dc (genRecIdx R.rd r.2.1)) ψ us := by
     rw [hψq]; unfold keyLv; rw [hlpC]; congr 1
-  refine ⟨i0 + 1, Nat.succ_pos _, by omega, hocc, ?_, hlive, fun Y hY hfY => ?_⟩
+  refine ⟨i0 + 1, Nat.succ_pos _, by omega, hocc, ?_, hlive, fun bs hbs Y hY hfY => ?_⟩
   · rw [hb'u]
     exact ⟨hmq, by
       rw [show (R.g.cls.getD (genClsOf R.rd (genRecIdx R.rd r.2.1)) default).ind = n from hnM.symm]
       exact hgrp, hCM⟩
   rw [hmc'] at hfY
-  obtain ⟨hplY, hfitY, hmemY⟩ := hperY Y hY hfY
+  obtain ⟨hplY, hfitY, hmemY⟩ := hperY bs hbs Y hY hfY
   have hidxY : ∀ c', c' < (Dc (genRecIdx R.rd r.2.1)).k →
       (Dc (genRecIdx R.rd r.2.1)).idx (keyLv (Dc (genRecIdx R.rd r.2.1)) ψ us)
         (keyVals m₁.M ψ (w.getAppArgs.take nPcW)
@@ -517,24 +518,37 @@ theorem genWalkDomOutS_of {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool
   · rw [hB.hann, hb'u]; exact hplY
   · rw [← hψB, ← hkpB]; exact hfitY
   · rw [hmq']
+    have hfitY' : FitsS ((Dc (genRecIdx R.rd r.2.1)).params
+        (nlψ (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) ns ψ (i0 + 1)))
+        (nlKey mC ns ψ (i0 + 1)
+          (rootVal (rootCtx p₁ env₁) (BlockData.ofRun m.M p₁ isorts).toLfp ψ (xs.take R.g.nP) Y
+            (nlVal mC (rootCtx p₁ env₁) ns ψ xs (i0 + 1)))) := by
+      rw [← hψB, ← hkpB]; exact hfitY
+    have hkeyLen : (nlKey mC ns ψ (i0 + 1)
+        (rootVal (rootCtx p₁ env₁) (BlockData.ofRun m.M p₁ isorts).toLfp ψ (xs.take R.g.nP) Y
+          (nlVal mC (rootCtx p₁ env₁) ns ψ xs (i0 + 1)))).length =
+        (Dc (genRecIdx R.rd r.2.1)).nP := by
+      simpa using hfitY'.length_eq
     have hcar : (lfpSClause (Dc (genRecIdx R.rd r.2.1))
         (nlψ (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) ns ψ (i0 + 1))
         ((Dc (genRecIdx R.rd r.2.1)).idx
           (nlψ (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) ns ψ (i0 + 1))
           (nlFr mC (rootCtx p₁ env₁) R.g.nP ns ψ xs (i0 + 1)))).carrier
-          (nlKey mC ns ψ (i0 + 1)
-            (rootVal (rootCtx p₁ env₁) (BlockData.ofRun m.M p₁ isorts).toLfp ψ (xs.take R.g.nP) Y
-              (nlVal mC (rootCtx p₁ env₁) ns ψ xs (i0 + 1)))) (mc (genRecIdx R.rd r.2.1)) =
+          (frOf (Dc (genRecIdx R.rd r.2.1)).nP
+            (nlKey mC ns ψ (i0 + 1)
+              (rootVal (rootCtx p₁ env₁) (BlockData.ofRun m.M p₁ isorts).toLfp ψ (xs.take R.g.nP) Y
+                (nlVal mC (rootCtx p₁ env₁) ns ψ xs (i0 + 1))))) (mc (genRecIdx R.rd r.2.1)) =
         (Dc (genRecIdx R.rd r.2.1)).carrier
           (nlψ (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁) ns ψ (i0 + 1))
           (nlKey mC ns ψ (i0 + 1)
             (rootVal (rootCtx p₁ env₁) (BlockData.ofRun m.M p₁ isorts).toLfp ψ (xs.take R.g.nP) Y
-              (nlVal mC (rootCtx p₁ env₁) ns ψ xs (i0 + 1)))) (mc (genRecIdx R.rd r.2.1)) :=
-      ConLeche.SetTheory.lfpTuple_congr_Is (fun c' hc' => (hidxF c' hc').symm)
+              (nlVal mC (rootCtx p₁ env₁) ns ψ xs (i0 + 1)))) (mc (genRecIdx R.rd r.2.1)) := by
+      refine Eq.trans ?_ (congrFun (lfpSClauseS_carrier_list hkeyLen rfl) _)
+      exact ConLeche.SetTheory.lfpTuple_congr_Is (fun c' hc' => (hidxF c' hc').symm)
         (by rw [hBlk.wid]; exact hmm)
     rw [hcar]
     show _ ∈ˢ SetTheory.app _ (ptAt ((genCls mC.M ψ R.g R.rd (BlockData.ofRun m.M p₁ isorts).toLfp
-      Dc mc cvc).u (genRecIdx R.rd r.2.1)) (mkTower (q.is bs₀)))
+      Dc mc cvc).u (genRecIdx R.rd r.2.1)) (mkTower (q.is bs)))
     rw [TgtCls.u, hDq, hmq', hψC, ← hkpB, ← hψB]
     exact hmemY
 

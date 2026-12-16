@@ -35,7 +35,7 @@ reading is independent of the depth a term is built at.
 namespace ConLeche.Sem
 
 open SetTheory ConLeche.SetModel
-open ConLeche.SetTheory.Tower (TeleS FitsS)
+open ConLeche.SetTheory.Tower (TeleS FitsS HasTele HasListFun)
 open ConLeche (Expr Name Level LevelParam BVarIdx push)
 
 universe w
@@ -50,11 +50,17 @@ theorem FitsS_of_heq {n m : Nat} (h : n = m) {T : TeleS V n} {T' : TeleS V m} (h
   subst h; cases hT; exact Iff.rfl
 
 theorem piTele_of_heq {n m : Nat} (h : n = m) {T : TeleS V n} {T' : TeleS V m} (hT : HEq T T')
-    (B : List V → V) : piTele T B = piTele T' B := by
+    (B : List V → V) {hTn : HasTele T} {hTm : HasTele T'}
+    {hBn : ConLeche.SetTheory.Tower.HasListFun n B}
+    {hBm : ConLeche.SetTheory.Tower.HasListFun m B} :
+    piTele T B hTn hBn = piTele T' B hTm hBm := by
   subst h; cases hT; rfl
 
 theorem lamTele_of_heq {n m : Nat} (h : n = m) {T : TeleS V n} {T' : TeleS V m} (hT : HEq T T')
-    (B : List V → V) : lamTele T B = lamTele T' B := by
+    (B : List V → V) {hTn : HasTele T} {hTm : HasTele T'}
+    {hBn : ConLeche.SetTheory.Tower.HasListFun n B}
+    {hBm : ConLeche.SetTheory.Tower.HasListFun m B} :
+    lamTele T B hTn hBn = lamTele T' B hTm hBm := by
   subst h; cases hT; rfl
 
 omit [SetTheory V] in
@@ -198,31 +204,89 @@ theorem FitsS_openTele_append (ρ : BVarIdx → V) :
     rw [FitsS_openTele_append ρ bs cs (setF σ i a) (i + 1) hl,
       show i + 1 + bs.length = i + (bs.length + 1) by omega, and_assoc]
 
+@[fo_def] theorem DefListTeleS.openTele_setFs (M : Name → List Nat → V) (φ : LevelParam → Nat)
+    (cs : List Expr) :
+    ∀ {k : Nat} (bs : List Expr) {ρ : (Fin k → V) → BVarIdx → V} {σ : (Fin k → V) → Nat → V}
+      (i j : Nat), DefFrame k ρ → DefFrame k σ →
+      ConLeche.SetTheory.Tower.DefListTeleS k bs.length cs.length fun env as =>
+        openTele M φ (ρ env) (setFs (σ env) i as) j cs
+  | _, [], ρ, σ, _, j, hρ, hσ => DefTeleS.openTele_apply M φ cs j hρ hσ
+  | _, _ :: bs, ρ, σ, i, j, hρ, hσ => by
+    have hρ' : DefFrame (_ + 1) fun v => ρ (ftail v) := ⟨fun l => (hρ.slot l).weaken⟩
+    have hσ' : DefFrame (_ + 1) fun v => setF (σ (ftail v)) i (v 0) :=
+      DefFrame.setF_apply i ⟨fun l => (hσ.slot l).weaken⟩ (DefFun.proj 0)
+    exact DefListTeleS.openTele_setFs M φ cs bs (i + 1) j hρ' hσ'
+
+theorem hasListFun_cast {k n m : Nat} (h : n = m) {Q : (Fin k → V) → List V → V}
+    (hQ : ConLeche.SetTheory.Tower.DefListFun k n Q) :
+    ConLeche.SetTheory.Tower.DefListFun k m Q := by
+  subst h; exact hQ
+
 /-- **The function space of an appended opened telescope** is the nested one. -/
 theorem piTele_openTele_append (ρ : BVarIdx → V) (B : List V → V) :
-    ∀ (bs cs : List Expr) (σ : Nat → V) (i : Nat),
-      piTele (openTele M φ ρ σ i (bs ++ cs)) B =
-        piTele (openTele M φ ρ σ i bs) fun as =>
-          piTele (openTele M φ ρ (setFs σ i as) (i + bs.length) cs) fun ds => B (as ++ ds)
-  | [], cs, σ, i => by simp [openTele]
-  | b :: bs, cs, σ, i => by
-    simp only [List.cons_append, openTele, piTele_cons, List.length_cons]
-    congr 1; funext x
-    rw [piTele_openTele_append ρ (fun as => B (x :: as)) bs cs (setF σ i x) (i + 1)]
+    ∀ (bs cs : List Expr) (σ : Nat → V) (i : Nat)
+      {hB : HasListFun (bs ++ cs).length B}
+      {hBas : ∀ as, HasListFun cs.length fun ds => B (as ++ ds)},
+      piTele (openTele M φ ρ σ i (bs ++ cs)) B
+        (DefTeleS.openTele_apply M φ (bs ++ cs) i (DefFrame.const ρ) (DefFrame.const σ)) hB =
+        piTele (openTele M φ ρ σ i bs)
+          (fun as => piTele (openTele M φ ρ (setFs σ i as) (i + bs.length) cs)
+            (fun ds => B (as ++ ds))
+            (DefTeleS.openTele_apply M φ cs (i + bs.length) (DefFrame.const ρ)
+              (DefFrame.const (setFs σ i as)))
+            (hBas as))
+          (DefTeleS.openTele_apply M φ bs i (DefFrame.const ρ) (DefFrame.const σ))
+          (ConLeche.SetModel.DefListFun.piTele_tail
+            (DefListTeleS.openTele_setFs M φ cs bs i (i + bs.length)
+              (DefFrame.const ρ) (DefFrame.const σ))
+            (hasListFun_cast (by simp [Nat.add_comm]) hB))
+  | [], cs, σ, i, hB, hBas => by
+    simp only [List.nil_append, openTele, List.length_nil, Nat.add_zero, setFs_nil, piTele_nil]
+  | b :: bs, cs, σ, i, hB, hBas => by
+    simp only [List.cons_append, openTele, List.length_cons]
+    rw [piTele_cons, piTele_cons]
+    refine piV_congr fun x _ => ?_
+    have hB' : HasListFun (bs ++ cs).length fun as => B (x :: as) :=
+      ConLeche.SetTheory.Tower.HasListFun.step
+        (hasListFun_cast (by simp) hB) x
+    have ih := piTele_openTele_append ρ (fun as => B (x :: as)) bs cs (setF σ i x) (i + 1)
+      (hB := hB') (hBas := fun as => hBas (x :: as))
+    refine ih.trans (piTele_congr _ fun as _ => ?_)
     simp only [setFs_cons, show i + 1 + bs.length = i + (bs.length + 1) by omega]
+    rfl
 
 /-- **The λ-abstraction over an appended opened telescope** is the nested one. -/
 theorem lamTele_openTele_append (ρ : BVarIdx → V) (B : List V → V) :
-    ∀ (bs cs : List Expr) (σ : Nat → V) (i : Nat),
-      lamTele (openTele M φ ρ σ i (bs ++ cs)) B =
-        lamTele (openTele M φ ρ σ i bs) fun as =>
-          lamTele (openTele M φ ρ (setFs σ i as) (i + bs.length) cs) fun ds => B (as ++ ds)
-  | [], cs, σ, i => by simp [openTele]
-  | b :: bs, cs, σ, i => by
-    simp only [List.cons_append, openTele, lamTele_cons, List.length_cons]
-    congr 1; funext x
-    rw [lamTele_openTele_append ρ (fun as => B (x :: as)) bs cs (setF σ i x) (i + 1)]
+    ∀ (bs cs : List Expr) (σ : Nat → V) (i : Nat)
+      {hB : HasListFun (bs ++ cs).length B}
+      {hBas : ∀ as, HasListFun cs.length fun ds => B (as ++ ds)},
+      lamTele (openTele M φ ρ σ i (bs ++ cs)) B
+        (DefTeleS.openTele_apply M φ (bs ++ cs) i (DefFrame.const ρ) (DefFrame.const σ)) hB =
+        lamTele (openTele M φ ρ σ i bs)
+          (fun as => lamTele (openTele M φ ρ (setFs σ i as) (i + bs.length) cs)
+            (fun ds => B (as ++ ds))
+            (DefTeleS.openTele_apply M φ cs (i + bs.length) (DefFrame.const ρ)
+              (DefFrame.const (setFs σ i as)))
+            (hBas as))
+          (DefTeleS.openTele_apply M φ bs i (DefFrame.const ρ) (DefFrame.const σ))
+          (ConLeche.SetModel.DefListFun.lamTele_tail
+            (DefListTeleS.openTele_setFs M φ cs bs i (i + bs.length)
+              (DefFrame.const ρ) (DefFrame.const σ))
+            (hasListFun_cast (by simp [Nat.add_comm]) hB))
+  | [], cs, σ, i, hB, hBas => by
+    simp only [List.nil_append, openTele, List.length_nil, Nat.add_zero, setFs_nil, lamTele_nil]
+  | b :: bs, cs, σ, i, hB, hBas => by
+    simp only [List.cons_append, openTele, List.length_cons]
+    rw [lamTele_cons, lamTele_cons]
+    refine lamV_congr fun x _ => ?_
+    have hB' : HasListFun (bs ++ cs).length fun as => B (x :: as) :=
+      ConLeche.SetTheory.Tower.HasListFun.step
+        (hasListFun_cast (by simp) hB) x
+    have ih := lamTele_openTele_append ρ (fun as => B (x :: as)) bs cs (setF σ i x) (i + 1)
+      (hB := hB') (hBas := fun as => hBas (x :: as))
+    refine ih.trans (lamTele_congr _ fun as _ => ?_)
     simp only [setFs_cons, show i + 1 + bs.length = i + (bs.length + 1) by omega]
+    rfl
 
 /-! ## 4. Closing scoped pieces -/
 
@@ -518,11 +582,13 @@ theorem eval_motiveTy {g : ClassGen} (hg : ClassGenScoped g) {c d : Nat}
     (σ : Nat → V) (ρ : BVarIdx → V) :
     ∃ ty, ConLeche.instPisWith (g.cls.getD c default).ds (g.formerTys.getD c default) = some ty ∧
       eval M φ σ ρ T =
-        piTele (evalTele M φ σ (g.cls.getD c default).nIdx ρ ty) fun is =>
+        piTele (evalTele M φ σ (g.cls.getD c default).nIdx ρ ty) (fun is =>
           piV (appList (M (g.cls.getD c default).ind
               ((g.cls.getD c default).lvls.map (Level.eval φ)))
             ((g.cls.getD c default).ds.map (eval M φ σ ρ) ++ is))
-            fun _ => univ (Level.eval φ g.elim) := by
+            fun _ => univ (Level.eval φ g.elim))
+          (DefTeleS.evalTele_apply M φ _ ty (DefFrame.const σ) (DefFrame.const ρ))
+          (ConLeche.SetTheory.Tower.DefListFun.of_defList fun _ _ _ _ hL => by fo_def) := by
   unfold ClassGen.motiveTy at h
   cases hm : g.major c d with
   | none => simp [hm] at h
@@ -554,12 +620,25 @@ theorem eval_motiveTy {g : ClassGen} (hg : ClassGenScoped g) {c d : Nat}
     rw [eval_closeTelescope ρ _ σ d _ (closeOk_closeTelescope_of_scoped hbs hbody)]
     have hheq' : HEq (openTele M φ ρ σ d (ifs.map ConLeche.classBinder))
         (evalTele M φ σ (g.cls.getD c default).nIdx ρ ty) := hheq
-    refine (piTele_congr _ fun is his => ?_).trans (piTele_of_heq (by simp [hl]) hheq' _)
+    have hB' : ConLeche.SetTheory.Tower.HasListFun (ifs.map ConLeche.classBinder).length
+        (fun is => piV (appList (M (g.cls.getD c default).ind
+            ((g.cls.getD c default).lvls.map (Level.eval φ)))
+          ((g.cls.getD c default).ds.map (eval M φ σ ρ) ++ is))
+          fun _ => univ (Level.eval φ g.elim)) :=
+      ConLeche.SetTheory.Tower.DefListFun.of_defList fun _ _ _ _ hL => by fo_def
+    have hB'' : ConLeche.SetTheory.Tower.HasListFun (g.cls.getD c default).nIdx
+        (fun is => piV (appList (M (g.cls.getD c default).ind
+            ((g.cls.getD c default).lvls.map (Level.eval φ)))
+          ((g.cls.getD c default).ds.map (eval M φ σ ρ) ++ is))
+          fun _ => univ (Level.eval φ g.elim)) :=
+      ConLeche.SetTheory.Tower.DefListFun.of_defList fun _ _ _ _ hL => by fo_def
+    refine (piTele_congr _ (hB' := hB') fun is his => ?_).trans
+      (piTele_of_heq (by simp [hl]) hheq' _ (hBm := hB''))
     have hil : is.length = (g.cls.getD c default).nIdx := by
       have := his.length_eq; simp at this; omega
-    show piV _ _ = _
-    rw [hmaj is hil]
-    rfl
+    rw [eval_forallE]
+    simp only [eval_sort]
+    exact piV_ext (hmaj is hil) fun _ _ => rfl
 
 
 /-! ## 8. Opened telescopes of independent and of scoped pieces (F6) -/

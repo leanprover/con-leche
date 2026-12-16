@@ -271,9 +271,14 @@ theorem natHeadsS_cons_offNat {M M' : Name → List Nat → V} {c₀ : ConstantI
     · revert h1; cases env.find? ConLeche.natName <;> simp [ConLeche.natIndOk]
     · revert h2; cases env.find? ConLeche.natZeroName <;> simp [ConLeche.natZeroOk]
     · revert h3; cases env.find? ConLeche.natSuccName <;> simp [ConLeche.natSuccOk]
-  rw [← hag _ (hs _ (Or.inl rfl)), ← hag _ (hs _ (Or.inr (Or.inl rfl))),
-    ← hag _ (hs _ (Or.inr (Or.inr rfl)))]
-  exact h hg'
+  obtain ⟨h0, h1, h2⟩ := h hg'
+  have hN := congrFun (hag _ (hs _ (Or.inl rfl))) []
+  have hZ := congrFun (hag _ (hs _ (Or.inr (Or.inl rfl)))) []
+  have hS := congrFun (hag _ (hs _ (Or.inr (Or.inr rfl)))) []
+  refine ⟨?_, ?_, ?_⟩
+  · rwa [← hZ, ← hN]
+  · rw [← hS, piR_ext hN.symm fun _ _ => hN.symm]; exact h1
+  · rwa [← hN]
 
 /-- **The `Eq` law at a cons off `Eq`**. -/
 theorem eqLawS_cons_fresh {M M' : Name → List Nat → V} {c₀ : ConstantInfo}

@@ -8,7 +8,6 @@ import ConLeche.Model.Rules.Kit
 import ConLeche.Model.Rules.OpenKit
 import ConLeche.Verify.Inductives.HoleBack
 import ConLeche.SetModel.IdxTuple
-import ConLeche.Model.Inductives.PosOcc
 import ConLeche.Verify.InferLemmas
 import ConLeche.Model.Inductives.BlockFormers
 
@@ -119,17 +118,26 @@ namespace BlockData
 
 variable {d : BlockData V}
 
+private theorem lamTele_eq_of {n : Nat} {T T' : TeleS V n} {g g' : List V → V}
+    {hT : HasTele T} {hT' : HasTele T'} {hg : HasListFun n g} {hg' : HasListFun n g'}
+    (heqT : T = T') (heqg : ∀ as, FitsS T as → g as = g' as) :
+    lamTele T g hT hg = lamTele T' g' hT' hg' := by
+  subst heqT; exact lamTele_congr T heqg
+
 /-- **A former leaf at fitting parameters is the hole value at the carrier.** -/
 theorem formerLeaf_appParams (hloc : d.LvLocal) {mm : Nat} {ψ : Name → Nat} {ps : List V}
     (hp : FitsS (d.params ψ) ps) :
     appList (d.formerLeaf mm (d.lps.map ψ)) ps = d.toLfp.holeVal ψ ps (d.toLfp.carrier ψ ps) mm := by
   obtain ⟨hw, hpa, -, hid, hu, hf, hr⟩ := hloc.at ψ
-  unfold formerLeaf
-  simp only
-  rw [hpa, appList_lamTele _ hp]
-  show lamTele (d.ids mm _ ps) _ = lamTele (d.ids mm ψ ps) _
-  rw [hid mm, carrier_congr hw hid hu hf hr, hu mm]
-  rfl
+  have heq : d.formerLeaf mm (d.lps.map ψ) = d.formerLeafAt mm ψ := by
+    unfold formerLeaf formerLeafAt
+    refine lamTele_eq_of hpa fun ps _ => lamTele_eq_of (congrFun (hid mm) ps) fun is _ => ?_
+    rw [carrier_congr hw hid hu hf hr, hu mm]
+  rw [heq]
+  unfold formerLeafAt
+  rw [appList_lamTele _ hp]
+  unfold LfpDatum.holeVal
+  exact lamTele_congr _ fun is _ => rfl
 
 /-- The block's own levels, read. -/
 theorem lv_params (ψ : Name → Nat) (lps : List Name) :
@@ -234,21 +242,27 @@ theorem carrier_inj_mem
     fun X _ _ _ _ ht x => LfpDatum.holeOp_fibre (D := d.pre) X ht x
   have hacc : AccW (d.w ψ) d.k (d.toLfp.idx ψ ps) (d.toLfp.Φ ψ ps) :=
     (hfitAcc ψ ps hp).elim fun A hA => ⟨A, hA.1, hA.2.accTuple hfib⟩
-  have heq := lfpTuple_eq (hacc.closed hmaps) hacc.mono hmaps hc
-  show blockInj (d.w ψ) j fs ∈ˢ SetTheory.app (lfpTuple (d.w ψ) d.k (d.toLfp.idx ψ ps)
-    (d.toLfp.Φ ψ ps) c) t
+  have heq := lfpTuple_eq (hΦ := d.toLfp.Φ_def_at ψ ps)
+    (hacc.closed (hΦ := d.toLfp.Φ_def_at ψ ps) hmaps) hacc.mono hmaps hc
+  show blockInj (d.w ψ) j fs ∈ˢ SetTheory.app (lfpTuple (d.w ψ) d.toLfp.N (d.toLfp.idx ψ ps)
+    (d.toLfp.Φ ψ ps) (d.toLfp.Φ_def_at ψ ps) c) t
   rw [← heq]
   exact (hfib _ (lfpTuple_mem _ _ _ _) c hc t ht _).mpr ⟨j, fs, hf, rfl⟩
 
 /-- **A former leaf lies in its type's value**, the function space over a telescope with the
 parameters' fits and the indices into the block's universe. -/
 theorem formerLeaf_mem {mm : Nat} (hmm : mm < d.k) (vals : List Nat) {T : TeleS V d.nP}
-    (hT : TeleEq T (d.params (Level.assign d.lps vals))) :
-    d.formerLeaf mm vals ∈ˢ piTele T fun ps =>
-      piTele (d.ids mm (Level.assign d.lps vals) ps) fun _ =>
-        (univ (d.w (Level.assign d.lps vals)) : V) := by
-  rw [piTele_congr_tele hT fun _ _ => rfl]
-  unfold formerLeaf
+    (hT : TeleEq T (d.params (Level.assign d.lps vals))) (hTT : HasTele T := by fo_def) :
+    d.formerLeaf mm vals ∈ˢ piTele T (fun ps =>
+      piTele (d.ids mm (Level.assign d.lps vals) ps) (fun _ =>
+        (univ (d.w (Level.assign d.lps vals)) : V))
+        (d.ids_def_at mm _ ps) (DefListFun.constV _))
+      hTT (DefListFun.piTele_const (univ (d.w (Level.assign d.lps vals)))
+        (DefListTeleS.blockData_ids d mm (Level.assign d.lps vals))) := by
+  rw [piTele_congr_tele (hT' := d.params_def _)
+    (hB' := DefListFun.piTele_const (univ (d.w (Level.assign d.lps vals)))
+      (DefListTeleS.blockData_ids d mm (Level.assign d.lps vals))) hT fun _ _ => rfl]
+  unfold formerLeaf formerLeafAt
   exact lamTele_mem _
     (fun ps _ => LfpDatum.holeVal_mem (D := d.toLfp) (Nat.le_refl _)
       (lfpTuple_mem _ _ _ _).toU hmm)
@@ -262,6 +276,49 @@ variable {M₀ : Name → List Nat → V} {names lps : List Name} {k nP : Nat} {
   {nIdx : Nat → Nat} {formerTy : Nat → Expr} {u : Nat → (Name → Nat) → Nat}
   {nctors : Nat → Nat} {ctorName : Nat → Nat → Name} {nF : Nat → Nat → Nat}
   {crest : Nat → Nat → Expr} {idxArgs : Nat → Nat → List Expr}
+
+private theorem defList_comp_tuple' {m p n : Nat} {L : (Fin m → V) → List V}
+    {E : (Fin p → V) → Fin m → V}
+    (hL : DefList m n L) (hE : ∀ i : Fin m, DefFun p fun env => E env i) :
+    DefList p n fun env => L (E env) :=
+  ⟨fun env => hL.length (E env), fun i hi => DefFun.comp_tuple (hL.getD i hi) hE⟩
+
+theorem hasListFun_ctorBody (d : BlockData V) (ψ : Name → Nat) (c j : Nat) (ps : List V) :
+    HasListFun (d.nF c j) fun fs =>
+      SetTheory.app (d.toLfp.carrier ψ ps c) (ptAt (d.u c ψ)
+        (mkTower (d.resIdx ψ c j ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps)) fs))) :=
+  DefListFun.of_defList fun _ _ _ _ hFs =>
+    DefFun.app_apply (DefFun.lfpDatum_carrier_const d.toLfp ψ ps c)
+      (ConLeche.SetTheory.Tower.DefFun.ptAt_apply _
+        (ConLeche.SetTheory.Tower.DefFun.mkTower_apply
+          (DefList.lfpDatum_resIdx_constPs d.toLfp ψ c j ps
+            (DefList.lfpDatum_holes_constPs d.toLfp ψ ps fun _ _ =>
+              DefFun.lfpDatum_carrier_const d.toLfp ψ ps _) hFs)))
+
+theorem hasListFun_ctorPi (d : BlockData V) (ψ : Name → Nat) {c j : Nat} (hc : c < d.k) :
+    HasListFun d.nP fun ps =>
+      piTele (d.fields ψ c j ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps)))
+        (fun fs => SetTheory.app (d.toLfp.carrier ψ ps c) (ptAt (d.u c ψ)
+          (mkTower (d.resIdx ψ c j ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps)) fs))))
+        (DefTeleS.lfpDatum_fields_constPs d.toLfp ψ c j ps
+          (DefList.lfpDatum_holes_constPs d.toLfp ψ ps fun _ _ =>
+            DefFun.lfpDatum_carrier_const d.toLfp ψ ps _))
+        (hasListFun_ctorBody d ψ c j ps) :=
+  DefListFun.of_defList fun _ _ _ _ hPs =>
+    DefFun.piTele_apply
+      (DefTeleS.lfpDatum_fields d.toLfp ψ c j hPs
+        (DefList.lfpDatum_holes d.toLfp ψ hPs fun _ hm =>
+          DefFun.lfpDatum_carrier d.toLfp ψ hPs hm))
+      (DefListFun.of_defList fun _ _ _ hE hFs =>
+        DefFun.app_apply
+          (DefFun.comp_tuple (DefFun.lfpDatum_carrier d.toLfp ψ hPs hc) hE)
+          (ConLeche.SetTheory.Tower.DefFun.ptAt_apply _
+            (ConLeche.SetTheory.Tower.DefFun.mkTower_apply
+              (DefList.lfpDatum_resIdx d.toLfp ψ c j
+                (defList_comp_tuple' hPs hE)
+                (DefList.lfpDatum_holes d.toLfp ψ (defList_comp_tuple' hPs hE) fun _ hm =>
+                  DefFun.comp_tuple (DefFun.lfpDatum_carrier d.toLfp ψ hPs hm) hE)
+                hFs))))
 
 /-- **A stored constructor type's value at the real model** (see the module docstring): the
 parameters, then the fields with holes at the carrier, into the carrier's fibre at the result
@@ -286,10 +343,15 @@ theorem ofStored_ctorType_eval {env₀ : Env} {M : Name → List Nat → V} (hM�
     (∀ ps, FitsS (d.params ψ) ps → ∀ fs : List V,
       FitsS (d.fields ψ c j ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps))) fs →
       FitsS (d.ids c ψ ps) (d.resIdx ψ c j ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps)) fs)) →
-    evalS M ψ cty = piTele (d.params ψ) fun ps =>
-      piTele (d.fields ψ c j ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps))) fun fs =>
+    evalS M ψ cty = piTele (d.params ψ) (fun ps =>
+      piTele (d.fields ψ c j ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps))) (fun fs =>
         SetTheory.app (d.toLfp.carrier ψ ps c) (ptAt (d.u c ψ)
-          (mkTower (d.resIdx ψ c j ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps)) fs))) := by
+          (mkTower (d.resIdx ψ c j ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps)) fs))))
+        (DefTeleS.lfpDatum_fields_constPs d.toLfp ψ c j ps
+          (DefList.lfpDatum_holes_constPs d.toLfp ψ ps fun _ _ =>
+            DefFun.lfpDatum_carrier_const d.toLfp ψ ps _))
+        (hasListFun_ctorBody d ψ c j ps))
+      (d.params_def ψ) (hasListFun_ctorPi d ψ hc) := by
   intro d hpe hres
   show eval M ψ σ₀ ρ₀ cty = _
   rw [eval_piTele nP ρ₀ hs]
@@ -322,10 +384,15 @@ theorem ofStored_ctorLeaf_mem {d : BlockData V} {c j : Nat} (hc : c < d.k) (hj :
         TeleIn (d.w ψ) (d.fields ψ c j ps (d.toLfp.holes ψ ps X)))
     (vals : List Nat) :
     let ψ := Level.assign d.lps vals
-    d.ctorLeaf c j vals ∈ˢ piTele (d.params ψ) fun ps =>
-      piTele (d.fields ψ c j ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps))) fun fs =>
+    d.ctorLeaf c j vals ∈ˢ piTele (d.params ψ) (fun ps =>
+      piTele (d.fields ψ c j ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps))) (fun fs =>
         SetTheory.app (d.toLfp.carrier ψ ps c) (ptAt (d.u c ψ)
-          (mkTower (d.resIdx ψ c j ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps)) fs))) := by
+          (mkTower (d.resIdx ψ c j ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps)) fs))))
+        (DefTeleS.lfpDatum_fields_constPs d.toLfp ψ c j ps
+          (DefList.lfpDatum_holes_constPs d.toLfp ψ ps fun _ _ =>
+            DefFun.lfpDatum_carrier_const d.toLfp ψ ps _))
+        (hasListFun_ctorBody d ψ c j ps))
+      (d.params_def ψ) (hasListFun_ctorPi d ψ hc) := by
   intro ψ
   have hcN : c < d.toLfp.N := hc
   have hIsTy : ∀ ps fs, FitsS (d.params ψ) ps →
@@ -334,7 +401,7 @@ theorem ofStored_ctorLeaf_mem {d : BlockData V} {c j : Nat} (hc : c < d.k) (hj :
         (mkTower (d.resIdx ψ c j ps (d.toLfp.holes ψ ps (d.toLfp.carrier ψ ps)) fs)))) :=
     fun ps fs hp hf => IsTy_of_mem_strictU (famSpace_app (lfpTuple_mem _ _ _ _ c hcN)
       (ptAt_mkTower_mem (hresIdxFit ψ ps hp c hc j hj fs hf)))
-  unfold BlockData.ctorLeaf
+  unfold BlockData.ctorLeaf BlockData.ctorLeafAt
   refine lamTele_mem _ (fun ps hp => lamTele_mem _ (fun fs hf => ?_) (hIsTy ps · hp))
     fun ps hp => IsTy_piTele _ fun fs hf => hIsTy ps fs hp hf
   have hr := hresIdxFit ψ ps hp c hc j hj fs hf

@@ -263,7 +263,8 @@ theorem byteVal_app {M : Name → List Nat → V} {φ : Name → Nat} {A B : V} 
 /-- An application to a constant type argument (the `UInt8` instances of `List.nil`,
 `List.cons`, `Array.mk`). -/
 theorem byteVal_appConst {M : Name → List Nat → V} {φ : Name → Nat} {A : V} {F : V → V}
-    {f : Expr} {n : Name} (hA : IsTy A) (hf : ByteVal M φ (piV A F) f)
+    {hS : HasSigmaPairs A F} {f : Expr} {n : Name} (hA : IsTy A)
+    (hf : ByteVal M φ (piV A F hS) f)
     (hn : M n [] ∈ˢ A) : ByteVal M φ (F (M n [])) (.app f (.const n [])) := by
   intro x l i hx hl hi
   obtain ⟨hfok, hfm⟩ := hf x l i hx hl hi

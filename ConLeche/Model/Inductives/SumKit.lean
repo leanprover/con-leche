@@ -42,7 +42,7 @@ theorem formerLeaf_fit {mm : Nat} {vals : List Nat} {ts : List V} {x : V}
     (hlen : ts.length = d.nP) (hne : appList (d.formerLeaf mm vals) ts ≠ pt)
     (hx : x ∈ˢ appList (d.formerLeaf mm vals) ts) :
     FitsS (d.params (Level.assign d.lps vals)) ts := by
-  unfold formerLeaf at hne hx
+  unfold formerLeaf formerLeafAt at hne hx
   rcases appList_lamTele_full (d.params _) _ (vs := ts) hlen with ⟨hf, -⟩ | ⟨-, he | he⟩
   · exact hf
   · rw [he] at hx; exact absurd hx (not_mem_empty _)
@@ -59,8 +59,7 @@ theorem formerLeaf_mem_iff {M : Name → List Nat → V} (hcl : LfpClause M d.to
           (d.toLfp.carrier (Level.assign d.lps vals) ps)
           (ptAt (d.u mm (Level.assign d.lps vals)) (mkTower is)) mm j fs ∧
         x = blockInj (d.w (Level.assign d.lps vals)) j fs := by
-  unfold formerLeaf
-  simp only
+  unfold formerLeaf formerLeafAt
   generalize Level.assign d.lps vals = ψ at hp hi ⊢
   have hc : mm < d.toLfp.N := hmm
   have ht : ptAt (d.u mm ψ) (mkTower is) ∈ˢ d.toLfp.idx ψ ps mm := ptAt_mkTower_mem hi
@@ -76,13 +75,14 @@ theorem ctorLeaf_app' {c j : Nat} {vals : List Nat} {ps fs : List V}
       (d.toLfp.holes (Level.assign d.lps vals) ps (d.toLfp.carrier (Level.assign d.lps vals) ps)))
       fs) :
     appList (d.ctorLeaf c j vals) (ps ++ fs) = blockInj (d.w (Level.assign d.lps vals)) j fs := by
-  unfold ctorLeaf
-  rw [appList_append, appList_lamTele _ hp, appList_lamTele _ hf]
+  unfold ctorLeaf ctorLeafAt
+  rw [appList_append, appList_lamTele _ hp]
+  exact appList_lamTele _ hf
 
 /-- **At `Prop` a constructor's leaf is the point.** -/
 theorem ctorLeaf_zero {c j : Nat} {vals : List Nat} (hw : d.w (Level.assign d.lps vals) = 0) :
     d.ctorLeaf c j vals = (pt : V) := by
-  unfold ctorLeaf
+  unfold ctorLeaf ctorLeafAt
   exact lamTele_eq_pt_of _ fun _ _ => lamTele_eq_pt_of _ fun fs _ => by
     rw [hw]; exact blockInj_zero j fs
 

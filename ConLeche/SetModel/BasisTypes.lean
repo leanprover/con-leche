@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.SetModel.Value
+import ConLeche.SetModel.DefTactic
 
 @[expose] public section
 
@@ -57,7 +58,7 @@ theorem natRecV_mem_ty (u : Nat) : natRecV V u ∈ˢ natRecTyV V u := natRecV_me
 theorem natStepSpace_eq_app (M : V) :
     (piV (omega : V) fun n => piV (app M n) fun _ => app M (app (natSuccV V) n))
       = natStepSpace V M :=
-  piV_congr fun n hn => by rw [natSuccV_app V hn]
+  piV_congr fun n hn => piV_congr fun _ _ => by rw [natSuccV_app V hn]
 
 /-! ## `Empty` and `False` -/
 

@@ -128,8 +128,19 @@ telescope along its telescope, and the clause's field domain is `∀ a⃗, hole 
       FitsS (DB.ids ((genCls mC.M ψ g rd DB Dc mc cvc).m q.t) ψ (xs.take g.nP)) (q.is bs)) ∧
     teleNth (DB.fields ψ ((genCls mC.M ψ g rd DB Dc mc cvc).m c) j (xs.take g.nP)
       (DB.holes ψ (xs.take g.nP) Y)) r.1 (fs.take r.1) =
-      piTele q.tele fun bs => appList ((DB.holes ψ (xs.take g.nP) Y).getD
-        ((genCls mC.M ψ g rd DB Dc mc cvc).m q.t) empty) (q.is bs)
+      piTele q.tele (fun bs => appList ((DB.holes ψ (xs.take g.nP) Y).getD
+        ((genCls mC.M ψ g rd DB Dc mc cvc).m q.t) empty) (q.is bs))
+        q.tele_def (ConLeche.SetTheory.Tower.DefListFun.of_defList fun _ _ _ _ hL => by fo_def)
+
+private theorem piTele_heq {V : Type w} [SetTheory V] {n m : Nat} (hn : n = m)
+    {T : TeleS V n} {T' : TeleS V m} {B B' : List V → V}
+    {hT : ConLeche.SetTheory.Tower.HasTele T} {hT' : ConLeche.SetTheory.Tower.HasTele T'}
+    {hB : ConLeche.SetTheory.Tower.HasListFun n B} {hB' : ConLeche.SetTheory.Tower.HasListFun m B'}
+    (hTeq : HEq T T') (hBeq : ∀ bs, FitsS T' bs → B bs = B' bs) :
+    piTele T B hT hB = piTele T' B' hT' hB' := by
+  subst hn
+  obtain rfl := eq_of_heq hTeq
+  exact piTele_congr T fun bs hbs => hBeq bs hbs
 
 /-- **The walked-field row at the own-group calls** (`GenWalkDomMem`) at the situation of
 `GenOpen`, from the model-free field reading `GenWalkSyn` (see the module docstring). -/
@@ -268,9 +279,31 @@ theorem genWalkDomMemS_of {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool
       (by simp only [genCi] at hmt; rw [hmt]; rfl)).2.2.1]
     simp only [genCi] at hmt; rw [hmt]; rfl
   dsimp only
-  rw [hop', hmq]
-  simp only [Option.getD_some]
-  exact ⟨fun bs hbs => hfit bs hbs, hdom⟩
+  refine ⟨fun bs hbs => ?_, ?_⟩
+  · rw [hop'] at hbs
+    rw [hop', hmq]
+    exact hfit bs hbs
+  · refine hdom.trans ?_
+    have hbi1 : ((R.g.ihParts r.2.1 r.2.2 (((targetPiDomsWith ((Option.map (fun x => x.fst)
+          (openPisAtFvars (genCtorAt R.g R.rd c j).nF (genCtorAt R.g R.rd c j).tyD
+            R.g.pre.length)).getD []) (genCtorAt R.g R.rd c j).tyN).getD []).getD r.1 default)
+        (R.g.pre.length + (genCtorAt R.g R.rd c j).nF)).getD ([], [])).1 = xsO := by
+      rw [hop']; rfl
+    have hbi2 : ((R.g.ihParts r.2.1 r.2.2 (((targetPiDomsWith ((Option.map (fun x => x.fst)
+          (openPisAtFvars (genCtorAt R.g R.rd c j).nF (genCtorAt R.g R.rd c j).tyD
+            R.g.pre.length)).getD []) (genCtorAt R.g R.rd c j).tyN).getD []).getD r.1 default)
+        (R.g.pre.length + (genCtorAt R.g R.rd c j).nF)).getD ([], [])).2 =
+        leaf'.getAppArgs.drop (R.g.cls.getD r.2.1 default).nPc := by
+      rw [hop']; rfl
+    have hn : (xsO.map Expr.fvarTypeD).length =
+        (((R.g.ihParts r.2.1 r.2.2 (((targetPiDomsWith ((Option.map (fun x => x.fst)
+          (openPisAtFvars (genCtorAt R.g R.rd c j).nF (genCtorAt R.g R.rd c j).tyD
+            R.g.pre.length)).getD []) (genCtorAt R.g R.rd c j).tyN).getD []).getD r.1 default)
+        (R.g.pre.length + (genCtorAt R.g R.rd c j).nF)).getD ([], [])).1.map R.g.binder).length := by
+      rw [hbi1]; rfl
+    refine piTele_heq (V := V) hn ?_ fun bs _ => ?_
+    · rw [hbi1]; rfl
+    · rw [hbi2, hmq]
 
 /-- **The walk premise of the class induction at a plain block** (`GenWalkDomBlk`) at the
 situation of `GenOpen`: `genWalkDomMemS_of` at every class and call, all of them members. -/
@@ -322,6 +355,8 @@ theorem genRun_ind_plain {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool}
     {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
     (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd (BlockData.ofRun m.M p₁ isorts).toLfp Dc mc
       cvc).Ok mC.M out.length)
+    {hCdef : ∀ ψ, (genCls mC.M ψ R.g R.rd (BlockData.ofRun m.M p₁ isorts).toLfp Dc mc
+      cvc).Def R.g.pre.length out.length}
     (hg : ConLeche.ClassGenScoped R.g)
     (L : GenBlockLink mC R.g R.rd out.length (BlockData.ofRun m.M p₁ isorts).toLfp)
     (O : GenOutLink mC R.g R.rd out.length (BlockData.ofRun m.M p₁ isorts).toLfp Dc mc cvc)
@@ -331,7 +366,7 @@ theorem genRun_ind_plain {env env₁ : Env} {p p₁ : BlockShape} {isRec : Bool}
     (hall : ∀ c, c < out.length → (R.g.cls.getD (genClsOf R.rd c) default).member.isSome = true)
     (hsyn : GenWalkSyn R env₁ p₁ kinds) :
     GenClassInd mC.M R.g R.rd out.length (genRunTys out) (BlockData.ofRun m.M p₁ isorts).toLfp
-      Dc mc cvc hC := by
+      Dc mc cvc hC hCdef := by
   have hnd' := genCtorNamesS_of R hmaj
   have hW := genWalkDomBlkS_of (isorts := isorts) m hoff hcov hInd hAt hlps hClps hresM hnd
     hCtors hPos mC hagC R hsyn Dc mc cvc
@@ -804,6 +839,8 @@ theorem genRun_ind_plain_run {V : Type w} [SetTheory V] {env env₁ : Env} {p p�
     {Dc : Nat → LfpDatum V} {mc : Nat → Nat} {cvc : Nat → ConstantVal}
     (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd (BlockData.ofRun m.M p₁ isorts).toLfp Dc mc
       cvc).Ok mC.M out.length)
+    {hCdef : ∀ ψ, (genCls mC.M ψ R.g R.rd (BlockData.ofRun m.M p₁ isorts).toLfp Dc mc
+      cvc).Def R.g.pre.length out.length}
     (hg : ConLeche.ClassGenScoped R.g)
     (L : GenBlockLink mC R.g R.rd out.length (BlockData.ofRun m.M p₁ isorts).toLfp)
     (O : GenOutLink mC R.g R.rd out.length (BlockData.ofRun m.M p₁ isorts).toLfp Dc mc cvc)
@@ -812,7 +849,7 @@ theorem genRun_ind_plain_run {V : Type w} [SetTheory V] {env env₁ : Env} {p p�
     (hmaj : GenMajNames R.g)
     (hall : ∀ c, c < out.length → (R.g.cls.getD (genClsOf R.rd c) default).member.isSome = true) :
     GenClassInd mC.M R.g R.rd out.length (genRunTys out) (BlockData.ofRun m.M p₁ isorts).toLfp
-      Dc mc cvc hC :=
+      Dc mc cvc hC hCdef :=
   genRun_ind_plain m hoff hcov hInd hAt hlps hClps hresM hnd hCtors hPos mC hagC R hC hg L O hM
     hmaj hall (genWalkSynS_run m hoff hcov hN hInd hAt hlps hClps hresM hnd hCtors hPos mC R)
 

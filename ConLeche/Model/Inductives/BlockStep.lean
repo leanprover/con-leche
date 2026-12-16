@@ -57,8 +57,9 @@ structure GenBlockOpen {envI envC : Env} {pp : BlockShape} {nb : Bool} {pos : Co
     (R : GenRecRun .verified (mkFEnv envI) envI (mkFEnv envC) pp nb pos block out)
     (mC : EnvModel V envC) (DB : LfpDatum V) (Dc : Nat → LfpDatum V) (mc : Nat → Nat)
     (cvc : Nat → ConstantVal)
-    (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length) : Prop where
-  rows : GenOpenRows R mC DB Dc mc cvc hC
+    (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
+    (hCdef : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Def R.g.pre.length out.length) : Prop where
+  rows : GenOpenRows R mC DB Dc mc cvc hC hCdef
   wOut : ∀ (ψ : Name → Nat) (xs : List V) (c : Nat), c < out.length →
     (genCi R.g R.rd c).member = none → ∀ i : V, i ∈ˢ (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Is xs c →
     (Dc c).w ((genCls mC.M ψ R.g R.rd DB Dc mc cvc).ψ c) = Level.eval ψ pp.resSort
@@ -103,8 +104,10 @@ stage has class data and rows. -/
       (mkFEnv (ConLeche.consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁ nb pos block out,
     ∃ (Dc : Nat → LfpDatum V) (mc : Nat → Nat) (cvc : Nat → ConstantVal)
       (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd (BlockData.ofRun m.M p₁ isorts).toLfp Dc mc
-        cvc).Ok mC.M out.length),
-      GenBlockOpen R mC (BlockData.ofRun m.M p₁ isorts).toLfp Dc mc cvc hC
+        cvc).Ok mC.M out.length)
+      (hCdef : ∀ ψ, (genCls mC.M ψ R.g R.rd (BlockData.ofRun m.M p₁ isorts).toLfp Dc mc
+        cvc).Def R.g.pre.length out.length),
+      GenBlockOpen R mC (BlockData.ofRun m.M p₁ isorts).toLfp Dc mc cvc hC hCdef
 
 /-! ## The recursors' conses, as lookups -/
 
@@ -426,7 +429,7 @@ theorem blockInstall (hgen : GenOpen V) :
   have hSF := m₁.storedFacts (natFacts_formers hN hInd hAt hresM)
   obtain ⟨R⟩ := blockGenRecRun hSF hCtors hctx hcls hst hRec
   have hg := blockGenScoped m₁.wf mC.wf hInd hAt hlps hCtors hPos R
-  obtain ⟨Dc, mc, cvc, hC, H⟩ := hgen m hoff hcov hN hInd hAt hlps hClps hresM hresC hnd hndC
+  obtain ⟨Dc, mc, cvc, hC, hCdef, H⟩ := hgen m hoff hcov hN hInd hAt hlps hClps hresM hresC hnd hndC
     hCtors hPos hsorts mC hagC hformC hctorC hLC hoffC hcovC R
   -- the stored recursors
   have hRec' : ConLeche.genRecCheck (pureOps .verified)
@@ -448,7 +451,7 @@ theorem blockInstall (hgen : GenOpen V) :
     obtain ⟨RR⟩ := ConLeche.genRecCheck_run hRec'
     rw [ConLeche.Cached.genRecCheck_out_names hRec']
     exact ConLeche.Cached.targetRecPins_nodup RR.pins
-  obtain ⟨mG, hagG, hfindG, hLG⟩ := genRecStage_run R mC hC
+  obtain ⟨mG, hagG, hfindG, hLG⟩ := genRecStage_run R mC hC hCdef
     { toGenOpenRows := H.rows, hoff := hoffC, hg := hg,
       laws := fun _ hrec => genLaws_of hInd hndC R mC hndO
         (fun g hg' => ⟨ConLeche.Cached.genRecCheck_out_unreserved hRec' g hg', hresB g hg'⟩)

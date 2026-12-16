@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.IsModel
+import ConLeche.SetModel.DefTactic
 
 @[expose] public section
 
@@ -45,7 +46,8 @@ theorem IsModel.false_empty (h : IsModel V model R) (hF : DeclaresFalse R) :
     model falseName [] = empty := by
   obtain ⟨p, hr⟩ := hF
   have hm := h.mem_of_hasRecord hr [0] rfl
-  simp only [falseRecType, Expr.eval, List.map_nil] at hm
+  simp only [falseRecType, eval_forallE, eval_const, eval_sort, eval_app, eval_bvar,
+    List.map_nil] at hm
   apply eq_empty
   intro x hx
   have hmot : lamV (model falseName []) (fun _ => (empty : V)) ∈ˢ
@@ -63,34 +65,30 @@ theorem IsModel.eq_eqv (h : IsModel V model R) (hE : DeclaresEq R) {k : Nat} {A 
     (hA : A ∈ˢ (univ k : V)) (ha : a ∈ˢ A) (hb : b ∈ˢ A) :
     app (app (app (model eqName [k]) A) a) b = eqv a b := by
   obtain ⟨⟨pE, hrE⟩, ⟨pR, hrR⟩, ⟨p₁, p, hne, hrC⟩⟩ := hE
-  obtain ⟨E, hE'⟩ : ∃ E, model eqName [k] = E := ⟨_, rfl⟩
-  rw [hE']
   -- `Eq`'s own clause: `@Eq A a b` is a truth value
   have hEm := h.mem_of_hasRecord hrE [k] rfl
-  simp only [eqType, Expr.eval, push, Level.eval, Level.assign, ite_true] at hEm
-  rw [hE'] at hEm
+  simp only [eqType, eval_forallE, eval_sort, eval_bvar, push, Level.eval, Level.assign,
+    ite_true] at hEm
   have hT1 := app_mem_piV hEm hA
   have hT2 := app_mem_piV hT1 ha
-  have hT : app (app (app E A) a) b ∈ˢ (univ 0 : V) := app_mem_piV hT2 hb
+  have hT : app (app (app (model eqName [k]) A) a) b ∈ˢ (univ 0 : V) := app_mem_piV hT2 hb
   -- `Eq.refl a` inhabits `@Eq A a a`
   have hRm := h.mem_of_hasRecord hrR [k] rfl
-  simp only [eqReflType, eqApp, Expr.eval, push, List.map_cons, List.map_nil, Level.eval,
-    Level.assign, ite_true] at hRm
-  rw [hE'] at hRm
+  simp only [eqReflType, eqApp, eval_forallE, eval_sort, eval_app, eval_const, eval_bvar, push,
+    List.map_cons, List.map_nil, Level.eval, Level.assign, ite_true] at hRm
   have hrefl : ∀ a', a' ∈ˢ A →
-      app (app (model eqReflName [k]) A) a' ∈ˢ app (app (app E A) a') a' :=
+      app (app (model eqReflName [k]) A) a' ∈ˢ app (app (app (model eqName [k]) A) a') a' :=
     fun a' ha' => by
       have hR1 := app_mem_piV hRm hA
-      exact app_mem_piV (B := fun x => app (app (app E A) x) x) hR1 ha'
+      exact app_mem_piV (B := fun x => app (app (app (model eqName [k]) A) x) x) hR1 ha'
   -- `Eq.rec` at the motive `fun b _ => truthVal (a = b)`
   have hCm := h.mem_of_hasRecord hrC [0, k] rfl
   have hp : Level.assign [p₁, p] [0, k] p = k := by simp [Level.assign, hne]
   have hp₁ : Level.assign [p₁, p] [0, k] p₁ = 0 := by simp [Level.assign]
-  simp only [eqRecType, eqApp, Expr.eval, push, List.map_cons, List.map_nil, Level.eval,
-    hp, hp₁] at hCm
-  rw [hE'] at hCm
-  let mot : V := lamV A fun b' => lamV (app (app (app E A) a) b') fun _ => eqv a b'
-  have hmot : mot ∈ˢ piV A (fun b' => piV (app (app (app E A) a) b') fun _ => univ 0) := by
+  simp only [eqRecType, eqApp, eval_forallE, eval_sort, eval_app, eval_const, eval_bvar, push,
+    List.map_cons, List.map_nil, Level.eval, hp, hp₁] at hCm
+  let mot : V := lamV A fun b' => lamV (app (app (app (model eqName [k]) A) a) b') fun _ => eqv a b'
+  have hmot : mot ∈ˢ piV A (fun b' => piV (app (app (app (model eqName [k]) A) a) b') fun _ => univ 0) := by
     refine lamV_mem (fun b' hb' => ?_) (fun b' hb' => IsTy_piV)
     exact lamV_mem (fun _ _ => eqv_mem_univ a b') (fun _ _ => IsTy_of_mem_univ (univ_mem_univ 0))
   have hmin : (pt : V) ∈ˢ app (app mot a) (app (app (model eqReflName [k]) A) a) := by
@@ -101,7 +99,7 @@ theorem IsModel.eq_eqv (h : IsModel V model R) (hE : DeclaresEq R) {k : Nat} {A 
   have hC2 := app_mem_piV hC1 ha
   have hC3 := app_mem_piV hC2 hmot
   have hall := app_mem_piV hC3 hmin
-  have heq : ∀ t, t ∈ˢ app (app (app E A) a) b → a = b := by
+  have heq : ∀ t, t ∈ˢ app (app (app (model eqName [k]) A) a) b → a = b := by
     intro t ht
     have h5 := app_mem_piV hall hb
     have h6 := app_mem_piV h5 ht

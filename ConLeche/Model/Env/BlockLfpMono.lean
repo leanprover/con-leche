@@ -45,7 +45,8 @@ theorem carrier_le_on_group' (h : LfpClause M D) {ψ : Name → Nat} {ps ps' : L
     by_cases hGm : G m
     · simp only [B, ite_eq_left hGm, hidx m hm hGm]; exact lfpTuple_mem _ _ _ _ m hm
     · simp only [B, ite_eq_right hGm]; exact lfpTuple_mem _ _ _ _ m hm
-  have hle := lfpTuple_le_on hcl hmono (h.maps ψ ps hs) G hB fun g hg hG t ht x hx => ?_
+  have hle := lfpTuple_le_on (hΦ := D.Φ_def_at ψ ps) hcl hmono (h.maps ψ ps hs) G hB
+    fun g hg hG t ht x hx => ?_
   · intro g hg hG
     have := hle g hg hG
     simp only [B, ite_eq_left hG] at this

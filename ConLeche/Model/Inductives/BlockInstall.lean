@@ -286,7 +286,6 @@ theorem blockCapsAt_ctors (p : BlockShape) (mi : Nat) (isRec : Bool) :
 
 /-! ## A block's constructor ownership -/
 
-omit [SetTheory V] in
 /-- **A recorded block owns its constructors** (`LfpOwn`; the old `blockLfpOwn`): every
 member's recorded constructor names (`IndCaps.ctors`) look up its constructors, stored at its
 parameter count and concluding in the member at the parameters and indices. -/

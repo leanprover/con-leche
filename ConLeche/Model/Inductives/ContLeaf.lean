@@ -82,7 +82,12 @@ theorem contLeaf {env : Env} (m : EnvModel V env) {D : LfpDatum V} (hD : D ∈ m
     show eval m.M ψ σ₀ ρ₀ cv.type = evalS m.M ψ cv.type from rfl, hval ψ, eval_const] at hmem
   rw [show (piTele (D.pars mm ψ) fun ps => piTele (D.ids mm ψ ps) fun _ => (univ (D.w ψ) : V)) =
       piTele ((D.pars mm ψ).append (D.ids mm ψ)) (fun _ => (univ (D.w ψ) : V)) from
-    (piTele_append (D.pars mm ψ) (D.ids mm ψ) fun _ => (univ (D.w ψ) : V)).symm] at hmem
+    (piTele_append (D.pars mm ψ) (D.ids mm ψ) (fun _ => (univ (D.w ψ) : V))
+      (hTF := ConLeche.SetTheory.Tower.DefTeleS.append (D.pars_def mm ψ)
+        (ConLeche.SetTheory.Tower.DefListTeleS.lfpDatum_ids D mm ψ))
+      (hB := ConLeche.SetTheory.Tower.DefListFun.constV _)
+      (hFas := D.ids_def_at mm ψ)
+      (hBas := fun _ => ConLeche.SetTheory.Tower.DefListFun.constV _)).symm] at hmem
   -- the spine applies, the value is a type
   obtain ⟨hwd, hty⟩ := hwd
   rw [WD_mkAppN_iff] at hwd
@@ -119,7 +124,7 @@ theorem holdsS_grow (hkN : D.k ≤ D.N) {ψ : Name → Nat} {ps : List V} {X X' 
     HoldsS (D.holes ψ ps X') o := by
   by_cases hfit : FitsS (D.ids o.1 ψ ps) o.2.1
   · have hin := inTup_occOf hkN hQ hfit hH
-    exact holds_of_inTup hQ hfit ⟨hin.1, hin.2.1, hle _ hin.1 _ hin.2.1 _ hin.2.2⟩
+    exact holds_of_inTup hQ hfit (occSpace_mono hle _ hin)
   · exact holds_of_nofit hX hX' hkN hQ hfit hH
 
 /-- **The same at a constructor's frame**: a member hole level of the frame of a smaller tuple's

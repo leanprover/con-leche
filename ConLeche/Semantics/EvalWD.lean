@@ -48,7 +48,8 @@ variable {V : Type w} [SetTheory V]
 
 /-- A Σ-member at some pair of levels, its base a type at the first. -/
 def SigmaOk (X : V) : Prop :=
-  ∃ u v A Bf, X ∈ˢ sigmaSet (Nat.max u v) A Bf ∧ A ∈ˢ univ u ∧ ∀ x, x ∈ˢ A → Bf x ∈ˢ univ v
+  ∃ u v A Bf, ∃ hS : HasSigmaPairs A Bf,
+    X ∈ˢ sigmaSet (Nat.max u v) A Bf hS ∧ A ∈ˢ univ u ∧ ∀ x, x ∈ˢ A → Bf x ∈ˢ univ v
 
 /-- The pair chain read by `field i` is a Σ-member at every step. -/
 def FieldOk : Nat → V → Prop

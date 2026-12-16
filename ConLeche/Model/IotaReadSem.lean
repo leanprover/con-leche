@@ -121,8 +121,8 @@ theorem truthTrue_mem_univ (k : Nat) : (truthVal True : V) ∈ˢ univ k :=
   truthVal_mem_univ_all True k
 
 /-- A graph over a domain applies only to its domain's members, where it is no point. -/
-theorem mem_of_appliesTo_lamV {A a : V} {F : V → V} (hne : lamV A F ≠ pt)
-    (h : AppliesTo (lamV A F) a) : a ∈ˢ A := by
+theorem mem_of_appliesTo_lamV {A a : V} {F : V → V} {hG : HasGraph A F} (hne : lamV A F hG ≠ pt)
+    (h : AppliesTo (lamV A F hG) a) : a ∈ˢ A := by
   rw [lamV_eq_graph hne] at h
   exact (appliesTo_graph.mp h).2
 
@@ -163,7 +163,8 @@ theorem ann2_app {n : Name} (hid : annIdent env.find? n 2 = true) {k : Nat} {A B
   have hA := mem_of_appliesTo_lamV hne h1
   rw [app_lamV hA] at h2 ⊢
   obtain ⟨y, hy⟩ := hinner A hA ⟨x, hx⟩
-  have hne' := lamV_ne_pt_of (F := fun _ => A) hy (ne_pt_of_mem_univ hA)
+  have hne' := lamV_ne_pt_of (F := fun _ => A) (hG := hasGraph_of_defFun1 (DefFun.const A)) hy
+    (ne_pt_of_mem_univ hA)
   exact app_lamV (mem_of_appliesTo_lamV hne' h2)
 
 /-- **An annotation of arity one applies as the identity.** -/

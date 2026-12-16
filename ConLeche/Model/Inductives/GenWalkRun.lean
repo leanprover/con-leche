@@ -62,6 +62,36 @@ theorem walkRecShape_close {ctx : NestCtx} {hi : Nat} :
 
 /-! ## 2. Its value -/
 
+private theorem defFrame_setFs_apply {k : Nat} :
+    ∀ (n : Nat) {σ : (Fin k → V) → Nat → V} (i : Nat) {As : (Fin k → V) → List V},
+      DefFrame k σ → DefList k n As → DefFrame k fun env => setFs (σ env) i (As env)
+  | 0, _, _, As, hσ, hAs => ⟨fun l => (hσ.slot l).congr fun env => by
+    rw [List.eq_nil_of_length_eq_zero (hAs.length env), setFs_nil]⟩
+  | n + 1, σ, i, As, hσ, hAs => by
+    let As' : (Fin k → V) → List V := fun env => (As env).tail
+    have hAs' : DefList k n As' :=
+      ⟨fun env => by have := hAs.length env; cases h : As env <;> simp_all [As'],
+       fun l hl => (hAs.getD (l + 1) (Nat.succ_lt_succ hl)).congr fun env => by
+         have := hAs.length env; cases h : As env with
+         | nil => simp [h] at this | cons _ _ => simp [As', h]⟩
+    have h0 := hAs.getD 0 (Nat.zero_lt_succ n)
+    have hstep := defFrame_setFs_apply n (i + 1) (DefFrame.setF_apply i hσ h0) hAs'
+    exact ⟨fun l => (hstep.slot l).congr fun env => by
+      have := hAs.length env
+      cases h : As env with
+      | nil => simp [h] at this
+      | cons a as => simp [As', h, setFs_cons]⟩
+
+theorem hasListFun_walkRec {M : Name → List Nat → V} {φ : Name → Nat} (σ : Nat → V)
+    (bs : List Expr) (dep h : Nat) (w : Expr) :
+    ConLeche.SetTheory.Tower.HasListFun bs.length fun as =>
+      appList (σ h) (w.getAppArgs.map (eval M φ (setFs σ dep as) ρ₀)) :=
+  ConLeche.SetTheory.Tower.DefListFun.of_defList fun _ _ _ _ hAs =>
+    DefFun.appList_apply (DefFun.const _)
+      (DefList.map w.getAppArgs fun x _ =>
+        DefFun.eval_frame M φ x (defFrame_setFs_apply bs.length dep (DefFrame.const σ) hAs)
+          DefFrame.ρ₀_const)
+
 /-- **The value of a recursive field's walked normal form**: where the closing is scoped
 (`CloseOk`) and the hole lies below the telescope's levels, it is `piTele` of its opened domains
 of the hole's value applied to the indices' values. -/
@@ -70,10 +100,12 @@ theorem eval_walkRec {M : Name → List Nat → V} {φ : Name → Nat} (σ : Nat
     (hok : CloseOk ConLeche.closeTelescope dep bs w) (hfn : w.getAppFn = .fvar h ty)
     (hh : h < dep) :
     eval M φ σ ρ₀ (ConLeche.closeTelescope bs dep w) =
-      piTele (openTele M φ ρ₀ σ dep bs) fun as =>
-        appList (σ h) (w.getAppArgs.map (eval M φ (setFs σ dep as) ρ₀)) := by
+      piTele (openTele M φ ρ₀ σ dep bs)
+        (fun as => appList (σ h) (w.getAppArgs.map (eval M φ (setFs σ dep as) ρ₀)))
+        (DefTeleS.openTele_apply M φ bs dep DefFrame.ρ₀_const (DefFrame.const σ))
+        (hasListFun_walkRec σ bs dep h w) := by
   rw [eval_closeTelescope ρ₀ bs σ dep w hok]
-  refine congrArg (piTele _) (funext fun as => ?_)
+  refine piTele_congr _ fun as _ => ?_
   have hw := Expr.mkAppN_getApp w
   rw [hfn] at hw
   conv => lhs; rw [← hw]

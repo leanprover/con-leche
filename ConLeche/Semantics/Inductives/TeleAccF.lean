@@ -15,11 +15,13 @@ walk's accessibility and the block datum's (`BlockAccRun.teleAccP_of_piAccThen`)
   earlier ones (`underBoth` at the field's own level);
 * `blockFrame nP k ps hs pre`: a constructor's frame — the parameters at `0 ..< nP`, the holes
   at `nP ..< nP + k`, the earlier fields from `nP + k` (the old crest frame `crestVal`, extended
-  by the fields; `setF` at the next level appends a field, `blockFrame_snoc`);
+  by the fields; `setF` at the next level appends a field, `blockFrame_snoc`), with
+  `@[fo_def] DefFrame.blockFrame_apply`;
 * `liftRel`: a relation on hole lists (`SetModel/TeleAcc.lean`'s `HoleRel`) seen on the frames
-  of fixed parameters and earlier fields;
+  of fixed parameters and earlier fields, with `liftRel_def` and `liftRel_ptHitStable`;
 * **the bridge** `teleAccS_of_teleAccF`: accessibility over frames along the lifted relation is
-  `TeleAcc` over hole lists, items at a hole level `nP + t` becoming items of member `t`;
+  `TeleAcc` over hole lists, shifting encoded support items `occEncItem i vs y ↦ occEncItem (i - nP) vs y`
+  via `shiftOccTag nP` in a definable graph map;
 * the side conditions of `LfpDatum.fitAcc_holes` from the readings: a bound or an ordinary
   domain reading only the parameters and the ordinary earlier fields (`TMent`, `InvOnF`) reads
   alike at frames agreeing there (`invOnF_tagr`), and a result index constant along the
@@ -108,10 +110,135 @@ theorem blockFrame_hole {nP k : Nat} {ps hs pre : List V} {i : Nat} (h1 : nP ≤
   have e1 : ¬ i < nP := by omega
   unfold blockFrame; simp only [e1, h2, ↓reduceIte]
 
+/-- Slots from `nP + k + pre.length` on read `empty`. -/
+theorem blockFrame_ge_empty {nP k : Nat} {ps hs pre : List V} {j : Nat}
+    (hj : nP + k + pre.length ≤ j) : blockFrame nP k ps hs pre j = empty := by
+  unfold blockFrame
+  have e1 : ¬ j < nP := by omega
+  have e2 : ¬ j < nP + k := by omega
+  simp only [e1, e2, ↓reduceIte, List.getD_eq_getElem?_getD]
+  rw [List.getElem?_eq_none (by omega)]
+  rfl
+
+@[fo_def] theorem DefFrame.blockFrame_apply {m nPs nH l : Nat} {nP k : Nat}
+    {ps hs pre : (Fin m → V) → List V}
+    (hps : DefList m nPs ps) (hhs : DefList m nH hs) (hpre : DefList m l pre) :
+    DefFrame m fun env => blockFrame nP k (ps env) (hs env) (pre env) :=
+  ⟨fun i => by
+    unfold blockFrame
+    by_cases h1 : i < nP
+    · simp only [h1, ↓reduceIte]
+      exact DefFun.list_getD_apply i hps DefFun.empty
+    · by_cases h2 : i < nP + k
+      · simp only [h1, h2, ↓reduceIte]
+        exact DefFun.list_getD_apply (i - nP) hhs DefFun.empty
+      · simp only [h1, h2, ↓reduceIte]
+        exact DefFun.list_getD_apply (i - (nP + k)) hpre DefFun.empty⟩
+
 /-- **A relation on hole lists, on the frames** of the parameters `ps` and the earlier fields
 `pre`. -/
 def liftRel (nP k : Nat) (ps pre : List V) (R : HoleRel V) : FrameRel V :=
   fun σ σ' => ∃ hs hs', R hs hs' ∧ σ = blockFrame nP k ps hs pre ∧ σ' = blockFrame nP k ps hs' pre
+
+theorem liftRel_emptyAbove (nP k : Nat) (ps pre : List V) (R : HoleRel V) :
+    ∀ σ σ', liftRel nP k ps pre R σ σ' → ∀ j, nP + k + pre.length ≤ j → σ j = empty := by
+  rintro _ _ ⟨_, _, _, rfl, rfl⟩ j hj
+  exact blockFrame_ge_empty hj
+
+theorem liftRel_ptHitStable {nP k : Nat} {ps pre : List V} {R : HoleRel V}
+    {Q Q' : Nat → Nat → Prop} (hQ : ∀ i n, Q i n → nP ≤ i ∧ i < nP + k ∧ Q' (i - nP) n)
+    (hR : R.PtHitStable Q') : (liftRel nP k ps pre R).PtHitStable Q := by
+  rintro _ _ ⟨hs, hs', hR', rfl, rfl⟩ i vs hq hnp
+  obtain ⟨h1, h2, hq'⟩ := hQ i vs.length hq
+  rw [blockFrame_hole h1 h2] at hnp ⊢
+  exact hR hs hs' hR' (i - nP) vs hq' hnp
+
+theorem liftRel_def {nP k : Nat} (ps pre : List V) {R : HoleRel V}
+    (hRlen : ∀ hs hs', R hs hs' → hs.length = k ∧ hs'.length = k)
+    (hRdef : DefRelCtx fun p : (Fin k → V) × (Fin k → V) => R (List.ofFn p.1) (List.ofFn p.2)) :
+    (liftRel nP k ps pre R).Def (nP + k + pre.length) := by
+  let D := nP + k + pre.length
+  refine ⟨fun _ _ ⟨hs, hs', _, h1, h2⟩ j hj => by
+      rw [h1, h2, blockFrame_ge_empty hj, blockFrame_ge_empty hj], fun tail => ?_⟩
+  by_cases htail : ∀ j, D ≤ j → tail j = empty
+  · have hR_comp : DefRel (D + D) fun v =>
+        R (List.ofFn fun t : Fin k => (ftake v) ⟨nP + t.val, by omega⟩)
+          (List.ofFn fun t : Fin k => (fdrop v) ⟨nP + t.val, by omega⟩) :=
+      DefRelCtx.comp (α := (Fin k → V) × (Fin k → V)) hRdef
+        (T := fun v => (fun t : Fin k => (ftake v) ⟨nP + t.val, by omega⟩,
+                        fun t : Fin k => (fdrop v) ⟨nP + t.val, by omega⟩))
+        (fun idx => by fo_def)
+    have hPs : DefRel (D + D) fun v =>
+        (∀ i : Fin nP, (ftake v) ⟨i.val, by omega⟩ = ps.getD i.val empty ∧
+          (fdrop v) ⟨i.val, by omega⟩ = ps.getD i.val empty) := by
+      refine DefRel.finForall fun i => ?_
+      fo_def
+    have hPre : DefRel (D + D) fun v =>
+        (∀ i : Fin pre.length, (ftake v) ⟨nP + k + i.val, by omega⟩ = pre.getD i.val empty ∧
+          (fdrop v) ⟨nP + k + i.val, by omega⟩ = pre.getD i.val empty) := by
+      refine DefRel.finForall fun i => ?_
+      fo_def
+    refine (by fo_def [hPs, hPre, hR_comp] :
+        DefRelCtx fun p : (Fin D → V) × (Fin D → V) =>
+          (∀ i : Fin nP, p.1 ⟨i.val, by omega⟩ = ps.getD i.val empty ∧
+            p.2 ⟨i.val, by omega⟩ = ps.getD i.val empty) ∧
+          (∀ i : Fin pre.length, p.1 ⟨nP + k + i.val, by omega⟩ = pre.getD i.val empty ∧
+            p.2 ⟨nP + k + i.val, by omega⟩ = pre.getD i.val empty) ∧
+          R (List.ofFn fun t : Fin k => p.1 ⟨nP + t.val, by omega⟩)
+            (List.ofFn fun t : Fin k => p.2 ⟨nP + t.val, by omega⟩)).congr fun p => ?_
+    have heq_of : ∀ (xs : Fin D → V) (hs : List V), hs.length = k →
+        (patch D xs tail = blockFrame nP k ps hs pre ↔
+          (∀ i : Fin nP, xs ⟨i.val, by omega⟩ = ps.getD i.val empty) ∧
+          (∀ i : Fin pre.length, xs ⟨nP + k + i.val, by omega⟩ = pre.getD i.val empty) ∧
+          hs = List.ofFn fun t : Fin k => xs ⟨nP + t.val, by omega⟩) := by
+      intro xs hs hlen
+      constructor
+      · intro h
+        refine ⟨fun i => ?_, fun i => ?_, ?_⟩
+        · have := congrFun h i.val
+          simpa [patch, blockFrame, i.isLt, show i.val < D by omega] using this
+        · have := congrFun h (nP + k + i.val)
+          simpa [patch, blockFrame, show ¬ nP + k + i.val < nP by omega,
+            show ¬ nP + k + i.val < nP + k by omega, show nP + k + i.val < D by omega] using this
+        · refine List.ext_getElem (by simp [hlen]) fun t ht1 ht2 => ?_
+          have := congrFun h (nP + t)
+          simp only [patch, show nP + t < D by omega, ↓reduceDIte, blockFrame,
+            show ¬ nP + t < nP by omega, show nP + t < nP + k by omega,
+            Nat.add_sub_cancel_left, ite_false, ite_true, List.getD_eq_getElem?_getD,
+            List.getElem?_eq_getElem ht1, Option.getD_some] at this
+          simpa using this.symm
+      · rintro ⟨h1, h2, rfl⟩
+        funext l
+        by_cases hl1 : l < nP
+        · simp [patch, blockFrame, hl1, show l < D by omega, h1 ⟨l, hl1⟩]
+        · by_cases hl2 : l < nP + k
+          · simp only [patch, show l < D by omega, ↓reduceDIte, blockFrame, hl1, hl2,
+              List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simp; omega : l - nP < (List.ofFn fun t : Fin k => xs ⟨nP + t.val, by omega⟩).length),
+              Option.getD_some, List.getElem_ofFn]
+            exact congrArg xs (Fin.ext (by dsimp; omega))
+          · by_cases hl3 : l < D
+            · simp only [patch, hl3, ↓reduceDIte, blockFrame, hl1, hl2]
+              have h := h2 ⟨l - (nP + k), by omega⟩
+              simpa [show nP + k + (l - (nP + k)) = l by omega] using h
+            · rw [show patch D xs tail l = tail l by simp [patch, hl3]]
+              rw [htail l (Nat.le_of_not_lt hl3), blockFrame_ge_empty (Nat.le_of_not_lt hl3)]
+    constructor
+    · rintro ⟨h1, h2, hR⟩
+      exact ⟨_, _, hR, (heq_of p.1 _ (by simp)).mpr ⟨fun i => (h1 i).1, fun i => (h2 i).1, rfl⟩,
+        (heq_of p.2 _ (by simp)).mpr ⟨fun i => (h1 i).2, fun i => (h2 i).2, rfl⟩⟩
+    · rintro ⟨hs, hs', hR, h1, h2⟩
+      obtain ⟨hl1, hl2⟩ := hRlen hs hs' hR
+      obtain ⟨a1, b1, c1⟩ := (heq_of p.1 hs hl1).mp h1
+      obtain ⟨a2, b2, c2⟩ := (heq_of p.2 hs' hl2).mp h2
+      subst c1 c2
+      exact ⟨fun i => ⟨a1 i, a2 i⟩, fun i => ⟨b1 i, b2 i⟩, hR⟩
+  · refine (by fo_def : DefRelCtx fun _ : (Fin D → V) × (Fin D → V) => False).congr fun p =>
+      ⟨False.elim, fun ⟨hs, hs', _, h1, _⟩ => htail fun j hj => ?_⟩
+    have := congrFun h1 j
+    dsimp only [D] at hj
+    simp only [patch, show ¬ j < nP + k + pre.length by omega, ↓reduceDIte,
+      blockFrame_ge_empty hj] at this
+    exact this
 
 /-! ## The bridge onto hole lists -/
 
@@ -126,21 +253,32 @@ theorem teleAccS_of_teleAccF {w nP k : Nat} {ps : List V} {Af : Nat → (Nat →
         (fun l pre hs => Dom l (blockFrame nP k ps hs pre)) l n pre R
   | _, 0, _, _, _, _ => trivial
   | l, n + 1, pre, R, hl, ⟨hacc, hsz, hdom, hrest⟩ => by
-    have hholds : ∀ (hs : List V) (o : Occ V), Q o.1 o.2.1.length →
-        (HoldsF (blockFrame nP k ps hs pre) o ↔ HoldsS hs (o.1 - nP, o.2)) := by
-      intro hs o hq
-      obtain ⟨h1, h2, -⟩ := hQ _ _ hq
-      unfold HoldsF HoldsS
-      rw [blockFrame_hole h1 h2]
     refine ⟨fun hs hs₀ hR x hxw hx => ?_, fun hs hs₀ hR => hsz _ _ ⟨hs, hs₀, hR, rfl, rfl⟩,
       fun hs hs₀ hR => hdom _ _ ⟨hs, hs₀, hR, rfl, rfl⟩, fun a => ?_⟩
-    · obtain ⟨B, g, hB, hg, ht⟩ := hacc _ _ ⟨hs, hs₀, hR, rfl, rfl⟩ x hxw hx
-      refine ⟨B, fun b => ((g b).1 - nP, (g b).2), hB, fun b hb => ⟨?_, ?_⟩,
+    · obtain ⟨B, g, hB, ⟨S, hg⟩, hitems, ht⟩ :=
+        hacc _ _ ⟨hs, hs₀, hR, rfl, rfl⟩ x hxw hx
+      let g' := graph (fun b => shiftOccTag nP (app g b)) B
+      refine ⟨B, g', hB, fun b hb => ?_,
+        ⟨image (shiftOccTag nP) S (by fo_def), graph_mem_piSet fun b hb =>
+          mem_image.mpr ⟨app g b, app_mem_of_mem_piSet hg hb, rfl⟩⟩,
         fun hs' hR' hh => ht _ ⟨hs, hs', hR', rfl, rfl⟩ fun b hb => ?_⟩
-      · exact (hQ _ _ (hg b hb).1).2.2
-      · exact (hholds hs (g b) (hg b hb).1).mp (hg b hb).2
-      · exact (hholds hs' (g b) (hg b hb).1).mpr (hh b hb)
-    · refine teleAccS_of_teleAccF hQ (l + 1) n (pre ++ [a]) _ (by simp [hl]) (TeleAccF.anti (l + 1) n hrest ?_)
+      · obtain ⟨i, vs, y, heq, hq, hy, hnp⟩ := hitems b hb
+        obtain ⟨h1, h2, hq'⟩ := hQ _ _ hq
+        dsimp only [g']
+        rw [app_graph hb, heq, shiftOccTag_occEncItem h1]
+        rw [blockFrame_hole h1 h2] at hy hnp
+        exact ⟨i - nP, vs, y, rfl, hq', hy, hnp⟩
+      · obtain ⟨i, vs, y, heq, hq, -, -⟩ := hitems b hb
+        obtain ⟨h1, h2, -⟩ := hQ _ _ hq
+        have hheld := hh b hb
+        dsimp only [g'] at hheld
+        rw [app_graph hb, heq, shiftOccTag_occEncItem h1] at hheld
+        obtain ⟨i', vs', y', heq', hy'⟩ := hheld
+        obtain ⟨rfl, rfl, rfl⟩ := occEncItem_inj heq'
+        refine ⟨i, vs, y, heq, ?_⟩
+        rwa [blockFrame_hole h1 h2]
+    · refine teleAccS_of_teleAccF hQ (l + 1) n (pre ++ [a]) _ (by simp [hl])
+        (TeleAccF.anti (l + 1) n hrest ?_)
       rintro _ _ ⟨hs, hs', ⟨hR, ha, ha'⟩, rfl, rfl⟩
       refine ⟨a, blockFrame nP k ps hs pre, blockFrame nP k ps hs' pre, ?_, ?_,
         ⟨hs, hs', hR, rfl, rfl⟩, ha, ha'⟩

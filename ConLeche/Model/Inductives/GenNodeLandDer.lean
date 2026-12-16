@@ -70,7 +70,7 @@ of the node's frame stack (at any hypotheses `G`) whose key fits the node's bloc
 index sets, and every hole tuple `Y` of the node's block the decoding's fields fit at, `P σ Y`. -/
 @[expose] def DerVisit (own : Nat → Nat → Nat × Nat) (b : Nat) (t : V) (m j : Nat)
     (fs : List V) (P : (Nat → V) → (Nat → V) → Prop) : Prop :=
-  ∀ (G : Nat → Nat → V → V → Prop) (σ : Nat → V), AdmVal mC ctx DB nP ns ψ xs own b G σ →
+  ∀ (G : V) (σ : Nat → V), AdmVal mC ctx DB nP ns ψ xs own b G σ →
     FitsS ((nlDb mC DB ns b).params (nlψ envC ns ψ b)) (nlKey mC ns ψ b σ) →
     (∀ c, c < (nlDb mC DB ns b).N →
       (nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlKey mC ns ψ b σ) c
@@ -88,7 +88,7 @@ true carrier at the tuple; off a fit the group's hole value at `Y` is the kid's 
 @[expose] def NodeGrpHoles (own : Nat → Nat → Nat × Nat) (b : Nat) : Prop :=
   nlLive mC ctx DB nP ns ψ xs b → ∀ b'', 0 < b'' → b'' ≤ ns.length →
     ns.getD (b'' - 1) default ∈ (ns.getD (b - 1) default).kids →
-  ∀ (G : Nat → Nat → V → V → Prop) (σ : Nat → V), AdmVal mC ctx DB nP ns ψ xs own b G σ →
+  ∀ (G : V) (σ : Nat → V), AdmVal mC ctx DB nP ns ψ xs own b G σ →
     FitsS ((nlDb mC DB ns b).params (nlψ envC ns ψ b)) (nlKey mC ns ψ b σ) →
     (∀ c, c < (nlDb mC DB ns b).N →
       (nlDb mC DB ns b).idx (nlψ envC ns ψ b) (nlKey mC ns ψ b σ) c
@@ -145,41 +145,45 @@ a kid of the node. -/
     (nlDb mC DB ns b).HFits (nlψ envC ns ψ b) (nlFr mC ctx g.nP ns ψ xs b)
       ((nlDb mC DB ns b).carrier (nlψ envC ns ψ b) (nlFr mC ctx g.nP ns ψ xs b)) t
       ((genCls mC.M ψ g rd DB Dc mc cvc).m c) j fs →
-    ∀ q ∈ genIhd mC.M ψ g rd xs c j fs, ∀ bs, FitsS q.tele bs →
+    ∀ q ∈ genIhd mC.M ψ g rd xs c j fs, q.t < K →
+      (∃ bs, FitsS q.tele bs ∧
+        (genCls mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs) ∈ˢ
+          (genCls mC.M ψ g rd DB Dc mc cvc).Is xs q.t) →
       (genCls mC.M ψ g rd DB Dc mc cvc).Live xs q.t →
-      (genCls mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs) ∈ˢ
-        (genCls mC.M ψ g rd DB Dc mc cvc).Is xs q.t →
       ∃ b', q.t < K ∧ nlRel envC ctx p formerTys (genCls mC.M ψ g rd DB Dc mc cvc)
           (fun c => g.cls.getD (genClsOf rd c) default) ns xs q.t b' ∧
-        ((b' = b ∧ DerVisit mC ctx DB g.nP ns ψ xs own b t
-            ((genCls mC.M ψ g rd DB Dc mc cvc).m c) j fs fun _ Y =>
-              q.x bs ∈ˢ SetTheory.app (Y ((genCls mC.M ψ g rd DB Dc mc cvc).m q.t))
-                ((genCls mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs))) ∨
-        (∃ l, nlHole ctx ns b l ∧ (q.is bs).length = nlArity ctx ns b l ∧
-          HoleOwn mC ctx DB g.nP ns ψ xs own b l b' ((genCls mC.M ψ g rd DB Dc mc cvc).m q.t)
-            (q.is bs) ∧
-          DerVisit mC ctx DB g.nP ns ψ xs own b t
-            ((genCls mC.M ψ g rd DB Dc mc cvc).m c) j fs fun σ _ =>
-              q.x bs ∈ˢ appList (σ l) (q.is bs)) ∨
-        (0 < b' ∧ b' ≤ ns.length ∧ par b' = b ∧ b < b' ∧
-          ns.getD (b' - 1) default ∈ (ns.getD (b - 1) default).kids ∧
-          DerVisit mC ctx DB g.nP ns ψ xs own b t
-            ((genCls mC.M ψ g rd DB Dc mc cvc).m c) j fs fun σ Y =>
-              NodeKeyPlaced mC.M ψ (ns.getD (b' - 1) default)
-                (kidVal mC ctx DB ns ψ xs b b' σ Y) ∧
-              FitsS ((nlDb mC DB ns b').params (nlψ envC ns ψ b'))
-                (nlKey mC ns ψ b' (kidVal mC ctx DB ns ψ xs b b' σ Y)) ∧
-              (∀ c', c' < (nlDb mC DB ns b').N →
-                (nlDb mC DB ns b').idx (nlψ envC ns ψ b')
-                    (nlKey mC ns ψ b' (kidVal mC ctx DB ns ψ xs b b' σ Y)) c'
-                  = (nlDb mC DB ns b').idx (nlψ envC ns ψ b') (nlFr mC ctx g.nP ns ψ xs b')
-                    c') ∧
-              q.x bs ∈ˢ SetTheory.app ((lfpSClause (nlDb mC DB ns b') (nlψ envC ns ψ b')
-                  ((nlDb mC DB ns b').idx (nlψ envC ns ψ b')
-                    (nlFr mC ctx g.nP ns ψ xs b'))).carrier
-                  (nlKey mC ns ψ b' (kidVal mC ctx DB ns ψ xs b b' σ Y))
-                  ((genCls mC.M ψ g rd DB Dc mc cvc).m q.t))
-                ((genCls mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs))))
+        ∀ bs, FitsS q.tele bs →
+          (genCls mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs) ∈ˢ
+            (genCls mC.M ψ g rd DB Dc mc cvc).Is xs q.t →
+          ((b' = b ∧ DerVisit mC ctx DB g.nP ns ψ xs own b t
+              ((genCls mC.M ψ g rd DB Dc mc cvc).m c) j fs fun _ Y =>
+                q.x bs ∈ˢ SetTheory.app (Y ((genCls mC.M ψ g rd DB Dc mc cvc).m q.t))
+                  ((genCls mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs))) ∨
+          (∃ l, nlHole ctx ns b l ∧ (q.is bs).length = nlArity ctx ns b l ∧
+            HoleOwn mC ctx DB g.nP ns ψ xs own b l b' ((genCls mC.M ψ g rd DB Dc mc cvc).m q.t)
+              (q.is bs) ∧
+            DerVisit mC ctx DB g.nP ns ψ xs own b t
+              ((genCls mC.M ψ g rd DB Dc mc cvc).m c) j fs fun σ _ =>
+                q.x bs ∈ˢ appList (σ l) (q.is bs)) ∨
+          (0 < b' ∧ b' ≤ ns.length ∧ par b' = b ∧ b < b' ∧
+            ns.getD (b' - 1) default ∈ (ns.getD (b - 1) default).kids ∧
+            DerVisit mC ctx DB g.nP ns ψ xs own b t
+              ((genCls mC.M ψ g rd DB Dc mc cvc).m c) j fs fun σ Y =>
+                NodeKeyPlaced mC.M ψ (ns.getD (b' - 1) default)
+                  (kidVal mC ctx DB ns ψ xs b b' σ Y) ∧
+                FitsS ((nlDb mC DB ns b').params (nlψ envC ns ψ b'))
+                  (nlKey mC ns ψ b' (kidVal mC ctx DB ns ψ xs b b' σ Y)) ∧
+                (∀ c', c' < (nlDb mC DB ns b').N →
+                  (nlDb mC DB ns b').idx (nlψ envC ns ψ b')
+                      (nlKey mC ns ψ b' (kidVal mC ctx DB ns ψ xs b b' σ Y)) c'
+                    = (nlDb mC DB ns b').idx (nlψ envC ns ψ b') (nlFr mC ctx g.nP ns ψ xs b')
+                      c') ∧
+                q.x bs ∈ˢ SetTheory.app ((lfpSClause (nlDb mC DB ns b') (nlψ envC ns ψ b')
+                    ((nlDb mC DB ns b').idx (nlψ envC ns ψ b')
+                      (nlFr mC ctx g.nP ns ψ xs b'))).carrier
+                    (frOf (nlDb mC DB ns b').nP (nlKey mC ns ψ b' (kidVal mC ctx DB ns ψ xs b b' σ Y)))
+                    ((genCls mC.M ψ g rd DB Dc mc cvc).m q.t))
+                  ((genCls mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs))))
 
 /-! ## The kid's valuation is admissible -/
 
@@ -203,7 +207,7 @@ theorem admValS_kid (hPP : ParentPtrs ns par) (hanc : ∀ t ∈ ns, t.anc = t.oc
         ++ (ns.getD (b - 1) default).anc)
     (hlive : nlLive mC ctx DB nP ns ψ xs b)
     (hH : NodeGrpHoles mC ctx DB nP ns ψ xs (nlOwn mC DB ctx ns par) b)
-    {G : Nat → Nat → V → V → Prop} {σ : Nat → V}
+    {G : V} {σ : Nat → V}
     (hσ : AdmVal mC ctx DB nP ns ψ xs (nlOwn mC DB ctx ns par) b G σ)
     (hfit : FitsS ((nlDb mC DB ns b).params (nlψ envC ns ψ b)) (nlKey mC ns ψ b σ))
     (hidx : ∀ c, c < (nlDb mC DB ns b).N →
@@ -272,7 +276,7 @@ theorem admValS_kid (hPP : ParentPtrs ns par) (hanc : ∀ t ∈ ns, t.anc = t.oc
         have := hy; unfold kidVal at this; rwa [ite_eq_left h1] at this
       have hlb : nlHole ctx ns b l := ⟨hl.1, Nat.lt_of_lt_of_le h1 hancO⟩
       obtain ⟨hown, hno⟩ := hσ.hole l hlb is (by rw [← hA]; exact hlen) y hy'
-      refine ⟨fun o c ho => Or.inl (hown o c ?_), fun hn => ?_⟩
+      refine ⟨fun o c ho => mem_addOwn_nenc.mpr (Or.inl (hown o c ?_)), fun hn => ?_⟩
       · obtain ⟨h1', h2', -, h4', h5', h6', h7'⟩ := ho
         refine ⟨by rw [← hO]; exact h1', h2', ?_, h4', h5', h6', by rw [← hV]; exact h7'⟩
         have := nlOwnS_dp (mC := mC) (DB := DB) hPP hanc h0 hb hlb
@@ -297,7 +301,7 @@ theorem admValS_kid (hPP : ParentPtrs ns par) (hanc : ∀ t ∈ ns, t.anc = t.oc
         obtain ⟨i, rfl⟩ : ∃ i, l = ctx.hiAt 0 + i := ⟨l - ctx.hiAt 0, by omega⟩
         rw [Nat.add_sub_cancel_left]
         exact nlOwnS_kid_grp hp hlt (by simp only [NestCtx.hiAt] at h1; omega)
-      refine ⟨fun o c ho => Or.inr ?_, fun hn => ?_⟩
+      refine ⟨fun o c ho => mem_addOwn_nenc.mpr (Or.inr ?_), fun hn => ?_⟩
       · obtain ⟨h1', -, -, -, h5', h6', -⟩ := ho
         rw [hOw] at h1'
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj h1'
@@ -338,13 +342,13 @@ theorem genNodeLandDerS_of {envC : Env} {mC : EnvModel V envC} {g : ClassGen}
     (hW : GenWalkDer mC g rd K DB Dc mc cvc ctx p formerTys ns (nlOwn mC DB ctx ns par) par ψ
       xs) :
     GenNodeLandDer mC g rd K DB Dc mc cvc ctx p formerTys ns (nlOwn mC DB ctx ns par) ψ xs := by
-  intro c b hc hb0 hR t j fs ht hf q hq bs hbs hlq hIs
+  intro c b hc hb0 hR t j fs ht hf q hq hqt hex hlq
   have hbl : b ≤ ns.length := by
     obtain ⟨-, ⟨-, h⟩ | ⟨-, h, -⟩⟩ := hR
     · omega
     · exact h
-  obtain ⟨b', hqt, hR', hcase⟩ := hW c b hc hb0 hR t j fs ht hf q hq bs hbs hlq hIs
-  refine ⟨b', hR', fun G ρ hA Y hY hfY => ?_⟩
+  obtain ⟨b', hqt, hR', hcase⟩ := hW c b hc hb0 hR t j fs ht hf q hq hqt hex hlq
+  refine ⟨b', hR', fun bs hbs hIs G ρ hA Y hY hfY => ?_⟩
   obtain ⟨σ, hσ, rfl, hfit, hidx⟩ := hA.2.2 (Nat.pos_iff_ne_zero.mp hb0)
   have htie := nlRelS_tie (memTgt := fun c =>
     ((g.cls.getD (genClsOf rd c) default).member).getD 0) (G := fun _ _ => True) hcov hF hcls hsel
@@ -353,11 +357,11 @@ theorem genNodeLandDerS_of {envC : Env} {mC : EnvModel V envC} {g : ClassGen}
   have hψ' : (genCls mC.M ψ g rd DB Dc mc cvc).ψ q.t = nlψ envC ns ψ b' := htie.2.1
   have hfr' : (genCls mC.M ψ g rd DB Dc mc cvc).ps q.t xs = nlFr mC ctx g.nP ns ψ xs b' :=
     htie.2.2
-  rcases hcase with ⟨rfl, hV⟩ | ⟨l, hl, hlen, hown, hV⟩ | ⟨h0', hb', hp, hlt, hk, hV⟩
+  rcases hcase bs hbs hIs with ⟨rfl, hV⟩ | ⟨l, hl, hlen, hown, hV⟩ | ⟨h0', hb', hp, hlt, hk, hV⟩
   · exact Or.inl ⟨rfl, hV G σ hσ hfit hidx Y hY hfY⟩
   · refine Or.inr (Or.inl ?_)
     have hG := (hσ.hole l hl (q.is bs) hlen (q.x bs) (hV G σ hσ hfit hidx Y hY hfY)).1 _ _ hown
-    show G b' _ (ptAt ((genCls mC.M ψ g rd DB Dc mc cvc).u q.t) _) _
+    show nenc b' _ (ptAt ((genCls mC.M ψ g rd DB Dc mc cvc).u q.t) _) _ ∈ˢ G
     rw [TgtCls.u, hD', hψ']
     exact hG
   · obtain ⟨hty, hfitK, hidxK, hmemK⟩ := hV G σ hσ hfit hidx Y hY hfY

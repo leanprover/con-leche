@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.IsModel
+public import ConLeche.SetModel.DefTactic
 public import ConLeche.Verify.Level
 public import ConLeche.Verify.Abstract
 
@@ -91,6 +92,47 @@ names it here (an alias, not a second definition). -/
 
 export ConLeche.Expr (eval)
 
+/-! ## First-order definability rules for `eval` and frame combinators -/
+
+attribute [fo_def] ConLeche.DefFun.field_apply
+
+@[fo_def] theorem DefFrame.push_apply {k : Nat} {X : (Fin k → V) → V}
+    {ρ : (Fin k → V) → BVarIdx → V} (hX : DefFun k X) (hρ : DefFrame k ρ) :
+    DefFrame k fun env => push (X env) (ρ env) :=
+  ⟨ConLeche.defFun_push hX hρ.slot⟩
+
+@[fo_def] theorem DefFrame.setF_apply {k : Nat} (d : Nat)
+    {σ : (Fin k → V) → Nat → V} {X : (Fin k → V) → V}
+    (hσ : DefFrame k σ) (hX : DefFun k X) :
+    DefFrame k fun env => setF (σ env) d (X env) :=
+  ⟨fun l => by
+    by_cases h : l = d
+    · subst h; exact hX.congr fun env => (setF_same _ _ _).symm
+    · exact (hσ.slot l).congr fun env => by simp [setF, h]⟩
+
+@[fo_def] theorem DefFrame.instE_apply {k : Nat} (j : Nat)
+    {X : (Fin k → V) → V} {ρ : (Fin k → V) → Nat → V}
+    (hX : DefFun k X) (hρ : DefFrame k ρ) :
+    DefFrame k fun env => instE j (X env) (ρ env) :=
+  ⟨fun i => by
+    by_cases h1 : i < j
+    · exact (hρ.slot i).congr fun env => by simp [instE, h1]
+    · by_cases h2 : i = j
+      · subst h2; exact hX.congr fun env => by simp [instE, h1]
+      · exact (hρ.slot (i - 1)).congr fun env => by simp [instE, h1, h2]⟩
+
+@[fo_def] theorem DefFrame.σ₀_const {k : Nat} : DefFrame (V := V) k fun _ => ConLeche.σ₀ :=
+  DefFrame.const ConLeche.σ₀
+
+@[fo_def] theorem DefFrame.ρ₀_const {k : Nat} : DefFrame (V := V) k fun _ => ConLeche.ρ₀ :=
+  DefFrame.const ConLeche.ρ₀
+
+@[fo_def] theorem DefFun.eval_frame {k : Nat} (M : Name → List Nat → V) (φ : LevelParam → Nat)
+    {σs : (Fin k → V) → Nat → V} {ρs : (Fin k → V) → BVarIdx → V} (e : Expr)
+    (hσ : DefFrame k σs) (hρ : DefFrame k ρs) :
+    DefFun k fun env => eval M φ (σs env) (ρs env) e :=
+  ConLeche.defFun_eval_apply M φ hσ.slot hρ.slot e
+
 section Clauses
 variable (M : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Nat → V) (ρ : BVarIdx → V)
 
@@ -102,12 +144,14 @@ variable (M : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Nat → V
 @[simp] theorem eval_app (f a : Expr) :
     eval M φ σ ρ (.app f a) = SetTheory.app (eval M φ σ ρ f) (eval M φ σ ρ a) := rfl
 @[simp] theorem eval_lam (ty b : Expr) :
-    eval M φ σ ρ (.lam ty b) = lamV (eval M φ σ ρ ty) fun x => eval M φ σ (push x ρ) b := rfl
+    eval M φ σ ρ (.lam ty b) = lamV (eval M φ σ ρ ty) fun x => eval M φ σ (push x ρ) b :=
+  ConLeche.eval_lam M φ σ ρ ty b
 @[simp] theorem eval_forallE (ty b : Expr) :
     eval M φ σ ρ (.forallE ty b) = piV (eval M φ σ ρ ty) fun x => eval M φ σ (push x ρ) b :=
-  rfl
+  ConLeche.eval_forallE M φ σ ρ ty b
 @[simp] theorem eval_letE (ty v b : Expr) :
-    eval M φ σ ρ (.letE ty v b) = eval M φ σ (push (eval M φ σ ρ v) ρ) b := rfl
+    eval M φ σ ρ (.letE ty v b) = eval M φ σ (push (eval M φ σ ρ v) ρ) b :=
+  ConLeche.eval_letE M φ σ ρ ty v b
 @[simp] theorem eval_natLit (n : Nat) : eval M φ σ ρ (.lit (.natVal n)) = natLitVal M n := rfl
 @[simp] theorem eval_strLit (s : String) : eval M φ σ ρ (.lit (.strVal s)) = strLitVal M s :=
   rfl
@@ -129,16 +173,15 @@ theorem eval_natLitToConstructor (n : Nat) :
 
 theorem eval_byteLitToConstructor (b : ByteArray) :
     eval M φ σ ρ (ConLeche.byteLitToConstructor b) = eval M φ σ ρ (.lit (.byteArrayVal b)) := by
-  show SetTheory.app _ (SetTheory.app _ _) = byteLitVal M b
+  simp only [ConLeche.byteLitToConstructor, ConLeche.byteLitData, eval_app, eval_const,
+    eval_byteLit, List.map_cons, List.map_nil, Level.eval]
   unfold byteLitVal
   congr 2
   induction b.data.toList with
   | nil => rfl
   | cons x xs ih =>
-    simp only [List.foldr_cons]
-    show SetTheory.app (SetTheory.app _ _) (eval M φ σ ρ (List.foldr _ _ xs)) = _
-    rw [ih]
-    rfl
+    simp only [List.foldr_cons, eval_app, eval_const, eval_natLit, List.map_cons, List.map_nil,
+      Level.eval, ih]
 
 /-- A string literal's constructor form reads as `String.ofByteArray` of its bytes and the
 literal's own second field. -/

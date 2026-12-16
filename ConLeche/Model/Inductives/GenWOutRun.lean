@@ -113,11 +113,14 @@ theorem outsideInst_width {env : Env} (m : EnvModel V env) (hoff : OffBase env m
   have hE := eval_sortTele_split (M := m.M) (φ := φ) (σ := σ) hST' hs' ρ₀
   rw [(hsem σ ρ₀).2] at hE
   rw [show (piTele (D.pars c (keyLv D φ us)) fun ps =>
-      piTele (D.ids c (keyLv D φ us) ps) fun _ => (univ (D.w (keyLv D φ us)) : V)) =
+      piTele (D.ids c (keyLv D φ us) ps) (fun _ => (univ (D.w (keyLv D φ us)) : V))
+        (D.ids_def_at c _ ps) (ConLeche.SetTheory.Tower.DefListFun.constV _)) =
       piTele ((D.pars c (keyLv D φ us)).append (D.ids c (keyLv D φ us)))
         fun _ => (univ (D.w (keyLv D φ us)) : V) from
       (piTele_append (D.pars c (keyLv D φ us)) (D.ids c (keyLv D φ us))
-        fun _ => (univ (D.w (keyLv D φ us)) : V)).symm] at hE
+        (fun _ => (univ (D.w (keyLv D φ us)) : V))
+        (hFas := fun ps => D.ids_def_at c _ ps)
+        (hBas := fun _ => ConLeche.SetTheory.Tower.DefListFun.constV _)).symm] at hE
   rw [hdl] at hE
   have hpars : FitsS (D.pars c (keyLv D φ us)) (keyVals m.M φ ds σ) :=
     ((m.lfp_ok D hD).1.parsFit c hc _ _).mpr hfit
@@ -150,11 +153,14 @@ theorem outsideInst_ids {env : Env} (m : EnvModel V env) (hoff : OffBase env m.M
   have hE := eval_sortTele_split (M := m.M) (φ := φ) (σ := σ) hST' hs' ρ₀
   rw [(hsem σ ρ₀).2] at hE
   rw [show (piTele (D.pars c (keyLv D φ us)) fun ps =>
-      piTele (D.ids c (keyLv D φ us) ps) fun _ => (univ (D.w (keyLv D φ us)) : V)) =
+      piTele (D.ids c (keyLv D φ us) ps) (fun _ => (univ (D.w (keyLv D φ us)) : V))
+        (D.ids_def_at c _ ps) (ConLeche.SetTheory.Tower.DefListFun.constV _)) =
       piTele ((D.pars c (keyLv D φ us)).append (D.ids c (keyLv D φ us)))
         fun _ => (univ (D.w (keyLv D φ us)) : V) from
       (piTele_append (D.pars c (keyLv D φ us)) (D.ids c (keyLv D φ us))
-        fun _ => (univ (D.w (keyLv D φ us)) : V)).symm] at hE
+        (fun _ => (univ (D.w (keyLv D φ us)) : V))
+        (hFas := fun ps => D.ids_def_at c _ ps)
+        (hBas := fun _ => ConLeche.SetTheory.Tower.DefListFun.constV _)).symm] at hE
   have hpars : FitsS (D.pars c (keyLv D φ us)) (keyVals m.M φ ds σ) :=
     ((m.lfp_ok D hD).1.parsFit c hc _ _).mpr hfit
   have hfull : FitsS ((D.pars c (keyLv D φ us)).append (D.ids c (keyLv D φ us)))
@@ -169,7 +175,6 @@ theorem outsideInst_ids {env : Env} (m : EnvModel V env) (hoff : OffBase env m.M
     (SortTele.stripPis _ _ hST') hty).2.1, hdl]
   exact hrest
 
-omit [SetTheory V] in
 /-- **An outside instance numbers its record's indices** (the instance's binders, over a sort). -/
 theorem outsideInst_count {D : LfpDatum V} {c : Nat} {cvC : ConstantVal} {tyC : Expr} {us : List Level} {ds : List Expr} {ty : Expr}
     (hST : SortTele (D.nP + D.nIdx c) (tyC.instantiateLevelParams cvC.levelParams us))

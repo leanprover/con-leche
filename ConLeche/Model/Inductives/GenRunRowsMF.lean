@@ -160,6 +160,7 @@ theorem genRun_ctorId
     (mC : EnvModel V envC) {DB : LfpDatum V} {Dc : Nat → LfpDatum V} {mc : Nat → Nat}
     {cvc : Nat → ConstantVal}
     (hC : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Ok mC.M out.length)
+    {hCdef : ∀ ψ, (genCls mC.M ψ R.g R.rd DB Dc mc cvc).Def R.g.pre.length out.length}
     (hL : GenBlockLink mC R.g R.rd out.length DB) (hM : GenMemCtors envC R.g R.rd out.length DB)
     (hO : GenOutLink mC R.g R.rd out.length DB Dc mc cvc)
     {n : Name} {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
@@ -167,7 +168,7 @@ theorem genRun_ctorId
     (hf : (consBlockRecsT pp 0 out envC).find? n = some (.recInfo cv mI rP isK rules))
     {rl : RecRule} (hrl : rl ∈ rules) :
     GenCtorId (consBlockRecsT pp 0 out envC)
-      (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC) rl
+      (genGm mC.M R.g R.rd out.length (genRunTys out) DB Dc mc cvc hC hCdef) rl
       ((out.map (·.1.name)).idxOf n) := by
   obtain ⟨t, hc, ht, hrl', hmaj⟩ := genRun_rule_mem R hn hf hrl
   obtain ⟨i, ctor, -, -, hctor, -, -, -, -, hrc, hrn, -⟩ := R.rule_at ht hrl'

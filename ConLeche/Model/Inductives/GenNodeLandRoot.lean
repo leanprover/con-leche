@@ -125,8 +125,9 @@ theorem genNodeLand_rootOwn {envC : Env} {mC : EnvModel V envC} {g : ClassGen}
       rw [hfY.2.1.length_eq, hnF c hc hcm j hj]
     have hi : r.1 < DB.nF ((genCls mC.M ψ g rd DB Dc mc cvc).m c) j := by
       rw [← hnF c hc hcm j hj]; exact ClassCtor.recs_lt hrm
-    have hfi : fs.getD r.1 empty ∈ˢ piTele q.tele fun bs => appList ((DB.holes ψ
-        (xs.take g.nP) Y).getD ((genCls mC.M ψ g rd DB Dc mc cvc).m q.t) empty) (q.is bs) := by
+    have hfi : fs.getD r.1 empty ∈ˢ piTele q.tele (fun bs => appList ((DB.holes ψ
+        (xs.take g.nP) Y).getD ((genCls mC.M ψ g rd DB Dc mc cvc).m q.t) empty) (q.is bs))
+        q.tele_def (ConLeche.SetTheory.Tower.DefListFun.of_defList fun _ _ _ _ hL => by fo_def) := by
       rw [← hdom]; exact hfY.2.1.getD_mem hi empty
     have hx := genIhdS_x rfl hop hxl hfl hr hql bs hbs.length_eq
     have hmk : (genCls mC.M ψ g rd DB Dc mc cvc).m q.t < DB.k := by
@@ -156,18 +157,22 @@ is an outside class). -/
     (nlDb mC DB ns b).HFits (nlψ envC ns ψ b) (nlFr mC ctx g.nP ns ψ xs b)
       ((nlDb mC DB ns b).carrier (nlψ envC ns ψ b) (nlFr mC ctx g.nP ns ψ xs b)) t
       ((genCls mC.M ψ g rd DB Dc mc cvc).m c) j fs →
-    ∀ q ∈ genIhd mC.M ψ g rd xs c j fs, ∀ bs, FitsS q.tele bs →
+    ∀ q ∈ genIhd mC.M ψ g rd xs c j fs, q.t < K →
+      (∃ bs, FitsS q.tele bs ∧
+        (genCls mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs) ∈ˢ
+          (genCls mC.M ψ g rd DB Dc mc cvc).Is xs q.t) →
       (genCls mC.M ψ g rd DB Dc mc cvc).Live xs q.t →
-      (genCls mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs) ∈ˢ
-        (genCls mC.M ψ g rd DB Dc mc cvc).Is xs q.t →
       (b = 0 → (g.cls.getD (genClsOf rd q.t) default).member = none) →
       ∃ b', nlRel envC ctx p formerTys (genCls mC.M ψ g rd DB Dc mc cvc)
           (fun c => g.cls.getD (genClsOf rd c) default) ns xs q.t b' ∧
-        NodeLands (ns.length + 1) (nlDb mC DB ns) (nlψ envC ns ψ)
-          (nlFr mC ctx g.nP ns ψ xs) (nlDp ns) (nodeAdm mC ctx DB g.nP ns ψ xs own) b
-          ((genCls mC.M ψ g rd DB Dc mc cvc).m c) t j fs b'
-          ((genCls mC.M ψ g rd DB Dc mc cvc).m q.t)
-          ((genCls mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs)) (q.x bs)
+        ∀ bs, FitsS q.tele bs →
+          (genCls mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs) ∈ˢ
+            (genCls mC.M ψ g rd DB Dc mc cvc).Is xs q.t →
+          NodeLands (ns.length + 1) (nlDb mC DB ns) (nlψ envC ns ψ)
+            (nlFr mC ctx g.nP ns ψ xs) (nlDp ns) (nodeAdm mC ctx DB g.nP ns ψ xs own) b
+            ((genCls mC.M ψ g rd DB Dc mc cvc).m c) t j fs b'
+            ((genCls mC.M ψ g rd DB Dc mc cvc).m q.t)
+            ((genCls mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs)) (q.x bs)
 
 /-- **The container arm at node `0`**: a member class's call whose callee class is an outside
 class (a nested field of a member constructor) lands at a node related to the callee class. -/
@@ -182,16 +187,17 @@ class (a nested field of a member constructor) lands at a node related to the ca
     (nlDb mC DB ns 0).HFits (nlψ envC ns ψ 0) (nlFr mC ctx g.nP ns ψ xs 0)
       ((nlDb mC DB ns 0).carrier (nlψ envC ns ψ 0) (nlFr mC ctx g.nP ns ψ xs 0)) t
       ((genCls mC.M ψ g rd DB Dc mc cvc).m c) j fs →
-    ∀ q ∈ genIhd mC.M ψ g rd xs c j fs, ∀ bs, FitsS q.tele bs →
+    ∀ q ∈ genIhd mC.M ψ g rd xs c j fs, q.t < K → (∃ bs, FitsS q.tele bs) →
       (genCls mC.M ψ g rd DB Dc mc cvc).Live xs q.t →
       (g.cls.getD (genClsOf rd q.t) default).member = none →
       ∃ b', nlRel envC ctx p formerTys (genCls mC.M ψ g rd DB Dc mc cvc)
           (fun c => g.cls.getD (genClsOf rd c) default) ns xs q.t b' ∧
-        NodeLands (ns.length + 1) (nlDb mC DB ns) (nlψ envC ns ψ)
-          (nlFr mC ctx g.nP ns ψ xs) (nlDp ns) (nodeAdm mC ctx DB g.nP ns ψ xs own) 0
-          ((genCls mC.M ψ g rd DB Dc mc cvc).m c) t j fs b'
-          ((genCls mC.M ψ g rd DB Dc mc cvc).m q.t)
-          ((genCls mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs)) (q.x bs)
+        ∀ bs, FitsS q.tele bs →
+          NodeLands (ns.length + 1) (nlDb mC DB ns) (nlψ envC ns ψ)
+            (nlFr mC ctx g.nP ns ψ xs) (nlDp ns) (nodeAdm mC ctx DB g.nP ns ψ xs own) 0
+            ((genCls mC.M ψ g rd DB Dc mc cvc).m c) t j fs b'
+            ((genCls mC.M ψ g rd DB Dc mc cvc).m q.t)
+            ((genCls mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs)) (q.x bs)
 
 /-! ## The container arm at node `0` -/
 
@@ -219,29 +225,31 @@ there at the callee's index tuple. -/
   ∀ t, t ∈ˢ DB.idx ψ (xs.take g.nP) ((genCls mC.M ψ g rd DB Dc mc cvc).m c) →
   ∀ j fs, DB.HFits ψ (xs.take g.nP) (DB.carrier ψ (xs.take g.nP)) t
       ((genCls mC.M ψ g rd DB Dc mc cvc).m c) j fs →
-  ∀ q ∈ genIhd mC.M ψ g rd xs c j fs, ∀ bs, FitsS q.tele bs →
+  ∀ q ∈ genIhd mC.M ψ g rd xs c j fs, (∃ bs, FitsS q.tele bs) →
     (genCls mC.M ψ g rd DB Dc mc cvc).Live xs q.t →
     (g.cls.getD (genClsOf rd q.t) default).member = none →
     ∃ b', 0 < b' ∧ b' ≤ ns.length ∧ (ns.getD (b' - 1) default).occ = [] ∧
       NodeMajor envC p formerTys ctx (g.cls.getD (genClsOf rd q.t) default)
         (ns.getD (b' - 1) default) ∧
       nlLive mC ctx DB g.nP ns ψ xs b' ∧
-      ∀ Y, InTupleSpace (DB.w ψ) DB.N (DB.idx ψ (xs.take g.nP)) Y →
-        DB.HFits ψ (xs.take g.nP) Y t ((genCls mC.M ψ g rd DB Dc mc cvc).m c) j fs →
-        NodeKeyPlaced mC.M ψ (ns.getD (b' - 1) default)
-            (rootVal ctx DB ψ (xs.take g.nP) Y (nlVal mC ctx ns ψ xs b')) ∧
-          FitsS ((nlDb mC DB ns b').params (nlψ envC ns ψ b'))
-            (nlKey mC ns ψ b' (rootVal ctx DB ψ (xs.take g.nP) Y (nlVal mC ctx ns ψ xs b'))) ∧
-          (∀ c', c' < (nlDb mC DB ns b').N →
-            (nlDb mC DB ns b').idx (nlψ envC ns ψ b')
-                (nlKey mC ns ψ b' (rootVal ctx DB ψ (xs.take g.nP) Y (nlVal mC ctx ns ψ xs b')))
-                c'
-              = (nlDb mC DB ns b').idx (nlψ envC ns ψ b') (nlFr mC ctx g.nP ns ψ xs b') c') ∧
-          q.x bs ∈ˢ app ((lfpSClause (nlDb mC DB ns b') (nlψ envC ns ψ b')
-              ((nlDb mC DB ns b').idx (nlψ envC ns ψ b') (nlFr mC ctx g.nP ns ψ xs b'))).carrier
-              (nlKey mC ns ψ b' (rootVal ctx DB ψ (xs.take g.nP) Y (nlVal mC ctx ns ψ xs b')))
-              ((genCls mC.M ψ g rd DB Dc mc cvc).m q.t))
-            ((genCls mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs))
+      ∀ bs, FitsS q.tele bs →
+        ∀ Y, InTupleSpace (DB.w ψ) DB.N (DB.idx ψ (xs.take g.nP)) Y →
+          DB.HFits ψ (xs.take g.nP) Y t ((genCls mC.M ψ g rd DB Dc mc cvc).m c) j fs →
+          NodeKeyPlaced mC.M ψ (ns.getD (b' - 1) default)
+              (rootVal ctx DB ψ (xs.take g.nP) Y (nlVal mC ctx ns ψ xs b')) ∧
+            FitsS ((nlDb mC DB ns b').params (nlψ envC ns ψ b'))
+              (nlKey mC ns ψ b' (rootVal ctx DB ψ (xs.take g.nP) Y (nlVal mC ctx ns ψ xs b'))) ∧
+            (∀ c', c' < (nlDb mC DB ns b').N →
+              (nlDb mC DB ns b').idx (nlψ envC ns ψ b')
+                  (nlKey mC ns ψ b' (rootVal ctx DB ψ (xs.take g.nP) Y (nlVal mC ctx ns ψ xs b')))
+                  c'
+                = (nlDb mC DB ns b').idx (nlψ envC ns ψ b') (nlFr mC ctx g.nP ns ψ xs b') c') ∧
+            q.x bs ∈ˢ app ((lfpSClause (nlDb mC DB ns b') (nlψ envC ns ψ b')
+                ((nlDb mC DB ns b').idx (nlψ envC ns ψ b') (nlFr mC ctx g.nP ns ψ xs b'))).carrier
+                (frOf (nlDb mC DB ns b').nP
+                  (nlKey mC ns ψ b' (rootVal ctx DB ψ (xs.take g.nP) Y (nlVal mC ctx ns ψ xs b'))))
+                ((genCls mC.M ψ g rd DB Dc mc cvc).m q.t))
+              ((genCls mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs))
 
 /-- A family of the tuple space never takes the point at a fitting index list. -/
 theorem holeBody_ne_pt {DB : LfpDatum V} {ψ : Name → Nat} {ps : List V} {X : Nat → V}
@@ -263,7 +271,7 @@ theorem admValS_root {envC : Env} {mC : EnvModel V envC} {ctx : NestCtx} {DB : L
     (hnI : ∀ m, m < ctx.names.length → ctx.nIdxs.getD m 0 = DB.nIdx m)
     (hkN : ctx.names.length ≤ DB.N)
     (hl0 : nlLive mC ctx DB nP ns ψ xs 0)
-    {G : Nat → Nat → V → V → Prop} {Y : Nat → V}
+    {G : V} {Y : Nat → V}
     (hY : InTupleSpace (DB.w ψ) DB.N (DB.idx ψ (xs.take nP)) Y)
     (hty : NodeKeyPlaced mC.M ψ (ns.getD (b' - 1) default)
       (rootVal ctx DB ψ (xs.take nP) Y (nlVal mC ctx ns ψ xs b'))) :
@@ -301,7 +309,7 @@ theorem admValS_root {envC : Env} {mC : EnvModel V envC} {ctx : NestCtx} {DB : L
         rw [hown b' _ hwn, hsub] at ho1
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj ho1
         rw [nlDbS_zero, nlψS_zero]
-        exact Or.inr ⟨rfl, hmN, ptAt_mkTower_mem hfit, hy⟩
+        exact mem_addOwn_nenc.mpr (Or.inr ⟨rfl, hmN, ptAt_mkTower_mem hfit, hy⟩)
       · refine ⟨by rw [hown b' _ hwn, hsub], Nat.succ_pos _, nlDp_zero_lt h0 hb, hl0, ?_, ?_, ?_⟩
         · rw [nlDbS_zero]; exact hmN
         · rw [nlDbS_zero, nlψS_zero, nlFrS_zero]; exact hfit
@@ -338,18 +346,18 @@ theorem genNodeLandRootOutS_of {envC : Env} {mC : EnvModel V envC} {g : ClassGen
     (hkN : ctx.names.length ≤ DB.N)
     (hW : GenWalkDomOut mC g rd K DB Dc mc cvc ctx p formerTys ns ψ xs) :
     GenNodeLandRootOut mC g rd K DB Dc mc cvc ctx p formerTys ns own ψ xs := by
-  intro c hc hR t j fs ht hf q hq bs hbs hlq hmq
+  intro c hc hR t j fs ht hf q hq _ hex hlq hmq
   obtain ⟨hl, hRb⟩ := hR
   have hcm : (g.cls.getD (genClsOf rd c) default).member.isSome = true := by
     rcases hRb with ⟨hm, -⟩ | ⟨h0, -⟩
     · exact hm
     · exact absurd h0 (Nat.lt_irrefl 0)
   rw [nlDbS_zero, nlψS_zero, nlFrS_zero] at ht hf
-  obtain ⟨b', h0, hb, hocc, hNM, hlive, hY⟩ := hW c hc hcm hl t ht j fs hf q hq bs hbs hlq hmq
-  refine ⟨b', ⟨hlq, Or.inr ⟨h0, hb, hNM⟩⟩, fun G ρ hA Y hYs hfY => Or.inr (Or.inr ?_)⟩
+  obtain ⟨b', h0, hb, hocc, hNM, hlive, hY⟩ := hW c hc hcm hl t ht j fs hf q hq hex hlq hmq
+  refine ⟨b', ⟨hlq, Or.inr ⟨h0, hb, hNM⟩⟩, fun bs hbs G ρ hA Y hYs hfY => Or.inr (Or.inr ?_)⟩
   rw [hA.2.1 rfl] at hfY
   rw [nlDbS_zero, nlψS_zero, nlFrS_zero] at hYs hfY
-  obtain ⟨hty, hfit, hidx, hx⟩ := hY Y hYs hfY
+  obtain ⟨hty, hfit, hidx, hx⟩ := hY bs hbs Y hYs hfY
   refine ⟨nlDp_zero_lt h0 hb, by omega,
     nlKey mC ns ψ b' (rootVal ctx DB ψ (xs.take g.nP) Y (nlVal mC ctx ns ψ xs b')),
     ⟨hlive, fun h => absurd h (Nat.pos_iff_ne_zero.mp h0), fun _ => ⟨_, ?_, rfl, hfit, hidx⟩⟩, hx⟩
@@ -370,17 +378,21 @@ owner (`G`) or a kid (deeper). -/
     (nlDb mC DB ns b).HFits (nlψ envC ns ψ b) (nlFr mC ctx g.nP ns ψ xs b)
       ((nlDb mC DB ns b).carrier (nlψ envC ns ψ b) (nlFr mC ctx g.nP ns ψ xs b)) t
       ((genCls mC.M ψ g rd DB Dc mc cvc).m c) j fs →
-    ∀ q ∈ genIhd mC.M ψ g rd xs c j fs, ∀ bs, FitsS q.tele bs →
+    ∀ q ∈ genIhd mC.M ψ g rd xs c j fs, q.t < K →
+      (∃ bs, FitsS q.tele bs ∧
+        (genCls mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs) ∈ˢ
+          (genCls mC.M ψ g rd DB Dc mc cvc).Is xs q.t) →
       (genCls mC.M ψ g rd DB Dc mc cvc).Live xs q.t →
-      (genCls mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs) ∈ˢ
-        (genCls mC.M ψ g rd DB Dc mc cvc).Is xs q.t →
       ∃ b', nlRel envC ctx p formerTys (genCls mC.M ψ g rd DB Dc mc cvc)
           (fun c => g.cls.getD (genClsOf rd c) default) ns xs q.t b' ∧
-        NodeLands (ns.length + 1) (nlDb mC DB ns) (nlψ envC ns ψ)
-          (nlFr mC ctx g.nP ns ψ xs) (nlDp ns) (nodeAdm mC ctx DB g.nP ns ψ xs own) b
-          ((genCls mC.M ψ g rd DB Dc mc cvc).m c) t j fs b'
-          ((genCls mC.M ψ g rd DB Dc mc cvc).m q.t)
-          ((genCls mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs)) (q.x bs)
+        ∀ bs, FitsS q.tele bs →
+          (genCls mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs) ∈ˢ
+            (genCls mC.M ψ g rd DB Dc mc cvc).Is xs q.t →
+          NodeLands (ns.length + 1) (nlDb mC DB ns) (nlψ envC ns ψ)
+            (nlFr mC ctx g.nP ns ψ xs) (nlDp ns) (nodeAdm mC ctx DB g.nP ns ψ xs own) b
+            ((genCls mC.M ψ g rd DB Dc mc cvc).m c) t j fs b'
+            ((genCls mC.M ψ g rd DB Dc mc cvc).m q.t)
+            ((genCls mC.M ψ g rd DB Dc mc cvc).tupOf q.t (q.is bs)) (q.x bs)
 
 /-- **The rest from its two arms.** -/
 theorem genNodeFieldLandRestS_of {envC : Env} {mC : EnvModel V envC} {g : ClassGen}
@@ -390,10 +402,11 @@ theorem genNodeFieldLandRestS_of {envC : Env} {mC : EnvModel V envC} {g : ClassG
     (h0 : GenNodeLandRootOut mC g rd K DB Dc mc cvc ctx p formerTys ns own ψ xs)
     (hd : GenNodeLandDer mC g rd K DB Dc mc cvc ctx p formerTys ns own ψ xs) :
     GenNodeFieldLandRest mC g rd K DB Dc mc cvc ctx p formerTys ns own ψ xs := by
-  intro c b hc hR t j fs ht hf q hq bs hbs hlq hIs hout
+  intro c b hc hR t j fs ht hf q hq hqt ⟨bs₀, hbs₀, hIs₀⟩ hlq hout
   rcases Nat.eq_zero_or_pos b with rfl | hb
-  · exact h0 c hc hR t j fs ht hf q hq bs hbs hlq (hout rfl)
-  · exact hd c b hc hb hR t j fs ht hf q hq bs hbs hlq hIs
+  · obtain ⟨b', hR', hL⟩ := h0 c hc hR t j fs ht hf q hq hqt ⟨bs₀, hbs₀⟩ hlq (hout rfl)
+    exact ⟨b', hR', fun bs hbs _ => hL bs hbs⟩
+  · exact hd c b hc hb hR t j fs ht hf q hq hqt ⟨bs₀, hbs₀, hIs₀⟩ hlq
 
 /-- **The walk's fields land, from the own-group arm at node `0` and the rest.** -/
 theorem genNodeFieldLandS_of_rest {envC : Env} {mC : EnvModel V envC} {g : ClassGen}
@@ -410,11 +423,14 @@ theorem genNodeFieldLandS_of_rest {envC : Env} {mC : EnvModel V envC} {g : Class
         (genCtorAt g rd c j).nF = DB.nF ((genCls mC.M ψ g rd DB Dc mc cvc).m c) j)
     (hrest : GenNodeFieldLandRest mC g rd K DB Dc mc cvc ctx p formerTys ns own ψ xs) :
     GenNodeFieldLand mC g rd K DB Dc mc cvc ctx p formerTys ns own ψ xs := by
-  intro c b hc hR t j fs ht hf q hq bs hbs hlq hIs
+  intro c b hc hR t j fs ht hf q hq hqt ⟨bs₀, hbs₀, hIs₀⟩
+  have hlq : (genCls mC.M ψ g rd DB Dc mc cvc).Live xs q.t := TgtCls.live_of_mem_Is hIs₀
   by_cases hown : b = 0 ∧ (g.cls.getD (genClsOf rd q.t) default).member.isSome = true
   · obtain ⟨rfl, hmq⟩ := hown
-    exact ⟨0, genNodeLand_rootOwn hC hxs hW hrun hnF hc hR ht hq hbs hlq hmq⟩
-  · refine hrest c b hc hR t j fs ht hf q hq bs hbs hlq hIs fun hb => ?_
+    refine ⟨0, (genNodeLand_rootOwn (own := own) hC hxs hW hrun hnF hc hR ht hq hbs₀ hlq hmq).1,
+      fun bs hbs _ => ?_⟩
+    exact (genNodeLand_rootOwn (own := own) hC hxs hW hrun hnF hc hR ht hq hbs hlq hmq).2
+  · refine hrest c b hc hR t j fs ht hf q hq hqt ⟨bs₀, hbs₀, hIs₀⟩ hlq fun hb => ?_
     cases hm : (g.cls.getD (genClsOf rd q.t) default).member with
     | none => rfl
     | some _ => exact absurd ⟨hb, by rw [hm]; rfl⟩ hown

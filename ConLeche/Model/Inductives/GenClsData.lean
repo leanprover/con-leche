@@ -53,20 +53,29 @@ theorem classInd_one {C : TgtCls V} {M : Name → List Nat → V} {K : Nat} (h :
       TupleLe D.N (D.idx ψ (ps xs)) Y (D.carrier ψ (ps xs)) →
       ∀ c, c < K → C.Live xs c → ∀ t, t ∈ˢ D.idx ψ (ps xs) (C.m c) →
       ∀ j fs, D.HFits ψ (ps xs) Y t (C.m c) j fs →
-      ∀ v, v ∈ˢ famPred (K := K) (C.Is xs) (C.Cr xs) call (c, j, fs) →
+      ∀ v, v ∈ˢ unionSet K (C.Is xs) (C.Cr xs) → call c j fs v →
         ∃ c' t' y, c' < K ∧ C.Live xs c' ∧ t' ∈ˢ D.idx ψ (ps xs) (C.m c') ∧
           y ∈ˢ app (Y (C.m c')) t' ∧ v = tagged c' t' y) :
     C.ClassInd K call xs := by
-  intro P hstep v hv
+  intro P hSep hstep v hv
   obtain ⟨c0, hc0, i0, hi0, x0, hx0, rfl⟩ := mem_unionSet.mp hv
   obtain ⟨hD0, hψ0, hp0⟩ := hone c0 hc0
   have hl0 := live_of_mem_Is hi0
   have hp : FitsS (D.params ψ) (ps xs) := by
     have := hl0.2; rw [hD0, hψ0, hp0] at this; exact this
   have hcl : LfpClause M D := hD0 ▸ h.cl c0 hc0
+  let S : V := sep (unionSet K (C.Is xs) (C.Cr xs)) P hSep
   let Pm : Nat → V → V → Prop := fun n t y =>
-    ∀ c, c < K → C.m c = n → C.Live xs c → P (tagged c t y)
-  have hind := hcl.induction hp Pm fun Y hY hle hYP n _ t ht j fs hf => by
+    ∀ c, c < K → C.m c = n → C.Live xs c → tagged c t y ∈ˢ S
+  have hPm_def : ∀ n, n < D.N → DefRel 2 fun v => Pm n (v 0) (v 1) := fun n _ => by
+    refine DefRel.finForall_lt fun c _ => ?_
+    by_cases hmc : C.m c = n ∧ C.Live xs c
+    · have htagged : DefRel 2 fun v => tagged c (v 0) (v 1) ∈ˢ S := by fo_def
+      exact htagged.congr fun v =>
+        ⟨fun h _ _ => h, fun h => h hmc.1 hmc.2⟩
+    · exact (DefRel.true (V := V)).congr fun v =>
+        ⟨fun _ h1 h2 => absurd ⟨h1, h2⟩ hmc, fun _ => trivial⟩
+  have hind := hcl.induction hp Pm hPm_def fun Y hY hle hYP n _ t ht j fs hf => by
     intro c hc hmc hl
     subst hmc
     obtain ⟨hDc, hψc, hpc⟩ := hone c hc
@@ -80,16 +89,16 @@ theorem classInd_one {C : TgtCls V} {M : Name → List Nat → V} {K : Nat} (h :
     have hinj : C.injX c j fs = D.inj ψ (C.m c) j fs := by
       simp only [injX]; rw [hDc, hψc]
     rw [hinj] at hdec hmem
-    refine hstep _ hmem ⟨_, hdec, fun y hy => ?_⟩
-    obtain ⟨c', t', y', hc', hl', ht', hy', rfl⟩ := hland Y hY hle c hc hl t ht j fs hf y hy
+    refine mem_sep.mpr ⟨hmem, hstep _ hmem ⟨_, hdec, fun y hyU hcy => ?_⟩⟩
+    obtain ⟨c', t', y', hc', hl', ht', hy', rfl⟩ := hland Y hY hle c hc hl t ht j fs hf y hyU hcy
     have hNc' : C.m c' < D.N := (hone c' hc').1 ▸ h.lt_N hc'
-    exact hYP (C.m c') hNc' t' ht' y' hy' c' hc' rfl hl'
+    exact (mem_sep.mp (hYP (C.m c') hNc' t' ht' y' hy' c' hc' rfl hl')).2
   have hNc0 : C.m c0 < D.N := hD0 ▸ h.lt_N hc0
   have hi0' : i0 ∈ˢ D.idx ψ (ps xs) (C.m c0) := by
     have := idx_of_mem_Is hi0; rw [hD0, hψ0, hp0] at this; exact this
   have hx0' : x0 ∈ˢ app (D.carrier ψ (ps xs) (C.m c0)) i0 := by
     have := hx0; simp only [Cr] at this; rw [hD0, hψ0, hp0] at this; exact this
-  exact hind (C.m c0) hNc0 i0 hi0' x0 hx0' c0 hc0 rfl hl0
+  exact (mem_sep.mp (hind (C.m c0) hNc0 i0 hi0' x0 hx0' c0 hc0 rfl hl0)).2
 
 end TgtCls
 
@@ -113,7 +122,8 @@ domain at the holes of `Y`). -/
       (∀ bs, FitsS q.tele bs → FitsS (D.ids (C.m q.t) ψ (ps xs)) (q.is bs) ∧
         q.x bs = appList (fs.getD i empty) bs) ∧
       fs.getD i empty ∈ˢ
-        piTele q.tele fun bs => appList ((D.holes ψ (ps xs) Y).getD (C.m q.t) empty) (q.is bs)
+        piTele q.tele (fun bs => appList ((D.holes ψ (ps xs) Y).getD (C.m q.t) empty) (q.is bs))
+          q.tele_def (ConLeche.SetTheory.Tower.DefListFun.of_defList fun _ _ _ _ hL => by fo_def)
 
 /-- **The class induction at the generated calls, at a plain block** (`hind` of
 `GenFam.good_of`): every recursor's class one clause at one frame, the calls landing
@@ -124,8 +134,8 @@ theorem classInd_genCall {C : TgtCls V} {M : Name → List Nat → V} {K : Nat} 
     {ihd : List V → Nat → Nat → List V → List (GenIh V)} {xs : List V}
     (hcr : GenCallCrest C K D ψ ps ihd xs) :
     C.ClassInd K (genCall (ihd xs) C.tupOf) xs := by
-  refine TgtCls.classInd_one h hone fun Y hY hle c hc hl t ht j fs hf v hv => ?_
-  obtain ⟨-, q, hq, bs, hbs, rfl⟩ := mem_famPred.mp hv
+  refine TgtCls.classInd_one h hone fun Y hY hle c hc hl t ht j fs hf v _ hv => ?_
+  obtain ⟨q, hq, bs, hbs, rfl⟩ := hv
   obtain ⟨hqt, hlq, hmk, i, hrow, hfi⟩ := hcr Y hY hle c hc hl t ht j fs hf q hq
   obtain ⟨his, hx⟩ := hrow bs hbs
   obtain ⟨hDq, hψq, hpq⟩ := hone q.t hqt
