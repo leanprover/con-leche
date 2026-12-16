@@ -12,8 +12,9 @@ public import Std.Data.ExtHashMap
 Substitution, the zero-ness readings, and the universe level
 comparison: `leq` and `isEquiv` decide `≤` and `=` of levels at every
 assignment of their parameters, through the guarded normal form
-(`norm`, task #677).  Both are total and complete: soundness and
-completeness against `Level.eval` are proved in `ConLeche.Verify.Level`.
+(`norm`, tasks #677, #678), which is canonical.  Both are total and
+complete: soundness and completeness against `Level.eval` are proved in
+`ConLeche.Verify.Level`.
 -/
 
 namespace ConLeche.Level
@@ -76,11 +77,17 @@ dominated by one piece of `r` (`pieceLe`: a weaker or equal guard, the
 same parameter, a larger offset).  The completeness proof
 (`ConLeche.Verify.Level`) chooses, per piece of `l`, the assignment
 that sets the guard to `1` (and the piece's parameter to a value larger
-than every constant of `r`).  The algorithm and proof follow the
-separation argument of Géran ("A Canonical Form for Universe Levels in
-Impredicative Type Theory"), as ported to Lean by Lean4Lean (Mario
-Carneiro) and lean4#15198 (Arthur Adjedj); the comparison needs no
-canonical form, so the map keeps dominated pieces. -/
+than every constant of `r`).
+
+The normal form is canonical (`norm`, `Verify.Level.norm_eq_iff`):
+a guard is a list sorted by `nameLt` without duplicates (a parameter
+piece's parameter is not in it), and `NF.minimize` drops every piece
+dominated by a piece at another key; two such maps of levels equal at
+every assignment are equal, as `Std.ExtHashMap`s.  `isEquiv` compares
+them.  The algorithm and proof follow the separation argument of Géran
+("A Canonical Form for Universe Levels in Impredicative Type Theory"),
+as ported to Lean by Lean4Lean (Mario Carneiro) and lean4#15198 (Arthur
+Adjedj). -/
 
 /-- The structural order of names (anonymous, then strings, then
 numbers; prefix first). -/
@@ -118,6 +125,11 @@ abbrev Key := List Name × Option Name
 /-- A guarded normal form: every key with the largest offset met for
 it.  A constant key's offset is never `0`. -/
 abbrev NF := Std.HashMap Key Nat
+
+/-- The empty normal form.  Two buckets: most normal forms have one to
+three pieces, and `{}` has sixteen buckets, each one visited by every
+`fold`, `map`, `filter` and `all`. -/
+def NF.empty : NF := Std.HashMap.emptyWithCapacity 2
 
 /-- Add a piece, keeping the larger offset at a key already present. -/
 @[inline] def NF.insertMax (m : NF) (key : Key) (k : Nat) : NF :=
@@ -167,8 +179,20 @@ def NF.conds (v : NF) : List (List Name) := v.fold addCondOf []
 /-- The normal form of `imax u v` from those of `u` and `v`. -/
 def NF.imax (u v : NF) : NF := (NF.conds v).foldl (fun acc c => NF.extend c u acc) v
 
-/-- The normal forms of the `max`/`imax` nodes met so far. -/
+/-- A level without `max` and `imax`: a parameter or `0`, plus a
+constant.  Most levels a checker compares are of this form; two of them
+compare without a normal form (`simpleView`). -/
+def isSimple : Level → Bool
+  | .zero | .param _ => true
+  | .succ u => isSimple u
+  | .max .. | .imax .. => false
+
+/-- The normal forms of the `max`/`imax` nodes met so far (those with a
+`max` or `imax` below them: the others cost less than a memo probe). -/
 abbrev Memo := Std.HashMap Level NF
+
+/-- The empty memo (two buckets, as `NF.empty`). -/
+def Memo.empty : Memo := Std.HashMap.emptyWithCapacity 2
 
 /-- The normal form of `l` (`pre = none`), or of `imax u l` where `pre
 = some a` and `a` is the normal form of `u`.  The second reads an
@@ -185,12 +209,17 @@ def normGo (l : Level) (pre : Option NF) (memo : Memo) : NF × Memo :=
       (NF.imax a b, memo)
   | none =>
     match l with
-    | .zero => ({}, memo)
-    | .param x => (NF.insertMax {} ([], some x) 0, memo)
+    | .zero => (NF.empty, memo)
+    | .param x => (NF.insertMax NF.empty ([], some x) 0, memo)
     | .succ u =>
       let (a, memo) := normGo u none memo
       (NF.shift a 1, memo)
     | .max u v =>
+      if isSimple u && isSimple v then
+        let (a, memo) := normGo u none memo
+        let (b, memo) := normGo v none memo
+        (NF.union a b, memo)
+      else
       match memo[l]? with
       | some r => (r, memo)
       | none =>
@@ -199,6 +228,10 @@ def normGo (l : Level) (pre : Option NF) (memo : Memo) : NF × Memo :=
         let r := NF.union a b
         (r, memo.insert l r)
     | .imax u v =>
+      if isSimple u && isSimple v then
+        let (a, memo) := normGo u none memo
+        normGo v (some a) memo
+      else
       match memo[l]? with
       | some r => (r, memo)
       | none =>
@@ -217,11 +250,16 @@ def pieceLe : Key → Nat → Key → Nat → Bool
   | (_, some _), _, (_, none), _ => false
   | (g, some x), k, (h, some y), m => x == y && k ≤ m && subsetNames h (x :: g)
 
+/-- No piece of `m` at another key dominates the piece `key`, `k`. -/
+def NF.undominated (m : NF) (key : Key) (k : Nat) : Bool :=
+  !m.any fun key' k' => key' != key && pieceLe key k key' k'
+
 /-- Drop every piece dominated by a piece at another key (Géran's
 minimisation).  Which pieces stay depends on the map's contents only,
-not on the order of their insertion. -/
+not on the order of their insertion.  Usually none is dominated: then
+the map itself, without a copy. -/
 def NF.minimize (m : NF) : NF :=
-  m.filter fun key k => !m.any fun key' k' => key' != key && pieceLe key k key' k'
+  if m.all (NF.undominated m) then m else m.filter (NF.undominated m)
 
 /-- A canonical normal form: equal exactly for levels that are equal at
 every assignment (`Verify.Level.norm_eq_iff`). -/
@@ -232,25 +270,41 @@ extensional map. -/
 def NF.canon (m : NF) : CNF := ⟨⟨Quotient.mk _ (NF.minimize m).inner⟩⟩
 
 /-- The canonical normal form of a level. -/
-def norm (l : Level) : CNF := NF.canon (normGo l none {}).1
+def norm (l : Level) : CNF := NF.canon (normGo l none Memo.empty).1
 
 /-- Every piece of `a` is dominated by a piece of `b`. -/
 def normLe (a b : NF) : Bool := a.all fun key k => b.any fun key' m => pieceLe key k key' m
 
+/-- A simple level as its parameter (none for `0`) and its constant. -/
+def simpleView : Level → Option Name × Nat
+  | .succ u => let (x, k) := simpleView u; (x, k + 1)
+  | .param x => (some x, 0)
+  | _ => (none, 0)
+
+/-- `≤` of simple levels at every assignment: `k ≤ m` and `k ≤ y + m`
+when `k ≤ m`; `x + k ≤ y + m` when `x = y` and `k ≤ m`. -/
+def simpleLe (l r : Level) : Bool :=
+  match simpleView l, simpleView r with
+  | (none, k), (_, m) => k ≤ m
+  | (some _, _), (none, _) => false
+  | (some x, k), (some y, m) => x == y && k ≤ m
+
 /-- Decide `l ≤ r` at every assignment (complete: `Verify.Level.leq_iff`).
 Syntactic equality first, pointer- and hash-first (official `is_geq`'s
-`u == v` disjunct).  One memo serves both sides. -/
+`u == v` disjunct); simple levels directly.  One memo serves both sides. -/
 def leq (l r : Level) : Bool :=
-  l == r || (let (a, memo) := normGo l none {}; normLe a (normGo r none memo).1)
+  l == r || if isSimple l && isSimple r then simpleLe l r else
+    (let (a, memo) := normGo l none Memo.empty; normLe a (normGo r none memo).1)
 
 /-- Decide `l = r` at every assignment (complete:
 `Verify.Level.isEquiv_iff`): equal canonical forms.  Syntactic equality
 first, pointer- and hash-first (official `is_equivalent`'s `lhs == rhs`,
-`level.cpp`): on a shared level one pointer compare.  One memo serves
+`level.cpp`): on a shared level one pointer compare.  Two simple levels
+are equal at every assignment only if they are equal.  One memo serves
 both sides. -/
 def isEquiv (l r : Level) : Bool :=
-  l == r || (let (a, memo) := normGo l none {}
-    NF.canon a == NF.canon (normGo r none memo).1)
+  l == r || (!(isSimple l && isSimple r) && (let (a, memo) := normGo l none Memo.empty
+    NF.canon a == NF.canon (normGo r none memo).1))
 
 /-- Decide pointwise equality of two level lists (`false` on length
 mismatch). -/

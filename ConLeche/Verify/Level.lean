@@ -88,8 +88,8 @@ theorem evalNF_le_iff {φ : Name → Nat} {n : Nat} {m : NF} :
 theorem eq_of_le_iff {a b : Nat} (h : ∀ n, a ≤ n ↔ b ≤ n) : a = b :=
   Nat.le_antisymm ((h b).mpr (Nat.le_refl _)) ((h a).mp (Nat.le_refl _))
 
-theorem evalNF_empty (φ : Name → Nat) : evalNF φ {} = 0 := by
-  simp [evalNF, evalList]
+theorem evalNF_empty (φ : Name → Nat) : evalNF φ NF.empty = 0 := by
+  simp [NF.empty, evalNF, evalList]
 
 theorem pieceEval_max (φ : Name → Nat) (key : Key) (a b : Nat) :
     pieceEval φ key (Nat.max a b) = Max.max (pieceEval φ key a) (pieceEval φ key b) := by
@@ -308,7 +308,7 @@ theorem evalNF_imax (φ : Name → Nat) (u v : NF) :
 /-- No constant key holds the offset `0`. -/
 def NoZero (m : NF) : Prop := ∀ g, m[((g, none) : Key)]? ≠ some 0
 
-theorem noZero_empty : NoZero {} := by simp [NoZero]
+theorem noZero_empty : NoZero NF.empty := by simp [NF.empty, NoZero]
 
 theorem NoZero.insertMax {m : NF} (hm : NoZero m) {key : Key} {k : Nat}
     (hk : key.2 = none → k ≠ 0) : NoZero (NF.insertMax m key k) := by
@@ -417,24 +417,36 @@ theorem normGo_spec (l : Level) (pre : Option NF) (memo : Memo) (hm : MemoOK mem
     rw [normGo.eq_5, h]
     obtain ⟨hm1, hb, hbe⟩ := h ▸ ihu hm (by simp)
     exact ⟨hm1, NoZero.shift (by omega), fun φ => by simp [evalNF_shift, preEval, eval, hbe φ]⟩
-  | case6 memo u v r h =>
-    rw [normGo.eq_6, h]
+  | case6 memo u v hs a memo1 hu b memo2 hv ihu ihv =>
+    rw [normGo.eq_6, ite_eq_left hs, hu]
+    simp only [hv]
+    obtain ⟨hm1, ha, hae⟩ := hu ▸ ihu hm (by simp)
+    obtain ⟨hm2, hb, hbe⟩ := hv ▸ ihv hm1 (by simp)
+    exact ⟨hm2, ha.union hb, fun φ => by
+      simp [evalNF_union, hae φ, hbe φ, eval, preEval] at *⟩
+  | case7 memo u v hs r h =>
+    rw [normGo.eq_6, ite_eq_right hs, h]
     obtain ⟨hr, he⟩ := hm _ _ h
     exact ⟨hm, hr, he⟩
-  | case7 memo u v a memo1 hu b memo2 hv hn ihu ihv =>
-    rw [normGo.eq_6, hn, hu]
+  | case8 memo u v hs a memo1 hu b memo2 hv hn ihu ihv =>
+    rw [normGo.eq_6, ite_eq_right hs, hn, hu]
     simp only [hv]
     obtain ⟨hm1, ha, hae⟩ := hu ▸ ihu hm (by simp)
     obtain ⟨hm2, hb, hbe⟩ := hv ▸ ihv hm1 (by simp)
     have he : ∀ φ, evalNF φ (NF.union a b) = eval φ (u.max v) := fun φ => by
       simp [evalNF_union, hae φ, hbe φ, eval, preEval] at *
     exact ⟨hm2.insert (ha.union hb) he, ha.union hb, he⟩
-  | case8 memo u v r h =>
-    rw [normGo.eq_7, h]
+  | case9 memo u v hs a memo1 hu ihu ihv =>
+    rw [normGo.eq_7, ite_eq_left hs, hu]
+    obtain ⟨hm1, ha, hae⟩ := hu ▸ ihu hm (by simp)
+    obtain ⟨hm2, hr, hre⟩ := ihv hm1 (by rintro a' ⟨⟩; exact ha)
+    exact ⟨hm2, hr, fun φ => by rw [hre φ]; simp only [preEval, eval, hae φ]⟩
+  | case10 memo u v hs r h =>
+    rw [normGo.eq_7, ite_eq_right hs, h]
     obtain ⟨hr, he⟩ := hm _ _ h
     exact ⟨hm, hr, he⟩
-  | case9 memo u v a memo1 hu r memo2 hv hn ihu ihv =>
-    rw [normGo.eq_7, hn, hu]
+  | case11 memo u v hs a memo1 hu r memo2 hv hn ihu ihv =>
+    rw [normGo.eq_7, ite_eq_right hs, hn, hu]
     simp only [hv]
     obtain ⟨hm1, ha, hae⟩ := hu ▸ ihu hm (by simp)
     obtain ⟨hm2, hr, hre⟩ := hv ▸ ihv hm1 (by rintro a' ⟨⟩; exact ha)
@@ -579,7 +591,7 @@ theorem normGo_none (l : Level) {memo : Memo} (hm : MemoOK memo) :
       ∧ ∀ φ, evalNF φ (normGo l none memo).1 = eval φ l :=
   normGo_spec l none memo hm (by simp)
 
-theorem memoOK_empty : MemoOK {} := by simp [MemoOK]
+theorem memoOK_empty : MemoOK Memo.empty := by simp [Memo.empty, MemoOK]
 
 /-- Two normal forms, exact for `l` and `r`: `normLe` decides `≤`. -/
 theorem normLe_iff {l r : Level} {a b : NF} (ha : NoZero a) (hae : ∀ φ, evalNF φ a = eval φ l)
@@ -594,17 +606,84 @@ theorem normLe_iff {l r : Level} {a b : NF} (ha : NoZero a) (hae : ∀ φ, evalN
     exact listLe_complete ha.toList fun φ => by
       rw [← evalNF, ← evalNF, hae, hbe]; exact h φ
 
+/-! ### Simple levels -/
+
+/-- The value of a simple level, read off its view. -/
+theorem eval_simple {φ : Name → Nat} : ∀ {l : Level}, isSimple l = true →
+    eval φ l = (match (simpleView l).1 with | some x => φ x | none => 0) + (simpleView l).2
+  | .zero, _ => rfl
+  | .param _, _ => rfl
+  | .succ u, h => by
+    simp only [isSimple] at h
+    simp only [eval, simpleView, eval_simple h]; omega
+
+theorem simpleLe_iff {l r : Level} (hl : isSimple l = true) (hr : isSimple r = true) :
+    simpleLe l r = true ↔ ∀ φ, eval φ l ≤ eval φ r := by
+  simp only [simpleLe]
+  conv => rhs; intro φ; rw [eval_simple hl, eval_simple hr]
+  generalize simpleView l = vl, simpleView r = vr
+  obtain ⟨_ | x, k⟩ := vl <;> obtain ⟨_ | y, m⟩ := vr <;>
+    simp only [decide_eq_true_eq, Bool.false_eq_true, false_iff, Bool.and_eq_true,
+      beq_iff_eq, Nat.zero_add]
+  · exact ⟨fun h _ => h, fun h => h fun _ => 0⟩
+  · exact ⟨fun h _ => by omega, fun h => by simpa using h fun _ => 0⟩
+  · intro h; have := h fun _ => m + 1; omega
+  · constructor
+    · rintro ⟨rfl, h⟩ φ; omega
+    · intro h
+      by_cases hxy : x = y
+      · subst hxy; exact ⟨rfl, by have := h fun _ => 0; simpa using this⟩
+      · have := h fun z => if z = x then m + 1 else 0
+        simp [Ne.symm hxy] at this; omega
+
+theorem simpleView_inj : ∀ {l r : Level}, isSimple l = true → isSimple r = true →
+    simpleView l = simpleView r → l = r
+  | .zero, .zero, _, _, _ => rfl
+  | .param _, .param _, _, _, h => by simp only [simpleView, Prod.mk.injEq] at h; rw [Option.some.inj h.1]
+  | .succ u, .succ v, hl, hr, h => by
+    simp only [isSimple] at hl hr
+    simp only [simpleView, Prod.mk.injEq, Nat.add_right_cancel_iff] at h
+    rw [simpleView_inj hl hr (Prod.ext h.1 h.2)]
+  | .zero, .param _, _, _, h => by simp [simpleView] at h
+  | .param _, .zero, _, _, h => by simp [simpleView] at h
+  | .succ _, .zero, _, _, h => by simp [simpleView] at h
+  | .zero, .succ _, _, _, h => by simp [simpleView] at h
+  | .succ _, .param _, _, _, h => by simp [simpleView] at h
+  | .param _, .succ _, _, _, h => by simp [simpleView] at h
+
+/-- Simple levels equal at every assignment are equal. -/
+theorem eq_of_simple {l r : Level} (hl : isSimple l = true) (hr : isSimple r = true)
+    (h : ∀ φ, eval φ l = eval φ r) : l = r := by
+  have h1 := (simpleLe_iff hl hr).mpr fun φ => Nat.le_of_eq (h φ)
+  have h2 := (simpleLe_iff hr hl).mpr fun φ => Nat.le_of_eq (h φ).symm
+  refine simpleView_inj hl hr ?_
+  simp only [simpleLe] at h1 h2
+  revert h1 h2
+  obtain ⟨_ | x, k⟩ := simpleView l <;> obtain ⟨_ | y, m⟩ := simpleView r <;>
+    simp only [decide_eq_true_eq, Bool.false_eq_true, Bool.and_eq_true, beq_iff_eq,
+      false_imp_iff, Prod.mk.injEq] <;> intros <;> simp_all <;> omega
+
 /-- **Completeness and soundness of `leq`.** -/
 theorem leq_iff {l r : Level} : leq l r = true ↔ ∀ φ, eval φ l ≤ eval φ r := by
   obtain ⟨hm, ha, hae⟩ := normGo_none l memoOK_empty
   obtain ⟨-, -, hbe⟩ := normGo_none r hm
   have key := normLe_iff ha hae hbe
-  simp only [leq, Bool.or_eq_true, key]
-  constructor
-  · rintro (h | h)
-    · intro φ; rw [eq_of_beq h]; exact Nat.le_refl _
-    · exact h
-  · exact .inr
+  simp only [leq, Bool.or_eq_true]
+  split
+  · next hs =>
+    simp only [Bool.and_eq_true] at hs
+    rw [simpleLe_iff hs.1 hs.2]
+    constructor
+    · rintro (h | h)
+      · intro φ; rw [eq_of_beq h]; exact Nat.le_refl _
+      · exact h
+    · exact .inr
+  · rw [key]
+    constructor
+    · rintro (h | h)
+      · intro φ; rw [eq_of_beq h]; exact Nat.le_refl _
+      · exact h
+    · exact .inr
 
 theorem leq_sound {l r : Level} (h : leq l r = true) : ∀ φ, eval φ l ≤ eval φ r :=
   leq_iff.mp h
@@ -791,7 +870,7 @@ def KeyOK : Key → Prop
 /-- Every key of the map is canonical. -/
 def Canon (m : NF) : Prop := ∀ key k, m[key]? = some k → KeyOK key
 
-theorem canon_empty : Canon {} := by simp [Canon]
+theorem canon_empty : Canon NF.empty := by simp [NF.empty, Canon]
 
 theorem Canon.insertMax {m : NF} (hm : Canon m) {key : Key} {k : Nat} (hk : KeyOK key) :
     Canon (NF.insertMax m key k) := by
@@ -904,9 +983,15 @@ theorem normGo_canon (l : Level) (pre : Option NF) (memo : Memo) (hm : MemoCanon
     rw [normGo.eq_5, h]
     obtain ⟨hm1, hb⟩ := h ▸ ihu hm (by simp)
     exact ⟨hm1, hb.shift 1⟩
-  | case6 memo u v r h => rw [normGo.eq_6, h]; exact ⟨hm, hm _ _ h⟩
-  | case7 memo u v a memo1 hu b memo2 hv hn ihu ihv =>
-    rw [normGo.eq_6, hn, hu]
+  | case6 memo u v hs a memo1 hu b memo2 hv ihu ihv =>
+    rw [normGo.eq_6, ite_eq_left hs, hu]
+    simp only [hv]
+    obtain ⟨hm1, ha⟩ := hu ▸ ihu hm (by simp)
+    obtain ⟨hm2, hb⟩ := hv ▸ ihv hm1 (by simp)
+    exact ⟨hm2, ha.union hb⟩
+  | case7 memo u v hs r h => rw [normGo.eq_6, ite_eq_right hs, h]; exact ⟨hm, hm _ _ h⟩
+  | case8 memo u v hs a memo1 hu b memo2 hv hn ihu ihv =>
+    rw [normGo.eq_6, ite_eq_right hs, hn, hu]
     simp only [hv]
     obtain ⟨hm1, ha⟩ := hu ▸ ihu hm (by simp)
     obtain ⟨hm2, hb⟩ := hv ▸ ihv hm1 (by simp)
@@ -915,9 +1000,13 @@ theorem normGo_canon (l : Level) (pre : Option NF) (memo : Memo) (hm : MemoCanon
     split at h'
     · cases h'; exact ha.union hb
     · exact hm2 l' r' h'
-  | case8 memo u v r h => rw [normGo.eq_7, h]; exact ⟨hm, hm _ _ h⟩
-  | case9 memo u v a memo1 hu r memo2 hv hn ihu ihv =>
-    rw [normGo.eq_7, hn, hu]
+  | case9 memo u v hs a memo1 hu ihu ihv =>
+    rw [normGo.eq_7, ite_eq_left hs, hu]
+    obtain ⟨hm1, ha⟩ := hu ▸ ihu hm (by simp)
+    exact ihv hm1 (by rintro a' ⟨⟩; exact ha)
+  | case10 memo u v hs r h => rw [normGo.eq_7, ite_eq_right hs, h]; exact ⟨hm, hm _ _ h⟩
+  | case11 memo u v hs a memo1 hu r memo2 hv hn ihu ihv =>
+    rw [normGo.eq_7, ite_eq_right hs, hn, hu]
     simp only [hv]
     obtain ⟨hm1, ha⟩ := hu ▸ ihu hm (by simp)
     obtain ⟨hm2, hr⟩ := hv ▸ ihv hm1 (by rintro a' ⟨⟩; exact ha)
@@ -1000,7 +1089,22 @@ theorem length_filter_lt {α : Type} {P Q : α → Bool} : ∀ {L : List α},
 theorem getElem?_minimize {m : NF} {key : Key} {k : Nat} :
     (NF.minimize m)[key]? = some k ↔ m[key]? = some k ∧
       ∀ key' k', m[key']? = some k' → key' ≠ key → pieceLe key k key' k' = false := by
-  simp only [NF.minimize, Std.HashMap.getElem?_filter', Option.filter_eq_some_iff,
+  have hf : (NF.minimize m)[key]? = (m.filter (NF.undominated m))[key]? := by
+    unfold NF.minimize
+    split
+    · next hall =>
+      rw [Std.HashMap.getElem?_filter']
+      cases h : m[key]? with
+      | none => rfl
+      | some k' =>
+        have := (Std.HashMap.all_eq_true_iff_forall_mem_getElem.mp hall) key
+          (Std.HashMap.mem_iff_isSome_getElem?.mpr (by simp [h]))
+        rw [Std.HashMap.getElem_eq_get_getElem?] at this
+        simp only [h, Option.get_some] at this
+        simp [Option.filter, this]
+    · rfl
+  rw [hf]
+  simp only [NF.undominated, Std.HashMap.getElem?_filter', Option.filter_eq_some_iff,
     Bool.not_eq_true', ← Std.HashMap.any_toList, List.any_eq_false,
     Std.HashMap.mem_toList_iff_getElem?_eq_some, Bool.and_eq_true, bne_iff_ne, ne_eq,
     not_and, Bool.not_eq_true, Prod.forall]
@@ -1130,7 +1234,7 @@ theorem normGo_all (l : Level) {memo : Memo} (hm : MemoOK memo) (hc : MemoCanon 
   have h2 := normGo_canon l none memo hc (by simp)
   ⟨⟨h1.1, h2.1⟩, h1.2.1, h2.2, h1.2.2⟩
 
-theorem memoCanon_empty : MemoCanon {} := by simp [MemoCanon]
+theorem memoCanon_empty : MemoCanon Memo.empty := by simp [Memo.empty, MemoCanon]
 
 /-- **The normal form is canonical**: equal exactly for levels equal at
 every assignment. -/
@@ -1144,12 +1248,16 @@ theorem isEquiv_iff {l r : Level} : isEquiv l r = true ↔ ∀ φ, eval φ l = e
   obtain ⟨⟨hm, hmc⟩, ha, hca, hae⟩ := normGo_all l memoOK_empty memoCanon_empty
   obtain ⟨-, hb, hcb, hbe⟩ := normGo_all r hm hmc
   have key := canon_eq_iff ha hca hb hcb hae hbe
-  simp only [isEquiv, Bool.or_eq_true, beq_iff_eq, key]
+  simp only [isEquiv, Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq, key]
   constructor
-  · rintro (h | h)
+  · rintro (h | ⟨-, h⟩)
     · intro φ; rw [h]
     · exact h
-  · exact .inr
+  · intro h
+    cases hs : (isSimple l && isSimple r)
+    · exact .inr ⟨rfl, h⟩
+    · simp only [Bool.and_eq_true] at hs
+      exact .inl (eq_of_simple hs.1 hs.2 h)
 
 theorem isEquiv_sound {l r : Level} (h : isEquiv l r = true) : ∀ φ, eval φ l = eval φ r :=
   isEquiv_iff.mp h

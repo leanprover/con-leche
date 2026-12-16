@@ -2913,6 +2913,7 @@
 # 60.2 G instructions, its piece lists compared pairwise; here 0.13 G).  level_dag_tower: a
 # `max T T` tower 20 deep (a DAG of 20 nodes, a tree of 2^20 leaves; master 2.05 G, here
 # 0.20 G, the rest being the tree walk of the parameter check).  Official accepts both.
+# level_dup_chain is committed gzipped (~20k lines).
 0 level_dup_chain.ndjson
 0 level_dag_tower.ndjson
 # --- Recursor-check additions, bad side (lane SMALLFIX;

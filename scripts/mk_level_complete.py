@@ -30,6 +30,7 @@ it), so the streams are written here rather than exported.
 
 Usage: scripts/mk_level_complete.py   (writes under tests/e2e/)
 """
+import gzip
 import json
 import os
 
@@ -46,6 +47,19 @@ def dump(name, recs):
         for r in recs:
             f.write(json.dumps(r, separators=(",", ":"), ensure_ascii=False) + "\n")
     print("%s: %d lines" % (name, len(recs)))
+
+
+def dump_gz(name, recs):
+    """`level_dup_chain` has ~20k lines: committed gzipped, deterministically (as
+    `scripts/mk_level_fuel.py`; `tests/arena.sh` reads the `.gz`)."""
+    p = os.path.join(ROOT, "tests/e2e", name + ".gz")
+    text = "".join(json.dumps(r, separators=(",", ":"), ensure_ascii=False) + "\n"
+                   for r in recs)
+    with open(p, "wb") as raw, \
+            gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0,
+                          compresslevel=9) as f:
+        f.write(text.encode("utf-8"))
+    print("%s.gz: %d lines" % (name, len(recs)))
 
 
 class S:
@@ -141,7 +155,7 @@ def level_complete_leq():
     dump("level_complete_leq.ndjson", s.recs)
 
 
-def level_dup(name, big):
+def level_dup(name, big, out=dump):
     s = S()
     d = s.name("s")
     u = s.name("u")
@@ -158,7 +172,7 @@ def level_dup(name, big):
     val = s.ex(sort=B)
     s.recs.append({"def": {"all": [d], "hints": {"regular": 1}, "levelParams": [u, v, w],
                            "name": d, "safety": "safe", "type": ty, "value": val}})
-    dump(name, s.recs)
+    out(name, s.recs)
 
 
 def rep(s, X, n):
@@ -182,5 +196,5 @@ def tower(s, X, X2, W):
 if __name__ == "__main__":
     level_complete_equiv()
     level_complete_leq()
-    level_dup("level_dup_chain.ndjson", chain)
+    level_dup("level_dup_chain.ndjson", chain, dump_gz)
     level_dup("level_dag_tower.ndjson", tower)
