@@ -56,7 +56,7 @@ with $u, v$ levels and $p$ a level parameter of the enclosing
 declaration.  A _valuation_ $phi$ maps each level parameter to a
 natural number, and a level
 #src("whitepaper/Fragment/Level.lean", 50, 56)[means the natural number] $phi(u)$
-(#src("ConLeche/Kernel/Level.lean", 246, 251)[as in con-leche]):
+(#src("ConLeche/Kernel/Level.lean", 500, 505)[as in con-leche]):
 $
   phi(0) = 0, quad phi(u + 1) = phi(u) + 1, quad
   phi(max(u, v)) = max(phi(u), phi(v)), \
@@ -74,10 +74,10 @@ $
   u <= v "answered yes" & <==> forall phi. thin phi(u) <= phi(v), \
   u = v "answered yes" & <==> forall phi. thin phi(u) = phi(v)
 $
-(#src("ConLeche/Kernel/Level.lean", 134, 134)[the real $<=$],
-#src("ConLeche/Kernel/Level.lean", 140, 141)[the real $=$] and the proofs
-that they #src("ConLeche/Verify/Level.lean", 272, 272)[meet]
-#src("ConLeche/Verify/Level.lean", 288, 288)[this specification]).  We write
+(#src("ConLeche/Kernel/Level.lean", 405, 406)[the real $<=$],
+#src("ConLeche/Kernel/Level.lean", 423, 424)[the real $=$] and the proofs
+that they #src("ConLeche/Verify/Level.lean", 847, 847)[meet]
+#src("ConLeche/Verify/Level.lean", 1507, 1507)[this specification]).  We write
 $u eq.dot v$ for "the oracle says $u = v$".
 
 == The three relations <sec:rules>

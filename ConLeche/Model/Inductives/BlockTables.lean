@@ -9,7 +9,6 @@ import ConLeche.Verify.Inductives.DirectInv
 import ConLeche.Verify.Inductives.BlockWF
 import ConLeche.Verify.Inductives.BlockInv
 import ConLeche.Verify.Inductives.NfMemberFree
-import ConLeche.Verify.PropWhen
 import ConLeche.Verify.LooseBVar
 import ConLeche.SetModel.IdxTuple
 import ConLeche.SetModel.PiTeleSort

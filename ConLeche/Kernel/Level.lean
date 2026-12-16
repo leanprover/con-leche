@@ -87,7 +87,11 @@ every assignment are equal, as `Std.ExtHashMap`s.  `isEquiv` compares
 them.  The algorithm and proof follow the separation argument of Géran
 ("A Canonical Form for Universe Levels in Impredicative Type Theory"),
 as ported to Lean by Lean4Lean (Mario Carneiro) and lean4#15198 (Arthur
-Adjedj). -/
+Adjedj).
+
+`leq` and `isEquiv` run three stages: syntactic equality, the cheap
+reading `flat` (sound, incomplete, linear in the level's distinct
+`max` children), and the normal forms. -/
 
 /-- The structural order of names (anonymous, then strings, then
 numbers; prefix first). -/
