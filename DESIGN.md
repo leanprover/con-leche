@@ -129576,3 +129576,144 @@ the `level_fuel_*` fixtures become accepts, the two `level_complete_*` fixtures 
 gates re-run after their update): plain-reach (880), olean gate 722/722, self-check, olean
 compare 0 differences, axioms pinned (75), arena tutorial 90/92, e2e 715/715, the trusted and
 `--jobs` sweeps without divergence.
+
+## TASK #678 — the level normal form as a canonical map, with a cheap stage in front (2026-12-16, agent/678-level-map, base master 65745f482)
+
+**Why.**  #677's normal form was a list of pieces, built top-down.  Two defects: duplicates
+(`max u (max u … u)`, `n` copies, gave `2n` pieces, and `normLe` is quadratic in them), and
+shared level nodes (a level is a DAG; `max x x` doubles per layer) were walked as a tree.  The
+maintainer asked for a proper map, built bottom-up and memoised per node; addendum 1 made it
+canonical (`Std.ExtHashMap`, `norm_eq_iff`); addenda 2–4 put a cheap, never-blow-up stage in
+front of it, as lean4#15198 keeps its earlier normalisation in front of the canonical form.
+
+**Design.**  Three stages in `leq` and `isEquiv` (`Kernel/Level.lean`):
+
+1. `l == r` (pointer and hash first), as before.
+2. The cheap stage `flat : Level → List (Level × Nat)`: the level as the maximum of offset bases
+   `b + k`, `b` a parameter, `0` or an `imax`; `flatIns` merges an equal base (larger offset) and
+   otherwise orders by the base's hash; `flatPrune` drops the constants when another piece has an
+   offset at least as large; `succ` adds `1` to every offset (`[(0,1)]` for no piece); `max a b`
+   with `a == b` is read once (a `max x x` tower costs its depth); `imax u v` is `max u v` where
+   `v` has a piece with an offset, `[]` where `v` has none, `v` where `u` has none, `u` where both
+   read alike, else the base `imax (flatToLevel u) (flatToLevel v)`.  `isEquiv` compares the two
+   lists for equality, `leq` checks `flatLe` (every piece below a piece: same base and a smaller
+   offset, or a constant below an offset).  Sound, not complete: only a `true` is final.  This is
+   our own cheap stage, not a port of Lean's `Level.normalize`/kernel `normalize` (addendum 4 left
+   the choice open): it is a flat list instead of a rebuilt level, it simplifies `imax`, and its
+   soundness proof is ~150 lines.
+3. The normal forms (`leqNF`, `isEquivNF`): two simple levels (no `max`/`imax`, `isSimple`)
+   compare by `simpleView` (parameter, offset); `isEquiv l 0` (the proposition test) is
+   `isAlwaysZero l` (official `is_zero`); otherwise the map normal form.
+
+**The map normal form.**  `NF := Std.HashMap Key Nat`, `Key := List Name × Option Name`: a guard
+(the parameters that must be nonzero) and optionally the piece's parameter; the value is the
+largest offset met for the key.  Key `(g, none)`, offset `k`: `k` where `g` is nonzero, else `0`
+(never stored with `k = 0`).  Key `(g, some x)`, offset `k`: `x + k` where `x` and `g` are
+nonzero.  Guards are lists sorted by `nameLt` (cached hash, then `nameCmp`, the structural order;
+proved a strict total order: `nameLt_irrefl`, `nameLt_trans`, `nameLt_total`) without
+duplicates, and a parameter piece's parameter is not in its guard (`KeyOK`, `Canon`); so a key is
+determined by the set it stands for (`Sorted.ext`).  Built bottom-up by `normGo l pre memo`:
+
+* `0` → `∅`; `param x` → `{(∅, x) ↦ 0}`; `succ u` → every offset `+1`, and `(∅, none) ↦ 1` merged
+  (`NF.shift`); `max u v` → merge, larger offset per key (`NF.union`, `NF.insertMax` = `alter`).
+* `imax u v` → `NF.imax`: `v`'s pieces, plus for each condition `c` in `NF.conds v` the pieces of
+  `u` re-keyed to `(g ∪ c) \ {y}` (`extKey`, merged).  A condition is a constant piece's guard
+  (`k > 0`) or a parameter piece's guard with its parameter; `addCond` keeps an antichain (a
+  condition containing another is dropped), so one of them holds exactly where `v ≠ 0`.
+* An `imax` chain is read as `imax (max u v) w` (`pre = some a` carries the normal form of the
+  accumulated left side), so a chain of `n` binders costs `n` steps.  **Deliberate difference from
+  upstream** (lean4#15198, Lean4Lean): upstream splits `imax u (imax v w)` into `imax u w` and
+  `imax v w`, which copies the tail and is exponential in the chain length (#677 measured the
+  Init export running out of memory with that split); ours is linear and equal at every
+  assignment.
+* Memo: `Std.HashMap Level NF`, consulted and filled at `max`/`imax` nodes that have a `max`/`imax`
+  child (the others cost less than a probe), keyed by the level (hash and pointer first); one memo
+  serves both sides of a comparison.  Maps start with two buckets (`NF.empty`, `Memo.empty`; `{}`
+  has sixteen, each visited by `fold`/`map`/`filter`/`all`).
+
+Canonical form: `NF.minimize` drops every piece dominated by a piece at another key (`pieceLe`,
+#677's domination; it returns the map itself when nothing is dominated), `NF.canon` wraps the
+result as a `Std.ExtHashMap` (`CNF`), `norm l := NF.canon (normGo l none ∅).1`.  `isEquivNF`
+compares `NF.canon` of both sides with `==`; `leqNF` keeps the domination check `normLe` (on the
+unminimised maps).
+
+**Proofs** (`Verify/Level.lean`, 485 → 1698 lines; no new axioms, `norm_eq_iff` pinned at
+`[propext, Classical.choice, Quot.sound]` in `LevelTests.lean`):
+
+```
+theorem norm_eq_iff {l r : Level} : norm l = norm r ↔ ∀ φ, eval φ l = eval φ r
+```
+
+and `leq_iff`, `isEquiv_iff`, `isEquivList_iff` with unchanged statements (and the corollaries).
+Exactness: `evalNF φ m` (maximum over `m.toList`) is characterised by `evalNF_le_iff` (through
+`mem_toList_iff_getElem?_eq_some`), so every operation is exact by `getElem?` lemmas
+(`evalNF_insertMax`, `_union`, `_shift`, `_extend`, `_imax`, `anyHolds_conds`); `normGo_spec` and
+`normGo_canon` by `normGo.induct` with the memo invariants `MemoOK`/`MemoCanon`.  Separation
+(`exists_pieceLe`) is #677's, over map entries.  Canonicity: `pieceLe` is reflexive, transitive
+on nonzero pieces (through separation on one piece) and antisymmetric on canonical keys
+(`pieceLe_antisymm`); every piece is dominated by an undominated one (`exists_max`, induction on
+the number of pieces above it); so two minimised maps exact for levels equal at every assignment
+have the same entries (`minimize_ext`), and `Std.HashMap.Equiv` gives equality of the
+`ExtHashMap`s (`canon_eq_iff_equiv`, through `ExtDHashMap.sound`/`exact`; the `ExtHashMap`'s
+`getElem?` body is not exposed).  The cheap stage: `evalFlat_flat` (exact), `flatLe_sound`.
+`zeronessOf_sound` and `isAlwaysZero_of_eval` moved from `Verify/PropWhen.lean` to
+`Verify/Level.lean` (`isEquivNF` uses them); three model modules drop their `Verify.PropWhen`
+import.  The order on names is needed only for canonicity: exactness and completeness hold for
+any guard lists.
+
+**Measurements** (`instructions:u`, `--verified`, one run each, master 65745f482 rebuilt).
+`--jobs=1` unless noted; "canonical only" is this lane without the cheap stage (a194fbfa0).
+
+| stream | master | canonical only | with cheap stage |
+|---|---|---|---|
+| init-prelude | 1.2634 G | 1.2771 G (+1.09 %) | 1.2642 G (+0.07 %) |
+| Init export (v4.38-nightly, 68 661 decls) | 294.55 G | 294.88 G (+0.12 %) | 294.47 G (−0.03 %) |
+| Std export (121 096 decls) | 464.88 G | 471.89 G (+1.49 %) | 467.72 G (+0.61 %) |
+| Mathlib (721 845 decls, `--jobs=8`) | 5484.17 G | 5514.84 G (+0.56 %) | 5484.59 G (+0.01 %) |
+| grind-ring-5 | 8.7048 G | 8.7089 G (+0.05 %) | 8.7021 G (−0.03 %) |
+| the other arena perf streams | | −0.03 % … +0.32 % | −0.03 % … +0.08 % |
+| `level_dag_tower` | 2.053 G | 0.197 G | 0.197 G |
+| `level_dup_chain` | 60.19 G | 0.129 G | 0.097 G |
+
+The canonical form alone cost +1.1 % on init-prelude, +1.5 % on Std and +0.56 % on Mathlib
+(before the cheap stage the normal forms ran 268 562 times on Std, 117 428 of them `isEquiv u
+0`; the maps allocate: `{}` alone has sixteen buckets).  The cheap stage settles nearly all of
+them (Std's most frequent: `imax 1 1` against `1`, `max (u+1) (v+1)` against
+`succ (max u v)`, `max v u` against `max u v`).  Decision (addendum 3): the cheap stage stays.  What remains on Std (+0.61 %) is
+the cheap stage's own cost (`flatIns`, the base comparisons) on comparisons master's list form
+answered as fast; Mathlib and Init show none.
+The Mathlib stream: `lean4export` 3.1.0 of Mathlib at the arena's pin (v4.36.0, fc4f59e5),
+`_tmp/ref/mathlib-full.ndjson` (6.3 GB), `--jobs=8`.
+
+**Fixtures** (`scripts/mk_level_complete.py`; official accepts both): `level_dup_chain`
+(`Sort (A+1)` against `Sort (B+1)`, `A = max w (X ⊔ … ⊔ X)`, `B = max X' (w ⊔ … ⊔ w)`, 10 000
+copies each; committed gzipped): master 60.19 G, here 0.097 G.  `level_dag_tower` (a `max T T`
+tower 20 deep): master 2.05 G, here 0.197 G; the remainder is the parameter check.  A tower 40
+deep still times out, in `Level.allParamsDefined` (a tree walk, as are `zeronessOf` and
+`Level.subst`): those walks are not memoised (follow-up).  All earlier level fixtures keep their
+verdicts.
+
+**For the con-ron / con-agua syncs.**  The spec (what refinement proofs target):
+
+* `flat`, `flatIns`, `flatUnion`, `flatPrune`, `flatSucc`, `flatToLevel`, `flatLe` as in
+  `Kernel/Level.lean` — only their soundness matters (they answer `true` or fall through), so a
+  port may order the pieces differently (the hash order is an implementation choice) and compare
+  them as multisets.
+* The normal form as an abstract finite map `(guard : finite set of names, var : option name) ↦
+  offset` with `var ∉ guard`, no constant key at offset `0`, and value `max` over pieces
+  (`evalNF`).  `normGo`'s cases above define it; merging is "larger offset per key".  The memo,
+  its placement, the bucket counts and the sorted-list encoding of guards are implementation
+  choices (a port may use sets of names and native maps).
+* `minimize` (drop pieces dominated by a piece at another key), and `isEquivNF` = equality of
+  minimised maps as sets of (key, offset); `leqNF` = `normLe` (domination).  Also the two fast
+  paths: `isAlwaysZero l` for `r = 0`, `simpleView` for two simple levels.
+* `leq l r = l == r || flatLe (flat l) (flat r) || leqNF l r`;
+  `isEquiv l r = l == r || flat l == flat r || isEquivNF l r`.
+
+**Gates.**  `lake build`, `lake test` warning-free; `tests/arena.sh` green on 4d98cdd8c (the
+final code; this record is the only later change): plain-reach (905), shake (484 allowlisted;
+new entry: `Kernel/Level.lean`'s `public import Std.Data.ExtHashMap`, reverted by the build),
+olean gate 722/722, self-check, olean compare 0 differences, axioms pinned (75), arena tutorial
+90/92, e2e 717/717, trusted and `--jobs` sweeps without divergence.  Whitepaper link anchors
+repointed (`whitepaper/links-gate.sh --update`).  README not touched (it names no level
+algorithm).
