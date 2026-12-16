@@ -58,12 +58,12 @@ a chain of Tarski–Grothendieck universes, and an inductive block's
 carrier is the least fixed point of its family functor.
 
 *Sets in types* goes the other way: ZF is encoded inside type theory
-with universes through Aczel's well-founded-tree encoding, plus
-excluded middle, and the two directions together show that the type
-theory and the set theory are of comparable strength, with the model's
-assumption sitting strictly above the type theory it models. That
-direction is ConLeche's bridge: Mathlib's `ZFSet` is the Aczel
-encoding, and the bridge turns Carneiro's ω-inaccessibles hypothesis
+with universes through Aczel's well-founded-tree encoding (Aczel
+1978, below), plus excluded middle, and the two directions together
+show that the type theory and the set theory are of comparable
+strength, with the model's assumption sitting strictly above the type
+theory it models. That direction is ConLeche's bridge: Mathlib's
+`ZFSet` is this encoding, and the bridge turns Carneiro's ω-inaccessibles hypothesis
 into an instance of the `SetTheory` interface. The paragraph in
 `OVERVIEW.md` on why the theorem does not contradict Gödel is Werner's
 conclusion restated.
@@ -93,14 +93,50 @@ datum of `ConLeche/Kernel/PropWhen.lean`), and elimination out of a
 proposition into a type is admitted exactly where the official kernel
 admits it (subsingleton elimination).
 
-### Aczel, *On relating type theories and set theories* (TYPES 1998)
+### Aczel, *The type theoretic interpretation of constructive set theory* (Logic Colloquium '77, 1978)
 
-The tree encoding of sets in type theory that the "sets in types"
-direction uses. ConLeche's own development never mentions it: the
-model tier is written against the `SetTheory` interface only, and the
-encoding appears solely in the bridge, through Mathlib's `ZFSet`. A
+The source of the tree encoding of sets in type theory: a set is a
+well-founded tree, given by a type that indexes its elements and a
+function from that type to sets. Aczel used it to interpret
+constructive set theory in Martin-Löf type theory; Werner adapts it
+to the Calculus of Inductive Constructions for the "sets in types"
+direction. Mathlib's `PSet` is this inductive type and `ZFSet` its
+quotient by extensional equality. ConLeche's own development never
+mentions it: the model tier is written against the `SetTheory`
+interface only, and the encoding appears solely in the bridge. A
 reader who wants a concrete `V` can read the bridge; a reader who
 wants to know what the proof assumes reads the class.
+
+### Aczel, *On relating type theories and set theories* (TYPES 1998)
+
+The opposite direction: types-as-sets interpretations, in classical
+set theory, of type theories close to those of Lego and Coq, as upper
+bounds on their proof-theoretic strength, with the impredicative type
+of propositions interpreted as a two-element set. Miquel and Werner,
+and Lee and Werner, credit this paper with the trace encoding of
+functions, in which a lambda-expression denotes the set of pairs of an
+argument and an element of the value:
+
+```
+λx∈A. f(x) := {(a, y) | a ∈ A, y ∈ f(a)}      app(u, a) := {y | (a, y) ∈ u}
+```
+
+A function whose values are all empty is then itself empty. With `Prop`
+interpreted as `{∅, {∅}}` and every proof as `∅`, a lambda-expression
+into proofs denotes a proof and a Π-type into propositions denotes a
+proposition, and the interpretation never needs to know which binders
+produce propositions. Barras's model of the Calculus of Constructions
+uses this encoding (citing Aczel's 1997 notes on constructive set
+theory for it), Carneiro's thesis names it, after Barras, as an
+alternative to its own sort-directed translation, and Leanabelle
+uses it.
+
+ConLeche's `Expr.eval` (`ConLeche/IsModel.lean`) does not: a
+lambda-expression denotes the graph of its body. It splits on the
+values instead, classically: a `∀` whose body denotes a truth value on
+the whole domain denotes a truth value, and a lambda-expression whose
+body denotes the proof point on the whole domain denotes the proof
+point. Like the trace encoding, the split consults no typing.
 
 ### Barras, *Sets in Coq, Coq in Sets* (Journal of Formalized Reasoning 2010)
 
@@ -355,6 +391,15 @@ faithful kernel and at understanding the metatheory; ConLeche aims at
 one theorem about one checker. ConLeche borrows lean4lean's and the
 official kernel's memoisation style (hash maps keyed on expressions
 with precomputed hashes); it does not use `Lean.Expr`.
+
+### Leanabelle (Isabelle/HOL)
+
+A checker for Lean 4 environments defined in Isabelle/HOL and proved
+sound there against a model in `ZFC_in_HOL`; it carries the checked
+theorems over to HOL. Like ConLeche, it proves acceptance sound
+directly against the model, with no metatheory of Lean in between.
+Its model encodes functions by Aczel's traces (see Aczel, TYPES 1998,
+above), where ConLeche's evaluation splits on the values.
 
 ### Abel, Öhman and Vezzosi, *Decidability of conversion for type theory in type theory* (POPL 2018); Adjedj, Lennon-Bertrand, Maillard, Pédrot and Pujet, *Martin-Löf à la Coq* (CPP 2024)
 
