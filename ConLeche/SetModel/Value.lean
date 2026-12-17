@@ -3,8 +3,6 @@ module
 public import ConLeche.SetModel.Ops
 public import ConLeche.SetTheory.Derive.Quot
 public import ConLeche.SetTheory.Derive.Choice
-public import ConLeche.SetTheory.Derive.LfpTuple
-public import ConLeche.SetModel.TupleTower
 
 @[expose] public section
 

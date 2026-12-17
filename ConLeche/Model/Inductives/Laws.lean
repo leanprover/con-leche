@@ -1,8 +1,6 @@
 module
 
 public import ConLeche.Model.Inductives.Extension
-public import ConLeche.Verify.Cached.PushChain
-import ConLeche.Verify.Cached.Scoped
 import ConLeche.Verify.CheckerF
 import ConLeche.Verify.Extend.Inversions
 import ConLeche.Model.ByteEqs

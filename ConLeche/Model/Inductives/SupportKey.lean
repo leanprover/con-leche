@@ -2,7 +2,7 @@ module
 
 public import ConLeche.Model.Inductives.SupportRead
 import ConLeche.Verify.InferLeaves
-public import ConLeche.Model.Rules.Kit
+import ConLeche.Model.Rules.Kit
 import ConLeche.Model.Rules.IotaSound
 import ConLeche.Model.Rules.Sound
 import ConLeche.Verify.Inductives.NestContInv

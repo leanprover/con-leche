@@ -1,6 +1,5 @@
 module
 
-public import ConLeche.Model.Inductives.InductCall
 public import ConLeche.Verify.Inductives.NestCallSyn
 public import ConLeche.Model.Inductives.Induct
 import ConLeche.Verify.SubstFvars

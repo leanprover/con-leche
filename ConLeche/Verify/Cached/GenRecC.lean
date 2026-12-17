@@ -18,7 +18,7 @@ import ConLeche.Verify.Cached.BlockOverlay
 public import ConLeche.Verify.Inductives.StreamRecsInv
 public import ConLeche.Verify.Inductives.TargetAuxFire
 import ConLeche.Verify.Inductives.RecStage
-public import ConLeche.Kernel.CheckDecl
+import ConLeche.Kernel.CheckDecl
 public import ConLeche.Verify.Inductives.BlockWF
 
 public section

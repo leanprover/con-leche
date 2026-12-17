@@ -2,7 +2,7 @@ module
 
 public import ConLeche.Model.Inductives.InductField
 public import ConLeche.Model.Inductives.SupportPi
-public import ConLeche.Model.Inductives.Induct
+import ConLeche.Model.Inductives.Induct
 public import ConLeche.Model.Inductives.InductBack
 import ConLeche.Verify.Inductives.TargetAuxFire
 import ConLeche.Verify.Inductives.NestNfScope

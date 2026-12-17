@@ -1,9 +1,7 @@
 module
 
-public import ConLeche.Model.Inductives.Storage
 public import ConLeche.Model.Inductives.Recursor
 public import ConLeche.Model.BasisCons
-import ConLeche.Verify.Extend.Inversions
 
 @[expose] public section
 

@@ -1,7 +1,7 @@
 module
 
-public import ConLeche.Model.Inductives.Parameters
-public import ConLeche.Model.Inductives.Laws
+import ConLeche.Model.Inductives.Parameters
+import ConLeche.Model.Inductives.Laws
 public import ConLeche.Model.Inductives.Constructor
 import ConLeche.Model.Fold
 import ConLeche.Verify.Inductives.BlockWF

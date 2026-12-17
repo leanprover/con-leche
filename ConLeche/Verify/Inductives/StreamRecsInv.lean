@@ -3,7 +3,7 @@ module
 import ConLeche.Verify.ExceptBind
 import ConLeche.Verify.Inductives.DirectInv
 import ConLeche.Verify.Inductives.BlockWF
-public import ConLeche.Kernel.Inductives.BlockInstall
+import ConLeche.Kernel.Inductives.BlockInstall
 public import ConLeche.Kernel.Inductives.StreamRecs
 
 public section

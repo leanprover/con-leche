@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Model.Inductives.SupportJoint
+import ConLeche.Model.Inductives.SupportJoint
 public import ConLeche.Model.Inductives.SupportNested
 public import ConLeche.Model.Inductives.InductGroup
 import ConLeche.Model.Env.LfpAcc

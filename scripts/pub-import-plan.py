@@ -54,6 +54,15 @@ DIR   = os.environ.get('PUBPLAN_DIR', '_tmp/m3')
 # a tree whose `rfl`s stop closing, so they stay public and the gate must not
 # ask for them again.
 FALLBACK = {
+    ('ConLeche.Model.Inductives.InductParams', 'ConLeche.Model.Inductives.InductMatch'),
+    ('ConLeche.Model.Inductives.Install', 'ConLeche.Model.Fold'),
+    ('ConLeche.Model.Inductives.SupportConstructors', 'ConLeche.Model.Inductives.SupportField'),
+    ('ConLeche.Model.Inductives.SupportNested', 'ConLeche.Model.Inductives.SupportJoint'),
+    ('ConLeche.Verify.Inductives.RecStage', 'ConLeche.Kernel.Inductives.BlockInstall'),
+    ('ConLeche.Verify.Inductives.RecStage', 'ConLeche.Kernel.Inductives.RecCheck'),
+    ('ConLeche.Verify.Inductives.ReplaceApps', 'ConLeche.Verify.Subst'),
+    ('ConLeche.Verify.Inductives.StreamRecsInv', 'ConLeche.Kernel.Inductives.StreamRecs'),
+    ('ConLeche.Verify.Inductives.TargetAuxFire', 'ConLeche.Verify.Shift'),
     # task #630: `BasisBlock.lean`'s statements name `blockSplitRecs` (`Kernel.Install`'s
     # re-export, `BasisBlock.lean:39`) and reach `BasisKind.installed` by dot-notation
     # (`EnvPreds`, `:29`); the census attributes them elsewhere since `Positivity` imports

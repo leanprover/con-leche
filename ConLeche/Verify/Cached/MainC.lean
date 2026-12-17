@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Model.Fold
-public import ConLeche.Cached.Decls
+import ConLeche.Cached.Decls
 import ConLeche.Model.IndTier
 import ConLeche.Model.DeclsRun
 public section

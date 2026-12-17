@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Model.Inductives.ClassIndices
-public import ConLeche.Model.Inductives.Projection
+import ConLeche.Model.Inductives.Projection
 import ConLeche.Semantics.EvalGen
 
 @[expose] public section

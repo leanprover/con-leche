@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Model.Inductives.VisitPair
-public import ConLeche.Model.Inductives.InductBack
+import ConLeche.Model.Inductives.InductBack
 public import ConLeche.Model.Inductives.InductMatch
 public import ConLeche.Model.Inductives.Support
 import ConLeche.Model.Inductives.Fields

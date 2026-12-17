@@ -2,7 +2,7 @@ module
 
 public import ConLeche.Model.Inductives.Signature
 public import ConLeche.Model.Env.LfpHoleOp
-public import ConLeche.Semantics.EvalTele
+import ConLeche.Semantics.EvalTele
 public import ConLeche.Model.Cover
 public import ConLeche.Verify.Cached.PureRun
 import ConLeche.Verify.Cached.PushChain

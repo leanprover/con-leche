@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Model.Inductives.SupportPi
-public import ConLeche.Model.Inductives.Arguments
+import ConLeche.Model.Inductives.Arguments
 import ConLeche.Semantics.EvalGen
 import ConLeche.Verify.Shift
 import ConLeche.Model.Rules.OpenKit

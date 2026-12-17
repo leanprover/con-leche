@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Model.Inductives.Domains
+import ConLeche.Model.Inductives.Domains
 public import ConLeche.Model.Inductives.Target
 import ConLeche.Model.Capstone
 import ConLeche.Verify.InferLeaves
