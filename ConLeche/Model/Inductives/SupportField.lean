@@ -7,6 +7,17 @@ import ConLeche.Verify.InferLemmas
 
 public section
 
+/-!
+# A walked field's reading is accessible
+
+`supportReading` gives the reading of a walked field (`FieldRead`, WalkField.lean) a support
+along a support relation, with a bound that reads only `SupportDepends` of the field's normal
+form.  The domains are handled by the Π-type rule (`supportSpine`, `SupportOn.pi`); a leaf
+free of members and holes takes the empty bound; a hole leaf takes a one-element bound, its
+element being its own support item (`supportHole`).  A nested container leaf is a premise:
+`supportField` (SupportNested.lean) supplies it.
+-/
+
 namespace ConLeche.Model.IndSig
 open Sem SetTheory SetModel Tower
 
@@ -15,6 +26,7 @@ variable {V : Type w} [SetTheory V] {E : Env} {M : Name → List Nat → V}
   {ψ : Name → Nat} {u d : Nat} {ctx : NestCtx} {prog : List NestHole} {ts : List PosTree}
   {R : SupportFrames V} {e b : Expr}
 
+/-- Accessibility moves to a reading equal at every valuation of the relation. -/
 theorem SupportOn.changeRead {A f g : (Nat → V) → V} (h : SupportOn u ctx prog R A f)
     (rel : SupportRel u ctx prog R) (eq : ∀ σ, R σ σ → f σ = g σ) :
     SupportOn u ctx prog R A g where
@@ -28,6 +40,7 @@ theorem SupportOn.changeRead {A f g : (Nat → V) → V} (h : SupportOn u ctx pr
     exact ⟨B, g, sb, mem, fun τ hr' held =>
       eq τ (rel.refl _ _ (rel.symm _ _ hr')) ▸ lift τ hr' held⟩
 
+/-- Abstracting a level other than `i` keeps a mention of `i`. -/
 theorem survivesAbstract {i d : Nat} (ne : i ≠ d) (e : Expr) (k : Nat)
     (h : e.nestOcc [] i (i + 1) = true) : (e.abstract1 d k).nestOcc [] i (i + 1) = true := by
   induction e generalizing k with
@@ -38,6 +51,8 @@ theorem survivesAbstract {i d : Nat} (ne : i ≠ d) (e : Expr) (k : Nat)
     simp [Expr.abstract1, ne, Expr.nestOcc]
   | _ => simp_all [Expr.abstract1, Expr.nestOcc] <;> grind
 
+/-- **A hole leaf is accessible** with a one-element bound: an element of the hole applied to
+hole-free indices is supported by the item it forms. -/
 theorem supportHole (h : SupportRel u ctx prog R) {i : Nat} {t : Expr} {h0 : NestHole}
     (hd : e.getAppFn = .fvar i t) (hole : nestHoleAt ctx prog i = some h0)
     (len : e.getAppArgs.length = h0.nIdx)
@@ -62,6 +77,8 @@ theorem supportHole (h : SupportRel u ctx prog R) {i : Nat} {t : Expr} {h0 : Nes
         rw [read τ, ← eq σ τ hr]
         exact held pt pt_mem_unitSet⟩
 
+/-- **A spine of domains free of members and holes is accessible** when its leaf is, along
+every support relation; the bound reads only `SupportDepends` of the closed spine. -/
 theorem supportSpine {bs : List Expr} {w : Expr}
     (free : ∀ b ∈ bs, b.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = false)
     (high : ctx.hiAt prog.length ≤ d) (rel : SupportRel u ctx prog R)
@@ -106,6 +123,7 @@ theorem supportSpine {bs : List Expr} {w : Expr}
     exact eq i (Or.inr (Or.inr ⟨lo, by
       simp [closeTelescope, Expr.nestOcc, survivesAbstract he _ 0 occ]⟩))
 
+/-- **A walked field's reading is accessible**, given that its nested container leaf is. -/
 theorem supportReading {k : NestFieldKind} {nd : Expr}
     (field : FieldRead E M ψ ctx prog ts d e k nd)
     (high : ctx.hiAt prog.length ≤ d) (rel : SupportRel u ctx prog R)

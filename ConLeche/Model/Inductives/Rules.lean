@@ -7,6 +7,17 @@ import ConLeche.Verify.Inductives.StreamRecsInv
 
 public section
 
+/-!
+# The recursor rules at the installed environment
+
+The recursor laws of `EnvLaws` at `env₂`.  Every rule of a stored recursor names a stored
+constructor (`Stored.recCtors`): a block recursor's rule names a constructor of its class's
+major, a block member's constructor or, at a nested occurrence, one of the container's
+(`Stored.branch`).  The ι contract `RecRules` holds at `env₂` once every rule of the block's
+recursors satisfies it; the prefix's recursors keep theirs (`Stored.rules`).  `blockInstall`
+passes both to `Stored.laws`.
+-/
+
 namespace ConLeche.Model.IndSig
 open Sem SetTheory
 
@@ -14,6 +25,8 @@ universe w
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
   {raw : BlockShape} {I : IndSig env block raw env₂}
 
+/-- A passing rule-shape check lists the rules' constructors as the given constructors, in
+order. -/
 theorem shapeNames {n : Name} {rs : List RecRule} {cs : List (ConstantVal × Nat)}
     (h : streamRulesShape (m := CheckM) n rs cs = .ok ()) :
     rs.map RecRule.ctor = cs.map (·.1.name) := by
@@ -32,6 +45,7 @@ theorem shapeNames {n : Name} {rs : List RecRule} {cs : List (ConstantVal × Nat
         rw [List.map_cons, List.map_cons, ih h, beq_iff_eq.mp (Bool.and_eq_true_iff.mp e).1]
       simp [e, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
 
+/-- A constructor found after pushing the formers was stored before. -/
 theorem beforeFormers {p : BlockShape} {flag : Bool} {n : Name} {cv : ConstantVal}
     {np nf : Nat} {t : Name} {cs : List ConstantVal} {k : Nat}
     (h : (consBlockInds p flag cs k env).find? n = some (.ctorInfo cv np nf t)) :
@@ -49,6 +63,7 @@ theorem beforeFormers {p : BlockShape} {flag : Bool} {n : Name} {cv : ConstantVa
 variable (S : I.Stored)
 include S
 
+/-- Every constructor of a recursor class is stored at `env₂`. -/
 theorem Stored.branch (c : Fin I.gen.Ms.length) (x : ConstantVal × Nat)
     (hx : x ∈ (I.row c).ctors) :
     ∃ np t, env₂.find? x.1.name = some (.ctorInfo x.1 np x.2 t) := by
@@ -70,6 +85,7 @@ theorem Stored.branch (c : Fin I.gen.Ms.length) (x : ConstantVal × Nat)
     rw [eq]
     exact ⟨np, t, S.keep _ _ (beforeFormers found)⟩
 
+/-- Every rule of a block recursor names a constructor stored at `env₂`. -/
 theorem Stored.rule {rc : RecShape} (hr : rc ∈ I.p.recs) {rl : RecRule} (hl : rl ∈ rc.rules) :
     ∃ cv np nf t, env₂.find? rl.ctor = some (.ctorInfo cv np nf t) := by
   have ⟨i, hi⟩ := List.getElem?_of_mem hr
@@ -92,6 +108,8 @@ theorem Stored.rule {rc : RecShape} (hr : rc ∈ I.p.recs) {rl : RecRule} (hl : 
   rw [← eq]
   exact ⟨_, np, _, t, he⟩
 
+/-- **Every stored recursor's rules name stored constructors** (`RecCtorsStored`) at
+`env₂`. -/
 theorem Stored.recCtors (old : RecCtorsStored env) : RecCtorsStored env₂ := by
   intro n cv mi rp k rs hf r hr
   rcases S.lookup hf with h | h
@@ -102,6 +120,7 @@ theorem Stored.recCtors (old : RecCtorsStored env) : RecCtorsStored env₂ := by
     obtain ⟨rl, hl, rfl⟩ := List.mem_map.mp hr
     exact S.rule (rl := rl) hrc hl
 
+/-- `env₂`, with `env`'s tables, extends `env`. -/
 theorem Stored.constants (wf : EnvWF env) : EnvExtS env {env₂ with tables := env.tables} := by
   refine ⟨S.keep, wf.findTable?_extend (fun n hn => ?_) rfl⟩
   have ⟨ci, hf⟩ := Option.isSome_iff_exists.mp hn
@@ -109,6 +128,8 @@ theorem Stored.constants (wf : EnvWF env) : EnvExtS env {env₂ with tables := e
   rw [S.keep _ _ hf]
   rfl
 
+/-- **The ι contract at `env₂`** (`RecRules`), given the law of every rule of the block's
+recursors. -/
 theorem Stored.rules (m : EnvModel V env) {N : Name → List Nat → V} (ag : AgreeOn env m.M N)
     (new : ∀ ψ rc, rc ∈ I.p.recs → ∀ rl ∈ rc.rules,
       RecRuleLaw env₂ N ψ rc.cvR.name rc.cvR rc.mI rc.rP rc.isK {rl with fire := recFire I.p rc}) :

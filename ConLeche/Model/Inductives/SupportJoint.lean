@@ -5,6 +5,19 @@ import ConLeche.SetModel.PiTeleSort
 
 public section
 
+/-!
+# A container's carrier is accessible
+
+`joint` turns supports of the frame's constructors (`constructorSupport`) into supports of the
+elements of `D`'s carrier at the frame's parameter values.  Its items are the ancestor walk's
+admissible items, held at the ancestor valuation, and its bound is `accPaths` of the
+constructors' bounds.  The proof is the least-tuple closure `lfpP_acc_group`
+(`SetModel/Access.lean`) with the ancestor valuation as the parameter: an item of a new frame
+hole becomes an occurrence in the group's tuple.  `sameHole` and `transferHole` show that
+related valuations give equal hole types, so an item whose indices do not fit is held alike.
+`supportNested` (SupportNested.lean) uses `joint`.
+-/
+
 namespace ConLeche.Model.FrameAt
 open Sem SetTheory SetModel Tower
 
@@ -16,6 +29,7 @@ variable {V : Type w} [SetTheory V] {E : Env} {m : EnvModel V E} {D : LfpDatum V
 
 include F
 
+/-- **Related valuations give equal hole types**: the instance type mentions no hole. -/
 theorem sameHole (inputs : ∀ ψ, Rules.RulesInputs m ψ)
     (args : ∀ e ∈ ds, Frame (ctx.hiAt prog.length) e)
     (left : ∀ e ∈ ds, FvarsOk m.M φ σ e) (right : ∀ e ∈ ds, FvarsOk m.M φ τ e)
@@ -33,6 +47,8 @@ theorem sameHole (inputs : ∀ ψ, Rules.RulesInputs m ψ)
   exact h
 
 omit F in
+/-- An item held by member `c`'s hole value at `Y` is held at `Z`, given that it moves at fitting
+indices; at indices that do not fit, the two hole values agree. -/
 theorem transferHole {q : Name → Nat} {ps qs vs : List V} {Y Z : Nat → V} {c : Nat} {x : V}
     (hc : c < D.N) (ty : D.holeTy q ps c = D.holeTy q qs c)
     (hY : InTupleSpace (D.w q) D.N (D.idx q ps) Y) (hZ : InTupleSpace (D.w q) D.N (D.idx q qs) Z)
@@ -50,6 +66,10 @@ theorem transferHole {q : Name → Nat} {ps qs vs : List V} {Y Z : Nat → V} {c
   · exact fun _ h => (IsTy_of_mem_strictU (famSpace_app (hY c hc) (ptAt_mkTower_mem h))).ne_pt
   · exact fun _ h => (IsTy_of_mem_strictU (famSpace_app (hZ c hc) (ptAt_mkTower_mem h))).ne_pt
 
+/-- **The carrier is accessible in the ancestor valuation**: given supports of every
+constructor's hole fit, every element of member `c`'s carrier at an index has a support of
+ancestor items under `accPaths (A σ)` that keeps it in the carrier at every related valuation
+with fitting parameter values. -/
 theorem joint {u : Nat} (rel : SupportRel u ctx prog R) (inputs : ∀ ψ, Rules.RulesInputs m ψ)
     (args : ∀ e ∈ ds, Frame (ctx.hiAt prog.length) e)
     (place : ∀ σ, R σ σ → ∀ e ∈ ds, FvarsOk m.M φ σ e)

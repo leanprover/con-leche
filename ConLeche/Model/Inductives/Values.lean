@@ -6,6 +6,19 @@ public import ConLeche.Model.BasisCons
 
 public section
 
+/-!
+# The block's constants interpreted
+
+The model at the installed environment: `interpret` gives every new name its value (a former,
+a constructor, or a recursor), and leaves the prefix's names to `M`.  The recursors come from
+an `Elimination`: one `Algebra` per level list and value of the recursor prefix, each
+`Sound`, so each recursor is the unique function its rules determine (`SetModel/Recursor.lean`).
+`Elimination.values` is the resulting model, `Elimination.iota` its ι law, and
+`Elimination.realizes` says it interprets the block as built (`Realizes`).  The first section
+records the lfp clause's bookkeeping facts about the stored block (`Stored.present`,
+`Stored.own`).
+-/
+
 namespace ConLeche.Model.IndSig
 open SetTheory
 
@@ -163,6 +176,9 @@ variable {V : Type w} [SetTheory V]
   {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
   (I : IndSig env block raw env₂)
 
+/-- **The block's recursors, as abstract recursors**: at every level list `ls` and every
+value `xs` of the recursor prefix `pre ls` (the parameters, motives and minor premises), a
+sound `Algebra`; `position` maps each stored recursor to its class. -/
 structure Elimination (V : Type w) [SetTheory V] where
   pre : List Nat → TeleS V I.gen.pre.length
   algebra : List Nat → List V → Algebra V I.gen.Ms.length
@@ -172,6 +188,7 @@ structure Elimination (V : Type w) [SetTheory V] where
 
 variable {I} (R : I.Elimination V)
 
+/-- Stored recursor `i` at `ls`: the function of the prefix to the class's recursor. -/
 @[expose] noncomputable def Elimination.recursor (i : Fin I.p.recs.length) (ls : List Nat) : V := by
   classical
   exact lamTele (R.pre ls) fun xs =>
@@ -183,6 +200,8 @@ theorem Elimination.beta (i : Fin I.p.recs.length) (ls : List Nat) {xs : List V}
   unfold recursor
   rw [appList_lamTele _ hx, dite_eq_left hx]
 
+/-- **The ι law of a stored recursor**: at a major decoded as constructor `j` with fields
+`fs`, the recursor's application is the rule's right-hand side. -/
 theorem Elimination.iota (i : Fin I.p.recs.length) (ls : List Nat) {xs args fs : List V}
     {x : V} {j : Nat} (hx : FitsS (R.pre ls) xs)
     (hi : FitsS ((R.algebra ls xs).indices (R.position i)) args)
@@ -195,6 +214,8 @@ theorem Elimination.iota (i : Fin I.p.recs.length) (ls : List Nat) {xs args fs :
 
 variable (M : Name → List Nat → V)
 
+/-- The value of a new name `n`, by the kind of its stored record: a former, a constructor
+(the point at a wrong number of levels), or a recursor (`recValue`); `M` otherwise. -/
 @[expose] noncomputable def interpret (I : IndSig env block raw env₂)
     (recValue : Fin I.p.recs.length → List Nat → V) (n : Name) (ls : List Nat) :
     Option ConstantInfo → V
@@ -209,9 +230,13 @@ variable (M : Name → List Nat → V)
     if hi : i < I.p.recs.length then recValue ⟨i, hi⟩ ls else M n ls
   | _ => M n ls
 
+/-- The model with the block's formers and constructors and with the recursors left to `M`:
+what the recursors' types are read in before the recursors exist. -/
 @[expose] noncomputable def heads (I : IndSig env block raw env₂) (n : Name) (ls : List Nat) : V :=
   if (env.find? n).isSome then M n ls else I.interpret M (fun _ => M n) n ls (env₂.find? n)
 
+/-- **The model at the installed environment**: `M` on the prefix, the block's constants
+interpreted with the recursors of `R`. -/
 @[expose] noncomputable def Elimination.values (n : Name) (ls : List Nat) : V :=
   if (env.find? n).isSome then M n ls else I.interpret M R.recursor n ls (env₂.find? n)
 

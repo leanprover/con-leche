@@ -10,6 +10,20 @@ import ConLeche.SetModel.Access
 
 public section
 
+/-!
+# Nested fields are accessible
+
+`supportField` completes `supportReading` (SupportField.lean) at nested container leaves, by
+strong induction on the height of the derivation's subtrees.  At a container instance
+`C.{us} (ds ++ is)` (`supportNested`) the frame sits at a recorded block `D` (`frameAt`,
+SupportFrame.lean), and the instance reads as `D`'s carrier at the parameter values and the
+index tuple (`values_fit`).  An element of the carrier gets its support from the frame's
+constructors (`constructorSupport`, which walks them one frame deeper with the induction
+hypothesis) and the least-tuple closure (`joint`).  The supports live at the valuations cut
+below the frame's ancestor holes (`TrimRel`), where the frame's parameters are read.
+`Stored.support` (Support.lean) uses `supportField` for every field.
+-/
+
 namespace ConLeche.Model.IndSig
 open Sem SetTheory SetModel Tower FrameAt
 
@@ -18,10 +32,13 @@ variable {V : Type w} [SetTheory V] {E : Env} {m : EnvModel V E}
   {ctx : NestCtx} {prog anc : List NestHole} {φ : Name → Nat}
   {R : SupportFrames V} {u : Nat} {ts : List PosTree}
 
+/-- **The trimmed relation**: `R`'s valuations cut to the levels below `h` (`paramPart`). -/
 inductive TrimRel (R : SupportFrames V) (h : Nat) : SupportFrames V where
   | intro {σ τ} : R σ τ → TrimRel R h (paramPart h σ) (paramPart h τ)
 
 omit [SetTheory V] in
+/-- An admissible item under the ancestor frames `anc` (the walk's frames or none) is admissible
+under `prog`. -/
 theorem trimAdm (ha : anc = prog ∨ anc = []) {o : Occ V}
     (h : SupportAdm ctx anc o) : SupportAdm ctx prog o := by
   rcases ha with rfl | rfl
@@ -33,6 +50,7 @@ theorem trimAdm (ha : anc = prog ∨ anc = []) {o : Occ V}
   unfold nestHoleAt at lk ⊢
   simpa [lo, List.getElem?_append_left hb] using lk
 
+/-- Cutting at the ancestor frames' hole bound keeps a support relation. -/
 theorem trimmedRel (ha : anc = prog ∨ anc = []) (rel : SupportRel u ctx prog R) :
     SupportRel u ctx anc (TrimRel R (ctx.hiAt anc.length)) where
   agree := by
@@ -54,10 +72,12 @@ theorem trimmedRel (ha : anc = prog ∨ anc = []) (rel : SupportRel u ctx prog R
       rw [ite_eq_left ad.bounds.2]
       exact rel.free nz _ _ hr _ (trimAdm ha ad)
 
+/-- A term scoped below `d` reads alike at a valuation and at its cut below `d`. -/
 theorem trimEval {d : Nat} {σ : Nat → V} {a : Expr} (h : a.WScoped d) :
     eval m.M φ (paramPart d σ) ρ₀ a = eval m.M φ σ ρ₀ a :=
   eval_congr_σ (fun _ lt => ite_eq_left lt) _ h.fvarsBelow
 
+/-- A term scoped below `d` placed at a valuation is placed at its cut below `d`. -/
 theorem trimPlace {d : Nat} {σ : Nat → V} {a : Expr} (h : a.WScoped d)
     (ok : FvarsOk m.M φ σ a) : FvarsOk m.M φ (paramPart d σ) a := by
   intro l hl
@@ -68,6 +88,8 @@ theorem trimPlace {d : Nat} {σ : Nat → V} {a : Expr} (h : a.WScoped d)
   have mem := ok _ hl
   exact ⟨mem.1, (WD_congr_σ ag _ scope).mpr mem.2.1, by rw [eval_congr_σ ag _ scope]; exact mem.2.2⟩
 
+/-- Two runs of `nestInstType` on one key, at any two depths, give the same index count and
+instance type. -/
 theorem sameNestType {us : List Level} {ds : List Expr} {n : Name} {hi hj ni nj : Nat} {T U : Expr}
     (x : nestInstType (m := CheckM) ctx (pureOps .verified) E hi ⟨n, us, ds⟩ = .ok (ni, T))
     (y : nestInstType (m := CheckM) ctx (pureOps .verified) E hj ⟨n, us, ds⟩ = .ok (nj, U)) :
@@ -79,6 +101,8 @@ theorem sameNestType {us : List Level} {ds : List Expr} {n : Name} {hi hj ni nj 
   have he := Option.some.inj (a.inst.symm.trans b.inst)
   exact ⟨a.count.trans (he ▸ b.count.symm), he⟩
 
+/-- **A nested container instance is accessible**, given supports of the fields of its frame's
+constructors one frame deeper (`sub`).  The bound reads only the parameters. -/
 theorem supportNested (inputs : ∀ ψ, Rules.RulesInputs m ψ) (cover : LfpCover m ctx.names)
     (lookup : ∀ n, ctx.find? n = E.find? n) (height : u = ctx.sort.eval φ)
     {e : Expr} {dep np ni : Nat} {n : Name} {us : List Level} {L : List (ConstantVal × Nat)}
@@ -215,6 +239,9 @@ theorem supportNested (inputs : ∀ ψ, Rules.RulesInputs m ψ) (cover : LfpCove
   · exact ⟨fun _ => empty, SupportOn.constant (fun σ τ hr => (live ⟨σ, rel.refl _ _ hr⟩).elim),
       fun _ _ _ => rfl⟩
 
+/-- **A walked field's reading is accessible**, along every support relation at which the field
+type is placed and well denoted, at the walk context's sort; the bound reads only
+`SupportDepends` of the field's normal form. -/
 theorem supportField (inputs : ∀ ψ, Rules.RulesInputs m ψ) (cover : LfpCover m ctx.names)
     (lookup : ∀ n, ctx.find? n = E.find? n) (height : u = ctx.sort.eval φ)
     {e nd : Expr} {d : Nat} {k : NestFieldKind}

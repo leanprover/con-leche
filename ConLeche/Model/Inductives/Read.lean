@@ -11,6 +11,18 @@ import ConLeche.Verify.Inductives.BlockWF
 
 public section
 
+/-!
+# The constructors' abstracted types
+
+The positivity check records each constructor's type abstracted over the members
+(`CtorSig.abstracted`): the parameters become the free variables `0 … nP - 1` and each member
+applied to them becomes its hole, the free variable `nP + c`.  The abstracted type ends in its
+member's hole applied to the result arguments (`crest`), and it mentions no member, so it reads
+alike in `m.M` and in every model agreeing with `m` on `env` (`independent`).  `readBody`
+reads it on values: its telescope is the datum's field telescope and its result arguments are
+the datum's result indices (`fields` and `target` of `Model/Inductives/Storage.lean`).
+-/
+
 namespace ConLeche.Model.IndSig
 open Sem
 
@@ -18,6 +30,7 @@ universe w
 
 section
 
+/-- The body after a successful strip. -/
 theorem stripBody {e b : Expr} {bs : List Expr} {n : Nat}
     (h : e.stripPis n = some (bs, b)) : piBody n e = b := by
   induction n generalizing e bs with
@@ -43,6 +56,8 @@ theorem applyParams (a : Expr) (k n : Nat) :
     congr 1
     omega
 
+/-- Instantiating the leading binders with free variables keeps the head application of the
+body, the variables in place of the bound parameters. -/
 theorem instBody {c : Name} {us : List Level} {n : Nat} {e r : Expr} {ds args : List Expr}
     (op : instPisWith ds e = some r) (strip : (e.stripPis (ds.length + n)).isSome = true)
     {pre : List Expr} (vars : ∀ x ∈ pre ++ ds, ∃ i t, x = .fvar i t)
@@ -76,6 +91,8 @@ theorem instBody {c : Name} {us : List Level} {n : Nat} {e r : Expr} {ds args : 
     rw [h, List.append_assoc pre [a]]
     rfl
 
+/-- A constant applied to the parameter placeholders is a placeholder application
+(`phApp?`). -/
 theorem hit (c : Name) (us : List Level) (n : Nat) :
     (Expr.mkAppN (.const c us) (nestPhs n)).phApp? 0 n = some (c, us) := by
   induction n with
@@ -100,6 +117,7 @@ theorem replaceBody {n : Nat} {r : Expr} (strip : (r.stripPis n).isSome = true)
 variable {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
   (I : IndSig env block raw env₂)
 
+/-- `nestCanonSub` replaces member `i` by its hole `nP + i`. -/
 theorem holeAt (i : Fin I.p.members.length) :
     nestCanonSub I.p.memberNames (I.p.lps.map .param) I.p.nP I.p.members[i.val].cvT.name
       (I.p.lps.map .param) = some (.fvar (I.p.nP + i.val) (.sort .zero)) := by
@@ -113,6 +131,8 @@ theorem holeAt (i : Fin I.p.members.length) :
     exact (Nat.ne_of_lt hj) pos.symm
   simp [nestCanonSub, idx]
 
+/-- **The abstracted type ends in the member's hole**: after its fields it is member `i`'s hole
+`nP + i` applied to arguments. -/
 theorem crest (i : Fin I.p.members.length) (j : Fin I.p.members[i.val].ctors.length) :
     let A := (I.ctor i j).abstracted
     let n := (I.entry i j).2
@@ -146,6 +166,8 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
   {raw : BlockShape} (I : IndSig env block raw env₂)
   {M N : Name → List Nat → V} {ψ : Name → Nat} {σ : Nat → V}
 
+/-- A literal-support constant of the formers' environment (named in `declinedAtDefinition`,
+without a former's result sort) is `env`'s. -/
 theorem earlier {n : Name} {ci : ConstantInfo} (hf : I.E.find? n = some ci)
     (key : declinedAtDefinition.contains n = true) (shape : formerResSort ci.toConstantVal.type = none) :
     env.find? n = some ci := by
@@ -162,6 +184,7 @@ theorem earlier {n : Name} {ci : ConstantInfo} (hf : I.E.find? n = some ci)
 variable (m : EnvModel V env) (a : EnvModel V I.E) (ag : AgreeOn env m.M N)
 include a ag
 
+/-- A `Nat` literal has the same value in `m.M` and in a model agreeing with it on `env`. -/
 theorem natValue (h : natLitStored I.E = true) (n : Nat) :
     natLitVal m.M n = natLitVal N n := by
   have back : ∀ x, (I.E.find? x).isSome = true →
@@ -178,6 +201,8 @@ theorem natValue (h : natLitStored I.E = true) (n : Nat) :
   | zero => exact congrFun (back _ h.1.2 kinds.2.1) []
   | succ n ih => rw [natLitVal, natLitVal, ih, back _ h.2 kinds.2.2]
 
+/-- A byte-array literal has the same value in `m.M` and in a model agreeing with it on
+`env`. -/
 theorem byteValue (h : byteLitStored I.E = true) (b : ByteArray) :
     byteLitVal m.M b = byteLitVal N b := by
   have ⟨_, _, _, _, _, _, _, _, _, _, _, _, bm, gbm, _, _, am, gam, _, _, uo, guo,
@@ -204,6 +229,8 @@ theorem byteValue (h : byteLitStored I.E = true) (b : ByteArray) :
     old nil (by simp [declinedAtDefinition]) (by rw [tn]; rfl),
     old cons (by simp [declinedAtDefinition]) (by rw [tc]; rfl)]
 
+/-- **An expression that mentions no member reads alike** in `m.M` and in every model agreeing
+with it on `env`. -/
 theorem independent {e : Expr} (ρ : BVarIdx → V)
     (cr : e.constsResolve I.E = true) (closed : e.nestOcc I.p.memberNames 0 0 = false) :
     eval m.M ψ σ ρ e = eval N ψ σ ρ e := by
@@ -253,6 +280,7 @@ open SetModel SetTheory Tower
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
   {raw : BlockShape} (I : IndSig env block raw env₂) {N : Name → List Nat → V}
 
+/-- Abstracting over the members keeps the level parameters defined. -/
 theorem abstractLevels {ps ns : List Name} {us : List Level} {n : Nat} {e A : Expr}
     (he : e.allLevelParamsDefined ps = true) (h : nestCanonCrest ns us n e = some A) :
     A.allLevelParamsDefined ps = true := by
@@ -291,6 +319,7 @@ theorem abstractLevels {ps ns : List Name} {us : List Level} {n : Nat} {e A : Ex
     exact hr
   | _ => simp_all [Expr.replaceApps, Expr.allLevelParamsDefined]
 
+/-- The arguments of an application that mentions no member mention none. -/
 theorem argsFree {e : Expr} (h : e.nestOcc I.p.memberNames 0 0 = false) :
     ∀ x ∈ e.getAppArgs, x.nestOcc I.p.memberNames 0 0 = false := by
   induction e with
@@ -303,6 +332,7 @@ theorem argsFree {e : Expr} (h : e.nestOcc I.p.memberNames 0 0 = false) :
     exact h.2
   | _ => simp [Expr.getAppArgs]
 
+/-- `independent` for a telescope and its body's arguments, at the block's level assignment. -/
 theorem readAt (m : EnvModel V env) (a : EnvModel V I.E) (ag : AgreeOn env m.M N)
     (ψ : Name → Nat) (σ ρ : Nat → V) {e : Expr} {n : Nat}
     (strip : (e.stripPis n).isSome = true) (cr : e.constsResolve I.E = true)
@@ -329,6 +359,9 @@ theorem readAt (m : EnvModel V env) (a : EnvModel V I.E) (ag : AgreeOn env m.M N
     rw [evalTele, evalTele, change A ra la ca ρ]
     exact congrArg (TeleS.cons _) (funext fun x => (ih (push x ρ) hs rb lb cb).1)
 
+/-- **The abstracted type on values**: at the frame `crestVal ps hs` of the parameters and the
+holes, its telescope is the datum's field telescope and its result arguments are the datum's
+result indices. -/
 theorem readBody (m : EnvModel V env) (a : EnvModel V I.E) (ag : AgreeOn env m.M N)
     (i : Fin I.p.members.length) (j : Fin I.p.members[i.val].ctors.length)
     (ψ : Name → Nat) (ps hs : List V) :
@@ -349,6 +382,8 @@ theorem readBody (m : EnvModel V env) (a : EnvModel V I.E) (ag : AgreeOn env m.M
   rw [h]
   exact ⟨eq.symm, fun fs => args (pushList fs ρ₀)⟩
 
+/-- The abstracted type's body, read at the frame, is hole value `c` applied to the result
+arguments. -/
 theorem crestApp {c n : Nat} {A : Expr} {args : List Expr}
     (body : piBody n A = Expr.mkAppN (.fvar (I.p.nP + c) (.sort .zero)) args)
     (ψ : Name → Nat) (ps hs fs : List V) (len : ps.length = I.p.nP) :

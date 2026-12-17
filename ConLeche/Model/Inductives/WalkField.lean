@@ -10,6 +10,19 @@ import ConLeche.Model.Rules.Motive
 
 public section
 
+/-!
+# A walked field and its reading
+
+The `field` judgment of the positivity derivation classifies a field type `e`, opened at the
+level `d`, by its whnf: a Π-type with a domain free of members and holes is walked into its
+body, and the walk ends at a leaf (`FieldLeaf`) that is free of members and holes, a hole
+applied to hole-free indices, or a nested container instance.  `FieldRead` states what the
+walk leaves: the domains and the leaf, whose closed spine is the field's normal form, and
+that `e` reads as the function space over the opened domains into the leaf.  `fieldRead`
+proves it from the derivation.  The support proof (`supportReading`, SupportField.lean) and
+the recursors' field induction (`InductLeaf.lean`, `InductFieldRec.lean`) use it.
+-/
+
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
@@ -18,6 +31,11 @@ variable {V : Type u} [SetTheory V] {E : Env} {M : Name → List Nat → V}
   {ψ : Name → Nat} {ctx : NestCtx} {prog : List NestHole} {ts : List PosTree}
   {d kb : Nat} {e w nd : Expr} {k : NestFieldKind}
 
+/-- **The leaves of a walked field**: free of members and holes (`ordinary`); a hole of the walk
+applied to hole-free indices at the hole's arity (`hole`, at a non-ordinary kind); or a nested
+container instance `C.{us} (ds ++ is)` of an inductive outside the block, with hole-free
+indices, parameters scoped by the ancestor frames, and a recorded frame derivation among the
+subtrees `ts` (`nested`). -/
 inductive FieldLeaf (E : Env) (ctx : NestCtx) (prog : List NestHole) (ts : List PosTree)
     (w : Expr) : NestFieldKind → Prop where
   | ordinary : w.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = false →
@@ -38,6 +56,8 @@ inductive FieldLeaf (E : Env) (ctx : NestCtx) (prog : List NestHole) (ts : List 
     PosD (pureOps .verified) E ctx (.frame anc us (w.getAppArgs.take np) grp) kids →
     FieldLeaf E ctx prog ts w (.nested b)
 
+/-- **The whnf step reads alike**: the reduct is framed at `d`, and wherever `e` is placed and
+well denoted, the reduct reads as `e` and is placed and well denoted too. -/
 theorem walkWhnf (wf : EnvWF E) (claims : HarvestClaims E M ψ)
     (h : (pureOps .verified).whnf E d e = .ok w) (fr : Frame d e) :
     Frame d w ∧ ∀ {σ}, FvarsOk M ψ σ e → WellDenotedTy M ψ σ ρ₀ e →
@@ -48,6 +68,11 @@ theorem walkWhnf (wf : EnvWF E) (claims : HarvestClaims E M ψ)
   have ⟨den, eq⟩ := claims.whnf h fr σ ok wd.1 wd.2.ne_pt
   exact ⟨eq, ok.of_subset sub, den, eq ▸ wd.2⟩
 
+/-- **A walked field** `e` at the level `d`, of kind `k`, with the normal form
+`closeTelescope bs d w`: the domains `bs` mention no member and no hole, `w` is a leaf, both
+are framed at their levels, and wherever `e` is placed and well denoted it reads as the
+function space over the opened domains into `w`, with `w` placed and well denoted at every
+fit of the domains. -/
 inductive FieldRead (E : Env) (M : Name → List Nat → V) (ψ : Name → Nat)
     (ctx : NestCtx) (prog : List NestHole) (ts : List PosTree)
     (d : Nat) (e : Expr) (k : NestFieldKind) : Expr → Prop where
@@ -61,6 +86,7 @@ inductive FieldRead (E : Env) (M : Name → List Nat → V) (ψ : Name → Nat)
         FvarsOk M ψ (setFs σ d ys) w ∧ WellDenotedTy M ψ (setFs σ d ys) ρ₀ w) →
     FieldRead E M ψ ctx prog ts d e k (closeTelescope bs d w)
 
+/-- A leaf reached by one whnf step is a walked field without domains. -/
 theorem FieldRead.leaf (wf : EnvWF E) (claims : HarvestClaims E M ψ)
     (h : (pureOps .verified).whnf E d e = .ok w) (fr : Frame d e)
     (leaf : FieldLeaf E ctx prog ts w k) : FieldRead E M ψ ctx prog ts d e k w := by
@@ -70,6 +96,7 @@ theorem FieldRead.leaf (wf : EnvWF E) (claims : HarvestClaims E M ψ)
   rw [List.length_eq_zero_iff.mp hy.length_eq]
   exact (read ok wd).2
 
+/-- **The derivation's `field` judgment gives a walked field.** -/
 theorem fieldRead (wf : EnvWF E) (claims : HarvestClaims E M ψ)
     (h : PosD (pureOps .verified) E ctx (.field prog d kb e k nd) ts) (fr : Frame d e) :
     FieldRead E M ψ ctx prog ts d e k nd := by

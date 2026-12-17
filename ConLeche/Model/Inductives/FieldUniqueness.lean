@@ -6,6 +6,18 @@ import ConLeche.Semantics.EvalGen
 
 public section
 
+/-!
+# A class's sort, valid decodings, and fields determined by indices
+
+`Stored.classSort` reads each class's family type in its class model (`ClassSort`): its index
+count, its `FamilyRead`, and its sort, the block's result sort.  From it, `Stored.branchValid`
+shows every decoded major a valid call; the install proof (`blockInstall`) passes it to the
+uniqueness and firing proofs.  `fieldsDetermined` is the fact behind uniqueness for a block in
+`Prop` that eliminates into any sort: when every field is a proof or one of the indices, two
+field lists with the same parameters and the same indices are equal.  `MotiveFit` consumes
+both.
+-/
+
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
@@ -17,6 +29,9 @@ section
 variable {raw : BlockShape} {I : IndSig env block raw env₂} {N : Name → List Nat → V}
   {C : TargetMajor} {ψ : Name → Nat} {T : Expr} {s : Level}
 
+/-- **A class's family type and sort**: `T` (the class's former type) reads as the class model's
+family, the datum's index count is the major's, and the datum's sort at the class's assignment
+is the block's result sort `I.p.resSort`. -/
 structure ClassSort (I : IndSig env block raw env₂) (A : ClassModel env₂ N C)
     (ψ : Name → Nat) (T : Expr) : Prop where
   count : A.D.nIdx A.t = C.nIdx
@@ -24,6 +39,7 @@ structure ClassSort (I : IndSig env block raw env₂) (A : ClassModel env₂ N C
   level : ∀ ps, FitsS (A.D.params (A.assign ψ)) ps → ∀ args,
     FitsS (A.D.ids A.t (A.assign ψ) ps) args → A.D.w (A.assign ψ) = I.p.resSort.eval ψ
 
+/-- A declaration of the environment with the formers is a declaration of `env₂`. -/
 theorem Stored.innerKeep (S : I.Stored) {n : Name} {ci : ConstantInfo}
     (h : I.E.find? n = some ci) : env₂.find? n = some ci := by
   rcases atDelta I.envFormers h with old | new
@@ -31,6 +47,7 @@ theorem Stored.innerKeep (S : I.Stored) {n : Name} {ci : ConstantInfo}
   rw [← Env.find?_name h]
   exact S.find (I.formersSub.subset new)
 
+/-- The `ClassSort` of a block member's class, from the member's stored type. -/
 theorem Stored.memberClass (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M)
     (ag : AgreeOn env m.M N) (A : ClassModel env₂ N C) (i : Fin I.p.members.length)
     (member : C.member = some i.val) (name : C.ind = I.p.members[i.val].cvT.name)
@@ -64,6 +81,8 @@ theorem Stored.memberClass (S : I.Stored) (m : EnvModel V env) (off : OffBase en
     exact (I.declaration m off i ψ).2.symm
   exact ⟨count, ⟨s, family⟩, fun _ hp _ hi => (family.fit hp hi).2.trans (height ψ)⟩
 
+/-- An outside inductive instantiated at the major's parameters by the checker's
+`targetOutsideInst` has the major's index count and reads as a family of sort `s`. -/
 theorem outsideRead {E : Env} (A : ClassModel env₂ N C) (a : EnvModel V E)
     (ha : a.M = N) (claims : HarvestClaims E N (A.assign ψ))
     (keep : ∀ {n ci}, E.find? n = some ci → env₂.find? n = some ci)
@@ -85,6 +104,8 @@ theorem outsideRead {E : Env} (A : ClassModel env₂ N C) (a : EnvModel V E)
     exact nomatch rest
   exact nomatch check
 
+/-- The `ClassSort` of a nested class, from the container's family type; the checker compared its
+sort `s` with the block's result sort. -/
 theorem Stored.outerClass (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M)
     (a : EnvModel V I.E) (ha : a.M = I.heads m.M)
     (b : EnvModel V I.headEnv) (hb : b.M = I.heads m.M)
@@ -116,6 +137,8 @@ section
 variable {raw : BlockShape} {I : IndSig env block raw env₂} {M : Name → List Nat → V}
   {c : Fin I.gen.Ms.length} {ls : List Nat} {xs : List V}
 
+/-- **Every class has its `ClassSort`**, at the class's former type that the generator
+computed. -/
 theorem Stored.classSort (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M)
     (a : EnvModel V I.E) (ha : a.M = I.heads m.M)
     (b : EnvModel V I.headEnv) (hb : b.M = I.heads m.M)
@@ -138,6 +161,8 @@ theorem Stored.classSort (S : I.Stored) (m : EnvModel V env) (off : OffBase env 
   | outside _ _ _ _ _ _ _ _ _ _ _ _ _ inst sort =>
     exact S.outerClass m off a ha b hb A rfl inst sort run
 
+/-- The datum's index telescope at the class's parameters admits only what the algebra's index
+telescope admits. -/
 theorem Selected.indices (A : I.Selected M ls xs c)
     (sort : ClassSort I A.toClassModel (I.recAssign ls) (I.gen.formerTysC.getD c default))
     (args : List V) (hi : FitsS (A.D.ids A.t A.φ (I.arguments M ls xs c)) args) :
@@ -154,6 +179,8 @@ theorem Selected.indices (A : I.Selected M ls xs c)
   simp only [algebra, op, Option.getD_some]
   exact fit
 
+/-- **Every decoded major is a valid call**: at a fitting prefix, a major that decodes as some
+constructor and fields is in the carrier at indices that fit. -/
 theorem Stored.branchValid (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M)
     (a : EnvModel V I.E) (ha : a.M = I.heads m.M)
     (b : EnvModel V I.headEnv) (hb : b.M = I.heads m.M)
@@ -180,6 +207,8 @@ section
 variable {raw : BlockShape} {I : IndSig env block raw env₂} {M : Name → List Nat → V}
   {ψ : Name → Nat} {ps fs gs : List V}
 
+/-- Equal values of a list of expressions at two assignments `fs`, `gs` of the free variables
+`0 …` give equal values `fs[i] = gs[i]` for each free variable `i` in the list. -/
 theorem valuesAt {xs : List Expr} (eq : xs.map (eval M ψ (setFs σ₀ 0 fs) ρ₀) =
     xs.map (eval M ψ (setFs σ₀ 0 gs) ρ₀))
     {i : Nat} {ty : Expr} (mem : Expr.fvar i ty ∈ xs)
@@ -195,6 +224,10 @@ theorem valuesAt {xs : List Expr} (eq : xs.map (eval M ψ (setFs σ₀ 0 fs) ρ�
   rw [Nat.zero_add, atD hj] at atG
   exact atF.symm.trans (same.trans atG)
 
+/-- **Fields determined by the indices**: for a constructor whose fields the checker accepted
+(`FieldSorts`) at a result sort `s` with value `0`, two field lists `fs`, `gs` after the same
+parameters `ps` that give the same index values are equal.  Each field is a proof, hence the
+point, or one of the indices. -/
 theorem fieldsDetermined {cv : ConstantVal} {s : Level} {nP nF : Nat} {prop : Bool}
     {T : Name} {lps : List Name} {P F args : List Expr} {sorts : List Level}
     (wf : EnvWF env) (claims : HarvestClaims env M ψ)

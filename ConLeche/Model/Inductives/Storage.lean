@@ -11,6 +11,21 @@ import ConLeche.Model.StreamConsts
 
 public section
 
+/-!
+# The block's carriers and where its constants are stored
+
+The set-theoretic block built from a model `M` of the prefix, at a level list `ls`: the
+parameter, index and field telescopes read from the stored types (`parameters`, `indices`,
+`fields`), the constructors' result indices (`target`), the operator `step` whose least fixed
+point is the tuple of carriers (`carrier`), and the formers' and constructors' values
+(`former`, `constructor`).  `datum` packages them as the block's `LfpDatum`, the record the
+environment model keeps.
+
+`Stored` is how the installed environment `env₂` extends `env`: the block's constants pushed
+in front, under fresh, unreserved names.  The `Stored.*` lemmas look the block's members and
+constructors up in `env₂`.
+-/
+
 namespace ConLeche.Model.IndSig
 
 universe w
@@ -40,8 +55,11 @@ theorem body_eq {c j : Nat} (hc : c < I.p.members.length) (hj : j < I.p.members[
 
 variable (M : Name → List Nat → V) (ls : List Nat)
 
+/-- The level assignment that sends the block's level parameters to `ls`. -/
 @[expose] def assign := Level.assign I.p.lps ls
 
+/-- The block's universe level at `ls`: the level of its result sort (`0` for a block in
+`Prop`). -/
 @[expose] def height := I.p.resSort.eval (I.assign ls)
 
 @[expose] def indexSort (c : Nat) :=
@@ -81,17 +99,24 @@ variable (M : Name → List Nat → V) (ls : List Nat)
           ∀ i, i < (I.member c).nIdx → args.getD i empty = projS i t)) fun _ => .nil)
     else empty) (I.domain M ls ps c)
 
+/-- The block's carriers at the parameters `ps`: the least fixed point of `step` in the tuple
+space, one component per member. -/
 @[expose] noncomputable def carrier (ps : List V) : Nat → V :=
   lfpTuple (I.height ls) I.p.k (I.domain M ls ps) (I.step M ls ps)
 
+/-- Member `c`'s former: the function of the parameters and indices into the carrier. -/
 @[expose] noncomputable def former (c : Nat) : V :=
   lamTele (I.parameters M ls 0) fun ps => I.family M ls ps (I.carrier M ls ps) c
 
+/-- Constructor `j` of member `c`: the function of the parameters and fields to the encoded
+value (`blockInj`). -/
 @[expose] noncomputable def constructor (c j : Nat) : V :=
   lamTele (I.parameters M ls 0) fun ps =>
     lamTele (I.fields M ls ps (I.families M ls ps (I.carrier M ls ps)) c j)
       (blockInj (I.height ls) j)
 
+/-- The block as the environment model records it: names, telescopes, the operator and the
+encoding, as functions of the level assignment `ψ`. -/
 @[expose] noncomputable def datum : LfpDatum V where
   names := I.p.memberNames
   lps := I.p.lps
@@ -142,11 +167,15 @@ open Semantics
 variable {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
   (I : IndSig env block raw env₂)
 
+/-- **Where the block is stored**: `env₂` is `env` with the block's constants (formers,
+constructors, recursors) and its projection tables pushed, under names fresh in `env` and none
+of them reserved for the basis. -/
 structure Stored : Prop where
   layout : env₂ = env.pushDelta (blockConstants I.p) I.tables
   fresh : Cached.FreshNames env ((blockConstants I.p).map (·.name))
   reserved : ∀ ci ∈ blockConstants I.p, reservedBasisNames.contains ci.name = false
 
+/-- An accepted run of a block whose names are unreserved stores it. -/
 theorem stored {n : Nat} (read : readBlock n block = .ok raw)
     (run : BlockRun env block raw env₂)
     (free : ∀ ci ∈ block, reservedBasisNames.contains ci.name = false) : I.Stored := by
@@ -212,6 +241,7 @@ theorem entry_eq (i : Fin I.p.members.length) (j : Fin I.p.members[i.val].ctors.
   let c := I.p.members[i.val].ctors[j.val]
   .ctorInfo c.1 I.p.nP c.2 I.p.members[i.val].cvT.name
 
+/-- The block's constants: a member's former, a constructor, or a recursor. -/
 inductive Entry : ConstantInfo → Prop where
   | member (i : Fin I.p.members.length) : Entry (I.indInfo i)
   | constructor (i : Fin I.p.members.length) (j : Fin I.p.members[i.val].ctors.length) :

@@ -14,15 +14,34 @@ import ConLeche.Verify.Inductives.ReplaceApps
 
 public section
 
+/-!
+# The seeds of the nested classes
+
+A class of the generated recursors whose inductive is not a block member eliminates out of a
+nested occurrence: an inductive of the prefix applied to parameters that mention the block's
+members.  The positivity walk starts a frame at each such occurrence, keyed by `seedKey`: the
+container, its levels, and its parameter arguments with every member application replaced by
+its hole.  `seedData` gives each such class its frame in the walk's derivation, with the
+constructor normal forms of the frame's subtree recorded, and `seedRead` reads the key's
+arguments back to the class's own.  The induction (`VisitData.all`, `Visit.lean`) starts the
+walk of such a class at this frame.
+-/
+
 namespace ConLeche.Model.IndSig
 
 variable {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
   (I : IndSig env block raw env₂)
 
+/-- The walk's key for the nested occurrence of class `c` (`nestSeedOf`): the container and its
+levels, and its parameter arguments with every member application replaced by its hole. -/
 @[expose] def seedKey (c : Fin I.gen.Ms.length) : NestKey :=
   let C := I.row c
   (nestSeedOf I.gen.ctx I.gen.holes C.ind C.lvls C.ds C.nPc).1
 
+/-- **The walk covers the seeds**: the constructor normal forms the positivity check records are
+among the generator's, and every class whose inductive is not a member has a frame of the walk
+at its seed key, whose group contains the class's inductive and whose subtree has its
+constructor normal forms recorded (`TreeRec`). -/
 theorem seedData :
     (∀ e ∈ I.pos.ctorNfs.toList, e ∈ I.gen.st.ctorNfs.toList) ∧
     ∀ c : Fin I.gen.Ms.length, (I.row c).member = none →
@@ -64,6 +83,8 @@ theorem seedData :
   rw [show I.row c = _ from eq]
   exact seeds _ hit
 
+/-- Two applications of the same constant to the canonical variables `0 ..< n` differ only in
+annotations. -/
 theorem samePh {n : Nat} {p : Name × List Level} {a b : Expr}
     (ha : a.phApp? 0 n = some p) (hb : b.phApp? 0 n = some p) : Expr.ErasedEq a b := by
   induction n generalizing a b with
@@ -73,6 +94,7 @@ theorem samePh {n : Nat} {p : Name × List Level} {a b : Expr}
     obtain ⟨g, B, rfl, hg⟩ := Expr.phApp?_succ hb
     exact ⟨ih hf hg, rfl⟩
 
+/-- A constant applied to the root parameters is an application to the canonical variables. -/
 theorem rootPh (n : Name) (us : List Level) :
     (Expr.mkAppN (.const n us) I.gen.ctx.params).phApp? 0 I.gen.ctx.nP = some (n, us) := by
   have ⟨r, op⟩ := I.rootOpening
@@ -92,6 +114,8 @@ theorem rootPh (n : Name) (us : List Level) :
   have hn := h _ (Nat.le_refl _)
   rwa [List.take_length, len] at hn
 
+/-- Abstracting the member applications of a term over the parameters to holes and reading the
+holes back gives the term again, up to annotations. -/
 theorem readSeedTerm (e : Expr) (sc : Expr.fvarsBelow I.gen.ctx.nP e) :
     Expr.ErasedEq (Expr.replaceFVars (nestHoleImg I.gen.ctx [])
       (Expr.replaceFVars (nestKeyMap I.gen.ctx.params I.gen.holes) (e.replaceApps
@@ -145,6 +169,8 @@ theorem readSeedTerm (e : Expr) (sc : Expr.fvarsBelow I.gen.ctx.nP e) :
     rfl
   | _ => simp_all [Expr.replaceApps, Expr.replaceFVars, Expr.ErasedEq, Expr.fvarsBelow]
 
+/-- **The seed key reads back to the class's arguments**: under the root hole images, the seed
+key's parameter arguments are those of class `c`, up to free-variable annotations. -/
 theorem seedRead (scope : ClassGenScoped I.gen.g) (c : Fin I.gen.Ms.length) :
     ((I.seedKey c).ds.map (·.replaceFVars (nestHoleImg I.gen.ctx []))).map Expr.eraseFVarTys =
       (I.row c).ds.map Expr.eraseFVarTys := by

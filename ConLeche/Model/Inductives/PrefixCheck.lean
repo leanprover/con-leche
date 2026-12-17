@@ -16,6 +16,19 @@ import ConLeche.Verify.Extend.Inversions
 
 public section
 
+/-!
+# The recursor prefix's binder types, checked
+
+The rules tier's soundness applies to a model of the formers' and constructors' environment
+once it has the environment-level inputs; `Stored.headInputs` provides them for every model
+whose values are the block's heads, and `claimsOf` extracts the harvested claims.  `Opened`
+records that an expression, met while walking a checked type's telescope, is (up to binder
+annotations) a term the checker typed at that depth, with its free variables tracked;
+`prefixCheck` gives it for every binder of the recursor prefix, from the generated recursor
+type.  The first section reads a class's constructor type in its class model
+(`ClassModel.declared`).  `RuleParams`, `Child` and `FiringLaws` consume these.
+-/
+
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
@@ -27,12 +40,16 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
   {raw : BlockShape} {I : IndSig env block raw env₂} {N M : Name → List Nat → V}
   {C : TargetMajor} {ψ : Name → Nat} {σ : Nat → V} {ps fs : List V} {ls : List Nat}
 
+/-- The substitution of `us` for the distinct parameters `ks`, read at `ks`, is `us`'s
+values. -/
 theorem paramMap {ks : List Name} {us : List Level} (φ : Name → Nat) (nd : ks.Nodup)
     (hl : us.length = ks.length) : ks.map (Level.substFn φ ks us) = lv φ us := by
   have read := assign_map_param nd (vals := lv φ us) ((List.length_map _).trans hl)
   rw [List.map_map] at read
   exact Eq.trans (List.map_congr_left fun p hp => (assign_map_eval φ ks us hl p hp).symm) read
 
+/-- A branch's field telescope `tyD` is the constructor's type instantiated at the class's
+parameters. -/
 theorem declaredBranch (c : Fin I.gen.Ms.length) (j : Fin (I.branches c).length) :
     let x := (I.branches c).get j
     instPisWith (I.row c).ds (targetCtorAt (I.row c) x.cv) = some x.tyD := by
@@ -44,8 +61,11 @@ theorem declaredBranch (c : Fin I.gen.Ms.length) (j : Fin (I.branches c).length)
 
 variable (A : ClassModel env₂ N C)
 
+/-- The level assignment of the class model's level parameters: the major's levels `C.lvls`
+read at `φ`. -/
 @[expose] def ClassModel.assign (φ : Name → Nat) := Level.substFn φ A.D.lps C.lvls
 
+/-- `ClassModel.assign` sends the datum's level parameters to the major's level values. -/
 theorem ClassModel.mapped (φ : Name → Nat) : A.D.lps.map (A.assign φ) = lv φ C.lvls := by
   have ⟨cv, _, h, nd⟩ := A.own.lvlNodup _ A.t.isLt
   have ⟨_, _, e, levels, _⟩ := A.ok.2.2.1 _ A.t.isLt
@@ -54,6 +74,9 @@ theorem ClassModel.mapped (φ : Name → Nat) : A.D.lps.map (A.assign φ) = lv �
   rw [levels] at nd
   exact paramMap _ nd A.levels
 
+/-- **A branch read in its class model**: at the major's parameters, the branch's field
+telescope admits the same values as the datum's field telescope, and at fitting fields its
+indices and its constructor application are the datum's result indices and encoding. -/
 theorem ClassModel.declared {j : Nat} {x : ClassCtor}
     (hit : C.ctors[j]? = some (x.cv, x.nF))
     (op : instPisWith C.ds (targetCtorAt C x.cv) = some x.tyD)
@@ -121,6 +144,7 @@ section
 variable {V : Type w} [SetTheory V] {E : Env} {M : Name → List Nat → V}
   {φ : Name → Nat} {σ : Nat → V} {ρ : BVarIdx → V} {p d : Nat}
 
+/-- Expressions equal up to binder annotations (`Expr.ErasedEq`) have the same value. -/
 theorem annotation {a b : Expr} (h : Expr.ErasedEq a b) : eval M φ σ ρ a = eval M φ σ ρ b := by
   induction a generalizing b ρ with
   | app _ _ f x =>
@@ -143,6 +167,8 @@ theorem annotation {a b : Expr} (h : Expr.ErasedEq a b) : eval M φ σ ρ a = ev
     rw [h.1, h.2]
   | _ => cases b <;> simp only [Expr.ErasedEq] at h <;> rw [h]
 
+/-- Expressions equal up to binder annotations have the same telescope and equal bodies up to
+annotations. -/
 theorem teleErased {a b : Expr} (h : Expr.ErasedEq a b) (n : Nat) (ρ : BVarIdx → V) :
     evalTele M φ σ n ρ a = evalTele M φ σ n ρ b ∧ Expr.ErasedEq (piBody n a) (piBody n b) := by
   induction n generalizing a b ρ with
@@ -152,6 +178,7 @@ theorem teleErased {a b : Expr} (h : Expr.ErasedEq a b) (n : Nat) (ρ : BVarIdx 
     simp only [evalTele, piBody, TeleS.cons.injEq]
     exact ⟨⟨annotation h.1, funext fun x => (ih h.2 (push x ρ)).1⟩, (ih h.2 ρ).2⟩
 
+/-- Scoping at depth `p` carries back along `Expr.ErasedEq`, which keeps free variables. -/
 theorem scopeBack {a b : Expr} (h : Expr.ErasedEq a b)
     (ha : Expr.WScoped d a) (hb : Expr.WScoped p b) : Expr.WScoped p a := by
   induction a generalizing b with
@@ -161,6 +188,8 @@ theorem scopeBack {a b : Expr} (h : Expr.ErasedEq a b)
     exact ⟨h.symm ▸ hb.1, ha.2⟩
   | _ => cases b <;> simp_all [Expr.ErasedEq, Expr.WScoped] <;> grind
 
+/-- Abstracting a free variable and instantiating it again gives the expression back, up to
+the variable's annotation. -/
 theorem reopen (a e : Expr) (k : Nat) (h : e.looseBVarsBounded k = true) :
     Expr.ErasedEq ((e.abstract1 d k).instantiate1 (.fvar d a) k) e := by
   induction e generalizing k with
@@ -172,6 +201,9 @@ theorem reopen (a e : Expr) (k : Nat) (h : e.looseBVarsBounded k = true) :
     by_cases hi : i = d <;> simp [hi, Expr.abstract1, Expr.ErasedEq]
   | _ => simp_all [Expr.looseBVarsBounded, Expr.abstract1, Expr.instantiate1, Expr.ErasedEq]
 
+/-- **A checked position in an opened telescope**: `e` equals, up to binder annotations, an
+expression `a` the checker typed at depth `d` (a type when `sorted`), each of whose free
+variables satisfies `Γ` and, below depth `p`, has a value in its type under `σ`. -/
 inductive Opened (E : Env) (M : Name → List Nat → V) (φ : Name → Nat) (σ : Nat → V)
     (p d : Nat) (e : Expr) (Γ : Nat → Expr → Prop) (sorted : Bool) : Prop where
   | intro {a t : Expr} : Expr.ErasedEq a e → Frame d a →
@@ -181,6 +213,8 @@ inductive Opened (E : Env) (M : Name → List Nat → V) (φ : Name → Nat) (σ
       (l.1 < p → σ l.1 ∈ˢ eval M φ σ ρ₀ l.2 ∧ WellDenotedTy M φ σ ρ₀ l.2)) →
     Opened E M φ σ p d e Γ sorted
 
+/-- Passing a Π-binder: its domain is `Opened`, and so is the body at depth `d + 1` once the new
+variable is tracked and, below `p`, has a value in the domain. -/
 theorem Opened.binder {b e : Expr} {Γ : Nat → Expr → Prop}
     (h : Opened E M φ σ p d (.forallE b (e.abstract1 d)) Γ true)
     (claims : HarvestClaims E M φ) (bound : e.looseBVarsBounded 0 = true) :
@@ -221,6 +255,7 @@ variable {V : Type w} [SetTheory V] {E : Env} {M : Name → List Nat → V}
 
 variable {Γ : Nat → Expr → Prop}
 
+/-- `Opened.binder` along a closed telescope, up to binder `k`. -/
 theorem Opened.atBinder (h : Opened E M φ σ p d (closeTelescope bs d e) Γ true)
     (claims : HarvestClaims E M φ) (dom : ∀ b ∈ bs, b.looseBVarsBounded 0 = true)
     (endB : e.looseBVarsBounded 0 = true) {k : Nat} {v : Expr} (slot : bs[k]? = some v)
@@ -245,6 +280,7 @@ theorem Opened.atBinder (h : Opened E M φ σ p d (closeTelescope bs d e) Γ tru
       rw [show d + 1 + i = d + (i + 1) by omega]
       exact val (i + 1) w (by omega)
 
+/-- `Opened.binder` along a whole closed telescope, to its body. -/
 theorem Opened.endBody (h : Opened E M φ σ p d (closeTelescope bs d e) Γ true)
     (claims : HarvestClaims E M φ) (ok : CloseOk closeTelescope d bs e)
     (val : ∀ (i : Nat) b, bs[i]? = some b →
@@ -264,6 +300,8 @@ theorem Opened.endBody (h : Opened E M φ σ p d (closeTelescope bs d e) Γ true
 variable {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
   {I : IndSig env block raw env₂}
 
+/-- **The rules tier's inputs in the head model**: a model of an extension `E` of `env` that
+gives the block's heads has the environment-level inputs of the rules soundness. -/
 theorem Stored.headInputs (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M)
     (ext : EnvExtS env E) (b : EnvModel V E) (hb : b.M = I.heads m.M) (φ : Name → Nat) :
     Rules.RulesInputs b φ := by
@@ -286,10 +324,13 @@ theorem Stored.headInputs (S : I.Stored) (m : EnvModel V env) (off : OffBase env
     simp [hb, heads, no, no', interpret, off.pt no]
   exact rulesInputsS_of b base φ
 
+/-- The harvested claims of a model with the rules tier's inputs. -/
 theorem claimsOf {b : EnvModel V E} (h : Rules.RulesInputs b φ) : HarvestClaims E b.M φ := by
   have sound := Rules.checkSoundAtP5 b h
   exact ⟨sound.2.1, sound.2.2.1, sound.2.2.2.1⟩
 
+/-- **Every binder of the recursor prefix is `Opened`**: at a fitting prefix `xs`, binder `k`'s
+type is a checked type at depth `k`, read from the generated recursor type. -/
 theorem prefixCheck (scope : ClassGenScoped I.gen.g) {ls : List Nat} {xs : List V}
     (claims : HarvestClaims I.headEnv (I.heads M) (I.recAssign ls))
     (fit : FitsS (I.recPrefix M ls) xs) {k : Nat} {T : Expr} (slot : I.gen.pre[k]? = some T)

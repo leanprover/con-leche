@@ -10,6 +10,17 @@ import ConLeche.Model.Capstone
 
 public section
 
+/-!
+# The formers' environment and the constructors' parameters
+
+`I.E`, the environment the constructor checks run in, is `env` with the block's formers pushed
+(`envFormers`).  `Stored.prefixModel` builds a model at any such push of block constants from
+the new constants' facts (`BeforeRules`); `Stored.context` instantiates it at `I.E`, valued by
+`heads`, which `blockInstall` starts from.  In a model agreeing with it, every constructor's
+stored type is well denoted and its parameters are the block's (`Stored.domains`), which gives
+the lfp record's `LfpCtorPars` (`Stored.ctorPars`).
+-/
+
 namespace ConLeche.Model.IndSig
 open Sem SetTheory SetModel Tower
 
@@ -20,6 +31,7 @@ section
 
 variable {raw : BlockShape} (I : IndSig env block raw env₂)
 
+/-- The formers' environment is `env` with the formers pushed. -/
 theorem envFormers : I.E = env.pushDelta (blockFormers I.p (blockIsRec I.p)) [] := by
   have ⟨_, _, _, _, _, _, shape, e, _⟩ := checkBlockInds_shape I.inds
   rw [e, consBlockInds_consts', shape]
@@ -28,6 +40,7 @@ theorem envFormers : I.E = env.pushDelta (blockFormers I.p (blockIsRec I.p)) [] 
 theorem formersSub : (blockFormers I.p (blockIsRec I.p)).Sublist (blockConstants I.p) :=
   (List.sublist_append_left _ _).trans (List.sublist_append_left _ _)
 
+/-- A constant found after a push is `env`'s or a pushed one. -/
 theorem atDelta {E : Env} {cs : List ConstantInfo} (layout : E = env.pushDelta cs [])
     {n : Name} {ci : ConstantInfo} (h : E.find? n = some ci) :
     env.find? n = some ci ∨ ci ∈ cs := by
@@ -45,6 +58,8 @@ theorem atFormers {n : Name} {ci : ConstantInfo} (h : I.E.find? n = some ci) :
     env.find? n = some ci ∨ ∃ i, ci = I.indInfo i :=
   (atDelta I.envFormers h).imp_right I.formerEntry
 
+/-- **What a push needs of a new constant** before the recursors' rules exist: a `Data` kind,
+its type, the constructor arity law, and, at a recursor, no rules. -/
 structure BeforeRules (N : Name → List Nat → V) (ci : ConstantInfo) : Prop where
   data : Data ci
   type : ConstTy N ci
@@ -54,6 +69,7 @@ structure BeforeRules (N : Name → List Nat → V) (ci : ConstantInfo) : Prop w
 variable {I} (S : I.Stored)
 include S
 
+/-- A push of block constants extends `env` (`EnvExtS`). -/
 theorem Stored.prefixExt {E : Env} {cs : List ConstantInfo} (wf : EnvWF env)
     (layout : E = env.pushDelta cs [])
     (sub : (cs.map ConstantInfo.name).Sublist ((blockConstants I.p).map ConstantInfo.name)) :
@@ -72,6 +88,7 @@ theorem Stored.prefixExt {E : Env} {cs : List ConstantInfo} (wf : EnvWF env)
 theorem Stored.formersExt (wf : EnvWF env) : EnvExtS env I.E :=
   S.prefixExt wf I.envFormers (I.formersSub.map _)
 
+/-- `heads` values a member's name as its former. -/
 theorem Stored.atMember (M : Name → List Nat → V) (i : Fin I.p.members.length) (ls : List Nat) :
     I.heads M I.p.members[i.val].cvT.name ls = I.former M ls i := by
   unfold heads
@@ -79,6 +96,7 @@ theorem Stored.atMember (M : Name → List Nat → V) (i : Fin I.p.members.lengt
   simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, indInfo, interpret,
     I.memberPosition i]
 
+/-- `heads` and the final model agree on the formers' environment. -/
 theorem Stored.formersAgree (M : Name → List Nat → V) (R : I.Elimination V) :
     AgreeOn I.E (I.heads M) (R.values M) := by
   intro n hn
@@ -91,6 +109,9 @@ theorem Stored.formersAgree (M : Name → List Nat → V) (R : I.Elimination V) 
   funext ls
   simp [heads, Elimination.values, S.freshMember i, S.former i, indInfo, interpret]
 
+/-- **A model at a push of block constants**: at `E = env.pushDelta cs []`, with `cs` named by
+a sublist of the block's constants and each satisfying `BeforeRules`, a model valued by `N`
+with `m`'s recorded blocks. -/
 theorem Stored.prefixModel (m : EnvModel V env) {E : Env} {N : Name → List Nat → V}
     {cs : List ConstantInfo} (ag : AgreeOn env m.M N) (wf : EnvWF E)
     (layout : E = env.pushDelta cs [])
@@ -118,6 +139,8 @@ theorem Stored.prefixModel (m : EnvModel V env) {E : Env} {N : Name → List Nat
   exact ⟨extendBy m wf ag laws ext.find (· ∈ cs) (atDelta layout)
     (fun c h => (ok c h).type) (fun c h => (ok c h).data) (fun c h => (ok c h).arity), rfl, rfl⟩
 
+/-- **A model at the formers' environment**, valued by any `N` that agrees with `m` on `env` and
+values each former in the function space over the parameters and its indices. -/
 theorem Stored.withFormers (m : EnvModel V env) (off : OffBase env m.M)
     {N : Name → List Nat → V} (ag : AgreeOn env m.M N)
     (leaf : ∀ i : Fin I.p.members.length, ∀ ls : List Nat, ls.length = I.p.lps.length →
@@ -130,6 +153,8 @@ theorem Stored.withFormers (m : EnvModel V env) (off : OffBase env m.M)
   exact ⟨.former, memberType m off ag i (leaf i) (I.common m off i),
     (fun _ _ _ _ he => nomatch he), fun _ _ _ _ _ he => nomatch he⟩
 
+/-- **The formers' environment has a model** valued by `heads`, with `m`'s recorded
+blocks. -/
 theorem Stored.context (m : EnvModel V env) (off : OffBase env m.M) :
     ∃ a : EnvModel V I.E, a.M = I.heads m.M ∧ a.lfpBlocks = m.lfpBlocks := by
   refine S.withFormers m off (fun n hn => ?_) (fun i ls _ => ?_)
@@ -156,6 +181,7 @@ theorem assignTele {M : Name → List Nat → V} {ψ : Name → Nat} {ps : List 
     rw [eval_congr_φ (assign_map_self ψ ps) ρ h.1]
     exact congrArg (TeleS.cons _) (funext fun x => ih (push x ρ) h.2)
 
+/-- `TeleEq` is transitive. -/
 theorem teleTrans {n : Nat} {S T U : TeleS V n} (h : TeleEq S T) (g : TeleEq T U) :
     TeleEq S U := by
   induction n with
@@ -169,6 +195,9 @@ theorem teleTrans {n : Nat} {S T U : TeleS V n} (h : TeleEq S T) (g : TeleEq T U
 variable (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M)
 include S off
 
+/-- **A constructor's parameters are the block's**: in a model `N` agreeing with a model `a` of
+the formers' environment that agrees with `m` on `env`, the constructor's stored type is well denoted and its first `nP`
+domains are the block's parameter telescope. -/
 theorem Stored.domainsAt {N : Name → List Nat → V} (a : EnvModel V I.E)
     (base : AgreeOn env m.M a.M) (agree : AgreeOn I.E a.M N)
     (i : Fin I.p.members.length) (j : Fin I.p.members[i.val].ctors.length) (ψ : Name → Nat) :
@@ -202,6 +231,7 @@ theorem Stored.domainsAt {N : Name → List Nat → V} (a : EnvModel V I.E)
   rw [I.member_eq i] at common
   exact teleTrans he common
 
+/-- `Stored.domainsAt` for models agreeing with `heads` on the formers' environment. -/
 theorem Stored.domains {N : Name → List Nat → V} (agree : AgreeOn I.E (I.heads m.M) N)
     (i : Fin I.p.members.length) (j : Fin I.p.members[i.val].ctors.length) (ψ : Name → Nat) :
     WellDenotedTy N ψ σ₀ ρ₀ (I.entry i j).1.type ∧
@@ -213,6 +243,7 @@ theorem Stored.domains {N : Name → List Nat → V} (agree : AgreeOn I.E (I.hea
   funext ls
   simp [heads, hn]
 
+/-- The lfp record's facts about the constructors' parameters (`LfpCtorPars`) at `env₂`. -/
 theorem Stored.ctorPars {N : Name → List Nat → V} (ag : AgreeOn I.E (I.heads m.M) N) :
     LfpCtorPars env₂ N (I.datum m.M) := by
   intro c hc j hj cv t hf ψ ps hp

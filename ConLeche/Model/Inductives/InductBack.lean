@@ -12,6 +12,18 @@ import ConLeche.Model.Env.LfpFormer
 
 public section
 
+/-!
+# Reading the walk's holes back
+
+Below the walk's frames, free variables stand for whole applications (`nestHoleImg`): member
+`i`'s hole for the member applied to the parameters, a nested frame's hole for its container
+applied to the frame's parameters.  `InductReadback` says that a valuation `τ` gives each
+variable the value of its image in the recursor prefix's model.  It holds at the root at the
+carriers (`rootReadback`) and is kept when a frame is pushed at its container's carriers
+(`InductReadback.push`); `InductReadback.read` then evaluates a term with its holes read back.
+The induction's frame stack (`Stack`, `VisitRoot.lean`) carries it.
+-/
+
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
@@ -20,6 +32,8 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
   {M : Name → List Nat → V} {ls : List Nat} {xs : List V}
   {prog : List NestHole} {τ : Nat → V} (I : IndSig env block raw env₂)
 
+/-- **The holes read back at `τ`**: below the frames `prog`, every variable's image (the variable
+itself off the holes) has, at the recursor prefix `xs`, the variable's value under `τ`. -/
 structure InductReadback (M : Name → List Nat → V) (ls : List Nat) (xs : List V)
     (prog : List NestHole) (τ : Nat → V) : Prop where
   slot : ∀ i, i < I.gen.ctx.hiAt prog.length → ∀ A,
@@ -28,6 +42,7 @@ structure InductReadback (M : Name → List Nat → V) (ls : List Nat) (xs : Lis
 
 variable {I}
 
+/-- At the root, the root valuation at the carriers reads back. -/
 theorem rootReadback (S : I.Stored)
     (hp : FitsS ((I.datum M).params (I.recAssign ls)) (xs.take I.p.nP)) :
     I.InductReadback M ls xs []
@@ -68,6 +83,7 @@ theorem rootReadback (S : I.Stored)
   rw [setFs_at hs (by rw [show hs.length = D.k from D.holes_length _ _ _]; exact ht),
     LfpDatum.holes_getD ht]
 
+/-- Under a readback, a term with its holes read back has at the prefix the term's value at `τ`. -/
 theorem InductReadback.read (h : I.InductReadback M ls xs prog τ) (sc : ProgScB I.gen.ctx prog)
     {e : Expr} (ws : e.fvarsBelow (I.gen.ctx.hiAt prog.length)) :
     eval (I.heads M) (I.recAssign ls) (setFs σ₀ 0 xs) ρ₀
@@ -95,10 +111,13 @@ theorem InductReadback.read (h : I.InductReadback M ls xs prog τ) (sc : ProgScB
   rw [substFvarsVal, ite_eq_left hi]
   exact h.slot i hi _
 
+/-- Replacements that agree below `d` agree on a term scoped below `d`. -/
 theorem replaceSame {f g : Nat → Option Expr} {d : Nat} (same : ∀ i, i < d → f i = g i)
     (e : Expr) (sc : e.fvarsBelow d) : e.replaceFVars f = e.replaceFVars g := by
   induction e <;> simp_all only [Expr.fvarsBelow, Expr.replaceFVars]
 
+/-- The image of a pushed frame's `i`-th hole: the group's `i`-th container applied to the
+frame's parameters, themselves read back. -/
 theorem groupImage {ctx : NestCtx} {us : List Level} {ds : List Expr}
     (hd : ∀ x ∈ ds, x.fvarsBelow (ctx.hiAt prog.length))
     {grp : List (Name × Expr)} {i : Nat} (hi : i < grp.length) :
@@ -120,6 +139,8 @@ theorem groupImage {ctx : NestCtx} {us : List Level} {ds : List Expr}
   congr 2
   exact List.map_congr_left fun e he => replaceSame (fun _ h => nestHoleImg_suffix _ _ h) e (hd e he)
 
+/-- **Pushing a frame keeps the readback**: when the frame's parameter values fit `D`, `τ` with
+`D`'s holes at its carriers inserted on top reads back below the pushed frame. -/
 theorem InductReadback.push (h : I.InductReadback M ls xs prog τ)
     (sc : ProgScB I.gen.ctx prog) {a : EnvModel V I.E} {D : LfpDatum V}
     {us : List Level} {ds : List Expr} {grp : List (Name × Expr)}

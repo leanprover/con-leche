@@ -9,6 +9,18 @@ import ConLeche.Model.DivMod
 
 public section
 
+/-!
+# The environment laws across the block
+
+`Stored.laws` gives the environment laws `EnvLaws` at an environment `E` that is `env` with
+some of the block's constants and some tables pushed.  The primitive laws (`Primitive`: the
+`Nat` operations, division, bytes, `Eq`, the reduction operators, `String.ofList`,
+`Char.ofNat`) and the pinned basis carry over, because every new name is fresh, outside the
+reserved basis names and no primitive operation's name.  The laws the new constants and tables
+do change (`String`, the projection tables, the tower, the recursors' constructors and rules)
+are premises.  `blockInstall` uses it at `env₂`, `Stored.prefixModel` at the partial pushes.
+-/
+
 namespace ConLeche.Model.IndSig
 open Sem SetTheory
 
@@ -16,6 +28,7 @@ universe w
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
   {raw : BlockShape} {M : Name → List Nat → V} {I : IndSig env block raw env₂}
 
+/-- No constant of the block is named as a primitive `Nat` operation. -/
 theorem Entry.notOp {ci : ConstantInfo} (h : I.Entry ci) : natOpName ci.name = false := by
   cases h with
   | member i =>
@@ -28,6 +41,8 @@ theorem Entry.notOp {ci : ConstantInfo} (h : I.Entry ci) : natOpName ci.name = f
     rw [checkConstantValF_eq] at h
     exact checkConstantVal_opName_false h
 
+/-- **The primitive laws**: the fields of `EnvLaws` about the basis's primitive operations,
+which pushing the block's constants does not change. -/
 structure Primitive (E : Env) (M : Name → List Nat → V) : Prop where
   heads : NatHeads E M
   nat : NatOps E M
@@ -38,6 +53,8 @@ structure Primitive (E : Env) (M : Name → List Nat → V) : Prop where
   list : StrOfListLaw E M
   char : CharOfNatLaw E M
 
+/-- The primitive laws survive a push of constants of a `Data` kind under fresh names that are
+neither reserved basis names nor primitive operations' names. -/
 theorem Primitive.extend {env : Env} {cs : List ConstantInfo} (h : Primitive env M)
     (fresh : Cached.FreshNames env (cs.map (·.name)))
     (free : ∀ ci ∈ cs, reservedBasisNames.contains ci.name = false)
@@ -76,6 +93,8 @@ theorem Primitive.extend {env : Env} {cs : List ConstantInfo} (h : Primitive env
       (fun _ hm => free _ (List.mem_cons_of_mem _ hm))
       (fun _ hm => entries _ (List.mem_cons_of_mem _ hm))
 
+/-- **The pinned basis survives the push**: no pushed name is a reserved basis name, and the
+constructors the basis recursors' rules name are kept. -/
 theorem basis {cs : List ConstantInfo} {tabs : List ProjTable}
     (h : BasisPinned env M) (rules : RecCtorsStored env)
     (keep : ∀ n ci, env.find? n = some ci → env₂.find? n = some ci)
@@ -103,6 +122,9 @@ theorem basis {cs : List ConstantInfo} {tabs : List ProjTable}
 variable (S : I.Stored)
 include S
 
+/-- **The environment laws at a partial push of the block**: at `E = env.pushDelta cs tabs`,
+with `cs` named by a sublist of the block's constants, the laws hold once the ones the push can
+change hold. -/
 theorem Stored.laws (m : EnvModel V env) (agree : AgreeOn env m.M M)
     {E : Env} {cs : List ConstantInfo} {tabs : List ProjTable}
     (layout : E = env.pushDelta cs tabs)

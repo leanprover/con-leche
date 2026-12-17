@@ -12,6 +12,18 @@ import ConLeche.Verify.InferLemmas
 
 public section
 
+/-!
+# The recursors' types and the block's lfp record
+
+Each stored recursor's checked type is definitionally equal to the generated one, so in the
+final model it reads as the generated type, where the `Elimination`'s recursor lies
+(`Stored.recType`).  `bareEnv` is the environment the stored rules are compared in: the
+constructors' environment with each recursor pushed with its generated type and no rules;
+`Stored.bareContext` gives it a model, which `Stored.fireLaw` uses for the rules' laws.  `Stored.record`
+collects the block's lfp record (`LfpOk`) from the lfp clause and the facts about the stored
+formers and constructors.
+-/
+
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
@@ -22,6 +34,7 @@ section
 
 variable {raw : BlockShape} (I : IndSig env block raw env₂)
 
+/-- The record `env₂` stores for the recursor `r`. -/
 @[expose] def recInfo (r : RecShape) : ConstantInfo :=
   .recInfo r.cvR r.mI r.rP r.isK (r.rules.map ({ · with fire := recFire I.p r }))
 
@@ -34,6 +47,8 @@ theorem memRec {r : RecShape} {rs : List RecShape} (hr : r ∈ rs) :
     · exact List.mem_cons_self
     exact List.mem_cons_of_mem _ (ih h)
 
+/-- A block recursor's stored type passed the constant check at the constructors'
+environment. -/
 theorem checkedRec {r : RecShape} (hr : r ∈ I.p.recs) :
     checkConstantVal (pureOps .verified) I.headEnv r.cvR = .ok () := by
   have h := Cached.classStreamRecs_checked I.gen.hcvRis _ hr
@@ -43,6 +58,7 @@ theorem checkedRec {r : RecShape} (hr : r ∈ I.p.recs) :
 variable {I} (S : I.Stored) (m : EnvModel V env)
 include S
 
+/-- The final model values the stored recursor `i` as the `Elimination`'s recursor. -/
 theorem Stored.recValue (R : I.Elimination V) (i : Fin I.p.recs.length)
     {r : RecShape} (hr : I.p.recs[i.val]? = some r) (ls : List Nat) :
     R.values m.M r.cvR.name ls = R.recursor i ls := by
@@ -56,6 +72,8 @@ theorem Stored.recValue (R : I.Elimination V) (i : Fin I.p.recs.length)
   rw [List.getElem_map, eq] at idx
   simp [Elimination.values, fresh, hf, recInfo, interpret, idx, i.isLt]
 
+/-- A stored recursor's type is well denoted in the final model and has the value of the
+generated type in `heads`. -/
 theorem Stored.recRead (b : EnvModel V I.headEnv) (hb : b.M = I.heads m.M)
     (R : I.Elimination V) {i : Nat} {r : RecShape} {cv : ConstantVal}
     (hr : I.p.recs[i]? = some r) (hc : I.gen.cvGs[i]? = some cv)
@@ -85,6 +103,7 @@ theorem Stored.recRead (b : EnvModel V I.headEnv) (hb : b.M = I.heads m.M)
   rw [← eval_congr_M ext ρ₀ cs, ← eval_congr_M ag ρ₀ cg]
   exact eq
 
+/-- **A stored recursor has its type** (`ConstTy`) in the final model. -/
 theorem Stored.recType (b : EnvModel V I.headEnv) (hb : b.M = I.heads m.M)
     (scope : ClassGenScoped I.gen.g)
     (sound : ∀ ls xs, FitsS (I.recPrefix m.M ls) xs → (I.algebra m.M ls xs).Sound)
@@ -115,8 +134,11 @@ section
 
 variable {raw : BlockShape} (I : IndSig env block raw env₂)
 
+/-- **The environment the stored rules are compared in**: the constructors' environment with
+each recursor pushed with its generated type and no rules. -/
 @[expose] def bareEnv := consBlockRecsBare I.p 0 (I.out.map fun t => (t.1, t.2.1.nIdx)) I.headEnv
 
+/-- The generator's environment for the rule comparison is `bareEnv`. -/
 theorem bareEq :
     classFeR I.p I.gen.Ms I.gen.cvGs I.gen.rd.recCls (mkFEnv I.headEnv) = mkFEnv I.bareEnv := by
   unfold classFeR bareEnv
@@ -142,6 +164,7 @@ theorem outChecked {o : ConstantVal × TargetMajor × List Expr} (h : o ∈ I.ou
   rw [Option.some.inj (hi.symm.trans ho)]
   exact check
 
+/-- `bareEnv` is well-formed. -/
 theorem bareWF (wf : EnvWF I.headEnv) : EnvWF I.bareEnv := by
   refine Cached.envWF_consBlockRecsBare wf ?_ ?_
   · intro c hc
@@ -151,6 +174,7 @@ theorem bareWF (wf : EnvWF I.headEnv) : EnvWF I.bareEnv := by
   obtain ⟨o, ho, rfl⟩ := List.mem_map.mp hc
   exact classConstOk_litShapeAt (I.outChecked ho)
 
+/-- Pushing the bare recursors is a push of rule-free recursor records. -/
 theorem bareLayout (p : BlockShape) (d : Nat) (xs : List (ConstantVal × Nat)) (base : Env) :
     ∃ cs : List ConstantInfo, consBlockRecsBare p d xs base = base.pushDelta cs [] ∧
       cs.map ConstantInfo.name = xs.map (·.1.name) ∧
@@ -176,6 +200,7 @@ theorem recNames (p : BlockShape) (rs : List RecShape) :
 variable {I} (S : I.Stored) (m : EnvModel V env)
 include S
 
+/-- A recursor with its generated type and no rules has its type in the final model. -/
 theorem Stored.generatedType (b : EnvModel V I.headEnv) (hb : b.M = I.heads m.M)
     (scope : ClassGenScoped I.gen.g)
     (sound : ∀ ls xs, FitsS (I.recPrefix m.M ls) xs → (I.algebra m.M ls xs).Sound)
@@ -206,6 +231,8 @@ theorem Stored.generatedType (b : EnvModel V I.headEnv) (hb : b.M = I.heads m.M)
   rw [← eval_congr_M (S.headsAgree m R) ρ₀ cr]
   exact mem
 
+/-- **`bareEnv` has a model** valued by the final model, given the types of the block's
+constants. -/
 theorem Stored.bareContext (b : EnvModel V I.headEnv) (hb : b.M = I.heads m.M)
     (scope : ClassGenScoped I.gen.g)
     (sound : ∀ ls xs, FitsS (I.recPrefix m.M ls) xs → (I.algebra m.M ls xs).Sound)
@@ -247,6 +274,9 @@ section
 
 variable {raw : BlockShape} {I : IndSig env block raw env₂}
 
+/-- **The block's lfp record** (`LfpOk`) at `env₂`, in any model `N` that agrees with `m` on
+`env` and with `heads` on the formers' environment and realizes the block, given the datum is
+well-formed (`Positive`). -/
 theorem Stored.record (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M)
     (a : EnvModel V I.E) (pos : Positive (I.datum m.M)) {N : Name → List Nat → V}
     (agree : AgreeOn env m.M N) (ext : AgreeOn I.E (I.heads m.M) N) (r : I.Realizes m.M N) :

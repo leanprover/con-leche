@@ -13,6 +13,18 @@ import ConLeche.Verify.Shift
 
 public section
 
+/-!
+# Evaluating a walked recursive field
+
+The walk records a recursive field's domain as a closed telescope over its arguments `bs` with
+the leaf `w`, its free variables then replaced by their images (`g`).  These lemmas evaluate
+such a term: the replaced term at one valuation reads as the original at another
+(`replaceVal`, `replaceTeleRead`), the domain's telescope is the open telescope of `bs`
+(`fieldTele`), and `restoredCall` reads a recursive call's inductive, its matched parameters,
+its argument fit and its indices off the leaf.  `fieldDestination` (`InductLeaf.lean`) uses
+`restoredCall` at both kinds of leaf.
+-/
+
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
@@ -21,6 +33,8 @@ universe w
 variable {V : Type w} [SetTheory V] {M : Name → List Nat → V} {ψ : Name → Nat}
   {σ τ : Nat → V} {g : Nat → Option Expr} {d n : Nat} {w : Expr} {bs : List Expr}
 
+/-- Replacing the free variables below `d` by terms that have, at `τ`, `σ`'s values (and keeping
+the others, on which `τ` and `σ` agree) reads at `τ` as the original at `σ`. -/
 theorem replaceVal (rest : ∀ i, d ≤ i → g i = none)
     (closed : ∀ i x, g i = some x → x.looseBVarsBounded 0 = true)
     (read : ∀ i ty, i < d → eval M ψ τ ρ₀ ((g i).getD (.fvar i ty)) = σ i)
@@ -46,6 +60,7 @@ theorem replaceVal (rest : ∀ i, d ≤ i → g i = none)
   | proj _ _ _ ih => simp only [Expr.replaceFVars, eval_proj, ih]
   | _ => rfl
 
+/-- The same for the telescope of `n` leading Π-binders. -/
 theorem replaceTeleRead (rest : ∀ i, d ≤ i → g i = none)
     (closed : ∀ i x, g i = some x → x.looseBVarsBounded 0 = true)
     (read : ∀ i ty, i < d → eval M ψ τ ρ₀ ((g i).getD (.fvar i ty)) = σ i)
@@ -59,6 +74,8 @@ theorem replaceTeleRead (rest : ∀ i, d ≤ i → g i = none)
     simp only [Expr.replaceFVars, evalTele, TeleS.cons.injEq]
     exact ⟨replaceVal rest closed read later A ρ, funext fun x => ih sh (push x ρ)⟩
 
+/-- A closed telescope over `bs` whose leaf is a constant application has a constant-headed body
+only after exactly `bs.length` binders. -/
 theorem closeHeadLength {e t : Expr} {zs : List Expr} {n : Nat} {N C : Name} {us vs : List Level}
     (h : e.getAppFn = .const N us)
     (strip : (closeTelescope bs d e).stripPis n = some (zs, t))
@@ -90,6 +107,8 @@ theorem closeHeadLength {e t : Expr} {zs : List Expr} {n : Nat} {N C : Name} {us
     rw [eq] at he
     exact nomatch he
 
+/-- An open telescope whose binders mention no hole reads alike at valuations that agree off the
+holes. -/
 theorem openTeleAway {ctx : NestCtx} {prog : List NestHole}
     (lo : ctx.hiAt prog.length ≤ d)
     (eq : ∀ i, ¬ (ctx.nP ≤ i ∧ i < ctx.hiAt prog.length) → σ i = τ i)
@@ -106,6 +125,8 @@ theorem openTeleAway {ctx : NestCtx} {prog : List NestHole}
         rw [setF_same, setF_same]
       simp [setF, same, eq i h]) (fun e h => free e (.tail _ h))
 
+/-- **The walked domain's telescope**: arguments that fit the field's telescope fit the open
+telescope of `bs` at `σ`. -/
 theorem fieldTele {D : TeleS V n} {f : Expr}
     (shape : f = (closeTelescope bs d w).replaceFVars g)
     (arity : n = bs.length)
@@ -141,6 +162,8 @@ theorem replaceScope {e : Expr} {t : Nat}
     | some a => exact h i a he
   | _ => simp_all [Expr.replaceFVars, Expr.WScoped]
 
+/-- An index of the leaf, replaced and abstracted over the arguments, reads at the argument values
+as the original at `σ` extended by them. -/
 theorem replaceIndex {e : Expr} {ys : List V}
     (dom : ∀ i a, bs[i]? = some a → ScB (d + i) a)
     (bd : ScB (d + bs.length) e)
@@ -185,6 +208,8 @@ theorem replaceIndex {e : Expr} {ys : List V}
   obtain ⟨j, rfl⟩ := Nat.exists_eq_add_of_le (Nat.le_of_not_lt hi)
   rw [setFs_at ys (by omega), setFs_at ys (by omega)]
 
+/-- The extended replacement (`extendF`) reads back, at `τ` extended by the fields, to `σ`
+extended by the first `i` fields. -/
 theorem extendRead {q : Nat} {vs : List Expr} {fs : List V} {i : Nat}
     (low : ∀ j A, j < d → eval M ψ τ ρ₀ ((g j).getD (.fvar j A)) = σ j)
     (vars : ∀ k v, vs[k]? = some v → ∃ A, v = Expr.fvar (q + k) A)
@@ -218,6 +243,10 @@ variable {env env₂ : Env} {block : List ConstantInfo}
   {ls : List Nat} {fs ys : List V} {pars idx : List Expr} {f rest : Expr} {υ : Nat → V}
   {k : Nat} {r : RecField V I.gen.Ms.length fs}
 
+/-- **The recursive call read off its leaf**: when the walked domain `f` closes the arguments `bs`
+over the leaf `w = hd idx`, and `hd`'s image is the constant `n` applied to `pars`, then `n`
+is the call's inductive, the class matches `(us, pars)`, the call's arguments fit the open
+telescope of `bs` at `τ`, and its indices are the values of `idx` at those arguments. -/
 theorem restoredCall {n : Name} {us vs : List Level} {hd : Expr}
     (fit : FitsS r.args ys) (rk : r.arity = k)
     (shape : f = (closeTelescope bs d w).replaceFVars g)
@@ -286,6 +315,7 @@ theorem restoredCall {n : Name} {us vs : List Level} {hd : Expr}
     exact List.mem_append_right _ ha
   exact ⟨Expr.WScoped.getAppArgs body.1 _ arg, looseBVarsBounded_getAppArgs body.2.1 _ arg⟩
 
+/-- Every hole's image is a constant application. -/
 theorem holeImage {ctx : NestCtx} {prog : List NestHole} {i : Nat}
     (lo : ctx.nP ≤ i) (hi : i < ctx.hiAt prog.length) :
     ∃ n us ds, nestHoleImg ctx prog i = some (Expr.mkAppN (.const n us) ds) := by
@@ -301,11 +331,13 @@ theorem holeImage {ctx : NestCtx} {prog : List NestHole} {i : Nat}
     · rename_i neq
       exact ih (by simp only [List.length_cons, NestCtx.hiAt] at hi neq ⊢; omega)
 
+/-- The arguments of a framed term are framed. -/
 theorem argsFrame {d : Nat} {e : Expr} (f : Frame d e) :
     ∀ a ∈ e.getAppArgs, Frame d a := fun a ha =>
   ⟨Expr.WScoped.getAppArgs f.1 a ha, looseBVarsBounded_getAppArgs f.2.1 a ha,
     fun l hl => f.2.2 l (fvarLeaves_getAppArgs ha l hl)⟩
 
+/-- The arguments of a placed term are placed. -/
 theorem placedArgs {e : Expr} {σ : Nat → V} {ψ : Name → Nat} {a : Expr}
     (h : FvarsOk M ψ σ e) (ha : a ∈ e.getAppArgs) : FvarsOk M ψ σ a :=
   fun l hl => h l (fvarLeaves_getAppArgs ha l hl)

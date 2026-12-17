@@ -8,6 +8,18 @@ import ConLeche.Model.Rules.OpenKit
 
 public section
 
+/-!
+# A telescope's fit, collected from its fields
+
+Pieces of `walkLift` (WalkLift.lean) about a walked constructor telescope `e` of `n` fields.
+`evalAway`: a term that mentions no level in `lo ..< hi` reads alike at valuations that agree
+off that range.  `walkArgs` and `walkTarget`: the walk's result indices are the telescope's,
+and since they mention no hole, they read alike at valuations that agree off the holes.
+`slotSmall` and `slotNext`: a field's domain lies in the universe, and a fit of the earlier
+fields extends by an element of it.  `collect` puts the fields' supports together into one
+support of the whole fit, under the telescope's bound `teleBound` (`SetModel/TeleAcc.lean`).
+-/
+
 namespace ConLeche.Model.IndSig
 
 section
@@ -18,6 +30,8 @@ variable {V : Type w} [SetTheory V] {E : Env} {M : Name → List Nat → V} {ψ 
   {u n j d : Nat} {ctx : NestCtx} {prog : List NestHole} {ts : List PosTree}
   {e res : Expr} {ks : List NestFieldKind} {nds : List Expr} {σ τ : Nat → V}
 
+/-- A term that mentions no constant of `ns` and no level in `lo ..< hi` reads alike at
+valuations that agree off `lo ..< hi`. -/
 theorem evalAway {lo hi : Nat} {ns : List Name} (h : e.nestOcc ns lo hi = false)
     (eq : ∀ i, ¬ (lo ≤ i ∧ i < hi) → σ i = τ i) (ρ : BVarIdx → V) :
     eval M ψ σ ρ e = eval M ψ τ ρ e := by
@@ -29,6 +43,9 @@ theorem evalAway {lo hi : Nat} {ns : List Name} (h : e.nestOcc ns lo hi = false)
     simp_all [Expr.nestOcc, eval_app, eval_letE, eval_lam, eval_forallE, eval_proj,
       eval_const, eval_sort, eval_bvar]
 
+/-- **The walk's result indices are the telescope's**: read with the fields at the levels
+`d + j ..`, the walked result's arguments are the telescope body's arguments read with the
+fields as bound variables. -/
 theorem walkArgs (tele : PosD (pureOps .verified) E ctx (.tele prog d n j e ks nds res) ts)
     (sc : Expr.WScoped (d + j) e) (fs : List V) (len : fs.length = n) :
     res.getAppArgs.map (eval M ψ (setFs σ (d + j) fs) ρ₀) =
@@ -51,6 +68,8 @@ theorem walkArgs (tele : PosD (pureOps .verified) E ctx (.tele prog d n j e ks n
           bodyArgs a x sc.2.fvarsBelow sh 0 xs (Nat.succ.inj len), instE_zero]
         rfl
 
+/-- **The result indices read no hole**: at valuations that agree off the holes `nP ..< d`, the
+telescope's result arguments are equal at every field list. -/
 theorem walkTarget (tele : PosD (pureOps .verified) E ctx (.tele prog d n 0 e ks nds res) ts)
     (sc : Expr.WScoped d e)
     (free : res.getAppArgs.all (fun x => !x.nestOcc ctx.names ctx.nP d) = true)
@@ -79,6 +98,8 @@ variable {V : Type w} [SetTheory V] {M : Name → List Nat → V} {ψ : Name →
   {u n i : Nat} {ctx : NestCtx} {prog : List NestHole} {R : SupportFrames V} {e : Expr}
   {σ : Nat → V} {fs : List V}
 
+/-- At a fit of the first `i` fields, field `i`'s domain lies in the universe `u`, when the
+telescope does. -/
 theorem slotSmall {ρ : BVarIdx → V} (strip : (e.stripPis n).isSome = true) (hi : i < n)
     (bound : TeleIn u (evalTele M ψ σ n ρ e)) (fit : FitsS (evalTele M ψ σ i ρ e) fs) :
     eval M ψ σ (pushList fs ρ) (piDom i e) ∈ˢ univ u := by
@@ -97,6 +118,7 @@ theorem slotSmall {ρ : BVarIdx → V} (strip : (e.stripPis n).isSome = true) (h
         exact ih (e := b) (ρ := push x ρ) (fs := xs) (i := i) sh
           (Nat.lt_of_succ_lt_succ hi) (bound.2 x fit.1) fit.2
 
+/-- A fit of the first `i` fields extends by an element of field `i`'s domain. -/
 theorem slotNext (strip : (e.stripPis n).isSome = true) (hi : i < n)
     {pre : List V} (fit : FitsS (evalTele M ψ σ i ρ₀ e) pre) {x : V}
     (mem : x ∈ˢ eval M ψ σ (pushList pre ρ₀) (piDom i e)) :
@@ -106,6 +128,12 @@ theorem slotNext (strip : (e.stripPis n).isSome = true) (hi : i < n)
   rw [eq]
   exact ⟨mem, trivial⟩
 
+/-- **Collecting the fields' supports**: suppose that at every field `i`, at every prefix `pre`
+that agrees with `fs` at the ordinary fields (`TAgr`), the field's bound `A i pre []` is
+small, an ordinary field's domain `D i pre []` is small and holds `fs[i]`, and some support
+held at `σ` extends a fit of the first `i` fields by `fs[i]` at every related valuation that
+holds it.  Then `fs` has a support under `teleBound u ord A D [] 0 n []` that makes it a fit
+at every related valuation holding it. -/
 theorem collect (A D : Nat → List V → List V → V) (ord : Nat → Bool)
     (len : fs.length = n)
     (slot : ∀ i, i < n → ∀ pre, TAgr ord (fs.take i) pre →

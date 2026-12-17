@@ -16,11 +16,25 @@ import ConLeche.Verify.Shift
 
 public section
 
+/-!
+# Where a recursive call lands
+
+The positivity walk sorts each recursive field's leaf: an application of a hole of the current
+frames, or a nested occurrence that a child frame of the walk handles (`FieldLeaf`,
+`WalkField.lean`).  `FieldDest` says the same about a recursive call's major, on values: it
+lies in an admissible hole at the smaller valuation `σ`, or in the container's value at a
+nested frame of the walk's subtrees.  `fieldDestination` proves one of the two from the walk's
+reading of the field and the generator's record of it; `fieldRecRead` (`InductFieldRec.lean`)
+supplies both, and `VisitData.call` (`Visit.lean`) settles each case.
+-/
+
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
 universe w
 
+/-- A replacement whose images off the holes mention no member keeps a term free of members when
+the term mentions no hole. -/
 theorem noMemberReplace {g : Nat → Option Expr} {a : Expr} {names : List Name} {lo hi : Nat}
     (outside : ∀ i r, ¬ (lo ≤ i ∧ i < hi) → g i = some r → r.nestOcc names 0 0 = false)
     (free : a.nestOcc names lo hi = false) :
@@ -59,6 +73,8 @@ theorem noMemberApp {a : Expr} {as : List Expr} {names : List Name} :
     rw [show a.mkAppN (b :: bs) = (Expr.app a b).mkAppN bs from rfl, ih, List.forall_mem_cons]
     simp only [Expr.nestOcc, Bool.or_eq_false_iff, and_assoc]
 
+/-- **A recursive leaf mentions a hole**: if the parameters of the walked domain's leaf mention a
+member, the walk's leaf `w` mentions a hole. -/
 theorem recursiveLeaf {g : Nat → Option Expr} {bs : List Expr} {d k np : Nat}
     {w f : Expr} {ns : List Name} {lo hi : Nat} {tele : List Expr} {leaf : Expr}
     (shape : f = (closeTelescope bs d w).replaceFVars g)
@@ -98,14 +114,21 @@ theorem recursiveLeaf {g : Nat → Option Expr} {bs : List Expr} {d k np : Nat}
 
 variable {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
 
+/-- **Where a recursive call's major lies**, below the frames `prog` with the walk's subtrees
+`ts`. -/
 inductive FieldDest {V : Type w} [SetTheory V] (I : IndSig env block raw env₂) (N : Name → List Nat → V)
     (ψ : Name → Nat) (prog : List NestHole) (ts : List PosTree)
     (σ τ : Nat → V) (z : Call V I.gen.Ms.length) : Prop where
+  /-- In an admissible hole at `σ` whose image is the class's inductive applied to parameters
+  the class matches. -/
   | hole {i : Nat} {us : List Level} {ds : List Expr} :
     SupportAdm I.gen.ctx prog (i, z.indices, z.major) →
     supportHolds σ (i, z.indices, z.major) →
     nestHoleImg I.gen.ctx prog i = some (Expr.mkAppN (.const (I.row z.cls).ind us) ds) →
     I.Matches us ds z.cls → FieldDest I N ψ prog ts σ τ z
+  /-- In the class's inductive applied to the parameter values at `σ` and the call's indices,
+  where the inductive is in the group of a subtree frame whose key the class matches, read
+  back; the key's parameters are framed and placed at `σ` and `τ`. -/
   | nested {anc : List NestHole} {us : List Level} {ds is : List Expr} {vs vs' : Nat → V}
       {grp : List (Name × Expr)} {kids : List PosTree} :
     PosTree.node prog anc ⟨(I.row z.cls).ind, us, ds⟩ grp kids ∈ ts →
@@ -129,6 +152,10 @@ variable {V : Type w} [SetTheory V] {I : IndSig env block raw env₂}
   {r : RecField V I.gen.Ms.length fs} {g : Nat → Option Expr}
   {e nd rest f : Expr} {d k : Nat} {kind : NestFieldKind} {lvls : List Level}
 
+/-- **The call of a walked recursive field lands**: from the walk's reading (`FieldRead`) of the
+field's domain `e` and the generator's normal form `f` of it, under a replacement `g` that
+reads back to `τ₁`, a fitting call of the field whose major is the field's value at `σ₁` has a
+`FieldDest`. -/
 theorem fieldDestination
     (fit : FitsS r.args ys) (rk : r.arity = k)
     (h : FieldRead I.E (I.heads M) (I.recAssign ls) I.gen.ctx prog ts d e kind nd)

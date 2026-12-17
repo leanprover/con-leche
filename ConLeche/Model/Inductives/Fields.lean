@@ -12,6 +12,17 @@ import ConLeche.Verify.ProjGuard
 
 public section
 
+/-!
+# The index and field telescopes lie in the block's universe
+
+The size facts of `Positive`: every member's index telescope lies in its index sort
+(`Stored.indexBound`), and, at a block not in `Prop`, every constructor's field telescope, at
+any hole tuple of the tuple space, lies in the block's universe (`Stored.fieldBound`).  Both
+come from the sort checks on the opened types: each index domain infers to a sort among the
+index sorts, each field domain to a sort below the block's result sort.  For the field bound,
+`Stored.vary` gives the formers' environment a model whose formers take the given hole tuple.
+-/
+
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
@@ -25,6 +36,7 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
   {raw : BlockShape} {I : IndSig env block raw env₂}
   {M : Name → List Nat → V} {ψ : Name → Nat} {σ : Nat → V} {ρ : BVarIdx → V}
 
+/-- An expression whose inferred type checks as the sort `u` lies in `univ u`. -/
 theorem inferSort {d : Nat} {e t : Expr} {u : Level} (wf : EnvWF env)
     (claims : HarvestClaims env M ψ) (inf : inferTypeCore .verified false env d e = .ok t)
     (sort : ensureSortCore .verified false env d t = .ok u)
@@ -38,6 +50,7 @@ theorem inferSort {d : Nat} {e t : Expr} {u : Level} (wf : EnvWF env)
     eval_sort] at mem
   exact mem
 
+/-- Fits of a telescope's first `a` binders and of the rest append to a fit of the whole. -/
 theorem appendFit {a b : Nat} {e : Expr} {xs ys : List V} (h : (e.stripPis a).isSome = true)
     (p : FitsS (evalTele M ψ σ a ρ e) xs)
     (q : FitsS (evalTele M ψ σ b (pushList xs ρ) (piBody a e)) ys) :
@@ -57,6 +70,8 @@ theorem appendFit {a b : Nat} {e : Expr} {xs ys : List V} (h : (e.stripPis a).is
       have ⟨hx, rest⟩ := FitsS_cons.mp p
       exact FitsS_cons.mpr ⟨hx, ih hs rest q⟩
 
+/-- A telescope whose every domain, at every fitting prefix, lies in `univ w` lies in
+`univ w`. -/
 theorem bounded {w n : Nat} {e : Expr} (strip : (e.stripPis n).isSome = true)
     (dom : ∀ k, k < n → ∀ vs, FitsS (evalTele M ψ σ k ρ e) vs →
       eval M ψ σ (pushList vs ρ) (piDom k e) ∈ˢ (univ w : V)) :
@@ -80,6 +95,7 @@ theorem foldMax {n b : Nat} {ns : List Nat} (h : n ≤ b ∨ n ∈ ns) : n ≤ n
     · exact .inl (Nat.le_max_right _ _)
     exact .inr tail
 
+/-- **A member's index telescope lies in its index sort** (`Positive.indices`). -/
 theorem Stored.indexBound (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M)
     (ls : List Nat) (ps : List V) (hp : FitsS (I.parameters m.M ls 0) ps)
     (i : Fin I.p.members.length) : TeleIn (I.indexSort ls i) (I.indices m.M ls ps i) := by
@@ -122,6 +138,7 @@ section
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
   {raw : BlockShape} {I : IndSig env block raw env₂} {ψ : Name → Nat}
 
+/-- The block's universe at `ψ` is the value of its result sort. -/
 theorem height_eq (I : IndSig env block raw env₂) (i : Fin I.p.members.length) (ψ : Name → Nat) :
     I.height (I.p.lps.map ψ) = I.p.resSort.eval ψ := by
   have ⟨s, _, h, hs⟩ := I.memberSort i
@@ -132,6 +149,7 @@ theorem height_eq (I : IndSig env block raw env₂) (i : Fin I.p.members.length)
   rw [height, ← hs, ← hs, assign]
   exact hv
 
+/-- A block whose universe is nonzero at some levels is not in `Prop`. -/
 theorem dataSort (I : IndSig env block raw env₂) (hw : I.height (I.p.lps.map ψ) ≠ 0) :
     I.p.isProp = false := by
   have ⟨_, _, _, _, _, _, eq, _⟩ := checkBlockInds_shape I.inds
@@ -147,6 +165,8 @@ variable (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M)
   {X : Nat → V} (hX : InTupleSpace ((I.datum m.M).w ψ) I.p.k ((I.datum m.M).idx ψ ps) X)
 include S off hp hX
 
+/-- **A model of the formers' environment at a hole tuple**: one agreeing with `m` on `env`
+whose formers, applied to the parameters `ps`, are the holes of `X`. -/
 theorem Stored.vary :
     ∃ a : EnvModel V I.E, AgreeOn env m.M a.M ∧ Applied (I.datum m.M) a.M ψ ps X := by
   classical
@@ -185,6 +205,8 @@ theorem Stored.vary :
   simp only [choose, and_self, ↓reduceIte]
   rfl
 
+/-- **A constructor's field telescope lies in the block's universe**, at a block not in `Prop`
+and at every hole tuple of the tuple space (`Positive.fields`). -/
 theorem Stored.fieldBound (data : I.p.isProp = false) (i : Fin I.p.members.length)
     (j : Fin I.p.members[i.val].ctors.length) :
     TeleIn ((I.datum m.M).w ψ)

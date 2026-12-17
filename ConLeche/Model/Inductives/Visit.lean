@@ -11,6 +11,20 @@ import ConLeche.Verify.Inductives.HoleImg
 
 public section
 
+/-!
+# The induction field of the block's recursors
+
+`VisitData.all` is the `induction` field of `Algebra.Sound` that `blockInstall` passes: a
+predicate `P` closed under the rules holds at every valid call.  A class's majors lie in the
+carrier of its inductive, a block member or the container of a nested occurrence, so the proof
+is one lfp induction per frame of the positivity walk's tree (`PosTree`).  `Visit t` is the
+induction at the frame `t`: `P` holds on the frame's carriers for the classes its key matches.
+`visit` proves it by recursion on the tree's height: the frame's lfp induction
+(`GroupClass.induct`), with each recursive call placed by `fieldRecRead` and settled by the
+stack or by a child frame (`call`).  `root` is the same induction at the root frame, and `all`
+assembles the classes: a member's class from the root, any other class from its seed frame.
+-/
+
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower FrameAt
 
@@ -24,6 +38,8 @@ variable {m : EnvModel V env} {a : EnvModel V I.E} {b : EnvModel V I.headEnv}
   {c : Fin I.gen.Ms.length} {args : List V} {k j : Nat} {fs : List V}
   {φ : Name → Nat} {ps : List V} {matched : Fin I.gen.Ms.length → Prop}
 
+/-- Constructor `j` of a group class's component is the class's branch `j`, and the class is
+matched. -/
 theorem GroupClass.name (g : GroupClass I M ls xs D φ ps matched c k)
     (hj : j < D.nctors k) {cv : ConstantVal} (nm : D.ctorName k j = cv.name) :
     matched c ∧ ∃ b : Fin (I.branches c).length, b.val = j ∧ ((I.branches c).get b).cv.name = cv.name := by
@@ -34,12 +50,18 @@ theorem GroupClass.name (g : GroupClass I M ls xs D φ ps matched c k)
     have h := I.branchAt c u
     exact ⟨hit, u, rfl, (A.entries.2 _ (List.getElem?_eq_some_iff.mp h).1 _ _ h).2.1.symm.trans nm⟩
 
+/-- The classes of a frame with datum `D` and key `(us, ds)`: the group classes at the key's levels
+and its parameter values at `τ`, matched by the key read back below `prog`. -/
 noncomputable abbrev frameClasses (I : IndSig env block raw env₂) (M N : Name → List Nat → V)
     (ls : List Nat) (xs : List V) (D : LfpDatum V) (prog : List NestHole)
     (us : List Level) (ds : List Expr) (τ : Nat → V) :=
   GroupClass I M ls xs D (FrameAt.assign D (I.recAssign ls) us) (values N (I.recAssign ls) ds τ)
     (I.Matches us (ds.map (·.replaceFVars (nestHoleImg I.gen.ctx prog))))
 
+/-- **The induction at the walk frame `t`**: given the walk's derivation at the frame, its datum
+`D`, a stack with valuations `σ` and `τ` that place the key's arguments, and the key's
+parameter values at `σ` and at `τ` fitting `D`, `P` holds on `D`'s carriers at the values at
+`σ`, for every class of the frame. -/
 def Visit (I : IndSig env block raw env₂) (M : Name → List Nat → V)
     (a : EnvModel V I.E) (ls : List Nat) (xs : List V)
     (P : Call V I.gen.Ms.length → Prop) (t : PosTree) : Prop :=
@@ -54,6 +76,8 @@ def Visit (I : IndSig env block raw env₂) (M : Name → List Nat → V)
     FitsS (D.params q) ps → FitsS (D.params q) qs → D.w q = I.gen.ctx.sort.eval (I.recAssign ls) →
     InductTuple P (I.frameClasses M a.M ls xs D t.anc t.key.lvls t.key.ds τ) D q qs (D.carrier q ps)
 
+/-- A tuple for a group gives `Stored.inductionFromTuples` its premise at each class of the
+group. -/
 theorem GroupClass.unpack (h : GroupClass I M ls xs D φ ps matched c k)
     (ih : InductTuple P (GroupClass I M ls xs D φ ps matched) D φ ps (D.carrier φ ps)) :
     ∃ (A : I.Selected M ls xs c) (r : Fin I.gen.Ms.length → Prop), r c ∧
@@ -78,6 +102,7 @@ namespace VisitData
 variable (T : VisitData I m a b ls xs P)
 include T
 
+/-- Every frame of the walk has a datum. -/
 theorem frameOf {kids : List PosTree}
     (ok : PosD (pureOps .verified) I.E I.gen.ctx (.frame prog us ds grp) kids) :
     ∃ D, FrameAt a I.gen.ctx prog us ds grp D := by
@@ -85,6 +110,7 @@ theorem frameOf {kids : List PosTree}
   | frame ne outside ct nd ii _ eq _ key _ =>
     exact frameAt T.cover (by rw [I.rootCtx.1]; exact fun _ => rfl) ne outside ct nd ii eq key
 
+/-- The datum of a group class has the universe level of the walk's sort. -/
 theorem level (g : GroupClass I m.M ls xs D φ ps matched c k)
     (hi : FitsS (D.ids k φ ps) args) :
     D.w φ = I.gen.ctx.sort.eval (I.recAssign ls) := by
@@ -108,6 +134,8 @@ theorem context (F : FrameAt a I.gen.ctx prog us ds grp D) (hn : (I.row c).ind �
   rw [← e]
   exact F.member_index hp
 
+/-- **A matched class at a frame of the stack**: `Stored.groupClassMatch` at the stack's
+readback. -/
 theorem matchAt (F : FrameAt a I.gen.ctx prog us ds grp D)
     (stack : Stack I m.M ls xs P prog σ τ)
     (data : ∀ e ∈ ds, Frame (I.gen.ctx.hiAt prog.length) e ∧
@@ -122,6 +150,8 @@ theorem matchAt (F : FrameAt a I.gen.ctx prog us ds grp D)
     T.fit F stack.back stack.scope T.params (fun _ h => (data _ h).1) (fun _ h => (data _ h).2.2)
     fit hit hn hi
 
+/-- **A landed call satisfies `P`**: in a hole, by the stack; in a nested frame, by that frame's
+`Visit`. -/
 theorem call {ts : List PosTree} (stack : Stack I m.M ls xs P prog σ τ)
     (visit : ∀ t ∈ ts, Visit I m.M a ls xs P t)
     {z : Call V I.gen.Ms.length} (valid : (I.algebra m.M ls xs).Valid z)
@@ -162,6 +192,8 @@ theorem call {ts : List PosTree} (stack : Stack I m.M ls xs P prog σ τ)
     rw [read] at mem
     exact ih.holds (F.width.symm ▸ lt) g fits mem
 
+/-- **`P` at a constructor's recursive calls**: at a stack and a constructor walked at `e` whose
+fields fit at both `σ` and `τ`, every recursive call of the decoding satisfies `P`. -/
 theorem field {ts : List PosTree} {n : Nat} {e cur : Expr} {cv : ConstantVal}
     {kinds : List NestFieldKind} {nds : List Expr} {z : Call V I.gen.Ms.length}
     (stack : Stack I m.M ls xs P prog σ τ)
@@ -185,6 +217,8 @@ theorem field {ts : List PosTree} {n : Nat} {e cur : Expr} {cv : ConstantVal}
   exact T.call stack visit valid (fieldRecRead T.scope a.wf claims stack.back stack.scope tele rec hit
     branch name hr fit valid fr left.1 right.1 left.2 right.2 small full stack.growth.edge stack.count I.outerCount)
 
+/-- **Every frame of the walk satisfies `Visit`**, when the walk recorded the constructor normal
+forms of its subtree; by recursion on the tree's height. -/
 theorem visit {t : PosTree}
     (record : ∀ u ∈ t.nodes, FrameRec (pureOps .verified) I.E I.gen.ctx I.gen.st.ctorNfs.toList
       u.anc u.key.lvls u.key.ds u.grp) : Visit I m.M a ls xs P t := by
@@ -248,6 +282,7 @@ theorem visit {t : PosTree}
 termination_by t.height
 decreasing_by exact PosTree.height_kid hk
 
+/-- **The induction at the root**: `P` holds on the block's carriers for every member's class. -/
 theorem root :
     let D := I.datum m.M
     let ψ := I.recAssign ls
@@ -294,6 +329,7 @@ theorem root :
   · rw [(read Y).1]; exact hf.2.1
   rw [(read (D.carrier ψ ps)).1]; exact full.2.1
 
+/-- **The induction field**: `P` holds at every valid call of the generated algebra. -/
 theorem all : ∀ z, (I.algebra m.M ls xs).Valid z → P z := by
   refine T.stored.inductionFromTuples m T.off a T.ha b T.hb T.scope T.agree T.fit P ?_
   intro c args hi

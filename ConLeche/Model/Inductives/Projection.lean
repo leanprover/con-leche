@@ -10,6 +10,18 @@ import ConLeche.Model.Rules.Kit
 
 public section
 
+/-!
+# The new projection tables' laws
+
+`Stored.tableLaws` proves, for each table the block pushes, the tower laws `TowerTableLaw` and
+`TowerEntryLaw` in the final model `R.values m.M` with the block's lfp clause: η for the
+structure, the typing law of each projection (`Stored.projectType`) and its ι law.  Where the
+structure's universe is 0, its value is the point, and so must be every field the projection's
+body uses: at a block not in `Prop` the field telescope lies in universe 0, and at a block in
+`Prop` the typing law's guard says that those fields' types are propositions
+(`Stored.guarded`).  `blockInstall` passes the result to `Stored.tower`.
+-/
+
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
@@ -21,6 +33,8 @@ section
 variable {raw : BlockShape} {I : IndSig env block raw env₂} {M : Name → List Nat → V}
   {φ : Name → Nat} {us : List Level}
 
+/-- A fit of a telescope: its first `j` values fit the first `j` binders, and value `j` lies in
+domain `j`. -/
 theorem fieldAt {n : Nat} {xs : List V} {ρ : Nat → V} {e : Expr}
     (strip : (e.stripPis n).isSome = true) (fit : FitsS (evalTele M φ σ₀ n ρ e) xs)
     (j : Nat) (hj : j < n) :
@@ -40,6 +54,7 @@ theorem fieldAt {n : Nat} {xs : List V} {ρ : Nat → V} {e : Expr}
         have ⟨pre, mem⟩ := ih hs rest j (Nat.lt_of_succ_lt_succ hj)
         exact ⟨FitsS_cons.mpr ⟨hx, pre⟩, mem⟩
 
+/-- Under `RowsAt` at universe 0, a used field of a fitting constructor spine is the point. -/
 theorem rowAt {entry : ProjEntry} {cv : ConstantVal} {p n i : Nat} {ps fs : List V}
     (pEq : entry.numParams = p) (iEq : entry.idx = i)
     (strip : (cv.type.stripPis (p + n)).isSome = true) (len : ps.length = p)
@@ -69,6 +84,8 @@ theorem emptyIndices {n : Nat} (T : TeleS V n) (h : n = 0) (u : Nat) :
   cases T
   rfl
 
+/-- **The typing law's guard at universe 0**: either the block is not in `Prop`, or the
+structure's used fields have types in universe 0 (`RowsAt` at 0). -/
 theorem Stored.guarded (S : I.Stored) {i : Fin I.p.members.length} {entry : ProjEntry} {cv : ConstantVal}
     {N : Name → List Nat → V} {ps : List V}
     (r : LfpReads env₂ N (I.datum M)) (clause : LfpClause N (I.datum M))
@@ -128,6 +145,9 @@ variable {raw : BlockShape} {I : IndSig env block raw env₂}
   (R : I.Elimination V) (clause : LfpClause (R.values m.M) (I.datum m.M))
 include S off clause
 
+/-- **The typing law of a projection**: projection `t + 1` of a member `x` of the structure's
+family is well-formed and lies in the table's body for field `t`, read under the parameters and
+`x`. -/
 theorem Stored.projectType {i : Fin I.p.members.length} (first : 0 < I.p.members[i.val].ctors.length)
     (one : (I.datum m.M).nctors i = 1) (idx : (I.datum m.M).nIdx i = 0)
     {bs : Array Expr} (bodies : structProjBodies ((I.datum m.M).member i) I.p.nP
@@ -185,6 +205,8 @@ theorem Stored.projectType {i : Fin I.p.members.length} (first : 0 < I.p.members
   rw [Rules.field_eq_projS]
   exact projection hw lj
 
+/-- **The laws of a new table** in the final model: its table law (η) and each entry's law
+(typing and ι). -/
 theorem Stored.tableLaws (φ : Name → Nat) (t : ProjTable) (ht : t ∈ I.tables) :
     TowerTableLaw env₂ (R.values m.M) φ t.structName t ∧
       ∀ i, i < t.numFields →

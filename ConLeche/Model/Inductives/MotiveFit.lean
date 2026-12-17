@@ -17,6 +17,18 @@ import ConLeche.Model.Rules.IotaSound
 
 public section
 
+/-!
+# Unique decodings, and arguments that fit a motive
+
+`Stored.branchUnique` discharges `Algebra.Sound.unique` for the generated algebra: two
+decodings of the same major are equal, or the motive is a subsingleton.  At a small eliminator
+the motive is a truth value.  At a large eliminator the class's sort decides: above `Prop` the
+datum's encoding is injective; at `Prop` the block has one member with at most one constructor
+(`largeMember`) whose fields are determined by the indices (`Stored.uniqueFields`, from
+`fieldsDetermined`).  The last section shows that arguments fitting a motive's type are a valid
+call (`motiveFit`, via `Opened.motive`); `Stored.child` uses it for the recursive calls.
+-/
+
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
@@ -28,6 +40,8 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
   {raw : BlockShape} {I : IndSig env block raw env₂} {M : Name → List Nat → V}
   {ψ : Name → Nat} {ps fs gs : List V} {C : TargetMajor}
 
+/-- A constructor's parameters and fitting fields fit its stored type, and the type's indices
+read as the datum's result indices. -/
 theorem ClassModel.known (A : ClassModel env₂ M C) {j : Nat} {cv : ConstantVal} {n : Nat}
     (entry : C.ctors[j]? = some (cv, n))
     (hp : FitsS (A.D.params ψ) ps)
@@ -48,6 +62,8 @@ theorem ClassModel.known (A : ClassModel env₂ M C) {j : Nat} {cv : ConstantVal
   rw [← splitBody strip, pushList_append]
   exact A.ok.2.2.2.2.2.2 _ A.t.isLt _ hj _ _ found _ _ _ hp hf
 
+/-- **A large eliminator at `Prop`**: when the block eliminates into any sort and its result sort
+is `Prop` at `ψ`, every class is the class of a block member with at most one constructor. -/
 theorem largeMember (c : Fin I.gen.Ms.length) (large : I.p.large = true) (zero : I.p.resSort.eval ψ = 0) :
     ∃ i : Fin I.p.members.length, (I.row c).nPc = I.p.nP ∧ (I.row c).member = some i.val ∧
       (I.row c).ctors = I.p.members[i.val].ctors ∧ (I.row c).ctors.length ≤ 1 := by
@@ -78,6 +94,9 @@ theorem largeMember (c : Fin I.gen.Ms.length) (large : I.p.large = true) (zero :
     rw [singleton, numCtorsOf, numCtorsOf] at cnt
     exact cnt
 
+/-- **Unique fields at `Prop`**: at a large eliminator whose result sort is `Prop`, two
+constructors of a class with equal result indices are the same constructor with the same
+fields. -/
 theorem Stored.uniqueFields (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M)
     (a : EnvModel V I.E) (ha : a.M = I.heads m.M)
     {c : Fin I.gen.Ms.length} {ls : List Nat} {xs : List V}
@@ -122,6 +141,8 @@ section
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
   {raw : BlockShape} {I : IndSig env block raw env₂}
 
+/-- **Decodings are unique** (`Algebra.Sound.unique` for the generated algebra): two decodings of
+the same major are equal, or the motive is a subsingleton. -/
 theorem Stored.branchUnique (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M)
     (a : EnvModel V I.E) (ha : a.M = I.heads m.M)
     (b : EnvModel V I.headEnv) (hb : b.M = I.heads m.M)
@@ -166,6 +187,7 @@ section
 variable {V : Type w} [SetTheory V] {E : Env} {M : Name → List Nat → V}
   {φ : Name → Nat} {σ : Nat → V} {d i n : Nat} {u : Level} {T : Expr}
 
+/-- A type that ends in a sort after `n` Π-binders has `n` Π-binders. -/
 theorem stripSorted (sort : EndsInSort n u T) : (T.stripPis n).isSome = true := by
   induction n generalizing T with
   | zero => rfl
@@ -173,6 +195,8 @@ theorem stripSorted (sort : EndsInSort n u T) : (T.stripPis n).isSome = true := 
     cases T <;> simp only [EndsInSort] at sort
     simpa [Expr.stripPis] using ih sort
 
+/-- An `Opened` application of a motive variable, whose type `T` ends in a sort after `n`
+binders, has arguments fitting `T`'s telescope. -/
 theorem Opened.motive {b : EnvModel V E} (inputs : Rules.RulesInputs b φ)
     {as : List Expr} (sort : EndsInSort n u T)
     (h : Opened E b.M φ σ d d (Expr.mkAppN (.fvar i (.sort .zero)) as)
@@ -209,6 +233,7 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
   {raw : BlockShape} {I : IndSig env block raw env₂} {M : Name → List Nat → V}
   {ls : List Nat} {xs args : List V} {x : V} {T : Expr} {d : Nat}
 
+/-- The motive's type: the index binders and then the major binder, closed over a sort. -/
 theorem closeMajor (bs : List Expr) (a : Expr) (u : Level) (d : Nat) :
     closeTelescope bs d (.forallE a (.sort u)) =
       closeTelescope (bs ++ [a]) d (.sort u) := by
@@ -216,6 +241,8 @@ theorem closeMajor (bs : List Expr) (a : Expr) (u : Level) (d : Nat) :
   | nil => rfl
   | cons b bs ih => simp only [List.cons_append, closeTelescope, ih]
 
+/-- **Arguments fitting a motive are a valid call**: indices and a major that fit the generated
+motive type of class `c` are a valid call of the algebra. -/
 theorem motiveFit (scope : ClassGenScoped I.gen.g) (c : Fin I.gen.Ms.length)
     (le : I.p.nP ≤ d) (gen : I.gen.g.motiveTy c d = some T)
     (fit : FitsS (evalTele (I.heads M) (I.recAssign ls) (setFs σ₀ 0 xs)

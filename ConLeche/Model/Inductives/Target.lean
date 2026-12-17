@@ -13,6 +13,18 @@ import ConLeche.Verify.Shift
 
 public section
 
+/-!
+# The constructors' stored types on values
+
+`decode` reads a constructor's stored type after its parameters `ps`, in a model whose formers,
+applied to `ps`, are the holes of a tuple `X` (`Applied`): its telescope is the datum's field
+telescope at `X`, and its result is the member's hole applied to the datum's result indices.
+The proof replaces each member application by its hole (`evalReplace`), turning the stored type
+into the abstracted one that `readBody` reads.  From `decode`, `introRead` gives the stored
+type's value `introType`, and `Stored.resultFits` gives `Positive.target`: the result indices
+fit the member's index telescope.
+-/
+
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
@@ -24,6 +36,8 @@ section
 
 variable {M N : Name → List Nat → V} {ψ : Name → Nat} {σ : Nat → V}
 
+/-- A placeholder application of a constant reads as the constant applied to the frame's
+parameter values. -/
 theorem evalPh {n : Nat} {e : Expr} {c : Name} {us : List Level}
     (h : e.phApp? 0 n = some (c, us)) (ρ : Nat → V) :
     eval N ψ σ ρ e = appList (N c (lv ψ us)) ((List.range n).map σ) := by
@@ -46,17 +60,22 @@ theorem familiesAt {D : LfpDatum V} {ps : List V} {X : Nat → V} {c : Nat} (hc 
     (D.holes ψ ps X).getD c empty = D.holeVal ψ ps X c := by
   simp [LfpDatum.holes, List.getD_eq_getElem?_getD, hc]
 
+/-- The substitution of member applications by their holes. -/
 def replace (I : IndSig env block raw env₂) :=
   nestCanonSub I.p.memberNames (I.p.lps.map .param) I.p.nP
 
+/-- The frame of the parameters `ps` and the holes of the tuple `X`. -/
 noncomputable def frame (I : IndSig env block raw env₂) (M : Name → List Nat → V)
     (ψ : Name → Nat) (ps : List V) (X : Nat → V) :=
   crestVal ps ((I.datum M).holes ψ ps X)
 
+/-- **`N`'s formers at the hole tuple `X`**: each former, applied to the parameters `ps`, is
+the hole value of `X`'s component. -/
 @[expose] def Applied (D : LfpDatum V) (N : Name → List Nat → V)
     (ψ : Name → Nat) (ps : List V) (X : Nat → V) : Prop :=
   ∀ i, i < D.k → appList (N (D.member i) (D.lps.map ψ)) ps = D.holeVal ψ ps X i
 
+/-- A model realizing the block applies its formers as the carrier's holes. -/
 theorem Realizes.applied (r : I.Realizes M N) {ps : List V} (hp : FitsS ((I.datum M).params ψ) ps) :
     Applied (I.datum M) N ψ ps ((I.datum M).carrier ψ ps) := by
   intro i hi
@@ -69,6 +88,7 @@ variable {D : LfpDatum V} {ps : List V} {X : Nat → V} (r : Applied D N ψ ps X
   (hp : FitsS (D.params ψ) ps) (hk : D.names.length = D.k)
 include r hp hk
 
+/-- A member application and its hole read alike, under `Applied`. -/
 theorem evalHole {e x : Expr}
     (h : e.appHole? (nestCanonSub D.names (D.lps.map .param) D.nP) 0 D.nP = some x) (ρ : Nat → V) :
     eval N ψ (crestVal ps (D.holes ψ ps X)) ρ x = eval N ψ (crestVal ps (D.holes ψ ps X)) ρ e := by
@@ -85,6 +105,7 @@ theorem evalHole {e x : Expr}
   rw [List.getD_eq_getElem?_getD, List.getElem?_append_right (by omega), len,
     Nat.add_sub_cancel_left, List.getD_eq_getElem?_getD]
 
+/-- Replacing member applications by their holes keeps the value, under `Applied`. -/
 theorem evalReplace (e : Expr) (ρ : Nat → V) :
     eval N ψ (crestVal ps (D.holes ψ ps X)) ρ
       (e.replaceApps (nestCanonSub D.names (D.lps.map .param) D.nP) 0 D.nP) =
@@ -108,6 +129,7 @@ theorem evalReplace (e : Expr) (ρ : Nat → V) :
   | letE _ _ _ _ v b => rw [Expr.replaceApps, eval_letE, v, b, eval_letE]
   | proj _ _ _ sub => rw [Expr.replaceApps, eval_proj, sub, eval_proj]
 
+/-- `evalReplace` for a telescope. -/
 theorem teleReplace {e : Expr} {n : Nat} (h : (e.stripPis n).isSome = true) (ρ : Nat → V) :
     evalTele N ψ (crestVal ps (D.holes ψ ps X)) n ρ
       (e.replaceApps (nestCanonSub D.names (D.lps.map .param) D.nP) 0 D.nP) =
@@ -125,6 +147,8 @@ section
 
 variable {N : Name → List Nat → V} {ψ : Name → Nat} {σ : Nat → V}
 
+/-- The body's arguments after instantiating the leading binders with closed expressions are
+the original body's arguments read under those expressions' values. -/
 theorem argsAt {c : Name} {us : List Level} {n : Nat} {e r : Expr} {ds : List Expr}
     (op : instPisWith ds e = some r) (strip : (e.stripPis (ds.length + n)).isSome = true)
     (closed : ∀ x ∈ ds, x.looseBVarsBounded 0 = true)
@@ -161,6 +185,10 @@ theorem closedBody {e : Expr} (h : e.hasFvar = false) (n : Nat) :
   apply fvarsBelow_piBodyE
   induction e <;> simp_all [Expr.hasFvar, Expr.fvarsBelow]
 
+/-- **A constructor's type after its parameters, on values**: under `Applied` at fitting
+parameters, its telescope is the datum's field telescope at the holes, its result arguments
+after the parameters are the datum's result indices, and its result is the member's hole
+applied to them. -/
 theorem decode (m : EnvModel V env) (a : EnvModel V I.E) (ag : AgreeOn env m.M N)
     {ps : List V} {X : Nat → V} (r : Applied (I.datum m.M) N ψ ps X)
     (i : Fin I.p.members.length) (j : Fin I.p.members[i.val].ctors.length)
@@ -246,6 +274,8 @@ theorem decode (m : EnvModel V env) (a : EnvModel V I.E) (ag : AgreeOn env m.M N
     unfold σ frame
     rw [I.crestApp crest ψ ps hs fs hp.length_eq, ← idx fs, familiesAt i.isLt]
 
+/-- **A constructor's stored type has the value `introType`**, given its parameters are the
+block's. -/
 theorem introRead (m : EnvModel V env) (a : EnvModel V I.E) (ag : AgreeOn env m.M N)
     (r : I.Realizes m.M N) (clause : LfpClause N (I.datum m.M))
     (i : Fin I.p.members.length) (j : Fin I.p.members[i.val].ctors.length)
@@ -271,6 +301,7 @@ section
 
 variable {N : Name → List Nat → V} {ψ : Name → Nat} {σ : Nat → V} {ρ : BVarIdx → V}
 
+/-- After a fitting prefix, the body of a well-denoted type is well denoted. -/
 theorem afterFit {e : Expr} {n : Nat} {xs : List V}
     (h : (e.stripPis n).isSome = true) (wd : WellDenotedTy N ψ σ ρ e)
     (fit : FitsS (evalTele N ψ σ n ρ e) xs) :
@@ -288,6 +319,7 @@ theorem afterFit {e : Expr} {n : Nat} {xs : List V}
       have ⟨hx, tail⟩ := FitsS_cons.mp fit
       exact ih (ρ := push x ρ) hs ((WD_forallE_hoist wd.1).2 x hx) tail
 
+/-- The bound parameter variables `structPsAt` read as the parameters. -/
 theorem paramValues {ps fs : List V} {n k : Nat} (hp : ps.length = n) (hf : fs.length = k) :
     (structPsAt k n).map (eval N ψ σ (pushList fs (pushList ps ρ))) = ps := by
   subst n k
@@ -302,6 +334,8 @@ theorem paramValues {ps fs : List V} {n k : Nat} (hp : ps.length = n) (hf : fs.l
   congr 1
   omega
 
+/-- **The constructors' result indices fit** the member's index telescope, at fitting
+parameters and fields at the carrier (`Positive.target`). -/
 theorem Stored.resultFits (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M)
     (i : Fin I.p.members.length) (j : Fin I.p.members[i.val].ctors.length) {ps fs : List V}
     (hp : FitsS ((I.datum m.M).params ψ) ps)

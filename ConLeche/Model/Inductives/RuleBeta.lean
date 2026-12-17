@@ -6,6 +6,17 @@ import ConLeche.Model.Capstone
 
 public section
 
+/-!
+# The value of a generated rule
+
+`Stored.reduct` evaluates a generated rule's right-hand side in the recursors' model: applied
+to a fitting prefix and fitting fields, it is the algebra's step, the minor premise applied to
+the fields and the induction hypotheses built from the recursors' values; and the
+application's spine is defined.  Each recursive call in the right-hand side is read by
+`RuleAt.invoke` and `Stored.call`.  The rule's firing law (`ClassField`, `FiringLaws`) rests
+on this.
+-/
+
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
@@ -17,6 +28,8 @@ section
 
 variable {fs : List V} {vs ws : List Expr} {x : ClassCtor}
 
+/-- The free variables `d + k` with types scoped at their positions are scoped at any depth
+`n ≥ d + vs.length`. -/
 theorem varsScope {d : Nat} {vs : List Expr}
     (vars : ∀ (k : Nat) (v : Expr), vs[k]? = some v → ∃ a, v = .fvar (d + k) a ∧ ScB (d + k) a)
     {n : Nat} (hl : d + vs.length ≤ n) : ∀ v ∈ vs, ScB n v := by
@@ -27,6 +40,8 @@ theorem varsScope {d : Nat} {vs : List Expr}
   exact ScB.fvar (by omega) sc
 
 omit [SetTheory V] in
+/-- A rule's branch, opened after the recursor prefix, gives `MinorArgs` at depth
+`I.gen.pre.length`. -/
 theorem Stored.callArgs (S : I.Stored) (scope : ClassGenScoped I.gen.g) (q : I.RuleAt r rl)
     {res : Expr} (op : openPisAtFvars ((I.branches q.c).get q.j).nF
       ((I.branches q.c).get q.j).tyD I.gen.pre.length = some (vs, res))
@@ -52,6 +67,8 @@ theorem Stored.callArgs (S : I.Stored) (scope : ClassGenScoped I.gen.g) (q : I.R
   rw [eq, Option.getD_some]
   exact Nat.lt_trans (Nat.add_lt_add_left hs _) lt
 
+/-- A `callExpr` result, taken apart: the field's domain opened at `args`, the recursor's name
+and the closed application. -/
 theorem callSymbol {g : ClassGen} {lookup : Nat → Option Name} {us : List Level}
     {d i t n : Nat} {e : Expr} (gen : callExpr g lookup us d vs ws (i, t, n) = some e) :
     ∃ args res name, openPisAtFvars n (ws.getD i default) d = some (args, res) ∧
@@ -67,6 +84,7 @@ theorem callSymbol {g : ClassGen} {lookup : Nat → Option Name} {us : List Leve
   obtain ⟨rfl, rfl⟩ := same
   exact ⟨ys, res, name, op, hn, eq.symm⟩
 
+/-- The body of a generated recursive call is scoped below the opened arguments. -/
 theorem callScope {g : ClassGen} (scope : ClassGenScoped g)
     {d i t n : Nat} {args : List Expr} {res ty : Expr}
     (sc : ScB d ty) (op : openPisAtFvars n ty d = some (args, res))
@@ -98,6 +116,7 @@ section
 
 variable {M N : Name → List Nat → V} {ls : List Nat} {xs fs : List V} {vs ws : List Expr}
 
+/-- The prefix variables evaluate to the prefix values `xs`. -/
 theorem readPvars {g : ClassGen} (scope : ClassGenScoped g) {ψ : Name → Nat}
     (hx : xs.length = g.pre.length) (ys : List V) :
     (pvars g).map (eval N ψ (setFs (setFs (setFs σ₀ 0 xs) g.pre.length fs)
@@ -112,6 +131,10 @@ theorem readPvars {g : ClassGen} (scope : ClassGenScoped g) {ψ : Name → Nat}
   rw [← hx]
   exact eq
 
+/-- **A recursive call, read**: a generated call expression is scoped, and in a model `N` that
+agrees with the head model on the formers and constructors, its value is the induction
+hypothesis of the recorded recursive field, with the hypothesis function given by applying the
+named recursor in `N`. -/
 theorem RuleAt.invoke (q : I.RuleAt r rl) (S : I.Stored) (scope : ClassGenScoped I.gen.g)
     (ag : AgreeOn I.headEnv (I.heads M) N) (hx : xs.length = I.gen.pre.length)
     (a : MinorArgs I ((I.branches q.c).get q.j) vs ws I.gen.pre.length fs)
@@ -181,6 +204,7 @@ section
 variable {ls : List Nat} {xs fs : List V} {vs ws es : List Expr}
 
 omit [SetTheory V] in
+/-- A `mapM` over the calls, read entry by entry. -/
 theorem mapCalls {α : Type} {β : Type w} {cs : List α} {gen : α → Option Expr}
     {E : Expr → V} {R : α → Option β} {F : β → V} {d : Nat}
     (run : cs.mapM gen = some es)
@@ -201,6 +225,7 @@ theorem mapCalls {α : Type} {β : Type w} {cs : List α} {gen : α → Option E
     exact ⟨List.forall_mem_cons.mpr ⟨sc, rest⟩,
       by simp only [List.filterMap_cons, hu, List.map_cons, eq, same]⟩
 
+/-- A function over a telescope of types has a defined spine at every fitting argument list. -/
 theorem spineLam {n : Nat} {T : TeleS V n} {xs : List V}
     (ty : TeleTy T) (fit : FitsS T xs) (g : List V → V) : SpineOk (lamTele T g) xs := by
   induction T generalizing xs g with
@@ -221,6 +246,8 @@ variable (S : I.Stored) (m : EnvModel V env) (scope : ClassGenScoped I.gen.g)
   (q : I.RuleAt r rl)
 include S scope
 
+/-- **The recursive calls of a rule evaluate to the induction hypotheses**, built from the
+sound algebra's value, in the recursors' model. -/
 theorem Stored.calls (hl : ls.length = r.cvR.levelParams.length)
     (fit : FitsS (I.recPrefix m.M ls) xs)
     (hf : FitsS (evalTele (I.heads m.M) (I.recAssign ls) (setFs σ₀ 0 xs)
@@ -252,6 +279,8 @@ section
 
 variable {ls : List Nat} {xs fs : List V}
 
+/-- The generated right-hand side is well denoted in every model of the environment with the
+rule-less recursors. -/
 theorem RuleAt.denoted (q : I.RuleAt r rl) (b : EnvModel V I.bareEnv) (φ : Name → Nat) :
     WellDenoted b.M φ σ₀ ρ₀ q.gen := by
   have ⟨_, inf⟩ := q.inferred
@@ -261,6 +290,9 @@ theorem RuleAt.denoted (q : I.RuleAt r rl) (b : EnvModel V I.bareEnv) (φ : Name
     (claims.infer inf (frame0_of_closed q.closed q.bound) σ₀
       (fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar q.closed))).1
 
+/-- **The generated rule's value**: in the recursors' model, the right-hand side applied to a
+fitting prefix `xs` and fitting fields `fs` is the algebra's step at the sound value, and the
+application's spine is defined. -/
 theorem Stored.reduct (S : I.Stored) (m : EnvModel V env) (scope : ClassGenScoped I.gen.g)
     (sound : ∀ us ys, FitsS (I.recPrefix m.M us) ys → (I.algebra m.M us ys).Sound)
     (q : I.RuleAt r rl) (hl : ls.length = r.cvR.levelParams.length)

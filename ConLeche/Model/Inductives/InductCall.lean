@@ -14,6 +14,19 @@ import ConLeche.Semantics.EvalKit
 
 public section
 
+/-!
+# The recorded recursive fields of a class's constructors
+
+The recursor check compares each class constructor's recursive fields with the constructor
+normal forms the positivity walk records (`targetMajorNfs`, `classFieldsAgree`, `targetK53`).
+This file reads those runs.  A recorded normal form that the class matches is among the class
+constructor's entries (`recordFor`), and each recursive field has a domain in it that
+`targetK53` accepts (`recordedField`).  `fieldReadback` turns such a domain into the algebra's
+`RecField`: the field's argument telescope and its call's indices are read off the domain.  The
+remaining lemmas are syntax: a closed telescope under a free-variable replacement.
+`fieldRecRead` (`InductFieldRec.lean`) uses all of them.
+-/
+
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
@@ -24,6 +37,8 @@ variable {env E env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
   {I : IndSig env block raw env₂} {p : BlockShape} {tys pfvs ds : List Expr} {us : List Level}
   {ctors : List (ConstantVal × Nat)} {e : NestCtorNf}
 
+/-- An entry of one of the constructors that the class matches is among the entries
+`targetMajorNfs` keeps. -/
 theorem recorded {es nfs : List NestCtorNf}
     (run : targetMajorNfs (pureOps .verified) E p tys pfvs us ds ctors es = .ok nfs)
     (mem : e ∈ es) (ctor : ctors.any (·.1.name == e.ctor) = true)
@@ -50,6 +65,9 @@ theorem recorded {es nfs : List NestCtorNf}
     · cases Except.ok.inj eq
       exact inRest
 
+/-- **The class constructor has the recorded normal form**: an entry of the walk's table for
+constructor `k` of class `c`, which the class matches, is among that constructor's entries
+`R.E`. -/
 theorem recordFor (c : Fin I.gen.Ms.length) (k : Fin (I.branches c).length)
     (R : ClassCtorRun .verified I.headEnv I.p (I.p.formers.map (·.type)) I.gen.rd I.gen.Ms
       c (((I.branches c).get k).cv, ((I.branches c).get k).nF) ((I.branches c).get k))
@@ -76,6 +94,8 @@ theorem recordFor (c : Fin I.gen.Ms.length) (k : Fin (I.branches c).length)
   rw [eq]
   exact List.mem_filter.mpr ⟨entry, by simp [name]⟩
 
+/-- Every entry that `classNodesAgree` checks has, at position `i`, a domain that `targetK53`
+accepts. -/
 theorem nodeAt {M : TargetMajor} {tele vs : List Expr} {leaf : Expr} {i : Nat} {n : Name}
     {es : List NestCtorNf}
     (run : classNodesAgree (pureOps .verified) E p tys M tele leaf vs i n es = .ok ())
@@ -96,6 +116,9 @@ theorem nodeAt {M : TargetMajor} {tele vs : List Expr} {leaf : Expr} {i : Nat} {
         exact ih tail mem
     · simp [throw] at run
 
+/-- **A recursive field has an accepted domain**: when `classFieldsAgree` accepts and slot `j` is
+recursive into class `t` with `k` arguments, every checked entry has, at position `i + j`, a
+domain that `targetK53` accepts against the field's telescope and leaf. -/
 theorem recordedField {Ms : List TargetMajor} {vs : List Expr} {n : Name}
     {es : List NestCtorNf} {ks : List ClassField} {i j t k : Nat}
     (run : classFieldsAgree (pureOps .verified) E p tys Ms vs n es i ks = .ok ())
@@ -139,6 +162,7 @@ variable {V : Type w} [SetTheory V] {M : Name → List Nat → V}
   {ψ : Name → Nat} {σ : Nat → V} {ρ : BVarIdx → V}
   {a b e va vb : Expr} {xs ys : List Expr}
 
+/-- Telescopes whose binders differ only in annotations read alike. -/
 theorem stripRead {n : Nat} (ha : a.stripPis n = some (xs, va)) (hb : b.stripPis n = some (ys, vb))
     (eq : xs.map Expr.eraseFVarTys = ys.map Expr.eraseFVarTys) :
     evalTele M ψ σ n ρ a = evalTele M ψ σ n ρ b := by
@@ -155,6 +179,7 @@ theorem stripRead {n : Nat} (ha : a.stripPis n = some (xs, va)) (hb : b.stripPis
     simp only [evalTele, TeleS.cons.injEq]
     exact ⟨annotation (Expr.eraseFVarTys_eq_iff.mp eq.1), funext fun x => ih hsa hsb eq.2⟩
 
+/-- Term lists that differ only in annotations have the same values. -/
 theorem mapRead (eq : xs.map Expr.eraseFVarTys = ys.map Expr.eraseFVarTys) :
     xs.map (eval M ψ σ ρ) = ys.map (eval M ψ σ ρ) := by
   induction xs generalizing ys with
@@ -166,6 +191,7 @@ theorem mapRead (eq : xs.map Expr.eraseFVarTys = ys.map Expr.eraseFVarTys) :
       simp only [List.map_cons, List.cons.injEq] at eq ⊢
       exact ⟨annotation (Expr.eraseFVarTys_eq_iff.mp eq.1), ih eq.2⟩
 
+/-- The domains `targetPiDomsWith` reads at the variables of an opening are their annotations. -/
 theorem targetDoms {n d : Nat} {vs : List Expr} {body : Expr}
     (op : openPisAtFvars n e d = some (vs, body)) :
     targetPiDomsWith vs e = some (vs.map Expr.fvarTypeD) := by
@@ -197,6 +223,11 @@ theorem stripLength {n : Nat} (h : e.stripPis n = some (xs, va)) : xs.length = n
 
 variable {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
 
+/-- **A recursive field read off its domain**: given the opened class constructor and a domain `f`
+that `targetK53` accepts for field `i` into class `t` with `k` arguments, the algebra has the
+`RecField` `(i, t, k)`.  Its argument telescope is that of `f`'s first `k` binders, the head
+of `f`'s body is class `t`'s inductive, the class matches the body's parameters, and the
+call's indices are the body's remaining arguments. -/
 theorem fieldReadback {I : IndSig env block raw env₂}
     {ls : List Nat} {xs fs : List V} {z : ClassCtor} {i t k : Nat}
     {f : Expr} {vs : List Expr} {body : Expr}
@@ -299,6 +330,8 @@ theorem closeBody {bs : List Expr} {d : Nat} {e : Expr} :
   rw [List.drop_length] at h
   exact stripBody h
 
+/-- The body of a closed telescope under a replacement: the head and the parameters replaced, the
+indices replaced and abstracted over the telescope. -/
 theorem closeRead {g : Nat → Option Expr} {bs : List Expr} {d : Nat} {w h : Expr}
     {pars idx : List Expr} (leaf : w = h.mkAppN (pars ++ idx))
     (rest : ∀ i, d ≤ i → g i = none)

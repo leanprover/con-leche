@@ -8,6 +8,17 @@ import ConLeche.SetModel.Access
 
 public section
 
+/-!
+# Growing from the induction hypothesis to the carriers
+
+The induction descends the walk's nested frames with two valuations of their holes: `σ`, built
+from the induction hypothesis's tuple, and `τ`, built from the carriers.  `Growth` says that
+they agree off the holes and that every occurrence in a hole at `σ` is one at `τ`.
+`FrameAt.grow` keeps it when a frame is pushed, and `FrameAt.restriction` turns it into an
+`InductPair` of the frame's parameter values, which the frame's own lfp induction needs
+(`VisitData.visit`, `Visit.lean`).
+-/
+
 namespace ConLeche.Model
 open Sem SetModel SetTheory Tower FrameAt IndSig
 
@@ -16,9 +27,11 @@ variable {V : Type w} [SetTheory V] {u : Nat} {ctx : NestCtx} {prog : List NestH
   {σ τ : Nat → V} {E : Env} {m : EnvModel V E} {D : LfpDatum V}
   {us : List Level} {ds : List Expr} {grp : List (Name × Expr)} {φ : Name → Nat}
 
+/-- The relation between any two of `σ` and `τ`. -/
 def ends (σ τ : Nat → V) : SupportFrames V := fun a b =>
   (a = σ ∨ a = τ) ∧ (b = σ ∨ b = τ)
 
+/-- A support relation that relates `σ` and `τ` restricts to `ends σ τ`. -/
 theorem atEnds {R : SupportFrames V} (rel : SupportRel u ctx prog R) (h : R σ τ) :
     SupportRel u ctx prog (ends σ τ) := by
   have sub : ∀ a b, ends σ τ a b → R a b := by
@@ -31,14 +44,19 @@ theorem atEnds {R : SupportFrames V} (rel : SupportRel u ctx prog R) (h : R σ �
   exact ⟨fun _ _ h => rel.agree _ _ (sub _ _ h), fun _ _ h => h.symm,
     fun _ _ h => ⟨h.1, h.1⟩, fun nz _ _ h => rel.free nz _ _ (sub _ _ h)⟩
 
+/-- **`σ` grows to `τ`** below the frames `prog`: they are related as support valuations
+(`SupportRel`: they agree off the holes, and at a positive universe level no hole contains the
+point), and every admissible occurrence in a hole at `σ` is one at `τ`. -/
 structure Growth (u : Nat) (ctx : NestCtx) (prog : List NestHole) (σ τ : Nat → V) : Prop where
   rel : SupportRel u ctx prog (ends σ τ)
   lift : ∀ o, SupportAdm ctx prog o → supportHolds σ o → supportHolds τ o
 
+/-- Growing valuations agree off the holes. -/
 theorem Growth.edge (h : Growth u ctx prog σ τ) :
     ∀ i, ¬ (ctx.nP ≤ i ∧ i < ctx.hiAt prog.length) → σ i = τ i :=
   h.rel.agree _ _ ⟨.inl rfl, .inr rfl⟩
 
+/-- Cut to an ancestor's depth, the growth holds below the ancestor's frames. -/
 theorem Growth.trim {anc : List NestHole} (h : Growth u ctx prog σ τ) (ha : anc = prog ∨ anc = []) :
     Growth u ctx anc (paramPart (ctx.hiAt anc.length) σ) (paramPart (ctx.hiAt anc.length) τ) := by
   refine ⟨atEnds (IndSig.trimmedRel ha h.rel) (.intro ⟨.inl rfl, .inr rfl⟩), ?_⟩
@@ -57,6 +75,8 @@ variable (F : FrameAt m ctx prog us ds grp D) (inputs : ∀ ψ, Rules.RulesInput
 
 include F inputs growth height args left right ps qs
 
+/-- **Pushing a frame keeps the growth**: `σ` with the frame's holes at a tuple `Y` (below the
+carriers at `τ`'s parameter values) grows to `τ` with the frame's holes at those carriers. -/
 theorem grow {Y : Nat → V}
     (space : InTupleSpace (D.w (assign D φ us)) D.N (D.idx (assign D φ us) (values m.M φ ds σ)) Y)
     (le : TupleLe D.N (D.idx (assign D φ us) (values m.M φ ds σ)) Y
@@ -76,6 +96,8 @@ theorem grow {Y : Nat → V}
     (len.trans (count i hi)) ((holdsNew (m := m) hi eq).mp mem)
     (fun fit => le _ hc _ (ptAt_mkTower_mem fit) _))
 
+/-- **The frame's parameter values form an `InductPair`**: those at `σ` and those at `τ`, by the
+growth and the walk's derivation at the frame. -/
 theorem restriction (cover : LfpCover m ctx.names) (eq : u = ctx.sort.eval φ)
     {ts : List PosTree} (walk : PosD (pureOps .verified) E ctx (.frame prog us ds grp) ts) :
     InductPair D (assign D φ us) (values m.M φ ds σ) (values m.M φ ds τ) := by

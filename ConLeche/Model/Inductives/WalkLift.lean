@@ -7,6 +7,18 @@ import ConLeche.Semantics.EvalGen
 
 public section
 
+/-!
+# A constructor's fit is accessible, from its fields
+
+`walkLift` turns the derivation of one constructor telescope (the `tele` judgment, opened at
+the hole bound `ctx.hiAt prog.length`) into supports of the telescope's fits along a support
+relation `R`.  Its premise is a support of each field's reading along `PrefixRel`: `R` with
+the earlier fields at common values.  The resulting bound reads only the parameters (by U4,
+`prefixInv`), and the result indices are equal at related valuations (`walkTarget`).
+`Stored.support` (Support.lean) uses it at the block's own constructors,
+`constructorSupport` (SupportConstructors.lean) at a container frame's.
+-/
+
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
@@ -15,16 +27,21 @@ variable {V : Type w} [SetTheory V] {E : Env} {M : Name → List Nat → V} {ψ 
   {u n : Nat} {ctx : NestCtx} {prog : List NestHole} {ts : List PosTree}
   {R : SupportFrames V} {e res : Expr} {ks : List NestFieldKind} {nds : List Expr}
 
+/-- **The telescope is safe along `R`**: at every valuation of the relation it is placed and well
+denoted, and at a `Type`-valued level its domains lie in the universe `u`. -/
 structure WalkSafe (u : Nat) (R : SupportFrames V) (M : Name → List Nat → V)
     (ψ : Name → Nat) (n : Nat) (e : Expr) : Prop where
   read : ∀ σ, R σ σ → FvarsOk M ψ σ e ∧ WellDenotedTy M ψ σ ρ₀ e
   small : ∀ σ, R σ σ → u ≠ 0 → TeleIn u (evalTele M ψ σ n ρ₀ e)
 
+/-- `R` with the first `i` fields at a common value list `fs`, placed at the levels `d ..`; `fs`
+fits the telescope's first `i` fields on both sides. -/
 inductive PrefixRel (M : Name → List Nat → V) (ψ : Name → Nat) (R : SupportFrames V)
     (e : Expr) (d i : Nat) : SupportFrames V where
   | intro {σ τ fs} : R σ τ → FitsS (evalTele M ψ σ i ρ₀ e) fs →
     FitsS (evalTele M ψ τ i ρ₀ e) fs → PrefixRel M ψ R e d i (setFs σ d fs) (setFs τ d fs)
 
+/-- Placing fields above the holes changes no admissible item's holding. -/
 theorem prefixHolds {σ : Nat → V} {o : Occ V} (adm : SupportAdm ctx prog o) (fs : List V) :
     supportHolds (setFs σ (ctx.hiAt prog.length) fs) o ↔ supportHolds σ o := by
   cases adm with
@@ -32,6 +49,7 @@ theorem prefixHolds {σ : Nat → V} {o : Occ V} (adm : SupportAdm ctx prog o) (
     unfold supportHolds
     rw [setFs_lt _ (nestHoleAt_some lookup).2]
 
+/-- `PrefixRel` is a support relation. -/
 theorem prefixRel (rel : SupportRel u ctx prog R) (i : Nat) :
     SupportRel u ctx prog (PrefixRel M ψ R e (ctx.hiAt prog.length) i) := by
   constructor
@@ -57,6 +75,11 @@ theorem prefixRel (rel : SupportRel u ctx prog R) (i : Nat) :
     rw [prefixHolds ptAdm]
     exact rel.free hu _ _ r o adm
 
+/-- **A walked telescope's fit is accessible**: given a support of every field's reading along
+`PrefixRel`, with a bound that reads only `SupportDepends` of the field's normal form, there
+is a small bound `A` that reads only the parameters such that every fit `fs` at a valuation
+`σ` of `R` has a support under `A σ`; at every related `τ` holding it, `fs` is a fit and the
+result indices are equal. -/
 theorem walkLift (wf : EnvWF E) (claims : HarvestClaims E M ψ) (rel : SupportRel u ctx prog R)
     (tele : PosD (pureOps .verified) E ctx (.tele prog (ctx.hiAt prog.length) n 0 e ks nds res) ts)
     (fr : Frame (ctx.hiAt prog.length) e) (safe : WalkSafe u R M ψ n e)

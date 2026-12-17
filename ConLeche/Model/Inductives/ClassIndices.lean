@@ -16,6 +16,18 @@ import ConLeche.SetModel.PiTeleSort
 
 public section
 
+/-!
+# A class's family type in its class model
+
+The checker reads an inductive's parameters and indices off its type former, reduced to a
+telescope when the stored type does not show one (`familyTelescope`, `reducedFormer`).
+`ClassModel.readFamily` reads that telescope in the class model (`FamilyRead`): a Π-type over
+the datum's parameters and indices into the universe of the datum's sort.  `FamilyRead.fit` and
+`FamilyRead.opened` turn it into fits of the class's indices.  `Selected.call` shows a decoded
+major valid, once its indices fit the algebra's index telescope.  `FieldUniqueness` uses these
+to read the class's sort and its index telescope.
+-/
+
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
@@ -26,6 +38,8 @@ section
 variable {V : Type w} [SetTheory V] {E : Env} {M : Name → List Nat → V}
   {ψ : Name → Nat} {σ : Nat → V} {d n : Nat} {T : Expr} {s : Level} {bs : List Expr}
 
+/-- The telescope `whnfTelescope` returns, closed over its sort, is scoped at the start
+depth. -/
 theorem telescopeScope (wf : EnvWF E) (h : whnfTelescope (pureOps .verified) E d n T = .ok (bs, s))
     (fr : Frame d T) : ScB d (closeTelescope bs d (.sort s)) :=
   ScB.of_closeTelescope (fun i b hb =>
@@ -33,6 +47,7 @@ theorem telescopeScope (wf : EnvWF E) (h : whnfTelescope (pureOps .verified) E d
       whnfTelescope_bounded (fun _ _ _ eq => whnf_looseBVars wf eq) _ _ _ _ _ h fr.2.1 b (List.mem_of_getElem? hb)⟩)
     (ScB.sort _ _)
 
+/-- `whnfTelescope` returns `n` binders. -/
 theorem whnfLength (h : whnfTelescope (pureOps .verified) E d n T = .ok (bs, s)) :
     bs.length = n := by
   induction n generalizing d T bs s with
@@ -57,6 +72,8 @@ theorem whnfLength (h : whnfTelescope (pureOps .verified) E d n T = .ok (bs, s))
       exact congrArg Nat.succ (ih hq)
     exact nomatch h
 
+/-- **The reduced telescope has the type's value**: the closed telescope `whnfTelescope`
+returns is a well-denoted type with the same value as the input type. -/
 theorem telescopeDenoted (wf : EnvWF E) (claims : HarvestClaims E M ψ)
     (run : whnfTelescope (pureOps .verified) E d n T = .ok (bs, s)) (fr : Frame d T)
     (ok : FvarsOk M ψ σ T) (wd : WellDenotedTy M ψ σ ρ₀ T) :
@@ -113,6 +130,7 @@ theorem telescopeDenoted (wf : EnvWF E) (claims : HarvestClaims E M ψ)
       exact piV_congr fun x hx => (tail x hx).2
     exact nomatch run
 
+/-- `reducedFormer` keeps the former's value and returns a type of `n` Π-binders over a sort. -/
 theorem reducedShape (wf : EnvWF E) (claims : HarvestClaims E M ψ)
     {cv cv' : ConstantVal} (h : reducedFormer (pureOps .verified) E cv n = .ok cv')
     (fr : Frame 0 cv.type) (ok : FvarsOk M ψ σ₀ cv.type) (wd : WellDenotedTy M ψ σ₀ ρ₀ cv.type) :
@@ -140,6 +158,9 @@ section
 variable {V : Type w} [SetTheory V] {E env₂ : Env} {N : Name → List Nat → V}
   {ψ : Name → Nat} {C : TargetMajor} {T : Expr} {s : Level} {n : Nat}
 
+/-- **A family type, read in the class model**: the closed type `T` has the datum's parameters
+and indices as its first Π-binders, the sort `s` as its body, and the value of the Π-type over
+the datum's parameter and index telescopes into the universe of the datum's sort. -/
 structure FamilyRead (A : ClassModel env₂ N C) (ψ : Name → Nat) (T : Expr) (s : Level) : Prop where
   closed : T.hasFvar = false
   strip : (T.stripPis (A.D.nP + A.D.nIdx A.t)).isSome = true
@@ -147,6 +168,9 @@ structure FamilyRead (A : ClassModel env₂ N C) (ψ : Name → Nat) (T : Expr) 
   value : evalS N ψ T = piTele (A.D.pars A.t (A.assign ψ)) fun ps =>
     piTele (A.D.ids A.t (A.assign ψ) ps) fun _ => univ (A.D.w (A.assign ψ))
 
+/-- **The checker's family telescope reads in the class model**: the telescope
+`familyTelescope` returns for the class's inductive, at the major's levels, is a
+`FamilyRead`. -/
 theorem ClassModel.readFamily (A : ClassModel env₂ N C) (b : EnvModel V E) (hb : b.M = N)
     (claims : HarvestClaims E N (A.assign ψ)) {cv : ConstantVal} {caps : IndCaps}
     (lookup : E.find? C.ind = some (.indInfo cv caps)) (found : env₂.find? C.ind = some (.indInfo cv caps))
@@ -185,6 +209,7 @@ theorem ClassModel.readFamily (A : ClassModel env₂ N C) (b : EnvModel V E) (hb
   rw [eval_instLevels, levels]
   exact eq.symm.trans (value _)
 
+/-- A type of `n` Π-binders over a sort has `n` binders in `piBinders`, ending in that sort. -/
 theorem sortedBinders (strip : (T.stripPis n).isSome = true) (sort : piBody n T = .sort s) :
     T.piBinders.1.length = n ∧ T.piBinders.2 = .sort s := by
   induction n generalizing T with
@@ -197,6 +222,8 @@ theorem sortedBinders (strip : (T.stripPis n).isSome = true) (sort : piBody n T 
     have ⟨l, r⟩ := ih (T := B) h sort
     exact ⟨congrArg Nat.succ l, r⟩
 
+/-- After instantiating its first `ds.length` binders, a type of `ds.length + n` Π-binders over a
+sort has `n` binders over that sort. -/
 theorem instSort {ds : List Expr} {b : Expr}
     (op : instPisWith ds T = some b) (strip : (T.stripPis (ds.length + n)).isSome = true)
     (sort : piBody (ds.length + n) T = .sort s) :
@@ -224,6 +251,7 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
   {ψ : Name → Nat} {C : TargetMajor} {T : Expr} {s : Level} {n : Nat}
   {A : ClassModel env₂ N C} {ps args : List V}
 
+/-- The datum's parameter count is the major's. -/
 theorem ClassModel.paramCount (A : ClassModel env₂ N C) : A.D.nP = C.nPc := by
   cases h : C.ctors with
   | nil =>
@@ -235,6 +263,8 @@ theorem ClassModel.paramCount (A : ClassModel env₂ N C) : A.D.nP = C.nPc := by
 theorem ClassModel.dsLength (A : ClassModel env₂ N C) : C.ds.length = A.D.nP :=
   A.args.trans A.paramCount.symm
 
+/-- Fitting parameters and indices of the datum fit the family type, and the datum's sort is
+the family's sort `s`. -/
 theorem FamilyRead.fit (h : FamilyRead A ψ T s)
     (hp : FitsS (A.D.params (A.assign ψ)) ps)
     (hi : FitsS (A.D.ids A.t (A.assign ψ) ps) args) :
@@ -255,6 +285,7 @@ theorem FamilyRead.fit (h : FamilyRead A ψ T s)
     exact piTele_univ_fitsS_of_eq
   exact transport _ _ (Nat.add_comm _ _) _ _ _ _ (full.trans eq) pair
 
+/-- The family type instantiated at the major's parameters admits the datum's indices. -/
 theorem FamilyRead.opened (h : FamilyRead A ψ T s) {b : Expr} {σ : Nat → V}
     (op : instPisWith C.ds T = some b)
     (bd : ∀ x ∈ C.ds, x.looseBVarsBounded 0 = true)
@@ -271,6 +302,8 @@ theorem FamilyRead.opened (h : FamilyRead A ψ T s) {b : Expr} {σ : Nat → V}
   rw [evalTele_congr_σ irr _ _ (closedBody h.closed _)]
   exact body
 
+/-- **A decoded major is valid** when the datum's index telescope fits the algebra's: its
+indices fit and the major is in the carrier. -/
 theorem Selected.call {c : Fin I.gen.Ms.length} {ls : List Nat} {xs : List V}
     (a : I.Selected M ls xs c)
     (indices : ∀ is, FitsS (a.D.ids a.t a.φ (I.arguments M ls xs c)) is →

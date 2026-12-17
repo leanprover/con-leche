@@ -10,6 +10,18 @@ import ConLeche.SetModel.Access
 
 public section
 
+/-!
+# The hole fit is accessible
+
+`Stored.support` proves the `support` field of `Positive` (Positive.lean): at fitting
+parameters, the hole fit (`LfpDatum.HFits`) is accessible with a bound in the block's universe
+(`LfpDatum.FitAcc`), the closure witness of `SetModel/Access.lean`.  For each constructor,
+`walkLift` (WalkLift.lean) along the root relation `RootRel` gives supports made of hole
+items, with each field's support from `supportField` (SupportNested.lean).  `rootTransfer`
+turns hole items into occurrences in the tuple (`InTup`), and the bound is the union over all
+constructors.  `blockInstall` uses `Stored.support`.
+-/
+
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
@@ -18,16 +30,23 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
   {raw : BlockShape} (I : IndSig env block raw env₂) {M : Name → List Nat → V}
   {ψ : Name → Nat} {ps : List V} {X : Nat → V}
 
+/-- **The root relation**: the valuations `rootVal ψ ps X` and `rootVal ψ ps Y` at two tuples
+`X`, `Y` of the tuple space, with the parameters `ps` below `nP` and the tuple's member holes
+above. -/
 inductive RootRel (M : Name → List Nat → V) (ψ : Name → Nat) (ps : List V) : SupportFrames V where
   | intro {X Y} :
     InTupleSpace ((I.datum M).w ψ) (I.datum M).N ((I.datum M).idx ψ ps) X →
     InTupleSpace ((I.datum M).w ψ) (I.datum M).N ((I.datum M).idx ψ ps) Y →
     RootRel M ψ ps (I.rootVal (M := M) ψ ps X) (I.rootVal (M := M) ψ ps Y)
 
+/-- A hole item of the walk as an item of the block's holes: its level less the parameter
+count. -/
 @[expose] def rootItem (o : Occ V) : Occ V := (o.1 - I.p.nP, o.2)
 
 theorem rootN : I.gen.ctx.nP = I.p.nP := by rw [I.rootCtx.1]; rfl
 
+/-- An admissible item of the root walk is an admissible member item, held at `rootVal` exactly
+when the tuple's holes hold it. -/
 theorem rootAdm {o : Occ V} (adm : SupportAdm I.gen.ctx [] o) :
     AdmS (I.datum M).MemberQ (I.rootItem o) ∧
     (supportHolds (I.rootVal (M := M) ψ ps X) o ↔
@@ -54,6 +73,7 @@ theorem rootAdm {o : Occ V} (adm : SupportAdm I.gen.ctx [] o) :
     unfold supportHolds rootVal HoldsS rootItem
     rw [atSlot]
 
+/-- **`RootRel` is a support relation** of the walk's root context. -/
 theorem rootRel (M : Name → List Nat → V) (ψ : Name → Nat) (ps : List V) :
     SupportRel ((I.datum M).w ψ) I.gen.ctx [] (I.RootRel M ψ ps) := by
   constructor
@@ -77,6 +97,10 @@ theorem rootRel (M : Name → List Nat → V) (ψ : Name → Nat) (ps : List V) 
     exact fun held => LfpDatum.holes_ptFree (Nat.le_refl _) hw x (I.rootItem o).1 o.2.1
       q (eq.mp held)
 
+/-- **From hole items to occurrences in the tuple**: a support of a constructor's hole fit made
+of root items held at `X` gives one made of occurrences in `X` (`InTup`), under the same
+bound.  An item whose indices do not fit the index telescope is held alike at every tuple and
+is dropped. -/
 theorem rootTransfer {D : LfpDatum V} {c j : Nat} {t : V} {fs : List V} {A : V}
     (same : I.datum M = D) (hX : InTupleSpace (D.w ψ) D.N (D.idx ψ ps) X)
     (hf : D.HFits ψ ps X t c j fs) {B : V} {g : V → Occ V} (sub : B ⊆ˢ A)
@@ -110,6 +134,8 @@ theorem rootTransfer {D : LfpDatum V} {c j : Nat} {t : V} {fs : List V} {A : V}
 
 variable {I}
 
+/-- **The hole fit is accessible** (the `support` field of `Positive`): at fitting parameters
+there is a bound, small at the block's universe, with which `LfpDatum.FitAcc` holds. -/
 theorem Stored.support (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M)
     (a : EnvModel V I.E) (ha : a.M = I.heads m.M) (ag : AgreeOn env m.M a.M)
     (cover : LfpCover a I.gen.ctx.names) (ψ : Name → Nat) (ps : List V) (hp : FitsS ((I.datum m.M).params ψ) ps) :

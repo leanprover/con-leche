@@ -9,22 +9,37 @@ import ConLeche.Model.Env.LfpFormer
 
 public section
 
+/-!
+# The datum of a matched class
+
+Which lfp datum a class eliminates out of.  A member's class is a class of the root group,
+matched by the root parameters (`Stored.rootClassMatch`).  A class whose inductive is in the
+group of a nested frame has that frame's datum as its model (`Stored.frameClass`,
+`Stored.frameSelected`), and `Stored.seedFit` fits a seed frame's parameter values to it.  A
+class matches its own parameters up to annotations (`matchErased`), so it matches its seed key
+(`seedMatches`).  The induction (`VisitRoot.lean`, `Visit.lean`) uses these at the root and at
+the seed frames.
+-/
+
 namespace ConLeche.Model.IndSig
 
 variable {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
   {I : IndSig env block raw env₂}
 
+/-- Every class's openers are the root parameters. -/
 theorem rowPfvs (I : IndSig env block raw env₂) (c : Fin I.gen.Ms.length) :
     (I.row c).pfvs = I.gen.ctx.params := by
   have ⟨_, _, _, eq, ⟨run⟩⟩ := I.rowRun c
   rw [eq]
   cases run.major <;> rfl
 
+/-- Terms that differ only in annotations have the same variable bounds. -/
 theorem erasedRanges {a b : Expr} (eq : Expr.ErasedEq a b) :
     a.fvarRange = b.fvarRange ∧ a.bvarBound = b.bvarBound := by
   induction a generalizing b <;> cases b <;> simp only [Expr.ErasedEq] at eq <;>
     simp only [Expr.fvarRange, Expr.bvarBound] <;> grind
 
+/-- Moving to the openers forgets the annotations of the variables below them. -/
 theorem canonErased {pfvs : List Expr} {a b : Expr}
     (eq : Expr.ErasedEq a b) (sc : a.fvarsBelow pfvs.length) :
     targetCanonParams pfvs a = targetCanonParams pfvs b := by
@@ -38,6 +53,7 @@ theorem canonErased {pfvs : List Expr} {a b : Expr}
   | _ => cases b <;> simp only [Expr.ErasedEq] at eq <;>
     simp only [Expr.fvarsBelow, Expr.replaceFVars] at sc ⊢ <;> grind
 
+/-- Parameters that differ only in annotations pass the comparison syntactically. -/
 theorem paramsErased {E : Env} {d : Nat} {f : Expr → Expr} {pfvs as bs : List Expr}
     (sc : ∀ x ∈ as, x.bvarB = 0 ∧ x.fvarsBelow pfvs.length)
     (eq : as.map Expr.eraseFVarTys = bs.map Expr.eraseFVarTys) :
@@ -70,6 +86,7 @@ theorem equivListSelf (ls : List Level) : Level.isEquivList ls ls = true := by
     have h : Level.isEquiv u u = true := Level.isEquiv_of_beq (by simp)
     simp [Level.isEquivList, h, ih]
 
+/-- **A class matches its own parameters**, up to free-variable annotations. -/
 theorem matchErased (I : IndSig env block raw env₂) (scope : ClassGenScoped I.gen.g)
     (c : Fin I.gen.Ms.length) {ds : List Expr} (eq : (I.row c).ds.map Expr.eraseFVarTys = ds.map Expr.eraseFVarTys) :
     I.Matches (I.row c).lvls ds c := by
@@ -84,6 +101,7 @@ theorem matchErased (I : IndSig env block raw env₂) (scope : ClassGenScoped I.
   rw [I.rowPfvs c, I.rootParamLen]
   exact sc.1.fvarsBelow
 
+/-- A class matches its seed key read back at the root. -/
 theorem seedMatches (I : IndSig env block raw env₂) (scope : ClassGenScoped I.gen.g)
     (c : Fin I.gen.Ms.length) :
     I.Matches (I.seedKey c).lvls
@@ -98,6 +116,9 @@ universe w
 variable {V : Type w} [SetTheory V] {M : Name → List Nat → V} {ls : List Nat} {xs : List V}
   {c : Fin I.gen.Ms.length} {i : Nat}
 
+/-- **A member's class is in the root group**: the class of member `i` is a `GroupClass` of the
+block's datum at the root parameters, matched by the root context's parameters, at
+component `i`. -/
 theorem Stored.rootClassMatch (S : I.Stored) (scope : ClassGenScoped I.gen.g)
     (record : LfpOk env₂ (I.heads M) (I.datum M))
     (hp : FitsS ((I.datum M).params (I.recAssign ls)) (xs.take I.p.nP))
@@ -146,6 +167,9 @@ theorem Stored.rootClassMatch (S : I.Stored) (scope : ClassGenScoped I.gen.g)
     rw [← ll]
     exact I.matchErased scope c (by rw [dseq])
 
+/-- **The model of a frame's class**: if class `c`'s inductive is in the group of a frame with
+datum `D`, then `D` is a model of the inductive in `env₂`, at the inductive's position
+in `D`. -/
 theorem Stored.frameClass (S : I.Stored) (wf : EnvWF env) {a : EnvModel V I.E} (ha : a.M = I.heads M)
     (cover : LfpCover a I.gen.ctx.names) {prog : List NestHole}
     {us : List Level} {ds : List Expr} {grp : List (Name × Expr)} {D : LfpDatum V}
@@ -218,6 +242,8 @@ theorem Stored.frameClass (S : I.Stored) (wf : EnvWF env) {a : EnvModel V I.E} (
   rw [← ha]
   exact a.former_app_eq F.stored hj hp
 
+/-- At fitting indices, the selected datum of such a class is the frame's `D`, and the indices fit
+it. -/
 theorem Stored.frameSelected (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M)
     (a : EnvModel V I.E) (ha : a.M = I.heads m.M) (cover : LfpCover a I.gen.ctx.names)
     (b : EnvModel V I.headEnv) (hb : b.M = I.heads m.M) (inputs : Rules.RulesInputs b (I.recAssign ls))
@@ -234,6 +260,8 @@ theorem Stored.frameSelected (S : I.Stored) (m : EnvModel V env) (off : OffBase 
   cases eq
   exact ⟨A, bd, bt, idx⟩
 
+/-- **The seed frame's parameters fit**: at the seed frame of class `c`, with datum `D` and under
+a readback at the root, the values of the key's parameter arguments fit `D`'s parameters. -/
 theorem Stored.seedFit (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M)
     (a : EnvModel V I.E) (ha : a.M = I.heads m.M) (cover : LfpCover a I.gen.ctx.names)
     (b : EnvModel V I.headEnv) (hb : b.M = I.heads m.M) (inputs : Rules.RulesInputs b (I.recAssign ls))

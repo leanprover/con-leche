@@ -9,6 +9,16 @@ import ConLeche.Verify.Extend.Inversions
 
 public section
 
+/-!
+# The members share their parameters
+
+The block check compares each member's parameter domains with member 0's by definitional
+equality.  `common` turns this into equal parameter telescopes on values, through the
+definitional-equality claims the model harvests (`compareParams`).  `blockInstall` uses it for
+`Positive.parameters`; the formers' types (`memberType`) and the constructors' parameters
+(`Stored.domainsAt`) use it too.
+-/
+
 namespace ConLeche.Model.IndSig
 open Model.Rules Sem SetModel SetTheory Tower
 
@@ -16,6 +26,7 @@ universe w
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
   {raw : BlockShape} {M : Name → List Nat → V} {ψ : Name → Nat}
 
+/-- Two telescopes whose domains agree at every prefix fitting both are equal (`TeleEq`). -/
 theorem teleDomains {n : Nat} {A B : Expr} {ρ : BVarIdx → V}
     (ha : (A.stripPis n).isSome = true) (hb : (B.stripPis n).isSome = true)
     (agree : ∀ i, i < n → ∀ xs : List V, FitsS (evalTele M ψ σ₀ i ρ A) xs →
@@ -32,11 +43,14 @@ theorem teleDomains {n : Nat} {A B : Expr} {ρ : BVarIdx → V}
     exact agree _ (Nat.succ_lt_succ hi) (x :: xs)
       (FitsS_cons.mpr ⟨hx, fa⟩) (FitsS_cons.mpr ⟨e ▸ hx, fb⟩)
 
+/-- A checked constant's type has no free variables and no loose bound variables. -/
 theorem closedType {cv : ConstantVal} (h : checkConstantVal (pureOps .verified) env cv = .ok ()) :
     cv.type.hasFvar = false ∧ cv.type.looseBVarsBounded 0 = true := by
   have ⟨_, _, bound, fv, _⟩ := checkConstantVal_inv h
   exact ⟨fv, bound⟩
 
+/-- Domain `i` of a closed type opened at free variables is a well-denoted type whose value, at
+a fitting prefix `xs`, is the type's domain `i` read under `xs`. -/
 theorem openedDomain {n i : Nat} {cv : ConstantVal} {vs : List Expr} {body : Expr}
     (closed : cv.type.hasFvar = false ∧ cv.type.looseBVarsBounded 0 = true)
     (wd : WellDenoted M ψ σ₀ ρ₀ cv.type)
@@ -58,6 +72,8 @@ theorem openedDomain {n i : Nat} {cv : ConstantVal} {vs : List Expr} {body : Exp
   have ht := WD_piDom_of_fit i hs wd fit
   exact ⟨D, hv, fr, ok.of_subset sub, ⟨(den ρ₀).mpr ht.1, (val ρ₀).symm ▸ ht.2⟩, val ρ₀⟩
 
+/-- **Definitionally equal opened domains give equal telescopes**: for two closed, well-denoted
+types whose first `n` domains, opened at free variables, are pairwise definitionally equal. -/
 theorem compareParams (claims : HarvestClaims env M ψ) {n : Nat} {a b : ConstantVal}
     (ca : a.type.hasFvar = false ∧ a.type.looseBVarsBounded 0 = true)
     (cb : b.type.hasFvar = false ∧ b.type.looseBVarsBounded 0 = true)
@@ -82,6 +98,7 @@ theorem compareParams (claims : HarvestClaims env M ψ) {n : Nat} {a b : Constan
 variable (I : IndSig env block raw env₂) (m : EnvModel V env) (off : OffBase env m.M)
 include off
 
+/-- **Every member's parameter telescope is member 0's**, at every level list. -/
 theorem common (i : Fin I.p.members.length) (ls : List Nat) :
     TeleEq (I.parameters m.M ls i) (I.parameters m.M ls 0) := by
   let base : Fin I.p.members.length := ⟨0, I.gen.hk⟩

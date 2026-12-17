@@ -6,6 +6,18 @@ import ConLeche.Model.Inductives.SupportFrame
 
 public section
 
+/-!
+# The induction over the valid calls, from the carriers
+
+How the `induction` field of `Algebra.Sound` reduces to the lfp induction of the carriers.
+`GroupClass` names the classes that eliminate out of a component of one datum at given
+parameters.  `GroupClass.induct` proves the induction predicate on that datum's carriers by its
+least-fixed-point induction (`LfpClause.induction`), leaving the recursive calls of each
+decoded element to its caller.  `Stored.inductionFromTuples` concludes the predicate at every
+valid call from one such tuple per class.  `VisitData.all` (`Visit.lean`) supplies the
+tuples.
+-/
+
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
@@ -16,11 +28,16 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
   {D : LfpDatum V} {φ : Name → Nat} {ps qs : List V}
   {c : Fin I.gen.Ms.length} {matched : Fin I.gen.Ms.length → Prop} {m j : Nat} {fs args : List V}
 
+/-- **Class `c` matches the instantiation `(us, ds)`**: the checker's `targetClassMatch`
+accepts it (levels equivalent, parameters defeq with the members abstracted). -/
 @[expose] def Matches (I : IndSig env block raw env₂) (us : List Level) (ds : List Expr)
     (c : Fin I.gen.Ms.length) : Prop :=
   targetClassMatch (pureOps .verified) I.headEnv I.p (I.p.formers.map (·.type))
     (I.row c).pfvs (I.row c).lvls (I.row c).ds us ds = .ok true
 
+/-- **The classes of one datum**: `GroupClass … c m` when class `c`'s selected datum is `D` at the
+assignment `φ` and the arguments `qs`, `matched c` holds, and the class's inductive is `D`'s
+component `m`. -/
 inductive GroupClass (I : IndSig env block raw env₂) (M : Name → List Nat → V)
     (ls : List Nat) (xs : List V) (D : LfpDatum V) (φ : Name → Nat) (qs : List V)
     (matched : Fin I.gen.Ms.length → Prop) :
@@ -29,6 +46,8 @@ inductive GroupClass (I : IndSig env block raw env₂) (M : Name → List Nat �
     A.D = D → A.φ = φ → I.arguments M ls xs c = qs → matched c →
     GroupClass I M ls xs D φ qs matched c A.t
 
+/-- At a class of the group, the encoded value of a hole fit at the carriers decodes as its
+constructor and fields. -/
 theorem GroupClass.branch (g : GroupClass I M ls xs D φ qs matched c m)
     (hi : FitsS (D.ids m φ qs) args)
     (hf : D.HFits φ qs (D.carrier φ qs) (ptAt (D.u m φ) (mkTower args)) m j fs) :
@@ -38,6 +57,11 @@ theorem GroupClass.branch (g : GroupClass I M ls xs D φ qs matched c m)
     subst D φ qs
     exact A.branchFrom hi hf
 
+/-- **Induction on one datum's carriers**: `P` holds on the carriers at the smaller parameters
+`ps`, for every class of the group, given the rules' step and, for every hole fit over a tuple
+`Y` below the carriers on which `P` already holds, `P` at the fit's recursive calls.  The proof
+is the datum's lfp induction at `ps`; the `InductPair` lifts each fit to the carriers at `qs`,
+where it decodes. -/
 theorem GroupClass.induct
     (cl : LfpClause (I.heads M) D) (R : InductPair D φ ps qs)
     (P : Call V I.gen.Ms.length → Prop)
@@ -69,6 +93,9 @@ theorem GroupClass.induct
   exact ⟨fun m hm c hc args hi x hx =>
     (all m hm _ ((R.idx m hm).symm ▸ ptAt_mkTower_mem hi) x hx).2 c hc args hi rfl⟩
 
+/-- **The induction field from tuples**: if every class has, at fitting indices, a selected datum
+and a group containing it on whose carriers `P` holds (`InductTuple`), then `P` holds at every
+valid call. -/
 theorem Stored.inductionFromTuples (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M)
     (a : EnvModel V I.E) (ha : a.M = I.heads m.M)
     (b : EnvModel V I.headEnv) (hb : b.M = I.heads m.M)
