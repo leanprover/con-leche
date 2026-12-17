@@ -121,38 +121,16 @@ theorem checkBlockInds_declaredFacts {env envI : Env}
       cv.type.constsResolve env = true ∧
       cv.type.looseBVarsBounded 0 = true ∧ LitShapeAt cv) ∧
     ∀ cvTa ∈ p.formers, cvTa.type.hasFvar = false := by
-  obtain ⟨ms0, rest, cvTa0, s0, cvs, hm, rfl, rfl, hq, hcvs, -⟩ :=
-    checkBlockInds_shape h
   have key : ∀ cvTa ∈ p.formers,
       cvTa.type.hasFvar = false ∧
       cvTa.type.allLevelParamsDefined cvTa.levelParams = true ∧
       cvTa.type.constsResolve env = true ∧
       cvTa.type.looseBVarsBounded 0 = true ∧ LitShapeAt cvTa := by
     intro cvTa hcv
-    rw [← checkBlockInds_teles hm hq hcvs] at hcv
-    have step : ∀ (ms : MemberShape) (s : Level),
-        checkBlockTele (pureOps mode) env p.nP ms = .ok (cvTa, s) →
-        cvTa.type.hasFvar = false ∧
-        cvTa.type.allLevelParamsDefined cvTa.levelParams = true ∧
-        cvTa.type.constsResolve env = true ∧
-        cvTa.type.looseBVarsBounded 0 = true ∧ LitShapeAt cvTa := by
-      intro ms s hte
-      obtain ⟨cvT, -, -, heq, hccv, bs, hstrip⟩ := checkBlockTele_shape hte
-      obtain ⟨g1, g2, g3, g4⟩ := checkConstantVal_typeWF hccv
-      have g5 := checkConstantVal_litShapeAt hccv
-      rw [← heq] at g1 g2 g3 g4 g5
-      exact ⟨g1, g2, g3, g4, g5⟩
-    simp only [List.mem_cons] at hcv
-    rcases hcv with rfl | hcv
-    · exact step ms0 s0 hq
-    · obtain ⟨q, hq', rfl⟩ := List.mem_map.mp hcv
-      obtain ⟨i, hi⟩ := List.getElem?_of_mem hq'
-      obtain ⟨hlen, hall⟩ := checkBlockTeles_inv hcvs
-      have hil : i < rest.length := by
-        rw [← hlen]; exact (List.getElem?_eq_some_iff.mp hi).1
-      obtain ⟨q', hq'', hte⟩ := hall i rest[i] (List.getElem?_eq_getElem hil)
-      obtain rfl := Option.some.inj (hi.symm.trans hq'')
-      exact step rest[i] q.2 hte
+    obtain ⟨ms, hm, rfl⟩ := List.mem_map.mp hcv
+    have check := checkBlockInds_checked h ms hm
+    have ⟨a, b, c, d⟩ := checkConstantVal_typeWF check
+    exact ⟨a, b, c, d, checkConstantVal_litShapeAt check⟩
   refine ⟨fun cv hcv => ?_, fun cvTa hcv => (key cvTa hcv).1⟩
   obtain ⟨ms, hms, rfl⟩ := List.mem_map.mp hcv
   rcases hdecl ms hms with he | hw
@@ -271,19 +249,6 @@ theorem checkBlockCtors_fresh {env₀ env : Env} {q : BlockShape}
   obtain ⟨⟨heq, hccv⟩, -, -⟩ := hrun
   rw [heq]
   exact (checkConstantVal_inv hccv).1
-
-/-! ## The CHECK, inverted -/
-
-local syntax "close_throw" term : tactic
-local macro_rules
-  | `(tactic| close_throw $h:term) =>
-    `(tactic| first
-        | exact nomatch $h
-        | exact absurd $h (by
-            simp only [bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
-            exact fun hh => nomatch hh)
-        | exact absurd $h
-            (by simp [bind, Except.bind, throw, throwThe, MonadExceptOf.throw]))
 
 /-! ## The k recursors consed with their rules, SIMULTANEOUSLY -/
 
@@ -481,43 +446,33 @@ theorem envWF_consBlockRecsR
       ((consBlockRecsBare q 0 (rs.map fun r => (r.1, r.2.2.1)) env).find? n).isSome = true →
       ((consBlockRecsR R q 0 rs env).find? n).isSome = true :=
     find?_consBlockRecsR_of_bare (fun _ hn => hn)
-  refine ⟨fun c hc => ?_, fun c hc => ?_, fun t ht => TableWF.mono hdomEnv
-    (henv.tables t (by rw [consBlockRecsR_tables] at ht; exact ht)), fun c hc => ?_,
-    fun c hc => ?_, fun c hc => ?_⟩
-  rotate_left
-  · rcases mem_consBlockRecsR hc with hc' | ⟨j, r, hr, rfl⟩
-    · exact henv.shapes c hc'
-    · exact hlit r (List.mem_of_getElem? hr) _ rfl
-  · rcases mem_consBlockRecsR hc with hc' | ⟨j, r, hr, rfl⟩
-    · exact henv.inds c hc'
-    · exact IndWF.of_not_ind fun _ _ heq => ConstantInfo.noConfusion heq
-  · rcases mem_consBlockRecsR hc with hc' | ⟨j, r, hr, rfl⟩
-    · exact henv.ctors c hc'
-    · exact CtorWF.of_not_ctor fun _ _ _ _ heq => ConstantInfo.noConfusion heq
-  · rcases mem_consBlockRecsR hc with hc' | ⟨j, r, hr, rfl⟩
-    · exact henv.rules c hc'
-    · intro cv mI rP isK rules heq rl hrl
-      injection heq with e1 e2 e3 e4 e5
-      subst e2 e3 e5
-      rw [Nat.zero_add] at hrl ⊢
+  let E := consBlockRecsR R q 0 rs env
+  have each : ∀ c ∈ E.consts, ConstWF E c ∧ litShapeOk c = true ∧ IndWF c ∧ CtorWF c ∧ RuleWF c := by
+    intro c hc
+    rcases mem_consBlockRecsR hc with old | ⟨j, r, hr, rfl⟩
+    · exact ⟨ConstWF.mono hdomEnv (henv.consts c old), henv.shapes c old, henv.inds c old,
+        henv.ctors c old, henv.rules c old⟩
+    rw [Nat.zero_add]
+    have hm := List.mem_of_getElem? hr
+    have ⟨a, b, cr, d, rhs⟩ := hall r hm
+    refine ⟨structConstWF a b (Expr.constsResolve_of_find hdomEnv cr) d (fun _ _ _ e => nomatch e) ?_,
+      hlit r hm _ rfl, IndWF.of_not_ind (fun _ _ e => nomatch e),
+      CtorWF.of_not_ctor (fun _ _ _ _ e => nomatch e), ?_⟩
+    · intro cv mI rP isK rules e rl hrl
+      cases e
+      have ⟨mem, fire⟩ := hrules j r hr rl hrl
+      have ⟨a, b, cr, d⟩ := rhs rl.rhs mem
+      refine ⟨a, b, Expr.constsResolve_of_find hdomBare cr, d, fun lvls pins hf => ?_⟩
+      have ⟨a, b, sc, d⟩ := fire lvls pins hf
+      exact ⟨a, b, fun pin hp =>
+        let ⟨p, q, cr, r⟩ := sc pin hp
+        ⟨p, q, Expr.constsResolve_of_find hdomEnv cr, r⟩, d⟩
+    · intro cv mI rP isK rules e rl hrl
+      cases e
       exact hbinds j r hr rl hrl
-  rcases mem_consBlockRecsR hc with hc' | ⟨j, r, hr, rfl⟩
-  · exact ConstWF.mono hdomEnv (henv.consts c hc')
-  · rw [Nat.zero_add]
-    obtain ⟨h1, h2, h3, h4, h5⟩ := hall r (List.mem_of_getElem? hr)
-    refine structConstWF h1 h2 (Expr.constsResolve_of_find hdomEnv h3) h4
-      (fun _ _ _ heq => nomatch heq) ?_
-    intro cvR' mI' rP' isK' rules' heq rl hrl
-    injection heq with e1 e2 e3 e4 e5
-    subst e1 e2 e3 e4 e5
-    obtain ⟨hmem, hfire⟩ := hrules j r hr rl hrl
-    obtain ⟨g1, g2, g3, g4⟩ := h5 rl.rhs hmem
-    refine ⟨g1, g2, Expr.constsResolve_of_find hdomBare g3, g4, ?_⟩
-    intro lvls pins hf
-    obtain ⟨n1, n2, n3, n4⟩ := hfire lvls pins hf
-    exact ⟨n1, n2, fun pin hpin =>
-      let ⟨p1, p2, p3, p4⟩ := n3 pin hpin
-      ⟨p1, p2, Expr.constsResolve_of_find hdomEnv p3, p4⟩, n4⟩
+  exact ⟨fun c h => (each c h).1, fun c h => (each c h).2.1,
+    fun t h => TableWF.mono hdomEnv (henv.tables t (consBlockRecsR_tables _ _ _ _ _ ▸ h)),
+    fun c h => (each c h).2.2.1, fun c h => (each c h).2.2.2.1, fun c h => (each c h).2.2.2.2⟩
 
 /-- **The k recursors' cons keeps well-formedness** at `sumRulesR`: the
 rules are `sumRules`' per recursor, so `sumRules_mem` is the block's

@@ -2,7 +2,7 @@ module
 
 public import ConLeche.Model.Fold
 import ConLeche.Model.BasisCover
-import ConLeche.Model.Inductives.GenOpen
+import ConLeche.Model.Inductives.Install
 
 public section
 
@@ -11,7 +11,7 @@ public section
 
 `indTier` — **the one place the capstones take the inductive tier from**: `IndTier`
 (`Model/Fold.lean`) from the uniform block install (`blockInstall`,
-`Model/Inductives/BlockStep.lean`) and the coverage across the pinned blocks and the
+`Model/Inductives/Install.lean`) and the coverage across the pinned blocks and the
 quotient records (`basisCover`, `quotCover`, `Model/BasisCover.lean`).
 
 The pure checker's capstones (`no_proof_of_Empty_pure`, `no_proof_of_False_pure`) live here
@@ -28,7 +28,7 @@ variable {pins : List ConLeche.NatOpPinSet}
 
 /-- **The inductive tier's contract.** -/
 theorem indTier : IndTier V where
-  install := blockInstall genOpenS_of
+  install := blockInstall
   basis_cover m m' D hcov hq hok hrun _ _ hL hD := basisCover m m' D hcov hq hok hrun hL hD
   quot_cover m m' hcov hq _ _ hL := quotCover m m' hcov hq hL
 

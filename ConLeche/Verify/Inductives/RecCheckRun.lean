@@ -181,27 +181,4 @@ theorem targetK53_true {ops : CheckerOps CheckM} {env : Env} {p : BlockShape}
     · simp [pure, Except.pure] at h
   · simp [pure, Except.pure] at h
 
-/-! ## Telescope facts -/
-
-section RunFacts
-
-variable {fe : FEnv} {p : BlockShape} {nested : Bool}
-  {block : List ConstantInfo}
-  {formers : List ConstantVal} {memberCtors : List (List (ConstantVal × Nat))}
-  {out : List (ConstantVal × TargetMajor × List Expr)}
-
-/-- `instPisWith` is `instPisAt`'s residual. -/
-theorem instPisWith_eq_instPisAt :
-    ∀ (as : List Expr) (e : Expr), instPisWith as e = (Expr.instPisAt as e).map (·.2)
-  | [], e => by simp [instPisWith, Expr.instPisAt]
-  | a :: as, e => by
-    cases e with
-    | forallE dom body =>
-      simp only [instPisWith, Expr.instPisAt, Option.map_map]
-      rw [instPisWith_eq_instPisAt as]
-      cases Expr.instPisAt as (body.instantiate1 a) <;> rfl
-    | _ => simp [instPisWith, Expr.instPisAt]
-
-end RunFacts
-
 end ConLeche

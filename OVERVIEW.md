@@ -1225,9 +1225,9 @@ universe
 A recursor is interpreted using the least relation closed under its rules. The
 block's induction principle shows that this relation gives a unique value at
 each major premise
-([`GenFam.good_of` in `ConLeche/Model/Inductives/GenFam.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Inductives/GenFam.lean#L147-L180)).
+([`Algebra.Sound.functional`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Inductives/Recursor.lean#L88-L99) and [`Algebra.Sound.total`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Inductives/Recursor.lean#L101-L109)).
 The model construction for an installed block is proved by
-[`blockInstall` in `ConLeche/Model/Inductives/BlockStep.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Inductives/BlockStep.lean#L326-L334).
+[`blockInstall` in `ConLeche/Model/Inductives/Install.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Inductives/Install.lean#L17-L22).
 
 ## 6. The Nat operations
 

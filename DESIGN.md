@@ -129326,6 +129326,7 @@ pre-#671 contents (no `PUnit` type pin), the `pr-release-17118-bd0d5ed` pinner a
 `natop_punit_type` and `natopPUnitOldDecline` deleted.  Should `PUnit` ever become a `Type`, the
 #671 record says what breaks and how it was fixed.
 
+
 ## TASK #673 — a JSON export not in its format is a reject, exit 1 (2026-12-14, agent/673-malformed-reject, base master 310a937fd)
 
 **Ruling (maintainer, 2026-12-14).**  The JSON export stream has a precise specification (task #641:

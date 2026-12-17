@@ -18,8 +18,7 @@ that `f` maps — by its image, pre-order.  Everything it leaves is the
 input's structure, so every structural fact about the input and the
 images is a fact about the result: scoping (`WScoped.replaceApps`,
 `looseBVarsBounded_replaceApps`), leaves (`fvarLeaves_replaceApps`),
-closedness (`hasFvar_replaceApps`), and erasure (`replaceApps_erasedEq`:
-the hits read only free-variable indices and constant names and levels).
+closedness (`hasFvar_replaceApps`).
 -/
 
 namespace ConLeche.Expr
@@ -110,58 +109,6 @@ theorem fvarLeaves_replaceApps {f : Name → List Level → Option Expr} {b n : 
     intro l hl
     simp only [replaceApps, fvarLeaves, List.mem_append] at hl ⊢ <;> grind
 
-/-! ## Erasure -/
-
-theorem phApp?_erasedEq {b : Nat} :
-    ∀ (n : Nat) (e e' : Expr), ErasedEq e e' → e.phApp? b n = e'.phApp? b n
-  | 0, e, e', h => by
-    cases e <;> cases e' <;> simp only [ErasedEq] at h <;>
-      first | exact h.elim | (obtain ⟨rfl, rfl⟩ := h; rfl) | rfl | simp [phApp?]
-  | n + 1, e, e', h => by
-    cases e <;> cases e' <;> simp only [ErasedEq] at h <;> first | rfl | exact h.elim | skip
-    rename_i f a f' a'
-    obtain ⟨hf, ha⟩ := h
-    cases a <;> cases a' <;> simp only [ErasedEq] at ha <;> first | rfl | exact ha.elim | skip
-    subst ha
-    simp only [phApp?]
-    split
-    · exact phApp?_erasedEq n f f' hf
-    · rfl
-
-/-- **The replacement respects erasure**: its hits read only free-variable
-indices and constant names and levels, so erasure-equal inputs have
-erasure-equal results, at maps whose images are erasure-equal. -/
-theorem replaceApps_erasedEq {f f' : Name → List Level → Option Expr} {b n : Nat}
-    (hf : ∀ c us, Option.Rel ErasedEq (f c us) (f' c us)) :
-    ∀ (e e' : Expr), ErasedEq e e' → ErasedEq (e.replaceApps f b n) (e'.replaceApps f' b n) := by
-  have hhit : ∀ e e', ErasedEq e e' →
-      Option.Rel ErasedEq (e.appHole? f b n) (e'.appHole? f' b n) := by
-    intro e e' h
-    unfold appHole?
-    rw [phApp?_erasedEq n e e' h]
-    cases e'.phApp? b n with
-    | none => exact .none
-    | some p => exact hf p.1 p.2
-  have related {o o' : Option Expr} {x y : Expr} (h : Option.Rel ErasedEq o o')
-      (hxy : ErasedEq x y) : ErasedEq (o.getD x) (o'.getD y) := by
-    cases h with
-    | none => exact hxy
-    | some h => exact h
-  intro e e' he
-  induction e generalizing e' with
-  | const c us =>
-    cases e' <;> simp only [ErasedEq] at he
-    have ⟨hc, hu⟩ := he
-    subst hc hu
-    exact related (hhit _ _ (ErasedEq.rfl _)) (ErasedEq.rfl _)
-  | app a x iha ihx =>
-    cases e' <;> simp only [ErasedEq] at he
-    rename_i a' x'
-    exact related (hhit (.app a x) (.app a' x') he)
-      (show ErasedEq (.app _ _) (.app _ _) from ⟨iha _ he.1, ihx _ he.2⟩)
-  | _ =>
-    cases e' <;> simp only [ErasedEq] at he <;> simp only [replaceApps, ErasedEq] <;> grind
-
 /-! ## Spines -/
 
 /-- A placeholder spine has exactly its placeholders as arguments. -/
@@ -222,88 +169,6 @@ theorem replaceApps_mkAppN_hit {f : Name → List Level → Option Expr} {b n : 
           simp [getAppArgs] at this
           omega
       rw [hnone]
-
-/-- The placeholder spine test is blind to instantiating a bound variable
-by a free one that is no placeholder. -/
-theorem phApp?_instantiate1_fvar {b N : Nat} {i : Nat} {ty : Expr} (hi : ¬ (b ≤ i ∧ i < b + N)) :
-    ∀ (n : Nat), n ≤ N → ∀ (e : Expr) (k : Nat),
-      (e.instantiate1 (.fvar i ty) k).phApp? b n = e.phApp? b n
-  | 0, _, e, k => by
-    cases e with
-    | bvar j =>
-      simp only [instantiate1]
-      split
-      · simp [phApp?]
-      · split <;> simp [phApp?]
-    | _ => simp [instantiate1, phApp?]
-  | n + 1, hn, e, k => by
-    cases e with
-    | app f x =>
-      cases x with
-      | fvar j t =>
-        simp only [instantiate1, phApp?]
-        split
-        · exact phApp?_instantiate1_fvar hi n (by omega) f k
-        · rfl
-      | bvar j =>
-        simp only [instantiate1]
-        split
-        · simp only [phApp?]
-          rw [ite_eq_right (by omega)]
-        · split <;> simp [phApp?]
-      | _ => simp [instantiate1, phApp?]
-    | bvar j =>
-      simp only [instantiate1]
-      split
-      · simp [phApp?]
-      · split <;> simp [phApp?]
-    | _ => simp [instantiate1, phApp?]
-
-/-- **The replacement commutes with opening a binder at a free variable
-that is no placeholder**, when the images are closed under binders. -/
-theorem replaceApps_instantiate1_fvar {f : Name → List Level → Option Expr} {b n : Nat}
-    (hf : ∀ c us h, f c us = some h → h.looseBVarsBounded 0 = true) {i : Nat} {ty : Expr}
-    (hi : ¬ (b ≤ i ∧ i < b + n)) :
-    ∀ (e : Expr) (k : Nat), (e.instantiate1 (.fvar i ty) k).replaceApps f b n
-      = (e.replaceApps f b n).instantiate1 (.fvar i ty) k := by
-  have hhit : ∀ (e : Expr) (k : Nat), (e.instantiate1 (.fvar i ty) k).appHole? f b n
-      = e.appHole? f b n := fun e k => by
-    unfold appHole?; rw [phApp?_instantiate1_fvar hi n (Nat.le_refl _)]
-  have himg : ∀ (e h : Expr) (k : Nat), e.appHole? f b n = some h →
-      h.instantiate1 (.fvar i ty) k = h := fun e h k hh => by
-    obtain ⟨c, us, hc⟩ := appHole?_some hh
-    exact instantiate1_eq_self (looseBVarsBounded_mono (Nat.zero_le _) (hf _ _ _ hc))
-  intro e
-  induction e with
-  | bvar j =>
-    intro k
-    by_cases hjk : j = k
-    · subst hjk; simp [instantiate1, replaceApps]
-    · simp only [instantiate1, hjk, ite_false, replaceApps]
-      split <;> simp [replaceApps, *]
-  | fvar j t _ => intro k; rfl
-  | sort u => intro k; rfl
-  | lit l => intro k; rfl
-  | const c us =>
-    intro k
-    rw [show (Expr.const c us).instantiate1 (.fvar i ty) k = .const c us from rfl, replaceApps_const]
-    split
-    · rename_i h hh; exact (himg _ _ k hh).symm
-    · rfl
-  | app a x iha ihx =>
-    intro k
-    rw [show (Expr.app a x).instantiate1 (.fvar i ty) k
-      = .app (a.instantiate1 (.fvar i ty) k) (x.instantiate1 (.fvar i ty) k) from rfl,
-      replaceApps_app, replaceApps_app, show Expr.app (a.instantiate1 (.fvar i ty) k)
-        (x.instantiate1 (.fvar i ty) k) = (Expr.app a x).instantiate1 (.fvar i ty) k from rfl,
-      hhit]
-    split
-    · rename_i h hh; exact (himg _ _ k hh).symm
-    · simp only [instantiate1, iha, ihx]
-  | lam t body iht ihb => intro k; simp only [instantiate1, replaceApps, iht, ihb]
-  | forallE t body iht ihb => intro k; simp only [instantiate1, replaceApps, iht, ihb]
-  | letE t v body iht ihv ihb => intro k; simp only [instantiate1, replaceApps, iht, ihv, ihb]
-  | proj s j x ih => intro k; simp only [instantiate1, replaceApps, ih]
 
 /-! ## Leaves and scoping -/
 

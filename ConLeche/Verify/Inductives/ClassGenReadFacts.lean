@@ -11,23 +11,12 @@ public section
 # The generated recursor type's syntax facts (model-free)
 
 The model-free half of `Model/Inductives/ClassGenRead.lean` (whose reading half went with the
-`Term` semantics, task NOTERM): erasure-equal spines, a closed telescope's sort ending, the
-motive slots' count, a motive type's sort ending, a spine's head leaves, `fvIdx`.
+`Term` semantics, task NOTERM): a closed telescope's sort ending, the motive slots' count,
+a motive type's sort ending, a spine's head leaves, `fvIdx`.
 -/
 
 namespace ConLeche
 open ConLeche.Verify
-
-
-/-- An expression erasure-equal to an application spine is one. -/
-theorem erasedEq_mkAppN_inv :
-    ∀ (as : List Expr) {e f : Expr}, Expr.ErasedEq e (Expr.mkAppN f as) →
-      ∃ f' as', e = Expr.mkAppN f' as' ∧ Expr.ErasedEq f' f ∧ as'.length = as.length
-  | [], e, f, he => ⟨e, [], rfl, he, rfl⟩
-  | a :: as, e, f, he => by
-    obtain ⟨g, as', rfl, hg, hl⟩ := erasedEq_mkAppN_inv as (f := .app f a) he
-    match g, hg with
-    | .app f' a', hg => exact ⟨f', a' :: as', rfl, hg.1, by simp [hl]⟩
 
 theorem EndsInSort.closeTelescope {u : Level} {m : Nat} {B : Expr} (hB : EndsInSort m u B) :
     ∀ (nds : List Expr) (i : Nat),

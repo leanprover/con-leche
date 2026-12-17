@@ -362,49 +362,4 @@ theorem ruleAgree_inv {rec ctor : Name} {lps : List Name} {s g : Expr}
   · simp [h1, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
 
 end Inv
-/-! ## The stream's recursors against the generated ones, entry by entry -/
-
-/-- One installed rule: at a constructor of the major, with a
-right-hand side (`generatedRules`, rule by rule). -/
-@[expose] def tgtRuleAt (M : TargetMajor) (rP : Nat)
-    (c : ConstantVal × Nat) (rhs : Expr) : RecRule :=
-  match M.member with
-  | none =>
-    { ctor := c.1.name, nfields := c.2, fire := auxRuleFire M rP, rhs := rhs }
-  | some _ =>
-    { ctor := c.1.name, nfields := c.2, fire := .plain, rhs := rhs }
-
-theorem sumRules_eq_map :
-    ∀ (cs : List (ConstantVal × Nat)) (rhss : List Expr),
-      sumRules cs rhss = (cs.zip rhss).map (fun p => { ctor := p.1.1.name, nfields := p.1.2, fire := .plain, rhs := p.2 })
-  | [], _ => by simp [sumRules]
-  | _ :: _, [] => by simp [sumRules]
-  | c :: cs, r :: rs => by
-    simp only [sumRules, List.zip_cons_cons, List.map_cons]
-    rw [sumRules_eq_map cs rs]
-
-theorem generatedRules_eq_map (rP : Nat)
-    (M : TargetMajor) (rhss : List Expr) :
-    generatedRules rP M rhss = (M.ctors.zip rhss).map (fun p => tgtRuleAt M rP p.1 p.2) := by
-  unfold generatedRules tgtRuleAt
-  rw [sumRules_eq_map]
-  cases M.member <;> simp [List.map_map, Function.comp_def]
-
-/-- A rule of the stream's recursor is the generated rule at its
-position with the stored right-hand side. -/
-theorem streamRule_corr {rP : Nat}
-    {M : TargetMajor} {rhssS rhssG : List Expr} (hlen : rhssS.length = rhssG.length) {r : RecRule}
-    (hr : r ∈ generatedRules rP M rhssS) :
-    ∃ (i : Nat) (rG : RecRule), rG ∈ generatedRules rP M rhssG ∧ rhssS[i]? = some r.rhs ∧
-      rhssG[i]? = some rG.rhs ∧ r = { rG with rhs := r.rhs } := by
-  rw [generatedRules_eq_map] at hr ⊢
-  obtain ⟨⟨c, e⟩, hp, rfl⟩ := List.mem_map.mp hr
-  obtain ⟨i, hi⟩ := List.getElem?_of_mem hp
-  obtain ⟨hc, he⟩ := List.getElem?_zip_eq_some.mp hi
-  have hil : i < rhssG.length := by
-    have := (List.getElem?_eq_some_iff.mp he).1; omega
-  refine ⟨i, tgtRuleAt M rP c rhssG[i], List.mem_map.mpr ⟨(c, rhssG[i]),
-    List.mem_of_getElem? (List.getElem?_zip_eq_some.mpr ⟨hc, List.getElem?_eq_getElem hil⟩), rfl⟩,
-    ?_, ?_, ?_⟩ <;> unfold tgtRuleAt <;> cases M.member <;> simp [he, List.getElem?_eq_getElem hil] <;> rfl
-
 end ConLeche

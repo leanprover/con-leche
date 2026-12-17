@@ -38,98 +38,18 @@ private theorem ok_inj {α : Type} {a b : α} (h₁ : (Except.ok a : CheckM α) 
 theorem posD_fun : ∀ {j : PosJ} {ts : List PosTree}, PosD ops env ctx j ts → PosJ.Fun ops env ctx j := by
   intro j ts h
   induction h with
-  | @const prog dep kb e w hw hocc =>
+  | pi hw hocc ha hb ih =>
     intro k' nf' ts' h'
     cases h' with
-    | const hw' _ =>
-      rw [hw] at hw'; cases ok_inj hw'; exact ⟨rfl, rfl⟩
-    | pi hw' hocc' =>
-      rw [hw] at hw'; cases ok_inj hw'; rw [hocc] at hocc'; exact nomatch hocc'
-    | hole hw' hocc' =>
-      rw [hw] at hw'; cases ok_inj hw'; rw [hocc] at hocc'; exact nomatch hocc'
-    | frameHole hw' hocc' =>
-      rw [hw] at hw'; cases ok_inj hw'; rw [hocc] at hocc'; exact nomatch hocc'
-    | contNew hw' hocc' =>
-      rw [hw] at hw'; cases ok_inj hw'; rw [hocc] at hocc'; exact nomatch hocc'
-    | contHit hw' hocc' =>
-      rw [hw] at hw'; cases ok_inj hw'; rw [hocc] at hocc'; exact nomatch hocc'
-  | @pi prog dep kb e a b k nb ts hw hocc ha hb ih =>
-    intro k' nf' ts' h'
-    cases h' with
-    | const hw' hocc' =>
-      rw [hw] at hw'; cases ok_inj hw'; rw [hocc] at hocc'; exact nomatch hocc'
     | pi hw' _ _ hb' =>
-      rw [hw] at hw'; cases ok_inj hw'
+      rw [hw] at hw'
+      cases ok_inj hw'
       obtain ⟨rfl, rfl⟩ := ih _ _ _ hb'
       exact ⟨rfl, rfl⟩
-    | hole hw' _ hfn =>
-      rw [hw] at hw'; cases ok_inj hw'; simp [Expr.getAppFn] at hfn
-    | frameHole hw' _ hfn =>
-      rw [hw] at hw'; cases ok_inj hw'; simp [Expr.getAppFn] at hfn
-    | contNew hw' _ hfn =>
-      rw [hw] at hw'; cases ok_inj hw'; simp [Expr.getAppFn] at hfn
-    | contHit hw' _ hfn =>
-      rw [hw] at hw'; cases ok_inj hw'; simp [Expr.getAppFn] at hfn
-  | @hole prog dep kb e w i ty hw hocc hfn hlo hhi =>
+    | _ => grind only [Expr.getAppFn]
+  | const | hole | frameHole | contNew | contHit =>
     intro k' nf' ts' h'
-    cases h' with
-    | const hw' hocc' =>
-      rw [hw] at hw'; cases ok_inj hw'; rw [hocc] at hocc'; exact nomatch hocc'
-    | pi hw' =>
-      rw [hw] at hw'; cases ok_inj hw'; simp [Expr.getAppFn] at hfn
-    | hole hw' _ hfn' =>
-      rw [hw] at hw'; cases ok_inj hw'; rw [hfn] at hfn'; cases hfn'; exact ⟨rfl, rfl⟩
-    | frameHole hw' _ hfn' hlo' =>
-      rw [hw] at hw'; cases ok_inj hw'; rw [hfn] at hfn'; cases hfn'; omega
-    | contNew hw' _ hfn' =>
-      rw [hw] at hw'; cases ok_inj hw'; rw [hfn] at hfn'; exact nomatch hfn'
-    | contHit hw' _ hfn' =>
-      rw [hw] at hw'; cases ok_inj hw'; rw [hfn] at hfn'; exact nomatch hfn'
-  | @frameHole prog dep kb e w i ty h hw hocc hfn hlo hhi =>
-    intro k' nf' ts' h'
-    cases h' with
-    | const hw' hocc' =>
-      rw [hw] at hw'; cases ok_inj hw'; rw [hocc] at hocc'; exact nomatch hocc'
-    | pi hw' =>
-      rw [hw] at hw'; cases ok_inj hw'; simp [Expr.getAppFn] at hfn
-    | hole hw' _ hfn' _ hhi' =>
-      rw [hw] at hw'; cases ok_inj hw'; rw [hfn] at hfn'; cases hfn'; omega
-    | frameHole hw' =>
-      rw [hw] at hw'; cases ok_inj hw'; exact ⟨rfl, rfl⟩
-    | contNew hw' _ hfn' =>
-      rw [hw] at hw'; cases ok_inj hw'; rw [hfn] at hfn'; exact nomatch hfn'
-    | contHit hw' _ hfn' =>
-      rw [hw] at hw'; cases ok_inj hw'; rw [hfn] at hfn'; exact nomatch hfn'
-  | @contNew prog dep kb e w n us L nPc nI cty grp ts hw hocc hfn =>
-    intro k' nf' ts' h'
-    cases h' with
-    | const hw' hocc' =>
-      rw [hw] at hw'; cases ok_inj hw'; rw [hocc] at hocc'; exact nomatch hocc'
-    | pi hw' =>
-      rw [hw] at hw'; cases ok_inj hw'; simp [Expr.getAppFn] at hfn
-    | hole hw' _ hfn' =>
-      rw [hw] at hw'; cases ok_inj hw'; rw [hfn] at hfn'; exact nomatch hfn'
-    | frameHole hw' _ hfn' =>
-      rw [hw] at hw'; cases ok_inj hw'; rw [hfn] at hfn'; exact nomatch hfn'
-    | contNew hw' =>
-      rw [hw] at hw'; cases ok_inj hw'; exact ⟨rfl, rfl⟩
-    | contHit hw' =>
-      rw [hw] at hw'; cases ok_inj hw'; exact ⟨rfl, rfl⟩
-  | @contHit prog dep kb e w n us L nPc nI cty grp ts hw hocc hfn =>
-    intro k' nf' ts' h'
-    cases h' with
-    | const hw' hocc' =>
-      rw [hw] at hw'; cases ok_inj hw'; rw [hocc] at hocc'; exact nomatch hocc'
-    | pi hw' =>
-      rw [hw] at hw'; cases ok_inj hw'; simp [Expr.getAppFn] at hfn
-    | hole hw' _ hfn' =>
-      rw [hw] at hw'; cases ok_inj hw'; rw [hfn] at hfn'; exact nomatch hfn'
-    | frameHole hw' _ hfn' =>
-      rw [hw] at hw'; cases ok_inj hw'; rw [hfn] at hfn'; exact nomatch hfn'
-    | contNew hw' =>
-      rw [hw] at hw'; cases ok_inj hw'; exact ⟨rfl, rfl⟩
-    | contHit hw' =>
-      rw [hw] at hw'; cases ok_inj hw'; exact ⟨rfl, rfl⟩
+    cases h' <;> grind only [Expr.getAppFn]
   | frame => trivial
   | ctorsNil => trivial
   | ctorsCons => trivial
@@ -144,7 +64,6 @@ theorem posD_fun : ∀ {j : PosJ} {ts : List PosTree}, PosD ops env ctx j ts →
       obtain ⟨rfl, rfl⟩ := iha _ _ _ ha'
       obtain ⟨rfl, rfl, rfl⟩ := ihb _ _ _ _ hb'
       exact ⟨rfl, rfl, rfl⟩
-  | seed => trivial
 
 /-- **A telescope's outputs are its inputs'**: two derivations of one
 telescope agree on its kinds, normal forms and result. -/
@@ -224,20 +143,6 @@ theorem TreeRec.node {tbl : List NestCtorNf} {occ anc : List NestHole} {key : Ne
   rcases PosTree.mem_nodes.mp ht with rfl | ht
   · exact hf
   · exact h t ht
-
-/-- A recorded frame's derived constructor telescope has its entry. -/
-theorem FrameRec.entry {tbl : List NestCtorNf} {prog : List NestHole} {us : List Level}
-    {ds : List Expr} {grp : List (Name × Expr)} (h : FrameRec ops env ctx tbl prog us ds grp)
-    {ctors : List (ConstantVal × Nat)} (hc : groupCtors ctx ds.length (grp.map (·.1)) = some ctors)
-    {x : ConstantVal × Nat} (hx : x ∈ ctors) {crest : Expr} {ks : List NestFieldKind}
-    {nds : List Expr} {cur : Expr} {ts' : List PosTree}
-    (hcr : nestCrest (grp.map (·.1)) us ds (grpHoles (ctx.hiAt prog.length) grp)
-      (x.1.type.instantiateLevelParams x.1.levelParams us) = some crest)
-    (hd : PosD ops env ctx (.tele ((grpNews us ds (ctx.hiAt prog.length) grp).reverse ++ prog)
-      (ctx.hiAt prog.length + grp.length) x.2 0 crest ks nds cur) ts') :
-    nestCtorNf ctx ((grpNews us ds (ctx.hiAt prog.length) grp).reverse ++ prog)
-      (ctx.hiAt prog.length + grp.length) us ds x.1 nds cur ∈ tbl :=
-  h ctors hc x hx crest ks nds cur ts' hcr hd
 
 /-- **A cached instantiation, derived and recorded**: its frame, at the
 EMPTY frame stack, with the key's container in the frame's group, and

@@ -39,47 +39,37 @@ theorem nestCtors_typed {ops : CheckerOps CheckM} {env : Env} {ctx : NestCtx}
         ∃ crest ty u, nestCrest names us ds holes
             (ctor.1.type.instantiateLevelParams ctor.1.levelParams us) = some crest ∧
           ops.inferType env hi crest = .ok ty ∧ ops.ensureSort env hi ty = .ok u
-  | [], st, os, st', h => by
-    simp only [nestCtors, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, -⟩ := h
-    exact ⟨rfl, fun _ _ hj => by simp at hj⟩
-  | (cv, nF) :: cs, st, os, st', h => by
-    simp only [nestCtors, bind, Except.bind] at h
-    have hnd : Name.nodup cv.levelParams = true := by
-      rcases hb : Name.nodup cv.levelParams
-      · simp [hb, throw, throwThe, MonadExceptOf.throw] at h
-      · rfl
-    rw [ite_eq_left hnd] at h
-    split at h
-    · simp at h
-    rename_i crest hcrest
-    split at h
-    · simp at h
-    rename_i ty hty
-    split at h
-    · simp at h
-    rename_i u hsort
-    split at h
-    · simp at h
-    split at h
-    · simp [throw, throwThe, MonadExceptOf.throw] at h
-    split at h
-    · split at h
-      · simp at h
-      rename_i r hr
-      simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, -⟩ := h
-      obtain ⟨hl, hall⟩ := nestCtors_typed hr
-      refine ⟨by simp [hl], fun j ctor hj => ?_⟩
+:=
+  fun {cs st os st'} h => by
+    induction cs generalizing st os st' with
+    | nil =>
+      have ⟨e, _⟩ := Prod.mk.inj (Except.ok.inj h)
+      subst os
+      exact ⟨rfl, fun _ _ hj => nomatch hj⟩
+    | cons cvn cs ih =>
+      have ⟨cv, nF⟩ := cvn
+      unfold nestCtors at h
+      dsimp only at h
+      split at h
+      case isFalse => simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+      have ⟨crest, hc, h⟩ := exceptBind_ok h
+      have ⟨ty, ht, h⟩ := exceptBind_ok h
+      have ⟨u, hu, h⟩ := exceptBind_ok h
+      have ⟨⟨ks, nds, cur, state⟩, _, h⟩ := exceptBind_ok h
+      dsimp only at h
+      split at h
+      · exact nomatch h
+      split at h
+      case isFalse => simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+      have ⟨⟨rest, state'⟩, hr, h⟩ := exceptBind_ok h
+      obtain ⟨rfl, _⟩ := Prod.mk.inj (Except.ok.inj h)
+      have ⟨len, all⟩ := ih hr
+      refine ⟨congrArg Nat.succ len, fun j ctor hj => ?_⟩
       cases j with
       | zero =>
-        simp only [List.getElem?_cons_zero, Option.some.injEq] at hj
-        subst hj
-        exact ⟨crest, ty, u, unwrapOr_ok hcrest, hty, hsort⟩
-      | succ j =>
-        simp only [List.getElem?_cons_succ] at hj
-        exact hall j ctor hj
-    · simp [throw, throwThe, MonadExceptOf.throw] at h
+        obtain rfl := Option.some.inj hj
+        exact ⟨crest, ty, u, unwrapOr_ok hc, ht, hu⟩
+      | succ j => exact all j ctor hj
 
 /-- **The root frame, run**: every member's constructors through the one
 constructor loop at the root key, the state threaded; its output per
@@ -93,33 +83,24 @@ theorem nestRoot_inv {ops : CheckerOps CheckM} {env : Env} {ctx : NestCtx} {hole
         nestCtors ctx ops env (fun crest => nestPos ops env ctx (whnfWalkFuel crest)) []
           (ctx.hiAt 0) (ctx.lps.map .param) ctx.params ctx.names holes cs st₀
           = .ok (os, st₁) ∧ outs[c]? = some os
-  | [], _, _, _, h => by
-    simp only [nestRoot, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, -⟩ := h
-    exact ⟨rfl, fun _ _ hc => by simp at hc⟩
-  | cs₀ :: css, st, outs, st', h => by
-    simp only [nestRoot, bind, Except.bind] at h
-    split at h
-    · simp at h
-    rename_i r₁ hr₁
-    obtain ⟨o, st₁⟩ := r₁
-    simp only at h
-    split at h
-    · simp at h
-    rename_i r₂ hr₂
-    obtain ⟨os₂, st₂⟩ := r₂
-    simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, -⟩ := h
-    obtain ⟨hl, hall⟩ := nestRoot_inv hr₂
-    refine ⟨by simp [hl], fun c cs hc => ?_⟩
+:= fun {css st outs st'} h => by
+  induction css generalizing st outs st' with
+  | nil =>
+    have ⟨e, _⟩ := Prod.mk.inj (Except.ok.inj h)
+    subst outs
+    exact ⟨rfl, fun _ _ hc => nomatch hc⟩
+  | cons cs₀ css ih =>
+    unfold nestRoot at h
+    have ⟨⟨o, st₁⟩, head, h⟩ := exceptBind_ok h
+    have ⟨⟨rest, st₂⟩, tail, h⟩ := exceptBind_ok h
+    obtain ⟨rfl, _⟩ := Prod.mk.inj (Except.ok.inj h)
+    have ⟨len, all⟩ := ih tail
+    refine ⟨congrArg Nat.succ len, fun c cs hc => ?_⟩
     cases c with
     | zero =>
-      simp only [List.getElem?_cons_zero, Option.some.injEq] at hc
-      subst hc
-      exact ⟨st, o, st₁, hr₁, rfl⟩
-    | succ c =>
-      simp only [List.getElem?_cons_succ] at hc ⊢
-      exact hall c cs hc
+      obtain rfl := Option.some.inj hc
+      exact ⟨st, o, st₁, head, rfl⟩
+    | succ c => exact all c cs hc
 
 /-- **The fields' universes at the holes at one member**, inverted. -/
 theorem checkAbsCtorSorts_inv {ops : CheckerOps CheckM} {env : Env} {ctx : NestCtx} :
@@ -131,50 +112,62 @@ theorem checkAbsCtorSorts_inv {ops : CheckerOps CheckM} {env : Env} {ctx : NestC
         ∃ xq, openPisAtFvars ctor.2 o.2 (ctx.hiAt 0) = some xq ∧
           checkStructFieldSortsI ops env (Level.isEquiv ctx.sort .zero) false
             ctx.sort (ctx.hiAt 0) xq.1 [] ctor.2 = .ok ()
-  | [], _, _, j, ctor, _, hj, _ => by simp at hj
-  | _ :: _, [], _, j, ctor, _, _, ho => by simp at ho
-  | c :: cs, o :: os, h, j, ctor, o', hj, ho => by
-    simp only [checkAbsCtorSorts, bind, Except.bind] at h
-    by_cases hlp' : o.2.allLevelParamsDefined ctx.lps = true
-    case neg =>
-      simp [hlp', throw, throwThe, MonadExceptOf.throw] at h
-    simp only [hlp', ↓reduceIte] at h
-    split at h
-    · simp at h
-    rename_i xq hxq
-    split at h
-    · simp at h
-    rename_i u hsorts
-    cases u
-    cases j with
-    | zero =>
-      simp only [List.getElem?_cons_zero, Option.some.injEq] at hj ho
-      subst hj ho
-      exact ⟨hlp', xq, unwrapOr_ok hxq, hsorts⟩
-    | succ j =>
-      simp only [List.getElem?_cons_succ] at hj ho
-      exact checkAbsCtorSorts_inv h j ctor o' hj ho
+:= fun {cs os} h j ctor o hj ho => by
+  induction j generalizing cs os with
+  | zero =>
+    cases cs with
+    | nil => exact nomatch hj
+    | cons c cs =>
+      cases os with
+      | nil => exact nomatch ho
+      | cons v vs =>
+        obtain rfl := Option.some.inj hj
+        obtain rfl := Option.some.inj ho
+        unfold checkAbsCtorSorts at h
+        dsimp only at h
+        split at h
+        case isFalse => simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+        rename_i good
+        have ⟨xq, hxq, h⟩ := exceptBind_ok h
+        have ⟨u, sorts, _⟩ := exceptBind_ok h
+        cases u
+        exact ⟨by simpa using good, xq, unwrapOr_ok hxq, sorts⟩
+  | succ j ih =>
+    cases cs with
+    | nil => exact nomatch hj
+    | cons c cs =>
+      cases os with
+      | nil => exact nomatch ho
+      | cons v vs =>
+        unfold checkAbsCtorSorts at h
+        dsimp only at h
+        split at h
+        case isFalse => simp [throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
+        have ⟨_, _, h⟩ := exceptBind_ok h
+        have ⟨_, _, h⟩ := exceptBind_ok h
+        exact ih h hj ho
 
 theorem checkAbsCtorSortsAll_inv {ops : CheckerOps CheckM} {env : Env} {ctx : NestCtx} :
     ∀ {css : List (List (ConstantVal × Nat))} {oss : List (List (List NestFieldKind × Expr))},
       checkAbsCtorSortsAll ops env ctx css oss = .ok () →
       ∀ (c : Nat) (cs : List (ConstantVal × Nat)) (os : List (List NestFieldKind × Expr)),
         css[c]? = some cs → oss[c]? = some os → checkAbsCtorSorts ops env ctx cs os = .ok ()
-  | [], _, _, c, cs, _, hc, _ => by simp at hc
-  | _ :: _, [], _, c, cs, _, _, ho => by simp at ho
-  | cs₀ :: css, os₀ :: oss, h, c, cs, os, hc, ho => by
-    simp only [checkAbsCtorSortsAll, bind, Except.bind] at h
-    split at h
-    · simp at h
-    rename_i u hu
-    cases c with
-    | zero =>
-      simp only [List.getElem?_cons_zero, Option.some.injEq] at hc ho
-      subst hc ho
-      exact hu
-    | succ c =>
-      simp only [List.getElem?_cons_succ] at hc ho
-      exact checkAbsCtorSortsAll_inv h c cs os hc ho
+:= fun {css oss} h c cs os hc ho => by
+  induction css generalizing oss c with
+  | nil => cases c <;> exact nomatch hc
+  | cons cs₀ css ih =>
+    cases oss with
+    | nil => cases c <;> exact nomatch ho
+    | cons os₀ oss =>
+      unfold checkAbsCtorSortsAll at h
+      have ⟨u, head, tail⟩ := exceptBind_ok h
+      cases u
+      cases c with
+      | zero =>
+        obtain rfl := Option.some.inj hc
+        obtain rfl := Option.some.inj ho
+        exact head
+      | succ c => exact ih tail _ hc ho
 
 /-- **The walk's context, inverted** (`blockNestCtx`): the first
 former's parameter telescope opened at the canonical variables, the
@@ -186,19 +179,12 @@ theorem blockNestCtx_inv {p : BlockShape}
     ∃ cvTa0 fvsP rest, p.formers.head? = some cvTa0 ∧
       openPisAtFvars p.nP cvTa0.type 0 = some (fvsP, rest) ∧
       ctx = p.nestCtx fvsP find? ∧ nestHoles ctx = some holes := by
-  simp only [blockNestCtx, bind, Except.bind] at h
-  split at h
-  · simp at h
-  rename_i cvTa0 hcv
-  split at h
-  · simp at h
-  rename_i pq hpq
-  split at h
-  · simp at h
-  rename_i holes' hholes
-  simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
-  obtain ⟨rfl, rfl⟩ := h
-  exact ⟨cvTa0, pq.1, pq.2, unwrapOr_ok hcv, unwrapOr_ok hpq, rfl, unwrapOr_ok hholes⟩
+  unfold blockNestCtx at h
+  have ⟨cv, hc, h⟩ := exceptBind_ok h
+  have ⟨⟨fvs, rest⟩, hp, h⟩ := exceptBind_ok h
+  have ⟨hs, hh, h⟩ := exceptBind_ok h
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj h)
+  exact ⟨cv, fvs, rest, unwrapOr_ok hc, unwrapOr_ok hp, rfl, unwrapOr_ok hh⟩
 
 /-- **What an accepting positivity stage establishes**: its outputs' field kinds and normal forms, its
 final state. -/
@@ -224,29 +210,17 @@ theorem checkBlockPositivity_inv {ops : CheckerOps CheckM} {env₁ : Env}
       checkAbsCtorSortsAll ops env₁ (p.nestCtx fvsP find?) p.memberCtors outs = .ok () ∧
       kinds = outs.map (·.map (·.1)) ∧ nfs = outs.map (·.map (·.2)) := by
   obtain ⟨outs₀, h, rfl, rfl⟩ := h
-  simp only [checkBlockPositivity, bind, Except.bind] at h
-  split at h
-  · simp at h
-  rename_i r₀ hr₀
-  obtain ⟨ctx, holes⟩ := r₀
-  obtain ⟨cvTa0, fvsP, rest, hcv', hpq', rfl, hh⟩ := blockNestCtx_inv hr₀
-  simp only at h
-  split at h
-  · simp at h
-  rename_i u hL
+  unfold checkBlockPositivity at h
+  have ⟨⟨ctx, holes⟩, hc, h⟩ := exceptBind_ok h
+  have ⟨cv, fvs, rest, hv, hp, eq, hh⟩ := blockNestCtx_inv hc
+  subst ctx
+  have ⟨u, hu, h⟩ := exceptBind_ok h
+  have ⟨⟨outs, st⟩, hr, h⟩ := exceptBind_ok h
+  have ⟨v, ha, h⟩ := exceptBind_ok h
   cases u
-  split at h
-  · simp at h
-  rename_i r hr
-  obtain ⟨outs, st⟩ := r
-  simp only at h
-  split at h
-  · simp at h
-  rename_i u hA
-  cases u
-  simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
-  obtain ⟨rfl, rfl⟩ := h
-  exact ⟨cvTa0, fvsP, rest, holes, outs, hcv', hpq', hh, hL, hr, hA, rfl, rfl⟩
+  cases v
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj h)
+  exact ⟨cv, fvs, rest, holes, outs, hv, hp, hh, hu, hr, ha, rfl, rfl⟩
 
 /-- The root's instantiation at a constructor of the block's own levels
 reads its declared type. -/

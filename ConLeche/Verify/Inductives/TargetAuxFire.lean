@@ -425,7 +425,7 @@ theorem GenRecRun.nestedRead {fe₁ : FEnv} {env₁ : Env} {env : Env} {p : Bloc
     obtain ⟨-, -, -, hl, -⟩ := Verify.openPisAtFvars_stripPis _ hop
     exact hl
   · intro M hM hmM
-    obtain ⟨hlen, hall⟩ := R.majors
+    have ⟨hlen, hall⟩ := classMajors_run R.hMs₀
     obtain ⟨i, hi⟩ := List.getElem?_of_mem hM
     have hik : i < R.keys.length := by
       have := (List.getElem?_eq_some_iff.mp hi).1; omega

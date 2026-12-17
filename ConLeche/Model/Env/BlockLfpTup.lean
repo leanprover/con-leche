@@ -67,13 +67,6 @@ theorem holes_mem (hkN : D.k ≤ D.N) {ψ : Name → Nat} {ps : List V} {X : Nat
     ∀ m, m < D.k → (D.holes ψ ps X).getD m empty ∈ˢ D.holeTy ψ ps m := fun m hm => by
   rw [holes_getD hm]; exact holeVal_mem hkN hX hm
 
-/-- The holes depend on the tuple only through its member components. -/
-theorem holes_congr {ψ : Name → Nat} {ps : List V} {X Y : Nat → V}
-    (h : ∀ m, m < D.k → X m = Y m) : D.holes ψ ps X = D.holes ψ ps Y := by
-  unfold holes holeVal
-  refine List.map_congr_left fun m hm => ?_
-  rw [h m (List.mem_range.mp hm)]
-
 end LfpDatum
 
 end ConLeche.Model

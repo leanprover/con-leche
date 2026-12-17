@@ -770,13 +770,6 @@ FALLBACK = {
      'ConLeche.Model.Inductives.BlockRuleRun'),
     ('ConLeche.Model.Inductives.BlockDeclRun',
      'ConLeche.Model.Inductives.BlockRecTyShapeRun'),
-    # task #315 (lane ETA1), task #515 round 3: `BlockConsFind.lean`'s
-    # re-export is named by its PUBLIC statements (`BlockShape`,
-    # `consBlockInds`, `consSumCtors`, …), yet the model reports it
-    # demotable.  MEASURED: demoting it fails with `Unknown identifier
-    # Name` (`:33`).
-    ('ConLeche.Semantics.Inductives.BlockConsFind',
-     'ConLeche.Kernel.Inductives.BlockInstall'),
     # task #315 (lane RM52, the level-parameter kit): `BlockRuleParams.lean`
     # re-exports `Model/Inductives/BlockRuleRun.lean` because its `variable`
     # binder gets `[SetTheory V]` through that line and its public statements

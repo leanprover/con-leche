@@ -1,132 +1,283 @@
 module
 
-public import ConLeche.Model.Inductives.ClassCalls
-public import ConLeche.Verify.Inductives.GenWalkSyn
-import ConLeche.Model.Inductives.NestPosOut
-import ConLeche.Model.Inductives.GenOutFit1
-import ConLeche.Verify.Inductives.GenK53Rename
-import ConLeche.Verify.InferLemmas
-import ConLeche.Verify.IndFrame
+public import ConLeche.Model.Inductives.RuleBeta
+public import ConLeche.Model.Inductives.ClassModel
+import ConLeche.Model.Env.BlockLfpTup
+import ConLeche.SetModel.IdxTuple
+import ConLeche.Verify.Subst
+import ConLeche.Semantics.EvalGen
 
-public section
+@[expose] public section
 
-namespace ConLeche.Model.ClassCalls
-open ConLeche (Name Level Expr openPisAtFvars closeTelescope ErasedEqs)
-open ConLeche.SetTheory SetTheory
+namespace ConLeche.Model.IndSig
+open Sem SetModel SetTheory Tower
 
 universe w
 
-variable {V : Type w} {J : ClassCalls V} {c b d n : Nat} {W nd : Expr} {s : Nat → Expr}
+section
 
-structure RecursiveField (J : ClassCalls V) (c b d n : Nat) (s : Nat → Expr) (nd W : Expr) : Prop where
-  arity : (J.major c).nPc = (J.major c).ds.length
-  entry : ∃ tele leaf us vs ps, W.stripPis n = some (tele, leaf) ∧
-    leaf.getAppFn = .const (J.major c).ind us ∧
-    Expr.ErasedEq (Expr.mkPisOf tele (Expr.mkAppN (.const (J.major c).ind vs)
-      (ps ++ leaf.getAppArgs.drop (J.major c).nPc))) (Expr.substFvars b d s nd) ∧
-    (Expr.mkAppN (.const (J.major c).ind vs) ps).nestOcc J.ctx.names 0 0 = true ∧
-    J.Matches c vs ps ∧ ∀ x ∈ ps, x.looseBVarsBounded 0 = true
+variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
+  {raw : BlockShape} {I : IndSig env block raw env₂} {r : RecShape} {rl : RecRule}
+  {ls : List Nat} {xs fs : List V} {M : Name → List Nat → V} {ψ : Name → Nat}
 
-private theorem mapSpine {G : Expr → Expr} (h : ∀ f a, G (.app f a) = .app (G f) (G a))
-    (as : List Expr) (f : Expr) : G (Expr.mkAppN f as) = Expr.mkAppN (G f) (as.map G) := by
-  induction as generalizing f with
-  | nil => rfl
-  | cons a as ih => rw [Expr.mkAppN, ih, h]; rfl
+theorem Branch.fields {a : Call V I.gen.Ms.length} {j : Nat} (h : I.Branch M ls xs a j fs)
+    (hj : j < (I.branches a.cls).length) :
+    FitsS (evalTele (I.heads M) (I.recAssign ls) (setFs σ₀ 0 xs) (I.branches a.cls)[j].nF ρ₀
+      (I.branches a.cls)[j].tyD) fs := by
+  cases h with
+  | intro _ _ _ hf => exact hf
 
-theorem RecursiveField.read {bs : List Expr} {w : Expr}
-    (R : J.RecursiveField c b d n s (closeTelescope bs b w) W)
-    (scope : ∀ i, i < b → (s i).fvarsBelow d)
-    (closed : ∀ i, i < b → (s i).looseBVarsBounded 0 = true)
-    (dom : ∀ x ∈ bs, x.looseBVarsBounded 0 = true) (body : w.looseBVarsBounded 0 = true)
-    {N : Name} {ls : List Level} {params args : List Expr}
-    (spine : Expr.substFvars b d s w = Expr.mkAppN (.const N ls) (params ++ args)) :
-    (J.major c).ind = N ∧
-    ∃ xs rest, openPisAtFvars n W d = some (xs, rest) ∧
-      ErasedEqs (xs.map Expr.fvarTypeD) (bs.map (Expr.substFvars b d s)) ∧
-      (params.length = (J.major c).nPc → J.Matches c ls params ∧
-        ErasedEqs (rest.getAppArgs.drop (J.major c).nPc) args) := by
-  have ⟨tele, leaf, us, vs, ps, strip, head, cmp, _, hit, cl⟩ := R.entry
-  have ⟨eq, tl⟩ := ConLeche.gk_stripPis_eq_mkPisOf strip
-  rw [Expr.substFvars_closeTelescope scope _ _ _ (Nat.le_refl b), Nat.sub_self, Nat.zero_add]
-    at cmp
-  have bl := Expr.piArity_erasedEq cmp
-  rw [Expr.piArity_mkPisOf, Expr.piArity_closeTelescope, spine, Expr.piArity_mkAppN _ _ rfl,
-    Expr.piArity_mkAppN _ _ rfl, Nat.add_zero, Nat.add_zero, List.length_map, tl] at bl
-  have ⟨xs, r, op, er, domains⟩ := open_of_erasedEq_closeTelescope _ _ _ _
-    (fun x hx => by
-      obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hx
-      exact Expr.looseBVarsBounded_substFvars closed a 0 (dom a ha))
-    (Expr.looseBVarsBounded_substFvars closed w 0 body) cmp
-  rw [List.length_map, ← bl] at op
-  have ⟨G, app, con, fixed, gr, op'⟩ :=
-    Expr.openPis_mkPisOf_swap n tele tl d _ leaf xs r op
-  rw [gr, mapSpine app, con, spine, List.map_append,
-    show ps.map G = ps by
-      conv => rhs; rw [← List.map_id ps]
-      exact List.map_congr_left fun x hx => fixed x (cl x hx)] at er
-  have names := (erasedEq_getApp _ _ er).1
-  rw [Expr.getAppFn_mkAppN, Expr.getAppFn_mkAppN] at names
-  have ⟨name, lv⟩ : (J.major c).ind = N ∧ vs = ls := by
-    simpa [Expr.getAppFn, Expr.ErasedEq] using names
-  have argsEq := congrArg Expr.getAppArgs (Expr.eraseFVarTys_eq_iff.mpr er)
-  simp only [Expr.eraseFVarTys_getAppArgs, Expr.getAppArgs_mkAppN, Expr.getAppArgs,
-    List.nil_append, List.map_append] at argsEq
-  refine ⟨name, xs, G leaf, eq.symm ▸ op', ?_, ?_⟩
-  · rw [ConLeche.gk_erasedEqs_iff]
-    apply List.ext_getElem
-    · simp only [List.length_map, ConLeche.Verify.openPisAtFvars_length _ op, bl]
-    intro i hi hj
-    simp only [List.length_map] at hi hj
-    rw [List.getElem_map, List.getElem_map, List.getElem_map]
-    exact Expr.eraseFVarTys_eq_iff.mpr (domains i _ _ (List.getElem?_eq_getElem hi)
-      (List.getElem?_eq_getElem (by rw [List.length_map]; exact hj)))
-  intro len
-  have plen := (ConLeche.targetParamsDefEq_true (ConLeche.targetClassMatch_true hit).2).1
-  have ⟨pars, indices⟩ := List.append_inj argsEq (by rw [List.length_map, List.length_map,
-    len, R.arity, plen])
-  constructor
-  · unfold Matches
-    rw [← ConLeche.targetClassMatch_congr (ConLeche.gk_erasedEqs_iff.mpr pars), ← lv]
-    exact hit
-  · have hf : leaf = Expr.mkAppN (.const (J.major c).ind us) leaf.getAppArgs :=
-      by rw [← head, Expr.mkAppN_getApp]
-    rw [ConLeche.gk_erasedEqs_iff, hf, mapSpine app, con, Expr.getAppArgs_mkAppN,
-      show (Expr.const (J.major c).ind us).getAppArgs = [] from rfl, List.nil_append, ← List.map_drop]
-    exact indices
+variable (S : I.Stored) (m : EnvModel V env) (scope : ClassGenScoped I.gen.g)
+  (sound : ∀ us ys, FitsS (I.recPrefix m.M us) ys → (I.algebra m.M us ys).Sound)
+  (b : EnvModel V I.headEnv) (hb : b.M = I.heads m.M)
+  (d : EnvModel V I.bareEnv) (q : I.RuleAt r rl)
+  {us : List Level} {x : V}
 
-theorem RecursiveField.occurs {hi : Nat} (R : J.RecursiveField c b d n s nd W)
-    (hs : ∀ i, i < b → ¬ (J.ctx.nP ≤ i ∧ i < hi) → (s i).nestOcc J.ctx.names 0 0 = false)
-    (hb : nd.fvarsBelow b) : nd.nestOcc J.ctx.names J.ctx.nP hi ≠ false := by
-  have sub : ∀ e : Expr, e.fvarsBelow b → e.nestOcc J.ctx.names J.ctx.nP hi = false →
-      (Expr.substFvars b d s e).nestOcc J.ctx.names 0 0 = false := by
-    intro e
-    induction e with
-    | fvar i ty =>
-      intro h ho
-      rw [Expr.nestOcc, decide_eq_false_iff_not] at ho
-      rw [Expr.substFvars, ite_eq_left (show i < b from h)]
-      exact hs i h ho
-    | app _ _ f a | lam _ _ f a | forallE _ _ f a =>
-      intro h ho
-      rw [Expr.nestOcc, Bool.or_eq_false_iff] at ho
-      exact Bool.or_eq_false_iff.mpr ⟨f h.1 ho.1, a h.2 ho.2⟩
-    | letE _ _ _ t a f =>
-      intro h ho
-      simp only [Expr.nestOcc, Bool.or_eq_false_iff] at ho
-      exact Bool.or_eq_false_iff.mpr ⟨Bool.or_eq_false_iff.mpr
-        ⟨t h.1 ho.1.1, a h.2.1 ho.1.2⟩, f h.2.2 ho.2⟩
-    | proj _ _ _ f => exact f
-    | _ => exact fun _ h => h
+include S scope hb
+
+theorem Stored.firing (R : I.Elimination V) (hd : d.M = R.values m.M)
+    (hu : us.length = r.cvR.levelParams.length) (lx : xs.length = r.mI) :
+    FitsS (teleS (R.values m.M) ψ (r.mI + 1) (r.cvR.type.instantiateLevelParams r.cvR.levelParams us))
+      (xs ++ [x]) ↔
+      FitsS (I.recPrefix m.M (lv ψ us)) (xs.take r.rP) ∧
+        (I.algebra m.M (lv ψ us) (xs.take r.rP)).Valid ⟨q.c, xs.drop r.rP, x⟩ := by
+  have ag := S.headsAgree m R
+  rw [← hb, ← hd] at ag
+  have eq := q.fit b d ag ψ hu (Nat.le_refl _) (xs ++ [x])
+  rw [hb, hd] at eq
+  have le : r.rP ≤ xs.length := by rw [lx, q.major]; omega
+  have h := q.full scope m.M (lv ψ us) (xs := xs.take r.rP) (args := xs.drop r.rP)
+    (by rw [List.length_take, Nat.min_eq_left le]) (by rw [List.length_drop, lx]) x
+  rw [List.take_append_drop] at h
+  rw [eq, h]
+  refine and_congr_right fun _ => ⟨fun h => .intro h.1 h.2, ?_⟩
   intro h
-  have ⟨tele, leaf, _, vs, ps, _, _, eq, occurs, _⟩ := R.entry
-  have no := sub nd hb h
-  rw [← erasedEq_nestOcc _ _ eq, mkAppN_append_spine] at no
-  have body : ∀ bs e, (Expr.mkPisOf bs e).nestOcc J.ctx.names 0 0 = false →
-      e.nestOcc J.ctx.names 0 0 = false := by
-    intro bs e
-    induction bs with
-    | nil => exact id
-    | cons x xs ih => exact fun h => ih (Bool.or_eq_false_iff.mp h).2
-  exact Bool.noConfusion (occurs.symm.trans (nestOcc_mkAppN_fn _ (body _ _ no)))
+  cases h with
+  | intro hi hx => exact ⟨hi, hx⟩
 
-end ConLeche.Model.ClassCalls
+theorem Stored.fired (hd : d.M = (I.elimination m.M sound).values m.M)
+    (hu : us.length = r.cvR.levelParams.length) (lx : xs.length = r.mI)
+    (fit : FitsS (teleS d.M ψ (r.mI + 1) (r.cvR.type.instantiateLevelParams r.cvR.levelParams us))
+      (xs ++ [x]))
+    (branch : I.Branch m.M (lv ψ us) (xs.take r.rP) ⟨q.c, xs.drop r.rP, x⟩ q.j fs) :
+    let v := evalS d.M ψ (rl.rhs.instantiateLevelParams r.cvR.levelParams us)
+    appList (d.M r.cvR.name (lv ψ us)) (xs ++ [x]) = appList v (xs.take r.rP ++ fs) ∧
+      SpineOk v (xs.take r.rP ++ fs) := by
+  let R := I.elimination m.M sound
+  have eq := S.firing m scope b hb d q R hd (ψ := ψ) (x := x) hu lx
+  rw [hd] at fit
+  have ⟨hp, valid⟩ := eq.mp fit
+  have wd := q.denoted d (I.recAssign (lv ψ us))
+  rw [hd] at wd
+  have ⟨beta, spine⟩ := S.reduct (ls := lv ψ us) m scope sound q ((List.length_map _).trans hu)
+    hp (branch.fields q.j.isLt) wd
+  have val := (q.instantiate d ψ hu).2
+  rw [hd] at val
+  simp only [hd, val]
+  refine ⟨?_, spine⟩
+  have pos : R.position q.i = q.c := Fin.ext (Option.some.inj ((R.layout q.i).symm.trans q.slot))
+  rw [S.recValue m R q.i q.record, beta]
+  have split : xs ++ [x] = xs.take r.rP ++ (xs.drop r.rP ++ [x]) := by
+    rw [← List.append_assoc, List.take_append_drop]
+  rw [split, appList_append, R.beta q.i _ hp, pos]
+  have apply := fun {a : Call V I.gen.Ms.length} (h : (I.algebra m.M (lv ψ us)
+      (xs.take r.rP)).Valid a) =>
+    show appList ((sound _ _ hp).leaf a.cls) (a.indices ++ [a.major]) =
+        (sound _ _ hp).value a from by
+      cases h with
+      | intro hi hx => exact (sound _ _ hp).apply hi hx
+  exact (apply valid).trans ((sound _ _ hp).iota valid branch)
+
+end
+
+section
+
+variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
+  {raw : BlockShape} {I : IndSig env block raw env₂} {r : RecShape} {rl : RecRule}
+  {ls : List Nat} {xs fs : List V} {M : Name → List Nat → V} {ψ : Name → Nat}
+
+theorem Branch.entry {a : Call V I.gen.Ms.length} {j : Nat} (h : I.Branch M ls xs a j fs) :
+    ∃ cv, (I.row a.cls).ctors[j]? = some (cv, fs.length) := by
+  cases h with
+  | intro c j fs fit =>
+    rw [fit.length_eq]
+    exact ⟨_, I.branchAt c j⟩
+
+theorem RuleAt.singleton (q : I.RuleAt r rl) (h : r.isK = true) :
+    rl.nfields = 0 ∧ ∀ {M : Name → List Nat → V} {ls xs}, (I.algebra M ls xs).Sound →
+      ∀ {args : List V} {x : V}, (I.algebra M ls xs).Valid ⟨q.c, args, x⟩ →
+      I.Branch M ls xs ⟨q.c, args, x⟩ q.j [] := by
+  rw [q.flag] at h
+  have ⟨cv, one, zero⟩ : ∃ cv, (I.row q.c).ctors = [cv] ∧ cv.2 = 0 := by
+    cases hm : (I.row q.c).member with
+    | none => simp [recKExpected, hm] at h
+    | some t => exact recKExpected_member hm h
+  have rule := I.branchAt q.c q.j
+  rw [one] at rule
+  have index : ∀ {k : Nat} {v}, [cv][k]? = some v → k = 0 ∧ v = cv := by
+    intro k v hv
+    cases k with
+    | zero => exact ⟨rfl, (Option.some.inj hv).symm⟩
+    | succ => exact nomatch hv
+  have ⟨pos, eq⟩ := index rule
+  refine ⟨q.arity.trans ((congrArg Prod.snd eq).trans zero), ?_⟩
+  intro M ls xs A args x hx
+  have ⟨j, fs, branch⟩ := A.induction (fun a => ∃ j fs, I.Branch M ls xs a j fs)
+    (fun _ j fs hc _ => ⟨j, fs, hc⟩) _ hx
+  have ⟨_, entry⟩ := branch.entry
+  change (I.row q.c).ctors[j]? = _ at entry
+  rw [one] at entry
+  have ⟨p, e⟩ := index entry
+  have empty : fs = [] := List.length_eq_zero_iff.mp ((congrArg Prod.snd e).trans zero)
+  rw [empty, p, ← pos] at branch
+  exact branch
+
+theorem Stored.kRule (S : I.Stored) (m : EnvModel V env) (scope : ClassGenScoped I.gen.g)
+    (sound : ∀ us ys, FitsS (I.recPrefix m.M us) ys → (I.algebra m.M us ys).Sound)
+    (b : EnvModel V I.headEnv) (hb : b.M = I.heads m.M)
+    (d : EnvModel V I.bareEnv) (hd : d.M = (I.elimination m.M sound).values m.M)
+    (q : I.RuleAt r rl) {us : List Level} (hu : us.length = r.cvR.levelParams.length)
+    (h : r.isK = true) :
+    let N := (I.elimination m.M sound).values m.M
+    let rhs := evalS N ψ (rl.rhs.instantiateLevelParams r.cvR.levelParams us)
+    rl.nfields = 0 ∧ ∀ (xs : List V) (x : V), xs.length = r.mI →
+      FitsS (teleS N ψ (r.mI + 1) (r.cvR.type.instantiateLevelParams r.cvR.levelParams us))
+        (xs ++ [x]) →
+      appList (N r.cvR.name (lv ψ us)) (xs ++ [x]) = appList rhs (xs.take r.rP) ∧
+        SpineOk rhs (xs.take r.rP) := by
+  have ⟨zero, one⟩ := q.singleton (V := V) h
+  refine ⟨zero, ?_⟩
+  intro xs x lx fit
+  have ⟨hp, hv⟩ := (S.firing m scope b hb d q _ hd hu lx).mp fit
+  have app := S.fired m scope sound b hb d q hd hu lx
+    (ψ := ψ) (x := x) (by rw [hd]; exact fit) (one (sound _ _ hp) hv)
+  rw [hd, List.append_nil] at app
+  exact app
+
+end
+
+section
+
+variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
+  {raw : BlockShape} {I : IndSig env block raw env₂} {r : RecShape} {rl : RecRule}
+  {N : Name → List Nat → V} {C : TargetMajor}
+
+theorem ClassModel.entries (A : ClassModel env₂ N C) :
+    C.ctors.length = A.D.nctors A.t ∧ ∀ j, j < C.ctors.length →
+      ∀ cv nf, C.ctors[j]? = some (cv, nf) →
+        j < A.D.nctors A.t ∧ A.D.ctorName A.t j = cv.name ∧ A.D.nP = C.nPc ∧
+        A.D.nF A.t j = nf ∧ cv.levelParams = A.D.lps ∧
+        (cv.type.stripPis (C.nPc + nf)).isSome = true ∧
+        ∃ t, env₂.find? cv.name = some (.ctorInfo cv C.nPc nf t) := by
+  have ⟨p, cs, hc, len, all⟩ := A.own.ctors _ A.t.isLt
+  rw [A.member, A.container, Option.some.injEq, Prod.mk.injEq] at hc
+  obtain ⟨rfl, rfl⟩ := hc
+  refine ⟨len, ?_⟩
+  intro j hj cv nf hit
+  have lt := Nat.lt_of_lt_of_eq hj len
+  have ⟨t, h⟩ := all j hj
+  rw [List.getElem?_eq_getElem hj, Option.some.injEq] at hit
+  rw [hit] at h
+  have ⟨_, _, hc, _, levels, _⟩ := A.ok.2.2.2.1.2 _ A.t.isLt j lt
+  have ⟨_, _, _, _, hh, _, _, strip, _⟩ := A.own.ctorConcl _ A.t.isLt j lt
+  rw [h, Option.some.injEq, ConstantInfo.ctorInfo.injEq] at hc hh
+  have name : cv.name = A.D.ctorName A.t j := Env.find?_name h
+  rw [← hc.1] at levels
+  rw [← hh.1, ← hh.2.1, ← hh.2.2.1] at strip
+  exact ⟨lt, name.symm, hc.2.1.symm, hc.2.2.1.symm, levels,
+    Option.isSome_iff_exists.mpr ⟨_, strip⟩, t, name.symm ▸ h⟩
+
+theorem RuleAt.shape (q : I.RuleAt r rl) (A : ClassModel env₂ N (I.row q.c))
+    {cv : ConstantVal} {np nf : Nat} {t : Name}
+    (h : env₂.find? rl.ctor = some (.ctorInfo cv np nf t)) :
+    cv = ((I.branches q.c).get q.j).cv ∧ np = (I.row q.c).nPc ∧ nf = rl.nfields ∧
+      (cv.type.stripPis (np + rl.nfields)).isSome = true ∧
+      recFireLevelCount {rl with fire := recFire I.p r} cv.levelParams = cv.levelParams.length := by
+  have hit := I.branchAt q.c q.j
+  have ⟨_, _, _, _, levels, strip, _, found⟩ := A.entries.2 _
+    (List.getElem?_eq_some_iff.mp hit).1 _ _ hit
+  rw [q.ctor, found, Option.some.injEq, ConstantInfo.ctorInfo.injEq] at h
+  rw [q.arity, ← h.1, ← h.2.1, ← h.2.2.1]
+  refine ⟨rfl, rfl, rfl, strip, ?_⟩
+  rw [levels, q.fire]
+  unfold generatedFire
+  cases (I.row q.c).member with
+  | none => exact A.levels
+  | some => rfl
+
+end
+
+section
+
+variable {V : Type w} [SetTheory V] {env₂ : Env} {N : Name → List Nat → V}
+  {C : TargetMajor} {ψ : Name → Nat} {ps fs : List V}
+
+theorem stripAfter {ds : List Expr} {e b : Expr} {n : Nat} (op : instPisWith ds e = some b)
+    (h : (e.stripPis (ds.length + n)).isSome = true) : (b.stripPis n).isSome = true := by
+  induction ds generalizing e with
+  | nil =>
+    simp only [instPisWith, Option.some.injEq] at op
+    subst b
+    simpa using h
+  | cons d ds ih =>
+    rw [List.length_cons, Nat.succ_add] at h
+    obtain ⟨_, _, rfl, tail⟩ := stripPis_succ h
+    exact ih op (Expr.stripPis_instantiate1_isSome _ 0 tail)
+
+variable (A : ClassModel env₂ N C)
+
+theorem ClassModel.domain (hp : FitsS (A.D.params ψ) ps) {j : Nat} (hj : j < A.D.nctors A.t)
+    {cv : ConstantVal} {t : Name}
+    (found : env₂.find? (A.D.ctorName A.t j) = some (.ctorInfo cv A.D.nP (A.D.nF A.t j) t)) :
+    TeleEq (evalTele N ψ σ₀ (A.D.nF A.t j) (pushList ps ρ₀) (piBody A.D.nP cv.type))
+      (A.D.fields ψ A.t j ps (A.D.holes ψ ps (A.D.carrier ψ ps))) := by
+  let D := A.D
+  let n := D.nF A.t j
+  let ds := nestPhs D.nP
+  let hs := D.holes ψ ps (D.carrier ψ ps)
+  let σ := crestVal ps hs
+  have cr := A.ok.2.2.2.1
+  have ⟨_, _, lookup, closed, levels, _, body, canon, _, _, _, read⟩ := cr.2 _ A.t.isLt j hj
+  have cvEq := (ConstantInfo.ctorInfo.inj (Option.some.inj (found.symm.trans lookup))).1
+  subst cv
+  have ⟨_, _, _, _, lookup', _, _, strip, _⟩ := A.own.ctorConcl _ A.t.isLt j hj
+  rw [lookup, Option.some.injEq, ConstantInfo.ctorInfo.injEq] at lookup'
+  rw [← lookup'.1, ← lookup'.2.1, ← lookup'.2.2.1] at strip
+  rw [levels] at canon
+  have ⟨b, op, eq⟩ := Option.map_eq_some_iff.mp canon
+  have len : ds.length = D.nP := by simp [ds, nestPhs]
+  have sh := Option.isSome_iff_exists.mpr (Exists.intro _ strip)
+  have h := sh
+  rw [show A.D.nP = ds.length from len.symm] at h
+  have step := stripAfter op h
+  have closedPh : ∀ x ∈ ds, x.looseBVarsBounded 0 = true := by
+    intro x hx
+    obtain ⟨_, _, rfl⟩ := List.mem_map.mp hx
+    rfl
+  have val : ds.map (eval N ψ σ ρ₀) = ps := by
+    unfold ds nestPhs
+    rw [List.map_map]
+    exact phValues (hs := hs) hp.length_eq
+  have tele := (evalTele_instPisWith (M := N) (φ := ψ) σ ds ρ₀ n op closedPh h).1
+  rw [val, len] at tele
+  have irr : ∀ l, l < 0 → (σ₀ : Nat → V) l = σ l := fun _ h => absurd h (Nat.not_lt_zero _)
+  have dom := (read ψ ps hs hp (by simp [hs, D, LfpDatum.holes])
+    (LfpDatum.holes_mem A.ok.1.kN (lfpTuple_mem _ _ _ _).toU)).1
+  rw [← eq, teleReplace (A.applied hp) hp cr.1 step] at dom
+  rw [evalTele_congr_σ irr _ _ (closedBody closed _), ← tele]
+  exact dom
+
+theorem ClassModel.inject (hp : FitsS (A.D.params ψ) ps) {j : Nat} (hj : j < A.D.nctors A.t)
+    (hf : FitsS (A.D.fields ψ A.t j ps (A.D.holes ψ ps (A.D.carrier ψ ps))) fs) :
+    appList (N (A.D.ctorName A.t j) (A.D.lps.map ψ)) (ps ++ fs) = A.D.inj ψ A.t j fs := by
+  have ht := Nat.lt_of_lt_of_le A.t.isLt A.ok.1.kN
+  have hi := A.ok.1.resIdxFit ψ ps hp A.t ht j hj fs hf
+  refine A.ok.1.ctor _ ht j ψ ps fs _ hp (ptAt_mkTower_mem hi)
+    ⟨hj, hf, hi.length_eq, fun i h => ?_⟩
+  rw [projS_ptAt_mkTower (A.ok.1.idxOk ψ ps hp _ ht) hi h]
+  have lt := hi.length_eq.symm ▸ h
+  simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem lt]
+
+end
+
+end ConLeche.Model.IndSig

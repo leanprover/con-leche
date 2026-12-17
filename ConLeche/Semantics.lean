@@ -13,7 +13,6 @@ public import ConLeche.Verify.Inductives.RecStageFacts
 public import ConLeche.Verify.Inductives.GenRecCons
 public import ConLeche.Verify.Inductives.ClassGenReadFacts
 public import ConLeche.Verify.Inductives.RecCheckRun
-public import ConLeche.Semantics.Inductives.BlockConsFind
 public import ConLeche.Semantics.Inductives.DeclBlockWF
 public import ConLeche.Semantics.Inductives.DeclBlock
 public import ConLeche.Semantics.BasisRules

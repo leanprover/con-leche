@@ -51,6 +51,23 @@ local macro_rules
 
 /-! ## Stage 1: the members' type formers -/
 
+private theorem blockTele {env : Env} {nP : Nat} {ms : MemberShape} {cvTa : ConstantVal} {s : Level}
+    (h : checkBlockTele (pureOps mode) env nP ms = .ok (cvTa, s)) :
+    cvTa = ms.cvT ∧ checkConstantVal (pureOps mode) env ms.cvT = .ok () ∧
+      ∃ bs, cvTa.type.stripPis (nP + ms.nIdx) = some (bs, .sort s) := by
+  unfold checkBlockTele at h
+  have ⟨u, hcv, h⟩ := exceptBind_ok h
+  cases u
+  have ⟨⟨cv, s'⟩, htele, h⟩ := exceptBind_ok h
+  have ⟨⟨bs, body⟩, hstrip, h⟩ := exceptBind_ok h
+  dsimp only at h
+  split at h
+  · rename_i eq
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj h)
+    have ⟨same, _⟩ := checkSumTele_shape htele
+    exact ⟨same, hcv, bs, (beq_iff_eq.mp eq) ▸ unwrapOr_ok hstrip⟩
+  · close_throw
+
 /-- One member's former, inverted, without the environment cons — at
 k members nothing is consed before every former has been checked
 (official's `declare_inductive_types`). -/
@@ -60,28 +77,8 @@ theorem checkBlockTele_shape {env : Env} {nP : Nat} {ms : MemberShape}
     ∃ cvT : ConstantVal,
       cvT.name = ms.cvT.name ∧ cvT.levelParams = ms.cvT.levelParams ∧
       cvTa = cvT ∧ checkConstantVal (pureOps mode) env cvT = .ok () ∧
-      ∃ bs, cvTa.type.stripPis (nP + ms.nIdx) = some (bs, .sort s) := by
-  unfold checkBlockTele at h
-  obtain ⟨u₀, hccv₀, h⟩ := exceptBind_ok h
-  cases u₀
-  try simp only at h
-  obtain ⟨q, htele, h⟩ := exceptBind_ok h
-  obtain ⟨cvTa', s'⟩ := q
-  try simp only at h
-  obtain ⟨r, hr, h⟩ := exceptBind_ok h
-  obtain ⟨bs, tbody⟩ := r
-  have hr' := unwrapOr_ok hr
-  try simp only at h
-  by_cases hc : (tbody == Expr.sort s') = true
-  · rw [ite_eq_left hc] at h
-    simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h
-    have hstrip : cvTa'.type.stripPis (nP + ms.nIdx) = some (bs, Expr.sort s') := by
-      rw [hr', beq_iff_eq.mp hc]
-    obtain ⟨rfl, -⟩ := checkSumTele_shape htele
-    exact ⟨ms.cvT, rfl, rfl, rfl, hccv₀, bs, hstrip⟩
-  · rw [ite_eq_right hc] at h
-    close_throw
+      ∃ bs, cvTa.type.stripPis (nP + ms.nIdx) = some (bs, .sort s) :=
+  ⟨ms.cvT, rfl, rfl, blockTele h⟩
 
 /-- The members' formers, positionally. -/
 theorem checkBlockTeles_inv {env : Env} {nP : Nat} :
@@ -307,41 +304,17 @@ theorem checkBlockInds_teles {env : Env} {p : BlockShape}
     (hq : checkBlockTele (pureOps mode) env p.nP ms0 = .ok (cvTa0, s0))
     (hcvs : checkBlockTeles (pureOps mode) env p.nP rest = .ok cvs) :
     cvTa0 :: cvs.map (·.1) = p.formers := by
-  have hone : ∀ {ms : MemberShape} {x : ConstantVal × Level},
-      checkBlockTele (pureOps mode) env p.nP ms = .ok x → x.1 = ms.cvT := by
-    intro ms x hx
-    obtain ⟨cv, s⟩ := x
-    unfold checkBlockTele at hx
-    obtain ⟨_, -, hx⟩ := exceptBind_ok hx
-    obtain ⟨q, htele, hx⟩ := exceptBind_ok hx
-    obtain ⟨cvTa', s'⟩ := q
-    obtain ⟨r, -, hx⟩ := exceptBind_ok hx
-    obtain ⟨rfl, -⟩ := checkSumTele_shape htele
-    obtain ⟨bs, tbody⟩ := r
-    try simp only at hx
-    by_cases hc : (tbody == Expr.sort s') = true
-    · rw [ite_eq_left hc] at hx
-      simp only [pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at hx
-      exact hx.1.symm
-    · rw [ite_eq_right hc] at hx
-      close_throw
-  have hall : ∀ {l : List MemberShape} {xs : List (ConstantVal × Level)},
-      checkBlockTeles (pureOps mode) env p.nP l = .ok xs → xs.map (·.1) = l.map (·.cvT) := by
-    intro l
-    induction l with
-    | nil => intro xs hx; simp only [checkBlockTeles, pure, Except.pure, Except.ok.injEq] at hx; subst hx; rfl
-    | cons ms l ih =>
-      intro xs hx
-      unfold checkBlockTeles at hx
-      obtain ⟨y, hy, hx⟩ := exceptBind_ok hx
-      obtain ⟨ys, hys, hx⟩ := exceptBind_ok hx
-      simp only [pure, Except.pure, Except.ok.injEq] at hx
-      subst hx
-      simp [hone hy, ih hys]
-  show _ = p.members.map _
-  rw [hm]
-  have h0 : cvTa0 = ms0.cvT := hone hq
-  simp [h0, hall hcvs]
+  have ⟨len, all⟩ := checkBlockTeles_inv hcvs
+  change cvTa0 :: cvs.map (·.1) = p.members.map (·.cvT)
+  rw [hm, List.map_cons, (blockTele hq).1]
+  congr 1
+  apply List.ext_getElem (by simpa using len)
+  intro i hi hj
+  have ⟨⟨cv, s⟩, hc, hm⟩ := all i _ (List.getElem?_eq_getElem (by simpa using hj))
+  simp only [List.getElem_map]
+  have eq := Option.some.inj ((List.getElem?_eq_getElem (by simpa using hi)).symm.trans hc)
+  rw [eq]
+  exact (blockTele hm).1
 
 /-- Every member's telescope was checked as a constant. -/
 theorem checkBlockInds_checked {env envI : Env} {p : BlockShape} {isRec : Bool}
@@ -349,33 +322,13 @@ theorem checkBlockInds_checked {env envI : Env} {p : BlockShape} {isRec : Bool}
     (h : checkBlockInds (pureOps mode) env p isRec = .ok (envI, p₁)) :
     ∀ ms ∈ p.members, checkConstantVal (pureOps mode) env ms.cvT = .ok () := by
   obtain ⟨ms0, rest, cvTa0, s0, cvs, hm, -, -, hq, hcvs, -⟩ := checkBlockInds_shape h
-  have hone : ∀ {ms : MemberShape} {x : ConstantVal × Level},
-      checkBlockTele (pureOps mode) env p.nP ms = .ok x →
-      checkConstantVal (pureOps mode) env ms.cvT = .ok () := by
-    intro ms x hx
-    unfold checkBlockTele at hx
-    obtain ⟨u, hu, -⟩ := exceptBind_ok hx
-    cases u
-    exact hu
-  have hall : ∀ {l : List MemberShape} {xs : List (ConstantVal × Level)},
-      checkBlockTeles (pureOps mode) env p.nP l = .ok xs →
-      ∀ ms ∈ l, checkConstantVal (pureOps mode) env ms.cvT = .ok () := by
-    intro l
-    induction l with
-    | nil => intro _ _ _ hm; exact nomatch hm
-    | cons ms l ih =>
-      intro xs hx m hm
-      unfold checkBlockTeles at hx
-      obtain ⟨y, hy, hx⟩ := exceptBind_ok hx
-      obtain ⟨ys, hys, -⟩ := exceptBind_ok hx
-      rcases List.mem_cons.mp hm with rfl | hm
-      · exact hone hy
-      · exact ih hys m hm
-  intro m hmm
-  rw [hm] at hmm
-  rcases List.mem_cons.mp hmm with rfl | hmm
-  · exact hone hq
-  · exact hall hcvs m hmm
+  intro m hm'
+  rw [hm] at hm'
+  rcases List.mem_cons.mp hm' with rfl | inRest
+  · exact (blockTele hq).2.1
+  have ⟨i, hi⟩ := List.getElem?_of_mem inRest
+  have ⟨⟨cv, s⟩, _, h⟩ := (checkBlockTeles_inv hcvs).2 i m hi
+  exact (blockTele h).2.1
 
 /-! ## Stage 1b: the constructors, per member -/
 
@@ -524,16 +477,8 @@ theorem flagsAt_shape_congr {p q : BlockShape}
     (hi : p.members.map (·.nIdx) = q.members.map (·.nIdx)) (hfl : p.flags = q.flags) (i : Nat) :
     (p.flagsAt i).hasEta = (q.flagsAt i).hasEta ∧
       (p.flagsAt i).hasProjections = (q.flagsAt i).hasProjections := by
-  have gc : (p.members.getD i default).ctors = (q.members.getD i default).ctors := by
-    have h := congrArg (·[i]?) hc
-    simp only [List.getElem?_map] at h
-    simp only [List.getD_eq_getElem?_getD]
-    cases h₁ : p.members[i]? <;> cases h₂ : q.members[i]? <;> simp_all
-  have gi : (p.members.getD i default).nIdx = (q.members.getD i default).nIdx := by
-    have h := congrArg (·[i]?) hi
-    simp only [List.getElem?_map] at h
-    simp only [List.getD_eq_getElem?_getD]
-    cases h₁ : p.members[i]? <;> cases h₂ : q.members[i]? <;> simp_all
+  have gc := getD_map_congr hc i
+  have gi := getD_map_congr hi i
   unfold BlockShape.flagsAt
   rw [hfl]
   cases q.flags with
@@ -617,34 +562,23 @@ theorem blockInstall_reduced {env : Env} {p₀ : BlockShape} {ms : List MemberSh
     simpa using congrArg List.length hdecl
   have hrec : blockIsRec ({ p₀ with members := ms } : BlockShape) = blockIsRec p₀ := by
     unfold blockIsRec
-    show (ms.any _) = (p₀.members.any _)
     rw [hnm]
-    have e : ∀ (l : List MemberShape) (g : List (ConstantVal × Nat) → Bool),
-        l.any (fun m => g m.ctors) = (l.map (·.ctors)).any g := by
-      intro l g; induction l <;> simp_all
-    exact (e ms fun cs => cs.any fun c => Expr.piDomsMentionAny p₀.memberNames c.1.type).trans
-      (by rw [hctors]; exact (e p₀.members _).symm)
-  have hall : ({ p₀ with members := ms } : BlockShape).allCtors
-      = p₀.allCtors := by
-    show (ms.map (·.ctors)).flatten = (p₀.members.map (·.ctors)).flatten
-    rw [hctors]
+    have eq := congrArg (fun gs => gs.any (fun cs => cs.any fun c => c.1.type.piDomsMentionAny p₀.memberNames)) hctors
+    simp only [List.any_map, Function.comp_def] at eq
+    exact eq
+  have hall : ({ p₀ with members := ms } : BlockShape).allCtors = p₀.allCtors :=
+    congrArg List.flatten hctors
   have hlps : ({ p₀ with members := ms } : BlockShape).lps = p₀.lps := by
-    show (ms.head?.map (·.cvT.levelParams)).getD [] = (p₀.members.head?.map (·.cvT.levelParams)).getD []
-    cases hm : ms with
-    | nil =>
-      rw [hm] at hlen
-      cases hp : p₀.members with
-      | nil => rfl
-      | cons _ _ => simp [hp] at hlen
-    | cons a as =>
-      cases hp : p₀.members with
-      | nil => simp [hm, hp] at hlen
-      | cons b bs =>
-        rw [hm, hp] at hdecl
-        simp only [List.map_cons, List.cons.injEq] at hdecl
-        show a.cvT.levelParams = b.cvT.levelParams
-        rw [(hAt a (by rw [hm]; exact List.mem_cons_self)).lps, hdecl.1,
-          hd b (by rw [hp]; exact List.mem_cons_self)]
+    change (ms.head?.map (·.cvT.levelParams)).getD [] =
+      (p₀.members.head?.map (·.cvT.levelParams)).getD []
+    have eq : ms.map (·.cvT.levelParams) = p₀.members.map (·.cvT.levelParams) := calc
+      _ = ms.map (·.declared.levelParams) := List.map_congr_left fun m hm => (hAt m hm).lps
+      _ = p₀.members.map (·.declared.levelParams) := by
+        have eq := congrArg (List.map ConstantVal.levelParams) hdecl
+        simp only [List.map_map, Function.comp_def] at eq
+        exact eq
+      _ = _ := List.map_congr_left fun m hm => congrArg ConstantVal.levelParams (hd m hm)
+    rw [← List.head?_map, ← List.head?_map, eq]
   refine ⟨?_, blockTables_congr (p := ({ p₀ with members := ms } : BlockShape))
     (q := p₀) rfl hlps (projMembersFrom_map (p := { p₀ with members := ms }) (q := p₀) _ (projAllowed_congr hctors hidx rfl) 0 hdecl)
     (projMembersFrom_map (p := { p₀ with members := ms }) (q := p₀) _ (projAllowed_congr hctors hidx rfl) 0 hctors)
@@ -679,49 +613,17 @@ theorem checkBlockTail_inv {block : List ConstantInfo} {q : BlockPass Env} {Q : 
         = .ok () ∧
       checkBlockTables (m := CheckM) (consBlockCtors q.p.nP q.p.ctorGroups q.env₁) Q
         = .ok () := by
-  rw [checkBlockTail] at h
-  simp only [bind, Except.bind] at h
-  cases hfl : ofExcept (m := CheckM) (blockFlagsCheck q.p (blockIsRec q.p) q.cls fun n => (q.env₁.findTable? n).isSome) with
-  | error e => rw [hfl] at h; exact nomatch h
-  | ok u =>
+  unfold checkBlockTail at h
+  have ⟨_, _, h⟩ := exceptBind_ok h
+  have ⟨_, _, h⟩ := exceptBind_ok h
+  have ⟨u, hsorts, h⟩ := exceptBind_ok h
   cases u
-  rw [hfl] at h
-  dsimp only at h
-  cases hbd : checkBlockBound (m := CheckM) (pureOps mode) q.env₁ q.p with
-  | error e => rw [hbd] at h; exact nomatch h
-  | ok u =>
-  cases u
-  rw [hbd] at h
-  dsimp only at h
-  cases hsorts : checkBlockIdxSorts (m := CheckM) (pureOps mode) q.env₁ q.p
-      q.p.members with
-  | error e => rw [hsorts] at h; exact nomatch h
-  | ok u =>
-  cases u
-  rw [hsorts] at h
-  dsimp only at h
-  obtain ⟨isorts, hIs⟩ := checkBlockIdxSorts_inv hsorts
-  cases hRec : checkBlockRec (m := CheckM) (pureOps mode)
-      (consBlockCtors q.p.nP q.p.ctorGroups q.env₁) q.p
-      (blockNestedBit q.p q.kinds) q.params q.tbl.toList q.rd q.cls block with
-  | error e => rw [hRec] at h; exact nomatch h
-  | ok out =>
-  rw [hRec] at h
-  dsimp only at h
-  cases hK : streamKCheck (m := CheckM) q.p q.p.recs out with
-  | error e => rw [hK] at h; exact nomatch h
-  | ok uK =>
+  have ⟨out, hRec, h⟩ := exceptBind_ok h
+  have ⟨uK, hK, h⟩ := exceptBind_ok h
+  have ⟨uS, hS, h⟩ := exceptBind_ok h
   cases uK
-  rw [hK] at h
-  dsimp only at h
-  cases hS : streamRecsCheck (m := CheckM) (pureOps mode)
-      (mkFEnv (consBlockRecsBare q.p 0 (out.map fun t => (t.1, t.2.1.nIdx))
-          (consBlockCtors q.p.nP q.p.ctorGroups q.env₁))) q.p.recs (q.p.ruleOut out) with
-  | error e => rw [hS] at h; exact nomatch h
-  | ok u =>
-  cases u
-  rw [hS] at h
-  dsimp only at h
-  exact ⟨isorts, out, hIs, rfl, hK, hS, h⟩
+  cases uS
+  have ⟨isorts, hIs⟩ := checkBlockIdxSorts_inv hsorts
+  exact ⟨isorts, out, hIs, hRec, hK, hS, h⟩
 
 end ConLeche

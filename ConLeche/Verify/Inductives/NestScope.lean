@@ -45,15 +45,9 @@ theorem WScoped.of_fvarsBelow : ∀ {e : Expr} {d d' : Nat}, WScoped d e →
 theorem nestCtorEntry_some {C : Name} {ci : ConstantInfo} {y : ConstantVal × Nat × Nat}
     (h : nestCtorEntry C ci = some y) : ∃ T, ci = .ctorInfo y.1 y.2.1 y.2.2 T := by
   unfold nestCtorEntry at h
-  split at h
-  · split at h
-    · split at h
-      · split at h
-        · simp only [Option.some.injEq] at h; subst h; exact ⟨_, rfl⟩
-        · exact nomatch h
-      · exact nomatch h
-    · exact nomatch h
-  · exact nomatch h
+  repeat' split at h <;> try contradiction
+  cases h
+  exact ⟨_, rfl⟩
 
 /-- **A container's constructors are stored constructors** (looked up by
 the recorded names). -/
@@ -61,74 +55,52 @@ theorem nestContainer_mem {ctx : NestCtx} {C : Name} {nP : Nat} {L : List (Const
     (h : nestContainer ctx C = some (nP, L)) :
     ∀ x ∈ L, ∃ n nPc T, ctx.find? n = some (.ctorInfo x.1 nPc x.2 T) := by
   unfold nestContainer at h
-  split at h
-  · rename_i caps _
-    dsimp only at h
-    generalize hcs : List.filterMap _ caps.ctors = cs at h
-    have hall : ∀ y ∈ cs, ∃ n T, ctx.find? n = some (.ctorInfo y.1 y.2.1 y.2.2 T) := by
-      intro y hy
-      rw [← hcs] at hy
-      obtain ⟨n, -, hn⟩ := List.mem_filterMap.mp hy
-      cases hf : ctx.find? n with
-      | none => rw [hf] at hn; exact nomatch hn
-      | some ci =>
-        rw [hf, Option.bind_some] at hn
-        obtain ⟨T, hT⟩ := nestCtorEntry_some hn
-        exact ⟨n, T, by rw [hf, hT]⟩
-    cases cs with
-    | nil =>
-      simp only [Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨-, rfl⟩ := h
-      intro x hx; exact nomatch hx
-    | cons y0 rest =>
-      simp only [Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨-, rfl⟩ := h
-      intro x hx
-      obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
-      obtain ⟨n, T, hn⟩ := hall y hy
-      exact ⟨n, y.2.1, T, hn⟩
-  · exact nomatch h
+  split at h <;> try contradiction
+  rename_i caps _
+  dsimp only at h
+  generalize hcs : List.filterMap _ caps.ctors = cs at h
+  cases cs with
+  | nil =>
+    cases h
+    exact fun _ hx => nomatch hx
+  | cons y₀ rest =>
+    cases h
+    intro x hx
+    obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
+    rw [← hcs] at hy
+    have ⟨n, _, hn⟩ := List.mem_filterMap.mp hy
+    have ⟨ci, hf, he⟩ := Option.bind_eq_some_iff.mp hn
+    have ⟨T, hT⟩ := nestCtorEntry_some he
+    exact ⟨n, y.2.1, T, hT ▸ hf⟩
+
+private theorem option_mapM_aligned {α β : Type} {f : α → Option β} {l : List α} {l' : List β}
+    (h : l.mapM f = some l') : l'.length = l.length ∧
+      ∀ (i : Nat) (x : α), l[i]? = some x → ∃ y, f x = some y ∧ l'[i]? = some y := by
+  induction l generalizing l' with
+  | nil =>
+    cases h
+    exact ⟨rfl, fun _ _ hx => nomatch hx⟩
+  | cons a l ih =>
+    rw [List.mapM_cons] at h
+    have ⟨b, hb, h⟩ := Option.bind_eq_some_iff.mp h
+    have ⟨bs, hbs, h⟩ := Option.bind_eq_some_iff.mp h
+    cases h
+    have ⟨len, atI⟩ := ih hbs
+    refine ⟨congrArg Nat.succ len, fun i x hx => ?_⟩
+    cases i with
+    | zero => cases hx; exact ⟨b, hb, rfl⟩
+    | succ i => exact atI i x hx
 
 /-- An `Option` `mapM`'s outputs come from its inputs. -/
 theorem option_mapM_mem {α β : Type} {f : α → Option β} :
-    ∀ {l : List α} {l' : List β}, l.mapM f = some l' → ∀ y ∈ l', ∃ x ∈ l, f x = some y
-  | [], l', h, y, hy => by
-    simp only [List.mapM_nil, Option.pure_def, Option.some.injEq] at h
-    subst h; exact nomatch hy
-  | a :: l, l', h, y, hy => by
-    rw [List.mapM_cons] at h
-    cases hfa : f a with
-    | none => rw [hfa] at h; exact nomatch h
-    | some b =>
-      rw [hfa] at h
-      cases hl : l.mapM f with
-      | none => simp [hl] at h
-      | some bs =>
-        simp only [hl, Option.bind_eq_bind, Option.bind_some, Option.pure_def,
-          Option.some.injEq] at h
-        subst h
-        rcases List.mem_cons.mp hy with rfl | hy
-        · exact ⟨a, List.mem_cons_self, hfa⟩
-        · obtain ⟨x, hx, hfx⟩ := option_mapM_mem hl y hy
-          exact ⟨x, List.mem_cons_of_mem _ hx, hfx⟩
-
-/-- The member holes are variables, well scoped above them (their types
-are the formers at the canonical parameters). -/
-theorem nestHoles_ok {ctx : NestCtx} (hc : NestCtxOk ctx)
-    (hpar : ∀ x ∈ ctx.params, WScoped ctx.nP x) {holes : List Expr}
-    (h : nestHoles ctx = some holes) :
-    ∀ x ∈ holes, WScoped (ctx.hiAt 0) x ∧ ∃ i ty, x = .fvar i ty := by
-  intro x hx
-  obtain ⟨mm, hmm, hf⟩ := option_mapM_mem h x hx
-  have hmm' := List.mem_range.mp hmm
-  split at hf
-  · next cv hfind =>
-    obtain ⟨ty, hty, rfl⟩ := Option.map_eq_some_iff.mp hf
-    refine ⟨?_, _, _, rfl⟩
-    simp only [WScoped, NestCtx.hiAt]
-    refine ⟨by omega, WScoped.mono (by omega) (wscoped_instPisWith hpar
-      (WScoped.of_not_hasFvar (hc.2 _ (List.mem_of_getElem? hfind))) hty)⟩
-  · exact nomatch hf
+    ∀ {l : List α} {l' : List β}, l.mapM f = some l' → ∀ y ∈ l', ∃ x ∈ l, f x = some y := by
+  intro l l' h y hy
+  have ⟨len, atI⟩ := option_mapM_aligned h
+  have ⟨i, hi, eq⟩ := List.getElem_of_mem hy
+  have hi' : i < l.length := len ▸ hi
+  have ⟨b, hb, eb⟩ := atI i l[i] (List.getElem?_eq_getElem hi')
+  rw [List.getElem?_eq_getElem hi, eq] at eb
+  exact ⟨l[i], List.getElem_mem hi', (Option.some.inj eb).symm ▸ hb⟩
 
 /-! ## The abstracted, instantiated constructor type: leaves and bounds -/
 
@@ -151,28 +123,8 @@ theorem looseBVarsBounded_instPisWith :
 /-- An `Option` `mapM`'s output, positionally. -/
 theorem option_mapM_getElem? {α β : Type} {f : α → Option β} :
     ∀ {l : List α} {l' : List β}, l.mapM f = some l' →
-      ∀ (i : Nat) (x : α), l[i]? = some x → ∃ y, f x = some y ∧ l'[i]? = some y
-  | [], _, _, i, x, hx => by simp at hx
-  | a :: l, l', h, i, x, hx => by
-    rw [List.mapM_cons] at h
-    cases hfa : f a with
-    | none => rw [hfa] at h; exact nomatch h
-    | some b =>
-      rw [hfa] at h
-      cases hl : l.mapM f with
-      | none => simp [hl] at h
-      | some bs =>
-        simp only [hl, Option.bind_eq_bind, Option.bind_some, Option.pure_def,
-          Option.some.injEq] at h
-        subst h
-        cases i with
-        | zero =>
-          simp only [List.getElem?_cons_zero, Option.some.injEq] at hx
-          subst hx
-          exact ⟨b, hfa, rfl⟩
-        | succ i =>
-          simp only [List.getElem?_cons_succ] at hx ⊢
-          exact option_mapM_getElem? hl i x hx
+      ∀ (i : Nat) (x : α), l[i]? = some x → ∃ y, f x = some y ∧ l'[i]? = some y :=
+  fun h => (option_mapM_aligned h).2
 
 /-- **Member `t`'s hole** is the variable `nP + t` carrying the member's
 stored type at the canonical parameters. -/
@@ -189,23 +141,8 @@ theorem nestHoles_getElem? {ctx : NestCtx} {holes : List Expr} (h : nestHoles ct
 
 /-- An `Option` `mapM` keeps the length. -/
 theorem option_mapM_length {α β : Type} {f : α → Option β} :
-    ∀ {l : List α} {l' : List β}, l.mapM f = some l' → l'.length = l.length
-  | [], l', h => by
-    simp only [List.mapM_nil, Option.pure_def, Option.some.injEq] at h
-    subst h; rfl
-  | a :: l, l', h => by
-    rw [List.mapM_cons] at h
-    cases hfa : f a with
-    | none => rw [hfa] at h; exact nomatch h
-    | some b =>
-      rw [hfa] at h
-      cases hl : l.mapM f with
-      | none => simp [hl] at h
-      | some bs =>
-        simp only [hl, Option.bind_eq_bind, Option.bind_some, Option.pure_def,
-          Option.some.injEq] at h
-        subst h
-        simp [option_mapM_length hl]
+    ∀ {l : List α} {l' : List β}, l.mapM f = some l' → l'.length = l.length :=
+  fun h => (option_mapM_aligned h).1
 
 /-- One hole per member. -/
 theorem nestHoles_length {ctx : NestCtx} {holes : List Expr} (h : nestHoles ctx = some holes) :
@@ -218,12 +155,27 @@ theorem nestHoles_mem {ctx : NestCtx} {holes : List Expr} (h : nestHoles ctx = s
     ∀ x ∈ holes, ∃ i cv ty, ctx.formers[i]? = some cv ∧
       instPisWith ctx.params cv.type = some ty ∧ x = .fvar (ctx.nP + i) ty := by
   intro x hx
-  obtain ⟨mm, -, hf⟩ := option_mapM_mem h x hx
-  split at hf
-  · next cv hfind =>
-    obtain ⟨ty, hty, rfl⟩ := Option.map_eq_some_iff.mp hf
-    exact ⟨mm, cv, ty, hfind, hty, rfl⟩
-  · exact nomatch hf
+  have ⟨i, hi, eq⟩ := List.getElem_of_mem hx
+  have ⟨cv, ty, hf, ht, he⟩ := nestHoles_getElem? h (nestHoles_length h ▸ hi)
+  rw [List.getElem?_eq_getElem hi, eq] at he
+  exact ⟨i, cv, ty, hf, ht, Option.some.inj he⟩
+
+/-- The member holes are variables, well scoped above them (their types
+are the formers at the canonical parameters). -/
+theorem nestHoles_ok {ctx : NestCtx} (hc : NestCtxOk ctx)
+    (hpar : ∀ x ∈ ctx.params, WScoped ctx.nP x) {holes : List Expr}
+    (h : nestHoles ctx = some holes) :
+    ∀ x ∈ holes, WScoped (ctx.hiAt 0) x ∧ ∃ i ty, x = .fvar i ty := by
+  intro x hx
+  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hx
+  have hi' : i < ctx.names.length := nestHoles_length h ▸ hi
+  have ⟨cv, ty, hf, inst, get⟩ := nestHoles_getElem? h hi'
+  rw [List.getElem?_eq_getElem hi] at get
+  rw [Option.some.inj get]
+  simp only [WScoped]
+  exact ⟨⟨by simp [NestCtx.hiAt]; omega, WScoped.mono (by omega)
+    (wscoped_instPisWith hpar (WScoped.of_not_hasFvar (hc.2 _ (List.mem_of_getElem? hf))) inst)⟩,
+    _, _, rfl⟩
 
 /-! ## The seeds: their keys
 

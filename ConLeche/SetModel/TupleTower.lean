@@ -92,8 +92,6 @@ noncomputable def towerSetQ (w : Nat) {n : Nat} : TeleS V n → (List V → V) �
 /-- The tupler with a terminal value. -/
 noncomputable def mkTowerQ (as : List V) (q : V) : V := as.foldr spair q
 
-@[simp] theorem towerSetQ_nil (w : Nat) (Q : List V → V) : towerSetQ w (.nil : TeleS V 0) Q = Q [] :=
-  rfl
 theorem towerSetQ_cons (w : Nat) {n : Nat} (A : V) (B : V → TeleS V n) (Q : List V → V) :
     towerSetQ w (.cons A B) Q = sigmaSet w A fun a => towerSetQ w (B a) fun as => Q (a :: as) :=
   rfl
@@ -155,12 +153,6 @@ theorem projList_mkTower : ∀ (n : Nat) (as : List V), as.length = n →
       = a :: as
     rw [sfst_spair, ssnd_spair, projList_mkTower n as (Nat.succ.inj h)]
 
-theorem projList_pt : ∀ n : Nat, projList n (pt : V) = List.replicate n pt
-  | 0 => rfl
-  | n + 1 => by
-    show sfst (pt : V) :: projList n (ssnd (pt : V)) = pt :: List.replicate n pt
-    rw [sfst_pt, ssnd_pt, projList_pt n]
-
 /-- `projS` fixes `pt`: the interface's pt-vs-pair separation
 (`sfst_pt`/`ssnd_pt`, from `pt_ne_kpair`) makes projection-of-`pt`
 return `pt` — the correct proof-field answer, with no separate
@@ -186,13 +178,6 @@ noncomputable def ptAt (w : Nat) (x : V) : V := if w = 0 then pt else x
 
 theorem ptAt_zero (x : V) : ptAt 0 x = (pt : V) := rfl
 theorem ptAt_pos {w : Nat} (hw : w ≠ 0) (x : V) : ptAt w x = x := ite_eq_right hw
-
-/-- `ptAt` of a member of a set that holds the point at `0`. -/
-theorem ptAt_mem {w : Nat} {S x : V} (h0 : w = 0 → (pt : V) ∈ˢ S) (hx : w ≠ 0 → x ∈ˢ S) :
-    ptAt w x ∈ˢ S := by
-  by_cases hw : w = 0
-  · rw [hw, ptAt_zero]; exact h0 hw
-  · rw [ptAt_pos hw]; exact hx hw
 
 theorem mem_towerSetQ {w n : Nat} {T : TeleS V n} {Q : List V → V} {x : V}
     (hQ : w = 0 → ∀ as, FitsS T as → Q as ∈ˢ (univZero : V)) :
@@ -244,18 +229,6 @@ theorem mem_towerSetQ_iff {w n : Nat} {T : TeleS V n} {Q : List V → V} {x : V}
   · simp [hw, ptAt, and_comm, and_assoc, and_left_comm]
   · simp [hw, ptAt]
 
-/-- Above `0`, the tower with a terminal set is its tupled fits. -/
-theorem mem_towerSetQ_pos {w : Nat} (hw : w ≠ 0) {n : Nat} {T : TeleS V n} {Q : List V → V}
-    {x : V} : x ∈ˢ towerSetQ w T Q ↔ ∃ as q, FitsS T as ∧ q ∈ˢ Q as ∧ x = mkTowerQ as q := by
-  rw [mem_towerSetQ_iff fun h => absurd h hw]
-  exact ⟨fun h => h.resolve_left (fun h' => hw h'.1) |>.2, fun h => Or.inr ⟨hw, h⟩⟩
-
-/-- **Intro**, above `0`. -/
-theorem mkTowerQ_mem {w : Nat} (hw : w ≠ 0) {n : Nat} {T : TeleS V n} {Q : List V → V}
-    {as : List V} {q : V} (has : FitsS T as) (hq : q ∈ˢ Q as) :
-    mkTowerQ as q ∈ˢ towerSetQ w T Q :=
-  (mem_towerSetQ_pos hw).mpr ⟨as, q, has, hq, rfl⟩
-
 theorem mem_towerSet {w n : Nat} {T : TeleS V n} {x : V} :
     x ∈ˢ towerSet w T ↔ ∃ as, FitsS T as ∧ x = ptAt w (mkTower as) := by
   unfold towerSet
@@ -295,12 +268,6 @@ theorem projS_mkTower : ∀ (i : Nat) (as : List V) (h : i < as.length),
     show projS i (ssnd (spair a (mkTower as))) = as[i]'(Nat.lt_of_succ_lt_succ h)
     rw [ssnd_spair]
     exact projS_mkTower i as (Nat.lt_of_succ_lt_succ h)
-
-/-- A field projection of a point-terminated tower, `getD`-form. -/
-theorem projS_mkTower_getD {fs : List V} {i : Nat} (hi : i < fs.length) :
-    projS i (mkTower (fs ++ [pt])) = fs.getD i pt := by
-  rw [projS_mkTower i (fs ++ [pt]) (by simp; omega), List.getElem_append_left hi,
-    List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]
 
 /-- **Eta + elim** (graph regime): every carrier member IS the tower
 of its own projections, and those projections fit the telescope. -/
@@ -400,24 +367,6 @@ theorem FitsS.getD_mem {n : Nat} {T : TeleS V n} {as : List V} (h : FitsS T as) 
   have hl := h.length_eq
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (hl ▸ hi), Option.getD_some]
   exact fitsS_mem_teleNth h i hi
-
-/-- **A fit of length `n + 1` is a fit of its initial part followed by its last value.** -/
-theorem FitsS.eq_dropLast {n : Nat} {T : TeleS V (n + 1)} {as : List V} (h : FitsS T as) :
-    as = as.dropLast ++ [as.getLastD pt] := by
-  have hl := h.length_eq
-  have key : ∀ bs : List V, bs ≠ [] → bs = bs.dropLast ++ [bs.getLastD pt] := by
-    intro bs hbs
-    induction bs with
-    | nil => exact absurd rfl hbs
-    | cons b bs ih =>
-      cases bs with
-      | nil => rfl
-      | cons c cs =>
-        have := ih (List.cons_ne_nil _ _)
-        simp only [List.dropLast_cons_cons, List.getLastD_cons, List.cons_append] at this ⊢
-        exact congrArg (b :: ·) this
-  exact key as (by rintro rfl; simp at hl)
-
 
 /-- **Two telescopes agree along fits**: equal first domains, and agreeing continuations at
 every member of it.  What two readings of one stored telescope satisfy. -/

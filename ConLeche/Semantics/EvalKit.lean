@@ -28,10 +28,8 @@ SubstAV, LitStep, DefEqStep}`, restated over `eval`/`WellDenoted`
   `denote_substFvars`/`denote_substFvarAt`): `Expr.substFvars` and `Expr.substFvarAt` are
   changes of the free-variable valuation (`eval_substFvars`, `eval_substFvarAt`, and their
   `WD_` twins);
-* **instantiation along a spine** (`denote_instPisAt_peel`, `TeleFitPA`): `instantiateList`
-  at closed values is a bound-variable update (`eval_instantiateList`), and `instPisAt`'s
-  residual is the telescope body at the values (`eval_instPisAt`), with the peeled domains the
-  value telescope's (`fitsS_evalTele_iff_instPisAt`).
+* **instantiation along a spine**: `instantiateList` at closed values is a bound-variable
+  update (`eval_instantiateList`).
 
 `Sat`, `CtxOk` and the shifted valuations have no counterpart: a free variable is read by its
 level (`FvarsOk`).
@@ -215,12 +213,6 @@ theorem pushList_instE (x : V) : ∀ (xs : List V) (k : Nat) (ρ : BVarIdx → V
     rw [pushList, pushList, push_instE, pushList_instE x ys (k + 1) (push y ρ), List.length_cons,
       Nat.add_assoc, Nat.add_comm 1]
 
-/-- Values lying in values, pairwise (a spine against its peeled domains). -/
-def MemAll : List V → List V → Prop
-  | [], [] => True
-  | x :: xs, D :: Ds => x ∈ˢ D ∧ MemAll xs Ds
-  | _, _ => False
-
 /-- **A telescope instantiated at a closed term** is the telescope read under the term's value
 (where it has its binders): its shape, its value telescope and its body. -/
 theorem evalTele_instantiate1 {a : Expr} (ha : a.looseBVarsBounded 0 = true) :
@@ -259,45 +251,6 @@ theorem evalTele_instantiate1 {a : Expr} (ha : a.looseBVarsBounded 0 = true) :
   | _ + 1, .const _ _, _, _, h | _ + 1, .app _ _, _, _, h | _ + 1, .lam _ _, _, _, h
   | _ + 1, .letE _ _ _, _, _, h | _ + 1, .lit _, _, _, h | _ + 1, .proj _ _ _, _, _, h => by
     simp [Expr.stripPis] at h
-
-/-- **`instPisAt`'s residual is the telescope's body at the values**, and its domains are the
-value telescope's (the fit-free peel `denote_instPisAt_peel` and the readings' `TeleFitPA`):
-at closed arguments and a type with the binders, a spine of values fits the value telescope
-exactly when each value lies in its peeled domain. -/
-theorem eval_instPisAt : ∀ (args : List Expr) {ty rest : Expr} {ds : List Expr} (ρ : BVarIdx → V),
-    (∀ a ∈ args, a.looseBVarsBounded 0 = true) → (ty.stripPis args.length).isSome = true →
-    Expr.instPisAt args ty = some (ds, rest) →
-    eval M φ σ ρ rest =
-        eval M φ σ (pushList (args.map (eval M φ σ ρ)) ρ) (piBody args.length ty) ∧
-    (FitsS (evalTele M φ σ args.length ρ ty) (args.map (eval M φ σ ρ)) ↔
-      MemAll (args.map (eval M φ σ ρ)) (ds.map (eval M φ σ ρ)))
-  | [], ty, rest, ds, ρ, _, _, h => by
-    simp only [Expr.instPisAt, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h
-    exact ⟨rfl, by simp [evalTele, MemAll]⟩
-  | a :: as, .forallE dom body, rest, ds, ρ, hargs, hpis, h => by
-    simp only [Expr.instPisAt, Option.map_eq_some_iff, Prod.exists] at h
-    obtain ⟨ds', rest', hrec, hds⟩ := h
-    simp only [Prod.mk.injEq] at hds
-    obtain ⟨rfl, rfl⟩ := hds
-    have ha := hargs a List.mem_cons_self
-    have has : ∀ x ∈ as, x.looseBVarsBounded 0 = true :=
-      fun x hx => hargs x (List.mem_cons_of_mem _ hx)
-    simp only [List.length_cons, Expr.stripPis, Option.isSome_map] at hpis
-    obtain ⟨hs', htele, hbody⟩ := evalTele_instantiate1 (M := M) (φ := φ) (σ := σ) ha
-      as.length body 0 ρ hpis
-    obtain ⟨hr, hf⟩ := eval_instPisAt as ρ has hs' hrec
-    rw [instE_zero] at htele hbody
-    refine ⟨?_, ?_⟩
-    · rw [hr, hbody _ (by simp)]; rfl
-    · rw [List.map_cons, List.map_cons, MemAll, ← hf]
-      show (_ ∧ _) ↔ _
-      rw [htele]
-  | _ :: _, .bvar _, _, _, _, _, _, h | _ :: _, .fvar _ _, _, _, _, _, _, h
-  | _ :: _, .sort _, _, _, _, _, _, h | _ :: _, .const _ _, _, _, _, _, _, h
-  | _ :: _, .app _ _, _, _, _, _, _, h | _ :: _, .lam _ _, _, _, _, _, _, h
-  | _ :: _, .letE _ _ _, _, _, _, _, _, h | _ :: _, .lit _, _, _, _, _, _, h
-  | _ :: _, .proj _ _ _, _, _, _, _, _, h => by simp [Expr.instPisAt] at h
 
 /-- **A list read below its length** with a default is its entry. -/
 theorem getD_of_lt {α : Type _} {as : List α} {i : Nat} (d : α) (h : i < as.length) :

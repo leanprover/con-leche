@@ -696,9 +696,9 @@ theorem posDR_posD {n : Nat} {J : PosJR} (h : PosDR ops env ctx n J) :
     · have heq := hnI'.symm.trans hnI
       simp only [Except.ok.injEq, Prod.mk.injEq] at heq
       rw [heq.2] at hhd
-      exact ⟨_, .contNew hw hocc hfn hnm hC hlen hquot hidx hds hdsw hnI hhd hsc hd'⟩
+      exact ⟨_, .contNew hw hocc hfn hnm hC hlen hquot hidx hds hnI hhd hd'⟩
     · exact ⟨_, .contHit hw hocc hfn hnm hC hlen hquot hidx
-        (fun x hx => ⟨(hds x hx).1, hfree x hx⟩) hdsw' hnI hmem hd'⟩
+        (fun x hx => ⟨(hds x hx).1, hfree x hx⟩) hnI hmem hd'⟩
   | frame hne hhd hhdC hnd hinst hblk hgrp hctors hkty _ _ ih =>
     obtain ⟨ts, hd⟩ := ih
     exact ⟨ts, .frame hne hhd hhdC hnd hinst hblk hgrp hctors hkty hd⟩

@@ -588,52 +588,38 @@
 == ConLeche/SetModel/Access.lean#L224
    224  theorem closed_of_acc (hw : w ≠ 0) (hA : A ∈ˢ (tg w : V)) (hmaps : MapsTuple w k Is Φ)
 
-== ConLeche/Model/Inductives/GenFam.lean#L147-L180
-   147    refine hind (G.Result xs) ?_
-   148    intro c hc i hi j fs hf ih
-   149    have hty := hF c hc i hi _ (TgtCls.inj_mem G.ok hc hi hf)
-   150    refine ⟨?_, ?_, mem, hty⟩
-   151    · classical
-   152      let f := fun (q : GenIh V) (bs : List V) =>
-   153        if h : q ∈ G.ihd xs c j fs ∧ FitsS q.tele bs then
-   154          (ih q h.1 bs h.2 ((hcall c hc j hf.1 i fs hi hf q h.1).2 bs h.2)).ex.choose
-   155        else pt
-   156      refine ⟨_, .ctor (f := f) hc hi hf rfl fun q hq bs hbs => ?_⟩
-   157      dsimp only [f]
-   158      rw [dite_eq_left (And.intro hq hbs)]
-   159      exact Exists.choose_spec _
-   160    intro v w hv hw
-   161    by_cases hℓ : G.ℓ = 0
-   162    · rw [hℓ, univ_zero] at hty
-   163      exact (eq_pt_of_mem_univZero hty (mem hv)).trans (eq_pt_of_mem_univZero hty (mem hw)).symm
-   164    have inj : ∀ j' fs', G.C.fit xs c i j' fs' → G.C.injX c j fs = G.C.injX c j' fs' →
-   165        j = j' ∧ fs = fs' := by
-   166      intro j' fs' hf' he
-   167      by_cases h : (G.C.D c).w (G.C.ψ c) = 0
-   168      · exact hlic hℓ c hc h i hi j fs j' fs' hf hf'
-   169      exact (G.ok.cl c hc).mkInj _ h _ (G.ok.lt_N hc) j fs j' fs' hf.1 hf'.1
-   170        hf.2.1.length_eq hf'.2.1.length_eq he
-   171    cases hv with
-   172    | ctor _ _ hf₁ e₁ h₁ =>
-   173      cases hw with
-   174      | ctor _ _ hf₂ e₂ h₂ =>
-   175        obtain ⟨rfl, rfl⟩ := inj _ _ hf₁ e₁
-   176        obtain ⟨rfl, rfl⟩ := inj _ _ hf₂ e₂
-   177        congr 2
-   178        refine List.map_congr_left fun q hq => lamTele_congr _ fun bs hbs => ?_
-   179        exact (ih q hq bs hbs ((hcall c hc _ hf.1 i fs hi hf q hq).2 bs hbs)).unique
-   180          (h₁ q hq bs hbs) (h₂ q hq bs hbs)
+== ConLeche/Model/Inductives/Recursor.lean#L88-L99
+    88  theorem Sound.functional {a : Call V k} {v : V} (e : A.Eval a v) :
+    89      ∀ {w}, A.Eval a w → v = w := by
+    90    induction e with
+    91    | @intro a j fs f hc children ih =>
+    92      intro w other
+    93      cases other with
+    94      | @intro _ j' fs' g hc' children' =>
+    95        rcases h.unique a j fs j' fs' hc hc' with ⟨rfl, rfl⟩ | sub
+    96        · unfold step
+    97          refine congrArg (fun ys => appList _ (fs ++ ys)) (List.map_congr_left fun r hr => ?_)
+    98          exact lamTele_congr r.args fun xs hx => ih r hr xs hx (children' r hr xs hx)
+    99        · exact sub _ _ (h.mem (.intro f hc children)) (h.mem (.intro g hc' children'))
 
-== ConLeche/Model/Inductives/BlockStep.lean#L326-L334
-   326  theorem blockInstall (hgen : GenOpen V) :
-   327      ∀ {env env₂ : Env} {block : List ConstantInfo} {nPd : Nat}
-   328      {p₀ : ConLeche.BlockShape} (m : EnvModel V env),
-   329      OffBase env m.M → LfpCover m [] → NatFacts env →
-   330      ConLeche.readBlock nPd block = .ok p₀ →
-   331      (∀ c ∈ block, ConLeche.reservedBasisNames.contains c.name = false) →
-   332      ConLeche.Semantics.BlockRun env block p₀ env₂ → ConLeche.EnvWF env₂ →
-   333      (∀ M' : Name → List Nat → V, AgreeOn env m.M M' → StrLaw env₂ M') →
-   334      ∃ m' : EnvModel V env₂, AgreeOn env m.M m'.M ∧ LfpCover m' [] ∧ NatFacts env₂ := by
+== ConLeche/Model/Inductives/Recursor.lean#L101-L109
+   101  theorem Sound.total (a : Call V k) (ha : A.Valid a) : ∃ v, A.Eval a v := by
+   102    classical
+   103    refine h.induction (fun b => ∃ v, A.Eval b v) (fun b j fs hc ih => ?_) a ha
+   104    let f := fun x => if hx : ∃ v, A.Eval x v then Classical.choose hx else empty
+   105    refine ⟨_, .intro f hc fun r hr xs hx => ?_⟩
+   106    have ex := ih r hr xs hx
+   107    unfold f
+   108    rw [dite_eq_left ex]
+   109    exact Classical.choose_spec ex
+
+== ConLeche/Model/Inductives/Install.lean#L17-L22
+    17  theorem blockInstall {n : Nat} (m : EnvModel V env) (off : OffBase env m.M)
+    18      (cover : LfpCover m []) (nat : NatFacts env) (read : readBlock n block = .ok raw)
+    19      (free : ∀ c ∈ block, reservedBasisNames.contains c.name = false)
+    20      (run : BlockRun env block raw env₂) (wf : EnvWF env₂)
+    21      (str : ∀ N : Name → List Nat → V, AgreeOn env m.M N → StrLaw env₂ N) :
+    22      ∃ m' : EnvModel V env₂, AgreeOn env m.M m'.M ∧ LfpCover m' [] ∧ NatFacts env₂ := by
 
 == ConLeche/Kernel/CoreDefs.lean#L709-L717
    709  /-- The certified structural-`Nat` operations.  Six of them

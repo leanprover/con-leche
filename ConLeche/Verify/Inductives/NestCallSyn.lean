@@ -36,20 +36,6 @@ theorem eraseFVarTys_eq_iff : ∀ {a b : Expr}, a.eraseFVarTys = b.eraseFVarTys 
   induction a <;> intro b <;> cases b <;>
     simp_all [eraseFVarTys, replaceFVars, ErasedEq, and_comm, and_left_comm]
 
-theorem eraseFVarTys_getAppFn (x : Expr) :
-    x.eraseFVarTys.getAppFn = x.getAppFn.eraseFVarTys := by
-  induction x with
-  | app _ _ ih _ => exact ih
-  | _ => rfl
-
-theorem eraseFVarTys_getAppArgs (x : Expr) :
-    x.eraseFVarTys.getAppArgs = x.getAppArgs.map Expr.eraseFVarTys := by
-  induction x with
-  | app f a ih _ =>
-    show (Expr.app f.eraseFVarTys a.eraseFVarTys).getAppArgs = _
-    simp only [Expr.getAppArgs, ih, List.map_append, List.map_cons, List.map_nil]
-  | _ => rfl
-
 /-! ## Reading a closed telescope back and opening it -/
 
 /-- One binder closed (`abstract1`), the holes replaced, reopened at `x`:
@@ -235,15 +221,6 @@ theorem ErasedEq.substFvars {b D : Nat} {s : Nat → Expr} :
   | _ =>
     intro y h
     cases y <;> simp only [ErasedEq] at h <;> simp only [Expr.substFvars, ErasedEq] <;> grind
-
-/-- `substFvars` passes a Π-tower. -/
-theorem substFvars_mkPisOf {b D : Nat} {s : Nat → Expr} :
-    ∀ (tele : List Expr) (X : Expr),
-      Expr.substFvars b D s (Expr.mkPisOf tele X)
-        = Expr.mkPisOf (tele.map (Expr.substFvars b D s)) (Expr.substFvars b D s X)
-  | [], _ => rfl
-  | t :: r, X => by
-    simp only [Expr.mkPisOf, Expr.substFvars, List.map_cons, substFvars_mkPisOf r X]
 
 end Expr
 

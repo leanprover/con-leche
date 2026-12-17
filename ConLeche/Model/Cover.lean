@@ -256,19 +256,6 @@ theorem ctorEntry_head {c₀ : ConstantInfo} {cv : ConstantVal} {nPc nF : Nat}
   · rw [ite_eq_right (by simpa using hne)] at h
     exact nomatch h
 
-/-- The cons premise `hhead` at a constructor whose head is `T`. -/
-theorem hhead_ctor {env : Env} {ex : List Name} {c₀ : ConstantInfo} {cv : ConstantVal}
-    {nPc nF : Nat} {bs : List Expr} {body : Expr} {T iT₀ : Name}
-    {us : List Level}
-    (hc : c₀ = .ctorInfo cv nPc nF iT₀) (hs : cv.type.stripPis (nPc + nF) = some (bs, body))
-    (hg : body.getAppFn = .const T us)
-    (hT : T ∈ ex ∨ ∃ cv caps, env.find? T = some (.indInfo cv caps) ∧ caps.all = []) :
-    ∀ cv nPc nF iT, c₀ = .ctorInfo cv nPc nF iT → ∀ C, (ctorEntry C c₀).isSome = true →
-      C ∈ ex ∨ ∃ cv caps, env.find? C = some (.indInfo cv caps) ∧ caps.all = [] := by
-  intro _ _ _ _ _ C h
-  rw [ctorEntry_head hc hs hg h]
-  exact hT
-
 omit [SetTheory V] in
 /-- **Ownership at a one-member block**, from its former, its stored
 constructor entries and their lookups. -/
@@ -317,28 +304,6 @@ theorem lfpOwn_one {env : Env} {D : LfpDatum V} {T : Name} {cv : ConstantVal}
     refine ⟨L[j].1, nP', L[j].2, iT, hfj', ?_⟩
     rw [hm]
     exact hconcl nP' L hL j hjL
-
-omit [SetTheory V] in
-/-- **Ownership at a one-member block without constructors**, recorded
-right after its former's cons. -/
-theorem lfpOwn_former0 {env : Env} {c₀ : ConstantInfo}
-    {cv : ConstantVal} {caps : ConLeche.IndCaps} (hc : c₀ = .indInfo cv caps)
-    (hcn : caps.ctors = []) {D : LfpDatum V} (hk : D.k = 1)
-    (hm : D.member 0 = c₀.name) (hn : D.nctors 0 = 0) (hnd : cv.levelParams.Nodup)
-    (hp : D.nP = caps.nparams) : LfpOwn ⟨c₀ :: env.consts, env.tables⟩ D := by
-  subst hc
-  refine lfpOwn_one (cs := []) hk hm (ConLeche.Env.find?_cons_self _ _) ?_
-    ⟨caps.nparams, [], rfl, hn.symm, fun j hj => absurd hj (Nat.not_lt_zero j)⟩
-    (fun nP' h => by
-      obtain rfl : caps.nparams = nP' := by
-        simp only [nestPick, Option.some.injEq, Prod.mk.injEq] at h; exact h.1
-      exact ⟨hnd, hp⟩) hnd
-    (fun nP' L h j hj => by
-      simp only [nestPick, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨-, rfl⟩ := h
-      exact absurd hj (Nat.not_lt_zero j))
-    (fun j _ hj _ _ => absurd hj (by omega))
-  rw [hcn]; rfl
 
 /-- **Coverage**, except at the names `ex`; with constructor ownership. -/
 structure LfpCover {env : Env} (mp : EnvModel V env) (ex : List Name) : Prop where
@@ -538,27 +503,6 @@ theorem LfpCover.addLfp_to {env : Env} {mp : EnvModel V env} {ex ex'' : List Nam
     (hex : ex.filter (· ∉ D.names) = ex'') (hwid : D.N = D.k := by rfl) :
     LfpCover (mp.addLfp D hok) ex'' :=
   hex ▸ h.addLfp D hok hnd hlen hall hown hwid
-
-/-- A one-member block's record empties the exemption list its former's
-cons opened. -/
-theorem filter_not_mem_self (n : Name) : [n].filter (· ∉ [n]) = [] := by
-  simp
-
-/-- A one-member block's names are distinct. -/
-theorem nodup_one (n : Name) : [n].Nodup := by simp
-
-omit [SetTheory V] in
-/-- `LfpCover.addLfp`'s `all` premise at a one-member block: its former's
-stored `all`. -/
-theorem lfpAll_one {env' : Env} {D : LfpDatum V} {n : Name} {c : ConstantInfo} (hk : D.k = 1)
-    (hm : D.member 0 = n) (hf0 : env'.find? n = some c)
-    (hc : ∀ cv caps, c = .indInfo cv caps → caps.all = D.names) :
-    ∀ mm, mm < D.k → ∀ cv caps,
-      env'.find? (D.member mm) = some (.indInfo cv caps) → caps.all = D.names := by
-  intro mm hmm cv caps hf
-  obtain rfl : mm = 0 := by omega
-  rw [hm, hf0] at hf
-  exact hc cv caps (Option.some.inj hf)
 
 /-! ## `Nat`'s block, stored at once -/
 
