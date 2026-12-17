@@ -10,7 +10,7 @@ import ConLeche.Semantics.EvalLift
 import ConLeche.Verify.IndFrame
 import ConLeche.Verify.ProjGuard
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower

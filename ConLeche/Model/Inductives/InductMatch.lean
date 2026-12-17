@@ -7,7 +7,7 @@ import ConLeche.Verify.IndFrame
 import ConLeche.Semantics.EvalGen
 import ConLeche.Model.Env.LfpFormer
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 

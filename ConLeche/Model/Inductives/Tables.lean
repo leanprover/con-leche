@@ -3,7 +3,7 @@ module
 public import ConLeche.Model.Inductives.Rules
 import ConLeche.Verify.Inductives.BlockShapeInv
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 open Sem SetTheory

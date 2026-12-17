@@ -5,7 +5,7 @@ public import ConLeche.SetModel.TeleAcc
 import ConLeche.SetModel.Access
 import ConLeche.Verify.Inductives.PosDeriv
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model
 open Sem SetTheory SetModel Tower
@@ -19,12 +19,12 @@ inductive SupportAdm (ctx : NestCtx) (prog : List NestHole) (o : Occ V) : Prop w
   | intro {h : NestHole} : nestHoleAt ctx prog o.1 = some h → o.2.1.length = h.nIdx →
     SupportAdm ctx prog o
 
-def supportHolds (σ : Nat → V) (o : Occ V) : Prop := o.2.2 ∈ˢ appList (σ o.1) o.2.1
+@[expose] def supportHolds (σ : Nat → V) (o : Occ V) : Prop := o.2.2 ∈ˢ appList (σ o.1) o.2.1
 
-def InvOnF (P : Nat → Prop) (f : (Nat → V) → V) : Prop :=
+@[expose] def InvOnF (P : Nat → Prop) (f : (Nat → V) → V) : Prop :=
   ∀ σ τ, (∀ i, P i → σ i = τ i) → f σ = f τ
 
-def SupportDepends (ctx : NestCtx) (prog : List NestHole) (e : Expr) (i : Nat) : Prop :=
+@[expose] def SupportDepends (ctx : NestCtx) (prog : List NestHole) (e : Expr) (i : Nat) : Prop :=
   i < ctx.nP ∨ ctx.hiAt prog.length ≤ i ∧ e.nestOcc [] i (i + 1) = true
 
 structure SupportRel (u : Nat) (ctx : NestCtx) (prog : List NestHole) (R : SupportFrames V) : Prop where

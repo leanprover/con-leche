@@ -7,7 +7,7 @@ import ConLeche.Verify.BridgeWfImp
 import ConLeche.Semantics.EvalGen
 import ConLeche.Model.Env.CanonCrest
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower

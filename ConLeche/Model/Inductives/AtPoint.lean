@@ -10,7 +10,7 @@ import ConLeche.Verify.PropReadInst
 import ConLeche.Model.Env.CanonCrest
 import ConLeche.Verify.InferLemmas
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower

@@ -9,7 +9,7 @@ import ConLeche.Verify.Inductives.NestContInv
 import ConLeche.Model.Rules.IotaSound
 import ConLeche.Model.Rules.Sound
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower

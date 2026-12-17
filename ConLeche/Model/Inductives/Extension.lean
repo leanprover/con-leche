@@ -4,7 +4,7 @@ public import ConLeche.Model.Inductives.Values
 public import ConLeche.Model.Install
 import ConLeche.Model.Env.CanonCrest
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 open Sem SetTheory
@@ -70,7 +70,7 @@ theorem Entry.data {ci} (h : I.Entry ci) : Data ci := by
   | constructor => exact .ctor
   | recursor => exact .recursor
 
-noncomputable def extendBy (m : EnvModel V env) {E : Env} {N : Name → List Nat → V}
+@[expose] noncomputable def extendBy (m : EnvModel V env) {E : Env} {N : Name → List Nat → V}
     (wf : EnvWF E) (agree : AgreeOn env m.M N) (laws : EnvLaws V E N)
     (keep : ∀ n ci, env.find? n = some ci → E.find? n = some ci)
     (P : ConstantInfo → Prop)

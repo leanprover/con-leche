@@ -7,7 +7,7 @@ import ConLeche.SetModel.IdxTuple
 import ConLeche.Verify.Subst
 import ConLeche.Semantics.EvalGen
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower

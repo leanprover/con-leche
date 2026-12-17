@@ -9,7 +9,7 @@ import ConLeche.Model.Env.CanonCrest
 import ConLeche.SetModel.PiTeleSort
 import ConLeche.Semantics.EvalGen
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower

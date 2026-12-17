@@ -8,7 +8,7 @@ import ConLeche.Verify.Extend.Inversions
 import ConLeche.Model.Capstone
 import ConLeche.Semantics.EvalGen
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower

@@ -10,7 +10,7 @@ import ConLeche.Verify.Inductives.ReplaceApps
 import ConLeche.Semantics.EvalGen
 import ConLeche.Model.Env.LfpFormer
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower

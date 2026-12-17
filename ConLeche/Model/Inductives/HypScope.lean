@@ -5,7 +5,7 @@ import ConLeche.Semantics.EvalGen
 import ConLeche.Verify.InferLeaves
 import ConLeche.Verify.Shift
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower

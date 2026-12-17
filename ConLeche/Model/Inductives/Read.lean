@@ -9,7 +9,7 @@ import ConLeche.Verify.EnvGuards
 import ConLeche.Verify.PropReadInst
 import ConLeche.Verify.Inductives.BlockWF
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 open Sem

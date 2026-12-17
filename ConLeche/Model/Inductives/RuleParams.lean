@@ -13,7 +13,7 @@ import ConLeche.Semantics.EvalGen
 import ConLeche.Verify.Inductives.TargetAuxFire
 import ConLeche.Verify.Inductives.GenRecScoped
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower

@@ -4,7 +4,7 @@ public import ConLeche.Model.Inductives.WalkBound
 import ConLeche.Verify.Shift
 import ConLeche.Semantics.EvalGen
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
@@ -76,7 +76,7 @@ theorem ordinaryInv (free : e.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = 
     exact ag i (h.imp_right (fun le => ⟨le, occ⟩))
   rfl
 
-noncomputable def paramPart (p : Nat) (σ : Nat → V) (l : Nat) := if l < p then σ l else empty
+@[expose] noncomputable def paramPart (p : Nat) (σ : Nat → V) (l : Nat) := if l < p then σ l else empty
 
 theorem prefixInv {res : Expr} {nds : List Expr} {fs pre : List V}
     (len : nds.length = n) (hi : i < n) (hd : nds[i]? = some e)

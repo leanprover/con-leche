@@ -9,7 +9,7 @@ import ConLeche.Verify.Shift
 import ConLeche.Verify.IndFrame
 import ConLeche.Verify.Inductives.RecCheckRun
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower

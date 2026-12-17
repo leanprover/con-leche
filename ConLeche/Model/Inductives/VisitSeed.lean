@@ -7,7 +7,7 @@ import ConLeche.Verify.Inductives.ClassGenScope
 import ConLeche.Semantics.EvalGen
 import ConLeche.Verify.IndFrame
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 open Sem SetTheory SetModel Tower

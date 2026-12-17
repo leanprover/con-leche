@@ -5,7 +5,7 @@ import ConLeche.Model.Inductives.WalkSlot
 import ConLeche.Model.Inductives.WalkBound
 import ConLeche.Verify.InferLemmas
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 open Sem SetTheory SetModel Tower

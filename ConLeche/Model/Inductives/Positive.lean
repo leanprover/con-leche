@@ -3,7 +3,7 @@ module
 public import ConLeche.Model.Inductives.Storage
 import ConLeche.SetModel.IdxTuple
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model
 open SetModel SetTheory Tower

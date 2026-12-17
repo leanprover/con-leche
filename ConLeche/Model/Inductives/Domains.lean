@@ -8,7 +8,7 @@ import ConLeche.Verify.Inductives.BlockWF
 import ConLeche.Verify.Cached.BlockPushes
 import ConLeche.Model.Capstone
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 open Sem SetTheory SetModel Tower

@@ -6,7 +6,7 @@ import ConLeche.Semantics.EvalGen
 import ConLeche.Verify.Shift
 import ConLeche.Model.Rules.OpenKit
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 

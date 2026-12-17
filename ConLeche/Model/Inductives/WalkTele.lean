@@ -10,7 +10,7 @@ import ConLeche.Model.Rules.Motive
 import ConLeche.Model.Rules.OpenKit
 import ConLeche.Model.Rules.IotaSound
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 

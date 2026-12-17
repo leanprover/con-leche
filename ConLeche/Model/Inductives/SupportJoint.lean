@@ -3,7 +3,7 @@ module
 public import ConLeche.Model.Inductives.SupportMove
 import ConLeche.SetModel.PiTeleSort
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.FrameAt
 open Sem SetTheory SetModel Tower

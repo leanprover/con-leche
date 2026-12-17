@@ -8,7 +8,7 @@ import ConLeche.Model.Inductives.Fields
 import ConLeche.Model.Inductives.PrefixCheck
 import ConLeche.SetModel.Access
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
@@ -24,7 +24,7 @@ inductive RootRel (M : Name → List Nat → V) (ψ : Name → Nat) (ps : List V
     InTupleSpace ((I.datum M).w ψ) (I.datum M).N ((I.datum M).idx ψ ps) Y →
     RootRel M ψ ps (I.rootVal (M := M) ψ ps X) (I.rootVal (M := M) ψ ps Y)
 
-def rootItem (o : Occ V) : Occ V := (o.1 - I.p.nP, o.2)
+@[expose] def rootItem (o : Occ V) : Occ V := (o.1 - I.p.nP, o.2)
 
 theorem rootN : I.gen.ctx.nP = I.p.nP := by rw [I.rootCtx.1]; rfl
 

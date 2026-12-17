@@ -7,7 +7,7 @@ import ConLeche.Semantics.EvalGen
 import ConLeche.Verify.Inductives.ReplaceApps
 import ConLeche.Semantics.BasisTypesEq
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model
 open Sem SetTheory SetModel Tower
@@ -63,12 +63,12 @@ namespace FrameAt
 section
 variable (F : FrameAt m ctx prog us ds grp D)
 
-def assign (D : LfpDatum V) (φ : Name → Nat) (us : List Level) := Level.substFn φ D.lps us
+@[expose] def assign (D : LfpDatum V) (φ : Name → Nat) (us : List Level) := Level.substFn φ D.lps us
 
-noncomputable def values (M : Name → List Nat → V) (φ : Name → Nat) (ds : List Expr) (σ : Nat → V) :=
+@[expose] noncomputable def values (M : Name → List Nat → V) (φ : Name → Nat) (ds : List Expr) (σ : Nat → V) :=
   ds.map (eval M φ σ ρ₀)
 
-noncomputable def insert (M : Name → List Nat → V) (φ : Name → Nat) (D : LfpDatum V) (us : List Level)
+@[expose] noncomputable def insert (M : Name → List Nat → V) (φ : Name → Nat) (D : LfpDatum V) (us : List Level)
     (ds : List Expr) (grp : List (Name × Expr)) (hi : Nat) (σ : Nat → V) (Y : Nat → V) :=
   setFs σ hi (grp.map (fun p => D.holeVal (assign D φ us) (values M φ ds σ) Y (D.names.idxOf p.1)))
 

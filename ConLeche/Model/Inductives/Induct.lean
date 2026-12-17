@@ -4,7 +4,7 @@ public import ConLeche.Model.Inductives.InductCall
 public import ConLeche.Model.Inductives.Seed
 import ConLeche.Model.Inductives.SupportFrame
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
@@ -16,7 +16,7 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
   {D : LfpDatum V} {φ : Name → Nat} {ps qs : List V}
   {c : Fin I.gen.Ms.length} {matched : Fin I.gen.Ms.length → Prop} {m j : Nat} {fs args : List V}
 
-def Matches (I : IndSig env block raw env₂) (us : List Level) (ds : List Expr)
+@[expose] def Matches (I : IndSig env block raw env₂) (us : List Level) (ds : List Expr)
     (c : Fin I.gen.Ms.length) : Prop :=
   targetClassMatch (pureOps .verified) I.headEnv I.p (I.p.formers.map (·.type))
     (I.row c).pfvs (I.row c).lvls (I.row c).ds us ds = .ok true

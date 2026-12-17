@@ -14,7 +14,7 @@ import ConLeche.Model.Inductives.WalkBound
 import ConLeche.Verify.Inductives.NestCallSyn
 import ConLeche.Verify.Shift
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower

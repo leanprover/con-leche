@@ -9,7 +9,7 @@ import ConLeche.Verify.InstLevels
 import ConLeche.SetModel.PiTeleSort
 import ConLeche.Verify.Inductives.HoleImg
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower FrameAt

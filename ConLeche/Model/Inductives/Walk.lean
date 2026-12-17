@@ -9,7 +9,7 @@ import ConLeche.Verify.InferLeaves
 import ConLeche.Verify.CheckerF
 import ConLeche.Model.Env.CanonCrest
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 

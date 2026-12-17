@@ -14,7 +14,7 @@ import ConLeche.Model.Rules.Motive
 import ConLeche.Verify.Inductives.NestCallSyn
 import ConLeche.Verify.Extend.Inversions
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
@@ -44,7 +44,7 @@ theorem declaredBranch (c : Fin I.gen.Ms.length) (j : Fin (I.branches c).length)
 
 variable (A : ClassModel env₂ N C)
 
-def ClassModel.assign (φ : Name → Nat) := Level.substFn φ A.D.lps C.lvls
+@[expose] def ClassModel.assign (φ : Name → Nat) := Level.substFn φ A.D.lps C.lvls
 
 theorem ClassModel.mapped (φ : Name → Nat) : A.D.lps.map (A.assign φ) = lv φ C.lvls := by
   have ⟨cv, _, h, nd⟩ := A.own.lvlNodup _ A.t.isLt

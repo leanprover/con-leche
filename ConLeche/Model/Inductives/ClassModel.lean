@@ -5,7 +5,7 @@ import ConLeche.Model.Env.CanonCrest
 import ConLeche.Model.Env.LfpFormer
 import ConLeche.Verify.CheckerF
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower

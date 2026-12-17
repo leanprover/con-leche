@@ -8,7 +8,7 @@ import ConLeche.Verify.Inductives.BlockInv
 import ConLeche.SetModel.IdxTuple
 import ConLeche.Model.Rules.Kit
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower

@@ -11,7 +11,7 @@ import ConLeche.Semantics.EvalGen
 import ConLeche.SetModel.PiTeleSort
 import ConLeche.Model.Env.LfpFormer
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model
 open Sem SetTheory SetModel Tower

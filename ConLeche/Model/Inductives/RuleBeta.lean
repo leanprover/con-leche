@@ -4,7 +4,7 @@ public import ConLeche.Model.Inductives.Callee
 import ConLeche.Semantics.EvalGen
 import ConLeche.Model.Capstone
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower

@@ -5,7 +5,7 @@ public import ConLeche.Model.Inductives.SupportField
 import ConLeche.Model.Env.LfpAcc
 import ConLeche.SetModel.Access
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.FrameAt
 open Sem SetTheory SetModel Tower IndSig

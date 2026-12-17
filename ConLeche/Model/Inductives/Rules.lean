@@ -5,7 +5,7 @@ public import ConLeche.Model.Inductives.Laws
 import ConLeche.Verify.Inductives.NestScope
 import ConLeche.Verify.Inductives.StreamRecsInv
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 open Sem SetTheory

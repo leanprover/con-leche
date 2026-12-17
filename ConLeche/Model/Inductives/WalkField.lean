@@ -8,7 +8,7 @@ import ConLeche.Semantics.EvalGen
 import ConLeche.Semantics.EvalKit
 import ConLeche.Model.Rules.Motive
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower

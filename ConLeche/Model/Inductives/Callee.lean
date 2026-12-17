@@ -5,7 +5,7 @@ import ConLeche.Verify.Extend.Inversions
 import ConLeche.Semantics.EvalGen
 import ConLeche.Model.BasisRename
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 
@@ -186,7 +186,7 @@ def pvars (g : ClassGen) : List Expr :=
   (List.range g.pre.length).map fun i =>
     if i < g.nP then g.params.getD i default else g.slotVar (i - g.nP)
 
-def callExpr (g : ClassGen) (lookup : Nat → Option Name) (us : List Level)
+@[expose] def callExpr (g : ClassGen) (lookup : Nat → Option Name) (us : List Level)
     (d : Nat) (vs ws : List Expr) : Nat × Nat × Nat → Option Expr
   | (i, t, n) => do
     let (as, idx) ← g.ihParts t n (ws.getD i default) d

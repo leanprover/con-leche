@@ -10,7 +10,7 @@ import ConLeche.Verify.Inductives.RecStage
 import ConLeche.Verify.Cached.BlockRunC
 import ConLeche.Verify.InferLemmas
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
@@ -22,7 +22,7 @@ section
 
 variable {raw : BlockShape} (I : IndSig env block raw env₂)
 
-def recInfo (r : RecShape) : ConstantInfo :=
+@[expose] def recInfo (r : RecShape) : ConstantInfo :=
   .recInfo r.cvR r.mI r.rP r.isK (r.rules.map ({ · with fire := recFire I.p r }))
 
 theorem memRec {r : RecShape} {rs : List RecShape} (hr : r ∈ rs) :
@@ -115,7 +115,7 @@ section
 
 variable {raw : BlockShape} (I : IndSig env block raw env₂)
 
-def bareEnv := consBlockRecsBare I.p 0 (I.out.map fun t => (t.1, t.2.1.nIdx)) I.headEnv
+@[expose] def bareEnv := consBlockRecsBare I.p 0 (I.out.map fun t => (t.1, t.2.1.nIdx)) I.headEnv
 
 theorem bareEq :
     classFeR I.p I.gen.Ms I.gen.cvGs I.gen.rd.recCls (mkFEnv I.headEnv) = mkFEnv I.bareEnv := by

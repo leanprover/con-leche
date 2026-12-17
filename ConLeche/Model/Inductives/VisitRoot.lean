@@ -12,7 +12,7 @@ import ConLeche.Verify.Inductives.HoleImg
 import ConLeche.Verify.Inductives.NestNfScope
 import ConLeche.Verify.InferLemmas
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower FrameAt

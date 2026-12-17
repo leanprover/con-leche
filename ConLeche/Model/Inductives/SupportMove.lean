@@ -13,7 +13,7 @@ import ConLeche.Verify.Inductives.PosDerivInv
 import ConLeche.SetModel.PiTeleSort
 import ConLeche.Model.Env.LfpAcc
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.FrameAt
 

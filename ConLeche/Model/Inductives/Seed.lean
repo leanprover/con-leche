@@ -12,14 +12,14 @@ import ConLeche.Verify.Inductives.NestCallSyn
 import ConLeche.Verify.Inductives.HoleImg
 import ConLeche.Verify.Inductives.ReplaceApps
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 
 variable {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
   (I : IndSig env block raw env₂)
 
-def seedKey (c : Fin I.gen.Ms.length) : NestKey :=
+@[expose] def seedKey (c : Fin I.gen.Ms.length) : NestKey :=
   let C := I.row c
   (nestSeedOf I.gen.ctx I.gen.holes C.ind C.lvls C.ds C.nPc).1
 

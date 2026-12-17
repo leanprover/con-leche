@@ -7,7 +7,7 @@ import ConLeche.Model.ByteEqs
 import ConLeche.Model.Harvest
 import ConLeche.Model.DivMod
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 open Sem SetTheory

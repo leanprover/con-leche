@@ -4,7 +4,7 @@ public import ConLeche.Model.Inductives.MotiveFit
 import ConLeche.Model.Inductives.MinorType
 import ConLeche.Semantics.EvalGen
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower

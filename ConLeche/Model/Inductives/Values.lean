@@ -3,7 +3,7 @@ module
 public import ConLeche.Model.Inductives.Recursor
 public import ConLeche.Model.BasisCons
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 open SetTheory
@@ -16,7 +16,7 @@ variable {V : Type w} [SetTheory V]
   {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
   (I : IndSig env block raw env₂)
 
-def caps (i : Fin I.p.members.length) := blockCapsAt I.p i (blockIsRec I.p)
+@[expose] def caps (i : Fin I.p.members.length) := blockCapsAt I.p i (blockIsRec I.p)
 
 theorem capabilities (i : Fin I.p.members.length) :
     (I.caps i).all = I.p.memberNames ∧ (I.caps i).nparams = I.p.nP ∧
@@ -171,7 +171,7 @@ structure Elimination (V : Type w) [SetTheory V] where
 
 variable {I} (R : I.Elimination V)
 
-noncomputable def Elimination.recursor (i : Fin I.p.recs.length) (ls : List Nat) : V := by
+@[expose] noncomputable def Elimination.recursor (i : Fin I.p.recs.length) (ls : List Nat) : V := by
   classical
   exact lamTele (R.pre ls) fun xs =>
     if h : FitsS (R.pre ls) xs then (R.sound ls xs h).leaf (R.position i) else empty
@@ -194,7 +194,7 @@ theorem Elimination.iota (i : Fin I.p.recs.length) (ls : List Nat) {xs args fs :
 
 variable (M : Name → List Nat → V)
 
-noncomputable def interpret (I : IndSig env block raw env₂)
+@[expose] noncomputable def interpret (I : IndSig env block raw env₂)
     (recValue : Fin I.p.recs.length → List Nat → V) (n : Name) (ls : List Nat) :
     Option ConstantInfo → V
   | some (.indInfo _ _) => I.former M ls (I.p.memberNames.idxOf n)
@@ -208,10 +208,10 @@ noncomputable def interpret (I : IndSig env block raw env₂)
     if hi : i < I.p.recs.length then recValue ⟨i, hi⟩ ls else M n ls
   | _ => M n ls
 
-noncomputable def heads (I : IndSig env block raw env₂) (n : Name) (ls : List Nat) : V :=
+@[expose] noncomputable def heads (I : IndSig env block raw env₂) (n : Name) (ls : List Nat) : V :=
   if (env.find? n).isSome then M n ls else I.interpret M (fun _ => M n) n ls (env₂.find? n)
 
-noncomputable def Elimination.values (n : Name) (ls : List Nat) : V :=
+@[expose] noncomputable def Elimination.values (n : Name) (ls : List Nat) : V :=
   if (env.find? n).isSome then M n ls else I.interpret M R.recursor n ls (env₂.find? n)
 
 theorem Elimination.agree : AgreeOn env M (R.values M) := by

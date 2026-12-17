@@ -7,7 +7,7 @@ import ConLeche.Verify.Inductives.NestNfScope
 import ConLeche.Semantics.EvalGen
 import ConLeche.Verify.Cached.BlockPushes
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
@@ -187,9 +187,9 @@ section
 
 variable {raw : BlockShape} (I : IndSig env block raw env₂)
 
-def headList := blockFormers I.p (blockIsRec I.p) ++ blockCtors I.p
+@[expose] def headList := blockFormers I.p (blockIsRec I.p) ++ blockCtors I.p
 
-def headEnv := consBlockCtors I.p.nP I.p.ctorGroups I.E
+@[expose] def headEnv := consBlockCtors I.p.nP I.p.ctorGroups I.E
 
 theorem headLayout : I.headEnv = env.pushDelta I.headList [] := by
   rw [headEnv, consBlockCtors_eq, I.envFormers]

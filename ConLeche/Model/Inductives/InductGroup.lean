@@ -14,7 +14,7 @@ import ConLeche.Verify.Extend.Inversions
 import ConLeche.Verify.Inductives.RecCheckScope
 import ConLeche.Verify.Shift
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model
 namespace IndSig

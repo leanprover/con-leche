@@ -4,7 +4,7 @@ public import ConLeche.Model.Inductives.Parameters
 import ConLeche.SetModel.IdxTuple
 import ConLeche.Verify.Inductives.BlockWF
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model
 open Sem SetModel SetTheory Tower
@@ -15,16 +15,16 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
 
 namespace LfpDatum
 
-noncomputable def output (D : LfpDatum V) (ψ : Name → Nat) (ps : List V) (c j : Nat)
+@[expose] noncomputable def output (D : LfpDatum V) (ψ : Name → Nat) (ps : List V) (c j : Nat)
     (fs : List V) : V :=
   let args := D.resIdx ψ c j ps (D.holes ψ ps (D.carrier ψ ps)) fs
   SetTheory.app (D.carrier ψ ps c) (ptAt (D.u c ψ) (mkTower args))
 
-noncomputable def introValue (D : LfpDatum V) (ψ : Name → Nat) (c j : Nat) : V :=
+@[expose] noncomputable def introValue (D : LfpDatum V) (ψ : Name → Nat) (c j : Nat) : V :=
   lamTele (D.params ψ) fun ps =>
     lamTele (D.fields ψ c j ps (D.holes ψ ps (D.carrier ψ ps))) (D.inj ψ c j)
 
-noncomputable def introType (D : LfpDatum V) (ψ : Name → Nat) (c j : Nat) : V :=
+@[expose] noncomputable def introType (D : LfpDatum V) (ψ : Name → Nat) (c j : Nat) : V :=
   piTele (D.params ψ) fun ps =>
     piTele (D.fields ψ c j ps (D.holes ψ ps (D.carrier ψ ps))) (D.output ψ ps c j)
 

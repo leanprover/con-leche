@@ -14,7 +14,7 @@ import ConLeche.Verify.InstLevels
 import ConLeche.Model.Env.CanonCrest
 import ConLeche.SetModel.PiTeleSort
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower

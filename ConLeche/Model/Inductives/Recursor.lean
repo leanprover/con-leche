@@ -2,7 +2,7 @@ module
 
 public import ConLeche.Model.Inductives.Positive
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model
 open SetModel SetTheory Tower
@@ -26,10 +26,10 @@ namespace RecField
 
 variable {fs : List V} (r : RecField V k fs)
 
-noncomputable def call (xs : List V) : Call V k :=
+@[expose] noncomputable def call (xs : List V) : Call V k :=
   ⟨r.cls, r.indices xs, appList (fs.get r.slot) xs⟩
 
-noncomputable def hypothesis (f : Call V k → V) : V :=
+@[expose] noncomputable def hypothesis (f : Call V k → V) : V :=
   lamTele r.args fun xs => f (r.call xs)
 
 theorem beta (f : Call V k → V) {xs : List V} (hx : FitsS r.args xs) :
@@ -53,10 +53,10 @@ variable (A : Algebra V k)
 inductive Valid : Call V k → Prop where
   | intro {c xs x} : FitsS (A.indices c) xs → x ∈ˢ A.major c xs → Valid ⟨c, xs, x⟩
 
-noncomputable def result (a : Call V k) : V :=
+@[expose] noncomputable def result (a : Call V k) : V :=
   appList (A.motive a.cls) (a.indices ++ [a.major])
 
-noncomputable def step (c : Fin k) (j : Nat) (fs : List V) (f : Call V k → V) : V :=
+@[expose] noncomputable def step (c : Fin k) (j : Nat) (fs : List V) (f : Call V k → V) : V :=
   appList (A.minor c j) (fs ++ (A.fields c j fs).map fun r => r.hypothesis f)
 
 inductive Eval : Call V k → V → Prop where

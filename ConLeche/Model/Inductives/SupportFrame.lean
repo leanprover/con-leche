@@ -4,7 +4,7 @@ public import ConLeche.Model.Inductives.ClassIndices
 public import ConLeche.Verify.Inductives.PosDerivInv
 import ConLeche.Verify.Inductives.NestContInv
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model
 open Sem SetTheory SetModel Tower
@@ -49,7 +49,7 @@ theorem member_index {p : Name × Expr} (hp : p ∈ grp) :
   have hi : D.names.idxOf p.1 < D.k := F.count ▸ lt
   exact ⟨hi, (F.memberAt hi).trans (List.getElem_idxOf lt)⟩
 
-def index (grp : List (Name × Expr)) (D : LfpDatum V) (c : Nat) :=
+@[expose] def index (grp : List (Name × Expr)) (D : LfpDatum V) (c : Nat) :=
   (grp.map (·.1)).idxOf (D.member c)
 
 theorem index_lt {c : Nat} (hc : c < D.k) : index grp D c < grp.length := by

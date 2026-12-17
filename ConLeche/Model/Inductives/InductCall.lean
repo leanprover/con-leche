@@ -12,7 +12,7 @@ import ConLeche.Verify.Inductives.TargetAuxFire
 import ConLeche.Verify.AbstractRange
 import ConLeche.Semantics.EvalKit
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower

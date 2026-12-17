@@ -7,7 +7,7 @@ import ConLeche.Verify.CheckerF
 import ConLeche.Verify.Inductives.PositivityInv
 import ConLeche.Verify.Inductives.BlockShapeInv
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model
 open Semantics

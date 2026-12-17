@@ -11,7 +11,7 @@ import ConLeche.Semantics.EvalKit
 import ConLeche.Semantics.EvalLift
 import ConLeche.Verify.Shift
 
-@[expose] public section
+public section
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
@@ -53,7 +53,7 @@ noncomputable def frame (I : IndSig env block raw env₂) (M : Name → List Nat
     (ψ : Name → Nat) (ps : List V) (X : Nat → V) :=
   crestVal ps ((I.datum M).holes ψ ps X)
 
-def Applied (D : LfpDatum V) (N : Name → List Nat → V)
+@[expose] def Applied (D : LfpDatum V) (N : Name → List Nat → V)
     (ψ : Name → Nat) (ps : List V) (X : Nat → V) : Prop :=
   ∀ i, i < D.k → appList (N (D.member i) (D.lps.map ψ)) ps = D.holeVal ψ ps X i
 
