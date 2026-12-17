@@ -29,12 +29,6 @@ def keyOf (k : List UInt8) : Key :=
   | some (_, key) => key
   | none => .kUnknown
 
-section KeyTable
-
-/- The key table is 66 entries long, and the classifier is proved
-against it by unfolding `List.find?` over all of them. -/
-set_option maxRecDepth 4000
-
 /-! ### The key table's literals -/
 
 theorem lit_all : lit "all" = [97, 108, 108] := by rw [lit_eq_toByteArray]; rfl
@@ -179,6 +173,8 @@ private theorem keyOf_lookup (k : List UInt8) : keyOf k = lookupKey k keyTable :
     · simp [lookupKey, h]
     · simp [lookupKey, h, Ne.symm h, ih]
 
+/-- Closes `keyOf (c :: k') = <chain of ifs on k'>`: `keyOf` is `lookupKey` over the
+table, whose spellings are rewritten to byte lists. -/
 local macro "key_lookup" : tactic => `(tactic| (
   simp only [keyOf_lookup, keyTable, lookupKey, lit_all, lit_app, lit_arg, lit_axiom, lit_binderInfo, lit_body,
     lit_bvar, lit_byteArrayVal, lit_cidx, lit_const, lit_ctor, lit_ctors, lit_def, lit_fn, lit_forallE, lit_hasEta, lit_hasLargeElim, lit_hasProjections, lit_hints,
@@ -508,6 +504,11 @@ private theorem keyLength_congr {p : Prop} [Decidable p] {a b c d : Key}
   · exact yes (by assumption)
   · exact no
 
+/-- One first-byte case of `keyAt_eq`: the scanner's chain of tests on the key's length and
+unrolled compares, against the spellings' `if` chain of `keyOf_<byte>`.  The compares become
+list equalities (`litN_key`) under their length test, then the chains are matched arm by arm.
+(A `split`-everything proof was tried: 11 times the elaboration cost, and it does not finish
+for `i` and `n`.) -/
 local macro "key_branch " hkl:ident hT:ident k:ident : tactic => `(tactic| (
   conv => lhs; simp [keyLength $hkl]
   apply Eq.trans
@@ -604,8 +605,6 @@ theorem keyAt_eq {b : ByteArray} {i kl : USize} {k r : List UInt8}
       key_branch hkl hT2 k'
     · key_lookup
       simp_all
-
-end KeyTable
 
 /-! ## A key the classifier knows is its spelling's text -/
 
