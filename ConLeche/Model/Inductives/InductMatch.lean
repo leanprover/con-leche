@@ -63,11 +63,11 @@ theorem paramsErased {E : Env} {d : Nat} {f : Expr → Expr} {pfvs as bs : List 
         canonErased ea fvar, ite_eq_left (by simp)]
       exact ih (fun x hx => sc x (.tail _ hx)) eq.2
 
-theorem equivListSelf (ls : List Level) : Level.isEquivList ls ls = some true := by
+theorem equivListSelf (ls : List Level) : Level.isEquivList ls ls = true := by
   induction ls with
   | nil => rfl
   | cons u us ih =>
-    have h : Level.isEquiv u u = some true := Level.isEquiv_of_beq (by simp)
+    have h : Level.isEquiv u u = true := Level.isEquiv_of_beq (by simp)
     simp [Level.isEquivList, h, ih]
 
 theorem matchErased (I : IndSig env block raw env₂) (scope : ClassGenScoped I.gen.g)

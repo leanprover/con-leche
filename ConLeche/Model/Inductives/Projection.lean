@@ -3,7 +3,6 @@ module
 public import ConLeche.Model.Inductives.Rows
 import ConLeche.SetModel.PiTeleSort
 import ConLeche.Semantics.EvalGen
-import ConLeche.Verify.PropWhen
 import ConLeche.Verify.InstLevels
 import ConLeche.Verify.Inductives.BlockInv
 import ConLeche.SetModel.IdxTuple

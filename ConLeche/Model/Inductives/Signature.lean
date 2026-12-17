@@ -27,7 +27,7 @@ structure CtorSig (E : Env) (p : BlockShape) (ctx : NestCtx) (holes : List Expr)
     (pureOps .verified).ensureSort E (ctx.hiAt 0) ty = .ok u
   levelsDefined : nf.allLevelParamsDefined p.lps = true
   normal : ∃ xq, openPisAtFvars ctor.2 nf (ctx.hiAt 0) = some xq ∧
-    checkStructFieldSortsI (pureOps .verified) E (Level.isEquiv p.resSort .zero == some true)
+    checkStructFieldSortsI (pureOps .verified) E (Level.isEquiv p.resSort .zero)
       false p.resSort (ctx.hiAt 0) xq.1 [] ctor.2 = .ok ()
 
 structure IndSig (env : Env) (block : List ConstantInfo) (raw : BlockShape) (env₂ : Env) where

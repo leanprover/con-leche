@@ -135,7 +135,7 @@ theorem height_eq (I : IndSig env block raw env₂) (i : Fin I.p.members.length)
 theorem dataSort (I : IndSig env block raw env₂) (hw : I.height (I.p.lps.map ψ) ≠ 0) :
     I.p.isProp = false := by
   have ⟨_, _, _, _, _, _, eq, _⟩ := checkBlockInds_shape I.inds
-  rw [eq, BlockShape.withSort_isProp, beq_eq_false_iff_ne]
+  rw [eq, BlockShape.withSort_isProp, ← Bool.not_eq_true]
   intro h
   apply hw
   unfold height

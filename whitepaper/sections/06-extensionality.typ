@@ -212,7 +212,7 @@ type-valued, and a truth value when it is proposition-valued.
   η law is its projection table's, which every structure-like block
   member has, whatever its field count, and it is established at
   installation from the fixed point
-  (#src("ConLeche/Model/Inductives/Projection.lean", 213, 226)[the table's η law, at every field count]).
+  (#src("ConLeche/Model/Inductives/Projection.lean", 212, 225)[the table's η law, at every field count]).
   Neither `PUnit` nor `True` is special to the checker: both are
   installed like any other block.
 ]

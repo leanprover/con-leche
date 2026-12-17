@@ -90,7 +90,7 @@ theorem Stored.outerClass (S : I.Stored) (m : EnvModel V env) (off : OffBase env
     (b : EnvModel V I.headEnv) (hb : b.M = I.heads m.M)
     (A : ClassModel env₂ (I.heads m.M) C) (member : C.member = none)
     (inst : targetOutsideInst (pureOps .verified) (mkFEnv I.E) C.ind C.lvls C.ds = .ok (C.nIdx, s))
-    (sort : Level.isEquiv s I.p.resSort = some true)
+    (sort : Level.isEquiv s I.p.resSort = true)
     (check : classFormerTy (pureOps .verified) (mkFEnv I.headEnv) I.p.formers C = .ok T) :
     ClassSort I A ψ T := by
   have claim := claimsOf (S.headInputs m off (S.formersExt m.wf) a ha (A.assign ψ))
@@ -253,7 +253,7 @@ theorem fieldsDetermined {cv : ConstantVal} {s : Level} {nP nF : Nat} {prop : Bo
       exact .inl (by omega)
     | true =>
       rcases check h rfl with z | idx
-      · exact .inl (Level.isEquiv_sound (by simpa using z) ψ)
+      · exact .inl (Level.isEquiv_sound z ψ)
       exact .inr (List.contains_iff_mem.mp idx)
   rcases alt with zero | idx
   · rw [← atD hi empty, ← atD hj empty, point zero, point' zero]

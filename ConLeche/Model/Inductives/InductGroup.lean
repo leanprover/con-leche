@@ -240,13 +240,13 @@ theorem matchValues {n : Nat} {A : TeleS V n} {as bs : List Expr}
 
 theorem classMatchSplit {tys as bs : List Expr} {us vs : List Level}
     (h : targetClassMatch (pureOps .verified) E p tys pfvs us as vs bs = .ok true) :
-    Level.isEquivList us vs = some true ∧
+    Level.isEquivList us vs = true ∧
       targetParamsDefEq (pureOps .verified) E (pfvs.length + tys.length)
         (targetAbs p.memberNames (p.lps.map .param) (targetHoles tys pfvs.length)) pfvs as bs = .ok true := by
   unfold targetClassMatch at h
   split at h
   · rename_i lv
-    exact ⟨beq_iff_eq.mp lv, h⟩
+    exact ⟨lv, h⟩
   simp [pure, Except.pure] at h
 
 theorem canonLeaves {e : Expr} (ws : e.fvarsBelow pfvs.length) :

@@ -6204,21 +6204,21 @@
 == ConLeche/Model/Rules/UnitSound.lean#L401
    401  theorem DefEq.unitLike_sound {env : Env} {d : Nat} {a ta wta b tb wtb : Expr}
 
-== ConLeche/Model/Inductives/Projection.lean#L213-L226
-   213    refine ⟨⟨⟨_, I.caps i, former, I.declaredLevels i⟩, ?_⟩, fun j hj =>
-   214      ⟨rfl, rfl, hj, ⟨_, I.caps i, former, I.declaredLevels i⟩,
-   215        _, _, ctor, lev, fun us hu => ?_⟩⟩
-   216    · intro cv caps _ us hu
-   217      dsimp only at hu ⊢
-   218      rw [← I.levelsAt φ hu]
-   219      refine ⟨fun ps x len fit hx =>
-   220        (recordEta (R.realizes m.M S) clause i.isLt one zero len fit hx).1, ?_⟩
-   221      intro _ v np nf n find ps x len fit hx ne
-   222      rw [← I.levelsAt φ hu] at fit hx
-   223      obtain ⟨rfl, rfl, rfl, rfl⟩ := ConstantInfo.ctorInfo.inj (Option.some.inj (find.symm.trans ctor))
-   224      have ⟨fs, eq, hp, hf⟩ := (recordEta (R.realizes m.M S) clause i.isLt one zero len fit hx).2 ne
-   225      rw [eq, lev, teleS, evalTele_instLevels]
-   226      exact S.etaFit m off R i k hp hf
+== ConLeche/Model/Inductives/Projection.lean#L212-L225
+   212    refine ⟨⟨⟨_, I.caps i, former, I.declaredLevels i⟩, ?_⟩, fun j hj =>
+   213      ⟨rfl, rfl, hj, ⟨_, I.caps i, former, I.declaredLevels i⟩,
+   214        _, _, ctor, lev, fun us hu => ?_⟩⟩
+   215    · intro cv caps _ us hu
+   216      dsimp only at hu ⊢
+   217      rw [← I.levelsAt φ hu]
+   218      refine ⟨fun ps x len fit hx =>
+   219        (recordEta (R.realizes m.M S) clause i.isLt one zero len fit hx).1, ?_⟩
+   220      intro _ v np nf n find ps x len fit hx ne
+   221      rw [← I.levelsAt φ hu] at fit hx
+   222      obtain ⟨rfl, rfl, rfl, rfl⟩ := ConstantInfo.ctorInfo.inj (Option.some.inj (find.symm.trans ctor))
+   223      have ⟨fs, eq, hp, hf⟩ := (recordEta (R.realizes m.M S) clause i.isLt one zero len fit hx).2 ne
+   224      rw [eq, lev, teleS, evalTele_instLevels]
+   225      exact S.etaFit m off R i k hp hf
 
 >>> whitepaper/sections/06b-modular.typ
 
@@ -7354,24 +7354,24 @@
    713  reached by reduction, and then a sort. -/
    714  inductive FormerSort (env : Env) : Nat → Nat → Expr → Level → Prop where
 
-== ConLeche/Model/Inductives/Projection.lean#L189-L196
-   189  theorem Stored.tableLaws (φ : Name → Nat) (t : ProjTable) (ht : t ∈ I.tables) :
-   190      TowerTableLaw env₂ (R.values m.M) φ t.structName t ∧
-   191        ∀ i, i < t.numFields →
-   192          TowerEntryLaw env₂ (R.values m.M) φ t.structName i (t.entry i) := by
-   193    have ⟨i, c, hc, idx, bodies, table⟩ := I.projected ht
-   194    have first : 0 < I.p.members[i.val].ctors.length := by simp [hc]
-   195    let k : Fin I.p.members[i.val].ctors.length := ⟨0, first⟩
-   196    have ec : I.entry i 0 = c := by
+== ConLeche/Model/Inductives/Projection.lean#L188-L195
+   188  theorem Stored.tableLaws (φ : Name → Nat) (t : ProjTable) (ht : t ∈ I.tables) :
+   189      TowerTableLaw env₂ (R.values m.M) φ t.structName t ∧
+   190        ∀ i, i < t.numFields →
+   191          TowerEntryLaw env₂ (R.values m.M) φ t.structName i (t.entry i) := by
+   192    have ⟨i, c, hc, idx, bodies, table⟩ := I.projected ht
+   193    have first : 0 < I.p.members[i.val].ctors.length := by simp [hc]
+   194    let k : Fin I.p.members[i.val].ctors.length := ⟨0, first⟩
+   195    have ec : I.entry i 0 = c := by
 
-== ConLeche/Model/Inductives/Projection.lean#L132-L138
-   132  theorem Stored.projectType {i : Fin I.p.members.length} (first : 0 < I.p.members[i.val].ctors.length)
-   133      (one : (I.datum m.M).nctors i = 1) (idx : (I.datum m.M).nIdx i = 0)
-   134      {bs : Array Expr} (bodies : structProjBodies ((I.datum m.M).member i) I.p.nP
-   135        (I.entry i 0).2 (I.entry i 0).1.type = some bs)
-   136      {φ : Name → Nat} {us : List Level} {ps : List V} {x : V}
-   137      (len : ps.length = I.p.nP) (t : Nat) (ht : t < (I.entry i 0).2)
-   138      (fit : FamFit (R.values m.M ((I.datum m.M).member i)
+== ConLeche/Model/Inductives/Projection.lean#L131-L137
+   131  theorem Stored.projectType {i : Fin I.p.members.length} (first : 0 < I.p.members[i.val].ctors.length)
+   132      (one : (I.datum m.M).nctors i = 1) (idx : (I.datum m.M).nIdx i = 0)
+   133      {bs : Array Expr} (bodies : structProjBodies ((I.datum m.M).member i) I.p.nP
+   134        (I.entry i 0).2 (I.entry i 0).1.type = some bs)
+   135      {φ : Name → Nat} {us : List Level} {ps : List V} {x : V}
+   136      (len : ps.length = I.p.nP) (t : Nat) (ht : t < (I.entry i 0).2)
+   137      (fit : FamFit (R.values m.M ((I.datum m.M).member i)
 
 == ConLeche/Model/Inductives/Components.lean#L68-L75
     68  theorem projectIota (r : I.Realizes M N) (clause : LfpClause N (I.datum M))

@@ -4,7 +4,6 @@ public import ConLeche.Model.Inductives.Extension
 import ConLeche.Model.Capstone
 import ConLeche.Verify.Inductives.BlockWF
 import ConLeche.Verify.BridgeWfImp
-import ConLeche.Verify.PropWhen
 import ConLeche.Semantics.EvalGen
 import ConLeche.Model.Env.CanonCrest
 
@@ -44,8 +43,8 @@ theorem memberSort (i : Fin I.p.members.length) :
       Option.some.injEq] at ey
     change y = _ at ey
     subst y
-    exact ⟨s, checked, Level.isEquiv_sound (beq_iff_eq.mp
-      (checkBlockAgree_inv agree _ (List.mem_of_getElem? hy)).1)⟩
+    exact ⟨s, checked, Level.isEquiv_sound
+      (checkBlockAgree_inv agree _ (List.mem_of_getElem? hy)).1⟩
   have ⟨s, checked, hs⟩ := run
   have ⟨_, _, _, _, _, bs, strip⟩ := checkBlockTele_shape checked
   exact ⟨s, bs, strip, hs⟩

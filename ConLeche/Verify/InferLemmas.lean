@@ -36,10 +36,6 @@ theorem CheckM.bind_eq_ok {α β : Type} {x : CheckM α} {f : α → CheckM β} 
     (x >>= f) = .ok b ↔ ∃ a, x = .ok a ∧ f a = .ok b := by
   cases x <;> simp [Bind.bind, Except.bind]
 
-theorem CheckM.liftFueled_ok {α : Type} {o : Option α} {a : α} {s : String} :
-    (liftFueled s o : CheckM α) = .ok a ↔ o = some a := by
-  cases o <;> simp [liftFueled, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
-
 theorem CheckM.guard_ok {x y : CheckM Bool} :
     (x >>= fun b => if b then y else pure false) = .ok true ↔ x = .ok true ∧ y = .ok true := by
   rw [CheckM.bind_eq_ok]
@@ -652,8 +648,11 @@ theorem iotaRec_inv {R : CoreFns} {env : Env} {d : Nat} {e eout : Expr}
                   have ⟨c3, hc3, h3⟩ := CheckM.bind_eq_ok.mp hcert
                   refine ⟨c3, hc3, fun ht => ?_⟩
                   -- the index block (`iotaIndexOk`)
-                  simp only [ht, ↓reduceIte, CheckM.guard_ok, CheckM.liftFueled_ok] at h3
-                  exact h3
+                  simp only [ht, ↓reduceIte] at h3
+                  split at h3
+                  · simp only [CheckM.guard_ok] at h3
+                    exact ⟨by assumption, h3⟩
+                  · exact nomatch h3
               · exact nomatch hm
             · exact nomatch hm
           · exact nomatch hm
@@ -833,23 +832,19 @@ theorem proofIrrel_inv {r : CoreFns} {d : Nat} {a b : Expr}
       r.inferIO d a = .ok ta ∧
       r.inferIO d ta = .ok sta ∧
       r.whnf d sta = .ok (.sort uT) ∧
-      Level.isEquiv uT .zero = some true ∧
+      Level.isEquiv uT .zero = true ∧
       r.inferIO d b = .ok tb ∧
       r.inferIO d tb = .ok stb ∧
       r.whnf d stb = .ok (.sort vT) ∧
-      Level.isEquiv vT .zero = some true := by
+      Level.isEquiv vT .zero = true := by
   simp only [proofIrrel, CheckM.bind_eq_ok] at h
   have ⟨ta, ha, sta, hsa, wa, hwa, h₁⟩ := h
   split at h₁
   · simp only [CheckM.bind_eq_ok] at h₁
-    have ⟨okA, hA, tb, hb, stb, hsb, wb, hwb, h₂⟩ := h₁
+    have ⟨tb, hb, stb, hsb, wb, hwb, h₂⟩ := h₁
     split at h₂
-    · have ⟨okB, hB, h₃⟩ := CheckM.bind_eq_ok.mp h₂
-      have hab : (okA && okB) = true := Except.ok.inj h₃
-      simp only [Bool.and_eq_true] at hab
-      obtain ⟨rfl, rfl⟩ := hab
-      exact ⟨ta, sta, _, tb, stb, _, ha, hsa, hwa, CheckM.liftFueled_ok.mp hA, hb, hsb, hwb,
-        CheckM.liftFueled_ok.mp hB⟩
+    · simp only [pure, Except.pure, Except.ok.injEq, Bool.and_eq_true] at h₂
+      exact ⟨ta, sta, _, tb, stb, _, ha, hsa, hwa, h₂.1, hb, hsb, hwb, h₂.2⟩
     · exact nomatch h₂
   · exact nomatch h₁
 

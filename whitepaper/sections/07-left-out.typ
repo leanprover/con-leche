@@ -18,9 +18,9 @@ real checker #src("ConLeche/Rules/Rel.lean", 195, 210)[reduces a projection of a
 constructor application to that field] and #src("ConLeche/Rules/Rel.lean", 706, 714)[infers its type from
 the table]\; in the model a structure value is the tagged tuple of
 @sec:ext-eta and a projection reads a component, which
-#src("ConLeche/Model/Inductives/Projection.lean", 189, 196)[the
+#src("ConLeche/Model/Inductives/Projection.lean", 188, 195)[the
 install of the table] establishes
-(#src("ConLeche/Model/Inductives/Projection.lean", 132, 138)[its typing law]
+(#src("ConLeche/Model/Inductives/Projection.lean", 131, 137)[its typing law]
 and #src("ConLeche/Model/Inductives/Components.lean", 68, 75)[its ι law]).]
 
 #left-out[Mutual inductive types][Several types declared together,

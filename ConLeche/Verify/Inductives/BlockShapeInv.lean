@@ -41,6 +41,7 @@ theorem blockMemberCounts_length {nPd k nC : Nat} {names : List Name}
   | cons cvT ts ih =>
     intro m nIdxs h
     rw [blockMemberCounts] at h
+    dsimp only at h
     split at h
     · cases hm : blockMemberCounts nPd k nC names rs (m + 1) ts with
       | error e => rw [hm] at h; exact nomatch h
