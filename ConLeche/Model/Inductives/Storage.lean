@@ -9,7 +9,22 @@ import ConLeche.Verify.Cached.PushChain
 import ConLeche.Verify.Inductives.BlockShapeInv
 import ConLeche.Model.StreamConsts
 
-@[expose] public section
+public section
+
+/-!
+# The block's carriers and where its constants are stored
+
+The set-theoretic block built from a model `M` of the prefix, at a level list `ls`: the
+parameter, index and field telescopes read from the stored types (`parameters`, `indices`,
+`fields`), the constructors' result indices (`target`), the operator `step` whose least fixed
+point is the tuple of carriers (`carrier`), and the formers' and constructors' values
+(`former`, `constructor`).  `datum` packages them as the block's `LfpDatum`, the record the
+environment model keeps.
+
+`Stored` is how the installed environment `env₂` extends `env`: the block's constants pushed
+in front, under fresh, unreserved names.  The `Stored.*` lemmas look the block's members and
+constructors up in `env₂`.
+-/
 
 namespace ConLeche.Model.IndSig
 
@@ -23,7 +38,7 @@ variable {V : Type w} [SetTheory V]
   {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
   (I : IndSig env block raw env₂)
 
-def member (c : Nat) := I.p.members.getD c default
+@[expose] def member (c : Nat) := I.p.members.getD c default
 
 def entry (c j : Nat) := (I.member c).ctors.getD j default
 
@@ -40,37 +55,40 @@ theorem body_eq {c j : Nat} (hc : c < I.p.members.length) (hj : j < I.p.members[
 
 variable (M : Name → List Nat → V) (ls : List Nat)
 
-def assign := Level.assign I.p.lps ls
+/-- The level assignment that sends the block's level parameters to `ls`. -/
+@[expose] def assign := Level.assign I.p.lps ls
 
-def height := I.p.resSort.eval (I.assign ls)
+/-- The block's universe level at `ls`: the level of its result sort (`0` for a block in
+`Prop`). -/
+@[expose] def height := I.p.resSort.eval (I.assign ls)
 
-def indexSort (c : Nat) :=
+@[expose] def indexSort (c : Nat) :=
   ((I.isorts.getD c []).map (Level.eval (I.assign ls))).foldl max 0
 
-noncomputable def parameters (c : Nat) : TeleS V I.p.nP :=
+@[expose] noncomputable def parameters (c : Nat) : TeleS V I.p.nP :=
   evalTele M (I.assign ls) σ₀ I.p.nP ρ₀ (I.member c).cvT.type
 
-noncomputable def indices (ps : List V) (c : Nat) : TeleS V (I.member c).nIdx :=
+@[expose] noncomputable def indices (ps : List V) (c : Nat) : TeleS V (I.member c).nIdx :=
   evalTele M (I.assign ls) σ₀ _ (pushList ps ρ₀) (piBody I.p.nP (I.member c).cvT.type)
 
-noncomputable def fields (ps hs : List V) (c j : Nat) : TeleS V (I.entry c j).2 :=
+@[expose] noncomputable def fields (ps hs : List V) (c j : Nat) : TeleS V (I.entry c j).2 :=
   evalTele M (I.assign ls) (crestVal ps hs) _ ρ₀ (I.body c j)
 
-noncomputable def target (ps hs : List V) (c j : Nat) (fs : List V) : List V :=
+@[expose] noncomputable def target (ps hs : List V) (c j : Nat) (fs : List V) : List V :=
   (piBody (I.entry c j).2 (I.body c j)).getAppArgs.map
     (eval M (I.assign ls) (crestVal ps hs) (pushList fs ρ₀))
 
-noncomputable def domain (ps : List V) (c : Nat) : V :=
+@[expose] noncomputable def domain (ps : List V) (c : Nat) : V :=
   towerSet (I.indexSort ls c) (I.indices M ls ps c)
 
-noncomputable def family (ps : List V) (X : Nat → V) (c : Nat) : V :=
+@[expose] noncomputable def family (ps : List V) (X : Nat → V) (c : Nat) : V :=
   lamTele (I.indices M ls ps c) fun xs =>
     SetTheory.app (X c) (ptAt (I.indexSort ls c) (mkTower xs))
 
-noncomputable def families (ps : List V) (X : Nat → V) : List V :=
+@[expose] noncomputable def families (ps : List V) (X : Nat → V) : List V :=
   (List.range I.p.k).map (I.family M ls ps X)
 
-noncomputable def step (ps : List V) (X : Nat → V) (c : Nat) : V :=
+@[expose] noncomputable def step (ps : List V) (X : Nat → V) (c : Nat) : V :=
   let hs := I.families M ls ps X
   let u := I.height ls
   famOf (fun t => sumSet u fun j =>
@@ -81,18 +99,25 @@ noncomputable def step (ps : List V) (X : Nat → V) (c : Nat) : V :=
           ∀ i, i < (I.member c).nIdx → args.getD i empty = projS i t)) fun _ => .nil)
     else empty) (I.domain M ls ps c)
 
-noncomputable def carrier (ps : List V) : Nat → V :=
+/-- The block's carriers at the parameters `ps`: the least fixed point of `step` in the tuple
+space, one component per member. -/
+@[expose] noncomputable def carrier (ps : List V) : Nat → V :=
   lfpTuple (I.height ls) I.p.k (I.domain M ls ps) (I.step M ls ps)
 
-noncomputable def former (c : Nat) : V :=
+/-- Member `c`'s former: the function of the parameters and indices into the carrier. -/
+@[expose] noncomputable def former (c : Nat) : V :=
   lamTele (I.parameters M ls 0) fun ps => I.family M ls ps (I.carrier M ls ps) c
 
-noncomputable def constructor (c j : Nat) : V :=
+/-- Constructor `j` of member `c`: the function of the parameters and fields to the encoded
+value (`blockInj`). -/
+@[expose] noncomputable def constructor (c j : Nat) : V :=
   lamTele (I.parameters M ls 0) fun ps =>
     lamTele (I.fields M ls ps (I.families M ls ps (I.carrier M ls ps)) c j)
       (blockInj (I.height ls) j)
 
-noncomputable def datum : LfpDatum V where
+/-- The block as the environment model records it: names, telescopes, the operator and the
+encoding, as functions of the level assignment `ψ`. -/
+@[expose] noncomputable def datum : LfpDatum V where
   names := I.p.memberNames
   lps := I.p.lps
   k := I.p.k
@@ -142,11 +167,15 @@ open Semantics
 variable {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
   (I : IndSig env block raw env₂)
 
+/-- **Where the block is stored**: `env₂` is `env` with the block's constants (formers,
+constructors, recursors) and its projection tables pushed, under names fresh in `env` and none
+of them reserved for the basis. -/
 structure Stored : Prop where
   layout : env₂ = env.pushDelta (blockConstants I.p) I.tables
   fresh : Cached.FreshNames env ((blockConstants I.p).map (·.name))
   reserved : ∀ ci ∈ blockConstants I.p, reservedBasisNames.contains ci.name = false
 
+/-- An accepted run of a block whose names are unreserved stores it. -/
 theorem stored {n : Nat} (read : readBlock n block = .ok raw)
     (run : BlockRun env block raw env₂)
     (free : ∀ ci ∈ block, reservedBasisNames.contains ci.name = false) : I.Stored := by
@@ -205,13 +234,14 @@ theorem entry_eq (i : Fin I.p.members.length) (j : Fin I.p.members[i.val].ctors.
     I.entry i j = I.p.members[i.val].ctors[j.val] := by
   simp [entry, I.member_eq i, List.getD_eq_getElem?_getD]
 
-def indInfo (i : Fin I.p.members.length) : ConstantInfo :=
+@[expose] def indInfo (i : Fin I.p.members.length) : ConstantInfo :=
   .indInfo I.p.members[i.val].declared (blockCapsAt I.p i (blockIsRec I.p))
 
-def ctorInfo (i : Fin I.p.members.length) (j : Fin I.p.members[i.val].ctors.length) : ConstantInfo :=
+@[expose] def ctorInfo (i : Fin I.p.members.length) (j : Fin I.p.members[i.val].ctors.length) : ConstantInfo :=
   let c := I.p.members[i.val].ctors[j.val]
   .ctorInfo c.1 I.p.nP c.2 I.p.members[i.val].cvT.name
 
+/-- The block's constants: a member's former, a constructor, or a recursor. -/
 inductive Entry : ConstantInfo → Prop where
   | member (i : Fin I.p.members.length) : Entry (I.indInfo i)
   | constructor (i : Fin I.p.members.length) (j : Fin I.p.members[i.val].ctors.length) :

@@ -13,7 +13,20 @@ import ConLeche.Semantics.EvalGen
 import ConLeche.Verify.Inductives.TargetAuxFire
 import ConLeche.Verify.Inductives.GenRecScoped
 
-@[expose] public section
+public section
+
+/-!
+# A class's parameters and its decoded majors
+
+At a fitting recursor prefix, a class's parameter arguments (`I.arguments`) fit its class
+model's parameter telescope (`Stored.classFit`): the generated minor premise types apply each
+constructor to them, and the checker typed that application (`Opened.fit`).  `Selected`
+packages a class model with that fit, and reads the algebra's decoding of a major as the
+datum's encoding (`Selected.branch`, `Selected.invert`, `Selected.recover`).  The last section
+relates a located rule's levels and parameters to the class's (`RuleAt.compared`,
+`RuleAt.parameters`), the form the firing laws state them in.  The uniqueness, induction and
+firing proofs consume `Selected`.
+-/
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
@@ -27,6 +40,7 @@ variable {V : Type w} [SetTheory V] {E : Env} {M : Name → List Nat → V}
 
 variable {Γ : Nat → Expr → Prop}
 
+/-- An `Opened` application has `Opened` head and argument. -/
 theorem Opened.app {s : Bool} (h : Opened E M φ σ p d (.app f a) Γ s) :
     Opened E M φ σ p d f Γ false ∧ Opened E M φ σ p d a Γ false := by
   cases h with
@@ -43,6 +57,8 @@ theorem Opened.fn {as : List Expr} (h : Opened E M φ σ p d (Expr.mkAppN f as) 
   | nil => exact h
   | cons a as ih => exact (ih (f := .app f a) h).app.1
 
+/-- An expression equal up to annotations to `f` applied to `as` is an application of its own,
+with the same argument values. -/
 theorem appParts {as : List Expr} (h : Expr.ErasedEq a (Expr.mkAppN f as))
     (fr : Frame d a) (valid : FvarsOk M φ σ a) :
     ∃ g ds, a = Expr.mkAppN g ds ∧ Expr.ErasedEq g f ∧
@@ -60,6 +76,7 @@ theorem appParts {as : List Expr} (h : Expr.ErasedEq a (Expr.mkAppN f as))
       ?_, fu, vg.of_subset Rules.LeavesSub.app_fn⟩
     rw [List.map_cons, List.map_cons, args, annotation eq.2]
 
+/-- The checker's typing of an application gives the argument certificates of the rules tier. -/
 theorem inferredArgs {as : List Expr} {T : Expr}
     (inf : inferTypeCore .verified false E d (Expr.mkAppN f as) = .ok t)
     (fn : inferTypeCore .verified false E d f = .ok T) (strip : (T.stripPis as.length).isSome = true) :
@@ -76,6 +93,8 @@ theorem inferredArgs {as : List Expr} {T : Expr}
     exact .cert (ConLeche.Rules.inferTypeCore_bridge ha) ((ConLeche.Rules.bridgeAt E _).2.2.1 eq)
       (ih inf app (Expr.stripPis_instantiate1_isSome _ 0 tail))
 
+/-- **A checked constant application's arguments fit its type**: for an `Opened` application of
+the constant `n`, the argument values fit the telescope of `n`'s declared type. -/
 theorem Opened.fit {b : EnvModel V E} (inputs : Rules.RulesInputs b φ) {n : Name}
     {us : List Level} {ds : List Expr}
     (h : Opened E b.M φ σ p d (Expr.mkAppN (.const n us) ds) Γ false)
@@ -125,6 +144,7 @@ theorem mkAppend (f : Expr) (as bs : List Expr) :
   | nil => rfl
   | cons a as ih => exact ih (.app f a)
 
+/-- A declaration of the formers' and constructors' environment is a declaration of `env₂`. -/
 theorem Stored.headKeep (S : I.Stored) {n : Name} {ci : ConstantInfo}
     (found : I.headEnv.find? n = some ci) : env₂.find? n = some ci := by
   rcases atDelta I.headLayout found with old | new
@@ -132,6 +152,8 @@ theorem Stored.headKeep (S : I.Stored) {n : Name} {ci : ConstantInfo}
   rw [← Env.find?_name found]
   exact S.find (I.headSub.subset new)
 
+/-- The application of branch `j`'s constructor to the class's parameters, in the minor premise's
+conclusion, is `Opened` at a fitting prefix. -/
 theorem Stored.ctorCheck (S : I.Stored) (scope : ClassGenScoped I.gen.g)
     (claims : HarvestClaims I.headEnv (I.heads M) (I.recAssign ls))
     (fit : FitsS (I.recPrefix M ls) xs)
@@ -152,6 +174,8 @@ theorem Stored.ctorCheck (S : I.Stored) (scope : ClassGenScoped I.gen.g)
     rw [mkAppend] at call
     exact ⟨_, call.fn⟩
 
+/-- **The class's parameters fit its class model** at a fitting prefix, and the branch's
+constructor is declared in the formers' and constructors' environment. -/
 theorem Stored.classFit (S : I.Stored) (scope : ClassGenScoped I.gen.g)
     (b : EnvModel V I.headEnv) (hb : b.M = I.heads M) (inputs : Rules.RulesInputs b (I.recAssign ls))
     (fit : FitsS (I.recPrefix M ls) xs) (c : Fin I.gen.Ms.length) (j : Fin (I.branches c).length)
@@ -191,6 +215,8 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
   {raw : BlockShape} {I : IndSig env block raw env₂} {M : Name → List Nat → V}
   {c : Fin I.gen.Ms.length} {ls : List Nat} {xs args fs : List V} {j : Nat} {x : V}
 
+/-- **A class model at a prefix**: a class model of class `c` in the head model whose parameter
+telescope admits the class's parameter arguments at the prefix `xs`. -/
 structure Selected (I : IndSig env block raw env₂) (M : Name → List Nat → V)
     (ls : List Nat) (xs : List V) (c : Fin I.gen.Ms.length) extends
     ClassModel env₂ (I.heads M) (I.row c) where
@@ -201,15 +227,20 @@ namespace Selected
 
 variable (A : I.Selected M ls xs c)
 
+/-- The class model's level assignment at the recursor levels `ls`. -/
 noncomputable abbrev φ := A.assign (I.recAssign ls)
+/-- The carriers at the class's parameters. -/
 noncomputable abbrev holes := A.D.holes A.φ (I.arguments M ls xs c)
   (A.D.carrier A.φ (I.arguments M ls xs c))
+/-- Constructor `j`'s field telescope at the class's parameters. -/
 noncomputable abbrev fields (j : Nat) := A.D.fields A.φ A.t j (I.arguments M ls xs c) A.holes
+/-- Constructor `j`'s result indices at the class's parameters. -/
 noncomputable abbrev target (j : Nat) := A.D.resIdx A.φ A.t j (I.arguments M ls xs c) A.holes
 
 theorem count : (I.branches c).length = A.D.nctors A.t :=
   (classCtorsOf_run (I.branchRun c)).1.trans A.entries.1
 
+/-- Branch `k`, read in the class model (`ClassModel.declared`). -/
 theorem read (k : Fin (I.branches c).length) (fs : List V) :
     let b := (I.branches c).get k
     k.val < A.D.nctors A.t ∧
@@ -223,6 +254,8 @@ theorem read (k : Fin (I.branches c).length) (fs : List V) :
   A.declared (ψ := I.recAssign ls) (σ := setFs σ₀ 0 xs) (fs := fs) (I.branchAt c k)
     (declaredBranch c k) (fun e he => (A.scope.ds c e ((I.rowEq c).symm ▸ he)).2) A.params
 
+/-- **Decoding is the datum's encoding**: a major decodes as `(j, fs)` exactly when `fs` fits
+constructor `j`'s fields, the indices are its result indices and the major is its encoding. -/
 theorem branch :
     I.Branch M ls xs ⟨c, args, x⟩ j fs ↔
       j < A.D.nctors A.t ∧ FitsS (A.fields j) fs ∧
@@ -240,6 +273,7 @@ theorem branch :
   rw [(eq hf).1, (eq hf).2] at h
   exact h
 
+/-- In a sound algebra, every valid major of the class is a constructor's encoding. -/
 theorem invert (sound : (I.algebra M ls xs).Sound)
     (h : (I.algebra M ls xs).Valid ⟨c, args, x⟩) :
     ∃ j fs, j < A.D.nctors A.t ∧ FitsS (A.fields j) fs ∧
@@ -254,6 +288,8 @@ theorem indexFit (hj : j < A.D.nctors A.t) (hf : FitsS (A.fields j) fs) :
     FitsS (A.D.ids A.t A.φ (I.arguments M ls xs c)) (A.target j fs) :=
   A.ok.1.resIdxFit _ _ A.params _ A.bound j hj fs hf
 
+/-- A valid major that is constructor `j`'s encoding of `fs` at some level assignment, and not
+the point, decodes as `(j, fs)`. -/
 theorem recover {φ : Name → Nat} (hj : j < A.D.nctors A.t)
     (len : fs.length = A.D.nF A.t j) (sound : (I.algebra M ls xs).Sound)
     (h : (I.algebra M ls xs).Valid ⟨c, args, A.D.inj φ A.t j fs⟩)
@@ -277,6 +313,7 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
   {raw : BlockShape} {I : IndSig env block raw env₂} {r : RecShape} {rl : RecRule}
   {M N : Name → List Nat → V} {ψ : Name → Nat} {us : List Level} {xs : List V}
 
+/-- A block member's class takes the block's parameters at the block's level parameters. -/
 theorem memberArgs {c : Fin I.gen.Ms.length} (h : (I.row c).member.isSome) :
     (I.row c).nPc = I.p.nP ∧ (I.row c).ds = I.gen.ctx.params.take I.p.nP ∧
       (I.row c).lvls = I.p.lps.map .param := by
@@ -290,6 +327,8 @@ namespace RuleAt
 
 variable (q : I.RuleAt r rl)
 
+/-- A nested rule's levels and pins use only the recursor's level parameters and constants of the
+formers' and constructors' environment. -/
 theorem nested (h : (I.row q.c).member = none) :
     (∀ l ∈ (I.row q.c).lvls, l.allParamsDefined r.cvR.levelParams = true) ∧
     ∀ e ∈ (I.row q.c).ds,
@@ -307,6 +346,7 @@ theorem nested (h : (I.row q.c).member = none) :
   have ⟨_, defn, res, _⟩ := pins _ (List.mem_map_of_mem he)
   exact ⟨defn, res⟩
 
+/-- **The rule's comparand levels** are the class's levels at the recursor levels `us`. -/
 theorem compared (A : ClassModel env₂ N (I.row q.c)) (hu : us.length = r.cvR.levelParams.length)
     (cv : ConstantVal) (levels : cv.levelParams = A.D.lps) (np : Nat) :
     let cmp := cmpLevels {rl with fire := recFire I.p r} np r.cvR cv r.rP us
@@ -343,6 +383,8 @@ theorem nP_le (scope : ClassGenScoped I.gen.g) : I.p.nP ≤ r.rP := by
   rw [(ClassGen.prefixBinders_scoped scope scope.pre).1]
   exact Nat.le_add_right _ _
 
+/-- **The rule's parameters**: the class's parameter arguments at a prefix `xs` are the values
+`RuleParamsRead` asks for (the prefix's leading values, or the nested rule's pins). -/
 theorem parameters (scope : ClassGenScoped I.gen.g) (ag : AgreeOn I.headEnv (I.heads M) N)
     (size : (I.row q.c).ds.length = (I.row q.c).nPc)
     (hu : us.length = r.cvR.levelParams.length) (hx : xs.length = r.rP) :

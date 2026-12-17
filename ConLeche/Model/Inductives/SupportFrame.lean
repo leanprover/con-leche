@@ -4,7 +4,19 @@ public import ConLeche.Model.Inductives.ClassIndices
 public import ConLeche.Verify.Inductives.PosDerivInv
 import ConLeche.Verify.Inductives.NestContInv
 
-@[expose] public section
+public section
+
+/-!
+# A container frame sits at a recorded block
+
+At a nested field the positivity walk opens a container frame: a group `grp` of members of a
+container block, at the levels `us` and the parameters `ds`, each member with its instance
+type.  `FrameAt` collects what the support proof reads about such a frame: the model's
+recorded block `D` whose members are the group, `D`'s ownership and shape, and the checks the
+walk ran on the key (`nestInstType`, `familyKeyCheck`).  `frameAt` finds `D` through the
+model's coverage (`LfpCover`); `install` reads `D`'s constructors off the environment.  The
+other `Support*` files state their results at a `FrameAt`.
+-/
 
 namespace ConLeche.Model
 open Sem SetTheory SetModel Tower
@@ -13,6 +25,9 @@ universe w
 variable {V : Type w} [SetTheory V] {E : Env} {m : EnvModel V E} {D : LfpDatum V}
   {ctx : NestCtx} {prog : List NestHole} {us : List Level} {ds : List Expr} {grp : List (Name × Expr)}
 
+/-- **The frame `(us, ds, grp)` sits at the recorded block `D`**: `D` is one of the model's blocks,
+its members are the group's names, and every group member passed the walk's instance-type
+and key checks. -/
 structure FrameAt (m : EnvModel V E) (ctx : NestCtx) (prog : List NestHole)
     (us : List Level) (ds : List Expr) (grp : List (Name × Expr)) (D : LfpDatum V) : Prop where
   stored : D ∈ m.lfpBlocks
@@ -20,10 +35,14 @@ structure FrameAt (m : EnvModel V E) (ctx : NestCtx) (prog : List NestHole)
   width : D.N = D.k
   count : D.names.length = D.k
   names : D.names.Nodup
+  /-- The group's names are `D`'s members. -/
   members : ∀ n, n ∈ grp.map (·.1) ↔ n ∈ D.names
+  /-- The walk context's lookup is the environment's. -/
   lookup : ∀ n, ctx.find? n = E.find? n
+  /-- Every group member's instance type is the one the walk computed. -/
   inst : ∀ p ∈ grp, ∃ nI, nestInstType (m := CheckM) ctx (pureOps .verified) E
     (ctx.hiAt prog.length) ⟨p.1, us, ds⟩ = .ok (nI, p.2)
+  /-- Every group member's key check passed. -/
   key : ∀ p ∈ grp, familyKeyCheck (pureOps .verified) E ctx.find?
     (ctx.hiAt prog.length) p.1 us ds = .ok ()
   levels : us.length = D.lps.length
@@ -49,7 +68,8 @@ theorem member_index {p : Name × Expr} (hp : p ∈ grp) :
   have hi : D.names.idxOf p.1 < D.k := F.count ▸ lt
   exact ⟨hi, (F.memberAt hi).trans (List.getElem_idxOf lt)⟩
 
-def index (grp : List (Name × Expr)) (D : LfpDatum V) (c : Nat) :=
+/-- Member `c`'s position in the group. -/
+@[expose] def index (grp : List (Name × Expr)) (D : LfpDatum V) (c : Nat) :=
   (grp.map (·.1)).idxOf (D.member c)
 
 theorem index_lt {c : Nat} (hc : c < D.k) : index grp D c < grp.length := by
@@ -68,6 +88,8 @@ theorem index_member {c : Nat} (hc : c < D.k) :
   exact F.names.idxOf_getElem c (F.count.symm ▸ hc)
 
 omit F in
+/-- **A member's constructors, as its container lists them**: the container's parameter count
+is `D.nP`, and its list has `D`'s constructors with their names and field counts. -/
 theorem constructorRows (own : LfpOwn E D) (read : LfpCtorReads E m.M D)
     {c : Nat} (hc : c < D.k) {np : Nat} {cs : List (ConstantVal × Nat)}
     (ct : nestContainer (envCtx E) (D.member c) = some (np, cs)) :
@@ -96,6 +118,7 @@ theorem constructorRows (own : LfpOwn E D) (read : LfpCtorReads E m.M D)
   obtain ⟨rfl, _, nf, _⟩ := h
   exact ⟨dest, hf, (Env.find?_name hf).symm, nf⟩
 
+/-- `constructorRows` at the walk's context. -/
 theorem install {c : Nat} (hc : c < D.k) {np : Nat} {cs : List (ConstantVal × Nat)}
     (ct : nestContainer ctx (D.member c) = some (np, cs)) :
     np = D.nP ∧ cs.length = D.nctors c ∧ ∀ j (hj : j < cs.length),
@@ -105,6 +128,7 @@ theorem install {c : Nat} (hc : c < D.k) {np : Nat} {cs : List (ConstantVal × N
 
 end FrameAt
 
+/-- **Every container frame of the walk sits at a recorded block**, by the model's coverage. -/
 theorem frameAt (cover : LfpCover m ctx.names) (lookup : ∀ n, ctx.find? n = E.find? n)
     (ne : grp ≠ [])
     (outside : ctx.names.contains (grp.headD default).1 = false ∧ (grp.headD default).1 ≠ quotName)

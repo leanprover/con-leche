@@ -21,7 +21,7 @@ Coverage is model-free but for the recorded list: it reads the environment and
 any `EnvModel` at its result, and the fold re-reads coverage at it (`LfpCover.ext`,
 `LfpCover.cons`, `LfpCover.addLfp`).
 
-`NatFacts` (moved here from `Model/Inductives/RunEnv.lean`) is the other model-free fact the
+`NatFacts` is the other model-free fact the
 fold carries.
 -/
 
@@ -506,8 +506,7 @@ theorem LfpCover.addLfp_to {env : Env} {mp : EnvModel V env} {ex ex'' : List Nam
 
 /-! ## `Nat`'s block, stored at once -/
 
-/-- **What a run needs of an environment to be read at its extensions** (moved from
-`Model/Inductives/RunEnv.lean`): `Nat`'s three names are stored together or not at all. -/
+/-- **What a run needs of an environment to be read at its extensions**: `Nat`'s three names are stored together or not at all. -/
 structure NatFacts (env : Env) : Prop where
   trio : (env.find? ConLeche.natName).isSome = true ∨
       (env.find? ConLeche.natZeroName).isSome = true ∨

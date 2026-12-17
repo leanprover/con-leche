@@ -15,9 +15,8 @@ the set-level home of what the tree spells today as `Term`s and re-proves per fe
 `holeFam`, and the five fit currencies `FitsS`/`SpineFit`/`TeleFit`/`TeleFitPA`/
 `TeleSkipFit` (`_tmp/noterm/RECIPE.md` §5).
 
-The API: the clause equations; typing (`IsTy_piTele`, `piTele_mem_univ` at a telescope of
-types in one universe, `TeleIn`); introduction (`lamTele_mem`); elimination along a fit
-(`appList_mem`) with the application clauses it meets on the way (`spineOk_of_mem`, at a
+The API: the clause equations; typing (`IsTy_piTele`, `TeleIn`); introduction
+(`lamTele_mem`); elimination along a fit (`appList_mem`) with the application clauses it meets on the way (`spineOk_of_mem`, at a
 telescope of types, `TeleTy`); β along a fit (`appList_lamTele`); congruence on fits
 (`piTele_congr`, `lamTele_congr`); and the fit's own algebra (`FitsS_cons`).
 -/

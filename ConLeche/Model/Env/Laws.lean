@@ -266,8 +266,8 @@ constructor `C`'s stored type at `us`. -/
 
 /-! ## The fired ι contract -/
 
-/-- The value of nested pin `i` of a rule under the recursor's rule prefix `zs` (the open
-reading `denote … rP (openRev 0 rP pin)` chained along the prefix, `Term.instRevChain`). -/
+/-- The value of nested pin `i` of a rule under the recursor's rule prefix `zs` (the pin
+read under the values `zs` pushed along the prefix). -/
 @[expose] noncomputable def pinVal (M : Name → List Nat → V) (φ : Name → Nat)
     (cv : ConstantVal) (us : List Level) (pins : List Expr) (i : Nat) (zs : List V) : V :=
   eval M φ σ₀ (pushList zs ρ₀) ((pins.getD i default).instantiateLevelParams cv.levelParams us)

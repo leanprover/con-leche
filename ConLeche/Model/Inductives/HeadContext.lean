@@ -7,7 +7,21 @@ import ConLeche.Verify.Inductives.NestNfScope
 import ConLeche.Semantics.EvalGen
 import ConLeche.Verify.Cached.BlockPushes
 
-@[expose] public section
+public section
+
+/-!
+# The formers' and constructors' environment, and the motives
+
+The generated recursors are checked in `headEnv`, the environment before the block with its
+formers and constructors pushed.  `Stored.headContext` gives it a model whose values are the
+block's heads (`I.heads m.M`), from the formers' and constructors' types (`Stored.headTypes`);
+the install proof (`blockInstall`) reads the generated recursors in that model.  The first
+section collects facts about the generator at a fitting prefix: its output is scoped
+(`generatorScope`), each class's motive binder is in the prefix (`motiveAt`), and every motive
+at a valid call is a type (`motiveType`, which discharges `Algebra.Sound.target`).
+`evalGenerated` reads a generated recursor type as the Π-type over the prefix of the algebra's
+type.
+-/
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
@@ -19,6 +33,7 @@ section
 
 variable {raw : BlockShape} (I : IndSig env block raw env₂)
 
+/-- Pushing the constructors onto the environment with the formers keeps it well-formed. -/
 theorem ctorEnv (wf : EnvWF I.E) :
     EnvWF (consBlockCtors I.p.nP I.p.ctorGroups I.E) := by
   apply envWF_consBlockCtors wf
@@ -30,6 +45,7 @@ theorem ctorEnv (wf : EnvWF I.E) :
   have ⟨a, b, c, d, e⟩ := direct_sum_ctor_typeWF run
   exact ⟨a, b, c, d, e, run.head⟩
 
+/-- **The generator's output is scoped** (`ClassGenScoped`). -/
 theorem generatorScope (wf : EnvWF I.E) : ClassGenScoped I.gen.g := by
   have closed : ∀ ms ∈ I.p.members, ms.cvT.type.hasFvar = false ∧
       ms.cvT.type.looseBVarsBounded 0 = true := by
@@ -53,6 +69,8 @@ theorem generatorScope (wf : EnvWF I.E) : ClassGenScoped I.gen.g := by
     (by simp [BlockShape.memberNames, BlockShape.formers]) ctors
     (checkBlockPositivity_nfScoped wf free members ctors I.positive)
 
+/-- Class `c`'s motive binder: its slot `s`, the prefix binder at `nP + s` and its generated
+type `T`. -/
 theorem motiveAt (scope : ClassGenScoped I.gen.g) (c : Fin I.gen.Ms.length) :
     ∃ s T, I.gen.rd.motiveSlot c = some s ∧
       I.gen.g.motiveTy c (I.p.nP + s) = some T ∧ I.gen.pre[I.p.nP + s]? = some T := by
@@ -68,6 +86,7 @@ theorem motiveAt (scope : ClassGenScoped I.gen.g) (c : Fin I.gen.Ms.length) :
   rw [count] at ht
   exact ⟨_, T, slot, ht, pre⟩
 
+/-- At a fitting prefix, the value of each prefix binder is in that binder's type. -/
 theorem prefixMem (scope : ClassGenScoped I.gen.g) {M : Name → List Nat → V}
     {ls : List Nat} {xs : List V} (fit : FitsS (I.recPrefix M ls) xs)
     {i : Nat} {T : Expr} (ht : I.gen.pre[i]? = some T) :
@@ -83,6 +102,8 @@ theorem prefixMem (scope : ClassGenScoped I.gen.g) {M : Name → List Nat → V}
   exact FitsS_openTele_mem ρ₀ _ (fun k b h => by rw [Nat.zero_add]; exact (sc k b h).1.fvarsBelow)
     fit _ _ _ (List.getElem?_eq_getElem lt) ht
 
+/-- At a fitting prefix, the motive at a valid call is in the universe of the elimination
+level. -/
 theorem motiveSort (scope : ClassGenScoped I.gen.g) {M : Name → List Nat → V}
     {ls : List Nat} {xs : List V} (fit : FitsS (I.recPrefix M ls) xs)
     (a : Call V I.gen.Ms.length) (ha : (I.algebra M ls xs).Valid a) :
@@ -103,6 +124,8 @@ theorem motiveSort (scope : ClassGenScoped I.gen.g) {M : Name → List Nat → V
     simp only [algebra, slot, Option.getD_some]
     exact app_mem_piV (appList_mem _ mem hi) hx
 
+/-- **The motive at a valid call is a type** (`Algebra.Sound.target` for the generated
+algebra). -/
 theorem motiveType (scope : ClassGenScoped I.gen.g) {M : Name → List Nat → V}
     {ls : List Nat} {xs : List V} (fit : FitsS (I.recPrefix M ls) xs)
     (a : Call V I.gen.Ms.length) (ha : (I.algebra M ls xs).Valid a) :
@@ -116,6 +139,7 @@ section
 variable {raw : BlockShape} {I : IndSig env block raw env₂} {M : Name → List Nat → V}
   {ψ : Name → Nat} {ρ : BVarIdx → V}
 
+/-- A Π-type over an opened binder list `bs ++ cs` is a Π-type over `bs` of one over `cs`. -/
 theorem openAppend (bs cs : List Expr) (σ : Nat → V) (d : Nat) (B : List V → V) :
     piTele (openTele M ψ ρ σ d (bs ++ cs)) B =
       piTele (openTele M ψ ρ σ d bs) fun xs =>
@@ -127,9 +151,12 @@ theorem openAppend (bs cs : List Expr) (σ : Nat → V) (d : Nat) (B : List V �
     refine piV_congr fun x _ => ?_
     rw [ih, show d + 1 + bs.length = d + (bs.length + 1) by omega]
 
+/-- The type of class `c`'s recursor after the prefix: the Π-type over the indices and the
+major into the motive. -/
 noncomputable def AlgebraType {k : Nat} (A : Algebra V k) (c : Fin k) : V :=
   piTele (A.indices c) fun args => piV (A.major c args) fun x => A.result ⟨c, args, x⟩
 
+/-- A stored recursor's value is in the Π-type over the prefix of its algebra's type. -/
 theorem Elimination.recMem (R : I.Elimination V) (i : Fin I.p.recs.length) (ls : List Nat) :
     R.recursor i ls ∈ˢ piTele (R.pre ls) fun xs => AlgebraType (R.algebra ls xs) (R.position i) := by
   apply lamTele_mem
@@ -138,6 +165,8 @@ theorem Elimination.recMem (R : I.Elimination V) (i : Fin I.p.recs.length) (ls :
     exact (R.sound ls xs fit).leaf_mem _
   exact fun _ _ => IsTy_piTele _ fun _ _ => IsTy_piV
 
+/-- **The generated recursor type's value**: the Π-type over the recursor prefix of the generated
+algebra's `AlgebraType` at class `c`. -/
 theorem evalGenerated (scope : ClassGenScoped I.gen.g) (c : Fin I.gen.Ms.length)
     {G : Expr} (gen : classGenRecTy I.gen.g c = some G) (M : Name → List Nat → V)
     (ls : List Nat) :
@@ -187,10 +216,14 @@ section
 
 variable {raw : BlockShape} (I : IndSig env block raw env₂)
 
-def headList := blockFormers I.p (blockIsRec I.p) ++ blockCtors I.p
+/-- The block's formers and constructors, in the order they are pushed. -/
+@[expose] def headList := blockFormers I.p (blockIsRec I.p) ++ blockCtors I.p
 
-def headEnv := consBlockCtors I.p.nP I.p.ctorGroups I.E
+/-- **The formers' and constructors' environment**: the environment with the formers, with the
+constructors pushed. -/
+@[expose] def headEnv := consBlockCtors I.p.nP I.p.ctorGroups I.E
 
+/-- `headEnv` is `env` with `headList` pushed. -/
 theorem headLayout : I.headEnv = env.pushDelta I.headList [] := by
   rw [headEnv, consBlockCtors_eq, I.envFormers]
   simp [Env.pushDelta, headList, blockCtors]
@@ -200,6 +233,7 @@ theorem headSub : I.headList.Sublist (blockConstants I.p) := List.sublist_append
 variable {I} (S : I.Stored) (m : EnvModel V env)
 include S
 
+/-- The recursors' model agrees with the heads on the formers and constructors. -/
 theorem Stored.headsAgree (R : I.Elimination V) :
     AgreeOn I.headEnv (I.heads m.M) (R.values m.M) := by
   intro n hn
@@ -216,6 +250,8 @@ theorem Stored.headsAgree (R : I.Elimination V) :
   obtain ⟨i, j, rfl⟩ := I.ctorEntryOf h
   rfl
 
+/-- **The formers and constructors have their types** in a model `N` that extends `m.M`,
+realizes the block and satisfies the datum's lfp clause. -/
 theorem Stored.headTypes (off : OffBase env m.M) (a : EnvModel V I.E)
     {N : Name → List Nat → V} (ag : AgreeOn env m.M N) (ag' : AgreeOn I.E (I.heads m.M) N)
     (r : I.Realizes m.M N) (clause : LfpClause N (I.datum m.M)) :
@@ -232,6 +268,8 @@ theorem Stored.headTypes (off : OffBase env m.M) (a : EnvModel V I.E)
   have ⟨wd, pars⟩ := S.domains m off ag' i j ψ
   exact ⟨wd, introRead m a ag r clause i j pars⟩
 
+/-- **A model of the formers' and constructors' environment**: its values are the heads read in
+the prefix's model, and its recorded blocks are the prefix's. -/
 theorem Stored.headContext (off : OffBase env m.M) (a : EnvModel V I.E)
     (pos : Positive (I.datum m.M)) :
     ∃ b : EnvModel V I.headEnv, b.M = I.heads m.M ∧ b.lfpBlocks = m.lfpBlocks := by

@@ -1,13 +1,23 @@
 module
 
 public import ConLeche.Model.Inductives.Seed
-import ConLeche.Model.Inductives.MajorFit
+import ConLeche.Model.Inductives.RuleAt
 import ConLeche.Verify.Inductives.NestScope
 import ConLeche.Verify.Inductives.ClassGenScope
 import ConLeche.Semantics.EvalGen
 import ConLeche.Verify.IndFrame
 
-@[expose] public section
+public section
+
+/-!
+# The seed frames at the root valuation
+
+The values a seed frame's key takes at the root.  `rootFit` reads the block's parameter values
+off a fitting recursor prefix; `Stored.seedPlaced` adds that the parameter arguments of every
+seed key are framed at the root depth and placed at the root valuation at the carriers.
+`VisitData` (`VisitRoot.lean`) takes the parameter fit from it, and `VisitData.all`
+(`Visit.lean`) starts the walk of a nested class at its placed seed key.
+-/
 
 namespace ConLeche.Model.IndSig
 open Sem SetTheory SetModel Tower
@@ -16,6 +26,7 @@ universe w
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
   {raw : BlockShape} {I : IndSig env block raw env₂} {ls : List Nat} {xs : List V}
 
+/-- The first `nP` values of a fitting recursor prefix fit the block's parameter telescope. -/
 theorem rootFit (m : EnvModel V env) (a : EnvModel V I.E) (ha : a.M = I.heads m.M)
     (ag : AgreeOn env m.M a.M) (scope : ClassGenScoped I.gen.g)
     (fit : FitsS (I.recPrefix m.M ls) xs) :
@@ -49,6 +60,9 @@ theorem rootFit (m : EnvModel V env) (a : EnvModel V I.E) (ha : a.M = I.heads m.
   rw [← teleLevel (assign_map_self ψ I.p.lps) hl] at hp
   exact hp
 
+/-- **The seed keys are placed at the root**: the first `nP` values of a fitting recursor prefix
+fit the block's parameters, and every parameter argument of a seed key is framed at the root
+depth and placed at the root valuation at the carriers. -/
 theorem Stored.seedPlaced (_S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M)
     (a : EnvModel V I.E) (ha : a.M = I.heads m.M) (scope : ClassGenScoped I.gen.g)
     (fit : FitsS (I.recPrefix m.M ls) xs) :

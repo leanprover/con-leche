@@ -9,13 +9,29 @@ import ConLeche.Verify.InferLeaves
 import ConLeche.Verify.CheckerF
 import ConLeche.Model.Env.CanonCrest
 
-@[expose] public section
+public section
+
+/-!
+# The positivity walk of the block's constructors
+
+The positivity check's run (`IndSig.positive`) gives a derivation for every member
+constructor.  `rootCtx` identifies the walk's context `I.gen.ctx` as the block shape's
+(`BlockShape.nestCtx`), with its holes and its parameters opened from the first former.
+`walkData` reads off the run every constructor's derivation (`MemberCtorD`) with its kinds and
+normal form, the recorded container frames and the run's cache.  `Stored.walkCover` is the
+coverage that the walk's container cases need: the model of the formers' environment `I.E`
+records a block for every stored inductive except the block's own members.  The support
+proof (Support.lean), the recursors' proofs (`Visit*.lean`, `Induct*.lean`) and
+`blockInstall` use these.
+-/
 
 namespace ConLeche.Model.IndSig
 
 variable {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
   (I : IndSig env block raw env₂)
 
+/-- **The walk's context** is the block shape's nest context at the parameters opened from the
+first former, and its holes are `nestHoles` of it. -/
 theorem rootCtx :
     I.gen.ctx = I.p.nestCtx I.gen.ctx.params I.E.find? ∧
       nestHoles I.gen.ctx = some I.gen.holes ∧
@@ -26,6 +42,9 @@ theorem rootCtx :
   have ⟨cv, vs, r, head, op, eq, holes⟩ := blockNestCtx_inv h
   exact ⟨by rw [eq]; rfl, holes, cv, r, head, by rw [eq]; exact op⟩
 
+/-- **The positivity run's derivations**: every member constructor's opened type is derived
+(`MemberCtorD`) with the run's kinds and normal form, its subtrees' frames recorded
+(`TreeRec`); and the run's root constructor rows (`CtorsRecRoot`) and cache (`DerivCache`). -/
 theorem walkData :
     (∀ (i : Fin I.p.members.length) (j : Fin I.p.members[i.val].ctors.length), ∃ ts,
       MemberCtorD (pureOps .verified) I.E I.gen.ctx I.p.members[i.val].ctors[j.val].2
@@ -56,6 +75,8 @@ open Sem SetTheory
 universe w
 variable {V : Type w} [SetTheory V] {I}
 
+/-- **The walk's coverage**: a model of the formers' environment with the prefix model's recorded
+blocks covers every stored inductive except the block's members (`LfpCover`). -/
 theorem Stored.walkCover (S : I.Stored) (m : EnvModel V env) (cover : LfpCover m [])
     (a : EnvModel V I.E) (eq : a.lfpBlocks = m.lfpBlocks) : LfpCover a I.gen.ctx.names := by
   rw [I.rootCtx.1]

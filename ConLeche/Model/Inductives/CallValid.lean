@@ -4,7 +4,19 @@ public import ConLeche.Model.Inductives.MotiveFit
 import ConLeche.Model.Inductives.MinorType
 import ConLeche.Semantics.EvalGen
 
-@[expose] public section
+public section
+
+/-!
+# Recursive calls are valid
+
+`Stored.child` discharges `Algebra.Sound.child` for the generated algebra: every recursive call
+of a decoded major is a valid call.  The minor premise's induction hypothesis for the field
+applies the motive of the field's class to the call's indices and major, and the checker typed
+that application; walking the minor premise's type to it (`prefixCheck`, `Opened.atBinder`,
+`Opened.endBody`) and reading the application (`Opened.motive`) gives arguments that fit the
+motive type, hence a valid call (`motiveFit`).  The install proof (`blockInstall`) passes it to
+`Algebra.Sound`.
+-/
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
@@ -14,6 +26,7 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
   {raw : BlockShape} {I : IndSig env block raw env₂} {M : Name → List Nat → V}
   {ls : List Nat} {xs fs : List V}
 
+/-- `Opened` at depth `p` carries over to any depth `q` for an expression scoped at `p`. -/
 theorem Opened.widen {E : Env} {φ : Name → Nat} {σ : Nat → V} {p q d : Nat} {e : Expr}
     {Γ : Nat → Expr → Prop} {s : Bool} (h : Opened E M φ σ p d e Γ s)
     (scope : Expr.WScoped p e) :
@@ -23,6 +36,8 @@ theorem Opened.widen {E : Env} {φ : Name → Nat} {σ : Nat → V} {p q d : Nat
     exact .intro eq fr inf ws fun l hl => ⟨(ok l hl).1,
       fun _ => (ok l hl).2 (Expr.fvarLeaves_lt_of_wscoped (scopeBack eq fr.1 scope) l hl)⟩
 
+/-- At a fit of an opened telescope, the value assigned to binder `i` is in that binder's
+type. -/
 theorem fitsSlot {φ : Name → Nat} {σ : Nat → V} {d : Nat} {bs : List Expr} {vs : List V}
     (scope : ∀ (i : Nat) B, bs[i]? = some B → ScB (d + i) B)
     (fit : FitsS (openTele M φ ρ₀ σ d bs) vs) {i : Nat} {B : Expr}
@@ -33,6 +48,9 @@ theorem fitsSlot {φ : Name → Nat} {σ : Nat → V} {d : Nat} {bs : List Expr}
   exact FitsS_openTele_mem ρ₀ bs (fun k B hk => (scope k B hk).1.fvarsBelow)
     fit i _ B (List.getElem?_eq_getElem h) slot
 
+/-- **Every recursive call is valid** (`Algebra.Sound.child` for the generated algebra): at a
+decoded major and arguments `ys` fitting a recursive field's argument telescope, the field's
+call is a valid call. -/
 theorem Stored.child (S : I.Stored) (scope : ClassGenScoped I.gen.g)
     (b : EnvModel V I.headEnv) (hb : b.M = I.heads M) (inputs : Rules.RulesInputs b (I.recAssign ls))
     (fit : FitsS (I.recPrefix M ls) xs) (a : Call V I.gen.Ms.length) (j : Nat)

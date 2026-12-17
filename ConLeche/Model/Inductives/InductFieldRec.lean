@@ -9,7 +9,19 @@ import ConLeche.Verify.Shift
 import ConLeche.Verify.IndFrame
 import ConLeche.Verify.Inductives.RecCheckRun
 
-@[expose] public section
+public section
+
+/-!
+# The recursive calls of a matched constructor land
+
+The recursor check and the positivity walk, joined at one constructor.  At a call decoded as a
+constructor of a class that matches the frame's key, the recursor check has the walk's normal
+form of that constructor (`recordFor`) and, for each recursive field, a domain in it that it
+accepts (`recordedField`, `fieldReadback`).  `fieldRecRead` combines these with the walk's
+reading of the constructor's telescope (`walkTele`) and places each recursive call
+(`FieldDest`, by `fieldDestination`).  `VisitData.field` (`Visit.lean`) applies it at every
+constructor of every frame.
+-/
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
@@ -23,6 +35,7 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
   {kinds : List NestFieldKind} {n j : Nat} {us : List Level} {cv : ConstantVal}
   {c : Fin I.gen.Ms.length} {a : Call V I.gen.Ms.length}
 
+/-- The normal forms the walk records for a framed telescope have no loose bound variables. -/
 theorem walkBound (wf : EnvWF I.E) (claims : HarvestClaims I.E (I.heads M) (I.recAssign ls))
     {j : Nat} (tele : PosD (pureOps .verified) I.E I.gen.ctx
       (.tele prog (I.gen.ctx.hiAt prog.length) n j e kinds nds cur) ts)
@@ -43,6 +56,10 @@ theorem walkBound (wf : EnvWF I.E) (claims : HarvestClaims I.E (I.heads M) (I.re
         exact (ScB.of_closeTelescope (fun i a ha => ⟨(bs i a ha).1, (bs i a ha).2.1⟩)
           ⟨body.1, body.2.1⟩).2
 
+/-- **A matched constructor's recursive calls land**: when `a` decodes as constructor `j` with
+fields `fs` that fit the constructor's walked telescope `e` at both `σ` and `τ`, and the
+class matches the frame's key, every fitting call of a recursive field of the decoding has a
+`FieldDest`. -/
 theorem fieldRecRead
     (scope : ClassGenScoped I.gen.g) (wf : EnvWF I.E)
     (claims : HarvestClaims I.E (I.heads M) (I.recAssign ls))

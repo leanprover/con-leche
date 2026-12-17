@@ -5,7 +5,18 @@ public import ConLeche.Model.Inductives.SupportField
 import ConLeche.Model.Env.LfpAcc
 import ConLeche.SetModel.Access
 
-@[expose] public section
+public section
+
+/-!
+# A container frame's constructors have supports
+
+`constructorSupport` gives every constructor of the recorded block `D` at a container frame a
+support of its hole fit along `Move` (SupportMove.lean).  The derivation's `ctors` judgment
+walked the constructor's crest (`CtorWalk`, `ctorWalk`); `walkLift` (WalkLift.lean) turns the
+field supports, a premise one frame deeper, into a support of the fit; and `crest`
+(SupportRead.lean) reads the walked telescope as `D`'s fields and result indices.
+`supportNested` passes the result to `joint` (SupportJoint.lean).
+-/
 
 namespace ConLeche.Model.FrameAt
 open Sem SetTheory SetModel Tower IndSig
@@ -16,6 +27,9 @@ variable {V : Type w} [SetTheory V] {E : Env} {m : EnvModel V E} {D : LfpDatum V
   {φ : Name → Nat} {grp : List (Name × Expr)} {R : SupportFrames V}
   {ts : List PosTree} {u : Nat} (F : FrameAt m ctx prog us ds grp D)
 
+/-- **The walk of a group constructor `cv` with `n` fields**, from the `ctors` judgment: its crest,
+typed at a sort; the `tele` derivation of its fields one frame deeper, with U4 and result
+indices free of members and holes; and its subtrees among `ts`. -/
 inductive CtorWalk (E : Env) (ctx : NestCtx) (prog : List NestHole) (us : List Level)
     (ds : List Expr) (grp : List (Name × Expr)) (ts : List PosTree) (cv : ConstantVal) (n : Nat) : Prop where
   | intro {T ty : Expr} {s : Level} {ks : List NestFieldKind} {nds : List Expr} {res : Expr}
@@ -31,6 +45,7 @@ inductive CtorWalk (E : Env) (ctx : NestCtx) (prog : List NestHole) (us : List L
     res.getAppArgs.all (fun x => !x.nestOcc ctx.names ctx.nP (ctx.hiAt (more ctx prog us ds grp).length)) = true →
     (∀ t ∈ ys, t ∈ ts) → CtorWalk E ctx prog us ds grp ts cv n
 
+/-- Every constructor of the `ctors` judgment's list is walked. -/
 theorem ctorWalk {cs : List (ConstantVal × Nat)} {cv : ConstantVal} {n : Nat}
     (h : PosD (pureOps .verified) E ctx (.ctors (more ctx prog us ds grp) (ctx.hiAt prog.length + grp.length)
       us ds (grp.map (·.1)) (grpHoles (ctx.hiAt prog.length) grp) cs) ts) (mem : (cv, n) ∈ cs) :
@@ -53,6 +68,10 @@ theorem ctorWalk {cs : List (ConstantVal × Nat)} {cv : ConstantVal} {n : Nat}
 
 include F
 
+/-- **Constructor `j` of member `c` has supports of its hole fit**: there is a small bound `A`
+that reads only the parameters, such that every hole fit at a valuation `σ` of `R` and a tuple
+`Y` has a support under `A σ` held at `extend σ Y`, which makes it a hole fit at every related
+`τ` and tuple `Z` holding it. -/
 theorem constructorSupport {cs : List (ConstantVal × Nat)}
     (run : groupCtors ctx ds.length (grp.map (·.1)) = some cs)
     (walk : PosD (pureOps .verified) E ctx (.ctors (more ctx prog us ds grp) (ctx.hiAt prog.length + grp.length)

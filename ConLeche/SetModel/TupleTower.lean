@@ -46,7 +46,7 @@ battery is the systematic form), so the destructors fix `pt` and
 denotes `pt` and its proof fields denote `pt`, so projection-of-`pt`
 is the *correct* answer by proof irrelevance — iota and membership
 hold with one uniform `projS`, no per-structure variant.  The squash
-membership law carries the proof-field premise `PropS` (every field
+membership law carries a proof-field premise (every field
 set a truth value — the levelwise `structSort = 0 → field sort = 0`
 bound); that is not a datum on the projection but the per-use
 legality the checker's own `infer_proj` Prop restriction discharges.
@@ -318,7 +318,7 @@ theorem towerSet_mem_univ {w n : Nat} (T : TeleS V n) (hb : BoundS w T) :
 carrier is a truth value with no field bounds at all (`sigmaSet 0`
 truncates whatever its arguments are), so definitely-`Prop`
 structures with arbitrary-sorted data fields (`Exists`) still get a
-lawful carrier; only their *projections* wait on `PropS`. -/
+lawful carrier; only their *projections* wait on the proof-field premise. -/
 theorem towerSet_zero_mem_univZero : ∀ {n} (T : TeleS V n),
     towerSet 0 T ∈ˢ (univZero : V)
   | _, .nil => univ_zero (V := V) ▸ unitSetAt_mem_univ 0

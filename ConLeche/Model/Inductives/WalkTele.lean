@@ -10,7 +10,19 @@ import ConLeche.Model.Rules.Motive
 import ConLeche.Model.Rules.OpenKit
 import ConLeche.Model.Rules.IotaSound
 
-@[expose] public section
+public section
+
+/-!
+# The fields of a walked telescope
+
+The positivity derivation walks a constructor's field telescope one field at a time (the
+`tele` judgment).  `walkTele` reads field `i` off the derivation: its walked field
+(`FieldRead`, WalkField.lean), and that at a fit `fs` of the telescope the field's type,
+opened with the earlier fields at the levels `base + j ..`, is placed, well denoted and
+contains `fs[i]`.  `walkUnused` reads U4 (`structUsedLater`): no later field's normal form
+mentions a non-ordinary field.  `walkLift` and the recursors' field induction
+(`InductFieldRec.lean`) use both.
+-/
 
 namespace ConLeche.Model.IndSig
 
@@ -22,6 +34,7 @@ variable {V : Type u} [SetTheory V] {E : Env} {M : Name → List Nat → V}
   {ψ : Name → Nat} {ctx : NestCtx} {prog : List NestHole} {ts : List PosTree}
   {base n j i : Nat} {e res : Expr} {ks : List NestFieldKind} {nds : List Expr}
 
+/-- The walk records one normal form per field, and the telescope has `n` binders. -/
 theorem walkLength (h : PosD (pureOps .verified) E ctx (.tele prog base n j e ks nds res) ts) :
     nds.length = n ∧ (e.stripPis n).isSome = true := by
   induction n generalizing j e ks nds ts with
@@ -34,6 +47,8 @@ theorem walkLength (h : PosD (pureOps .verified) E ctx (.tele prog base n j e ks
         simp only [Expr.stripPis, Option.isSome_map]
         exact stripPis_isSome_of_inst_fvar _ _ _ strip⟩
 
+/-- Field `i`, read at a fit of the first `i` fields: its walked field, and its opened type
+reads as the telescope's `i`-th domain. -/
 theorem walkPrefix (wf : EnvWF E) (claims : HarvestClaims E M ψ)
     (h : PosD (pureOps .verified) E ctx (.tele prog base n j e ks nds res) ts)
     (fr : Frame (base + j) e) (hi : i < n) :
@@ -85,6 +100,7 @@ theorem walkPrefix (wf : EnvWF E) (claims : HarvestClaims E M ψ)
             pushList, pushUnder, len]
           exact eval_congr_σ (fun _ hl => setF_lt _ hl) _ (Rules.fvarsBelow_piDom _ wb.fvarsBelow)
 
+/-- A fit's field `i` lies in the `i`-th domain, read at the earlier fields. -/
 theorem valueAt {σ : Nat → V} {ρ : BVarIdx → V} {fs : List V}
     (strip : (e.stripPis n).isSome = true) (hi : i < n)
     (fit : FitsS (evalTele M ψ σ n ρ e) fs) :
@@ -101,6 +117,10 @@ theorem valueAt {σ : Nat → V} {ρ : BVarIdx → V} {fs : List V}
       | succ i =>
         exact ih (e := b) (i := i) (ρ := push x ρ) (fs := xs) sh (Nat.lt_of_succ_lt_succ hi) fit.2
 
+/-- **Field `i` of a walked telescope**: its kind `k`, its normal form `nd` and its walked field
+(`FieldRead`); and at every fit `fs` of the telescope, the opened field type `a` is placed and
+well denoted at the valuation with the earlier fields at the levels `base + j ..`, and
+contains `fs[i]`. -/
 theorem walkTele (wf : EnvWF E) (claims : HarvestClaims E M ψ)
     (h : PosD (pureOps .verified) E ctx (.tele prog base n j e ks nds res) ts)
     (fr : Frame (base + j) e) (hi : i < n) :
@@ -120,28 +140,8 @@ end
 section
 open Sem
 
-theorem abstractUse (e : Expr) (d i j : Nat)
-    (h : (e.abstract1 d i).hasLooseBVar j = false) : e.hasLooseBVar j = false := by
-  induction e generalizing i j <;> simp_all [Expr.hasLooseBVar, Expr.abstract1] <;> grind
-
-theorem abstractFree (e : Expr) (d i : Nat) (h : (e.abstract1 d i).hasLooseBVar i = false) :
-    e.nestOcc [] d (d + 1) = false := by
-  induction e generalizing i with
-  | fvar n =>
-    by_cases eq : n = d
-    · simp [eq, Expr.abstract1, Expr.hasLooseBVar] at h
-    simp [Expr.nestOcc]; omega
-  | _ => simp_all [Expr.nestOcc, Expr.hasLooseBVar, Expr.abstract1] <;> grind
-
-theorem abstractEarlier (e : Expr) {d b : Nat} (lt : b < d) (i : Nat)
-    (h : (e.abstract1 d i).nestOcc [] b (b + 1) = false) : e.nestOcc [] b (b + 1) = false := by
-  induction e generalizing i with
-  | fvar n =>
-    by_cases eq : n = d
-    · simp [eq, Expr.nestOcc]; omega
-    simpa [Expr.abstract1, eq] using h
-  | _ => simp_all [Expr.nestOcc, Expr.abstract1] <;> grind
-
+/-- A level below `d` that the spine closed at `d` does not mention is mentioned by none of its
+domains. -/
 theorem closeEarlier {bs : List Expr} {b d i : Nat} {e t : Expr} (lt : b < d)
     (free : (closeTelescope bs d t).nestOcc [] b (b + 1) = false) (he : bs[i]? = some e) :
     e.nestOcc [] b (b + 1) = false := by
@@ -151,8 +151,10 @@ theorem closeEarlier {bs : List Expr} {b d i : Nat} {e t : Expr} (lt : b < d)
     simp only [closeTelescope, Expr.nestOcc, Bool.or_eq_false_iff] at free
     cases i with
     | zero => exact (Option.some.inj he : a = e) ▸ free.1
-    | succ i => exact ih (d := d + 1) (by omega) (abstractEarlier _ (by omega) _ free.2) he
+    | succ i => exact ih (d := d + 1) (by omega) (Expr.nestOcc_abstract1_earlier _ (by omega) _ free.2) he
 
+/-- Binder `j` of a closed spine that the rest does not use (`structUsedLater`) is mentioned by
+no later domain. -/
 theorem unusedBinder {bs : List Expr} {d i j : Nat} {e t : Expr}
     (h : structUsedLater (closeTelescope bs d t) 0 j = false)
     (lt : j < i) (he : bs[i]? = some e) : e.nestOcc [] (d + j) (d + j + 1) = false := by
@@ -165,7 +167,7 @@ theorem unusedBinder {bs : List Expr} {d i j : Nat} {e t : Expr}
         Expr.hasLooseBVarB_eq] at h
       cases i with
       | zero => omega
-      | succ i => exact closeEarlier (Nat.lt_succ_self _) (abstractFree _ d 0 h) he
+      | succ i => exact closeEarlier (Nat.lt_succ_self _) (Expr.nestOcc_of_abstract1_closed _ d 0 h) he
   | succ j ih =>
     cases bs with
     | nil => exact nomatch he
@@ -182,8 +184,10 @@ theorem unusedBinder {bs : List Expr} {d i j : Nat} {e t : Expr}
         rw [show d + (j + 1) = d + 1 + j by omega]
         apply ih (bs := bs) (i := i) _ (by omega) he
         simp only [structUsedLater, Nat.zero_add, strip, Expr.hasLooseBVarB_eq]
-        exact abstractUse _ _ _ _ h
+        exact Expr.hasLooseBVar_of_abstract1 _ _ _ _ h
 
+/-- **U4, read**: at a non-ordinary field `j`, no later field's normal form mentions the level
+`d + j`. -/
 theorem walkUnused {n d j i : Nat} {ks : List NestFieldKind} {nds : List Expr} {e t : Expr}
     {k : NestFieldKind} (len : nds.length = n)
     (u4 : ((List.range n).any fun j => ks.getD j .ordinary != .ordinary &&

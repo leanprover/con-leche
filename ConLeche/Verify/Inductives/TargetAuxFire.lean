@@ -26,12 +26,11 @@ parameters closed over the rule prefix (`Expr.abstractPrefix`).
   binders, then the index variables, and the pins satisfy `EnvWF`'s
   `.nested` guards.  `envWF_consBlockRecsT`
   (`Verify/Cached/TargetRecC.lean`) and the model read it.
-* `nestedRead_open` — **the round trip**: the stored pins are the
-  major's parameters as the check resolved them (`TargetMajor.ds`, read
-  off the recursor type opened at fresh variables) closed over the rule
-  prefix, `abstractRange 0 rP`; the levels are the major's.  This is
-  the one lemma the soundness side (`RecRuleLaw`'s `.nested` conjuncts
-  at an outside major) needs about the stored form.
+* `GenRecRun.nestedRead` — **the same at a run**: the stored pins are
+  the major's parameters as the check resolved them (`TargetMajor.ds`)
+  closed over the rule prefix, `abstractPrefix`; the levels are the
+  major's.  This is what the soundness side (`RecRuleLaw`'s `.nested`
+  conjuncts at an outside major) needs about the stored form.
 -/
 
 namespace ConLeche
@@ -434,5 +433,36 @@ theorem GenRecRun.nestedRead {fe₁ : FEnv} {env₁ : Env} {env : Env} {p : Bloc
     obtain rfl := Option.some.inj hM'
     obtain ⟨-, -, -, -, -, -, hl, hsc, -⟩ := C.major.outside_facts hmM
     exact ⟨hl, hsc⟩
+
+/-! ## Abstraction and free-variable occurrence -/
+
+/-- Abstracting a free variable adds a loose bound variable at most at the abstracted index: a
+loose `bvar j` absent after `abstract1` was absent before. -/
+theorem Expr.hasLooseBVar_of_abstract1 (e : Expr) (d i j : Nat)
+    (h : (e.abstract1 d i).hasLooseBVar j = false) : e.hasLooseBVar j = false := by
+  induction e generalizing i j <;> simp_all [Expr.hasLooseBVar, Expr.abstract1] <;> grind
+
+/-- If abstracting `fvar d` at index `i` leaves no loose `bvar i`, the term does not mention
+`fvar d`. -/
+theorem Expr.nestOcc_of_abstract1_closed (e : Expr) (d i : Nat)
+    (h : (e.abstract1 d i).hasLooseBVar i = false) :
+    e.nestOcc [] d (d + 1) = false := by
+  induction e generalizing i with
+  | fvar n =>
+    by_cases eq : n = d
+    · simp [eq, Expr.abstract1, Expr.hasLooseBVar] at h
+    simp [Expr.nestOcc]; omega
+  | _ => simp_all [Expr.nestOcc, Expr.hasLooseBVar, Expr.abstract1] <;> grind
+
+/-- Abstracting a later free variable `d` does not hide an earlier one `b`: if `b` is absent
+after `abstract1 d`, it was absent before. -/
+theorem Expr.nestOcc_abstract1_earlier (e : Expr) {d b : Nat} (lt : b < d) (i : Nat)
+    (h : (e.abstract1 d i).nestOcc [] b (b + 1) = false) : e.nestOcc [] b (b + 1) = false := by
+  induction e generalizing i with
+  | fvar n =>
+    by_cases eq : n = d
+    · simp [eq, Expr.nestOcc]; omega
+    simpa [Expr.abstract1, eq] using h
+  | _ => simp_all [Expr.nestOcc, Expr.abstract1] <;> grind
 
 end ConLeche

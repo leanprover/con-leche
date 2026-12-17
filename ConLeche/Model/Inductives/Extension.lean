@@ -4,7 +4,19 @@ public import ConLeche.Model.Inductives.Values
 public import ConLeche.Model.Install
 import ConLeche.Model.Env.CanonCrest
 
-@[expose] public section
+public section
+
+/-!
+# The model at the installed environment
+
+The last step of `blockInstall`: from the model `m` of `env` and the block's `Elimination`
+`R`, an `EnvModel` at the installed environment `env₂`, valued by `R.values m.M`, with the
+block's lfp record added (`Stored.extend`).  `extendBy` is the generic step, also used at the
+partial pushes of `Model/Inductives/Domains.lean`: a model of an environment that keeps
+`env`'s constants and adds constants of a `Data` kind, given their types, the constructor
+arity law and the environment laws.  `Stored.cover` carries the coverage of the recorded
+blocks over to `env₂`, the block's own members exempt until their record is added.
+-/
 
 namespace ConLeche.Model.IndSig
 open Sem SetTheory
@@ -15,6 +27,8 @@ variable {V : Type w} [SetTheory V]
   {I : IndSig env block raw env₂} (S : I.Stored)
 include S
 
+/-- **A container stored before the block keeps its constructor list** (`nestContainer`) at
+`env₂`: every new constructor concludes in a new member. -/
 theorem Stored.preserve (C : Name) (old : (env.find? C).isSome = true) :
     nestContainer (envCtx env₂) C = nestContainer (envCtx env) C := by
   have ⟨_, hf⟩ := Option.isSome_iff_exists.mp old
@@ -40,6 +54,8 @@ theorem Stored.preserve (C : Name) (old : (env.find? C).isSome = true) :
         rw [eq, S.freshMember i] at old
         exact nomatch old
 
+/-- **Coverage carries over to `env₂`**, for a model with `m`'s recorded blocks, except at the
+block's members. -/
 theorem Stored.cover {m : EnvModel V env} (cover : LfpCover m [])
     {m' : EnvModel V env₂} (eq : m'.lfpBlocks = m.lfpBlocks) :
     LfpCover m' I.p.memberNames := by
@@ -58,19 +74,26 @@ theorem Stored.cover {m : EnvModel V env} (cover : LfpCover m [])
     obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hm
     exact .inr (S.freshMember ⟨i, hi⟩)
 
+/-- **The kinds of constant a block adds**: a former, a constructor or a recursor, and nothing
+else; in particular no definition, so the extended model owes no definition law for them. -/
 inductive Data : ConstantInfo → Prop where
   | former {cv caps} : Data (.indInfo cv caps)
   | ctor {cv np nf t} : Data (.ctorInfo cv np nf t)
   | recursor {cv mi rp k rules} : Data (.recInfo cv mi rp k rules)
 
 omit S in
+/-- Every constant of the block is of a `Data` kind. -/
 theorem Entry.data {ci} (h : I.Entry ci) : Data ci := by
   cases h with
   | member => exact .former
   | constructor => exact .ctor
   | recursor => exact .recursor
 
-noncomputable def extendBy (m : EnvModel V env) {E : Env} {N : Name → List Nat → V}
+/-- **A model of an extension by new constants**: the environment `E` keeps `env`'s constants
+and every other constant it stores satisfies `P`; given each `P`-constant's kind, type
+(`ConstTy`) and constructor arity law, and the laws at `E`, the model valued by `N` with `m`'s
+recorded blocks. -/
+@[expose] noncomputable def extendBy (m : EnvModel V env) {E : Env} {N : Name → List Nat → V}
     (wf : EnvWF E) (agree : AgreeOn env m.M N) (laws : EnvLaws V E N)
     (keep : ∀ n ci, env.find? n = some ci → E.find? n = some ci)
     (P : ConstantInfo → Prop)
@@ -102,6 +125,9 @@ noncomputable def extendBy (m : EnvModel V env) {E : Env} {N : Name → List Nat
     lfp_ok := fun D h => LfpOk.transport m.wf agree (fun _ _ hf _ => keep _ _ hf) (m.lfp_ok D h)
   }
 
+/-- **The installed environment has a model** valued by `R.values m.M`, agreeing with `m` on
+`env` and covering every inductive, given the block constants' types, the environment laws at
+`env₂` and the block's lfp record. -/
 theorem Stored.extend (m : EnvModel V env) (R : I.Elimination V)
     (wf : EnvWF env₂) (cover : LfpCover m [])
     (types : ∀ ci, I.Entry ci → ConstTy (R.values m.M) ci)

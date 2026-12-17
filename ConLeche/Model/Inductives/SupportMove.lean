@@ -13,7 +13,21 @@ import ConLeche.Verify.Inductives.PosDerivInv
 import ConLeche.SetModel.PiTeleSort
 import ConLeche.Model.Env.LfpAcc
 
-@[expose] public section
+public section
+
+/-!
+# One frame deeper: the frame's relation
+
+A container frame's constructors are walked under the frames `more` (the frame's new holes
+pushed onto `prog`), at valuations `extend` that place a tuple's holes at the new levels.
+`Move` relates two such valuations over related ancestor valuations, each with parameter
+values that fit `D` and a tuple of its own tuple space; `moveRel` shows that it is a support
+relation under `more` (a hole value at full arity never holds the point).  `crestSafe` makes a
+group constructor's crest safe there (framed, placed, well denoted and, at a `Type`-valued
+block, in the universe), and `values_fit` reads a container instance as the carrier at its
+index tuple.  `constructorSupport` (SupportConstructors.lean) walks the constructors along
+`Move`; `supportNested` uses `values_fit`.
+-/
 
 namespace ConLeche.Model.FrameAt
 
@@ -28,6 +42,7 @@ variable {V : Type w} [SetTheory V] {E : Env} {m : EnvModel V E} {D : LfpDatum V
 include F
 
 omit F in
+/-- Equal telescopes lie in the same universe. -/
 theorem teleInCongr {u n : Nat} {X Y : TeleS V n} (h : TeleEq X Y) (small : TeleIn u Y) :
     TeleIn u X := by
   induction n with
@@ -40,6 +55,9 @@ theorem teleInCongr {u n : Nat} {X Y : TeleS V n} (h : TeleEq X Y) (small : Tele
         have ⟨rfl, tail⟩ := TeleEq_cons.mp h
         exact ⟨small.1, fun x hx => ih (tail x hx) (small.2 x hx)⟩
 
+/-- **A container instance is the carrier at its index tuple**: where `C.{us} (ds ++ is)` is well
+denoted, the parameter values fit `D`'s parameters, the index values its indices, and the
+instance reads as member `c`'s carrier at the index tuple. -/
 theorem values_fit {c : Nat} (hc : c < D.k) {is : List Expr}
     (len : is.length = D.nIdx c)
     (wd : WellDenotedTy m.M φ σ ρ₀ ((Expr.const (D.member c) us).mkAppN (ds ++ is))) :
@@ -76,6 +94,8 @@ theorem values_fit {c : Nat} (hc : c < D.k) {is : List Expr}
   rw [eval_mkAppN_appList, eval_const, List.map_append, ← lv]
   exact ok.1.leaf c hc q _ _ hp fi
 
+/-- **A group constructor's crest is safe** at `insert`: framed one frame deeper, placed and well
+denoted, and at a `Type`-valued block its field telescope lies in the universe. -/
 theorem crestSafe (inputs : ∀ ψ, Rules.RulesInputs m ψ)
     (args : ∀ e ∈ ds, Frame (ctx.hiAt prog.length) e) (place : ∀ e ∈ ds, FvarsOk m.M φ σ e)
     {Y : Nat → V} (fit : FitsS (D.params (assign D φ us)) (values m.M φ ds σ))
@@ -171,18 +191,24 @@ variable {V : Type w} [SetTheory V] {E : Env} {m : EnvModel V E} {D : LfpDatum V
   {φ : Name → Nat} {σ τ : Nat → V} {grp : List (Name × Expr)} {R : SupportFrames V}
   (F : FrameAt m ctx prog us ds grp D)
 
+/-- The valuation `σ` with the frame's holes at the tuple `Y`: `insert` at the ancestor hole
+bound. -/
 noncomputable abbrev extend (D : LfpDatum V) (M : Name → List Nat → V) (φ : Name → Nat)
     (ctx : NestCtx) (prog : List NestHole) (us : List Level) (ds : List Expr) (grp : List (Name × Expr)) :=
   insert M φ D us ds grp (ctx.hiAt prog.length)
 
+/-- The walk's frames one frame deeper: the frame's new holes pushed onto `prog`. -/
 abbrev more (ctx : NestCtx) (prog : List NestHole) (us : List Level)
     (ds : List Expr) (grp : List (Name × Expr)) :=
   (grpNews us ds (ctx.hiAt prog.length) grp).reverse ++ prog
 
+/-- One frame deeper, the hole bound grows by the group's size. -/
 theorem moreDepth : ctx.hiAt (more ctx prog us ds grp).length = ctx.hiAt prog.length + grp.length := by
   simp [more, NestCtx.hiAt, grpNews]
   omega
 
+/-- **The frame's relation**: the valuations `extend … σ Y` and `extend … τ Z` over `R σ τ`, with
+parameter values that fit `D` on both sides and `Y`, `Z` in their tuple spaces. -/
 inductive Move (D : LfpDatum V) (M : Name → List Nat → V) (φ : Name → Nat)
     (ctx : NestCtx) (prog : List NestHole) (us : List Level) (ds : List Expr) (grp : List (Name × Expr))
     (R : SupportFrames V) : SupportFrames V where
@@ -195,6 +221,8 @@ inductive Move (D : LfpDatum V) (M : Name → List Nat → V) (φ : Name → Nat
       (extend D M φ ctx prog us ds grp τ Z)
 
 omit [SetTheory V] in
+/-- An admissible item one frame deeper is an ancestor's admissible item, or a new hole's item
+at the group member's index count. -/
 theorem moreAdm {o : Occ V} (h : SupportAdm ctx (more ctx prog us ds grp) o) :
     (o.1 < ctx.hiAt prog.length ∧ SupportAdm ctx prog o) ∨
       ∃ i, ∃ hi : i < grp.length,
@@ -224,11 +252,13 @@ theorem moreAdm {o : Occ V} (h : SupportAdm ctx (more ctx prog us ds grp) o) :
       grp[i].2.piBinders.1.length := by cases grp[i]; rfl
   exact .inr ⟨i, hl, eq, ar.trans hs⟩
 
+/-- `extend` holds an ancestor item exactly when `σ` does. -/
 theorem holdsOld {Y : Nat → V} {o : Occ V} (lt : o.1 < ctx.hiAt prog.length) :
     supportHolds (extend D m.M φ ctx prog us ds grp σ Y) o ↔ supportHolds σ o := by
   unfold supportHolds extend insert
   rw [setFs_lt _ lt]
 
+/-- `extend` holds a new hole's item exactly when the member's hole value at `Y` does. -/
 theorem holdsNew {Y : Nat → V} {o : Occ V} {i : Nat} (hi : i < grp.length)
     (eq : o.1 = ctx.hiAt prog.length + i) :
     supportHolds (extend D m.M φ ctx prog us ds grp σ Y) o ↔
@@ -237,6 +267,7 @@ theorem holdsNew {Y : Nat → V} {o : Occ V} {i : Nat} (hi : i < grp.length)
   rw [eq, setFs_at _ (by simpa using hi)]
   simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi]
 
+/-- A constructor of a group member is in the group's constructor list (`groupCtors`). -/
 theorem findConstructor {np : Nat} {names : List Name} {cs : List (ConstantVal × Nat)}
     (run : groupCtors ctx np names = some cs) {n : Name} (mem : n ∈ names)
     {ns : List (ConstantVal × Nat)} {p : Nat}
@@ -258,6 +289,7 @@ theorem findConstructor {np : Nat} {names : List Name} {cs : List (ConstantVal �
 
 include F
 
+/-- **`Move` is a support relation** under `more`, at the block's level `u`. -/
 theorem moveRel {u : Nat} (rel : SupportRel u ctx prog R) (level : D.w (assign D φ us) = u)
     (count : ∀ i (hi : i < grp.length), grp[i].2.piBinders.1.length = D.nIdx (D.names.idxOf grp[i].1)) :
     SupportRel u ctx (more ctx prog us ds grp) (Move D m.M φ ctx prog us ds grp R) where

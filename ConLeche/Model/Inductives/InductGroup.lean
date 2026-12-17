@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Model.Inductives.Child
+public import ConLeche.Model.Inductives.CallValid
 import ConLeche.Semantics.EvalGen
 import ConLeche.Semantics.EvalKit
 import ConLeche.Verify.Rules.Bridge
@@ -14,7 +14,21 @@ import ConLeche.Verify.Extend.Inversions
 import ConLeche.Verify.Inductives.RecCheckScope
 import ConLeche.Verify.Shift
 
-@[expose] public section
+public section
+
+/-!
+# Classes, majors and the induction at one datum
+
+The pieces the induction over the valid calls needs at one lfp datum.  `Stored.validRead`
+selects the datum of a call's class (`Selected`) and fits the call's indices to it;
+`Selected.majorEq` identifies the class's majors with that datum's carrier at the index tuple,
+and `Selected.branchFrom` decodes a carrier element as a `Branch`.  The checker's class match
+(`targetClassMatch`) compares parameters syntactically or by definitional equality;
+`matchValues` and `compareValue` turn a successful comparison into equal values
+(`Stored.matchArguments`, `InductParams.lean`).  `InductPair` relates the parameter values a
+frame has at the induction hypothesis and at the carriers, and `InductTuple` states the
+induction's conclusion on a tuple of carriers; `GroupClass.induct` (`Induct.lean`) proves it.
+-/
 
 namespace ConLeche.Model
 namespace IndSig
@@ -26,6 +40,9 @@ variable {V : Type w} [SetTheory V] {E env env₂ : Env} {block : List ConstantI
   {raw : BlockShape} {I : IndSig env block raw env₂} {M : Name → List Nat → V}
   {φ : Name → Nat} {σ : Nat → V} {n : Name} {us : List Level} {as : List Expr} {d : Nat}
 
+/-- An opened, sorted constant application: the constant is declared with as many level
+parameters as it receives, its argument values form a well-formed spine (`SpineOk`), and the
+application's value is a type. -/
 theorem Opened.spine (wf : EnvWF E) (claims : HarvestClaims E M φ)
     (h : Opened E M φ σ d d (Expr.mkAppN (.const n us) as) (fun _ _ => True) true) :
     (∃ ci, E.find? n = some ci ∧ us.length = ci.toConstantVal.levelParams.length) ∧
@@ -47,6 +64,9 @@ theorem Opened.spine (wf : EnvWF E) (claims : HarvestClaims E M φ)
     rw [eval_mkAppN_appList, eval_const, args] at mem
     exact ⟨⟨ci, hf, hu⟩, by rwa [eval_const, args] at sp, IsTy_of_mem_univ mem⟩
 
+/-- **The major's spine**: at fitting indices, class `c`'s inductive is declared in the heads'
+environment with the right level count, and applied to the class's arguments and the indices
+it is a well-formed spine whose value, the set of majors, is a type. -/
 theorem majorSpine (scope : ClassGenScoped I.gen.g)
     (b : EnvModel V I.headEnv) (hb : b.M = I.heads M)
     {ls : List Nat} {xs args : List V} (inputs : Rules.RulesInputs b (I.recAssign ls))
@@ -109,6 +129,9 @@ theorem majorSpine (scope : ClassGenScoped I.gen.g)
 
 variable {ls : List Nat} {xs args fs : List V} {c : Fin I.gen.Ms.length}
 
+/-- **Selecting a class's datum**: given a model `A` of class `c`'s inductive with the class's
+index count, the class's arguments fit `A`'s parameters (a `Selected` extending `A`), and
+fitting indices fit `A`'s index telescope at them. -/
 theorem Stored.validRead (S : I.Stored) (scope : ClassGenScoped I.gen.g)
     (b : EnvModel V I.headEnv) (hb : b.M = I.heads M)
     (inputs : Rules.RulesInputs b (I.recAssign ls)) (fit : FitsS (I.recPrefix M ls) xs)
@@ -147,6 +170,7 @@ namespace Selected
 
 variable (A : I.Selected M ls xs c)
 
+/-- The majors at fitting indices are the carrier component at their index tuple. -/
 theorem majorEq (hi : FitsS (A.D.ids A.t A.φ (I.arguments M ls xs c)) args) :
     (I.algebra M ls xs).major c args =
       SetTheory.app (A.D.carrier A.φ (I.arguments M ls xs c) A.t)
@@ -156,6 +180,8 @@ theorem majorEq (hi : FitsS (A.D.ids A.t A.φ (I.arguments M ls xs c)) args) :
   rw [← A.member, ← A.mapped]
   exact A.ok.1.leaf A.t A.t.isLt _ _ _ A.params hi
 
+/-- A hole fit at the carriers decodes: the encoded value of constructor `j` with fields `fs`
+decodes as `(j, fs)` at the indices of the fit (`Branch`). -/
 theorem branchFrom (hi : FitsS (A.D.ids A.t A.φ (I.arguments M ls xs c)) args)
     {j : Nat} (h : A.D.HFits A.φ (I.arguments M ls xs c)
       (A.D.carrier A.φ (I.arguments M ls xs c)) (ptAt (A.D.u A.t A.φ) (mkTower args)) A.t j fs) :
@@ -176,6 +202,9 @@ end Selected
 
 variable {p : BlockShape} {ψ : Name → Nat} {τ : Nat → V} {pfvs holes : List Expr} {f : Expr → Expr}
 
+/-- **A successful parameter comparison gives equal values**: when `targetParamsDefEq` accepts
+`as` and `bs`, both fit a telescope of types, and the moved terms read as the originals and
+are framed and placed, then `as` and `bs` have the same values. -/
 theorem matchValues {n : Nat} {A : TeleS V n} {as bs : List Expr}
     (h : targetParamsDefEq (pureOps .verified) E d f pfvs as bs = .ok true)
     (claims : HarvestClaims E M ψ) (ty : TeleTy A)
@@ -238,6 +267,7 @@ theorem matchValues {n : Nat} {A : TeleS V n} {as bs : List Expr}
           exact congrArg _ (ih next (tail _ ma) ta tb')
       · simp [pure, Except.pure] at h
 
+/-- A successful class match is equivalent levels and a successful parameter comparison. -/
 theorem classMatchSplit {tys as bs : List Expr} {us vs : List Level}
     (h : targetClassMatch (pureOps .verified) E p tys pfvs us as vs bs = .ok true) :
     Level.isEquivList us vs = true ∧
@@ -249,18 +279,8 @@ theorem classMatchSplit {tys as bs : List Expr} {us vs : List Level}
     exact ⟨lv, h⟩
   simp [pure, Except.pure] at h
 
-theorem canonLeaves {e : Expr} (ws : e.fvarsBelow pfvs.length) :
-    ∀ l ∈ (targetCanonParams pfvs e).fvarLeaves, ∃ x ∈ pfvs, l ∈ x.fvarLeaves := by
-  unfold targetCanonParams
-  induction e with
-  | fvar i ty =>
-    have hi : i < pfvs.length := ws
-    rw [Expr.replaceFVars, List.getElem?_eq_getElem hi, Option.getD_some]
-    exact fun _ h => ⟨_, List.getElem_mem hi, h⟩
-  | _ =>
-    simp only [Expr.replaceFVars, Expr.fvarLeaves, List.mem_append, Expr.fvarsBelow] at *
-    grind
-
+/-- A term moved to the openers and member-abstracted is framed and placed when the openers and
+holes are. -/
 theorem compareFrame {names : List Name} {ls : List Level} {e t : Expr}
     (h : ∀ x ∈ pfvs ++ holes, Expr.WScoped d x ∧ Expr.LeavesBounded x ∧ FvarsOk M ψ τ x)
     (he : e.fvarB ≤ pfvs.length)
@@ -273,7 +293,7 @@ theorem compareFrame {names : List Name} {ls : List Level} {e t : Expr}
       ∃ x ∈ pfvs ++ holes, l ∈ x.fvarLeaves := by
     intro l hl
     rcases targetAbs_fvarLeaves _ l hl with src | ⟨x, hx, val⟩
-    · have ⟨x, hx, leaf⟩ := canonLeaves ws l src
+    · have ⟨x, hx, leaf⟩ := targetCanonParams_fvarLeaves ws l src
       exact ⟨x, List.mem_append_left _ hx, leaf⟩
     exact ⟨x, List.mem_append_right _ hx, val⟩
   refine ⟨⟨targetAbs_WScoped (fun x hx => (h x (List.mem_append_right _ hx)).1) _
@@ -286,6 +306,8 @@ theorem compareFrame {names : List Name} {ls : List Level} {e t : Expr}
     have ⟨x, hx, hf⟩ := leaves l hl
     exact (h x hx).2.2 l hf
 
+/-- A term moved to the openers `pfvs` and member-abstracted reads at `τ` as the original at `σ`,
+when each opener carries `σ`'s value and each member's hole reads as the member. -/
 theorem compareValue {names : List Name} {ls : List Level} (ρ : BVarIdx → V) {e : Expr}
     (pval : ∀ i, i < pfvs.length → ∃ ty, pfvs[i]? = some (.fvar i ty) ∧ τ i = σ i)
     (member : ∀ n i, names.findIdx? (· == n) = some i → i < holes.length → ∀ η : BVarIdx → V,
@@ -327,15 +349,25 @@ universe w
 variable {V : Type w} [SetTheory V] {K : Nat} {A : Algebra V K}
   {M : Name → List Nat → V} {D : LfpDatum V} {ψ : Name → Nat} {ps qs : List V}
 
+/-- **Two parameter lists of one datum, a smaller and a fuller one**: both fit, they give the
+same index sets, and a hole fit at `ps` over a tuple below the carriers at `qs` is a hole fit
+at those carriers.  At a nested frame, `ps` are the frame's parameter values at the induction
+hypothesis and `qs` those at the carriers (`FrameAt.restriction`); at the root they coincide
+(`InductPair.refl`). -/
 structure InductPair (D : LfpDatum V) (ψ : Name → Nat) (ps qs : List V) : Prop where
+  /-- the smaller parameters fit -/
   small : FitsS (D.params ψ) ps
+  /-- the fuller parameters fit -/
   full : FitsS (D.params ψ) qs
+  /-- both give the same index sets -/
   idx : ∀ m, m < D.N → D.idx ψ ps m = D.idx ψ qs m
+  /-- a hole fit at `ps` over a tuple below the carriers at `qs` is one at those carriers -/
   lift : ∀ Y, InTupleSpace (D.w ψ) D.N (D.idx ψ ps) Y →
     TupleLe D.N (D.idx ψ ps) Y (D.carrier ψ qs) →
     ∀ m, m < D.N → ∀ t, t ∈ˢ D.idx ψ ps m → ∀ j fs, D.HFits ψ ps Y t m j fs →
       D.HFits ψ qs (D.carrier ψ qs) t m j fs
 
+/-- Fitting parameters form a pair with themselves, by the monotonicity of the hole fit. -/
 theorem InductPair.refl (cl : LfpClause M D) (fit : FitsS (D.params ψ) ps) :
     InductPair D ψ ps ps :=
   ⟨fit, fit, fun _ _ => rfl,
@@ -344,6 +376,9 @@ theorem InductPair.refl (cl : LfpClause M D) (fit : FitsS (D.params ψ) ps) :
 
 variable (P : Call V K → Prop) (uses : Fin K → Nat → Prop)
 
+/-- **`P` holds on the tuple `Y`**: for every component `m`, every class `c` that `uses` it,
+indices fitting at `qs`, and every element `x` of `Y m` at their index tuple, `P` holds at
+the call `⟨c, args, x⟩`. -/
 inductive InductTuple (D : LfpDatum V) (ψ : Name → Nat) (qs : List V) (Y : Nat → V) : Prop where
   | intro :
     (∀ m, m < D.N → ∀ c, uses c m →

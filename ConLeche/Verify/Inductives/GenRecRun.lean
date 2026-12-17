@@ -790,7 +790,8 @@ variable {fe₁ : FEnv} {env₁ : Env} {fe : FEnv} {p : BlockShape}
   {nb : Bool} {pos : NestState} {block : List ConstantInfo}
   {out : List (ConstantVal × TargetMajor × List Expr)}
 
-/-- `genRuleBinds` at a stage run. -/
+/-- **A rule's right-hand side binds the rule prefix and its constructor's fields**, at a stage
+run: its `stripLams` at `rulePrefixAt j + ctor.2` succeeds. -/
 theorem genStageRuleBinds {params : List Expr} {tbl : List NestCtorNf} {rd : ClassRead}
     {Ms₀ : List TargetMajor} (R : GenStageRun mode fe p nb params tbl rd Ms₀ block out)
     {j : Nat} {r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)}

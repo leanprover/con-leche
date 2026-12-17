@@ -7,7 +7,20 @@ import ConLeche.Semantics.EvalGen
 import ConLeche.Verify.Inductives.ReplaceApps
 import ConLeche.Semantics.BasisTypesEq
 
-@[expose] public section
+public section
+
+/-!
+# A container frame's crest, read
+
+At a container frame (`FrameAt`), the walk substitutes the frame's levels, parameters and holes
+into each group constructor's stored type (`nestCrest`).  `crest` reads the result: at the
+valuation `insert`, which places the holes of a tuple `Y` above the frame's ancestor holes, its
+field telescope is `D`'s at the parameter values and the tuple's holes, and its result is the
+member's frame hole applied to arguments that read as `D`'s result indices.  `assign` (the
+level assignment at the frame's levels), `values` (the frame's parameter values), `insert` and
+`substitute` (into `D`'s canonical crest) are the vocabulary of SupportMove.lean and
+SupportConstructors.lean.
+-/
 
 namespace ConLeche.Model
 open Sem SetTheory SetModel Tower
@@ -17,6 +30,7 @@ variable {V : Type w} [SetTheory V] {E : Env} {m : EnvModel V E} {D : LfpDatum V
   {ctx : NestCtx} {prog : List NestHole} {us : List Level} {ds : List Expr} {grp : List (Name × Expr)}
   {φ : Name → Nat} {σ : Nat → V}
 
+/-- Substituting distinct level parameters by `us` sends the parameters themselves to `us`. -/
 theorem substLevelsSelf {lps : List Name} {us : List Level} (nd : lps.Nodup)
     (len : us.length = lps.length) : (lps.map Level.param).map (Level.subst lps us) = us := by
   induction lps generalizing us with
@@ -34,6 +48,8 @@ theorem substLevelsSelf {lps : List Name} {us : List Level} (nd : lps.Nodup)
       have hne : p ≠ p' := fun e => np (e ▸ h)
       simp [Function.comp_apply, Level.subst, Level.subst.go, hne]
 
+/-- A substitution of free variables reads as the valuation of the substituted terms, binder by
+binder. -/
 theorem teleSubstitution {b : Nat} {s : Nat → Expr} {n : Nat} {A : Expr}
     (closed : ∀ i, i < b → (s i).looseBVarsBounded 0 = true)
     (ρ : BVarIdx → V) (sh : (A.stripPis n).isSome = true) :
@@ -47,6 +63,7 @@ theorem teleSubstitution {b : Nat} {s : Nat → Expr} {n : Nat} {A : Expr}
     funext x
     exact ih _ tail
 
+/-- A substitution keeps the binder count and commutes with taking the body. -/
 theorem bodySubstitution {b : Nat} (s : Nat → Expr) {n : Nat} {A : Expr}
     (sh : (A.stripPis n).isSome = true) :
     ((A.substFvars b b s).stripPis n).isSome = true ∧
@@ -63,20 +80,27 @@ namespace FrameAt
 section
 variable (F : FrameAt m ctx prog us ds grp D)
 
-def assign (D : LfpDatum V) (φ : Name → Nat) (us : List Level) := Level.substFn φ D.lps us
+/-- The level assignment of `D`'s level parameters at the frame's levels `us`. -/
+@[expose] def assign (D : LfpDatum V) (φ : Name → Nat) (us : List Level) := Level.substFn φ D.lps us
 
-noncomputable def values (M : Name → List Nat → V) (φ : Name → Nat) (ds : List Expr) (σ : Nat → V) :=
+/-- The values of the terms `ds` at the valuation `σ`: the frame's parameter values. -/
+@[expose] noncomputable def values (M : Name → List Nat → V) (φ : Name → Nat) (ds : List Expr) (σ : Nat → V) :=
   ds.map (eval M φ σ ρ₀)
 
-noncomputable def insert (M : Name → List Nat → V) (φ : Name → Nat) (D : LfpDatum V) (us : List Level)
+/-- The valuation `σ` with the frame's holes at the levels `hi ..`: group member `p`'s hole value
+at the tuple `Y`. -/
+@[expose] noncomputable def insert (M : Name → List Nat → V) (φ : Name → Nat) (D : LfpDatum V) (us : List Level)
     (ds : List Expr) (grp : List (Name × Expr)) (hi : Nat) (σ : Nat → V) (Y : Nat → V) :=
   setFs σ hi (grp.map (fun p => D.holeVal (assign D φ us) (values M φ ds σ) Y (D.names.idxOf p.1)))
 
+/-- The substitution into `D`'s canonical crest: parameter `l` by `ds[l]`, member `c`'s variable
+by its frame hole. -/
 def substitute (D : LfpDatum V) (ds : List Expr) (grp : List (Name × Expr)) (hi l : Nat) :=
   if l < D.nP then ds.getD l default else (grpHoles hi grp).getD (index grp D (l - D.nP)) default
 
 include F
 
+/-- Member `c`'s variable goes to its frame hole. -/
 theorem substituteHole {c : Nat} (hc : c < D.k) :
     substitute D ds grp (ctx.hiAt prog.length) (D.nP + c) =
       .fvar (ctx.hiAt prog.length + index grp D c) (grp[index grp D c]'(F.index_lt hc)).2 := by
@@ -94,6 +118,8 @@ theorem substituteBound (args : ∀ e ∈ ds, Frame (ctx.hiAt prog.length) e) :
   rw [eq, F.substituteHole (by omega)]
   rfl
 
+/-- At `insert`, the substitution reads as `D`'s crest valuation (`crestVal`) at the parameter
+values and the tuple's holes. -/
 theorem substituteValue (args : ∀ e ∈ ds, Frame (ctx.hiAt prog.length) e) (Y : Nat → V) :
     ∀ i, i < D.nP + D.k →
       substFvarsVal m.M φ (D.nP + D.k) (D.nP + D.k) (substitute D ds grp (ctx.hiAt prog.length))
@@ -138,6 +164,9 @@ theorem subApp (b : Nat) (s : Nat → Expr) (ps : List Name) (ls : List Level) (
   | [] => rfl
   | a :: args => subApp b s ps ls (.app f a) args
 
+/-- **A group constructor's walked crest, read**: it has `D.nF c j` binders, its body is member
+`c`'s frame hole applied to `bs`, and at fitting parameter values and a tuple `Y` of the tuple
+space, at `insert`, its fields read as `D`'s fields and `bs` as `D`'s result indices. -/
 theorem crest (args : ∀ e ∈ ds, Frame (ctx.hiAt prog.length) e)
     {c j : Nat} (hc : c < D.k) (hj : j < D.nctors c) {cv : ConstantVal} {dest : Name}
     (found : E.find? (D.ctorName c j) = some (.ctorInfo cv D.nP (D.nF c j) dest))
@@ -211,6 +240,7 @@ end FrameAt
 namespace IndSig
 variable {σ τ : Nat → V}
 
+/-- Placement moves to a valuation that agrees below the term's scope. -/
 theorem fvarsUnder {d : Nat} {φ : Name → Nat} {e : Expr} {M : Name → List Nat → V}
     (sc : Expr.WScoped d e) (ag : ∀ i, i < d → σ i = τ i) (h : FvarsOk M φ σ e) :
     FvarsOk M φ τ e := by

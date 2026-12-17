@@ -42,6 +42,20 @@ theorem targetCanonParams_WScoped {pfvs : List Expr} {D : Nat} (hp : ∀ x ∈ p
     exact hp _ (List.getElem_mem h)
   | _ => simp only [targetCanonParams, Expr.replaceFVars, WScoped, Expr.fvarsBelow] at * <;> grind
 
+/-- **Moving the parameters to their openers keeps the leaves inside the openers**: every
+free-variable leaf of the result is a leaf of one of `pfvs`. -/
+theorem targetCanonParams_fvarLeaves {pfvs : List Expr} {e : Expr} (ws : e.fvarsBelow pfvs.length) :
+    ∀ l ∈ (targetCanonParams pfvs e).fvarLeaves, ∃ x ∈ pfvs, l ∈ x.fvarLeaves := by
+  unfold targetCanonParams
+  induction e with
+  | fvar i ty =>
+    have hi : i < pfvs.length := ws
+    rw [Expr.replaceFVars, List.getElem?_eq_getElem hi, Option.getD_some]
+    exact fun _ h => ⟨_, List.getElem_mem hi, h⟩
+  | _ =>
+    simp only [Expr.replaceFVars, Expr.fvarLeaves, List.mem_append, Expr.fvarsBelow] at *
+    grind
+
 /-! ## The parts, one by one -/
 
 /-- The member abstraction adds only the holes' leaves. -/

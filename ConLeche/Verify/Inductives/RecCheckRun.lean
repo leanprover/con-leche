@@ -77,8 +77,8 @@ inductive `M.ind` at the major's levels, not a member, not `Quot`; its
 parameters are the major type's first `nPc` arguments, mentioning only
 the parameter binders; its constructors and parameter count are the
 environment's; its instantiated type former has `nIdx` indices and ends
-in the block's universe.  (`TargetTyEntry.outside_of` at the entry's
-major; the generated stage's `ClassMajorRun.major` at a class.) -/
+in the block's universe.  (The generated stage's `ClassMajorRun.major`
+is the same fact at a class.) -/
 theorem TargetMajorRun.outside_facts {ops : CheckerOps CheckM} {fe : FEnv} {p : BlockShape}
     {pfvs fvs : List Expr} {mty : Expr}
     {M : TargetMajor} (R : TargetMajorRun ops fe p pfvs fvs mty M)

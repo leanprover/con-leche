@@ -1,13 +1,24 @@
 module
 
-public import ConLeche.Model.Inductives.MajorFit
+public import ConLeche.Model.Inductives.RuleAt
 import ConLeche.Model.Capstone
 import ConLeche.Semantics.EvalGen
 import ConLeche.Verify.Abstract
 import ConLeche.Verify.Extend.Inversions
 import ConLeche.Verify.Shift
 
-@[expose] public section
+public section
+
+/-!
+# The container parameters of a nested rule
+
+A recursor whose major is a nested occurrence fires its rules at the container's levels and
+parameters (`recFire`'s `.nested` pins), expressions over the recursor prefix.  `Stored.rulePin`
+shows each pin well denoted in the recursors' model at every prefix that fits the stored
+recursor type; the firing laws (`Stored.fireLaw`) need it to evaluate the pins.  The second
+section evaluates the arguments of a telescope's conclusion after the telescope is opened at
+fresh variables (`openedArgs`, `walkedArgs`), for the minor premise, callee and field proofs.
+-/
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
@@ -27,6 +38,9 @@ theorem pushUnder (ys : List V) (x : V) (ρ : BVarIdx → V) :
     pushList ys (push x ρ) = instE ys.length x (pushList ys ρ) := by
   simpa [instE_zero] using pushList_instE x ys 0 ρ
 
+/-- Abstracting the first `xs.length` free variables of `e` into bound variables under `ys`
+gives the same definedness and value with `xs` pushed onto the bound environment as `e` has
+with `xs` assigned to the free variables. -/
 theorem readPin (xs ys : List V) {e : Expr} (sc : Expr.WScoped xs.length e)
     (bd : e.looseBVarsBounded ys.length = true) :
     (WellDenoted M ψ σ₀ (pushList ys (pushList xs ρ₀)) (Expr.abstractPrefix xs.length ys.length e) ↔
@@ -46,6 +60,8 @@ theorem readPin (xs ys : List V) {e : Expr} (sc : Expr.WScoped xs.length e)
     rw [h.1, h.2, pushUnder, WD_abstract1F x bd sc.fvarsBelow, eval_abstract1F x bd sc.fvarsBelow]
     exact ⟨Iff.rfl, rfl⟩
 
+/-- The checker's harvested claims hold in any model of `I.E` whose values are the recursors'
+model `R.values m.M`. -/
 theorem Stored.claims (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M)
     (R : I.Elimination V) (a : EnvModel V I.E) (ha : a.M = R.values m.M) (ψ : Name → Nat) :
     HarvestClaims I.E a.M ψ := by
@@ -67,6 +83,7 @@ theorem Stored.claims (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M
   have h := checkSoundAtP5 a (rulesInputsS_of a base ψ)
   exact ⟨h.2.1, h.2.2.1, h.2.2.2.1⟩
 
+/-- Every pin the checker's `targetPinTys` accepted has an inferred type. -/
 theorem typePins {d : Nat} {ds : List Expr}
     (run : targetPinTys (pureOps .verified) env d ds = .ok ()) {x : Expr} (hx : x ∈ ds) :
     ∃ t, inferTypeCore .verified false env d x = .ok t := by
@@ -80,6 +97,7 @@ theorem typePins {d : Nat} {ds : List Expr}
       exact ⟨_, ht⟩
     exact ih h hmem
 
+/-- The checker inferred the types of a nested class's container parameters `ds`. -/
 theorem checkedPins (c : Fin I.gen.Ms.length) (outside : (I.row c).member = none) :
     targetPinTys (pureOps .verified) I.E I.p.nP (I.row c).ds = .ok () := by
   have ⟨m, hm, eq, _⟩ := (genRun_Ms I.gen).2 _ (I.row c) (List.getElem?_eq_getElem c.isLt)
@@ -108,6 +126,8 @@ theorem setList (xs : List V) (σ : Nat → V) (d : Nat) : setFList σ d xs = se
   | nil => rw [setFList_nil, setFs_nil]
   | cons x xs ih => rw [setFList_cons, setFs_cons, ih]
 
+/-- A nested class's container parameter is scoped by the block's parameters, and its free
+variables are well denoted at every fitting recursor prefix `xs`. -/
 theorem pinFrame (scope : ClassGenScoped I.gen.g) (m : EnvModel V env) (off : OffBase env m.M)
     (ag : AgreeOn env m.M M) {xs : List V}
     (fit : FitsS (openTele M ψ ρ₀ σ₀ 0 I.gen.pre) xs) (c : Fin I.gen.Ms.length)
@@ -162,6 +182,8 @@ theorem pinFrame (scope : ClassGenScoped I.gen.g) (m : EnvModel V env) (off : Of
   rw [setList, ← List.take_append_drop I.p.nP xs, setFs_append, setFs_lt _ (by omega),
     List.take_append_of_le_length (by omega), List.take_take, Nat.min_self]
 
+/-- A nested rule's pin is well denoted at a fitting prefix, in any model with the checker's
+harvested claims. -/
 theorem RuleAt.pin (q : I.RuleAt r rl) (scope : ClassGenScoped I.gen.g)
     (m : EnvModel V env) (off : OffBase env m.M) (ag : AgreeOn env m.M M)
     (claims : HarvestClaims I.E M ψ)
@@ -192,6 +214,9 @@ theorem RuleAt.pin (q : I.RuleAt r rl) (scope : ClassGenScoped I.gen.g)
     exact (readPin (M := M) (ψ := ψ) xs [] (fr.1.mono le) fr.2.1).1.mpr
       (claims.infer inf fr _ ok).1
 
+/-- **A nested rule's pins are well denoted**: in the recursors' model, at a level
+instantiation `us` and a prefix `xs` fitting the stored recursor type, each container
+parameter of the rule's firing mode is well denoted. -/
 theorem Stored.rulePin (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M)
     (R : I.Elimination V) (a : EnvModel V I.E) (ha : a.M = I.heads m.M)
     (b : EnvModel V I.headEnv) (hb : b.M = I.heads m.M)
@@ -226,6 +251,8 @@ section
 variable {V : Type w} [SetTheory V] {M : Name → List Nat → V} {ψ : Name → Nat}
   {σ τ : Nat → V} {ρ : BVarIdx → V}
 
+/-- Opening a bound variable at a free variable commutes with taking the application
+arguments. -/
 theorem argsOpen (e ty : Expr) (d k : Nat) :
     (e.instantiate1 (.fvar d ty) k).getAppArgs =
       e.getAppArgs.map (·.instantiate1 (.fvar d ty) k) := by
@@ -252,6 +279,9 @@ theorem bodyArgs {d : Nat} {e : Expr} {n : Nat} (ty : Expr) (x : V)
   exact eval_congr_σ (fun _ hl => setF_lt x hl) _
     (Expr.fvarsBelow_getAppArgs _ (fvarsBelow_piBodyE _ sc) _ h)
 
+/-- **Arguments after opening**: the conclusion of a telescope opened at free variables `d …`
+assigned `xs` has the same argument values as the telescope's body with `xs` pushed as bound
+variables. -/
 theorem openedArgs {n d : Nat} {e res : Expr} {vs : List Expr}
     (op : openPisAtFvars n e d = some (vs, res)) (sc : Expr.fvarsBelow d e)
     (xs : List V) (len : xs.length = n) :
@@ -281,6 +311,9 @@ theorem openedArgs {n d : Nat} {e res : Expr} {vs : List Expr}
         rw [bodyArgs a x sc.2 sh 0 xs lx, instE_zero]
         rfl
 
+/-- **Arguments after a domain walk**: the `i`-th domain that `targetPiDomsWith` returns, with
+the variables `vs` assigned `xs`, has the same telescope and the same conclusion argument values
+as the `i`-th domain of `e` read with the first `i` values pushed as bound variables. -/
 theorem walkedArgs {d i n : Nat} {e : Expr} {vs ws : List Expr}
     (op : targetPiDomsWith vs e = some ws)
     (vars : ∀ (k : Nat) (v : Expr), vs[k]? = some v → ∃ a, v = .fvar (d + k) a)

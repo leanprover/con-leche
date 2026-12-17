@@ -7,11 +7,10 @@ public import ConLeche.SetModel.PiTele
 /-!
 # The index tuple of an indexed family (task NOTERM, L5 Block)
 
-The value half of `Semantics/Tower/FixTower.lean`.  An index tuple is `ptAt u (mkTower is)` (the
-old `tupW u is`), its set the tower over the index telescope `towerSet u T` (the old `idxSet u ρp
-Ids`, `T` a value telescope instead of a Term telescope read at a frame).  This file carries the
-tuple's retraction (`projS_ptAt_mkTower`), its decoding (`isOfW`, `isOfW_ptAt_mkTower`) and the
-elimination of the index set (`mem_towerSet_elim'`); the old index grading `IdxOk` is `TeleIn u T`.
+An index tuple is `ptAt u (mkTower is)`, its set the tower over the index telescope
+`towerSet u T` (`T` a value telescope).  This file carries the tuple's retraction
+(`projS_ptAt_mkTower`) and the elimination of the index set (`mem_towerSet_elim'`); the index
+grading is `TeleIn u T`.
 -/
 
 namespace ConLeche.SetModel

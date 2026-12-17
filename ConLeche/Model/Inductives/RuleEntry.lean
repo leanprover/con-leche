@@ -10,7 +10,22 @@ import ConLeche.Verify.PropReadInst
 import ConLeche.Model.Env.CanonCrest
 import ConLeche.Verify.InferLemmas
 
-@[expose] public section
+public section
+
+/-!
+# A rule's constructor in its class model
+
+The firing law of a rule (`RecRuleLaw`) speaks about the rule's constructor as `env₂` stores
+it: its type at levels `vs`, applied to values `ys`.  `RuleEntry` connects that constructor to
+the class model of the rule's class: the constructor's stored declaration, its position in the
+datum, and the class's parameters at the prefix (`Stored.ruleEntry` provides one).  The lemmas
+read the stored type's telescope as the datum's parameter and field telescopes
+(`RuleEntry.fit`), the application as the datum's encoding (`RuleEntry.ctor`) and the type's
+indices as the datum's result indices (`RuleEntry.readTarget`).  `RuleEntry.atPoint` handles a
+constructor application that is the point (a proof): the law's parameter premise
+(`ParamsAgree`) then fixes its parameters to the class's.  `FiringLaws` assembles the law from
+these.
+-/
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
@@ -24,9 +39,13 @@ section
 
 variable {xs ps fs : List V} {q : I.RuleAt r rl} {cv : ConstantVal} {np : Nat}
 
+/-- **A rule's constructor, read in the class model**: the stored constructor `cv` with `np`
+parameters is constructor `q.j` of the class model at the recursor levels `us` and prefix
+`xs`, with the facts of its stored declaration. -/
 structure RuleEntry (q : I.RuleAt r rl) (M N : Name → List Nat → V) (ψ : Name → Nat)
     (us : List Level) (xs : List V) (cv : ConstantVal) (np : Nat) extends
     Selected I M (lv ψ us) xs q.c where
+  /-- the model `N` the law is stated in agrees with the head model -/
   ag : AgreeOn I.headEnv (I.heads M) N
   hu : us.length = r.cvR.levelParams.length
   hx : xs.length = r.rP
@@ -37,14 +56,18 @@ structure RuleEntry (q : I.RuleAt r rl) (M N : Name → List Nat → V) (ψ : Na
   arity : D.nF t q.j = rl.nfields
   lps : cv.levelParams = D.lps
   strip : (cv.type.stripPis (np + rl.nfields)).isSome = true
+  /-- `env₂` stores the constructor with the datum's counts -/
   found : ∃ T, env₂.find? (D.ctorName t q.j) = some (.ctorInfo cv D.nP (D.nF t q.j) T)
+  /-- the constructor is declared in the formers' and constructors' environment -/
   present : (I.headEnv.find? rl.ctor).isSome
   defined : cv.type.allLevelParamsDefined cv.levelParams = true
   resolved : cv.type.constsResolve I.headEnv = true
+  /-- the constructor's value in `N` inhabits its type at every level instantiation -/
   typed : ∀ vs : List Level, vs.length = cv.levelParams.length →
     let C := cv.type.instantiateLevelParams cv.levelParams vs
     WellDenoted N ψ σ₀ ρ₀ C ∧ N rl.ctor (lv ψ vs) ∈ˢ evalS N ψ C
 
+/-- **Every located rule's constructor has a `RuleEntry`** at a fitting prefix. -/
 theorem Stored.ruleEntry (S : I.Stored) (scope : ClassGenScoped I.gen.g)
     (b : EnvModel V I.headEnv) (hb : b.M = I.heads M)
     (inputs : Rules.RulesInputs b (I.recAssign (lv ψ us)))
@@ -83,6 +106,8 @@ open RuleEntry
 
 variable (e : RuleEntry q M N ψ us xs cv np)
 
+/-- Levels `vs` that agree with the rule's comparand levels give the class model's level
+values. -/
 theorem RuleEntry.atLevels (hv : vs.length = cv.levelParams.length)
     (eq : Level.substFn ψ cv.levelParams vs = Level.substFn ψ cv.levelParams
       (cmpLevels {rl with fire := recFire I.p r} np r.cvR cv r.rP us)) :
@@ -97,6 +122,8 @@ theorem RuleEntry.atLevels (hv : vs.length = cv.levelParams.length)
   rw [← paramMap ψ nd hv, eq, paramMap ψ nd len, val]
   exact (e.mapped _).symm
 
+/-- The constructor's instantiated type in `N` has the telescope of its uninstantiated type in
+the head model at the class model's assignment `φ`. -/
 theorem RuleEntry.tele (hv : lv ψ vs = e.D.lps.map φ) (k : Nat) :
     teleS N ψ k (cv.type.instantiateLevelParams cv.levelParams vs) =
       teleS (I.heads M) φ k cv.type := by
@@ -107,6 +134,7 @@ theorem RuleEntry.tele (hv : lv ψ vs = e.D.lps.map φ) (k : Nat) :
   unfold lv at hv
   rw [hv, assignTele _ _ e.defined]
 
+/-- The constructor type's first `np` binders admit the datum's parameters. -/
 theorem RuleEntry.paramFit (hv : lv ψ vs = e.D.lps.map φ) :
     FitsS (teleS N ψ np (cv.type.instantiateLevelParams cv.levelParams vs)) ps ↔
       FitsS (e.D.params φ) ps := by
@@ -119,6 +147,7 @@ theorem RuleEntry.paramFit (hv : lv ψ vs = e.D.lps.map φ) :
   exact fun hp => read _ _ hp (stripPis_isSome_le (by rw [e.pars]; omega) e.strip)
 
 include e in
+/-- The constructor's application to values fitting its type has a defined spine. -/
 theorem RuleEntry.spine (hv : vs.length = cv.levelParams.length) {ys : List V}
     (fit : FitsS (teleS N ψ (np + rl.nfields) (cv.type.instantiateLevelParams cv.levelParams vs)) ys) :
     SpineOk (N rl.ctor (lv ψ vs)) ys := by
@@ -134,6 +163,8 @@ section
 
 variable {xs ps fs ys : List V} {q : I.RuleAt r rl} {cv : ConstantVal} {np : Nat}
 
+/-- A fit of a telescope of length `a + b` splits into the first `a` binders and the rest at
+those values. -/
 theorem fitPair {a b : Nat} {t : Expr} {ρ : BVarIdx → V}
     (strip : (t.stripPis a).isSome = true) (hp : ps.length = a) :
     FitsS (evalTele N ψ σ₀ (a + b) ρ t) (ps ++ fs) ↔
@@ -157,6 +188,7 @@ theorem fitPair {a b : Nat} {t : Expr} {ρ : BVarIdx → V}
       have ⟨p, f⟩ := ih hs (Nat.succ.inj hp) tail
       exact ⟨FitsS_cons.mpr ⟨hx, p⟩, f⟩
 
+/-- The body of a Π-telescope uses only the level parameters the whole type uses. -/
 theorem bodyLevels {n : Nat} {t : Expr} {ks : List Name}
     (strip : (t.stripPis n).isSome = true) (h : t.allLevelParamsDefined ks = true) :
     (piBody n t).allLevelParamsDefined ks = true := by
@@ -170,6 +202,8 @@ open RuleEntry
 
 variable (e : RuleEntry q M N ψ us xs cv np)
 
+/-- **The constructor type's telescope** admits `ps ++ fs` exactly when `ps` fits the datum's
+parameters and `fs` the constructor's fields. -/
 theorem RuleEntry.fit (hv : lv ψ vs = e.D.lps.map φ) (hp : ps.length = np) :
     FitsS (teleS N ψ (np + rl.nfields) (cv.type.instantiateLevelParams cv.levelParams vs)) (ps ++ fs) ↔
       FitsS (e.D.params φ) ps ∧
@@ -183,6 +217,8 @@ theorem RuleEntry.fit (hv : lv ψ vs = e.D.lps.map φ) (hp : ps.length = np) :
   conv => lhs; rw [← e.pars, ← e.arity]
   exact (e.domain h e.hj found).fitsS_iff
 
+/-- The constructor applied to fitting parameters and fields is the datum's encoding of the
+fields. -/
 theorem RuleEntry.ctor (hv : lv ψ vs = e.D.lps.map φ)
     (hp : FitsS (e.D.params φ) ps)
     (hf : FitsS (e.D.fields φ e.t q.j ps (e.D.holes φ ps (e.D.carrier φ ps))) fs) :
@@ -191,6 +227,8 @@ theorem RuleEntry.ctor (hv : lv ψ vs = e.D.lps.map φ)
   rw [← e.ag _ e.present, hv, ← e.name]
   exact e.inject hp e.hj hf
 
+/-- The constructor type's indices, read at the class's parameters and fitting fields, are the
+datum's result indices. -/
 theorem RuleEntry.readTarget (hv : lv ψ vs = e.D.lps.map e.φ)
     (hf : FitsS (e.fields q.j) fs) :
     let ps := I.arguments M (lv ψ us) xs q.c
@@ -228,6 +266,8 @@ theorem atD {α : Type w} {as : List α} {i : Nat} (h : i < as.length) (a : α) 
     as.getD i a = as[i] := by
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h, Option.getD_some]
 
+/-- Two fits of a telescope of types are equal when they agree wherever neither entry is the
+point. -/
 theorem sameD {n : Nat} {T : TeleS V n} (ty : TeleTy T) (hp : FitsS T ps) (hf : FitsS T fs)
     (eq : ∀ i, i < n → ps.getD i empty ≠ pt → fs.getD i empty ≠ pt →
       ps.getD i empty = fs.getD i empty) : ps = fs := by
@@ -238,6 +278,7 @@ theorem sameD {n : Nat} {T : TeleS V n} (ty : TeleTy T) (hp : FitsS T ps) (hf : 
   rw [atD a, atD b] at h ⊢
   exact h
 
+/-- The index arguments of a constructor type's body, read as values. -/
 theorem pinValues {tc head : Expr} {n m p : Nat} {as : List Expr} {zs : List V}
     (body : piBody n tc = Expr.mkAppN head as)
     (count : m = p ∨ as.length = np + (m - p))
@@ -257,6 +298,8 @@ theorem pinValues {tc head : Expr} {n m p : Nat} {as : List Expr} {zs : List V}
     atD (by rw [List.length_drop]; omega : i < (xs.drop p).length), List.getElem_drop]
   exact ⟨rfl, rfl⟩
 
+/-- Under `IotaIndexPin`, the constructor's result indices are the recursor's index
+arguments. -/
 theorem pinEq {tc : Expr} {n m p : Nat} {zs : List V}
     (target : ((piBody n tc).getAppArgs.drop np).map (eval N ψ σ₀ (pushList ys ρ₀)) = zs)
     (len : zs.length = m - p) (lx : xs.length = m)
@@ -270,6 +313,8 @@ theorem pinEq {tc : Expr} {n m p : Nat} {zs : List V}
   rw [← atD hi empty, ← atD hj empty, ← a, ← b]
   exact eq i lt
 
+/-- The index pin compared away from the point (`IotaIndexPinC`) is the full pin
+(`IotaIndexPin`) when both index lists fit the same telescope of types. -/
 theorem promotePin {tc : Expr} {n m p t : Nat} {zs : List V} {T : TeleS V t}
     (target : ((piBody n tc).getAppArgs.drop np).map (eval N ψ σ₀ (pushList ys ρ₀)) = zs)
     (ty : TeleTy T) (hz : FitsS T zs) (hx : FitsS T (xs.drop p)) (lx : xs.length = m)
@@ -295,6 +340,7 @@ section
 
 variable {xs ps fs ys : List V} {q : I.RuleAt r rl} {cv : ConstantVal} {np : Nat}
 
+/-- `RuleParamsRead` determines the parameters. -/
 theorem sameParams (h : RuleParamsRead N ψ cv np us rl xs ps)
     (g : RuleParamsRead N ψ cv np us rl xs fs) : ps = fs := by
   apply List.ext_getElem (h.1.trans g.1.symm)
@@ -309,10 +355,14 @@ open RuleEntry
 
 variable (e : RuleEntry q M N ψ us (xs.take r.rP) cv np)
 
+/-- The class's parameter arguments at the rule prefix `xs.take r.rP`. -/
 noncomputable abbrev RuleEntry.actual (q : I.RuleAt r rl) (M : Name → List Nat → V)
     (ψ : Name → Nat) (us : List Level) (xs : List V) :=
   I.arguments M (lv ψ us) (xs.take r.rP) q.c
 
+/-- **A constructor application at the point**: when it is the point, the law's parameter premise
+makes its first `np` values the class's parameters, and the rest fit the constructor's
+fields. -/
 theorem RuleEntry.atPoint (lx : xs.length = r.mI) (ly : ys.length = np + rl.nfields)
     (hv : vs.length = cv.levelParams.length) (levels : lv ψ vs = e.D.lps.map e.φ)
     (fit : FitsS (teleS N ψ ys.length (cv.type.instantiateLevelParams cv.levelParams vs)) ys)

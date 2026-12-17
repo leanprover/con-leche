@@ -5,7 +5,19 @@ public import ConLeche.Semantics.EvalClose
 public import ConLeche.Verify.Inductives.GenRecCons
 public import ConLeche.Verify.Inductives.GenRecScoped
 
-@[expose] public section
+public section
+
+/-!
+# The generated recursor as an abstract recursor
+
+The recursors are checked against the ones the checker generates (`GenRecRun`), one class per
+member and per nested occurrence.  This file reads the generator's output as an `Algebra`
+(`algebra`): at a level list `ls` and a value `xs` of the recursor prefix (`recPrefix`), class
+`c`'s indices, majors, motive and minor premises are the generated terms read on values, and
+a major decodes as constructor `j` with fields `fs` (`Branch`) when it is that constructor
+applied to the class's parameters and `fs`.  `elimination` packages one sound algebra per
+prefix as the block's `Elimination`.
+-/
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
@@ -47,7 +59,8 @@ theorem positions (i : Fin I.p.recs.length) :
   rw [(classesNfs_run I.gen.hMs).1, (classMajors_run I.gen.hMs₀).1, mapM_ok_length I.gen.hkeys]
   exact within I.gen.hrd c (List.mem_of_getElem? h)
 
-def row (c : Fin I.gen.Ms.length) := I.gen.Ms.get c
+/-- Class `c` of the generated recursor family. -/
+@[expose] def row (c : Fin I.gen.Ms.length) := I.gen.Ms.get c
 
 theorem rowRun (c : Fin I.gen.Ms.length) :
     ∃ C key, C ∈ I.gen.Ms₀ ∧ I.row c = {C with nfs := (I.row c).nfs} ∧
@@ -63,7 +76,8 @@ theorem rowEq (c : Fin I.gen.Ms.length) :
   change I.gen.Ms.getD c default = _
   simp [List.getD_eq_getElem?_getD, c.isLt, row]
 
-def branches (c : Fin I.gen.Ms.length) : List ClassCtor :=
+/-- Class `c`'s constructors as the generator lists them. -/
+@[expose] def branches (c : Fin I.gen.Ms.length) : List ClassCtor :=
   I.gen.ctors[c.val]'(by rw [(classesCtors_run I.gen.hctors).1]; exact c.isLt)
 
 theorem branchRun (c : Fin I.gen.Ms.length) :
@@ -90,18 +104,23 @@ theorem minorIndex (c : Fin I.gen.Ms.length) (j : Fin (I.branches c).length) :
 
 variable (M : Name → List Nat → V) (ls : List Nat) (xs : List V)
 
-def recAssign := Level.assign (recLps I.p) ls
+/-- The level assignment of the recursors' level parameters (the block's, with the
+elimination level in front at a large eliminator). -/
+@[expose] def recAssign := Level.assign (recLps I.p) ls
 
-noncomputable def recPrefix : TeleS V I.gen.pre.length :=
+/-- The recursor prefix's value telescope: parameters, motives and minor premises. -/
+@[expose] noncomputable def recPrefix : TeleS V I.gen.pre.length :=
   openTele (I.heads M) (I.recAssign ls) ρ₀ σ₀ 0 I.gen.pre
 
-noncomputable def localEval (fs : List V) : Expr → V :=
+@[expose] noncomputable def localEval (fs : List V) : Expr → V :=
   eval (I.heads M) (I.recAssign ls) (setFs σ₀ 0 xs) (pushList fs ρ₀)
 
-noncomputable def arguments (c : Fin I.gen.Ms.length) :=
+@[expose] noncomputable def arguments (c : Fin I.gen.Ms.length) :=
   (I.row c).ds.map (I.localEval M ls xs [])
 
-noncomputable def recField (x : ClassCtor) (fs : List V) :
+/-- The recursive field the generator records as `(i, t, n)`: field `i`, a function of `n`
+arguments into class `t`. -/
+@[expose] noncomputable def recField (x : ClassCtor) (fs : List V) :
     Nat × Nat × Nat → Option (RecField V I.gen.Ms.length fs)
   | (i, t, n) =>
     if hi : i < fs.length then
@@ -115,6 +134,8 @@ noncomputable def recField (x : ClassCtor) (fs : List V) :
       else none
     else none
 
+/-- **Decoding a major**: at class `c`, constructor `j` applied to the class's parameters and
+fitting fields `fs` decodes as `(j, fs)`, at the indices its type gives. -/
 inductive Branch : Call V I.gen.Ms.length → Nat → List V → Prop where
   | intro (c : Fin I.gen.Ms.length) (j : Fin (I.branches c).length) (fs : List V) :
       FitsS (evalTele (I.heads M) (I.recAssign ls) (setFs σ₀ 0 xs)
@@ -124,7 +145,9 @@ inductive Branch : Call V I.gen.Ms.length → Nat → List V → Prop where
         appList (I.heads M ((I.branches c).get j).cv.name (lv (I.recAssign ls) (I.row c).lvls))
           (I.arguments M ls xs c ++ fs)⟩ j fs
 
-noncomputable def algebra : Algebra V I.gen.Ms.length where
+/-- **The generated recursor family as an `Algebra`**, at the level list `ls` and the prefix
+values `xs`. -/
+@[expose] noncomputable def algebra : Algebra V I.gen.Ms.length where
   count c := (I.row c).nIdx
   indices c := evalTele (I.heads M) (I.recAssign ls) (setFs σ₀ 0 xs) _ ρ₀
     ((instPisWith (I.row c).ds (I.gen.formerTysC.getD c default)).getD default)
@@ -140,7 +163,8 @@ noncomputable def algebra : Algebra V I.gen.Ms.length where
     else []
   ctor := I.Branch M ls xs
 
-noncomputable def elimination
+/-- The block's `Elimination`, given that every generated algebra is sound. -/
+@[expose] noncomputable def elimination
     (sound : ∀ us vs, FitsS (I.recPrefix M us) vs → (I.algebra M us vs).Sound) :
     I.Elimination V where
   pre := I.recPrefix M

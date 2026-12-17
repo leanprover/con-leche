@@ -7,7 +7,18 @@ import ConLeche.Verify.BridgeWfImp
 import ConLeche.Semantics.EvalGen
 import ConLeche.Model.Env.CanonCrest
 
-@[expose] public section
+public section
+
+/-!
+# The formers' types
+
+A member's declared type in the model: it is well denoted and, in every model agreeing with
+`m` on `env`, has the value of the function space over the member's parameters and indices
+into the block's universe (`readFormer`).  So a former whose value lies in that space has its
+type (`memberType`, used for the formers' `ConstTy`).  `Stored.reads` and `Stored.capsOk` give
+the lfp record's facts about the stored formers and constructors (`LfpReads`, `LfpCaps`), which
+`Stored.record` collects.
+-/
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
@@ -17,6 +28,8 @@ variable {V : Type w} [SetTheory V]
   {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
   (I : IndSig env block raw env₂)
 
+/-- A member's type ends, after its parameters and indices, in a sort whose value is the
+block's result sort's at every assignment. -/
 theorem memberSort (i : Fin I.p.members.length) :
     ∃ s bs, I.p.members[i.val].cvT.type.stripPis (I.p.nP + I.p.members[i.val].nIdx) =
       some (bs, .sort s) ∧ ∀ ψ, s.eval ψ = I.p.resSort.eval ψ := by
@@ -49,6 +62,7 @@ theorem memberSort (i : Fin I.p.members.length) :
   have ⟨_, _, _, _, _, bs, strip⟩ := checkBlockTele_shape checked
   exact ⟨s, bs, strip, hs⟩
 
+/-- A type that strips to a sort has that sort as its body and as its former result sort. -/
 theorem result {n : Nat} {e : Expr} {bs : List Expr} {s : Level}
     (h : e.stripPis n = some (bs, .sort s)) :
     piBody n e = .sort s ∧ formerResSort e = some s := by
@@ -75,6 +89,7 @@ theorem splitBody {a b : Nat} {e : Expr} (h : (e.stripPis (a + b)).isSome = true
 variable (m : EnvModel V env) (off : OffBase env m.M)
 include off
 
+/-- A checked constant's type is a well-denoted type. -/
 theorem checkedType {cv : ConstantVal}
     (h : checkConstantVal (pureOps .verified) env cv = .ok ()) (ψ : Name → Nat) :
     WellDenotedTy m.M ψ σ₀ ρ₀ cv.type := by
@@ -82,6 +97,7 @@ theorem checkedType {cv : ConstantVal}
   have ⟨wd, ht⟩ := sortRow (harvestClaims m off ψ) m.wf infer sort closed bound
   exact ⟨wd, IsTy_of_mem_univ ht⟩
 
+/-- A member's declared type is well denoted and has the value of its reduced type `cvT`. -/
 theorem declaration (i : Fin I.p.members.length) (ψ : Name → Nat) :
     WellDenotedTy m.M ψ σ₀ ρ₀ I.p.members[i.val].declared.type ∧
     evalS m.M ψ I.p.members[i.val].declared.type = evalS m.M ψ I.p.members[i.val].cvT.type := by
@@ -100,6 +116,8 @@ theorem declaration (i : Fin I.p.members.length) (ψ : Name → Nat) :
 variable {I}
 
 omit off in
+/-- A member's declared type uses only the block's level parameters and its constants resolve
+in `env`. -/
 theorem declaredWF (I : IndSig env block raw env₂) (i : Fin I.p.members.length) :
     I.p.members[i.val].declared.type.allLevelParamsDefined I.p.lps = true ∧
     I.p.members[i.val].declared.type.constsResolve env = true := by
@@ -111,6 +129,8 @@ theorem declaredWF (I : IndSig env block raw env₂) (i : Fin I.p.members.length
   have ⟨_, hl, hr, _⟩ := checkConstantVal_typeWF hd
   exact ⟨hl, hr⟩
 
+/-- **A former's type on values**: the member's declared type is the function space over its
+parameters and indices into `univ (height ls)`, in every model agreeing with `m` on `env`. -/
 theorem readFormer {N : Name → List Nat → V} (ag : AgreeOn env m.M N)
     (i : Fin I.p.members.length) (ls : List Nat) :
     evalS N (I.assign ls) I.p.members[i.val].declared.type =
@@ -131,6 +151,7 @@ theorem readFormer {N : Name → List Nat → V} (ag : AgreeOn env m.M N)
 variable (S : I.Stored)
 include S
 
+/-- The lfp record's facts about the formers' types (`LfpReads`) at `env₂`. -/
 theorem Stored.reads {N : Name → List Nat → V} (ag : AgreeOn env m.M N) :
     LfpReads env₂ N (I.datum m.M) := by
   intro c hc
@@ -163,6 +184,7 @@ theorem piDefined {ps : List Name} {e : Expr} (n : Nat) (h : e.allLevelParamsDef
     exact ih h.2
 
 omit off in
+/-- The lfp record's capability records and constructor shapes (`LfpCaps`) at `env₂`. -/
 theorem Stored.capsOk : LfpCaps env₂ (I.datum m.M) := by
   constructor
   · intro c hc
@@ -205,6 +227,8 @@ theorem Stored.capsOk : LfpCaps env₂ (I.datum m.M) := by
     exact strip
 
 omit S in
+/-- **A former has its type** (`ConstTy`) once its value lies in the function space over
+member 0's parameters and its own indices, given its parameters agree with member 0's. -/
 theorem memberType {N : Name → List Nat → V} (ag : AgreeOn env m.M N)
     (i : Fin I.p.members.length)
     (leaf : ∀ ls : List Nat, ls.length = I.p.lps.length →

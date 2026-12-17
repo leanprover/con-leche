@@ -5,7 +5,20 @@ import ConLeche.Verify.Extend.Inversions
 import ConLeche.Semantics.EvalGen
 import ConLeche.Model.BasisRename
 
-@[expose] public section
+public section
+
+/-!
+# The recursive calls in a rule's right-hand side
+
+A generated rule's right-hand side applies the minor premise to the fields and, for each
+recursive field, to a call of the class's recursor (`callExpr`); `RuleAt.form` takes the
+right-hand side apart into these pieces.  `Stored.call` evaluates such a call: the stored
+recursor applied to a prefix, indices and major is the sound algebra's value at the call.  The
+first two sections show that the minor premise's field and recursive-field types have the same
+value in two models that agree on the formers and constructors (`visible`,
+`RuleAt.argumentsAgree`), so the generated algebra, read in the head model, describes the
+recursors' model too.  `RuleBeta` assembles the right-hand side's value from these.
+-/
 
 namespace ConLeche.Model.IndSig
 
@@ -19,6 +32,7 @@ variable {V : Type w} [SetTheory V] {env env₂ E : Env} {block : List ConstantI
   {raw : BlockShape} {I : IndSig env block raw env₂} {M N : Name → List Nat → V}
   {ψ : Name → Nat} {σ : Nat → V} {ρ : BVarIdx → V}
 
+/-- Every constant of the expression is declared in `E` (a literal: its type's constants). -/
 def visible (E : Env) : Expr → Bool
   | .bvar _ | .fvar .. | .sort _ => true
   | .const n _ => (E.find? n).isSome
@@ -58,6 +72,7 @@ theorem visibleApp {f : Expr} {xs : List Expr}
     simp only [visible, Bool.and_eq_true] at app
     exact ⟨app.1, List.forall_mem_cons.mpr ⟨app.2, tail⟩⟩
 
+/-- A `visible` expression has the same value in two models that agree on `E`. -/
 theorem visibleEval (ag : AgreeOn E M N) {e : Expr} (h : visible E e = true) :
     eval M ψ σ ρ e = eval N ψ σ ρ e := by
   induction e generalizing ρ with
@@ -74,6 +89,8 @@ theorem visibleEval (ag : AgreeOn E M N) {e : Expr} (h : visible E e = true) :
     rw [eval_letE, eval_letE, b h.1.2, c h.2]
   | proj _ _ _ a => rw [eval_proj, eval_proj, a h]
 
+/-- A telescope of `visible` binder types has the same value in two models that agree on
+`E`. -/
 theorem visibleTele (ag : AgreeOn E M N) {es : List Expr}
     (h : ∀ e ∈ es, visible E e = true) (d : Nat) :
     openTele M ψ ρ σ d es = openTele N ψ ρ σ d es := by
@@ -83,6 +100,8 @@ theorem visibleTele (ag : AgreeOn E M N) {es : List Expr}
     rw [openTele, openTele, visibleEval ag (h e List.mem_cons_self)]
     exact congrArg (TeleS.cons _) (funext fun _ => ih (fun a ha => h a (.tail _ ha)) _)
 
+/-- The recursor prefix's binder types are `visible` in the formers' and constructors'
+environment. -/
 theorem RuleAt.prefix {r : RecShape} {rl : RecRule} (q : I.RuleAt r rl)
     (scope : ClassGenScoped I.gen.g) : ∀ e ∈ I.gen.pre, visible I.headEnv e = true := by
   have ⟨_, _, _, _, _, cr, _⟩ := classConstOk_inv q.checkedTy
@@ -102,6 +121,8 @@ variable {V : Type w} [SetTheory V] {env env₂ E : Env} {block : List ConstantI
   {raw : BlockShape} {I : IndSig env block raw env₂} {M N : Name → List Nat → V}
   {ψ : Name → Nat} {σ : Nat → V} {ρ : BVarIdx → V}
 
+/-- A Π-telescope whose opened binder types are `visible` has the same value in two models
+that agree on `E`. -/
 theorem openAgree (ag : AgreeOn E M N) {e body : Expr} {n d : Nat} {vs : List Expr}
     (op : openPisAtFvars n e d = some (vs, body)) (sc : ScB d e)
     (v : ∀ a ∈ vs.map Expr.fvarTypeD, visible E a = true) :
@@ -111,6 +132,9 @@ theorem openAgree (ag : AgreeOn E M N) {e body : Expr} {n d : Nat} {vs : List Ex
   rw [visibleTele ag v] at a
   exact eq_of_heq (a.symm.trans b)
 
+/-- In two models that agree on `E`, a minor premise type that is `visible` in `E` gives
+the same field telescope, and the same argument telescopes and indices for each recursive
+field. -/
 theorem callsAgree (ag : AgreeOn E M N) {g : ClassGen} {c d : Nat} {x : ClassCtor}
     {T : Expr} (form : MinorForm g c x d T) (v : visible E T = true)
     (sd : ScB d x.tyD) (sn : ScB d x.tyN) {fs : List V} (hl : fs.length = x.nF) :
@@ -156,6 +180,8 @@ theorem callsAgree (ag : AgreeOn E M N) {g : ClassGen} {c d : Nat} {x : ClassCto
     rw [List.map_drop, List.map_drop, ← shift M, ← shift N, ← List.map_drop, ← List.map_drop]
     exact List.map_congr_left fun _ h => visibleEval ag ((visibleApp vb).2 _ (List.mem_append_left _ h))
 
+/-- **The rule's field types are model-independent**: `callsAgree` for the branch of a located
+rule, in two models that agree on the formers' and constructors' environment. -/
 theorem RuleAt.argumentsAgree {r : RecShape} {rl : RecRule} (q : I.RuleAt r rl)
     (S : I.Stored) (scope : ClassGenScoped I.gen.g) (ag : AgreeOn I.headEnv M N)
     {fs : List V} (hl : fs.length = ((I.branches q.c).get q.j).nF) :
@@ -182,11 +208,16 @@ section
 variable {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
   {I : IndSig env block raw env₂} {r : RecShape} {rl : RecRule}
 
+/-- The recursor prefix as free variables: the parameters, then a variable per motive and minor
+premise slot. -/
 def pvars (g : ClassGen) : List Expr :=
   (List.range g.pre.length).map fun i =>
     if i < g.nP then g.params.getD i default else g.slotVar (i - g.nP)
 
-def callExpr (g : ClassGen) (lookup : Nat → Option Name) (us : List Level)
+/-- **A recursive call, generated**: for the recursive field `(i, t, n)`, a lambda-expression
+over the field's `n` arguments that applies class `t`'s recursor to the prefix variables, the
+indices of the field's type and the field applied to the arguments. -/
+@[expose] def callExpr (g : ClassGen) (lookup : Nat → Option Name) (us : List Level)
     (d : Nat) (vs ws : List Expr) : Nat × Nat × Nat → Option Expr
   | (i, t, n) => do
     let (as, idx) ← g.ihParts t n (ws.getD i default) d
@@ -194,6 +225,8 @@ def callExpr (g : ClassGen) (lookup : Nat → Option Name) (us : List Level)
     pure (closeLams (as.map g.binder) d (Expr.mkAppN (.const name us)
       (pvars g ++ idx ++ [Expr.mkAppN (vs.getD i default) as])))
 
+/-- The generator's loop over a constructor's fields is `callExpr` over its recursive
+fields. -/
 theorem callsMap (g : ClassGen) (lookup : Nat → Option Name) (us : List Level)
     (x : ClassCtor) (vs ws : List Expr) (is : List Nat) :
     (is.filterMapM fun i =>
@@ -220,6 +253,8 @@ theorem callsMap (g : ClassGen) (lookup : Nat → Option Name) (us : List Level)
         have ⟨a, b⟩ := p
         cases lookup t <;> rfl
 
+/-- **The shape of a generated rule**: the prefix and the opened fields, closed over the minor
+premise's variable applied to the fields and the recursive calls `es`. -/
 theorem RuleAt.form (q : I.RuleAt r rl) :
     let x := (I.branches q.c).get q.j
     let g := I.gen.g
@@ -264,6 +299,8 @@ open Sem SetModel SetTheory Tower
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
   {raw : BlockShape} {I : IndSig env block raw env₂} {r : RecShape} {rl : RecRule}
 
+/-- `pvars` lists the free variables `0 …` of the prefix, each with a type scoped at its
+position. -/
 theorem pvarsSpec {g : ClassGen} (scope : ClassGenScoped g) :
     (pvars g).length = g.pre.length ∧ ∀ (i : Nat) (v : Expr), (pvars g)[i]? = some v →
       ∃ a, v = .fvar i a ∧ ScB i a := by
@@ -281,6 +318,7 @@ theorem pvarsSpec {g : ClassGen} (scope : ClassGenScoped g) :
   · rename_i le
     exact ⟨_, by rw [ClassGen.slotVar, Nat.add_sub_of_le (Nat.le_of_not_lt le)], ScB.sort _ _⟩
 
+/-- The recursor name `classRecOf` finds for class `t` is a stored recursor of class `t`. -/
 theorem recLookup {t : Nat} {n : Name}
     (h : classRecOf I.gen.rd.recCls I.gen.cvGs t = some n) :
     ∃ (i : Fin I.p.recs.length) (s : RecShape), I.p.recs[i.val]? = some s ∧
@@ -296,6 +334,9 @@ theorem recLookup {t : Nat} {n : Name}
   rw [List.getD_eq_getElem?_getD, hg, Option.getD_some] at eq
   exact ⟨⟨k, lt⟩, s, hs, eq.symm, e ▸ hc⟩
 
+/-- **A recursive call evaluates to the recursor's value**: at a valid call `a`, the stored
+recursor of `a`'s class applied to the prefix, the indices and the major is the sound algebra's
+value at `a`. -/
 theorem Stored.call (S : I.Stored) (m : EnvModel V env) (R : I.Elimination V)
     (q : I.RuleAt r rl) {ls : List Nat} (hl : ls.length = r.cvR.levelParams.length)
     {xs : List V} (fit : FitsS (R.pre ls) xs) {n : Name}

@@ -7,11 +7,28 @@ import ConLeche.Verify.CheckerF
 import ConLeche.Verify.Inductives.PositivityInv
 import ConLeche.Verify.Inductives.BlockShapeInv
 
-@[expose] public section
+public section
+
+/-!
+# The block's signature
+
+`IndSig env block raw env₂` is everything the model's proof of an inductive block reads off
+one accepted run of the block's install (`BlockRun env block raw env₂`): the reduced member
+shapes and the checked block shape `p`, the environment `E` holding the formers, the runs of
+the formers', constructors', positivity, recursor and projection-table checks, and the
+equation for the installed environment `env₂`.  `CtorSig` is the same for one constructor.
+`IndSig.ofRun` builds the record from the run; every later file of `Model/Inductives/` takes
+an `IndSig` and never inverts the run again.
+-/
 
 namespace ConLeche.Model
 open Semantics
 
+/-- **One constructor's checks**, at member `ms` and constructor `ctor` (its record and field
+count), with `nf` its type as the positivity check normalised it: the constructor check's run
+and sorts, its level parameters, its type abstracted over the members (`abstracted`, which
+then mentions no member) and opened at the nesting context's holes (`opened`, which infers to
+a sort), and the field-sort check on the normalised type. -/
 structure CtorSig (E : Env) (p : BlockShape) (ctx : NestCtx) (holes : List Expr)
     (ms : MemberShape) (ctor : ConstantVal × Nat) (nf : Expr) where
   sorts : List Level
@@ -30,6 +47,11 @@ structure CtorSig (E : Env) (p : BlockShape) (ctx : NestCtx) (holes : List Expr)
     checkStructFieldSortsI (pureOps .verified) E (Level.isEquiv p.resSort .zero)
       false p.resSort (ctx.hiAt 0) xq.1 [] ctor.2 = .ok ()
 
+/-- **The block's signature**: the data and the facts of one accepted run of the block install
+from `env` to `env₂`, recorded once.  `p` is the checked block shape, `E` the environment
+with the formers added, `gen` the generated recursors' run, `ctor` each constructor's
+`CtorSig`, `positive` the positivity check, `stream`/`flags` the stored recursors' checks,
+`tables` the projection tables, and `installed` the equation for `env₂`. -/
 structure IndSig (env : Env) (block : List ConstantInfo) (raw : BlockShape) (env₂ : Env) where
   ms : List MemberShape
   p : BlockShape
@@ -103,6 +125,7 @@ private theorem constructors {E : Env} {p : BlockShape} {ctx : NestCtx} {holes :
   exact ⟨⟨sorts, run, levels _ _ hm _ (List.getElem_mem _), b, hb, closed, a, ha,
     typed, defined, normal⟩⟩
 
+/-- **Every accepted block run has a signature.** -/
 theorem ofRun (read : readBlock n block = .ok raw) (run : BlockRun env block raw env₂) :
     Nonempty (IndSig env block raw env₂) := by
   have ⟨ms, reduce, atM, _, distinct, nd, names, recFlag, E, p, ss, ctx, holes, rd, majors,

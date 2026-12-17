@@ -13,7 +13,7 @@ The value readings of the generator's terms (`Kernel/Inductives/GenRec.lean`) at
 builds from (`openPisAtFvars`) read as the value telescopes of the terms they open, so every
 reading is independent of the depth a term is built at.
 
-* `FitsS_of_heq`, `piTele_of_heq`, `lamTele_of_heq`, `heq_cons` — telescopes of different
+* `FitsS_of_heq`, `piTele_of_heq`, `heq_cons` — telescopes of different
   spellings (an `openTele` over a list, an `evalTele` at a count) compared heterogeneously;
 * `evalTele_open`, `fvarsBelow_piBodyE`, `stripPis_isSome_le`,
   `stripPis_isSome_of_inst_fvar`, `stripPis_isSome_of_openPisAtFvars`, `stripPis_piBody`,
@@ -21,8 +21,7 @@ reading is independent of the depth a term is built at.
 * `openTele_openPisAtFvars` — an opened telescope's binders are the term's value telescope,
   its body at the binders' values the term's body (the converse of
   `evalTele_closeTelescope`);
-* `FitsS_openTele_append`, `piTele_openTele_append`, `lamTele_openTele_append` — appended
-  opened telescopes split;
+* `FitsS_openTele_append` — appended opened telescopes split;
 * `closeOk_closeTelescope_of_scoped`, `closeOk_closeLams_of_scoped` — `CloseOk` from `ScB`;
 * `eval_fvars_setFs`, `eval_fvars_setFsAt` — spines of opened variables read the values;
 * `evalTele_classGenRecTy` — the generated recursor type: its binders, its value telescope (the

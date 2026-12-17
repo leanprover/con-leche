@@ -24,10 +24,6 @@ facts at k members:
   `sumRules`' per recursor, so `sumRules_mem` (`DirectInv.lean`) is the
   block's rule fact unchanged.
 
-`recStage_facts` is the recursor stage's WF contract; it and
-every other inversion of the recursor CHECK read the stage's run
-records (`Verify/Inductives/BlockRecRun.lean`).
-
 **Why the recursors are consed SIMULTANEOUSLY**: the CHECK's rules are
 MUTUALLY recursive — a rule of `rec_0`
 may name `rec_1` — so a right-hand side resolves at the environment
@@ -298,10 +294,9 @@ theorem find?_cons_mono {c c' : ConstantInfo} {envA envB : Env} (hn : c.name = c
 The checked family is consed in two forms: `consBlockRecs` (every rule
 `sumRules`' at the block's parameter count) and `consBlockRecsT` (each
 recursor's rules at ITS major, `.nested` at an outside one — the
-install's).  Both are
-`consBlockRecsR` at a rules function `R` (the recursor's absolute
-position and its stored datum ↦ its rule list): `consBlockRecs_eq_R`
-here, `consBlockRecsT_eq_R` (`RecStage.lean`).  Every fact about the
+install's).  Both are `consBlockRecsR` at a rules function `R` (the
+recursor's absolute position and its stored datum ↦ its rule list;
+`consBlockRecs_eq_R` states it for the first).  Every fact about the
 cons below is proved ONCE at `R`; the facts about the RULES are
 premises, discharged per instance. -/
 

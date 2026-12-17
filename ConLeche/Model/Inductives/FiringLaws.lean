@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Model.Inductives.AtPoint
+public import ConLeche.Model.Inductives.RuleEntry
 import ConLeche.Verify.Inductives.DirectInv
 import ConLeche.Verify.PropWhen
 import ConLeche.Verify.EnvWF
@@ -9,7 +9,22 @@ import ConLeche.Model.Env.CanonCrest
 import ConLeche.SetModel.PiTeleSort
 import ConLeche.Semantics.EvalGen
 
-@[expose] public section
+public section
+
+/-!
+# The firing laws of the stored rules
+
+`Stored.fireLaw` proves `RecRuleLaw` for every stored rule in the recursors' model: the
+install proof (`blockInstall`) needs it for the environment laws.  Its parts: the right-hand
+side and the nested pins are well denoted (`RuleAt.instantiate`, `Stored.rulePin`); the ι
+equation (`Stored.fired`), once the constructor application decodes as the rule's branch
+(`RuleEntry.firingBranch`); the clauses of `RecRuleExtra`, where a K-like rule fires at every
+major (`Stored.kRule`), a major of a class outside `Prop` is not the point
+(`RuleEntry.nonpoint`, clause (S)), a constructor application can be restated at the comparand
+levels and the class's parameters (`RuleEntry.reapply`, (T)), the point decodes only to the
+point (`RuleEntry.point`, (P)) and the compared index pin is the full one (`RuleEntry.promote`,
+(U)); and the forward typing of `RecRuleFit` (`RuleEntry.firstFit`, `RuleEntry.forward`).
+-/
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
@@ -27,6 +42,8 @@ open RuleEntry
 variable (e : RuleEntry q M N ψ us (xs.take r.rP) cv np)
   (sound : (I.algebra M (lv ψ us) (xs.take r.rP)).Sound)
 
+/-- A constructor application fitting the constructor's type is the datum's encoding of its
+fields. -/
 theorem RuleEntry.asInj (ly : ys.length = np + rl.nfields) (levels : lv ψ vs = e.D.lps.map φ)
     (fit : FitsS (teleS N ψ ys.length (cv.type.instantiateLevelParams cv.levelParams vs)) ys) :
     ctorApp N ψ rl vs ys = e.D.inj φ e.t q.j (ys.drop np) := by
@@ -38,6 +55,8 @@ theorem RuleEntry.asInj (ly : ys.length = np + rl.nfields) (levels : lv ψ vs = 
   rw [List.take_append_drop] at eq
   exact eq
 
+/-- A valid major's indices fit the datum's index telescope at the class's parameters, and the
+major is the point exactly when the class's sort is `Prop`. -/
 theorem RuleEntry.actualFit {x : V}
     (valid : (I.algebra M (lv ψ us) (xs.take r.rP)).Valid ⟨q.c, xs.drop r.rP, x⟩)
     (sound : (I.algebra M (lv ψ us) (xs.take r.rP)).Sound) :
@@ -51,6 +70,7 @@ theorem RuleEntry.actualFit {x : V}
 
 include e sound
 
+/-- **(P)**: at a major that is the point, the constructor application is the point too. -/
 theorem RuleEntry.point {x : V} (ly : ys.length = np + rl.nfields) (levels : lv ψ vs = e.D.lps.map e.φ)
     (fit : FitsS (teleS N ψ ys.length (cv.type.instantiateLevelParams cv.levelParams vs)) ys)
     (valid : (I.algebra M (lv ψ us) (xs.take r.rP)).Valid ⟨q.c, xs.drop r.rP, x⟩)
@@ -58,6 +78,8 @@ theorem RuleEntry.point {x : V} (ly : ys.length = np + rl.nfields) (levels : lv 
   rw [e.asInj ly levels fit]
   exact e.ok.1.mkZero _ ((e.actualFit valid sound).2.mp eq) _ _ _
 
+/-- **(U)**: at a constructor application that is the point, the compared index pin is the full
+index pin. -/
 theorem RuleEntry.promote (lx : xs.length = r.mI) (ly : ys.length = np + rl.nfields)
     (hv : vs.length = cv.levelParams.length) (levels : lv ψ vs = e.D.lps.map e.φ)
     (fit : FitsS (teleS N ψ ys.length (cv.type.instantiateLevelParams cv.levelParams vs)) ys)
@@ -74,6 +96,8 @@ theorem RuleEntry.promote (lx : xs.length = r.mI) (ly : ys.length = np + rl.nfie
   conv => lhs; rw [ly, split]
   exact e.readTarget levels hf
 
+/-- **The fired major decodes as the rule's branch**: a valid major that is the constructor
+applied to `ys` decodes as branch `q.j` with the fields `ys.drop np`. -/
 theorem RuleEntry.firingBranch (lx : xs.length = r.mI) (ly : ys.length = np + rl.nfields)
     (hv : vs.length = cv.levelParams.length) (levels : lv ψ vs = e.D.lps.map e.φ)
     (fit : FitsS (teleS N ψ ys.length (cv.type.instantiateLevelParams cv.levelParams vs)) ys)
@@ -104,6 +128,7 @@ open RuleEntry
 
 variable (e : RuleEntry q M N ψ us (xs.take r.rP) cv np)
 
+/-- The constructor's level values at `vs`, by the datum's level parameters. -/
 theorem RuleEntry.assignment (hv : vs.length = cv.levelParams.length) :
     lv ψ vs = e.D.lps.map (Level.substFn ψ cv.levelParams vs) := by
   have ⟨_, _, hf, nd⟩ := e.own.lvlNodup _ e.t.isLt
@@ -114,6 +139,8 @@ theorem RuleEntry.assignment (hv : vs.length = cv.levelParams.length) :
   rw [← e.lps, paramMap ψ nd hv]
 
 include e in
+/-- **(S)**: when the constructor's family is never `Prop` at the comparand levels (`FamNZ`), no
+valid major is the point. -/
 theorem RuleEntry.nonpoint (S : I.Stored) (wf : EnvWF I.headEnv)
     (sound : (I.algebra M (lv ψ us) (xs.take r.rP)).Sound)
     (nz : FamNZ env₂ N ψ cv (cmpLevels {rl with fire := recFire I.p r} np r.cvR cv r.rP us))
@@ -179,6 +206,8 @@ open RuleEntry
 variable (e : RuleEntry q M N ψ us (xs.take r.rP) cv np)
 
 include e in
+/-- **(T)**: a constructor application that is not the point equals the constructor at the
+comparand levels applied to the class's parameters and the same fields. -/
 theorem RuleEntry.reapply (sound : (I.algebra M (lv ψ us) (xs.take r.rP)).Sound)
     (ly : ys.length = np + rl.nfields) (hv : vs.length = cv.levelParams.length)
     (fit : FitsS (teleS N ψ ys.length (cv.type.instantiateLevelParams cv.levelParams vs)) ys)
@@ -213,6 +242,7 @@ theorem RuleEntry.reapply (sound : (I.algebra M (lv ψ us) (xs.take r.rP)).Sound
 variable (a : RuleEntry q M N ψ us xs cv np)
 include a
 
+/-- The rule's parameters fit the constructor type's parameter binders. -/
 theorem RuleEntry.firstFit (hv : lv ψ vs = a.D.lps.map a.φ)
     (read : RuleParamsRead N ψ r.cvR np us {rl with fire := recFire I.p r} xs ps) :
     FitsS (teleS N ψ ps.length (cv.type.instantiateLevelParams cv.levelParams vs)) ps := by
@@ -221,6 +251,8 @@ theorem RuleEntry.firstFit (hv : lv ψ vs = a.D.lps.map a.φ)
   rw [read.1, sameParams read args]
   exact (a.paramFit hv).mpr a.params
 
+/-- **Forward typing**: the constructor applied to the rule's parameters and fitting fields,
+at indices pinned by its type, is a valid major of the class. -/
 theorem RuleEntry.forward
     (closed : ∀ b j fs, I.Branch M (lv ψ us) xs b j fs → (I.algebra M (lv ψ us) xs).Valid b)
     (hv : lv ψ vs = a.D.lps.map a.φ)
@@ -257,6 +289,8 @@ end
 
 section
 
+/-- **Every stored rule satisfies its firing law** (`RecRuleLaw`) in the recursors' model, at
+every level assignment `ψ`. -/
 theorem Stored.fireLaw (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M)
     (a : EnvModel V I.E) (ha : a.M = I.heads m.M)
     (b : EnvModel V I.headEnv) (hb : b.M = I.heads m.M)

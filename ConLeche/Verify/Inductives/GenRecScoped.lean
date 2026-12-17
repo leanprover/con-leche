@@ -23,8 +23,8 @@ public section
 
 `genScoped_of_run`: the generated recursor stage's run (`GenRecRun`)
 builds its generator `R.g` from inputs scoped the way `ClassGenScoped`
-asks — what `recStage_of_gen` and the family premise take as their
-hypothesis `hg`.  Field by field, each from the run's own binds:
+asks — the hypothesis the generated stage's consumers take.  Field by
+field, each from the run's own binds:
 
 * `params` — the canonical parameters are the first former's opened
   telescope (`blockNestCtx`): a closed former opened at `0` gives
@@ -560,8 +560,7 @@ theorem genRun_cls
   exact ⟨hds, hctA, hmem, hout, by rw [← hMe]; exact hsub⟩
 
 /-- **The generated stage's generator inputs are scoped** (`ClassGenScoped`,
-see the module docstring) — the hypothesis `hg` of `recStage_of_gen` and
-of the family premise, from the run and:
+see the module docstring), from the run and:
 
 * `henv₁`/`henvC`: the formers' and the constructors' environments well
   formed (`EnvWF`, the check's invariant);

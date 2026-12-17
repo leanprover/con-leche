@@ -9,7 +9,7 @@ public import ConLeche.SetTheory.Derive.Choice
 /-!
 # The built-in constants
 
-The values of the built-in constants (`natRecV`, `quotV`, `psigmaV`, …), over the
+The values of the built-in constants (`natRecV`, `quotV`, `choiceV`, …), over the
 value-read `piV`/`lamV` (`SetModel/Ops.lean`).
 
 ## The reading

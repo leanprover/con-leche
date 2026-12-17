@@ -5,7 +5,18 @@ import ConLeche.Model.Env.CanonCrest
 import ConLeche.Model.Env.LfpFormer
 import ConLeche.Verify.CheckerF
 
-@[expose] public section
+public section
+
+/-!
+# The inductive behind a recursor class
+
+Each class of the generated recursors eliminates out of one inductive: a member of the block,
+or, for a nested occurrence, an inductive of the prefix that contains it.  `ClassModel`
+records the lfp datum that interprets that inductive in the installed environment, with the
+facts the class's proofs read off it.  `Stored.classModel` provides one per class; the install
+proof (`blockInstall`) passes them to the motive, rule and firing proofs (`Stored.branchValid`,
+`Stored.branchUnique`, `Stored.fireLaw`).
+-/
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
@@ -14,16 +25,25 @@ universe w
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
   {raw : BlockShape} {I : IndSig env block raw env₂} {N : Name → List Nat → V}
 
+/-- **The model of a class's inductive**: the major `C`'s inductive is member `t` of an lfp
+datum `D` recorded in `env₂` under the model `N`. -/
 structure ClassModel (env₂ : Env) (N : Name → List Nat → V) (C : TargetMajor) where
+  /-- the datum of the block that declares `C`'s inductive -/
   D : LfpDatum V
+  /-- the inductive's position among `D`'s members -/
   t : Fin D.k
+  /-- `D` is a well-formed recorded datum of `env₂` under `N` -/
   ok : LfpOk env₂ N D
+  /-- `env₂` stores `D`'s constructors as `D` describes them -/
   own : LfpOwn env₂ D
   member : D.member t = C.ind
   levels : C.lvls.length = D.lps.length
+  /-- the container lookup gives the major's parameter count and constructors -/
   container : nestContainer (envCtx env₂) C.ind = some (C.nPc, C.ctors)
   args : C.ds.length = C.nPc
+  /-- a class of a block member eliminates out of it at the block's own level parameters -/
   plain : C.member.isSome → C.lvls = D.lps.map .param
+  /-- `N`'s formers applied to fitting parameters are `D`'s carriers -/
   applied : ∀ {ψ ps}, FitsS (D.params ψ) ps → Applied D N ψ ps (D.carrier ψ ps)
 
 theorem keyLength {E : Env} {n : Name} {us : List Level} {ds : List Expr} {d : Nat}
@@ -38,6 +58,8 @@ theorem keyLength {E : Env} {n : Name} {us : List Level} {ds : List Expr} {d : N
     simp [hl, bind, Except.bind, throw] at h
   exact nomatch h
 
+/-- An inductive of the prefix has the same container (parameter count and constructors) in
+`env₂` as the checker's target lookup found in the environment with the formers. -/
 theorem Stored.outside (S : I.Stored) (wf : EnvWF env) {n : Name} {np : Nat}
     {cs : List (ConstantVal × Nat)} (old : (env.find? n).isSome = true)
     (hc : targetCtorsOf (mkFEnv I.E) n = some (np, cs)) :
@@ -60,6 +82,9 @@ theorem Stored.outside (S : I.Stored) (wf : EnvWF env) {n : Name} {np : Nat}
       · rw [hm] at e; exact nomatch e
       rfl
 
+/-- **Every recursor class has a class model.**  A block member's class takes the block's own
+datum `I.datum m.M`; a nested occurrence's container takes the datum the coverage `cover`
+records for it, transported to `env₂`. -/
 theorem Stored.classModel (S : I.Stored) (m : EnvModel V env) (cover : LfpCover m [])
     (scope : ClassGenScoped I.gen.g) (ag : AgreeOn env m.M N) (realizes : I.Realizes m.M N)
     (record : LfpOk env₂ N (I.datum m.M)) (c : Fin I.gen.Ms.length) :

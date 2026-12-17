@@ -11,7 +11,20 @@ import ConLeche.Verify.IndFrame
 import ConLeche.Verify.Extend.Inversions
 import ConLeche.Semantics.EvalGen
 
-@[expose] public section
+public section
+
+/-!
+# The root frame of the positivity walk, on values
+
+The positivity walk opens every constructor type in its root context `I.gen.ctx`: the
+parameters become the free variables `0 ..< nP`, and every application of member `i` to them
+becomes the hole variable `nP + i`.  `rootVal ψ ps X` gives those variables values: the
+parameter values `ps`, and member `i`'s hole value at the tuple `X`.  At `rootVal` the opened
+constructor types are framed, placed and well-denoted (`rootTyped`), and reading one gives the
+datum's field telescope and result indices (`rootRead`).  The support proof
+(`Stored.support`, `Support.lean`) and the root step of the induction (`VisitData.root`,
+`Visit.lean`) use both.
+-/
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
@@ -21,6 +34,8 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
   {raw : BlockShape} (I : IndSig env block raw env₂) {M : Name → List Nat → V}
   {ψ : Name → Nat} {ps : List V} {X : Nat → V}
 
+/-- The root valuation: the parameter values `ps` at `0 ..< nP`, and member `i`'s hole value
+at the tuple `X` at `nP + i`. -/
 noncomputable abbrev rootVal (ψ : Name → Nat) (ps : List V) (X : Nat → V) : Nat → V :=
   setFs (setFs σ₀ 0 ps) I.p.nP ((I.datum M).holes ψ ps X)
 
@@ -32,6 +47,8 @@ theorem rootParamLen : I.gen.ctx.params.length = I.p.nP := by
   have ⟨cv, r, _, op⟩ := I.rootCtx.2.2
   exact Verify.openPisAtFvars_length _ op
 
+/-- At fitting parameters, the root valuation is the crest valuation of the parameters and
+the holes. -/
 theorem rootCrestVal (hp : FitsS ((I.datum M).params ψ) ps) :
     I.rootVal (M := M) ψ ps X = crestVal ps ((I.datum M).holes ψ ps X) := by
   have len : ps.length = I.p.nP := hp.length_eq
@@ -48,6 +65,7 @@ theorem rootCrestVal (hp : FitsS ((I.datum M).params ψ) ps) :
     List.getElem?_eq_none (Nat.le_of_not_gt hj)]
   rfl
 
+/-- The root context's parameters are the first member's type opened at `nP` free variables. -/
 theorem rootOpening :
     ∃ r, openPisAtFvars I.p.nP (I.member 0).cvT.type 0 = some (I.gen.ctx.params, r) := by
   have ⟨cv, r, head, op⟩ := I.rootCtx.2.2
@@ -57,6 +75,7 @@ theorem rootOpening :
   rw [I.member_eq b, head]
   exact ⟨_, op⟩
 
+/-- The root parameters are scoped below `nP`. -/
 theorem rootParams : ∀ x ∈ I.gen.ctx.params, ScB I.p.nP x := by
   let b : Fin I.p.members.length := ⟨0, I.gen.hk⟩
   have cl := closedType (I.checkedMember b)
@@ -69,6 +88,8 @@ theorem rootParams : ∀ x ∈ I.gen.ctx.params, ScB I.p.nP x := by
   obtain ⟨_, rfl⟩ := openPisAtFvars_index _ _ _ op k x hk
   rfl
 
+/-- Each hole of the root context is the variable `nP + i`, annotated with member `i`'s type
+instantiated at the root parameters. -/
 theorem rootHole {x : Expr} (hx : x ∈ I.gen.holes) :
     ∃ (i : Fin I.p.members.length) (B : Expr), instPisWith I.gen.ctx.params I.p.members[i.val].cvT.type = some B ∧
       x = .fvar (I.p.nP + i) B := by
@@ -82,6 +103,8 @@ theorem rootHole {x : Expr} (hx : x ∈ I.gen.holes) :
 
 variable {I}
 
+/-- Instantiating the leading Π-binders of a well-denoted type with well-denoted, bound-closed
+terms whose values fit the binders gives a well-denoted type. -/
 theorem instFit {A B : Expr} {σ : Nat → V} {ρ : BVarIdx → V} {ds : List Expr}
     (h : instPisWith ds A = some B) (st : (A.stripPis ds.length).isSome = true)
     (wd : WellDenotedTy M ψ σ ρ A)
@@ -106,6 +129,8 @@ theorem instFit {A B : Expr} {σ : Nat → V} {ρ : BVarIdx → V} {ds : List Ex
 
 variable (I)
 
+/-- Member `i`'s stored type is well-denoted at every free-variable valuation, and fitting block
+parameters fit its parameter telescope. -/
 theorem rootFormer (m : EnvModel V env) (off : OffBase env m.M) (a : EnvModel V I.E)
     (ag : AgreeOn env m.M a.M) (i : Fin I.p.members.length) (σ : Nat → V)
     (hp : FitsS ((I.datum m.M).params ψ) ps) :
@@ -124,6 +149,9 @@ theorem rootFormer (m : EnvModel V env) (off : OffBase env m.M) (a : EnvModel V 
     ← teleLevel (assign_map_self ψ I.p.lps) hl _, ← I.member_eq i]
   exact (I.common m off i _).fitsS_iff.mpr hp
 
+/-- **The root variables are placed**: at fitting parameters and a tuple `X` in the tuple space,
+the value of every parameter and hole variable of the root context at `rootVal` lies in the
+value of its annotation (`FvarsOk`). -/
 theorem rootPlaced (m : EnvModel V env) (off : OffBase env m.M) (a : EnvModel V I.E)
     (ag : AgreeOn env m.M a.M) (hp : FitsS ((I.datum m.M).params ψ) ps)
     (hX : InTupleSpace ((I.datum m.M).w ψ) (I.datum m.M).N ((I.datum m.M).idx ψ ps) X) :
@@ -209,6 +237,8 @@ theorem rootPlaced (m : EnvModel V env) (off : OffBase env m.M) (a : EnvModel V 
     exact nomatch h
   exact pars v hv l h
 
+/-- The root context's parameter and hole variables are scoped below the root depth and have
+bounded leaves. -/
 theorem rootBinder {e : Expr} (he : e ∈ I.gen.ctx.params ++ I.gen.holes) :
     ScB (I.gen.ctx.hiAt 0) e ∧ Expr.LeavesBounded e := by
   let b : Fin I.p.members.length := ⟨0, I.gen.hk⟩
@@ -236,6 +266,9 @@ theorem rootBinder {e : Expr} (he : e ∈ I.gen.ctx.params ++ I.gen.holes) :
     exact nomatch h
   exact parms v hv l h
 
+/-- **The opened constructor types are well-formed at the root**: constructor `j` of member `i`,
+opened in the root context, is framed at the root depth, and placed and well-denoted at
+`rootVal`. -/
 theorem rootTyped (m : EnvModel V env) (off : OffBase env m.M) (a : EnvModel V I.E)
     (claims : HarvestClaims I.E a.M ψ) (ag : AgreeOn env m.M a.M) (hp : FitsS ((I.datum m.M).params ψ) ps)
     (hX : InTupleSpace ((I.datum m.M).w ψ) (I.datum m.M).N ((I.datum m.M).idx ψ ps) X)
@@ -264,6 +297,8 @@ theorem rootTyped (m : EnvModel V env) (off : OffBase env m.M) (a : EnvModel V I
   exact ⟨fr, placed, (claims.infer inf fr _ placed).1,
     IsTy_of_mem_univ (inferSort a.wf claims inf sort fr placed)⟩
 
+/-- Replacing free variables by the same variables with other annotations changes a term only
+in its annotations. -/
 theorem replaceAnno {g : Nat → Option Expr}
     (h : ∀ i a, g i = some a → ∃ ty, a = .fvar i ty) (e : Expr) :
     Expr.ErasedEq (e.replaceFVars g) e := by
@@ -277,6 +312,7 @@ theorem replaceAnno {g : Nat → Option Expr}
       rfl
   | _ => simp_all [Expr.replaceFVars, Expr.ErasedEq]
 
+/-- The root key map sends a variable only to a variable of the same index. -/
 theorem rootKey {k : Nat} {v : Expr} (hv : nestKeyMap I.gen.ctx.params I.gen.holes k = some v) :
     ∃ B, v = .fvar k B := by
   unfold nestKeyMap at hv
@@ -296,6 +332,8 @@ theorem rootKey {k : Nat} {v : Expr} (hv : nestKeyMap I.gen.ctx.params I.gen.hol
   rw [hn, Nat.add_sub_of_le (Nat.le_of_not_gt hk)] at he
   exact ⟨B, he⟩
 
+/-- A constructor type opened in the root context differs from its abstracted form only in
+free-variable annotations. -/
 theorem rootAnno (i : Fin I.p.members.length) (j : Fin I.p.members[i.val].ctors.length) :
     Expr.ErasedEq (I.ctor i j).opened (I.ctor i j).abstracted := by
   have h := (I.ctor i j).opening
@@ -305,6 +343,7 @@ theorem rootAnno (i : Fin I.p.members.length) (j : Fin I.p.members[i.val].ctors.
 
 variable {I} {σ : Nat → V}
 
+/-- Terms that differ only in annotations have the same argument values. -/
 theorem argsAnno {A B : Expr} (h : Expr.ErasedEq A B) (ρ : BVarIdx → V) :
     A.getAppArgs.map (eval M ψ σ ρ) = B.getAppArgs.map (eval M ψ σ ρ) := by
   induction A generalizing B with
@@ -313,6 +352,9 @@ theorem argsAnno {A B : Expr} (h : Expr.ErasedEq A B) (ρ : BVarIdx → V) :
     simp only [Expr.getAppArgs, List.map_append, List.map_singleton, f h.1, annotation h.2]
   | _ => cases B <;> simp_all [Expr.ErasedEq, Expr.getAppArgs]
 
+/-- **An opened constructor type read at the root**: at `rootVal` with fitting parameters,
+constructor `j` of member `i`, opened in the root context, has the datum's field telescope at
+the holes of `X`, and the arguments of its conclusion read as the datum's result indices. -/
 theorem rootRead (I : IndSig env block raw env₂) (m : EnvModel V env) (a : EnvModel V I.E)
     (ag : AgreeOn env m.M a.M) (hp : FitsS ((I.datum m.M).params ψ) ps)
     (i : Fin I.p.members.length) (j : Fin I.p.members[i.val].ctors.length) (X : Nat → V) :

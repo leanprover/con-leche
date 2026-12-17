@@ -5,7 +5,17 @@ import ConLeche.Semantics.EvalGen
 import ConLeche.Verify.InferLeaves
 import ConLeche.Verify.Shift
 
-@[expose] public section
+public section
+
+/-!
+# The minor premise binders and the scope of induction hypotheses
+
+`Stored.minorAt` finds the binder of a branch's minor premise in the recursor prefix and its
+generated type in the shape `MinorForm` (fields, induction hypotheses, conclusion).  `ihScope`
+shows an induction hypothesis's type scoped by the prefix: its free variables are the prefix's
+or the opened fields'.  The minor premise, callee and rule proofs (`MinorType`, `Callee`,
+`RuleBeta`, `RuleParams`, `Child`) start from these.
+-/
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
@@ -17,6 +27,7 @@ section
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
   {raw : BlockShape} {I : IndSig env block raw env₂}
 
+/-- The slot `classMinorSlot` returns holds the minor premise of class `c`'s constructor `C`. -/
 theorem minorSlot {rd : ClassRead} {c s : Nat} {C : Name} {ihs : List (Nat × Nat)}
     (h : classMinorSlot (m := CheckM) rd c C = .ok (s, ihs)) :
     rd.slots[s]? = some (.minor c C ihs) := by
@@ -39,6 +50,8 @@ theorem minorSlot {rd : ClassRead} {c s : Nat} {C : Name} {ihs : List (Nat × Na
     exact nomatch found
   exact nomatch h
 
+/-- Branch `j` of a successful `classCtorsOf` run is `classCtorOf`'s result at constructor
+`j`. -/
 theorem branchCheck {E : Env} {p : BlockShape} {tys : List Expr} {rd : ClassRead}
     {ms : List TargetMajor} {c : Nat} {cs : List (ConstantVal × Nat)} {bs : List ClassCtor}
     (h : classCtorsOf (pureOps .verified) E p tys rd ms c cs = .ok bs) {j : Nat}
@@ -59,6 +72,7 @@ theorem branchCheck {E : Env} {p : BlockShape} {tys : List Expr} {rd : ClassRead
       exact hx
     | succ j => exact ih hs ha hb
 
+/-- Two branches of a class with the same constructor name are the same branch. -/
 theorem Stored.sameBranch (S : I.Stored) (c : Fin I.gen.Ms.length)
     (i j : Fin (I.branches c).length)
     (h : ((I.branches c).get i).cv.name = ((I.branches c).get j).cv.name) :
@@ -75,6 +89,8 @@ theorem Stored.sameBranch (S : I.Stored) (c : Fin I.gen.Ms.length)
   rw [cv, nf] at ai
   exact Except.ok.inj (ai.symm.trans aj)
 
+/-- **The minor premise of branch `j` of class `c`**: its slot `s`, the prefix binder at
+`nP + s`, and that binder's type `T` in `MinorForm`. -/
 theorem Stored.minorAt (S : I.Stored) (scope : ClassGenScoped I.gen.g)
     (c : Fin I.gen.Ms.length) (j : Fin (I.branches c).length) :
     let s := (I.minorIndex c j).choose
@@ -111,6 +127,7 @@ section
 
 variable {P : Nat → Prop} {d n : Nat} {e res : Expr} {args : List Expr}
 
+/-- Every free variable of `e` satisfies `P`. -/
 inductive Uses (P : Nat → Prop) (e : Expr) : Prop where
   | intro : (∀ l ∈ e.fvarLeaves, P l.1) → Uses P e
 
@@ -136,6 +153,8 @@ theorem Uses.close (h : Uses P e) (a : ∀ x ∈ args, Uses P x) :
     exact (ih (d := d + 1) fun _ hx => a _ (.tail _ hx)).leaf l
       (Expr.fvarLeaves_abstract1_sub _ 0 body)
 
+/-- Opening a Π-telescope at free variables from `d` on keeps `Uses P` when the new variables
+satisfy `P`, in the opened binders, their types and the body. -/
 theorem Uses.openPis (op : openPisAtFvars n e d = some (args, res))
     (h : Uses P e) (next : ∀ i, d ≤ i → P i) :
     (∀ x ∈ args, Uses P x ∧ Uses P x.fvarTypeD) ∧ Uses P res := by
@@ -168,6 +187,9 @@ theorem Uses.openPis (op : openPisAtFvars n e d = some (args, res))
       exact ⟨List.forall_mem_cons.mpr ⟨⟨fv, ha⟩, tail⟩, endB⟩
     · exact nomatch op
 
+/-- **An induction hypothesis's type is scoped by the prefix**: a motive `m` and a field `f`
+scoped at depth `p`, applied over a constructor's opened arguments and closed again, give a
+type scoped at depth `p`. -/
 theorem ihScope {p : Nat} {m f : Expr} (k : Nat) (g : ClassGen)
     (op : openPisAtFvars n e d = some (args, res)) (sc : ScB p e)
     (mot : Expr.WScoped p m) (field : Expr.WScoped p f)

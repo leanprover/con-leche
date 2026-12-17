@@ -13,9 +13,6 @@ the generated recursor type as generated (`classConstOk`): a
 its major, of a PLAIN body (a variable applied to variables).  What its
 readings need, as pure syntax:
 
-* **the shared prefix stays shared** (`SameDoms`): two telescopes with
-  the same first `n` domains keep them equal through `abstract1` and
-  `instantiate1`, and open to the same variables;
 * **a motive's type keeps its shape** (`EndsInSort`): `∀ …, Sort u`
   survives erasure and the de Bruijn operations.
 -/
@@ -25,10 +22,6 @@ namespace ConLeche
 variable {mode : CheckMode}
 
 open Expr
-
-/-! ## The same first domains -/
-
-/-! ## Plain bodies -/
 
 /-! ## A motive's type: `∀ …, Sort u` -/
 

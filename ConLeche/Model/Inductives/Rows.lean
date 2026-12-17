@@ -6,7 +6,19 @@ import ConLeche.Semantics.EvalKit
 import ConLeche.Semantics.EvalGen
 import ConLeche.Verify.LooseBVar
 
-@[expose] public section
+public section
+
+/-!
+# The types of a structure's projections
+
+A projection table's body for field `t` is that field's domain in the constructor's type, read
+in the context of the parameters and the subject (bound variable 0), with each earlier field
+replaced by the subject's projection (`structProjBodies`).  `projectionBody` reads that body on values: at a
+subject `x` whose projections up to `t` are well-formed, and are the fields `fs` at `t` and
+wherever a later field uses them, the body is a well-denoted type and projection `t + 1` of
+`x` lies in it.  `Stored.projectType` (`Model/Inductives/Projection.lean`) applies it to the
+block's tables.
+-/
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
@@ -15,6 +27,8 @@ universe w
 variable {V : Type w} [SetTheory V] {M : Name → List Nat → V} {ψ : Name → Nat}
   {ρ τ : BVarIdx → V} {e : Expr} {n k : Nat}
 
+/-- `unused` for a telescope: one in which bound variable `k` does not occur reads alike
+whatever value `k` takes. -/
 theorem unusedTele (h : e.hasLooseBVar k = false) (strip : (e.stripPis n).isSome = true)
     (x y : V) (ρ : Nat → V) :
     evalTele M ψ σ₀ n (instE k x ρ) e = evalTele M ψ σ₀ n (instE k y ρ) e := by
@@ -52,6 +66,9 @@ theorem belowCons {vs : List Expr} {a : Expr} (hv : vs.length = n)
       List.getElem_cons_succ, push] at h ⊢
     exact h
 
+/-- The induction behind `projectionBody`, over the field binders from `i` on: `rows` are the
+bodies `structProjBodiesGo` builds from binder `i`, read in the frame `τ` of the parameters
+and the subject. -/
 theorem projectionRow {C : Expr} {T : Name} {p i t : Nat} {fs : List V} {x : V}
     (subject : τ 0 = x) (lt : t < fs.length)
     (ok : ∀ j, j ≤ t → FieldOk (j + 1) x)
@@ -117,6 +134,9 @@ theorem projectionRow {C : Expr} {T : Name} {p i t : Nat} {fs : List V} {x : V}
       List.getElem?_cons_succ]
     exact res
 
+/-- **A projection body is the projection's type**: at a subject `x` that reads as the fitting
+fields `fs` where the body uses them, the body for field `t`, read under the parameters `ps`
+and `x`, is a well-denoted type containing projection `t + 1` of `x`. -/
 theorem projectionBody {T : Name} {ps fs : List V} {x : V} {p t : Nat} {rows : Array Expr}
     (bodies : structProjBodies T p n e = some rows)
     (strip : (e.stripPis (p + n)).isSome = true) (cl : e.looseBVarsBounded 0 = true)

@@ -8,7 +8,20 @@ import ConLeche.Verify.Extend.Inversions
 import ConLeche.Model.Capstone
 import ConLeche.Semantics.EvalGen
 
-@[expose] public section
+public section
+
+/-!
+# A stored recursor rule and its generated counterpart
+
+`RuleAt` places a stored recursor rule in the generator's output: the recursor, the class it
+eliminates, the constructor the rule is for, and the generated right-hand side, with the facts
+the checker established when it compared the two.  `ruleAt` provides one for every rule of a
+checked block.  The remaining lemmas read the stored recursor in a model: its right-hand side
+has the generated rule's value (`RuleAt.read`, `RuleAt.instantiate`), and its type's telescope
+up to the major is the generated algebra's prefix, indices and major (`RuleAt.fit`,
+`RuleAt.full`, `RuleAt.first`).  The rule proofs that follow (`Arguments` to `FiringLaws`)
+consume them.
+-/
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
@@ -20,12 +33,14 @@ section
 
 variable {raw : BlockShape} (I : IndSig env block raw env₂)
 
+/-- The generator's constructor list of class `c` is `I.branches c`. -/
 theorem branchList (c : Fin I.gen.Ms.length) : I.gen.g.ctors.getD c [] = I.branches c := by
   have lt : c.val < I.gen.ctors.length := by rw [(classesCtors_run I.gen.hctors).1]; exact c.isLt
   change I.gen.ctors.getD c [] = _
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem lt]
   rfl
 
+/-- Class `c`'s major lists branch `j`'s constructor and field count at position `j`. -/
 theorem branchAt (c : Fin I.gen.Ms.length) (j : Fin (I.branches c).length) :
     (I.row c).ctors[j.val]? = some (((I.branches c).get j).cv, ((I.branches c).get j).nF) := by
   have ⟨len, each⟩ := classCtorsOf_run (I.branchRun c)
@@ -36,10 +51,17 @@ theorem branchAt (c : Fin I.gen.Ms.length) (j : Fin (I.branches c).length) :
   rw [List.getElem?_eq_getElem lt]
   exact congrArg some (congrArg (fun x : ClassCtor => (x.cv, x.nF)) run.hx).symm
 
+/-- **A stored rule, located**: rule `rl` of the stored recursor `r` is the rule of branch `j`
+of class `c`, with generated right-hand side `gen` and generated type `type`, and the checker's
+facts about both. -/
 structure RuleAt (r : RecShape) (rl : RecRule) where
+  /-- the recursor's position in the block's recursors -/
   i : Fin I.p.recs.length
+  /-- the class the recursor eliminates -/
   c : Fin I.gen.Ms.length
+  /-- the constructor the rule is for, among the class's branches -/
   j : Fin (I.branches c).length
+  /-- the generated right-hand side -/
   gen : Expr
   record : I.p.recs[i.val]? = some r
   slot : I.gen.rd.recCls[i.val]? = some c.val
@@ -57,14 +79,18 @@ structure RuleAt (r : RecShape) (rl : RecRule) where
   resolved : gen.constsResolve I.bareEnv = true
   defined : gen.allLevelParamsDefined r.cvR.levelParams = true
   inferred : ∃ ty, inferTypeCore .verified false I.bareEnv 0 gen = .ok ty
+  /-- the generated recursor type -/
   type : Expr
   generatedTy : classGenRecTy I.gen.g c = some type
   checkedTy : classConstOk (pureOps .verified) (mkFEnv I.headEnv) {r.cvR with type} = .ok ()
+  /-- the stored type is the generated one, or the checker compared them -/
   compareTy : r.cvR.type = type ∨ recTyCheck (pureOps .verified) (mkFEnv I.bareEnv)
     r.cvR.name r.cvR.levelParams (r.mI + 1) r.cvR.type type = .ok ()
+  /-- the stored right-hand side is the generated one, or the checker compared them -/
   compare : rl.rhs = gen ∨ ruleAgree (pureOps .verified) (mkFEnv I.bareEnv)
     r.cvR.name rl.ctor r.cvR.levelParams rl.rhs gen = .ok ()
 
+/-- **Every stored rule of a checked block is located** in the generator's output. -/
 theorem ruleAt (scope : ClassGenScoped I.gen.g) {r : RecShape} (hr : r ∈ I.p.recs)
     {rl : RecRule} (hl : rl ∈ r.rules) : Nonempty (I.RuleAt r rl) := by
   have ⟨k, hk⟩ := List.getElem?_of_mem hr
@@ -124,6 +150,8 @@ theorem ruleAt (scope : ClassGenScoped I.gen.g) {r : RecShape} (hr : r ∈ I.p.r
 
 variable {I} {r : RecShape} {rl : RecRule}
 
+/-- In a model of the environment with the rule-less recursors, the stored right-hand side is
+well denoted and has the generated right-hand side's value. -/
 theorem RuleAt.read (q : I.RuleAt r rl) (b : EnvModel V I.bareEnv) (ψ : Name → Nat) :
     WellDenoted b.M ψ σ₀ ρ₀ rl.rhs ∧ evalS b.M ψ rl.rhs = evalS b.M ψ q.gen := by
   have claims := harvestClaims b.normalize b.normalize_offBase ψ
@@ -151,6 +179,8 @@ theorem RuleAt.read (q : I.RuleAt r rl) (b : EnvModel V I.bareEnv) (ψ : Name �
   rw [← eval_congr_M ag ρ₀ cr, ← eval_congr_M ag ρ₀ q.resolved]
   exact (claims.defeq e).atType (frame0_of_closed fs bs) fg vs vg ws wg hg.2 (t ▸ ms) mg
 
+/-- `RuleAt.read` at a level instantiation `us`: the generated right-hand side is then read at
+the recursor's level assignment `I.recAssign (lv ψ us)`. -/
 theorem RuleAt.instantiate (q : I.RuleAt r rl) (b : EnvModel V I.bareEnv)
     (ψ : Name → Nat) {us : List Level} (hl : us.length = r.cvR.levelParams.length) :
     WellDenoted b.M ψ σ₀ ρ₀ (rl.rhs.instantiateLevelParams r.cvR.levelParams us) ∧
@@ -179,6 +209,7 @@ theorem bareMono (I : IndSig env block raw env₂) (n : Name) (h : (I.headEnv.fi
   | none => exact h
   | some => rfl
 
+/-- Equal telescopes of length `n` have equal prefixes of length `k ≤ n`. -/
 theorem telePrefix {A B : Expr} {n k : Nat}
     (ha : (A.stripPis n).isSome = true) (hb : (B.stripPis n).isSome = true)
     (h : TeleEq (evalTele M ψ σ n ρ A) (evalTele M ψ σ n ρ B)) (le : k ≤ n) :
@@ -194,6 +225,7 @@ theorem telePrefix {A B : Expr} {n k : Nat}
       have ⟨e, cont⟩ := TeleEq_cons.mp h
       exact TeleEq_cons.mpr ⟨e, fun x hx => ih (ρ := push x ρ) fa fb (cont x hx) (Nat.le_of_succ_le_succ le)⟩
 
+/-- A telescope's value depends only on the assignment of the level parameters it mentions. -/
 theorem teleLevel {φ : Name → Nat} {ps : List Name} (eq : ∀ p ∈ ps, ψ p = φ p)
     {e : Expr} (h : e.allLevelParamsDefined ps = true) (n : Nat) :
     evalTele M ψ σ n ρ e = evalTele M φ σ n ρ e := by
@@ -209,6 +241,7 @@ theorem teleLevel {φ : Name → Nat} {ps : List Name} (eq : ∀ p ∈ ps, ψ p 
 variable (q : I.RuleAt r rl)
 include q
 
+/-- The stored and generated recursor types have equal telescopes up to the major. -/
 theorem RuleAt.domains (b : EnvModel V I.headEnv) (a : EnvModel V I.bareEnv)
     (ag : AgreeOn I.headEnv b.M a.M) (ψ : Name → Nat) {k : Nat} (le : k ≤ r.mI + 1) :
     TeleEq (teleS a.M ψ k r.cvR.type) (teleS b.M ψ k q.type) := by
@@ -240,6 +273,8 @@ theorem RuleAt.domains (b : EnvModel V I.headEnv) (a : EnvModel V I.bareEnv)
   rw [pureOps_isDefEq, mkFEnv_env] at he
   exact ⟨u, v.fvarTypeD, hu, by rw [List.getElem?_map, hv]; rfl, by rw [Nat.zero_add]; exact he⟩
 
+/-- The stored recursor type at a level instantiation `us` and the generated type at the
+recursor's level assignment admit the same arguments up to the major. -/
 theorem RuleAt.fit (b : EnvModel V I.headEnv) (a : EnvModel V I.bareEnv)
     (ag : AgreeOn I.headEnv b.M a.M) (ψ : Name → Nat) {us : List Level}
     (hu : us.length = r.cvR.levelParams.length) {k : Nat} (le : k ≤ r.mI + 1) (xs : List V) :
@@ -261,6 +296,8 @@ section
 variable {raw : BlockShape} {I : IndSig env block raw env₂} {r : RecShape} {rl : RecRule}
   {M : Name → List Nat → V} {ψ : Name → Nat} {σ τ : Nat → V} {ρ : BVarIdx → V}
 
+/-- An evaluated telescope that equals an opened binder list `bs ++ cs` equals the opened `bs`
+on its first `bs.length` binders. -/
 theorem cutOpen (bs cs : List Expr) {d : Nat} {e : Expr} {ρ' : BVarIdx → V}
     (strip : (e.stripPis (bs ++ cs).length).isSome = true)
     (eq : evalTele M ψ σ (bs ++ cs).length ρ e = openTele M ψ ρ' τ d (bs ++ cs)) :
@@ -280,6 +317,8 @@ theorem cutOpen (bs cs : List Expr) {d : Nat} {e : Expr} {ρ' : BVarIdx → V}
 variable (q : I.RuleAt r rl) (scope : ClassGenScoped I.gen.g)
 include q scope
 
+/-- The generated recursor type opens as the prefix, the class's index binders and the major
+binder. -/
 theorem RuleAt.opened (M : Name → List Nat → V) (φ : Name → Nat) :
     ∃ ds maj, I.gen.g.major q.c I.gen.pre.length = some (ds, maj) ∧
       ds.length = (I.row q.c).nIdx ∧
@@ -299,6 +338,8 @@ theorem RuleAt.opened (M : Name → List Nat → V) (φ : Name → Nat) :
   rw [q.major, q.prefixLen]
   exact ⟨ds, maj, gen, len, strip, eq⟩
 
+/-- **Arguments up to the major**: they fit the generated recursor type exactly when they are a
+fitting prefix `xs`, indices of the class and a major of the algebra at `xs`. -/
 theorem RuleAt.full (M : Name → List Nat → V) (ls : List Nat) {xs args : List V}
     (hx : xs.length = r.rP) (ha : args.length = r.mI - r.rP) (x : V) :
     FitsS (teleS (I.heads M) (I.recAssign ls) (r.mI + 1) q.type) (xs ++ args ++ [x]) ↔
@@ -322,6 +363,7 @@ theorem RuleAt.full (M : Name → List Nat → V) (ls : List Nat) {xs args : Lis
   simp only [algebra, op, Option.getD_some, openTele, FitsS_cons, major args ha, FitsS, and_true]
   rfl
 
+/-- The generated recursor type's first `r.rP` binders are the recursor prefix. -/
 theorem RuleAt.first (M : Name → List Nat → V) (φ : Name → Nat) :
     HEq (teleS M φ r.rP q.type) (openTele M φ ρ₀ σ₀ 0 I.gen.pre) := by
   have ⟨ds, maj, _, len, strip, eq⟩ := q.opened scope M φ

@@ -11,7 +11,21 @@ import ConLeche.Semantics.EvalGen
 import ConLeche.SetModel.PiTeleSort
 import ConLeche.Model.Env.LfpFormer
 
-@[expose] public section
+public section
+
+/-!
+# A container key's instance type, read
+
+At a container frame (`FrameAt`), `keyRead` reads a group member's instance type: it is
+framed at the frame's depth, its free variables are the key parameters', it mentions no member
+and no hole, it has `D.nIdx c` binders and is a well-denoted type; at parameter values that fit
+`D` it reads as `D`'s hole type (the function space over the index telescope into the universe,
+`LfpDatum.holeTy`), and at an index fit `D`'s universe level is the walk context's sort.  The
+proof reads the member's family telescope (`familyDenoted`, `familyEval`), the key check as a
+certificate run (`keySpine`, sound by `Rules.certsF_sound`), and the instance type's sort.
+`values_fit`, `crestSafe`, `moveRel` (SupportMove.lean), `sameHole` (SupportJoint.lean) and
+`supportNested` use it.
+-/
 
 namespace ConLeche.Model
 open Sem SetTheory SetModel Tower
@@ -24,6 +38,8 @@ variable {V : Type w} [SetTheory V] {E : Env} {m : EnvModel V E} {D : LfpDatum V
 section
 variable {E : Env} {m : EnvModel V E} {φ : Name → Nat}
 
+/-- **The family telescope at the key's levels is closed and well denoted**: the member's stored
+type, or its reduct. -/
 theorem familyDenoted (claims : ∀ ψ, HarvestClaims E m.M ψ) {n : Name} {cv : ConstantVal} {caps : IndCaps}
     (found : E.find? n = some (.indInfo cv caps)) {us : List Level}
     (levels : us.length = cv.levelParams.length) {F : Expr}
@@ -60,6 +76,7 @@ theorem familyDenoted (claims : ∀ ψ, HarvestClaims E m.M ψ) {n : Name} {cv :
 
 end
 
+/-- A successful `checkSpineAt` run is a certificate list (`CertsF`). -/
 theorem spineCertificate {d : Nat} {as : List Expr} {T : Expr}
     (h : checkSpineAt (pureOps .verified) E d T as = .ok ()) :
     ConLeche.Rules.CertsF E d T as := by
@@ -78,6 +95,8 @@ theorem spineCertificate {d : Nat} {as : List Expr} {T : Expr}
       | false => simp [throw, throwThe, MonadExceptOf.throw, Bind.bind, Except.bind] at h
     · simp [throw, throwThe, MonadExceptOf.throw] at h
 
+/-- **The key check is a certificate run** of the key's parameters against the family telescope
+at the key's levels. -/
 theorem keySpine {ctx : NestCtx} {n : Name} {d : Nat} {cv : ConstantVal} {caps : IndCaps}
     {T : Expr} (hf : ctx.find? n = some (.indInfo cv caps))
     (family : familyTelescope (pureOps .verified) E cv caps = .ok T)
@@ -103,6 +122,8 @@ theorem bodySplit (a b : Nat) (T : Expr) : piBody (a + b) T = piBody b (piBody a
     rw [Nat.succ_add]
     cases T <;> simp [piBody, ih] <;> cases b <;> rfl
 
+/-- A telescope of `a + b` binders over a sort reads as the function space over the appended
+telescope into the universe. -/
 theorem familyEval {T : Expr} {a b : Nat} {s : Level} {ρ : BVarIdx → V}
     (strip : (T.stripPis (a + b)).isSome = true) (body : piBody (a + b) T = .sort s) :
     eval m.M φ σ ρ T = piTele ((evalTele m.M φ σ a ρ T).append fun ps =>
@@ -112,6 +133,7 @@ theorem familyEval {T : Expr} {a b : Nat} {s : Level} {ρ : BVarIdx → V}
   rw [eval_piTele _ _ (stripPis_piBody _ _ _ strip), ← bodySplit, body]
   rfl
 
+/-- Instantiating the parameters keeps the sort under the remaining binders. -/
 theorem instBodySort {n : Nat} {T C : Expr} {s : Level}
     (strip : (T.stripPis (ds.length + n)).isSome = true) (shape : piBody (ds.length + n) T = .sort s)
     (op : instPisWith ds T = some C) : piBody n C = .sort s := by
@@ -129,6 +151,7 @@ theorem instBodySort {n : Nat} {T C : Expr} {s : Level}
     rw [show piBody (ds.length + n) B = .sort s from shape]
     rfl
 
+/-- A telescope over a sort mentions only what its binders mention. -/
 theorem occurrencesOfPi {T : Expr} {n : Nat} {s : Level} {names : List Name} {lo hi : Nat}
     (strip : (T.stripPis n).isSome = true) (shape : piBody n T = .sort s)
     (free : (T.piBinders.1.any fun b => b.nestOcc names lo hi) = false) :
@@ -144,6 +167,10 @@ namespace FrameAt
 variable (F : FrameAt m ctx prog us ds grp D)
 include F
 
+/-- **A group member's instance type, read** at a valuation placing the key's parameters:
+framed, with its free variables among the parameters', free of members and holes, with
+`D.nIdx c` binders and well denoted; at fitting parameter values it reads as `D.holeTy`, and at
+an index fit `D`'s universe level is the walk context's sort. -/
 theorem keyRead (inputs : ∀ ψ, Rules.RulesInputs m ψ)
     {p : Name × Expr} (hp : p ∈ grp) (args : ∀ e ∈ ds, Frame (ctx.hiAt prog.length) e)
     (place : ∀ e ∈ ds, FvarsOk m.M φ σ e) :

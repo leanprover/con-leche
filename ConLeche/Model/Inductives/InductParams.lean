@@ -9,7 +9,19 @@ import ConLeche.Verify.Inductives.NestContInv
 import ConLeche.Model.Rules.IotaSound
 import ConLeche.Model.Rules.Sound
 
-@[expose] public section
+public section
+
+/-!
+# A matched class's arguments are the frame's parameters
+
+The class match is a check on syntax: equivalent levels, and parameters syntactically equal or
+defeq with the members abstracted to their holes.  `Stored.matchArguments` turns it into equal
+values: a class that matches the instantiation `(us, ds)` has the values of `ds` as its
+arguments.  `Stored.groupClassMatch` applies this at a nested frame: a matched class whose
+inductive is in the frame's group is a `GroupClass` of the frame's datum at the frame's
+parameter values.  The induction step at a frame (`VisitData.matchAt`, `Visit.lean`) calls
+it.
+-/
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
@@ -18,6 +30,8 @@ universe w
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
   {I : IndSig env block raw env₂} {ls : List Nat} {xs : List V} {c : Fin I.gen.Ms.length}
 
+/-- **Matched parameters have equal values**: when class `c` matches `(us, ds)`, and both the
+class's arguments and the values of `ds` fit a telescope of types, they are equal. -/
 theorem Stored.matchArguments (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M)
     (a : EnvModel V I.E) (ha : a.M = I.heads m.M) (ag : AgreeOn env m.M (I.heads m.M))
     (hp : FitsS ((I.datum m.M).params (I.recAssign ls)) (xs.take I.p.nP))
@@ -127,6 +141,9 @@ theorem Stored.matchArguments (S : I.Stored) (m : EnvModel V env) (off : OffBase
         exact congrArg (fun n => N n us₀) nm) (Expr.fvarsBelow_iff.mpr (Expr.fvarB_eq e ▸ bound))
   exact compareFrame (fun x hx => vars x hx) bound run
 
+/-- **A matched class at a nested frame**: if class `c` matches the frame's key read back and its
+inductive is in the frame's group, it is a `GroupClass` of the frame's datum `D` at the key's
+levels and parameter values, and fitting indices fit `D`'s index telescope there. -/
 theorem Stored.groupClassMatch (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M)
     (a : EnvModel V I.E) (ha : a.M = I.heads m.M) (cover : LfpCover a I.gen.ctx.names)
     (aInputs : ∀ ψ, Rules.RulesInputs a ψ)

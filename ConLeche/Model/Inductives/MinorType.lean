@@ -3,7 +3,19 @@ module
 public import ConLeche.Model.Inductives.HypScope
 import ConLeche.Semantics.EvalGen
 
-@[expose] public section
+public section
+
+/-!
+# The minor premise has the motive's type
+
+`Stored.minor` discharges `Algebra.Sound.minor` for the generated algebra: the rule's
+right-hand side, a minor premise applied to the fields and the induction hypotheses, inhabits
+the motive at the major whenever the induction hypotheses inhabit it at the recursive calls.
+The proof reads the minor premise's generated type (`MinorForm`): its field binders take the
+fields, its induction hypothesis binders take the hypotheses (`MinorArgs.fit`), and its
+conclusion is the motive at the major (`conclusion`).  The install proof (`blockInstall`)
+passes it to `Algebra.Sound`.
+-/
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
@@ -15,6 +27,9 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
 
 section
 
+/-- **The opened fields of a minor premise**: constructor `x`'s field binders opened at free
+variables `vs` from depth `d`, their domains `ws` after `targetPiDomsWith`, and fields `fs` of
+matching length, with the scope facts the induction hypotheses' reading needs. -/
 structure MinorArgs (I : IndSig env block raw env₂) (x : ClassCtor)
     (vs ws : List Expr) (d : Nat) (fs : List V) : Prop where
   params : I.p.nP ≤ d
@@ -22,11 +37,15 @@ structure MinorArgs (I : IndSig env block raw env₂) (x : ClassCtor)
   fields : targetPiDomsWith vs x.tyN = some ws
   count : vs.length = x.nF
   length : fs.length = x.nF
+  /-- the opened field `k` is the free variable `d + k` -/
   vars : ∀ (k : Nat) (v : Expr), vs[k]? = some v → ∃ a, v = .fvar (d + k) a ∧ ScB (d + k) a
   dom : ∀ i, i < x.nF → ScB (d + x.nF) (ws.getD i default)
+  /-- every recursive field's class has its motive before depth `d` -/
   order : ∀ t n, ClassField.recursive t n ∈ x.kinds →
     t < I.gen.Ms.length ∧ I.p.nP + (I.gen.rd.motiveSlot t).getD 0 < d
 
+/-- An induction hypothesis type that `ClassGen.ihType` generates is the motive applied over
+the opened arguments of the field's domain, closed again. -/
 theorem symbol {g : ClassGen} {t i d n : Nat} {vs ws : List Expr} {e : Expr}
     (h : g.ihType d vs ws (i, t, n) = some e) :
     ∃ args res, openPisAtFvars n (ws.getD i default) d = some (args, res) ∧
@@ -41,6 +60,10 @@ theorem symbol {g : ClassGen} {t i d n : Nat} {vs ws : List Expr} {e : Expr}
   obtain ⟨rfl, rfl⟩ := same
   exact ⟨ys, res, op, eq.symm⟩
 
+/-- **An induction hypothesis type, read**: a closed telescope of binders `bs` over the motive of
+`r`'s class applied to `as`, whose binders open to `r`'s argument telescope and whose arguments
+evaluate to the indices and major of `r`'s call, under any assignment that agrees with `σ` below
+depth `p`. -/
 inductive HypForm (I : IndSig env block raw env₂) (M : Name → List Nat → V)
     (ls : List Nat) (xs : List V) (σ : Nat → V) (p d : Nat)
     (r : RecField V I.gen.Ms.length fs) : Expr → Prop where
@@ -59,6 +82,8 @@ inductive HypForm (I : IndSig env block raw env₂) (M : Name → List Nat → V
 variable {x : ClassCtor} {vs ws : List Expr} {d : Nat} (a : MinorArgs I x vs ws d fs)
 include a
 
+/-- Every generated induction hypothesis type reads, in the shape `HypForm`, the recursive field
+`I.recField` that the same call `(i, t, n)` records. -/
 theorem MinorArgs.read (M : Name → List Nat → V) (ls : List Nat) (xs : List V)
     {l : Nat} {i t n : Nat} {e : Expr} (mem : (i, t, n) ∈ x.calls)
     (gen : I.gen.g.ihType (d + x.nF + l) vs ws (i, t, n) = some e) :
@@ -135,6 +160,8 @@ end
 
 section
 
+/-- An opened telescope of expressions `es` admits the values `F r` over `cs.filterMap R` when
+each `es[k]` evaluates to `G r` for its entry `r` and each `F r` is in `G r`. -/
 theorem fitMap {α : Type} {β : Type w} {ψ : Name → Nat} {d : Nat} {σ : Nat → V}
     (R : α → Option β) (F G : β → V) (cs : List α) (es : List Expr)
     (len : es.length = cs.length)
@@ -164,6 +191,8 @@ theorem fitMap {α : Type} {β : Type w} {ψ : Name → Nat} {d : Nat} {σ : Nat
         (fun _ h => mem _ (.tail _ h)) (b + 1) (setF τ b (F r)) (by omega)
         fun i hi => (setF_lt _ (by omega)).trans (ag i hi)
 
+/-- **The induction hypotheses fit**: the minor premise's hypothesis binders admit the
+hypotheses `r.hypothesis f` when `f` inhabits the motive (a type) at every recursive call. -/
 theorem MinorArgs.fit {x : ClassCtor} {vs ws ihs : List Expr} {d : Nat}
     (a : MinorArgs I x vs ws d fs)
     (gen : (List.range x.calls.length).mapM (fun l =>
@@ -202,6 +231,7 @@ end
 
 section
 
+/-- A class with a motive slot is a class of the generator. -/
 theorem classBound {t s : Nat} (slot : I.gen.rd.motiveSlot t = some s) :
     t < I.gen.Ms.length := by
   have h : I.gen.Ms.length = I.gen.rd.classes.length := by
@@ -211,6 +241,7 @@ theorem classBound {t s : Nat} (slot : I.gen.rd.motiveSlot t = some s) :
     (show (ClassRead.motPosOf I.gen.rd.slots)[t]? = some s from slot)).1 (classCount _)
 
 omit [SetTheory V] in
+/-- A minor premise slot's opened field binders form `MinorArgs`. -/
 theorem minorArgs (scope : ClassGenScoped I.gen.g) (c : Nat)
     {s : Nat} {x : ClassCtor} {vs ws : List Expr} {res : Expr} {ihs : List (Nat × Nat)}
     (hx : x ∈ I.gen.g.ctors.getD c []) (slot : I.gen.g.slots[s]? = some (.minor c x.cv.name ihs))
@@ -228,6 +259,8 @@ theorem minorArgs (scope : ClassGenScoped I.gen.g) (c : Nat)
   rw [mr, Option.getD_some]
   exact Nat.add_lt_add_left hr _
 
+/-- **The minor premise's conclusion** evaluates to the motive at the indices of the
+constructor's type and the constructor applied to the class's parameters and the fields. -/
 theorem conclusion (scope : ClassGenScoped I.gen.g) (c : Fin I.gen.Ms.length)
     {d : Nat} {x : ClassCtor} {vs : List Expr} {res : Expr}
     (sc : ScB d x.tyD) (op : openPisAtFvars x.nF x.tyD d = some (vs, res))
@@ -261,6 +294,8 @@ theorem conclusion (scope : ClassGenScoped I.gen.g) (c : Fin I.gen.Ms.length)
     openedArgs op sc.1.fvarsBelow fs len, ← List.map_drop]
   rfl
 
+/-- **The rule's right-hand side inhabits the motive** (`Algebra.Sound.minor` for the generated
+algebra at a fitting prefix `xs`). -/
 theorem Stored.minor (S : I.Stored) (scope : ClassGenScoped I.gen.g)
     (fit : FitsS (I.recPrefix M ls) xs)
     (child : ∀ a j fs, (I.algebra M ls xs).ctor a j fs →

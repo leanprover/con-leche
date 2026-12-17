@@ -7,7 +7,19 @@ import ConLeche.SetModel.IdxTuple
 import ConLeche.Verify.Subst
 import ConLeche.Semantics.EvalGen
 
-@[expose] public section
+public section
+
+/-!
+# A stored recursor fires its rule
+
+`Stored.fired` evaluates a stored recursor in the recursors' model at a major that decodes as
+the rule's constructor: the application is the stored rule's right-hand side applied to the
+prefix and the fields.  The proof joins the stored and generated types (`Stored.firing`), the
+recursor's value (`Elimination.beta`, `Algebra.Sound.iota`) and the generated rule's value
+(`Stored.reduct`).  `Stored.kRule` is the same for a K-like recursor, at any valid major.  The
+last sections read a class's constructors in its class model (`ClassModel.entries`,
+`ClassModel.domain`, `ClassModel.inject`).  `FiringLaws` and `AtPoint` consume all of it.
+-/
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
@@ -20,6 +32,7 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
   {raw : BlockShape} {I : IndSig env block raw env₂} {r : RecShape} {rl : RecRule}
   {ls : List Nat} {xs fs : List V} {M : Name → List Nat → V} {ψ : Name → Nat}
 
+/-- A decoded major's fields fit the branch's field telescope. -/
 theorem Branch.fields {a : Call V I.gen.Ms.length} {j : Nat} (h : I.Branch M ls xs a j fs)
     (hj : j < (I.branches a.cls).length) :
     FitsS (evalTele (I.heads M) (I.recAssign ls) (setFs σ₀ 0 xs) (I.branches a.cls)[j].nF ρ₀
@@ -35,6 +48,8 @@ variable (S : I.Stored) (m : EnvModel V env) (scope : ClassGenScoped I.gen.g)
 
 include S scope hb
 
+/-- **Arguments of the stored recursor**: they fit its type up to the major exactly when their
+first `r.rP` values are a fitting prefix and the rest are a valid call of the rule's class. -/
 theorem Stored.firing (R : I.Elimination V) (hd : d.M = R.values m.M)
     (hu : us.length = r.cvR.levelParams.length) (lx : xs.length = r.mI) :
     FitsS (teleS (R.values m.M) ψ (r.mI + 1) (r.cvR.type.instantiateLevelParams r.cvR.levelParams us))
@@ -55,6 +70,9 @@ theorem Stored.firing (R : I.Elimination V) (hd : d.M = R.values m.M)
   cases h with
   | intro hi hx => exact ⟨hi, hx⟩
 
+/-- **The stored recursor fires its rule**: at a major that decodes as the rule's constructor
+with fields `fs`, the recursor applied to its arguments is the stored right-hand side applied to
+the prefix and `fs`, whose spine is defined. -/
 theorem Stored.fired (hd : d.M = (I.elimination m.M sound).values m.M)
     (hu : us.length = r.cvR.levelParams.length) (lx : xs.length = r.mI)
     (fit : FitsS (teleS d.M ψ (r.mI + 1) (r.cvR.type.instantiateLevelParams r.cvR.levelParams us))
@@ -96,6 +114,7 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
   {raw : BlockShape} {I : IndSig env block raw env₂} {r : RecShape} {rl : RecRule}
   {ls : List Nat} {xs fs : List V} {M : Name → List Nat → V} {ψ : Name → Nat}
 
+/-- A decoded constructor is listed in the class's major with the fields' count. -/
 theorem Branch.entry {a : Call V I.gen.Ms.length} {j : Nat} (h : I.Branch M ls xs a j fs) :
     ∃ cv, (I.row a.cls).ctors[j]? = some (cv, fs.length) := by
   cases h with
@@ -103,6 +122,8 @@ theorem Branch.entry {a : Call V I.gen.Ms.length} {j : Nat} (h : I.Branch M ls x
     rw [fit.length_eq]
     exact ⟨_, I.branchAt c j⟩
 
+/-- A K-like recursor's rule has no fields, and in a sound algebra every valid major of its class
+decodes as the rule's constructor with no fields. -/
 theorem RuleAt.singleton (q : I.RuleAt r rl) (h : r.isK = true) :
     rl.nfields = 0 ∧ ∀ {M : Name → List Nat → V} {ls xs}, (I.algebra M ls xs).Sound →
       ∀ {args : List V} {x : V}, (I.algebra M ls xs).Valid ⟨q.c, args, x⟩ →
@@ -132,6 +153,8 @@ theorem RuleAt.singleton (q : I.RuleAt r rl) (h : r.isK = true) :
   rw [empty, p, ← pos] at branch
   exact branch
 
+/-- **A K-like recursor fires at every valid major**: its application is the rule's right-hand
+side applied to the prefix. -/
 theorem Stored.kRule (S : I.Stored) (m : EnvModel V env) (scope : ClassGenScoped I.gen.g)
     (sound : ∀ us ys, FitsS (I.recPrefix m.M us) ys → (I.algebra m.M us ys).Sound)
     (b : EnvModel V I.headEnv) (hb : b.M = I.heads m.M)
@@ -162,6 +185,8 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
   {raw : BlockShape} {I : IndSig env block raw env₂} {r : RecShape} {rl : RecRule}
   {N : Name → List Nat → V} {C : TargetMajor}
 
+/-- The class's constructors, as the major lists them, are the class model's constructors, with
+their stored names, parameter and field counts, level parameters and declarations. -/
 theorem ClassModel.entries (A : ClassModel env₂ N C) :
     C.ctors.length = A.D.nctors A.t ∧ ∀ j, j < C.ctors.length →
       ∀ cv nf, C.ctors[j]? = some (cv, nf) →
@@ -187,6 +212,8 @@ theorem ClassModel.entries (A : ClassModel env₂ N C) :
   exact ⟨lt, name.symm, hc.2.1.symm, hc.2.2.1.symm, levels,
     Option.isSome_iff_exists.mpr ⟨_, strip⟩, t, name.symm ▸ h⟩
 
+/-- The stored declaration of a rule's constructor matches the rule's branch: its constant, its
+parameter and field counts, and the level count its firing mode needs. -/
 theorem RuleAt.shape (q : I.RuleAt r rl) (A : ClassModel env₂ N (I.row q.c))
     {cv : ConstantVal} {np nf : Nat} {t : Name}
     (h : env₂.find? rl.ctor = some (.ctorInfo cv np nf t)) :
@@ -212,6 +239,7 @@ section
 variable {V : Type w} [SetTheory V] {env₂ : Env} {N : Name → List Nat → V}
   {C : TargetMajor} {ψ : Name → Nat} {ps fs : List V}
 
+/-- Instantiating the first `ds.length` Π-binders keeps the next `n`. -/
 theorem stripAfter {ds : List Expr} {e b : Expr} {n : Nat} (op : instPisWith ds e = some b)
     (h : (e.stripPis (ds.length + n)).isSome = true) : (b.stripPis n).isSome = true := by
   induction ds generalizing e with
@@ -226,6 +254,8 @@ theorem stripAfter {ds : List Expr} {e b : Expr} {n : Nat} (op : instPisWith ds 
 
 variable (A : ClassModel env₂ N C)
 
+/-- A constructor's field telescope, read from its stored type at parameters `ps`, is the class
+model's field telescope at the carriers. -/
 theorem ClassModel.domain (hp : FitsS (A.D.params ψ) ps) {j : Nat} (hj : j < A.D.nctors A.t)
     {cv : ConstantVal} {t : Name}
     (found : env₂.find? (A.D.ctorName A.t j) = some (.ctorInfo cv A.D.nP (A.D.nF A.t j) t)) :
@@ -267,6 +297,8 @@ theorem ClassModel.domain (hp : FitsS (A.D.params ψ) ps) {j : Nat} (hj : j < A.
   rw [evalTele_congr_σ irr _ _ (closedBody closed _), ← tele]
   exact dom
 
+/-- A constructor applied to parameters and fitting fields is the class model's encoding
+`A.D.inj` of the fields. -/
 theorem ClassModel.inject (hp : FitsS (A.D.params ψ) ps) {j : Nat} (hj : j < A.D.nctors A.t)
     (hf : FitsS (A.D.fields ψ A.t j ps (A.D.holes ψ ps (A.D.carrier ψ ps))) fs) :
     appList (N (A.D.ctorName A.t j) (A.D.lps.map ψ)) (ps ++ fs) = A.D.inj ψ A.t j fs := by

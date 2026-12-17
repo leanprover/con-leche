@@ -54,7 +54,7 @@ public import ConLeche.Model.Modular.SeesCompare
 
 The graded model: the stored-term reading's facts that read the
 environment invariant (`Reading/*`; the rest is `Verify/Denote/*`),
-`EnvModel`/`EnvModelM`, the per-rule soundness rows, the
+`EnvModel`, the per-rule soundness rows, the
 basis/inductive/projection install families, the fold (`Model/Fold.lean`)
 and the capstone.  It stands on `ConLeche/{Verify,Semantics,SetModel,
 SetTheory}/*`, which may not import it;
