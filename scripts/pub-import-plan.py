@@ -74,7 +74,7 @@ FALLBACK = {
     ('ConLeche.Verify.Inductives.RecStage', 'ConLeche.Kernel.Inductives.BlockInstall'),
     ('ConLeche.Verify.Inductives.RecStage', 'ConLeche.Kernel.Inductives.RecCheck'),
     # task #679: the file's public statements name `WScoped`.  MEASURED: demoting it fails
-    # with unknown identifier `WScoped` (`ReplaceApps.lean:226`).
+    # with unknown identifier `WScoped` (`ReplaceApps.lean:238`).
     ('ConLeche.Verify.Inductives.ReplaceApps', 'ConLeche.Verify.Subst'),
     # task #679: the file's public statements name `RecShape`, `ConstantVal`, `TargetMajor`.
     # MEASURED: demoting it fails with unknown identifier `RecShape` (`StreamRecsInv.lean:25`).
@@ -315,7 +315,7 @@ FALLBACK = {
     # identifier `RecShape`, `StreamRecsInv.lean:21`).
     ('ConLeche.Verify.Inductives.StreamRecsInv', 'ConLeche.Kernel.Inductives.BlockTail'),
     # lane SIMP-AD: measured — demoting it breaks the file's own statements
-    # (`Expr.eraseFVarTys`, `NestCallSyn.lean:34`; `targetPiDomsWith`, `:112`).
+    # (`Expr.eraseFVarTys`, `NestCallSyn.lean:35`; `targetPiDomsWith`, `:151`).
     ('ConLeche.Verify.Inductives.NestCallSyn', 'ConLeche.Kernel.Inductives.RecCheck'),
     # lane GENREC (F): the generated run's scoping and the positivity
     # check's table invariant name their inputs in PUBLIC statements; each
@@ -333,9 +333,6 @@ FALLBACK = {
     # major record (`TargetMajorRun`) in their PUBLIC statements; each
     # MEASURED by demoting it alone (unknown identifier `classStreamRecs`,
     # `GenRecRun.lean:74`; unknown identifier `TargetMajorRun`, `:103`).
-    # lane GENREC (D1): the generated constant's facts (`ConstChecked`,
-    # re-exported by BlockRecRun) in PUBLIC statements; MEASURED by demoting
-    # it alone (unknown identifier `ConstChecked`, `GenRecRun.lean:337`).
     ('ConLeche.Verify.Inductives.GenRecRun', 'ConLeche.Kernel.Inductives.GenRec'),
     ('ConLeche.Verify.Inductives.GenRecRun', 'ConLeche.Verify.Inductives.RecCheckRun'),
     # sub-lane GENREC-D: the generated stage's cached simulation states its
@@ -351,12 +348,10 @@ FALLBACK = {
     # until the container memo went); MEASURED by demoting it alone
     # (unknown identifier `NestCtxOk`, `GenRecC.lean:275`).
     ('ConLeche.Verify.Cached.GenRecC', 'ConLeche.Verify.Inductives.NestScope'),
-    # lane RPTIE: two re-exports the model calls demotable, each MEASURED by
+    # lane RPTIE: a re-export the model calls demotable, MEASURED by
     # demoting it alone.  `NestScope`'s public statements name `TargetMajor`
     # and `targetSeeds` (`mem_targetSeeds`, `targetSeeds_mem`; unknown
-    # identifier `TargetMajor`, `NestScope.lean:517`) from `RecCheck`;
-    # `StructFrameKit`'s name `PiTeleAV` (`StructFrameKit.lean:762`) from
-    # `IndTowerRead` — the census now attributes it elsewhere.
+    # identifier `TargetMajor`, `NestScope.lean:517`) from `RecCheck`.
     ('ConLeche.Verify.Inductives.NestScope', 'ConLeche.Kernel.Inductives.RecCheck'),
     # lane COMPLETE-2/3: the completeness theorem's public statements name
     # `MemberCtorD` (PosDeriv); MEASURED by demoting it (unknown
@@ -407,7 +402,7 @@ FALLBACK = {
     # demoting it alone.  `ClassGenScope`'s `@[expose] def ScB` names
     # `WScoped` (`Unknown identifier WScoped`, `ClassGenScope.lean:57`);
     # `ClassGenSyntax`'s statements name `closeTelescope` (`:166`) and
-    # `Expr.ErasedEq` (`:46`); `ClassGenMinorSyn`'s `Expr.ErasedEq` (`:204`).
+    # `Expr.ErasedEq` (`:46`).
     ('ConLeche.Verify.Inductives.ClassGenScope', 'ConLeche.Verify.Shift'),
     ('ConLeche.Verify.Inductives.ClassGenSyntax', 'ConLeche.Kernel.Inductives.Positivity'),
     ('ConLeche.Verify.Inductives.ClassGenSyntax', 'ConLeche.Verify.Subst'),
@@ -428,20 +423,13 @@ FALLBACK = {
     ('ConLeche.Verify.Inductives.NestScope', 'ConLeche.Verify.Shift'),
     ('ConLeche.Verify.Cached.NestPosC', 'ConLeche.Verify.Inductives.NestScope'),
     ('ConLeche.Verify.Inductives.PositivityInv', 'ConLeche.Kernel.Inductives.BlockInstall'),
-    # task #315 (lane RECLIB, the target check's run records): the same
-    # class as `BlockRecRun`'s — the records are stated over the kernel's
-    # stage functions (`Unknown identifier BlockShape`, `:65`), MEASURED
-    # by demoting it alone.
+    # task #315 (lane RECLIB, the target check's run records): the records
+    # are stated over the kernel's stage functions (`Unknown identifier
+    # BlockShape`, `:65`), MEASURED by demoting it alone.
     ('ConLeche.Verify.Inductives.RecCheckRun',
      'ConLeche.Kernel.Inductives.RecCheck'),
-    # task #315 (M5, same session): the entry above is a NEW public edge,
-    # and the plan's fixpoint is greedy and order-dependent, so it made
-    # `FixAssemblyKit -> FixWitness` look demotable for the first time —
-    # a second public path to `FixWitness`'s content now exists.  It is
-    # not demotable: MEASURED, demoting it fails the build with
-    # `Unknown identifier recAt_iff_rsOf`, which
-    # `Model/Inductives/BlockRecPreRun.lean` names in a public statement
-    # and reaches only through this re-export.
+    # task #235: the header's first case, `RecCtorsStored.cons`
+    # (`Verify/Extend/Sibs`) reached by dot-notation through `Model/Install`.
     ('ConLeche.Model.Install',        'ConLeche.Verify.Extend.Sibs'),
     # task #253: `PushChain` is an exposed `def … : Prop` whose BODY names
     # `NodupNames` (EnvBound); the model reads statements, not exposed
@@ -452,18 +440,13 @@ FALLBACK = {
     # calls the edge demotable, and demoting it fails the build with
     # `Unknown identifier Cached.sideRecords_idem` (measured).
     ('ConLeche.Driver.CompareJson','ConLeche.Verify.Cached.Justify'),
-    # lane HOLEAPP (the Model tier at whole-application holes): seven
+    # lane HOLEAPP (the Model tier at whole-application holes): two
     # re-exports the model calls demotable, each MEASURED by demoting it
     # alone.  `ReplaceApps`' public statements reach `Expr.appHole?`/
     # `phApp?`/`replaceApps` by dot-notation through `Positivity`
-    # (`ReplaceApps.lean:30`); `CanonCrest`'s name `canonParams`/`CanonOf`
-    # (`:230`, through `EnvModelM`) and `ConstsBound` (`:34`, through
-    # `Denote.ConstsBound` — `Reading.ConsCross` until task #362); `HoleBack`'s name `Expr`/`Name`/`Level` (`:24`,
-    # through `SubstFvars`); `BlockHoleGrade`'s reach `Expr.occDeep` by
-    # dot-notation (`:302`); and two re-exports downstream proofs use:
-    # `BlockHoleRead`'s `ReplaceApps` (unknown `wscoped_instPisWith`,
-    # `BlockCtorReads.lean:57`), `PosDerivInv`'s `HoleImg` (unknown
-    # `nestHoleImg_lt_nP`, `NestNfScope.lean:230`).
+    # (`ReplaceApps.lean:30`); downstream proofs use `PosDerivInv`'s
+    # `HoleImg` re-export (unknown `nestHoleImg_lt_nP`,
+    # `NestNfScope.lean:218`).
     ('ConLeche.Verify.Inductives.ReplaceApps', 'ConLeche.Kernel.Inductives.Positivity'),
     ('ConLeche.Verify.Inductives.PosDerivInv', 'ConLeche.Verify.Inductives.HoleImg'),
     # task #342 (s4-shake): `CertsSound`'s and `ProofFastSound`'s own public
