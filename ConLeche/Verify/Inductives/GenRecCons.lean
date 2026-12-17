@@ -8,8 +8,8 @@ public section
 /-!
 # The generated recursors' cons, model-free (task NOTERM, wave B, L5 Gen bulk)
 
-The facts of the generated stage's cons (`consBlockRecsT pp 0 out envC`) that the stage's rows
-(`GenRows`, `Model/Inductives/GenRecFinal.lean`) read off the run alone:
+The facts of the generated stage's cons (`consBlockRecsT pp 0 out envC`) that the recursors' model
+(`Model/Inductives/`) reads off the run alone:
 
 * `GenRecRun.out_length`, `GenRecRun.out_at` — a stored recursor is its record over the
   generated type, checked as a constant (`classConstOk`), its rules the class's generated ones;

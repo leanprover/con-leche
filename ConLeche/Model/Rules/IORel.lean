@@ -18,10 +18,9 @@ everywhere, whose every application satisfies the claim at the `∀`'s body.
 It is keyed on the type's *syntax*, read at `σ` and `ρ`.  The body of a `∀` is read under the
 value pushed (`push x ρ`), not opened at a free variable, so the claim carries no depth and
 no opened annotation; a claim about an opened body at `setF σ d x` is the claim under
-`push x ρ` by `IORel_open` (`eval_open`).  The substitution of a free variable (the
-application's argument, `substFvarAt`) and the instantiation of a bound one carry the claim
-in one direction (`IORel_substFvarAt`, `IORel_instantiate1`): a type that is not a `∀` may
-become one, and a member of the variable's value is then a member of the `∀`'s.
+`push x ρ` by `IORel_open` (`eval_open`).  The instantiation of a bound
+variable carries the claim in one direction (`IORel_instantiate1`): a type that is not a `∀`
+may become one, and a member of the variable's value is then a member of the `∀`'s.
 -/
 
 namespace ConLeche.Model.Rules

@@ -12,7 +12,7 @@ public section
 
 The model-free half of `Model/Inductives/ClassGenRead.lean` (whose reading half went with the
 `Term` semantics, task NOTERM): a closed telescope's sort ending, the motive slots' count,
-a motive type's sort ending, a spine's head leaves, `fvIdx`.
+a motive type's sort ending, a spine's head leaves.
 -/
 
 namespace ConLeche

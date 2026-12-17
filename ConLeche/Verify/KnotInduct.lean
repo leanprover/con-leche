@@ -397,8 +397,8 @@ theorem CheckM.map_bot {α β : Type} (σ : α → β) :
 
 /-! ## Two knots at once
 
-Facts relating two knots (the knot at two environments, `knot_ext` in
-`ConLeche/Verify/EnvExt.lean`) are proved by one fixpoint induction over both:
+Facts relating two knots (the knot at two environments) are proved by one fixpoint induction
+over both:
 the pair of least fixed points is the least fixed point of the pair of
 functionals (`fix_induct_pair`), so a relation between the approximations of
 the two knots that holds at ⊥, survives one unfolding of both, and is

@@ -10,8 +10,7 @@ public import ConLeche.Kernel.Inductives.GenRec
 
 The generator closes opened telescopes back into binders: `closeLams` (the rules' `λ`s,
 `Kernel/Inductives/GenRec.lean`) and `closeTelescope` (the recursor types' and the minor
-premises' `∀`s, `Kernel/Inductives/Positivity.lean`); the stored rule is opened again by
-`openLamsM` (`Model/Inductives/GenRuleSyn.lean`, moved here).  On values each is a
+premises' `∀`s, `Kernel/Inductives/Positivity.lean`).  On values each is a
 telescope construction of the library (`SetModel/PiTele.lean`):
 
 * `setFs σ i as` — `σ` with the levels `i, i + 1, …` set to `as` (the opened binders' values);
@@ -23,16 +22,11 @@ telescope construction of the library (`SetModel/PiTele.lean`):
   annotated `.sort .zero`);
 * `eval_closeLams` / `eval_closeTelescope` — a closed telescope reads as `lamTele` / `piTele`
   of the opened one, its body read at the binders' values (`CloseOk`: each closed rest bounded
-  and scoped, the premises of `eval_abstract1F`); `appList_closeLams`;
-* `WD_closeLams` (an iff) and `WDTy_closeTelescope` — the invariant along the telescope;
+  and scoped, the premises of `eval_abstract1F`);
+* `WD_closeLams` (an iff) — the invariant along the telescope;
 * `evalTele_closeTelescope` — a closed `∀`-telescope's `evalTele` IS the opened telescope, and
   its `piBody` under values is the body at the binders' values (the form `teleS`/`bodyS` of
-  `Laws` read), with `stripPis_closeTelescope`;
-* `eval_openLamsM` — the converse reading: a term whose first `n` binders `openLamsM` opens
-  reads as `lamTele` of the opened domains, its body at the binders' values (`eval_open`).
-
-These replace `open_of_erasedEq_closeLams`/`open_of_erasedEq_closeTelescope`, `readLamBs` and
-the λ-tower readings (`mkLamsAV`) of the old generated-recursor files.
+  `Laws` read), with `stripPis_closeTelescope`.
 -/
 
 namespace ConLeche.Sem

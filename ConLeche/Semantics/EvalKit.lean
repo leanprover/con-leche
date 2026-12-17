@@ -6,30 +6,22 @@ public import ConLeche.Verify.SubstFvars
 @[expose] public section
 
 /-!
-# The `eval` kit: sorts, spines, literals, parallel substitution (task NOTERM, L0 rest)
+# The `eval` kit: spines, literals, congruences, parallel substitution
 
-The facts on `Expr` that the `Term` tier keeps in `Semantics/{Kit, Skeleton, Hoist, Sat,
-SubstAV, LitStep, DefEqStep}`, restated over `eval`/`WellDenoted`
-(`Semantics/Eval.lean`, `Semantics/EvalWD.lean`):
+Facts on `Expr` over `eval`/`WellDenoted` (`Semantics/Eval.lean`, `Semantics/EvalWD.lean`):
 
-* **the per-former typing rows** (`Skeleton`): a sort lies in its successor, a `∀` of a domain
-  in `Sort u` and a codomain in `Sort v` lies in `Sort (imax u v)`, a λ lies in its `∀`, an
-  application lies in the codomain at the argument (`sound_sort`, `sound_forallE`,
-  `sound_lam`, `sound_app`); the two Σ-projections at a pair of universes
-  (`sfst_mem_sigma`, `ssnd_mem_sigma`);
-* **the hoists** (`Hoist`, `RedSoundKit.hoist_spineV`): a graded `∀` grades its domain and its
-  codomain under every value (`WD_forallE_hoist`), a graded spine grades its head and its
-  arguments, and its application clauses hold on values (`WD_mkAppN_iff`);
-* **the numerals** (`LitStep`): from the zero's and the successor's membership, every numeral
-  is graded and a member (`natLit_facts`);
-* **the congruences** (`DefEqStep`): an application, λ and ∀ read their parts only through
-  their values (`eval_app_congr`, `eval_lam_congr`, `eval_forallE_congr`);
-* **parallel substitution of free variables** (`SubstAV`'s `interp_substAV`, the readings'
-  `denote_substFvars`/`denote_substFvarAt`): `Expr.substFvars` and `Expr.substFvarAt` are
-  changes of the free-variable valuation (`eval_substFvars`, `eval_substFvarAt`, and their
-  `WD_` twins);
+* **the hoists**: a graded `∀` grades its domain and its codomain under every value
+  (`WD_forallE_hoist`), a graded spine grades its head and its arguments, and its application
+  clauses hold on values (`WD_mkAppN_iff`);
+* **the numerals**: from the zero's and the successor's membership, every numeral is graded
+  and a member (`natLit_facts`);
+* **the congruences**: a λ and a ∀ read their parts only through their values
+  (`eval_lam_congr`, `eval_forallE_congr`);
+* **parallel substitution of free variables**: `Expr.substFvars` is a change of the
+  free-variable valuation (`eval_substFvars`, `substFvarsVal`);
 * **instantiation along a spine**: `instantiateList` at closed values is a bound-variable
-  update (`eval_instantiateList`).
+  update (`eval_instantiateList`, `WD_instantiateList`), and a telescope instantiated at a
+  closed term is the telescope read under the term's value (`evalTele_instantiate1`).
 
 `Sat`, `CtxOk` and the shifted valuations have no counterpart: a free variable is read by its
 level (`FvarsOk`).

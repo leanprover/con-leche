@@ -5,14 +5,13 @@ public import ConLeche.Verify.Shift
 public section
 
 /-!
-# Substituting a free variable by a term
+# Substitution facts
 
-`substFvarAt p a e` replaces every reachable `fvar p` leaf by `a` and
-lowers higher `fvar` indices by one — the syntactic side of
-substitution, under the denotation's own substitution lemmas.
-The key equation is the *beta
-bridge*: opening a binder with a fresh variable and then substituting
-that variable equals opening with the term directly.
+Erasure-equality (`ErasedEq`: structural equality up to `fvar` types,
+reflexive, symmetric, transitive, and preserved by `instantiate1`), the
+sequence instantiation `instSeq` and its congruence under erasure, and
+how `instantiate1` acts on `stripPis` decompositions and on
+application spines (`mkAppN`).
 -/
 
 namespace ConLeche.Expr
@@ -154,7 +153,7 @@ theorem mkAppN_instantiate1 {v : Expr} :
     rw [ih]
     rfl
 
-/-- Erasure-equality is transitive. -/
+/-- Erasure-equality is symmetric. -/
 theorem ErasedEq.symm : ∀ {e₁ e₂ : Expr}, ErasedEq e₁ e₂ → ErasedEq e₂ e₁
   | .bvar _, .bvar _, h => Eq.symm h
   | .fvar _ _, .fvar _ _, h => Eq.symm h
@@ -171,8 +170,7 @@ theorem ErasedEq.symm : ∀ {e₁ e₂ : Expr}, ErasedEq e₁ e₂ → ErasedEq 
   | .proj _ _ _, .proj _ _ _, h =>
     ⟨Eq.symm h.1, Eq.symm h.2.1, ErasedEq.symm h.2.2⟩
 
-/-- Split a `∀`-telescope decomposition at a prefix length: the
-residual of the prefix strips the remaining binders. -/
+/-- Erasure-equality is transitive. -/
 theorem ErasedEq.trans :
     ∀ {e₁ e₂ e₃ : Expr}, ErasedEq e₁ e₂ → ErasedEq e₂ e₃ → ErasedEq e₁ e₃ := by
   intro e₁ e₂ e₃ h g

@@ -15,14 +15,13 @@ public section
 
 * **The canonical crest resolves** where the stored type does (`nestCanonCrest_constsResolve`):
   its variables are annotated `Sort 0` and its replacements are variables, so it mentions only
-  the stored type's constants.  (The old file proved the `ConstsBound` form, for the reading's
-  transport; a total `eval` is transported by `eval_congr_M`, which asks `constsResolve`.)
+  the stored type's constants (a total `eval` is transported by `eval_congr_M`, which asks
+  `constsResolve`).
 * **The records cross an environment extension and a model agreeing on the old names**
-  (`LfpOk.transport`, the old `EnvModelM.lfp_ok_transport`): every record reads the model at
+  (`LfpOk.transport`): every record reads the model at
   stored names, or at stored terms which resolve (`eval_congr_M`, `evalTele_congr_M`).
-* **A recorded member inhabits its block's telescope** (`EnvModel.member_mem_tower`) and **its
-  telescope reads alike at two level assignments agreeing on its parameters**
-  (`EnvModel.tower_congr`), from `LfpReads`.
+* **A recorded member inhabits its block's telescope** (`EnvModel.member_mem_tower`), from
+  `LfpReads`.
 -/
 
 namespace ConLeche.Model
@@ -134,7 +133,7 @@ theorem piBody_constsResolve {env : Env} :
 /-! ## The records cross growth -/
 
 /-- **The recorded clauses cross an environment extension keeping the stored inductives and
-constructors, and a model agreeing on the old names** (`EnvModelM.lfp_ok_transport`). -/
+constructors, and a model agreeing on the old names** (`LfpOk.transport`). -/
 theorem LfpOk.transport {env env' : Env} (hwf : ConLeche.EnvWF env)
     {M M' : Name → List Nat → V} (hM : AgreeOn env M M') {D : LfpDatum V}
     (hfind : ∀ n ci, env.find? n = some ci → (∀ cv mI rP isK rules, ci ≠ .recInfo cv mI rP isK rules) →
@@ -234,7 +233,7 @@ theorem EnvModel.member_tower_eq {env : Env} (m : EnvModel V env) {D : LfpDatum 
   exact eval_congr_φ (fun p hp => assign_map_self ψ _ p hp) ρ₀
     (m.wf.consts _ (ConLeche.Env.find?_mem hf)).2.1
 
-/-- **A recorded member inhabits its block's telescope** (`EnvModelM.member_mem_tower`). -/
+/-- **A recorded member inhabits its block's telescope** (`EnvModel.member_mem_tower`). -/
 theorem EnvModel.member_mem_tower {env : Env} (m : EnvModel V env) {D : LfpDatum V}
     (hD : D ∈ m.lfpBlocks) {mm : Nat} (hmm : mm < D.k) (ψ : Name → Nat) :
     m.M (D.member mm) (D.lps.map ψ) ∈ˢ
