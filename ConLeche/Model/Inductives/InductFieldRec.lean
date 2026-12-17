@@ -197,7 +197,7 @@ theorem fieldRecRead
         · rw [nestHoleImg_lt_nP low] at h; exact nomatch h
         rw [nestHoleImg_ge (by omega)] at h
         exact nomatch h
-    have prefixRead := extendRead (q := q) (vs := R.fvs) (i := i) (σ := τ)
+    have prefixRead := eval_extendF (q := q) (vs := R.fvs) (i := i) (σ := τ)
       (M := I.heads M) (ψ := I.recAssign ls) (τ := setFs σ₀ 0 xs) (g := nestHoleImg I.gen.ctx prog)
       (fun i A h => rb.slot i h A) (fun i v h => openPisAtFvars_index _ _ _ openN i v h)
       (small.length_eq.trans len.symm) (by omega)
@@ -219,7 +219,7 @@ theorem fieldRecRead
       obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le (Nat.le_of_not_lt lt)
       rw [setFs_at _ (by omega), setFs_at _ (by omega)]
     have value : fs.get r.slot = fs.getD i empty :=
-      (atD r.slot.isLt empty).symm.trans (congrArg (fun i => fs.getD i empty) ri)
+      (List.getD_eq_getElem r.slot.isLt empty).symm.trans (congrArg (fun i => fs.getD i empty) ri)
     rw [← value] at sm
     have v := fieldDestination fit rk data (by omega) shape sf hres hhead
       (by rw [I.rootCtx.1]; exact occurs) matchD fitD (idx ys fit) stop

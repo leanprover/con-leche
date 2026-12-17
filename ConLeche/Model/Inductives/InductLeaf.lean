@@ -89,7 +89,7 @@ theorem recursiveLeaf {g : Nat → Option Expr} {bs : List Expr} {d k np : Nat}
   · exact yes
   have ng := yes
   have nw := Bool.eq_false_iff.mpr ng
-  rw [shape, replaceClose (Nat.le_refl _) rest below] at strip
+  rw [shape, Expr.replaceFVars_closeTelescope (Nat.le_refl _) rest below] at strip
   have hf := noMemberClose (d := d) (bs := bs.map (·.replaceFVars g))
     (fun a h => by
       obtain ⟨z, hz, rfl⟩ := List.mem_map.mp h
@@ -196,7 +196,7 @@ theorem fieldDestination
     subst last
     have normal := recursiveLeaf shape hnone (fun i a hh => (hscope i a hh).1.fvarsBelow)
       outside free hf occ
-    have vEq := openTeleAway (M := I.heads M) (ψ := I.recAssign ls) dep ag free
+    have vEq := openTele_away (M := I.heads M) (ψ := I.recAssign ls) dep ag free
     have st : ∀ i, ¬ (I.gen.ctx.nP ≤ i ∧ i < I.gen.ctx.hiAt prog.length) →
         setFs σ₁ d ys i = setFs τ₁ d ys i := by
       intro i hi
@@ -227,7 +227,7 @@ theorem fieldDestination
       have adm : SupportAdm I.gen.ctx prog (i, List.replicate hole.nIdx (pt : V), (pt : V)) :=
         .intro point List.length_replicate
       have ⟨lo, hi⟩ := adm.bounds
-      have ⟨n, us, ds, im⟩ := holeImage lo hi
+      have ⟨n, us, ds, im⟩ := nestHoleImg_mkAppN lo hi
       have gh : (w.getAppFn.replaceFVars g) = Expr.mkAppN (.const n us) ds := by
         rw [hhead, Expr.replaceFVars, gra i hi, im, Option.getD_some]
       have dsScope : ∀ a ∈ ds, a.fvarsBelow d := by
@@ -269,14 +269,14 @@ theorem fieldDestination
         rw [List.take_append_drop, ← hn, Expr.mkAppN_getApp]
       have dec : (Expr.mkAppN (.const n us) ds).replaceFVars g =
           Expr.mkAppN (.const n us) (ds.map (·.replaceFVars (nestHoleImg I.gen.ctx anc))) := by
-        rw [replaceApp, keyEq]
+        rw [Expr.replaceFVars_mkAppN, keyEq]
         rfl
       have ⟨name, matching, _, hy, iz⟩ := restoredCall fit rk shape dec
-        (shapeW.trans (mkAppend (.const n us) ds is))
+        (shapeW.trans (Expr.mkAppN_append (.const n us) ds is))
         (fun a ha' => by
           obtain ⟨u, hu, rfl⟩ := List.mem_map.mp ha'
           rw [← key u hu]
-          exact (replaceScope (fun i z hz => (hscope i z hz).1)
+          exact (Expr.WScoped.replaceFVars (fun i z hz => (hscope i z hz).1)
             (Expr.WScoped.mono (Nat.le_trans ha dep) (dsScope u hu))).fvarsBelow)
         hscope hnone read binders body hfit strip eqBody head
         (fun eq => by
@@ -299,10 +299,10 @@ theorem fieldDestination
         cases valid with | intro h _ => exact h.length_eq
       subst n
       refine .nested tree memN ancEq walk (fun a h => ?_) valEq valEq' (shapeW ▸ den) (shapeW ▸ den') count idxEq hm matching
-      have fr := argsFrame body a (List.mem_of_mem_take h)
+      have fr := Frame.getAppArgs body a (List.mem_of_mem_take h)
       exact ⟨⟨dsScope a h, fr.2⟩,
         fvarsUnder (dsScope a h) (fun i hi => sEq i (Nat.lt_of_lt_of_le hi ha))
-          (placedArgs small (List.mem_of_mem_take h)),
+          (FvarsOk.getAppArgs small (List.mem_of_mem_take h)),
         fvarsUnder (dsScope a h) (fun i hi => tEq i (Nat.lt_of_lt_of_le hi ha))
-          (placedArgs full (List.mem_of_mem_take h))⟩
+          (FvarsOk.getAppArgs full (List.mem_of_mem_take h))⟩
 end ConLeche.Model.IndSig

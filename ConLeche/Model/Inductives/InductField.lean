@@ -19,13 +19,14 @@ public section
 The walk records a recursive field's domain as a closed telescope over its arguments `bs` with
 the leaf `w`, its free variables then replaced by their images (`g`).  These lemmas evaluate
 such a term: the replaced term at one valuation reads as the original at another
-(`replaceVal`, `replaceTeleRead`), the domain's telescope is the open telescope of `bs`
-(`fieldTele`), and `restoredCall` reads a recursive call's inductive, its matched parameters,
-its argument fit and its indices off the leaf.  `fieldDestination` (`InductLeaf.lean`) uses
-`restoredCall` at both kinds of leaf.
+(`eval_replaceFVars`, `evalTele_replaceFVars`), and the domain's telescope is the open telescope
+of `bs` (`fitsS_openTele_of_closeTelescope`).  These general lemmas come first, outside `IndSig`.
+`IndSig.restoredCall` reads a recursive call's inductive, its matched parameters, its argument
+fit and its indices off the leaf; `fieldDestination` (`InductLeaf.lean`) uses it at both kinds
+of leaf.
 -/
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -35,7 +36,7 @@ variable {V : Type w} [SetTheory V] {M : Name → List Nat → V} {ψ : Name →
 
 /-- Replacing the free variables below `d` by terms that have, at `τ`, `σ`'s values (and keeping
 the others, on which `τ` and `σ` agree) reads at `τ` as the original at `σ`. -/
-theorem replaceVal (rest : ∀ i, d ≤ i → g i = none)
+theorem eval_replaceFVars (rest : ∀ i, d ≤ i → g i = none)
     (closed : ∀ i x, g i = some x → x.looseBVarsBounded 0 = true)
     (read : ∀ i ty, i < d → eval M ψ τ ρ₀ ((g i).getD (.fvar i ty)) = σ i)
     (later : ∀ i, d ≤ i → τ i = σ i) (e : Expr) (ρ : BVarIdx → V) :
@@ -61,7 +62,7 @@ theorem replaceVal (rest : ∀ i, d ≤ i → g i = none)
   | _ => rfl
 
 /-- The same for the telescope of `n` leading Π-binders. -/
-theorem replaceTeleRead (rest : ∀ i, d ≤ i → g i = none)
+theorem evalTele_replaceFVars (rest : ∀ i, d ≤ i → g i = none)
     (closed : ∀ i x, g i = some x → x.looseBVarsBounded 0 = true)
     (read : ∀ i ty, i < d → eval M ψ τ ρ₀ ((g i).getD (.fvar i ty)) = σ i)
     (later : ∀ i, d ≤ i → τ i = σ i) {e : Expr}
@@ -72,11 +73,12 @@ theorem replaceTeleRead (rest : ∀ i, d ≤ i → g i = none)
   | succ n ih =>
     obtain ⟨A, B, rfl, sh⟩ := stripPis_succ strip
     simp only [Expr.replaceFVars, evalTele, TeleS.cons.injEq]
-    exact ⟨replaceVal rest closed read later A ρ, funext fun x => ih sh (push x ρ)⟩
+    exact ⟨eval_replaceFVars rest closed read later A ρ, funext fun x => ih sh (push x ρ)⟩
 
 /-- A closed telescope over `bs` whose leaf is a constant application has a constant-headed body
 only after exactly `bs.length` binders. -/
-theorem closeHeadLength {e t : Expr} {zs : List Expr} {n : Nat} {N C : Name} {us vs : List Level}
+theorem closeTelescope_constBody_arity {e t : Expr} {zs : List Expr} {n : Nat} {N C : Name}
+    {us vs : List Level}
     (h : e.getAppFn = .const N us)
     (strip : (closeTelescope bs d e).stripPis n = some (zs, t))
     (head : t.getAppFn = .const C vs) : n = bs.length := by
@@ -94,7 +96,7 @@ theorem closeHeadLength {e t : Expr} {zs : List Expr} {n : Nat} {N C : Name} {us
   simp only [closeTelescope] at hq
   have hs : ((closeTelescope bs d e).stripPis n).isSome = true := by rw [strip]; rfl
   have out := stripPis_piBody bs.length (n - bs.length) _ (by rwa [Nat.add_sub_of_le (by omega)] )
-  rw [stripBody hq] at out
+  rw [IndSig.stripBody hq] at out
   have he : (e.abstractRange d bs.length 0).getAppFn = .const N us := by
     rw [← Expr.mkAppN_getApp e, h, abstractRange_mkAppN, Expr.getAppFn_mkAppN]
     rfl
@@ -109,7 +111,7 @@ theorem closeHeadLength {e t : Expr} {zs : List Expr} {n : Nat} {N C : Name} {us
 
 /-- An open telescope whose binders mention no hole reads alike at valuations that agree off the
 holes. -/
-theorem openTeleAway {ctx : NestCtx} {prog : List NestHole}
+theorem openTele_away {ctx : NestCtx} {prog : List NestHole}
     (lo : ctx.hiAt prog.length ≤ d)
     (eq : ∀ i, ¬ (ctx.nP ≤ i ∧ i < ctx.hiAt prog.length) → σ i = τ i)
     (free : ∀ a ∈ bs, a.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = false) :
@@ -118,7 +120,7 @@ theorem openTeleAway {ctx : NestCtx} {prog : List NestHole}
   | nil => rfl
   | cons a as ih =>
     simp only [openTele, TeleS.cons.injEq]
-    refine ⟨evalAway (free a List.mem_cons_self) eq _, funext fun x => ?_⟩
+    refine ⟨IndSig.evalAway (free a List.mem_cons_self) eq _, funext fun x => ?_⟩
     exact ih (Nat.le_trans lo (Nat.le_succ _)) (fun i h => by
       by_cases same : i = d
       · subst i
@@ -127,7 +129,7 @@ theorem openTeleAway {ctx : NestCtx} {prog : List NestHole}
 
 /-- **The walked domain's telescope**: arguments that fit the field's telescope fit the open
 telescope of `bs` at `σ`. -/
-theorem fieldTele {D : TeleS V n} {f : Expr}
+theorem fitsS_openTele_of_closeTelescope {D : TeleS V n} {f : Expr}
     (shape : f = (closeTelescope bs d w).replaceFVars g)
     (arity : n = bs.length)
     (rest : ∀ i, d ≤ i → g i = none)
@@ -145,26 +147,15 @@ theorem fieldTele {D : TeleS V n} {f : Expr}
   have bound := closeTelescope_wscoped bs d w (fun i a h => (binders i a h).1) body.1
   have eq : ∀ i, i < d → ξ i = σ i := fun i lt => ite_eq_left lt
   subst n
-  rw [fit, shape, replaceTeleRead rest closed
+  rw [fit, shape, evalTele_replaceFVars rest closed
     (fun i ty lt => (read i ty lt).trans (eq i lt).symm)
     (fun i hi => (ite_eq_right (Nat.not_lt_of_ge hi)).symm) (stripPis_closeTelescope _ _ _) _,
     evalTele_congr_σ eq _ _ bound.fvarsBelow, ht] at hy
   exact hy
 
-theorem replaceScope {e : Expr} {t : Nat}
-    (h : ∀ i a, g i = some a → Expr.WScoped t a) (sc : Expr.WScoped t e) :
-    Expr.WScoped t (e.replaceFVars g) := by
-  induction e with
-  | fvar i ty =>
-    simp only [Expr.replaceFVars]
-    cases he : g i with
-    | none => simpa [he] using sc
-    | some a => exact h i a he
-  | _ => simp_all [Expr.replaceFVars, Expr.WScoped]
-
 /-- An index of the leaf, replaced and abstracted over the arguments, reads at the argument values
 as the original at `σ` extended by them. -/
-theorem replaceIndex {e : Expr} {ys : List V}
+theorem eval_abstractRange_replaceFVars {e : Expr} {ys : List V}
     (dom : ∀ i a, bs[i]? = some a → ScB (d + i) a)
     (bd : ScB (d + bs.length) e)
     (len : ys.length = bs.length)
@@ -175,7 +166,7 @@ theorem replaceIndex {e : Expr} {ys : List V}
       eval M ψ (setFs σ d ys) ρ₀ e := by
   have sc : ∀ t a, d ≤ t → ScB t a → ScB t (a.replaceFVars g) := by
     intro t a hlt ha
-    exact ⟨replaceScope (fun i z hz => Expr.WScoped.mono hlt (bound i z hz).1) ha.1,
+    exact ⟨Expr.WScoped.replaceFVars (fun i z hz => Expr.WScoped.mono hlt (bound i z hz).1) ha.1,
       looseBVarsBounded_replaceFVars (fun i z hz => (bound i z hz).2) a 0 ha.2⟩
   have binders : ∀ (i : Nat) a, (bs.map (·.replaceFVars g))[i]? = some a → ScB (d + i) a := by
     intro i a h
@@ -186,10 +177,10 @@ theorem replaceIndex {e : Expr} {ys : List V}
   rw [← List.length_map (f := (·.replaceFVars g)) (as := bs)] at body
   have go := (evalTele_closeTelescope (M := M) (φ := ψ) (σ := τ) ρ₀ _
     (closeOk_closeTelescope_of_scoped binders body)).2 ys (by simpa using len)
-  rw [closeBody, List.length_map] at go
+  rw [piBody_closeTelescope, List.length_map] at go
   rw [go]
   let ξ := fun i => if i < d then setFs σ d ys i else setFs τ d ys i
-  have er := replaceVal rest (fun i z hz => (bound i z hz).2)
+  have er := eval_replaceFVars rest (fun i z hz => (bound i z hz).2)
     (σ := ξ) (τ := setFs τ d ys) (fun i ty hi => by
       change _ = if i < d then setFs σ d ys i else setFs τ d ys i
       rw [ite_eq_left hi, setFs_lt ys hi, ← read i ty hi]
@@ -210,7 +201,7 @@ theorem replaceIndex {e : Expr} {ys : List V}
 
 /-- The extended replacement (`extendF`) reads back, at `τ` extended by the fields, to `σ`
 extended by the first `i` fields. -/
-theorem extendRead {q : Nat} {vs : List Expr} {fs : List V} {i : Nat}
+theorem eval_extendF {q : Nat} {vs : List Expr} {fs : List V} {i : Nat}
     (low : ∀ j A, j < d → eval M ψ τ ρ₀ ((g j).getD (.fvar j A)) = σ j)
     (vars : ∀ k v, vs[k]? = some v → ∃ A, v = Expr.fvar (q + k) A)
     (len : fs.length = vs.length) (le : i ≤ fs.length)
@@ -236,7 +227,28 @@ theorem extendRead {q : Nat} {vs : List Expr} {fs : List V} {i : Nat}
   rw [extendF, ite_eq_left (by omega), Nat.add_sub_cancel_left,
     List.getElem?_eq_getElem hk, List.getElem_take, eq, Option.getD_some, eval_fvar,
     setFs_at fs (by omega), setFs_at (fs.take i) (by rw [List.length_take]; omega)]
-  rw [atD (by omega), atD (by rw [List.length_take]; omega), List.getElem_take]
+  rw [List.getD_eq_getElem (by omega), List.getD_eq_getElem (by rw [List.length_take]; omega), List.getElem_take]
+
+/-- The arguments of a framed term are framed. -/
+theorem Frame.getAppArgs {d : Nat} {e : Expr} (f : Frame d e) :
+    ∀ a ∈ e.getAppArgs, Frame d a := fun a ha =>
+  ⟨Expr.WScoped.getAppArgs f.1 a ha, looseBVarsBounded_getAppArgs f.2.1 a ha,
+    fun l hl => f.2.2 l (fvarLeaves_getAppArgs ha l hl)⟩
+
+/-- The arguments of a placed term are placed. -/
+theorem FvarsOk.getAppArgs {e : Expr} {σ : Nat → V} {ψ : Name → Nat} {a : Expr}
+    (h : FvarsOk M ψ σ e) (ha : a ∈ e.getAppArgs) : FvarsOk M ψ σ a :=
+  fun l hl => h l (fvarLeaves_getAppArgs ha l hl)
+
+end ConLeche.Model
+
+namespace ConLeche.Model.IndSig
+open Sem SetModel SetTheory Tower
+
+universe w
+
+variable {V : Type w} [SetTheory V] {M : Name → List Nat → V} {ψ : Name → Nat}
+  {σ τ : Nat → V} {g : Nat → Option Expr} {d n : Nat} {w : Expr} {bs : List Expr}
 
 variable {env env₂ : Env} {block : List ConstantInfo}
   {raw : BlockShape} {I : IndSig env block raw env₂}
@@ -269,17 +281,19 @@ theorem restoredCall {n : Name} {us vs : List Level} {hd : Expr}
       ys.length = bs.length ∧ FitsS (openTele (I.heads M) (I.recAssign ls) ρ₀ τ d bs) ys ∧
       r.indices ys = idx.map (eval (I.heads M) (I.recAssign ls) (setFs τ d ys) ρ₀) := by
   have ⟨⟨q, t⟩, hs⟩ := Option.isSome_iff_exists.mp strip
-  have tEq := (stripBody hs).symm.trans hbody
+  have tEq := (IndSig.stripBody hs).symm.trans hbody
   subst t
-  rw [shape, replaceClose (Nat.le_refl _) hnone (fun i a h => (hscope i a h).1.fvarsBelow)] at hs
+  rw [shape, Expr.replaceFVars_closeTelescope (Nat.le_refl _) hnone
+    (fun i a h => (hscope i a h).1.fvarsBelow)] at hs
   have whead : (w.replaceFVars g).getAppFn = .const n us := by
-    rw [leaf, replaceApp, head, Expr.getAppFn_mkAppN, Expr.getAppFn_mkAppN]
+    rw [leaf, Expr.replaceFVars_mkAppN, head, Expr.getAppFn_mkAppN, Expr.getAppFn_mkAppN]
     rfl
-  have len := closeHeadLength whead hs hhead
+  have len := closeTelescope_constBody_arity whead hs hhead
   rw [List.length_map] at len
   have hy : ys.length = bs.length := fit.length_eq.trans (rk.trans len)
   rw [← rk] at hfit
-  have tf := fieldTele shape (rk.trans len) hnone (fun i a h => (hscope i a h).2)
+  have tf := fitsS_openTele_of_closeTelescope shape (rk.trans len) hnone
+    (fun i a h => (hscope i a h).2)
     read binders body hfit fit
   have hdScope : (hd.replaceFVars g).fvarsBelow d := by
     rw [head]
@@ -293,9 +307,9 @@ theorem restoredCall {n : Name} {us vs : List Level} {hd : Expr}
         (fun x hx => ha x (.tail _ hx))
   have restEq : rest = Expr.mkAppN (.const n us)
       (pars ++ idx.map (fun a => (a.replaceFVars g).abstractRange d bs.length 0)) := by
-    rw [← hbody, len, shape, closeRead (pars := []) (idx := idx)
+    rw [← hbody, len, shape, piBody_replaceFVars_closeTelescope (pars := []) (idx := idx)
       (by rw [List.nil_append]; exact leaf) hnone (fun i a h => (hscope i a h).1.fvarsBelow)
-      hdScope (by simp), List.map_nil, List.nil_append, head, mkAppend]
+      hdScope (by simp), List.map_nil, List.nil_append, head, Expr.mkAppN_append]
   have names : n = (I.row r.cls).ind ∧ us = vs := by
     rw [restEq, Expr.getAppFn_mkAppN] at hhead
     exact Expr.const.inj hhead
@@ -308,37 +322,10 @@ theorem restoredCall {n : Name} {us vs : List Level} {hd : Expr}
   rw [ind, restEq, Expr.getAppArgs_mkAppN]
   simp only [Expr.getAppArgs, List.nil_append]
   rw [← plen, List.drop_left' (by rfl), List.map_map]
-  refine List.map_congr_left fun a ha => replaceIndex
+  refine List.map_congr_left fun a ha => eval_abstractRange_replaceFVars
     (fun i a h => ⟨(binders i a h).1, (binders i a h).2.1⟩) ?_ hy hnone hscope read
   have arg : a ∈ w.getAppArgs := by
     rw [leaf, Expr.getAppArgs_mkAppN]
     exact List.mem_append_right _ ha
   exact ⟨Expr.WScoped.getAppArgs body.1 _ arg, looseBVarsBounded_getAppArgs body.2.1 _ arg⟩
-
-/-- Every hole's image is a constant application. -/
-theorem holeImage {ctx : NestCtx} {prog : List NestHole} {i : Nat}
-    (lo : ctx.nP ≤ i) (hi : i < ctx.hiAt prog.length) :
-    ∃ n us ds, nestHoleImg ctx prog i = some (Expr.mkAppN (.const n us) ds) := by
-  induction prog with
-  | nil =>
-    have h : ctx.nP ≤ i ∧ i < ctx.hiAt 0 := ⟨lo, hi⟩
-    simp only [nestHoleImg, ite_eq_left h]
-    exact ⟨_, _, _, rfl⟩
-  | cons h hs ih =>
-    unfold nestHoleImg
-    split
-    · exact ⟨_, _, _, rfl⟩
-    · rename_i neq
-      exact ih (by simp only [List.length_cons, NestCtx.hiAt] at hi neq ⊢; omega)
-
-/-- The arguments of a framed term are framed. -/
-theorem argsFrame {d : Nat} {e : Expr} (f : Frame d e) :
-    ∀ a ∈ e.getAppArgs, Frame d a := fun a ha =>
-  ⟨Expr.WScoped.getAppArgs f.1 a ha, looseBVarsBounded_getAppArgs f.2.1 a ha,
-    fun l hl => f.2.2 l (fvarLeaves_getAppArgs ha l hl)⟩
-
-/-- The arguments of a placed term are placed. -/
-theorem placedArgs {e : Expr} {σ : Nat → V} {ψ : Name → Nat} {a : Expr}
-    (h : FvarsOk M ψ σ e) (ha : a ∈ e.getAppArgs) : FvarsOk M ψ σ a :=
-  fun l hl => h l (fvarLeaves_getAppArgs ha l hl)
 end ConLeche.Model.IndSig

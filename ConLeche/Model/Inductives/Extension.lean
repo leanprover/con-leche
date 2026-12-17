@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Model.Inductives.Values
+public import ConLeche.Model.Inductives.Interpretation
 public import ConLeche.Model.Install
 import ConLeche.Model.Env.CanonCrest
 

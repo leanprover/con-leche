@@ -185,7 +185,7 @@ theorem RuleEntry.nonpoint (S : I.Stored) (wf : EnvWF I.headEnv)
   rw [stripBody strip, Expr.getAppFn_mkAppN] at res
   change (I.headEnv.find? (e.D.member e.t)).isSome = true at res
   have ⟨ci, f⟩ := Option.isSome_iff_exists.mp res
-  rw [Option.some.inj ((S.headKeep f).symm.trans stored)] at f
+  rw [Option.some.inj ((S.keepPushed I.headLayout I.headSub f).symm.trans stored)] at f
   have ⟨_, defn, resolves, _⟩ := wf.consts _ (Env.find?_mem f)
   change u.type.allLevelParamsDefined u.levelParams = true at defn
   change u.type.constsResolve I.headEnv = true at resolves

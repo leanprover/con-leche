@@ -251,7 +251,8 @@ theorem decode (m : EnvModel V env) (a : EnvModel V I.E) (ag : AgreeOn env m.M N
   have he := (replaceBody hb I.replace I.p.nP).2
   refine ⟨?_, ?_⟩
   · rw [splitBody strip, idx fs, ← eq, he, hy, List.nil_append,
-      Expr.replaceApps_mkAppN_hit (f := I.replace) (I.holeAt i) (hit _ _ _), Expr.getAppArgs_mkAppN,
+      Expr.replaceApps_mkAppN_hit (f := I.replace) (I.holeAt i) (Expr.phApp?_nestPhs _ _ _),
+      Expr.getAppArgs_mkAppN,
       show (Expr.fvar (I.p.nP + i.val) (.sort .zero)).getAppArgs = [] from rfl, List.nil_append,
       List.map_map]
     rw [hy, Expr.getAppArgs_mkAppN,

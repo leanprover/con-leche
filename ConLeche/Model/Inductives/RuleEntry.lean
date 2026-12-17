@@ -79,7 +79,7 @@ theorem Stored.ruleEntry (S : I.Stored) (scope : ClassGenScoped I.gen.g)
   have ⟨hp, present⟩ := S.classFit scope b hb inputs fit q.c q.j A (fun _ _ => rfl)
   rw [← q.ctor] at present
   have ⟨_, atHead⟩ := Option.isSome_iff_exists.mp present
-  rw [Option.some.inj ((S.headKeep atHead).symm.trans lookup)] at atHead
+  rw [Option.some.inj ((S.keepPushed I.headLayout I.headSub atHead).symm.trans lookup)] at atHead
   have ⟨_, defn, res, _⟩ := b.wf.consts _ (Env.find?_mem atHead)
   change cv.type.allLevelParamsDefined cv.levelParams = true at defn
   change cv.type.constsResolve I.headEnv = true at res
@@ -262,10 +262,6 @@ section
 
 variable {xs ps fs ys : List V} {q : I.RuleAt r rl} {cv : ConstantVal} {np : Nat}
 
-theorem atD {α : Type w} {as : List α} {i : Nat} (h : i < as.length) (a : α) :
-    as.getD i a = as[i] := by
-  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h, Option.getD_some]
-
 /-- Two fits of a telescope of types are equal when they agree wherever neither entry is the
 point. -/
 theorem sameD {n : Nat} {T : TeleS V n} (ty : TeleTy T) (hp : FitsS T ps) (hf : FitsS T fs)
@@ -275,7 +271,7 @@ theorem sameD {n : Nat} {T : TeleS V n} (ty : TeleTy T) (hp : FitsS T ps) (hf : 
   have a : i < ps.length := hp.length_eq.symm ▸ hi
   have b : i < fs.length := hf.length_eq.symm ▸ hi
   have h := eq i hi
-  rw [atD a, atD b] at h ⊢
+  rw [List.getD_eq_getElem a, List.getD_eq_getElem b] at h ⊢
   exact h
 
 /-- The index arguments of a constructor type's body, read as values. -/
@@ -292,10 +288,10 @@ theorem pinValues {tc head : Expr} {n m p : Nat} {as : List Expr} {zs : List V}
   rw [List.length_map, List.length_drop, List.length_append] at l
   have nil : head.getAppArgs = [] := List.length_eq_zero_iff.mp (by omega)
   rw [nil, List.nil_append] at target
-  rw [← target, atD (by omega : np + i < as.length),
-    atD (by simp [ha]; omega : i < ((as.drop np).map (eval N ψ σ₀ (pushList ys ρ₀))).length),
-    List.getElem_map, List.getElem_drop, atD (by omega : p + i < xs.length),
-    atD (by rw [List.length_drop]; omega : i < (xs.drop p).length), List.getElem_drop]
+  rw [← target, List.getD_eq_getElem (by omega : np + i < as.length),
+    List.getD_eq_getElem (by simp [ha]; omega : i < ((as.drop np).map (eval N ψ σ₀ (pushList ys ρ₀))).length),
+    List.getElem_map, List.getElem_drop, List.getD_eq_getElem (by omega : p + i < xs.length),
+    List.getD_eq_getElem (by rw [List.length_drop]; omega : i < (xs.drop p).length), List.getElem_drop]
   exact ⟨rfl, rfl⟩
 
 /-- Under `IotaIndexPin`, the constructor's result indices are the recursor's index
@@ -310,7 +306,7 @@ theorem pinEq {tc : Expr} {n m p : Nat} {zs : List V}
   intro i hi hj
   have lt := Nat.lt_of_lt_of_eq hi len
   have ⟨a, b⟩ := pinValues body count target len lx i lt
-  rw [← atD hi empty, ← atD hj empty, ← a, ← b]
+  rw [← List.getD_eq_getElem hi empty, ← List.getD_eq_getElem hj empty, ← a, ← b]
   exact eq i lt
 
 /-- The index pin compared away from the point (`IotaIndexPinC`) is the full pin
@@ -348,7 +344,7 @@ theorem sameParams (h : RuleParamsRead N ψ cv np us rl xs ps)
   have k := Nat.lt_of_lt_of_eq hi h.1
   have a := h.2 i k
   have b := g.2 i k
-  rw [← atD hi empty, ← atD hi' empty]
+  rw [← List.getD_eq_getElem hi empty, ← List.getD_eq_getElem hi' empty]
   cases he : rl.fire <;> simp only [he] at a b <;> exact a.trans b.symm
 
 open RuleEntry
@@ -384,7 +380,7 @@ theorem RuleEntry.atPoint (lx : xs.length = r.mI) (ly : ys.length = np + rl.nfie
     have iy : i < ys.length := by omega
     have ip : i < (ys.take np).length := by omega
     have take : (ys.take np).getD i empty = ys.getD i empty := by
-      rw [atD ip, atD iy, List.getElem_take]
+      rw [List.getD_eq_getElem ip, List.getD_eq_getElem iy, List.getElem_take]
     have read := args.2 i hi
     rw [take]
     cases hm : (I.row q.c).member with
@@ -400,7 +396,7 @@ theorem RuleEntry.atPoint (lx : xs.length = r.mI) (ly : ys.length = np + rl.nfie
       have ix : i < xs.length := by omega
       have ik : i < (xs.take r.rP).length := by rw [e.hx]; omega
       have take' : (xs.take r.rP).getD i empty = xs.getD i empty := by
-        rw [atD ik, atD ix, List.getElem_take]
+        rw [List.getD_eq_getElem ik, List.getD_eq_getElem ix, List.getElem_take]
       rw [read, take']
       exact params.1 (by simp [q.fire, generatedFire, hm]) ptEq i hi (by omega)
   refine ⟨by rw [← eq, List.take_append_drop], ?_⟩

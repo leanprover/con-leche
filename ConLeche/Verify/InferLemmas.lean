@@ -297,6 +297,11 @@ theorem inferTypeCore_app_inv' {env : Env} {d : Nat}
 
 /-! ## Application-spine helpers -/
 
+/-- In range, `getD` is indexing. -/
+theorem List.getD_eq_getElem {α : Type _} {as : List α} {i : Nat} (h : i < as.length) (a : α) :
+    as.getD i a = as[i] := by
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h, Option.getD_some]
+
 theorem getD_mem {α : Type _} {l : List α} {i : Nat} {dflt : α} (h : i < l.length) :
     l.getD i dflt ∈ l := by
   induction l generalizing i with
@@ -352,6 +357,13 @@ theorem Expr.mkAppN_append_one (f : Expr) (l : List Expr) (a : Expr) :
   induction l generalizing f with
   | nil => rfl
   | cons x xs ih => simp only [List.cons_append, Expr.mkAppN]; exact ih _
+
+/-- Applying to `as ++ bs` applies to `as`, then to `bs`. -/
+theorem Expr.mkAppN_append (f : Expr) (as bs : List Expr) :
+    Expr.mkAppN f (as ++ bs) = Expr.mkAppN (Expr.mkAppN f as) bs := by
+  induction as generalizing f with
+  | nil => rfl
+  | cons a as ih => exact ih (.app f a)
 
 /-- An expression is its spine head applied to its spine arguments. -/
 theorem Expr.mkAppN_getApp : ∀ (e : Expr), Expr.mkAppN e.getAppFn e.getAppArgs = e := by

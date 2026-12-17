@@ -91,18 +91,6 @@ theorem instBody {c : Name} {us : List Level} {n : Nat} {e r : Expr} {ds args : 
     rw [h, List.append_assoc pre [a]]
     rfl
 
-/-- A constant applied to the parameter placeholders is a placeholder application
-(`phApp?`). -/
-theorem hit (c : Name) (us : List Level) (n : Nat) :
-    (Expr.mkAppN (.const c us) (nestPhs n)).phApp? 0 n = some (c, us) := by
-  induction n with
-  | zero => rfl
-  | succ n ih =>
-    rw [nestPhs, List.range_succ, List.map_append, List.map_singleton, Expr.mkAppN_append_one]
-    change (Expr.app (Expr.mkAppN (.const c us) (nestPhs n)) (.fvar n (.sort .zero))).phApp? _ _ = _
-    rw [Expr.phApp?, ite_eq_left (Nat.zero_add _).symm]
-    exact ih
-
 theorem replaceBody {n : Nat} {r : Expr} (strip : (r.stripPis n).isSome = true)
     (f : Name → List Level → Option Expr) (k : Nat) :
     ((r.replaceApps f 0 k).stripPis n).isSome = true ∧
@@ -151,7 +139,8 @@ theorem crest (i : Fin I.p.members.length) (j : Fin I.p.members[i.val].ctors.len
     (c := I.p.members[i.val].cvT.name) (us := I.p.lps.map .param)
     op (by rw [len, sh]; rfl) vars (by rw [len]; exact stripBody sh)
   have ⟨ha, body⟩ := replaceBody hr (nestCanonSub I.p.memberNames (I.p.lps.map .param) I.p.nP) I.p.nP
-  rw [hy, List.nil_append, Expr.replaceApps_mkAppN_hit (I.holeAt i) (hit _ _ _)] at body
+  rw [hy, List.nil_append,
+    Expr.replaceApps_mkAppN_hit (I.holeAt i) (Expr.phApp?_nestPhs _ _ _)] at body
   dsimp only
   rw [I.entry_eq i j, ← eq]
   exact ⟨ha, _, body⟩

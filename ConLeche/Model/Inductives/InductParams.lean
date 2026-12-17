@@ -62,7 +62,7 @@ theorem Stored.matchArguments (S : I.Stored) (m : EnvModel V env) (off : OffBase
   have hole (i : Nat) (hi : i < I.p.k) :
       hs.getD i default = Expr.fvar (I.p.nP + i) I.p.members[i].cvT.type := by
     have hlt : i < hs.length := lenH.symm ▸ hi
-    rw [atD hlt]
+    rw [List.getD_eq_getElem hlt]
     simp [hs, targetHoles, BlockShape.formers, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi]
   have holeValue (i : Nat) (hi : i < I.p.k) :
       τ (I.p.nP + i) = N I.p.members[i].cvT.name us₀ := by
@@ -155,7 +155,6 @@ theorem Stored.groupClassMatch (S : I.Stored) (m : EnvModel V env) (off : OffBas
     (back : I.InductReadback m.M ls xs prog τ) (sc : ProgScB I.gen.ctx prog)
     (rootFit : FitsS ((I.datum m.M).params (I.recAssign ls)) (xs.take I.p.nP))
     (frame : ∀ e ∈ ds, Frame (I.gen.ctx.hiAt prog.length) e) (placed : ∀ e ∈ ds, FvarsOk a.M (I.recAssign ls) τ e)
-    (_frameFit : FitsS (D.params (FrameAt.assign D (I.recAssign ls) us)) (FrameAt.values a.M (I.recAssign ls) ds τ))
     (hit : I.Matches us (ds.map (·.replaceFVars (nestHoleImg I.gen.ctx prog))) c)
     (hn : (I.row c).ind ∈ grp.map (·.1)) {args : List V}
     (hi : FitsS ((I.algebra m.M ls xs).indices c) args) :

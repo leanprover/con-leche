@@ -140,7 +140,6 @@ theorem matchAt (F : FrameAt a I.gen.ctx prog us ds grp D)
     (stack : Stack I m.M ls xs P prog σ τ)
     (data : ∀ e ∈ ds, Frame (I.gen.ctx.hiAt prog.length) e ∧
       FvarsOk a.M (I.recAssign ls) σ e ∧ FvarsOk a.M (I.recAssign ls) τ e)
-    (fit : FitsS (D.params (FrameAt.assign D (I.recAssign ls) us)) (values a.M (I.recAssign ls) ds τ))
     (hit : I.Matches us (ds.map (·.replaceFVars (nestHoleImg I.gen.ctx prog))) c)
     (hn : (I.row c).ind ∈ grp.map (·.1)) (hi : FitsS ((I.algebra m.M ls xs).indices c) args) :
     I.frameClasses m.M a.M ls xs D prog us ds τ c (D.names.idxOf (I.row c).ind) ∧
@@ -148,7 +147,7 @@ theorem matchAt (F : FrameAt a I.gen.ctx prog us ds grp D)
       (values a.M (I.recAssign ls) ds τ)) args :=
   T.stored.groupClassMatch m T.off a T.ha T.cover T.inputs b T.hb T.heads T.scope T.agree
     T.fit F stack.back stack.scope T.params (fun _ h => (data _ h).1) (fun _ h => (data _ h).2.2)
-    fit hit hn hi
+    hit hn hi
 
 /-- **A landed call satisfies `P`**: in a hole, by the stack; in a nested frame, by that frame's
 `Visit`. -/
@@ -183,7 +182,7 @@ theorem call {ts : List PosTree} (stack : Stack I m.M ls xs P prog σ τ)
     rw [left] at ps
     rw [right] at qs
     have hi : FitsS ((I.algebra m.M ls xs).indices z.cls) z.indices := by cases valid; assumption
-    have ⟨g, fits⟩ := T.matchAt F trim placed qs hit hn hi
+    have ⟨g, fits⟩ := T.matchAt F trim placed hit hn hi
     have level := T.level g fits
     have ih := v walk D F _ _ trim placed ps qs level
     rw [eval_mkAppN_appList, eval_const, List.map_append, List.map_congr_left eq, idx, name] at read
@@ -243,7 +242,7 @@ theorem visit {t : PosTree}
       intro z valid hn hit mem
       cases valid with
       | intro hi _ =>
-        have ⟨g, hf⟩ := T.matchAt F stack data qs hit hn hi
+        have ⟨g, hf⟩ := T.matchAt F stack data hit hn hi
         have lt : D.names.idxOf (I.row _).ind < D.N := F.width.symm ▸ (context F hn).1
         have small := (piTele_univ_fitsS_of_eq
           (F.sameHole T.inputs fr left right stack.growth.edge ps qs _ lt).symm hf).1
@@ -343,11 +342,11 @@ theorem all : ∀ z, (I.algebra m.M ls xs).Valid z → P z := by
     have v := T.visit (t := t) (fun u hu => recs u (inForest ht hu))
     have ⟨D, F⟩ := T.frameOf walk
     have stack := T.rootStack (lfpTuple_mem _ _ _ _) (fun _ _ _ _ _ h => h) root
-    have placed := (T.stored.seedPlaced m T.off a T.ha T.scope T.fit).2 c hc
+    have placed := (I.seedPlaced m T.off a T.ha T.scope T.fit).2 c hc
     have data := fun e h => And.intro (placed e h).1 (And.intro (placed e h).2 (placed e h).2)
     have qs := T.stored.seedFit m T.off a T.ha T.cover b T.hb T.heads T.scope T.agree T.fit F
       stack.back hn (fun _ h => (placed _ h).1) hi
-    have ⟨g, idx⟩ := T.matchAt F stack data qs (I.seedMatches T.scope c) hn hi
+    have ⟨g, idx⟩ := T.matchAt F stack data (I.seedMatches T.scope c) hn hi
     exact g.unpack (v walk D F _ _ stack data qs qs (T.level g idx))
 
 end VisitData

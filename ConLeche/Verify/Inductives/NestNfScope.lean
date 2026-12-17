@@ -168,6 +168,18 @@ theorem WScoped.replaceFVars_lower {g : Nat → Option Expr} {D n : Nat}
       rw [hr]; exact hwr
   | _ => simp only [Expr.replaceFVars, WScoped] at * <;> grind
 
+/-- Replacing free variables by terms scoped at `t` keeps a term scoped at `t`. -/
+theorem Expr.WScoped.replaceFVars {g : Nat → Option Expr} {e : Expr} {t : Nat}
+    (h : ∀ i a, g i = some a → Expr.WScoped t a) (sc : Expr.WScoped t e) :
+    Expr.WScoped t (e.replaceFVars g) := by
+  induction e with
+  | fvar i ty =>
+    simp only [Expr.replaceFVars]
+    cases he : g i with
+    | none => simpa [he] using sc
+    | some a => exact h i a he
+  | _ => simp_all [Expr.replaceFVars, Expr.WScoped]
+
 /-- Below the frames' top, every hole has a read-back. -/
 theorem nestHoleImg_isSome {ctx : NestCtx} {i : Nat} (hlo : ctx.nP ≤ i) :
     ∀ prog : List NestHole, i < ctx.hiAt prog.length → ∃ r, nestHoleImg ctx prog i = some r :=

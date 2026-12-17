@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Model.Inductives.Bare
+public import ConLeche.Model.Inductives.RecursorTypes
 import ConLeche.Model.Env.CanonCrest
 import ConLeche.Model.Env.LfpFormer
 import ConLeche.Verify.CheckerF

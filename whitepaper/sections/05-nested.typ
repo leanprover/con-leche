@@ -400,7 +400,7 @@ induction over all the classes together: the induction principle of
 to the induction principle of `List`'s family at that instantiation,
 and so on as deep as the walk went
 (#src("ConLeche/Model/Inductives/Induct.lean", 65, 92)[the induction over the classes],
-#src("ConLeche/Model/Inductives/InductGroup.lean", 135, 141)[read at the recursors' classes]).
+#src("ConLeche/Model/Inductives/ClassDatum.lean", 135, 141)[read at the recursors' classes]).
 Each recursor is then this relation restricted to its class, curried
 over its arguments.
 

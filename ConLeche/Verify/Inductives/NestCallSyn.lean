@@ -4,6 +4,7 @@ public import ConLeche.Kernel.Inductives.RecCheck
 import ConLeche.Verify.Subst
 import ConLeche.Verify.Abstract
 import ConLeche.Verify.Shift
+import ConLeche.Verify.AbstractRange
 public import ConLeche.Verify.SubstFvars
 
 public section
@@ -67,6 +68,44 @@ theorem replaceFVars_abstract1_instantiate1 {f : Nat → Option Expr} {v : Nat}
     intro k hb
     simp only [looseBVarsBounded, Bool.and_eq_true, abstract1, replaceFVars, instantiate1] at hb ⊢ <;>
       grind
+
+/-- Closing variable `d` commutes with a replacement that leaves `d` and the variables above `b`
+alone and maps to terms below `b`. -/
+theorem replaceFVars_abstract1 {g : Nat → Option Expr} {b d : Nat}
+    (le : b ≤ d) (rest : ∀ i, b ≤ i → g i = none)
+    (below : ∀ i x, g i = some x → x.fvarsBelow b) (e : Expr) :
+    ∀ k, (e.abstract1 d k).replaceFVars g = (e.replaceFVars g).abstract1 d k := by
+  induction e with
+  | fvar i ty =>
+    intro k
+    by_cases hi : i = d
+    · subst i
+      rw [abstract1, ite_eq_left rfl, replaceFVars, replaceFVars, rest _ le, Option.getD_none]
+      simp [abstract1]
+    simp only [abstract1, ite_eq_right hi, replaceFVars]
+    cases h : g i with
+    | none => simp [abstract1, hi]
+    | some x => exact (abstract1_eq_self (fvarsBelow_mono le (below i x h))).symm
+  | _ => simp_all [abstract1, replaceFVars]
+
+/-- A closed telescope under such a replacement: the binders and the body replaced. -/
+theorem replaceFVars_closeTelescope {g : Nat → Option Expr} {bs : List Expr} {b d : Nat} {w : Expr}
+    (le : b ≤ d) (rest : ∀ i, b ≤ i → g i = none)
+    (below : ∀ i x, g i = some x → x.fvarsBelow b) :
+    (closeTelescope bs d w).replaceFVars g =
+      closeTelescope (bs.map (·.replaceFVars g)) d (w.replaceFVars g) := by
+  induction bs generalizing d with
+  | nil => rfl
+  | cons a as ih =>
+    simp only [closeTelescope, replaceFVars, List.map_cons,
+      replaceFVars_abstract1 le rest below, ih (Nat.le_trans le (Nat.le_succ _))]
+
+/-- A replacement distributes over an application spine. -/
+theorem replaceFVars_mkAppN (g : Nat → Option Expr) (f : Expr) (as : List Expr) :
+    (f.mkAppN as).replaceFVars g = (f.replaceFVars g).mkAppN (as.map (·.replaceFVars g)) := by
+  induction as generalizing f with
+  | nil => rfl
+  | cons a as ih => exact ih (.app f a)
 
 end Expr
 
@@ -223,5 +262,22 @@ theorem ErasedEq.substFvars {b D : Nat} {s : Nat → Expr} :
     cases y <;> simp only [ErasedEq] at h <;> simp only [Expr.substFvars, ErasedEq] <;> grind
 
 end Expr
+
+/-- The domains `targetPiDomsWith` reads at the variables of an opening are their annotations. -/
+theorem targetPiDomsWith_openPisAtFvars {n d : Nat} {e : Expr} {vs : List Expr} {body : Expr}
+    (op : openPisAtFvars n e d = some (vs, body)) :
+    targetPiDomsWith vs e = some (vs.map Expr.fvarTypeD) := by
+  induction n generalizing e d vs with
+  | zero =>
+    simp only [openPisAtFvars, Option.some.injEq, Prod.mk.injEq] at op
+    obtain ⟨rfl, rfl⟩ := op
+    rfl
+  | succ n ih =>
+    cases e <;> simp only [openPisAtFvars, reduceCtorEq] at op
+    split at op
+    · rename_i _ _ h
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj op)
+      simp [targetPiDomsWith, ih h, Expr.fvarTypeD]
+    exact nomatch op
 
 end ConLeche

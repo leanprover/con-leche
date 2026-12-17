@@ -30,6 +30,21 @@ theorem stripPis_instantiate1_isSome {v : Expr} :
       simp only [instantiate1, stripPis, Option.isSome_map] at h ⊢
       exact ih (j + 1) h
 
+/-- A strip of `n` binders yields `n` binders. -/
+theorem stripPis_length {n : Nat} {e va : Expr} {xs : List Expr}
+    (h : e.stripPis n = some (xs, va)) : xs.length = n := by
+  induction n generalizing e xs va with
+  | zero =>
+    simp only [stripPis, Option.some.injEq, Prod.mk.injEq] at h
+    rw [← h.1]
+    rfl
+  | succ n ih =>
+    cases e <;> simp only [stripPis, reduceCtorEq] at h
+    have ⟨q, hr, eq⟩ := Option.map_eq_some_iff.mp h
+    have ⟨bs, r⟩ := q
+    simp only [Prod.mk.injEq] at eq
+    rw [← eq.1, List.length_cons, ih hr]
+
 /-- Structural equality up to `fvar` types — exactly what the
 interpretation never reads. -/
 @[expose] def ErasedEq : Expr → Expr → Prop

@@ -2,7 +2,7 @@ module
 
 import ConLeche.Model.Inductives.SupportJoint
 public import ConLeche.Model.Inductives.SupportNested
-public import ConLeche.Model.Inductives.InductGroup
+public import ConLeche.Model.Inductives.ClassDatum
 import ConLeche.Model.Env.LfpAcc
 import ConLeche.SetModel.Access
 

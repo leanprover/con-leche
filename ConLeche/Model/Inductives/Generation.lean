@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Model.Inductives.Values
+public import ConLeche.Model.Inductives.Interpretation
 public import ConLeche.Semantics.EvalClose
 public import ConLeche.Verify.Inductives.GenRecCons
 public import ConLeche.Verify.Inductives.GenRecScoped

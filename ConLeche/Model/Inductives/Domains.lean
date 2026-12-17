@@ -88,6 +88,15 @@ theorem Stored.prefixExt {E : Env} {cs : List ConstantInfo} (wf : EnvWF env)
 theorem Stored.formersExt (wf : EnvWF env) : EnvExtS env I.E :=
   S.prefixExt wf I.envFormers (I.formersSub.map _)
 
+/-- A declaration of a push of block constants is a declaration of `env₂`. -/
+theorem Stored.keepPushed {E : Env} {cs : List ConstantInfo} (layout : E = env.pushDelta cs [])
+    (sub : cs.Sublist (blockConstants I.p)) {n : Name} {ci : ConstantInfo}
+    (found : E.find? n = some ci) : env₂.find? n = some ci := by
+  rcases atDelta layout found with old | new
+  · exact S.keep _ _ old
+  rw [← Env.find?_name found]
+  exact S.find (sub.subset new)
+
 /-- `heads` values a member's name as its former. -/
 theorem Stored.atMember (M : Name → List Nat → V) (i : Fin I.p.members.length) (ls : List Nat) :
     I.heads M I.p.members[i.val].cvT.name ls = I.former M ls i := by

@@ -96,6 +96,22 @@ theorem nestHoleImg_hole : ∀ {prog : List NestHole} {v : Nat}, ctx.nP ≤ v �
       simp only [NestCtx.hiAt, List.length_cons] at h2 hne ⊢
       exact nestHoleImg_hole h1 (by simp only [NestCtx.hiAt]; omega)
 
+/-- Every hole reads back as a constant application. -/
+theorem nestHoleImg_mkAppN {prog : List NestHole} {i : Nat}
+    (lo : ctx.nP ≤ i) (hi : i < ctx.hiAt prog.length) :
+    ∃ n us ds, nestHoleImg ctx prog i = some (Expr.mkAppN (.const n us) ds) := by
+  induction prog with
+  | nil =>
+    have h : ctx.nP ≤ i ∧ i < ctx.hiAt 0 := ⟨lo, hi⟩
+    simp only [nestHoleImg, ite_eq_left h]
+    exact ⟨_, _, _, rfl⟩
+  | cons h hs ih =>
+    unfold nestHoleImg
+    split
+    · exact ⟨_, _, _, rfl⟩
+    · rename_i neq
+      exact ih (by simp only [List.length_cons, NestCtx.hiAt] at hi neq ⊢; omega)
+
 end ConLeche
 
 namespace ConLeche

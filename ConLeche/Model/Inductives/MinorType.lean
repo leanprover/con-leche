@@ -44,22 +44,6 @@ structure MinorArgs (I : IndSig env block raw env₂) (x : ClassCtor)
   order : ∀ t n, ClassField.recursive t n ∈ x.kinds →
     t < I.gen.Ms.length ∧ I.p.nP + (I.gen.rd.motiveSlot t).getD 0 < d
 
-/-- An induction hypothesis type that `ClassGen.ihType` generates is the motive applied over
-the opened arguments of the field's domain, closed again. -/
-theorem symbol {g : ClassGen} {t i d n : Nat} {vs ws : List Expr} {e : Expr}
-    (h : g.ihType d vs ws (i, t, n) = some e) :
-    ∃ args res, openPisAtFvars n (ws.getD i default) d = some (args, res) ∧
-      e = closeTelescope (args.map g.binder) d
-        (Expr.mkAppN (g.motVar t) (res.getAppArgs.drop (g.cls.getD t default).nPc ++
-          [Expr.mkAppN (vs.getD i default) args])) := by
-  unfold ClassGen.ihType at h
-  have ⟨⟨args, idx⟩, hs, eq⟩ := Option.bind_eq_some_iff.mp h
-  unfold ClassGen.ihParts at hs
-  have ⟨⟨ys, res⟩, op, same⟩ := Option.bind_eq_some_iff.mp hs
-  simp only [Option.pure_def, Option.some.injEq, Prod.mk.injEq] at same eq
-  obtain ⟨rfl, rfl⟩ := same
-  exact ⟨ys, res, op, eq.symm⟩
-
 /-- **An induction hypothesis type, read**: a closed telescope of binders `bs` over the motive of
 `r`'s class applied to `as`, whose binders open to `r`'s argument telescope and whose arguments
 evaluate to the indices and major of `r`'s call, under any assignment that agrees with `σ` below
@@ -98,7 +82,7 @@ theorem MinorArgs.read (M : Name → List Nat → V) (ls : List Nat) (xs : List 
   have ⟨ty, fvar, sty⟩ := a.vars _ _ (List.getElem?_eq_getElem hv)
   have fv : vs.getD i default = .fvar (d + i) ty := by
     rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hv, Option.getD_some, fvar]
-  obtain ⟨args, res, op, rfl⟩ := symbol gen
+  obtain ⟨args, res, op, rfl⟩ := ClassGen.ihType_inv gen
   let base := d + x.nF
   let σ := setFs σ₀ 0 xs
   have w := a.dom _ hi

@@ -279,7 +279,7 @@ theorem Stored.seedFit (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.
     rw [FrameAt.values, ha]
     unfold arguments localEval
     rw [pushList]
-    rw [← mapRead (I.seedRead scope c), List.map_map]
+    rw [← map_eval_eq_of_eraseFVarTys (I.seedRead scope c), List.map_map]
     exact List.map_congr_left fun x hx => (back.read trivial (frame x hx).1.fvarsBelow).symm
   rw [read]
   have hpa := A.params

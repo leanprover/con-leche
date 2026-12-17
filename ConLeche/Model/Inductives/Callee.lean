@@ -155,7 +155,7 @@ theorem callsAgree (ag : AgreeOn E M N) {g : ClassGen} {c d : Nat} {x : ClassCto
     have ⟨e, hg, he⟩ := option_mapM_getElem? gen l l
       (List.getElem?_range (List.getElem?_eq_some_iff.mp hv).1)
     rw [List.getD_eq_getElem?_getD, hv, Option.getD_some] at hg
-    obtain ⟨args, b, hop, rfl⟩ := symbol hg
+    obtain ⟨args, b, hop, rfl⟩ := ClassGen.ihType_inv hg
     have ⟨va, vb⟩ := visibleClose (vis _ (List.mem_append_right _ (List.mem_of_getElem? he)))
     have ⟨count, vars, _⟩ := ScB.openPis op sd
     rw [x.calls_eq] at h

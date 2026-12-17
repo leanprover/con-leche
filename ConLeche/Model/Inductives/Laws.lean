@@ -95,7 +95,7 @@ theorem Primitive.extend {env : Env} {cs : List ConstantInfo} (h : Primitive env
 
 /-- **The pinned basis survives the push**: no pushed name is a reserved basis name, and the
 constructors the basis recursors' rules name are kept. -/
-theorem basis {cs : List ConstantInfo} {tabs : List ProjTable}
+theorem basisPinned_push {cs : List ConstantInfo} {tabs : List ProjTable}
     (h : BasisPinned env M) (rules : RecCtorsStored env)
     (keep : ∀ n ci, env.find? n = some ci → env₂.find? n = some ci)
     (layout : env₂ = env.pushDelta cs tabs)
@@ -151,6 +151,6 @@ theorem Stored.laws (m : EnvModel V env) (agree : AgreeOn env m.M M)
       exact ⟨data ci hc, e ▸ (I.entry_of_mem h).notOp⟩
     exact ⟨next.heads, next.nat, next.div, next.byte, next.eq, next.reduce, next.list, next.char⟩
   exact ⟨proj, ctors, b.heads, b.nat, b.div, b.byte, str, b.list, b.char, b.eq,
-    rules, b.reduce, tower, basis h.basis_pinned h.rec_ctors keep layout free⟩
+    rules, b.reduce, tower, basisPinned_push h.basis_pinned h.rec_ctors keep layout free⟩
 
 end ConLeche.Model.IndSig

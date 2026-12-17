@@ -39,14 +39,6 @@ structure ClassSort (I : IndSig env block raw env₂) (A : ClassModel env₂ N C
   level : ∀ ps, FitsS (A.D.params (A.assign ψ)) ps → ∀ args,
     FitsS (A.D.ids A.t (A.assign ψ) ps) args → A.D.w (A.assign ψ) = I.p.resSort.eval ψ
 
-/-- A declaration of the environment with the formers is a declaration of `env₂`. -/
-theorem Stored.innerKeep (S : I.Stored) {n : Name} {ci : ConstantInfo}
-    (h : I.E.find? n = some ci) : env₂.find? n = some ci := by
-  rcases atDelta I.envFormers h with old | new
-  · exact S.keep _ _ old
-  rw [← Env.find?_name h]
-  exact S.find (I.formersSub.subset new)
-
 /-- The `ClassSort` of a block member's class, from the member's stored type. -/
 theorem Stored.memberClass (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M)
     (ag : AgreeOn env m.M N) (A : ClassModel env₂ N C) (i : Fin I.p.members.length)
@@ -116,7 +108,7 @@ theorem Stored.outerClass (S : I.Stored) (m : EnvModel V env) (off : OffBase env
     ClassSort I A ψ T := by
   have claim := claimsOf (S.headInputs m off (S.formersExt m.wf) a ha (A.assign ψ))
   rw [ha] at claim
-  have ⟨count, _, read⟩ := outsideRead A a ha claim S.innerKeep inst
+  have ⟨count, _, read⟩ := outsideRead A a ha claim (S.keepPushed I.envFormers I.formersSub) inst
   refine ⟨count, ?_, fun _ hp _ hi => (read.fit hp hi).2.trans (Level.isEquiv_sound sort ψ)⟩
   have inputs := S.headInputs m off (S.prefixExt m.wf I.headLayout (I.headSub.map _)) b hb
   have claims := claimsOf (inputs (A.assign ψ))
@@ -127,7 +119,7 @@ theorem Stored.outerClass (S : I.Stored) (m : EnvModel V env) (off : OffBase env
     have ⟨t, run, rest⟩ := exceptBind_ok check
     have eq := Except.ok.inj rest
     subst T
-    exact A.readFamily b hb claims hf (S.headKeep hf) run
+    exact A.readFamily b hb claims hf (S.keepPushed I.headLayout I.headSub hf) run
   exact nomatch check
 
 end
@@ -220,8 +212,8 @@ theorem valuesAt {xs : List Expr} (eq : xs.map (eval M ψ (setFs σ₀ 0 fs) ρ�
     Option.map_some, Option.some.injEq, eval_fvar, eval_fvar] at same
   have atF := setFs_at (σ := σ₀) (i := 0) fs hi
   have atG := setFs_at (σ := σ₀) (i := 0) gs hj
-  rw [Nat.zero_add, atD hi] at atF
-  rw [Nat.zero_add, atD hj] at atG
+  rw [Nat.zero_add, List.getD_eq_getElem hi] at atF
+  rw [Nat.zero_add, List.getD_eq_getElem hj] at atG
   exact atF.symm.trans (same.trans atG)
 
 /-- **Fields determined by the indices**: for a constructor whose fields the checker accepted
@@ -275,7 +267,7 @@ theorem fieldsDetermined {cv : ConstantVal} {s : Level} {nP nF : Nat} {prop : Bo
     have point := mem_univ_zero hs mem
     rw [List.getElem_append_right (by omega)] at point
     simp only [len, Nat.add_sub_cancel_left] at point
-    rw [atD (by omega : i < ys.length)]
+    rw [List.getD_eq_getElem (by omega : i < ys.length)]
     exact point
   have ⟨ty, var, point⟩ := atField fs hf
   have ⟨_, _, point'⟩ := atField gs hg
@@ -289,7 +281,7 @@ theorem fieldsDetermined {cv : ConstantVal} {s : Level} {nP nF : Nat} {prop : Bo
       · exact .inl (Level.isEquiv_sound z ψ)
       exact .inr (List.contains_iff_mem.mp idx)
   rcases alt with zero | idx
-  · rw [← atD hi empty, ← atD hj empty, point zero, point' zero]
+  · rw [← List.getD_eq_getElem hi empty, ← List.getD_eq_getElem hj empty, point zero, point' zero]
   rw [var] at idx
   have same := valuesAt eq idx (by rw [List.length_append]; omega) (by rw [List.length_append]; omega)
   rw [List.getElem_append_right (by omega), List.getElem_append_right (by omega)] at same

@@ -334,16 +334,6 @@ below the abstracted level unchanged.  The identity is exactly
 `abstractRange_eq_self` / its `abstract1` twin below, so the value is
 the spec's. -/
 
-/-- `Expr.abstract1` at or above a term's fvar range is the identity —
-the `abstract1` twin of `abstractRange_eq_self`, which `ConLeche/Verify`
-has only for the bulk form. -/
-private theorem abstract1_eq_self : ∀ {e : Expr} {d k : Nat},
-    Expr.fvarsBelow d e → e.abstract1 d k = e := by
-  intro e
-  induction e <;> intro d k hb <;>
-    simp_all only [Expr.fvarsBelow, Expr.abstract1]
-  rw [ite_eq_right (by omega)]
-
 /-- **The plain descent computes `Expr.abstract1`**: the reference of
 `abstract1XP`. -/
 theorem abstract1P_spec {d : Nat} : ∀ (e : Expr) (k : Nat),

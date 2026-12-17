@@ -354,6 +354,22 @@ theorem ClassCtor.calls_eq (x : ClassCtor) : x.calls =
     pure (closeTelescope (xs.map g.binder) d
       (Expr.mkAppN (g.motVar t) (idx ++ [Expr.mkAppN (vs.getD i default) xs])))
 
+/-- An induction hypothesis type that `ClassGen.ihType` generates is the motive applied over
+the opened arguments of the field's domain, closed again. -/
+theorem ClassGen.ihType_inv {g : ClassGen} {t i d n : Nat} {vs ws : List Expr} {e : Expr}
+    (h : g.ihType d vs ws (i, t, n) = some e) :
+    ∃ args res, openPisAtFvars n (ws.getD i default) d = some (args, res) ∧
+      e = closeTelescope (args.map g.binder) d
+        (Expr.mkAppN (g.motVar t) (res.getAppArgs.drop (g.cls.getD t default).nPc ++
+          [Expr.mkAppN (vs.getD i default) args])) := by
+  unfold ClassGen.ihType at h
+  have ⟨⟨args, idx⟩, hs, eq⟩ := Option.bind_eq_some_iff.mp h
+  unfold ClassGen.ihParts at hs
+  have ⟨⟨ys, res⟩, op, same⟩ := Option.bind_eq_some_iff.mp hs
+  simp only [Option.pure_def, Option.some.injEq, Prod.mk.injEq] at same eq
+  obtain ⟨rfl, rfl⟩ := same
+  exact ⟨ys, res, op, eq.symm⟩
+
 @[expose] def ClassGen.conclusion (g : ClassGen) (c : Nat) (x : ClassCtor) (vs : List Expr)
     (res : Expr) :=
   let ci := g.cls.getD c default

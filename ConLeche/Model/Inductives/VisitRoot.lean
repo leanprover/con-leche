@@ -201,7 +201,7 @@ theorem rootImage (I : IndSig env block raw env₂) {i : Nat} {c : Fin I.gen.Ms.
     change I.gen.ctx.names.getD _ _ = _ at nm
     rw [I.rootCtx.1] at nm
     change I.p.memberNames.getD _ _ = _ at nm
-    rw [atD lt] at nm
+    rw [List.getD_eq_getElem lt] at nm
     rcases I.whichClass c with ⟨h, w, _⟩ | ⟨h, _⟩
     · rw [← nm, I.nodup.idxOf_getElem _ lt] at h
       exact ⟨ar.symm ▸ I.rootParamLen.trans w.symm, h⟩
@@ -235,7 +235,7 @@ include T
 
 /-- The first `nP` prefix values fit the block's parameters. -/
 theorem params : FitsS ((I.datum m.M).params (I.recAssign ls)) (xs.take I.p.nP) :=
-  (T.stored.seedPlaced m T.off a T.ha T.scope T.fit).1
+  (I.seedPlaced m T.off a T.ha T.scope T.fit).1
 
 theorem inputs : ∀ ψ, Rules.RulesInputs a ψ :=
   T.stored.headInputs m T.off (T.stored.formersExt m.wf) a T.ha

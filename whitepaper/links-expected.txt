@@ -5968,7 +5968,7 @@
     91      exact ⟨fun m hm c hc args hi x hx =>
     92        (ih m hm _ ((R.idx m hm).symm ▸ ptAt_mkTower_mem hi) x hx).2 c hc args hi rfl⟩)
 
-== ConLeche/Model/Inductives/InductGroup.lean#L135-L141
+== ConLeche/Model/Inductives/ClassDatum.lean#L135-L141
    135  theorem Stored.validRead (S : I.Stored) (scope : ClassGenScoped I.gen.g)
    136      (b : EnvModel V I.headEnv) (hb : b.M = I.heads M)
    137      (inputs : Rules.RulesInputs b (I.recAssign ls)) (fit : FitsS (I.recPrefix M ls) xs)

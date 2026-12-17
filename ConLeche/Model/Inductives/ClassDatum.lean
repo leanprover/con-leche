@@ -141,7 +141,7 @@ theorem Stored.validRead (S : I.Stored) (scope : ClassGenScoped I.gen.g)
       FitsS (A.D.ids A.t (A.assign (I.recAssign ls)) (I.arguments M ls xs c)) args := by
   have ⟨⟨ci, lookup, levels⟩, sp, major⟩ := majorSpine scope b hb inputs fit c hi
   have ⟨cv, caps, found, lps, _, _, read, _⟩ := A.ok.2.2.1 A.t A.t.isLt
-  rw [A.member, S.headKeep lookup] at found
+  rw [A.member, S.keepPushed I.headLayout I.headSub lookup] at found
   cases Option.some.inj found
   have lsLen : (lv (I.recAssign ls) (I.row c).lvls).length = cv.levelParams.length :=
     (List.length_map _).trans levels
@@ -194,7 +194,7 @@ theorem branchFrom (hi : FitsS (A.D.ids A.t A.φ (I.arguments M ls xs c)) args)
     have lt : i < A.D.nIdx A.t := hi.length_eq ▸ li
     have same := res i lt
     rw [projS_ptAt_mkTower (A.ok.1.idxOk _ _ A.params _ A.bound) hi lt,
-      atD li, atD ri] at same
+      List.getD_eq_getElem li, List.getD_eq_getElem ri] at same
     exact same.symm
   exact A.branch.mpr ⟨hj, hf, eq, rfl⟩
 
@@ -327,7 +327,7 @@ theorem compareValue {names : List Name} {ls : List Level} (ρ : BVarIdx → V) 
       split
       · rename_i i hf
         by_cases hi : i < holes.length
-        · rw [eval_const, atD hi, ← atD hi default]
+        · rw [eval_const, List.getD_eq_getElem hi, ← List.getD_eq_getElem hi default]
           exact member _ _ hf hi _
         rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt hi)]
         rfl

@@ -13,7 +13,7 @@ public section
 # The seed frames at the root valuation
 
 The values a seed frame's key takes at the root.  `rootFit` reads the block's parameter values
-off a fitting recursor prefix; `Stored.seedPlaced` adds that the parameter arguments of every
+off a fitting recursor prefix; `seedPlaced` adds that the parameter arguments of every
 seed key are framed at the root depth and placed at the root valuation at the carriers.
 `VisitData` (`VisitRoot.lean`) takes the parameter fit from it, and `VisitData.all`
 (`Visit.lean`) starts the walk of a nested class at its placed seed key.
@@ -63,7 +63,7 @@ theorem rootFit (m : EnvModel V env) (a : EnvModel V I.E) (ha : a.M = I.heads m.
 /-- **The seed keys are placed at the root**: the first `nP` values of a fitting recursor prefix
 fit the block's parameters, and every parameter argument of a seed key is framed at the root
 depth and placed at the root valuation at the carriers. -/
-theorem Stored.seedPlaced (_S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M)
+theorem seedPlaced (m : EnvModel V env) (off : OffBase env m.M)
     (a : EnvModel V I.E) (ha : a.M = I.heads m.M) (scope : ClassGenScoped I.gen.g)
     (fit : FitsS (I.recPrefix m.M ls) xs) :
     let ψ := I.recAssign ls

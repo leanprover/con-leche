@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Model.Inductives.Bare
+public import ConLeche.Model.Inductives.RecursorTypes
 import ConLeche.Verify.Inductives.StreamRecsInv
 import ConLeche.Verify.Cached.BlockPushes
 import ConLeche.Verify.CheckerF

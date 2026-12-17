@@ -138,20 +138,6 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
   {raw : BlockShape} {I : IndSig env block raw env₂} {N M : Name → List Nat → V}
   {xs : List V} {ls : List Nat}
 
-theorem mkAppend (f : Expr) (as bs : List Expr) :
-    Expr.mkAppN f (as ++ bs) = Expr.mkAppN (Expr.mkAppN f as) bs := by
-  induction as generalizing f with
-  | nil => rfl
-  | cons a as ih => exact ih (.app f a)
-
-/-- A declaration of the formers' and constructors' environment is a declaration of `env₂`. -/
-theorem Stored.headKeep (S : I.Stored) {n : Name} {ci : ConstantInfo}
-    (found : I.headEnv.find? n = some ci) : env₂.find? n = some ci := by
-  rcases atDelta I.headLayout found with old | new
-  · exact S.keep _ _ old
-  rw [← Env.find?_name found]
-  exact S.find (I.headSub.subset new)
-
 /-- The application of branch `j`'s constructor to the class's parameters, in the minor premise's
 conclusion, is `Opened` at a fitting prefix. -/
 theorem Stored.ctorCheck (S : I.Stored) (scope : ClassGenScoped I.gen.g)
@@ -171,7 +157,7 @@ theorem Stored.ctorCheck (S : I.Stored) (scope : ClassGenScoped I.gen.g)
     unfold ClassGen.conclusion at read
     rw [I.rowEq, Expr.mkAppN_append_one] at read
     have call := read.app.2
-    rw [mkAppend] at call
+    rw [Expr.mkAppN_append] at call
     exact ⟨_, call.fn⟩
 
 /-- **The class's parameters fit its class model** at a fitting prefix, and the branch's
@@ -192,7 +178,7 @@ theorem Stored.classFit (S : I.Stored) (scope : ClassGenScoped I.gen.g)
   have hit := I.branchAt c j
   have ⟨hj, name, np, nf, levels, strip, t, found⟩ := A.entries.2 _
     (List.getElem?_eq_some_iff.mp hit).1 _ _ hit
-  have eq := Option.some.inj ((S.headKeep lookup).symm.trans found)
+  have eq := Option.some.inj ((S.keepPushed I.headLayout I.headSub lookup).symm.trans found)
   subst ci
   have res := (b.wf.consts _ (Env.find?_mem lookup)).2.2.1
   change x.cv.type.constsResolve I.headEnv = true at res

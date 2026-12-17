@@ -196,6 +196,18 @@ theorem fvarLeaves_replaceFVars {g : Nat → Option Expr} :
     intro l hl
     simp only [replaceFVars, fvarLeaves, List.mem_append, List.not_mem_nil] at * <;> grind
 
+/-- A constant applied to the parameter placeholders is a placeholder application
+(`phApp?`). -/
+theorem phApp?_nestPhs (c : Name) (us : List Level) (n : Nat) :
+    (mkAppN (.const c us) (nestPhs n)).phApp? 0 n = some (c, us) := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    rw [nestPhs, List.range_succ, List.map_append, List.map_singleton, mkAppN_append_one]
+    change (Expr.app (mkAppN (.const c us) (nestPhs n)) (.fvar n (.sort .zero))).phApp? _ _ = _
+    rw [phApp?, ite_eq_left (Nat.zero_add _).symm]
+    exact ih
+
 end ConLeche.Expr
 
 namespace ConLeche
