@@ -1308,13 +1308,16 @@ theorem scanHints_agrees' (b : ByteArray) (v : USize) :
     rw [hspec]
     by_cases ha : matchLit b (v + 1) "abbrev\"".toUTF8 0 = true
     · simp only [ha, ↓reduceIte]
-      exact hints_lit (h := .abbrev) h34 ha tail_abbrev (by decide) (by simp [Json.strBody])
+      -- (`have` first: elaborating `hints_lit` against the goal costs 50 % of this file)
+      have h := hints_lit (h := .abbrev) h34 ha tail_abbrev (by decide) (by simp [Json.strBody])
         (unescape_plain (by simp) (by decide) rfl) rfl
+      exact h
     · simp only [ha, Bool.false_eq_true, ↓reduceIte]
       by_cases ho : matchLit b (v + 1) "opaque\"".toUTF8 0 = true
       · simp only [ho, ↓reduceIte]
-        exact hints_lit (h := .opaque) h34 ho tail_opaque (by decide) (by simp [Json.strBody])
+        have h := hints_lit (h := .opaque) h34 ho tail_opaque (by decide) (by simp [Json.strBody])
           (unescape_plain (by simp) (by decide) rfl) rfl
+        exact h
       · simp only [ho, Bool.false_eq_true, ↓reduceIte]
         have hS := scanString_agrees b v
         split
