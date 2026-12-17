@@ -18,10 +18,10 @@ real checker #src("ConLeche/Rules/Rel.lean", 195, 210)[reduces a projection of a
 constructor application to that field] and #src("ConLeche/Rules/Rel.lean", 706, 714)[infers its type from
 the table]\; in the model a structure value is the tagged tuple of
 @sec:ext-eta and a projection reads a component, which
-#src("ConLeche/Model/Inductives/Projection.lean", 188, 195)[the
+#src("ConLeche/Model/Inductives/Projection.lean", 210, 217)[the
 install of the table] establishes
-(#src("ConLeche/Model/Inductives/Projection.lean", 131, 137)[its typing law]
-and #src("ConLeche/Model/Inductives/Components.lean", 68, 75)[its ι law]).]
+(#src("ConLeche/Model/Inductives/Projection.lean", 151, 157)[its typing law]
+and #src("ConLeche/Model/Inductives/Components.lean", 87, 94)[its ι law]).]
 
 #left-out[Mutual inductive types][Several types declared together,
 each constructor free to mention any of them. The real checker

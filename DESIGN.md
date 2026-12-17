@@ -215,11 +215,14 @@ route takes declines (exit 2) naming its class.
   There is no conformance check (`ConLeche/Conformance/` and charter
   item 6 retired at GENREC M3).  The model: the least fixed TUPLE of
   the block's operator, closed by accessibility (`closed_of_acc`,
-  `SetModel/Access.lean`), each recursor the unique value of its graph
-  (`SetModel/GraphRec.lean`); the fold's step is `declBlock`
-  (`Model/Inductives/DeclBlockStep.lean`), reading the recursor stage
-  through `genRecStage` (`Model/Inductives/GenRecFinal.lean`).  OVERVIEW
-  §5 is the current human-facing account.
+  `SetModel/Access.lean`); each recursor the unique value of its graph,
+  a Lean inductive relation over calls (`Algebra.Eval`,
+  `SetModel/Recursor.lean`), determined by the facts of `Algebra.Sound`
+  (task #679).  The fold's step is `blockInstall`
+  (`Model/Inductives/Install.lean`, the inductive tier's `install`);
+  every file of `Model/Inductives/` reads the run through one block
+  record, `IndSig` (`Signature.lean`), and its storage, `Stored`
+  (`Storage.lean`).  OVERVIEW §5 is the current human-facing account.
 * A block the recogniser does not read has its type formers checked as
   constants and then DECLINES (`checkShapeless`,
   `ConLeche/Kernel/CheckDecl.lean`).
@@ -129325,7 +129328,6 @@ so #671 goes as well.
 pre-#671 contents (no `PUnit` type pin), the `pr-release-17118-bd0d5ed` pinner and dump, fixture
 `natop_punit_type` and `natopPUnitOldDecline` deleted.  Should `PUnit` ever become a `Type`, the
 #671 record says what breaks and how it was fixed.
-
 
 ## TASK #673 — a JSON export not in its format is a reject, exit 1 (2026-12-14, agent/673-malformed-reject, base master 310a937fd)
 

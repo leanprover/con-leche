@@ -231,7 +231,7 @@ eliminator on a family whose sort _may_ be zero
 
 #real[
   The checker asks the constructor count of every family whose sort
-  may be zero (#src("ConLeche/Kernel/Inductives/BlockRec.lean", 82, 84)[the guard],
+  may be zero (#src("ConLeche/Kernel/Inductives/BlockRec.lean", 84, 86)[the guard],
   #src("ConLeche/Kernel/Inductives/GenRec.lean", 560, 562)[applied])
   but the #src("ConLeche/Kernel/Inductives/StructInstall.lean", 85, 99)[per-field condition]
   only of a family whose sort is provably zero, which is sound because
@@ -537,14 +537,14 @@ which holds in both cases, is used here only for monotonicity.
   (#src("ConLeche/Model/Env/LfpHoleOp.lean", 111, 113)[the hole operator]),
   and accessibility is read off the positivity
   check's run, case by case. A reading that mentions no hole is
-  #src("ConLeche/Model/Inductives/SupportPi.lean", 82, 85)[constant]
+  #src("ConLeche/Model/Inductives/SupportPi.lean", 122, 125)[constant]
   (the ordinary field); a function space over a hole-free domain,
   its fibres types, is
-  #src("ConLeche/Model/Inductives/SupportPi.lean", 121, 130)[accessible with its body's bound glued over the domain]
+  #src("ConLeche/Model/Inductives/SupportPi.lean", 168, 177)[accessible with its body's bound glued over the domain]
   (the reflexive field); a hole applied to hole-free arguments is
-  #src("ConLeche/Model/Inductives/SupportField.lean", 41, 45)[accessible with the bound ${pt}$]
+  #src("ConLeche/Model/Inductives/SupportField.lean", 56, 60)[accessible with the bound ${pt}$]
   (the recursive field). Assembled along the fields, that is
-  #src("ConLeche/Model/Inductives/Support.lean", 113, 116)[the fit's accessibility, for both kinds of family, with a bound in the universe for a type-valued one]
+  #src("ConLeche/Model/Inductives/Support.lean", 139, 142)[the fit's accessibility, for both kinds of family, with a bound in the universe for a type-valued one]
   (#src("ConLeche/SetModel/Access.lean", 56, 63)[the notion above]), and
   #src("ConLeche/Model/Env/Lfp.lean", 260, 263)[the operator's monotonicity] follows from it, as in the fragment.
   The fragment's simplification is to take the field kinds from the
@@ -727,19 +727,25 @@ at every argument. Then so is the recursor's set, since an abstraction
 is read by its values, and there is nothing to construct.
 
 #real[
-  The recursor's graph is an inductive predicate in Lean, shared by
-  all sorts. Over the set of majors, the graph is
-  #src("ConLeche/Model/Inductives/Recursor.lean", 62, 65)[the least relation]
-  closed under the rules, each read over the decodings of a major.
-  The graph has
-  #src("ConLeche/Model/Inductives/Recursor.lean", 88, 99)[exactly one value]
-  #src("ConLeche/Model/Inductives/Recursor.lean", 101, 109)[at every major]
-  by the family's own induction, and the equation at any decoding is
-  #src("ConLeche/Model/Inductives/Recursor.lean", 120, 123)[the $iota$ law].
-  At every major,
-  #src("ConLeche/Model/Inductives/Recursor.lean", 74, 75)[two decodings are equal, or the motive's value there has at most one member].
-  This is the elimination rule of @sec:ind-checks, read three ways
-  (#src("ConLeche/Model/Inductives/MotiveFit.lean", 125, 135)[the elimination guard]).
+  The recursor's graph is an inductive relation of Lean, the
+  metalanguage, shared by all sorts. It relates a _call_ (a class, its
+  indices and a major) to a value, and it is
+  #src("ConLeche/SetModel/Recursor.lean", 101, 104)[the least relation]
+  closed under the rules, each read over the decodings of the call's
+  major. What the rules must satisfy is
+  #src("ConLeche/SetModel/Recursor.lean", 129, 147)[one record of premises]:
+  the motive's values are types, the recursive calls of a decoded major
+  are valid, the minor premises have their types, the family's own
+  induction holds over the calls, and at every call
+  #src("ConLeche/SetModel/Recursor.lean", 141, 142)[two decodings are equal, or the motive's value there has at most one member].
+  From these the graph has
+  #src("ConLeche/SetModel/Recursor.lean", 158, 159)[at most one value]
+  and #src("ConLeche/SetModel/Recursor.lean", 172, 172)[at least one at every valid call],
+  and the equation at any decoding is
+  #src("ConLeche/SetModel/Recursor.lean", 196, 197)[the $iota$ law].
+  The premise on decodings is the elimination rule of
+  @sec:ind-checks, read three ways
+  (#src("ConLeche/Model/Inductives/MotiveFit.lean", 146, 156)[the three cases]).
   At $ell = 0$ the motive's values are truth values; at a type-valued
   family, tagged tuples are injective; at a proposition-valued family
   with a large eliminator, the subsingleton criterion makes the
@@ -846,7 +852,7 @@ and #src("ConLeche/Model/Rules/IotaSound.lean", 923)[the law] gives the rest.
   Every rule of the recursor of an accepted block
   #src("whitepaper/Fragment/InstallIota.lean", 827, 833)[satisfies its $iota$ law] in the model of @sec:ind-model.
   (Via #src("whitepaper/Fragment/IndRec.lean", 280, 290)[the equation on the semantic recursor]\; in con-leche,
-  #src("ConLeche/Model/Inductives/FiringLaws.lean", 260, 266)[the graph's equation], lifted to the law of @def:iota-law.)
+  #src("ConLeche/Model/Inductives/FiringLaws.lean", 294, 300)[the graph's equation], lifted to the law of @def:iota-law.)
 ] <thm:iota>
 
 #proof[
@@ -1091,7 +1097,7 @@ block's auxiliary recursor reads the minor premises of its own motive,
 
 #real[
   The block step is one theorem,
-  #src("ConLeche/Model/Inductives/Install.lean", 17, 22)[the install of a block],
+  #src("ConLeche/Model/Inductives/Install.lean", 28, 33)[the install of a block],
   read off the checker's run stage by stage. The rules of a stored
   recursor are read off its type there as here, and the checker
   accepts a recursor only where that reading is the one through its
