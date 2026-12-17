@@ -1,6 +1,7 @@
 module
 
-public import ConLeche.Model.Inductives.Recursor
+public import ConLeche.Model.Inductives.Positive
+public import ConLeche.SetModel.Recursor
 public import ConLeche.Model.BasisCons
 
 public section

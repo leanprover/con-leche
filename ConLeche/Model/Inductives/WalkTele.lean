@@ -120,28 +120,6 @@ end
 section
 open Sem
 
-theorem abstractUse (e : Expr) (d i j : Nat)
-    (h : (e.abstract1 d i).hasLooseBVar j = false) : e.hasLooseBVar j = false := by
-  induction e generalizing i j <;> simp_all [Expr.hasLooseBVar, Expr.abstract1] <;> grind
-
-theorem abstractFree (e : Expr) (d i : Nat) (h : (e.abstract1 d i).hasLooseBVar i = false) :
-    e.nestOcc [] d (d + 1) = false := by
-  induction e generalizing i with
-  | fvar n =>
-    by_cases eq : n = d
-    · simp [eq, Expr.abstract1, Expr.hasLooseBVar] at h
-    simp [Expr.nestOcc]; omega
-  | _ => simp_all [Expr.nestOcc, Expr.hasLooseBVar, Expr.abstract1] <;> grind
-
-theorem abstractEarlier (e : Expr) {d b : Nat} (lt : b < d) (i : Nat)
-    (h : (e.abstract1 d i).nestOcc [] b (b + 1) = false) : e.nestOcc [] b (b + 1) = false := by
-  induction e generalizing i with
-  | fvar n =>
-    by_cases eq : n = d
-    · simp [eq, Expr.nestOcc]; omega
-    simpa [Expr.abstract1, eq] using h
-  | _ => simp_all [Expr.nestOcc, Expr.abstract1] <;> grind
-
 theorem closeEarlier {bs : List Expr} {b d i : Nat} {e t : Expr} (lt : b < d)
     (free : (closeTelescope bs d t).nestOcc [] b (b + 1) = false) (he : bs[i]? = some e) :
     e.nestOcc [] b (b + 1) = false := by
@@ -151,7 +129,7 @@ theorem closeEarlier {bs : List Expr} {b d i : Nat} {e t : Expr} (lt : b < d)
     simp only [closeTelescope, Expr.nestOcc, Bool.or_eq_false_iff] at free
     cases i with
     | zero => exact (Option.some.inj he : a = e) ▸ free.1
-    | succ i => exact ih (d := d + 1) (by omega) (abstractEarlier _ (by omega) _ free.2) he
+    | succ i => exact ih (d := d + 1) (by omega) (Expr.nestOcc_abstract1_earlier _ (by omega) _ free.2) he
 
 theorem unusedBinder {bs : List Expr} {d i j : Nat} {e t : Expr}
     (h : structUsedLater (closeTelescope bs d t) 0 j = false)
@@ -165,7 +143,7 @@ theorem unusedBinder {bs : List Expr} {d i j : Nat} {e t : Expr}
         Expr.hasLooseBVarB_eq] at h
       cases i with
       | zero => omega
-      | succ i => exact closeEarlier (Nat.lt_succ_self _) (abstractFree _ d 0 h) he
+      | succ i => exact closeEarlier (Nat.lt_succ_self _) (Expr.nestOcc_of_abstract1_closed _ d 0 h) he
   | succ j ih =>
     cases bs with
     | nil => exact nomatch he
@@ -182,7 +160,7 @@ theorem unusedBinder {bs : List Expr} {d i j : Nat} {e t : Expr}
         rw [show d + (j + 1) = d + 1 + j by omega]
         apply ih (bs := bs) (i := i) _ (by omega) he
         simp only [structUsedLater, Nat.zero_add, strip, Expr.hasLooseBVarB_eq]
-        exact abstractUse _ _ _ _ h
+        exact Expr.hasLooseBVar_of_abstract1 _ _ _ _ h
 
 theorem walkUnused {n d j i : Nat} {ks : List NestFieldKind} {nds : List Expr} {e t : Expr}
     {k : NestFieldKind} (len : nds.length = n)

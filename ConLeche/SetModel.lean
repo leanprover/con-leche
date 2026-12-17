@@ -10,6 +10,7 @@ public import ConLeche.SetModel.Access
 public import ConLeche.SetModel.PiTele
 public import ConLeche.SetModel.PiTeleSort
 public import ConLeche.SetModel.Truth
+public import ConLeche.SetModel.Recursor
 
 @[expose] public section
 
@@ -22,7 +23,7 @@ Set constructions over an abstract `SetTheory V` that mention neither
 * `Ops` — `piR`/`lamR`/`app`, the two-regime dependent function space and
   abstraction (the `R` is *regime*);
 * `Value` — the built-in constants' value towers (`natRecV`,
-  `quotLiftV`, `psigmaV`, …) over `piR`/`lamR`;
+  `quotLiftV`, `choiceV`, …) over `piR`/`lamR`;
 * `TupleTower` — the uniform tuple model for directly-installed
   structures: `sigmaSet`-built, unit-terminated pair towers, the
   tupler `mkTower` and the projection family (namespace

@@ -1,11 +1,11 @@
 module
 
-public import ConLeche.Model.Inductives.Positive
+public import ConLeche.SetModel.PiTele
 
 public section
 
-namespace ConLeche.Model
-open SetModel SetTheory Tower
+namespace ConLeche.SetModel
+open SetTheory Tower
 
 universe w
 variable {V : Type w} [SetTheory V] {k : Nat}
@@ -139,4 +139,4 @@ theorem Sound.apply {c : Fin k} {xs : List V} {x : V}
   rw [appList_append, appList_lamTele _ hx, appList_cons, appList_nil, app_lamV hm]
 
 end Algebra
-end ConLeche.Model
+end ConLeche.SetModel

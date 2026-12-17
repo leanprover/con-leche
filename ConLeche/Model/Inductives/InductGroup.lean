@@ -249,18 +249,6 @@ theorem classMatchSplit {tys as bs : List Expr} {us vs : List Level}
     exact ⟨lv, h⟩
   simp [pure, Except.pure] at h
 
-theorem canonLeaves {e : Expr} (ws : e.fvarsBelow pfvs.length) :
-    ∀ l ∈ (targetCanonParams pfvs e).fvarLeaves, ∃ x ∈ pfvs, l ∈ x.fvarLeaves := by
-  unfold targetCanonParams
-  induction e with
-  | fvar i ty =>
-    have hi : i < pfvs.length := ws
-    rw [Expr.replaceFVars, List.getElem?_eq_getElem hi, Option.getD_some]
-    exact fun _ h => ⟨_, List.getElem_mem hi, h⟩
-  | _ =>
-    simp only [Expr.replaceFVars, Expr.fvarLeaves, List.mem_append, Expr.fvarsBelow] at *
-    grind
-
 theorem compareFrame {names : List Name} {ls : List Level} {e t : Expr}
     (h : ∀ x ∈ pfvs ++ holes, Expr.WScoped d x ∧ Expr.LeavesBounded x ∧ FvarsOk M ψ τ x)
     (he : e.fvarB ≤ pfvs.length)
@@ -273,7 +261,7 @@ theorem compareFrame {names : List Name} {ls : List Level} {e t : Expr}
       ∃ x ∈ pfvs ++ holes, l ∈ x.fvarLeaves := by
     intro l hl
     rcases targetAbs_fvarLeaves _ l hl with src | ⟨x, hx, val⟩
-    · have ⟨x, hx, leaf⟩ := canonLeaves ws l src
+    · have ⟨x, hx, leaf⟩ := targetCanonParams_fvarLeaves ws l src
       exact ⟨x, List.mem_append_left _ hx, leaf⟩
     exact ⟨x, List.mem_append_right _ hx, val⟩
   refine ⟨⟨targetAbs_WScoped (fun x hx => (h x (List.mem_append_right _ hx)).1) _
