@@ -129720,3 +129720,90 @@ olean gate 722/722, self-check, olean compare 0 differences, axioms pinned (75),
 90/92, e2e 717/717, trusted and `--jobs` sweeps without divergence.  Whitepaper link anchors
 repointed (`whitepaper/links-gate.sh --update`).  README not touched (it names no level
 algorithm).
+
+## TASK #679 — adopting PR #35: the inductive tier around `IndSig`, the recursor graph as a Lean inductive relation (2026-12-17, agent/679-adopt-pr35, base master e3f386afa)
+
+**Rulings (maintainer, 2026-12-17).**  Adopt leanprover/con-leche#35 (IntGrah; eight "wip"
+commits, squashed to 71e82be64 with the author kept).  The cleanups it needed are done here, by
+us, rather than requested from the author.  The recursor change is accepted knowing its cost:
+a first-order set theory (open PR #26) cannot quantify over a Lean relation, so it would need a
+set-level graph again behind the `Algebra`/`Sound` interface, plus definability witnesses for
+`Algebra`'s fields; the interface keeps that swap local to `SetModel/Recursor.lean`.
+
+**What changed.**  Proof tiers only: no `Kernel/`, `Cached/`, `Frontend/` or `Driver/` change;
+the challenge's import closure loses only unused theorems.
+
+* `Model/Inductives/` is rewritten around one block record: `IndSig env block raw env₂`
+  (`Signature.lean`) is everything read off one accepted `BlockRun` (built once by
+  `IndSig.ofRun`; no later file inverts the run), `Stored` (`Storage.lean`) is how `env₂` stores
+  the block.  `blockInstall` (`Install.lean`) is the inductive tier's `install`.  140 files,
+  50 468 lines → 69 files, 17 257 lines.
+* **The recursor.**  Its graph was a least fixed point inside the set theory
+  (`SetModel/GraphRec.lean`, `GraphRecKit`, its monotonicity through `HoleAcc`/`HoleClose`).
+  It is now a Lean inductive relation over CALLS (class, indices, major), `Algebra.Eval`
+  (`SetModel/Recursor.lean`, namespace `ConLeche.SetModel`; no `Expr`).  `Algebra.Sound` asks
+  five facts: the motive at a valid call is a type (`target`), recursive calls of a decoded
+  major are valid (`child`), the rule's right-hand side is typed (`minor`), the uniqueness
+  disjunction — two decodings are equal or the motive is a subsingleton (`unique`, official's
+  `elim_only_at_universe_zero`; discharged three ways by `Stored.branchUnique`) — and the
+  induction principle of the majors (`induction`).  From them: `functional`, `total`, `value`
+  (by `Classical.choose`, as the old selector did: in neither version is choice used inside
+  the set theory), `iota`, and `leaf`/`leaf_mem`/`apply`.  Inductive TYPES are still least
+  fixed points in the set theory (`LfpTuple`, `closed_of_acc`); only the recursor's graph moved
+  to the metalanguage.
+* Accessibility is read off the positivity run as supports (`Support*.lean`); the monotonicity
+  lemmas the set-level graph needed are gone with it.
+* `Verify/Cached/{OpsC,GuardsC}`: uniform pure-side walk proofs; `Verify/Scan/Proof/*`: shorter
+  proofs.
+
+**Deleted** (172 files): the old install proof `Verify/EnvExt*`, `Verify/Extend/Recs`,
+`Verify/ConstsBound`, `Verify/ProjTele`, the generated-walk facts of `Verify/Inductives/`
+(`GenWalk*`, `GenNodeFacts`, `GenRunFacts`, `GenDepth`, `GenK53Rename`, `BlockRecRun`,
+`ClassMatchRun`, `ClassGenMinorSyn`, `HoleBack`, `NfMemberFree`, `PosAnn`, `PosKeyLeaves`),
+`Semantics/Inductives/{BlockConsFind,HoleAcc,OpenTele,TeleAccF}`,
+`SetModel/{GraphRec,HoleClose,NestRec,NestRecCls,RecFam,RecTele,UnionRec}`,
+`Model/Env/BlockLfpMono` and 140 files of `Model/Inductives/` (`Block*`, `Gen*`, `Target*`,
+`Cont*`, `Struct*`, …).  **The parked #646 branch `unique-inductive-interpretation` (3d35b7340)
+imports 49 of them** (`Verify/EnvExt`, `GenWalk*`, `HoleBack`, `BlockConsFind`, `OpenTele`,
+`Model/Inductives/Block*`, `Gen*`, …): resuming it means re-deriving what it used against
+`IndSig`/`Stored`, or restoring the files from e3f386afa on that branch alone.
+
+**Our cleanups.**
+* Lane A (merge 1c16f50c4): `Model/Inductives/*` open a plain `public section` with 58
+  targeted `@[expose]` (found by building); a module docstring on every file and docstrings on
+  the records and headline theorems (`Algebra.Sound` explains why the rules determine the
+  recursor, with the negative control); `Model/Inductives/Recursor.lean` →
+  `SetModel/Recursor.lean`; the Expr-only lemmas to `Verify/Inductives/TargetAuxFire.lean`
+  (`Expr.hasLooseBVar_of_abstract1`, `Expr.nestOcc_of_abstract1_closed`,
+  `Expr.nestOcc_abstract1_earlier`) and `RecCheckScope.lean` (`targetCanonParams_fvarLeaves`);
+  files renamed `AtPoint` → `RuleEntry`, `MajorFit` → `RuleAt`, `Read` → `Abstracted`,
+  `Child` → `CallValid`; docstrings no longer name deleted declarations.
+* Lane B (merge 1e939ebd7): the scan proofs (`Objects`, `LineLoop`) use labelled `case`s
+  instead of goal-consuming local macros; `lineFields` is the flat table again (a private
+  `LineSlot` view with `lineFields_eq`); `OpsC`'s private `cut_eq` replaced by core
+  `iteInduction` (as `GuardsC`); `KeyTable`'s unneeded `maxRecDepth` removed.
+* Lane C (this record): documents (OVERVIEW §5 and module map, whitepaper §4–§7 anchors and
+  the §4 recursor paragraph, this file's standing inductive paragraph); `pub-import-plan.py`'s
+  nine new FALLBACK entries carry their measured reasons, and 213 pairs naming a module that no
+  longer exists are deleted.
+
+**Numbers** (`instructions:u`).  `lake build` 5.11 T → 4.32 T (−15.4 %), no module slower;
+`lake test` 0.51 T, unchanged.  Lane B per file: `Objects` 128.5 → 125.9 G, `LineLoop`
+43.6 → 40.9 G, `KeyTable` 33.9 G unchanged, `OpsC` 9.67 → 11.37 G (+17.6 %, the price of
+`iteInduction` over the private `cut_eq`).
+
+**Open follow-ups.**
+* Unused parameters: `Stored.seedPlaced` (`_S`, `VisitSeed.lean`), `Stored.groupClassMatch`
+  (`InductParams.lean`).
+* `Stored.innerKeep` (`FieldUniqueness.lean`) and `Stored.headKeep` (`RuleParams.lean`) are
+  duplicates.
+* General `Expr` lemmas in the `IndSig` namespace in `InductCall`/`InductField` belong in
+  `Verify/`.
+* Vague names: `symbol`, `atD`, `hit`, `basis`; files `Values`, `Bare`, `InductGroup`.
+* `key_branch` (`KeyTable.lean`) stays a local macro: the split proof costs 11×.
+* `Positive.lean` stays in `Model/` (it states `LfpDatum`).
+
+**Gates.**  `lake build`, `lake test` warning-free (the `DiscC4.lean:620` `Try this` info is
+pre-existing); layering, shake (353 removals allowlisted; 152 fallbacks, none demotable),
+overview-links, quote-gate, no-local-paths, challenge, whitepaper link gate and `build.sh`
+green; self-check: olean 15 axioms justified, json 15 axioms justified, exit 0.
