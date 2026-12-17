@@ -86,7 +86,7 @@ theorem Expr.getAppArgs_instantiate1_fvar (e ty : Expr) (d k : Nat) :
   | bvar => simp only [Expr.instantiate1]; split <;> simp [Expr.getAppArgs] <;> split <;> rfl
   | _ => rfl
 
-theorem Nat.le_foldl_max {n b : Nat} {ns : List Nat} (h : n ≤ b ∨ n ∈ ns) : n ≤ ns.foldl max b := by
+theorem le_foldl_max {n b : Nat} {ns : List Nat} (h : n ≤ b ∨ n ∈ ns) : n ≤ ns.foldl max b := by
   induction ns generalizing b with
   | nil => simpa using h
   | cons x xs ih =>

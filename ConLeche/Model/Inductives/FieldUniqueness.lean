@@ -40,8 +40,8 @@ theorem getElem_eq_of_eval_fvars {xs : List Expr} (eq : xs.map (eval M ψ (setFs
     Option.map_some, Option.some.injEq, eval_fvar, eval_fvar] at same
   have atF := setFs_at (σ := σ₀) (i := 0) fs hi
   have atG := setFs_at (σ := σ₀) (i := 0) gs hj
-  rw [Nat.zero_add, List.getD_eq_getElem hi] at atF
-  rw [Nat.zero_add, List.getD_eq_getElem hj] at atG
+  rw [Nat.zero_add, getD_eq_getElem_of_lt hi] at atF
+  rw [Nat.zero_add, getD_eq_getElem_of_lt hj] at atG
   exact atF.symm.trans (same.trans atG)
 
 end
@@ -280,7 +280,7 @@ theorem fieldsDetermined {cv : ConstantVal} {s : Level} {nP nF : Nat} {prop : Bo
     have point := mem_univ_zero hs mem
     rw [List.getElem_append_right (by omega)] at point
     simp only [len, Nat.add_sub_cancel_left] at point
-    rw [List.getD_eq_getElem (by omega : i < ys.length)]
+    rw [getD_eq_getElem_of_lt (by omega : i < ys.length)]
     exact point
   have ⟨ty, var, point⟩ := atField fs hf
   have ⟨_, _, point'⟩ := atField gs hg
@@ -294,7 +294,7 @@ theorem fieldsDetermined {cv : ConstantVal} {s : Level} {nP nF : Nat} {prop : Bo
       · exact .inl (Level.isEquiv_sound z ψ)
       exact .inr (List.contains_iff_mem.mp idx)
   rcases alt with zero | idx
-  · rw [← List.getD_eq_getElem hi empty, ← List.getD_eq_getElem hj empty, point zero, point' zero]
+  · rw [← getD_eq_getElem_of_lt hi empty, ← getD_eq_getElem_of_lt hj empty, point zero, point' zero]
   rw [var] at idx
   have same := getElem_eq_of_eval_fvars eq idx
       (by rw [List.length_append]; omega) (by rw [List.length_append]; omega)

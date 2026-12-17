@@ -149,7 +149,7 @@ theorem Stored.indexBound (S : I.Stored) (m : EnvModel V env) (off : OffBase env
     unfold piDom
     rw [piBody_piBody (stripPis_mono strip (Nat.add_le_add_left (Nat.le_of_lt hk) _))]
   rw [← pushList_append, eq, ← ev]
-  exact univ_mono (Nat.le_foldl_max (.inr (List.mem_map_of_mem (List.mem_of_getElem? mem)))) _ small
+  exact univ_mono (le_foldl_max (.inr (List.mem_map_of_mem (List.mem_of_getElem? mem)))) _ small
 
 end
 

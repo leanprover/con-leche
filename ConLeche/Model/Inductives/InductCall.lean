@@ -179,7 +179,7 @@ theorem fieldReadback {I : IndSig env block raw env₂}
   have il : i < fs.length := len.symm ▸ hi
   have ih : i < vs.length := count.symm ▸ hi
   have eq : (vs.map Expr.fvarTypeD).getD i default = (vs.getD i default).fvarTypeD := by
-    rw [List.getD_eq_getElem (by rw [List.length_map]; exact ih), List.getElem_map, List.getD_eq_getElem ih]
+    rw [getD_eq_getElem_of_lt (by rw [List.length_map]; exact ih), List.getElem_map, getD_eq_getElem_of_lt ih]
   have ⟨_, _, ty, out⟩ := targetPiDomsWith_eval (d := I.p.nP + I.p.k) (n := k) (M := I.heads M)
     (ψ := I.recAssign ls) (σ := setFs σ₀ 0 xs)
     (ρ := ρ₀) (targetPiDomsWith_openPisAtFvars op)

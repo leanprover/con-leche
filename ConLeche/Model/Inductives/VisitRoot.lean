@@ -194,7 +194,7 @@ theorem rootImage (I : IndSig env block raw env₂) {i : Nat} {c : Fin I.gen.Ms.
     change I.gen.ctx.names.getD _ _ = _ at nm
     rw [I.rootCtx.1] at nm
     change I.p.memberNames.getD _ _ = _ at nm
-    rw [List.getD_eq_getElem lt] at nm
+    rw [getD_eq_getElem_of_lt lt] at nm
     rcases I.whichClass c with ⟨h, w, _⟩ | ⟨h, _⟩
     · rw [← nm, I.nodup.idxOf_getElem _ lt] at h
       exact ⟨ar.symm ▸ I.rootParamLen.trans w.symm, h⟩

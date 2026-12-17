@@ -129815,7 +129815,7 @@ imports 49 of them** (`Verify/EnvExt`, `GenWalk*`, `HoleBack`, `BlockConsFind`, 
   `fitsS_openTele_of_closeTelescope`, `replaceIndex` → `eval_abstractRange_replaceFVars`,
   `extendRead` → `eval_extendF`, `argsFrame`/`placedArgs` → `Frame.getAppArgs`/
   `FvarsOk.getAppArgs`.
-* Vague names: `atD` → `List.getD_eq_getElem` (`InferLemmas.lean`; core has only
+* Vague names: `atD` → `getD_eq_getElem_of_lt` (`InferLemmas.lean`; core has only
   `getD_eq_getElem?_getD`), `symbol` → `ClassGen.ihType_inv` (`Verify/Inductives/
   ClassGenScope.lean`, beside `ihType`), `hit` → `Expr.phApp?_nestPhs` (`Verify/Inductives/
   ReplaceApps.lean`, beside `replaceApps_mkAppN_hit`), `basis` → `basisPinned_push`; files
@@ -129830,7 +129830,7 @@ imports 49 of them** (`Verify/EnvExt`, `GenWalk*`, `HoleBack`, `BlockConsFind`, 
   `ReplaceApps`, `NestCallSyn`, `NestNfScope`.
 * `whitepaper/NOTES.md`, `PLAN.md`: dated notes that `GraphRecKit`, `HoleAcc`, `HoleClose` are
   replaced by `Algebra`/`Sound` (`SetModel/Recursor.lean`) and the supports.
-* The rest of `Model/Inductives` swept the same way (coordinator, 2026-12-17): every lemma in
+* The rest of `Model/Inductives` swept the same way (lane D, 2026-12-17): every lemma in
   the `IndSig` namespace whose statement names no `IndSig`/`Stored` value left it, 121 lemmas.
   Model-free ones to three new `Verify/Inductives` modules; `Expr`, `eval` and support lemmas
   needing Semantics to `ConLeche.Model`, in a block at the head of their files.  `familiesAt`
@@ -129853,7 +129853,7 @@ imports 49 of them** (`Verify/EnvExt`, `GenWalk*`, `HoleBack`, `BlockConsFind`, 
   `closeEarlier`→`nestOcc_closeTelescope_domain`.
   `ExprShape.lean` (annotations, scoping, spines): `applyParams`→`structPsAt_succ_instantiate1`,
   `abstractLevels`→`allLevelParamsDefined_nestCanonCrest`,
-  `argsOpen`→`Expr.getAppArgs_instantiate1_fvar`, `foldMax`→`Nat.le_foldl_max`,
+  `argsOpen`→`Expr.getAppArgs_instantiate1_fvar`, `foldMax`→`le_foldl_max`,
   `replaceSame`→`Expr.replaceFVars_congr_below`, `erasedRanges`→`Expr.erasedEq_ranges`,
   `canonErased`→`targetCanonParams_erasedEq`, `equivListSelf`→`Level.isEquivList_self`,
   `closeMajor`→`closeTelescope_forallE_sort`, `scopeBack`→`Expr.wscoped_of_erasedEq`,
@@ -129895,20 +129895,21 @@ imports 49 of them** (`Verify/EnvExt`, `GenWalk*`, `HoleBack`, `BlockConsFind`, 
   `prefixHolds`→`supportHolds_setFs`, `evalAtOcc`→`eval_congr_nestOcc`,
   `ordinaryInv`→`supportDepends_inv`, `walkLength`→`posD_tele_length`,
   `valueAt`→`fitsS_evalTele_mem`, `unusedBinder`→`structUsedLater_nestOcc`,
-  `walkUnused`→`nestOcc_of_u4`.
+  `walkUnused`→`nestOcc_later_field_false`.
+* Final pass before landing: the new `Verify/Inductives/{RunInversions,ExprShape}` imports
+  follow `pub-import-plan.py` and the #223 criterion (fourteen demoted, three dropped;
+  `ExprShape`'s `Subst` and `ClassGenScope` re-exports kept with a measured FALLBACK reason);
+  no lemma of ours in a core namespace (`List.getD_eq_getElem` → `getD_eq_getElem_of_lt`,
+  Mathlib has the former name; `Nat.le_foldl_max` → `le_foldl_max`), and the positivity
+  condition's internal label out of a name (`nestOcc_of_u4` → `nestOcc_later_field_false`).
 
 Remaining:
 * `key_branch` (`KeyTable.lean`) stays a local macro: the split proof costs 11×.
 * `Positive.lean` stays in `Model/` (it states `LfpDatum`).
 
-**Gates.**  `lake build`, `lake test` warning-free (the `DiscC4.lean:620` `Try this` info is
-pre-existing); layering, shake (353 removals allowlisted; 152 fallbacks, none demotable),
-overview-links, quote-gate, no-local-paths, challenge, whitepaper link gate and `build.sh`
-green; self-check: olean 15 axioms justified, json 15 axioms justified, exit 0.
-
-**Gates (lane D, after the follow-ups and the sweep).**  `lake build`, `lake test` warning-free
-(the `DiscC4.lean:620` info as before); layering, shake (350 removals allowlisted, one new:
-`Generation`'s `GenRecScoped` re-export, needed by dot-notation; 152 fallbacks, none
-demotable), trust-surface, plain-reach, binary-link, overview-links, quote-gate, no-local-paths,
-challenge and the whitepaper link gate (anchors re-synced) green; self-check: olean 15 axioms
-justified, json 15 axioms justified, exit 0.
+**Gates** (final tree).  `lake build`, `lake test` warning-free (the `DiscC4.lean:620`
+`Try this` info is pre-existing); `tests/arena.sh` green: layering, shake (350 removals
+allowlisted; pub-imports none demotable), trust-surface, plain-reach, binary-link,
+overview-links, quote-gate, whitepaper links, no-local-paths, challenge, olean gate 722/722,
+e2e 717/717, arena tutorial 90/92 as recorded, trusted and `--jobs` sweeps without divergence,
+axioms pinned; self-check: olean and json each justify all 15 challenge names.

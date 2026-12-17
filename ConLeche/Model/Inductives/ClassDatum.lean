@@ -182,7 +182,7 @@ theorem eval_targetAbs {names : List Name} {ls : List Level} (ρ : BVarIdx → V
       split
       · rename_i i hf
         by_cases hi : i < holes.length
-        · rw [eval_const, List.getD_eq_getElem hi, ← List.getD_eq_getElem hi default]
+        · rw [eval_const, getD_eq_getElem_of_lt hi, ← getD_eq_getElem_of_lt hi default]
           exact member _ _ hf hi _
         rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_lt hi)]
         rfl
@@ -364,7 +364,7 @@ theorem branchFrom (hi : FitsS (A.D.ids A.t A.φ (I.arguments M ls xs c)) args)
     have lt : i < A.D.nIdx A.t := hi.length_eq ▸ li
     have same := res i lt
     rw [projS_ptAt_mkTower (A.ok.1.idxOk _ _ A.params _ A.bound) hi lt,
-      List.getD_eq_getElem li, List.getD_eq_getElem ri] at same
+      getD_eq_getElem_of_lt li, getD_eq_getElem_of_lt ri] at same
     exact same.symm
   exact A.branch.mpr ⟨hj, hf, eq, rfl⟩
 

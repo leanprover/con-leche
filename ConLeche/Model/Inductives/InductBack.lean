@@ -139,7 +139,7 @@ theorem InductReadback.push (h : I.InductReadback M ls xs prog τ)
     change i - (I.gen.ctx.nP + I.gen.ctx.names.length + prog.length) < grp.length
     omega
   rw [show i = d + (i - d) by omega, nestHoleImg_grpNews ws k, Option.getD_some, eval_mkAppN_appList, eval_const,
-    FrameAt.insert, setFs_at _ (by rw [List.length_map]; exact k), List.getD_eq_getElem (by rw [List.length_map]; exact k),
+    FrameAt.insert, setFs_at _ (by rw [List.length_map]; exact k), getD_eq_getElem_of_lt (by rw [List.length_map]; exact k),
     List.getElem_map]
   have eq : (ds.map (·.replaceFVars (nestHoleImg I.gen.ctx prog))).map
       (eval (I.heads M) φ (setFs σ₀ 0 xs) ρ₀) = ps := by

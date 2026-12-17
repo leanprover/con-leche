@@ -62,7 +62,7 @@ theorem Stored.matchArguments (S : I.Stored) (m : EnvModel V env) (off : OffBase
   have hole (i : Nat) (hi : i < I.p.k) :
       hs.getD i default = Expr.fvar (I.p.nP + i) I.p.members[i].cvT.type := by
     have hlt : i < hs.length := lenH.symm ▸ hi
-    rw [List.getD_eq_getElem hlt]
+    rw [getD_eq_getElem_of_lt hlt]
     simp [hs, targetHoles, BlockShape.formers, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi]
   have holeValue (i : Nat) (hi : i < I.p.k) :
       τ (I.p.nP + i) = N I.p.members[i].cvT.name us₀ := by

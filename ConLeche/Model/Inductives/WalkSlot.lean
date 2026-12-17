@@ -14,7 +14,7 @@ public section
 the parameters.  A field's bound reads `SupportDepends` of the field's normal form: the
 parameters and the earlier fields it mentions.  `prefixInv` shows that such a bound is the
 same at the valuation with the earlier fields at their values and at `paramPart nP σ` with any
-prefix that agrees at the ordinary fields: by U4 (`nestOcc_of_u4`, WalkTele.lean) no field's
+prefix that agrees at the ordinary fields: by U4 (`nestOcc_later_field_false`, WalkTele.lean) no field's
 normal form mentions an earlier non-ordinary field.  `FieldRead.normal` reads off a
 walked field that its normal form is scoped, mentions no hole when the field is ordinary, and
 reads as the field type; `supportDepends_inv` gives a hole-free normal form's reading the
@@ -129,7 +129,7 @@ theorem prefixInv {res : Expr} {nds : List Expr} {fs pre : List V}
   | some k =>
     by_cases eq : k = .ordinary
     · simp [eq]
-    rw [nestOcc_of_u4 len u4 hj h eq hd] at occ
+    rw [nestOcc_later_field_false len u4 hj h eq hd] at occ
     exact nomatch occ
 
 end ConLeche.Model.IndSig

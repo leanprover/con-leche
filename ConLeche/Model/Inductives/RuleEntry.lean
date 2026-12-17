@@ -91,10 +91,10 @@ theorem iota_pinValues {tc head : Expr} {n m p : Nat} {as : List Expr} {zs : Lis
   rw [List.length_map, List.length_drop, List.length_append] at l
   have nil : head.getAppArgs = [] := List.length_eq_zero_iff.mp (by omega)
   rw [nil, List.nil_append] at target
-  rw [← target, List.getD_eq_getElem (by omega : np + i < as.length),
-    List.getD_eq_getElem (by simp [ha]; omega : i < ((as.drop np).map (eval N ψ σ₀ (pushList ys ρ₀))).length),
-    List.getElem_map, List.getElem_drop, List.getD_eq_getElem (by omega : p + i < xs.length),
-    List.getD_eq_getElem (by rw [List.length_drop]; omega : i < (xs.drop p).length), List.getElem_drop]
+  rw [← target, getD_eq_getElem_of_lt (by omega : np + i < as.length),
+    getD_eq_getElem_of_lt (by simp [ha]; omega : i < ((as.drop np).map (eval N ψ σ₀ (pushList ys ρ₀))).length),
+    List.getElem_map, List.getElem_drop, getD_eq_getElem_of_lt (by omega : p + i < xs.length),
+    getD_eq_getElem_of_lt (by rw [List.length_drop]; omega : i < (xs.drop p).length), List.getElem_drop]
   exact ⟨rfl, rfl⟩
 
 end
@@ -115,7 +115,7 @@ theorem iotaIndexPin_eq_drop {tc : Expr} {n m p : Nat} {zs : List V}
   intro i hi hj
   have lt := Nat.lt_of_lt_of_eq hi len
   have ⟨a, b⟩ := iota_pinValues body count target len lx i lt
-  rw [← List.getD_eq_getElem hi empty, ← List.getD_eq_getElem hj empty, ← a, ← b]
+  rw [← getD_eq_getElem_of_lt hi empty, ← getD_eq_getElem_of_lt hj empty, ← a, ← b]
   exact eq i lt
 
 end
@@ -132,7 +132,7 @@ theorem ruleParamsRead_unique (h : RuleParamsRead N ψ cv np us rl xs ps)
   have k := Nat.lt_of_lt_of_eq hi h.1
   have a := h.2 i k
   have b := g.2 i k
-  rw [← List.getD_eq_getElem hi empty, ← List.getD_eq_getElem hi' empty]
+  rw [← getD_eq_getElem_of_lt hi empty, ← getD_eq_getElem_of_lt hi' empty]
   cases he : rl.fire <;> simp only [he] at a b <;> exact a.trans b.symm
 
 end
@@ -350,7 +350,7 @@ theorem sameD {n : Nat} {T : TeleS V n} (ty : TeleTy T) (hp : FitsS T ps) (hf : 
   have a : i < ps.length := hp.length_eq.symm ▸ hi
   have b : i < fs.length := hf.length_eq.symm ▸ hi
   have h := eq i hi
-  rw [List.getD_eq_getElem a, List.getD_eq_getElem b] at h ⊢
+  rw [getD_eq_getElem_of_lt a, getD_eq_getElem_of_lt b] at h ⊢
   exact h
 
 /-- The index pin compared away from the point (`IotaIndexPinC`) is the full pin
@@ -413,7 +413,7 @@ theorem RuleEntry.atPoint (lx : xs.length = r.mI) (ly : ys.length = np + rl.nfie
     have iy : i < ys.length := by omega
     have ip : i < (ys.take np).length := by omega
     have take : (ys.take np).getD i empty = ys.getD i empty := by
-      rw [List.getD_eq_getElem ip, List.getD_eq_getElem iy, List.getElem_take]
+      rw [getD_eq_getElem_of_lt ip, getD_eq_getElem_of_lt iy, List.getElem_take]
     have read := args.2 i hi
     rw [take]
     cases hm : (I.row q.c).member with
@@ -429,7 +429,7 @@ theorem RuleEntry.atPoint (lx : xs.length = r.mI) (ly : ys.length = np + rl.nfie
       have ix : i < xs.length := by omega
       have ik : i < (xs.take r.rP).length := by rw [e.hx]; omega
       have take' : (xs.take r.rP).getD i empty = xs.getD i empty := by
-        rw [List.getD_eq_getElem ik, List.getD_eq_getElem ix, List.getElem_take]
+        rw [getD_eq_getElem_of_lt ik, getD_eq_getElem_of_lt ix, List.getElem_take]
       rw [read, take']
       exact params.1 (by simp [q.fire, generatedFire, hm]) ptEq i hi (by omega)
   refine ⟨by rw [← eq, List.take_append_drop], ?_⟩

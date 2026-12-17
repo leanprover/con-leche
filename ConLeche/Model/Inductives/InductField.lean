@@ -227,7 +227,7 @@ theorem eval_extendF {q : Nat} {vs : List Expr} {fs : List V} {i : Nat}
   rw [extendF, ite_eq_left (by omega), Nat.add_sub_cancel_left,
     List.getElem?_eq_getElem hk, List.getElem_take, eq, Option.getD_some, eval_fvar,
     setFs_at fs (by omega), setFs_at (fs.take i) (by rw [List.length_take]; omega)]
-  rw [List.getD_eq_getElem (by omega), List.getD_eq_getElem (by rw [List.length_take]; omega), List.getElem_take]
+  rw [getD_eq_getElem_of_lt (by omega), getD_eq_getElem_of_lt (by rw [List.length_take]; omega), List.getElem_take]
 
 /-- The arguments of a framed term are framed. -/
 theorem Frame.getAppArgs {d : Nat} {e : Expr} (f : Frame d e) :

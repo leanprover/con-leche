@@ -20,7 +20,7 @@ The positivity derivation walks a constructor's field telescope one field at a t
 `tele` judgment).  `walkTele` reads field `i` off the derivation: its walked field
 (`FieldRead`, WalkField.lean), and that at a fit `fs` of the telescope the field's type,
 opened with the earlier fields at the levels `base + j ..`, is placed, well denoted and
-contains `fs[i]`.  `nestOcc_of_u4` reads U4 (`structUsedLater`): no later field's normal form
+contains `fs[i]`.  `nestOcc_later_field_false` reads U4 (`structUsedLater`): no later field's normal form
 mentions a non-ordinary field.  `walkLift` and the recursors' field induction
 (`InductFieldRec.lean`) use both.
 -/
@@ -116,7 +116,7 @@ open Sem
 
 /-- **U4, read**: at a non-ordinary field `j`, no later field's normal form mentions the level
 `d + j`. -/
-theorem nestOcc_of_u4 {n d j i : Nat} {ks : List NestFieldKind} {nds : List Expr} {e t : Expr}
+theorem nestOcc_later_field_false {n d j i : Nat} {ks : List NestFieldKind} {nds : List Expr} {e t : Expr}
     {k : NestFieldKind} (len : nds.length = n)
     (u4 : ((List.range n).any fun j => ks.getD j .ordinary != .ordinary &&
       structUsedLater (closeTelescope nds d t) 0 j) = false)

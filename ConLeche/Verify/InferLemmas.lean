@@ -298,7 +298,7 @@ theorem inferTypeCore_app_inv' {env : Env} {d : Nat}
 /-! ## Application-spine helpers -/
 
 /-- In range, `getD` is indexing. -/
-theorem List.getD_eq_getElem {α : Type _} {as : List α} {i : Nat} (h : i < as.length) (a : α) :
+theorem getD_eq_getElem_of_lt {α : Type _} {as : List α} {i : Nat} (h : i < as.length) (a : α) :
     as.getD i a = as[i] := by
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h, Option.getD_some]
 

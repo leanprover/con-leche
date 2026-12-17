@@ -220,7 +220,7 @@ theorem fieldRecRead
       obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le (Nat.le_of_not_lt lt)
       rw [setFs_at _ (by omega), setFs_at _ (by omega)]
     have value : fs.get r.slot = fs.getD i empty :=
-      (List.getD_eq_getElem r.slot.isLt empty).symm.trans (congrArg (fun i => fs.getD i empty) ri)
+      (getD_eq_getElem_of_lt r.slot.isLt empty).symm.trans (congrArg (fun i => fs.getD i empty) ri)
     rw [← value] at sm
     have v := fieldDestination fit rk data (by omega) shape sf hres hhead
       (by rw [I.rootCtx.1]; exact occurs) matchD fitD (idx ys fit) stop
