@@ -24,10 +24,6 @@ facts at k members:
   `sumRules`' per recursor, so `sumRules_mem` (`DirectInv.lean`) is the
   block's rule fact unchanged.
 
-`recStage_facts` is the recursor stage's WF contract; it and
-every other inversion of the recursor CHECK read the stage's run
-records (`Verify/Inductives/BlockRecRun.lean`).
-
 **Why the recursors are consed SIMULTANEOUSLY**: the CHECK's rules are
 MUTUALLY recursive — a rule of `rec_0`
 may name `rec_1` — so a right-hand side resolves at the environment
@@ -121,38 +117,16 @@ theorem checkBlockInds_declaredFacts {env envI : Env}
       cv.type.constsResolve env = true ∧
       cv.type.looseBVarsBounded 0 = true ∧ LitShapeAt cv) ∧
     ∀ cvTa ∈ p.formers, cvTa.type.hasFvar = false := by
-  obtain ⟨ms0, rest, cvTa0, s0, cvs, hm, rfl, rfl, hq, hcvs, -⟩ :=
-    checkBlockInds_shape h
   have key : ∀ cvTa ∈ p.formers,
       cvTa.type.hasFvar = false ∧
       cvTa.type.allLevelParamsDefined cvTa.levelParams = true ∧
       cvTa.type.constsResolve env = true ∧
       cvTa.type.looseBVarsBounded 0 = true ∧ LitShapeAt cvTa := by
     intro cvTa hcv
-    rw [← checkBlockInds_teles hm hq hcvs] at hcv
-    have step : ∀ (ms : MemberShape) (s : Level),
-        checkBlockTele (pureOps mode) env p.nP ms = .ok (cvTa, s) →
-        cvTa.type.hasFvar = false ∧
-        cvTa.type.allLevelParamsDefined cvTa.levelParams = true ∧
-        cvTa.type.constsResolve env = true ∧
-        cvTa.type.looseBVarsBounded 0 = true ∧ LitShapeAt cvTa := by
-      intro ms s hte
-      obtain ⟨cvT, -, -, heq, hccv, bs, hstrip⟩ := checkBlockTele_shape hte
-      obtain ⟨g1, g2, g3, g4⟩ := checkConstantVal_typeWF hccv
-      have g5 := checkConstantVal_litShapeAt hccv
-      rw [← heq] at g1 g2 g3 g4 g5
-      exact ⟨g1, g2, g3, g4, g5⟩
-    simp only [List.mem_cons] at hcv
-    rcases hcv with rfl | hcv
-    · exact step ms0 s0 hq
-    · obtain ⟨q, hq', rfl⟩ := List.mem_map.mp hcv
-      obtain ⟨i, hi⟩ := List.getElem?_of_mem hq'
-      obtain ⟨hlen, hall⟩ := checkBlockTeles_inv hcvs
-      have hil : i < rest.length := by
-        rw [← hlen]; exact (List.getElem?_eq_some_iff.mp hi).1
-      obtain ⟨q', hq'', hte⟩ := hall i rest[i] (List.getElem?_eq_getElem hil)
-      obtain rfl := Option.some.inj (hi.symm.trans hq'')
-      exact step rest[i] q.2 hte
+    obtain ⟨ms, hm, rfl⟩ := List.mem_map.mp hcv
+    have check := checkBlockInds_checked h ms hm
+    have ⟨a, b, c, d⟩ := checkConstantVal_typeWF check
+    exact ⟨a, b, c, d, checkConstantVal_litShapeAt check⟩
   refine ⟨fun cv hcv => ?_, fun cvTa hcv => (key cvTa hcv).1⟩
   obtain ⟨ms, hms, rfl⟩ := List.mem_map.mp hcv
   rcases hdecl ms hms with he | hw
@@ -272,19 +246,6 @@ theorem checkBlockCtors_fresh {env₀ env : Env} {q : BlockShape}
   rw [heq]
   exact (checkConstantVal_inv hccv).1
 
-/-! ## The CHECK, inverted -/
-
-local syntax "close_throw" term : tactic
-local macro_rules
-  | `(tactic| close_throw $h:term) =>
-    `(tactic| first
-        | exact nomatch $h
-        | exact absurd $h (by
-            simp only [bind, Except.bind, throw, throwThe, MonadExceptOf.throw]
-            exact fun hh => nomatch hh)
-        | exact absurd $h
-            (by simp [bind, Except.bind, throw, throwThe, MonadExceptOf.throw]))
-
 /-! ## The k recursors consed with their rules, SIMULTANEOUSLY -/
 
 /-- Well-formedness of a stored constant transfers along a lookup
@@ -333,10 +294,9 @@ theorem find?_cons_mono {c c' : ConstantInfo} {envA envB : Env} (hn : c.name = c
 The checked family is consed in two forms: `consBlockRecs` (every rule
 `sumRules`' at the block's parameter count) and `consBlockRecsT` (each
 recursor's rules at ITS major, `.nested` at an outside one — the
-install's).  Both are
-`consBlockRecsR` at a rules function `R` (the recursor's absolute
-position and its stored datum ↦ its rule list): `consBlockRecs_eq_R`
-here, `consBlockRecsT_eq_R` (`RecStage.lean`).  Every fact about the
+install's).  Both are `consBlockRecsR` at a rules function `R` (the
+recursor's absolute position and its stored datum ↦ its rule list;
+`consBlockRecs_eq_R` states it for the first).  Every fact about the
 cons below is proved ONCE at `R`; the facts about the RULES are
 premises, discharged per instance. -/
 
@@ -359,13 +319,6 @@ theorem consBlockRecsR_tables
   | _, [], _ => rfl
   | m, _ :: rest, _ => consBlockRecsR_tables R q (m + 1) rest _
 
-/-- The rule-less recursors' conses leave the tables alone. -/
-theorem consBlockRecsBare_tables (q : BlockShape) :
-    ∀ (m : Nat) (rs : List (ConstantVal × Nat)) (env : Env),
-      (consBlockRecsBare q m rs env).tables = env.tables
-  | _, [], _ => rfl
-  | m, _ :: rest, _ => consBlockRecsBare_tables q (m + 1) rest _
-
 /-- The member cons' rules function: `sumRules` at the block's
 parameter count. -/
 @[expose] def sumRulesR :
@@ -381,20 +334,6 @@ theorem consBlockRecs_eq_R (q : BlockShape) :
   | m, (cvRa, rhss, nIdx, ctorList) :: rest, env => by
     simp only [consBlockRecs, consBlockRecsR]
     exact consBlockRecs_eq_R q (m + 1) rest _
-
-/-- **The stored rules' SHAPE at a rules function**: every rule the cons
-stores for the recursor at position `j` is the `i`-th constructor's, at
-the `i`-th right-hand side, with the firing `fireOf j r`.  The check's rules have it
-(`recRulesShape_tgt`, `RecStage.lean`). -/
-@[expose] def RecRulesShape
-    (R : Nat → ConstantVal × List Expr × Nat × List (ConstantVal × Nat) → Bool × List RecRule)
-    (rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat)))
-    (fireOf : Nat → ConstantVal × List Expr × Nat × List (ConstantVal × Nat) → RecRuleFire) :
-    Prop :=
-  ∀ (j : Nat) (r : ConstantVal × List Expr × Nat × List (ConstantVal × Nat)), rs[j]? = some r →
-    ∀ rl ∈ (R j r).2, ∃ (i : Nat) (ctor : ConstantVal × Nat) (rhs : Expr),
-      r.2.2.2[i]? = some ctor ∧ r.2.1[i]? = some rhs ∧
-      rl = { ctor := ctor.1.name, nfields := ctor.2, fire := fireOf j r, rhs := rhs }
 
 /-- The recursors' cons finds everything the environment below it
 finds. -/
@@ -502,43 +441,33 @@ theorem envWF_consBlockRecsR
       ((consBlockRecsBare q 0 (rs.map fun r => (r.1, r.2.2.1)) env).find? n).isSome = true →
       ((consBlockRecsR R q 0 rs env).find? n).isSome = true :=
     find?_consBlockRecsR_of_bare (fun _ hn => hn)
-  refine ⟨fun c hc => ?_, fun c hc => ?_, fun t ht => TableWF.mono hdomEnv
-    (henv.tables t (by rw [consBlockRecsR_tables] at ht; exact ht)), fun c hc => ?_,
-    fun c hc => ?_, fun c hc => ?_⟩
-  rotate_left
-  · rcases mem_consBlockRecsR hc with hc' | ⟨j, r, hr, rfl⟩
-    · exact henv.shapes c hc'
-    · exact hlit r (List.mem_of_getElem? hr) _ rfl
-  · rcases mem_consBlockRecsR hc with hc' | ⟨j, r, hr, rfl⟩
-    · exact henv.inds c hc'
-    · exact IndWF.of_not_ind fun _ _ heq => ConstantInfo.noConfusion heq
-  · rcases mem_consBlockRecsR hc with hc' | ⟨j, r, hr, rfl⟩
-    · exact henv.ctors c hc'
-    · exact CtorWF.of_not_ctor fun _ _ _ _ heq => ConstantInfo.noConfusion heq
-  · rcases mem_consBlockRecsR hc with hc' | ⟨j, r, hr, rfl⟩
-    · exact henv.rules c hc'
-    · intro cv mI rP isK rules heq rl hrl
-      injection heq with e1 e2 e3 e4 e5
-      subst e2 e3 e5
-      rw [Nat.zero_add] at hrl ⊢
+  let E := consBlockRecsR R q 0 rs env
+  have each : ∀ c ∈ E.consts, ConstWF E c ∧ litShapeOk c = true ∧ IndWF c ∧ CtorWF c ∧ RuleWF c := by
+    intro c hc
+    rcases mem_consBlockRecsR hc with old | ⟨j, r, hr, rfl⟩
+    · exact ⟨ConstWF.mono hdomEnv (henv.consts c old), henv.shapes c old, henv.inds c old,
+        henv.ctors c old, henv.rules c old⟩
+    rw [Nat.zero_add]
+    have hm := List.mem_of_getElem? hr
+    have ⟨a, b, cr, d, rhs⟩ := hall r hm
+    refine ⟨structConstWF a b (Expr.constsResolve_of_find hdomEnv cr) d (fun _ _ _ e => nomatch e) ?_,
+      hlit r hm _ rfl, IndWF.of_not_ind (fun _ _ e => nomatch e),
+      CtorWF.of_not_ctor (fun _ _ _ _ e => nomatch e), ?_⟩
+    · intro cv mI rP isK rules e rl hrl
+      cases e
+      have ⟨mem, fire⟩ := hrules j r hr rl hrl
+      have ⟨a, b, cr, d⟩ := rhs rl.rhs mem
+      refine ⟨a, b, Expr.constsResolve_of_find hdomBare cr, d, fun lvls pins hf => ?_⟩
+      have ⟨a, b, sc, d⟩ := fire lvls pins hf
+      exact ⟨a, b, fun pin hp =>
+        let ⟨p, q, cr, r⟩ := sc pin hp
+        ⟨p, q, Expr.constsResolve_of_find hdomEnv cr, r⟩, d⟩
+    · intro cv mI rP isK rules e rl hrl
+      cases e
       exact hbinds j r hr rl hrl
-  rcases mem_consBlockRecsR hc with hc' | ⟨j, r, hr, rfl⟩
-  · exact ConstWF.mono hdomEnv (henv.consts c hc')
-  · rw [Nat.zero_add]
-    obtain ⟨h1, h2, h3, h4, h5⟩ := hall r (List.mem_of_getElem? hr)
-    refine structConstWF h1 h2 (Expr.constsResolve_of_find hdomEnv h3) h4
-      (fun _ _ _ heq => nomatch heq) ?_
-    intro cvR' mI' rP' isK' rules' heq rl hrl
-    injection heq with e1 e2 e3 e4 e5
-    subst e1 e2 e3 e4 e5
-    obtain ⟨hmem, hfire⟩ := hrules j r hr rl hrl
-    obtain ⟨g1, g2, g3, g4⟩ := h5 rl.rhs hmem
-    refine ⟨g1, g2, Expr.constsResolve_of_find hdomBare g3, g4, ?_⟩
-    intro lvls pins hf
-    obtain ⟨n1, n2, n3, n4⟩ := hfire lvls pins hf
-    exact ⟨n1, n2, fun pin hpin =>
-      let ⟨p1, p2, p3, p4⟩ := n3 pin hpin
-      ⟨p1, p2, Expr.constsResolve_of_find hdomEnv p3, p4⟩, n4⟩
+  exact ⟨fun c h => (each c h).1, fun c h => (each c h).2.1,
+    fun t h => TableWF.mono hdomEnv (henv.tables t (consBlockRecsR_tables _ _ _ _ _ ▸ h)),
+    fun c h => (each c h).2.2.1, fun c h => (each c h).2.2.2.1, fun c h => (each c h).2.2.2.2⟩
 
 /-- **The k recursors' cons keeps well-formedness** at `sumRulesR`: the
 rules are `sumRules`' per recursor, so `sumRules_mem` is the block's
@@ -583,155 +512,4 @@ refutably so: `listConsTyOk` asks for a constant `List.cons.{p} :
 declaring `List : Type p → Type p` with a recursor NAMED `List.cons`
 of exactly that type would flip `strLitSupported` from `false` to
 `true` across its own recursor stage. -/
-
-/-- **A name no recursor of the block carries reads through the cons
-unchanged.** -/
-theorem find?_consBlockRecsR_of_ne
-    {R : Nat → ConstantVal × List Expr × Nat × List (ConstantVal × Nat) → Bool × List RecRule}
-    {q : BlockShape} {n : Name} :
-    ∀ {m : Nat} {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))}
-      {env : Env},
-      (∀ r ∈ rs, n ≠ r.1.name) →
-      (consBlockRecsR R q m rs env).find? n = env.find? n
-  | _, [], _, _ => rfl
-  | m, r0 :: rest, env, hne => by
-    rw [consBlockRecsR,
-      find?_consBlockRecsR_of_ne (fun r hr => hne r (List.mem_cons_of_mem _ hr)),
-      Env.find?_cons, ite_eq_right (fun h => hne r0 List.mem_cons_self h.symm)]
-
-/-- A name a literal guard looks up is no recursor of a CHECKED
-block. -/
-theorem ne_of_reservedRecName
-    {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))} {n : Name}
-    (hnres : ∀ r ∈ rs, reservedRecName r.1.name = false)
-    (hn : reservedRecName n = true) : ∀ r ∈ rs, n ≠ r.1.name := by
-  intro r hr hh
-  rw [hh, hnres r hr] at hn
-  exact nomatch hn
-
-/-- **The `Nat`-literal guard is CONGRUENT across the recursors'
-cons.** -/
-theorem natLitSupported_consBlockRecsR
-    {R : Nat → ConstantVal × List Expr × Nat × List (ConstantVal × Nat) → Bool × List RecRule}
-    {q : BlockShape}
-    {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))} {env : Env}
-    (hnres : ∀ r ∈ rs, reservedRecName r.1.name = false) :
-    natLitSupported (consBlockRecsR R q 0 rs env) = natLitSupported env := by
-  unfold natLitSupported
-  rw [find?_consBlockRecsR_of_ne (ne_of_reservedRecName hnres (by decide)),
-    find?_consBlockRecsR_of_ne (ne_of_reservedRecName (n := natZeroName) hnres (by decide)),
-    find?_consBlockRecsR_of_ne (ne_of_reservedRecName (n := natSuccName) hnres (by decide))]
-
-/-- **The `String`-literal guard is CONGRUENT across the recursors'
-cons** — the equation the model's reading law needs, and the reason
-`blockRecNamesUnreserved` is checked at all. -/
-theorem strLitSupported_consBlockRecsR
-    {R : Nat → ConstantVal × List Expr × Nat × List (ConstantVal × Nat) → Bool × List RecRule}
-    {q : BlockShape}
-    {rs : List (ConstantVal × List Expr × Nat × List (ConstantVal × Nat))} {env : Env}
-    (hnres : ∀ r ∈ rs, reservedRecName r.1.name = false) :
-    strLitSupported (consBlockRecsR R q 0 rs env) = strLitSupported env := by
-  unfold strLitSupported byteLitSupported
-  rw [natLitSupported_consBlockRecsR hnres,
-    find?_consBlockRecsR_of_ne (ne_of_reservedRecName (n := byteArrayName) hnres (by decide)),
-    find?_consBlockRecsR_of_ne (ne_of_reservedRecName (n := byteArrayMkName) hnres (by decide)),
-    find?_consBlockRecsR_of_ne (ne_of_reservedRecName (n := arrayName) hnres (by decide)),
-    find?_consBlockRecsR_of_ne (ne_of_reservedRecName (n := arrayMkName) hnres (by decide)),
-    find?_consBlockRecsR_of_ne (ne_of_reservedRecName (n := uint8Name) hnres (by decide)),
-    find?_consBlockRecsR_of_ne (ne_of_reservedRecName (n := uint8OfNatName) hnres (by decide)),
-    find?_consBlockRecsR_of_ne (ne_of_reservedRecName (n := listName) hnres (by decide)),
-    find?_consBlockRecsR_of_ne (ne_of_reservedRecName (n := listNilName) hnres (by decide)),
-    find?_consBlockRecsR_of_ne (ne_of_reservedRecName (n := listConsName) hnres (by decide)),
-    find?_consBlockRecsR_of_ne (ne_of_reservedRecName (n := stringName) hnres (by decide)),
-    find?_consBlockRecsR_of_ne
-      (ne_of_reservedRecName (n := stringOfByteArrayName) hnres (by decide))]
-
-/-! ## The block's constructor names, disjoint -/
-
-/-- A `Nodup` concatenation of per-element lists has DISJOINT members
-at distinct positions (the shape `BlockShape.allCtors` has: the
-members' constructor lists, concatenated). -/
-private theorem flatten_disjoint_of_nodup {α : Type _} {β : Type _} [DecidableEq β]
-    {f : α → List β} :
-    ∀ {L : List α}, ((L.map f).flatten).Nodup →
-      ∀ {i j : Nat} {a b : α}, i ≠ j → L[i]? = some a → L[j]? = some b →
-      ∀ x ∈ f a, ∀ y ∈ f b, x ≠ y
-  | [], _, i, _, _, _, _, hi, _ => by simp at hi
-  | a₀ :: L, hnd, i, j, a, b, hij, hi, hj => by
-    simp only [List.map_cons, List.flatten_cons] at hnd
-    obtain ⟨-, hnd', hcross⟩ := List.nodup_append.mp hnd
-    have hin : ∀ {q : Nat} {c : α}, L[q]? = some c → ∀ y ∈ f c, y ∈ (L.map f).flatten := by
-      intro q c hq y hy
-      exact List.mem_flatten.mpr ⟨f c, List.mem_map.mpr ⟨c, List.mem_of_getElem? hq, rfl⟩, hy⟩
-    match i, j with
-    | 0, 0 => exact absurd rfl hij
-    | 0, j + 1 =>
-      simp only [List.getElem?_cons_zero, Option.some.injEq] at hi
-      subst hi
-      simp only [List.getElem?_cons_succ] at hj
-      exact fun x hx y hy => hcross x hx y (hin hj y hy)
-    | i + 1, 0 =>
-      simp only [List.getElem?_cons_zero, Option.some.injEq] at hj
-      subst hj
-      simp only [List.getElem?_cons_succ] at hi
-      exact fun x hx y hy => fun hh => hcross y hy x (hin hi x hx) hh.symm
-    | i + 1, j + 1 =>
-      simp only [List.getElem?_cons_succ] at hi hj
-      exact flatten_disjoint_of_nodup hnd' (fun hh => hij (by omega)) hi hj
-
-/-- **The constructor names of the block member called `n`** — `[]` off
-the block, and at a member its own list (the block's member names are
-distinct). -/
-def BlockShape.ctorNamesAt (p : BlockShape) (n : Name) : List Name :=
-  (p.members.filter (fun ms => ms.cvT.name == n)).flatMap (fun ms => ms.ctors.map (·.1.name))
-
-theorem BlockShape.mem_ctorNamesAt {p : BlockShape} {ms : MemberShape} {c : ConstantVal × Nat}
-    (hms : ms ∈ p.members) (hc : c ∈ ms.ctors) : c.1.name ∈ p.ctorNamesAt ms.cvT.name := by
-  rw [BlockShape.ctorNamesAt, List.mem_flatMap]
-  exact ⟨ms, List.mem_filter.mpr ⟨hms, by simp⟩, List.mem_map.mpr ⟨c, hc, rfl⟩⟩
-
-theorem BlockShape.ctorNamesAt_mem {p : BlockShape} {n n' : Name}
-    (h : n' ∈ p.ctorNamesAt n) :
-    ∃ ms ∈ p.members, ms.cvT.name = n ∧ ∃ c ∈ ms.ctors, c.1.name = n' := by
-  rw [BlockShape.ctorNamesAt, List.mem_flatMap] at h
-  obtain ⟨ms, hms, hc⟩ := h
-  obtain ⟨hms', hname⟩ := List.mem_filter.mp hms
-  obtain ⟨c, hc', rfl⟩ := List.mem_map.mp hc
-  exact ⟨ms, hms', by simpa using hname, c, hc', rfl⟩
-
-/-- **A member's constructor is no OTHER member's.**
-The block's constructor names are distinct (`DeclBlockRun`'s conjunct
-0) and `allCtors` is the members' lists concatenated, so distinct
-members' constructor names are disjoint. -/
-theorem blockCtorNames_out {p₁ : BlockShape}
-    (hnd : (p₁.allCtors.map (·.1.name)).Nodup)
-    {m : Nat} {msm : MemberShape} (hm : p₁.members[m]? = some msm)
-    {n : Name} (hn : n ∈ msm.ctors.map (·.1.name))
-    (T'' : Name) (_hT : T'' ∈ p₁.memberNames) (hne : T'' ≠ msm.cvT.name) :
-    n ∉ p₁.ctorNamesAt T'' := by
-  intro hmem
-  obtain ⟨ms, hms, hmsn, c, hc, hcn⟩ := BlockShape.ctorNamesAt_mem hmem
-  obtain ⟨j, hj⟩ := List.getElem?_of_mem hms
-  have hjm : j ≠ m := by
-    intro hh
-    subst hh
-    obtain rfl : ms = msm := Option.some.inj (hj.symm.trans hm)
-    exact hne hmsn.symm
-  have hflat : ((p₁.members.map (fun ms => ms.ctors.map (·.1.name))).flatten).Nodup := by
-    have : p₁.allCtors.map (·.1.name)
-        = (p₁.members.map (fun ms => ms.ctors.map (·.1.name))).flatten := by
-      rw [BlockShape.allCtors, List.map_flatten, List.map_map]
-      rfl
-    rwa [this] at hnd
-  exact flatten_disjoint_of_nodup hflat hjm hj hm c.1.name
-    (List.mem_map.mpr ⟨c, hc, rfl⟩) n hn hcn
-
-/-! ## The family's shared rule PREFIX
-
-Stage (b') compares every recursor's opened rule prefix with the FIRST
-one's, binder by binder, up to defeq.  What the model needs of it is
-the per-position `isDefEq`, at the two openings — the fact that lets
-it identify the classes' prefix domains and so put a guarded call's
-predecessor in the CALLEE's class. -/
-
 end ConLeche

@@ -295,7 +295,7 @@ fires comparing nothing, as for a simple block. The constructor's fields
 are what follows its own parameters.
 
 *Large elimination.* A nested block may eliminate into every sort only
-if #src("ConLeche/Kernel/Inductives/BlockRec.lean", 82, 84)[its sort is never zero]
+if #src("ConLeche/Kernel/Inductives/BlockRec.lean", 84, 86)[its sort is never zero]
 (#src("ConLeche/Kernel/Inductives/GenRec.lean", 558, 562)[where the checker enforces it]),
 as in the official kernel. A nested proposition eliminates only into
 $sans("Prop")$, and the subsingleton criterion is never asked of a
@@ -351,10 +351,10 @@ root's hole read as $W$ and the frame's own hole as its argument, the
 container's own family; the field ranges over its least fixed point
 $op("lfp")(H_W)$. Read as an operator of the two arguments, the
 container's operator is accessible by
-#src("ConLeche/Semantics/Inductives/HoleAcc.lean", 28, 33)[the same case-by-case argument as §4's],
-#src("ConLeche/Model/Inductives/ContAcc.lean", 13, 35)[run on the frame]\;
+#src("ConLeche/Model/Inductives/SupportPi.lean", 68, 79)[the same accessibility condition as in §4],
+#src("ConLeche/Model/Inductives/SupportNested.lean", 118, 137)[run on the frame]\;
 and
-#src("ConLeche/SetModel/Access.lean", 530, 540)[the least fixed point of such an operator is accessible in its first argument]:
+#src("ConLeche/SetModel/Access.lean", 607, 617)[the least fixed point of such an operator is accessible in its first argument]:
 the supports of an element's sub-values are collected along paths into
 one support, so $W |-> op("lfp")(H_W)$ is accessible. Monotonicity
 follows from accessibility as in §4. Nothing about the container's
@@ -362,10 +362,9 @@ parameter is recorded when it is installed: the walk at the
 instantiation is what makes the argument go through.
 
 #real[
-  For the recursor, con-leche also proves the walk's readings
-  #src("ConLeche/Semantics/Inductives/HoleAcc.lean", 28, 33)[monotone case by case]\;
-  at a container that compares the container's least fixed points at
-  two instantiations, #src("ConLeche/SetModel/HoleClose.lean", 17, 20)[by leastness].
+  For the recursor, con-leche uses the constructor's accessibility to
+  #src("ConLeche/Model/Inductives/VisitPair.lean", 101, 116)[transport a fit]
+  from the smaller valuation to the container's actual parameters.
 ]
 
 *The family.* The container lives in the block's sort (the container
@@ -400,8 +399,8 @@ induction over all the classes together: the induction principle of
 `Tree`'s family, which at the nested field `List (Tree α)` hands over
 to the induction principle of `List`'s family at that instantiation,
 and so on as deep as the walk went
-(#src("ConLeche/SetModel/NestRec.lean", 8, 46)[the induction over the classes],
-#src("ConLeche/SetModel/NestRecCls.lean", 6, 29)[read at the recursors' classes]).
+(#src("ConLeche/Model/Inductives/Induct.lean", 65, 92)[the induction over the classes],
+#src("ConLeche/Model/Inductives/ClassDatum.lean", 305, 311)[read at the recursors' classes]).
 Each recursor is then this relation restricted to its class, curried
 over its arguments.
 
@@ -410,7 +409,7 @@ $TreeRec1$ the major is an application of a constructor of `List`.
 The recursor's fit puts its value in the class at the recursor's
 parameters, and `List`'s fixed-point equation at that instantiation
 identifies its constructor and fields with the rule's
-(#src("ConLeche/Model/Inductives/GenRecLaw.lean", 170, 173)[the graph's equation, lifted to the law]).
+(#src("ConLeche/Model/Inductives/FiringLaws.lean", 294, 300)[the graph's equation, lifted to the law]).
 
 The family, the recursors and their $iota$ laws are what the
 installation argument of @sec:ind-model reads, so a nested block

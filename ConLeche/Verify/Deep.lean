@@ -2969,123 +2969,32 @@ section DepthInv
 
 variable {env : Env}
 
-private theorem whnfCore_depth_succ (henv : EnvWF env)
-    {d : Nat} {e : Expr} {c : Bool} (hw : WScoped d e) :
-    whnfCore mode eager env (d + 1) e c = whnfCore mode eager env d e c := by
-  have h : whnfCore mode eager env (d + 1) (shiftFrom d e) c =
-      (whnfCore mode eager env d e c).map (shiftFrom d) :=
-    (shiftClaims henv eager).whnfCore (Nat.le_refl d) hw
+private theorem depth_inv {α : Type} (f : Nat → α) {d₁ d₂ : Nat}
+    (step : ∀ d, min d₁ d₂ ≤ d → f (d + 1) = f d) : f d₁ = f d₂ := by
+  have eq (d : Nat) (hd : min d₁ d₂ ≤ d) : f d = f (min d₁ d₂) := by
+    induction hd with
+    | refl => rfl
+    | step h ih => exact (step _ h).trans ih
+  exact (eq d₁ (Nat.min_le_left _ _)).trans (eq d₂ (Nat.min_le_right _ _)).symm
+
+private theorem scoped_between {d₁ d₂ d : Nat} {e : Expr}
+    (h₁ : e.wscopedB d₁ = true) (h₂ : e.wscopedB d₂ = true) (hd : min d₁ d₂ ≤ d) :
+    WScoped d e := by
+  rcases Nat.le_total d₁ d₂ with h | h
+  · exact (WScoped.of_wscopedB h₁).mono (by omega)
+  · exact (WScoped.of_wscopedB h₂).mono (by omega)
+
+private theorem ExprShift.depth {f : Nat → Expr → CheckM Expr} (shift : ExprShift f)
+    (sc : ExprScoped f) {e : Expr} {d₁ d₂ : Nat} (h₁ : e.wscopedB d₁ = true)
+    (h₂ : e.wscopedB d₂ = true) : f d₁ e = f d₂ e := by
+  refine depth_inv (f := fun d => f d e) fun d hd => ?_
+  have hw := scoped_between h₁ h₂ hd
+  have h := shift (Nat.le_refl d) hw
   rw [shiftFrom_eq_self hw.fvarsBelow] at h
   rw [h]
-  cases hres : whnfCore mode eager env d e c with
-  | error err => rfl
-  | ok r =>
-    simp [shiftFrom_eq_self (whnfCore_WScoped henv hres hw).fvarsBelow]
-
-private theorem whnf_depth_succ (henv : EnvWF env)
-    {d : Nat} {e : Expr} (hw : WScoped d e) :
-    whnf mode eager env (d + 1) e = whnf mode eager env d e := by
-  have h : whnf mode eager env (d + 1) (shiftFrom d e) =
-      (whnf mode eager env d e).map (shiftFrom d) :=
-    (shiftClaims henv eager).whnf (Nat.le_refl d) hw
-  rw [shiftFrom_eq_self hw.fvarsBelow] at h
-  rw [h]
-  cases hres : whnf mode eager env d e with
-  | error err => rfl
-  | ok r =>
-    simp [shiftFrom_eq_self (whnf_WScoped henv hres hw).fvarsBelow]
-
-private theorem inferTypeCore_depth_succ (henv : EnvWF env)
-    {d : Nat} {e : Expr} (hw : WScoped d e) :
-    inferTypeCore mode eager env (d + 1) e = inferTypeCore mode eager env d e := by
-  have h : inferTypeCore mode eager env (d + 1) (shiftFrom d e) =
-      (inferTypeCore mode eager env d e).map (shiftFrom d) :=
-    (shiftClaims henv eager).infer (Nat.le_refl d) hw
-  rw [shiftFrom_eq_self hw.fvarsBelow] at h
-  rw [h]
-  cases hres : inferTypeCore mode eager env d e with
-  | error err => rfl
-  | ok r =>
-    simp [shiftFrom_eq_self
-      (inferTypeCore_WScoped henv hres hw).fvarsBelow]
-
-private theorem isDefEqCore_depth_succ (henv : EnvWF env)
-    {d : Nat} {a b : Expr} (hwa : WScoped d a) (hwb : WScoped d b) :
-    isDefEqCore mode eager env (d + 1) a b = isDefEqCore mode eager env d a b := by
-  have h := (shiftClaims (mode := mode) henv eager).defeq (Nat.le_refl d) hwa hwb
-  rwa [shiftFrom_eq_self hwa.fvarsBelow, shiftFrom_eq_self hwb.fvarsBelow]
-    at h
-
-private theorem whnfCore_depth_le (henv : EnvWF env)
-    {d₁ d₂ : Nat} (hle : d₁ ≤ d₂) {e : Expr} {c : Bool} (hw : WScoped d₁ e) :
-    whnfCore mode eager env d₂ e c = whnfCore mode eager env d₁ e c := by
-  obtain ⟨k, rfl⟩ : ∃ k, d₂ = d₁ + k := ⟨d₂ - d₁, by omega⟩
-  clear hle
-  induction k with
-  | zero => rfl
-  | succ k ih =>
-    rw [show d₁ + (k + 1) = (d₁ + k) + 1 from rfl,
-      whnfCore_depth_succ henv (hw.mono (by omega)), ih]
-
-private theorem whnf_depth_le (henv : EnvWF env)
-    {d₁ d₂ : Nat} (hle : d₁ ≤ d₂) {e : Expr} (hw : WScoped d₁ e) :
-    whnf mode eager env d₂ e = whnf mode eager env d₁ e := by
-  obtain ⟨k, rfl⟩ : ∃ k, d₂ = d₁ + k := ⟨d₂ - d₁, by omega⟩
-  clear hle
-  induction k with
-  | zero => rfl
-  | succ k ih =>
-    rw [show d₁ + (k + 1) = (d₁ + k) + 1 from rfl,
-      whnf_depth_succ henv (hw.mono (by omega)), ih]
-
-private theorem inferTypeCore_depth_le (henv : EnvWF env)
-    {d₁ d₂ : Nat} (hle : d₁ ≤ d₂) {e : Expr} (hw : WScoped d₁ e) :
-    inferTypeCore mode eager env d₂ e = inferTypeCore mode eager env d₁ e := by
-  obtain ⟨k, rfl⟩ : ∃ k, d₂ = d₁ + k := ⟨d₂ - d₁, by omega⟩
-  clear hle
-  induction k with
-  | zero => rfl
-  | succ k ih =>
-    rw [show d₁ + (k + 1) = (d₁ + k) + 1 from rfl,
-      inferTypeCore_depth_succ henv (hw.mono (by omega)), ih]
-
-private theorem isDefEqCore_depth_le (henv : EnvWF env)
-    {d₁ d₂ : Nat} (hle : d₁ ≤ d₂) {a b : Expr} (hwa : WScoped d₁ a)
-    (hwb : WScoped d₁ b) :
-    isDefEqCore mode eager env d₂ a b = isDefEqCore mode eager env d₁ a b := by
-  obtain ⟨k, rfl⟩ : ∃ k, d₂ = d₁ + k := ⟨d₂ - d₁, by omega⟩
-  clear hle
-  induction k with
-  | zero => rfl
-  | succ k ih =>
-    rw [show d₁ + (k + 1) = (d₁ + k) + 1 from rfl,
-      isDefEqCore_depth_succ henv (hwa.mono (by omega))
-        (hwb.mono (by omega)), ih]
-
-private theorem inferTypeIO_depth_succ (henv : EnvWF env)
-    {d : Nat} {e : Expr} (hw : WScoped d e) :
-    inferTypeIO mode eager env (d + 1) e = inferTypeIO mode eager env d e := by
-  have h : inferTypeIO mode eager env (d + 1) (shiftFrom d e) =
-      (inferTypeIO mode eager env d e).map (shiftFrom d) :=
-    (shiftClaims henv eager).inferIO (Nat.le_refl d) hw
-  rw [shiftFrom_eq_self hw.fvarsBelow] at h
-  rw [h]
-  cases hres : inferTypeIO mode eager env d e with
-  | error err => rfl
-  | ok r =>
-    simp [shiftFrom_eq_self
-      (inferTypeIO_WScoped henv hres hw).fvarsBelow]
-
-private theorem inferTypeIO_depth_le (henv : EnvWF env)
-    {d₁ d₂ : Nat} (hle : d₁ ≤ d₂) {e : Expr} (hw : WScoped d₁ e) :
-    inferTypeIO mode eager env d₂ e = inferTypeIO mode eager env d₁ e := by
-  obtain ⟨k, rfl⟩ : ∃ k, d₂ = d₁ + k := ⟨d₂ - d₁, by omega⟩
-  clear hle
-  induction k with
-  | zero => rfl
-  | succ k ih =>
-    rw [show d₁ + (k + 1) = (d₁ + k) + 1 from rfl,
-      inferTypeIO_depth_succ henv (hw.mono (by omega)), ih]
+  cases he : f d e with
+  | error => rfl
+  | ok x => simp [shiftFrom_eq_self (sc he hw).fvarsBelow]
 
 /-- **Depth invariance of head normalization**: `whnfCore`'s result
 does not depend on the ambient binder depth, for inputs well-scoped at
@@ -3094,38 +3003,33 @@ theorem whnfCore_depth_inv (henv : EnvWF env)
     {d₁ d₂ : Nat} {e : Expr} {c : Bool} (h₁ : e.wscopedB d₁ = true)
     (h₂ : e.wscopedB d₂ = true) :
     whnfCore mode eager env d₁ e c = whnfCore mode eager env d₂ e c := by
-  rcases Nat.le_total d₁ d₂ with hle | hle
-  · exact (whnfCore_depth_le henv hle (WScoped.of_wscopedB h₁)).symm
-  · exact whnfCore_depth_le henv hle (WScoped.of_wscopedB h₂)
+  have s := shiftClaims (mode := mode) henv eager
+  exact ExprShift.depth (f := (pureFns mode eager env).whnfCore c)
+    s.whnfCore s.wsCore h₁ h₂
 
 /-- **Depth invariance of the reduction loop**. -/
 theorem whnf_depth_inv (henv : EnvWF env)
     {d₁ d₂ : Nat} {e : Expr} (h₁ : e.wscopedB d₁ = true)
     (h₂ : e.wscopedB d₂ = true) :
     whnf mode eager env d₁ e = whnf mode eager env d₂ e := by
-  rcases Nat.le_total d₁ d₂ with hle | hle
-  · exact (whnf_depth_le henv hle (WScoped.of_wscopedB h₁)).symm
-  · exact whnf_depth_le henv hle (WScoped.of_wscopedB h₂)
+  have s := shiftClaims (mode := mode) henv eager
+  exact ExprShift.depth s.whnf s.wsWhnf h₁ h₂
 
 /-- **Depth invariance of inference**. -/
 theorem inferTypeCore_depth_inv (henv : EnvWF env)
     {d₁ d₂ : Nat} {e : Expr} (h₁ : e.wscopedB d₁ = true)
     (h₂ : e.wscopedB d₂ = true) :
     inferTypeCore mode eager env d₁ e = inferTypeCore mode eager env d₂ e := by
-  rcases Nat.le_total d₁ d₂ with hle | hle
-  · exact (inferTypeCore_depth_le henv hle
-      (WScoped.of_wscopedB h₁)).symm
-  · exact inferTypeCore_depth_le henv hle (WScoped.of_wscopedB h₂)
+  have s := shiftClaims (mode := mode) henv eager
+  exact ExprShift.depth s.infer s.wsInfer h₁ h₂
 
 /-- **Depth invariance of the io inference slot** (task #172 B4). -/
 theorem inferTypeIO_depth_inv (henv : EnvWF env)
     {d₁ d₂ : Nat} {e : Expr} (h₁ : e.wscopedB d₁ = true)
     (h₂ : e.wscopedB d₂ = true) :
     inferTypeIO mode eager env d₁ e = inferTypeIO mode eager env d₂ e := by
-  rcases Nat.le_total d₁ d₂ with hle | hle
-  · exact (inferTypeIO_depth_le henv hle
-      (WScoped.of_wscopedB h₁)).symm
-  · exact inferTypeIO_depth_le henv hle (WScoped.of_wscopedB h₂)
+  have s := shiftClaims (mode := mode) henv eager
+  exact ExprShift.depth s.inferIO s.wsIO h₁ h₂
 
 /-- **Depth invariance of definitional equality**. -/
 theorem isDefEqCore_depth_inv (henv : EnvWF env)
@@ -3133,11 +3037,11 @@ theorem isDefEqCore_depth_inv (henv : EnvWF env)
     (hb₁ : b.wscopedB d₁ = true) (ha₂ : a.wscopedB d₂ = true)
     (hb₂ : b.wscopedB d₂ = true) :
     isDefEqCore mode eager env d₁ a b = isDefEqCore mode eager env d₂ a b := by
-  rcases Nat.le_total d₁ d₂ with hle | hle
-  · exact (isDefEqCore_depth_le henv hle (WScoped.of_wscopedB ha₁)
-      (WScoped.of_wscopedB hb₁)).symm
-  · exact isDefEqCore_depth_le henv hle (WScoped.of_wscopedB ha₂)
-      (WScoped.of_wscopedB hb₂)
+  refine depth_inv (f := fun d => isDefEqCore mode eager env d a b) fun d hd => ?_
+  have ha := scoped_between ha₁ ha₂ hd
+  have hb := scoped_between hb₁ hb₂ hd
+  have h := (shiftClaims (mode := mode) henv eager).defeq (Nat.le_refl d) ha hb
+  rwa [shiftFrom_eq_self ha.fvarsBelow, shiftFrom_eq_self hb.fvarsBelow] at h
 
 end DepthInv
 

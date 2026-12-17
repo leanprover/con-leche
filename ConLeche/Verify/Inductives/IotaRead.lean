@@ -305,22 +305,6 @@ theorem paramsAnnEq_inv {f : Name → Option ConstantInfo} {cvj : ConstantVal} {
   · next rd r pd c h1 h2 => exact ⟨rd, r, pd, c, h1, h2, h⟩
   · exact absurd h (by simp)
 
-theorem listRel_length {α β : Type} {r : α → β → Bool} :
-    ∀ {as : List α} {bs : List β}, listRel r as bs = true → as.length = bs.length
-  | [], [], _ => rfl
-  | _ :: _, _ :: _, h => by
-    simp only [listRel, Bool.and_eq_true] at h
-    simp [listRel_length h.2]
-  | [], _ :: _, h | _ :: _, [], h => by simp [listRel] at h
-
-theorem isEquivList_length : ∀ {us vs : List Level}, Level.isEquivList us vs = true →
-    us.length = vs.length
-  | [], [], _ => rfl
-  | u :: us, v :: vs, h => by
-    simp only [Level.isEquivList, Bool.and_eq_true] at h
-    simp [isEquivList_length h.2]
-  | [], _ :: _, h | _ :: _, [], h => by simp [Level.isEquivList] at h
-
 end ConLeche
 
 namespace ConLeche
@@ -356,24 +340,28 @@ theorem iotaEqMk_sides (cv : ConstantVal) (rP : Nat) (pre : List Expr) (rl : Rec
   subst hi hu hp
   exact ⟨_, _, rfl, rfl⟩
 
-theorem listRel_forall {α β : Type} {r : α → β → Bool} {P : α → Prop} {Q : β → Prop}
-    (hPQ : ∀ a b, r a b = true → Q b → P a) :
-    ∀ {as : List α} {bs : List β}, listRel r as bs = true → (∀ b ∈ bs, Q b) → ∀ a ∈ as, P a
-  | [], [], _, _, a, ha => nomatch ha
-  | a :: as, b :: bs, h, hq, x, hx => by
-    simp only [listRel, Bool.and_eq_true] at h
-    rcases List.mem_cons.mp hx with rfl | hx
-    · exact hPQ _ _ h.1 (hq b List.mem_cons_self)
-    · exact listRel_forall hPQ h.2 (fun b hb => hq b (List.mem_cons_of_mem _ hb)) x hx
-  | [], _ :: _, h, _, _, _ | _ :: _, [], h, _, _, _ => by simp [listRel] at h
-
 end ConLeche
 
 namespace ConLeche
 
 open BasisDSL
 
-set_option maxRecDepth 4000 in
+private theorem quot_rule {f : Name → Option ConstantInfo} {cv : ConstantVal} {m : Nat}
+    {rl : RecRule} {c a : Name} (k : Nat)
+    (hf : f rl.ctor = some (quotMkA.atLps [c]))
+    (h₁ : iotaPartsOf cv m m 0 rl =
+      some ⟨[.bvar k], [], [.param a], [.bvar k, .bvar (k - 1)]⟩)
+    (h₂ : iotaPartsAt (quotMkA.atLps [c]).toConstantVal 2 m m rl =
+      some ⟨[.bvar k], [], [.param a], [.bvar k, .bvar (k - 1)]⟩) :
+    ruleReadsB f cv m m 0 rl = true := by
+  rw [ruleReadsB, h₁, hf]
+  change (match iotaPartsAt (quotMkA.atLps [c]).toConstantVal 2 m m rl with
+    | some p => iotaPartsRel f (quotMkA.atLps [c]).toConstantVal 2 cv rl
+      ⟨[.bvar k], [], [.param a], [.bvar k, .bvar (k - 1)]⟩ p
+    | none => false) = true
+  rw [h₂]
+  simp [iotaPartsRel, listRel, Expr.lvlEq]
+
 /-- **`Quot.lift`'s rule reads**, at any level-parameter names: its pinned type's minor premise
 `f : α → β` gives its field, its major `Quot α r` the constructor's parameters. -/
 theorem quotLift_reads (a b c : Name) {f : Name → Option ConstantInfo}
@@ -381,29 +369,14 @@ theorem quotLift_reads (a b c : Name) {f : Name → Option ConstantInfo}
     match quotLiftA.atLps [a, b] with
     | .recInfo cv mI rP _ [rl] => ruleReadsB f cv mI rP 0 rl = true
     | _ => False := by
-  simp (config := {decide := true}) [ruleReadsB, ruleAt, hf, iotaPartsOf, iotaPartsAt, iotaFrame,
-    iotaPartsRel, quotMkA, quotLiftA, ConstantInfo.atLps, ConstantVal.atLps, RecRuleFire.atLps,
-    RecRule.ctorLevels, RecRule.iotaParams, minorsOf, Expr.piTele, listRel, piI, pi,
-    lm, srt, bv, cnst, ap2, ap3, piA, quotRel, quotLiftF, quotLiftH, u, v, Expr.instantiateLevelParams,
-    Expr.stripPis, Expr.getAppFn, Expr.getAppArgs, Expr.liftLooseBVars,
-    Expr.instantiateLift, Expr.dropVars, prop, Level.subst, Level.subst.go,
-    uN, vN, BasisDSL.bn, List.range_succ, List.filter_nil, List.range_zero,
-    ConstantInfo.toConstantVal, guard, Option.bind]
+  apply quot_rule (a := a) 4 hf <;> rfl
 
-set_option maxRecDepth 4000 in
 /-- **`Quot.ind`'s rule reads**, at any level-parameter names. -/
 theorem quotInd_reads (a c : Name) {f : Name → Option ConstantInfo}
     (hf : f quotMkName = some (quotMkA.atLps [c])) :
     match quotIndA.atLps [a] with
     | .recInfo cv mI rP _ [rl] => ruleReadsB f cv mI rP 0 rl = true
     | _ => False := by
-  simp (config := {decide := true}) [ruleReadsB, ruleAt, hf, iotaPartsOf, iotaPartsAt, iotaFrame,
-    iotaPartsRel, quotMkA, quotIndA, ConstantInfo.atLps, ConstantVal.atLps, RecRuleFire.atLps,
-    RecRule.ctorLevels, RecRule.iotaParams, minorsOf, Expr.piTele, listRel, piI, pi,
-    lm, srt, bv, cnst, ap2, ap3, piA, quotRel, quotIndMotive, quotIndMk, u, Expr.instantiateLevelParams,
-    Expr.stripPis, Expr.getAppFn, Expr.getAppArgs, Expr.liftLooseBVars,
-    Expr.instantiateLift, Expr.dropVars, prop, Level.subst, Level.subst.go,
-    uN, BasisDSL.bn, List.range_succ, List.filter_nil, List.range_zero,
-    ConstantInfo.toConstantVal, guard, Option.bind]
+  apply quot_rule (a := a) 3 hf <;> rfl
 
 end ConLeche

@@ -681,7 +681,7 @@ is outside the family.
 
 The run theorems rest on a theorem about a sequence of modules
 `dev : Nat → Module`,
-[`modular_isModel` in `ConLeche/Model/Modular/IsModel.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Modular/IsModel.lean#L65-L71).
+[`modular_isModel` in `ConLeche/Model/Modular/IsModel.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Modular/IsModel.lean#L64-L70).
 If every module up to `i` passes the local checks (`LocalOk`,
 `ConLeche/Modular.lean`), then every such module has a model of its
 own constants. Its model assigns each name in its context the value
@@ -798,7 +798,7 @@ The proof connects the executable checker to the model in stages:
   `ConLeche/Kernel/`.
 * The model proof carries its environment invariant along the run
   ([`declsRun_model`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/DeclsRun.lean#L46-L48)).
-  In particular, [`checkDecls_sound`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/MainC.lean#L34-L37)
+  In particular, [`checkDecls_sound`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/MainC.lean#L45-L48)
   gives a model for an environment accepted in verified mode.
 * `ConLeche/Semantics/` proves the laws of the evaluation over the
   set-theory interface; `ConLeche/SetModel/` supplies the set
@@ -1042,7 +1042,7 @@ least-fixed-point records of the installed inductive blocks.
 The proof states semantic claims for successful reduction, equality
 checking and inference, at every valuation of the free variables that
 satisfies `FvarsOk`, subject to scoping assumptions. The
-[claim definitions](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Claims.lean#L33-L65)
+[claim definitions](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Claims.lean#L33-L61)
 give the precise conditions:
 
 * Reduction preserves the value and `WellDenoted` when the original
@@ -1057,7 +1057,7 @@ type is not the proof point. It also gives equality between two members
 of the same type: either both are the point or neither is.
 
 Infer-only mode has a weaker, recursive guarantee,
-[`IORel`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Rules/IORel.lean#L53-L79).
+[`IORel`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Rules/IORel.lean#L52-L78).
 The expression's value is the point, belongs to its inferred type, or, when that
 type is syntactically a Π-type, is a graph whose applications
 satisfy the same guarantee at the Π-type's body. This weaker claim
@@ -1077,7 +1077,7 @@ The argument has three steps:
 1. The [bridge](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Rules/Bridge.lean#L32-L37)
    turns a successful checker run into a derivation of the corresponding
    relation.
-2. The [soundness proof](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Rules/Sound.lean#L44-L45)
+2. The [soundness proof](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Rules/Sound.lean#L51-L52)
    proves the semantic conclusion by induction on the derivation, using
    laws of the environment.
 3. [Recomposition](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Rules/Recompose.lean#L29-L33)
@@ -1211,23 +1211,29 @@ the quotient at the level of `Quot`'s declared sort.
 
 ### The model of a block
 
-The model gives an installed block's type formers, constructors and
-recursors sets built from the set constructions of `ConLeche/SetModel/`
-at the values of the stored types: a constructor is a tagged tuple of its
-fields, abstracted over its telescope. The model interprets an inductive
-block using a least fixed point of families
-indexed by the types' indices. For mutual blocks it uses a least fixed tuple of
-families; nested fields use the container's own fixed point. The positivity
-check supports the accessibility argument that places the fixed point in the
-universe
-([`closed_of_acc` in `ConLeche/SetModel/Access.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/SetModel/Access.lean#L243)).
+The model gives an installed block's type formers and constructors sets
+built from the set constructions of `ConLeche/SetModel/` at the values of the
+stored types: a constructor is a tagged tuple of its fields, abstracted over
+its telescope. The model interprets an inductive block using a least fixed
+point of families indexed by the types' indices. For mutual blocks it uses a
+least fixed tuple of families; nested fields use the container's own fixed
+point. The positivity check supports the accessibility argument that places
+the fixed point in the universe
+([`closed_of_acc` in `ConLeche/SetModel/Access.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/SetModel/Access.lean#L224)).
 
-A recursor is interpreted using the least relation closed under its rules. The
-block's induction principle shows that this relation gives a unique value at
-each major premise
-([`ConLeche/SetModel/GraphRec.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/SetModel/GraphRec.lean#L36-L40)).
+A recursor's graph is an inductive relation of Lean, the metalanguage. It
+relates a call (a class of the block, its indices and a major premise) to the
+values the recursor's rules allow there
+([`Algebra.Eval` in `ConLeche/SetModel/Recursor.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/SetModel/Recursor.lean#L101-L104)).
+The rules' typing, the block's induction principle and one condition on sorts
+(two decodings of a major are equal, or the motive's value there has at most
+one member) make this relation give exactly one value at each call whose
+indices and major fit
+([`Algebra.Sound.functional`](https://github.com/leanprover/con-leche/blob/master/ConLeche/SetModel/Recursor.lean#L158-L159) and
+[`Algebra.Sound.total`](https://github.com/leanprover/con-leche/blob/master/ConLeche/SetModel/Recursor.lean#L172)), and the
+recursor denotes that value.
 The model construction for an installed block is proved by
-[`blockInstall` in `ConLeche/Model/Inductives/BlockStep.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Inductives/BlockStep.lean#L353-L361).
+[`blockInstall` in `ConLeche/Model/Inductives/Install.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Inductives/Install.lean#L28-L33).
 
 ## 6. The Nat operations
 
@@ -1249,7 +1255,7 @@ It performs the equation checks before storing the operation, so the operation's
 own fast path cannot justify them. A definition that fails these checks is
 declined. The model proof derives the literal results
 from the certified equations
-([`natOpsS_install`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/NatEqs.lean#L533)).
+([`natOpsS_install`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/NatEqs.lean#L517)).
 
 ### Well-founded operations
 
@@ -1262,7 +1268,7 @@ To accept a definition, the checker must match it by definitional equality to
 a pinned definition, match the relevant pinned types, and check the associated
 certificate proofs. The certificates characterize the operation using
 `Nat.ble`; the model proof uses their checked statements to justify literal
-reduction ([`divModS_install`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/DivModCert.lean#L849)).
+reduction ([`divModS_install`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/DivModCert.lean#L841)).
 The soundness theorem is parameterized by the list of pins.
 
 ### Byte array operations
@@ -1494,7 +1500,7 @@ These modules define the model and connect it to accepted checker runs.
 
 | Location | Contents |
 |---|---|
-| [ConLeche/SetTheory/](./ConLeche/SetTheory/), [ConLeche/SetModel/](./ConLeche/SetModel/) | The set-theory interface and the set constructions used in the model: telescope functions, tuple towers, tagged sums, least fixed points, recursors. |
+| [ConLeche/SetTheory/](./ConLeche/SetTheory/), [ConLeche/SetModel/](./ConLeche/SetModel/) | The set-theory interface and the set constructions used in the model: telescope functions, tuple towers, tagged sums, least fixed points; and a recursor given by its rules, with the theorem that they determine it. |
 | [ConLeche/IsModel.lean](./ConLeche/IsModel.lean) | The semantics of declaration streams. |
 | [ConLeche/Semantics/](./ConLeche/Semantics/) | The laws of `Expr.eval`, the semantic invariant, and facts about models of declarations. |
 | [ConLeche/Rules/](./ConLeche/Rules/), [ConLeche/Verify/Rules/](./ConLeche/Verify/Rules/) | Relational rules for the core checker and proofs connecting checker runs to those rules. |

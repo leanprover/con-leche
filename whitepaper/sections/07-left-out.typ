@@ -18,10 +18,10 @@ real checker #src("ConLeche/Rules/Rel.lean", 195, 210)[reduces a projection of a
 constructor application to that field] and #src("ConLeche/Rules/Rel.lean", 706, 714)[infers its type from
 the table]\; in the model a structure value is the tagged tuple of
 @sec:ext-eta and a projection reads a component, which
-#src("ConLeche/Model/Inductives/BlockTables.lean", 201, 207)[the
+#src("ConLeche/Model/Inductives/Projection.lean", 228, 235)[the
 install of the table] establishes
-(#src("ConLeche/Model/Inductives/StructTower.lean", 183, 186)[its typing law]
-and #src("ConLeche/Model/Inductives/StructTower.lean", 213, 214)[its ι law]).]
+(#src("ConLeche/Model/Inductives/Projection.lean", 168, 174)[its typing law]
+and #src("ConLeche/Model/Inductives/Components.lean", 150, 157)[its ι law]).]
 
 #left-out[Mutual inductive types][Several types declared together,
 each constructor free to mention any of them. The real checker
@@ -39,7 +39,7 @@ first field to its bytes (#src("ConLeche/Rules/Rel.lean", 157, 159)[strProj]) an
 binary `Nat` operations] on literals with machine arithmetic. The folding is sound only for
 the operations as the toolchain defines them, so the checker compares
 each stream's definition against #src("ConLeche/Kernel/NatOpPins.lean", 8, 21)[a pinned copy] and the model
-#src("ConLeche/Model/NatEqs.lean", 533, 536)[establishes the operations' recurrences] from that comparison.]
+#src("ConLeche/Model/NatEqs.lean", 517, 520)[establishes the operations' recurrences] from that comparison.]
 
 #left-out[Quotients][`Quot`, `Quot.mk`, `Quot.lift`, `Quot.ind` and the
 axiom `Quot.sound` have #src("ConLeche/Kernel/Basis/Quot.lean", 8, 14)[a built-in pin] and are modelled by #src("ConLeche/SetTheory/Derive/Quot.lean", 65, 67)[the
@@ -135,7 +135,7 @@ variable, reads alike at every valuation. The
 the paper's on the same terms, with clauses for projections and
 literals. In place of a satisfied context, the claims ask that
 #src("ConLeche/Semantics/EvalWD.lean", 594, 597)[every free variable's value lies in what its own type annotation denotes]
-(#src("ConLeche/Model/Claims.lean", 53, 57)[the inference claim], for instance).
+(#src("ConLeche/Model/Claims.lean", 50, 54)[the inference claim], for instance).
 
 *Six relations, and a mode index.* Beside reduction,
 definitional equality and inference the real description has three
@@ -153,7 +153,7 @@ states as a relation of its own.
 program, its proof has three parts where the paper has one. #src("ConLeche/Verify/Rules/Bridge.lean", 32, 37)[The bridge] turns an accepting
 run into a derivation. The core's mutually recursive functions are a
 least fixed point, and the bridge is one fixpoint induction over them in
-which each step of the checker lands on one rule. #src("ConLeche/Model/Rules/Sound.lean", 44, 45)[The soundness] is the paper's
+which each step of the checker lands on one rule. #src("ConLeche/Model/Rules/Sound.lean", 51, 52)[The soundness] is the paper's
 induction: one structural induction over the six relations, each case a
 lemma about one rule, never mentioning the implementation. #src("ConLeche/Model/Rules/Recompose.lean", 46, 49)[The
 recomposition] puts them together, claim by claim. It bridges the run,
@@ -199,7 +199,7 @@ equality and inference. #src("ConLeche/Verify/Cached/SimC.lean", 10, 15)[A simul
 that every successful run of the cached core is a successful run of the
 pure core, with the memo tables' invariant
 preserved\; the main
-theorem #src("ConLeche/Verify/Cached/MainC.lean", 43, 46)[composes it with the fold's soundness].
+theorem #src("ConLeche/Verify/Cached/MainC.lean", 44, 47)[composes it with the fold's soundness].
 
 *Modular checking.* In the fragment, a module's context, its imported
 views, and the module each context name is read from are given, and
@@ -210,7 +210,7 @@ records. A context there is a list of the records its imports present,
 in an order in which every record reads only itself and earlier
 records. con-leche proves #src("ConLeche/Modular/Generic.lean", 278, 279)[the theorem]
 over the interface of @sec:mod-iface, and its instance for con-leche's
-models gives #src("ConLeche/Model/Modular/IsModel.lean", 65, 71)[the modular
+models gives #src("ConLeche/Model/Modular/IsModel.lean", 64, 70)[the modular
 theorem]. The executable computes a module's context from the `.olean`
 files and checks the module's own records against it, one module per
 run, and

@@ -18,8 +18,7 @@ that `f` maps — by its image, pre-order.  Everything it leaves is the
 input's structure, so every structural fact about the input and the
 images is a fact about the result: scoping (`WScoped.replaceApps`,
 `looseBVarsBounded_replaceApps`), leaves (`fvarLeaves_replaceApps`),
-closedness (`hasFvar_replaceApps`), and erasure (`replaceApps_erasedEq`:
-the hits read only free-variable indices and constant names and levels).
+closedness (`hasFvar_replaceApps`).
 -/
 
 namespace ConLeche.Expr
@@ -77,26 +76,9 @@ theorem looseBVarsBounded_replaceApps {f : Name → List Level → Option Expr} 
       exact looseBVarsBounded_mono (Nat.zero_le k) (hf _ _ _ hc)
     · simp only [looseBVarsBounded, Bool.and_eq_true] at h ⊢
       exact ⟨iha k h.1, ihx k h.2⟩
-  | lam t body iht ihb =>
+  | _ =>
     intro k h
-    simp only [replaceApps, looseBVarsBounded, Bool.and_eq_true] at h ⊢
-    exact ⟨iht k h.1, ihb (k + 1) h.2⟩
-  | forallE t body iht ihb =>
-    intro k h
-    simp only [replaceApps, looseBVarsBounded, Bool.and_eq_true] at h ⊢
-    exact ⟨iht k h.1, ihb (k + 1) h.2⟩
-  | letE t v body iht ihv ihb =>
-    intro k h
-    simp only [replaceApps, looseBVarsBounded, Bool.and_eq_true] at h ⊢
-    exact ⟨⟨iht k h.1.1, ihv k h.1.2⟩, ihb (k + 1) h.2⟩
-  | proj s i x ih =>
-    intro k h
-    simp only [replaceApps, looseBVarsBounded] at h ⊢
-    exact ih k h
-  | bvar i => intro k h; exact h
-  | fvar i ty _ => intro k h; exact h
-  | sort u => intro k h; exact h
-  | lit l => intro k h; exact h
+    simp only [replaceApps, looseBVarsBounded, Bool.and_eq_true] at h ⊢ <;> grind
 
 /-- The leaves of the result are the input's or an image's. -/
 theorem fvarLeaves_replaceApps {f : Name → List Level → Option Expr} {b n : Nat} :
@@ -123,125 +105,9 @@ theorem fvarLeaves_replaceApps {f : Name → List Level → Option Expr} {b n : 
       rcases hl with hl | hl
       · exact (iha l hl).imp_left .inl
       · exact (ihx l hl).imp_left .inr
-  | lam t body iht ihb =>
+  | _ =>
     intro l hl
-    simp only [replaceApps, fvarLeaves, List.mem_append] at hl ⊢
-    rcases hl with hl | hl
-    · exact (iht l hl).imp_left .inl
-    · exact (ihb l hl).imp_left .inr
-  | forallE t body iht ihb =>
-    intro l hl
-    simp only [replaceApps, fvarLeaves, List.mem_append] at hl ⊢
-    rcases hl with hl | hl
-    · exact (iht l hl).imp_left .inl
-    · exact (ihb l hl).imp_left .inr
-  | letE t v body iht ihv ihb =>
-    intro l hl
-    simp only [replaceApps, fvarLeaves, List.mem_append] at hl ⊢
-    rcases hl with (hl | hl) | hl
-    · exact (iht l hl).imp_left (.inl ∘ .inl)
-    · exact (ihv l hl).imp_left (.inl ∘ .inr)
-    · exact (ihb l hl).imp_left .inr
-  | proj s i x ih =>
-    intro l hl
-    simp only [replaceApps, fvarLeaves] at hl ⊢
-    exact ih l hl
-  | bvar i => intro l hl; exact .inl hl
-  | fvar i ty _ => intro l hl; exact .inl hl
-  | sort u => intro l hl; exact .inl hl
-  | lit v => intro l hl; exact .inl hl
-
-/-! ## Erasure -/
-
-theorem phApp?_erasedEq {b : Nat} :
-    ∀ (n : Nat) (e e' : Expr), ErasedEq e e' → e.phApp? b n = e'.phApp? b n
-  | 0, e, e', h => by
-    cases e <;> cases e' <;> simp only [ErasedEq] at h <;>
-      first | exact h.elim | (obtain ⟨rfl, rfl⟩ := h; rfl) | rfl | simp [phApp?]
-  | n + 1, e, e', h => by
-    cases e <;> cases e' <;> simp only [ErasedEq] at h <;> first | rfl | exact h.elim | skip
-    rename_i f a f' a'
-    obtain ⟨hf, ha⟩ := h
-    cases a <;> cases a' <;> simp only [ErasedEq] at ha <;> first | rfl | exact ha.elim | skip
-    subst ha
-    simp only [phApp?]
-    split
-    · exact phApp?_erasedEq n f f' hf
-    · rfl
-
-/-- **The replacement respects erasure**: its hits read only free-variable
-indices and constant names and levels, so erasure-equal inputs have
-erasure-equal results, at maps whose images are erasure-equal. -/
-theorem replaceApps_erasedEq {f f' : Name → List Level → Option Expr} {b n : Nat}
-    (hf : ∀ c us, Option.Rel ErasedEq (f c us) (f' c us)) :
-    ∀ (e e' : Expr), ErasedEq e e' → ErasedEq (e.replaceApps f b n) (e'.replaceApps f' b n) := by
-  have hhit : ∀ e e', ErasedEq e e' →
-      Option.Rel ErasedEq (e.appHole? f b n) (e'.appHole? f' b n) := by
-    intro e e' h
-    unfold appHole?
-    rw [phApp?_erasedEq n e e' h]
-    cases e'.phApp? b n with
-    | none => exact .none
-    | some p => exact hf p.1 p.2
-  intro e
-  induction e with
-  | const c us =>
-    intro e' h
-    cases e' <;> simp only [ErasedEq] at h <;> first | exact h.elim | skip
-    obtain ⟨rfl, rfl⟩ := h
-    rw [replaceApps_const, replaceApps_const]
-    have := hhit _ _ (ErasedEq.rfl (.const c us))
-    revert this
-    rcases (Expr.const c us).appHole? f b n with _ | h1 <;>
-      rcases (Expr.const c us).appHole? f' b n with _ | h2 <;> intro hr <;> cases hr
-    · exact ErasedEq.rfl _
-    · assumption
-  | app a x iha ihx =>
-    intro e' h
-    cases e' <;> simp only [ErasedEq] at h <;> first | exact h.elim | skip
-    rename_i a' x'
-    have hh := hhit (.app a x) (.app a' x') h
-    rw [replaceApps_app, replaceApps_app]
-    revert hh
-    rcases (Expr.app a x).appHole? f b n with _ | h1 <;>
-      rcases (Expr.app a' x').appHole? f' b n with _ | h2 <;> intro hr <;> cases hr
-    · exact ⟨iha a' h.1, ihx x' h.2⟩
-    · assumption
-  | lam t body iht ihb =>
-    intro e' h
-    cases e' <;> simp only [ErasedEq] at h <;> first | exact h.elim | skip
-    obtain ⟨h1, h2⟩ := h
-    exact ⟨iht _ h1, ihb _ h2⟩
-  | forallE t body iht ihb =>
-    intro e' h
-    cases e' <;> simp only [ErasedEq] at h <;> first | exact h.elim | skip
-    obtain ⟨h1, h2⟩ := h
-    exact ⟨iht _ h1, ihb _ h2⟩
-  | letE t v body iht ihv ihb =>
-    intro e' h
-    cases e' <;> simp only [ErasedEq] at h <;> first | exact h.elim | skip
-    exact ⟨iht _ h.1, ihv _ h.2.1, ihb _ h.2.2⟩
-  | proj s i x ih =>
-    intro e' h
-    cases e' <;> simp only [ErasedEq] at h <;> first | exact h.elim | skip
-    obtain ⟨rfl, rfl, h1⟩ := h
-    exact ⟨rfl, rfl, ih _ h1⟩
-  | bvar i =>
-    intro e' h
-    cases e' <;> simp only [ErasedEq] at h <;> first | exact h.elim | skip
-    subst h; exact ErasedEq.rfl _
-  | fvar i ty _ =>
-    intro e' h
-    cases e' <;> simp only [ErasedEq] at h <;> first | exact h.elim | skip
-    exact h
-  | sort u =>
-    intro e' h
-    cases e' <;> simp only [ErasedEq] at h <;> first | exact h.elim | skip
-    subst h; exact ErasedEq.rfl _
-  | lit l =>
-    intro e' h
-    cases e' <;> simp only [ErasedEq] at h <;> first | exact h.elim | skip
-    subst h; exact ErasedEq.rfl _
+    simp only [replaceApps, fvarLeaves, List.mem_append] at hl ⊢ <;> grind
 
 /-! ## Spines -/
 
@@ -304,131 +170,7 @@ theorem replaceApps_mkAppN_hit {f : Name → List Level → Option Expr} {b n : 
           omega
       rw [hnone]
 
-/-- The placeholder spine test is blind to instantiating a bound variable
-by a free one that is no placeholder. -/
-theorem phApp?_instantiate1_fvar {b N : Nat} {i : Nat} {ty : Expr} (hi : ¬ (b ≤ i ∧ i < b + N)) :
-    ∀ (n : Nat), n ≤ N → ∀ (e : Expr) (k : Nat),
-      (e.instantiate1 (.fvar i ty) k).phApp? b n = e.phApp? b n
-  | 0, _, e, k => by
-    cases e with
-    | bvar j =>
-      simp only [instantiate1]
-      split
-      · simp [phApp?]
-      · split <;> simp [phApp?]
-    | _ => simp [instantiate1, phApp?]
-  | n + 1, hn, e, k => by
-    cases e with
-    | app f x =>
-      cases x with
-      | fvar j t =>
-        simp only [instantiate1, phApp?]
-        split
-        · exact phApp?_instantiate1_fvar hi n (by omega) f k
-        · rfl
-      | bvar j =>
-        simp only [instantiate1]
-        split
-        · simp only [phApp?]
-          rw [ite_eq_right (by omega)]
-        · split <;> simp [phApp?]
-      | _ => simp [instantiate1, phApp?]
-    | bvar j =>
-      simp only [instantiate1]
-      split
-      · simp [phApp?]
-      · split <;> simp [phApp?]
-    | _ => simp [instantiate1, phApp?]
-
-/-- **The replacement commutes with opening a binder at a free variable
-that is no placeholder**, when the images are closed under binders. -/
-theorem replaceApps_instantiate1_fvar {f : Name → List Level → Option Expr} {b n : Nat}
-    (hf : ∀ c us h, f c us = some h → h.looseBVarsBounded 0 = true) {i : Nat} {ty : Expr}
-    (hi : ¬ (b ≤ i ∧ i < b + n)) :
-    ∀ (e : Expr) (k : Nat), (e.instantiate1 (.fvar i ty) k).replaceApps f b n
-      = (e.replaceApps f b n).instantiate1 (.fvar i ty) k := by
-  have hhit : ∀ (e : Expr) (k : Nat), (e.instantiate1 (.fvar i ty) k).appHole? f b n
-      = e.appHole? f b n := fun e k => by
-    unfold appHole?; rw [phApp?_instantiate1_fvar hi n (Nat.le_refl _)]
-  have himg : ∀ (e h : Expr) (k : Nat), e.appHole? f b n = some h →
-      h.instantiate1 (.fvar i ty) k = h := fun e h k hh => by
-    obtain ⟨c, us, hc⟩ := appHole?_some hh
-    exact instantiate1_eq_self (looseBVarsBounded_mono (Nat.zero_le _) (hf _ _ _ hc))
-  intro e
-  induction e with
-  | bvar j =>
-    intro k
-    by_cases hjk : j = k
-    · subst hjk; simp [instantiate1, replaceApps]
-    · simp only [instantiate1, hjk, ite_false, replaceApps]
-      split <;> simp [replaceApps, *]
-  | fvar j t _ => intro k; rfl
-  | sort u => intro k; rfl
-  | lit l => intro k; rfl
-  | const c us =>
-    intro k
-    rw [show (Expr.const c us).instantiate1 (.fvar i ty) k = .const c us from rfl, replaceApps_const]
-    split
-    · rename_i h hh; exact (himg _ _ k hh).symm
-    · rfl
-  | app a x iha ihx =>
-    intro k
-    rw [show (Expr.app a x).instantiate1 (.fvar i ty) k
-      = .app (a.instantiate1 (.fvar i ty) k) (x.instantiate1 (.fvar i ty) k) from rfl,
-      replaceApps_app, replaceApps_app, show Expr.app (a.instantiate1 (.fvar i ty) k)
-        (x.instantiate1 (.fvar i ty) k) = (Expr.app a x).instantiate1 (.fvar i ty) k from rfl,
-      hhit]
-    split
-    · rename_i h hh; exact (himg _ _ k hh).symm
-    · simp only [instantiate1, iha, ihx]
-  | lam t body iht ihb => intro k; simp only [instantiate1, replaceApps, iht, ihb]
-  | forallE t body iht ihb => intro k; simp only [instantiate1, replaceApps, iht, ihb]
-  | letE t v body iht ihv ihb => intro k; simp only [instantiate1, replaceApps, iht, ihv, ihb]
-  | proj s j x ih => intro k; simp only [instantiate1, replaceApps, ih]
-
 /-! ## Leaves and scoping -/
-
-/-- **Scoping from the leaves**: a term whose every leaf is below `d` and
-scoped below itself is scoped at `d` (the converse of `WScoped_leaves`). -/
-theorem WScoped_of_leaves : ∀ (e : Expr) {d : Nat},
-    (∀ l ∈ e.fvarLeaves, l.1 < d ∧ WScoped l.1 l.2) → WScoped d e := by
-  intro e
-  induction e with
-  | fvar i ty _ =>
-    intro d h
-    have := h (i, ty) (by simp [fvarLeaves])
-    simp only [WScoped]
-    exact ⟨this.1, this.2⟩
-  | app f a ihf iha =>
-    intro d h
-    simp only [fvarLeaves, List.mem_append] at h
-    simp only [WScoped]
-    exact ⟨ihf fun l hl => h l (.inl hl), iha fun l hl => h l (.inr hl)⟩
-  | lam t b iht ihb =>
-    intro d h
-    simp only [fvarLeaves, List.mem_append] at h
-    simp only [WScoped]
-    exact ⟨iht fun l hl => h l (.inl hl), ihb fun l hl => h l (.inr hl)⟩
-  | forallE t b iht ihb =>
-    intro d h
-    simp only [fvarLeaves, List.mem_append] at h
-    simp only [WScoped]
-    exact ⟨iht fun l hl => h l (.inl hl), ihb fun l hl => h l (.inr hl)⟩
-  | letE t v b iht ihv ihb =>
-    intro d h
-    simp only [fvarLeaves, List.mem_append] at h
-    simp only [WScoped]
-    exact ⟨iht fun l hl => h l (.inl (.inl hl)), ihv fun l hl => h l (.inl (.inr hl)),
-      ihb fun l hl => h l (.inr hl)⟩
-  | proj s k x ih =>
-    intro d h
-    simp only [fvarLeaves] at h
-    simp only [WScoped]
-    exact ih h
-  | bvar => intro _ _; simp [WScoped]
-  | sort => intro _ _; simp [WScoped]
-  | const => intro _ _; simp [WScoped]
-  | lit => intro _ _; simp [WScoped]
 
 /-- The leaves of a variable replacement: a kept variable's (it and its
 annotation's), or a replacement's. -/
@@ -450,49 +192,21 @@ theorem fvarLeaves_replaceFVars {g : Nat → Option Expr} :
     | some a =>
       rw [hg, Option.getD_some] at hl
       exact .inr ⟨i, a, hg, hl⟩
-  | app f a ihf iha =>
+  | _ =>
     intro l hl
-    simp only [replaceFVars, fvarLeaves, List.mem_append] at hl
-    rcases hl with hl | hl
-    · exact (ihf l hl).imp_left fun ⟨i, ty, h1, h2, h3, h4⟩ =>
-        ⟨i, ty, by simp [fvarLeaves, h1], h2, h3, by simp [replaceFVars, fvarLeaves, h4]⟩
-    · exact (iha l hl).imp_left fun ⟨i, ty, h1, h2, h3, h4⟩ =>
-        ⟨i, ty, by simp [fvarLeaves, h1], h2, h3, by simp [replaceFVars, fvarLeaves, h4]⟩
-  | lam t b iht ihb =>
-    intro l hl
-    simp only [replaceFVars, fvarLeaves, List.mem_append] at hl
-    rcases hl with hl | hl
-    · exact (iht l hl).imp_left fun ⟨i, ty, h1, h2, h3, h4⟩ =>
-        ⟨i, ty, by simp [fvarLeaves, h1], h2, h3, by simp [replaceFVars, fvarLeaves, h4]⟩
-    · exact (ihb l hl).imp_left fun ⟨i, ty, h1, h2, h3, h4⟩ =>
-        ⟨i, ty, by simp [fvarLeaves, h1], h2, h3, by simp [replaceFVars, fvarLeaves, h4]⟩
-  | forallE t b iht ihb =>
-    intro l hl
-    simp only [replaceFVars, fvarLeaves, List.mem_append] at hl
-    rcases hl with hl | hl
-    · exact (iht l hl).imp_left fun ⟨i, ty, h1, h2, h3, h4⟩ =>
-        ⟨i, ty, by simp [fvarLeaves, h1], h2, h3, by simp [replaceFVars, fvarLeaves, h4]⟩
-    · exact (ihb l hl).imp_left fun ⟨i, ty, h1, h2, h3, h4⟩ =>
-        ⟨i, ty, by simp [fvarLeaves, h1], h2, h3, by simp [replaceFVars, fvarLeaves, h4]⟩
-  | letE t v b iht ihv ihb =>
-    intro l hl
-    simp only [replaceFVars, fvarLeaves, List.mem_append] at hl
-    rcases hl with (hl | hl) | hl
-    · exact (iht l hl).imp_left fun ⟨i, ty, h1, h2, h3, h4⟩ =>
-        ⟨i, ty, by simp [fvarLeaves, h1], h2, h3, by simp [replaceFVars, fvarLeaves, h4]⟩
-    · exact (ihv l hl).imp_left fun ⟨i, ty, h1, h2, h3, h4⟩ =>
-        ⟨i, ty, by simp [fvarLeaves, h1], h2, h3, by simp [replaceFVars, fvarLeaves, h4]⟩
-    · exact (ihb l hl).imp_left fun ⟨i, ty, h1, h2, h3, h4⟩ =>
-        ⟨i, ty, by simp [fvarLeaves, h1], h2, h3, by simp [replaceFVars, fvarLeaves, h4]⟩
-  | proj s k x ih =>
-    intro l hl
-    simp only [replaceFVars, fvarLeaves] at hl
-    exact (ih l hl).imp_left fun ⟨i, ty, h1, h2, h3, h4⟩ =>
-        ⟨i, ty, by simp [fvarLeaves, h1], h2, h3, by simp [replaceFVars, fvarLeaves, h4]⟩
-  | bvar => intro l hl; simp [replaceFVars, fvarLeaves] at hl
-  | sort => intro l hl; simp [replaceFVars, fvarLeaves] at hl
-  | const => intro l hl; simp [replaceFVars, fvarLeaves] at hl
-  | lit => intro l hl; simp [replaceFVars, fvarLeaves] at hl
+    simp only [replaceFVars, fvarLeaves, List.mem_append, List.not_mem_nil] at * <;> grind
+
+/-- A constant applied to the parameter placeholders is a placeholder application
+(`phApp?`). -/
+theorem phApp?_nestPhs (c : Name) (us : List Level) (n : Nat) :
+    (mkAppN (.const c us) (nestPhs n)).phApp? 0 n = some (c, us) := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    rw [nestPhs, List.range_succ, List.map_append, List.map_singleton, mkAppN_append_one]
+    change (Expr.app (mkAppN (.const c us) (nestPhs n)) (.fvar n (.sort .zero))).phApp? _ _ = _
+    rw [phApp?, ite_eq_left (Nat.zero_add _).symm]
+    exact ih
 
 end ConLeche.Expr
 

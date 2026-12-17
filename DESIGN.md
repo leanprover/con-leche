@@ -215,11 +215,14 @@ route takes declines (exit 2) naming its class.
   There is no conformance check (`ConLeche/Conformance/` and charter
   item 6 retired at GENREC M3).  The model: the least fixed TUPLE of
   the block's operator, closed by accessibility (`closed_of_acc`,
-  `SetModel/Access.lean`), each recursor the unique value of its graph
-  (`SetModel/GraphRec.lean`); the fold's step is `declBlock`
-  (`Model/Inductives/DeclBlockStep.lean`), reading the recursor stage
-  through `genRecStage` (`Model/Inductives/GenRecFinal.lean`).  OVERVIEW
-  §5 is the current human-facing account.
+  `SetModel/Access.lean`); each recursor the unique value of its graph,
+  a Lean inductive relation over calls (`Algebra.Eval`,
+  `SetModel/Recursor.lean`), determined by the facts of `Algebra.Sound`
+  (task #679).  The fold's step is `blockInstall`
+  (`Model/Inductives/Install.lean`, the inductive tier's `install`);
+  every file of `Model/Inductives/` reads the run through one block
+  record, `IndSig` (`Signature.lean`), and its storage, `Stored`
+  (`Storage.lean`).  OVERVIEW §5 is the current human-facing account.
 * A block the recogniser does not read has its type formers checked as
   constants and then DECLINES (`checkShapeless`,
   `ConLeche/Kernel/CheckDecl.lean`).
@@ -129717,3 +129720,196 @@ olean gate 722/722, self-check, olean compare 0 differences, axioms pinned (75),
 90/92, e2e 717/717, trusted and `--jobs` sweeps without divergence.  Whitepaper link anchors
 repointed (`whitepaper/links-gate.sh --update`).  README not touched (it names no level
 algorithm).
+
+## TASK #679 — adopting PR #35: the inductive tier around `IndSig`, the recursor graph as a Lean inductive relation (2026-12-17, agent/679-adopt-pr35, base master e3f386afa)
+
+**Rulings (maintainer, 2026-12-17).**  Adopt leanprover/con-leche#35 (IntGrah; eight "wip"
+commits, squashed to 71e82be64 with the author kept).  The cleanups it needed are done here, by
+us, rather than requested from the author.  The recursor change is accepted knowing its cost:
+a first-order set theory (open PR #26) cannot quantify over a Lean relation, so it would need a
+set-level graph again behind the `Algebra`/`Sound` interface, plus definability witnesses for
+`Algebra`'s fields; the interface keeps that swap local to `SetModel/Recursor.lean`.
+
+**What changed.**  Proof tiers only: no `Kernel/`, `Cached/`, `Frontend/` or `Driver/` change;
+the challenge's import closure loses only unused theorems.
+
+* `Model/Inductives/` is rewritten around one block record: `IndSig env block raw env₂`
+  (`Signature.lean`) is everything read off one accepted `BlockRun` (built once by
+  `IndSig.ofRun`; no later file inverts the run), `Stored` (`Storage.lean`) is how `env₂` stores
+  the block.  `blockInstall` (`Install.lean`) is the inductive tier's `install`.  140 files,
+  50 468 lines → 69 files, 17 257 lines.
+* **The recursor.**  Its graph was a least fixed point inside the set theory
+  (`SetModel/GraphRec.lean`, `GraphRecKit`, its monotonicity through `HoleAcc`/`HoleClose`).
+  It is now a Lean inductive relation over CALLS (class, indices, major), `Algebra.Eval`
+  (`SetModel/Recursor.lean`, namespace `ConLeche.SetModel`; no `Expr`).  `Algebra.Sound` asks
+  five facts: the motive at a valid call is a type (`target`), recursive calls of a decoded
+  major are valid (`child`), the rule's right-hand side is typed (`minor`), the uniqueness
+  disjunction — two decodings are equal or the motive is a subsingleton (`unique`, official's
+  `elim_only_at_universe_zero`; discharged three ways by `Stored.branchUnique`) — and the
+  induction principle of the majors (`induction`).  From them: `functional`, `total`, `value`
+  (by `Classical.choose`, as the old selector did: in neither version is choice used inside
+  the set theory), `iota`, and `leaf`/`leaf_mem`/`apply`.  Inductive TYPES are still least
+  fixed points in the set theory (`LfpTuple`, `closed_of_acc`); only the recursor's graph moved
+  to the metalanguage.
+* Accessibility is read off the positivity run as supports (`Support*.lean`); the monotonicity
+  lemmas the set-level graph needed are gone with it.
+* `Verify/Cached/{OpsC,GuardsC}`: uniform pure-side walk proofs; `Verify/Scan/Proof/*`: shorter
+  proofs.
+
+**Deleted** (172 files): the old install proof `Verify/EnvExt*`, `Verify/Extend/Recs`,
+`Verify/ConstsBound`, `Verify/ProjTele`, the generated-walk facts of `Verify/Inductives/`
+(`GenWalk*`, `GenNodeFacts`, `GenRunFacts`, `GenDepth`, `GenK53Rename`, `BlockRecRun`,
+`ClassMatchRun`, `ClassGenMinorSyn`, `HoleBack`, `NfMemberFree`, `PosAnn`, `PosKeyLeaves`),
+`Semantics/Inductives/{BlockConsFind,HoleAcc,OpenTele,TeleAccF}`,
+`SetModel/{GraphRec,HoleClose,NestRec,NestRecCls,RecFam,RecTele,UnionRec}`,
+`Model/Env/BlockLfpMono` and 140 files of `Model/Inductives/` (`Block*`, `Gen*`, `Target*`,
+`Cont*`, `Struct*`, …).  **The parked #646 branch `unique-inductive-interpretation` (3d35b7340)
+imports 49 of them** (`Verify/EnvExt`, `GenWalk*`, `HoleBack`, `BlockConsFind`, `OpenTele`,
+`Model/Inductives/Block*`, `Gen*`, …): resuming it means re-deriving what it used against
+`IndSig`/`Stored`, or restoring the files from e3f386afa on that branch alone.
+
+**Our cleanups.**
+* Lane A (merge 1c16f50c4): `Model/Inductives/*` open a plain `public section` with 58
+  targeted `@[expose]` (found by building); a module docstring on every file and docstrings on
+  the records and headline theorems (`Algebra.Sound` explains why the rules determine the
+  recursor, with the negative control); `Model/Inductives/Recursor.lean` →
+  `SetModel/Recursor.lean`; the Expr-only lemmas to `Verify/Inductives/TargetAuxFire.lean`
+  (`Expr.hasLooseBVar_of_abstract1`, `Expr.nestOcc_of_abstract1_closed`,
+  `Expr.nestOcc_abstract1_earlier`) and `RecCheckScope.lean` (`targetCanonParams_fvarLeaves`);
+  files renamed `AtPoint` → `RuleEntry`, `MajorFit` → `RuleAt`, `Read` → `Abstracted`,
+  `Child` → `CallValid`; docstrings no longer name deleted declarations.
+* Lane B (merge 1e939ebd7): the scan proofs (`Objects`, `LineLoop`) use labelled `case`s
+  instead of goal-consuming local macros; `lineFields` is the flat table again (a private
+  `LineSlot` view with `lineFields_eq`); `OpsC`'s private `cut_eq` replaced by core
+  `iteInduction` (as `GuardsC`); `KeyTable`'s unneeded `maxRecDepth` removed.
+* Lane C (this record): documents (OVERVIEW §5 and module map, whitepaper §4–§7 anchors and
+  the §4 recursor paragraph, this file's standing inductive paragraph); `pub-import-plan.py`'s
+  nine new FALLBACK entries carry their measured reasons, and 213 pairs naming a module that no
+  longer exists are deleted.
+
+**Numbers** (`instructions:u`).  `lake build` 5.11 T → 4.32 T (−15.4 %), no module slower;
+`lake test` 0.51 T, unchanged.  Lane B per file: `Objects` 128.5 → 125.9 G, `LineLoop`
+43.6 → 40.9 G, `KeyTable` 33.9 G unchanged, `OpsC` 9.67 → 11.37 G (+17.6 %, the price of
+`iteInduction` over the private `cut_eq`).
+
+**Follow-ups.**  Lane D (this branch) did the first four:
+* Unused parameters, removed: `Stored.seedPlaced` never read the `Stored` record, so it is
+  `IndSig.seedPlaced`; `Stored.groupClassMatch` lost `_frameFit`, and with it
+  `VisitData.matchAt` its `fit`.
+* `Stored.innerKeep` (at `I.E`) and `Stored.headKeep` (at `I.headEnv`) were one proof at two
+  pushes of block constants, not one statement; both are `Stored.keepPushed layout sub`
+  (`Domains.lean`, beside `Stored.prefixExt`, which takes the same two arguments).
+* General lemmas out of `IndSig`.  To `Verify/`: `abstractBelow` → `abstract1_eq_self`
+  (`AbstractRange.lean`; also replaces `OpsC`'s private copy), `replaceAbstract`/
+  `replaceClose`/`replaceApp` → `Expr.replaceFVars_abstract1`/`_closeTelescope`/`_mkAppN` and
+  `targetDoms` → `targetPiDomsWith_openPisAtFvars` (`Inductives/NestCallSyn.lean`),
+  `stripLength` → `Expr.stripPis_length` (`Subst.lean`), `replaceScope` →
+  `Expr.WScoped.replaceFVars` (`Inductives/NestNfScope.lean`), `holeImage` →
+  `nestHoleImg_mkAppN` (`Inductives/HoleImg.lean`), `mkAppend` (`RuleParams`) →
+  `Expr.mkAppN_append` (`InferLemmas.lean`).  Needing `Semantics` (`eval`, `piBody`,
+  `Frame`), so in `ConLeche.Model` at the head of their files: `stripRead`/`mapRead` →
+  `evalTele_eq_of_eraseFVarTys`/`map_eval_eq_of_eraseFVarTys`, `closeBody`/`closeRead` →
+  `piBody_closeTelescope`/`piBody_replaceFVars_closeTelescope`, `replaceVal`/`replaceTeleRead`
+  → `eval_replaceFVars`/`evalTele_replaceFVars`, `closeHeadLength` →
+  `closeTelescope_constBody_arity`, `openTeleAway` → `openTele_away`, `fieldTele` →
+  `fitsS_openTele_of_closeTelescope`, `replaceIndex` → `eval_abstractRange_replaceFVars`,
+  `extendRead` → `eval_extendF`, `argsFrame`/`placedArgs` → `Frame.getAppArgs`/
+  `FvarsOk.getAppArgs`.
+* Vague names: `atD` → `getD_eq_getElem_of_lt` (`InferLemmas.lean`; core has only
+  `getD_eq_getElem?_getD`), `symbol` → `ClassGen.ihType_inv` (`Verify/Inductives/
+  ClassGenScope.lean`, beside `ihType`), `hit` → `Expr.phApp?_nestPhs` (`Verify/Inductives/
+  ReplaceApps.lean`, beside `replaceApps_mkAppN_hit`), `basis` → `basisPinned_push`; files
+  `Values` → `Interpretation` (the block's constants interpreted: `Elimination`, `values`),
+  `Bare` → `RecursorTypes` (the recursors' types, `bareEnv`, the lfp record), `InductGroup` →
+  `ClassDatum` (a class's datum: selection, majors, parameter values, `InductTuple`).  Not
+  split; its parameter comparisons (`matchValues`, `compareValue`, …) are used only by
+  `InductParams` and could move there.
+* `scripts/pub-import-plan.py`: the FALLBACK comments lane C pruned now describe only their
+  remaining entries; `Model.Install → Verify.Extend.Sibs` carries #235's reason
+  (`RecCtorsStored.cons` by dot-notation) instead of a neighbour's; cited lines re-synced in
+  `ReplaceApps`, `NestCallSyn`, `NestNfScope`.
+* `whitepaper/NOTES.md`, `PLAN.md`: dated notes that `GraphRecKit`, `HoleAcc`, `HoleClose` are
+  replaced by `Algebra`/`Sound` (`SetModel/Recursor.lean`) and the supports.
+* The rest of `Model/Inductives` swept the same way (lane D, 2026-12-17): every lemma in
+  the `IndSig` namespace whose statement names no `IndSig`/`Stored` value left it, 121 lemmas.
+  Model-free ones to three new `Verify/Inductives` modules; `Expr`, `eval` and support lemmas
+  needing Semantics to `ConLeche.Model`, in a block at the head of their files.  `familiesAt`
+  was `LfpDatum.holes_getD` and is deleted.  Left in `IndSig` because they use an `IndSig`
+  definition of their file: `ihScope` (`Uses`), `reducedShape` (`telescopeDenoted`),
+  `supportNested` (`TrimRel`); the private `constructors` helper stays.  Renames:
+  `RunInversions.lean` (inversions of the inductive checks' runs): `typePins`→`targetPinTys_infer`,
+  `keyLength`→`familyKeyCheck_inv`, `atDelta`→`Env.find?_pushDelta_inv`,
+  `classCount`→`ClassRead.motPosOf_length`, `within`→`classRead_recCls_lt`,
+  `minorSlot`→`classMinorSlot_inv`, `branchCheck`→`classCtorsOf_getElem`,
+  `groupImage`→`nestHoleImg_grpNews`, `recorded`→`targetMajorNfs_mem`,
+  `nodeAt`→`classNodesAgree_targetK53`, `recordedField`→`classFieldsAgree_targetK53`,
+  `closedType`→`checkConstantVal_closed`, `recNames`→`blockRecs_names`,
+  `shapeNames`→`streamRulesShape_names`, `beforeFormers`→`consBlockInds_ctorInfo`,
+  `reservedRec`→`reservedBasisNames_rec`, `inForest`→`PosTree.mem_forest`.
+  `Occurrences.lean` (`Expr.nestOcc`): `noMemberReplace`→`nestOcc_replaceFVars_false`,
+  `noMemberAbstract`→`nestOcc_abstract1_false`, `noMemberClose`→`nestOcc_closeTelescope_false`,
+  `noMemberApp`→`nestOcc_mkAppN_false_iff`, `survivesAbstract`→`nestOcc_abstract1_level`,
+  `occLt`→`nestOcc_level_lt`, `closeFree`→`nestOcc_closeTelescope`,
+  `closeEarlier`→`nestOcc_closeTelescope_domain`.
+  `ExprShape.lean` (annotations, scoping, spines): `applyParams`→`structPsAt_succ_instantiate1`,
+  `abstractLevels`→`allLevelParamsDefined_nestCanonCrest`,
+  `argsOpen`→`Expr.getAppArgs_instantiate1_fvar`, `foldMax`→`le_foldl_max`,
+  `replaceSame`→`Expr.replaceFVars_congr_below`, `erasedRanges`→`Expr.erasedEq_ranges`,
+  `canonErased`→`targetCanonParams_erasedEq`, `equivListSelf`→`Level.isEquivList_self`,
+  `closeMajor`→`closeTelescope_forallE_sort`, `scopeBack`→`Expr.wscoped_of_erasedEq`,
+  `reopen`→`Expr.instantiate1_abstract1_erasedEq`, `replaceAnno`→`Expr.replaceFVars_fvars_erasedEq`,
+  `varsScope`→`scB_of_fvars`, `samePh`→`Expr.erasedEq_of_phApp?`, `appInj`→`Expr.mkAppN_const_inj`.
+  `ConLeche.Model`: `stripBody`→`piBody_of_stripPis`, `instBody`→`piBody_instPisWith_mkAppN`,
+  `replaceBody`→`piBody_replaceApps`, `pushUnder`→`pushList_push`, `readPin`→`eval_abstractPrefix`,
+  `setList`→`setFList_eq_setFs`, `argCongr`→`getAppArgs_eval_congr`,
+  `bodyArgs`→`piBody_getAppArgs_eval_instantiate1`, `openedArgs`→`openPisAtFvars_getAppArgs_eval`,
+  `walkedArgs`→`targetPiDomsWith_eval`, `fitsSlot`→`openTele_fit_mem`,
+  `matchValues`→`targetParamsDefEq_values`, `classMatchSplit`→`targetClassMatch_split`,
+  `compareFrame`→`targetAbs_frame`, `compareValue`→`eval_targetAbs`,
+  `stripAfter`→`instPisWith_stripPis`, `projection`→`projS_blockInj`,
+  `etaFields`→`projS_blockInj_fields`, `pairOk`→`sigmaOk_spair`, `unused`→`eval_instE_unused`,
+  `assignTele`→`evalTele_assign`, `valuesAt`→`getElem_eq_of_eval_fvars`,
+  `inferSort`→`eval_mem_univ_of_infer`, `appendFit`→`fitsS_evalTele_append`,
+  `bounded`→`teleIn_of_domains`, `result`→`stripPis_sort`, `splitBody`→`piBody_piBody`,
+  `openAppend`→`piTele_openTele_append`, `recursiveLeaf`→`nestOcc_leaf_of_closeTelescope`,
+  `paramsErased`→`targetParamsDefEq_of_erased`, `basisPinned_push`,
+  `fitMap`→`fitsS_openTele_filterMap`, `teleDomains`→`teleEq_of_domains`,
+  `openedDomain`→`openPisAtFvars_domain`, `compareParams`→`teleEq_of_defEq_domains`,
+  `paramMap`→`substFn_map_params`, `annotation`→`eval_erasedEq`, `teleErased`→`evalTele_erasedEq`,
+  `claimsOf`→`harvestClaims_of_inputs`, `fieldAt`→`fitsS_evalTele_at`, `rowAt`→`rowsAt_used_eq_pt`,
+  `bareLayout`→`consBlockRecsBare_layout`, `instFit`→`wellDenotedTy_instPisWith`,
+  `argsAnno`→`getAppArgs_eval_erasedEq`, `unusedTele`→`evalTele_instE_unused`,
+  `boundedAfter`→`piBody_looseBVarsBounded`, `belowCons`→`push_ilV_of_below`,
+  `telePrefix`→`teleEq_prefix`, `teleLevel`→`evalTele_level_congr`,
+  `cutOpen`→`evalTele_openTele_prefix`, `mapCalls`→`mapM_calls_read`,
+  `fitPair`→`fitsS_evalTele_add`, `bodyLevels`→`piBody_allLevelParamsDefined`,
+  `pinValues`→`iota_pinValues`, `pinEq`→`iotaIndexPin_eq_drop`,
+  `sameParams`→`ruleParamsRead_unique`, `appParts`→`erasedEq_mkAppN_parts`,
+  `supportHole`→`supportOn_hole`, `supportSpine`→`supportOn_spine`, `trimAdm`→`supportAdm_trim`,
+  `fvarsUnder`→`fvarsOk_of_agree_below`, `evalPh`→`eval_phApp?`, `phValues`→`crestVal_range`,
+  `argsAt`→`piBody_instPisWith_args_eval`, `closedBody`→`piBody_fvarsBelow_zero`,
+  `afterFit`→`wellDenotedTy_piBody_of_fit`, `paramValues`→`structPsAt_eval`,
+  `evalAway`→`eval_nestOcc_congr`, `walkArgs`→`posD_tele_args_eval`,
+  `walkTarget`→`posD_tele_target_eval`, `slotSmall`→`teleIn_domain`,
+  `slotNext`→`fitsS_evalTele_snoc`, `collect`→`support_collect`, `walkWhnf`→`whnf_eval`,
+  `prefixHolds`→`supportHolds_setFs`, `evalAtOcc`→`eval_congr_nestOcc`,
+  `ordinaryInv`→`supportDepends_inv`, `walkLength`→`posD_tele_length`,
+  `valueAt`→`fitsS_evalTele_mem`, `unusedBinder`→`structUsedLater_nestOcc`,
+  `walkUnused`→`nestOcc_later_field_false`.
+* Final pass before landing: the new `Verify/Inductives/{RunInversions,ExprShape}` imports
+  follow `pub-import-plan.py` and the #223 criterion (fourteen demoted, three dropped;
+  `ExprShape`'s `Subst` and `ClassGenScope` re-exports kept with a measured FALLBACK reason);
+  no lemma of ours in a core namespace (`List.getD_eq_getElem` → `getD_eq_getElem_of_lt`,
+  Mathlib has the former name; `Nat.le_foldl_max` → `le_foldl_max`), and the positivity
+  condition's internal label out of a name (`nestOcc_of_u4` → `nestOcc_later_field_false`).
+
+Remaining:
+* `key_branch` (`KeyTable.lean`) stays a local macro: the split proof costs 11×.
+* `Positive.lean` stays in `Model/` (it states `LfpDatum`).
+
+**Gates** (final tree).  `lake build`, `lake test` warning-free (the `DiscC4.lean:620`
+`Try this` info is pre-existing); `tests/arena.sh` green: layering, shake (350 removals
+allowlisted; pub-imports none demotable), trust-surface, plain-reach, binary-link,
+overview-links, quote-gate, whitepaper links, no-local-paths, challenge, olean gate 722/722,
+e2e 717/717, arena tutorial 90/92 as recorded, trusted and `--jobs` sweeps without divergence,
+axioms pinned; self-check: olean and json each justify all 15 challenge names.

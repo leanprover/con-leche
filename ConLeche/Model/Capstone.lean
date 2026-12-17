@@ -38,13 +38,16 @@ variable {env : Env}
 
 /-- **The byte array operations' row**, at a model valued as the base off the stored names: a
 stored operation's pinned type and its closed forms on literals, the point at an unstored one. -/
-theorem byteOpRowS_of (m : EnvModel V env) (hoff : OffBase env m.M) : Rules.ByteOpRow env m.M := by
+theorem byteOpRowS_of (m : EnvModel V env)
+    (hoff : ∀ c, natOpName c = true → env.find? c = none → m.M c [] = pt) :
+    Rules.ByteOpRow env m.M := by
   intro hsup
   have hct : ∀ n ci, env.find? n = some ci → ConstTy m.M ci := fun _ _ hf => m.constTyS hf
-  have stored : ∀ {c : Name}, m.M c [] ≠ pt → ∃ ci, env.find? c = some ci := fun {c} hne => by
+  have stored : ∀ {c : Name}, m.M c [] ≠ pt → natOpName c = true →
+      ∃ ci, env.find? c = some ci := fun {c} hne op => by
     cases hs : env.find? c with
     | some ci => exact ⟨ci, rfl⟩
-    | none => exact absurd (hoff.pt hs []) hne
+    | none => exact absurd (hoff c op hs) hne
   have head : ∀ {c : Name} {ci : ConstantInfo}, c ∈ ConLeche.byteOpNames →
       env.find? c = some ci →
         m.M c [] ∈ˢ eval m.M (Level.assign [] []) σ₀ ρ₀ (ConLeche.byteOpTy c) := by
@@ -55,12 +58,12 @@ theorem byteOpRowS_of (m : EnvModel V env) (hoff : OffBase env m.M) : Rules.Byte
     rw [hlp, hty] at hmem
     exact hmem
   refine ⟨fun hne => ?_, fun hne => ?_⟩
-  · obtain ⟨ci, hf⟩ := stored hne
+  · have ⟨ci, hf⟩ := stored hne (by decide)
     have hmem := head (by simp [ConLeche.byteOpNames]) hf
     refine ⟨by simpa [ConLeche.byteOpTy] using hmem, fun b => ?_⟩
     rw [ConLeche.Sem.byteLitVal_eq, byteOpS_size m.laws.byte_ops m.laws.nat_heads hct hf hsup,
       ← ConLeche.Verify.byteArray_size_eq]
-  · obtain ⟨ci, hf⟩ := stored hne
+  · have ⟨ci, hf⟩ := stored hne (by decide)
     have hmem := head (by simp [ConLeche.byteOpNames]) hf
     refine ⟨by simpa +decide [ConLeche.byteOpTy] using hmem, fun b n => ?_⟩
     rw [ConLeche.Sem.byteLitVal_eq, byteOpS_get m.laws.byte_ops m.laws.nat_ops m.laws.nat_heads
@@ -69,7 +72,8 @@ theorem byteOpRowS_of (m : EnvModel V env) (hoff : OffBase env m.M) : Rules.Byte
 /-- **The rules tier's environment inputs**, at a model valued as the base off the stored
 names: the binary row and head of the literal tier at a stored operation (L4), and the point at
 an unstored one. -/
-theorem rulesInputsS_of (m : EnvModel V env) (hoff : OffBase env m.M) (φ : Name → Nat) :
+theorem rulesInputsS_of (m : EnvModel V env)
+    (hoff : ∀ c, natOpName c = true → env.find? c = none → m.M c [] = pt) (φ : Name → Nat) :
     Rules.RulesInputs m φ where
   nat_kinds := m.laws.basis_pinned.natKinds
   nat_op := by
@@ -77,14 +81,16 @@ theorem rulesInputsS_of (m : EnvModel V env) (hoff : OffBase env m.M) (φ : Name
     cases hs : (env.find? c).isSome with
     | true => exact natOpRowS_of m φ hc hs h₁ h₂ hr hg
     | false =>
-      have hpt := hoff.pt (n := c) (Option.not_isSome_iff_eq_none.mp (by simp [hs])) []
+      have hpt := hoff c (by rcases natBinOp_mem hc with h | h <;> simp [natOpName, h])
+        (Option.not_isSome_iff_eq_none.mp (by simp [hs]))
       exact absurd (by simp only [eval_app, eval_const, List.map_nil, hpt, app_pt]) hne
   nat_op_head := by
     intro c hc hne
     cases hs : (env.find? c).isSome with
     | true => exact natOpHeadS_of m hc hs
     | false =>
-      exact absurd (hoff.pt (n := c) (Option.not_isSome_iff_eq_none.mp (by simp [hs])) []) hne
+      exact absurd (hoff c (by rcases natBinOp_mem hc with h | h <;> simp [natOpName, h])
+        (Option.not_isSome_iff_eq_none.mp (by simp [hs]))) hne
   byte_op := byteOpRowS_of m hoff
 
 /-! ## The claims -/
@@ -93,21 +99,21 @@ theorem rulesInputsS_of (m : EnvModel V env) (hoff : OffBase env m.M) (φ : Name
 theorem checkSound (m : EnvModel V env) (hoff : OffBase env m.M) (φ : Name → Nat) :
     WhnfCoreClaim env m.M φ ∧ WhnfClaim env m.M φ ∧ DefEqClaim env m.M φ ∧
       InferClaim env m.M φ ∧ InferClaimIO env m.M φ :=
-  Rules.checkSoundAtP5 m (rulesInputsS_of m hoff φ)
+  Rules.checkSoundAtP5 m (rulesInputsS_of m (fun _ _ h => hoff.pt h []) φ)
 
 /-- The claims in the harvest's shape (`HarvestClaims`). -/
 theorem harvestClaims (m : EnvModel V env) (hoff : OffBase env m.M) (φ : Name → Nat) :
     HarvestClaims env m.M φ :=
   ⟨(checkSound m hoff φ).2.1, (checkSound m hoff φ).2.2.1, (checkSound m hoff φ).2.2.2.1⟩
 
-/-- The definitional-equality claim in the literal installs' shape (`DefEqClaimV`). -/
+/-- The definitional-equality claim in the literal installs' shape (`DefEqClaim`). -/
 theorem defEqClaimV (m : EnvModel V env) (hoff : OffBase env m.M) (φ : Name → Nat) :
-    DefEqClaimV env m.M φ :=
+    DefEqClaim env m.M φ :=
   (checkSound m hoff φ).2.2.1
 
-/-- The inference claim in the literal installs' shape (`InferClaimV`). -/
+/-- The inference claim in the literal installs' shape (`InferClaim`). -/
 theorem inferClaimV (m : EnvModel V env) (hoff : OffBase env m.M) (φ : Name → Nat) :
-    InferClaimV env m.M φ :=
+    InferClaim env m.M φ :=
   (checkSound m hoff φ).2.2.2.1
 
 /-! ## The business end -/

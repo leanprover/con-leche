@@ -32,26 +32,24 @@ theorem blockMemberCounts_length {nPd k nC : Nat} {names : List Name}
     {rs : List (ConstantVal × Nat × Nat × Bool × List RecRule)} :
     ∀ {cvTs : List ConstantVal} {m : Nat} {nIdxs : List Nat},
       blockMemberCounts nPd k nC names rs m cvTs = .ok nIdxs →
-      nIdxs.length = cvTs.length
-  | [], _, _, h => by
-    simp only [blockMemberCounts, Except.ok.injEq] at h
-    subst h; rfl
-  | cvT :: ts, m, nIdxs, h => by
+      nIdxs.length = cvTs.length := by
+  intro cvTs
+  induction cvTs with
+  | nil =>
+    intro m nIdxs h
+    exact congrArg List.length (Except.ok.inj h).symm
+  | cons cvT ts ih =>
+    intro m nIdxs h
     rw [blockMemberCounts] at h
     dsimp only at h
-    cases hc : blockCounts nPd k nC rs.length cvT
-        ((rs.find? fun q => recTargetOf names q.2.1 q.1.type == m).map
-          fun q => (q.1.name, q.2.1, q.2.2.1)) with
-    | error e => rw [hc] at h; exact nomatch h
-    | ok c =>
-    rw [hc] at h
-    cases hm : blockMemberCounts nPd k nC names rs (m + 1) ts with
-    | error e => rw [hm] at h; exact nomatch h
-    | ok ns =>
-      rw [hm] at h
-      simp only [Except.map, Except.ok.injEq] at h
-      subst h
-      simp [blockMemberCounts_length hm]
+    split at h
+    · cases hm : blockMemberCounts nPd k nC names rs (m + 1) ts with
+      | error e => rw [hm] at h; exact nomatch h
+      | ok ns =>
+        rw [hm] at h
+        obtain rfl := Except.ok.inj h
+        exact congrArg Nat.succ (ih hm)
+    · exact nomatch h
 
 /-! ## The grouping -/
 
@@ -103,23 +101,18 @@ theorem blockMembers_proj {cvTs : List ConstantVal} :
           (fun a => (⟨a.1.1, a.1.1, a.1.2, a.2⟩ : MemberShape))).map (·.nIdx) = nIdxs ∧
       (((cvTs.zip nIdxs).zip groups).map
           (fun a => (⟨a.1.1, a.1.1, a.1.2, a.2⟩ : MemberShape))).map (·.ctors) = groups := by
-  induction cvTs with
-  | nil =>
-    intro nIdxs groups h1 h2
-    cases nIdxs <;> cases groups <;> simp_all
-  | cons cvT ts ih =>
-    intro nIdxs groups h1 h2
-    cases nIdxs with
-    | nil => simp at h1
-    | cons n ns =>
-    cases groups with
-    | nil => simp at h2
-    | cons g gs =>
-    have h1' : ns.length = ts.length := by simpa using h1
-    have h2' : gs.length = ts.length := by simpa using h2
-    obtain ⟨e1, e2, e3⟩ := ih h1' h2'
-    refine ⟨?_, ?_, ?_⟩ <;>
-      simp only [List.zip_cons_cons, List.map_cons, e1, e2, e3]
+  intro nIdxs groups h1 h2
+  have len : (cvTs.zip nIdxs).length = groups.length := by
+    rw [List.length_zip, h1, h2, Nat.min_self]
+  have eq := List.map_fst_zip (Nat.le_of_eq len)
+  simp only [List.map_map]
+  refine ⟨?_, ?_, List.map_snd_zip (Nat.le_of_eq len.symm)⟩
+  · have fst := congrArg (List.map Prod.fst) eq
+    rw [List.map_map] at fst
+    exact fst.trans (List.map_fst_zip (Nat.le_of_eq h1.symm))
+  · have snd := congrArg (List.map Prod.snd) eq
+    rw [List.map_map] at snd
+    exact snd.trans (List.map_snd_zip (Nat.le_of_eq h1))
 
 /-! ## The recogniser -/
 
@@ -232,82 +225,51 @@ theorem readBlockShape_inv {nPd : Nat} {block : List ConstantInfo} {p : BlockSha
     (h : readBlockShape nPd block = .ok p) :
     BlockShapeOk nPd block p := by
   unfold readBlockShape at h
-  obtain ⟨cvTs, cs, rs, hsp⟩ :
-      ∃ cvTs cs rs, blockSplit block = some (cvTs, cs, rs) := by
-    cases hs : blockSplit block with
-    | none => rw [hs] at h; exact nomatch h
-    | some q => obtain ⟨a, b, c⟩ := q; exact ⟨a, b, c, rfl⟩
-  rw [hsp] at h
-  cases cvTs with
-  | nil => exact nomatch h
-  | cons cvT0 cvTs' =>
-  cases rs with
-  | nil => exact nomatch h
-  | cons r0 rs' =>
-  obtain ⟨cvR0, mI0, rP0, rules0⟩ := r0
-  simp only at h
-  cases hmc : blockMemberCounts nPd (cvT0 :: cvTs').length cs.length
-      ((cvT0 :: cvTs').map (·.name)) ((cvR0, mI0, rP0, rules0) :: rs') 0
-      (cvT0 :: cvTs') with
-  | error e => rw [hmc] at h; exact nomatch h
-  | ok nIdxs =>
-  rw [hmc] at h
-  simp only at h
   split at h
+  · rename_i cvTs cs rs splitOk
+    cases cvTs with
+    | nil => exact nomatch h
+    | cons cv rest =>
+      cases rs with
+      | nil => exact nomatch h
+      | cons r rs =>
+        have ⟨cvR, mI, rP, k, rules⟩ := r
+        dsimp only at h
+        split at h
+        · exact nomatch h
+        rename_i nIdxs count
+        split at h
+        · exact nomatch h
+        rename_i levels
+        split at h
+        · exact nomatch h
+        rename_i params
+        split at h
+        · exact nomatch h
+        rename_i ctorLevels
+        have members : ∀ c ∈ cv :: rest, c.levelParams = cv.levelParams := fun c hc => by
+          simpa using List.find?_eq_none.mp levels c hc
+        have ctors : ∀ c ∈ cs, c.2.1 = nPd ∧ c.1.levelParams = cv.levelParams := fun c hc => by
+          have hp := List.find?_eq_none.mp params c hc
+          have hl := List.find?_eq_none.mp ctorLevels c hc
+          exact ⟨by simpa using hp, by simpa using hl⟩
+        split at h
+        · rename_i u hu
+          obtain rfl := Except.ok.inj h
+          refine readBlock_inv_aux splitOk count members ctors rfl rfl (fun _ => ?_) (fun h => nomatch h) rfl rfl
+          generalize cvR.levelParams = lps at hu
+          cases lps with
+          | nil => exact nomatch hu
+          | cons l ls =>
+            dsimp only at hu
+            split at hu
+            · rename_i yes
+              obtain rfl := Option.some.inj hu
+              simpa using (Bool.and_eq_true_iff.mp yes).2
+            · exact nomatch hu
+        · obtain rfl := Except.ok.inj h
+          exact readBlock_inv_aux splitOk count members ctors rfl rfl (fun h => nomatch h) (fun _ => rfl) rfl rfl
   · exact nomatch h
-  next hf1 =>
-  split at h
-  · exact nomatch h
-  next hf2 =>
-  split at h
-  · exact nomatch h
-  next hf3 =>
-  have hlpsAll : ∀ c ∈ cvT0 :: cvTs', c.levelParams = cvT0.levelParams := by
-    intro c hc
-    have := List.find?_eq_none.mp hf1 c hc
-    simpa using this
-  have hcs : ∀ c ∈ cs, c.2.1 = nPd ∧ c.1.levelParams = cvT0.levelParams := by
-    intro c hc
-    have h2 := List.find?_eq_none.mp hf2 c hc
-    have h3 := List.find?_eq_none.mp hf3 c hc
-    simp only [bne_iff_ne, ne_eq, Classical.not_not] at h2 h3
-    exact ⟨h2, h3⟩
-  split at h
-  · next elim helim =>
-    have hp := Except.ok.inj h
-    refine readBlock_inv_aux hsp hmc hlpsAll hcs ?_ ?_ ?_ ?_ ?_ ?_
-    · rw [← hp]
-    · rw [← hp]
-    · -- the large eliminator's level parameter is fresh
-      rw [← hp]
-      intro _
-      revert helim
-      generalize cvR0.levelParams = L
-      cases L with
-      | nil => intro hh; exact nomatch hh
-      | cons e relps =>
-        intro hh
-        simp only at hh
-        split at hh
-        · next hfresh =>
-          simp only [Option.some.injEq] at hh
-          subst hh
-          simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_eq_eq_eq_not,
-            Bool.not_true] at hfresh
-          exact hfresh.2
-        · exact nomatch hh
-    · rw [← hp]; intro hh; exact nomatch hh
-    · rw [← hp]
-    · rw [← hp]
-  · next helim =>
-    have hp := Except.ok.inj h
-    refine readBlock_inv_aux hsp hmc hlpsAll hcs ?_ ?_ ?_ ?_ ?_ ?_
-    · rw [← hp]
-    · rw [← hp]
-    · rw [← hp]; intro hh; exact nomatch hh
-    · rw [← hp]; intro _; rfl
-    · rw [← hp]
-    · rw [← hp]
 
 /-- **`readBlock` is the shape with the declared flags.** -/
 theorem readBlock_shape {nPd : Nat} {block : List ConstantInfo} {p : BlockShape}
@@ -443,15 +405,8 @@ theorem projMembersFrom_sublist (p : BlockShape) :
 
 /-- The members that may have projections are members. -/
 theorem mem_projMembersFrom {p : BlockShape} {m : MemberShape} :
-    ∀ {i : Nat} {l : List MemberShape}, m ∈ projMembersFrom p i l → m ∈ l
-  | _, [], h => nomatch h
-  | i, a :: l, h => by
-    unfold projMembersFrom at h
-    split at h
-    · rcases List.mem_cons.mp h with rfl | h
-      · exact List.mem_cons_self
-      · exact List.mem_cons_of_mem _ (mem_projMembersFrom h)
-    · exact List.mem_cons_of_mem _ (mem_projMembersFrom h)
+    ∀ {i : Nat} {l : List MemberShape}, m ∈ projMembersFrom p i l → m ∈ l :=
+  fun {i l} h => (projMembersFrom_sublist p i l).subset h
 
 theorem mem_projMembers {p : BlockShape} {m : MemberShape} (h : m ∈ p.projMembers) :
     m ∈ p.members :=

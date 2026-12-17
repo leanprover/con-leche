@@ -77,8 +77,8 @@ inductive `M.ind` at the major's levels, not a member, not `Quot`; its
 parameters are the major type's first `nPc` arguments, mentioning only
 the parameter binders; its constructors and parameter count are the
 environment's; its instantiated type former has `nIdx` indices and ends
-in the block's universe.  (`TargetTyEntry.outside_of` at the entry's
-major; the generated stage's `ClassMajorRun.major` at a class.) -/
+in the block's universe.  (The generated stage's `ClassMajorRun.major`
+is the same fact at a class.) -/
 theorem TargetMajorRun.outside_facts {ops : CheckerOps CheckM} {fe : FEnv} {p : BlockShape}
     {pfvs fvs : List Expr} {mty : Expr}
     {M : TargetMajor} (R : TargetMajorRun ops fe p pfvs fvs mty M)
@@ -94,21 +94,6 @@ theorem TargetMajorRun.outside_facts {ops : CheckerOps CheckM} {fe : FEnv} {p : 
   | member => exact nomatch hM
   | outside I us nPc nIdx ctors sI hfn ht hnq hct hl hsc _ hinst hs =>
     exact ⟨sI, hfn, ht, hnq, hct, rfl, hl, hsc, hinst, hs⟩
-
-/-- **A MEMBER major, at its run**: the member `t`, its shape and its
-stored constructors, at the block's parameter count. -/
-theorem TargetMajorRun.member_facts {ops : CheckerOps CheckM} {fe : FEnv} {p : BlockShape}
-    {pfvs fvs : List Expr} {mty : Expr}
-    {M : TargetMajor} (R : TargetMajorRun ops fe p pfvs fvs mty M) {t : Nat}
-    (hM : M.member = some t) :
-    p.memberCtors[t]? = some M.ctors ∧ M.nPc = p.nP := by
-  cases R with
-  | member I t' ms hfn ht hms hpar =>
-    obtain rfl : t' = t := Option.some.inj hM
-    refine ⟨?_, rfl⟩
-    rw [BlockShape.memberCtors, List.getElem?_map, hms]
-    rfl
-  | outside => exact nomatch hM
 
 /-- **`targetMajorOf`, inverted**: the arm it took and the class's
 parameter openers. -/
@@ -195,49 +180,5 @@ theorem targetK53_true {ops : CheckerOps CheckM} {env : Env} {p : BlockShape}
       exact ⟨teleW, leafW, I', us', us, hstrip, by simpa using htele, hW, hM, hl, hidx, hment, h⟩
     · simp [pure, Except.pure] at h
   · simp [pure, Except.pure] at h
-
-/-! ## Telescope facts -/
-
-section RunFacts
-
-variable {fe : FEnv} {p : BlockShape} {nested : Bool}
-  {block : List ConstantInfo}
-  {formers : List ConstantVal} {memberCtors : List (List (ConstantVal × Nat))}
-  {out : List (ConstantVal × TargetMajor × List Expr)}
-
-/-- `instPisWith` is `instPisAt`'s residual. -/
-theorem instPisWith_eq_instPisAt :
-    ∀ (as : List Expr) (e : Expr), instPisWith as e = (Expr.instPisAt as e).map (·.2)
-  | [], e => by simp [instPisWith, Expr.instPisAt]
-  | a :: as, e => by
-    cases e with
-    | forallE dom body =>
-      simp only [instPisWith, Expr.instPisAt, Option.map_map]
-      rw [instPisWith_eq_instPisAt as]
-      cases Expr.instPisAt as (body.instantiate1 a) <;> rfl
-    | _ => simp [instPisWith, Expr.instPisAt]
-
-/-- Opening fewer binders opens a prefix of the same variables. -/
-theorem openPisAtFvars_prefix :
-    ∀ (k n : Nat) (e : Expr) (d : Nat) {fvs : List Expr} {o : Expr}, k ≤ n →
-      openPisAtFvars n e d = some (fvs, o) →
-      ∃ o', openPisAtFvars k e d = some (fvs.take k, o')
-  | 0, _, e, _, _, _, _, _ => ⟨e, rfl⟩
-  | k + 1, 0, _, _, _, _, hk, _ => absurd hk (by omega)
-  | k + 1, n + 1, e, d, fvs, o, hk, h => by
-    cases e with
-    | forallE dom body =>
-      simp only [openPisAtFvars] at h ⊢
-      split at h
-      · next fvs' e' h' =>
-        simp only [Option.some.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl⟩ := h
-        obtain ⟨o', ho'⟩ := openPisAtFvars_prefix k n _ (d + 1) (by omega) h'
-        rw [ho']
-        exact ⟨o', by simp⟩
-      · exact nomatch h
-    | _ => simp [openPisAtFvars] at h
-
-end RunFacts
 
 end ConLeche

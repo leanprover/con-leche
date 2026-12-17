@@ -96,32 +96,28 @@ theorem nestHoleImg_hole : ∀ {prog : List NestHole} {v : Nat}, ctx.nP ≤ v �
       simp only [NestCtx.hiAt, List.length_cons] at h2 hne ⊢
       exact nestHoleImg_hole h1 (by simp only [NestCtx.hiAt]; omega)
 
-end ConLeche
-
-namespace ConLeche
-
-/-- A read-back hole is a constant's spine. -/
-theorem nestHoleImg_spine {ctx : NestCtx} : ∀ {prog : List NestHole} {v : Nat} {e : Expr},
-    nestHoleImg ctx prog v = some e → ∃ c us args, e = Expr.mkAppN (.const c us) args
-  | [], v, e, h => by
-    simp only [nestHoleImg] at h
-    split at h
-    · exact ⟨_, _, _, (Option.some.inj h).symm⟩
-    · exact nomatch h
-  | hh :: prog, v, e, h => by
-    simp only [nestHoleImg] at h
-    split at h
-    · exact ⟨_, _, _, (Option.some.inj h).symm⟩
-    · exact nestHoleImg_spine h
+/-- Every hole reads back as a constant application. -/
+theorem nestHoleImg_mkAppN {prog : List NestHole} {i : Nat}
+    (lo : ctx.nP ≤ i) (hi : i < ctx.hiAt prog.length) :
+    ∃ n us ds, nestHoleImg ctx prog i = some (Expr.mkAppN (.const n us) ds) := by
+  induction prog with
+  | nil =>
+    have h : ctx.nP ≤ i ∧ i < ctx.hiAt 0 := ⟨lo, hi⟩
+    simp only [nestHoleImg, ite_eq_left h]
+    exact ⟨_, _, _, rfl⟩
+  | cons h hs ih =>
+    unfold nestHoleImg
+    split
+    · exact ⟨_, _, _, rfl⟩
+    · rename_i neq
+      exact ih (by simp only [List.length_cons, NestCtx.hiAt] at hi neq ⊢; omega)
 
 end ConLeche
 
 namespace ConLeche
 
-/-- A spine over a head that is no `∀` is no `∀`. -/
-theorem Expr.mkAppN_ne_forallE : ∀ (args : List Expr) {f : Expr},
-    (∀ a b, f ≠ .forallE a b) → ∀ a b, Expr.mkAppN f args ≠ .forallE a b
-  | [], _, hf => hf
-  | x :: xs, f, _ => Expr.mkAppN_ne_forallE xs (f := .app f x) (fun _ _ h => nomatch h)
+end ConLeche
+
+namespace ConLeche
 
 end ConLeche

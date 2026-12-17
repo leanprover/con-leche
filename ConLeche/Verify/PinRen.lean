@@ -116,24 +116,10 @@ theorem inst_ren {ks ps : List Name} {us : List Level} (hnd : ps.Nodup)
     simp only [Expr.instantiateLevelParams, List.map_map]
     congr 1
     exact List.map_congr_left fun v hv => level_subst_ren hnd hl hu v (h v hv)
-  | app f a ihf iha =>
+  | _ =>
     intro h
     simp only [Expr.allLevelParamsDefined, Bool.and_eq_true] at h
-    simp only [Expr.instantiateLevelParams]; rw [ihf h.1, iha h.2]
-  | lam t b iht ihb =>
-    intro h
-    simp only [Expr.allLevelParamsDefined, Bool.and_eq_true] at h
-    simp only [Expr.instantiateLevelParams]; rw [iht h.1, ihb h.2]
-  | forallE t b iht ihb =>
-    intro h
-    simp only [Expr.allLevelParamsDefined, Bool.and_eq_true] at h
-    simp only [Expr.instantiateLevelParams]; rw [iht h.1, ihb h.2]
-  | letE t v b iht ihv ihb =>
-    intro h
-    simp only [Expr.allLevelParamsDefined, Bool.and_eq_true] at h
-    simp only [Expr.instantiateLevelParams]; rw [iht h.1.1, ihv h.1.2, ihb h.2]
-  | lit l => intro _; rfl
-  | proj s i e ih => intro h; simp only [Expr.instantiateLevelParams]; rw [ih h]
+    simp only [Expr.instantiateLevelParams] <;> grind
 
 /-- Renamed parameters are the new names. -/
 theorem level_defined_ren {ks ps : List Name} (hl : ks.length = ps.length) :
@@ -175,58 +161,10 @@ theorem expr_defined_ren {ks ps : List Name} (hl : ks.length = ps.length) :
       List.mem_map]
     rintro _ ⟨v, hv, rfl⟩
     exact level_defined_ren hl v (h v hv)
-  | app f a ihf iha =>
+  | _ =>
     intro h
-    simp only [Expr.allLevelParamsDefined, Bool.and_eq_true] at h
-    simp only [Expr.instantiateLevelParams, Expr.allLevelParamsDefined, Bool.and_eq_true]
-    exact ⟨ihf h.1, iha h.2⟩
-  | lam t b iht ihb =>
-    intro h
-    simp only [Expr.allLevelParamsDefined, Bool.and_eq_true] at h
-    simp only [Expr.instantiateLevelParams, Expr.allLevelParamsDefined, Bool.and_eq_true]
-    exact ⟨iht h.1, ihb h.2⟩
-  | forallE t b iht ihb =>
-    intro h
-    simp only [Expr.allLevelParamsDefined, Bool.and_eq_true] at h
-    simp only [Expr.instantiateLevelParams, Expr.allLevelParamsDefined, Bool.and_eq_true]
-    exact ⟨iht h.1, ihb h.2⟩
-  | letE t v b iht ihv ihb =>
-    intro h
-    simp only [Expr.allLevelParamsDefined, Bool.and_eq_true] at h
-    simp only [Expr.instantiateLevelParams, Expr.allLevelParamsDefined, Bool.and_eq_true]
-    exact ⟨⟨iht h.1.1, ihv h.1.2⟩, ihb h.2⟩
-  | lit l => intro _; rfl
-  | proj s i e ih => intro h; exact ih h
-
-/-- **The valuation-level renaming**, at the list's names: reading the
-parameter `ks[i]` at `ps[i]`, in an assignment that gives `ps[i]` the
-instantiation's `us[i]`, is the instantiation at `ks[i]`. -/
-theorem substFn_ren :
-    ∀ {ks ps : List Name} {us : List Level} {ψ X : Name → Nat}, ps.Nodup →
-      ks.length = ps.length → us.length = ps.length →
-      (∀ q ∈ ps, X q = Level.substFn ψ ps us q) →
-      ∀ p ∈ ks, Level.substFn X ks (ps.map Level.param) p = Level.substFn ψ ks us p
-  | k :: ks, p' :: ps, u :: us, ψ, X, hnd, hl, hu, hX, p, hp => by
-    simp only [List.map_cons, Level.substFn]
-    by_cases h : k = p
-    · rw [ite_eq_left h, ite_eq_left h]
-      show X p' = _
-      rw [hX p' List.mem_cons_self]
-      simp [Level.substFn]
-    · rw [ite_eq_right h, ite_eq_right h]
-      have hp' : p ∈ ks := by
-        rcases List.mem_cons.mp hp with rfl | h'
-        · exact absurd rfl h
-        · exact h'
-      obtain ⟨hne, hnd'⟩ := List.nodup_cons.mp hnd
-      refine substFn_ren hnd' (Nat.succ.inj hl) (Nat.succ.inj hu) (fun q hq => ?_) p hp'
-      rw [hX q (List.mem_cons_of_mem _ hq)]
-      have hq' : p' ≠ q := fun h' => hne (h' ▸ hq)
-      simp only [Level.substFn]
-      rw [ite_eq_right hq']
-  | [], _, _, _, _, _, _, _, _, _, hp => absurd hp List.not_mem_nil
-  | _ :: _, [], _, _, _, _, hl, _, _, _, _ => nomatch hl
-  | _ :: _, _ :: _, [], _, _, _, _, hu, _, _, _ => nomatch hu
+    simp only [Expr.instantiateLevelParams, Expr.allLevelParamsDefined, Bool.and_eq_true] at h ⊢ <;>
+      grind
 
 /-! ## The relation -/
 
@@ -280,14 +218,6 @@ parameters. -/
   | .defnInfo .. => false
   | _ => true
 
-theorem pinnedInfo_wf {n : Name} (h : reservedBasisNames.contains n = true) :
-    (pinnedInfo n).toConstantVal.type.allLevelParamsDefined
-        (pinnedInfo n).toConstantVal.levelParams = true ∧ pinShapeOk (pinnedInfo n) = true := by
-  have hmem : n ∈ reservedBasisNames := by simpa using h
-  simp only [reservedBasisNames, List.mem_cons, List.not_mem_nil, or_false] at hmem
-  rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl <;> exact ⟨by decide, by decide⟩
-
 theorem PinCopy.name {c pin : ConstantInfo} (h : PinCopy c pin) : c.name = pin.name := by
   rw [h.1, atLps_name]
 
@@ -320,11 +250,6 @@ theorem PinPair.symm {c c' : ConstantInfo} (hr : reservedBasisNames.contains c.n
   have hn := h.name hr
   obtain ⟨b, h1, h2⟩ := h
   exact ⟨b, by rw [hn]; exact h2, by rw [hn]; exact h1⟩
-
-/-- A pair, at the stored side's own name. -/
-theorem PinPair.of_name {c c' : ConstantInfo} {n : Name} (hn : c.name = n)
-    (h : ∃ b, PinCopy c (pinnedInfoAt b n) ∧ PinCopy c' (pinnedInfoAt b n)) : PinPair c c' := by
-  subst hn; exact h
 
 /-- Both sides of the relation name the same constant. -/
 theorem ConstRen.name {c c' : ConstantInfo} (h : ConstRen c c') : c'.name = c.name := by
@@ -407,22 +332,6 @@ theorem RenEnv.isSome {env env' : Env} (h : RenEnv env env') (n : Name) :
   · rw [h1, h2]
   · rw [h1, h2]; rfl
 
-theorem RenEnv.constsResolve {env env' : Env} (h : RenEnv env env') :
-    ∀ e : Expr, e.constsResolve env' = e.constsResolve env := by
-  intro e
-  induction e with
-  | lit l => cases l <;> simp [Expr.constsResolve, h.isSome, strLitStored, byteLitStored,
-      natLitStored]
-  | bvar _ => rfl
-  | sort _ => rfl
-  | const n _ => simp [Expr.constsResolve, h.isSome]
-  | fvar _ t ih => simpa [Expr.constsResolve] using ih
-  | app f a ihf iha => simp [Expr.constsResolve, ihf, iha]
-  | lam t b iht ihb => simp [Expr.constsResolve, iht, ihb]
-  | forallE t b iht ihb => simp [Expr.constsResolve, iht, ihb]
-  | letE t v b iht ihv ihb => simp [Expr.constsResolve, iht, ihv, ihb]
-  | proj s i e ih => simp [Expr.constsResolve, h.isSome, ih]
-
 theorem RenEnv.natLit {env env' : Env} (h : RenEnv env env') :
     natLitSupported env' = natLitSupported env := by
   simp only [natLitSupported, h.find_noLps (n := natName) rfl,
@@ -435,19 +344,6 @@ theorem RenEnv.findTable {env env' : Env} (h : RenEnv env env') (T : Name) :
 theorem RenEnv.findProj {env env' : Env} (h : RenEnv env env') (T : Name) (i : Nat) :
     env'.findProj? T i = env.findProj? T i := by
   simp only [Env.findProj?, h.findTable]
-
-theorem RenEnv.byteLit {env env' : Env} (h : RenEnv env env') :
-    byteLitSupported env' = byteLitSupported env := by
-  simp only [byteLitSupported, h.natLit, h.find_nonres (n := byteArrayName) (by decide),
-    h.find_nonres (n := byteArrayMkName) (by decide), h.find_nonres (n := arrayName) (by decide),
-    h.find_nonres (n := arrayMkName) (by decide), h.find_nonres (n := uint8Name) (by decide),
-    h.find_nonres (n := uint8OfNatName) (by decide), h.find_nonres (n := listName) (by decide),
-    h.find_nonres (n := listNilName) (by decide), h.find_nonres (n := listConsName) (by decide)]
-
-theorem RenEnv.strLit {env env' : Env} (h : RenEnv env env') :
-    strLitSupported env' = strLitSupported env := by
-  simp only [strLitSupported, h.byteLit, h.find_nonres (n := stringName) (by decide),
-    h.find_nonres (n := stringOfByteArrayName) (by decide)]
 
 /-! ## Copies of any constant
 
@@ -471,22 +367,6 @@ structure CopyEnv (env env' : Env) : Prop where
   strLit : strLitSupported env' = strLitSupported env
   findProj : ∀ (T : Name) (i : Nat), env'.findProj? T i = env.findProj? T i
 
-theorem ConstRen.lpsCopy {c c' : ConstantInfo} (h : ConstRen c c') : LpsCopy c c' := by
-  rcases h with rfl | ⟨-, hp⟩
-  · exact .inl rfl
-  · obtain ⟨_, h1, h2⟩ := hp
-    exact .inr ⟨h2.2.1, by rw [h1.2.2, h2.2.2]⟩
-
-/-- Two copies of the pins are copies in the reading's sense. -/
-theorem RenEnv.copy {env env' : Env} (h : RenEnv env env') : CopyEnv env env' where
-  find n := by
-    rcases h.find n with h1 | ⟨c, c', h1, h2, hr⟩
-    · exact .inl h1
-    · exact .inr ⟨c, c', h1, h2, hr.lpsCopy⟩
-  natLit := h.natLit
-  strLit := h.strLit
-  findProj := h.findProj
-
 /-! ### The literals' constants, at their level-parameter counts -/
 
 theorem natZeroOk_len {o : Option ConstantInfo} (h : natZeroOk o = true) :
@@ -509,13 +389,6 @@ theorem stringOfByteArrayTyOk_len {o : Option ConstantInfo}
   match o, h with
   | some c, h =>
     simp only [stringOfByteArrayTyOk, Bool.and_eq_true, List.isEmpty_iff] at h
-    exact ⟨_, rfl, by simp [h.1]⟩
-
-theorem isValidUTF8TyOk_len {o : Option ConstantInfo} (h : isValidUTF8TyOk o = true) :
-    ∃ c, o = some c ∧ c.toConstantVal.levelParams.length = 0 := by
-  match o, h with
-  | some c, h =>
-    simp only [isValidUTF8TyOk, Bool.and_eq_true, List.isEmpty_iff] at h
     exact ⟨_, rfl, by simp [h.1]⟩
 
 theorem byteArrayTyOk_len {o : Option ConstantInfo} (h : byteArrayTyOk o = true) :
@@ -545,29 +418,5 @@ theorem uint8OfNatTyOk_len {o : Option ConstantInfo} (h : uint8OfNatTyOk o = tru
   | some c, h =>
     simp only [uint8OfNatTyOk, Bool.and_eq_true, List.isEmpty_iff] at h
     exact ⟨_, rfl, by simp [h.1]⟩
-
-theorem listNilTyOk_len {o : Option ConstantInfo} (h : listNilTyOk o = true) :
-    ∃ c, o = some c ∧ c.toConstantVal.levelParams.length = 1 := by
-  match o, h with
-  | some c, h =>
-    refine ⟨c, rfl, ?_⟩
-    unfold listNilTyOk at h
-    split at h
-    · split at h
-      · simp_all
-      · exact nomatch h
-    · exact nomatch h
-
-theorem listConsTyOk_len {o : Option ConstantInfo} (h : listConsTyOk o = true) :
-    ∃ c, o = some c ∧ c.toConstantVal.levelParams.length = 1 := by
-  match o, h with
-  | some c, h =>
-    refine ⟨c, rfl, ?_⟩
-    unfold listConsTyOk at h
-    split at h
-    · split at h
-      · simp_all
-      · exact nomatch h
-    · exact nomatch h
 
 end ConLeche.Verify

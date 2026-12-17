@@ -1587,67 +1587,6 @@ theorem eval_ext {ps : List Name} : ∀ {u : Level}, u.allParamsDefined ps = tru
     intro h φ₁ φ₂ hφ
     exact hφ n (by simpa [allParamsDefined] using h)
 
-/-- Substituting pre-substituted levels agrees with composing assignments,
-at the substituted parameters. -/
-theorem substFn_map_subst {φ : Name → Nat} {ks : List Name} {vs : List Level} :
-    ∀ {ks' : List Name} {ws : List Level} {p : Name},
-      ws.length = ks'.length → p ∈ ks' →
-      substFn φ ks' (ws.map (subst ks vs)) p = substFn (substFn φ ks vs) ks' ws p := by
-  intro ks'
-  induction ks' with
-  | nil => intro ws p _ hp; simp at hp
-  | cons k ks' ih =>
-    intro ws p hal hp
-    cases ws with
-    | nil => simp at hal
-    | cons w ws =>
-      simp only [List.map, substFn]
-      split
-      · exact eval_subst φ ks vs w
-      · next hne =>
-        refine ih (by simpa using hal) ?_
-        rcases List.mem_cons.mp hp with rfl | h
-        · exact absurd rfl hne
-        · exact h
-
-/-- Substituting a parameter list for itself is the identity assignment. -/
-theorem substFn_map_param {φ : Name → Nat} :
-    ∀ {ks : List Name} {p : Name}, substFn φ ks (ks.map .param) p = φ p := by
-  intro ks
-  induction ks with
-  | nil => intro p; rfl
-  | cons k ks ih =>
-    intro p
-    simp only [List.map, substFn]
-    split
-    · next h => rw [← h]; rfl
-    · exact ih
-
-/-- `substFn` only reads the assignment through the substituted levels'
-parameters (given membership and alignment). -/
-theorem substFn_ext {φ₁ φ₂ : Name → Nat} {ps : List Name}
-    (hφ : ∀ p ∈ ps, φ₁ p = φ₂ p) :
-    ∀ {ks' : List Name} {ws : List Level},
-      (∀ u ∈ ws, u.allParamsDefined ps = true) → ws.length = ks'.length →
-      ∀ p ∈ ks', substFn φ₁ ks' ws p = substFn φ₂ ks' ws p := by
-  intro ks'
-  induction ks' with
-  | nil => intro ws _ _ p hp; simp at hp
-  | cons k ks' ih =>
-    intro ws hws hal p hp
-    cases ws with
-    | nil => simp at hal
-    | cons w ws =>
-      simp only [substFn]
-      split
-      · exact eval_ext (hws w (by simp)) hφ
-      · next hne =>
-        refine ih (fun u hu => hws u (by simp [hu])) (by simpa using hal) p ?_
-        rcases List.mem_cons.mp hp with rfl | h
-        · exact absurd rfl hne
-        · exact h
-
-
 /-! ## Substitution under pointwise-equal evaluations
 
 The fact the same-head spine short-circuits need, and a statement

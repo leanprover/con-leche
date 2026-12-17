@@ -72,11 +72,13 @@ rejected by that comparison — it would otherwise let
 `Hidden : Nat → Prop | mk (n m : Nat) : Hidden (n+1)` eliminate into
 `Type`, where proof irrelevance collapses `mk 0 0` and `mk 0 1` while
 the eliminator tells them apart (fixture `corner_rec_mono_large_bad`).
-With `p.large` required here, the one flag decides both halves, and the
-model's per-field clause (`CtorDataI.srcProp`, keyed on the same
-`large`) is about exactly the blocks this guard lets through: its
-uniqueness premise (`huniq`) at a possibly-`Prop` block is this
-function's second disjunct plus the per-field criterion.  Nothing
+With `p.large` required here, the one flag decides both halves.  The
+model's recursor carries a uniqueness premise (the `unique` field of
+`Algebra.Sound`), discharged by `Stored.branchUnique`: at `large =
+false` the motive is a proposition; at `large` with a nonzero height
+the encoding is injective; at `large` with height zero, this
+function's second disjunct (`blockLargeElim_counting`) plus the
+per-field criterion `fieldsDetermined` give equal decodings.  Nothing
 official emits is lost: official's own recursor for a large-eliminating
 block always carries the fresh parameter. -/
 def blockLargeElimAllowed (p : BlockShape) (nested : Bool) : Bool :=

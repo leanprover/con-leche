@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.Model.BasisCons
+public import ConLeche.Model.Claims
 public import ConLeche.Semantics.DeclRun
 import ConLeche.Verify.InferLemmas
 import ConLeche.Model.RecRulesCons
@@ -50,19 +51,11 @@ variable {env : Env}
 /-! ## The claims, as hypotheses -/
 
 /-- **The three claims at one level assignment** (RECIPE §1.5's `WhnfClaim`, `DefEqClaim`,
-`InferClaim`, stated inline). -/
+`InferClaim`). -/
 structure HarvestClaims (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop where
-  whnf : ∀ {d : Nat} {e e' : Expr}, whnf .verified false env d e = .ok e' → Frame d e →
-    ∀ σ : Nat → V, FvarsOk M φ σ e → WellDenoted M φ σ ρ₀ e → eval M φ σ ρ₀ e ≠ pt →
-      WellDenoted M φ σ ρ₀ e' ∧ eval M φ σ ρ₀ e = eval M φ σ ρ₀ e'
-  defeq : ∀ {d : Nat} {a b : Expr}, isDefEqCore .verified false env d a b = .ok true →
-    Frame d a → Frame d b →
-    ∀ σ : Nat → V, FvarsOk M φ σ a → FvarsOk M φ σ b →
-      WellDenoted M φ σ ρ₀ a → WellDenoted M φ σ ρ₀ b →
-      eval M φ σ ρ₀ a ≠ pt → eval M φ σ ρ₀ b ≠ pt → eval M φ σ ρ₀ a = eval M φ σ ρ₀ b
-  infer : ∀ {d : Nat} {e t : Expr}, inferTypeCore .verified false env d e = .ok t →
-    Frame d e → ∀ σ : Nat → V, FvarsOk M φ σ e →
-      WellDenoted M φ σ ρ₀ e ∧ WellDenotedTy M φ σ ρ₀ t ∧ eval M φ σ ρ₀ e ∈ˢ eval M φ σ ρ₀ t
+  whnf : WhnfClaim env M φ
+  defeq : DefEqClaim env M φ
+  infer : InferClaim env M φ
 
 /-! ## The rows of a closed subject -/
 
@@ -119,14 +112,10 @@ theorem valueRow {M : Name → List Nat → V} {φ : Name → Nat} (hcl : Harves
     (hvf : value.hasFvar = false) (hvb : value.looseBVarsBounded 0 = true)
     (htf : ty.hasFvar = false) (htb : ty.looseBVarsBounded 0 = true)
     (hty : WellDenotedTy M φ σ₀ ρ₀ ty) :
-    WellDenoted M φ σ₀ ρ₀ value ∧ eval M φ σ₀ ρ₀ value ∈ˢ eval M φ σ₀ ρ₀ ty := by
-  obtain ⟨hwd, hgt, hm⟩ := hcl.infer hvrun (frame0_of_closed hvf hvb) σ₀
-    (fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hvf))
-  obtain ⟨hft, hnt⟩ := infer_closed hwf hvrun hvf hvb
-  have heq := hcl.defeq hvde hft (frame0_of_closed htf htb) σ₀ (fvarsOk_of_nil hnt)
-    (fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar htf)) hgt.1 hty.1 hgt.2.ne_pt
-    hty.2.ne_pt
-  exact ⟨hwd, heq ▸ hm⟩
+    WellDenoted M φ σ₀ ρ₀ value ∧ eval M φ σ₀ ρ₀ value ∈ˢ eval M φ σ₀ ρ₀ ty :=
+  InferClaim.convert hcl.infer hcl.defeq hwf hvrun hvde (frame0_of_closed hvf hvb)
+    (fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar hvf)) (frame0_of_closed htf htb)
+    (fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar htf)) hty
 
 /-! ## The leaves -/
 

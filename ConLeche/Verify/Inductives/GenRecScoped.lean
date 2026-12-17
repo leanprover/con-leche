@@ -23,8 +23,8 @@ public section
 
 `genScoped_of_run`: the generated recursor stage's run (`GenRecRun`)
 builds its generator `R.g` from inputs scoped the way `ClassGenScoped`
-asks — what `recStage_of_gen` and the family premise take as their
-hypothesis `hg`.  Field by field, each from the run's own binds:
+asks — the hypothesis the generated stage's consumers take.  Field by
+field, each from the run's own binds:
 
 * `params` — the canonical parameters are the first former's opened
   telescope (`blockNestCtx`): a closed former opened at `0` gives
@@ -57,29 +57,6 @@ positivity stage's final state scoped (`checkBlockPositivity_nfScoped`).
 namespace ConLeche
 
 open Expr
-
-/-! ## Small list facts -/
-
-theorem except_mapM_getElem? {α β ε : Type} {f : α → Except ε β} :
-    ∀ {l : List α} {l' : List β}, l.mapM f = .ok l' →
-      l'.length = l.length ∧ ∀ (i : Nat) (a : α), l[i]? = some a → ∃ b, l'[i]? = some b ∧ f a = .ok b
-  | [], l', h => by
-    simp only [List.mapM_nil, pure, Except.pure, Except.ok.injEq] at h
-    subst h
-    exact ⟨rfl, fun _ _ h => nomatch h⟩
-  | a :: l, l', h => by
-    rw [List.mapM_cons] at h
-    obtain ⟨b, hb, h⟩ := exceptBind_ok h
-    obtain ⟨bs, hbs, h⟩ := exceptBind_ok h
-    simp only [pure, Except.pure, Except.ok.injEq] at h
-    subst h
-    obtain ⟨hl, hall⟩ := except_mapM_getElem? hbs
-    refine ⟨by simp [hl], fun i a' hi => ?_⟩
-    cases i with
-    | zero =>
-      obtain rfl : a = a' := by simpa using hi
-      exact ⟨b, rfl, hb⟩
-    | succ i => simpa using hall i a' (by simpa using hi)
 
 /-- `targetMajorNfs` keeps entries of its table only. -/
 theorem targetMajorNfs_sub {ops : CheckerOps CheckM} {env : Env} {p : BlockShape}
@@ -179,32 +156,13 @@ theorem classReadMinor_cls {np : Nat} {motPos : List Nat} {d : Nat} {dom : Expr}
     · simp only [Option.pure_def, Option.some.injEq, ClassSlot.minor.injEq] at h
       obtain ⟨rfl, -, rfl⟩ := h
       refine ⟨classOfMotiveVar_lt hc', fun q hq => ?_⟩
-      obtain ⟨j, -, hj⟩ := List.mem_filterMap.mp hq
-      split at hj
-      · split at hj
-        · rename_i t ht
-          split at hj
-          · split at hj
-            · split at hj
-              · simp only [Option.some.injEq] at hj
-                subst hj
-                exact classOfMotiveVar_lt ht
-              · exact nomatch hj
-            · exact nomatch hj
-          · exact nomatch hj
-        · exact nomatch hj
-      · exact nomatch hj
+      have ⟨j, _, hj⟩ := List.mem_filterMap.mp hq
+      repeat' split at hj
+      all_goals simp only [Option.some.injEq, reduceCtorEq] at hj
+      subst hj
+      exact classOfMotiveVar_lt (by assumption)
     · exact nomatch h
   · exact nomatch h
-
-theorem ClassRead.motPosOf_snoc_minor (pre : List ClassSlot) (c : Nat) (C : Name)
-    (ihs : List (Nat × Nat)) :
-    ClassRead.motPosOf (pre ++ [.minor c C ihs]) = ClassRead.motPosOf pre := by
-  rw [ClassRead.motPosOf_append]; simp [ClassRead.motPosOf]
-
-theorem ClassRead.motPosOf_snoc_motive (pre : List ClassSlot) (k : ClassKey) :
-    ClassRead.motPosOf (pre ++ [.motive k]) = ClassRead.motPosOf pre ++ [pre.length] := by
-  rw [ClassRead.motPosOf_append]; simp [ClassRead.motPosOf]
 
 /-- **The slots the pre-pass reads**: every minor premise's class and
 inductive hypotheses' classes are motives of the slots before it. -/
@@ -213,63 +171,47 @@ theorem classReadSlots_order (nPc : Name → Nat) (np : Nat) :
       classReadSlots nPc np n (ClassRead.motPosOf pre) (np + pre.length) body = some rest →
       ∀ (j c : Nat) (C : Name) (ihs : List (Nat × Nat)), rest[j]? = some (.minor c C ihs) →
         c < (ClassRead.motPosOf (pre ++ rest.take j)).length ∧
-        ∀ q ∈ ihs, q.2 < (ClassRead.motPosOf (pre ++ rest.take j)).length
-  | 0, pre, body, rest, h => by
-    simp only [classReadSlots, Option.some.injEq] at h
-    subst h
-    intro j c C ihs hj
-    exact nomatch hj
-  | n + 1, pre, .forallE dom body, rest, h => by
-    have fin : ∀ (slot : ClassSlot) (rest' : List ClassSlot),
-        (∀ c C ihs, slot = .minor c C ihs →
-          classReadMinor np (ClassRead.motPosOf pre) (np + pre.length) dom = some slot) →
-        classReadSlots nPc np n (ClassRead.motPosOf (pre ++ [slot])) (np + pre.length + 1)
-          (body.instantiate1 (.fvar (np + pre.length) dom)) = some rest' →
-        ∀ (j c : Nat) (C : Name) (ihs : List (Nat × Nat)),
-          (slot :: rest')[j]? = some (.minor c C ihs) →
-          c < (ClassRead.motPosOf (pre ++ (slot :: rest').take j)).length ∧
-          ∀ q ∈ ihs, q.2 < (ClassRead.motPosOf (pre ++ (slot :: rest').take j)).length := by
-      intro slot rest' hmin hrest j c C ihs hj
-      cases j with
-      | zero =>
-        simp only [List.getElem?_cons_zero, Option.some.injEq] at hj
-        subst hj
-        simpa using classReadMinor_cls (hmin _ _ _ rfl)
-      | succ j =>
-        simp only [List.getElem?_cons_succ] at hj
-        rw [show np + pre.length + 1 = np + (pre ++ [slot]).length by simp; omega] at hrest
-        have := classReadSlots_order nPc np n (pre ++ [slot]) _ rest' hrest j c C ihs hj
-        simpa [List.take_succ_cons, List.append_assoc] using this
-    unfold classReadSlots at h
-    dsimp only at h
-    split at h
-    · cases hl : dom.piBinders.fst.getLast? with
-      | none => simp [hl] at h
-      | some _md =>
-        simp only [hl, Option.bind_eq_bind, Option.bind_some] at h
+        ∀ q ∈ ihs, q.2 < (ClassRead.motPosOf (pre ++ rest.take j)).length := by
+  intro n
+  induction n with
+  | zero =>
+    intro pre body rest h
+    cases h
+    exact fun _ _ _ _ hj => nomatch hj
+  | succ n ih =>
+    intro pre body rest h
+    cases body <;> simp only [classReadSlots, reduceCtorEq] at h
+    case forallE dom body =>
+      have step : ∃ slot tail, rest = slot :: tail ∧
+          (∀ c C ihs, slot = .minor c C ihs →
+            classReadMinor np (ClassRead.motPosOf pre) (np + pre.length) dom = some slot) ∧
+          classReadSlots nPc np n (ClassRead.motPosOf (pre ++ [slot]))
+            (np + (pre ++ [slot]).length) (body.instantiate1 (.fvar (np + pre.length) dom)) =
+            some tail := by
         split at h
-        · simp only [Option.pure_def, Option.bind_some, Option.bind_eq_some_iff] at h
-          obtain ⟨rest', hrest', h⟩ := h
-          obtain rfl := Option.some.inj h
-          refine fin _ rest' (fun _ _ _ h => nomatch h) ?_
-          rw [ClassRead.motPosOf_snoc_motive]
-          simpa using hrest'
-        · simp at h
-    · cases hm : classReadMinor np (ClassRead.motPosOf pre) (np + pre.length) dom with
-      | none => simp [hm] at h
-      | some slot =>
-        simp only [hm, Option.bind_eq_bind, Option.bind_some, Option.bind_eq_some_iff] at h
-        obtain ⟨rest', hrest', h⟩ := h
-        obtain rfl := Option.some.inj h
-        obtain ⟨c, C, ihs, rfl⟩ := Cached.classReadMinor_minor hm
-        refine fin _ rest' (fun _ _ _ _ => hm) ?_
-        rw [ClassRead.motPosOf_snoc_minor]
-        simpa using hrest'
-  | _ + 1, _, .bvar _, _, h | _ + 1, _, .fvar .., _, h
-  | _ + 1, _, .sort _, _, h | _ + 1, _, .const .., _, h
-  | _ + 1, _, .app .., _, h | _ + 1, _, .lam .., _, h
-  | _ + 1, _, .letE .., _, h | _ + 1, _, .lit _, _, h
-  | _ + 1, _, .proj .., _, h => by simp [classReadSlots] at h
+        · have ⟨md, _, h⟩ := Option.bind_eq_some_iff.mp h
+          split at h
+          · have ⟨slot, read, h⟩ := Option.bind_eq_some_iff.mp h
+            cases read
+            have ⟨tail, next, eq⟩ := Option.bind_eq_some_iff.mp h
+            refine ⟨_, tail, (Option.some.inj eq).symm, ?_, ?_⟩
+            · intro _ _ _ h; exact nomatch h
+            · rw [ClassRead.motPosOf_append]
+              simpa [ClassRead.motPosOf, Nat.add_assoc] using next
+          · simp at h
+        · have ⟨slot, read, h⟩ := Option.bind_eq_some_iff.mp h
+          have ⟨tail, next, eq⟩ := Option.bind_eq_some_iff.mp h
+          obtain ⟨c, C, ihs, rfl⟩ := Cached.classReadMinor_minor read
+          refine ⟨_, tail, (Option.some.inj eq).symm, fun _ _ _ _ => read, ?_⟩
+          rw [ClassRead.motPosOf_append]
+          simpa [ClassRead.motPosOf, Nat.add_assoc] using next
+      obtain ⟨slot, tail, rfl, read, next⟩ := step
+      intro j c C ihs hj
+      cases j with
+      | zero => cases hj; simpa using classReadMinor_cls (read _ _ _ rfl)
+      | succ j =>
+        simpa [List.take_succ_cons, List.append_assoc] using
+          ih (pre ++ [slot]) _ tail next j c C ihs hj
 
 /-- **The pre-pass's layout**: every minor premise comes after the
 motives of its class and of its inductive hypotheses' classes. -/
@@ -392,6 +334,28 @@ theorem genRun_params_scb
   rw [hxe]
   exact ScB.fvar (by omega) hty
 
+private theorem preimageAt {α β : Type} {xs : List α} {ys : List β} {P : Nat → α → β → Prop}
+    (len : ys.length = xs.length)
+    (read : ∀ (i : Nat) (x : α), xs[i]? = some x → ∃ y, ys[i]? = some y ∧ P i x y)
+    {i : Nat} {y : β} (hy : ys[i]? = some y) : ∃ x, xs[i]? = some x ∧ P i x y := by
+  have hi : i < xs.length := len ▸ (List.getElem?_eq_some_iff.mp hy).1
+  have hx := List.getElem?_eq_getElem hi
+  have ⟨z, hz, run⟩ := read i _ hx
+  rw [hy] at hz
+  cases hz
+  exact ⟨_, hx, run⟩
+
+private theorem genRun_keyArg
+    (R : GenRecRun mode (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos block out)
+    {key : ClassKey} (hk : key ∈ R.keys) {x : Expr} (hx : x ∈ key.ds) :
+    ∃ y, x = targetCanonParams R.ctx.params y ∧ x.fvarB ≤ p.nP := by
+  have ⟨i, hi⟩ := List.getElem?_of_mem hk
+  have ⟨_, _, run⟩ := preimageAt (mapM_ok_length R.hkeys) (mapM_ok_getElem? R.hkeys) hi
+  obtain ⟨rfl, bound⟩ := classKeyOf_run run
+  have h := (bound _ hx).2
+  obtain ⟨y, _, rfl⟩ := List.mem_map.mp hx
+  exact ⟨y, rfl, h⟩
+
 /-- **The run's class keys are scoped** over the canonical parameters:
 each parameter moved to them, kept below them by the guard
 (`classKeyOf`). -/
@@ -400,22 +364,11 @@ theorem genRun_keys_scoped
     (hT : ∀ cv ∈ p.formers, ScB 0 cv.type) :
     ∀ key ∈ R.keys, ∀ x ∈ key.ds, WScoped p.nP x := by
   have hpar := genRun_params_scb R hT
-  obtain ⟨hlP, -⟩ := genRun_params R hT
+  have len := (genRun_params R hT).1
   intro key hk x hx
-  obtain ⟨i, hi⟩ := List.getElem?_of_mem hk
-  have hl := mapM_ok_length R.hkeys
-  have hil : i < R.rd.classes.length := by
-    rw [← hl]; exact (List.getElem?_eq_some_iff.mp hi).1
-  obtain ⟨key', hkey', hrun⟩ := mapM_ok_getElem? R.hkeys i _ (List.getElem?_eq_getElem hil)
-  rw [hi] at hkey'
-  obtain rfl := Option.some.inj hkey'
-  obtain ⟨rfl, hg⟩ := classKeyOf_run hrun
-  have hyg := hg _ hx
-  generalize hy : x = y at hx hyg
-  simp only [classKeyCanon, List.mem_map] at hx
-  obtain ⟨y0, -, rfl⟩ := hx
+  obtain ⟨y, rfl, bound⟩ := genRun_keyArg R hk hx
   exact replaceFVars_WScoped_of_below (fun i r hr => (hpar r (List.mem_of_getElem? hr)).1)
-    (fun i hi => by simp [hlP, hi]) y0 (Expr.fvarB_le hyg.2)
+    (fun i hi => by simp [len, hi]) y (Expr.fvarB_le bound)
 
 /-- **A class key's parameters are over the canonical parameters**: every variable of them is
 one. -/
@@ -423,23 +376,12 @@ theorem genRun_keys_leaves
     (R : GenRecRun mode (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos block out)
     (hT : ∀ cv ∈ p.formers, ScB 0 cv.type) :
     ∀ key ∈ R.keys, ∀ x ∈ key.ds, ∀ l ∈ x.fvarLeaves, Expr.fvar l.1 l.2 ∈ R.ctx.params := by
-  obtain ⟨hlP, -⟩ := genRun_params R hT
-  obtain ⟨cvTa0, rest, h0, hop, -, -⟩ := genRun_ctx R
-  have hT0 : cvTa0.type.hasFvar = false :=
-    (ScB.closed (hT _ (List.mem_of_getElem? (List.head?_eq_getElem?.symm.trans h0)))).1
-  have hkw := genRun_keys_scoped R hT
+  have len := (genRun_params R hT).1
+  have ⟨cvTa0, rest, h0, hop, _, _⟩ := genRun_ctx R
+  have hT0 := (ScB.closed (hT _ (List.mem_of_mem_head? h0))).1
   intro key hk x hx l hl
-  obtain ⟨i, hi⟩ := List.getElem?_of_mem hk
-  have hll := mapM_ok_length R.hkeys
-  have hil : i < R.rd.classes.length := by
-    rw [← hll]; exact (List.getElem?_eq_some_iff.mp hi).1
-  obtain ⟨key', hkey', hrun⟩ := mapM_ok_getElem? R.hkeys i _ (List.getElem?_eq_getElem hil)
-  rw [hi] at hkey'
-  obtain rfl := Option.some.inj hkey'
-  obtain ⟨rfl, -⟩ := classKeyOf_run hrun
-  have hw := hkw _ hk x hx
-  simp only [classKeyCanon, List.mem_map] at hx
-  obtain ⟨y, -, rfl⟩ := hx
+  have hw := genRun_keys_scoped R hT key hk x hx
+  obtain ⟨y, rfl, _⟩ := genRun_keyArg R hk hx
   rcases fvarLeaves_replaceFVars y l hl with ⟨j, ty, -, hg, -, hkept⟩ | ⟨j, a, hg, hl'⟩
   · -- a variable past the parameters stays, and the key is scoped below them
     exfalso
@@ -456,23 +398,19 @@ the canonical parameters (an outside class's below them), its
 constructors closed, a member's index a member. -/
 theorem genRun_Ms₀
     (R : GenRecRun mode (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos block out)
-    (henvC : EnvWF envC) (hT : ∀ cv ∈ p.formers, ScB 0 cv.type)
+    (henv₁ : EnvWF env₁) (hT : ∀ cv ∈ p.formers, ScB 0 cv.type)
     (hct : ∀ ctorList ∈ p.memberCtors, ∀ c ∈ ctorList, ScB 0 c.1.type) :
     ∀ M ∈ R.Ms₀, (∀ x ∈ M.ds, ScB p.nP x) ∧ (M.member = none → ∀ x ∈ M.ds, x.fvarB ≤ p.nP) ∧
       (∀ ctor ∈ M.ctors, ScB 0 (targetCtorAt M ctor.1)) ∧
       (∀ t, M.member = some t → t < p.memberNames.length) ∧
-      (M.member = none → ∃ cv caps, envC.find? M.ind = some (.indInfo cv caps)) := by
+      (M.member = none → ∃ cv caps, env₁.find? M.ind = some (.indInfo cv caps)) := by
   have hpar := genRun_params_scb R hT
-  obtain ⟨hlen, hall⟩ := R.majors
+  have ⟨hlen, hall⟩ := classMajors_run R.hMs₀
   have hkeys := genRun_keys_scoped R hT
   intro M hM
-  obtain ⟨i, hi, hMi⟩ := List.getElem_of_mem hM
-  have hik : i < R.keys.length := by omega
-  obtain ⟨M', hM', ⟨C⟩⟩ := hall i _ (List.getElem?_eq_getElem hik)
-  rw [List.getElem?_eq_getElem hi, hMi] at hM'
-  obtain rfl := Option.some.inj hM'
-  have hkey : R.keys[i] ∈ R.keys := List.getElem_mem _
-  generalize R.keys[i] = key at hkey C
+  have ⟨i, hi⟩ := List.getElem?_of_mem hM
+  have ⟨key, hk, ⟨C⟩⟩ := preimageAt hlen hall hi
+  have hkey := List.mem_of_getElem? hk
   cases C.major with
   | member I t ms hfn ht hms hpar' nfs =>
     dsimp only
@@ -491,12 +429,12 @@ theorem genRun_Ms₀
       have hw := hkeys key hkey x hxa
       exact ⟨WScoped.of_fvarsBelow hw (Expr.fvarB_le (hdsSc _ hx).2),
         Expr.bvarB_le (by rw [(hdsSc _ hx).1]; exact Nat.le_refl 0)⟩
-    · have hc : NestCtxOk (⟨[], [], 0, [], [], .zero, (mkFEnv envC).find?, [], false⟩ : NestCtx) ∧
-          NestCtxB (⟨[], [], 0, [], [], .zero, (mkFEnv envC).find?, [], false⟩ : NestCtx) := by
+    · have hc : NestCtxOk (⟨[], [], 0, [], [], .zero, (mkFEnv env₁).find?, [], false⟩ : NestCtx) ∧
+          NestCtxB (⟨[], [], 0, [], [], .zero, (mkFEnv env₁).find?, [], false⟩ : NestCtx) := by
         rw [mkFEnv_find?_fun]
-        exact ⟨⟨fun _ ci hf => (henvC.consts ci (List.mem_of_find?_eq_some hf)).1,
+        exact ⟨⟨fun _ ci hf => (henv₁.consts ci (List.mem_of_find?_eq_some hf)).1,
           fun _ h => nomatch h⟩,
-          fun _ ci hf => (henvC.consts ci (List.mem_of_find?_eq_some hf)).2.2.2.1⟩
+          fun _ ci hf => (henv₁.consts ci (List.mem_of_find?_eq_some hf)).2.2.2.1⟩
       have h0 := nestContainer_scb hc.1 hc.2 hctors ctor hctor
       simp only [targetCtorAt]
       refine ScB.of_closed ?_ ?_ 0
@@ -533,15 +471,9 @@ theorem genRun_out_leaves
     ∀ x ∈ M.ds, ∀ l ∈ x.fvarLeaves, Expr.fvar l.1 l.2 ∈ R.ctx.params := by
   obtain ⟨-, hall⟩ := genRun_Ms R
   obtain ⟨M₀, hM₀, hMe, -⟩ := hall c M hM
-  obtain ⟨hlen, hmaj⟩ := R.majors
-  have hkl : c < R.keys.length := by
-    rw [← hlen]; exact (List.getElem?_eq_some_iff.mp hM₀).1
-  obtain ⟨M', hM', ⟨C⟩⟩ := hmaj c _ (List.getElem?_eq_getElem hkl)
-  rw [hM₀] at hM'
-  obtain rfl := Option.some.inj hM'
-  have hkey : R.keys[c] ∈ R.keys := List.getElem_mem _
-  generalize R.keys[c] = key at hkey C
-  have hleaves := genRun_keys_leaves R hT key hkey
+  have ⟨hlen, hmaj⟩ := classMajors_run R.hMs₀
+  have ⟨key, hk, ⟨C⟩⟩ := preimageAt hlen hmaj hM₀
+  have hleaves := genRun_keys_leaves R hT key (List.mem_of_getElem? hk)
   rw [hMe] at hMo ⊢
   cases C.major with
   | member I t ms hfn ht hms hpar' nfs => exact nomatch hMo
@@ -557,13 +489,13 @@ parameters: every entry the generated stage reads a datum off
 (`ClassCtor.tyN`) — lane B2's fact. -/
 theorem genRun_tbl_scoped
     (R : GenRecRun mode (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos block out)
-    (henv₁ : EnvWF env₁) (henvC : EnvWF envC) (hM : ∀ ms ∈ p.members, ms.cvT.type.hasFvar = false)
+    (henv₁ : EnvWF env₁) (hM : ∀ ms ∈ p.members, ms.cvT.type.hasFvar = false)
     (hT : ∀ cv ∈ p.formers, ScB 0 cv.type)
     (hct : ∀ ctorList ∈ p.memberCtors, ∀ c ∈ ctorList, ScB 0 c.1.type) (hpos : NfStScoped p.nP pos) :
     ∀ e ∈ R.st.ctorNfs.toList, ScB p.nP e.ty := by
   obtain ⟨cvTa0, rest, h0, hop, hctx, hh⟩ := genRun_ctx R
   obtain ⟨hlP, -⟩ := genRun_params R hT
-  have hMs₀ := genRun_Ms₀ R henvC hT hct
+  have hMs₀ := genRun_Ms₀ R henv₁ hT hct
   have hcb : NestCtxOk R.ctx ∧ NestCtxB R.ctx := by
     rw [hctx]; exact nestCtx_ok_of_envWF henv₁ p R.ctx.params hM
   have hnP : R.ctx.nP = p.nP := by rw [hctx]; rfl
@@ -598,40 +530,37 @@ theorem genRun_ctor
     ∃ M ctor, R.Ms[c]? = some M ∧ ctor ∈ M.ctors ∧
       Nonempty (ClassCtorRun mode (mkFEnv envC).env p (p.formers.map (·.type)) R.rd R.Ms c ctor x) := by
   obtain ⟨hlen, hall⟩ := classesCtors_run R.hctors
-  by_cases hc : c < R.Ms.length
-  · obtain ⟨xs, hxs, hrun⟩ := hall c _ (List.getElem?_eq_getElem hc)
-    rw [List.getD_eq_getElem?_getD, hxs, Option.getD_some] at hx
-    rw [Nat.zero_add] at hrun
-    obtain ⟨hl, hall'⟩ := classCtorsOf_run hrun
-    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hx
-    obtain ⟨x', hx', hR⟩ := hall' j _ (List.getElem?_eq_getElem (show j < R.Ms[c].ctors.length by
-      omega))
-    rw [List.getElem?_eq_getElem hj] at hx'
-    obtain rfl := Option.some.inj hx'
-    exact ⟨_, _, List.getElem?_eq_getElem hc, List.getElem_mem _, hR⟩
-  · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)] at hx
-    exact nomatch hx
+  rw [List.getD_eq_getElem?_getD] at hx
+  cases hxs : R.ctors[c]? with
+  | none => rw [hxs] at hx; exact nomatch hx
+  | some xs =>
+    have ⟨M, hM, run⟩ := preimageAt hlen hall hxs
+    rw [hxs, Option.getD_some] at hx
+    rw [Nat.zero_add] at run
+    have ⟨len, read⟩ := classCtorsOf_run run
+    have ⟨j, hj⟩ := List.getElem?_of_mem hx
+    have ⟨ctor, hctor, ok⟩ := preimageAt len read hj
+    exact ⟨M, ctor, hM, List.mem_of_getElem? hctor, ok⟩
 
 /-- A class of the run (checked, with its table entries), at its index:
 the scoping facts of the major it was checked as. -/
 theorem genRun_cls
     (R : GenRecRun mode (mkFEnv env₁) env₁ (mkFEnv envC) p nestedBit pos block out)
-    (henvC : EnvWF envC) (hT : ∀ cv ∈ p.formers, ScB 0 cv.type)
+    (henv₁ : EnvWF env₁) (hT : ∀ cv ∈ p.formers, ScB 0 cv.type)
     (hct : ∀ ctorList ∈ p.memberCtors, ∀ c ∈ ctorList, ScB 0 c.1.type) {c : Nat} {M : TargetMajor}
     (hM : R.Ms[c]? = some M) :
     (∀ x ∈ M.ds, ScB p.nP x) ∧ (∀ ctor ∈ M.ctors, ScB 0 (targetCtorAt M ctor.1)) ∧
       (∀ t, M.member = some t → t < p.memberNames.length) ∧
-      (M.member = none → ∃ cv caps, envC.find? M.ind = some (.indInfo cv caps)) ∧
+      (M.member = none → ∃ cv caps, env₁.find? M.ind = some (.indInfo cv caps)) ∧
       ∀ e ∈ M.nfs, e ∈ R.st.ctorNfs.toList := by
   obtain ⟨-, hall⟩ := genRun_Ms R
   obtain ⟨M₀, hM₀, hMe, hsub⟩ := hall c M hM
-  obtain ⟨hds, -, hctA, hmem, hout⟩ := genRun_Ms₀ R henvC hT hct M₀ (List.mem_of_getElem? hM₀)
+  have ⟨hds, _, hctA, hmem, hout⟩ := genRun_Ms₀ R henv₁ hT hct M₀ (List.mem_of_getElem? hM₀)
   rw [hMe]
   exact ⟨hds, hctA, hmem, hout, by rw [← hMe]; exact hsub⟩
 
 /-- **The generated stage's generator inputs are scoped** (`ClassGenScoped`,
-see the module docstring) — the hypothesis `hg` of `recStage_of_gen` and
-of the family premise, from the run and:
+see the module docstring), from the run and:
 
 * `henv₁`/`henvC`: the formers' and the constructors' environments well
   formed (`EnvWF`, the check's invariant);
@@ -648,8 +577,8 @@ theorem genScoped_of_run
     (hpos : NfStScoped p.nP pos) :
     ClassGenScoped R.g := by
   obtain ⟨hlP, hP⟩ := genRun_params R hT
-  have htbl := genRun_tbl_scoped R henv₁ henvC hMc hT hct hpos
-  have hcls := fun {c} {M} (hM : R.Ms[c]? = some M) => genRun_cls R henvC hT hct hM
+  have htbl := genRun_tbl_scoped R henv₁ hMc hT hct hpos
+  have hcls := fun {c} {M} (hM : R.Ms[c]? = some M) => genRun_cls R henv₁ hT hct hM
   refine ⟨hlP, hP, ?ds, ?former, ?tyN, ?tyD, ?order, ?pre⟩
   case ds =>
     intro c e he
@@ -663,7 +592,8 @@ theorem genScoped_of_run
     intro c hc
     change c < R.Ms.length at hc
     change ScB 0 (R.formerTysC.getD c default)
-    obtain ⟨hlF, hallF⟩ := except_mapM_getElem? R.hformer
+    have hlF := mapM_ok_length R.hformer
+    have hallF := mapM_ok_getElem? R.hformer
     obtain ⟨b, hb, hrun⟩ := hallF c _ (List.getElem?_eq_getElem hc)
     rw [List.getD_eq_getElem?_getD, hb, Option.getD_some]
     obtain ⟨-, -, hmem, hout, -⟩ := hcls (List.getElem?_eq_getElem hc)
@@ -678,12 +608,8 @@ theorem genScoped_of_run
     · rename_i hn
       split at hrun
       · rename_i cv caps hf
-        simp only [bind, Except.bind] at hrun
-        split at hrun
-        · simp at hrun
-        rename_i ty hfam
-        simp only [pure, Except.pure, Except.ok.injEq] at hrun
-        subst hrun
+        have ⟨ty, hfam, eq⟩ := exceptBind_ok hrun
+        cases eq
         rw [mkFEnv_find?_fun] at hf
         have hw := henvC.consts _ (List.mem_of_find?_eq_some hf)
         refine ScB.of_closed ?_ ?_ 0

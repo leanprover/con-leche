@@ -65,4 +65,13 @@ theorem abstractRange_eq_self : ∀ {e : Expr} {d k c : Nat},
     simp_all only [Expr.fvarsBelow, Expr.abstractRange]
   rw [ite_eq_right (by omega)]
 
+/-- `Expr.abstract1` at or above a term's fvar range is the identity: the one-variable twin of
+`abstractRange_eq_self`. -/
+theorem abstract1_eq_self : ∀ {e : Expr} {d k : Nat},
+    e.fvarsBelow d → e.abstract1 d k = e := by
+  intro e
+  induction e <;> intro d k hb <;>
+    simp_all only [Expr.fvarsBelow, Expr.abstract1]
+  rw [ite_eq_right (by omega)]
+
 end ConLeche

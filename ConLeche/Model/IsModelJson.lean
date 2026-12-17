@@ -1,9 +1,8 @@
 module
 
-public import ConLeche.Model.Inductives.GenOutLive
 import ConLeche.Model.PureChecker
 public import ConLeche.Driver.Cli
-import ConLeche.IsModel
+public import ConLeche.IsModel
 public import ConLeche.Accepts
 import ConLeche.Verify.FalseRuns
 import ConLeche.Semantics.NoFalse

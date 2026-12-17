@@ -152,17 +152,6 @@ theorem lamR_eq_graph_of_ne_pt {v : Nat} {A : V} {F : V → V} (h : lamR v A F �
   · subst hv; exact absurd lamR_zero h
   · exact lamR_pos hv
 
-/-- Eta: a member of a function space is the abstraction of its
-applications. -/
-theorem lamR_eta {v : Nat} {A f : V} {B : V → V} (hf : f ∈ˢ piR v A B) :
-    lamR v A (fun x => app f x) = f := by
-  rcases Nat.eq_zero_or_pos v with rfl | hv
-  · rw [lamR_zero, eq_pt_of_mem_piR_zero hf]
-  · have hv' : v ≠ 0 := Nat.pos_iff_ne_zero.mp hv
-    rw [piR_pos hv'] at hf
-    rw [lamR_pos hv']
-    exact eq_graph_app_of_mem_piSet hf
-
 /-! ## The graph regime
 
 The numeral has already decided the regime, so membership in a
@@ -399,18 +388,6 @@ theorem eq_pt_of_mem_piV {A f : V} {B : V → V}
   unfold piV at hf; rw [propN_eq_zero.mpr hB] at hf
   exact eq_pt_of_mem_piR_zero hf
 
-/-- Over an empty domain the function space is `{pt}`. -/
-theorem piV_of_empty {A : V} {B : V → V} (h : ∀ x, ¬ x ∈ˢ A) : piV A B = unitSet := by
-  unfold piV
-  rw [propN_eq_zero.mpr fun x hx => absurd hx (h x), piR_zero]
-  exact ext fun z => by
-    rw [mem_truthVal, mem_unitSet_iff]
-    exact ⟨fun h' => h'.2, fun h' => ⟨fun x hx => absurd hx (h x), h'⟩⟩
-
-/-- Over an empty domain the abstraction is the point. -/
-theorem lamV_of_empty {A : V} {F : V → V} (h : ∀ x, ¬ x ∈ˢ A) : lamV A F = pt :=
-  lamV_eq_pt fun x hx => absurd hx (h x)
-
 /-- **`∀`-formation in the universes**, with no regime premise: over
 fibres in `Sort 0` the function space is a truth value; over fibres in
 a positive sort it is a truth value or a strict function space, a type
@@ -496,53 +473,11 @@ theorem pt_mem_piV_iff {A : V} {B : V → V} (hB : ∀ x, x ∈ˢ A → IsTy (B 
   rw [piV_eq_zero h0]
   exact pt_mem_piR_zero fun x hx => ⟨_, h x hx⟩
 
-/-- **`piV` is monotone in fibres that are types.** -/
-theorem piV_subset_mono {A : V} {B B' : V → V} (h : ∀ x, x ∈ˢ A → B x ⊆ˢ B' x)
-    (hB : ∀ x, x ∈ˢ A → IsTy (B x)) (hB' : ∀ x, x ∈ˢ A → IsTy (B' x)) :
-    piV A B ⊆ˢ piV A B' := fun _ hf =>
-  mem_piV_of_app hf hB hB' fun x hx => h x hx _ (app_mem_piV hf hx)
-
-/-- A universe is not a truth value: it holds `∅`, which is not the
-point. -/
-theorem univ_not_mem_univZero (w : Nat) : ¬ (univ w : V) ∈ˢ (univZero : V) := fun h =>
-  pt_ne_empty (eq_pt_of_mem_univZero h (empty_mem_univ w)).symm
-
-/-- A function space into a universe over an inhabited domain is the
-graph regime's. -/
-theorem piV_univ_eq_pos {v : Nat} (hv : v ≠ 0) {A : V} {x : V} (hx : x ∈ˢ A)
-    (B : V → V) (hB : ∀ y, y ∈ˢ A → ∃ w, B y = univ w) : piV A B = piR v A B :=
-  piV_eq_pos hv hx fun h => by
-    obtain ⟨w, hw⟩ := hB x hx
-    rw [hw] at h
-    exact univ_not_mem_univZero w h
-
 /-! ## Universe facts about function spaces (task NOTERM, L1) -/
 
 /-- A function space whose fibres are truth values is a truth value. -/
 theorem piV_mem_univZero_of {A : V} {B : V → V}
     (h : ∀ x, x ∈ˢ A → B x ∈ˢ (univZero : V)) : piV A B ∈ˢ (univZero : V) := by
   rw [piV_eq_zero h]; exact piR_zero_mem_univZero
-
-/-- A member of a function space into one universe, applied on its domain, is a type. -/
-theorem IsTy_app_piV_univ {u : Nat} {f a S : V}
-    (hf : f ∈ˢ piV S fun _ => (univ u : V)) (ha : a ∈ˢ S) : IsTy (app f a) :=
-  IsTy_of_mem_univ (app_mem_piV hf ha)
-
-/-- A member of a two-binder function space into one universe, applied twice on its domains,
-is a type (a relation's value). -/
-theorem IsTy_app2_piV_univ {u : Nat} {R a b A : V} {A2 : V → V}
-    (hR : R ∈ˢ piV A fun x => piV (A2 x) fun _ => (univ u : V)) (ha : a ∈ˢ A)
-    (hb : b ∈ˢ A2 a) : IsTy (app (app R a) b) := by
-  have h1 : app R a ∈ˢ piV (A2 a) fun _ => (univ u : V) := app_mem_piV hR ha
-  exact IsTy_of_mem_univ (app_mem_piV h1 hb)
-
-/-- `∀`-formation in one universe: domain and fibres in `univ w`, the space in `univ w`. -/
-theorem piV_mem_univ_same {w : Nat} {A : V} {B : V → V}
-    (hA : A ∈ˢ (univ w : V)) (hB : ∀ x, x ∈ˢ A → B x ∈ˢ (univ w : V)) :
-    piV A B ∈ˢ (univ w : V) := by
-  have h := piV_mem_univ hA hB
-  by_cases hw : w = 0
-  · subst hw; simpa using h
-  · simpa [hw, Nat.max_self] using h
 
 end ConLeche.SetModel

@@ -44,7 +44,7 @@ The rules:
   for its container applied to the key's parameters), applied to
   hole-free indices, at full arity;
 * `contNew` — a stored inductive at a concrete instantiation, its frame
-  derived HERE (under the current, well-scoped frames), the container at
+  derived HERE (under the current frames), the container at
   the frame's head;
 * `contHit` — the same, its parameters below every frame hole, its frame
   derived at the EMPTY frame stack (the run walks such an instantiation
@@ -58,11 +58,7 @@ The rules:
   N2-eager); the instantiation `C.{us} ds` itself is TYPED at the
   frame's depth (K.52, official's check of every replaced nested
   application);
-* `ctorsNil`/`ctorsCons`, `teleNil`/`teleCons` — the lists;
-* `seed` — a seed: a stored inductive (no member, not `Quot`) at a
-  concrete instantiation below every frame hole whose parameters' leaves
-  are the canonical variables' (`SeedLeaves`), its frame derived at the
-  EMPTY frame stack (walked there, or a cache hit).
+* `ctorsNil`/`ctorsCons`, `teleNil`/`teleCons` — the lists.
 
 The whnf step is part of every `field` rule (the premise
 `ops.whnf env dep e = .ok w`): the rules classify the reduct.  U4 and
@@ -167,13 +163,6 @@ scoped below the frames' holes. -/
   ∀ (i : Nat) (hk : NestHole), prog.reverse[i]? = some hk → ∀ x ∈ hk.key.ds,
     Expr.WScoped (ctx.hiAt prog.length) x
 
-/-- **A seed's leaves are the canonical variables'**: every free-variable
-leaf of `x` is a leaf of a canonical parameter variable or of a member
-hole (`nestHoles`) — the term was moved to the walk's representation
-(`nestSeedOf`). -/
-@[expose] def SeedLeaves (ctx : NestCtx) (x : Expr) : Prop :=
-  ∀ hs, nestHoles ctx = some hs → ∀ l ∈ x.fvarLeaves, ∃ a ∈ ctx.params ++ hs, l ∈ a.fvarLeaves
-
 /-- **The derivation's NODES**: every container instance the derivation meets is a node, recorded as
 first-class data — its INSTANTIATION `key` (`C.{lvls} ds`, in the walk's
 representation: the parameters at the canonical variables `ctx.params`,
@@ -217,7 +206,6 @@ inductive PosJ where
   | ctors (prog : List NestHole) (hi : Nat) (us : List Level) (ds : List Expr)
       (names : List Name) (holes : List Expr) (cs : List (ConstantVal × Nat))
   | frame (prog : List NestHole) (us : List Level) (ds : List Expr) (grp : List (Name × Expr))
-  | seed (key : NestKey)
 
 /-- **The positivity derivation** (see the module docstring). -/
 inductive PosD (ops : CheckerOps CheckM) (env : Env) (ctx : NestCtx) :
@@ -272,10 +260,9 @@ inductive PosD (ops : CheckerOps CheckM) (env : Env) (ctx : NestCtx) :
         x.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = false)
       (hds : ∀ x ∈ w.getAppArgs.take nPc,
         x.bvarB = 0 ∧ x.fvarB ≤ ctx.hiAt prog.length)
-      (hdsw : ∀ x ∈ w.getAppArgs.take nPc, Expr.WScoped (ctx.hiAt prog.length) x)
       (hnI : nestInstType (m := CheckM) ctx ops env (ctx.hiAt prog.length)
         ⟨n, us, w.getAppArgs.take nPc⟩ = .ok (nI, cty))
-      (hhead : grp.head? = some (n, cty)) (hsc : ProgScoped ctx prog)
+      (hhead : grp.head? = some (n, cty))
       (hfr : PosD ops env ctx (.frame prog us (w.getAppArgs.take nPc) grp) ts) :
       PosD ops env ctx (.field prog dep kb e (.nested (kb != 0)) w)
         [.node prog prog ⟨n, us, w.getAppArgs.take nPc⟩ grp ts]
@@ -293,7 +280,6 @@ inductive PosD (ops : CheckerOps CheckM) (env : Env) (ctx : NestCtx) :
         x.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = false)
       (hds : ∀ x ∈ w.getAppArgs.take nPc,
         x.bvarB = 0 ∧ x.fvarB ≤ ctx.hiAt 0)
-      (hdsw : ∀ x ∈ w.getAppArgs.take nPc, Expr.WScoped (ctx.hiAt 0) x)
       (hnI : nestInstType (m := CheckM) ctx ops env (ctx.hiAt prog.length)
         ⟨n, us, w.getAppArgs.take nPc⟩ = .ok (nI, cty))
       (hmem : n ∈ grp.map (·.1))
@@ -352,18 +338,6 @@ inductive PosD (ops : CheckerOps CheckM) (env : Env) (ctx : NestCtx) :
         (.tele prog base nF (j + 1) (b.instantiate1 (.fvar (base + j) a)) ks nds res) ts') :
       PosD ops env ctx (.tele prog base (nF + 1) j (.forallE a b) (k :: ks) (nd :: nds) res)
         (ts ++ ts')
-  /-- a seed (`nestSeeds`): a stored inductive at a concrete instantiation
-  below every frame hole, its parameters' leaves the canonical variables',
-  its frame derived at the EMPTY frame stack (walked there, or a cache hit) -/
-  | seed {n : Name} {us : List Level} {ds : List Expr} {L : List (ConstantVal × Nat)}
-      {grp : List (Name × Expr)} {ts : List PosTree}
-      (hnm : ctx.names.contains n = false) (hquot : n ≠ quotName)
-      (hC : nestContainer ctx n = some (ds.length, L))
-      (hds : ∀ x ∈ ds, x.bvarB = 0 ∧ x.fvarB ≤ ctx.hiAt 0)
-      (hdsw : ∀ x ∈ ds, Expr.WScoped (ctx.hiAt 0) x) (hleaf : ∀ x ∈ ds, SeedLeaves ctx x)
-      (hmem : n ∈ grp.map (·.1))
-      (hfr : PosD ops env ctx (.frame [] us ds grp) ts) :
-      PosD ops env ctx (.seed ⟨n, us, ds⟩) [.node [] [] ⟨n, us, ds⟩ grp ts]
 
 /-- **A member constructor, derived** (its nodes `ts`): the root frame's
 constructor judgment read at one constructor — its field telescope

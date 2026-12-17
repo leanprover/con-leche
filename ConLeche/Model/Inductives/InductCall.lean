@@ -1,0 +1,209 @@
+module
+
+public import ConLeche.Model.Inductives.ClassDatum
+import ConLeche.Verify.Inductives.RecCheckRun
+import ConLeche.Verify.Inductives.GenRecScoped
+import ConLeche.Verify.Inductives.NestCallSyn
+import ConLeche.Semantics.EvalGen
+import ConLeche.Verify.Inductives.HoleImg
+import ConLeche.Verify.Inductives.NestNfScope
+import ConLeche.Verify.Inductives.TargetAuxFire
+import ConLeche.Verify.AbstractRange
+import ConLeche.Semantics.EvalKit
+import ConLeche.Verify.Inductives.RunInversions
+
+public section
+
+/-!
+# The recorded recursive fields of a class's constructors
+
+The recursor check compares each class constructor's recursive fields with the constructor normal
+forms the positivity walk records (`targetMajorNfs`, `classFieldsAgree`, `targetK53`). This file
+reads those runs.  A recorded normal form that the class matches is among the class constructor's
+entries (`recordFor`), and each recursive field has a domain in it that `targetK53` accepts
+(`classFieldsAgree_targetK53`).  `fieldReadback` turns such a domain into the algebra's `RecField`:
+the field's argument telescope and its call's indices are read off the domain. `fieldRecRead`
+(`InductFieldRec.lean`) uses them.  The general lemmas come first, outside `IndSig`: terms that
+differ only in annotations read alike, and the body of a closed telescope under a free-variable
+replacement.
+-/
+
+namespace ConLeche.Model
+open Sem SetModel SetTheory Tower
+
+universe w
+
+section
+variable {V : Type w} [SetTheory V] {M : Name → List Nat → V}
+  {ψ : Name → Nat} {σ : Nat → V} {ρ : BVarIdx → V}
+  {a b va vb : Expr} {xs ys : List Expr}
+
+/-- Telescopes whose binders differ only in annotations read alike. -/
+theorem evalTele_eq_of_eraseFVarTys {n : Nat} (ha : a.stripPis n = some (xs, va))
+    (hb : b.stripPis n = some (ys, vb)) (eq : xs.map Expr.eraseFVarTys = ys.map Expr.eraseFVarTys) :
+    evalTele M ψ σ n ρ a = evalTele M ψ σ n ρ b := by
+  induction n generalizing xs ys a b ρ with
+  | zero => rfl
+  | succ n ih =>
+    cases a <;> simp only [Expr.stripPis, reduceCtorEq] at ha
+    cases b <;> simp only [Expr.stripPis, reduceCtorEq] at hb
+    have ⟨⟨_, _⟩, hsa, eqA⟩ := Option.map_eq_some_iff.mp ha
+    have ⟨⟨_, _⟩, hsb, eqB⟩ := Option.map_eq_some_iff.mp hb
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj eqA
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj eqB
+    simp only [List.map_cons, List.cons.injEq] at eq
+    simp only [evalTele, TeleS.cons.injEq]
+    exact ⟨eval_erasedEq (Expr.eraseFVarTys_eq_iff.mp eq.1), funext fun x => ih hsa hsb eq.2⟩
+
+/-- Term lists that differ only in annotations have the same values. -/
+theorem map_eval_eq_of_eraseFVarTys (eq : xs.map Expr.eraseFVarTys = ys.map Expr.eraseFVarTys) :
+    xs.map (eval M ψ σ ρ) = ys.map (eval M ψ σ ρ) := by
+  induction xs generalizing ys with
+  | nil => cases ys <;> simp_all
+  | cons h ts ih =>
+    cases ys with
+    | nil => simp at eq
+    | cons h' ts' =>
+      simp only [List.map_cons, List.cons.injEq] at eq ⊢
+      exact ⟨eval_erasedEq (Expr.eraseFVarTys_eq_iff.mp eq.1), ih eq.2⟩
+end
+
+/-- The body of a closed telescope is the leaf with the telescope's variables abstracted. -/
+theorem piBody_closeTelescope {bs : List Expr} {d : Nat} {e : Expr} :
+    piBody bs.length (closeTelescope bs d e) = e.abstractRange d bs.length 0 := by
+  have ⟨_, h⟩ := closeTelescope_stripPis bs.length bs d e (Nat.le_refl _)
+  rw [List.drop_length] at h
+  exact piBody_of_stripPis h
+
+/-- The body of a closed telescope under a replacement: the head and the parameters replaced, the
+indices replaced and abstracted over the telescope. -/
+theorem piBody_replaceFVars_closeTelescope {g : Nat → Option Expr} {bs : List Expr} {d : Nat}
+    {w h : Expr} {pars idx : List Expr} (leaf : w = h.mkAppN (pars ++ idx))
+    (rest : ∀ i, d ≤ i → g i = none)
+    (below : ∀ i x, g i = some x → x.fvarsBelow d)
+    (head : (h.replaceFVars g).fvarsBelow d)
+    (args : ∀ x ∈ pars, (x.replaceFVars g).fvarsBelow d) :
+    piBody bs.length ((closeTelescope bs d w).replaceFVars g) =
+      (h.replaceFVars g).mkAppN
+        (pars.map (·.replaceFVars g) ++ idx.map (fun x => (x.replaceFVars g).abstractRange d bs.length 0)) := by
+  rw [Expr.replaceFVars_closeTelescope (Nat.le_refl _) rest below]
+  conv => lhs; rw [← List.length_map (f := (·.replaceFVars g)) (as := bs)]
+  rw [piBody_closeTelescope, leaf, Expr.replaceFVars_mkAppN, abstractRange_mkAppN,
+    abstractRange_eq_self head, List.map_append, List.map_append, List.map_map, List.length_map,
+    List.map_map]
+  congr 1
+  refine congrArg (· ++ _) (List.map_congr_left fun x hx => ?_)
+  exact abstractRange_eq_self (args x hx)
+
+end ConLeche.Model
+
+namespace ConLeche.Model.IndSig
+open Sem SetModel SetTheory Tower
+
+universe w
+
+section
+variable {env E env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
+  {I : IndSig env block raw env₂} {p : BlockShape} {tys pfvs ds : List Expr} {us : List Level}
+  {ctors : List (ConstantVal × Nat)} {e : NestCtorNf}
+
+/-- **The class constructor has the recorded normal form**: an entry of the walk's table for
+constructor `k` of class `c`, which the class matches, is among that constructor's entries
+`R.E`. -/
+theorem recordFor (c : Fin I.gen.Ms.length) (k : Fin (I.branches c).length)
+    (R : ClassCtorRun .verified I.headEnv I.p (I.p.formers.map (·.type)) I.gen.rd I.gen.Ms
+      c (((I.branches c).get k).cv, ((I.branches c).get k).nF) ((I.branches c).get k))
+    (mem : e ∈ I.gen.st.ctorNfs.toList)
+    (name : e.ctor = ((I.branches c).get k).cv.name)
+    (matchC : targetClassMatch (pureOps .verified) I.headEnv I.p (I.p.formers.map (·.type))
+      (I.row c).pfvs (I.row c).lvls (I.row c).ds e.lvls e.ds = .ok true) : e ∈ R.E := by
+  have atC := I.branchAt c k
+  have hc : c.val < I.gen.Ms₀.length := (classesNfs_run I.gen.hMs).1 ▸ c.isLt
+  have ⟨nfs, hrow, checked⟩ := (classesNfs_run I.gen.hMs).2 _ _ (List.getElem?_eq_getElem hc)
+  have eq : I.row c = {I.gen.Ms₀[c.val] with nfs := nfs} := by
+    rw [List.getElem?_eq_getElem c.isLt, Option.some.injEq] at hrow
+    exact hrow
+  rw [eq] at matchC
+  have any : (I.gen.Ms₀[c.val].ctors.any (·.1.name == e.ctor)) = true := by
+    apply List.any_eq_true.mpr
+    have mem := List.mem_of_getElem? atC
+    rw [eq] at mem
+    exact ⟨_, mem, by simp [name]⟩
+  have entry := targetMajorNfs_mem checked mem any matchC
+  rw [R.hE]
+  have erow : I.gen.Ms.getD c default = I.row c := I.rowEq c
+  rw [erow]
+  rw [eq]
+  exact List.mem_filter.mpr ⟨entry, by simp [name]⟩
+
+end
+
+section
+variable {V : Type w} [SetTheory V] {M : Name → List Nat → V}
+  {ψ : Name → Nat} {σ : Nat → V} {ρ : BVarIdx → V}
+  {a b e va vb : Expr} {xs ys : List Expr}
+
+variable {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
+
+/-- **A recursive field read off its domain**: given the opened class constructor and a domain `f`
+that `targetK53` accepts for field `i` into class `t` with `k` arguments, the algebra has the
+`RecField` `(i, t, k)`.  Its argument telescope is that of `f`'s first `k` binders, the head
+of `f`'s body is class `t`'s inductive, the class matches the body's parameters, and the
+call's indices are the body's remaining arguments. -/
+theorem fieldReadback {I : IndSig env block raw env₂}
+    {ls : List Nat} {xs fs : List V} {z : ClassCtor} {i t k : Nat}
+    {f : Expr} {vs : List Expr} {body : Expr}
+    (op : openPisAtFvars z.nF z.tyN (I.p.nP + I.p.k) = some (vs, body))
+    (sc : ScB I.p.nP z.tyN)
+    (len : fs.length = z.nF) (hi : i < z.nF) (ht : t < I.gen.Ms.length)
+    {tele : List Expr} {leaf : Expr}
+    (strip : (vs.getD i default).fvarTypeD.stripPis k = some (tele, leaf))
+    (head₀ : classLeafAt (I.row ⟨t, ht⟩) leaf = true)
+    (align : targetK53 (pureOps .verified) I.headEnv I.p (I.p.formers.map (·.type))
+      (I.row ⟨t, ht⟩) tele leaf f = .ok true) :
+    ∃ r rest us, I.recField M ls xs z fs (i, t, k) = some r ∧ r.slot.val = i ∧ r.cls.val = t ∧
+      r.arity = k ∧
+      (f.stripPis k).isSome = true ∧ piBody k f = rest ∧ rest.getAppFn = .const (I.row ⟨t, ht⟩).ind us ∧
+      (rest.getAppFn.mkAppN (rest.getAppArgs.take (I.row ⟨t, ht⟩).nPc)).nestOcc I.p.memberNames 0 0 = true ∧
+      targetClassMatch (pureOps .verified) I.headEnv I.p (I.p.formers.map (·.type))
+        (I.row ⟨t, ht⟩).pfvs (I.row ⟨t, ht⟩).lvls (I.row ⟨t, ht⟩).ds us
+        (rest.getAppArgs.take (I.row ⟨t, ht⟩).nPc) = .ok true ∧
+      FitsS r.args = FitsS (evalTele (I.heads M) (I.recAssign ls)
+        (setFs (setFs σ₀ 0 xs) (I.p.nP + I.p.k) fs) k ρ₀ f) ∧
+      ∀ ys, FitsS r.args ys → r.indices ys =
+        (rest.getAppArgs.drop (I.row ⟨t, ht⟩).nPc).map
+          (eval (I.heads M) (I.recAssign ls) (setFs (setFs σ₀ 0 xs) (I.p.nP + I.p.k) fs) (pushList ys ρ₀)) := by
+  have ⟨count, vars, _⟩ := ScB.openPis op (sc.mono (Nat.le_add_right _ _))
+  have ⟨W, res, name, us, us', hs, same, head, head', _, idx, occ, hit⟩ := targetK53_true align
+  rw [Expr.stripPis_length strip] at hs
+  have il : i < fs.length := len.symm ▸ hi
+  have ih : i < vs.length := count.symm ▸ hi
+  have eq : (vs.map Expr.fvarTypeD).getD i default = (vs.getD i default).fvarTypeD := by
+    rw [getD_eq_getElem_of_lt (by rw [List.length_map]; exact ih), List.getElem_map, getD_eq_getElem_of_lt ih]
+  have ⟨_, _, ty, out⟩ := targetPiDomsWith_eval (d := I.p.nP + I.p.k) (n := k) (M := I.heads M)
+    (ψ := I.recAssign ls) (σ := setFs σ₀ 0 xs)
+    (ρ := ρ₀) (targetPiDomsWith_openPisAtFvars op)
+    (fun j v h => by have ⟨a, eq, _⟩ := vars j v h; exact ⟨a, eq⟩)
+    (sc.mono (Nat.le_add_right _ _)).1.fvarsBelow fs (len.trans count.symm) ih
+    (by rw [eq, strip]; rfl)
+  rw [eq] at ty out
+  have sf := piBody_of_stripPis hs
+  have sl := piBody_of_stripPis strip
+  have nc : name = (I.row ⟨t, ht⟩).ind := by
+    simpa [classLeafAt, head'] using head₀
+  have cmp := evalTele_eq_of_eraseFVarTys (M := I.heads M) (ψ := I.recAssign ls)
+    (σ := setFs (setFs σ₀ 0 xs) (I.p.nP + I.p.k) fs) (ρ := ρ₀) hs strip same
+  simp only [recField, il, ht, ↓reduceDIte, Option.some.injEq]
+  refine ⟨_, res, us, rfl, rfl, rfl, rfl, by rw [hs]; rfl, sf, by rwa [nc] at head,
+    by rwa [head], hit, ?_, ?_⟩
+  · rw [cmp, ty]
+  intro vs hv
+  have h := out vs hv.length_eq
+  rw [sl] at h
+  simp only [List.map_drop]
+  rw [← h]
+  rw [← List.map_drop, ← List.map_drop]
+  exact map_eval_eq_of_eraseFVarTys idx.symm
+end
+
+end ConLeche.Model.IndSig

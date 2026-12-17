@@ -130,6 +130,24 @@ theorem ScB.openPis {n d : Nat} {e : Expr} {fvs : List Expr} {body : Expr}
   simp only [WScoped] at hw
   exact ⟨ty, rfl, hw.2, by simpa [Expr.fvarTypeD] using hfb _ hmem⟩
 
+private theorem ScB.vars_mem {d : Nat} {vs : List Expr}
+    (h : ∀ (i : Nat) (x : Expr), vs[i]? = some x → ∃ ty, x = .fvar (d + i) ty ∧ ScB (d + i) ty)
+    {x : Expr} (hx : x ∈ vs) : ScB (d + vs.length) x := by
+  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hx
+  obtain ⟨ty, eq, tyOk⟩ := h i _ (List.getElem?_eq_getElem hi)
+  rw [eq]
+  exact ScB.fvar (by omega) tyOk
+
+private theorem ScB.vars_binders {d : Nat} {vs : List Expr} {f : Expr → Expr}
+    (hf : ∀ x, f x = x.fvarTypeD)
+    (h : ∀ (i : Nat) (x : Expr), vs[i]? = some x → ∃ ty, x = .fvar (d + i) ty ∧ ScB (d + i) ty)
+    {i : Nat} {b : Expr} (hb : (vs.map f)[i]? = some b) : ScB (d + i) b := by
+  rw [List.getElem?_map] at hb
+  obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.mp hb
+  obtain ⟨ty, rfl, tyOk⟩ := h i x hx
+  rw [hf]
+  exact tyOk
+
 /-- The domain of an opened variable, as a generated binder. -/
 theorem ScB.binder (g : ClassGen) {d i : Nat} {x ty : Expr} (hx : x = .fvar i ty)
     (hty : ScB d ty) : ScB d (g.binder x) := by
@@ -141,36 +159,13 @@ theorem ScB.openPis_binders {n d : Nat} {e : Expr} {fvs : List Expr} {body : Exp
     {f : Expr → Expr} (hf : ∀ x, f x = x.fvarTypeD)
     (h : openPisAtFvars n e d = some (fvs, body)) (he : ScB d e) :
     ∀ (k : Nat) (nd : Expr), (fvs.map f)[k]? = some nd →
-      ScB (d + k) nd := by
-  intro k nd hk
-  obtain ⟨-, hfvs, -⟩ := ScB.openPis h he
-  rw [List.getElem?_map] at hk
-  cases hx : fvs[k]? with
-  | none => rw [hx] at hk; exact nomatch hk
-  | some x =>
-    rw [hx] at hk
-    obtain rfl := (Option.some.inj hk).symm
-    obtain ⟨ty, hxe, hty⟩ := hfvs k x hx
-    rw [hf]; subst hxe; exact hty
+      ScB (d + k) nd :=
+  fun _ _ hk => ScB.vars_binders hf (ScB.openPis h he).2.1 hk
 
-theorem ScB.of_instPisWith {d : Nat} :
-    ∀ {as : List Expr} {t r : Expr}, instPisWith as t = some r → ScB d t →
-      (∀ a ∈ as, ScB d a) → ScB d r
-  | [], t, r, h, ht, _ => by
-    simp only [instPisWith, Option.some.injEq] at h
-    exact h ▸ ht
-  | a :: as, t, r, h, ht, ha => by
-    match t, ht, h with
-    | .forallE dom body, ht, h =>
-      have h' : instPisWith as (body.instantiate1 a) = some r := h
-      have ha0 := ha a List.mem_cons_self
-      obtain ⟨htw, htb⟩ := ht
-      have hw : WScoped d body := by simp only [WScoped] at htw; exact htw.2
-      have hb : body.looseBVarsBounded 1 = true := by
-        simp only [Expr.looseBVarsBounded, Bool.and_eq_true] at htb; exact htb.2
-      exact ScB.of_instPisWith h' ⟨WScoped.instantiate1_gen ha0.1 0 hw,
-          looseBVarsBounded_instantiate1_gen ha0.2 hb⟩
-        (fun x hx => ha x (List.mem_cons_of_mem _ hx))
+theorem ScB.of_instPisWith {d : Nat} {as : List Expr} {t r : Expr}
+    (h : instPisWith as t = some r) (ht : ScB d t) (ha : ∀ a ∈ as, ScB d a) : ScB d r :=
+  ⟨wscoped_instPisWith (fun a h => (ha a h).1) ht.1 h,
+    looseBVarsBounded_instPisWith (fun a h => (ha a h).2) ht.2 h⟩
 
 /-- The domains `targetPiDomsWith` instantiates at scoped arguments are
 scoped. -/
@@ -237,13 +232,6 @@ structure ClassGenScoped (g : ClassGen) : Prop where
   /-- the stored prefix is the generator's own -/
   pre : g.prefixBinders = some g.pre
 
-theorem ClassRead.motiveSlot_lt {r : ClassRead} {c s : Nat} (h : r.motiveSlot c = some s) :
-    s < r.slots.length := by
-  unfold ClassRead.motiveSlot at h
-  have hm := List.mem_of_getElem? h
-  simp only [List.mem_filter, List.mem_range] at hm
-  exact hm.1
-
 theorem ClassGen.motVar_eq {g : ClassGen} {c s : Nat}
     (h : ClassRead.motiveSlot ⟨g.slots, []⟩ c = some s) :
     g.motVar c = .fvar (g.nP + s) (.sort .zero) := by
@@ -256,20 +244,11 @@ theorem ClassGen.major_inv {g : ClassGen} {c d : Nat} {ifs : List Expr} {maj : E
       maj = Expr.mkAppN (.const (g.cls.getD c default).ind (g.cls.getD c default).lvls)
         ((g.cls.getD c default).ds ++ ifs) := by
   unfold ClassGen.major at h
-  dsimp only at h
-  cases hty : instPisWith (g.cls.getD c default).ds (g.formerTys.getD c default) with
-  | none => rw [hty] at h; exact nomatch h
-  | some ty =>
-    rw [hty] at h
-    dsimp only [Option.bind_eq_bind, Option.bind_some] at h
-    cases hop : openPisAtFvars (g.cls.getD c default).nIdx ty d with
-    | none => rw [hop] at h; exact nomatch h
-    | some p =>
-      obtain ⟨ifs', body⟩ := p
-      rw [hop] at h
-      simp only [Option.bind_some, Option.pure_def, Option.some.injEq, Prod.mk.injEq] at h
-      obtain ⟨rfl, rfl⟩ := h
-      exact ⟨ty, body, rfl, hop, rfl⟩
+  have ⟨ty, hty, h⟩ := Option.bind_eq_some_iff.mp h
+  have ⟨⟨is, body⟩, hop, h⟩ := Option.bind_eq_some_iff.mp h
+  simp only [Option.pure_def, Option.some.injEq, Prod.mk.injEq] at h
+  obtain ⟨rfl, rfl⟩ := h
+  exact ⟨ty, body, hty, hop, rfl⟩
 
 /-- **A class's index telescope and major**, opened at `d ≥ nP`: the
 index variables are `d, d+1, …`, and the major is scoped past them. -/
@@ -278,55 +257,30 @@ theorem ClassGen.major_scoped {g : ClassGen} (hg : ClassGenScoped g) {c d : Nat}
     (∀ (k : Nat) (x : Expr), ifs[k]? = some x → ∃ ty, x = .fvar (d + k) ty ∧ ScB (d + k) ty) ∧
       ScB (d + ifs.length) maj := by
   obtain ⟨ty, body, hty, hop, rfl⟩ := ClassGen.major_inv h
-  have hds : ∀ e ∈ (g.cls.getD c default).ds, ScB (d + ifs.length) e :=
-    fun e he => (hg.ds c e he).mono (by omega)
-  by_cases hc : c < g.cls.length
-  · have hty' : ScB d ty := (ScB.of_instPisWith hty ((hg.former c hc).mono (Nat.zero_le _))
-      (fun e he => (hg.ds c e he).mono hd))
-    obtain ⟨hl, hfvs, -⟩ := ScB.openPis hop hty'
-    refine ⟨hfvs, ScB.mkAppN (ScB.const _ _ _) fun e he => ?_⟩
-    rcases List.mem_append.mp he with he | he
-    · exact hds e he
-    · obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem he
-      obtain ⟨ty', hx, hty''⟩ := hfvs k _ (List.getElem?_eq_getElem hk)
-      rw [hx]
-      exact ScB.fvar (by omega) hty''
-  · have hdef : g.cls.getD c default = default := by
-      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]; rfl
-    rw [hdef] at hop hds ⊢
-    have h0 : (default : TargetMajor).nIdx = 0 := rfl
-    rw [h0] at hop
-    simp only [openPisAtFvars, Option.some.injEq, Prod.mk.injEq] at hop
-    obtain ⟨rfl, rfl⟩ := hop
-    refine ⟨fun k x hx => (nomatch hx), ScB.mkAppN (ScB.const _ _ _) fun e he => ?_⟩
-    simp only [List.append_nil] at he
-    exact hds e he
+  have hi : ∀ (k : Nat) (x : Expr), ifs[k]? = some x → ∃ ty, x = .fvar (d + k) ty ∧ ScB (d + k) ty := by
+    by_cases hc : c < g.cls.length
+    · exact (ScB.openPis hop (ScB.of_instPisWith hty ((hg.former c hc).mono (Nat.zero_le _))
+        (fun e he => (hg.ds c e he).mono hd))).2.1
+    · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega), Option.getD_none] at hop
+      change openPisAtFvars 0 ty d = some (ifs, body) at hop
+      cases hop
+      exact fun _ _ hx => nomatch hx
+  refine ⟨hi, ScB.mkAppN (ScB.const _ _ _) fun e he => ?_⟩
+  rcases List.mem_append.mp he with he | he
+  · exact (hg.ds c e he).mono (by omega)
+  · exact ScB.vars_mem hi he
 
 /-- **A motive's type** at `d ≥ nP` is scoped at `d`. -/
 theorem ClassGen.motiveTy_scoped {g : ClassGen} (hg : ClassGenScoped g) {c d : Nat} {T : Expr}
     (hd : g.nP ≤ d) (h : g.motiveTy c d = some T) : ScB d T := by
   unfold ClassGen.motiveTy at h
-  cases hm : g.major c d with
-  | none => simp [hm] at h
-  | some p =>
-    obtain ⟨ifs, maj⟩ := p
-    simp only [hm, Option.bind_eq_bind, Option.bind_some, Option.pure_def,
-      Option.some.injEq] at h
-    subst h
-    obtain ⟨hifs, hmaj⟩ := ClassGen.major_scoped hg hd hm
-    refine ScB.of_closeTelescope (fun k nd hk => ?_) ?_
-    · rw [List.getElem?_map] at hk
-      cases hx : ifs[k]? with
-      | none => rw [hx] at hk; exact nomatch hk
-      | some x =>
-        rw [hx] at hk
-        obtain rfl := (Option.some.inj hk).symm
-        obtain ⟨ty, hxe, hty⟩ := hifs k x hx
-        exact ScB.classBinder hxe hty
-    · rw [List.length_map]
-      refine ⟨?_, ?_⟩
-      · simp only [WScoped]; exact ⟨hmaj.1, trivial⟩
-      · simp only [Expr.looseBVarsBounded, Bool.and_eq_true]; exact ⟨hmaj.2, trivial⟩
+  have ⟨⟨ifs, maj⟩, hm, h⟩ := Option.bind_eq_some_iff.mp h
+  cases h
+  have ⟨hifs, hmaj⟩ := ClassGen.major_scoped hg hd hm
+  refine ScB.of_closeTelescope (fun _ _ hk => ScB.vars_binders (fun _ => rfl) hifs hk) ?_
+  rw [List.length_map]
+  exact ⟨by simp only [WScoped]; exact ⟨hmaj.1, trivial⟩,
+    by simpa [Expr.looseBVarsBounded] using hmaj.2⟩
 
 theorem getD_mem_of_lt {α : Type} {L : List α} {n : Nat} (h : n < L.length) (d : α) :
     L.getD n d ∈ L := by
@@ -376,93 +330,122 @@ theorem ClassGen.ihParts_scoped {g : ClassGen} {t tele d e : Nat} {w : Expr}
   obtain ⟨hl, hxs, hleaf⟩ := ScB.openPis hop (hw.mono hde)
   exact ⟨hl, hxs, fun a ha => ScB.getAppArgs hleaf a (List.mem_of_mem_drop ha)⟩
 
+@[expose] def ClassField.callAt (i : Nat) : ClassField → Option (Nat × Nat × Nat)
+  | .ordinary => none
+  | .recursive t n => some (i, t, n)
+
+@[expose] def ClassCtor.calls (x : ClassCtor) :=
+  (List.range x.nF).filterMap fun i => (x.kinds.getD i .ordinary).callAt i
+
+theorem ClassCtor.calls_eq (x : ClassCtor) : x.calls =
+    (List.range x.nF).filterMap fun i =>
+      match x.kinds.getD i .ordinary with
+      | .recursive t n => some (i, t, n)
+      | .ordinary => none := by
+  unfold calls
+  congr 1
+  funext i
+  cases x.kinds.getD i .ordinary <;> rfl
+
+@[expose] def ClassGen.ihType (g : ClassGen) (d : Nat) (vs ws : List Expr) :
+    Nat × Nat × Nat → Option Expr
+  | (i, t, n) => do
+    let (xs, idx) ← g.ihParts t n (ws.getD i default) d
+    pure (closeTelescope (xs.map g.binder) d
+      (Expr.mkAppN (g.motVar t) (idx ++ [Expr.mkAppN (vs.getD i default) xs])))
+
+/-- An induction hypothesis type that `ClassGen.ihType` generates is the motive applied over
+the opened arguments of the field's domain, closed again. -/
+theorem ClassGen.ihType_inv {g : ClassGen} {t i d n : Nat} {vs ws : List Expr} {e : Expr}
+    (h : g.ihType d vs ws (i, t, n) = some e) :
+    ∃ args res, openPisAtFvars n (ws.getD i default) d = some (args, res) ∧
+      e = closeTelescope (args.map g.binder) d
+        (Expr.mkAppN (g.motVar t) (res.getAppArgs.drop (g.cls.getD t default).nPc ++
+          [Expr.mkAppN (vs.getD i default) args])) := by
+  unfold ClassGen.ihType at h
+  have ⟨⟨args, idx⟩, hs, eq⟩ := Option.bind_eq_some_iff.mp h
+  unfold ClassGen.ihParts at hs
+  have ⟨⟨ys, res⟩, op, same⟩ := Option.bind_eq_some_iff.mp hs
+  simp only [Option.pure_def, Option.some.injEq, Prod.mk.injEq] at same eq
+  obtain ⟨rfl, rfl⟩ := same
+  exact ⟨ys, res, op, eq.symm⟩
+
+@[expose] def ClassGen.conclusion (g : ClassGen) (c : Nat) (x : ClassCtor) (vs : List Expr)
+    (res : Expr) :=
+  let ci := g.cls.getD c default
+  Expr.mkAppN (g.motVar c) (res.getAppArgs.drop ci.nPc ++
+    [Expr.mkAppN (.const x.cv.name ci.lvls) (ci.ds ++ vs)])
+
+inductive MinorForm (g : ClassGen) (c : Nat) (x : ClassCtor) (d : Nat) : Expr → Prop where
+  | intro {vs ws ihs : List Expr} {res : Expr} :
+    openPisAtFvars x.nF x.tyD d = some (vs, res) →
+    targetPiDomsWith vs x.tyN = some ws →
+    (List.range x.calls.length).mapM (fun l =>
+      g.ihType (d + x.nF + l) vs ws (x.calls.getD l default)) = some ihs →
+    (∀ i, i < x.nF → ScB (d + x.nF) (ws.getD i default)) →
+    (∀ (k : Nat) (b : Expr), (vs.map g.binder ++ ihs)[k]? = some b → ScB (d + k) b) →
+    ScB (d + (vs.map g.binder ++ ihs).length) (g.conclusion c x vs res) →
+    MinorForm g c x d (closeTelescope (vs.map g.binder ++ ihs) d (g.conclusion c x vs res))
+
+theorem MinorForm.scoped {g : ClassGen} {c d : Nat} {x : ClassCtor} {T : Expr}
+    (h : MinorForm g c x d T) : ScB d T := by
+  cases h with
+  | intro _ _ _ _ fields body => exact ScB.of_closeTelescope fields body
+
 /-- **A minor premise's type**, at its slot `s` (depth `nP + s`), is
 scoped there: its fields, its inductive hypotheses and its conclusion
 name only the parameters, the motives before it, and its own binders. -/
 theorem ClassGen.minorTy_scoped {g : ClassGen} (hg : ClassGenScoped g) {s c : Nat} {C : Name}
     {ihs0 : List (Nat × Nat)} (hs : g.slots[s]? = some (.minor c C ihs0))
     {x : ClassCtor} (hx : x ∈ g.ctors.getD c []) (hxC : x.cv.name = C) {T : Expr}
-    (h : g.minorTy c x (g.nP + s) = some T) : ScB (g.nP + s) T := by
-  obtain ⟨⟨sc, hsc, hmc⟩, hmt⟩ := hg.order s c C ihs0 hs
-  have htyD : ScB (g.nP + s) x.tyD := (hg.tyD c x hx).mono (by omega)
+    (h : g.minorTy c x (g.nP + s) = some T) : MinorForm g c x (g.nP + s) T := by
+  have ⟨⟨sc, hsc, hmc⟩, hmt⟩ := hg.order s c C ihs0 hs
+  have htyD := (hg.tyD c x hx).mono (show g.nP ≤ g.nP + s by omega)
   unfold ClassGen.minorTy at h
-  obtain ⟨⟨fvs, res⟩, hop, h⟩ := Option.bind_eq_some_iff.mp h
-  obtain ⟨hfl, hfvs, hres⟩ := ScB.openPis hop htyD
-  obtain ⟨ws, hws, h⟩ := Option.bind_eq_some_iff.mp h
+  have ⟨⟨fvs, res⟩, hop, h⟩ := Option.bind_eq_some_iff.mp h
+  have ⟨hfl, hfvs, hres⟩ := ScB.openPis hop htyD
+  have ⟨ws, hws, h⟩ := Option.bind_eq_some_iff.mp h
   have hwsB : ∀ i, i < x.nF → ScB (g.nP + s + x.nF) (ws.getD i default) := by
     intro i hi
-    refine ScB.targetPiDomsWith_getD hws ((hg.tyN c x hx).mono (by omega)) (fun a ha => ?_)
-      (by omega)
-    obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem ha
-    obtain ⟨ty, hxe, hty⟩ := hfvs k _ (List.getElem?_eq_getElem hk)
-    rw [hxe]
-    exact ScB.fvar (by omega) hty
-  obtain ⟨ihs, hihs, h⟩ := Option.bind_eq_some_iff.mp h
-  simp only [Option.pure_def, Option.some.injEq] at h
-  subst h
-  have hihl := option_mapM_length hihs
-  simp only [List.length_range] at hihl
-  -- the fields
-  have hfv : ∀ i, i < x.nF → ∃ ty, fvs.getD i default = .fvar (g.nP + s + i) ty ∧
-      ScB (g.nP + s + i) ty := by
-    intro i hi
-    have hi' : i < fvs.length := by omega
-    obtain ⟨ty, hxe, hty⟩ := hfvs i _ (List.getElem?_eq_getElem hi')
-    refine ⟨ty, ?_, hty⟩
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi', Option.getD_some]
-    exact hxe
+    rw [← hfl]
+    exact ScB.targetPiDomsWith_getD hws ((hg.tyN c x hx).mono (by omega))
+      (fun _ ha => ScB.vars_mem hfvs ha) (by omega)
+  have ⟨ihs, hihs, h⟩ := Option.bind_eq_some_iff.mp h
+  have hihs' : (List.range x.calls.length).mapM (fun l =>
+      g.ihType (g.nP + s + x.nF + l) fvs ws (x.calls.getD l default)) = some ihs := by
+    rw [x.calls_eq]
+    exact hihs
+  cases h
+  have hihl : ihs.length = x.calls.length := by simpa using option_mapM_length hihs'
   -- the inductive hypotheses
   have hih : ∀ (l : Nat) (b : Expr), ihs[l]? = some b →
       ScB (g.nP + s + x.nF + l) b := by
     intro l b hb
     have hl : l < ihs.length := (List.getElem?_eq_some_iff.mp hb).1
-    obtain ⟨y, hy, hyb⟩ := option_mapM_getElem? hihs l l (List.getElem?_range (by omega))
+    obtain ⟨y, hy, hyb⟩ := option_mapM_getElem? hihs' l l (List.getElem?_range (by omega))
     rw [hb] at hyb
     obtain rfl := Option.some.inj hyb.symm
-    simp only at hy
-    have hlt := hihl ▸ hl
-    generalize hrl : ((List.range x.nF).filterMap fun i =>
-        match x.kinds.getD i .ordinary with
-        | .recursive t tele => some (i, t, tele)
-        | .ordinary => none).getD l default = rl at hy
-    obtain ⟨i, t, tele⟩ := rl
-    have hmem : (i, t, tele) ∈ (List.range x.nF).filterMap fun i =>
-        match x.kinds.getD i .ordinary with
-        | .recursive t tele => some (i, t, tele)
-        | .ordinary => none := by
-      rw [← hrl]
-      exact getD_mem_of_lt hlt _
-    obtain ⟨hi, hk⟩ := ClassGen.recs_mem hmem
-    obtain ⟨st, hst, hmt'⟩ := hmt x hx hxC t tele (ClassField.mem_of_getD hk)
-    obtain ⟨ty, hfe, hty⟩ := hfv i hi
-    obtain ⟨⟨xs, idx⟩, hparts, hy⟩ := Option.bind_eq_some_iff.mp hy
-    simp only [Option.pure_def, Option.some.injEq] at hy
-    subst hy
-    obtain ⟨hxl, hxs, hidx⟩ := ClassGen.ihParts_scoped (hwsB i hi) (by omega) hparts
-    refine ScB.of_closeTelescope (fun k nd hk => ?_) ?_
-    · rw [List.getElem?_map] at hk
-      cases hxk : xs[k]? with
-      | none => rw [hxk] at hk; exact nomatch hk
-      | some xk =>
-        rw [hxk] at hk
-        obtain rfl := (Option.some.inj hk).symm
-        obtain ⟨ty', hxe, hty'⟩ := hxs k xk hxk
-        exact ScB.binder g hxe hty'
+    have hmem : x.calls.getD l default ∈ x.calls := getD_mem_of_lt (hihl ▸ hl) _
+    generalize eq : x.calls.getD l default = call at hmem hy
+    have ⟨i, t, tele⟩ := call
+    rw [x.calls_eq] at hmem
+    have ⟨hi, hk⟩ := ClassGen.recs_mem hmem
+    have ⟨st, hst, hmt'⟩ := hmt x hx hxC t tele (ClassField.mem_of_getD hk)
+    have fi : i < fvs.length := by omega
+    have ⟨ty, hfe, hty⟩ := hfvs i _ (List.getElem?_eq_getElem fi)
+    have ⟨⟨xs, idx⟩, hparts, hy⟩ := Option.bind_eq_some_iff.mp hy
+    cases hy
+    have ⟨hxl, hxs, hidx⟩ := ClassGen.ihParts_scoped (hwsB i hi) (by omega) hparts
+    refine ScB.of_closeTelescope (fun _ _ hk => ScB.vars_binders (fun _ => rfl) hxs hk) ?_
     · rw [List.length_map, hxl, ClassGen.motVar_eq hmt']
       refine ScB.mkAppN (ScB.fvar (by omega) (ScB.sort _ _)) fun a ha => ?_
       rcases List.mem_append.mp ha with ha | ha
       · exact hidx a ha
       · simp only [List.mem_singleton] at ha
         subst ha
-        have hf' : ScB (g.nP + s + x.nF + l + tele) (.fvar (g.nP + s + i) ty) :=
-          ScB.fvar (by omega) hty
-        rw [hfe]
-        refine ScB.mkAppN hf' fun b hb => ?_
-        obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hb
-        obtain ⟨ty', hxe, hty'⟩ := hxs k _ (List.getElem?_eq_getElem hk)
-        rw [hxe]
-        exact ScB.fvar (by omega) hty'
-  refine ScB.of_closeTelescope (fun k nd hk => ?_) ?_
+        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem fi, Option.getD_some, hfe, ← hxl]
+        exact ScB.mkAppN (ScB.fvar (by omega) hty) (fun _ hb => ScB.vars_mem hxs hb)
+  refine MinorForm.intro hop hws hihs' hwsB (fun k nd hk => ?_) ?_
   · rcases Nat.lt_or_ge k fvs.length with hkl | hkl
     · rw [List.getElem?_append_left (by simpa using hkl)] at hk
       exact ScB.openPis_binders (fun _ => rfl) hop htyD k nd hk
@@ -470,7 +453,8 @@ theorem ClassGen.minorTy_scoped {g : ClassGen} (hg : ClassGenScoped g) {s c : Na
       have := hih (k - (fvs.map g.binder).length) nd hk
       simp only [List.length_map] at this
       rwa [show g.nP + s + x.nF + (k - fvs.length) = g.nP + s + k by omega] at this
-  · rw [ClassGen.motVar_eq hmc]
+  · unfold ClassGen.conclusion
+    rw [ClassGen.motVar_eq hmc]
     simp only [List.length_append, List.length_map]
     refine ScB.mkAppN (ScB.fvar (by omega) (ScB.sort _ _)) fun a ha => ?_
     rcases List.mem_append.mp ha with ha | ha
@@ -480,10 +464,7 @@ theorem ClassGen.minorTy_scoped {g : ClassGen} (hg : ClassGenScoped g) {s c : Na
       refine ScB.mkAppN (ScB.const _ _ _) fun b hb => ?_
       rcases List.mem_append.mp hb with hb | hb
       · exact (hg.ds c b hb).mono (by omega)
-      · obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hb
-        obtain ⟨ty', hxe, hty'⟩ := hfvs k _ (List.getElem?_eq_getElem hk)
-        rw [hxe]
-        exact ScB.fvar (by omega) hty'
+      · exact (ScB.vars_mem hfvs hb).mono (by omega)
 
 /-- **The prefix binders** (parameters, then every slot) are scoped at
 their positions. -/
@@ -499,14 +480,11 @@ theorem ClassGen.prefixBinders_scoped {g : ClassGen} (hg : ClassGenScoped g)
   simp only [List.length_range] at hsll
   refine ⟨by simp [hsll, hg.params_len], fun k b hb => ?_⟩
   rcases Nat.lt_or_ge k g.nP with hk | hk
-  · rw [List.getElem?_append_left (by simpa [hg.params_len] using hk), List.getElem?_map] at hb
-    cases hx : g.params[k]? with
-    | none => rw [hx] at hb; exact nomatch hb
-    | some x =>
-      rw [hx] at hb
-      obtain rfl := (Option.some.inj hb).symm
-      obtain ⟨ty, hxe, hty⟩ := hg.params k x hx
-      exact ScB.binder g hxe hty
+  · rw [List.getElem?_append_left (by simpa [hg.params_len] using hk)] at hb
+    have h := ScB.vars_binders (d := 0) (fun _ => rfl)
+      (fun i x h => by simp only [Nat.zero_add]; exact hg.params i x h) hb
+    rw [Nat.zero_add] at h
+    exact h
   · rw [List.getElem?_append_right (by simpa [hg.params_len] using hk)] at hb
     simp only [List.length_map, hg.params_len] at hb
     have hsl' : k - g.nP < g.slots.length := by
@@ -533,7 +511,7 @@ theorem ClassGen.prefixBinders_scoped {g : ClassGen} (hg : ClassGenScoped g)
       obtain ⟨x, hxf, hy⟩ := Option.bind_eq_some_iff.mp hy
       have hxm := List.mem_of_find?_eq_some hxf
       have hxC : x.cv.name = C := by simpa using List.find?_some hxf
-      have := ClassGen.minorTy_scoped hg hsget hxm hxC hy
+      have := (ClassGen.minorTy_scoped hg hsget hxm hxC hy).scoped
       rwa [hkk] at this
 
 /-! ## The generated terms are closed -/

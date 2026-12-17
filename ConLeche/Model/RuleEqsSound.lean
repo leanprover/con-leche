@@ -110,33 +110,6 @@ theorem looseBVarsBounded_foldr_body : ∀ (ds : List Expr) {b : Expr} {j : Nat}
     have := looseBVarsBounded_foldr_body ds h.2
     rwa [show j + 1 + ds.length = j + (ds.length + 1) by omega] at this
 
-/-- A telescope's binders are bounded at their depth. -/
-theorem looseBVarsBounded_foldr_dom : ∀ (ds : List Expr) {b : Expr} {j : Nat},
-    (ds.foldr .forallE b).looseBVarsBounded j = true →
-    ∀ i (h : i < ds.length), ds[i].looseBVarsBounded (j + i) = true
-  | [], _, _, _, _, h => absurd h (Nat.not_lt_zero _)
-  | _ :: ds, _, j, h, i, hi => by
-    simp only [List.foldr_cons, Expr.looseBVarsBounded, Bool.and_eq_true] at h
-    cases i with
-    | zero => simpa using h.1
-    | succ i =>
-      have := looseBVarsBounded_foldr_dom ds h.2 i (by simpa using hi)
-      simpa [show j + 1 + i = j + (i + 1) by omega] using this
-
-/-- A telescope without free variables has none in its body. -/
-theorem hasFvar_foldr_body : ∀ (ds : List Expr) {b : Expr},
-    (ds.foldr .forallE b).hasFvar = false → b.hasFvar = false
-  | [], _, h => h
-  | _ :: ds, _, h => by
-    simp only [List.foldr_cons, Expr.hasFvar, Bool.or_eq_false_iff] at h
-    exact hasFvar_foldr_body ds h.2
-
-/-- A telescope's free variables bound its body's. -/
-theorem fvarsBelow_foldr_body : ∀ (ds : List Expr) {b : Expr} {d : Nat},
-    Expr.fvarsBelow d (ds.foldr .forallE b) → Expr.fvarsBelow d b
-  | [], _, _, h => h
-  | _ :: ds, _, _, h => fvarsBelow_foldr_body ds h.2
-
 /-- Instantiation runs through a telescope, binder by binder. -/
 theorem instantiateLift_foldr (vs : List Expr) : ∀ (ds : List Expr) (b : Expr) (d : Nat),
     ∃ ds' : List Expr, ds'.length = ds.length ∧

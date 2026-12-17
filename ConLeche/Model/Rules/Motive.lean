@@ -66,6 +66,21 @@ the point, they are equal. -/
     eval M φ σ ρ₀ a ≠ pt → eval M φ σ ρ₀ b ≠ pt →
     eval M φ σ ρ₀ a = eval M φ σ ρ₀ b
 
+theorem DefEqSem.types {M : Name → List Nat → V} {φ : Name → Nat} {d : Nat} {a b : Expr}
+    (h : DefEqSem M φ d a b) (ha : Frame d a) (hb : Frame d b) {σ : Nat → V}
+    (hσa : FvarsOk M φ σ a) (hσb : FvarsOk M φ σ b)
+    (hta : WellDenotedTy M φ σ ρ₀ a) (htb : WellDenotedTy M φ σ ρ₀ b) :
+    eval M φ σ ρ₀ a = eval M φ σ ρ₀ b :=
+  h ha hb σ hσa hσb hta.1 htb.1 hta.2.ne_pt htb.2.ne_pt
+
+theorem DefEqSem.atType {M : Name → List Nat → V} {φ : Name → Nat} {d : Nat} {a b : Expr}
+    (h : DefEqSem M φ d a b) (ha : Frame d a) (hb : Frame d b) {σ : Nat → V}
+    (hσa : FvarsOk M φ σ a) (hσb : FvarsOk M φ σ b)
+    (hwa : WellDenoted M φ σ ρ₀ a) (hwb : WellDenoted M φ σ ρ₀ b)
+    {T : V} (ht : IsTy T) (hma : eval M φ σ ρ₀ a ∈ˢ T) (hmb : eval M φ σ ρ₀ b ∈ˢ T) :
+    eval M φ σ ρ₀ a = eval M φ σ ρ₀ b :=
+  ht.eq_of_ne_pt hma hmb (h ha hb σ hσa hσb hwa hwb)
+
 /-- **`Infer`'s motive at the full grade**: the subject's grading is a conclusion, the type is
 a graded type holding the subject. -/
 @[expose] def InferSemFull (M : Name → List Nat → V) (φ : Name → Nat) (d : Nat) (e t : Expr) :
