@@ -282,6 +282,10 @@ graph route [`GraphRecKit`]. The fragment keeps its spec-based operator
 machinery: what is mirrored is what is proved and from what. The
 abstract closure laws for tuples, tags and function spaces stay as
 laws; the ad-hoc "inductive closure" law goes.
+* (2026-12-17) `HoleMono`, `HoleAcc` and `GraphRecKit` above are gone (con-leche task #679): the recursor's
+  graph is the Lean relation `Algebra.Eval`, its rules' obligations `Algebra.Sound`
+  (`SetModel/Recursor.lean`); accessibility is read off the positivity run as supports
+  (`Model/Inductives/Support*.lean`).
 * (2026-10-03) Never "the member" for the type being defined: that is
   con-leche's word for a member of a mutual block, which this paper
   skips, and "member" already means set membership here. Say "the type being defined" (its occurrence inside a

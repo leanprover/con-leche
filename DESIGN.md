@@ -129792,14 +129792,49 @@ imports 49 of them** (`Verify/EnvExt`, `GenWalk*`, `HoleBack`, `BlockConsFind`, 
 43.6 → 40.9 G, `KeyTable` 33.9 G unchanged, `OpsC` 9.67 → 11.37 G (+17.6 %, the price of
 `iteInduction` over the private `cut_eq`).
 
-**Open follow-ups.**
-* Unused parameters: `Stored.seedPlaced` (`_S`, `VisitSeed.lean`), `Stored.groupClassMatch`
-  (`InductParams.lean`).
-* `Stored.innerKeep` (`FieldUniqueness.lean`) and `Stored.headKeep` (`RuleParams.lean`) are
-  duplicates.
-* General `Expr` lemmas in the `IndSig` namespace in `InductCall`/`InductField` belong in
-  `Verify/`.
-* Vague names: `symbol`, `atD`, `hit`, `basis`; files `Values`, `Bare`, `InductGroup`.
+**Follow-ups.**  Lane D (this branch) did the first four:
+* Unused parameters, removed: `Stored.seedPlaced` never read the `Stored` record, so it is
+  `IndSig.seedPlaced`; `Stored.groupClassMatch` lost `_frameFit`, and with it
+  `VisitData.matchAt` its `fit`.
+* `Stored.innerKeep` (at `I.E`) and `Stored.headKeep` (at `I.headEnv`) were one proof at two
+  pushes of block constants, not one statement; both are `Stored.keepPushed layout sub`
+  (`Domains.lean`, beside `Stored.prefixExt`, which takes the same two arguments).
+* General lemmas out of `IndSig`.  To `Verify/`: `abstractBelow` → `abstract1_eq_self`
+  (`AbstractRange.lean`; also replaces `OpsC`'s private copy), `replaceAbstract`/
+  `replaceClose`/`replaceApp` → `Expr.replaceFVars_abstract1`/`_closeTelescope`/`_mkAppN` and
+  `targetDoms` → `targetPiDomsWith_openPisAtFvars` (`Inductives/NestCallSyn.lean`),
+  `stripLength` → `Expr.stripPis_length` (`Subst.lean`), `replaceScope` →
+  `Expr.WScoped.replaceFVars` (`Inductives/NestNfScope.lean`), `holeImage` →
+  `nestHoleImg_mkAppN` (`Inductives/HoleImg.lean`), `mkAppend` (`RuleParams`) →
+  `Expr.mkAppN_append` (`InferLemmas.lean`).  Needing `Semantics` (`eval`, `piBody`,
+  `Frame`), so in `ConLeche.Model` at the head of their files: `stripRead`/`mapRead` →
+  `evalTele_eq_of_eraseFVarTys`/`map_eval_eq_of_eraseFVarTys`, `closeBody`/`closeRead` →
+  `piBody_closeTelescope`/`piBody_replaceFVars_closeTelescope`, `replaceVal`/`replaceTeleRead`
+  → `eval_replaceFVars`/`evalTele_replaceFVars`, `closeHeadLength` →
+  `closeTelescope_constBody_arity`, `openTeleAway` → `openTele_away`, `fieldTele` →
+  `fitsS_openTele_of_closeTelescope`, `replaceIndex` → `eval_abstractRange_replaceFVars`,
+  `extendRead` → `eval_extendF`, `argsFrame`/`placedArgs` → `Frame.getAppArgs`/
+  `FvarsOk.getAppArgs`.
+* Vague names: `atD` → `List.getD_eq_getElem` (`InferLemmas.lean`; core has only
+  `getD_eq_getElem?_getD`), `symbol` → `ClassGen.ihType_inv` (`Verify/Inductives/
+  ClassGenScope.lean`, beside `ihType`), `hit` → `Expr.phApp?_nestPhs` (`Verify/Inductives/
+  ReplaceApps.lean`, beside `replaceApps_mkAppN_hit`), `basis` → `basisPinned_push`; files
+  `Values` → `Interpretation` (the block's constants interpreted: `Elimination`, `values`),
+  `Bare` → `RecursorTypes` (the recursors' types, `bareEnv`, the lfp record), `InductGroup` →
+  `ClassDatum` (a class's datum: selection, majors, parameter values, `InductTuple`).  Not
+  split; its parameter comparisons (`matchValues`, `compareValue`, …) are used only by
+  `InductParams` and could move there.
+* `scripts/pub-import-plan.py`: the FALLBACK comments lane C pruned now describe only their
+  remaining entries; `Model.Install → Verify.Extend.Sibs` carries #235's reason
+  (`RecCtorsStored.cons` by dot-notation) instead of a neighbour's; cited lines re-synced in
+  `ReplaceApps`, `NestCallSyn`, `NestNfScope`.
+* `whitepaper/NOTES.md`, `PLAN.md`: dated notes that `GraphRecKit`, `HoleAcc`, `HoleClose` are
+  replaced by `Algebra`/`Sound` (`SetModel/Recursor.lean`) and the supports.
+
+Remaining:
+* Other `Model/Inductives` files still hold general lemmas in `IndSig` (`annotation`,
+  `teleErased` in `PrefixCheck`, `stripBody` in `Abstracted`, `evalAway` in `WalkBound`, …);
+  the moved lemmas cite them as `IndSig.*`.  Not in this lane's list.
 * `key_branch` (`KeyTable.lean`) stays a local macro: the split proof costs 11×.
 * `Positive.lean` stays in `Model/` (it states `LfpDatum`).
 
@@ -129807,3 +129842,9 @@ imports 49 of them** (`Verify/EnvExt`, `GenWalk*`, `HoleBack`, `BlockConsFind`, 
 pre-existing); layering, shake (353 removals allowlisted; 152 fallbacks, none demotable),
 overview-links, quote-gate, no-local-paths, challenge, whitepaper link gate and `build.sh`
 green; self-check: olean 15 axioms justified, json 15 axioms justified, exit 0.
+
+**Gates (lane D, after the follow-ups).**  `lake build`, `lake test` warning-free (the
+`DiscC4.lean:620` info as before); layering, shake (353 removals allowlisted; 152 fallbacks,
+none demotable), trust-surface, plain-reach, binary-link, overview-links, quote-gate,
+no-local-paths, challenge and the whitepaper link gate green; self-check: olean 15 axioms
+justified, json 15 axioms justified, exit 0.
