@@ -102,12 +102,6 @@ proves is the plain descent each walk is stated against — the `*P`
 functions — and the wrappers, which read that proof off the walk's
 result through `Expr.resTerm_eq`. -/
 
-private theorem cut_eq {α : Type} {x y z : α} {p : Prop} [Decidable p]
-    (stop : p → x = z) (step : y = z) : (if p then x else y) = z := by
-  split
-  · exact stop ‹p›
-  · exact step
-
 /-- **The plain descent computes `Expr.instantiate1`.**  It is the
 reference `instantiate1XP` carries its own proof against, so the
 wrapper reads through it. -/
@@ -115,7 +109,7 @@ theorem instantiate1P_spec {v : Expr} : ∀ (e : Expr) (d : Nat),
     Expr.instantiate1P v e d = Expr.instantiate1 e v d := by
   intro e
   induction e <;> intro c <;> rw [instantiate1P.eq_def] <;>
-    refine cut_eq (fun h => (instantiate1_eq_self (bvarB_le h)).symm) ?_ <;>
+    refine iteInduction (motive := (· = _)) (fun h => (instantiate1_eq_self (bvarB_le h)).symm) (fun _ => ?_) <;>
     simp only [instantiate1, mkBvar_eq, mkApp_eq, mkLam_eq, mkForallE_eq,
       mkLetE_eq, mkProj_eq, *]
 
@@ -203,8 +197,8 @@ theorem instantiateListP_spec {vs : Array Expr} :
   | _ =>
     intro d hk
     rw [instantiateListP.eq_def]
-    refine cut_eq (fun h => by simp [h, instantiateList_nil]) ?_
-    refine cut_eq (fun h => (instantiateList_eq_self (bvarB_le h)).symm) ?_
+    refine iteInduction (motive := (· = _)) (fun h => by simp [h, instantiateList_nil]) (fun _ => ?_)
+    refine iteInduction (motive := (· = _)) (fun h => (instantiateList_eq_self (bvarB_le h)).symm) (fun _ => ?_)
     simp only [instantiateList, mkApp_eq, mkLam_eq, mkForallE_eq, mkLetE_eq, mkProj_eq, *]
 
 theorem instantiateListC_spec {e : Expr} {vs : List Expr} {d : Nat} :
@@ -356,7 +350,7 @@ theorem abstract1P_spec {d : Nat} : ∀ (e : Expr) (k : Nat),
     Expr.abstract1P d e k = Expr.abstract1 e d k := by
   intro e
   induction e <;> intro c <;> rw [abstract1P.eq_def] <;>
-    refine cut_eq (fun h => (abstract1_eq_self (fvarB_le h)).symm) ?_ <;>
+    refine iteInduction (motive := (· = _)) (fun h => (abstract1_eq_self (fvarB_le h)).symm) (fun _ => ?_) <;>
     simp only [abstract1, mkBvar_eq, mkApp_eq, mkLam_eq, mkForallE_eq,
       mkLetE_eq, mkProj_eq, *]
 
@@ -377,7 +371,7 @@ theorem abstractRangeP_spec {d k : Nat} : ∀ (e : Expr) (c : Nat),
     Expr.abstractRangeP d k e c = Expr.abstractRange e d k c := by
   intro e
   induction e <;> intro c <;> rw [abstractRangeP.eq_def] <;>
-    refine cut_eq (fun h => (abstractRange_eq_self (fvarB_le h)).symm) ?_ <;>
+    refine iteInduction (motive := (· = _)) (fun h => (abstractRange_eq_self (fvarB_le h)).symm) (fun _ => ?_) <;>
     simp only [abstractRange, mkBvar_eq, mkApp_eq, mkLam_eq, mkForallE_eq,
       mkLetE_eq, mkProj_eq, *]
 
@@ -401,7 +395,7 @@ theorem instLevelParamsP_spec {ks : List Name} {us : List Level} : ∀ (e : Expr
     Expr.instLevelParamsP ks us e = e.instantiateLevelParams ks us := by
   intro e
   induction e <;> rw [instLevelParamsP.eq_def] <;>
-    refine cut_eq (fun h => (hasLP_false ((Bool.not_eq_true' _).mp h)).symm) ?_ <;>
+    refine iteInduction (motive := (· = _)) (fun h => (hasLP_false ((Bool.not_eq_true' _).mp h)).symm) (fun _ => ?_) <;>
     simp only [instantiateLevelParams, mkSort, mkConst, mkFVar_eq, mkApp_eq, mkLam_eq, mkForallE_eq,
       mkLetE_eq, mkProj_eq, *]
 
@@ -446,7 +440,7 @@ theorem wscopedBP_spec : ∀ (e : Expr) (d : Nat),
     Expr.wscopedBP e d = Expr.wscopedB d e := by
   intro e
   induction e <;> intro d <;> rw [wscopedBP.eq_def] <;>
-    refine cut_eq wscopedBP_cut_spec ?_ <;> simp only [wscopedB, *]
+    refine iteInduction (motive := (· = _)) wscopedBP_cut_spec (fun _ => ?_) <;> simp only [wscopedB, *]
 
 theorem wscopedBC_spec {d : Nat} {e : Expr} :
     Expr.wscopedBC d e = (Expr.wscopedB d e) := by
@@ -493,7 +487,8 @@ theorem piResidualAcc_spec :
         rw [Expr.instantiateList_nil] at hrec
         rw [← h2]
         exact hrec
-    | _ => rw [piResidualAcc.eq_def, instantiateList]; trivial
+    | fvar _ _ | sort _ | const _ _ | app _ _ | lam _ _ | letE _ _ _ | lit _ | proj _ _ _ =>
+      rw [piResidualAcc.eq_def, instantiateList]; trivial
 termination_by as acc => (as.length, acc.length)
 decreasing_by
   · apply Prod.Lex.right' <;> simp_all
@@ -517,7 +512,7 @@ theorem liftLooseBVarsP_spec {amount : Nat} : ∀ (e : Expr) (c : Nat),
     Expr.liftLooseBVarsP amount e c = Expr.liftLooseBVars amount c e := by
   intro e
   induction e <;> intro c <;> rw [liftLooseBVarsP.eq_def] <;>
-    refine cut_eq (fun h => (liftLooseBVars_eq_self (bvarB_le h)).symm) ?_ <;>
+    refine iteInduction (motive := (· = _)) (fun h => (liftLooseBVars_eq_self (bvarB_le h)).symm) (fun _ => ?_) <;>
     simp only [liftLooseBVars, mkBvar_eq, mkApp_eq, mkLam_eq, mkForallE_eq,
       mkLetE_eq, mkProj_eq, *]
 
@@ -537,7 +532,7 @@ theorem instantiateLiftP_spec {vs : List Expr} : ∀ (e : Expr) (d : Nat),
     Expr.instantiateLiftP vs.toArray e d = Expr.instantiateLift e vs d := by
   intro e
   induction e <;> intro c <;> rw [instantiateLiftP.eq_def] <;>
-    refine cut_eq (fun h => (instantiateLift_of_bvarBound_le vs _ c (by rwa [← bvarB_eq])).symm) ?_ <;>
+    refine iteInduction (motive := (· = _)) (fun h => (instantiateLift_of_bvarBound_le vs _ c (by rwa [← bvarB_eq])).symm) (fun _ => ?_) <;>
     simp only [instantiateLift, mkBvar_eq, mkApp_eq, mkLam_eq, mkForallE_eq,
       mkLetE_eq, mkProj_eq, liftLooseBVarsP_spec, List.size_toArray, List.getElem_toArray, *]
 
