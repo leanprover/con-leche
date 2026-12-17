@@ -134,7 +134,8 @@ theorem constructorSupport {cs : List (ConstantVal × Nat)}
           fit space hc' hj found op inf sort
         exact ⟨⟨pf, wd⟩, by rwa [← level]⟩
     exact ⟨fun a h => (aux a a h).1, fun a h => (aux a a h).2⟩
-  have ⟨A, dep, small, transfer⟩ := walkLift m.wf (claimsOf (inputs φ)) full tele fr safe u4 free
+  have ⟨A, dep, small, transfer⟩ := walkLift m.wf (harvestClaims_of_inputs (inputs φ)) full tele fr
+      safe u4 free
     (fun i hi a k nd ws ht rd rel ok _ => sub (fun t h => incl _ (ht _ h)) rd (by omega) rel ok)
   have ⟨_, es, body, read⟩ := F.crest args hc' hj found op
   refine ⟨A, dep, small, ?_⟩

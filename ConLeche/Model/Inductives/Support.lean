@@ -144,7 +144,7 @@ theorem Stored.support (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.
   let D := I.datum m.M
   let space := InTupleSpace (D.w ψ) D.N (D.idx ψ ps)
   have inputs := S.headInputs m off (S.formersExt m.wf) a ha
-  have claims := claimsOf (inputs ψ)
+  have claims := harvestClaims_of_inputs (inputs ψ)
   have lookup : ∀ n, I.gen.ctx.find? n = I.E.find? n := by rw [I.rootCtx.1]; exact fun _ => rfl
   have height : D.w ψ = I.gen.ctx.sort.eval ψ := by
     rw [I.rootCtx.1]; exact I.height_eq ⟨0, I.gen.hk⟩ ψ

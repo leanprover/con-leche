@@ -167,14 +167,14 @@ theorem callsAgree (ag : AgreeOn E M N) {g : ClassGen} {c d : Nat} {x : ClassCto
       have ⟨a, ha, _⟩ := vars _ _ hv
       exact ⟨a, ha⟩
     have go := fun P : Name → List Nat → V =>
-      walkedArgs (M := P) (ψ := ψ) (σ := σ) (ρ := ρ₀) walk hvs sn.1.fvarsBelow fs
+      targetPiDomsWith_eval (M := P) (ψ := ψ) (σ := σ) (ρ := ρ₀) walk hvs sn.1.fvarsBelow fs
         (hl.trans count.symm) (i := i) (by omega) (stripPis_isSome_of_openPisAtFvars _ hop)
     have ⟨_, _, a, ma⟩ := go M
     have ⟨_, _, b', mb⟩ := go N
     refine ⟨a.symm.trans ((openAgree ag hop sc va).trans b'), ?_⟩
     intro ys hy
     have shift := fun P : Name → List Nat → V =>
-      (openedArgs (M := P) (ψ := ψ) (ρ := ρ₀) (σ := setFs σ d fs) hop sc.1.fvarsBelow ys hy).trans
+      (openPisAtFvars_getAppArgs_eval (M := P) (ψ := ψ) (ρ := ρ₀) (σ := setFs σ d fs) hop sc.1.fvarsBelow ys hy).trans
         ((go P).2.2.2 ys hy)
     simp only
     rw [List.map_drop, List.map_drop, ← shift M, ← shift N, ← List.map_drop, ← List.map_drop]

@@ -8,6 +8,7 @@ import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.EnvGuards
 import ConLeche.Verify.PropReadInst
 import ConLeche.Verify.Inductives.BlockWF
+import ConLeche.Verify.Inductives.ExprShape
 
 public section
 
@@ -23,15 +24,13 @@ reads it on values: its telescope is the datum's field telescope and its result 
 the datum's result indices (`fields` and `target` of `Model/Inductives/Storage.lean`).
 -/
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model
 open Sem
 
 universe w
 
-section
-
 /-- The body after a successful strip. -/
-theorem stripBody {e b : Expr} {bs : List Expr} {n : Nat}
+theorem piBody_of_stripPis {e b : Expr} {bs : List Expr} {n : Nat}
     (h : e.stripPis n = some (bs, b)) : piBody n e = b := by
   induction n generalizing e bs with
   | zero => exact (Prod.mk.inj (Option.some.inj h)).2
@@ -41,24 +40,10 @@ theorem stripBody {e b : Expr} {bs : List Expr} {n : Nat}
     obtain ⟨⟨_, _⟩, he, _, rfl⟩ := h
     exact ih he
 
-theorem applyParams (a : Expr) (k n : Nat) :
-    (structPsAt k (n + 1)).map (·.instantiate1 a (k + n)) = a :: structPsAt k n := by
-  apply List.ext_getElem
-  · simp [structPsAt]
-  intro i hi _
-  cases i with
-  | zero => simp [structPsAt, Expr.instantiate1]
-  | succ i =>
-    simp only [structPsAt, List.length_map, List.length_range] at hi
-    have lt : k + (n + 1) - 1 - (i + 1) < k + n := by omega
-    simp only [structPsAt, List.getElem_cons_succ, List.getElem_map, List.getElem_range,
-      Expr.instantiate1, ite_eq_right (Nat.ne_of_lt lt), ite_eq_right (Nat.not_lt_of_ge (Nat.le_of_lt lt))]
-    congr 1
-    omega
-
 /-- Instantiating the leading binders with free variables keeps the head application of the
 body, the variables in place of the bound parameters. -/
-theorem instBody {c : Name} {us : List Level} {n : Nat} {e r : Expr} {ds args : List Expr}
+theorem piBody_instPisWith_mkAppN {c : Name} {us : List Level} {n : Nat} {e r : Expr}
+    {ds args : List Expr}
     (op : instPisWith ds e = some r) (strip : (e.stripPis (ds.length + n)).isSome = true)
     {pre : List Expr} (vars : ∀ x ∈ pre ++ ds, ∃ i t, x = .fvar i t)
     (head : piBody (ds.length + n) e = Expr.mkAppN (.const c us)
@@ -86,12 +71,12 @@ theorem instBody {c : Name} {us : List Level} {n : Nat} {e r : Expr} {ds args : 
       op (Expr.stripPis_instantiate1_isSome _ _ hb) vars
     rw [Sem.piBody_instantiate1 _ _ _ hb, Nat.zero_add, hh, Expr.mkAppN_instantiate1,
       List.map_append, List.map_append, hp]
-    have h := applyParams a n ds.length
+    have h := structPsAt_succ_instantiate1 a n ds.length
     rw [Nat.add_comm n ds.length] at h
     rw [h, List.append_assoc pre [a]]
     rfl
 
-theorem replaceBody {n : Nat} {r : Expr} (strip : (r.stripPis n).isSome = true)
+theorem piBody_replaceApps {n : Nat} {r : Expr} (strip : (r.stripPis n).isSome = true)
     (f : Name → List Level → Option Expr) (k : Nat) :
     ((r.replaceApps f 0 k).stripPis n).isSome = true ∧
       piBody n (r.replaceApps f 0 k) = (piBody n r).replaceApps f 0 k := by
@@ -101,6 +86,15 @@ theorem replaceBody {n : Nat} {r : Expr} (strip : (r.stripPis n).isSome = true)
     obtain ⟨A, B, rfl, h⟩ := stripPis_succ strip
     simp only [Expr.replaceApps, Expr.stripPis, Option.isSome_map, piBody]
     exact ih h
+
+end ConLeche.Model
+
+namespace ConLeche.Model.IndSig
+open Sem
+
+universe w
+
+section
 
 variable {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
   (I : IndSig env block raw env₂)
@@ -135,10 +129,12 @@ theorem crest (i : Fin I.p.members.length) (j : Fin I.p.members[i.val].ctors.len
     intro x hx
     obtain ⟨i, _, rfl⟩ := List.mem_map.mp hx
     exact ⟨_, _, rfl⟩
-  have ⟨hr, ys, hy⟩ := instBody (n := I.p.members[i.val].ctors[j.val].2) (args := args)
+  have ⟨hr, ys, hy⟩ := piBody_instPisWith_mkAppN (n := I.p.members[i.val].ctors[j.val].2)
+      (args := args)
     (c := I.p.members[i.val].cvT.name) (us := I.p.lps.map .param)
-    op (by rw [len, sh]; rfl) vars (by rw [len]; exact stripBody sh)
-  have ⟨ha, body⟩ := replaceBody hr (nestCanonSub I.p.memberNames (I.p.lps.map .param) I.p.nP) I.p.nP
+    op (by rw [len, sh]; rfl) vars (by rw [len]; exact piBody_of_stripPis sh)
+  have ⟨ha, body⟩ := piBody_replaceApps hr
+      (nestCanonSub I.p.memberNames (I.p.lps.map .param) I.p.nP) I.p.nP
   rw [hy, List.nil_append,
     Expr.replaceApps_mkAppN_hit (I.holeAt i) (Expr.phApp?_nestPhs _ _ _)] at body
   dsimp only
@@ -269,45 +265,6 @@ open SetModel SetTheory Tower
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
   {raw : BlockShape} (I : IndSig env block raw env₂) {N : Name → List Nat → V}
 
-/-- Abstracting over the members keeps the level parameters defined. -/
-theorem abstractLevels {ps ns : List Name} {us : List Level} {n : Nat} {e A : Expr}
-    (he : e.allLevelParamsDefined ps = true) (h : nestCanonCrest ns us n e = some A) :
-    A.allLevelParamsDefined ps = true := by
-  obtain ⟨r, op, rfl⟩ := Option.map_eq_some_iff.mp h
-  clear h
-  have vars : ∀ x ∈ nestPhs n, ∃ i, x = Expr.fvar i (.sort .zero) := by
-    intro x hx
-    obtain ⟨i, _, rfl⟩ := List.mem_map.mp hx
-    exact ⟨i, rfl⟩
-  have hr : r.allLevelParamsDefined ps = true := by
-    generalize nestPhs n = xs at op vars
-    induction xs generalizing e with
-    | nil => exact (Option.some.inj op : e = r) ▸ he
-    | cons x xs ih =>
-      obtain ⟨i, rfl⟩ := vars x List.mem_cons_self
-      cases e <;> simp only [instPisWith, reduceCtorEq] at op
-      exact ih (Expr.allLevelParamsDefined_instantiate1 (ty := .sort .zero) (d := i) rfl 0
-        (Bool.and_eq_true_iff.mp he).2) op (fun _ hx => vars _ (List.mem_cons_of_mem _ hx))
-  clear op
-  have hole : ∀ {x y : Expr}, x.appHole? (nestCanonSub ns us n) 0 n = some y →
-      y.allLevelParamsDefined ps = true := by
-    intro x y hy
-    have ⟨_, _, hf⟩ := Expr.appHole?_some hy
-    obtain ⟨_, _, _, _, rfl⟩ := nestCanonSub_some hf
-    rfl
-  induction r with
-  | app _ _ f a =>
-    rw [Expr.replaceApps_app]
-    split
-    · exact hole (by assumption)
-    exact Bool.and_eq_true_iff.mpr ⟨f (Bool.and_eq_true_iff.mp hr).1, a (Bool.and_eq_true_iff.mp hr).2⟩
-  | const =>
-    rw [Expr.replaceApps_const]
-    split
-    · exact hole (by assumption)
-    exact hr
-  | _ => simp_all [Expr.replaceApps, Expr.allLevelParamsDefined]
-
 /-- The arguments of an application that mentions no member mention none. -/
 theorem argsFree {e : Expr} (h : e.nestOcc I.p.memberNames 0 0 = false) :
     ∀ x ∈ e.getAppArgs, x.nestOcc I.p.memberNames 0 0 = false := by
@@ -363,7 +320,8 @@ theorem readBody (m : EnvModel V env) (a : EnvModel V I.E) (ag : AgreeOn env m.M
   have ⟨_, lvls, cr, _⟩ := checkConstantVal_typeWF C.run.1.2
   rw [C.levels] at lvls
   have ⟨eq, args⟩ := I.readAt m a ag ψ (crestVal ps hs) ρ₀ (I.crest i j).1
-    (nestCanonCrest_constsResolve cr C.canon) (abstractLevels lvls C.canon) C.closed
+    (nestCanonCrest_constsResolve cr C.canon) (allLevelParamsDefined_nestCanonCrest lvls C.canon)
+    C.closed
   have h : I.body i j = C.abstracted := I.body_eq i.isLt j.isLt
   change evalTele N ψ _ _ _ C.abstracted = I.fields m.M (I.p.lps.map ψ) ps hs i j ∧
     ∀ fs, I.target m.M (I.p.lps.map ψ) ps hs i j fs = _

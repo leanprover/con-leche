@@ -13,21 +13,95 @@ import ConLeche.Model.Capstone
 import ConLeche.Model.Rules.Motive
 import ConLeche.Verify.Inductives.NestCallSyn
 import ConLeche.Verify.Extend.Inversions
+import ConLeche.Verify.Inductives.ExprShape
+import ConLeche.Verify.Inductives.RunInversions
 
 public section
 
 /-!
 # The recursor prefix's binder types, checked
 
-The rules tier's soundness applies to a model of the formers' and constructors' environment
-once it has the environment-level inputs; `Stored.headInputs` provides them for every model
-whose values are the block's heads, and `claimsOf` extracts the harvested claims.  `Opened`
-records that an expression, met while walking a checked type's telescope, is (up to binder
-annotations) a term the checker typed at that depth, with its free variables tracked;
-`prefixCheck` gives it for every binder of the recursor prefix, from the generated recursor
-type.  The first section reads a class's constructor type in its class model
-(`ClassModel.declared`).  `RuleParams`, `Child` and `FiringLaws` consume these.
+The rules tier's soundness applies to a model of the formers' and constructors' environment once it
+has the environment-level inputs; `Stored.headInputs` provides them for every model whose values are
+the block's heads, and `harvestClaims_of_inputs` extracts the harvested claims.  `Opened` records
+that an expression, met while walking a checked type's telescope, is (up to binder annotations) a
+term the checker typed at that depth, with its free variables tracked; `prefixCheck` gives it for
+every binder of the recursor prefix, from the generated recursor type.  The first section reads a
+class's constructor type in its class model (`ClassModel.declared`).  `RuleParams`, `Child` and
+`FiringLaws` consume these.
 -/
+
+namespace ConLeche.Model
+open Sem SetModel SetTheory Tower
+
+universe w
+
+/-- The substitution of `us` for the distinct parameters `ks`, read at `ks`, is `us`'s
+values. -/
+theorem substFn_map_params {ks : List Name} {us : List Level} (φ : Name → Nat) (nd : ks.Nodup)
+    (hl : us.length = ks.length) : ks.map (Level.substFn φ ks us) = lv φ us := by
+  have read := assign_map_param nd (vals := lv φ us) ((List.length_map _).trans hl)
+  rw [List.map_map] at read
+  exact Eq.trans (List.map_congr_left fun p hp => (assign_map_eval φ ks us hl p hp).symm) read
+
+section
+variable {V : Type w} {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V} {ρ : BVarIdx → V}
+  [SetTheory V]
+
+/-- Expressions equal up to binder annotations (`Expr.ErasedEq`) have the same value. -/
+theorem eval_erasedEq {a b : Expr} (h : Expr.ErasedEq a b) : eval M φ σ ρ a = eval M φ σ ρ b := by
+  induction a generalizing b ρ with
+  | app _ _ f x =>
+    cases b <;> simp only [Expr.ErasedEq] at h
+    rw [eval_app, eval_app, f h.1, x h.2]
+  | lam _ _ dom body | forallE _ _ dom body =>
+    cases b <;> simp only [Expr.ErasedEq] at h
+    simp only [eval_lam, eval_forallE, dom h.1, body h.2]
+  | letE _ _ _ _ v body =>
+    cases b <;> simp only [Expr.ErasedEq] at h
+    rw [eval_letE, eval_letE, v h.2.1, body h.2.2]
+  | proj _ _ _ sub =>
+    cases b <;> simp only [Expr.ErasedEq] at h
+    rw [eval_proj, eval_proj, h.2.1, sub h.2.2]
+  | fvar =>
+    cases b <;> simp only [Expr.ErasedEq] at h
+    rw [eval_fvar, eval_fvar, h]
+  | const =>
+    cases b <;> simp only [Expr.ErasedEq] at h
+    rw [h.1, h.2]
+  | _ => cases b <;> simp only [Expr.ErasedEq] at h <;> rw [h]
+
+end
+
+section
+variable {V : Type w} {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V} {ρ : BVarIdx → V}
+  [SetTheory V]
+
+/-- Expressions equal up to binder annotations have the same telescope and equal bodies up to
+annotations. -/
+theorem evalTele_erasedEq {a b : Expr} (h : Expr.ErasedEq a b) (n : Nat) (ρ : BVarIdx → V) :
+    evalTele M φ σ n ρ a = evalTele M φ σ n ρ b ∧ Expr.ErasedEq (piBody n a) (piBody n b) := by
+  induction n generalizing a b ρ with
+  | zero => exact ⟨rfl, h⟩
+  | succ n ih =>
+    cases a <;> cases b <;> simp only [Expr.ErasedEq] at h <;> try exact ⟨rfl, h⟩
+    simp only [evalTele, piBody, TeleS.cons.injEq]
+    exact ⟨⟨eval_erasedEq h.1, funext fun x => (ih h.2 (push x ρ)).1⟩, (ih h.2 ρ).2⟩
+
+end
+
+section
+variable {V : Type w} {E : Env} {M : Name → List Nat → V} {φ : Name → Nat} [SetTheory V]
+
+/-- The harvested claims of a model with the rules tier's inputs. -/
+theorem harvestClaims_of_inputs {b : EnvModel V E} (h : Rules.RulesInputs b φ) : HarvestClaims E b.M
+    φ := by
+  have sound := Rules.checkSoundAtP5 b h
+  exact ⟨sound.2.1, sound.2.2.1, sound.2.2.2.1⟩
+
+end
+
+end ConLeche.Model
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
@@ -40,20 +114,13 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
   {raw : BlockShape} {I : IndSig env block raw env₂} {N M : Name → List Nat → V}
   {C : TargetMajor} {ψ : Name → Nat} {σ : Nat → V} {ps fs : List V} {ls : List Nat}
 
-/-- The substitution of `us` for the distinct parameters `ks`, read at `ks`, is `us`'s
-values. -/
-theorem paramMap {ks : List Name} {us : List Level} (φ : Name → Nat) (nd : ks.Nodup)
-    (hl : us.length = ks.length) : ks.map (Level.substFn φ ks us) = lv φ us := by
-  have read := assign_map_param nd (vals := lv φ us) ((List.length_map _).trans hl)
-  rw [List.map_map] at read
-  exact Eq.trans (List.map_congr_left fun p hp => (assign_map_eval φ ks us hl p hp).symm) read
-
 /-- A branch's field telescope `tyD` is the constructor's type instantiated at the class's
 parameters. -/
 theorem declaredBranch (c : Fin I.gen.Ms.length) (j : Fin (I.branches c).length) :
     let x := (I.branches c).get j
     instPisWith (I.row c).ds (targetCtorAt (I.row c) x.cv) = some x.tyD := by
-  have check := branchCheck (I.branchRun c) (I.branchAt c j) (List.getElem?_eq_getElem j.isLt)
+  have check := classCtorsOf_getElem (I.branchRun c) (I.branchAt c j)
+      (List.getElem?_eq_getElem j.isLt)
   have ⟨run⟩ := classCtorOf_run check
   have h := run.hD
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem c.isLt] at h
@@ -72,7 +139,7 @@ theorem ClassModel.mapped (φ : Name → Nat) : A.D.lps.map (A.assign φ) = lv �
   rw [h, Option.some.injEq, ConstantInfo.indInfo.injEq] at e
   rw [← e.1] at levels
   rw [levels] at nd
-  exact paramMap _ nd A.levels
+  exact substFn_map_params _ nd A.levels
 
 /-- **A branch read in its class model**: at the major's parameters, the branch's field
 telescope admits the same values as the datum's field telescope, and at fitting fields its
@@ -109,13 +176,14 @@ theorem ClassModel.declared {j : Nat} {x : ClassCtor}
   have ⟨_, _, _, _, hf, _, _, conclusion, _⟩ := A.own.ctorConcl _ A.t.isLt j hj
   rw [found, Option.some.injEq, ConstantInfo.ctorInfo.injEq] at hf
   rw [← hf.1, ← hf.2.1, ← hf.2.2.1] at conclusion
-  have head := stripBody conclusion
+  have head := piBody_of_stripPis conclusion
   have ⟨_, _, f, free, _⟩ := A.ok.2.2.2.1.2 _ A.t.isLt j hj
   rw [found, Option.some.injEq, ConstantInfo.ctorInfo.injEq] at f
   rw [← f.1] at free
   have irr : ∀ l, l < 0 → σ l = (σ₀ : Nat → V) l := fun _ h => absurd h (Nat.not_lt_zero _)
   have tel := (evalTele_instPisWith (M := N) (φ := ψ) σ C.ds ρ₀ _ op closed strip').1
-  rw [args, piBody_instLevels, evalTele_instLevels, evalTele_congr_σ irr _ _ (closedBody free _)] at tel
+  rw [args, piBody_instLevels, evalTele_instLevels,
+      evalTele_congr_σ irr _ _ (piBody_fvarsBelow_zero free _)] at tel
   refine ⟨hj, ?_, ?_⟩
   · rw [← nf, tel]
     exact (A.domain hp hj found).fitsS_iff
@@ -126,14 +194,15 @@ theorem ClassModel.declared {j : Nat} {x : ClassCtor}
       rw [args, piBody_instLevels, Expr.getAppFn_instantiateLevelParams, head, Expr.getAppFn_mkAppN]
       exact ⟨_, rfl⟩
     have ⟨_, fn⟩ := fn
-    have eq := argsAt (N := N) (ψ := ψ) (σ := σ) op strip' closed fn fs fit.length_eq ρ₀
+    have eq := piBody_instPisWith_args_eval (N := N) (ψ := ψ) (σ := σ) op strip' closed fn fs
+        fit.length_eq ρ₀
     rw [args, piBody_instLevels, Expr.getAppArgs_instantiateLevelParams, List.map_map] at eq
     have hs := A.ok.2.2.2.2.2.2 _ A.t.isLt _ hj _ _ found _ _ _ hp fit
-    rw [splitBody strip, List.map_drop] at hs
+    rw [piBody_piBody strip, List.map_drop] at hs
     rw [← nf, ← np, List.map_drop, eq, ← hs]
     refine congrArg (List.drop _) (List.map_congr_left fun v hv => ?_)
     rw [Function.comp_apply, eval_instLevels]
-    exact eval_congr_σ irr _ (Expr.fvarsBelow_getAppArgs _ (closedBody free _) _ hv)
+    exact eval_congr_σ irr _ (Expr.fvarsBelow_getAppArgs _ (piBody_fvarsBelow_zero free _) _ hv)
   · rw [← name, ← A.mapped]
     exact A.inject hp hj fit
 
@@ -143,63 +212,6 @@ section
 
 variable {V : Type w} [SetTheory V] {E : Env} {M : Name → List Nat → V}
   {φ : Name → Nat} {σ : Nat → V} {ρ : BVarIdx → V} {p d : Nat}
-
-/-- Expressions equal up to binder annotations (`Expr.ErasedEq`) have the same value. -/
-theorem annotation {a b : Expr} (h : Expr.ErasedEq a b) : eval M φ σ ρ a = eval M φ σ ρ b := by
-  induction a generalizing b ρ with
-  | app _ _ f x =>
-    cases b <;> simp only [Expr.ErasedEq] at h
-    rw [eval_app, eval_app, f h.1, x h.2]
-  | lam _ _ dom body | forallE _ _ dom body =>
-    cases b <;> simp only [Expr.ErasedEq] at h
-    simp only [eval_lam, eval_forallE, dom h.1, body h.2]
-  | letE _ _ _ _ v body =>
-    cases b <;> simp only [Expr.ErasedEq] at h
-    rw [eval_letE, eval_letE, v h.2.1, body h.2.2]
-  | proj _ _ _ sub =>
-    cases b <;> simp only [Expr.ErasedEq] at h
-    rw [eval_proj, eval_proj, h.2.1, sub h.2.2]
-  | fvar =>
-    cases b <;> simp only [Expr.ErasedEq] at h
-    rw [eval_fvar, eval_fvar, h]
-  | const =>
-    cases b <;> simp only [Expr.ErasedEq] at h
-    rw [h.1, h.2]
-  | _ => cases b <;> simp only [Expr.ErasedEq] at h <;> rw [h]
-
-/-- Expressions equal up to binder annotations have the same telescope and equal bodies up to
-annotations. -/
-theorem teleErased {a b : Expr} (h : Expr.ErasedEq a b) (n : Nat) (ρ : BVarIdx → V) :
-    evalTele M φ σ n ρ a = evalTele M φ σ n ρ b ∧ Expr.ErasedEq (piBody n a) (piBody n b) := by
-  induction n generalizing a b ρ with
-  | zero => exact ⟨rfl, h⟩
-  | succ n ih =>
-    cases a <;> cases b <;> simp only [Expr.ErasedEq] at h <;> try exact ⟨rfl, h⟩
-    simp only [evalTele, piBody, TeleS.cons.injEq]
-    exact ⟨⟨annotation h.1, funext fun x => (ih h.2 (push x ρ)).1⟩, (ih h.2 ρ).2⟩
-
-/-- Scoping at depth `p` carries back along `Expr.ErasedEq`, which keeps free variables. -/
-theorem scopeBack {a b : Expr} (h : Expr.ErasedEq a b)
-    (ha : Expr.WScoped d a) (hb : Expr.WScoped p b) : Expr.WScoped p a := by
-  induction a generalizing b with
-  | fvar =>
-    cases b <;> simp only [Expr.ErasedEq] at h
-    simp only [Expr.WScoped] at ha hb ⊢
-    exact ⟨h.symm ▸ hb.1, ha.2⟩
-  | _ => cases b <;> simp_all [Expr.ErasedEq, Expr.WScoped] <;> grind
-
-/-- Abstracting a free variable and instantiating it again gives the expression back, up to
-the variable's annotation. -/
-theorem reopen (a e : Expr) (k : Nat) (h : e.looseBVarsBounded k = true) :
-    Expr.ErasedEq ((e.abstract1 d k).instantiate1 (.fvar d a) k) e := by
-  induction e generalizing k with
-  | bvar =>
-    simp only [Expr.looseBVarsBounded, decide_eq_true_eq] at h
-    simp [Expr.abstract1, Nat.ne_of_lt h, Nat.not_lt_of_ge (Nat.le_of_lt h),
-      Expr.ErasedEq]
-  | fvar i ty =>
-    by_cases hi : i = d <;> simp [hi, Expr.abstract1, Expr.ErasedEq]
-  | _ => simp_all [Expr.looseBVarsBounded, Expr.abstract1, Expr.instantiate1, Expr.ErasedEq]
 
 /-- **A checked position in an opened telescope**: `e` equals, up to binder annotations, an
 expression `a` the checker typed at depth `d` (a type when `sorted`), each of whose free
@@ -228,7 +240,7 @@ theorem Opened.binder {b e : Expr} {Γ : Nat → Expr → Prop}
     have ⟨_, _, _, _, fa, wa, fb, wb, _⟩ := inferTypeCore_forall_inv inf
     have ⟨dom, ws, bd, leaves, sa, sb⟩ := Rules.Frame.binder (Or.inr rfl) fr
     have body := Expr.ErasedEq.trans (Expr.ErasedEq.instantiate1 eq.2
-      (v := .fvar d A) (v' := .fvar d b) rfl) (reopen b e 0 bound)
+      (v := .fvar d A) (v' := .fvar d b) rfl) (Expr.instantiate1_abstract1_erasedEq b e 0 bound)
     refine ⟨.intro eq.1 dom fa (fun _ => ⟨_, wa⟩) (fun l hl => ok l (sa l hl)),
       fun track val => .intro body (Rules.Frame.open dom ws bd leaves) fb
         (fun _ => ⟨_, ensureSortCore_inv wb⟩) ?_⟩
@@ -242,7 +254,7 @@ theorem Opened.binder {b e : Expr} {Γ : Nat → Expr → Prop}
         (Nat.lt_trans (Expr.fvarLeaves_lt_of_wscoped fr.1 _ hl) lt))).1
       rw [WD_forallE] at wd
       refine ⟨?_, wd.1, wd.2.1⟩
-      rw [annotation (M := M) (φ := φ) (σ := σ) (ρ := ρ₀) eq.1]
+      rw [eval_erasedEq (M := M) (φ := φ) (σ := σ) (ρ := ρ₀) eq.1]
       exact val lt
     exact ok _ (sa _ old)
 
@@ -323,11 +335,6 @@ theorem Stored.headInputs (S : I.Stored) (m : EnvModel V env) (off : OffBase env
         exact nomatch op
     simp [hb, heads, no, no', interpret, off.pt no]
   exact rulesInputsS_of b base φ
-
-/-- The harvested claims of a model with the rules tier's inputs. -/
-theorem claimsOf {b : EnvModel V E} (h : Rules.RulesInputs b φ) : HarvestClaims E b.M φ := by
-  have sound := Rules.checkSoundAtP5 b h
-  exact ⟨sound.2.1, sound.2.2.1, sound.2.2.2.1⟩
 
 /-- **Every binder of the recursor prefix is `Opened`**: at a fitting prefix `xs`, binder `k`'s
 type is a checked type at depth `k`, read from the generated recursor type. -/

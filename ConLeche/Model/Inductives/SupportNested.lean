@@ -24,6 +24,32 @@ below the frame's ancestor holes (`TrimRel`), where the frame's parameters are r
 `Stored.support` (Support.lean) uses `supportField` for every field.
 -/
 
+namespace ConLeche.Model
+open Sem SetTheory SetModel Tower FrameAt
+
+universe w
+
+section
+variable {V : Type w} {ctx : NestCtx} {prog : List NestHole} {anc : List NestHole} [SetTheory V]
+
+omit [SetTheory V] in
+/-- An admissible item under the ancestor frames `anc` (the walk's frames or none) is admissible
+under `prog`. -/
+theorem supportAdm_trim (ha : anc = prog ∨ anc = []) {o : Occ V}
+    (h : SupportAdm ctx anc o) : SupportAdm ctx prog o := by
+  rcases ha with rfl | rfl
+  · exact h
+  have ⟨lk, len⟩ := h
+  have ⟨lo, hi⟩ := h.bounds
+  refine .intro ?_ len
+  have hb : o.1 - ctx.nP < ctx.rootHoles.length := by simp [NestCtx.rootHoles, NestCtx.hiAt] at hi ⊢; omega
+  unfold nestHoleAt at lk ⊢
+  simpa [lo, List.getElem?_append_left hb] using lk
+
+end
+
+end ConLeche.Model
+
 namespace ConLeche.Model.IndSig
 open Sem SetTheory SetModel Tower FrameAt
 
@@ -35,20 +61,6 @@ variable {V : Type w} [SetTheory V] {E : Env} {m : EnvModel V E}
 /-- **The trimmed relation**: `R`'s valuations cut to the levels below `h` (`paramPart`). -/
 inductive TrimRel (R : SupportFrames V) (h : Nat) : SupportFrames V where
   | intro {σ τ} : R σ τ → TrimRel R h (paramPart h σ) (paramPart h τ)
-
-omit [SetTheory V] in
-/-- An admissible item under the ancestor frames `anc` (the walk's frames or none) is admissible
-under `prog`. -/
-theorem trimAdm (ha : anc = prog ∨ anc = []) {o : Occ V}
-    (h : SupportAdm ctx anc o) : SupportAdm ctx prog o := by
-  rcases ha with rfl | rfl
-  · exact h
-  have ⟨lk, len⟩ := h
-  have ⟨lo, hi⟩ := h.bounds
-  refine .intro ?_ len
-  have hb : o.1 - ctx.nP < ctx.rootHoles.length := by simp [NestCtx.rootHoles, NestCtx.hiAt] at hi ⊢; omega
-  unfold nestHoleAt at lk ⊢
-  simpa [lo, List.getElem?_append_left hb] using lk
 
 /-- Cutting at the ancestor frames' hole bound keeps a support relation. -/
 theorem trimmedRel (ha : anc = prog ∨ anc = []) (rel : SupportRel u ctx prog R) :
@@ -70,7 +82,7 @@ theorem trimmedRel (ha : anc = prog ∨ anc = []) (rel : SupportRel u ctx prog R
     | intro hr =>
       unfold supportHolds paramPart
       rw [ite_eq_left ad.bounds.2]
-      exact rel.free nz _ _ hr _ (trimAdm ha ad)
+      exact rel.free nz _ _ hr _ (supportAdm_trim ha ad)
 
 /-- A term scoped below `d` reads alike at a valuation and at its cut below `d`. -/
 theorem trimEval {d : Nat} {σ : Nat → V} {a : Expr} (h : a.WScoped d) :
@@ -211,11 +223,11 @@ theorem supportNested (inputs : ∀ ψ, Rules.RulesInputs m ψ) (cover : LfpCove
         have ⟨B, g, sb, support, transfer⟩ := joint (trim a) (.intro hra) ha' c (F.width.symm ▸ hc)
           _ (ptAt_mkTower_mem fa') x hx
         have ag := fun b hb => (support b hb).1.bounds.2
-        refine ⟨B, g, sb, fun b hb => ⟨trimAdm ha (support b hb).1, ?_⟩, fun b hr held => ?_⟩
+        refine ⟨B, g, sb, fun b hb => ⟨supportAdm_trim ha (support b hb).1, ?_⟩, fun b hr held => ?_⟩
         · simpa [supportHolds, trim, paramPart, ag b hb] using (support b hb).2
         have ⟨hb, _, ev⟩ := valuesFit b (rel.refl _ _ (rel.symm _ _ hr))
         rw [ev, ← cut' b, show values m.M φ is b = values m.M φ is a from
-          List.map_congr_left fun y hy => (evalAway (free y hy) (rel.agree _ _ hr) _).symm]
+          List.map_congr_left fun y hy => (eval_nestOcc_congr (free y hy) (rel.agree _ _ hr) _).symm]
         have hb' : FitsS (D.params q) (ps (trim b)) := (cut' b).symm ▸ hb
         exact transfer (trim b) (.intro hr) hb' fun k hk => by
           simpa [supportHolds, trim, paramPart, ag k hk] using held k hk
@@ -255,7 +267,7 @@ theorem supportField (inputs : ∀ ψ, Rules.RulesInputs m ψ) (cover : LfpCover
     refine supportReading field high rel ok fun leaf fr rel ok => ?_
     cases leaf with
     | hole _ head hole len free =>
-      exact ⟨fun _ => unitSet, supportHole rel head hole len free, fun _ _ _ => rfl⟩
+      exact ⟨fun _ => unitSet, supportOn_hole rel head hole len free, fun _ _ _ => rfl⟩
     | nested head _ _ container len inst free anc keys mem node run =>
       refine supportNested inputs cover lookup height head container len inst free anc keys mem run fr rel ok
         (fun incl rd hi r good => ?_)

@@ -17,10 +17,87 @@ public section
 The facts about the values of a structure-like member (one constructor, no indices) that the
 projection tables' laws need.  A member of its family is the constructor's encoding of fitting
 fields (`recordCase`), hence the constructor applied to its η spine (`recordEta`); a
-projection of an encoded value is the field (`projection`, `projectIota`); the encoding's pair
+projection of an encoded value is the field (`projS_blockInj`, `projectIota`); the encoding's pair
 chain is well-formed (`fieldsOk`); and the η spine fits the constructor's stored type
 (`Stored.etaFit`).  `Model/Inductives/Projection.lean` assembles them into the tables' laws.
 -/
+
+namespace ConLeche.Model
+open Sem SetModel SetTheory Tower
+
+universe w
+
+section
+variable {V : Type w} {j : Nat} {fs : List V} [SetTheory V]
+
+/-- Projection `j + 1` of constructor 0's encoding at a nonzero universe is field `j`. -/
+theorem projS_blockInj {w : Nat} (hw : w ≠ 0) (hi : j < fs.length) :
+    projS (j + 1) (blockInj w 0 fs) = fs[j] := by
+  rw [blockInj, ptAt_pos hw, projS, ssnd_inj, projS_mkTower j _ (by simp; omega),
+    List.getElem_append_left hi]
+
+end
+
+section
+variable {V : Type w} {j : Nat} {fs : List V} [SetTheory V]
+
+/-- The projections of an encoded value are its fields. -/
+theorem projS_blockInj_fields {w : Nat} (hw : w ≠ 0) :
+    (List.range fs.length).map (fun j => projS (j + 1) (blockInj w 0 fs)) = fs := by
+  apply List.ext_getElem
+  · simp
+  intro i _ hi
+  rw [List.getElem_map, List.getElem_range, projS_blockInj hw hi]
+
+end
+
+section
+variable {V : Type w} {u : Nat} {x : V} {y : V} [SetTheory V]
+
+theorem sigmaOk_spair (hu : u ≠ 0) {A B : V} (ha : A ∈ˢ univ u) (hb : B ∈ˢ univ u)
+    (hx : x ∈ˢ A) (hy : y ∈ˢ B) : SigmaOk (spair x y) :=
+  ⟨u, u, A, fun _ => B, spair_mem (by rw [show u.max u = u from Nat.max_self u]; exact hu)
+    hx hy, ha, fun _ _ => hb⟩
+
+end
+
+section
+variable {V : Type w} {M : Name → List Nat → V} {ψ : Name → Nat} {ρ : BVarIdx → V} {x : V} {y : V}
+  [SetTheory V]
+
+/-- An expression in which bound variable `i` does not occur has the same value, and is well
+denoted alike, whatever value `i` takes. -/
+theorem eval_instE_unused {e : Expr} {i : Nat} (h : e.hasLooseBVar i = false) (x y : V)
+    (ρ : BVarIdx → V) :
+    eval M ψ σ₀ (instE i x ρ) e = eval M ψ σ₀ (instE i y ρ) e ∧
+    (WellDenoted M ψ σ₀ (instE i x ρ) e ↔ WellDenoted M ψ σ₀ (instE i y ρ) e) := by
+  induction e generalizing i ρ with
+  | sort | const | fvar => exact ⟨rfl, Iff.rfl⟩
+  | lit l => cases l <;> exact ⟨rfl, Iff.rfl⟩
+  | bvar j =>
+    simp only [Expr.hasLooseBVar, beq_eq_false_iff_ne] at h
+    simp [instE, Ne.symm h]
+  | app f a ih ia =>
+    have ⟨hf, ha⟩ := Bool.or_eq_false_iff.mp h
+    rw [eval_app, eval_app, WD_app, WD_app, (ih hf ρ).1, (ia ha ρ).1, (ih hf ρ).2, (ia ha ρ).2]
+    exact ⟨rfl, Iff.rfl⟩
+  | proj s k e ih =>
+    rw [eval_proj, eval_proj, WD_proj, WD_proj, (ih h ρ).1, (ih h ρ).2]
+    exact ⟨rfl, Iff.rfl⟩
+  | lam A B da db | forallE A B da db =>
+    have ⟨ha, hb⟩ := Bool.or_eq_false_iff.mp h
+    have agree := fun z => db hb (push z ρ)
+    simp only [eval_lam, eval_forallE, WD_lam, WD_forallE, (da ha ρ).1, (da ha ρ).2,
+      push_instE, fun z => (agree z).1, fun z => (agree z).2, iff_self, and_self]
+  | letE t v b _ iv ib =>
+    have ⟨ht, hb⟩ := Bool.or_eq_false_iff.mp h
+    have hv := (Bool.or_eq_false_iff.mp ht).2
+    simp only [eval_letE, WD_letE, (iv hv ρ).1, (iv hv ρ).2, push_instE,
+      (ib hb (push _ ρ)).1, (ib hb (push _ ρ)).2, iff_self, and_self]
+
+end
+
+end ConLeche.Model
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
@@ -32,20 +109,6 @@ section
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
   {raw : BlockShape} {I : IndSig env block raw env₂} {M N : Name → List Nat → V}
   {ψ : Name → Nat} {c j : Nat} {ps fs : List V} {x : V}
-
-/-- Projection `j + 1` of constructor 0's encoding at a nonzero universe is field `j`. -/
-theorem projection {w : Nat} (hw : w ≠ 0) (hi : j < fs.length) :
-    projS (j + 1) (blockInj w 0 fs) = fs[j] := by
-  rw [blockInj, ptAt_pos hw, projS, ssnd_inj, projS_mkTower j _ (by simp; omega),
-    List.getElem_append_left hi]
-
-/-- The projections of an encoded value are its fields. -/
-theorem etaFields {w : Nat} (hw : w ≠ 0) :
-    (List.range fs.length).map (fun j => projS (j + 1) (blockInj w 0 fs)) = fs := by
-  apply List.ext_getElem
-  · simp
-  intro i _ hi
-  rw [List.getElem_map, List.getElem_range, projection hw hi]
 
 /-- The block's level parameters, substituted by `us` and evaluated at `φ`, are `lv φ us`. -/
 theorem levelsAt (I : IndSig env block raw env₂) (φ : Name → Nat) {us : List Level}
@@ -115,7 +178,7 @@ theorem projectIota (r : I.Realizes M N) (clause : LfpClause N (I.datum M))
   rw [beta] at ne' ⊢
   have hw : D.w ψ ≠ 0 := fun e => ne' (by rw [e, blockInj_zero])
   have lt := lf.symm ▸ hi
-  rw [Rules.field_eq_projS, projection hw lt, List.getD_eq_getElem?_getD,
+  rw [Rules.field_eq_projS, projS_blockInj hw lt, List.getD_eq_getElem?_getD,
     List.getElem?_append_right (by omega), lp, Nat.add_sub_cancel_left,
     List.getElem?_eq_getElem lt]
   rfl
@@ -144,7 +207,7 @@ theorem recordEta (r : I.Realizes M N) (clause : LfpClause N (I.datum M))
     rw [e, appList_pt, hw, blockInj_zero]
     exact ⟨rfl, fun h => absurd rfl h⟩
   have fl : fs.length = (I.entry c 0).2 := hf.length_eq
-  rw [etaSpine, ← fl, etaFields hw]
+  rw [etaSpine, ← fl, projS_blockInj_fields hw]
   exact ⟨(I.constructor_app M _ hp hf).symm, fun _ => ⟨fs, rfl, hp, hf⟩⟩
 
 /-- The parameters followed by fitting fields fit the constructor's stored type, in the final
@@ -162,7 +225,7 @@ theorem Stored.etaFit (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M
   rw [← I.entry_eq i k] at strip
   have sh := stripPis_isSome_le (Nat.le_add_right _ _) (Option.isSome_iff_exists.mpr ⟨_, strip⟩)
   rw [List.length_append, hp.length_eq, hf.length_eq]
-  exact appendFit sh (pars.fitsS_iff.mpr hp) (fields.symm ▸ hf)
+  exact fitsS_evalTele_append sh (pars.fitsS_iff.mpr hp) (fields.symm ▸ hf)
 
 end
 
@@ -170,11 +233,6 @@ section
 
 variable {V : Type w} [SetTheory V] {M : Name → List Nat → V} {ψ : Name → Nat}
   {ρ : BVarIdx → V} {u : Nat} {x y : V}
-
-theorem pairOk (hu : u ≠ 0) {A B : V} (ha : A ∈ˢ univ u) (hb : B ∈ˢ univ u)
-    (hx : x ∈ˢ A) (hy : y ∈ˢ B) : SigmaOk (spair x y) :=
-  ⟨u, u, A, fun _ => B, spair_mem (by rw [show u.max u = u from Nat.max_self u]; exact hu)
-    hx hy, ha, fun _ _ => hb⟩
 
 theorem tailOk (hu : u ≠ 0) {n : Nat} {T : TeleS V n} {fs : List V}
     (small : TeleIn u T) (hf : FitsS T fs) :
@@ -194,7 +252,7 @@ theorem tailOk (hu : u ≠ 0) {n : Nat} {T : TeleS V n} {fs : List V}
       have ⟨ha, hb⟩ := TeleIn_cons.mp small
       have ⟨hx, tail⟩ := FitsS_cons.mp hf
       have ⟨⟨Y, hY, hy⟩, rest⟩ := ih x (hb x hx) tail
-      have head := pairOk hu ha hY hx hy
+      have head := sigmaOk_spair hu ha hY hx hy
       have hs := sigma_mem_univ ha (fun _ _ => hY)
       rw [show u.max u = u from Nat.max_self u] at hs
       refine ⟨⟨_, hs, spair_mem hu hx hy⟩, fun j hj => ?_⟩
@@ -223,37 +281,7 @@ theorem fieldsOk {n : Nat} {T : TeleS V n} {fs : List V}
     | succ i ih => rw [FieldOk, ssnd_pt]; exact ⟨ok, ih⟩
   have ⟨⟨B, hb, hy⟩, rest⟩ := tailOk hu (small hu) hf
   rw [blockInj, ptAt_pos hu, FieldOk, ssnd_inj]
-  exact ⟨pairOk hu (omega_mem_univ_of_ne_zero hu) hb (vnat_mem_omega _) hy, rest j hj⟩
-
-/-- An expression in which bound variable `i` does not occur has the same value, and is well
-denoted alike, whatever value `i` takes. -/
-theorem unused {e : Expr} {i : Nat} (h : e.hasLooseBVar i = false) (x y : V)
-    (ρ : BVarIdx → V) :
-    eval M ψ σ₀ (instE i x ρ) e = eval M ψ σ₀ (instE i y ρ) e ∧
-    (WellDenoted M ψ σ₀ (instE i x ρ) e ↔ WellDenoted M ψ σ₀ (instE i y ρ) e) := by
-  induction e generalizing i ρ with
-  | sort | const | fvar => exact ⟨rfl, Iff.rfl⟩
-  | lit l => cases l <;> exact ⟨rfl, Iff.rfl⟩
-  | bvar j =>
-    simp only [Expr.hasLooseBVar, beq_eq_false_iff_ne] at h
-    simp [instE, Ne.symm h]
-  | app f a ih ia =>
-    have ⟨hf, ha⟩ := Bool.or_eq_false_iff.mp h
-    rw [eval_app, eval_app, WD_app, WD_app, (ih hf ρ).1, (ia ha ρ).1, (ih hf ρ).2, (ia ha ρ).2]
-    exact ⟨rfl, Iff.rfl⟩
-  | proj s k e ih =>
-    rw [eval_proj, eval_proj, WD_proj, WD_proj, (ih h ρ).1, (ih h ρ).2]
-    exact ⟨rfl, Iff.rfl⟩
-  | lam A B da db | forallE A B da db =>
-    have ⟨ha, hb⟩ := Bool.or_eq_false_iff.mp h
-    have agree := fun z => db hb (push z ρ)
-    simp only [eval_lam, eval_forallE, WD_lam, WD_forallE, (da ha ρ).1, (da ha ρ).2,
-      push_instE, fun z => (agree z).1, fun z => (agree z).2, iff_self, and_self]
-  | letE t v b _ iv ib =>
-    have ⟨ht, hb⟩ := Bool.or_eq_false_iff.mp h
-    have hv := (Bool.or_eq_false_iff.mp ht).2
-    simp only [eval_letE, WD_letE, (iv hv ρ).1, (iv hv ρ).2, push_instE,
-      (ib hb (push _ ρ)).1, (ib hb (push _ ρ)).2, iff_self, and_self]
+  exact ⟨sigmaOk_spair hu (omega_mem_univ_of_ne_zero hu) hb (vnat_mem_omega _) hy, rest j hj⟩
 
 end
 

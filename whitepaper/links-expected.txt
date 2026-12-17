@@ -4002,12 +4002,12 @@
    176        (pt ∈ˢ piV (D σ) (fun x => B (setF σ d x)) ↔ pt ∈ˢ piV (D τ) (fun x => B (setF τ d x))) := by
    177      intro hu σ τ h
 
-== ConLeche/Model/Inductives/SupportField.lean#L56-L60
-    56  theorem supportHole (h : SupportRel u ctx prog R) {i : Nat} {t : Expr} {h0 : NestHole}
-    57      (hd : e.getAppFn = .fvar i t) (hole : nestHoleAt ctx prog i = some h0)
-    58      (len : e.getAppArgs.length = h0.nIdx)
-    59      (free : ∀ x ∈ e.getAppArgs, x.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = false) :
-    60      SupportOn u ctx prog R (fun _ => unitSet) (fun σ => eval M ψ σ ρ₀ e) := by
+== ConLeche/Model/Inductives/SupportField.lean#L33-L37
+    33  theorem supportOn_hole (h : SupportRel u ctx prog R) {i : Nat} {t : Expr} {h0 : NestHole}
+    34      (hd : e.getAppFn = .fvar i t) (hole : nestHoleAt ctx prog i = some h0)
+    35      (len : e.getAppArgs.length = h0.nIdx)
+    36      (free : ∀ x ∈ e.getAppArgs, x.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = false) :
+    37      SupportOn u ctx prog R (fun _ => unitSet) (fun σ => eval M ψ σ ρ₀ e) := by
 
 == ConLeche/Model/Inductives/Support.lean#L139-L142
    139  theorem Stored.support (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M)
@@ -4517,18 +4517,18 @@
    196  theorem Sound.iota {a : Call V k} {j : Nat} {fs : List V} (ha : A.Valid a)
    197      (hc : A.ctor a j fs) : h.value a = A.step a.cls j fs h.value :=
 
-== ConLeche/Model/Inductives/MotiveFit.lean#L146-L156
-   146  theorem Stored.branchUnique (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M)
-   147      (a : EnvModel V I.E) (ha : a.M = I.heads m.M)
-   148      (b : EnvModel V I.headEnv) (hb : b.M = I.heads m.M)
-   149      (scope : ClassGenScoped I.gen.g) (ag : AgreeOn env m.M (I.heads m.M))
-   150      (classes : ∀ c, Nonempty (ClassModel env₂ (I.heads m.M) (I.row c)))
-   151      {ls : List Nat} {xs : List V} (fit : FitsS (I.recPrefix m.M ls) xs)
-   152      (v : Call V I.gen.Ms.length) (j : Nat) (fs : List V) (k : Nat) (gs : List V)
-   153      (leftB : I.Branch m.M ls xs v j fs) (rightB : I.Branch m.M ls xs v k gs) :
-   154      (j = k ∧ fs = gs) ∨ ∀ x y, x ∈ˢ (I.algebra m.M ls xs).result v →
-   155        y ∈ˢ (I.algebra m.M ls xs).result v → x = y := by
-   156    by_cases large : I.p.large = true
+== ConLeche/Model/Inductives/MotiveFit.lean#L148-L158
+   148  theorem Stored.branchUnique (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M)
+   149      (a : EnvModel V I.E) (ha : a.M = I.heads m.M)
+   150      (b : EnvModel V I.headEnv) (hb : b.M = I.heads m.M)
+   151      (scope : ClassGenScoped I.gen.g) (ag : AgreeOn env m.M (I.heads m.M))
+   152      (classes : ∀ c, Nonempty (ClassModel env₂ (I.heads m.M) (I.row c)))
+   153      {ls : List Nat} {xs : List V} (fit : FitsS (I.recPrefix m.M ls) xs)
+   154      (v : Call V I.gen.Ms.length) (j : Nat) (fs : List V) (k : Nat) (gs : List V)
+   155      (leftB : I.Branch m.M ls xs v j fs) (rightB : I.Branch m.M ls xs v k gs) :
+   156      (j = k ∧ fs = gs) ∨ ∀ x y, x ∈ˢ (I.algebra m.M ls xs).result v →
+   157        y ∈ˢ (I.algebra m.M ls xs).result v → x = y := by
+   158    by_cases large : I.p.large = true
 
 == whitepaper/Fragment/Rules.lean#L95-L174
     95    /-- **ι** (`Red.iota`, `Rel.lean:200`): a stored recursor applied to
@@ -5885,27 +5885,27 @@
     78      ∃ (B : V) (g : V → Occ V), B ⊆ˢ A σ ∧ (∀ b, b ∈ˢ B → SupportAdm ctx prog (g b) ∧ supportHolds σ (g b)) ∧
     79        ∀ τ, R σ τ → (∀ b, b ∈ˢ B → supportHolds τ (g b)) → x ∈ˢ f τ
 
-== ConLeche/Model/Inductives/SupportNested.lean#L106-L125
-   106  theorem supportNested (inputs : ∀ ψ, Rules.RulesInputs m ψ) (cover : LfpCover m ctx.names)
-   107      (lookup : ∀ n, ctx.find? n = E.find? n) (height : u = ctx.sort.eval φ)
-   108      {e : Expr} {dep np ni : Nat} {n : Name} {us : List Level} {L : List (ConstantVal × Nat)}
-   109      {cty : Expr} {grp : List (Name × Expr)} {kids : List PosTree}
-   110      (head : e.getAppFn = .const n us) (container : nestContainer ctx n = some (np, L))
-   111      (len : e.getAppArgs.length = np + ni)
-   112      (inst : nestInstType (m := CheckM) ctx (pureOps .verified) E (ctx.hiAt prog.length)
-   113        ⟨n, us, e.getAppArgs.take np⟩ = .ok (ni, cty))
-   114      (free : ∀ x ∈ e.getAppArgs.drop np, x.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = false)
-   115      (ha : anc = prog ∨ anc = [])
-   116      (keys : ∀ x ∈ e.getAppArgs.take np, x.bvarB = 0 ∧ x.WScoped (ctx.hiAt anc.length))
-   117      (mem : n ∈ grp.map (·.1))
-   118      (run : PosD (pureOps .verified) E ctx (.frame anc us (e.getAppArgs.take np) grp) kids)
-   119      (fr : Frame dep e) (rel : SupportRel u ctx prog R)
-   120      (ok : ∀ σ, R σ σ → FvarsOk m.M φ σ e ∧ WellDenotedTy m.M φ σ ρ₀ e)
-   121      (sub : ∀ {qs : List PosTree} {δ : Nat} {b nd : Expr} {k : NestFieldKind} {Q : SupportFrames V},
-   122        (∀ t ∈ qs, t ∈ kids) →
-   123        FieldRead E m.M φ ctx (more ctx anc us (e.getAppArgs.take np) grp) qs δ b k nd →
-   124        ctx.hiAt (more ctx anc us (e.getAppArgs.take np) grp).length ≤ δ →
-   125        SupportRel u ctx (more ctx anc us (e.getAppArgs.take np) grp) Q →
+== ConLeche/Model/Inductives/SupportNested.lean#L118-L137
+   118  theorem supportNested (inputs : ∀ ψ, Rules.RulesInputs m ψ) (cover : LfpCover m ctx.names)
+   119      (lookup : ∀ n, ctx.find? n = E.find? n) (height : u = ctx.sort.eval φ)
+   120      {e : Expr} {dep np ni : Nat} {n : Name} {us : List Level} {L : List (ConstantVal × Nat)}
+   121      {cty : Expr} {grp : List (Name × Expr)} {kids : List PosTree}
+   122      (head : e.getAppFn = .const n us) (container : nestContainer ctx n = some (np, L))
+   123      (len : e.getAppArgs.length = np + ni)
+   124      (inst : nestInstType (m := CheckM) ctx (pureOps .verified) E (ctx.hiAt prog.length)
+   125        ⟨n, us, e.getAppArgs.take np⟩ = .ok (ni, cty))
+   126      (free : ∀ x ∈ e.getAppArgs.drop np, x.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = false)
+   127      (ha : anc = prog ∨ anc = [])
+   128      (keys : ∀ x ∈ e.getAppArgs.take np, x.bvarB = 0 ∧ x.WScoped (ctx.hiAt anc.length))
+   129      (mem : n ∈ grp.map (·.1))
+   130      (run : PosD (pureOps .verified) E ctx (.frame anc us (e.getAppArgs.take np) grp) kids)
+   131      (fr : Frame dep e) (rel : SupportRel u ctx prog R)
+   132      (ok : ∀ σ, R σ σ → FvarsOk m.M φ σ e ∧ WellDenotedTy m.M φ σ ρ₀ e)
+   133      (sub : ∀ {qs : List PosTree} {δ : Nat} {b nd : Expr} {k : NestFieldKind} {Q : SupportFrames V},
+   134        (∀ t ∈ qs, t ∈ kids) →
+   135        FieldRead E m.M φ ctx (more ctx anc us (e.getAppArgs.take np) grp) qs δ b k nd →
+   136        ctx.hiAt (more ctx anc us (e.getAppArgs.take np) grp).length ≤ δ →
+   137        SupportRel u ctx (more ctx anc us (e.getAppArgs.take np) grp) Q →
 
 == ConLeche/SetModel/Access.lean#L607-L617
    607  /-- **THE NESTED CASE: the least tuple is accessible in its parameter.**
@@ -5968,14 +5968,14 @@
     91      exact ⟨fun m hm c hc args hi x hx =>
     92        (ih m hm _ ((R.idx m hm).symm ▸ ptAt_mkTower_mem hi) x hx).2 c hc args hi rfl⟩)
 
-== ConLeche/Model/Inductives/ClassDatum.lean#L135-L141
-   135  theorem Stored.validRead (S : I.Stored) (scope : ClassGenScoped I.gen.g)
-   136      (b : EnvModel V I.headEnv) (hb : b.M = I.heads M)
-   137      (inputs : Rules.RulesInputs b (I.recAssign ls)) (fit : FitsS (I.recPrefix M ls) xs)
-   138      (A : ClassModel env₂ (I.heads M) (I.row c)) (count : A.D.nIdx A.t = (I.row c).nIdx)
-   139      (hi : FitsS ((I.algebra M ls xs).indices c) args) :
-   140      ∃ a : I.Selected M ls xs c, a.toClassModel = A ∧
-   141        FitsS (A.D.ids A.t (A.assign (I.recAssign ls)) (I.arguments M ls xs c)) args := by
+== ConLeche/Model/Inductives/ClassDatum.lean#L305-L311
+   305  theorem Stored.validRead (S : I.Stored) (scope : ClassGenScoped I.gen.g)
+   306      (b : EnvModel V I.headEnv) (hb : b.M = I.heads M)
+   307      (inputs : Rules.RulesInputs b (I.recAssign ls)) (fit : FitsS (I.recPrefix M ls) xs)
+   308      (A : ClassModel env₂ (I.heads M) (I.row c)) (count : A.D.nIdx A.t = (I.row c).nIdx)
+   309      (hi : FitsS ((I.algebra M ls xs).indices c) args) :
+   310      ∃ a : I.Selected M ls xs c, a.toClassModel = A ∧
+   311        FitsS (A.D.ids A.t (A.assign (I.recAssign ls)) (I.arguments M ls xs c)) args := by
 
 == ConLeche/Model/Inductives/FiringLaws.lean#L294-L300
    294  theorem Stored.fireLaw (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M)
@@ -6187,22 +6187,22 @@
     76        nparams := p.nP
     77        nIdx := nIdx
 
-== ConLeche/Model/Inductives/Components.lean#L125-L132
-   125  theorem recordEta (r : I.Realizes M N) (clause : LfpClause N (I.datum M))
-   126      (hc : c < I.p.k) (one : (I.datum M).nctors c = 1) (idx : (I.datum M).nIdx c = 0)
-   127      (len : ps.length = I.p.nP)
-   128      (fit : FamFit (N ((I.datum M).member c) (I.p.lps.map ψ)) ps)
-   129      (hx : x ∈ˢ appList (N ((I.datum M).member c) (I.p.lps.map ψ)) ps) :
-   130      x = appList (N (I.entry c 0).1.name (I.p.lps.map ψ)) (etaSpine (I.entry c 0).2 ps x) ∧
-   131      (x ≠ pt → ∃ fs, etaSpine (I.entry c 0).2 ps x = ps ++ fs ∧
-   132        FitsS ((I.datum M).params ψ) ps ∧
+== ConLeche/Model/Inductives/Components.lean#L188-L195
+   188  theorem recordEta (r : I.Realizes M N) (clause : LfpClause N (I.datum M))
+   189      (hc : c < I.p.k) (one : (I.datum M).nctors c = 1) (idx : (I.datum M).nIdx c = 0)
+   190      (len : ps.length = I.p.nP)
+   191      (fit : FamFit (N ((I.datum M).member c) (I.p.lps.map ψ)) ps)
+   192      (hx : x ∈ˢ appList (N ((I.datum M).member c) (I.p.lps.map ψ)) ps) :
+   193      x = appList (N (I.entry c 0).1.name (I.p.lps.map ψ)) (etaSpine (I.entry c 0).2 ps x) ∧
+   194      (x ≠ pt → ∃ fs, etaSpine (I.entry c 0).2 ps x = ps ++ fs ∧
+   195        FitsS ((I.datum M).params ψ) ps ∧
 
-== ConLeche/Model/Inductives/Tables.lean#L28-L32
-    28  theorem projected {t : ProjTable} (ht : t ∈ I.tables) :
-    29      ∃ i : Fin I.p.members.length, ∃ c : ConstantVal × Nat,
-    30        I.p.members[i.val].ctors = [c] ∧ I.p.members[i.val].nIdx = 0 ∧
-    31        structProjBodies I.p.members[i.val].declared.name I.p.nP c.2 c.1.type = some t.bodies ∧
-    32        t = ⟨I.p.members[i.val].declared.name, I.p.lps, I.p.nP, c.1.name, c.2, t.bodies⟩ := by
+== ConLeche/Model/Inductives/Tables.lean#L29-L33
+    29  theorem projected {t : ProjTable} (ht : t ∈ I.tables) :
+    30      ∃ i : Fin I.p.members.length, ∃ c : ConstantVal × Nat,
+    31        I.p.members[i.val].ctors = [c] ∧ I.p.members[i.val].nIdx = 0 ∧
+    32        structProjBodies I.p.members[i.val].declared.name I.p.nP c.2 c.1.type = some t.bodies ∧
+    33        t = ⟨I.p.members[i.val].declared.name, I.p.lps, I.p.nP, c.1.name, c.2, t.bodies⟩ := by
 
 == ConLeche/Rules/Rel.lean#L482
    482    #342 L18). -/
@@ -6210,11 +6210,11 @@
 == ConLeche/Model/Rules/UnitSound.lean#L401
    401  theorem DefEq.unitLike_sound {env : Env} {d : Nat} {a ta wta b tb wtb : Expr}
 
-== ConLeche/Model/Inductives/Projection.lean#L210-L213
-   210  theorem Stored.tableLaws (φ : Name → Nat) (t : ProjTable) (ht : t ∈ I.tables) :
-   211      TowerTableLaw env₂ (R.values m.M) φ t.structName t ∧
-   212        ∀ i, i < t.numFields →
-   213          TowerEntryLaw env₂ (R.values m.M) φ t.structName i (t.entry i) := by
+== ConLeche/Model/Inductives/Projection.lean#L228-L231
+   228  theorem Stored.tableLaws (φ : Name → Nat) (t : ProjTable) (ht : t ∈ I.tables) :
+   229      TowerTableLaw env₂ (R.values m.M) φ t.structName t ∧
+   230        ∀ i, i < t.numFields →
+   231          TowerEntryLaw env₂ (R.values m.M) φ t.structName i (t.entry i) := by
 
 >>> whitepaper/sections/06b-modular.typ
 
@@ -7350,34 +7350,34 @@
    713  reached by reduction, and then a sort. -/
    714  inductive FormerSort (env : Env) : Nat → Nat → Expr → Level → Prop where
 
-== ConLeche/Model/Inductives/Projection.lean#L210-L217
-   210  theorem Stored.tableLaws (φ : Name → Nat) (t : ProjTable) (ht : t ∈ I.tables) :
-   211      TowerTableLaw env₂ (R.values m.M) φ t.structName t ∧
-   212        ∀ i, i < t.numFields →
-   213          TowerEntryLaw env₂ (R.values m.M) φ t.structName i (t.entry i) := by
-   214    have ⟨i, c, hc, idx, bodies, table⟩ := I.projected ht
-   215    have first : 0 < I.p.members[i.val].ctors.length := by simp [hc]
-   216    let k : Fin I.p.members[i.val].ctors.length := ⟨0, first⟩
-   217    have ec : I.entry i 0 = c := by
+== ConLeche/Model/Inductives/Projection.lean#L228-L235
+   228  theorem Stored.tableLaws (φ : Name → Nat) (t : ProjTable) (ht : t ∈ I.tables) :
+   229      TowerTableLaw env₂ (R.values m.M) φ t.structName t ∧
+   230        ∀ i, i < t.numFields →
+   231          TowerEntryLaw env₂ (R.values m.M) φ t.structName i (t.entry i) := by
+   232    have ⟨i, c, hc, idx, bodies, table⟩ := I.projected ht
+   233    have first : 0 < I.p.members[i.val].ctors.length := by simp [hc]
+   234    let k : Fin I.p.members[i.val].ctors.length := ⟨0, first⟩
+   235    have ec : I.entry i 0 = c := by
 
-== ConLeche/Model/Inductives/Projection.lean#L151-L157
-   151  theorem Stored.projectType {i : Fin I.p.members.length} (first : 0 < I.p.members[i.val].ctors.length)
-   152      (one : (I.datum m.M).nctors i = 1) (idx : (I.datum m.M).nIdx i = 0)
-   153      {bs : Array Expr} (bodies : structProjBodies ((I.datum m.M).member i) I.p.nP
-   154        (I.entry i 0).2 (I.entry i 0).1.type = some bs)
-   155      {φ : Name → Nat} {us : List Level} {ps : List V} {x : V}
-   156      (len : ps.length = I.p.nP) (t : Nat) (ht : t < (I.entry i 0).2)
-   157      (fit : FamFit (R.values m.M ((I.datum m.M).member i)
+== ConLeche/Model/Inductives/Projection.lean#L168-L174
+   168  theorem Stored.projectType {i : Fin I.p.members.length} (first : 0 < I.p.members[i.val].ctors.length)
+   169      (one : (I.datum m.M).nctors i = 1) (idx : (I.datum m.M).nIdx i = 0)
+   170      {bs : Array Expr} (bodies : structProjBodies ((I.datum m.M).member i) I.p.nP
+   171        (I.entry i 0).2 (I.entry i 0).1.type = some bs)
+   172      {φ : Name → Nat} {us : List Level} {ps : List V} {x : V}
+   173      (len : ps.length = I.p.nP) (t : Nat) (ht : t < (I.entry i 0).2)
+   174      (fit : FamFit (R.values m.M ((I.datum m.M).member i)
 
-== ConLeche/Model/Inductives/Components.lean#L87-L94
-    87  theorem projectIota (r : I.Realizes M N) (clause : LfpClause N (I.datum M))
-    88      (hc : c < I.p.k) (hj : 0 < (I.datum M).nctors c)
-    89      (hi : j < (I.entry c 0).2) {ys : List V}
-    90      (hl : ys.length = I.p.nP + (I.entry c 0).2)
-    91      (sp : SpineOk (N (I.entry c 0).1.name (I.p.lps.map ψ)) ys)
-    92      (ne : field (j + 1) (appList (N (I.entry c 0).1.name (I.p.lps.map ψ)) ys) ≠ pt) :
-    93      field (j + 1) (appList (N (I.entry c 0).1.name (I.p.lps.map ψ)) ys) =
-    94        ys.getD (I.p.nP + j) empty := by
+== ConLeche/Model/Inductives/Components.lean#L150-L157
+   150  theorem projectIota (r : I.Realizes M N) (clause : LfpClause N (I.datum M))
+   151      (hc : c < I.p.k) (hj : 0 < (I.datum M).nctors c)
+   152      (hi : j < (I.entry c 0).2) {ys : List V}
+   153      (hl : ys.length = I.p.nP + (I.entry c 0).2)
+   154      (sp : SpineOk (N (I.entry c 0).1.name (I.p.lps.map ψ)) ys)
+   155      (ne : field (j + 1) (appList (N (I.entry c 0).1.name (I.p.lps.map ψ)) ys) ≠ pt) :
+   156      field (j + 1) (appList (N (I.entry c 0).1.name (I.p.lps.map ψ)) ys) =
+   157        ys.getD (I.p.nP + j) empty := by
 
 == ConLeche/SetTheory/Derive/LfpTuple.lean#L8-L12
      8  

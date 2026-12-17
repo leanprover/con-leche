@@ -14,10 +14,30 @@ public section
 the hole bound `ctx.hiAt prog.length`) into supports of the telescope's fits along a support
 relation `R`.  Its premise is a support of each field's reading along `PrefixRel`: `R` with
 the earlier fields at common values.  The resulting bound reads only the parameters (by U4,
-`prefixInv`), and the result indices are equal at related valuations (`walkTarget`).
+`prefixInv`), and the result indices are equal at related valuations (`posD_tele_target_eval`).
 `Stored.support` (Support.lean) uses it at the block's own constructors,
 `constructorSupport` (SupportConstructors.lean) at a container frame's.
 -/
+
+namespace ConLeche.Model
+open Sem SetModel SetTheory Tower
+
+universe w
+
+section
+variable {V : Type w} {ctx : NestCtx} {prog : List NestHole} [SetTheory V]
+
+/-- Placing fields above the holes changes no admissible item's holding. -/
+theorem supportHolds_setFs {σ : Nat → V} {o : Occ V} (adm : SupportAdm ctx prog o) (fs : List V) :
+    supportHolds (setFs σ (ctx.hiAt prog.length) fs) o ↔ supportHolds σ o := by
+  cases adm with
+  | intro lookup _ =>
+    unfold supportHolds
+    rw [setFs_lt _ (nestHoleAt_some lookup).2]
+
+end
+
+end ConLeche.Model
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
@@ -40,14 +60,6 @@ inductive PrefixRel (M : Name → List Nat → V) (ψ : Name → Nat) (R : Suppo
     (e : Expr) (d i : Nat) : SupportFrames V where
   | intro {σ τ fs} : R σ τ → FitsS (evalTele M ψ σ i ρ₀ e) fs →
     FitsS (evalTele M ψ τ i ρ₀ e) fs → PrefixRel M ψ R e d i (setFs σ d fs) (setFs τ d fs)
-
-/-- Placing fields above the holes changes no admissible item's holding. -/
-theorem prefixHolds {σ : Nat → V} {o : Occ V} (adm : SupportAdm ctx prog o) (fs : List V) :
-    supportHolds (setFs σ (ctx.hiAt prog.length) fs) o ↔ supportHolds σ o := by
-  cases adm with
-  | intro lookup _ =>
-    unfold supportHolds
-    rw [setFs_lt _ (nestHoleAt_some lookup).2]
 
 /-- `PrefixRel` is a support relation. -/
 theorem prefixRel (rel : SupportRel u ctx prog R) (i : Nat) :
@@ -72,7 +84,7 @@ theorem prefixRel (rel : SupportRel u ctx prog R) (i : Nat) :
   | intro r _ _ =>
     have ptAdm : SupportAdm ctx prog (o.1, o.2.1, (pt : V)) := by
       cases adm with | intro a b => exact .intro a b
-    rw [prefixHolds ptAdm]
+    rw [supportHolds_setFs ptAdm]
     exact rel.free hu _ _ r o adm
 
 /-- **A walked telescope's fit is accessible**: given a support of every field's reading along
@@ -104,7 +116,7 @@ theorem walkLift (wf : EnvWF E) (claims : HarvestClaims E M ψ) (rel : SupportRe
   classical
   let d := ctx.hiAt prog.length
   let ord := fun l => ks.getD l .ordinary == .ordinary
-  have ⟨len, strip⟩ := walkLength tele
+  have ⟨len, strip⟩ := posD_tele_length tele
   have slots := fun (i : Nat) (hi : i < n) => walkPrefix wf claims tele fr hi
   have data : ∀ i, i < n → ∃ (a nd : Expr) (A : (Nat → V) → V),
       nds[i]? = some nd ∧ ScB (d + i) nd ∧
@@ -130,7 +142,7 @@ theorem walkLift (wf : EnvWF E) (claims : HarvestClaims E M ψ) (rel : SupportRe
         simp only [Nat.add_zero] at val
         unfold d
         rw [val]
-        exact slotSmall strip hi (safe.small _ (rel.refl _ _ r) hu) fit
+        exact teleIn_domain strip hi (safe.small _ (rel.refl _ _ r) hu) fit
     have ⟨A, support, inv⟩ := q (fun σ h => (rq σ σ h).1) (fun σ h => (rq σ σ h).2)
     refine ⟨a, nd, A, hd, sc, fun ho => no ?_, support, inv, fun σ h fs fit => ?_⟩
     · simpa [ord, List.getD_eq_getElem?_getD, hk] using ho
@@ -154,8 +166,8 @@ theorem walkLift (wf : EnvWF E) (claims : HarvestClaims E M ψ) (rel : SupportRe
       ∀ τ, R σ τ → (∀ b, b ∈ˢ B → supportHolds τ (g b)) → FitsS (evalTele M ψ τ n ρ₀ e) fs by
     have ⟨B, g, sub, ok, lift⟩ := this
     exact ⟨B, g, sub, ok, fun τ r held => ⟨lift τ r held,
-      walkTarget tele fr.1 free (rel.agree _ _ r) fs fit.length_eq⟩⟩
-  refine collect (F μ) (D μ) ord fit.length_eq ?_
+      posD_tele_target_eval tele fr.1 free (rel.agree _ _ r) fs fit.length_eq⟩⟩
+  refine support_collect (F μ) (D μ) ord fit.length_eq ?_
   intro i hi pre agr
   have ⟨hd, sc, no, onA, inv, val⟩ := (data i hi).choose_spec.choose_spec.choose_spec
   have prefit := Rules.fitsS_evalTele_take i n _ (Nat.le_of_lt hi) fit
@@ -166,28 +178,28 @@ theorem walkLift (wf : EnvWF E) (claims : HarvestClaims E M ψ) (rel : SupportRe
     by_cases hu : u = 0
     · exact .inr hu
     rw [eq]
-    exact .inl (slotSmall strip hi (safe.small _ hσ hu) prefit)
+    exact .inl (teleIn_domain strip hi (safe.small _ hσ hu) prefit)
   have small : SmallAt u (eval M ψ (setFs σ d (fs.take i)) ρ₀ (data i hi).choose) :=
     fun hu => mem_tg_of_mem_univ (norm.resolve_right hu)
-  have mem := valueAt strip hi fit
+  have mem := fitsS_evalTele_mem strip hi fit
   rw [← eq] at mem
   unfold F A
   rw [dite_eq_left hi, ← prefixInv (σ := σ) len hi hd sc u4 fit.length_eq agr inv]
   refine ⟨onA.small _ atPre, fun ho => ?_, ?_⟩
   · unfold D
     rw [List.getD_eq_getElem?_getD, hd, Option.getD_some, ← prefixInv (σ := σ)
-      len hi hd sc u4 fit.length_eq agr (ordinaryInv (M := M) (ψ := ψ) (no ho)), normal]
+      len hi hd sc u4 fit.length_eq agr (supportDepends_inv (M := M) (ψ := ψ) (no ho)), normal]
     exact ⟨small, mem⟩
   have ⟨B, g, sub, ok, lift⟩ := onA.transfer _ atPre _ mem
     (fun hu => (tg_isTGUniverse hu).transitive (small hu) mem)
   refine ⟨B, g, sub, fun b hb => ⟨(ok b hb).1,
-    (prefixHolds (ok b hb).1 _).mp (ok b hb).2⟩, fun τ r held pf => ?_⟩
+    (supportHolds_setFs (ok b hb).1 _).mp (ok b hb).2⟩, fun τ r held pf => ?_⟩
   have here := lift _ (.intro r prefit pf)
-    (fun b hb => (prefixHolds (ok b hb).1 _).mpr (held b hb))
+    (fun b hb => (supportHolds_setFs (ok b hb).1 _).mpr (held b hb))
   rw [(val _ (rel.refl _ _ (rel.symm _ _ r)) _ pf).2] at here
   have lt : i < fs.length := fit.length_eq.symm ▸ hi
   rw [List.take_add_one, List.getElem?_eq_getElem lt, Option.toList_some]
-  apply slotNext strip hi pf
+  apply fitsS_evalTele_snoc strip hi pf
   simpa [List.getD_eq_getElem?_getD, lt] using here
 
 end ConLeche.Model.IndSig

@@ -9,6 +9,8 @@ import ConLeche.Semantics.EvalGen
 import ConLeche.Semantics.EvalLift
 import ConLeche.Verify.IndFrame
 import ConLeche.Verify.ProjGuard
+import ConLeche.Verify.Inductives.ExprShape
+import ConLeche.Verify.Inductives.RunInversions
 
 public section
 
@@ -23,21 +25,18 @@ index sorts, each field domain to a sort below the block's result sort.  For the
 `Stored.vary` gives the formers' environment a model whose formers take the given hole tuple.
 -/
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model
 open Sem SetModel SetTheory Tower
+open Model.Rules
 
 universe w
 
 section
-
-open Model.Rules
-
-variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {I : IndSig env block raw env₂}
-  {M : Name → List Nat → V} {ψ : Name → Nat} {σ : Nat → V} {ρ : BVarIdx → V}
+variable {V : Type w} {env : Env} {M : Name → List Nat → V} {ψ : Name → Nat} {σ : Nat → V}
+  [SetTheory V]
 
 /-- An expression whose inferred type checks as the sort `u` lies in `univ u`. -/
-theorem inferSort {d : Nat} {e t : Expr} {u : Level} (wf : EnvWF env)
+theorem eval_mem_univ_of_infer {d : Nat} {e t : Expr} {u : Level} (wf : EnvWF env)
     (claims : HarvestClaims env M ψ) (inf : inferTypeCore .verified false env d e = .ok t)
     (sort : ensureSortCore .verified false env d t = .ok u)
     (fr : Frame d e) (ok : FvarsOk M ψ σ e) :
@@ -50,8 +49,15 @@ theorem inferSort {d : Nat} {e t : Expr} {u : Level} (wf : EnvWF env)
     eval_sort] at mem
   exact mem
 
+end
+
+section
+variable {V : Type w} {M : Name → List Nat → V} {ψ : Name → Nat} {σ : Nat → V} {ρ : BVarIdx → V}
+  [SetTheory V]
+
 /-- Fits of a telescope's first `a` binders and of the rest append to a fit of the whole. -/
-theorem appendFit {a b : Nat} {e : Expr} {xs ys : List V} (h : (e.stripPis a).isSome = true)
+theorem fitsS_evalTele_append {a b : Nat} {e : Expr} {xs ys : List V}
+    (h : (e.stripPis a).isSome = true)
     (p : FitsS (evalTele M ψ σ a ρ e) xs)
     (q : FitsS (evalTele M ψ σ b (pushList xs ρ) (piBody a e)) ys) :
     FitsS (evalTele M ψ σ (a + b) ρ e) (xs ++ ys) := by
@@ -70,9 +76,15 @@ theorem appendFit {a b : Nat} {e : Expr} {xs ys : List V} (h : (e.stripPis a).is
       have ⟨hx, rest⟩ := FitsS_cons.mp p
       exact FitsS_cons.mpr ⟨hx, ih hs rest q⟩
 
+end
+
+section
+variable {V : Type w} {M : Name → List Nat → V} {ψ : Name → Nat} {σ : Nat → V} {ρ : BVarIdx → V}
+  [SetTheory V]
+
 /-- A telescope whose every domain, at every fitting prefix, lies in `univ w` lies in
 `univ w`. -/
-theorem bounded {w n : Nat} {e : Expr} (strip : (e.stripPis n).isSome = true)
+theorem teleIn_of_domains {w n : Nat} {e : Expr} (strip : (e.stripPis n).isSome = true)
     (dom : ∀ k, k < n → ∀ vs, FitsS (evalTele M ψ σ k ρ e) vs →
       eval M ψ σ (pushList vs ρ) (piDom k e) ∈ˢ (univ w : V)) :
     TeleIn w (evalTele M ψ σ n ρ e) := by
@@ -84,16 +96,22 @@ theorem bounded {w n : Nat} {e : Expr} (strip : (e.stripPis n).isSome = true)
       fun x hx => ih hs (fun k hk vs hv => ?_)⟩
     exact dom (k + 1) (Nat.succ_lt_succ hk) (x :: vs) (FitsS_cons.mpr ⟨hx, hv⟩)
 
-theorem foldMax {n b : Nat} {ns : List Nat} (h : n ≤ b ∨ n ∈ ns) : n ≤ ns.foldl max b := by
-  induction ns generalizing b with
-  | nil => simpa using h
-  | cons x xs ih =>
-    simp only [List.mem_cons] at h
-    apply ih
-    rcases h with le | rfl | tail
-    · exact .inl (Nat.le_trans le (Nat.le_max_left _ _))
-    · exact .inl (Nat.le_max_right _ _)
-    exact .inr tail
+end
+
+end ConLeche.Model
+
+namespace ConLeche.Model.IndSig
+open Sem SetModel SetTheory Tower
+
+universe w
+
+section
+
+open Model.Rules
+
+variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
+  {raw : BlockShape} {I : IndSig env block raw env₂}
+  {M : Name → List Nat → V} {ψ : Name → Nat} {σ : Nat → V} {ρ : BVarIdx → V}
 
 /-- **A member's index telescope lies in its index sort** (`Positive.indices`). -/
 theorem Stored.indexBound (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M)
@@ -117,19 +135,21 @@ theorem Stored.indexBound (S : I.Stored) (m : EnvModel V env) (off : OffBase env
   unfold indices indexSort
   rw [I.member_eq i, List.getD_eq_getElem?_getD, hu, Option.getD_some,
     evalTele_congr_M ag _ _ (piBody_constsResolve _ cr)]
-  refine bounded (stripPis_piBody _ _ _ strip) fun k hk xs hx => ?_
-  have all := appendFit (stripPis_mono strip (Nat.le_add_right _ _)) fit hx
-  have ⟨d, hd, frame, ok, _, ev⟩ := openedDomain (closedType cv) wd op (Nat.add_lt_add_left hk _) all
+  refine teleIn_of_domains (stripPis_piBody _ _ _ strip) fun k hk xs hx => ?_
+  have all := fitsS_evalTele_append (stripPis_mono strip (Nat.le_add_right _ _)) fit hx
+  have ⟨d, hd, frame, ok, _, ev⟩ := openPisAtFvars_domain (checkConstantVal_closed cv) wd op
+      (Nat.add_lt_add_left hk _) all
   have ⟨fv, t, u, hf, mem, inf, sort, _⟩ := sorts k hk
   rw [List.getElem?_drop, hd, Option.some.injEq] at hf
   subst fv
-  have small := inferSort a.wf (harvestClaims a.normalize a.normalize_offBase _) inf sort frame ok
+  have small := eval_mem_univ_of_infer a.wf (harvestClaims a.normalize a.normalize_offBase _) inf
+      sort frame ok
   have eq : piDom k (piBody I.p.nP I.p.members[i.val].cvT.type) =
       piDom (I.p.nP + k) I.p.members[i.val].cvT.type := by
     unfold piDom
-    rw [splitBody (stripPis_mono strip (Nat.add_le_add_left (Nat.le_of_lt hk) _))]
+    rw [piBody_piBody (stripPis_mono strip (Nat.add_le_add_left (Nat.le_of_lt hk) _))]
   rw [← pushList_append, eq, ← ev]
-  exact univ_mono (foldMax (.inr (List.mem_map_of_mem (List.mem_of_getElem? mem)))) _ small
+  exact univ_mono (Nat.le_foldl_max (.inr (List.mem_map_of_mem (List.mem_of_getElem? mem)))) _ small
 
 end
 
@@ -144,7 +164,7 @@ theorem height_eq (I : IndSig env block raw env₂) (i : Fin I.p.members.length)
   have ⟨s, _, h, hs⟩ := I.memberSort i
   have hd := piDefined (I.p.nP + I.p.members[i.val].nIdx)
     (checkConstantVal_typeWF (I.checkedMember i)).2.1
-  rw [(result h).1, (I.memberAt i).lps, I.declaredLevels i] at hd
+  rw [(stripPis_sort h).1, (I.memberAt i).lps, I.declaredLevels i] at hd
   have hv := Level.eval_ext (u := s) (ps := I.p.lps) hd (assign_map_self ψ I.p.lps)
   rw [height, ← hs, ← hs, assign]
   exact hv
@@ -223,20 +243,22 @@ theorem Stored.fieldBound (data : I.p.isProp = false) (i : Fin I.p.members.lengt
   rw [evalTele_congr_M a.normalize_agree _ _ (piBody_constsResolve _ cr)] at fields
   rw [← fields]
   have strip := stripPis_isSome_of_openPisAtFvars _ opened
-  refine bounded (stripPis_piBody _ _ _ strip) fun k hk ys hy => ?_
-  have all := appendFit (stripPis_isSome_le (Nat.le_add_right _ _) strip) (pars.fitsS_iff.mpr hp) hy
-  have ⟨d, hd, frame, ok, _, ev⟩ := openedDomain (closedType check) wd.1 opened
+  refine teleIn_of_domains (stripPis_piBody _ _ _ strip) fun k hk ys hy => ?_
+  have all := fitsS_evalTele_append (stripPis_isSome_le (Nat.le_add_right _ _) strip)
+      (pars.fitsS_iff.mpr hp) hy
+  have ⟨d, hd, frame, ok, _, ev⟩ := openPisAtFvars_domain (checkConstantVal_closed check) wd.1 opened
     (Nat.add_lt_add_left hk _) all
   have ⟨fv, _, u, hf, _, inf, sort, le, _⟩ := sorts.2 k (by rw [← I.entry_eq i j]; exact hk)
   have len := Verify.openPisAtFvars_length _ op
   rw [List.getElem?_append_right (by rw [len]; omega), len, Nat.add_sub_cancel_left, hf,
     Option.some.injEq] at hd
   subst fv
-  have small := inferSort a.wf (harvestClaims a.normalize a.normalize_offBase ψ) inf sort frame ok
+  have small := eval_mem_univ_of_infer a.wf (harvestClaims a.normalize a.normalize_offBase ψ) inf
+      sort frame ok
   have eq : piDom k (piBody I.p.nP (I.entry i j).1.type) =
       piDom (I.p.nP + k) (I.entry i j).1.type := by
     unfold piDom
-    rw [splitBody (stripPis_isSome_le (Nat.add_le_add_left (Nat.le_of_lt hk) _) strip)]
+    rw [piBody_piBody (stripPis_isSome_le (Nat.add_le_add_left (Nat.le_of_lt hk) _) strip)]
   rw [← pushList_append, eq, ← ev]
   have bound : u.eval ψ ≤ I.height (I.p.lps.map ψ) := by
     rw [I.height_eq i ψ]

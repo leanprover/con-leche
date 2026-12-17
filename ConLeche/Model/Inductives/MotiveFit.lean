@@ -14,6 +14,8 @@ import ConLeche.Verify.Shift
 import ConLeche.Verify.Subst
 import ConLeche.Model.Rules.Sound
 import ConLeche.Model.Rules.IotaSound
+import ConLeche.Verify.Inductives.ExprShape
+import ConLeche.Verify.Inductives.RunInversions
 
 public section
 
@@ -58,8 +60,8 @@ theorem ClassModel.known (A : ClassModel env₂ M C) {j : Nat} {cv : ConstantVal
   have ⟨_, _, h, _, _, pars, _⟩ := A.ok.2.2.2.1.2 _ A.t.isLt _ hj
   rw [found, Option.some.injEq, ConstantInfo.ctorInfo.injEq] at h
   rw [← h.1] at pars
-  refine ⟨appendFit sh (pars _ _ hp sh) ((A.domain hp hj found).fitsS_iff.mpr hf), ?_⟩
-  rw [← splitBody strip, pushList_append]
+  refine ⟨fitsS_evalTele_append sh (pars _ _ hp sh) ((A.domain hp hj found).fitsS_iff.mpr hf), ?_⟩
+  rw [← piBody_piBody strip, pushList_append]
   exact A.ok.2.2.2.2.2.2 _ A.t.isLt _ hj _ _ found _ _ _ hp hf
 
 /-- **A large eliminator at `Prop`**: when the block eliminates into any sort and its result sort
@@ -128,9 +130,9 @@ theorem Stored.uniqueFields (S : I.Stored) (m : EnvModel V env) (off : OffBase e
     unfold Selected.φ ClassModel.assign
     rw [A.plain (by rw [member]; rfl), Level.substFn_param_self]
   have wd := (S.domains m off (N := I.heads m.M) (fun _ _ => rfl) i l A.φ).1
-  have claim := claimsOf (S.headInputs m off (S.formersExt m.wf) a ha A.φ)
+  have claim := harvestClaims_of_inputs (S.headInputs m off (S.formersExt m.wf) a ha A.φ)
   rw [ha] at claim
-  exact ⟨rfl, fieldsDetermined a.wf claim (closedType check) wd.1 opened
+  exact ⟨rfl, fieldsDetermined a.wf claim (checkConstantVal_closed check) wd.1 opened
     (Verify.openPisAtFvars_length _ op) sorts (by rw [φ]; exact zero)
     (A.params.length_eq.trans (A.paramCount.trans np)) f g hs⟩
 
@@ -205,7 +207,7 @@ theorem Opened.motive {b : EnvModel V E} (inputs : Rules.RulesInputs b φ)
   cases h with
   | @intro a _ eq fr inf wh ok =>
     have valid : FvarsOk b.M φ σ a := fun l hl => (ok l hl).2 (Expr.fvarLeaves_lt_of_wscoped fr.1 _ hl)
-    obtain ⟨g, ds, rfl, head, frames, vals, args, fg, vg⟩ := appParts eq fr valid
+    obtain ⟨g, ds, rfl, head, frames, vals, args, fg, vg⟩ := erasedEq_mkAppN_parts eq fr valid
     cases g <;> simp only [Expr.ErasedEq] at head
     subst i
     rename_i j A
@@ -217,9 +219,9 @@ theorem Opened.motive {b : EnvModel V E} (inputs : Rules.RulesInputs b φ)
     have len := inferTypeCore_mkAppN_endsInSort_len ds fn (EndsInSort.of_erasedEq _ he sort) inf ws
     subst n
     have sh := stripSorted (EndsInSort.of_erasedEq _ he sort)
-    have tele := (teleErased (M := b.M) (φ := φ) (σ := σ) he ds.length ρ₀).1
+    have tele := (evalTele_erasedEq (M := b.M) (φ := φ) (σ := σ) he ds.length ρ₀).1
     have ⟨frame, sub, _⟩ := Rules.infer_sound b inputs (ConLeche.Rules.inferTypeCore_bridge fn) fg
-    have wd := ((claimsOf inputs).infer fn fg σ vg).2.1.1
+    have wd := ((harvestClaims_of_inputs inputs).infer fn fg σ vg).2.1.1
     have peel := (Rules.certsF_sound b inputs (inferredArgs inf fn sh) frame frames σ
       (vg.of_subset sub) vals wd).2
     rw [← args, ← tele]
@@ -232,14 +234,6 @@ section
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
   {raw : BlockShape} {I : IndSig env block raw env₂} {M : Name → List Nat → V}
   {ls : List Nat} {xs args : List V} {x : V} {T : Expr} {d : Nat}
-
-/-- The motive's type: the index binders and then the major binder, closed over a sort. -/
-theorem closeMajor (bs : List Expr) (a : Expr) (u : Level) (d : Nat) :
-    closeTelescope bs d (.forallE a (.sort u)) =
-      closeTelescope (bs ++ [a]) d (.sort u) := by
-  induction bs generalizing d with
-  | nil => rfl
-  | cons b bs ih => simp only [List.cons_append, closeTelescope, ih]
 
 /-- **Arguments fitting a motive are a valid call**: indices and a major that fit the generated
 motive type of class `c` are a valid call of the algebra. -/
@@ -276,7 +270,7 @@ theorem motiveFit (scope : ClassGenScoped I.gen.g) (c : Fin I.gen.Ms.length)
   have hl : (I.row c).nIdx + 1 = (ds.map I.gen.g.binder ++ [maj]).length := by simp [len]
   change FitsS (evalTele _ _ _ _ _ (closeTelescope (ds.map I.gen.g.binder) d
     (.forallE maj (.sort I.gen.g.elim)))) _ at fit
-  rw [closeMajor, hl, (evalTele_closeTelescope ρ₀ _
+  rw [closeTelescope_forallE_sort, hl, (evalTele_closeTelescope ρ₀ _
     (closeOk_closeTelescope_of_scoped sc (ScB.sort _ _))).1,
     FitsS_openTele_append _ _ _ _ _ (by rw [List.length_map, len]; exact ha),
     FitsS_of_heq (by rw [List.length_map, len]) indices] at fit

@@ -26,6 +26,30 @@ namespace ConLeche.Model
 open Sem SetTheory SetModel Tower
 
 universe w
+
+section
+variable {V : Type w} {φ : Name → Nat} {σ : Nat → V} {τ : Nat → V} [SetTheory V]
+
+/-- Placement moves to a valuation that agrees below the term's scope. -/
+theorem fvarsOk_of_agree_below {d : Nat} {φ : Name → Nat} {e : Expr} {M : Name → List Nat → V}
+    (sc : Expr.WScoped d e) (ag : ∀ i, i < d → σ i = τ i) (h : FvarsOk M φ σ e) :
+    FvarsOk M φ τ e := by
+  intro l hl
+  have ⟨lt, wt⟩ := Expr.WScoped_leaves e sc l hl
+  have same := fun i hi => ag i (Nat.lt_trans hi lt)
+  have ⟨mem, wd⟩ := h _ hl
+  have eq := eval_congr_σ (M := M) (φ := φ) same ρ₀ wt.fvarsBelow
+  rw [← ag l.1 lt, ← eq]
+  exact ⟨mem, (WD_congr_σ same _ wt.fvarsBelow).mp wd.1, eq ▸ wd.2⟩
+
+end
+
+end ConLeche.Model
+
+namespace ConLeche.Model
+open Sem SetTheory SetModel Tower
+
+universe w
 variable {V : Type w} [SetTheory V] {E : Env} {m : EnvModel V E} {D : LfpDatum V}
   {ctx : NestCtx} {prog : List NestHole} {us : List Level} {ds : List Expr} {grp : List (Name × Expr)}
   {φ : Name → Nat} {σ : Nat → V}
@@ -239,18 +263,6 @@ end FrameAt
 
 namespace IndSig
 variable {σ τ : Nat → V}
-
-/-- Placement moves to a valuation that agrees below the term's scope. -/
-theorem fvarsUnder {d : Nat} {φ : Name → Nat} {e : Expr} {M : Name → List Nat → V}
-    (sc : Expr.WScoped d e) (ag : ∀ i, i < d → σ i = τ i) (h : FvarsOk M φ σ e) :
-    FvarsOk M φ τ e := by
-  intro l hl
-  have ⟨lt, wt⟩ := Expr.WScoped_leaves e sc l hl
-  have same := fun i hi => ag i (Nat.lt_trans hi lt)
-  have ⟨mem, wd⟩ := h _ hl
-  have eq := eval_congr_σ (M := M) (φ := φ) same ρ₀ wt.fvarsBelow
-  rw [← ag l.1 lt, ← eq]
-  exact ⟨mem, (WD_congr_σ same _ wt.fvarsBelow).mp wd.1, eq ▸ wd.2⟩
 
 end IndSig
 

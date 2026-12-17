@@ -4,6 +4,7 @@ public import ConLeche.Model.Inductives.RecursorTypes
 import ConLeche.Model.Env.CanonCrest
 import ConLeche.Model.Env.LfpFormer
 import ConLeche.Verify.CheckerF
+import ConLeche.Verify.Inductives.RunInversions
 
 public section
 
@@ -45,18 +46,6 @@ structure ClassModel (env₂ : Env) (N : Name → List Nat → V) (C : TargetMaj
   plain : C.member.isSome → C.lvls = D.lps.map .param
   /-- `N`'s formers applied to fitting parameters are `D`'s carriers -/
   applied : ∀ {ψ ps}, FitsS (D.params ψ) ps → Applied D N ψ ps (D.carrier ψ ps)
-
-theorem keyLength {E : Env} {n : Name} {us : List Level} {ds : List Expr} {d : Nat}
-    (h : familyKeyCheck (pureOps .verified) (mkFEnv E).env (mkFEnv E).find? d n us ds = .ok ()) :
-    ∃ cv caps, E.find? n = some (.indInfo cv caps) ∧ us.length = cv.levelParams.length := by
-  simp only [familyKeyCheck, mkFEnv_find?] at h
-  split at h
-  · rename_i cv caps hf
-    refine ⟨cv, caps, hf, ?_⟩
-    by_cases hl : us.length = cv.levelParams.length
-    · exact hl
-    simp [hl, bind, Except.bind, throw] at h
-  exact nomatch h
 
 /-- An inductive of the prefix has the same container (parameter count and constructors) in
 `env₂` as the checker's target lookup found in the environment with the formers. -/
@@ -106,7 +95,7 @@ theorem Stored.classModel (S : I.Stored) (m : EnvModel V env) (cover : LfpCover 
     have h : I.gen.ctx.params.length = I.p.nP := scope.params_len
     rw [List.length_take, h, Nat.min_self]
   | outside n us np ni cs s _ notMem nq ctors dsLen =>
-    have ⟨cv, caps, hf, len⟩ := keyLength (targetMajorPins_key pin rfl)
+    have ⟨cv, caps, hf, len⟩ := familyKeyCheck_inv (targetMajorPins_key pin rfl)
     have old : env.find? n = some (.indInfo cv caps) := by
       rcases I.atFormers hf with old | ⟨i, eq⟩
       · exact old

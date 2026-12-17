@@ -8,6 +8,7 @@ import ConLeche.Verify.Inductives.NestCallSyn
 import ConLeche.Verify.Shift
 import ConLeche.Verify.IndFrame
 import ConLeche.Verify.Inductives.RecCheckRun
+import ConLeche.Verify.Inductives.RunInversions
 
 public section
 
@@ -15,12 +16,12 @@ public section
 # The recursive calls of a matched constructor land
 
 The recursor check and the positivity walk, joined at one constructor.  At a call decoded as a
-constructor of a class that matches the frame's key, the recursor check has the walk's normal
-form of that constructor (`recordFor`) and, for each recursive field, a domain in it that it
-accepts (`recordedField`, `fieldReadback`).  `fieldRecRead` combines these with the walk's
-reading of the constructor's telescope (`walkTele`) and places each recursive call
-(`FieldDest`, by `fieldDestination`).  `VisitData.field` (`Visit.lean`) applies it at every
-constructor of every frame.
+constructor of a class that matches the frame's key, the recursor check has the walk's normal form
+of that constructor (`recordFor`) and, for each recursive field, a domain in it that it accepts
+(`classFieldsAgree_targetK53`, `fieldReadback`).  `fieldRecRead` combines these with the walk's
+reading of the constructor's telescope (`walkTele`) and places each recursive call (`FieldDest`, by
+`fieldDestination`).  `VisitData.field` (`Visit.lean`) applies it at every constructor of every
+frame.
 -/
 
 namespace ConLeche.Model.IndSig
@@ -124,9 +125,9 @@ theorem fieldRecRead
       | some q => simpa [atI] using congrArg some kind
     have atCtor := I.branchAt c j
     have atBranch : (I.branches c)[j.val]? = some z := List.getElem?_eq_getElem j.isLt
-    have ⟨R⟩ := classCtorOf_run (branchCheck (I.branchRun c) atCtor atBranch)
+    have ⟨R⟩ := classCtorOf_run (classCtorsOf_getElem (I.branchRun c) atCtor atBranch)
     have entry := recordFor c j R rec hname.symm matchC
-    have ⟨doms, leaf, f, strip, good, slot, agree⟩ := recordedField R.hna
+    have ⟨doms, leaf, f, strip, good, slot, agree⟩ := classFieldsAgree_targetK53 R.hna
       (j := i) ks entry
     simp only [Nat.zero_add] at slot strip
     have openN : openPisAtFvars z.nF z.tyN q = some (R.fvs, R.o) := by
@@ -162,7 +163,7 @@ theorem fieldRecRead
         have ⟨i, hi⟩ := List.getElem?_of_mem hv
         have ⟨A, h⟩ := openPisAtFvars_index _ _ _ openN i v hi
         rw [h]; rfl)
-      ndBd curBd (by rw [len, (walkLength tele).1]; exact Nat.le_refl _) tested i f hs
+      ndBd curBd (by rw [len, (posD_tele_length tele).1]; exact Nat.le_refl _) tested i f hs
     have inN : i < n := small.length_eq ▸ il
     have ⟨a, l, nd', us', _, hit, sub, data, atVal⟩ := walkTele wf claims tele hframe inN
     have eq := Option.some.inj (hit.symm.trans hn)

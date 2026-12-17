@@ -9,6 +9,7 @@ import ConLeche.Verify.Inductives.NestCallSyn
 import ConLeche.Verify.Inductives.ReplaceApps
 import ConLeche.Semantics.EvalGen
 import ConLeche.Model.Env.LfpFormer
+import ConLeche.Verify.Inductives.RunInversions
 
 public section
 
@@ -106,38 +107,10 @@ theorem InductReadback.read (h : I.InductReadback M ls xs prog τ) (sc : ProgScB
       exact ((nestHoleImg_scb (ctx := I.gen.ctx) (fun x hx => by
         rw [show I.gen.ctx.nP = I.p.nP by rw [I.rootCtx.1]; rfl]
         exact I.rootParams x hx) prog sc).1 i r he).2
-  rw [annotation (Expr.replaceFVars_erasedEq_substFvars (D := 0) eq _ ws), eval_substFvars bd]
+  rw [eval_erasedEq (Expr.replaceFVars_erasedEq_substFvars (D := 0) eq _ ws), eval_substFvars bd]
   refine eval_congr_σ (fun i hi => ?_) ρ₀ ws
   rw [substFvarsVal, ite_eq_left hi]
   exact h.slot i hi _
-
-/-- Replacements that agree below `d` agree on a term scoped below `d`. -/
-theorem replaceSame {f g : Nat → Option Expr} {d : Nat} (same : ∀ i, i < d → f i = g i)
-    (e : Expr) (sc : e.fvarsBelow d) : e.replaceFVars f = e.replaceFVars g := by
-  induction e <;> simp_all only [Expr.fvarsBelow, Expr.replaceFVars]
-
-/-- The image of a pushed frame's `i`-th hole: the group's `i`-th container applied to the
-frame's parameters, themselves read back. -/
-theorem groupImage {ctx : NestCtx} {us : List Level} {ds : List Expr}
-    (hd : ∀ x ∈ ds, x.fvarsBelow (ctx.hiAt prog.length))
-    {grp : List (Name × Expr)} {i : Nat} (hi : i < grp.length) :
-    nestHoleImg ctx ((grpNews us ds (ctx.hiAt prog.length) grp).reverse ++ prog)
-      (ctx.hiAt prog.length + i) =
-      some (Expr.mkAppN (.const grp[i].1 us) (ds.map (·.replaceFVars (nestHoleImg ctx prog)))) := by
-  let news := grpNews us ds (ctx.hiAt prog.length) grp
-  have hl : news.length = grp.length := by simp [news, grpNews]
-  have he : (news.reverse ++ prog).reverse[prog.length + i]? = some
-      (⟨⟨grp[i].1, us, ds⟩, ctx.hiAt prog.length, grp[i].2.piBinders.1.length⟩ : NestHole) := by
-    rw [List.reverse_append, List.reverse_reverse, List.getElem?_append_right (by simp),
-      List.length_reverse, Nat.add_sub_cancel_left]
-    simp [news, grpNews, hi]
-  have h := nestHoleImg_frame (ctx := ctx) he
-  rw [show ctx.hiAt (prog.length + i) = ctx.hiAt prog.length + i by simp [NestCtx.hiAt, Nat.add_assoc],
-    List.length_append, List.length_reverse, show news.length + prog.length - (prog.length + i)
-      = news.length - i by omega, List.drop_append_of_le_length (by simp)] at h
-  rw [h]
-  congr 2
-  exact List.map_congr_left fun e he => replaceSame (fun _ h => nestHoleImg_suffix _ _ h) e (hd e he)
 
 /-- **Pushing a frame keeps the readback**: when the frame's parameter values fit `D`, `τ` with
 `D`'s holes at its carriers inserted on top reads back below the pushed frame. -/
@@ -165,7 +138,7 @@ theorem InductReadback.push (h : I.InductReadback M ls xs prog τ)
     change ¬ i < I.gen.ctx.nP + I.gen.ctx.names.length + prog.length at old
     change i - (I.gen.ctx.nP + I.gen.ctx.names.length + prog.length) < grp.length
     omega
-  rw [show i = d + (i - d) by omega, groupImage ws k, Option.getD_some, eval_mkAppN_appList, eval_const,
+  rw [show i = d + (i - d) by omega, nestHoleImg_grpNews ws k, Option.getD_some, eval_mkAppN_appList, eval_const,
     FrameAt.insert, setFs_at _ (by rw [List.length_map]; exact k), List.getD_eq_getElem (by rw [List.length_map]; exact k),
     List.getElem_map]
   have eq : (ds.map (·.replaceFVars (nestHoleImg I.gen.ctx prog))).map
@@ -180,7 +153,7 @@ theorem InductReadback.push (h : I.InductReadback M ls xs prog τ)
   rw [found, Option.some.injEq, ConstantInfo.indInfo.injEq] at hf
   rw [← hf.1, lps] at nd
   rw [eq, ← ha]
-  have lvls := paramMap φ nd F.levels
+  have lvls := substFn_map_params φ nd F.levels
   change D.lps.map ψ = us.map (Level.eval φ) at lvls
   change appList (a.M _ (us.map (Level.eval φ))) ps = _
   rw [← lvls]

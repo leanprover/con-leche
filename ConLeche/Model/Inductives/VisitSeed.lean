@@ -57,7 +57,7 @@ theorem rootFit (m : EnvModel V env) (a : EnvModel V I.E) (ha : a.M = I.heads m.
     exact level
   rw [← evalTele_congr_M ag _ _ res] at hp
   change FitsS (evalTele m.M ψ σ₀ I.p.nP ρ₀ (I.member 0).cvT.type) _ at hp
-  rw [← teleLevel (assign_map_self ψ I.p.lps) hl] at hp
+  rw [← evalTele_level_congr (assign_map_self ψ I.p.lps) hl] at hp
   exact hp
 
 /-- **The seed keys are placed at the root**: the first `nP` values of a fitting recursor prefix

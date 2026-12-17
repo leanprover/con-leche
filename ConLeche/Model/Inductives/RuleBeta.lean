@@ -3,6 +3,7 @@ module
 public import ConLeche.Model.Inductives.Callee
 import ConLeche.Semantics.EvalGen
 import ConLeche.Model.Capstone
+import ConLeche.Verify.Inductives.ExprShape
 
 public section
 
@@ -17,6 +18,40 @@ application's spine is defined.  Each recursive call in the right-hand side is r
 on this.
 -/
 
+namespace ConLeche.Model
+open Sem SetModel SetTheory Tower
+
+universe w
+
+section
+variable {V : Type w} {es : List Expr} [SetTheory V]
+
+omit [SetTheory V] in
+/-- A `mapM` over the calls, read entry by entry. -/
+theorem mapM_calls_read {α : Type} {β : Type w} {cs : List α} {gen : α → Option Expr}
+    {E : Expr → V} {R : α → Option β} {F : β → V} {d : Nat}
+    (run : cs.mapM gen = some es)
+    (read : ∀ z ∈ cs, ∀ e, gen z = some e →
+      ScB d e ∧ ∃ u, R z = some u ∧ E e = F u) :
+    (∀ e ∈ es, ScB d e) ∧ es.map E = (cs.filterMap R).map F := by
+  induction cs generalizing es with
+  | nil =>
+    simp only [List.mapM_nil, Option.pure_def, Option.some.injEq] at run
+    subst es
+    simp
+  | cons z zs ih =>
+    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
+      Option.pure_def, Option.some.injEq] at run
+    obtain ⟨e, he, tail, ht, rfl⟩ := run
+    have ⟨sc, u, hu, eq⟩ := read z List.mem_cons_self e he
+    have ⟨rest, same⟩ := ih ht (fun z hz => read z (.tail _ hz))
+    exact ⟨List.forall_mem_cons.mpr ⟨sc, rest⟩,
+      by simp only [List.filterMap_cons, hu, List.map_cons, eq, same]⟩
+
+end
+
+end ConLeche.Model
+
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
@@ -27,17 +62,6 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
 section
 
 variable {fs : List V} {vs ws : List Expr} {x : ClassCtor}
-
-/-- The free variables `d + k` with types scoped at their positions are scoped at any depth
-`n ≥ d + vs.length`. -/
-theorem varsScope {d : Nat} {vs : List Expr}
-    (vars : ∀ (k : Nat) (v : Expr), vs[k]? = some v → ∃ a, v = .fvar (d + k) a ∧ ScB (d + k) a)
-    {n : Nat} (hl : d + vs.length ≤ n) : ∀ v ∈ vs, ScB n v := by
-  intro v h
-  obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem h
-  have ⟨_, eq, sc⟩ := vars _ _ (List.getElem?_eq_getElem hk)
-  rw [eq]
-  exact ScB.fvar (by omega) sc
 
 omit [SetTheory V] in
 /-- A rule's branch, opened after the recursor prefix, gives `MinorArgs` at depth
@@ -59,7 +83,7 @@ theorem Stored.callArgs (S : I.Stored) (scope : ClassGenScoped I.gen.g) (q : I.R
   refine ⟨le, sn, walk, count, len, vars, ?_, ?_⟩
   · intro i hi
     exact ScB.targetPiDomsWith_getD walk (sn.mono (Nat.le_add_right _ _))
-      (varsScope vars (by simp [count])) (by rw [count]; exact hi)
+      (scB_of_fvars vars (by simp [count])) (by rw [count]; exact hi)
   intro t n ht
   have ⟨s, hs, eq⟩ := (scope.order _ _ _ _ slot).2 _ mem rfl t n ht
   change I.gen.rd.motiveSlot t = some s at eq
@@ -99,10 +123,10 @@ theorem callScope {g : ClassGen} (scope : ClassGenScoped g)
   rcases List.mem_append.mp hv with left | right
   · rcases List.mem_append.mp left with arg | idx
     · have ⟨len, pv⟩ := pvarsSpec scope
-      exact varsScope (d := 0) (by simpa using pv) (by omega) v arg
+      exact scB_of_fvars (d := 0) (by simpa using pv) (by omega) v arg
     exact ScB.getAppArgs body _ (List.mem_of_mem_drop idx)
   obtain rfl := List.mem_singleton.mp right
-  exact ScB.mkAppN (ScB.fvar (by omega) sa) (varsScope vars (by simp [count]))
+  exact ScB.mkAppN (ScB.fvar (by omega) sa) (scB_of_fvars vars (by simp [count]))
 
 theorem lamOfHEq {n m : Nat} (h : n = m) {T : TeleS V n} {U : TeleS V m} (he : HEq T U)
     (f : List V → V) : lamTele T f = lamTele U f := by
@@ -174,7 +198,7 @@ theorem RuleAt.invoke (q : I.RuleAt r rl) (S : I.Stored) (scope : ClassGenScoped
   have ⟨count, vars, _⟩ := ScB.openPis op sc
   have ⟨_, he, _⟩ := openTele_openPisAtFvars (M := N) (φ := φ) ρ₀ n (setFs σ d fs) op sc.1.fvarsBelow
   change HEq (openTele _ _ _ _ _ (as.map I.gen.g.binder)) _ at he
-  have ⟨_, _, tele, idx⟩ := walkedArgs (M := N) (ψ := φ) (σ := σ) (ρ := ρ₀)
+  have ⟨_, _, tele, idx⟩ := targetPiDomsWith_eval (M := N) (ψ := φ) (σ := σ) (ρ := ρ₀)
     a.fields (fun k v h => by have ⟨b, hb, _⟩ := a.vars k v h; exact ⟨b, hb⟩)
     a.data.1.fvarsBelow fs (a.length.trans a.count.symm) hv (stripPis_isSome_of_openPisAtFvars _ op)
   rw [eval_closeLams _ _ _ _ _ (closeOk_closeLams_of_scoped bs body),
@@ -191,7 +215,8 @@ theorem RuleAt.invoke (q : I.RuleAt r rl) (S : I.Stored) (scope : ClassGenScoped
   change (pvars I.gen.g).map (eval N φ (setFs (setFs σ d fs) (d + x.nF) ys) ρ₀) = xs at pv
   rw [eval_mkAppN_appList, eval_const, List.map_append, List.map_append, pv, List.map_singleton,
     eval_mkAppN_appList, eval_fvar, setFs_lt _ (Nat.add_lt_add_left hi _), setFs_at fs hf,
-    vals, List.map_drop, openedArgs op sc.1.fvarsBelow ys ly, idx ys ly, ← List.map_drop,
+    vals, List.map_drop, openPisAtFvars_getAppArgs_eval op sc.1.fvarsBelow ys ly, idx ys ly, ←
+        List.map_drop,
     ← indices ys ly]
   have ci : I.gen.g.cls.getD t default = I.gen.Ms[t] := I.rowEq ⟨t, ht⟩
   rw [ci, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hf, Option.getD_some]
@@ -202,28 +227,6 @@ end
 section
 
 variable {ls : List Nat} {xs fs : List V} {vs ws es : List Expr}
-
-omit [SetTheory V] in
-/-- A `mapM` over the calls, read entry by entry. -/
-theorem mapCalls {α : Type} {β : Type w} {cs : List α} {gen : α → Option Expr}
-    {E : Expr → V} {R : α → Option β} {F : β → V} {d : Nat}
-    (run : cs.mapM gen = some es)
-    (read : ∀ z ∈ cs, ∀ e, gen z = some e →
-      ScB d e ∧ ∃ u, R z = some u ∧ E e = F u) :
-    (∀ e ∈ es, ScB d e) ∧ es.map E = (cs.filterMap R).map F := by
-  induction cs generalizing es with
-  | nil =>
-    simp only [List.mapM_nil, Option.pure_def, Option.some.injEq] at run
-    subst es
-    simp
-  | cons z zs ih =>
-    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
-      Option.pure_def, Option.some.injEq] at run
-    obtain ⟨e, he, tail, ht, rfl⟩ := run
-    have ⟨sc, u, hu, eq⟩ := read z List.mem_cons_self e he
-    have ⟨rest, same⟩ := ih ht (fun z hz => read z (.tail _ hz))
-    exact ⟨List.forall_mem_cons.mpr ⟨sc, rest⟩,
-      by simp only [List.filterMap_cons, hu, List.map_cons, eq, same]⟩
 
 /-- A function over a telescope of types has a defined spine at every fitting argument list. -/
 theorem spineLam {n : Nat} {T : TeleS V n} {xs : List V}
@@ -265,7 +268,7 @@ theorem Stored.calls (hl : ls.length = r.cvR.levelParams.length)
   let R := I.elimination m.M sound
   have children := (sound ls xs fit).child _ _ _ (.intro q.c q.j fs hf)
   simp only [algebra, q.j.isLt, ↓reduceDIte] at children
-  refine mapCalls run ?_
+  refine mapM_calls_read run ?_
   intro ⟨i, t, n⟩ hz e he
   have ⟨sc, u, hu, name, lookup, eq⟩ := q.invoke (ls := ls) S scope
     (S.headsAgree m R) fit.length_eq a hz he
@@ -334,7 +337,7 @@ theorem Stored.reduct (S : I.Stored) (m : EnvModel V env) (scope : ClassGenScope
       exact h
     rw [Nat.zero_add, List.length_append, List.length_map, count]
     refine ScB.mkAppN (ScB.fvar (Nat.lt_of_lt_of_le lt (Nat.le_add_right _ _)) (ScB.sort _ _)) ?_
-    exact List.forall_mem_append.mpr ⟨varsScope a.vars (by simp [count]), sc⟩
+    exact List.forall_mem_append.mpr ⟨scB_of_fvars a.vars (by simp [count]), sc⟩
   have hx := fit.length_eq
   have h : FitsS (openTele N φ ρ₀ σ₀ 0 (I.gen.pre ++ vs.map I.gen.g.binder)) (xs ++ fs) := by
     rw [FitsS_openTele_append _ _ _ _ _ hx, Nat.zero_add]

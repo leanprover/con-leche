@@ -96,7 +96,7 @@ theorem closeTelescope_constBody_arity {e t : Expr} {zs : List Expr} {n : Nat} {
   simp only [closeTelescope] at hq
   have hs : ((closeTelescope bs d e).stripPis n).isSome = true := by rw [strip]; rfl
   have out := stripPis_piBody bs.length (n - bs.length) _ (by rwa [Nat.add_sub_of_le (by omega)] )
-  rw [IndSig.stripBody hq] at out
+  rw [piBody_of_stripPis hq] at out
   have he : (e.abstractRange d bs.length 0).getAppFn = .const N us := by
     rw [← Expr.mkAppN_getApp e, h, abstractRange_mkAppN, Expr.getAppFn_mkAppN]
     rfl
@@ -120,7 +120,7 @@ theorem openTele_away {ctx : NestCtx} {prog : List NestHole}
   | nil => rfl
   | cons a as ih =>
     simp only [openTele, TeleS.cons.injEq]
-    refine ⟨IndSig.evalAway (free a List.mem_cons_self) eq _, funext fun x => ?_⟩
+    refine ⟨eval_nestOcc_congr (free a List.mem_cons_self) eq _, funext fun x => ?_⟩
     exact ih (Nat.le_trans lo (Nat.le_succ _)) (fun i h => by
       by_cases same : i = d
       · subst i
@@ -281,7 +281,7 @@ theorem restoredCall {n : Name} {us vs : List Level} {hd : Expr}
       ys.length = bs.length ∧ FitsS (openTele (I.heads M) (I.recAssign ls) ρ₀ τ d bs) ys ∧
       r.indices ys = idx.map (eval (I.heads M) (I.recAssign ls) (setFs τ d ys) ρ₀) := by
   have ⟨⟨q, t⟩, hs⟩ := Option.isSome_iff_exists.mp strip
-  have tEq := (IndSig.stripBody hs).symm.trans hbody
+  have tEq := (piBody_of_stripPis hs).symm.trans hbody
   subst t
   rw [shape, Expr.replaceFVars_closeTelescope (Nat.le_refl _) hnone
     (fun i a h => (hscope i a h).1.fvarsBelow)] at hs

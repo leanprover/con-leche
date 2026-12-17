@@ -22,20 +22,17 @@ body uses: at a block not in `Prop` the field telescope lies in universe 0, and 
 (`Stored.guarded`).  `blockInstall` passes the result to `Stored.tower`.
 -/
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model
 open Sem SetModel SetTheory Tower
 
 universe w
-variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
 
 section
-
-variable {raw : BlockShape} {I : IndSig env block raw env₂} {M : Name → List Nat → V}
-  {φ : Name → Nat} {us : List Level}
+variable {V : Type w} {M : Name → List Nat → V} {φ : Name → Nat} [SetTheory V]
 
 /-- A fit of a telescope: its first `j` values fit the first `j` binders, and value `j` lies in
 domain `j`. -/
-theorem fieldAt {n : Nat} {xs : List V} {ρ : Nat → V} {e : Expr}
+theorem fitsS_evalTele_at {n : Nat} {xs : List V} {ρ : Nat → V} {e : Expr}
     (strip : (e.stripPis n).isSome = true) (fit : FitsS (evalTele M φ σ₀ n ρ e) xs)
     (j : Nat) (hj : j < n) :
     FitsS (evalTele M φ σ₀ j ρ e) (xs.take j) ∧
@@ -54,8 +51,13 @@ theorem fieldAt {n : Nat} {xs : List V} {ρ : Nat → V} {e : Expr}
         have ⟨pre, mem⟩ := ih hs rest j (Nat.lt_of_succ_lt_succ hj)
         exact ⟨FitsS_cons.mpr ⟨hx, pre⟩, mem⟩
 
+end
+
+section
+variable {V : Type w} {M : Name → List Nat → V} {φ : Name → Nat} {us : List Level} [SetTheory V]
+
 /-- Under `RowsAt` at universe 0, a used field of a fitting constructor spine is the point. -/
-theorem rowAt {entry : ProjEntry} {cv : ConstantVal} {p n i : Nat} {ps fs : List V}
+theorem rowsAt_used_eq_pt {entry : ProjEntry} {cv : ConstantVal} {p n i : Nat} {ps fs : List V}
     (pEq : entry.numParams = p) (iEq : entry.idx = i)
     (strip : (cv.type.stripPis (p + n)).isSome = true) (len : ps.length = p)
     (fit : FitsS (teleS M (Level.substFn φ cv.levelParams us) (p + n) cv.type) (ps ++ fs))
@@ -69,7 +71,7 @@ theorem rowAt {entry : ProjEntry} {cv : ConstantVal} {p n i : Nat} {ps fs : List
     unfold C
     rw [evalTele_instLevels]
     exact fit
-  have ⟨pre, mem⟩ := fieldAt sh hf (p + j) (by omega)
+  have ⟨pre, mem⟩ := fitsS_evalTele_at sh hf (p + j) (by omega)
   unfold RowsAt at rows
   rw [pEq, iEq] at rows
   have hm := mem_univ_zero (rows (stripPis_isSome_le (by omega) sh) j hj used _ pre) mem
@@ -77,6 +79,21 @@ theorem rowAt {entry : ProjEntry} {cv : ConstantVal} {p n i : Nat} {ps fs : List
   rw [← hm]
   congr 1
   omega
+
+end
+
+end ConLeche.Model
+
+namespace ConLeche.Model.IndSig
+open Sem SetModel SetTheory Tower
+
+universe w
+variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
+
+section
+
+variable {raw : BlockShape} {I : IndSig env block raw env₂} {M : Name → List Nat → V}
+  {φ : Name → Nat} {us : List Level}
 
 theorem emptyIndices {n : Nat} (T : TeleS V n) (h : n = 0) (u : Nat) :
     (piTele T fun _ => univ u) = (univ u : V) := by
@@ -115,7 +132,7 @@ theorem Stored.guarded (S : I.Stored) {i : Fin I.p.members.length} {entry : Proj
     rw [ev] at hs
     rcases (I.memberAt i).how with ⟨_, he⟩ | ⟨hh, _⟩
     · have ⟨_, _, sh, sort⟩ := I.memberSort i
-      rw [← he, (result sh).2, Option.some.injEq] at hs
+      rw [← he, (stripPis_sort sh).2, Option.some.injEq] at hs
       subst s
       rw [Level.isAlwaysZero_of_eval (fun ψ => (sort ψ).trans (all ψ))] at nz
       contradiction
@@ -201,9 +218,10 @@ theorem Stored.projectType {i : Fin I.p.members.length} (first : 0 < I.p.members
       exact e
     have all := S.etaFit m off R i k hp hf
     rw [List.length_append, len, fl] at all
-    exact rowAt (p := I.p.nP) (i := t) rfl rfl sh len (by rw [lev]; exact all) rows ht j hj used
+    exact rowsAt_used_eq_pt (p := I.p.nP) (i := t) rfl rfl sh len
+        (by rw [lev]; exact all) rows ht j hj used
   rw [Rules.field_eq_projS]
-  exact projection hw lj
+  exact projS_blockInj hw lj
 
 /-- **The laws of a new table** in the final model: its table law (η) and each entry's law
 (typing and ι). -/

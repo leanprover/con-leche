@@ -6,6 +6,7 @@ import ConLeche.Verify.Inductives.ClassGenReadFacts
 import ConLeche.Verify.Inductives.NestNfScope
 import ConLeche.Semantics.EvalGen
 import ConLeche.Verify.Cached.BlockPushes
+import ConLeche.Verify.Inductives.RunInversions
 
 public section
 
@@ -22,6 +23,30 @@ at a valid call is a type (`motiveType`, which discharges `Algebra.Sound.target`
 `evalGenerated` reads a generated recursor type as the Π-type over the prefix of the algebra's
 type.
 -/
+
+namespace ConLeche.Model
+open Sem SetModel SetTheory Tower
+
+universe w
+
+section
+variable {V : Type w} {M : Name → List Nat → V} {ψ : Name → Nat} {ρ : BVarIdx → V} [SetTheory V]
+
+/-- A Π-type over an opened binder list `bs ++ cs` is a Π-type over `bs` of one over `cs`. -/
+theorem piTele_openTele_append (bs cs : List Expr) (σ : Nat → V) (d : Nat) (B : List V → V) :
+    piTele (openTele M ψ ρ σ d (bs ++ cs)) B =
+      piTele (openTele M ψ ρ σ d bs) fun xs =>
+        piTele (openTele M ψ ρ (setFs σ d xs) (d + bs.length) cs) (fun ys => B (xs ++ ys)) := by
+  induction bs generalizing d σ B with
+  | nil => rfl
+  | cons b bs ih =>
+    simp only [List.cons_append, openTele, piTele_cons, List.length_cons, setFs_cons]
+    refine piV_congr fun x _ => ?_
+    rw [ih, show d + 1 + bs.length = d + (bs.length + 1) by omega]
+
+end
+
+end ConLeche.Model
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
@@ -75,7 +100,7 @@ theorem motiveAt (scope : ClassGenScoped I.gen.g) (c : Fin I.gen.Ms.length) :
     ∃ s T, I.gen.rd.motiveSlot c = some s ∧
       I.gen.g.motiveTy c (I.p.nP + s) = some T ∧ I.gen.pre[I.p.nP + s]? = some T := by
   have lt : c.val < (ClassRead.motPosOf I.gen.rd.slots).length := by
-    rw [classCount]
+    rw [ClassRead.motPosOf_length]
     have h : I.gen.Ms.length = I.gen.rd.classes.length := by
       rw [(classesNfs_run I.gen.hMs).1, (classMajors_run I.gen.hMs₀).1, mapM_ok_length I.gen.hkeys]
     exact Nat.lt_of_lt_of_eq c.isLt h
@@ -139,18 +164,6 @@ section
 variable {raw : BlockShape} {I : IndSig env block raw env₂} {M : Name → List Nat → V}
   {ψ : Name → Nat} {ρ : BVarIdx → V}
 
-/-- A Π-type over an opened binder list `bs ++ cs` is a Π-type over `bs` of one over `cs`. -/
-theorem openAppend (bs cs : List Expr) (σ : Nat → V) (d : Nat) (B : List V → V) :
-    piTele (openTele M ψ ρ σ d (bs ++ cs)) B =
-      piTele (openTele M ψ ρ σ d bs) fun xs =>
-        piTele (openTele M ψ ρ (setFs σ d xs) (d + bs.length) cs) (fun ys => B (xs ++ ys)) := by
-  induction bs generalizing d σ B with
-  | nil => rfl
-  | cons b bs ih =>
-    simp only [List.cons_append, openTele, piTele_cons, List.length_cons, setFs_cons]
-    refine piV_congr fun x _ => ?_
-    rw [ih, show d + 1 + bs.length = d + (bs.length + 1) by omega]
-
 /-- The type of class `c`'s recursor after the prefix: the Π-type over the indices and the
 major into the motive. -/
 noncomputable def AlgebraType {k : Nat} (A : Algebra V k) (c : Fin k) : V :=
@@ -183,14 +196,15 @@ theorem evalGenerated (scope : ClassGenScoped I.gen.g) (c : Fin I.gen.Ms.length)
     (M := I.heads M) (φ := ψ) scope gen mot σ₀ ρ₀
   have bound : g.nP ≤ g.pre.length := Nat.le_trans (Nat.le_add_right _ _) (Nat.le_of_lt mot)
   unfold evalS
-  rw [eval_piTele _ _ strip, piTele_of_heq (by simp [len, Nat.add_assoc]) tele, List.append_assoc, openAppend,
+  rw [eval_piTele _ _ strip,
+      piTele_of_heq (by simp [len, Nat.add_assoc]) tele, List.append_assoc, piTele_openTele_append,
     Nat.zero_add]
   refine piTele_congr_tele (TeleEq.refl _) fun xs fit => ?_
   have ⟨ty, op, _, _, indices, major⟩ := eval_classMajor (M := I.heads M) (φ := ψ)
     scope c.isLt bound hm (setFs σ₀ 0 xs) ρ₀
   rw [I.rowEq c] at op indices major len
   change instPisWith (I.row c).ds (I.gen.formerTysC.getD c default) = some ty at op
-  rw [openAppend, piTele_of_heq (by rw [List.length_map, len]) indices]
+  rw [piTele_openTele_append, piTele_of_heq (by rw [List.length_map, len]) indices]
   unfold AlgebraType
   simp only [algebra, op, Option.getD_some, openTele, piTele_cons, piTele_nil]
   refine piTele_congr_tele (TeleEq.refl _) fun args ha => ?_
@@ -239,7 +253,7 @@ theorem Stored.headsAgree (R : I.Elimination V) :
   intro n hn
   have ⟨ci, hf⟩ := Option.isSome_iff_exists.mp hn
   funext ls
-  rcases atDelta I.headLayout hf with old | new
+  rcases Env.find?_pushDelta_inv I.headLayout hf with old | new
   · simp [heads, Elimination.values, old]
   rw [← Env.find?_name hf]
   unfold heads Elimination.values

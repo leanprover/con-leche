@@ -542,7 +542,7 @@ which holds in both cases, is used here only for monotonicity.
   its fibres types, is
   #src("ConLeche/Model/Inductives/SupportPi.lean", 168, 177)[accessible with its body's bound glued over the domain]
   (the reflexive field); a hole applied to hole-free arguments is
-  #src("ConLeche/Model/Inductives/SupportField.lean", 56, 60)[accessible with the bound ${pt}$]
+  #src("ConLeche/Model/Inductives/SupportField.lean", 33, 37)[accessible with the bound ${pt}$]
   (the recursive field). Assembled along the fields, that is
   #src("ConLeche/Model/Inductives/Support.lean", 139, 142)[the fit's accessibility, for both kinds of family, with a bound in the universe for a type-valued one]
   (#src("ConLeche/SetModel/Access.lean", 56, 63)[the notion above]), and
@@ -745,7 +745,7 @@ is read by its values, and there is nothing to construct.
   #src("ConLeche/SetModel/Recursor.lean", 196, 197)[the $iota$ law].
   The premise on decodings is the elimination rule of
   @sec:ind-checks, read three ways
-  (#src("ConLeche/Model/Inductives/MotiveFit.lean", 146, 156)[the three cases]).
+  (#src("ConLeche/Model/Inductives/MotiveFit.lean", 148, 158)[the three cases]).
   At $ell = 0$ the motive's values are truth values; at a type-valued
   family, tagged tuples are injective; at a proposition-valued family
   with a large eliminator, the subsingleton criterion makes the

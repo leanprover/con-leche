@@ -21,6 +21,44 @@ do change (`String`, the projection tables, the tower, the recursors' constructo
 are premises.  `blockInstall` uses it at `env₂`, `Stored.prefixModel` at the partial pushes.
 -/
 
+namespace ConLeche.Model
+open Sem SetTheory
+
+universe w
+
+section
+variable {V : Type w} {env : Env} {env₂ : Env} {M : Name → List Nat → V} [SetTheory V]
+
+/-- **The pinned basis survives the push**: no pushed name is a reserved basis name, and the
+constructors the basis recursors' rules name are kept. -/
+theorem basisPinned_push {cs : List ConstantInfo} {tabs : List ProjTable}
+    (h : BasisPinned env M) (rules : RecCtorsStored env)
+    (keep : ∀ n ci, env.find? n = some ci → env₂.find? n = some ci)
+    (layout : env₂ = env.pushDelta cs tabs)
+    (free : ∀ ci ∈ cs, reservedBasisNames.contains ci.name = false) :
+    BasisPinned env₂ M := by
+  intro n ci hf hn
+  have old : env.find? n = some ci := by
+    rw [layout] at hf
+    change List.find? _ (cs.reverse ++ env.consts) = _ at hf
+    rw [List.find?_append, List.find?_eq_none.mpr] at hf
+    · exact hf
+    intro c hc eq
+    exact ne_of_not_reserved (free c (List.mem_reverse.mp hc)) hn (beq_iff_eq.mp eq)
+  have ⟨b, copy, form, link, val⟩ := h _ _ old hn
+  refine ⟨b, copy, fun hq => ?_, ?_, val⟩
+  · have ⟨q, hq, hcopy⟩ := form hq
+    exact ⟨q, keep _ _ hq, hcopy⟩
+  intro cv mI rP isK rs e rl hr hp cvj np nf t hj
+  subst ci
+  have ⟨_, _, _, _, saved⟩ := rules _ _ _ _ _ _ old rl hr
+  have eq := (keep _ _ saved).symm.trans hj
+  exact link _ _ _ _ _ rfl rl hr hp _ _ _ _ (saved.trans eq)
+
+end
+
+end ConLeche.Model
+
 namespace ConLeche.Model.IndSig
 open Sem SetTheory
 
@@ -92,32 +130,6 @@ theorem Primitive.extend {env : Env} {cs : List ConstantInfo} (h : Primitive env
     exact ih step (Cached.FreshNames.step (c := c) fresh)
       (fun _ hm => free _ (List.mem_cons_of_mem _ hm))
       (fun _ hm => entries _ (List.mem_cons_of_mem _ hm))
-
-/-- **The pinned basis survives the push**: no pushed name is a reserved basis name, and the
-constructors the basis recursors' rules name are kept. -/
-theorem basisPinned_push {cs : List ConstantInfo} {tabs : List ProjTable}
-    (h : BasisPinned env M) (rules : RecCtorsStored env)
-    (keep : ∀ n ci, env.find? n = some ci → env₂.find? n = some ci)
-    (layout : env₂ = env.pushDelta cs tabs)
-    (free : ∀ ci ∈ cs, reservedBasisNames.contains ci.name = false) :
-    BasisPinned env₂ M := by
-  intro n ci hf hn
-  have old : env.find? n = some ci := by
-    rw [layout] at hf
-    change List.find? _ (cs.reverse ++ env.consts) = _ at hf
-    rw [List.find?_append, List.find?_eq_none.mpr] at hf
-    · exact hf
-    intro c hc eq
-    exact ne_of_not_reserved (free c (List.mem_reverse.mp hc)) hn (beq_iff_eq.mp eq)
-  have ⟨b, copy, form, link, val⟩ := h _ _ old hn
-  refine ⟨b, copy, fun hq => ?_, ?_, val⟩
-  · have ⟨q, hq, hcopy⟩ := form hq
-    exact ⟨q, keep _ _ hq, hcopy⟩
-  intro cv mI rP isK rs e rl hr hp cvj np nf t hj
-  subst ci
-  have ⟨_, _, _, _, saved⟩ := rules _ _ _ _ _ _ old rl hr
-  have eq := (keep _ _ saved).symm.trans hj
-  exact link _ _ _ _ _ rfl rl hr hp _ _ _ _ (saved.trans eq)
 
 variable (S : I.Stored)
 include S

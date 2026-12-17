@@ -11,7 +11,7 @@ import ConLeche.Model.Rules.Sound
 import ConLeche.Model.Rules.IotaSound
 import ConLeche.Semantics.EvalGen
 import ConLeche.Verify.Inductives.TargetAuxFire
-import ConLeche.Verify.Inductives.GenRecScoped
+import ConLeche.Verify.Inductives.ExprShape
 
 public section
 
@@ -27,6 +27,38 @@ relates a located rule's levels and parameters to the class's (`RuleAt.compared`
 `RuleAt.parameters`), the form the firing laws state them in.  The uniqueness, induction and
 firing proofs consume `Selected`.
 -/
+
+namespace ConLeche.Model
+open Sem SetModel SetTheory Tower
+
+universe w
+
+section
+variable {V : Type w} {M : Name → List Nat → V} {φ : Name → Nat} {σ : Nat → V} {d : Nat} {f : Expr}
+  {a : Expr} [SetTheory V]
+
+/-- An expression equal up to annotations to `f` applied to `as` is an application of its own,
+with the same argument values. -/
+theorem erasedEq_mkAppN_parts {as : List Expr} (h : Expr.ErasedEq a (Expr.mkAppN f as))
+    (fr : Frame d a) (valid : FvarsOk M φ σ a) :
+    ∃ g ds, a = Expr.mkAppN g ds ∧ Expr.ErasedEq g f ∧
+      (∀ e ∈ ds, Frame d e) ∧ (∀ e ∈ ds, FvarsOk M φ σ e) ∧
+      ds.map (eval M φ σ ρ₀) = as.map (eval M φ σ ρ₀) ∧ Frame d g ∧ FvarsOk M φ σ g := by
+  induction as generalizing f with
+  | nil => exact ⟨a, [], rfl, h, (fun _ h => nomatch h), (fun _ h => nomatch h), rfl, fr, valid⟩
+  | cons b bs ih =>
+    have ⟨g, ds, he, eq, frames, vals, args, fg, vg⟩ := ih (f := .app f b) h
+    cases g <;> simp only [Expr.ErasedEq] at eq
+    rename_i u v
+    have ⟨fu, fv⟩ := Rules.Frame.app fg
+    refine ⟨u, v :: ds, he, eq.1, List.forall_mem_cons.mpr ⟨fv, frames⟩,
+      List.forall_mem_cons.mpr ⟨vg.of_subset Rules.LeavesSub.app_arg, vals⟩,
+      ?_, fu, vg.of_subset Rules.LeavesSub.app_fn⟩
+    rw [List.map_cons, List.map_cons, args, eval_erasedEq eq.2]
+
+end
+
+end ConLeche.Model
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
@@ -56,25 +88,6 @@ theorem Opened.fn {as : List Expr} (h : Opened E M φ σ p d (Expr.mkAppN f as) 
   induction as generalizing f with
   | nil => exact h
   | cons a as ih => exact (ih (f := .app f a) h).app.1
-
-/-- An expression equal up to annotations to `f` applied to `as` is an application of its own,
-with the same argument values. -/
-theorem appParts {as : List Expr} (h : Expr.ErasedEq a (Expr.mkAppN f as))
-    (fr : Frame d a) (valid : FvarsOk M φ σ a) :
-    ∃ g ds, a = Expr.mkAppN g ds ∧ Expr.ErasedEq g f ∧
-      (∀ e ∈ ds, Frame d e) ∧ (∀ e ∈ ds, FvarsOk M φ σ e) ∧
-      ds.map (eval M φ σ ρ₀) = as.map (eval M φ σ ρ₀) ∧ Frame d g ∧ FvarsOk M φ σ g := by
-  induction as generalizing f with
-  | nil => exact ⟨a, [], rfl, h, (fun _ h => nomatch h), (fun _ h => nomatch h), rfl, fr, valid⟩
-  | cons b bs ih =>
-    have ⟨g, ds, he, eq, frames, vals, args, fg, vg⟩ := ih (f := .app f b) h
-    cases g <;> simp only [Expr.ErasedEq] at eq
-    rename_i u v
-    have ⟨fu, fv⟩ := Rules.Frame.app fg
-    refine ⟨u, v :: ds, he, eq.1, List.forall_mem_cons.mpr ⟨fv, frames⟩,
-      List.forall_mem_cons.mpr ⟨vg.of_subset Rules.LeavesSub.app_arg, vals⟩,
-      ?_, fu, vg.of_subset Rules.LeavesSub.app_fn⟩
-    rw [List.map_cons, List.map_cons, args, annotation eq.2]
 
 /-- The checker's typing of an application gives the argument certificates of the rules tier. -/
 theorem inferredArgs {as : List Expr} {T : Expr}
@@ -106,9 +119,9 @@ theorem Opened.fit {b : EnvModel V E} (inputs : Rules.RulesInputs b φ) {n : Nam
           (ds.map (eval b.M φ σ ρ₀))) := by
   cases h with
   | @intro a _ eq fr inf _ ok =>
-    have ws := scopeBack eq fr.1 sc
+    have ws := Expr.wscoped_of_erasedEq eq fr.1 sc
     have valid : FvarsOk b.M φ σ a := fun l hl => (ok l hl).2 (Expr.fvarLeaves_lt_of_wscoped ws _ hl)
-    obtain ⟨g, as, rfl, head, frames, vals, args, fg, vg⟩ := appParts eq fr valid
+    obtain ⟨g, as, rfl, head, frames, vals, args, fg, vg⟩ := erasedEq_mkAppN_parts eq fr valid
     cases g <;> simp only [Expr.ErasedEq] at head
     obtain ⟨rfl, rfl⟩ := head
     rename_i lvls
@@ -119,7 +132,7 @@ theorem Opened.fit {b : EnvModel V E} (inputs : Rules.RulesInputs b φ) {n : Nam
     rw [← len] at strip
     have sh := Expr.stripPis_instantiateLevelParams_isSome ci.toConstantVal.levelParams lvls _ strip
     have ⟨frame, sub, _⟩ := Rules.infer_sound b inputs (ConLeche.Rules.inferTypeCore_bridge fn) fg
-    have wd := ((claimsOf inputs).infer fn fg σ vg).2.1.1
+    have wd := ((harvestClaims_of_inputs inputs).infer fn fg σ vg).2.1.1
     have peel := (Rules.certsF_sound b inputs (inferredArgs inf fn sh) frame frames σ
       (vg.of_subset sub) vals wd).2
     have fit := Rules.fitsS_of_peelFit _ (fun a ha => (frames a ha).2.1) sh peel
@@ -169,7 +182,7 @@ theorem Stored.classFit (S : I.Stored) (scope : ClassGenScoped I.gen.g)
     FitsS (A.D.params (A.assign (I.recAssign ls))) (I.arguments M ls xs c) ∧
       (I.headEnv.find? ((I.branches c).get j).cv.name).isSome := by
   let x := (I.branches c).get j
-  have ⟨_, check⟩ := S.ctorCheck scope (hb ▸ claimsOf inputs) fit c j
+  have ⟨_, check⟩ := S.ctorCheck scope (hb ▸ harvestClaims_of_inputs inputs) fit c j
   rw [← hb] at check
   have sc : ScB I.p.nP (Expr.mkAppN (.const x.cv.name (I.row c).lvls) (I.row c).ds) := by
     rw [← I.rowEq]
@@ -403,7 +416,7 @@ theorem parameters (scope : ClassGenScoped I.gen.g) (ag : AgreeOn I.headEnv (I.h
     simp only [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem k,
       Option.map_some, Option.getD_some]
     rw [eval_instLevels_assign hu defn, ← eval_congr_M ag _ res, q.levels, ← hx]
-    exact (readPin xs [] ((ds _ mem).1.mono (hx.symm ▸ le)) (ds _ mem).2).2.symm
+    exact (eval_abstractPrefix xs [] ((ds _ mem).1.mono (hx.symm ▸ le)) (ds _ mem).2).2.symm
 
 end RuleAt
 

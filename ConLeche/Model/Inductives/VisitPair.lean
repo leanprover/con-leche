@@ -63,7 +63,7 @@ theorem Growth.trim {anc : List NestHole} (h : Growth u ctx prog σ τ) (ha : an
   intro o ad
   unfold supportHolds paramPart
   rw [ite_eq_left ad.bounds.2, ite_eq_left ad.bounds.2]
-  exact h.lift o (IndSig.trimAdm ha ad)
+  exact h.lift o (supportAdm_trim ha ad)
 
 namespace FrameAt
 variable (F : FrameAt m ctx prog us ds grp D) (inputs : ∀ ψ, Rules.RulesInputs m ψ)

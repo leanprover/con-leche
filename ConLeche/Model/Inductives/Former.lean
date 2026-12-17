@@ -20,6 +20,37 @@ the lfp record's facts about the stored formers and constructors (`LfpReads`, `L
 `Stored.record` collects.
 -/
 
+namespace ConLeche.Model
+open Sem SetModel SetTheory Tower
+
+universe w
+
+/-- A type that strips to a sort has that sort as its body and as its former result sort. -/
+theorem stripPis_sort {n : Nat} {e : Expr} {bs : List Expr} {s : Level}
+    (h : e.stripPis n = some (bs, .sort s)) :
+    piBody n e = .sort s ∧ formerResSort e = some s := by
+  induction n generalizing e bs with
+  | zero =>
+    simp only [Expr.stripPis, Option.some.injEq, Prod.mk.injEq] at h
+    rw [h.2]
+    exact ⟨rfl, rfl⟩
+  | succ n ih =>
+    obtain ⟨A, B, rfl, _⟩ := stripPis_succ (show (e.stripPis (n + 1)).isSome = true by rw [h]; rfl)
+    simp only [Expr.stripPis, Option.map_eq_some_iff, Prod.mk.injEq] at h
+    obtain ⟨⟨ds, y⟩, hy, _, rfl⟩ := h
+    exact ih hy
+
+theorem piBody_piBody {a b : Nat} {e : Expr} (h : (e.stripPis (a + b)).isSome = true) :
+    piBody b (piBody a e) = piBody (a + b) e := by
+  induction a generalizing e with
+  | zero => rw [Nat.zero_add]; rfl
+  | succ a ih =>
+    rw [Nat.succ_add] at h ⊢
+    obtain ⟨_, _, rfl, ht⟩ := stripPis_succ h
+    exact ih ht
+
+end ConLeche.Model
+
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
@@ -61,30 +92,6 @@ theorem memberSort (i : Fin I.p.members.length) :
   have ⟨s, checked, hs⟩ := run
   have ⟨_, _, _, _, _, bs, strip⟩ := checkBlockTele_shape checked
   exact ⟨s, bs, strip, hs⟩
-
-/-- A type that strips to a sort has that sort as its body and as its former result sort. -/
-theorem result {n : Nat} {e : Expr} {bs : List Expr} {s : Level}
-    (h : e.stripPis n = some (bs, .sort s)) :
-    piBody n e = .sort s ∧ formerResSort e = some s := by
-  induction n generalizing e bs with
-  | zero =>
-    simp only [Expr.stripPis, Option.some.injEq, Prod.mk.injEq] at h
-    rw [h.2]
-    exact ⟨rfl, rfl⟩
-  | succ n ih =>
-    obtain ⟨A, B, rfl, _⟩ := stripPis_succ (show (e.stripPis (n + 1)).isSome = true by rw [h]; rfl)
-    simp only [Expr.stripPis, Option.map_eq_some_iff, Prod.mk.injEq] at h
-    obtain ⟨⟨ds, y⟩, hy, _, rfl⟩ := h
-    exact ih hy
-
-theorem splitBody {a b : Nat} {e : Expr} (h : (e.stripPis (a + b)).isSome = true) :
-    piBody b (piBody a e) = piBody (a + b) e := by
-  induction a generalizing e with
-  | zero => rw [Nat.zero_add]; rfl
-  | succ a ih =>
-    rw [Nat.succ_add] at h ⊢
-    obtain ⟨_, _, rfl, ht⟩ := stripPis_succ h
-    exact ih ht
 
 variable (m : EnvModel V env) (off : OffBase env m.M)
 include off
@@ -146,7 +153,7 @@ theorem readFormer {N : Name → List Nat → V} (ag : AgreeOn env m.M N)
   refine piTele_congr _ fun ps _ => ?_
   rw [eval_piTele _ _ (stripPis_piBody _ _ _ h)]
   refine piTele_congr _ fun xs _ => ?_
-  rw [splitBody h, (result strip).1, eval_sort, hs]
+  rw [piBody_piBody h, (stripPis_sort strip).1, eval_sort, hs]
 
 variable (S : I.Stored)
 include S
@@ -165,7 +172,7 @@ theorem Stored.reads {N : Name → List Nat → V} (ag : AgreeOn env m.M N) :
   · rcases (I.memberAt i).how with ⟨_, he⟩ | ⟨hh, _⟩
     · have ⟨s, _, h, _⟩ := I.memberSort i
       rw [hn, hi, ← he]
-      exact ⟨by rw [h]; rfl, s, (result h).1⟩
+      exact ⟨by rw [h]; rfl, s, (stripPis_sort h).1⟩
     simp [hd] at hh
   · unfold evalS
     rw [← eval_congr_φ (assign_map_self ψ I.p.lps) ρ₀ (I.declaredWF i).1]
@@ -200,9 +207,9 @@ theorem Stored.capsOk : LfpCaps env₂ (I.datum m.M) := by
       · have ⟨s, _, h, hs⟩ := I.memberSort i
         have hd := piDefined (I.p.nP + I.p.members[i.val].nIdx)
           (checkConstantVal_typeWF (I.checkedMember i)).2.1
-        rw [(result h).1, (I.memberAt i).lps, I.declaredLevels i] at hd
+        rw [(stripPis_sort h).1, (I.memberAt i).lps, I.declaredLevels i] at hd
         have hv := Level.eval_ext (u := s) (ps := I.p.lps) hd (assign_map_self ψ I.p.lps)
-        rw [← he, formerZ, (result h).2]
+        rw [← he, formerZ, (stripPis_sort h).2]
         dsimp only
         rw [PropWhen.zeronessOf_sound, ← hv, hs, beq_iff_eq]
         exact hz

@@ -7,6 +7,7 @@ import ConLeche.Verify.CheckerF
 import ConLeche.Verify.Extend.Inversions
 import ConLeche.Model.Capstone
 import ConLeche.Semantics.EvalGen
+import ConLeche.Verify.Inductives.RunInversions
 
 public section
 
@@ -22,6 +23,78 @@ up to the major is the generated algebra's prefix, indices and major (`RuleAt.fi
 `RuleAt.full`, `RuleAt.first`).  The rule proofs that follow (`Arguments` to `FiringLaws`)
 consume them.
 -/
+
+namespace ConLeche.Model
+open Sem SetModel SetTheory Tower
+
+universe w
+
+section
+variable {V : Type w} {M : Name → List Nat → V} {ψ : Name → Nat} {σ : Nat → V} {ρ : BVarIdx → V}
+  [SetTheory V]
+
+/-- Equal telescopes of length `n` have equal prefixes of length `k ≤ n`. -/
+theorem teleEq_prefix {A B : Expr} {n k : Nat}
+    (ha : (A.stripPis n).isSome = true) (hb : (B.stripPis n).isSome = true)
+    (h : TeleEq (evalTele M ψ σ n ρ A) (evalTele M ψ σ n ρ B)) (le : k ≤ n) :
+    TeleEq (evalTele M ψ σ k ρ A) (evalTele M ψ σ k ρ B) := by
+  induction k generalizing A B n ρ with
+  | zero => trivial
+  | succ k ih =>
+    cases n with
+    | zero => exact nomatch le
+    | succ n =>
+      obtain ⟨_, _, rfl, fa⟩ := stripPis_succ ha
+      obtain ⟨_, _, rfl, fb⟩ := stripPis_succ hb
+      have ⟨e, cont⟩ := TeleEq_cons.mp h
+      exact TeleEq_cons.mpr ⟨e, fun x hx => ih (ρ := push x ρ) fa fb (cont x hx) (Nat.le_of_succ_le_succ le)⟩
+
+end
+
+section
+variable {V : Type w} {M : Name → List Nat → V} {ψ : Name → Nat} {σ : Nat → V} {ρ : BVarIdx → V}
+  [SetTheory V]
+
+/-- A telescope's value depends only on the assignment of the level parameters it mentions. -/
+theorem evalTele_level_congr {φ : Name → Nat} {ps : List Name} (eq : ∀ p ∈ ps, ψ p = φ p)
+    {e : Expr} (h : e.allLevelParamsDefined ps = true) (n : Nat) :
+    evalTele M ψ σ n ρ e = evalTele M φ σ n ρ e := by
+  induction n generalizing e ρ with
+  | zero => rfl
+  | succ n ih =>
+    cases e <;> simp only [evalTele] <;>
+      try exact congrArg (TeleS.cons empty) (funext fun _ => evalTele_bvar0 _ _ _)
+    simp only [Expr.allLevelParamsDefined, Bool.and_eq_true] at h
+    rw [eval_congr_φ eq ρ h.1]
+    exact congrArg (TeleS.cons _) (funext fun x => ih (ρ := push x ρ) h.2)
+
+end
+
+section
+variable {V : Type w} {M : Name → List Nat → V} {ψ : Name → Nat} {σ : Nat → V} {τ : Nat → V}
+  {ρ : BVarIdx → V} [SetTheory V]
+
+/-- An evaluated telescope that equals an opened binder list `bs ++ cs` equals the opened `bs`
+on its first `bs.length` binders. -/
+theorem evalTele_openTele_prefix (bs cs : List Expr) {d : Nat} {e : Expr} {ρ' : BVarIdx → V}
+    (strip : (e.stripPis (bs ++ cs).length).isSome = true)
+    (eq : evalTele M ψ σ (bs ++ cs).length ρ e = openTele M ψ ρ' τ d (bs ++ cs)) :
+    evalTele M ψ σ bs.length ρ e = openTele M ψ ρ' τ d bs := by
+  induction bs generalizing ρ τ d e with
+  | nil => rfl
+  | cons b bs ih =>
+    rw [List.cons_append, List.length_cons] at strip
+    obtain ⟨A, B, rfl, rest⟩ := stripPis_succ strip
+    simp only [List.cons_append, List.length_cons, evalTele, openTele, TeleS.cons.injEq] at eq
+    simp only [List.length_cons, evalTele, openTele]
+    rw [eq.1]
+    refine congrArg (TeleS.cons _) (funext fun x => ?_)
+    have tail := congrFun eq.2 x
+    exact ih (τ := setF τ d x) (d := d + 1) (ρ := push x ρ) rest tail
+
+end
+
+end ConLeche.Model
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
@@ -131,7 +204,7 @@ theorem ruleAt (scope : ClassGenScoped I.gen.g) {r : RecShape} (hr : r ∈ I.p.r
     | some a =>
       unfold recFire
       rw [ite_eq_left (by rw [tgt, e]; exact small a e)]
-  have names := congrArg (fun ns : List Name => ns[j]?) (shapeNames shape)
+  have names := congrArg (fun ns : List Name => ns[j]?) (streamRulesShape_names shape)
   change (r.rules.map RecRule.ctor)[j]? = ((I.row c).ctors.map (·.1.name))[j]? at names
   rw [List.getElem?_map, hj, List.getElem?_map, I.branchAt c l] at names
   have outEq := run.hout
@@ -201,42 +274,13 @@ variable {raw : BlockShape} {I : IndSig env block raw env₂} {r : RecShape} {rl
 
 theorem bareMono (I : IndSig env block raw env₂) (n : Name) (h : (I.headEnv.find? n).isSome) :
     (I.bareEnv.find? n).isSome := by
-  have ⟨cs, eq, _⟩ := bareLayout I.p 0 (I.out.map fun t => (t.1, t.2.1.nIdx)) I.headEnv
+  have ⟨cs, eq, _⟩ := consBlockRecsBare_layout I.p 0 (I.out.map fun t => (t.1, t.2.1.nIdx)) I.headEnv
   rw [bareEnv, eq]
   change ((cs.reverse ++ I.headEnv.consts).find? (·.name == n)).isSome = true
   rw [List.find?_append]
   cases cs.reverse.find? (·.name == n) with
   | none => exact h
   | some => rfl
-
-/-- Equal telescopes of length `n` have equal prefixes of length `k ≤ n`. -/
-theorem telePrefix {A B : Expr} {n k : Nat}
-    (ha : (A.stripPis n).isSome = true) (hb : (B.stripPis n).isSome = true)
-    (h : TeleEq (evalTele M ψ σ n ρ A) (evalTele M ψ σ n ρ B)) (le : k ≤ n) :
-    TeleEq (evalTele M ψ σ k ρ A) (evalTele M ψ σ k ρ B) := by
-  induction k generalizing A B n ρ with
-  | zero => trivial
-  | succ k ih =>
-    cases n with
-    | zero => exact nomatch le
-    | succ n =>
-      obtain ⟨_, _, rfl, fa⟩ := stripPis_succ ha
-      obtain ⟨_, _, rfl, fb⟩ := stripPis_succ hb
-      have ⟨e, cont⟩ := TeleEq_cons.mp h
-      exact TeleEq_cons.mpr ⟨e, fun x hx => ih (ρ := push x ρ) fa fb (cont x hx) (Nat.le_of_succ_le_succ le)⟩
-
-/-- A telescope's value depends only on the assignment of the level parameters it mentions. -/
-theorem teleLevel {φ : Name → Nat} {ps : List Name} (eq : ∀ p ∈ ps, ψ p = φ p)
-    {e : Expr} (h : e.allLevelParamsDefined ps = true) (n : Nat) :
-    evalTele M ψ σ n ρ e = evalTele M φ σ n ρ e := by
-  induction n generalizing e ρ with
-  | zero => rfl
-  | succ n ih =>
-    cases e <;> simp only [evalTele] <;>
-      try exact congrArg (TeleS.cons empty) (funext fun _ => evalTele_bvar0 _ _ _)
-    simp only [Expr.allLevelParamsDefined, Bool.and_eq_true] at h
-    rw [eval_congr_φ eq ρ h.1]
-    exact congrArg (TeleS.cons _) (funext fun x => ih (ρ := push x ρ) h.2)
 
 variable (q : I.RuleAt r rl)
 include q
@@ -263,10 +307,10 @@ theorem RuleAt.domains (b : EnvModel V I.headEnv) (a : EnvModel V I.bareEnv)
   have wd := checkedType b.normalize b.normalize_offBase ck ψ
   have wg := (sortRow (harvestClaims b.normalize b.normalize_offBase ψ) b.wf inf sort fg bg).1
   have ⟨_, _, _, _, _, _, as, _, bs, _, oa, ob, ds, _⟩ := recTyCheck_inv cmp
-  refine telePrefix (stripPis_isSome_of_openPisAtFvars _ oa)
+  refine teleEq_prefix (stripPis_isSome_of_openPisAtFvars _ oa)
     (stripPis_isSome_of_openPisAtFvars _ ob) ?_ le
-  apply compareParams (a := r.cvR) (b := {r.cvR with type := q.type})
-    (harvestClaims a.normalize a.normalize_offBase ψ) (closedType ck) ⟨fg, bg⟩
+  apply teleEq_of_defEq_domains (a := r.cvR) (b := {r.cvR with type := q.type})
+    (harvestClaims a.normalize a.normalize_offBase ψ) (checkConstantVal_closed ck) ⟨fg, bg⟩
     ((WD_congr_M ba ρ₀ cs).mp wd.1) ((WD_congr_M ba ρ₀ cg).mp wg) oa ob
   intro i hi
   have ⟨u, v, hu, hv, he⟩ := recDomsAt_inv ds i (Nat.zero_le _) (by simpa using hi)
@@ -286,7 +330,7 @@ theorem RuleAt.fit (b : EnvModel V I.headEnv) (a : EnvModel V I.bareEnv)
   unfold recAssign lv at eq ⊢
   rw [← q.levels] at eq ⊢
   unfold teleS
-  rw [evalTele_instLevels, ← teleLevel (assign_map_eval ψ _ _ hu) hs]
+  rw [evalTele_instLevels, ← evalTele_level_congr (assign_map_eval ψ _ _ hu) hs]
   exact eq.fitsS_iff
 
 end
@@ -295,24 +339,6 @@ section
 
 variable {raw : BlockShape} {I : IndSig env block raw env₂} {r : RecShape} {rl : RecRule}
   {M : Name → List Nat → V} {ψ : Name → Nat} {σ τ : Nat → V} {ρ : BVarIdx → V}
-
-/-- An evaluated telescope that equals an opened binder list `bs ++ cs` equals the opened `bs`
-on its first `bs.length` binders. -/
-theorem cutOpen (bs cs : List Expr) {d : Nat} {e : Expr} {ρ' : BVarIdx → V}
-    (strip : (e.stripPis (bs ++ cs).length).isSome = true)
-    (eq : evalTele M ψ σ (bs ++ cs).length ρ e = openTele M ψ ρ' τ d (bs ++ cs)) :
-    evalTele M ψ σ bs.length ρ e = openTele M ψ ρ' τ d bs := by
-  induction bs generalizing ρ τ d e with
-  | nil => rfl
-  | cons b bs ih =>
-    rw [List.cons_append, List.length_cons] at strip
-    obtain ⟨A, B, rfl, rest⟩ := stripPis_succ strip
-    simp only [List.cons_append, List.length_cons, evalTele, openTele, TeleS.cons.injEq] at eq
-    simp only [List.length_cons, evalTele, openTele]
-    rw [eq.1]
-    refine congrArg (TeleS.cons _) (funext fun x => ?_)
-    have tail := congrFun eq.2 x
-    exact ih (τ := setF τ d x) (d := d + 1) (ρ := push x ρ) rest tail
 
 variable (q : I.RuleAt r rl) (scope : ClassGenScoped I.gen.g)
 include q scope
@@ -373,7 +399,7 @@ theorem RuleAt.first (M : Name → List Nat → V) (φ : Name → Nat) :
   rw [q.prefixLen]
   unfold teleS at eq ⊢
   rw [List.append_assoc] at strip eq
-  exact heq_of_eq (cutOpen I.gen.pre _ strip (eq_of_heq eq))
+  exact heq_of_eq (evalTele_openTele_prefix I.gen.pre _ strip (eq_of_heq eq))
 
 end
 

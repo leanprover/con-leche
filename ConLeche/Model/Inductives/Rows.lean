@@ -20,16 +20,18 @@ wherever a later field uses them, the body is a well-denoted type and projection
 block's tables.
 -/
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model
 open Sem SetModel SetTheory Tower
 
 universe w
-variable {V : Type w} [SetTheory V] {M : Name → List Nat → V} {ψ : Name → Nat}
-  {ρ τ : BVarIdx → V} {e : Expr} {n k : Nat}
 
-/-- `unused` for a telescope: one in which bound variable `k` does not occur reads alike
+section
+variable {V : Type w} {M : Name → List Nat → V} {ψ : Name → Nat} {ρ : BVarIdx → V} {e : Expr}
+  {n : Nat} {k : Nat} [SetTheory V]
+
+/-- `eval_instE_unused` for a telescope: one in which bound variable `k` does not occur reads alike
 whatever value `k` takes. -/
-theorem unusedTele (h : e.hasLooseBVar k = false) (strip : (e.stripPis n).isSome = true)
+theorem evalTele_instE_unused (h : e.hasLooseBVar k = false) (strip : (e.stripPis n).isSome = true)
     (x y : V) (ρ : Nat → V) :
     evalTele M ψ σ₀ n (instE k x ρ) e = evalTele M ψ σ₀ n (instE k y ρ) e := by
   induction n generalizing e k ρ with
@@ -37,12 +39,17 @@ theorem unusedTele (h : e.hasLooseBVar k = false) (strip : (e.stripPis n).isSome
   | succ n ih =>
     obtain ⟨_, _, rfl, hb⟩ := stripPis_succ strip
     have ⟨ha, h⟩ := Bool.or_eq_false_iff.mp h
-    rw [evalTele, evalTele, (unused ha x y ρ).1]
+    rw [evalTele, evalTele, (eval_instE_unused ha x y ρ).1]
     refine congrArg (TeleS.cons _) (funext fun z => ?_)
     rw [push_instE, push_instE]
     exact ih h hb _
 
-theorem boundedAfter (cl : e.looseBVarsBounded k = true)
+end
+
+section
+variable {e : Expr} {n : Nat} {k : Nat}
+
+theorem piBody_looseBVarsBounded (cl : e.looseBVarsBounded k = true)
     (strip : (e.stripPis n).isSome = true) :
     (piBody n e).looseBVarsBounded (k + n) = true := by
   induction n generalizing e k with
@@ -53,7 +60,13 @@ theorem boundedAfter (cl : e.looseBVarsBounded k = true)
     rw [show k + (n + 1) = k + 1 + n by omega]
     exact ih h hb
 
-theorem belowCons {vs : List Expr} {a : Expr} (hv : vs.length = n)
+end
+
+section
+variable {V : Type w} {M : Name → List Nat → V} {ψ : Name → Nat} {ρ : BVarIdx → V} {τ : BVarIdx → V}
+  {n : Nat} [SetTheory V]
+
+theorem push_ilV_of_below {vs : List Expr} {a : Expr} (hv : vs.length = n)
     (eq : ∀ j, j < n → ρ j = ilV M ψ σ₀ vs 0 τ j) :
     ∀ j, j < n + 1 → push (eval M ψ σ₀ τ a) ρ j = ilV M ψ σ₀ (a :: vs) 0 τ j := by
   intro j hj
@@ -65,6 +78,17 @@ theorem belowCons {vs : List Expr} {a : Expr} (hv : vs.length = n)
       show j < vs.length by omega, show j + 1 < vs.length + 1 by omega,
       List.getElem_cons_succ, push] at h ⊢
     exact h
+
+end
+
+end ConLeche.Model
+
+namespace ConLeche.Model.IndSig
+open Sem SetModel SetTheory Tower
+
+universe w
+variable {V : Type w} [SetTheory V] {M : Name → List Nat → V} {ψ : Name → Nat}
+  {ρ τ : BVarIdx → V} {e : Expr} {n k : Nat}
 
 /-- The induction behind `projectionBody`, over the field binders from `i` on: `rows` are the
 bodies `structProjBodiesGo` builds from binder `i`, read in the frame `τ` of the parameters
@@ -103,7 +127,7 @@ theorem projectionRow {C : Expr} {T : Name} {p i t : Nat} {fs : List V} {x : V}
       exact ⟨dom, hx⟩
     have bound : (C.stripPis (p + i + 1)).isSome = true :=
       stripPis_isSome_le (by omega) all
-    have eB : piBody (p + i + 1) C = B := by rw [← splitBody bound, he]; rfl
+    have eB : piBody (p + i + 1) C = B := by rw [← piBody_piBody bound, he]; rfl
     let a := structProjArgP T i
     have av : eval M ψ σ₀ τ a = field (i + 1) x := by
       rw [show a = Expr.proj T i (.bvar 0) from rfl, eval_proj, eval_bvar, subject]
@@ -114,12 +138,12 @@ theorem projectionRow {C : Expr} {T : Name} {p i t : Nat} {fs : List V} {x : V}
       · rw [read i lo (.inr use)]
         exact ⟨(rest _ hx).1, hf⟩
       have ⟨⟨_, b⟩, st⟩ := Option.isSome_iff_exists.mp bound
-      have eb := (stripBody st).symm.trans eB
+      have eb := (piBody_of_stripPis st).symm.trans eB
       subst b
       have free : B.hasLooseBVar 0 = false := by
         simpa [structUsedLater, st, Expr.hasLooseBVarB_eq] using use
-      have w := (unused (M := M) (ψ := ψ) free (field (i + 1) x) fs[i] ρ).2
-      have f := unusedTele (M := M) (ψ := ψ) free tail (field (i + 1) x) fs[i] ρ
+      have w := (eval_instE_unused (M := M) (ψ := ψ) free (field (i + 1) x) fs[i] ρ).2
+      have f := evalTele_instE_unused (M := M) (ψ := ψ) free tail (field (i + 1) x) fs[i] ρ
       rw [instE_zero, instE_zero] at w f
       rw [w, f]
       exact ⟨(rest _ hx).1, hf⟩
@@ -128,7 +152,7 @@ theorem projectionRow {C : Expr} {T : Name} {p i t : Nat} {fs : List V} {x : V}
       exact ⟨trivial, ok i lo⟩
     rw [Nat.add_comm n 1, ← Nat.add_assoc (p + i)] at all
     have res := ih next eB all hb step.1 step.2 (by simp [len, Nat.add_assoc])
-      (by simpa using And.intro arg args) (belowCons len eq) (by omega) (by omega)
+      (by simpa using And.intro arg args) (push_ilV_of_below len eq) (by omega) (by omega)
     dsimp only
     rw [show t - i = t - (i + 1) + 1 by omega, List.getD_eq_getElem?_getD,
       List.getElem?_cons_succ]
@@ -152,7 +176,7 @@ theorem projectionBody {T : Name} {ps fs : List V} {x : V} {p t : Nat} {rows : A
   have sh := stripPis_isSome_le (Nat.le_add_right _ _) strip
   have ⟨⟨_, b⟩, h⟩ := Option.isSome_iff_exists.mp sh
   unfold structProjBodies at bodies
-  rw [h, ← stripBody h] at bodies
+  rw [h, ← piBody_of_stripPis h] at bodies
   obtain ⟨bs, go, rfl⟩ := Option.map_eq_some_iff.mp bodies
   let τ := push x (pushList ps ρ₀)
   have size : (structProjPs p).reverse.length = p := by simp [structProjPs]
@@ -167,9 +191,9 @@ theorem projectionBody {T : Name} {ps fs : List V} {x : V} {p t : Nat} {rows : A
       hj, List.getElem_reverse, eval_bvar]
     rw [show p - (p - 1 - j) = j + 1 by omega]
     rfl
-  have bounds := boundedAfter cl sh
+  have bounds := piBody_looseBVarsBounded cl sh
   rw [Nat.zero_add] at bounds
-  have after := afterFit sh wd pars
+  have after := wellDenotedTy_piBody_of_fit sh wd pars
   have res := projectionRow (C := e) (p := p) (τ := τ) rfl lt ok read go rfl strip bounds
     after.1 fit size init eq (Nat.zero_le _) (by have := fit.length_eq; omega)
   rw [pushList_append]

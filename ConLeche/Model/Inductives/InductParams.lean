@@ -117,12 +117,13 @@ theorem Stored.matchArguments (S : I.Stored) (m : EnvModel V env) (off : OffBase
       (B' := fun ps => piTele (I.indices m.M us₀ ps i) fun _ => (univ (I.height us₀) : V)) (fun _ _ => rfl)
     change I.heads m.M I.p.members[i.val].cvT.name us₀ ∈ˢ _
     exact (S.atMember m.M i us₀).symm ▸ (read.symm ▸ (tele.symm ▸ mem))
-  have ⟨_, compare⟩ := classMatchSplit hit
+  have ⟨_, compare⟩ := targetClassMatch_split hit
   rw [I.rowPfvs c, lenF] at compare
   rw [I.rootParamLen] at compare
-  have claims : HarvestClaims I.headEnv (I.heads m.M) φ := hb ▸ claimsOf inputs
-  refine matchValues (τ := τ) compare claims typed fitA fitB (fun e bound => ?_) fun e t bound run => ?_
-  · exact compareValue ρ₀
+  have claims : HarvestClaims I.headEnv (I.heads m.M) φ := hb ▸ harvestClaims_of_inputs inputs
+  refine targetParamsDefEq_values (τ := τ) compare claims typed fitA fitB
+      (fun e bound => ?_) fun e t bound run => ?_
+  · exact eval_targetAbs ρ₀
       (fun i hi => by
         have ⟨v, hv⟩ := openPisAtFvars_index _ _ _ op i _
           (List.getElem?_eq_getElem hi)
@@ -139,7 +140,7 @@ theorem Stored.matchArguments (S : I.Stored) (m : EnvModel V env) (off : OffBase
           (l := I.p.members) (i := i) (h := by simpa [BlockShape.memberNames] using hi)).symm.trans eq
         rw [hole i ht, eval_fvar, holeValue i ht, List.map_map]
         exact congrArg (fun n => N n us₀) nm) (Expr.fvarsBelow_iff.mpr (Expr.fvarB_eq e ▸ bound))
-  exact compareFrame (fun x hx => vars x hx) bound run
+  exact targetAbs_frame (fun x hx => vars x hx) bound run
 
 /-- **A matched class at a nested frame**: if class `c` matches the frame's key read back and its
 inductive is in the frame's group, it is a `GroupClass` of the frame's datum `D` at the key's
@@ -188,15 +189,17 @@ theorem Stored.groupClassMatch (S : I.Stored) (m : EnvModel V env) (off : OffBas
       exact List.mem_map_of_mem (List.getElem_mem _))).elim
   let B := ty.instantiateLevelParams cv.levelParams us
   let T := evalTele N φ σ₀ D.nP ρ₀ B
-  have ⟨lv, _⟩ := classMatchSplit hit
+  have ⟨lv, _⟩ := targetClassMatch_split hit
   have qEq : A.φ = q := by
     change Level.substFn φ A.D.lps C.lvls = _
     rw [dEq]
     exact funext (Level.substFn_of_evalEqList _ (Level.isEquivList_sound lv φ))
-  have ⟨s, read⟩ := A.toClassModel.readFamily a ha (ha ▸ claimsOf (aInputs (A.assign φ))) hf found fam
+  have ⟨s, read⟩ := A.toClassModel.readFamily a ha
+      (ha ▸ harvestClaims_of_inputs (aInputs (A.assign φ))) hf found fam
   have fl := (FamilyRead.fit read A.params idx).1
   have len : (I.arguments m.M ls xs c).length = A.D.nP := A.params.length_eq
-  have typed := (familyDenoted (φ := φ) (fun ψ => claimsOf (aInputs ψ)) hf facts.lvls fam σ₀).2.2
+  have typed :=
+      (familyDenoted (φ := φ) (fun ψ => harvestClaims_of_inputs (aInputs ψ)) hf facts.lvls fam σ₀).2.2
   have strip : (B.stripPis D.nP).isSome = true := by
     have st := Expr.stripPis_instantiateLevelParams_isSome cv.levelParams us _ facts.strip
     rwa [F.params] at st
@@ -208,7 +211,8 @@ theorem Stored.groupClassMatch (S : I.Stored) (m : EnvModel V env) (off : OffBas
     rw [dEq, evalTele_instLevels, lvEq, ← evalTele_instLevels] at small
     exact small
   have arg : FitsS T ps := by
-    have ⟨free, bd, wd⟩ := familyDenoted (φ := φ) (fun ψ => claimsOf (aInputs ψ)) hf facts.lvls fam τ
+    have ⟨free, bd, wd⟩ := familyDenoted (φ := φ)
+        (fun ψ => harvestClaims_of_inputs (aInputs ψ)) hf facts.lvls fam τ
     have ⟨fr, _, ok⟩ := Rules.frame_closed (M := a.M) (φ := φ) (σ := τ)
       (d := I.gen.ctx.hiAt prog.length) free bd
     have lookup : I.gen.ctx.find? p.1 = some (.indInfo cv caps) := by rwa [F.lookup, name]

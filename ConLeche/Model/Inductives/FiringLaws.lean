@@ -114,7 +114,7 @@ theorem RuleEntry.firingBranch (lx : xs.length = r.mI) (ly : ys.length = np + rl
     refine e.toSelected.branch.mpr ⟨e.hj, hf, Eq.symm ?_, value⟩
     have len := (e.actualFit valid sound).1.length_eq
     rw [List.length_drop, lx] at len
-    refine pinEq ?_ ((e.indexFit e.hj hf).length_eq.trans len.symm) lx (pin eq)
+    refine iotaIndexPin_eq_drop ?_ ((e.indexFit e.hj hf).length_eq.trans len.symm) lx (pin eq)
     conv => lhs; rw [ly, split]
     exact e.readTarget levels hf
   rw [value] at eq valid ⊢
@@ -136,7 +136,7 @@ theorem RuleEntry.assignment (hv : vs.length = cv.levelParams.length) :
   rw [hf, Option.some.injEq, ConstantInfo.indInfo.injEq] at hf'
   rw [← hf'.1] at lp
   rw [lp, ← e.lps] at nd
-  rw [← e.lps, paramMap ψ nd hv]
+  rw [← e.lps, substFn_map_params ψ nd hv]
 
 include e in
 /-- **(S)**: when the constructor's family is never `Prop` at the comparand levels (`FamNZ`), no
@@ -182,7 +182,7 @@ theorem RuleEntry.nonpoint (S : I.Stored) (wf : EnvWF I.headEnv)
     rw [PropWhen.isNever_iff.mp never] at held
     exact nomatch held
   have res := Expr.constsResolve_getAppFn (piBody_constsResolve (e.D.nP + e.D.nF e.t q.j) e.resolved)
-  rw [stripBody strip, Expr.getAppFn_mkAppN] at res
+  rw [piBody_of_stripPis strip, Expr.getAppFn_mkAppN] at res
   change (I.headEnv.find? (e.D.member e.t)).isSome = true at res
   have ⟨ci, f⟩ := Option.isSome_iff_exists.mp res
   rw [Option.some.inj ((S.keepPushed I.headLayout I.headSub f).symm.trans stored)] at f
@@ -248,7 +248,7 @@ theorem RuleEntry.firstFit (hv : lv ψ vs = a.D.lps.map a.φ)
     FitsS (teleS N ψ ps.length (cv.type.instantiateLevelParams cv.levelParams vs)) ps := by
   have args := q.parameters (ψ := ψ) a.scope a.ag a.args a.hu a.hx
   rw [← a.argsCount] at args
-  rw [read.1, sameParams read args]
+  rw [read.1, ruleParamsRead_unique read args]
   exact (a.paramFit hv).mpr a.params
 
 /-- **Forward typing**: the constructor applied to the rule's parameters and fitting fields,
@@ -266,7 +266,7 @@ theorem RuleEntry.forward
   have args := q.parameters (ψ := ψ) a.scope a.ag a.args a.hu a.hx
   rw [← a.argsCount] at args
   have lp := read.1
-  have eq := sameParams read args
+  have eq := ruleParamsRead_unique read args
   subst ps
   rw [List.length_append, lp, hf] at fit pin
   have ⟨_, field⟩ := (a.fit hv lp).mp fit
@@ -280,7 +280,7 @@ theorem RuleEntry.forward
   have lx : (xs ++ is).length = r.mI := by
     rw [List.length_append, a.hx, hi, q.major]
     omega
-  have target := pinEq (a.readTarget hv field) len lx pin
+  have target := iotaIndexPin_eq_drop (a.readTarget hv field) len lx pin
   rw [List.drop_left' a.hx] at target
   rw [← target]
   exact good

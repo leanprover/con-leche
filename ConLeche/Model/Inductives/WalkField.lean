@@ -23,6 +23,31 @@ proves it from the derivation.  The support proof (`supportReading`, SupportFiel
 the recursors' field induction (`InductLeaf.lean`, `InductFieldRec.lean`) use it.
 -/
 
+namespace ConLeche.Model
+open Sem SetModel SetTheory Tower
+
+universe u
+
+section
+variable {V : Type u} {E : Env} {M : Name → List Nat → V} {ψ : Name → Nat} {d : Nat} {e : Expr}
+  {w : Expr} [SetTheory V]
+
+/-- **The whnf step reads alike**: the reduct is framed at `d`, and wherever `e` is placed and
+well denoted, the reduct reads as `e` and is placed and well denoted too. -/
+theorem whnf_eval (wf : EnvWF E) (claims : HarvestClaims E M ψ)
+    (h : (pureOps .verified).whnf E d e = .ok w) (fr : Frame d e) :
+    Frame d w ∧ ∀ {σ}, FvarsOk M ψ σ e → WellDenotedTy M ψ σ ρ₀ e →
+      eval M ψ σ ρ₀ e = eval M ψ σ ρ₀ w ∧ FvarsOk M ψ σ w ∧ WellDenotedTy M ψ σ ρ₀ w := by
+  have sub := whnf_fvarLeaves wf (show whnf .verified false E d e = .ok w from h)
+  refine ⟨⟨whnf_WScoped wf h fr.1, whnf_looseBVars wf h fr.2.1,
+    fun l hl => fr.2.2 _ (sub _ hl)⟩, fun {σ} ok wd => ?_⟩
+  have ⟨den, eq⟩ := claims.whnf h fr σ ok wd.1 wd.2.ne_pt
+  exact ⟨eq, ok.of_subset sub, den, eq ▸ wd.2⟩
+
+end
+
+end ConLeche.Model
+
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
@@ -56,18 +81,6 @@ inductive FieldLeaf (E : Env) (ctx : NestCtx) (prog : List NestHole) (ts : List 
     PosD (pureOps .verified) E ctx (.frame anc us (w.getAppArgs.take np) grp) kids →
     FieldLeaf E ctx prog ts w (.nested b)
 
-/-- **The whnf step reads alike**: the reduct is framed at `d`, and wherever `e` is placed and
-well denoted, the reduct reads as `e` and is placed and well denoted too. -/
-theorem walkWhnf (wf : EnvWF E) (claims : HarvestClaims E M ψ)
-    (h : (pureOps .verified).whnf E d e = .ok w) (fr : Frame d e) :
-    Frame d w ∧ ∀ {σ}, FvarsOk M ψ σ e → WellDenotedTy M ψ σ ρ₀ e →
-      eval M ψ σ ρ₀ e = eval M ψ σ ρ₀ w ∧ FvarsOk M ψ σ w ∧ WellDenotedTy M ψ σ ρ₀ w := by
-  have sub := whnf_fvarLeaves wf (show whnf .verified false E d e = .ok w from h)
-  refine ⟨⟨whnf_WScoped wf h fr.1, whnf_looseBVars wf h fr.2.1,
-    fun l hl => fr.2.2 _ (sub _ hl)⟩, fun {σ} ok wd => ?_⟩
-  have ⟨den, eq⟩ := claims.whnf h fr σ ok wd.1 wd.2.ne_pt
-  exact ⟨eq, ok.of_subset sub, den, eq ▸ wd.2⟩
-
 /-- **A walked field** `e` at the level `d`, of kind `k`, with the normal form
 `closeTelescope bs d w`: the domains `bs` mention no member and no hole, `w` is a leaf, both
 are framed at their levels, and wherever `e` is placed and well denoted it reads as the
@@ -90,7 +103,7 @@ inductive FieldRead (E : Env) (M : Name → List Nat → V) (ψ : Name → Nat)
 theorem FieldRead.leaf (wf : EnvWF E) (claims : HarvestClaims E M ψ)
     (h : (pureOps .verified).whnf E d e = .ok w) (fr : Frame d e)
     (leaf : FieldLeaf E ctx prog ts w k) : FieldRead E M ψ ctx prog ts d e k w := by
-  have ⟨fw, read⟩ := walkWhnf wf claims h fr
+  have ⟨fw, read⟩ := whnf_eval wf claims h fr
   refine .intro (bs := []) (by simp) leaf (by simp) fw (fun ok wd => ⟨(read ok wd).1, ?_⟩)
   intro ys hy
   rw [List.length_eq_zero_iff.mp hy.length_eq]
@@ -114,7 +127,7 @@ theorem fieldRead (wf : EnvWF E) (claims : HarvestClaims E M ψ)
     exact ⟨ok, wd⟩
   | @pi _ d _ _ a b _ _ _ hw _ free _ ih =>
     cases he
-    have ⟨frame, read⟩ := walkWhnf wf claims hw fr
+    have ⟨frame, read⟩ := whnf_eval wf claims hw fr
     have ⟨fa, wb, bb, lb, sa, sb⟩ := Rules.Frame.binder (.inr rfl) frame
     cases ih (Rules.Frame.open fa wb bb lb) rfl with
     | @intro bs w rest leaf binders fw body =>
@@ -149,14 +162,14 @@ theorem fieldRead (wf : EnvWF E) (claims : HarvestClaims E M ψ)
     exact .leaf wf claims hw fr (.hole (by simp) fn (nestHoleAt_of_frame lo atH) len free)
   | contNew hw _ fn fresh container len quot free ds inst head frame _ =>
     cases he
-    have scope := (walkWhnf wf claims hw fr).1.1
+    have scope := (whnf_eval wf claims hw fr).1.1
     exact .leaf wf claims hw fr (.nested fn fresh quot container len inst free (.inl rfl)
       (fun x hx => ⟨(ds x hx).1, WScoped.of_fvarsBelow
         (scope.getAppArgs x (List.mem_of_mem_take hx)) (Expr.fvarB_le (ds x hx).2)⟩)
       (List.mem_map_of_mem (f := (·.1)) (List.mem_of_mem_head? head)) List.mem_cons_self frame)
   | contHit hw _ fn fresh container len quot free ds inst mem frame _ =>
     cases he
-    have scope := (walkWhnf wf claims hw fr).1.1
+    have scope := (whnf_eval wf claims hw fr).1.1
     exact .leaf wf claims hw fr (.nested fn fresh quot container len inst free (.inr rfl)
       (fun x hx => ⟨(ds x hx).1, WScoped.of_fvarsBelow
         (scope.getAppArgs x (List.mem_of_mem_take hx)) (Expr.fvarB_le (ds x hx).2)⟩) mem List.mem_cons_self frame)

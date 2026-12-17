@@ -21,6 +21,26 @@ last sections read a class's constructors in its class model (`ClassModel.entrie
 `ClassModel.domain`, `ClassModel.inject`).  `FiringLaws` and `AtPoint` consume all of it.
 -/
 
+namespace ConLeche.Model
+open Sem SetModel SetTheory Tower
+
+universe w
+
+/-- Instantiating the first `ds.length` Π-binders keeps the next `n`. -/
+theorem instPisWith_stripPis {ds : List Expr} {e b : Expr} {n : Nat} (op : instPisWith ds e = some b)
+    (h : (e.stripPis (ds.length + n)).isSome = true) : (b.stripPis n).isSome = true := by
+  induction ds generalizing e with
+  | nil =>
+    simp only [instPisWith, Option.some.injEq] at op
+    subst b
+    simpa using h
+  | cons d ds ih =>
+    rw [List.length_cons, Nat.succ_add] at h
+    obtain ⟨_, _, rfl, tail⟩ := stripPis_succ h
+    exact ih op (Expr.stripPis_instantiate1_isSome _ 0 tail)
+
+end ConLeche.Model
+
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
@@ -239,19 +259,6 @@ section
 variable {V : Type w} [SetTheory V] {env₂ : Env} {N : Name → List Nat → V}
   {C : TargetMajor} {ψ : Name → Nat} {ps fs : List V}
 
-/-- Instantiating the first `ds.length` Π-binders keeps the next `n`. -/
-theorem stripAfter {ds : List Expr} {e b : Expr} {n : Nat} (op : instPisWith ds e = some b)
-    (h : (e.stripPis (ds.length + n)).isSome = true) : (b.stripPis n).isSome = true := by
-  induction ds generalizing e with
-  | nil =>
-    simp only [instPisWith, Option.some.injEq] at op
-    subst b
-    simpa using h
-  | cons d ds ih =>
-    rw [List.length_cons, Nat.succ_add] at h
-    obtain ⟨_, _, rfl, tail⟩ := stripPis_succ h
-    exact ih op (Expr.stripPis_instantiate1_isSome _ 0 tail)
-
 variable (A : ClassModel env₂ N C)
 
 /-- A constructor's field telescope, read from its stored type at parameters `ps`, is the class
@@ -279,7 +286,7 @@ theorem ClassModel.domain (hp : FitsS (A.D.params ψ) ps) {j : Nat} (hj : j < A.
   have sh := Option.isSome_iff_exists.mpr (Exists.intro _ strip)
   have h := sh
   rw [show A.D.nP = ds.length from len.symm] at h
-  have step := stripAfter op h
+  have step := instPisWith_stripPis op h
   have closedPh : ∀ x ∈ ds, x.looseBVarsBounded 0 = true := by
     intro x hx
     obtain ⟨_, _, rfl⟩ := List.mem_map.mp hx
@@ -287,14 +294,14 @@ theorem ClassModel.domain (hp : FitsS (A.D.params ψ) ps) {j : Nat} (hj : j < A.
   have val : ds.map (eval N ψ σ ρ₀) = ps := by
     unfold ds nestPhs
     rw [List.map_map]
-    exact phValues (hs := hs) hp.length_eq
+    exact crestVal_range (hs := hs) hp.length_eq
   have tele := (evalTele_instPisWith (M := N) (φ := ψ) σ ds ρ₀ n op closedPh h).1
   rw [val, len] at tele
   have irr : ∀ l, l < 0 → (σ₀ : Nat → V) l = σ l := fun _ h => absurd h (Nat.not_lt_zero _)
   have dom := (read ψ ps hs hp (by simp [hs, D, LfpDatum.holes])
     (LfpDatum.holes_mem A.ok.1.kN (lfpTuple_mem _ _ _ _).toU)).1
   rw [← eq, teleReplace (A.applied hp) hp cr.1 step] at dom
-  rw [evalTele_congr_σ irr _ _ (closedBody closed _), ← tele]
+  rw [evalTele_congr_σ irr _ _ (piBody_fvarsBelow_zero closed _), ← tele]
   exact dom
 
 /-- A constructor applied to parameters and fitting fields is the class model's encoding

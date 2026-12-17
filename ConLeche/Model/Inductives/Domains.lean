@@ -7,6 +7,7 @@ import ConLeche.Model.Fold
 import ConLeche.Verify.Inductives.BlockWF
 import ConLeche.Verify.Cached.BlockPushes
 import ConLeche.Model.Capstone
+import ConLeche.Verify.Inductives.RunInversions
 
 public section
 
@@ -20,6 +21,30 @@ the new constants' facts (`BeforeRules`); `Stored.context` instantiates it at `I
 stored type is well denoted and its parameters are the block's (`Stored.domains`), which gives
 the lfp record's `LfpCtorPars` (`Stored.ctorPars`).
 -/
+
+namespace ConLeche.Model
+open Sem SetTheory SetModel Tower
+
+universe w
+
+section
+variable {V : Type w} [SetTheory V]
+
+theorem evalTele_assign {M : Name → List Nat → V} {ψ : Name → Nat} {ps : List Name} {σ : Nat → V}
+    {e : Expr} (n : Nat) (ρ : BVarIdx → V) (h : e.allLevelParamsDefined ps = true) :
+    evalTele M (Level.assign ps (ps.map ψ)) σ n ρ e = evalTele M ψ σ n ρ e := by
+  induction n generalizing ρ e with
+  | zero => rfl
+  | succ n ih =>
+    cases e <;> simp only [evalTele] <;>
+      try exact congrArg (TeleS.cons empty) (funext fun _ => evalTele_bvar0 _ _ _)
+    simp only [Expr.allLevelParamsDefined, Bool.and_eq_true] at h
+    rw [eval_congr_φ (assign_map_self ψ ps) ρ h.1]
+    exact congrArg (TeleS.cons _) (funext fun x => ih (push x ρ) h.2)
+
+end
+
+end ConLeche.Model
 
 namespace ConLeche.Model.IndSig
 open Sem SetTheory SetModel Tower
@@ -40,23 +65,9 @@ theorem envFormers : I.E = env.pushDelta (blockFormers I.p (blockIsRec I.p)) [] 
 theorem formersSub : (blockFormers I.p (blockIsRec I.p)).Sublist (blockConstants I.p) :=
   (List.sublist_append_left _ _).trans (List.sublist_append_left _ _)
 
-/-- A constant found after a push is `env`'s or a pushed one. -/
-theorem atDelta {E : Env} {cs : List ConstantInfo} (layout : E = env.pushDelta cs [])
-    {n : Name} {ci : ConstantInfo} (h : E.find? n = some ci) :
-    env.find? n = some ci ∨ ci ∈ cs := by
-  rw [layout] at h
-  unfold Env.pushDelta Env.find? at h
-  simp only [List.find?_append] at h
-  cases e : cs.reverse.find? (·.name == n) with
-  | none => rw [e] at h; exact .inl h
-  | some a =>
-    rw [e] at h
-    obtain rfl := Option.some.inj h
-    exact .inr (List.mem_reverse.mp (List.mem_of_find?_eq_some e))
-
 theorem atFormers {n : Name} {ci : ConstantInfo} (h : I.E.find? n = some ci) :
     env.find? n = some ci ∨ ∃ i, ci = I.indInfo i :=
-  (atDelta I.envFormers h).imp_right I.formerEntry
+  (Env.find?_pushDelta_inv I.envFormers h).imp_right I.formerEntry
 
 /-- **What a push needs of a new constant** before the recursors' rules exist: a `Data` kind,
 its type, the constructor arity law, and, at a recursor, no rules. -/
@@ -92,7 +103,7 @@ theorem Stored.formersExt (wf : EnvWF env) : EnvExtS env I.E :=
 theorem Stored.keepPushed {E : Env} {cs : List ConstantInfo} (layout : E = env.pushDelta cs [])
     (sub : cs.Sublist (blockConstants I.p)) {n : Name} {ci : ConstantInfo}
     (found : E.find? n = some ci) : env₂.find? n = some ci := by
-  rcases atDelta layout found with old | new
+  rcases Env.find?_pushDelta_inv layout found with old | new
   · exact S.keep _ _ old
   rw [← Env.find?_name found]
   exact S.find (sub.subset new)
@@ -131,7 +142,7 @@ theorem Stored.prefixModel (m : EnvModel V env) {E : Env} {N : Name → List Nat
   have back : ∀ n cv mi rp k rules, E.find? n = some (.recInfo cv mi rp k rules) →
       ∀ r ∈ rules, env.find? n = some (.recInfo cv mi rp k rules) := by
     intro n cv mi rp k rules h r hr
-    rcases atDelta layout h with old | new
+    rcases Env.find?_pushDelta_inv layout h with old | new
     · exact old
     rw [(ok _ new).bare _ _ _ _ _ rfl] at hr
     exact nomatch hr
@@ -145,7 +156,7 @@ theorem Stored.prefixModel (m : EnvModel V env) {E : Env} {N : Name → List Nat
       exact ⟨_, _, _, _, ext.find _ _ found⟩)
     (recRulesS_ext ext m.wf m.laws.rec_ctors ag m.laws.rec_rules
       (fun _ _ _ _ _ _ _ hf hn r hr => by rw [back _ _ _ _ _ _ hf r hr] at hn; exact nomatch hn))
-  exact ⟨extendBy m wf ag laws ext.find (· ∈ cs) (atDelta layout)
+  exact ⟨extendBy m wf ag laws ext.find (· ∈ cs) (Env.find?_pushDelta_inv layout)
     (fun c h => (ok c h).type) (fun c h => (ok c h).data) (fun c h => (ok c h).arity), rfl, rfl⟩
 
 /-- **A model at the formers' environment**, valued by any `N` that agrees with `m` on `env` and
@@ -177,18 +188,6 @@ end
 section
 
 variable {raw : BlockShape} {I : IndSig env block raw env₂}
-
-theorem assignTele {M : Name → List Nat → V} {ψ : Name → Nat} {ps : List Name} {σ : Nat → V}
-    {e : Expr} (n : Nat) (ρ : BVarIdx → V) (h : e.allLevelParamsDefined ps = true) :
-    evalTele M (Level.assign ps (ps.map ψ)) σ n ρ e = evalTele M ψ σ n ρ e := by
-  induction n generalizing ρ e with
-  | zero => rfl
-  | succ n ih =>
-    cases e <;> simp only [evalTele] <;>
-      try exact congrArg (TeleS.cons empty) (funext fun _ => evalTele_bvar0 _ _ _)
-    simp only [Expr.allLevelParamsDefined, Bool.and_eq_true] at h
-    rw [eval_congr_φ (assign_map_self ψ ps) ρ h.1]
-    exact congrArg (TeleS.cons _) (funext fun x => ih (push x ρ) h.2)
 
 /-- `TeleEq` is transitive. -/
 theorem teleTrans {n : Nat} {S T U : TeleS V n} (h : TeleEq S T) (g : TeleEq T U) :
@@ -229,12 +228,13 @@ theorem Stored.domainsAt {N : Name → List Nat → V} (a : EnvModel V I.E)
   have cr := (checkConstantVal_typeWF h.1.2).2.2.1
   refine ⟨⟨(WD_congr_M ag ρ₀ cr).mp wd.1, ?_⟩, ?_⟩
   · rw [← eval_congr_M ag ρ₀ cr]; exact wd.2
-  have he := compareParams (harvestClaims a.normalize a.normalize_offBase ψ) (closedType h.1.2)
-    (closedType cv) wd.1
+  have he := teleEq_of_defEq_domains (harvestClaims a.normalize a.normalize_offBase ψ)
+      (checkConstantVal_closed h.1.2)
+    (checkConstantVal_closed cv) wd.1
     ((WD_congr_M pre ρ₀ resolved).mp (checkedType m off cv ψ).1) oa ob (checkStructDomsAt_inv doms)
   unfold teleS at he ⊢
   rw [evalTele_congr_M ag _ _ cr, ← evalTele_congr_M pre _ _ resolved,
-    ← assignTele _ _ levels] at he
+    ← evalTele_assign _ _ levels] at he
   have common := I.common m off i (I.p.lps.map ψ)
   unfold parameters assign at common
   rw [I.member_eq i] at common

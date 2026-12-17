@@ -27,6 +27,118 @@ constructor application that is the point (a proof): the law's parameter premise
 these.
 -/
 
+namespace ConLeche.Model
+open Sem SetModel SetTheory Tower
+
+universe w
+
+section
+variable {V : Type w} {N : Name → List Nat → V} {ψ : Name → Nat} {ps : List V} {fs : List V}
+  [SetTheory V]
+
+/-- A fit of a telescope of length `a + b` splits into the first `a` binders and the rest at
+those values. -/
+theorem fitsS_evalTele_add {a b : Nat} {t : Expr} {ρ : BVarIdx → V}
+    (strip : (t.stripPis a).isSome = true) (hp : ps.length = a) :
+    FitsS (evalTele N ψ σ₀ (a + b) ρ t) (ps ++ fs) ↔
+      FitsS (evalTele N ψ σ₀ a ρ t) ps ∧
+        FitsS (evalTele N ψ σ₀ b (pushList ps ρ) (piBody a t)) fs := by
+  refine ⟨?_, fun h => fitsS_evalTele_append strip h.1 h.2⟩
+  induction a generalizing ps t ρ with
+  | zero =>
+    have eq := List.length_eq_zero_iff.mp hp
+    subst ps
+    rw [Nat.zero_add]
+    exact fun h => ⟨trivial, h⟩
+  | succ a ih =>
+    obtain ⟨_, _, rfl, hs⟩ := stripPis_succ strip
+    cases ps with
+    | nil => exact nomatch hp
+    | cons x ps =>
+      rw [Nat.succ_add]
+      intro h
+      have ⟨hx, tail⟩ := FitsS_cons.mp h
+      have ⟨p, f⟩ := ih hs (Nat.succ.inj hp) tail
+      exact ⟨FitsS_cons.mpr ⟨hx, p⟩, f⟩
+
+end
+
+/-- The body of a Π-telescope uses only the level parameters the whole type uses. -/
+theorem piBody_allLevelParamsDefined {n : Nat} {t : Expr} {ks : List Name}
+    (strip : (t.stripPis n).isSome = true) (h : t.allLevelParamsDefined ks = true) :
+    (piBody n t).allLevelParamsDefined ks = true := by
+  induction n generalizing t with
+  | zero => exact h
+  | succ n ih =>
+    obtain ⟨_, _, rfl, hs⟩ := stripPis_succ strip
+    exact ih hs (Bool.and_eq_true_iff.mp h).2
+
+section
+variable {V : Type w} {N : Name → List Nat → V} {ψ : Name → Nat} {xs : List V} {ys : List V}
+  {np : Nat} [SetTheory V]
+
+/-- The index arguments of a constructor type's body, read as values. -/
+theorem iota_pinValues {tc head : Expr} {n m p : Nat} {as : List Expr} {zs : List V}
+    (body : piBody n tc = Expr.mkAppN head as)
+    (count : m = p ∨ as.length = np + (m - p))
+    (target : ((piBody n tc).getAppArgs.drop np).map (eval N ψ σ₀ (pushList ys ρ₀)) = zs)
+    (len : zs.length = m - p) (lx : xs.length = m) (i : Nat) (hi : i < m - p) :
+    eval N ψ σ₀ (pushList ys ρ₀) (as.getD (np + i) default) = zs.getD i empty ∧
+      xs.getD (p + i) empty = (xs.drop p).getD i empty := by
+  have ha := count.resolve_left (by omega)
+  rw [body, Expr.getAppArgs_mkAppN] at target
+  have l := congrArg List.length target
+  rw [List.length_map, List.length_drop, List.length_append] at l
+  have nil : head.getAppArgs = [] := List.length_eq_zero_iff.mp (by omega)
+  rw [nil, List.nil_append] at target
+  rw [← target, List.getD_eq_getElem (by omega : np + i < as.length),
+    List.getD_eq_getElem (by simp [ha]; omega : i < ((as.drop np).map (eval N ψ σ₀ (pushList ys ρ₀))).length),
+    List.getElem_map, List.getElem_drop, List.getD_eq_getElem (by omega : p + i < xs.length),
+    List.getD_eq_getElem (by rw [List.length_drop]; omega : i < (xs.drop p).length), List.getElem_drop]
+  exact ⟨rfl, rfl⟩
+
+end
+
+section
+variable {V : Type w} {N : Name → List Nat → V} {ψ : Name → Nat} {xs : List V} {ys : List V}
+  {np : Nat} [SetTheory V]
+
+/-- Under `IotaIndexPin`, the constructor's result indices are the recursor's index
+arguments. -/
+theorem iotaIndexPin_eq_drop {tc : Expr} {n m p : Nat} {zs : List V}
+    (target : ((piBody n tc).getAppArgs.drop np).map (eval N ψ σ₀ (pushList ys ρ₀)) = zs)
+    (len : zs.length = m - p) (lx : xs.length = m)
+    (pin : IotaIndexPin N ψ tc n ys np m p xs) :
+    zs = xs.drop p := by
+  have ⟨_, _, body, count, eq⟩ := pin
+  apply List.ext_getElem (by rw [len, List.length_drop, lx])
+  intro i hi hj
+  have lt := Nat.lt_of_lt_of_eq hi len
+  have ⟨a, b⟩ := iota_pinValues body count target len lx i lt
+  rw [← List.getD_eq_getElem hi empty, ← List.getD_eq_getElem hj empty, ← a, ← b]
+  exact eq i lt
+
+end
+
+section
+variable {V : Type w} {rl : RecRule} {N : Name → List Nat → V} {ψ : Name → Nat} {us : List Level}
+  {xs : List V} {ps : List V} {fs : List V} {cv : ConstantVal} {np : Nat} [SetTheory V]
+
+/-- `RuleParamsRead` determines the parameters. -/
+theorem ruleParamsRead_unique (h : RuleParamsRead N ψ cv np us rl xs ps)
+    (g : RuleParamsRead N ψ cv np us rl xs fs) : ps = fs := by
+  apply List.ext_getElem (h.1.trans g.1.symm)
+  intro i hi hi'
+  have k := Nat.lt_of_lt_of_eq hi h.1
+  have a := h.2 i k
+  have b := g.2 i k
+  rw [← List.getD_eq_getElem hi empty, ← List.getD_eq_getElem hi' empty]
+  cases he : rl.fire <;> simp only [he] at a b <;> exact a.trans b.symm
+
+end
+
+end ConLeche.Model
+
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
@@ -119,7 +231,7 @@ theorem RuleEntry.atLevels (hv : vs.length = cv.levelParams.length)
   rw [lp, ← e.lps] at nd
   have ⟨len, val⟩ := q.compared (ψ := ψ) e.toClassModel e.hu cv e.lps np
   rw [← e.lps] at len
-  rw [← paramMap ψ nd hv, eq, paramMap ψ nd len, val]
+  rw [← substFn_map_params ψ nd hv, eq, substFn_map_params ψ nd len, val]
   exact (e.mapped _).symm
 
 /-- The constructor's instantiated type in `N` has the telescope of its uninstantiated type in
@@ -129,10 +241,11 @@ theorem RuleEntry.tele (hv : lv ψ vs = e.D.lps.map φ) (k : Nat) :
       teleS (I.heads M) φ k cv.type := by
   have len : vs.length = cv.levelParams.length := by simpa [lv, e.lps] using congrArg List.length hv
   unfold teleS
-  rw [evalTele_instLevels, ← teleLevel (assign_map_eval ψ _ _ len) e.defined, ← evalTele_congr_M e.ag _ _ e.resolved]
+  rw [evalTele_instLevels, ← evalTele_level_congr (assign_map_eval ψ _ _ len) e.defined,
+      ← evalTele_congr_M e.ag _ _ e.resolved]
   rw [← e.lps] at hv
   unfold lv at hv
-  rw [hv, assignTele _ _ e.defined]
+  rw [hv, evalTele_assign _ _ e.defined]
 
 /-- The constructor type's first `np` binders admit the datum's parameters. -/
 theorem RuleEntry.paramFit (hv : lv ψ vs = e.D.lps.map φ) :
@@ -163,41 +276,6 @@ section
 
 variable {xs ps fs ys : List V} {q : I.RuleAt r rl} {cv : ConstantVal} {np : Nat}
 
-/-- A fit of a telescope of length `a + b` splits into the first `a` binders and the rest at
-those values. -/
-theorem fitPair {a b : Nat} {t : Expr} {ρ : BVarIdx → V}
-    (strip : (t.stripPis a).isSome = true) (hp : ps.length = a) :
-    FitsS (evalTele N ψ σ₀ (a + b) ρ t) (ps ++ fs) ↔
-      FitsS (evalTele N ψ σ₀ a ρ t) ps ∧
-        FitsS (evalTele N ψ σ₀ b (pushList ps ρ) (piBody a t)) fs := by
-  refine ⟨?_, fun h => appendFit strip h.1 h.2⟩
-  induction a generalizing ps t ρ with
-  | zero =>
-    have eq := List.length_eq_zero_iff.mp hp
-    subst ps
-    rw [Nat.zero_add]
-    exact fun h => ⟨trivial, h⟩
-  | succ a ih =>
-    obtain ⟨_, _, rfl, hs⟩ := stripPis_succ strip
-    cases ps with
-    | nil => exact nomatch hp
-    | cons x ps =>
-      rw [Nat.succ_add]
-      intro h
-      have ⟨hx, tail⟩ := FitsS_cons.mp h
-      have ⟨p, f⟩ := ih hs (Nat.succ.inj hp) tail
-      exact ⟨FitsS_cons.mpr ⟨hx, p⟩, f⟩
-
-/-- The body of a Π-telescope uses only the level parameters the whole type uses. -/
-theorem bodyLevels {n : Nat} {t : Expr} {ks : List Name}
-    (strip : (t.stripPis n).isSome = true) (h : t.allLevelParamsDefined ks = true) :
-    (piBody n t).allLevelParamsDefined ks = true := by
-  induction n generalizing t with
-  | zero => exact h
-  | succ n ih =>
-    obtain ⟨_, _, rfl, hs⟩ := stripPis_succ strip
-    exact ih hs (Bool.and_eq_true_iff.mp h).2
-
 open RuleEntry
 
 variable (e : RuleEntry q M N ψ us xs cv np)
@@ -212,7 +290,8 @@ theorem RuleEntry.fit (hv : lv ψ vs = e.D.lps.map φ) (hp : ps.length = np) :
   have s := stripPis_isSome_le (Nat.le_add_right _ _) e.strip
   have pars := e.paramFit (ps := ps) hv
   rw [e.tele hv] at pars ⊢
-  rw [teleS, fitPair s hp, show FitsS (evalTele (I.heads M) φ σ₀ np ρ₀ cv.type) ps ↔ _ from pars]
+  rw [teleS, fitsS_evalTele_add s hp,
+      show FitsS (evalTele (I.heads M) φ σ₀ np ρ₀ cv.type) ps ↔ _ from pars]
   refine and_congr_right fun h => ?_
   conv => lhs; rw [← e.pars, ← e.arity]
   exact (e.domain h e.hj found).fitsS_iff
@@ -239,9 +318,9 @@ theorem RuleEntry.readTarget (hv : lv ψ vs = e.D.lps.map e.φ)
   have read := e.ok.2.2.2.2.2.2 _ e.t.isLt _ e.hj _ _ found _ _ _ e.params hf
   have strip := e.strip
   rw [← e.pars, ← e.arity] at strip
-  rw [splitBody strip, e.pars, e.arity] at read
+  rw [piBody_piBody strip, e.pars, e.arity] at read
   have len : vs.length = cv.levelParams.length := by simpa [lv, e.lps] using congrArg List.length hv
-  have defn := bodyLevels e.strip e.defined
+  have defn := piBody_allLevelParamsDefined e.strip e.defined
   have res := piBody_constsResolve (np + rl.nfields) e.resolved
   rw [← e.lps] at hv
   unfold lv at hv
@@ -274,41 +353,6 @@ theorem sameD {n : Nat} {T : TeleS V n} (ty : TeleTy T) (hp : FitsS T ps) (hf : 
   rw [List.getD_eq_getElem a, List.getD_eq_getElem b] at h ⊢
   exact h
 
-/-- The index arguments of a constructor type's body, read as values. -/
-theorem pinValues {tc head : Expr} {n m p : Nat} {as : List Expr} {zs : List V}
-    (body : piBody n tc = Expr.mkAppN head as)
-    (count : m = p ∨ as.length = np + (m - p))
-    (target : ((piBody n tc).getAppArgs.drop np).map (eval N ψ σ₀ (pushList ys ρ₀)) = zs)
-    (len : zs.length = m - p) (lx : xs.length = m) (i : Nat) (hi : i < m - p) :
-    eval N ψ σ₀ (pushList ys ρ₀) (as.getD (np + i) default) = zs.getD i empty ∧
-      xs.getD (p + i) empty = (xs.drop p).getD i empty := by
-  have ha := count.resolve_left (by omega)
-  rw [body, Expr.getAppArgs_mkAppN] at target
-  have l := congrArg List.length target
-  rw [List.length_map, List.length_drop, List.length_append] at l
-  have nil : head.getAppArgs = [] := List.length_eq_zero_iff.mp (by omega)
-  rw [nil, List.nil_append] at target
-  rw [← target, List.getD_eq_getElem (by omega : np + i < as.length),
-    List.getD_eq_getElem (by simp [ha]; omega : i < ((as.drop np).map (eval N ψ σ₀ (pushList ys ρ₀))).length),
-    List.getElem_map, List.getElem_drop, List.getD_eq_getElem (by omega : p + i < xs.length),
-    List.getD_eq_getElem (by rw [List.length_drop]; omega : i < (xs.drop p).length), List.getElem_drop]
-  exact ⟨rfl, rfl⟩
-
-/-- Under `IotaIndexPin`, the constructor's result indices are the recursor's index
-arguments. -/
-theorem pinEq {tc : Expr} {n m p : Nat} {zs : List V}
-    (target : ((piBody n tc).getAppArgs.drop np).map (eval N ψ σ₀ (pushList ys ρ₀)) = zs)
-    (len : zs.length = m - p) (lx : xs.length = m)
-    (pin : IotaIndexPin N ψ tc n ys np m p xs) :
-    zs = xs.drop p := by
-  have ⟨_, _, body, count, eq⟩ := pin
-  apply List.ext_getElem (by rw [len, List.length_drop, lx])
-  intro i hi hj
-  have lt := Nat.lt_of_lt_of_eq hi len
-  have ⟨a, b⟩ := pinValues body count target len lx i lt
-  rw [← List.getD_eq_getElem hi empty, ← List.getD_eq_getElem hj empty, ← a, ← b]
-  exact eq i lt
-
 /-- The index pin compared away from the point (`IotaIndexPinC`) is the full pin
 (`IotaIndexPin`) when both index lists fit the same telescope of types. -/
 theorem promotePin {tc : Expr} {n m p t : Nat} {zs : List V} {T : TeleS V t}
@@ -319,7 +363,7 @@ theorem promotePin {tc : Expr} {n m p t : Nat} {zs : List V} {T : TeleS V t}
   have ⟨_, _, body, count, eq⟩ := pin
   have len := hx.length_eq
   rw [List.length_drop, lx] at len
-  have read := pinValues body count target (hz.length_eq.trans len.symm) lx
+  have read := iota_pinValues body count target (hz.length_eq.trans len.symm) lx
   have same : zs = xs.drop p := by
     refine sameD ty hz hx fun i hi => ?_
     have lt := Nat.lt_of_lt_of_eq hi len.symm
@@ -335,17 +379,6 @@ end
 section
 
 variable {xs ps fs ys : List V} {q : I.RuleAt r rl} {cv : ConstantVal} {np : Nat}
-
-/-- `RuleParamsRead` determines the parameters. -/
-theorem sameParams (h : RuleParamsRead N ψ cv np us rl xs ps)
-    (g : RuleParamsRead N ψ cv np us rl xs fs) : ps = fs := by
-  apply List.ext_getElem (h.1.trans g.1.symm)
-  intro i hi hi'
-  have k := Nat.lt_of_lt_of_eq hi h.1
-  have a := h.2 i k
-  have b := g.2 i k
-  rw [← List.getD_eq_getElem hi empty, ← List.getD_eq_getElem hi' empty]
-  cases he : rl.fire <;> simp only [he] at a b <;> exact a.trans b.symm
 
 open RuleEntry
 

@@ -8,6 +8,8 @@ import ConLeche.Model.Inductives.VisitSeed
 import ConLeche.Verify.InstLevels
 import ConLeche.SetModel.PiTeleSort
 import ConLeche.Verify.Inductives.HoleImg
+import ConLeche.Verify.Inductives.RunInversions
+import ConLeche.Verify.Inductives.ExprShape
 
 public section
 
@@ -87,16 +89,6 @@ theorem GroupClass.unpack (h : GroupClass I M ls xs D φ ps matched c k)
   | intro A d u v hit =>
     subst D φ ps
     exact ⟨A, matched, hit, ih⟩
-
-theorem inForest {t u : PosTree} {ts : List PosTree} (ht : t ∈ ts) (hu : u ∈ t.nodes) :
-    u ∈ PosTree.forest ts := by
-  induction ts with
-  | nil => exact nomatch ht
-  | cons v vs ih =>
-    rw [PosTree.mem_forest_cons]
-    rcases List.mem_cons.mp ht with rfl | h
-    · exact .inl hu
-    exact .inr (ih h)
 
 namespace VisitData
 variable (T : VisitData I m a b ls xs P)
@@ -211,7 +203,7 @@ theorem field {ts : List PosTree} {n : Nat} {e cur : Expr} {cv : ConstantVal}
     ∀ r ∈ (I.algebra m.M ls xs).fields z.cls j fs, ∀ ys, FitsS r.args ys → P (r.call ys) := by
   intro r hr ys fit
   have valid := T.stored.child T.scope b T.hb T.heads T.fit z j fs branch r hr ys fit
-  have claims := claimsOf (T.inputs (I.recAssign ls))
+  have claims := harvestClaims_of_inputs (T.inputs (I.recAssign ls))
   rw [T.ha] at left right small full claims
   exact T.call stack visit valid (fieldRecRead T.scope a.wf claims stack.back stack.scope tele rec hit
     branch name hr fit valid fr left.1 right.1 left.2 right.2 small full stack.growth.edge stack.count I.outerCount)
@@ -222,7 +214,7 @@ theorem visit {t : PosTree}
     (record : ∀ u ∈ t.nodes, FrameRec (pureOps .verified) I.E I.gen.ctx I.gen.st.ctorNfs.toList
       u.anc u.key.lvls u.key.ds u.grp) : Visit I m.M a ls xs P t := by
   have child : ∀ k ∈ t.kids, Visit I m.M a ls xs P k :=
-    fun k hk => visit (t := k) (fun u hu => record u (PosTree.mem_nodes.mpr (.inr (inForest hk hu))))
+    fun k hk => visit (t := k) (fun u hu => record u (PosTree.mem_nodes.mpr (.inr (PosTree.mem_forest hk hu))))
   have record := record t (PosTree.mem_nodes.mpr (.inl rfl))
   let prog := t.anc
   let us := t.key.lvls
@@ -272,7 +264,8 @@ theorem visit {t : PosTree}
       have ⟨hit, name⟩ := g.name hf.1 nm
       have eq : ds.map (·.replaceFVars (nestHoleImg I.gen.ctx (more I.gen.ctx prog us ds grp))) =
           ds.map (·.replaceFVars (nestHoleImg I.gen.ctx prog)) :=
-        List.map_congr_left fun e he => replaceSame (fun _ h => nestHoleImg_suffix _ _ h) e (fr e he).1.fvarsBelow
+        List.map_congr_left fun
+            e he => Expr.replaceFVars_congr_below (fun _ h => nestHoleImg_suffix _ _ h) e (fr e he).1.fvarsBelow
       refine T.field raised tele (fun _ h => child _ (incl _ h)) entry ?_ (g.branch hi full) name frame
         ⟨os, ws⟩ ⟨ot, wt⟩ ((read ψ σ Y ps space).1.fitsS_iff.mpr hf.2.1)
         ((read ψ τ _ qs U).1.fitsS_iff.mpr full.2.1)
@@ -314,11 +307,11 @@ theorem root :
       intro us eq; subst us; exact Expr.instantiateLevelParams_self _
     exact (congrArg (nestCrest _ _ _ _) (same (I.ctor i l).levels _)).trans (I.ctor i l).opening) tele
   have visit : ∀ t ∈ ts, Visit I m.M a ls xs P t := fun t ht =>
-    T.visit (t := t) (fun u hu => (tree.mono lift) u (inForest ht hu))
+    T.visit (t := t) (fun u hu => (tree.mono lift) u (PosTree.mem_forest ht hu))
   have ⟨hit, name⟩ := g.name hf.1 (cv := I.p.members[i.val].ctors[l.val].1)
     (congrArg (fun x => x.1.name) (I.entry_eq i l))
   have typed := fun X (hX : InTupleSpace (D.w ψ) D.N (D.idx ψ ps) X) =>
-    I.rootTyped m T.off a (claimsOf (T.inputs ψ)) ag T.params hX i l
+    I.rootTyped m T.off a (harvestClaims_of_inputs (T.inputs ψ)) ag T.params hX i l
   have read := I.rootRead m a ag T.params i l
   have len := congrArg Prod.snd (I.entry_eq i l)
   rw [← len] at tele
@@ -339,7 +332,7 @@ theorem all : ∀ z, (I.algebra m.M ls xs).Valid z → P z := by
     have ⟨grp, kids, walk, hn, recs⟩ := I.seedData.2 c hc
     let t := PosTree.node [] [] (I.seedKey c) grp kids
     have ht : t ∈ [t] := List.mem_cons_self
-    have v := T.visit (t := t) (fun u hu => recs u (inForest ht hu))
+    have v := T.visit (t := t) (fun u hu => recs u (PosTree.mem_forest ht hu))
     have ⟨D, F⟩ := T.frameOf walk
     have stack := T.rootStack (lfpTuple_mem _ _ _ _) (fun _ _ _ _ _ h => h) root
     have placed := (I.seedPlaced m T.off a T.ha T.scope T.fit).2 c hc

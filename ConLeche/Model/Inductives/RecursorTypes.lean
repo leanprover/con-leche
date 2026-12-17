@@ -9,6 +9,7 @@ import ConLeche.Verify.BridgeWfImp
 import ConLeche.Verify.Inductives.RecStage
 import ConLeche.Verify.Cached.BlockRunC
 import ConLeche.Verify.InferLemmas
+import ConLeche.Verify.Inductives.RunInversions
 
 public section
 
@@ -23,6 +24,31 @@ constructors' environment with each recursor pushed with its generated type and 
 collects the block's lfp record (`LfpOk`) from the lfp clause and the facts about the stored
 formers and constructors.
 -/
+
+namespace ConLeche.Model
+open Sem SetModel SetTheory Tower
+
+universe w
+
+/-- Pushing the bare recursors is a push of rule-free recursor records. -/
+theorem consBlockRecsBare_layout (p : BlockShape) (d : Nat) (xs : List (ConstantVal × Nat))
+    (base : Env) :
+    ∃ cs : List ConstantInfo, consBlockRecsBare p d xs base = base.pushDelta cs [] ∧
+      cs.map ConstantInfo.name = xs.map (·.1.name) ∧
+      ∀ ci ∈ cs, ∃ x ∈ xs, ∃ mi rp, ci = .recInfo x.1 mi rp false [] := by
+  induction xs generalizing d base with
+  | nil => exact ⟨[], rfl, rfl, fun _ h => nomatch h⟩
+  | cons x xs ih =>
+    let c := ConstantInfo.recInfo x.1 (p.majorIdxAt d) (p.rulePrefixAt d) false []
+    have ⟨cs, layout, names, entry⟩ := ih (d + 1) (base.consC c)
+    refine ⟨c :: cs, layout.trans ?_, congrArg (c.name :: ·) names, fun ci hc => ?_⟩
+    · simp [Env.pushDelta]
+    rcases List.mem_cons.mp hc with rfl | h
+    · exact ⟨x, List.mem_cons_self, _, _, rfl⟩
+    have ⟨y, hy, eq⟩ := entry _ h
+    exact ⟨y, List.mem_cons_of_mem _ hy, eq⟩
+
+end ConLeche.Model
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
@@ -174,29 +200,6 @@ theorem bareWF (wf : EnvWF I.headEnv) : EnvWF I.bareEnv := by
   obtain ⟨o, ho, rfl⟩ := List.mem_map.mp hc
   exact classConstOk_litShapeAt (I.outChecked ho)
 
-/-- Pushing the bare recursors is a push of rule-free recursor records. -/
-theorem bareLayout (p : BlockShape) (d : Nat) (xs : List (ConstantVal × Nat)) (base : Env) :
-    ∃ cs : List ConstantInfo, consBlockRecsBare p d xs base = base.pushDelta cs [] ∧
-      cs.map ConstantInfo.name = xs.map (·.1.name) ∧
-      ∀ ci ∈ cs, ∃ x ∈ xs, ∃ mi rp, ci = .recInfo x.1 mi rp false [] := by
-  induction xs generalizing d base with
-  | nil => exact ⟨[], rfl, rfl, fun _ h => nomatch h⟩
-  | cons x xs ih =>
-    let c := ConstantInfo.recInfo x.1 (p.majorIdxAt d) (p.rulePrefixAt d) false []
-    have ⟨cs, layout, names, entry⟩ := ih (d + 1) (base.consC c)
-    refine ⟨c :: cs, layout.trans ?_, congrArg (c.name :: ·) names, fun ci hc => ?_⟩
-    · simp [Env.pushDelta]
-    rcases List.mem_cons.mp hc with rfl | h
-    · exact ⟨x, List.mem_cons_self, _, _, rfl⟩
-    have ⟨y, hy, eq⟩ := entry _ h
-    exact ⟨y, List.mem_cons_of_mem _ hy, eq⟩
-
-theorem recNames (p : BlockShape) (rs : List RecShape) :
-    (blockRecs p rs).map ConstantInfo.name = rs.map (·.cvR.name) := by
-  induction rs with
-  | nil => rfl
-  | cons r rs ih => exact congrArg (r.cvR.name :: ·) ih
-
 variable {I} (S : I.Stored) (m : EnvModel V env)
 include S
 
@@ -239,7 +242,8 @@ theorem Stored.bareContext (b : EnvModel V I.headEnv) (hb : b.M = I.heads m.M)
     (types : ∀ ci, I.Entry ci → ConstTy ((I.elimination m.M sound).values m.M) ci) :
     ∃ a : EnvModel V I.bareEnv, a.M = (I.elimination m.M sound).values m.M := by
   let R := I.elimination m.M sound
-  have ⟨cs, layout, names, entry⟩ := bareLayout I.p 0 (I.out.map fun t => (t.1, t.2.1.nIdx)) I.headEnv
+  have ⟨cs, layout, names, entry⟩ := consBlockRecsBare_layout I.p 0
+      (I.out.map fun t => (t.1, t.2.1.nIdx)) I.headEnv
   have eq : I.bareEnv = env.pushDelta (I.headList ++ cs) [] := by
     unfold bareEnv
     rw [layout, I.headLayout]
@@ -247,7 +251,7 @@ theorem Stored.bareContext (b : EnvModel V I.headEnv) (hb : b.M = I.heads m.M)
   have sub : ((I.headList ++ cs).map ConstantInfo.name).Sublist
       ((blockConstants I.p).map ConstantInfo.name) := by
     change List.Sublist _ ((I.headList ++ blockRecs I.p I.p.recs).map ConstantInfo.name)
-    rw [List.map_append, List.map_append, names, List.map_map, recNames, ← I.gen.names_eq]
+    rw [List.map_append, List.map_append, names, List.map_map, blockRecs_names, ← I.gen.names_eq]
     exact List.Sublist.refl _
   suffices ∀ ci ∈ I.headList ++ cs, BeforeRules (R.values m.M) ci by
     have ⟨a, ha, _⟩ := S.prefixModel m (R.agree m.M) (I.bareWF b.wf) eq sub this

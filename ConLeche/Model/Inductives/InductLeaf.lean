@@ -13,6 +13,8 @@ import ConLeche.Model.Inductives.WalkTele
 import ConLeche.Model.Inductives.WalkBound
 import ConLeche.Verify.Inductives.NestCallSyn
 import ConLeche.Verify.Shift
+import ConLeche.Verify.Inductives.Occurrences
+import ConLeche.Verify.Inductives.ExprShape
 
 public section
 
@@ -28,54 +30,14 @@ reading of the field and the generator's record of it; `fieldRecRead` (`InductFi
 supplies both, and `VisitData.call` (`Visit.lean`) settles each case.
 -/
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model
 open Sem SetModel SetTheory Tower
 
 universe w
 
-/-- A replacement whose images off the holes mention no member keeps a term free of members when
-the term mentions no hole. -/
-theorem noMemberReplace {g : Nat → Option Expr} {a : Expr} {names : List Name} {lo hi : Nat}
-    (outside : ∀ i r, ¬ (lo ≤ i ∧ i < hi) → g i = some r → r.nestOcc names 0 0 = false)
-    (free : a.nestOcc names lo hi = false) :
-    (a.replaceFVars g).nestOcc names 0 0 = false := by
-  induction a with
-  | fvar i ty =>
-    rw [Expr.nestOcc, decide_eq_false_iff_not] at free
-    rw [Expr.replaceFVars]
-    cases h : g i with
-    | none => simp [Expr.nestOcc]
-    | some z => exact outside i z free h
-  | _ => simp_all [Expr.nestOcc, Expr.replaceFVars]
-
-theorem noMemberAbstract {a : Expr} {names : List Name} (free : a.nestOcc names 0 0 = false) :
-    ∀ i k, (a.abstract1 i k).nestOcc names 0 0 = false := by
-  induction a with
-  | fvar a ty => intro i k; by_cases h : a = i <;> simp [Expr.abstract1, Expr.nestOcc, h]
-  | bvar a => intro i k; rfl
-  | _ => simp_all [Expr.abstract1, Expr.nestOcc]
-
-theorem noMemberClose {bs : List Expr} {d : Nat} {e : Expr} {names : List Name}
-    (free : ∀ b ∈ bs, b.nestOcc names 0 0 = false) (h : e.nestOcc names 0 0 = false) :
-    (closeTelescope bs d e).nestOcc names 0 0 = false := by
-  induction bs generalizing d with
-  | nil => exact h
-  | cons a as ih =>
-    simp only [closeTelescope, Expr.nestOcc, Bool.or_eq_false_iff]
-    exact ⟨free a List.mem_cons_self, noMemberAbstract (ih (fun _ h => free _ (.tail _ h))) _ _⟩
-
-theorem noMemberApp {a : Expr} {as : List Expr} {names : List Name} :
-    (a.mkAppN as).nestOcc names 0 0 = false ↔
-      a.nestOcc names 0 0 = false ∧ ∀ b ∈ as, b.nestOcc names 0 0 = false := by
-  induction as generalizing a with
-  | nil => simp [Expr.mkAppN]
-  | cons b bs ih =>
-    rw [show a.mkAppN (b :: bs) = (Expr.app a b).mkAppN bs from rfl, ih, List.forall_mem_cons]
-    simp only [Expr.nestOcc, Bool.or_eq_false_iff, and_assoc]
-
 /-- **A recursive leaf mentions a hole**: if the parameters of the walked domain's leaf mention a
 member, the walk's leaf `w` mentions a hole. -/
-theorem recursiveLeaf {g : Nat → Option Expr} {bs : List Expr} {d k np : Nat}
+theorem nestOcc_leaf_of_closeTelescope {g : Nat → Option Expr} {bs : List Expr} {d k np : Nat}
     {w f : Expr} {ns : List Name} {lo hi : Nat} {tele : List Expr} {leaf : Expr}
     (shape : f = (closeTelescope bs d w).replaceFVars g)
     (rest : ∀ i, d ≤ i → g i = none)
@@ -90,27 +52,34 @@ theorem recursiveLeaf {g : Nat → Option Expr} {bs : List Expr} {d k np : Nat}
   have ng := yes
   have nw := Bool.eq_false_iff.mpr ng
   rw [shape, Expr.replaceFVars_closeTelescope (Nat.le_refl _) rest below] at strip
-  have hf := noMemberClose (d := d) (bs := bs.map (·.replaceFVars g))
+  have hf := nestOcc_closeTelescope_false (d := d) (bs := bs.map (·.replaceFVars g))
     (fun a h => by
       obtain ⟨z, hz, rfl⟩ := List.mem_map.mp h
-      exact noMemberReplace outside (free z hz))
-    (noMemberReplace outside nw)
+      exact nestOcc_replaceFVars_false outside (free z hz))
+    (nestOcc_replaceFVars_false outside nw)
   have hleaf : leaf.nestOcc ns 0 0 = false := by
     let f' := closeTelescope (bs.map (·.replaceFVars g)) d (w.replaceFVars g)
     change f'.stripPis k = some (tele, leaf) at strip
     change f'.nestOcc ns 0 0 = false at hf
     clear_value f'
     induction k generalizing f' tele with
-    | zero => exact (stripBody strip) ▸ hf
+    | zero => exact (piBody_of_stripPis strip) ▸ hf
     | succ k ih =>
       cases f' <;> simp only [Expr.stripPis, reduceCtorEq] at strip
       simp only [Expr.nestOcc, Bool.or_eq_false_iff] at hf
       have ⟨⟨_, _⟩, h, eq⟩ := Option.map_eq_some_iff.mp strip
       obtain ⟨_, rfl⟩ := Prod.mk.inj eq
       exact ih _ h hf.2
-  have ⟨no, args⟩ := noMemberApp.mp (Expr.mkAppN_getApp leaf ▸ hleaf)
-  rw [noMemberApp.mpr ⟨no, fun x h => args x (List.mem_of_mem_take h)⟩] at occ
+  have ⟨no, args⟩ := nestOcc_mkAppN_false_iff.mp (Expr.mkAppN_getApp leaf ▸ hleaf)
+  rw [nestOcc_mkAppN_false_iff.mpr ⟨no, fun x h => args x (List.mem_of_mem_take h)⟩] at occ
   exact nomatch occ
+
+end ConLeche.Model
+
+namespace ConLeche.Model.IndSig
+open Sem SetModel SetTheory Tower
+
+universe w
 
 variable {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
 
@@ -192,9 +161,10 @@ theorem fieldDestination
   cases h with
   | @intro bs w free leaf binders body meaning =>
     have ⟨⟨doms, last⟩, hf⟩ := Option.isSome_iff_exists.mp strip
-    have eq := (stripBody hf).symm.trans eqBody
+    have eq := (piBody_of_stripPis hf).symm.trans eqBody
     subst last
-    have normal := recursiveLeaf shape hnone (fun i a hh => (hscope i a hh).1.fvarsBelow)
+    have normal := nestOcc_leaf_of_closeTelescope shape hnone
+        (fun i a hh => (hscope i a hh).1.fvarsBelow)
       outside free hf occ
     have vEq := openTele_away (M := I.heads M) (ψ := I.recAssign ls) dep ag free
     have st : ∀ i, ¬ (I.gen.ctx.nP ≤ i ∧ i < I.gen.ctx.hiAt prog.length) →
@@ -210,7 +180,7 @@ theorem fieldDestination
         x.nestOcc I.gen.ctx.names I.gen.ctx.nP (I.gen.ctx.hiAt prog.length) = false →
         eval (I.heads M) (I.recAssign ls) (setFs σ₁ d ys) ρ₀ x =
         eval (I.heads M) (I.recAssign ls) (setFs τ₁ d ys) ρ₀ x :=
-      fun _ _ h => evalAway h st _
+      fun _ _ h => eval_nestOcc_congr h st _
     have sEq (i : Nat) (h : i < I.gen.ctx.hiAt prog.length) :
         setFs σ₁ d ys i = σ i := (setFs_lt ys (by omega)).trans (sbase i h)
     have tEq (i : Nat) (h : i < I.gen.ctx.hiAt prog.length) :
@@ -257,7 +227,7 @@ theorem fieldDestination
           Expr.WScoped (I.gen.ctx.hiAt anc.length) x := (scope x hx).2
       have key (a : Expr) (hx : a ∈ ds) :
           a.replaceFVars g = a.replaceFVars (nestHoleImg I.gen.ctx anc) :=
-        replaceSame (fun j hj => by
+        Expr.replaceFVars_congr_below (fun j hj => by
           rw [gra j (Nat.lt_of_lt_of_le hj ha)]
           rcases ancEq with rfl | rfl
           · rfl
@@ -301,8 +271,8 @@ theorem fieldDestination
       refine .nested tree memN ancEq walk (fun a h => ?_) valEq valEq' (shapeW ▸ den) (shapeW ▸ den') count idxEq hm matching
       have fr := Frame.getAppArgs body a (List.mem_of_mem_take h)
       exact ⟨⟨dsScope a h, fr.2⟩,
-        fvarsUnder (dsScope a h) (fun i hi => sEq i (Nat.lt_of_lt_of_le hi ha))
+        fvarsOk_of_agree_below (dsScope a h) (fun i hi => sEq i (Nat.lt_of_lt_of_le hi ha))
           (FvarsOk.getAppArgs small (List.mem_of_mem_take h)),
-        fvarsUnder (dsScope a h) (fun i hi => tEq i (Nat.lt_of_lt_of_le hi ha))
+        fvarsOk_of_agree_below (dsScope a h) (fun i hi => tEq i (Nat.lt_of_lt_of_le hi ha))
           (FvarsOk.getAppArgs full (List.mem_of_mem_take h))⟩
 end ConLeche.Model.IndSig

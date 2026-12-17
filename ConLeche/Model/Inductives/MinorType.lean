@@ -2,6 +2,7 @@ module
 
 public import ConLeche.Model.Inductives.HypScope
 import ConLeche.Semantics.EvalGen
+import ConLeche.Verify.Inductives.RunInversions
 
 public section
 
@@ -16,6 +17,49 @@ fields, its induction hypothesis binders take the hypotheses (`MinorArgs.fit`), 
 conclusion is the motive at the major (`conclusion`).  The install proof (`blockInstall`)
 passes it to `Algebra.Sound`.
 -/
+
+namespace ConLeche.Model
+open Sem SetModel SetTheory Tower
+
+universe w
+
+section
+variable {V : Type w} {M : Name → List Nat → V} [SetTheory V]
+
+/-- An opened telescope of expressions `es` admits the values `F r` over `cs.filterMap R` when
+each `es[k]` evaluates to `G r` for its entry `r` and each `F r` is in `G r`. -/
+theorem fitsS_openTele_filterMap {α : Type} {β : Type w} {ψ : Name → Nat} {d : Nat} {σ : Nat → V}
+    (R : α → Option β) (F G : β → V) (cs : List α) (es : List Expr)
+    (len : es.length = cs.length)
+    (read : ∀ (k : Nat) z, cs[k]? = some z → ∃ e r, es[k]? = some e ∧ R z = some r ∧
+      ∀ τ : Nat → V, (∀ i, i < d → τ i = σ i) → eval M ψ τ ρ₀ e = G r)
+    (mem : ∀ r ∈ cs.filterMap R, F r ∈ˢ G r) :
+    FitsS (openTele M ψ ρ₀ σ d es) ((cs.filterMap R).map F) := by
+  suffices ∀ (b : Nat) (τ : Nat → V), d ≤ b → (∀ i, i < d → τ i = σ i) →
+      FitsS (openTele M ψ ρ₀ τ b es) ((cs.filterMap R).map F) from
+    this d σ (Nat.le_refl _) fun _ _ => rfl
+  induction cs generalizing es with
+  | nil =>
+    cases es with
+    | nil => exact fun _ _ _ _ => trivial
+    | cons => simp at len
+  | cons z zs ih =>
+    have ⟨e, r, he, hr, eq⟩ := read 0 z rfl
+    cases es with
+    | nil => exact nomatch he
+    | cons v vs =>
+      simp only [List.getElem?_cons_zero, Option.some.injEq] at he
+      subst v
+      rw [List.filterMap_cons, hr] at mem ⊢
+      intro b τ hb ag
+      refine ⟨(eq τ ag).symm ▸ mem r List.mem_cons_self, ?_⟩
+      exact ih vs (Nat.succ.inj len) (fun k => read (k + 1))
+        (fun _ h => mem _ (.tail _ h)) (b + 1) (setF τ b (F r)) (by omega)
+        fun i hi => (setF_lt _ (by omega)).trans (ag i hi)
+
+end
+
+end ConLeche.Model
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
@@ -92,7 +136,8 @@ theorem MinorArgs.read (M : Name → List Nat → V) (ls : List Nat) (xs : List 
   have mot : I.gen.g.motVar t = Expr.fvar (I.p.nP + (I.gen.rd.motiveSlot t).getD 0)
       (.sort .zero) := rfl
   have strip := stripPis_isSome_of_openPisAtFvars _ op
-  have ⟨_, _, tele, idx⟩ := walkedArgs (M := I.heads M) (ψ := I.recAssign ls) (σ := σ) (ρ := ρ₀)
+  have ⟨_, _, tele, idx⟩ := targetPiDomsWith_eval (M := I.heads M) (ψ := I.recAssign ls) (σ := σ)
+      (ρ := ρ₀)
     a.fields (fun k v h => by have ⟨b, hb, _⟩ := a.vars k v h; exact ⟨b, hb⟩)
     a.data.1.fvarsBelow fs (a.length.trans a.count.symm) hv strip
   simp only [recField, hfs, ht, ↓reduceDIte, Option.some.injEq, exists_eq_left']
@@ -114,8 +159,8 @@ theorem MinorArgs.read (M : Name → List Nat → V) (ls : List Nat) (xs : List 
     rw [len, ← ly, List.take_length] at vals
     have hfield := setFs_lt (σ := τ) (i := d + x.nF + l) (l := d + i) ys (by omega)
     rw [List.map_append, List.map_singleton, eval_mkAppN_appList, eval_fvar, hfield,
-      ag _ (by omega), setFs_at fs hfs, vals, List.map_drop, openedArgs op sc.1.fvarsBelow ys ly,
-      argCongr (fvarsBelow_piBodyE n w.1.fvarsBelow) ag, idx ys ly, ← List.map_drop]
+      ag _ (by omega), setFs_at fs hfs, vals, List.map_drop, openPisAtFvars_getAppArgs_eval op sc.1.fvarsBelow ys ly,
+      getAppArgs_eval_congr (fvarsBelow_piBodyE n w.1.fvarsBelow) ag, idx ys ly, ← List.map_drop]
     rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hfs, Option.getD_some]
     rfl
   all_goals
@@ -144,37 +189,6 @@ end
 
 section
 
-/-- An opened telescope of expressions `es` admits the values `F r` over `cs.filterMap R` when
-each `es[k]` evaluates to `G r` for its entry `r` and each `F r` is in `G r`. -/
-theorem fitMap {α : Type} {β : Type w} {ψ : Name → Nat} {d : Nat} {σ : Nat → V}
-    (R : α → Option β) (F G : β → V) (cs : List α) (es : List Expr)
-    (len : es.length = cs.length)
-    (read : ∀ (k : Nat) z, cs[k]? = some z → ∃ e r, es[k]? = some e ∧ R z = some r ∧
-      ∀ τ : Nat → V, (∀ i, i < d → τ i = σ i) → eval M ψ τ ρ₀ e = G r)
-    (mem : ∀ r ∈ cs.filterMap R, F r ∈ˢ G r) :
-    FitsS (openTele M ψ ρ₀ σ d es) ((cs.filterMap R).map F) := by
-  suffices ∀ (b : Nat) (τ : Nat → V), d ≤ b → (∀ i, i < d → τ i = σ i) →
-      FitsS (openTele M ψ ρ₀ τ b es) ((cs.filterMap R).map F) from
-    this d σ (Nat.le_refl _) fun _ _ => rfl
-  induction cs generalizing es with
-  | nil =>
-    cases es with
-    | nil => exact fun _ _ _ _ => trivial
-    | cons => simp at len
-  | cons z zs ih =>
-    have ⟨e, r, he, hr, eq⟩ := read 0 z rfl
-    cases es with
-    | nil => exact nomatch he
-    | cons v vs =>
-      simp only [List.getElem?_cons_zero, Option.some.injEq] at he
-      subst v
-      rw [List.filterMap_cons, hr] at mem ⊢
-      intro b τ hb ag
-      refine ⟨(eq τ ag).symm ▸ mem r List.mem_cons_self, ?_⟩
-      exact ih vs (Nat.succ.inj len) (fun k => read (k + 1))
-        (fun _ h => mem _ (.tail _ h)) (b + 1) (setF τ b (F r)) (by omega)
-        fun i hi => (setF_lt _ (by omega)).trans (ag i hi)
-
 /-- **The induction hypotheses fit**: the minor premise's hypothesis binders admit the
 hypotheses `r.hypothesis f` when `f` inhabits the motive (a type) at every recursive call. -/
 theorem MinorArgs.fit {x : ClassCtor} {vs ws ihs : List Expr} {d : Nat}
@@ -188,7 +202,8 @@ theorem MinorArgs.fit {x : ClassCtor} {vs ws ihs : List Expr} {d : Nat}
     FitsS (openTele (I.heads M) (I.recAssign ls) ρ₀
       (setFs (setFs σ₀ 0 xs) d fs) (d + x.nF) ihs)
       ((x.calls.filterMap (I.recField M ls xs x fs)).map fun r => r.hypothesis f) := by
-  refine fitMap _ _ (fun r => piTele r.args fun ys => (I.algebra M ls xs).result (r.call ys))
+  refine fitsS_openTele_filterMap _ _
+      (fun r => piTele r.args fun ys => (I.algebra M ls xs).result (r.call ys))
     _ _ ((option_mapM_length gen).trans List.length_range) ?_ ?_
   · intro k z hz
     have ⟨e, he, hk⟩ := option_mapM_getElem? gen k k
@@ -222,7 +237,8 @@ theorem classBound {t s : Nat} (slot : I.gen.rd.motiveSlot t = some s) :
     rw [(classesNfs_run I.gen.hMs).1, (classMajors_run I.gen.hMs₀).1, mapM_ok_length I.gen.hkeys]
   rw [h]
   exact Nat.lt_of_lt_of_eq (List.getElem?_eq_some_iff.mp
-    (show (ClassRead.motPosOf I.gen.rd.slots)[t]? = some s from slot)).1 (classCount _)
+    (show (ClassRead.motPosOf I.gen.rd.slots)[t]? = some s from slot)).1 (ClassRead.motPosOf_length
+    _)
 
 omit [SetTheory V] in
 /-- A minor premise slot's opened field binders form `MinorArgs`. -/
@@ -274,8 +290,8 @@ theorem conclusion (scope : ClassGenScoped I.gen.g) (c : Fin I.gen.Ms.length)
   unfold ClassGen.conclusion
   rw [I.rowEq c, mot, eval_mkAppN_appList, eval_fvar, setFs_lt _ slot, List.map_append,
     List.map_singleton, eval_mkAppN_appList, List.map_append, ds, vals, List.map_drop,
-    setFs_append, len, argCongr body.1.fvarsBelow (fun _ h => setFs_lt _ h),
-    openedArgs op sc.1.fvarsBelow fs len, ← List.map_drop]
+    setFs_append, len, getAppArgs_eval_congr body.1.fvarsBelow (fun _ h => setFs_lt _ h),
+    openPisAtFvars_getAppArgs_eval op sc.1.fvarsBelow fs len, ← List.map_drop]
   rfl
 
 /-- **The rule's right-hand side inhabits the motive** (`Algebra.Sound.minor` for the generated
@@ -316,7 +332,7 @@ theorem Stored.minor (S : I.Stored) (scope : ClassGenScoped I.gen.g)
         exact eq
       unfold localEval at minor
       rw [pushList, eval_fvar, val, eval_closeTelescope _ _ _ _ _
-        (closeOk_closeTelescope_of_scoped fields body), openAppend] at minor
+        (closeOk_closeTelescope_of_scoped fields body), piTele_openTele_append] at minor
       have ⟨_, eq, _⟩ := openTele_openPisAtFvars (M := I.heads M) (φ := I.recAssign ls)
         ρ₀ x.nF (setFs σ₀ 0 xs) op sc.1.fvarsBelow
       change HEq (openTele _ _ _ _ _ (vs.map I.gen.g.binder)) _ at eq

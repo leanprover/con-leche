@@ -90,7 +90,7 @@ theorem values_fit {c : Nat} (hc : c < D.k) {is : List Expr}
   have ⟨fp, fi⟩ := (FitsS_append _ _ (by simp [F.params])).mp fit
   have hp := (ok.1.parsFit _ hc q _).mp fp
   refine ⟨hp, fi, ?_⟩
-  have lv : D.lps.map q = us.map (Level.eval φ) := IndSig.paramMap φ nd F.levels
+  have lv : D.lps.map q = us.map (Level.eval φ) := substFn_map_params φ nd F.levels
   rw [eval_mkAppN_appList, eval_const, List.map_append, ← lv]
   exact ok.1.leaf c hc q _ _ hp fi
 
@@ -174,9 +174,9 @@ theorem crestSafe (inputs : ∀ ψ, Rules.RulesInputs m ψ)
     exact (all x hx).2 l hit
   have ⟨_, _, _, rr⟩ := F.crest args hc hj found walk
   have domains := (rr φ σ Y fit space).1
-  have claims := IndSig.claimsOf (inputs φ)
+  have claims := harvestClaims_of_inputs (inputs φ)
   refine ⟨fr, ok, ⟨(claims.infer inf fr τ ok).1, IsTy_of_mem_univ
-    (IndSig.inferSort m.wf claims inf sort fr ok)⟩, fun nz => ?_⟩
+    (eval_mem_univ_of_infer m.wf claims inf sort fr ok)⟩, fun nz => ?_⟩
   exact teleInCongr domains ((m.lfp_ok D F.stored).1.fieldsOk q ps fit nz Y space c
     (F.width.symm ▸ hc) j hj)
 

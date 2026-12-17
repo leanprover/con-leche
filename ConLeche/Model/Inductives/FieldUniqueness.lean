@@ -18,6 +18,36 @@ field lists with the same parameters and the same indices are equal.  `MotiveFit
 both.
 -/
 
+namespace ConLeche.Model
+open Sem SetModel SetTheory Tower
+
+universe w
+
+section
+variable {V : Type w} {M : Name → List Nat → V} {ψ : Name → Nat} {fs : List V} {gs : List V}
+  [SetTheory V]
+
+/-- Equal values of a list of expressions at two assignments `fs`, `gs` of the free variables
+`0 …` give equal values `fs[i] = gs[i]` for each free variable `i` in the list. -/
+theorem getElem_eq_of_eval_fvars {xs : List Expr} (eq : xs.map (eval M ψ (setFs σ₀ 0 fs) ρ₀) =
+    xs.map (eval M ψ (setFs σ₀ 0 gs) ρ₀))
+    {i : Nat} {ty : Expr} (mem : Expr.fvar i ty ∈ xs)
+    (hi : i < fs.length) (hj : i < gs.length) : fs[i] = gs[i] := by
+  obtain ⟨k, hk, h⟩ := List.getElem_of_mem mem
+  have same := congrArg (fun us => us[k]?) eq
+  change (xs.map _)[k]? = (xs.map _)[k]? at same
+  rw [List.getElem?_map, List.getElem?_map, List.getElem?_eq_getElem hk, h, Option.map_some,
+    Option.map_some, Option.some.injEq, eval_fvar, eval_fvar] at same
+  have atF := setFs_at (σ := σ₀) (i := 0) fs hi
+  have atG := setFs_at (σ := σ₀) (i := 0) gs hj
+  rw [Nat.zero_add, List.getD_eq_getElem hi] at atF
+  rw [Nat.zero_add, List.getD_eq_getElem hj] at atG
+  exact atF.symm.trans (same.trans atG)
+
+end
+
+end ConLeche.Model
+
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
@@ -66,7 +96,7 @@ theorem Stored.memberClass (S : I.Stored) (m : EnvModel V env) (off : OffBase en
   have ⟨s, _, strip, height⟩ := I.memberSort i
   have ⟨free, _, res, _⟩ := checkConstantVal_typeWF (I.checkedMember i)
   have family : FamilyRead A ψ I.p.members[i.val].cvT.type s := by
-    refine ⟨free, by rw [len, strip]; rfl, by rw [len, stripBody strip], ?_⟩
+    refine ⟨free, by rw [len, strip]; rfl, by rw [len, piBody_of_stripPis strip], ?_⟩
     rw [φ, ← read]
     unfold evalS
     rw [← eval_congr_M ag _ res, ← eval_congr_M ag _ (I.declaredWF i).2]
@@ -106,12 +136,12 @@ theorem Stored.outerClass (S : I.Stored) (m : EnvModel V env) (off : OffBase env
     (sort : Level.isEquiv s I.p.resSort = true)
     (check : classFormerTy (pureOps .verified) (mkFEnv I.headEnv) I.p.formers C = .ok T) :
     ClassSort I A ψ T := by
-  have claim := claimsOf (S.headInputs m off (S.formersExt m.wf) a ha (A.assign ψ))
+  have claim := harvestClaims_of_inputs (S.headInputs m off (S.formersExt m.wf) a ha (A.assign ψ))
   rw [ha] at claim
   have ⟨count, _, read⟩ := outsideRead A a ha claim (S.keepPushed I.envFormers I.formersSub) inst
   refine ⟨count, ?_, fun _ hp _ hi => (read.fit hp hi).2.trans (Level.isEquiv_sound sort ψ)⟩
   have inputs := S.headInputs m off (S.prefixExt m.wf I.headLayout (I.headSub.map _)) b hb
-  have claims := claimsOf (inputs (A.assign ψ))
+  have claims := harvestClaims_of_inputs (inputs (A.assign ψ))
   rw [hb] at claims
   simp only [classFormerTy, member, mkFEnv_find?] at check
   split at check
@@ -199,23 +229,6 @@ section
 variable {raw : BlockShape} {I : IndSig env block raw env₂} {M : Name → List Nat → V}
   {ψ : Name → Nat} {ps fs gs : List V}
 
-/-- Equal values of a list of expressions at two assignments `fs`, `gs` of the free variables
-`0 …` give equal values `fs[i] = gs[i]` for each free variable `i` in the list. -/
-theorem valuesAt {xs : List Expr} (eq : xs.map (eval M ψ (setFs σ₀ 0 fs) ρ₀) =
-    xs.map (eval M ψ (setFs σ₀ 0 gs) ρ₀))
-    {i : Nat} {ty : Expr} (mem : Expr.fvar i ty ∈ xs)
-    (hi : i < fs.length) (hj : i < gs.length) : fs[i] = gs[i] := by
-  obtain ⟨k, hk, h⟩ := List.getElem_of_mem mem
-  have same := congrArg (fun us => us[k]?) eq
-  change (xs.map _)[k]? = (xs.map _)[k]? at same
-  rw [List.getElem?_map, List.getElem?_map, List.getElem?_eq_getElem hk, h, Option.map_some,
-    Option.map_some, Option.some.injEq, eval_fvar, eval_fvar] at same
-  have atF := setFs_at (σ := σ₀) (i := 0) fs hi
-  have atG := setFs_at (σ := σ₀) (i := 0) gs hj
-  rw [Nat.zero_add, List.getD_eq_getElem hi] at atF
-  rw [Nat.zero_add, List.getD_eq_getElem hj] at atG
-  exact atF.symm.trans (same.trans atG)
-
 /-- **Fields determined by the indices**: for a constructor whose fields the checker accepted
 (`FieldSorts`) at a result sort `s` with value `0`, two field lists `fs`, `gs` after the same
 parameters `ps` that give the same index values are equal.  Each field is a proof, hence the
@@ -241,7 +254,7 @@ theorem fieldsDetermined {cv : ConstantVal} {s : Level} {nP nF : Nat} {prop : Bo
   rw [List.length_append, len] at lf lg
   have strip := stripPis_isSome_of_openPisAtFvars _ op
   have opened := fun (ys : List V) (h : FitsS (teleS M ψ (nP + nF) cv.type) (ps ++ ys)) =>
-    openedArgs (M := M) (ψ := ψ) (σ := σ₀) (ρ := ρ₀) op
+    openPisAtFvars_getAppArgs_eval (M := M) (ψ := ψ) (σ := σ₀) (ρ := ρ₀) op
       (Expr.WScoped.of_not_hasFvar closed.1).fvarsBelow (ps ++ ys) h.length_eq
   rw [List.map_drop, List.map_drop, ← opened fs hf, ← opened gs hg,
     Expr.getAppArgs_mkAppN, show (Expr.const T (lps.map .param)).getAppArgs = [] from rfl,
@@ -255,13 +268,13 @@ theorem fieldsDetermined {cv : ConstantVal} {s : Level} {nP nF : Nat} {prop : Bo
     intro ys fit
     have h := fit.length_eq
     rw [List.length_append] at h
-    have ⟨pre, mem⟩ := fieldAt strip fit (nP + i) (by omega)
-    have ⟨A, ha, fr, ok, _, ev⟩ := openedDomain closed wd op (Nat.add_lt_add_left lt _) pre
+    have ⟨pre, mem⟩ := fitsS_evalTele_at strip fit (nP + i) (by omega)
+    have ⟨A, ha, fr, ok, _, ev⟩ := openPisAtFvars_domain closed wd op (Nat.add_lt_add_left lt _) pre
     rw [List.getElem?_append_right (by omega), lp, Nat.add_sub_cancel_left, hv,
       Option.some.injEq, Nat.zero_add] at ha
     refine ⟨A, ha, fun zero => ?_⟩
     rw [ha] at inf
-    have hs := inferSort wf claims inf sort fr ok
+    have hs := eval_mem_univ_of_infer wf claims inf sort fr ok
     change eval _ _ _ _ A ∈ˢ _ at hs
     rw [zero, ev] at hs
     have point := mem_univ_zero hs mem
@@ -283,7 +296,8 @@ theorem fieldsDetermined {cv : ConstantVal} {s : Level} {nP nF : Nat} {prop : Bo
   rcases alt with zero | idx
   · rw [← List.getD_eq_getElem hi empty, ← List.getD_eq_getElem hj empty, point zero, point' zero]
   rw [var] at idx
-  have same := valuesAt eq idx (by rw [List.length_append]; omega) (by rw [List.length_append]; omega)
+  have same := getElem_eq_of_eval_fvars eq idx
+      (by rw [List.length_append]; omega) (by rw [List.length_append]; omega)
   rw [List.getElem_append_right (by omega), List.getElem_append_right (by omega)] at same
   simp only [len, Nat.add_sub_cancel_left] at same
   exact same

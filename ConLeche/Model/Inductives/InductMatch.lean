@@ -6,6 +6,8 @@ import ConLeche.Verify.Level
 import ConLeche.Verify.IndFrame
 import ConLeche.Semantics.EvalGen
 import ConLeche.Model.Env.LfpFormer
+import ConLeche.Verify.Inductives.ExprShape
+import ConLeche.Verify.Inductives.RunInversions
 
 public section
 
@@ -21,40 +23,10 @@ class matches its own parameters up to annotations (`matchErased`), so it matche
 the seed frames.
 -/
 
-namespace ConLeche.Model.IndSig
-
-variable {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
-  {I : IndSig env block raw env₂}
-
-/-- Every class's openers are the root parameters. -/
-theorem rowPfvs (I : IndSig env block raw env₂) (c : Fin I.gen.Ms.length) :
-    (I.row c).pfvs = I.gen.ctx.params := by
-  have ⟨_, _, _, eq, ⟨run⟩⟩ := I.rowRun c
-  rw [eq]
-  cases run.major <;> rfl
-
-/-- Terms that differ only in annotations have the same variable bounds. -/
-theorem erasedRanges {a b : Expr} (eq : Expr.ErasedEq a b) :
-    a.fvarRange = b.fvarRange ∧ a.bvarBound = b.bvarBound := by
-  induction a generalizing b <;> cases b <;> simp only [Expr.ErasedEq] at eq <;>
-    simp only [Expr.fvarRange, Expr.bvarBound] <;> grind
-
-/-- Moving to the openers forgets the annotations of the variables below them. -/
-theorem canonErased {pfvs : List Expr} {a b : Expr}
-    (eq : Expr.ErasedEq a b) (sc : a.fvarsBelow pfvs.length) :
-    targetCanonParams pfvs a = targetCanonParams pfvs b := by
-  unfold targetCanonParams
-  induction a generalizing b with
-  | fvar i A =>
-    cases b <;> simp only [Expr.ErasedEq] at eq
-    subst eq
-    have hi : i < pfvs.length := sc
-    simp [Expr.replaceFVars, List.getElem?_eq_getElem hi]
-  | _ => cases b <;> simp only [Expr.ErasedEq] at eq <;>
-    simp only [Expr.fvarsBelow, Expr.replaceFVars] at sc ⊢ <;> grind
+namespace ConLeche.Model
 
 /-- Parameters that differ only in annotations pass the comparison syntactically. -/
-theorem paramsErased {E : Env} {d : Nat} {f : Expr → Expr} {pfvs as bs : List Expr}
+theorem targetParamsDefEq_of_erased {E : Env} {d : Nat} {f : Expr → Expr} {pfvs as bs : List Expr}
     (sc : ∀ x ∈ as, x.bvarB = 0 ∧ x.fvarsBelow pfvs.length)
     (eq : as.map Expr.eraseFVarTys = bs.map Expr.eraseFVarTys) :
     targetParamsDefEq (pureOps .verified) E d f pfvs as bs = .ok true := by
@@ -70,29 +42,36 @@ theorem paramsErased {E : Env} {d : Nat} {f : Expr → Expr} {pfvs as bs : List 
       simp only [List.map_cons, List.cons.injEq] at eq
       have ea := Expr.eraseFVarTys_eq_iff.mp eq.1
       have ⟨bvar, fvar⟩ := sc a List.mem_cons_self
-      have ⟨fr, br⟩ := erasedRanges ea
+      have ⟨fr, br⟩ := Expr.erasedEq_ranges ea
       have lv : a.fvarB ≤ pfvs.length := by rw [Expr.fvarB_eq]; exact Expr.fvarsBelow_iff.mp fvar
       have bl : b.fvarB ≤ pfvs.length := by rw [Expr.fvarB_eq, ← fr, ← Expr.fvarB_eq]; exact lv
       have bb : b.bvarB = 0 := by rw [Expr.bvarB_eq, ← br, ← Expr.bvarB_eq]; exact bvar
       unfold targetParamsDefEq
       rw [ite_eq_left (by simp [bvar, bb, lv, bl]),
-        canonErased ea fvar, ite_eq_left (by simp)]
+        targetCanonParams_erasedEq ea fvar, ite_eq_left (by simp)]
       exact ih (fun x hx => sc x (.tail _ hx)) eq.2
 
-theorem equivListSelf (ls : List Level) : Level.isEquivList ls ls = true := by
-  induction ls with
-  | nil => rfl
-  | cons u us ih =>
-    have h : Level.isEquiv u u = true := Level.isEquiv_of_beq (by simp)
-    simp [Level.isEquivList, h, ih]
+end ConLeche.Model
+
+namespace ConLeche.Model.IndSig
+
+variable {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
+  {I : IndSig env block raw env₂}
+
+/-- Every class's openers are the root parameters. -/
+theorem rowPfvs (I : IndSig env block raw env₂) (c : Fin I.gen.Ms.length) :
+    (I.row c).pfvs = I.gen.ctx.params := by
+  have ⟨_, _, _, eq, ⟨run⟩⟩ := I.rowRun c
+  rw [eq]
+  cases run.major <;> rfl
 
 /-- **A class matches its own parameters**, up to free-variable annotations. -/
 theorem matchErased (I : IndSig env block raw env₂) (scope : ClassGenScoped I.gen.g)
     (c : Fin I.gen.Ms.length) {ds : List Expr} (eq : (I.row c).ds.map Expr.eraseFVarTys = ds.map Expr.eraseFVarTys) :
     I.Matches (I.row c).lvls ds c := by
   unfold Matches targetClassMatch
-  rw [ite_eq_left (by simp [equivListSelf])]
-  refine paramsErased (fun x hx => ?_) eq
+  rw [ite_eq_left (by simp [Level.isEquivList_self])]
+  refine targetParamsDefEq_of_erased (fun x hx => ?_) eq
   have sc := scope.ds c x ((I.rowEq c).symm ▸ hx)
   refine ⟨?_, ?_⟩
   · have h := Expr.looseBVarsBounded_iff.mp sc.2
@@ -219,7 +198,7 @@ theorem Stored.frameClass (S : I.Stored) (wf : EnvWF env) {a : EnvModel V I.E} (
       exact List.getElem_mem _
     | outside _ _ _ _ _ _ _ _ _ ct len _ _ _ _ _ => exact ⟨rfl, len, ct⟩
   have pin := targetMajorPins_key (classMajors_pins I.gen.hMs₀ C hm) shapes.1
-  have ⟨cv, caps, look, lvls⟩ := keyLength pin
+  have ⟨cv, caps, look, lvls⟩ := familyKeyCheck_inv pin
   have okay := a.lfp_ok D F.stored
   have ⟨_, _, found, level, _⟩ := okay.2.2.1 _ lt
   rw [name, eq] at found

@@ -4,6 +4,7 @@ public import ConLeche.Model.Inductives.Arguments
 import ConLeche.Semantics.EvalGen
 import ConLeche.Verify.InferLeaves
 import ConLeche.Verify.Shift
+import ConLeche.Verify.Inductives.RunInversions
 
 public section
 
@@ -27,51 +28,6 @@ section
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
   {raw : BlockShape} {I : IndSig env block raw env₂}
 
-/-- The slot `classMinorSlot` returns holds the minor premise of class `c`'s constructor `C`. -/
-theorem minorSlot {rd : ClassRead} {c s : Nat} {C : Name} {ihs : List (Nat × Nat)}
-    (h : classMinorSlot (m := CheckM) rd c C = .ok (s, ihs)) :
-    rd.slots[s]? = some (.minor c C ihs) := by
-  simp only [classMinorSlot] at h
-  split at h
-  · rename_i x eq
-    simp only [pure, Except.pure, Except.ok.injEq] at h
-    subst x
-    have mem := List.mem_filterMap.mp ((congrArg (List.Mem (s, ihs)) eq).mpr List.mem_cons_self)
-    have ⟨i, _, found⟩ := mem
-    split at found
-    · rename_i c' C' ihs' slot
-      split at found
-      · rename_i ok
-        simp only [Bool.and_eq_true, beq_iff_eq] at ok
-        simp only [Option.some.injEq, Prod.mk.injEq] at found
-        rw [← found.1, ← found.2, ← ok.1, ← ok.2]
-        exact slot
-      exact nomatch found
-    exact nomatch found
-  exact nomatch h
-
-/-- Branch `j` of a successful `classCtorsOf` run is `classCtorOf`'s result at constructor
-`j`. -/
-theorem branchCheck {E : Env} {p : BlockShape} {tys : List Expr} {rd : ClassRead}
-    {ms : List TargetMajor} {c : Nat} {cs : List (ConstantVal × Nat)} {bs : List ClassCtor}
-    (h : classCtorsOf (pureOps .verified) E p tys rd ms c cs = .ok bs) {j : Nat}
-    {a : ConstantVal × Nat} {b : ClassCtor} (ha : cs[j]? = some a) (hb : bs[j]? = some b) :
-    classCtorOf (pureOps .verified) E p tys rd ms c a = .ok b := by
-  induction cs generalizing bs j with
-  | nil => simp at ha
-  | cons u us ih =>
-    unfold classCtorsOf at h
-    have ⟨x, hx, rest⟩ := exceptBind_ok h
-    have ⟨xs, hs, eq⟩ := exceptBind_ok rest
-    simp only [pure, Except.pure, Except.ok.injEq] at eq
-    subst bs
-    cases j with
-    | zero =>
-      simp only [List.getElem?_cons_zero, Option.some.injEq] at ha hb
-      subst a b
-      exact hx
-    | succ j => exact ih hs ha hb
-
 /-- Two branches of a class with the same constructor name are the same branch. -/
 theorem Stored.sameBranch (S : I.Stored) (c : Fin I.gen.Ms.length)
     (i j : Fin (I.branches c).length)
@@ -84,8 +40,8 @@ theorem Stored.sameBranch (S : I.Stored) (c : Fin I.gen.Ms.length)
   simp only at fi fj
   rw [h] at fi
   have ⟨cv, _, nf, _⟩ := ConstantInfo.ctorInfo.inj (Option.some.inj (fi.symm.trans fj))
-  have ai := branchCheck (I.branchRun c) hi (List.getElem?_eq_getElem i.isLt)
-  have aj := branchCheck (I.branchRun c) hj (List.getElem?_eq_getElem j.isLt)
+  have ai := classCtorsOf_getElem (I.branchRun c) hi (List.getElem?_eq_getElem i.isLt)
+  have aj := classCtorsOf_getElem (I.branchRun c) hj (List.getElem?_eq_getElem j.isLt)
   rw [cv, nf] at ai
   exact Except.ok.inj (ai.symm.trans aj)
 
@@ -100,7 +56,7 @@ theorem Stored.minorAt (S : I.Stored) (scope : ClassGenScoped I.gen.g)
   let s := (I.minorIndex c j).choose
   let x := (I.branches c).get j
   have ⟨ihs, run⟩ := (I.minorIndex c j).choose_spec
-  have slot : I.gen.g.slots[s]? = some (.minor c x.cv.name ihs) := minorSlot run
+  have slot : I.gen.g.slots[s]? = some (.minor c x.cv.name ihs) := classMinorSlot_inv run
   have pre := scope.pre
   unfold ClassGen.prefixBinders at pre
   have ⟨bs, gen, eq⟩ := Option.bind_eq_some_iff.mp pre

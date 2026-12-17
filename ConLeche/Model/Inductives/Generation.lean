@@ -4,6 +4,7 @@ public import ConLeche.Model.Inductives.Interpretation
 public import ConLeche.Semantics.EvalClose
 public import ConLeche.Verify.Inductives.GenRecCons
 public import ConLeche.Verify.Inductives.GenRecScoped
+import ConLeche.Verify.Inductives.RunInversions
 
 public section
 
@@ -27,37 +28,12 @@ variable {V : Type w} [SetTheory V]
   {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
   (I : IndSig env block raw env₂)
 
-theorem classCount (slots : List ClassSlot) :
-    (ClassRead.motPosOf slots).length = (ClassRead.classes ⟨slots, []⟩).length := by
-  induction slots with
-  | nil => rfl
-  | cons s ss ih =>
-    rw [show s :: ss = [s] ++ ss from rfl, ClassRead.motPosOf_append, List.length_append,
-      List.length_map, ih]
-    cases s <;> simp [ClassRead.classes, ClassRead.motPosOf, Nat.add_comm]
-
-theorem within {nP : Nat} {pc : Name → Nat} {rs : List RecShape} {rd : ClassRead}
-    (h : classRead nP pc rs = some rd) : ∀ c ∈ rd.recCls, c < rd.classes.length := by
-  unfold classRead at h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  have ⟨_, _, ⟨_, _⟩, _, slots, _, cs, hmap, he⟩ := h
-  simp only [Option.pure_def, Option.some.injEq] at he
-  subst rd
-  intro c hc
-  have ⟨_, _, h⟩ := option_mapM_mem hmap c hc
-  simp only [Option.bind_eq_some_iff] at h
-  have ⟨⟨_, leaf⟩, _, hh⟩ := h
-  split at hh
-  · exact (classCount slots) ▸ (show c < (ClassRead.motPosOf slots).length from
-      classOfMotiveVar_lt hh)
-  exact nomatch hh
-
 theorem positions (i : Fin I.p.recs.length) :
     ∃ c : Fin I.gen.Ms.length, I.gen.rd.recCls[i.val]? = some c.val := by
   have ⟨c, _, h, _⟩ := (classRecTysOk_run I.gen.hcvGs).2 _ _ (List.getElem?_eq_getElem i.isLt)
   refine ⟨⟨c, ?_⟩, h⟩
   rw [(classesNfs_run I.gen.hMs).1, (classMajors_run I.gen.hMs₀).1, mapM_ok_length I.gen.hkeys]
-  exact within I.gen.hrd c (List.mem_of_getElem? h)
+  exact classRead_recCls_lt I.gen.hrd c (List.mem_of_getElem? h)
 
 /-- Class `c` of the generated recursor family. -/
 @[expose] def row (c : Fin I.gen.Ms.length) := I.gen.Ms.get c

@@ -42,7 +42,7 @@ theorem sameHole (inputs : ∀ ψ, Rules.RulesInputs m ψ)
   have hm := List.getElem_mem (F.index_lt (F.width ▸ hc))
   have s := F.keyRead inputs hm args left
   have t := F.keyRead inputs hm args right
-  have h := IndSig.evalAway (M := m.M) (ψ := φ) s.2.2.1 ag ρ₀
+  have h := eval_nestOcc_congr (M := m.M) (ψ := φ) s.2.2.1 ag ρ₀
   rw [(s.2.2.2.2.2 ps).1, (t.2.2.2.2.2 qs).1, F.index_member (F.width ▸ hc)] at h
   exact h
 

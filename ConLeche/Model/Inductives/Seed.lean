@@ -11,6 +11,7 @@ import ConLeche.Verify.SubstFvars
 import ConLeche.Verify.Inductives.NestCallSyn
 import ConLeche.Verify.Inductives.HoleImg
 import ConLeche.Verify.Inductives.ReplaceApps
+import ConLeche.Verify.Inductives.ExprShape
 
 public section
 
@@ -83,17 +84,6 @@ theorem seedData :
   rw [show I.row c = _ from eq]
   exact seeds _ hit
 
-/-- Two applications of the same constant to the canonical variables `0 ..< n` differ only in
-annotations. -/
-theorem samePh {n : Nat} {p : Name × List Level} {a b : Expr}
-    (ha : a.phApp? 0 n = some p) (hb : b.phApp? 0 n = some p) : Expr.ErasedEq a b := by
-  induction n generalizing a b with
-  | zero => rw [Expr.phApp?_zero ha, Expr.phApp?_zero hb]; exact Expr.ErasedEq.rfl _
-  | succ n ih =>
-    obtain ⟨f, A, rfl, hf⟩ := Expr.phApp?_succ ha
-    obtain ⟨g, B, rfl, hg⟩ := Expr.phApp?_succ hb
-    exact ⟨ih hf hg, rfl⟩
-
 /-- A constant applied to the root parameters is an application to the canonical variables. -/
 theorem rootPh (n : Name) (us : List Level) :
     (Expr.mkAppN (.const n us) I.gen.ctx.params).phApp? 0 I.gen.ctx.nP = some (n, us) := by
@@ -148,7 +138,7 @@ theorem readSeedTerm (e : Expr) (sc : Expr.fvarsBelow I.gen.ctx.nP e) :
       unfold r
       rw [nestHoleImg, ite_eq_left ⟨Nat.le_add_right _ _, lt⟩, Nat.add_sub_cancel_left,
         List.getD_eq_getElem?_getD, hn, Option.getD_some, Option.getD_some, ← eq]
-      exact samePh (I.rootPh c us) ph
+      exact Expr.erasedEq_of_phApp? (I.rootPh c us) ph
   change Expr.ErasedEq (((e.replaceApps k 0 ctx.nP).replaceFVars g).replaceFVars r) e
   induction e with
   | app _ _ f a =>

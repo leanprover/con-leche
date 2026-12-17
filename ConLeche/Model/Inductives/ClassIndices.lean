@@ -101,7 +101,7 @@ theorem telescopeDenoted (wf : EnvWF E) (claims : HarvestClaims E M ψ)
       rename_i v next
       have ⟨ds, u⟩ := v
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj run)
-      have ⟨fw, sound⟩ := walkWhnf wf claims step fr
+      have ⟨fw, sound⟩ := whnf_eval wf claims step fr
       have ⟨eq, vw, tw⟩ := sound ok wd
       have ⟨fa, wb, bb, leaves, ha, hb⟩ := Rules.Frame.binder (.inr rfl) fw
       have fb := Rules.Frame.open fa wb bb leaves
@@ -147,7 +147,7 @@ theorem reducedShape (wf : EnvWF E) (claims : HarvestClaims E M ψ)
   have len := whnfLength run
   have ⟨_, strip⟩ := closeTelescope_stripPis n bs 0 (.sort s) (Nat.le_of_eq len.symm)
   rw [List.drop_eq_nil_of_le (Nat.le_of_eq len)] at strip
-  refine ⟨?_, Option.isSome_iff_exists.mpr ⟨_, strip⟩, s, stripBody strip⟩
+  refine ⟨?_, Option.isSome_iff_exists.mpr ⟨_, strip⟩, s, piBody_of_stripPis strip⟩
   unfold evalS
   exact eq
 
@@ -295,11 +295,11 @@ theorem FamilyRead.opened (h : FamilyRead A ψ T s) {b : Expr} {σ : Nat → V}
   have strip := h.strip
   have vals := (h.fit hp hi).1
   have sh := stripPis_isSome_le (Nat.le_add_right _ _) strip
-  have body := ((fitPair sh hp.length_eq).mp vals).2
+  have body := ((fitsS_evalTele_add sh hp.length_eq).mp vals).2
   rw [← A.dsLength] at strip
   rw [(evalTele_instPisWith σ _ _ _ op bd strip).1, A.dsLength]
   have irr : ∀ l, l < 0 → σ l = (σ₀ : Nat → V) l := fun _ lt => absurd lt (Nat.not_lt_zero _)
-  rw [evalTele_congr_σ irr _ _ (closedBody h.closed _)]
+  rw [evalTele_congr_σ irr _ _ (piBody_fvarsBelow_zero h.closed _)]
   exact body
 
 /-- **A decoded major is valid** when the datum's index telescope fits the algebra's: its

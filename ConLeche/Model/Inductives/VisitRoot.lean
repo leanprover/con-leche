@@ -11,6 +11,8 @@ import ConLeche.SetModel.Access
 import ConLeche.Verify.Inductives.HoleImg
 import ConLeche.Verify.Inductives.NestNfScope
 import ConLeche.Verify.InferLemmas
+import ConLeche.Verify.Inductives.ExprShape
+import ConLeche.Verify.Inductives.RunInversions
 
 public section
 
@@ -35,16 +37,6 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
   {M : Name → List Nat → V} {ls : List Nat} {xs : List V}
   {P : Call V I.gen.Ms.length → Prop} {prog : List NestHole} {σ τ : Nat → V}
   {D : LfpDatum V} {us : List Level} {ds : List Expr} {grp : List (Name × Expr)}
-
-theorem appInj {n n' : Name} {us us' : List Level} {ds ds' : List Expr}
-    (h : some (Expr.mkAppN (.const n us) ds) = some (Expr.mkAppN (.const n' us') ds')) :
-    n = n' ∧ us = us' ∧ ds = ds' := by
-  have head := congrArg Expr.getAppFn (Option.some.inj h)
-  have args := congrArg Expr.getAppArgs (Option.some.inj h)
-  rw [Expr.getAppFn_mkAppN, Expr.getAppFn_mkAppN] at head
-  rw [Expr.getAppArgs_mkAppN, Expr.getAppArgs_mkAppN] at args
-  have ⟨hn, hu⟩ := Expr.const.inj head
-  exact ⟨hn, hu, args⟩
 
 /-- **The induction's frame stack** below the frames `prog`, with the hole valuations `σ` (at the
 induction hypothesis) and `τ` (at the carriers). -/
@@ -94,7 +86,7 @@ theorem Stack.trim {anc : List NestHole} (s : Stack I M ls xs P prog σ τ)
   have lt := adm.bounds.2
   unfold supportHolds paramPart at held
   rw [ite_eq_left lt] at held
-  exact s.holds _ _ _ z valid (trimAdm ha adm) held ((keep _ lt).symm.trans hit)
+  exact s.holds _ _ _ z valid (supportAdm_trim ha adm) held ((keep _ lt).symm.trans hit)
 
 /-- **Pushing a frame keeps the stack**, when the growth extends to the frame and `P` holds at the
 valid calls of the frame's group whose major lies in a new hole at `σ`. -/
@@ -135,7 +127,7 @@ theorem Stack.push {a : EnvModel V I.E} (s : Stack I M ls xs P prog σ τ)
     rw [moreDepth] at hi
     obtain ⟨j, rfl⟩ := Nat.exists_eq_add_of_le (Nat.le_of_not_lt lo)
     have hj : j < grp.length := by omega
-    have ⟨nm, _, ar⟩ := appInj ((groupImage (us := us) ws hj).symm.trans hit)
+    have ⟨nm, _, ar⟩ := Expr.mkAppN_const_inj ((nestHoleImg_grpNews (us := us) ws hj).symm.trans hit)
     rw [← ar, List.length_map]
     exact width _ (List.mem_map.mpr ⟨_, List.getElem_mem hj, nm⟩)
   intro i vs es z valid adm held hit matched
@@ -144,7 +136,8 @@ theorem Stack.push {a : EnvModel V I.E} (s : Stack I M ls xs P prog σ τ)
     exact s.holds i vs es z valid old ((holdsOld (m := a) lo).mp held) hit matched
   change i = _ at he
   subst i
-  obtain ⟨nm, rfl, rfl⟩ := appInj ((groupImage (us := us) ws hj).symm.trans hit)
+  obtain ⟨nm, rfl, rfl⟩ := Expr.mkAppN_const_inj
+      ((nestHoleImg_grpNews (us := us) ws hj).symm.trans hit)
   apply new z valid (List.mem_map.mpr ⟨_, List.getElem_mem hj, nm⟩) matched
   rw [← nm]
   exact (holdsNew (m := a) hj rfl).mp held
@@ -192,7 +185,7 @@ theorem rootImage (I : IndSig env block raw env₂) {i : Nat} {c : Fin I.gen.Ms.
   split at hit
   · rename_i hi
     rw [I.rootHi] at hi
-    have ⟨nm, _, ar⟩ := appInj hit
+    have ⟨nm, _, ar⟩ := Expr.mkAppN_const_inj hit
     rw [I.rootN] at hi nm
     have lt : i - I.p.nP < I.p.memberNames.length := by
       rw [BlockShape.memberNames, List.length_map]

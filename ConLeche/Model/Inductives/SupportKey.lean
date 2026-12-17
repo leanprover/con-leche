@@ -201,9 +201,10 @@ theorem keyRead (inputs : ∀ ψ, Rules.RulesInputs m ψ)
       (nestContainer_ctx F.lookup _).symm.trans (by change nestContainer ctx p.1 = _; rwa [← member]), F.params,
       (fun h => nomatch h), fun fit _ hi => m.former_app_eq F.stored hi fit⟩
   let B := T.instantiateLevelParams cv.levelParams us
-  have ⟨free, bound, wd⟩ := familyDenoted (φ := φ) (fun ψ => IndSig.claimsOf (inputs ψ))
+  have ⟨free, bound, wd⟩ := familyDenoted (φ := φ) (fun ψ => harvestClaims_of_inputs (inputs ψ))
     found facts.lvls family σ
-  have ⟨s, read⟩ := A.readFamily m rfl (IndSig.claimsOf (inputs (A.assign φ))) found found family
+  have ⟨s, read⟩ := A.readFamily m rfl (harvestClaims_of_inputs (inputs (A.assign φ))) found found
+      family
   have ⟨fr, _, ok⟩ := Rules.frame_closed (M := m.M) (φ := φ) (σ := σ)
     (d := ctx.hiAt prog.length) free bound
   have ⟨_, peel⟩ := Rules.certsF_sound m (inputs φ) (keySpine hf family (F.key p hp))
@@ -218,7 +219,7 @@ theorem keyRead (inputs : ∀ ψ, Rules.RulesInputs m ψ)
   have shape0 := shape
   rw [← F.params] at sh shape
   have sr := instBodySort sh shape facts.inst
-  have shr := IndSig.stripAfter facts.inst sh
+  have shr := instPisWith_stripPis facts.inst sh
   have ⟨count, srt⟩ := IndSig.sortedBinders shr sr
   have ⟨s', srt', equiv⟩ := facts.sort
   have se := Expr.sort.inj (srt.symm.trans srt')

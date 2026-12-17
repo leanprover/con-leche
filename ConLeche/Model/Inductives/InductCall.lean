@@ -3,7 +3,6 @@ module
 public import ConLeche.Model.Inductives.ClassDatum
 import ConLeche.Verify.Inductives.RecCheckRun
 import ConLeche.Verify.Inductives.GenRecScoped
-import ConLeche.Verify.ExceptBind
 import ConLeche.Verify.Inductives.NestCallSyn
 import ConLeche.Semantics.EvalGen
 import ConLeche.Verify.Inductives.HoleImg
@@ -11,21 +10,22 @@ import ConLeche.Verify.Inductives.NestNfScope
 import ConLeche.Verify.Inductives.TargetAuxFire
 import ConLeche.Verify.AbstractRange
 import ConLeche.Semantics.EvalKit
+import ConLeche.Verify.Inductives.RunInversions
 
 public section
 
 /-!
 # The recorded recursive fields of a class's constructors
 
-The recursor check compares each class constructor's recursive fields with the constructor
-normal forms the positivity walk records (`targetMajorNfs`, `classFieldsAgree`, `targetK53`).
-This file reads those runs.  A recorded normal form that the class matches is among the class
-constructor's entries (`recordFor`), and each recursive field has a domain in it that
-`targetK53` accepts (`recordedField`).  `fieldReadback` turns such a domain into the algebra's
-`RecField`: the field's argument telescope and its call's indices are read off the domain.
-`fieldRecRead` (`InductFieldRec.lean`) uses them.  The general lemmas come first, outside
-`IndSig`: terms that differ only in annotations read alike, and the body of a closed telescope
-under a free-variable replacement.
+The recursor check compares each class constructor's recursive fields with the constructor normal
+forms the positivity walk records (`targetMajorNfs`, `classFieldsAgree`, `targetK53`). This file
+reads those runs.  A recorded normal form that the class matches is among the class constructor's
+entries (`recordFor`), and each recursive field has a domain in it that `targetK53` accepts
+(`classFieldsAgree_targetK53`).  `fieldReadback` turns such a domain into the algebra's `RecField`:
+the field's argument telescope and its call's indices are read off the domain. `fieldRecRead`
+(`InductFieldRec.lean`) uses them.  The general lemmas come first, outside `IndSig`: terms that
+differ only in annotations read alike, and the body of a closed telescope under a free-variable
+replacement.
 -/
 
 namespace ConLeche.Model
@@ -53,7 +53,7 @@ theorem evalTele_eq_of_eraseFVarTys {n : Nat} (ha : a.stripPis n = some (xs, va)
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj eqB
     simp only [List.map_cons, List.cons.injEq] at eq
     simp only [evalTele, TeleS.cons.injEq]
-    exact ⟨IndSig.annotation (Expr.eraseFVarTys_eq_iff.mp eq.1), funext fun x => ih hsa hsb eq.2⟩
+    exact ⟨eval_erasedEq (Expr.eraseFVarTys_eq_iff.mp eq.1), funext fun x => ih hsa hsb eq.2⟩
 
 /-- Term lists that differ only in annotations have the same values. -/
 theorem map_eval_eq_of_eraseFVarTys (eq : xs.map Expr.eraseFVarTys = ys.map Expr.eraseFVarTys) :
@@ -65,7 +65,7 @@ theorem map_eval_eq_of_eraseFVarTys (eq : xs.map Expr.eraseFVarTys = ys.map Expr
     | nil => simp at eq
     | cons h' ts' =>
       simp only [List.map_cons, List.cons.injEq] at eq ⊢
-      exact ⟨IndSig.annotation (Expr.eraseFVarTys_eq_iff.mp eq.1), ih eq.2⟩
+      exact ⟨eval_erasedEq (Expr.eraseFVarTys_eq_iff.mp eq.1), ih eq.2⟩
 end
 
 /-- The body of a closed telescope is the leaf with the telescope's variables abstracted. -/
@@ -73,7 +73,7 @@ theorem piBody_closeTelescope {bs : List Expr} {d : Nat} {e : Expr} :
     piBody bs.length (closeTelescope bs d e) = e.abstractRange d bs.length 0 := by
   have ⟨_, h⟩ := closeTelescope_stripPis bs.length bs d e (Nat.le_refl _)
   rw [List.drop_length] at h
-  exact IndSig.stripBody h
+  exact piBody_of_stripPis h
 
 /-- The body of a closed telescope under a replacement: the head and the parameters replaced, the
 indices replaced and abstracted over the telescope. -/
@@ -107,34 +107,6 @@ variable {env E env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
   {I : IndSig env block raw env₂} {p : BlockShape} {tys pfvs ds : List Expr} {us : List Level}
   {ctors : List (ConstantVal × Nat)} {e : NestCtorNf}
 
-/-- An entry of one of the constructors that the class matches is among the entries
-`targetMajorNfs` keeps. -/
-theorem recorded {es nfs : List NestCtorNf}
-    (run : targetMajorNfs (pureOps .verified) E p tys pfvs us ds ctors es = .ok nfs)
-    (mem : e ∈ es) (ctor : ctors.any (·.1.name == e.ctor) = true)
-    (hit : targetClassMatch (pureOps .verified) E p tys pfvs us ds e.lvls e.ds = .ok true) :
-    e ∈ nfs := by
-  induction es generalizing nfs with
-  | nil => exact nomatch mem
-  | cons a as ih =>
-    have h := run
-    unfold targetMajorNfs at h
-    have ⟨rest, run, eq⟩ := exceptBind_ok h
-    rcases List.mem_cons.mp mem with rfl | mem
-    · rw [ite_eq_left ctor, hit] at eq
-      cases Except.ok.inj eq
-      exact List.mem_cons_self
-    have inRest := ih run mem
-    split at eq
-    · have ⟨pass, _, out⟩ := exceptBind_ok eq
-      cases pass
-      · cases Except.ok.inj out
-        exact inRest
-      · cases Except.ok.inj out
-        exact List.mem_cons_of_mem _ inRest
-    · cases Except.ok.inj eq
-      exact inRest
-
 /-- **The class constructor has the recorded normal form**: an entry of the walk's table for
 constructor `k` of class `c`, which the class matches, is among that constructor's entries
 `R.E`. -/
@@ -157,74 +129,13 @@ theorem recordFor (c : Fin I.gen.Ms.length) (k : Fin (I.branches c).length)
     have mem := List.mem_of_getElem? atC
     rw [eq] at mem
     exact ⟨_, mem, by simp [name]⟩
-  have entry := recorded checked mem any matchC
+  have entry := targetMajorNfs_mem checked mem any matchC
   rw [R.hE]
   have erow : I.gen.Ms.getD c default = I.row c := I.rowEq c
   rw [erow]
   rw [eq]
   exact List.mem_filter.mpr ⟨entry, by simp [name]⟩
 
-/-- Every entry that `classNodesAgree` checks has, at position `i`, a domain that `targetK53`
-accepts. -/
-theorem nodeAt {M : TargetMajor} {tele vs : List Expr} {leaf : Expr} {i : Nat} {n : Name}
-    {es : List NestCtorNf}
-    (run : classNodesAgree (pureOps .verified) E p tys M tele leaf vs i n es = .ok ())
-    (mem : e ∈ es) :
-    ∃ f, ((targetPiDomsWith vs e.ty).getD [])[i]? = some f ∧
-      targetK53 (pureOps .verified) E p tys M tele leaf f = .ok true := by
-  induction es with
-  | nil => exact nomatch mem
-  | cons a as ih =>
-    unfold classNodesAgree at run
-    split at run
-    · rename_i f hf
-      have ⟨b, hb, tail⟩ := exceptBind_ok run
-      cases b
-      · simp [bind, Except.bind, throw] at tail
-      · rcases List.mem_cons.mp mem with rfl | mem
-        · exact ⟨_, hf, hb⟩
-        exact ih tail mem
-    · simp [throw] at run
-
-/-- **A recursive field has an accepted domain**: when `classFieldsAgree` accepts and slot `j` is
-recursive into class `t` with `k` arguments, every checked entry has, at position `i + j`, a
-domain that `targetK53` accepts against the field's telescope and leaf. -/
-theorem recordedField {Ms : List TargetMajor} {vs : List Expr} {n : Name}
-    {es : List NestCtorNf} {ks : List ClassField} {i j t k : Nat}
-    (run : classFieldsAgree (pureOps .verified) E p tys Ms vs n es i ks = .ok ())
-    (slot : ks[j]? = some (.recursive t k)) (mem : e ∈ es) :
-    ∃ tele leaf f, (vs.getD (i + j) default).fvarTypeD.stripPis k = some (tele, leaf) ∧
-      classLeafAt (Ms.getD t default) leaf = true ∧
-      ((targetPiDomsWith vs e.ty).getD [])[i + j]? = some f ∧
-      targetK53 (pureOps .verified) E p tys (Ms.getD t default) tele leaf f = .ok true := by
-  induction ks generalizing i j with
-  | nil => exact nomatch slot
-  | cons q qs ih =>
-    cases q with
-    | ordinary =>
-      cases j with
-      | zero => exact nomatch slot
-      | succ j =>
-        rw [show i + (j + 1) = i + 1 + j by omega]
-        exact ih run slot
-    | recursive a b =>
-      unfold classFieldsAgree at run
-      have ⟨⟨tele, leaf⟩, unwrap, rest⟩ := exceptBind_ok run
-      have st := unwrapOr_ok unwrap
-      dsimp only at rest
-      split at rest
-      · rename_i leafAt
-        have ⟨u, call, tail⟩ := exceptBind_ok rest
-        cases j with
-        | zero =>
-          obtain ⟨rfl, rfl⟩ := ClassField.recursive.inj (Option.some.inj slot)
-          rw [Nat.add_zero]
-          have ⟨f, h, valid⟩ := nodeAt call mem
-          exact ⟨tele, leaf, f, st, leafAt, h, valid⟩
-        | succ j =>
-          rw [show i + (j + 1) = i + 1 + j by omega]
-          exact ih tail slot
-      · simp [bind, Except.bind, throw] at rest
 end
 
 section
@@ -269,15 +180,15 @@ theorem fieldReadback {I : IndSig env block raw env₂}
   have ih : i < vs.length := count.symm ▸ hi
   have eq : (vs.map Expr.fvarTypeD).getD i default = (vs.getD i default).fvarTypeD := by
     rw [List.getD_eq_getElem (by rw [List.length_map]; exact ih), List.getElem_map, List.getD_eq_getElem ih]
-  have ⟨_, _, ty, out⟩ := walkedArgs (d := I.p.nP + I.p.k) (n := k) (M := I.heads M)
+  have ⟨_, _, ty, out⟩ := targetPiDomsWith_eval (d := I.p.nP + I.p.k) (n := k) (M := I.heads M)
     (ψ := I.recAssign ls) (σ := setFs σ₀ 0 xs)
     (ρ := ρ₀) (targetPiDomsWith_openPisAtFvars op)
     (fun j v h => by have ⟨a, eq, _⟩ := vars j v h; exact ⟨a, eq⟩)
     (sc.mono (Nat.le_add_right _ _)).1.fvarsBelow fs (len.trans count.symm) ih
     (by rw [eq, strip]; rfl)
   rw [eq] at ty out
-  have sf := stripBody hs
-  have sl := stripBody strip
+  have sf := piBody_of_stripPis hs
+  have sl := piBody_of_stripPis strip
   have nc : name = (I.row ⟨t, ht⟩).ind := by
     simpa [classLeafAt, head'] using head₀
   have cmp := evalTele_eq_of_eraseFVarTys (M := I.heads M) (ψ := I.recAssign ls)

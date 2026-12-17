@@ -2,6 +2,7 @@ module
 
 public import ConLeche.Model.Inductives.Rules
 import ConLeche.Verify.Inductives.BlockShapeInv
+import ConLeche.Verify.Inductives.RunInversions
 
 public section
 
@@ -53,13 +54,6 @@ theorem projected {t : ProjTable} (ht : t ∈ I.tables) :
           unfold MemberShape.structCtor? at hc <;> split at hc <;> simp_all
       exact ih tail rest eq h
 
-/-- A name outside the reserved basis names has its `rec` child outside them too. -/
-theorem reservedRec {n : Name} (h : reservedBasisNames.contains n = false) :
-    reservedBasisNames.contains (n.str "rec") = false := by
-  simp +decide [reservedBasisNames, eqName, eqReflName, natName, natZeroName, natSuccName,
-    emptyName, falseName, quotName, quotMkName, quotLiftName, quotIndName, quotSoundName] at h ⊢
-  exact ⟨h.1, h.2.2.2.1, h.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.1⟩
-
 variable {I} (S : I.Stored)
 include S
 
@@ -78,7 +72,7 @@ theorem Stored.head {t : ProjTable} (ht : t ∈ I.tables) : TableHead env₂ t :
     rw [Cached.blockConstants_names]
     exact List.mem_append_left _ (List.mem_append_left _ (List.mem_map_of_mem (List.getElem_mem _)))
   rw [eq]
-  refine ⟨free, reservedRec free, ?_, ⟨_, I.caps i, ?_, I.declaredLevels i⟩,
+  refine ⟨free, reservedBasisNames_rec free, ?_, ⟨_, I.caps i, ?_, I.declaredLevels i⟩,
     ⟨_, _, S.constructor i k, (I.ctor i k).levels, ?_⟩⟩
   · apply S.unreserved
     rw [Cached.blockConstants_names]

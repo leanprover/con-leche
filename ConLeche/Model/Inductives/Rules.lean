@@ -4,6 +4,7 @@ public import ConLeche.Model.Inductives.Generation
 public import ConLeche.Model.Inductives.Laws
 import ConLeche.Verify.Inductives.NestScope
 import ConLeche.Verify.Inductives.StreamRecsInv
+import ConLeche.Verify.Inductives.RunInversions
 
 public section
 
@@ -24,41 +25,6 @@ open Sem SetTheory
 universe w
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
   {raw : BlockShape} {I : IndSig env block raw env₂}
-
-/-- A passing rule-shape check lists the rules' constructors as the given constructors, in
-order. -/
-theorem shapeNames {n : Name} {rs : List RecRule} {cs : List (ConstantVal × Nat)}
-    (h : streamRulesShape (m := CheckM) n rs cs = .ok ()) :
-    rs.map RecRule.ctor = cs.map (·.1.name) := by
-  induction rs generalizing cs with
-  | nil =>
-    cases cs with
-    | nil => rfl
-    | cons => simp [streamRulesShape, throw, throwThe, MonadExceptOf.throw] at h
-  | cons r rs ih =>
-    cases cs with
-    | nil => simp [streamRulesShape, throw, throwThe, MonadExceptOf.throw] at h
-    | cons c cs =>
-      unfold streamRulesShape at h
-      by_cases e : (r.ctor == c.1.name && r.nfields == c.2) = true
-      · simp only [e, ↓reduceIte] at h
-        rw [List.map_cons, List.map_cons, ih h, beq_iff_eq.mp (Bool.and_eq_true_iff.mp e).1]
-      simp [e, throw, throwThe, MonadExceptOf.throw, bind, Except.bind] at h
-
-/-- A constructor found after pushing the formers was stored before. -/
-theorem beforeFormers {p : BlockShape} {flag : Bool} {n : Name} {cv : ConstantVal}
-    {np nf : Nat} {t : Name} {cs : List ConstantVal} {k : Nat}
-    (h : (consBlockInds p flag cs k env).find? n = some (.ctorInfo cv np nf t)) :
-    env.find? n = some (.ctorInfo cv np nf t) := by
-  induction cs generalizing k env with
-  | nil => exact h
-  | cons c cs ih =>
-    unfold consBlockInds at h
-    have hh := ih h
-    rw [Env.find?_cons] at hh
-    split at hh
-    · exact nomatch hh
-    exact hh
 
 variable (S : I.Stored)
 include S
@@ -83,7 +49,7 @@ theorem Stored.branch (c : Fin I.gen.Ms.length) (x : ConstantVal × Nat)
     have ⟨_, _, _, _, _, _, _, hE, _⟩ := checkBlockInds_shape I.inds
     rw [hE] at found
     rw [eq]
-    exact ⟨np, t, S.keep _ _ (beforeFormers found)⟩
+    exact ⟨np, t, S.keep _ _ (consBlockInds_ctorInfo found)⟩
 
 /-- Every rule of a block recursor names a constructor stored at `env₂`. -/
 theorem Stored.rule {rc : RecShape} (hr : rc ∈ I.p.recs) {rl : RecRule} (hl : rl ∈ rc.rules) :
@@ -95,12 +61,12 @@ theorem Stored.rule {rc : RecShape} (hr : rc ∈ I.p.recs) {rl : RecRule} (hl : 
   rcases (streamRecCheck_of_ruleOut (p := I.p) (g := (cv, I.gen.g.cls.getD c default, rhs)) h).2
       with nil | chk
   · rw [nil] at hl; exact nomatch hl
-  have names := shapeNames (streamRecCheck_inv chk).1
+  have names := streamRulesShape_names (streamRecCheck_inv chk).1
   have mem := List.mem_map_of_mem (f := RecRule.ctor) hl
   rw [names] at mem
   have lt : c < I.gen.Ms.length := by
     rw [(classesNfs_run I.gen.hMs).1, (classMajors_run I.gen.hMs₀).1, mapM_ok_length I.gen.hkeys]
-    exact within I.gen.hrd c (List.mem_of_getElem? hc)
+    exact classRead_recCls_lt I.gen.hrd c (List.mem_of_getElem? hc)
   change rl.ctor ∈ (I.gen.Ms.getD c default).ctors.map (·.1.name) at mem
   rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem lt] at mem
   have ⟨x, hx, eq⟩ := List.mem_map.mp mem

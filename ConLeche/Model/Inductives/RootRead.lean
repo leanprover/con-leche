@@ -10,6 +10,8 @@ import ConLeche.Verify.Inductives.BlockWF
 import ConLeche.Verify.IndFrame
 import ConLeche.Verify.Extend.Inversions
 import ConLeche.Semantics.EvalGen
+import ConLeche.Verify.Inductives.ExprShape
+import ConLeche.Verify.Inductives.RunInversions
 
 public section
 
@@ -25,6 +27,56 @@ datum's field telescope and result indices (`rootRead`).  The support proof
 (`Stored.support`, `Support.lean`) and the root step of the induction (`VisitData.root`,
 `Visit.lean`) use both.
 -/
+
+namespace ConLeche.Model
+open Sem SetModel SetTheory Tower
+
+universe w
+
+section
+variable {V : Type w} {M : Name → List Nat → V} {ψ : Name → Nat} [SetTheory V]
+
+/-- Instantiating the leading Π-binders of a well-denoted type with well-denoted, bound-closed
+terms whose values fit the binders gives a well-denoted type. -/
+theorem wellDenotedTy_instPisWith {A B : Expr} {σ : Nat → V} {ρ : BVarIdx → V} {ds : List Expr}
+    (h : instPisWith ds A = some B) (st : (A.stripPis ds.length).isSome = true)
+    (wd : WellDenotedTy M ψ σ ρ A)
+    (vars : ∀ d ∈ ds, d.looseBVarsBounded 0 = true ∧ WellDenoted M ψ σ ρ d)
+    (fit : FitsS (evalTele M ψ σ ds.length ρ A) (ds.map (eval M ψ σ ρ))) :
+    WellDenotedTy M ψ σ ρ B := by
+  induction ds generalizing A with
+  | nil => exact (Option.some.inj h) ▸ wd
+  | cons d ds ih =>
+    obtain ⟨a, r, rfl, sr⟩ := stripPis_succ st
+    have ⟨bd, hd⟩ := vars d List.mem_cons_self
+    have ⟨mem, rest⟩ := fit
+    have tail := (WD_forallE_hoist wd.1).2 _ mem
+    have ⟨sh, eq, _⟩ := evalTele_instantiate1 (M := M) (φ := ψ) (σ := σ) bd ds.length r 0 ρ sr
+    rw [instE_zero] at eq
+    refine ih h sh ⟨(WD_instantiate1 bd r 0 ρ hd).mpr ?_, ?_⟩ (fun a ha => vars a (.tail _ ha))
+      (eq.symm ▸ rest)
+    · rw [instE_zero]
+      exact tail.1
+    rw [eval_instantiate1 bd r 0 ρ, instE_zero]
+    exact tail.2
+
+end
+
+section
+variable {V : Type w} {M : Name → List Nat → V} {ψ : Name → Nat} {σ : Nat → V} [SetTheory V]
+
+/-- Terms that differ only in annotations have the same argument values. -/
+theorem getAppArgs_eval_erasedEq {A B : Expr} (h : Expr.ErasedEq A B) (ρ : BVarIdx → V) :
+    A.getAppArgs.map (eval M ψ σ ρ) = B.getAppArgs.map (eval M ψ σ ρ) := by
+  induction A generalizing B with
+  | app _ _ f a =>
+    cases B <;> simp only [Expr.ErasedEq] at h
+    simp only [Expr.getAppArgs, List.map_append, List.map_singleton, f h.1, eval_erasedEq h.2]
+  | _ => cases B <;> simp_all [Expr.ErasedEq, Expr.getAppArgs]
+
+end
+
+end ConLeche.Model
 
 namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
@@ -78,7 +130,7 @@ theorem rootOpening :
 /-- The root parameters are scoped below `nP`. -/
 theorem rootParams : ∀ x ∈ I.gen.ctx.params, ScB I.p.nP x := by
   let b : Fin I.p.members.length := ⟨0, I.gen.hk⟩
-  have cl := closedType (I.checkedMember b)
+  have cl := checkConstantVal_closed (I.checkedMember b)
   have ⟨r, op⟩ := I.rootOpening
   rw [I.member_eq b] at op
   have ws := (openPisAtFvars_WScoped _ _ _ op (Expr.WScoped.of_not_hasFvar cl.1)).1
@@ -103,30 +155,6 @@ theorem rootHole {x : Expr} (hx : x ∈ I.gen.holes) :
 
 variable {I}
 
-/-- Instantiating the leading Π-binders of a well-denoted type with well-denoted, bound-closed
-terms whose values fit the binders gives a well-denoted type. -/
-theorem instFit {A B : Expr} {σ : Nat → V} {ρ : BVarIdx → V} {ds : List Expr}
-    (h : instPisWith ds A = some B) (st : (A.stripPis ds.length).isSome = true)
-    (wd : WellDenotedTy M ψ σ ρ A)
-    (vars : ∀ d ∈ ds, d.looseBVarsBounded 0 = true ∧ WellDenoted M ψ σ ρ d)
-    (fit : FitsS (evalTele M ψ σ ds.length ρ A) (ds.map (eval M ψ σ ρ))) :
-    WellDenotedTy M ψ σ ρ B := by
-  induction ds generalizing A with
-  | nil => exact (Option.some.inj h) ▸ wd
-  | cons d ds ih =>
-    obtain ⟨a, r, rfl, sr⟩ := stripPis_succ st
-    have ⟨bd, hd⟩ := vars d List.mem_cons_self
-    have ⟨mem, rest⟩ := fit
-    have tail := (WD_forallE_hoist wd.1).2 _ mem
-    have ⟨sh, eq, _⟩ := evalTele_instantiate1 (M := M) (φ := ψ) (σ := σ) bd ds.length r 0 ρ sr
-    rw [instE_zero] at eq
-    refine ih h sh ⟨(WD_instantiate1 bd r 0 ρ hd).mpr ?_, ?_⟩ (fun a ha => vars a (.tail _ ha))
-      (eq.symm ▸ rest)
-    · rw [instE_zero]
-      exact tail.1
-    rw [eval_instantiate1 bd r 0 ρ, instE_zero]
-    exact tail.2
-
 variable (I)
 
 /-- Member `i`'s stored type is well-denoted at every free-variable valuation, and fitting block
@@ -146,7 +174,7 @@ theorem rootFormer (m : EnvModel V env) (off : OffBase env m.M) (a : EnvModel V 
   · rw [eval_fvar_irrel cl σ σ₀, ← eval_congr_M ag ρ₀ cr]
     exact ht.2
   rw [evalTele_fvar_irrel σ σ₀ _ _ cl, ← evalTele_congr_M ag _ _ cr,
-    ← teleLevel (assign_map_self ψ I.p.lps) hl _, ← I.member_eq i]
+    ← evalTele_level_congr (assign_map_self ψ I.p.lps) hl _, ← I.member_eq i]
   exact (I.common m off i _).fitsS_iff.mpr hp
 
 /-- **The root variables are placed**: at fitting parameters and a tuple `X` in the tuple space,
@@ -161,7 +189,7 @@ theorem rootPlaced (m : EnvModel V env) (off : OffBase env m.M) (a : EnvModel V 
   let σ := I.rootVal (M := m.M) ψ ps X
   let b : Fin I.p.members.length := ⟨0, I.gen.hk⟩
   have ⟨wd, fit⟩ := I.rootFormer m off a ag b σ hp
-  have cl := closedType (I.checkedMember b)
+  have cl := checkConstantVal_closed (I.checkedMember b)
   have ⟨r, op⟩ := I.rootOpening
   rw [I.member_eq b] at op
   have vals : ∀ i, i < ps.length → σ i = ps.getD i empty := by
@@ -170,7 +198,7 @@ theorem rootPlaced (m : EnvModel V env) (off : OffBase env m.M) (a : EnvModel V 
     rw [Nat.zero_add] at h
     exact (setFs_lt hs (by have len := fit.length_eq; omega)).trans h
   have self : Rules.setFList σ 0 ps = σ := by
-    rw [setList]
+    rw [setFList_eq_setFs]
     funext l
     by_cases h : l < ps.length
     · have e := setFs_at ps (σ := σ) (i := 0) h
@@ -186,7 +214,7 @@ theorem rootPlaced (m : EnvModel V env) (off : OffBase env m.M) (a : EnvModel V 
       (fun i v hv => openPisAtFvars_index _ _ _ op i v hv)
       (as := ps) (by rw [I.rootParamLen]; exact Nat.le_of_eq fit.length_eq.symm)
     have len := I.rootParamLen.trans fit.length_eq.symm
-    rw [← setList, self, len, List.take_length] at h
+    rw [← setFList_eq_setFs, self, len, List.take_length] at h
     exact h
   intro e he
   rcases List.mem_append.mp he with he | he
@@ -196,7 +224,8 @@ theorem rootPlaced (m : EnvModel V env) (off : OffBase env m.M) (a : EnvModel V 
   have ⟨s, bs, strip, level⟩ := I.memberSort i
   have sh := Option.isSome_iff_exists.mpr ⟨_, strip⟩
   have short := stripPis_isSome_le (Nat.le_add_right _ _) sh
-  have wdB := instFit inst (I.rootParamLen.symm ▸ short) wdi (fun d hd => ⟨(I.rootParams d hd).2,
+  have wdB := wellDenotedTy_instPisWith inst (I.rootParamLen.symm ▸ short) wdi
+      (fun d hd => ⟨(I.rootParams d hd).2,
     by
       have ⟨k, hk⟩ := List.getElem?_of_mem hd
       obtain ⟨ty, rfl⟩ := openPisAtFvars_index _ _ _ op k d hk
@@ -213,7 +242,7 @@ theorem rootPlaced (m : EnvModel V env) (off : OffBase env m.M) (a : EnvModel V 
         (piBody I.p.members[i.val].nIdx (piBody I.p.nP I.p.members[i.val].cvT.type)) =
           (univ (D.w ψ) : V) := by
       intro is
-      rw [splitBody sh, (result strip).1, eval_sort, level, ← I.height_eq i ψ]
+      rw [piBody_piBody sh, (stripPis_sort strip).1, eval_sort, level, ← I.height_eq i ψ]
       rfl
     rw [piTele_congr _ (fun is _ => read is)]
     have ⟨cl, lv, cr, _⟩ := checkConstantVal_typeWF (I.checkedMember i)
@@ -225,7 +254,7 @@ theorem rootPlaced (m : EnvModel V env) (off : OffBase env m.M) (a : EnvModel V 
       rw [evalTele_congr_σ (d := 0) (σ' := σ₀) (fun _ h => nomatch h) _ _
         (fvarsBelow_piBodyE _ (Expr.WScoped.fvarsBelow (Expr.WScoped.of_not_hasFvar cl))),
         ← evalTele_congr_M ag _ _ (piBody_constsResolve I.p.nP cr),
-        ← teleLevel (assign_map_self ψ I.p.lps) (piDefined _ hl) _]
+        ← evalTele_level_congr (assign_map_self ψ I.p.lps) (piDefined _ hl) _]
       change _ = piTele (I.indices m.M (I.p.lps.map ψ) ps i) (fun _ => univ (D.w ψ))
       rw [indices, I.member_eq i, assign]
     change σ (I.p.nP + i) ∈ˢ _
@@ -233,7 +262,7 @@ theorem rootPlaced (m : EnvModel V env) (off : OffBase env m.M) (a : EnvModel V 
       rw [show hs.length = D.k from D.holes_length _ _ _]; exact i.isLt)]
     exact D.holes_mem (Nat.le_refl _) hX.toU i i.isLt
   rcases fvarLeaves_instPisWith inst l hl with h | ⟨v, hv, h⟩
-  · rw [Expr.fvarLeaves_eq_nil_of_not_hasFvar (closedType (I.checkedMember i)).1] at h
+  · rw [Expr.fvarLeaves_eq_nil_of_not_hasFvar (checkConstantVal_closed (I.checkedMember i)).1] at h
     exact nomatch h
   exact pars v hv l h
 
@@ -244,7 +273,7 @@ theorem rootBinder {e : Expr} (he : e ∈ I.gen.ctx.params ++ I.gen.holes) :
   let b : Fin I.p.members.length := ⟨0, I.gen.hk⟩
   have ⟨r, op⟩ := I.rootOpening
   rw [I.member_eq b] at op
-  have cl := closedType (I.checkedMember b)
+  have cl := checkConstantVal_closed (I.checkedMember b)
   have parms (x : Expr) (hx : x ∈ I.gen.ctx.params) : Expr.LeavesBounded x := by
     intro l hl
     have h := Verify.openPisAtFvars_leaves _ op l (Or.inr ⟨x, hx, hl⟩)
@@ -253,7 +282,7 @@ theorem rootBinder {e : Expr} (he : e ∈ I.gen.ctx.params ++ I.gen.holes) :
   rcases List.mem_append.mp he with he | he
   · exact ⟨(I.rootParams e he).mono (by rw [I.rootHi]; omega), parms e he⟩
   obtain ⟨i, B, inst, rfl⟩ := I.rootHole he
-  have ct := closedType (I.checkedMember i)
+  have ct := checkConstantVal_closed (I.checkedMember i)
   have sb : ScB I.p.nP B := ScB.of_instPisWith inst (ScB.of_closed ct.1 ct.2 _) I.rootParams
   rw [I.rootHi]
   refine ⟨ScB.fvar (Nat.add_lt_add_left i.isLt _) (sb.mono (Nat.le_add_right _ _)), ?_⟩
@@ -280,7 +309,7 @@ theorem rootTyped (m : EnvModel V env) (off : OffBase env m.M) (a : EnvModel V I
   have len : I.p.memberNames.length ≤ I.gen.holes.length := by
     rw [nestHoles_length I.rootCtx.2.1, I.rootCtx.1]
     exact Nat.le_refl _
-  have ct := closedType C.run.1.2
+  have ct := checkConstantVal_closed C.run.1.2
   have sub := fvarLeaves_nestCrest ct.1 len C.opening
   have sc := ScB.of_nestCrest (ScB.of_closed ct.1 ct.2 0) len
     (fun x hx => (I.rootBinder hx).1) C.opening
@@ -295,22 +324,7 @@ theorem rootTyped (m : EnvModel V env) (off : OffBase env m.M) (a : EnvModel V I
   rw [pureOps_inferType] at inf
   rw [pureOps_ensureSort] at sort
   exact ⟨fr, placed, (claims.infer inf fr _ placed).1,
-    IsTy_of_mem_univ (inferSort a.wf claims inf sort fr placed)⟩
-
-/-- Replacing free variables by the same variables with other annotations changes a term only
-in its annotations. -/
-theorem replaceAnno {g : Nat → Option Expr}
-    (h : ∀ i a, g i = some a → ∃ ty, a = .fvar i ty) (e : Expr) :
-    Expr.ErasedEq (e.replaceFVars g) e := by
-  induction e with
-  | fvar i ty =>
-    simp only [Expr.replaceFVars]
-    cases hg : g i with
-    | none => exact Expr.ErasedEq.rfl _
-    | some a =>
-      obtain ⟨ty, rfl⟩ := h i a hg
-      rfl
-  | _ => simp_all [Expr.replaceFVars, Expr.ErasedEq]
+    IsTy_of_mem_univ (eval_mem_univ_of_infer a.wf claims inf sort fr placed)⟩
 
 /-- The root key map sends a variable only to a variable of the same index. -/
 theorem rootKey {k : Nat} {v : Expr} (hv : nestKeyMap I.gen.ctx.params I.gen.holes k = some v) :
@@ -339,18 +353,9 @@ theorem rootAnno (i : Fin I.p.members.length) (j : Fin I.p.members[i.val].ctors.
   have h := (I.ctor i j).opening
   rw [nestCrest, I.rootParamLen, (I.ctor i j).canon, Option.map_some, Option.some.injEq] at h
   rw [← h]
-  exact replaceAnno (fun _ _ => I.rootKey) _
+  exact Expr.replaceFVars_fvars_erasedEq (fun _ _ => I.rootKey) _
 
 variable {I} {σ : Nat → V}
-
-/-- Terms that differ only in annotations have the same argument values. -/
-theorem argsAnno {A B : Expr} (h : Expr.ErasedEq A B) (ρ : BVarIdx → V) :
-    A.getAppArgs.map (eval M ψ σ ρ) = B.getAppArgs.map (eval M ψ σ ρ) := by
-  induction A generalizing B with
-  | app _ _ f a =>
-    cases B <;> simp only [Expr.ErasedEq] at h
-    simp only [Expr.getAppArgs, List.map_append, List.map_singleton, f h.1, annotation h.2]
-  | _ => cases B <;> simp_all [Expr.ErasedEq, Expr.getAppArgs]
 
 /-- **An opened constructor type read at the root**: at `rootVal` with fitting parameters,
 constructor `j` of member `i`, opened in the root context, has the datum's field telescope at
@@ -368,8 +373,9 @@ theorem rootRead (I : IndSig env block raw env₂) (m : EnvModel V env) (a : Env
   simp only
   rw [I.rootCrestVal hp]
   have ⟨read, vals⟩ := I.readBody m a ag i j ψ ps ((I.datum m.M).holes ψ ps X)
-  have ⟨eq, body⟩ := teleErased (I.rootAnno i j) (M := a.M) (φ := ψ)
+  have ⟨eq, body⟩ := evalTele_erasedEq (I.rootAnno i j) (M := a.M) (φ := ψ)
     (σ := crestVal ps ((I.datum m.M).holes ψ ps X)) (I.entry i j).2 ρ₀
-  exact ⟨eq.trans read, fun fs => (vals fs).trans (argsAnno body (pushList fs ρ₀)).symm⟩
+  exact ⟨eq.trans read,
+      fun fs => (vals fs).trans (getAppArgs_eval_erasedEq body (pushList fs ρ₀)).symm⟩
 
 end ConLeche.Model.IndSig

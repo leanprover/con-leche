@@ -129830,11 +129830,74 @@ imports 49 of them** (`Verify/EnvExt`, `GenWalk*`, `HoleBack`, `BlockConsFind`, 
   `ReplaceApps`, `NestCallSyn`, `NestNfScope`.
 * `whitepaper/NOTES.md`, `PLAN.md`: dated notes that `GraphRecKit`, `HoleAcc`, `HoleClose` are
   replaced by `Algebra`/`Sound` (`SetModel/Recursor.lean`) and the supports.
+* The rest of `Model/Inductives` swept the same way (coordinator, 2026-12-17): every lemma in
+  the `IndSig` namespace whose statement names no `IndSig`/`Stored` value left it, 121 lemmas.
+  Model-free ones to three new `Verify/Inductives` modules; `Expr`, `eval` and support lemmas
+  needing Semantics to `ConLeche.Model`, in a block at the head of their files.  `familiesAt`
+  was `LfpDatum.holes_getD` and is deleted.  Left in `IndSig` because they use an `IndSig`
+  definition of their file: `ihScope` (`Uses`), `reducedShape` (`telescopeDenoted`),
+  `supportNested` (`TrimRel`); the private `constructors` helper stays.  Renames:
+  `RunInversions.lean` (inversions of the inductive checks' runs): `typePins`→`targetPinTys_infer`,
+  `keyLength`→`familyKeyCheck_inv`, `atDelta`→`Env.find?_pushDelta_inv`,
+  `classCount`→`ClassRead.motPosOf_length`, `within`→`classRead_recCls_lt`,
+  `minorSlot`→`classMinorSlot_inv`, `branchCheck`→`classCtorsOf_getElem`,
+  `groupImage`→`nestHoleImg_grpNews`, `recorded`→`targetMajorNfs_mem`,
+  `nodeAt`→`classNodesAgree_targetK53`, `recordedField`→`classFieldsAgree_targetK53`,
+  `closedType`→`checkConstantVal_closed`, `recNames`→`blockRecs_names`,
+  `shapeNames`→`streamRulesShape_names`, `beforeFormers`→`consBlockInds_ctorInfo`,
+  `reservedRec`→`reservedBasisNames_rec`, `inForest`→`PosTree.mem_forest`.
+  `Occurrences.lean` (`Expr.nestOcc`): `noMemberReplace`→`nestOcc_replaceFVars_false`,
+  `noMemberAbstract`→`nestOcc_abstract1_false`, `noMemberClose`→`nestOcc_closeTelescope_false`,
+  `noMemberApp`→`nestOcc_mkAppN_false_iff`, `survivesAbstract`→`nestOcc_abstract1_level`,
+  `occLt`→`nestOcc_level_lt`, `closeFree`→`nestOcc_closeTelescope`,
+  `closeEarlier`→`nestOcc_closeTelescope_domain`.
+  `ExprShape.lean` (annotations, scoping, spines): `applyParams`→`structPsAt_succ_instantiate1`,
+  `abstractLevels`→`allLevelParamsDefined_nestCanonCrest`,
+  `argsOpen`→`Expr.getAppArgs_instantiate1_fvar`, `foldMax`→`Nat.le_foldl_max`,
+  `replaceSame`→`Expr.replaceFVars_congr_below`, `erasedRanges`→`Expr.erasedEq_ranges`,
+  `canonErased`→`targetCanonParams_erasedEq`, `equivListSelf`→`Level.isEquivList_self`,
+  `closeMajor`→`closeTelescope_forallE_sort`, `scopeBack`→`Expr.wscoped_of_erasedEq`,
+  `reopen`→`Expr.instantiate1_abstract1_erasedEq`, `replaceAnno`→`Expr.replaceFVars_fvars_erasedEq`,
+  `varsScope`→`scB_of_fvars`, `samePh`→`Expr.erasedEq_of_phApp?`, `appInj`→`Expr.mkAppN_const_inj`.
+  `ConLeche.Model`: `stripBody`→`piBody_of_stripPis`, `instBody`→`piBody_instPisWith_mkAppN`,
+  `replaceBody`→`piBody_replaceApps`, `pushUnder`→`pushList_push`, `readPin`→`eval_abstractPrefix`,
+  `setList`→`setFList_eq_setFs`, `argCongr`→`getAppArgs_eval_congr`,
+  `bodyArgs`→`piBody_getAppArgs_eval_instantiate1`, `openedArgs`→`openPisAtFvars_getAppArgs_eval`,
+  `walkedArgs`→`targetPiDomsWith_eval`, `fitsSlot`→`openTele_fit_mem`,
+  `matchValues`→`targetParamsDefEq_values`, `classMatchSplit`→`targetClassMatch_split`,
+  `compareFrame`→`targetAbs_frame`, `compareValue`→`eval_targetAbs`,
+  `stripAfter`→`instPisWith_stripPis`, `projection`→`projS_blockInj`,
+  `etaFields`→`projS_blockInj_fields`, `pairOk`→`sigmaOk_spair`, `unused`→`eval_instE_unused`,
+  `assignTele`→`evalTele_assign`, `valuesAt`→`getElem_eq_of_eval_fvars`,
+  `inferSort`→`eval_mem_univ_of_infer`, `appendFit`→`fitsS_evalTele_append`,
+  `bounded`→`teleIn_of_domains`, `result`→`stripPis_sort`, `splitBody`→`piBody_piBody`,
+  `openAppend`→`piTele_openTele_append`, `recursiveLeaf`→`nestOcc_leaf_of_closeTelescope`,
+  `paramsErased`→`targetParamsDefEq_of_erased`, `basisPinned_push`,
+  `fitMap`→`fitsS_openTele_filterMap`, `teleDomains`→`teleEq_of_domains`,
+  `openedDomain`→`openPisAtFvars_domain`, `compareParams`→`teleEq_of_defEq_domains`,
+  `paramMap`→`substFn_map_params`, `annotation`→`eval_erasedEq`, `teleErased`→`evalTele_erasedEq`,
+  `claimsOf`→`harvestClaims_of_inputs`, `fieldAt`→`fitsS_evalTele_at`, `rowAt`→`rowsAt_used_eq_pt`,
+  `bareLayout`→`consBlockRecsBare_layout`, `instFit`→`wellDenotedTy_instPisWith`,
+  `argsAnno`→`getAppArgs_eval_erasedEq`, `unusedTele`→`evalTele_instE_unused`,
+  `boundedAfter`→`piBody_looseBVarsBounded`, `belowCons`→`push_ilV_of_below`,
+  `telePrefix`→`teleEq_prefix`, `teleLevel`→`evalTele_level_congr`,
+  `cutOpen`→`evalTele_openTele_prefix`, `mapCalls`→`mapM_calls_read`,
+  `fitPair`→`fitsS_evalTele_add`, `bodyLevels`→`piBody_allLevelParamsDefined`,
+  `pinValues`→`iota_pinValues`, `pinEq`→`iotaIndexPin_eq_drop`,
+  `sameParams`→`ruleParamsRead_unique`, `appParts`→`erasedEq_mkAppN_parts`,
+  `supportHole`→`supportOn_hole`, `supportSpine`→`supportOn_spine`, `trimAdm`→`supportAdm_trim`,
+  `fvarsUnder`→`fvarsOk_of_agree_below`, `evalPh`→`eval_phApp?`, `phValues`→`crestVal_range`,
+  `argsAt`→`piBody_instPisWith_args_eval`, `closedBody`→`piBody_fvarsBelow_zero`,
+  `afterFit`→`wellDenotedTy_piBody_of_fit`, `paramValues`→`structPsAt_eval`,
+  `evalAway`→`eval_nestOcc_congr`, `walkArgs`→`posD_tele_args_eval`,
+  `walkTarget`→`posD_tele_target_eval`, `slotSmall`→`teleIn_domain`,
+  `slotNext`→`fitsS_evalTele_snoc`, `collect`→`support_collect`, `walkWhnf`→`whnf_eval`,
+  `prefixHolds`→`supportHolds_setFs`, `evalAtOcc`→`eval_congr_nestOcc`,
+  `ordinaryInv`→`supportDepends_inv`, `walkLength`→`posD_tele_length`,
+  `valueAt`→`fitsS_evalTele_mem`, `unusedBinder`→`structUsedLater_nestOcc`,
+  `walkUnused`→`nestOcc_of_u4`.
 
 Remaining:
-* Other `Model/Inductives` files still hold general lemmas in `IndSig` (`annotation`,
-  `teleErased` in `PrefixCheck`, `stripBody` in `Abstracted`, `evalAway` in `WalkBound`, …);
-  the moved lemmas cite them as `IndSig.*`.  Not in this lane's list.
 * `key_branch` (`KeyTable.lean`) stays a local macro: the split proof costs 11×.
 * `Positive.lean` stays in `Model/` (it states `LfpDatum`).
 
@@ -129843,8 +129906,9 @@ pre-existing); layering, shake (353 removals allowlisted; 152 fallbacks, none de
 overview-links, quote-gate, no-local-paths, challenge, whitepaper link gate and `build.sh`
 green; self-check: olean 15 axioms justified, json 15 axioms justified, exit 0.
 
-**Gates (lane D, after the follow-ups).**  `lake build`, `lake test` warning-free (the
-`DiscC4.lean:620` info as before); layering, shake (353 removals allowlisted; 152 fallbacks,
-none demotable), trust-surface, plain-reach, binary-link, overview-links, quote-gate,
-no-local-paths, challenge and the whitepaper link gate green; self-check: olean 15 axioms
+**Gates (lane D, after the follow-ups and the sweep).**  `lake build`, `lake test` warning-free
+(the `DiscC4.lean:620` info as before); layering, shake (350 removals allowlisted, one new:
+`Generation`'s `GenRecScoped` re-export, needed by dot-notation; 152 fallbacks, none
+demotable), trust-surface, plain-reach, binary-link, overview-links, quote-gate, no-local-paths,
+challenge and the whitepaper link gate (anchors re-synced) green; self-check: olean 15 axioms
 justified, json 15 axioms justified, exit 0.
