@@ -129913,3 +129913,14 @@ allowlisted; pub-imports none demotable), trust-surface, plain-reach, binary-lin
 overview-links, quote-gate, whitepaper links, no-local-paths, challenge, olean gate 722/722,
 e2e 717/717, arena tutorial 90/92 as recorded, trusted and `--jobs` sweeps without divergence,
 axioms pinned; self-check: olean and json each justify all 15 challenge names.
+
+## TASK #680 — `openPisAtFvars_typeWScoped` restored: con-ron uses it (2026-12-17, agent/680-restore-typewscoped, base master 801022568)
+
+PR #35 (task #679) deleted `openPisAtFvars_typeWScoped` (`Verify/IndFrame.lean`) because
+nothing in con-leche used it any more; con-ron's twin
+(`ConRon/Bridge/Inductives/SumInstall.lean`, `openers_typeD_WScoped`) calls it, so the
+con-ron sync would have failed.  Restored verbatim from e3f386afa.
+
+**Rule.**  A con-leche lemma that con-ron or con-agua cites is used: before deleting a
+Verify/Semantics lemma as unused, grep the downstream checkers' `proof/` and `ConAgua/`
+sources for its name.
