@@ -1,17 +1,16 @@
 module
 
-public import ConLeche.Kernel.Basis.Names
-public import ConLeche.Kernel.Inductives.BlockInstall
-public import ConLeche.Kernel.Inductives.ClassRead
-public import ConLeche.Kernel.Inductives.GenRec
-public import ConLeche.Kernel.Inductives.Positivity
-public import ConLeche.Kernel.Inductives.RecCheck
-public import ConLeche.Kernel.Inductives.StreamRecs
-public import ConLeche.Kernel.Install
-public import ConLeche.Verify.Inductives.PosDeriv
+import ConLeche.Kernel.Basis.Names
+import ConLeche.Kernel.Inductives.BlockInstall
+import ConLeche.Kernel.Inductives.ClassRead
+import ConLeche.Kernel.Inductives.GenRec
+import ConLeche.Kernel.Inductives.Positivity
+import ConLeche.Kernel.Inductives.RecCheck
+import ConLeche.Kernel.Inductives.StreamRecs
+import ConLeche.Kernel.Install
 public import ConLeche.Verify.Inductives.PosNodes
 public import ConLeche.Verify.Inductives.GenRecScoped
-public import ConLeche.Verify.Shift
+import ConLeche.Verify.Shift
 import ConLeche.Verify.Abstract
 import ConLeche.Verify.EnvBound
 import ConLeche.Verify.ExceptBind

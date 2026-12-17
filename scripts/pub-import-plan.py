@@ -54,6 +54,11 @@ DIR   = os.environ.get('PUBPLAN_DIR', '_tmp/m3')
 # a tree whose `rfl`s stop closing, so they stay public and the gate must not
 # ask for them again.
 FALLBACK = {
+    # task #679: `ExprShape.lean`'s public statements name `Expr.ErasedEq` (Subst) and `ScB`
+    # (ClassGenScope).  MEASURED: demoting either fails with unknown constant
+    # `ConLeche.Expr.ErasedEq` (`ExprShape.lean:109`) / unknown identifier `ScB` (`:203`).
+    ('ConLeche.Verify.Inductives.ExprShape', 'ConLeche.Verify.Subst'),
+    ('ConLeche.Verify.Inductives.ExprShape', 'ConLeche.Verify.Inductives.ClassGenScope'),
     # task #679: the file's `variable` binder takes `[SetTheory V]` through this line.
     # MEASURED: demoting it fails with unknown identifier `SetTheory` (`InductParams.lean:30`).
     ('ConLeche.Model.Inductives.InductParams', 'ConLeche.Model.Inductives.InductMatch'),

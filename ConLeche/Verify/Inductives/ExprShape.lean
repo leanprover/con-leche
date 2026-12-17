@@ -1,11 +1,9 @@
 module
 
-public import ConLeche.Kernel.Inductives.Positivity
-public import ConLeche.Kernel.Inductives.RecCheck
-public import ConLeche.Kernel.Inductives.StructParts
+import ConLeche.Kernel.Inductives.Positivity
 public import ConLeche.Verify.Subst
 public import ConLeche.Verify.Inductives.ClassGenScope
-public import ConLeche.Verify.Shift
+import ConLeche.Verify.Shift
 import ConLeche.Verify.Inductives.ReplaceApps
 import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.InstLevels
