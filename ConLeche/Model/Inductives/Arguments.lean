@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Model.Inductives.MajorFit
+public import ConLeche.Model.Inductives.RuleAt
 import ConLeche.Model.Capstone
 import ConLeche.Semantics.EvalGen
 import ConLeche.Verify.Abstract

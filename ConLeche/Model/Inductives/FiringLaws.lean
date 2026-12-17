@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Model.Inductives.AtPoint
+public import ConLeche.Model.Inductives.RuleEntry
 import ConLeche.Verify.Inductives.DirectInv
 import ConLeche.Verify.PropWhen
 import ConLeche.Verify.EnvWF

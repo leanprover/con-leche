@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Model.Inductives.Child
+public import ConLeche.Model.Inductives.CallValid
 import ConLeche.Semantics.EvalGen
 import ConLeche.Semantics.EvalKit
 import ConLeche.Verify.Rules.Bridge

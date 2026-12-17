@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Model.Inductives.Seed
-import ConLeche.Model.Inductives.MajorFit
+import ConLeche.Model.Inductives.RuleAt
 import ConLeche.Verify.Inductives.NestScope
 import ConLeche.Verify.Inductives.ClassGenScope
 import ConLeche.Semantics.EvalGen

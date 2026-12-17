@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Model.Inductives.Read
+public import ConLeche.Model.Inductives.Abstracted
 import ConLeche.Verify.SubstFvars
 import ConLeche.Verify.Inductives.ReplaceApps
 import ConLeche.Semantics.EvalGen
