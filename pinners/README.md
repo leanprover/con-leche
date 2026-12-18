@@ -15,6 +15,7 @@ the dump's toolchain.
     pinners/leanprover-lean4-nightly-nightly-2026-09-10/ lean-toolchain, lakefile.lean, two forks
     pinners/leanprover-lean4-nightly-nightly-2026-11-16/ lean-toolchain, lakefile.lean
     pinners/leanprover-lean4-nightly-nightly-2026-12-12/ lean-toolchain, lakefile.lean
+    pinners/leanprover-lean4-pr-releases-pr-release-17298-9d42db6/ lean-toolchain, lakefile.lean
 
 The directory name is the dump's basename without `.json` — the
 toolchain string with everything outside `[A-Za-z0-9._-]` turned into
@@ -102,8 +103,8 @@ repository toolchain.  The same three pinners hold the same fork of
 `mixHash32` and `withIsExclusive` restated (the latter at its logical
 definition, `k false`).
 
-The nightly-2026-11-16 and nightly-2026-12-12 toolchains have all of
-the above and share every file.  v4.34.0-rc2 and the nightlies build the shared sources with
+The nightly-2026-11-16, nightly-2026-12-12 and pr-release-17298-9d42db6
+toolchains have all of the above and share every file.  v4.34.0-rc2 and the nightlies build the shared sources with
 deprecation warnings only, and produce byte-identical dumps.  (Since task #328 `ConLeche/PinGen/Certs.lean` silences the
 deprecation linter — it keeps the `if_pos`/`dif_pos` spellings every
 toolchain has and the blobs cite — so the repository toolchain,

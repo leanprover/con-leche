@@ -4,6 +4,7 @@ Committed **generated data**: one pin dump per DISTINCT set of
 pinned definitions (named after the toolchain that first needed it),
 and the built-in prelude of the repository's own toolchain:
 
+    pins/leanprover-lean4-pr-releases-pr-release-17298-9d42db6.json  lean4 master since `Nat.le`/`Nat.lt` were renamed
     pins/leanprover-lean4-nightly-nightly-2026-12-12.json     lean4 master since the Char validity predicates were renamed
     pins/leanprover-lean4-nightly-nightly-2026-11-16.json     the dump matching the repository toolchain (v4.37.0)
     pins/leanprover-lean4-nightly-nightly-2026-09-10.json     further dumps ("pin variants")
@@ -136,7 +137,11 @@ are respelled — and also v4.37.0, the repository toolchain, which
 therefore has no dump of its own; the nightly-2026-12-12 variant covers lean4 master after
 `Nat.isValidChar` became `Nat.IsValidChar` (lean4#17112): its pinned
 definitions equal the 2026-11-16 ones, only the `String`, `Char.ofNat`
-and bitwise certificates differ).
+and bitwise certificates differ; the pr-release-17298-9d42db6 variant
+covers lean4 master after `Nat.le`/`Nat.lt` became `Nat.LE`/`Nat.LT`
+(lean4#17144) and the well-founded relations were reworked (lean4#17212):
+`Nat.div` and `Nat.mod` are respelled, and the `gcd` and bitwise
+certificates differ).
 
 **The prelude is one file**, the repository toolchain's — unlike the
 dumps it IS renamed and regenerated at a toolchain bump: the root

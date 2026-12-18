@@ -51,8 +51,10 @@ Today the repository toolchain is v4.37.0 and its dump is the
 nightly-2026-11-16 one: lean4 master's wf-recursion changes
 (2026-11-12) needed it (task #578), v4.36.0 and older match the
 nightly-2026-09-10 one, and lean4#17112 (`Nat.isValidChar` became
-`Nat.IsValidChar`, 2026-12-11) needed the newest one, generated on nightly-2026-12-12 (task
-#668).  "Matches"
+`Nat.IsValidChar`, 2026-12-11) needed the one generated on nightly-2026-12-12 (task
+#668), and lean4#17144 (`Nat.le`/`Nat.lt` became `Nat.LE`/`Nat.LT`, 2026-12-17)
+together with lean4#17212 (well-founded relations, 2026-12-18) the newest one,
+generated on lean4 master's pr-release-17298-9d42db6 (task #681).  "Matches"
 is the install gate's own criterion — the stored values definitionally
 equal to a variant's pins, its certificates checking — so it is
 decided by the checker: `tests/pindump.sh` exports the pinned
@@ -77,6 +79,7 @@ set_option maxRecDepth 1000000
 set_option maxHeartbeats 1000000
 
 #load_natop_pins
+  include_str "../../pins/leanprover-lean4-pr-releases-pr-release-17298-9d42db6.json",
   include_str "../../pins/leanprover-lean4-nightly-nightly-2026-12-12.json",
   include_str "../../pins/leanprover-lean4-nightly-nightly-2026-11-16.json",
   include_str "../../pins/leanprover-lean4-nightly-nightly-2026-09-10.json",

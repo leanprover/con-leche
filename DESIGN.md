@@ -129924,3 +129924,37 @@ con-ron sync would have failed.  Restored verbatim from e3f386afa.
 **Rule.**  A con-leche lemma that con-ron or con-agua cites is used: before deleting a
 Verify/Semantics lemma as unused, grep the downstream checkers' `proof/` and `ConAgua/`
 sources for its name.
+
+## TASK #681 — a pin variant for lean4#17144 (`Nat.le`/`Nat.lt` → `Nat.LE`/`Nat.LT`) and lean4#17212 (2026-12-18, agent/681-lt-pin, base master 4b413316a)
+
+**Ruling (maintainer, 2026-12-18).**  Add a new pin variant.
+
+**Finding.**  lean4#17144 (merged 2026-12-17) renamed `Nat.le`/`Nat.lt` to `Nat.LE`/`Nat.LT`,
+and lean4#17212 (merged 2026-12-18) reworked the well-founded relations.  lean4's scheduled CI
+of 6d553c1d failed in `pkg/con-ron` and the lake `check-paranoid` test ("no pin variant matched
+[at def Nat.mod]"), so nightly-2026-12-18 was not published; nightly-2026-12-17 predates both.
+On lean4 master (d8cb78b21) every committed variant declines already at `Nat.div` ("pin or
+certificate ground constants absent").
+
+**Change.**  The toolchain is `leanprover/lean4-pr-releases:pr-release-17298-9d42db6`, the head
+of lean4#17298, which landed as master d8cb78b21 with the same `src/Init` and `src/Std`; no
+nightly has these changes yet.  `pinners/leanprover-lean4-pr-releases-pr-release-17298-9d42db6/`
+and its dump, first in `#load_natop_pins`.  Against the 2026-12-12 dump the `Nat.div`/`Nat.mod`
+pins and proofs differ and the `gcd`/`land`/`lor`/`xor` proofs; the shifts, `String`,
+`String.ofList`, `Char.ofNat` and every type pin are identical.  The prelude regenerates equal to
+the committed one below the meta line.
+
+`scripts/natop_prefix.json`: the generator failed with "cannot inline non-prefix constant
+`Nat.LE.step`".  The allowlists are intersections over the streams of the older toolchains,
+which spell these names `Nat.le*`/`Nat.lt`, so each operation's list gains the renamed
+counterparts of its `Nat.le*`/`Nat.lt` entries (`Nat.LE`, its constructors, recursor,
+`casesOn`, `below` family and `brecOn`, and `Nat.LT`), each one declared before that operation
+in the new toolchain's stream; 12 names per operation, nothing removed.  The older dumps
+regenerate byte-identically (`tests/pindump.sh`).  A pinner's build does not see a changed
+`natop_prefix.json` (an `include_str` is no Lake input), so a stale pinner `.lake` keeps the old
+lists until it is rebuilt cold.
+
+**Verified.**  `scripts/natop-matrix.sh` on pr-release-17298-9d42db6: master's binary declines
+(`Nat.div`), this branch's accepts (378 records).  That toolchain's whole `Init` (`leanexport
+Init`, 67148 declarations) accepted, verified mode.  When a nightly with these changes is out, a
+nightly-named dump may replace this one (same definitions).
