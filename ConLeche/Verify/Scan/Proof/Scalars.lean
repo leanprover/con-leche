@@ -21,6 +21,9 @@ namespace ConLeche.Frontend
 
 open ConLeche (Json)
 
+local instance {p : UInt8 → Prop} [DecidablePred p] : Decidable (∀ c, p c) :=
+  decidable_of_iff (∀ b : BitVec 8, p (.ofBitVec b)) ⟨fun h c => h c.toBitVec, fun h _ => h _⟩
+
 /-! ## The scanner's helpers are the specification's -/
 
 theorem decimalValue_spec (s : String) : Spec.decimalValue? s = decimalValue? s := by
