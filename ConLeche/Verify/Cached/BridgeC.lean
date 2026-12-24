@@ -55,14 +55,14 @@ the parsed driver calls the knot directly, not through `sharedOpsC`. -/
 
 theorem inferK_spec (henv : EnvWF env) {d : Nat} {e : Expr}
     (hs : CSOK .verified false env s₀) (hw : Expr.WScoped d e) :
-    ⦃fun s => s = s₀⦄ inferI .verified (mkFEnv env) false checkFuel false d e
+    ⦃fun s => s = s₀⦄ inferI .verified (mkFEnv env) false false d e
     ⦃fun v s' => CSOK .verified false env s' ∧ (pureOps .verified).inferType env d e = .ok v ∧
       Expr.WScoped d v; ⊤⦄ :=
   opI_spec henv hs hw
 
 theorem defeqK_spec (henv : EnvWF env) {d : Nat}
     {a b : Expr} (hs : CSOK .verified false env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) :
-    ⦃fun s => s = s₀⦄ defeqI .verified (mkFEnv env) false checkFuel d a b
+    ⦃fun s => s = s₀⦄ defeqI .verified (mkFEnv env) false d a b
     ⦃fun v s' => CSOK .verified false env s' ∧ (pureOps .verified).isDefEq env d a b = .ok v; ⊤⦄ :=
   opB_spec henv hs hwa hwb
 

@@ -27,7 +27,7 @@ namespace ConLeche.Cached
 open ConLeche Expr Std.WP
 open scoped Lean.Order
 
-variable {eager : Bool} {env : Env} {S : Array SpecRec} {d f : Nat}
+variable {eager : Bool} {env : Env} {S : Array SpecRec} {d : Nat} {r₀ : CoreFnsC}
 
 /-- `Nat.succ` of what is no literal is its own `whnf`. -/
 theorem succ_final (hE : LoopEnv env) {v : Expr} (hv : v.isNatSuccApp = true)
@@ -109,13 +109,13 @@ start (`H`). -/
 @[expose] def LoopArgs (H : Prop) : Nat → Prop := fun n => n = 0 ∨ H
 
 /-- **`whnf`'s loop.** -/
-theorem whnfLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (il : LSim eager env f)
+theorem whnfLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il : LSim eager env r₀)
     {H : Prop} : ∀ (n : Nat) (e : Expr) {v : Expr} {s s' : CState},
     CSOK .verified eager env s → InLoop s e → (H → Hot s) → LTm s.loops.specs d e →
-    whnfLoopI .verified (mkFEnv env) eager f .loops d n e s = .ok (v, s') →
+    whnfLoopI (mkFEnv env) r₀ .loops d n e s = .ok (v, s') →
     LRes .verified eager env (LoopArgs H) e v s s' ∧
       (isOpen e = false → Hot s' → FinalOK .verified eager env s'.loops.specs v) ∧
-      (¬ Hot s' → whnfLoopI .verified (mkFEnv env) eager f .full d n e s = .ok (v, s'))
+      (¬ Hot s' → whnfLoopI (mkFEnv env) r₀ .full d n e s = .ok (v, s'))
   | 0, _, _, _, _, _, _, _, _, h => by
     rw [whnfLoopI.eq_def] at h; exact absurd h run_throw
   | n + 1, e, v, s, s', hs, hh, hH, he, h => by
@@ -134,11 +134,11 @@ theorem whnfLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (il :
       · exact h
     -- the rest of the chain, from `e₂`
     have next : ∀ {e₂ : Expr} {s₂ : CState}, LRes .verified eager env (LoopArgs H) e₁ e₂ s₁ s₂ →
-        whnfLoopI .verified (mkFEnv env) eager f .loops d n e₂ s₂ = .ok (v, s') →
+        whnfLoopI (mkFEnv env) r₀ .loops d n e₂ s₂ = .ok (v, s') →
         LRes .verified eager env (LoopArgs H) e v s s' ∧
           (isOpen e = false → Hot s' → FinalOK .verified eager env s'.loops.specs v) ∧
           LStep .verified eager env s₂ s' ∧
-          (¬ Hot s' → whnfLoopI .verified (mkFEnv env) eager f .full d n e₂ s₂ = .ok (v, s')) := by
+          (¬ Hot s' → whnfLoopI (mkFEnv env) r₀ .full d n e₂ s₂ = .ok (v, s')) := by
       intro e₂ s₂ hr₂ h
       have hr := hr₁'.trans hr₂ hs he.ok hh
       obtain ⟨h₃, h₄, h₅⟩ := whnfLoop_run henv ih il n e₂ hr.step.ok (hr.inLoop hs he.ok hh)
@@ -290,13 +290,13 @@ theorem whnfLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (il :
 
 /-! ## The entry points inside the loop -/
 
-theorem whnfBodyLoops_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (il : LSim eager env f)
+theorem whnfBodyLoops_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il : LSim eager env r₀)
     {H : Prop} {e v : Expr} {s s' : CState} (hs : CSOK .verified eager env s) (hh : InLoop s e)
     (hH : H → Hot s) (he : LTm s.loops.specs d e)
-    (h : whnfBodyI .verified (mkFEnv env) eager f .loops d e s = .ok (v, s')) :
+    (h : whnfBodyI (mkFEnv env) r₀ .loops d e s = .ok (v, s')) :
     LRes .verified eager env (LoopArgs H) e v s s' ∧
       (isOpen e = false → Hot s' → FinalOK .verified eager env s'.loops.specs v) ∧
-      (¬ Hot s' → whnfBodyI .verified (mkFEnv env) eager f .full d e s = .ok (v, s')) := by
+      (¬ Hot s' → whnfBodyI (mkFEnv env) r₀ .full d e s = .ok (v, s')) := by
   rw [whnfBodyI.eq_def] at h ⊢
   exact whnfLoop_run henv ih il _ e hs hh hH he h
 
@@ -388,10 +388,10 @@ theorem lookupInM_run (henv : EnvWF env) {e : Expr} {o : Option Expr} {s s' : CS
     rw [hself, unspec_WScoped hwr]
     exact .of_whnf_at henv hcl hw hrun
 
-theorem whnfIn_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (il : LSim eager env f)
+theorem whnfIn_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il : LSim eager env r₀)
     {e v : Expr} {s s' : CState} (hs : CSOK .verified eager env s) (hh : Hot s)
     (he : LTm s.loops.specs d e)
-    (h : whnfInI .verified (mkFEnv env) eager (f + 1) d e s = .ok (v, s')) :
+    (h : whnfInI .verified (mkFEnv env) eager d e s = .ok (v, s')) :
     LRes .verified eager env (· = 0) e v s s' ∧
       (e.looseBVarsBounded 0 = true → FinalOK .verified eager env s'.loops.specs v) := by
   rw [whnfInI.eq_def] at h
@@ -431,7 +431,7 @@ theorem lsim_zero : LSim eager env 0 where
   rule _ _ _ h := by rw [whnfRuleI.eq_def] at h; exact absurd h run_throw
 
 /-- **The loops' entry points at one more**, over the plain ones. -/
-theorem LSim.succ (henv : EnvWF env) (ih : SSimC .verified eager env f) (il : LSim eager env f) :
+theorem LSim.succ (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il : LSim eager env r₀) :
     LSim eager env (f + 1) where
   core hs hh he h := whnfCoreLoops_run henv ih il hs hh he h
   inn hs hh he h := whnfIn_run henv ih il hs hh he h
@@ -461,13 +461,13 @@ theorem enterLoop_run {e e' : Expr} {o : Option Expr} {s s' : CState} (hs : CSOK
     exact ⟨h₃, h₄, h₂⟩
 
 /-- **`whnf`, with its loops run specialised, answers what the pure `whnf` answers.** -/
-theorem whnfTopC_spec (ih : SSimC .verified eager env f) (il : LSim eager env f) (henv : EnvWF env) :
-    BodySpec .verified eager env (whnfTopI .verified (mkFEnv env) eager f)
+theorem whnfTopC_spec (ih : SSimC .verified eager env r₀) (il : LSim eager env r₀) (henv : EnvWF env) :
+    BodySpec .verified eager env (whnfTopI (mkFEnv env) r₀)
       (whnfBody (pureFns .verified eager env) env) := by
   intro s₀ d e hs hw
   refine triple_iff_run.mpr fun v s' h => ?_
   have plain : ∀ {s : CState}, CSOK .verified eager env s →
-      whnfBodyI .verified (mkFEnv env) eager f .full d e s = .ok (v, s') →
+      whnfBodyI (mkFEnv env) r₀ .full d e s = .ok (v, s') →
       CSOK .verified eager env s' ∧ whnfBody (pureFns .verified eager env) env d e = .ok v ∧
         WScoped d v := fun hs h => run_spec (whnfBodyC_spec ih henv hs hw) h
   rw [whnfTopI.eq_def] at h
@@ -482,7 +482,7 @@ theorem whnfTopC_spec (ih : SSimC .verified eager env f) (il : LSim eager env f)
   -- the loop's answer
   have key : ∃ e', SpecOK s₀.loops.specs e' 0 ∧ unspec s₀.loops.specs e' = e ∧
       LRes .verified eager env (· = 0) e' r s₀ s₁ ∧ (Hot s₁ → FinalOK .verified eager env s₁.loops.specs r) ∧
-      (¬ Hot s₁ → whnfBodyI .verified (mkFEnv env) eager f .full d e s₀ = .ok (r, s₁)) := by
+      (¬ Hot s₁ → whnfBodyI (mkFEnv env) r₀ .full d e s₀ = .ok (r, s₁)) := by
     rw [whnfEnterI.eq_def] at h₁
     obtain ⟨b, s₂, h₂, h₁⟩ := run_bind.mp h₁
     obtain ⟨rfl, rfl⟩ := run_hasSpecs.mp h₂
