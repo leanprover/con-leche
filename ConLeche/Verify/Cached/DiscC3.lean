@@ -57,7 +57,7 @@ classification's readers. -/
 /-- What a `MajorView` claims of its term: a `.ctor` view's term is headed by the
 named constructor, stored with that record; a `.stuck` one's by no stored
 constructor. -/
-def MajorView.OK (env : Env) : MajorView → Prop
+@[expose] def MajorView.OK (env : Env) : MajorView → Prop
   | .ctor e cj usj cvj nP nF induct =>
     e.getAppFn = .const cj usj ∧ env.find? cj = some (.ctorInfo cvj nP nF induct)
   | .stuck e => isCtorApp env e = false

@@ -1263,16 +1263,17 @@ termination_by (lv, 26, 0, 0)
 
 /-- **The preparation of a major premise inside `whnf`'s loop** (`prepareMajorI`).
 
-One with loose bound variables (the normalisation of a loop's rule) is not rescued, which would ask
-for its type, and is head-normalised only where every instance is, before anything else
-(`headNormalisedFirst`).  A closed one is prepared as `prepareMajorI` does, `whnf` being the
+One with loose bound variables (the normalisation of a loop's rule) is not rescued, nor asked
+whether it is a proof, both of which would ask for its type, and is head-normalised only where every
+instance is, before anything else (`headNormalisedFirst`).  A closed one is prepared as `prepareMajorI` does, `whnf` being the
 loop's: where the loop's answer is not `whnf`'s (`isWhnfAnswer`), nothing is read off it. -/
 def prepareInLoopI (eager : Bool) (lv : Nat) (depth : Nat) (recName : Name) (isK : Bool)
     (rules : List RecRule) (major : Expr) : CheckCM MajorView := do
   let v ← pure (ctorViewC fe major)
   let first := !isK && headNormalisedFirst fe rules
   if isOpen major then
-    if v.isCtor then openMajorView v
+    if v.isCtor then
+      if first || isK || !major.isNatSuccApp then openMajorView v else pure (.stuck major)
     else if first then do
       let w ← whnfInI eager lv depth major
       let w ← litToCtorIfNatI fe w
@@ -1412,7 +1413,9 @@ def specIotaI (eager : Bool) (lv : Nat) (depth : Nat) (i : Nat) (args : Array Ex
         match sr.rules.find? (fun r' => r'.ctor == cj) with
         | some rl => do
           let margs ← pure (getAppArgsArr major)
-          if margs.size = cnP + rl.nfields then do
+          -- `Nat.succ` has its one field, which the rule can take for a field (`SpecRec.natVar`)
+          if margs.size = cnP + rl.nfields ∧
+              (cj != natSuccName || major.isNatSuccApp && rl.nfields == 1) then do
             let ex := args.size - (sr.majorPos + 1)
             let b ← specRuleI eager lv depth i sr rl ex
             let f := mkAppRange (mkAppRange b args 0 sr.k) margs cnP margs.size

@@ -3001,6 +3001,16 @@ theorem whnf_depth_inv (henv : EnvWF env)
   have s := shiftClaims (mode := mode) henv eager
   exact ExprShift.depth s.whnf s.wsWhnf h₁ h₂
 
+/-- **Depth invariance of a major premise's preparation**. -/
+theorem prepareMajor_depth_inv (henv : EnvWF env) {n : Name} {isK : Bool} {rules : List RecRule}
+    {d₁ d₂ : Nat} {e : Expr} (h₁ : e.wscopedB d₁ = true) (h₂ : e.wscopedB d₂ = true) :
+    prepareMajor mode (pureFns mode eager env) env d₁ n isK rules e =
+      prepareMajor mode (pureFns mode eager env) env d₂ n isK rules e := by
+  have s := shiftClaims (mode := mode) henv eager
+  exact ExprShift.depth (f := fun d e => prepareMajor mode (pureFns mode eager env) env d n isK rules e)
+    (fun hpd _ hw => prepareMajor_shift henv s hpd n isK rules hw)
+    (fun h hw => prepareMajor_WScoped (fun h hw => s.wsWhnf h hw) h hw) h₁ h₂
+
 /-- **Depth invariance of inference**. -/
 theorem inferTypeCore_depth_inv (henv : EnvWF env)
     {d₁ d₂ : Nat} {e : Expr} (h₁ : e.wscopedB d₁ = true)
