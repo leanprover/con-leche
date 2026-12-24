@@ -538,7 +538,7 @@ theorem whnfCoreStepC_spec (ih : SSimC (.verified lim) eager env r₀)
     ⦃fun v s' => CSOK (.verified lim) eager env s' ∧
       whnfCoreStepW (.verified lim) (pureFns (.verified lim) eager env) env c d i = .ok v ∧ StepWS d v; ⊤⦄ := by
   subst hh
-  sym only [conleche_grind, whnfCoreStepW, List.drop_zero, reduceProjCoreF_eq] =>
+  sym only [conleche_grind, whnfCoreStepW, List.drop_zero, reduceProjCoreF_eq (cfg := .verified lim)] =>
     vcgen [whnfCoreStepI.eq_def, isHotM_ofCheap_spec c, inst1M_eq, ih.whnfCore_spec, ih.whnf_spec,
       whnfAppC_spec ih henv c _ (Nat.sub_zero _), whnfStuckC_spec (c := c) ih henv c] <;> finish
 
