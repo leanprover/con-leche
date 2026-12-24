@@ -95,7 +95,7 @@ def recTyCheckC (fe : FEnv) (rec : Name) (lps : List Name) (n : Nat) (s g : Expr
     throw (.invalid s!"undeclared universe parameter in the type of the recursor {rec}")
   unless constsResolveFC fe s do
     throw (unresolvedConstsErrorLC true s!"the type of the recursor {rec}" s)
-  let st ← inferI mode fe false checkFuel false 0 s
+  let st ← inferTopI mode fe 0 s
   let _ ← ensureSortI mode fe false checkFuel 0 st
   recTyOpenedC mode fe rec n (openPisAtFvarsC n s 0) (openPisAtFvarsC n g 0)
 
@@ -110,8 +110,8 @@ def ruleAgreeC (fe : FEnv) (rec ctor : Name) (lps : List Name) (s g : Expr) :
       parameter")
   unless constsResolveFC fe s do
     throw (unresolvedConstsErrorLC true s!"the recursor {rec}'s rule for {ctor}" s)
-  let ts ← inferI mode fe false checkFuel false 0 s
-  let tg ← inferI mode fe false checkFuel false 0 g
+  let ts ← inferTopI mode fe 0 s
+  let tg ← inferTopI mode fe 0 g
   unless ← defeqI mode fe false checkFuel 0 ts tg do
     throw (.invalid s!"the recursor {rec}'s rule for {ctor} has a right-hand side whose \
       type is not the generated one's")

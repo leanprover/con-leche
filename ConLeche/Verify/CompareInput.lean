@@ -114,7 +114,7 @@ theorem chalChecked_inputStored {R : Roots} (hR : R.bare = R) {C : Name} {jobs :
     (h : (readOleansAt R #[C] none jobs pace lenient homes : ModelIO _) fs hs (.ok (.ok rd)) hs')
     {mode : CheckMode} {pins : List NatOpPinSet} {maxNatSize : Nat} {pre : PreludeIx}
     {envS : Env} {J : Option Solution} {n : Nat} {fe : FEnv}
-    (run : DeclsRun mode pins maxNatSize J (Driver.chalChecked pre envS R fs rd).toList
+    (run : DeclsRun cfg pins J (Driver.chalChecked pre envS R fs rd).toList
       (0, mkFEnv Env.empty) (n, fe)) :
     RecordsStored (closureConstants R fs #[C]) fe.env := by
   have hfill : ∀ (F : Expr → Expr) d, (fillDecl F d).constants = d.constants := by

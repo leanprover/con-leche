@@ -241,10 +241,10 @@ their theorems' values in place (`fillOf` over the home's frontier), accepted on
 by the cached fold the binary runs (`DeclsRun`) from the context's index at position `ctx.size`,
 ending at the own environment.  At the mode `.verified` this is `WorkerAccepted`
 (`WorkerRan.accepted`). -/
-@[expose] def WorkerRan (mode : CheckMode) (maxNatSize : Nat) (sp : Roots) (fs : FS) (m : Name)
+@[expose] def WorkerRan (cfg : Cached.Config) (sp : Roots) (fs : FS) (m : Name)
     (jobs : Nat) (x : Array ImportRec := #[]) : Prop :=
   ∃ w, WorkerFacts natOpPinSets sp fs m jobs w x ∧
-    DeclsRun mode natOpPinSets maxNatSize none
+    DeclsRun cfg natOpPinSets none
       (w.own.toList.map (fillDecl (fillOf sp fs #[⟨m, w.home.frontier⟩])))
       (w.reach.ctx.size, mkFEnv (streamEnv w.reach.ctx.toList))
       (w.reach.ctx.size + w.own.size, mkFEnv (streamEnv
@@ -267,17 +267,17 @@ environment, ending at the own environment (`ImportOk.accepted`). -/
     HomeValues sp fs m w
 
 /-- The check phase and the verdict of an accepted worker: an exit 0 is `WorkerRan`. -/
-theorem worker_tail {sp : Roots} {R : Roots} {m : Name} {mode : CheckMode} {maxNatSize : Nat} {pace : Pace}
+theorem worker_tail {sp : Roots} {R : Roots} {m : Name} {cfg : Cached.Config} {pace : Pace}
     {jobs : Nat} {fs : FS} {w : WorkerRead} {x : Array ImportRec} (hR : R.Ok fs) (hp : R.bare = sp)
     (hw : WorkerFacts natOpPinSets sp fs m jobs w x) (tag who : String)
     {hs₀ hs₁ : HS}
     (hu : (readOtherValues R #[⟨m, w.home.frontier⟩] w.values w.own.toList
       w.home.valueCodes.toList : ModelIO _) fs hs₀ (.ok (.ok ())) hs₁)
     (alone : Bool) (t0 tIndex tParse : Nat) (J : Jobs (w.reach.ctx ++ w.own)) :
-    ∀ v hs hs', (checkOleansG mode maxNatSize pace t0 tIndex tParse jobs R #[⟨m, w.home.frontier⟩] J
+    ∀ v hs hs', (checkOleansG cfg pace t0 tIndex tParse jobs R #[⟨m, w.home.frontier⟩] J
         w.reach.ctx.size alone w.values : ModelIO _) fs hs (.ok v) hs' →
       ModelIO.AllOk (verdictG tag w.own.size t0 (w.reach.ctx ++ w.own) v who) fs hs'
-        (fun c => c = 0 → WorkerRan mode maxNatSize sp fs m jobs x) := by
+        (fun c => c = 0 → WorkerRan cfg sp fs m jobs x) := by
   intro v _ _ hv c _ hc h0
   obtain rfl := verdictG_ok hc h0
   have hgood : ∀ md ∈ (#[⟨m, w.home.frontier⟩] : Array ModRef), ∃ f r a,
@@ -321,13 +321,13 @@ snapshot `fs` that is an exit 0 is `WorkerRan` (so, at the mode `.verified`, `Wo
 the `liftIO` actions answered, for any reads `rd` that refine the search path's (the search
 path's own, `OleanReads.Within.ofPath`, or the one-process mode's tables). -/
 theorem checkModuleG_accept {rd : OleanReads ModelIO} {sp : Roots} {R : Roots} {m : Name}
-    {mode : CheckMode} {maxNatSize : Nat} {pace : Pace} {jobs : Nat} {alone : Bool}
+    {cfg : Cached.Config} {pace : Pace} {jobs : Nat} {alone : Bool}
     {x : Array ImportRec} {fs : FS}
     (hrd : OleanReads.Within fs fs rd sp) (hR : R.Ok fs) (hRp : R.bare = sp) {hs hs' : HS}
-    (h : (checkModuleG rd R m mode maxNatSize pace jobs alone x : ModelIO _) fs hs (.ok 0) hs') :
-    WorkerRan mode maxNatSize sp fs m jobs x := by
-  suffices H : ModelIO.AllOk (checkModuleG rd R m mode maxNatSize pace jobs alone x) fs hs
-      (fun c => c = 0 → WorkerRan mode maxNatSize sp fs m jobs x) from H 0 hs' h rfl
+    (h : (checkModuleG rd R m cfg pace jobs alone x : ModelIO _) fs hs (.ok 0) hs') :
+    WorkerRan cfg sp fs m jobs x := by
+  suffices H : ModelIO.AllOk (checkModuleG rd R m cfg pace jobs alone x) fs hs
+      (fun c => c = 0 → WorkerRan cfg sp fs m jobs x) from H 0 hs' h rfl
   simp only [checkModuleG, clockMs, diagLine, ModelIO.allOk_bind, ModelIO.liftIO_iff]
   rintro t0 _ rfl - _ rfl y _ hy
   rcases y with ⟨e, _⟩ | w

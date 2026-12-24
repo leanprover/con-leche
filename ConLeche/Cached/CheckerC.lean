@@ -155,11 +155,11 @@ expression type (task #172 B3a). -/
 /-- Shared-state inference entry point: the cached knot's full-grade
 `inferI`. -/
 def opI (fe : FEnv) (d : Nat) (e : Expr) : CheckCM Expr :=
-  inferI mode fe false checkFuel false d e
+  inferTopI mode fe d e
 
 /-- Shared-state head-normalization entry point. -/
 def opW (fe : FEnv) (d : Nat) (e : Expr) : CheckCM Expr :=
-  whnfI mode fe false checkFuel d e
+  whnfTopI mode fe d e
 
 /-- Shared-state definitional-equality entry point. -/
 def opB (fe : FEnv) (d : Nat) (a b : Expr) : CheckCM Bool :=

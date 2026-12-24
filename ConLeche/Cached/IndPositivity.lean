@@ -130,13 +130,13 @@ variable (mode : CheckMode)
 reduced by the cached core and each binder opened by `instantiate1C`. -/
 def whnfTelescopeC (fe : FEnv) : Nat → Nat → Expr → CheckCM (List Expr × Level)
   | i, 0, e => do
-    let e' ← whnfI mode fe false checkFuel i e
+    let e' ← whnfTopI mode fe i e
     match e' with
     | .sort s => pure ([], s)
     | _ => throw (.invalid "direct sum: type former does not reduce to a sort \
         after its parameters and indices")
   | i, n + 1, e => do
-    let e' ← whnfI mode fe false checkFuel i e
+    let e' ← whnfTopI mode fe i e
     match e' with
     | .forallE dom body =>
       let (bs, s) ← whnfTelescopeC fe (i + 1) n (Expr.instantiate1C body (.fvar i dom))
@@ -165,7 +165,7 @@ def checkSpineAtC (fe : FEnv) (d : Nat) : Expr → List Expr → CheckCM Unit
   | t, a :: as =>
     match t with
     | .forallE ty body => do
-      let ta ← inferI mode fe false checkFuel false d a
+      let ta ← inferTopI mode fe d a
       unless ← defeqI mode fe false checkFuel d ta ty do
         throw (.invalid "application type mismatch at a family's parameters")
       checkSpineAtC fe d (Expr.instantiate1C body a) as
@@ -307,7 +307,7 @@ def nestCtorsC (ctx : NestCtx) (fe : FEnv) (fuelOf : Expr → Nat)
       (nestCrestC names us ds holes (Expr.instLevelParams cv.levelParams us cv.type))
       (.invalid "nested positivity: invalid nested inductive datatype, its constructor type \
         does not bind the parameters (official: ill-formed constructor)")
-    let ty ← inferI mode fe false checkFuel false hi crest
+    let ty ← inferTopI mode fe hi crest
     let _ ← ensureSortI mode fe false checkFuel hi ty
     let F := fuelOf crest
     let (ks, nds, cur, st) ← nestFieldsC (rec F) prog hi
@@ -341,7 +341,7 @@ def checkStructFieldSortsIC (fe : FEnv) (isProp large : Bool)
   | 0 => pure ()
   | j + 1 => do
     let fv ← unwrapOr fvs[j]? (.internal "direct sum: field index")
-    let ty ← inferI mode fe false checkFuel false (nP + j) fv.fvarTypeD
+    let ty ← inferTopI mode fe (nP + j) fv.fvarTypeD
     let u ← ensureSortI mode fe false checkFuel (nP + j) ty
     if !isProp then
       unless Level.leq u s do
@@ -437,7 +437,7 @@ def nestPosC (fe : FEnv) (ctx : NestCtx) :
   | 0, _, _, _, _, _ => throw (.notImplemented "nested positivity: fuel")
   | fuel + 1, prog, dep, kb, e, st => do
     let hi := ctx.hiAt prog.length
-    let w ← whnfI mode fe false checkFuel dep e
+    let w ← whnfTopI mode fe dep e
     if !Expr.nestOccC ctx.names ctx.nP hi w then
       return (.ordinary, (if Expr.nestOccC ctx.names ctx.nP hi e then w else e), st)
     match w with

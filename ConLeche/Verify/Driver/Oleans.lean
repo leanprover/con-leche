@@ -270,9 +270,9 @@ theorem readOtherValues_spec {c : ValueCache} {checked : List Declaration} {code
 /-! ## A job -/
 
 /-- **What a job that passed establishes**, at the record holding its value. -/
-def JobFact (mode : CheckMode) (maxNatSize : Nat) {ds : Array Declaration} {justify : Option Env} (J : Jobs ds justify) (F : Expr → Expr) (t : Nat) :
+def JobFact (cfg : Cached.Config) {ds : Array Declaration} {justify : Option Env} (J : Jobs ds justify) (F : Expr → Expr) (t : Nat) :
     Prop :=
-  ∀ ht : t < ds.size, recordJob mode natOpPinSets maxNatSize J.side J.I t (fillDecl F ds[t]) = .ok ()
+  ∀ ht : t < ds.size, recordJob cfg natOpPinSets J.side J.I t (fillDecl F ds[t]) = .ok ()
 
 /-- **What a job that passed read**: at a theorem's record holding a reference, the value it
 stands for. -/
@@ -280,32 +280,32 @@ stands for. -/
     Prop :=
   ∀ cv code, ds[t]? = some (.thmDecl cv (.bvar code)) → ∃ e, ValueAt sp fs values code e
 
-theorem JobFact.run {mode : CheckMode} {maxNatSize : Nat} {ds : Array Declaration} {justify : Option Env} {J : Jobs ds justify}
-    {F : Expr → Expr} {t : Nat} (h : JobFact mode maxNatSize J F t) (ht : t < ds.size) :
-    recordJob mode natOpPinSets maxNatSize J.side J.I t (fillDecl F ds[t]) = .ok () := h ht
+theorem JobFact.run {cfg : Cached.Config} {ds : Array Declaration} {justify : Option Env} {J : Jobs ds justify}
+    {F : Expr → Expr} {t : Nat} (h : JobFact cfg J F t) (ht : t < ds.size) :
+    recordJob cfg natOpPinSets J.side J.I t (fillDecl F ds[t]) = .ok () := h ht
 
-theorem jobRun_ok {mode : CheckMode} {maxNatSize : Nat} {ds : Array Declaration} {justify : Option Env} {J : Jobs ds justify}
-    {t : Nat} {d : Declaration} (h : jobRun mode maxNatSize J t d = .ok ()) :
-    recordJob mode natOpPinSets maxNatSize J.side J.I t d = .ok () := by
+theorem jobRun_ok {cfg : Cached.Config} {ds : Array Declaration} {justify : Option Env} {J : Jobs ds justify}
+    {t : Nat} {d : Declaration} (h : jobRun cfg J t d = .ok ()) :
+    recordJob cfg natOpPinSets J.side J.I t d = .ok () := by
   unfold jobRun at h
   split at h
   · assumption
   · cases h
 
 /-- **One job's run.** -/
-theorem oleanJobRun_spec {mode : CheckMode} {maxNatSize : Nat} {ds : Array Declaration} {justify : Option Env} {J : Jobs ds justify}
+theorem oleanJobRun_spec {cfg : Cached.Config} {ds : Array Declaration} {justify : Option Env} {J : Jobs ds justify}
     {c : ValueCache} {t : Nat} {o : ValueCache × Except (CheckError × Nat) Unit}
     (hgood : ∀ md ∈ values, ∃ f r a, ModelIO.CanGive (readFiles sp md.name .private) fs (.ok f) ∧
       f.viewRegion .private = some (r, a) ∧ md.frontier.Good r)
     (hc : CacheOK sp fs values c)
-    {hs hs' : HS} (h : (oleanJobRun mode maxNatSize J sp values c t : ModelIO _) fs hs (.ok o) hs') :
-    CacheOK sp fs values o.1 ∧ (o.2 = .ok () → JobFact mode maxNatSize J (fillOf sp fs values) t ∧
+    {hs hs' : HS} (h : (oleanJobRun cfg J sp values c t : ModelIO _) fs hs (.ok o) hs') :
+    CacheOK sp fs values o.1 ∧ (o.2 = .ok () → JobFact cfg J (fillOf sp fs values) t ∧
       ValueFact sp fs values ds t) := by
   -- a record whose value, if any, is in place already
   have hplain : ∀ d, ds[t]? = some d → fillDecl (fillOf sp fs values) d = d →
       (∀ cv code, d ≠ .thmDecl cv (.bvar code)) → ∀ {hs hs' : HS},
-      (pure (c, jobRun mode maxNatSize J t d) : ModelIO _) fs hs (.ok o) hs' →
-      CacheOK sp fs values o.1 ∧ (o.2 = .ok () → JobFact mode maxNatSize J (fillOf sp fs values) t ∧
+      (pure (c, jobRun cfg J t d) : ModelIO _) fs hs (.ok o) hs' →
+      CacheOK sp fs values o.1 ∧ (o.2 = .ok () → JobFact cfg J (fillOf sp fs values) t ∧
         ValueFact sp fs values ds t) := by
     intro d hd hF hne hs hs' h
     simp only [ModelIO.pure_iff, Except.ok.injEq] at h
@@ -356,13 +356,13 @@ theorem oleanJobRun_spec {mode : CheckMode} {maxNatSize : Nat} {ds : Array Decla
     | _ => exact hplain _ hd rfl (fun _ _ h => by cases h) h
 
 /-- **One job of the pool.** -/
-theorem oleanStep_spec {mode : CheckMode} {maxNatSize : Nat} {run : OleanRun} {pl : PoolLive} {ds : Array Declaration}
+theorem oleanStep_spec {cfg : Cached.Config} {run : OleanRun} {pl : PoolLive} {ds : Array Declaration}
     {justify : Option Env} {J : Jobs ds justify} {s : OleanWorker} {t : Nat} {o : OleanWorker × Except (CheckError × Nat) Unit}
     (hgood : ∀ md ∈ values, ∃ f r a, ModelIO.CanGive (readFiles sp md.name .private) fs (.ok f) ∧
       f.viewRegion .private = some (r, a) ∧ md.frontier.Good r)
     (hc : CacheOK sp fs values s.cache)
-    {hs hs' : HS} (h : (oleanStep mode maxNatSize run pl J sp values s t : ModelIO _) fs hs (.ok o) hs') :
-    CacheOK sp fs values o.1.cache ∧ (o.2 = .ok () → JobFact mode maxNatSize J (fillOf sp fs values) t ∧
+    {hs hs' : HS} (h : (oleanStep cfg run pl J sp values s t : ModelIO _) fs hs (.ok o) hs') :
+    CacheOK sp fs values o.1.cache ∧ (o.2 = .ok () → JobFact cfg J (fillOf sp fs values) t ∧
       ValueFact sp fs values ds t) := by
   simp only [oleanStep, ModelIO.bind_ok] at h
   obtain ⟨_, _, -, x, _, hx, _, _, -, h⟩ := h
@@ -373,13 +373,13 @@ theorem oleanStep_spec {mode : CheckMode} {maxNatSize : Nat} {run : OleanRun} {p
 
 /-- **Every state a worker can reach keeps its module's region**, from a kept region the
 snapshot's (`seed`). -/
-theorem oleanWorker_reach {mode : CheckMode} {maxNatSize : Nat} {run : OleanRun} {pl : PoolLive}
+theorem oleanWorker_reach {cfg : Cached.Config} {run : OleanRun} {pl : PoolLive}
     {ds : Array Declaration} {justify : Option Env} {J : Jobs ds justify} {seed : ValueCache}
     (hgood : ∀ md ∈ values, ∃ f r a, ModelIO.CanGive (readFiles sp md.name .private) fs (.ok f) ∧
       f.viewRegion .private = some (r, a) ∧ md.frontier.Good r)
     (hseed : CacheOK sp fs values seed) {s : OleanWorker}
     (h : WorkerReach (fun w => ({ w, cache := seed } : OleanWorker))
-      (oleanStep mode maxNatSize run pl J sp values) fs s) :
+      (oleanStep cfg run pl J sp values) fs s) :
     CacheOK sp fs values s.cache := by
   induction h with
   | init w => exact hseed
@@ -407,15 +407,15 @@ theorem mapExcept_each {α β ε : Type} {f : α → ModelIO (Except ε β)} {fs
 
 /-- **The check phase from position `start` passes every job from there on**, at the records
 with their values in place. -/
-theorem checkOleansG_jobs {mode : CheckMode} {maxNatSize : Nat} {pace : Pace}
+theorem checkOleansG_jobs {cfg : Cached.Config} {pace : Pace}
     {t0 tIndex tParse jobs : Nat} {ds : Array Declaration} {justify : Option Env} {J : Jobs ds justify} {start : Nat}
     {alone : Bool} {seed : ValueCache}
     (hgood : ∀ md ∈ values, ∃ f r a, ModelIO.CanGive (readFiles sp md.name .private) fs (.ok f) ∧
       f.viewRegion .private = some (r, a) ∧ md.frontier.Good r)
     (hseed : CacheOK sp fs values seed) {hs hs' : HS}
-    (h : (checkOleansG mode maxNatSize pace t0 tIndex tParse jobs sp values J start alone seed :
+    (h : (checkOleansG cfg pace t0 tIndex tParse jobs sp values J start alone seed :
       ModelIO _) fs hs (.ok (.ok ())) hs') :
-    ∀ t, start ≤ t → t < ds.size → JobFact mode maxNatSize J (fillOf sp fs values) t ∧
+    ∀ t, start ≤ t → t < ds.size → JobFact cfg J (fillOf sp fs values) t ∧
       ValueFact sp fs values ds t := by
   simp only [checkOleansG, ModelIO.bind_ok, ModelIO.liftIO_iff, exists_eq_left] at h
   obtain ⟨run, ⟨pl, tStart⟩, ⟨ss, res⟩, _, hmap, _, h⟩ := h
@@ -431,15 +431,15 @@ theorem checkOleansG_jobs {mode : CheckMode} {maxNatSize : Nat} {pace : Pace}
 /-- **The check phase, with a solution or none, is an accepting run of the fold over the records
 with their values in place**, read with the solution the jobs read (`solutionOf`): the index and
 the solution do not look at a theorem's value (`buildIndex_fill`, `solutionOf_fill`). -/
-theorem checkOleansG_run {mode : CheckMode} {maxNatSize : Nat} {pace : Pace}
+theorem checkOleansG_run {cfg : Cached.Config} {pace : Pace}
     {t0 tIndex tParse jobs : Nat} {ds : Array Declaration} {justify : Option Env}
     {J : Jobs ds justify}
     (hgood : ∀ md ∈ values, ∃ f r a, ModelIO.CanGive (readFiles sp md.name .private) fs (.ok f) ∧
       f.viewRegion .private = some (r, a) ∧ md.frontier.Good r)
     {hs hs' : HS}
-    (h : (checkOleansG mode maxNatSize pace t0 tIndex tParse jobs sp values J : ModelIO _) fs hs
+    (h : (checkOleansG cfg pace t0 tIndex tParse jobs sp values J : ModelIO _) fs hs
       (.ok (.ok ())) hs') :
-    ∃ n fe, DeclsRun mode natOpPinSets maxNatSize
+    ∃ n fe, DeclsRun cfg natOpPinSets
       (solutionOf justify (ds.map (fillDecl (fillOf sp fs values))))
       (ds.map (fillDecl (fillOf sp fs values))).toList (0, mkFEnv Env.empty) (n, fe) := by
   have hfacts := checkOleansG_jobs hgood cacheOK_empty h
@@ -456,14 +456,14 @@ theorem checkOleansG_run {mode : CheckMode} {maxNatSize : Nat} {pace : Pace}
   exact ⟨_, fe, by simpa [streamEnv, Env.empty] using hrun⟩
 
 /-- **The check phase of an `--olean` run accepts the records with their values in place.** -/
-theorem checkOleansG_accept {mode : CheckMode} {maxNatSize : Nat} {pace : Pace}
+theorem checkOleansG_accept {cfg : Cached.Config} {pace : Pace}
     {t0 tIndex tParse jobs : Nat} {ds : Array Declaration} {J : Jobs ds}
     (hgood : ∀ md ∈ values, ∃ f r a, ModelIO.CanGive (readFiles sp md.name .private) fs (.ok f) ∧
       f.viewRegion .private = some (r, a) ∧ md.frontier.Good r)
     {hs hs' : HS}
-    (h : (checkOleansG mode maxNatSize pace t0 tIndex tParse jobs sp values J : ModelIO _) fs hs
+    (h : (checkOleansG cfg pace t0 tIndex tParse jobs sp values J : ModelIO _) fs hs
       (.ok (.ok ())) hs') :
-    ∃ env, checkDecls mode natOpPinSets maxNatSize (ds.map (fillDecl (fillOf sp fs values))) = .ok env := by
+    ∃ env, checkDecls cfg natOpPinSets (ds.map (fillDecl (fillOf sp fs values))) = .ok env := by
   have hfacts := checkOleansG_jobs hgood cacheOK_empty h
   -- every record's job passed, at the records with their values in place
   refine ⟨_, checkDecls_of_jobs (mode := mode) (pins := natOpPinSets) rfl fun k hk => ?_⟩
@@ -480,19 +480,19 @@ in place (`fillOf`), whatever the `liftIO` actions answered; and every theorem's
 closure the read lists (`OleanRead.valueCodes`) stands for a value on the snapshot: the checks
 read the ones they check, the run the others (task #651). -/
 theorem checkMainG_oleans_accept {sp : Roots} (hsp : sp.bare = sp) {roots : Array Name}
-    {cs : Option (Array Name)} {mode : CheckMode} {maxNatSize : Nat} {pace : Pace} {jobs : Nat}
+    {cs : Option (Array Name)} {cfg : Cached.Config} {pace : Pace} {jobs : Nat}
     {hs hs' : HS}
-    (h : (checkMainG (.oleans sp roots cs) mode maxNatSize pace jobs : ModelIO _) fs hs (.ok 0) hs') :
+    (h : (checkMainG (.oleans sp roots cs) cfg pace jobs : ModelIO _) fs hs (.ok 0) hs') :
     ∃ pre rd env, Frontend.builtinPreludeE = .ok pre ∧
       ModelIO.CanGive (readOleansAt sp roots cs) fs (.ok rd) ∧
-      checkDecls mode natOpPinSets maxNatSize
+      checkDecls cfg natOpPinSets
         ((Frontend.prepareD pre rd.decls (usedOf (some (sp, rd)))).decls.map
           (fillDecl (fillOf sp fs rd.values))) = .ok env ∧
       ∀ code ∈ rd.valueCodes, ∃ e, ValueAt sp fs rd.values code e := by
-  suffices H : ModelIO.AllOk (checkMainG (.oleans sp roots cs) mode maxNatSize pace jobs) fs hs
+  suffices H : ModelIO.AllOk (checkMainG (.oleans sp roots cs) cfg pace jobs) fs hs
       (fun c => c = 0 → ∃ pre rd env, Frontend.builtinPreludeE = .ok pre ∧
         ModelIO.CanGive (readOleansAt sp roots cs) fs (.ok rd) ∧
-        checkDecls mode natOpPinSets maxNatSize
+        checkDecls cfg natOpPinSets
           ((Frontend.prepareD pre rd.decls (usedOf (some (sp, rd)))).decls.map
             (fillDecl (fillOf sp fs rd.values))) = .ok env ∧
         ∀ code ∈ rd.valueCodes, ∃ e, ValueAt sp fs rd.values code e) from

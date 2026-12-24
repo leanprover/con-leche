@@ -173,8 +173,8 @@ def targetParamsDefEqC (fe : FEnv) (d : Nat) (names : List Name) (lvls : List Le
       let b' := Expr.targetAbsC names lvls holes (targetCanonParamsC pfvs b)
       if a' == b' then targetParamsDefEqC fe d names lvls holes pfvs as bs
       else
-        let _ ← inferI mode fe false checkFuel false d a'
-        let _ ← inferI mode fe false checkFuel false d b'
+        let _ ← inferTopI mode fe d a'
+        let _ ← inferTopI mode fe d b'
         if ← defeqI mode fe false checkFuel d a' b' then
           targetParamsDefEqC fe d names lvls holes pfvs as bs
         else pure false
@@ -341,7 +341,7 @@ def classConstOkC (fe : FEnv) (cv : ConstantVal) : CheckCM Unit := do
     throw (.invalid s!"undeclared universe parameter in type of {cv.name}")
   unless constsResolveFC fe cv.type do
     throw (unresolvedConstsErrorLC true s!"type of {cv.name}" cv.type)
-  let stype ← inferI mode fe false checkFuel false 0 cv.type
+  let stype ← inferTopI mode fe 0 cv.type
   let _u ← ensureSortI mode fe false checkFuel 0 stype
 
 /-- The cached `classRecTyCheck`. -/
@@ -389,7 +389,7 @@ def classRuleCheckC (feT feR : FEnv) (cvR : ConstantVal) (n : Nat) (gen : Expr) 
     throw (unresolvedConstsErrorLC true s!"generated rule of {cvR.name}" gen)
   -- the flush entering the `feR` half
   flushC
-  let _ ← inferI mode feR false checkFuel false 0 gen
+  let _ ← inferTopI mode feR 0 gen
   flushC
   let (rbs, _) ← unwrapOr (gen.stripLams n)
     (.internal s!"generated recursor: a rule of {cvR.name} is not a λ-telescope over the \

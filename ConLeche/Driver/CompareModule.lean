@@ -50,13 +50,13 @@ def chalWalk {μ : Type → Type} [CheckerIO μ] (r : CmpReq) (jobs : Nat) :
 closure walked through the trusted path alone (`pre`, `chalWalk`), then the worker of `C` with the
 solution `S` added to its header, every read through `rd`. -/
 def checkCmpModuleG {μ : Type → Type} [CheckerIO μ] (rd : OleanReads μ) (sp : Roots) (C S : Name)
-    (pre : μ (Option CheckError)) (mode : CheckMode) (maxNatSize : Nat) (pace : Pace)
+    (pre : μ (Option CheckError)) (cfg : Cached.Config) (pace : Pace)
     (jobs : Nat) (alone : Bool := true) : μ UInt8 := do
   match ← pre with
   | some e =>
     diagLine s!"con-leche: graph: {e}"
     return e.exitCode
-  | none => checkModuleG rd sp C mode maxNatSize pace jobs alone #[Graph.solutionImport S]
+  | none => checkModuleG rd sp C cfg pace jobs alone #[Graph.solutionImport S]
 
 /-- **The graph check of a compared run** (`--check-graph --compare`), generic in the IO class:
 with a trusted path, the challenge's closure first, through the challenge's lookup alone

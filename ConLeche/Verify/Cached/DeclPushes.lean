@@ -740,7 +740,7 @@ theorem checkRecordC_pushes (mode : CheckMode) (J : Option Solution) (fe : FEnv)
 /-! ## The environment of an accepted stream -/
 
 theorem declsRun_env (mode : CheckMode) {J : Option Solution} {ds : List Declaration}
-    {p q : Nat × FEnv} (h : DeclsRun mode pins maxNatSize J ds p q) :
+    {p q : Nat × FEnv} (h : DeclsRun cfg pins J ds p q) :
     q.2.env = streamEnv ds p.2.env := by
   induction h with
   | nil p => rfl
@@ -754,7 +754,7 @@ theorem declsRun_env (mode : CheckMode) {J : Option Solution} {ds : List Declara
 
 /-- **An accepted stream's environment is a function of the stream**, at every mode. -/
 theorem checkDecls_env {mode : CheckMode} {ds : Array Declaration} {justify : Option Env}
-    {env : Env} (h : checkDeclsWith mode pins maxNatSize ds justify = .ok env) :
+    {env : Env} (h : checkDeclsWith cfg pins ds justify = .ok env) :
     env = streamEnv (sideRecords justify ds).toList := by
   obtain ⟨n, fe, r, rfl⟩ := checkDecls_run mode h
   exact declsRun_env mode r

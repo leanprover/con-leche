@@ -451,7 +451,7 @@ theorem checkDeclStepC_blockRead (mode : CheckMode) (pins : List NatOpPinSet) (f
 /-- Every block of an accepting run read. -/
 theorem declsRun_blockRead {mode : CheckMode} {pins : List NatOpPinSet} {maxNatSize : Nat}
     {J : Option Solution} {ds : List Declaration} {p q : Nat × FEnv}
-    (h : DeclsRun mode pins maxNatSize J ds p q) :
+    (h : DeclsRun cfg pins J ds p q) :
     ∀ d ∈ ds, ∀ block nP, d = .indDecl block nP → BlockRead nP block := by
   induction h with
   | nil => intro _ h; exact nomatch h
@@ -540,7 +540,7 @@ theorem checkDeclStepC_reads (mode : CheckMode) (pins : List NatOpPinSet) (fe : 
 constant. -/
 theorem declsRun_reads {mode : CheckMode} {pins : List NatOpPinSet} {maxNatSize : Nat}
     {J : Option Solution} {ds : List Declaration} {p q : Nat × FEnv}
-    (h : DeclsRun mode pins maxNatSize J ds p q) {env₀ : Env} (hc : PushChain env₀ p.2) :
+    (h : DeclsRun cfg pins J ds p q) {env₀ : Env} (hc : PushChain env₀ p.2) :
     ∀ d ∈ ds, ∀ ci ∈ declConstants d, RecReads q.2.env.find? ci ∨ ∃ k cv, ci = quotAt k cv := by
   induction h with
   | nil => intro _ h; exact nomatch h
@@ -587,7 +587,7 @@ theorem declsRun_reads {mode : CheckMode} {pins : List NatOpPinSet} {maxNatSize 
 /-- **An accepting run stores its records** (`RecordsStored`). -/
 theorem declsRun_recordsStored {mode : CheckMode} {pins : List NatOpPinSet} {maxNatSize : Nat}
     {J : Option Solution} {ds : List Declaration} {n : Nat} {fe : FEnv}
-    (run : DeclsRun mode pins maxNatSize J ds (0, mkFEnv Env.empty) (n, fe)) :
+    (run : DeclsRun cfg pins J ds (0, mkFEnv Env.empty) (n, fe)) :
     RecordsStored (· ∈ constantsOf ds) fe.env := by
   have henv : fe.env = streamEnv ds := declsRun_env mode run
   have hnd : NodupNames fe.env :=
@@ -609,7 +609,7 @@ theorem declsRun_recordsStored {mode : CheckMode} {pins : List NatOpPinSet} {max
 a solution, `sideRecords`). -/
 theorem checkDecls_recordsStored {mode : CheckMode} {pins : List NatOpPinSet} {maxNatSize : Nat}
     {ds : Array Declaration} {justify : Option Env} {env : Env}
-    (h : checkDeclsWith mode pins maxNatSize ds justify = .ok env) :
+    (h : checkDeclsWith cfg pins ds justify = .ok env) :
     RecordsStored (· ∈ constantsOf (sideRecords justify ds).toList) env := by
   obtain ⟨n, fe, run, rfl⟩ := checkDecls_run mode h
   exact declsRun_recordsStored run
@@ -637,7 +637,7 @@ theorem checkDeclStepC_basisNamesOk {mode : CheckMode} {pins : List NatOpPinSet}
 /-- Every record of an accepting run passed the reserved names' check. -/
 theorem declsRun_basisNamesOk {mode : CheckMode} {pins : List NatOpPinSet} {maxNatSize : Nat}
     {J : Option Solution} {ds : List Declaration} {p q : Nat × FEnv}
-    (h : DeclsRun mode pins maxNatSize J ds p q) :
+    (h : DeclsRun cfg pins J ds p q) :
     ∀ d ∈ ds, basisNamesOk d = true := by
   induction h with
   | nil => intro _ h; exact nomatch h
@@ -687,7 +687,7 @@ theorem mem_sideRecords_ind {j : Option Env} {ds : Array Declaration}
 block that is the pin up to its level-parameter names. -/
 theorem checkDecls_pinned {mode : CheckMode} {pins : List NatOpPinSet} {maxNatSize : Nat}
     {ds : Array Declaration} {justify : Option Env} {env : Env}
-    (h : checkDeclsWith mode pins maxNatSize ds justify = .ok env)
+    (h : checkDeclsWith cfg pins ds justify = .ok env)
     {kind : BasisKind} (hk : kind ∈ pinnedKinds) {n : Name} (hn : n ∈ kind.decls.map (·.name))
     (hs : (env.find? n).isSome = true) :
     ∃ block nP, Declaration.indDecl block nP ∈ ds.toList ∧
@@ -817,7 +817,7 @@ theorem pinCopyOk_cv {c pin : ConstantInfo} (h : pinCopyOk c pin = true)
 /-- **An accepted stream that stores `False` declares the prelude's `False`.** -/
 theorem checkDecls_declaresFalse {mode : CheckMode} {pins : List NatOpPinSet} {maxNatSize : Nat}
     {ds : Array Declaration} {justify : Option Env} {env : Env}
-    (h : checkDeclsWith mode pins maxNatSize ds justify = .ok env)
+    (h : checkDeclsWith cfg pins ds justify = .ok env)
     (hs : (env.find? falseName).isSome = true) : DeclaresFalse (· ∈ constantsOf ds.toList) := by
   obtain ⟨block, nP, hmem, hok⟩ := checkDecls_pinned h (kind := .falseK) (by decide)
     (n := falseName) (by decide) hs

@@ -328,7 +328,6 @@ def liftLooseBVarsXP (amount : Nat) (memo : MemoXP (liftLooseBVarsP amount)) (e 
 /-- The cached `Expr.liftLooseBVars amount c`: the cutoff, then the
 walk. -/
 def liftLooseBVarsC (amount : Nat) (e : @& Expr) (c : Nat := 0) : Expr :=
-  if amount = 0 then e else  -- task #666 spike: lifting by nothing
   if hcut : e.bvarB ≤ c then e else
   resTerm (liftLooseBVarsXP amount none e c hcut)
 
@@ -336,8 +335,6 @@ def liftLooseBVarsC (amount : Nat) (e : @& Expr) (c : Nat := 0) : Expr :=
 theorem liftLooseBVarsC_eqP (amount : Nat) (e : Expr) (c : Nat) :
     liftLooseBVarsC amount e c = liftLooseBVarsP amount e c := by
   rw [liftLooseBVarsC]
-  split
-  · sorry -- task #666 spike
   split
   · rename_i hcut; exact (liftLooseBVarsP_cut hcut).symm
   · exact resTerm_eq _

@@ -33,8 +33,8 @@ theorem sideRecords_idem (j : Option Env) (ds : Array Declaration) :
 /-- The fold reads its records through `sideRecords` itself. -/
 theorem checkDecls_sideRecords (mode : CheckMode) (pins : List NatOpPinSet) (maxNatSize : Nat)
     (j : Option Env) (ds : Array Declaration) :
-    checkDeclsWith mode pins maxNatSize (sideRecords j ds) j =
-      checkDeclsWith mode pins maxNatSize ds j := by
+    checkDeclsWith cfg pins (sideRecords j ds) j =
+      checkDeclsWith cfg pins ds j := by
   unfold checkDeclsWith
   rw [sideRecords_idem]
 

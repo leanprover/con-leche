@@ -635,7 +635,7 @@ theorem checkRecordC_push (mode : CheckMode) (J : Option Solution) {env : Env} {
 whose constants extend the start by fresh names. -/
 theorem declsRun_chain (mode : CheckMode) {J : Option Solution} {ds : List Declaration} {env : Env}
     {p q : Nat × FEnv}
-    (h : DeclsRun mode pins maxNatSize J ds p q) (hp : PushChain env p.2) : PushChain env q.2 := by
+    (h : DeclsRun cfg pins J ds p q) (hp : PushChain env p.2) : PushChain env q.2 := by
   induction h with
   | nil p => exact hp
   | @cons pd ds p p₁ q hstep rest ih =>

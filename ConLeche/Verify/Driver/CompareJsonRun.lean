@@ -20,17 +20,17 @@ namespace ConLeche.Driver
 open ConLeche Frontend Cached
 
 /-- **An exit 0 of a run with a solution** (see the module docstring). -/
-theorem compareJsonG_accept {r : JCmpReq} {mode : CheckMode} {maxNatSize : Nat} {pace : Pace}
+theorem compareJsonG_accept {r : JCmpReq} {cfg : Cached.Config} {pace : Pace}
     {jobs : Nat} {fs : FS} {hs hs' : HS}
-    (h : (compareJsonG r mode maxNatSize pace jobs : ModelIO _) fs hs (.ok 0) hs') :
+    (h : (compareJsonG r cfg pace jobs : ModelIO _) fs hs (.ok 0) hs') :
     ∃ pre bC rC bS rS env, builtinPreludeE = .ok pre ∧
       fs.file r.challenge = some bC ∧ parseChunks [bC] = .ok rC ∧
       fs.file r.solution = some bS ∧ parseChunks [bS] = .ok rS ∧
-      checkDecls mode natOpPinSets maxNatSize (preparePrelude pre rS.decls)
+      checkDecls cfg natOpPinSets (preparePrelude pre rS.decls)
         = .ok (streamEnv (preparePrelude pre rS.decls).toList) ∧
-      checkChallenge mode natOpPinSets maxNatSize (preparePrelude pre rS.decls)
+      checkChallenge cfg natOpPinSets (preparePrelude pre rS.decls)
         (preparePrelude pre rC.decls) = .ok env := by
-  suffices H : ModelIO.AllOk (compareJsonG r mode maxNatSize pace jobs) fs hs
+  suffices H : ModelIO.AllOk (compareJsonG r cfg pace jobs) fs hs
       (fun c => c = 0 → _) from H 0 hs' h rfl
   cases hp : Frontend.builtinPreludeE with
   | error x =>
@@ -55,7 +55,7 @@ theorem compareJsonG_accept {r : JCmpReq} {mode : CheckMode} {maxNatSize : Nat} 
     intro _ _ _ _ _ _ vS
     rcases vS with e | ⟨⟨envS', henvS⟩⟩
     · exact fun c hs6 hc h0 => absurd (verdictG_ok hc h0) (by simp)
-    have hS : checkDecls mode natOpPinSets maxNatSize (prepareD pre' rS.decls).decls
+    have hS : checkDecls cfg natOpPinSets (prepareD pre' rS.decls).decls
         = .ok (streamEnv (prepareD pre' rS.decls).decls.toList) := by
       rw [checkDecls, henvS, checkDecls_env henvS]; rfl
     dsimp only

@@ -675,7 +675,7 @@ theorem checkDecls_inputStored {sp : Roots} (hsp : sp.bare = sp) {roots : Array 
     (h : (readOleansAt sp roots none jobs pace lenient homes : ModelIO _) fs hs (.ok (.ok rd)) hs')
     {mode : CheckMode} {pins : List NatOpPinSet} {maxNatSize : Nat} {pre : PreludeIx}
     {used : Declaration → Array Name} {F : Expr → Expr} {env : Env}
-    (hc : Cached.checkDecls mode pins maxNatSize
+    (hc : Cached.checkDecls cfg pins
       ((prepareD pre rd.decls used).decls.map (Cached.fillDecl F)) = .ok env) :
     RecordsStored (closureConstants sp fs roots) env := by
   obtain ⟨n, fe, run, rfl⟩ := Cached.checkDecls_run mode hc

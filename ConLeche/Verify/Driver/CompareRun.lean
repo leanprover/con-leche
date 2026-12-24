@@ -94,9 +94,9 @@ theorem readOleansAt_goodRoots {R : Roots} (hR : R.bare = R) {roots : Array Name
   · rw [hrT, ValueAt.roots hT, hTp]
 
 /-- **An exit 0 of a compared run** (see the module docstring). -/
-theorem compareG_accept {r : CmpReq} {mode : CheckMode} {maxNatSize : Nat} {pace : Pace}
+theorem compareG_accept {r : CmpReq} {cfg : Cached.Config} {pace : Pace}
     {jobs : Nat} {fs : FS} {hs hs' : HS}
-    (h : (compareG r mode maxNatSize pace jobs : ModelIO _) fs hs (.ok 0) hs') :
+    (h : (compareG r cfg pace jobs : ModelIO _) fs hs (.ok 0) hs') :
     ∃ pre rdC rdS n fe, Frontend.builtinPreludeE = .ok pre ∧
       ModelIO.CanGive (readOleansAt r.chalRoots #[r.challenge] r.constants (lenient := true)
         (homes := true)) fs (.ok rdC) ∧
@@ -105,15 +105,15 @@ theorem compareG_accept {r : CmpReq} {mode : CheckMode} {maxNatSize : Nat} {pace
         (r.constants.map fun _ => (Frontend.prepareD pre rdC.decls
           (usedOf (some (r.chalRoots.path, rdC)))).decls.map recKey) (lenient := true))
         fs (.ok rdS) ∧
-      checkDecls mode natOpPinSets maxNatSize (solChecked pre r.solRoots fs rdS)
+      checkDecls cfg natOpPinSets (solChecked pre r.solRoots fs rdS)
         = .ok (streamEnv (solChecked pre r.solRoots fs rdS).toList) ∧
-      DeclsRun mode natOpPinSets maxNatSize
+      DeclsRun cfg natOpPinSets
         (solutionOf (some (streamEnv (solChecked pre r.solRoots fs rdS).toList))
           (chalChecked pre (streamEnv (solChecked pre r.solRoots fs rdS).toList) r.chalRoots fs rdC))
         (chalChecked pre (streamEnv (solChecked pre r.solRoots fs rdS).toList) r.chalRoots fs
           rdC).toList (0, mkFEnv Env.empty) (n, fe) ∧
       ∀ code ∈ rdC.valueCodes, ∃ e, ValueAt r.chalRoots fs rdC.values code e := by
-  suffices H : ModelIO.AllOk (compareG r mode maxNatSize pace jobs) fs hs (fun c => c = 0 → _) from
+  suffices H : ModelIO.AllOk (compareG r cfg pace jobs) fs hs (fun c => c = 0 → _) from
     H 0 hs' h rfl
   cases hp : Frontend.builtinPreludeE with
   | error x =>
@@ -166,7 +166,7 @@ theorem compareG_accept {r : CmpReq} {mode : CheckMode} {maxNatSize : Nat} {pace
     obtain ⟨hgoodS, hfS, -⟩ := readOleansAt_goodRoots r.solRoots_bare hy
     obtain ⟨envS, henvS⟩ := checkOleansG_accept hgoodS hvS
     rw [hfS] at henvS
-    have hS : checkDecls mode natOpPinSets maxNatSize (solChecked pre' r.solRoots fs rdS)
+    have hS : checkDecls cfg natOpPinSets (solChecked pre' r.solRoots fs rdS)
         = .ok (streamEnv (solChecked pre' r.solRoots fs rdS).toList) := by
       rw [solChecked, henvS, checkDecls_env henvS]; rfl
     obtain ⟨n, fe, hrun⟩ := checkOleansG_run hgoodC hvC

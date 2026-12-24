@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.Cached.Config
 public import ConLeche.Kernel.FEnv
 public import ConLeche.Cached.ExprOpsC
 
@@ -153,9 +154,6 @@ itself, and a refusal only makes the cached run throw where the
 specification goes on, which the simulation's exception
 postcondition (`⊤`) admits. -/
 
-/-- The official kernel's default maximum `Nat` size, 128 MiB. -/
-def maxNatSizeDefault : Nat := 134217728
-
 /-- The official kernel's size of a numeral in bytes
 (`lean_nat_size_in_bytes`): one machine word for a scalar, the limbs
 for a GMP number — 8 bytes per started 64 bits, and at least 8. -/
@@ -265,48 +263,54 @@ def natResultRefused (maxNatSize : Nat) (op : NatBinOp) (x : Expr) : Bool :=
     | _ => false
   | _ => false
 
-/-- **A specialised recursor** (task #666 spike): `T.rec.{us} prefix`
-with its prefix (parameters, motives, minors) fixed to terms over the
-`k` binders of the definition body it was found in.  Its constant
-`specName id` takes those `k` binders, then the indices, the major and
-the extra arguments.  `doms` are the binders' types and `prefixAbs` the
-prefix, both abstracted over the binders (`closeTelescope` style). -/
+/-! ## The loops' state (`ConLeche/Cached/LoopSpec.lean`) -/
+
+/-- **A specialised recursor**: the recursor `recN.{us}` at a fixed prefix (parameters, motives
+and minor premises), and projections of its result.  With `R` its constant (`specName`),
+
+  `R p₁ … p_k i⃗ x  =  (recN.{us} prefix[p⃗] i⃗ x).projs`
+
+for indices `i⃗` and a major premise `x`: the prefix is over `k` loose bound variables (the
+parameters, the last one `#0`), the ones it mentions in the rule or definition body it was found
+in. -/
 structure SpecRec where
   recN : Name
   us : List Level
+  /-- The number of parameters. -/
   k : Nat
-  doms : List Expr
-  prefixAbs : Array Expr
-  ty : Expr
+  /-- The recursor's prefix, over the parameters. -/
+  pre : Array Expr
+  /-- The recursor's record: the position of its major premise, the length of its prefix, its K
+  flag and its rules. -/
   mI : Nat
   rP : Nat
   isK : Bool
   rules : List RecRule
-  /-- Projection fusion (bit 33554432): this recursor is field `i` of
-  structure `sn` of recursor `base`'s result, `(base args).i`; its type is
-  made on first inference (`tyMade`). -/
-  projOf : Option (Nat × Name × Nat) := none
-  tyMade : Bool := true
+  /-- The projections of the recursor's result, innermost first. -/
+  projs : List (Name × Nat) := []
+  /-- The specialised recursor without the projections (its own number if it has none). -/
+  root : Nat
 
-/-- The constant of the specialised recursor number `i`. -/
-def specName (i : Nat) : Name := .num (.str .anonymous "_conleche_spec") i
+/-- The position of a specialised recursor's major premise among its arguments. -/
+@[inline] def SpecRec.majorPos (sr : SpecRec) : Nat := sr.k + (sr.mI - sr.rP)
 
-/-- The number of a specialised recursor's constant. -/
-def specRoot : Name := .str .anonymous "_conleche_spec"
-
-/-- (The root's cached hash first: almost every constant fails there.) -/
-def specId? : Name → Option Nat
-  | .num p i => if p.hashData == specRoot.hashData && p == specRoot then some i else none
-  | _ => none
-
-/-- Task #666 spike: a `(name, levels)` key hashed by the name's cached
-hash alone (a level list has no cached hash); equality compares both. -/
-structure NLK where
-  n : Name
-  us : List Level
-  deriving BEq
-
-instance : Hashable NLK := ⟨fun k => k.n.hashData⟩
+/-- The loops of a declaration: what the core has found to loop and has specialised so far. -/
+structure LoopState where
+  /-- The induction hypotheses that ι steps have produced: reducing one of them is a loop. -/
+  hyps : Std.HashMap Expr Unit := {}
+  /-- The specialised recursors; `specName i` is the constant of number `i`. -/
+  specs : Array SpecRec := #[]
+  /-- Their numbers, by the recursor at its prefix. -/
+  specIx : Std.HashMap Expr Nat := {}
+  /-- The projected ones, by number and projection. -/
+  projIx : Std.HashMap (Nat × Name × Nat) Nat := {}
+  /-- The normalised rules, by number, constructor and number of extra arguments:
+  the λ-closed body over the parameters and the constructor's fields. -/
+  ruleC : Std.HashMap (Nat × Name × Nat) Expr := {}
+  /-- The hot definitions: those a loop's normalised rules call. -/
+  hot : Std.HashMap Name Unit := {}
+  /-- The hot definitions' normalised values, by name, levels and number of extra arguments. -/
+  hotC : Std.HashMap (Name × List Level × Nat) Expr := {}
 
 /-- Per-declaration state: the memo caches for the five entry points
 (the plain tower's in their own fields, the eager tower's in
@@ -350,58 +354,17 @@ structure CState where
   takes in or computes (`natOpRefusal`).  Not a memo: set when the
   declaration's state is made (`Cached.declStep`) and only read. -/
   maxNatSize : Nat := maxNatSizeDefault
-  /-- Task #666 spike: the definitions' bodies head-normalised under
-  their leading λs (`(name, levels) ↦ (λ count, body)`). -/
-  prepC : Std.HashMap NLK (Nat × Expr × Expr) := {}
-  /-- Task #666 spike, bit 16384: prepared bodies kept at their free
-  variables `(λ count, first variable, body)`. -/
-  prepF : Std.HashMap NLK (Nat × Nat × Expr) := {}
-  /-- Task #666 spike: uses of each prepared body in the declaration. -/
-  prepUseC : Std.HashMap NLK Nat := {}
-  /-- Task #666 spike, bit 131072: recursor prefixes seen at an ι step
-  (the second sighting specialises). -/
-  jitSeen : Std.HashMap (Name × List Level × Array Expr) Unit := {}
-  /-- Task #666 spike, bit 131072: the induction hypotheses built by ι
-  steps (their nodes); one of them reduced is a loop. -/
-  jitMarked : Std.HashMap Expr Unit := {}
-  /-- Task #666 spike, bit 262144: δ unfoldings per definition. -/
-  jitUseC : Std.HashMap NLK Nat := {}
-  /-- Task #666 spike, bit 4194304: prepared bodies under a demand of
-  `e` applied arguments (normalised under that many λs). -/
-  prepAppC : Std.HashMap (NLK × Nat) Expr := {}
-  specAppC : Std.HashMap (Nat × Name × Nat) Expr := {}
-  /-- Task #666 spike, bit 8388608: bodies made directly for their
-  demand `(λ count, λ form, body)`, and the definitions' λ counts. -/
-  prepDemC : Std.HashMap (NLK × Nat) (Nat × Expr × Expr) := {}
-  prepKC : Std.HashMap NLK Nat := {}
-  /-- Task #666 spike, bit 16777216: rule bodies whose hypotheses' prefix
-  `c.{us} #p₁ … #p_rP` is one extra variable (the redex's prefix node). -/
-  ruleBodyXC : Std.HashMap (Name × Name × List Level) Expr := {}
-  /-- Task #666 spike, bit 33554432: the projected recursors, by
-  `(base, field)`. -/
-  projSpecKey : Std.HashMap (Nat × Nat) Nat := {}
-  /-- Task #666 spike: the refolding walk's memo, kept for the declaration. -/
-  refoldC : Std.HashMap Expr Expr := {}
-  /-- Task #666 spike, bit 536870912: definitions called from a hot loop's
-  prepared rule bodies (or from a prepared hot definition); only these
-  are prepared at δ. -/
-  hotC : Std.HashMap Name Unit := {}
-  /-- Task #666 spike: the specialised recursors, and their index by
-  `(k, T.rec.{us} prefixAbs)`. -/
-  specs : Array SpecRec := #[]
-  specKey : Std.HashMap (Nat × Expr) Nat := {}
-  /-- Task #666 spike: a specialised recursor's rule bodies, folded and
-  head-normalised, over its `k` binders and the constructor's fields. -/
-  specRhsC : Std.HashMap (Nat × Name) Expr := {}
+  /-- Whether loops are partially evaluated (`Config.loopPartialEval`); like `maxNatSize`, set
+  when the declaration's state is made and only read. -/
+  loopPartialEval : Bool := true
+  /-- The declaration's loops. -/
+  loops : LoopState := {}
 
 instance : Inhabited CState := ⟨{}⟩
 
-/-- Task #666 spike: the mode, read off `maxNatSize` (`--max-nat-size
-134217728+m`): bit 1 head-normalised bodies at δ in `whnf`, bit 2
-specialised recursors, bit 4 head-normalised bodies at lazy δ too, bit 8
-no head normalisation of the specialised rules' bodies. -/
-@[inline] def prepModeM : StateT CState CheckM Nat := do
-  pure ((← get).maxNatSize % 2147483648)
+/-- A declaration's fresh state, under the configuration `cfg`. -/
+def CState.init (cfg : Config) : CState :=
+  { maxNatSize := cfg.maxNatSize, loopPartialEval := cfg.loopPartialEval }
 
 /-- Entry bound for the persistent bulk-instantiation memo. -/
 def instCCapC : Nat := 32000000
@@ -426,6 +389,33 @@ state, which it leaves as it is. -/
 
 /-! ## Syntactic operations (the `*M` wrappers) -/
 
+/-- The length of an application spine, without building its argument
+list. -/
+def iotaNumArgs : Expr → Nat → Nat
+  | .app f _, n => iotaNumArgs f (n + 1)
+  | _, n => n
+
+/-- Fill `acc` from position `i` down with the arguments of the spine `e`,
+innermost first (`getAppArgsArr`). -/
+def getAppArgsArrGo : Expr → Nat → Array Expr → Array Expr
+  | .app f a, i + 1, acc => getAppArgsArrGo f i (acc.set! i a)
+  | _, _, acc => acc
+
+/-- **The arguments of an application spine, as an array** (outermost
+last), written into an array of the spine's length from the back: no
+list is built. -/
+@[inline] def getAppArgsArr (e : Expr) : Array Expr :=
+  getAppArgsArrGo e (iotaNumArgs e 0) (Array.replicate (iotaNumArgs e 0) e)
+
+/-- The spine argument at position `i` (a placeholder past the end). -/
+def spineArg (args : Array Expr) (i : Nat) : Expr := args.getD i (Expr.mkBvar 0)
+
+/-- **`f` applied to the arguments `args[i:j]`**, the range read in
+place. -/
+def mkAppRange (f : Expr) (args : Array Expr) (i j : Nat) : Expr :=
+  if h : i < j ∧ i < args.size then mkAppRange (.app f args[i]) args (i + 1) j else f
+termination_by j - i
+
 /-- `Expr.instantiate1`; the identity — the same node, by reference —
 when the target has no loose bvar at or above the cursor. -/
 @[inline] def inst1M (e v : Expr) (d : Nat := 0) : CheckCM Expr :=
@@ -438,8 +428,7 @@ def instListM (e : Expr) (vs : List Expr) (d : Nat := 0) : CheckCM Expr :=
     if e.bvarB ≤ d then (e, s)
     else
       match s.instC[(e, vs, d)]? with
-      | some r =>
-        (r, s)
+      | some r => (r, s)
       | none =>
         let mp := s.instC
         let s := { s with instC := {} }
@@ -580,8 +569,7 @@ def CState.flushed (s : CState) : CState :=
   { s with
       constTyAt := {}, constValAt := {}, ruleBodyAt := {},
       whnfCoreC := {}, whnfCoreCheapC := {}, whnfC := {}, inferC := {}, inferIOC := {},
-      defeqC := {}, instC := {}, eagerMemos := {},
-      prepC := {}, prepF := {}, prepUseC := {}, jitSeen := {}, jitMarked := {}, jitUseC := {}, prepAppC := {}, specAppC := {}, prepDemC := {}, prepKC := {}, ruleBodyXC := {}, projSpecKey := {}, refoldC := {}, hotC := {}, specs := #[], specKey := {}, specRhsC := {} }
+      defeqC := {}, instC := {}, eagerMemos := {}, loops := {} }
 
 def flushC : CheckCM Unit := modify (·.flushed)
 
