@@ -41,7 +41,7 @@ open Std.WP
 open scoped Lean.Order
 
 variable {mode : CheckMode}
-variable {pins : List NatOpPinSet}
+variable {allow : Bool} {pins : List NatOpPinSet}
 
 section WalksP
 
@@ -314,9 +314,9 @@ generic `checkDeclKind` at the pure knot on the same declaration. -/
 theorem checkDeclKindC_spec (henv : EnvWF env)
     (hs : CSOK .verified false env s₀) {pd : Declaration}
     (hnotind : ∀ block nP, pd ≠ .indDecl block nP) :
-    ⦃fun s => s = s₀⦄ checkDeclKindC .verified false pins (mkFEnv env) pd
+    ⦃fun s => s = s₀⦄ checkDeclKindC .verified allow pins (mkFEnv env) pd
     ⦃fun v s' => CSOK .verified false env s' ∧
-        checkDeclKind (pureOps .verified) pins env pd = .ok v.env ∧
+        checkDeclKind (pureOps .verified) allow pins env pd = .ok v.env ∧
       v = mkFEnv v.env; ⊤⦄ := by
   cases pd with
   | indDecl block nP => exact absurd rfl (hnotind _ _)
@@ -324,7 +324,7 @@ theorem checkDeclKindC_spec (henv : EnvWF env)
     sym only [conleche_grind, checkDeclKind, mkFEnv_env] =>
       vcgen [checkDeclKindC, checkQuotRecordC_spec hs] <;> finish
   | axiomDecl cv =>
-    sym only [conleche_grind, checkDeclKind, stdAxiomOkF_eq, trustCompilerOkF_eq, ofReduceAxOkF_eq,
+    sym only [conleche_grind, checkDeclKind, checkOtherAxiom, stdAxiomOkF_eq, trustCompilerOkF_eq, ofReduceAxOkF_eq,
         push_mkFEnv, mkFEnv_env] =>
       vcgen [checkDeclKindC, checkOtherAxiomC, checkConstantValC_spec henv hs,
         checkQuotRecordC_spec hs] <;> finish
@@ -356,9 +356,9 @@ driver has no bracket and no index-range check, so the step is `flushC`
 followed by `checkDeclC`: the declaration's own checks, then the reserved names'. -/
 theorem checkDeclStepC_run {env : Env} (henv : EnvWF env) {pd : Declaration}
     {s₀ : CState} (hres : CSOKF s₀) {fe' : FEnv} {s' : CState}
-    (h : checkDeclStepC .verified false pins (mkFEnv env) pd s₀ = .ok (fe', s')) :
+    (h : checkDeclStepC .verified allow pins (mkFEnv env) pd s₀ = .ok (fe', s')) :
     CSOKF s' ∧ fe' = mkFEnv fe'.env ∧
-    checkDecl .verified (pureOps .verified) pins env pd = .ok fe'.env := by
+    checkDecl .verified (pureOps .verified) allow pins env pd = .ok fe'.env := by
   unfold checkDeclStepC at h
   obtain ⟨u, s₁, hflush, h⟩ := bindC_ok h
   rw [flushC_run] at hflush
@@ -407,7 +407,7 @@ theorem checkDeclStepC_run {env : Env} (henv : EnvWF env) {pd : Declaration}
   obtain ⟨hfe, hst⟩ := pureC_ok h
   rw [← hfe, ← hst]
   suffices hkind : CSOKF s₂ ∧ fe₂ = mkFEnv fe₂.env ∧
-      checkDeclKind (pureOps .verified) pins env pd = .ok fe₂.env by
+      checkDeclKind (pureOps .verified) allow pins env pd = .ok fe₂.env by
     obtain ⟨h1, h2, hF⟩ := hkind
     refine ⟨h1, h2, checkDecl_of_kind hF hb fun hd => ⟨hgate.2 hd, ?_⟩⟩
     rw [← strGateOkF_eq, ← h2]

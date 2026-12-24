@@ -18,9 +18,9 @@ variable {mode : CheckMode}
 /-- **A declaration's check, inverted**: at the declaration storing `String`, the UTF-8
 certificates in the environment before it; its own checks; at the declaration storing `String`,
 the structure's table after it; then the reserved names'. -/
-theorem checkDecl_inv {ops : CheckerOps CheckM} {pins : List NatOpPinSet} {env env₂ : Env}
-    {d : Declaration} (h : checkDecl mode ops pins env d = .ok env₂) :
-    checkDeclKind ops pins env d = .ok env₂ ∧ basisNamesOk d = true ∧
+theorem checkDecl_inv {ops : CheckerOps CheckM} {allow : Bool} {pins : List NatOpPinSet} {env env₂ : Env}
+    {d : Declaration} (h : checkDecl mode ops allow pins env d = .ok env₂) :
+    checkDeclKind ops allow pins env d = .ok env₂ ∧ basisNamesOk d = true ∧
       (declStoresString d = true →
         checkStrCertPin ops pins env = .ok () ∧ strGateOk env₂ = true) := by
   simp only [checkDecl, Bind.bind, Except.bind] at h
@@ -28,7 +28,7 @@ theorem checkDecl_inv {ops : CheckerOps CheckM} {pins : List NatOpPinSet} {env e
   | error e => simp only [hg] at h; exact nomatch h
   | ok u =>
   simp only [hg] at h
-  cases hk : checkDeclKind ops pins env d with
+  cases hk : checkDeclKind ops allow pins env d with
   | error e => simp only [hk] at h; exact nomatch h
   | ok env₁ =>
   simp only [hk] at h
@@ -48,11 +48,11 @@ theorem checkDecl_inv {ops : CheckerOps CheckM} {pins : List NatOpPinSet} {env e
   · simp [hb, throw, throwThe, MonadExceptOf.throw] at h
 
 /-- **A declaration's check from its parts**: its own checks, then the reserved names'. -/
-theorem checkDecl_of_kind {ops : CheckerOps CheckM} {pins : List NatOpPinSet} {env env₂ : Env}
-    {d : Declaration} (h : checkDeclKind ops pins env d = .ok env₂) (hb : basisNamesOk d = true)
+theorem checkDecl_of_kind {ops : CheckerOps CheckM} {allow : Bool} {pins : List NatOpPinSet} {env env₂ : Env}
+    {d : Declaration} (h : checkDeclKind ops allow pins env d = .ok env₂) (hb : basisNamesOk d = true)
     (hs : declStoresString d = true →
       checkStrCertPin ops pins env = .ok () ∧ strGateOk env₂ = true) :
-    checkDecl mode ops pins env d = .ok env₂ := by
+    checkDecl mode ops allow pins env d = .ok env₂ := by
   have hg : strGateBefore ops pins env d = .ok () := by
     unfold strGateBefore
     by_cases hd : declStoresString d = true

@@ -202,7 +202,7 @@ theorem checkConstantVal_sorry {mode : CheckMode} {env : Env} {cv : ConstantVal}
 
 /-- **An accepted definition is not at the tolerated axiom's name.** -/
 theorem _root_.ConLeche.PureRun.defn_sorry {pins : List NatOpPinSet} {ds : List Declaration}
-    {E E' : Env} (h : PureRun pins ds E E') {cv : ConstantVal} {v : Expr}
+    {E E' : Env} (h : PureRun false pins ds E E') {cv : ConstantVal} {v : Expr}
     {hh : ReducibilityHint} (hd : .defnDecl cv v hh ∈ ds) : cv.name ≠ sorryAxName := by
   induction h with
   | nil => exact nomatch hd
@@ -347,7 +347,7 @@ theorem declOfF_ind_names {em : Emit} {ts : List Frontend.IndTypeRec}
 
 /-- **An accepted quotient record is its slot's pin**: its run's `DeclQuotRun`. -/
 theorem _root_.ConLeche.PureRun.quot {pins : List NatOpPinSet} {ds : List Declaration}
-    {E E' : Env} (h : PureRun pins ds E E') {k : QuotKind} {cv : ConstantVal}
+    {E E' : Env} (h : PureRun false pins ds E E') {k : QuotKind} {cv : ConstantVal}
     (hd : .quotDecl k cv ∈ ds) : quotPinHit k cv = true := by
   induction h with
   | nil => exact nomatch hd

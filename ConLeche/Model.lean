@@ -21,14 +21,12 @@ public import ConLeche.Model.BasisEq
 public import ConLeche.Model.AxiomPin
 public import ConLeche.Model.Harvest
 public import ConLeche.Model.Fold
-public import ConLeche.Model.DeclsRun
 public import ConLeche.Model.StreamConsts
 -- Modules named here so `lake build ConLecheModel` roots the whole tree.
 public import ConLeche.Model.AxiomMem
 public import ConLeche.Model.AxiomReduce
 public import ConLeche.Model.RecRulesCons
 public import ConLeche.Model.ReduceOps
-public import ConLeche.Model.Modular.Step
 public import ConLeche.Model.Modular.Valid
 public import ConLeche.Model.Modular.Restrict
 public import ConLeche.Model.IsModelBridge

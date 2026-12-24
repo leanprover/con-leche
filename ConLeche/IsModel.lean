@@ -238,6 +238,29 @@ def IsModel (V : Type w) [SetTheory V] (model : Name → List Nat → V)
     (C : ConstantInfo → Prop) : Prop :=
   ∀ c, C c → ModelOf model c
 
+/-! ## Non-standard axioms
+
+With `--allow-axioms` the checker accepts any axiom, and says nothing about whether it holds.  What
+such a run shows is stated under an assumption on the model: that the axioms' types are non-empty
+in it. -/
+
+/-- **The axioms the checker justifies**: Lean's three, and those of its compiler, which the
+checker accepts at their usual statements only, true in every model of what comes before them. -/
+def standardAxioms : List Name :=
+  [propextName, choiceName, quotSoundName, trustCompilerName, ofReduceNatName, ofReduceBoolName]
+
+/-- **The other axioms of the declarations `ds`**, `sorryAx` among them. -/
+def nonStdAxioms (ds : List Declaration) : List ConstantVal :=
+  ds.filterMap fun
+    | .axiomDecl cv => if standardAxioms.contains cv.name then none else some cv
+    | _ => none
+
+/-- **The type of `cv` is non-empty in `model`**, at all values of its level parameters. -/
+def NonemptyType {V : Type w} [SetTheory V] (model : Name → List Nat → V) (cv : ConstantVal) :
+    Prop :=
+  ∀ vals : List Nat, vals.length = cv.levelParams.length →
+    ∃ x, x ∈ˢ Expr.eval model (Level.assign cv.levelParams vals) σ₀ ρ₀ cv.type
+
 /-! ## The prelude's `False` and `Eq`
 
 Nothing above treats `False` or `Eq` specially: `False` is whatever `model` makes it, and so is

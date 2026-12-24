@@ -1731,7 +1731,7 @@ theorem checkBlockKS_run
     pure, Except.pure, g₃]
   rw [pushDelta_mkFEnv, mkFEnv_env]
 
-variable {pins : List NatOpPinSet}
+variable {allow : Bool} {pins : List NatOpPinSet}
 
 /-- The inductive-block dispatch of the cached driver: a RECOGNISED
 block goes to `checkBlockKS`, every other one
@@ -1751,7 +1751,7 @@ theorem checkModeledOrNativeSF_run {env : Env} (henv : EnvWF env)
           | .error e => throw e) s₀ =
       .ok (feOut, s')) :
     CSOKF s' ∧ feOut = mkFEnv feOut.env ∧
-    checkDeclKind (pureOps .verified) pins env (.indDecl block nP) =
+    checkDeclKind (pureOps .verified) allow pins env (.indDecl block nP) =
       .ok feOut.env := by
   -- the declared parameter count (task #228) is a pure guard shared by
   -- the two drivers: `hok` is the branch both take

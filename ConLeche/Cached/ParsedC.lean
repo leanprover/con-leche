@@ -386,21 +386,11 @@ def checkReducePinC (fe fe2 : FEnv) (c : Name) (value : Expr) : CheckCM Unit := 
   else throw (.notImplemented
     s!"unsupported compiler-trust opaque declaration ({c})")
 
-/-- **The names whose constant the checker computes with**: a certified operation
-(`natOpName`: on `Nat` and byte array literals, and the two of the old string-literal rule), a
-compiler-trust operation, `String` (the literals).  Such a constant is installed only by its own
-checks, which certify what the checker computes; an axiom has none to offer. -/
-def computedName (n : Name) : Bool :=
-  natOpName n || reduceOpNames.contains n || n == stringName
-
-/-- **A non-standard axiom's record**, without `allowAxioms` (`--allow-axioms`) or with it: with
-it, the axiom is installed as an opaque constant is, except at a name the checker computes with
-(`computedName`); without it, the record declines, but for `sorryAx`, which installs nothing. -/
+/-- **A non-standard axiom's record** (`checkOtherAxiom`'s twin). -/
 def checkOtherAxiomC (allowAxioms : Bool) (fe : FEnv) (cv : ConstantVal) : CheckCM FEnv :=
   if allowAxioms then
     if computedName cv.name then
-      throw (.notImplemented s!"axiom {cv.name}, a name the checker computes with; \
-        --allow-axioms does not cover it")
+      throw (.notImplemented (computedAxiomMsg cv.name))
     else pure (fe.push (.axiomInfo cv))
   else if cv.name = sorryAxName then pure fe
   else throw (.notImplemented (nonStdAxiomMsg cv.name))

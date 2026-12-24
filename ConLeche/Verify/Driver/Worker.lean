@@ -259,7 +259,7 @@ environment, ending at the own environment (`ImportOk.accepted`). -/
 @[expose] def WorkerAccepted (pins : List NatOpPinSet) (sp : Roots) (fs : FS) (m : Name) (jobs : Nat)
     (x : Array ImportRec := #[]) : Prop :=
   ∃ w, WorkerFacts pins sp fs m jobs w x ∧
-    PureRun pins
+    PureRun false pins
       (w.own.toList.map (fillDecl (fillOf sp fs #[⟨m, w.home.frontier⟩])))
       (streamEnv w.reach.ctx.toList)
       (streamEnv (w.own.toList.map (fillDecl (fillOf sp fs #[⟨m, w.home.frontier⟩])))
@@ -385,7 +385,7 @@ theorem WorkerRan.accepted {cfg : Cached.Config} {sp : Roots} {fs : FS} {m : Nam
     (hv : cfg.mode = .verified := by rfl) (ha : cfg.allowAxioms = false := by rfl) :
     WorkerAccepted natOpPinSets sp fs m jobs x := by
   obtain ⟨w, hw, hrun, hvals⟩ := h
-  exact ⟨w, hw, (DeclsRun.pureRun hv ha hrun rfl (worker_ctx hw).2.2.2.1).1, hvals⟩
+  exact ⟨w, hw, ha ▸ (DeclsRun.pureRun hv hrun rfl (worker_ctx hw).2.2.2.1).1, hvals⟩
 
 /-- A classic module's views are one. -/
 theorem decodeModuleSpec_classic {f : ModFiles} (h : f.isModule = false) :
@@ -640,7 +640,7 @@ is left of `ImportOk` relates `i` to other modules (`below`, `src_lt`, `presente
 the agreement): the composition's (task #467). -/
 theorem worker_local {sp : Roots} {fs : FS} {m : Name} {jobs : Nat}
     {w : WorkerRead} {x : Array ImportRec} (hw : WorkerFacts pins sp fs m jobs w x)
-    (hrun : PureRun pins
+    (hrun : PureRun false pins
       (w.own.toList.map (fillDecl (fillOf sp fs #[⟨m, w.home.frontier⟩])))
       (streamEnv w.reach.ctx.toList)
       (streamEnv (w.own.toList.map (fillDecl (fillOf sp fs #[⟨m, w.home.frontier⟩])))
@@ -650,7 +650,7 @@ theorem worker_local {sp : Roots} {fs : FS} {m : Name} {jobs : Nat}
     (srcOf : Declaration → Nat) (hsrc : ∀ d ∈ (dev i).ctx, ∀ n ∈ declNames d, (dev i).src n = srcOf d) :
     ((dev i).context.consts.map (·.toConstantVal.name)).Nodup ∧
     (∀ d ∈ (dev i).ctx, ∀ n ∈ declNames d, ∀ n' ∈ declNames d, (dev i).src n = (dev i).src n') ∧
-    (∃ E, PureRun pins (dev i).decls (dev i).context E) ∧
+    (∃ E, PureRun false pins (dev i).decls (dev i).context E) ∧
     (∀ k (hk : k < (dev i).ctx.length),
       RecordScoped (streamEnv ((dev i).ctx.take (k + 1))) (dev i).ctx[k]) ∧
     (∀ d ∈ (dev i).ctx, RecordScoped (dev i).context d) ∧ EnvWF (dev i).context := by

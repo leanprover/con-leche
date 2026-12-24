@@ -24,7 +24,7 @@ one is read off a consumer):
 | `DivModPinRun` | the guards and the certificate verdict; `divMod_install` consumes them |
 | `ReducePinRun` | the three storage guards and the recorded identity-certificate run; `reduceOps_install` consumes exactly these |
 | `DeclThmRun` | the prop-check run triple (`inferTypeCore` + `ensureSortCore` + `Level.isEquiv`) |
-| `DeclAxiomRun` | the four-way branch disjunction verbatim — pure stored-data guards |
+| `DeclAxiomRun` | the branch disjunction — pure stored-data guards; the last branch, the non-standard axioms', reads `allowAxioms` |
 | the inductive kind | the `Ind` parameter below |
 
 **The reserved names' check is one conjunct beside the kind's record** (`DeclRun`), as
@@ -222,7 +222,7 @@ def DeclOpaqueRun (env : Env)
 
 /-- An `axiomDecl`'s guards and runs: the branch disjunction is pure
 stored-data guards and is carried verbatim. -/
-def DeclAxiomRun (env : Env)
+def DeclAxiomRun (allowAxioms : Bool) (env : Env)
     (cv : ConstantVal) (env₂ : Env) : Prop :=
   -- **`Quot.sound`**: the pinned quotient package's own record, compared
   -- with the pin BEFORE the common checks (its name is a reserved basis
@@ -239,24 +239,24 @@ def DeclAxiomRun (env : Env)
      ((cv.name = ofReduceNatName ∨ cv.name = ofReduceBoolName) ∧
         ofReduceAxOk env cv = true ∧
         env₂ = ⟨.axiomInfo cv :: env.consts, env.tables⟩) ∨
-     (stdAxiomOk env cv = false ∧
-        cv.name ≠ trustCompilerName ∧
+     (cv.name ≠ trustCompilerName ∧
         cv.name ≠ ofReduceNatName ∧ cv.name ≠ ofReduceBoolName ∧
         cv.name ≠ propextName ∧ cv.name ≠ choiceName ∧
-        cv.name = sorryAxName ∧
-        env₂ = env))
+        ((allowAxioms = false ∧ cv.name = sorryAxName ∧ env₂ = env) ∨
+         (allowAxioms = true ∧ computedName cv.name = false ∧
+            env₂ = ⟨.axiomInfo cv :: env.consts, env.tables⟩))))
 
 /-! ## The assembly -/
 
 /-- **A declaration's own checks' run relation**: the kind dispatch, with the inductive kind's
 payload taken as a parameter (see the module docstring). -/
 def DeclKindRun 
-    (Ind : List ConstantInfo → Nat → Env → Prop) (env : Env) :
+    (Ind : List ConstantInfo → Nat → Env → Prop) (allowAxioms : Bool) (env : Env) :
     Declaration → Env → Prop
   | .defnDecl cv value hint, env₂ => DeclDefnRun env cv value hint env₂
   | .thmDecl cv value, env₂ => DeclThmRun env cv value env₂
   | .opaqueDecl cv value, env₂ => DeclOpaqueRun env cv value env₂
-  | .axiomDecl cv, env₂ => DeclAxiomRun env cv env₂
+  | .axiomDecl cv, env₂ => DeclAxiomRun allowAxioms env cv env₂
   | .indDecl block nP, env₂ => Ind block nP env₂
   | .quotDecl k cv, env₂ => DeclQuotRun env k cv env₂
 
@@ -273,9 +273,9 @@ def StrCertRun (env : Env) : Prop :=
 (`basisNamesOk`); at the declaration that stores `String`, the UTF-8 certificates before it and
 the structure's table after it. -/
 def DeclRun 
-    (Ind : List ConstantInfo → Nat → Env → Prop) (env : Env) (d : Declaration) (env₂ : Env) :
-    Prop :=
-  basisNamesOk d = true ∧ DeclKindRun Ind env d env₂ ∧
+    (Ind : List ConstantInfo → Nat → Env → Prop) (allowAxioms : Bool) (env : Env)
+    (d : Declaration) (env₂ : Env) : Prop :=
+  basisNamesOk d = true ∧ DeclKindRun Ind allowAxioms env d env₂ ∧
     (declStoresString d = true → StrCertRun env ∧ strGateOk env₂ = true)
 
 end ConLeche.Semantics

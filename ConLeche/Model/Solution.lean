@@ -3,13 +3,13 @@ module
 import ConLeche.Model.IndTier
 public import ConLeche.Model.Solution.Fold
 import ConLeche.IsModel
-import ConLeche.Model.Modular.Step
 import ConLeche.Model.Modular.Valid
 import ConLeche.Model.IsModelBridge
 import ConLeche.Verify.IsModelSide
 import ConLeche.Verify.IsModelRecords
 import ConLeche.Verify.Cached.Mates
 import ConLeche.Verify.Cached.PushChain
+import ConLeche.Verify.Cached.PureRun
 import ConLeche.Verify.Cached.DeclPushes
 
 public section
@@ -18,7 +18,7 @@ public section
 # A stream checked with a solution has a model
 
 The solution's accepted fold carries a covered model with every proof the point
-(`declsRun_proofs`); renamed to the input's level-parameter names (`renEnv`), the same values are a
+(`pureRun_model`); renamed to the input's level-parameter names (`renEnv`), the same values are a
 model of the renamed solution (`EnvModel.copyStmt`, `ProofLeaves.copies`).  The input's fold with
 the solution then carries a model (`sideFold`), and the records the fold checked have a model
 (`isModel_of_envModelS'`), which is a model of the input (`isModel_sideRecords`).  The step of an inductive block is the inductive tier's contract
@@ -50,8 +50,11 @@ theorem solution_envModel_run (hv : cfg.mode = .verified) (ha : cfg.allowAxioms 
   let m₀ : EnvModel V Env.empty := EnvModel.base
   have hcov₀ : LfpCover m₀ [] := lfpCover_empty EnvModel.base_lfpBlocks
   have hN₀ : NatFacts Env.empty := ⟨fun h => by rcases h with h | h | h <;> exact nomatch h⟩
-  obtain ⟨mS₀, -, hcovS₀, hNS₀, hPLS₀⟩ := declsRun_proofs hv ha (ConLeche.Model.indTier) runS' rfl m₀ hcov₀ hN₀
-    (ProofLeaves.empty _)
+  have hpure := (DeclsRun.pureRun hv runS' rfl EnvWF.empty).1
+  rw [ha] at hpure
+  obtain ⟨MS, -, hPL, mS₀, hcovS₀, hNS₀, hagS⟩ :=
+    pureRun_model (V := V) ConLeche.Model.indTier hpure FoldInv.empty
+  have hPLS₀ : ProofLeaves feS.env mS₀.M := hPL.agree mS₀.wf fun n hn => (hagS n hn).symm
   subst hfeS
   have hchS := declsRun_chain runS (PushChain.refl Env.empty)
   have hndS : NodupNames feS.env := hchS.2.2.1 List.nodup_nil

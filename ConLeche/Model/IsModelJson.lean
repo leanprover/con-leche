@@ -57,6 +57,6 @@ theorem json_no_False (V : Type w) [SetTheory V]
     (hF : jsonWithTheoremFalse [b]) : False := by
   obtain ⟨ds, ha, c, hc, hty⟩ := Driver.runArgs_json_false h hb hF
   exact IsModel.no_False_constant (model_exists V _ rfl rfl _ ds ha)
-    (checkDecls_declaresFalse_of_constant rfl rfl ha hc hty) hc hty
+    (checkDecls_declaresFalse_of_constant rfl ha hc hty) hc hty
 
 end ConLeche

@@ -25,9 +25,20 @@ namespace ConLeche
 variable {m : Type -> Type} [Monad m] [MonadExceptOf CheckError m]
 variable (mode : CheckMode)
 
+/-- **A non-standard axiom's record**, without `allowAxioms` (`--allow-axioms`) or with it: with
+it, the axiom is installed as an opaque constant is, except at a name the checker computes with
+(`computedName`); without it, the record declines, but for `sorryAx`, which installs nothing. -/
+def checkOtherAxiom (allowAxioms : Bool) (env : Env) (cv : ConstantVal) : m Env :=
+  if allowAxioms then
+    if computedName cv.name then throw (.notImplemented (computedAxiomMsg cv.name))
+    else pure ⟨.axiomInfo cv :: env.consts, env.tables⟩
+  else if cv.name = sorryAxName then pure env
+  else throw (.notImplemented (nonStdAxiomMsg cv.name))
+
 /-- **A declaration's own checks**, by its kind, extending the environment on success.  A block
-under a pinned basis block's names takes the same route as every other block. -/
-def checkDeclKind (ops : CheckerOps m) (pins : List NatOpPinSet) (env : Env)
+under a pinned basis block's names takes the same route as every other block.  `allowAxioms`
+(`--allow-axioms`) accepts the axioms other than the pinned ones, `sorryAx` among them. -/
+def checkDeclKind (ops : CheckerOps m) (allowAxioms : Bool) (pins : List NatOpPinSet) (env : Env)
     (d : Declaration) : m Env := do
   match d with
   | .defnDecl cv value hint => do
@@ -113,7 +124,8 @@ def checkDeclKind (ops : CheckerOps m) (pins : List NatOpPinSet) (env : Env)
     -- declines at the record that uses it (`unknownConstError`,
     -- `ConLeche/Kernel/Core.lean`, and `unresolvedConstsError`,
     -- `ConLeche/Kernel/CheckerBase.lean`).  Any other axiom
-    -- is a positive decline at its own record; a *pinned name* with a
+    -- is a positive decline at its own record.  With `allowAxioms`
+    -- both are installed as an opaque constant is (`checkOtherAxiom`); a *pinned name* with a
     -- non-pinned shape likewise (the pin would otherwise shadow).
     -- **`Quot.sound` is the pinned quotient package's own record**: the
     -- export writes it as an ordinary axiom record beside the four
@@ -147,10 +159,7 @@ def checkDeclKind (ops : CheckerOps m) (pins : List NatOpPinSet) (env : Env)
           s!"unsupported compiler-trust axiom environment ({cv.name})")
       else if cv.name = propextName ∨ cv.name = choiceName then
         throw (.notImplemented s!"standard axiom shape mismatch ({cv.name})")
-      else if cv.name = sorryAxName then
-        pure env
-      else
-        throw (.notImplemented (nonStdAxiomMsg cv.name))
+      else checkOtherAxiom allowAxioms env cv
   | .indDecl block nP =>
     -- TASK #228 — THE DECLARED PARAMETER COUNT, first.  Official reads
     -- `nparams` off the declaration and checks
@@ -195,10 +204,10 @@ which justify the model's fixed meanings of the basis names.  The declaration th
 certificates in the environment before it (`checkStrCertPin`); after them, `String` is the
 structure the literal is a value of (`strTableOk`).  The mode is part of the signature
 although nothing reads it; every caller and every statement passes it. -/
-def checkDecl (_mode : CheckMode) (ops : CheckerOps m) (pins : List NatOpPinSet) (env : Env)
+def checkDecl (_mode : CheckMode) (ops : CheckerOps m) (allowAxioms : Bool) (pins : List NatOpPinSet) (env : Env)
     (d : Declaration) : m Env := do
   strGateBefore ops pins env d
-  let env₂ ← checkDeclKind ops pins env d
+  let env₂ ← checkDeclKind ops allowAxioms pins env d
   strGateAfter env₂ d
   unless basisNamesOk d do
     throw (basisNamesError d)
@@ -206,9 +215,9 @@ def checkDecl (_mode : CheckMode) (ops : CheckerOps m) (pins : List NatOpPinSet)
 
 /-- Check a list of declarations in order, starting from the empty
 environment. -/
-def checkDeclsPure (ops : CheckerOps m) (pins : List NatOpPinSet)
+def checkDeclsPure (ops : CheckerOps m) (allowAxioms : Bool) (pins : List NatOpPinSet)
     (ds : List Declaration) : m Env :=
-  ds.foldlM (checkDecl mode ops pins) Env.empty
+  ds.foldlM (checkDecl mode ops allowAxioms pins) Env.empty
 
 /-- **An accepting run of the pure fold, from any environment**: a chain of accepting
 `checkDecl` steps at the pure operations.  The pure fold is one from the
@@ -216,10 +225,10 @@ empty environment (`PureRun.of_foldlM`); the modular checks accept a module's ow
 one from its context (`Modular.ImportOk.accepted`); every accepting run of the cached fold the
 binary runs, from a well-formed canonical index, is one (`Cached.DeclsRun.pureRun`,
 `ConLeche/Verify/Cached/PureRun.lean`). -/
-inductive PureRun (pins : List NatOpPinSet) : List Declaration → Env → Env → Prop where
-  | nil (E : Env) : PureRun pins [] E E
+inductive PureRun (allowAxioms : Bool) (pins : List NatOpPinSet) : List Declaration → Env → Env → Prop where
+  | nil (E : Env) : PureRun allowAxioms pins [] E E
   | cons {d : Declaration} {ds : List Declaration} {E E₁ E' : Env}
-      (h : checkDecl .verified (pureOps .verified) pins E d = .ok E₁)
-      (rest : PureRun pins ds E₁ E') : PureRun pins (d :: ds) E E'
+      (h : checkDecl .verified (pureOps .verified) allowAxioms pins E d = .ok E₁)
+      (rest : PureRun allowAxioms pins ds E₁ E') : PureRun allowAxioms pins (d :: ds) E E'
 
 end ConLeche

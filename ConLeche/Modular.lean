@@ -229,7 +229,7 @@ structure ImportOk (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat) : 
   ordered : ∀ k (h : k < (dev i).ctx.length),
     RecordScoped (streamEnv ((dev i).ctx.take (k + 1))) (dev i).ctx[k]
   /-- the own records, accepted from the context by the pure fold's step -/
-  accepted : ∃ E, PureRun pins (dev i).decls (dev i).context E
+  accepted : ∃ E, PureRun false pins (dev i).decls (dev i).context E
 
 /-- **The local checks at module `i`**: its own interface's, and its checks as an importer.  A
 development every module of which passes them is the hypothesis of the modular theorem. -/

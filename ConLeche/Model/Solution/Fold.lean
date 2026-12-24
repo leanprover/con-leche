@@ -138,7 +138,7 @@ theorem sideFold {cfg : Config} (hv : cfg.mode = .verified) (ha : cfg.allowAxiom
     obtain ⟨fe₁, s₁, rfl, hC⟩ := declStep_ok hstep
     have hpE : p.2.env = E := by rw [hp]; rfl
     have hscE₁ : Scoped fe₁.env :=
-      declsRun_scoped hv ha (.cons hstep (.nil _)) (by rw [hp]; rfl) (hpE ▸ mp.wf) (hpE ▸ hscE)
+      declsRun_scoped hv (.cons hstep (.nil _)) (by rw [hp]; rfl) (hpE ▸ mp.wf) (hpE ▸ hscE)
     rw [hv, ha, hp] at hC
     have hch1 : PushChain E fe₁ :=
       checkRecordC_push .verified (some JS) (PushChain.refl E) pd _ fe₁ s₁ hC
@@ -150,7 +150,7 @@ theorem sideFold {cfg : Config} (hv : cfg.mode = .verified) (ha : cfg.allowAxiom
       rfl
     have hnd₁ : NodupNames fe₁.env := hch1.2.2.1 hnd
     have hwf₁ : EnvWF fe₁.env :=
-      declsRun_envWF hv ha (DeclsRun.cons hstep (.nil _)) (by rw [hp]; rfl) (hpE ▸ mp.wf)
+      declsRun_envWF hv (DeclsRun.cons hstep (.nil _)) (by rw [hp]; rfl) (hpE ▸ mp.wf)
     have hEF : ∀ x ci, fe₁.env.find? x = some ci → Ef.find? x = some ci := by
       intro x ci h
       rw [← hq, pushChain_find_old hchR (by rw [h]; rfl), h]
@@ -218,7 +218,7 @@ theorem sideFold {cfg : Config} (hv : cfg.mode = .verified) (ha : cfg.allowAxiom
       obtain ⟨-, hcanon, hF⟩ := checkDeclStepC_run mp.wf (CSOKF.fresh _) hC
       obtain ⟨⟨mReg, hleafReg, hcovReg, -⟩, hNReg⟩ := declStepS hind mp hcov hN
         (checkDeclRun_ofEnvFactsK hF) (checkDecl_fresh hF).2 (checkDecl_new hF)
-        (checkDecl_pushes hF)
+        (checkDecl_pushes hF) (fun h => nomatch h)
       have hrec : (fe₁.env.find? = (streamEnv (L ++ [pd])).find?) := by rw [hfe₁]
       by_cases hsh : ∃ c ∈ declConstants pd, Shared JS Ef c.name
       · obtain ⟨c, hc, hsc⟩ := hsh
