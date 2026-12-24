@@ -8,6 +8,7 @@ import ConLeche.Verify.InstLevels
 public import ConLeche.Verify.InferLeaves
 import ConLeche.Verify.Knot
 import ConLeche.Verify.KnotInduct
+import ConLeche.Verify.LazyLoop
 import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.Abstract
 import ConLeche.Verify.InstSpine
@@ -2358,13 +2359,13 @@ private theorem lazyDeltaStep_WScoped (henv : EnvWF env) (hs : CoreFns.Scoped r)
     hs.wsCore (strLitOfList_WScoped d) h hwa hwb
 
 private theorem lazyDeltaReduction_WScoped (henv : EnvWF env) (hs : CoreFns.Scoped r)
-    {d n : Nat}
+    {d : Nat}
     {a b a₁ b₁ : Expr}
-    (h : lazyDeltaReduction mode eager r env d n a b =
+    (h : lazyDeltaReduction mode eager r env d a b =
       .ok (.unknown a₁ b₁))
     (hwa : WScoped d a) (hwb : WScoped d b) : WScoped d a₁ ∧ WScoped d b₁ :=
   lazyDeltaReduction_pres (WScoped d) (fun hu hx => unfoldDefinition_WScoped henv hu hx)
-    hs.wsCore (strLitOfList_WScoped d) n h hwa hwb
+    hs.wsCore (strLitOfList_WScoped d) h hwa hwb
 
 /-- One unfolding put through the cheap `whnfCore`, then the step's end,
 commutes with the shift. -/
@@ -2513,27 +2514,26 @@ private theorem lazyDeltaStep_shift (henv : EnvWF env)
     exact deltaQuick_shift henv ih hpd (ih.wsCore ha₃ hwa₂)
       (ih.wsCore hb₃ hwb₂)
 
-/-- The lazy-delta loop commutes with the shift, by induction on its
-own step budget. -/
+/-- The lazy-delta loop commutes with the shift, by induction on the
+loops at the two depths. -/
 private theorem lazyDeltaReduction_shift (henv : EnvWF env)
-    (ih : ShiftClaims r) :
-    ∀ (n : Nat) {p d : Nat}, p ≤ d → ∀ {a b : Expr}, WScoped d a → WScoped d b →
-      lazyDeltaReduction mode eager r env (d + 1) n (shiftFrom p a)
-          (shiftFrom p b) =
-        (lazyDeltaReduction mode eager r env d n a b).map
-          (LazyRes.mapE (shiftFrom p)) := by
-  intro n
-  induction n with
-  | zero => intro p d _ a b _ _; rfl
-  | succ n ihN =>
-  intro p d hpd a b hwa hwb
-  simp only [lazyDeltaReduction]
+    (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {a b : Expr} (hwa : WScoped d a)
+    (hwb : WScoped d b) :
+    lazyDeltaReduction mode eager r env (d + 1) (shiftFrom p a) (shiftFrom p b) =
+      (lazyDeltaReduction mode eager r env d a b).map (LazyRes.mapE (shiftFrom p)) := by
+  refine lazyDeltaReduction_induct₂
+    (fun k₂ k₁ => ∀ a b, WScoped d a → WScoped d b →
+      k₂ (shiftFrom p a) (shiftFrom p b) = (k₁ a b).map (LazyRes.mapE (shiftFrom p)))
+    (admissible_pi _ fun a => admissible_pi _ fun b => admissible_pi _ fun _ =>
+      admissible_pi _ fun _ => admissible_pair_apply2 _ _ _ _ _ rfl)
+    (fun k₂ k₁ ihN a b hwa hwb => ?_) a b hwa hwb
+  dsimp only
   refine bind_rel_eq _ (defeqOffset_shift ih hpd hwa hwb) ?_
   intro o _
   cases o with
   | some v => rfl
   | none =>
-  dsimp only
+  dsimp only [ldrOffP]
   simp only [hasFvar_shiftFrom]
   refine bind_rel (Option.map (shiftFrom p)) _ (reduceNatIf_shift henv ih hpd hwa _) ?_
   intro oa hoa
@@ -2547,7 +2547,8 @@ private theorem lazyDeltaReduction_shift (henv : EnvWF env)
     rw [ih.defeq hpd hwa₂ hwb]
     cases r.defeq d a₂ b <;> rfl
   | none =>
-  dsimp only
+  dsimp only [ldrNatAP]
+  simp only [hasFvar_shiftFrom]
   refine bind_rel (Option.map (shiftFrom p)) _ (reduceNatIf_shift henv ih hpd hwb _) ?_
   intro ob hob
   cases ob with
@@ -2560,31 +2561,31 @@ private theorem lazyDeltaReduction_shift (henv : EnvWF env)
     rw [ih.defeq hpd hwa hwb₂]
     cases r.defeq d a b₂ <;> rfl
   | none =>
-  dsimp only
+  dsimp only [ldrNatBP]
   refine bind_rel (DeltaStep.mapE (shiftFrom p)) _
     (lazyDeltaStep_shift henv ih hpd hwa hwb) ?_
   intro st hst
   cases st with
   | cont a' b' =>
     obtain ⟨hwa', hwb'⟩ := lazyDeltaStep_WScoped henv ih.toScoped hst hwa hwb
-    exact ihN hpd hwa' hwb'
+    exact ihN _ _ hwa' hwb'
   | eq => rfl
   | diff => rfl
   | unknown => rfl
 
 /-- `lazy_delta_proj_reduction` is shift-invariant. -/
 private theorem lazyDeltaProjReduction_shift (henv : EnvWF env)
-    (ih : ShiftClaims r) {sn : Name} {i : Nat} :
-    ∀ (n : Nat) {p d : Nat}, p ≤ d → ∀ {a b : Expr}, WScoped d a → WScoped d b →
-      lazyDeltaProjReduction mode r env (d + 1) sn i n
-          (shiftFrom p a) (shiftFrom p b) =
-        lazyDeltaProjReduction mode r env d sn i n a b := by
-  intro n
-  induction n with
-  | zero => intro p d _ a b _ _; rfl
-  | succ n ihN =>
-  intro p d hpd a b hwa hwb
-  simp only [lazyDeltaProjReduction]
+    (ih : ShiftClaims r) {sn : Name} {i : Nat} {p d : Nat} (hpd : p ≤ d) {a b : Expr}
+    (hwa : WScoped d a) (hwb : WScoped d b) :
+    lazyDeltaProjReduction mode r env (d + 1) sn i (shiftFrom p a) (shiftFrom p b) =
+      lazyDeltaProjReduction mode r env d sn i a b := by
+  refine lazyDeltaProjReduction_induct₂
+    (fun k₂ k₁ => ∀ a b, WScoped d a → WScoped d b →
+      k₂ (shiftFrom p a) (shiftFrom p b) = k₁ a b)
+    (admissible_pi _ fun a => admissible_pi _ fun b => admissible_pi _ fun _ =>
+      admissible_pi _ fun _ => admissible_pair_apply2 _ _ _ _ id rfl)
+    (fun k₂ k₁ ihN a b hwa hwb => ?_) a b hwa hwb
+  dsimp only
   refine bind_congr (DeltaStep.mapE (shiftFrom p))
     (lazyDeltaStep_shift henv ih hpd hwa hwb) ?_
   intro st hst
@@ -2595,10 +2596,10 @@ private theorem lazyDeltaProjReduction_shift (henv : EnvWF env)
   cases st
   case cont a' b' =>
     obtain ⟨hwa', hwb'⟩ := lazyDeltaStep_WScoped henv ih.toScoped hst hwa hwb
-    exact ihN hpd hwa' hwb'
+    exact ihN _ _ hwa' hwb'
   case eq => rfl
   all_goals
-    simp only [DeltaStep.mapE]
+    simp only [DeltaStep.mapE, ldpStepP]
     rw [reduceProjCore_shift, reduceProjCore_shift]
     cases hox : reduceProjCore mode env sn i a with
     | none => exact ih.defeq hpd hwa hwb
@@ -2620,7 +2621,7 @@ private theorem defeqProjPair_shift (henv : EnvWF env)
     cases b with
     | proj s₂ i₂ e₂ =>
       simp only [WScoped] at hwa hwb
-      exact ite_congr' (fun _ => lazyDeltaProjReduction_shift henv ih _ hpd hwa hwb)
+      exact ite_congr' (fun _ => lazyDeltaProjReduction_shift henv ih hpd hwa hwb)
         (fun _ => rfl)
     | fvar => first | rfl | (rw [shiftFrom_fvar]; try rfl)
     | _ => rfl
@@ -2811,7 +2812,7 @@ private theorem defeqLazy_shift (henv : EnvWF env)
   | none =>
   dsimp only
   refine bind_congr (LazyRes.mapE (shiftFrom p))
-    (lazyDeltaReduction_shift henv ih _ hpd hwwa hwwb) ?_
+    (lazyDeltaReduction_shift henv ih hpd hwwa hwwb) ?_
   intro lr hlr
   cases lr with
   | verdict v => rfl

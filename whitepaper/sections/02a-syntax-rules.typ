@@ -319,8 +319,8 @@ itself in place of the variable.
 
 #real[
   The checker substitutes the value in the same way, both when it
-  #src("ConLeche/Kernel/Core.lean", 1055, 1057)[reduces] and when it
-  #src("ConLeche/Kernel/Core.lean", 1289, 1294)[infers]\; it keeps no
+  #src("ConLeche/Kernel/Core.lean", 1058, 1060)[reduces] and when it
+  #src("ConLeche/Kernel/Core.lean", 1274, 1279)[infers]\; it keeps no
   variables bound to values.
   The official kernel opens the body at such a variable instead, which
   avoids copying the value when the body uses it many times; for

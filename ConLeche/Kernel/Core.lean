@@ -3,6 +3,7 @@ module
 import ConLeche.Kernel.Level
 import ConLeche.Kernel.ExprOps
 public import ConLeche.Kernel.CoreDefs
+public import ConLeche.Kernel.CheckMOrder
 
 @[expose] public section
 
@@ -14,7 +15,9 @@ parameterized over a record of the mutually recursive entry points
 (`CoreFns`) and polymorphic in the monad.  All recursion is routed
 through the record — bodies never call themselves, and the few helpers
 that do recurse (`iotaCertsFull`, `defEqList`) do so
-structurally on a list.  Fuel lives only in the *knots* that tie the
+structurally on a list; the two loops of the comparison
+(`lazyDeltaReduction`, `lazyDeltaProjReduction`) are least fixed points.
+The *knots* tie the
 record: the pure knot (`ConLeche.Kernel.TypeChecker`) instantiates the
 bodies at `CheckM` and is the verification's subject; the cached knot
 (`ConLeche.Cached.CoreC`) instantiates them over the cached
@@ -1058,24 +1061,6 @@ def whnfCoreBody (r : CoreFns) (env : Env) : Bool → Nat → Expr → CheckM Ex
     | .bvar _ =>
       throw (.notImplemented "whnf beyond the supported fragment")
 
-/-- Step budget of the `whnfCore` head-normalization loop (task #106).
-Beta, iota and projection steps are *iteration*: the interned
-`whnfCoreLoopI` runs them on this budget instead of charging each step
-to the shared recursion-depth budget (and to the native stack).  The
-`Expr`-level specification below stays chained — the refinement bridge
-reproduces a loop run by the chained recursion of the pure knot
-(`ConLeche/Verify/BetaSpine.lean`), so the specification and everything
-above it are unchanged.
-
-A real 104.7 GB export (a `decide +kernel` proof,
-task #330) needs far more than any smaller budget, and a budget cannot weaken the check, so it is
-effectively unbounded: `2^62`, the largest literal that still keeps the
-decrementing counter an unboxed scalar (`2^63` is a bignum on a 64-bit
-`Nat`/`LEAN_MAX_SMALL_NAT`).  A runaway input is left to an external
-timeout.  See
-<https://github.com/dpwoodru/general-courtade-kumar-lean/tree/main/verification/con-leche/results/2026-10-08>. -/
-@[irreducible, noinline] def whnfCoreLoopFuel : Nat := 4611686018427387904  -- 2^62
-
 /-- The outcome of one step of the cached head-normalization loop
 (`whnfCoreStepI`, `ConLeche/Cached/CoreC.lean`) and of its pure mirror
 (`ConLeche/Verify/BetaSpine.lean`): the head normal form, or the term
@@ -1627,14 +1612,6 @@ inductive LazyRes where
   | verdict (v : Bool)
   | unknown (a b : Expr)
 
-/-- Step budget of the two lazy-delta loops (lean4lean's
-`FuelConfig.lazyDelta`, generously sized).  Exhaustion is an internal
-error, never a verdict.
-
-Task #330: effectively unbounded for the same reason as
-`whnfCoreLoopFuel` above. -/
-@[irreducible, noinline] def defeqLoopFuel : Nat := 4611686018427387904  -- 2^62
-
 /-- **The lazy-delta loop** (the official kernel's
 `lazy_delta_reduction`): per iteration the offset check, the literal
 acceleration — guarded on both sides being free of free variables, as
@@ -1644,53 +1621,51 @@ would otherwise delta-grind the `Nat.brecOn` tower; the whnf-loop
 eager flag is set (`eager`, task #353: official's
 `(!has_fvar(t_n) && !has_fvar(s_n)) || m_eager_reduce`) — whose
 reduct restarts the comparison (`defeq`, official `is_def_eq_core`),
-then one `lazyDeltaStep`.  Each unfolding is one iteration of this
-loop on its own step budget (task #106: not one unit of the knot's
-recursion depth). -/
-def lazyDeltaReduction (eager : Bool) (r : CoreFns) (env : Env) (depth : Nat) :
-    Nat → Expr → Expr → CheckM LazyRes
-  | 0, _, _ => throw (.internal "fuel exhausted: defeq loop")
-  | n + 1, a, b => do
-    match ← defeqOffset r depth a b with
-    | some v => pure (.verdict v)
-    | none =>
-    match ← (if eager || (!a.hasFvar && !b.hasFvar) then
-        reduceNat r env depth a else pure none) with
-    | some a₂ => do
-      let v ← r.defeq depth a₂ b
-      pure (.verdict v)
-    | none =>
-    match ← (if eager || (!a.hasFvar && !b.hasFvar) then
-        reduceNat r env depth b else pure none) with
-    | some b₂ => do
-      let v ← r.defeq depth a b₂
-      pure (.verdict v)
-    | none =>
-    match ← lazyDeltaStep mode r env depth a b with
-    | .cont a' b' => lazyDeltaReduction eager r env depth n a' b'
-    | .eq => pure (.verdict true)
-    | .diff => pure (.verdict false)
-    | .unknown => pure (.unknown a b)
+then one `lazyDeltaStep`.  A least fixed point, as the knot itself: the
+loop answers or diverges. -/
+def lazyDeltaReduction (eager : Bool) (r : CoreFns) (env : Env) (depth : Nat)
+    (a b : Expr) : CheckM LazyRes := do
+  match ← defeqOffset r depth a b with
+  | some v => pure (.verdict v)
+  | none =>
+  match ← (if eager || (!a.hasFvar && !b.hasFvar) then
+      reduceNat r env depth a else pure none) with
+  | some a₂ => do
+    let v ← r.defeq depth a₂ b
+    pure (.verdict v)
+  | none =>
+  match ← (if eager || (!a.hasFvar && !b.hasFvar) then
+      reduceNat r env depth b else pure none) with
+  | some b₂ => do
+    let v ← r.defeq depth a b₂
+    pure (.verdict v)
+  | none =>
+  match ← lazyDeltaStep mode r env depth a b with
+  | .cont a' b' => lazyDeltaReduction eager r env depth a' b'
+  | .eq => pure (.verdict true)
+  | .diff => pure (.verdict false)
+  | .unknown => pure (.unknown a b)
+partial_fixpoint
 
 /-- **`a.i =?= b.i` by its scrutinees** (the official kernel's
 `lazy_delta_proj_reduction`): lazy-delta steps on the two scrutinees;
 when neither unfolds any more (or the step found them different), the
 projection is tried on both (`reduceProjCore`) and only the projected
-fields are compared; failing that, the scrutinees themselves. -/
+fields are compared; failing that, the scrutinees themselves.  A least
+fixed point, as `lazyDeltaReduction`. -/
 def lazyDeltaProjReduction (r : CoreFns) (env : Env) (depth : Nat)
-    (sn : Name) (i : Nat) : Nat → Expr → Expr → CheckM Bool
-  | 0, _, _ => throw (.internal "fuel exhausted: lazy delta projection loop")
-  | n + 1, a, b => do
-    match ← lazyDeltaStep mode r env depth a b with
-    | .cont a' b' => lazyDeltaProjReduction r env depth sn i n a' b'
-    | .eq => pure true
-    | .diff | .unknown =>
-      match reduceProjCore mode env sn i a with
-      | some x =>
-        match reduceProjCore mode env sn i b with
-        | some y => r.defeq depth x y
-        | none => r.defeq depth a b
+    (sn : Name) (i : Nat) (a b : Expr) : CheckM Bool := do
+  match ← lazyDeltaStep mode r env depth a b with
+  | .cont a' b' => lazyDeltaProjReduction r env depth sn i a' b'
+  | .eq => pure true
+  | .diff | .unknown =>
+    match reduceProjCore mode env sn i a with
+    | some x =>
+      match reduceProjCore mode env sn i b with
+      | some y => r.defeq depth x y
       | none => r.defeq depth a b
+    | none => r.defeq depth a b
+partial_fixpoint
 
 /-- The proj/proj check of `is_def_eq_core`: two projections at the
 same slot go through `lazyDeltaProjReduction` on their scrutinees. -/
@@ -1699,7 +1674,7 @@ def defeqProjPair (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
   match a, b with
   | .proj s₁ i₁ e₁, .proj s₂ i₂ e₂ =>
     if s₁ == s₂ && i₁ == i₂ then
-      lazyDeltaProjReduction mode r env depth s₁ i₁ defeqLoopFuel e₁ e₂
+      lazyDeltaProjReduction mode r env depth s₁ i₁ e₁ e₂
     else pure false
   | _, _ => pure false
 
@@ -1790,7 +1765,7 @@ def defeqLazy (eager : Bool) (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr
   match ← quickDefEq mode r depth a' b' with
   | some v => pure v
   | none =>
-  match ← lazyDeltaReduction mode eager r env depth defeqLoopFuel a' b' with
+  match ← lazyDeltaReduction mode eager r env depth a' b' with
   | .verdict v => pure v
   | .unknown a₁ b₁ =>
   if ← defeqProjPair mode r env depth a₁ b₁ then pure true else
@@ -1849,26 +1824,5 @@ def defeqBody (eager : Bool) (r : CoreFns) (env : Env) : Nat → Expr → Expr �
     | none => defeqLazy mode eager r env depth a b
 
 end Bodies
-
-/-- The cached checker core's fuel (`ConLeche/Cached/CoreC.lean`): bounds the
-recursion depth of reduction, inference and definitional equality.  Exhaustion
-is an internal error, never a verdict.
-
-**Effectively unbounded** (task #354).  The fuel exists so that the cached
-knot is a structural recursion the proofs can induct over; as a limit
-it is not needed: running out of it is an internal error (exit 3),
-never an accept, so raising it cannot weaken the check.  It is `2^62`,
-as `whnfCoreLoopFuel`.  Fuel is counted in knot levels, and each knot
-level is native recursion, as in the official kernel (a `whnf` of
-`W*200033` is a 200033-deep first-argument recursion in both).  What
-bounds the depth is therefore the native stack: every checker thread
-has the Lean runtime's default 1 GiB stack, a level costs 0.8–1.2 KB
-of it, and a recursion deeper than about a million levels aborts
-(`Stack overflow detected`, exit 134) — an error like exit 3 for
-the arena, and never an accept.  Task #353 had sized the fuel to the
-stack (500000) so that the error was a clean exit 3; the openai/math
-ContinuumCoulombHardness challenge needs more than that and is
-accepted on the default stack.  See DESIGN.md, tasks #353 and #354. -/
-@[irreducible, noinline] def checkFuel : Nat := 4611686018427387904  -- 2^62
 
 end ConLeche
