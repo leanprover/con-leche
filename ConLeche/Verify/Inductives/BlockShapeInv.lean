@@ -299,11 +299,12 @@ theorem readBlock_declared {nPd : Nat} {block : List ConstantInfo} {p : BlockSha
   obtain ⟨a, -, rfl⟩ := List.mem_map.mp hms
   rfl
 
-/-! ## The recogniser's names -/
+/-! ## The recogniser's constants are the block's -/
 
-theorem blockSplitRecs_names :
+theorem blockSplitRecs_mem :
     ∀ {block : List ConstantInfo} {rs : List (ConstantVal × Nat × Nat × Bool × List RecRule)},
-      blockSplitRecs block = some rs → ∀ r ∈ rs, ∃ b ∈ block, b.name = r.1.name
+      blockSplitRecs block = some rs →
+      ∀ r ∈ rs, .recInfo r.1 r.2.1 r.2.2.1 r.2.2.2.1 r.2.2.2.2 ∈ block
   | [], rs, h, r, hr => by
     simp only [blockSplitRecs, Option.some.injEq] at h
     subst h; exact nomatch hr
@@ -311,75 +312,73 @@ theorem blockSplitRecs_names :
     simp only [blockSplitRecs, Option.map_eq_some_iff] at h
     obtain ⟨rs', h', rfl⟩ := h
     rcases List.mem_cons.mp hr with rfl | hr
-    · exact ⟨_, List.mem_cons_self, rfl⟩
-    · obtain ⟨b, hb, hn⟩ := blockSplitRecs_names h' r hr
-      exact ⟨b, List.mem_cons_of_mem _ hb, hn⟩
+    · exact List.mem_cons_self
+    · exact List.mem_cons_of_mem _ (blockSplitRecs_mem h' r hr)
   | .axiomInfo .. :: _, _, h, _, _ | .defnInfo .. :: _, _, h, _, _ | .thmInfo .. :: _, _, h, _, _
   | .indInfo .. :: _, _, h, _, _ | .ctorInfo .. :: _, _, h, _, _ => nomatch h
 
-theorem blockSplitCtors_names :
+theorem blockSplitCtors_mem :
     ∀ {block : List ConstantInfo} {cs : List (ConstantVal × Nat × Nat)}
       {rs : List (ConstantVal × Nat × Nat × Bool × List RecRule)},
       blockSplitCtors block = some (cs, rs) →
-      (∀ c ∈ cs, ∃ b ∈ block, b.name = c.1.name) ∧ (∀ r ∈ rs, ∃ b ∈ block, b.name = r.1.name)
-  | .ctorInfo cvC nP nF _ :: rest, cs, rs, h => by
+      (∀ c ∈ cs, ∃ T, .ctorInfo c.1 c.2.1 c.2.2 T ∈ block) ∧
+        ∀ r ∈ rs, .recInfo r.1 r.2.1 r.2.2.1 r.2.2.2.1 r.2.2.2.2 ∈ block
+  | .ctorInfo cvC nP nF T :: rest, cs, rs, h => by
     simp only [blockSplitCtors, Option.map_eq_some_iff] at h
     obtain ⟨⟨cs', rs'⟩, h', he⟩ := h
     simp only [Prod.mk.injEq] at he
     obtain ⟨rfl, rfl⟩ := he
-    obtain ⟨hc, hr⟩ := blockSplitCtors_names h'
-    refine ⟨fun c hc' => ?_, fun r hr' => ?_⟩
-    · rcases List.mem_cons.mp hc' with rfl | hc'
-      · exact ⟨_, List.mem_cons_self, rfl⟩
-      · obtain ⟨b, hb, hn⟩ := hc c hc'
-        exact ⟨b, List.mem_cons_of_mem _ hb, hn⟩
-    · obtain ⟨b, hb, hn⟩ := hr r hr'
-      exact ⟨b, List.mem_cons_of_mem _ hb, hn⟩
+    obtain ⟨hc, hr⟩ := blockSplitCtors_mem h'
+    refine ⟨fun c hc' => ?_, fun r hr' => List.mem_cons_of_mem _ (hr r hr')⟩
+    rcases List.mem_cons.mp hc' with rfl | hc'
+    · exact ⟨T, List.mem_cons_self⟩
+    · obtain ⟨T, hT⟩ := hc c hc'
+      exact ⟨T, List.mem_cons_of_mem _ hT⟩
   | [], cs, rs, h | .recInfo .. :: _, cs, rs, h | .axiomInfo .. :: _, cs, rs, h
   | .defnInfo .. :: _, cs, rs, h | .thmInfo .. :: _, cs, rs, h | .indInfo .. :: _, cs, rs, h => by
     simp only [blockSplitCtors] at h
     obtain ⟨rs', h', he⟩ := Option.map_eq_some_iff.mp h
     cases he
-    exact ⟨fun c hc => (nomatch hc), blockSplitRecs_names h'⟩
+    exact ⟨fun c hc => (nomatch hc), blockSplitRecs_mem h'⟩
 
-theorem blockSplit_names :
+theorem blockSplit_mem :
     ∀ {block : List ConstantInfo} {cvTs : List ConstantVal} {cs : List (ConstantVal × Nat × Nat)}
       {rs : List (ConstantVal × Nat × Nat × Bool × List RecRule)},
       blockSplit block = some (cvTs, cs, rs) →
-      (∀ cv ∈ cvTs, ∃ b ∈ block, b.name = cv.name) ∧
-      (∀ c ∈ cs, ∃ b ∈ block, b.name = c.1.name) ∧ (∀ r ∈ rs, ∃ b ∈ block, b.name = r.1.name)
+      (∀ cv ∈ cvTs, ∃ caps, .indInfo cv caps ∈ block) ∧
+      (∀ c ∈ cs, ∃ T, .ctorInfo c.1 c.2.1 c.2.2 T ∈ block) ∧
+        ∀ r ∈ rs, .recInfo r.1 r.2.1 r.2.2.1 r.2.2.2.1 r.2.2.2.2 ∈ block
   | .indInfo cvT caps :: rest, cvTs, cs, rs, h => by
     simp only [blockSplit, Option.map_eq_some_iff] at h
     obtain ⟨⟨cvTs', cs', rs'⟩, h', he⟩ := h
     simp only [Prod.mk.injEq] at he
     obtain ⟨rfl, rfl, rfl⟩ := he
-    obtain ⟨hT, hc, hr⟩ := blockSplit_names h'
-    have lift : ∀ {n : Name}, (∃ b ∈ rest, b.name = n) →
-        ∃ b ∈ ConstantInfo.indInfo cvT caps :: rest, b.name = n := fun ⟨b, hb, hn⟩ =>
-      ⟨b, List.mem_cons_of_mem _ hb, hn⟩
-    refine ⟨fun cv hcv => ?_, fun c hc' => lift (hc c hc'), fun r hr' => lift (hr r hr')⟩
-    rcases List.mem_cons.mp hcv with rfl | hcv
-    · exact ⟨_, List.mem_cons_self, rfl⟩
-    · exact lift (hT cv hcv)
+    obtain ⟨hT, hc, hr⟩ := blockSplit_mem h'
+    refine ⟨fun cv hcv => ?_, fun c hc' => ?_, fun r hr' => List.mem_cons_of_mem _ (hr r hr')⟩
+    · rcases List.mem_cons.mp hcv with rfl | hcv
+      · exact ⟨caps, List.mem_cons_self⟩
+      · obtain ⟨c, h⟩ := hT cv hcv
+        exact ⟨c, List.mem_cons_of_mem _ h⟩
+    · obtain ⟨T, hT⟩ := hc c hc'
+      exact ⟨T, List.mem_cons_of_mem _ hT⟩
   | [], cvTs, cs, rs, h | .recInfo .. :: _, cvTs, cs, rs, h | .axiomInfo .. :: _, cvTs, cs, rs, h
   | .defnInfo .. :: _, cvTs, cs, rs, h | .thmInfo .. :: _, cvTs, cs, rs, h
   | .ctorInfo .. :: _, cvTs, cs, rs, h => by
     simp only [blockSplit] at h
     obtain ⟨⟨cs', rs'⟩, h', he⟩ := Option.map_eq_some_iff.mp h
     cases he
-    exact ⟨fun cv hcv => (nomatch hcv), blockSplitCtors_names h'⟩
+    exact ⟨fun cv hcv => (nomatch hcv), blockSplitCtors_mem h'⟩
 
-/-- **The recogniser's names are the block's**: every member, constructor and recursor it reads is
-a record of the block, by name. -/
-theorem readBlock_names {nPd : Nat} {block : List ConstantInfo} {p : BlockShape}
+/-- **The recogniser's members, constructors and recursors are the block's records.** -/
+theorem readBlock_mem {nPd : Nat} {block : List ConstantInfo} {p : BlockShape}
     (h : readBlock nPd block = .ok p) :
-    (∀ ms ∈ p.members, ∃ b ∈ block, b.name = ms.declared.name) ∧
-    (∀ c ∈ p.allCtors, ∃ b ∈ block, b.name = c.1.name) ∧
-    (∀ rc ∈ p.recs, ∃ b ∈ block, b.name = rc.cvR.name) := by
+    (∀ ms ∈ p.members, ∃ caps, .indInfo ms.declared caps ∈ block) ∧
+    (∀ c ∈ p.allCtors, ∃ nP T, .ctorInfo c.1 nP c.2 T ∈ block) ∧
+    ∀ rc ∈ p.recs, .recInfo rc.cvR rc.mI rc.rP rc.isK rc.rules ∈ block := by
   have hd := readBlock_declared h
   obtain ⟨-, -, -, -, -, -, -, cvTs, cs, rs, nIdxs, hsp, -, -, -, -, -, hmem, hrecs⟩ :=
     readBlock_inv h
-  obtain ⟨hT, hc, hr⟩ := blockSplit_names hsp
+  obtain ⟨hT, hc, hr⟩ := blockSplit_mem hsp
   refine ⟨fun ms hms => ?_, fun c hc' => ?_, fun rc hrc => ?_⟩
   · rw [hd ms hms]
     rw [hmem] at hms
@@ -388,10 +387,20 @@ theorem readBlock_names {nPd : Nat} {block : List ConstantInfo} {p : BlockShape}
     obtain ⟨ms, hms, rfl⟩ := List.mem_map.mp hg
     rw [hmem] at hms
     obtain ⟨c', hc'', rfl⟩ := List.mem_map.mp (mem_blockGroups (blockMembers_mem hms).2 hcg)
-    exact hc c' hc''
+    exact ⟨_, hc c' hc''⟩
   · rw [hrecs] at hrc
     obtain ⟨r, hr', rfl⟩ := List.mem_map.mp hrc
     exact hr r hr'
+
+/-- The same by name. -/
+theorem readBlock_names {nPd : Nat} {block : List ConstantInfo} {p : BlockShape}
+    (h : readBlock nPd block = .ok p) :
+    (∀ ms ∈ p.members, ∃ b ∈ block, b.name = ms.declared.name) ∧
+    (∀ c ∈ p.allCtors, ∃ b ∈ block, b.name = c.1.name) ∧
+    (∀ rc ∈ p.recs, ∃ b ∈ block, b.name = rc.cvR.name) := by
+  have ⟨hm, hc, hr⟩ := readBlock_mem h
+  exact ⟨fun ms h => have ⟨_, h⟩ := hm ms h; ⟨_, h, rfl⟩,
+    fun c h => have ⟨_, _, h⟩ := hc c h; ⟨_, h, rfl⟩, fun rc h => ⟨_, hr rc h, rfl⟩⟩
 
 /-- The members that may have projections, from position `i` on, are a sublist. -/
 theorem projMembersFrom_sublist (p : BlockShape) :

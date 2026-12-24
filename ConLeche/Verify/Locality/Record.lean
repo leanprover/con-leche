@@ -1,149 +1,112 @@
 module
 
-public import ConLeche.Verify.Locality.Knot
-public import ConLeche.Verify.CheckDeclInv
-import ConLeche.Verify.EnvWF
-import ConLeche.Verify.ExceptBind
+public import ConLeche.Verify.Locality.Block
+public import ConLeche.Kernel.CheckDecl
+public import ConLeche.IsModelWithAxioms
+import ConLeche.Verify.Inductives.BlockShapeInv
 
 public section
 
 /-!
-# A record's check does not see an extension of the environment (task #683, experiment)
+# A record's check, at two environments
 
-The record level of `knot_ext`: a record accepted at an extension `env₂` of `env₁`, whose terms
-resolve in `env₁`, is accepted at `env₁`, and installs the same constants there.
+An inductive block's record (`checkDeclKind_ind_sim`) and a theorem's (`checkDeclKind_thm_sim`): at two
+environments that agree on the names the record mentions and declares, the check succeeds at both or
+at neither, and adds the same constants and projection tables.
 -/
 
 namespace ConLeche.Verify
 
 open ConLeche
 
-variable {N : Name → Prop} {env₁ env₂ : Env} {allow : Bool} {pins : List NatOpPinSet}
+variable {N : Name → Prop} {env₁ env₂ : Env}
 
-/-- A success at the extension is one at the base, the two results related by `R`. -/
-def RelTo {α : Type} (R : α → α → Prop) (x₂ x₁ : CheckM α) : Prop :=
-  ∀ y₂, x₂ = .ok y₂ → ∃ y₁, x₁ = .ok y₁ ∧ R y₂ y₁
+theorem sc_of_readNames : ∀ {e : Expr}, (∀ n ∈ e.readNames, N n) → Sc N e := by
+  intro e
+  induction e with
+  | bvar _ => exact fun _ => trivial
+  | sort _ => exact fun _ => trivial
+  | const n _ => exact fun h => h n List.mem_cons_self
+  | lit l =>
+    cases l <;> intro h <;> simp only [Expr.readNames, List.mem_cons, List.not_mem_nil, or_false,
+      forall_eq_or_imp, forall_eq] at h <;> exact h
+  | fvar _ _ ih => exact ih
+  | app _ _ i1 i2 | lam _ _ i1 i2 | forallE _ _ i1 i2 =>
+    exact fun h => ⟨i1 fun n hn => h n (List.mem_append_left _ hn),
+      i2 fun n hn => h n (List.mem_append_right _ hn)⟩
+  | letE _ _ _ i1 i2 i3 =>
+    exact fun h => ⟨i1 fun n hn => h n (List.mem_append_left _ (List.mem_append_left _ hn)),
+      i2 fun n hn => h n (List.mem_append_left _ (List.mem_append_right _ hn)),
+      i3 fun n hn => h n (List.mem_append_right _ hn)⟩
+  | proj s _ _ ih =>
+    exact fun h => ⟨h s List.mem_cons_self, ih fun n hn => h n (List.mem_cons_of_mem _ hn)⟩
 
-/-- A success at the extension is the same success at the base, with `P`. -/
-abbrev RelOk {α : Type} (P : α → Prop) : CheckM α → CheckM α → Prop :=
-  RelTo fun y₂ y₁ => y₂ = y₁ ∧ P y₁
+/-- What the recogniser reads off a block mentions what the block's records do. -/
+theorem scBlock_of_read {nP : Nat} {block : List ConstantInfo} {p : BlockShape}
+    (h : readBlock nP block = .ok p) (hN : ∀ c ∈ block, N c.name ∧ ∀ n ∈ c.mentions, N n) :
+    ScBlock N p := by
+  have ⟨hm, hc, hr⟩ := readBlock_mem h
+  have cv : ∀ {c : ConstantInfo}, c ∈ block → ScCV N c.toConstantVal := fun {c} hcb =>
+    ⟨(hN c hcb).1, sc_of_readNames fun n hn => (hN c hcb).2 n (List.mem_append_left _ hn)⟩
+  constructor
+  · intro ms hms
+    obtain ⟨caps, hb⟩ := hm ms hms
+    refine ⟨readBlock_declared h ms hms ▸ cv hb, cv hb, fun c hcm => ?_⟩
+    obtain ⟨_, _, hb⟩ := hc c (List.mem_flatten.mpr ⟨_, List.mem_map_of_mem hms, hcm⟩)
+    exact cv hb
+  · intro rc hrc
+    have hb := hr rc hrc
+    refine ⟨cv hb, fun r hrm => ?_⟩
+    have hf : ∀ n ∈ r.ctor :: r.rhs.readNames, N n := fun n hn => (hN _ hb).2 n
+      (List.mem_append_right _ (List.mem_flatMap.mpr ⟨r, hrm, hn⟩))
+    exact ⟨hf _ List.mem_cons_self, sc_of_readNames fun n hn => hf n (List.mem_cons_of_mem _ hn)⟩
 
-theorem Rel.toOk {α : Type} {P : α → Prop} {x₂ x₁ : CheckM α} (h : Rel P x₂ x₁) :
-    RelOk P x₂ x₁ := fun y hy => ⟨y, h.1 ▸ hy, rfl, h.2 y (h.1 ▸ hy)⟩
+variable {allow : Bool} {pins : List NatOpPinSet}
 
-namespace RelTo
-
-variable {α β : Type} {R : α → α → Prop} {S : β → β → Prop}
-
-theorem bind {x₂ x₁ : CheckM α} {k₂ k₁ : α → CheckM β} (hx : RelTo R x₂ x₁)
-    (hk : ∀ a₂ a₁, R a₂ a₁ → RelTo S (k₂ a₂) (k₁ a₁)) : RelTo S (x₂ >>= k₂) (x₁ >>= k₁) := by
-  intro y hy
-  cases h : x₂ with
-  | error e => rw [h] at hy; exact nomatch hy
-  | ok a =>
-    obtain ⟨a₁, h₁, hR⟩ := hx a h
-    rw [h] at hy
-    rw [h₁]
-    exact hk a a₁ hR y hy
-
-theorem ok {a₂ a₁ : α} (h : R a₂ a₁) : RelTo R (pure a₂ : CheckM α) (pure a₁) :=
-  fun _ hy => by cases hy; exact ⟨a₁, rfl, h⟩
-
-theorem err {e : CheckError} {x₁ : CheckM α} : RelTo R (throw e) x₁ := fun _ hy => nomatch hy
-
-theorem ite {c : Prop} [Decidable c] {t₂ t₁ f₂ f₁ : CheckM α}
-    (ht : c → RelTo R t₂ t₁) (hf : ¬ c → RelTo R f₂ f₁) :
-    RelTo R (if c then t₂ else f₂) (if c then t₁ else f₁) := by
-  by_cases hc : c
-  · simp only [hc, ↓reduceIte]; exact ht hc
-  · simp only [hc, ↓reduceIte]; exact hf hc
-
-end RelTo
-
+section
 variable (hx : Agree N env₁ env₂)
 include hx
 
-theorem inferType_ext {e : Expr} (d : Nat) (he : Sc N e) :
-    RelOk (Sc N) ((pureOps .verified).inferType env₂ d e)
-      ((pureOps .verified).inferType env₁ d e) :=
-  ((knot_ext .verified hx false).infer d he).toOk
+/-- **An inductive block's record.** -/
+theorem checkDeclKind_ind_sim {block : List ConstantInfo} {nP : Nat}
+    (hN : ∀ c ∈ block, N c.name ∧ ∀ n ∈ c.mentions, N n) :
+    SimR (SamePush N env₂ env₁)
+      (checkDeclKind (pureOps .verified) allow pins env₂ (.indDecl block nP))
+      (checkDeclKind (pureOps .verified) allow pins env₁ (.indDecl block nP)) := by
+  unfold checkDeclKind
+  dsimp only
+  refine SimR.ite (fun _ => ?_) fun _ => SimR.err
+  split
+  · rename_i p hp
+    have hb := scBlock_of_read hp hN
+    refine SimR.bindR (checkBlock_sim hx block hb) fun c d hcd => ?_
+    rw [blockReadsOk_ext (hcd.agree hx) hb]
+    split
+    · exact hcd
+    · exact SimR.err
+  · exact SimR.err
 
-theorem isDefEq_ext {a b : Expr} (d : Nat) (ha : Sc N a) (hb : Sc N b) :
-    RelOk TT ((pureOps .verified).isDefEq env₂ d a b) ((pureOps .verified).isDefEq env₁ d a b) :=
-  ((knot_ext .verified hx false).defeq d ha hb).toOk
+/-- **A theorem's record.** -/
+theorem checkDeclKind_thm_sim {cv : ConstantVal} {v : Expr} (hn : N cv.name)
+    (hN : ∀ n ∈ (Declaration.thmDecl cv v).mentions, N n) :
+    SimR (SamePush N env₂ env₁)
+      (checkDeclKind (pureOps .verified) allow pins env₂ (.thmDecl cv v))
+      (checkDeclKind (pureOps .verified) allow pins env₁ (.thmDecl cv v)) := by
+  have ht : Sc N cv.type := sc_of_readNames fun n hn => hN n (List.mem_append_left _ hn)
+  have hv : Sc N v := sc_of_readNames fun n hn => hN n (List.mem_append_right _ hn)
+  unfold checkDeclKind checkThmVal
+  dsimp only
+  rw [constsResolve_ext hx hv]
+  refine SimR.bind (checkConstantVal_sim hx _ _ _ hn ht) fun _ _ => ?_
+  refine SimR.bind (inferType_sim hx 0 ht) fun s hs => ?_
+  refine SimR.bind (ensureSort_sim hx 0 hs) fun u _ => ?_
+  sim
+  refine SimR.bind (inferType_sim hx 0 hv) fun t ht' => ?_
+  refine SimR.bind (isDefEq_sim hx 0 ht' ht) fun b _ => ?_
+  sim
+  exact SimR.pure ⟨[.thmInfo cv], [], rfl, rfl,
+    fun c hc => List.mem_singleton.mp hc ▸ ⟨ht, trivial⟩, fun _ h => nomatch h⟩
 
-theorem whnf_ext {e : Expr} (d : Nat) (he : Sc N e) :
-    RelOk (Sc N) ((pureOps .verified).whnf env₂ d e) ((pureOps .verified).whnf env₁ d e) :=
-  ((knot_ext .verified hx false).whnf d he).toOk
-
-theorem ensureSort_ext {e : Expr} (d : Nat) (he : Sc N e) :
-    RelOk TT ((pureOps .verified).ensureSort env₂ d e) ((pureOps .verified).ensureSort env₁ d e) :=
-  (ensureSort_rel (env₂ := env₂) (knot_ext .verified hx false) d he).toOk
-
-/-- The checks common to all declarations. -/
-theorem checkConstantVal_ext {cv : ConstantVal} (a b c : Bool) (ht : Sc N cv.type) :
-    RelOk TT (checkConstantVal (pureOps .verified) env₂ cv a b c)
-      (checkConstantVal (pureOps .verified) env₁ cv a b c) := by
-  intro y hy
-  have hfr : env₁.find? cv.name = none := by
-    cases h : env₁.find? cv.name with
-    | none => rfl
-    | some ci =>
-      simp [checkConstantVal, hx.find _ _ h, bind, Except.bind, throw, throwThe,
-        MonadExceptOf.throw] at hy
-  have hfr₂ : env₂.find? cv.name = none := by
-    cases h : env₂.find? cv.name with
-    | none => rfl
-    | some ci =>
-      simp [checkConstantVal, h, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at hy
-  revert y hy
-  show RelOk TT _ _
-  have hr₂ : cv.type.constsResolve env₂ = true :=
-    Expr.constsResolve_of_find (fun n h => by rw [hx.find h]; exact h) ht
-  unfold checkConstantVal
-  simp only [hfr, hfr₂, hr₂, show cv.type.constsResolve env₁ = true from ht,
-    Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
-  repeat' first
-    | exact RelTo.err
-    | exact RelTo.ok ⟨rfl, trivial⟩
-    | (refine RelTo.bind (inferType_ext hx 0 ht) ?_
-       rintro st _ ⟨rfl, hs⟩
-       refine RelTo.bind (ensureSort_ext hx 0 hs) fun _ _ _ => RelTo.ok ⟨rfl, trivial⟩)
-    | refine RelTo.ite (fun _ => ?_) (fun _ => ?_)
-    | refine RelTo.bind (R := fun _ _ => True) ?_ fun _ _ _ => ?_
-
-/-- **What a record's check pushes**, at the extension and at the base: the same constants and
-tables. -/
-def Pushes (env₂ env₁ : Env) (y₂ y₁ : Env) : Prop :=
-  ∃ L Q, y₂ = env₂.pushDelta L Q ∧ y₁ = env₁.pushDelta L Q
-
-/-- **A theorem's record**, accepted at an extension, is accepted at the base. -/
-theorem checkThm_ext {cv : ConstantVal} {value : Expr} (ht : Sc N cv.type)
-    (hv : Sc N value) :
-    RelTo (Pushes env₂ env₁)
-      (checkDeclKind (pureOps .verified) allow pins env₂ (.thmDecl cv value))
-      (checkDeclKind (pureOps .verified) allow pins env₁ (.thmDecl cv value)) := by
-  have hr₂ : value.constsResolve env₂ = true :=
-    Expr.constsResolve_of_find (fun n h => by rw [hx.find h]; exact h) hv
-  simp only [checkDeclKind]
-  refine RelTo.bind (checkConstantVal_ext hx false false false ht) fun _ _ _ => ?_
-  unfold checkThmVal
-  refine RelTo.bind (inferType_ext hx 0 ht) fun st _ ⟨he, hs⟩ => ?_
-  subst he
-  refine RelTo.bind (ensureSort_ext hx 0 hs) fun u _ ⟨he, _⟩ => ?_
-  subst he
-  simp only [hr₂, show value.constsResolve env₁ = true from hv, ↓reduceIte]
-  repeat' first
-    | exact RelTo.err
-    | (refine RelTo.bind (inferType_ext hx 0 hv) ?_
-       rintro vt _ ⟨rfl, hvt⟩
-       refine RelTo.bind (isDefEq_ext hx 0 hvt ht) ?_
-       rintro ok _ ⟨rfl, _⟩
-       cases ok
-       · exact RelTo.err
-       · exact RelTo.ok ⟨[.thmInfo cv], [], rfl, rfl⟩)
-    | refine RelTo.ite (fun _ => ?_) (fun _ => ?_)
-    | refine RelTo.bind (R := fun _ _ => True) ?_ fun _ _ _ => ?_
-    | exact RelTo.ok trivial
+end
 
 end ConLeche.Verify
