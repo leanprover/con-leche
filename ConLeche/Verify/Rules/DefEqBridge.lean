@@ -34,7 +34,9 @@ rules:
 
 namespace ConLeche.Rules
 
-variable {μ : CheckMode} {eager : Bool} {env : Env} {r : CoreFns}
+variable {lim : Nat}
+
+variable {μ : CoreConfig} {eager : Bool} {env : Env} {r : CoreFns}
 
 /-- What a binder-telescope comparison establishes: `DefEq` for two
 ∀-telescopes, `DefEqLams` for two λ-telescopes. -/
@@ -61,7 +63,7 @@ domains are equal opened. -/
 theorem defeqBinders_bridge (hd : DefEqBridge env r.defeq) (hi :
     InferBridge env r.infer) (lam : Bool) :
     ∀ (k : Nat) {d : Nat} {fvs : List Expr} {ty₁ bd₁ ty₂ bd₂ : Expr},
-      defeqBinders .verified r lam k d fvs ty₁ bd₁ ty₂ bd₂ = .ok true →
+      defeqBinders (.verified lim) r lam k d fvs ty₁ bd₁ ty₂ bd₂ = .ok true →
       BindersRel env lam d ((Expr.binderOf lam ty₁ bd₁).instantiateList fvs)
         ((Expr.binderOf lam ty₂ bd₂).instantiateList fvs)
   | k, d, fvs, ty₁, bd₁, ty₂, bd₂, h => by
@@ -103,7 +105,7 @@ theorem defeqBinders_bridge (hd : DefEqBridge env r.defeq) (hi :
 /-- The easy cases' exits are equations. -/
 theorem quickExit_bridge (hd : DefEqBridge env r.defeq) (hi :
     InferBridge env r.infer) {d : Nat} {a b : Expr}
-    (h : QuickExit .verified r d a b) : DefEq env d a b := by
+    (h : QuickExit (.verified lim) r d a b) : DefEq env d a b := by
   cases h with
   | refl => exact .refl
   | sort hle => exact .sort hle
@@ -117,7 +119,7 @@ theorem quickExit_bridge (hd : DefEqBridge env r.defeq) (hi :
 
 theorem quickDefEq_bridge (hd : DefEqBridge env r.defeq) (hi :
     InferBridge env r.infer) {d : Nat} {a b : Expr}
-    (h : quickDefEq .verified r d a b = .ok (some true)) :
+    (h : quickDefEq (.verified lim) r d a b = .ok (some true)) :
     DefEq env d a b :=
   quickExit_bridge hd hi (quickDefEq_inv h)
 
@@ -213,10 +215,10 @@ from: `eq` is an equation, `cont` a pair of reductions. -/
 /-- The end of a step (`deltaQuick`) on reducts of the pair. -/
 private theorem deltaQuick_bridge (hd : DefEqBridge env r.defeq) (hi : InferBridge env r.infer) {d : Nat}
     {a b x y : Expr} {st : DeltaStep}
-    (h : deltaQuick .verified r d x y = .ok st)
+    (h : deltaQuick (.verified lim) r d x y = .ok st)
     (hx : Red env d a x) (hy : Red env d b y) : StepSound env d a b st := by
   simp only [deltaQuick, Bind.bind, Except.bind] at h
-  cases hq : quickDefEq .verified r d x y with
+  cases hq : quickDefEq (.verified lim) r d x y with
   | error err => rw [hq] at h; exact nomatch h
   | ok o =>
   rw [hq] at h
@@ -245,18 +247,18 @@ private theorem unfold_bridge (hwc : WhnfCoreBridge env r.whnfCore) {d : Nat}
 theorem lazyDeltaStep_bridge (hwc : WhnfCoreBridge env r.whnfCore)
     (hd : DefEqBridge env r.defeq) (hi : InferBridge env r.infer)
     {d : Nat} {a b : Expr} {st : DeltaStep}
-    (h : lazyDeltaStep .verified r env d a b = .ok st) :
+    (h : lazyDeltaStep (.verified lim) r env d a b = .ok st) :
     StepSound env d a b st := by
   simp only [lazyDeltaStep, Bind.bind, Except.bind] at h
   -- one unfolded side, put through the cheap `whnfCore`, then `deltaQuick`
   have hL : ∀ {a₂ a₃ : Expr}, unfoldDefinition env a = some a₂ →
       r.whnfCore true d a₂ = .ok a₃ →
-      deltaQuick .verified r d a₃ b = .ok st →
+      deltaQuick (.verified lim) r d a₃ b = .ok st →
       StepSound env d a b st :=
     fun hu hw h => deltaQuick_bridge hd hi h (unfold_bridge hwc hu hw) .refl
   have hR : ∀ {b₂ b₃ : Expr}, unfoldDefinition env b = some b₂ →
       r.whnfCore true d b₂ = .ok b₃ →
-      deltaQuick .verified r d a b₃ = .ok st →
+      deltaQuick (.verified lim) r d a b₃ = .ok st →
       StepSound env d a b st :=
     fun hu hw h => deltaQuick_bridge hd hi h .refl (unfold_bridge hwc hu hw)
   have hU : (pure DeltaStep.unknown : CheckM DeltaStep) = .ok st →
@@ -379,8 +381,8 @@ reductions. -/
 theorem lazyDeltaReduction_bridge (hwc : WhnfCoreBridge env r.whnfCore)
     (hw : WhnfBridge env r.whnf) (hd : DefEqBridge env r.defeq) (hi : InferBridge env r.infer)
     {d : Nat} {a b : Expr} {st : LazyRes}
-    (h : lazyDeltaReduction .verified eager r env d a b = .ok st) : LazySound env d a b st := by
-  refine lazyDeltaReduction.fixpoint_induct .verified eager r env d
+    (h : lazyDeltaReduction (.verified lim) eager r env d a b = .ok st) : LazySound env d a b st := by
+  refine lazyDeltaReduction.fixpoint_induct (.verified lim) eager r env d
     (fun f => ∀ a b st, f a b = .ok st → LazySound env d a b st)
     (CheckM.admissible_runs2 _) (fun f ih => ?_) a b st h
   · clear h
@@ -401,13 +403,13 @@ theorem lazyDeltaReduction_bridge (hwc : WhnfCoreBridge env r.whnfCore)
     | none =>
     dsimp only at h
     cases hna : (if eager || (!a.hasFvar && !b.hasFvar) then
-        reduceNat r env d a else pure none) with
+        reduceNat cfg r env d a else pure none) with
     | error err => rw [hna] at h; exact nomatch h
     | ok o₁ =>
     rw [hna] at h
     dsimp only at h
     have hred : ∀ {x : Expr} {o : Option Expr} {g : Bool},
-        (if g then reduceNat r env d x else pure none) = .ok o →
+        (if g then reduceNat cfg r env d x else pure none) = .ok o →
         ∀ {x₂ : Expr}, o = some x₂ → Red env d x x₂ := by
       intro x o g hx x₂ ho
       subst ho
@@ -429,7 +431,7 @@ theorem lazyDeltaReduction_bridge (hwc : WhnfCoreBridge env r.whnfCore)
     | none, _, h =>
     dsimp only at h
     cases hnb : (if eager || (!a.hasFvar && !b.hasFvar) then
-        reduceNat r env d b else pure none) with
+        reduceNat cfg r env d b else pure none) with
     | error err => rw [hnb] at h; exact nomatch h
     | ok o₂ =>
     rw [hnb] at h
@@ -448,7 +450,7 @@ theorem lazyDeltaReduction_bridge (hwc : WhnfCoreBridge env r.whnfCore)
       exact .redR (hred hnb rfl) (hd hde)
     | none, _, h =>
     dsimp only at h
-    cases hs : lazyDeltaStep .verified r env d a b with
+    cases hs : lazyDeltaStep (.verified lim) r env d a b with
     | error err => rw [hs] at h; exact nomatch h
     | ok st =>
     rw [hs] at h
@@ -480,16 +482,16 @@ sound. -/
 theorem lazyDeltaProjReduction_bridge (hwc : WhnfCoreBridge env r.whnfCore)
     (hd : DefEqBridge env r.defeq) (hi : InferBridge env r.infer)
     {d : Nat} {sn : Name} {i : Nat} {a b : Expr}
-    (h : lazyDeltaProjReduction .verified r env d sn i a b = .ok true) :
+    (h : lazyDeltaProjReduction (.verified lim) r env d sn i a b = .ok true) :
     DefEq env d (.proj sn i a) (.proj sn i b) := by
-  refine lazyDeltaProjReduction.fixpoint_induct .verified r env d sn i
+  refine lazyDeltaProjReduction.fixpoint_induct (.verified lim) r env d sn i
     (fun f => ∀ a b v, f a b = .ok v → v = true → DefEq env d (.proj sn i a) (.proj sn i b))
     (CheckM.admissible_runs2 _) (fun f ih => ?_) a b _ h rfl
   · clear h
     intro a b v h hv
     subst hv
     simp only [Bind.bind, Except.bind] at h
-    cases hs : lazyDeltaStep .verified r env d a b with
+    cases hs : lazyDeltaStep (.verified lim) r env d a b with
     | error err => rw [hs] at h; exact nomatch h
     | ok st =>
     rw [hs] at h
@@ -503,12 +505,12 @@ theorem lazyDeltaProjReduction_bridge (hwc : WhnfCoreBridge env r.whnfCore)
     case eq => exact .proj hss
     all_goals
       dsimp only at h
-      cases hra : reduceProjCore .verified env sn i a with
+      cases hra : reduceProjCore (.verified lim) env sn i a with
       | none => rw [hra] at h; exact .proj (hd h)
       | some x =>
       rw [hra] at h
       dsimp only at h
-      cases hrb : reduceProjCore .verified env sn i b with
+      cases hrb : reduceProjCore (.verified lim) env sn i b with
       | none => rw [hrb] at h; exact .proj (hd h)
       | some y =>
         rw [hrb] at h
@@ -518,7 +520,7 @@ theorem lazyDeltaProjReduction_bridge (hwc : WhnfCoreBridge env r.whnfCore)
 /-- The proj/proj check. -/
 theorem defeqProjPair_bridge (hwc : WhnfCoreBridge env r.whnfCore)
     (hd : DefEqBridge env r.defeq) (hi : InferBridge env r.infer) {d : Nat} {a b : Expr}
-    (h : defeqProjPair .verified r env d a b = .ok true) :
+    (h : defeqProjPair (.verified lim) r env d a b = .ok true) :
     DefEq env d a b := by
   simp only [defeqProjPair] at h
   split at h
@@ -537,7 +539,7 @@ theorem recEtaTele_bridge (hw : WhnfBridge env r.whnf)
     (hd : DefEqBridge env r.defeq) (hi : InferBridge env r.infer)
     (hio : InferIOBridge env r.inferIO) :
     ∀ (k d : Nat) {f T e : Expr},
-      recEtaTele .verified r env k d f T = .ok (some e) →
+      recEtaTele (.verified lim) r env k d f T = .ok (some e) →
       RecEtaTele env d f T e
   | 0, _, _, _, _, h => by
     obtain ⟨hiota, htax⟩ := recEtaTele_zero_inv h
@@ -551,7 +553,7 @@ theorem recEtaTele_bridge (hw : WhnfBridge env r.whnf)
 theorem recEtaCert_bridge (hw : WhnfBridge env r.whnf)
     (hd : DefEqBridge env r.defeq) (hi : InferBridge env r.infer)
     (hio : InferIOBridge env r.inferIO) {d : Nat} {a b : Expr}
-    (h : recEtaCert .verified r env d a b = .ok true) :
+    (h : recEtaCert (.verified lim) r env d a b = .ok true) :
     DefEq env d a b := by
   obtain ⟨k, tb, lam, hp, htb, hr, hde⟩ := recEtaCert_inv h
   exact .recEta (ioNeutral_of_recEtaPartial hp) (hio htb)
@@ -564,10 +566,10 @@ theorem stuckIrrel_bridge (hw : WhnfBridge env r.whnf)
     (hd : DefEqBridge env r.defeq) (hi : InferBridge env r.infer)
     (hio : InferIOBridge env r.inferIO)
     {d : Nat} {a b : Expr}
-    (h : stuckIrrel .verified r env d a b = .ok true) :
+    (h : stuckIrrel (.verified lim) r env d a b = .ok true) :
     DefEq env d a b := by
   simp only [stuckIrrel, Bind.bind, Except.bind] at h
-  cases h1 : recEtaCert .verified r env d a b with
+  cases h1 : recEtaCert (.verified lim) r env d a b with
   | error err => rw [h1] at h; exact nomatch h
   | ok r1 =>
   rw [h1] at h
@@ -575,7 +577,7 @@ theorem stuckIrrel_bridge (hw : WhnfBridge env r.whnf)
   cases r1 with
   | true => exact recEtaCert_bridge hw hd hi hio h1
   | false =>
-  cases h2 : recEtaCert .verified r env d b a with
+  cases h2 : recEtaCert (.verified lim) r env d b a with
   | error err => rw [h2] at h; exact nomatch h
   | ok r2 =>
   rw [h2] at h
@@ -612,7 +614,7 @@ theorem stuckIrrel_bridge (hw : WhnfBridge env r.whnf)
 theorem defeqStuck_bridge (hw : WhnfBridge env r.whnf) (hd :
     DefEqBridge env r.defeq) (hi : InferBridge env r.infer)
     (hio : InferIOBridge env r.inferIO) {d : Nat} {a b : Expr}
-    (h : defeqStuck .verified r env d a b = .ok true) :
+    (h : defeqStuck (.verified lim) r env d a b = .ok true) :
     DefEq env d a b := by
   cases defeqStuck_inv h with
   | fallback hs => exact stuckIrrel_bridge hw hd hi hio hs
@@ -627,7 +629,7 @@ theorem defeqLazy_bridge (hwc : WhnfCoreBridge env r.whnfCore)
     (hw : WhnfBridge env r.whnf)
     (hd : DefEqBridge env r.defeq) (hi : InferBridge env r.infer)
     (hio : InferIOBridge env r.inferIO) {d : Nat} {a b : Expr}
-    (h : defeqLazy .verified eager r env d a b = .ok true) :
+    (h : defeqLazy (.verified lim) eager r env d a b = .ok true) :
     DefEq env d a b := by
   rcases defeqLazy_inv h with hq₀ | hpi | ⟨a', b', hwa, hwb, hrest⟩
   · exact quickDefEq_bridge hd hi hq₀
@@ -650,7 +652,7 @@ theorem defeqBody_bridge (hwc : WhnfCoreBridge env r.whnfCore)
     (hw : WhnfBridge env r.whnf)
     (hd : DefEqBridge env r.defeq) (hi : InferBridge env r.infer)
     (hio : InferIOBridge env r.inferIO) :
-    DefEqBridge env (defeqBody .verified eager r env) := by
+    DefEqBridge env (defeqBody (.verified lim) eager r env) := by
   intro d a b h
   rcases defeqBody_inv h with rfl | ⟨w, hwh, hl⟩ | ⟨w, hwh, hl⟩ | hl
   · exact .refl

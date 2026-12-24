@@ -30,74 +30,74 @@ namespace ConLeche
 
 open Expr
 
-variable {mode : CheckMode} {eager : Bool} {env : Env} {d : Nat}
+variable {cfg : CoreConfig} {eager : Bool} {env : Env} {d : Nat}
 
 /-- `f` is the field of a prepared major premise `Nat.succ f`: preparing it again changes nothing. -/
-@[expose] def SuccField (mode : CheckMode) (eager : Bool) (env : Env) (d : Nat) (f : Expr) : Prop :=
-  ∃ x, whnf mode eager env d (.app (.const natSuccName []) f) = .ok x ∧
+@[expose] def SuccField (cfg : CoreConfig) (eager : Bool) (env : Env) (d : Nat) (f : Expr) : Prop :=
+  ∃ x, whnf cfg eager env d (.app (.const natSuccName []) f) = .ok x ∧
     litToCtorIfNat env x = .app (.const natSuccName []) f
 
 /-- The values that close a body whose field of the rule for `Nat.succ` is `nv`. -/
-structure Closing (mode : CheckMode) (eager : Bool) (env : Env) (d : Nat) (nv : Option Nat)
+structure Closing (cfg : CoreConfig) (eager : Bool) (env : Env) (d : Nat) (nv : Option Nat)
     (σ : List Expr) : Prop where
   closed : ClosedVals σ
   ws : ∀ v ∈ σ, WScoped d v
-  nat : ∀ j f, nv = some j → σ[j]? = some f → SuccField mode eager env d f
+  nat : ∀ j f, nv = some j → σ[j]? = some f → SuccField cfg eager env d f
 
 /-- Arguments of a closed instance: closed and well scoped. -/
 @[expose] def InstArgs (d : Nat) (args : List Expr) : Prop :=
   ∀ a ∈ args, WScoped d a ∧ a.looseBVarsBounded 0 = true
 
 /-- **Every closed instance of `t`, applied to as many arguments as `A` allows, reduces as `q`'s.** -/
-structure OpenLe (mode : CheckMode) (eager : Bool) (env : Env) (nv : Option Nat) (A : Nat → Prop)
+structure OpenLe (cfg : CoreConfig) (eager : Bool) (env : Env) (nv : Option Nat) (A : Nat → Prop)
     (t q : Expr) : Prop where
   ws : ∀ d, WScoped d t → WScoped d q
   bd : ∀ k, t.looseBVarsBounded k = true → q.looseBVarsBounded k = true
-  le : ∀ d σ, Closing mode eager env d nv σ → WScoped d t → t.looseBVarsBounded σ.length = true →
+  le : ∀ d σ, Closing cfg eager env d nv σ → WScoped d t → t.looseBVarsBounded σ.length = true →
     ∀ args, InstArgs d args → A args.length →
-      WhnfLe₀ mode eager env d (mkAppN (t.instantiateLift σ) args) (mkAppN (q.instantiateLift σ) args)
+      WhnfLe₀ cfg eager env d (mkAppN (t.instantiateLift σ) args) (mkAppN (q.instantiateLift σ) args)
 
 /-- Any number of arguments. -/
 @[expose] def AnyArgs : Nat → Prop := fun _ => True
 
 variable {nv : Option Nat} {A B : Nat → Prop}
 
-theorem OpenLe.refl (t : Expr) : OpenLe mode eager env nv A t t :=
+theorem OpenLe.refl (t : Expr) : OpenLe cfg eager env nv A t t :=
   ⟨fun _ h => h, fun _ h => h, fun _ _ _ _ _ _ _ _ => .refl _⟩
 
-theorem OpenLe.trans {t q r : Expr} (h₁ : OpenLe mode eager env nv A t q)
-    (h₂ : OpenLe mode eager env nv A q r) : OpenLe mode eager env nv A t r :=
+theorem OpenLe.trans {t q r : Expr} (h₁ : OpenLe cfg eager env nv A t q)
+    (h₂ : OpenLe cfg eager env nv A q r) : OpenLe cfg eager env nv A t r :=
   ⟨fun d h => h₂.ws d (h₁.ws d h), fun k h => h₂.bd k (h₁.bd k h), fun d σ hσ hw hb args hi ha =>
     (h₁.le d σ hσ hw hb args hi ha).trans (h₂.le d σ hσ (h₁.ws d hw) (h₁.bd _ hb) args hi ha)⟩
 
 /-- `trans`, where the second step rests on what `t` says of its parts (`q` need not mention them). -/
-theorem OpenLe.trans' {t q r : Expr} (h₁ : OpenLe mode eager env nv A t q)
+theorem OpenLe.trans' {t q r : Expr} (h₁ : OpenLe cfg eager env nv A t q)
     (h₂ : (∀ d, WScoped d t → WScoped d r) ∧
       (∀ k, t.looseBVarsBounded k = true → r.looseBVarsBounded k = true) ∧
-      (∀ d σ, Closing mode eager env d nv σ → WScoped d t → t.looseBVarsBounded σ.length = true →
+      (∀ d σ, Closing cfg eager env d nv σ → WScoped d t → t.looseBVarsBounded σ.length = true →
         ∀ args, InstArgs d args → A args.length →
-          WhnfLe₀ mode eager env d (mkAppN (q.instantiateLift σ) args)
+          WhnfLe₀ cfg eager env d (mkAppN (q.instantiateLift σ) args)
             (mkAppN (r.instantiateLift σ) args))) :
-    OpenLe mode eager env nv A t r :=
+    OpenLe cfg eager env nv A t r :=
   ⟨h₂.1, h₂.2.1, fun d σ hσ hw hb args hi ha =>
     (h₁.le d σ hσ hw hb args hi ha).trans (h₂.2.2 d σ hσ hw hb args hi ha)⟩
 
-theorem OpenLe.weaken {t q : Expr} (h : OpenLe mode eager env nv A t q) (hB : ∀ n, B n → A n) :
-    OpenLe mode eager env nv B t q :=
+theorem OpenLe.weaken {t q : Expr} (h : OpenLe cfg eager env nv A t q) (hB : ∀ n, B n → A n) :
+    OpenLe cfg eager env nv B t q :=
   ⟨h.ws, h.bd, fun d σ hσ hw hb args hi ha => h.le d σ hσ hw hb args hi (hB _ ha)⟩
 
 /-- From an equation of `whnfCore` at every instance. -/
 theorem OpenLe.of_core {t q : Expr} (ws : ∀ d, WScoped d t → WScoped d q)
     (bd : ∀ k, t.looseBVarsBounded k = true → q.looseBVarsBounded k = true)
-    (h : ∀ d σ, Closing mode eager env d nv σ → WScoped d t → t.looseBVarsBounded σ.length = true →
-      whnfCore mode eager env d (t.instantiateLift σ) = whnfCore mode eager env d (q.instantiateLift σ)) :
-    OpenLe mode eager env nv A t q :=
+    (h : ∀ d σ, Closing cfg eager env d nv σ → WScoped d t → t.looseBVarsBounded σ.length = true →
+      whnfCore cfg eager env d (t.instantiateLift σ) = whnfCore cfg eager env d (q.instantiateLift σ)) :
+    OpenLe cfg eager env nv A t q :=
   ⟨ws, bd, fun d σ hσ hw hb args _ _ => WhnfLe.of_core_eq (h d σ hσ hw hb) args⟩
 
 /-- A closed term's instances are itself. -/
-theorem OpenLe.closed {t q : Expr} (h : OpenLe mode eager env nv A t q) (ht : t.looseBVarsBounded 0 = true)
+theorem OpenLe.closed {t q : Expr} (h : OpenLe cfg eager env nv A t q) (ht : t.looseBVarsBounded 0 = true)
     (hw : WScoped d t) (args : List Expr) (hi : InstArgs d args) (ha : A args.length) :
-    WhnfLe₀ mode eager env d (mkAppN t args) (mkAppN q args) := by
+    WhnfLe₀ cfg eager env d (mkAppN t args) (mkAppN q args) := by
   have := h.le d [] ⟨by simp [ClosedVals], by simp, by simp⟩ hw ht args hi ha
   rwa [instantiateLift_eq_self ht, instantiateLift_eq_self (h.bd 0 ht)] at this
 
@@ -105,23 +105,23 @@ theorem OpenLe.closed {t q : Expr} (h : OpenLe mode eager env nv A t q) (ht : t.
 theorem OpenLe.of_closed {t q : Expr} (ht : t.looseBVarsBounded 0 = true)
     (hq : q.looseBVarsBounded 0 = true) (ws : ∀ d, WScoped d t → WScoped d q)
     (h : ∀ d, WScoped d t → ∀ args, InstArgs d args → A args.length →
-      WhnfLe₀ mode eager env d (mkAppN t args) (mkAppN q args)) :
-    OpenLe mode eager env nv A t q :=
+      WhnfLe₀ cfg eager env d (mkAppN t args) (mkAppN q args)) :
+    OpenLe cfg eager env nv A t q :=
   ⟨ws, fun _ _ => looseBVarsBounded_le hq (Nat.zero_le _), fun d σ _ hw _ args hi ha => by
     rw [instantiateLift_eq_self ht, instantiateLift_eq_self hq]; exact h d hw args hi ha⟩
 
 /-- For a closed term the variable that is `Nat.succ`'s field does not matter. -/
-theorem OpenLe.nv_closed {nv' : Option Nat} {t q : Expr} (h : OpenLe mode eager env nv A t q)
-    (ht : t.looseBVarsBounded 0 = true) : OpenLe mode eager env nv' A t q :=
+theorem OpenLe.nv_closed {nv' : Option Nat} {t q : Expr} (h : OpenLe cfg eager env nv A t q)
+    (ht : t.looseBVarsBounded 0 = true) : OpenLe cfg eager env nv' A t q :=
   .of_closed ht (h.bd 0 ht) h.ws fun _ hw args hi ha => h.closed ht hw args hi ha
 
 /-- The instances of the arguments of a bounded spine are closed. -/
-theorem Closing.inst_closed {σ : List Expr} (hσ : Closing mode eager env d nv σ) {a : Expr}
+theorem Closing.inst_closed {σ : List Expr} (hσ : Closing cfg eager env d nv σ) {a : Expr}
     (ha : a.looseBVarsBounded σ.length = true) : (a.instantiateLift σ).looseBVarsBounded 0 = true := by
   have := looseBVarsBounded_instantiateLift hσ.closed a 0 0 (by simpa using ha)
   simpa using this
 
-theorem Closing.inst_args {σ : List Expr} (hσ : Closing mode eager env d nv σ) {as : List Expr}
+theorem Closing.inst_args {σ : List Expr} (hσ : Closing cfg eager env d nv σ) {as : List Expr}
     (hw : ∀ a ∈ as, WScoped d a) (hb : ∀ a ∈ as, a.looseBVarsBounded σ.length = true) :
     InstArgs d (as.map (instantiateLift · σ)) := by
   intro x hx
@@ -133,9 +133,9 @@ theorem InstArgs.append {as bs : List Expr} (h₁ : InstArgs d as) (h₂ : InstA
   (List.mem_append.mp ha).elim (h₁ a) (h₂ a)
 
 /-- **More arguments.** -/
-theorem OpenLe.app {t q : Expr} {as : List Expr} (h : OpenLe mode eager env nv A t q)
+theorem OpenLe.app {t q : Expr} {as : List Expr} (h : OpenLe cfg eager env nv A t q)
     (hB : ∀ n, B n → A (as.length + n)) :
-    OpenLe mode eager env nv B (mkAppN t as) (mkAppN q as) where
+    OpenLe cfg eager env nv B (mkAppN t as) (mkAppN q as) where
   ws d hw := by
     rw [WScoped_mkAppN_iff] at hw ⊢; exact ⟨h.ws d hw.1, hw.2⟩
   bd k hb := by
@@ -209,8 +209,8 @@ theorem peelBeta_bounded {k : Nat} : ∀ {as : List Expr} {t : Expr} {acc : List
 /-- One β step of a closed instance. -/
 theorem whnfCore_beta_inst {σ : List Expr} (hσ : ClosedVals σ) {a : Expr}
     (ha : a.looseBVarsBounded 0 = true) (ty b : Expr) (as : List Expr) :
-    whnfCore mode eager env d (mkAppN ((Expr.lam ty b).instantiateLift σ) (a :: as)) =
-      whnfCore mode eager env d (mkAppN (b.instantiateLift (a :: σ)) as) := by
+    whnfCore cfg eager env d (mkAppN ((Expr.lam ty b).instantiateLift σ) (a :: as)) =
+      whnfCore cfg eager env d (mkAppN (b.instantiateLift (a :: σ)) as) := by
   rw [Expr.mkAppN]
   refine whnfCore_mkAppN ?_ as
   have hv : ClosedVals (a :: σ) := by simp_all [ClosedVals]
@@ -219,8 +219,8 @@ theorem whnfCore_beta_inst {σ : List Expr} (hσ : ClosedVals σ) {a : Expr}
   rfl
 
 theorem whnfCore_peelBeta : ∀ {as : List Expr} {t : Expr} {σ : List Expr}, ClosedVals σ →
-    ClosedVals as → whnfCore mode eager env d (mkAppN (t.instantiateLift σ) as) =
-      whnfCore mode eager env d (peelBeta t σ as)
+    ClosedVals as → whnfCore cfg eager env d (mkAppN (t.instantiateLift σ) as) =
+      whnfCore cfg eager env d (peelBeta t σ as)
   | [], t, σ, _, _ => by rw [peelBeta_nil]; rfl
   | a :: as, t, σ, hσ, has => by
     by_cases hl : ∃ ty b, t = .lam ty b
@@ -231,7 +231,7 @@ theorem whnfCore_peelBeta : ∀ {as : List Expr} {t : Expr} {σ : List Expr}, Cl
 
 /-- **β**, over a whole spine. -/
 theorem OpenLe.beta (t : Expr) (as : List Expr) :
-    OpenLe mode eager env nv A (mkAppN t as) (peelBeta t [] as) := by
+    OpenLe cfg eager env nv A (mkAppN t as) (peelBeta t [] as) := by
   refine .of_core (fun d hw => ?_) (fun k hb => ?_) (fun d σ hσ hw hb => ?_)
   · rw [WScoped_mkAppN_iff] at hw; exact peelBeta_WScoped hw.1 (by simp) hw.2
   · rw [bounded_mkAppN_iff] at hb
@@ -244,7 +244,7 @@ theorem OpenLe.beta (t : Expr) (as : List Expr) :
 
 /-- **ζ**, at a closed value. -/
 theorem OpenLe.zeta (ty : Expr) {v : Expr} (hv : v.looseBVarsBounded 0 = true) (b : Expr) :
-    OpenLe mode eager env nv A (.letE ty v b) (b.instantiate1 v) := by
+    OpenLe cfg eager env nv A (.letE ty v b) (b.instantiate1 v) := by
   have hv1 : ClosedVals [v] := by simpa [ClosedVals] using hv
   have e1 : ∀ b : Expr, b.instantiate1 v = b.instantiateLift [v] := fun b => by
     rw [instantiateLift_eq_instantiateList hv1, instList_single]
@@ -264,7 +264,7 @@ theorem OpenLe.zeta (ty : Expr) {v : Expr} (hv : v.looseBVarsBounded 0 = true) (
     rw [e1, instantiateLift_instantiateLift hσ.closed, List.map_cons, List.map_nil,
       instantiateLift_eq_self hv, List.singleton_append, whnfCore_unfold]
     simp only [instantiateLift, instantiateLift_eq_self hv]
-    show whnfCore mode eager env d _ = _
+    show whnfCore cfg eager env d _ = _
     rw [instantiateLift_eq_instantiateList hσ.closed, instantiateLift_eq_instantiateList hcons,
       instList_cons0]
 
@@ -277,8 +277,8 @@ theorem OpenLe.zeta (ty : Expr) {v : Expr} (hv : v.looseBVarsBounded 0 = true) (
 /-- β at exactly `k` λs of a closed instance. -/
 theorem whnfCore_betaN : ∀ {k : Nat} {as : List Expr} {t : Expr} {σ : List Expr}, HasLams k t →
     k ≤ as.length → ClosedVals σ → ClosedVals as →
-    whnfCore mode eager env d (mkAppN (t.instantiateLift σ) as) =
-      whnfCore mode eager env d
+    whnfCore cfg eager env d (mkAppN (t.instantiateLift σ) as) =
+      whnfCore cfg eager env d
         (mkAppN ((t.lamBody k).instantiateLift ((as.take k).reverse ++ σ)) (as.drop k))
   | 0, as, t, σ, _, _, _, _ => by
     have : t.lamBody 0 = t := by cases t <;> rfl
@@ -313,12 +313,12 @@ at the arguments `as` reduces as `w` with the first `k` of them substituted, app
 `hn`: where `w`'s variable `nv'` is the field of the rule for `Nat.succ`, the argument for it is
 one. -/
 theorem OpenLe.betaInst {nv' : Option Nat} {k : Nat} {t w : Expr} {as : List Expr}
-    (hl : HasLams k t) (h : OpenLe mode eager env nv' A (t.lamBody k) w) (hk : k ≤ as.length)
+    (hl : HasLams k t) (h : OpenLe cfg eager env nv' A (t.lamBody k) w) (hk : k ≤ as.length)
     (ht : t.looseBVarsBounded 0 = true) (hB : ∀ n, B n → A (as.length - k + n))
-    (hn : ∀ d σ, Closing mode eager env d nv σ → WScoped d (Expr.mkAppN t as) →
+    (hn : ∀ d σ, Closing cfg eager env d nv σ → WScoped d (Expr.mkAppN t as) →
       (∀ a ∈ as, a.looseBVarsBounded σ.length = true) → ∀ j a, nv' = some j →
-      (as.take k).reverse[j]? = some a → SuccField mode eager env d (a.instantiateLift σ)) :
-    OpenLe mode eager env nv B (Expr.mkAppN t as)
+      (as.take k).reverse[j]? = some a → SuccField cfg eager env d (a.instantiateLift σ)) :
+    OpenLe cfg eager env nv B (Expr.mkAppN t as)
       (Expr.mkAppN (w.instantiateLift (as.take k).reverse) (as.drop k)) := by
   have hbb : (t.lamBody k).looseBVarsBounded k = true := by simpa using hl.lamBody_bounded ht
   refine ⟨fun d hw => ?_, fun j hb => ?_, fun d σ hσ hw hb args hi ha => ?_⟩
@@ -340,7 +340,7 @@ theorem OpenLe.betaInst {nv' : Option Nat} {k : Nat} {t w : Expr} {as : List Exp
     have hasc : ClosedVals (as.map (instantiateLift · σ)) := fun x hx => by
       obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hx; exact hcl a ha
     -- the values that close the body
-    have hρ : Closing mode eager env d nv' ((as.map (instantiateLift · σ)).take k).reverse := by
+    have hρ : Closing cfg eager env d nv' ((as.map (instantiateLift · σ)).take k).reverse := by
       refine ⟨fun x hx => hasc x (List.mem_of_mem_take (List.mem_reverse.mp hx)), fun x hx => ?_,
         fun j f hj hf => ?_⟩
       · obtain ⟨a, ha, rfl⟩ := List.mem_map.mp (List.mem_of_mem_take (List.mem_reverse.mp hx))
@@ -356,7 +356,7 @@ theorem OpenLe.betaInst {nv' : Option Nat} {k : Nat} {t w : Expr} {as : List Exp
         rw [List.length_append, List.length_drop, List.length_map]; exact hB _ ha)
     rw [Expr.mkAppN_append, Expr.mkAppN_append] at key
     -- both sides are the bodies at those values
-    have hL := whnfCore_betaN (mode := mode) (eager := eager) (env := env) (d := d) (k := k)
+    have hL := whnfCore_betaN (cfg := cfg) (eager := eager) (env := env) (d := d) (k := k)
       (as := as.map (instantiateLift · σ)) (t := t) (σ := []) hl (by simpa using hk)
       (by simp [ClosedVals]) hasc
     rw [instantiateLift_eq_self ht, List.append_nil] at hL
@@ -375,16 +375,16 @@ theorem OpenLe.betaInst {nv' : Option Nat} {k : Nat} {t w : Expr} {as : List Exp
 /-- **A stored rule.**  Where `e` reduces as the raw body at the values `vals`, applied to `rest`,
 it reduces as the λ-closed normalised body `t` at `vals` and `rest`. -/
 theorem OpenLe.toRule {nv' : Option Nat} {k : Nat} {e raw t : Expr} {vals rest : List Expr}
-    (he : OpenLe mode eager env nv B e (Expr.mkAppN (raw.instantiateLift vals.reverse) rest))
-    (hl : HasLams k t) (h : OpenLe mode eager env nv' A raw (t.lamBody k)) (hk : vals.length = k)
+    (he : OpenLe cfg eager env nv B e (Expr.mkAppN (raw.instantiateLift vals.reverse) rest))
+    (hl : HasLams k t) (h : OpenLe cfg eager env nv' A raw (t.lamBody k)) (hk : vals.length = k)
     (ht : t.looseBVarsBounded 0 = true) (htw : ∀ d, WScoped d e → WScoped d raw ∧ WScoped d t)
     (hraw : raw.looseBVarsBounded k = true) (hB : ∀ n, B n → A (rest.length + n))
     (hbd : ∀ j, e.looseBVarsBounded j = true → ∀ v ∈ vals ++ rest, v.looseBVarsBounded j = true)
     (hws : ∀ d, WScoped d e → ∀ v ∈ vals ++ rest, WScoped d v)
-    (hn : ∀ d σ, Closing mode eager env d nv σ → WScoped d e → e.looseBVarsBounded σ.length = true →
+    (hn : ∀ d σ, Closing cfg eager env d nv σ → WScoped d e → e.looseBVarsBounded σ.length = true →
       ∀ j a, nv' = some j → vals.reverse[j]? = some a →
-      SuccField mode eager env d (a.instantiateLift σ)) :
-    OpenLe mode eager env nv B e (Expr.mkAppN t (vals ++ rest)) := by
+      SuccField cfg eager env d (a.instantiateLift σ)) :
+    OpenLe cfg eager env nv B e (Expr.mkAppN t (vals ++ rest)) := by
   refine he.trans' ⟨fun d hw => ?_, fun j hb => ?_, fun d σ hσ hw hb args hi ha => ?_⟩
   · exact WScoped_mkAppN_iff.mpr ⟨(htw d hw).2, hws d hw⟩
   · exact bounded_mkAppN_iff.mpr ⟨looseBVarsBounded_le ht (Nat.zero_le _), hbd j hb⟩
@@ -394,7 +394,7 @@ theorem OpenLe.toRule {nv' : Option Nat} {k : Nat} {e raw t : Expr} {vals rest :
       fun a ha => hargs a (List.mem_append_left _ ha)
     have hrest : InstArgs d (rest.map (instantiateLift · σ)) :=
       fun a ha => hargs a (List.mem_append_right _ ha)
-    have hρ : Closing mode eager env d nv' (vals.map (instantiateLift · σ)).reverse := by
+    have hρ : Closing cfg eager env d nv' (vals.map (instantiateLift · σ)).reverse := by
       refine ⟨fun x hx => (hvals x (List.mem_reverse.mp hx)).2,
         fun x hx => (hvals x (List.mem_reverse.mp hx)).1, fun j f hj hf => ?_⟩
       rw [← List.map_reverse, List.getElem?_map] at hf
@@ -404,7 +404,7 @@ theorem OpenLe.toRule {nv' : Option Nat} {k : Nat} {e raw t : Expr} {vals rest :
     have key := h.le d _ hρ (htw d hw).1 (by rw [hlen]; exact hraw)
       (rest.map (instantiateLift · σ) ++ args) (hrest.append hi)
       (by rw [List.length_append, List.length_map]; exact hB _ ha)
-    have hβ := whnfCore_betaN (mode := mode) (eager := eager) (env := env) (d := d) (k := k)
+    have hβ := whnfCore_betaN (cfg := cfg) (eager := eager) (env := env) (d := d) (k := k)
       (as := vals.map (instantiateLift · σ) ++ rest.map (instantiateLift · σ)) (t := t) (σ := []) hl
       (by simp [hk]) (by simp [ClosedVals]) (fun a ha => (hargs a ha).2)
     have h1 : (vals.map (instantiateLift · σ)).length = k := by simp [hk]
@@ -424,8 +424,8 @@ theorem OpenLe.toRule {nv' : Option Nat} {k : Nat} {e raw t : Expr} {vals rest :
 
 /-- **Under a λ** that will be applied. -/
 theorem OpenLe.lam (ty : Expr) {b b' : Expr} {m : Nat}
-    (h : OpenLe mode eager env (nv.map (· + 1)) (m ≤ ·) b b') :
-    OpenLe mode eager env nv (m + 1 ≤ ·) (.lam ty b) (.lam ty b') := by
+    (h : OpenLe cfg eager env (nv.map (· + 1)) (m ≤ ·) b b') :
+    OpenLe cfg eager env nv (m + 1 ≤ ·) (.lam ty b) (.lam ty b') := by
   refine ⟨fun d hw => ?_, fun k hb => ?_, fun d σ hσ hw hb args hi ha => ?_⟩
   · simp only [WScoped] at hw ⊢; exact ⟨hw.1, h.ws d hw.2⟩
   · simp only [looseBVarsBounded, Bool.and_eq_true] at hb ⊢; exact ⟨hb.1, h.bd _ hb.2⟩
@@ -435,7 +435,7 @@ theorem OpenLe.lam (ty : Expr) {b b' : Expr} {m : Nat}
       obtain ⟨haw, hac⟩ := hi a (by simp)
       simp only [WScoped] at hw
       simp only [looseBVarsBounded, Bool.and_eq_true] at hb
-      have hρ : Closing mode eager env d (nv.map (· + 1)) (a :: σ) := by
+      have hρ : Closing cfg eager env d (nv.map (· + 1)) (a :: σ) := by
         refine ⟨?_, ?_, fun j f hj hf => ?_⟩
         · intro x hx
           rcases List.mem_cons.mp hx with rfl | hx
@@ -494,9 +494,9 @@ theorem unfoldDefinition_bounded (henv : EnvWF env) {e e₂ : Expr}
 
 /-- **δ**, where the term is no operation on literals (`hn`: at any instance and arguments). -/
 theorem OpenLe.delta (henv : EnvWF env) {e e₂ : Expr} (h : unfoldDefinition env e = some e₂)
-    (hn : ∀ d σ, Closing mode eager env d nv σ → WScoped d e → ∀ args,
-      reduceNat (pureFns mode eager env) env d (Expr.mkAppN (e.instantiateLift σ) args) = .ok none) :
-    OpenLe mode eager env nv A e e₂ :=
+    (hn : ∀ d σ, Closing cfg eager env d nv σ → WScoped d e → ∀ args,
+      reduceNat cfg (pureFns cfg eager env) env d (Expr.mkAppN (e.instantiateLift σ) args) = .ok none) :
+    OpenLe cfg eager env nv A e e₂ :=
   ⟨fun _ => unfoldDefinition_WScoped henv h, fun _ => unfoldDefinition_bounded henv h,
     fun d σ hσ hw _ args _ _ =>
       WhnfLe.delta (unfoldDefinition_instantiateLift henv h σ) (hn d σ hσ hw) args⟩
@@ -509,15 +509,15 @@ theorem OpenLe.delta (henv : EnvWF env) {e e₂ : Expr} (h : unfoldDefinition en
 
 /-- A literal or a truth value applied to arguments is no good answer. -/
 theorem LitOpValue.not_good (hE : LoopEnv env) {r : Expr} (hr : LitOpValue r) {a : Expr}
-    {as : List Expr} {v : Expr} (h : whnf mode eager env d (Expr.mkAppN r (a :: as)) = .ok v) :
+    {as : List Expr} {v : Expr} (h : whnf cfg eager env d (Expr.mkAppN r (a :: as)) = .ok v) :
     goodAnswer env v = false := by
   have happ : appliedLit (Expr.mkAppN r (a :: as)) = true := by
     unfold appliedLit
     rw [getAppArgs_mkAppN, getAppFn_mkAppN]
     rcases hr with ⟨l, rfl⟩ | rfl | rfl <;> simp [getAppFn, getAppArgs]
-  have hself : whnf mode eager env d (Expr.mkAppN r (a :: as)) = .ok (Expr.mkAppN r (a :: as)) := by
+  have hself : whnf cfg eager env d (Expr.mkAppN r (a :: as)) = .ok (Expr.mkAppN r (a :: as)) := by
     have hb : ∀ c ∈ [boolTrueName, boolFalseName], r = .const c [] →
-        whnf mode eager env d (Expr.mkAppN r (a :: as)) = .ok (Expr.mkAppN r (a :: as)) := by
+        whnf cfg eager env d (Expr.mkAppN r (a :: as)) = .ok (Expr.mkAppN r (a :: as)) := by
       rintro c hc rfl
       have hf : (Expr.mkAppN (.const c []) (a :: as)).getAppFn = .const c [] := by
         rw [getAppFn_mkAppN]; rfl
@@ -526,7 +526,7 @@ theorem LitOpValue.not_good (hE : LoopEnv env) {r : Expr} (hr : LitOpValue r) {a
         rcases hc with rfl | rfl <;> decide
       rw [whnf_eq_bind, whnfCore_const hf (fun _ _ _ _ _ hk => by
         obtain ⟨_, _, _, _, h, _⟩ := hE.bools c hc _ hk; exact nomatch h)]
-      show reduceNat _ env d _ >>= _ = _
+      show reduceNat cfg _ env d _ >>= _ = _
       rw [reduceNat_none_of_head (fun c' us' hf' => by
         rw [hf] at hf'; injection hf' with h₁ _; exact h₁ ▸ hne)]
       have hu : unfoldDefinition env (Expr.mkAppN (.const c []) (a :: as)) = none := by
@@ -539,12 +539,12 @@ theorem LitOpValue.not_good (hE : LoopEnv env) {r : Expr} (hr : LitOpValue r) {a
       show (match unfoldDefinition env _ with | some e₂ => _ | none => _) = _
       rw [hu]; rfl
     rcases hr with ⟨l, rfl⟩ | rfl | rfl
-    · have hcore := whnfCore_spine (mode := mode) (eager := eager) (env := env) (d := d) (c := false)
+    · have hcore := whnfCore_spine (cfg := cfg) (eager := eager) (env := env) (d := d) (c := false)
         (v := .lit l) (by rw [whnfCore_unfold]; rfl) (fun _ _ h => nomatch h) (a :: as)
         (fun bs _ _ => iotaRec_none fun c' us' _ _ _ _ _ hf _ => by
           rw [getAppFn_mkAppN] at hf; exact nomatch hf)
       rw [whnf_eq_bind, hcore]
-      show reduceNat _ env d _ >>= _ = _
+      show reduceNat cfg _ env d _ >>= _ = _
       rw [reduceNat_none_of_head (fun c' us' hf' => by
         rw [getAppFn_mkAppN] at hf'; exact nomatch hf')]
       have hu : unfoldDefinition env (Expr.mkAppN (.lit l) (a :: as)) = none := by
@@ -558,7 +558,7 @@ theorem LitOpValue.not_good (hE : LoopEnv env) {r : Expr} (hr : LitOpValue r) {a
   simp [goodAnswer, happ]
 
 /-- What `reduceNat` answers. -/
-theorem reduceNat_value {r : CoreFns} {e v : Expr} (h : reduceNat r env d e = .ok (some v)) :
+theorem reduceNat_value {r : CoreFns} {e v : Expr} (h : reduceNat cfg r env d e = .ok (some v)) :
     LitOpValue v := by
   rcases reduceNat_inv_bool h with ⟨n, rfl⟩ | ⟨b, rfl, hb⟩
   · exact .inl ⟨_, rfl⟩
@@ -569,9 +569,9 @@ theorem reduceNat_value {r : CoreFns} {e v : Expr} (h : reduceNat r env d e = .o
 /-- **An operation on literals**, or `Nat.succ` on one, that has a value at every instance. -/
 theorem OpenLe.litOp (hE : LoopEnv env) {e r : Expr} {c : Name} {us : List Level}
     (hf : e.getAppFn = .const c us) (hc : c ∈ litOpNames ∨ c = natSuccName) (hr : LitOpValue r)
-    (h : ∀ d σ, Closing mode eager env d nv σ → WScoped d e → e.looseBVarsBounded σ.length = true →
-      reduceNat (pureFns mode eager env) env d (e.instantiateLift σ) = .ok (some r)) :
-    OpenLe mode eager env nv A e r := by
+    (h : ∀ d σ, Closing cfg eager env d nv σ → WScoped d e → e.looseBVarsBounded σ.length = true →
+      reduceNat cfg (pureFns cfg eager env) env d (e.instantiateLift σ) = .ok (some r)) :
+    OpenLe cfg eager env nv A e r := by
   have hrs : ∀ σ, r.instantiateLift σ = r := fun σ => by rcases hr with ⟨l, rfl⟩ | rfl | rfl <;> rfl
   refine ⟨fun d _ => ?_, fun k _ => ?_, fun d σ hσ hw hb args _ _ v hv hg => ?_⟩
   · rcases hr with ⟨l, rfl⟩ | rfl | rfl <;> simp [WScoped]
@@ -585,15 +585,15 @@ theorem OpenLe.litOp (hE : LoopEnv env) {e r : Expr} {c : Name} {us : List Level
         rcases hc with hc | rfl
         · obtain ⟨_, _, _, h⟩ := hE.ops c hc _ hk; exact nomatch h
         · obtain ⟨_, _, _, _, h⟩ := hE.succ _ hk; exact nomatch h
-      show whnf mode eager env d (e.instantiateLift σ) = .ok v
+      show whnf cfg eager env d (e.instantiateLift σ) = .ok v
       rw [whnf_eq_bind, whnfCore_const (getAppFn_instantiateLift hf σ 0) hk]
-      show reduceNat _ env d _ >>= _ = _
+      show reduceNat cfg _ env d _ >>= _ = _
       rw [h d σ hσ hw hb]
-      show (if r.isLit then pure r else whnf mode eager env d r) = _
+      show (if r.isLit then pure r else whnf cfg eager env d r) = _
       split
       · rename_i hl
         rcases hr with ⟨l, rfl⟩ | rfl | rfl
-        · have : whnf mode eager env d (.lit l) = .ok (.lit l) := by
+        · have : whnf cfg eager env d (.lit l) = .ok (.lit l) := by
             rw [whnf_eq_bind, whnfCore_unfold]; rfl
           rw [show Expr.mkAppN (.lit l) [] = .lit l from rfl, this] at hv
           exact hv
@@ -604,9 +604,9 @@ theorem OpenLe.litOp (hE : LoopEnv env) {e r : Expr} {c : Name} {us : List Level
 /-! ## Projection -/
 
 /-- **A projection's scrutinee.** -/
-theorem OpenLe.projArg (hμ : mode.verifiedChecks = true) (hE : LoopEnv env) {t q : Expr}
-    (h : OpenLe mode eager env nv (· = 0) t q) (sn : Name) (i : Nat) :
-    OpenLe mode eager env nv A (.proj sn i t) (.proj sn i q) :=
+theorem OpenLe.projArg (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env) {t q : Expr}
+    (h : OpenLe cfg eager env nv (· = 0) t q) (sn : Name) (i : Nat) :
+    OpenLe cfg eager env nv A (.proj sn i t) (.proj sn i q) :=
   ⟨fun d hw => by simp only [WScoped] at hw ⊢; exact h.ws d hw,
     fun k hb => by simp only [looseBVarsBounded] at hb ⊢; exact h.bd k hb,
     fun d σ hσ hw hb args _ _ => by
@@ -638,21 +638,21 @@ theorem isCtorApp_instantiateLift {e : Expr} (h : isCtorApp env e = true) (σ : 
 
 /-- **A projection fires** on a constructor application (no `Nat.succ x`, which can be the literal
 `x + 1`) or a literal. -/
-theorem OpenLe.projFire (hμ : mode.verifiedChecks = true) (hE : LoopEnv env) {sn : Name} {i : Nat}
-    {c m : Expr} (h : reduceProjCore mode env sn i c = some m) (hs : c.isNatSuccApp = false) :
-    OpenLe mode eager env nv A (.proj sn i c) m := by
+theorem OpenLe.projFire (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env) {sn : Name} {i : Nat}
+    {c m : Expr} (h : reduceProjCore cfg env sn i c = some m) (hs : c.isNatSuccApp = false) :
+    OpenLe cfg eager env nv A (.proj sn i c) m := by
   -- what is left to show at an instance
   have fire : ∀ {σ : List Expr} {d : Nat},
-      whnf mode eager env d (c.instantiateLift σ) = .ok (c.instantiateLift σ) →
-      reduceProjCore mode env sn i (c.instantiateLift σ) = some (m.instantiateLift σ) →
-      whnfCore mode eager env d ((Expr.proj sn i c).instantiateLift σ) =
-        whnfCore mode eager env d (m.instantiateLift σ) := by
+      whnf cfg eager env d (c.instantiateLift σ) = .ok (c.instantiateLift σ) →
+      reduceProjCore cfg env sn i (c.instantiateLift σ) = some (m.instantiateLift σ) →
+      whnfCore cfg eager env d ((Expr.proj sn i c).instantiateLift σ) =
+        whnfCore cfg eager env d (m.instantiateLift σ) := by
     intro σ d hw hr
     rw [show (Expr.proj sn i c).instantiateLift σ = .proj sn i (c.instantiateLift σ) from rfl,
       whnfCore_unfold]
-    show whnf mode eager env d _ >>= _ = _
+    show whnf cfg eager env d _ >>= _ = _
     rw [hw]
-    show (match reduceProjCore mode env sn i _ with | some m' => _ | none => _) = _
+    show (match reduceProjCore cfg env sn i _ with | some m' => _ | none => _) = _
     rw [hr]; rfl
   rcases reduceProjCore_inv h with hl | ⟨us, entry, hf, hp, hi, hlen, hus, hm, hcert⟩
   · -- a literal
@@ -660,7 +660,7 @@ theorem OpenLe.projFire (hμ : mode.verifiedChecks = true) (hE : LoopEnv env) {s
     refine .of_core (fun d _ => WScoped.of_not_hasFvar hm.1) (fun k _ => hm.2.1 k)
       (fun d σ _ _ _ => fire ?_ ?_)
     · rcases litProj?_inv hl with ⟨s, rfl, -⟩ | ⟨b, rfl, -⟩ <;>
-        exact (by rw [whnf_eq_bind, whnfCore_unfold] : whnf mode eager env d (.lit _) = _)
+        exact (by rw [whnf_eq_bind, whnfCore_unfold] : whnf cfg eager env d (.lit _) = _)
     · rw [instantiateLift_eq_self (hm.2.1 0)]
       rcases litProj?_inv hl with ⟨s, rfl, -⟩ | ⟨b, rfl, -⟩ <;> exact h
   · -- a constructor application
@@ -686,7 +686,7 @@ theorem OpenLe.projFire (hμ : mode.verifiedChecks = true) (hE : LoopEnv env) {s
       rw [hp]; dsimp only
       rw [hf']; dsimp only
       have hargs := getAppArgs_instantiateLift hf σ 0
-      have hcert' : projCertAt env mode.verifiedChecks entry.ctor (c.instantiateLift σ).getAppArgs
+      have hcert' : projCertAt env cfg.mode.verifiedChecks entry.ctor (c.instantiateLift σ).getAppArgs
           = true := by
         rw [projCertAt, ite_eq_left hμ, projCert] at hcert ⊢
         split at hcert

@@ -30,7 +30,7 @@ constant: there `whnf` answers with the term as it was, which head-normalising i
 
 namespace ConLeche
 
-variable {mode : CheckMode} {eager : Bool} {env : Env} {d : Nat}
+variable {cfg : CoreConfig} {eager : Bool} {env : Env} {d : Nat}
 
 open Expr
 
@@ -57,55 +57,55 @@ value that is applied (`appliedLit`). -/
   | _ => false
 
 /-- `t` has `q`'s good answers under `whnf`. -/
-@[expose] def WhnfLe₀ (mode : CheckMode) (eager : Bool) (env : Env) (d : Nat) (t q : Expr) : Prop :=
-  ∀ v, whnf mode eager env d q = .ok v → goodAnswer env v = true → whnf mode eager env d t = .ok v
+@[expose] def WhnfLe₀ (cfg : CoreConfig) (eager : Bool) (env : Env) (d : Nat) (t q : Expr) : Prop :=
+  ∀ v, whnf cfg eager env d q = .ok v → goodAnswer env v = true → whnf cfg eager env d t = .ok v
 
 /-- `t` has `q`'s good answers under `whnf`, applied to any arguments. -/
-@[expose] def WhnfLe (mode : CheckMode) (eager : Bool) (env : Env) (d : Nat) (t q : Expr) : Prop :=
-  ∀ args : List Expr, WhnfLe₀ mode eager env d (mkAppN t args) (mkAppN q args)
+@[expose] def WhnfLe (cfg : CoreConfig) (eager : Bool) (env : Env) (d : Nat) (t q : Expr) : Prop :=
+  ∀ args : List Expr, WhnfLe₀ cfg eager env d (mkAppN t args) (mkAppN q args)
 
-theorem WhnfLe₀.refl (t : Expr) : WhnfLe₀ mode eager env d t t := fun _ h _ => h
+theorem WhnfLe₀.refl (t : Expr) : WhnfLe₀ cfg eager env d t t := fun _ h _ => h
 
-theorem WhnfLe₀.trans {t q r : Expr} (h₁ : WhnfLe₀ mode eager env d t q)
-    (h₂ : WhnfLe₀ mode eager env d q r) : WhnfLe₀ mode eager env d t r :=
+theorem WhnfLe₀.trans {t q r : Expr} (h₁ : WhnfLe₀ cfg eager env d t q)
+    (h₂ : WhnfLe₀ cfg eager env d q r) : WhnfLe₀ cfg eager env d t r :=
   fun v h hg => h₁ v (h₂ v h hg) hg
 
-theorem WhnfLe.refl (t : Expr) : WhnfLe mode eager env d t t := fun _ => .refl _
+theorem WhnfLe.refl (t : Expr) : WhnfLe cfg eager env d t t := fun _ => .refl _
 
-theorem WhnfLe.trans {t q r : Expr} (h₁ : WhnfLe mode eager env d t q)
-    (h₂ : WhnfLe mode eager env d q r) : WhnfLe mode eager env d t r :=
+theorem WhnfLe.trans {t q r : Expr} (h₁ : WhnfLe cfg eager env d t q)
+    (h₂ : WhnfLe cfg eager env d q r) : WhnfLe cfg eager env d t r :=
   fun args => (h₁ args).trans (h₂ args)
 
-theorem WhnfLe.zero {t q : Expr} (h : WhnfLe mode eager env d t q) :
-    WhnfLe₀ mode eager env d t q := h []
+theorem WhnfLe.zero {t q : Expr} (h : WhnfLe cfg eager env d t q) :
+    WhnfLe₀ cfg eager env d t q := h []
 
-theorem WhnfLe.app {t q : Expr} (h : WhnfLe mode eager env d t q) (args : List Expr) :
-    WhnfLe mode eager env d (mkAppN t args) (mkAppN q args) := fun as => by
+theorem WhnfLe.app {t q : Expr} (h : WhnfLe cfg eager env d t q) (args : List Expr) :
+    WhnfLe cfg eager env d (mkAppN t args) (mkAppN q args) := fun as => by
   rw [← Expr.mkAppN_append, ← Expr.mkAppN_append]; exact h _
 
 /-! ## `whnf` reads a term through `whnfCore` -/
 
 /-- `whnf`, by its first head normalisation. -/
 theorem whnf_eq_bind (e : Expr) :
-    whnf mode eager env d e = whnfCore mode eager env d e >>= fun e₁ =>
-      reduceNat (pureFns mode eager env) env d e₁ >>= fun
-        | some e₂ => if e₂.isLit then pure e₂ else whnf mode eager env d e₂
+    whnf cfg eager env d e = whnfCore cfg eager env d e >>= fun e₁ =>
+      reduceNat cfg (pureFns cfg eager env) env d e₁ >>= fun
+        | some e₂ => if e₂.isLit then pure e₂ else whnf cfg eager env d e₂
         | none =>
           match unfoldDefinition env e₁ with
-          | some e₂ => whnf mode eager env d e₂
+          | some e₂ => whnf cfg eager env d e₂
           | none => pure e₁ := by
   rw [whnf_unfold]; rfl
 
 /-- **Terms with the same `whnfCore` have the same `whnf`.** -/
 theorem whnf_of_core_eq {t q : Expr}
-    (h : whnfCore mode eager env d t = whnfCore mode eager env d q) :
-    whnf mode eager env d t = whnf mode eager env d q := by
+    (h : whnfCore cfg eager env d t = whnfCore cfg eager env d q) :
+    whnf cfg eager env d t = whnf cfg eager env d q := by
   rw [whnf_eq_bind, h, ← whnf_eq_bind]
 
 /-- Terms with the same `whnfCore` reduce alike, applied to any arguments. -/
 theorem WhnfLe.of_core_eq {t q : Expr}
-    (h : whnfCore mode eager env d t = whnfCore mode eager env d q) :
-    WhnfLe mode eager env d t q := fun args v hv _ => by
+    (h : whnfCore cfg eager env d t = whnfCore cfg eager env d q) :
+    WhnfLe cfg eager env d t q := fun args v hv _ => by
   rw [whnf_of_core_eq (whnfCore_mkAppN h args)]; exact hv
 
 /-! ## Answers answer themselves -/
@@ -115,7 +115,7 @@ private theorem ok_bind {α β : Type} (a : α) (f : α → CheckM β) :
 
 private theorem appStep_ne_lam {r : CoreFns} {k : Expr → CheckM Expr} {w a : Expr}
     (hl : ∀ ty b, w ≠ .lam ty b) :
-    appStep mode r env d k w a = iotaRec mode r env d (.app w a) >>= fun
+    appStep cfg r env d k w a = iotaRec cfg r env d (.app w a) >>= fun
       | some e'' => k e''
       | none => pure (.app w a) := by
   unfold appStep
@@ -124,17 +124,17 @@ private theorem appStep_ne_lam {r : CoreFns} {k : Expr → CheckM Expr} {w a : E
   · rfl
 
 /-- **`whnfCore`'s answer is its own head normal form.** -/
-theorem whnfCore_idem {e v : Expr} {c : Bool} (h : whnfCore mode eager env d e c = .ok v) :
-    whnfCore mode eager env d v c = .ok v := by
-  have key := knot_induct_le mode env
-    (fun eager wc => ∀ d e c v, wc d e c = .ok v → whnfCore mode eager env d v c = .ok v)
+theorem whnfCore_idem {e v : Expr} {c : Bool} (h : whnfCore cfg eager env d e c = .ok v) :
+    whnfCore cfg eager env d v c = .ok v := by
+  have key := knot_induct_le cfg env
+    (fun eager wc => ∀ d e c v, wc d e c = .ok v → whnfCore cfg eager env d v c = .ok v)
     (fun _ _ => True) (fun _ _ => True) (fun _ _ => True) (fun _ _ => True)
     (fun _ => CheckM.admissible_runs3 _)
     (fun _ => Lean.Order.admissible_const_true) (fun _ => Lean.Order.admissible_const_true)
     (fun _ => Lean.Order.admissible_const_true) (fun _ => Lean.Order.admissible_const_true)
     (fun wc io dq inf wh ih _ _ _ _ hle eager d e c v h => by
       have hle := hle eager
-      change whnfCoreBody mode _ env c d e = .ok v at h
+      change whnfCoreBody cfg _ env c d e = .ok v at h
       cases e with
       | bvar => exact nomatch h
       | letE _ _ _ => exact ih eager _ _ _ _ (whnfCoreBody_letE_inv h)
@@ -149,7 +149,7 @@ theorem whnfCore_idem {e v : Expr} {c : Bool} (h : whnfCore mode eager env d e c
           obtain ⟨_ | e'', hi, h⟩ := exceptBind_ok h
           · obtain rfl := Except.ok.inj h
             have hi := CheckM.ok_of_le
-              (iotaRec.record_monotone _ mode id Lean.Order.monotone_id env d (.app f' a) _ _ hle) hi
+              (iotaRec.record_monotone _ cfg id Lean.Order.monotone_id env d (.app f' a) _ _ hle) hi
             simp only [id] at hi
             rw [whnfCore_unfold, whnfCoreBody_app, whnfCore_def, hf', ok_bind,
               appStep_ne_lam (fun ty b h => hl ⟨ty, b, h⟩), hi, ok_bind]
@@ -158,7 +158,7 @@ theorem whnfCore_idem {e v : Expr} {c : Bool} (h : whnfCore mode eager env d e c
       | proj sn i pe =>
         obtain ⟨e₂, hst, rfl | ⟨m, -, hk⟩⟩ := whnfCoreBody_proj_inv h
         · -- a stuck projection is its own answer, and the scrutinee's run is the knot's
-          have h' := CheckM.ok_of_le (whnfCoreBody.record_monotone _ mode id Lean.Order.monotone_id
+          have h' := CheckM.ok_of_le (whnfCoreBody.record_monotone _ cfg id Lean.Order.monotone_id
             env c d (.proj sn i pe) _ _ hle) h
           rw [whnfCore_unfold]; exact h'
         · exact ih eager _ _ _ _ hk
@@ -168,10 +168,10 @@ theorem whnfCore_idem {e v : Expr} {c : Bool} (h : whnfCore mode eager env d e c
   exact (key eager).1 _ _ _ _ h
 
 /-- **`whnf`'s answer is its own weak head normal form.** -/
-theorem whnf_idem {e v : Expr} (h : whnf mode eager env d e = .ok v) :
-    whnf mode eager env d v = .ok v := by
-  have key := knot_induct_le mode env
-    (fun _ _ => True) (fun eager wh => ∀ d e v, wh d e = .ok v → whnf mode eager env d v = .ok v)
+theorem whnf_idem {e v : Expr} (h : whnf cfg eager env d e = .ok v) :
+    whnf cfg eager env d v = .ok v := by
+  have key := knot_induct_le cfg env
+    (fun _ _ => True) (fun eager wh => ∀ d e v, wh d e = .ok v → whnf cfg eager env d v = .ok v)
     (fun _ _ => True) (fun _ _ => True) (fun _ _ => True)
     (fun _ => Lean.Order.admissible_const_true) (fun _ => CheckM.admissible_runs2 _)
     (fun _ => Lean.Order.admissible_const_true) (fun _ => Lean.Order.admissible_const_true)
@@ -195,13 +195,13 @@ theorem whnf_idem {e v : Expr} (h : whnf mode eager env d e = .ok v) :
   exact (key eager).2.1 _ _ _ h
 
 /-- **`whnf`'s answer** is `WhnfLe₀`-above the term. -/
-theorem WhnfLe₀.of_whnf {t v : Expr} (h : whnf mode eager env d t = .ok v) :
-    WhnfLe₀ mode eager env d t v := fun w hw _ => by
+theorem WhnfLe₀.of_whnf {t v : Expr} (h : whnf cfg eager env d t = .ok v) :
+    WhnfLe₀ cfg eager env d t v := fun w hw _ => by
   rw [whnf_idem h] at hw; exact Except.ok.inj hw ▸ h
 
 /-- **`whnfCore`'s answer** is `WhnfLe`-above the term. -/
-theorem WhnfLe.of_whnfCore {t v : Expr} (h : whnfCore mode eager env d t = .ok v) :
-    WhnfLe mode eager env d t v := .of_core_eq (h.trans (whnfCore_idem h).symm)
+theorem WhnfLe.of_whnfCore {t v : Expr} (h : whnfCore cfg eager env d t = .ok v) :
+    WhnfLe cfg eager env d t v := .of_core_eq (h.trans (whnfCore_idem h).symm)
 
 /-! ## Spines that do not reduce -/
 
@@ -209,7 +209,7 @@ theorem WhnfLe.of_whnfCore {t v : Expr} (h : whnfCore mode eager env d t = .ok v
 theorem iotaRec_none {r : CoreFns} {e : Expr}
     (h : ∀ c us cv mI rP isK rules, e.getAppFn = .const c us →
       env.find? c = some (.recInfo cv mI rP isK rules) → e.getAppArgs.length ≠ mI + 1) :
-    iotaRec mode r env d e = .ok none := by
+    iotaRec cfg r env d e = .ok none := by
   unfold iotaRec
   split
   · rename_i c us hf
@@ -221,11 +221,11 @@ theorem iotaRec_none {r : CoreFns} {e : Expr}
 
 /-- **A head normal form, applied to arguments none of whose prefixes is an ι-redex, is head
 normal.** -/
-theorem whnfCore_spine {v : Expr} {c : Bool} (hv : whnfCore mode eager env d v c = .ok v)
+theorem whnfCore_spine {v : Expr} {c : Bool} (hv : whnfCore cfg eager env d v c = .ok v)
     (hl : ∀ ty b, v ≠ .lam ty b) : ∀ (args : List Expr),
     (∀ as, as ≠ [] → as <+: args →
-      iotaRec mode (pureFns mode eager env) env d (mkAppN v as) = .ok none) →
-    whnfCore mode eager env d (mkAppN v args) c = .ok (mkAppN v args)
+      iotaRec cfg (pureFns cfg eager env) env d (mkAppN v as) = .ok none) →
+    whnfCore cfg eager env d (mkAppN v args) c = .ok (mkAppN v args)
   | [], _ => hv
   | a :: args, h => by
     refine whnfCore_spine (v := .app v a) ?_ (fun _ _ h => nomatch h) args (fun as _ hp => ?_)
@@ -234,7 +234,7 @@ theorem whnfCore_spine {v : Expr} {c : Bool} (hv : whnfCore mode eager env d v c
     · exact h (a :: as) (by simp) (by simpa using hp)
 
 theorem whnfCore_ok_of_mkAppN {f v : Expr} {c : Bool} : ∀ {args : List Expr},
-    whnfCore mode eager env d (mkAppN f args) c = .ok v → ∃ w, whnfCore mode eager env d f c = .ok w
+    whnfCore cfg eager env d (mkAppN f args) c = .ok v → ∃ w, whnfCore cfg eager env d f c = .ok w
   | [], h => ⟨v, h⟩
   | a :: args, h => by
     obtain ⟨w, hw⟩ := whnfCore_ok_of_mkAppN (f := .app f a) h
@@ -243,8 +243,8 @@ theorem whnfCore_ok_of_mkAppN {f v : Expr} {c : Bool} : ∀ {args : List Expr},
     exact ⟨f', hf⟩
 
 /-- `whnf` answers only what `whnfCore` answers. -/
-theorem whnfCore_ok_of_whnf {e v : Expr} (h : whnf mode eager env d e = .ok v) :
-    ∃ w, whnfCore mode eager env d e = .ok w := by
+theorem whnfCore_ok_of_whnf {e v : Expr} (h : whnf cfg eager env d e = .ok v) :
+    ∃ w, whnfCore cfg eager env d e = .ok w := by
   rw [whnf_eq_bind] at h
   obtain ⟨w, hw, -⟩ := exceptBind_ok h
   exact ⟨w, hw⟩
@@ -269,7 +269,7 @@ structure LoopEnv (env : Env) : Prop where
 /-- `reduceNat` reads a spine of one or two arguments, headed by an operation or `Nat.succ`. -/
 theorem reduceNat_none_of_head {r : CoreFns} {e : Expr}
     (h : ∀ c us, e.getAppFn = .const c us → c ∉ litOpNames ∧ c ≠ natSuccName) :
-    reduceNat r env d e = .ok none := by
+    reduceNat cfg r env d e = .ok none := by
   unfold reduceNat
   split
   · rename_i c a
@@ -284,7 +284,7 @@ theorem reduceNat_none_of_head {r : CoreFns} {e : Expr}
 
 /-- `reduceNat` reads no longer spine. -/
 theorem reduceNat_none_of_args {r : CoreFns} {e : Expr} (h : 2 < e.getAppArgs.length) :
-    reduceNat r env d e = .ok none := by
+    reduceNat cfg r env d e = .ok none := by
   unfold reduceNat
   split
   · simp [getAppArgs] at h
@@ -297,8 +297,8 @@ theorem reduceNat_none_of_args {r : CoreFns} {e : Expr} (h : 2 < e.getAppArgs.le
 theorem whnfCore_const {e : Expr} {k : Name} {us : List Level} {c : Bool}
     (hf : e.getAppFn = .const k us)
     (hk : ∀ cv mI rP isK rules, env.find? k ≠ some (.recInfo cv mI rP isK rules)) :
-    whnfCore mode eager env d e c = .ok e := by
-  have h := whnfCore_spine (mode := mode) (eager := eager) (env := env) (d := d) (c := c)
+    whnfCore cfg eager env d e c = .ok e := by
+  have h := whnfCore_spine (cfg := cfg) (eager := eager) (env := env) (d := d) (c := c)
     (v := .const k us) (by rw [whnfCore_unfold]; rfl) (fun _ _ h => nomatch h) e.getAppArgs
     (fun as _ _ => iotaRec_none fun c' us' cv mI rP isK rules hf' hc => by
       rw [getAppFn_mkAppN] at hf'
@@ -333,15 +333,15 @@ theorem unfoldDefinition_head {e e₂ : Expr} (h : unfoldDefinition env e = some
 /-- **δ**: a term reduces as its unfolding, where it is no operation on literals; `hn` is what is
 left to show of one. -/
 theorem WhnfLe₀.delta {e e₂ : Expr} (h : unfoldDefinition env e = some e₂)
-    (hn : reduceNat (pureFns mode eager env) env d e = .ok none) :
-    WhnfLe₀ mode eager env d e e₂ := fun v hv _ => by
+    (hn : reduceNat cfg (pureFns cfg eager env) env d e = .ok none) :
+    WhnfLe₀ cfg eager env d e e₂ := fun v hv _ => by
   obtain ⟨k, us, cv, val, hint, hf, hk⟩ := unfoldDefinition_head h
   rw [whnf_eq_bind, whnfCore_const hf (by simp [hk]), ok_bind, hn, ok_bind, h]
   exact hv
 
 theorem WhnfLe.delta {e e₂ : Expr} (h : unfoldDefinition env e = some e₂)
-    (hn : ∀ args, reduceNat (pureFns mode eager env) env d (mkAppN e args) = .ok none) :
-    WhnfLe mode eager env d e e₂ := fun args =>
+    (hn : ∀ args, reduceNat cfg (pureFns cfg eager env) env d (mkAppN e args) = .ok none) :
+    WhnfLe cfg eager env d e e₂ := fun args =>
   .delta (unfoldDefinition_mkAppN h args) (hn args)
 
 /-! ## Projection -/
@@ -351,8 +351,8 @@ theorem peelPis_not_forallE {ty : Expr} {k : Nat} (h : ty.isForallE = false) :
   cases ty <;> first | rfl | exact nomatch h
 
 /-- What a projection reduces is a good answer. -/
-theorem reduceProjCore_good (hμ : mode.verifiedChecks = true) (hE : LoopEnv env) {sn : Name} {i : Nat} {c m : Expr}
-    (h : reduceProjCore mode env sn i c = some m) : goodAnswer env c = true := by
+theorem reduceProjCore_good (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env) {sn : Name} {i : Nat} {c m : Expr}
+    (h : reduceProjCore cfg env sn i c = some m) : goodAnswer env c = true := by
   unfold reduceProjCore at h
   split at h
   · rename_i hl
@@ -399,19 +399,19 @@ theorem reduceProjCore_good (hμ : mode.verifiedChecks = true) (hE : LoopEnv env
     · exact nomatch h
 
 /-- **A projection's scrutinee**: where the scrutinee reduces as `q`, the projection does. -/
-theorem WhnfLe.projArg (hμ : mode.verifiedChecks = true) (hE : LoopEnv env) {t q : Expr}
-    (h : WhnfLe₀ mode eager env d t q) (sn : Name) (i : Nat) :
-    WhnfLe mode eager env d (.proj sn i t) (.proj sn i q) := fun args v hv hg => by
-  have key : ∀ e, whnfCore mode eager env d (.proj sn i e) = whnf mode eager env d e >>= fun c =>
-      match reduceProjCore mode env sn i c with
-      | some m' => whnfCore mode eager env d m'
+theorem WhnfLe.projArg (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env) {t q : Expr}
+    (h : WhnfLe₀ cfg eager env d t q) (sn : Name) (i : Nat) :
+    WhnfLe cfg eager env d (.proj sn i t) (.proj sn i q) := fun args v hv hg => by
+  have key : ∀ e, whnfCore cfg eager env d (.proj sn i e) = whnf cfg eager env d e >>= fun c =>
+      match reduceProjCore cfg env sn i c with
+      | some m' => whnfCore cfg eager env d m'
       | none => pure (.proj sn i e) := fun e => by rw [whnfCore_unfold]; rfl
   obtain ⟨w, hw⟩ := whnfCore_ok_of_whnf hv
   obtain ⟨p, hp⟩ := whnfCore_ok_of_mkAppN hw
   have hp' := hp
   rw [key] at hp
   obtain ⟨c, hc, hp⟩ := exceptBind_ok hp
-  cases hr : reduceProjCore mode env sn i c with
+  cases hr : reduceProjCore cfg env sn i c with
   | some m =>
     have ht := h c hc (reduceProjCore_good hμ hE hr)
     rw [whnf_of_core_eq (whnfCore_mkAppN (g := .proj sn i q) _ args), hv]
@@ -421,7 +421,7 @@ theorem WhnfLe.projArg (hμ : mode.verifiedChecks = true) (hE : LoopEnv env) {t 
     exfalso
     rw [hr] at hp
     obtain rfl := Except.ok.inj hp
-    have hcore := whnfCore_spine (mode := mode) (eager := eager) (env := env) hp'
+    have hcore := whnfCore_spine (cfg := cfg) (eager := eager) (env := env) hp'
       (fun _ _ h => nomatch h) args (fun as _ _ => iotaRec_none fun c' us' _ _ _ _ _ hf _ => by
         rw [getAppFn_mkAppN] at hf; exact nomatch hf)
     rw [whnf_eq_bind, hcore, ok_bind, reduceNat_none_of_head (fun c us hf => by
@@ -453,11 +453,11 @@ rescued by its projections). -/
   | _ => true
 
 theorem majorToCtor_of_ctor {r : CoreFns} {n : Name} {isK : Bool} {rules : List RecRule} {m : Expr}
-    (h : isCtorApp env m = true) : majorToCtor mode r env d n isK rules m = .ok m := by
+    (h : isCtorApp env m = true) : majorToCtor cfg r env d n isK rules m = .ok m := by
   unfold majorToCtor; rw [ite_eq_left h]; rfl
 
 theorem majorToCtor_first {r : CoreFns} {n : Name} {rules : List RecRule} {m : Expr}
-    (h : majorFirst env rules = true) : majorToCtor mode r env d n false rules m = .ok m := by
+    (h : majorFirst env rules = true) : majorToCtor cfg r env d n false rules m = .ok m := by
   unfold majorToCtor majorFirst at *
   simp only [Bool.and_eq_true] at h
   obtain ⟨-, h⟩ := h
@@ -478,7 +478,7 @@ theorem majorToCtor_first {r : CoreFns} {n : Name} {rules : List RecRule} {m : E
 
 /-- `whnf` of a constructor application that is no `Nat.succ x` is the term itself. -/
 theorem whnf_ctor (hE : LoopEnv env) {m : Expr} (h : isCtorApp env m = true)
-    (hs : m.isNatSuccApp = false) : whnf mode eager env d m = .ok m := by
+    (hs : m.isNatSuccApp = false) : whnf cfg eager env d m = .ok m := by
   unfold isCtorApp at h
   split at h
   · rename_i c us hf
@@ -486,7 +486,7 @@ theorem whnf_ctor (hE : LoopEnv env) {m : Expr} (h : isCtorApp env m = true)
     · rename_i cv nP nF T hc
       have hno : c ∉ litOpNames := fun hm => by
         obtain ⟨_, _, _, h⟩ := hE.ops c hm _ hc; exact nomatch h
-      have hred : reduceNat (pureFns mode eager env) env d m = .ok none := by
+      have hred : reduceNat cfg (pureFns cfg eager env) env d m = .ok none := by
         unfold reduceNat
         split
         · rename_i c' a
@@ -518,11 +518,11 @@ theorem litToCtorIfNat_of_ctor {m : Expr} (h : isCtorApp env m = true) :
 /-- **The major premise of a rule that head-normalises it first**: the constructor form of its
 `whnf`. -/
 theorem prepareMajor_first (hE : LoopEnv env) {n : Name} {rules : List RecRule} {s x : Expr}
-    (h : majorFirst env rules = true) (hx : whnf mode eager env d s = .ok x)
+    (h : majorFirst env rules = true) (hx : whnf cfg eager env d s = .ok x)
     (hc : isCtorApp env (litToCtorIfNat env x) = true) :
-    prepareMajor mode (pureFns mode eager env) env d n false rules s =
+    prepareMajor cfg (pureFns cfg eager env) env d n false rules s =
       .ok (litToCtorIfNat env x) := by
-  have hp : majorIsProof (pureFns mode eager env) env d rules s = .ok false := by
+  have hp : majorIsProof (pureFns cfg eager env) env d rules s = .ok false := by
     unfold majorIsProof
     unfold majorFirst at h
     simp only [Bool.and_eq_true] at h
@@ -547,12 +547,12 @@ theorem iotaRec_fire {r : CoreFns} {e m : Expr} {c cj : Name} {us usj : List Lev
     {rl : RecRule} (hf : e.getAppFn = .const c us)
     (hc : env.find? c = some (.recInfo cv mI rP isK rules)) (hlen : e.getAppArgs.length = mI + 1)
     (hus : us.length = cv.levelParams.length) (hpi : (Expr.peelPis (mI + 1) cv.type).isSome = true)
-    (hm : prepareMajor mode r env d c isK rules (e.getAppArgs.getD mI (.bvar 0)) = .ok m)
+    (hm : prepareMajor cfg r env d c isK rules (e.getAppArgs.getD mI (.bvar 0)) = .ok m)
     (hmf : m.getAppFn = .const cj usj) (hcj : env.find? cj = some (.ctorInfo cvj cnP cnF T))
     (hrl : rules.find? (fun r' => r'.ctor == cj) = some rl)
     (hml : m.getAppArgs.length = cnP + rl.nfields)
     (hno : iotaNoCert env.find? isK T (recFireLevelCount rl cvj.levelParams) = true) :
-    iotaRec mode r env d e = .ok (some (rl.iotaReduct cv.levelParams us rP
+    iotaRec cfg r env d e = .ok (some (rl.iotaReduct cv.levelParams us rP
       (e.getAppArgs.take rP ++ m.getAppArgs.drop cnP))) := by
   have hcase : iotaCaseAt r.whnf env.find? isK T (recFireComparands rl cnP cv.levelParams us
       cvj.levelParams e.getAppArgs rP).1 = .ok false := by
@@ -565,20 +565,20 @@ theorem iotaRec_fire {r : CoreFns} {e m : Expr} {c cj : Name} {us usj : List Lev
   rw [hcj]; dsimp only
   rw [hrl]; dsimp only
   rw [ite_eq_left hml, hcase]
-  cases mode.verifiedChecks <;> rfl
+  cases cfg.mode.verifiedChecks <;> rfl
 
 /-- `whnfCore` takes an ι step at the head of a spine. -/
 theorem whnfCore_iota {e red : Expr} {c : Name} {us : List Level} {cv : ConstantVal} {mI rP : Nat}
     {isK : Bool} {rules : List RecRule} (hf : e.getAppFn = .const c us)
     (hc : env.find? c = some (.recInfo cv mI rP isK rules)) (hlen : e.getAppArgs.length = mI + 1)
-    (h : iotaRec mode (pureFns mode eager env) env d e = .ok (some red)) :
-    whnfCore mode eager env d e = whnfCore mode eager env d red := by
+    (h : iotaRec cfg (pureFns cfg eager env) env d e = .ok (some red)) :
+    whnfCore cfg eager env d e = whnfCore cfg eager env d red := by
   cases e with
   | app f a =>
     simp only [getAppFn, getAppArgs, List.length_append, List.length_singleton,
       Nat.add_right_cancel_iff] at hf hlen
-    have hcore : whnfCore mode eager env d f = .ok f := by
-      have := whnfCore_spine (mode := mode) (eager := eager) (env := env) (d := d) (c := false)
+    have hcore : whnfCore cfg eager env d f = .ok f := by
+      have := whnfCore_spine (cfg := cfg) (eager := eager) (env := env) (d := d) (c := false)
         (v := .const c us) (by rw [whnfCore_unfold]; rfl) (fun _ _ h => nomatch h) f.getAppArgs
         (fun as _ hp => iotaRec_none fun c' us' cv' mI' rP' isK' rules' hf' hc' => by
           rw [getAppFn_mkAppN] at hf'

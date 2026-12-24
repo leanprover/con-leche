@@ -25,7 +25,7 @@ adds is what a module is for con-leche and what its checks are.
   any order) and tables, or the record's statement (`stmtOf`): a definition, theorem or opaque constant as an axiom
   of its name, level parameters and type.  An inductive group is presented as its record, so it
   reaches an importer whole.
-* **Agreement** (`Agree dev i b n`): module `b`'s copy of a name of `i`'s context stands for the
+* **Agreement** (`Agree lim dev i b n`): module `b`'s copy of a name of `i`'s context stands for the
   copy `i` reads, because `b` is the module `i` reads it from, or `b` reads it and an earlier
   module's copy agrees both with `b`'s and with `i`'s (one record, loaded through two paths), or
   both copies are proofs of one statement whose names agree: a statement of which an earlier
@@ -57,7 +57,7 @@ records.
 ```
 theorem modular_isModel (V : Type w) [SetTheory V]
     (pins : List NatOpPinSet) (dev : Nat → Modular.Module) (i : Nat)
-    (hok : ∀ j ≤ i, Modular.LocalOk pins dev j) :
+    (hok : ∀ j ≤ i, Modular.LocalOk lim pins dev j) :
     ∃ model : Nat → Name → List Nat → V,
       (∀ j ≤ i, IsModel V (model j) (· ∈ constantsOf (dev j).decls)) ∧
       ∀ j ≤ i, ∀ n, ((dev j).context.find? n).isSome = true →
@@ -123,9 +123,9 @@ def RecordScoped (R : Env) (d : Declaration) : Prop :=
 
 /-- **A type the kernel infers to be a proposition** at `E`: the theorem record's check of its type
 (its type's type reduces to a sort of level zero). -/
-def TypeIsProp (mode : CheckMode) (E : Env) (ty : Expr) : Prop :=
-  ∃ stype u, inferTypeCore mode false E 0 ty = .ok stype ∧
-    ensureSortCore mode false E 0 stype = .ok u ∧ Level.isEquiv u .zero = true
+def TypeIsProp (cfg : CoreConfig) (E : Env) (ty : Expr) : Prop :=
+  ∃ stype u, inferTypeCore cfg false E 0 ty = .ok stype ∧
+    ensureSortCore cfg false E 0 stype = .ok u ∧ Level.isEquiv u .zero = true
 
 /-- **The names an expression reads**: its constants, a literal's support names and a
 projection's structure (the names `Expr.constsResolve` asks stored). -/
@@ -173,38 +173,38 @@ def Module.rank (m : Module) (n : Name) : Nat := m.ctx.findIdx fun d => (declNam
 def Module.part (m : Module) (n : Name) : Env := streamEnv (m.ctx.take (m.rank n))
 
 /-- **Module `b`'s copy of `n` agrees with the one module `i` reads** (see the module docstring). -/
-inductive Agree (dev : Nat → Module) : Nat → Nat → Name → Prop
+inductive Agree (lim : Nat) (dev : Nat → Module) : Nat → Nat → Name → Prop
   /-- `b` is the module `i` reads `n` from -/
-  | same {i b : Nat} {n : Name} : b = (dev i).src n → Agree dev i b n
+  | same {i b : Nat} {n : Name} : b = (dev i).src n → Agree lim dev i b n
   /-- `b` reads `n`, and an earlier module's copy agrees both with `b`'s and with `i`'s: one
   record, loaded through two paths -/
   | via {i b t : Nat} {n : Name} : ((dev b).context.find? n).isSome = true → t < b →
-      Agree dev b t n → Agree dev i t n → Agree dev i b n
+      Agree lim dev b t n → Agree lim dev i t n → Agree lim dev i b n
   /-- two proofs of one statement, whose names agree: `i` infers it to be a proposition over the
   part of its context below `n` -/
   | proof {i b : Nat} {n : Name} {ci ci' : ConstantInfo} :
       (dev i).context.find? n = some ci → (dev b).own.find? n = some ci' →
       ci'.toConstantVal = ci.toConstantVal → ci.isStmtKind = true → ci'.isStmtKind = true →
-      (∀ c ∈ ci.toConstantVal.type.readNames, Agree dev i b c) →
+      (∀ c ∈ ci.toConstantVal.type.readNames, Agree lim dev i b c) →
       ci.toConstantVal.type.constsResolve ((dev i).part n) = true →
-      TypeIsProp .verified ((dev i).part n) ci.toConstantVal.type → Agree dev i b n
+      TypeIsProp (.verified lim) ((dev i).part n) ci.toConstantVal.type → Agree lim dev i b n
   /-- two proofs of one statement, whose names agree: an earlier module `t` stores it as a
   theorem, whose names agree too (a theorem's type is a proposition) -/
   | thm {i b t : Nat} {n : Name} {ci ci' : ConstantInfo} {cv : ConstantVal} :
       (dev i).context.find? n = some ci → (dev b).own.find? n = some ci' →
       ci'.toConstantVal = ci.toConstantVal → ci.isStmtKind = true → ci'.isStmtKind = true →
-      (∀ c ∈ ci.toConstantVal.type.readNames, Agree dev i b c) →
+      (∀ c ∈ ci.toConstantVal.type.readNames, Agree lim dev i b c) →
       ci.toConstantVal.type.constsResolve ((dev i).part n) = true →
       t < i → (dev t).own.find? n = some (.thmInfo cv) → cv = ci.toConstantVal →
-      (∀ c ∈ ci.toConstantVal.type.readNames, Agree dev i t c) → Agree dev i b n
+      (∀ c ∈ ci.toConstantVal.type.readNames, Agree lim dev i t c) → Agree lim dev i b n
 
 open Classical in
 /-- **The part of module `b`'s own environment that module `i` reads as `b` does**: its constants
 whose names `i`'s context stores and whose copies agree with `i`'s. -/
-noncomputable def readsAlike (dev : Nat → Module) (i b : Nat) : Env :=
+noncomputable def readsAlike (lim : Nat) (dev : Nat → Module) (i b : Nat) : Env :=
   ⟨(dev b).own.consts.filter fun c =>
     decide (((dev i).context.find? c.toConstantVal.name).isSome = true ∧
-      Agree dev i b c.toConstantVal.name), []⟩
+      Agree lim dev i b c.toConstantVal.name), []⟩
 
 /-! ## The local checks -/
 
@@ -214,7 +214,7 @@ structure InterfaceOk (dev : Nat → Module) (b : Nat) : Prop where
   presents : ∀ e ∈ (dev b).iface, ∃ p ∈ (dev b).decls, Presents e p
 
 /-- **An importer's checks** (at module `i`; see the module docstring). -/
-structure ImportOk (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat) : Prop where
+structure ImportOk (lim : Nat) (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat) : Prop where
   below : ∀ b ∈ (dev i).imports, b < i
   src_lt : ∀ n, ((dev i).context.find? n).isSome = true → (dev i).src n < i
   nodup : ((dev i).context.consts.map (·.toConstantVal.name)).Nodup
@@ -224,17 +224,17 @@ structure ImportOk (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat) : 
   one_src : ∀ d ∈ (dev i).ctx, ∀ n ∈ declNames d, ∀ n' ∈ declNames d,
     (dev i).src n = (dev i).src n'
   /-- what a context record reads is stored in the context, and agrees with its source's copy -/
-  reads : ∀ d ∈ (dev i).ctx, ∀ n ∈ declNames d, RecordScoped (readsAlike dev i ((dev i).src n)) d
+  reads : ∀ d ∈ (dev i).ctx, ∀ n ∈ declNames d, RecordScoped (readsAlike lim dev i ((dev i).src n)) d
   /-- a context record reads only itself and the records before it -/
   ordered : ∀ k (h : k < (dev i).ctx.length),
     RecordScoped (streamEnv ((dev i).ctx.take (k + 1))) (dev i).ctx[k]
   /-- the own records, accepted from the context by the pure fold's step -/
-  accepted : ∃ E, PureRun false pins (dev i).decls (dev i).context E
+  accepted : ∃ E, PureRun lim false pins (dev i).decls (dev i).context E
 
 /-- **The local checks at module `i`**: its own interface's, and its checks as an importer.  A
 development every module of which passes them is the hypothesis of the modular theorem. -/
-structure LocalOk (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat) : Prop where
+structure LocalOk (lim : Nat) (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat) : Prop where
   iface : InterfaceOk dev i
-  importOk : ImportOk pins dev i
+  importOk : ImportOk lim pins dev i
 
 end ConLeche.Modular

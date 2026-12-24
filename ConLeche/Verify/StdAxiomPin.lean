@@ -20,7 +20,7 @@ equality (binders carry no datum, task #342).
 
 namespace ConLeche.Verify
 
-variable {mode : CheckMode}
+variable {cfg : CoreConfig}
 
 /-- The pinned `Iff` family, extracted. -/
 theorem iff_shapes {env : Env} {cv : ConstantVal}

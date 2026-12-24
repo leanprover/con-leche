@@ -26,13 +26,15 @@ split inline), `litMajorToCtor_inv`, `projLitToCtor_inv`,
 
 namespace ConLeche.Rules
 
-variable {μ : CheckMode} {eager : Bool} {env : Env} {r : CoreFns}
+variable {lim : Nat}
+
+variable {μ : CoreConfig} {eager : Bool} {env : Env} {r : CoreFns}
 
 /-- `reduceNat` ⇒ `Red.natSucc` / `Red.byteSize` / `Red.natOp` / `Red.byteGet` (the
 accelerated shapes). -/
 theorem reduceNat_bridge (hw : WhnfBridge env r.whnf)
     {d : Nat} {e e₂ : Expr}
-    (h : reduceNat r env d e = .ok (some e₂)) :
+    (h : reduceNat cfg r env d e = .ok (some e₂)) :
     Red env d e e₂ := by
   match e, h with
   | .app (.const c []) a, h =>
@@ -172,7 +174,7 @@ theorem majorToCtor_bridge (hw : WhnfBridge env r.whnf)
     (hd : DefEqBridge env r.defeq) (hio : InferIOBridge env r.inferIO)
     {d : Nat} {recName : Name} {isK : Bool} {rules : List RecRule} {major major' : Expr}
     (hrec : ∃ cv mI rP, env.find? recName = some (.recInfo cv mI rP isK rules))
-    (h : majorToCtor .verified r env d recName isK rules major = .ok major') :
+    (h : majorToCtor (.verified lim) r env d recName isK rules major = .ok major') :
     Red env d major major' := by
   obtain ⟨cv, mI, rP, hfr⟩ := hrec
   rcases majorToCtor_inv h with rfl | ⟨hsc1, hsc2, hsc3, rl, cvj, cnP, cnF,
@@ -197,7 +199,7 @@ theorem prepareMajor_bridge (hw : WhnfBridge env r.whnf)
     (hd : DefEqBridge env r.defeq) (hio : InferIOBridge env r.inferIO)
     {d : Nat} {recName : Name} {isK : Bool} {rules : List RecRule} {a m : Expr}
     (hrec : ∃ cv mI rP, env.find? recName = some (.recInfo cv mI rP isK rules))
-    (h : prepareMajor .verified r env d recName isK rules a = .ok m) :
+    (h : prepareMajor (.verified lim) r env d recName isK rules a = .ok m) :
     Red env d a m :=
   prepareMajor_ind h (Red env d a)
     (fun hwh hp => .trans hp (hw hwh))
@@ -318,7 +320,7 @@ theorem iotaRec_bridge (hw : WhnfBridge env r.whnf)
     (hd : DefEqBridge env r.defeq) (hi : InferBridge env r.infer)
     (hio : InferIOBridge env r.inferIO)
     {d : Nat} {e e'' : Expr}
-    (h : iotaRec .verified r env d e = .ok (some e'')) :
+    (h : iotaRec (.verified lim) r env d e = .ok (some e'')) :
     Red env d e e'' := by
   obtain ⟨c, us, cv, mI, rP, isK, rules, major, cj, usj, cvj, cnP, cnF, induct, rl,
     hfn, hfc, hlen, hlvl, hprep, hmfn, hfj, hrule, hml, h3, rfl⟩ := iotaRec_inv h
@@ -357,7 +359,7 @@ theorem iotaRec_bridge (hw : WhnfBridge env r.whnf)
 /-- A firing projection rule (`reduceProjCore`) is a `Red` step: a literal projection
 (`Red.strProj`, `Red.byteProj`), or `Red.proj` under its certificate. -/
 theorem reduceProjCore_bridge {d : Nat} {sn : Name} {i : Nat} {c m : Expr}
-    (h : reduceProjCore .verified env sn i c = some m) :
+    (h : reduceProjCore (.verified lim) env sn i c = some m) :
     Red env d (.proj sn i c) m := by
   rcases reduceProjCore_inv h with hl | ⟨us, entry, hfn, hfp, hi, hlen, hus, rfl, hcert⟩
   · rcases litProj?_inv hl with ⟨s, rfl, rfl, rfl, hs, ht, rfl⟩ | ⟨b, rfl, rfl, rfl, hb, ht, rfl⟩
@@ -372,7 +374,7 @@ theorem reduceProjCore_bridge {d : Nat} {sn : Name} {i : Nat} {c m : Expr}
 theorem whnfCoreBody_bridge (hwc : WhnfCoreBridge env r.whnfCore)
     (hw : WhnfBridge env r.whnf) (hd : DefEqBridge env r.defeq)
     (hi : InferBridge env r.infer) (hio : InferIOBridge env r.inferIO) :
-    WhnfCoreBridge env (whnfCoreBody .verified r env) := by
+    WhnfCoreBridge env (whnfCoreBody (.verified lim) r env) := by
   intro c d e e' h
   match e, h with
   | .sort _, h | .fvar _ _, h | .forallE _ _, h | .lam _ _, h
@@ -406,7 +408,7 @@ theorem whnfStep_bridge (hwc : WhnfCoreBridge env r.whnfCore) (hw : WhnfBridge e
     {d : Nat} {k : Expr → CheckM Expr}
     (hk : ∀ {e e' : Expr}, k e = .ok e' → Red env d e e')
     {e e' : Expr}
-    (h : whnfStep r env d k e = .ok e') :
+    (h : whnfStep cfg r env d k e = .ok e') :
     Red env d e e' := by
   obtain ⟨e₁, hwc₁, hrest⟩ := whnfStep_inv h
   have h₁ : Red env d e e₁ := hwc hwc₁
@@ -418,7 +420,7 @@ theorem whnfStep_bridge (hwc : WhnfCoreBridge env r.whnfCore) (hw : WhnfBridge e
 
 /-- **The `whnf` body is bridged**: a step into the record's `whnf`. -/
 theorem whnfBody_bridge (hwc : WhnfCoreBridge env r.whnfCore) (hw : WhnfBridge env r.whnf) :
-    WhnfBridge env (whnfBody r env) := by
+    WhnfBridge env (whnfBody cfg r env) := by
   intro d e e' h
   exact whnfStep_bridge hwc hw hw h
 

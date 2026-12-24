@@ -93,9 +93,9 @@ structure CoreConfig where
   /-- The largest `Nat` numeral, in bytes, the core takes in or computes. -/
   maxNatSize : Nat := maxNatSizeDefault
 
-/-- The configuration's mode's flag: whether the verified mode's extra checks run
-(`CheckMode.verifiedChecks`). -/
-def CoreConfig.verifiedChecks (cfg : CoreConfig) : Bool := cfg.mode.verifiedChecks
+/-- **The verified configuration at the limit `lim`**: the theorems about the specification are
+about this one, at every limit. -/
+@[reducible] def CoreConfig.verified (lim : Nat) : CoreConfig := { mode := .verified, maxNatSize := lim }
 
 /-- Data common to all constants: name, universe parameters, type. -/
 structure ConstantVal where

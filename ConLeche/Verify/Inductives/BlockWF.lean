@@ -39,7 +39,7 @@ set_option linter.unusedSimpArgs false
 
 namespace ConLeche
 
-variable {mode : CheckMode}
+variable {cfg : CoreConfig}
 
 /-! ## The capability record's arity -/
 
@@ -111,7 +111,7 @@ the check read is closed. -/
 theorem checkBlockInds_declaredFacts {env envI : Env}
     {p : BlockShape} {isRec : Bool} {p₁ : BlockShape}
     (hdecl : ∀ ms ∈ p.members, MemberDeclaredWF env ms)
-    (h : checkBlockInds (pureOps mode) env p isRec = .ok (envI, p₁)) :
+    (h : checkBlockInds (pureOps cfg) env p isRec = .ok (envI, p₁)) :
     (∀ cv ∈ p.members.map (·.declared), cv.type.hasFvar = false ∧
       cv.type.allLevelParamsDefined cv.levelParams = true ∧
       cv.type.constsResolve env = true ∧
@@ -135,7 +135,7 @@ theorem checkBlockInds_declaredFacts {env envI : Env}
   · exact hw
 
 /-- The formers' stage records each declared former's sort as its block reads it. -/
-theorem blockInds_neverZero {env envI : Env} {p : BlockShape} {isRec : Bool} {p₁ : BlockShape} (h : checkBlockInds (pureOps mode) env p isRec = .ok (envI, p₁))
+theorem blockInds_neverZero {env envI : Env} {p : BlockShape} {isRec : Bool} {p₁ : BlockShape} (h : checkBlockInds (pureOps cfg) env p isRec = .ok (envI, p₁))
     {j : Nat} {cvS : ConstantVal} (hj : (p.members.map (·.declared))[j]? = some cvS) :
     (blockCapsAt p₁ j isRec).neverZero = true → (formerZ cvS).isNever = true := by
   obtain ⟨-, -, -, s0, -, -, hp₁, -, -, -, -⟩ := checkBlockInds_shape h
@@ -157,7 +157,7 @@ well-formed environment its type resolves at well formed (the stage's step). -/
 theorem checkBlockInds_cons_envWF {env envI : Env}
     {p : BlockShape} {isRec : Bool} {p₁ : BlockShape}
     (hdecl : ∀ ms ∈ p.members, MemberDeclaredWF env ms)
-    (h : checkBlockInds (pureOps mode) env p isRec = .ok (envI, p₁))
+    (h : checkBlockInds (pureOps cfg) env p isRec = .ok (envI, p₁))
     {j : Nat} {cvS : ConstantVal} (hj : (p.members.map (·.declared))[j]? = some cvS)
     {env' : Env} (henv : EnvWF env') (hres : cvS.type.constsResolve env' = true) :
     EnvWF ⟨.indInfo cvS (blockCapsAt p₁ j isRec) :: env'.consts, env'.tables⟩ := by
@@ -170,7 +170,7 @@ is well-formed, and every checked former's type is closed. -/
 theorem direct_block_inds_wf {env envI : Env} (henv : EnvWF env)
     {p : BlockShape} {isRec : Bool} {p₁ : BlockShape}
     (hdecl : ∀ ms ∈ p.members, MemberDeclaredWF env ms)
-    (h : checkBlockInds (pureOps mode) env p isRec = .ok (envI, p₁)) :
+    (h : checkBlockInds (pureOps cfg) env p isRec = .ok (envI, p₁)) :
     EnvWF envI ∧ ∀ cvTa ∈ p.formers, cvTa.type.hasFvar = false := by
   obtain ⟨hfacts, hclosed⟩ := checkBlockInds_declaredFacts hdecl h
   obtain ⟨-, -, -, -, -, -, -, hcons, -, -, -⟩ := checkBlockInds_shape h
@@ -213,7 +213,7 @@ formers and all the constructors is well-formed. -/
 theorem direct_block_ctors_wf {env₀ env₁ : Env} (henv : EnvWF env₁)
     {q : BlockShape} {l : List MemberShape} {sortsss : List (List (List Level))}
     {nP : Nat}
-    (h : BlockCtorsRun mode env₀ env₁ q l sortsss) :
+    (h : BlockCtorsRun cfg env₀ env₁ q l sortsss) :
     EnvWF (consBlockCtors nP (l.map fun ms => (ms.cvT.name, ms.ctors)) env₁) := by
   obtain ⟨hlen, hall⟩ := h
   refine envWF_consBlockCtors henv ?_
@@ -232,7 +232,7 @@ environment they are checked at (`checkConstantVal` rejects a name
 already there). -/
 theorem checkBlockCtors_fresh {env₀ env : Env} {q : BlockShape}
     {l : List MemberShape} {sortsss : List (List (List Level))}
-    (h : BlockCtorsRun mode env₀ env q l sortsss) :
+    (h : BlockCtorsRun cfg env₀ env q l sortsss) :
     ∀ ctorList ∈ l.map (·.ctors), ∀ c ∈ ctorList, env.find? c.1.name = none := by
   obtain ⟨-, hall⟩ := h
   intro ctorList hctor c hc

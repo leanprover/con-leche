@@ -31,7 +31,7 @@ lifts them to the knot: `knot_keeps_whnf` for the two reduction slots,
 
 namespace ConLeche
 
-variable {mode : CheckMode} {eager : Bool} {env : Env} {ι : Type} {P : ι → Nat → Expr → Prop}
+variable {cfg : CoreConfig} {eager : Bool} {env : Env} {ι : Type} {P : ι → Nat → Expr → Prop}
 
 /-- `f` keeps `P`: a success at a term satisfying `P` satisfies `P`, at the
 same index and depth. -/
@@ -86,11 +86,11 @@ structure InferOps (env : Env) (P : ι → Nat → Expr → Prop) : Prop where
 
 /-- The stuck-major rescue keeps `P`, over the record `r`, at a recursor
 application satisfying `P`. -/
-@[expose] def MajorKeeps (mode : CheckMode) (env : Env) (P : ι → Nat → Expr → Prop)
+@[expose] def MajorKeeps (cfg : CoreConfig) (env : Env) (P : ι → Nat → Expr → Prop)
     (r : CoreFns) : Prop :=
   ∀ ⦃i d e c us cv mI rP isK rules m m'⦄, P i d e → e.getAppFn = .const c us →
     env.find? c = some (.recInfo cv mI rP isK rules) →
-    majorToCtor mode r env d c isK rules m = .ok m' → P i d m → P i d m'
+    majorToCtor cfg r env d c isK rules m = .ok m' → P i d m → P i d m'
 
 /-! ## Conjunction -/
 
@@ -119,8 +119,8 @@ theorem ReduceOps.litProj (ops : ReduceOps env P) {i d sn k c x}
   · exact ops.byteLit _ (strLitStored_iff.mp hs).1
   · exact ops.byteData b hb
 
-theorem MajorKeeps.and {Q : ι → Nat → Expr → Prop} {r : CoreFns} (hP : MajorKeeps mode env P r)
-    (hQ : MajorKeeps mode env Q r) : MajorKeeps mode env (fun i d e => P i d e ∧ Q i d e) r :=
+theorem MajorKeeps.and {Q : ι → Nat → Expr → Prop} {r : CoreFns} (hP : MajorKeeps cfg env P r)
+    (hQ : MajorKeeps cfg env Q r) : MajorKeeps cfg env (fun i d e => P i d e ∧ Q i d e) r :=
   fun _ _ _ _ _ _ _ _ _ _ _ _ he hfn hfc hs hm =>
     ⟨hP he.1 hfn hfc hs hm.1, hQ he.2 hfn hfc hs hm.2⟩
 
@@ -128,9 +128,9 @@ theorem MajorKeeps.and {Q : ι → Nat → Expr → Prop} {r : CoreFns} (hP : Ma
 
 /-- **One head-normalization step keeps `P`**, over any record whose
 `whnfCore` and `whnf` slots and stuck-major rescue keep it. -/
-theorem whnfCoreBody_keeps (ops : ReduceOps env P) {r : CoreFns} (hmaj : MajorKeeps mode env P r)
+theorem whnfCoreBody_keeps (ops : ReduceOps env P) {r : CoreFns} (hmaj : MajorKeeps cfg env P r)
     (ihCore : ∀ c, Keeps P (r.whnfCore c)) (ihLoop : Keeps P r.whnf) (c : Bool) :
-    Keeps P (whnfCoreBody mode r env c) := by
+    Keeps P (whnfCoreBody cfg r env c) := by
   intro i d e e' h hP
   cases e with
   | sort _ | fvar _ _ | forallE _ _ | lam _ _ | const _ _ | lit _ =>
@@ -171,11 +171,11 @@ theorem whnfCoreBody_keeps (ops : ReduceOps env P) {r : CoreFns} (hmaj : MajorKe
 `whnf` slots do. -/
 theorem whnfBody_keeps (ops : ReduceOps env P) {r : CoreFns}
     (ihCore : ∀ c, Keeps P (r.whnfCore c)) (ihLoop : Keeps P r.whnf) :
-    Keeps P (whnfBody r env) := by
+    Keeps P (whnfBody cfg r env) := by
   intro i d e e' h hP
   obtain ⟨e₁, hwc, hcase⟩ := whnfStep_inv h
   have h1 := ihCore false hwc hP
-  have hnat : ∀ {e₂}, reduceNat r env d e₁ = .ok (some e₂) → P i d e₂ := fun hrn => by
+  have hnat : ∀ {e₂}, reduceNat cfg r env d e₁ = .ok (some e₂) → P i d e₂ := fun hrn => by
     rcases reduceNat_inv_bool hrn with ⟨k, rfl⟩ | ⟨bn, rfl, hbn⟩
     · exact ops.natLit k
     · exact ops.boolLit bn hbn
@@ -188,7 +188,7 @@ theorem whnfBody_keeps (ops : ReduceOps env P) {r : CoreFns}
 /-- **One inference step keeps `P`**, over any record whose `infer` and
 `whnf` slots keep it. -/
 theorem inferBody_keeps (ops : ReduceOps env P) (iops : InferOps env P) {r : CoreFns}
-    (ihInf : Keeps P r.infer) (ihWh : Keeps P r.whnf) : Keeps P (inferBody r env) := by
+    (ihInf : Keeps P r.infer) (ihWh : Keeps P r.whnf) : Keeps P (inferBody cfg r env) := by
   intro i d e t h hP
   cases e with
   | bvar _ => simp [inferBody, throw, throwThe, MonadExceptOf.throw] at h
@@ -241,7 +241,7 @@ theorem inferBody_keeps (ops : ReduceOps env P) (iops : InferOps env P) {r : Cor
 slots keep it (the io knot runs it over its io view).  Its leaf clauses
 are the full body's. -/
 theorem inferBodyIO_keeps (ops : ReduceOps env P) (iops : InferOps env P) {r : CoreFns}
-    (ihInf : Keeps P r.infer) (ihWh : Keeps P r.whnf) : Keeps P (inferBodyIO r env) := by
+    (ihInf : Keeps P r.infer) (ihWh : Keeps P r.whnf) : Keeps P (inferBodyIO cfg r env) := by
   intro i d e t h hP
   cases e with
   | bvar _ => simp [inferBodyIO, throw, throwThe, MonadExceptOf.throw] at h
@@ -269,11 +269,11 @@ theorem inferBodyIO_keeps (ops : ReduceOps env P) (iops : InferOps env P) {r : C
 operations** (and the stuck-major rescue over any record whose `whnf`
 slot keeps it). -/
 theorem knot_keeps_whnf (ops : ReduceOps env P)
-    (hmaj : ∀ r, Keeps P r.whnf → MajorKeeps mode env P r) :
-    (∀ c, Keeps P (fun d e => whnfCore mode eager env d e c)) ∧ Keeps P (whnf mode eager env) := by
+    (hmaj : ∀ r, Keeps P r.whnf → MajorKeeps cfg env P r) :
+    (∀ c, Keeps P (fun d e => whnfCore cfg eager env d e c)) ∧ Keeps P (whnf cfg eager env) := by
   have h := knot_induct_sat
     (fun _ d e _ e' => ∀ i, P i d e → P i d e') (fun _ d e e' => ∀ i, P i d e → P i d e')
-    (fun _ _ _ _ => True) (fun _ _ _ _ => True) (fun _ _ _ _ _ => True) mode env
+    (fun _ _ _ _ => True) (fun _ _ _ _ => True) (fun _ _ _ _ _ => True) cfg env
     (fun r _ hr c _ _ _ h i => whnfCoreBody_keeps ops
       (hmaj r fun _ _ _ _ h => hr.1.2.1 _ _ _ h _) (fun c _ _ _ _ h => hr.1.1 c _ _ _ h _)
       (fun _ _ _ _ h => hr.1.2.1 _ _ _ h _) c h)
@@ -288,13 +288,13 @@ reduction operations and the type rules (and the stuck-major rescue over
 any record whose `whnf` and io slots keep it), the four term-valued
 entry points keep it. -/
 theorem knot_keeps (ops : ReduceOps env P) (iops : InferOps env P)
-    (hmaj : ∀ r, Keeps P r.whnf → Keeps P r.inferIO → MajorKeeps mode env P r) :
-    (∀ c, Keeps P (fun d e => whnfCore mode eager env d e c)) ∧ Keeps P (whnf mode eager env) ∧
-      Keeps P (inferTypeCore mode eager env) ∧ Keeps P (inferTypeIO mode eager env) := by
+    (hmaj : ∀ r, Keeps P r.whnf → Keeps P r.inferIO → MajorKeeps cfg env P r) :
+    (∀ c, Keeps P (fun d e => whnfCore cfg eager env d e c)) ∧ Keeps P (whnf cfg eager env) ∧
+      Keeps P (inferTypeCore cfg eager env) ∧ Keeps P (inferTypeIO cfg eager env) := by
   have h := knot_induct_sat
     (fun _ d e _ e' => ∀ i, P i d e → P i d e') (fun _ d e e' => ∀ i, P i d e → P i d e')
     (fun _ d e e' => ∀ i, P i d e → P i d e') (fun _ d e e' => ∀ i, P i d e → P i d e')
-    (fun _ _ _ _ _ => True) mode env
+    (fun _ _ _ _ _ => True) cfg env
     (fun r _ hr c _ _ _ h i => whnfCoreBody_keeps ops
       (hmaj r (fun _ _ _ _ h => hr.1.2.1 _ _ _ h _) (fun _ _ _ _ h => hr.1.2.2.2.2 _ _ _ h _))
       (fun c _ _ _ _ h => hr.1.1 c _ _ _ h _) (fun _ _ _ _ h => hr.1.2.1 _ _ _ h _) c h)

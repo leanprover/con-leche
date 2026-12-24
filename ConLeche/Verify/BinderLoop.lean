@@ -39,7 +39,7 @@ set_option linter.unusedSimpArgs false
 
 namespace ConLeche
 
-variable {mode : CheckMode} {eager : Bool}
+variable {cfg : CoreConfig} {eager : Bool}
 
 open Expr
 
@@ -195,34 +195,34 @@ theorem inferPis_succ_ne_pi (fuel : Nat) {t : Expr}
 
 theorem inferTypeCore_forallE_eq (env : Env) (d : Nat)
     (ty body : Expr) :
-    inferTypeCore mode eager env d (.forallE ty body)
-      = (inferTypeCore mode eager env d ty >>= fun tty =>
-         whnf mode eager env d tty >>= fun w =>
+    inferTypeCore cfg eager env d (.forallE ty body)
+      = (inferTypeCore cfg eager env d ty >>= fun tty =>
+         whnf cfg eager env d tty >>= fun w =>
          match w with
          | .sort u =>
-           inferTypeCore mode eager env (d + 1)
+           inferTypeCore cfg eager env (d + 1)
                (body.instantiate1 (.fvar d ty)) >>= fun bt =>
-             ensureSortCore mode eager env (d + 1) bt >>= fun v =>
+             ensureSortCore cfg eager env (d + 1) bt >>= fun v =>
                pure (Expr.sort (.imax u v))
          | _ => throw (.invalid "expected a sort")) := by
   rw [inferTypeCore_unfold]; rfl
 
 theorem inferTypeCore_lam_eq (env : Env) (d : Nat)
     (ty body : Expr) :
-    inferTypeCore mode eager env d (.lam ty body)
-      = (inferTypeCore mode eager env d ty >>= fun tty =>
-         whnf mode eager env d tty >>= fun w =>
+    inferTypeCore cfg eager env d (.lam ty body)
+      = (inferTypeCore cfg eager env d ty >>= fun tty =>
+         whnf cfg eager env d tty >>= fun w =>
          match w with
          | .sort _ =>
-           inferTypeCore mode eager env (d + 1)
+           inferTypeCore cfg eager env (d + 1)
                (body.instantiate1 (.fvar d ty)) >>= fun bt =>
              pure (Expr.forallE ty (bt.abstract1 d))
          | _ => throw (.invalid "expected a sort")) := by
   rw [inferTypeCore_unfold]; rfl
 
 theorem ensureSortCore_eq (env : Env) (d : Nat) (e : Expr) :
-    ensureSortCore mode eager env d e
-      = (whnf mode eager env d e >>= fun w =>
+    ensureSortCore cfg eager env d e
+      = (whnf cfg eager env d e >>= fun w =>
          match w with
          | .sort u => pure u
          | _ => throw (.invalid "expected a sort")) := rfl
@@ -294,8 +294,8 @@ theorem inferLamsLeaf_sound {d : Nat} {t : Expr}
     {k : Nat} {fvs : List Expr} {stk : List Expr}
     {res : Expr}
     (hlen : stk.length = k)
-    (hrun : inferLamsLeaf (pureFns mode eager env) d t k fvs stk = .ok res) :
-    (inferTypeCore mode eager env (d + k) (t.instantiateList fvs) >>=
+    (hrun : inferLamsLeaf (pureFns cfg eager env) d t k fvs stk = .ok res) :
+    (inferTypeCore cfg eager env (d + k) (t.instantiateList fvs) >>=
       fun bt => inferLamsWrap d stk (k - 1) bt) = .ok res := by
   unfold inferLamsLeaf at hrun
   obtain ⟨bt, hbt, hrun⟩ := bind_okB hrun
@@ -321,8 +321,8 @@ theorem inferLams_sound {d : Nat} :
     ∀ (fuel : Nat) (t : Expr) (k : Nat) (fvs : List Expr)
       (stk : List Expr) (res : Expr),
       stk.length = k →
-      inferLams (pureFns mode eager env) d fuel t k fvs stk = .ok res →
-      (inferTypeCore mode eager env (d + k) (t.instantiateList fvs) >>=
+      inferLams (pureFns cfg eager env) d fuel t k fvs stk = .ok res →
+      (inferTypeCore cfg eager env (d + k) (t.instantiateList fvs) >>=
         fun bt => inferLamsWrap d stk (k - 1) bt) = .ok res := by
   intro fuel
   induction fuel with
@@ -379,15 +379,15 @@ theorem inferLams_sound {d : Nat} :
 run (the chained per-level `ensureSort`s reduce by `whnf_sort`). -/
 theorem inferPisWrap_sort {d : Nat} :
     ∀ (stk : List Level) (j : Nat) (v : Level),
-      inferPisWrap (pureFns mode eager env) env d stk j (.sort v)
+      inferPisWrap (pureFns cfg eager env) env d stk j (.sort v)
         = (inferPisOut stk v).map Expr.sort := by
   intro stk
   induction stk with
   | nil => intro j v; rfl
   | cons u rest ih =>
     intro j v
-    show (ensureSort (pureFns mode eager env) env (d + j + 1) (.sort v) >>=
-      fun v' => inferPisWrap (pureFns mode eager env) env d rest (j - 1)
+    show (ensureSort (pureFns cfg eager env) env (d + j + 1) (.sort v) >>=
+      fun v' => inferPisWrap (pureFns cfg eager env) env d rest (j - 1)
           (.sort (.imax u v'))) = _
     rw [ensureSort_def, ensureSortCore_eq, whnf_sort, okB_bind]
     dsimp only
@@ -399,10 +399,10 @@ theorem inferPisLeaf_sound {d : Nat} {t : Expr}
     {k : Nat} {fvs : List Expr} {stk : List Level}
     {res : Expr}
     (hlen : stk.length = k) (hk : 1 ≤ k)
-    (hrun : inferPisLeaf (pureFns mode eager env) d t k fvs stk
+    (hrun : inferPisLeaf (pureFns cfg eager env) d t k fvs stk
       = .ok res) :
-    (inferTypeCore mode eager env (d + k) (t.instantiateList fvs) >>=
-      fun bt => inferPisWrap (pureFns mode eager env) env d stk
+    (inferTypeCore cfg eager env (d + k) (t.instantiateList fvs) >>=
+      fun bt => inferPisWrap (pureFns cfg eager env) env d stk
         (k - 1) bt) = .ok res := by
   unfold inferPisLeaf at hrun
   obtain ⟨bt, hbt, hrun⟩ := bind_okB hrun
@@ -430,8 +430,8 @@ theorem inferPisLeaf_sound {d : Nat} {t : Expr}
   | cons u rest =>
     have hkeq : d + (k - 1) + 1 = d + k := by omega
     rw [hbt, okB_bind]
-    show (ensureSort (pureFns mode eager env) env (d + (k - 1) + 1)
-        bt >>= fun v' => inferPisWrap (pureFns mode eager env) env d rest
+    show (ensureSort (pureFns cfg eager env) env (d + (k - 1) + 1)
+        bt >>= fun v' => inferPisWrap (pureFns cfg eager env) env d rest
           ((k - 1) - 1) (.sort (.imax u v'))) = _
     rw [ensureSort_def, ensureSortCore_eq, hkeq, hww, okB_bind]
     dsimp only
@@ -448,9 +448,9 @@ theorem inferPis_sound {d : Nat} :
     ∀ (fuel : Nat) (t : Expr) (k : Nat) (fvs : List Expr)
       (stk : List Level) (res : Expr),
       stk.length = k → 1 ≤ k →
-      inferPis (pureFns mode eager env) d fuel t k fvs stk = .ok res →
-      (inferTypeCore mode eager env (d + k) (t.instantiateList fvs) >>=
-        fun bt => inferPisWrap (pureFns mode eager env) env d stk
+      inferPis (pureFns cfg eager env) d fuel t k fvs stk = .ok res →
+      (inferTypeCore cfg eager env (d + k) (t.instantiateList fvs) >>=
+        fun bt => inferPisWrap (pureFns cfg eager env) env d stk
           (k - 1) bt) = .ok res := by
   intro fuel
   induction fuel with

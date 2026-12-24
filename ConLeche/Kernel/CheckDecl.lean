@@ -225,11 +225,13 @@ def checkDeclsPure (ops : CheckerOps m) (allowAxioms : Bool) (pins : List NatOpP
 empty environment (`PureRun.of_foldlM`); the modular checks accept a module's own records by
 one from its context (`Modular.ImportOk.accepted`); every accepting run of the cached fold the
 binary runs, from a well-formed canonical index, is one (`Cached.DeclsRun.pureRun`,
-`ConLeche/Verify/Cached/PureRun.lean`). -/
-inductive PureRun (allowAxioms : Bool) (pins : List NatOpPinSet) : List Declaration → Env → Env → Prop where
-  | nil (E : Env) : PureRun allowAxioms pins [] E E
+`ConLeche/Verify/Cached/PureRun.lean`).  `lim` is the maximum `Nat` size the run
+checks at (`CoreConfig.maxNatSize`). -/
+inductive PureRun (lim : Nat) (allowAxioms : Bool) (pins : List NatOpPinSet) :
+    List Declaration → Env → Env → Prop where
+  | nil (E : Env) : PureRun lim allowAxioms pins [] E E
   | cons {d : Declaration} {ds : List Declaration} {E E₁ E' : Env}
-      (h : checkDecl .verified (pureOps .verified) allowAxioms pins E d = .ok E₁)
-      (rest : PureRun allowAxioms pins ds E₁ E') : PureRun allowAxioms pins (d :: ds) E E'
+      (h : checkDecl (.verified lim) (pureOps (.verified lim)) allowAxioms pins E d = .ok E₁)
+      (rest : PureRun lim allowAxioms pins ds E₁ E') : PureRun lim allowAxioms pins (d :: ds) E E'
 
 end ConLeche

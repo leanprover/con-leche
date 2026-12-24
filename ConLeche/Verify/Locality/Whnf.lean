@@ -164,11 +164,11 @@ section Bodies
 variable (K : KR N r₂ r₁) (d : Nat) (hx : Agree N env₁ env₂)
 include K hx
 
-theorem majorToCtor_rel (mode : CheckMode) (name : Name) (isK : Bool) {rules : List RecRule}
+theorem majorToCtor_rel (cfg : CoreConfig) (name : Name) (isK : Bool) {rules : List RecRule}
     {major : Expr} (hrc : ∀ rl ∈ rules, N rl.ctor)
     (hm : Sc N major) :
-    Rel (Sc N) (majorToCtor mode r₂ env₂ d name isK rules major)
-      (majorToCtor mode r₁ env₁ d name isK rules major) := by
+    Rel (Sc N) (majorToCtor cfg r₂ env₂ d name isK rules major)
+      (majorToCtor cfg r₁ env₁ d name isK rules major) := by
   unfold majorToCtor
   rw [isCtorApp_ext hx hm]
   refine Rel.ite (fun _ => Rel.ok hm) fun _ => ?_
@@ -240,37 +240,37 @@ theorem majorToCtor_rel (mode : CheckMode) (name : Name) (isK : Bool) {rules : L
         | _ => exact Rel.ok hm
 
 /-- The non-K major's tail, past the rescue on the major as found. -/
-theorem prepareTail_rel (mode : CheckMode) (name : Name) (isK : Bool) {rules : List RecRule}
+theorem prepareTail_rel (cfg : CoreConfig) (name : Name) (isK : Bool) {rules : List RecRule}
     {mE : Expr} (hrc : ∀ rl ∈ rules, N rl.ctor)
     (hmE : Sc N mE) :
     Rel (Sc N)
       (if (isCtorApp env₂ mE && !mE.isNatSuccApp) = true then pure mE
         else do if ← majorIsProof r₂ env₂ d rules mE then pure mE else
         let major₀ ← r₂.whnf d mE
-        majorToCtor mode r₂ env₂ d name isK rules (litToCtorIfNat env₂ major₀))
+        majorToCtor cfg r₂ env₂ d name isK rules (litToCtorIfNat env₂ major₀))
       (if (isCtorApp env₁ mE && !mE.isNatSuccApp) = true then pure mE
         else do if ← majorIsProof r₁ env₁ d rules mE then pure mE else
         let major₀ ← r₁.whnf d mE
-        majorToCtor mode r₁ env₁ d name isK rules (litToCtorIfNat env₁ major₀)) := by
+        majorToCtor cfg r₁ env₁ d name isK rules (litToCtorIfNat env₁ major₀)) := by
   rw [isCtorApp_ext hx hmE]
   refine Rel.ite (fun _ => Rel.ok hmE) fun _ => ?_
   refine Rel.bind (majorIsProof_rel K d hx hrc hmE) fun p _ => Rel.iteB p (fun _ => Rel.ok hmE) fun _ => ?_
   refine Rel.bind (K.whnf d hmE) fun m₀ hm₀ => ?_
   rw [litToCtorIfNat_ext hx hm₀]
-  exact majorToCtor_rel K d hx mode name isK hrc (res_litToCtorIfNat hm₀)
+  exact majorToCtor_rel K d hx cfg name isK hrc (res_litToCtorIfNat hm₀)
 
-theorem prepareMajor_rel (mode : CheckMode) (name : Name) (isK : Bool) {rules : List RecRule}
+theorem prepareMajor_rel (cfg : CoreConfig) (name : Name) (isK : Bool) {rules : List RecRule}
     {major : Expr} (hrc : ∀ rl ∈ rules, N rl.ctor)
     (hm : Sc N major) :
-    Rel (Sc N) (prepareMajor mode r₂ env₂ d name isK rules major)
-      (prepareMajor mode r₁ env₁ d name isK rules major) := by
+    Rel (Sc N) (prepareMajor cfg r₂ env₂ d name isK rules major)
+      (prepareMajor cfg r₁ env₁ d name isK rules major) := by
   unfold prepareMajor
-  refine Rel.ite (fun _ => majorToCtor_rel K d hx mode name isK hrc hm) fun _ => ?_
-  exact Rel.bind (majorToCtor_rel K d hx mode name isK hrc hm) fun mE hmE =>
-    prepareTail_rel K d hx mode name isK hrc hmE
+  refine Rel.ite (fun _ => majorToCtor_rel K d hx cfg name isK hrc hm) fun _ => ?_
+  exact Rel.bind (majorToCtor_rel K d hx cfg name isK hrc hm) fun mE hmE =>
+    prepareTail_rel K d hx cfg name isK hrc hmE
 
 theorem reduceNat_rel {e : Expr} (he : Sc N e) :
-    Rel (ResO N) (reduceNat r₂ env₂ d e) (reduceNat r₁ env₁ d e) := by
+    Rel (ResO N) (reduceNat cfg r₂ env₂ d e) (reduceNat cfg r₁ env₁ d e) := by
   match e, he with
   | .bvar _, _ | .fvar _ _, _ | .sort _, _ | .lam _ _, _ | .forallE _ _, _
   | .letE _ _ _, _ | .lit _, _ | .proj _ _ _, _ | .const _ _, _ => exact Rel.ok resO_none
@@ -346,8 +346,8 @@ theorem reduceNat_rel {e : Expr} (he : Sc N e) :
                 exact Rel.ok fun x h => res_natOpResult hx hc
                   (nat_of_rawNatLit hw₁ hr₁) h
 
-theorem iotaRec_rel (mode : CheckMode) {e : Expr} (he : Sc N e) :
-    Rel (ResO N) (iotaRec mode r₂ env₂ d e) (iotaRec mode r₁ env₁ d e) := by
+theorem iotaRec_rel (cfg : CoreConfig) {e : Expr} (he : Sc N e) :
+    Rel (ResO N) (iotaRec cfg r₂ env₂ d e) (iotaRec cfg r₁ env₁ d e) := by
   unfold iotaRec
   cases hfn : e.getAppFn with
   | const c us =>
@@ -363,7 +363,7 @@ theorem iotaRec_rel (mode : CheckMode) {e : Expr} (he : Sc N e) :
         refine Rel.ite (fun _ => ?_) fun _ => Rel.ok resO_none
         have hN := res_head he hfn
         have hrc : ∀ rl ∈ rules, N rl.ctor := fun rl hrl => (hx.rule hN hfc rl hrl).1
-        refine Rel.bind (prepareMajor_rel K d hx mode c isK hrc
+        refine Rel.bind (prepareMajor_rel K d hx cfg c isK hrc
           (res_getD hargs res_bvar)) fun major hmaj => ?_
         cases hfm : major.getAppFn with
         | const cj usj =>
@@ -413,12 +413,12 @@ theorem iotaRec_rel (mode : CheckMode) {e : Expr} (he : Sc N e) :
   | _ => exact Rel.ok resO_none
 
 omit d in
-theorem recEtaTele_rel (mode : CheckMode) :
+theorem recEtaTele_rel (cfg : CoreConfig) :
     ∀ (k d : Nat) {f T : Expr}, Sc N f → Sc N T →
-      Rel (ResO N) (recEtaTele mode r₂ env₂ k d f T) (recEtaTele mode r₁ env₁ k d f T)
+      Rel (ResO N) (recEtaTele cfg r₂ env₂ k d f T) (recEtaTele cfg r₁ env₁ k d f T)
   | 0, d, f, T, hf, hT => by
     unfold recEtaTele
-    refine Rel.bind (iotaRec_rel K d hx mode hf) fun o ho => ?_
+    refine Rel.bind (iotaRec_rel K d hx cfg hf) fun o ho => ?_
     cases o with
     | none => exact Rel.ok resO_none
     | some e =>
@@ -436,7 +436,7 @@ theorem recEtaTele_rel (mode : CheckMode) :
       obtain ⟨hd, hbd⟩ := res_forall.mp hw
       have hv : Sc N (Expr.fvar d dom) := res_fvar.mpr hd
       dsimp only
-      refine Rel.bind (recEtaTele_rel mode k (d + 1) (res_app.mpr ⟨hf, hv⟩) (res_open hd hbd))
+      refine Rel.bind (recEtaTele_rel cfg k (d + 1) (res_app.mpr ⟨hf, hv⟩) (res_open hd hbd))
         fun o ho => ?_
       cases o with
       | none => exact Rel.ok resO_none
@@ -445,8 +445,8 @@ theorem recEtaTele_rel (mode : CheckMode) :
           res_lam.mpr ⟨hd, res_abstract1 d e 0 (ho e rfl)⟩
     | _ => exact Rel.ok resO_none
 
-theorem recEtaCert_rel (mode : CheckMode) {a b : Expr} (ha : Sc N a) (hb : Sc N b) :
-    Rel TT (recEtaCert mode r₂ env₂ d a b) (recEtaCert mode r₁ env₁ d a b) := by
+theorem recEtaCert_rel (cfg : CoreConfig) {a b : Expr} (ha : Sc N a) (hb : Sc N b) :
+    Rel TT (recEtaCert cfg r₂ env₂ d a b) (recEtaCert cfg r₁ env₁ d a b) := by
   unfold recEtaCert
   rw [recEtaPartial_ext hx hb]
   refine Rel.ite (fun _ => Rel.ok trivial) fun _ => ?_
@@ -455,17 +455,17 @@ theorem recEtaCert_rel (mode : CheckMode) {a b : Expr} (ha : Sc N a) (hb : Sc N 
   | some k =>
     dsimp only
     refine Rel.bind (K.inferIO d hb) fun tb htb =>
-      Rel.bind (recEtaTele_rel K hx mode k d hb htb) fun o ho => ?_
+      Rel.bind (recEtaTele_rel K hx cfg k d hb htb) fun o ho => ?_
     cases o with
     | none => exact Rel.ok trivial
     | some lam => exact K.defeq d ha (ho lam rfl)
 
-theorem stuckIrrel_rel (mode : CheckMode) {a b : Expr} (ha : Sc N a) (hb : Sc N b) :
-    Rel TT (stuckIrrel mode r₂ env₂ d a b) (stuckIrrel mode r₁ env₁ d a b) := by
+theorem stuckIrrel_rel (cfg : CoreConfig) {a b : Expr} (ha : Sc N a) (hb : Sc N b) :
+    Rel TT (stuckIrrel cfg r₂ env₂ d a b) (stuckIrrel cfg r₁ env₁ d a b) := by
   unfold stuckIrrel
-  refine Rel.bind (recEtaCert_rel K d hx mode ha hb) fun v₁ _ => ?_
+  refine Rel.bind (recEtaCert_rel K d hx cfg ha hb) fun v₁ _ => ?_
   refine Rel.iteB v₁ (fun _ => Rel.ok trivial) fun _ => ?_
-  refine Rel.bind (recEtaCert_rel K d hx mode hb ha) fun v₂ _ => ?_
+  refine Rel.bind (recEtaCert_rel K d hx cfg hb ha) fun v₂ _ => ?_
   refine Rel.iteB v₂ (fun _ => Rel.ok trivial) fun _ => ?_
   refine Rel.bind (structEtaCert_rel K d hx ha hb) fun v _ => ?_
   refine Rel.iteB v (fun _ => Rel.ok trivial) fun _ => ?_
@@ -477,10 +477,10 @@ theorem stuckIrrel_rel (mode : CheckMode) {a b : Expr} (ha : Sc N a) (hb : Sc N 
 omit K in
 /-- The projection rule reads the extension as the base, at a resolved scrutinee of a stored
 structure, and its reduct resolves. -/
-theorem reduceProjCore_ext (mode : CheckMode) {sn : Name} (i : Nat) {c : Expr}
+theorem reduceProjCore_ext (cfg : CoreConfig) {sn : Name} (i : Nat) {c : Expr}
     (hsn : N sn) (hc : Sc N c) :
-    reduceProjCore mode env₂ sn i c = reduceProjCore mode env₁ sn i c ∧
-      ResO N (reduceProjCore mode env₁ sn i c) := by
+    reduceProjCore cfg env₂ sn i c = reduceProjCore cfg env₁ sn i c ∧
+      ResO N (reduceProjCore cfg env₁ sn i c) := by
   refine ⟨?_, fun x h => ?_⟩
   · unfold reduceProjCore
     rw [litProj?_ext hx hc, hx.findProj hsn]
@@ -494,8 +494,8 @@ theorem reduceProjCore_ext (mode : CheckMode) {sn : Name} (i : Nat) {c : Expr}
       cases hfn : c.getAppFn with
       | const k us =>
         dsimp only
-        have hcert : projCertAt env₂ mode.verifiedChecks k c.getAppArgs =
-            projCertAt env₁ mode.verifiedChecks k c.getAppArgs := by
+        have hcert : projCertAt env₂ cfg.mode.verifiedChecks k c.getAppArgs =
+            projCertAt env₁ cfg.mode.verifiedChecks k c.getAppArgs := by
           unfold projCertAt projCert
           rw [hx.find (res_head hc hfn)]
         rw [hcert]
@@ -504,8 +504,8 @@ theorem reduceProjCore_ext (mode : CheckMode) {sn : Name} (i : Nat) {c : Expr}
     · exact res_litProj? hc hl
     · exact res_getD (res_getAppArgs hc) res_bvar
 
-theorem whnfCoreBody_rel (mode : CheckMode) (c : Bool) {e : Expr} (he : Sc N e) :
-    Rel (Sc N) (whnfCoreBody mode r₂ env₂ c d e) (whnfCoreBody mode r₁ env₁ c d e) := by
+theorem whnfCoreBody_rel (cfg : CoreConfig) (c : Bool) {e : Expr} (he : Sc N e) :
+    Rel (Sc N) (whnfCoreBody cfg r₂ env₂ c d e) (whnfCoreBody cfg r₁ env₁ c d e) := by
   match e, he with
   | .sort _, he | .fvar _ _, he | .forallE _ _, he | .lam _ _, he | .const _ _, he
   | .lit _, he => exact Rel.ok he
@@ -517,13 +517,13 @@ theorem whnfCoreBody_rel (mode : CheckMode) (c : Bool) {e : Expr} (he : Sc N e) 
     obtain ⟨hf, ha⟩ := res_app.mp he
     refine Rel.bind (K.whnfCore c d hf) fun f' hf' => ?_
     have hrest : Rel (Sc N)
-        (do match ← iotaRec mode r₂ env₂ d (.app f' a) with
+        (do match ← iotaRec cfg r₂ env₂ d (.app f' a) with
           | some e'' => r₂.whnfCore c d e''
           | none => pure (.app f' a))
-        (do match ← iotaRec mode r₁ env₁ d (.app f' a) with
+        (do match ← iotaRec cfg r₁ env₁ d (.app f' a) with
           | some e'' => r₁.whnfCore c d e''
           | none => pure (.app f' a)) := by
-      refine Rel.bind (iotaRec_rel K d hx mode (res_app.mpr ⟨hf', ha⟩)) fun o ho => ?_
+      refine Rel.bind (iotaRec_rel K d hx cfg (res_app.mpr ⟨hf', ha⟩)) fun o ho => ?_
       cases o with
       | none => exact Rel.ok (res_app.mpr ⟨hf', ha⟩)
       | some e'' => exact K.whnfCore c d (ho _ rfl)
@@ -533,16 +533,16 @@ theorem whnfCoreBody_rel (mode : CheckMode) (c : Bool) {e : Expr} (he : Sc N e) 
   | .proj sn i pe, he =>
     obtain ⟨hsn, hpe⟩ := res_proj.mp he
     have hrest : ∀ c', Sc N c' → Rel (Sc N)
-        (match reduceProjCore mode env₂ sn i c' with
+        (match reduceProjCore cfg env₂ sn i c' with
           | some m' => r₂.whnfCore c d m'
           | none => pure (.proj sn i pe))
-        (match reduceProjCore mode env₁ sn i c' with
+        (match reduceProjCore cfg env₁ sn i c' with
           | some m' => r₁.whnfCore c d m'
           | none => pure (.proj sn i pe)) := by
       intro c' hc'
-      obtain ⟨heq, ho⟩ := reduceProjCore_ext hx mode i hsn hc'
+      obtain ⟨heq, ho⟩ := reduceProjCore_ext hx cfg i hsn hc'
       rw [heq]
-      cases hr : reduceProjCore mode env₁ sn i c' with
+      cases hr : reduceProjCore cfg env₁ sn i c' with
       | none => exact Rel.ok he
       | some m' => exact K.whnfCore c d (ho _ hr)
     cases c with
@@ -550,7 +550,7 @@ theorem whnfCoreBody_rel (mode : CheckMode) (c : Bool) {e : Expr} (he : Sc N e) 
     | false => exact Rel.bind (K.whnf d hpe) hrest
 
 theorem whnfBody_rel {e : Expr} (he : Sc N e) :
-    Rel (Sc N) (whnfBody r₂ env₂ d e) (whnfBody r₁ env₁ d e) := by
+    Rel (Sc N) (whnfBody cfg r₂ env₂ d e) (whnfBody cfg r₁ env₁ d e) := by
   simp only [whnfBody, whnfStep]
   refine Rel.bind (K.whnfCore false d he) fun e₁ he₁ => ?_
   refine Rel.bind (reduceNat_rel K d hx he₁) fun o ho => ?_
@@ -671,7 +671,7 @@ variable (K : KR N r₂ r₁) (hx : Agree N env₁ env₂)
 include K hx
 
 theorem inferBody_rel (d : Nat) {e : Expr} (he : Sc N e) :
-    Rel (Sc N) (inferBody r₂ env₂ d e) (inferBody r₁ env₁ d e) := by
+    Rel (Sc N) (inferBody cfg r₂ env₂ d e) (inferBody cfg r₁ env₁ d e) := by
   match e, he with
   | .sort _, _ => exact Rel.ok res_sort
   | .bvar _, _ => exact Rel.err _
@@ -748,7 +748,7 @@ theorem inferBody_rel (d : Nat) {e : Expr} (he : Sc N e) :
     · exact K.infer d (res_instantiate1 hv b 0 hb)
 
 theorem inferBodyIO_rel (d : Nat) {e : Expr} (he : Sc N e) :
-    Rel (Sc N) (inferBodyIO r₂.ioView env₂ d e) (inferBodyIO r₁.ioView env₁ d e) := by
+    Rel (Sc N) (inferBodyIO cfg r₂.ioView env₂ d e) (inferBodyIO cfg r₁.ioView env₁ d e) := by
   have KI := K.ioView
   match e, he with
   | .sort _, _ => exact Rel.ok res_sort

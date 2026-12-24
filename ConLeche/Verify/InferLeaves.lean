@@ -22,7 +22,7 @@ annotation).
 
 namespace ConLeche
 
-variable {mode : CheckMode} {eager : Bool}
+variable {cfg : CoreConfig} {eager : Bool}
 
 open Expr in
 /-- Peeling a `∀`-telescope along scoped arguments preserves
@@ -323,21 +323,21 @@ theorem looseBVars_reduceOps (henv : EnvWF env) :
 
 /-- The stuck-major rescue checks its fabrication's scope, bvar bound
 and leaves at run time (`majorToCtor_inv`). -/
-theorem wscoped_major {r : CoreFns} : MajorKeeps mode env (fun (_ : ι) d e => WScoped d e) r :=
+theorem wscoped_major {r : CoreFns} : MajorKeeps cfg env (fun (_ : ι) d e => WScoped d e) r :=
   fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hs hm => by
     rcases majorToCtor_inv hs with rfl | h
     · exact hm
     · exact WScoped.of_wscopedB h.1
 
 theorem leaves_major (S : ι → Nat × Expr → Prop) {r : CoreFns} :
-    MajorKeeps mode env (fun i _ e => ∀ l ∈ e.fvarLeaves, S i l) r :=
+    MajorKeeps cfg env (fun i _ e => ∀ l ∈ e.fvarLeaves, S i l) r :=
   fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hs hm => by
     rcases majorToCtor_inv hs with rfl | h
     · exact hm
     · exact fun l hl => hm l (by simpa using List.all_eq_true.mp h.2.2.1 l hl)
 
 theorem looseBVars_major {r : CoreFns} :
-    MajorKeeps mode env (fun (_ : ι) _ e => e.looseBVarsBounded 0 = true) r :=
+    MajorKeeps cfg env (fun (_ : ι) _ e => e.looseBVarsBounded 0 = true) r :=
   fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hs hm => by
     rcases majorToCtor_inv hs with rfl | h
     · exact hm
@@ -431,18 +431,18 @@ end Families
 /-! ## The knot -/
 
 theorem scopedIn_knot {env : Env} (henv : EnvWF env) :
-    (∀ c, Keeps ScopedIn (fun d e => whnfCore mode eager env d e c)) ∧
-      Keeps ScopedIn (whnf mode eager env) ∧ Keeps ScopedIn (inferTypeCore mode eager env) ∧
-      Keeps ScopedIn (inferTypeIO mode eager env) :=
+    (∀ c, Keeps ScopedIn (fun d e => whnfCore cfg eager env d e c)) ∧
+      Keeps ScopedIn (whnf cfg eager env) ∧ Keeps ScopedIn (inferTypeCore cfg eager env) ∧
+      Keeps ScopedIn (inferTypeIO cfg eager env) :=
   knot_keeps ((wscoped_reduceOps henv).and (leaves_reduceOps henv id)) (scopedIn_inferOps henv)
     fun _ _ _ => wscoped_major.and (leaves_major id)
 
 /-- Head normalization and the reduction loop preserve
 well-scopedness. -/
 theorem whnfPres_WScoped {env : Env} (henv : EnvWF env) :
-    (∀ {c : Bool} {d : Nat} {e e' : Expr}, whnfCore mode eager env d e c = .ok e' →
+    (∀ {c : Bool} {d : Nat} {e e' : Expr}, whnfCore cfg eager env d e c = .ok e' →
       WScoped d e → WScoped d e') ∧
-    (∀ {d : Nat} {e e' : Expr}, whnf mode eager env d e = .ok e' →
+    (∀ {d : Nat} {e e' : Expr}, whnf cfg eager env d e = .ok e' →
       WScoped d e → WScoped d e') :=
   ⟨fun h hw => ((scopedIn_knot henv).1 _ h (i := fun _ => True) ⟨hw, fun _ _ => trivial⟩).1,
    fun h hw => ((scopedIn_knot henv).2.1 h (i := fun _ => True) ⟨hw, fun _ _ => trivial⟩).1⟩
@@ -450,38 +450,38 @@ theorem whnfPres_WScoped {env : Env} (henv : EnvWF env) :
 /-- Head normalization preserves well-scopedness. -/
 theorem whnfCore_WScoped {env : Env} (henv : EnvWF env)
     {d : Nat} {e e' : Expr} {c : Bool}
-    (h : whnfCore mode eager env d e c = .ok e') (hw : WScoped d e) : WScoped d e' :=
+    (h : whnfCore cfg eager env d e c = .ok e') (hw : WScoped d e) : WScoped d e' :=
   (whnfPres_WScoped henv).1 h hw
 
 /-- The reduction loop preserves well-scopedness. -/
 theorem whnf_WScoped {env : Env} (henv : EnvWF env)
     {d : Nat} {e e' : Expr}
-    (h : whnf mode eager env d e = .ok e' ) (hw : WScoped d e) : WScoped d e' :=
+    (h : whnf cfg eager env d e = .ok e' ) (hw : WScoped d e) : WScoped d e' :=
   (whnfPres_WScoped henv).2 h hw
 
 theorem inferTypeCore_WScoped {env : Env} (henv : EnvWF env) :
     ∀ {d : Nat} {e t : Expr},
-      inferTypeCore mode eager env d e = .ok t → WScoped d e → WScoped d t :=
+      inferTypeCore cfg eager env d e = .ok t → WScoped d e → WScoped d t :=
   fun h hw => ((scopedIn_knot henv).2.2.1 h (i := fun _ => True) ⟨hw, fun _ _ => trivial⟩).1
 
 /-- The knot's io slot preserves scoping. -/
 theorem inferTypeIO_WScoped {env : Env} (henv : EnvWF env)
     {d : Nat} {e t : Expr}
-    (h : inferTypeIO mode eager env d e = .ok t) (hw : WScoped d e) :
+    (h : inferTypeIO cfg eager env d e = .ok t) (hw : WScoped d e) :
     WScoped d t :=
   ((scopedIn_knot henv).2.2.2 h (i := fun _ => True) ⟨hw, fun _ _ => trivial⟩).1
 
 /-- The reduction loop only shrinks the leaf closure. -/
 theorem whnf_fvarLeaves {env : Env} (henv : EnvWF env)
     {d : Nat} {e e' : Expr}
-    (h : whnf mode eager env d e = .ok e') :
+    (h : whnf cfg eager env d e = .ok e') :
     ∀ l ∈ e'.fvarLeaves, l ∈ e.fvarLeaves :=
   (knot_keeps_whnf (leaves_reduceOps henv id) fun _ _ => leaves_major id).2 h
     (i := (· ∈ e.fvarLeaves)) fun _ hl => hl
 
 /-- Head normalization preserves the bvar bound. -/
 theorem whnfCore_looseBVars {env : Env} (henv : EnvWF env) {d : Nat} {e e' : Expr} {c : Bool}
-    (h : whnfCore mode eager env d e c = .ok e')
+    (h : whnfCore cfg eager env d e c = .ok e')
     (hb : e.looseBVarsBounded 0 = true) : e'.looseBVarsBounded 0 = true :=
   (knot_keeps_whnf (ι := Unit) (looseBVars_reduceOps henv) fun _ _ => looseBVars_major).1 c h
     (i := ()) hb
@@ -489,20 +489,20 @@ theorem whnfCore_looseBVars {env : Env} (henv : EnvWF env) {d : Nat} {e e' : Exp
 /-- The reduction loop preserves the bvar bound. -/
 theorem whnf_looseBVars {env : Env} (henv : EnvWF env)
     {d : Nat} {e e' : Expr}
-    (h : whnf mode eager env d e = .ok e')
+    (h : whnf cfg eager env d e = .ok e')
     (hb : e.looseBVarsBounded 0 = true) : e'.looseBVarsBounded 0 = true :=
   (knot_keeps_whnf (ι := Unit) (looseBVars_reduceOps henv) fun _ _ => looseBVars_major).2 h
     (i := ()) hb
 
 theorem inferTypeCore_fvarLeaves {env : Env} (henv : EnvWF env) :
     ∀ {d : Nat} {e t : Expr},
-      inferTypeCore mode eager env d e = .ok t → WScoped d e →
+      inferTypeCore cfg eager env d e = .ok t → WScoped d e →
           ∀ l ∈ t.fvarLeaves, l ∈ e.fvarLeaves :=
   fun h hw => ((scopedIn_knot henv).2.2.1 h (i := (· ∈ _)) ⟨hw, fun _ hl => hl⟩).2
 
 theorem inferTypeCore_looseBVars {env : Env} (henv : EnvWF env) :
     ∀ {d : Nat} {e t : Expr},
-      inferTypeCore mode eager env d e = .ok t → WScoped d e → e.looseBVarsBounded 0 = true →
+      inferTypeCore cfg eager env d e = .ok t → WScoped d e → e.looseBVarsBounded 0 = true →
           Expr.LeavesBounded e → t.looseBVarsBounded 0 = true :=
   fun h _ hb hL => ((knot_keeps ((looseBVars_reduceOps henv).and
     (leaves_reduceOps henv fun _ l => l.2.looseBVarsBounded 0 = true)) (bvarClosed_inferOps henv)

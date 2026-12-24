@@ -19,7 +19,7 @@ statements the higher layers consume.
 
 namespace ConLeche
 
-variable {mode : CheckMode} {eager : Bool}
+variable {cfg : CoreConfig} {eager : Bool}
 
 /-- The binder node of a kind: a λ (`true`) or a ∀ (`false`), the
 shapes `Expr.binderPair?` reads. -/
@@ -38,19 +38,19 @@ theorem Expr.binderPair?_some {lam : Bool} {B₁ B₂ t₁ b₁ t₂ b₂ : Expr
 /-! ## Unfolding -/
 
 theorem whnfCore_unfold (env : Env) (d : Nat) (e : Expr) {c : Bool} :
-    whnfCore mode eager env d e c = whnfCoreBody mode (pureFns mode eager env) env c d e := by
+    whnfCore cfg eager env d e c = whnfCoreBody cfg (pureFns cfg eager env) env c d e := by
   rw [whnfCore.eq_1]; rfl
 
 theorem whnf_unfold (env : Env) (d : Nat) (e : Expr) :
-    whnf mode eager env d e = whnfBody (pureFns mode eager env) env d e := by
+    whnf cfg eager env d e = whnfBody cfg (pureFns cfg eager env) env d e := by
   rw [whnf.eq_1]; rfl
 
 theorem inferTypeCore_unfold (env : Env) (d : Nat) (e : Expr) :
-    inferTypeCore mode eager env d e = inferBody (pureFns mode eager env) env d e := by
+    inferTypeCore cfg eager env d e = inferBody cfg (pureFns cfg eager env) env d e := by
   rw [inferTypeCore.eq_1]; rfl
 
 theorem isDefEqCore_unfold (env : Env) (d : Nat) (a b : Expr) :
-    isDefEqCore mode eager env d a b = defeqBody mode eager (pureFns mode eager env) env d a b := by
+    isDefEqCore cfg eager env d a b = defeqBody cfg eager (pureFns cfg eager env) env d a b := by
   rw [isDefEqCore.eq_1]; rfl
 
 /-! ## The io slot (tasks #170, #172 B4, #346)
@@ -60,25 +60,25 @@ The io slot `inferIO` is the io body over the knot's io view
 the full knot's, its `infer` slot is the io slot itself. -/
 
 theorem inferTypeIO_unfold (env : Env) (d : Nat) (e : Expr) :
-    inferTypeIO mode eager env d e =
-      inferBodyIO (CoreFns.ioView (pureFns mode eager env)) env d e := by
+    inferTypeIO cfg eager env d e =
+      inferBodyIO cfg (CoreFns.ioView (pureFns cfg eager env)) env d e := by
   rw [inferTypeIO.eq_1]; rfl
 
 theorem inferTypeIO_def (env : Env) (d : Nat) (e : Expr) :
-    (pureFns mode eager env).inferIO d e = inferTypeIO mode eager env d e := rfl
+    (pureFns cfg eager env).inferIO d e = inferTypeIO cfg eager env d e := rfl
 
 theorem whnfCore_def (env : Env) (d : Nat) (e : Expr) {c : Bool} :
-    (pureFns mode eager env).whnfCore c d e = whnfCore mode eager env d e c := rfl
+    (pureFns cfg eager env).whnfCore c d e = whnfCore cfg eager env d e c := rfl
 
 theorem whnf_def (env : Env) (d : Nat) (e : Expr) :
-    (pureFns mode eager env).whnf d e = whnf mode eager env d e := rfl
+    (pureFns cfg eager env).whnf d e = whnf cfg eager env d e := rfl
 
 theorem infer_def (env : Env) (d : Nat) (e : Expr) :
-    (pureFns mode eager env).infer d e = inferTypeCore mode eager env d e := rfl
+    (pureFns cfg eager env).infer d e = inferTypeCore cfg eager env d e := rfl
 
 /-- **The eager slot is the eager tower's `defeq`** (task #353). -/
 theorem defeqE_def (env : Env) (d : Nat) (a b : Expr) :
-    (pureFns mode eager env).defeqE d a b = isDefEqCore mode true env d a b := rfl
+    (pureFns cfg eager env).defeqE d a b = isDefEqCore cfg true env d a b := rfl
 
 /-- The eager flag an application argument's type is compared at (task
 #353): the eager tower for an `eagerReduce _ _` argument (`defeqArg`). -/
@@ -88,14 +88,14 @@ theorem defeqE_def (env : Env) (d : Nat) (a b : Expr) :
 /-- The full-grade argument check, read as one comparison at the
 argument's flag. -/
 theorem defeqArg_def (env : Env) (d : Nat) (a ta ty : Expr) :
-    defeqArg (pureFns mode eager env) d a ta ty =
-      isDefEqCore mode (argEager eager a) env d ta ty := by
+    defeqArg (pureFns cfg eager env) d a ta ty =
+      isDefEqCore cfg (argEager eager a) env d ta ty := by
   unfold defeqArg argEager
   split
   · exact defeqE_def env d ta ty
   · rfl
 
 theorem ensureSort_def (env : Env) (d : Nat) (e : Expr) :
-    ensureSort (pureFns mode eager env) env d e = ensureSortCore mode eager env d e := rfl
+    ensureSort (pureFns cfg eager env) env d e = ensureSortCore cfg eager env d e := rfl
 
 end ConLeche

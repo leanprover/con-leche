@@ -13,13 +13,13 @@ names' check (`basisNamesOk`).
 
 namespace ConLeche
 
-variable {mode : CheckMode}
+variable {cfg : CoreConfig}
 
 /-- **A declaration's check, inverted**: at the declaration storing `String`, the UTF-8
 certificates in the environment before it; its own checks; at the declaration storing `String`,
 the structure's table after it; then the reserved names'. -/
 theorem checkDecl_inv {ops : CheckerOps CheckM} {allow : Bool} {pins : List NatOpPinSet} {env env₂ : Env}
-    {d : Declaration} (h : checkDecl mode ops allow pins env d = .ok env₂) :
+    {d : Declaration} (h : checkDecl cfg ops allow pins env d = .ok env₂) :
     checkDeclKind ops allow pins env d = .ok env₂ ∧ basisNamesOk d = true ∧
       (declStoresString d = true →
         checkStrCertPin ops pins env = .ok () ∧ strGateOk env₂ = true) := by
@@ -52,7 +52,7 @@ theorem checkDecl_of_kind {ops : CheckerOps CheckM} {allow : Bool} {pins : List 
     {d : Declaration} (h : checkDeclKind ops allow pins env d = .ok env₂) (hb : basisNamesOk d = true)
     (hs : declStoresString d = true →
       checkStrCertPin ops pins env = .ok () ∧ strGateOk env₂ = true) :
-    checkDecl mode ops allow pins env d = .ok env₂ := by
+    checkDecl cfg ops allow pins env d = .ok env₂ := by
   have hg : strGateBefore ops pins env d = .ok () := by
     unfold strGateBefore
     by_cases hd : declStoresString d = true

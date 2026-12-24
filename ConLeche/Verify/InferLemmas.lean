@@ -26,7 +26,7 @@ set_option linter.unusedSimpArgs false
 
 namespace ConLeche
 
-variable {mode : CheckMode} {eager : Bool}
+variable {cfg : CoreConfig} {eager : Bool}
 
 open Expr
 
@@ -51,11 +51,11 @@ happened (uniform, no certificate), or an ι step (with the stuck-major
 machinery), or the application is stuck.  Over any record. -/
 theorem whnfCoreBody_app_inv {r : CoreFns} {env : Env} {d : Nat} {f a e' : Expr}
     {c : Bool}
-    (h : whnfCoreBody mode r env c d (.app f a) = .ok e') :
+    (h : whnfCoreBody cfg r env c d (.app f a) = .ok e') :
     ∃ f', r.whnfCore c d f = .ok f' ∧
       ((∃ ty body, f' = .lam ty body ∧
           r.whnfCore c d (body.instantiate1 a) = .ok e') ∨
-        (∃ e'', iotaRec mode r env d (.app f' a) = .ok (some e'') ∧
+        (∃ e'', iotaRec cfg r env d (.app f' a) = .ok (some e'') ∧
           r.whnfCore c d e'' = .ok e') ∨
         e' = .app f' a) := by
   simp only [whnfCoreBody, CheckM.bind_eq_ok] at h
@@ -76,14 +76,14 @@ normal form is final.  Stated over any record and continuation; in
 `whnfBody`, `k` is the record's `whnf` slot. -/
 theorem whnfStep_inv {r : CoreFns} {env : Env} {d : Nat} {k : Expr → CheckM Expr}
     {e e' : Expr}
-    (h : whnfStep r env d k e = .ok e') :
+    (h : whnfStep cfg r env d k e = .ok e') :
     ∃ e₁, r.whnfCore false d e = .ok e₁ ∧
-      ((∃ e₂, reduceNat r env d e₁ = .ok (some e₂) ∧
+      ((∃ e₂, reduceNat cfg r env d e₁ = .ok (some e₂) ∧
           ((e₂.isLit = true ∧ e' = e₂) ∨ k e₂ = .ok e')) ∨
-       (reduceNat r env d e₁ = .ok none ∧
+       (reduceNat cfg r env d e₁ = .ok none ∧
         ∃ e₂, unfoldDefinition env e₁ = some e₂ ∧
           k e₂ = .ok e') ∨
-       (reduceNat r env d e₁ = .ok none ∧
+       (reduceNat cfg r env d e₁ = .ok none ∧
         unfoldDefinition env e₁ = none ∧ e' = e₁)) := by
   simp only [whnfStep, CheckM.bind_eq_ok] at h
   have ⟨e₁, hw, o, hr, h⟩ := h
@@ -109,7 +109,7 @@ shape the checker computes it (infer, then whnf to a sort).  At
 `.trusted`, which does not run the check, it is vacuous. -/
 theorem inferBody_lam_inv {r : CoreFns} {env : Env} {d : Nat}
     {ty body t : Expr}
-    (h : inferBody r env d (.lam ty body) = .ok t) :
+    (h : inferBody cfg r env d (.lam ty body) = .ok t) :
     ∃ tty u bt,
       r.infer d ty = .ok tty ∧
       r.whnf d tty = .ok (.sort u) ∧
@@ -129,7 +129,7 @@ de-gating: the per-argument re-check runs unconditionally — the former
 possibly-Prop gate of task #49 is unsound-to-model under the
 domain-relative collapse). -/
 theorem inferBody_app_inv {r : CoreFns} {env : Env} {d : Nat} {f a t : Expr}
-    (h : inferBody r env d (.app f a) = .ok t) :
+    (h : inferBody cfg r env d (.app f a) = .ok t) :
     ∃ tf ty' body', r.infer d f = .ok tf ∧
       r.whnf d tf = .ok (.forallE ty' body') ∧
       t = body'.instantiate1 a ∧
@@ -147,12 +147,12 @@ theorem inferBody_app_inv {r : CoreFns} {env : Env} {d : Nat} {f a t : Expr}
 
 /-- `inferBody_app_inv` at the knot, the argument check read at its flag. -/
 theorem inferTypeCore_app_inv {env : Env} {d : Nat} {f a t : Expr}
-    (h : inferTypeCore mode eager env d (.app f a) = .ok t) :
-    ∃ tf ty' body', inferTypeCore mode eager env d f = .ok tf ∧
-      whnf mode eager env d tf = .ok (.forallE ty' body') ∧
+    (h : inferTypeCore cfg eager env d (.app f a) = .ok t) :
+    ∃ tf ty' body', inferTypeCore cfg eager env d f = .ok tf ∧
+      whnf cfg eager env d tf = .ok (.forallE ty' body') ∧
       t = body'.instantiate1 a ∧
-      ∃ ta, inferTypeCore mode eager env d a = .ok ta ∧
-        isDefEqCore mode (argEager eager a) env d ta ty' = .ok true := by
+      ∃ ta, inferTypeCore cfg eager env d a = .ok ta ∧
+        isDefEqCore cfg (argEager eager a) env d ta ty' = .ok true := by
   rw [inferTypeCore_unfold] at h
   obtain ⟨tf, ty', body', h1, h2, h3, ta, h4, h5⟩ := inferBody_app_inv h
   rw [defeqArg_def] at h5
@@ -162,7 +162,7 @@ theorem inferTypeCore_app_inv {env : Env} {d : Nat} {f a t : Expr}
 the codomain sort is inferred from the opened body). -/
 theorem inferBody_forall_inv {r : CoreFns} {env : Env} {d : Nat}
     {ty body t : Expr}
-    (h : inferBody r env d (.forallE ty body) = .ok t) :
+    (h : inferBody cfg r env d (.forallE ty body) = .ok t) :
     ∃ tty u bt v, r.infer d ty = .ok tty ∧
       r.whnf d tty = .ok (.sort u) ∧
       r.infer (d + 1)
@@ -180,11 +180,11 @@ theorem inferBody_forall_inv {r : CoreFns} {env : Env} {d : Nat}
 
 /-- `inferBody_forall_inv` at the knot. -/
 theorem inferTypeCore_forall_inv {env : Env} {d : Nat} {ty body t : Expr}
-    (h : inferTypeCore mode eager env d (.forallE ty body) = .ok t) :
-    ∃ tty u bt v, inferTypeCore mode eager env d ty = .ok tty ∧
-      whnf mode eager env d tty = .ok (.sort u) ∧
-      inferTypeCore mode eager env (d + 1) (body.instantiate1 (.fvar d ty)) = .ok bt ∧
-      ensureSortCore mode eager env (d + 1) bt = .ok v ∧
+    (h : inferTypeCore cfg eager env d (.forallE ty body) = .ok t) :
+    ∃ tty u bt v, inferTypeCore cfg eager env d ty = .ok tty ∧
+      whnf cfg eager env d tty = .ok (.sort u) ∧
+      inferTypeCore cfg eager env (d + 1) (body.instantiate1 (.fvar d ty)) = .ok bt ∧
+      ensureSortCore cfg eager env (d + 1) bt = .ok v ∧
       t = .sort (.imax u v) :=
   inferBody_forall_inv (by rwa [inferTypeCore_unfold] at h)
 
@@ -201,8 +201,8 @@ theorem ensureSort_inv {r : CoreFns} {env : Env} {d : Nat} {t : Expr} {u : Level
 
 /-- `ensureSort_inv` at the knot. -/
 theorem ensureSortCore_inv {env : Env} {d : Nat} {t : Expr} {u : Level}
-    (h : ensureSortCore mode eager env d t = .ok u) :
-    whnf mode eager env d t = .ok (.sort u) :=
+    (h : ensureSortCore cfg eager env d t = .ok u) :
+    whnf cfg eager env d t = .ok (.sort u) :=
   ensureSort_inv h
 
 /-- The spine head of a well-scoped expression is well-scoped. -/
@@ -223,7 +223,7 @@ definitionally the type, and the result is the body's type at the
 value. -/
 theorem inferBody_letE_inv {r : CoreFns} {env : Env} {d : Nat}
     {ty v b t : Expr}
-    (h : inferBody r env d (.letE ty v b) = .ok t) :
+    (h : inferBody cfg r env d (.letE ty v b) = .ok t) :
     ∃ tty u tv, r.infer d ty = .ok tty ∧
       ensureSort r env d tty = .ok u ∧
       r.infer d v = .ok tv ∧
@@ -238,7 +238,7 @@ theorem inferBody_letE_inv {r : CoreFns} {env : Env} {d : Nat}
 /-- The ζ arm of `whnfCore`: the body at the value. -/
 theorem whnfCoreBody_letE_inv {r : CoreFns} {env : Env} {d : Nat}
     {ty v b e' : Expr} {c : Bool}
-    (h : whnfCoreBody mode r env c d (.letE ty v b) = .ok e') :
+    (h : whnfCoreBody cfg r env c d (.letE ty v b) = .ok e') :
     r.whnfCore c d (b.instantiate1 v) = .ok e' := by
   simpa [whnfCoreBody] using h
 
@@ -251,7 +251,7 @@ here. -/
 
 /-- `whnf` is the identity on sorts. -/
 theorem whnf_sort (env : Env) (d : Nat) (u : Level) :
-    whnf mode eager env d (.sort u) = .ok (.sort u) := by
+    whnf cfg eager env d (.sort u) = .ok (.sort u) := by
   rw [whnf_unfold]
   unfold whnfBody whnfStep
   rw [whnfCore_def, whnfCore_unfold]
@@ -259,9 +259,9 @@ theorem whnf_sort (env : Env) (d : Nat) (u : Level) :
 
 theorem whnf_forallE_eq {env : Env} {d : Nat}
     {t b e' : Expr}
-    (h : whnf mode eager env d (.forallE t b) = .ok e') :
+    (h : whnf cfg eager env d (.forallE t b) = .ok e') :
     e' = .forallE t b := by
-  have h2 : whnf mode eager env d (.forallE t b) =
+  have h2 : whnf cfg eager env d (.forallE t b) =
       .ok (.forallE t b) := by
     rw [whnf_unfold]
     unfold whnfBody whnfStep
@@ -272,12 +272,12 @@ theorem whnf_forallE_eq {env : Env} {d : Nat}
 
 /-- `inferTypeCore_app_inv` under the name the model tier consumes. -/
 theorem inferTypeCore_app_inv' {env : Env} {d : Nat}
-    {f a t : Expr} (h : inferTypeCore mode eager env d (.app f a) = .ok t) :
-    ∃ tf ty' body', inferTypeCore mode eager env d f = .ok tf ∧
-      whnf mode eager env d tf = .ok (.forallE ty' body') ∧
+    {f a t : Expr} (h : inferTypeCore cfg eager env d (.app f a) = .ok t) :
+    ∃ tf ty' body', inferTypeCore cfg eager env d f = .ok tf ∧
+      whnf cfg eager env d tf = .ok (.forallE ty' body') ∧
       t = body'.instantiate1 a ∧
-      ∃ ta, inferTypeCore mode eager env d a = .ok ta ∧
-        isDefEqCore mode (argEager eager a) env d ta ty' = .ok true :=
+      ∃ ta, inferTypeCore cfg eager env d a = .ok ta ∧
+        isDefEqCore cfg (argEager eager a) env d ta ty' = .ok true :=
   inferTypeCore_app_inv h
 
 /-! ## Application-spine helpers -/
@@ -418,7 +418,7 @@ theorem litProj?_closed {env : Env} {sn : Name} {i : Nat} {c m : Expr}
 /-- Inversion for a firing projection rule (`reduceProjCore`): a literal projection
 (`litProj?`), or a firing table entry, certified, and the selected field. -/
 theorem reduceProjCore_inv {env : Env} {sn : Name} {i : Nat} {c m : Expr}
-    (h : reduceProjCore mode env sn i c = some m) :
+    (h : reduceProjCore cfg env sn i c = some m) :
     litProj? env sn i c = some m ∨
     ∃ us entry, c.getAppFn = .const entry.ctor us ∧
       env.findProj? sn i = some entry ∧
@@ -426,7 +426,7 @@ theorem reduceProjCore_inv {env : Env} {sn : Name} {i : Nat} {c m : Expr}
       c.getAppArgs.length = entry.numParams + entry.numFields ∧
       us.length = entry.levelParams.length ∧
       m = c.getAppArgs.getD (entry.numParams + i) (.bvar 0) ∧
-      projCertAt env mode.verifiedChecks entry.ctor c.getAppArgs = true := by
+      projCertAt env cfg.mode.verifiedChecks entry.ctor c.getAppArgs = true := by
   simp only [reduceProjCore] at h
   cases hlit : litProj? env sn i c with
   | some e =>
@@ -451,7 +451,7 @@ theorem reduceProjCore_inv {env : Env} {sn : Name} {i : Nat} {c m : Expr}
     next hcond =>
       obtain ⟨hk, hi, hlen, hus⟩ := hcond
       subst hk
-      cases hcert : projCertAt env mode.verifiedChecks entry.ctor c.getAppArgs with
+      cases hcert : projCertAt env cfg.mode.verifiedChecks entry.ctor c.getAppArgs with
       | true =>
         simp only [hcert, ite_true, Option.some.injEq] at h
         exact ⟨us, entry, rfl, rfl, hi, hlen, hus, h.symm, hcert⟩
@@ -466,11 +466,11 @@ itself (a stuck projection keeps its scrutinee as it was, official
 projection rule (`reduceProjCore`) and the field's head normalization. -/
 theorem whnfCoreBody_proj_inv {r : CoreFns} {env : Env} {d : Nat} {sn : Name}
     {i : Nat} {e e' : Expr} {c : Bool}
-    (h : whnfCoreBody mode r env c d (.proj sn i e) = .ok e') :
+    (h : whnfCoreBody cfg r env c d (.proj sn i e) = .ok e') :
     ∃ e₂, ((c = true ∧ r.whnfCore true d e = .ok e₂) ∨
         (c = false ∧ r.whnf d e = .ok e₂)) ∧
       (e' = .proj sn i e ∨
-        ∃ m, reduceProjCore mode env sn i e₂ = some m ∧
+        ∃ m, reduceProjCore cfg env sn i e₂ = some m ∧
           r.whnfCore c d m = .ok e') := by
   simp only [whnfCoreBody, Bind.bind, Except.bind] at h
   cases c with
@@ -482,7 +482,7 @@ theorem whnfCoreBody_proj_inv {r : CoreFns} {env : Env} {d : Nat} {sn : Name}
     rw [hx] at h
     dsimp only at h
     refine ⟨e₂, (Or.inl ⟨rfl, rfl⟩), ?_⟩
-    cases hr : reduceProjCore mode env sn i e₂ with
+    cases hr : reduceProjCore cfg env sn i e₂ with
     | some m => rw [hr] at h; exact Or.inr ⟨m, rfl, h⟩
     | none => rw [hr] at h; exact Or.inl (Except.ok.inj h).symm
   | false =>
@@ -493,7 +493,7 @@ theorem whnfCoreBody_proj_inv {r : CoreFns} {env : Env} {d : Nat} {sn : Name}
     rw [hx] at h
     dsimp only at h
     refine ⟨e₂, (Or.inr ⟨rfl, rfl⟩), ?_⟩
-    cases hr : reduceProjCore mode env sn i e₂ with
+    cases hr : reduceProjCore cfg env sn i e₂ with
     | some m => rw [hr] at h; exact Or.inr ⟨m, rfl, h⟩
     | none => rw [hr] at h; exact Or.inl (Except.ok.inj h).symm
 
@@ -521,12 +521,12 @@ instance, so none of them names the order. -/
 theorem prepareMajor_ind {r : CoreFns} {env : Env} {d : Nat} {recName : Name}
     {isK : Bool}
     {rules : List RecRule} {a m : Expr}
-    (h : prepareMajor mode r env d recName isK rules a = .ok m)
+    (h : prepareMajor cfg r env d recName isK rules a = .ok m)
     (P : Expr → Prop)
     (hwhnf : ∀ {e e' : Expr}, r.whnf d e = .ok e' → P e → P e')
     (hlit : ∀ {e : Expr}, P e → P (litToCtorIfNat env e))
     (hmaj : ∀ {e e' : Expr},
-      majorToCtor mode r env d recName isK rules e = .ok e' → P e → P e')
+      majorToCtor cfg r env d recName isK rules e = .ok e' → P e → P e')
     (ha : P a) : P m := by
   simp only [prepareMajor, Bind.bind, Except.bind] at h
   by_cases hk : isK = true
@@ -535,7 +535,7 @@ theorem prepareMajor_ind {r : CoreFns} {env : Env} {d : Nat} {recName : Name}
   · -- the structure rescues on the major as found first (task #342 R2),
     -- then, failing a constructor, whnf, `Nat` literal and rescue again
     rw [ite_eq_right hk] at h
-    cases h₀ : majorToCtor mode r env d recName isK rules a with
+    cases h₀ : majorToCtor cfg r env d recName isK rules a with
     | error err => rw [h₀] at h; exact nomatch h
     | ok mE =>
     rw [h₀] at h
@@ -569,7 +569,7 @@ theorem prepareMajor_ind {r : CoreFns} {env : Env} {d : Nat} {recName : Name}
 the stored type has the spine's number of syntactic ∀-binders. -/
 theorem iotaRec_arity {r : CoreFns} {env : Env} {d : Nat} {e eout : Expr} {c : Name}
     {us : List Level} {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
-    (h : iotaRec mode r env d e = .ok (some eout))
+    (h : iotaRec cfg r env d e = .ok (some eout))
     (hfn : e.getAppFn = .const c us)
     (hfc : env.find? c = some (.recInfo cv mI rP isK rules)) :
     (Expr.peelPis (mI + 1) cv.type).isSome = true := by
@@ -585,19 +585,19 @@ theorem iotaRec_arity {r : CoreFns} {env : Env} {d : Nat} {e eout : Expr} {c : N
 
 /-- Inversion of a successful iota step. -/
 theorem iotaRec_inv {R : CoreFns} {env : Env} {d : Nat} {e eout : Expr}
-    (h : iotaRec mode R env d e = .ok (some eout)) :
+    (h : iotaRec cfg R env d e = .ok (some eout)) :
     ∃ c us cv mI rP isK rules major cj usj cvj cnP cnF induct r,
       e.getAppFn = .const c us ∧
       env.find? c = some (.recInfo cv mI rP isK rules) ∧
       e.getAppArgs.length = mI + 1 ∧
       us.length = cv.levelParams.length ∧
-      prepareMajor mode R env d c isK rules (e.getAppArgs.getD mI (.bvar 0)) =
+      prepareMajor cfg R env d c isK rules (e.getAppArgs.getD mI (.bvar 0)) =
         .ok major ∧
       major.getAppFn = .const cj usj ∧
       env.find? cj = some (.ctorInfo cvj cnP cnF induct) ∧
       rules.find? (fun r' => r'.ctor == cj) = some r ∧
       major.getAppArgs.length = cnP + r.nfields ∧
-      (mode.verifiedChecks = true → ∃ c3, iotaCaseAt R.whnf
+      (cfg.mode.verifiedChecks = true → ∃ c3, iotaCaseAt R.whnf
           env.find? isK induct (recFireComparands r cnP cv.levelParams us cvj.levelParams
             e.getAppArgs rP).1 = .ok c3 ∧ (c3 = true →
         Level.isEquivList usj
@@ -680,7 +680,7 @@ guarded by the η law's keys (no certificate) — and its
 scoping was checked syntactically (the scope guard). -/
 theorem majorToCtor_inv {r : CoreFns} {env : Env} {d : Nat} {recName : Name} {isK : Bool}
     {rules : List RecRule} {major major' : Expr}
-    (h : majorToCtor mode r env d recName isK rules major = .ok major') :
+    (h : majorToCtor cfg r env d recName isK rules major = .ok major') :
     major' = major ∨
     (major'.wscopedB d = true ∧ major'.looseBVarsBounded 0 = true ∧
      major'.fvarLeaves.all (fun l => major.fvarLeaves.contains l) = true ∧
@@ -698,7 +698,7 @@ theorem majorToCtor_inv {r : CoreFns} {env : Env} {d : Nat} {recName : Name} {is
            (tmaj.getAppArgs.take cnP) ∧
          (∃ tfab, r.inferIO d major' = .ok tfab ∧
            r.defeq d tmaj tfab = .ok true) ∧
-         (mode.verifiedChecks = true →
+         (cfg.mode.verifiedChecks = true →
            proofIrrel r d major' major = .ok true)) ∨
         (∃ tbl, etaRescueTable? (env.findTable? T) rl.ctor cvj cvT caps = some tbl ∧
          tmaj.getAppArgs.length = tbl.numParams ∧
@@ -1072,12 +1072,12 @@ theorem structEtaCert_inv {r : CoreFns} {env : Env} {d : Nat} {a b : Expr}
 /-- Inversion of the reduced η-expansion at `0`: the ι step fired, and at
 the verified mode the reduct's full-grade type is the type. -/
 theorem recEtaTele_zero_inv {r : CoreFns} {env : Env} {d : Nat} {f T e : Expr}
-    (h : recEtaTele mode r env 0 d f T = .ok (some e)) :
-    iotaRec mode r env d f = .ok (some e) ∧
-      (mode.verifiedChecks = true → ∃ te, r.infer d e = .ok te ∧
+    (h : recEtaTele cfg r env 0 d f T = .ok (some e)) :
+    iotaRec cfg r env d f = .ok (some e) ∧
+      (cfg.mode.verifiedChecks = true → ∃ te, r.infer d e = .ok te ∧
         r.defeq d te T = .ok true) := by
   simp only [recEtaTele, Bind.bind, Except.bind] at h
-  cases hi : iotaRec mode r env d f with
+  cases hi : iotaRec cfg r env d f with
   | error err => rw [hi] at h; exact nomatch h
   | ok o =>
   rw [hi] at h
@@ -1086,7 +1086,7 @@ theorem recEtaTele_zero_inv {r : CoreFns} {env : Env} {d : Nat} {f T e : Expr}
   | none => simp [pure, Except.pure] at h
   | some e' =>
   dsimp only at h
-  cases hv : mode.verifiedChecks with
+  cases hv : cfg.mode.verifiedChecks with
   | false =>
     simp only [hv, Bool.false_eq_true, ↓reduceIte, pure, Except.pure, Except.ok.injEq,
       Option.some.injEq] at h
@@ -1113,9 +1113,9 @@ theorem recEtaTele_zero_inv {r : CoreFns} {env : Env} {d : Nat} {f T e : Expr}
 /-- Inversion of the reduced η-expansion at `k + 1`: the type reduces to a
 `∀`, and the result is the abstraction of the expansion one level down. -/
 theorem recEtaTele_succ_inv {r : CoreFns} {env : Env} {k d : Nat} {f T e : Expr}
-    (h : recEtaTele mode r env (k + 1) d f T = .ok (some e)) :
+    (h : recEtaTele cfg r env (k + 1) d f T = .ok (some e)) :
     ∃ dom body e', r.whnf d T = .ok (.forallE dom body) ∧
-      recEtaTele mode r env k (d + 1) (.app f (.fvar d dom))
+      recEtaTele cfg r env k (d + 1) (.app f (.fvar d dom))
         (body.instantiate1 (.fvar d dom)) = .ok (some e') ∧
       e = .lam dom (e'.abstract1 d) := by
   simp only [recEtaTele, Bind.bind, Except.bind] at h
@@ -1127,7 +1127,7 @@ theorem recEtaTele_succ_inv {r : CoreFns} {env : Env} {k d : Nat} {f T e : Expr}
   cases w with
   | forallE dom body =>
     dsimp only at h
-    cases hr : recEtaTele mode r env k (d + 1) (.app f (.fvar d dom))
+    cases hr : recEtaTele cfg r env k (d + 1) (.app f (.fvar d dom))
         (body.instantiate1 (.fvar d dom)) with
     | error err => rw [hr] at h; exact nomatch h
     | ok o =>
@@ -1150,10 +1150,10 @@ theorem ioNeutral_of_recEtaPartial {env : Env} {b : Expr} {k : Nat}
 /-- Inversion of recursor η: a neutral partially applied recursor, its
 io-inferred type, the reduced expansion along it, and the comparison. -/
 theorem recEtaCert_inv {r : CoreFns} {env : Env} {d : Nat} {a b : Expr}
-    (h : recEtaCert mode r env d a b = .ok true) :
+    (h : recEtaCert cfg r env d a b = .ok true) :
     ∃ k tb lam, recEtaPartial env b = some k ∧
       r.inferIO d b = .ok tb ∧
-      recEtaTele mode r env k d b tb = .ok (some lam) ∧
+      recEtaTele cfg r env k d b tb = .ok (some lam) ∧
       r.defeq d a lam = .ok true := by
   rw [recEtaCert] at h
   cases hn : a.ioNeutral with
@@ -1171,7 +1171,7 @@ theorem recEtaCert_inv {r : CoreFns} {env : Env} {d : Nat} {a b : Expr}
   | ok tb =>
   rw [htb] at h
   dsimp only at h
-  cases hr : recEtaTele mode r env k d b tb with
+  cases hr : recEtaTele cfg r env k d b tb with
   | error err => rw [hr] at h; exact nomatch h
   | ok o =>
   rw [hr] at h
@@ -1335,14 +1335,14 @@ theorem structUnitCert_inv {r : CoreFns} {env : Env} {d : Nat} {a b : Expr}
 
 /-- Inversion of a successful eta certification. -/
 theorem etaCert_inv {r : CoreFns} {env : Env} {d : Nat} {ty₁ body₁ b : Expr}
-    (h : etaCert mode r env d ty₁ body₁ b = .ok true) :
+    (h : etaCert cfg r env d ty₁ body₁ b = .ok true) :
     b.ioNeutral = true ∧ ∃ tb ty₂ fb,
       r.inferIO d b = .ok tb ∧
       r.whnf d tb = .ok (.forallE ty₂ fb) ∧
       r.defeq d ty₂ ty₁ = .ok true ∧
       r.defeq (d + 1) (body₁.instantiate1 (.fvar d ty₁))
         (.app b (.fvar d ty₁)) = .ok true ∧
-      (mode.verifiedChecks = true → ∃ t₁,
+      (cfg.mode.verifiedChecks = true → ∃ t₁,
         r.infer (d + 1) (body₁.instantiate1 (.fvar d ty₁)) = .ok t₁ ∧
         r.defeq (d + 1) t₁ (fb.instantiate1 (.fvar d ty₁)) = .ok true) := by
   simp only [etaCert, Bind.bind, Except.bind] at h
@@ -1411,7 +1411,7 @@ projection-table entry, and the result is the entry type's residual
 along the arguments and the subject. -/
 theorem inferBody_proj_inv {r : CoreFns} {env : Env} {d : Nat} {sn : Name} {i : Nat}
     {e t : Expr}
-    (h : inferBody r env d (.proj sn i e) = .ok t) :
+    (h : inferBody cfg r env d (.proj sn i e) = .ok t) :
     ∃ tpe te T us entry,
       r.infer d e = .ok tpe ∧
       r.whnf d tpe = .ok te ∧
@@ -1587,7 +1587,7 @@ theorem reduceProjCore_pres {env : Env} {sn : Name} {i : Nat}
     {c m : Expr} (P : Expr → Prop)
     (hargs : ∀ {x : Expr}, P x → ∀ y ∈ x.getAppArgs, P y)
     (hlit : ∀ {x : Expr}, litProj? env sn i c = some x → P x)
-    (h : reduceProjCore mode env sn i c = some m) (hc : P c) :
+    (h : reduceProjCore cfg env sn i c = some m) (hc : P c) :
     P m := by
   rcases reduceProjCore_inv h with hl | ⟨us, entry, -, -, hi, hlen, -, rfl, -⟩
   · exact hlit hl
@@ -1625,7 +1625,7 @@ theorem natOpResult_const {c : Name} {a b : Nat} {bn : Name}
 /-- Literal acceleration's reducts, precisely: a literal, or a `Bool`
 constructor. -/
 theorem reduceNat_inv_bool {r : CoreFns} {env : Env} {d : Nat} {e e₂ : Expr}
-    (h : reduceNat r env d e = .ok (some e₂)) :
+    (h : reduceNat cfg r env d e = .ok (some e₂)) :
     (∃ n, e₂ = .lit (.natVal n)) ∨
     (∃ bn, e₂ = .const bn [] ∧ (bn = boolTrueName ∨ bn = boolFalseName)) := by
   have op {c a b} (he : natOpResult c a b = some e₂) :
@@ -1638,12 +1638,12 @@ theorem reduceNat_inv_bool {r : CoreFns} {env : Env} {d : Nat} {e e₂ : Expr}
   simp only [reduceNat, Bind.bind, Except.bind, pure, Except.pure] at h
   repeat' split at h
   all_goals simp only [Except.ok.injEq, Option.some.injEq, reduceCtorEq] at h
-  all_goals solve | exact op h | exact .inl ⟨_, h.symm⟩
+  all_goals solve | exact op h | (subst h; exact op ‹_›) | exact .inl ⟨_, h.symm⟩
 
 /-- Literal acceleration produces closed atoms: a literal or a
 `Bool`-constant head. -/
 theorem reduceNat_inv {r : CoreFns} {env : Env} {d : Nat} {e e₂ : Expr}
-    (h : reduceNat r env d e = .ok (some e₂)) :
+    (h : reduceNat cfg r env d e = .ok (some e₂)) :
     (∃ n, e₂ = .lit (.natVal n)) ∨ (∃ bn, e₂ = .const bn []) :=
   (reduceNat_inv_bool h).imp id fun ⟨bn, h, _⟩ => ⟨bn, h⟩
 
@@ -1704,7 +1704,7 @@ theorem litToCtorIfNat_WScoped {env : Env} {d : Nat} {e : Expr}
 theorem prepareMajor_WScoped {r : CoreFns} {env : Env}
     (hW : ∀ {d : Nat} {e e' : Expr}, r.whnf d e = .ok e' → WScoped d e → WScoped d e')
     {d : Nat} {recName : Name} {isK : Bool} {rules : List RecRule} {a m : Expr}
-    (h : prepareMajor mode r env d recName isK rules a = .ok m)
+    (h : prepareMajor cfg r env d recName isK rules a = .ok m)
     (hw : WScoped d a) : WScoped d m :=
   prepareMajor_ind h (WScoped d)
     (fun hw' hwe => hW hw' hwe)
@@ -1744,10 +1744,10 @@ variable {env : Env} {d : Nat} {r : CoreFns}
 
 /-- `deltaQuick` hands on its own pair. -/
 theorem deltaQuick_cont {x y a' b' : Expr}
-    (h : deltaQuick mode r d x y = .ok (.cont a' b')) :
+    (h : deltaQuick cfg r d x y = .ok (.cont a' b')) :
     a' = x ∧ b' = y := by
   simp only [deltaQuick, Bind.bind, Except.bind] at h
-  cases hq : quickDefEq mode r d x y with
+  cases hq : quickDefEq cfg r d x y with
   | error err => rw [hq] at h; exact nomatch h
   | ok o =>
   rw [hq] at h
@@ -1789,7 +1789,7 @@ theorem lazyDeltaStep_pres (P : Expr → Prop)
     (hC : ∀ {c : Bool} {x y : Expr}, r.whnfCore c d x = .ok y → P x → P y)
     (hE : ∀ s, P (strLitOfList s))
     {a b a' b' : Expr}
-    (h : lazyDeltaStep mode r env d a b = .ok (.cont a' b'))
+    (h : lazyDeltaStep cfg r env d a b = .ok (.cont a' b'))
     (ha : P a) (hb : P b) : P a' ∧ P b' := by
   simp only [lazyDeltaStep, Bind.bind, Except.bind] at h
   have hT : ∀ {x x' : Expr}, tryUnfoldProjApp r d x = .ok (some x') →
@@ -1808,7 +1808,7 @@ theorem lazyDeltaStep_pres (P : Expr → Prop)
         subst ht
         exact hC hw hx
     · simp [pure, Except.pure] at ht
-  have hQ : ∀ {x y : Expr}, deltaQuick mode r d x y = .ok (.cont a' b') →
+  have hQ : ∀ {x y : Expr}, deltaQuick cfg r d x y = .ok (.cont a' b') →
       P x → P y → P a' ∧ P b' := by
     intro x y hq hx hy
     obtain ⟨rfl, rfl⟩ := deltaQuick_cont hq
@@ -1914,9 +1914,9 @@ theorem lazyDeltaReduction_pres (P : Expr → Prop)
     (hu : ∀ {x y : Expr}, unfoldDefinition env x = some y → P x → P y)
     (hC : ∀ {c : Bool} {x y : Expr}, r.whnfCore c d x = .ok y → P x → P y)
     (hE : ∀ s, P (strLitOfList s)) {a b a₁ b₁ : Expr}
-    (h : lazyDeltaReduction mode eager r env d a b = .ok (.unknown a₁ b₁))
+    (h : lazyDeltaReduction cfg eager r env d a b = .ok (.unknown a₁ b₁))
     (ha : P a) (hb : P b) : P a₁ ∧ P b₁ := by
-  refine lazyDeltaReduction.fixpoint_induct mode eager r env d
+  refine lazyDeltaReduction.fixpoint_induct cfg eager r env d
     (fun f => ∀ a b v, f a b = .ok v → ∀ a₁ b₁, v = .unknown a₁ b₁ → P a → P b → P a₁ ∧ P b₁)
     (CheckM.admissible_runs2 _) (fun f ih => ?_) a b _ h _ _ rfl ha hb
   · clear h ha hb
@@ -1933,7 +1933,7 @@ theorem lazyDeltaReduction_pres (P : Expr → Prop)
     | none =>
     dsimp only at h
     cases hna : (if eager || (!a.hasFvar && !b.hasFvar) then
-        reduceNat r env d a else pure none) with
+        reduceNat cfg r env d a else pure none) with
     | error err => rw [hna] at h; exact nomatch h
     | ok o₁ =>
     rw [hna] at h
@@ -1947,7 +1947,7 @@ theorem lazyDeltaReduction_pres (P : Expr → Prop)
     | none =>
     dsimp only at h
     cases hnb : (if eager || (!a.hasFvar && !b.hasFvar) then
-        reduceNat r env d b else pure none) with
+        reduceNat cfg r env d b else pure none) with
     | error err => rw [hnb] at h; exact nomatch h
     | ok o₂ =>
     rw [hnb] at h
@@ -1960,7 +1960,7 @@ theorem lazyDeltaReduction_pres (P : Expr → Prop)
       | ok v => rw [hde] at h; simp [pure, Except.pure] at h
     | none =>
     dsimp only at h
-    cases hs : lazyDeltaStep mode r env d a b with
+    cases hs : lazyDeltaStep cfg r env d a b with
     | error err => rw [hs] at h; exact nomatch h
     | ok st =>
     rw [hs] at h

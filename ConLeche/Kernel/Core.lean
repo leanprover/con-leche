@@ -547,7 +547,7 @@ def etaCert (cfg : CoreConfig) (r : CoreFns) (_env : Env) (depth : Nat)
           (body₁.instantiate1 (.fvar depth ty₁))
           (.app b (.fvar depth ty₁)) do return false
       -- Task #342 S0: the λ/η tax (T2)
-      if cfg.verifiedChecks then
+      if cfg.mode.verifiedChecks then
         unless ← r.defeq (depth + 1)
             (← r.infer (depth + 1)
               (body₁.instantiate1 (.fvar depth ty₁)))
@@ -677,7 +677,7 @@ def majorToCtor (r : CoreFns) (env : Env) (depth : Nat)
                     -- check above) — gated off at the trusted mode, as
                     -- `certAtI mode (proofIrrelI ...)` gates its cached twin
                     -- (`ConLeche/Cached/CoreC.lean`).
-                    if ← (if cfg.verifiedChecks then proofIrrel r depth fab major
+                    if ← (if cfg.mode.verifiedChecks then proofIrrel r depth fab major
                         else pure true) then
                       pure fab
                     else pure major
@@ -881,7 +881,7 @@ def iotaRec (r : CoreFns) (env : Env) (depth : Nat) (e : Expr) :
                 -- family (task #342 (r1)), off at the trusted mode as its
                 -- cached twin gates the whole case-3 decision through
                 -- `certAtI mode (do ...)` (`ConLeche/Cached/CoreC.lean`)
-                if ← (if cfg.verifiedChecks then
+                if ← (if cfg.mode.verifiedChecks then
                     (iotaCaseAt r.whnf env.find? isK induct cmp.1 >>= fun c3 => if c3 then do
                       if Level.isEquivList usj cmp.1 then
                         if ← defEqList r env depth (margs.take cnP) cmp.2 then
@@ -923,7 +923,7 @@ def recEtaTele (r : CoreFns) (env : Env) : Nat → Nat → Expr → Expr → Che
   | 0, depth, f, T => do
     match ← iotaRec cfg r env depth f with
     | some e =>
-      if cfg.verifiedChecks then
+      if cfg.mode.verifiedChecks then
         if ← r.defeq depth (← r.infer depth e) T then pure (some e)
         else pure none
       else pure (some e)
@@ -1015,7 +1015,7 @@ def reduceProjCore (env : Env) (sn : Name) (i : Nat) (c : Expr) : Option Expr :=
             us.length = entry.levelParams.length then
           -- the certificate runs unconditionally at the verified mode;
           -- the trusted mode runs none (`projCertAt`).
-          if projCertAt env cfg.verifiedChecks k args then
+          if projCertAt env cfg.mode.verifiedChecks k args then
             some (args.getD (entry.numParams + i) (.bvar 0))
           else none
         else none
@@ -1433,7 +1433,7 @@ innermost one, which is always sound. -/
 two λ-telescopes at the verified mode their FULL-grade types. -/
 def defeqBindersInner (r : CoreFns) (lam : Bool) (depth : Nat) (b₁ b₂ : Expr) : CheckM Bool := do
   unless ← r.defeq (depth + 1) b₁ b₂ do return false
-  if lam && cfg.verifiedChecks then
+  if lam && cfg.mode.verifiedChecks then
     unless ← r.defeq (depth + 1) (← r.infer (depth + 1) b₁)
         (← r.infer (depth + 1) b₂) do return false
   pure true

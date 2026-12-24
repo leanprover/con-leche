@@ -28,7 +28,7 @@ theorem mkFEnv_find?_fun (env : Env) :
 
 theorem mkFEnv_env (env : Env) : (mkFEnv env).env = env := rfl
 
-variable {mode : CheckMode}
+variable {cfg : CoreConfig}
 variable {pins : List NatOpPinSet}
 
 theorem constsResolveF_eq (env : Env) :

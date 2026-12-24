@@ -25,7 +25,7 @@ namespace ConLeche
 
 open Expr
 
-variable {mode : CheckMode}
+variable {cfg : CoreConfig}
 
 /-! ## A recorded instantiation moved to a class's openers -/
 
