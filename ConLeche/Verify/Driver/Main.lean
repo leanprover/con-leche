@@ -619,16 +619,16 @@ theorem runArgs_compares_accept {args : List String} {fs : FS} {hs hs' : HS}
 
 /-- The arguments `--olean --compare --trusted-search-path=<T> --search-path=<D> -- <c> <s>`:
 those two modules, those directories, and every other setting at its default (the mode
-`.verified`, every constant). -/
-theorem parseArgs_compare (T D c s : String) :
+`.verified`, every constant), but the configuration, which stays. -/
+theorem parseArgs_compare (cfg : Cached.Config) (T D c s : String) :
     parseArgs ["--olean", "--compare", "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--",
-      c, s] {} =
-      { olean := true, compare := true, trustedPath := searchPathOf T,
+      c, s] { config := cfg } =
+      { config := cfg, olean := true, compare := true, trustedPath := searchPathOf T,
         searchPath := searchPathOf D, files := #[c, s] } := by
   have hfst : parseArgs ["--olean", "--compare", "--trusted-search-path=" ++ T,
-      "--search-path=" ++ D, "--", c, s] {} =
+      "--search-path=" ++ D, "--", c, s] { config := cfg } =
       parseArgs ["--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]
-        { olean := true, compare := true } := by
+        { config := cfg, olean := true, compare := true } := by
     rw [parseArgs.eq_def]
     rfl
   rw [hfst, parseArgs_flag _ _ (append_ne _ (by decide)) (append_ne _ (by decide))
@@ -669,6 +669,25 @@ theorem helpWanted_compare (T D c s : String) :
   have h4 : "--trusted-search-path=" ++ T ≠ "--help" := append_ne _ (by decide)
   simp [helpWanted, h1, h2.symm, h3, h4.symm]
 
+/-- **`runArgs` on arguments that ask to compare two modules, in the model**, at the configuration `cfg`
+they give: every outcome that is an exit 0 is one of `compareG`. -/
+theorem runArgs_compare_run {args : List String} {cfg : Cached.Config} {T D c s : String} {C S : Name}
+    {fs : FS} {hs hs' : HS}
+    (hc : Olean.parseModName c = some C) (hsol : Olean.parseModName s = some S)
+    (hh : helpWanted args = false)
+    (hp : parseArgs args {} =
+      { config := cfg, olean := true, compare := true, trustedPath := searchPathOf T,
+        searchPath := searchPathOf D, files := #[c, s] })
+    (h : (runArgs args : ModelIO _) fs hs (.ok 0) hs') :
+    ∃ jobs hs₁ hs₂, (compareG ⟨C, S, searchPathOf T, searchPathOf D, none, none⟩ cfg .off jobs :
+      ModelIO _) fs hs₁ (.ok 0) hs₂ := by
+  obtain ⟨C', S', jobs, hf, hs₁, hs₂, hg⟩ := runArgs_compares_accept hh
+    (by rw [hp]) (by rw [hp]) (by rw [hp]) (by rw [hp]) (by rw [hp]; rfl) h
+  rw [hp] at hf hg
+  simp only [List.filterMap_cons, List.filterMap_nil, hc, hsol] at hf
+  obtain ⟨rfl, rfl⟩ : C = C' ∧ S = S' := by simpa using hf
+  exact ⟨jobs, hs₁, hs₂, hg⟩
+
 /-- **`runArgs` on `--olean --compare --trusted-search-path=<T> --search-path=<D> -- <c> <s>`,
 in the model**: every outcome that is an exit 0 read the challenge `C` (`c`) through `T` alone
 and the solution `S` (`s`) through `T`, then `D`, every constant of both closures;
@@ -692,12 +711,8 @@ theorem runArgs_compare_accept {T D c s : String} {C S : Name} {fs : FS} {hs hs'
         (chalChecked pre (streamEnv (solChecked pre r.solRoots fs rdS).toList) holes r.chalRoots fs
           rdC).toList (0, mkFEnv Env.empty) (n, fe) ∧
       ∀ code ∈ rdC.valueCodes, ∃ e, Olean.ValueAt r.chalRoots fs rdC.values code e := by
-  have hp := parseArgs_compare T D c s
-  obtain ⟨C', S', jobs, hf, _, _, hg⟩ := runArgs_compares_accept (helpWanted_compare T D c s)
-    (by rw [hp]) (by rw [hp]) (by rw [hp]) (by rw [hp]) (by rw [hp]; rfl) h
-  rw [hp] at hf hg
-  simp only [List.filterMap_cons, List.filterMap_nil, hc, hsol] at hf
-  obtain ⟨rfl, rfl⟩ : C = C' ∧ S = S' := by simpa using hf
+  obtain ⟨jobs, _, _, hg⟩ := runArgs_compare_run (cfg := {}) hc hsol (helpWanted_compare T D c s)
+    (parseArgs_compare {} T D c s) h
   obtain ⟨pre, rdC, rdS, holes, n, fe, h1, h2, -, h4, h5, h6, -, -, -, h7⟩ := compareG_accept hg
   exact ⟨pre, rdC, rdS, holes, n, fe, h1, h2, h4, h5, h6, h7⟩
 

@@ -307,6 +307,28 @@ types in `M`. -/
 @[expose] def Filled (S C : Declaration → Prop) (M : Name → List Nat → V) (d : Declaration) : Prop :=
   ∀ h, AxiomOf C d h → ∀ s, S s → h.name ∈ s.names → Supported S M s
 
+/-- **No record of a challenge's accepted run mentions `sorryAx`**: none stores it. -/
+theorem SolvedRun.no_sorry {ds : List Declaration} {E : Env}
+    (h : SolvedRun true pins J (ds.filter stores) Env.empty E) :
+    ∀ d ∈ ds.filter stores, sorryAxName ∉ d.mentions := by
+  intro d hd hm
+  have hs := h.pureRun.steps
+  obtain ⟨d', hd', hn⟩ := ((hs.stored_iff _).mp
+    (hs.mentions_declared EnvWF.empty Scoped.empty d hd _ hm)).resolve_right fun h => nomatch h
+  have key : ∀ {ds : List Declaration} {E E' : Env}, PureRun true pins ds E E' → ∀ d ∈ ds,
+      sorryAxName ∈ d.names → ∃ cv, d = .axiomDecl cv := by
+    intro ds E E' h
+    induction h with
+    | nil => exact fun _ h => nomatch h
+    | cons hd _ ih =>
+      intro d hd' hn
+      rcases List.mem_cons.mp hd' with rfl | hd'
+      · exact checkDecl_sorry_axiom hd hn
+      · exact ih d hd' hn
+  obtain ⟨cv, rfl⟩ := key h.pureRun d' hd' hn
+  have := (List.mem_filter.mp hd').2
+  simp [stores, declaresSorry, (List.mem_singleton.mp hn).symm] at this
+
 /-- **What the axioms' check says of a challenge's stored records.** -/
 theorem rule_stores (ha : cfg.allowAxioms = true) {rs : Array Declaration}
     (hrule : axiomRule cfg pins rs = .ok ())
@@ -326,7 +348,7 @@ theorem rule_stores (ha : cfg.allowAxioms = true) {rs : Array Declaration}
 
 /-- **An accepting run with a solution that may declare axioms carries a model of its filled records**:
 their constants are stored in an environment that has one.  `modelS` is a model of the solution as far as
-its axioms allow. -/
+its axioms allow (`Resting`). -/
 theorem solution_filled_run (V : Type w) [SetTheory V] (hv : cfg.mode = .verified)
     (ha : cfg.allowAxioms = true)
     {dsS rs : Array Declaration} {envS : Env} {n : Nat} {fe : FEnv}
@@ -334,8 +356,8 @@ theorem solution_filled_run (V : Type w) [SetTheory V] (hv : cfg.mode = .verifie
     (hrule : axiomRule cfg pins rs = .ok ())
     (run : DeclsRun cfg pins (solutionOf (some envS) rs) rs.toList
       (0, mkFEnv Env.empty) (n, fe)) :
-    ∃ (modelS : Name → List Nat → V) (env : Env), Nonempty (EnvModel V env) ∧
-      IsModelWithAxioms V modelS (· ∈ dsS.toList) ∧
+    ∃ (GS : List Declaration) (ESG : Env) (modelS : Name → List Nat → V) (env : Env),
+      Nonempty (EnvModel V env) ∧ Resting (· ∈ dsS.toList) pins dsS.toList GS envS ESG modelS ∧
       ∀ d ∈ rs.toList.filter stores,
         Filled (· ∈ dsS.toList) (· ∈ rs.toList.filter stores) modelS d →
         RecordsStored (· ∈ d.constants) env := by
@@ -409,7 +431,7 @@ theorem solution_filled_run (V : Type w) [SetTheory V] (hv : cfg.mode = .verifie
   have hm := solvedRun_model hR.model hndG htG h.solved fun pd hpd block nP he b hb b' hb' => by
     subst he
     exact recordMates_spec (ds := rs) (List.mem_filter.mp (h.sub _ hpd)).1 hb hb'
-  refine ⟨M, EG, hm, hR.isModelWithAxioms, fun d hd hg => ?_⟩
+  refine ⟨GS, ESG, M, EG, hm, hR, fun d hd hg => ?_⟩
   have hd' : d ∈ [] ++ rs.toList.filter stores := hd
   exact (h.runG.recordsStored ((h.runG.chain (PushChain.refl _)).2.2.1 List.nodup_nil)).mono
     fun c hc => ⟨c, mem_constantsOf.mpr ⟨d, (h.good d hd').mpr hg, hc⟩, StoredAs.refl c⟩
@@ -468,7 +490,8 @@ theorem isModelOfSolved_part (V : Type w) [SetTheory V]
     (outC : ∀ d ∈ ds.toList, ¬ C d → ∃ n ∈ d.names, n ∈ builtinNames) :
     ∃ modelS model, IsModelWithAxioms V modelS S ∧ IsModelOfSolved V modelS model S C := by
   obtain ⟨n, fe, run, hrule, -⟩ := Cached.checkDecls_run cfg challenge
-  obtain ⟨modelS, E, ⟨m⟩, hmS, hmC⟩ := Model.Solution.solution_filled_run V hv ha solution hrule run
+  obtain ⟨_, _, modelS, E, ⟨m⟩, hR, hmC⟩ := Model.Solution.solution_filled_run V hv ha solution hrule run
+  have hmS := hR.isModelWithAxioms
   have freeS : ∀ d ∈ dsS.toList, ¬ S d → ∀ a, ¬ AxiomOf (· ∈ dsS.toList) d a := fun d hd hnd =>
     Model.checkDecls_builtin hv ha solution hd (outS d hd hnd)
   refine ⟨modelS, m.M, fun d hd hs => hmS d (hS d hd) fun a h => hs a (h.restrict freeS hd),
