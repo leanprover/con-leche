@@ -131323,7 +131323,7 @@ name each other (`BlockNames`): a block stored alike in both is good in both as 
   The proofs of the file-level theorems need it to leave the prelude's declarations out.
 
 **Cost**, `init.ndjson` at v4.37.0, 61,002 declarations: 279.91 G instructions before, 280.13 G now,
-280.29 G with `--allow-axioms`.
+280.25 G with `--allow-axioms`.
 
 **In a challenge `sorry` is a hole and nothing else** (`Config.installs`).  A challenge's fold never
 installs `sorryAx`, whatever the flag: a use of it that is no hole declines (2), as in the default mode.
