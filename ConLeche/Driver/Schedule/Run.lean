@@ -211,12 +211,12 @@ structure St extends Stats where
 
 /-- **The scheduler**: the modules' workers (`args m`, the worker's arguments at `m`, of the
 binary `app`; its last argument `spell m`) run as the module docstring says; the verdict of
-every module of `mods`, whether one declares non-standard axioms (known where `allowAxioms`, the
-run's), the peak of the running workers' total resident memory in KiB
+every module of `mods`, whether one declares non-standard axioms (known where the
+configuration `config`, `configText`, allows axioms), the peak of the running workers' total resident memory in KiB
 (0 where `/proc` cannot be read), and the signal that ended the run early, with its exit code. -/
 def run (parse : String → Option Name) (app : System.FilePath) (args : Name → Nat → Array String)
     (decls : Name → IO (Option Nat)) (mods : Array Name) (o : Opts) (jobs : Nat)
-    (allowAxioms : Bool) :
+    (config : String) :
     IO (Std.HashMap Name String × Bool × Nat × Option (String × UInt8)) := do
   let err ← IO.getStderr
   let out ← IO.getStdout
@@ -233,7 +233,7 @@ def run (parse : String → Option Name) (app : System.FilePath) (args : Name �
     oomRef.set now
     return match before, now with | some b, some n => n > b | _, _ => false
   let logged ← match o.log with
-    | some p => readLog parse p stackKb allowAxioms
+    | some p => readLog parse p config stackKb
     | none => pure {}
   let todo := (mods.toList.filter (!logged.verdicts.contains ·))
   let todo := if o.shuffled then shuffle spell todo else todo
@@ -273,7 +273,7 @@ def run (parse : String → Option Name) (app : System.FilePath) (args : Name �
     -- the worker's own peak where it reported one, else the last one sampled (a lower bound)
     let (pk, rssText, logRss) := finishPeak msg (st.seen.getD r.m 0)
     let ws := workerStats outText msg
-    logLine (verdictLine w r.m (now - r.start) logRss (now - t0) ws r.threads stackKb allowAxioms)
+    logLine (verdictLine w r.m (now - r.start) logRss (now - t0) ws r.threads stackKb config)
     let (peaks, typ) := pushPeak st.peaks st.typ pk
     let st := { st with verdicts := st.verdicts.insert r.m w,
                         axioms := st.axioms || ws.axioms == some true, finished := st.finished + 1, doneMs := st.doneMs + (now - r.start),
@@ -625,7 +625,8 @@ def runAll (parse : String → Option Name) (args : Name → Nat → Array Strin
     e.putStrLn "con-leche: --schedule-memory reads the workers' resident sets through \
       /proc/self/task/<tid>/children, which this system does not provide"
     return 3
-  let (vs, axioms, peak, intr) ← run parse (← IO.appPath) args decls mods o jobs cfg.allowAxioms
+  let (vs, axioms, peak, intr) ← run parse (← IO.appPath) args decls mods o jobs
+    (configText cfg)
   match intr with
   | some (name, code) =>
     let e ← IO.getStderr

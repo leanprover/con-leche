@@ -1293,6 +1293,26 @@ case_grep "--schedule: one worker per module" 0 "accepted 5 modules, one worker 
   --schedule --schedule-log="$d/log" --jobs=2 --search-path=$MSP -- NlM
 case_grep "--schedule: the log resumed" 0 "5 modules logged, 0 to run" --olean \
   --schedule --schedule-log="$d/log" --jobs=2 --search-path=$MSP -- NlM
+# (task #683: a verdict holds for its configuration only: over that `--verified` log, a run with
+# `--trusted` or another maximum `Nat` size checks every module, and so does a `--verified` run over
+# a `--trusted` log, or over one that does not say the configuration)
+case_grep "--schedule: the log of a --verified run, --trusted" 0 "^con-leche: accepted 5 modules, one worker each (--trusted)" \
+  --trusted --olean --schedule --schedule-log="$d/log" --jobs=2 --search-path=$MSP -- NlM
+total=$((total+1))
+if [ "$(grep -c "^0" "$d/log")" = 10 ]; then ok=$((ok+1))
+else echo "OLEAN FAIL (--schedule: --trusted reused a --verified log)"; fail=1; fi
+grep -- "--trusted" "$d/log" > "$d/trusted"; grep -- "--verified" "$d/log" | cut -f1-12 > "$d/old"
+for l in trusted old; do
+  case_ "--schedule: --verified over the log \"$l\"" 0 --olean --schedule --schedule-log="$d/$l" --jobs=2 --search-path=$MSP -- NlM
+  total=$((total+1))
+  if [ "$(grep -c -- "--verified" "$d/$l")" = 5 ]; then ok=$((ok+1))
+  else echo "OLEAN FAIL (--schedule: --verified reused the log \"$l\")"; fail=1; fi
+done
+case_ "--schedule: the log of another maximum Nat size" 0 --max-nat-size=1024 --olean \
+  --schedule --schedule-log="$d/log" --jobs=2 --search-path=$MSP -- NlM
+total=$((total+1))
+if [ "$(grep -c -- "--max-nat-size=1024" "$d/log")" = 5 ]; then ok=$((ok+1))
+else echo "OLEAN FAIL (--schedule: a log of another maximum Nat size reused)"; fail=1; fi
 case_grep "--schedule: the first failing module, its code" 1 "the first in the graph's order: NpAx (1)" \
   --olean --schedule --search-path=$LIB -- NpAx
 # (task #563: a non-zero finish line is marked FAILED, an accepted one shows no verdict)
@@ -1309,7 +1329,7 @@ case_grep "--schedule: a stack overflow is the verdict stack" 3 "FAILED stack  S
 case_grep "--schedule: …with the hint" 3 "rerun with a larger --worker-stack-size (now 1024 KiB" \
   --olean --schedule --worker-stack-size=1M --schedule-log="$d/stack2" --search-path=$LIB -- StackDeep
 total=$((total+1))
-if grep -qP "^stack\t«StackDeep»\t.*\t1024$" "$d/stack"; then ok=$((ok+1))
+if grep -qP "^stack\t«StackDeep»\t.*\t1024\t--verified --max-nat-size=[0-9]*\t-$" "$d/stack"; then ok=$((ok+1))
 else echo "OLEAN FAIL (--schedule: the stack log line)"; fail=1; fi
 case_grep "--schedule: a stack verdict resumed at the same size" 3 "1 modules logged, 0 to run" --olean \
   --schedule --worker-stack-size=1M --schedule-log="$d/stack" --search-path=$LIB -- StackDeep

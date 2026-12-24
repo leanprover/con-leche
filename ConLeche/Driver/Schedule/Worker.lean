@@ -60,6 +60,9 @@ def configArgs (cfg : ConLeche.Cached.Config) : Array String :=
   #[cfg.mode.flag, s!"--max-nat-size={cfg.maxNatSize}"] ++
     if cfg.allowAxioms then #["--allow-axioms"] else #[]
 
+/-- The configuration as the log records it: the flags the workers get. -/
+def configText (cfg : ConLeche.Cached.Config) : String := " ".intercalate (configArgs cfg).toList
+
 /-- **A worker's arguments** at module `m`: `--olean --module`, `--jobs=T` where `jobs` is
 `some T`, the configuration's flags (`configArgs`), the lookup's flags `paths` (`pathArgs`), then `--` and
 `spell m` last. -/
