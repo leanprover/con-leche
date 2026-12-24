@@ -202,7 +202,7 @@ def specialisable (find? : Name → Option ConstantInfo) (cv : ConstantVal) (us 
     | _ => false
 
 /-- The constants the core computes with are what it takes them for, where they are stored: the
-operations on literals definitions, and the truth values constructors.  Loops are specialised only
+operations on literals definitions, and the truth values constructors without fields.  Loops are specialised only
 then.  (Every operation is checked at its declaration; a type former or a constructor could take
 its name.) -/
 def litOpsOk (find? : Name → Option ConstantInfo) : Bool :=
@@ -214,7 +214,8 @@ def litOpsOk (find? : Name → Option ConstantInfo) : Bool :=
       | _ => false) &&
   [boolTrueName, boolFalseName].all fun c =>
     match find? c with
-    | none | some (.ctorInfo ..) => true
+    | none => true
+    | some (.ctorInfo cv ..) => !cv.type.isForallE
     | _ => false
 
 /-- Add the loose bound variables of `e` at binder depth `d` to a set, as indices at depth `0`

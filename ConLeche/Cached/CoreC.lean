@@ -1578,7 +1578,9 @@ def whnfCoreStepI (eager : Bool) (lv : Nat) (at' : CoreAt) (depth : Nat)
       -- cheap mode; stuck: the input itself, scrutinee as it was (see
       -- `whnfCoreBody`)
       let c ← if at'.isCheap then whnfCoreI eager lv at' depth pe else whnfAtI eager lv at' depth pe
-      match reduceProjCoreF fe mode.verifiedChecks sn i c with
+      -- (`Nat.succ` of a term with a variable is no answer: `openMajorView`)
+      match (if at'.inLoops && isOpen e && c.isNatSuccApp then none
+          else reduceProjCoreF fe mode.verifiedChecks sn i c) with
       | some m' => pure (.cont m')
       -- in the normalisation of a loop's rule the normalised scrutinee
       -- is kept: the recursor it is stuck on is specialised

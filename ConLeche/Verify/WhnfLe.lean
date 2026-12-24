@@ -31,9 +31,20 @@ variable {mode : CheckMode} {eager : Bool} {env : Env} {d : Nat}
 
 open Expr
 
+/-- A literal or a truth value, applied to arguments: no well-typed term, and what an operation on
+literals reduces to where its application to further arguments does not (`WhnfLe.litOp`). -/
+@[expose] def appliedLit (v : Expr) : Bool :=
+  !v.getAppArgs.isEmpty &&
+  match v.getAppFn with
+  | .lit _ => true
+  | .const c _ => c == boolTrueName || c == boolFalseName
+  | _ => false
+
 /-- An answer of `whnf` that is not stuck: a sort, a `∀`, a λ, a literal, or a variable, a
-constructor, a type former, an axiom, a theorem at the head of a spine. -/
+constructor, a type former, an axiom, a theorem at the head of a spine; but not a literal or a truth
+value that is applied (`appliedLit`). -/
 @[expose] def goodAnswer (env : Env) (v : Expr) : Bool :=
+  !appliedLit v &&
   match v.getAppFn with
   | .sort _ | .forallE .. | .lam .. | .lit _ | .fvar .. => true
   | .const c _ =>
@@ -264,9 +275,12 @@ theorem whnfCore_ok_of_whnf {e v : Expr} (h : whnf mode eager env d e = .ok v) :
     natGcdName, natLandName, natLorName, natXorName, natShiftLeftName, natShiftRightName,
     byteArraySizeName, byteArrayGetAsNatName]
 
-/-- The operations are definitions, where they are stored. -/
-@[expose] def LitOpsDefn (env : Env) : Prop :=
-  ∀ c ∈ litOpNames, ∀ ci, env.find? c = some ci → ∃ cv v h, ci = .defnInfo cv v h
+/-- **What the loops need of the environment**: the operations are definitions, where they are
+stored, and the truth values constructors without fields. -/
+structure LoopEnv (env : Env) : Prop where
+  ops : ∀ c ∈ litOpNames, ∀ ci, env.find? c = some ci → ∃ cv v h, ci = .defnInfo cv v h
+  bools : ∀ c ∈ [boolTrueName, boolFalseName], ∀ ci, env.find? c = some ci →
+    ∃ cv nP nF T, ci = .ctorInfo cv nP nF T ∧ cv.type.isForallE = false
 
 /-- `reduceNat` reads a spine of one or two arguments, headed by an operation or `Nat.succ`. -/
 theorem reduceNat_none_of_head {r : CoreFns} {e : Expr}
@@ -348,16 +362,20 @@ theorem WhnfLe.delta {e e₂ : Expr} (h : unfoldDefinition env e = some e₂)
 
 /-! ## Projection -/
 
+theorem peelPis_not_forallE {ty : Expr} {k : Nat} (h : ty.isForallE = false) :
+    ty.peelPis (k + 1) = none := by
+  cases ty <;> first | rfl | exact nomatch h
+
 /-- What a projection reduces is a good answer. -/
-theorem reduceProjCore_good (hμ : mode.verifiedChecks = true) {sn : Name} {i : Nat} {c m : Expr}
+theorem reduceProjCore_good (hμ : mode.verifiedChecks = true) (hE : LoopEnv env) {sn : Name} {i : Nat} {c m : Expr}
     (h : reduceProjCore mode env sn i c = some m) : goodAnswer env c = true := by
   unfold reduceProjCore at h
   split at h
   · rename_i hl
     unfold litProj? at hl
     split at hl
-    · rfl
-    · rfl
+    · simp [goodAnswer, appliedLit, getAppFn, getAppArgs]
+    · simp [goodAnswer, appliedLit, getAppFn, getAppArgs]
     · exact nomatch hl
   · split at h
     · split at h
@@ -367,11 +385,29 @@ theorem reduceProjCore_good (hμ : mode.verifiedChecks = true) {sn : Name} {i : 
         · split at h
           · rename_i hc
             rw [projCertAt, ite_eq_left hμ, projCert] at hc
-            unfold goodAnswer
-            rw [hf]
-            dsimp only
             split at hc
-            · rename_i hk; rw [hk]
+            · rename_i cv nP nF T hk
+              have hb : appliedLit c = false := by
+                unfold appliedLit
+                rw [hf]
+                cases ha : c.getAppArgs with
+                | nil => rfl
+                | cons a as =>
+                  simp only [List.isEmpty_cons, Bool.not_false, Bool.true_and, Bool.or_eq_false_iff,
+                    beq_eq_false_iff_ne, ne_eq]
+                  have key : ∀ b ∈ [boolTrueName, boolFalseName], ¬ k = b := by
+                    rintro b hb rfl
+                    obtain ⟨cv', _, _, _, h₁, h₂⟩ := hE.bools _ hb _ hk
+                    injection h₁ with h₁
+                    subst h₁
+                    rw [ha] at hc
+                    rw [teleArityOk, List.length_cons, peelPis_not_forallE h₂] at hc
+                    exact nomatch hc
+                  exact ⟨key _ (by simp), key _ (by simp)⟩
+              unfold goodAnswer
+              rw [hb, hf]
+              dsimp only
+              rw [hk]; rfl
             · exact nomatch hc
           · exact nomatch h
         · exact nomatch h
@@ -379,7 +415,7 @@ theorem reduceProjCore_good (hμ : mode.verifiedChecks = true) {sn : Name} {i : 
     · exact nomatch h
 
 /-- **A projection's scrutinee**: where the scrutinee reduces as `q`, the projection does. -/
-theorem WhnfLe.projArg (hμ : mode.verifiedChecks = true) {t q : Expr}
+theorem WhnfLe.projArg (hμ : mode.verifiedChecks = true) (hE : LoopEnv env) {t q : Expr}
     (h : WhnfLe₀ mode eager env d t q) (sn : Name) (i : Nat) :
     WhnfLe mode eager env d (.proj sn i t) (.proj sn i q) := fun args v hv hg => by
   have key : ∀ e, whnfCore mode eager env d (.proj sn i e) = whnf mode eager env d e >>= fun c =>
@@ -393,7 +429,7 @@ theorem WhnfLe.projArg (hμ : mode.verifiedChecks = true) {t q : Expr}
   obtain ⟨c, hc, hp⟩ := exceptBind_ok hp
   cases hr : reduceProjCore mode env sn i c with
   | some m =>
-    have ht := h c hc (reduceProjCore_good hμ hr)
+    have ht := h c hc (reduceProjCore_good hμ hE hr)
     rw [whnf_of_core_eq (whnfCore_mkAppN (g := .proj sn i q) _ args), hv]
     rw [key, key, hc, ht, ok_bind, ok_bind, hr]
   | none =>
@@ -412,7 +448,7 @@ theorem WhnfLe.projArg (hμ : mode.verifiedChecks = true) {t q : Expr}
     obtain rfl := Except.ok.inj hv
     unfold goodAnswer at hg
     rw [getAppFn_mkAppN] at hg
-    exact nomatch hg
+    simp [getAppFn] at hg
 
 /-! ## ι -/
 
@@ -457,7 +493,7 @@ theorem majorToCtor_first {r : CoreFns} {n : Name} {rules : List RecRule} {m : E
     · rfl
 
 /-- `whnf` of a constructor application that is no `Nat.succ x` is the term itself. -/
-theorem whnf_ctor (hops : LitOpsDefn env) {m : Expr} (h : isCtorApp env m = true)
+theorem whnf_ctor (hE : LoopEnv env) {m : Expr} (h : isCtorApp env m = true)
     (hs : m.isNatSuccApp = false) : whnf mode eager env d m = .ok m := by
   unfold isCtorApp at h
   split at h
@@ -465,7 +501,7 @@ theorem whnf_ctor (hops : LitOpsDefn env) {m : Expr} (h : isCtorApp env m = true
     split at h
     · rename_i cv nP nF T hc
       have hno : c ∉ litOpNames := fun hm => by
-        obtain ⟨_, _, _, h⟩ := hops c hm _ hc; exact nomatch h
+        obtain ⟨_, _, _, h⟩ := hE.ops c hm _ hc; exact nomatch h
       have hred : reduceNat (pureFns mode eager env) env d m = .ok none := by
         unfold reduceNat
         split
@@ -497,7 +533,7 @@ theorem litToCtorIfNat_of_ctor {m : Expr} (h : isCtorApp env m = true) :
 
 /-- **The major premise of a rule that head-normalises it first**: the constructor form of its
 `whnf`. -/
-theorem prepareMajor_first (hops : LitOpsDefn env) {n : Name} {rules : List RecRule} {s x : Expr}
+theorem prepareMajor_first (hE : LoopEnv env) {n : Name} {rules : List RecRule} {s x : Expr}
     (h : majorFirst env rules = true) (hx : whnf mode eager env d s = .ok x)
     (hc : isCtorApp env (litToCtorIfNat env x) = true) :
     prepareMajor mode (pureFns mode eager env) env d n false rules s =
@@ -513,7 +549,7 @@ theorem prepareMajor_first (hops : LitOpsDefn env) {n : Name} {rules : List RecR
   split
   · rename_i hs
     simp only [Bool.and_eq_true, Bool.not_eq_true'] at hs
-    rw [whnf_ctor hops hs.1 hs.2] at hx
+    rw [whnf_ctor hE hs.1 hs.2] at hx
     obtain rfl := Except.ok.inj hx
     rw [litToCtorIfNat_of_ctor hs.1]; rfl
   · rw [hp, ok_bind]

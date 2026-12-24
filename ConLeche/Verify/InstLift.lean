@@ -1,0 +1,242 @@
+module
+
+public import ConLeche.Verify.Subst
+import ConLeche.Verify.LooseBVar
+
+public section
+
+/-!
+# Composing capture-avoiding substitutions
+
+`Expr.instantiateLift` at closed values: how it composes with a lift and with another
+`instantiateLift` at open values, and that it is `Expr.instantiateList` there.  The normalisation
+of a loop's rule (`ConLeche/Cached/LoopSpec.lean`) substitutes open values under binders, and what
+it does is read off the closed instances (`ConLeche/Verify/OpenLe.lean`).
+-/
+
+namespace ConLeche.Expr
+
+/-- Values without loose bound variables. -/
+@[expose] def ClosedVals (vs : List Expr) : Prop := ∀ v ∈ vs, v.looseBVarsBounded 0 = true
+
+theorem looseBVarsBounded_le {e : Expr} {m n : Nat} (h : e.looseBVarsBounded m = true)
+    (hle : m ≤ n) : e.looseBVarsBounded n = true := looseBVarsBounded_mono hle h
+
+/-- A lift inside a substitution at closed values comes out of it. -/
+theorem instantiateLift_lift {vs : List Expr} (hv : ClosedVals vs) (k : Nat) :
+    ∀ (e : Expr) (c : Nat), instantiateLift (liftLooseBVars k c e) vs (k + c) =
+      liftLooseBVars k c (instantiateLift e vs c) := by
+  intro e
+  induction e with
+  | bvar j =>
+    intro c
+    simp only [liftLooseBVars, instantiateLift]
+    by_cases h₁ : j < c
+    · rw [ite_eq_right (show ¬ j ≥ c by omega), ite_eq_left h₁, instantiateLift,
+        ite_eq_left (by omega), liftLooseBVars, ite_eq_right (by omega)]
+    · rw [ite_eq_left (show j ≥ c by omega), ite_eq_right h₁, instantiateLift,
+        ite_eq_right (by omega)]
+      by_cases h₂ : j - c < vs.length
+      · rw [dite_eq_left (by omega), dite_eq_left h₂]
+        have hc := hv _ (List.getElem_mem h₂)
+        have he : j + k - (k + c) = j - c := by omega
+        simp only [he]
+        rw [liftLooseBVars_eq_self hc, liftLooseBVars_eq_self hc,
+          liftLooseBVars_eq_self (looseBVarsBounded_le hc (Nat.zero_le _))]
+      · rw [dite_eq_right (by omega), dite_eq_right h₂, liftLooseBVars, ite_eq_left (by omega)]
+        congr 1; omega
+  | _ => intro c; simp_all [liftLooseBVars, instantiateLift, Nat.add_assoc]
+
+/-- **Two substitutions are one**: the outer values reach the inner values too. -/
+theorem instantiateLift_instantiateLift {us : List Expr} (hu : ClosedVals us) (vs : List Expr) :
+    ∀ (e : Expr) (c : Nat), instantiateLift (instantiateLift e vs c) us c =
+      instantiateLift e (vs.map (instantiateLift · us) ++ us) c := by
+  intro e
+  induction e with
+  | bvar j =>
+    intro c
+    simp only [instantiateLift]
+    by_cases h₁ : j < c
+    · rw [ite_eq_left h₁, ite_eq_left h₁, instantiateLift, ite_eq_left h₁]
+    · rw [ite_eq_right h₁, ite_eq_right h₁]
+      by_cases h₂ : j - c < vs.length
+      · rw [dite_eq_left h₂, dite_eq_left (by simp; omega)]
+        have := instantiateLift_lift hu c vs[j - c] 0
+        rw [Nat.add_zero] at this
+        rw [this, List.getElem_append_left (by simpa using h₂), List.getElem_map]
+      · rw [dite_eq_right h₂, instantiateLift, ite_eq_right (by omega)]
+        by_cases h₃ : j - vs.length - c < us.length
+        · rw [dite_eq_left h₃, dite_eq_left (by simp; omega),
+            List.getElem_append_right (by simp; omega)]
+          simp only [List.length_map]
+          congr 2; omega
+        · rw [dite_eq_right h₃, dite_eq_right (by simp; omega)]
+          simp only [List.length_append, List.length_map]
+          congr 1; omega
+  | _ => intro c; simp_all [instantiateLift]
+
+/-- At closed values, the substitution is `instantiateList`'s. -/
+theorem instantiateLift_eq_instantiateList {vs : List Expr} (hv : ClosedVals vs) :
+    ∀ (e : Expr) (c : Nat), instantiateLift e vs c = instantiateList e vs c := by
+  intro e
+  induction e with
+  | bvar j =>
+    intro c
+    rw [instantiateLift, instantiateList]
+    split
+    · rfl
+    · split
+      · rename_i h
+        have hc := hv _ (List.getElem_mem h)
+        rw [liftLooseBVars_eq_self hc,
+          instantiateList_eq_self (looseBVarsBounded_le hc (Nat.zero_le _))]
+      · rfl
+  | _ => intro c; simp_all [instantiateLift, instantiateList]
+
+theorem instantiateLift_eq_self {vs : List Expr} {e : Expr} {c : Nat}
+    (h : e.looseBVarsBounded c = true) : instantiateLift e vs c = e :=
+  instantiateLift_of_bvarBound_le vs e c (looseBVarsBounded_iff.mp h)
+
+/-- The bound of an instance at closed values. -/
+theorem looseBVarsBounded_instantiateLift {vs : List Expr} (hv : ClosedVals vs) :
+    ∀ (e : Expr) (n c : Nat), e.looseBVarsBounded (c + vs.length + n) = true →
+      (instantiateLift e vs c).looseBVarsBounded (c + n) = true := by
+  intro e
+  induction e with
+  | bvar j =>
+    intro n c h
+    simp only [looseBVarsBounded, decide_eq_true_eq] at h
+    rw [instantiateLift]
+    split
+    · simp only [looseBVarsBounded, decide_eq_true_eq]; omega
+    · split
+      · rename_i h₂
+        have hc := hv _ (List.getElem_mem h₂)
+        rw [liftLooseBVars_eq_self hc]
+        exact looseBVarsBounded_le hc (Nat.zero_le _)
+      · simp only [looseBVarsBounded, decide_eq_true_eq]; omega
+  | lam ty b ih₁ ih₂ =>
+    intro n c h
+    simp only [looseBVarsBounded, Bool.and_eq_true, instantiateLift] at h ⊢
+    exact ⟨ih₁ n c h.1, by
+      have := ih₂ n (c + 1) (by rw [show c + 1 + vs.length + n = c + vs.length + n + 1 by omega]; exact h.2)
+      rwa [show c + 1 + n = c + n + 1 by omega] at this⟩
+  | forallE ty b ih₁ ih₂ =>
+    intro n c h
+    simp only [looseBVarsBounded, Bool.and_eq_true, instantiateLift] at h ⊢
+    exact ⟨ih₁ n c h.1, by
+      have := ih₂ n (c + 1) (by rw [show c + 1 + vs.length + n = c + vs.length + n + 1 by omega]; exact h.2)
+      rwa [show c + 1 + n = c + n + 1 by omega] at this⟩
+  | letE ty v b ih₁ ih₂ ih₃ =>
+    intro n c h
+    simp only [looseBVarsBounded, Bool.and_eq_true, instantiateLift] at h ⊢
+    exact ⟨⟨ih₁ n c h.1.1, ih₂ n c h.1.2⟩, by
+      have := ih₃ n (c + 1) (by rw [show c + 1 + vs.length + n = c + vs.length + n + 1 by omega]; exact h.2)
+      rwa [show c + 1 + n = c + n + 1 by omega] at this⟩
+  | _ => intro n c h; simp_all [looseBVarsBounded, instantiateLift]
+
+theorem looseBVarsBounded_liftLooseBVars (a : Nat) : ∀ (e : Expr) (c k : Nat),
+    e.looseBVarsBounded k = true → (liftLooseBVars a c e).looseBVarsBounded (k + a) = true := by
+  intro e
+  induction e with
+  | bvar j =>
+    intro c k h
+    simp only [looseBVarsBounded, decide_eq_true_eq] at h
+    simp only [liftLooseBVars]
+    split <;> simp only [looseBVarsBounded, decide_eq_true_eq] <;> omega
+  | lam ty b ih₁ ih₂ | forallE ty b ih₁ ih₂ =>
+    intro c k h
+    simp only [looseBVarsBounded, Bool.and_eq_true, liftLooseBVars] at h ⊢
+    refine ⟨ih₁ c k h.1, ?_⟩
+    have := ih₂ (c + 1) (k + 1) h.2
+    rwa [show k + 1 + a = k + a + 1 by omega] at this
+  | letE ty v b ih₁ ih₂ ih₃ =>
+    intro c k h
+    simp only [looseBVarsBounded, Bool.and_eq_true, liftLooseBVars] at h ⊢
+    refine ⟨⟨ih₁ c k h.1.1, ih₂ c k h.1.2⟩, ?_⟩
+    have := ih₃ (c + 1) (k + 1) h.2
+    rwa [show k + 1 + a = k + a + 1 by omega] at this
+  | _ => intro c k h; simp_all [looseBVarsBounded, liftLooseBVars]
+
+/-- The bound of an instance at open values. -/
+theorem looseBVarsBounded_instantiateLift_open {vs : List Expr} {k : Nat}
+    (hv : ∀ v ∈ vs, v.looseBVarsBounded k = true) : ∀ (e : Expr) (c : Nat),
+    e.looseBVarsBounded (c + vs.length + k) = true →
+      (instantiateLift e vs c).looseBVarsBounded (c + k) = true := by
+  intro e
+  induction e with
+  | bvar j =>
+    intro c h
+    simp only [looseBVarsBounded, decide_eq_true_eq] at h
+    rw [instantiateLift]
+    split
+    · simp only [looseBVarsBounded, decide_eq_true_eq]; omega
+    · split
+      · rename_i h₂
+        have := looseBVarsBounded_liftLooseBVars c _ 0 k (hv _ (List.getElem_mem h₂))
+        rwa [Nat.add_comm] at this
+      · simp only [looseBVarsBounded, decide_eq_true_eq]; omega
+  | lam ty b ih₁ ih₂ | forallE ty b ih₁ ih₂ =>
+    intro c h
+    simp only [looseBVarsBounded, Bool.and_eq_true, instantiateLift] at h ⊢
+    refine ⟨ih₁ c h.1, ?_⟩
+    have := ih₂ (c + 1) (by rw [show c + 1 + vs.length + k = c + vs.length + k + 1 by omega]; exact h.2)
+    rwa [show c + 1 + k = c + k + 1 by omega] at this
+  | letE ty v b ih₁ ih₂ ih₃ =>
+    intro c h
+    simp only [looseBVarsBounded, Bool.and_eq_true, instantiateLift] at h ⊢
+    refine ⟨⟨ih₁ c h.1.1, ih₂ c h.1.2⟩, ?_⟩
+    have := ih₃ (c + 1) (by rw [show c + 1 + vs.length + k = c + vs.length + k + 1 by omega]; exact h.2)
+    rwa [show c + 1 + k = c + k + 1 by omega] at this
+  | _ => intro c h; simp_all [looseBVarsBounded, instantiateLift]
+
+theorem looseBVarsBounded_mkAppN {k : Nat} : ∀ {args : List Expr} {f : Expr},
+    (mkAppN f args).looseBVarsBounded k = true ↔
+      f.looseBVarsBounded k = true ∧ ∀ a ∈ args, a.looseBVarsBounded k = true
+  | [], f => by simp [mkAppN]
+  | a :: args, f => by
+    rw [mkAppN, looseBVarsBounded_mkAppN]; simp [looseBVarsBounded, and_assoc]
+
+theorem WScoped_mkAppN_iff {d : Nat} : ∀ {args : List Expr} {f : Expr},
+    WScoped d (mkAppN f args) ↔ WScoped d f ∧ ∀ a ∈ args, WScoped d a
+  | [], f => by simp [mkAppN]
+  | a :: args, f => by rw [mkAppN, WScoped_mkAppN_iff]; simp [WScoped, and_assoc]
+
+theorem WScoped_liftLooseBVars {d : Nat} (k : Nat) : ∀ (e : Expr) (c : Nat),
+    WScoped d (liftLooseBVars k c e) ↔ WScoped d e := by
+  intro e
+  induction e with
+  | bvar j => intro c; simp only [liftLooseBVars]; split <;> simp [WScoped]
+  | _ => intro c; simp_all [liftLooseBVars, WScoped]
+
+/-- A term is well scoped if an instance is, and an instance is if term and values are. -/
+theorem WScoped_instantiateLift {d : Nat} {vs : List Expr} (hv : ∀ v ∈ vs, WScoped d v) :
+    ∀ (e : Expr) (c : Nat), WScoped d (instantiateLift e vs c) ↔ WScoped d e := by
+  intro e
+  induction e with
+  | bvar j =>
+    intro c
+    simp only [instantiateLift]
+    split
+    · exact Iff.rfl
+    · split
+      · rename_i h
+        rw [WScoped_liftLooseBVars]
+        simp [WScoped, hv _ (List.getElem_mem h)]
+      · simp [WScoped]
+  | _ => intro c; simp_all [instantiateLift, WScoped]
+
+theorem WScoped_of_instantiateLift {d : Nat} {vs : List Expr} :
+    ∀ (e : Expr) (c : Nat), WScoped d (instantiateLift e vs c) → WScoped d e := by
+  intro e
+  induction e with
+  | bvar j => intro c _; simp [WScoped]
+  | _ => intro c h; simp_all [instantiateLift, WScoped]; try grind
+
+theorem instantiateLift_mkAppN {vs : List Expr} {c : Nat} : ∀ (args : List Expr) (f : Expr),
+    instantiateLift (mkAppN f args) vs c =
+      mkAppN (instantiateLift f vs c) (args.map (instantiateLift · vs c))
+  | [], _ => rfl
+  | a :: args, f => by simp only [mkAppN, List.map_cons, instantiateLift_mkAppN args, instantiateLift]
+
+end ConLeche.Expr
