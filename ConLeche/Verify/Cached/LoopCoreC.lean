@@ -68,7 +68,7 @@ theorem LRes.app {e v : Expr} {s s' : CState} (h : LRes .verified eager env AnyA
   rw [unspec_mkAppN he, unspec_mkAppN h.memo.val, unspec_map_grow h.step.le has]
   exact (h.le' he).app fun _ _ => trivial
 
-theorem LTm.mkAppN_inv (hF : OutsFull S) {e : Expr} {as : List Expr} (he : SpecOK S e 0)
+theorem LTm.mkAppN_inv {e : Expr} {as : List Expr} (he : SpecOK S e 0)
     (h : LTm S d (mkAppN e as)) : LTm S d e ∧ ∀ a ∈ as, LTm S d a := by
   have hok := SpecOK_mkAppN.mp h.ok
   have hw := h.ws
@@ -260,7 +260,7 @@ theorem iotaAt_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (il : L
   · rename_i hbf
     have hnh : ¬ Hot s := fun h => hbf (hb.mpr h)
     have ho : isOpen (mkAppN (.const c us) args.toList) = false := hh.resolve_left hnh
-    obtain ⟨-, hargs⟩ := he.mkAppN_inv hs.loops.fulls (e := .const c us) trivial
+    obtain ⟨-, hargs⟩ := he.mkAppN_inv (e := .const c us) trivial
     obtain ⟨hs', hi, hw⟩ := run_spec (iotaRecC_spec ih henv hs hc hus hk
       (fun a ha => by have := (hargs a ha).ws; rwa [unspec_cold hnh] at this) rfl) h
     have hst := LStep.of_cold hnh hs'
@@ -337,7 +337,7 @@ theorem iotaBoth_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (il :
     · have hsplit : mkAppN (.const c us) args.toList =
           mkAppN (mkAppN (.const c us) (pre.toList.take (mI + 1))) rest := by
         rw [← mkAppN_append, ← hpre, ← hrest, List.take_append_drop]
-      have hargs := (he.mkAppN_inv hs.loops.fulls (e := .const c us) trivial).2
+      have hargs := (he.mkAppN_inv (e := .const c us) trivial).2
       have hok₀ : SpecOK s.loops.specs (mkAppN (.const c us) (pre.toList.take (mI + 1))) 0 := by
         rw [← hpre]
         exact SpecOK_mkAppN.mpr ⟨trivial, fun a ha => (hargs a (List.mem_of_mem_take ha)).ok⟩
@@ -394,7 +394,7 @@ theorem whnfApp_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (il : 
     by_cases hl : ∃ ty b, v = .lam ty b
     · obtain ⟨ty, b, rfl⟩ := hl
       obtain ⟨rfl, hr⟩ := betaPeel_run hcl _ (i + 1) b rfl (by omega) (by omega) h
-      have hargs := (he.mkAppN_inv hs.loops.fulls hv).2
+      have hargs := (he.mkAppN_inv hv).2
       have hpb : peelBeta b ((args.toList.take (i + 1)).drop i).reverse (args.toList.drop (i + 1)) =
           peelBeta (.lam ty b) [] (args.toList.drop i) := by
         rw [hdrop, peelBeta, List.take_succ_eq_append_getElem (by simpa using hlt),
@@ -506,7 +506,7 @@ theorem whnfApp_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (il : 
             (by rw [← Array.length_toList, hP, List.length_append]; omega)
             (by rw [hP, List.drop_append_of_le_length (by omega), List.drop_of_length_le (by omega)]; rfl)
             hs hh (by rw [← hfaeq]; exact hh.imp id fun h => by rw [hwhole] at h; exact (isOpen_mkAppN h).1)
-            he (by rw [← hfaeq]; rw [hwhole] at he; exact (he.mkAppN_inv hs.loops.fulls hfa).1)
+            he (by rw [← hfaeq]; rw [hwhole] at he; exact (he.mkAppN_inv hfa).1)
             (by rw [← hfa', ← hfaeq, ← hdn]; exact h)
           rw [hwhole] at hB hh he
           rcases hB with hB | ⟨o, s₁, hK, hst, hx, hfull⟩
@@ -851,7 +851,7 @@ theorem whnfCoreStep_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (
       rw [getAppArgsArr_toList, mkAppN_getApp]
     have hoka : ∀ a ∈ (getAppArgsArr e).toList, SpecOK s.loops.specs a 0 := by
       rw [getAppArgsArr_toList]; exact hokargs
-    have hl := (LTm.mkAppN_inv hs.loops.fulls hokh (heq ▸ he)).1
+    have hl := (LTm.mkAppN_inv hokh (heq ▸ he)).1
     have hhh : InLoop s e.getAppFn := hh.imp id fun ho => (isOpen_mkAppN (heq ▸ ho)).1
     replace h := run_pure_bind.mp h
     obtain ⟨b, s₁, h₁, h⟩ := run_bind.mp h

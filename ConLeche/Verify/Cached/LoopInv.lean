@@ -87,6 +87,15 @@ theorem projChain_WScoped {d : Nat} : ∀ (ps : List (Name × Nat)) (e : Expr),
   | [], _ => Iff.rfl
   | p :: ps, e => (projChain_WScoped ps (.proj p.1 p.2 e)).trans (by simp [WScoped])
 
+/-- Projections around a term leave no constant at the head. -/
+theorem projChain_const : ∀ (ps : List (Name × Nat)) (x : Expr) {c : Name} {us : List Level},
+    (projChain ps x).getAppFn = .const c us → projChain ps x = x
+  | [], _, _, _, _ => rfl
+  | p :: ps, x, _, _, h => by
+    have h' := projChain_const ps (.proj p.1 p.2 x) h
+    rw [show projChain (p :: ps) x = projChain ps (.proj p.1 p.2 x) from rfl, h'] at h
+    exact nomatch h
+
 theorem projChain_instantiateLift (ps : List (Name × Nat)) (e : Expr) (us : List Expr) (c : Nat) :
     (projChain ps e).instantiateLift us c = projChain ps (e.instantiateLift us c) :=
   foldl_proj_instantiateLift us c ps e

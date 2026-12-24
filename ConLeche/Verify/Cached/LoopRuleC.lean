@@ -24,7 +24,7 @@ variable {eager : Bool} {env : Env} {S : Array SpecRec} {d f : Nat}
 /-! ## Normalising a body -/
 
 theorem inBodyM_run {v : Option Nat} {x : CheckCM Expr} {r : Expr} {s s' : CState}
-    (hs : CSOK .verified eager env s) (hh : Hot s) (h : inBodyM v x s = .ok (r, s')) :
+    (hs : CSOK .verified eager env s) (h : inBodyM v x s = .ok (r, s')) :
     ∃ s₁ s₂, CSOK .verified eager env s₁ ∧ s₁.loops.specs = s.loops.specs ∧ s₁.loops.natVar = v ∧
       x s₁ = .ok (r, s₂) ∧ (CSOK .verified eager env s₂ → SpecsLe s₁.loops.specs s₂.loops.specs →
         LStep .verified eager env s s' ∧ s'.loops.specs = s₂.loops.specs) := by
@@ -83,7 +83,7 @@ theorem normBody_run (il : LSim eager env f) {v : Option Nat} {body w : Expr} {s
   obtain ⟨w₂, s₂, h₂, h⟩ := run_bind.mp h
   obtain ⟨u, s₃, h₃, h⟩ := run_bind.mp h
   obtain ⟨rfl, rfl⟩ := run_pure.mp h
-  obtain ⟨t₁, t₂, ht₁, hsp, hnv, hx, hfin⟩ := inBodyM_run hs hh h₁
+  obtain ⟨t₁, t₂, ht₁, hsp, hnv, hx, hfin⟩ := inBodyM_run hs h₁
   have he₁ : LTm t₁.loops.specs d body := by rw [hsp]; exact he
   have hr := il.rule ht₁ (by unfold Hot; rw [hsp]; exact hh) he₁ hx
   obtain ⟨hst₁, hs₁⟩ := hfin hr.step.ok hr.step.le

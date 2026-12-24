@@ -291,21 +291,12 @@ theorem run_get_pure {α β : Type} {g : CState → α} {k : α → CheckCM β} 
     ((do let s ← get; pure (g s)) >>= k) s = .ok (b, s') ↔ k (g s) s = .ok (b, s') := Iff.rfl
 
 /-- The constant at the head of a specialised recursor's application, unfolded. -/
-theorem spec_head {l : LoopState} (hl : LoopOK .verified eager env l) {e : Expr} (h : SpecOK l.specs e 0)
-    {i : Nat} (hn : specNum? e.getAppFn = some i) {sr : SpecRec} (hi : l.specs[i]? = some sr) {c : Name}
+theorem spec_head {l : LoopState} (hl : LoopOK .verified eager env l) {e : Expr} {i : Nat}
+    (hn : specNum? e.getAppFn = some i) {sr : SpecRec} (hi : l.specs[i]? = some sr) {c : Name}
     {us : List Level} (hf : (unspec l.specs e).getAppFn = .const c us) : c = sr.recN := by
   have hw := hl.specs i sr hi
-  have hp : ∀ (ps : List (Name × Nat)) (x : Expr) (c : Name) (us : List Level),
-      (projChain ps x).getAppFn = .const c us → projChain ps x = x := fun ps => by
-    induction ps with
-    | nil => exact fun _ _ _ _ => rfl
-    | cons p ps ih =>
-      intro x c us h
-      have h' := ih (.proj p.1 p.2 x) c us h
-      rw [show projChain (p :: ps) x = projChain ps (.proj p.1 p.2 x) from rfl, h'] at h
-      exact nomatch h
   rw [unspec_spec_spine hn hi, sr.term_eq, getAppFn_mkAppN] at hf
-  rw [hp _ _ _ _ hf, getAppFn_mkAppN, hw.out, instantiateLift_mkAppN, getAppFn_mkAppN] at hf
+  rw [projChain_const _ _ hf, getAppFn_mkAppN, hw.out, instantiateLift_mkAppN, getAppFn_mkAppN] at hf
   injection hf with hf _; exact hf.symm
 
 /-- An application that is no operation. -/
@@ -318,7 +309,7 @@ theorem natOther (hE : LoopEnv env) {l : LoopState} (hl : LoopOK .verified eager
     have hw := hl.specs i sr hi
     obtain ⟨cv, hc, -, -⟩ := hw.stored
     refine reduceNat_none_of_head fun c us hf => ?_
-    obtain rfl := spec_head hl h hn hi hf
+    obtain rfl := spec_head hl hn hi hf
     refine ⟨fun hm => ?_, fun hs => ?_⟩
     · obtain ⟨_, _, _, h⟩ := hE.ops _ hm _ hc; exact nomatch h
     · rw [hs] at hc; obtain ⟨_, _, _, _, h⟩ := hE.succ _ hc; exact nomatch h

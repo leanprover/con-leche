@@ -164,27 +164,6 @@ theorem whnfCore_idem {e v : Expr} {c : Bool} (h : whnfCore mode eager env d e c
     (fun _ _ _ _ _ _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ _ _ _ _ _ => trivial)
   exact (key eager).1 _ _ _ _ h
 
-/-- `whnf`'s answer is its own `whnfCore`: it is one, or a literal. -/
-theorem whnfCore_of_whnf {e v : Expr} (h : whnf mode eager env d e = .ok v) :
-    whnfCore mode eager env d v = .ok v := by
-  have key := knot_induct_le mode env
-    (fun _ _ => True) (fun eager wh => ∀ d e v, wh d e = .ok v → whnfCore mode eager env d v = .ok v)
-    (fun _ _ => True) (fun _ _ => True) (fun _ _ => True)
-    (fun _ => Lean.Order.admissible_const_true) (fun _ => CheckM.admissible_runs2 _)
-    (fun _ => Lean.Order.admissible_const_true) (fun _ => Lean.Order.admissible_const_true)
-    (fun _ => Lean.Order.admissible_const_true)
-    (fun _ _ _ _ _ _ _ _ _ _ _ _ => trivial)
-    (fun wc io dq inf wh _ _ _ _ ih hle eager d e v h => by
-      obtain ⟨e₁, hwc, hcase⟩ := whnfStep_inv h
-      rcases hcase with ⟨e₂, -, ⟨hl, rfl⟩ | hk⟩ | ⟨-, e₂, -, hk⟩ | ⟨-, -, rfl⟩
-      · cases v <;> first | exact absurd hl Bool.false_ne_true | (rw [whnfCore_unfold]; rfl)
-      · exact ih eager _ _ _ hk
-      · exact ih eager _ _ _ hk
-      · exact whnfCore_idem (CheckM.ok_of_le ((hle eager).1 _ _ _) hwc))
-    (fun _ _ _ _ _ _ _ _ _ _ _ _ => trivial)
-    (fun _ _ _ _ _ _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ _ _ _ _ _ => trivial)
-  exact (key eager).2.1 _ _ _ h
-
 /-- **`whnf`'s answer is its own weak head normal form.** -/
 theorem whnf_idem {e v : Expr} (h : whnf mode eager env d e = .ok v) :
     whnf mode eager env d v = .ok v := by

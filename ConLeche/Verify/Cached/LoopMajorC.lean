@@ -37,9 +37,9 @@ theorem _root_.ConLeche.OpenLe.of_whnfCore_at (henv : EnvWF env) {nv : Option Na
     {t v : Expr} (ht : t.looseBVarsBounded 0 = true) (hv : v.looseBVarsBounded 0 = true)
     (hw : WScoped d t) (h : whnfCore mode eager env d t = .ok v) : OpenLe mode eager env nv A t v :=
   .of_closed ht hv
-    (fun d' hw' => whnfCore_WScoped henv
+    (fun _ hw' => whnfCore_WScoped henv
       ((whnfCore_depth_inv henv hw'.to_wscopedB hw.to_wscopedB).trans h) hw')
-    fun d' hw' args _ _ => WhnfLe.of_whnfCore
+    fun _ hw' args _ _ => WhnfLe.of_whnfCore
       ((whnfCore_depth_inv henv hw'.to_wscopedB hw.to_wscopedB).trans h) args
 
 /-- An answer of the pure `whnf` at one depth: for the term alone. -/
@@ -179,18 +179,9 @@ theorem isCtorApp_unspec {l : LoopState} (hl : LoopOK mode eager env l) {e : Exp
     rw [h₁, unspec_spec_spine hn hi, sr.term_eq]
     unfold isCtorApp
     rw [getAppFn_mkAppN]
-    have hp : ∀ (ps : List (Name × Nat)) (x : Expr) (c : Name) (us : List Level),
-        (projChain ps x).getAppFn = .const c us → projChain ps x = x := fun ps => by
-      induction ps with
-      | nil => exact fun _ _ _ _ => rfl
-      | cons p ps ih =>
-        intro x c us h
-        have h' := ih (.proj p.1 p.2 x) c us h
-        rw [show projChain (p :: ps) x = projChain ps (.proj p.1 p.2 x) from rfl, h'] at h
-        exact nomatch h
     split
     · rename_i c us hf
-      rw [hp _ _ _ _ hf, getAppFn_mkAppN, hw.out, instantiateLift_mkAppN, getAppFn_mkAppN] at hf
+      rw [projChain_const _ _ hf, getAppFn_mkAppN, hw.out, instantiateLift_mkAppN, getAppFn_mkAppN] at hf
       injection hf with hf _
       subst hf; rw [hc]
     · rfl
