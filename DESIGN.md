@@ -131257,3 +131257,56 @@ The fixture `loop_pe_undeclared` and `loop_pe`'s `loopClash` are gone: they test
 constant that no longer has one.  Other counters in the pure tier, left as they are: `unitLikeFuel`,
 `bindersFuel` (2^62), `whnfWalkFuel` (depth + 1024), the four rounds of `unwrapIdDefs`.
 
+## TASK #684 (spike) — the cached core without fuel (2026-12-24, agent/684-fuelfree, base master 0b9943074)
+
+Question: can the cached core lose its knot fuel (`checkFuel`) and its three loop budgets
+(`whnfCoreLoopFuel`, `whnfLoopFuel`, `defeqLoopFuel`) at unchanged speed, so that it could be the
+specification con-ron is proved against?  **Yes.**  The spike went past its brief: all proofs are repaired
+too, `lake build` and `lake test` pass.  Not landed.
+
+**Shape.**  As in the pure tier.  `CoreFnsC` (`Cached/CoreOrderC.lean`) is the record of the seven entry
+points; the helpers of `CoreC.lean` are ordinary definitions over it, each taking only what it reads of
+mode, index and flag; the four loops are `partial_fixpoint`s of their own; the knot is a mutual
+`partial_fixpoint` of the seven entry points.  Monotonicity: `@[record_monotone]` (extended to
+`CheckCM`/`CoreFnsC`) for all but seven helpers, by hand for the four loops and three recursions on a
+measure.  The unit-like test takes its recursion as a callback, as the pure one.
+
+**The record costs nothing, but only as a `class`.**  The compiler specialises a function to an argument
+that mentions variables only where the argument's type is a class; `@[specialize]` on a plain structure
+leaves seven closures per knot step.  With `class CoreFnsC` and `@[specialize]` bodies the knot compiles
+to direct calls, one instance of each body.  This rests on a heuristic of the compiler
+(`LCNF/Specialize.lean`, `withLetDecl`): look at the generated C at toolchain bumps.
+
+**Elaboration** of `CoreC.lean` alone: master 26.8 s, 0.94 GB; this 6.4 s, 0.61 GB.  The other shape, the
+whole block as one `partial_fixpoint`, also elaborates (22 s, 0.66 GB) but its induction principle has a
+motive for each of its functions.
+
+**Speed** (instructions:u, one run, 8 workers, G):
+
+| stream | master | fixpoint | |
+|---|---|---|---|
+| init-full | 277.38 | 276.41 | −0.35 % |
+| grind-field-kernel-cancel | 22.15 | 22.07 | −0.37 % |
+| gf3-matrix-product | 22.44 | 22.43 | −0.04 % |
+| church-numerals | 0.204 | 0.204 | −0.31 % |
+| magma-list-deep-n21 | 2.370 | 2.366 | −0.17 % |
+| shared-subterm | 0.119 | 0.119 | −0.20 % |
+| grind-ring-5 | 10.25 | 10.22 | −0.31 % |
+
+Exit codes agree with master's on 924 streams (e2e, arena, arena perf set), in the default mode, with
+`--no-loop-partial-evaluation` and with `--trusted`.  Mathlib was not measured.  The loops' self tail
+calls are jumps in the C code; the bodies' stack frames are within 16 bytes of master's, but for
+`inferBodyI` (72 → 120 bytes).
+
+**Proofs.**  `f` becomes `r₀` in the statements, by script; the walks' `vcgen` proofs then pass as they
+are.  By hand: the six loop inductions (now `fixpoint_induct`), the knot, the index congruence
+(`KnotCongr`, shorter by 250 lines: a body is compared at one record, the fixpoints by their
+functionals).  Triples are admissible (`Verify/Cached/Admissible.lean`).  One claim is not of the routine
+form: `LSim.core` sets one run of `whnfCore` against another run of the same function; it is admissible
+because the second survives in a greater function (`admissible_run_up`).
+
+**Not clean yet:** `tests/shake.sh` proposes four import removals and demotes three `public import`s.
+
+**Bounds left in the tier**, all as in the pure one but the first two: `peelFuel` (2^24, hands back to the knot), `instCCapC`
+(a memo's size), `unitLikeFuel` and `bindersFuel` (2^62), `whnfWalkFuel` (depth + 1024), the four rounds
+of `unwrapIdDefs`.  `hotClosure` is a `partial def`: opaque, so a specification may not say anything of it.

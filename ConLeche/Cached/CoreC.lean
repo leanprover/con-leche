@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Cached.CoreOrderC
-public import ConLeche.Kernel.CoreOrder
+import ConLeche.Kernel.CoreOrder
 meta import ConLeche.Kernel.RecordMono
 
 @[expose] public section
@@ -1538,8 +1538,7 @@ with; `at'` says who asks (`CoreAt`): loops run specialised only under
 (official's `cheap_proj` flag, see `whnfCoreBody`).
 Only the spine head's normalization stays a knot call (genuine
 nesting, bounded by the term's depth); every *reduction* step is
-iteration, so a chain does not charge the shared recursion-depth
-budget per step (task #106: a `Nat.brecOn` grind would exhaust `checkFuel`).
+iteration, so a chain takes no native stack (task #106).
 `whnfCoreLoopI` continues with the step's result by a tail call; it
 passes the term's spine head `h` (`Expr.getAppFn e`), which it computes
 once per step for its memo policy as well. -/
@@ -1594,7 +1593,7 @@ once per step for its memo policy as well. -/
       if ← isHotM at' then pure (.done e)
       else throw (.notImplemented "whnf beyond the supported fragment")
 
-/-- Iterate `whnfCoreStepI` on its own step budget, with official
+/-- Iterate `whnfCoreStepI`, with official
 `whnf_core`'s memo policy (`src/kernel/type_checker.cpp`, `whnf_core`).
 Official recurses: every call on a term that is not easy looks the term
 up, and after the recursive call on its reduct returns, stores the
@@ -1640,8 +1639,7 @@ at any other step and at a hit). -/
           whnfCoreLoopI mode fe r at' depth (pushKey st e pend) (pushCheapKey safe st e pendC) e'
 partial_fixpoint
 
-/-- Twin of `whnfCoreBody`: the head-normalization loop at its own step
-budget, with no key pending. -/
+/-- Twin of `whnfCoreBody`: the head-normalization loop, with no key pending. -/
 @[specialize] def whnfCoreBodyI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) : CoreAt → Nat → Expr → CheckCM Expr :=
   fun at' depth e => whnfCoreLoopI mode fe r at' depth [] [] e
 
@@ -1722,7 +1720,7 @@ timeout instead of overflowing the stack). -/
       | none => pure e₁
 partial_fixpoint
 
-/-- Twin of `whnfBody`: the reduction loop at its own step budget. -/
+/-- Twin of `whnfBody`: the reduction loop. -/
 @[specialize] def whnfBodyI (fe : FEnv) (r : CoreFnsC) (at' : CoreAt) : Nat → Expr → CheckCM Expr :=
   fun depth e => whnfLoopI fe r at' depth e
 
@@ -1821,7 +1819,7 @@ exactly the per-binder checks of the chained recursion, in order; the
 value-level identification with the chained spec bodies is
 `ConLeche/Verify/BinderLoop.lean` (`Verify/Cached/BinderLoopC.lean` relates the loops to
 their pure mirrors, and `_sound` theorems reproduce a mirror run
-in the original one-binder-at-a-time body at some fuel).
+in the original one-binder-at-a-time body).
 The peel fuel is semantically transparent: on exhaustion the leaf phase hands
 the residual binder chain back to the knot, which is exactly the
 chained spec's next step. -/

@@ -11,17 +11,17 @@ public section
 # The cached knot: memo wrappers and the conditional simulation
 
 `SSimC mode eager env r₀` (task #163; declared in
-`ConLeche/Verify/Cached/DiscC1.lean`): at fuel `f`, every cached entry point
+`ConLeche/Verify/Cached/DiscC1.lean`): every entry point of the record `r₀`
 (`r₀.whnf`, …) simulates the
 corresponding pure entry point on well-scoped inputs.  This module
-proves the *memo-wrapper step*: from per-body simulation walks at fuel
-`f` (`ConLeche/Verify/Cached/DiscC4-5.lean`), each entry point simulates
-at `f + 1` — a cache hit consumes the backed `CSOK` clause at the query
+proves the *memo-wrapper step*: from the per-body simulation walks over
+`r₀` (`ConLeche/Verify/Cached/DiscC4-5.lean`), each entry point's body over `r₀`
+(`stepFns`) simulates too — a cache hit consumes the backed `CSOK` clause at the query
 key (an *erasure-function* of the key, so it yields the pure run at the
 query's erasure directly), a miss runs the body walk and re-inserts the
 result in the depth-universal form via the `Expr`-side depth-invariance
 theorems (`ConLeche/Verify/Deep.lean`).  `ssimC` then ties the two by
-fuel induction.
+fixpoint induction.
 -/
 
 set_option experimental.vcgen true

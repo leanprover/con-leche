@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Cached.LoopSpec
-public import ConLeche.Kernel.CheckMOrder
+import ConLeche.Kernel.CheckMOrder
 
 @[expose] public section
 

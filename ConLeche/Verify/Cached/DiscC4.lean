@@ -368,7 +368,7 @@ theorem iotaAtC_spec (ih : SSimC .verified eager env r₀)
 
 /-- The peel loop simulates its pure mirror: the peeled range
 `args[j:i]` is the mirror's accumulator, innermost first. -/
-theorem betaPeelC_spec (r₀ : CoreFnsC) {d : Nat} :
+theorem betaPeelC_spec {d : Nat} :
     ∀ (n : Nat) {args : Array Expr} {j i : Nat} {t : Expr} {s₀ : CState},
       args.size - i = n → j ≤ i → CSOK mode eager env s₀ →
       Expr.WScoped d (t.instantiateList (args.extract j i).toList.reverse) →
@@ -419,7 +419,7 @@ theorem whnfAppC_spec (ih : SSimC .verified eager env r₀)
         getAppFn_getAppFn', iotaNumArgs_eq_length, List.take_length, iotaRec_notconst,
         Expr.mkAppN_getApp, extract_rev_single (A := args) (i := i) (by omega)] =>
       vcgen [iotaAtC_spec ih henv ch,
-        betaPeelC_spec (mode := .verified) r₀ n (args := args) (j := i) (i := i + 1) (by omega)
+        betaPeelC_spec (mode := .verified) n (args := args) (j := i) (i := i + 1) (by omega)
           (by omega),
         ihr (args := args) (i := i + 1) (by omega)] <;> finish
 

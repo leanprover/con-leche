@@ -449,7 +449,7 @@ block its own triple (one short bind chain each). -/
   | .unknown => pure (.unknown a b)
 
 /-- Past the right literal acceleration (cached). -/
-@[expose] def ldrNatBI (mode : CheckMode) (fe : FEnv) (eager : Bool) (r₀ : CoreFnsC)
+@[expose] def ldrNatBI (mode : CheckMode) (fe : FEnv) (r₀ : CoreFnsC)
     (f : Expr → Expr → CheckCM LazyRes) (depth : Nat)
     (a b : Expr) : Option Expr → CheckCM LazyRes
   | some b₂ => do
@@ -458,14 +458,14 @@ block its own triple (one short bind chain each). -/
   | none => lazyDeltaStepI mode fe r₀ depth a b >>= ldrStepI f a b
 
 /-- Past the left literal acceleration (cached). -/
-@[expose] def ldrNatAI (mode : CheckMode) (fe : FEnv) (eager : Bool) (r₀ : CoreFnsC)
+@[expose] def ldrNatAI (mode : CheckMode) (fe : FEnv) (r₀ : CoreFnsC)
     (f : Expr → Expr → CheckCM LazyRes) (depth : Nat)
     (a b : Expr) (fold : Bool) : Option Expr → CheckCM LazyRes
   | some a₂ => do
     let v ← r₀.defeq depth a₂ b
     pure (.verdict v)
   | none =>
-    (if fold then reduceNatI fe r₀ .full depth b else pure none) >>= ldrNatBI mode fe eager r₀ f depth a b
+    (if fold then reduceNatI fe r₀ .full depth b else pure none) >>= ldrNatBI mode fe r₀ f depth a b
 
 /-- Past the offset check (cached). -/
 @[expose] def ldrOffI (mode : CheckMode) (fe : FEnv) (eager : Bool) (r₀ : CoreFnsC)
@@ -474,7 +474,7 @@ block its own triple (one short bind chain each). -/
   | some v => pure (.verdict v)
   | none => do
     let fold ← pure (eager || (!Expr.hasFvar a && !Expr.hasFvar b))
-    (if fold then reduceNatI fe r₀ .full depth a else pure none) >>= ldrNatAI mode fe eager r₀ f depth a b
+    (if fold then reduceNatI fe r₀ .full depth a else pure none) >>= ldrNatAI mode fe r₀ f depth a b
         fold
 
 theorem ldrStepC_spec {d : Nat} {f : Expr → Expr → CheckCM LazyRes} (hn : LazySpec mode eager env d f) {a b : Expr} {s₀ : CState}
@@ -491,7 +491,7 @@ theorem ldrStepC_spec {d : Nat} {f : Expr → Expr → CheckCM LazyRes} (hn : La
 theorem ldrNatBC_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env) {d : Nat} {f : Expr → Expr → CheckCM LazyRes}
     (hn : LazySpec mode eager env d f) {a b : Expr} {s₀ : CState} (hs : CSOK mode eager env s₀)
     (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) (o : Option Expr) (ho : OptWS d o) :
-    ⦃fun s => s = s₀⦄ ldrNatBI mode (mkFEnv env) eager r₀ f d a
+    ⦃fun s => s = s₀⦄ ldrNatBI mode (mkFEnv env) r₀ f d a
         b o
     ⦃fun v s' => CSOK mode eager env s' ∧
       ldrNatBP (pureFns mode eager env) env d mode
@@ -503,7 +503,7 @@ theorem ldrNatBC_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env) {d : N
 theorem ldrNatAC_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env) {d : Nat} {f : Expr → Expr → CheckCM LazyRes}
     (hn : LazySpec mode eager env d f) {a b : Expr} {s₀ : CState} (hs : CSOK mode eager env s₀)
     (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) (o : Option Expr) (ho : OptWS d o) :
-    ⦃fun s => s = s₀⦄ ldrNatAI mode (mkFEnv env) eager r₀ f d a b
+    ⦃fun s => s = s₀⦄ ldrNatAI mode (mkFEnv env) r₀ f d a b
       (eager || (!Expr.hasFvar a && !Expr.hasFvar b)) o
     ⦃fun v s' => CSOK mode eager env s' ∧
       ldrNatAP (pureFns mode eager env) env d mode eager
