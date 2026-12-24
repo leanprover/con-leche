@@ -222,54 +222,20 @@ private theorem litToCtorIfNat_shiftFrom {env : Env} (p : Nat) (e : Expr) :
   | .lam _ _ | .forallE _ _ | .letE _ _ _ | .proj _ _ _ => rfl
   | .fvar idx ty => simp [litToCtorIfNat, shiftFrom_fvar]
 
-private theorem shiftFrom_eq_lit {p : Nat} {e : Expr} {l : Literal} (h : shiftFrom p e = .lit l) :
-    e = .lit l := by
-  cases e with
-  | fvar i ty => rw [shiftFrom_fvar] at h; cases h
-  | lit l' => exact h
-  | _ => cases h
-
-private theorem shiftFrom_eq_succ {p : Nat} {e : Expr} {c : Name} {l : Literal}
-    (h : shiftFrom p e = .app (.const c []) (.lit l)) : e = .app (.const c []) (.lit l) := by
-  cases e with
-  | fvar i ty => rw [shiftFrom_fvar] at h; cases h
-  | app f a =>
-    rw [shiftFrom_app] at h
-    injection h with h₁ h₂
-    have := shiftFrom_eq_lit h₂
-    cases f with
-    | fvar i ty => rw [shiftFrom_fvar] at h₁; cases h₁
-    | const c' us => cases h₁; subst this; rfl
-    | _ => cases h₁
-  | _ => cases h
-
-/-- A major premise the refusing conversion passes through, before and after the shift. -/
-private theorem natMajorToCtor_shiftFrom_other {env : Env} (p : Nat) (e : Expr)
-    (h1 : ∀ n, e ≠ .lit (.natVal n)) (h2 : ∀ c n, e ≠ .app (.const c []) (.lit (.natVal n))) :
-    natMajorToCtor cfg env (shiftFrom p e) = (natMajorToCtor cfg env e).map (shiftFrom p) := by
-  have h1' : ∀ n, shiftFrom p e ≠ .lit (.natVal n) := fun n h => h1 n (shiftFrom_eq_lit h)
-  have h2' : ∀ c n, shiftFrom p e ≠ .app (.const c []) (.lit (.natVal n)) :=
-    fun c n h => h2 c n (shiftFrom_eq_succ h)
-  rw [natMajorToCtor_other cfg h1' h2', natMajorToCtor_other cfg h1 h2]; rfl
-
 /-- The refusing literal-major conversion commutes with the shift. -/
 private theorem natMajorToCtor_shiftFrom {env : Env} (p : Nat) (e : Expr) :
     natMajorToCtor cfg env (shiftFrom p e) = (natMajorToCtor cfg env e).map (shiftFrom p) := by
-  by_cases hl : ∃ n, e = .lit (.natVal n)
-  · obtain ⟨n, rfl⟩ := hl
+  match e with
+  | .lit (.natVal n) =>
     show natMajorToCtor cfg env (.lit (.natVal n)) = _
     by_cases hc : natLitStored env = true ∧ natSizeBytes n > cfg.maxNatSize
     · simp only [natMajorToCtor, hc, and_self, ↓reduceIte]; rfl
     · simp only [natMajorToCtor, hc, ↓reduceIte, pure, Except.pure, Except.map]
       exact congrArg Except.ok (litToCtorIfNat_shiftFrom (env := env) p (.lit (.natVal n)))
-  by_cases ha : ∃ c n, e = .app (.const c []) (.lit (.natVal n))
-  · obtain ⟨c, n, rfl⟩ := ha
-    show natMajorToCtor cfg env (.app (.const c []) (.lit (.natVal n))) = _
-    by_cases hc : c = natSuccName ∧ natLitStored env = true ∧ natSizeBytes (n + 1) > cfg.maxNatSize
-    · simp only [natMajorToCtor, hc, and_self, ↓reduceIte]; rfl
-    · simp only [natMajorToCtor, hc, ↓reduceIte, pure, Except.pure, Except.map]
-      rfl
-  exact natMajorToCtor_shiftFrom_other p e (fun n h => hl ⟨n, h⟩) (fun c n h => ha ⟨c, n, h⟩)
+  | .lit (.strVal _) | .lit (.byteArrayVal _) => rfl
+  | .bvar _ | .sort _ | .const _ _ | .app _ _
+  | .lam _ _ | .forallE _ _ | .letE _ _ _ | .proj _ _ _ => rfl
+  | .fvar idx ty => simp only [natMajorToCtor, pure, Except.pure, Except.map, shiftFrom_fvar]
 
 /-- Delta-unfolding commutes with the shift (stored values are closed
 by `EnvWF`). -/

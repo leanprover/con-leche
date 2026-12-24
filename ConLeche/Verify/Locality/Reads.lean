@@ -577,14 +577,10 @@ theorem litToCtorIfNat_ext {e : Expr} (he : Sc N e) :
 
 theorem natMajorToCtor_ext (cfg : CoreConfig) {e : Expr} (he : Sc N e) :
     natMajorToCtor cfg env₂ e = natMajorToCtor cfg env₁ e := by
-  by_cases hl : ∃ n, e = .lit (.natVal n)
-  · obtain ⟨n, rfl⟩ := hl
-    simp only [natMajorToCtor, natLit_of_res hx he, litToCtorIfNat_ext hx he]
-  by_cases ha : ∃ c n, e = .app (.const c []) (.lit (.natVal n))
-  · obtain ⟨c, n, rfl⟩ := ha
-    simp only [natMajorToCtor, natLit_of_res hx (res_app.mp he).2]
-  · rw [natMajorToCtor_other cfg (fun n h => hl ⟨n, h⟩) (fun c n h => ha ⟨c, n, h⟩),
-      natMajorToCtor_other cfg (fun n h => hl ⟨n, h⟩) (fun c n h => ha ⟨c, n, h⟩)]
+  match e with
+  | .lit (.natVal n) => simp only [natMajorToCtor, natLit_of_res hx he, litToCtorIfNat_ext hx he]
+  | .lit (.strVal _) | .lit (.byteArrayVal _) | .bvar _ | .fvar _ _ | .sort _ | .const _ _
+  | .app _ _ | .lam _ _ | .forallE _ _ | .letE _ _ _ | .proj _ _ _ => rfl
 
 omit hx in
 theorem res_natMajorToCtor {cfg : CoreConfig} {e e' : Expr} (he : Sc N e)

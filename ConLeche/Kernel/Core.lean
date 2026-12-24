@@ -722,29 +722,22 @@ def majorToCtor (r : CoreFns) (env : Env) (depth : Nat)
   | _ => pure major
 
 /-- **A `Nat` literal major premise converted to constructor form** (`litToCtorIfNat`), refused
-where the literal, or the `Nat.succ` of one, exceeds the maximum size (`CoreConfig.maxNatSize`):
-`Nat.succ` of a literal is the literal it reduces to, which `reduceNat` refuses.  The official
-kernel does not test the size here; the test is what keeps a literal that inference would have
-refused out of a recursor's reduction, in the plain path and in the specialised loops alike (which
-take an open `Nat.succ` of a literal for a constructor without reducing it). -/
+where the literal exceeds the maximum size (`CoreConfig.maxNatSize`).  The official kernel does
+not test the size here; the test is what keeps a literal that inference would have refused out
+of a recursor's reduction, in the plain path and in the specialised loops alike. -/
 def natMajorToCtor (env : Env) (e : Expr) : CheckM Expr :=
   match e with
   | .lit (.natVal n) =>
     if natLitStored env ∧ natSizeBytes n > cfg.maxNatSize then throw natNumeralTooBig
     else pure (litToCtorIfNat env e)
-  | .app (.const c []) (.lit (.natVal n)) =>
-    if c = natSuccName ∧ natLitStored env ∧ natSizeBytes (n + 1) > cfg.maxNatSize then
-      throw natNumeralTooBig
-    else pure e
   | _ => pure e
 
 /-- Any other major premise passes through. -/
-theorem natMajorToCtor_other {env : Env} {e : Expr} (h1 : ∀ n, e ≠ .lit (.natVal n))
-    (h2 : ∀ c n, e ≠ .app (.const c []) (.lit (.natVal n))) : natMajorToCtor cfg env e = pure e := by
+theorem natMajorToCtor_other {env : Env} {e : Expr} (h : ∀ n, e ≠ .lit (.natVal n)) :
+    natMajorToCtor cfg env e = pure e := by
   unfold natMajorToCtor
   split
-  · exact absurd rfl (h1 _)
-  · exact absurd rfl (h2 _ _)
+  · exact absurd rfl (h _)
   · rfl
 
 /-- The major premise's preparation before a rule fires.  Elsewhere

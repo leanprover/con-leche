@@ -57,8 +57,10 @@ def unfoldDefinitionI (fe : FEnv) (e : Expr) : CheckCM (Option Expr) := do
     | _ => pure none
   | _ => pure none
 
-/-- Twin of `natMajorToCtor`: `litToCtorIfNat`, refusing a literal, or the `Nat.succ` of a literal,
-over the maximum size. -/
+/-- Twin of `natMajorToCtor`: `litToCtorIfNat`, refusing a literal over the maximum size.  It also
+refuses `Nat.succ` of a literal whose successor is over it: the loops take such an open
+application for a constructor without reducing it, which `reduceNat` would refuse (`whnf` itself
+never answers one where the literal support is stored). -/
 def litToCtorIfNatI (fe : FEnv) (e : Expr) : CheckCM Expr := do
   match e with
   | .lit (.natVal n) =>

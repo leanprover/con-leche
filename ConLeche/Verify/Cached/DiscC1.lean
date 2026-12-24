@@ -328,19 +328,27 @@ theorem ensureSortC_spec (ih : SSimC cfg eager env r₀) {d : Nat} {i : Expr} {s
   sym only [conleche_grind, ensureSort] =>
     vcgen [ensureSortI.eq_def, ih.whnf_spec] <;> finish
 
-/-- The cached twin computes the spec's `natMajorToCtor` (the refusing `litToCtorIfNat`). -/
+/-- The successor of a literal major premise is within the limit (where the literal support is
+stored). -/
+@[expose] def SuccLitBound (cfg : CoreConfig) (env : Env) (e : Expr) : Prop :=
+  ∀ n, e = .app (.const natSuccName []) (.lit (.natVal n)) → natLitStored env = true →
+    natSizeBytes (n + 1) ≤ cfg.maxNatSize
+
+/-- The cached twin computes the spec's `natMajorToCtor` (the refusing `litToCtorIfNat`), and
+refuses a literal's successor over the limit as well. -/
 theorem litToCtorIfNatC_spec {s₀ : CState} (hs : CSOK cfg eager env s₀) (i : Expr) :
     ⦃fun s => s = s₀⦄ litToCtorIfNatI (mkFEnv env) i
-    ⦃fun v s' => s' = s₀ ∧ natMajorToCtor cfg env i = .ok v; ⊤⦄ := by
+    ⦃fun v s' => s' = s₀ ∧ natMajorToCtor cfg env i = .ok v ∧ SuccLitBound cfg env i; ⊤⦄ := by
   by_cases hl : ∃ n, i = .lit (.natVal n)
   · obtain ⟨n, rfl⟩ := hl
-    sym only [conleche_grind, natMajorToCtor, litToCtorIfNat, mkFEnv_natLit] =>
+    sym only [conleche_grind, natMajorToCtor, litToCtorIfNat, SuccLitBound, mkFEnv_natLit] =>
       vcgen [litToCtorIfNatI, maxNatSizeM] <;> finish
   by_cases ha : ∃ c n, i = .app (.const c []) (.lit (.natVal n))
   · obtain ⟨c, n, rfl⟩ := ha
-    sym only [conleche_grind, natMajorToCtor, mkFEnv_natLit] =>
+    sym only [conleche_grind, natMajorToCtor, SuccLitBound, mkFEnv_natLit] =>
       vcgen [litToCtorIfNatI, maxNatSizeM] <;> finish
-  · rw [natMajorToCtor_other cfg (fun n h => hl ⟨n, h⟩) (fun c n h => ha ⟨c, n, h⟩)]
+  · rw [natMajorToCtor_other cfg (fun n h => hl ⟨n, h⟩)]
+    have hb : SuccLitBound cfg env i := fun n h => absurd ⟨natSuccName, n, h⟩ ha
     cases i with
     | lit l => cases l with
       | natVal n => exact absurd ⟨n, rfl⟩ hl
