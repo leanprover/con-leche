@@ -38,15 +38,6 @@ section Mono
 variable {f g : Name → Option ConstantInfo} (hfg : ∀ n c, f n = some c → g n = some c)
 include hfg
 
-theorem annWitness_mono {D : Expr} (h : annWitness f D = true) : annWitness g D = true := by
-  unfold annWitness at h ⊢
-  split at h
-  · next n =>
-    split at h
-    · next hn hm => rw [hfg _ _ hn, hfg _ _ hm]; exact h
-    · exact absurd h (by simp)
-  · exact absurd h (by simp)
-
 theorem annIdent_mono {n : Name} {a : Nat} (h : annIdent f n a = true) :
     annIdent g n a = true := by
   unfold annIdent at h ⊢
@@ -56,13 +47,7 @@ theorem annIdent_mono {n : Name} {a : Nat} (h : annIdent f n a = true) :
     rw [hn] at h; rw [hfg n c hn]
     cases c with
     | defnInfo cv v hint =>
-      simp only at h ⊢
-      unfold annIdentVal at h ⊢
-      split at h
-      · exact h
-      · simp only [Bool.and_eq_true, Bool.or_eq_true] at h ⊢
-        exact ⟨h.1, h.2.imp id (annWitness_mono hfg)⟩
-      · exact absurd h (by simp)
+      exact h
     | _ => exact h
 
 theorem annEq_mono {s c : Expr} (h : annEq f s c = true) : annEq g s c = true := by
@@ -207,22 +192,22 @@ end ConLeche
 
 namespace ConLeche
 
-theorem annIdentVal_one_inv {f : Name → Option ConstantInfo} {ps : List Name} {v : Expr}
-    (h : annIdentVal f ps 1 v = true) : ∃ p, ps = [p] ∧ v = .lam (.sort (.param p)) (.bvar 0) := by
+theorem annIdentVal_one_inv {ps : List Name} {v : Expr}
+    (h : annIdentVal ps 1 v = true) : ∃ p, ps = [p] ∧ v = .lam (.sort (.param p)) (.bvar 0) := by
   generalize ha : 1 = a at h
   revert h
-  fun_cases annIdentVal f ps a v <;> intro h <;> simp_all
+  fun_cases annIdentVal ps a v <;> intro h <;> simp_all
 
-theorem annIdentVal_two_inv {f : Name → Option ConstantInfo} {ps : List Name} {v : Expr}
-    (h : annIdentVal f ps 2 v = true) : ∃ p D, ps = [p] ∧
-      v = .lam (.sort (.param p)) (.lam D (.bvar 1)) ∧ (D = .bvar 0 ∨ annWitness f D = true) := by
+theorem annIdentVal_two_inv {ps : List Name} {v : Expr}
+    (h : annIdentVal ps 2 v = true) : ∃ p D, ps = [p] ∧
+      v = .lam (.sort (.param p)) (.lam D (.bvar 1)) := by
   generalize ha : 2 = a at h
   revert h
-  fun_cases annIdentVal f ps a v <;> intro h <;> simp_all
+  fun_cases annIdentVal ps a v <;> intro h <;> simp_all
 
 theorem annIdent_inv {f : Name → Option ConstantInfo} {n : Name} {a : Nat}
     (h : annIdent f n a = true) : ∃ cv v hint, f n = some (.defnInfo cv v hint) ∧
-      annIdentVal f cv.levelParams a v = true := by
+      annIdentVal cv.levelParams a v = true := by
   unfold annIdent at h
   cases hn : f n with
   | none => rw [hn] at h; exact absurd h (by simp)
@@ -231,19 +216,6 @@ theorem annIdent_inv {f : Name → Option ConstantInfo} {n : Name} {a : Nat}
     cases c with
     | defnInfo cv v hint => exact ⟨cv, v, hint, rfl, h⟩
     | _ => exact absurd h (by simp)
-
-theorem annWitness_inv {f : Name → Option ConstantInfo} {D : Expr} (h : annWitness f D = true) :
-    ∃ n c, D = .const n [] ∧ f (n.str "missing") = some c ∧ c.toConstantVal.type = D ∧
-      c.toConstantVal.levelParams = [] := by
-  unfold annWitness at h
-  split at h
-  · next n =>
-    split at h
-    · next caps c _ hn =>
-      simp only [Bool.and_eq_true, beq_iff_eq, List.isEmpty_iff] at h
-      exact ⟨n, c, rfl, hn, h.1.2, h.2⟩
-    · exact absurd h (by simp)
-  · exact absurd h (by simp)
 
 end ConLeche
 

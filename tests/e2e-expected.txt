@@ -3427,11 +3427,11 @@
 # each stored as the identity on its type.  Official 0.
 0 stored_rec_outparam.ndjson
 # ann_missing_def (task #683): `autoParam` over a `Lean.Syntax` whose constant `missing` is a
-# definition, not a constructor.  The annotation counts as consumed only where a constructor
-# `Lean.Syntax.missing` says the type is inhabited, so `T.rec`'s minor premise, with the
-# annotation gone, is another statement than the constructor's: rejected (1; 0 before task #683,
-# which read any constant of that name, one `T` does not mention).  Official 0.
-1 ann_missing_def.ndjson
+# definition, not a constructor; ann_no_missing: the same without that constant.  The annotation
+# counts as consumed whatever its second argument's type is, as the argument is an element of it.
+# Official 0.
+0 ann_missing_def.ndjson
+0 ann_no_missing.ndjson
 # stored_rule_dom_redex / stored_type_dom_redex
 # (`scripts/mk_stored_rec_fixtures.py`): `Nat'.rec`'s rule for `succ`,
 # resp. its type's `succ` minor premise, with a field's domain written as

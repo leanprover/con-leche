@@ -446,39 +446,10 @@ theorem checkBlock_sim (block : List ConstantInfo) {p : BlockShape} (hp : ScBloc
 
 /-! ## The recursors' equations, read off their types -/
 
-theorem annWitness_ext {D : Expr} (hD : Sc N D) :
-    annWitness env₂.find? D = annWitness env₁.find? D := by
-  unfold annWitness
-  split
-  · rename_i n
-    rw [hx.find (res_const.mp hD)]
-    cases hf : env₁.find? n with
-    | none => rfl
-    | some ci =>
-      cases ci with
-      | indInfo cv caps =>
-        cases hc : caps.ctors.contains (n.str "missing") with
-        | false =>
-          cases env₂.find? (n.str "missing") <;> cases env₁.find? (n.str "missing") <;>
-            simp only [hc, Bool.false_and]
-        | true =>
-          rw [hx.find ((hx.group (res_const.mp hD) hf).1 _ (List.contains_iff_mem.mp hc))]
-      | _ => rfl
-  · rfl
-
 theorem annIdent_ext {n : Name} (hn : N n) (k : Nat) :
     annIdent env₂.find? n k = annIdent env₁.find? n k := by
   unfold annIdent
   rw [hx.find hn]
-  split
-  · rename_i cv v hint hf
-    have hv := hx.value hn hf
-    unfold annIdentVal
-    split
-    · rfl
-    · rw [annWitness_ext hx hv.2.1]
-    · rfl
-  · rfl
 
 theorem annEq_ext (s c : Expr) (h : Sc N c) : annEq env₂.find? s c = annEq env₁.find? s c := by
   fun_induction annEq env₁.find? s c with
