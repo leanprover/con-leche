@@ -13,8 +13,8 @@ premise each time.  The core specialises such a recursor to its prefix
 (`--loop-partial-evaluation`):
 
 * **The trigger.**  An ι step records the induction hypotheses its reduct contains
-  (`markHypsM`).  Reducing one of them is the second round of a loop, and it fires through the
-  prefix's *specialised recursor* (`SpecRec`, `loopIotaI`).
+  (`markHypsM`).  Reducing one of them is the second round of a loop, and under `whnf` it fires
+  through the prefix's *specialised recursor* (`SpecRec`, `loopIotaI`).
 * **The rules.**  A specialised recursor's rule for a constructor is the stored rule at the
   prefix, with its induction hypotheses folded back into the specialised recursor
   (`specRuleBodyM`) and then head-normalised, once, over loose bound variables for the
@@ -22,6 +22,11 @@ premise each time.  The core specialises such a recursor to its prefix
   (`specialiseM`).  Rules are made at their first firing (`specRuleI`).
 * **Hot definitions.**  The definitions a normalised rule calls are normalised under their
   leading λs too, once, when `whnf` unfolds them (`hotValueI`).
+
+**Only under `whnf`.**  The rules are normalised with δ, so a firing can answer past the point where
+the lazy δ comparison wants to stop: a sum on a 32-bit literal, say, evaluated to a constructor
+term and then peeled in unary.  `whnf` unfolds that far anyway; the comparison's own head
+normalisations reduce the recursor behind a specialised one instead (`CoreAt`).
 
 The constants of the specialised recursors (`specName`) are private to the core.  No environment
 stores one: a number whose name an input has declared is not used (`newSpecM`).  The core's

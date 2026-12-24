@@ -558,7 +558,7 @@ theorem whnfStuckI_congr (hfe : fe₁.find? = fe₂.find?)
 theorem whnfCoreStepI_congr (hfe : fe₁.find? = fe₂.find?)
     (htb : fe₁.findTable? = fe₂.findTable?) (h : SlotsEq mode fe₁ fe₂ lv) :
     whnfCoreStepI mode fe₁ eager lv = whnfCoreStepI mode fe₂ eager lv := by
-  funext cheap depth hd e; rw [whnfCoreStepI.eq_def, whnfCoreStepI.eq_def]
+  funext at' depth hd e; rw [whnfCoreStepI.eq_def, whnfCoreStepI.eq_def]
   simp only [whnfAppI_congr hfe htb h, whnfStuckI_congr hfe htb h,
     reduceProjCoreF_congr hfe htb, hfe, h]
 
@@ -566,7 +566,7 @@ theorem whnfCoreStepI_congr (hfe : fe₁.find? = fe₂.find?)
 theorem whnfCoreLoopI_congr (hfe : fe₁.find? = fe₂.find?)
     (htb : fe₁.findTable? = fe₂.findTable?) (h : SlotsEq mode fe₁ fe₂ lv) :
     whnfCoreLoopI mode fe₁ eager lv = whnfCoreLoopI mode fe₂ eager lv := by
-  funext cheap depth n
+  funext at' depth n
   induction n with
   | zero => funext pend pendC e; rw [whnfCoreLoopI.eq_def, whnfCoreLoopI.eq_def]
   | succ n ih =>
@@ -577,7 +577,7 @@ theorem whnfCoreLoopI_congr (hfe : fe₁.find? = fe₂.find?)
 theorem whnfCoreBodyI_congr (hfe : fe₁.find? = fe₂.find?)
     (htb : fe₁.findTable? = fe₂.findTable?) (h : SlotsEq mode fe₁ fe₂ lv) :
     whnfCoreBodyI mode fe₁ eager lv = whnfCoreBodyI mode fe₂ eager lv := by
-  funext cheap depth e; rw [whnfCoreBodyI.eq_def, whnfCoreBodyI.eq_def]
+  funext at' depth e; rw [whnfCoreBodyI.eq_def, whnfCoreBodyI.eq_def]
   simp only [whnfCoreLoopI_congr hfe htb h]
 
 /-- `defeqArgI` only threads `fe`. -/

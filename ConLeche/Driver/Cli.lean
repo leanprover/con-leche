@@ -138,6 +138,7 @@ def helpText : String := String.intercalate "\n" [
   "  --trusted           Skip the checks only the proof needs; outside the theorem",
   "  --jobs=N            Worker threads (default: one per hardware thread)",
   "  --max-nat-size=N    Largest Nat numeral in bytes (default 134217728)",
+  "  --[no-]loop-partial-evaluation  Specialise recursors that loop (default: on)",
   "  --progress[=PACE]   Progress on stderr; PACE is N declarations, P% or Ss",
   "  --compare           Check SOLUTION, then CHALLENGE with its axioms and",
   "                      sorry-holes justified by SOLUTION",

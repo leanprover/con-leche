@@ -3826,3 +3826,12 @@
 0 oflist_lits.ndjson
 2 oflist_nonstandard.ndjson
 2 charofnat_nonstandard.ndjson
+# loop_pe (task #682): one theorem or inductive type per corner of the loops' partial
+# evaluation (tests/e2e/src/loop_pe.lean lists them); every fixture also runs with
+# --no-loop-partial-evaluation (tests/arena.sh's loop sweep).  loop_pe_bad: a false equation
+# a loop evaluates.  loop_pe_undeclared: loop_pe's `loopClash` without the declaration of the
+# constant `_conleche_spec.0`, the name of the first specialised recursor, which a term of the
+# input may not use undeclared.
+0 loop_pe.ndjson
+1 loop_pe_bad.ndjson
+1 loop_pe_undeclared.ndjson

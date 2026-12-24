@@ -25,8 +25,10 @@
 #     file's header for what may be recorded: partial-stack
 #     divergences of the unverified lane, each with the defect it
 #     stops or starts detecting differently).
+#   * with `--no-loop-partial-evaluation`, against the certified
+#     expectations: the partial evaluation of loops changes no verdict.
 #
-# `--no-sweeps` skips the extra pass for a tight edit loop; a landing
+# `--no-sweeps` skips the extra passes for a tight edit loop; a landing
 # gate runs it.  `--no-selfcheck` skips the self-check sub-gate (below)
 # likewise.
 set -u
@@ -114,6 +116,7 @@ resolve() { # <expectation-field> <suite> <fixture> <mode>
 mismatch() { # <prefix> <fixture> <want> <got>
   case "$SWEEP" in
     trusted) echo "TRUSTED-MODE DIVERGENCE $2: $want_src expects exit $3, --trusted got $4";;
+    loops) echo "LOOP DIVERGENCE $2: $want_src expects exit $3, $MODEFLAG got $4";;
     jobs) echo "JOBS DIVERGENCE $2: $want_src expects exit $3, $MODEFLAG got $4";;
     *) echo "$1 $2: expected exit $3, got $4";;
   esac
@@ -930,6 +933,22 @@ if [ "$MODE_SWEEPS" = on ]; then
   else
     echo "trusted sweep: DIVERGED — see the lines above" \
          "(tests/trusted-expected.txt header: what may be recorded)"
+  fi
+  # The loop sweep (task #682): both suites again without the partial
+  # evaluation of loops.  The flag changes how a recursion is computed, so
+  # a divergence here is a bug, on one side or the other.
+  SWEEP=loops
+  MODEFLAG=--no-loop-partial-evaluation
+  l_fail_before=$fail
+  arena_half
+  e2e_half
+  SWEEP=cert
+  MODEFLAG=""
+  if [ "$fail" = "$l_fail_before" ]; then
+    echo "loop sweep: $arena_checked arena + $e2e_total e2e" \
+         "with --no-loop-partial-evaluation as with it"
+  else
+    echo "loop sweep: DIVERGED — see the lines above"
   fi
   # The worker-count sweeps (task #260): both suites again at --jobs=1
   # (the single-worker check loop) and at --jobs=4 (the pool), against the

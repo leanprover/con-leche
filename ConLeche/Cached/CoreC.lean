@@ -169,18 +169,12 @@ def pushRange (acc : Array Expr) (args : Array Expr) (i j : Nat) : Array Expr :=
   if h : i < j ∧ i < args.size then pushRange (acc.push args[i]) args (i + 1) j else acc
 termination_by j - i
 
-/-- **The values an ι reduct substitutes for the rule's binders**: the
-recursor's leading arguments `args[0:p]`, then the constructor's fields
-`margs[q:]`, in one array of exactly that capacity (`instantiateRev`'s
-order: the last field is substituted for `bvar 0`). -/
-@[inline] def iotaVals (args : Array Expr) (p : Nat) (margs : Array Expr) (q : Nat) :
-    Array Expr :=
-  pushRange (pushRange (Array.emptyWithCapacity (p + (margs.size - q))) args 0 p)
-    margs q margs.size
-
 /-- **The values an ι reduct substitutes for the folded rule body's
 binders** (`ruleBodyAtM`, task #670): the redex's prefix node `pn` for
-the variable bound outside the prefix, then `iotaVals`' two ranges. -/
+the variable bound outside the prefix, then the recursor's leading
+arguments `args[0:p]` and the constructor's fields `margs[q:]`, in one
+array of exactly that capacity (`instantiateRev`'s order: the last field
+is substituted for `bvar 0`). -/
 @[inline] def iotaValsAt (pn : Expr) (args : Array Expr) (p : Nat) (margs : Array Expr)
     (q : Nat) : Array Expr :=
   pushRange (pushRange ((Array.emptyWithCapacity (p + 1 + (margs.size - q))).push pn) args 0 p)
@@ -1393,7 +1387,9 @@ termination_by (lv, 30, 0, 0)
 
 /-- One head-normalization step of `whnfCoreBody` (beta, iota,
 projection), returning the head normal form or the term to continue
-with; `cheap` is the official `cheap_proj` flag (see `whnfCoreBody`).
+with; `at'` says who asks (`CoreAt`): loops run specialised only under
+`whnf`, and at `.cheap` a projection's scrutinee is not unfolded
+(official's `cheap_proj` flag, see `whnfCoreBody`).
 Only the spine head's normalization stays a knot call (genuine
 nesting, bounded by the term's depth); every *reduction* step is
 iteration, so a chain does not charge the shared recursion-depth
