@@ -630,13 +630,20 @@ theorem whnfStuckI_congr (hfe : fe₁.find? = fe₂.find?)
   funext depth at' hd e; rw [whnfStuckI.eq_def, whnfStuckI.eq_def]
   simp only [hfe, loopIotaI_congr hfe htb h, specStepI_congr hfe htb h, iotaAtI_congr hfe htb h]
 
+/-- `projInLoopI` reads `fe` only through `find?` and `findTable?`. -/
+theorem projInLoopI_congr (hfe : fe₁.find? = fe₂.find?)
+    (htb : fe₁.findTable? = fe₂.findTable?) (h : SlotsEq mode fe₁ fe₂ lv) :
+    projInLoopI mode fe₁ eager lv = projInLoopI mode fe₂ eager lv := by
+  funext depth sn i pe; rw [projInLoopI.eq_def, projInLoopI.eq_def]
+  simp only [reduceProjCoreF_congr hfe htb, isWhnfAnswer_congr hfe, h]
+
 /-- `whnfCoreStepI` reads `fe` only through `find?` and `findTable?`. -/
 theorem whnfCoreStepI_congr (hfe : fe₁.find? = fe₂.find?)
     (htb : fe₁.findTable? = fe₂.findTable?) (h : SlotsEq mode fe₁ fe₂ lv) :
     whnfCoreStepI mode fe₁ eager lv = whnfCoreStepI mode fe₂ eager lv := by
   funext at' depth hd e; rw [whnfCoreStepI.eq_def, whnfCoreStepI.eq_def]
   simp only [whnfAppI_congr hfe htb h, whnfStuckI_congr hfe htb h,
-    reduceProjCoreF_congr hfe htb, whnfAtI_congr h, h]
+    reduceProjCoreF_congr hfe htb, projInLoopI_congr hfe htb h, h]
 
 /-- `whnfCoreLoopI` reads `fe` only through `find?` and `findTable?`. -/
 theorem whnfCoreLoopI_congr (hfe : fe₁.find? = fe₂.find?)

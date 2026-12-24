@@ -342,12 +342,15 @@ def isWhnfAnswer (fe : FEnv) (e : Expr) : Bool :=
     | some _ => true
   | _ => false
 
+/-- Do the loops run specialised for `at'`?  Until a recursor is specialised, `.loops` does what
+`.full` does, but that it looks for a loop. -/
+@[inline] def isHotM (at' : CoreAt) : CheckCM Bool :=
+  if at'.inLoops then hasSpecsM else pure false
+
 /-- Is `e`, which `whnf` answered for `at'` (`whnfAtI`), `whnf`'s answer?  Outside the loop it always
 is, and inside it where no recursor is specialised. -/
 @[inline] def isAnswerM (fe : FEnv) (at' : CoreAt) (e : Expr) : CheckCM Bool := do
-  if at'.inLoops then
-    if ← hasSpecsM then pure (isWhnfAnswer fe e) else pure true
-  else pure true
+  if ← isHotM at' then pure (isWhnfAnswer fe e) else pure true
 
 /-- Twin of `projCert`, through the index. -/
 def projCertF (fe : FEnv) (c : Name) (args : List Expr) : Bool :=
@@ -1323,9 +1326,7 @@ termination_by (lv, 27, 2, 0)
 def iotaAtI (eager : Bool) (lv : Nat) (at' : CoreAt) (depth : Nat) (c : Name) (us : List Level)
     (cv : ConstantVal) (mI rP : Nat) (isK : Bool) (rules : List RecRule) (e : Expr)
     (args : Array Expr) : CheckCM (Option Expr) := do
-  if at'.inLoops then
-    if ← hasSpecsM then iotaInLoopI eager lv depth c us cv mI rP isK rules e args
-    else iotaRecI eager lv depth c us cv mI rP isK rules e args
+  if ← isHotM at' then iotaInLoopI eager lv depth c us cv mI rP isK rules e args
   else iotaRecI eager lv depth c us cv mI rP isK rules e args
 termination_by (lv, 27, 3, 0)
 
@@ -1633,6 +1634,22 @@ def whnfStuckI (eager : Bool) (lv : Nat) (depth : Nat) (at' : CoreAt) (h e : Exp
   | _ => pure (.done e)
 termination_by (lv, 30, 0, 0)
 
+/-- **The projection inside `whnf`'s loop**, once a recursor is specialised: folded into the loop
+(`foldProjM`), or fired on the loop's answer for the scrutinee.  Not on `Nat.succ` of a term with a
+variable, which is no answer (`openMajorView`).  In the normalisation of a loop's rule a stuck one
+keeps the normalised scrutinee: the recursor it is stuck on is specialised. -/
+def projInLoopI (eager : Bool) (lv : Nat) (depth : Nat) (sn : Name) (i : Nat) (pe : Expr) :
+    CheckCM WhnfStep := do
+  match ← foldProjM sn i pe with
+  | some f => pure (.cont f)
+  | none =>
+    let c ← whnfInI eager lv depth pe
+    match (if isOpen pe then if c.isNatSuccApp then none else reduceProjCoreF fe mode.verifiedChecks sn i c
+        else if isWhnfAnswer fe c then reduceProjCoreF fe mode.verifiedChecks sn i c else none) with
+    | some m' => pure (.cont m')
+    | none => pure (.done (.proj sn i (if isOpen pe then c else pe)))
+termination_by (lv, 30, 0, 0)
+
 /-- One head-normalization step of `whnfCoreBody` (beta, iota,
 projection), returning the head normal form or the term to continue
 with; `at'` says who asks (`CoreAt`): loops run specialised only under
@@ -1660,43 +1677,40 @@ def whnfCoreStepI (eager : Bool) (lv : Nat) (at' : CoreAt) (depth : Nat)
         -- the argument loop over the whole spine, batching consecutive
         -- lambda binders into one substitution.
         let args ← pure (getAppArgsArr e)
-        -- a projection head that folds into its loop keeps its spine:
-        -- the loop's firing sees all its arguments
-        match ← ifSpecsM (if !at'.inLoops then pure none else match h with
-            | .proj sn i pe => foldProjM sn i pe
-            | _ => pure none) with
-        | some f => pure (.cont (mkAppRange f args 0 args.size))
-        | none =>
-        let v ← whnfCoreI eager lv at' depth h
-        -- a loop fires on its whole spine
-        if at'.inLoops && (specNum? (Expr.getAppFn v)).isSome then
-          whnfStuckI eager lv depth at' (Expr.getAppFn v) (mkAppRange v args 0 args.size)
-        else whnfAppI eager lv depth at' (at'.inLoops && isOpen e) v args 0
-    | .proj sn i pe => do
-      match ← ifSpecsM (if at'.inLoops then foldProjM sn i pe else pure none) with
-      | some f => pure (.cont f)
-      | none =>
-      -- the scrutinee by `whnf`, or by the cheap `whnfCore` in the
-      -- cheap mode; stuck: the input itself, scrutinee as it was (see
-      -- `whnfCoreBody`)
-      let c ← if at'.isCheap then whnfCoreI eager lv at' depth pe else whnfAtI eager lv at' depth pe
-      -- (`Nat.succ` of a term with a variable is no answer: `openMajorView`)
-      match (if at'.inLoops && isOpen e && c.isNatSuccApp then none
-          else reduceProjCoreF fe mode.verifiedChecks sn i c) with
-      | some m' => pure (.cont m')
-      -- in the normalisation of a loop's rule the normalised scrutinee
-      -- is kept: the recursor it is stuck on is specialised
-      | none => pure (.done (if at'.inLoops && isOpen e then .proj sn i c else e))
+        if ← isHotM at' then
+          -- a projection head that folds into its loop keeps its spine:
+          -- the loop's firing sees all its arguments
+          match ← foldHeadM h with
+          | some f => pure (.cont (mkAppRange f args 0 args.size))
+          | none => do
+            let v ← whnfCoreI eager lv at' depth h
+            -- a loop fires on its whole spine
+            if (specNum? (Expr.getAppFn v)).isSome then
+              whnfStuckI eager lv depth at' (Expr.getAppFn v) (mkAppRange v args 0 args.size)
+            else whnfAppI eager lv depth at' (isOpen e) v args 0
+        else do
+          let v ← whnfCoreI eager lv at' depth h
+          whnfAppI eager lv depth at' false v args 0
+    | .proj sn i pe =>
+      if ← isHotM at' then projInLoopI eager lv depth sn i pe
+      else do
+        -- the scrutinee by `whnf`, or by the cheap `whnfCore` in the
+        -- cheap mode; stuck: the input itself, scrutinee as it was (see
+        -- `whnfCoreBody`)
+        let c ← if at'.isCheap then whnfCoreI eager lv at' depth pe else whnfI eager lv depth pe
+        match reduceProjCoreF fe mode.verifiedChecks sn i c with
+        | some m' => pure (.cont m')
+        | none => pure (.done e)
     | .letE _ v b => do
       -- Task #342 S0: ζ, Lean's way (lets are stored as Lean stores
       -- them); a value with loose bound variables is not copied to its
       -- occurrences, each time lifted
-      if at'.inLoops && isOpen v then pure (.done e)
+      if ← (if isOpen v then isHotM at' else pure false) then pure (.done e)
       else do
         let e' ← inst1M b v
         pure (.cont e')
-    | .bvar _ =>
-      if at'.inLoops then pure (.done e)
+    | .bvar _ => do
+      if ← isHotM at' then pure (.done e)
       else throw (.notImplemented "whnf beyond the supported fragment")
 termination_by (lv, 31, 0, 0)
 
@@ -1831,8 +1845,7 @@ def whnfLoopI (eager : Bool) (lv : Nat) (at' : CoreAt) (depth : Nat) :
     | some e₂ =>
       if e₂.isLit then pure e₂ else whnfLoopI eager lv at' depth n e₂
     | none =>
-      match ← (if at'.inLoops then ifHotM e₁ (unfoldLoopI eager lv depth e₁) (unfoldDefinitionI fe e₁)
-          else unfoldDefinitionI fe e₁) with
+      match ← (do if ← isHotM at' then unfoldLoopI eager lv depth e₁ else unfoldDefinitionI fe e₁) with
       | some e₂ => whnfLoopI eager lv at' depth n e₂
       | none => pure e₁
 termination_by n _ => (lv, 37, n, 0)
@@ -2503,9 +2516,7 @@ termination_by lv _ _ => (lv, 0, 0, 0)
 
 /-- `whnf` for `at'`: the loop's own once a recursor is specialised. -/
 def whnfAtI (eager : Bool) (lv : Nat) (at' : CoreAt) (d : Nat) (e : Expr) : CheckCM Expr := do
-  if at'.inLoops then
-    if ← hasSpecsM then whnfInI eager lv d e else whnfI eager lv d e
-  else whnfI eager lv d e
+  if ← isHotM at' then whnfInI eager lv d e else whnfI eager lv d e
 termination_by (lv, 0, 1, 0)
 
 /-- `whnf` of an argument of an operation computed on literals.  Whether the argument is a literal

@@ -87,11 +87,6 @@ def specNum? : Expr → Option Nat
 @[inline] def hasSpecsM : CheckCM Bool := do
   pure !(← get).loops.specs.isEmpty
 
-/-- `x`, where the declaration has specialised a recursor; `none` elsewhere, at the cost of the
-test alone. -/
-@[inline] def ifSpecsM {α : Type} (x : CheckCM (Option α)) : CheckCM (Option α) := do
-  if ← hasSpecsM then x else pure none
-
 /-- The specialised recursor a spine is headed by. -/
 def specHeadM (e : Expr) : CheckCM (Option (Nat × SpecRec)) := do
   match specNum? (Expr.getAppFn e) with
@@ -290,6 +285,12 @@ def foldProjM (sn : Name) (j : Nat) (b : Expr) : CheckCM (Option Expr) := do
     else pure none
   | none => pure none
 
+/-- `foldProjM` at a spine's head (`none` where it is no projection). -/
+def foldHeadM (h : Expr) : CheckCM (Option Expr) :=
+  match h with
+  | .proj sn j b => foldProjM sn j b
+  | _ => pure none
+
 /-! ## Specialising a normalised body -/
 
 /-- `n` λs around `b`.  Their domains are never read: the λs only bind the rule's variables, and
@@ -392,15 +393,17 @@ end
 
 /-! ## The hypotheses and the hot definitions -/
 
+/-- Record `a` where it is an induction hypothesis: closed, and headed by the recursor `c`. -/
+@[inline] def markHypM (c : Name) (a : Expr) : CheckCM Unit :=
+  match Expr.getAppFn a with
+  | .const c' _ =>
+    if c' == c && !isOpen a then modifyLoops fun l => { l with hyps := l.hyps.insert a () }
+    else pure ()
+  | _ => pure ()
+
 /-- The walk of `markHypsM` along the spine. -/
 def markHypsGo (c : Name) : Expr → CheckCM Unit
-  | .app f a => do
-    match Expr.getAppFn a with
-    | .const c' _ =>
-      if c' == c && !isOpen a then
-        modifyLoops fun l => { l with hyps := l.hyps.insert a () }
-    | _ => pure ()
-    markHypsGo c f
+  | .app f a => do markHypM c a; markHypsGo c f
   | _ => pure ()
 
 /-- Record the induction hypotheses among the arguments of an ι step's reduct: the closed ones
@@ -412,11 +415,6 @@ headed by the recursor `c`. -/
 the test alone. -/
 @[inline] def ifHypsM {α : Type} (x : CheckCM (Option α)) : CheckCM (Option α) := do
   if (← get).loops.hyps.isEmpty then pure none else x
-
-/-- `x`, where the declaration has specialised a recursor or `e` is open; `y` elsewhere, at the
-cost of the test alone. -/
-@[inline] def ifHotM {α : Type} (e : Expr) (x y : CheckCM α) : CheckCM α := do
-  if isOpen e || !(← get).loops.specs.isEmpty then x else y
 
 /-- The variable that is the field, in a rule for `Nat.succ` (`openMajorView`): the innermost one,
 where the major premise has been head-normalised (`first`). -/

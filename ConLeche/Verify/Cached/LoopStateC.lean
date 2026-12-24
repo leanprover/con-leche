@@ -1,0 +1,129 @@
+module
+
+public import ConLeche.Verify.Cached.SimCEff
+public import ConLeche.Verify.Cached.Grind
+import ConLeche.Verify.InferLemmas
+
+public section
+
+/-!
+# The loops' state operations keep the invariant
+
+The operations of `ConLeche/Cached/LoopSpec.lean` that change `LoopState` and look nothing up in
+the knot: the marks, and the unfolding of specialised recursors (`unspecM`) with its memos.
+Statements are about successful runs, peeled bind by bind (`run_bind`).
+-/
+
+namespace ConLeche.Cached
+
+open ConLeche Expr Std.WP
+open scoped Lean.Order
+
+variable {mode : CheckMode} {eager : Bool} {env : Env}
+
+/-! ## Runs -/
+
+/-- A successful run of a bind: both parts succeed. -/
+theorem run_bind {α β : Type} {x : CheckCM α} {f : α → CheckCM β} {s s' : CState} {b : β} :
+    (x >>= f) s = .ok (b, s') ↔ ∃ a s₁, x s = .ok (a, s₁) ∧ f a s₁ = .ok (b, s') := by
+  show (x s >>= fun p => f p.1 p.2) = _ ↔ _
+  cases h : x s with
+  | error e => simp [bind, Except.bind]
+  | ok p =>
+    obtain ⟨a, s₁⟩ := p
+    constructor
+    · exact fun h => ⟨a, s₁, rfl, h⟩
+    · rintro ⟨_, _, h₁, h₂⟩; cases h₁; exact h₂
+
+theorem run_pure {α : Type} {a b : α} {s s' : CState} :
+    (pure a : CheckCM α) s = .ok (b, s') ↔ a = b ∧ s = s' := by
+  show Except.ok (a, s) = _ ↔ _
+  simp
+
+theorem run_get {s s' t : CState} : (get : CheckCM CState) s = .ok (t, s') ↔ s = t ∧ s = s' := by
+  show Except.ok (s, s) = _ ↔ _
+  simp
+
+theorem run_modifyLoops {f : LoopState → LoopState} {s s' : CState} {u : Unit} :
+    modifyLoops f s = .ok (u, s') ↔ s' = { s with loops := f s.loops } := by
+  show Except.ok (_, _) = _ ↔ _
+  simp only [Except.ok.injEq, Prod.mk.injEq, true_and]
+  exact ⟨fun h => h.symm, fun h => h.symm⟩
+
+theorem run_hasSpecs {s s' : CState} {b : Bool} :
+    hasSpecsM s = .ok (b, s') ↔ b = !s.loops.specs.isEmpty ∧ s' = s := by
+  show Except.ok (_, _) = _ ↔ _
+  simp only [Except.ok.injEq, Prod.mk.injEq]
+  exact ⟨fun ⟨h₁, h₂⟩ => ⟨h₁.symm, h₂.symm⟩, fun ⟨h₁, h₂⟩ => ⟨h₁.symm, h₂.symm⟩⟩
+
+/-- The invariant with other loop tables. -/
+theorem CSOK.setLoops {s : CState} (hs : CSOK mode eager env s) {l : LoopState}
+    (hl : LoopOK mode eager env l) : CSOK mode eager env { s with loops := l } :=
+  { hs with loops := hl }
+
+/-! ## The marks -/
+
+/-- The state differs in the marked hypotheses alone. -/
+@[expose] def HypsOnly (s s' : CState) : Prop :=
+  ∃ h, s' = { s with loops := { s.loops with hyps := h } }
+
+theorem isOpen_false {e : Expr} : isOpen e = false ↔ e.looseBVarsBounded 0 = true := by
+  unfold isOpen
+  rw [Expr.looseBVarsBounded_iff, ← Expr.bvarB_eq]
+  simp
+
+theorem LoopOK.setHyps {l : LoopState} (h : LoopOK mode eager env l) {m : Std.HashMap Expr Unit}
+    (hm : ∀ (e : Expr) (u : Unit), m[e]? = some u → e.looseBVarsBounded 0 = true) :
+    LoopOK mode eager env { l with hyps := m } :=
+  { h with hyps := hm }
+
+theorem markHypM_run {c : Name} {a : Expr} {s s' : CState} {u : Unit} (hs : CSOK mode eager env s)
+    (h : markHypM c a s = .ok (u, s')) : CSOK mode eager env s' ∧ HypsOnly s s' := by
+  have hsame : ∀ {u' : Unit}, (pure u' : CheckCM Unit) s = .ok (u, s') →
+      CSOK mode eager env s' ∧ HypsOnly s s' := fun h => by
+    obtain ⟨-, rfl⟩ := run_pure.mp h; exact ⟨hs, _, rfl⟩
+  unfold markHypM at h
+  cases hf : Expr.getAppFn a <;> simp only [hf] at h <;> try exact hsame h
+  split at h
+  · rename_i hc
+    simp only [Bool.and_eq_true, Bool.not_eq_true'] at hc
+    obtain rfl := run_modifyLoops.mp h
+    refine ⟨hs.setLoops (hs.loops.setHyps fun e u he => ?_), _, rfl⟩
+    rw [Std.HashMap.getElem?_insert] at he
+    split at he
+    · rename_i hae
+      obtain rfl := eq_of_beq hae
+      exact isOpen_false.mp hc.2
+    · exact hs.loops.hyps e u he
+  · exact hsame h
+
+theorem markHypsGo_run (c : Name) : ∀ (e : Expr) {s s' : CState} {u : Unit},
+    CSOK mode eager env s → markHypsGo c e s = .ok (u, s') →
+      CSOK mode eager env s' ∧ HypsOnly s s' := by
+  intro e
+  induction e with
+  | app f a ihf _ =>
+    intro s s' u hs h
+    rw [markHypsGo] at h
+    obtain ⟨_, s₁, h₁, h₂⟩ := run_bind.mp h
+    have key := markHypM_run hs h₁
+    obtain ⟨hs', h', rfl⟩ := ihf key.1 h₂
+    obtain ⟨-, h'', rfl⟩ := key
+    exact ⟨hs', h', rfl⟩
+  | _ => intro s s' u hs h; obtain ⟨-, rfl⟩ := run_pure.mp h; exact ⟨hs, _, rfl⟩
+
+theorem markHypsM_run {c : Name} {e : Expr} {s s' : CState} {u : Unit}
+    (hs : CSOK mode eager env s) (h : markHypsM c e s = .ok (u, s')) :
+    CSOK mode eager env s' ∧ HypsOnly s s' := by
+  unfold markHypsM at h
+  obtain ⟨t, s₁, h₁, h₂⟩ := run_bind.mp h
+  obtain ⟨rfl, rfl⟩ := run_get.mp h₁
+  split at h₂
+  · exact markHypsGo_run c e hs h₂
+  · obtain ⟨-, rfl⟩ := run_pure.mp h₂; exact ⟨hs, _, rfl⟩
+
+theorem markHypsM_spec {s₀ : CState} (hs : CSOK mode eager env s₀) (c : Name) (e : Expr) :
+    ⦃fun s => s = s₀⦄ markHypsM c e ⦃fun _ s' => CSOK mode eager env s'; ⊤⦄ :=
+  triple_iff_run.mpr fun _ _ h => (markHypsM_run hs h).1
+
+end ConLeche.Cached
