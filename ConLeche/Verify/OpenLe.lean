@@ -68,6 +68,18 @@ theorem OpenLe.trans {t q r : Expr} (h₁ : OpenLe mode eager env nv A t q)
   ⟨fun d h => h₂.ws d (h₁.ws d h), fun k h => h₂.bd k (h₁.bd k h), fun d σ hσ hw hb args hi ha =>
     (h₁.le d σ hσ hw hb args hi ha).trans (h₂.le d σ hσ (h₁.ws d hw) (h₁.bd _ hb) args hi ha)⟩
 
+/-- `trans`, where the second step rests on what `t` says of its parts (`q` need not mention them). -/
+theorem OpenLe.trans' {t q r : Expr} (h₁ : OpenLe mode eager env nv A t q)
+    (h₂ : (∀ d, WScoped d t → WScoped d r) ∧
+      (∀ k, t.looseBVarsBounded k = true → r.looseBVarsBounded k = true) ∧
+      (∀ d σ, Closing mode eager env d nv σ → WScoped d t → t.looseBVarsBounded σ.length = true →
+        ∀ args, InstArgs d args → A args.length →
+          WhnfLe₀ mode eager env d (mkAppN (q.instantiateLift σ) args)
+            (mkAppN (r.instantiateLift σ) args))) :
+    OpenLe mode eager env nv A t r :=
+  ⟨h₂.1, h₂.2.1, fun d σ hσ hw hb args hi ha =>
+    (h₁.le d σ hσ hw hb args hi ha).trans (h₂.2.2 d σ hσ hw hb args hi ha)⟩
+
 theorem OpenLe.weaken {t q : Expr} (h : OpenLe mode eager env nv A t q) (hB : ∀ n, B n → A n) :
     OpenLe mode eager env nv B t q :=
   ⟨h.ws, h.bd, fun d σ hσ hw hb args hi ha => h.le d σ hσ hw hb args hi (hB _ ha)⟩
@@ -353,23 +365,55 @@ theorem OpenLe.betaInst {nv' : Option Nat} {k : Nat} {t w : Expr} {as : List Exp
     rw [hR] at hv
     exact key v hv hg
 
-/-- **A stored rule**: an instance of the raw body reduces as the λ-closed normalised body at the
-values. -/
-theorem OpenLe.toRule {nv' : Option Nat} {k : Nat} {raw t : Expr} {vals rest : List Expr}
+/-- **A stored rule.**  Where `e` reduces as the raw body at the values `vals`, applied to `rest`,
+it reduces as the λ-closed normalised body `t` at `vals` and `rest`. -/
+theorem OpenLe.toRule {nv' : Option Nat} {k : Nat} {e raw t : Expr} {vals rest : List Expr}
+    (he : OpenLe mode eager env nv B e (Expr.mkAppN (raw.instantiateLift vals.reverse) rest))
     (hl : HasLams k t) (h : OpenLe mode eager env nv' A raw (t.lamBody k)) (hk : vals.length = k)
-    (ht : t.looseBVarsBounded 0 = true) (htw : ∀ d, WScoped d raw → WScoped d t)
+    (ht : t.looseBVarsBounded 0 = true) (htw : ∀ d, WScoped d e → WScoped d raw ∧ WScoped d t)
     (hraw : raw.looseBVarsBounded k = true) (hB : ∀ n, B n → A (rest.length + n))
-    (hbd : ∀ j, (Expr.mkAppN (raw.instantiateLift vals.reverse) rest).looseBVarsBounded j = true →
-      ∀ v ∈ vals, v.looseBVarsBounded j = true)
-    (hws : ∀ d, WScoped d (Expr.mkAppN (raw.instantiateLift vals.reverse) rest) →
-      ∀ v ∈ vals, WScoped d v)
-    (hn : ∀ d σ, Closing mode eager env d nv σ →
-      WScoped d (Expr.mkAppN (raw.instantiateLift vals.reverse) rest) →
+    (hbd : ∀ j, e.looseBVarsBounded j = true → ∀ v ∈ vals ++ rest, v.looseBVarsBounded j = true)
+    (hws : ∀ d, WScoped d e → ∀ v ∈ vals ++ rest, WScoped d v)
+    (hn : ∀ d σ, Closing mode eager env d nv σ → WScoped d e → e.looseBVarsBounded σ.length = true →
       ∀ j a, nv' = some j → vals.reverse[j]? = some a →
       SuccField mode eager env d (a.instantiateLift σ)) :
-    OpenLe mode eager env nv B (Expr.mkAppN (raw.instantiateLift vals.reverse) rest)
-      (Expr.mkAppN t (vals ++ rest)) := by
-  sorry
+    OpenLe mode eager env nv B e (Expr.mkAppN t (vals ++ rest)) := by
+  refine he.trans' ⟨fun d hw => ?_, fun j hb => ?_, fun d σ hσ hw hb args hi ha => ?_⟩
+  · exact WScoped_mkAppN_iff.mpr ⟨(htw d hw).2, hws d hw⟩
+  · exact bounded_mkAppN_iff.mpr ⟨looseBVarsBounded_le ht (Nat.zero_le _), hbd j hb⟩
+  · have hargs := hσ.inst_args (hws d hw) (hbd _ hb)
+    rw [List.map_append] at hargs
+    have hvals : InstArgs d (vals.map (instantiateLift · σ)) :=
+      fun a ha => hargs a (List.mem_append_left _ ha)
+    have hrest : InstArgs d (rest.map (instantiateLift · σ)) :=
+      fun a ha => hargs a (List.mem_append_right _ ha)
+    have hρ : Closing mode eager env d nv' (vals.map (instantiateLift · σ)).reverse := by
+      refine ⟨fun x hx => (hvals x (List.mem_reverse.mp hx)).2,
+        fun x hx => (hvals x (List.mem_reverse.mp hx)).1, fun j f hj hf => ?_⟩
+      rw [← List.map_reverse, List.getElem?_map] at hf
+      obtain ⟨a, ha, rfl⟩ := Option.map_eq_some_iff.mp hf
+      exact hn d σ hσ hw hb j a hj ha
+    have hlen : (vals.map (instantiateLift · σ)).reverse.length = k := by simp [hk]
+    have key := h.le d _ hρ (htw d hw).1 (by rw [hlen]; exact hraw)
+      (rest.map (instantiateLift · σ) ++ args) (hrest.append hi)
+      (by rw [List.length_append, List.length_map]; exact hB _ ha)
+    have hβ := whnfCore_betaN (mode := mode) (eager := eager) (env := env) (d := d) (k := k)
+      (as := vals.map (instantiateLift · σ) ++ rest.map (instantiateLift · σ)) (t := t) (σ := []) hl
+      (by simp [hk]) (by simp [ClosedVals]) (fun a ha => (hargs a ha).2)
+    have h1 : (vals.map (instantiateLift · σ)).length = k := by simp [hk]
+    rw [instantiateLift_eq_self ht, List.append_nil, List.take_left' h1, List.drop_left' h1] at hβ
+    have hL : (Expr.mkAppN (raw.instantiateLift vals.reverse) rest).instantiateLift σ =
+        Expr.mkAppN (raw.instantiateLift (vals.map (instantiateLift · σ)).reverse)
+          (rest.map (instantiateLift · σ)) := by
+      rw [instantiateLift_mkAppN, instantiateLift_instantiateLift hσ.closed, ← List.map_reverse]
+      congr 1
+      exact instantiateLift_append (looseBVarsBounded_le hraw (by simp [hk]))
+    intro v hv hg
+    rw [instantiateLift_mkAppN, instantiateLift_eq_self ht, List.map_append,
+      whnf_of_core_eq (whnfCore_mkAppN hβ args)] at hv
+    rw [hL, ← Expr.mkAppN_append]
+    rw [← Expr.mkAppN_append] at hv
+    exact key v hv hg
 
 /-- **Under a λ** that will be applied. -/
 theorem OpenLe.lam (ty : Expr) {b b' : Expr} {m : Nat}
