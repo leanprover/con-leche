@@ -108,6 +108,11 @@ theorem OpenLe.of_closed {t q : Expr} (ht : t.looseBVarsBounded 0 = true)
   ⟨ws, fun _ _ => looseBVarsBounded_le hq (Nat.zero_le _), fun d σ _ hw _ args hi ha => by
     rw [instantiateLift_eq_self ht, instantiateLift_eq_self hq]; exact h d hw args hi ha⟩
 
+/-- For a closed term the variable that is `Nat.succ`'s field does not matter. -/
+theorem OpenLe.nv_closed {nv' : Option Nat} {t q : Expr} (h : OpenLe mode eager env nv A t q)
+    (ht : t.looseBVarsBounded 0 = true) : OpenLe mode eager env nv' A t q :=
+  .of_closed ht (h.bd 0 ht) h.ws fun _ hw args hi ha => h.closed ht hw args hi ha
+
 /-- The instances of the arguments of a bounded spine are closed. -/
 theorem Closing.inst_closed {σ : List Expr} (hσ : Closing mode eager env d nv σ) {a : Expr}
     (ha : a.looseBVarsBounded σ.length = true) : (a.instantiateLift σ).looseBVarsBounded 0 = true := by

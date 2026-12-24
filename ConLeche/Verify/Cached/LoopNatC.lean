@@ -133,7 +133,7 @@ theorem whnfArg_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (il : 
   simp only [↓reduceIte] at h₁
   obtain ⟨hr, hfin⟩ := il.inn hs hh he h₁
   have hle := hr.memo.le
-  rw [unspec_grow hr.step.le he.ok, hr.step.nv] at hle
+  rw [unspec_grow hr.step.le he.ok] at hle
   have hwl := hr.ltm he
   -- an answer for a closed argument that is `whnf`'s
   have fin : ∀ hop : isOpen e = false, whnf .verified eager env d (unspec s₁.loops.specs w₁) =
@@ -265,7 +265,7 @@ theorem natBinary {c : Name} (hc : c ∈ litOpNames) (hE : LoopEnv env)
     (hK₁ : ∀ w, K₁ w = true → LitArg w) (hK : ∀ w₁ w₂ r, K w₁ w₂ = some r → LitArg w₂)
     (hu : ∀ (S : Array SpecRec) w₁ w, SpecOK S w 0 → specNum? w.getAppFn = none →
       K w₁ (unspec S w) = K w₁ w)
-    {a b w₁ w₂ : Expr} {s s₁ s' : CState} (h₁ : ArgOK eager env d a w₁ s s₁) (hw₁ : K₁ w₁ = true)
+    {a b w₁ w₂ : Expr} {s s₁ s' : CState} (hh : Hot s) (h₁ : ArgOK eager env d a w₁ s s₁) (hw₁ : K₁ w₁ = true)
     (hb : SpecOK s.loops.specs b 0) (h₂ : ArgOK eager env d b w₂ s₁ s') :
     NatOK eager env d (.app (.app (.const c []) a) b) (K w₁ w₂) s s' := by
   have hl₁ := hK₁ w₁ hw₁
@@ -283,7 +283,7 @@ theorem natBinary {c : Name} (hc : c ∈ litOpNames) (hE : LoopEnv env)
     have hle₁ := h₁.le
     have hle₂ := h₂.le
     rw [hl₁.unspec] at hle₁
-    rw [hl₂.unspec, hub, h₁.step.nv] at hle₂
+    rw [hl₂.unspec, hub, h₁.step.nv hh] at hle₂
     have hw' : WScoped d' (.app (.app (.const c []) (unspec s.loops.specs a)) (unspec s.loops.specs b)) := hw
     have hb' : (Expr.app (.app (.const c []) (unspec s.loops.specs a))
       (unspec s.loops.specs b)).looseBVarsBounded σ.length = true := hb
@@ -536,7 +536,7 @@ theorem reduceNatLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env f) 
                   cases hr : rawNatLit? w₂ with
                   | none => simp [hr] at hw
                   | some k => exact rawNatLit_arg hr)
-                (fun S w₁ w hok hn => by rw [(rawLit_unspec hok hn).1]) hA₁ (by rw [hr₁]; rfl)
+                (fun S w₁ w hok hn => by rw [(rawLit_unspec hok hn).1]) hh hA₁ (by rw [hr₁]; rfl)
                 hab.2.ok hA₂
               simp only [hr₁, Option.bind_some] at key
               replace h := run_pure_bind.mp h
@@ -603,7 +603,7 @@ theorem reduceNatLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env f) 
                     cases hr : rawNatLit? w₂ with
                     | none => simp [hr] at hw
                     | some k => exact rawNatLit_arg hr)
-                  (fun S w₁ w hok hn => by rw [(rawLit_unspec hok hn).1]) hA₁ (by rw [hr₁]; rfl)
+                  (fun S w₁ w hok hn => by rw [(rawLit_unspec hok hn).1]) hh hA₁ (by rw [hr₁]; rfl)
                   hab.2.ok hA₂
                 simp only [hr₁, Option.bind_some] at key
                 replace h := run_pure_bind.mp h

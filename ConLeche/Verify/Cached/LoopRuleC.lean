@@ -42,7 +42,7 @@ theorem inBodyM_run {v : Option Nat} {x : CheckCM Expr} {r : Expr} {s s' : CStat
   injection hw with hw hv
   subst hc hw hv
   have hl := hs.loops
-  refine ⟨s₁, s₂, ?_, by rw [← hs₁], by rw [← hs₁], h₂, fun hs₂ hle => ⟨⟨?_, ?_, rfl⟩, rfl⟩⟩
+  refine ⟨s₁, s₂, ?_, by rw [← hs₁], by rw [← hs₁], h₂, fun hs₂ hle => ⟨⟨?_, ?_, fun _ => rfl⟩, rfl⟩⟩
   · rw [← hs₁]
     refine hs.setLoops ⟨hl.lits, hl.specs, hl.hyps, hl.specIx, hl.projIx, hl.ruleC, hl.hotC, hl.coreC,
       hl.whnfC, ?_, ?_, hl.outC, hl.inC⟩ <;> (intros; simp_all)
@@ -60,7 +60,7 @@ theorem markHotM_run {find? : Name → Option ConstantInfo} {e : Expr} {u : Unit
   obtain rfl := run_modifyLoops.mp h
   have hl := hs.loops
   exact ⟨⟨hs.setLoops ⟨hl.lits, hl.specs, hl.hyps, hl.specIx, hl.projIx, hl.ruleC, hl.hotC, hl.coreC,
-    hl.whnfC, hl.openCoreC, hl.openWhnfC, hl.outC, hl.inC⟩, .refl _, rfl⟩, rfl⟩
+    hl.whnfC, hl.openCoreC, hl.openWhnfC, hl.outC, hl.inC⟩, .refl _, fun _ => rfl⟩, rfl⟩
 
 /-- What the normalisation of a body answers: `v` is the variable that is `Nat.succ`'s field. -/
 structure BodyOK (eager : Bool) (env : Env) (v : Option Nat) (A : Nat → Prop) (e w : Expr)
@@ -92,7 +92,7 @@ theorem normBody_run (il : LSim eager env f) {v : Option Nat} {body w : Expr} {s
   obtain ⟨hst₂, hsame⟩ := (specialise_run hE _).1 w₁ w₂ s₁ s₂ (Nat.le_refl _) hst₁.ok hw₁ h₂
   obtain ⟨hst₃, hs₃⟩ := markHotM_run hst₂.ok h₃
   have hle := hr.memo.le
-  rw [unspec_grow hr.step.le he₁.ok, hsp, hr.step.nv, hnv, ← hs₁] at hle
+  rw [unspec_grow hr.step.le he₁.ok, hsp, hnv, ← hs₁] at hle
   refine ⟨hst₁.trans (hst₂.trans hst₃), by rw [hs₃]; exact hsame.ok, ?_⟩
   rw [hs₃, hsame.eq]; exact hle
 
@@ -609,6 +609,7 @@ theorem loopIota_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (il :
     {c : Name} {us : List Level} {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
     (hc : env.find? c = some (.recInfo cv mI rP isK rules)) {args : Array Expr}
     (hk : mI + 1 ≤ args.size) {o : Option Expr} {s s' : CState} (hs : CSOK .verified eager env s)
+    (hh : Hot s ∨ isOpen (mkAppN (.const c us) args.toList) = false)
     (he : LTm s.loops.specs d (mkAppN (.const c us) args.toList))
     (h : loopIotaI .verified (mkFEnv env) eager f d c us cv mI rP isK rules
       (mkAppN (.const c us) (args.toList.take (mI + 1))) (mkAppN (.const c us) (args.toList.take rP)) args s =
@@ -690,8 +691,12 @@ theorem loopIota_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (il :
     have := specIota_run henv ih il hst.ok (fun h => by rw [h] at hsr; exact nomatch hsr.get) hsr.get
       (args := args.extract rP args.size) (fun a ha => ((hargs a (hextok a ha)).grow hst.le).ok)
       (by rw [hterm]; exact he.ws) h
-    rw [hterm, hst.nv] at this
-    exact ⟨hst.trans this.1, this.2⟩
+    rw [hterm] at this
+    refine ⟨hst.trans this.1, fun r hr => ⟨(this.2 r hr).1, ?_⟩⟩
+    have hle := (this.2 r hr).2
+    rcases hh with hh | hop
+    · rwa [hst.nv hh] at hle
+    · exact hle.nv_closed (he.closed hs.loops hop)
 
 /-! ## Hot definitions -/
 

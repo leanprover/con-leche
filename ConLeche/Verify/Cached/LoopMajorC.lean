@@ -67,7 +67,7 @@ theorem _root_.ConLeche.OpenLe.exact {nv : Option Nat} {A : Nat → Prop} (hA : 
 structure LRes (mode : CheckMode) (eager : Bool) (env : Env) (A : Nat → Prop) (e v : Expr)
     (s s' : CState) : Prop where
   step : LStep mode eager env s s'
-  memo : MemoLe mode eager env s'.loops.specs s'.loops.natVar A e v
+  memo : MemoLe mode eager env s'.loops.specs s.loops.natVar A e v
 
 theorem MemoLe.ltm {nv : Option Nat} {A : Nat → Prop} {e v : Expr}
     (h : MemoLe mode eager env S nv A e v) (he : WScoped d (unspec S e)) : LTm S d v :=
@@ -81,19 +81,14 @@ theorem LRes.refl {A : Nat → Prop} {e : Expr} {s : CState} (hs : CSOK mode eag
     (he : SpecOK s.loops.specs e 0) : LRes mode eager env A e e s s :=
   ⟨.refl hs, he, he, .refl _⟩
 
-theorem LRes.trans {A : Nat → Prop} {e e' v : Expr} {s s₁ s' : CState}
-    (h₁ : LRes mode eager env A e e' s s₁) (h₂ : LRes mode eager env A e' v s₁ s') :
-    LRes mode eager env A e v s s' := by
-  refine ⟨h₁.step.trans h₂.step, (h₁.memo.key).grow h₂.step.le, h₂.memo.val, ?_⟩
-  have h := (h₁.memo.grow h₂.step.le).le
-  rw [← h₂.step.nv] at h
-  exact h.trans h₂.memo.le
-
-/-- **The hypothesis on the loop's entry points one level down**, once a recursor is specialised. -/
+/-- **The hypothesis on the loop's entry points one level down.**  `whnfCore` also runs before a
+recursor is specialised, on closed terms alone, and does what it does outside the loop if none is. -/
 structure LSim (eager : Bool) (env : Env) (f : Nat) : Prop where
-  core : ∀ {s s' : CState} {d : Nat} {e v : Expr}, CSOK .verified eager env s → Hot s →
-    LTm s.loops.specs d e → whnfCoreI .verified (mkFEnv env) eager f .loops d e s = .ok (v, s') →
-    LRes .verified eager env AnyArgs e v s s'
+  core : ∀ {s s' : CState} {d : Nat} {e v : Expr}, CSOK .verified eager env s →
+    (Hot s ∨ isOpen e = false) → LTm s.loops.specs d e →
+    whnfCoreI .verified (mkFEnv env) eager f .loops d e s = .ok (v, s') →
+    LRes .verified eager env AnyArgs e v s s' ∧
+      (¬ Hot s' → whnfCoreI .verified (mkFEnv env) eager f .full d e s = .ok (v, s'))
   inn : ∀ {s s' : CState} {d : Nat} {e v : Expr}, CSOK .verified eager env s → Hot s →
     LTm s.loops.specs d e → whnfInI .verified (mkFEnv env) eager f d e s = .ok (v, s') →
     LRes .verified eager env (· = 0) e v s s' ∧
@@ -893,7 +888,7 @@ theorem prepareInLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env f)
             rw [hv] at hO ⊢
             have hle := hw.memo.le
             rw [unspec_grow hw.step.le he.ok] at hle
-            rw [hw.step.nv] at hle hO
+            rw [hw.step.nv hh] at hO
             obtain ⟨h₁, h₂⟩ := PrepLe.of_open_whnf (n := n) (rules := rules) hE hw.memo.val hle hf hOK hO
             exact ⟨hOK, h₁, h₂⟩
       · obtain ⟨rfl, rfl⟩ := run_pure.mp h

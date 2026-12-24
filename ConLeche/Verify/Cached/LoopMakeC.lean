@@ -20,28 +20,19 @@ open ConLeche Expr
 
 variable {mode : CheckMode} {eager : Bool} {env : Env}
 
+/-- Some recursor is specialised. -/
+@[expose] def Hot (s : CState) : Prop := s.loops.specs ≠ #[]
+
 /-- **A step inside `whnf`'s loop**: the invariant holds after it, the specialised recursors are
 still there, and so is the body that is being normalised. -/
 structure LStep (mode : CheckMode) (eager : Bool) (env : Env) (s s' : CState) : Prop where
   ok : CSOK mode eager env s'
   le : SpecsLe s.loops.specs s'.loops.specs
-  nv : s'.loops.natVar = s.loops.natVar
+  /-- (before a recursor is specialised the variable is of no interest) -/
+  nv : Hot s → s'.loops.natVar = s.loops.natVar
 
 theorem LStep.refl {s : CState} (h : CSOK mode eager env s) : LStep mode eager env s s :=
-  ⟨h, .refl _, rfl⟩
-
-theorem LStep.trans {s₁ s₂ s₃ : CState} (h₁ : LStep mode eager env s₁ s₂)
-    (h₂ : LStep mode eager env s₂ s₃) : LStep mode eager env s₁ s₃ :=
-  ⟨h₂.ok, h₁.le.trans h₂.le, h₂.nv.trans h₁.nv⟩
-
-theorem LStep.of_hyps {s s' : CState} (h : CSOK mode eager env s') (hh : HypsOnly s s') :
-    LStep mode eager env s s' := by obtain ⟨_, rfl⟩ := hh; exact ⟨h, .refl _, rfl⟩
-
-theorem LStep.of_out {s s' : CState} (h : CSOK mode eager env s') (hh : OutOnly s s') :
-    LStep mode eager env s s' := by obtain ⟨_, _, rfl⟩ := hh; exact ⟨h, .refl _, rfl⟩
-
-/-- Some recursor is specialised. -/
-@[expose] def Hot (s : CState) : Prop := s.loops.specs ≠ #[]
+  ⟨h, .refl _, fun _ => rfl⟩
 
 theorem LStep.hot {s s' : CState} (h : LStep mode eager env s s') (hh : Hot s) : Hot s' := by
   intro he
@@ -53,6 +44,16 @@ theorem LStep.hot {s s' : CState} (h : LStep mode eager env s s') (hh : Hot s) :
   have := h.le 0 s.loops.specs[0] (by simp [hlt])
   rw [he] at this
   simp at this
+
+theorem LStep.trans {s₁ s₂ s₃ : CState} (h₁ : LStep mode eager env s₁ s₂)
+    (h₂ : LStep mode eager env s₂ s₃) : LStep mode eager env s₁ s₃ :=
+  ⟨h₂.ok, h₁.le.trans h₂.le, fun hh => (h₂.nv (h₁.hot hh)).trans (h₁.nv hh)⟩
+
+theorem LStep.of_hyps {s s' : CState} (h : CSOK mode eager env s') (hh : HypsOnly s s') :
+    LStep mode eager env s s' := by obtain ⟨_, rfl⟩ := hh; exact ⟨h, .refl _, fun _ => rfl⟩
+
+theorem LStep.of_out {s s' : CState} (h : CSOK mode eager env s') (hh : OutOnly s s') :
+    LStep mode eager env s s' := by obtain ⟨_, _, rfl⟩ := hh; exact ⟨h, .refl _, fun _ => rfl⟩
 
 /-! ## Outside the loop -/
 
@@ -70,7 +71,7 @@ theorem outsideM_run {α : Type} {x : CheckCM α} {Q : α → Prop} {s s' : CSta
   cases h₁
   obtain ⟨h₄, h₅⟩ := hx _ _ _ (hs.setLoops (.empty _)) h₂
   cases h₃
-  exact ⟨⟨h₄.setLoops hs.loops, .refl _, rfl⟩, rfl, h₅⟩
+  exact ⟨⟨h₄.setLoops hs.loops, .refl _, fun _ => rfl⟩, rfl, h₅⟩
 
 /-! ## A new recursor -/
 
@@ -313,7 +314,7 @@ theorem getSpecM_run {c : Name} {us : List Level} {mI rP : Nat} {isK : Bool} {ru
         exact ⟨_, List.mem_map.mpr ⟨_, hin, rfl⟩,
           unspecL_hasLooseBVar hs.loops.fulls (as := []) (hok' _ hin) (.inl hocc')⟩
     have hL := hs₁.loops.push hE (sr := sr) hwf
-    refine ⟨⟨hs₁.setLoops { hL with specIx := fun e k i hi => ?_ }, hSle, rfl⟩, rfl, sr, hget, rfl, rfl,
+    refine ⟨⟨hs₁.setLoops { hL with specIx := fun e k i hi => ?_ }, hSle, fun _ => rfl⟩, rfl, sr, hget, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
     · have hi' : ((s.loops.specIx.insert (mkAppN (.const c us) pre', ps'.length) S.size).insertIfNew
           (unspec S (mkAppN (.const c us) pre'), ps'.length) S.size)[(e, k)]? = some i := hi
@@ -368,7 +369,7 @@ theorem getProjSpecM_run {i : Nat} {sr : SpecRec} {sn : Name} {j i' : Nat} {s s'
       ⟨hw.stored, hw.le, hw.noCert, hw.size, hw.ok, hw.bd, hw.out, hw.full, by
         obtain ⟨r, h₁, h₂⟩ := hw.root; exact ⟨r, h₁, h₂⟩⟩
     have hL := hs.loops.push hE hwf
-    refine ⟨⟨hs.setLoops { hL with projIx := fun k sn' j' k' hk => ?_ }, hSle, rfl⟩, hget⟩
+    refine ⟨⟨hs.setLoops { hL with projIx := fun k sn' j' k' hk => ?_ }, hSle, fun _ => rfl⟩, hget⟩
     have h₂ : (s.loops.projIx.insert (i, sn, j) s.loops.specs.size)[(k, sn', j')]? = some k' := hk
     rw [Std.HashMap.getElem?_insert] at h₂
     split at h₂

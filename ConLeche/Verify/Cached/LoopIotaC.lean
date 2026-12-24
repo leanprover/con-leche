@@ -34,7 +34,7 @@ theorem unfoldDefinitionI_loops {fe : FEnv} {e : Expr} {s₀ : CState} :
 
 theorem LStep.of_loops {mode : CheckMode} {s s' : CState} (h : CSOK mode eager env s')
     (hl : s'.loops = s.loops) : LStep mode eager env s s' :=
-  ⟨h, by rw [hl]; exact .refl _, by rw [hl]⟩
+  ⟨h, by rw [hl]; exact .refl _, fun _ => by rw [hl]⟩
 
 /-! ## Boundedness, read off the unfolded term -/
 
@@ -218,7 +218,7 @@ theorem iotaInLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (il
           rw [← mkAppN_getApp major, bounded_mkAppN_iff] at this
           exact this.2 a (List.mem_of_mem_drop ha))
     refine ⟨hst, he₀.ok.grow hst.le, hred.1, ?_⟩
-    rw [hred.2, unspec_grow hst.le he₀.ok, hu₀, hst.nv]
+    rw [hred.2, unspec_grow hst.le he₀.ok, hu₀]
     have hum := unspec_const hmok hmf
     have hiota := OpenLe.iota (mode := .verified) (eager := eager) (nv := s.loops.natVar) (A := AnyArgs) henv
       (e := mkAppN (.const c us) ((args.toList.take (mI + 1)).map (unspec s.loops.specs)))
