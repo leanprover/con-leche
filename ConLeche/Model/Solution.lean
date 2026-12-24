@@ -65,17 +65,18 @@ theorem solution_envModel_run (hv : cfg.mode = .verified) (ha : cfg.allowAxioms 
     rw [hfeS.env]; exact fun t ht => stream_tables_mem (hfeS.env ▸ hndS) ht
   -- the input's run
   let JS : Solution := ⟨mkFEnv feS.env, recordMates rs⟩
-  have run' : DeclsRun cfg pins (some JS) rs.toList (0, mkFEnv Env.empty) (n, fe) :=
-    run
+  have run' : SolvedRun false pins JS rs.toList Env.empty fe.env := by
+    have := DeclsRun.solvedRun hv run rfl EnvWF.empty
+    rwa [ha] at this
   -- the renamed solution's model
   obtain ⟨mS, hac, hcovS⟩ := EnvModel.copyStmt mS₀ hcovS₀ (renEnv_copies (Ef := fe.env) hndS)
     (renEnv_stmt fe.env feS.env)
   have hNS : NatFacts (renEnv fe.env feS.env) := NatFacts.copies (renEnv_copies hndS) hNS₀
   have hPLS : ProofLeaves (renEnv fe.env feS.env) mS.M := by
     rw [hac]; exact ProofLeaves.copies mS₀.wf (renEnv_copies hndS) hPLS₀
-  obtain ⟨mq, -⟩ := sideFold hv ha (ConLeche.Model.indTier) (JS := JS) (envS := feS.env) (Ef := fe.env) rfl mS hcovS hNS
+  obtain ⟨mq, -⟩ := sideFold ConLeche.Model.indTier (JS := JS) (envS := feS.env) rfl mS hcovS hNS
     hPLS htS run' rfl (fun pd hpd block nP he b hb b' hb' => by
-      subst he; exact recordMates_spec hpd hb hb') (L := []) rfl rfl List.nodup_nil Scoped.empty
+      subst he; exact recordMates_spec hpd hb hb') (L := []) rfl List.nodup_nil Scoped.empty
     m₀ hcov₀ hN₀ (fun x hx => nomatch hx)
   exact ⟨mq⟩
 

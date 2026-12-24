@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.Model.Solution.Run
 public import ConLeche.Model.Solution.Shared
 import ConLeche.Model.Fold
 import ConLeche.Model.Modular.Proofs
@@ -103,7 +104,7 @@ theorem justStep {JS : Solution} {Ef envS E : Env} (hJ : JS.idx = mkFEnv envS)
     (hEF : ∀ x ci, E.find? x = some ci → Ef.find? x = some ci)
     (hEFt : ∀ x, (E.find? x).isSome = true → Ef.findTable? x = E.findTable? x)
     {pd : Declaration} {cv : ConstantVal} (hj : justifiable pd = some cv)
-    (hwhy : justifyWhy JS (mkFEnv E) cv = none) (hb : basisNamesOk pd = true)
+    (hwhy : Justified JS E cv) (hb : basisNamesOk pd = true)
     (hrun : ConstantValRun E cv cv.type)
     (hwf₂ : EnvWF ⟨.axiomInfo cv :: E.consts, E.tables⟩)
     (hEf : Ef.find? cv.name = some (.axiomInfo cv)) :
@@ -135,10 +136,7 @@ theorem justStep {JS : Solution} {Ef envS E : Env} (hJ : JS.idx = mkFEnv envS)
     rw [h'] at hro; exact nomatch hro
   have hfresh : E.find? cv.name = none := Option.isNone_iff_eq_none.mp hrun.1
   -- the justification
-  obtain ⟨cS, hfS, hs, T, hT, hTn⟩ := justifyWhy_cone hwhy
-  have hfE : (mkFEnv E).find? = E.find? := funext (mkFEnv_find? E)
-  have hfEt : (mkFEnv E).findTable? = E.findTable? := funext (mkFEnv_findTable? E)
-  rw [hfE, hfEt] at hT
+  obtain ⟨cS, hfS, hs, T, hT, hTn⟩ := hwhy
   have hTsh : ∀ n, T n → Shared JS Ef n := fun n hn => ⟨T, coneClosed_lift hEF hEFt hT, hn⟩
   rw [hJ, mkFEnv_find?] at hfS
   have hnS : cS.name = cv.name := Env.find?_name hfS
