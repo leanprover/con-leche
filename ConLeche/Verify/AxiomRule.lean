@@ -11,7 +11,7 @@ public section
 # What the axioms' check shows
 
 `axiomRule_sound`: where `Cached.axiomRule` passes, no declaration of a name a certified constant's
-check reads (`Cached.certReads`) depends on a non-standard axiom, as `AxiomOf` says it.
+check reads (`Cached.certNames`) depends on a non-standard axiom, as `AxiomOf` says it.
 -/
 
 namespace ConLeche.Verify
@@ -328,7 +328,7 @@ non-standard axiom**, the names of the input being declared once. -/
 theorem axiomRule_sound {cfg : Config} (ha : cfg.allowAxioms = true) {pins : List NatOpPinSet}
     {ds : Array Declaration} (h : axiomRule cfg pins ds = .ok ())
     (once : ∀ d ∈ ds.toList, ∀ d' ∈ ds.toList, ∀ n, n ∈ d.names → n ∈ d'.names → d = d')
-    {op : Name} (hop : op ∈ certifiedNames) {n : Name} (hn : n ∈ certReads pins op)
+    {n : Name} (hn : n ∈ certNames pins)
     {d : Declaration} (hd : d ∈ ds.toList) (hnd : n ∈ d.names) :
     ∀ a, ¬ AxiomOf (· ∈ ds.toList) d a := by
   unfold axiomRule at h
@@ -360,7 +360,7 @@ theorem axiomRule_sound {cfg : Config} (ha : cfg.allowAxioms = true) {pins : Lis
       exact ih he' ⟨k, hk', (stored hm he hme).2 k (mentions_declReads k hk)
         (declIndex_complete he' hk')⟩
   intro a hax
-  exact main d a hax hd ⟨n, hnd, w.start n (List.mem_flatMap.mpr ⟨op, hop, hn⟩)
+  exact main d a hax hd ⟨n, hnd, w.start n hn
     (declIndex_complete hd hnd)⟩
 
 end ConLeche.Verify

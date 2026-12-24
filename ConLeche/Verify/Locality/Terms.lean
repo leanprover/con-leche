@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.Modular
 public import ConLeche.Verify.Locality.Knot
 public import ConLeche.Kernel.Inductives.BlockTail
 
@@ -49,6 +50,27 @@ theorem ScAll.getD {l : List Expr} (h : ScAll N l) (i : Nat) : Sc N (l.getD i de
 
 theorem sc_fvarTypeD {e : Expr} (h : Sc N e) : Sc N e.fvarTypeD := by
   cases e <;> exact h
+
+/-- A term mentions what `Expr.readNames` lists. -/
+theorem sc_of_readNames : ∀ {e : Expr}, (∀ n ∈ e.readNames, N n) → Sc N e := by
+  intro e
+  induction e with
+  | bvar _ => exact fun _ => trivial
+  | sort _ => exact fun _ => trivial
+  | const n _ => exact fun h => h n List.mem_cons_self
+  | lit l =>
+    cases l <;> intro h <;> simp only [Expr.readNames, List.mem_cons, List.not_mem_nil, or_false,
+      forall_eq_or_imp, forall_eq] at h <;> exact h
+  | fvar _ _ ih => exact ih
+  | app _ _ i1 i2 | lam _ _ i1 i2 | forallE _ _ i1 i2 =>
+    exact fun h => ⟨i1 fun n hn => h n (List.mem_append_left _ hn),
+      i2 fun n hn => h n (List.mem_append_right _ hn)⟩
+  | letE _ _ _ i1 i2 i3 =>
+    exact fun h => ⟨i1 fun n hn => h n (List.mem_append_left _ (List.mem_append_left _ hn)),
+      i2 fun n hn => h n (List.mem_append_left _ (List.mem_append_right _ hn)),
+      i3 fun n hn => h n (List.mem_append_right _ hn)⟩
+  | proj s _ _ ih =>
+    exact fun h => ⟨h s List.mem_cons_self, ih fun n hn => h n (List.mem_cons_of_mem _ hn)⟩
 
 /-! ## Telescopes -/
 

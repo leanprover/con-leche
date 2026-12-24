@@ -29,11 +29,13 @@ open ConLeche
 
 /-! ## The names to start from -/
 
-/-- The constants the checker computes with, and the standard axioms, whose justification reads
-other constants too. -/
+/-- The constants the checker computes with, and those it takes at their usual statements only: the
+standard axioms and the quotients.  The check of each looks up constants its record need not
+mention. -/
 def certifiedNames : List Name :=
   natOpNames ++ natDivModNames ++ byteOpNames ++ ofListGateNames ++ reduceOpNames ++
-    [stringName, propextName, choiceName, quotSoundName, trustCompilerName]
+    [stringName, propextName, choiceName, trustCompilerName, ofReduceNatName, ofReduceBoolName,
+      quotName, quotMkName, quotLiftName, quotIndName, quotSoundName]
 
 /-- What a pin set holds for `op`: its pin, its certificates and its type pins. -/
 def certExprs (ps : NatOpPinSet) (op : Name) : List Expr :=
@@ -49,7 +51,7 @@ def certExprs (ps : NatOpPinSet) (op : Name) : List Expr :=
 def certFootprint (op : Name) : List Name :=
   if op = propextName then [eqName, iffName, iffIntroName, iffRecName]
   else if op = choiceName then [nonemptyName, nonemptyIntroName, nonemptyRecName]
-  else if op = quotSoundName then [eqName, quotName, quotMkName, quotLiftName, quotIndName]
+  else if op = quotSoundName then [eqName]
   else if op = trustCompilerName then [trueName, trueIntroName]
   else pinFootprint op
 
@@ -57,6 +59,9 @@ def certFootprint (op : Name) : List Name :=
 def certReads (pins : List NatOpPinSet) (op : Name) : List Name :=
   op :: certFootprint op ++
     ((pins.flatMap (certExprs · op)).foldl NeedsSt.expr (({}, #[]) : NeedsSt)).2.toList
+
+/-- **The names the checker reads for all of them.** -/
+def certNames (pins : List NatOpPinSet) : List Name := certifiedNames.flatMap (certReads pins)
 
 /-! ## The walk -/
 
