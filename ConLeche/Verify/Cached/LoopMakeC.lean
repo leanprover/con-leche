@@ -1,0 +1,330 @@
+module
+
+public import ConLeche.Verify.Cached.LoopVarsC
+import ConLeche.Verify.InferLemmas
+
+public section
+
+/-!
+# Making specialised recursors
+
+The operations that add to `LoopState.specs` (`getSpecM`, `getProjSpecM`) keep the invariant, and
+what they answer stands for the recursor they were asked for.  With them, folding a projection
+(`foldProjM`) and specialising what a normalised body is stuck on (`specialiseM`) change nothing of
+what a term stands for.
+-/
+
+namespace ConLeche.Cached
+
+open ConLeche Expr
+
+variable {mode : CheckMode} {eager : Bool} {env : Env}
+
+/-- **A step inside `whnf`'s loop**: the invariant holds after it, the specialised recursors are
+still there, and so is the body that is being normalised. -/
+structure LStep (mode : CheckMode) (eager : Bool) (env : Env) (s s' : CState) : Prop where
+  ok : CSOK mode eager env s'
+  le : SpecsLe s.loops.specs s'.loops.specs
+  nv : s'.loops.natVar = s.loops.natVar
+
+theorem LStep.refl {s : CState} (h : CSOK mode eager env s) : LStep mode eager env s s :=
+  ⟨h, .refl _, rfl⟩
+
+theorem LStep.trans {s₁ s₂ s₃ : CState} (h₁ : LStep mode eager env s₁ s₂)
+    (h₂ : LStep mode eager env s₂ s₃) : LStep mode eager env s₁ s₃ :=
+  ⟨h₂.ok, h₁.le.trans h₂.le, h₂.nv.trans h₁.nv⟩
+
+theorem LStep.of_hyps {s s' : CState} (h : CSOK mode eager env s') (hh : HypsOnly s s') :
+    LStep mode eager env s s' := by obtain ⟨_, rfl⟩ := hh; exact ⟨h, .refl _, rfl⟩
+
+theorem LStep.of_out {s s' : CState} (h : CSOK mode eager env s') (hh : OutOnly s s') :
+    LStep mode eager env s s' := by obtain ⟨_, _, rfl⟩ := hh; exact ⟨h, .refl _, rfl⟩
+
+/-- Some recursor is specialised. -/
+@[expose] def Hot (s : CState) : Prop := s.loops.specs ≠ #[]
+
+theorem LStep.hot {s s' : CState} (h : LStep mode eager env s s') (hh : Hot s) : Hot s' := by
+  intro he
+  apply hh
+  apply Array.eq_empty_of_size_eq_zero
+  apply Classical.byContradiction
+  intro hne
+  have hlt : 0 < s.loops.specs.size := by omega
+  have := h.le 0 s.loops.specs[0] (by simp [hlt])
+  rw [he] at this
+  simp at this
+
+/-! ## Outside the loop -/
+
+/-- A run of the plain core from the loop: the loop's tables are as before. -/
+theorem outsideM_run {α : Type} {x : CheckCM α} {Q : α → Prop} {s s' : CState} {a : α}
+    (hs : CSOK mode eager env s)
+    (hx : ∀ s₁ a s₂, CSOK mode eager env s₁ → x s₁ = .ok (a, s₂) → CSOK mode eager env s₂ ∧ Q a)
+    (h : outsideM x s = .ok (a, s')) :
+    LStep mode eager env s s' ∧ s'.loops = s.loops ∧ Q a := by
+  unfold outsideM at h
+  obtain ⟨l, s₁, h₁, h⟩ := run_bind.mp h
+  obtain ⟨r, s₂, h₂, h⟩ := run_bind.mp h
+  obtain ⟨_, s₃, h₃, h⟩ := run_bind.mp h
+  obtain ⟨rfl, rfl⟩ := run_pure.mp h
+  cases h₁
+  obtain ⟨h₄, h₅⟩ := hx _ _ _ (hs.setLoops (.empty _)) h₂
+  cases h₃
+  exact ⟨⟨h₄.setLoops hs.loops, .refl _, rfl⟩, rfl, h₅⟩
+
+/-! ## A new recursor -/
+
+/-- What `specialisable` says of a stored recursor at its levels. -/
+structure SpecFacts (env : Env) (c : Name) (us : List Level) (mI rP : Nat) (isK : Bool)
+    (rules : List RecRule) : Prop where
+  stored : ∃ cv, env.find? c = some (.recInfo cv mI rP isK rules) ∧
+    us.length = cv.levelParams.length ∧ (Expr.peelPis (mI + 1) cv.type).isSome = true
+  le : rP ≤ mI
+  noCert : ∀ rl ∈ rules, ∃ cvj nP nF T, env.find? rl.ctor = some (.ctorInfo cvj nP nF T) ∧
+    iotaNoCert env.find? isK T (recFireLevelCount rl cvj.levelParams) = true
+
+theorem specialisable_facts {c : Name} {cv : ConstantVal} {us : List Level} {mI rP : Nat} {isK : Bool}
+    {rules : List RecRule} (hc : env.find? c = some (.recInfo cv mI rP isK rules))
+    (h : specialisable env.find? cv us mI rP isK rules = true) :
+    SpecFacts env c us mI rP isK rules := by
+  simp only [specialisable, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, List.all_eq_true] at h
+  obtain ⟨⟨⟨h₁, h₂⟩, h₃⟩, h₄⟩ := h
+  refine ⟨⟨cv, hc, h₁, h₃⟩, h₂, fun rl hrl => ?_⟩
+  have := h₄ rl hrl
+  split at this
+  · rename_i cvj nP nF T hj; exact ⟨cvj, nP, nF, T, hj, this⟩
+  · exact nomatch this
+
+theorem SpecWF.facts {S : Array SpecRec} {sr : SpecRec} (h : SpecWF env S sr) :
+    SpecFacts env sr.recN sr.us sr.mI sr.rP sr.isK sr.rules := ⟨h.stored, h.le, h.noCert⟩
+
+/-- The specialised recursor of `c.{us} pre` at the bound variables `ps`. -/
+structure SpecFor (S : Array SpecRec) (c : Name) (us : List Level) (mI rP : Nat) (isK : Bool)
+    (rules : List RecRule) (pre : List Expr) (i : Nat) (ps : List Nat) (sr : SpecRec) : Prop where
+  get : S[i]? = some sr
+  projs : sr.projs = []
+  recN_eq : sr.recN = c
+  us_eq : sr.us = us
+  mI_eq : sr.mI = mI
+  rP_eq : sr.rP = rP
+  isK_eq : sr.isK = isK
+  rules_eq : sr.rules = rules
+  k_eq : sr.k = ps.length
+  out : sr.out.instantiateLift (ps.map Expr.bvar).reverse =
+    mkAppN (.const c us) (pre.map (unspec S))
+
+theorem mkAppN_const_inj {c c' : Name} {us us' : List Level} {as bs : List Expr}
+    (h : mkAppN (.const c us) as = mkAppN (.const c' us') bs) : c = c' ∧ us = us' ∧ as = bs := by
+  have h₁ := congrArg getAppFn h
+  have h₂ := congrArg getAppArgs h
+  rw [getAppFn_mkAppN, getAppFn_mkAppN] at h₁
+  rw [getAppArgs_mkAppN, getAppArgs_mkAppN] at h₂
+  injection h₁ with h₁ h₃
+  exact ⟨h₁, h₃, by simpa [getAppArgs] using h₂⟩
+
+/-- A closed prefix has no parameters. -/
+theorem prefixBVars_closed {pre : List Expr} (h : ∀ a ∈ pre, a.looseBVarsBounded 0 = true) :
+    prefixBVars pre = [] := by
+  have : ∀ (l : List Expr) (n : Nat), (∀ a ∈ l, a.looseBVarsBounded 0 = true) →
+      l.foldl (fun n a => max n a.bvarB) n = n := by
+    intro l
+    induction l with
+    | nil => intro n _; rfl
+    | cons a l ih =>
+      intro n hl
+      have ha : a.bvarB = 0 := by
+        have := looseBVarsBounded_iff.mp (hl a (.head _))
+        rw [bvarB_eq]; omega
+      simp only [List.foldl_cons, ha, Nat.max_zero]
+      exact ih n fun b hb => hl b (.tail _ hb)
+  unfold prefixBVars
+  simp only [this pre 0 h, ↓reduceIte]
+
+theorem run_get_bind {β : Type} {f : CState → CheckCM β} {s s' : CState} {b : β} :
+    (get >>= f) s = .ok (b, s') ↔ f s s = .ok (b, s') := by
+  rw [run_bind]
+  constructor
+  · rintro ⟨a, s₁, h₁, h₂⟩; obtain ⟨rfl, rfl⟩ := run_get.mp h₁; exact h₂
+  · exact fun h => ⟨s, s, run_get.mpr ⟨rfl, rfl⟩, h⟩
+
+theorem run_pure_bind {α β : Type} {a : α} {f : α → CheckCM β} {s s' : CState} {b : β} :
+    (pure a >>= f) s = .ok (b, s') ↔ f a s = .ok (b, s') := Iff.rfl
+
+theorem newSpecM_run {sr : Nat → SpecRec} {ix : Nat → LoopState → LoopState} {s s' : CState}
+    {i : Nat} (h : newSpecM sr ix s = .ok (i, s')) : i = s.loops.specs.size ∧
+      s' = { s with loops := ix i { s.loops with specs := s.loops.specs.push (sr i) } } := by
+  unfold newSpecM at h
+  rw [run_get_bind] at h
+  obtain ⟨_, s₁, h₁, h₂⟩ := run_bind.mp h
+  obtain rfl := run_modifyLoops.mp h₁
+  obtain ⟨rfl, rfl⟩ := run_pure.mp h₂
+  exact ⟨rfl, rfl⟩
+
+/-- **`getSpecM`**: the specialised recursor it answers, at the variables it answers, stands for the
+recursor at the prefix. -/
+theorem getSpecM_run {c : Name} {us : List Level} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
+    {pre : Array Expr} {i : Nat} {ps : List Nat} {s s' : CState} (hs : CSOK mode eager env s)
+    (hE : LoopEnv env) (hf : SpecFacts env c us mI rP isK rules) (hpre : pre.size = rP)
+    (hok : ∀ a ∈ pre.toList, SpecOK s.loops.specs a 0) {d : Nat}
+    (hws : ∀ a ∈ pre.toList, WScoped d (unspec s.loops.specs a))
+    (h : getSpecM c us mI rP isK rules pre s = .ok ((i, ps), s')) :
+    LStep mode eager env s s' ∧ ps = prefixBVars pre.toList ∧
+      ∃ sr, SpecFor s'.loops.specs c us mI rP isK rules pre.toList i ps sr := by
+  let ps' := prefixBVars pre.toList
+  let S := s.loops.specs
+  have hO : OutsOK S := hs.loops.outs
+  have hbv : ∀ (n : Nat), SpecOK S (.bvar n) 0 := fun _ => trivial
+  have hvars : ∀ v ∈ renumber ps', SpecOK S v 0 := fun v hv => by
+    obtain ⟨n, rfl, -⟩ := renumber_mem hv; trivial
+  -- the renumbered prefix, in one form
+  let pre' := pre.toList.map (·.instantiateLift (renumber ps'))
+  have hpre' : (if ps'.length = 0 then pre else
+      pre.map (Expr.instantiateLiftC · (renumber ps'))).toList = pre' := by
+    split
+    · rename_i h0
+      have h0 := List.length_eq_zero_iff.mp h0
+      show pre.toList = pre.toList.map _
+      conv => lhs; rw [← List.map_id pre.toList]
+      refine List.map_congr_left fun a ha => ?_
+      refine (instantiateLift_eq_self (bounded_of_loose fun j hj => ?_)).symm
+      have := (prefixBVars_spec pre.toList).2 a ha j hj
+      rw [show prefixBVars pre.toList = [] from h0] at this
+      exact absurd this List.not_mem_nil
+    · simp only [Array.toList_map, pre']
+      exact List.map_congr_left fun a _ => instantiateLiftC_spec _ _ _
+  have hok' : ∀ a ∈ pre', SpecOK S a 0 := fun a ha => by
+    obtain ⟨b, hb, rfl⟩ := List.mem_map.mp ha
+    exact SpecOK.instantiateLift hvars 0 (hok b hb)
+  have hbd' : ∀ a ∈ pre'.map (unspec S), a.looseBVarsBounded ps'.length = true := fun a ha => by
+    obtain ⟨b, hb, rfl⟩ := List.mem_map.mp ha
+    refine unspec_bounded hO (hok' b hb) ?_
+    obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hb
+    by_cases h0 : ps' = []
+    · have hcl : c.looseBVarsBounded 0 = true := bounded_of_loose fun j hj => by
+        have := (prefixBVars_spec pre.toList).2 c hc j hj
+        rw [show prefixBVars pre.toList = [] from h0] at this
+        exact absurd this List.not_mem_nil
+      rw [instantiateLift_eq_self hcl]
+      exact looseBVarsBounded_le hcl (Nat.zero_le _)
+    · have := looseBVarsBounded_instantiateLift_open (vs := renumber ps') (k := ps'.length)
+        (fun v hv => by
+          obtain ⟨n, rfl, hn⟩ := renumber_mem hv
+          simpa [looseBVarsBounded] using hn h0) c 0
+        (bounded_of_loose fun j hj => by
+          obtain ⟨q, hq⟩ := List.getElem?_of_mem ((prefixBVars_spec pre.toList).2 c hc j hj)
+          have := (List.getElem?_eq_some_iff.mp (renumber_get (prefixBVars_spec pre.toList).1 hq)).1
+          simp only [ps'] at *
+          omega)
+      rwa [Nat.zero_add] at this
+  -- substituted back it is the prefix, unfolded or not
+  have hback : (pre'.map (unspec S)).map (·.instantiateLift (ps'.map Expr.bvar).reverse) =
+      pre.toList.map (unspec S) := by
+    simp only [pre', List.map_map]
+    refine List.map_congr_left fun a ha => ?_
+    simp only [Function.comp_apply]
+    have hb : ∀ v ∈ (ps'.map Expr.bvar).reverse, SpecOK S v 0 := fun v hv => by
+      obtain ⟨n, -, rfl⟩ := List.mem_map.mp (List.mem_reverse.mp hv); trivial
+    have hid : ((ps'.map Expr.bvar).reverse).map (unspec S) = (ps'.map Expr.bvar).reverse := by
+      conv => rhs; rw [← List.map_id (ps'.map Expr.bvar).reverse]
+      refine List.map_congr_left fun v hv => ?_
+      obtain ⟨n, -, rfl⟩ := List.mem_map.mp (List.mem_reverse.mp hv); rfl
+    have := unspec_instantiateLift hO hb 0 (SpecOK.instantiateLift hvars 0 (hok a ha))
+    rw [hid] at this
+    rw [← this, renumber_back ha]
+  have hout : ∀ {out : Expr}, out = mkAppN (.const c us) (pre'.map (unspec S)) →
+      out.instantiateLift (ps'.map Expr.bvar).reverse =
+        mkAppN (.const c us) (pre.toList.map (unspec S)) := fun ho => by
+    rw [ho, instantiateLift_mkAppN, hback]; rfl
+  -- the key
+  have hkey : ∀ P : Array Expr, P.toList = pre' →
+      mkAppRange (.const c us) P 0 P.size = mkAppN (.const c us) pre' := fun P hP => by
+    rw [mkAppRange_eq, List.drop_zero, List.take_of_length_le (by simp), hP]
+  have hkeyok : SpecOK S (mkAppN (.const c us) pre') 0 := SpecOK_mkAppN.mpr ⟨trivial, hok'⟩
+  have hkeyu : unspec S (mkAppN (.const c us) pre') = mkAppN (.const c us) (pre'.map (unspec S)) := by
+    rw [unspec_mkAppN (show SpecOK S (.const c us) 0 from trivial)]; rfl
+  unfold getSpecM at h
+  simp only at h
+  rw [run_pure_bind, run_get_bind, hkey _ hpre'] at h
+  cases hix : s.loops.specIx[(mkAppN (.const c us) pre', ps'.length)]? with
+  | some i' =>
+    simp only [ps', hix] at h
+    obtain ⟨h₁, rfl⟩ := run_pure.mp h
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj h₁
+    refine ⟨.refl hs, rfl, ?_⟩
+    obtain ⟨sr, h₁, h₂, h₃, h₄, h₅⟩ := hs.loops.specIx _ _ _ hix
+    have hw := hs.loops.specs _ _ h₁
+    rw [hkeyu] at h₅
+    have hc := h₅
+    rw [hw.out] at hc
+    obtain ⟨hcn, hcu, -⟩ := mkAppN_const_inj hc
+    obtain ⟨cv, hst, -⟩ := hw.stored
+    obtain ⟨cv', hst', -⟩ := hf.stored
+    rw [hcn, hst'] at hst
+    injection Option.some.inj hst with _ e₁ e₂ e₃ e₄
+    exact ⟨sr, h₁, h₂, hcn, hcu, e₁.symm, e₂.symm, e₃.symm, e₄.symm, h₃, hout h₅⟩
+  | none =>
+    simp only [ps', hix] at h
+    obtain ⟨out, s₁, h₁, h⟩ := run_bind.mp h
+    obtain ⟨i', s₂, h₂, h⟩ := run_bind.mp h
+    obtain ⟨h₃, rfl⟩ := run_pure.mp h
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj h₃
+    obtain ⟨rfl, hs₁, o₁, b₁, rfl⟩ := unspecM_run hs hkeyok h₁
+    obtain ⟨rfl, rfl⟩ := newSpecM_run h₂
+    -- the unfolded prefix is well scoped, so it mentions no specialised recursor
+    have hws' : ∀ a ∈ pre'.map (unspec S), WScoped d a := fun a ha => by
+      have : a.instantiateLift (ps'.map Expr.bvar).reverse ∈ pre.toList.map (unspec S) := by
+        rw [← hback]; exact List.mem_map.mpr ⟨a, ha, rfl⟩
+      obtain ⟨b, hb, he⟩ := List.mem_map.mp this
+      exact WScoped_of_instantiateLift a 0 (he ▸ hws b hb)
+    have houtw : WScoped d (unspec S (mkAppN (.const c us) pre')) := by
+      rw [hkeyu]; exact WScoped_mkAppN_iff.mpr ⟨by simp [WScoped], hws'⟩
+    let P := if ps'.length = 0 then pre else pre.map (Expr.instantiateLiftC · (renumber ps'))
+    let sr : SpecRec :=
+      { recN := c, us := us, k := ps'.length, pre := P,
+        out := unspec S (mkAppN (.const c us) pre'), mI := mI, rP := rP, isK := isK, rules := rules,
+        root := S.size }
+    have hSle : SpecsLe S (S.push sr) := .push S sr
+    have hget : (S.push sr)[S.size]? = some sr := by simp
+    have hmap : pre'.map (unspec (S.push sr)) = pre'.map (unspec S) :=
+      unspec_map_grow hSle hok'
+    have hwf : SpecWF env (S.push sr) sr := by
+      refine ⟨hf.stored, hf.le, hf.noCert, ?_, ?_, ?_, ?_, ⟨sr, hget, rfl⟩⟩
+      · show P.size = rP
+        rw [← Array.length_toList, show P.toList = pre' from hpre']; simp [pre', hpre]
+      · show ∀ a ∈ P.toList, _
+        rw [show P.toList = pre' from hpre']; exact fun a ha => (hok' a ha).grow hSle
+      · show ∀ a ∈ P.toList.map _, _
+        rw [show P.toList = pre' from hpre', hmap]; exact hbd'
+      · show unspec S (mkAppN (.const c us) pre') = _
+        rw [show sr.pre.toList = pre' from hpre', hmap, hkeyu]
+    have hL := hs₁.loops.push hE (sr := sr) hwf
+    refine ⟨⟨hs₁.setLoops { hL with specIx := fun e k i hi => ?_ }, hSle, rfl⟩, rfl, sr, hget, rfl, rfl,
+      rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
+    · have hi' : ((s.loops.specIx.insert (mkAppN (.const c us) pre', ps'.length) S.size).insertIfNew
+          (unspec S (mkAppN (.const c us) pre'), ps'.length) S.size)[(e, k)]? = some i := hi
+      show ∃ sr', (S.push sr)[i]? = _ ∧ _
+      have hold : (s.loops.specIx.insert (mkAppN (.const c us) pre', ps'.length) S.size)[(e, k)]? = some i →
+          ∃ sr', (S.push sr)[i]? = some sr' ∧ sr'.projs = [] ∧ sr'.k = k ∧ SpecOK (S.push sr) e 0 ∧
+            sr'.out = unspec (S.push sr) e := fun h₂ => by
+        rw [Std.HashMap.getElem?_insert] at h₂
+        split at h₂
+        · rename_i hc
+          simp only [beq_iff_eq, Prod.mk.injEq] at hc
+          obtain ⟨rfl, rfl⟩ := hc
+          obtain rfl := Option.some.inj h₂
+          exact ⟨sr, hget, rfl, rfl, hkeyok.grow hSle, (unspec_grow hSle hkeyok).symm⟩
+        · exact hL.specIx e k i h₂
+      rw [Std.HashMap.getElem?_insertIfNew] at hi'
+      split at hi'
+      · rename_i hc
+        obtain ⟨hc, -⟩ := hc
+        simp only [beq_iff_eq, Prod.mk.injEq] at hc
+        obtain ⟨rfl, rfl⟩ := hc
+        obtain rfl := Option.some.inj hi'
+        exact ⟨sr, hget, rfl, rfl, SpecOK_WScoped houtw 0, (unspec_WScoped houtw).symm⟩
+      · exact hold hi'
+    · show (unspec S _).instantiateLift _ = mkAppN _ (pre.toList.map (unspec (S.push sr)))
+      rw [unspec_map_grow hSle hok]
+      exact hout hkeyu
+
+end ConLeche.Cached

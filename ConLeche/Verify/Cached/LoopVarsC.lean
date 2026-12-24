@@ -249,6 +249,25 @@ theorem renumber_get {ps : List Nat} (hn : ps.Nodup) {q j : Nat} (h : ps[q]? = s
   rw [Array.getElem?_toList]
   exact this
 
+theorem set_foldl_all {P : Expr → Prop} {k : Nat} (hP : ∀ q, P (.mkBvar (k - 1 - q))) :
+    ∀ (ps : List (Nat × Nat)) (vs : Array Expr), (∀ v ∈ vs.toList, P v) →
+      ∀ v ∈ (ps.foldl (fun vs (j, q) => vs.set! j (.mkBvar (k - 1 - q))) vs).toList, P v
+  | [], _, h => h
+  | (j, q) :: ps, vs, h => set_foldl_all hP ps _ fun v hv => by
+    simp only [Array.set!_eq_setIfInBounds, Array.toList_setIfInBounds] at hv
+    rcases List.mem_or_eq_of_mem_set hv with hv | rfl
+    · exact h v hv
+    · exact hP q
+
+/-- The renumbered variables are variables, below the number of parameters if there are any. -/
+theorem renumber_mem {ps : List Nat} {v : Expr} (h : v ∈ renumber ps) :
+    ∃ n, v = .bvar n ∧ (ps ≠ [] → n < ps.length) := by
+  refine set_foldl_all (P := fun v => ∃ n, v = .bvar n ∧ (ps ≠ [] → n < ps.length))
+    (k := ps.length) (fun q => ⟨_, Expr.mkBvar_eq _, fun hn => ?_⟩) ps.zipIdx _ (fun v hv => ?_) v h
+  · have := List.length_pos_iff.mpr hn; omega
+  · simp only [Array.toList_replicate, List.mem_replicate] at hv
+    exact ⟨0, by rw [hv.2, Expr.mkBvar_eq], fun hn => List.length_pos_iff.mpr hn⟩
+
 /-- **The parameters, substituted back, give the prefix.** -/
 theorem renumber_back {pre : List Expr} {a : Expr} (ha : a ∈ pre) :
     (a.instantiateLift (renumber (prefixBVars pre))).instantiateLift

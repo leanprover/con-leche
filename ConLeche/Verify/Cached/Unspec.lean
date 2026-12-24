@@ -396,4 +396,74 @@ theorem unspec_instantiateLift (hO : OutsOK S) {vs : List Expr} (hv : ∀ v ∈ 
     unspec S (e.instantiateLift vs c) = (unspec S e).instantiateLift (vs.map (unspec S)) c := by
   simpa using unspecL_instantiateLift hO hv (as := []) c h
 
+/-! ## Bounds -/
+
+theorem foldl_proj_bounded {k : Nat} : ∀ (ps : List (Name × Nat)) (e : Expr),
+    (ps.foldl (fun e (p : Name × Nat) => Expr.proj p.1 p.2 e) e).looseBVarsBounded k =
+      e.looseBVarsBounded k
+  | [], _ => rfl
+  | p :: ps, e => (foldl_proj_bounded ps (.proj p.1 p.2 e)).trans (by simp [looseBVarsBounded])
+
+theorem SpecRec.term_bounded {sr : SpecRec} (ho : sr.out.looseBVarsBounded sr.k = true)
+    {as : List Expr} (h : sr.k ≤ as.length) {k : Nat} (ha : ∀ a ∈ as, a.looseBVarsBounded k = true) :
+    (sr.term as).looseBVarsBounded k = true := by
+  have hf := looseBVarsBounded_instantiateLift_open (vs := (as.take sr.k).reverse) (k := k)
+    (fun v hv => ha v (List.mem_of_mem_take (List.mem_reverse.mp hv))) sr.out 0
+    (looseBVarsBounded_le ho (by simp; omega))
+  rw [Nat.zero_add] at hf
+  unfold SpecRec.term
+  simp only
+  split
+  · exact bounded_mkAppN_iff.mpr ⟨hf, fun a h => ha a (List.mem_of_mem_drop h)⟩
+  · refine bounded_mkAppN_iff.mpr ⟨?_, fun a h => ha a (List.mem_of_mem_drop h)⟩
+    rw [foldl_proj_bounded]
+    exact bounded_mkAppN_iff.mpr ⟨hf, fun a h => ha a (List.mem_of_mem_drop (List.mem_of_mem_take h))⟩
+
+theorem unspecL_bounded (hO : OutsOK S) : ∀ {e : Expr} {as : List Expr} {k : Nat},
+    SpecOK S e as.length → e.looseBVarsBounded k = true → (∀ a ∈ as, a.looseBVarsBounded k = true) →
+      (unspecL S e as).looseBVarsBounded k = true := by
+  intro e
+  induction e with
+  | app f a ihf iha =>
+    intro as k h hb ha
+    simp only [looseBVarsBounded, Bool.and_eq_true] at hb
+    refine ihf (as := unspecL S a [] :: as) h.1 hb.1 fun x hx => ?_
+    rcases List.mem_cons.mp hx with rfl | hx
+    · exact iha (as := []) h.2 hb.2 (by simp)
+    · exact ha x hx
+  | fvar i ty =>
+    intro as k h hb ha
+    simp only [unspecL]
+    cases hj : specNum? (.fvar i ty) with
+    | none => exact bounded_mkAppN_iff.mpr ⟨rfl, ha⟩
+    | some j =>
+      obtain ⟨sr, hs, hn⟩ := h j hj
+      simp only [Option.bind_some, hs]
+      exact sr.term_bounded (hO j sr hs) (Nat.le_trans sr.k_le_need hn) ha
+  | lam t b ih₁ ih₂ | forallE t b ih₁ ih₂ =>
+    intro as k h hb ha
+    simp only [looseBVarsBounded, Bool.and_eq_true] at hb
+    simp only [unspecL]
+    refine bounded_mkAppN_iff.mpr ⟨?_, ha⟩
+    simp only [looseBVarsBounded, Bool.and_eq_true]
+    exact ⟨ih₁ (as := []) h.1 hb.1 (by simp), ih₂ (as := []) h.2 hb.2 (by simp)⟩
+  | letE t v b ih₁ ih₂ ih₃ =>
+    intro as k h hb ha
+    simp only [looseBVarsBounded, Bool.and_eq_true] at hb
+    simp only [unspecL]
+    refine bounded_mkAppN_iff.mpr ⟨?_, ha⟩
+    simp only [looseBVarsBounded, Bool.and_eq_true]
+    exact ⟨⟨ih₁ (as := []) h.1 hb.1.1 (by simp), ih₂ (as := []) h.2.1 hb.1.2 (by simp)⟩,
+      ih₃ (as := []) h.2.2 hb.2 (by simp)⟩
+  | proj sn i b ih =>
+    intro as k h hb ha
+    simp only [looseBVarsBounded] at hb
+    simp only [unspecL]
+    exact bounded_mkAppN_iff.mpr ⟨by simpa [looseBVarsBounded] using ih (as := []) h hb (by simp), ha⟩
+  | _ => intro as k h hb ha; exact bounded_mkAppN_iff.mpr ⟨hb, ha⟩
+
+theorem unspec_bounded (hO : OutsOK S) {e : Expr} {k : Nat} (h : SpecOK S e 0)
+    (hb : e.looseBVarsBounded k = true) : (unspec S e).looseBVarsBounded k = true :=
+  unspecL_bounded hO (as := []) h hb (by simp)
+
 end ConLeche.Cached
