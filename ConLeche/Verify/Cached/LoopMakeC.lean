@@ -327,4 +327,145 @@ theorem getSpecM_run {c : Name} {us : List Level} {mI rP : Nat} {isK : Bool} {ru
       rw [unspec_map_grow hSle hok]
       exact hout hkeyu
 
+/-! ## Projections -/
+
+theorem getProjSpecM_run {i : Nat} {sr : SpecRec} {sn : Name} {j i' : Nat} {s s' : CState}
+    (hs : CSOK mode eager env s) (hE : LoopEnv env) (hi : s.loops.specs[i]? = some sr)
+    (h : getProjSpecM i sr sn j s = .ok (i', s')) : LStep mode eager env s s' ∧
+      s'.loops.specs[i']? = some { sr with projs := sr.projs ++ [(sn, j)] } := by
+  unfold getProjSpecM at h
+  rw [run_get_bind] at h
+  cases hix : s.loops.projIx[(i, sn, j)]? with
+  | some i₁ =>
+    simp only [hix] at h
+    obtain ⟨rfl, rfl⟩ := run_pure.mp h
+    obtain ⟨sr', h₁, h₂⟩ := hs.loops.projIx _ _ _ _ hix
+    rw [hi] at h₁; obtain rfl := Option.some.inj h₁
+    exact ⟨.refl hs, h₂⟩
+  | none =>
+    simp only [hix] at h
+    obtain ⟨rfl, rfl⟩ := newSpecM_run h
+    let sr' : SpecRec := { sr with projs := sr.projs ++ [(sn, j)] }
+    have hSle : SpecsLe s.loops.specs (s.loops.specs.push sr') := .push _ _
+    have hget : (s.loops.specs.push sr')[s.loops.specs.size]? = some sr' := by simp
+    have hw := (hs.loops.specs i sr hi).grow hSle
+    have hwf : SpecWF env (s.loops.specs.push sr') sr' :=
+      ⟨hw.stored, hw.le, hw.noCert, hw.size, hw.ok, hw.bd, hw.out, by
+        obtain ⟨r, h₁, h₂⟩ := hw.root; exact ⟨r, h₁, h₂⟩⟩
+    have hL := hs.loops.push hE hwf
+    refine ⟨⟨hs.setLoops { hL with projIx := fun k sn' j' k' hk => ?_ }, hSle, rfl⟩, hget⟩
+    have h₂ : (s.loops.projIx.insert (i, sn, j) s.loops.specs.size)[(k, sn', j')]? = some k' := hk
+    rw [Std.HashMap.getElem?_insert] at h₂
+    split at h₂
+    · rename_i hc
+      simp only [beq_iff_eq, Prod.mk.injEq] at hc
+      obtain ⟨rfl, rfl, rfl⟩ := hc
+      obtain rfl := Option.some.inj h₂
+      exact ⟨sr, hSle _ _ hi, hget⟩
+    · exact hL.projIx k sn' j' k' h₂
+
+theorem specNum?_specConst (i : Nat) : specNum? (specConst i) = some i := by
+  simp [specConst, specNum?, specBase]
+
+variable {S : Array SpecRec}
+
+/-- What a spine headed by a specialised recursor stands for. -/
+theorem unspec_spec_spine {e : Expr} {i : Nat} {sr : SpecRec} (hn : specNum? e.getAppFn = some i)
+    (hi : S[i]? = some sr) : unspec S e = sr.term (e.getAppArgs.map (unspec S)) := by
+  have : unspec S (mkAppN e.getAppFn e.getAppArgs) = sr.term (e.getAppArgs.map (unspec S)) := by
+    rw [unspec, unspecL_map, List.append_nil]
+    cases hf : e.getAppFn with
+    | fvar k ty => rw [hf] at hn; simp only [unspecL, hn, Option.bind_some, hi]
+    | _ => rw [hf] at hn; simp [specNum?] at hn
+  rwa [mkAppN_getApp] at this
+
+/-- Is it one, it has the arguments it needs. -/
+theorem SpecOK.spine {e : Expr} {i : Nat} (h : SpecOK S e 0) (hn : specNum? e.getAppFn = some i) :
+    ∃ sr, S[i]? = some sr ∧ sr.need ≤ e.getAppArgs.length ∧ ∀ a ∈ e.getAppArgs, SpecOK S a 0 := by
+  rw [← mkAppN_getApp e, SpecOK_mkAppN] at h
+  obtain ⟨h₁, h₂⟩ := h
+  cases hf : e.getAppFn with
+  | fvar k ty =>
+    rw [hf] at hn h₁
+    obtain ⟨sr, hs, hle⟩ := h₁ i hn
+    exact ⟨sr, hs, by simpa using hle, h₂⟩
+  | _ => rw [hf] at hn; simp [specNum?] at hn
+
+/-- The constant of `sr` at arguments: well formed, and what it stands for. -/
+theorem specConst_spine {i : Nat} {sr : SpecRec} (hi : S[i]? = some sr) {as : List Expr}
+    (hn : sr.need ≤ as.length) (ha : ∀ a ∈ as, SpecOK S a 0) :
+    SpecOK S (mkAppN (specConst i) as) 0 ∧
+      unspec S (mkAppN (specConst i) as) = sr.term (as.map (unspec S)) := by
+  refine ⟨SpecOK_mkAppN.mpr ⟨fun j hj => ?_, ha⟩, ?_⟩
+  · have : specNum? (specConst i) = some j := hj
+    rw [specNum?_specConst] at this
+    obtain rfl := Option.some.inj this
+    exact ⟨sr, hi, by simpa using hn⟩
+  · have hf : (mkAppN (specConst i) as).getAppFn = specConst i := by rw [getAppFn_mkAppN]; rfl
+    rw [unspec_spec_spine (i := i) (sr := sr) (by rw [hf, specNum?_specConst]) hi, getAppArgs_mkAppN]
+    rfl
+
+theorem specHeadM_run {e : Expr} {o : Option (Nat × SpecRec)} {s s' : CState}
+    (h : specHeadM e s = .ok (o, s')) : s = s' ∧ ∀ i sr, o = some (i, sr) →
+      specNum? e.getAppFn = some i ∧ s.loops.specs[i]? = some sr := by
+  unfold specHeadM at h
+  cases hn : specNum? e.getAppFn with
+  | none =>
+    simp only [hn] at h
+    obtain ⟨rfl, rfl⟩ := run_pure.mp h
+    exact ⟨rfl, fun _ _ h => nomatch h⟩
+  | some k =>
+    simp only [hn] at h
+    rw [run_get_bind] at h
+    obtain ⟨rfl, rfl⟩ := run_pure.mp h
+    refine ⟨rfl, fun i sr h => ?_⟩
+    obtain ⟨r, hr, h⟩ := Option.map_eq_some_iff.mp h
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
+    exact ⟨rfl, hr⟩
+
+theorem SpecRec.need_le (sr : SpecRec) : sr.need ≤ sr.majorPos + 1 := by
+  unfold SpecRec.need SpecRec.majorPos; split <;> omega
+
+/-- **A folded projection stands for the projection.** -/
+theorem foldProjM_run {sn : Name} {j : Nat} {b : Expr} {o : Option Expr} {s s' : CState}
+    (hs : CSOK mode eager env s) (hE : LoopEnv env) (hb : SpecOK s.loops.specs b 0)
+    (h : foldProjM sn j b s = .ok (o, s')) : LStep mode eager env s s' ∧
+      ∀ f, o = some f → SpecOK s'.loops.specs f 0 ∧
+        unspec s'.loops.specs f = .proj sn j (unspec s.loops.specs b) := by
+  unfold foldProjM at h
+  obtain ⟨o₁, s₁, h₁, h⟩ := run_bind.mp h
+  obtain ⟨rfl, hsp⟩ := specHeadM_run h₁
+  cases o₁ with
+  | none => obtain ⟨rfl, rfl⟩ := run_pure.mp h; exact ⟨.refl hs, fun _ h => nomatch h⟩
+  | some p =>
+    obtain ⟨i, sr⟩ := p
+    obtain ⟨hn, hi⟩ := hsp i sr rfl
+    simp only at h
+    split at h
+    · rename_i hsz
+      obtain ⟨i', s₂, h₂, h⟩ := run_bind.mp h
+      obtain ⟨rfl, rfl⟩ := run_pure.mp h
+      obtain ⟨hst, hget⟩ := getProjSpecM_run hs hE hi h₂
+      refine ⟨hst, fun f hf => ?_⟩
+      obtain rfl := Option.some.inj hf
+      obtain ⟨_, _, _, ha⟩ := hb.spine hn
+      have hlen : b.getAppArgs.length = sr.majorPos + 1 := by
+        rw [← getAppArgsArr_toList]; simpa using hsz
+      have hx : mkAppRange (specConst i') (getAppArgsArr b) 0 (getAppArgsArr b).size =
+          mkAppN (specConst i') b.getAppArgs := by
+        rw [mkAppRange_eq, List.drop_zero, List.take_of_length_le (by simp), getAppArgsArr_toList]
+      rw [hx]
+      have hsp := specConst_spine hget (as := b.getAppArgs)
+        (by rw [hlen]; exact SpecRec.need_le _) (fun a h => (ha a h).grow hst.le)
+      refine ⟨hsp.1, ?_⟩
+      rw [hsp.2, unspec_spec_spine hn hi, unspec_map_grow hst.le ha, SpecRec.term_eq, SpecRec.term_eq]
+      have hd : ∀ l : List Expr, l.length = sr.majorPos + 1 → l.drop (sr.majorPos + 1) = [] :=
+        fun l hl => List.drop_of_length_le (by omega)
+      have hl : (b.getAppArgs.map (unspec s.loops.specs)).length = sr.majorPos + 1 := by simp [hlen]
+      show mkAppN (projChain (sr.projs ++ [(sn, j)]) _) ((_ : List Expr).drop (sr.majorPos + 1)) = _
+      rw [hd _ hl]
+      simp [projChain, List.foldl_append, mkAppN]
+      rfl
+    · obtain ⟨rfl, rfl⟩ := run_pure.mp h; exact ⟨.refl hs, fun _ h => nomatch h⟩
+
 end ConLeche.Cached
