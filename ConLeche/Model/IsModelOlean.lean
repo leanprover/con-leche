@@ -4,6 +4,11 @@ import ConLeche.Model.IsModelBridge
 public import ConLeche.Verify.OleanInput
 public import ConLeche.Verify.Driver.Main
 import ConLeche.Verify.Cached.MainC
+import ConLeche.Model.GoodPart
+import ConLeche.Model.IsModelRename
+public import ConLeche.OleanInputAxioms
+import ConLeche.Verify.OleanAxioms
+import ConLeche.Verify.Frontend.Prepare
 
 public section
 
@@ -20,7 +25,7 @@ records (`isModel_of_envModelS'`).
 
 namespace ConLeche
 
-open Frontend
+open Frontend SetTheory
 
 universe w
 
@@ -44,5 +49,31 @@ theorem oleans_isModel (V : Type w) [SetTheory V]
   obtain ⟨m⟩ := Cached.checkDecls_sound (V := V) rfl rfl hchk
   exact ⟨Olean.readOleansAt_views rfl hrd hvals,
     isModel_of_envModelS' m (Olean.checkDecls_inputStored rfl hrd hchk)⟩
+
+/-- **An accepted `.olean` run, axioms allowed, has a model as far as its axioms allow**: every module
+of the closure has its private view, and there is a model of every constant of those views all of
+whose non-standard axioms have non-empty types in it. -/
+theorem oleans_isModelWithAxioms (V : Type w) [SetTheory V]
+    {dirs root : String} {r : Name} {fs : FS} (hr : Olean.parseModName root = some r)
+    (h : ModelIO.CanGive (Driver.runArgs
+      ["--allow-axioms", "--olean", "--search-path=" ++ dirs, "--", root]) fs 0) :
+    (∀ m, Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
+      ∃ d, Olean.ViewOf (Driver.searchPathOf dirs) fs m d) ∧
+    ∃ model, EntriesModelWithAxioms V model
+      (Olean.ClosureEntry (Driver.searchPathOf dirs) fs #[r]) := by
+  obtain ⟨_, _, h⟩ := h
+  obtain ⟨pre, rd, env, hpre, hrd, hchk, hvals⟩ := Driver.runArgs_allow_olean_accept h
+  have hroots : (#[root].filterMap Olean.parseModName) = #[r] := by simp [hr]
+  rw [hroots] at hrd
+  obtain ⟨_, _, hrd⟩ := hrd
+  refine ⟨Olean.readOleansAt_views rfl hrd hvals, ?_⟩
+  obtain ⟨mg, hmg, F, -⟩ := Olean.readOleansAt_entry rfl hrd
+  subst hmg
+  generalize hR : Driver.searchPathOf dirs = sp at hrd hchk hvals ⊢
+  have hsp : (sp : Olean.Roots).bare = sp := by rw [← hR]; rfl
+  obtain ⟨M, G, EG, runG, ⟨-, m, -, -, hag⟩, hG⟩ := Model.checkDecls_goodRun V rfl rfl hchk
+  refine ⟨M, fun e he hs c hc => ?_⟩
+  -- the record that stores the constant
+  sorry
 
 end ConLeche

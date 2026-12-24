@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.OleanInput
+public import ConLeche.OleanInputAxioms
 import ConLeche.Verify.Frontend.Olean.Roots
 public import ConLeche.Frontend.Prepare
 public import ConLeche.Verify.IsModelRecords
@@ -74,10 +74,10 @@ structure MergeFacts (mg : Merged) (ds : Array Declaration) : Prop where
 theorem readOleansAt_entry {sp : Roots} (hsp : sp.bare = sp) {roots : Array Name} {jobs : Nat}
     {pace : Pace} {lenient homes : Bool} {fs : FS} {rd : OleanRead} {hs hs' : HS}
     (h : (readOleansAt sp roots none jobs pace lenient homes : ModelIO _) fs hs (.ok (.ok rd)) hs') :
-    ∃ mg, MergeFacts mg rd.decls ∧ ∀ {m : Name} {d : ModDecoded} {c : CEntryF Name Expr},
+    ∃ mg, rd.merged = mg ∧ MergeFacts mg rd.decls ∧ ∀ {m : Name} {d : ModDecoded} {c : CEntryF Name Expr},
       InClosure sp fs roots m → ViewOf sp fs m d → c ∈ d.constants →
       ∃ e', mg.map[c.name]? = some e' ∧ EntryStands e' c := by
-  obtain ⟨order, ls, mg, rs, -, h1, h2, hco, hcr, hstand, hm, hb, hr, hds, -, -⟩ :=
+  obtain ⟨order, ls, mg, rs, -, h1, h2, hco, hcr, hstand, hm, hb, hr, hds, -, hmg, -⟩ :=
     readOleansAt_ok hsp h
   have hrs : rs = mg.order := by
     simp only [Option.map_none, ite_self, rootConstants] at hr
@@ -85,7 +85,7 @@ theorem readOleansAt_entry {sp : Roots} (hsp : sp.bare = sp) {roots : Array Name
     rfl
   subst hrs
   obtain ⟨hk1, hk2, hk3, hk4⟩ := mergeAll_ok hm
-  refine ⟨mg, ⟨fun n x hx => (hk2 n x hx).1, hk3, hk4, hb, hds⟩, ?_⟩
+  refine ⟨mg, hmg, ⟨fun n x hx => (hk2 n x hx).1, hk3, hk4, hb, hds⟩, ?_⟩
   intro m d c hcl hv hc
   have hmo := hcl.mem_order hco hcr
   have : m ∈ ls.map (·.name) := by
@@ -307,7 +307,8 @@ theorem ctorAt_of_mem {nm : Nat → M Name} {ex : Nat → M Expr} {cts : List In
 
 /-- **What a block's record holds**: each type former's record; each recursor's, its rules
 firing `.plain` until `blockConstants` reads them; a constructor record for each constructor a
-type lists. -/
+type lists; and nothing else: each of its constants is one of the block's, and mentions what that
+one does. -/
 theorem declOfF_ind_records {nm : Nat → M Name} {lv : Nat → M Level} {ex : Nat → M Expr}
     {ts : List IndTypeRec} {cts : List IndCtorRec} {rs : List IndRecRec}
     {L1 L2 L3 : List (CEntryF Name Expr)} {p : Declaration}
@@ -323,7 +324,8 @@ theorem declOfF_ind_records {nm : Nat → M Name} {lv : Nat → M Level} {ex : N
       (∀ x ∈ L1, ∀ np ni all cs nn ir iu irf, x.kind = .induct np ni all cs nn ir iu irf →
         ∀ n ∈ cs, n ∈ L2.map (·.name) → ∃ y ∈ L2, y.name = n ∧
           ∃ ind cidx np' nf iu', y.kind = .ctor ind cidx np' nf iu' ∧
-            ∃ T, ConstantInfo.ctorInfo y.cv np' nf T ∈ block) := by
+            ∃ T, ConstantInfo.ctorInfo y.cv np' nf T ∈ block) ∧
+      ∀ x ∈ block, ∃ c ∈ L1 ++ L2 ++ L3, x.name = c.name ∧ ∀ n ∈ x.mentions, n ∈ c.mentions := by
   simp only [declOfF, bind, Except.bind] at hd
   cases hv : validateIndF nm lv ex ts cts rs with
   | error e => rw [hv] at hd; cases hd
@@ -373,7 +375,7 @@ theorem declOfF_ind_records {nm : Nat → M Name} {lv : Nat → M Level} {ex : N
     obtain ⟨cv, -, hf⟩ := bind_ok_inv hf
     simp only [pure, Except.pure, Except.ok.injEq] at hf
     exact ⟨_, _, _, _, hf.symm⟩
-  refine ⟨_, nPd, rfl, fun x hx => ?_, fun x hx all np ni nmo nmi rules k iu hk => ?_, ?_⟩
+  refine ⟨_, nPd, rfl, fun x hx => ?_, fun x hx all np ni nmo nmi rules k iu hk => ?_, ?_, ?_⟩
   · rw [hty]
     exact List.mem_append_left _ (List.mem_append_left _ (List.mem_map_of_mem hx))
   · rw [hrecs]
@@ -403,6 +405,42 @@ theorem declOfF_ind_records {nm : Nat → M Name} {lv : Nat → M Level} {ex : N
     have hfz' : ConstantInfo.ctorInfo y.cv ct.numParams ct.numFields x.name = z := hfz
     rw [hfz']
     exact List.mem_append_left _ (List.mem_append_right _ hz)
+  · intro x hx
+    rcases List.mem_append.mp hx with hx | hx
+    · rcases List.mem_append.mp hx with hx | hx
+      · rw [hty] at hx
+        obtain ⟨c, hcm, rfl⟩ := List.mem_map.mp hx
+        refine ⟨c, List.mem_append_left _ (List.mem_append_left _ hcm), rfl, fun n hn => ?_⟩
+        exact List.mem_append_left _ (by simpa [ConstantInfo.mentions, ConstantInfo.type, ConstantInfo.toConstantVal, CEntryF.cv] using hn)
+      · obtain ⟨⟨ct, T⟩, hmem, hf⟩ := mapM_ok_mem_inv h2 hx
+        obtain ⟨cv, hcv, hf⟩ := bind_ok_inv hf
+        simp only [pure, Except.pure, Except.ok.injEq] at hf
+        have hct : ct ∈ cts := by
+          unfold ctorsListed at hmem
+          obtain ⟨⟨t, ns⟩, -, hmem⟩ := List.mem_flatMap.mp hmem
+          obtain ⟨ct', hct', he⟩ := List.mem_map.mp hmem
+          cases he
+          obtain ⟨n, -, hat⟩ := List.mem_filterMap.mp hct'
+          simp only [ctorAt, Option.bind_eq_some_iff] at hat
+          obtain ⟨k, -, hat⟩ := hat
+          simpa using Array.mem_of_getElem? hat
+        obtain ⟨y, hy, hry⟩ := Forall₂.mem_left hc ct hct
+        rw [cvOfF_res hry.1] at hcv
+        cases hcv
+        subst hf
+        refine ⟨y, List.mem_append_left _ (List.mem_append_right _ hy), rfl, fun n hn => ?_⟩
+        exact List.mem_append_left _ (by simpa [ConstantInfo.mentions, ConstantInfo.type, ConstantInfo.toConstantVal, CEntryF.cv] using hn)
+    · obtain ⟨c, hcm, rfl⟩ := List.mem_map.mp (hrecs ▸ hx)
+      obtain ⟨τ, -, g, all, rules, hk, -⟩ := Forall₂.mem_right hr c hcm
+      refine ⟨c, List.mem_append_right _ hcm, by simp only [hk]; rfl, fun n hn => ?_⟩
+      simp only [hk, ConstantInfo.mentions, List.mem_append] at hn
+      unfold CEntryF.mentions
+      simp only [hk, List.mem_append]
+      refine hn.imp (fun h => h) fun h => .inr ?_
+      obtain ⟨r, hr, hn⟩ := List.mem_flatMap.mp h
+      obtain ⟨r', hr', rfl⟩ := List.mem_map.mp hr
+      refine List.mem_flatMap.mpr ⟨r', hr', ?_⟩
+      exact hn
 
 /-! ## A merged constant's records among the declarations -/
 
@@ -545,7 +583,7 @@ theorem covers_block {mg : Merged} {ds : Array Declaration} (F : MergeFacts mg d
     have hI : IsInd e' all cs := ⟨np, ni, nn, ir, false, irf, hk⟩
     obtain ⟨p, hp, ts, cts, rs, hdp, h1, h2, h3⟩ :=
       home_group hG F.names F.order F.nodup F.decls he hI hsk
-    obtain ⟨block, nP, rfl, hT, -, -⟩ :=
+    obtain ⟨block, nP, rfl, hT, -, -, -⟩ :=
       declOfF_ind_records hdp (tys_res h1) (ctors_res h2) (recs_res h3)
     have hr' : r = .indInfo e'.toCEntryF.cv { flags := e'.toCEntryF.indFlags } := by
       simpa [entryConstants, hk, CEntryF.indFlags, CEntry.toCEntryF] using hr
@@ -567,7 +605,7 @@ theorem covers_block {mg : Merged} {ds : Array Declaration} (F : MergeFacts mg d
       rw [← hsm]; unfold CEntry.skipped; rw [hk]; rfl
     obtain ⟨p, hp, ts, cts, rs, hdp, h1, h2, h3⟩ :=
       home_group hG F.names F.order F.nodup F.decls hm hmI hsk
-    obtain ⟨block, nP, rfl, -, -, hC⟩ :=
+    obtain ⟨block, nP, rfl, -, -, hC, -⟩ :=
       declOfF_ind_records hdp (tys_res h1) (ctors_res h2) (recs_res h3)
     obtain ⟨mnp, mni, mnn, mir, miu, mirf, hmk⟩ := hmI
     have hmT : m.toCEntryF ∈ ((blockTys mg all).filter (·.kind.tag == 5)).map (·.toCEntryF) :=
@@ -602,7 +640,7 @@ theorem covers_block {mg : Merged} {ds : Array Declaration} (F : MergeFacts mg d
       rw [hsm]; unfold CEntry.skipped; rw [hk]; rfl
     obtain ⟨p, hp, ts, cts, rs, hdp, h1, h2, h3⟩ :=
       home_group hG F.names F.order F.nodup F.decls hm hmI hsk
-    obtain ⟨block, nP, rfl, -, hR, -⟩ :=
+    obtain ⟨block, nP, rfl, -, hR, -, -⟩ :=
       declOfF_ind_records hdp (tys_res h1) (ctors_res h2) (recs_res h3)
     have heR : e' ∈ blockRecs mg (recMapOf mg) t := by
       rw [blockRecs_order mg F.nodup t]
@@ -633,7 +671,7 @@ theorem readOleansAt_covers {sp : Roots} (hsp : sp.bare = sp) {roots : Array Nam
     {pace : Pace} {lenient homes : Bool} {fs : FS} {rd : OleanRead} {hs hs' : HS}
     (h : (readOleansAt sp roots none jobs pace lenient homes : ModelIO _) fs hs (.ok (.ok rd)) hs')
     {r : ConstantInfo} (hr : closureConstants sp fs roots r) : CoveredBy rd.decls r := by
-  obtain ⟨mg, F, hentry⟩ := readOleansAt_entry hsp h
+  obtain ⟨mg, -, F, hentry⟩ := readOleansAt_entry hsp h
   obtain ⟨m, hcl, f, d, c, hf, hd, hc, hrc⟩ := hr
   obtain ⟨e', he, hst⟩ := hentry hcl ⟨f, hf, hd⟩ hc
   by_cases ht : c.kind.tag < 5

@@ -5,7 +5,6 @@ public import ConLeche.Cached.Decls
 import ConLeche.Model.IsModelRename
 import ConLeche.Verify.Cached.MainC
 import ConLeche.Model.GoodPart
-import ConLeche.Verify.AxiomRule
 import ConLeche.Semantics.DeclWF
 import ConLeche.Verify.Cached.PureRun
 import ConLeche.Verify.Cached.PushChain
@@ -67,12 +66,7 @@ theorem isModelWithAxioms_exists (V : Type w) [SetTheory V]
     cases h : checkDecls cfg pins ds with
     | error e => rw [h] at accepted; cases accepted
     | ok env =>
-      obtain ⟨n, fe, r, hrule, rfl⟩ := Cached.checkDecls_run cfg h
-      have run := (Cached.DeclsRun.pureRun hv r rfl Semantics.EnvWF.empty).1
-      rw [ha] at run
-      have once := Model.declared_once run
-      obtain ⟨M, G, EG, runG, ⟨-, m, -, -, hag⟩, hG⟩ := Model.pureRun_withAxioms (V := V) run once
-        fun d hd n hn hc => Verify.axiomRule_sound ha hrule once hc hd hn
+      obtain ⟨M, G, EG, runG, ⟨-, m, -, -, hag⟩, hG⟩ := Model.checkDecls_goodRun V hv ha h
       refine ⟨M, fun d hd hs c hc => ?_⟩
       exact isModel_of_agree m
         (runG.recordsStored ((runG.chain (Cached.PushChain.refl _)).2.2.1 List.nodup_nil)) hag c

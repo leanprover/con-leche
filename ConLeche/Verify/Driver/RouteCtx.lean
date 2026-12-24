@@ -537,7 +537,7 @@ theorem emitted_names {h : Name} (hh : h ∈ R.names) (hx : R.x h = #[]) {p : De
   obtain ⟨f, r, a, sk, skels, hf, hreg, hsk, hskels, hcn, hcv, hload, hN, hO, hb, hem, hown⟩ :=
     home_records hw
   have hname : ci.name ∈ declNames p := List.mem_map_of_mem hci
-  rcases declsOf_from hN hem hp with ⟨c, hc, hpe⟩ | ⟨ts, cts, rcs, hrf, hdo⟩
+  rcases declsOf_from hN hem hp with ⟨c, hc, hpe⟩ | ⟨ts, cts, rcs, -, hrf, hdo⟩
   · refine ⟨c, hc, ?_⟩
     rcases hck : c.kind with _ | ⟨v, hh', sf⟩ | ⟨v, all⟩ | ⟨v, iu⟩ | q | _ | _ | _
     all_goals first

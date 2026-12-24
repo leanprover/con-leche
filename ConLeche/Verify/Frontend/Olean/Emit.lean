@@ -1626,13 +1626,14 @@ theorem declsOf_from {mg : Merged} {rs : Array Name} {ds : Array Declaration}
     (hN : ∀ (n : Name) (c : CEntry), mg.map[n]? = some c → c.name = n)
     (hd : declsOf (emitAll mg rs) = .ok ds) {d : Declaration} (hm : d ∈ ds) :
     (∃ c, Stored mg c ∧ entryDecl c = some d) ∨
-      ∃ ts cts rcs, RecFrom mg (emitAll mg rs) (.ind ts cts rcs) ∧
+      ∃ ts cts rcs, .ind ts cts rcs ∈ (emitAll mg rs).out ∧
+        RecFrom mg (emitAll mg rs) (.ind ts cts rcs) ∧
         declOfF (emitAll mg rs).nm (emitAll mg rs).lv (emitAll mg rs).ex (.ind ts cts rcs) = .ok (.inl d) := by
   obtain ⟨h1, -⟩ := emitAll_spec hN rs
   obtain ⟨r, hr, hd1⟩ := (declsOf_spec hd).2 d hm
   have hf := h1 r hr
   cases r with
-  | ind ts cts rcs => exact .inr ⟨ts, cts, rcs, hf, hd1⟩
+  | ind ts cts rcs => exact .inr ⟨ts, cts, rcs, hr, hf, hd1⟩
   | ax cv u =>
     obtain ⟨c, hs, h3, h4⟩ := hf
     refine .inl ⟨c, hs, ?_⟩

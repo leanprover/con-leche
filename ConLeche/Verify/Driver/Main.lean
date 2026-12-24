@@ -154,6 +154,18 @@ theorem paths_ne (T D : String) : "--search-path=" ++ D ≠ "--" ∧ "--search-p
   ⟨append_ne _ (by decide), append_ne _ (by decide), append_ne _ (by decide),
     append_ne _ (by decide)⟩
 
+/-- `--allow-axioms` first. -/
+theorem parseArgs_allow (rest : List String) (a : Args) :
+    parseArgs ("--allow-axioms" :: rest) a =
+      parseArgs rest { a with config.allowAxioms := true } := by
+  rw [parseArgs.eq_def]
+  rfl
+
+/-- `--allow-axioms` asks for no help. -/
+theorem helpWanted_allow (rest : List String) :
+    helpWanted ("--allow-axioms" :: rest) = helpWanted rest := by
+  simp [helpWanted]
+
 /-- **A search path and one root**, after any other arguments. -/
 theorem parseArgs_root (dirs root : String) (a : Args) (hw : a.workerStack = none)
     (ho : a.oleanVersion = none) :
@@ -266,6 +278,35 @@ theorem runArgs_olean_accept {dirs root : String} {fs : FS} {hs hs' : HS}
   rw [hp] at h2 h3 h4
   exact ⟨pre, rd, env, h1, h2, h3, h4⟩
 
+/-- **`runArgs` on `--allow-axioms --olean --search-path=<dirs> -- <root>`, in the model.** -/
+theorem runArgs_allow_olean_accept {dirs root : String} {fs : FS} {hs hs' : HS}
+    (h : (runArgs ["--allow-axioms", "--olean", "--search-path=" ++ dirs, "--", root] : ModelIO _)
+      fs hs (.ok 0) hs') :
+    ∃ pre rd env, builtinPreludeE = .ok pre ∧
+      ModelIO.CanGive (Olean.readOleansAt (searchPathOf dirs) (#[root].filterMap Olean.parseModName)
+        none) fs (.ok rd) ∧
+      Cached.checkDecls { allowAxioms := true } natOpPinSets
+        ((prepareD pre rd.decls (usedOf (some (searchPathOf dirs, rd)))).decls.map
+          (Cached.fillDecl (fillOf (searchPathOf dirs) fs rd.values))) = .ok env ∧
+      ∀ code ∈ rd.valueCodes, ∃ e, Olean.ValueAt (searchPathOf dirs) fs rd.values code e := by
+  have hp : parseArgs ["--allow-axioms", "--olean", "--search-path=" ++ dirs, "--", root] {} =
+      { config := { allowAxioms := true }, olean := true, searchPath := searchPathOf dirs,
+        files := #[root] } := by
+    have h2 : parseArgs ["--olean", "--search-path=" ++ dirs, "--", root]
+        { config := { allowAxioms := true } } =
+        parseArgs ["--search-path=" ++ dirs, "--", root]
+          { config := { allowAxioms := true }, olean := true } := by
+      rw [parseArgs.eq_def]
+      rfl
+    rw [parseArgs_allow, h2, parseArgs_root _ _ _ rfl rfl]
+    simp
+  obtain ⟨pre, rd, env, h1, h2, h3, h4⟩ := runArgs_oleans_accept
+    (by rw [helpWanted_allow, helpWanted_olean])
+    (by rw [hp]) (by rw [hp]) (by rw [hp]) (by rw [hp]) (by rw [hp]) (by rw [hp]) (by rw [hp])
+    (by rw [hp]) h
+  rw [hp] at h2 h3 h4
+  exact ⟨pre, rd, env, h1, h2, h3, h4⟩
+
 /-- The arguments `--check-graph --search-path=<dirs> -- <root>`: that one root, those
 directories, and every other setting at its default. -/
 theorem parseArgs_graph (dirs root : String) :
@@ -370,18 +411,6 @@ theorem runArgs_accept {file : String} {fs : FS} {hs hs' : HS}
       parseChunks [b] = .ok r ∧
       Cached.checkDecls {} natOpPinSets (preparePrelude pre r.decls) = .ok env :=
   runArgs_file_accept (helpWanted_file file) (parseArgs_file file) h
-
-/-- `--allow-axioms` first. -/
-theorem parseArgs_allow (rest : List String) (a : Args) :
-    parseArgs ("--allow-axioms" :: rest) a =
-      parseArgs rest { a with config.allowAxioms := true } := by
-  rw [parseArgs.eq_def]
-  rfl
-
-/-- `--allow-axioms` asks for no help. -/
-theorem helpWanted_allow (rest : List String) :
-    helpWanted ("--allow-axioms" :: rest) = helpWanted rest := by
-  simp [helpWanted]
 
 /-- **`runArgs` on `--allow-axioms -- <file>`, in the model.** -/
 theorem runArgs_allow_accept {file : String} {fs : FS} {hs hs' : HS}
