@@ -12,9 +12,7 @@ import ConLeche.Verify.Cached.Mates
 import ConLeche.Verify.Cached.DeclPushes
 import ConLeche.Verify.Cached.PushChain
 import ConLeche.Verify.IsModelSide
-import ConLeche.Verify.ExceptBind
 import ConLeche.Verify.Cached.PureRun
-import ConLeche.Model.IndTier
 import ConLeche.Model.Modular.Valid
 import ConLeche.Verify.CompareInput
 import ConLeche.Verify.Cached.IndWalksC

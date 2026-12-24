@@ -6,7 +6,6 @@ import ConLeche.Model.Fold
 import ConLeche.Model.Modular.Proofs
 import ConLeche.Verify.Driver.Reach
 import ConLeche.Verify.Cached.DeclNames
-import ConLeche.Model.Modular.Valid
 
 public section
 

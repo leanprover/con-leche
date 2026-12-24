@@ -1,16 +1,14 @@
 module
 
+import ConLeche.Verify.CheckerF
 public import ConLeche.Model.Solution.Justified
 public import ConLeche.Model.Modular.Scoped
-import ConLeche.Verify.Cached.JustifyBridge
 import ConLeche.Verify.Cached.PushChain
 import ConLeche.Verify.Cached.DeclPushes
-import ConLeche.Verify.Cached.BridgeC
 import ConLeche.Model.Modular.Valid
 import ConLeche.Model.Modular.Proofs
 import ConLeche.Verify.Cached.PureRun
 import ConLeche.Verify.Inductives.BlockShapeInv
-import ConLeche.Semantics.DeclWF
 import ConLeche.Semantics.Bridge.DeclRun
 
 public section

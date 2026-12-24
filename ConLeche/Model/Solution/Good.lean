@@ -6,7 +6,6 @@ public import ConLeche.Verify.Driver.Copies
 import ConLeche.Model.Solution.Rename
 import ConLeche.Model.Solution.Shared
 import ConLeche.Verify.Driver.RouteWorker
-import ConLeche.Verify.Cached.DeclPushes
 import ConLeche.Verify.Cached.DeclNames
 
 public section

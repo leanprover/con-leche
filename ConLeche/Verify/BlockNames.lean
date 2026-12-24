@@ -1,8 +1,6 @@
 module
 
 public import ConLeche.Kernel.CheckDecl
-import ConLeche.Verify.Cached.PureRun
-import ConLeche.Verify.IsModelRecords
 import ConLeche.Verify.Inductives.BlockShapeInv
 import ConLeche.Verify.Inductives.DirectInv
 import ConLeche.Verify.Inductives.BlockInv
@@ -21,7 +19,7 @@ its type; each recursor is named for a type of the block, and each type has its 
 
 namespace ConLeche.Verify
 
-open ConLeche ConLeche.Cached ConLeche.Semantics
+open ConLeche ConLeche.Semantics
 
 /-- The constants `L` of a block name each other. -/
 structure BlockNames (L : List ConstantInfo) : Prop where

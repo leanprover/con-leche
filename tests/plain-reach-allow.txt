@@ -508,6 +508,10 @@ ConLeche.strFootprint
 ConLeche.pinFootprint
 ConLeche.ofListFootprint
 
+# ConLeche.Kernel.Install — the names of the constants the checker computes with (constants), read once per run with `--allow-axioms` (`Cached.axiomRule`)
+ConLeche.builtinNames
+ConLeche.certifiedNames
+
 # ConLeche.Modular — a record's statement (one match on the record's kind, the constant's value dropped, nothing walked), once per hole by the compared run (`Driver.cmpRecord`, `chalRecord`)
 
 # ConLeche.Verify.Frontend.Rounds — the rounds driver's small helpers (proved here, executed by the frontend)

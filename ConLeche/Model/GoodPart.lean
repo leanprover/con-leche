@@ -4,20 +4,15 @@ public import ConLeche.Model.Fold
 public import ConLeche.IsModelWithAxioms
 public import ConLeche.Cached.Decls
 import ConLeche.Verify.AxiomRule
-import ConLeche.Verify.Driver.Copies
 public import ConLeche.Verify.Locality.Selection
 public import ConLeche.Verify.Cached.Scoped
 public import ConLeche.Verify.Locality.Certified
 import ConLeche.Model.IndTier
 import ConLeche.Model.IsModelRename
 import ConLeche.Semantics.DeclWF
-import ConLeche.Verify.Locality.Record
 import ConLeche.Verify.Cached.PureRun
-import ConLeche.Verify.ExceptBind
 import ConLeche.Model.Modular.Proofs
-import ConLeche.Verify.Mentions
 import ConLeche.Verify.IsModelRecords
-import ConLeche.Verify.Cached.StreamIndex
 
 public section
 

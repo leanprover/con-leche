@@ -2,15 +2,12 @@ module
 
 public import ConLeche.IsModelWithAxioms
 public import ConLeche.Kernel.CheckDecl
-public import ConLeche.Verify.ConstsAll
 public import ConLeche.Verify.Cached.Scoped
 public import ConLeche.Verify.EnvWF
 public import ConLeche.Verify.BlockNames
-import ConLeche.Verify.Locality.Terms
 import ConLeche.Verify.IsModelRecords
 import ConLeche.Verify.Cached.PureRun
 import ConLeche.Verify.Driver.RouteCtx
-import ConLeche.Verify.CheckDeclInv
 import ConLeche.Verify.Cached.StreamIndex
 import ConLeche.Semantics.DeclWF
 import ConLeche.Verify.Inductives.BlockShapeInv

@@ -4,8 +4,6 @@ import ConLeche.Model.IndTier
 public import ConLeche.Model.Modular.Main
 public import ConLeche.Model.IsModelBridge
 import ConLeche.Verify.Cached.PureRun
-import ConLeche.Verify.Driver.Reach
-import ConLeche.Verify.Driver.Copies
 import ConLeche.Verify.IsModelRecords
 
 public section

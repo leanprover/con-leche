@@ -9,7 +9,6 @@ import ConLeche.Verify.Cached.JustifyBridge
 import ConLeche.Verify.Cached.PureRun
 import ConLeche.Verify.Cached.BridgeC
 import ConLeche.Semantics.DeclWF
-import ConLeche.Verify.ExceptBind
 
 public section
 

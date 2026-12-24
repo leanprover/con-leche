@@ -5,7 +5,6 @@ public import ConLeche.Verify.Locality.Certified
 public import ConLeche.Cached.AxiomRule
 import ConLeche.Verify.Locality.Record
 import ConLeche.Verify.Cached.PureRun
-import ConLeche.Verify.ExceptBind
 import ConLeche.Semantics.DeclWF
 
 public section

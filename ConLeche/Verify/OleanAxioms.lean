@@ -5,9 +5,6 @@ public import ConLeche.Verify.OleanInput
 public import ConLeche.Verify.Driver.Oleans
 import ConLeche.Verify.Frontend.Olean.Lazy
 import ConLeche.Verify.Frontend.Olean.Reads
-import ConLeche.Verify.Frontend.Olean.Closure
-import ConLeche.Verify.Frontend.Prepare
-import ConLeche.Verify.Driver.Provenance
 
 public section
 
