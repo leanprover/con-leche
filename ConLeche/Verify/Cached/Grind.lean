@@ -511,4 +511,8 @@ reader has no instance of either. -/
 grind_pattern [conleche_grind] CSOK.tables => CSOK cfg eager env s, PureTablesOK env s
 grind_pattern [conleche_grind] CSOK.fill => CSOK cfg eager env s, PureFill env s s'
 
+-- The state runs at the pure run's limit on the size of `Nat` numerals; keyed by the
+-- state's own `maxNatSize`, which `maxNatSizeM` reads.
+grind_pattern [conleche_grind] CSOK.limit => CSOK cfg eager env s, s.maxNatSize
+
 end ConLeche.Cached

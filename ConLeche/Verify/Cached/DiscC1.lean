@@ -474,6 +474,74 @@ theorem NatBinOp.ofName?_some {c : Name} {op : NatBinOp} (h : NatBinOp.ofName? c
   cases h
 grind_pattern [conleche_grind] NatBinOp.ofName?_some => NatBinOp.ofName? c, some op
 
+/-- The operation found is the one whose constant the name is. -/
+theorem NatBinOp.ofName?_name {c : Name} {op : NatBinOp} (h : NatBinOp.ofName? c = some op) :
+    c = op.name := by
+  rw [NatBinOp.ofName?_eq] at h
+  by_cases h1 : c = natAddName
+  · rw [ite_eq_left h1] at h; cases h; exact h1
+  rw [ite_eq_right h1] at h
+  by_cases h2 : c = natSubName
+  · rw [ite_eq_left h2] at h; cases h; exact h2
+  rw [ite_eq_right h2] at h
+  by_cases h3 : c = natMulName
+  · rw [ite_eq_left h3] at h; cases h; exact h3
+  rw [ite_eq_right h3] at h
+  by_cases h4 : c = natPowName
+  · rw [ite_eq_left h4] at h; cases h; exact h4
+  rw [ite_eq_right h4] at h
+  by_cases h5 : c = natBeqName
+  · rw [ite_eq_left h5] at h; cases h; exact h5
+  rw [ite_eq_right h5] at h
+  by_cases h6 : c = natBleName
+  · rw [ite_eq_left h6] at h; cases h; exact h6
+  rw [ite_eq_right h6] at h
+  by_cases h7 : c = natDivName
+  · rw [ite_eq_left h7] at h; cases h; exact h7
+  rw [ite_eq_right h7] at h
+  by_cases h8 : c = natModName
+  · rw [ite_eq_left h8] at h; cases h; exact h8
+  rw [ite_eq_right h8] at h
+  by_cases h9 : c = natGcdName
+  · rw [ite_eq_left h9] at h; cases h; exact h9
+  rw [ite_eq_right h9] at h
+  by_cases h10 : c = natLandName
+  · rw [ite_eq_left h10] at h; cases h; exact h10
+  rw [ite_eq_right h10] at h
+  by_cases h11 : c = natLorName
+  · rw [ite_eq_left h11] at h; cases h; exact h11
+  rw [ite_eq_right h11] at h
+  by_cases h12 : c = natXorName
+  · rw [ite_eq_left h12] at h; cases h; exact h12
+  rw [ite_eq_right h12] at h
+  by_cases h13 : c = natShiftLeftName
+  · rw [ite_eq_left h13] at h; cases h; exact h13
+  rw [ite_eq_right h13] at h
+  by_cases h14 : c = natShiftRightName
+  · rw [ite_eq_left h14] at h; cases h; exact h14
+  rw [ite_eq_right h14] at h
+  cases h
+
+/-- The refusal before computing, by the operation's name, is the fast form's over `NatBinOp`. -/
+theorem natNameRefusal_op (lim : Nat) (op : NatBinOp) (a b : Nat) :
+    natNameRefusal lim op.name a b = natOpRefusal lim op a b := by
+  cases op <;> rfl
+
+/-- The refusal after computing, by the operation's name, is the fast form's. -/
+theorem natNameResultRefused_op (lim : Nat) (op : NatBinOp) (x : Expr) :
+    natNameResultRefused lim op.name x = natResultRefused lim op x := by
+  cases op <;> rfl
+
+theorem NatBinOp.refusal_eq {c : Name} {op : NatBinOp} (h : NatBinOp.ofName? c = some op)
+    (lim : Nat) (a b : Nat) : natNameRefusal lim c a b = natOpRefusal lim op a b := by
+  rw [NatBinOp.ofName?_name h, natNameRefusal_op]
+
+theorem NatBinOp.resultRefused_eq {c : Name} {op : NatBinOp} (h : NatBinOp.ofName? c = some op)
+    (lim : Nat) (x : Expr) : natNameResultRefused lim c x = natResultRefused lim op x := by
+  rw [NatBinOp.ofName?_name h, natNameResultRefused_op]
+grind_pattern [conleche_grind] NatBinOp.refusal_eq => NatBinOp.ofName? c, some op, natNameRefusal lim c a b
+grind_pattern [conleche_grind] NatBinOp.resultRefused_eq => NatBinOp.ofName? c, some op, natNameResultRefused lim c x
+
 theorem NatBinOp.ofName?_none {c : Name} (h : NatBinOp.ofName? c = none) :
     ¬(c = natAddName ∨ c = natSubName ∨ c = natMulName ∨
         c = natPowName ∨ c = natBeqName ∨ c = natBleName ∨
