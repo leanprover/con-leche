@@ -479,6 +479,13 @@ theorem whnf_fvarLeaves {env : Env} (henv : EnvWF env)
   (knot_keeps_whnf (leaves_reduceOps henv id) fun _ _ => leaves_major id).2 h
     (i := (· ∈ e.fvarLeaves)) fun _ hl => hl
 
+/-- Head normalization preserves the bvar bound. -/
+theorem whnfCore_looseBVars {env : Env} (henv : EnvWF env) {d : Nat} {e e' : Expr} {c : Bool}
+    (h : whnfCore mode eager env d e c = .ok e')
+    (hb : e.looseBVarsBounded 0 = true) : e'.looseBVarsBounded 0 = true :=
+  (knot_keeps_whnf (ι := Unit) (looseBVars_reduceOps henv) fun _ _ => looseBVars_major).1 c h
+    (i := ()) hb
+
 /-- The reduction loop preserves the bvar bound. -/
 theorem whnf_looseBVars {env : Env} (henv : EnvWF env)
     {d : Nat} {e e' : Expr}
