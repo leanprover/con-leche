@@ -1,13 +1,13 @@
 module
 
-public import ConLeche.Verify.BetaSpine
+public import ConLeche.Verify.BinderLoop
 public import ConLeche.Kernel.CoreOrder
 import ConLeche.Verify.InferLemmas
 
 public section
 
 /-!
-# The spine walk of inference answers where `infer` does
+# The loops of inference answer where `infer` does
 
 `inferBody` types an application argument by argument, the cached loop the whole spine at once
 (`inferSpine`).  Over any record `G` of answers, where the body answers, so does the walk.  As for
@@ -117,6 +117,111 @@ theorem Infers.walks {e t : Expr} (h : Infers G d e t) :
   obtain ⟨r, hr⟩ := hs [] ⟨_, inferSpine_nil ..⟩
   rw [List.append_nil] at hr
   exact ⟨r, by rw [hth, ok_bind, hr]⟩
+
+/-! ## The binder telescopes
+
+`inferBody` types a telescope binder by binder, the cached loops peel it (`inferLams`, `inferPis`)
+and type what is left once.  The statement for the induction speaks of every way in which the loop
+can have come to the opened term `e`. -/
+
+/-- The λ-loop answers wherever it has come to `e`, at depth `m`. -/
+@[expose] def LamsAnswer (G : CoreFns) (m : Nat) (e : Expr) : Prop :=
+  ∀ d k fuel t fvs stk, d + k = m → t.instantiateList fvs = e →
+    ∃ r, inferLams G d fuel t k fvs stk = .ok r
+
+/-- The ∀-loop answers wherever it has come to `e`, at depth `m`, if the type `t` of `e` is a sort. -/
+@[expose] def PisAnswer (G : CoreFns) (m : Nat) (e ty : Expr) : Prop :=
+  (∃ v, G.whnf m ty = .ok (.sort v)) → ∀ d k fuel t fvs stk, d + k = m →
+    t.instantiateList fvs = e → ∃ r, inferPis G d fuel t k fvs stk = .ok r
+
+private theorem inferLamsOut_ok (d : Nat) : ∀ (stk : List Expr) (j : Nat) (cur : Expr),
+    ∃ r, inferLamsOut d stk j cur = .ok r
+  | [], _, _ => ⟨_, rfl⟩
+  | _ :: rest, _, _ => inferLamsOut_ok d rest _ _
+
+private theorem inferPisOut_ok : ∀ (stk : List Level) (v : Level), ∃ r, inferPisOut stk v = .ok r
+  | [], _ => ⟨_, rfl⟩
+  | _ :: rest, _ => inferPisOut_ok rest _
+
+private theorem inferLamsLeaf_ok {m : Nat} {e ty : Expr} (he : G.infer m e = .ok ty)
+    {d k : Nat} {t : Expr} {fvs stk : List Expr} (hm : d + k = m) (ht : t.instantiateList fvs = e) :
+    ∃ r, inferLamsLeaf G d t k fvs stk = .ok r := by
+  subst hm ht
+  obtain ⟨r, hr⟩ := inferLamsOut_ok d stk (k - 1) (ty.abstractRange d k)
+  exact ⟨r, by unfold inferLamsLeaf; rw [he, ok_bind, hr]⟩
+
+private theorem inferPisLeaf_ok {m : Nat} {e ty : Expr} (he : G.infer m e = .ok ty) {v : Level}
+    (hv : G.whnf m ty = .ok (.sort v)) {d k : Nat} {t : Expr} {fvs : List Expr} {stk : List Level}
+    (hm : d + k = m) (ht : t.instantiateList fvs = e) :
+    ∃ r, inferPisLeaf G d t k fvs stk = .ok r := by
+  subst hm ht
+  obtain ⟨r, hr⟩ := inferPisOut_ok stk v
+  exact ⟨.sort r, by unfold inferPisLeaf; rw [he, ok_bind, hv, ok_bind]; simp only [hr, ok_bind]; rfl⟩
+
+/-- **Where `infer`'s body answers, so does the λ-loop.** -/
+theorem lamsAnswer_of_body {G' : CoreFns} (hle : G' ⊑ G)
+    (hG' : ∀ {m e t}, G'.infer m e = .ok t → LamsAnswer G m e) {m : Nat} {e ty : Expr}
+    (he : G.infer m e = .ok ty) {ty' : Expr} (h : inferBody G' env m e = .ok ty') :
+    LamsAnswer G m e := by
+  intro d k fuel t fvs stk hm ht
+  cases fuel with
+  | zero => exact inferLamsLeaf_ok he hm ht
+  | succ fuel =>
+    by_cases hl : ∃ dom b, t = Expr.lam dom b
+    · obtain ⟨dom, b, rfl⟩ := hl
+      rw [instList_lam] at ht
+      subst hm ht
+      simp only [inferBody] at h
+      obtain ⟨tty, htty, h⟩ := bind_ok h
+      obtain ⟨w, hw, h⟩ := bind_ok h
+      cases w with
+      | sort u =>
+        obtain ⟨bt, hbt, -⟩ := bind_ok h
+        have htty : G.infer (d + k) (dom.instantiateList fvs) = _ :=
+          ok_of_le (CoreFns.monotone_infer_app _ idMono _ _ _ _ hle) htty
+        have hw : G.whnf (d + k) tty = _ :=
+          ok_of_le (CoreFns.monotone_whnf_app _ idMono _ _ _ _ hle) hw
+        rw [inferLams_succ_lam, htty, ok_bind, hw, ok_bind]
+        exact hG' hbt d (k + 1) fuel b _ _ rfl (instList_cons0 ..)
+      | _ => exact nomatch h
+    · rw [inferLams_succ_ne_lam _ (fun dom b h => hl ⟨dom, b, h⟩)]
+      exact inferLamsLeaf_ok he hm ht
+
+/-- **Where `infer`'s body answers, so does the ∀-loop.** -/
+theorem pisAnswer_of_body {G' : CoreFns} (hle : G' ⊑ G)
+    (hG' : ∀ {m e t}, G'.infer m e = .ok t → PisAnswer G m e t) {m : Nat} {e ty : Expr}
+    (he : G.infer m e = .ok ty) (h : inferBody G' env m e = .ok ty) : PisAnswer G m e ty := by
+  intro ⟨v, hv⟩ d k fuel t fvs stk hm ht
+  cases fuel with
+  | zero => exact inferPisLeaf_ok he hv hm ht
+  | succ fuel =>
+    by_cases hl : ∃ dom b, t = Expr.forallE dom b
+    · obtain ⟨dom, b, rfl⟩ := hl
+      rw [instList_forallE] at ht
+      subst hm ht
+      simp only [inferBody] at h
+      obtain ⟨tty, htty, h⟩ := bind_ok h
+      obtain ⟨w, hw, h⟩ := bind_ok h
+      cases w with
+      | sort u =>
+        obtain ⟨bt, hbt, h⟩ := bind_ok h
+        obtain ⟨v', hv', -⟩ := bind_ok h
+        have htty : G.infer (d + k) (dom.instantiateList fvs) = _ :=
+          ok_of_le (CoreFns.monotone_infer_app _ idMono _ _ _ _ hle) htty
+        have hw : G.whnf (d + k) tty = _ :=
+          ok_of_le (CoreFns.monotone_whnf_app _ idMono _ _ _ _ hle) hw
+        have hs : ∃ v, G.whnf (d + k + 1) bt = .ok (.sort v) := by
+          unfold ensureSort at hv'
+          obtain ⟨x, hx, hv'⟩ := bind_ok hv'
+          cases x with
+          | sort v =>
+            exact ⟨v, ok_of_le (CoreFns.monotone_whnf_app _ idMono _ _ _ _ hle) hx⟩
+          | _ => exact nomatch hv'
+        rw [inferPis_succ_pi, htty, ok_bind, hw, ok_bind]
+        exact hG' hbt hs d (k + 1) fuel b _ _ rfl (instList_cons0 ..)
+      | _ => exact nomatch h
+    · rw [inferPis_succ_ne_pi _ (fun dom b h => hl ⟨dom, b, h⟩)]
+      exact inferPisLeaf_ok he hv hm ht
 
 end
 
