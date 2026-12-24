@@ -241,11 +241,15 @@ theorem isWhnfAnswer_congr (hfe : fe₁.find? = fe₂.find?) :
     isWhnfAnswer fe₁ = isWhnfAnswer fe₂ := by
   funext e; unfold isWhnfAnswer; simp only [hfe]
 
+/-- `isAnswerM` reads `fe` only through `find?`. -/
+theorem isAnswerM_congr (hfe : fe₁.find? = fe₂.find?) : isAnswerM fe₁ = isAnswerM fe₂ := by
+  funext at' e; unfold isAnswerM; rw [isWhnfAnswer_congr hfe]
+
 /-- `whnfArgI` reads `fe` only through `find?`. -/
 theorem whnfArgI_congr (hfe : fe₁.find? = fe₂.find?) (h : SlotsEq mode fe₁ fe₂ lv) :
     whnfArgI mode fe₁ eager lv = whnfArgI mode fe₂ eager lv := by
   funext at' d e; rw [whnfArgI.eq_def, whnfArgI.eq_def]
-  simp only [whnfAtI_congr h, isWhnfAnswer_congr hfe, h]
+  simp only [whnfAtI_congr h, isAnswerM_congr hfe, h]
 
 /-- `reduceNatI` reads `fe` only through `find?`. -/
 theorem reduceNatI_congr (hfe : fe₁.find? = fe₂.find?) (h : SlotsEq mode fe₁ fe₂ lv) :
@@ -429,7 +433,7 @@ theorem prepareMajorI_congr (hfe : fe₁.find? = fe₂.find?)
   funext at' depth recName isK rules major; rw [prepareMajorI.eq_def, prepareMajorI.eq_def]
   simp only [majorToCtorI_congr hfe htb h, litToCtorIfNatI_congr hfe, ctorViewC_congr hfe,
     majorIsProofI_congr hfe htb h, whnfAtI_congr h, headNormalisedFirst_congr hfe htb,
-    isWhnfAnswer_congr hfe]
+    isAnswerM_congr hfe]
 
 /-- `iotaRecI` reads `fe` only through `find?` and `findTable?`. -/
 theorem iotaRecI_congr (hfe : fe₁.find? = fe₂.find?)
@@ -604,7 +608,7 @@ theorem whnfCoreStepI_congr (hfe : fe₁.find? = fe₂.find?)
     whnfCoreStepI mode fe₁ eager lv = whnfCoreStepI mode fe₂ eager lv := by
   funext at' depth hd e; rw [whnfCoreStepI.eq_def, whnfCoreStepI.eq_def]
   simp only [whnfAppI_congr hfe htb h, whnfStuckI_congr hfe htb h,
-    reduceProjCoreF_congr hfe htb, whnfAtI_congr h, hfe, h]
+    reduceProjCoreF_congr hfe htb, whnfAtI_congr h, h]
 
 /-- `whnfCoreLoopI` reads `fe` only through `find?` and `findTable?`. -/
 theorem whnfCoreLoopI_congr (hfe : fe₁.find? = fe₂.find?)

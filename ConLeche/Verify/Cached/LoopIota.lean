@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Verify.OpenLe
-public import ConLeche.Verify.Cached.SimC
+public import ConLeche.Cached.StateC
 import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.IotaReduct
 import ConLeche.Verify.InstLevels
@@ -23,6 +23,16 @@ namespace ConLeche
 open Expr
 
 variable {mode : CheckMode} {eager : Bool} {env : Env} {d : Nat} {nv : Option Nat} {A : Nat → Prop}
+
+/-- **A stored rule's body as the ι step's memo holds it** (`ruleBodyAtM`):
+the right-hand side's body under its `rP + nfields` λs at the levels
+`us`, with its induction hypotheses' prefix `c.{us} #p₁ … #p_rP` folded
+into the variable bound outside the prefix (`Expr.foldPrefixP`, task
+#670). -/
+@[expose] def RecRule.foldedBody (rl : RecRule) (c : Name) (lps : List Name)
+    (us : List Level) (rP : Nat) : Expr :=
+  Expr.foldPrefixP c us rP ((rl.rhs.lamBody (rP + rl.nfields)).instantiateLevelParams lps us)
+    rl.nfields
 
 /-- Folding a prefix keeps the bound, but for the variable outside the prefix. -/
 theorem foldPrefixP_bounded {r : Name} {us : List Level} {rP : Nat} : ∀ (e : Expr) (k n : Nat),

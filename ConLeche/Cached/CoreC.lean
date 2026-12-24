@@ -342,6 +342,13 @@ def isWhnfAnswer (fe : FEnv) (e : Expr) : Bool :=
     | some _ => true
   | _ => false
 
+/-- Is `e`, which `whnf` answered for `at'` (`whnfAtI`), `whnf`'s answer?  Outside the loop it always
+is, and inside it where no recursor is specialised. -/
+@[inline] def isAnswerM (fe : FEnv) (at' : CoreAt) (e : Expr) : CheckCM Bool := do
+  if at'.inLoops then
+    if ← hasSpecsM then pure (isWhnfAnswer fe e) else pure true
+  else pure true
+
 /-- Twin of `projCert`, through the index. -/
 def projCertF (fe : FEnv) (c : Name) (args : List Expr) : Bool :=
   match fe.find? c with
@@ -1157,10 +1164,10 @@ def prepareMajorI (eager : Bool) (lv : Nat) (at' : CoreAt) (depth : Nat)
     else do
       let major₀ ← whnfAtI eager lv at' depth vE.expr
       -- a stuck answer inside the loop is not `whnf`'s: nothing is read off it
-      if at'.inLoops && !isWhnfAnswer fe major₀ && (← hasSpecsM) then pure (.stuck major₀)
-      else
+      if ← isAnswerM fe at' major₀ then
         let major₁ ← litToCtorIfNatI fe major₀
         majorToCtorI eager lv at' depth recName isK rules major₁
+      else pure (.stuck major₀)
 termination_by (lv, 26, 0, 0)
 
 /-- Twin of `iotaRec`, at the stored recursor `c` (its record `cv mI rP isK
@@ -2459,9 +2466,9 @@ decides whether the operation is unfolded, so inside `whnf`'s loop, where the an
 argument is not `whnf`'s (`isWhnfAnswer`), `whnf` is asked. -/
 def whnfArgI (eager : Bool) (lv : Nat) (at' : CoreAt) (d : Nat) (e : Expr) : CheckCM Expr := do
   let w ← whnfAtI eager lv at' d e
-  if at'.inLoops && !w.isLit && !isOpen e && (← hasSpecsM) && !isWhnfAnswer fe w then
-    whnfI eager lv d (← unspecM e)
-  else pure w
+  if w.isLit || isOpen e then pure w
+  else if ← isAnswerM fe at' w then pure w
+  else whnfI eager lv d (← unspecM e)
 termination_by (lv, 0, 2, 0)
 
 /-- **The inference entry point**, at the full grade (`io := false`) or

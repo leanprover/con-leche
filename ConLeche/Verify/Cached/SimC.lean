@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Cached.StateC
+public import ConLeche.Verify.Cached.LoopInv
 public import ConLeche.Verify.Cached.OpsC
 public import ConLeche.Verify.Deep
 
@@ -228,20 +228,11 @@ structure ModeMemosOK (mode : CheckMode) (eager : Bool) (env : Env) (mm : ModeMe
   defeqC : ∀ a b r, mm.defeqC[(a, b)]? = some r →
     ∀ d, (Expr.wscopedB d a) = true → (Expr.wscopedB d b) = true →
       isDefEqCore mode eager env d a b = .ok r
+  loops : LoopOK mode eager env mm.loops
 
 /-- The empty set is backed everywhere. -/
 theorem ModeMemosOK.empty : ModeMemosOK mode eager env {} := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> (intros; simp_all)
-
-/-- **A stored rule's body as the ι step's memo holds it** (`ruleBodyAtM`):
-the right-hand side's body under its `rP + nfields` λs at the levels
-`us`, with its induction hypotheses' prefix `c.{us} #p₁ … #p_rP` folded
-into the variable bound outside the prefix (`Expr.foldPrefixP`, task
-#670). -/
-@[expose] def _root_.ConLeche.RecRule.foldedBody (rl : RecRule) (c : Name) (lps : List Name)
-    (us : List Level) (rP : Nat) : Expr :=
-  Expr.foldPrefixP c us rP ((rl.rhs.lamBody (rP + rl.nfields)).instantiateLevelParams lps us)
-    rl.nfields
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, .empty true⟩ <;> (intros; simp_all)
 
 /-- The cached-state invariant (see the module docstring); its value
 legs are `RelC` and its keys are trees.
@@ -292,6 +283,8 @@ structure CSOK (mode : CheckMode) (eager : Bool) (env : Env) (s : CState) : Prop
   instC : ∀ (k : Expr) (vs : List Expr) (d : Nat) (r : Expr),
     s.instC[(k, vs, d)]? = some r →
       r = (Expr.instantiateList k vs d)
+  /-- The loops' tables (`ConLeche/Verify/Cached/LoopInv.lean`). -/
+  loops : LoopOK mode eager env s.loops
   /-- The eager tower's stored memos (task #361) are backed by runs at
   `eager := true`, the flag the `defeqE` slot runs them at. -/
   eager : ModeMemosOK mode true env s.eagerMemos
@@ -324,7 +317,7 @@ are vacuous. -/
 theorem flushC_csok {env' : Env} {s : CState} (hs : CSOKF s) :
     CSOK mode eager env' s.flushed := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hs.lnz, hs.eqv,
-    ?_, ModeMemosOK.empty⟩ <;> (intros; simp_all [CState.flushed])
+    ?_, .empty _, ModeMemosOK.empty⟩ <;> (intros; simp_all [CState.flushed])
 
 /-- Flushing preserves the residue (it touches none of its
 components). -/
@@ -359,7 +352,7 @@ eager set — the run's six fields — from the run's state at
 /-- The plain fields, as a set, are backed at the state's mode. -/
 theorem CSOK.modeMemos {s : CState} (hs : CSOK mode eager env s) : ModeMemosOK mode eager env
     s.modeMemos :=
-  ⟨hs.whnfCoreC, hs.whnfCoreCheapC, hs.whnfC, hs.inferC, hs.inferIOC, hs.defeqC⟩
+  ⟨hs.whnfCoreC, hs.whnfCoreCheapC, hs.whnfC, hs.inferC, hs.inferIOC, hs.defeqC, hs.loops⟩
 
 /-- The entered state carries the invariant at the eager tower's flag. -/
 theorem CSOK.enterEager {s : CState} (hs : CSOK mode eager env s) :
@@ -369,7 +362,7 @@ theorem CSOK.enterEager {s : CState} (hs : CSOK mode eager env s) :
   | false =>
     exact ⟨hs.constTy, hs.constVal, hs.ruleBody, hs.eager.whnfCoreC, hs.eager.whnfCoreCheapC,
       hs.eager.whnfC, hs.eager.inferC, hs.eager.inferIOC, hs.eager.defeqC, hs.lnz,
-      hs.eqv, hs.instC, ModeMemosOK.empty⟩
+      hs.eqv, hs.instC, hs.eager.loops.enabled _, ModeMemosOK.empty⟩
 
 /-- The left state: the caller's plain memos, the run's six fields as
 the eager set, the run's mode-free caches (with the flag already set,
@@ -382,7 +375,7 @@ theorem CSOK.leaveEager {s₀ s₂ : CState} (hs₀ : CSOK mode eager env s₀)
   | false =>
     exact ⟨hs₂.constTy, hs₂.constVal, hs₂.ruleBody, hs₀.whnfCoreC, hs₀.whnfCoreCheapC,
       hs₀.whnfC, hs₀.inferC, hs₀.inferIOC, hs₀.defeqC, hs₂.lnz, hs₂.eqv, hs₂.instC,
-      hs₂.modeMemos⟩
+      hs₀.loops, hs₂.modeMemos⟩
 
 /-- **A run on the eager tower's memos** simulates what the run
 simulates at `eager := true`, from the caller's invariant at `eager`. -/
