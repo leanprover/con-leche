@@ -1,10 +1,10 @@
 module
 
+public import ConLeche.Cached.CoreC
 public import ConLeche.Verify.Cached.Unspec
 public import ConLeche.Verify.Cached.LoopIota
-public import ConLeche.Cached.CoreC
 import ConLeche.Verify.InferLemmas
-import ConLeche.Verify.IotaReduct
+import Std.Data.HashMap.Lemmas
 
 public section
 

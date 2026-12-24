@@ -1,7 +1,8 @@
 module
 
-public import ConLeche.Verify.Subst
-public import ConLeche.Verify.LooseBVar
+public import ConLeche.Kernel.CoreDefs
+public import ConLeche.Verify.Shift
+import ConLeche.Verify.Subst
 
 public section
 

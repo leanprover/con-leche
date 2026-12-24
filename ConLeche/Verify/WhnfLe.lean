@@ -1,8 +1,11 @@
 module
 
-public import ConLeche.Verify.BetaSpine
-public import ConLeche.Verify.KnotInduct
+public import ConLeche.Kernel.TypeChecker
+import ConLeche.Verify.BetaSpine
 import ConLeche.Verify.InferLemmas
+import ConLeche.Verify.InstSpine
+import ConLeche.Verify.EnvGuards
+import ConLeche.Verify.KnotInduct
 import ConLeche.Verify.ExceptBind
 
 public section

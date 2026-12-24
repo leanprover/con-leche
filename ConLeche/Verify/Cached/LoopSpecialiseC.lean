@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.Verify.Cached.LoopMakeC
+import ConLeche.Verify.Cached.DiscC3
 import ConLeche.Verify.InferLemmas
 
 public section

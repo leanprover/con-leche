@@ -1,9 +1,9 @@
 module
 
+public import ConLeche.Verify.Shift
 public import ConLeche.Cached.LoopSpec
-public import ConLeche.Verify.OpenLe
+import ConLeche.Verify.InstLift
 import ConLeche.Verify.InferLemmas
-import ConLeche.Verify.Cached.OpsC
 
 public section
 

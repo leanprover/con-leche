@@ -1,11 +1,11 @@
 module
 
 public import ConLeche.Verify.OpenLe
-public import ConLeche.Cached.StateC
+public import ConLeche.Cached.ExprOpsC
 import ConLeche.Verify.InferLemmas
-import ConLeche.Verify.IotaReduct
-import ConLeche.Verify.InstLevels
 import ConLeche.Verify.Cached.OpsC
+import ConLeche.Verify.InstLevels
+import ConLeche.Verify.IotaReduct
 
 public section
 

@@ -1,7 +1,7 @@
 module
 
-public import ConLeche.Verify.Cached.LoopStateC
 public import ConLeche.Verify.Cached.DiscC2
+import ConLeche.Verify.Cached.LoopStateC
 import ConLeche.Verify.IotaReduct
 
 public section

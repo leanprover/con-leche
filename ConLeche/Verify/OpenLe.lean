@@ -1,8 +1,10 @@
 module
 
+public import ConLeche.Verify.EnvWF
 public import ConLeche.Verify.WhnfLe
 public import ConLeche.Verify.InstLift
-public import ConLeche.Verify.EnvWF
+import ConLeche.Verify.BetaSpine
+import ConLeche.Verify.InstSpine
 import ConLeche.Verify.InferLemmas
 
 public section

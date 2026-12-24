@@ -1,7 +1,10 @@
 module
 
-public import ConLeche.Verify.Cached.LoopIotaC
+public import ConLeche.Verify.Cached.LoopMajorC
 import ConLeche.Verify.InferLemmas
+import ConLeche.Verify.Cached.LoopIotaC
+import ConLeche.Verify.Cached.GuardsC
+import ConLeche.Verify.EnvBound
 
 public section
 

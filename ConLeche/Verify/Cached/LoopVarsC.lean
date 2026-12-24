@@ -1,7 +1,10 @@
 module
 
-public import ConLeche.Verify.Cached.LoopOutC
+public import Std.Do.Triple.SpecLemmas
+public import ConLeche.Cached.LoopSpec
+import ConLeche.Verify.Cached.Grind
 import ConLeche.Verify.LooseBVar
+import Std.Data.HashMap.Lemmas
 
 public section
 

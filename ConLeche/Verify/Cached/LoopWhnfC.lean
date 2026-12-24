@@ -1,6 +1,13 @@
 module
 
 public import ConLeche.Verify.Cached.LoopCoreC
+import ConLeche.Verify.Cached.DiscC4
+import ConLeche.Verify.Cached.LoopNatC
+import ConLeche.Verify.Cached.LoopIotaC
+import Std.Data.HashMap.Lemmas
+import ConLeche.Verify.Deep
+import ConLeche.Verify.InferLeaves
+import ConLeche.Verify.Cached.Erase
 import ConLeche.Verify.InferLemmas
 
 public section

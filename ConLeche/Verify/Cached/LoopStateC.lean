@@ -1,8 +1,12 @@
 module
 
-public import ConLeche.Verify.Cached.SimCEff
-public import ConLeche.Verify.Cached.Grind
-import ConLeche.Verify.InferLemmas
+public import Std.WP.Monad.Instances
+public import Std.Do.Triple.SpecLemmas
+public import ConLeche.Verify.Cached.SimC
+public import Std.WP.Triple.Basic
+import ConLeche.Verify.Cached.Erase
+import ConLeche.Verify.Cached.Grind
+import Std.Data.HashMap.Lemmas
 
 public section
 

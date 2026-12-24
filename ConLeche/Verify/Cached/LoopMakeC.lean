@@ -1,7 +1,11 @@
 module
 
-public import ConLeche.Verify.Cached.LoopVarsC
+public import ConLeche.Verify.Cached.LoopStateC
+public import ConLeche.Verify.Cached.LoopOutC
 import ConLeche.Verify.InferLemmas
+import ConLeche.Verify.Cached.DiscC3
+import ConLeche.Verify.Cached.LoopVarsC
+import Std.Data.HashMap.Lemmas
 
 public section
 

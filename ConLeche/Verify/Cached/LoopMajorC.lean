@@ -1,6 +1,14 @@
 module
 
 public import ConLeche.Verify.Cached.LoopSpecialiseC
+public import ConLeche.Verify.Cached.DiscC3
+import ConLeche.Verify.EnvGuards
+import ConLeche.Verify.Subst
+import ConLeche.Verify.EnvBound
+import ConLeche.Verify.Deep
+import ConLeche.Verify.InferLeaves
+import ConLeche.Verify.InstSpine
+import ConLeche.Verify.Cached.DiscC2
 import ConLeche.Verify.InferLemmas
 
 public section

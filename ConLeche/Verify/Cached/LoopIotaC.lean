@@ -1,6 +1,14 @@
 module
 
 public import ConLeche.Verify.Cached.LoopMajorC
+import Std.WP.Triple.SpecLemmas
+import ConLeche.Verify.Cached.DiscC4
+import Std.WP.Tactic
+import ConLeche.Verify.Deep
+import ConLeche.Verify.LooseBVar
+import ConLeche.Verify.InferLeaves
+import ConLeche.Verify.Cached.LoopVarsC
+import ConLeche.Verify.Cached.GrindAttr
 import ConLeche.Verify.InferLemmas
 
 public section

@@ -1,7 +1,14 @@
 module
 
-public import ConLeche.Verify.Cached.LoopNatC
+public import ConLeche.Verify.Cached.LoopMajorC
 import ConLeche.Verify.InferLemmas
+import ConLeche.Verify.Cached.LoopIotaC
+import ConLeche.Verify.Cached.Erase
+import ConLeche.Verify.EnvBound
+import Std.Data.HashMap.Lemmas
+import ConLeche.Verify.InstSpine
+import ConLeche.Verify.Deep
+import ConLeche.Verify.Cached.LoopNatC
 
 public section
 
