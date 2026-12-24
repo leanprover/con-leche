@@ -778,7 +778,7 @@ theorem application — `Eq.ndrec … (Int.decEq._proof_1 a b h)` with
 `h := Nat.eq_of_beq_eq_true …`, the shape `instDecidableEqRat`'s
 `h ▸` produces — delta-unfolds the proofs and iota-grinds
 `Nat.eq_of_beq_eq_true`'s `Nat.brecOn` tower unarily down the
-`604800` literal: one knot level per `succ`, fuel exhaustion.  The
+`604800` literal: one level of the knot per `succ`.  The
 official order fabricates `Eq.refl` from the type (`a ≡ b` by the
 `Nat` literal fast paths) and never opens either proof. -/
 def prepareMajor (r : CoreFns) (env : Env) (depth : Nat)

@@ -48,10 +48,9 @@ variable {mode : CheckMode} {eager : Bool}
 
 @[conleche_grind =] theorem CoreAt.full_inLoops : CoreAt.full.inLoops = false := rfl
 
-/-- The cached conditional simulation at the entry points `r₀`: each simulates the corresponding pure entry point on
-well-scoped inputs.  Declared here so the per-body walks can
-take it as their induction hypothesis; the knot proves it of the least
-fixed point. -/
+/-- The cached conditional simulation at the entry points `r₀`: each simulates the
+corresponding pure entry point on well-scoped inputs.  Declared here so the per-body walks can
+take it as their induction hypothesis; the knot proves it of the least fixed point. -/
 structure SSimC (mode : CheckMode) (eager : Bool) (env : Env) (r₀ : CoreFnsC) : Prop where
   whnfCore : ∀ {c : Bool} {s₀ : CState} {d : Nat} {i : Expr} {e : Expr},
     CSOK mode eager env s₀ → RelC i e → Expr.WScoped d e →

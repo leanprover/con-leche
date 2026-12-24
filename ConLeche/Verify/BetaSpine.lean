@@ -152,7 +152,7 @@ theorem betaPeelW_ne_lam (r : CoreFns) (env : Env) (depth : Nat)
 /-! ## The head-normalization step mirror (task #106)
 
 The cached `whnfCoreStepI`/`whnfCoreLoopI` run beta, iota and
-projection steps as *iteration* on their own step budget instead of
+projection steps as *iteration* instead of
 chaining them through the knot.  These are the pure `Expr`-level
 mirrors of one step; `ConLeche/Verify/Cached/DiscC4.lean` simulates the
 cached step against them, and `whnfCore_of_stepW_cont` /

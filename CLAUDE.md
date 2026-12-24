@@ -32,6 +32,8 @@ current fact changed. Before editing OVERVIEW.md, read `WRITING.md`.
   - `tests/binary-link.sh` — the shipped binary links no `Lean` elaborator
     code (no `initialize_Lean…` symbol): a proof module the driver imports
     must not pull in `grind`/`Lean.Meta` (e.g. `Verify/Cached/DiscC4`).
+    And the cached core is compiled with direct calls between its entry points
+    (`CoreFnsC` specialised away).
   - `tests/overview-links.sh` — line-anchored links in `OVERVIEW.md` and
     `README.md`. If you move or change linked lines, re-read the citing
     paragraph, then `tests/overview-links.sh --update`.

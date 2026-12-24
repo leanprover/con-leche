@@ -1,7 +1,6 @@
 module
 
 public import ConLeche.Cached.CoreOrderC
-import ConLeche.Kernel.CoreOrder
 meta import ConLeche.Kernel.RecordMono
 
 @[expose] public section
@@ -16,9 +15,10 @@ syntactic read is the operation itself (task #198).
 See DESIGN.md, "The cached checker".
 
 **One body, two modes.**  Every body below is a template
-over `mode : CheckMode`, and the knot (the mutual block of the bodies
-and the entry points `whnfCoreI`, `whnfI`, `inferI`, `defeqI`, `defeqEI`)
-runs them at a mode.  The verified core is this knot at `.verified`;
+over `mode : CheckMode` and the record of the entry points
+(`CoreFnsC`), and the knot (the entry points `whnfCoreI`, `whnfI`,
+`inferI`, `defeqI`, `defeqEI`, tied to their bodies) runs them at a
+mode.  The verified core is this knot at `.verified`;
 the trusted core is this same knot at `.trusted` — there is no second
 implementation: what
 the trusted mode omits is exactly what `mode.verifiedChecks` gates
@@ -535,7 +535,8 @@ them, with direct calls in the place of the record. -/
 /-- `whnf` of an argument of an operation computed on literals.  Whether the argument is a literal
 decides whether the operation is unfolded, so inside `whnf`'s loop, where the answer for a closed
 argument is not `whnf`'s (`isWhnfAnswer`), `whnf` is asked. -/
-@[specialize] def whnfArgI (fe : FEnv) (r : CoreFnsC) (at' : CoreAt) (d : Nat) (e : Expr) : CheckCM Expr := do
+@[specialize] def whnfArgI (fe : FEnv) (r : CoreFnsC) (at' : CoreAt) (d : Nat)
+    (e : Expr) : CheckCM Expr := do
   if !at'.inLoops then r.whnf d e
   else do
     let w ← r.whnfIn d e
@@ -821,7 +822,8 @@ run in both modes, so this body takes no `CheckMode` at all. -/
   | _ => pure false
 
 /-- Twin of `majorIsProof`. -/
-@[specialize] def majorIsProofI (fe : FEnv) (r : CoreFnsC) (depth : Nat) (rules : List RecRule) (m : Expr) :
+@[specialize] def majorIsProofI (fe : FEnv) (r : CoreFnsC) (depth : Nat) (rules : List RecRule)
+    (m : Expr) :
     CheckCM Bool := do
   if rulesNeverZero fe.find? rules then pure false
   else if notProofFast fe.find? fe.findTable? m then pure false
@@ -1045,7 +1047,8 @@ the rule's right-hand side applied to the redex's prefix node
 `c.{us} args[0:rP]` (taken from `e` by pointer; the induction
 hypotheses' prefix, task #670) and two ranges, the recursor's leading
 arguments and the constructor's fields. -/
-@[specialize] def iotaRecI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (depth : Nat) (c : Name) (us : List Level)
+@[specialize] def iotaRecI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (depth : Nat) (c : Name)
+    (us : List Level)
     (cv : ConstantVal) (mI rP : Nat) (isK : Bool) (rules : List RecRule) (e : Expr)
     (args : Array Expr) : CheckCM (Option Expr) := do
   -- checker change #9 (twin of `Core.lean`'s `iotaRec`): the recursor's
@@ -1131,7 +1134,8 @@ arguments and the constructor's fields. -/
 /-- The ι step at a spine `e` (the dispatch of `iotaRec`): a stored
 recursor at its own number of levels, applied to exactly `mI + 1`
 arguments, as `whnfAppI` tries it. -/
-@[specialize] def iotaRecAtI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (depth : Nat) (e : Expr) :
+@[specialize] def iotaRecAtI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (depth : Nat)
+    (e : Expr) :
     CheckCM (Option Expr) :=
   match Expr.getAppFn e with
   | .const c us =>
@@ -1147,7 +1151,8 @@ arguments, as `whnfAppI` tries it. -/
 
 /-- The rescue of a major premise (`majorToCtorI`) for a closed term of `whnf`'s loop: on the term
 that it stands for, whose type is asked for. -/
-@[specialize] def rescueInLoopI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (depth : Nat) (recName : Name) (isK : Bool)
+@[specialize] def rescueInLoopI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (depth : Nat)
+    (recName : Name) (isK : Bool)
     (rules : List RecRule) (major : Expr) : CheckCM MajorView := do
   let out ← unspecM major
   let v ← outsideM (majorToCtorI mode fe r depth recName isK rules out)
@@ -1159,7 +1164,8 @@ One with loose bound variables (the normalisation of a loop's rule) is not rescu
 whether it is a proof, both of which would ask for its type, and is head-normalised only where every
 instance is, before anything else (`headNormalisedFirst`).  A closed one is prepared as `prepareMajorI` does, `whnf` being the
 loop's: where the loop's answer is not `whnf`'s (`isWhnfAnswer`), nothing is read off it. -/
-@[specialize] def prepareInLoopI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (depth : Nat) (recName : Name) (isK : Bool)
+@[specialize] def prepareInLoopI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (depth : Nat)
+    (recName : Name) (isK : Bool)
     (rules : List RecRule) (major : Expr) : CheckCM MajorView := do
   let v ← pure (ctorViewC fe major)
   let first := !isK && headNormalisedFirst fe rules
@@ -1174,7 +1180,8 @@ loop's: where the loop's answer is not `whnf`'s (`isWhnfAnswer`), nothing is rea
   else if v.isCtor && (isK || !v.expr.isNatSuccApp) then pure v
   else if isK then rescueInLoopI mode fe r depth recName isK rules major
   else do
-    let v ← (if v.isCtor || first then pure v else rescueInLoopI mode fe r depth recName isK rules major)
+    let v ← (if v.isCtor || first then pure v
+      else rescueInLoopI mode fe r depth recName isK rules major)
     if v.isCtor && !v.expr.isNatSuccApp then pure v
     else if ← (if first then pure false else do
         let out ← unspecM v.expr
@@ -1191,7 +1198,8 @@ loop's: where the loop's answer is not `whnf`'s (`isWhnfAnswer`), nothing is rea
 /-- **The ι step inside `whnf`'s loop**, once a recursor is specialised (`iotaRecI`): with loose
 bound variables, only where the rule needs no certificate (the certificates infer types); where it
 needs one, the step of the term that the redex stands for. -/
-@[specialize] def iotaInLoopI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (depth : Nat) (c : Name) (us : List Level)
+@[specialize] def iotaInLoopI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (depth : Nat)
+    (c : Name) (us : List Level)
     (cv : ConstantVal) (mI rP : Nat) (isK : Bool) (rules : List RecRule) (e : Expr)
     (args : Array Expr) : CheckCM (Option Expr) := do
   if (Expr.peelPis (mI + 1) cv.type).isSome then
@@ -1218,7 +1226,8 @@ needs one, the step of the term that the redex stands for. -/
   else pure none
 
 /-- The ι step for `at'`: the loop's own once a recursor is specialised. -/
-@[specialize] def iotaAtI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (at' : CoreAt) (depth : Nat) (c : Name) (us : List Level)
+@[specialize] def iotaAtI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (at' : CoreAt)
+    (depth : Nat) (c : Name) (us : List Level)
     (cv : ConstantVal) (mI rP : Nat) (isK : Bool) (rules : List RecRule) (e : Expr)
     (args : Array Expr) : CheckCM (Option Expr) := do
   if ← isHotM at' then iotaInLoopI mode fe r depth c us cv mI rP isK rules e args
@@ -1226,7 +1235,8 @@ needs one, the step of the term that the redex stands for. -/
 
 /-- Head-normalise a body that is stored, and specialise what is stuck in it.  `v` is the field of
 the rule for `Nat.succ`, if that is what the body is. -/
-@[specialize] def normBodyI (fe : FEnv) (r : CoreFnsC) (depth : Nat) (v : Option Nat) (body : Expr) :
+@[specialize] def normBodyI (fe : FEnv) (r : CoreFnsC) (depth : Nat) (v : Option Nat)
+    (body : Expr) :
     CheckCM Expr := do
   let w ← inBodyM v (r.whnfRule depth body)
   let w ← specialiseM fe.find? w
@@ -1247,7 +1257,8 @@ begins with have not, and `ex` more of them will be applied. -/
 /-- Normalise the body `body` of a rule and store it, λ-closed over `n` variables: head-normalised,
 and under as many of its own λs as there are further arguments.  The raw body is stored first: a
 firing during its own normalisation reads that. -/
-@[specialize] def normRuleI (fe : FEnv) (r : CoreFnsC) (depth : Nat) (key : Nat × Name × Nat) (v : Option Nat)
+@[specialize] def normRuleI (fe : FEnv) (r : CoreFnsC) (depth : Nat) (key : Nat × Name × Nat)
+    (v : Option Nat)
     (n : Nat) (body : Expr) : CheckCM Expr := do
   modifyLoops fun l => { l with ruleC := l.ruleC.insert key (closeLams n body) }
   let w ← normBodyI fe r depth v body
@@ -1269,7 +1280,8 @@ hypotheses folded, normalised. -/
 
 /-- **The rule of a specialised recursor** (`specRuleRootI`): one that stands for projections has the
 rule of the recursor without them (`SpecRec.root`), projected. -/
-@[specialize] def specRuleI (fe : FEnv) (r : CoreFnsC) (depth : Nat) (i : Nat) (sr : SpecRec) (rl : RecRule)
+@[specialize] def specRuleI (fe : FEnv) (r : CoreFnsC) (depth : Nat) (i : Nat) (sr : SpecRec)
+    (rl : RecRule)
     (ex : Nat) : CheckCM Expr := do
   match sr.projs, (← get).loops.specs[sr.root]? with
   | _ :: _, some root => do
@@ -1286,7 +1298,8 @@ rule of the recursor without them (`SpecRec.root`), projected. -/
 indices, major premise and any more): the major premise prepared as the recursor's own, then the
 rule at the parameters and the fields.  The reduct is a β-redex: the memo of `whnfCore`
 (`whnfCoreLoopI`) then finds the reduct of an equal firing. -/
-@[specialize] def specIotaI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (depth : Nat) (i : Nat) (args : Array Expr) :
+@[specialize] def specIotaI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (depth : Nat) (i : Nat)
+    (args : Array Expr) :
     CheckCM (Option Expr) := do
   match (← get).loops.specs[i]? with
   | none => pure none
@@ -1310,7 +1323,8 @@ rule at the parameters and the fields.  The reduct is a β-redex: the memo of `w
     else pure none
 
 /-- The ι step at a spine headed by a specialised recursor (`none` at any other). -/
-@[specialize] def specStepI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (depth : Nat) (e : Expr) : CheckCM (Option Expr) :=
+@[specialize] def specStepI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (depth : Nat)
+    (e : Expr) : CheckCM (Option Expr) :=
   match specNum? (Expr.getAppFn e) with
   | some i => specIotaI mode fe r depth i (getAppArgsArr e)
   | none => pure none
@@ -1318,7 +1332,8 @@ rule at the parameters and the fields.  The reduct is a β-redex: the memo of `w
 /-- **The second round of a loop**: the redex `e = c.{us} args[:mI + 1]`, applied to the rest of `args`,
 fires through the recursor specialised to its prefix `pn`, where there is one already, or where an
 earlier ι step has produced `e` as an induction hypothesis (so `e` is closed). -/
-@[specialize] def loopIotaI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (depth : Nat) (c : Name) (us : List Level)
+@[specialize] def loopIotaI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (depth : Nat) (c : Name)
+    (us : List Level)
     (cv : ConstantVal) (mI rP : Nat) (isK : Bool) (rules : List RecRule)
     (e pn : Expr) (args : Array Expr) : CheckCM (Option Expr) := do
   let l := (← get).loops
@@ -1333,7 +1348,8 @@ earlier ι step has produced `e` as an induction hypothesis (so `e` is closed). 
 
 /-- The value `v` of the hot definition `n.{us}`, head-normalised under its leading λs, for an
 application to `nargs` arguments (at least as many as the λs).  Made on first use. -/
-@[specialize] def hotValueI (fe : FEnv) (r : CoreFnsC) (depth : Nat) (n : Name) (us : List Level) (v : Expr)
+@[specialize] def hotValueI (fe : FEnv) (r : CoreFnsC) (depth : Nat) (n : Name) (us : List Level)
+    (v : Expr)
     (nargs : Nat) : CheckCM Expr := do
   match (← get).loops.hotC[(n, us, nargs)]? with
   | some b => pure b
@@ -1349,7 +1365,8 @@ application to `nargs` arguments (at least as many as the λs).  Made on first u
 /-- **δ in `whnf`**: a hot definition through its normalised value, any other one as it is stored
 (`unfoldDefinitionI`).  An operation the core computes on literals is left alone until its
 arguments are there (`isPendingLitOp`). -/
-@[specialize] def unfoldLoopI (fe : FEnv) (r : CoreFnsC) (depth : Nat) (e : Expr) : CheckCM (Option Expr) := do
+@[specialize] def unfoldLoopI (fe : FEnv) (r : CoreFnsC) (depth : Nat) (e : Expr) : CheckCM
+    (Option Expr) := do
   match Expr.getAppFn e with
   | .const n us =>
     if isPendingLitOp (isOpen e) n (iotaNumArgs e 0) then pure none
@@ -1396,7 +1413,8 @@ arguments are there (`isPendingLitOp`). -/
     | _ => pure none
 
 /-- Twin of `recEtaCert`. -/
-@[specialize] def recEtaCertI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (depth : Nat) (a b : Expr) :
+@[specialize] def recEtaCertI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (depth : Nat)
+    (a b : Expr) :
     CheckCM Bool := do
   if !a.ioNeutral then pure false else
   match recEtaPartialC fe b with
@@ -1408,7 +1426,8 @@ arguments are there (`isPendingLitOp`). -/
   | none => pure false
 
 /-- Twin of `stuckIrrel`. -/
-@[specialize] def stuckIrrelI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (depth : Nat) (a b : Expr) :
+@[specialize] def stuckIrrelI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (depth : Nat)
+    (a b : Expr) :
     CheckCM Bool := do
   if ← recEtaCertI mode fe r depth a b then pure true
   else if ← recEtaCertI mode fe r depth b a then pure true
@@ -1453,7 +1472,8 @@ bulk substitution per peeled group (`ConLeche/Verify/BetaSpine.lean`
 proves the identification).  A fired ι hands the loop its reduct
 applied to the rest of the spine (`WhnfStep.cont`, task #342 R2): the
 loop, not a nested call, continues with it. -/
-@[specialize] def whnfAppI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (depth : Nat) (at' : CoreAt) (opn : Bool)
+@[specialize] def whnfAppI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (depth : Nat)
+    (at' : CoreAt) (opn : Bool)
     (v : Expr) (args : Array Expr) (i : Nat) : CheckCM WhnfStep :=
   if hi : i < args.size then
     match v with
@@ -1492,7 +1512,8 @@ one prefix where it can fire (a stored recursor at its own number of
 levels: the prefix of `mI + 1` arguments), on the spine's argument array,
 and otherwise the input itself, with nothing rebuilt.  The recursor's
 record is looked up here, once, and handed to the ι step. -/
-@[specialize] def whnfStuckI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (depth : Nat) (at' : CoreAt) (h e : Expr) :
+@[specialize] def whnfStuckI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (depth : Nat)
+    (at' : CoreAt) (h e : Expr) :
     CheckCM WhnfStep := do
   match h with
   | .const c us =>
@@ -1520,7 +1541,8 @@ record is looked up here, once, and handed to the ι step. -/
 (`foldProjM`), or fired on the loop's answer for the scrutinee.  Not on `Nat.succ` of a term with a
 variable, which is no answer (`openMajorView`).  In the normalisation of a loop's rule a stuck one
 keeps the normalised scrutinee: the recursor it is stuck on is specialised. -/
-@[specialize] def projInLoopI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (depth : Nat) (sn : Name) (i : Nat) (pe : Expr) :
+@[specialize] def projInLoopI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (depth : Nat)
+    (sn : Name) (i : Nat) (pe : Expr) :
     CheckCM WhnfStep := do
   match ← foldProjM sn i pe with
   | some f => pure (.cont f)
@@ -1542,7 +1564,8 @@ iteration, so a chain takes no native stack (task #106).
 `whnfCoreLoopI` continues with the step's result by a tail call; it
 passes the term's spine head `h` (`Expr.getAppFn e`), which it computes
 once per step for its memo policy as well. -/
-@[specialize] def whnfCoreStepI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (at' : CoreAt) (depth : Nat)
+@[specialize] def whnfCoreStepI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (at' : CoreAt)
+    (depth : Nat)
     (h e : Expr) : CheckCM WhnfStep := do
     match e with
     | .sort _ | .fvar .. | .forallE ..
@@ -1615,7 +1638,8 @@ own memo, `whnfCoreCheapC`, and stores nothing, as official; the full
 mode writes there the keys whose chain from the key on takes no step
 the two modes take differently (`whnfCoreCheapSafeC`; `pendC`, emptied
 at any other step and at a hit). -/
-@[specialize] def whnfCoreLoopI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (at' : CoreAt) (depth : Nat)
+@[specialize] def whnfCoreLoopI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (at' : CoreAt)
+    (depth : Nat)
     (pend pendC : List Expr) (e : Expr) : CheckCM Expr := do
     if whnfCoreEasy e then
       storeChainI at' pend pendC e
@@ -1640,7 +1664,8 @@ at any other step and at a hit). -/
 partial_fixpoint
 
 /-- Twin of `whnfCoreBody`: the head-normalization loop, with no key pending. -/
-@[specialize] def whnfCoreBodyI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) : CoreAt → Nat → Expr → CheckCM Expr :=
+@[specialize] def whnfCoreBodyI (mode : CheckMode) (fe : FEnv)
+    (r : CoreFnsC) : CoreAt → Nat → Expr → CheckCM Expr :=
   fun at' depth e => whnfCoreLoopI mode fe r at' depth [] [] e
 
 /-- Twin of `defeqArg`: an `eagerReduce _ _` argument's type is
@@ -2063,7 +2088,8 @@ there at `io := true` — the grade propagates exactly as official's
     | _ => inferBodyI fe r true depth e
 
 /-- Twin of `defeqBindersInner`. -/
-@[specialize] def defeqBindersInnerI (mode : CheckMode) (r : CoreFnsC) (lam : Bool) (depth : Nat) (b₁ b₂ : Expr) :
+@[specialize] def defeqBindersInnerI (mode : CheckMode) (r : CoreFnsC) (lam : Bool) (depth : Nat)
+    (b₁ b₂ : Expr) :
     CheckCM Bool := do
   unless ← r.defeq (depth + 1) b₁ b₂ do return false
   if lam && mode.verifiedChecks then do
@@ -2073,7 +2099,8 @@ there at `io := true` — the grade propagates exactly as official's
   pure true
 
 /-- Twin of `defeqDomain`. -/
-@[specialize] def defeqDomainI (r : CoreFnsC) (depth : Nat) (fvs : Array Expr) (ty₁ ty₂ dom₂ : Expr) :
+@[specialize] def defeqDomainI (r : CoreFnsC) (depth : Nat) (fvs : Array Expr)
+    (ty₁ ty₂ dom₂ : Expr) :
     CheckCM Bool :=
   if ty₁ == ty₂ then pure true else do
     let dom₁ ← instListRevM ty₁ fvs
@@ -2133,14 +2160,16 @@ one `instantiateRev` walk over it. -/
   else pure none
 
 /-- Twin of `deltaQuick`. -/
-@[specialize] def deltaQuickI (mode : CheckMode) (r : CoreFnsC) (depth : Nat) (a b : Expr) : CheckCM DeltaStep := do
+@[specialize] def deltaQuickI (mode : CheckMode) (r : CoreFnsC) (depth : Nat)
+    (a b : Expr) : CheckCM DeltaStep := do
   match ← quickDefEqI mode r depth a b with
   | some true => pure .eq
   | some false => pure .diff
   | none => pure (.cont a b)
 
 /-- Twin of `lazyDeltaStep`. -/
-@[specialize] def lazyDeltaStepI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (depth : Nat) (a b : Expr) :
+@[specialize] def lazyDeltaStepI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (depth : Nat)
+    (a b : Expr) :
     CheckCM DeltaStep := do
   match ← pure (unfoldableHeadC fe a), ← pure (unfoldableHeadC fe b) with
   | false, false => pure .unknown
@@ -2195,7 +2224,8 @@ one `instantiateRev` walk over it. -/
       | _, _ => pure .unknown
 
 /-- Twin of `lazyDeltaReduction`. -/
-@[specialize] def lazyDeltaReductionI (mode : CheckMode) (fe : FEnv) (eager : Bool) (r : CoreFnsC) (depth : Nat)
+@[specialize] def lazyDeltaReductionI (mode : CheckMode) (fe : FEnv) (eager : Bool) (r : CoreFnsC)
+    (depth : Nat)
     (a b : Expr) : CheckCM LazyRes := do
     match ← defeqOffsetI r depth a b with
     | some v => pure (.verdict v)
@@ -2220,7 +2250,8 @@ one `instantiateRev` walk over it. -/
 partial_fixpoint
 
 /-- Twin of `lazyDeltaProjReduction`. -/
-@[specialize] def lazyDeltaProjReductionI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (depth : Nat)
+@[specialize] def lazyDeltaProjReductionI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC)
+    (depth : Nat)
     (sn : Name) (i : Nat) (a b : Expr) : CheckCM Bool := do
     match ← lazyDeltaStepI mode fe r depth a b with
     | .cont a' b' => lazyDeltaProjReductionI mode fe r depth sn i a' b'
@@ -2235,7 +2266,8 @@ partial_fixpoint
 partial_fixpoint
 
 /-- Twin of `defeqProjPair`. -/
-@[specialize] def defeqProjPairI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (depth : Nat) (a b : Expr) :
+@[specialize] def defeqProjPairI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (depth : Nat)
+    (a b : Expr) :
     CheckCM Bool :=
   match a, b with
   | .proj s₁ i₁ e₁, .proj s₂ i₂ e₂ =>
@@ -2245,7 +2277,8 @@ partial_fixpoint
   | _, _ => pure false
 
 /-- Twin of `defeqStuck`. -/
-@[specialize] def defeqStuckI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (depth : Nat) (a b : Expr) :
+@[specialize] def defeqStuckI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (depth : Nat)
+    (a b : Expr) :
     CheckCM Bool :=
   match a, b with
   | .fvar i _, .fvar j _ =>
@@ -2278,7 +2311,8 @@ partial_fixpoint
   | _, _ => stuckIrrelI mode fe r depth a b
 
 /-- Twin of `defeqLazy`. -/
-@[specialize] def defeqLazyI (mode : CheckMode) (fe : FEnv) (eager : Bool) (r : CoreFnsC) (depth : Nat) (a b : Expr) : CheckCM Bool := do
+@[specialize] def defeqLazyI (mode : CheckMode) (fe : FEnv) (eager : Bool) (r : CoreFnsC)
+    (depth : Nat) (a b : Expr) : CheckCM Bool := do
   match ← quickDefEqI mode r depth a b with
   | some v => pure v
   | none =>
@@ -2301,7 +2335,8 @@ partial_fixpoint
   else r.defeq depth a₂ b₂
 
 /-- Twin of `defeqBody`. -/
-@[specialize] def defeqBodyI (mode : CheckMode) (fe : FEnv) (eager : Bool) (r : CoreFnsC) : Nat → Expr → Expr → CheckCM Bool :=
+@[specialize] def defeqBodyI (mode : CheckMode) (fe : FEnv) (eager : Bool)
+    (r : CoreFnsC) : Nat → Expr → Expr → CheckCM Bool :=
   fun depth a b => do
     if a == b then pure true else
     match ctorTargetForC fe eager a b with

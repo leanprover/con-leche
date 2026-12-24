@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Verify.Cached.DiscC5
+import ConLeche.Verify.Cached.DiscC5
 public import ConLeche.Verify.Cached.LoopWhnfC
 import ConLeche.Verify.Cached.Grind
 import ConLeche.Verify.Cached.Admissible
@@ -282,7 +282,8 @@ end Wrappers
 /-- **One unfolding of the knot keeps the simulation**: at the entry points `r₀` of a tower, and
 those of the eager one (`rE`), it holds of the bodies over them. -/
 theorem SSimC.step {env : Env} {r₀ rE : CoreFnsC} (henv : EnvWF env)
-    (ih : SSimC .verified eager env r₀) (il : LSim eager env r₀) (ihE : SSimC .verified true env rE) :
+    (ih : SSimC .verified eager env r₀) (il : LSim eager env r₀)
+    (ihE : SSimC .verified true env rE) :
     SSimC .verified eager env (stepFns .verified (mkFEnv env) eager r₀ rE) where
   whnfCore hs hden hw := by
     obtain rfl := hden

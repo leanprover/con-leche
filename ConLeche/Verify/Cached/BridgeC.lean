@@ -47,9 +47,9 @@ section WalksP
 
 variable {env : Env} {s₀ : CState}
 
-/-! ## The knot's entry points at the checker's fuel
+/-! ## The knot's entry points
 
-The knot's entry points at the checker's fuel, with the posts at the
+The knot's entry points, with the posts at the
 pure operations (`pureOps`) the generic checker functions call:
 the parsed driver calls the knot directly, not through `sharedOpsC`. -/
 

@@ -273,7 +273,7 @@ theorem defeqBinders_succ (lam : Bool) (n d : Nat) (fvs : List Expr)
 
 end PureBinders
 
-/-- The binder-telescope comparison at fuel `n` simulates its pure
+/-- The binder-telescope comparison at descent budget `n` simulates its pure
 original (a named predicate, so that the induction hypothesis is an
 atom in `grind`'s context).  The scope facts are the level's parts
 opened over the accumulator. -/
@@ -477,7 +477,8 @@ block its own triple (one short bind chain each). -/
     (if fold then reduceNatI fe r₀ .full depth a else pure none) >>= ldrNatAI mode fe r₀ f depth a b
         fold
 
-theorem ldrStepC_spec {d : Nat} {f : Expr → Expr → CheckCM LazyRes} (hn : LazySpec mode eager env d f) {a b : Expr} {s₀ : CState}
+theorem ldrStepC_spec {d : Nat} {f : Expr → Expr → CheckCM LazyRes}
+    (hn : LazySpec mode eager env d f) {a b : Expr} {s₀ : CState}
     (hs : CSOK mode eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) (st : DeltaStep)
     (hst : StepPairWS d st) :
     ⦃fun s => s = s₀⦄ ldrStepI f a
@@ -488,7 +489,8 @@ theorem ldrStepC_spec {d : Nat} {f : Expr → Expr → CheckCM LazyRes} (hn : La
   sym only [conleche_grind, ldrStepP] =>
     vcgen [ldrStepI, hn.triple] <;> finish
 
-theorem ldrNatBC_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env) {d : Nat} {f : Expr → Expr → CheckCM LazyRes}
+theorem ldrNatBC_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env) {d : Nat}
+    {f : Expr → Expr → CheckCM LazyRes}
     (hn : LazySpec mode eager env d f) {a b : Expr} {s₀ : CState} (hs : CSOK mode eager env s₀)
     (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) (o : Option Expr) (ho : OptWS d o) :
     ⦃fun s => s = s₀⦄ ldrNatBI mode (mkFEnv env) r₀ f d a
@@ -500,7 +502,8 @@ theorem ldrNatBC_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env) {d : N
   sym only [conleche_grind, ldrNatBP] =>
     vcgen [ldrNatBI, ih.defeq_spec, lazyDeltaStepC_spec ih henv, ldrStepC_spec hn] <;> finish
 
-theorem ldrNatAC_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env) {d : Nat} {f : Expr → Expr → CheckCM LazyRes}
+theorem ldrNatAC_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env) {d : Nat}
+    {f : Expr → Expr → CheckCM LazyRes}
     (hn : LazySpec mode eager env d f) {a b : Expr} {s₀ : CState} (hs : CSOK mode eager env s₀)
     (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) (o : Option Expr) (ho : OptWS d o) :
     ⦃fun s => s = s₀⦄ ldrNatAI mode (mkFEnv env) r₀ f d a b
@@ -512,7 +515,8 @@ theorem ldrNatAC_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env) {d : N
   sym only [conleche_grind, ldrNatAP] =>
     vcgen [ldrNatAI, ih.defeq_spec, reduceNatC_spec ih, ldrNatBC_spec ih henv hn] <;> finish
 
-theorem ldrOffC_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env) {d : Nat} {f : Expr → Expr → CheckCM LazyRes}
+theorem ldrOffC_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env) {d : Nat}
+    {f : Expr → Expr → CheckCM LazyRes}
     (hn : LazySpec mode eager env d f) {a b : Expr} {s₀ : CState} (hs : CSOK mode eager env s₀)
     (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) (o : Option Bool) :
     ⦃fun s => s = s₀⦄ ldrOffI mode (mkFEnv env) eager r₀ f d a b
@@ -581,7 +585,8 @@ theorem defeqProjPairC_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env) 
     vcgen [defeqProjPairI.eq_def, (lazyDeltaProjReductionC_spec ih henv).triple] <;> finish
 
 /-- The stuck comparison simulates its specification. -/
-theorem defeqStuckC_spec (ih : SSimC .verified eager env r₀) (henv : EnvWF env) {d : Nat} {a b : Expr}
+theorem defeqStuckC_spec (ih : SSimC .verified eager env r₀) (henv : EnvWF env) {d : Nat}
+    {a b : Expr}
     {s₀ : CState}
     (hs : CSOK .verified eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) :
     ⦃fun s => s = s₀⦄ defeqStuckI .verified (mkFEnv env) r₀ d a b
@@ -741,7 +746,8 @@ theorem defeqLazyI_eq (fe : FEnv) (r₀ : CoreFnsC) (depth : Nat) (a b : Expr) :
   | none => defeqLazyI mode fe eager r₀ depth a b
 
 /-- The right side's target (cached). -/
-@[expose] def ctorRightTI (mode : CheckMode) (fe : FEnv) (eager : Bool) (r₀ : CoreFnsC) (depth : Nat)
+@[expose] def ctorRightTI (mode : CheckMode) (fe : FEnv) (eager : Bool) (r₀ : CoreFnsC)
+    (depth : Nat)
     (a b : Expr) : Option Name → CheckCM Bool
   | some c => r₀.whnf depth a >>= ctorRightI mode fe eager r₀ depth c a b
   | none => ctorLeftTI mode fe eager r₀ depth a b (ctorTargetForC fe eager b a)
@@ -762,7 +768,8 @@ theorem bodyTailC_spec (ih : SSimC .verified eager env r₀) (henv : EnvWF env) 
     vcgen [bodyTailI, defeqProjPairC_spec ih henv, defeqStuckC_spec ih henv, ih.whnfCoreFull_spec, ih.whnfCoreCheap_spec,
       ih.defeq_spec] <;> finish
 
-theorem bodyLazyC_spec (ih : SSimC .verified eager env r₀) (henv : EnvWF env) {d : Nat} {s₀ : CState}
+theorem bodyLazyC_spec (ih : SSimC .verified eager env r₀) (henv : EnvWF env) {d : Nat}
+    {s₀ : CState}
     (hs : CSOK .verified eager env s₀) (lr : LazyRes) (hlr : LazyPairWS d lr) :
     ⦃fun s => s = s₀⦄ bodyLazyI .verified (mkFEnv env) r₀ d lr
     ⦃fun v s' => CSOK .verified eager env s' ∧
@@ -798,7 +805,8 @@ theorem bodyQ1C_spec (ih : SSimC .verified eager env r₀) (henv : EnvWF env) {d
     vcgen [bodyQ1I, bodyPIC_spec ih henv] <;> finish
 
 /-- The lazy comparison simulates its specification. -/
-theorem defeqLazyC_spec (ih : SSimC .verified eager env r₀) (henv : EnvWF env) {s₀ : CState} {d : Nat}
+theorem defeqLazyC_spec (ih : SSimC .verified eager env r₀) (henv : EnvWF env) {s₀ : CState}
+    {d : Nat}
     {a b : Expr} (hs : CSOK .verified eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) :
     ⦃fun s => s = s₀⦄ defeqLazyI .verified (mkFEnv env) eager r₀ d a b
     ⦃fun v s' => CSOK .verified eager env s' ∧ defeqLazy .verified eager (pureFns .verified eager env)
@@ -843,7 +851,8 @@ theorem ctorRightTC_spec (ih : SSimC .verified eager env r₀) (henv : EnvWF env
     vcgen [ctorRightTI, ih.whnf_spec, ctorRightC_spec ih henv, ctorLeftTC_spec ih henv] <;> finish
 
 /-- The definitional-equality body simulates its specification. -/
-theorem defeqBodyC_spec (ih : SSimC .verified eager env r₀) (henv : EnvWF env) {s₀ : CState} {d : Nat}
+theorem defeqBodyC_spec (ih : SSimC .verified eager env r₀) (henv : EnvWF env) {s₀ : CState}
+    {d : Nat}
     {a b : Expr} (hs : CSOK .verified eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) :
     ⦃fun s => s = s₀⦄ defeqBodyI .verified (mkFEnv env) eager r₀ d a b
     ⦃fun v s' => CSOK .verified eager env s' ∧ defeqBody .verified eager (pureFns .verified eager env) env

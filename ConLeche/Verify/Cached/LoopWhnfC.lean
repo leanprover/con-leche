@@ -298,7 +298,8 @@ theorem whnfLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (i
 
 /-! ## The entry points inside the loop -/
 
-theorem whnfBodyLoops_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il : LSim eager env r₀)
+theorem whnfBodyLoops_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀)
+    (il : LSim eager env r₀)
     {H : Prop} {e v : Expr} {s s' : CState} (hs : CSOK .verified eager env s) (hh : InLoop s e)
     (hH : H → Hot s) (he : LTm s.loops.specs d e)
     (h : whnfBodyI (mkFEnv env) r₀ .loops d e s = .ok (v, s')) :
@@ -516,7 +517,8 @@ theorem enterLoop_run {e e' : Expr} {o : Option Expr} {s s' : CState} (hs : CSOK
     exact ⟨h₃, h₄, h₂⟩
 
 /-- **`whnf`, with its loops run specialised, answers what the pure `whnf` answers.** -/
-theorem whnfTopC_spec (ih : SSimC .verified eager env r₀) (il : LSim eager env r₀) (henv : EnvWF env) :
+theorem whnfTopC_spec (ih : SSimC .verified eager env r₀) (il : LSim eager env r₀)
+    (henv : EnvWF env) :
     BodySpec .verified eager env (whnfTopI (mkFEnv env) r₀)
       (whnfBody (pureFns .verified eager env) env) := by
   intro s₀ d e hs hw

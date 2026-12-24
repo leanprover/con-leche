@@ -13,7 +13,7 @@ The production twins of `ConLeche/Kernel/Inductives/Positivity.lean` and
 of the positivity stage of `BlockInstall.lean` (`checkBlockPositivity`,
 `blockNestCtx`) with the seeds (`classSeeds`, `GenRec.lean`):
 monomorphic `CheckCM` definitions at a mode and an environment index,
-calling the cached core (`whnfI`, `inferI`, `defeqI` at `checkFuel`) directly and the cached walks of
+calling the cached core (`whnfI`, `inferI`, `defeqI`) directly and the cached walks of
 `ConLeche/Cached/ExprOpsC.lean` where the specification runs the plain
 ones (`instantiate1C`, `abstract1C`, `nestOccC`, `replaceFVarsC`,
 `closeTelescopeC`, `instLevelParams`, `depthC`, and `replaceAppsC`

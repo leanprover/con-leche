@@ -12,7 +12,7 @@ first), so `1 =?= 2` fails at once and both sides unfold; so does
 con-leche's `defeqSpine` since task #353.  Before, it walked from the
 first, decided `M+1 =?= M` first: correct, but by unary descent
 through the `succ`s of `2*(x+5000000)` (`defeqOffset`, two knot levels
-per `succ`), and died of `checkFuel` (exit 3) after 50000 `succ`s.  A
-large `checkFuel` with the old order overflowed the native stack, so
-this was an order divergence, not a budget one. -/
+per `succ`), and died of the recursion budget there was then (exit 3) after 50000
+`succ`s.  A large budget with the old order overflowed the native stack,
+so this was an order divergence, not a budget one. -/
 theorem s1 (x : Nat) : 2*(x+5000000)+1+1 = 2*(x+5000000)+2 := rfl

@@ -367,7 +367,8 @@ theorem proofIrrelGate_of (r : CoreFns) (depth : Nat) (a b : Expr) :
   simp [proofIrrelGate, CheckMode.verifiedChecks]
 
 /-- The cached K rescue. -/
-@[expose] def mtcKI (mode : CheckMode) (fe : FEnv) (r₀ : CoreFnsC) (depth : Nat) (major : Expr) (rl : RecRule)
+@[expose] def mtcKI (mode : CheckMode) (fe : FEnv) (r₀ : CoreFnsC) (depth : Nat) (major : Expr)
+    (rl : RecRule)
     (cvj : ConstantVal) (cnP : Nat) (T : Name) : CheckCM MajorView := do
   let tmaj₀ ← r₀.infer true depth major
   let tmaj ← r₀.whnf depth tmaj₀
@@ -417,7 +418,8 @@ theorem proofIrrelGate_of (r : CoreFns) (depth : Nat) (a b : Expr) :
   | _ => pure (.stuck major)
 
 /-- The cached rescue past its syntactic gates. -/
-@[expose] def mtcBodyI (mode : CheckMode) (fe : FEnv) (r₀ : CoreFnsC) (depth : Nat) (major : Expr) (isK : Bool) (rl : RecRule)
+@[expose] def mtcBodyI (mode : CheckMode) (fe : FEnv) (r₀ : CoreFnsC) (depth : Nat) (major : Expr)
+    (isK : Bool) (rl : RecRule)
     (cvj : ConstantVal) (cnP : Nat) (T : Name) (cvT : ConstantVal) (caps : IndCaps) :
     CheckCM MajorView :=
   if isK = true then mtcKI mode fe r₀ depth major rl cvj cnP T

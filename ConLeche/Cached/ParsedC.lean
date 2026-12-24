@@ -138,7 +138,7 @@ proofs are substituted ONCE, by the sharing-preserving `substConstAllC`,
 and the substituted proofs feed both the guard and the check; the guards
 are the cached tier's (`constsResolveFC`, `allLevelParamsDefinedC`).
 The twins are monomorphic in `CheckCM` and call the cached core
-(`inferI`, `defeqI` at `checkFuel`) directly; `checkDivModPinC_eq` and `checkReducePinC_eq`
+(`inferI`, `defeqI`) directly; `checkDivModPinC_eq` and `checkReducePinC_eq`
 (`ConLeche/Verify/Cached/PinsC.lean`) are their equations to the
 specification at the shared operations (`sharedOpsC`). -/
 

@@ -570,7 +570,8 @@ theorem LRes.of_core_cold (henv : EnvWF env) {e v : Expr} {s s' : CState} (hn : 
   rw [unspec_cold hn, unspec_WScoped hw]
   exact .of_core_at henv (isOpen_false.mp ho) hb hwe hws h
 
-theorem whnfStuck_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il : LSim eager env r₀)
+theorem whnfStuck_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀)
+    (il : LSim eager env r₀)
     {e : Expr} {r : WhnfStep} {s s' : CState} (hs : CSOK .verified eager env s) (hh : InLoop s e)
     (he : LTm s.loops.specs d e)
     (h : whnfStuckI .verified (mkFEnv env) r₀ d .loops e.getAppFn e s = .ok (r, s')) :
@@ -798,7 +799,8 @@ theorem foldHead_run {h : Expr} {o : Option Expr} {s s' : CState} (hs : CSOK .ve
     exact .of hst hok hx₁ (by rw [hx₂]; exact .refl _)
   | _ => obtain ⟨rfl, rfl⟩ := run_pure.mp hr; exact ⟨.refl hs, fun _ h => nomatch h⟩
 
-theorem whnfCoreStep_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il : LSim eager env r₀)
+theorem whnfCoreStep_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀)
+    (il : LSim eager env r₀)
     {e : Expr} {r : WhnfStep} {s s' : CState} (hs : CSOK .verified eager env s) (hh : InLoop s e)
     (he : LTm s.loops.specs d e)
     (h : whnfCoreStepI .verified (mkFEnv env) r₀ .loops d e.getAppFn e s = .ok (r, s')) :
@@ -1111,7 +1113,8 @@ theorem storeChain_run {pend pendC : List Expr} {v : Expr} {u : Unit} {s s' : CS
   exact ⟨⟨hs.setLoops h₁, by show SpecsLe _ _; rw [h₂]; exact .refl _, fun _ => h₃⟩, h₂⟩
 
 /-- **`whnfCore`'s loop inside `whnf`'s.** -/
-theorem whnfCoreLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il : LSim eager env r₀) :
+theorem whnfCoreLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀)
+    (il : LSim eager env r₀) :
     ∀ (pend pendC : List Expr) (e : Expr) {v : Expr} {s s' : CState},
     CSOK .verified eager env s → InLoop s e → LTm s.loops.specs d e →
     (∀ k ∈ pend, KeyOK eager env e s k) →
@@ -1254,7 +1257,8 @@ theorem whnfCoreLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀
         exact ⟨hn₀, run_bind.mpr ⟨none, s, hcold hn₀, run_bind.mpr ⟨.cont w, s₁, hS.full hn₁, h₆⟩⟩⟩
 
 /-- **`whnfCore` inside `whnf`'s loop.** -/
-theorem whnfCoreLoops_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il : LSim eager env r₀)
+theorem whnfCoreLoops_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀)
+    (il : LSim eager env r₀)
     {e v : Expr} {s s' : CState} (hs : CSOK .verified eager env s) (hh : InLoop s e)
     (he : LTm s.loops.specs d e)
     (h : whnfCoreBodyI .verified (mkFEnv env) r₀ .loops d e s = .ok (v, s')) :

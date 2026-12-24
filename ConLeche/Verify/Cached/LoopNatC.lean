@@ -356,7 +356,8 @@ theorem natOther (hE : LoopEnv env) {l : LoopState} (hl : LoopOK .verified eager
         | exact absurd hf (getAppFn_ne_app e _ _)
 
 /-- **The operations on literals inside `whnf`'s loop.** -/
-theorem reduceNatLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il : LSim eager env r₀)
+theorem reduceNatLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀)
+    (il : LSim eager env r₀)
     {e : Expr} {o : Option Expr} {s s' : CState} (hs : CSOK .verified eager env s) (hh : Hot s)
     (he : LTm s.loops.specs d e)
     (h : reduceNatI (mkFEnv env) r₀ .loops d e s = .ok (o, s')) :

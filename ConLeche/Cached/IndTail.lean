@@ -15,7 +15,7 @@ recursor stage: the stream's recursors against the generated ones
 (`streamRecsCheck`, `ConLeche/Kernel/Inductives/StreamRecs.lean`) and the
 projection tables' checks (`checkBlockTables`).  Monomorphic `CheckCM`
 definitions at a mode and an environment index, calling the cached core
-(`inferI`, `defeqI` at `checkFuel`) directly and the cached walks of
+(`inferI`, `defeqI`) directly and the cached walks of
 `ConLeche/Cached/ExprOpsC.lean` where the specification runs the plain
 ones.  Each is the specification at the shared operations
 (`ConLeche/Verify/Cached/IndTailC.lean`; the tables' checks, which read

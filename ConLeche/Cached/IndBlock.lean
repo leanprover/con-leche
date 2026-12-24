@@ -14,7 +14,7 @@ their conses are (`consBlockIndsF`, `consSumCtorsF`, `consBlockCtorsF`), and of 
 (`checkBlockClasses`, `GenRec.lean`, with `classRead`, `ClassRead.lean`,
 and the major's resolution, `RecCheck.lean`): monomorphic `CheckCM`
 definitions at a mode and an environment index, calling the cached core
-(`inferI`, `defeqI`, … at `checkFuel`) directly and the cached walks of
+(`inferI`, `defeqI`, …) directly and the cached walks of
 `ConLeche/Cached/ExprOpsC.lean` (`openPisAtFvarsC`, `constsResolveFC`,
 `getAppArgsC`, `instantiate1C`, `replaceFVarsC`, `nestOccC`,
 `instPisWithC`) where the specification runs the plain ones, and the

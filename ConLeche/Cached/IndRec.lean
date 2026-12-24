@@ -12,7 +12,7 @@ public import ConLeche.Kernel.Inductives.GenRec
 The production twins of `ConLeche/Kernel/Inductives/GenRec.lean` and of
 the class kit of `ConLeche/Kernel/Inductives/RecCheck.lean` it runs:
 monomorphic `CheckCM` definitions at a mode and an environment index,
-calling the cached core (`inferI`, `defeqI` at `checkFuel`) directly and the cached walks of
+calling the cached core (`inferI`, `defeqI`) directly and the cached walks of
 `ConLeche/Cached/ExprOpsC.lean` where the specification runs the plain
 ones — the member abstraction `targetAbsC`, the free-variable
 replacement `replaceFVarsC` (the canonical parameters, the erased
