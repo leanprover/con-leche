@@ -44,20 +44,18 @@ unfolded by its unconditional `eq_def`, and the pure mirrors' own
 equation lemmas go into the `sym` list. -/
 
 theorem inferLamsOutC_spec {d : Nat} :
-    ∀ {stk : List Expr} {j : Nat} {cur : Expr} {s₀ : CState}, CSOK mode eager env s₀ →
+    ∀ {stk : List Expr} {j : Nat} {cur : Expr} {s₀ : CState},
       ⦃fun s => s = s₀⦄ inferLamsOutI d stk j cur
-      ⦃fun v s' => CSOK mode eager env s' ∧ (inferLamsOut d stk j cur) = .ok v; ⊤⦄ :=
-          by
+      ⦃fun v s' => s' = s₀ ∧ inferLamsOut d stk j cur = .ok v; ⊥⦄ := by
   intro stk
   induction stk with
   | nil =>
-    intro _ _ _ _
+    intro _ _ _
     sym only [conleche_grind, inferLamsOut.eq_1] => vcgen [inferLamsOutI] <;> finish
   | cons _ rest ih =>
-    intro _ _ _ _
+    intro _ _ _
     sym only [conleche_grind, inferLamsOut.eq_2] =>
-      vcgen [inferLamsOutI, abstractRangeM_spec (mode := mode) (eager := eager) (env := env), ih]
-          <;> finish
+      vcgen [inferLamsOutI, abstractRangeM_eq, ih] <;> finish
 
 theorem inferLamsLeafC_spec (ih : SSimC mode eager env r₀) {d : Nat} {t : Expr} {k : Nat}
     {fvs : Array Expr} {stk : List Expr} {s₀ : CState} (hs : CSOK mode eager env s₀)
@@ -66,9 +64,8 @@ theorem inferLamsLeafC_spec (ih : SSimC mode eager env r₀) {d : Nat} {t : Expr
     ⦃fun v s' => CSOK mode eager env s' ∧
       inferLamsLeaf (pureFns mode eager env) d t k fvs.toList.reverse stk = .ok v; ⊤⦄ := by
   sym only [conleche_grind, inferLamsLeaf.eq_1] =>
-    vcgen [inferLamsLeafI.eq_def, instListRevM_spec hs, ih.infer_spec,
-      abstractRangeM_spec (mode := mode) (eager := eager) (env := env),
-      inferLamsOutC_spec (mode := mode) (eager := eager) (env := env)] <;> finish
+    vcgen [inferLamsLeafI.eq_def, instListRevM_eq, ih.infer_spec, abstractRangeM_eq,
+      inferLamsOutC_spec] <;> finish
 
 theorem inferLamsC_spec (ih : SSimC mode eager env r₀) {d : Nat} :
     ∀ (fuel : Nat) {t : Expr} {k : Nat} {fvs : Array Expr} {stk : List Expr} {s₀ : CState},
@@ -85,23 +82,23 @@ theorem inferLamsC_spec (ih : SSimC mode eager env r₀) {d : Nat} :
   | succ fuel ihFuel =>
     intro _ _ _ _ _ hs hw
     sym only [conleche_grind, inferLams.eq_1, inferLams.eq_2] =>
-      vcgen [inferLamsI.eq_def, instListRevM_spec hs, ih.infer_spec, ih.whnf_spec,
-        ihFuel, inferLamsLeafC_spec ih] <;> finish
+      vcgen [inferLamsI.eq_def, instListRevM_eq, ih.infer_spec, ih.whnf_spec, ihFuel,
+        inferLamsLeafC_spec ih] <;> finish
 
 /-! ## The infer-∀ loop walks (task #100 stage 6: the ∀-rule infers
 its codomain sort, so the cached side runs a telescope loop) -/
 
 theorem inferPisOutC_spec :
-    ∀ {stk : List Level} {v : Level} {s₀ : CState}, CSOK mode eager env s₀ →
+    ∀ {stk : List Level} {v : Level} {s₀ : CState},
       ⦃fun s => s = s₀⦄ inferPisOutI stk v
-      ⦃fun r s' => CSOK mode eager env s' ∧ (inferPisOut stk v) = .ok r; ⊤⦄ := by
+      ⦃fun r s' => s' = s₀ ∧ inferPisOut stk v = .ok r; ⊥⦄ := by
   intro stk
   induction stk with
   | nil =>
-    intro _ _ _
+    intro _ _
     sym only [conleche_grind, inferPisOut.eq_1] => vcgen [inferPisOutI] <;> finish
   | cons _ rest ih =>
-    intro _ _ _
+    intro _ _
     sym only [conleche_grind, inferPisOut.eq_2] =>
       vcgen [inferPisOutI, ih] <;> finish
 
@@ -112,8 +109,8 @@ theorem inferPisLeafC_spec (ih : SSimC mode eager env r₀) {d : Nat} {t : Expr}
     ⦃fun v s' => CSOK mode eager env s' ∧
       inferPisLeaf (pureFns mode eager env) d t k fvs.toList.reverse stk = .ok v; ⊤⦄ := by
   sym only [conleche_grind, inferPisLeaf.eq_1] =>
-    vcgen [inferPisLeafI.eq_def, instListRevM_spec hs, ih.infer_spec, ih.whnf_spec,
-      inferPisOutC_spec (mode := mode) (eager := eager) (env := env)] <;> finish
+    vcgen [inferPisLeafI.eq_def, instListRevM_eq, ih.infer_spec, ih.whnf_spec, inferPisOutC_spec]
+      <;> finish
 
 theorem inferPisC_spec (ih : SSimC mode eager env r₀) {d : Nat} :
     ∀ (fuel : Nat) {t : Expr} {k : Nat} {fvs : Array Expr} {stk : List Level} {s₀ : CState},
@@ -130,8 +127,8 @@ theorem inferPisC_spec (ih : SSimC mode eager env r₀) {d : Nat} :
   | succ fuel ihFuel =>
     intro _ _ _ _ _ hs hw
     sym only [conleche_grind, inferPis.eq_1, inferPis.eq_2] =>
-      vcgen [inferPisI.eq_def, instListRevM_spec hs, ih.infer_spec, ih.whnf_spec,
-        ihFuel, inferPisLeafC_spec ih] <;> finish
+      vcgen [inferPisI.eq_def, instListRevM_eq, ih.infer_spec, ih.whnf_spec, ihFuel,
+        inferPisLeafC_spec ih] <;> finish
 
 /-! ## Tail compositions: the infer loops against the chained bodies'
 own tails, with the result scoping recovered from the chained run -/

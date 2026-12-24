@@ -18,8 +18,8 @@ public section
 Dissection lemmas for successful `CheckCM` runs, used by the per-declaration composition over the
 phase drivers of `ConLeche/Cached/CheckerC.lean`.  Each phase starts
 with `flushC`, which re-establishes `CSOK` for the phase's environment
-(`flushC_csok`); the state fact threaded across a transition is the
-environment-free residue `CSOKF`.
+(`flushC_csok`); the state fact threaded across a transition is
+`LevelTablesOK`, the part of `CSOK` that is free of the environment.
 -/
 
 namespace ConLeche.Cached

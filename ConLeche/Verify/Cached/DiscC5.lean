@@ -187,7 +187,7 @@ theorem defeqDomainC_spec (ih : SSimC mode eager env r₀) {d : Nat} {fvs : Arra
     ⦃fun v s' => CSOK mode eager env s' ∧
       (defeqDomain (pureFns mode eager env) d fvs.toList.reverse ty₁ ty₂ dom₂) = .ok v; ⊤⦄ := by
   sym only [conleche_grind, defeqDomain] =>
-    vcgen [defeqDomainI.eq_def, instListRevM_spec (mode := mode) (eager := eager) (env := env), ih.defeq_spec] <;> finish
+    vcgen [defeqDomainI.eq_def, instListRevM_eq, ih.defeq_spec] <;> finish
 
 /-- The cached innermost level on the bulk-opened bodies (the leaf of
 `defeqBindersI`). -/
@@ -312,7 +312,7 @@ theorem bindersLeafC_spec (ih : SSimC mode eager env r₀) {lam : Bool} {d : Nat
     ⦃fun v s' => CSOK mode eager env s' ∧
       bindersLeafP (pureFns mode eager env) mode lam d fvs.toList.reverse b₁ b₂ = .ok v; ⊤⦄ := by
   sym only [conleche_grind, bindersLeafP] =>
-    vcgen [bindersLeafI, instListRevM_spec (mode := mode) (eager := eager) (env := env), defeqBindersInnerC_spec ih] <;> finish
+    vcgen [bindersLeafI, instListRevM_eq, defeqBindersInnerC_spec ih] <;> finish
 
 theorem bindersStepC_spec (ih : SSimC mode eager env r₀) {n : Nat}
     (hn : BindersSpec mode eager env r₀ n) {lam : Bool} {d : Nat} {fvs : Array Expr}
@@ -333,13 +333,13 @@ theorem bindersSpec_all (ih : SSimC mode eager env r₀) (fuel : Nat) :
   | zero =>
     intro lam d fvs ty₁ body₁ ty₂ body₂ s₀ hs _ _ _ _
     sym only [conleche_grind, defeqBinders_zero] =>
-      vcgen [defeqBindersI_zero, instListRevM_spec (mode := mode) (eager := eager) (env := env), defeqDomainC_spec ih,
-        bindersLeafC_spec ih] <;> finish
+      vcgen [defeqBindersI_zero, instListRevM_eq, defeqDomainC_spec ih, bindersLeafC_spec ih] <;>
+        finish
   | succ n ihn =>
     intro lam d fvs ty₁ body₁ ty₂ body₂ s₀ hs _ _ _ _
     sym only [conleche_grind, defeqBinders_succ] =>
-      vcgen [defeqBindersI_succ, instListRevM_spec (mode := mode) (eager := eager) (env := env), defeqDomainC_spec ih,
-        bindersStepC_spec ih ihn] <;> finish
+      vcgen [defeqBindersI_succ, instListRevM_eq, defeqDomainC_spec ih, bindersStepC_spec ih ihn]
+        <;> finish
 
 /-- The binder-telescope comparison simulates its pure original. -/
 theorem defeqBindersC_spec (ih : SSimC mode eager env r₀) (fuel : Nat) {lam : Bool} {d : Nat}
@@ -372,9 +372,8 @@ theorem quickDefEqC_spec (ih : SSimC mode eager env r₀) {d : Nat} {a b : Expr}
     ⦃fun v s' => CSOK mode eager env s' ∧ quickDefEq mode (pureFns mode eager env) d a b =
         .ok v; ⊤⦄ := by
   sym only [conleche_grind, quickDefEq] =>
-    vcgen [quickDefEqI.eq_def,
-      isEquivLM_spec (mode := mode) (eager := eager) (env := env),
-      defeqBindersC_spec ih bindersFuel] <;> finish
+    vcgen [quickDefEqI.eq_def, isEquivLM_spec (env := env), defeqBindersC_spec ih bindersFuel] <;>
+      finish
 
 /-- Offsets simulate their specification. -/
 theorem defeqOffsetC_spec (ih : SSimC mode eager env r₀) {d : Nat} {a b : Expr} {s₀ : CState}
@@ -413,9 +412,9 @@ theorem lazyDeltaStepC_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env) 
       StepPairWS d v; ⊤⦄ := by
   sym only [conleche_grind, lazyDeltaStep, unfoldDefinition_WScoped henv,
       strOfListExpand_WScoped (d := d)] =>
-    vcgen [lazyDeltaStepI.eq_def, tryUnfoldProjAppC_spec ih, deltaQuickC_spec ih, ih.whnfCoreFull_spec, ih.whnfCoreCheap_spec,
-      unfoldDefinitionC_spec (mode := mode) (eager := eager) (env := env), defeqSpineC_spec ih] <;>
-          finish
+    vcgen [lazyDeltaStepI.eq_def, tryUnfoldProjAppC_spec ih, deltaQuickC_spec ih,
+      ih.whnfCoreFull_spec, ih.whnfCoreCheap_spec, unfoldDefinitionC_spec (env := env),
+      defeqSpineC_spec ih] <;> finish
 
 /-- What the lazy-delta loop is to satisfy, of a function in the loop's place (a
 named predicate, so that the induction hypothesis is an atom in
@@ -593,8 +592,8 @@ theorem defeqStuckC_spec (ih : SSimC .verified eager env r₀) (henv : EnvWF env
     ⦃fun v s' => CSOK .verified eager env s' ∧
       defeqStuck .verified (pureFns .verified eager env) env d a b = .ok v; ⊤⦄ := by
   sym only [conleche_grind, defeqStuck, mkFEnv_strLit, strLitToConstructor_WScoped] =>
-    vcgen [defeqStuckI.eq_def, ih.defeq_spec, stuckIrrelC_spec ih henv, etaCertC_spec ih, defEqListC_spec ih,
-      isEquivListLM_spec (mode := .verified) (eager := eager) (env := env)] <;> finish
+    vcgen [defeqStuckI.eq_def, ih.defeq_spec, stuckIrrelC_spec ih henv, etaCertC_spec ih,
+      defEqListC_spec ih, isEquivListLM_spec (env := env)] <;> finish
 
 section PureBody
 

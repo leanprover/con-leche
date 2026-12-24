@@ -34,8 +34,7 @@ theorem propIrrelC_spec (ih : SSimC mode eager env r₀) {d : Nat} {a b : Expr} 
     ⦃fun v s' => CSOK mode eager env s' ∧ propIrrel (pureFns mode eager env) env d a b = .ok v;
         ⊤⦄ := by
   sym only [conleche_grind, propIrrel, mkFEnv_find_fun, mkFEnv_findTable_fun] =>
-    vcgen [propIrrelI.eq_def, ih.inferIO_spec, ih.whnf_spec, isEquivLM_spec (mode := mode) (eager :=
-        eager) (env := env)] <;>
+    vcgen [propIrrelI.eq_def, ih.inferIO_spec, ih.whnf_spec, isEquivLM_spec (env := env)] <;>
       -- the pure side is nine binds deep, one `CheckM.ok_bind` generation each
       finish (gen := 12)
 
@@ -46,8 +45,7 @@ theorem proofIrrelC_spec (ih : SSimC mode eager env r₀) {d : Nat} {a b : Expr}
     ⦃fun v s' => CSOK mode eager env s' ∧ proofIrrel (pureFns mode eager env) d a b = .ok v; ⊤⦄
         := by
   sym only [conleche_grind, proofIrrel] =>
-    vcgen [proofIrrelI.eq_def, ih.inferIO_spec, ih.whnf_spec, isEquivLM_spec (mode := mode) (eager :=
-        eager) (env := env)] <;>
+    vcgen [proofIrrelI.eq_def, ih.inferIO_spec, ih.whnf_spec, isEquivLM_spec (env := env)] <;>
       -- the pure side is nine binds deep, one `CheckM.ok_bind` generation each
       finish (gen := 12)
 
@@ -66,7 +64,7 @@ theorem etaCertC_spec (ih : SSimC mode eager env r₀) {d : Nat} {ty₁ body₁ 
         etaCert mode (pureFns mode eager env) env d ty₁ body₁ b = .ok v; ⊤⦄ := by
   sym only [conleche_grind, etaCert] =>
     vcgen [etaCertI.eq_def, ih.inferIO_spec, ih.whnf_spec, ih.defeq_spec, ih.infer_spec,
-      inst1M_spec (mode := mode) (eager := eager) (env := env)] <;>
+      inst1M_eq] <;>
       -- the verified arm is seven binds deep, one `CheckM.ok_bind` generation each
       finish (gen := 10)
 
@@ -84,8 +82,8 @@ theorem isPropTypeC_spec (ih : SSimC mode eager env r₀) {d : Nat} {T : Expr} {
     ⦃fun v s' => CSOK mode eager env s' ∧
         isPropType (pureFns mode eager env) d T = .ok v; ⊤⦄ := by
   sym only [conleche_grind, isPropType] =>
-    vcgen [isPropTypeI.eq_def, ih.inferIO_spec, ih.whnf_spec,
-      isEquivLM_spec (mode := mode) (eager := eager) (env := env)] <;> finish
+    vcgen [isPropTypeI.eq_def, ih.inferIO_spec, ih.whnf_spec, isEquivLM_spec (env := env)] <;>
+      finish
 
 /-- `majorIsProofI` simulates its pure original: the head-symbol arms
 are the same pure reads on both sides (`mkFEnv_find_fun`). -/
@@ -121,8 +119,7 @@ theorem unitLikeFieldsC_spec (ih : SSimC mode eager env r₀)
     cases t with
     | forallE dom body =>
       sym only [conleche_grind, unitLikeFields] =>
-        vcgen [unitLikeFieldsI.eq_def, isPropTypeC_spec ih, hul,
-          inst1M_spec (mode := mode) (eager := eager) (env := env), ihn] <;> finish
+        vcgen [unitLikeFieldsI.eq_def, isPropTypeC_spec ih, hul, inst1M_eq, ihn] <;> finish
     | _ =>
       rw [unitLikeFieldsI.eq_def]; simp only [unitLikeFields]
       sym only [conleche_grind] => vcgen <;> finish
@@ -168,9 +165,8 @@ theorem unitLikeLoopC_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env) :
   | succ fuel ihf =>
     intro d T s₀ hs hw
     sym only [conleche_grind, unitLikeLoop] =>
-      vcgen [unitLikeLoopI.eq_def, ih.whnf_spec,
-        inst1M_spec (mode := mode) (eager := eager) (env := env), ihf,
-        unitLikeStructC_spec ih henv ihf] <;> finish
+      vcgen [unitLikeLoopI.eq_def, ih.whnf_spec, inst1M_eq, ihf, unitLikeStructC_spec ih henv ihf]
+        <;> finish
 /-- `structUnitCertI` simulates its pure original. -/
 theorem structUnitCertC_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env) {d : Nat}
     {a b : Expr} {s₀ : CState}
@@ -188,20 +184,11 @@ section Walks4
 variable {env : Env} {r₀ : CoreFnsC}
 
 /-- The cached `.proj` spine (the tower spelling, task #175 W4c). -/
-theorem projNodesC_spec (T : Name) (b : Expr) :
-    ∀ (l : List Nat) {s₀ : CState}, CSOK mode eager env s₀ →
-      ⦃fun s => s = s₀⦄ projNodesI T b l
-      ⦃fun rs s' => CSOK mode eager env s' ∧ rs = projsOf T b l; ⊤⦄ := by
-  intro l
-  induction l with
-  | nil =>
-    intro _ _
-    sym only [conleche_grind] =>
-      vcgen [projNodesI] <;> finish
-  | cons _ rest ih =>
-    intro _ _
-    sym only [conleche_grind] =>
-      vcgen [projNodesI, ih] <;> finish
+theorem projNodesI_eq (T : Name) (b : Expr) :
+    ∀ l : List Nat, projNodesI T b l = pure (projsOf T b l)
+  | [] => rfl
+  | _ :: rest => by
+    simp only [projNodesI, projNodesI_eq T b rest, pure_bind, projsOf_cons]
 
 section PureSeta
 
@@ -323,8 +310,8 @@ theorem structEtaCertWithC_spec (ih : SSimC mode eager env r₀) {d : Nat} {a b 
     ⦃fun v s' => CSOK mode eager env s' ∧
         structEtaCertWith (pureFns mode eager env) env d a b wtb = .ok v; ⊤⦄ := by
   sym only [conleche_grind, seta_notConst, setaBodyP] =>
-    vcgen [structEtaCertWithI.eq_def, isEquivListLM_spec (mode := mode) (eager := eager) (env := env), defEqListC_spec ih,
-      projNodesC_spec (mode := mode) (eager := eager) (env := env)] <;> finish
+    vcgen [structEtaCertWithI.eq_def, isEquivListLM_spec (env := env), defEqListC_spec ih,
+      projNodesI_eq] <;> finish
 
 /-- The partial-constructor gate reads the same store on both sides. -/
 theorem etaCtorPartialC_eq (env : Env) (e : Expr) :
@@ -361,8 +348,7 @@ theorem structEtaExpandC_spec (ih : SSimC mode eager env r₀) :
     cases t with
     | forallE dom body =>
       sym only [conleche_grind, structEtaExpand] =>
-        vcgen [structEtaExpandI.eq_def, inst1M_spec (mode := mode) (eager := eager) (env := env),
-          ihk] <;> finish
+        vcgen [structEtaExpandI.eq_def, inst1M_eq, ihk] <;> finish
     | _ =>
       simp only [structEtaExpandI, structEtaExpand]
       sym only [conleche_grind] => vcgen <;> finish

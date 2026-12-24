@@ -239,8 +239,9 @@ theorem specRuleBody_run {i : Nat} {sr : SpecRec} {rl : RecRule} {b : Expr} {s s
   unfold specRuleBodyM at h
   obtain ⟨body, s₁, h₁, h⟩ := run_bind.mp h
   obtain ⟨rfl, rfl⟩ := run_pure.mp h
-  obtain ⟨hs₁, rfl⟩ := run_spec (ruleBodyAtM_spec_of_find hs hc hrl) h₁
-  have hst : LStep .verified eager env s s₁ := .of_loops hs₁ (run_spec ruleBodyAtM_loops h₁)
+  obtain ⟨hf₁, rfl⟩ := run_spec (ruleBodyAtM_spec_of_find hs.tables hc hrl) h₁
+  have hs₁ := hs.fill hf₁
+  have hst : LStep .verified eager env s s₁ := .of_fill hs hf₁
   have hi₁ := hst.le i sr hi
   have hw := hs₁.loops.specs i sr hi₁
   have hr := RuleClosed.of_mem henv hc (List.mem_of_find?_eq_some hrl)
@@ -921,8 +922,8 @@ theorem unfoldLoop_run (henv : EnvWF env) (il : LSim eager env r₀) {e : Expr} 
     have plain : ∀ {s₁ s' : CState}, LStep .verified eager env s s₁ →
         unfoldDefinitionI (mkFEnv env) e s₁ = .ok (o, s') → ContOK eager env e o s s' := by
       intro s₁ s' hst₁ h
-      obtain ⟨hs', hr⟩ := run_spec (unfoldDefinitionC_spec hst₁.ok e) h
-      have hst := hst₁.trans (.of_loops hs' (run_spec unfoldDefinitionI_loops h))
+      obtain ⟨hf', hr⟩ := run_spec (unfoldDefinitionC_spec hst₁.ok.tables e) h
+      have hst := hst₁.trans (.of_fill hst₁.ok hf')
       refine ⟨hst, fun r hr' => ?_⟩
       rw [hr'] at hr
       obtain ⟨hu, hok⟩ := unfoldDefinition_unspec henv (he.ok.grow hst.le) hr.symm
@@ -947,8 +948,8 @@ theorem unfoldLoop_run (henv : EnvWF env) (il : LSim eager env r₀) {e : Expr} 
       · obtain ⟨rfl, rfl⟩ := run_pure.mp h; exact .none (.refl hs)
       rename_i hl
       obtain ⟨v, s₁, h₁, h⟩ := run_bind.mp h
-      obtain ⟨hs₁, rfl⟩ := run_spec (constValAtM_spec_of_find hs hn) h₁
-      have hst₁ : LStep .verified eager env s s₁ := .of_loops hs₁ (run_spec constValAtM_loops h₁)
+      obtain ⟨hf₁, rfl⟩ := run_spec (constValAtM_spec_of_find hs.tables hn) h₁
+      have hst₁ : LStep .verified eager env s s₁ := .of_fill hs hf₁
       replace h := run_pure_bind.mp h
       split at h
       rotate_left

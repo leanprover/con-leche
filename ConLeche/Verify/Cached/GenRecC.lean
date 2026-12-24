@@ -630,16 +630,15 @@ so the stage's triples run from and to a FLUSHED state (`CSOKAll`). -/
 flush hands on). -/
 @[expose] def CSOKAll (mode : CheckMode) (s : CState) : Prop := ∀ env', CSOK mode false env' s
 
-theorem CSOKAll.residue {s : CState} (h : CSOKAll mode s) : CSOKF s := (h default).residue
+theorem CSOKAll.levels {s : CState} (h : CSOKAll mode s) : LevelTablesOK s := (h default).levels
 
-theorem CSOKAll.flushed {s : CState} (h : CSOKF s) : CSOKAll mode s.flushed :=
+theorem CSOKAll.flushed {s : CState} (h : LevelTablesOK s) : CSOKAll mode s.flushed :=
   fun _ => flushC_csok h
 grind_pattern [conleche_grind] CSOKAll.flushed => CSOKAll mode s.flushed
 
-theorem csok_residue {env : Env} {s : CState} (h : CSOK mode false env s) : CSOKF s := h.residue
+theorem csok_levels {env : Env} {s : CState} (h : CSOK mode false env s) : LevelTablesOK s := h.levels
 
-theorem csokF_flushed {s : CState} (h : CSOKF s) : CSOKF s.flushed := h.flushed
-grind_pattern [conleche_grind] csokF_flushed => CSOKF s.flushed
+grind_pattern [conleche_grind] LevelTablesOK.flushed => LevelTablesOK s.flushed
 
 /-- The rule stage's `inferType` from a flushed state: it flushes last. -/
 theorem ruleR_infer_spec {envR : Env} (henvR : EnvWF envR)
@@ -1023,7 +1022,7 @@ theorem genRecCheckS_spec {env₂ : Env}
     (hT : ListAll TyClosed p.formers) {s₀ : CState} (hs : CSOK .verified false env₂ s₀) :
     ⦃fun s => s = s₀⦄
       genRecCheckC .verified (mkFEnv env₂) p nestedBit params tbl rd Ms₀ block
-    ⦃fun v s' => CSOKF s' ∧
+    ⦃fun v s' => LevelTablesOK s' ∧
       genRecCheck (pureOps .verified) (mkFEnv env₂) p nestedBit params tbl
         rd Ms₀ block = .ok v; ⊤⦄ := by
   -- the parts at the shared operations, and the cached rule stage at the overlay,
@@ -1035,7 +1034,7 @@ theorem genRecCheckS_spec {env₂ : Env}
   simp only [classFeR_mkFEnv, mkFEnv_env]
   -- `gen`: the pure side, evaluated bind by bind, through eleven binds and three guards
   sym only [conleche_grind, genRecCheck.eq_1, unwrapOr.eq_1, classFeR_mkFEnv, mkFEnv_env,
-      listAll_targetMajScoped hMs₀, → csok_residue, → CSOKAll.residue] =>
+      listAll_targetMajScoped hMs₀, → csok_levels, → CSOKAll.levels] =>
     vcgen [genRecCheck, unwrapOr, flushC, targetRecPinsS_spec (mode := .verified) (env := env₂),
       classStreamRecsS_spec henv₂, classesNfsS_spec henv₂ (allWS_types hT),
       classesCtorsS_spec henv₂ (allWS_types hT),
@@ -1055,7 +1054,7 @@ theorem genRecCheckS_run {env₂ : Env}
     {s' : CState}
     (h : genRecCheckC .verified (mkFEnv env₂) p nestedBit params tbl rd Ms₀ block
       s₀ = .ok (out, s')) :
-    CSOKF s' ∧ genRecCheck (pureOps .verified) (mkFEnv env₂) p nestedBit params tbl
+    LevelTablesOK s' ∧ genRecCheck (pureOps .verified) (mkFEnv env₂) p nestedBit params tbl
       rd Ms₀ block = .ok out :=
   triple_iff_run.mp (genRecCheckS_spec henv₂ hMs₀ hT hs) out s' h
 
@@ -1430,7 +1429,7 @@ theorem checkBlockTailS_run
     (h : checkBlockTailS .verified block
       ⟨mkFEnv env₁, p, kinds, params, rd, Ms₀, tbl⟩ Q
       s₀ = .ok (u, s')) :
-    CSOKF s' ∧
+    LevelTablesOK s' ∧
     checkBlockTail (pureOps .verified) block ⟨env₁, p, kinds, params, rd, Ms₀, tbl⟩ Q
         = .ok () := by
   unfold checkBlockTailS at h
@@ -1477,7 +1476,7 @@ theorem checkBlockTailS_run
   obtain rfl : sS.flushed = sC := congrArg Prod.snd hfl2
   obtain ⟨out, s₃, hrec, h⟩ := bindC_ok h
   obtain ⟨hs₃, hF₃⟩ := genRecCheckS_run henv₂ hMs₀ hT
-    (flushC_csok hsS.residue) hrec
+    (flushC_csok hsS.levels) hrec
   have henv₃ := genRecCheck_bareWF henv₂ hF₃
   -- the stored recursors' check, at the rule-less generated recursors (an
   -- overlay that answers as the pushed index)
@@ -1513,7 +1512,7 @@ theorem checkBlockTailS_run
   rw [flushC_run] at hfl4
   injection hfl4 with hfl4
   obtain rfl : s₄'.flushed = s₄ := congrArg Prod.snd hfl4
-  have hs₄ : CSOKF s₄'.flushed := hs₄'.residue.flushed
+  have hs₄ : LevelTablesOK s₄'.flushed := hs₄'.levels.flushed
   have g₄ : streamRecsCheck (pureOps .verified)
       (mkFEnv (consBlockRecsBare p 0 (out.map fun t => (t.1, t.2.1.nIdx))
         (consBlockCtors p.nP p.ctorGroups env₁))) p.recs (p.ruleOut out) = .ok () := by
@@ -1581,7 +1580,7 @@ theorem checkBlockPassS_run {env : Env} (henv : EnvWF env)
   obtain ⟨u₂, s₂, hct, h⟩ := bindC_ok h
   cases u₂
   obtain ⟨hs₂, hF₂p⟩ :=
-    triple_iff_run.mp (checkBlockCtorsS_spec henv₁ hMc (flushC_csok hs₁.residue)) () s₂ hct
+    triple_iff_run.mp (checkBlockCtorsS_spec henv₁ hMc (flushC_csok hs₁.levels)) () s₂ hct
   obtain ⟨_, hF₂r⟩ := checkBlockCtors_inv hF₂p
   try simp only at h
   -- the walk's context
@@ -1661,9 +1660,9 @@ theorem reduceMemberS_spec (henv : EnvWF env) {nP : Nat} {ms : MemberShape} {s�
       defeqS_spec henv] <;> finish
 
 theorem reduceMembersS_run (henv : EnvWF env) {nP : Nat} :
-    ∀ {l l' : List MemberShape} {s₀ s' : CState}, CSOKF s₀ →
+    ∀ {l l' : List MemberShape} {s₀ s' : CState}, LevelTablesOK s₀ →
       reduceMembersS .verified (mkFEnv env) nP l s₀ = .ok (l', s') →
-      CSOKF s' ∧ reduceMembers (pureOps .verified) env nP l = .ok l'
+      LevelTablesOK s' ∧ reduceMembers (pureOps .verified) env nP l = .ok l'
   | [], l', s₀, s', hs, h => by
     obtain ⟨rfl, rfl⟩ := pureC_ok h
     exact ⟨hs, rfl⟩
@@ -1677,7 +1676,7 @@ theorem reduceMembersS_run (henv : EnvWF env) {nP : Nat} :
     obtain ⟨hs₁, g₁⟩ :=
       triple_iff_run.mp (reduceMemberS_spec henv (flushC_csok hs)) m' s₁ hm
     obtain ⟨r', s₂, hr, h⟩ := bindC_ok h
-    obtain ⟨hs₂, g₂⟩ := reduceMembersS_run henv hs₁.residue hr
+    obtain ⟨hs₂, g₂⟩ := reduceMembersS_run henv hs₁.levels hr
     obtain ⟨rfl, rfl⟩ := pureC_ok h
     refine ⟨hs₂, ?_⟩
     unfold reduceMembers
@@ -1689,9 +1688,9 @@ theorem reduceMembersS_run (henv : EnvWF env) {nP : Nat} :
 theorem checkBlockKS_run
     {env : Env} (henv : EnvWF env) {block : List ConstantInfo} {p₀ : BlockShape}
     (hd : ∀ ms ∈ p₀.members, ms.declared = ms.cvT)
-    {s₀ : CState} (hwf : CSOKF s₀) {feOut : FEnv} {s' : CState}
+    {s₀ : CState} (hwf : LevelTablesOK s₀) {feOut : FEnv} {s' : CState}
     (h : checkBlockKS .verified (mkFEnv env) block p₀ s₀ = .ok (feOut, s')) :
-    CSOKF s' ∧ feOut = mkFEnv feOut.env ∧
+    LevelTablesOK s' ∧ feOut = mkFEnv feOut.env ∧
     checkBlock (pureOps .verified) env block p₀ = .ok feOut.env := by
   unfold checkBlockKS at h
   rw [blockTablesC_eq, blockIsRecC_eq, blockConstantsC_eq] at h
@@ -1740,7 +1739,7 @@ reproduces the run. -/
 theorem checkModeledOrNativeSF_run {env : Env} (henv : EnvWF env)
     {block : List ConstantInfo} {nP : Nat}
     (hok : indParamsOk nP block = true)
-    {s₀ : CState} (hwf : CSOKF s₀)
+    {s₀ : CState} (hwf : LevelTablesOK s₀)
     {feOut : FEnv} {s' : CState}
     (h : (match readBlock nP block with
           | .ok p => do
@@ -1750,12 +1749,12 @@ theorem checkModeledOrNativeSF_run {env : Env} (henv : EnvWF env)
             | .error e => throw e
           | .error e => throw e) s₀ =
       .ok (feOut, s')) :
-    CSOKF s' ∧ feOut = mkFEnv feOut.env ∧
+    LevelTablesOK s' ∧ feOut = mkFEnv feOut.env ∧
     checkDeclKind (pureOps .verified) allow pins env (.indDecl block nP) =
       .ok feOut.env := by
   -- the declared parameter count (task #228) is a pure guard shared by
   -- the two drivers: `hok` is the branch both take
-  show CSOKF s' ∧ feOut = mkFEnv feOut.env ∧
+  show LevelTablesOK s' ∧ feOut = mkFEnv feOut.env ∧
     (if indParamsOk nP block = true then
           (match readBlock nP block with
             | .ok p => do

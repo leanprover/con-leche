@@ -1,14 +1,11 @@
 module
 
 public import ConLeche.Verify.Cached.LoopMajorC
-import Std.WP.Triple.SpecLemmas
 import ConLeche.Verify.Cached.DiscC4
-import Std.WP.Tactic
 import ConLeche.Verify.Deep
 import ConLeche.Verify.LooseBVar
 import ConLeche.Verify.InferLeaves
 import ConLeche.Verify.Cached.LoopVarsC
-import ConLeche.Verify.Cached.GrindAttr
 import ConLeche.Verify.InferLemmas
 
 public section
@@ -17,32 +14,11 @@ public section
 # The ι step inside `whnf`'s loop
 -/
 
-set_option experimental.vcgen true
-
 namespace ConLeche.Cached
 
-open ConLeche Expr Std.WP
-open scoped Lean.Order
+open ConLeche Expr
 
 variable {eager : Bool} {env : Env} {S : Array SpecRec} {d : Nat} {r₀ : CoreFnsC}
-
-/-! ## The shared operations do not touch the loops -/
-
-theorem ruleBodyAtM_loops {fe : FEnv} {cI jI c j : Name} {us : List Level} {s₀ : CState} :
-    ⦃fun s => s = s₀⦄ ruleBodyAtM fe cI jI c j us ⦃fun _ s' => s'.loops = s₀.loops; ⊤⦄ := by
-  sym only [conleche_grind] => vcgen [ruleBodyAtM, instLevelParamsM] <;> finish
-
-theorem constValAtM_loops {fe : FEnv} {nI n : Name} {us : List Level} {s₀ : CState} :
-    ⦃fun s => s = s₀⦄ constValAtM fe nI n us ⦃fun _ s' => s'.loops = s₀.loops; ⊤⦄ := by
-  sym only [conleche_grind] => vcgen [constValAtM, instLevelParamsM] <;> finish
-
-theorem unfoldDefinitionI_loops {fe : FEnv} {e : Expr} {s₀ : CState} :
-    ⦃fun s => s = s₀⦄ unfoldDefinitionI fe e ⦃fun _ s' => s'.loops = s₀.loops; ⊤⦄ := by
-  sym only [conleche_grind] => vcgen [unfoldDefinitionI, mkAppNM, constValAtM_loops] <;> finish
-
-theorem LStep.of_loops {mode : CheckMode} {s s' : CState} (h : CSOK mode eager env s')
-    (hl : s'.loops = s.loops) : LStep mode eager env s s' :=
-  ⟨h, by rw [hl]; exact .refl _, fun _ => by rw [hl]⟩
 
 /-! ## Boundedness, read off the unfolded term -/
 
@@ -198,12 +174,10 @@ theorem iotaInLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀)
     replace h := run_pure_bind.mp h
     obtain ⟨u, s₃, h₃, h⟩ := run_bind.mp h
     obtain ⟨rfl, rfl⟩ := run_pure.mp h
-    obtain ⟨hs₂, rfl⟩ := run_spec (ruleBodyAtM_spec_of_find hst₁.ok hc hrl) h₂
-    have hst₂ := hst₁.trans (.of_loops hs₂ (run_spec ruleBodyAtM_loops h₂))
-    have hst := hst₂.trans (.of_hyps (markHypsM_run hs₂ h₃).1 (markHypsM_run hs₂ h₃).2)
-    have hstm : LStep .verified eager env s₁ s₃ :=
-      (LStep.of_loops hs₂ (run_spec ruleBodyAtM_loops h₂)).trans
-        (.of_hyps (markHypsM_run hs₂ h₃).1 (markHypsM_run hs₂ h₃).2)
+    obtain ⟨hf₂, rfl⟩ := run_spec (ruleBodyAtM_spec_of_find hst₁.ok.tables hc hrl) h₂
+    obtain ⟨hs₃, hm₃⟩ := markHypsM_run (hst₁.ok.fill hf₂) h₃
+    have hstm : LStep .verified eager env s₁ s₃ := (LStep.of_fill hst₁.ok hf₂).trans (.of_hyps hs₃ hm₃)
+    have hst := hst₁.trans hstm
     refine ⟨hst, ?_⟩
     rintro red ⟨⟩
     have hprel : (args.toList.take rP).length = rP := by rw [List.length_take]; omega

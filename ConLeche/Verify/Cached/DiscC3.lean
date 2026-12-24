@@ -602,7 +602,7 @@ theorem formerSortLoopC_spec (ih : SSimC mode eager env r₀) :
   | succ n ihn =>
     intro d e s₀ hs hw
     sym only [conleche_grind, formerSortLoop] =>
-      vcgen [formerSortLoopI.eq_def, ih.whnf_spec, inst1M_spec (mode := mode) (eager := eager) (env := env), ihn] <;> finish
+      vcgen [formerSortLoopI.eq_def, ih.whnf_spec, inst1M_eq, ihn] <;> finish
 
 /-- A family's sort at a use simulates its pure original; the former is closed. -/
 theorem formerNeverZeroC_spec (ih : SSimC mode eager env r₀) {cvT : ConstantVal} {caps : IndCaps}
@@ -614,7 +614,7 @@ theorem formerNeverZeroC_spec (ih : SSimC mode eager env r₀) {cvT : ConstantVa
   have hw : Expr.WScoped 0 (cvT.type.instantiateLevelParams cvT.levelParams us) :=
     Expr.WScoped.of_not_hasFvar (by rw [hasFvar_instantiateLevelParams]; exact hcl)
   sym only [conleche_grind, formerNeverZeroAt] =>
-    vcgen [formerNeverZeroI.eq_def, instLevelParamsM, formerSortLoopC_spec ih] <;> finish
+    vcgen [formerNeverZeroI.eq_def, instLevelParamsM_eq, formerSortLoopC_spec ih] <;> finish
 
 theorem EnvWF.indTy_closed (henv : EnvWF env) {T : Name} {cvT : ConstantVal} {caps : IndCaps}
     (h : env.find? T = some (.indInfo cvT caps)) : cvT.type.hasFvar = false :=
@@ -631,8 +631,7 @@ theorem mtcEtaC_spec (ih : SSimC mode eager env r₀) {d : Nat} {major : Expr} {
         mtcEtaCont d major T cvT tbl) = .ok v.expr ∧
       v.OK env ∧ Expr.WScoped d v.expr; ⊤⦄ := by
   sym only [conleche_grind, mtcEtaCont, etaFabArgsE] =>
-    vcgen [mtcEtaI, mkAppNM, ih.inferIO_spec, ih.whnf_spec,
-      projNodesC_spec (mode := mode) (eager := eager) (env := env)] <;> finish
+    vcgen [mtcEtaI, mkAppNM, ih.inferIO_spec, ih.whnf_spec, projNodesI_eq] <;> finish
 
 theorem mtcBodyC_spec (ih : SSimC .verified eager env r₀) {d : Nat}
     {major : Expr} {isK : Bool} {rl : RecRule} {cvj : ConstantVal} {cnP : Nat} {T : Name} {cvT : ConstantVal}
@@ -671,8 +670,8 @@ theorem prepareMajorC_spec (ih : SSimC .verified eager env r₀)
       m.OK env ∧ Expr.WScoped d m.expr; ⊤⦄ := by
   sym only [conleche_grind, prepareMajor, litToCtorIfNat_WScoped] =>
     vcgen [prepareMajorI.eq_def, majorToCtorC_spec (eager := eager) (env := env) ih,
-      majorIsProofC_spec (eager := eager) (env := env) ih,
-      litToCtorIfNatC_spec (mode := .verified) (eager := eager) (env := env), ih.whnf_spec] <;> finish
+      majorIsProofC_spec (eager := eager) (env := env) ih, litToCtorIfNatI_eq, ih.whnf_spec] <;>
+      finish
 
 /-! ### The ι step's named pieces -/
 
@@ -1060,19 +1059,12 @@ end PureArms
 
 /-- The cached pin instantiations are the nested comparand's mapped
 list. -/
-theorem pinArgsC_spec (lps : List Name) (us : List Level) :
-    ∀ (ps : List Expr) {s₀ : CState}, CSOK mode eager env s₀ → ∀ (args : List Expr) (t : Nat),
-      ⦃fun s => s = s₀⦄ pinArgsI lps us args t ps
-      ⦃fun rs s' => CSOK mode eager env s' ∧ rs = ps.map (pinInst lps us args t); ⊤⦄ := by
-  intro ps
-  induction ps with
-  | nil =>
-    intro _ _ _ _
-    sym only [conleche_grind, List.map_nil] => vcgen [pinArgsI] <;> finish
-  | cons _ ps ih =>
-    intro _ _ _ _
-    sym only [conleche_grind, List.map_cons, pinInst] =>
-      vcgen [pinArgsI, instLevelParamsM, instSpineM, ih] <;> finish
+theorem pinArgsI_eq (lps : List Name) (us : List Level) (args : List Expr) (t : Nat) :
+    ∀ ps : List Expr, pinArgsI lps us args t ps = pure (ps.map (pinInst lps us args t))
+  | [] => rfl
+  | _ :: ps => by
+    simp only [pinArgsI, instLevelParamsM_eq, instSpineM_eq, pinArgsI_eq lps us args t ps,
+      pure_bind, List.map_cons, pinInst]
 
 /-- The canonical-index comparison (the ι batch) simulates its pure
 original. -/
@@ -1084,7 +1076,7 @@ theorem iotaIndexOkC_spec (ih : SSimC mode eager env r₀) {d : Nat} {mI rP cnP 
     ⦃fun b s' => CSOK mode eager env s' ∧
       iotaIndexOk (pureFns mode eager env) env d mI rP cnP ty margs idx = .ok b; ⊤⦄ := by
   sym only [conleche_grind, iotaIndexOk] =>
-    vcgen [iotaIndexOkI.eq_def, piResidualM_spec hs, defEqListC_spec ih] <;> finish
+    vcgen [iotaIndexOkI.eq_def, piResidualM_eq, defEqListC_spec ih] <;> finish
 
 /-- The ι case split simulates its pure original. -/
 theorem iotaCase3C_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env) {isK : Bool}
@@ -1128,10 +1120,9 @@ theorem iotaCertC_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env) {d : 
   obtain ⟨_, nF, _, hfj⟩ := ctorVal?_some hfj
   sym only [conleche_grind, iotaCertP, iotaCaseAt, constTyOf, ConstantInfo.toConstantVal,
       Option.isSome_some, EnvWF.ctorTy_closed henv hfj] =>
-    vcgen [iotaCertI, substLevelTreesM, iotaCase3C_spec ih henv, isEquivListLM_spec (mode := mode) (eager := eager) (env := env),
-      pinArgsC_spec (mode := mode) (eager := eager) (env := env),
-      defEqListC_spec ih, constTyAtM_spec (mode := mode) (eager := eager) (env := env),
-      iotaCertsFullC_spec ih, iotaIndexOkC_spec ih] <;> finish
+    vcgen [iotaCertI, substLevelTreesM, iotaCase3C_spec ih henv, isEquivListLM_spec (env := env),
+      pinArgsI_eq, defEqListC_spec ih, constTyAtM_spec (env := env), iotaCertsFullC_spec ih,
+      iotaIndexOkC_spec ih] <;> finish
 
 /-- The ι step simulates its pure original, at a stored recursor (its record found by
 the caller) at its own number of levels. -/
@@ -1150,9 +1141,9 @@ theorem iotaRecC_spec (ih : SSimC .verified eager env r₀)
   sym only [conleche_grind, Expr.getAppFn_mkAppN, Expr.getAppArgs_mkAppN, getAppFn_const',
       getAppArgs_const', List.nil_append, length_take_of_le hk, Option.isSome_some,
       iotaCertGate_of, CheckMode.verifiedChecks, → EnvWF.rules_ok henv] =>
-    vcgen [iotaRecI_eq, certAtI, instLevelParamsM, prepareMajorC_spec ih,
+    vcgen [iotaRecI_eq, certAtI, instLevelParamsM_eq, prepareMajorC_spec ih,
       iotaCertC_spec ih henv (mode := .verified) (eager := eager) (env := env),
-      ruleBodyAtM_spec (mode := .verified) (eager := eager) (env := env),
+      ruleBodyAtM_spec (env := env),
       markHypsM_spec (mode := .verified) (eager := eager) (env := env)] <;> finish
 
 end Walks

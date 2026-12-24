@@ -993,9 +993,8 @@ theorem whnfCoreStep_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀
       obtain ⟨e', s₁, h₂, h⟩ := run_bind.mp h
       obtain ⟨rfl, rfl⟩ := run_pure.mp h
       have hrun := h₂
-      obtain ⟨-, rfl⟩ := run_spec (inst1M_spec hs b v 0) h₂
-      obtain rfl : s = s₁ := by
-        unfold inst1M at h₂; exact (run_pure.mp h₂).2
+      rw [inst1M_eq] at h₂
+      obtain ⟨rfl, rfl⟩ := run_pure.mp h₂
       have hvok : ∀ x ∈ [v], SpecOK s.loops.specs x 0 := fun x hx => by
         rw [List.mem_singleton.mp hx]; exact he.ok.2.1
       refine ⟨.of (.refl hs) he.ok ?_ ?_, fun _ => run_bind.mpr ⟨false, s, rfl,

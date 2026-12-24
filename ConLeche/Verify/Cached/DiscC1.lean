@@ -1,6 +1,5 @@
 module
 
-import ConLeche.Cached.CoreC
 public import ConLeche.Verify.Cached.GuardsC
 public import ConLeche.Verify.Cached.SimCEff
 public import ConLeche.Verify.Cached.Grind
@@ -292,11 +291,11 @@ theorem iotaCertsFullCAux_spec (ih : SSimC mode eager env r₀) {d : Nat} :
       vcgen [iotaCertsFullIAux.eq_1] <;> finish
   | _ :: as, _, [], _, hs, _, _ => by
     sym only [conleche_grind, iotaCertsFull_instList_cons] =>
-      vcgen [iotaCertsFullIAux.eq_def, instListM_spec hs, ih.infer_spec, ih.defeq_spec,
+      vcgen [iotaCertsFullIAux.eq_def, instListM_spec (env := env), ih.infer_spec, ih.defeq_spec,
         iotaCertsFullCAux_spec ih (args := as)] <;> finish
   | a :: as, _, _ :: _, _, hs, _, _ => by
     sym only [conleche_grind, iotaCertsFull_instList_cons, Expr.instantiateList_nil] =>
-      vcgen [iotaCertsFullIAux.eq_def, instListM_spec hs, ih.infer_spec, ih.defeq_spec,
+      vcgen [iotaCertsFullIAux.eq_def, instListM_spec (env := env), ih.infer_spec, ih.defeq_spec,
         iotaCertsFullCAux_spec ih (args := as),
         iotaCertsFullCAux_spec ih (args := a :: as) (acc := [])] <;> finish
 termination_by args _ acc => (args.length, acc.length)
@@ -330,18 +329,19 @@ theorem ensureSortC_spec (ih : SSimC mode eager env r₀) {d : Nat} {i : Expr} {
     vcgen [ensureSortI.eq_def, ih.whnf_spec] <;> finish
 
 /-- The cached twin computes the spec's `litToCtorIfNat`. -/
-theorem litToCtorIfNatC_spec {s₀ : CState} (hs : CSOK mode eager env s₀) (i : Expr) :
-    ⦃fun s => s = s₀⦄ litToCtorIfNatI (mkFEnv env) i
-    ⦃fun r s' => CSOK mode eager env s' ∧ r = litToCtorIfNat env i; ⊤⦄ := by
-  sym only [conleche_grind, litToCtorIfNat, mkFEnv_natLit] =>
-    vcgen [litToCtorIfNatI] <;> finish
+theorem litToCtorIfNatI_eq (i : Expr) :
+    litToCtorIfNatI (mkFEnv env) i = pure (litToCtorIfNat env i) := by
+  unfold litToCtorIfNatI litToCtorIfNat
+  simp only [mkFEnv_natLit]
+  repeat' split
+  all_goals first | rfl | simp_all
 
 /-- The cached twin computes the spec's pure `unfoldDefinition`. -/
-theorem unfoldDefinitionC_spec {s₀ : CState} (hs : CSOK mode eager env s₀) (i : Expr) :
+theorem unfoldDefinitionC_spec {s₀ : CState} (hs : PureTablesOK env s₀) (i : Expr) :
     ⦃fun s => s = s₀⦄ unfoldDefinitionI (mkFEnv env) i
-    ⦃fun o s' => CSOK mode eager env s' ∧ o = unfoldDefinition env i; ⊤⦄ := by
-  sym only [conleche_grind, unfoldDefinition, constValAt?] =>
-    vcgen [unfoldDefinitionI, mkAppNM, constValAtM_spec hs] <;> finish
+    ⦃fun o s' => PureFill env s₀ s' ∧ o = unfoldDefinition env i; ⊥⦄ := by
+  sym only [conleche_grind, unfoldDefinition, constValAt?, Option.isSome_some, PureFill.refl] =>
+    vcgen [unfoldDefinitionI, mkAppNM, constValAtM_spec (env := env)] <;> finish
 
 end Walks2
 
@@ -356,7 +356,7 @@ theorem defeqSpineC_spec (ih : SSimC mode eager env r₀) {d : Nat} {a b : Expr}
     ⦃fun v s' => CSOK mode eager env s' ∧ defeqSpine (pureFns mode eager env) env d a b = .ok v;
         ⊤⦄ := by
   sym only [conleche_grind, defeqSpine] =>
-    vcgen [defeqSpineI.eq_def, isEquivListLM_spec hs, defEqListC_spec ih] <;> finish
+    vcgen [defeqSpineI.eq_def, isEquivListLM_spec (env := env), defEqListC_spec ih] <;> finish
 
 end Walks3
 

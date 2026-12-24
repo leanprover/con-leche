@@ -370,23 +370,23 @@ theorem iotaAtC_spec (ih : SSimC .verified eager env r₀)
 `args[j:i]` is the mirror's accumulator, innermost first. -/
 theorem betaPeelC_spec {d : Nat} :
     ∀ (n : Nat) {args : Array Expr} {j i : Nat} {t : Expr} {s₀ : CState},
-      args.size - i = n → j ≤ i → CSOK mode eager env s₀ →
+      args.size - i = n → j ≤ i →
       Expr.WScoped d (t.instantiateList (args.extract j i).toList.reverse) →
       AllWS d args.toList →
       ⦃fun s => s = s₀⦄ betaPeelI d false t j args i
-      ⦃fun v s' => CSOK mode eager env s' ∧
+      ⦃fun v s' => s' = s₀ ∧
           betaPeelW mode (pureFns mode eager env) env d t
             (args.extract j i).toList.reverse (args.toList.drop i) = .ok v ∧
-          StepWS d v; ⊤⦄ := by
+          StepWS d v; ⊥⦄ := by
   intro n
   induction n with
   | zero =>
-    intro args j i t s₀ hn _ hs _ _
+    intro args j i t s₀ hn _ _ _
     sym only [conleche_grind, betaPeelW.eq_1, instRevRangeAt_closed, Expr.instantiateRevRange_spec,
         toList_drop_of_ge (A := args) (i := i) (by omega)] =>
       vcgen [betaPeelI.eq_def] <;> finish
   | succ n ihr =>
-    intro args j i t s₀ hn hj hs _ _
+    intro args j i t s₀ hn hj _ _
     sym only [conleche_grind, betaPeelW.eq_2, betaPeelW.eq_3, instRevRangeAt_closed,
         Expr.instantiateRevRange_spec,
         toList_drop_of_lt (A := args) (i := i) (by omega),
@@ -419,8 +419,8 @@ theorem whnfAppC_spec (ih : SSimC .verified eager env r₀)
         getAppFn_getAppFn', iotaNumArgs_eq_length, List.take_length, iotaRec_notconst,
         Expr.mkAppN_getApp, extract_rev_single (A := args) (i := i) (by omega)] =>
       vcgen [iotaAtC_spec ih henv ch,
-        betaPeelC_spec (mode := .verified) n (args := args) (j := i) (i := i + 1) (by omega)
-          (by omega),
+        betaPeelC_spec (mode := .verified) (eager := eager) (env := env) n (args := args) (j := i)
+          (i := i + 1) (by omega) (by omega),
         ihr (args := args) (i := i + 1) (by omega)] <;> finish
 
 /-- A stuck head is its own head normal form. -/
@@ -500,10 +500,8 @@ theorem recEtaTeleC_spec (ih : SSimC .verified eager env r₀) (henv : EnvWF env
         finish
   | succ k ihk =>
     intro d g T s₀ hs hwg hwT
-    sym only [conleche_grind, recEtaTele, abstract1C_spec] =>
-      vcgen [recEtaTeleI.eq_def, ih.whnf_spec,
-        inst1M_spec (mode := .verified) (eager := eager) (env := env), abstract1M, ihk] <;>
-        finish
+    sym only [conleche_grind, recEtaTele] =>
+      vcgen [recEtaTeleI.eq_def, ih.whnf_spec, inst1M_eq, abstract1M_eq, ihk] <;> finish
 
 /-- `recEtaCertI` simulates its pure original. -/
 theorem recEtaCertC_spec (ih : SSimC .verified eager env r₀) (henv : EnvWF env) {d : Nat}
@@ -539,9 +537,8 @@ theorem whnfCoreStepC_spec (ih : SSimC .verified eager env r₀)
       whnfCoreStepW .verified (pureFns .verified eager env) env c d i = .ok v ∧ StepWS d v; ⊤⦄ := by
   subst hh
   sym only [conleche_grind, whnfCoreStepW, List.drop_zero, reduceProjCoreF_eq] =>
-    vcgen [whnfCoreStepI.eq_def, isHotM_ofCheap_spec c, inst1M_spec hs, ih.whnfCore_spec, ih.whnf_spec,
-      whnfAppC_spec ih henv c _ (Nat.sub_zero _),
-      whnfStuckC_spec (c := c) ih henv c] <;> finish
+    vcgen [whnfCoreStepI.eq_def, isHotM_ofCheap_spec c, inst1M_eq, ih.whnfCore_spec, ih.whnf_spec,
+      whnfAppC_spec ih henv c _ (Nat.sub_zero _), whnfStuckC_spec (c := c) ih henv c] <;> finish
 
 /-! ### The head-normalization loop and its memo policy
 
@@ -564,7 +561,7 @@ grind_pattern [conleche_grind] whnfCore_easy =>
 theorem CSOK.whnfCore_hit {s : CState} {d : Nat} {i r : Expr}
     (hs : CSOK mode eager env s) (hl : s.whnfCoreC[i]? = some r) (hw : Expr.WScoped d i) :
     (pureFns mode eager env).whnfCore false d i = .ok r := by
-  exact hs.whnfCoreC i r hl d hw.to_wscopedB
+  exact hs.plain.whnfCoreC i r hl d hw.to_wscopedB
 grind_pattern [conleche_grind] CSOK.whnfCore_hit =>
   CSOK mode eager env s, s.whnfCoreC[i]?, some r, (pureFns mode eager env).whnfCore false d i
 
@@ -574,7 +571,7 @@ own trigger: `vcgen` proves a post's conjuncts one at a time, and the
 theorem CSOK.whnfCore_hit_ws (henv : EnvWF env) {s : CState} {d : Nat} {i r : Expr}
     (hs : CSOK mode eager env s) (hl : s.whnfCoreC[i]? = some r) (hw : Expr.WScoped d i) :
     Expr.WScoped d r := by
-  exact whnfCore_WScoped henv (hs.whnfCoreC i r hl d hw.to_wscopedB) hw
+  exact whnfCore_WScoped henv (hs.plain.whnfCoreC i r hl d hw.to_wscopedB) hw
 grind_pattern [conleche_grind] CSOK.whnfCore_hit_ws =>
   CSOK mode eager env s, s.whnfCoreC[i]?, Expr.WScoped d r
 
@@ -582,7 +579,7 @@ grind_pattern [conleche_grind] CSOK.whnfCore_hit_ws =>
 theorem CSOK.whnfCoreCheap_hit {s : CState} {d : Nat} {i r : Expr}
     (hs : CSOK mode eager env s) (hl : s.whnfCoreCheapC[i]? = some r) (hw : Expr.WScoped d i) :
     (pureFns mode eager env).whnfCore true d i = .ok r := by
-  exact hs.whnfCoreCheapC i r hl d hw.to_wscopedB
+  exact hs.plain.whnfCoreCheapC i r hl d hw.to_wscopedB
 grind_pattern [conleche_grind] CSOK.whnfCoreCheap_hit =>
   CSOK mode eager env s, s.whnfCoreCheapC[i]?, some r,
   (pureFns mode eager env).whnfCore true d i
@@ -593,7 +590,7 @@ own trigger: `vcgen` proves a post's conjuncts one at a time, and the
 theorem CSOK.whnfCoreCheap_hit_ws (henv : EnvWF env) {s : CState} {d : Nat} {i r : Expr}
     (hs : CSOK mode eager env s) (hl : s.whnfCoreCheapC[i]? = some r) (hw : Expr.WScoped d i) :
     Expr.WScoped d r := by
-  exact whnfCore_WScoped henv (hs.whnfCoreCheapC i r hl d hw.to_wscopedB) hw
+  exact whnfCore_WScoped henv (hs.plain.whnfCoreCheapC i r hl d hw.to_wscopedB) hw
 grind_pattern [conleche_grind] CSOK.whnfCoreCheap_hit_ws =>
   CSOK mode eager env s, s.whnfCoreCheapC[i]?, Expr.WScoped d r
 
@@ -723,9 +720,9 @@ theorem CSOK.chainStored (henv : EnvWF env) {s : CState} {d : Nat} {pend pendC :
     (hpc : PendOK mode eager env true d pendC e)
     (hvc : (pureFns mode eager env).whnfCore true d e = .ok v) :
     CSOK mode eager env (storeChain s pend pendC v) :=
-  { hs with
-    whnfCoreC := foldl_insert_backed hs.whnfCoreC (hp.backed henv hv)
-    whnfCoreCheapC := foldl_insert_backed hs.whnfCoreCheapC (hpc.backed henv hvc) }
+  { hs with plain := { hs.plain with
+    whnfCoreC := foldl_insert_backed hs.plain.whnfCoreC (hp.backed henv hv)
+    whnfCoreCheapC := foldl_insert_backed hs.plain.whnfCoreCheapC (hpc.backed henv hvc) } }
 grind_pattern [conleche_grind] CSOK.chainStored =>
   CSOK mode eager env s, PendOK mode eager env false d pend e,
   PendOK mode eager env true d pendC e, storeChain s pend pendC v
@@ -737,9 +734,8 @@ theorem CSOK.chainStored_nil (henv : EnvWF env) {s : CState} {d : Nat} {pend : L
     (hp : PendOK mode eager env false d pend e)
     (hv : (pureFns mode eager env).whnfCore false d e = .ok v) :
     CSOK mode eager env (storeChain s pend [] v) :=
-  { hs with
-    whnfCoreC := foldl_insert_backed hs.whnfCoreC (hp.backed henv hv)
-    whnfCoreCheapC := hs.whnfCoreCheapC }
+  { hs with plain := { hs.plain with
+    whnfCoreC := foldl_insert_backed hs.plain.whnfCoreC (hp.backed henv hv) } }
 grind_pattern [conleche_grind] CSOK.chainStored_nil =>
   CSOK mode eager env s, PendOK mode eager env false d pend e, storeChain s pend [] v
 
@@ -888,8 +884,8 @@ theorem whnfLoopC_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env) {d : 
   · -- outside the loops that run specialised
     simp only [show isHotM .full = pure false from rfl, pure_bind, Bool.false_eq_true, ite_false]
     sym only [conleche_grind, whnfBody_step d i, whnfStep, unfoldDefinition_WScoped henv] =>
-      vcgen [ih.whnfCoreFull_spec, reduceNatC_spec ih,
-        unfoldDefinitionC_spec (mode := mode) (eager := eager) (env := env), ihf] <;> finish
+      vcgen [ih.whnfCoreFull_spec, reduceNatC_spec ih, unfoldDefinitionC_spec (env := env), ihf] <;>
+        finish
 
 theorem whnfBodyC_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env) :
     BodySpec mode eager env (whnfBodyI (mkFEnv env) r₀ .full)
@@ -942,13 +938,12 @@ theorem inferSpineC_spec (ih : SSimC mode eager env r₀) {d : Nat} :
   | nil =>
     intro _ _ _ hs _ _
     sym only [conleche_grind, inferSpine.eq_1] =>
-      vcgen [inferSpineI.eq_def, instListRevM_spec hs] <;> finish
+      vcgen [inferSpineI.eq_def, instListRevM_eq] <;> finish
   | cons _ rest ihr =>
     intro _ _ _ _ _ _
     sym only [conleche_grind, inferSpine.eq_2, inferSpine.eq_3, toListRev_singleton] =>
-      vcgen [inferSpineI.eq_def, instListRevM_spec (mode := mode) (eager := eager) (env := env),
-          ih.infer_spec,
-        ih.whnf_spec, defeqArgC_spec ih, ihr] <;> finish
+      vcgen [inferSpineI.eq_def, instListRevM_eq, ih.infer_spec, ih.whnf_spec, defeqArgC_spec ih,
+        ihr] <;> finish
 
 /-- The io-grade spine loop simulates its pure mirror. -/
 theorem inferSpineIOC_spec (ih : SSimC mode eager env r₀) {d : Nat} :
@@ -965,12 +960,11 @@ theorem inferSpineIOC_spec (ih : SSimC mode eager env r₀) {d : Nat} :
   | nil =>
     intro _ _ _ hs _ _
     sym only [conleche_grind, inferSpineIO.eq_1] =>
-      vcgen [inferSpineIOI.eq_def, instListRevM_spec hs] <;> finish
+      vcgen [inferSpineIOI.eq_def, instListRevM_eq] <;> finish
   | cons _ rest ihr =>
     intro _ _ _ _ _ _
     sym only [conleche_grind, inferSpineIO.eq_2, inferSpineIO.eq_3, toListRev_singleton] =>
-      vcgen [inferSpineIOI.eq_def, instListRevM_spec (mode := mode) (eager := eager) (env := env),
-        ih.whnf_spec, ihr] <;> finish
+      vcgen [inferSpineIOI.eq_def, instListRevM_eq, ih.whnf_spec, ihr] <;> finish
 
 /-! ### The inference bodies -/
 
@@ -1060,7 +1054,7 @@ theorem projGuardSortC_spec (ih : SSimC mode eager env r₀) {cvT : ConstantVal}
   have hw : Expr.WScoped 0 (cvT.type.instantiateLevelParams cvT.levelParams us) :=
     Expr.WScoped.of_not_hasFvar (by rw [hasFvar_instantiateLevelParams]; exact hcl)
   sym only [conleche_grind, projGuardSort] =>
-    vcgen [projGuardSortI.eq_def, instLevelParamsM, formerSortLoopC_spec ih] <;> finish
+    vcgen [projGuardSortI.eq_def, instLevelParamsM_eq, formerSortLoopC_spec ih] <;> finish
 
 /-- The cached guard rows are the kernel's (task #497). -/
 theorem projGuardRowsGoC_eq :
@@ -1320,8 +1314,8 @@ theorem projRowsC_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env)
     have hp : projGuardRows env.find? entry us = none := by
       simp only [projGuardRows, hc]
     sym only [conleche_grind, constTyOf, Option.isSome_some] =>
-      vcgen [checkProjRowsI.eq_def, constTyAtM_spec (mode := mode) (eager := eager) (env := env),
-        checkGuardRowsC_spec ih] <;> finish
+      vcgen [checkProjRowsI.eq_def, constTyAtM_spec (env := env), checkGuardRowsC_spec ih] <;>
+        finish
   | some ci =>
     cases ho : openPisAtFvars entry.numParams
         (ci.toConstantVal.type.instantiateLevelParams ci.toConstantVal.levelParams us) 0 with
@@ -1330,8 +1324,8 @@ theorem projRowsC_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env)
         simp only [projGuardRows, hc, ho]
       have hr := projGuardRowsC_none (idx := entry.idx) ho
       sym only [conleche_grind, constTyOf, Option.isSome_some] =>
-        vcgen [checkProjRowsI.eq_def, constTyAtM_spec (mode := mode) (eager := eager) (env := env),
-          checkGuardRowsC_spec ih] <;> finish
+        vcgen [checkProjRowsI.eq_def, constTyAtM_spec (env := env), checkGuardRowsC_spec ih] <;>
+          finish
     | some p =>
       obtain ⟨fvsP, r⟩ := p
       have hr := projGuardRowsC_some (idx := entry.idx) ho
@@ -1340,16 +1334,16 @@ theorem projRowsC_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env)
         have hp : projGuardRows env.find? entry us = none := by
           simp only [projGuardRows, hc, ho, hg]
         sym only [conleche_grind, constTyOf, Option.isSome_some] =>
-          vcgen [checkProjRowsI.eq_def, constTyAtM_spec (mode := mode) (eager := eager) (env := env),
-            checkGuardRowsC_spec ih] <;> finish
+          vcgen [checkProjRowsI.eq_def, constTyAtM_spec (env := env), checkGuardRowsC_spec ih] <;>
+            finish
       | some rows =>
         have hp : projGuardRows env.find? entry us = some rows := by
           simp only [projGuardRows, hc, ho, hg]
         have hws : GuardRowsWS rows :=
           projGuardRows_ws (fun ci' hc' => (henv.consts _ (Env.find?_mem hc')).1) hp
         sym only [conleche_grind, constTyOf, Option.isSome_some] =>
-          vcgen [checkProjRowsI.eq_def, constTyAtM_spec (mode := mode) (eager := eager) (env := env),
-            checkGuardRowsC_spec ih] <;> finish
+          vcgen [checkProjRowsI.eq_def, constTyAtM_spec (env := env), checkGuardRowsC_spec ih] <;>
+            finish
 
 /-- A projection's guard simulates its pure original. -/
 theorem checkProjGuardC_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env)
@@ -1387,11 +1381,9 @@ theorem inferBodyC_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env) :
   sym only [conleche_grind, inferBody, mkFEnv_natLit, mkFEnv_strLit, strTableOkF_eq, mkFEnv_byteLit, byteTableOkF_eq,
       mkFEnv_findProj?, constTyOf, ProjEntry.typeAtI_eq,
       toListRev_empty, Option.isSome_some, EnvWF.constTy_closed henv, wscoped_typeAt henv] =>
-    vcgen [inferBodyI.eq_def, peelFuelM, maxNatSizeM, inst1M_spec (mode := mode) (eager := eager) (env := env),
-        ih.infer_spec, ih.whnf_spec, ih.defeq_spec,
-      ensureSortC_spec ih, constTyAtM_spec (mode := mode) (eager := eager) (env := env),
-      inferSpineC_spec ih, inferPisC_tail_spec ih, inferLamsC_tail_spec ih henv,
-      checkProjGuardC_spec ih henv] <;> finish
+    vcgen [inferBodyI.eq_def, peelFuelM, maxNatSizeM, inst1M_eq, ih.infer_spec, ih.whnf_spec,
+      ih.defeq_spec, ensureSortC_spec ih, constTyAtM_spec (env := env), inferSpineC_spec ih,
+      inferPisC_tail_spec ih, inferLamsC_tail_spec ih henv, checkProjGuardC_spec ih henv] <;> finish
 
 /-- The cached io spine walk's answer is the io application clause's
 (`inferSpineIO_sound_body`). -/
@@ -1417,12 +1409,11 @@ theorem inferBodyIOC_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env) :
   sym only [conleche_grind, inferBodyIO, CoreFns.ioView_infer, CoreFns.ioView_whnf,
       mkFEnv_natLit, mkFEnv_strLit, strTableOkF_eq, mkFEnv_byteLit, byteTableOkF_eq, mkFEnv_findProj?, constTyOf,
       ProjEntry.typeAtI_eq, toListRev_empty, Option.isSome_some,
-      abstract1C_spec, EnvWF.constTy_closed henv, wscoped_typeAt henv] =>
-    vcgen [inferBodyIOI.eq_def, inferBodyI.eq_def, maxNatSizeM, abstract1M, ensureSortIOC_spec ih,
-      inst1M_spec (mode := mode) (eager := eager) (env := env), ih.inferIO_spec, ih.whnf_spec,
-      constTyAtM_spec (mode := mode) (eager := eager) (env := env), inferSpineIOC_spec ih,
-      checkProjGuardC_specIO ih henv] <;>
-          finish
+      EnvWF.constTy_closed henv, wscoped_typeAt henv] =>
+    vcgen [inferBodyIOI.eq_def, inferBodyI.eq_def, maxNatSizeM, abstract1M_eq,
+      ensureSortIOC_spec ih, inst1M_eq, ih.inferIO_spec, ih.whnf_spec,
+      constTyAtM_spec (env := env), inferSpineIOC_spec ih, checkProjGuardC_specIO ih henv] <;>
+        finish
 
 end Walks3
 

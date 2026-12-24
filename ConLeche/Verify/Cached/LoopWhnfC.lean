@@ -275,10 +275,11 @@ theorem whnfLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (i
             obtain ⟨h₅, h₆⟩ := fin hst fun _ => hnat' _
             exact ⟨h₅, h₆, fun hn => absurd hot₃ hn⟩
         · rw [ite_eq_right (fun h => hot₂ (hb'.mp h))] at h₄
-          obtain ⟨hs₃, hu⟩ := run_spec (unfoldDefinitionC_spec hs₂ e₁) h₄
+          obtain ⟨hf₃, hu⟩ := run_spec (unfoldDefinitionC_spec hs₂.tables e₁) h₄
+          have hs₃ := hs₂.fill hf₃
           have hst := hst₂.trans (.of_cold hot₂ hs₃)
           have hot₃ : ¬ Hot s₃ := by
-            unfold Hot at hot₂ ⊢; rw [run_spec unfoldDefinitionI_loops h₄]; exact hot₂
+            unfold Hot at hot₂ ⊢; rw [hf₃.loops]; exact hot₂
           cases o with
           | some e₂ =>
             have hwe₂ := unfoldDefinition_WScoped henv hu.symm hw₁
@@ -391,7 +392,7 @@ theorem lookupInM_run (henv : EnvWF env) {e : Expr} {o : Option Expr} {s s' : CS
     have hself : unspec s.loops.specs e = e := unspecL_of_not_mentions (by simpa using hms) []
     have hw := he.ws
     rw [hself] at hw
-    have hrun : whnf .verified eager env d e = .ok r := hs.whnfC e r hr d hw.to_wscopedB
+    have hrun : whnf .verified eager env d e = .ok r := hs.plain.whnfC e r hr d hw.to_wscopedB
     have hwr := whnf_WScoped henv hrun hw
     refine ⟨.of (.refl hs) he.ok (SpecOK_WScoped hwr 0) ?_, fun _ => .of_whnf henv hwr hrun⟩
     rw [hself, unspec_WScoped hwr]

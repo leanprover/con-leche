@@ -63,7 +63,7 @@ theorem run_hasSpecs {s s' : CState} {b : Bool} :
 /-- The invariant with other loop tables. -/
 theorem CSOK.setLoops {s : CState} (hs : CSOK mode eager env s) {l : LoopState}
     (hl : LoopOK mode eager env l) : CSOK mode eager env { s with loops := l } :=
-  { hs with loops := hl }
+  { hs with plain := { hs.plain with loops := hl } }
 
 /-! ## The marks -/
 

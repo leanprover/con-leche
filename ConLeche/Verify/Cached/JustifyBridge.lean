@@ -26,10 +26,10 @@ variable {allow : Bool} {pins : List NatOpPinSet}
 
 /-- **A justified record's check, run.** -/
 theorem checkRecordC_justified_run {env : Env} (henv : EnvWF env) {J : Solution} {pd : Declaration}
-    {cv : ConstantVal} (hj : justifiable pd = some cv) {s₀ : CState} (hres : CSOKF s₀)
+    {cv : ConstantVal} (hj : justifiable pd = some cv) {s₀ : CState} (hres : LevelTablesOK s₀)
     {fe' : FEnv} {s' : CState}
     (h : checkRecordC .verified allow pins (some J) (mkFEnv env) pd s₀ = .ok (fe', s')) :
-    CSOKF s' ∧ fe' = mkFEnv ⟨.axiomInfo cv :: env.consts, env.tables⟩ ∧
+    LevelTablesOK s' ∧ fe' = mkFEnv ⟨.axiomInfo cv :: env.consts, env.tables⟩ ∧
       justifyWhy J (mkFEnv env) cv = none ∧ basisNamesOk pd = true ∧
       ConstantValRun env cv cv.type := by
   unfold checkRecordC at h
@@ -57,7 +57,7 @@ theorem checkRecordC_justified_run {env : Env} (henv : EnvWF env) {J : Solution}
     simp only [hb, ↓reduceIte] at h
     obtain ⟨hfe, hst⟩ := pureC_ok h
     subst hst
-    refine ⟨hs₂.residue, ?_, rfl, hb, hrun⟩
+    refine ⟨hs₂.levels, ?_, rfl, hb, hrun⟩
     rw [← hfe, push_mkFEnv]
 
 end ConLeche.Cached
