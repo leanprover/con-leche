@@ -164,6 +164,33 @@ theorem ruleAt_closed {rl : RecRule} (hr : RuleClosed rl) (c : Name) (lps : List
   rw [Nat.zero_add] at this
   exact this
 
+theorem ruleAt_WScoped {rl : RecRule} (hr : RuleClosed rl) (c : Name) (lps : List Name)
+    (us : List Level) {pre fields : List Expr} (hp : ∀ a ∈ pre, WScoped d a)
+    (hf : ∀ a ∈ fields, WScoped d a) : WScoped d (ruleAt rl c lps us pre fields) := by
+  refine (WScoped_instantiateLift (fun v hv => ?_) _ 0).mpr
+    (WScoped.of_not_hasFvar (hr.folded_hasFvar ..))
+  simp only [List.mem_append, List.mem_reverse, List.mem_singleton] at hv
+  rcases hv with hv | hv | rfl
+  · exact hf v hv
+  · exact hp v hv
+  · exact WScoped_mkAppN_iff.mpr ⟨by simp [WScoped], hp⟩
+
+theorem ruleAt_bounded {rl : RecRule} (hr : RuleClosed rl) (c : Name) (lps : List Name)
+    (us : List Level) {pre fields : List Expr} {k : Nat} (hn : fields.length = rl.nfields)
+    (hp : ∀ a ∈ pre, a.looseBVarsBounded k = true)
+    (hf : ∀ a ∈ fields, a.looseBVarsBounded k = true) :
+    (ruleAt rl c lps us pre fields).looseBVarsBounded k = true := by
+  have := looseBVarsBounded_instantiateLift_open (k := k)
+    (vs := fields.reverse ++ (pre.reverse ++ [mkAppN (.const c us) pre])) (fun v hv => ?_)
+    (rl.foldedBody c lps us pre.length) 0
+    (looseBVarsBounded_le (hr.folded_bounded ..) (by simp [hn]; omega))
+  · rwa [Nat.zero_add] at this
+  · simp only [List.mem_append, List.mem_reverse, List.mem_singleton] at hv
+    rcases hv with hv | hv | rfl
+    · exact hf v hv
+    · exact hp v hv
+    · exact bounded_mkAppN_iff.mpr ⟨rfl, hp⟩
+
 theorem ruleAt_instantiateLift {rl : RecRule} (hr : RuleClosed rl) (c : Name) (lps : List Name)
     (us : List Level) {pre fields : List Expr} (hn : fields.length = rl.nfields) {σ : List Expr}
     (hσ : ClosedVals σ) : (ruleAt rl c lps us pre fields).instantiateLift σ =
@@ -172,6 +199,53 @@ theorem ruleAt_instantiateLift {rl : RecRule} (hr : RuleClosed rl) (c : Name) (l
   rw [instantiateLift_instantiateLift hσ, instantiateLift_append (looseBVarsBounded_le
     (hr.folded_bounded c lps us pre.length) (by simp [hn]; omega))]
   simp [instantiateLift_mkAppN, instantiateLift, List.map_reverse]
+
+/-- **An ι step of an instance.**  `hprep`: the preparation of the instance's major premise answers
+the instance of `m`. -/
+theorem whnfCore_iota_inst (henv : EnvWF env) {e m : Expr} {c cj : Name} {us usj : List Level}
+    {cv cvj : ConstantVal} {mI rP cnP cnF : Nat} {isK : Bool} {rules : List RecRule} {T : Name}
+    {rl : RecRule} (hf : e.getAppFn = .const c us)
+    (hc : env.find? c = some (.recInfo cv mI rP isK rules)) (hlen : e.getAppArgs.length = mI + 1)
+    (hus : us.length = cv.levelParams.length) (hpi : (Expr.peelPis (mI + 1) cv.type).isSome = true)
+    {σ : List Expr} (hσ : Closing mode eager env d nv σ)
+    (hb : e.looseBVarsBounded σ.length = true) (hm : m.looseBVarsBounded σ.length = true)
+    (hprep : prepareMajor mode (pureFns mode eager env) env d c isK rules
+        ((e.getAppArgs.getD mI (.bvar 0)).instantiateLift σ) = .ok (m.instantiateLift σ))
+    (hmf : m.getAppFn = .const cj usj) (hcj : env.find? cj = some (.ctorInfo cvj cnP cnF T))
+    (hrl : rules.find? (fun r' => r'.ctor == cj) = some rl)
+    (hml : m.getAppArgs.length = cnP + rl.nfields)
+    (hno : iotaNoCert env.find? isK T (recFireLevelCount rl cvj.levelParams) = true) :
+    whnfCore mode eager env d (e.instantiateLift σ) = whnfCore mode eager env d
+      ((ruleAt rl c cv.levelParams us (e.getAppArgs.take rP)
+        (m.getAppArgs.drop cnP)).instantiateLift σ) := by
+  have hmem := List.mem_of_find?_eq_some hrl
+  have hr := RuleClosed.of_mem henv hc hmem
+  have hrP : rP ≤ mI := (henv.rules _ (Env.find?_mem hc) cv mI rP isK rules rfl rl hmem).1
+  have hpl : (e.getAppArgs.take rP).length = rP := by rw [List.length_take]; omega
+  have hfl : (m.getAppArgs.drop cnP).length = rl.nfields := by rw [List.length_drop]; omega
+  rw [← mkAppN_getApp e, bounded_mkAppN_iff] at hb
+  rw [← mkAppN_getApp m, bounded_mkAppN_iff] at hm
+  have hf' := getAppFn_instantiateLift hf σ 0
+  have ha' := getAppArgs_instantiateLift hf σ 0
+  have hmf' := getAppFn_instantiateLift hmf σ 0
+  have hma' := getAppArgs_instantiateLift hmf σ 0
+  have hgd : (e.instantiateLift σ).getAppArgs.getD mI (.bvar 0) =
+      (e.getAppArgs.getD mI (.bvar 0)).instantiateLift σ := by
+    have hlt : mI < e.getAppArgs.length := by omega
+    rw [ha', List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_map,
+      List.getElem?_eq_getElem hlt]; rfl
+  have hfire := iotaRec_fire (mode := mode) (r := pureFns mode eager env) (d := d) hf' hc
+    (by rw [ha', List.length_map]; exact hlen) hus hpi (by rw [hgd]; exact hprep) hmf' hcj hrl
+    (by rw [hma', List.length_map]; exact hml) hno
+  rw [whnfCore_iota hf' hc (by rw [ha', List.length_map]; exact hlen) hfire,
+    ruleAt_instantiateLift hr _ _ _ hfl hσ.closed, ruleAt_closed hr _ _ _ _ _ (by simpa using hfl),
+    ha', hma', List.length_map, hpl, List.map_take, List.map_drop]
+  · intro x hx
+    obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hx
+    exact hσ.inst_closed (hb.2 a (List.mem_of_mem_take ha))
+  · intro x hx
+    obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hx
+    exact hσ.inst_closed (hm.2 a (List.mem_of_mem_drop ha))
 
 /-- **An ι step over loose bound variables.**  `hprep`: at every instance, the preparation of the
 major premise answers the instance of `m`. -/
@@ -194,59 +268,16 @@ theorem OpenLe.iota (henv : EnvWF env) {e m : Expr} {c cj : Name} {us usj : List
       (ruleAt rl c cv.levelParams us (e.getAppArgs.take rP) (m.getAppArgs.drop cnP)) := by
   have hmem := List.mem_of_find?_eq_some hrl
   have hr := RuleClosed.of_mem henv hc hmem
-  have hrP : rP ≤ mI := (henv.rules _ (Env.find?_mem hc) cv mI rP isK rules rfl rl hmem).1
-  have hpl : (e.getAppArgs.take rP).length = rP := by rw [List.length_take]; omega
   have hfl : (m.getAppArgs.drop cnP).length = rl.nfields := by rw [List.length_drop]; omega
-  have hargs : ∀ {P : Expr → Prop}, (∀ a ∈ e.getAppArgs, P a) → (∀ a ∈ m.getAppArgs, P a) →
-      P (mkAppN (.const c us) (e.getAppArgs.take rP)) →
-      ∀ v ∈ (m.getAppArgs.drop cnP).reverse ++ ((e.getAppArgs.take rP).reverse ++
-        [mkAppN (.const c us) (e.getAppArgs.take rP)]), P v := by
-    intro P h₁ h₂ h₃ v hv
-    simp only [List.mem_append, List.mem_reverse, List.mem_singleton] at hv
-    rcases hv with hv | hv | rfl
-    · exact h₂ v (List.mem_of_mem_drop hv)
-    · exact h₁ v (List.mem_of_mem_take hv)
-    · exact h₃
   refine .of_core (fun d hw => ?_) (fun k hb => ?_) (fun d σ hσ hw hb => ?_)
-  · have hm := (hmws d hw).getAppArgs
-    exact (WScoped_instantiateLift (hargs hw.getAppArgs hm (by
-      rw [WScoped_mkAppN_iff]
-      exact ⟨by simp [WScoped], fun a ha => hw.getAppArgs a (List.mem_of_mem_take ha)⟩)) _ 0).mpr
-      (WScoped.of_not_hasFvar (hr.folded_hasFvar ..))
+  · exact ruleAt_WScoped hr _ _ _ (fun a ha => hw.getAppArgs a (List.mem_of_mem_take ha))
+      (fun a ha => (hmws d hw).getAppArgs a (List.mem_of_mem_drop ha))
   · have hm := hmbd k hb
     rw [← mkAppN_getApp e, bounded_mkAppN_iff] at hb
     rw [← mkAppN_getApp m, bounded_mkAppN_iff] at hm
-    have := looseBVarsBounded_instantiateLift_open (k := k) (hargs (P := (·.looseBVarsBounded k = true))
-      hb.2 hm.2 (by
-        rw [bounded_mkAppN_iff]
-        exact ⟨rfl, fun a ha => hb.2 a (List.mem_of_mem_take ha)⟩))
-      (rl.foldedBody c cv.levelParams us (e.getAppArgs.take rP).length) 0
-      (looseBVarsBounded_le (hr.folded_bounded ..) (by simp [hpl, hfl]; omega))
-    rwa [Nat.zero_add] at this
-  · have hm := hmbd _ hb
-    have hprep := hprep d σ hσ hw hb
-    rw [← mkAppN_getApp e, bounded_mkAppN_iff] at hb
-    rw [← mkAppN_getApp m, bounded_mkAppN_iff] at hm
-    have hf' := getAppFn_instantiateLift hf σ 0
-    have ha' := getAppArgs_instantiateLift hf σ 0
-    have hmf' := getAppFn_instantiateLift hmf σ 0
-    have hma' := getAppArgs_instantiateLift hmf σ 0
-    have hgd : (e.instantiateLift σ).getAppArgs.getD mI (.bvar 0) =
-        (e.getAppArgs.getD mI (.bvar 0)).instantiateLift σ := by
-      have hlt : mI < e.getAppArgs.length := by omega
-      rw [ha', List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_map,
-        List.getElem?_eq_getElem hlt]; rfl
-    have hfire := iotaRec_fire (mode := mode) (r := pureFns mode eager env) (d := d) hf' hc
-      (by rw [ha', List.length_map]; exact hlen) hus hpi (by rw [hgd]; exact hprep) hmf' hcj hrl
-      (by rw [hma', List.length_map]; exact hml) hno
-    rw [whnfCore_iota hf' hc (by rw [ha', List.length_map]; exact hlen) hfire,
-      ruleAt_instantiateLift hr _ _ _ hfl hσ.closed, ruleAt_closed hr _ _ _ _ _ (by simpa using hfl),
-      ha', hma', List.length_map, hpl, List.map_take, List.map_drop]
-    · intro x hx
-      obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hx
-      exact hσ.inst_closed (hb.2 a (List.mem_of_mem_take ha))
-    · intro x hx
-      obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hx
-      exact hσ.inst_closed (hm.2 a (List.mem_of_mem_drop ha))
+    exact ruleAt_bounded hr _ _ _ hfl (fun a ha => hb.2 a (List.mem_of_mem_take ha))
+      (fun a ha => hm.2 a (List.mem_of_mem_drop ha))
+  · exact whnfCore_iota_inst henv hf hc hlen hus hpi hσ hb (hmbd _ hb) (hprep d σ hσ hw hb) hmf hcj
+      hrl hml hno
 
 end ConLeche

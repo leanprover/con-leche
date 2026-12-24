@@ -131166,5 +131166,39 @@ answer inside the loop than `LE` gives, though the probe shows no difference: a 
 `Nat.succ t` (that `t` is no literal), a literal operation unfolded because an argument was no literal
 inside the loop, and answers stored in the plain memos before the first recursor is specialised.
 
-**Open:** the ruling above; the proof (`DiscC1`–`DiscC5` do not build); `OVERVIEW.md` describes the
-feature as part of the verified checker, which is true only once the proof is there.
+**Third round (2026-12-24, on 3daecf00a): the budgets are gone from the pure core, and the main lemma
+is proved.**  The ruling came: the pure `whnf` and the two comparison loops have no step budget
+(parts 2 and 3 above, landed on their own).  The proof then needs no invariant about counted steps.
+
+*The checker relies on the invariant alone now.*  Six changes, no verdict changed, the probe at zero
+differences again (637,313 `whnf` answers, 1,319,167 inferences, 1,909,818 comparisons):
+
+* The constant of a specialised recursor is a free variable typed by itself (`specConst`), which no
+  well-scoped term mentions.  No name guard on the input, no environment lookup; the saturated
+  `fvarB` marks the terms that mention one.
+* `whnf`'s argument of an operation on literals: where the loop's answer for a closed argument is not
+  `whnf`'s, `whnf` is asked (`whnfArgI`).  This settles the first two of the three places above.
+* A body that is stored is normalised past the plain memo of `whnf` (`whnfRuleI`), whose answers are
+  not good for a term applied to more arguments.  This settles the third.
+* `isWhnfAnswer` lists the answers that are `whnf`'s, instead of those known to be stuck.
+* A loop fires on its whole spine, with the rule for that number of arguments; an open `Nat.succ t`
+  fires only where `t` is a literal or the field.
+* `litOpsOk`, once per declaration that specialises: the operations are definitions, the truth
+  values constructors without fields, `Nat.succ` a constructor.  `EnvWF` does not say so.
+
+*The relation.*  `WhnfLe t q` (`Verify/WhnfLe.lean`): applied to any arguments, `t` has `q`'s good
+answers under the pure `whnf`.  `OpenLe nv A t q` (`Verify/OpenLe.lean`): every closed instance of `t`,
+applied to as many arguments as `A` allows, does.  `unspec S e` (`Verify/Cached/Unspec.lean`): the
+term with its specialised recursors unfolded, a function that commutes with substitution on
+well-formed terms (`SpecOK`).  Every step of the loops is a law of `OpenLe`: β, ζ, δ, operations on
+literals, projections, ι (`Verify/Cached/LoopIota.lean`), a normalised body at arguments
+(`OpenLe.betaInst`).  The main lemma is `OpenLe.fire` (`Verify/Cached/LoopInv.lean`): `R as` reduces
+as the rule stored for the major premise's constructor, normalised once, at the parameters and
+fields.  No obstruction showed.
+
+*What is left.*  (1) `LoopOK`, the invariant of `LoopState`, in `CSOK`.  (2) The plain functions at
+`.full` and `.cheap`: the old proofs, `at'` fixed.  (3) Every cached function only adds specialised
+recursors: one lemma per function, as in `KnotCongr`, so that a term keeps its meaning across a
+call.  (4) The functions at `.loops`: the post is `SpecOK`, `OpenLe` between the unfolded input and
+answer, and, where no recursor is specialised at the end, the equation with the pure run, which
+the plain memos need.
