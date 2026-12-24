@@ -14,7 +14,7 @@ architecture differs from the fragment's on the features they share.
 field of a structure value `e`. For every inductive type with one
 constructor and no index the checker stores #src("ConLeche/Kernel/Install.lean", 63, 70)[a
 projection table], the fields' types read off the constructor. The
-real checker #src("ConLeche/Rules/Rel.lean", 195, 210)[reduces a projection of a
+real checker #src("ConLeche/Rules/Rel.lean", 200, 215)[reduces a projection of a
 constructor application to that field] and #src("ConLeche/Rules/Rel.lean", 702, 710)[infers its type from
 the table]\; in the model a structure value is the tagged tuple of
 @sec:ext-eta and a projection reads a component, which
@@ -35,7 +35,7 @@ more indices, so this document skips it.]
 strings are terms of their own; the checker expands a numeral to its
 constructor form when reduction needs it
 (#src("ConLeche/Rules/Rel.lean", 151, 153)[natLit]), reduces a string's
-first field to its bytes (#src("ConLeche/Rules/Rel.lean", 157, 159)[strProj]) and folds #src("ConLeche/Rules/Rel.lean", 168, 171)[`Nat.succ`] and #src("ConLeche/Rules/Rel.lean", 175, 180)[the
+first field to its bytes (#src("ConLeche/Rules/Rel.lean", 157, 159)[strProj]) and folds #src("ConLeche/Rules/Rel.lean", 173, 176)[`Nat.succ`] and #src("ConLeche/Rules/Rel.lean", 180, 185)[the
 binary `Nat` operations] on literals with machine arithmetic. The folding is sound only for
 the operations as the toolchain defines them, so the checker compares
 each stream's definition against #src("ConLeche/Kernel/NatOpPins.lean", 8, 21)[a pinned copy] and the model
@@ -131,10 +131,10 @@ of the free variables, #src("ConLeche/Semantics/Eval.lean", 19, 20)[by the depth
 So opening a binder at a value only sets that valuation at one depth,
 and no variable is ever shifted; a stored term, having no free
 variable, reads alike at every valuation. The
-#src("ConLeche/Semantics/EvalWD.lean", 112, 114)[semantic invariant] is
+#src("ConLeche/Semantics/EvalWD.lean", 141, 143)[semantic invariant] is
 the paper's on the same terms, with clauses for projections and
 literals. In place of a satisfied context, the claims ask that
-#src("ConLeche/Semantics/EvalWD.lean", 594, 597)[every free variable's value lies in what its own type annotation denotes]
+#src("ConLeche/Semantics/EvalWD.lean", 652, 655)[every free variable's value lies in what its own type annotation denotes]
 (#src("ConLeche/Model/Claims.lean", 50, 54)[the inference claim], for instance).
 
 *Six relations, and a mode index.* Beside reduction,
@@ -183,7 +183,7 @@ is equality because of their declarations' own clauses, and the checker accepts 
 declaring them only as the prelude does, which the corollaries use.
 
 The proofs' own model is of the environment the checker builds:
-#src("ConLeche/Model/Env/EnvModel.lean", 72, 91)[an assignment of the same shape], read by the same
+#src("ConLeche/Model/Env/EnvModel.lean", 76, 95)[an assignment of the same shape], read by the same
 `Expr.eval`, with laws about the stored constants. Since the checker stores every record
 as the stream carries it,
 #src("ConLeche/Model/IsModelBridge.lean", 256, 257)[the bridge] reads the input's clauses off

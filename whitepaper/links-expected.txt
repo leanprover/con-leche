@@ -2846,11 +2846,7 @@
    318        WellDenoted M φ ρ (v.instL ci.lparams ls) ∧
    319        interp M φ ρ (v.instL ci.lparams ls) = M c (ls.map (Level.eval φ))
 
-== ConLeche/Model/Env/EnvModel.lean#L72-L91
-    72    `Model/Env/BasisPinned.lean`) -/
-    73    basis_pinned : BasisPinned env M
-    74  
-    75  /-- **The environment model** (see the module docstring). -/
+== ConLeche/Model/Env/EnvModel.lean#L76-L95
     76  structure EnvModel (env : Env) where
     77    /-- the shared, model-free environment well-formedness -/
     78    wf : EnvWF env
@@ -2867,6 +2863,10 @@
     89    (`Level.assign` reads a missing value as `0`): a use at the wrong level count, which `eval`
     90    reads as junk, reads the value too, so a δ-step the checker takes without an arity check
     91    (`unwrapIdDefs`) is sound -/
+    92    defn : ∀ n cv value hint, env.find? n = some (.defnInfo cv value hint) →
+    93      ∀ vals : List Nat,
+    94        M n vals = eval M (Level.assign cv.levelParams vals) σ₀ ρ₀ value ∧
+    95          WellDenoted M (Level.assign cv.levelParams vals) σ₀ ρ₀ value
 
 == whitepaper/Fragment/EnvModel.lean#L366-L375
    366  /-- The empty environment has a model: any assignment, vacuous laws. -/
@@ -7353,12 +7353,7 @@
     69          (blockTables p rest).map (⟨ms.declared.name, p.lps, p.nP, c.1.name, c.2, bodies⟩ :: ·)
     70      | none => blockTables p rest
 
-== ConLeche/Rules/Rel.lean#L195-L210
-   195        byteLitStored env = true →
-   196        Red env d a wa → rawByteLit? wa = some b →
-   197        Red env d i wi → rawNatLit? wi = some n →
-   198        Red env d (.app (.app (.const byteArrayGetAsNatName []) a) i)
-   199          (.lit (.natVal (byteGetAsNat b n)))
+== ConLeche/Rules/Rel.lean#L200-L215
    200    /-- **The structural projection** `proj_i (ctor p⃗ x⃗) ↦ x_i`
    201    (`whnfCoreBody`'s `.proj` clause, `Kernel/Core.lean`), driven by
    202    the projection table, with the
@@ -7370,6 +7365,11 @@
    208        e.getAppFn = .const entry.ctor us →
    209        i < entry.numFields →
    210        e.getAppArgs.length = entry.numParams + entry.numFields →
+   211        us.length = entry.levelParams.length →
+   212        env.find? entry.ctor = some (.ctorInfo cvC nP nF induct) →
+   213        (Expr.peelPis e.getAppArgs.length
+   214          (cvC.type.instantiateLevelParams cvC.levelParams us)).isSome = true →
+   215        Red env d (.proj sn i e) (e.getAppArgs.getD (entry.numParams + i) (.bvar 0))
 
 == ConLeche/Rules/Rel.lean#L702-L710
    702    | proj {g : Grade} {d : Nat} {sn : Name} {i : Nat} {pe tpe te : Expr}
@@ -7428,19 +7428,19 @@
    158        strLitStored env = true → strTableOk env = true →
    159        Red env d (.proj stringName 0 (.lit (.strVal s))) (.lit (.byteArrayVal s.toUTF8))
 
-== ConLeche/Rules/Rel.lean#L168-L171
-   168    | byteProj {d : Nat} {b : ByteArray} :
-   169        byteLitStored env = true → byteTableOk env = true →
-   170        Red env d (.proj byteArrayName 0 (.lit (.byteArrayVal b))) (byteLitData b)
-   171    /-- **`Nat.succ` packing** (`reduceNat`, `Kernel/Core.lean`): the
-
-== ConLeche/Rules/Rel.lean#L175-L180
+== ConLeche/Rules/Rel.lean#L173-L176
+   173    | natSucc {d : Nat} {a w : Expr} {n : Nat} :
+   174        natLitStored env = true →
    175        Red env d a w → rawNatLit? w = some n →
    176        Red env d (.app (.const natSuccName []) a) (.lit (.natVal (n + 1)))
-   177    /-- **Binary `Nat` acceleration** (`reduceNat`, `Kernel/Core.lean`):
-   178    an operation, by name, on two arguments that reduce to literal readings
-   179    folds to `natOpResult`. -/
+
+== ConLeche/Rules/Rel.lean#L180-L185
    180    | natOp {d : Nat} {c : Name} {a wa b wb r : Expr} {n₁ n₂ : Nat} :
+   181        c ∈ natBinOpNames →
+   182        Red env d a wa → rawNatLit? wa = some n₁ →
+   183        Red env d b wb → rawNatLit? wb = some n₂ →
+   184        natOpResult c n₁ n₂ = some r →
+   185        Red env d (.app (.app (.const c []) a) b) r
 
 == ConLeche/Kernel/NatOpPins.lean#L8-L21
      8  `#load_natop_pins` below splices, per **committed dump** listed —
@@ -7597,16 +7597,16 @@
     19  * `σ : Nat → V` gives every free variable a set, **by its level** (the checker's `fvar idx`
     20    is the binder opened at depth `idx`), so no free variable is ever shifted;
 
-== ConLeche/Semantics/EvalWD.lean#L112-L114
-   112  noncomputable def charListVal (M : Name → List Nat → V) (cs : List Char) : V :=
-   113    cs.foldr (init := app (M ConLeche.listNilName [0]) (M ConLeche.charName []))
-   114      fun c acc =>
+== ConLeche/Semantics/EvalWD.lean#L141-L143
+   141  /-- **The semantic invariant on checker terms** (see the module docstring). -/
+   142  def WellDenoted (M : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Nat → V) :
+   143      (BVarIdx → V) → Expr → Prop
 
-== ConLeche/Semantics/EvalWD.lean#L594-L597
-   594        obtain ⟨h1, h2⟩ := byteLitOk_congr hM hb s.toUTF8
-   595        simp only [WD_strLit, StrLitOk, h1, h2, hM _ hO]
-   596      | byteArrayVal b =>
-   597        exact (byteLitOk_congr hM (by simpa [ConLeche.Expr.constsResolve] using h) b).1
+== ConLeche/Semantics/EvalWD.lean#L652-L655
+   652  /-- **The free variables are well-placed at `σ`**: every leaf's value lies in what its
+   653  annotation denotes, and the annotation is a graded type (see the module docstring). -/
+   654  def FvarsOk (M : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Nat → V) (e : Expr) : Prop :=
+   655    ∀ l ∈ e.fvarLeaves, σ l.1 ∈ˢ eval M φ σ ρ₀ l.2 ∧ WellDenotedTy M φ σ ρ₀ l.2
 
 == ConLeche/Model/Claims.lean#L50-L54
     50  /-- Inference, establishment: the subject's grading is a conclusion. -/
@@ -7706,11 +7706,7 @@
 == ConLeche/Kernel/Inductives/IotaEq.lean#L108
    108  def iotaEqOf (cv : ConstantVal) (mI rP i : Nat) (rl : RecRule) : Option IotaEqn := do
 
-== ConLeche/Model/Env/EnvModel.lean#L72-L91
-    72    `Model/Env/BasisPinned.lean`) -/
-    73    basis_pinned : BasisPinned env M
-    74  
-    75  /-- **The environment model** (see the module docstring). -/
+== ConLeche/Model/Env/EnvModel.lean#L76-L95
     76  structure EnvModel (env : Env) where
     77    /-- the shared, model-free environment well-formedness -/
     78    wf : EnvWF env
@@ -7727,6 +7723,10 @@
     89    (`Level.assign` reads a missing value as `0`): a use at the wrong level count, which `eval`
     90    reads as junk, reads the value too, so a δ-step the checker takes without an arity check
     91    (`unwrapIdDefs`) is sound -/
+    92    defn : ∀ n cv value hint, env.find? n = some (.defnInfo cv value hint) →
+    93      ∀ vals : List Nat,
+    94        M n vals = eval M (Level.assign cv.levelParams vals) σ₀ ρ₀ value ∧
+    95          WellDenoted M (Level.assign cv.levelParams vals) σ₀ ρ₀ value
 
 == ConLeche/Model/IsModelBridge.lean#L256-L257
    256  theorem isModel_of_envModelS {R : ConstantInfo → Prop} {env : Env} (m : EnvModel V env)

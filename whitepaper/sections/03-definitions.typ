@@ -159,7 +159,7 @@ environment gives one (@thm:accepted-model).
 
 #real[
   The real proof's model carries the same two laws among others
-  (#src("ConLeche/Model/Env/EnvModel.lean", 72, 91)[the environment model]).
+  (#src("ConLeche/Model/Env/EnvModel.lean", 76, 95)[the environment model]).
 ]
 
 The empty environment #src("whitepaper/Fragment/EnvModel.lean", 366, 375)[has a model]:
