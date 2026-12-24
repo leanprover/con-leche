@@ -83,11 +83,11 @@ theorem knot_induct (mode : CheckMode) (env : Env)
     (fun f => ∀ e, Pinf e (f e)) (fun f => ∀ e, Pwh e (f e))
     (admissible_pi_apply _ awc) (admissible_pi_apply _ aio) (admissible_pi_apply _ adq)
     (admissible_pi_apply _ ainf) (admissible_pi_apply _ awh)
-    (fun wc io dq inf wh hwc hio hdq hinf hwh => swc wc io dq inf wh hwc hio hdq hinf hwh)
-    (fun wc io dq wh hwc hio hdq hwh => sio wc io dq wh hwc hio hdq hwh)
-    (fun wc io dq inf wh hwc hio hdq hinf hwh => sdq wc io dq inf wh hwc hio hdq hinf hwh)
-    (fun wc io dq inf wh hwc hio hdq hinf hwh => sinf wc io dq inf wh hwc hio hdq hinf hwh)
-    (fun wc io dq inf wh hwc hio hdq hinf hwh => swh wc io dq inf wh hwc hio hdq hinf hwh)
+    (by intros; apply swc <;> assumption)
+    (by intros; apply sio <;> assumption)
+    (by intros; apply sdq <;> assumption)
+    (by intros; apply sinf <;> assumption)
+    (by intros; apply swh <;> assumption)
   intro eager
   exact ⟨h.1 eager, h.2.2.2.2 eager, h.2.2.2.1 eager, h.2.2.1 eager, h.2.1 eager⟩
 

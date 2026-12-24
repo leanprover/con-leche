@@ -186,7 +186,7 @@ theorem parseChunks_jsonWithTheoremFalse {chunks : List ByteArray}
     rw [bytes_eq_of_size_lt hsz, heq, template_split]
     simp only [String.toUTF8_eq_toByteArray, String.toByteArray_append, ByteArray.data_append,
       Array.toList_append, ← lit_eq_toByteArray, lit_append, lit_nl, List.append_assoc,
-      List.cons_append, List.nil_append]
+      List.cons_append, List.nil_append] <;> rfl
   rw [hb] at hp'
   cases hpl : parseLines .init _ 0 with
   | none => rw [hpl] at hp'; simp [Except.toOption] at hp'
