@@ -215,7 +215,7 @@ def specialisable (find? : Name → Option ConstantInfo) (cv : ConstantVal) (us 
 
 /-- The constants the core computes with are what it takes them for, where they are stored: the
 operations on literals definitions, the truth values constructors without fields, and `Nat.succ` a
-constructor.  Loops are specialised only
+constructor; and `Nat.zero` is stored, as a constructor.  Loops are specialised only
 then.  (Every operation is checked at its declaration; a type former or a constructor could take
 its name.) -/
 def litOpsOk (find? : Name → Option ConstantInfo) : Bool :=
@@ -230,9 +230,10 @@ def litOpsOk (find? : Name → Option ConstantInfo) : Bool :=
     | none => true
     | some (.ctorInfo cv ..) => !cv.type.isForallE
     | _ => false) &&
-  match find? natSuccName with
+  (match find? natSuccName with
   | none | some (.ctorInfo ..) => true
-  | _ => false
+  | _ => false) &&
+  find? natZeroName matches some (.ctorInfo ..)
 
 /-- Add the loose bound variables of `e` at binder depth `d` to a set, as indices at depth `0`
 (a memoised walk). -/

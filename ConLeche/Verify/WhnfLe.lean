@@ -282,6 +282,7 @@ structure LoopEnv (env : Env) : Prop where
   bools : ∀ c ∈ [boolTrueName, boolFalseName], ∀ ci, env.find? c = some ci →
     ∃ cv nP nF T, ci = .ctorInfo cv nP nF T ∧ cv.type.isForallE = false
   succ : ∀ ci, env.find? natSuccName = some ci → ∃ cv nP nF T, ci = .ctorInfo cv nP nF T
+  zero : ∃ cv nP nF T, env.find? natZeroName = some (.ctorInfo cv nP nF T)
 
 /-- `reduceNat` reads a spine of one or two arguments, headed by an operation or `Nat.succ`. -/
 theorem reduceNat_none_of_head {r : CoreFns} {e : Expr}
