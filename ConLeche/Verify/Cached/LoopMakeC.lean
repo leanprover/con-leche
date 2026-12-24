@@ -468,4 +468,81 @@ theorem foldProjM_run {sn : Name} {j : Nat} {b : Expr} {o : Option Expr} {s s' :
       rfl
     · obtain ⟨rfl, rfl⟩ := run_pure.mp h; exact ⟨.refl hs, fun _ h => nomatch h⟩
 
+/-! ## Specialising what a body is stuck on -/
+
+theorem getProjSpecsM_run : ∀ (projs : List (Name × Nat)) {i i' : Nat} {sr : SpecRec} {s s' : CState},
+    CSOK mode eager env s → LoopEnv env → s.loops.specs[i]? = some sr →
+    getProjSpecsM i projs s = .ok (i', s') → LStep mode eager env s s' ∧
+      s'.loops.specs[i']? = some { sr with projs := sr.projs ++ projs }
+  | [], i, i', sr, s, s', hs, _, hi, h => by
+    obtain ⟨rfl, rfl⟩ := run_pure.mp h
+    exact ⟨.refl hs, by simpa using hi⟩
+  | (sn, j) :: projs, i, i', sr, s, s', hs, hE, hi, h => by
+    rw [getProjSpecsM, run_get_bind] at h
+    simp only [hi] at h
+    obtain ⟨i₁, s₁, h₁, h⟩ := run_bind.mp h
+    obtain ⟨hst, hi₁⟩ := getProjSpecM_run hs hE hi h₁
+    obtain ⟨hst', hi'⟩ := getProjSpecsM_run projs hst.ok hE hi₁ h
+    exact ⟨hst.trans hst', by simpa [List.append_assoc] using hi'⟩
+
+theorem foldl_app_bvars : ∀ (ps : List Nat) (f : Expr),
+    ps.foldl (fun f j => Expr.app f (.mkBvar j)) f = mkAppN f (ps.map Expr.bvar)
+  | [], _ => rfl
+  | j :: ps, f => by
+    rw [List.foldl_cons, Expr.mkBvar_eq]
+    exact foldl_app_bvars ps _
+
+/-- **`specAppM`'s answer stands for the recursor's application.** -/
+theorem specAppM_run {c : Name} {us : List Level} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
+    {pre : Array Expr} {projs : List (Name × Nat)} {args : Array Expr} {k : Nat} {r : Expr}
+    {s s' : CState} (hs : CSOK mode eager env s) (hE : LoopEnv env)
+    (hf : SpecFacts env c us mI rP isK rules) (hpre : pre.size = rP)
+    (hok : ∀ a ∈ pre.toList, SpecOK s.loops.specs a 0) {d : Nat}
+    (hws : ∀ a ∈ pre.toList, WScoped d (unspec s.loops.specs a))
+    (hargs : ∀ a ∈ args.toList.drop k, SpecOK s.loops.specs a 0)
+    (hlen : mI - rP + 1 ≤ (args.toList.drop k).length)
+    (h : specAppM c us mI rP isK rules pre projs args k s = .ok (r, s')) :
+    LStep mode eager env s s' ∧ SpecOK s'.loops.specs r 0 ∧
+      unspec s'.loops.specs r = mkAppN (projChain projs (mkAppN (.const c us)
+        (pre.toList.map (unspec s.loops.specs) ++
+          ((args.toList.drop k).map (unspec s.loops.specs)).take (mI - rP + 1))))
+        (((args.toList.drop k).map (unspec s.loops.specs)).drop (mI - rP + 1)) := by
+  unfold specAppM at h
+  obtain ⟨⟨i, ps⟩, s₁, h₁, h⟩ := run_bind.mp h
+  obtain ⟨i', s₂, h₂, h⟩ := run_bind.mp h
+  obtain ⟨rfl, rfl⟩ := run_pure.mp h
+  obtain ⟨hst₁, -, sr, hsr⟩ := getSpecM_run hs hE hf hpre hok hws h₁
+  obtain ⟨hst₂, hi'⟩ := getProjSpecsM_run projs hst₁.ok hE hsr.get h₂
+  have hst := hst₁.trans hst₂
+  rw [hsr.projs, List.nil_append] at hi'
+  let sr' : SpecRec := { sr with projs := projs }
+  have hmp : sr'.majorPos = ps.length + (mI - rP) := by
+    show sr.k + (sr.mI - sr.rP) = _; rw [hsr.k_eq, hsr.mI_eq, hsr.rP_eq]
+  have hr : mkAppRange (ps.foldl (fun f j => Expr.app f (.mkBvar j)) (specConst i')) args k args.size =
+      mkAppN (specConst i') (ps.map Expr.bvar ++ args.toList.drop k) := by
+    rw [mkAppRange_eq, List.take_of_length_le (by simp), foldl_app_bvars, mkAppN_append]
+  rw [hr]
+  have hsp := specConst_spine (sr := sr') hi' (as := ps.map Expr.bvar ++ args.toList.drop k)
+    (by
+      refine Nat.le_trans sr'.need_le ?_
+      rw [hmp, List.length_append, List.length_map]; omega)
+    (fun a ha => by
+      rcases List.mem_append.mp ha with ha | ha
+      · obtain ⟨n, -, rfl⟩ := List.mem_map.mp ha; trivial
+      · exact (hargs a ha).grow hst.le)
+  refine ⟨hst, hsp.1, ?_⟩
+  rw [hsp.2, SpecRec.term_eq, List.map_append, unspec_map_grow hst.le hargs]
+  have hb : (ps.map Expr.bvar).map (unspec s₂.loops.specs) = ps.map Expr.bvar := by
+    rw [List.map_map]; exact List.map_congr_left fun _ _ => rfl
+  have hk : sr'.k = (ps.map Expr.bvar).length := by rw [List.length_map]; exact hsr.k_eq
+  have hout : sr'.out.instantiateLift (ps.map Expr.bvar).reverse =
+      mkAppN (.const c us) (pre.toList.map (unspec s.loops.specs)) := by
+    have := hsr.out; rwa [unspec_map_grow hst₁.le hok] at this
+  rw [hb, hk, List.take_left' rfl, List.drop_left' rfl, hmp, hout, List.length_map, ← mkAppN_append,
+    show ps.length + (mI - rP) + 1 - ps.length = mI - rP + 1 by omega]
+  congr 1
+  rw [List.drop_append, List.drop_of_length_le (by simp; omega), List.nil_append, List.length_map]
+  congr 1
+  omega
+
 end ConLeche.Cached

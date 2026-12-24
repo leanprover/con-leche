@@ -348,24 +348,23 @@ def specRuleBodyM (fe : FEnv) (i : Nat) (sr : SpecRec) (rl : RecRule) : CheckCM 
     (specConst i)
   pure (Expr.instantiateLiftC body (sr.pre.toList.reverse ++ [R]) rl.nfields)
 
+/-- The specialised recursor number `i`, projected by `projs`. -/
+def getProjSpecsM (i : Nat) : List (Name × Nat) → CheckCM Nat
+  | [] => pure i
+  | (sn, j) :: projs => do
+    match (← get).loops.specs[i]? with
+    | some sr => getProjSpecsM (← getProjSpecM i sr sn j) projs
+    | none => throw (.internal "getProjSpecsM: no such specialised recursor")
+
 /-- The recursor `c.{us}` at the prefix `pre`, projected (`projs`) and applied to `args[s:]`, as its
-specialised recursor's application (`none`: it cannot be made). -/
+specialised recursor's application. -/
 def specAppM (c : Name) (us : List Level) (mI rP : Nat) (isK : Bool)
     (rules : List RecRule) (pre : Array Expr) (projs : List (Name × Nat)) (args : Array Expr)
-    (s : Nat) : CheckCM (Option Expr) := do
+    (s : Nat) : CheckCM Expr := do
   let (i, ps) ← getSpecM c us mI rP isK rules pre
-  let i? ← projs.foldlM (init := some i) fun i? (sn, j) => do
-    match i? with
-    | none => pure none
-    | some i =>
-      match (← get).loops.specs[i]? with
-      | some sr => pure (some (← getProjSpecM i sr sn j))
-      | none => pure none
-  match i? with
-  | none => pure none
-  | some i =>
-    let f := ps.foldl (fun f j => Expr.app f (.mkBvar j)) (specConst i)
-    pure (some (mkAppRange f args s args.size))
+  let i ← getProjSpecsM i projs
+  let f := ps.foldl (fun f j => Expr.app f (.mkBvar j)) (specConst i)
+  pure (mkAppRange f args s args.size)
 
 mutual
 
@@ -380,8 +379,7 @@ def specialiseM (find? : Name → Option ConstantInfo) (e : Expr) : CheckCM Expr
     | some (.recInfo cv mI rP isK rules) =>
       if mI < args.size && specialisable find? cv us mI rP isK rules then do
         let major ← specialiseArgM find? e (args.size - 1 - mI)
-        pure ((← specAppM c us mI rP isK rules (args.extract 0 rP) []
-          (args.set! mI major) rP).getD e)
+        specAppM c us mI rP isK rules (args.extract 0 rP) [] (args.set! mI major) rP
       else pure e
     | _ => pure e
   | .fvar .. => do
@@ -392,9 +390,9 @@ def specialiseM (find? : Name → Option ConstantInfo) (e : Expr) : CheckCM Expr
       if sr.majorPos < args.size &&
           (args.extract 0 sr.k).any (fun a => !(a matches .bvar _)) then do
         let major ← specialiseArgM find? e (args.size - 1 - sr.majorPos)
-        pure ((← specAppM sr.recN sr.us sr.mI sr.rP sr.isK sr.rules
+        specAppM sr.recN sr.us sr.mI sr.rP sr.isK sr.rules
           (sr.pre.map (instRevRangeAt (args.any isOpen) · args 0 sr.k)) sr.projs
-          (args.set! sr.majorPos major) sr.k).getD e)
+          (args.set! sr.majorPos major) sr.k
       else pure e
     | none => pure e
   | _ => pure e
