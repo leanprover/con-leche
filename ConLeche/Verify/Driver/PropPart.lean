@@ -32,7 +32,7 @@ open Std.WP
 /-! ## The cached inference is `TypeIsProp` -/
 
 private theorem csok_empty (env : Env) : CSOK .verified false env ({} : CState) := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ModeMemosOK.empty⟩ <;>
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, .empty _, ModeMemosOK.empty⟩ <;>
     (intros; simp_all)
 
 /-- **An accepted inference is `TypeIsProp`**: `typeIsPropC` answering `true` from the empty

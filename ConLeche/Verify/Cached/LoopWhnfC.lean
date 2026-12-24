@@ -464,10 +464,13 @@ theorem whnfTopC_spec (ih : SSimC .verified eager env f) (il : LSim eager env f)
       CSOK .verified eager env s' ∧ whnfBody (pureFns .verified eager env) env d e = .ok v ∧
         WScoped d v := fun hs h => run_spec (whnfBodyC_spec ih henv hs hw) h
   rw [whnfTopI.eq_def] at h
+  replace h := run_get_bind.mp h
   split at h
   · exact plain hs h
-  rename_i ho
-  have ho : isOpen e = false := by simpa using ho
+  rename_i hc
+  have ho : isOpen e = false := by
+    simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at hc; exact hc.1
+  clear hc
   obtain ⟨r, s₁, h₁, h⟩ := run_bind.mp h
   -- the loop's answer
   have key : ∃ e', SpecOK s₀.loops.specs e' 0 ∧ unspec s₀.loops.specs e' = e ∧

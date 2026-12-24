@@ -299,9 +299,9 @@ structure CSOKF (s : CState) : Prop where
 theorem CSOK.residue {env : Env} {s : CState} (h : CSOK mode eager env s) :
     CSOKF s := ⟨h.lnz, h.eqv⟩
 
-/-- A declaration's fresh state, empty memos at a maximum `Nat` size, carries the residue. -/
-theorem CSOKF.fresh (maxNatSize : Nat) : CSOKF ({ maxNatSize := maxNatSize } : CState) := by
-  refine ⟨?_, ?_⟩ <;> (intros; simp_all)
+/-- A declaration's fresh state, empty memos at its configuration, carries the residue. -/
+theorem CSOKF.fresh (cfg : Config) : CSOKF (CState.init cfg) := by
+  refine ⟨?_, ?_⟩ <;> (intros; simp_all [CState.init])
 
 /-! ## Flush
 

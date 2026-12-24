@@ -1879,9 +1879,10 @@ termination_by (lv, 38, 1, 0)
 /-- **`whnf` of a term outside the loop**: on the loop's own memos, and with them its answer, once a
 recursor is specialised.  An answer that is not `whnf`'s (`isWhnfAnswer`) is computed again without
 specialisation; one that is leaves the loop (`unspecM`).  A term with a loose bound variable (none
-that the checker builds) does not enter the loop, where such a term is part of a body. -/
+that the checker builds) does not enter the loop, where such a term is part of a body.  Nor does any
+where the configuration does not evaluate loops partially (`LoopState.enabled`). -/
 def whnfTopI (eager : Bool) (lv : Nat) (d : Nat) (e : Expr) : CheckCM Expr := do
-  if isOpen e then whnfBodyI eager lv .full d e
+  if isOpen e || !(← get).loops.enabled then whnfBodyI eager lv .full d e
   else do
     let r ← whnfEnterI eager lv d e
     if !(← hasSpecsM) then pure r
