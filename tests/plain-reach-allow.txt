@@ -473,6 +473,8 @@ ConLeche.propextName
 
 # ConLeche.Kernel.TrustAxioms — the trust-axiom pins (constants)
 ConLeche.boolCvA
+ConLeche.computedAxiomMsg
+ConLeche.computedName
 ConLeche.nativeAxiomTactic?
 ConLeche.nonStdAxiomMsg
 ConLeche.ofReduceBoolA

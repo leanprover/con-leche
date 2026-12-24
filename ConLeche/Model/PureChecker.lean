@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.IsModel
+public import ConLeche.IsModelWithAxioms
 public import ConLeche.Cached.Decls
 import ConLeche.Model.IsModelRename
 import ConLeche.Verify.Cached.MainC
@@ -44,7 +44,7 @@ theorem checkDecls_isModel (V : Type w) [SetTheory V]
     (cfg : Cached.Config) (hv : cfg.mode = .verified) (pins : List NatOpPinSet)
     (ds : Array Declaration) (accepted : (checkDecls cfg pins ds).isOk) :
     ∃ model, ∀ ds', ds' <+: ds.toList →
-      (cfg.allowAxioms = true → ∀ a ∈ nonStdAxioms ds', NonemptyType model a) →
+      (cfg.allowAxioms = true → ∀ a ∈ nonStdAxioms ds', Satisfiable model a) →
       IsModel V model (· ∈ constantsOf ds') := by
   cases h : checkDecls cfg pins ds with
   | error e => rw [h] at accepted; cases accepted
@@ -61,7 +61,7 @@ theorem model_exists_allowAxioms (V : Type w) [SetTheory V]
     (cfg : Cached.Config) (hv : cfg.mode = .verified) (pins : List NatOpPinSet)
     (ds : Array Declaration) (accepted : (checkDecls cfg pins ds).isOk) :
     ∃ model, ∀ ds', ds' <+: ds.toList →
-      (∀ a ∈ nonStdAxioms ds', NonemptyType model a) →
+      (∀ a ∈ nonStdAxioms ds', Satisfiable model a) →
       IsModel V model (· ∈ constantsOf ds') :=
   have ⟨model, h⟩ := checkDecls_isModel V cfg hv pins ds accepted
   ⟨model, fun ds' hp hne => h ds' hp fun _ => hne⟩

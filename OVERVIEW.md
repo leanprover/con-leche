@@ -815,7 +815,7 @@ The proof connects the executable checker to the model in stages:
   correspond to steps of the memo-free checker in
   `ConLeche/Kernel/`.
 * The model proof carries its environment invariant along the run
-  ([`declsRun_model`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/DeclsRun.lean#L48-L51)).
+  ([`pureRun_models`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Fold.lean#L1016-L1021)).
   In particular, [`checkDecls_sound`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/MainC.lean#L48-L50)
   gives a model for an environment accepted in verified mode.
 * `ConLeche/Semantics/` proves the laws of the evaluation over the
@@ -1395,7 +1395,7 @@ how it handles compiler-trust declarations.
 ### Standard axioms and `sorryAx`
 
 The checker accepts `propext` and `Classical.choice` after checking their
-[pinned types and prerequisite inductive shapes](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/StdAxioms.lean#L185-L214).
+[pinned types and prerequisite inductive shapes](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/StdAxioms.lean#L179-L208).
 Both are true in the set model: `propext` by extensionality of
 propositions and `Classical.choice` by choice. `Quot.sound` belongs to
 the pinned `Quot` block.

@@ -45,7 +45,7 @@ every prefix. -/
 theorem checkDecls_models (V : Type w) [SetTheory V] {ds : Array Declaration} {env' : Env}
     (h : checkDecls cfg pins ds = .ok env') :
     ∃ M : Name → List Nat → V, ∀ ds', ds' <+: ds.toList →
-      (cfg.allowAxioms = true → ∀ a ∈ nonStdAxioms ds', NonemptyType M a) →
+      (cfg.allowAxioms = true → ∀ a ∈ nonStdAxioms ds', Satisfiable M a) →
       ∃ E, PureRun cfg.allowAxioms pins ds' Env.empty E ∧ (ds' = ds.toList → E = env') ∧
         FoldInv V E M := by
   obtain ⟨n, fe, r, rfl⟩ := checkDecls_run cfg h

@@ -130039,3 +130039,46 @@ term no longer peels an iteration.  On the cached side `whnfBody_step` (`DiscC4`
 continuation as the body again, and the loop's lemma stays an induction on the cached budget.
 
 con-ron and con-agua mirror `whnfLoop` and `whnfLoopFuel`; their next sync follows.
+
+## TASK #683, part 2 — the theorem for runs with `--allow-axioms`: state at review (2026-12-24, agent/683-model, base master ce18ba0cb)
+
+Not landed.  One theorem over prefixes is proved, the target is stated, its route is tested.
+
+**Proved: prefixes** (`model_exists_allowAxioms`, `Model/PureChecker.lean`).  One model of every
+prefix of an accepted stream whose non-standard axioms have non-empty types in it.  The pure
+checker takes `allowAxioms`, so the bridge from the cached fold holds at both settings, and
+`cfg.allowAxioms = false` is gone from `DeclsRun.pureRun`, `declsRun_envWF`, `declsRun_scoped`,
+`checkDecls_envWF`, `declsRun_declares`, `checkDecls_consts` and
+`checkDecls_declaresFalse_of_constant`.  One induction along the pure run (`pureRun_models`,
+`Model/Fold.lean`) replaces `foldS`, `declsRun_model` and `pureRun_proofs`; `model_exists` is its
+case without the flag.  An axiom whose type is non-empty takes the step the pinned axioms take
+(`axiomCons`).
+
+**The target** (maintainer): per declaration, `IsModelWithAxioms` (`ConLeche/IsModelWithAxioms.lean`),
+conditional on the axioms `#print axioms` would list (`AxiomOf`).  Proved there: it is `IsModel`
+where all non-standard axioms are satisfiable; the readings "holds, or depends on an axiom whose
+type is empty" and by closed parts.
+
+**The target is false of today's checker, at an arbitrary pin list.**
+`tests/ConLecheTests/CertAxiomTests.lean`: certificates proved from `axiom bad : False` make a
+`Nat.div` that is constantly zero compute `4 / 2 = 2`, and `False` gets a proof that depends on no
+axiom.  At the shipped pins no such stream was found.  An attempt with a changed `Nat.le` fails as
+the pinned value of `Nat.div` matches on `Nat.le`'s two constructors.  But nothing proves there is
+none: ten of the eleven certified entries have certificates that use lemmas of the stream
+(`Nat.ble_eq_true_of_le`, `Nat.lt_irrefl`, …), and only the `Decidable` eliminators' types are
+pinned.  The rule proposed: with the flag, no constant the checker computes with and no
+constant a certificate reads may depend on a non-standard axiom.  Measured on `Init` at v4.37.0:
+every certificate depends on `propext` and `Classical.choice` at most, so the rule refuses nothing
+there.  It is a walk over the closure of some hundred names, once per run.  In a modular run
+`Init.Data.Nat.Gcd` and `Init.Data.Nat.Bitwise.Basic` need the proofs of other modules for it.
+
+**The route.**  Keep a model of the good part `G` of the environment (the constants whose axioms are
+all satisfiable).  A good declaration mentions only names of `G`; show that its check over the whole
+environment is its check over `G`; then the existing step applies.  The core's half is there again:
+`knot_ext` (`Verify/EnvExt*`, deleted 0297c10a3), ported by replacing its hypothesis that an
+extension adds no definition by `ofListOn`'s answer, the one thing the core reads that no term need
+mention.  The rule above gives that answer.  The record's half is done for a theorem's record
+(`checkThm_ext`, `Verify/EnvExt/Decl.lean`).  Open, in lines: the inductive block's check, about
+1,360 lines of code that reads the environment, 2,000–3,000 (the cached simulation of the same functions is 3,300, `knot_ext`
+2,300 for the core); the certified operations' installs, 500–800; the other records, 250; the rule
+and its proof, 250; the fold over good parts, 500.  Modular checking comes on top.

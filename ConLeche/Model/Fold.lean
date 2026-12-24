@@ -8,6 +8,7 @@ public import ConLeche.Model.AxiomPin
 import ConLeche.Model.ReduceOps
 import ConLeche.Model.DivModCert
 import ConLeche.Model.ByteEqs
+public import ConLeche.IsModelWithAxioms
 public import ConLeche.Semantics.Bridge.Sound
 public import ConLeche.Semantics.DeclWF
 import ConLeche.Verify.Cached.PureRun
@@ -694,15 +695,15 @@ theorem mem_nonStdAxioms_one {cv cv' : ConstantVal} :
   cases h : ConLeche.standardAxioms.contains cv.name <;> simp_all
 
 /-- **Non-emptiness reads alike** in two models agreeing where the type resolves. -/
-theorem nonemptyType_congr {M M' : Name → List Nat → V} (hM : AgreeOn env M M')
+theorem satisfiable_congr {M M' : Name → List Nat → V} (hM : AgreeOn env M M')
     {cv : ConstantVal} (hr : cv.type.constsResolve env = true) :
-    ConLeche.NonemptyType M cv ↔ ConLeche.NonemptyType M' cv := by
-  unfold ConLeche.NonemptyType
+    ConLeche.Satisfiable M cv ↔ ConLeche.Satisfiable M' cv := by
+  unfold ConLeche.Satisfiable
   exact forall₂_congr fun vals _ => by rw [eval_congr_M hM ρ₀ hr]
 
 /-- **A type that is non-empty in the model has a leaf.** -/
 theorem exists_leafMem {M : Name → List Nat → V} {cv : ConstantVal}
-    (h : ConLeche.NonemptyType M cv) : ∃ A, LeafMem M cv A := by
+    (h : ConLeche.Satisfiable M cv) : ∃ A, LeafMem M cv A := by
   classical
   exact ⟨fun vals => if hl : vals.length = cv.levelParams.length then (h vals hl).choose else empty,
     fun vals hl => by simp only [hl, ↓reduceDIte]; exact (h vals hl).choose_spec⟩
@@ -712,7 +713,7 @@ non-standard axiom takes any member of its type, which `hax` says is non-empty. 
 theorem axiomStep (hind : IndTier V) (m : EnvModel V env) (hoff : OffBase env m.M)
     (hcov : LfpCover m []) {cv : ConstantVal} {env₂ : Env}
     (hR : DeclAxiomRun allow env cv env₂) (hb : ConLeche.basisNamesOk (.axiomDecl cv) = true)
-    (hax : allow = true → ∀ a ∈ ConLeche.nonStdAxioms [.axiomDecl cv], ConLeche.NonemptyType m.M a)
+    (hax : allow = true → ∀ a ∈ ConLeche.nonStdAxioms [.axiomDecl cv], ConLeche.Satisfiable m.M a)
     (hwf₂ : EnvWF env₂) : StepS V env m.M env₂ := by
   rcases hR with ⟨-, hq⟩ | ⟨hqs, type', hop, hcv, hbranch⟩
   · obtain ⟨m', hag, hL, _, hleaf⟩ := basisS_at_quot consTransport m hq hwf₂
@@ -863,7 +864,7 @@ theorem declStepS (hind : IndTier V) {env env₂ : Env} {d : Declaration}
     (hfr : ∀ c ∈ declConstants d allow, env.find? c.name = none)
     (hnew : ∀ n ci, env₂.find? n = some ci → env.find? n = none → ci ∈ declConstants d allow)
     (hpush : env₂ = env.pushDelta (declConstants d allow) (declTables d))
-    (hax : allow = true → ∀ a ∈ ConLeche.nonStdAxioms [d], ConLeche.NonemptyType m.M a) :
+    (hax : allow = true → ∀ a ∈ ConLeche.nonStdAxioms [d], ConLeche.Satisfiable m.M a) :
     StepS V env m.M env₂ ∧ NatFacts env₂ := by
   have hwf₂ : EnvWF env₂ := ConLeche.Semantics.declRun_envWF m.wf hrun
   -- the claims hold at the model re-valued off the stored names
@@ -871,9 +872,9 @@ theorem declStepS (hind : IndTier V) {env env₂ : Env} {d : Declaration}
   have hoff := m.normalize_offBase
   have hag0 : AgreeOn env m.M m.normalize.M := m.normalize_agree
   have hax : allow = true → ∀ a ∈ ConLeche.nonStdAxioms [d],
-      ConLeche.NonemptyType m.normalize.M a := by
+      ConLeche.Satisfiable m.normalize.M a := by
     intro ha a hm
-    exact (nonemptyType_congr hag0 (nonStdAxiom_resolves hrun.2.1 hm)).mp (hax ha a hm)
+    exact (satisfiable_congr hag0 (nonStdAxiom_resolves hrun.2.1 hm)).mp (hax ha a hm)
   generalize m.normalize = m₀ at hcov₀ hoff hag0 hax
   suffices h : StepS V env m₀.M env₂ ∧ NatFacts env₂ by
     obtain ⟨⟨m', h1, h2, h3⟩, hN'⟩ := h
@@ -985,13 +986,13 @@ values kept, where a non-standard axiom's type is non-empty. -/
 theorem FoldInv.step (hind : IndTier V) {env env₂ : Env} {d : Declaration}
     {M : Name → List Nat → V} (h : FoldInv V env M)
     (hd : checkDecl .verified (pureOps .verified) allow pins env d = .ok env₂)
-    (hax : allow = true → ∀ a ∈ ConLeche.nonStdAxioms [d], ConLeche.NonemptyType M a) :
+    (hax : allow = true → ∀ a ∈ ConLeche.nonStdAxioms [d], ConLeche.Satisfiable M a) :
     ∃ M' : Name → List Nat → V, AgreeOn env M M' ∧ FoldInv V env₂ M' := by
   obtain ⟨hPL, m, hcov, hN, hag⟩ := h
   have hrun := ConLeche.Semantics.checkDeclRun_ofEnvFactsK hd
   obtain ⟨⟨m', hag', hcov', hnew⟩, hN'⟩ := declStepS hind m hcov hN hrun
     (ConLeche.Cached.checkDecl_fresh hd).2 (checkDecl_new hd) (ConLeche.Cached.checkDecl_pushes hd)
-    fun ha a hm => (nonemptyType_congr hag (nonStdAxiom_resolves hrun.2.1 hm)).mpr (hax ha a hm)
+    fun ha a hm => (satisfiable_congr hag (nonStdAxiom_resolves hrun.2.1 hm)).mpr (hax ha a hm)
   have hagM : AgreeOn env M m'.M := fun n hn => (hag n hn).symm.trans (hag' n hn)
   refine ⟨m'.M, hagM, hPL.step m.wf (fun n ci hf => ?_) hagM hnew, m', hcov', hN', fun _ _ => rfl⟩
   rw [ConLeche.Cached.checkDecl_pushes hd]
@@ -1016,7 +1017,7 @@ theorem pureRun_models (hind : IndTier V) {ds : List Declaration} {E E' : Env}
     (hrun : ConLeche.PureRun allow pins ds E E') :
     ∀ {M : Name → List Nat → V}, FoldInv V E M →
     ∃ M' : Name → List Nat → V, AgreeOn E M M' ∧ ∀ ds', ds' <+: ds →
-      (allow = true → ∀ a ∈ ConLeche.nonStdAxioms ds', ConLeche.NonemptyType M' a) →
+      (allow = true → ∀ a ∈ ConLeche.nonStdAxioms ds', ConLeche.Satisfiable M' a) →
       ∃ E₁, ConLeche.PureRun allow pins ds' E E₁ ∧ (ds' = ds → E₁ = E') ∧ FoldInv V E₁ M' := by
   classical
   induction hrun with
@@ -1027,7 +1028,7 @@ theorem pureRun_models (hind : IndTier V) {ds : List Declaration} {E E' : Env}
     exact ⟨E, .nil E, fun _ => rfl, hM⟩
   | @cons d ds E E₁ E' hd rest ih =>
     intro M hM
-    by_cases hax : allow = true → ∀ a ∈ ConLeche.nonStdAxioms [d], ConLeche.NonemptyType M a
+    by_cases hax : allow = true → ∀ a ∈ ConLeche.nonStdAxioms [d], ConLeche.Satisfiable M a
     · obtain ⟨M₁, hag₁, hM₁⟩ := hM.step hind hd hax
       obtain ⟨M', hag', hall⟩ := ih hM₁
       have hag : AgreeOn E M M' := fun n hn => (hag₁ n hn).trans (hag' n (by
