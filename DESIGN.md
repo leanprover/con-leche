@@ -131429,3 +131429,43 @@ tables are con-ron's now, whose `whnf_stuck_tag` answers a lambda from its tag.
 
 No gain and no loss.  At 8 workers grind-field-kernel-cancel varies by 0.2 % from run to run with either
 binary.  Peak RSS on Mathlib 4.85 GiB against 4.88.
+
+## TASK #687 — `CSOK` is the tables of pure functions and the knot's memos (2026-12-24, agent/687-csok, base master af8498d6f)
+
+con-ron's Lean twin is to be proved against the cached core, its knot memos related to con-leche's entry by
+entry.  For a con-leche state it needs only that the tables of *pure* functions are right.  Every theorem about
+a reader of these tables asked for the whole `CSOK`, which also says that the knot's entries are answers of the
+pure core, so con-ron proved its own.  Proofs only: no checker file changed.
+
+**The structures** (`Verify/Cached/SimC.lean`):
+
+* `LevelTablesOK s`: `lnzC` and `eqvC`.  Free of the environment, so it is what a flush keeps and what the
+  declaration fold carries between two environments (the old `CSOKF`).
+* `PureTablesOK env s` extends it with `constTyAt`, `constValAt`, `ruleBodyAt` and `instC`.
+* `KnotMemosOK mode eager env s`: `ModeMemosOK` of the state's own memos (`plain`) and of the stored ones
+  (`eager`).  The seven clauses that `CSOK` repeated from `ModeMemosOK` are gone.
+* `CSOK` extends the two, as `tables` and `knot`.
+
+`knot.plain` is a field, not a parent: an inherited `loops` clause would speak of `s.modeMemos.loops`, which a
+`rw` with `s.loops` does not match, and Lean does not accept a theorem `CSOK.loops` beside an inherited field.
+
+**The frame.**  `PureFill env s s'`: `s'` has right tables of pure functions, and its mode memos, its eager set
+and its maximum `Nat` size are those of `s`.  A reader's triple goes from `PureTablesOK env s₀` to
+`PureFill env s₀ s'`.  Two `grind` patterns (`Grind.lean` §8) lift it: `CSOK.tables` at a reader's
+precondition, `CSOK.fill` at its post.  A walk names the reader's spec as before, with `(env := env)` alone
+pinned.  At the run level it is `hs.tables` and `hs.fill h`.
+
+**Total triples.**  con-ron needs that con-leche's step *succeeds*, which a triple with the exception post `⊤`
+does not say.  The readers at an existing entry have the post `⊥` now; `triple_bot_iff_run` reads such a triple
+as "there is a run and …", and `run_spec` takes a triple with any exception post.
+
+**The operations that do not touch the state** are equations `… = pure …`, with no invariant at all: `inst1M`,
+`instListRevM`, `abstract1M`, `abstractRangeM`, `instSpineM`, `instLevelParamsM`, `piResidualM`,
+`litToCtorIfNatI`, `projNodesI`, `pinArgsI`.  `inferLamsOutC_spec`, `inferPisOutC_spec` and `betaPeelC_spec`
+say `s' = s₀`.
+
+**Gone:** `CEff` (its only use was the wrappers' triples) and the lemmas that three readers leave the loops
+alone (`PureFill.loops`).
+
+**Cost.**  The eleven modules with the changed walks elaborate with 170.4 G instructions, 174.5 before
+(−2.4 %); no `finish` limit changed.  `Verify/Cached` has 63 lines less.
