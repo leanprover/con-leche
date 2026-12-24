@@ -24,7 +24,7 @@ reading of the constructor's telescope (`walkTele`) and places each recursive ca
 frame.
 -/
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
 
 variable {lim : Nat}
 open Sem SetModel SetTheory Tower
@@ -233,4 +233,4 @@ theorem fieldRecRead
     | hole adm hm himg matched => exact .hole adm hm himg matched
     | nested tree hn ha walk a b c d e f g h i => exact .nested (sub _ tree) hn ha walk a b c d e f g h i
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

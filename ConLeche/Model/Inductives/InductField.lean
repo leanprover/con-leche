@@ -244,7 +244,7 @@ theorem FvarsOk.getAppArgs {e : Expr} {σ : Nat → V} {ψ : Name → Nat} {a : 
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -330,4 +330,4 @@ theorem restoredCall {n : Name} {us vs : List Level} {hd : Expr}
     rw [leaf, Expr.getAppArgs_mkAppN]
     exact List.mem_append_right _ ha
   exact ⟨Expr.WScoped.getAppArgs body.1 _ arg, looseBVarsBounded_getAppArgs body.2.1 _ arg⟩
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

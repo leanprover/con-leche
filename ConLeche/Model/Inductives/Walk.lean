@@ -25,7 +25,7 @@ proof (Support.lean), the recursors' proofs (`Visit*.lean`, `Induct*.lean`) and
 `blockInstall` use these.
 -/
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
 
 variable {lim : Nat}
 
@@ -111,4 +111,4 @@ theorem Stored.walkCover (S : I.Stored) (m : EnvModel V env) (cover : LfpCover m
         · rw [e] at old; exact nomatch old
         rfl
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

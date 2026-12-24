@@ -485,7 +485,7 @@ theorem byteOpsS_install {M M' : Name → List Nat → V}
     (hself : ConLeche.byteOpStoredOk (env.consC (.defnInfo ⟨c, lps, type'⟩ value' hint)) c
       = true)
     (htw : ConLeche.byteOpTowerOk env c = true)
-    (hruns : ConLeche.Semantics.EqsRun env 3
+    (hruns : ConLeche.Semantics.EqsRun lim env 3
       ((ConLeche.byteOpEquations 0 c).map fun eq =>
         (Expr.substConst0 c value' eq.1, Expr.substConst0 c value' eq.2)))
     (hvf' : value'.hasFvar = false) (hbv' : value'.looseBVarsBounded 0 = true)

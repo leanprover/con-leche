@@ -18,7 +18,7 @@ arity law and the environment laws.  `Stored.cover` carries the coverage of the 
 blocks over to `env₂`, the block's own members exempt until their record is added.
 -/
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
 
 variable {lim : Nat}
 open Sem SetTheory
@@ -145,4 +145,4 @@ theorem Stored.extend (m : EnvModel V env) (R : I.Elimination V)
   change I.p.memberNames.filter (· ∉ I.p.memberNames) = []
   exact List.filter_eq_nil_iff.mpr fun _ h => by simpa using h
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

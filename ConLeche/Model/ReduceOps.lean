@@ -79,7 +79,7 @@ theorem reduceOpsS_install (m : EnvModel V env) {cv : ConstantVal} {value' type'
     (hWDv : WellDenoted m.M φ σ₀ ρ₀ value')
     (hmemv : eval m.M φ σ₀ ρ₀ value' ∈ˢ eval m.M φ σ₀ ρ₀ type')
     (hred : reduceOpNames.contains cv.name = true →
-      ConLeche.Semantics.ReducePinRun env
+      ConLeche.Semantics.ReducePinRun lim env
         (env.consC (.axiomInfo ⟨cv.name, cv.levelParams, type'⟩)) cv.name value') :
     ReduceOps (env.consC (.axiomInfo ⟨cv.name, cv.levelParams, type'⟩))
       (MWith m.M cv.name fun _ => eval m.M φ σ₀ ρ₀ value') := by

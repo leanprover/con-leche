@@ -43,7 +43,7 @@ theorem instPisWith_stripPis {ds : List Expr} {e b : Expr} {n : Nat} (op : instP
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -321,4 +321,4 @@ theorem ClassModel.inject (hp : FitsS (A.D.params ψ) ps) {j : Nat} (hj : j < A.
 
 end
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

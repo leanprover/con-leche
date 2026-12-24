@@ -28,7 +28,7 @@ arguments back to the class's own.  The induction (`VisitData.all`, `Visit.lean`
 walk of such a class at this frame.
 -/
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
 
 variable {lim : Nat}
 
@@ -172,4 +172,4 @@ theorem seedRead (scope : ClassGenScoped I.gen.g) (c : Fin I.gen.Ms.length) :
   rw [I.rootCtx.1]
   exact sc
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

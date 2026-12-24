@@ -1071,7 +1071,7 @@ over the characters (`OLFrame.chain`); in the grown model `String.ofList` is its
 theorem strOfListLawS_install (m : EnvModel V env) (hoff : OffBase env m.M)
     {cv : ConstantVal} {value : Expr} {hint : ReducibilityHint} {M' : Name → List Nat → V}
     (hcn : cv.name = ConLeche.stringOfListName) (hfresh : env.find? cv.name = none)
-    (hrun : ConLeche.Semantics.StringOfListRun env (env.consC (defnC cv value hint)) value)
+    (hrun : ConLeche.Semantics.StringOfListRun lim env (env.consC (defnC cv value hint)) value)
     (hvf : value.hasFvar = false) (hvb : value.looseBVarsBounded 0 = true)
     (hvwd : ∀ φ, WellDenoted m.M φ σ₀ ρ₀ value)
     (hvmem : ∀ φ, eval m.M φ σ₀ ρ₀ value ∈ˢ eval m.M φ σ₀ ρ₀ cv.type)
@@ -1157,7 +1157,7 @@ code point; in the grown model `Char.ofNat` is its value (`hval`). -/
 theorem charOfNatLawS_install (m : EnvModel V env) (hoff : OffBase env m.M)
     {cv : ConstantVal} {value : Expr} {hint : ReducibilityHint} {M' : Name → List Nat → V}
     (hcn : cv.name = ConLeche.charOfNatName) (hfresh : env.find? cv.name = none)
-    (hrun : ConLeche.Semantics.CharOfNatRun env (env.consC (defnC cv value hint)) value)
+    (hrun : ConLeche.Semantics.CharOfNatRun lim env (env.consC (defnC cv value hint)) value)
     (hvf : value.hasFvar = false) (hvb : value.looseBVarsBounded 0 = true)
     (hvwd : ∀ φ, WellDenoted m.M φ σ₀ ρ₀ value)
     (hvmem : ∀ φ, eval m.M φ σ₀ ρ₀ value ∈ˢ eval m.M φ σ₀ ρ₀ cv.type)

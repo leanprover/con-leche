@@ -99,7 +99,7 @@ theorem piBody_replaceFVars_closeTelescope {g : Nat → Option Expr} {bs : List 
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -208,4 +208,4 @@ theorem fieldReadback {I : IndSig lim env block raw env₂}
   exact map_eval_eq_of_eraseFVarTys idx.symm
 end
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

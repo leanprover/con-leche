@@ -48,7 +48,7 @@ end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
 open Sem SetTheory SetModel Tower
 
 universe w
@@ -268,4 +268,4 @@ theorem Stored.ctorPars {N : Name → List Nat → V} (ag : AgreeOn I.E (I.heads
 
 end
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

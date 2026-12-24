@@ -526,7 +526,7 @@ theorem natOpsS_install {M M' : Name → List Nat → V}
     (hg2 : natOpGuard (env.consC (.defnInfo ⟨c, lps, type'⟩ value' hint)) c = true)
     (hself : ConLeche.natOpStoredOk (env.consC (.defnInfo ⟨c, lps, type'⟩ value' hint)) c
       = true)
-    (hruns : ConLeche.Semantics.EqsRun env 2
+    (hruns : ConLeche.Semantics.EqsRun lim env 2
       ((ConLeche.natOpEquations 0 c).map fun eq =>
         (Expr.substConst0 c value' eq.1, Expr.substConst0 c value' eq.2)))
     (hvf' : value'.hasFvar = false) (hbv' : value'.looseBVarsBounded 0 = true)

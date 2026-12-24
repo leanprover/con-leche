@@ -112,7 +112,7 @@ end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
 open Sem SetTheory SetModel Tower
 
 universe w
@@ -158,4 +158,4 @@ theorem supportReading {k : NestFieldKind} {nd : Expr}
     | @nested z n us np ni cs cty grp anc kids hd hn hq hc len inst free ha keys mem node run =>
       exact nested (z := z) (.nested hd hn hq hc len inst free ha keys mem node run) fr q h
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

@@ -306,7 +306,7 @@ theorem checkDecl_stmt {pins : List NatOpPinSet} {env env' : Env} {d : Declarati
     (h : checkDecl .verified (pureOps .verified) false pins env d = .ok env') :
     env.find? cv.name = none ∧ cv.type.constsResolve env = true := by
   obtain ⟨-, hrun, -⟩ := Semantics.checkDeclRun_ofEnvFactsK h
-  have key : ∀ {type'}, Semantics.ConstantValRun env cv type' →
+  have key : ∀ {type'}, Semantics.ConstantValRun lim env cv type' →
       env.find? cv.name = none ∧ cv.type.constsResolve env = true := fun hcv => by
     obtain ⟨rfl, hfr⟩ := constantValRun_type hcv
     exact ⟨hfr, hcv.2.2.2.2.2.2.1⟩

@@ -20,7 +20,7 @@ value in two models that agree on the formers and constructors (`visible`,
 recursors' model too.  `RuleBeta` assembles the right-hand side's value from these.
 -/
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
 
 variable {lim : Nat}
 
@@ -360,4 +360,4 @@ theorem Stored.call (S : I.Stored) (m : EnvModel V env) (R : I.Elimination V)
 
 end
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

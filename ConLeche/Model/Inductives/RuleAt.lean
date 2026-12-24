@@ -98,7 +98,7 @@ end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -405,4 +405,4 @@ theorem RuleAt.first (M : Name → List Nat → V) (φ : Name → Nat) :
 
 end
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

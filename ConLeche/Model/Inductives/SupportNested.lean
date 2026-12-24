@@ -27,7 +27,7 @@ below the frame's ancestor holes (`TrimRel`), where the frame's parameters are r
 namespace ConLeche.Model
 
 variable {lim : Nat}
-open Sem SetTheory SetModel Tower FrameAt lim
+open Sem SetTheory SetModel Tower FrameAt
 
 universe w
 
@@ -52,8 +52,8 @@ end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig
-open Sem SetTheory SetModel Tower FrameAt lim
+namespace ConLeche.Model.IndSig lim
+open Sem SetTheory SetModel Tower FrameAt
 
 universe w
 variable {V : Type w} [SetTheory V] {E : Env} {m : EnvModel V E}
@@ -287,4 +287,4 @@ theorem supportField (inputs : ∀ ψ, Rules.RulesInputs m ψ) (cover : LfpCover
         PosTree.height_kid (t := .node prog _ _ _ _) (incl t ht)) (Nat.succ_pos _))
         (eq ▸ PosTree.height_le_forestHeight node)
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

@@ -22,7 +22,7 @@ they agree off the holes and that every occurrence in a hole at `σ` is one at `
 namespace ConLeche.Model
 
 variable {lim : Nat}
-open Sem SetModel SetTheory Tower FrameAt lim IndSig lim
+open Sem SetModel SetTheory Tower FrameAt IndSig
 
 universe w
 variable {V : Type w} [SetTheory V] {u : Nat} {ctx : NestCtx} {prog : List NestHole}

@@ -700,7 +700,7 @@ induction on the bytes' certificate chain (`Utf8Cert.chain_string`): the empty l
 certificate, then per code point the certificate of its range, at the valuation placing `n` at
 the code point's numeral and `l` at the tail's byte list. -/
 theorem strValidS_of_certs (m : EnvModel V env) (hoff : OffBase env m.M)
-    (hrun : ConLeche.Semantics.StrCertRun env) :
+    (hrun : ConLeche.Semantics.StrCertRun lim env) :
     ∀ s : String, pt ∈ˢ SetTheory.app (m.M ConLeche.byteArrayIsValidUTF8Name [])
       (ConLeche.byteLitVal m.M s.toUTF8) := by
   obtain ⟨hg, ps, -, hchk⟩ := hrun

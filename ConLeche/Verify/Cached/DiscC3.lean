@@ -33,6 +33,8 @@ set_option experimental.vcgen true
 
 namespace ConLeche.Cached
 
+variable {lim : Nat}
+
 open ConLeche.Expr Std.WP
 open scoped Lean.Order
 
@@ -363,11 +365,11 @@ grind_pattern [conleche_grind] wscoped_of_wscopedB => e.wscopedB d
   if cfg.mode.verifiedChecks then proofIrrel r depth a b else pure true
 
 theorem proofIrrelGate_of (r : CoreFns) (depth : Nat) (a b : Expr) :
-    proofIrrelGate .verified r depth a b = proofIrrel r depth a b := by
+    proofIrrelGate (.verified lim) r depth a b = proofIrrel r depth a b := by
   simp [proofIrrelGate, CheckMode.verifiedChecks]
 
 /-- The cached K rescue. -/
-@[expose] def mtcKI (cfg : CoreConfig) (fe : FEnv) (r₀ : CoreFnsC) (depth : Nat) (major : Expr)
+@[expose] def mtcKI (mode : CheckMode) (fe : FEnv) (r₀ : CoreFnsC) (depth : Nat) (major : Expr)
     (rl : RecRule)
     (cvj : ConstantVal) (cnP : Nat) (T : Name) : CheckCM MajorView := do
   let tmaj₀ ← r₀.infer true depth major
@@ -385,7 +387,7 @@ theorem proofIrrelGate_of (r : CoreFns) (depth : Nat) (a b : Expr) :
             Expr.leafGuard fab major) then do
           let tfab ← r₀.infer true depth fab
           if ← r₀.defeq depth tmaj tfab then
-            if ← certAtI cfg (proofIrrelI r₀ depth fab major) then
+            if ← certAtI mode (proofIrrelI r₀ depth fab major) then
               pure (ctorViewC fe fab)
             else pure (.stuck major)
           else pure (.stuck major)
@@ -418,11 +420,11 @@ theorem proofIrrelGate_of (r : CoreFns) (depth : Nat) (a b : Expr) :
   | _ => pure (.stuck major)
 
 /-- The cached rescue past its syntactic gates. -/
-@[expose] def mtcBodyI (cfg : CoreConfig) (fe : FEnv) (r₀ : CoreFnsC) (depth : Nat) (major : Expr)
+@[expose] def mtcBodyI (mode : CheckMode) (fe : FEnv) (r₀ : CoreFnsC) (depth : Nat) (major : Expr)
     (isK : Bool) (rl : RecRule)
     (cvj : ConstantVal) (cnP : Nat) (T : Name) (cvT : ConstantVal) (caps : IndCaps) :
     CheckCM MajorView :=
-  if isK = true then mtcKI cfg fe r₀ depth major rl cvj cnP T
+  if isK = true then mtcKI mode fe r₀ depth major rl cvj cnP T
   else match etaRescueTable? (fe.findTable? T) rl.ctor cvj cvT caps with
   | some tbl => mtcEtaI fe r₀ depth major T cvT tbl
   | none => pure (.stuck major)
@@ -430,7 +432,7 @@ theorem proofIrrelGate_of (r : CoreFns) (depth : Nat) (a b : Expr) :
 /-- `majorToCtorI` with its blocks named. -/
 theorem majorToCtorI_eq (fe : FEnv) (r₀ : CoreFnsC) (depth : Nat) (recName : Name) (isK : Bool)
     (rules : List RecRule) (major : Expr) :
-    majorToCtorI cfg fe r₀ depth recName isK rules major =
+    majorToCtorI cfg.mode fe r₀ depth recName isK rules major =
     (do
       let v ← pure (ctorViewC fe major)
       if v.isCtor then pure v else
@@ -439,7 +441,7 @@ theorem majorToCtorI_eq (fe : FEnv) (r₀ : CoreFnsC) (depth : Nat) (recName : N
         match fe.find? rl.ctor with
         | some (.ctorInfo cvj cnP _cnF T) =>
           match fe.find? T with
-          | some (.indInfo cvT caps) => mtcBodyI cfg fe r₀ depth major isK rl cvj cnP T cvT caps
+          | some (.indInfo cvT caps) => mtcBodyI cfg.mode fe r₀ depth major isK rl cvj cnP T cvT caps
           | _ => pure (.stuck major)
         | _ => pure (.stuck major)
       | _ => pure (.stuck major)) := by
@@ -573,15 +575,15 @@ end PureMtc
 
 /-! ### The rescue's walks -/
 
-theorem mtcKC_spec (ih : SSimC .verified eager env r₀) {d : Nat}
+theorem mtcKC_spec (ih : SSimC (.verified lim) eager env r₀) {d : Nat}
     {major : Expr} {rl : RecRule} {cvj : ConstantVal} {cnP : Nat} {T : Name} {s₀ : CState}
-    (hs : CSOK .verified eager env s₀) (hw : Expr.WScoped d major)
+    (hs : CSOK (.verified lim) eager env s₀) (hw : Expr.WScoped d major)
     (hst : isCtorApp env major = false) :
     ⦃fun s => s = s₀⦄ mtcKI .verified (mkFEnv env) r₀ d major rl cvj cnP T
-    ⦃fun v s' => CSOK .verified eager env s' ∧
-      ((pureFns .verified eager env).inferIO d major >>= fun tm => (pureFns .verified eager
+    ⦃fun v s' => CSOK (.verified lim) eager env s' ∧
+      ((pureFns (.verified lim) eager env).inferIO d major >>= fun tm => (pureFns (.verified lim) eager
           env).whnf d tm >>=
-        mtcKCont .verified (pureFns .verified eager env) d major rl cvj cnP T) = .ok v.expr ∧
+        mtcKCont (.verified lim) (pureFns (.verified lim) eager env) d major rl cvj cnP T) = .ok v.expr ∧
       v.OK env ∧ Expr.WScoped d v.expr; ⊤⦄ := by
   sym only [conleche_grind, mtcKCont, proofIrrelGate_of, CheckMode.verifiedChecks] =>
     vcgen [mtcKI, certAtI, mkAppNM, ih.inferIO_spec, ih.whnf_spec,
@@ -633,26 +635,26 @@ theorem mtcEtaC_spec (ih : SSimC cfg eager env r₀) {d : Nat} {major : Expr} {T
   sym only [conleche_grind, mtcEtaCont, etaFabArgsE] =>
     vcgen [mtcEtaI, mkAppNM, ih.inferIO_spec, ih.whnf_spec, projNodesI_eq] <;> finish
 
-theorem mtcBodyC_spec (ih : SSimC .verified eager env r₀) {d : Nat}
+theorem mtcBodyC_spec (ih : SSimC (.verified lim) eager env r₀) {d : Nat}
     {major : Expr} {isK : Bool} {rl : RecRule} {cvj : ConstantVal} {cnP : Nat} {T : Name} {cvT : ConstantVal}
-    {caps : IndCaps} {s₀ : CState} (hs : CSOK .verified eager env s₀) (hw : Expr.WScoped d major)
+    {caps : IndCaps} {s₀ : CState} (hs : CSOK (.verified lim) eager env s₀) (hw : Expr.WScoped d major)
     (hst : isCtorApp env major = false) :
     ⦃fun s => s = s₀⦄
       mtcBodyI .verified (mkFEnv env) r₀ d major isK rl cvj cnP T cvT caps
-    ⦃fun v s' => CSOK .verified eager env s' ∧
-      mtcBodyP .verified (pureFns .verified eager env) env d major isK rl cvj cnP T cvT caps = .ok v.expr ∧
+    ⦃fun v s' => CSOK (.verified lim) eager env s' ∧
+      mtcBodyP (.verified lim) (pureFns (.verified lim) eager env) env d major isK rl cvj cnP T cvT caps = .ok v.expr ∧
       v.OK env ∧ Expr.WScoped d v.expr; ⊤⦄ := by
   sym only [conleche_grind, mtcBodyP] =>
     vcgen [mtcBodyI, mtcKC_spec ih hs hw hst, mtcEtaC_spec ih hs hw hst] <;> finish
 
 /-- `majorToCtorI` simulates its pure original. -/
-theorem majorToCtorC_spec (ih : SSimC .verified eager env r₀)
+theorem majorToCtorC_spec (ih : SSimC (.verified lim) eager env r₀)
     {d : Nat} {recName : Name} {isK : Bool} {rules : List RecRule} {i : Expr} {s₀ : CState}
-    (hs : CSOK .verified eager env s₀) (hw : Expr.WScoped d i) :
+    (hs : CSOK (.verified lim) eager env s₀) (hw : Expr.WScoped d i) :
     ⦃fun s => s = s₀⦄
       majorToCtorI .verified (mkFEnv env) r₀ d recName isK rules i
-    ⦃fun m s' => CSOK .verified eager env s' ∧
-      majorToCtor .verified (pureFns .verified eager env) env d recName isK rules i = .ok m.expr ∧
+    ⦃fun m s' => CSOK (.verified lim) eager env s' ∧
+      majorToCtor (.verified lim) (pureFns (.verified lim) eager env) env d recName isK rules i = .ok m.expr ∧
       m.OK env ∧ Expr.WScoped d m.expr; ⊤⦄ := by
   sym only [conleche_grind, mtc_notSingle] =>
     vcgen [majorToCtorI_eq, mtcBodyC_spec ih hs hw] <;> finish
@@ -660,13 +662,13 @@ theorem majorToCtorC_spec (ih : SSimC .verified eager env r₀)
 /-- The major's preparation, in either order (the K flag is the single
 rule's stored bit, read identically on both sides; off K, the rescue on
 the raw major, then, failing a constructor, the whnf chain). -/
-theorem prepareMajorC_spec (ih : SSimC .verified eager env r₀)
+theorem prepareMajorC_spec (ih : SSimC (.verified lim) eager env r₀)
     {d : Nat} {recName : Name} {isK : Bool} {rules : List RecRule} {i : Expr} {s₀ : CState}
-    (hs : CSOK .verified eager env s₀) (hw : Expr.WScoped d i) :
+    (hs : CSOK (.verified lim) eager env s₀) (hw : Expr.WScoped d i) :
     ⦃fun s => s = s₀⦄
       prepareMajorI .verified (mkFEnv env) r₀ d recName isK rules i
-    ⦃fun m s' => CSOK .verified eager env s' ∧
-      prepareMajor .verified (pureFns .verified eager env) env d recName isK rules i = .ok m.expr ∧
+    ⦃fun m s' => CSOK (.verified lim) eager env s' ∧
+      prepareMajor (.verified lim) (pureFns (.verified lim) eager env) env d recName isK rules i = .ok m.expr ∧
       m.OK env ∧ Expr.WScoped d m.expr; ⊤⦄ := by
   sym only [conleche_grind, prepareMajor, litToCtorIfNat_WScoped] =>
     vcgen [prepareMajorI.eq_def, majorToCtorC_spec (eager := eager) (env := env) ih,
@@ -904,15 +906,15 @@ major's `margs`, read as lists past the case decision. -/
 theorem iotaRecI_eq (fe : FEnv) (r₀ : CoreFnsC) (depth : Nat) (c : Name) (us : List Level)
     (cv : ConstantVal) (mI rP : Nat) (isK : Bool) (rules : List RecRule) (e : Expr)
     (args : Array Expr) :
-    iotaRecI cfg fe r₀ depth c us cv mI rP isK rules e args =
+    iotaRecI cfg.mode fe r₀ depth c us cv mI rP isK rules e args =
     (if (Expr.peelPis (mI + 1) cv.type).isSome = true then do
-      match ← prepareMajorI cfg fe r₀ depth c isK rules (spineArg args mI) with
+      match ← prepareMajorI cfg.mode fe r₀ depth c isK rules (spineArg args mI) with
       | .ctor major cj usj cvj cnP _ induct =>
         match findRule rules cj with
         | some rl => do
           let margs ← pure (getAppArgsArr major)
           if margs.size = cnP + rl.nfields then do
-            if ← certAtI cfg
+            if ← certAtI cfg.mode
                 (iotaCertI fe r₀ depth cv mI rP isK us args (mI + 1) cj cj usj cvj induct
                   cnP rl margs) then do
               let pn ← pure (Expr.dropArgs (args.size - rP) e)
@@ -1040,7 +1042,7 @@ theorem iotaCertGate_of (r : CoreFns) (env : Env)
     (depth : Nat) (cv : ConstantVal) (mI rP : Nat) (us : List Level) (args : List Expr)
     (usj : List Level) (cvj : ConstantVal) (induct : Name) (cnP : Nat) (isK : Bool) (rl : RecRule)
     (margs : List Expr) :
-    iotaCertGate .verified r env depth cv mI rP isK us args usj cvj induct cnP rl margs =
+    iotaCertGate (.verified lim) r env depth cv mI rP isK us args usj cvj induct cnP rl margs =
       iotaCertP r env depth cv mI rP isK us args usj cvj induct cnP rl margs := by
   simp [iotaCertGate, CheckMode.verifiedChecks]
 
@@ -1126,15 +1128,15 @@ theorem iotaCertC_spec (ih : SSimC cfg eager env r₀) (henv : EnvWF env) {d : N
 
 /-- The ι step simulates its pure original, at a stored recursor (its record found by
 the caller) at its own number of levels. -/
-theorem iotaRecC_spec (ih : SSimC .verified eager env r₀)
+theorem iotaRecC_spec (ih : SSimC (.verified lim) eager env r₀)
     (henv : EnvWF env) {d : Nat} {c : Name} {us : List Level} {cv : ConstantVal} {mI rP : Nat}
     {isK : Bool} {rules : List RecRule} {args : Array Expr} {s₀ : CState}
-    (hs : CSOK .verified eager env s₀) (hfc : env.find? c = some (.recInfo cv mI rP isK rules))
+    (hs : CSOK (.verified lim) eager env s₀) (hfc : env.find? c = some (.recInfo cv mI rP isK rules))
     (hlvl : us.length = cv.levelParams.length) (hk : mI + 1 ≤ args.size)
     (hw : AllWS d args.toList) {e : Expr} (he : e = Expr.mkAppN (.const c us) args.toList) :
     ⦃fun s => s = s₀⦄ iotaRecI .verified (mkFEnv env) r₀ d c us cv mI rP isK rules e args
-    ⦃fun o s' => CSOK .verified eager env s' ∧
-      (iotaRec .verified (pureFns .verified eager env) env d
+    ⦃fun o s' => CSOK (.verified lim) eager env s' ∧
+      (iotaRec (.verified lim) (pureFns (.verified lim) eager env) env d
         (Expr.mkAppN (.const c us) (args.toList.take (mI + 1)))) = .ok o ∧
       OptWS d o; ⊤⦄ := by
   subst he
@@ -1142,9 +1144,9 @@ theorem iotaRecC_spec (ih : SSimC .verified eager env r₀)
       getAppArgs_const', List.nil_append, length_take_of_le hk, Option.isSome_some,
       iotaCertGate_of, CheckMode.verifiedChecks, → EnvWF.rules_ok henv] =>
     vcgen [iotaRecI_eq, certAtI, instLevelParamsM_eq, prepareMajorC_spec ih,
-      iotaCertC_spec ih henv (cfg := .verified) (eager := eager) (env := env),
+      iotaCertC_spec ih henv (cfg := (.verified lim)) (eager := eager) (env := env),
       ruleBodyAtM_spec (env := env),
-      markHypsM_spec (cfg := .verified) (eager := eager) (env := env)] <;> finish
+      markHypsM_spec (cfg := (.verified lim)) (eager := eager) (env := env)] <;> finish
 
 end Walks
 

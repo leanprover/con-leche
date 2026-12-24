@@ -45,7 +45,7 @@ end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -164,4 +164,4 @@ theorem Stored.child (S : I.Stored) (scope : ClassGenScoped I.gen.g)
         rw [evalTele_congr_σ ag _ _ su.1.fvarsBelow] at out
         exact motiveFit scope r.cls (Nat.le_add_right _ _) ty out
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

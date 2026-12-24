@@ -86,7 +86,7 @@ end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -273,4 +273,4 @@ theorem Stored.tableLaws (φ : Name → Nat) (t : ProjTable) (ht : t ∈ I.table
 
 end
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

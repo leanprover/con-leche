@@ -27,10 +27,10 @@ stack or by a child frame (`call`).  `root` is the same induction at the root fr
 assembles the classes: a member's class from the root, any other class from its seed frame.
 -/
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
 
 variable {lim : Nat}
-open Sem SetModel SetTheory Tower FrameAt lim
+open Sem SetModel SetTheory Tower FrameAt
 
 universe w
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
@@ -345,4 +345,4 @@ theorem all : ∀ z, (I.algebra m.M ls xs).Valid z → P z := by
     exact g.unpack (v walk D F _ _ stack data qs qs (T.level g idx))
 
 end VisitData lim
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

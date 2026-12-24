@@ -26,7 +26,7 @@ in front, under fresh, unreserved names.  The `Stored.*` lemmas look the block's
 constructors up in `env₂`.
 -/
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
 
 variable {lim : Nat}
 
@@ -347,4 +347,4 @@ theorem Stored.constructor (i : Fin I.p.members.length) (j : Fin I.p.members[i.v
 
 end
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

@@ -55,7 +55,7 @@ namespace ConLeche.Model
 
 variable {lim : Nat}
 open ConLeche.Sem ConLeche.SetModel SetTheory
-open ConLeche.Semantics (DeclRun lim DeclIndRunDispatchK lim DeclDefnRun lim DeclThmRun lim DeclOpaqueRun lim
+open ConLeche.Semantics (DeclRun DeclIndRunDispatchK DeclDefnRun DeclThmRun DeclOpaqueRun
   DeclAxiomRun lim DeclQuotRun BasisInstallRun BlockRun)
 open ConLeche (CheckMode Env Expr Name Level ConstantInfo ConstantVal ReducibilityHint
   Declaration checkDecl checkDeclsPure pureOps ρ₀ σ₀)
@@ -670,7 +670,7 @@ theorem opaqueStep (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCove
 /-- **An axiom branch's cons**, from its leaf's membership. -/
 theorem axiomCons (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
     {cv : ConstantVal} {type' : Expr} {A : List Nat → V}
-    (hcv : ConLeche.Semantics.ConstantValRun env cv type')
+    (hcv : ConLeche.Semantics.ConstantValRun lim env cv type')
     (hwf₂ : EnvWF (env.consC (axiomC cv type')))
     (hnres : ConLeche.reservedBasisNames.contains cv.name = false)
     (hop : ConLeche.natOpName cv.name = false)
@@ -774,7 +774,7 @@ formers', fresh). -/
 theorem strLawS_step {env env₂ : Env} {d : Declaration} (m : EnvModel V env)
     (hoff : OffBase env m.M)
     (hstr : ConLeche.declStoresString d = true →
-      ConLeche.Semantics.StrCertRun env ∧ ConLeche.strGateOk env₂ = true)
+      ConLeche.Semantics.StrCertRun lim env ∧ ConLeche.strGateOk env₂ = true)
     (hpush : env₂ = env.pushDelta (declConstants d allow) (declTables d))
     (hfr : ∀ c ∈ declConstants d allow, env.find? c.name = none) :
     ∀ M' : Name → List Nat → V, AgreeOn env m.M M' → StrLaw env₂ M' := by
@@ -847,7 +847,7 @@ theorem strLawS_step {env env₂ : Env} {d : Declaration} (m : EnvModel V env)
 
 /-- **A non-standard axiom's type resolves** where its record is accepted. -/
 theorem nonStdAxiom_resolves {Ind : List ConstantInfo → Nat → Env → Prop} {env env₂ : Env}
-    {d : Declaration} (hrun : ConLeche.Semantics.DeclKindRun Ind allow env d env₂)
+    {d : Declaration} (hrun : ConLeche.Semantics.DeclKindRun lim Ind allow env d env₂)
     {a : ConstantVal} (hm : a ∈ ConLeche.nonStdAxioms [d]) :
     a.type.constsResolve env = true := by
   cases d with

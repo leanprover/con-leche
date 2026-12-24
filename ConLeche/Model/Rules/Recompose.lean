@@ -21,7 +21,7 @@ namespace ConLeche.Model.Rules
 variable {lim : Nat}
 open ConLeche.Sem ConLeche.SetModel SetTheory
 open ConLeche (Env Expr Name ρ₀)
-open ConLeche.Model (WhnfCoreClaim lim WhnfClaim lim DefEqClaim lim InferClaim lim InferClaimIO)
+open ConLeche.Model (WhnfCoreClaim WhnfClaim DefEqClaim InferClaim InferClaimIO)
 open ConLeche.Rules
 
 universe w

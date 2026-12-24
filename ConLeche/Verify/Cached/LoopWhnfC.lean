@@ -405,9 +405,9 @@ tower: `rE`).  The fixpoint induction on the knot (`ssimC`) goes from a claim ab
 about these. -/
 
 /-- The bodies of the entry points, over the entry points `r₀`. -/
-@[expose, instance_reducible] def stepFns (cfg : CoreConfig) (fe : FEnv) (eager : Bool)
+@[expose, instance_reducible] def stepFns (mode : CheckMode) (fe : FEnv) (eager : Bool)
     (r₀ rE : CoreFnsC) : CoreFnsC where
-  whnfCore c d e := whnfCoreBodyI cfg fe r₀ c d e
+  whnfCore c d e := whnfCoreBodyI mode fe r₀ c d e
   whnf d e := if whnfEasy e then pure e
     else memoEI (·.whnfC) (fun st mp => { st with whnfC := mp }) (whnfTopI fe r₀) d e
   whnfIn d e := if whnfEasy e then pure e
@@ -422,7 +422,7 @@ about these. -/
   infer io d e := if io then
       memoEI (·.inferIOC) (fun st mp => { st with inferIOC := mp }) (inferBodyIOI fe r₀) d e
     else memoEI (·.inferC) (fun st mp => { st with inferC := mp }) (inferBodyI fe r₀ false) d e
-  defeq d a b := memoBI (defeqBodyI cfg fe eager r₀) d a b
+  defeq d a b := memoBI (defeqBodyI mode fe eager r₀) d a b
   defeqE d a b := withEagerMemos eager (rE.defeq d a b)
 
 section StepFns

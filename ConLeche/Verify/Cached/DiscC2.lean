@@ -59,7 +59,7 @@ variable {env : Env} {r₀ : CoreFnsC}
 theorem etaCertC_spec (ih : SSimC cfg eager env r₀) {d : Nat} {ty₁ body₁ b : Expr} {s₀ : CState}
     (hs : CSOK cfg eager env s₀) (hwty : Expr.WScoped d ty₁) (hwbody : Expr.WScoped d body₁)
     (hwb : Expr.WScoped d b) :
-    ⦃fun s => s = s₀⦄ etaCertI cfg r₀ d ty₁ body₁ b
+    ⦃fun s => s = s₀⦄ etaCertI cfg.mode r₀ d ty₁ body₁ b
     ⦃fun v s' => CSOK cfg eager env s' ∧
         etaCert cfg (pureFns cfg eager env) env d ty₁ body₁ b = .ok v; ⊤⦄ := by
   sym only [conleche_grind, etaCert] =>

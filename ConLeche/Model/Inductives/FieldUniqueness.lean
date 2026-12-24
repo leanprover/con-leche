@@ -50,7 +50,7 @@ end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -306,4 +306,4 @@ theorem fieldsDetermined {cv : ConstantVal} {s : Level} {nP nF : Nat} {prop : Bo
 
 end
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

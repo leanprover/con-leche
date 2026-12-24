@@ -191,18 +191,18 @@ theorem defeqDomainC_spec (ih : SSimC cfg eager env r₀) {d : Nat} {fvs : Array
 
 /-- The cached innermost level on the bulk-opened bodies (the leaf of
 `defeqBindersI`). -/
-@[expose] def bindersLeafI (cfg : CoreConfig) (r₀ : CoreFnsC) (lam : Bool) (d : Nat)
+@[expose] def bindersLeafI (mode : CheckMode) (r₀ : CoreFnsC) (lam : Bool) (d : Nat)
     (fvs : Array Expr) (b₁ b₂ : Expr) : CheckCM Bool := do
   let o₁ ← instListRevM b₁ fvs
   let o₂ ← instListRevM b₂ fvs
-  defeqBindersInnerI cfg r₀ lam d o₁ o₂
+  defeqBindersInnerI mode r₀ lam d o₁ o₂
 
 /-- The cached binder-telescope comparison past the domains. -/
-@[expose] def bindersStepI (cfg : CoreConfig) (r₀ : CoreFnsC) (lam : Bool) (n d : Nat)
+@[expose] def bindersStepI (mode : CheckMode) (r₀ : CoreFnsC) (lam : Bool) (n d : Nat)
     (fvs : Array Expr) (b₁ b₂ : Expr) : CheckCM Bool :=
   match Expr.binderPair? lam b₁ b₂ with
-  | some q => defeqBindersI cfg r₀ lam n (d + 1) fvs q.1 q.2.1 q.2.2.1 q.2.2.2
-  | none => bindersLeafI cfg r₀ lam d fvs b₁ b₂
+  | some q => defeqBindersI mode r₀ lam n (d + 1) fvs q.1 q.2.1 q.2.2.1 q.2.2.2
+  | none => bindersLeafI mode r₀ lam d fvs b₁ b₂
 
 theorem defeqBindersI_zero (r₀ : CoreFnsC) (lam : Bool) (d : Nat) (fvs : Array Expr)
     (ty₁ body₁ ty₂ body₂ : Expr) :
@@ -448,32 +448,32 @@ block its own triple (one short bind chain each). -/
   | .unknown => pure (.unknown a b)
 
 /-- Past the right literal acceleration (cached). -/
-@[expose] def ldrNatBI (cfg : CoreConfig) (fe : FEnv) (r₀ : CoreFnsC)
+@[expose] def ldrNatBI (mode : CheckMode) (fe : FEnv) (r₀ : CoreFnsC)
     (f : Expr → Expr → CheckCM LazyRes) (depth : Nat)
     (a b : Expr) : Option Expr → CheckCM LazyRes
   | some b₂ => do
     let v ← r₀.defeq depth a b₂
     pure (.verdict v)
-  | none => lazyDeltaStepI cfg fe r₀ depth a b >>= ldrStepI f a b
+  | none => lazyDeltaStepI mode fe r₀ depth a b >>= ldrStepI f a b
 
 /-- Past the left literal acceleration (cached). -/
-@[expose] def ldrNatAI (cfg : CoreConfig) (fe : FEnv) (r₀ : CoreFnsC)
+@[expose] def ldrNatAI (mode : CheckMode) (fe : FEnv) (r₀ : CoreFnsC)
     (f : Expr → Expr → CheckCM LazyRes) (depth : Nat)
     (a b : Expr) (fold : Bool) : Option Expr → CheckCM LazyRes
   | some a₂ => do
     let v ← r₀.defeq depth a₂ b
     pure (.verdict v)
   | none =>
-    (if fold then reduceNatI fe r₀ .full depth b else pure none) >>= ldrNatBI cfg fe r₀ f depth a b
+    (if fold then reduceNatI fe r₀ .full depth b else pure none) >>= ldrNatBI mode fe r₀ f depth a b
 
 /-- Past the offset check (cached). -/
-@[expose] def ldrOffI (cfg : CoreConfig) (fe : FEnv) (eager : Bool) (r₀ : CoreFnsC)
+@[expose] def ldrOffI (mode : CheckMode) (fe : FEnv) (eager : Bool) (r₀ : CoreFnsC)
     (f : Expr → Expr → CheckCM LazyRes) (depth : Nat)
     (a b : Expr) : Option Bool → CheckCM LazyRes
   | some v => pure (.verdict v)
   | none => do
     let fold ← pure (eager || (!Expr.hasFvar a && !Expr.hasFvar b))
-    (if fold then reduceNatI fe r₀ .full depth a else pure none) >>= ldrNatAI cfg fe r₀ f depth a b
+    (if fold then reduceNatI fe r₀ .full depth a else pure none) >>= ldrNatAI mode fe r₀ f depth a b
         fold
 
 theorem ldrStepC_spec {d : Nat} {f : Expr → Expr → CheckCM LazyRes}
@@ -678,21 +678,21 @@ end PureBody
 block its own triple. -/
 
 /-- Past the lazy-delta loop's stuck pair (cached). -/
-@[expose] def bodyTailI (cfg : CoreConfig) (fe : FEnv) (r₀ : CoreFnsC) (depth : Nat)
+@[expose] def bodyTailI (mode : CheckMode) (fe : FEnv) (r₀ : CoreFnsC) (depth : Nat)
     (a₁ b₁ : Expr) : CheckCM Bool := do
-  if ← defeqProjPairI cfg fe r₀ depth a₁ b₁ then pure true else
+  if ← defeqProjPairI mode fe r₀ depth a₁ b₁ then pure true else
   if !(Expr.headIsProj a₁) && !(Expr.headIsProj b₁) then
-    defeqStuckI cfg fe r₀ depth a₁ b₁ else
+    defeqStuckI mode fe r₀ depth a₁ b₁ else
   let a₂ ← r₀.whnfCore .full depth a₁
   let b₂ ← r₀.whnfCore .full depth b₁
-  if a₂ == a₁ && b₂ == b₁ then defeqStuckI cfg fe r₀ depth a₁ b₁
+  if a₂ == a₁ && b₂ == b₁ then defeqStuckI mode fe r₀ depth a₁ b₁
   else r₀.defeq depth a₂ b₂
 
 /-- The lazy-delta loop's outcome (cached). -/
-@[expose] def bodyLazyI (cfg : CoreConfig) (fe : FEnv) (r₀ : CoreFnsC) (depth : Nat) :
+@[expose] def bodyLazyI (mode : CheckMode) (fe : FEnv) (r₀ : CoreFnsC) (depth : Nat) :
     LazyRes → CheckCM Bool
   | .verdict v => pure v
-  | .unknown a₁ b₁ => bodyTailI cfg fe r₀ depth a₁ b₁
+  | .unknown a₁ b₁ => bodyTailI mode fe r₀ depth a₁ b₁
 
 /-- Past `quickDefEq` on the cheaply normalized pair (cached). -/
 @[expose] def bodyQ2I (cfg : CoreConfig) (fe : FEnv) (eager : Bool) (r₀ : CoreFnsC) (depth : Nat)
@@ -702,12 +702,12 @@ block its own triple. -/
     lazyDeltaReductionI cfg fe eager r₀ depth a' b' >>= bodyLazyI cfg fe r₀ depth
 
 /-- Past proof irrelevance (cached). -/
-@[expose] def bodyPII (cfg : CoreConfig) (fe : FEnv) (eager : Bool) (r₀ : CoreFnsC) (depth : Nat)
+@[expose] def bodyPII (mode : CheckMode) (fe : FEnv) (eager : Bool) (r₀ : CoreFnsC) (depth : Nat)
     (a b : Expr) : CheckCM Bool := do
   if ← propIrrelI fe r₀ depth a b then pure true else
   let a' ← r₀.whnfCore .cheap depth a
   let b' ← r₀.whnfCore .cheap depth b
-  quickDefEqI cfg r₀ depth a' b' >>= bodyQ2I cfg fe eager r₀ depth a' b'
+  quickDefEqI mode r₀ depth a' b' >>= bodyQ2I mode fe eager r₀ depth a' b'
 
 /-- Past `quickDefEq` on the unreduced pair (cached). -/
 @[expose] def bodyQ1I (cfg : CoreConfig) (fe : FEnv) (eager : Bool) (r₀ : CoreFnsC) (depth : Nat)
@@ -723,33 +723,33 @@ theorem defeqLazyI_eq (fe : FEnv) (r₀ : CoreFnsC) (depth : Nat) (a b : Expr) :
   rw [defeqLazyI.eq_def]; rfl
 
 /-- The constructor shortcut past the right side's normal form (cached). -/
-@[expose] def ctorRightI (cfg : CoreConfig) (fe : FEnv) (eager : Bool) (r₀ : CoreFnsC) (depth : Nat)
+@[expose] def ctorRightI (mode : CheckMode) (fe : FEnv) (eager : Bool) (r₀ : CoreFnsC) (depth : Nat)
     (c : Name) (a b w : Expr) : CheckCM Bool :=
   match ctorHeadAgainstC fe c w with
-  | some true => defeqLazyI cfg fe eager r₀ depth w b
+  | some true => defeqLazyI mode fe eager r₀ depth w b
   | some false => pure false
-  | none => defeqLazyI cfg fe eager r₀ depth a b
+  | none => defeqLazyI mode fe eager r₀ depth a b
 
 /-- The constructor shortcut past the left side's normal form (cached). -/
-@[expose] def ctorLeftI (cfg : CoreConfig) (fe : FEnv) (eager : Bool) (r₀ : CoreFnsC) (depth : Nat)
+@[expose] def ctorLeftI (mode : CheckMode) (fe : FEnv) (eager : Bool) (r₀ : CoreFnsC) (depth : Nat)
     (c : Name) (a b w : Expr) : CheckCM Bool :=
   match ctorHeadAgainstC fe c w with
-  | some true => defeqLazyI cfg fe eager r₀ depth a w
+  | some true => defeqLazyI mode fe eager r₀ depth a w
   | some false => pure false
-  | none => defeqLazyI cfg fe eager r₀ depth a b
+  | none => defeqLazyI mode fe eager r₀ depth a b
 
 /-- The left side's target (cached). -/
-@[expose] def ctorLeftTI (cfg : CoreConfig) (fe : FEnv) (eager : Bool) (r₀ : CoreFnsC) (depth : Nat)
+@[expose] def ctorLeftTI (mode : CheckMode) (fe : FEnv) (eager : Bool) (r₀ : CoreFnsC) (depth : Nat)
     (a b : Expr) : Option Name → CheckCM Bool
-  | some c => r₀.whnf depth b >>= ctorLeftI cfg fe eager r₀ depth c a b
-  | none => defeqLazyI cfg fe eager r₀ depth a b
+  | some c => r₀.whnf depth b >>= ctorLeftI mode fe eager r₀ depth c a b
+  | none => defeqLazyI mode fe eager r₀ depth a b
 
 /-- The right side's target (cached). -/
-@[expose] def ctorRightTI (cfg : CoreConfig) (fe : FEnv) (eager : Bool) (r₀ : CoreFnsC)
+@[expose] def ctorRightTI (mode : CheckMode) (fe : FEnv) (eager : Bool) (r₀ : CoreFnsC)
     (depth : Nat)
     (a b : Expr) : Option Name → CheckCM Bool
-  | some c => r₀.whnf depth a >>= ctorRightI cfg fe eager r₀ depth c a b
-  | none => ctorLeftTI cfg fe eager r₀ depth a b (ctorTargetForC fe eager b a)
+  | some c => r₀.whnf depth a >>= ctorRightI mode fe eager r₀ depth c a b
+  | none => ctorLeftTI mode fe eager r₀ depth a b (ctorTargetForC fe eager b a)
 
 /-- `defeqBodyI` with its blocks named. -/
 theorem defeqBodyI_eq (fe : FEnv) (r₀ : CoreFnsC) (depth : Nat) (a b : Expr) :

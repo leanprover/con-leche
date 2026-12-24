@@ -238,7 +238,7 @@ abbrev defnC (cv : ConstantVal) (value : Expr) (hint : ReducibilityHint) : Const
 the type is a truth value it is the point. -/
 theorem harvestDefn (m : EnvModel V env) {cv : ConstantVal} {value : Expr}
     {hint : ReducibilityHint} {env₂ : Env}
-    (hR : ConLeche.Semantics.DeclDefnRun env cv value hint env₂)
+    (hR : ConLeche.Semantics.DeclDefnRun lim env cv value hint env₂)
     (hwf₂ : EnvWF env₂)
     (hnres : ConLeche.reservedBasisNames.contains cv.name = false)
     (hcl : ∀ φ : Name → Nat, HarvestClaims lim env m.M φ)
@@ -298,7 +298,7 @@ abbrev thmC (cv : ConstantVal) : ConstantInfo := .thmInfo ⟨cv.name, cv.levelPa
 
 /-- **The `theorem` harvest.** -/
 theorem harvestThm (m : EnvModel V env) {cv : ConstantVal} {value : Expr} {env₂ : Env}
-    (hR : ConLeche.Semantics.DeclThmRun env cv value env₂)
+    (hR : ConLeche.Semantics.DeclThmRun lim env cv value env₂)
     (hwf₂ : EnvWF env₂)
     (hnres : ConLeche.reservedBasisNames.contains cv.name = false)
     (hcl : ∀ φ : Name → Nat, HarvestClaims lim env m.M φ)
@@ -342,7 +342,7 @@ abbrev opaqueC (cv : ConstantVal) : ConstantInfo := .axiomInfo ⟨cv.name, cv.le
 
 /-- **The `opaque` harvest.** -/
 theorem harvestOpaque (m : EnvModel V env) {cv : ConstantVal} {value : Expr} {env₂ : Env}
-    (hR : ConLeche.Semantics.DeclOpaqueRun env cv value env₂)
+    (hR : ConLeche.Semantics.DeclOpaqueRun lim env cv value env₂)
     (hwf₂ : EnvWF env₂)
     (hnres : ConLeche.reservedBasisNames.contains cv.name = false)
     (hcl : ∀ φ : Name → Nat, HarvestClaims lim env m.M φ)
@@ -403,7 +403,7 @@ abbrev axiomC (cv : ConstantVal) (type' : Expr) : ConstantInfo :=
 /-- **The `axiom` harvest.** -/
 theorem harvestAxiom (m : EnvModel V env) {cv : ConstantVal} {type' : Expr}
     {A : List Nat → V}
-    (hcv : ConLeche.Semantics.ConstantValRun env cv type')
+    (hcv : ConLeche.Semantics.ConstantValRun lim env cv type')
     (hwf₂ : EnvWF (env.consC (axiomC cv type')))
     (hnres : ConLeche.reservedBasisNames.contains cv.name = false)
     (hcl : ∀ φ : Name → Nat, HarvestClaims lim env m.M φ)

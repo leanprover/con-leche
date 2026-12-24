@@ -25,7 +25,7 @@ carriers (`rootReadback`) and is kept when a frame is pushed at its container's 
 The induction's frame stack (`Stack`, `VisitRoot.lean`) carries it.
 -/
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
 
 variable {lim : Nat}
 open Sem SetModel SetTheory Tower
@@ -162,4 +162,4 @@ theorem InductReadback.push (h : I.InductReadback M ls xs prog τ)
   have read := a.former_app_eq F.stored lt fit
   rwa [name] at read
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

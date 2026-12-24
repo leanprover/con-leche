@@ -500,7 +500,7 @@ as its axioms allow, and the challenge has one as far as the axioms behind its h
 built-in constants, which the preparation adds to both, may be left out (of `S` and `C`). -/
 theorem isModelOfSolved_part (V : Type w) [SetTheory V] {pins : List NatOpPinSet}
     {dsS ds rs : List Declaration} {envS E : Env}
-    (solution : Model.RuledRun pins dsS envS) (hrs : rs = ds.map Cached.sideRecord)
+    (solution : Model.RuledRun lim pins dsS envS) (hrs : rs = ds.map Cached.sideRecord)
     (challenge : Model.Solution.RuledChallenge pins
       ⟨mkFEnv envS, Cached.recordMates rs.toArray⟩ rs E)
     {S C : Declaration → Prop}

@@ -18,10 +18,10 @@ field supports, a premise one frame deeper, into a support of the fit; and `cres
 `supportNested` passes the result to `joint` (SupportJoint.lean).
 -/
 
-namespace ConLeche.Model.FrameAt
+namespace ConLeche.Model.FrameAt lim
 
 variable {lim : Nat}
-open Sem SetTheory SetModel Tower IndSig lim
+open Sem SetTheory SetModel Tower IndSig
 
 universe w
 variable {V : Type w} [SetTheory V] {E : Env} {m : EnvModel V E} {D : LfpDatum V}
@@ -154,4 +154,4 @@ theorem constructorSupport {cs : List (ConstantVal × Nat)}
   have target := (eq fs).trans (out.trans (eq' fs).symm)
   exact ⟨hf.1, ty'.fitsS_iff.mp f, target ▸ hf.2.2.1, target ▸ hf.2.2.2⟩
 
-end ConLeche.Model.FrameAt
+end ConLeche.Model.FrameAt lim

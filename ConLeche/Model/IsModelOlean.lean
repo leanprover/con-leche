@@ -27,6 +27,8 @@ records (`isModel_of_envModelS'`).
 
 namespace ConLeche
 
+variable {lim : Nat}
+
 open Frontend SetTheory
 
 universe w
@@ -59,9 +61,9 @@ theorem entries_of_resting {V : Type w} [SetTheory V] {sp : Olean.Roots} {roots 
     {pre : PreludeIx} (hpre : ∀ d ∈ pre.decls.toList, ∃ n ∈ d.names, n ∈ builtinNames) {ds : Array Declaration}
     (hds : ds = (prepareD pre rd.decls (Driver.usedOf (some (sp, rd)))).decls.map
       (Cached.fillDecl (Driver.fillOf sp fs rd.values)))
-    {pins : List NatOpPinSet} {env : Env} (hchk : Model.RuledRun pins ds.toList env)
+    {pins : List NatOpPinSet} {env : Env} (hchk : Model.RuledRun lim pins ds.toList env)
     {G : List Declaration} {EG : Env} {M : Name → List Nat → V}
-    (hR : Model.Resting (· ∈ ds.toList) pins ds.toList G env EG M) :
+    (hR : Model.Resting lim (· ∈ ds.toList) pins ds.toList G env EG M) :
     EntriesModelWithAxioms V M (Olean.ClosureEntry sp fs roots) ∧
     ∀ d ∈ ds.toList, ∀ a, AxiomOf (· ∈ ds.toList) d a → ∀ n ∈ d.names,
       ∃ s, Olean.ClosureEntry sp fs roots s ∧ s.name = n ∧

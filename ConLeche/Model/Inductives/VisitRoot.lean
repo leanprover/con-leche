@@ -28,10 +28,10 @@ carriers.  `VisitData` collects the hypotheses of the induction field as `blockI
 provides them.
 -/
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
 
 variable {lim : Nat}
-open Sem SetModel SetTheory Tower FrameAt lim
+open Sem SetModel SetTheory Tower FrameAt
 
 universe w
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
@@ -292,4 +292,4 @@ theorem rootStack {Y : Nat → V}
     exact ih.holds q.1 g idx mem
 
 end VisitData lim
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

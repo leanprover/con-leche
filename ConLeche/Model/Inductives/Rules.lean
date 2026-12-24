@@ -19,7 +19,7 @@ recursors satisfies it; the prefix's recursors keep theirs (`Stored.rules`).  `b
 passes both to `Stored.laws`.
 -/
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
 
 variable {lim : Nat}
 open Sem SetTheory
@@ -114,4 +114,4 @@ theorem Stored.rules (m : EnvModel V env) {N : Name → List Nat → V} (ag : Ag
     obtain ⟨r, hl, rfl⟩ := List.mem_map.mp hr
     exact new ψ _ hrc _ hl
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

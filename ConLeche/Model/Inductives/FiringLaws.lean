@@ -26,7 +26,7 @@ point (`RuleEntry.point`, (P)) and the compared index pin is the full one (`Rule
 (U)); and the forward typing of `RecRuleFit` (`RuleEntry.firstFit`, `RuleEntry.forward`).
 -/
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
 
 variable {lim : Nat}
 open Sem SetModel SetTheory Tower
@@ -372,4 +372,4 @@ theorem Stored.fireLaw (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.
 
 end
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

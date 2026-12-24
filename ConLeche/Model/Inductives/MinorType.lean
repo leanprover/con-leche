@@ -63,7 +63,7 @@ end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -351,4 +351,4 @@ theorem Stored.minor (S : I.Stored) (scope : ClassGenScoped I.gen.g)
 
 end
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

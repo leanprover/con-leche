@@ -20,7 +20,7 @@ applied to the class's parameters and `fs`.  `elimination` packages one sound al
 prefix as the block's `Elimination`.
 -/
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
 
 variable {lim : Nat}
 open Sem SetModel SetTheory Tower
@@ -151,4 +151,4 @@ values `xs`. -/
   position i := (I.positions i).choose
   layout i := (I.positions i).choose_spec
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

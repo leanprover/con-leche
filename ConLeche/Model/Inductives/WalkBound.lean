@@ -237,7 +237,7 @@ end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
 
 section
 open Sem SetModel SetTheory Tower
@@ -258,4 +258,4 @@ variable {V : Type w} [SetTheory V] {M : Name → List Nat → V} {ψ : Name →
   {σ : Nat → V} {fs : List V}
 
 end
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim
