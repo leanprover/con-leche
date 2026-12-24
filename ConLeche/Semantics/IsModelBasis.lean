@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.IsModelWithAxioms
-public import ConLeche.Kernel.StdAxioms
+import ConLeche.Kernel.StdAxioms
 
 @[expose] public section
 

@@ -1,7 +1,6 @@
 module
 
 public import ConLeche.Verify.Locality.Terms
-import ConLeche.Verify.EnvWF
 
 @[expose] public section
 

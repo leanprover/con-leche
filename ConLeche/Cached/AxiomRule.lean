@@ -1,7 +1,6 @@
 module
 
 public import ConLeche.Cached.Justify
-import ConLeche.Cached.Config
 
 @[expose] public section
 

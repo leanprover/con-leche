@@ -3,7 +3,6 @@ module
 public import ConLeche.Verify.Locality.Positivity
 import ConLeche.Kernel.Inductives.GenRec
 import ConLeche.Verify.CheckerF
-import ConLeche.Verify.Inductives.RecStage
 
 public section
 

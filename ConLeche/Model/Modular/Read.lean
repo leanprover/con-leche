@@ -2,7 +2,6 @@ module
 
 public import ConLeche.Verify.ConstsAll
 public import ConLeche.Model.Fold
-import ConLeche.Modular
 public import ConLeche.Verify.EnvBound
 
 public section

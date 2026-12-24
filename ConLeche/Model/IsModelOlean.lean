@@ -1,7 +1,7 @@
 module
 
 import ConLeche.Model.IsModelBridge
-public import ConLeche.Verify.OleanInput
+import ConLeche.Verify.OleanInput
 public import ConLeche.Verify.Driver.Main
 import ConLeche.Verify.Cached.MainC
 import ConLeche.Model.GoodPart

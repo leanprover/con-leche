@@ -6,7 +6,6 @@ import ConLeche.Cached.Decls
 import ConLeche.Verify.AxiomRule
 public import ConLeche.Verify.Locality.Selection
 import ConLeche.Verify.Cached.Scoped
-import ConLeche.Verify.Locality.Certified
 import ConLeche.Model.IndTier
 import ConLeche.Model.IsModelRename
 import ConLeche.Semantics.DeclWF
