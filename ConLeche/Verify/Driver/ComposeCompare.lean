@@ -26,6 +26,8 @@ public section
 
 namespace ConLeche.Driver.Compose
 
+variable {lim : Nat}
+
 open ConLeche ConLeche.Modular ConLeche.Cached ConLeche.Frontend.Olean
 
 variable {pins : List NatOpPinSet} {sp : Roots} {fs : FS}
@@ -120,13 +122,13 @@ theorem cmp_plain {Cn S : Name} {C : List Graph.Node} {rk : Name → Nat}
 open Classical in
 /-- **The run of a compared closure** (see the module docstring), every module read through one
 lookup; `dflt` the read of a name outside the closure. -/
-@[expose] noncomputable def Run.ofCompare (Cn S : Name) (C : List Graph.Node) (rk : Name → Nat)
+@[expose] noncomputable def Run.ofCompare (lim : Nat) (Cn S : Name) (C : List Graph.Node) (rk : Name → Nat)
     (good : ∀ e ∈ C, Graph.NodeOk sp fs (Graph.cmpExtra Cn S) e)
     (edges : ∀ e ∈ C, ∀ i ∈ e.2, i.module ∈ C.map (·.1) ∧ rk i.module < rk e.1)
     (inj : (C.map fun e => rk e.1).Nodup)
     (plain : ∀ e ∈ C, ∀ i ∈ e.2, Graph.cmpExtra Cn S i.module = #[])
     (acc : ∀ M ∈ C.map (·.1), ∃ jobs,
-      WorkerAccepted pins sp fs M jobs (Graph.cmpExtra Cn S M))
+      WorkerAccepted lim pins sp fs M jobs (Graph.cmpExtra Cn S M))
     (dflt : WorkerRead) :
     Run pins sp fs where
   C := C
@@ -150,8 +152,8 @@ theorem Run.ofCompare_names (Cn S : Name) (C : List Graph.Node) (rk : Name → N
     (inj : (C.map fun e => rk e.1).Nodup)
     (plain : ∀ e ∈ C, ∀ i ∈ e.2, Graph.cmpExtra Cn S i.module = #[])
     (acc : ∀ M ∈ C.map (·.1), ∃ jobs,
-      WorkerAccepted pins sp fs M jobs (Graph.cmpExtra Cn S M))
+      WorkerAccepted lim pins sp fs M jobs (Graph.cmpExtra Cn S M))
     (dflt : WorkerRead) :
-    (Run.ofCompare Cn S C rk good edges inj plain acc dflt).names = C.map (·.1) := rfl
+    (Run.ofCompare lim Cn S C rk good edges inj plain acc dflt).names = C.map (·.1) := rfl
 
 end ConLeche.Driver.Compose

@@ -25,11 +25,13 @@ the seed frames.
 
 namespace ConLeche.Model
 
+variable {lim : Nat}
+
 /-- Parameters that differ only in annotations pass the comparison syntactically. -/
 theorem targetParamsDefEq_of_erased {E : Env} {d : Nat} {f : Expr → Expr} {pfvs as bs : List Expr}
     (sc : ∀ x ∈ as, x.bvarB = 0 ∧ x.fvarsBelow pfvs.length)
     (eq : as.map Expr.eraseFVarTys = bs.map Expr.eraseFVarTys) :
-    targetParamsDefEq (pureOps .verified) E d f pfvs as bs = .ok true := by
+    targetParamsDefEq (pureOps (.verified lim)) E d f pfvs as bs = .ok true := by
   induction as generalizing bs with
   | nil =>
     cases bs with
@@ -56,20 +58,20 @@ end ConLeche.Model
 namespace ConLeche.Model.IndSig
 
 variable {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
-  {I : IndSig env block raw env₂}
+  {I : IndSig lim env block raw env₂}
 
 /-- Every class's openers are the root parameters. -/
-theorem rowPfvs (I : IndSig env block raw env₂) (c : Fin I.gen.Ms.length) :
+theorem rowPfvs (I : IndSig lim env block raw env₂) (c : Fin I.gen.Ms.length) :
     (I.row c).pfvs = I.gen.ctx.params := by
   have ⟨_, _, _, eq, ⟨run⟩⟩ := I.rowRun c
   rw [eq]
   cases run.major <;> rfl
 
 /-- **A class matches its own parameters**, up to free-variable annotations. -/
-theorem matchErased (I : IndSig env block raw env₂) (scope : ClassGenScoped I.gen.g)
+theorem matchErased (I : IndSig lim env block raw env₂) (scope : ClassGenScoped I.gen.g)
     (c : Fin I.gen.Ms.length) {ds : List Expr} (eq : (I.row c).ds.map Expr.eraseFVarTys = ds.map Expr.eraseFVarTys) :
     I.Matches (I.row c).lvls ds c := by
-  unfold Matches targetClassMatch
+  unfold Matches lim targetClassMatch
   rw [ite_eq_left (by simp [Level.isEquivList_self])]
   refine targetParamsDefEq_of_erased (fun x hx => ?_) eq
   have sc := scope.ds c x ((I.rowEq c).symm ▸ hx)
@@ -81,7 +83,7 @@ theorem matchErased (I : IndSig env block raw env₂) (scope : ClassGenScoped I.
   exact sc.1.fvarsBelow
 
 /-- A class matches its seed key read back at the root. -/
-theorem seedMatches (I : IndSig env block raw env₂) (scope : ClassGenScoped I.gen.g)
+theorem seedMatches (I : IndSig lim env block raw env₂) (scope : ClassGenScoped I.gen.g)
     (c : Fin I.gen.Ms.length) :
     I.Matches (I.seedKey c).lvls
       ((I.seedKey c).ds.map (·.replaceFVars (nestHoleImg I.gen.ctx []))) c :=
@@ -102,7 +104,7 @@ theorem Stored.rootClassMatch (S : I.Stored) (scope : ClassGenScoped I.gen.g)
     (record : LfpOk env₂ (I.heads M) (I.datum M))
     (hp : FitsS ((I.datum M).params (I.recAssign ls)) (xs.take I.p.nP))
     (hc : (I.row c).member = some i) :
-    GroupClass I M ls xs (I.datum M) (I.recAssign ls) (xs.take I.p.nP)
+    GroupClass lim I M ls xs (I.datum M) (I.recAssign ls) (xs.take I.p.nP)
       (I.Matches (I.p.lps.map Level.param) I.gen.ctx.params) c i := by
   have ⟨C, _, _, eq, ⟨run⟩⟩ := I.rowRun c
   have mem : C.member = some i := by rwa [eq] at hc
@@ -152,7 +154,7 @@ in `D`. -/
 theorem Stored.frameClass (S : I.Stored) (wf : EnvWF env) {a : EnvModel V I.E} (ha : a.M = I.heads M)
     (cover : LfpCover a I.gen.ctx.names) {prog : List NestHole}
     {us : List Level} {ds : List Expr} {grp : List (Name × Expr)} {D : LfpDatum V}
-    (F : FrameAt a I.gen.ctx prog us ds grp D) (hn : (I.row c).ind ∈ grp.map (·.1)) :
+    (F : FrameAt lim a I.gen.ctx prog us ds grp D) (hn : (I.row c).ind ∈ grp.map (·.1)) :
     ∃ B : ClassModel env₂ (I.heads M) (I.row c), B.D = D ∧ B.t.val = D.names.idxOf (I.row c).ind := by
   obtain ⟨p, hp, hn⟩ := List.mem_map.mp hn
   have ⟨lt, name⟩ := F.member_index hp
@@ -229,7 +231,7 @@ theorem Stored.frameSelected (S : I.Stored) (m : EnvModel V env) (off : OffBase 
     (scope : ClassGenScoped I.gen.g) (ag : AgreeOn env m.M (I.heads m.M))
     (fit : FitsS (I.recPrefix m.M ls) xs)
     {prog : List NestHole} {us : List Level} {ds : List Expr} {grp : List (Name × Expr)} {D : LfpDatum V}
-    (F : FrameAt a I.gen.ctx prog us ds grp D) (hn : (I.row c).ind ∈ grp.map (·.1))
+    (F : FrameAt lim a I.gen.ctx prog us ds grp D) (hn : (I.row c).ind ∈ grp.map (·.1))
     {args : List V} (hi : FitsS ((I.algebra m.M ls xs).indices c) args) :
     ∃ A : I.Selected m.M ls xs c, A.D = D ∧ A.t.val = D.names.idxOf (I.row c).ind ∧
       FitsS (A.D.ids A.t A.φ (I.arguments m.M ls xs c)) args := by
@@ -247,7 +249,7 @@ theorem Stored.seedFit (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.
     (scope : ClassGenScoped I.gen.g) (ag : AgreeOn env m.M (I.heads m.M))
     (fit : FitsS (I.recPrefix m.M ls) xs)
     {τ : Nat → V} {grp : List (Name × Expr)} {D : LfpDatum V}
-    (F : FrameAt a I.gen.ctx [] (I.seedKey c).lvls (I.seedKey c).ds grp D)
+    (F : FrameAt lim a I.gen.ctx [] (I.seedKey c).lvls (I.seedKey c).ds grp D)
     (back : I.InductReadback m.M ls xs [] τ) (hn : (I.row c).ind ∈ grp.map (·.1))
     (frame : ∀ x ∈ (I.seedKey c).ds, Frame (I.gen.ctx.hiAt 0) x)
     {args : List V} (hi : FitsS ((I.algebra m.M ls xs).indices c) args) :

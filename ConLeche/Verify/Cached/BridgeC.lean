@@ -40,7 +40,7 @@ open ConLeche.Expr
 open Std.WP
 open scoped Lean.Order
 
-variable {mode : CheckMode}
+variable {cfg : CoreConfig}
 variable {allow : Bool} {pins : List NatOpPinSet}
 
 section WalksP
@@ -125,17 +125,17 @@ theorem checkDivModPinF_overlay (ops : CheckerOps CheckCM) (env : Env) (ci : Con
     checkDivModPinF_eq]
 
 /-- The cached reduce-pin check at the arm's overlay (`checkReducePinC_eq`, task #497). -/
-theorem checkReducePinC_overlay (mode : CheckMode) (env : Env) (ci : ConstantInfo)
+theorem checkReducePinC_overlay (cfg : CoreConfig) (env : Env) (ci : ConstantInfo)
     (c : Name) (value : Expr) :
-    checkReducePinC mode (mkFEnv env) ((mkFEnv env).overlay [ci]) c value
-      = checkReducePin (sharedOpsC mode (mkFEnv env)) env ⟨ci :: env.consts, env.tables⟩ c value := by
+    checkReducePinC cfg (mkFEnv env) ((mkFEnv env).overlay [ci]) c value
+      = checkReducePin (sharedOpsC cfg (mkFEnv env)) env ⟨ci :: env.consts, env.tables⟩ c value := by
   rw [checkReducePinC_eq, checkReducePinF_overlay]
 
 /-- The cached pin check at the arm's overlay (`checkDivModPinC_eq`, task #497). -/
-theorem checkDivModPinC_overlay (mode : CheckMode) (env : Env) (ci : ConstantInfo)
+theorem checkDivModPinC_overlay (cfg : CoreConfig) (env : Env) (ci : ConstantInfo)
     (c : Name) :
-    checkDivModPinC mode pins (mkFEnv env) ((mkFEnv env).overlay [ci]) c
-      = checkDivModPin (sharedOpsC mode (mkFEnv env)) pins env ⟨ci :: env.consts, env.tables⟩ c := by
+    checkDivModPinC cfg pins (mkFEnv env) ((mkFEnv env).overlay [ci]) c
+      = checkDivModPin (sharedOpsC cfg (mkFEnv env)) pins env ⟨ci :: env.consts, env.tables⟩ c := by
   rw [checkDivModPinC_eq, checkDivModPinF_overlay]
 
 /-- The old string-literal rule's gate through the index, at the arm's overlay (task #662). -/
@@ -147,9 +147,9 @@ theorem checkOfListGateF_overlay (ops : CheckerOps CheckCM) (env : Env) (ci : Co
     checkOfListGateF_eq]
 
 /-- The cached gate of the old string-literal rule at the arm's overlay. -/
-theorem checkOfListGateC_overlay (mode : CheckMode) (env : Env) (ci : ConstantInfo) (c : Name) :
-    checkOfListGateC mode pins (mkFEnv env) ((mkFEnv env).overlay [ci]) c
-      = checkOfListGate (sharedOpsC mode (mkFEnv env)) pins env ⟨ci :: env.consts, env.tables⟩ c := by
+theorem checkOfListGateC_overlay (cfg : CoreConfig) (env : Env) (ci : ConstantInfo) (c : Name) :
+    checkOfListGateC cfg pins (mkFEnv env) ((mkFEnv env).overlay [ci]) c
+      = checkOfListGate (sharedOpsC cfg (mkFEnv env)) pins env ⟨ci :: env.consts, env.tables⟩ c := by
   rw [checkOfListGateC_eq, checkOfListGateF_overlay]
 
 /-- The structural-`Nat` recurrences at a closed stored value (at the
@@ -277,9 +277,9 @@ theorem checkOpaqueValCI_spec (henv : EnvWF env)
 
 /-- A quotient record's install simulates its generic twin: operation-free,
 the state is unchanged and the environment is the generic twin's. -/
-theorem checkQuotRecordC_spec (hs : CSOK mode false env s₀) (k : QuotKind) (cv : ConstantVal) :
+theorem checkQuotRecordC_spec (hs : CSOK cfg false env s₀) (k : QuotKind) (cv : ConstantVal) :
     ⦃fun s => s = s₀⦄ checkQuotRecordC (mkFEnv env) k cv
-    ⦃fun v s' => CSOK mode false env s' ∧
+    ⦃fun v s' => CSOK cfg false env s' ∧
       (checkQuotRecord (m := CheckM) env k cv) = .ok v.env ∧
       v = mkFEnv v.env; ⊤⦄ := by
   refine triple_iff_run.mpr fun v s' h => ?_

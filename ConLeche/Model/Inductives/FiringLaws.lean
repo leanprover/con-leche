@@ -27,11 +27,13 @@ point (`RuleEntry.point`, (P)) and the compared index pin is the full one (`Rule
 -/
 
 namespace ConLeche.Model.IndSig
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {I : IndSig env block raw env₂} {r : RecShape} {rl : RecRule}
+  {raw : BlockShape} {I : IndSig lim env block raw env₂} {r : RecShape} {rl : RecRule}
   {M N : Name → List Nat → V} {ψ φ : Name → Nat} {us vs : List Level}
   {xs ps fs ys : List V} {q : I.RuleAt r rl} {cv : ConstantVal} {np : Nat}
 

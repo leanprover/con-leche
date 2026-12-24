@@ -846,9 +846,9 @@ theorem noLit (henv : EnvWF env) (hE : LoopEnv env) {nv : Option Nat} {e : Expr}
     {hint : ReducibilityHint} (hn : env.find? n = some (.defnInfo cv v hint)) (hok : SpecOK S e 0)
     (hO : OutsOK S) (hw : WScoped d (unspec S e))
     (hp : isPendingLitOp (isOpen e) n (iotaNumArgs e 0) = false)
-    (h : isOpen e = false → reduceNat (pureFns .verified eager env) env d (unspec S e) = .ok none) :
+    (h : isOpen e = false → reduceNat cfg (pureFns .verified eager env) env d (unspec S e) = .ok none) :
     ∀ d' σ, Closing .verified eager env d' nv σ → WScoped d' (unspec S e) → ∀ args,
-      reduceNat (pureFns .verified eager env) env d' (mkAppN ((unspec S e).instantiateLift σ) args) =
+      reduceNat cfg (pureFns .verified eager env) env d' (mkAppN ((unspec S e).instantiateLift σ) args) =
         .ok none := by
   intro d' σ hσ hw' args
   have hu := unspec_const hok hf
@@ -874,7 +874,7 @@ theorem noLit (henv : EnvWF env) (hE : LoopEnv env) {nv : Option Nat} {e : Expr}
     rw [instantiateLift_eq_self hcl] at hfσ hlen ⊢
     cases args with
     | nil =>
-      show reduceNat _ env d' (unspec S e) = _
+      show reduceNat cfg _ env d' (unspec S e) = _
       rw [reduceNat_depth_inv henv hw'.to_wscopedB hw.to_wscopedB]; exact h ho
     | cons a args =>
       by_cases h2 : 2 < e.getAppArgs.length + (a :: args).length
@@ -906,7 +906,7 @@ theorem noLit (henv : EnvWF env) (hE : LoopEnv env) {nv : Option Nat} {e : Expr}
 theorem unfoldLoop_run (henv : EnvWF env) (il : LSim eager env r₀) {e : Expr} {o : Option Expr}
     {s s' : CState} (hs : CSOK .verified eager env s) (hh : Hot s) (he : LTm s.loops.specs d e)
     (hnat : isOpen e = false →
-      reduceNat (pureFns .verified eager env) env d (unspec s.loops.specs e) = .ok none)
+      reduceNat cfg (pureFns .verified eager env) env d (unspec s.loops.specs e) = .ok none)
     (h : unfoldLoopI (mkFEnv env) r₀ d e s = .ok (o, s')) :
     ContOK eager env e o s s' := by
   have hE := hs.loops.lits hh

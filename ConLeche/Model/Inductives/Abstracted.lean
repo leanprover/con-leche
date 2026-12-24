@@ -25,6 +25,8 @@ the datum's result indices (`fields` and `target` of `Model/Inductives/Storage.l
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem
 
 universe w
@@ -97,7 +99,7 @@ universe w
 section
 
 variable {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
-  (I : IndSig env block raw env₂)
+  (I : IndSig lim env block raw env₂)
 
 /-- `nestCanonSub` replaces member `i` by its hole `nP + i`. -/
 theorem holeAt (i : Fin I.p.members.length) :
@@ -148,7 +150,7 @@ section
 open SetModel SetTheory Tower
 
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} (I : IndSig env block raw env₂)
+  {raw : BlockShape} (I : IndSig lim env block raw env₂)
   {M N : Name → List Nat → V} {ψ : Name → Nat} {σ : Nat → V}
 
 /-- A literal-support constant of the formers' environment (named in `declinedAtDefinition`,
@@ -263,7 +265,7 @@ section
 open SetModel SetTheory Tower
 
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} (I : IndSig env block raw env₂) {N : Name → List Nat → V}
+  {raw : BlockShape} (I : IndSig lim env block raw env₂) {N : Name → List Nat → V}
 
 /-- The arguments of an application that mentions no member mention none. -/
 theorem argsFree {e : Expr} (h : e.nestOcc I.p.memberNames 0 0 = false) :

@@ -19,6 +19,8 @@ both.
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -56,13 +58,13 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
 
 section
 
-variable {raw : BlockShape} {I : IndSig env block raw env₂} {N : Name → List Nat → V}
+variable {raw : BlockShape} {I : IndSig lim env block raw env₂} {N : Name → List Nat → V}
   {C : TargetMajor} {ψ : Name → Nat} {T : Expr} {s : Level}
 
 /-- **A class's family type and sort**: `T` (the class's former type) reads as the class model's
 family, the datum's index count is the major's, and the datum's sort at the class's assignment
 is the block's result sort `I.p.resSort`. -/
-structure ClassSort (I : IndSig env block raw env₂) (A : ClassModel env₂ N C)
+structure ClassSort (lim : Nat) (I : IndSig lim env block raw env₂) (A : ClassModel env₂ N C)
     (ψ : Name → Nat) (T : Expr) : Prop where
   count : A.D.nIdx A.t = C.nIdx
   read : ∃ s, FamilyRead A ψ T s
@@ -74,8 +76,8 @@ theorem Stored.memberClass (S : I.Stored) (m : EnvModel V env) (off : OffBase en
     (ag : AgreeOn env m.M N) (A : ClassModel env₂ N C) (i : Fin I.p.members.length)
     (member : C.member = some i.val) (name : C.ind = I.p.members[i.val].cvT.name)
     (np : C.nPc = I.p.nP) (ni : C.nIdx = I.p.members[i.val].nIdx)
-    (check : classFormerTy (pureOps .verified) (mkFEnv I.headEnv) I.p.formers C = .ok T) :
-    ClassSort I A ψ T := by
+    (check : classFormerTy (pureOps (.verified lim)) (mkFEnv I.headEnv) I.p.formers C = .ok T) :
+    ClassSort lim I A ψ T := by
   have hm : C.member.isSome := by rw [member]; rfl
   have φ : A.assign ψ = ψ := by rw [ClassModel.assign, A.plain hm, Level.substFn_param_self]
   have ⟨_, _, stored, _, len, _, read, _⟩ := A.ok.2.2.1 _ A.t.isLt
@@ -106,9 +108,9 @@ theorem Stored.memberClass (S : I.Stored) (m : EnvModel V env) (off : OffBase en
 /-- An outside inductive instantiated at the major's parameters by the checker's
 `targetOutsideInst` has the major's index count and reads as a family of sort `s`. -/
 theorem outsideRead {E : Env} (A : ClassModel env₂ N C) (a : EnvModel V E)
-    (ha : a.M = N) (claims : HarvestClaims E N (A.assign ψ))
+    (ha : a.M = N) (claims : HarvestClaims lim E N (A.assign ψ))
     (keep : ∀ {n ci}, E.find? n = some ci → env₂.find? n = some ci)
-    (check : targetOutsideInst (pureOps .verified) (mkFEnv E) C.ind C.lvls C.ds = .ok (C.nIdx, s)) :
+    (check : targetOutsideInst (pureOps (.verified lim)) (mkFEnv E) C.ind C.lvls C.ds = .ok (C.nIdx, s)) :
     A.D.nIdx A.t = C.nIdx ∧ ∃ F, FamilyRead A ψ F s := by
   simp only [targetOutsideInst, mkFEnv_find?] at check
   split at check
@@ -132,10 +134,10 @@ theorem Stored.outerClass (S : I.Stored) (m : EnvModel V env) (off : OffBase env
     (a : EnvModel V I.E) (ha : a.M = I.heads m.M)
     (b : EnvModel V I.headEnv) (hb : b.M = I.heads m.M)
     (A : ClassModel env₂ (I.heads m.M) C) (member : C.member = none)
-    (inst : targetOutsideInst (pureOps .verified) (mkFEnv I.E) C.ind C.lvls C.ds = .ok (C.nIdx, s))
+    (inst : targetOutsideInst (pureOps (.verified lim)) (mkFEnv I.E) C.ind C.lvls C.ds = .ok (C.nIdx, s))
     (sort : Level.isEquiv s I.p.resSort = true)
-    (check : classFormerTy (pureOps .verified) (mkFEnv I.headEnv) I.p.formers C = .ok T) :
-    ClassSort I A ψ T := by
+    (check : classFormerTy (pureOps (.verified lim)) (mkFEnv I.headEnv) I.p.formers C = .ok T) :
+    ClassSort lim I A ψ T := by
   have claim := harvestClaims_of_inputs (S.headInputs m off (S.formersExt m.wf) a ha (A.assign ψ))
   rw [ha] at claim
   have ⟨count, _, read⟩ := outsideRead A a ha claim (S.keepPushed I.envFormers I.formersSub) inst
@@ -156,7 +158,7 @@ end
 
 section
 
-variable {raw : BlockShape} {I : IndSig env block raw env₂} {M : Name → List Nat → V}
+variable {raw : BlockShape} {I : IndSig lim env block raw env₂} {M : Name → List Nat → V}
   {c : Fin I.gen.Ms.length} {ls : List Nat} {xs : List V}
 
 /-- **Every class has its `ClassSort`**, at the class's former type that the generator
@@ -166,10 +168,10 @@ theorem Stored.classSort (S : I.Stored) (m : EnvModel V env) (off : OffBase env 
     (b : EnvModel V I.headEnv) (hb : b.M = I.heads m.M)
     (ag : AgreeOn env m.M (I.heads m.M))
     (c : Fin I.gen.Ms.length) (A : ClassModel env₂ (I.heads m.M) (I.row c)) (ψ : Name → Nat) :
-    ClassSort I A ψ (I.gen.formerTysC.getD c default) := by
+    ClassSort lim I A ψ (I.gen.formerTysC.getD c default) := by
   have ⟨T, ht, run⟩ := mapM_ok_getElem? I.gen.hformer _ _ (List.getElem?_eq_getElem c.isLt)
   rw [List.getD_eq_getElem?_getD, ht, Option.getD_some]
-  change classFormerTy (pureOps .verified) (mkFEnv I.headEnv) I.p.formers (I.row c) = .ok T at run
+  change classFormerTy (pureOps (.verified lim)) (mkFEnv I.headEnv) I.p.formers (I.row c) = .ok T at run
   have ⟨_, _, _, eq, ⟨major⟩⟩ := I.rowRun c
   revert A
   rw [eq] at run ⊢
@@ -186,7 +188,7 @@ theorem Stored.classSort (S : I.Stored) (m : EnvModel V env) (off : OffBase env 
 /-- The datum's index telescope at the class's parameters admits only what the algebra's index
 telescope admits. -/
 theorem Selected.indices (A : I.Selected M ls xs c)
-    (sort : ClassSort I A.toClassModel (I.recAssign ls) (I.gen.formerTysC.getD c default))
+    (sort : ClassSort lim I A.toClassModel (I.recAssign ls) (I.gen.formerTysC.getD c default))
     (args : List V) (hi : FitsS (A.D.ids A.t A.φ (I.arguments M ls xs c)) args) :
     FitsS ((I.algebra M ls xs).indices c) args := by
   have ⟨_, T, _, mot, _⟩ := I.motiveAt A.scope c
@@ -226,7 +228,7 @@ end
 
 section
 
-variable {raw : BlockShape} {I : IndSig env block raw env₂} {M : Name → List Nat → V}
+variable {raw : BlockShape} {I : IndSig lim env block raw env₂} {M : Name → List Nat → V}
   {ψ : Name → Nat} {ps fs gs : List V}
 
 /-- **Fields determined by the indices**: for a constructor whose fields the checker accepted
@@ -235,13 +237,13 @@ parameters `ps` that give the same index values are equal.  Each field is a proo
 point, or one of the indices. -/
 theorem fieldsDetermined {cv : ConstantVal} {s : Level} {nP nF : Nat} {prop : Bool}
     {T : Name} {lps : List Name} {P F args : List Expr} {sorts : List Level}
-    (wf : EnvWF env) (claims : HarvestClaims env M ψ)
+    (wf : EnvWF env) (claims : HarvestClaims lim env M ψ)
     (closed : cv.type.hasFvar = false ∧ cv.type.looseBVarsBounded 0 = true)
     (wd : WellDenoted M ψ σ₀ ρ₀ cv.type)
     (op : openPisAtFvars (nP + nF) cv.type 0 = some
       (P ++ F, Expr.mkAppN (.const T (lps.map .param)) (P ++ args)))
     (lp : P.length = nP)
-    (fields : FieldSorts .verified env prop true s nP F args nF sorts)
+    (fields : FieldSorts (.verified lim) env prop true s nP F args nF sorts)
     (hz : s.eval ψ = 0) (len : ps.length = nP)
     (hf : FitsS (teleS M ψ (nP + nF) cv.type) (ps ++ fs))
     (hg : FitsS (teleS M ψ (nP + nF) cv.type) (ps ++ gs))

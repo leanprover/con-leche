@@ -26,6 +26,8 @@ install (`blockConstants`, those tables).
 
 namespace ConLeche.Semantics
 
+variable {lim : Nat}
+
 open ConLeche (Env Expr Name Level CheckMode ConstantVal ConstantInfo
   BlockShape BlockShape MemberShape NestFieldKind RecRule ProjTable pureOps
   checkBlockInds checkBlockCtors checkBlockPositivity checkBlockIdxSorts
@@ -38,7 +40,7 @@ open ConLeche (Env Expr Name Level CheckMode ConstantVal ConstantInfo
 of `checkBlock`.  `env` is the pre-block environment; `p₀` the
 recognised record; the one pass runs at official's `is_rec`
 (`blockIsRec`). -/
-def DeclBlockRun (env : Env) (block : List ConstantInfo)
+def DeclBlockRun (lim : Nat) (env : Env) (block : List ConstantInfo)
     (p₀ : BlockShape) (env₂ : Env) : Prop :=
   (p₀.allCtors.map (·.1.name)).Nodup ∧ p₀.memberNames.Nodup ∧
   (boolTrueName ∉ p₀.memberNames ∧ boolFalseName ∉ p₀.memberNames) ∧
@@ -50,38 +52,38 @@ def DeclBlockRun (env : Env) (block : List ConstantInfo)
     (out : List (ConstantVal × TargetMajor × List Expr)) (Q : List ProjTable),
     -- 1  the k formers: the constant check, official's telescope loop, the
     --    sort, official's two agreements from member 1 on, then all k consed
-    checkBlockInds (m := ConLeche.CheckM) (pureOps .verified) env p₀ isRec
+    checkBlockInds (m := ConLeche.CheckM) (pureOps (.verified lim)) env p₀ isRec
       = .ok (env₁, p₁) ∧
     -- 2  the constructors, per member, at the environment holding all k formers,
     --    each stored as declared
-    BlockCtorsRun .verified env₁ env₁ p₁
+    BlockCtorsRun (.verified lim) env₁ env₁ p₁
       p₁.members sortsss ∧
     -- 3  the walk's context; the classes the stream's recursor family eliminates
     --    (read off its raw recursor types, each checked as a major)
     blockNestCtx (m := ConLeche.CheckM) p₁ env₁.find?
       = .ok (ctx, holes) ∧
-    checkBlockClasses (pureOps .verified) (mkFEnv env₁) p₁ ctx.params = .ok (rd, Ms) ∧
+    checkBlockClasses (pureOps (.verified lim)) (mkFEnv env₁) p₁ ctx.params = .ok (rd, Ms) ∧
     -- 4  the positivity function on the stored constructors (the root frame), and
     --    their member-abstracted types typed at the holes' context; its field
     --    kinds are the block's `is_rec`, its normal forms the model's fields
     --    with holes; then every outside class walked from its state
-    PositivityRun (pureOps .verified) env₁ env₁.find? p₁ kinds nfs pos ∧
-    nestSeeds (pureOps .verified) env₁ ctx (classSeeds ctx holes Ms) pos = .ok st ∧
+    PositivityRun (pureOps (.verified lim)) env₁ env₁.find? p₁ kinds nfs pos ∧
+    nestSeeds (pureOps (.verified lim)) env₁ ctx (classSeeds ctx holes Ms) pos = .ok st ∧
     -- 5  the formers carry the record at official's `is_rec`, the syntactic one
     isRec = blockIsRec p₀ ∧
     -- 6  every member's index binders' sorts
-    BlockIdxSortsRun .verified env₁ p₁
+    BlockIdxSortsRun (.verified lim) env₁ p₁
       p₁.members isorts ∧
     -- 7  the recursor stage: the GENERATED recursors, one per record of the
     --    stream's family, on the classes and the walk's table (the block's
     --    container bit)
-    checkBlockRec (m := ConLeche.CheckM) (pureOps .verified)
+    checkBlockRec (m := ConLeche.CheckM) (pureOps (.verified lim))
       (consBlockCtors p₁.nP p₁.ctorGroups env₁) p₁ (blockNestedBit p₁ kinds)
       ctx.params st.ctorNfs.toList rd Ms block = .ok out ∧
     -- 8  the stream's recursors against the generated ones: their K flags, then the
     --    rest at the environment holding the generated ones without their rules
     streamKCheck (m := ConLeche.CheckM) p₁ p₁.recs out = .ok () ∧
-    streamRecsCheck (m := ConLeche.CheckM) (pureOps .verified)
+    streamRecsCheck (m := ConLeche.CheckM) (pureOps (.verified lim))
       (mkFEnv (consBlockRecsBare p₁ 0 (out.map fun t => (t.1, t.2.1.nIdx))
         (consBlockCtors p₁.nP p₁.ctorGroups env₁))) p₁.recs (p₁.ruleOut out) = .ok () ∧
     -- 9  the projection tables, read off the block's members that may have them, and their
@@ -93,19 +95,19 @@ def DeclBlockRun (env : Env) (block : List ConstantInfo)
       (consBlockCtors p₁.nP p₁.ctorGroups env₁)).pushDelta [] Q
 
 /-- **The block's run**: each member at its telescope, then the stages at those members. -/
-def BlockRun (env : Env) (block : List ConstantInfo)
+def BlockRun (lim : Nat) (env : Env) (block : List ConstantInfo)
     (p₀ : BlockShape) (env₂ : Env) : Prop :=
   ∃ ms : List MemberShape,
-    reduceMembers (m := ConLeche.CheckM) (pureOps .verified) env p₀.nP p₀.members = .ok ms ∧
+    reduceMembers (m := ConLeche.CheckM) (pureOps (.verified lim)) env p₀.nP p₀.members = .ok ms ∧
     (∀ m ∈ ms, ConLeche.MemberAt env p₀.nP m) ∧
     ms.map (·.declared) = p₀.members.map (·.declared) ∧
-    DeclBlockRun env block { p₀ with members := ms } env₂
+    DeclBlockRun lim env block { p₀ with members := ms } env₂
 
 theorem blockRun_of {env env₂ : Env}
     {block : List ConstantInfo} {p₀ : BlockShape}
     (hd : ∀ m ∈ p₀.members, m.declared = m.cvT)
-    (h : checkBlock (m := ConLeche.CheckM) (pureOps .verified) env block p₀ = .ok env₂) :
-    BlockRun env block p₀ env₂ := by
+    (h : checkBlock (m := ConLeche.CheckM) (pureOps (.verified lim)) env block p₀ = .ok env₂) :
+    BlockRun lim env block p₀ env₂ := by
   rw [ConLeche.checkBlock] at h
   simp only [bind, Except.bind] at h
   by_cases hnd : (p₀.allCtors.map (·.1.name)).Nodup ∧ p₀.memberNames.Nodup
@@ -120,7 +122,7 @@ theorem blockRun_of {env env₂ : Env}
     exact absurd h (by simp [throw, throwThe, MonadExceptOf.throw])
   rw [ite_eq_left hbool] at h
   try simp only [bind, Except.bind] at h
-  cases hms : reduceMembers (m := ConLeche.CheckM) (pureOps .verified) env p₀.nP p₀.members with
+  cases hms : reduceMembers (m := ConLeche.CheckM) (pureOps (.verified lim)) env p₀.nP p₀.members with
   | error e => rw [hms] at h; exact nomatch h
   | ok ms =>
   rw [hms] at h
@@ -139,7 +141,7 @@ theorem blockRun_of {env env₂ : Env}
       intro l g; induction l <;> simp_all
     exact (e ms fun cs => cs.any fun c => ConLeche.Expr.piDomsMentionAny p₀.memberNames c.1.type).trans
       (by rw [hctors]; exact (e p₀.members _).symm)
-  cases hP : checkBlockPass (m := ConLeche.CheckM) (pureOps .verified) env
+  cases hP : checkBlockPass (m := ConLeche.CheckM) (pureOps (.verified lim)) env
       { p₀ with members := ms } (blockIsRec p₀) with
   | error e => rw [hP] at h; exact nomatch h
   | ok q =>
@@ -154,7 +156,7 @@ theorem blockRun_of {env env₂ : Env}
   | some Q =>
   rw [hQ₀] at h
   simp only [ConLeche.unwrapOr, pure, Except.pure] at h
-  cases hTail : ConLeche.checkBlockTail (m := ConLeche.CheckM) (pureOps .verified) block q Q with
+  cases hTail : ConLeche.checkBlockTail (m := ConLeche.CheckM) (pureOps (.verified lim)) block q Q with
   | error e => rw [hTail] at h; exact nomatch h
   | ok u =>
   cases u
@@ -199,7 +201,7 @@ theorem blockRun_of {env env₂ : Env}
 /-- **What a block's run installs**: the block's constants and tables, read off the group
 (`blockConstants`, `blockTables`). -/
 theorem blockRun_env {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
-    (hd : ∀ m ∈ p₀.members, m.declared = m.cvT) (h : BlockRun env block p₀ env₂) :
+    (hd : ∀ m ∈ p₀.members, m.declared = m.cvT) (h : BlockRun lim env block p₀ env₂) :
     env₂ = env.pushDelta (blockConstants p₀) ((blockTables p₀ p₀.projMembers).getD []) := by
   obtain ⟨ms, hms, -, -, hR⟩ := h
   obtain ⟨-, -, -, isRec, env₁, p₁, sortsss, ctx, holes, rd, Ms, kinds, nfs, pos, st, isorts, out,

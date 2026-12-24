@@ -44,7 +44,7 @@ open ConLeche
 open ConLeche.Expr Std.WP
 open scoped Lean.Order
 
-variable {mode : CheckMode}
+variable {cfg : CoreConfig}
 
 /-! ## Shared entry points simulate the pure operations -/
 

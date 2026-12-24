@@ -30,6 +30,8 @@ guards-only.  The reserved names' check (`basisNamesOk`) is `DeclRun`'s own conj
 
 namespace ConLeche.Semantics
 
+variable {lim : Nat}
+
 open ConLeche.Verify
 
 variable {allow : Bool} {pins : List NatOpPinSet}
@@ -41,9 +43,9 @@ inversion, the two closedness facts beside it, and `ConstantValRun`.
 No `EnvFacts`, no valuation. -/
 theorem constantValRun_of {env : Env}
     {cv : ConstantVal} {a b c : Bool}
-    (h : checkConstantVal (pureOps .verified) env cv a b c = .ok ()) :
+    (h : checkConstantVal (pureOps (.verified lim)) env cv a b c = .ok ()) :
     cv.type.hasFvar = false ∧ cv.type.looseBVarsBounded 0 = true ∧
-      ConstantValRun env cv cv.type := by
+      ConstantValRun lim env cv cv.type := by
   obtain ⟨hfind, hnd, hlbt, hitf, stype, u, htp,
     htr, hst, hsort⟩ := checkConstantVal_inv h
   exact ⟨hitf, hlbt,
@@ -60,9 +62,9 @@ theorem valueFrontRun_of {env : Env}
     (hannv : value' = value)
     (hvp : value'.allLevelParamsDefined cv.levelParams = true)
     (hvr : value'.constsResolve env = true)
-    (hvt : inferTypeCore .verified false env 0 value' = .ok vtype)
-    (hde : isDefEqCore .verified false env 0 vtype type' = .ok true) :
-    ValueFrontRun env cv value type' value' :=
+    (hvt : inferTypeCore (.verified lim) false env 0 value' = .ok vtype)
+    (hde : isDefEqCore (.verified lim) false env 0 vtype type' = .ok true) :
+    ValueFrontRun lim env cv value type' value' :=
   ⟨hlbv, hivf, hannv, hvp, hvr, ⟨vtype, hvt, hde⟩⟩
 
 /-! ## The conditional pin packs, run half -/
@@ -72,9 +74,9 @@ re-associated: `ReducePinRun` is exactly the inversion minus the
 elaborator-drift verdict (`hp1`, which no record carries). -/
 theorem reducePinRun_of {env env' : Env}
     {c : Name} {value : Expr}
-    (h : checkReducePin (m := CheckM) (pureOps .verified) env env' c value
+    (h : checkReducePin (m := CheckM) (pureOps (.verified lim)) env env' c value
       = .ok ()) :
-    ReducePinRun env env' c value := by
+    ReducePinRun lim env env' c value := by
   obtain ⟨hstored, helem, hpg, -, hp2⟩ := checkReducePin_inv h
   exact ⟨hstored, helem, hpg, hp2⟩
 
@@ -82,9 +84,9 @@ theorem reducePinRun_of {env env' : Env}
 theorem divModPinRun_of {env env' : Env}
     {c : Name} {cv0 : ConstantVal} {v : Expr} {hint0 : ReducibilityHint}
     (hstore : env'.find? c = some (.defnInfo cv0 v hint0))
-    (h : checkDivModPin (m := CheckM) (pureOps .verified) pins env env' c
+    (h : checkDivModPin (m := CheckM) (pureOps (.verified lim)) pins env env' c
       = .ok ()) :
-    DivModPinRun env env' c v := by
+    DivModPinRun lim env env' c v := by
   obtain ⟨henv, cv', value', hint', hfind, ps, -, hguards, -, hcerts⟩ :=
     checkDivModPin_inv h
   obtain rfl : value' = v := by
@@ -98,9 +100,9 @@ theorem divModPinRun_of {env env' : Env}
 theorem byteOpRun_of {env env' : Env}
     {c : Name} {cv0 : ConstantVal} {v : Expr} {hint0 : ReducibilityHint}
     (hstore : env'.find? c = some (.defnInfo cv0 v hint0))
-    (h : checkByteOp (m := CheckM) (pureOps .verified) env env' c = .ok ()) :
+    (h : checkByteOp (m := CheckM) (pureOps (.verified lim)) env env' c = .ok ()) :
     byteOpGuard env' c = true ∧ byteOpStoredOk env' c = true ∧ byteOpTowerOk env c = true ∧
-      EqsRun env 3 ((byteOpEquations 0 c).map fun eq =>
+      EqsRun lim env 3 ((byteOpEquations 0 c).map fun eq =>
         (Expr.substConst0 c v eq.1, Expr.substConst0 c v eq.2)) := by
   simp only [checkByteOp, Bind.bind, Except.bind] at h
   by_cases hg : (byteOpGuard env' c && byteOpStoredOk env' c && byteOpTowerOk env c) = true
@@ -109,7 +111,7 @@ theorem byteOpRun_of {env env' : Env}
     obtain ⟨⟨hg1, hg2⟩, hg3⟩ := hg'
     rw [ite_eq_left hg] at h
     simp only [Pure.pure, Except.pure, hstore] at h
-    cases hcert : certifyEqs ((pureOps .verified).isDefEq env) 3
+    cases hcert : certifyEqs ((pureOps (.verified lim)).isDefEq env) 3
         ((byteOpEquations 0 c).map fun eq =>
           (Expr.substConst0 c v eq.1, Expr.substConst0 c v eq.2)) with
     | error e => rw [hcert] at h; exact nomatch h
@@ -126,11 +128,11 @@ theorem byteOpRun_of {env env' : Env}
 
 /-- A variant's attempt that succeeded checked its certificates. -/
 theorem ofListCertsAt_run {env : Env} {c : Name} {v : Expr} {ps : NatOpPinSet}
-    (ha : checkOfListCertsAt (m := CheckM) (pureOps .verified) env c v ps = .ok true) :
-    checkTeleCerts (m := CheckM) (pureOps .verified) env (ofListCertStmtsAt c v)
+    (ha : checkOfListCertsAt (m := CheckM) (pureOps (.verified lim)) env c v ps = .ok true) :
+    checkTeleCerts (m := CheckM) (pureOps (.verified lim)) env (ofListCertStmtsAt c v)
       (ofListProofsAt ps c v) = .ok true := by
   simp only [checkOfListCertsAt, Bind.bind, Except.bind] at ha
-  cases ht : checkTypePins (m := CheckM) (pureOps .verified) env (ofListTypePinsOf ps c) with
+  cases ht : checkTypePins (m := CheckM) (pureOps (.verified lim)) env (ofListTypePinsOf ps c) with
   | error e => simp only [ht] at ha; exact nomatch ha
   | ok t =>
     simp only [ht] at ha
@@ -139,7 +141,7 @@ theorem ofListCertsAt_run {env : Env} {c : Name} {v : Expr} {ps : NatOpPinSet}
     | true =>
       simp only [↓reduceIte] at ha
       split at ha
-      · cases hp : (pureOps .verified).isDefEq env 0 (utf8EncodeStored env) ps.ofListPin with
+      · cases hp : (pureOps (.verified lim)).isDefEq env 0 (utf8EncodeStored env) ps.ofListPin with
         | error e => simp only [hp] at ha; exact nomatch ha
         | ok q =>
           simp only [hp] at ha
@@ -152,9 +154,9 @@ theorem ofListCertsAt_run {env : Env} {c : Name} {v : Expr} {ps : NatOpPinSet}
 checked. -/
 theorem ofListLoop_run {env : Env} {c : Name} {v : Expr} :
     ∀ {pss : List NatOpPinSet} {tried : List String},
-      checkOfListLoop (m := CheckM) (pureOps .verified) env c v pss tried = .ok () →
+      checkOfListLoop (m := CheckM) (pureOps (.verified lim)) env c v pss tried = .ok () →
       ∃ ps : NatOpPinSet, ofListPinGuard env c v ps = true ∧
-        checkTeleCerts (m := CheckM) (pureOps .verified) env (ofListCertStmtsAt c v)
+        checkTeleCerts (m := CheckM) (pureOps (.verified lim)) env (ofListCertStmtsAt c v)
           (ofListProofsAt ps c v) = .ok true
   | [], _, h => by simp [checkOfListLoop, throw, throwThe, MonadExceptOf.throw] at h
   | ps :: rest, tried, h => by
@@ -162,7 +164,7 @@ theorem ofListLoop_run {env : Env} {c : Name} {v : Expr} :
     by_cases hg : ofListPinGuard env c v ps = true
     · rw [ite_eq_left hg] at h
       simp only [Bind.bind, Except.bind] at h
-      cases ha : checkOfListCertsAt (m := CheckM) (pureOps .verified) env c v ps with
+      cases ha : checkOfListCertsAt (m := CheckM) (pureOps (.verified lim)) env c v ps with
       | error e => simp only [ha] at h; exact nomatch h
       | ok b =>
         simp only [ha] at h
@@ -176,16 +178,16 @@ theorem ofListLoop_run {env : Env} {c : Name} {v : Expr} :
 certificates' run at the stored value. -/
 theorem ofListRun_of {env env' : Env} {c : Name} {cv0 : ConstantVal} {v : Expr}
     {hint0 : ReducibilityHint} (hstore : env'.find? c = some (.defnInfo cv0 v hint0))
-    (h : checkOfListGate (m := CheckM) (pureOps .verified) pins env env' c = .ok ())
+    (h : checkOfListGate (m := CheckM) (pureOps (.verified lim)) pins env env' c = .ok ())
     (hc : ofListGateNames.contains c = true) :
-    OfListRun env env' c v := by
+    OfListRun lim env env' c v := by
   unfold checkOfListGate at h
   rw [ite_eq_left hc] at h
   by_cases hg : ofListEnvOk env env' c = true
   · simp only [hg, ↓reduceIte, Bind.bind, Except.bind, hstore] at h
     refine ⟨hg, ofListLoop_run (pss := pins) (tried := []) ?_⟩
     split at h
-    · cases hb : (pureOps .verified).isDefEq env 1 (ofListBytesEq v).1 (ofListBytesEq v).2 with
+    · cases hb : (pureOps (.verified lim)).isDefEq env 1 (ofListBytesEq v).1 (ofListBytesEq v).2 with
       | error e => simp only [hb] at h; exact nomatch h
       | ok q =>
         simp only [hb] at h
@@ -204,24 +206,24 @@ record. -/
 /-- **`thmDecl`, run half.** -/
 theorem declThmRun_of {env env₂ : Env}
     {cv : ConstantVal} {value : Expr}
-    (h : checkDeclKind (pureOps .verified) allow pins env (.thmDecl cv value)
+    (h : checkDeclKind (pureOps (.verified lim)) allow pins env (.thmDecl cv value)
       = .ok env₂) :
-    DeclThmRun env cv value env₂ := by
+    DeclThmRun lim env cv value env₂ := by
   simp only [checkDeclKind, checkThmVal, pureOps_inferType, pureOps_isDefEq, pureOps_ensureSort,
     Bind.bind, Except.bind] at h
-  cases hccv : checkConstantVal (pureOps .verified) env cv with
+  cases hccv : checkConstantVal (pureOps (.verified lim)) env cv with
   | error e => rw [hccv] at h; exact nomatch h
   | ok _ =>
   rw [hccv] at h
   try dsimp only at h
   obtain ⟨-, -, hcv⟩ := constantValRun_of hccv
   simp only [Pure.pure, Except.pure] at h
-  cases hst2 : inferTypeCore .verified false env 0 cv.type with
+  cases hst2 : inferTypeCore (.verified lim) false env 0 cv.type with
   | error e => rw [hst2] at h; exact nomatch h
   | ok stype2 =>
   rw [hst2] at h
   try dsimp only at h
-  cases hsort2 : ensureSortCore .verified false env 0 stype2 with
+  cases hsort2 : ensureSortCore (.verified lim) false env 0 stype2 with
   | error e => rw [hsort2] at h; exact nomatch h
   | ok u2 =>
   rw [hsort2] at h
@@ -244,12 +246,12 @@ theorem declThmRun_of {env env₂ : Env}
   by_cases hvr : value.constsResolve env = true
   case neg => simp [hvr] at h
   simp only [hvr] at h
-  cases hvt : inferTypeCore .verified false env 0 value with
+  cases hvt : inferTypeCore (.verified lim) false env 0 value with
   | error e => rw [hvt] at h; exact nomatch h
   | ok vtype =>
   rw [hvt] at h
   try dsimp only at h
-  cases hde : isDefEqCore .verified false env 0 vtype cv.type with
+  cases hde : isDefEqCore (.verified lim) false env 0 vtype cv.type with
   | error e => rw [hde] at h; exact nomatch h
   | ok b =>
   rw [hde] at h
@@ -264,8 +266,8 @@ theorem declThmRun_of {env env₂ : Env}
 past the front door here. -/
 theorem declAxiomRun_of {env env₂ : Env}
     {cv : ConstantVal}
-    (h : checkDeclKind (pureOps .verified) allow pins env (.axiomDecl cv) = .ok env₂) :
-    DeclAxiomRun allow env cv env₂ := by
+    (h : checkDeclKind (pureOps (.verified lim)) allow pins env (.axiomDecl cv) = .ok env₂) :
+    DeclAxiomRun lim allow env cv env₂ := by
   simp only [checkDeclKind, Bind.bind, Except.bind] at h
   -- **`Quot.sound`**: compared with the pin before the common checks.
   by_cases hqs : cv.name = quotSoundName
@@ -273,7 +275,7 @@ theorem declAxiomRun_of {env env₂ : Env}
     exact Or.inl ⟨hqs, declQuotRunOf h⟩
   rw [ite_eq_right hqs] at h
   refine Or.inr ⟨hqs, ?_⟩
-  cases hccv : checkConstantVal (pureOps .verified) env cv false false true with
+  cases hccv : checkConstantVal (pureOps (.verified lim)) env cv false false true with
   | error e => rw [hccv] at h; exact nomatch h
   | ok _ =>
   rw [hccv] at h
@@ -331,11 +333,11 @@ theorem declAxiomRun_of {env env₂ : Env}
 inversion in place of the pin bridge. -/
 theorem declOpaqueRun_of {env env₂ : Env}
     {cv : ConstantVal} {value : Expr}
-    (h : checkDeclKind (pureOps .verified) allow pins env (.opaqueDecl cv value)
+    (h : checkDeclKind (pureOps (.verified lim)) allow pins env (.opaqueDecl cv value)
       = .ok env₂) :
-    DeclOpaqueRun env cv value env₂ := by
+    DeclOpaqueRun lim env cv value env₂ := by
   simp only [checkDeclKind, checkOpaqueVal, pureOps_inferType, pureOps_isDefEq, Bind.bind, Except.bind] at h
-  cases hccv : checkConstantVal (pureOps .verified) env cv false true with
+  cases hccv : checkConstantVal (pureOps (.verified lim)) env cv false true with
   | error e => rw [hccv] at h; exact nomatch h
   | ok _ =>
   rw [hccv] at h
@@ -356,12 +358,12 @@ theorem declOpaqueRun_of {env env₂ : Env}
   by_cases hvr : value.constsResolve env = true
   case neg => simp [hvr] at h
   simp only [hvr] at h
-  cases hvt : inferTypeCore .verified false env 0 value with
+  cases hvt : inferTypeCore (.verified lim) false env 0 value with
   | error e => rw [hvt] at h; exact nomatch h
   | ok vtype =>
   rw [hvt] at h
   try dsimp only at h
-  cases hde : isDefEqCore .verified false env 0 vtype cv.type with
+  cases hde : isDefEqCore (.verified lim) false env 0 vtype cv.type with
   | error e => rw [hde] at h; exact nomatch h
   | ok b =>
   rw [hde] at h
@@ -373,7 +375,7 @@ theorem declOpaqueRun_of {env env₂ : Env}
     valueFrontRun_of hlbv hivf' rfl hvp hvr hvt hde, ?_, ?_⟩
   · by_cases hro : reduceOpNames.contains cv.name = true
     · rw [ite_eq_left hro] at h
-      cases hrpin : checkReducePin (m := CheckM) (pureOps .verified) env
+      cases hrpin : checkReducePin (m := CheckM) (pureOps (.verified lim)) env
           ⟨.axiomInfo { cv with type := cv.type } :: env.consts, env.tables⟩ cv.name
           value with
       | error e => rw [hrpin] at h; exact nomatch h
@@ -386,7 +388,7 @@ theorem declOpaqueRun_of {env env₂ : Env}
       exact h.symm
   · intro hro
     rw [ite_eq_left hro] at h
-    cases hrpin : checkReducePin (m := CheckM) (pureOps .verified) env
+    cases hrpin : checkReducePin (m := CheckM) (pureOps (.verified lim)) env
         ⟨.axiomInfo { cv with type := cv.type } :: env.consts, env.tables⟩ cv.name
         value with
     | error e => rw [hrpin] at h; exact nomatch h
@@ -402,11 +404,11 @@ pin bridges.  The `key` block — the dispatch on the two pin guards — is
 pure control flow and names nothing semantic. -/
 theorem declDefnRun_of {env env₂ : Env}
     {cv : ConstantVal} {value : Expr} {hint : ReducibilityHint}
-    (h : checkDeclKind (pureOps .verified) allow pins env (.defnDecl cv value hint)
+    (h : checkDeclKind (pureOps (.verified lim)) allow pins env (.defnDecl cv value hint)
       = .ok env₂) :
-    DeclDefnRun env cv value hint env₂ := by
+    DeclDefnRun lim env cv value hint env₂ := by
   simp only [checkDeclKind, checkDefnVal, pureOps_inferType, pureOps_isDefEq, Bind.bind, Except.bind] at h
-  cases hccv : checkConstantVal (pureOps .verified) env cv true with
+  cases hccv : checkConstantVal (pureOps (.verified lim)) env cv true with
   | error e => rw [hccv] at h; exact nomatch h
   | ok _ =>
   rw [hccv] at h
@@ -427,12 +429,12 @@ theorem declDefnRun_of {env env₂ : Env}
   by_cases hvr : value.constsResolve env = true
   case neg => simp [hvr] at h
   simp only [hvr] at h
-  cases hvt : inferTypeCore .verified false env 0 value with
+  cases hvt : inferTypeCore (.verified lim) false env 0 value with
   | error e => rw [hvt] at h; exact nomatch h
   | ok vtype =>
   rw [hvt] at h
   try dsimp only at h
-  cases hde : isDefEqCore .verified false env 0 vtype cv.type with
+  cases hde : isDefEqCore (.verified lim) false env 0 vtype cv.type with
   | error e => rw [hde] at h; exact nomatch h
   | ok b =>
   rw [hde] at h
@@ -454,19 +456,19 @@ theorem declDefnRun_of {env env₂ : Env}
         natOpStoredOk
           ⟨ConstantInfo.defnInfo { cv with type := cv.type } value hint ::
             env.consts, env.tables⟩ cv.name = true ∧
-        certifyEqs ((pureOps .verified).isDefEq env) 2
+        certifyEqs ((pureOps (.verified lim)).isDefEq env) 2
           ((natOpEquations 0 cv.name).map fun eq =>
             (Expr.substConst0 cv.name value eq.1,
              Expr.substConst0 cv.name value eq.2)) = .ok true) ∧
       (byteOpNames.contains cv.name = true →
-        checkByteOp (m := CheckM) (pureOps .verified) env
+        checkByteOp (m := CheckM) (pureOps (.verified lim)) env
           ⟨ConstantInfo.defnInfo { cv with type := cv.type } value hint ::
             env.consts, env.tables⟩ cv.name = .ok ()) ∧
       (natDivModNames.contains cv.name = true →
-        checkDivModPin (m := CheckM) (pureOps .verified) pins env
+        checkDivModPin (m := CheckM) (pureOps (.verified lim)) pins env
           ⟨ConstantInfo.defnInfo { cv with type := cv.type } value hint ::
             env.consts, env.tables⟩ cv.name = .ok ()) ∧
-      checkOfListGate (m := CheckM) (pureOps .verified) pins env
+      checkOfListGate (m := CheckM) (pureOps (.verified lim)) pins env
         ⟨ConstantInfo.defnInfo { cv with type := cv.type } value hint ::
           env.consts, env.tables⟩ cv.name = .ok () := by
     by_cases hno : natOpNames.contains cv.name = true
@@ -479,7 +481,7 @@ theorem declDefnRun_of {env env₂ : Env}
       · rw [ite_eq_left hg] at h
         rw [hfind2] at h
         dsimp only at h
-        cases hcert : certifyEqs ((pureOps .verified).isDefEq env) 2
+        cases hcert : certifyEqs ((pureOps (.verified lim)).isDefEq env) 2
             ((natOpEquations 0 cv.name).map fun eq =>
               (Expr.substConst0 cv.name value eq.1,
                Expr.substConst0 cv.name value eq.2)) with
@@ -501,13 +503,13 @@ theorem declDefnRun_of {env env₂ : Env}
         rw [ite_eq_right (by rw [hbo]; decide)] at h
         by_cases hdn : natDivModNames.contains cv.name = true
         · rw [ite_eq_left hdn] at h
-          cases hpin : checkDivModPin (m := CheckM) (pureOps .verified) pins env
+          cases hpin : checkDivModPin (m := CheckM) (pureOps (.verified lim)) pins env
               ⟨ConstantInfo.defnInfo { cv with type := cv.type } value
                 hint :: env.consts, env.tables⟩ cv.name with
           | error e => rw [hpin] at h; exact nomatch h
           | ok u =>
             rw [hpin] at h
-            cases hol : checkOfListGate (m := CheckM) (pureOps .verified) pins env
+            cases hol : checkOfListGate (m := CheckM) (pureOps (.verified lim)) pins env
                 ⟨ConstantInfo.defnInfo { cv with type := cv.type } value hint :: env.consts, env.tables⟩ cv.name with
             | error e => rw [hol] at h; exact nomatch h
             | ok w =>
@@ -518,7 +520,7 @@ theorem declDefnRun_of {env env₂ : Env}
               exact ⟨rfl, fun _ => ⟨hg1, hg2, rfl⟩,
                 fun hc => (by rw [hbo] at hc; exact nomatch hc), fun _ => rfl, rfl⟩
         · rw [ite_eq_right hdn] at h
-          cases hol : checkOfListGate (m := CheckM) (pureOps .verified) pins env
+          cases hol : checkOfListGate (m := CheckM) (pureOps (.verified lim)) pins env
               ⟨ConstantInfo.defnInfo { cv with type := cv.type } value hint :: env.consts, env.tables⟩ cv.name with
           | error e => rw [hol] at h; exact nomatch h
           | ok w =>
@@ -535,14 +537,14 @@ theorem declDefnRun_of {env env₂ : Env}
       by_cases hbo : byteOpNames.contains cv.name = true
       · have hdn := (natOp_false_of_byteOp hbo).2
         rw [ite_eq_left hbo] at h
-        cases hb : checkByteOp (m := CheckM) (pureOps .verified) env
+        cases hb : checkByteOp (m := CheckM) (pureOps (.verified lim)) env
             ⟨ConstantInfo.defnInfo { cv with type := cv.type } value
               hint :: env.consts, env.tables⟩ cv.name with
         | error e => rw [hb] at h; exact nomatch h
         | ok u =>
           rw [hb] at h
           rw [ite_eq_right (by rw [hdn]; decide)] at h
-          cases hol : checkOfListGate (m := CheckM) (pureOps .verified) pins env
+          cases hol : checkOfListGate (m := CheckM) (pureOps (.verified lim)) pins env
               ⟨ConstantInfo.defnInfo { cv with type := cv.type } value hint :: env.consts, env.tables⟩ cv.name with
           | error e => rw [hol] at h; exact nomatch h
           | ok w =>
@@ -555,13 +557,13 @@ theorem declDefnRun_of {env env₂ : Env}
       rw [ite_eq_right hbo] at h
       by_cases hdn : natDivModNames.contains cv.name = true
       · rw [ite_eq_left hdn] at h
-        cases hpin : checkDivModPin (m := CheckM) (pureOps .verified) pins env
+        cases hpin : checkDivModPin (m := CheckM) (pureOps (.verified lim)) pins env
             ⟨ConstantInfo.defnInfo { cv with type := cv.type } value
               hint :: env.consts, env.tables⟩ cv.name with
         | error e => rw [hpin] at h; exact nomatch h
         | ok u =>
           rw [hpin] at h
-          cases hol : checkOfListGate (m := CheckM) (pureOps .verified) pins env
+          cases hol : checkOfListGate (m := CheckM) (pureOps (.verified lim)) pins env
               ⟨ConstantInfo.defnInfo { cv with type := cv.type } value hint :: env.consts, env.tables⟩ cv.name with
           | error e => rw [hol] at h; exact nomatch h
           | ok w =>
@@ -571,7 +573,7 @@ theorem declDefnRun_of {env env₂ : Env}
             cases w
             exact ⟨rfl, fun hc => absurd hc hno, fun hc => absurd hc hbo, fun _ => rfl, rfl⟩
       · rw [ite_eq_right hdn] at h
-        cases hol : checkOfListGate (m := CheckM) (pureOps .verified) pins env
+        cases hol : checkOfListGate (m := CheckM) (pureOps (.verified lim)) pins env
             ⟨ConstantInfo.defnInfo { cv with type := cv.type } value hint :: env.consts, env.tables⟩ cv.name with
         | error e => rw [hol] at h; exact nomatch h
         | ok w =>
@@ -600,18 +602,18 @@ theorem declDefnRun_of {env env₂ : Env}
 /-- The variant loop accepts only at a variant whose guards passed and whose attempt checked. -/
 theorem strCertLoop_run {env : Env} :
     ∀ {pss : List NatOpPinSet} {tried : List String},
-      checkStrCertLoop (m := CheckM) (pureOps .verified) env pss tried = .ok () →
+      checkStrCertLoop (m := CheckM) (pureOps (.verified lim)) env pss tried = .ok () →
       ∃ ps : NatOpPinSet,
         (strCertStmts.zip ps.stringProofs).all
             (fun p => strCertGuard env p.1.2.1 p.1.2.2 p.2) = true ∧
-        checkStrCerts (m := CheckM) (pureOps .verified) env strCertStmts ps.stringProofs = .ok true
+        checkStrCerts (m := CheckM) (pureOps (.verified lim)) env strCertStmts ps.stringProofs = .ok true
   | [], _, h => by simp [checkStrCertLoop, throw, throwThe, MonadExceptOf.throw] at h
   | ps :: rest, tried, h => by
     unfold checkStrCertLoop at h
     by_cases hg : strPinGuard env ps = true
     · rw [ite_eq_left hg] at h
       simp only [Bind.bind, Except.bind] at h
-      cases ha : checkStrCertsAt (m := CheckM) (pureOps .verified) env ps with
+      cases ha : checkStrCertsAt (m := CheckM) (pureOps (.verified lim)) env ps with
       | error e => simp only [ha] at h; exact nomatch h
       | ok b =>
         simp only [ha] at h
@@ -620,7 +622,7 @@ theorem strCertLoop_run {env : Env} :
         | true =>
           refine ⟨ps, by simp only [strPinGuard, Bool.and_eq_true] at hg; exact hg.1.1.1.1.1, ?_⟩
           simp only [checkStrCertsAt, Bind.bind, Except.bind] at ha
-          cases ht : checkTypePins (m := CheckM) (pureOps .verified) env ps.stringTypePins with
+          cases ht : checkTypePins (m := CheckM) (pureOps (.verified lim)) env ps.stringTypePins with
           | error e => simp only [ht] at ha; exact nomatch ha
           | ok t =>
             simp only [ht] at ha
@@ -628,7 +630,7 @@ theorem strCertLoop_run {env : Env} :
             | false => simp [Pure.pure, Except.pure] at ha
             | true =>
               simp only [↓reduceIte] at ha
-              cases hp : (pureOps .verified).isDefEq env 0 (utf8EncodeStored env) ps.stringPin with
+              cases hp : (pureOps (.verified lim)).isDefEq env 0 (utf8EncodeStored env) ps.stringPin with
               | error e => simp only [hp] at ha; exact nomatch ha
               | ok q =>
                 simp only [hp] at ha
@@ -640,8 +642,8 @@ theorem strCertLoop_run {env : Env} :
 
 /-- The UTF-8 certificates' gate, as its run. -/
 theorem strCertRun_of {pins : List NatOpPinSet} {env : Env}
-    (h : checkStrCertPin (m := CheckM) (pureOps .verified) pins env = .ok ()) :
-    StrCertRun env := by
+    (h : checkStrCertPin (m := CheckM) (pureOps (.verified lim)) pins env = .ok ()) :
+    StrCertRun lim env := by
   unfold checkStrCertPin at h
   by_cases hg : strCertEnvGuard env = true
   · simp only [hg, ↓reduceIte] at h
@@ -664,11 +666,11 @@ through `Ind`. -/
 theorem checkDeclRun_of
     {Ind : List ConstantInfo → Nat → Env → Prop} {env env₂ : Env}
     (hind : ∀ {block : List ConstantInfo} {nP : Nat},
-      checkDeclKind (pureOps .verified) allow pins env (.indDecl block nP) = .ok env₂ →
+      checkDeclKind (pureOps (.verified lim)) allow pins env (.indDecl block nP) = .ok env₂ →
       Ind block nP env₂)
     {d : Declaration}
-    (h : checkDecl .verified (pureOps .verified) allow pins env d = .ok env₂) :
-    DeclRun Ind allow env d env₂ := by
+    (h : checkDecl (.verified lim) (pureOps (.verified lim)) allow pins env d = .ok env₂) :
+    DeclRun lim Ind allow env d env₂ := by
   obtain ⟨h, hnames, hstr⟩ := checkDecl_inv h
   refine ⟨hnames, ?_, fun hs => ⟨strCertRun_of (hstr hs).1, (hstr hs).2⟩⟩
   cases d with

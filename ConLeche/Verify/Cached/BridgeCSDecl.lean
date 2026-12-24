@@ -24,7 +24,7 @@ namespace ConLeche.Cached
 
 open ConLeche
 
-variable {mode : CheckMode}
+variable {cfg : CoreConfig}
 variable {pins : List NatOpPinSet}
 
 /-! ## `CheckCM` peels -/

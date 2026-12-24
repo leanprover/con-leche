@@ -23,6 +23,8 @@ body uses: at a block not in `Prop` the field telescope lies in universe 0, and 
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -92,7 +94,7 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
 
 section
 
-variable {raw : BlockShape} {I : IndSig env block raw env₂} {M : Name → List Nat → V}
+variable {raw : BlockShape} {I : IndSig lim env block raw env₂} {M : Name → List Nat → V}
   {φ : Name → Nat} {us : List Level}
 
 theorem emptyIndices {n : Nat} (T : TeleS V n) (h : n = 0) (u : Nat) :
@@ -157,7 +159,7 @@ end
 
 section
 
-variable {raw : BlockShape} {I : IndSig env block raw env₂}
+variable {raw : BlockShape} {I : IndSig lim env block raw env₂}
   (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M)
   (R : I.Elimination V) (clause : LfpClause (R.values m.M) (I.datum m.M))
 include S off clause

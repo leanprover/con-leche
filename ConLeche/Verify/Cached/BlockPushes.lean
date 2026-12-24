@@ -15,7 +15,7 @@ type and right-hand sides, its rules firing as the generated ones do (`blockInst
 
 namespace ConLeche
 
-variable {mode : CheckMode}
+variable {cfg : CoreConfig}
 
 /-! ## Moving a major's parameters to the rule prefix -/
 
@@ -195,8 +195,8 @@ and a class's member is a member of the block. -/
 theorem genRecCheck_outMajor {fe₁ fe : FEnv} {p : BlockShape} {nestedBit : Bool}
     {params : List Expr} {tbl : List NestCtorNf} {rd : ClassRead} {Ms₀ : List TargetMajor} {block : List ConstantInfo}
     {out : List (ConstantVal × TargetMajor × List Expr)}
-    (hcls : checkBlockClasses (pureOps mode) fe₁ p params = .ok (rd, Ms₀))
-    (h : genRecCheck (pureOps mode) fe p nestedBit params tbl rd Ms₀ block
+    (hcls : checkBlockClasses (pureOps cfg) fe₁ p params = .ok (rd, Ms₀))
+    (h : genRecCheck (pureOps cfg) fe p nestedBit params tbl rd Ms₀ block
       = .ok out)
     {i : Nat} {rc : RecShape} {o : ConstantVal × TargetMajor × List Expr}
     (hrc : p.recs[i]? = some rc) (ho : out[i]? = some o) :

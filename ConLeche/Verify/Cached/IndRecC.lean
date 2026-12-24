@@ -73,39 +73,39 @@ theorem eraseFVarTysC_eq : eraseFVarTysC = Expr.eraseFVarTys := by
   funext e
   simp only [eraseFVarTysC, Expr.eraseFVarTys, Expr.replaceFVarsC_spec]
 
-theorem targetParamsDefEqC_eq (mode : CheckMode) (fe : FEnv) (d : Nat) (names : List Name)
+theorem targetParamsDefEqC_eq (cfg : CoreConfig) (fe : FEnv) (d : Nat) (names : List Name)
     (lvls : List Level) (holes : List Expr) (pfvs : List Expr) :
-    ∀ as bs : List Expr, targetParamsDefEqC mode fe d names lvls holes pfvs as bs
-      = targetParamsDefEq (sharedOpsC mode fe) fe.env d (targetAbs names lvls holes) pfvs as bs
+    ∀ as bs : List Expr, targetParamsDefEqC cfg.mode fe d names lvls holes pfvs as bs
+      = targetParamsDefEq (sharedOpsC cfg.mode fe) fe.env d (targetAbs names lvls holes) pfvs as bs
   | [], [] => rfl
   | [], _ :: _ => rfl
   | _ :: _, [] => rfl
   | a :: as, b :: bs => by
     simp only [targetParamsDefEqC, targetParamsDefEq, Expr.targetAbsC_spec,
-      targetCanonParamsC_eq, targetParamsDefEqC_eq mode fe d names lvls holes pfvs as bs]
+      targetCanonParamsC_eq, targetParamsDefEqC_eq cfg fe d names lvls holes pfvs as bs]
     rfl
 
-theorem targetClassMatchC_eq (mode : CheckMode) (fe : FEnv) (p : BlockShape)
+theorem targetClassMatchC_eq (cfg : CoreConfig) (fe : FEnv) (p : BlockShape)
     (formerTys pfvs : List Expr) (us : List Level) (ds : List Expr) (lvls : List Level)
     (eds : List Expr) :
-    targetClassMatchC mode fe p formerTys pfvs us ds lvls eds
-      = targetClassMatch (sharedOpsC mode fe) fe.env p formerTys pfvs us ds lvls eds := by
+    targetClassMatchC cfg.mode fe p formerTys pfvs us ds lvls eds
+      = targetClassMatch (sharedOpsC cfg.mode fe) fe.env p formerTys pfvs us ds lvls eds := by
   simp only [targetClassMatchC, targetClassMatch, targetParamsDefEqC_eq]
 
-theorem targetMajorNfsC_eq (mode : CheckMode) (fe : FEnv) (p : BlockShape)
+theorem targetMajorNfsC_eq (cfg : CoreConfig) (fe : FEnv) (p : BlockShape)
     (formerTys pfvs : List Expr) (us : List Level) (ds : List Expr)
     (ctors : List (ConstantVal × Nat)) :
-    ∀ tbl : List NestCtorNf, targetMajorNfsC mode fe p formerTys pfvs us ds ctors tbl
-      = targetMajorNfs (sharedOpsC mode fe) fe.env p formerTys pfvs us ds ctors tbl
+    ∀ tbl : List NestCtorNf, targetMajorNfsC cfg.mode fe p formerTys pfvs us ds ctors tbl
+      = targetMajorNfs (sharedOpsC cfg.mode fe) fe.env p formerTys pfvs us ds ctors tbl
   | [] => rfl
   | e :: es => by
     simp only [targetMajorNfsC, targetMajorNfs, targetClassMatchC_eq,
-      targetMajorNfsC_eq mode fe p formerTys pfvs us ds ctors es]
+      targetMajorNfsC_eq cfg fe p formerTys pfvs us ds ctors es]
 
-theorem targetK53C_eq (mode : CheckMode) (fe : FEnv) (p : BlockShape) (formerTys : List Expr)
+theorem targetK53C_eq (cfg : CoreConfig) (fe : FEnv) (p : BlockShape) (formerTys : List Expr)
     (Mc : TargetMajor) (tele : List Expr) (majDom f : Expr) :
-    targetK53C mode fe p formerTys Mc tele majDom f
-      = targetK53 (sharedOpsC mode fe) fe.env p formerTys Mc tele majDom f := by
+    targetK53C cfg.mode fe p formerTys Mc tele majDom f
+      = targetK53 (sharedOpsC cfg.mode fe) fe.env p formerTys Mc tele majDom f := by
   simp only [targetK53C, targetK53, eraseFVarTysC_eq, Expr.getAppArgsC_spec, Expr.nestOccC_spec,
     targetClassMatchC_eq]
   rfl
@@ -119,65 +119,65 @@ theorem classFieldsOfC_eq (p : BlockShape) (ctor : Name) (ihs : List (Nat × Nat
     simp only [classFieldsOfC, classFieldsOf, Expr.nestOccC_spec, classFieldsOfC_eq p ctor ihs]
     rfl
 
-theorem classNodesAgreeC_eq (mode : CheckMode) (fe : FEnv) (p : BlockShape)
+theorem classNodesAgreeC_eq (cfg : CoreConfig) (fe : FEnv) (p : BlockShape)
     (formerTys : List Expr) (Mc : TargetMajor) (tele : List Expr) (leaf : Expr)
     (fvs : List Expr) (i : Nat) (ctor : Name) :
-    ∀ E : List NestCtorNf, classNodesAgreeC mode fe p formerTys Mc tele leaf fvs i ctor E
-      = classNodesAgree (sharedOpsC mode fe) fe.env p formerTys Mc tele leaf fvs i ctor E
+    ∀ E : List NestCtorNf, classNodesAgreeC cfg.mode fe p formerTys Mc tele leaf fvs i ctor E
+      = classNodesAgree (sharedOpsC cfg.mode fe) fe.env p formerTys Mc tele leaf fvs i ctor E
   | [] => rfl
   | e :: es => by
     simp only [classNodesAgreeC, classNodesAgree, Expr.targetPiDomsWithC_eq, targetK53C_eq,
-      classNodesAgreeC_eq mode fe p formerTys Mc tele leaf fvs i ctor es]
+      classNodesAgreeC_eq cfg fe p formerTys Mc tele leaf fvs i ctor es]
     rfl
 
-theorem classFieldsAgreeC_eq (mode : CheckMode) (fe : FEnv) (p : BlockShape)
+theorem classFieldsAgreeC_eq (cfg : CoreConfig) (fe : FEnv) (p : BlockShape)
     (formerTys : List Expr) (Ms : List TargetMajor) (fvs : List Expr) (ctor : Name)
     (E : List NestCtorNf) :
-    ∀ (i : Nat) (ks : List ClassField), classFieldsAgreeC mode fe p formerTys Ms fvs ctor E i ks
-      = classFieldsAgree (sharedOpsC mode fe) fe.env p formerTys Ms fvs ctor E i ks
+    ∀ (i : Nat) (ks : List ClassField), classFieldsAgreeC cfg.mode fe p formerTys Ms fvs ctor E i ks
+      = classFieldsAgree (sharedOpsC cfg.mode fe) fe.env p formerTys Ms fvs ctor E i ks
   | _, [] => rfl
   | i, .ordinary :: ks => by
     simp only [classFieldsAgreeC, classFieldsAgree,
-      classFieldsAgreeC_eq mode fe p formerTys Ms fvs ctor E (i + 1) ks]
+      classFieldsAgreeC_eq cfg fe p formerTys Ms fvs ctor E (i + 1) ks]
   | i, .recursive t tele :: ks => by
     simp only [classFieldsAgreeC, classFieldsAgree, classNodesAgreeC_eq,
-      classFieldsAgreeC_eq mode fe p formerTys Ms fvs ctor E (i + 1) ks]
+      classFieldsAgreeC_eq cfg fe p formerTys Ms fvs ctor E (i + 1) ks]
 
-theorem classCtorOfC_eq (mode : CheckMode) (fe : FEnv) (p : BlockShape) (formerTys : List Expr)
+theorem classCtorOfC_eq (cfg : CoreConfig) (fe : FEnv) (p : BlockShape) (formerTys : List Expr)
     (rd : ClassRead) (Ms : List TargetMajor) (c : Nat) (ctor : ConstantVal × Nat) :
-    classCtorOfC mode fe p formerTys rd Ms c ctor
-      = classCtorOf (sharedOpsC mode fe) fe.env p formerTys rd Ms c ctor := by
+    classCtorOfC cfg.mode fe p formerTys rd Ms c ctor
+      = classCtorOf (sharedOpsC cfg.mode fe) fe.env p formerTys rd Ms c ctor := by
   simp only [classCtorOfC, classCtorOf, openPisAtFvarsC_eq, classFieldsOfC_eq,
     classFieldsAgreeC_eq, targetCtorAtC_eq, Expr.instPisWithC_eq]
 
-theorem classCtorsOfC_eq (mode : CheckMode) (fe : FEnv) (p : BlockShape) (formerTys : List Expr)
+theorem classCtorsOfC_eq (cfg : CoreConfig) (fe : FEnv) (p : BlockShape) (formerTys : List Expr)
     (rd : ClassRead) (Ms : List TargetMajor) (c : Nat) :
-    ∀ cs : List (ConstantVal × Nat), classCtorsOfC mode fe p formerTys rd Ms c cs
-      = classCtorsOf (sharedOpsC mode fe) fe.env p formerTys rd Ms c cs
+    ∀ cs : List (ConstantVal × Nat), classCtorsOfC cfg.mode fe p formerTys rd Ms c cs
+      = classCtorsOf (sharedOpsC cfg.mode fe) fe.env p formerTys rd Ms c cs
   | [] => rfl
   | ctor :: cs => by
     simp only [classCtorsOfC, classCtorsOf, classCtorOfC_eq,
-      classCtorsOfC_eq mode fe p formerTys rd Ms c cs]
+      classCtorsOfC_eq cfg fe p formerTys rd Ms c cs]
 
-theorem classesCtorsC_eq (mode : CheckMode) (fe : FEnv) (p : BlockShape) (formerTys : List Expr)
+theorem classesCtorsC_eq (cfg : CoreConfig) (fe : FEnv) (p : BlockShape) (formerTys : List Expr)
     (rd : ClassRead) (Ms : List TargetMajor) :
-    ∀ (c : Nat) (rest : List TargetMajor), classesCtorsC mode fe p formerTys rd Ms c rest
-      = classesCtors (sharedOpsC mode fe) fe.env p formerTys rd Ms c rest
+    ∀ (c : Nat) (rest : List TargetMajor), classesCtorsC cfg.mode fe p formerTys rd Ms c rest
+      = classesCtors (sharedOpsC cfg.mode fe) fe.env p formerTys rd Ms c rest
   | _, [] => rfl
   | c, M :: rest => by
     simp only [classesCtorsC, classesCtors, classCtorsOfC_eq,
-      classesCtorsC_eq mode fe p formerTys rd Ms (c + 1) rest]
+      classesCtorsC_eq cfg fe p formerTys rd Ms (c + 1) rest]
 
-theorem classesNfsC_eq (mode : CheckMode) (fe : FEnv) (p : BlockShape) (formerTys : List Expr)
+theorem classesNfsC_eq (cfg : CoreConfig) (fe : FEnv) (p : BlockShape) (formerTys : List Expr)
     (tbl : List NestCtorNf) :
-    ∀ Ms : List TargetMajor, classesNfsC mode fe p formerTys tbl Ms
-      = classesNfs (sharedOpsC mode fe) fe.env p formerTys tbl Ms
+    ∀ Ms : List TargetMajor, classesNfsC cfg.mode fe p formerTys tbl Ms
+      = classesNfs (sharedOpsC cfg.mode fe) fe.env p formerTys tbl Ms
   | [] => rfl
   | M :: Ms => by
-    simp only [classesNfsC, classesNfs, targetMajorNfsC_eq, classesNfsC_eq mode fe p formerTys tbl Ms]
+    simp only [classesNfsC, classesNfs, targetMajorNfsC_eq, classesNfsC_eq cfg fe p formerTys tbl Ms]
 
-theorem classFormerTyC_eq (mode : CheckMode) (fe : FEnv) (formers : List ConstantVal) :
-    classFormerTyC mode fe formers = classFormerTy (sharedOpsC mode fe) fe formers := by
+theorem classFormerTyC_eq (cfg : CoreConfig) (fe : FEnv) (formers : List ConstantVal) :
+    classFormerTyC cfg.mode fe formers = classFormerTy (sharedOpsC cfg.mode fe) fe formers := by
   funext M
   simp only [classFormerTyC, classFormerTy, familyTelescopeC_eq, Expr.instLevelParams_spec]
   rfl
@@ -189,62 +189,62 @@ theorem unresolvedConstsErrorLC_true (where_ : String) (e : Expr) :
   simp only [unresolvedConstsErrorLC, unresolvedConstsError, Expr.mentionsAnyConstC_spec,
     Bool.not_true, Bool.false_and, Bool.false_eq_true, ite_false]
 
-theorem classConstOkC_eq (mode : CheckMode) (fe : FEnv) (cv : ConstantVal) :
-    classConstOkC mode fe cv = classConstOk (sharedOpsC mode fe) fe cv := by
+theorem classConstOkC_eq (cfg : CoreConfig) (fe : FEnv) (cv : ConstantVal) :
+    classConstOkC cfg.mode fe cv = classConstOk (sharedOpsC cfg.mode fe) fe cv := by
   simp only [classConstOkC, classConstOk, Expr.allLevelParamsDefinedC_spec, constsResolveFC_spec,
     unresolvedConstsErrorLC_true]
   rfl
 
-theorem classRecTyCheckC_eq (mode : CheckMode) (fe : FEnv) (cvRi cvG : ConstantVal) :
-    classRecTyCheckC mode fe cvRi cvG = classRecTyCheck (sharedOpsC mode fe) fe cvRi cvG := by
+theorem classRecTyCheckC_eq (cfg : CoreConfig) (fe : FEnv) (cvRi cvG : ConstantVal) :
+    classRecTyCheckC cfg.mode fe cvRi cvG = classRecTyCheck (sharedOpsC cfg.mode fe) fe cvRi cvG := by
   simp only [classRecTyCheckC, classRecTyCheck, classConstOkC_eq]
   rfl
 
-theorem classRecTyOkC_eq (mode : CheckMode) (fe : FEnv) (g : ClassGen) (k : Nat) (rc : RecShape)
+theorem classRecTyOkC_eq (cfg : CoreConfig) (fe : FEnv) (g : ClassGen) (k : Nat) (rc : RecShape)
     (cvRi : ConstantVal) (c : Nat) :
-    classRecTyOkC mode fe g k rc cvRi c = classRecTyOk (sharedOpsC mode fe) fe g k rc cvRi c := by
+    classRecTyOkC cfg.mode fe g k rc cvRi c = classRecTyOk (sharedOpsC cfg.mode fe) fe g k rc cvRi c := by
   simp only [classRecTyOkC, classRecTyOk, classGenRecTyC_eq, classRecTyCheckC_eq]
 
-theorem classRecTysOkC_eq (mode : CheckMode) (fe : FEnv) (g : ClassGen) (k : Nat) :
+theorem classRecTysOkC_eq (cfg : CoreConfig) (fe : FEnv) (g : ClassGen) (k : Nat) :
     ∀ (rcs : List RecShape) (cvs : List ConstantVal) (cs : List Nat),
-      classRecTysOkC mode fe g k rcs cvs cs = classRecTysOk (sharedOpsC mode fe) fe g k rcs cvs cs
+      classRecTysOkC cfg.mode fe g k rcs cvs cs = classRecTysOk (sharedOpsC cfg.mode fe) fe g k rcs cvs cs
   | rc :: rcs, cvRi :: cvs, c :: cs => by
-    simp only [classRecTysOkC, classRecTysOk, classRecTyOkC_eq, classRecTysOkC_eq mode fe g k rcs]
+    simp only [classRecTysOkC, classRecTysOk, classRecTyOkC_eq, classRecTysOkC_eq cfg fe g k rcs]
   | [], _, _ => rfl
   | _ :: _, [], _ => rfl
   | _ :: _, _ :: _, [] => rfl
 
-theorem classRuleCheckC_eq (mode : CheckMode) (feT feR : FEnv) (cvR : ConstantVal) (n : Nat)
+theorem classRuleCheckC_eq (cfg : CoreConfig) (feT feR : FEnv) (cvR : ConstantVal) (n : Nat)
     (gen : Expr) :
-    classRuleCheckC mode feT feR cvR n gen
-      = classRuleCheck (sharedOpsRuleR mode feR) feT feR cvR n gen := by
+    classRuleCheckC cfg.mode feT feR cvR n gen
+      = classRuleCheck (sharedOpsRuleR cfg.mode feR) feT feR cvR n gen := by
   simp only [classRuleCheckC, classRuleCheck, Expr.allLevelParamsDefinedC_spec, constsResolveFC_spec,
     unresolvedConstsErrorLC_true, sharedOpsRuleR, sharedOpsC, opI, bind_assoc, pure_bind]
 
-theorem classRulesOkC_eq (mode : CheckMode) (feT feR : FEnv) (g : ClassGen)
+theorem classRulesOkC_eq (cfg : CoreConfig) (feT feR : FEnv) (g : ClassGen)
     (recOf : Nat → Option Name) (cvR : ConstantVal) (c : Nat) :
-    ∀ xs : List ClassCtor, classRulesOkC mode feT feR g recOf cvR c xs
-      = classRulesOk (sharedOpsRuleR mode feR) feT feR g recOf cvR c xs
+    ∀ xs : List ClassCtor, classRulesOkC cfg.mode feT feR g recOf cvR c xs
+      = classRulesOk (sharedOpsRuleR cfg.mode feR) feT feR g recOf cvR c xs
   | [] => rfl
   | x :: xs => by
     simp only [classRulesOkC, classRulesOk, classRuleOk, classGenRuleC_eq, classRuleCheckC_eq,
-      classRulesOkC_eq mode feT feR g recOf cvR c xs, bind_assoc, pure_bind]
+      classRulesOkC_eq cfg feT feR g recOf cvR c xs, bind_assoc, pure_bind]
 
-theorem classRecsRulesOkC_eq (mode : CheckMode) (feT feR : FEnv) (g : ClassGen)
+theorem classRecsRulesOkC_eq (cfg : CoreConfig) (feT feR : FEnv) (g : ClassGen)
     (recOf : Nat → Option Name) :
-    ∀ (cvs : List ConstantVal) (cs : List Nat), classRecsRulesOkC mode feT feR g recOf cvs cs
-      = classRecsRulesOk (sharedOpsRuleR mode feR) feT feR g recOf cvs cs
+    ∀ (cvs : List ConstantVal) (cs : List Nat), classRecsRulesOkC cfg.mode feT feR g recOf cvs cs
+      = classRecsRulesOk (sharedOpsRuleR cfg.mode feR) feT feR g recOf cvs cs
   | cvG :: cvs, c :: cs => by
     simp only [classRecsRulesOkC, classRecsRulesOk, classRulesOkC_eq,
-      classRecsRulesOkC_eq mode feT feR g recOf cvs cs]
+      classRecsRulesOkC_eq cfg feT feR g recOf cvs cs]
   | [], _ => rfl
   | _ :: _, [] => rfl
 
-theorem classStreamRecsC_eq (mode : CheckMode) (fe : FEnv) :
-    ∀ rcs : List RecShape, classStreamRecsC mode fe rcs = classStreamRecs (sharedOpsC mode fe) fe rcs
+theorem classStreamRecsC_eq (cfg : CoreConfig) (fe : FEnv) :
+    ∀ rcs : List RecShape, classStreamRecsC cfg.mode fe rcs = classStreamRecs (sharedOpsC cfg.mode fe) fe rcs
   | [] => rfl
   | rc :: rcs => by
     simp only [classStreamRecsC, classStreamRecs, checkConstantValC_eq,
-      classStreamRecsC_eq mode fe rcs]
+      classStreamRecsC_eq cfg fe rcs]
 
 end ConLeche.Cached

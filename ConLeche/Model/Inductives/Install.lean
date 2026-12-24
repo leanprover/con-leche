@@ -18,6 +18,8 @@ the generated recursors as sound abstract recursors, and the laws of the new con
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem Semantics SetModel SetTheory Tower
 
 universe w
@@ -28,7 +30,7 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
 theorem blockInstall {n : Nat} (m : EnvModel V env) (off : OffBase env m.M)
     (cover : LfpCover m []) (nat : NatFacts env) (read : readBlock n block = .ok raw)
     (free : ∀ c ∈ block, reservedBasisNames.contains c.name = false)
-    (run : BlockRun env block raw env₂) (wf : EnvWF env₂)
+    (run : BlockRun lim env block raw env₂) (wf : EnvWF env₂)
     (str : ∀ N : Name → List Nat → V, AgreeOn env m.M N → StrLaw env₂ N) :
     ∃ m' : EnvModel V env₂, AgreeOn env m.M m'.M ∧ LfpCover m' [] ∧ NatFacts env₂ := by
   -- The run's signature, and the block's constants stored under fresh names.

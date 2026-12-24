@@ -20,6 +20,8 @@ public section
 
 namespace ConLeche.Cached
 
+variable {lim : Nat}
+
 open ConLeche ConLeche.Semantics
 
 variable {allow : Bool} {pins : List NatOpPinSet}
@@ -31,7 +33,7 @@ theorem checkRecordC_justified_run {env : Env} (henv : EnvWF env) {J : Solution}
     (h : checkRecordC .verified allow pins (some J) (mkFEnv env) pd s₀ = .ok (fe', s')) :
     LevelTablesOK s' ∧ fe' = mkFEnv ⟨.axiomInfo cv :: env.consts, env.tables⟩ ∧
       justifyWhy J (mkFEnv env) cv = none ∧ basisNamesOk pd = true ∧
-      ConstantValRun env cv cv.type := by
+      ConstantValRun lim env cv cv.type := by
   unfold checkRecordC at h
   simp only [hj] at h
   obtain ⟨u, s₁, hflush, h⟩ := bindC_ok h

@@ -33,7 +33,7 @@ open Expr
 open Std.WP
 open scoped Lean.Order
 
-variable {mode : CheckMode}
+variable {cfg : CoreConfig}
 
 /-! ## Opened telescopes are scoped
 

@@ -28,6 +28,8 @@ certificate run (`keySpine`, sound by `Rules.certsF_sound`), and the instance ty
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetTheory SetModel Tower
 
 universe w
@@ -40,10 +42,10 @@ variable {E : Env} {m : EnvModel V E} {φ : Name → Nat}
 
 /-- **The family telescope at the key's levels is closed and well denoted**: the member's stored
 type, or its reduct. -/
-theorem familyDenoted (claims : ∀ ψ, HarvestClaims E m.M ψ) {n : Name} {cv : ConstantVal} {caps : IndCaps}
+theorem familyDenoted (claims : ∀ ψ, HarvestClaims lim E m.M ψ) {n : Name} {cv : ConstantVal} {caps : IndCaps}
     (found : E.find? n = some (.indInfo cv caps)) {us : List Level}
     (levels : us.length = cv.levelParams.length) {F : Expr}
-    (run : familyTelescope (pureOps .verified) E cv caps = .ok F) (σ : Nat → V) :
+    (run : familyTelescope (pureOps (.verified lim)) E cv caps = .ok F) (σ : Nat → V) :
     (F.instantiateLevelParams cv.levelParams us).hasFvar = false ∧
     (F.instantiateLevelParams cv.levelParams us).looseBVarsBounded 0 = true ∧
     WellDenotedTy m.M φ σ ρ₀ (F.instantiateLevelParams cv.levelParams us) := by
@@ -78,7 +80,7 @@ end
 
 /-- A successful `checkSpineAt` run is a certificate list (`CertsF`). -/
 theorem spineCertificate {d : Nat} {as : List Expr} {T : Expr}
-    (h : checkSpineAt (pureOps .verified) E d T as = .ok ()) :
+    (h : checkSpineAt (pureOps (.verified lim)) E d T as = .ok ()) :
     ConLeche.Rules.CertsF E d T as := by
   induction as generalizing T with
   | nil => exact .nil
@@ -99,8 +101,8 @@ theorem spineCertificate {d : Nat} {as : List Expr} {T : Expr}
 at the key's levels. -/
 theorem keySpine {ctx : NestCtx} {n : Name} {d : Nat} {cv : ConstantVal} {caps : IndCaps}
     {T : Expr} (hf : ctx.find? n = some (.indInfo cv caps))
-    (family : familyTelescope (pureOps .verified) E cv caps = .ok T)
-    (h : familyKeyCheck (pureOps .verified) E ctx.find? d n us ds = .ok ()) :
+    (family : familyTelescope (pureOps (.verified lim)) E cv caps = .ok T)
+    (h : familyKeyCheck (pureOps (.verified lim)) E ctx.find? d n us ds = .ok ()) :
     ConLeche.Rules.CertsF E d (T.instantiateLevelParams cv.levelParams us) ds := by
   unfold familyKeyCheck at h
   rw [hf] at h
@@ -163,8 +165,8 @@ theorem occurrencesOfPi {T : Expr} {n : Nat} {s : Level} {names : List Name} {lo
     rw [Expr.piBinders, List.any_cons, Bool.or_eq_false_iff] at free
     exact Bool.or_eq_false_iff.mpr ⟨free.1, ih rest shape free.2⟩
 
-namespace FrameAt
-variable (F : FrameAt m ctx prog us ds grp D)
+namespace FrameAt lim
+variable (F : FrameAt lim m ctx prog us ds grp D)
 include F
 
 /-- **A group member's instance type, read** at a valuation placing the key's parameters:
@@ -257,5 +259,5 @@ theorem keyRead (inputs : ∀ ψ, Rules.RulesInputs m ψ)
   refine ⟨tail, fun is hi => ?_⟩
   exact (piTele_univ_fitsS_of_eq tail.symm hi).2.trans (Level.isEquiv_sound equiv φ)
 
-end FrameAt
+end FrameAt lim
 end ConLeche.Model

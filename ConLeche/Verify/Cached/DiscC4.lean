@@ -43,7 +43,7 @@ open ConLeche.Expr Std.WP
 open Lean.Order (admissible_pi admissible_pi_apply)
 open scoped Lean.Order
 
-variable {mode : CheckMode} {eager : Bool}
+variable {cfg : CoreConfig} {eager : Bool}
 
 section Walks
 
@@ -300,7 +300,7 @@ grind_pattern [conleche_grind] AllWS.getElem => AllWS d A.toList, A[i]
 
 /-- The projection rule's twin is its specification. -/
 theorem reduceProjCoreF_eq (sn : Name) (ip : Nat) (i : Expr) :
-    reduceProjCoreF (mkFEnv env) mode.verifiedChecks sn ip i = reduceProjCore mode env sn ip i := by
+    reduceProjCoreF (mkFEnv env) cfg.verifiedChecks sn ip i = reduceProjCore cfg env sn ip i := by
   unfold reduceProjCoreF reduceProjCore
   simp only [litProjF?_eq, mkFEnv_findProj?, getAppArgsC_spec, projCertAtF_mkFEnv, beq_iff_eq,
     Expr.mkBvar_eq]
@@ -313,14 +313,14 @@ theorem reduceProjCoreF_eq (sn : Name) (ip : Nat) (i : Expr) :
 
 /-- The projection rule's reduct is in scope. -/
 theorem reduceProjCore_OptWS {d : Nat} {sn : Name} {ip : Nat} {i : Expr}
-    (hw : Expr.WScoped d i) : OptWS d (reduceProjCore mode env sn ip i) := by
-  cases h : reduceProjCore mode env sn ip i with
+    (hw : Expr.WScoped d i) : OptWS d (reduceProjCore cfg env sn ip i) := by
+  cases h : reduceProjCore cfg env sn ip i with
   | none => trivial
   | some m =>
     exact reduceProjCore_pres (Expr.WScoped d) (fun hx => hx.getAppArgs)
       (fun hl => Expr.WScoped.of_not_hasFvar (litProj?_closed hl).1) h hw
 grind_pattern [conleche_grind] reduceProjCore_OptWS =>
-  reduceProjCore mode env sn ip i, Expr.WScoped d i
+  reduceProjCore cfg env sn ip i, Expr.WScoped d i
 
 /-! ### The argument loop, by `vcgen` and `grind`
 
@@ -375,7 +375,7 @@ theorem betaPeelC_spec {d : Nat} :
       AllWS d args.toList →
       ⦃fun s => s = s₀⦄ betaPeelI d false t j args i
       ⦃fun v s' => s' = s₀ ∧
-          betaPeelW mode (pureFns mode eager env) env d t
+          betaPeelW cfg (pureFns cfg eager env) env d t
             (args.extract j i).toList.reverse (args.toList.drop i) = .ok v ∧
           StepWS d v; ⊥⦄ := by
   intro n
@@ -419,7 +419,7 @@ theorem whnfAppC_spec (ih : SSimC .verified eager env r₀)
         getAppFn_getAppFn', iotaNumArgs_eq_length, List.take_length, iotaRec_notconst,
         Expr.mkAppN_getApp, extract_rev_single (A := args) (i := i) (by omega)] =>
       vcgen [iotaAtC_spec ih henv ch,
-        betaPeelC_spec (mode := .verified) (eager := eager) (env := env) n (args := args) (j := i)
+        betaPeelC_spec (cfg := .verified) (eager := eager) (env := env) n (args := args) (j := i)
           (i := i + 1) (by omega) (by omega),
         ihr (args := args) (i := i + 1) (by omega)] <;> finish
 
@@ -551,71 +551,71 @@ step is `whnfCore_of_stepW_done` and a continuing one
 
 /-- An easy case is its own whnfCore answer (`whnfCoreBody`'s value arms). -/
 theorem whnfCore_easy {c : Bool} {d : Nat} {i : Expr} (h : whnfCoreEasy i = true) :
-    (pureFns mode eager env).whnfCore c d i = .ok i := by
+    (pureFns cfg eager env).whnfCore c d i = .ok i := by
   rw [whnfCore_def, whnfCore_unfold]
   cases i <;> first | rfl | exact nomatch h
 grind_pattern [conleche_grind] whnfCore_easy =>
-  (pureFns mode eager env).whnfCore c d i
+  (pureFns cfg eager env).whnfCore c d i
 
 /-- A full whnfCore memo hit answers the pure whnfCore. -/
 theorem CSOK.whnfCore_hit {s : CState} {d : Nat} {i r : Expr}
-    (hs : CSOK mode eager env s) (hl : s.whnfCoreC[i]? = some r) (hw : Expr.WScoped d i) :
-    (pureFns mode eager env).whnfCore false d i = .ok r := by
+    (hs : CSOK cfg eager env s) (hl : s.whnfCoreC[i]? = some r) (hw : Expr.WScoped d i) :
+    (pureFns cfg eager env).whnfCore false d i = .ok r := by
   exact hs.plain.whnfCoreC i r hl d hw.to_wscopedB
 grind_pattern [conleche_grind] CSOK.whnfCore_hit =>
-  CSOK mode eager env s, s.whnfCoreC[i]?, some r, (pureFns mode eager env).whnfCore false d i
+  CSOK cfg eager env s, s.whnfCoreC[i]?, some r, (pureFns cfg eager env).whnfCore false d i
 
 /-- The answer of that hit is well scoped.  A lemma of its own, with its
 own trigger: `vcgen` proves a post's conjuncts one at a time, and the
 `WScoped` goal does not mention the slot term above. -/
 theorem CSOK.whnfCore_hit_ws (henv : EnvWF env) {s : CState} {d : Nat} {i r : Expr}
-    (hs : CSOK mode eager env s) (hl : s.whnfCoreC[i]? = some r) (hw : Expr.WScoped d i) :
+    (hs : CSOK cfg eager env s) (hl : s.whnfCoreC[i]? = some r) (hw : Expr.WScoped d i) :
     Expr.WScoped d r := by
   exact whnfCore_WScoped henv (hs.plain.whnfCoreC i r hl d hw.to_wscopedB) hw
 grind_pattern [conleche_grind] CSOK.whnfCore_hit_ws =>
-  CSOK mode eager env s, s.whnfCoreC[i]?, Expr.WScoped d r
+  CSOK cfg eager env s, s.whnfCoreC[i]?, Expr.WScoped d r
 
 /-- A cheap whnfCore memo hit answers the pure cheap whnfCore. -/
 theorem CSOK.whnfCoreCheap_hit {s : CState} {d : Nat} {i r : Expr}
-    (hs : CSOK mode eager env s) (hl : s.whnfCoreCheapC[i]? = some r) (hw : Expr.WScoped d i) :
-    (pureFns mode eager env).whnfCore true d i = .ok r := by
+    (hs : CSOK cfg eager env s) (hl : s.whnfCoreCheapC[i]? = some r) (hw : Expr.WScoped d i) :
+    (pureFns cfg eager env).whnfCore true d i = .ok r := by
   exact hs.plain.whnfCoreCheapC i r hl d hw.to_wscopedB
 grind_pattern [conleche_grind] CSOK.whnfCoreCheap_hit =>
-  CSOK mode eager env s, s.whnfCoreCheapC[i]?, some r,
-  (pureFns mode eager env).whnfCore true d i
+  CSOK cfg eager env s, s.whnfCoreCheapC[i]?, some r,
+  (pureFns cfg eager env).whnfCore true d i
 
 /-- The answer of that hit is well scoped.  A lemma of its own, with its
 own trigger: `vcgen` proves a post's conjuncts one at a time, and the
 `WScoped` goal does not mention the slot term above. -/
 theorem CSOK.whnfCoreCheap_hit_ws (henv : EnvWF env) {s : CState} {d : Nat} {i r : Expr}
-    (hs : CSOK mode eager env s) (hl : s.whnfCoreCheapC[i]? = some r) (hw : Expr.WScoped d i) :
+    (hs : CSOK cfg eager env s) (hl : s.whnfCoreCheapC[i]? = some r) (hw : Expr.WScoped d i) :
     Expr.WScoped d r := by
   exact whnfCore_WScoped henv (hs.plain.whnfCoreCheapC i r hl d hw.to_wscopedB) hw
 grind_pattern [conleche_grind] CSOK.whnfCoreCheap_hit_ws =>
-  CSOK mode eager env s, s.whnfCoreCheapC[i]?, Expr.WScoped d r
+  CSOK cfg eager env s, s.whnfCoreCheapC[i]?, Expr.WScoped d r
 
 /-- A continuing step: the term answers what its continuation answers. -/
 theorem whnfCore_of_cont {c : Bool} {d : Nat} {e e' v : Expr}
-    (hs : whnfCoreStepW mode (pureFns mode eager env) env c d e = .ok (.cont e'))
-    (hk : (pureFns mode eager env).whnfCore c d e' = .ok v) :
-    (pureFns mode eager env).whnfCore c d e = .ok v := by
+    (hs : whnfCoreStepW cfg (pureFns cfg eager env) env c d e = .ok (.cont e'))
+    (hk : (pureFns cfg eager env).whnfCore c d e' = .ok v) :
+    (pureFns cfg eager env).whnfCore c d e = .ok v := by
   exact whnfCore_of_stepW_cont hs hk
 grind_pattern [conleche_grind] whnfCore_of_cont =>
-  whnfCoreStepW mode (pureFns mode eager env) env c d e, WhnfStep.cont e', @Except.ok CheckError Expr v
+  whnfCoreStepW cfg (pureFns cfg eager env) env c d e, WhnfStep.cont e', @Except.ok CheckError Expr v
 
 /-- An answering step: its answer is the term's. -/
 theorem whnfCore_of_done {c : Bool} {d : Nat} {e v : Expr}
-    (hs : whnfCoreStepW mode (pureFns mode eager env) env c d e = .ok (.done v)) :
-    (pureFns mode eager env).whnfCore c d e = .ok v := by
+    (hs : whnfCoreStepW cfg (pureFns cfg eager env) env c d e = .ok (.done v)) :
+    (pureFns cfg eager env).whnfCore c d e = .ok v := by
   exact whnfCore_of_stepW_done hs
 grind_pattern [conleche_grind] whnfCore_of_done =>
-  whnfCoreStepW mode (pureFns mode eager env) env c d e, WhnfStep.done v,
-  (pureFns mode eager env).whnfCore c d e
+  whnfCoreStepW cfg (pureFns cfg eager env) env c d e, WhnfStep.done v,
+  (pureFns cfg eager env).whnfCore c d e
 
 /-- A lambda or a stuck head is its own head normal form in both modes. -/
 private theorem whnfCore_cheapHead {c : Bool} {d : Nat} {h : Expr}
     (hh : (match h with | .lam .. => true | h => isStuckHeadC h) = true) :
-    (pureFns mode eager env).whnfCore true d h = (pureFns mode eager env).whnfCore c d h := by
+    (pureFns cfg eager env).whnfCore true d h = (pureFns cfg eager env).whnfCore c d h := by
   rw [whnfCore_def, whnfCore_def, whnfCore_unfold, whnfCore_unfold]
   cases h <;> first | rfl | exact nomatch hh
 
@@ -623,8 +623,8 @@ private theorem whnfCore_cheapHead {c : Bool} {d : Nat} {h : Expr}
 in the cheap mode. -/
 theorem whnfCoreStepW_cheap {c : Bool} {d : Nat} {e : Expr}
     (h : whnfCoreCheapSafeC e.getAppFn e = true) :
-    whnfCoreStepW mode (pureFns mode eager env) env true d e
-      = whnfCoreStepW mode (pureFns mode eager env) env c d e := by
+    whnfCoreStepW cfg (pureFns cfg eager env) env true d e
+      = whnfCoreStepW cfg (pureFns cfg eager env) env c d e := by
   cases e with
   | app f a =>
     simp only [whnfCoreStepW]
@@ -634,60 +634,60 @@ theorem whnfCoreStepW_cheap {c : Bool} {d : Nat} {e : Expr}
 
 /-- The keys pending in the loop: each, well scoped, answers what `e`
 answers (in the mode `c`). -/
-@[expose] def PendOK (mode : CheckMode) (eager : Bool) (env : Env) (c : Bool) (d : Nat)
+@[expose] def PendOK (cfg : CoreConfig) (eager : Bool) (env : Env) (c : Bool) (d : Nat)
     (pend : List Expr) (e : Expr) : Prop :=
-  ∀ k ∈ pend, Expr.WScoped d k ∧ ∀ v, (pureFns mode eager env).whnfCore c d e = .ok v →
-    (pureFns mode eager env).whnfCore c d k = .ok v
+  ∀ k ∈ pend, Expr.WScoped d k ∧ ∀ v, (pureFns cfg eager env).whnfCore c d e = .ok v →
+    (pureFns cfg eager env).whnfCore c d k = .ok v
 
 @[conleche_grind] theorem PendOK.nil {c : Bool} {d : Nat} {e : Expr} :
-    PendOK mode eager env c d [] e := by
+    PendOK cfg eager env c d [] e := by
   intro k hk; exact nomatch hk
 
 /-- The term itself joins its pending keys. -/
 theorem PendOK.self {c : Bool} {d : Nat} {pend : List Expr} {e : Expr}
-    (hp : PendOK mode eager env c d pend e) (hw : Expr.WScoped d e) :
-    PendOK mode eager env c d (e :: pend) e := by
+    (hp : PendOK cfg eager env c d pend e) (hw : Expr.WScoped d e) :
+    PendOK cfg eager env c d (e :: pend) e := by
   intro k hk
   rcases List.mem_cons.mp hk with rfl | hk
   · exact ⟨hw, fun _ h => h⟩
   · exact hp k hk
 grind_pattern [conleche_grind] PendOK.self =>
-  PendOK mode eager env c d pend e, PendOK mode eager env c d (e :: pend) e
+  PendOK cfg eager env c d pend e, PendOK cfg eager env c d (e :: pend) e
 
 /-- Past a continuing step, the pending keys answer what the
 continuation answers. -/
 theorem PendOK.cont {c : Bool} {d : Nat} {pend : List Expr} {e e' : Expr}
-    (hp : PendOK mode eager env c d pend e)
-    (hs : whnfCoreStepW mode (pureFns mode eager env) env c d e = .ok (.cont e')) :
-    PendOK mode eager env c d pend e' :=
+    (hp : PendOK cfg eager env c d pend e)
+    (hs : whnfCoreStepW cfg (pureFns cfg eager env) env c d e = .ok (.cont e')) :
+    PendOK cfg eager env c d pend e' :=
   fun k hk => ⟨(hp k hk).1, fun _ h => (hp k hk).2 _ (whnfCore_of_cont hs h)⟩
 grind_pattern [conleche_grind] PendOK.cont =>
-  PendOK mode eager env c d pend e,
-  whnfCoreStepW mode (pureFns mode eager env) env c d e, WhnfStep.cont e',
-  PendOK mode eager env c d pend e'
+  PendOK cfg eager env c d pend e,
+  whnfCoreStepW cfg (pureFns cfg eager env) env c d e, WhnfStep.cont e',
+  PendOK cfg eager env c d pend e'
 
 /-- The cheap-mode keys past a step the two modes take alike. -/
 theorem PendOK.contCheap {c : Bool} {d : Nat} {pend : List Expr} {e e' : Expr}
-    (hp : PendOK mode eager env true d pend e) (hsafe : whnfCoreCheapSafeC e.getAppFn e = true)
-    (hs : whnfCoreStepW mode (pureFns mode eager env) env c d e = .ok (.cont e')) :
-    PendOK mode eager env true d pend e' := by
+    (hp : PendOK cfg eager env true d pend e) (hsafe : whnfCoreCheapSafeC e.getAppFn e = true)
+    (hs : whnfCoreStepW cfg (pureFns cfg eager env) env c d e = .ok (.cont e')) :
+    PendOK cfg eager env true d pend e' := by
   rw [← whnfCoreStepW_cheap hsafe] at hs
   exact PendOK.cont hp hs
 grind_pattern [conleche_grind] PendOK.contCheap =>
-  PendOK mode eager env true d pend e,
-  whnfCoreStepW mode (pureFns mode eager env) env c d e, WhnfStep.cont e',
-  PendOK mode eager env true d pend e'
+  PendOK cfg eager env true d pend e,
+  whnfCoreStepW cfg (pureFns cfg eager env) env c d e, WhnfStep.cont e',
+  PendOK cfg eager env true d pend e'
 
 /-- An answering step the two modes take alike answers the cheap mode too. -/
 theorem whnfCore_of_doneCheap {c : Bool} {d : Nat} {e v : Expr}
     (hsafe : whnfCoreCheapSafeC e.getAppFn e = true)
-    (hs : whnfCoreStepW mode (pureFns mode eager env) env c d e = .ok (.done v)) :
-    (pureFns mode eager env).whnfCore true d e = .ok v := by
+    (hs : whnfCoreStepW cfg (pureFns cfg eager env) env c d e = .ok (.done v)) :
+    (pureFns cfg eager env).whnfCore true d e = .ok v := by
   rw [← whnfCoreStepW_cheap hsafe] at hs
   exact whnfCore_of_done hs
 grind_pattern [conleche_grind] whnfCore_of_doneCheap =>
-  whnfCoreStepW mode (pureFns mode eager env) env c d e, WhnfStep.done v,
-  (pureFns mode eager env).whnfCore true d e
+  whnfCoreStepW cfg (pureFns cfg eager env) env c d e, WhnfStep.done v,
+  (pureFns cfg eager env).whnfCore true d e
 
 /-- A memo whose entries are backed keeps them so under inserting
 backed keys, one answer for all. -/
@@ -702,10 +702,10 @@ private theorem foldl_insert_backed {P : Expr → Expr → Prop} {v : Expr} :
 
 /-- A pending key, answered by `v` at `e`, is a backed memo entry. -/
 private theorem PendOK.backed (henv : EnvWF env) {c : Bool} {d : Nat} {pend : List Expr}
-    {e v : Expr} (hp : PendOK mode eager env c d pend e)
-    (hv : (pureFns mode eager env).whnfCore c d e = .ok v) :
+    {e v : Expr} (hp : PendOK cfg eager env c d pend e)
+    (hv : (pureFns cfg eager env).whnfCore c d e = .ok v) :
     ∀ k ∈ pend, ∀ d', (Expr.wscopedB d' k) = true →
-      whnfCore mode eager env d' k c = .ok v := by
+      whnfCore cfg eager env d' k c = .ok v := by
   intro k hk d' hd'
   obtain ⟨hw, hrun⟩ := hp k hk
   rw [whnfCore_depth_inv henv hd' hw.to_wscopedB]
@@ -714,51 +714,51 @@ private theorem PendOK.backed (henv : EnvWF env) {c : Bool} {d : Nat} {pend : Li
 /-- A finished chain's store keeps the invariant: its full keys answer
 `v` in the full mode, its cheap keys in the cheap mode. -/
 theorem CSOK.chainStored (henv : EnvWF env) {s : CState} {d : Nat} {pend pendC : List Expr}
-    {e v : Expr} (hs : CSOK mode eager env s)
-    (hp : PendOK mode eager env false d pend e)
-    (hv : (pureFns mode eager env).whnfCore false d e = .ok v)
-    (hpc : PendOK mode eager env true d pendC e)
-    (hvc : (pureFns mode eager env).whnfCore true d e = .ok v) :
-    CSOK mode eager env (storeChain s pend pendC v) :=
+    {e v : Expr} (hs : CSOK cfg eager env s)
+    (hp : PendOK cfg eager env false d pend e)
+    (hv : (pureFns cfg eager env).whnfCore false d e = .ok v)
+    (hpc : PendOK cfg eager env true d pendC e)
+    (hvc : (pureFns cfg eager env).whnfCore true d e = .ok v) :
+    CSOK cfg eager env (storeChain s pend pendC v) :=
   { hs with plain := { hs.plain with
     whnfCoreC := foldl_insert_backed hs.plain.whnfCoreC (hp.backed henv hv)
     whnfCoreCheapC := foldl_insert_backed hs.plain.whnfCoreCheapC (hpc.backed henv hvc) } }
 grind_pattern [conleche_grind] CSOK.chainStored =>
-  CSOK mode eager env s, PendOK mode eager env false d pend e,
-  PendOK mode eager env true d pendC e, storeChain s pend pendC v
+  CSOK cfg eager env s, PendOK cfg eager env false d pend e,
+  PendOK cfg eager env true d pendC e, storeChain s pend pendC v
 
 /-- A store with no cheap keys (the chain took a step the modes take
 differently, or ended at a hit). -/
 theorem CSOK.chainStored_nil (henv : EnvWF env) {s : CState} {d : Nat} {pend : List Expr}
-    {e v : Expr} (hs : CSOK mode eager env s)
-    (hp : PendOK mode eager env false d pend e)
-    (hv : (pureFns mode eager env).whnfCore false d e = .ok v) :
-    CSOK mode eager env (storeChain s pend [] v) :=
+    {e v : Expr} (hs : CSOK cfg eager env s)
+    (hp : PendOK cfg eager env false d pend e)
+    (hv : (pureFns cfg eager env).whnfCore false d e = .ok v) :
+    CSOK cfg eager env (storeChain s pend [] v) :=
   { hs with plain := { hs.plain with
     whnfCoreC := foldl_insert_backed hs.plain.whnfCoreC (hp.backed henv hv) } }
 grind_pattern [conleche_grind] CSOK.chainStored_nil =>
-  CSOK mode eager env s, PendOK mode eager env false d pend e, storeChain s pend [] v
+  CSOK cfg eager env s, PendOK cfg eager env false d pend e, storeChain s pend [] v
 
 /-- The loop's continuing arm: the keys it passes on, the term joining
 them where it is stored, answer what the continuation answers. -/
 theorem PendOK.push {b : Bool} {c : Bool} {d : Nat} {pend : List Expr}
-    {e e' : Expr} (hp : PendOK mode eager env c d pend e) (hw : Expr.WScoped d e)
-    (hs : whnfCoreStepW mode (pureFns mode eager env) env c d e = .ok (.cont e')) :
-    PendOK mode eager env c d (pushKey b e pend) e' := by
+    {e e' : Expr} (hp : PendOK cfg eager env c d pend e) (hw : Expr.WScoped d e)
+    (hs : whnfCoreStepW cfg (pureFns cfg eager env) env c d e = .ok (.cont e')) :
+    PendOK cfg eager env c d (pushKey b e pend) e' := by
   unfold pushKey
   split
   · exact PendOK.cont (hp.self hw) hs
   · exact PendOK.cont hp hs
 grind_pattern [conleche_grind] PendOK.push =>
-  PendOK mode eager env c d (pushKey b e pend) e',
-  whnfCoreStepW mode (pureFns mode eager env) env c d e, WhnfStep.cont e'
+  PendOK cfg eager env c d (pushKey b e pend) e',
+  whnfCoreStepW cfg (pureFns cfg eager env) env c d e, WhnfStep.cont e'
 
 /-- The loop's continuing arm, cheap keys: kept past a step the two
 modes take alike, dropped past any other. -/
 theorem PendOK.pushCheap {b : Bool} {c : Bool} {d : Nat} {pend : List Expr}
-    {e e' : Expr} (hp : PendOK mode eager env true d pend e) (hw : Expr.WScoped d e)
-    (hs : whnfCoreStepW mode (pureFns mode eager env) env c d e = .ok (.cont e')) :
-    PendOK mode eager env true d (pushCheapKey (whnfCoreCheapSafeC e.getAppFn e) b e pend) e' := by
+    {e e' : Expr} (hp : PendOK cfg eager env true d pend e) (hw : Expr.WScoped d e)
+    (hs : whnfCoreStepW cfg (pureFns cfg eager env) env c d e = .ok (.cont e')) :
+    PendOK cfg eager env true d (pushCheapKey (whnfCoreCheapSafeC e.getAppFn e) b e pend) e' := by
   unfold pushCheapKey pushKey
   split
   · rename_i hsafe
@@ -767,21 +767,21 @@ theorem PendOK.pushCheap {b : Bool} {c : Bool} {d : Nat} {pend : List Expr}
     · exact PendOK.contCheap hp hsafe hs
   · exact PendOK.nil
 grind_pattern [conleche_grind] PendOK.pushCheap =>
-  PendOK mode eager env true d (pushCheapKey (whnfCoreCheapSafeC e.getAppFn e) b e pend) e',
-  whnfCoreStepW mode (pureFns mode eager env) env c d e, WhnfStep.cont e'
+  PendOK cfg eager env true d (pushCheapKey (whnfCoreCheapSafeC e.getAppFn e) b e pend) e',
+  whnfCoreStepW cfg (pureFns cfg eager env) env c d e, WhnfStep.cont e'
 
 /-- The loop's answering arm in the full mode: the chain's keys, the term
 joining them where it is stored, stored with the answer. -/
 theorem CSOK.chainStoredDone (henv : EnvWF env) {b c : Bool} {s : CState}
-    {d : Nat} {pend pendC : List Expr} {e v : Expr} (hs : CSOK mode eager env s)
+    {d : Nat} {pend pendC : List Expr} {e v : Expr} (hs : CSOK cfg eager env s)
     (hc : c = false)
-    (hp : PendOK mode eager env c d pend e) (hpc : PendOK mode eager env true d pendC e)
+    (hp : PendOK cfg eager env c d pend e) (hpc : PendOK cfg eager env true d pendC e)
     (hw : Expr.WScoped d e)
-    (hst : whnfCoreStepW mode (pureFns mode eager env) env c d e = .ok (.done v)) :
-    CSOK mode eager env (storeChain s (pushKey b e pend) (pushCheapKey (whnfCoreCheapSafeC e.getAppFn e) b e pendC) v) := by
+    (hst : whnfCoreStepW cfg (pureFns cfg eager env) env c d e = .ok (.done v)) :
+    CSOK cfg eager env (storeChain s (pushKey b e pend) (pushCheapKey (whnfCoreCheapSafeC e.getAppFn e) b e pendC) v) := by
   subst hc
   have hv := whnfCore_of_done hst
-  have hp' : PendOK mode eager env false d (pushKey b e pend) e := by
+  have hp' : PendOK cfg eager env false d (pushKey b e pend) e := by
     unfold pushKey
     split
     · exact hp.self hw
@@ -798,7 +798,7 @@ theorem CSOK.chainStoredDone (henv : EnvWF env) {b c : Bool} {s : CState}
   · exact CSOK.chainStored_nil henv hs hp' hv
 grind_pattern [conleche_grind] CSOK.chainStoredDone =>
   storeChain s (pushKey b e pend) (pushCheapKey (whnfCoreCheapSafeC e.getAppFn e) b e pendC) v,
-  whnfCoreStepW mode (pureFns mode eager env) env c d e, WhnfStep.done v
+  whnfCoreStepW cfg (pureFns cfg eager env) env c d e, WhnfStep.done v
 
 /-- The head-normalization *loop* answers the chained `whnfCore` of its
 term, by fixpoint induction; a step's
@@ -849,11 +849,11 @@ variable {env : Env} {r₀ : CoreFnsC}
 /-- One step of the pure `whnf`, its continuation read as the body again: what
 one iteration of the cached loop computes. -/
 theorem whnfBody_step (d : Nat) (e : Expr) :
-    whnfBody (pureFns mode eager env) env d e =
-      whnfStep (pureFns mode eager env) env d (whnfBody (pureFns mode eager env) env d) e := by
-  have h : (pureFns mode eager env).whnf d = whnfBody (pureFns mode eager env) env d :=
+    whnfBody cfg (pureFns cfg eager env) env d e =
+      whnfStep cfg (pureFns cfg eager env) env d (whnfBody cfg (pureFns cfg eager env) env d) e := by
+  have h : (pureFns cfg eager env).whnf d = whnfBody cfg (pureFns cfg eager env) env d :=
     funext fun e => whnf_unfold env d e
-  show whnfStep _ env d ((pureFns mode eager env).whnf d) e = _
+  show whnfStep cfg _ env d ((pureFns cfg eager env).whnf d) e = _
   rw [h]
 
 /-- `whnf`'s loop outside the loops that run specialised. -/
@@ -869,15 +869,15 @@ theorem whnfLoopI_full {fe : FEnv} {d : Nat} {e : Expr} :
   rw [whnfLoopI.eq_def]; rfl
 
 /-- The reduction loop simulates the chained `whnf`, by fixpoint induction. -/
-theorem whnfLoopC_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env) {d : Nat} :
-    ∀ (i : Expr) {s₀ : CState}, CSOK mode eager env s₀ → Expr.WScoped d i →
+theorem whnfLoopC_spec (ih : SSimC cfg eager env r₀) (henv : EnvWF env) {d : Nat} :
+    ∀ (i : Expr) {s₀ : CState}, CSOK cfg eager env s₀ → Expr.WScoped d i →
       ⦃fun s => s = s₀⦄ whnfLoopI (mkFEnv env) r₀ .full d i
-      ⦃fun v s' => CSOK mode eager env s' ∧
-        whnfBody (pureFns mode eager env) env d i = .ok v ∧ Expr.WScoped d v; ⊤⦄ := by
+      ⦃fun v s' => CSOK cfg eager env s' ∧
+        whnfBody cfg (pureFns cfg eager env) env d i = .ok v ∧ Expr.WScoped d v; ⊤⦄ := by
   refine whnfLoopI.fixpoint_induct (mkFEnv env) r₀ .full d
-    (fun f => ∀ i {s₀}, CSOK mode eager env s₀ → Expr.WScoped d i →
-      ⦃fun s => s = s₀⦄ f i ⦃fun v s' => CSOK mode eager env s' ∧
-        whnfBody (pureFns mode eager env) env d i = .ok v ∧ Expr.WScoped d v; ⊤⦄)
+    (fun f => ∀ i {s₀}, CSOK cfg eager env s₀ → Expr.WScoped d i →
+      ⦃fun s => s = s₀⦄ f i ⦃fun v s' => CSOK cfg eager env s' ∧
+        whnfBody cfg (pureFns cfg eager env) env d i = .ok v ∧ Expr.WScoped d v; ⊤⦄)
     ?_ fun f ihf i s₀ hs hw => ?_
   · exact admissible_pi_apply _ fun _ => admissible_pi _ fun s₀ => admissible_pi _ fun _ =>
       admissible_pi _ fun _ => CheckCM.admissible_triple s₀ _
@@ -887,9 +887,9 @@ theorem whnfLoopC_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env) {d : 
       vcgen [ih.whnfCoreFull_spec, reduceNatC_spec ih, unfoldDefinitionC_spec (env := env), ihf] <;>
         finish
 
-theorem whnfBodyC_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env) :
-    BodySpec mode eager env (whnfBodyI (mkFEnv env) r₀ .full)
-      (whnfBody (pureFns mode eager env) env) := by
+theorem whnfBodyC_spec (ih : SSimC cfg eager env r₀) (henv : EnvWF env) :
+    BodySpec cfg eager env (whnfBodyI (mkFEnv env) r₀ .full)
+      (whnfBody cfg (pureFns cfg eager env) env) := by
   intro s₀ d i hs hw
   sym only [conleche_grind] =>
     vcgen [whnfBodyI.eq_def, whnfLoopC_spec ih henv] <;> finish
@@ -907,11 +907,11 @@ pure side runs on `CoreFns.ioView` of the pure knot, read through
 `CoreFns.ioView_*`, so the specs whose pure side is at the view are
 restated here. -/
 
-theorem ensureSortIOC_spec (ih : SSimC mode eager env r₀) {d : Nat} {i : Expr} {s₀ : CState}
-    (hs : CSOK mode eager env s₀) (hw : Expr.WScoped d i) :
+theorem ensureSortIOC_spec (ih : SSimC cfg eager env r₀) {d : Nat} {i : Expr} {s₀ : CState}
+    (hs : CSOK cfg eager env s₀) (hw : Expr.WScoped d i) :
     ⦃fun s => s = s₀⦄ ensureSortI r₀ d i
-    ⦃fun v s' => CSOK mode eager env s' ∧
-      ensureSort (CoreFns.ioView (pureFns mode eager env)) env d i = .ok v; ⊤⦄ :=
+    ⦃fun v s' => CSOK cfg eager env s' ∧
+      ensureSort (CoreFns.ioView (pureFns cfg eager env)) env d i = .ok v; ⊤⦄ :=
   ensureSortC_spec ih hs hw
 
 theorem CoreFns.ioView_whnf (r : CoreFns) (d : Nat) (e : Expr) :
@@ -926,12 +926,12 @@ As for the argument loop: the cached loops by their `eq_def`, the pure
 mirrors' own equation lemmas in the `sym` list. -/
 
 /-- The application-inference spine loop simulates its pure mirror. -/
-theorem inferSpineC_spec (ih : SSimC mode eager env r₀) {d : Nat} :
-    ∀ {args : List Expr} {ty : Expr} {acc : Array Expr} {s₀ : CState}, CSOK mode eager env s₀ →
+theorem inferSpineC_spec (ih : SSimC cfg eager env r₀) {d : Nat} :
+    ∀ {args : List Expr} {ty : Expr} {acc : Array Expr} {s₀ : CState}, CSOK cfg eager env s₀ →
       Expr.WScoped d (ty.instantiateList acc.toList.reverse) → AllWS d args →
       ⦃fun s => s = s₀⦄ inferSpineI r₀ false d ty acc args
-      ⦃fun v s' => CSOK mode eager env s' ∧
-        inferSpine (pureFns mode eager env) d ty acc.toList.reverse args = .ok v ∧
+      ⦃fun v s' => CSOK cfg eager env s' ∧
+        inferSpine (pureFns cfg eager env) d ty acc.toList.reverse args = .ok v ∧
         Expr.WScoped d v; ⊤⦄ := by
   intro args
   induction args with
@@ -946,14 +946,14 @@ theorem inferSpineC_spec (ih : SSimC mode eager env r₀) {d : Nat} :
         ihr] <;> finish
 
 /-- The io-grade spine loop simulates its pure mirror. -/
-theorem inferSpineIOC_spec (ih : SSimC mode eager env r₀) {d : Nat} :
-    ∀ {args : List Expr} {ty : Expr} {acc : Array Expr} {s₀ : CState}, CSOK mode eager env s₀ →
+theorem inferSpineIOC_spec (ih : SSimC cfg eager env r₀) {d : Nat} :
+    ∀ {args : List Expr} {ty : Expr} {acc : Array Expr} {s₀ : CState}, CSOK cfg eager env s₀ →
       Expr.WScoped d (ty.instantiateList acc.toList.reverse) → AllWS d args →
       ⦃fun s => s = s₀⦄
         inferSpineIOI r₀ d ty acc
             args
-      ⦃fun v s' => CSOK mode eager env s' ∧
-        inferSpineIO (pureFns mode eager env) d ty acc.toList.reverse args = .ok v ∧
+      ⦃fun v s' => CSOK cfg eager env s' ∧
+        inferSpineIO (pureFns cfg eager env) d ty acc.toList.reverse args = .ok v ∧
         Expr.WScoped d v; ⊤⦄ := by
   intro args
   induction args with
@@ -991,45 +991,45 @@ theorem wscoped_typeAt (henv : EnvWF env) {T : Name} {i : Nat} {entry : ProjEntr
 /-- The cached spine walk's answer is the chained application clause's
 (`inferSpine_sound_body`). -/
 theorem inferBody_app {d : Nat} {g a tf v : Expr}
-    (h₁ : (pureFns mode eager env).infer d (Expr.app g a).getAppFn = .ok tf)
-    (h₂ : inferSpine (pureFns mode eager env) d tf [] (Expr.app g a).getAppArgs = .ok v) :
-    inferBody (pureFns mode eager env) env d (.app g a) = .ok v := by
+    (h₁ : (pureFns cfg eager env).infer d (Expr.app g a).getAppFn = .ok tf)
+    (h₂ : inferSpine (pureFns cfg eager env) d tf [] (Expr.app g a).getAppArgs = .ok v) :
+    inferBody cfg (pureFns cfg eager env) env d (.app g a) = .ok v := by
   exact inferSpine_sound_body d g a v (by rw [h₁]; exact h₂)
 grind_pattern [conleche_grind] inferBody_app =>
-  inferSpine (pureFns mode eager env) d tf [] (Expr.app g a).getAppArgs, @Except.ok CheckError Expr v,
-  inferBody (pureFns mode eager env) env d (.app g a)
+  inferSpine (pureFns cfg eager env) d tf [] (Expr.app g a).getAppArgs, @Except.ok CheckError Expr v,
+  inferBody cfg (pureFns cfg eager env) env d (.app g a)
 
 /-- The ∀-telescope loop against `inferBody`'s ∀ tail, as a triple. -/
-theorem inferPisC_tail_spec (ih : SSimC mode eager env r₀) {d fuel : Nat} {b ty : Expr} {u : Level}
-    {s₀ : CState} (hs : CSOK mode eager env s₀) (hwty : Expr.WScoped d ty)
+theorem inferPisC_tail_spec (ih : SSimC cfg eager env r₀) {d fuel : Nat} {b ty : Expr} {u : Level}
+    {s₀ : CState} (hs : CSOK cfg eager env s₀) (hwty : Expr.WScoped d ty)
     (hwb : Expr.WScoped d b) :
     ⦃fun s => s = s₀⦄ inferPisI r₀ false d fuel b 1 #[.fvar d ty] [u]
-    ⦃fun r s' => CSOK mode eager env s' ∧
+    ⦃fun r s' => CSOK cfg eager env s' ∧
       (do
-        let v ← ensureSort (pureFns mode eager env) env (d + 1)
-          (← (pureFns mode eager env).infer (d + 1) (b.instantiate1 (.fvar d ty)))
+        let v ← ensureSort (pureFns cfg eager env) env (d + 1)
+          (← (pureFns cfg eager env).infer (d + 1) (b.instantiate1 (.fvar d ty)))
         pure (Expr.sort (.imax u v))) = .ok r ∧ Expr.WScoped d r; ⊤⦄ :=
   (inferPisC_tail_sim ih hs rfl rfl rfl hwty hwb).triple relEC_inv
 
 /-- The λ-telescope loop against `inferBody`'s λ tail, as a triple. -/
-theorem inferLamsC_tail_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env) {d fuel : Nat}
-    {b ty : Expr} {s₀ : CState} (hs : CSOK mode eager env s₀) (hwty : Expr.WScoped d ty)
+theorem inferLamsC_tail_spec (ih : SSimC cfg eager env r₀) (henv : EnvWF env) {d fuel : Nat}
+    {b ty : Expr} {s₀ : CState} (hs : CSOK cfg eager env s₀) (hwty : Expr.WScoped d ty)
     (hwb : Expr.WScoped d b) :
     ⦃fun s => s = s₀⦄ inferLamsI r₀ false d fuel b 1 #[.fvar d ty] [ty]
-    ⦃fun r s' => CSOK mode eager env s' ∧
+    ⦃fun r s' => CSOK cfg eager env s' ∧
       (do
-        let bt ← (pureFns mode eager env).infer (d + 1) (b.instantiate1 (.fvar d ty))
+        let bt ← (pureFns cfg eager env).infer (d + 1) (b.instantiate1 (.fvar d ty))
         pure (Expr.forallE ty (bt.abstract1 d))) = .ok r ∧ Expr.WScoped d r; ⊤⦄ :=
   (inferLamsC_tail_sim ih henv hs rfl rfl rfl hwty hwb).triple relEC_inv
 
 /-- The rows of a projection's guard simulate their pure original. -/
-theorem checkGuardRowsC_spec (ih : SSimC mode eager env r₀) (guardSort : Level) :
-    ∀ {rows : List (Nat × Expr)} {s₀ : CState}, CSOK mode eager env s₀ → GuardRowsWS rows →
+theorem checkGuardRowsC_spec (ih : SSimC cfg eager env r₀) (guardSort : Level) :
+    ∀ {rows : List (Nat × Expr)} {s₀ : CState}, CSOK cfg eager env s₀ → GuardRowsWS rows →
       ⦃fun s => s = s₀⦄ checkGuardRowsI r₀
         guardSort rows
-      ⦃fun v s' => CSOK mode eager env s' ∧
-        checkGuardRows (pureFns mode eager env).inferIO
-          (pureFns mode eager env).whnf guardSort rows = .ok v; ⊤⦄ := by
+      ⦃fun v s' => CSOK cfg eager env s' ∧
+        checkGuardRows (pureFns cfg eager env).inferIO
+          (pureFns cfg eager env).whnf guardSort rows = .ok v; ⊤⦄ := by
   intro rows
   induction rows with
   | nil =>
@@ -1045,12 +1045,12 @@ theorem checkGuardRowsC_spec (ih : SSimC mode eager env r₀) (guardSort : Level
       vcgen [checkGuardRowsI.eq_def, ih.inferIO_spec, ih.whnf_spec, ihr] <;> finish
 
 /-- What a projection's rows lie under simulates its pure original. -/
-theorem projGuardSortC_spec (ih : SSimC mode eager env r₀) {cvT : ConstantVal} {caps : IndCaps}
+theorem projGuardSortC_spec (ih : SSimC cfg eager env r₀) {cvT : ConstantVal} {caps : IndCaps}
     {us : List Level} {s₀ : CState} (hcl : cvT.type.hasFvar = false)
-    (hs : CSOK mode eager env s₀) :
+    (hs : CSOK cfg eager env s₀) :
     ⦃fun s => s = s₀⦄ projGuardSortI r₀ cvT caps us
-    ⦃fun v s' => CSOK mode eager env s' ∧
-      projGuardSort (pureFns mode eager env).whnf cvT caps us = .ok v; ⊤⦄ := by
+    ⦃fun v s' => CSOK cfg eager env s' ∧
+      projGuardSort (pureFns cfg eager env).whnf cvT caps us = .ok v; ⊤⦄ := by
   have hw : Expr.WScoped 0 (cvT.type.instantiateLevelParams cvT.levelParams us) :=
     Expr.WScoped.of_not_hasFvar (by rw [hasFvar_instantiateLevelParams]; exact hcl)
   sym only [conleche_grind, projGuardSort] =>
@@ -1298,15 +1298,15 @@ theorem projGuardRowsC_some {nP idx : Nat} {cty r : Expr} {fvs : List Expr}
     · rw [Expr.instantiateListC_spec, projGuardRowsGoC_eq]
 
 /-- The rows at a guardSort simulate their pure original. -/
-theorem projRowsC_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env)
+theorem projRowsC_spec (ih : SSimC cfg eager env r₀) (henv : EnvWF env)
     {entry : ProjEntry} {us : List Level} {guardSort : Level} {s₀ : CState}
-    (hs : CSOK mode eager env s₀) :
+    (hs : CSOK cfg eager env s₀) :
     ⦃fun s => s = s₀⦄ checkProjRowsI (mkFEnv env) r₀
       entry us guardSort
-    ⦃fun v s' => CSOK mode eager env s' ∧
+    ⦃fun v s' => CSOK cfg eager env s' ∧
       (match projGuardRows env.find? entry us with
-        | some rows => checkGuardRows (pureFns mode eager env).inferIO
-            (pureFns mode eager env).whnf guardSort rows
+        | some rows => checkGuardRows (pureFns cfg eager env).inferIO
+            (pureFns cfg eager env).whnf guardSort rows
         | none => throw (.invalid "projection from a propositional structure must be a proposition")
         : CheckM _) = .ok v; ⊤⦄ := by
   cases hc : env.find? entry.ctor with
@@ -1346,13 +1346,13 @@ theorem projRowsC_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env)
             finish
 
 /-- A projection's guard simulates its pure original. -/
-theorem checkProjGuardC_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env)
-    {entry : ProjEntry} {us : List Level} {s₀ : CState} (hs : CSOK mode eager env s₀) :
+theorem checkProjGuardC_spec (ih : SSimC cfg eager env r₀) (henv : EnvWF env)
+    {entry : ProjEntry} {us : List Level} {s₀ : CState} (hs : CSOK cfg eager env s₀) :
     ⦃fun s => s = s₀⦄ checkProjGuardI (mkFEnv env) r₀
       entry us
-    ⦃fun v s' => CSOK mode eager env s' ∧
-      checkProjGuard (pureFns mode eager env).inferIO
-        (pureFns mode eager env).whnf env entry us = .ok v; ⊤⦄ := by
+    ⦃fun v s' => CSOK cfg eager env s' ∧
+      checkProjGuard (pureFns cfg eager env).inferIO
+        (pureFns cfg eager env).whnf env entry us = .ok v; ⊤⦄ := by
   unfold checkProjGuardI checkProjGuard
   simp only [mkFEnv_find_fun]
   split
@@ -1363,20 +1363,20 @@ theorem checkProjGuardC_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env)
   · sym only [conleche_grind] => vcgen <;> finish
 
 /-- `checkProjGuardC_spec` at the io views the io body runs it at. -/
-theorem checkProjGuardC_specIO (ih : SSimC mode eager env r₀) (henv : EnvWF env)
-    {entry : ProjEntry} {us : List Level} {s₀ : CState} (hs : CSOK mode eager env s₀) :
+theorem checkProjGuardC_specIO (ih : SSimC cfg eager env r₀) (henv : EnvWF env)
+    {entry : ProjEntry} {us : List Level} {s₀ : CState} (hs : CSOK cfg eager env s₀) :
     ⦃fun s => s = s₀⦄ checkProjGuardI (mkFEnv env) r₀
       entry us
-    ⦃fun v s' => CSOK mode eager env s' ∧
-      checkProjGuard (CoreFns.ioView (pureFns mode eager env)).infer
-        (CoreFns.ioView (pureFns mode eager env)).whnf env entry us = .ok v; ⊤⦄ :=
+    ⦃fun v s' => CSOK cfg eager env s' ∧
+      checkProjGuard (CoreFns.ioView (pureFns cfg eager env)).infer
+        (CoreFns.ioView (pureFns cfg eager env)).whnf env entry us = .ok v; ⊤⦄ :=
   checkProjGuardC_spec ih henv hs
 
 /-- The cached inference body simulates the specification body; the
 application clause through the spine walk and `inferSpine_sound_body`. -/
-theorem inferBodyC_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env) :
-    BodySpec mode eager env (inferBodyI (mkFEnv env) r₀ false)
-      (inferBody (pureFns mode eager env) env) := by
+theorem inferBodyC_spec (ih : SSimC cfg eager env r₀) (henv : EnvWF env) :
+    BodySpec cfg eager env (inferBodyI (mkFEnv env) r₀ false)
+      (inferBody cfg (pureFns cfg eager env) env) := by
   intro s₀ d i hs hw
   sym only [conleche_grind, inferBody, mkFEnv_natLit, mkFEnv_strLit, strTableOkF_eq, mkFEnv_byteLit, byteTableOkF_eq,
       mkFEnv_findProj?, constTyOf, ProjEntry.typeAtI_eq,
@@ -1388,23 +1388,23 @@ theorem inferBodyC_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env) :
 /-- The cached io spine walk's answer is the io application clause's
 (`inferSpineIO_sound_body`). -/
 theorem inferBodyIO_app {d : Nat} {g a tf v : Expr}
-    (h₁ : (pureFns mode eager env).inferIO d (Expr.app g a).getAppFn = .ok tf)
-    (h₂ : inferSpineIO (pureFns mode eager env) d tf [] (Expr.app g a).getAppArgs = .ok v) :
-    inferBodyIO (CoreFns.ioView (pureFns mode eager env)) env d (.app g a) = .ok v := by
+    (h₁ : (pureFns cfg eager env).inferIO d (Expr.app g a).getAppFn = .ok tf)
+    (h₂ : inferSpineIO (pureFns cfg eager env) d tf [] (Expr.app g a).getAppArgs = .ok v) :
+    inferBodyIO cfg (CoreFns.ioView (pureFns cfg eager env)) env d (.app g a) = .ok v := by
   exact inferSpineIO_sound_body d g a v (by rw [h₁]; exact h₂)
 grind_pattern [conleche_grind] inferBodyIO_app =>
-  inferSpineIO (pureFns mode eager env) d tf [] (Expr.app g a).getAppArgs, @Except.ok CheckError Expr v,
-  inferBodyIO (CoreFns.ioView (pureFns mode eager env)) env d (.app g a)
+  inferSpineIO (pureFns cfg eager env) d tf [] (Expr.app g a).getAppArgs, @Except.ok CheckError Expr v,
+  inferBodyIO cfg (CoreFns.ioView (pureFns cfg eager env)) env d (.app g a)
 
 /-- The io inference body's walk (task #172 B4).  The leaf and `proj`
 arms are `inferBodyI`'s at the io view; the binder and `letE` arms are
 the io lane's own chained clauses; the application arm is the io spine
 walk (`inferSpineIOI`, no argument check) with
 `inferSpineIO_sound_body`. -/
-theorem inferBodyIOC_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env) :
-    BodySpec mode eager env
+theorem inferBodyIOC_spec (ih : SSimC cfg eager env r₀) (henv : EnvWF env) :
+    BodySpec cfg eager env
       (inferBodyIOI (mkFEnv env) r₀)
-      (inferBodyIO (CoreFns.ioView (pureFns mode eager env)) env) := by
+      (inferBodyIO cfg (CoreFns.ioView (pureFns cfg eager env)) env) := by
   intro s₀ d i hs hw
   sym only [conleche_grind, inferBodyIO, CoreFns.ioView_infer, CoreFns.ioView_whnf,
       mkFEnv_natLit, mkFEnv_strLit, strTableOkF_eq, mkFEnv_byteLit, byteTableOkF_eq, mkFEnv_findProj?, constTyOf,

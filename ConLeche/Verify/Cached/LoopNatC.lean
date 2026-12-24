@@ -176,16 +176,16 @@ structure NatOK (eager : Bool) (env : Env) (d : Nat) (e : Expr) (o : Option Expr
   value : ∀ r, o = some r → LitOpValue r ∧
     OpenLe .verified eager env s.loops.natVar AnyArgs (unspec s.loops.specs e) r
   exact_ : isOpen e = false →
-    reduceNat (pureFns .verified eager env) env d (unspec s.loops.specs e) = .ok o
+    reduceNat cfg (pureFns .verified eager env) env d (unspec s.loops.specs e) = .ok o
 
 theorem NatOK.none {e : Expr} {s : CState} (hs : CSOK .verified eager env s)
-    (h : reduceNat (pureFns .verified eager env) env d (unspec s.loops.specs e) = .ok none) :
+    (h : reduceNat cfg (pureFns .verified eager env) env d (unspec s.loops.specs e) = .ok none) :
     NatOK eager env d e none s s := ⟨.refl hs, fun _ h => (nomatch h), fun _ => h⟩
 
 /-- An operation of one argument. -/
 theorem natUnary {c : Name} (hc : c ∈ litOpNames ∨ c = natSuccName) (hE : LoopEnv env)
     {K : Expr → Option Expr}
-    (hp : ∀ d t, reduceNat (pureFns .verified eager env) env d (.app (.const c []) t) =
+    (hp : ∀ d t, reduceNat cfg (pureFns .verified eager env) env d (.app (.const c []) t) =
       whnf .verified eager env d t >>= fun w => .ok (K w))
     (hK : ∀ w r, K w = some r → LitArg w)
     (hu : ∀ (S : Array SpecRec) w, SpecOK S w 0 → specNum? w.getAppFn = none → K (unspec S w) = K w)
@@ -205,7 +205,7 @@ theorem natUnary {c : Name} (hc : c ∈ litOpNames ∨ c = natSuccName) (hE : Lo
         show Except.ok (K w) = _; rw [hr]
       · have hle := h.le
         rw [hl.unspec] at hle
-        show reduceNat _ env d' (.app (.const c []) ((unspec s.loops.specs t).instantiateLift σ)) = _
+        show reduceNat cfg _ env d' (.app (.const c []) ((unspec s.loops.specs t).instantiateLift σ)) = _
         have hw' : WScoped d' (.app (.const c []) (unspec s.loops.specs t)) := hw
         have hb' : (Expr.app (.const c []) (unspec s.loops.specs t)).looseBVarsBounded σ.length = true := hb
         simp only [WScoped] at hw'
@@ -216,7 +216,7 @@ theorem natUnary {c : Name} (hc : c ∈ litOpNames ∨ c = natSuccName) (hE : Lo
       rw [isOpen_false] at ho ⊢
       simpa [looseBVarsBounded] using ho
     obtain ⟨hn, hx⟩ := h.exact_ ho'
-    show reduceNat _ env d (.app (.const c []) (unspec s.loops.specs t)) = _
+    show reduceNat cfg _ env d (.app (.const c []) (unspec s.loops.specs t)) = _
     rw [hp, hx]
     show Except.ok (K _) = _
     rw [hu _ w h.ok hn]
@@ -224,7 +224,7 @@ theorem natUnary {c : Name} (hc : c ∈ litOpNames ∨ c = natSuccName) (hE : Lo
 /-- An operation of two arguments: the first one is no literal. -/
 theorem natBinary_none {c : Name}
     {K₁ : Expr → Bool} {K : Expr → Expr → Option Expr}
-    (hp : ∀ d a b, reduceNat (pureFns .verified eager env) env d (.app (.app (.const c []) a) b) =
+    (hp : ∀ d a b, reduceNat cfg (pureFns .verified eager env) env d (.app (.app (.const c []) a) b) =
       whnf .verified eager env d a >>= fun w₁ =>
         if K₁ w₁ then whnf .verified eager env d b >>= fun w₂ => .ok (K w₁ w₂) else .ok none)
     (hu₁ : ∀ (S : Array SpecRec) w, SpecOK S w 0 → specNum? w.getAppFn = none → K₁ (unspec S w) = K₁ w)
@@ -235,7 +235,7 @@ theorem natBinary_none {c : Name}
     rw [isOpen_false] at ho ⊢
     simp only [looseBVarsBounded, Bool.and_eq_true] at ho; exact ho.1.2
   obtain ⟨hn, hx⟩ := h₁.exact_ ho'
-  show reduceNat _ env d (.app (.app (.const c []) (unspec s.loops.specs a)) (unspec s.loops.specs b)) = _
+  show reduceNat cfg _ env d (.app (.app (.const c []) (unspec s.loops.specs a)) (unspec s.loops.specs b)) = _
   rw [hp, hx]
   show (if K₁ _ = true then _ else _) = _
   rw [hu₁ _ w₁ h₁.ok hn, hw₁]; rfl
@@ -243,7 +243,7 @@ theorem natBinary_none {c : Name}
 /-- An operation of two arguments. -/
 theorem natBinary {c : Name} (hc : c ∈ litOpNames) (hE : LoopEnv env)
     {K₁ : Expr → Bool} {K : Expr → Expr → Option Expr}
-    (hp : ∀ d a b, reduceNat (pureFns .verified eager env) env d (.app (.app (.const c []) a) b) =
+    (hp : ∀ d a b, reduceNat cfg (pureFns .verified eager env) env d (.app (.app (.const c []) a) b) =
       whnf .verified eager env d a >>= fun w₁ =>
         if K₁ w₁ then whnf .verified eager env d b >>= fun w₂ => .ok (K w₁ w₂) else .ok none)
     (hK₁ : ∀ w, K₁ w = true → LitArg w) (hK : ∀ w₁ w₂ r, K w₁ w₂ = some r → LitArg w₂)
@@ -273,7 +273,7 @@ theorem natBinary {c : Name} (hc : c ∈ litOpNames) (hE : LoopEnv env)
       (unspec s.loops.specs b)).looseBVarsBounded σ.length = true := hb
     simp only [WScoped] at hw'
     simp only [looseBVarsBounded, Bool.true_and, Bool.and_eq_true] at hb'
-    show reduceNat _ env d' (.app (.app (.const c []) ((unspec s.loops.specs a).instantiateLift σ))
+    show reduceNat cfg _ env d' (.app (.app (.const c []) ((unspec s.loops.specs a).instantiateLift σ))
       ((unspec s.loops.specs b).instantiateLift σ)) = _
     rw [hp, hl₁.inst hE hle₁ hσ hw'.1.2 hb'.1]
     show (if K₁ w₁ = true then _ else _) = _
@@ -283,7 +283,7 @@ theorem natBinary {c : Name} (hc : c ∈ litOpNames) (hE : LoopEnv env)
     simp only [looseBVarsBounded, Bool.and_eq_true] at ho
     obtain ⟨hn₁, hx₁⟩ := h₁.exact_ (isOpen_false.mpr ho.1.2)
     obtain ⟨hn₂, hx₂⟩ := h₂.exact_ (isOpen_false.mpr ho.2)
-    show reduceNat _ env d (.app (.app (.const c []) (unspec s.loops.specs a)) (unspec s.loops.specs b)) = _
+    show reduceNat cfg _ env d (.app (.app (.const c []) (unspec s.loops.specs a)) (unspec s.loops.specs b)) = _
     rw [hp, hx₁, hl₁.unspec]
     show (if K₁ w₁ = true then _ else _) = _
     rw [hw₁, ite_eq_left rfl, ← hub, hx₂]
@@ -305,7 +305,7 @@ theorem spec_head {l : LoopState} (hl : LoopOK .verified eager env l) {e : Expr}
 /-- An application that is no operation. -/
 theorem natOther (hE : LoopEnv env) {l : LoopState} (hl : LoopOK .verified eager env l) {e : Expr} (h : SpecOK l.specs e 0)
     (hx : ∀ c t, e ≠ .app (.const c []) t) (hy : ∀ c a b, e ≠ .app (.app (.const c []) a) b) :
-    reduceNat (pureFns .verified eager env) env d (unspec l.specs e) = .ok none := by
+    reduceNat cfg (pureFns .verified eager env) env d (unspec l.specs e) = .ok none := by
   cases hn : specNum? e.getAppFn with
   | some i =>
     obtain ⟨sr, hi, -, -⟩ := h.spine hn
@@ -450,7 +450,7 @@ theorem reduceNatLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env r�
         · rename_i hc
           obtain ⟨rfl, rfl⟩ := run_pure.mp h
           refine .none hs ?_
-          show reduceNat _ env d (.app (.const c []) (unspec s.loops.specs b)) = _
+          show reduceNat cfg _ env d (.app (.const c []) (unspec s.loops.specs b)) = _
           unfold reduceNat
           rw [ite_eq_right hns, ite_eq_right (fun h => hc (by simp [h]))]; rfl
     | app f₂ a =>
@@ -475,7 +475,7 @@ theorem reduceNatLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env r�
             simp only [hop] at h
             obtain ⟨w₁, s₁, h₁, h⟩ := run_bind.mp h
             have hA₁ := harg hs hh hab.1 h₁
-            have hp : ∀ d a b, reduceNat (pureFns .verified eager env) env d
+            have hp : ∀ d a b, reduceNat cfg (pureFns .verified eager env) env d
                 (.app (.app (.const c []) a) b) = whnf .verified eager env d a >>= fun w₁ =>
                   if (rawNatLit? w₁).isSome then whnf .verified eager env d b >>= fun w₂ =>
                     .ok ((rawNatLit? w₁).bind fun n₁ => (rawNatLit? w₂).map fun n₂ => op.result n₁ n₂)
@@ -543,7 +543,7 @@ theorem reduceNatLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env r�
               obtain rfl := of_decide_eq_true hc'
               obtain ⟨w₁, s₁, h₁, h⟩ := run_bind.mp h
               have hA₁ := harg hs hh hab.1 h₁
-              have hp : ∀ d a b, reduceNat (pureFns .verified eager env) env d
+              have hp : ∀ d a b, reduceNat cfg (pureFns .verified eager env) env d
                   (.app (.app (.const byteArrayGetAsNatName []) a) b) =
                   whnf .verified eager env d a >>= fun w₁ =>
                     if (rawByteLit? w₁).isSome then whnf .verified eager env d b >>= fun w₂ =>
@@ -596,7 +596,7 @@ theorem reduceNatLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env r�
             · rename_i hc'
               obtain ⟨rfl, rfl⟩ := run_pure.mp h
               refine .none hs ?_
-              show reduceNat _ env d (.app (.app (.const c []) (unspec s.loops.specs a))
+              show reduceNat cfg _ env d (.app (.app (.const c []) (unspec s.loops.specs a))
                 (unspec s.loops.specs b)) = _
               unfold reduceNat
               rw [ite_eq_right hc, ite_eq_right (fun h => hc' (by simp [h]))]; rfl

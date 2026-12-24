@@ -39,6 +39,8 @@ set_option linter.unusedSimpArgs false
 
 namespace ConLeche
 
+variable {lim : Nat}
+
 variable {cfg : CoreConfig}
 
 /-! ## The capability record's arity -/
@@ -99,7 +101,7 @@ theorem envWF_consBlockInds {p₁ : BlockShape} {isRec : Bool} :
 
 /-- A member under check meets `MemberDeclaredWF`. -/
 theorem MemberAt.declaredWF {env : Env} {nP : Nat} {m : MemberShape}
-    (h : MemberAt env nP m) : MemberDeclaredWF env m := by
+    (h : MemberAt lim env nP m) : MemberDeclaredWF env m := by
   rcases h.how with ⟨-, he⟩ | ⟨-, -, hc, -⟩
   · exact .inl he.symm
   · obtain ⟨g1, g2, g3, g4⟩ := checkConstantVal_typeWF hc

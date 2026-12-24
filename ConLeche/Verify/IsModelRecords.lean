@@ -44,6 +44,8 @@ pushed constants, except for an inductive block, read through `readBlock`:
 
 namespace ConLeche
 
+variable {lim : Nat}
+
 /-- A rule without its firing mode (the install computes it; the statement reads none). -/
 @[expose] def RecRule.unfired (rl : RecRule) : RecRule := { rl with fire := .plain }
 
@@ -468,7 +470,7 @@ theorem declsRun_blockRead {cfg : Cached.Config} {pins : List NatOpPinSet}
 the grouped constructors distinct, and the recursors' pins their grouping. -/
 theorem checkDecl_blockRead {allow : Bool} {pins : List NatOpPinSet} {env env' : Env}
     {block : List ConstantInfo} {nP : Nat}
-    (h : checkDecl .verified (pureOps .verified) allow pins env (.indDecl block nP) = .ok env') :
+    (h : checkDecl (.verified lim) (pureOps (.verified lim)) allow pins env (.indDecl block nP) = .ok env') :
     BlockRead nP block := by
   obtain ⟨-, hrun, -⟩ := Semantics.checkDeclRun_ofEnvFactsK h
   simp only [Semantics.DeclKindRun, Semantics.DeclIndRunDispatchK] at hrun
@@ -493,7 +495,7 @@ theorem checkDecl_blockRead {allow : Bool} {pins : List NatOpPinSet} {env env' :
 
 /-- **Every block of a pure run read.** -/
 theorem _root_.ConLeche.PureRun.blockRead {allow : Bool} {pins : List NatOpPinSet} {ds : List Declaration}
-    {E E' : Env} (h : PureRun allow pins ds E E') :
+    {E E' : Env} (h : PureRun lim allow pins ds E E') :
     ∀ d ∈ ds, ∀ block nP, d = .indDecl block nP → BlockRead nP block := by
   induction h with
   | nil => intro _ h; exact nomatch h
@@ -506,7 +508,7 @@ theorem _root_.ConLeche.PureRun.blockRead {allow : Bool} {pins : List NatOpPinSe
 
 /-- **A pure run stores its records** (`RecordsStored`) at its end, where names are distinct. -/
 theorem _root_.ConLeche.PureRun.recordsStored {allow : Bool} {pins : List NatOpPinSet}
-    {ds : List Declaration} {E E' : Env} (h : PureRun allow pins ds E E') (hnd : NodupNames E') :
+    {ds : List Declaration} {E E' : Env} (h : PureRun lim allow pins ds E E') (hnd : NodupNames E') :
     RecordsStored (· ∈ constantsOf ds) E' := by
   have hb := h.blockRead
   have hr := h.reads

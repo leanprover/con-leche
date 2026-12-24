@@ -24,13 +24,15 @@ from (`agree_alike`), and the family gives it one value.
 
 namespace ConLeche.Model.Modular
 
+variable {lim : Nat}
+
 open ConLeche ConLeche.Modular ConLeche.Cached SetTheory
 
 universe w
 
 /-- **A module's own records are stored in its own environment**, as they say. -/
 theorem own_recordsStored {pins : List NatOpPinSet}
-    {dev : Nat → Module} {j : Nat} (h : ImportOk pins dev j) :
+    {dev : Nat → Module} {j : Nat} (h : ImportOk lim pins dev j) :
     RecordsStored (· ∈ constantsOf (dev j).decls) (dev j).own := by
   obtain ⟨E, hq⟩ := h.accepted
   have henv : E = (dev j).own := by rw [hq.env]; rfl
@@ -48,7 +50,7 @@ theorem MMod.envModel {V : Type w} [SetTheory V] {E : XEnv} (m : MMod V E) :
 /-- **The modular theorem, over the input** (see the module docstring). -/
 theorem modular_isModel (V : Type w) [SetTheory V]
     (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat)
-    (hok : ∀ j ≤ i, LocalOk pins dev j) :
+    (hok : ∀ j ≤ i, LocalOk lim pins dev j) :
     ∃ model : Nat → Name → List Nat → V,
       (∀ j ≤ i, IsModel V (model j) (· ∈ constantsOf (dev j).decls)) ∧
       ∀ j ≤ i, ∀ n, ((dev j).context.find? n).isSome = true →

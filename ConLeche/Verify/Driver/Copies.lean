@@ -37,6 +37,8 @@ public section
 
 namespace ConLeche.Driver
 
+variable {lim : Nat}
+
 variable {pins : List NatOpPinSet}
 
 open ConLeche ConLeche.Modular ConLeche.Frontend ConLeche.Frontend.Olean ConLeche.Cached
@@ -53,9 +55,9 @@ open ConLeche ConLeche.Modular ConLeche.Frontend ConLeche.Frontend.Olean ConLech
   streamEnv (ownDeclsOf sp fs M w) (streamEnv w.reach.ctx.toList)
 
 /-- **The own records accepted from the context** (`worker_local`'s run, of the pure fold). -/
-@[expose] def OwnRun (pins : List NatOpPinSet) (sp : Roots) (fs : FS) (M : Name) (w : WorkerRead) :
+@[expose] def OwnRun (lim : Nat) (pins : List NatOpPinSet) (sp : Roots) (fs : FS) (M : Name) (w : WorkerRead) :
     Prop :=
-  ∃ E, PureRun false pins (ownDeclsOf sp fs M w) (streamEnv w.reach.ctx.toList) E
+  ∃ E, PureRun lim false pins (ownDeclsOf sp fs M w) (streamEnv w.reach.ctx.toList) E
 
 theorem find?_of_nodup {E : Env} (hn : NodupNames E) {ci : ConstantInfo} (h : ci ∈ E.consts) :
     E.find? ci.name = some ci := by
@@ -76,7 +78,7 @@ theorem find?_of_nodup {E : Env} (hn : NodupNames E) {ci : ConstantInfo} (h : ci
 
 /-- **An accepted module's own environment names each constant once.** -/
 theorem ownEnv_nodup {sp : Roots} {fs : FS} {M : Name} {jobs : Nat}
-    {w : WorkerRead} (hw : WorkerFacts pins sp fs M jobs w) (hr : OwnRun pins sp fs M w) :
+    {w : WorkerRead} (hw : WorkerFacts pins sp fs M jobs w) (hr : OwnRun lim pins sp fs M w) :
     NodupNames (ownEnvOf sp fs M w) := by
   obtain ⟨E, hq⟩ := hr
   have hc := hq.chain (PushChain.refl _)
@@ -325,7 +327,7 @@ theorem constsResolve_readNames {env : Env} {e : Expr} (h : e.constsResolve env 
 
 /-- **An accepted statement record's type does not read its own name.** -/
 theorem _root_.ConLeche.PureRun.stmt_fresh {pins : List NatOpPinSet} {ds : List Declaration}
-    {E E' : Env} (h : PureRun false pins ds E E') :
+    {E E' : Env} (h : PureRun lim false pins ds E E') :
     ∀ d ∈ ds, ∀ cv, StmtRecord d cv → cv.name ∉ cv.type.readNames := by
   induction h with
   | nil => exact fun _ h => nomatch h
@@ -341,7 +343,7 @@ theorem _root_.ConLeche.PureRun.stmt_fresh {pins : List NatOpPinSet} {ds : List 
 
 /-- **An own statement record's type does not read its own name**, at an accepted worker. -/
 theorem own_stmt_fresh {sp : Roots} {fs : FS} {M : Name}
-    {w : WorkerRead} (hrun : OwnRun pins sp fs M w) {d : Declaration}
+    {w : WorkerRead} (hrun : OwnRun lim pins sp fs M w) {d : Declaration}
     (hd : d ∈ ownDeclsOf sp fs M w) {cv : ConstantVal} (hcv : StmtRecord d cv) :
     cv.name ∉ cv.type.readNames := by
   obtain ⟨E, hq⟩ := hrun
@@ -359,7 +361,7 @@ theorem find?_isSome_append {E E' : Env} {new : List ConstantInfo}
 
 /-- **The names an accepted statement record's type reads are stored after the run.** -/
 theorem _root_.ConLeche.PureRun.stmt_stored {pins : List NatOpPinSet} {ds : List Declaration}
-    {E E' : Env} (h : PureRun false pins ds E E') :
+    {E E' : Env} (h : PureRun lim false pins ds E E') :
     ∀ d ∈ ds, ∀ cv, StmtRecord d cv → ∀ n ∈ cv.type.readNames, (E'.find? n).isSome = true := by
   induction h with
   | nil => exact fun _ h => nomatch h
@@ -376,7 +378,7 @@ theorem _root_.ConLeche.PureRun.stmt_stored {pins : List NatOpPinSet} {ds : List
 
 /-- **The names an own statement record's type reads are stored** in the own environment. -/
 theorem own_type_stored {sp : Roots} {fs : FS} {M : Name}
-    {w : WorkerRead} (hrun : OwnRun pins sp fs M w) {d : Declaration}
+    {w : WorkerRead} (hrun : OwnRun lim pins sp fs M w) {d : Declaration}
     (hd : d ∈ ownDeclsOf sp fs M w) {cv : ConstantVal} (hcv : StmtRecord d cv) :
     ∀ n ∈ cv.type.readNames, ((ownEnvOf sp fs M w).find? n).isSome = true := by
   obtain ⟨E, hq⟩ := hrun

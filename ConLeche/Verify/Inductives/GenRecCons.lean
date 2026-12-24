@@ -19,6 +19,8 @@ The facts of the generated stage's cons (`consBlockRecsT pp 0 out envC`) that th
 
 namespace ConLeche
 
+variable {lim : Nat}
+
 /-! ## 2. The run's recursors -/
 
 /-- The recursors' shared level parameters (the records' pin `blockRecLpsOk`): the block's,
@@ -57,7 +59,7 @@ variable {fe₁ : FEnv} {env₁ envC : Env} {p : BlockShape} {nb : Bool} {pos : 
   {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
 
 /-- The stored family has one entry per record. -/
-theorem GenRecRun.out_length (R : GenRecRun .verified fe₁ env₁ (mkFEnv envC) p nb pos block out) :
+theorem GenRecRun.out_length (R : GenRecRun (.verified lim) fe₁ env₁ (mkFEnv envC) p nb pos block out) :
     out.length = p.recs.length := by
   obtain ⟨hlenG, -⟩ := classRecTysOk_run R.hcvGs
   obtain ⟨hlenO, -⟩ := classRecsRulesOk_run R.hrules
@@ -76,7 +78,7 @@ theorem GenRecRun.out_length (R : GenRecRun .verified fe₁ env₁ (mkFEnv envC)
 /-- **A stored recursor**: its record `rc`, its class `cls`; the stored constant is the record's
 name and level parameters over the generated type `gty`, checked as a constant at the
 constructors' environment; its rules the class's generated ones. -/
-theorem GenRecRun.out_at (R : GenRecRun .verified fe₁ env₁ (mkFEnv envC) p nb pos block out)
+theorem GenRecRun.out_at (R : GenRecRun (.verified lim) fe₁ env₁ (mkFEnv envC) p nb pos block out)
     {c : Nat} (hc : c < out.length) :
     ∃ (rc : RecShape) (cls : Nat) (gty : Expr) (rhss : List Expr),
       p.recs[c]? = some rc ∧ R.rd.recCls[c]? = some cls ∧
@@ -84,8 +86,8 @@ theorem GenRecRun.out_at (R : GenRecRun .verified fe₁ env₁ (mkFEnv envC) p n
       out[c]? = some ({ rc.cvR with type := gty }, R.g.cls.getD cls default, rhss) ∧
       classGenRecTy R.g cls = some gty ∧
       rc.rP = R.g.nP + R.g.slots.length ∧ rc.mI = rc.rP + (R.g.cls.getD cls default).nIdx ∧
-      classConstOk (pureOps .verified) (mkFEnv envC) { rc.cvR with type := gty } = .ok () ∧
-      classRulesOk (pureOps .verified) (mkFEnv envC) (classFeR p R.Ms R.cvGs R.rd.recCls
+      classConstOk (pureOps (.verified lim)) (mkFEnv envC) { rc.cvR with type := gty } = .ok () ∧
+      classRulesOk (pureOps (.verified lim)) (mkFEnv envC) (classFeR p R.Ms R.cvGs R.rd.recCls
         (mkFEnv envC)) R.g (classRecOf R.rd.recCls R.cvGs) { rc.cvR with type := gty } cls
         (R.g.ctors.getD cls []) = .ok rhss := by
   have hco : c < p.recs.length := by rw [← R.out_length]; exact hc
@@ -99,7 +101,7 @@ theorem GenRecRun.out_at (R : GenRecRun .verified fe₁ env₁ (mkFEnv envC) p n
     T.hrP, T.hmI, hok, hrules⟩
 
 /-- The stored names are the records'. -/
-theorem GenRecRun.names_eq (R : GenRecRun .verified fe₁ env₁ (mkFEnv envC) p nb pos block out) :
+theorem GenRecRun.names_eq (R : GenRecRun (.verified lim) fe₁ env₁ (mkFEnv envC) p nb pos block out) :
     out.map (·.1.name) = p.recs.map (·.cvR.name) := by
   refine List.ext_getElem? fun c => ?_
   by_cases hc : c < out.length
@@ -109,7 +111,7 @@ theorem GenRecRun.names_eq (R : GenRecRun .verified fe₁ env₁ (mkFEnv envC) p
     rw [List.getElem?_eq_none (by simpa using hc), List.getElem?_eq_none (by simpa using hc')]
 
 /-- **The recursors share the level parameters** `recLps p` (the records' pin). -/
-theorem GenRecRun.lps_eq (R : GenRecRun .verified fe₁ env₁ (mkFEnv envC) p nb pos block out) :
+theorem GenRecRun.lps_eq (R : GenRecRun (.verified lim) fe₁ env₁ (mkFEnv envC) p nb pos block out) :
     ∀ t ∈ out, t.1.levelParams = recLps p := by
   intro t ht
   obtain ⟨c, hc⟩ := List.getElem?_of_mem ht

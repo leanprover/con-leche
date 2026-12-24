@@ -19,6 +19,8 @@ block's run.
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open SetModel SetTheory Tower
 
 universe w
@@ -45,10 +47,10 @@ structure Positive (D : LfpDatum V) : Prop where
     FitsS (D.fields ψ c j ps (D.holes ψ ps (D.carrier ψ ps))) fs →
     FitsS (D.ids c ψ ps) (D.resIdx ψ c j ps (D.holes ψ ps (D.carrier ψ ps)) fs)
 
-namespace IndSig
+namespace IndSig lim
 
 variable {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
-  (I : IndSig env block raw env₂) (M N : Name → List Nat → V)
+  (I : IndSig lim env block raw env₂) (M N : Name → List Nat → V)
 
 /-- **`N` interprets the block as built from `M`**: at every level list of the right length,
 each member's former is `I.former M` and each constructor is `I.constructor M`. -/
@@ -90,7 +92,7 @@ theorem clause (h : Positive (I.datum M)) (r : I.Realizes M N) :
   injFrame _ _ hw hw' _ := blockInj_frame hw hw'
   fieldsOk := h.fields
 
-end IndSig
+end IndSig lim
 
 namespace LfpClause
 

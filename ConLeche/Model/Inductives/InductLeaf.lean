@@ -31,6 +31,8 @@ supplies both, and `VisitData.call` (`Visit.lean`) settles each case.
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -85,7 +87,7 @@ variable {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
 
 /-- **Where a recursive call's major lies**, below the frames `prog` with the walk's subtrees
 `ts`. -/
-inductive FieldDest {V : Type w} [SetTheory V] (I : IndSig env block raw env₂) (N : Name → List Nat → V)
+inductive FieldDest (lim : Nat) {V : Type w} [SetTheory V] (I : IndSig lim env block raw env₂) (N : Name → List Nat → V)
     (ψ : Name → Nat) (prog : List NestHole) (ts : List PosTree)
     (σ τ : Nat → V) (z : Call V I.gen.Ms.length) : Prop where
   /-- In an admissible hole at `σ` whose image is the class's inductive applied to parameters
@@ -94,7 +96,7 @@ inductive FieldDest {V : Type w} [SetTheory V] (I : IndSig env block raw env₂)
     SupportAdm I.gen.ctx prog (i, z.indices, z.major) →
     supportHolds σ (i, z.indices, z.major) →
     nestHoleImg I.gen.ctx prog i = some (Expr.mkAppN (.const (I.row z.cls).ind us) ds) →
-    I.Matches us ds z.cls → FieldDest I N ψ prog ts σ τ z
+    I.Matches us ds z.cls → FieldDest lim I N ψ prog ts σ τ z
   /-- In the class's inductive applied to the parameter values at `σ` and the call's indices,
   where the inductive is in the group of a subtree frame whose key the class matches, read
   back; the key's parameters are framed and placed at `σ` and `τ`. -/
@@ -102,7 +104,7 @@ inductive FieldDest {V : Type w} [SetTheory V] (I : IndSig env block raw env₂)
       {grp : List (Name × Expr)} {kids : List PosTree} :
     PosTree.node prog anc ⟨(I.row z.cls).ind, us, ds⟩ grp kids ∈ ts →
     (I.row z.cls).ind ∈ grp.map (·.1) → (anc = prog ∨ anc = []) →
-    PosD (pureOps .verified) I.E I.gen.ctx (.frame anc us ds grp) kids →
+    PosD (pureOps (.verified lim)) I.E I.gen.ctx (.frame anc us ds grp) kids →
     (∀ a ∈ ds, Frame (I.gen.ctx.hiAt anc.length) a ∧ FvarsOk N ψ σ a ∧ FvarsOk N ψ τ a) →
     (∀ a ∈ ds, eval N ψ vs ρ₀ a = eval N ψ σ ρ₀ a) →
     (∀ a ∈ ds, eval N ψ vs' ρ₀ a = eval N ψ τ ρ₀ a) →
@@ -113,9 +115,9 @@ inductive FieldDest {V : Type w} [SetTheory V] (I : IndSig env block raw env₂)
     z.major ∈ˢ appList (N (I.row z.cls).ind (lv ψ us))
       (ds.map (eval N ψ σ ρ₀) ++ z.indices) →
     I.Matches us (ds.map (·.replaceFVars (nestHoleImg I.gen.ctx anc))) z.cls →
-    FieldDest I N ψ prog ts σ τ z
+    FieldDest lim I N ψ prog ts σ τ z
 
-variable {V : Type w} [SetTheory V] {I : IndSig env block raw env₂}
+variable {V : Type w} [SetTheory V] {I : IndSig lim env block raw env₂}
   {M : Name → List Nat → V} {ls : List Nat} {xs fs ys : List V}
   {prog : List NestHole} {ts : List PosTree} {σ τ σ₁ τ₁ υ : Nat → V}
   {r : RecField V I.gen.Ms.length fs} {g : Nat → Option Expr}
@@ -127,7 +129,7 @@ reads back to `τ₁`, a fitting call of the field whose major is the field's va
 `FieldDest`. -/
 theorem fieldDestination
     (fit : FitsS r.args ys) (rk : r.arity = k)
-    (h : FieldRead I.E (I.heads M) (I.recAssign ls) I.gen.ctx prog ts d e kind nd)
+    (h : FieldRead lim I.E (I.heads M) (I.recAssign ls) I.gen.ctx prog ts d e kind nd)
     (dep : I.gen.ctx.hiAt prog.length ≤ d)
     (shape : f = nd.replaceFVars g)
     (strip : (f.stripPis k).isSome = true) (eqBody : piBody k f = rest)
@@ -157,7 +159,7 @@ theorem fieldDestination
       ds.length = (I.row c).nPc)
     (nestArity : ∀ n np cs c, (I.row c).ind = n → I.gen.ctx.names.contains n = false →
       nestContainer I.gen.ctx n = some (np, cs) → np = (I.row c).nPc) :
-    FieldDest I (I.heads M) (I.recAssign ls) prog ts σ τ (r.call ys) := by
+    FieldDest lim I (I.heads M) (I.recAssign ls) prog ts σ τ (r.call ys) := by
   cases h with
   | @intro bs w free leaf binders body meaning =>
     have ⟨⟨doms, last⟩, hf⟩ := Option.isSome_iff_exists.mp strip

@@ -49,7 +49,7 @@ open Expr
 open Std.WP
 open scoped Lean.Order
 
-variable {mode : CheckMode}
+variable {cfg : CoreConfig}
 
 /-! ## Container lookups read closed constructor types -/
 
@@ -226,9 +226,9 @@ theorem nestGrowGroupS_spec (henv : EnvWF env) {ctx : NestCtx} (hc : NestCtxOk c
       vcgen [nestGrowGroup, nestInstTypeS_spec henv hc, ih] <;> finish
 
 theorem nestGroupCtorsS_spec {ctx : NestCtx} (hc : NestCtxOk ctx) (nPc : Nat) :
-    ∀ (cs : List Name) {s₀ : CState}, CSOK mode false env s₀ →
+    ∀ (cs : List Name) {s₀ : CState}, CSOK cfg false env s₀ →
       ⦃fun s => s = s₀⦄ nestGroupCtors (m := CheckCM) ctx nPc cs
-      ⦃fun v s' => CSOK mode false env s' ∧ (nestGroupCtors (m := CheckM) ctx nPc cs) = .ok v ∧
+      ⦃fun v s' => CSOK cfg false env s' ∧ (nestGroupCtors (m := CheckM) ctx nPc cs) = .ok v ∧
         ListAll CtorClosed v; ⊤⦄ := by
   intro cs
   induction cs with
@@ -251,25 +251,25 @@ variable {env : Env}
 
 /-- **The triple a walk's recursive call provides**: at a well-scoped
 input. -/
-@[expose] def RecSpec (mode : CheckMode) (env : Env)
+@[expose] def RecSpec (cfg : CoreConfig) (env : Env)
     (rec : List NestHole → Nat → Nat → Expr → NestState →
       CheckCM (NestFieldKind × Expr × NestState))
     (rec' : List NestHole → Nat → Nat → Expr → NestState →
       CheckM (NestFieldKind × Expr × NestState)) : Prop :=
   ∀ (prog : List NestHole) (dep kb : Nat) (e : Expr) (st : NestState) {s₀ : CState},
-    CSOK mode false env s₀ → WScoped dep e →
+    CSOK cfg false env s₀ → WScoped dep e →
     ⦃fun s => s = s₀⦄ rec prog dep kb e st
-    ⦃fun v s' => CSOK mode false env s' ∧ rec' prog dep kb e st = .ok v ∧ WScoped dep v.2.1; ⊤⦄
+    ⦃fun v s' => CSOK cfg false env s' ∧ rec' prog dep kb e st = .ok v ∧ WScoped dep v.2.1; ⊤⦄
 
 variable {rec : List NestHole → Nat → Nat → Expr → NestState →
     CheckCM (NestFieldKind × Expr × NestState)}
   {rec' : List NestHole → Nat → Nat → Expr → NestState →
     CheckM (NestFieldKind × Expr × NestState)}
 
-theorem RecSpec.triple (h : RecSpec mode env rec rec') (prog : List NestHole) (dep kb : Nat)
-    (e : Expr) (st : NestState) {s₀ : CState} (hs : CSOK mode false env s₀) (hw : WScoped dep e) :
+theorem RecSpec.triple (h : RecSpec cfg env rec rec') (prog : List NestHole) (dep kb : Nat)
+    (e : Expr) (st : NestState) {s₀ : CState} (hs : CSOK cfg false env s₀) (hw : WScoped dep e) :
     ⦃fun s => s = s₀⦄ rec prog dep kb e st
-    ⦃fun v s' => CSOK mode false env s' ∧ rec' prog dep kb e st = .ok v ∧ WScoped dep v.2.1; ⊤⦄ :=
+    ⦃fun v s' => CSOK cfg false env s' ∧ rec' prog dep kb e st = .ok v ∧ WScoped dep v.2.1; ⊤⦄ :=
   h prog dep kb e st hs hw
 
 /-- A field telescope opened from depth `i`: its `k`-th domain scoped
@@ -294,12 +294,12 @@ at `i + k`. -/
       have := h k nd (by simpa using hk)
       rwa [show i + 1 + k = i + (k + 1) by omega] at this
 
-theorem nestFieldsS_spec (hrec : RecSpec mode env rec rec')
+theorem nestFieldsS_spec (hrec : RecSpec cfg env rec rec')
     (prog : List NestHole) (base : Nat) (err : CheckError) :
-    ∀ (nF j : Nat) (cur : Expr) (st : NestState) {s₀ : CState}, CSOK mode false env s₀ →
+    ∀ (nF j : Nat) (cur : Expr) (st : NestState) {s₀ : CState}, CSOK cfg false env s₀ →
       WScoped (base + j) cur →
       ⦃fun s => s = s₀⦄ nestFields rec prog base err nF j cur st
-      ⦃fun v s' => CSOK mode false env s' ∧
+      ⦃fun v s' => CSOK cfg false env s' ∧
         nestFields rec' prog base err nF j cur st = .ok v ∧
         TeleWS (base + j) v.2.1 ∧ WScoped (base + j + v.2.1.length) v.2.2.1; ⊤⦄ := by
   intro nF
@@ -476,7 +476,7 @@ theorem nestFrameS_spec (henv : EnvWF env) {ctx : NestCtx}
       nestFrame ctx (pureOps .verified) env rec' prog hi us ds nPc grp st = .ok v; ⊤⦄ := by
   sym only [conleche_grind, nestFrame_eq] =>
     vcgen [nestFrame_eq, familyKeyChecksS_spec henv hc.1 hds,
-      nestGroupCtorsS_spec (mode := .verified) (env := env) hc nPc,
+      nestGroupCtorsS_spec (cfg := .verified) (env := env) hc nPc,
       nestCtorsS_spec henv (fun _ => hrec) ctx _ (hi + grp.length) us ds (grp.map Prod.fst)
         (frameHoles hi grp) (AllWS.mono (Nat.le_add_right _ _) hds)
         (frameHoles_wscoped fun x hx => hg x hx hi hds) (by simp [frameHoles]),
@@ -602,9 +602,9 @@ theorem nestRootS_spec (henv : EnvWF env) {ctx : NestCtx}
 /-- Official's uniform-occurrence check at the shared operations (no
 operation: the same verdict). -/
 theorem nestUniformS_spec {ctx : NestCtx}
-    (ctorss : List (List (ConstantVal × Nat))) {s₀ : CState} (hs : CSOK mode false env s₀) :
+    (ctorss : List (List (ConstantVal × Nat))) {s₀ : CState} (hs : CSOK cfg false env s₀) :
     ⦃fun s => s = s₀⦄ nestUniform (m := CheckCM) ctx ctorss
-    ⦃fun v s' => CSOK mode false env s' ∧ (nestUniform (m := CheckM) ctx ctorss) = .ok v; ⊤⦄ := by
+    ⦃fun v s' => CSOK cfg false env s' ∧ (nestUniform (m := CheckM) ctx ctorss) = .ok v; ⊤⦄ := by
   sym only [conleche_grind, nestUniform.eq_1] =>
     vcgen [nestUniform] <;> finish
 
@@ -723,9 +723,9 @@ closed, its holes and canonical variables well scoped at its depth, one
 canonical variable per parameter. -/
 theorem blockNestCtxS_spec (henv : EnvWF env) (p : BlockShape)
     (hM : ∀ ms ∈ p.members, ms.cvT.type.hasFvar = false)
-    (hT : ∀ cv ∈ p.formers, WScoped 0 cv.type) {s₀ : CState} (hs : CSOK mode false env s₀) :
+    (hT : ∀ cv ∈ p.formers, WScoped 0 cv.type) {s₀ : CState} (hs : CSOK cfg false env s₀) :
     ⦃fun s => s = s₀⦄ blockNestCtx (m := CheckCM) p env.find?
-    ⦃fun v s' => CSOK mode false env s' ∧ (blockNestCtx (m := CheckM) p env.find?) = .ok v ∧
+    ⦃fun v s' => CSOK cfg false env s' ∧ (blockNestCtx (m := CheckM) p env.find?) = .ok v ∧
       NestCtxOk v.1 ∧ HolesOk (v.1.hiAt 0) v.2 ∧ AllWS (v.1.hiAt 0) v.1.params ∧
       v.1.params.length = v.1.nP ∧ nestHoles v.1 = some v.2 ∧ v.1.nP = p.nP; ⊤⦄ := by
   -- `ematch`: one E-matching round per pure-side bind (`CheckM.pure_bind`), and the
@@ -753,8 +753,8 @@ theorem checkBlockPositivityS_spec (henv : EnvWF env)
     ⦃fun v s' => CSOK .verified false env s' ∧
       checkBlockPositivity (pureOps .verified) env env.find? p = .ok v; ⊤⦄ := by
   sym only [conleche_grind, checkBlockPositivity.eq_1, nestHoles_length, ctorsClosed hct] =>
-    vcgen [checkBlockPositivity, blockNestCtxS_spec (mode := .verified) henv p hM hT,
-      nestUniformS_spec (mode := .verified) (env := env) p.memberCtors,
+    vcgen [checkBlockPositivity, blockNestCtxS_spec (cfg := .verified) henv p hM hT,
+      nestUniformS_spec (cfg := .verified) (env := env) p.memberCtors,
       nestRootS_spec henv, checkAbsCtorSortsAllS_spec henv] <;> finish
 
 end Top

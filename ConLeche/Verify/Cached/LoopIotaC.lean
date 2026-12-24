@@ -203,7 +203,7 @@ theorem iotaInLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀)
     refine ⟨hst, he₀.ok.grow hst.le, hred.1, ?_⟩
     rw [hred.2, unspec_grow hst.le he₀.ok, hu₀]
     have hum := unspec_const hmok hmf
-    have hiota := OpenLe.iota (mode := .verified) (eager := eager) (nv := s.loops.natVar) (A := AnyArgs) henv
+    have hiota := OpenLe.iota (cfg := .verified) (eager := eager) (nv := s.loops.natVar) (A := AnyArgs) henv
       (e := mkAppN (.const c us) ((args.toList.take (mI + 1)).map (unspec s.loops.specs)))
       (m := unspec s₁.loops.specs major) (by rw [getAppFn_mkAppN]; rfl) hc
       (by rw [getAppArgs_mkAppN]; simp [getAppArgs]; omega) hus hpi

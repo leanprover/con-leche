@@ -28,6 +28,8 @@ these.
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -144,7 +146,7 @@ open Sem SetModel SetTheory Tower
 
 universe w
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {I : IndSig env block raw env₂} {r : RecShape} {rl : RecRule}
+  {raw : BlockShape} {I : IndSig lim env block raw env₂} {r : RecShape} {rl : RecRule}
   {M N : Name → List Nat → V} {ψ φ : Name → Nat} {us vs : List Level}
 
 section
@@ -156,7 +158,7 @@ parameters is constructor `q.j` of the class model at the recursor levels `us` a
 `xs`, with the facts of its stored declaration. -/
 structure RuleEntry (q : I.RuleAt r rl) (M N : Name → List Nat → V) (ψ : Name → Nat)
     (us : List Level) (xs : List V) (cv : ConstantVal) (np : Nat) extends
-    Selected I M (lv ψ us) xs q.c where
+    Selected lim I M (lv ψ us) xs q.c where
   /-- the model `N` the law is stated in agrees with the head model -/
   ag : AgreeOn I.headEnv (I.heads M) N
   hu : us.length = r.cvR.levelParams.length

@@ -25,11 +25,13 @@ frame.
 -/
 
 namespace ConLeche.Model.IndSig
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {I : IndSig env block raw env₂}
+  {raw : BlockShape} {I : IndSig lim env block raw env₂}
   {M : Name → List Nat → V} {ls : List Nat} {xs fs ys : List V}
   {prog : List NestHole} {ts : List PosTree} {σ τ : Nat → V}
   {r : RecField V I.gen.Ms.length fs} {e cur : Expr} {nds ds : List Expr}
@@ -37,8 +39,8 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
   {c : Fin I.gen.Ms.length} {a : Call V I.gen.Ms.length}
 
 /-- The normal forms the walk records for a framed telescope have no loose bound variables. -/
-theorem walkBound (wf : EnvWF I.E) (claims : HarvestClaims I.E (I.heads M) (I.recAssign ls))
-    {j : Nat} (tele : PosD (pureOps .verified) I.E I.gen.ctx
+theorem walkBound (wf : EnvWF I.E) (claims : HarvestClaims lim I.E (I.heads M) (I.recAssign ls))
+    {j : Nat} (tele : PosD (pureOps (.verified lim)) I.E I.gen.ctx
       (.tele prog (I.gen.ctx.hiAt prog.length) n j e kinds nds cur) ts)
     (fr : Frame (I.gen.ctx.hiAt prog.length + j) e) :
     (∀ a ∈ nds, a.looseBVarsBounded 0 = true) ∧ cur.looseBVarsBounded 0 = true := by
@@ -63,9 +65,9 @@ class matches the frame's key, every fitting call of a recursive field of the de
 `FieldDest`. -/
 theorem fieldRecRead
     (scope : ClassGenScoped I.gen.g) (wf : EnvWF I.E)
-    (claims : HarvestClaims I.E (I.heads M) (I.recAssign ls))
+    (claims : HarvestClaims lim I.E (I.heads M) (I.recAssign ls))
     (rb : I.InductReadback M ls xs prog τ) (sc : ProgScB I.gen.ctx prog)
-    (tele : PosD (pureOps .verified) I.E I.gen.ctx
+    (tele : PosD (pureOps (.verified lim)) I.E I.gen.ctx
       (.tele prog (I.gen.ctx.hiAt prog.length) n 0 e kinds nds cur) ts)
     (rec : nestCtorNf I.gen.ctx prog (I.gen.ctx.hiAt prog.length) us ds cv nds cur ∈ I.gen.st.ctorNfs.toList)
     (matchC : I.Matches us (ds.map (·.replaceFVars (nestHoleImg I.gen.ctx prog))) a.cls)
@@ -87,7 +89,7 @@ theorem fieldRecRead
       ds.length = (I.row c).nPc)
     (nestArity : ∀ n np cs c, (I.row c).ind = n → I.gen.ctx.names.contains n = false →
       nestContainer I.gen.ctx n = some (np, cs) → np = (I.row c).nPc) :
-    FieldDest I (I.heads M) (I.recAssign ls) prog ts σ τ (r.call ys) := by
+    FieldDest lim I (I.heads M) (I.recAssign ls) prog ts σ τ (r.call ys) := by
   cases branch with
   | intro c j fs hf =>
     let z := (I.branches c).get j
@@ -135,7 +137,7 @@ theorem fieldRecRead
       exact R.hopen
     have rwc : I.gen.Ms.getD t default = I.row ⟨t, ht⟩ := I.rowEq ⟨t, ht⟩
     change classLeafAt (I.gen.Ms.getD t default) leaf = true at good
-    change targetK53 (pureOps .verified) I.headEnv I.p (I.p.formers.map (·.type))
+    change targetK53 (pureOps (.verified lim)) I.headEnv I.p (I.p.formers.map (·.type))
       (I.gen.Ms.getD t default) doms leaf f = .ok true at agree
     rw [rwc] at good agree
     have zs : z ∈ I.gen.g.ctors.getD c [] := by rw [I.branchList]; exact List.getElem_mem _

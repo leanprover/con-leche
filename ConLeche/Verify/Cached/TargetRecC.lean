@@ -30,7 +30,7 @@ open Expr
 open Std.WP
 open scoped Lean.Order
 
-variable {mode : CheckMode}
+variable {cfg : CoreConfig}
 
 /-! ## 1. Scoping -/
 
@@ -204,9 +204,9 @@ theorem targetMajorPinsS_spec (henv : EnvWF env) {rP : Nat}
     vcgen [targetPinTysS_spec henv, familyKeyCheckS_spec henv hfind] <;> finish
 
 theorem targetRecPinsS_spec {p : BlockShape} {block : List ConstantInfo} {s₀ : CState}
-    (hs : CSOK mode false env s₀) :
+    (hs : CSOK cfg false env s₀) :
     ⦃fun s => s = s₀⦄ targetRecPins (m := CheckCM) p block
-    ⦃fun v s' => CSOK mode false env s' ∧ (targetRecPins (m := CheckM) p block) = .ok v; ⊤⦄ := by
+    ⦃fun v s' => CSOK cfg false env s' ∧ (targetRecPins (m := CheckM) p block) = .ok v; ⊤⦄ := by
   sym only [conleche_grind, targetRecPins.eq_1] => vcgen [targetRecPins] <;> finish
 
 /-- A resolved major's class, scoped by the block's parameters: its

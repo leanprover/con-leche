@@ -26,15 +26,15 @@ namespace ConLeche.Cached
 open ConLeche Expr Std.WP
 open scoped Lean.Order
 
-variable {mode : CheckMode} {eager : Bool} {env : Env} {S : Array SpecRec} {d : Nat}
+variable {cfg : CoreConfig} {eager : Bool} {env : Env} {S : Array SpecRec} {d : Nat}
 
 /-! ## Closed terms: one depth is every depth -/
 
 theorem _root_.ConLeche.OpenLe.of_core_at (henv : EnvWF env) {nv : Option Nat} {A : Nat → Prop}
     {t q : Expr} (ht : t.looseBVarsBounded 0 = true) (hq : q.looseBVarsBounded 0 = true)
     (hw : WScoped d t) (ws : ∀ d, WScoped d t → WScoped d q)
-    (h : whnfCore mode eager env d t = whnfCore mode eager env d q) :
-    OpenLe mode eager env nv A t q :=
+    (h : whnfCore cfg eager env d t = whnfCore cfg eager env d q) :
+    OpenLe cfg eager env nv A t q :=
   .of_closed ht hq ws fun d' hw' args _ _ => by
     refine WhnfLe.of_core_eq ?_ args
     rw [whnfCore_depth_inv henv hw'.to_wscopedB hw.to_wscopedB, h,
@@ -43,7 +43,7 @@ theorem _root_.ConLeche.OpenLe.of_core_at (henv : EnvWF env) {nv : Option Nat} {
 /-- An answer of the pure `whnfCore` at one depth. -/
 theorem _root_.ConLeche.OpenLe.of_whnfCore_at (henv : EnvWF env) {nv : Option Nat} {A : Nat → Prop}
     {t v : Expr} (ht : t.looseBVarsBounded 0 = true) (hv : v.looseBVarsBounded 0 = true)
-    (hw : WScoped d t) (h : whnfCore mode eager env d t = .ok v) : OpenLe mode eager env nv A t v :=
+    (hw : WScoped d t) (h : whnfCore cfg eager env d t = .ok v) : OpenLe cfg eager env nv A t v :=
   .of_closed ht hv
     (fun _ hw' => whnfCore_WScoped henv
       ((whnfCore_depth_inv henv hw'.to_wscopedB hw.to_wscopedB).trans h) hw')
@@ -53,8 +53,8 @@ theorem _root_.ConLeche.OpenLe.of_whnfCore_at (henv : EnvWF env) {nv : Option Na
 /-- An answer of the pure `whnf` at one depth: for the term alone. -/
 theorem _root_.ConLeche.OpenLe.of_whnf_at (henv : EnvWF env) {nv : Option Nat}
     {t v : Expr} (ht : t.looseBVarsBounded 0 = true)
-    (hw : WScoped d t) (h : whnf mode eager env d t = .ok v) :
-    OpenLe mode eager env nv (· = 0) t v :=
+    (hw : WScoped d t) (h : whnf cfg eager env d t = .ok v) :
+    OpenLe cfg eager env nv (· = 0) t v :=
   .of_closed ht (whnf_looseBVars henv h ht)
     (fun d' hw' => whnf_WScoped henv
       ((whnf_depth_inv henv hw'.to_wscopedB hw.to_wscopedB).trans h) hw')
@@ -64,29 +64,29 @@ theorem _root_.ConLeche.OpenLe.of_whnf_at (henv : EnvWF env) {nv : Option Nat}
 
 /-- **A closed term's good answer in the loop is the pure one.** -/
 theorem _root_.ConLeche.OpenLe.exact {nv : Option Nat} {A : Nat → Prop} (hA : A 0) {t q v : Expr}
-    (h : OpenLe mode eager env nv A t q) (ht : t.looseBVarsBounded 0 = true) (hw : WScoped d t)
-    (hq : whnf mode eager env d q = .ok v) (hg : goodAnswer env v = true) :
-    whnf mode eager env d t = .ok v :=
+    (h : OpenLe cfg eager env nv A t q) (ht : t.looseBVarsBounded 0 = true) (hw : WScoped d t)
+    (hq : whnf cfg eager env d q = .ok v) (hg : goodAnswer env v = true) :
+    whnf cfg eager env d t = .ok v :=
   h.closed ht hw [] (by simp [InstArgs]) hA v hq hg
 
 /-! ## The relations -/
 
 /-- What a function of the loop answers for `e`. -/
-structure LRes (mode : CheckMode) (eager : Bool) (env : Env) (A : Nat → Prop) (e v : Expr)
+structure LRes (cfg : CoreConfig) (eager : Bool) (env : Env) (A : Nat → Prop) (e v : Expr)
     (s s' : CState) : Prop where
-  step : LStep mode eager env s s'
-  memo : MemoLe mode eager env s'.loops.specs s.loops.natVar A e v
+  step : LStep cfg eager env s s'
+  memo : MemoLe cfg eager env s'.loops.specs s.loops.natVar A e v
 
 theorem MemoLe.ltm {nv : Option Nat} {A : Nat → Prop} {e v : Expr}
-    (h : MemoLe mode eager env S nv A e v) (he : WScoped d (unspec S e)) : LTm S d v :=
+    (h : MemoLe cfg eager env S nv A e v) (he : WScoped d (unspec S e)) : LTm S d v :=
   ⟨h.val, h.le.ws d he⟩
 
-theorem LRes.ltm {A : Nat → Prop} {e v : Expr} {s s' : CState} (h : LRes mode eager env A e v s s')
+theorem LRes.ltm {A : Nat → Prop} {e v : Expr} {s s' : CState} (h : LRes cfg eager env A e v s s')
     (he : LTm s.loops.specs d e) : LTm s'.loops.specs d v :=
   h.memo.ltm (he.grow h.step.le).ws
 
-theorem LRes.refl {A : Nat → Prop} {e : Expr} {s : CState} (hs : CSOK mode eager env s)
-    (he : SpecOK s.loops.specs e 0) : LRes mode eager env A e e s s :=
+theorem LRes.refl {A : Nat → Prop} {e : Expr} {s : CState} (hs : CSOK cfg eager env s)
+    (he : SpecOK s.loops.specs e 0) : LRes cfg eager env A e e s s :=
   ⟨.refl hs, he, he, .refl _⟩
 
 /-- **The hypothesis on the loop's entry points one level down.**  `whnfCore` also runs before a
@@ -159,7 +159,7 @@ theorem MajorView.OK.unspec {e : Expr} {cj : Name} {usj : List Level} {cvj : Con
   ⟨isCtorApp_iff.mpr ⟨_, _, _, _, _, _, (unspec_const h hv.1).1, hv.2⟩, isNatSuccApp_unspec h hv.1⟩
 
 /-- A term of the loop is a constructor application where it stands for one. -/
-theorem isCtorApp_unspec {l : LoopState} (hl : LoopOK mode eager env l) {e : Expr}
+theorem isCtorApp_unspec {l : LoopState} (hl : LoopOK cfg eager env l) {e : Expr}
     (h : SpecOK l.specs e 0) : isCtorApp env (unspec l.specs e) = isCtorApp env e := by
   cases hn : specNum? e.getAppFn with
   | none =>
@@ -210,8 +210,8 @@ theorem ctorViewC_isCtor {e : Expr} (h : (ctorViewC (mkFEnv env) e).isCtor = tru
 
 /-- A literal is a field of `Nat.succ`'s rule. -/
 theorem _root_.ConLeche.SuccField.lit (hE : LoopEnv env) (l : Literal) :
-    SuccField mode eager env d (.lit l) := by
-  have hlit : whnf mode eager env d (.lit l) = .ok (.lit l) := by
+    SuccField cfg eager env d (.lit l) := by
+  have hlit : whnf cfg eager env d (.lit l) = .ok (.lit l) := by
     rw [whnf_unfold]; unfold whnfBody whnfStep; rw [whnfCore_def, whnfCore_unfold]; rfl
   have hns : ∀ cv mI rP isK rules, env.find? natSuccName ≠ some (.recInfo cv mI rP isK rules) := by
     intro cv mI rP isK rules h
@@ -223,21 +223,21 @@ theorem _root_.ConLeche.SuccField.lit (hE : LoopEnv env) (l : Literal) :
     cases h : env.find? natSuccName with
     | none => rfl
     | some ci => obtain ⟨_, _, _, _, rfl⟩ := hE.succ _ h; rfl
-  have hcore : whnfCore mode eager env d (.app (.const natSuccName []) (.lit l)) =
+  have hcore : whnfCore cfg eager env d (.app (.const natSuccName []) (.lit l)) =
       .ok (.app (.const natSuccName []) (.lit l)) := whnfCore_const rfl hns
   unfold SuccField
   rw [whnf_eq_bind, hcore]
-  show ∃ x, (reduceNat (pureFns mode eager env) env d (.app (.const natSuccName []) (.lit l)) >>= _) = _ ∧ _
+  show ∃ x, (reduceNat cfg (pureFns cfg eager env) env d (.app (.const natSuccName []) (.lit l)) >>= _) = _ ∧ _
   by_cases hst : natLitStored env = true
-  · have other : (∀ n, l ≠ .natVal n) → ∃ x, (reduceNat (pureFns mode eager env) env d
+  · have other : (∀ n, l ≠ .natVal n) → ∃ x, (reduceNat cfg (pureFns cfg eager env) env d
           (.app (.const natSuccName []) (.lit l)) >>= fun
-        | some e₂ => if e₂.isLit then pure e₂ else whnf mode eager env d e₂
+        | some e₂ => if e₂.isLit then pure e₂ else whnf cfg eager env d e₂
         | none =>
           match unfoldDefinition env (.app (.const natSuccName []) (.lit l)) with
-          | some e₂ => whnf mode eager env d e₂
+          | some e₂ => whnf cfg eager env d e₂
           | none => pure (.app (.const natSuccName []) (.lit l))) = .ok x ∧
           litToCtorIfNat env x = .app (.const natSuccName []) (.lit l) := fun hl => by
-      have : reduceNat (pureFns mode eager env) env d (.app (.const natSuccName []) (.lit l)) =
+      have : reduceNat cfg (pureFns cfg eager env) env d (.app (.const natSuccName []) (.lit l)) =
           .ok none := by
         unfold reduceNat
         rw [ite_eq_left ⟨rfl, hst⟩, whnf_def, hlit]
@@ -248,14 +248,14 @@ theorem _root_.ConLeche.SuccField.lit (hE : LoopEnv env) (l : Literal) :
       exact ⟨_, rfl, rfl⟩
     cases l with
     | natVal n =>
-      have : reduceNat (pureFns mode eager env) env d (.app (.const natSuccName []) (.lit (.natVal n))) =
+      have : reduceNat cfg (pureFns cfg eager env) env d (.app (.const natSuccName []) (.lit (.natVal n))) =
           .ok (some (.lit (.natVal (n + 1)))) := by
         unfold reduceNat
         rw [ite_eq_left ⟨rfl, hst⟩, whnf_def, hlit]; rfl
       rw [this]
       exact ⟨_, rfl, by simp [litToCtorIfNat, hst, natLitToConstructor]⟩
     | _ => exact other (fun n h => nomatch h)
-  · have : reduceNat (pureFns mode eager env) env d (.app (.const natSuccName []) (.lit l)) =
+  · have : reduceNat cfg (pureFns cfg eager env) env d (.app (.const natSuccName []) (.lit l)) =
         .ok none := by
       unfold reduceNat
       rw [ite_eq_right (fun h => hst h.2), ite_eq_right (by decide)]; rfl
@@ -266,12 +266,12 @@ theorem _root_.ConLeche.SuccField.lit (hE : LoopEnv env) (l : Literal) :
 
 /-- The field of an answer of `whnf`. -/
 theorem _root_.ConLeche.SuccField.of_whnf {t f : Expr}
-    (h : whnf mode eager env d t = .ok (.app (.const natSuccName []) f)) :
-    SuccField mode eager env d f := ⟨_, whnf_idem h, rfl⟩
+    (h : whnf cfg eager env d t = .ok (.app (.const natSuccName []) f)) :
+    SuccField cfg eager env d f := ⟨_, whnf_idem h, rfl⟩
 
 theorem _root_.ConLeche.SuccField.depth (henv : EnvWF env) {d' : Nat} {f : Expr}
-    (h : SuccField mode eager env d f) (hw : WScoped d f) (hw' : WScoped d' f) :
-    SuccField mode eager env d' f := by
+    (h : SuccField cfg eager env d f) (hw : WScoped d f) (hw' : WScoped d' f) :
+    SuccField cfg eager env d' f := by
   obtain ⟨x, h₁, h₂⟩ := h
   refine ⟨x, ?_, h₂⟩
   rw [whnf_depth_inv henv (d₂ := d) (WScoped.to_wscopedB (by simpa [WScoped] using hw'))
@@ -483,25 +483,25 @@ theorem isWhnfAnswer_good {w : Expr} (h : SpecOK S w 0) (ha : isWhnfAnswer (mkFE
 
 /-- **An answer of the loop that is `whnf`'s**, unfolded, is its own. -/
 theorem whnf_answer (hE : LoopEnv env) {w : Expr} (h : SpecOK S w 0)
-    (ha : isWhnfAnswer (mkFEnv env) w = true) (hF : FinalOK mode eager env S w)
-    (hw : WScoped d (unspec S w)) : whnf mode eager env d (unspec S w) = .ok (unspec S w) := by
+    (ha : isWhnfAnswer (mkFEnv env) w = true) (hF : FinalOK cfg eager env S w)
+    (hw : WScoped d (unspec S w)) : whnf cfg eager env d (unspec S w) = .ok (unspec S w) := by
   by_cases hs : w.isNatSuccApp = true
   · exact hF hs d hw
   have hn := (isWhnfAnswer_good h ha).1
   have hu := unspec_spine h hn
   simp only [isWhnfAnswer, Bool.and_eq_true] at ha
   obtain ⟨-, ha₂⟩ := ha
-  have fin : ∀ e : Expr, whnfCore mode eager env d e = .ok e →
-      reduceNat (pureFns mode eager env) env d e = .ok none → unfoldDefinition env e = none →
-      whnf mode eager env d e = .ok e := fun e h₁ h₂ h₃ => by
+  have fin : ∀ e : Expr, whnfCore cfg eager env d e = .ok e →
+      reduceNat cfg (pureFns cfg eager env) env d e = .ok none → unfoldDefinition env e = none →
+      whnf cfg eager env d e = .ok e := fun e h₁ h₂ h₃ => by
     rw [whnf_eq_bind, h₁]
-    show (reduceNat (pureFns mode eager env) env d e >>= _) = _
+    show (reduceNat cfg (pureFns cfg eager env) env d e >>= _) = _
     rw [h₂]
     show (match unfoldDefinition env e with | some e₂ => _ | none => _) = _
     rw [h₃]; rfl
   -- a head that no reduction reads
-  have stuck : ∀ (x : Expr), whnfCore mode eager env d x = .ok x → (∀ ty b, x ≠ .lam ty b) →
-      (∀ c us, x.getAppFn ≠ .const c us) → ∀ as, whnf mode eager env d (mkAppN x as) = .ok (mkAppN x as) :=
+  have stuck : ∀ (x : Expr), whnfCore cfg eager env d x = .ok x → (∀ ty b, x ≠ .lam ty b) →
+      (∀ c us, x.getAppFn ≠ .const c us) → ∀ as, whnf cfg eager env d (mkAppN x as) = .ok (mkAppN x as) :=
     fun x hx hl hc as => by
       have hf : ∀ as c us, (mkAppN x as).getAppFn ≠ .const c us := fun as c us => by
         rw [getAppFn_mkAppN]; exact hc c us
@@ -615,8 +615,8 @@ theorem majorIsProof_first {r : CoreFns} {E : Expr} (h : majorFirst env rules = 
 
 /-- The field of what a `whnf` answer is as a constructor application. -/
 theorem _root_.ConLeche.SuccField.of_lit (hE : LoopEnv env) {E x t : Expr}
-    (h : whnf mode eager env d E = .ok x) (ht : litToCtorIfNat env x = .app (.const natSuccName []) t) :
-    SuccField mode eager env d t := by
+    (h : whnf cfg eager env d E = .ok x) (ht : litToCtorIfNat env x = .app (.const natSuccName []) t) :
+    SuccField cfg eager env d t := by
   unfold litToCtorIfNat at ht
   split at ht
   · split at ht
@@ -638,9 +638,9 @@ theorem openMajorView_run {v v' : MajorView} {s s' : CState}
 
 /-- The instances of an open constructor application's field. -/
 theorem isOpenCtor_succ (hE : LoopEnv env) {nv : Option Nat} {t : Expr} {σ : List Expr}
-    (h : isOpenCtor nv (.app (.const natSuccName []) t) = true) (hσ : Closing mode eager env d nv σ)
+    (h : isOpenCtor nv (.app (.const natSuccName []) t) = true) (hσ : Closing cfg eager env d nv σ)
     (hb : t.looseBVarsBounded σ.length = true) :
-    SuccField mode eager env d ((unspec S t).instantiateLift σ) := by
+    SuccField cfg eager env d ((unspec S t).instantiateLift σ) := by
   have : (∃ l, t = .lit l) ∨ ∃ i, t = .bvar i ∧ nv = some i := by
     unfold isOpenCtor at h
     rw [ite_eq_left (by simp [isNatSuccApp])] at h
@@ -652,7 +652,7 @@ theorem isOpenCtor_succ (hE : LoopEnv env) {nv : Option Nat} {t : Expr} {σ : Li
   · exact .lit hE l
   · simp only [looseBVarsBounded, decide_eq_true_eq] at hb
     have := hσ.nat i σ[i] hi (List.getElem?_eq_getElem hb)
-    show SuccField mode eager env d (instantiateLift (.bvar i) σ)
+    show SuccField cfg eager env d (instantiateLift (.bvar i) σ)
     rw [instantiateLift, ite_eq_right (by omega), dite_eq_left (by simpa using hb)]
     simp only [Nat.sub_zero]
     rwa [liftLooseBVars_eq_self (looseBVarsBounded_le (hσ.closed _ (List.getElem_mem _)) (Nat.zero_le _))]

@@ -19,12 +19,14 @@ blocks over to `env₂`, the block's own members exempt until their record is ad
 -/
 
 namespace ConLeche.Model.IndSig
+
+variable {lim : Nat}
 open Sem SetTheory
 
 universe w
 variable {V : Type w} [SetTheory V]
   {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
-  {I : IndSig env block raw env₂} (S : I.Stored)
+  {I : IndSig lim env block raw env₂} (S : I.Stored)
 include S
 
 /-- **A container stored before the block keeps its constructor list** (`nestContainer`) at

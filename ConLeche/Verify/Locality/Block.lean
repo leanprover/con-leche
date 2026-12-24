@@ -16,6 +16,8 @@ only is accepted at both or at neither, and adds the same constants and projecti
 
 namespace ConLeche.Verify
 
+variable {lim : Nat}
+
 open ConLeche
 
 variable {N : Name → Prop} {env₁ env₂ : Env}
@@ -197,7 +199,7 @@ include hx
 
 theorem checkBlockInds_sim {p : BlockShape} (hp : ScBlock N p) (r : Bool) :
     SimR (fun c d => c.2 = d.2 ∧ ScBlock N d.2 ∧ Agree N d.1 c.1)
-      (checkBlockInds (pureOps .verified) env₂ p r) (checkBlockInds (pureOps .verified) env₁ p r) := by
+      (checkBlockInds (pureOps (.verified lim)) env₂ p r) (checkBlockInds (pureOps (.verified lim)) env₁ p r) := by
   unfold checkBlockInds
   have hm := hp.members
   split
@@ -237,8 +239,8 @@ theorem nestUniform_at (ctx : NestCtx) (css : List (List (ConstantVal × Nat))) 
     nestUniform (m := CheckM) (ctxAt ctx env₂) css = nestUniform (ctxAt ctx env₁) css := rfl
 
 theorem checkBlockPositivity_sim {p : BlockShape} (hp : ScBlock N p) :
-    Sim (fun r => ScState N r.2) (checkBlockPositivity (pureOps .verified) env₂ env₂.find? p)
-      (checkBlockPositivity (pureOps .verified) env₁ env₁.find? p) := by
+    Sim (fun r => ScState N r.2) (checkBlockPositivity (pureOps (.verified lim)) env₂ env₂.find? p)
+      (checkBlockPositivity (pureOps (.verified lim)) env₁ env₁.find? p) := by
   unfold checkBlockPositivity
   refine SimR.bindR (blockNestCtx_sim hp) fun c d hcd => ?_
   obtain ⟨c1, holes⟩ := c
@@ -254,7 +256,7 @@ theorem checkBlockPositivity_sim {p : BlockShape} (hp : ScBlock N p) :
 
 theorem checkBlockPass_sim {p : BlockShape} (hp : ScBlock N p) (r : Bool) :
     SimR (fun c d => c = { d with env₁ := c.env₁ } ∧ Agree N d.env₁ c.env₁ ∧ ScPass N d.env₁ d)
-      (checkBlockPass (pureOps .verified) env₂ p r) (checkBlockPass (pureOps .verified) env₁ p r) := by
+      (checkBlockPass (pureOps (.verified lim)) env₂ p r) (checkBlockPass (pureOps (.verified lim)) env₁ p r) := by
   unfold checkBlockPass
   refine SimR.bindR (checkBlockInds_sim hx hp r) fun c d hcd => ?_
   obtain ⟨E₂, p₁⟩ := c
@@ -284,8 +286,8 @@ theorem checkBlockPass_sim {p : BlockShape} (hp : ScBlock N p) (r : Bool) :
 /-! ## The stream's recursors against the generated ones -/
 
 theorem recDomsAt_sim (rec : Name) {ss gs : List Expr} (hs : ScAll N ss) (hg : ScAll N gs) :
-    ∀ (j k : Nat), Sim TT (recDomsAt (pureOps .verified) env₂ rec ss gs j k)
-      (recDomsAt (pureOps .verified) env₁ rec ss gs j k)
+    ∀ (j k : Nat), Sim TT (recDomsAt (pureOps (.verified lim)) env₂ rec ss gs j k)
+      (recDomsAt (pureOps (.verified lim)) env₁ rec ss gs j k)
   | _, 0 => Sim.unit
   | j, k + 1 => by
     simp only [recDomsAt]
@@ -297,8 +299,8 @@ theorem recDomsAt_sim (rec : Name) {ss gs : List Expr} (hs : ScAll N ss) (hg : S
 
 theorem recTyCheck_sim (rec : Name) (lps : List Name) (n : Nat) {s g : Expr} (hs : Sc N s)
     (hg : Sc N g) :
-    Sim TT (recTyCheck (pureOps .verified) (mkFEnv env₂) rec lps n s g)
-      (recTyCheck (pureOps .verified) (mkFEnv env₁) rec lps n s g) := by
+    Sim TT (recTyCheck (pureOps (.verified lim)) (mkFEnv env₂) rec lps n s g)
+      (recTyCheck (pureOps (.verified lim)) (mkFEnv env₁) rec lps n s g) := by
   unfold recTyCheck
   simp only [constsResolveF_eq, constsResolve_ext hx hs, mkFEnv_env]
   sim
@@ -316,8 +318,8 @@ theorem recTyCheck_sim (rec : Name) (lps : List Name) (n : Nat) {s g : Expr} (hs
   · exact SimR.err
 
 theorem ruleAgree_sim (rec ctor : Name) (lps : List Name) {s g : Expr} (hs : Sc N s) (hg : Sc N g) :
-    Sim TT (ruleAgree (pureOps .verified) (mkFEnv env₂) rec ctor lps s g)
-      (ruleAgree (pureOps .verified) (mkFEnv env₁) rec ctor lps s g) := by
+    Sim TT (ruleAgree (pureOps (.verified lim)) (mkFEnv env₂) rec ctor lps s g)
+      (ruleAgree (pureOps (.verified lim)) (mkFEnv env₁) rec ctor lps s g) := by
   unfold ruleAgree
   simp only [constsResolveF_eq, constsResolve_ext hx hs, mkFEnv_env]
   sim
@@ -330,8 +332,8 @@ theorem ruleAgree_sim (rec ctor : Name) (lps : List Name) {s g : Expr} (hs : Sc 
 
 theorem streamRulesCheck_sim (rec : Name) (lps : List Name) (rP : Nat) : ∀ {rs : List RecRule}
     {gs : List Expr}, (∀ r ∈ rs, N r.ctor ∧ Sc N r.rhs) → ScAll N gs →
-    Sim TT (streamRulesCheck (pureOps .verified) (mkFEnv env₂) rec lps rP rs gs)
-      (streamRulesCheck (pureOps .verified) (mkFEnv env₁) rec lps rP rs gs)
+    Sim TT (streamRulesCheck (pureOps (.verified lim)) (mkFEnv env₂) rec lps rP rs gs)
+      (streamRulesCheck (pureOps (.verified lim)) (mkFEnv env₁) rec lps rP rs gs)
   | [], [], _, _ => by simp only [streamRulesCheck]; exact Sim.unit
   | [], _ :: _, _, _ => by simp only [streamRulesCheck]; exact SimR.err
   | _ :: _, [], _, _ => by simp only [streamRulesCheck]; exact SimR.err
@@ -345,8 +347,8 @@ theorem streamRulesCheck_sim (rec : Name) (lps : List Name) (rP : Nat) : ∀ {rs
 
 theorem streamRecsCheck_sim : ∀ {rcs : List RecShape} {gs : List (ConstantVal × TargetMajor × List Expr)},
     (∀ rc ∈ rcs, ScRec N rc) → (∀ t ∈ gs, ScOut N t) →
-    Sim TT (streamRecsCheck (pureOps .verified) (mkFEnv env₂) rcs gs)
-      (streamRecsCheck (pureOps .verified) (mkFEnv env₁) rcs gs)
+    Sim TT (streamRecsCheck (pureOps (.verified lim)) (mkFEnv env₂) rcs gs)
+      (streamRecsCheck (pureOps (.verified lim)) (mkFEnv env₁) rcs gs)
   | [], [], _, _ => by simp only [streamRecsCheck]; exact Sim.unit
   | [], _ :: _, _, _ => by simp only [streamRecsCheck]; exact SimR.err
   | _ :: _, [], _, _ => by simp only [streamRecsCheck]; exact SimR.err
@@ -400,8 +402,8 @@ omit hx in
 theorem checkBlockTail_sim {q : BlockPass Env} {E : Env} (hq : ScPass N E q)
     {E₂ : Env} (hE : Agree N E E₂) (block : List ConstantInfo) {Q : List ProjTable}
     (hQ : ∀ t ∈ Q, N t.structName ∧ ScTable N t) :
-    Sim TT (checkBlockTail (pureOps .verified) block { q with env₁ := E₂ } Q)
-      (checkBlockTail (pureOps .verified) block q Q) := by
+    Sim TT (checkBlockTail (pureOps (.verified lim)) block { q with env₁ := E₂ } Q)
+      (checkBlockTail (pureOps (.verified lim)) block q Q) := by
   obtain rfl := hq.env
   have hp := hq.block
   have hE' : Agree N (consBlockCtors q.p.nP q.p.ctorGroups q.env₁)
@@ -430,8 +432,8 @@ theorem checkBlockTail_sim {q : BlockPass Env} {E : Env} (hq : ScPass N E q)
     · exact hout t ht
 
 theorem checkBlock_sim (block : List ConstantInfo) {p : BlockShape} (hp : ScBlock N p) :
-    SimR (SamePush N env₂ env₁) (checkBlock (pureOps .verified) env₂ block p)
-      (checkBlock (pureOps .verified) env₁ block p) := by
+    SimR (SamePush N env₂ env₁) (checkBlock (pureOps (.verified lim)) env₂ block p)
+      (checkBlock (pureOps (.verified lim)) env₁ block p) := by
   unfold checkBlock
   sim
   refine SimR.bind (reduceMembers_sim hx p.nP hp.members) fun ms hms => ?_

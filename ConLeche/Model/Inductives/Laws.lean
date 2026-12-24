@@ -22,6 +22,8 @@ are premises.  `blockInstall` uses it at `env₂`, `Stored.prefixModel` at the p
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetTheory
 
 universe w
@@ -64,7 +66,7 @@ open Sem SetTheory
 
 universe w
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {M : Name → List Nat → V} {I : IndSig env block raw env₂}
+  {raw : BlockShape} {M : Name → List Nat → V} {I : IndSig lim env block raw env₂}
 
 /-- No constant of the block is named as a primitive `Nat` operation. -/
 theorem Entry.notOp {ci : ConstantInfo} (h : I.Entry ci) : natOpName ci.name = false := by
@@ -82,7 +84,7 @@ theorem Entry.notOp {ci : ConstantInfo} (h : I.Entry ci) : natOpName ci.name = f
 /-- **The primitive laws**: the fields of `EnvLaws` about the basis's primitive operations,
 which pushing the block's constants does not change. -/
 structure Primitive (E : Env) (M : Name → List Nat → V) : Prop where
-  heads : NatHeads E M
+  heads lim : NatHeads E M
   nat : NatOps E M
   div : DivMod E M
   byte : ByteOps E M
@@ -113,7 +115,7 @@ theorem Primitive.extend {env : Env} {cs : List ConstantInfo} (h : Primitive env
       rfl
     have same : AgreeOn env M M := fun _ _ => rfl
     have step : Primitive (env.consC c) M := {
-      heads := natHeadsS_cons_offNat h.heads same n z s
+      heads lim := natHeadsS_cons_offNat h.heads same n z s
       nat := natOpsS_cons_fresh h.nat old same op
       div := divModS_cons_fresh h.div old same dm
       byte := byteOpsS_cons_fresh h.byte old same byte

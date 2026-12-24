@@ -52,9 +52,11 @@ hypothesis (`hind`); `Model/IndTier.lean` builds it (`indTier`) and states the p
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open ConLeche.Sem ConLeche.SetModel SetTheory
-open ConLeche.Semantics (DeclRun DeclIndRunDispatchK DeclDefnRun DeclThmRun DeclOpaqueRun
-  DeclAxiomRun DeclQuotRun BasisInstallRun BlockRun)
+open ConLeche.Semantics (DeclRun lim DeclIndRunDispatchK lim DeclDefnRun lim DeclThmRun lim DeclOpaqueRun lim
+  DeclAxiomRun lim DeclQuotRun BasisInstallRun BlockRun)
 open ConLeche (CheckMode Env Expr Name Level ConstantInfo ConstantVal ReducibilityHint
   Declaration checkDecl checkDeclsPure pureOps ρ₀ σ₀)
 
@@ -89,13 +91,13 @@ variable {allow : Bool} {pins : List ConLeche.NatOpPinSet}
   not the uniform install**: a pinned block (whose model is L4's `basisS_at_*K`, recording the
   datum `BasisDatum`) and a quotient record (`basisS_at_quot`, storing `Quot` and `Quot.mk`).
   Proved by `basisCover` and `quotCover` (`Model/BasisCover.lean`). -/
-structure IndTier (V : Type w) [SetTheory V] : Prop where
+structure IndTier (lim : Nat) (V : Type w) [SetTheory V] : Prop where
   install : ∀ {env env₂ : Env} {block : List ConstantInfo} {nPd : Nat}
     {p₀ : ConLeche.BlockShape} (m : EnvModel V env),
     OffBase env m.M → LfpCover m [] → NatFacts env →
     ConLeche.readBlock nPd block = .ok p₀ →
     (∀ c ∈ block, ConLeche.reservedBasisNames.contains c.name = false) →
-    BlockRun env block p₀ env₂ → EnvWF env₂ →
+    BlockRun lim env block p₀ env₂ → EnvWF env₂ →
     (∀ M' : Name → List Nat → V, AgreeOn env m.M M' → StrLaw env₂ M') →
     ∃ m' : EnvModel V env₂, AgreeOn env m.M m'.M ∧ LfpCover m' [] ∧ NatFacts env₂
   basis_cover : ∀ {E env₂ : Env} {kind : ConLeche.BasisKind} {block : List ConstantInfo}
@@ -268,7 +270,7 @@ theorem basisInstallRun_of_block {env env₂ : Env} {block : List ConstantInfo}
     {nP : Nat} {kind : ConLeche.BasisKind} {p : ConLeche.BlockShape}
     (hk : ConLeche.basisNameHit block = some kind)
     (hok : ConLeche.pinListOk block kind.decls = true)
-    (hdf : ConLeche.readBlock nP block = .ok p) (hrun : BlockRun env block p env₂)
+    (hdf : ConLeche.readBlock nP block = .ok p) (hrun : BlockRun lim env block p env₂)
     (hfr : ∀ n ∈ (ConLeche.blockConstants p).map (·.name), env.find? n = none) :
     BasisInstallRun env (kind.storedAt block) env₂ := by
   have hd := ConLeche.readBlock_declared hdf
@@ -449,7 +451,7 @@ theorem newProofs_quot {k : ConLeche.QuotKind} {cv : ConstantVal} {env₂ : Env}
 /-- **The `def` step.** -/
 theorem defnStep (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
     {cv : ConstantVal} {value : Expr} {hint : ReducibilityHint} {env₂ : Env}
-    (hR : DeclDefnRun env cv value hint env₂) (hwf₂ : EnvWF env₂)
+    (hR : DeclDefnRun lim env cv value hint env₂) (hwf₂ : EnvWF env₂)
     (hnres : ConLeche.reservedBasisNames.contains cv.name = false) :
     StepS V env m.M env₂ := by
   have hR₀ := hR
@@ -555,7 +557,7 @@ theorem defnStep (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover 
 /-- **The `theorem` step.** -/
 theorem thmStep (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
     {cv : ConstantVal} {value : Expr} {env₂ : Env}
-    (hR : DeclThmRun env cv value env₂) (hwf₂ : EnvWF env₂)
+    (hR : DeclThmRun lim env cv value env₂) (hwf₂ : EnvWF env₂)
     (hnres : ConLeche.reservedBasisNames.contains cv.name = false) :
     StepS V env m.M env₂ := by
   have hR₀ := hR
@@ -577,7 +579,7 @@ theorem thmStep (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m
 consed through `harvestCons`. -/
 theorem opaqueReduceStep (m : EnvModel V env) (hoff : OffBase env m.M)
     (hcov : LfpCover m []) {cv : ConstantVal} {value : Expr} {env₂ : Env}
-    (hR : DeclOpaqueRun env cv value env₂) (hwf₂ : EnvWF env₂)
+    (hR : DeclOpaqueRun lim env cv value env₂) (hwf₂ : EnvWF env₂)
     (hnres : ConLeche.reservedBasisNames.contains cv.name = false)
     (hred : ConLeche.reduceOpNames.contains cv.name = true) :
     StepS V env m.M env₂ := by
@@ -642,7 +644,7 @@ theorem opaqueReduceStep (m : EnvModel V env) (hoff : OffBase env m.M)
 /-- **The `opaque` step.** -/
 theorem opaqueStep (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
     {cv : ConstantVal} {value : Expr} {env₂ : Env}
-    (hR : DeclOpaqueRun env cv value env₂) (hwf₂ : EnvWF env₂)
+    (hR : DeclOpaqueRun lim env cv value env₂) (hwf₂ : EnvWF env₂)
     (hnres : ConLeche.reservedBasisNames.contains cv.name = false) :
     StepS V env m.M env₂ := by
   by_cases hred : ConLeche.reduceOpNames.contains cv.name = true
@@ -710,9 +712,9 @@ theorem exists_leafMem {M : Name → List Nat → V} {cv : ConstantVal}
 
 /-- **The `axiom` step**: the branches of `DeclAxiomRun` (`Quot.sound` is a quotient record).  A
 non-standard axiom takes any member of its type, which `hax` says is non-empty. -/
-theorem axiomStep (hind : IndTier V) (m : EnvModel V env) (hoff : OffBase env m.M)
+theorem axiomStep (hind : IndTier lim V) (m : EnvModel V env) (hoff : OffBase env m.M)
     (hcov : LfpCover m []) {cv : ConstantVal} {env₂ : Env}
-    (hR : DeclAxiomRun allow env cv env₂) (hb : ConLeche.basisNamesOk (.axiomDecl cv) = true)
+    (hR : DeclAxiomRun lim allow env cv env₂) (hb : ConLeche.basisNamesOk (.axiomDecl cv) = true)
     (hax : allow = true → ∀ a ∈ ConLeche.nonStdAxioms [.axiomDecl cv], ConLeche.Satisfiable m.M a)
     (hwf₂ : EnvWF env₂) : StepS V env m.M env₂ := by
   rcases hR with ⟨-, hq⟩ | ⟨hqs, type', hop, hcv, hbranch⟩
@@ -858,9 +860,9 @@ theorem nonStdAxiom_resolves {Ind : List ConstantInfo → Nat → Env → Prop} 
   | _ => exact nomatch hm
 
 /-- **The per-declaration step on values.** -/
-theorem declStepS (hind : IndTier V) {env env₂ : Env} {d : Declaration}
+theorem declStepS (hind : IndTier lim V) {env env₂ : Env} {d : Declaration}
     (m : EnvModel V env) (hcov : LfpCover m []) (hN : NatFacts env)
-    (hrun : DeclRun (DeclIndRunDispatchK env) allow env d env₂)
+    (hrun : DeclRun lim (DeclIndRunDispatchK lim env) allow env d env₂)
     (hfr : ∀ c ∈ declConstants d allow, env.find? c.name = none)
     (hnew : ∀ n ci, env₂.find? n = some ci → env.find? n = none → ci ∈ declConstants d allow)
     (hpush : env₂ = env.pushDelta (declConstants d allow) (declTables d))
@@ -921,11 +923,11 @@ theorem declStepS (hind : IndTier V) {env env₂ : Env} {d : Declaration}
     exact ⟨⟨m', hag, hind.quot_cover m₀ m' hcov₀ hrun hwf₂ hag hL, newProofs_quot hrun hleaf⟩,
       (plainStep_quot hrun).nat hN⟩
   | indDecl block nP =>
-    have hrun' : DeclIndRunDispatchK env block nP env₂ := hrun
+    have hrun' : DeclIndRunDispatchK lim env block nP env₂ := hrun
     have hnoS : ∀ {M' : Name → List Nat → V},
         ProofLeavesOn (fun n => env.find? n = none) env₂ M' :=
       newProofs_noStmt fun n ci hf hn => stmtKind_of_ind (hnew n ci hf hn)
-    unfold DeclIndRunDispatchK at hrun'
+    unfold DeclIndRunDispatchK lim at hrun'
     cases hdf : ConLeche.readBlock nP block with
     | error _ => rw [hdf] at hrun'; exact hrun'.elim
     | ok p =>
@@ -969,7 +971,7 @@ theorem declStepS (hind : IndTier V) {env env₂ : Env} {d : Declaration}
 
 /-- **A checked declaration's new constants are its record's.** -/
 theorem checkDecl_new {env env₂ : Env} {d : Declaration}
-    (hd : checkDecl .verified (pureOps .verified) allow pins env d = .ok env₂) :
+    (hd : checkDecl (.verified lim) (pureOps (.verified lim)) allow pins env d = .ok env₂) :
     ∀ n ci, env₂.find? n = some ci → env.find? n = none → ci ∈ declConstants d allow := by
   intro n ci hf hn
   rw [ConLeche.Cached.checkDecl_pushes hd] at hf
@@ -983,9 +985,9 @@ theorem checkDecl_new {env env₂ : Env} {d : Declaration}
 
 /-- **The per-declaration step, from the check**: every model of the environment extends, its
 values kept, where a non-standard axiom's type is non-empty. -/
-theorem FoldInv.step (hind : IndTier V) {env env₂ : Env} {d : Declaration}
+theorem FoldInv.step (hind : IndTier lim V) {env env₂ : Env} {d : Declaration}
     {M : Name → List Nat → V} (h : FoldInv V env M)
-    (hd : checkDecl .verified (pureOps .verified) allow pins env d = .ok env₂)
+    (hd : checkDecl (.verified lim) (pureOps (.verified lim)) allow pins env d = .ok env₂)
     (hax : allow = true → ∀ a ∈ ConLeche.nonStdAxioms [d], ConLeche.Satisfiable M a) :
     ∃ M' : Name → List Nat → V, AgreeOn env M M' ∧ FoldInv V env₂ M' := by
   obtain ⟨hPL, m, hcov, hN, hag⟩ := h
@@ -1001,7 +1003,7 @@ theorem FoldInv.step (hind : IndTier V) {env env₂ : Env} {d : Declaration}
 /-! ## The fold -/
 
 /-- **Every model of an environment extends along a run that allows no axioms.** -/
-theorem pureRun_model (hind : IndTier V) {ds : List Declaration} {E E' : Env}
+theorem pureRun_model (hind : IndTier lim V) {ds : List Declaration} {E E' : Env}
     (hrun : ConLeche.PureRun false pins ds E E') :
     ∀ {M : Name → List Nat → V}, FoldInv V E M →
     ∃ M' : Name → List Nat → V, AgreeOn E M M' ∧ FoldInv V E' M' := by

@@ -33,7 +33,7 @@ open ConLeche.Expr
 open Std.WP
 open scoped Lean.Order
 
-variable {mode : CheckMode}
+variable {cfg : CoreConfig}
 variable {pins : List NatOpPinSet}
 
 section Walks1

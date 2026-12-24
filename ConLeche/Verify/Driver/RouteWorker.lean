@@ -34,6 +34,8 @@ public section
 
 namespace ConLeche.Driver
 
+variable {lim : Nat}
+
 open ConLeche ConLeche.Modular ConLeche.Frontend ConLeche.Frontend.Olean ConLeche.Cached
 
 /-- `Expr.needs` is `Expr.readNames`. -/
@@ -381,7 +383,7 @@ theorem stmtRecord_fill (F : Expr → Expr) {d : Declaration} {cv : ConstantVal}
 
 /-- **An accepted `Quot.sound` axiom is its pin**: its run's quotient arm. -/
 theorem _root_.ConLeche.PureRun.quot_hit {pins : List NatOpPinSet} {ds : List Declaration}
-    {E E' : Env} (h : PureRun false pins ds E E') :
+    {E E' : Env} (h : PureRun lim false pins ds E E') :
     ∀ cv, Declaration.axiomDecl cv ∈ ds → cv.name = quotSoundName → quotPinHit .sound cv = true := by
   induction h with
   | nil => exact fun _ h _ => nomatch h
@@ -429,7 +431,7 @@ load reads, of a statement kind, not filtered out, at no `sorryAx`, has in `M`'s
 a statement-kind constant of the copy's statement, a theorem where the copy or the private
 constant behind it is one; and the statement's type does not read its own name. -/
 theorem copy_own {M : Name} {jobs : Nat}
-    {w : WorkerRead} (hw : WorkerFacts pins sp fs M jobs w) (hrun : OwnRun pins sp fs M w)
+    {w : WorkerRead} (hw : WorkerFacts pins sp fs M jobs w) (hrun : OwnRun lim pins sp fs M w)
     {s : Spot} (hmod : s.part.mod = M) (hs : CopyAt sp fs s) (hl : s.part.level ≠ .server)
     {r : Region} (hr : PartRegion sp fs s.part r) {cv : ConstantVal} {k : CKindF Name Unit}
     (hst : StmtSkel r s.pos.loc cv k) (hsk0 : s.pos.skipped = false) (htag : k.tag < 4)

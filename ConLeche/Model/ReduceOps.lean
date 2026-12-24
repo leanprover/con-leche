@@ -28,6 +28,8 @@ the leaf is the point at every level values, as every proof's is.
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open ConLeche.Sem ConLeche.SetModel SetTheory
 open ConLeche (Env Expr Name Level ConstantInfo ConstantVal ρ₀ σ₀ reduceElemName reduceElemTy
   reduceCertVar reduceOpNames)
@@ -69,7 +71,7 @@ theorem reduceOpsS_install (m : EnvModel V env) {cv : ConstantVal} {value' type'
     (hvf : value'.hasFvar = false) (hvb : value'.looseBVarsBounded 0 = true)
     (φ : Name → Nat)
     (hdefeq : ∀ {d : Nat} {a b : Expr},
-      ConLeche.isDefEqCore .verified false env d a b = .ok true → Frame d a → Frame d b →
+      ConLeche.isDefEqCore (.verified lim) false env d a b = .ok true → Frame d a → Frame d b →
       ∀ σ : Nat → V, FvarsOk m.M φ σ a → FvarsOk m.M φ σ b →
         WellDenoted m.M φ σ ρ₀ a → WellDenoted m.M φ σ ρ₀ b →
         eval m.M φ σ ρ₀ a ≠ pt → eval m.M φ σ ρ₀ b ≠ pt →

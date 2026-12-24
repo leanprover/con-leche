@@ -25,6 +25,8 @@ type.
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -56,7 +58,7 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
 
 section
 
-variable {raw : BlockShape} (I : IndSig env block raw env₂)
+variable {raw : BlockShape} (I : IndSig lim env block raw env₂)
 
 /-- Pushing the constructors onto the environment with the formers keeps it well-formed. -/
 theorem ctorEnv (wf : EnvWF I.E) :
@@ -161,7 +163,7 @@ end
 
 section
 
-variable {raw : BlockShape} {I : IndSig env block raw env₂} {M : Name → List Nat → V}
+variable {raw : BlockShape} {I : IndSig lim env block raw env₂} {M : Name → List Nat → V}
   {ψ : Name → Nat} {ρ : BVarIdx → V}
 
 /-- The type of class `c`'s recursor after the prefix: the Π-type over the indices and the
@@ -228,7 +230,7 @@ end
 
 section
 
-variable {raw : BlockShape} (I : IndSig env block raw env₂)
+variable {raw : BlockShape} (I : IndSig lim env block raw env₂)
 
 /-- The block's formers and constructors, in the order they are pushed. -/
 @[expose] def headList := blockFormers I.p (blockIsRec I.p) ++ blockCtors I.p
@@ -256,7 +258,7 @@ theorem Stored.headsAgree (R : I.Elimination V) :
   rcases Env.find?_pushDelta_inv I.headLayout hf with old | new
   · simp [heads, Elimination.values, old]
   rw [← Env.find?_name hf]
-  unfold heads Elimination.values
+  unfold heads lim Elimination.values
   rw [S.find (I.headSub.subset new)]
   rcases List.mem_append.mp new with h | h
   · obtain ⟨i, rfl⟩ := I.formerEntry h
@@ -303,7 +305,7 @@ theorem Stored.headContext (off : OffBase env m.M) (a : EnvModel V I.E)
   have hv := (ConstantInfo.ctorInfo.inj eq).1
   subst cv
   change I.heads m.M I.p.members[i.val].ctors[j.val].1.name ls = pt
-  unfold heads
+  unfold heads lim
   rw [S.freshCtor i j, S.constructor i j]
   simp [ctorInfo, interpret, hl]
 

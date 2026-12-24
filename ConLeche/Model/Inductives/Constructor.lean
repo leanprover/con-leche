@@ -18,6 +18,8 @@ function of the parameters and fields to the encoded value, lies in `LfpDatum.in
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -59,9 +61,9 @@ theorem LfpClause.introType (h : LfpClause N D) (ψ : Name → Nat)
   exact lamTele_mem _ (fun ps hp => lamTele_mem _ (fun _ hf => h.introduce hp hc hj hf)
     (typed ps hp)) (fun ps hp => IsTy_piTele _ (typed ps hp))
 
-namespace IndSig
+namespace IndSig lim
 
-variable (I : IndSig env block raw env₂) (M : Name → List Nat → V)
+variable (I : IndSig lim env block raw env₂) (M : Name → List Nat → V)
 
 /-- The block's level parameters are distinct. -/
 theorem lpsNodup : I.p.lps.Nodup := by
@@ -120,5 +122,5 @@ theorem Realizes.constructorType (r : I.Realizes M N) (h : LfpClause N (I.datum 
   rw [(read _).2, I.realizeCtor M r i.isLt hj ls hl]
   exact h.introType _ i.isLt hj
 
-end IndSig
+end IndSig lim
 end ConLeche.Model

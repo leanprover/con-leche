@@ -23,6 +23,8 @@ the lfp record's `LfpCtorPars` (`Stored.ctorPars`).
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetTheory SetModel Tower
 
 universe w
@@ -54,7 +56,7 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
 
 section
 
-variable {raw : BlockShape} (I : IndSig env block raw env₂)
+variable {raw : BlockShape} (I : IndSig lim env block raw env₂)
 
 /-- The formers' environment is `env` with the formers pushed. -/
 theorem envFormers : I.E = env.pushDelta (blockFormers I.p (blockIsRec I.p)) [] := by
@@ -111,7 +113,7 @@ theorem Stored.keepPushed {E : Env} {cs : List ConstantInfo} (layout : E = env.p
 /-- `heads` values a member's name as its former. -/
 theorem Stored.atMember (M : Name → List Nat → V) (i : Fin I.p.members.length) (ls : List Nat) :
     I.heads M I.p.members[i.val].cvT.name ls = I.former M ls i := by
-  unfold heads
+  unfold heads lim
   rw [S.freshMember i, S.former i]
   simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, indInfo, interpret,
     I.memberPosition i]
@@ -187,7 +189,7 @@ end
 
 section
 
-variable {raw : BlockShape} {I : IndSig env block raw env₂}
+variable {raw : BlockShape} {I : IndSig lim env block raw env₂}
 
 /-- `TeleEq` is transitive. -/
 theorem teleTrans {n : Nat} {S T U : TeleS V n} (h : TeleEq S T) (g : TeleEq T U) :

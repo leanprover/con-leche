@@ -23,6 +23,8 @@ support constants' pinned types (`ByteSupp`, from the install guard `byteOpGuard
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open ConLeche.Sem ConLeche.SetModel SetTheory
 open ConLeche (CheckMode Env Expr Name Level ConstantInfo ConstantVal ReducibilityHint ρ₀ σ₀)
 open ConLeche.Verify (byteFragOk byteVarTy)
@@ -471,7 +473,7 @@ value (`hval`).  A byte's number is graded along the tower entries `byteTowerOk`
 (`htw`), `Nat.mod`'s value by its pinned type (`hmodH`). -/
 theorem byteOpsS_install {M M' : Name → List Nat → V}
     {c : Name} {lps : List Name} {type' value' : Expr} {hint : ReducibilityHint}
-    (hde : ∀ φ, DefEqClaim env M φ)
+    (hde : ∀ φ, DefEqClaim lim env M φ)
     (hprev : ByteOps env M) (hnh : NatHeads env M)
     (hct : ∀ n ci, env.find? n = some ci → ConstTy M ci)
     (htow : ∀ φ, TowerOk env M φ)

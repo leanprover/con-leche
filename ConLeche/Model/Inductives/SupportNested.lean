@@ -25,7 +25,9 @@ below the frame's ancestor holes (`TrimRel`), where the frame's parameters are r
 -/
 
 namespace ConLeche.Model
-open Sem SetTheory SetModel Tower FrameAt
+
+variable {lim : Nat}
+open Sem SetTheory SetModel Tower FrameAt lim
 
 universe w
 
@@ -51,7 +53,7 @@ end
 end ConLeche.Model
 
 namespace ConLeche.Model.IndSig
-open Sem SetTheory SetModel Tower FrameAt
+open Sem SetTheory SetModel Tower FrameAt lim
 
 universe w
 variable {V : Type w} [SetTheory V] {E : Env} {m : EnvModel V E}
@@ -103,8 +105,8 @@ theorem trimPlace {d : Nat} {σ : Nat → V} {a : Expr} (h : a.WScoped d)
 /-- Two runs of `nestInstType` on one key, at any two depths, give the same index count and
 instance type. -/
 theorem sameNestType {us : List Level} {ds : List Expr} {n : Name} {hi hj ni nj : Nat} {T U : Expr}
-    (x : nestInstType (m := CheckM) ctx (pureOps .verified) E hi ⟨n, us, ds⟩ = .ok (ni, T))
-    (y : nestInstType (m := CheckM) ctx (pureOps .verified) E hj ⟨n, us, ds⟩ = .ok (nj, U)) :
+    (x : nestInstType (m := CheckM) ctx (pureOps (.verified lim)) E hi ⟨n, us, ds⟩ = .ok (ni, T))
+    (y : nestInstType (m := CheckM) ctx (pureOps (.verified lim)) E hj ⟨n, us, ds⟩ = .ok (nj, U)) :
     ni = nj ∧ T = U := by
   have ⟨cv, caps, F, h₁, f₁, a⟩ := nestInstType_inv x
   have ⟨cv', caps', G, h₂, f₂, b⟩ := nestInstType_inv y
@@ -121,18 +123,18 @@ theorem supportNested (inputs : ∀ ψ, Rules.RulesInputs m ψ) (cover : LfpCove
     {cty : Expr} {grp : List (Name × Expr)} {kids : List PosTree}
     (head : e.getAppFn = .const n us) (container : nestContainer ctx n = some (np, L))
     (len : e.getAppArgs.length = np + ni)
-    (inst : nestInstType (m := CheckM) ctx (pureOps .verified) E (ctx.hiAt prog.length)
+    (inst : nestInstType (m := CheckM) ctx (pureOps (.verified lim)) E (ctx.hiAt prog.length)
       ⟨n, us, e.getAppArgs.take np⟩ = .ok (ni, cty))
     (free : ∀ x ∈ e.getAppArgs.drop np, x.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = false)
     (ha : anc = prog ∨ anc = [])
     (keys : ∀ x ∈ e.getAppArgs.take np, x.bvarB = 0 ∧ x.WScoped (ctx.hiAt anc.length))
     (mem : n ∈ grp.map (·.1))
-    (run : PosD (pureOps .verified) E ctx (.frame anc us (e.getAppArgs.take np) grp) kids)
+    (run : PosD (pureOps (.verified lim)) E ctx (.frame anc us (e.getAppArgs.take np) grp) kids)
     (fr : Frame dep e) (rel : SupportRel u ctx prog R)
     (ok : ∀ σ, R σ σ → FvarsOk m.M φ σ e ∧ WellDenotedTy m.M φ σ ρ₀ e)
     (sub : ∀ {qs : List PosTree} {δ : Nat} {b nd : Expr} {k : NestFieldKind} {Q : SupportFrames V},
       (∀ t ∈ qs, t ∈ kids) →
-      FieldRead E m.M φ ctx (more ctx anc us (e.getAppArgs.take np) grp) qs δ b k nd →
+      FieldRead lim E m.M φ ctx (more ctx anc us (e.getAppArgs.take np) grp) qs δ b k nd →
       ctx.hiAt (more ctx anc us (e.getAppArgs.take np) grp).length ≤ δ →
       SupportRel u ctx (more ctx anc us (e.getAppArgs.take np) grp) Q →
       (∀ σ, Q σ σ → FvarsOk m.M φ σ b ∧ WellDenotedTy m.M φ σ ρ₀ b) →
@@ -257,7 +259,7 @@ type is placed and well denoted, at the walk context's sort; the bound reads onl
 theorem supportField (inputs : ∀ ψ, Rules.RulesInputs m ψ) (cover : LfpCover m ctx.names)
     (lookup : ∀ n, ctx.find? n = E.find? n) (height : u = ctx.sort.eval φ)
     {e nd : Expr} {d : Nat} {k : NestFieldKind}
-    (field : FieldRead E m.M φ ctx prog ts d e k nd) (rel : SupportRel u ctx prog R)
+    (field : FieldRead lim E m.M φ ctx prog ts d e k nd) (rel : SupportRel u ctx prog R)
     (high : ctx.hiAt prog.length ≤ d)
     (ok : ∀ σ, R σ σ → FvarsOk m.M φ σ e ∧ WellDenotedTy m.M φ σ ρ₀ e) :
     ∃ A, SupportOn u ctx prog R A (fun σ => eval m.M φ σ ρ₀ e) ∧ InvOnF (SupportDepends ctx prog nd) A := by

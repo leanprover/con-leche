@@ -30,6 +30,8 @@ public section
 
 namespace ConLeche.Driver
 
+variable {lim : Nat}
+
 open ConLeche.Cached
 
 open ConLeche ConLeche.Modular ConLeche.Frontend.Olean
@@ -576,10 +578,10 @@ theorem statusOk_no {s : Spot} {k : CKindF Name Unit} : StatusOk sp fs s k .no :
 /-- **A home's view, read or cached, is the snapshot's** (`HomeView`). -/
 theorem viewOf_hv (he : EnvOk sp fs env) {c : ReachCache} (hc : CacheOk sp fs c)
     (hvc : VOk sp fs c) (h : Name) :
-    ModelIO.AllOk (viewOf env c h) fs ho fun p =>
+    ModelIO.AllOk (viewOf lim env c h) fs ho fun p =>
       Step sp fs (fun _ _ => False) (fun _ => False) c p.1 ∧ VOk sp fs p.1 ∧
         ∀ v, p.2 = .ok v → HomeView sp fs h v := by
-  unfold viewOf
+  unfold viewOf lim
   split
   · rename_i v hv
     simp only [ModelIO.allOk_pure]

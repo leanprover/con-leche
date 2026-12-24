@@ -16,6 +16,8 @@ that `N` holds them all (`Cached.certNames`).
 
 namespace ConLeche.Verify
 
+variable {lim : Nat}
+
 open ConLeche ConLeche.Cached
 
 variable {N : Name → Prop} {env₁ env₂ : Env} {pins : List NatOpPinSet}
@@ -230,8 +232,8 @@ theorem all_constsResolve_ext {l : List Expr} (h : ScAll N l) :
   exact forall₂_congr fun e he => by rw [constsResolve_ext hx (h e he)]
 
 theorem certifyEqs_sim (d : Nat) : ∀ {eqs : List (Expr × Expr)}, (∀ q ∈ eqs, Sc N q.1 ∧ Sc N q.2) →
-    Sim TT (certifyEqs ((pureOps .verified).isDefEq env₂) d eqs)
-      (certifyEqs ((pureOps .verified).isDefEq env₁) d eqs)
+    Sim TT (certifyEqs ((pureOps (.verified lim)).isDefEq env₂) d eqs)
+      (certifyEqs ((pureOps (.verified lim)).isDefEq env₁) d eqs)
   | [], _ => Sim.pure trivial
   | q :: _, h => by
     have h1 := h q List.mem_cons_self
@@ -241,7 +243,7 @@ theorem certifyEqs_sim (d : Nat) : ∀ {eqs : List (Expr × Expr)}, (∀ q ∈ e
       fun _ => Sim.pure trivial
 
 theorem checkTypePins_sim : ∀ {l : List (Name × Expr)}, ScPins N l →
-    Sim TT (checkTypePins (pureOps .verified) env₂ l) (checkTypePins (pureOps .verified) env₁ l)
+    Sim TT (checkTypePins (pureOps (.verified lim)) env₂ l) (checkTypePins (pureOps (.verified lim)) env₁ l)
   | [], _ => Sim.pure trivial
   | p :: _, h => by
     have h1 := h p List.mem_cons_self
@@ -284,8 +286,8 @@ theorem sc_divModCertApplied (hn : N natName) {pf : Expr} (hp : Sc N pf) {hyps :
 
 theorem checkDivModCerts_sim (hn : N natName) (c : Name) {v : Expr} (hv : Sc N v) :
     ∀ {ss : List (List Expr × Expr)} {ps : List Expr}, ScStmts N ss → ScAll N ps →
-    Sim TT (checkDivModCerts (pureOps .verified) env₂ c v ss ps)
-      (checkDivModCerts (pureOps .verified) env₁ c v ss ps)
+    Sim TT (checkDivModCerts (pureOps (.verified lim)) env₂ c v ss ps)
+      (checkDivModCerts (pureOps (.verified lim)) env₁ c v ss ps)
   | [], [], _, _ => by simp only [checkDivModCerts]; exact Sim.pure trivial
   | [], _ :: _, _, _ => by simp only [checkDivModCerts]; exact Sim.pure trivial
   | _ :: _, [], _, _ => by simp only [checkDivModCerts]; exact Sim.pure trivial
@@ -309,7 +311,7 @@ theorem strCertGuard_ext {tys : List Expr} (ht : ScAll N tys) {q pf : Expr} (hq 
 theorem checkStrCerts_sim (hF : ∀ n ∈ fixedNames, N n) :
     ∀ {ss : List (Nat × List Expr × Expr)} {ps : List Expr},
     (∀ s ∈ ss, ScAll N s.2.1 ∧ Sc N s.2.2) → ScAll N ps →
-    Sim TT (checkStrCerts (pureOps .verified) env₂ ss ps) (checkStrCerts (pureOps .verified) env₁ ss ps)
+    Sim TT (checkStrCerts (pureOps (.verified lim)) env₂ ss ps) (checkStrCerts (pureOps (.verified lim)) env₁ ss ps)
   | [], [], _, _ => by simp only [checkStrCerts]; exact Sim.pure trivial
   | [], _ :: _, _, _ => by simp only [checkStrCerts]; exact Sim.pure trivial
   | _ :: _, [], _, _ => by simp only [checkStrCerts]; exact Sim.pure trivial
@@ -352,8 +354,8 @@ theorem teleCertGuard_ext {tys : List Expr} (ht : ScAll N tys) {q pf : Expr} (hq
 
 theorem checkTeleCerts_sim : ∀ {ss : List (List Expr × Expr)} {ps : List Expr}, ScStmts N ss →
     ScAll N ps →
-    Sim TT (checkTeleCerts (pureOps .verified) env₂ ss ps)
-      (checkTeleCerts (pureOps .verified) env₁ ss ps)
+    Sim TT (checkTeleCerts (pureOps (.verified lim)) env₂ ss ps)
+      (checkTeleCerts (pureOps (.verified lim)) env₁ ss ps)
   | [], [], _, _ => by simp only [checkTeleCerts]; exact Sim.pure trivial
   | [], _ :: _, _, _ => by simp only [checkTeleCerts]; exact Sim.pure trivial
   | _ :: _, [], _, _ => by simp only [checkTeleCerts]; exact Sim.pure trivial
@@ -450,7 +452,7 @@ include hx hE
 
 theorem checkByteOp_sim (hF : ∀ n ∈ fixedNames, N n) {c : Name}
     (hc : byteOpNames.contains c = true) :
-    Sim TT (checkByteOp (pureOps .verified) env₂ E₂ c) (checkByteOp (pureOps .verified) env₁ E₁ c) := by
+    Sim TT (checkByteOp (pureOps (.verified lim)) env₂ E₂ c) (checkByteOp (pureOps (.verified lim)) env₁ E₁ c) := by
   have hN : N c := hF c (List.contains_iff_mem.mp
     (List.all_eq_true.mp (by decide +kernel : byteOpNames.all fixedNames.contains = true) c
       (List.contains_iff_mem.mp hc)))
@@ -471,8 +473,8 @@ omit hE in
 theorem checkDivModPinLoop_sim (h : CertIn N pins) {c : Name} (hc : natDivModNames.contains c = true)
     {v : Expr} (hv : Sc N v) : ∀ {ps : List NatOpPinSet} (tried tried' : List String),
     (∀ p ∈ ps, p ∈ pins) →
-    Sim TT (checkDivModPinLoop (pureOps .verified) env₂ c v ps tried)
-      (checkDivModPinLoop (pureOps .verified) env₁ c v ps tried')
+    Sim TT (checkDivModPinLoop (pureOps (.verified lim)) env₂ c v ps tried)
+      (checkDivModPinLoop (pureOps (.verified lim)) env₁ c v ps tried')
   | [], _, _, _ => by simp only [checkDivModPinLoop]; exact SimR.err
   | ps :: rest, tried, tried', hm => by
     have ⟨h1, h2, h3⟩ := h.divMod (hm ps List.mem_cons_self) hc
@@ -501,8 +503,8 @@ theorem checkDivModPinLoop_sim (h : CertIn N pins) {c : Name} (hc : natDivModNam
 
 theorem checkDivModPin_sim (h : CertIn N pins) {c : Name}
     (hc : natDivModNames.contains c = true) :
-    Sim TT (checkDivModPin (pureOps .verified) pins env₂ E₂ c)
-      (checkDivModPin (pureOps .verified) pins env₁ E₁ c) := by
+    Sim TT (checkDivModPin (pureOps (.verified lim)) pins env₂ E₂ c)
+      (checkDivModPin (pureOps (.verified lim)) pins env₁ E₁ c) := by
   have hN : N c := h.fixed c (List.contains_iff_mem.mp
     (List.all_eq_true.mp (by decide +kernel : natDivModNames.all fixedNames.contains = true) c
       (List.contains_iff_mem.mp hc)))
@@ -517,8 +519,8 @@ theorem checkDivModPin_sim (h : CertIn N pins) {c : Name}
 omit hE in
 theorem checkStrCertLoop_sim (h : CertIn N pins) : ∀ {ps : List NatOpPinSet}
     (tried tried' : List String), (∀ p ∈ ps, p ∈ pins) →
-    Sim TT (checkStrCertLoop (pureOps .verified) env₂ ps tried)
-      (checkStrCertLoop (pureOps .verified) env₁ ps tried')
+    Sim TT (checkStrCertLoop (pureOps (.verified lim)) env₂ ps tried)
+      (checkStrCertLoop (pureOps (.verified lim)) env₁ ps tried')
   | [], _, _, _ => by simp only [checkStrCertLoop]; exact SimR.err
   | ps :: rest, tried, tried', hm => by
     have ⟨h1, h2, h3⟩ := h.str (hm ps List.mem_cons_self)
@@ -549,8 +551,8 @@ theorem checkStrCertLoop_sim (h : CertIn N pins) : ∀ {ps : List NatOpPinSet}
 
 omit hE in
 theorem checkStrCertPin_sim (h : CertIn N pins) :
-    Sim TT (checkStrCertPin (pureOps .verified) pins env₂)
-      (checkStrCertPin (pureOps .verified) pins env₁) := by
+    Sim TT (checkStrCertPin (pureOps (.verified lim)) pins env₂)
+      (checkStrCertPin (pureOps (.verified lim)) pins env₁) := by
   unfold checkStrCertPin
   rw [strCertEnvGuard_ext hx h.fixed]
   sim
@@ -590,8 +592,8 @@ omit hE in
 theorem checkOfListLoop_sim (h : CertIn N pins) {c : Name} (hc : ofListGateNames.contains c = true)
     {v : Expr} (hv : Sc N v) : ∀ {ps : List NatOpPinSet} (tried tried' : List String),
     (∀ p ∈ ps, p ∈ pins) →
-    Sim TT (checkOfListLoop (pureOps .verified) env₂ c v ps tried)
-      (checkOfListLoop (pureOps .verified) env₁ c v ps tried')
+    Sim TT (checkOfListLoop (pureOps (.verified lim)) env₂ c v ps tried)
+      (checkOfListLoop (pureOps (.verified lim)) env₁ c v ps tried')
   | [], _, _, _ => by simp only [checkOfListLoop]; exact SimR.err
   | ps :: rest, tried, tried', hm => by
     have ⟨h1, h2, h3⟩ := h.ofList (hm ps List.mem_cons_self) hc
@@ -625,8 +627,8 @@ theorem checkOfListLoop_sim (h : CertIn N pins) {c : Name} (hc : ofListGateNames
     exact SimR.ite (fun _ => checkTeleCerts_sim hx hs hp) fun _ => Sim.pure trivial
 
 theorem checkOfListGate_sim (h : CertIn N pins) (c : Name) :
-    Sim TT (checkOfListGate (pureOps .verified) pins env₂ E₂ c)
-      (checkOfListGate (pureOps .verified) pins env₁ E₁ c) := by
+    Sim TT (checkOfListGate (pureOps (.verified lim)) pins env₂ E₂ c)
+      (checkOfListGate (pureOps (.verified lim)) pins env₁ E₁ c) := by
   unfold checkOfListGate
   refine SimR.ite (fun hc => ?_) fun _ => Sim.unit
   have hN : N c := h.fixed c (List.contains_iff_mem.mp
@@ -654,8 +656,8 @@ theorem checkOfListGate_sim (h : CertIn N pins) (c : Name) :
 
 theorem checkReducePin_sim (h : CertIn N pins) {c : Name} (hc : reduceOpNames.contains c = true)
     {v : Expr} (hv : Sc N v) :
-    Sim TT (checkReducePin (pureOps .verified) env₂ E₂ c v)
-      (checkReducePin (pureOps .verified) env₁ E₁ c v) := by
+    Sim TT (checkReducePin (pureOps (.verified lim)) env₂ E₂ c v)
+      (checkReducePin (pureOps (.verified lim)) env₁ E₁ c v) := by
   have key : reduceOpNames.all (fun c => fixedNames.contains c && fixedB (reduceDeclPin c) &&
       fixedB (reduceCertVar c)) = true := by decide +kernel
   have hk := List.all_eq_true.mp key c (List.contains_iff_mem.mp hc)

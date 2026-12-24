@@ -23,6 +23,8 @@ its type; each recursor is named for a type of the block, and each type has its 
 
 namespace ConLeche.Verify
 
+variable {lim : Nat}
+
 open ConLeche ConLeche.Cached ConLeche.Semantics
 
 /-- The constants `L` of a block name each other. -/
@@ -93,7 +95,7 @@ variable {allow : Bool} {pins : List NatOpPinSet} {env env' : Env}
 
 /-- **An accepted block's constants name each other.** -/
 theorem checkDecl_blockNames {block : List ConstantInfo} {nP : Nat}
-    (h : checkDecl .verified (pureOps .verified) allow pins env (.indDecl block nP) = .ok env') :
+    (h : checkDecl (.verified lim) (pureOps (.verified lim)) allow pins env (.indDecl block nP) = .ok env') :
     BlockNames (declConstants (.indDecl block nP) allow) := by
   obtain ⟨-, hrun, -⟩ := Semantics.checkDeclRun_ofEnvFactsK h
   simp only [Semantics.DeclKindRun, Semantics.DeclIndRunDispatchK] at hrun
@@ -223,7 +225,7 @@ theorem checkDecl_blockNames {block : List ConstantInfo} {nP : Nat}
 
 theorem checkBlockTeles_sorry {nP : Nat} :
     ∀ {mss : List MemberShape} {cvs : List (ConstantVal × Level)},
-      checkBlockTeles (pureOps .verified) env nP mss = .ok cvs →
+      checkBlockTeles (pureOps (.verified lim)) env nP mss = .ok cvs →
       ∀ ms ∈ mss, ms.cvT.name ≠ sorryAxName
   | [], _, _ => fun _ h => nomatch h
   | ms :: rest, cvs, h => by
@@ -246,7 +248,7 @@ private theorem rec_ne_sorry (i : Nat) : s!"rec_{i + 1}" ≠ "sorryAx" := by
 
 /-- **An accepted record that declares `sorryAx` is an axiom.** -/
 theorem checkDecl_sorry_axiom {d : Declaration}
-    (h : checkDecl .verified (pureOps .verified) allow pins env d = .ok env')
+    (h : checkDecl (.verified lim) (pureOps (.verified lim)) allow pins env d = .ok env')
     (hn : sorryAxName ∈ d.names) : ∃ cv, d = .axiomDecl cv := by
   have hrun := (Semantics.checkDeclRun_ofEnvFactsK h).2.1
   have hK := (checkDecl_inv h).1

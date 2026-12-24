@@ -33,11 +33,11 @@ variable {eager : Bool} {env : Env} {S : Array SpecRec} {d : Nat} {r₀ : CoreFn
 
 /-- `Nat.succ` of what is no literal is its own `whnf`. -/
 theorem succ_final (hE : LoopEnv env) {v : Expr} (hv : v.isNatSuccApp = true)
-    (h : reduceNat (pureFns .verified eager env) env d v = .ok none) :
+    (h : reduceNat cfg (pureFns .verified eager env) env d v = .ok none) :
     whnf .verified eager env d v = .ok v := by
   obtain ⟨t, rfl⟩ := isNatSuccApp_iff.mp hv
   rw [whnf_eq_bind, whnfCore_const (k := natSuccName) (us := []) rfl]
-  · show (reduceNat _ env d _ >>= _) = _
+  · show (reduceNat cfg _ env d _ >>= _) = _
     rw [h]
     show (match unfoldDefinition env _ with | some e₂ => _ | none => _) = _
     have hud : unfoldDefinition env (.app (.const natSuccName []) t) = none := by
@@ -53,7 +53,7 @@ theorem succ_final (hE : LoopEnv env) {v : Expr} (hv : v.isNatSuccApp = true)
 
 theorem FinalOK.of_reduceNat (henv : EnvWF env) (hE : LoopEnv env) {v : Expr} (hok : SpecOK S v 0)
     (hw : WScoped d (unspec S v))
-    (h : reduceNat (pureFns .verified eager env) env d (unspec S v) = .ok none) :
+    (h : reduceNat cfg (pureFns .verified eager env) env d (unspec S v) = .ok none) :
     FinalOK .verified eager env S v := fun hs d' hw' => by
   obtain ⟨t, rfl⟩ := isNatSuccApp_iff.mp hs
   refine succ_final hE ((isNatSuccApp_unspec hok (c := natSuccName) (us := []) rfl).trans hs) ?_
@@ -65,7 +65,7 @@ theorem FinalOK.of_reduceNat (henv : EnvWF env) (hE : LoopEnv env) {v : Expr} (h
 theorem _root_.ConLeche.OpenLe.of_reduceNat (henv : EnvWF env) {nv : Option Nat} {e r : Expr}
     (hb : e.looseBVarsBounded 0 = true) (hw : WScoped d e)
     (hc : whnfCore .verified eager env d e = .ok e)
-    (h : reduceNat (pureFns .verified eager env) env d e = .ok (some r)) :
+    (h : reduceNat cfg (pureFns .verified eager env) env d e = .ok (some r)) :
     OpenLe .verified eager env nv (· = 0) e r := by
   have hr := reduceNat_value h
   have hrb : r.looseBVarsBounded 0 = true := by rcases hr with ⟨l, rfl⟩ | rfl | rfl <;> rfl
@@ -76,7 +76,7 @@ theorem _root_.ConLeche.OpenLe.of_reduceNat (henv : EnvWF env) {nv : Option Nat}
   show whnf .verified eager env d' e = .ok v
   have hv : whnf .verified eager env d' r = .ok v := hv
   rw [whnf_eq_bind, whnfCore_depth_inv henv hw'.to_wscopedB hw.to_wscopedB, hc]
-  show (reduceNat _ env d' _ >>= _) = _
+  show (reduceNat cfg _ env d' _ >>= _) = _
   rw [reduceNat_depth_inv henv hw'.to_wscopedB hw.to_wscopedB, h]
   show (if r.isLit = true then _ else _) = _
   split
@@ -91,7 +91,7 @@ theorem _root_.ConLeche.OpenLe.of_reduceNat (henv : EnvWF env) {nv : Option Nat}
 /-- δ outside the loops, for the term alone. -/
 theorem _root_.ConLeche.OpenLe.of_delta (henv : EnvWF env) {nv : Option Nat} {e e₂ : Expr}
     (hb : e.looseBVarsBounded 0 = true) (hw : WScoped d e) (h : unfoldDefinition env e = some e₂)
-    (hn : reduceNat (pureFns .verified eager env) env d e = .ok none) :
+    (hn : reduceNat cfg (pureFns .verified eager env) env d e = .ok none) :
     OpenLe .verified eager env nv (· = 0) e e₂ := by
   refine .of_closed hb (unfoldDefinition_looseBVars henv h hb)
     (fun d' hw' => unfoldDefinition_WScoped henv h hw') fun d' hw' args _ ha => ?_
@@ -156,7 +156,7 @@ theorem whnfLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (i
       exact (hr.le' he.ok).bd 0 (he.closed hs.loops ho)
     -- the chain ends at `e₁`
     have fin : ∀ {s₂ : CState}, LStep .verified eager env s₁ s₂ →
-        (isOpen e = false → reduceNat (pureFns .verified eager env) env d (unspec s₁.loops.specs e₁) =
+        (isOpen e = false → reduceNat cfg (pureFns .verified eager env) env d (unspec s₁.loops.specs e₁) =
           .ok none) → LRes .verified eager env (LoopArgs H) e e₁ s s₂ ∧
           (isOpen e = false → Hot s₂ → FinalOK .verified eager env s₂.loops.specs e₁) := by
       intro s₂ hst hn
@@ -197,7 +197,7 @@ theorem whnfLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (i
         obtain ⟨b', s₄, h₅, h₄⟩ := run_bind.mp h₄
         obtain ⟨rfl, hb'⟩ := isHotM_loops h₅
         rw [ite_eq_left (hb'.mpr hot₂)] at h₄
-        have hnat : isOpen e₁ = false → reduceNat (pureFns .verified eager env) env d
+        have hnat : isOpen e₁ = false → reduceNat cfg (pureFns .verified eager env) env d
             (unspec s₂.loops.specs e₁) = .ok none := fun ho => by
           rw [unspec_grow hN.step.le hl₁.ok]; exact hN.exact_ ho
         have hC := unfoldLoop_run henv il hN.step.ok hot₂ (hl₁.grow hN.step.le) hnat h₄
@@ -251,7 +251,7 @@ theorem whnfLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (i
               simp only; rw [ite_eq_right hlit]; exact h₇ hn⟩⟩⟩
       | none =>
         simp only at h
-        have hnat' : ∀ S : Array SpecRec, reduceNat (pureFns .verified eager env) env d (unspec S e₁) =
+        have hnat' : ∀ S : Array SpecRec, reduceNat cfg (pureFns .verified eager env) env d (unspec S e₁) =
             .ok none := fun S => by rw [unspec_WScoped hw₁]; exact hnat
         obtain ⟨o, s₃, h₄, h⟩ := run_bind.mp h
         obtain ⟨b', s₄, h₅, h₄⟩ := run_bind.mp h₄
@@ -405,9 +405,9 @@ tower: `rE`).  The fixpoint induction on the knot (`ssimC`) goes from a claim ab
 about these. -/
 
 /-- The bodies of the entry points, over the entry points `r₀`. -/
-@[expose, instance_reducible] def stepFns (mode : CheckMode) (fe : FEnv) (eager : Bool)
+@[expose, instance_reducible] def stepFns (cfg : CoreConfig) (fe : FEnv) (eager : Bool)
     (r₀ rE : CoreFnsC) : CoreFnsC where
-  whnfCore c d e := whnfCoreBodyI mode fe r₀ c d e
+  whnfCore c d e := whnfCoreBodyI cfg fe r₀ c d e
   whnf d e := if whnfEasy e then pure e
     else memoEI (·.whnfC) (fun st mp => { st with whnfC := mp }) (whnfTopI fe r₀) d e
   whnfIn d e := if whnfEasy e then pure e
@@ -422,19 +422,19 @@ about these. -/
   infer io d e := if io then
       memoEI (·.inferIOC) (fun st mp => { st with inferIOC := mp }) (inferBodyIOI fe r₀) d e
     else memoEI (·.inferC) (fun st mp => { st with inferC := mp }) (inferBodyI fe r₀ false) d e
-  defeq d a b := memoBI (defeqBodyI mode fe eager r₀) d a b
+  defeq d a b := memoBI (defeqBodyI cfg fe eager r₀) d a b
   defeqE d a b := withEagerMemos eager (rE.defeq d a b)
 
 section StepFns
 
-variable {mode : CheckMode} {fe : FEnv} {rE : CoreFnsC} {d : Nat}
+variable {cfg : CoreConfig} {fe : FEnv} {rE : CoreFnsC} {d : Nat}
 
 theorem stepFns_whnfCore {c : CoreAt} {e : Expr} :
-    (stepFns mode fe eager r₀ rE).whnfCore c d e = whnfCoreBodyI mode fe r₀ c d e := rfl
-theorem stepFns_whnf {e : Expr} : (stepFns mode fe eager r₀ rE).whnf d e =
+    (stepFns cfg fe eager r₀ rE).whnfCore c d e = whnfCoreBodyI cfg fe r₀ c d e := rfl
+theorem stepFns_whnf {e : Expr} : (stepFns cfg fe eager r₀ rE).whnf d e =
     if whnfEasy e then pure e
     else memoEI (·.whnfC) (fun st mp => { st with whnfC := mp }) (whnfTopI fe r₀) d e := rfl
-theorem stepFns_whnfIn {e : Expr} : (stepFns mode fe eager r₀ rE).whnfIn d e =
+theorem stepFns_whnfIn {e : Expr} : (stepFns cfg fe eager r₀ rE).whnfIn d e =
     (if whnfEasy e then pure e
     else do
       match ← lookupInM e with
@@ -443,13 +443,13 @@ theorem stepFns_whnfIn {e : Expr} : (stepFns mode fe eager r₀ rE).whnfIn d e =
         let r ← whnfBodyI fe r₀ .loops d e
         storeInM e r
         pure r) := rfl
-theorem stepFns_infer {io : Bool} {e : Expr} : (stepFns mode fe eager r₀ rE).infer io d e =
+theorem stepFns_infer {io : Bool} {e : Expr} : (stepFns cfg fe eager r₀ rE).infer io d e =
     if io then
       memoEI (·.inferIOC) (fun st mp => { st with inferIOC := mp }) (inferBodyIOI fe r₀) d e
     else memoEI (·.inferC) (fun st mp => { st with inferC := mp }) (inferBodyI fe r₀ false) d e :=
   rfl
-theorem stepFns_defeq {a b : Expr} : (stepFns mode fe eager r₀ rE).defeq d a b =
-    memoBI (defeqBodyI mode fe eager r₀) d a b := rfl
+theorem stepFns_defeq {a b : Expr} : (stepFns cfg fe eager r₀ rE).defeq d a b =
+    memoBI (defeqBodyI cfg fe eager r₀) d a b := rfl
 
 end StepFns
 
@@ -521,12 +521,12 @@ theorem enterLoop_run {e e' : Expr} {o : Option Expr} {s s' : CState} (hs : CSOK
 theorem whnfTopC_spec (ih : SSimC .verified eager env r₀) (il : LSim eager env r₀)
     (henv : EnvWF env) :
     BodySpec .verified eager env (whnfTopI (mkFEnv env) r₀)
-      (whnfBody (pureFns .verified eager env) env) := by
+      (whnfBody cfg (pureFns .verified eager env) env) := by
   intro s₀ d e hs hw
   refine triple_iff_run.mpr fun v s' h => ?_
   have plain : ∀ {s : CState}, CSOK .verified eager env s →
       whnfBodyI (mkFEnv env) r₀ .full d e s = .ok (v, s') →
-      CSOK .verified eager env s' ∧ whnfBody (pureFns .verified eager env) env d e = .ok v ∧
+      CSOK .verified eager env s' ∧ whnfBody cfg (pureFns .verified eager env) env d e = .ok v ∧
         WScoped d v := fun hs h => run_spec (whnfBodyC_spec ih henv hs hw) h
   rw [whnfTopI.eq_def] at h
   replace h := run_get_bind.mp h

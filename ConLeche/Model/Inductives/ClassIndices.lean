@@ -29,6 +29,8 @@ to read the class's sort and its index telescope.
 -/
 
 namespace ConLeche.Model.IndSig
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -40,7 +42,7 @@ variable {V : Type w} [SetTheory V] {E : Env} {M : Name → List Nat → V}
 
 /-- The telescope `whnfTelescope` returns, closed over its sort, is scoped at the start
 depth. -/
-theorem telescopeScope (wf : EnvWF E) (h : whnfTelescope (pureOps .verified) E d n T = .ok (bs, s))
+theorem telescopeScope (wf : EnvWF E) (h : whnfTelescope (pureOps (.verified lim)) E d n T = .ok (bs, s))
     (fr : Frame d T) : ScB d (closeTelescope bs d (.sort s)) :=
   ScB.of_closeTelescope (fun i b hb =>
     ⟨whnfTelescope_wscoped (fun _ _ _ eq => whnf_WScoped wf eq) _ _ _ _ _ h fr.1 i b hb,
@@ -48,7 +50,7 @@ theorem telescopeScope (wf : EnvWF E) (h : whnfTelescope (pureOps .verified) E d
     (ScB.sort _ _)
 
 /-- `whnfTelescope` returns `n` binders. -/
-theorem whnfLength (h : whnfTelescope (pureOps .verified) E d n T = .ok (bs, s)) :
+theorem whnfLength (h : whnfTelescope (pureOps (.verified lim)) E d n T = .ok (bs, s)) :
     bs.length = n := by
   induction n generalizing d T bs s with
   | zero =>
@@ -74,8 +76,8 @@ theorem whnfLength (h : whnfTelescope (pureOps .verified) E d n T = .ok (bs, s))
 
 /-- **The reduced telescope has the type's value**: the closed telescope `whnfTelescope`
 returns is a well-denoted type with the same value as the input type. -/
-theorem telescopeDenoted (wf : EnvWF E) (claims : HarvestClaims E M ψ)
-    (run : whnfTelescope (pureOps .verified) E d n T = .ok (bs, s)) (fr : Frame d T)
+theorem telescopeDenoted (wf : EnvWF E) (claims : HarvestClaims lim E M ψ)
+    (run : whnfTelescope (pureOps (.verified lim)) E d n T = .ok (bs, s)) (fr : Frame d T)
     (ok : FvarsOk M ψ σ T) (wd : WellDenotedTy M ψ σ ρ₀ T) :
     WellDenotedTy M ψ σ ρ₀ (closeTelescope bs d (.sort s)) ∧
       eval M ψ σ ρ₀ T = eval M ψ σ ρ₀ (closeTelescope bs d (.sort s)) := by
@@ -131,8 +133,8 @@ theorem telescopeDenoted (wf : EnvWF E) (claims : HarvestClaims E M ψ)
     exact nomatch run
 
 /-- `reducedFormer` keeps the former's value and returns a type of `n` Π-binders over a sort. -/
-theorem reducedShape (wf : EnvWF E) (claims : HarvestClaims E M ψ)
-    {cv cv' : ConstantVal} (h : reducedFormer (pureOps .verified) E cv n = .ok cv')
+theorem reducedShape (wf : EnvWF E) (claims : HarvestClaims lim E M ψ)
+    {cv cv' : ConstantVal} (h : reducedFormer (pureOps (.verified lim)) E cv n = .ok cv')
     (fr : Frame 0 cv.type) (ok : FvarsOk M ψ σ₀ cv.type) (wd : WellDenotedTy M ψ σ₀ ρ₀ cv.type) :
     evalS M ψ cv.type = evalS M ψ cv'.type ∧ (cv'.type.stripPis n).isSome = true ∧
       ∃ s, piBody n cv'.type = .sort s := by
@@ -172,9 +174,9 @@ structure FamilyRead (A : ClassModel env₂ N C) (ψ : Name → Nat) (T : Expr) 
 `familyTelescope` returns for the class's inductive, at the major's levels, is a
 `FamilyRead`. -/
 theorem ClassModel.readFamily (A : ClassModel env₂ N C) (b : EnvModel V E) (hb : b.M = N)
-    (claims : HarvestClaims E N (A.assign ψ)) {cv : ConstantVal} {caps : IndCaps}
+    (claims : HarvestClaims lim E N (A.assign ψ)) {cv : ConstantVal} {caps : IndCaps}
     (lookup : E.find? C.ind = some (.indInfo cv caps)) (found : env₂.find? C.ind = some (.indInfo cv caps))
-    (run : familyTelescope (pureOps .verified) E cv caps = .ok T) :
+    (run : familyTelescope (pureOps (.verified lim)) E cv caps = .ok T) :
     ∃ s, FamilyRead A ψ (T.instantiateLevelParams cv.levelParams C.lvls) s := by
   have ⟨_, _, stored, levels, count, shape, value, _⟩ := A.ok.2.2.1 _ A.t.isLt
   rw [A.member, found, Option.some.injEq, ConstantInfo.indInfo.injEq] at stored
@@ -247,7 +249,7 @@ end
 section
 
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {I : IndSig env block raw env₂} {M N : Name → List Nat → V}
+  {raw : BlockShape} {I : IndSig lim env block raw env₂} {M N : Name → List Nat → V}
   {ψ : Name → Nat} {C : TargetMajor} {T : Expr} {s : Level} {n : Nat}
   {A : ClassModel env₂ N C} {ps args : List V}
 

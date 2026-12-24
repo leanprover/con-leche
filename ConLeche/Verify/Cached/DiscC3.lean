@@ -36,7 +36,7 @@ namespace ConLeche.Cached
 open ConLeche.Expr Std.WP
 open scoped Lean.Order
 
-variable {mode : CheckMode} {eager : Bool}
+variable {cfg : CoreConfig} {eager : Bool}
 
 /-! ## The residual and constructor-head readers -/
 
@@ -359,15 +359,15 @@ theorem wscoped_of_wscopedB {d : Nat} {e : Expr} (h : e.wscopedB d = true) :
 grind_pattern [conleche_grind] wscoped_of_wscopedB => e.wscopedB d
 
 /-- The proof-irrelevance certificate behind its mode gate. -/
-@[expose] def proofIrrelGate (mode : CheckMode) (r : CoreFns) (depth : Nat) (a b : Expr) : CheckM Bool :=
-  if mode.verifiedChecks then proofIrrel r depth a b else pure true
+@[expose] def proofIrrelGate (cfg : CoreConfig) (r : CoreFns) (depth : Nat) (a b : Expr) : CheckM Bool :=
+  if cfg.verifiedChecks then proofIrrel r depth a b else pure true
 
 theorem proofIrrelGate_of (r : CoreFns) (depth : Nat) (a b : Expr) :
     proofIrrelGate .verified r depth a b = proofIrrel r depth a b := by
   simp [proofIrrelGate, CheckMode.verifiedChecks]
 
 /-- The cached K rescue. -/
-@[expose] def mtcKI (mode : CheckMode) (fe : FEnv) (r₀ : CoreFnsC) (depth : Nat) (major : Expr)
+@[expose] def mtcKI (cfg : CoreConfig) (fe : FEnv) (r₀ : CoreFnsC) (depth : Nat) (major : Expr)
     (rl : RecRule)
     (cvj : ConstantVal) (cnP : Nat) (T : Name) : CheckCM MajorView := do
   let tmaj₀ ← r₀.infer true depth major
@@ -385,7 +385,7 @@ theorem proofIrrelGate_of (r : CoreFns) (depth : Nat) (a b : Expr) :
             Expr.leafGuard fab major) then do
           let tfab ← r₀.infer true depth fab
           if ← r₀.defeq depth tmaj tfab then
-            if ← certAtI mode (proofIrrelI r₀ depth fab major) then
+            if ← certAtI cfg (proofIrrelI r₀ depth fab major) then
               pure (ctorViewC fe fab)
             else pure (.stuck major)
           else pure (.stuck major)
@@ -418,11 +418,11 @@ theorem proofIrrelGate_of (r : CoreFns) (depth : Nat) (a b : Expr) :
   | _ => pure (.stuck major)
 
 /-- The cached rescue past its syntactic gates. -/
-@[expose] def mtcBodyI (mode : CheckMode) (fe : FEnv) (r₀ : CoreFnsC) (depth : Nat) (major : Expr)
+@[expose] def mtcBodyI (cfg : CoreConfig) (fe : FEnv) (r₀ : CoreFnsC) (depth : Nat) (major : Expr)
     (isK : Bool) (rl : RecRule)
     (cvj : ConstantVal) (cnP : Nat) (T : Name) (cvT : ConstantVal) (caps : IndCaps) :
     CheckCM MajorView :=
-  if isK = true then mtcKI mode fe r₀ depth major rl cvj cnP T
+  if isK = true then mtcKI cfg fe r₀ depth major rl cvj cnP T
   else match etaRescueTable? (fe.findTable? T) rl.ctor cvj cvT caps with
   | some tbl => mtcEtaI fe r₀ depth major T cvT tbl
   | none => pure (.stuck major)
@@ -430,7 +430,7 @@ theorem proofIrrelGate_of (r : CoreFns) (depth : Nat) (a b : Expr) :
 /-- `majorToCtorI` with its blocks named. -/
 theorem majorToCtorI_eq (fe : FEnv) (r₀ : CoreFnsC) (depth : Nat) (recName : Name) (isK : Bool)
     (rules : List RecRule) (major : Expr) :
-    majorToCtorI mode fe r₀ depth recName isK rules major =
+    majorToCtorI cfg fe r₀ depth recName isK rules major =
     (do
       let v ← pure (ctorViewC fe major)
       if v.isCtor then pure v else
@@ -439,7 +439,7 @@ theorem majorToCtorI_eq (fe : FEnv) (r₀ : CoreFnsC) (depth : Nat) (recName : N
         match fe.find? rl.ctor with
         | some (.ctorInfo cvj cnP _cnF T) =>
           match fe.find? T with
-          | some (.indInfo cvT caps) => mtcBodyI mode fe r₀ depth major isK rl cvj cnP T cvT caps
+          | some (.indInfo cvT caps) => mtcBodyI cfg fe r₀ depth major isK rl cvj cnP T cvT caps
           | _ => pure (.stuck major)
         | _ => pure (.stuck major)
       | _ => pure (.stuck major)) := by
@@ -450,7 +450,7 @@ section PureMtc
 variable {r : CoreFns} {d : Nat}
 
 /-- The pure K rescue past the major's type. -/
-@[expose] def mtcKCont (mode : CheckMode) (r : CoreFns) (depth : Nat) (major : Expr)
+@[expose] def mtcKCont (cfg : CoreConfig) (r : CoreFns) (depth : Nat) (major : Expr)
     (rl : RecRule) (cvj : ConstantVal) (cnP : Nat) (T : Name) (tmaj : Expr) : CheckM Expr :=
   match tmaj.getAppFn with
   | .const T' ust =>
@@ -462,7 +462,7 @@ variable {r : CoreFns} {d : Nat}
           r.inferIO depth (Expr.mkAppN (.const rl.ctor ust) (tmaj.getAppArgs.take cnP)) >>=
             fun tfab => r.defeq depth tmaj tfab >>= fun rd =>
             if rd then
-              proofIrrelGate mode r depth
+              proofIrrelGate cfg r depth
                   (Expr.mkAppN (.const rl.ctor ust) (tmaj.getAppArgs.take cnP)) major >>=
                 fun ok =>
                 if ok then pure (Expr.mkAppN (.const rl.ctor ust) (tmaj.getAppArgs.take cnP))
@@ -493,12 +493,12 @@ variable {r : CoreFns} {d : Nat}
   | _ => pure major
 
 /-- The pure rescue past its syntactic gates. -/
-@[expose] def mtcBodyP (mode : CheckMode) (r : CoreFns) (env : Env) (depth : Nat)
+@[expose] def mtcBodyP (cfg : CoreConfig) (r : CoreFns) (env : Env) (depth : Nat)
     (major : Expr) (isK : Bool) (rl : RecRule) (cvj : ConstantVal) (cnP : Nat) (T : Name)
     (cvT : ConstantVal) (caps : IndCaps) : CheckM Expr :=
   if isK = true then
     r.inferIO depth major >>= fun tm => r.whnf depth tm >>=
-      mtcKCont mode r depth major rl cvj cnP T
+      mtcKCont cfg r depth major rl cvj cnP T
   else match etaRescueTable? (env.findTable? T) rl.ctor cvj cvT caps with
   | some tbl =>
     r.inferIO depth major >>= fun tm => r.whnf depth tm >>=
@@ -507,14 +507,14 @@ variable {r : CoreFns} {d : Nat}
 
 /-- `majorToCtor` with its blocks named. -/
 theorem majorToCtor_eq (recName : Name) (isK : Bool) (rules : List RecRule) (major : Expr) :
-    majorToCtor mode r env d recName isK rules major =
+    majorToCtor cfg r env d recName isK rules major =
     (if isCtorApp env major then pure major else
     match rules with
     | [rl] =>
       match env.find? rl.ctor with
       | some (.ctorInfo cvj cnP _cnF T) =>
         match env.find? T with
-        | some (.indInfo cvT caps) => mtcBodyP mode r env d major isK rl cvj cnP T cvT caps
+        | some (.indInfo cvT caps) => mtcBodyP cfg r env d major isK rl cvj cnP T cvT caps
         | _ => pure major
       | _ => pure major
     | _ => pure major) := rfl
@@ -523,9 +523,9 @@ theorem majorToCtor_eq (recName : Name) (isK : Bool) (rules : List RecRule) (maj
 
 theorem mtc_isCtor {recName : Name} {isK : Bool} {rules : List RecRule} {major : Expr}
     (h : isCtorApp env major = true) :
-    majorToCtor mode r env d recName isK rules major = pure major := by
+    majorToCtor cfg r env d recName isK rules major = pure major := by
   rw [majorToCtor_eq]; simp only [h, ↓reduceIte]
-grind_pattern [conleche_grind] mtc_isCtor => majorToCtor mode r env d recName isK rules major where
+grind_pattern [conleche_grind] mtc_isCtor => majorToCtor cfg r env d recName isK rules major where
   guard isCtorApp env major = true
 
 theorem mtc_body {recName : Name} {isK : Bool} {rules : List RecRule} {major : Expr} {rl : RecRule}
@@ -533,11 +533,11 @@ theorem mtc_body {recName : Name} {isK : Bool} {rules : List RecRule} {major : E
     {caps : IndCaps} (h0 : isCtorApp env major = false) (h1 : rules = [rl])
     (h2 : env.find? rl.ctor = some (.ctorInfo cvj cnP cnF T))
     (h4 : env.find? T = some (.indInfo cvT caps)) :
-    majorToCtor mode r env d recName isK rules major =
-      mtcBodyP mode r env d major isK rl cvj cnP T cvT caps := by
+    majorToCtor cfg r env d recName isK rules major =
+      mtcBodyP cfg r env d major isK rl cvj cnP T cvT caps := by
   rw [majorToCtor_eq]; subst h1; simp only [h0, h2, h4, Bool.false_eq_true, ↓reduceIte]
 grind_pattern [conleche_grind] mtc_body =>
-    majorToCtor mode r env d recName isK rules major, [rl], ConstantInfo.ctorInfo cvj cnP cnF T,
+    majorToCtor cfg r env d recName isK rules major, [rl], ConstantInfo.ctorInfo cvj cnP cnF T,
       ConstantInfo.indInfo cvT caps where
   guard isCtorApp env major = false
   guard rules = [rl]
@@ -546,15 +546,15 @@ grind_pattern [conleche_grind] mtc_body =>
 
 theorem mtc_notSingle {recName : Name} {isK : Bool} {rules : List RecRule} {major : Expr}
     (h0 : isCtorApp env major = false) (h1 : ∀ rl, rules = [rl] → False) :
-    majorToCtor mode r env d recName isK rules major = pure major := by
+    majorToCtor cfg r env d recName isK rules major = pure major := by
   rw [majorToCtor_eq]; simp only [h0, Bool.false_eq_true, ↓reduceIte]
 
 theorem mtc_notCtor {recName : Name} {isK : Bool} {rules : List RecRule} {major : Expr} {rl : RecRule}
     (h0 : isCtorApp env major = false) (h1 : rules = [rl])
     (h2 : ∀ cvj cnP cnF T, env.find? rl.ctor = some (.ctorInfo cvj cnP cnF T) → False) :
-    majorToCtor mode r env d recName isK rules major = pure major := by
+    majorToCtor cfg r env d recName isK rules major = pure major := by
   rw [majorToCtor_eq]; subst h1; simp only [h0, Bool.false_eq_true, ↓reduceIte]
-grind_pattern [conleche_grind] mtc_notCtor => majorToCtor mode r env d recName isK rules major, [rl] where
+grind_pattern [conleche_grind] mtc_notCtor => majorToCtor cfg r env d recName isK rules major, [rl] where
   guard rules = [rl]
 
 theorem mtc_notInd {recName : Name} {isK : Bool} {rules : List RecRule} {major : Expr} {rl : RecRule}
@@ -562,10 +562,10 @@ theorem mtc_notInd {recName : Name} {isK : Bool} {rules : List RecRule} {major :
     (h0 : isCtorApp env major = false) (h1 : rules = [rl])
     (h2 : env.find? rl.ctor = some (.ctorInfo cvj cnP cnF T))
     (h4 : ∀ cvT caps, env.find? T = some (.indInfo cvT caps) → False) :
-    majorToCtor mode r env d recName isK rules major = pure major := by
+    majorToCtor cfg r env d recName isK rules major = pure major := by
   rw [majorToCtor_eq]; subst h1; simp only [h0, h2, Bool.false_eq_true, ↓reduceIte]
 grind_pattern [conleche_grind] mtc_notInd =>
-    majorToCtor mode r env d recName isK rules major, [rl], ConstantInfo.ctorInfo cvj cnP cnF T where
+    majorToCtor cfg r env d recName isK rules major, [rl], ConstantInfo.ctorInfo cvj cnP cnF T where
   guard rules = [rl]
   guard env.find? rl.ctor = some (.ctorInfo cvj cnP cnF T)
 
@@ -588,11 +588,11 @@ theorem mtcKC_spec (ih : SSimC .verified eager env r₀) {d : Nat}
       ih.defeq_spec, proofIrrelC_spec ih] <;> finish
 
 /-- The walk to a family's sort simulates its pure original. -/
-theorem formerSortLoopC_spec (ih : SSimC mode eager env r₀) :
-    ∀ {n d : Nat} {e : Expr} {s₀ : CState}, CSOK mode eager env s₀ → Expr.WScoped d e →
+theorem formerSortLoopC_spec (ih : SSimC cfg eager env r₀) :
+    ∀ {n d : Nat} {e : Expr} {s₀ : CState}, CSOK cfg eager env s₀ → Expr.WScoped d e →
       ⦃fun s => s = s₀⦄ formerSortLoopI r₀ d n e
-      ⦃fun v s' => CSOK mode eager env s' ∧
-        formerSortLoop (pureFns mode eager env).whnf d n e = .ok v; ⊤⦄ := by
+      ⦃fun v s' => CSOK cfg eager env s' ∧
+        formerSortLoop (pureFns cfg eager env).whnf d n e = .ok v; ⊤⦄ := by
   intro n
   induction n with
   | zero =>
@@ -605,12 +605,12 @@ theorem formerSortLoopC_spec (ih : SSimC mode eager env r₀) :
       vcgen [formerSortLoopI.eq_def, ih.whnf_spec, inst1M_eq, ihn] <;> finish
 
 /-- A family's sort at a use simulates its pure original; the former is closed. -/
-theorem formerNeverZeroC_spec (ih : SSimC mode eager env r₀) {cvT : ConstantVal} {caps : IndCaps}
+theorem formerNeverZeroC_spec (ih : SSimC cfg eager env r₀) {cvT : ConstantVal} {caps : IndCaps}
     {us : List Level} {s₀ : CState} (hcl : cvT.type.hasFvar = false)
-    (hs : CSOK mode eager env s₀) :
+    (hs : CSOK cfg eager env s₀) :
     ⦃fun s => s = s₀⦄ formerNeverZeroI r₀ cvT caps us
-    ⦃fun v s' => CSOK mode eager env s' ∧
-      formerNeverZeroAt (pureFns mode eager env).whnf cvT caps us = .ok v; ⊤⦄ := by
+    ⦃fun v s' => CSOK cfg eager env s' ∧
+      formerNeverZeroAt (pureFns cfg eager env).whnf cvT caps us = .ok v; ⊤⦄ := by
   have hw : Expr.WScoped 0 (cvT.type.instantiateLevelParams cvT.levelParams us) :=
     Expr.WScoped.of_not_hasFvar (by rw [hasFvar_instantiateLevelParams]; exact hcl)
   sym only [conleche_grind, formerNeverZeroAt] =>
@@ -620,13 +620,13 @@ theorem EnvWF.indTy_closed (henv : EnvWF env) {T : Name} {cvT : ConstantVal} {ca
     (h : env.find? T = some (.indInfo cvT caps)) : cvT.type.hasFvar = false :=
   (henv.consts _ (Env.find?_mem h)).1
 
-theorem mtcEtaC_spec (ih : SSimC mode eager env r₀) {d : Nat} {major : Expr} {T : Name}
+theorem mtcEtaC_spec (ih : SSimC cfg eager env r₀) {d : Nat} {major : Expr} {T : Name}
     {cvT : ConstantVal} {tbl : ProjTable} {s₀ : CState}
-    (hs : CSOK mode eager env s₀)
+    (hs : CSOK cfg eager env s₀)
     (hw : Expr.WScoped d major) (hst : isCtorApp env major = false) :
     ⦃fun s => s = s₀⦄ mtcEtaI (mkFEnv env) r₀ d major T cvT tbl
-    ⦃fun v s' => CSOK mode eager env s' ∧
-      ((pureFns mode eager env).inferIO d major >>= fun tm => (pureFns mode eager
+    ⦃fun v s' => CSOK cfg eager env s' ∧
+      ((pureFns cfg eager env).inferIO d major >>= fun tm => (pureFns cfg eager
           env).whnf d tm >>=
         mtcEtaCont d major T cvT tbl) = .ok v.expr ∧
       v.OK env ∧ Expr.WScoped d v.expr; ⊤⦄ := by
@@ -868,10 +868,10 @@ major's `margs`, read as lists past the case decision. -/
   else pure true
 
 /-- The pure ι certificate block behind its mode gate. -/
-@[expose] def iotaCertGate (mode : CheckMode) (r : CoreFns) (env : Env) (depth : Nat) (cv : ConstantVal)
+@[expose] def iotaCertGate (cfg : CoreConfig) (r : CoreFns) (env : Env) (depth : Nat) (cv : ConstantVal)
     (mI rP : Nat) (isK : Bool) (us : List Level) (args : List Expr) (usj : List Level) (cvj : ConstantVal)
     (induct : Name) (cnP : Nat) (rl : RecRule) (margs : List Expr) : CheckM Bool :=
-  if mode.verifiedChecks then iotaCertP r env depth cv mI rP isK us args usj cvj induct cnP rl margs
+  if cfg.verifiedChecks then iotaCertP r env depth cv mI rP isK us args usj cvj induct cnP rl margs
   else pure true
 
 /-- The firing tail of the pure ι step. -/
@@ -893,7 +893,7 @@ major's `margs`, read as lists past the case decision. -/
       match findRule rules cj with
       | some rl =>
         if major.getAppArgs.length = cnP + rl.nfields then
-          iotaCertGate mode r env depth cv mI rP isK us args usj cvj induct cnP rl major.getAppArgs >>=
+          iotaCertGate cfg r env depth cv mI rP isK us args usj cvj induct cnP rl major.getAppArgs >>=
             iotaRecFire cv us args rP cnP rl major.getAppArgs
         else pure none
       | none => pure none
@@ -904,15 +904,15 @@ major's `margs`, read as lists past the case decision. -/
 theorem iotaRecI_eq (fe : FEnv) (r₀ : CoreFnsC) (depth : Nat) (c : Name) (us : List Level)
     (cv : ConstantVal) (mI rP : Nat) (isK : Bool) (rules : List RecRule) (e : Expr)
     (args : Array Expr) :
-    iotaRecI mode fe r₀ depth c us cv mI rP isK rules e args =
+    iotaRecI cfg fe r₀ depth c us cv mI rP isK rules e args =
     (if (Expr.peelPis (mI + 1) cv.type).isSome = true then do
-      match ← prepareMajorI mode fe r₀ depth c isK rules (spineArg args mI) with
+      match ← prepareMajorI cfg fe r₀ depth c isK rules (spineArg args mI) with
       | .ctor major cj usj cvj cnP _ induct =>
         match findRule rules cj with
         | some rl => do
           let margs ← pure (getAppArgsArr major)
           if margs.size = cnP + rl.nfields then do
-            if ← certAtI mode
+            if ← certAtI cfg
                 (iotaCertI fe r₀ depth cv mI rP isK us args (mI + 1) cj cj usj cvj induct
                   cnP rl margs) then do
               let pn ← pure (Expr.dropArgs (args.size - rP) e)
@@ -933,15 +933,15 @@ theorem iotaRecI_eq (fe : FEnv) (r₀ : CoreFnsC) (depth : Nat) (c : Name) (us :
 
 /-- `iotaRec` with its continuation past the major named. -/
 theorem iotaRec_eq (r : CoreFns) (env : Env) (depth : Nat) (e : Expr) :
-    iotaRec mode r env depth e =
+    iotaRec cfg r env depth e =
     (match e.getAppFn with
     | .const c us =>
       match env.find? c with
       | some (.recInfo cv mI rP isK rules) =>
         if e.getAppArgs.length = mI + 1 ∧ us.length = cv.levelParams.length ∧
             (Expr.peelPis (mI + 1) cv.type).isSome = true then
-          prepareMajor mode r env depth c isK rules (e.getAppArgs.getD mI (.bvar 0)) >>=
-            iotaRecK (mode := mode) r env depth e.getAppArgs us cv mI rP isK rules
+          prepareMajor cfg r env depth c isK rules (e.getAppArgs.getD mI (.bvar 0)) >>=
+            iotaRecK (cfg := cfg) r env depth e.getAppArgs us cv mI rP isK rules
         else pure none
       | _ => pure none
     | _ => pure none) := rfl
@@ -955,43 +955,43 @@ variable {r : CoreFns} {d : Nat}
 theorem iotaRec_rec {e : Expr} {c : Name} {us : List Level} {cv : ConstantVal} {mI rP : Nat}
     {rules : List RecRule} (h1 : e.getAppFn = .const c us)
     (h2 : env.find? c = some (.recInfo cv mI rP isK rules)) :
-    iotaRec mode r env d e =
+    iotaRec cfg r env d e =
       if e.getAppArgs.length = mI + 1 ∧ us.length = cv.levelParams.length ∧
           (Expr.peelPis (mI + 1) cv.type).isSome = true then
-        prepareMajor mode r env d c isK rules (e.getAppArgs.getD mI (.bvar 0)) >>=
-          iotaRecK (mode := mode) r env d e.getAppArgs us cv mI rP isK rules
+        prepareMajor cfg r env d c isK rules (e.getAppArgs.getD mI (.bvar 0)) >>=
+          iotaRecK (cfg := cfg) r env d e.getAppArgs us cv mI rP isK rules
       else pure none := by
   rw [iotaRec_eq]; simp only [h1, h2]
 grind_pattern [conleche_grind] iotaRec_rec =>
-    iotaRec mode r env d e, Expr.const c us, ConstantInfo.recInfo cv mI rP isK rules where
+    iotaRec cfg r env d e, Expr.const c us, ConstantInfo.recInfo cv mI rP isK rules where
   guard e.getAppFn = .const c us
   guard env.find? c = some (.recInfo cv mI rP isK rules)
 
 theorem iotaRec_notconst {e : Expr} (h : ∀ c us, e.getAppFn = .const c us → False) :
-    iotaRec mode r env d e = pure none := by
+    iotaRec cfg r env d e = pure none := by
   rw [iotaRec_eq]; split
   · next h' => exact (h _ _ h').elim
   · rfl
 
 theorem iotaRec_notrec {e : Expr} {c : Name} {us : List Level} (h1 : e.getAppFn = .const c us)
     (h2 : ∀ cv mI rP isK rules, env.find? c = some (.recInfo cv mI rP isK rules) → False) :
-    iotaRec mode r env d e = pure none := by
+    iotaRec cfg r env d e = pure none := by
   rw [iotaRec_eq]; simp only [h1]
-grind_pattern [conleche_grind] iotaRec_notrec => iotaRec mode r env d e, Expr.const c us where
+grind_pattern [conleche_grind] iotaRec_notrec => iotaRec cfg r env d e, Expr.const c us where
   guard e.getAppFn = .const c us
 
 theorem iotaRecK_ctor {args : List Expr} {us : List Level} {cv : ConstantVal} {mI rP : Nat}
     {rules : List RecRule} {major : Expr} {cj : Name} {usj : List Level} {cvj : ConstantVal}
     {nP nF : Nat} {induct : Name} {rl : RecRule} (h1 : major.getAppFn = .const cj usj)
     (h2 : env.find? cj = some (.ctorInfo cvj nP nF induct)) (h3 : findRule rules cj = some rl) :
-    iotaRecK (mode := mode) r env d args us cv mI rP isK rules major =
+    iotaRecK (cfg := cfg) r env d args us cv mI rP isK rules major =
       if major.getAppArgs.length = nP + rl.nfields then
-        iotaCertGate mode r env d cv mI rP isK us args usj cvj induct nP rl major.getAppArgs >>=
+        iotaCertGate cfg r env d cv mI rP isK us args usj cvj induct nP rl major.getAppArgs >>=
           iotaRecFire cv us args rP nP rl major.getAppArgs
       else pure none := by
   rw [iotaRecK]; simp only [h1, h2, h3]
 grind_pattern [conleche_grind] iotaRecK_ctor =>
-    iotaRecK (mode := mode) r env d args us cv mI rP isK rules major, Expr.const cj usj,
+    iotaRecK (cfg := cfg) r env d args us cv mI rP isK rules major, Expr.const cj usj,
       ConstantInfo.ctorInfo cvj nP nF induct, some rl where
   guard major.getAppFn = .const cj usj
   guard env.find? cj = some (.ctorInfo cvj nP nF induct)
@@ -1001,20 +1001,20 @@ theorem iotaRecK_notctor {args : List Expr} {us : List Level} {cv : ConstantVal}
     {rules : List RecRule} {major : Expr} {cj : Name} {usj : List Level}
     (h1 : major.getAppFn = .const cj usj)
     (h2 : ∀ cvj nP nF T, env.find? cj = some (.ctorInfo cvj nP nF T) → False) :
-    iotaRecK (mode := mode) r env d args us cv mI rP isK rules major = pure none := by
+    iotaRecK (cfg := cfg) r env d args us cv mI rP isK rules major = pure none := by
   rw [iotaRecK]; simp only [h1]
 grind_pattern [conleche_grind] iotaRecK_notctor =>
-    iotaRecK (mode := mode) r env d args us cv mI rP isK rules major, Expr.const cj usj where
+    iotaRecK (cfg := cfg) r env d args us cv mI rP isK rules major, Expr.const cj usj where
   guard major.getAppFn = .const cj usj
 
 theorem iotaRecK_norule {args : List Expr} {us : List Level} {cv : ConstantVal} {mI rP : Nat}
     {rules : List RecRule} {major : Expr} {cj : Name} {usj : List Level} {cvj : ConstantVal}
     {nP nF : Nat} {induct : Name} (h1 : major.getAppFn = .const cj usj)
     (h2 : env.find? cj = some (.ctorInfo cvj nP nF induct)) (h3 : findRule rules cj = none) :
-    iotaRecK (mode := mode) r env d args us cv mI rP isK rules major = pure none := by
+    iotaRecK (cfg := cfg) r env d args us cv mI rP isK rules major = pure none := by
   rw [iotaRecK]; simp only [h1, h2, h3]
 grind_pattern [conleche_grind] iotaRecK_norule =>
-    iotaRecK (mode := mode) r env d args us cv mI rP isK rules major, Expr.const cj usj,
+    iotaRecK (cfg := cfg) r env d args us cv mI rP isK rules major, Expr.const cj usj,
       ConstantInfo.ctorInfo cvj nP nF induct where
   guard major.getAppFn = .const cj usj
   guard env.find? cj = some (.ctorInfo cvj nP nF induct)
@@ -1022,7 +1022,7 @@ grind_pattern [conleche_grind] iotaRecK_norule =>
 
 theorem iotaRecK_stuck {args : List Expr} {us : List Level} {cv : ConstantVal} {mI rP : Nat}
     {rules : List RecRule} {major : Expr} (h : isCtorApp env major = false) :
-    iotaRecK (mode := mode) r env d args us cv mI rP isK rules major = pure none := by
+    iotaRecK (cfg := cfg) r env d args us cv mI rP isK rules major = pure none := by
   rw [iotaRecK]
   unfold isCtorApp at h
   split
@@ -1033,7 +1033,7 @@ theorem iotaRecK_stuck {args : List Expr} {us : List Level} {cv : ConstantVal} {
     · rfl
   · rfl
 grind_pattern [conleche_grind] iotaRecK_stuck =>
-    iotaRecK (mode := mode) r env d args us cv mI rP isK rules major where
+    iotaRecK (cfg := cfg) r env d args us cv mI rP isK rules major where
   guard isCtorApp env major = false
 
 theorem iotaCertGate_of (r : CoreFns) (env : Env)
@@ -1068,23 +1068,23 @@ theorem pinArgsI_eq (lps : List Name) (us : List Level) (args : List Expr) (t : 
 
 /-- The canonical-index comparison (the ι batch) simulates its pure
 original. -/
-theorem iotaIndexOkC_spec (ih : SSimC mode eager env r₀) {d : Nat} {mI rP cnP : Nat}
-    {ty : Expr} {margs idx : List Expr} {s₀ : CState} (hs : CSOK mode eager env s₀)
+theorem iotaIndexOkC_spec (ih : SSimC cfg eager env r₀) {d : Nat} {mI rP cnP : Nat}
+    {ty : Expr} {margs idx : List Expr} {s₀ : CState} (hs : CSOK cfg eager env s₀)
     (hwty : Expr.WScoped d ty) (hwm : AllWS d margs) (hwi : AllWS d idx) :
     ⦃fun s => s = s₀⦄
       iotaIndexOkI r₀ d mI rP cnP ty margs idx
-    ⦃fun b s' => CSOK mode eager env s' ∧
-      iotaIndexOk (pureFns mode eager env) env d mI rP cnP ty margs idx = .ok b; ⊤⦄ := by
+    ⦃fun b s' => CSOK cfg eager env s' ∧
+      iotaIndexOk (pureFns cfg eager env) env d mI rP cnP ty margs idx = .ok b; ⊤⦄ := by
   sym only [conleche_grind, iotaIndexOk] =>
     vcgen [iotaIndexOkI.eq_def, piResidualM_eq, defEqListC_spec ih] <;> finish
 
 /-- The ι case split simulates its pure original. -/
-theorem iotaCase3C_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env) {isK : Bool}
-    {induct : Name} {us : List Level} {s₀ : CState} (hs : CSOK mode eager env s₀) :
+theorem iotaCase3C_spec (ih : SSimC cfg eager env r₀) (henv : EnvWF env) {isK : Bool}
+    {induct : Name} {us : List Level} {s₀ : CState} (hs : CSOK cfg eager env s₀) :
     ⦃fun s => s = s₀⦄ iotaCase3I r₀ (mkFEnv env).find?
       isK induct us
-    ⦃fun v s' => CSOK mode eager env s' ∧
-      iotaCase3At (pureFns mode eager env).whnf env.find? isK induct us = .ok v; ⊤⦄ := by
+    ⦃fun v s' => CSOK cfg eager env s' ∧
+      iotaCase3At (pureFns cfg eager env).whnf env.find? isK induct us = .ok v; ⊤⦄ := by
   rw [mkFEnv_find_fun]
   unfold iotaCase3I iotaCase3At
   split
@@ -1104,8 +1104,8 @@ theorem iotaCase3C_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env) {isK
     · sym only [conleche_grind] => vcgen <;> finish
 
 /-- The case-3 certificate block simulates its pure original. -/
-theorem iotaCertC_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env) {d : Nat} {s₀ : CState}
-    (hs : CSOK mode eager env s₀) (cv : ConstantVal) (mI rP : Nat) (isK : Bool) (us : List Level)
+theorem iotaCertC_spec (ih : SSimC cfg eager env r₀) (henv : EnvWF env) {d : Nat} {s₀ : CState}
+    (hs : CSOK cfg eager env s₀) (cv : ConstantVal) (mI rP : Nat) (isK : Bool) (us : List Level)
     {args : Array Expr} {k : Nat} (hargs : AllWS d (args.toList.take k)) (cj cjn : Name)
     (usj : List Level) {cvj : ConstantVal} (hfj : ctorVal? env cjn = some cvj) (induct : Name)
     (cnP : Nat)
@@ -1113,8 +1113,8 @@ theorem iotaCertC_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env) {d : 
     ⦃fun s => s = s₀⦄
       iotaCertI (mkFEnv env) r₀ d cv mI rP isK us args k cj cjn usj cvj induct
         cnP rl margs
-    ⦃fun b s' => CSOK mode eager env s' ∧
-      iotaCertP (pureFns mode eager env) env d cv mI rP isK us (args.toList.take k) usj cvj
+    ⦃fun b s' => CSOK cfg eager env s' ∧
+      iotaCertP (pureFns cfg eager env) env d cv mI rP isK us (args.toList.take k) usj cvj
         induct cnP rl margs.toList = .ok b; ⊤⦄ :=
           by
   obtain ⟨_, nF, _, hfj⟩ := ctorVal?_some hfj
@@ -1142,9 +1142,9 @@ theorem iotaRecC_spec (ih : SSimC .verified eager env r₀)
       getAppArgs_const', List.nil_append, length_take_of_le hk, Option.isSome_some,
       iotaCertGate_of, CheckMode.verifiedChecks, → EnvWF.rules_ok henv] =>
     vcgen [iotaRecI_eq, certAtI, instLevelParamsM_eq, prepareMajorC_spec ih,
-      iotaCertC_spec ih henv (mode := .verified) (eager := eager) (env := env),
+      iotaCertC_spec ih henv (cfg := .verified) (eager := eager) (env := env),
       ruleBodyAtM_spec (env := env),
-      markHypsM_spec (mode := .verified) (eager := eager) (env := env)] <;> finish
+      markHypsM_spec (cfg := .verified) (eager := eager) (env := env)] <;> finish
 
 end Walks
 

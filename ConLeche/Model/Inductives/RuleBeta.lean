@@ -19,6 +19,8 @@ on this.
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -57,7 +59,7 @@ open Sem SetModel SetTheory Tower
 
 universe w
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {I : IndSig env block raw env₂} {r : RecShape} {rl : RecRule}
+  {raw : BlockShape} {I : IndSig lim env block raw env₂} {r : RecShape} {rl : RecRule}
 
 section
 
@@ -71,7 +73,7 @@ theorem Stored.callArgs (S : I.Stored) (scope : ClassGenScoped I.gen.g) (q : I.R
       ((I.branches q.c).get q.j).tyD I.gen.pre.length = some (vs, res))
     (walk : targetPiDomsWith vs ((I.branches q.c).get q.j).tyN = some ws)
     (len : fs.length = ((I.branches q.c).get q.j).nF) :
-    MinorArgs I ((I.branches q.c).get q.j) vs ws I.gen.pre.length fs := by
+    MinorArgs lim I ((I.branches q.c).get q.j) vs ws I.gen.pre.length fs := by
   have ⟨_, _, slot, _, pre⟩ := S.minorAt scope q.c q.j
   have lt := (List.getElem?_eq_some_iff.mp pre).1
   have le := Nat.le_trans (Nat.le_add_right _ _) (Nat.le_of_lt lt)
@@ -161,7 +163,7 @@ hypothesis of the recorded recursive field, with the hypothesis function given b
 named recursor in `N`. -/
 theorem RuleAt.invoke (q : I.RuleAt r rl) (S : I.Stored) (scope : ClassGenScoped I.gen.g)
     (ag : AgreeOn I.headEnv (I.heads M) N) (hx : xs.length = I.gen.pre.length)
-    (a : MinorArgs I ((I.branches q.c).get q.j) vs ws I.gen.pre.length fs)
+    (a : MinorArgs lim I ((I.branches q.c).get q.j) vs ws I.gen.pre.length fs)
     {i t n : Nat} {e : Expr} (mem : (i, t, n) ∈ ((I.branches q.c).get q.j).calls)
     (gen : callExpr I.gen.g (classRecOf I.gen.rd.recCls I.gen.cvGs)
       (r.cvR.levelParams.map .param) (I.gen.pre.length + ((I.branches q.c).get q.j).nF)
@@ -255,7 +257,7 @@ theorem Stored.calls (hl : ls.length = r.cvR.levelParams.length)
     (fit : FitsS (I.recPrefix m.M ls) xs)
     (hf : FitsS (evalTele (I.heads m.M) (I.recAssign ls) (setFs σ₀ 0 xs)
       ((I.branches q.c).get q.j).nF ρ₀ ((I.branches q.c).get q.j).tyD) fs)
-    (a : MinorArgs I ((I.branches q.c).get q.j) vs ws I.gen.pre.length fs)
+    (a : MinorArgs lim I ((I.branches q.c).get q.j) vs ws I.gen.pre.length fs)
     (run : ((I.branches q.c).get q.j).calls.mapM (callExpr I.gen.g
       (classRecOf I.gen.rd.recCls I.gen.cvGs) (r.cvR.levelParams.map .param)
       (I.gen.pre.length + ((I.branches q.c).get q.j).nF) vs ws) = some es) :

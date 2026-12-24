@@ -23,7 +23,7 @@ namespace ConLeche.Cached
 
 open ConLeche Expr
 
-variable {mode : CheckMode} {eager : Bool} {env : Env}
+variable {cfg : CoreConfig} {eager : Bool} {env : Env}
 
 /-- The projections `ps` of `e`, innermost first. -/
 @[expose] def projChain (ps : List (Name × Nat)) (e : Expr) : Expr :=
@@ -103,9 +103,9 @@ theorem projChain_instantiateLift (ps : List (Name × Nat)) (e : Expr) (us : Lis
 variable {nv : Option Nat} {A : Nat → Prop}
 
 /-- Projections of a term that reduces as another. -/
-theorem _root_.ConLeche.WhnfLe.projs (hμ : mode.verifiedChecks = true) (hE : LoopEnv env) {d : Nat} :
-    ∀ (ps : List (Name × Nat)) {t q : Expr}, WhnfLe mode eager env d t q →
-      WhnfLe mode eager env d (projChain ps t) (projChain ps q)
+theorem _root_.ConLeche.WhnfLe.projs (hμ : cfg.verifiedChecks = true) (hE : LoopEnv env) {d : Nat} :
+    ∀ (ps : List (Name × Nat)) {t q : Expr}, WhnfLe cfg eager env d t q →
+      WhnfLe cfg eager env d (projChain ps t) (projChain ps q)
   | [], _, _, h => h
   | p :: ps, _, _, h => ConLeche.WhnfLe.projs hμ hE ps (.projArg hμ hE h.zero p.1 p.2)
 
@@ -127,15 +127,15 @@ theorem SpecRec.term_eq (sr : SpecRec) (as : List Expr) :
 /-- **The firing of a normalised rule.**  `R as`, for `R` a specialised recursor and `m` what its
 major premise is prepared to at every instance, reduces as the rule stored for `m`'s constructor,
 at the parameters, the constructor's fields and the further arguments. -/
-theorem _root_.ConLeche.OpenLe.fire (henv : EnvWF env) (hμ : mode.verifiedChecks = true)
+theorem _root_.ConLeche.OpenLe.fire (henv : EnvWF env) (hμ : cfg.verifiedChecks = true)
     (hE : LoopEnv env) {S : Array SpecRec} {sr : SpecRec} (hsr : SpecWF env S sr) {cv : ConstantVal}
     (hc : env.find? sr.recN = some (.recInfo cv sr.mI sr.rP sr.isK sr.rules))
     {as : List Expr} (hpos : sr.majorPos < as.length) {m : Expr} {cj : Name} {usj : List Level}
     {cvj : ConstantVal} {cnP cnF : Nat} {T : Name} {rl : RecRule} {nv' : Option Nat} {w : Expr}
     {ex : Nat} (hex : as.length = sr.majorPos + 1 + ex)
-    (hprep : ∀ d σ, Closing mode eager env d nv σ → WScoped d (sr.term as) →
+    (hprep : ∀ d σ, Closing cfg eager env d nv σ → WScoped d (sr.term as) →
       (sr.term as).looseBVarsBounded σ.length = true →
-      prepareMajor mode (pureFns mode eager env) env d sr.recN sr.isK sr.rules
+      prepareMajor cfg (pureFns cfg eager env) env d sr.recN sr.isK sr.rules
         ((as.getD sr.majorPos (.bvar 0)).instantiateLift σ) = .ok (m.instantiateLift σ))
     (has : ∀ d, WScoped d (sr.term as) → (∀ a ∈ as, WScoped d a) ∧ WScoped d m)
     (hab : ∀ k, (sr.term as).looseBVarsBounded k = true →
@@ -143,12 +143,12 @@ theorem _root_.ConLeche.OpenLe.fire (henv : EnvWF env) (hμ : mode.verifiedCheck
     (hmf : m.getAppFn = .const cj usj) (hcj : env.find? cj = some (.ctorInfo cvj cnP cnF T))
     (hrl : sr.rules.find? (fun r' => r'.ctor == cj) = some rl)
     (hml : m.getAppArgs.length = cnP + rl.nfields)
-    (hw : OpenLe mode eager env nv' (ex ≤ ·) (rawRule S sr cv.levelParams rl) w)
-    (hn : ∀ d σ, Closing mode eager env d nv σ → WScoped d (sr.term as) →
+    (hw : OpenLe cfg eager env nv' (ex ≤ ·) (rawRule S sr cv.levelParams rl) w)
+    (hn : ∀ d σ, Closing cfg eager env d nv σ → WScoped d (sr.term as) →
       (sr.term as).looseBVarsBounded σ.length = true → ∀ j a, nv' = some j →
       ((as.take sr.k) ++ m.getAppArgs.drop cnP).reverse[j]? = some a →
-      SuccField mode eager env d (a.instantiateLift σ)) :
-    OpenLe mode eager env nv AnyArgs (sr.term as)
+      SuccField cfg eager env d (a.instantiateLift σ)) :
+    OpenLe cfg eager env nv AnyArgs (sr.term as)
       (mkAppN (closeLams (sr.k + rl.nfields) w)
         ((as.take sr.k ++ m.getAppArgs.drop cnP) ++ as.drop (sr.majorPos + 1))) := by
   obtain ⟨cv', hc', hus, hpi⟩ := hsr.stored
@@ -280,38 +280,38 @@ theorem _root_.ConLeche.OpenLe.fire (henv : EnvWF env) (hμ : mode.verifiedCheck
 /-! ## The invariant -/
 
 /-- An entry of a memo of the loops: the unfolded key reduces as the unfolded answer. -/
-structure MemoLe (mode : CheckMode) (eager : Bool) (env : Env) (S : Array SpecRec) (nv : Option Nat)
+structure MemoLe (cfg : CoreConfig) (eager : Bool) (env : Env) (S : Array SpecRec) (nv : Option Nat)
     (A : Nat → Prop) (k v : Expr) : Prop where
   key : SpecOK S k 0
   val : SpecOK S v 0
-  le : OpenLe mode eager env nv A (unspec S k) (unspec S v)
+  le : OpenLe cfg eager env nv A (unspec S k) (unspec S v)
 
 /-- An answer `Nat.succ t` of `whnf`'s loop for a closed term, unfolded, is its own `whnf`: `t` is no
 literal. -/
-@[expose] def FinalOK (mode : CheckMode) (eager : Bool) (env : Env) (S : Array SpecRec) (v : Expr) :
+@[expose] def FinalOK (cfg : CoreConfig) (eager : Bool) (env : Env) (S : Array SpecRec) (v : Expr) :
     Prop :=
   v.isNatSuccApp = true → ∀ d, WScoped d (unspec S v) →
-    whnf mode eager env d (unspec S v) = .ok (unspec S v)
+    whnf cfg eager env d (unspec S v) = .ok (unspec S v)
 
 /-- A stored rule of the specialised recursor `sr`, for the constructor `c` and `ex` further
 arguments: λ-closed, and as the stored rule at the prefix. -/
-@[expose] def RuleOK (mode : CheckMode) (eager : Bool) (env : Env) (S : Array SpecRec) (sr : SpecRec)
+@[expose] def RuleOK (cfg : CoreConfig) (eager : Bool) (env : Env) (S : Array SpecRec) (sr : SpecRec)
     (c : Name) (ex : Nat) (b : Expr) : Prop :=
   ∃ cv rl w, env.find? sr.recN = some (.recInfo cv sr.mI sr.rP sr.isK sr.rules) ∧
     sr.rules.find? (fun r => r.ctor == c) = some rl ∧ b = closeLams (sr.k + rl.nfields) w ∧
-    SpecOK S w 0 ∧ OpenLe mode eager env (sr.natVar (mkFEnv env) rl) (ex ≤ ·)
+    SpecOK S w 0 ∧ OpenLe cfg eager env (sr.natVar (mkFEnv env) rl) (ex ≤ ·)
       (rawRule S sr cv.levelParams rl) (unspec S w)
 
 /-- A normalised value of the definition `n.{us}`, for `nargs` arguments. -/
-@[expose] def HotOK (mode : CheckMode) (eager : Bool) (env : Env) (S : Array SpecRec) (n : Name)
+@[expose] def HotOK (cfg : CoreConfig) (eager : Bool) (env : Env) (S : Array SpecRec) (n : Name)
     (us : List Level) (nargs : Nat) (b : Expr) : Prop :=
   ∃ cv v h w, env.find? n = some (.defnInfo cv v h) ∧
     let v := v.instantiateLevelParams cv.levelParams us
     b = withLamBody (lamCount v) v w ∧ SpecOK S w 0 ∧
-      OpenLe mode eager env none (nargs - lamCount v ≤ ·) (v.lamBody (lamCount v)) (unspec S w)
+      OpenLe cfg eager env none (nargs - lamCount v ≤ ·) (v.lamBody (lamCount v)) (unspec S w)
 
 /-- **The invariant of the loops' state.** -/
-structure LoopOK (mode : CheckMode) (eager : Bool) (env : Env) (l : LoopState) : Prop where
+structure LoopOK (cfg : CoreConfig) (eager : Bool) (env : Env) (l : LoopState) : Prop where
   lits : l.specs ≠ #[] → LoopEnv env
   specs : ∀ (i : Nat) (sr : SpecRec), l.specs[i]? = some sr → SpecWF env l.specs sr
   hyps : ∀ (e : Expr) (u : Unit), l.hyps[e]? = some u → e.looseBVarsBounded 0 = true
@@ -320,26 +320,26 @@ structure LoopOK (mode : CheckMode) (eager : Bool) (env : Env) (l : LoopState) :
   projIx : ∀ (i : Nat) (sn : Name) (j i' : Nat), l.projIx[(i, sn, j)]? = some i' →
     ∃ sr, l.specs[i]? = some sr ∧ l.specs[i']? = some { sr with projs := sr.projs ++ [(sn, j)] }
   ruleC : ∀ (i : Nat) (c : Name) (ex : Nat) (b : Expr), l.ruleC[(i, c, ex)]? = some b →
-    ∃ sr, l.specs[i]? = some sr ∧ RuleOK mode eager env l.specs sr c ex b
+    ∃ sr, l.specs[i]? = some sr ∧ RuleOK cfg eager env l.specs sr c ex b
   hotC : ∀ (n : Name) (us : List Level) (nargs : Nat) (b : Expr), l.hotC[(n, us, nargs)]? = some b →
-    HotOK mode eager env l.specs n us nargs b
+    HotOK cfg eager env l.specs n us nargs b
   coreC : ∀ k v, l.coreC[k]? = some v →
-    k.looseBVarsBounded 0 = true ∧ MemoLe mode eager env l.specs none AnyArgs k v
+    k.looseBVarsBounded 0 = true ∧ MemoLe cfg eager env l.specs none AnyArgs k v
   whnfC : ∀ k v, l.whnfC[k]? = some v →
-    k.looseBVarsBounded 0 = true ∧ MemoLe mode eager env l.specs none (· = 0) k v ∧
-      FinalOK mode eager env l.specs v
-  openCoreC : ∀ k v, l.openCoreC[k]? = some v → MemoLe mode eager env l.specs l.natVar AnyArgs k v
-  openWhnfC : ∀ k v, l.openWhnfC[k]? = some v → MemoLe mode eager env l.specs l.natVar (· = 0) k v
+    k.looseBVarsBounded 0 = true ∧ MemoLe cfg eager env l.specs none (· = 0) k v ∧
+      FinalOK cfg eager env l.specs v
+  openCoreC : ∀ k v, l.openCoreC[k]? = some v → MemoLe cfg eager env l.specs l.natVar AnyArgs k v
+  openWhnfC : ∀ k v, l.openWhnfC[k]? = some v → MemoLe cfg eager env l.specs l.natVar (· = 0) k v
   outC : ∀ e r, l.outC[e]? = some r → SpecOK l.specs e 0 ∧ r.getD e = unspec l.specs e
   inC : ∀ e e', l.inC[e]? = some e' → SpecOK l.specs e' 0 ∧ unspec l.specs e' = e
 
 /-- A declaration's loops at its start. -/
-theorem LoopOK.empty (b : Bool) : LoopOK mode eager env { enabled := b } := by
+theorem LoopOK.empty (b : Bool) : LoopOK cfg eager env { enabled := b } := by
   constructor <;> (intros; simp_all)
 
 /-- The invariant does not read the flag. -/
-theorem LoopOK.enabled {l : LoopState} (h : LoopOK mode eager env l) (b : Bool) :
-    LoopOK mode eager env { l with enabled := b } :=
+theorem LoopOK.enabled {l : LoopState} (h : LoopOK cfg eager env l) (b : Bool) :
+    LoopOK cfg eager env { l with enabled := b } :=
   ⟨h.lits, h.specs, h.hyps, h.specIx, h.projIx, h.ruleC, h.hotC, h.coreC, h.whnfC, h.openCoreC,
     h.openWhnfC, h.outC, h.inC⟩
 
@@ -366,28 +366,28 @@ theorem rawRule_grow (hS : SpecsLe S S') {sr : SpecRec} (h : SpecWF env S sr) (l
     (rl : RecRule) : rawRule S' sr lps rl = rawRule S sr lps rl := by
   unfold rawRule; rw [unspec_map_grow hS h.ok]
 
-theorem MemoLe.grow (hS : SpecsLe S S') {k v : Expr} (h : MemoLe mode eager env S nv A k v) :
-    MemoLe mode eager env S' nv A k v :=
+theorem MemoLe.grow (hS : SpecsLe S S') {k v : Expr} (h : MemoLe cfg eager env S nv A k v) :
+    MemoLe cfg eager env S' nv A k v :=
   ⟨h.key.grow hS, h.val.grow hS, by rw [unspec_grow hS h.key, unspec_grow hS h.val]; exact h.le⟩
 
 theorem FinalOK.grow (hS : SpecsLe S S') {v : Expr} (hv : SpecOK S v 0)
-    (h : FinalOK mode eager env S v) : FinalOK mode eager env S' v := fun hs d hw => by
+    (h : FinalOK cfg eager env S v) : FinalOK cfg eager env S' v := fun hs d hw => by
   rw [unspec_grow hS hv] at hw ⊢; exact h hs d hw
 
 theorem RuleOK.grow (hS : SpecsLe S S') {sr : SpecRec} (hsr : SpecWF env S sr) {c : Name} {ex : Nat}
-    {b : Expr} (h : RuleOK mode eager env S sr c ex b) : RuleOK mode eager env S' sr c ex b := by
+    {b : Expr} (h : RuleOK cfg eager env S sr c ex b) : RuleOK cfg eager env S' sr c ex b := by
   obtain ⟨cv, rl, w, h₁, h₂, h₃, h₄, h₅⟩ := h
   exact ⟨cv, rl, w, h₁, h₂, h₃, h₄.grow hS, by rw [rawRule_grow hS hsr, unspec_grow hS h₄]; exact h₅⟩
 
 theorem HotOK.grow (hS : SpecsLe S S') {n : Name} {us : List Level} {nargs : Nat} {b : Expr}
-    (h : HotOK mode eager env S n us nargs b) : HotOK mode eager env S' n us nargs b := by
+    (h : HotOK cfg eager env S n us nargs b) : HotOK cfg eager env S' n us nargs b := by
   obtain ⟨cv, v, hn, w, h₁, h₂, h₃, h₄⟩ := h
   exact ⟨cv, v, hn, w, h₁, h₂, h₃.grow hS, by rw [unspec_grow hS h₃]; exact h₄⟩
 
 /-- **One more specialised recursor keeps the invariant.** -/
-theorem LoopOK.push {l : LoopState} (h : LoopOK mode eager env l) (hE : LoopEnv env) {sr : SpecRec}
+theorem LoopOK.push {l : LoopState} (h : LoopOK cfg eager env l) (hE : LoopEnv env) {sr : SpecRec}
     (hsr : SpecWF env (l.specs.push sr) sr) :
-    LoopOK mode eager env { l with specs := l.specs.push sr } := by
+    LoopOK cfg eager env { l with specs := l.specs.push sr } := by
   have hS := SpecsLe.push l.specs sr
   refine ⟨fun _ => hE, fun i sr' hi => ?_, h.hyps, fun e k i hi => ?_, fun i sn j i' hi => ?_,
     fun i c ex b hi => ?_, fun n us nargs b hi => (h.hotC n us nargs b hi).grow hS,
@@ -411,13 +411,13 @@ theorem LoopOK.push {l : LoopState} (h : LoopOK mode eager env l) (hE : LoopEnv 
   · obtain ⟨h₁, h₂⟩ := h.inC e e' he
     exact ⟨h₁.grow hS, by rw [unspec_grow hS h₁]; exact h₂⟩
 
-theorem LoopOK.fulls {l : LoopState} (h : LoopOK mode eager env l) : OutsFull l.specs :=
+theorem LoopOK.fulls {l : LoopState} (h : LoopOK cfg eager env l) : OutsFull l.specs :=
   fun j sr hj i hi => by
     have := h.specs j sr hj
     rw [this.out]
     exact hasLooseBVar_mkAppN.mpr (.inr (this.full i hi))
 
-theorem LoopOK.outs {l : LoopState} (h : LoopOK mode eager env l) : OutsOK l.specs := fun j sr hj => by
+theorem LoopOK.outs {l : LoopState} (h : LoopOK cfg eager env l) : OutsOK l.specs := fun j sr hj => by
   have := h.specs j sr hj
   rw [this.out, bounded_mkAppN_iff]
   exact ⟨rfl, this.bd⟩

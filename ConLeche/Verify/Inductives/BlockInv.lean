@@ -217,7 +217,7 @@ theorem checkBlockInds_shape {env envI : Env} {p : BlockShape} {isRec : Bool}
 /-- **A member under check, against what the stream declares**: its former at its telescope is
 the declared one where that shows a telescope, else the declared one's reduct, the declared type
 checked and the two compared. -/
-structure MemberAt (env : Env) (nP : Nat) (m : MemberShape) : Prop where
+structure MemberAt (lim : Nat) (env : Env) (nP : Nat) (m : MemberShape) : Prop where
   name : m.cvT.name = m.declared.name
   lps : m.cvT.levelParams = m.declared.levelParams
   how : (formerDefHeaded m.declared = false ∧ m.cvT = m.declared) ∨
@@ -230,7 +230,7 @@ structure MemberAt (env : Env) (nP : Nat) (m : MemberShape) : Prop where
 theorem reduceMember_inv {env : Env} {nP : Nat} {m₀ m : MemberShape}
     (hd₀ : m₀.declared = m₀.cvT)
     (h : reduceMember (m := CheckM) (pureOps (.verified lim)) env m₀ nP = .ok m) :
-    MemberAt env nP m ∧ m.declared = m₀.declared ∧ m.nIdx = m₀.nIdx ∧ m.ctors = m₀.ctors := by
+    MemberAt lim env nP m ∧ m.declared = m₀.declared ∧ m.nIdx = m₀.nIdx ∧ m.ctors = m₀.ctors := by
   unfold reduceMember at h
   by_cases hd : formerDefHeaded m₀.cvT = true
   · rw [ite_eq_left hd] at h
@@ -269,7 +269,7 @@ theorem reduceMember_inv {env : Env} {nP : Nat} {m₀ m : MemberShape}
 theorem reduceMembers_inv {env : Env} {nP : Nat} :
     ∀ {l l' : List MemberShape}, (∀ m ∈ l, m.declared = m.cvT) →
       reduceMembers (m := CheckM) (pureOps (.verified lim)) env nP l = .ok l' →
-      (∀ m ∈ l', MemberAt env nP m) ∧ l'.map (·.declared) = l.map (·.declared) ∧
+      (∀ m ∈ l', MemberAt lim env nP m) ∧ l'.map (·.declared) = l.map (·.declared) ∧
         l'.map (·.cvT.name) = l.map (·.cvT.name) ∧ l'.map (·.nIdx) = l.map (·.nIdx) ∧
         l'.map (·.ctors) = l.map (·.ctors)
   | [], l', _, h => by

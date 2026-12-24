@@ -44,7 +44,7 @@ open Expr
 open Std.WP
 open scoped Lean.Order
 
-variable {mode : CheckMode}
+variable {cfg : CoreConfig}
 
 /-! ## 1. Scoping
 
@@ -295,7 +295,7 @@ theorem checkBlockTablesS_run (env : Env) :
 /-- The constructors' stage stores fvar-free constructor types. -/
 theorem checkBlockCtors_types {env₀ env : Env} {q : BlockShape}
     {l : List MemberShape}
-    (h : checkBlockCtors (pureOps mode) env₀ env q l = .ok ()) :
+    (h : checkBlockCtors (pureOps cfg) env₀ env q l = .ok ()) :
     ∀ ctorList ∈ l.map (·.ctors), ∀ c ∈ ctorList, WScoped 0 c.1.type := by
   obtain ⟨_, -, hall⟩ := checkBlockCtors_inv h
   intro ctorList hctor c hc

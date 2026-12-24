@@ -22,7 +22,7 @@ namespace ConLeche
 
 open Expr
 
-variable {mode : CheckMode} {eager : Bool} {env : Env} {d : Nat} {nv : Option Nat} {A : Nat → Prop}
+variable {cfg : CoreConfig} {eager : Bool} {env : Env} {d : Nat} {nv : Option Nat} {A : Nat → Prop}
 
 /-- **A stored rule's body as the ι step's memo holds it** (`ruleBodyAtM`):
 the right-hand side's body under its `rP + nfields` λs at the levels
@@ -217,15 +217,15 @@ theorem whnfCore_iota_inst (henv : EnvWF env) {e m : Expr} {c cj : Name} {us usj
     {rl : RecRule} (hf : e.getAppFn = .const c us)
     (hc : env.find? c = some (.recInfo cv mI rP isK rules)) (hlen : e.getAppArgs.length = mI + 1)
     (hus : us.length = cv.levelParams.length) (hpi : (Expr.peelPis (mI + 1) cv.type).isSome = true)
-    {σ : List Expr} (hσ : Closing mode eager env d nv σ)
+    {σ : List Expr} (hσ : Closing cfg eager env d nv σ)
     (hb : e.looseBVarsBounded σ.length = true) (hm : m.looseBVarsBounded σ.length = true)
-    (hprep : prepareMajor mode (pureFns mode eager env) env d c isK rules
+    (hprep : prepareMajor cfg (pureFns cfg eager env) env d c isK rules
         ((e.getAppArgs.getD mI (.bvar 0)).instantiateLift σ) = .ok (m.instantiateLift σ))
     (hmf : m.getAppFn = .const cj usj) (hcj : env.find? cj = some (.ctorInfo cvj cnP cnF T))
     (hrl : rules.find? (fun r' => r'.ctor == cj) = some rl)
     (hml : m.getAppArgs.length = cnP + rl.nfields)
     (hno : iotaNoCert env.find? isK T (recFireLevelCount rl cvj.levelParams) = true) :
-    whnfCore mode eager env d (e.instantiateLift σ) = whnfCore mode eager env d
+    whnfCore cfg eager env d (e.instantiateLift σ) = whnfCore cfg eager env d
       ((ruleAt rl c cv.levelParams us (e.getAppArgs.take rP)
         (m.getAppArgs.drop cnP)).instantiateLift σ) := by
   have hmem := List.mem_of_find?_eq_some hrl
@@ -244,7 +244,7 @@ theorem whnfCore_iota_inst (henv : EnvWF env) {e m : Expr} {c cj : Name} {us usj
     have hlt : mI < e.getAppArgs.length := by omega
     rw [ha', List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_map,
       List.getElem?_eq_getElem hlt]; rfl
-  have hfire := iotaRec_fire (mode := mode) (r := pureFns mode eager env) (d := d) hf' hc
+  have hfire := iotaRec_fire (cfg := cfg) (r := pureFns cfg eager env) (d := d) hf' hc
     (by rw [ha', List.length_map]; exact hlen) hus hpi (by rw [hgd]; exact hprep) hmf' hcj hrl
     (by rw [hma', List.length_map]; exact hml) hno
   rw [whnfCore_iota hf' hc (by rw [ha', List.length_map]; exact hlen) hfire,
@@ -264,9 +264,9 @@ theorem OpenLe.iota (henv : EnvWF env) {e m : Expr} {c cj : Name} {us usj : List
     {rl : RecRule} (hf : e.getAppFn = .const c us)
     (hc : env.find? c = some (.recInfo cv mI rP isK rules)) (hlen : e.getAppArgs.length = mI + 1)
     (hus : us.length = cv.levelParams.length) (hpi : (Expr.peelPis (mI + 1) cv.type).isSome = true)
-    (hprep : ∀ d σ, Closing mode eager env d nv σ → WScoped d e →
+    (hprep : ∀ d σ, Closing cfg eager env d nv σ → WScoped d e →
       e.looseBVarsBounded σ.length = true →
-      prepareMajor mode (pureFns mode eager env) env d c isK rules
+      prepareMajor cfg (pureFns cfg eager env) env d c isK rules
         ((e.getAppArgs.getD mI (.bvar 0)).instantiateLift σ) = .ok (m.instantiateLift σ))
     (hmws : ∀ d, WScoped d e → WScoped d m)
     (hmbd : ∀ k, e.looseBVarsBounded k = true → m.looseBVarsBounded k = true)
@@ -274,7 +274,7 @@ theorem OpenLe.iota (henv : EnvWF env) {e m : Expr} {c cj : Name} {us usj : List
     (hrl : rules.find? (fun r' => r'.ctor == cj) = some rl)
     (hml : m.getAppArgs.length = cnP + rl.nfields)
     (hno : iotaNoCert env.find? isK T (recFireLevelCount rl cvj.levelParams) = true) :
-    OpenLe mode eager env nv A e
+    OpenLe cfg eager env nv A e
       (ruleAt rl c cv.levelParams us (e.getAppArgs.take rP) (m.getAppArgs.drop cnP)) := by
   have hmem := List.mem_of_find?_eq_some hrl
   have hr := RuleClosed.of_mem henv hc hmem

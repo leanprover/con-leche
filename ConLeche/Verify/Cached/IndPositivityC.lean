@@ -69,10 +69,10 @@ theorem replaceAppsC_fun (f : Name → List Level → Option Expr) (b n : Nat) :
     Expr.replaceAppsC f b n = fun e => e.replaceApps f b n := by
   funext e; exact Expr.replaceAppsC_spec
 
-variable (mode : CheckMode) (fe : FEnv)
+variable (cfg : CoreConfig) (fe : FEnv)
 
 theorem checkSpineAtC_eq (d : Nat) : ∀ (t : Expr) (as : List Expr),
-    checkSpineAtC mode fe d t as = checkSpineAt (sharedOpsC mode fe) fe.env d t as
+    checkSpineAtC cfg.mode fe d t as = checkSpineAt (sharedOpsC cfg.mode fe) fe.env d t as
   | _, [] => rfl
   | t, a :: as => by
     cases t <;> simp only [checkSpineAtC, checkSpineAt, Expr.instantiate1C_spec,
@@ -80,15 +80,15 @@ theorem checkSpineAtC_eq (d : Nat) : ∀ (t : Expr) (as : List Expr),
 
 theorem familyKeyCheckC_eq (find? : Name → Option ConstantInfo) (d : Nat) (c : Name)
     (us : List Level) (ds : List Expr) :
-    familyKeyCheckC mode fe find? d c us ds =
-      familyKeyCheck (sharedOpsC mode fe) fe.env find? d c us ds := by
+    familyKeyCheckC cfg.mode fe find? d c us ds =
+      familyKeyCheck (sharedOpsC cfg.mode fe) fe.env find? d c us ds := by
   simp only [familyKeyCheckC, familyKeyCheck, familyTelescopeC_eq, checkSpineAtC_eq,
     Expr.instLevelParams_spec] <;> rfl
 
 theorem familyKeyChecksC_eq (find? : Name → Option ConstantInfo) (d : Nat)
     (us : List Level) (ds : List Expr) : ∀ cs : List Name,
-    familyKeyChecksC mode fe find? d us ds cs =
-      familyKeyChecks (sharedOpsC mode fe) fe.env find? d us ds cs
+    familyKeyChecksC cfg.mode fe find? d us ds cs =
+      familyKeyChecks (sharedOpsC cfg.mode fe) fe.env find? d us ds cs
   | [] => rfl
   | c :: cs => by
     simp only [familyKeyChecksC, familyKeyChecks, familyKeyCheckC_eq, familyKeyChecksC_eq _ _ _ _ cs]
@@ -109,7 +109,7 @@ theorem nestCrestC_eq (names : List Name) (us : List Level) (ds holes : List Exp
   simp only [nestCrestC, nestCrest, nestCanonCrestC_eq, replaceFVarsC_fun]
 
 theorem nestInstTypeC_eq (ctx : NestCtx) (hi : Nat) (key : NestKey) :
-    nestInstTypeC mode ctx fe hi key = nestInstType ctx (sharedOpsC mode fe) fe.env hi key := by
+    nestInstTypeC cfg.mode ctx fe hi key = nestInstType ctx (sharedOpsC cfg.mode fe) fe.env hi key := by
   simp only [nestInstTypeC, nestInstType, familyTelescopeC_eq, Expr.instPisWithC_eq,
     Expr.instLevelParams_spec, Expr.nestOccC_spec] <;> rfl
 
@@ -133,8 +133,8 @@ theorem nestCtorsC_eq (ctx : NestCtx) (fuelOf : Expr → Nat)
       CheckCM (NestFieldKind × Expr × NestState))
     (prog : List NestHole) (hi : Nat) (us : List Level) (ds : List Expr) (names : List Name)
     (holes : List Expr) : ∀ (cs : List (ConstantVal × Nat)) (st : NestState),
-      nestCtorsC mode ctx fe fuelOf rec prog hi us ds names holes cs st =
-        nestCtors ctx (sharedOpsC mode fe) fe.env (fun crest => rec (fuelOf crest)) prog hi us ds
+      nestCtorsC cfg.mode ctx fe fuelOf rec prog hi us ds names holes cs st =
+        nestCtors ctx (sharedOpsC cfg.mode fe) fe.env (fun crest => rec (fuelOf crest)) prog hi us ds
           names holes cs st
   | [], _ => rfl
   | (cv, nF) :: cs, st => by
@@ -146,16 +146,16 @@ theorem nestCtorsC_eq (ctx : NestCtx) (fuelOf : Expr → Nat)
 
 theorem nestGrowGroupC_eq (ctx : NestCtx) (hi : Nat) (us : List Level) (ds : List Expr) :
     ∀ (cs : List Name) (grp : List (Name × Expr)),
-      nestGrowGroupC mode ctx fe hi us ds cs grp =
-        nestGrowGroup ctx (sharedOpsC mode fe) fe.env hi us ds cs grp
+      nestGrowGroupC cfg.mode ctx fe hi us ds cs grp =
+        nestGrowGroup ctx (sharedOpsC cfg.mode fe) fe.env hi us ds cs grp
   | [], _ => rfl
   | c :: cs, grp => by
     simp only [nestGrowGroupC, nestGrowGroup, nestInstTypeC_eq, nestGrowGroupC_eq ctx hi us ds cs]
 
 theorem checkStructFieldSortsIC_eq (isProp large : Bool) (s : Level) (nP : Nat)
     (fvs idxArgs : List Expr) : ∀ j,
-      checkStructFieldSortsIC mode fe isProp large s nP fvs idxArgs j =
-        checkStructFieldSortsI (sharedOpsC mode fe) fe.env isProp large s nP fvs idxArgs j
+      checkStructFieldSortsIC cfg.mode fe isProp large s nP fvs idxArgs j =
+        checkStructFieldSortsI (sharedOpsC cfg.mode fe) fe.env isProp large s nP fvs idxArgs j
   | 0 => rfl
   | j + 1 => by
     simp only [checkStructFieldSortsIC, checkStructFieldSortsI,
@@ -163,8 +163,8 @@ theorem checkStructFieldSortsIC_eq (isProp large : Bool) (s : Level) (nP : Nat)
     rfl
 
 theorem nestFrameSortsC_eq (sort : Level) (hi : Nat) :
-    ∀ cs os, nestFrameSortsC mode fe sort hi cs os =
-      nestFrameSorts (sharedOpsC mode fe) fe.env sort hi cs os
+    ∀ cs os, nestFrameSortsC cfg.mode fe sort hi cs os =
+      nestFrameSorts (sharedOpsC cfg.mode fe) fe.env sort hi cs os
   | c :: cs, o :: os => by
     simp only [nestFrameSortsC, nestFrameSorts, openPisAtFvarsC_eq, checkStructFieldSortsIC_eq,
       nestFrameSortsC_eq sort hi cs os]
@@ -176,8 +176,8 @@ theorem nestFrameC_eq (ctx : NestCtx)
       CheckCM (NestFieldKind × Expr × NestState))
     (prog : List NestHole) (hi : Nat) (us : List Level) (ds : List Expr) (nPc : Nat)
     (grp : List (Name × Expr)) (st : NestState) :
-    nestFrameC mode ctx fe rec prog hi us ds nPc grp st =
-      nestFrame ctx (sharedOpsC mode fe) fe.env rec prog hi us ds nPc grp st := by
+    nestFrameC cfg.mode ctx fe rec prog hi us ds nPc grp st =
+      nestFrame ctx (sharedOpsC cfg.mode fe) fe.env rec prog hi us ds nPc grp st := by
   simp only [nestFrameC, nestFrame, familyKeyChecksC_eq, nestCtorsC_eq, nestFrameSortsC_eq]
 
 theorem nestContNewC_eq (ctx : NestCtx)
@@ -185,8 +185,8 @@ theorem nestContNewC_eq (ctx : NestCtx)
       CheckCM (NestFieldKind × Expr × NestState))
     (prog : List NestHole) (kb : Nat) (n : Name) (us : List Level) (ds : List Expr) (nPc : Nat)
     (cty : Expr) (st : NestState) :
-    nestContNewC mode ctx fe rec prog kb n us ds nPc cty st =
-      nestContNew ctx (sharedOpsC mode fe) fe.env rec prog kb n us ds nPc cty st := by
+    nestContNewC cfg.mode ctx fe rec prog kb n us ds nPc cty st =
+      nestContNew ctx (sharedOpsC cfg.mode fe) fe.env rec prog kb n us ds nPc cty st := by
   simp only [nestContNewC, nestContNew, nestGrowGroupC_eq, nestFrameC_eq]
 
 theorem nestContKeyC_eq (ctx : NestCtx)
@@ -194,8 +194,8 @@ theorem nestContKeyC_eq (ctx : NestCtx)
       CheckCM (NestFieldKind × Expr × NestState))
     (prog : List NestHole) (kb : Nat) (n : Name) (us : List Level) (ds : List Expr) (nPc : Nat)
     (cty : Expr) (st : NestState) :
-    nestContKeyC mode ctx fe rec prog kb n us ds nPc cty st =
-      nestContKey ctx (sharedOpsC mode fe) fe.env rec prog kb n us ds nPc cty st := by
+    nestContKeyC cfg.mode ctx fe rec prog kb n us ds nPc cty st =
+      nestContKey ctx (sharedOpsC cfg.mode fe) fe.env rec prog kb n us ds nPc cty st := by
   simp only [nestContKeyC, nestContKey, nestContNewC_eq]
 
 theorem nestContC_eq (ctx : NestCtx)
@@ -203,13 +203,13 @@ theorem nestContC_eq (ctx : NestCtx)
       CheckCM (NestFieldKind × Expr × NestState))
     (prog : List NestHole) (kb : Nat) (n : Name) (us : List Level) (args : List Expr)
     (st : NestState) :
-    nestContC mode ctx fe rec prog kb n us args st =
-      nestCont ctx (sharedOpsC mode fe) fe.env rec prog kb n us args st := by
+    nestContC cfg.mode ctx fe rec prog kb n us args st =
+      nestCont ctx (sharedOpsC cfg.mode fe) fe.env rec prog kb n us args st := by
   simp only [nestContC, nestCont, Expr.nestOccC_spec, nestInstTypeC_eq, nestContKeyC_eq]
 
 /-- **The cached positivity function is `nestPos` at the shared operations.** -/
 theorem nestPosC_eq (ctx : NestCtx) :
-    ∀ fuel, nestPosC mode fe ctx fuel = nestPos (sharedOpsC mode fe) fe.env ctx fuel
+    ∀ fuel, nestPosC cfg.mode fe ctx fuel = nestPos (sharedOpsC cfg.mode fe) fe.env ctx fuel
   | 0 => rfl
   | fuel + 1 => by
     funext prog dep kb e st
@@ -246,7 +246,7 @@ theorem whnfWalkFuelC_eq : whnfWalkFuelC = whnfWalkFuel := by
 
 theorem nestRootC_eq (ctx : NestCtx) (holes : List Expr) :
     ∀ (css : List (List (ConstantVal × Nat))) (st : NestState),
-      nestRootC mode fe ctx holes css st = nestRoot (sharedOpsC mode fe) fe.env ctx holes css st
+      nestRootC cfg.mode fe ctx holes css st = nestRoot (sharedOpsC cfg.mode fe) fe.env ctx holes css st
   | [], _ => rfl
   | cs :: css, st => by
     simp only [nestRootC, nestRoot, whnfWalkFuelC_eq, nestPosC_eq, nestCtorsC_eq,
@@ -257,7 +257,7 @@ theorem nestSeedOfC_eq (ctx : NestCtx) : nestSeedOfC ctx = nestSeedOf ctx := by
   simp only [nestSeedOfC, nestSeedOf, Expr.replaceAppsC_spec, Expr.replaceFVarsC_spec]
 
 theorem nestSeedsC_eq (ctx : NestCtx) : ∀ (ks : List (NestKey × Nat)) (st : NestState),
-    nestSeedsC mode fe ctx ks st = nestSeeds (sharedOpsC mode fe) fe.env ctx ks st
+    nestSeedsC cfg.mode fe ctx ks st = nestSeeds (sharedOpsC cfg.mode fe) fe.env ctx ks st
   | [], _ => rfl
   | (key, nPc) :: ks, st => by
     simp only [nestSeedsC, nestSeeds, whnfWalkFuelC_eq, nestInstTypeC_eq, nestPosC_eq,
@@ -265,7 +265,7 @@ theorem nestSeedsC_eq (ctx : NestCtx) : ∀ (ks : List (NestKey × Nat)) (st : N
 
 theorem checkAbsCtorSortsC_eq (ctx : NestCtx) : ∀ (cs : List (ConstantVal × Nat))
     (os : List (List NestFieldKind × Expr)),
-    checkAbsCtorSortsC mode fe ctx cs os = checkAbsCtorSorts (sharedOpsC mode fe) fe.env ctx cs os
+    checkAbsCtorSortsC cfg.mode fe ctx cs os = checkAbsCtorSorts (sharedOpsC cfg.mode fe) fe.env ctx cs os
   | [], _ => rfl
   | _ :: _, [] => rfl
   | c :: cs, o :: os => by
@@ -274,8 +274,8 @@ theorem checkAbsCtorSortsC_eq (ctx : NestCtx) : ∀ (cs : List (ConstantVal × N
 
 theorem checkAbsCtorSortsAllC_eq (ctx : NestCtx) : ∀ (css : List (List (ConstantVal × Nat)))
     (oss : List (List (List NestFieldKind × Expr))),
-    checkAbsCtorSortsAllC mode fe ctx css oss =
-      checkAbsCtorSortsAll (sharedOpsC mode fe) fe.env ctx css oss
+    checkAbsCtorSortsAllC cfg.mode fe ctx css oss =
+      checkAbsCtorSortsAll (sharedOpsC cfg.mode fe) fe.env ctx css oss
   | [], _ => rfl
   | _ :: _, [] => rfl
   | cs :: css, os :: oss => by
@@ -295,8 +295,8 @@ theorem classSeedsC_eq (ctx : NestCtx) (holes : List Expr) (Ms : List TargetMajo
 /-- **The cached positivity stage is `checkBlockPositivity` at the shared
 operations.** -/
 theorem checkBlockPositivityC_eq (find? : Name → Option ConstantInfo) (p : BlockShape) :
-    checkBlockPositivityC mode fe find? p =
-      checkBlockPositivity (sharedOpsC mode fe) fe.env find? p := by
+    checkBlockPositivityC cfg.mode fe find? p =
+      checkBlockPositivity (sharedOpsC cfg.mode fe) fe.env find? p := by
   simp only [checkBlockPositivityC, checkBlockPositivity, blockNestCtxC_eq, nestUniformC_eq,
     nestRootC_eq, checkAbsCtorSortsAllC_eq]
 

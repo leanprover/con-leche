@@ -80,7 +80,7 @@ namespace ConLeche.Cached
 open ConLeche Std.WP
 open scoped Lean.Order
 
-variable {mode : CheckMode} {eager : Bool} {env : Env}
+variable {cfg : CoreConfig} {eager : Bool} {env : Env}
 
 /-! ## 1. A `CheckCM` triple is a statement about the successful runs -/
 
@@ -155,8 +155,8 @@ callee spec's `x = .ok a` turns the bind `x >>= f` into `f a`), a `pure`
 whose post names the cached value as the pure side's answer. -/
 theorem SimC.triple {β : Type} {P : β → β → Prop} {W : β → Prop} {s₀ : CState}
     {c : CheckCM β} {p : CheckM β} (hP : ∀ v' v, P v' v → v' = v ∧ W v')
-    (h : SimC mode eager env s₀ P c p) :
-    ⦃fun s => s = s₀⦄ c ⦃fun v s' => CSOK mode eager env s' ∧ p = .ok v ∧ W v; ⊤⦄ := by
+    (h : SimC cfg eager env s₀ P c p) :
+    ⦃fun s => s = s₀⦄ c ⦃fun v s' => CSOK cfg eager env s' ∧ p = .ok v ∧ W v; ⊤⦄ := by
   refine triple_iff_run.mpr fun v' s' hr => ?_
   obtain ⟨hs', v, hP', hF⟩ := h v' s' hr
   obtain ⟨rfl, hW⟩ := hP v' v hP'
@@ -166,8 +166,8 @@ theorem SimC.triple {β : Type} {P : β → β → Prop} {W : β → Prop} {s₀
 simulation for any value relation that holds on the diagonal under `W`. -/
 theorem SimC.of_triple {β : Type} {P : β → β → Prop} {W : β → Prop} {s₀ : CState}
     {c : CheckCM β} {p : CheckM β} (hP : ∀ v, W v → P v v)
-    (h : ⦃fun s => s = s₀⦄ c ⦃fun v s' => CSOK mode eager env s' ∧ p = .ok v ∧ W v; ⊤⦄) :
-    SimC mode eager env s₀ P c p := by
+    (h : ⦃fun s => s = s₀⦄ c ⦃fun v s' => CSOK cfg eager env s' ∧ p = .ok v ∧ W v; ⊤⦄) :
+    SimC cfg eager env s₀ P c p := by
   intro v' s' hr
   obtain ⟨hs', hF, hW⟩ := triple_iff_run.mp h v' s' hr
   exact ⟨hs', v', hP v' hW, hF⟩
@@ -175,16 +175,16 @@ theorem SimC.of_triple {β : Type} {P : β → β → Prop} {W : β → Prop} {s
 /-- A simulation at `RelVC` (plain equality) is a triple whose post
 names the cached value as the pure answer. -/
 theorem SimC.tripleVC {β : Type} {s₀ : CState} {c : CheckCM β} {p : CheckM β}
-    (h : SimC mode eager env s₀ RelVC c p) :
-    ⦃fun s => s = s₀⦄ c ⦃fun v s' => CSOK mode eager env s' ∧ p = .ok v; ⊤⦄ := by
+    (h : SimC cfg eager env s₀ RelVC c p) :
+    ⦃fun s => s = s₀⦄ c ⦃fun v s' => CSOK cfg eager env s' ∧ p = .ok v; ⊤⦄ := by
   refine triple_iff_run.mpr fun v' s' hr => ?_
   obtain ⟨hs', v, rfl, hF⟩ := h v' s' hr
   exact ⟨hs', hF⟩
 
 /-- The converse of `SimC.tripleVC`. -/
 theorem SimC.of_tripleVC {β : Type} {s₀ : CState} {c : CheckCM β} {p : CheckM β}
-    (h : ⦃fun s => s = s₀⦄ c ⦃fun v s' => CSOK mode eager env s' ∧ p = .ok v; ⊤⦄) :
-    SimC mode eager env s₀ RelVC c p := by
+    (h : ⦃fun s => s = s₀⦄ c ⦃fun v s' => CSOK cfg eager env s' ∧ p = .ok v; ⊤⦄) :
+    SimC cfg eager env s₀ RelVC c p := by
   intro v' s' hr
   obtain ⟨hs', hF⟩ := triple_iff_run.mp h v' s' hr
   exact ⟨hs', v', rfl, hF⟩
@@ -473,33 +473,33 @@ in sight, while the named predicate is an atom, and its triple enters
 
 /-- A unary entry point's body simulates its pure body on well-scoped
 inputs, with a well-scoped answer. -/
-@[expose] def BodySpec (mode : CheckMode) (eager : Bool) (env : Env) (body : Nat → Expr → CheckCM
+@[expose] def BodySpec (cfg : CoreConfig) (eager : Bool) (env : Env) (body : Nat → Expr → CheckCM
     Expr)
     (spec : Nat → Expr → CheckM Expr) : Prop :=
-  ∀ {s₀ : CState} {d : Nat} {i : Expr}, CSOK mode eager env s₀ → Expr.WScoped d i →
+  ∀ {s₀ : CState} {d : Nat} {i : Expr}, CSOK cfg eager env s₀ → Expr.WScoped d i →
     ⦃fun s => s = s₀⦄ body d i
-    ⦃fun r s' => CSOK mode eager env s' ∧ spec d i = .ok r ∧ Expr.WScoped d r; ⊤⦄
+    ⦃fun r s' => CSOK cfg eager env s' ∧ spec d i = .ok r ∧ Expr.WScoped d r; ⊤⦄
 
 theorem BodySpec.triple {body : Nat → Expr → CheckCM Expr} {spec : Nat → Expr → CheckM Expr}
-    (h : BodySpec mode eager env body spec) {s₀ : CState} {d : Nat} {i : Expr}
-    (hs : CSOK mode eager env s₀) (hw : Expr.WScoped d i) :
+    (h : BodySpec cfg eager env body spec) {s₀ : CState} {d : Nat} {i : Expr}
+    (hs : CSOK cfg eager env s₀) (hw : Expr.WScoped d i) :
     ⦃fun s => s = s₀⦄ body d i
-    ⦃fun r s' => CSOK mode eager env s' ∧ spec d i = .ok r ∧ Expr.WScoped d r; ⊤⦄ := h hs hw
+    ⦃fun r s' => CSOK cfg eager env s' ∧ spec d i = .ok r ∧ Expr.WScoped d r; ⊤⦄ := h hs hw
 
 /-- A binary `Bool`-valued entry point's body simulates its pure body
 on well-scoped inputs (`BodySpec` for the defeq slot). -/
-@[expose] def BodySpecB (mode : CheckMode) (eager : Bool) (env : Env) (body : Nat → Expr → Expr →
+@[expose] def BodySpecB (cfg : CoreConfig) (eager : Bool) (env : Env) (body : Nat → Expr → Expr →
     CheckCM Bool)
     (spec : Nat → Expr → Expr → CheckM Bool) : Prop :=
-  ∀ {s₀ : CState} {d : Nat} {a b : Expr}, CSOK mode eager env s₀ → Expr.WScoped d a →
+  ∀ {s₀ : CState} {d : Nat} {a b : Expr}, CSOK cfg eager env s₀ → Expr.WScoped d a →
     Expr.WScoped d b →
-    ⦃fun s => s = s₀⦄ body d a b ⦃fun r s' => CSOK mode eager env s' ∧ spec d a b = .ok r; ⊤⦄
+    ⦃fun s => s = s₀⦄ body d a b ⦃fun r s' => CSOK cfg eager env s' ∧ spec d a b = .ok r; ⊤⦄
 
 theorem BodySpecB.triple {body : Nat → Expr → Expr → CheckCM Bool}
-    {spec : Nat → Expr → Expr → CheckM Bool} (h : BodySpecB mode eager env body spec)
-    {s₀ : CState} {d : Nat} {a b : Expr} (hs : CSOK mode eager env s₀) (hwa : Expr.WScoped d a)
+    {spec : Nat → Expr → Expr → CheckM Bool} (h : BodySpecB cfg eager env body spec)
+    {s₀ : CState} {d : Nat} {a b : Expr} (hs : CSOK cfg eager env s₀) (hwa : Expr.WScoped d a)
     (hwb : Expr.WScoped d b) :
-    ⦃fun s => s = s₀⦄ body d a b ⦃fun r s' => CSOK mode eager env s' ∧ spec d a b = .ok r; ⊤⦄ :=
+    ⦃fun s => s = s₀⦄ body d a b ⦃fun r s' => CSOK cfg eager env s' ∧ spec d a b = .ok r; ⊤⦄ :=
   h hs hwa hwb
 
 /-! ## 8. The tables of pure functions
@@ -508,7 +508,7 @@ A reader's triple asks for `PureTablesOK env s₀` and hands on
 `PureFill env s₀ s'`.  Keyed by these two atoms, so a walk that calls no
 reader has no instance of either. -/
 
-grind_pattern [conleche_grind] CSOK.tables => CSOK mode eager env s, PureTablesOK env s
-grind_pattern [conleche_grind] CSOK.fill => CSOK mode eager env s, PureFill env s s'
+grind_pattern [conleche_grind] CSOK.tables => CSOK cfg eager env s, PureTablesOK env s
+grind_pattern [conleche_grind] CSOK.fill => CSOK cfg eager env s, PureFill env s s'
 
 end ConLeche.Cached

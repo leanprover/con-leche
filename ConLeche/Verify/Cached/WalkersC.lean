@@ -25,8 +25,8 @@ theorem unresolvedConstsErrorLC_eq : unresolvedConstsErrorLC = unresolvedConstsE
 
 /-- **The cached constant check is the index mirror at the cached operations**
 (task #497): the same steps, the guards' cached walks equal to the plain ones. -/
-theorem checkConstantValC_eq (mode : CheckMode) (fe : FEnv) (cv : ConstantVal) (a r s : Bool) :
-    checkConstantValC mode fe cv a r s = checkConstantValF (sharedOpsC mode fe) fe cv a r s := by
+theorem checkConstantValC_eq (cfg : CoreConfig) (fe : FEnv) (cv : ConstantVal) (a r s : Bool) :
+    checkConstantValC cfg.mode fe cv a r s = checkConstantValF (sharedOpsC cfg.mode fe) fe cv a r s := by
   simp only [checkConstantValC, checkConstantValF, Expr.allLevelParamsDefinedC_spec,
     constsResolveFC_spec, unresolvedConstsErrorLC_eq]
   rfl
@@ -74,24 +74,24 @@ theorem declTablesC_eq (pd : Declaration) : declTablesC pd = declTables pd := by
 
 /-- **The cached telescope loop is the specification's at the shared
 operations.** -/
-theorem whnfTelescopeC_eq (mode : CheckMode) (fe : FEnv) :
+theorem whnfTelescopeC_eq (cfg : CoreConfig) (fe : FEnv) :
     ∀ (i n : Nat) (e : Expr),
-      whnfTelescopeC mode fe i n e = whnfTelescope (sharedOpsC mode fe) fe.env i n e
+      whnfTelescopeC cfg.mode fe i n e = whnfTelescope (sharedOpsC cfg.mode fe) fe.env i n e
   | i, 0, e => rfl
   | i, n + 1, e => by
-    simp only [whnfTelescopeC, whnfTelescope, Expr.instantiate1C_spec, whnfTelescopeC_eq mode fe]
+    simp only [whnfTelescopeC, whnfTelescope, Expr.instantiate1C_spec, whnfTelescopeC_eq cfg fe]
     rfl
 
 /-- **The cached reduced former is `reducedFormer` at the shared
 operations.** -/
-theorem reducedFormerC_eq (mode : CheckMode) (fe : FEnv) (cv : ConstantVal) (n : Nat) :
-    reducedFormerC mode fe cv n = reducedFormer (sharedOpsC mode fe) fe.env cv n := by
+theorem reducedFormerC_eq (cfg : CoreConfig) (fe : FEnv) (cv : ConstantVal) (n : Nat) :
+    reducedFormerC cfg.mode fe cv n = reducedFormer (sharedOpsC cfg.mode fe) fe.env cv n := by
   simp only [reducedFormerC, reducedFormer, whnfTelescopeC_eq, Expr.closeTelescopeC_eq]
 
 /-- **The cached family telescope is `familyTelescope` at the shared
 operations.** -/
-theorem familyTelescopeC_eq (mode : CheckMode) (fe : FEnv) (cv : ConstantVal) (caps : IndCaps) :
-    familyTelescopeC mode fe cv caps = familyTelescope (sharedOpsC mode fe) fe.env cv caps := by
+theorem familyTelescopeC_eq (cfg : CoreConfig) (fe : FEnv) (cv : ConstantVal) (caps : IndCaps) :
+    familyTelescopeC cfg.mode fe cv caps = familyTelescope (sharedOpsC cfg.mode fe) fe.env cv caps := by
   simp only [familyTelescopeC, familyTelescope, reducedFormerC_eq]
 
 /-- **The cached `is_rec` is `blockIsRec`.** -/

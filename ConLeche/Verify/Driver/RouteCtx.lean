@@ -39,6 +39,8 @@ public section
 
 namespace ConLeche.Driver.Compose
 
+variable {lim : Nat}
+
 open ConLeche ConLeche.Modular ConLeche.Cached ConLeche.Frontend.Olean
 
 /-! ## Helpers -/
@@ -182,8 +184,8 @@ theorem defn_presents {cv : ConstantVal} {v : Expr} {hh : ReducibilityHint} {p :
   · cases p <;> simp [stmtOf] at he
 
 /-- **A checked statement not an axiom's is not at the tolerated axiom's name.** -/
-theorem checkConstantVal_sorry {mode : CheckMode} {env : Env} {cv : ConstantVal}
-    {a b : Bool} (h : checkConstantVal (pureOps mode) env cv a b false = .ok ()) :
+theorem checkConstantVal_sorry {cfg : CoreConfig} {env : Env} {cv : ConstantVal}
+    {a b : Bool} (h : checkConstantVal (pureOps cfg) env cv a b false = .ok ()) :
     cv.name ≠ sorryAxName := by
   intro he
   simp only [checkConstantVal, Bind.bind, Except.bind, Pure.pure, Except.pure] at h
@@ -202,7 +204,7 @@ theorem checkConstantVal_sorry {mode : CheckMode} {env : Env} {cv : ConstantVal}
 
 /-- **An accepted definition is not at the tolerated axiom's name.** -/
 theorem _root_.ConLeche.PureRun.defn_sorry {pins : List NatOpPinSet} {ds : List Declaration}
-    {E E' : Env} (h : PureRun false pins ds E E') {cv : ConstantVal} {v : Expr}
+    {E E' : Env} (h : PureRun lim false pins ds E E') {cv : ConstantVal} {v : Expr}
     {hh : ReducibilityHint} (hd : .defnDecl cv v hh ∈ ds) : cv.name ≠ sorryAxName := by
   induction h with
   | nil => exact nomatch hd
@@ -347,7 +349,7 @@ theorem declOfF_ind_names {em : Emit} {ts : List Frontend.IndTypeRec}
 
 /-- **An accepted quotient record is its slot's pin**: its run's `DeclQuotRun`. -/
 theorem _root_.ConLeche.PureRun.quot {pins : List NatOpPinSet} {ds : List Declaration}
-    {E E' : Env} (h : PureRun false pins ds E E') {k : QuotKind} {cv : ConstantVal}
+    {E E' : Env} (h : PureRun lim false pins ds E E') {k : QuotKind} {cv : ConstantVal}
     (hd : .quotDecl k cv ∈ ds) : quotPinHit k cv = true := by
   induction h with
   | nil => exact nomatch hd
@@ -698,7 +700,7 @@ theorem ctx_stmt {M : Name} (hM : M ∈ R.names) {y : Name}
   cases hs''
   obtain ⟨hhm, -, hxm⟩ := R.home_rank hM hh
   have hwm := R.facts₀ hhm hxm
-  have hrun : OwnRun pins (R.look hm) fs hm (R.w hm) := ⟨_, R.run hm hhm⟩
+  have hrun : OwnRun lim pins (R.look hm) fs hm (R.w hm) := ⟨_, R.run hm hhm⟩
   obtain ⟨f, r0, a, sk, skels, hf, -⟩ := home_records hwm
   have hf' : ModelIO.CanGive (readFiles (R.look hm) s.part.mod .private) fs (.ok f) := by
     rw [hmod]; exact hf

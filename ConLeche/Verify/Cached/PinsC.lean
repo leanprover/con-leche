@@ -45,11 +45,11 @@ theorem divModCertsGuardC_eq (ps : NatOpPinSet) (fe : FEnv) (c : Name) (annVal :
   simp only [divModCertsGuardF, List.zip_map_right, List.all_map, Function.comp_def,
     Prod.map_fst, Prod.map_snd, id_eq, divModCertGuardC_eq]
 
-variable (mode : CheckMode)
+variable (cfg : CoreConfig)
 
 theorem checkTypePinsC_eq (fe : FEnv) :
     ∀ ps : List (Name × Expr),
-      checkTypePinsC mode fe ps = checkTypePinsF (sharedOpsC mode fe) fe ps
+      checkTypePinsC cfg.mode fe ps = checkTypePinsF (sharedOpsC cfg.mode fe) fe ps
   | [] => rfl
   | p :: rest => by
     simp only [checkTypePinsC, checkTypePinsF, checkTypePinsC_eq fe rest]
@@ -57,8 +57,8 @@ theorem checkTypePinsC_eq (fe : FEnv) :
 
 theorem checkDivModCertsC_eq (fe : FEnv) (c : Name) (annVal : Expr) :
     ∀ (stmts : List (List Expr × Expr)) (proofs : List Expr),
-      checkDivModCertsC mode fe c annVal stmts (proofs.map (Expr.substConstAllC c annVal))
-        = checkDivModCertsF (sharedOpsC mode fe) fe c annVal stmts proofs
+      checkDivModCertsC cfg.mode fe c annVal stmts (proofs.map (Expr.substConstAllC c annVal))
+        = checkDivModCertsF (sharedOpsC cfg.mode fe) fe c annVal stmts proofs
   | [], [] => rfl
   | [], _ :: _ => rfl
   | _ :: _, [] => rfl
@@ -68,16 +68,16 @@ theorem checkDivModCertsC_eq (fe : FEnv) (c : Name) (annVal : Expr) :
     rfl
 
 theorem checkDivModPinAtC_eq (fe : FEnv) (c : Name) (value' : Expr) (ps : NatOpPinSet) :
-    checkDivModPinAtC mode fe c value' ps
+    checkDivModPinAtC cfg.mode fe c value' ps
         ((divModCertProofs ps c).map (Expr.substConstAllC c value'))
-      = checkDivModPinAtF (sharedOpsC mode fe) fe c value' ps := by
+      = checkDivModPinAtF (sharedOpsC cfg.mode fe) fe c value' ps := by
   simp only [checkDivModPinAtC, checkDivModPinAtF, checkDivModCertsC_eq, checkTypePinsC_eq]
   rfl
 
 theorem checkDivModPinLoopC_eq (fe : FEnv) (c : Name) (value' : Expr) :
     ∀ (pins : List NatOpPinSet) (tried : List String),
-      checkDivModPinLoopC mode fe c value' pins tried
-        = checkDivModPinLoopF (sharedOpsC mode fe) fe c value' pins tried
+      checkDivModPinLoopC cfg.mode fe c value' pins tried
+        = checkDivModPinLoopF (sharedOpsC cfg.mode fe) fe c value' pins tried
   | [], _ => rfl
   | ps :: rest, tried => by
     simp only [checkDivModPinLoopC, checkDivModPinLoopF, divModPinGuardC_eq,
@@ -85,7 +85,7 @@ theorem checkDivModPinLoopC_eq (fe : FEnv) (c : Name) (value' : Expr) :
 
 /-- **The cached pin check is the specification's at the shared operations.** -/
 theorem checkDivModPinC_eq (pins : List NatOpPinSet) (fe fe2 : FEnv) (c : Name) :
-    checkDivModPinC mode pins fe fe2 c = checkDivModPinF (sharedOpsC mode fe) pins fe fe2 c := by
+    checkDivModPinC cfg.mode pins fe fe2 c = checkDivModPinF (sharedOpsC cfg.mode fe) pins fe fe2 c := by
   unfold checkDivModPinC checkDivModPinF
   split
   · cases fe2.find? c with
@@ -100,7 +100,7 @@ theorem reducePinGuardC_eq (fe : FEnv) (c : Name) :
 
 /-- **The cached reduce-pin check is the specification's at the shared operations.** -/
 theorem checkReducePinC_eq (fe fe2 : FEnv) (c : Name) (value : Expr) :
-    checkReducePinC mode fe fe2 c value = checkReducePinF (sharedOpsC mode fe) fe fe2 c value := by
+    checkReducePinC cfg.mode fe fe2 c value = checkReducePinF (sharedOpsC cfg.mode fe) fe fe2 c value := by
   simp only [checkReducePinC, checkReducePinF, reducePinGuardC_eq]
   rfl
 
@@ -118,7 +118,7 @@ theorem strPinGuardC_eq (fe : FEnv) (ps : NatOpPinSet) :
 
 theorem checkStrCertsC_eq (fe : FEnv) :
     ∀ (stmts : List (Nat × List Expr × Expr)) (proofs : List Expr),
-      checkStrCertsC mode fe stmts proofs = checkStrCertsF (sharedOpsC mode fe) fe stmts proofs
+      checkStrCertsC cfg.mode fe stmts proofs = checkStrCertsF (sharedOpsC cfg.mode fe) fe stmts proofs
   | [], [] => rfl
   | [], _ :: _ => rfl
   | _ :: _, [] => rfl
@@ -127,13 +127,13 @@ theorem checkStrCertsC_eq (fe : FEnv) :
     rfl
 
 theorem checkStrCertsAtC_eq (fe : FEnv) (ps : NatOpPinSet) :
-    checkStrCertsAtC mode fe ps = checkStrCertsAtF (sharedOpsC mode fe) fe ps := by
+    checkStrCertsAtC cfg.mode fe ps = checkStrCertsAtF (sharedOpsC cfg.mode fe) fe ps := by
   simp only [checkStrCertsAtC, checkStrCertsAtF, checkStrCertsC_eq, checkTypePinsC_eq]
   rfl
 
 theorem checkStrCertLoopC_eq (fe : FEnv) :
     ∀ (pins : List NatOpPinSet) (tried : List String),
-      checkStrCertLoopC mode fe pins tried = checkStrCertLoopF (sharedOpsC mode fe) fe pins tried
+      checkStrCertLoopC cfg.mode fe pins tried = checkStrCertLoopF (sharedOpsC cfg.mode fe) fe pins tried
   | [], _ => rfl
   | ps :: rest, tried => by
     simp only [checkStrCertLoopC, checkStrCertLoopF, strPinGuardC_eq, checkStrCertsAtC_eq,
@@ -141,7 +141,7 @@ theorem checkStrCertLoopC_eq (fe : FEnv) :
 
 /-- **The cached UTF-8 certificate check is the specification's at the shared operations.** -/
 theorem checkStrCertPinC_eq (pins : List NatOpPinSet) (fe : FEnv) :
-    checkStrCertPinC mode pins fe = checkStrCertPinF (sharedOpsC mode fe) pins fe := by
+    checkStrCertPinC cfg.mode pins fe = checkStrCertPinF (sharedOpsC cfg.mode fe) pins fe := by
   simp only [checkStrCertPinC, checkStrCertPinF, checkStrCertLoopC_eq]
 
 /-! ## The `String.ofList` certificates (task #662) -/
@@ -165,7 +165,7 @@ theorem ofListPinGuardC_eq (fe : FEnv) (c : Name) (v : Expr) (ps : NatOpPinSet) 
 
 theorem checkTeleCertsC_eq (fe : FEnv) :
     ∀ (stmts : List (List Expr × Expr)) (proofs : List Expr),
-      checkTeleCertsC mode fe stmts proofs = checkTeleCertsF (sharedOpsC mode fe) fe stmts proofs
+      checkTeleCertsC cfg.mode fe stmts proofs = checkTeleCertsF (sharedOpsC cfg.mode fe) fe stmts proofs
   | [], [] => rfl
   | [], _ :: _ => rfl
   | _ :: _, [] => rfl
@@ -175,16 +175,16 @@ theorem checkTeleCertsC_eq (fe : FEnv) :
     rfl
 
 theorem checkOfListCertsAtC_eq (fe : FEnv) (c : Name) (v : Expr) (ps : NatOpPinSet) :
-    checkOfListCertsAtC mode fe c v ps ((ofListProofsOf ps c).map (Expr.substConstAllC c v))
-      = checkOfListCertsAtF (sharedOpsC mode fe) fe c v ps := by
+    checkOfListCertsAtC cfg.mode fe c v ps ((ofListProofsOf ps c).map (Expr.substConstAllC c v))
+      = checkOfListCertsAtF (sharedOpsC cfg.mode fe) fe c v ps := by
   simp only [checkOfListCertsAtC, checkOfListCertsAtF, ofListProofsC_eq, checkTeleCertsC_eq,
     checkTypePinsC_eq]
   rfl
 
 theorem checkOfListLoopC_eq (fe : FEnv) (c : Name) (v : Expr) :
     ∀ (pins : List NatOpPinSet) (tried : List String),
-      checkOfListLoopC mode fe c v pins tried
-        = checkOfListLoopF (sharedOpsC mode fe) fe c v pins tried
+      checkOfListLoopC cfg.mode fe c v pins tried
+        = checkOfListLoopF (sharedOpsC cfg.mode fe) fe c v pins tried
   | [], _ => rfl
   | ps :: rest, tried => by
     simp only [checkOfListLoopC, checkOfListLoopF, ofListPinGuardC_eq, checkOfListCertsAtC_eq,
@@ -193,7 +193,7 @@ theorem checkOfListLoopC_eq (fe : FEnv) (c : Name) (v : Expr) :
 /-- **The cached gate of the old string-literal rule is the specification's at the shared
 operations.** -/
 theorem checkOfListGateC_eq (pins : List NatOpPinSet) (fe fe2 : FEnv) (c : Name) :
-    checkOfListGateC mode pins fe fe2 c = checkOfListGateF (sharedOpsC mode fe) pins fe fe2 c := by
+    checkOfListGateC cfg.mode pins fe fe2 c = checkOfListGateF (sharedOpsC cfg.mode fe) pins fe fe2 c := by
   unfold checkOfListGateC checkOfListGateF
   simp only [checkOfListLoopC_eq]
   rfl
