@@ -50,8 +50,8 @@
    138  /-- **The set a term denotes**: see the module docstring. -/
    139  noncomputable def Expr.eval (model : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Nat → V) :
 
-== ConLeche/Semantics/IsModelBasis.lean#L44
-    44  theorem IsModel.false_empty (h : IsModel V model R) (hF : DeclaresFalse R) :
+== ConLeche/Semantics/IsModelBasis.lean#L45
+    45  theorem IsModel.false_empty (h : IsModel V model R) (hF : DeclaresFalse R) :
 
 == ConLeche/Semantics/NoFalse.lean#L41-L46
     41  theorem checkDecls_declaresFalse_of_constant {cfg : Cached.Config}
@@ -133,14 +133,14 @@
     66      ∃ bC rC, fs.file c = some bC ∧ parseChunks [bC] = .ok rC ∧
     67        ∃ model, IsModel V model (· ∈ constantsOf rC.decls.toList) :=
 
-== ConLeche/Model/Solution.lean#L131-L137
-   131  theorem solution_model_exists (V : Type w) [SetTheory V]
-   132      (cfg : Cached.Config) (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
-   133      (pins : List NatOpPinSet)
-   134      (dsS ds : Array Declaration)
-   135      (solution : (checkDecls cfg pins dsS).isOk)
-   136      (challenge : (checkChallenge cfg pins dsS ds).isOk) :
-   137      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) :=
+== ConLeche/Model/Solution.lean#L132-L138
+   132  theorem solution_model_exists (V : Type w) [SetTheory V]
+   133      (cfg : Cached.Config) (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
+   134      (pins : List NatOpPinSet)
+   135      (dsS ds : Array Declaration)
+   136      (solution : (checkDecls cfg pins dsS).isOk)
+   137      (challenge : (checkChallenge cfg pins dsS ds).isOk) :
+   138      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) :=
 
 == ConLeche/Cached/Decls.lean#L108-L110
    108  def checkChallenge (cfg : Config) (pins : List NatOpPinSet)
@@ -235,14 +235,14 @@
    223        fs C .private ci)
    224      (hty : ci.type = .const falseName []) : False :=
 
-== ConLeche/Model/Modular/IsModel.lean#L51-L57
-    51  theorem modular_isModel (V : Type w) [SetTheory V]
-    52      (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat)
-    53      (hok : ∀ j ≤ i, LocalOk pins dev j) :
-    54      ∃ model : Nat → Name → List Nat → V,
-    55        (∀ j ≤ i, IsModel V (model j) (· ∈ constantsOf (dev j).decls)) ∧
-    56        ∀ j ≤ i, ∀ n, ((dev j).context.find? n).isSome = true →
-    57          (dev j).src n ≤ i ∧ model j n = model ((dev j).src n) n := by
+== ConLeche/Model/Modular/IsModel.lean#L49-L55
+    49  theorem modular_isModel (V : Type w) [SetTheory V]
+    50      (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat)
+    51      (hok : ∀ j ≤ i, LocalOk pins dev j) :
+    52      ∃ model : Nat → Name → List Nat → V,
+    53        (∀ j ≤ i, IsModel V (model j) (· ∈ constantsOf (dev j).decls)) ∧
+    54        ∀ j ≤ i, ∀ n, ((dev j).context.find? n).isSome = true →
+    55          (dev j).src n ≤ i ∧ model j n = model ((dev j).src n) n := by
 
 == tests/ConLecheTests/Axioms.lean#L134-L138
    134  -/
@@ -291,10 +291,10 @@
   1006      ∀ {M : Name → List Nat → V}, FoldInv V E M →
   1007      ∃ M' : Name → List Nat → V, AgreeOn E M M' ∧ FoldInv V E' M' := by
 
-== ConLeche/Verify/Cached/MainC.lean#L53-L55
-    53  theorem checkDecls_sound (ha : cfg.allowAxioms = false) {ds : Array Declaration} {env' : Env}
-    54      (h : checkDecls cfg pins ds = .ok env') :
-    55      Nonempty (EnvModel V env') :=
+== ConLeche/Verify/Cached/MainC.lean#L54-L56
+    54  theorem checkDecls_sound (ha : cfg.allowAxioms = false) {ds : Array Declaration} {env' : Env}
+    55      (h : checkDecls cfg pins ds = .ok env') :
+    56      Nonempty (EnvModel V env') :=
 
 == tests/layering.sh#L1-L3
      1  #!/usr/bin/env bash

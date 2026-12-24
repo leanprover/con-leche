@@ -202,7 +202,7 @@ gains three cases, one per rule.
   parameters $arrow(p)$, type $T$ and value $v$ pass the four checks
   above. Then the environment
   #src("whitepaper/Fragment/InstallDef.lean", 351, 356)[extended with $c$ has a model]
-  $M'$ (#src("ConLeche/Model/Fold.lean", 450, 454)[as in con-leche])
+  $M'$ (#src("ConLeche/Model/Fold.lean", 446, 450)[as in con-leche])
   that agrees with $M$ on every constant of $E$ and gives $c$ its
   value's set: for every list $arrow(n)$ of natural numbers of the
   length of $arrow(p)$, every valuation $phi$ and every variable

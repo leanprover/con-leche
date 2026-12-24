@@ -483,7 +483,7 @@ whatever the model gives them. Their own declarations fix that meaning.
 
 * Where `C` declares `False.rec` as the prelude does
   (`DeclaresFalse`), `False` denotes the empty set
-  ([`IsModel.false_empty` in `ConLeche/Semantics/IsModelBasis.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Semantics/IsModelBasis.lean#L44)).
+  ([`IsModel.false_empty` in `ConLeche/Semantics/IsModelBasis.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Semantics/IsModelBasis.lean#L45)).
 * Where `C` declares `Eq`, `Eq.refl` and `Eq.rec` as the prelude does
   (`DeclaresEq`), `@Eq A a b` denotes the truth value of `a = b`
   (`IsModel.eq_eqv` in the same file).
@@ -616,7 +616,7 @@ For two lean4export files,
 says that if `--compare -- <c> <s>` can exit 0, the run read the file
 `c`, the file parses, and its records have a model. The corresponding
 theorem for the checking functions is
-[`solution_model_exists`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Solution.lean#L131-L137):
+[`solution_model_exists`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Solution.lean#L132-L138):
 if `checkDecls` accepts the solution's records, and
 [`checkChallenge`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Decls.lean#L108-L110)
 accepts the challenge's records with them, the challenge's records
@@ -708,7 +708,7 @@ is outside the family.
 
 The run theorems rest on a theorem about a sequence of modules
 `dev : Nat → Module`,
-[`modular_isModel` in `ConLeche/Model/Modular/IsModel.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Modular/IsModel.lean#L51-L57).
+[`modular_isModel` in `ConLeche/Model/Modular/IsModel.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Modular/IsModel.lean#L49-L55).
 If every module up to `i` passes the local checks (`LocalOk`,
 `ConLeche/Modular.lean`), then every such module has a model of its
 own constants. Its model assigns each name in its context the value
@@ -826,7 +826,7 @@ The proof connects the executable checker to the model in stages:
   `ConLeche/Kernel/`.
 * The model proof carries its environment invariant along the run
   ([`pureRun_model`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Fold.lean#L1004-L1007)).
-  In particular, [`checkDecls_sound`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/MainC.lean#L53-L55)
+  In particular, [`checkDecls_sound`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/MainC.lean#L54-L56)
   gives a model for an environment accepted in verified mode, without
   `--allow-axioms`.
 * `ConLeche/Semantics/` proves the laws of the evaluation over the

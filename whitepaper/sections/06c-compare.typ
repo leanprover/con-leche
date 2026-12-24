@@ -225,7 +225,7 @@ environment with $t$ has no model at all.
   con-leche compares two `lean4export` files,
   `con-leche --compare CHALLENGE.ndjson SOLUTION.ndjson`. It checks
   the solution's file in full, then the challenge's file
-  #src("ConLeche/Cached/Decls.lean", 99, 105)[with the solution's environment justifying its holes].
+  #src("ConLeche/Cached/Decls.lean", 104, 110)[with the solution's environment justifying its holes].
   It compares compiled modules by the same rule,
   `con-leche --olean --compare CHALLENGE SOLUTION`: the solution's
   closure is checked in full, then the challenge's closure, read from
@@ -260,11 +260,11 @@ environment with $t$ has no model at all.
   The proof takes a shared inductive block whole: every constant of
   the block gets the solution model's set, and the block's laws read
   only shared constants. It renames
-  #src("ConLeche/Model/Solution.lean", 17, 26)[the solution's model to the challenge's level-parameter names]
+  #src("ConLeche/Model/Solution.lean", 18, 27)[the solution's model to the challenge's level-parameter names]
   and follows the challenge's check:
-  #src("ConLeche/Model/Solution/Fold.lean", 18, 26)[a shared record takes the solution's sets, a justified hole the solution's value, any other record its own step].
+  #src("ConLeche/Model/Solution/Fold.lean", 16, 24)[a shared record takes the solution's sets, a justified hole the solution's value, any other record its own step].
   The capstone
-  #src("ConLeche/Model/Solution.lean", 122, 130)[states] @thm:cmp-model
+  #src("ConLeche/Model/Solution.lean", 130, 138)[states] @thm:cmp-model
   for the checker's functions: if `checkDecls` accepts the solution's
   records and `checkChallenge` accepts the challenge's with them, the
   challenge's own constants have a model.
