@@ -519,7 +519,8 @@ nothing to store. -/
     else storeChain st pend pendC v
 
 /-- The `whnfCore` memo of a mode: the full mode reads `whnfCoreC`, the
-cheap mode `whnfCoreCheapC` (see `whnfCoreLoopI`). -/
+cheap mode `whnfCoreCheapC` (see `whnfCoreLoopI`).  The loops read their own memos, and then the full
+mode's, where no term mentions a specialised recursor. -/
 @[inline] def whnfCoreLookupI (at' : CoreAt) (e : Expr) : CheckCM (Option Expr) := do
   let st ← get
   if at'.isCheap then pure st.whnfCoreCheapC[e]?
@@ -527,7 +528,7 @@ cheap mode `whnfCoreCheapC` (see `whnfCoreLoopI`). -/
     if isOpen e then pure st.loops.openCoreC[e]? else
     match st.loops.coreC[e]? with
     | some r => pure (some r)
-    | none => pure st.whnfCoreC[e]?
+    | none => pure (if mentionsSpec e then none else st.whnfCoreC[e]?)
   else pure st.whnfCoreC[e]?
 
 /-- **`whnf`'s easy cases** (official `whnf`, "Do not cache easy
@@ -544,7 +545,7 @@ lambda-expression still goes through the memo, as in official `whnf`. -/
   if isOpen e then pure st.loops.openWhnfC[e]?
   else match st.loops.whnfC[e]? with
     | some r => pure (some r)
-    | none => pure st.whnfC[e]?
+    | none => pure (if mentionsSpec e then none else st.whnfC[e]?)
 
 /-- Store an answer of `whnfInI`. -/
 @[inline] def storeInM (e r : Expr) : CheckCM Unit := modify fun st =>
