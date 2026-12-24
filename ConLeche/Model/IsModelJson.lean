@@ -47,7 +47,7 @@ theorem json_isModel (V : Type w) [SetTheory V]
       ∃ model, IsModel V model (· ∈ constantsOf r.decls.toList) := by
   obtain ⟨_, _, h⟩ := h
   obtain ⟨pre, b, r, env, -, hb, hp, hc⟩ := Driver.runArgs_accept h
-  obtain ⟨model, hm⟩ := model_exists V _ rfl _ _ (by rw [hc]; rfl)
+  obtain ⟨model, hm⟩ := model_exists V _ rfl rfl _ _ (by rw [hc]; rfl)
   exact ⟨b, r, hb, hp, model, hm.anti fun _ => constantsOf_preparePrelude⟩
 
 /-- **No exit 0 of `-- <file>` reads a `jsonWithTheoremFalse` file.** -/
@@ -56,7 +56,7 @@ theorem json_no_False (V : Type w) [SetTheory V]
     (h : ModelIO.CanGive (Driver.runArgs ["--", file]) fs 0) (hb : fs.file file = some b)
     (hF : jsonWithTheoremFalse [b]) : False := by
   obtain ⟨ds, ha, c, hc, hty⟩ := Driver.runArgs_json_false h hb hF
-  exact IsModel.no_False_constant (model_exists V _ rfl _ ds ha)
-    (checkDecls_declaresFalse_of_constant rfl ha hc hty) hc hty
+  exact IsModel.no_False_constant (model_exists V _ rfl rfl _ ds ha)
+    (checkDecls_declaresFalse_of_constant rfl rfl ha hc hty) hc hty
 
 end ConLeche

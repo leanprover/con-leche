@@ -39,7 +39,7 @@ theorem IsModel.no_False_constant {V : Type w} [SetTheory V] {C : ConstantInfo �
 model-free: the constant is stored, its type's `False` with it (`EnvWF`), and the fold stores at
 `False`'s name only the pinned block. -/
 theorem checkDecls_declaresFalse_of_constant {cfg : Cached.Config}
-    (hv : cfg.mode = .verified) {pins : List NatOpPinSet}
+    (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false) {pins : List NatOpPinSet}
     {ds : Array Declaration}
     (h : (Cached.checkDecls cfg pins ds).isOk) {c : ConstantInfo}
     (hc : c ∈ constantsOf ds.toList) (hty : c.type = .const falseName []) :
@@ -50,7 +50,7 @@ theorem checkDecls_declaresFalse_of_constant {cfg : Cached.Config}
     | ok env => exact ⟨env, rfl⟩
   obtain ⟨ci, hf, ⟨hst, -⟩, -⟩ := Cached.checkDecls_recordsStored h c hc
   refine Cached.checkDecls_declaresFalse h ?_
-  obtain ⟨-, -, hres, -⟩ := (Semantics.checkDecls_envWF hv h).consts ci (Env.find?_mem hf)
+  obtain ⟨-, -, hres, -⟩ := (Semantics.checkDecls_envWF hv ha h).consts ci (Env.find?_mem hf)
   rw [hst] at hres
   change Expr.constsResolve env c.type = true at hres
   rw [hty] at hres

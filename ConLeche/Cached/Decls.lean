@@ -10,8 +10,9 @@ public import ConLeche.Cached.Justify
 `checkDecls cfg pins ds` is the verified implementation: the pure fold the main theorem and
 main corollary are stated about (`ConLeche/MainTheorem.lean`).  At each position it checks the
 record (`checkDeclStepC`, from a fresh memo state: nothing but the index crosses from one record to
-the next), and what the record adds to the index is a function of the record alone (`declConstants`,
-`declTables`, `ConLeche/Kernel/Install.lean`; `checkDeclStepC_pushes`).
+the next), and what the record adds to the index is a function of the record and of whether axioms
+are allowed (`declConstants`, `declTables`, `ConLeche/Kernel/Install.lean`;
+`checkDeclStepC_pushes`).
 
 The binary's driver (`ConLeche/Driver/*`) builds the index of the whole stream first and runs the
 checks in any order, each at the view of its position (`ConLeche/Cached/StreamIndex.lean`); that
@@ -26,7 +27,7 @@ state carries the settings the core reads (`CState.init`).  The pin list is the 
 `declStep`).  The shipped checker runs at `natOpPinSets`, the variants this toolchain committed;
 the main theorem and the main corollary are stated for every list, because nothing the model tier
 consumes reads which list the matched variant came from, and at every configuration in the
-verified mode.
+verified mode that does not allow axioms.
 
 Nothing here is `IO`.  A rejection carries the fold position of the declaration it names, so the
 driver reports the declaration by indexing the record array it already holds.
@@ -42,7 +43,7 @@ variable (cfg : Config)
 the position and the index; a failure is tagged with the position. -/
 def declStep (pins : List NatOpPinSet) (J : Option Solution) (p : Nat × FEnv)
     (pd : Declaration) : Except (CheckError × Nat) (Nat × FEnv) :=
-  match checkRecordC cfg.mode pins J p.2 pd (.init cfg) with
+  match checkRecordC cfg.mode cfg.allowAxioms pins J p.2 pd (.init cfg) with
   | .ok (fe', _) => .ok (p.1 + 1, fe')
   | .error e => .error (e, p.1)
 
@@ -60,9 +61,9 @@ theorem declStep_ok {cfg : Config} {pins : List NatOpPinSet}
     {J : Option Solution} {p q : Nat × FEnv}
     {pd : Declaration} (h : declStep cfg pins J p pd = .ok q) :
     ∃ fe' s', q = (p.1 + 1, fe') ∧
-      checkRecordC cfg.mode pins J p.2 pd (.init cfg) = .ok (fe', s') := by
+      checkRecordC cfg.mode cfg.allowAxioms pins J p.2 pd (.init cfg) = .ok (fe', s') := by
   unfold declStep at h
-  cases hs : checkRecordC cfg.mode pins J p.2 pd (.init cfg) with
+  cases hs : checkRecordC cfg.mode cfg.allowAxioms pins J p.2 pd (.init cfg) with
   | error e => rw [hs] at h; exact nomatch h
   | ok r =>
     obtain ⟨fe', s₁⟩ := r
@@ -89,7 +90,8 @@ def checkDeclsWith (cfg : Config) (pins : List NatOpPinSet)
     (0, mkFEnv Env.empty)
   pure p.2.env
 
-/-- **The checker**: the declaration fold, every axiom other than the built-in ones rejected. -/
+/-- **The checker**: the declaration fold, every axiom other than the built-in ones declined,
+unless the configuration allows axioms. -/
 def checkDecls (cfg : Config) (pins : List NatOpPinSet)
     (ds : Array Declaration) : Except (CheckError × Nat) Env :=
   checkDeclsWith cfg pins ds none
@@ -100,7 +102,7 @@ axioms (`checkDeclsWith`).  The solution itself is not checked here: the main th
 `checkDecls` on `dsS` too. -/
 def checkChallenge (cfg : Config) (pins : List NatOpPinSet)
     (dsS ds : Array Declaration) : Except (CheckError × Nat) Env :=
-  checkDeclsWith cfg pins ds (some (streamEnv dsS.toList))
+  checkDeclsWith cfg pins ds (some (streamEnv dsS.toList (allowAxioms := cfg.allowAxioms)))
 
 /-- An accepting run is an accepting `foldlM`. -/
 theorem DeclsRun.foldlM {pins : List NatOpPinSet} {J : Option Solution}

@@ -114,7 +114,8 @@ theorem blockRecsC_eq (p : BlockShape) : ∀ rcs, blockRecsC p rcs = blockRecs p
 theorem blockConstantsC_eq (p : BlockShape) : blockConstantsC p = blockConstants p := by
   simp only [blockConstantsC, blockConstants, blockIsRecC_eq, blockRecsC_eq]
 
-theorem declConstantsC_eq (pd : Declaration) : declConstantsC pd = declConstants pd := by
+theorem declConstantsC_eq (pd : Declaration) (allow : Bool := false) :
+    declConstantsC pd allow = declConstants pd allow := by
   cases pd with
   | indDecl block nP =>
     simp only [declConstantsC, declConstants, blockConstantsC_eq]

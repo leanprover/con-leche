@@ -167,27 +167,23 @@ theorem whnfCoreBody_keeps (ops : ReduceOps env P) {r : CoreFns} (hmaj : MajorKe
     · exact ihCore c hm (reduceProjCore_pres (P i d) (fun hx => ops.args hx)
         (fun hl => ops.litProj hl) hr h2)
 
-/-- **The reduction loop keeps `P`**, over any record whose `whnfCore` slot
-does: an induction on the loop's own step budget. -/
+/-- **The reduction loop keeps `P`**, over any record whose `whnfCore` and
+`whnf` slots do. -/
 theorem whnfBody_keeps (ops : ReduceOps env P) {r : CoreFns}
-    (ihCore : ∀ c, Keeps P (r.whnfCore c)) : Keeps P (whnfBody r env) := by
-  suffices h : ∀ n, Keeps P (fun d e => whnfLoop r env d n e) from h whnfLoopFuel
-  intro n
-  induction n with
-  | zero => intro _ _ _ _ h; exact nomatch h
-  | succ n ihN =>
-    intro i d e e' h hP
-    obtain ⟨e₁, hwc, hcase⟩ := whnfStep_inv h
-    have h1 := ihCore false hwc hP
-    have hnat : ∀ {e₂}, reduceNat r env d e₁ = .ok (some e₂) → P i d e₂ := fun hrn => by
-      rcases reduceNat_inv_bool hrn with ⟨k, rfl⟩ | ⟨bn, rfl, hbn⟩
-      · exact ops.natLit k
-      · exact ops.boolLit bn hbn
-    rcases hcase with ⟨e₂, hrn, ⟨-, rfl⟩ | hcont⟩ | ⟨-, e₂, hu, hcont⟩ | ⟨-, -, rfl⟩
-    · exact hnat hrn
-    · exact ihN hcont (hnat hrn)
-    · exact ihN hcont (ops.delta hu h1)
-    · exact h1
+    (ihCore : ∀ c, Keeps P (r.whnfCore c)) (ihLoop : Keeps P r.whnf) :
+    Keeps P (whnfBody r env) := by
+  intro i d e e' h hP
+  obtain ⟨e₁, hwc, hcase⟩ := whnfStep_inv h
+  have h1 := ihCore false hwc hP
+  have hnat : ∀ {e₂}, reduceNat r env d e₁ = .ok (some e₂) → P i d e₂ := fun hrn => by
+    rcases reduceNat_inv_bool hrn with ⟨k, rfl⟩ | ⟨bn, rfl, hbn⟩
+    · exact ops.natLit k
+    · exact ops.boolLit bn hbn
+  rcases hcase with ⟨e₂, hrn, ⟨-, rfl⟩ | hcont⟩ | ⟨-, e₂, hu, hcont⟩ | ⟨-, -, rfl⟩
+  · exact hnat hrn
+  · exact ihLoop hcont (hnat hrn)
+  · exact ihLoop hcont (ops.delta hu h1)
+  · exact h1
 
 /-- **One inference step keeps `P`**, over any record whose `infer` and
 `whnf` slots keep it. -/
@@ -281,7 +277,8 @@ theorem knot_keeps_whnf (ops : ReduceOps env P)
     (fun r _ hr c _ _ _ h i => whnfCoreBody_keeps ops
       (hmaj r fun _ _ _ _ h => hr.1.2.1 _ _ _ h _) (fun c _ _ _ _ h => hr.1.1 c _ _ _ h _)
       (fun _ _ _ _ h => hr.1.2.1 _ _ _ h _) c h)
-    (fun _ _ hr _ _ _ h i => whnfBody_keeps ops (fun c _ _ _ _ h => hr.1.1 c _ _ _ h _) h)
+    (fun _ _ hr _ _ _ h i => whnfBody_keeps ops (fun c _ _ _ _ h => hr.1.1 c _ _ _ h _)
+      (fun _ _ _ _ h => hr.1.2.1 _ _ _ h _) h)
     (fun _ _ _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ => trivial)
     (fun _ _ _ _ _ _ _ _ => trivial) eager
   exact ⟨fun c _ _ _ _ hx => h.1.1 c _ _ _ hx _, fun _ _ _ _ hx => h.1.2.1 _ _ _ hx _⟩
@@ -301,7 +298,8 @@ theorem knot_keeps (ops : ReduceOps env P) (iops : InferOps env P)
     (fun r _ hr c _ _ _ h i => whnfCoreBody_keeps ops
       (hmaj r (fun _ _ _ _ h => hr.1.2.1 _ _ _ h _) (fun _ _ _ _ h => hr.1.2.2.2.2 _ _ _ h _))
       (fun c _ _ _ _ h => hr.1.1 c _ _ _ h _) (fun _ _ _ _ h => hr.1.2.1 _ _ _ h _) c h)
-    (fun _ _ hr _ _ _ h i => whnfBody_keeps ops (fun c _ _ _ _ h => hr.1.1 c _ _ _ h _) h)
+    (fun _ _ hr _ _ _ h i => whnfBody_keeps ops (fun c _ _ _ _ h => hr.1.1 c _ _ _ h _)
+      (fun _ _ _ _ h => hr.1.2.1 _ _ _ h _) h)
     (fun _ _ hr _ _ _ h i => inferBody_keeps ops iops (fun _ _ _ _ h => hr.2 _ _ _ h _)
       (fun _ _ _ _ h => hr.1.2.1 _ _ _ h _) h)
     (fun r _ hr _ _ _ h i => inferBodyIO_keeps ops iops (r := r.ioView)

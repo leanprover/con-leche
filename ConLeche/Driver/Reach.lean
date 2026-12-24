@@ -90,8 +90,8 @@ namespace ConLeche.Cached
 /-- **What a record reads**: its constants' laws' names and its tables', each expression's
 DAG walked once (`RecordScoped`'s names, `recordReads_scoped`).  Compiled here, where the record's
 constants and tables run as their cached twins (`Verify/Cached/DeclNames.lean`'s `csimp`). -/
-def recordReads (d : Declaration) : Array Name :=
-  ((declTables d).foldl NeedsSt.table ((declConstants d).foldl NeedsSt.const ({}, #[]))).2
+def recordReads (d : Declaration) (allowAxioms : Bool := false) : Array Name :=
+  ((declTables d).foldl NeedsSt.table ((declConstants d allowAxioms).foldl NeedsSt.const ({}, #[]))).2
 
 end ConLeche.Cached
 
@@ -153,8 +153,8 @@ def tableOk (t : ProjTable) : Bool :=
 
 /-- **A record validated**: every constant it installs and every table, with the shape a
 literal's name asks. -/
-def recordOk (d : Declaration) : Bool :=
-  (declConstants d).all (fun c => constOk c && litShapeOk c) && (declTables d).all tableOk
+def recordOk (d : Declaration) (allowAxioms : Bool := false) : Bool :=
+  (declConstants d allowAxioms).all (fun c => constOk c && litShapeOk c) && (declTables d).all tableOk
 
 /-! ## The reach's reads -/
 
@@ -753,9 +753,10 @@ def pushNames (seen : Std.HashSet Name) (stack : List Name) :
     else pushNames (seen.insert y) (y :: stack) ys
 
 /-- **A record added**: its names stored, what it reads (`rd`) pushed. -/
-def ReachLog.add (L : ReachLog) (d : Declaration) (h : Name) (rd rest : List Name) : ReachLog :=
+def ReachLog.add (L : ReachLog) (d : Declaration) (h : Name) (rd rest : List Name)
+    (allowAxioms : Bool := false) : ReachLog :=
   let (seen, stack) := pushNames L.seen rest rd
-  { seen, stored := (declNames d).foldl (fun s n => s.insert n) L.stored,
+  { seen, stored := (declNames d allowAxioms).foldl (fun s n => s.insert n) L.stored,
     ctx := L.ctx.push d, homes := L.homes.push h, reads := L.reads.push rd, stack }
 
 /-- **The worklist's start**: the roots pushed, nothing read. -/
@@ -788,9 +789,9 @@ def inRecord (x h : Name) : CheckError → CheckError
   | e => e
 
 /-- **The reach's worklist** (see the module docstring). -/
-def reachGo {μ : Type → Type} [CheckerIO μ] (env : ReachEnv μ) :
-    Nat → ReachLog → ReachCache → μ (Except CheckError (ReachLog × ReachCache))
-  | fuel, L, c =>
+def reachGo {μ : Type → Type} [CheckerIO μ] (env : ReachEnv μ) (fuel : Nat) (L : ReachLog)
+    (c : ReachCache) (allowAxioms : Bool := false) :
+    μ (Except CheckError (ReachLog × ReachCache)) :=
     match L.stack with
     | [] =>
       if c.partners.isEmpty then pure (.ok (L, c)) else
@@ -802,36 +803,37 @@ def reachGo {μ : Type → Type} [CheckerIO μ] (env : ReachEnv μ) :
         | (_, .error e) => pure (.error e)
         | (c, .ok ()) =>
           let (seen, stack) := pushNames L.seen [] (ps.map (·.2))
-          reachGo env fuel { L with seen, stack } c
+          reachGo env fuel { L with seen, stack } c allowAxioms
     | x :: rest =>
       match fuel with
       | 0 => pure (.error (.internal "the reach ran out of steps"))
       | fuel + 1 =>
-        if L.stored.contains x then reachGo env fuel { L with stack := rest } c else do
+        if L.stored.contains x then reachGo env fuel { L with stack := rest } c allowAxioms else do
         match ← readRecord env c x with
         | (_, .error e) => pure (.error e)
         | (c, .ok (d, h)) =>
-          let ns := declNames d
+          let ns := declNames d allowAxioms
           if !ns.contains x then pure (.error (missingError d x h))
           else if ns.any L.stored.contains then
             pure (.error (.invalid s!"two context records store a name of {x}'s record (of {h})"))
           else
-            let rd := (recordReads d).toList
+            let rd := (recordReads d allowAxioms).toList
             match ← captureAll env h c rd with
             | (_, .error e) => pure (.error (inRecord x h e))
             | (c, .ok ()) =>
               match ← storedNamesOk env c h ns with
               | (_, .error e) => pure (.error e)
               | (c, .ok ()) =>
-                reachGo env fuel (L.add d h rd rest)
-                  { c with partners := c.partners ++ clashPartners env ns }
+                reachGo env fuel (L.add d h rd rest allowAxioms)
+                  { c with partners := c.partners ++ clashPartners env ns } allowAxioms
 
 /-! ## The validation and the flags -/
 
 /-- **Every context record validated** (`recordOk`), the first failure named. -/
-def validateCtx (ds : Array Declaration) (hs : Array Name) : Except CheckError Unit :=
-  if ds.all recordOk then .ok () else
-    match (ds.zip hs).find? (fun (d, _) => !recordOk d) with
+def validateCtx (ds : Array Declaration) (hs : Array Name) (allowAxioms : Bool := false) :
+    Except CheckError Unit :=
+  if ds.all (recordOk · allowAxioms) then .ok () else
+    match (ds.zip hs).find? (fun (d, _) => !recordOk d allowAxioms) with
     | some (d, h) => .error (.invalid s!"the record {declCLabel d} of module {h} is malformed \
         (a free or loose bound variable, an undeclared universe parameter, a nested rule's \
         datum, a table's bodies or a literal's shape)")
@@ -845,32 +847,34 @@ def typeIsPropC (fe : FEnv) (cv : ConstantVal) : CheckCM Bool := do
 
 /-- **The part of the context below a name**: the records before the first one storing it (the
 specification's `Module.part`). -/
-def ctxPart (ctx : List Declaration) (y : Name) : List Declaration :=
-  ctx.take (ctx.findIdx fun d => (declNames d).contains y)
+def ctxPart (ctx : List Declaration) (y : Name) (allowAxioms : Bool := false) : List Declaration :=
+  ctx.take (ctx.findIdx fun d => (declNames d allowAxioms).contains y)
 
 /-- **The inferred flags**: every recorded statement a proposition over the part of the context
 below its name (`ctxPart`), as the specification's proof route asks and as Lean's merge infers it
 over the constants loaded before.  The context is in read order, so a statement's names are
 stored before its record, unless it reads its own name, which no home accepts. -/
-def inferFlags (ctx : List Declaration) : List (String × Name × ConstantVal) → Except CheckError Unit
+def inferFlags (ctx : List Declaration) (stmts : List (String × Name × ConstantVal))
+    (allowAxioms : Bool := false) : Except CheckError Unit :=
+  match stmts with
   | [] => .ok ()
   | (what, y, cv) :: rest =>
-    let fe := mkFEnv (streamEnv (ctxPart ctx y))
+    let fe := mkFEnv (streamEnv (ctxPart ctx y allowAxioms) (allowAxioms := allowAxioms))
     if !(exprOk cv.levelParams 0 cv.type && constsResolveFC fe cv.type) then
       .error (.invalid s!"the statement of {y} reads a name the context does not store before it")
     else
       match (typeIsPropC fe cv).run' {} with
       | .error e => .error e
-      | .ok true => inferFlags ctx rest
+      | .ok true => inferFlags ctx rest allowAxioms
       | .ok false => .error (.invalid s!"{what}: the copies of {y} of two modules are not one \
           constant (its type is not a proposition)")
 
 /-! ## The read order -/
 
 /-- **Each context name's record**, by its position. -/
-def ownerMap (ds : Array Declaration) : Std.HashMap Name Nat :=
+def ownerMap (ds : Array Declaration) (allowAxioms : Bool := false) : Std.HashMap Name Nat :=
   (List.range ds.size).foldl
-    (fun m j => (declNames (ds.getD j default)).foldl (fun m y => m.insert y j) m) {}
+    (fun m j => (declNames (ds.getD j default) allowAxioms).foldl (fun m y => m.insert y j) m) {}
 
 /-- **The read order's state**: the positions placed so far, in order, and as a set. -/
 structure SortSt where
@@ -915,8 +919,9 @@ def sortFrom (ds : Array Declaration) (rds : Array (List Name)) (owner : Std.Has
 /-- **The context's records in read order**: their positions, each record after the records
 storing what it reads (`rds`, each record's `recordReads`; `readOrder_spec`); a cycle among their
 reads is malformed input. -/
-def readOrder (ds : Array Declaration) (rds : Array (List Name)) : Except CheckError (Array Nat) :=
-  (sortFrom ds rds (ownerMap ds) (ds.size + 1) (List.range ds.size) {}).map (·.order)
+def readOrder (ds : Array Declaration) (rds : Array (List Name)) (allowAxioms : Bool := false) :
+    Except CheckError (Array Nat) :=
+  (sortFrom ds rds (ownerMap ds allowAxioms) (ds.size + 1) (List.range ds.size) {}).map (·.order)
 
 /-! ## The reach -/
 
@@ -939,8 +944,8 @@ abbrev FlagInfer := List Declaration → List (String × Name × ConstantVal) �
 inferred by `flags`: the clash rule's keys, the worklist, the context's validation, the inferred
 flags. -/
 def reachWith (flags : FlagInfer) {μ : Type → Type} [CheckerIO μ] (rd : OleanReads μ) (m : Name)
-    (wr : WorkerReads) (own : Std.HashSet Name) (roots : Array Name) :
-    μ (Except CheckError Reach) := do
+    (wr : WorkerReads) (own : Std.HashSet Name) (roots : Array Name)
+    (allowAxioms : Bool := false) : μ (Except CheckError Reach) := do
   let env : ReachEnv μ := { rd, mod := m, wr, own, copies := clashCopiesOf wr }
   match ← clashAgree env {} wr.clashes.toList #[] with
   | (_, .error e) => pure (.error e)
@@ -951,15 +956,15 @@ def reachWith (flags : FlagInfer) {μ : Type → Type} [CheckerIO μ] (rd : Olea
     | none =>
       let L := ReachLog.init rs
       let fuel := wr.index.first.size + wr.index.more.size + (1 <<< 24)
-      match ← reachGo env fuel L c with
+      match ← reachGo env fuel L c allowAxioms with
       | .error e => pure (.error e)
       | .ok (L, c) =>
-        match readOrder L.ctx L.reads with
+        match readOrder L.ctx L.reads allowAxioms with
         | .error e => pure (.error e)
         | .ok o =>
         let ctx := o.map (L.ctx.getD · default)
         let homes := o.map (L.homes.getD · default)
-        match validateCtx ctx homes with
+        match validateCtx ctx homes allowAxioms with
         | .error e => pure (.error e)
         | .ok () =>
           match flags ctx.toList c.pending.toList with
@@ -969,9 +974,12 @@ def reachWith (flags : FlagInfer) {μ : Type → Type} [CheckerIO μ] (rd : Olea
                         searches := c.searches, inferred := c.pending.size })
 
 /-- **The reach of module `m`**, as the binary runs it: the flags inferred by the kernel
-(`inferFlags`). -/
+(`inferFlags`).  `allowAxioms` is the run's (`Config.allowAxioms`), here and in the functions above
+that take it: a record's constants are read with it, so that `sorryAx`'s record stores its axiom
+where the run allows axioms. -/
 def reach {μ : Type → Type} [CheckerIO μ] (rd : OleanReads μ) (m : Name) (wr : WorkerReads)
-    (own : Std.HashSet Name) (roots : Array Name) : μ (Except CheckError Reach) :=
-  reachWith inferFlags rd m wr own roots
+    (own : Std.HashSet Name) (roots : Array Name) (allowAxioms : Bool := false) :
+    μ (Except CheckError Reach) :=
+  reachWith (inferFlags · · allowAxioms) rd m wr own roots allowAxioms
 
 end ConLeche.Driver

@@ -96,13 +96,13 @@ bridge theorem][In the fragment the relations are the checker. The real
 checker is a program, connected to the relations by further theorems
 (@sec:differs).]
 
-#left-out[The parallel check][#src("ConLeche/Cached/Decls.lean", 73, 74)[The fold] checks the declarations
+#left-out[The parallel check][#src("ConLeche/Cached/Decls.lean", 74, 75)[The fold] checks the declarations
 one by one, each against the environment of those before it. The
 executable instead builds
 #src("ConLeche/Cached/StreamIndex.lean", 65, 65)[one index of the whole stream] from the declarations alone
 and checks them in parallel, each against the index's view of the
 declarations before it\;
-#src("ConLeche/Verify/Cached/StreamIndex.lean", 526, 530)[every check passing is an accept of the fold],
+#src("ConLeche/Verify/Cached/StreamIndex.lean", 531, 536)[every check passing is an accept of the fold],
 which is what the one-declaration-at-a-time argument of §3 and §4 needs.]
 
 == How the real proof differs from the fragment <sec:differs>
@@ -199,7 +199,7 @@ equality and inference. #src("ConLeche/Verify/Cached/SimC.lean", 10, 15)[A simul
 that every successful run of the cached core is a successful run of the
 pure core, with the memo tables' invariant
 preserved\; the main
-theorem #src("ConLeche/Verify/Cached/MainC.lean", 46, 49)[composes it with the fold's soundness].
+theorem #src("ConLeche/Verify/Cached/MainC.lean", 47, 50)[composes it with the fold's soundness].
 
 *Modular checking.* In the fragment, a module's context, its imported
 views, and the module each context name is read from are given, and

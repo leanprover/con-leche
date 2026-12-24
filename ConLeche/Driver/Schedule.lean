@@ -116,6 +116,6 @@ def scheduleG {μ : Type → Type} [CheckerIO μ] (tp sp : SearchPath) (ov : Opt
       else
         CheckerIO.liftIO (Schedule.runAll parseModName
           (fun m t => args (some t) m)
-          (Schedule.declCount (μ := IO) r.solRoots) mods o jobs (Schedule.modeTag cfg.mode))
+          (Schedule.declCount (μ := IO) r.solRoots) mods o jobs cfg)
 
 end ConLeche.Driver

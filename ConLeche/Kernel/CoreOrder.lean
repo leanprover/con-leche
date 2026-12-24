@@ -147,7 +147,7 @@ attribute [record_monotone]
   unitLikeStruct unitLikeLoop structUnitCert etaCert formerSortLoop
   formerNeverZeroAt iotaCase3At iotaCaseAt majorToCtor
   prepareMajor iotaRec recEtaTele recEtaCert stuckIrrel whnfCoreBody whnfStep
-  whnfLoop whnfBody ensureSort checkGuardRows projGuardSort checkProjGuard
+  whnfBody ensureSort checkGuardRows projGuardSort checkProjGuard
   defeqArg inferBody inferBodyIO defeqSpine defeqBindersInner defeqDomain
   defeqBinders quickDefEq defeqOffset tryUnfoldProjApp deltaQuick lazyDeltaStep
   lazyDeltaReduction lazyDeltaProjReduction defeqProjPair defeqStuck defeqLazy defeqBody

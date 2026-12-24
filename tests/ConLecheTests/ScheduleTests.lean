@@ -51,6 +51,15 @@ open ConLeche.Driver.Schedule
 /-- The module `s` of a test log. -/
 def nm (s : String) : ConLeche.Name := (ConLeche.Frontend.Olean.parseModName s).get!
 
+/-- `parseLog` of a test log whose lines, some in old formats, are of the run's configuration: each
+filled up to it (`c`). -/
+def logged (s : String) (stackKb : String := "-") : Logged :=
+  let fill (l : String) : String :=
+    if l.isEmpty then l else
+    let ws := l.splitOn "\t"
+    "\t".intercalate (ws ++ List.replicate (12 - ws.length) "" ++ ["c"])
+  parseLog ConLeche.Frontend.Olean.parseModName ("\n".intercalate ((s.splitOn "\n").map fill)) "c" stackKb
+
 /-- Two runs, the first in two old formats, the second in the newest one, with kills. -/
 def mixedLog : String :=
   "0\t«A»\n" ++
@@ -62,24 +71,24 @@ def mixedLog : String :=
   "killed\t«C»\t80000\t12000000\t1\n" ++
   "1\t«G»\t40000\t≥500000\t20000\t-\t-\t-\t-\t-\t2\n"
 
-#guard (parseLog ConLeche.Frontend.Olean.parseModName mixedLog).verdicts.size = 5
-#guard (parseLog ConLeche.Frontend.Olean.parseModName mixedLog).msN = 4
-#guard (parseLog ConLeche.Frontend.Olean.parseModName mixedLog).msSum = 100000
+#guard (logged mixedLog).verdicts.size = 5
+#guard (logged mixedLog).msN = 4
+#guard (logged mixedLog).msSum = 100000
 -- the runs' spans 20 s and 20 s: 100 s of module time in 40 s, 2.5 workers
-#guard (parseLog ConLeche.Frontend.Olean.parseModName mixedLog).workers = 2500
+#guard (logged mixedLog).workers = 2500
 
 -- the seeded state: the exact peaks in log order (the `≥` one left out), the largest set of each
 -- module's kills, the module that ran with threads
-#guard (parseLog ConLeche.Frontend.Olean.parseModName mixedLog).peaks = #[400000, 400000, 400000]
-#guard (parseLog ConLeche.Frontend.Olean.parseModName mixedLog).killSize.toList.length = 2
-#guard ((parseLog ConLeche.Frontend.Olean.parseModName mixedLog).killSize.get? (nm "C")) = some 12000000
-#guard ((parseLog ConLeche.Frontend.Olean.parseModName mixedLog).killSize.get? (nm "F")) = some 1000000
-#guard (parseLog ConLeche.Frontend.Olean.parseModName mixedLog).killMulti.contains (nm "F")
+#guard (logged mixedLog).peaks = #[400000, 400000, 400000]
+#guard (logged mixedLog).killSize.toList.length = 2
+#guard ((logged mixedLog).killSize.get? (nm "C")) = some 12000000
+#guard ((logged mixedLog).killSize.get? (nm "F")) = some 1000000
+#guard (logged mixedLog).killMulti.contains (nm "F")
 -- C's old four-field line and its one-thread line: not multi-threaded
-#guard !(parseLog ConLeche.Frontend.Olean.parseModName mixedLog).killMulti.contains (nm "C")
+#guard !(logged mixedLog).killMulti.contains (nm "C")
 
 -- the window keeps the last 200 peaks; the median holds from 20 of them, else the start value
-#guard (parseLog ConLeche.Frontend.Olean.parseModName
+#guard (logged
   (String.join ((List.range 250).map fun i => s!"0\tm{i}\t1\t{i}\t1\n"))).peaks
     = (Array.range 250).extract 50 250
 #guard seedPeaks ((Array.range 19).map (· + 1)) 777 = ((Array.range 19).map (· + 1), 777)
@@ -122,18 +131,18 @@ def sigLog : String :=
   "oom-kill\t«K2»\t1000\t400000\t5000\t-\t-\t-\t-\t-\t1\t-\n"
 
 -- the signal and OOM verdicts are verdicts (the module is done), whatever the stack size
-#guard ((parseLog ConLeche.Frontend.Olean.parseModName sigLog).verdicts.get? (nm "K1"))
+#guard ((logged sigLog).verdicts.get? (nm "K1"))
   = some "signal 9 (SIGKILL)"
-#guard ((parseLog ConLeche.Frontend.Olean.parseModName sigLog "8388608").verdicts.get? (nm "K2"))
+#guard ((logged sigLog "8388608").verdicts.get? (nm "K2"))
   = some "oom-kill"
 -- `stack` holds for the logged size only; a line without the field never holds
-#guard ((parseLog ConLeche.Frontend.Olean.parseModName sigLog).verdicts.get? (nm "S1")) = some "stack"
-#guard ((parseLog ConLeche.Frontend.Olean.parseModName sigLog).verdicts.get? (nm "S2")) = none
-#guard ((parseLog ConLeche.Frontend.Olean.parseModName sigLog "8388608").verdicts.get? (nm "S1")) = none
-#guard ((parseLog ConLeche.Frontend.Olean.parseModName sigLog "8388608").verdicts.get? (nm "S2")) = some "stack"
-#guard ((parseLog ConLeche.Frontend.Olean.parseModName sigLog).verdicts.get? (nm "S3")) = none
+#guard ((logged sigLog).verdicts.get? (nm "S1")) = some "stack"
+#guard ((logged sigLog).verdicts.get? (nm "S2")) = none
+#guard ((logged sigLog "8388608").verdicts.get? (nm "S1")) = none
+#guard ((logged sigLog "8388608").verdicts.get? (nm "S2")) = some "stack"
+#guard ((logged sigLog).verdicts.get? (nm "S3")) = none
 -- the retried module's peak still counts for the typical peak
-#guard (parseLog ConLeche.Frontend.Olean.parseModName sigLog).peaks.size = 5
+#guard (logged sigLog).peaks.size = 5
 
 /-- The queue of the head-slot examples: A B C D E F at positions 0 to 5. -/
 def q : List ConLeche.Name := ["A", "B", "C", "D", "E", "F"].map nm
@@ -198,9 +207,9 @@ def G : Nat := 1048576
      m2 4.0G for 1.0G (learned, 1s) +2 more"
 #guard reserveLine ("A", 5000, 7, 9, "typical") = "reserve\tA\t5000\t7\t9\ttypical"
 -- a `reserve` line is no verdict and no run time
-#guard (parseLog ConLeche.Frontend.Olean.parseModName (mixedLog ++
+#guard (logged (mixedLog ++
   "reserve\t«A»\t5000\t7\t9\ttypical\nreserve\t«Z»\t5000\t7\t9\tlearned\n")).verdicts.size = 5
-#guard (parseLog ConLeche.Frontend.Olean.parseModName (mixedLog ++
+#guard (logged (mixedLog ++
   "reserve\t«Z»\t5000\t7\t9\tlearned\n")).peaks = #[400000, 400000, 400000]
 
 -- DESIGN #595: a worker alone over the limit is killed and queued again at one thread where it
@@ -218,34 +227,66 @@ def memLog : String :=
   "0\t«P»\t10000\t400000\t10000\t16\t600\t0\t43\t10\t1\t-\n" ++
   "memory\t«P»\t20000\t900000\t20000\t16\t600\t0\t43\t10\t3\t-\n"
 
-#guard !((parseLog ConLeche.Frontend.Olean.parseModName memLog).verdicts.contains (nm "M"))
-#guard (parseLog ConLeche.Frontend.Olean.parseModName memLog).verdicts.get? (nm "N") = some "memory"
-#guard (parseLog ConLeche.Frontend.Olean.parseModName memLog).verdicts.get? (nm "O") = some "memory"
-#guard !((parseLog ConLeche.Frontend.Olean.parseModName memLog).verdicts.contains (nm "P"))
+#guard !((logged memLog).verdicts.contains (nm "M"))
+#guard (logged memLog).verdicts.get? (nm "N") = some "memory"
+#guard (logged memLog).verdicts.get? (nm "O") = some "memory"
+#guard !((logged memLog).verdicts.contains (nm "P"))
 -- the module runs again at one thread, at a known size
-#guard (parseLog ConLeche.Frontend.Olean.parseModName memLog).killMulti.contains (nm "M")
-#guard !((parseLog ConLeche.Frontend.Olean.parseModName memLog).killMulti.contains (nm "N"))
-#guard (parseLog ConLeche.Frontend.Olean.parseModName memLog).killSize.get? (nm "P") = some 900000
+#guard (logged memLog).killMulti.contains (nm "M")
+#guard !((logged memLog).killMulti.contains (nm "N"))
+#guard (logged memLog).killSize.get? (nm "P") = some 900000
 
 -- the seeded state: C and F were killed and still have to run, at their known sizes (at least
 -- the typical start value 500000), F at one thread; the order of the queue kept
-#guard ((parseLog ConLeche.Frontend.Olean.parseModName mixedLog).seed
+#guard ((logged mixedLog).seed
   (["C", "X", "F", "Y"].map nm) 500000).again = ["C", "F"].map nm
-#guard ((parseLog ConLeche.Frontend.Olean.parseModName mixedLog).seed
+#guard ((logged mixedLog).seed
   (["C", "X", "F", "Y"].map nm) 500000).pending = ["X", "Y"].map nm
-#guard ((parseLog ConLeche.Frontend.Olean.parseModName mixedLog).seed
+#guard ((logged mixedLog).seed
   (["C", "X", "F", "Y"].map nm) 500000).sizes.get? (nm "F") = some 1000000
-#guard ((parseLog ConLeche.Frontend.Olean.parseModName mixedLog).seed
+#guard ((logged mixedLog).seed
   (["C", "X", "F", "Y"].map nm) 2000000).sizes.get? (nm "F") = some 2000000
-#guard ((parseLog ConLeche.Frontend.Olean.parseModName mixedLog).seed
+#guard ((logged mixedLog).seed
   (["C", "X", "F", "Y"].map nm) 500000).single.toList = [nm "F"]
 -- three peaks: fewer than `typMin`, the start value stays
-#guard ((parseLog ConLeche.Frontend.Olean.parseModName mixedLog).seed [] 777).typ = 777
+#guard ((logged mixedLog).seed [] 777).typ = 777
 
 -- the log's lines
 #guard killLine (nm "A.B") 5000 7 2 = "killed\t«A».«B»\t5000\t7\t2"
-#guard verdictLine "0" (nm "A") 10 "≥5" 20 { decls := some 3 } 1 "-"
-  = "0\t«A»\t10\t≥5\t20\t3\t-\t-\t-\t-\t1\t-"
+#guard verdictLine "0" (nm "A") 10 "≥5" 20 { decls := some 3 } 1 "-" "c"
+  = "0\t«A»\t10\t≥5\t20\t3\t-\t-\t-\t-\t1\t-\tc\t-"
+-- a run with `--allow-axioms` (task #683): the last field says whether the module declares
+-- non-standard axioms, read off the worker's accept line
+#guard (workerStats "con-leche: accepted 3 declarations, with non-standard axioms (…)" "").axioms
+  == some true
+#guard (workerStats "con-leche: accepted 3 declarations, without non-standard axioms (…)" "").axioms
+  == some false
+#guard (workerStats "con-leche: accepted 3 declarations (--verified)" "").decls == some 3
+#guard (workerStats "con-leche: accepted 3 declarations (--verified)" "").axioms == none
+#guard verdictLine "0" (nm "A") 10 "≥5" 20 { decls := some 3, axioms := some true } 1 "-" "c"
+  = "0\t«A»\t10\t≥5\t20\t3\t-\t-\t-\t-\t1\t-\tc\taxioms"
+
+/-- Accepts of runs at other configurations (task #683): `A` and `B` with `--allow-axioms`, `T`
+with `--trusted`, `N` at another maximum `Nat` size, `V` at the defaults; and old lines without the
+configuration, `O` and `P`. -/
+def configLog : String :=
+  let line (m : String) (cfg : ConLeche.Cached.Config) (axioms : Option Bool := none) : String :=
+    verdictLine "0" (nm m) 10 "5" 20 { axioms } 1 "-" (configText cfg) ++ "\n"
+  line "A" { allowAxioms := true } (some true) ++ line "B" { allowAxioms := true } (some false) ++
+  line "T" { mode := .trusted } ++ line "N" { maxNatSize := 16 } ++ line "V" {} ++
+  "0\t«O»\t10\t5\t20\t3\t-\t-\t-\t-\t1\t-\n0\t«P»\n"
+/-- The modules of `configLog` with a verdict for a run at `cfg`. -/
+def configDone (cfg : ConLeche.Cached.Config) : List String :=
+  let lg := parseLog ConLeche.Frontend.Olean.parseModName configLog (configText cfg)
+  ["A", "B", "T", "N", "V", "O", "P"].filter fun m => lg.verdicts.contains (nm m)
+-- a verdict counts only for a run at the same configuration, an old line's for none
+#guard configDone {} == ["V"]
+#guard configDone { mode := .trusted } == ["T"]
+#guard configDone { maxNatSize := 16 } == ["N"]
+#guard configDone { allowAxioms := true } == ["A", "B"]
+#guard configDone { allowAxioms := true, mode := .trusted } == []
+#guard (["A", "B"].map fun m => (parseLog ConLeche.Frontend.Olean.parseModName configLog
+  (configText { allowAxioms := true })).axioms.contains (nm m)) == [true, false]
 
 -- shell quoting: plain words as they are, everything else in single quotes, a quote as '\''
 #guard shellQuote "--search-path=/a/b:/c" = "--search-path=/a/b:/c"
@@ -293,6 +334,12 @@ def memLog : String :=
 #guard workerArgs { mode := .trusted, maxNatSize := 7 } (pathArgs "" "d") (some 4) (nm "M") =
   #["--olean", "--module", "--jobs=4", "--trusted", "--max-nat-size=7", "--search-path=d", "--",
     "«M»"]
+-- `--allow-axioms` (task #683) reaches the workers, the compare worker too
+#guard workerArgs { allowAxioms := true } (pathArgs "" "d") none (nm "M") =
+  #["--olean", "--module", "--verified", "--max-nat-size=134217728", "--allow-axioms",
+    "--search-path=d", "--", "«M»"]
+#guard (cmpWorkerArgs { allowAxioms := true } (pathArgs "" "d") none (nm "C") (nm "S")).contains
+  "--allow-axioms"
 
 -- the workers' stack size (`--worker-stack-size`, DESIGN #620): set in the worker's environment
 -- where given, nothing otherwise (the worker inherits the scheduler's environment)
@@ -303,9 +350,9 @@ def memLog : String :=
 #guard stackUsed none (some "1024") = "1024"
 #guard stackUsed none none = "-"
 -- a `stack` verdict logged at the flag's size holds at that size only
-#guard ((parseLog ConLeche.Frontend.Olean.parseModName sigLog (stackUsed (some 8388608) none)).verdicts.get?
+#guard ((logged sigLog (stackUsed (some 8388608) none)).verdicts.get?
   (nm "S2")) = some "stack"
-#guard ((parseLog ConLeche.Frontend.Olean.parseModName sigLog (stackUsed (some 4194304) none)).verdicts.get?
+#guard ((logged sigLog (stackUsed (some 4194304) none)).verdicts.get?
   (nm "S2")) = none
 -- the hint names the flag and the size the worker ran at
 #guard (stackHint (nm "M") "8388608").contains "--worker-stack-size (now 8388608 KiB;"

@@ -386,9 +386,28 @@ def checkReducePinC (fe fe2 : FEnv) (c : Name) (value : Expr) : CheckCM Unit := 
   else throw (.notImplemented
     s!"unsupported compiler-trust opaque declaration ({c})")
 
+/-- **The names whose constant the checker computes with**: a certified operation
+(`natOpName`: on `Nat` and byte array literals, and the two of the old string-literal rule), a
+compiler-trust operation, `String` (the literals).  Such a constant is installed only by its own
+checks, which certify what the checker computes; an axiom has none to offer. -/
+def computedName (n : Name) : Bool :=
+  natOpName n || reduceOpNames.contains n || n == stringName
+
+/-- **A non-standard axiom's record**, without `allowAxioms` (`--allow-axioms`) or with it: with
+it, the axiom is installed as an opaque constant is, except at a name the checker computes with
+(`computedName`); without it, the record declines, but for `sorryAx`, which installs nothing. -/
+def checkOtherAxiomC (allowAxioms : Bool) (fe : FEnv) (cv : ConstantVal) : CheckCM FEnv :=
+  if allowAxioms then
+    if computedName cv.name then
+      throw (.notImplemented s!"axiom {cv.name}, a name the checker computes with; \
+        --allow-axioms does not cover it")
+    else pure (fe.push (.axiomInfo cv))
+  else if cv.name = sorryAxName then pure fe
+  else throw (.notImplemented (nonStdAxiomMsg cv.name))
+
 /-- **A declaration's own checks** (`checkDeclKind`'s twin), every kind (inductive blocks reuse
-the `Expr`-level drivers).  `pins` is the `Nat.div`/`Nat.mod` pin-variant list the gate tries
-(task #304), threaded from the fold.
+the `Expr`-level drivers).  `allowAxioms` is the configuration's (`Config.allowAxioms`), `pins`
+the `Nat.div`/`Nat.mod` pin-variant list the gate tries (task #304), both threaded from the fold.
 
 **The pinned arms push last.**  A pinned `Nat`-operation definition and
 a `reduce*` opaque are certified against the environment before the
@@ -398,7 +417,7 @@ the whole index, so the value check returns the record unpushed
 overlay sharing `fe`'s index (`FEnv.overlay`, read-only; it answers
 `find?` as the push would, `find?_overlay_push`), and the push comes
 last, onto an index nothing else holds. -/
-def checkDeclKindC (pins : List NatOpPinSet) (fe : FEnv) (pd : Declaration) :
+def checkDeclKindC (allowAxioms : Bool) (pins : List NatOpPinSet) (fe : FEnv) (pd : Declaration) :
     CheckCM FEnv :=
   match pd with
   | .defnDecl cv value hint => do
@@ -455,10 +474,7 @@ def checkDeclKindC (pins : List NatOpPinSet) (fe : FEnv) (pd : Declaration) :
           s!"unsupported compiler-trust axiom environment ({cv.name})")
       else if cv.name = propextName ∨ cv.name = choiceName then
         throw (.notImplemented s!"standard axiom shape mismatch ({cv.name})")
-      else if cv.name = sorryAxName then
-        pure fe
-      else
-        throw (.notImplemented (nonStdAxiomMsg cv.name))
+      else checkOtherAxiomC allowAxioms fe cv
   | .indDecl block nP => checkIndDeclC mode fe block nP
   | .quotDecl k cv => checkQuotRecordC fe k cv
 
@@ -473,10 +489,10 @@ def strGateAfterF (fe₂ : FEnv) (pd : Declaration) : CheckCM Unit :=
 /-- **One declaration** (`checkDecl`'s twin): at the declaration storing `String`, its UTF-8
 certificates (on `fe`, before the push, which keeps the index unshared); its own checks; at the
 declaration storing `String`, the structure's table; then the reserved names'. -/
-def checkDeclC (pins : List NatOpPinSet) (fe : FEnv) (pd : Declaration) :
+def checkDeclC (allowAxioms : Bool) (pins : List NatOpPinSet) (fe : FEnv) (pd : Declaration) :
     CheckCM FEnv := do
   strGateBeforeC mode pins fe pd
-  let fe₂ ← checkDeclKindC mode pins fe pd
+  let fe₂ ← checkDeclKindC mode allowAxioms pins fe pd
   strGateAfterF fe₂ pd
   unless basisNamesOk pd do
     throw (basisNamesError pd)
@@ -500,9 +516,9 @@ def declCLabel : Declaration → String
   | .quotDecl _ cv => s!"quot {cv.name}"
 
 /-- The check of one record: flush, then check. -/
-def checkDeclStepC (pins : List NatOpPinSet) (fe : FEnv) (pd : Declaration) :
+def checkDeclStepC (allowAxioms : Bool) (pins : List NatOpPinSet) (fe : FEnv) (pd : Declaration) :
     CheckCM FEnv := do
   flushC
-  checkDeclC mode pins fe pd
+  checkDeclC mode allowAxioms pins fe pd
 
 end ConLeche.Cached

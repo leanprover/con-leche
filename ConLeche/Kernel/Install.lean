@@ -75,14 +75,16 @@ def blockConstants (p : BlockShape) : List ConstantInfo :=
     blockRecs p p.recs
 
 /-- **The constants a declaration installs**, in push order.  A block `readBlock` cannot read
-installs nothing (its job rejects it), and `sorryAx` nothing (any use of it declines). -/
-def declConstants : Declaration → List ConstantInfo
+installs nothing (its job rejects it), and `sorryAx` nothing (any use of it declines), unless
+`allowAxioms` (`--allow-axioms`) makes it an axiom like any other. -/
+def declConstants (d : Declaration) (allowAxioms : Bool := false) : List ConstantInfo :=
+  match d with
   | .defnDecl cv value hint => [.defnInfo cv value hint]
   | .thmDecl cv _ => [.thmInfo cv]
   | .opaqueDecl cv _ => [.axiomInfo cv]
   | .axiomDecl cv =>
     if cv.name = quotSoundName then [quotAt .sound cv]
-    else if cv.name = sorryAxName then []
+    else if cv.name = sorryAxName then if allowAxioms then [.axiomInfo cv] else []
     else [.axiomInfo cv]
   | .quotDecl k cv => [quotAt k cv]
   | .indDecl block nP =>
@@ -100,8 +102,9 @@ def declTables : Declaration → List ProjTable
 
 /-- **The environment a list of records denotes**: every record's constants and tables, in order,
 pushed onto `env`. -/
-def streamEnv (ds : List Declaration) (env : Env := Env.empty) : Env :=
-  ds.foldl (fun e pd => e.pushDelta (declConstants pd) (declTables pd)) env
+def streamEnv (ds : List Declaration) (env : Env := Env.empty) (allowAxioms : Bool := false) :
+    Env :=
+  ds.foldl (fun e pd => e.pushDelta (declConstants pd allowAxioms) (declTables pd)) env
 
 /-- **What a string literal's meaning reads**, beyond `String` (task #657): the byte array
 literal's constants, `String.ofByteArray` and `ByteArray.IsValidUTF8` (the string literal's law). -/

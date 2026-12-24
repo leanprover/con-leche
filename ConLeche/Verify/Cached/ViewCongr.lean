@@ -1326,7 +1326,7 @@ end Blocks
 
 section Decls
 
-variable {mode : CheckMode}
+variable {mode : CheckMode} {allow : Bool}
 
 theorem checkQuotRecordC_twin {fe₁ fe₂ : FEnv} (ht : Twin fe₁ fe₂) (k : QuotKind)
     (cv : ConstantVal) :
@@ -1356,8 +1356,8 @@ theorem checkIndDeclC_twin {fe₁ fe₂ : FEnv} (ht : Twin fe₁ fe₂)
 alike.** -/
 theorem checkDeclKindC_twin (pins : List NatOpPinSet) {fe₁ fe₂ : FEnv} (ht : Twin fe₁ fe₂)
     (pd : Declaration) :
-    RelRun (PushedFrom fe₁ fe₂) (checkDeclKindC mode pins fe₁ pd)
-      (checkDeclKindC mode pins fe₂ pd) := by
+    RelRun (PushedFrom fe₁ fe₂) (checkDeclKindC mode allow pins fe₁ pd)
+      (checkDeclKindC mode allow pins fe₂ pd) := by
   have hfe := ht.find
   have htb := ht.findTable
   cases pd with
@@ -1399,7 +1399,7 @@ theorem checkDeclKindC_twin (pins : List NatOpPinSet) {fe₁ fe₂ : FEnv} (ht :
     relrun
     all_goals exact RelRun.pure (PushedFrom.push _ _ _)
   | axiomDecl cv =>
-    unfold checkDeclKindC
+    unfold checkDeclKindC checkOtherAxiomC
     simp only [checkConstantValC_congr hfe htb, stdAxiomOkF_congr hfe, trustCompilerOkF_congr hfe,
       ofReduceAxOkF_congr hfe]
     relrun
@@ -1418,7 +1418,7 @@ theorem checkDeclKindC_twin (pins : List NatOpPinSet) {fe₁ fe₂ : FEnv} (ht :
 onto each, or fails alike.** -/
 theorem checkDeclC_twin (pins : List NatOpPinSet) {fe₁ fe₂ : FEnv} (ht : Twin fe₁ fe₂)
     (pd : Declaration) :
-    RelRun (PushedFrom fe₁ fe₂) (checkDeclC mode pins fe₁ pd) (checkDeclC mode pins fe₂ pd) := by
+    RelRun (PushedFrom fe₁ fe₂) (checkDeclC mode allow pins fe₁ pd) (checkDeclC mode allow pins fe₂ pd) := by
   unfold checkDeclC strGateBeforeC strGateAfterF
   simp only [checkStrCertPinC_eq, sharedOpsC_congr ht.find ht.findTable,
     checkStrCertPinF_congr (sharedOpsC_envFree mode fe₂) ht.find]
@@ -1434,8 +1434,8 @@ theorem checkDeclC_twin (pins : List NatOpPinSet) {fe₁ fe₂ : FEnv} (ht : Twi
 theorem checkDeclStepC_twin (pins : List NatOpPinSet) {fe₁ fe₂ : FEnv} (ht : Twin fe₁ fe₂)
    
     (pd : Declaration) :
-    RelRun (PushedFrom fe₁ fe₂) (checkDeclStepC mode pins fe₁ pd)
-      (checkDeclStepC mode pins fe₂ pd) := by
+    RelRun (PushedFrom fe₁ fe₂) (checkDeclStepC mode allow pins fe₁ pd)
+      (checkDeclStepC mode allow pins fe₂ pd) := by
   unfold checkDeclStepC
   exact RelRun.bind_same fun _ => checkDeclC_twin pins ht pd
 
@@ -1448,8 +1448,8 @@ theorem justifyWhy_congr (J : Solution) {fe₁ fe₂ : FEnv} (hfe : fe₁.find? 
 /-- **The record check, with a solution or not, at twin indices.** -/
 theorem checkRecordC_twin (pins : List NatOpPinSet) (J : Option Solution) {fe₁ fe₂ : FEnv}
     (ht : Twin fe₁ fe₂) (pd : Declaration) :
-    RelRun (PushedFrom fe₁ fe₂) (checkRecordC mode pins J fe₁ pd)
-      (checkRecordC mode pins J fe₂ pd) := by
+    RelRun (PushedFrom fe₁ fe₂) (checkRecordC mode allow pins J fe₁ pd)
+      (checkRecordC mode allow pins J fe₂ pd) := by
   unfold checkRecordC
   split
   · simp only [justifyWhy_congr _ ht.find ht.findTable,

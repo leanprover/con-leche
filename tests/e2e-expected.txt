@@ -3835,3 +3835,73 @@
 0 loop_pe.ndjson
 1 loop_pe_bad.ndjson
 1 loop_pe_undeclared.ndjson
+
+# --allow-axioms (task #683): every well-formed axiom is accepted as an opaque constant is, a
+# data axiom and `sorryAx` too, but at a name the checker computes with.  Each file without the
+# flag, then with it.  allow_* and cmp_sorry_s are exported from tests/e2e/src by
+# scripts/mk_cmp_fixtures.sh; allow_illtyped (a lambda-expression for the axiom's type) is
+# hand-written.
+2 allow_data.ndjson
+0 --allow-axioms -- allow_data.ndjson
+2 allow_false.ndjson
+0 --allow-axioms -- allow_false.ndjson
+0 --allow-axioms -- custom_axiom_declined.ndjson
+0 --allow-axioms -- native_decide_axiom.ndjson
+# the last of the two flags counts
+2 --allow-axioms --no-allow-axioms -- allow_data.ndjson
+# `sorryAx`: declared, and used
+0 --allow-axioms -- tolerated_axiom_unused.ndjson
+0 --allow-axioms -- tolerated_axiom_use.ndjson
+0 --allow-axioms -- sorry_use.ndjson
+# a declaration after one that uses `sorry` is checked like any other: its bad value rejects
+1 --allow-axioms -- sorry_use_before_invalid.ndjson
+# a definition at `sorryAx`'s name stays refused
+1 --allow-axioms -- sorry_name_def.ndjson
+# an ill-typed axiom
+1 allow_illtyped.ndjson
+1 --allow-axioms -- allow_illtyped.ndjson
+# an axiom at a name the checker computes with: a certified `Nat` operation, a compiler-trust
+# operation, `String`
+1 --allow-axioms -- natop_dep_axiom.ndjson
+1 allow_reduce.ndjson
+1 --allow-axioms -- allow_reduce.ndjson
+2 allow_string.ndjson
+2 --allow-axioms -- allow_string.ndjson
+# a pinned axiom of another shape: `Quot.sound`, `propext`
+2 --allow-axioms -- tower_axiom.ndjson
+2 --allow-axioms -- tower_axiom_pin.ndjson
+# a challenge's hole stays one the solution must justify: no constant of its name (1), another
+# statement (1); a solution may fill it with an axiom or with `sorry`
+1 --compare -- cmp_stmt_c.ndjson cmp_redecl_s.ndjson
+1 --allow-axioms --compare -- cmp_stmt_c.ndjson cmp_redecl_s.ndjson
+1 --allow-axioms --compare -- cmp_stmt_c.ndjson cmp_stmt_s.ndjson
+1 --allow-axioms --compare -- cmp_false_c.ndjson cmp_false_other_s.ndjson
+0 --allow-axioms --compare -- cmp_stmt_c.ndjson cmp_ax_s.ndjson
+0 --allow-axioms --compare -- cmp_false_c.ndjson cmp_false_ax_s.ndjson
+2 --compare -- cmp_false_c.ndjson cmp_sorry_s.ndjson
+0 --allow-axioms --compare -- cmp_false_c.ndjson cmp_sorry_s.ndjson
+
+# Where `sorryAx` is declared (task #683; scripts/mk_sorry_fixtures.py): a use of it in a
+# theorem's value or in its type, `sorryAx` declared nowhere, before the theorem, or after it.
+# Undeclared, or declared only later, it is an unknown constant like any other (1, as official);
+# declared before, its use declines (2) without --allow-axioms, and is a use of an axiom (0) with it.
+1 sorry_value_undeclared.ndjson
+1 --allow-axioms -- sorry_value_undeclared.ndjson
+2 sorry_value_declared.ndjson
+0 --allow-axioms -- sorry_value_declared.ndjson
+1 sorry_value_late.ndjson
+1 --allow-axioms -- sorry_value_late.ndjson
+1 sorry_type_undeclared.ndjson
+1 --allow-axioms -- sorry_type_undeclared.ndjson
+2 sorry_type_declared.ndjson
+0 --allow-axioms -- sorry_type_declared.ndjson
+1 sorry_type_late.ndjson
+1 --allow-axioms -- sorry_type_late.ndjson
+# in a challenge and in a solution: a hole is a use of a declared `sorryAx`
+0 --compare -- sorry_value_declared.ndjson sorry_value_s.ndjson
+0 --allow-axioms --compare -- sorry_value_declared.ndjson sorry_value_s.ndjson
+1 --compare -- sorry_value_undeclared.ndjson sorry_value_s.ndjson
+1 --allow-axioms --compare -- sorry_value_undeclared.ndjson sorry_value_s.ndjson
+1 --compare -- sorry_value_late.ndjson sorry_value_s.ndjson
+1 --compare -- sorry_value_s.ndjson sorry_value_undeclared.ndjson
+2 --compare -- sorry_value_s.ndjson sorry_value_declared.ndjson

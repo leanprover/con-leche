@@ -35,6 +35,15 @@ open ConLeche
 
 variable {m : Type → Type}
 
+/-- Step budget of the `whnf` reduction loop (`whnfLoopI`): literal
+acceleration and δ steps are *iteration*, as in the official kernel's
+`while (true)`, so they are counted here and not against the recursion
+depth (`checkFuel`; task #106).  Exhaustion is an internal error, never
+a verdict; effectively unbounded, as `whnfCoreLoopFuel` (task #330).
+The specification has no such budget (`whnfBody`): the pure knot is a
+least fixed point. -/
+@[irreducible, noinline] def whnfLoopFuel : Nat := 4611686018427387904  -- 2^62
+
 /-! ## The helper twins outside the knot -/
 
 /-- Twin of `unfoldDefinition` (monadic: the unfolded value is read
@@ -1667,7 +1676,7 @@ def inferSpineIOI (eager : Bool) (lv : Nat) (depth : Nat) :
       | _ => throw (.invalid "function expected")
 termination_by _ _ args => (lv, 36, args.length, 0)
 
-/-- Twin of `whnfLoop`, each step `whnfStep`'s: the continuation of a
+/-- `whnfBody`'s steps (`whnfStep`), iterated: the continuation of a
 step is the loop's own tail call, which the compiler turns into a jump,
 so a δ chain of any length runs in constant native stack (task #342 R2:
 a non-terminating δ chain — Coquand's paradox — runs until the external
@@ -1689,7 +1698,7 @@ def whnfLoopI (eager : Bool) (lv : Nat) (at' : CoreAt) (depth : Nat) :
       | none => pure e₁
 termination_by n _ => (lv, 37, n, 0)
 
-/-- Twin of `whnfBody`. -/
+/-- Twin of `whnfBody`: the reduction loop at its own step budget. -/
 def whnfBodyI (eager : Bool) (lv : Nat) (at' : CoreAt) : Nat → Expr → CheckCM Expr :=
   fun depth e => whnfLoopI eager lv at' depth whnfLoopFuel e
 termination_by (lv, 38, 0, 0)

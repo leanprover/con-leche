@@ -23,27 +23,28 @@ open ConLeche
   | .thmDecl cv v => .thmDecl cv (F v)
   | d => d
 
-variable (F : Expr → Expr)
+variable (F : Expr → Expr) {allow : Bool}
 
-theorem declConstants_fillDecl (d : Declaration) : declConstants (fillDecl F d) = declConstants d := by
+theorem declConstants_fillDecl (d : Declaration) :
+    declConstants (fillDecl F d) allow = declConstants d allow := by
   cases d <;> rfl
 
 theorem declTables_fillDecl (d : Declaration) : declTables (fillDecl F d) = declTables d := by
   cases d <;> rfl
 
 theorem StreamIndex.add_fillDecl (I : StreamIndex) (d : Declaration) :
-    I.add (fillDecl F d) = I.add d := by
+    I.add allow (fillDecl F d) = I.add allow d := by
   simp only [StreamIndex.add, declConstantsC_eq, declConstants_fillDecl, declTablesC_eq,
     declTables_fillDecl]
 
 /-- **The index, at any theorems' values.** -/
 theorem buildIndex_fill (ds : Array Declaration) :
-    buildIndex (ds.map (fillDecl F)) = buildIndex ds := by
+    buildIndex allow (ds.map (fillDecl F)) = buildIndex allow ds := by
   simp only [buildIndex, Array.foldl_map, StreamIndex.add_fillDecl]
 
 /-- **The environment of the records does not look at a theorem's value.** -/
 theorem streamEnv_fill :
-    ∀ (ds : List Declaration) (env : Env), streamEnv (ds.map (fillDecl F)) env = streamEnv ds env
+    ∀ (ds : List Declaration) (env : Env), streamEnv (ds.map (fillDecl F)) env allow = streamEnv ds env allow
   | [], _ => rfl
   | d :: ds, env => by
     simp only [List.map_cons, streamEnv, List.foldl_cons, declConstants_fillDecl,

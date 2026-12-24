@@ -37,9 +37,7 @@ structure JCmpReq where
 with its axioms justified by the solution's environment. -/
 def compareJsonG {μ : Type → Type} [CheckerIO μ] (r : JCmpReq) (cfg : Cached.Config) (pace : Pace) (jobs : Nat) : μ UInt8 := do
   let t0 ← clockMs
-  let modeTag : String := match cfg.mode with
-    | .verified => "--verified"
-    | .trusted => "--trusted"
+  let modeTag := cfg.tag
   let prelude ← match Frontend.builtinPreludeE with
     | .ok p => pure p
     | .error (_, line) =>
@@ -58,7 +56,7 @@ def compareJsonG {μ : Type → Type} [CheckerIO μ] (r : JCmpReq) (cfg : Cached
   let ⟨recsS, _, hoistedS⟩ := Frontend.prepareD prelude rS.decls
   hoistedNote hoistedS
   let tIndex ← clockMs
-  let JS ← CheckerIO.liftIO (Jobs.build recsS)
+  let JS ← CheckerIO.liftIO (Jobs.build cfg.allowAxioms recsS)
   let tParse ← clockMs
   let vS ← CheckerIO.liftIO do
     checkDeclsIO cfg (← IO.getStderr) pace t0 tIndex tParse jobs JS rfl
@@ -67,12 +65,14 @@ def compareJsonG {μ : Type → Type} [CheckerIO μ] (r : JCmpReq) (cfg : Cached
     verdictG modeTag rS.decls.size t0 recsS (.error e) s!"the solution {r.solution}: "
   | .ok _ =>
   -- the challenge, checked with the solution
-  let envS := streamEnv recsS.toList
+  let envS := streamEnv recsS.toList (allowAxioms := cfg.allowAxioms)
   let ⟨recsC₀, _, hoistedC⟩ := Frontend.prepareD prelude rC.decls
+  if let some i := firstUndeclaredSorry Declaration.usedConsts recsC₀ then
+    return ← verdictG modeTag rC.decls.size t0 recsC₀ (.error (undeclaredSorry, i))
   hoistedNote hoistedC
   let recsC := Cached.sideRecords (some envS) recsC₀
   let tIndexC ← clockMs
-  let JC ← CheckerIO.liftIO (Jobs.build recsC (some envS))
+  let JC ← CheckerIO.liftIO (Jobs.build cfg.allowAxioms recsC (some envS))
   let tParseC ← clockMs
   let vC ← CheckerIO.liftIO do
     checkDeclsIO cfg (← IO.getStderr) pace t0 tIndexC tParseC jobs JC
@@ -82,8 +82,11 @@ def compareJsonG {μ : Type → Type} [CheckerIO μ] (r : JCmpReq) (cfg : Cached
   | .ok _ =>
     -- the justified records, labelled as the challenge declares them
     let holes := recsC₀.filter fun d => (Cached.justifiable (Cached.sideRecord d)).isSome
+    -- the axioms no solution justifies: the solution's own, and the challenge's `sorryAx`
+    let note := Cached.axiomNote cfg (rS.decls.any nonStdAxiom ||
+      rC.decls.any fun d => nonStdAxiom d && (Cached.justifiable d).isNone)
     outLine s!"con-leche: accepted {rC.decls.size} declarations, {holes.size} axioms justified \
-      by the solution {r.solution} ({rS.decls.size} declarations accepted) ({modeTag})"
+      by the solution {r.solution} ({rS.decls.size} declarations accepted){note} ({modeTag})"
     for d in holes do
       outLine s!"con-leche: {Cached.declCLabel d} justified by the solution"
     return 0

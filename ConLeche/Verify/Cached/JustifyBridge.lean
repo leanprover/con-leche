@@ -28,7 +28,7 @@ variable {pins : List NatOpPinSet}
 theorem checkRecordC_justified_run {env : Env} (henv : EnvWF env) {J : Solution} {pd : Declaration}
     {cv : ConstantVal} (hj : justifiable pd = some cv) {s₀ : CState} (hres : CSOKF s₀)
     {fe' : FEnv} {s' : CState}
-    (h : checkRecordC .verified pins (some J) (mkFEnv env) pd s₀ = .ok (fe', s')) :
+    (h : checkRecordC .verified false pins (some J) (mkFEnv env) pd s₀ = .ok (fe', s')) :
     CSOKF s' ∧ fe' = mkFEnv ⟨.axiomInfo cv :: env.consts, env.tables⟩ ∧
       justifyWhy J (mkFEnv env) cv = none ∧ basisNamesOk pd = true ∧
       ConstantValRun env cv cv.type := by

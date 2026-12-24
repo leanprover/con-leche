@@ -112,7 +112,8 @@ theorem stream_ctors {L : List Declaration} {d : Name} {cv : ConstantVal} {caps 
 /-! ## The fold -/
 
 /-- **The input's fold, with the solution** (see the module docstring). -/
-theorem sideFold {cfg : Config} (hv : cfg.mode = .verified) (hind : IndTier V) {JS : Solution} {envS Ef : Env} (hJ : JS.idx = mkFEnv envS)
+theorem sideFold {cfg : Config} (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
+    (hind : IndTier V) {JS : Solution} {envS Ef : Env} (hJ : JS.idx = mkFEnv envS)
     (mS : EnvModel V (renEnv Ef envS)) (hcovS : LfpCover mS []) (hNS : NatFacts (renEnv Ef envS))
     (hPLS : ProofLeaves (renEnv Ef envS) mS.M)
     (htS : ∀ t ∈ envS.tables, envS.findTable? t.structName = some t ∧
@@ -137,8 +138,8 @@ theorem sideFold {cfg : Config} (hv : cfg.mode = .verified) (hind : IndTier V) {
     obtain ⟨fe₁, s₁, rfl, hC⟩ := declStep_ok hstep
     have hpE : p.2.env = E := by rw [hp]; rfl
     have hscE₁ : Scoped fe₁.env :=
-      declsRun_scoped hv (.cons hstep (.nil _)) (by rw [hp]; rfl) (hpE ▸ mp.wf) (hpE ▸ hscE)
-    rw [hv, hp] at hC
+      declsRun_scoped hv ha (.cons hstep (.nil _)) (by rw [hp]; rfl) (hpE ▸ mp.wf) (hpE ▸ hscE)
+    rw [hv, ha, hp] at hC
     have hch1 : PushChain E fe₁ :=
       checkRecordC_push .verified (some JS) (PushChain.refl E) pd _ fe₁ s₁ hC
     have hchR : PushChain fe₁.env q.2 := declsRun_chain rest (PushChain.self hch1.1)
@@ -149,7 +150,7 @@ theorem sideFold {cfg : Config} (hv : cfg.mode = .verified) (hind : IndTier V) {
       rfl
     have hnd₁ : NodupNames fe₁.env := hch1.2.2.1 hnd
     have hwf₁ : EnvWF fe₁.env :=
-      declsRun_envWF hv (DeclsRun.cons hstep (.nil _)) (by rw [hp]; rfl) (hpE ▸ mp.wf)
+      declsRun_envWF hv ha (DeclsRun.cons hstep (.nil _)) (by rw [hp]; rfl) (hpE ▸ mp.wf)
     have hEF : ∀ x ci, fe₁.env.find? x = some ci → Ef.find? x = some ci := by
       intro x ci h
       rw [← hq, pushChain_find_old hchR (by rw [h]; rfl), h]

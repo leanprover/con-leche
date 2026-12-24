@@ -822,20 +822,30 @@ section Walks2
 
 variable {env : Env} {f : Nat}
 
-/-- The reduction loop simulates its specification, by induction on the
-shared step budget (task #106). -/
+/-- One step of the pure `whnf`, its continuation read as the body again: what
+one iteration of the cached loop computes. -/
+theorem whnfBody_step (d : Nat) (e : Expr) :
+    whnfBody (pureFns mode eager env) env d e =
+      whnfStep (pureFns mode eager env) env d (whnfBody (pureFns mode eager env) env d) e := by
+  have h : (pureFns mode eager env).whnf d = whnfBody (pureFns mode eager env) env d :=
+    funext fun e => whnf_unfold env d e
+  show whnfStep _ env d ((pureFns mode eager env).whnf d) e = _
+  rw [h]
+
+/-- The reduction loop simulates the chained `whnf`, by induction on the loop's
+step budget (task #106). -/
 theorem whnfLoopC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {d : Nat} (n : Nat) :
     ∀ {i : Expr} {s₀ : CState}, CSOK mode eager env s₀ → Expr.WScoped d i →
       ⦃fun s => s = s₀⦄ whnfLoopI mode (mkFEnv env) eager f d n i
       ⦃fun v s' => CSOK mode eager env s' ∧
-        whnfLoop (pureFns mode eager env) env d n i = .ok v ∧ Expr.WScoped d v; ⊤⦄ := by
+        whnfBody (pureFns mode eager env) env d i = .ok v ∧ Expr.WScoped d v; ⊤⦄ := by
   induction n with
   | zero =>
     intro i s₀ hs hw
     sym only [conleche_grind] => vcgen [whnfLoopI.eq_def] <;> finish
   | succ n ihn =>
     intro i s₀ hs hw
-    sym only [conleche_grind, whnfLoop, whnfStep, unfoldDefinition_WScoped henv] =>
+    sym only [conleche_grind, whnfBody_step d i, whnfStep, unfoldDefinition_WScoped henv] =>
       vcgen [whnfLoopI.eq_def, ih.whnfCore_spec, reduceNatC_spec ih,
         unfoldDefinitionC_spec (mode := mode) (eager := eager) (env := env), ihn] <;> finish
 
@@ -843,7 +853,7 @@ theorem whnfBodyC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) :
     BodySpec mode eager env (whnfBodyI mode (mkFEnv env) eager f)
       (whnfBody (pureFns mode eager env) env) := by
   intro s₀ d i hs hw
-  sym only [conleche_grind, whnfBody] =>
+  sym only [conleche_grind] =>
     vcgen [whnfBodyI.eq_def, whnfLoopC_spec ih henv] <;> finish
 
 end Walks2

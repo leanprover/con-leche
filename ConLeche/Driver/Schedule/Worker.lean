@@ -49,11 +49,6 @@ def spell : Name → String
   | .num .anonymous n => spellComp (toString n)
   | .num p n => spell p ++ "." ++ spellComp (toString n)
 
-/-- The check mode's flag, as the workers get it and the summary names it. -/
-def modeTag : CheckMode → String
-  | .verified => "--verified"
-  | .trusted => "--trusted"
-
 /-- **The flags of a lookup**: `--search-path=D`, or with trusted directories `T`,
 `--trusted-search-path=T --search-path=D` (each colon-separated). -/
 def pathArgs (trusted dirs : String) : Array String :=
@@ -62,8 +57,12 @@ def pathArgs (trusted dirs : String) : Array String :=
 
 /-- The configuration's flags, as the workers get them. -/
 def configArgs (cfg : ConLeche.Cached.Config) : Array String :=
-  #[modeTag cfg.mode, s!"--max-nat-size={cfg.maxNatSize}"] ++
-    (if cfg.loopPartialEval then #[] else #["--no-loop-partial-evaluation"])
+  #[cfg.mode.flag, s!"--max-nat-size={cfg.maxNatSize}"] ++
+    (if cfg.loopPartialEval then #[] else #["--no-loop-partial-evaluation"]) ++
+    if cfg.allowAxioms then #["--allow-axioms"] else #[]
+
+/-- The configuration as the log records it: the flags the workers get. -/
+def configText (cfg : ConLeche.Cached.Config) : String := " ".intercalate (configArgs cfg).toList
 
 /-- **A worker's arguments** at module `m`: `--olean --module`, `--jobs=T` where `jobs` is
 `some T`, the configuration's flags (`configArgs`), the lookup's flags `paths` (`pathArgs`), then `--` and
@@ -199,13 +198,15 @@ def secsMs (s : String) : Option Nat :=
 declarations (stdout, `con-leche: accepted N declarations`), its parse and check phases (ms,
 `con-leche: stats: phases: parse P (index I), check C`), its check pool's busy time and its slowest
 single check (ms, the pool's `con-leche: stats: check …: … busy B …` and `con-leche: stats:
-slowest checks: D …` lines; the latter only where a check took at least 10 s). -/
+slowest checks: D …` lines; the latter only where a check took at least 10 s), and in a run that
+allows axioms whether it declares non-standard ones (stdout's accept line, `axiomNote`). -/
 structure WorkerStats where
   decls : Option Nat := none
   parse : Option Nat := none
   check : Option Nat := none
   busy : Option Nat := none
   slowest : Option Nat := none
+  axioms : Option Bool := none
 
 /-- `workerStats` read from a worker's stdout `out` and stderr `diag`. -/
 def workerStats (out diag : String) : WorkerStats := Id.run do
@@ -214,7 +215,9 @@ def workerStats (out diag : String) : WorkerStats := Id.run do
   let mut s : WorkerStats := {}
   for l in out.splitOn "\n" do
     if l.startsWith "con-leche: accepted " then
-      s := { s with decls := (words l)[2]?.bind String.toNat? }
+      s := { s with decls := (words l)[2]?.bind String.toNat?,
+                    axioms := if l.contains Cached.axiomsWith then some true
+                      else if l.contains Cached.axiomsWithout then some false else none }
   for l in diag.splitOn "\n" do
     let ws := words l
     if l.startsWith "con-leche: stats: phases: " then

@@ -46,7 +46,7 @@ theorem compare_isModel (V : Type w) [SetTheory V]
   intro fs' hag
   obtain ⟨_, _, h⟩ := h
   obtain ⟨_, _, _, _, fe, hS, hrun, hst, hviews⟩ := Driver.runArgs_compare_stored hc hs h
-  obtain ⟨m⟩ := Model.Solution.solution_envModel_run (V := V) rfl hS hrun
+  obtain ⟨m⟩ := Model.Solution.solution_envModel_run (V := V) rfl rfl hS hrun
   have hsafe : ∀ r ∈ #[C], Olean.safeModName r = true := by
     simpa using Olean.parseModName_safe hc
   refine ⟨Driver.Compose.views_of_agree hag hsafe hviews, ?_⟩
@@ -63,7 +63,7 @@ theorem compare_json_isModel (V : Type w) [SetTheory V]
   obtain ⟨pre, bC, rC, bS, rS, env, -, hbC, hpC, -, -, hS, hC⟩ :=
     Driver.runArgs_compare_json_accept h
   obtain ⟨model, hm⟩ :=
-    solution_model_exists V _ rfl _ _ _ (by rw [hS]; rfl) (by rw [hC]; rfl)
+    solution_model_exists V _ rfl rfl _ _ _ (by rw [hS]; rfl) (by rw [hC]; rfl)
   exact ⟨bC, rC, hbC, hpC, model, hm.anti fun _ => constantsOf_preparePrelude⟩
 
 end ConLeche

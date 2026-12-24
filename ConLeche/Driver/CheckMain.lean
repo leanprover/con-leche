@@ -112,7 +112,8 @@ they return.  What the phase establishes is then a theorem about the run in the
 model (`ConLeche/Verify/Driver/Oleans.lean`), not a value's type. -/
 
 /-- Record `d`'s check at position `t`, its error tagged with the position. -/
-def jobRun (cfg : Cached.Config) {ds : Array Declaration} {justify : Option Env} (J : Jobs ds justify) (t : Nat) (d : Declaration) :
+def jobRun (cfg : Cached.Config) {ds : Array Declaration} {justify : Option Env}
+    (J : Jobs cfg.allowAxioms ds justify) (t : Nat) (d : Declaration) :
     Except (CheckError × Nat) Unit :=
   match Cached.recordJob cfg natOpPinSets J.side J.I t d with
   | .ok () => .ok ()
@@ -122,7 +123,8 @@ def jobRun (cfg : Cached.Config) {ds : Array Declaration} {justify : Option Env}
 file reads it and is checked with it in place, any other record as it stands.  The value is
 dropped when the check ends. -/
 def oleanJobRun {μ : Type → Type} [CheckerIO μ] (cfg : Cached.Config)
-    {ds : Array Declaration} {justify : Option Env} (J : Jobs ds justify) (sp : Frontend.Olean.Roots)
+    {ds : Array Declaration} {justify : Option Env}
+    (J : Jobs cfg.allowAxioms ds justify) (sp : Frontend.Olean.Roots)
     (values : Array Frontend.Olean.ModRef)
     (c : Frontend.Olean.ValueCache) (t : Nat) :
     μ (Frontend.Olean.ValueCache × Except (CheckError × Nat) Unit) :=
@@ -143,7 +145,8 @@ structure OleanWorker where
 
 /-- **One job of the pool**: timed, with the heartbeat. -/
 def oleanStep {μ : Type → Type} [CheckerIO μ] (cfg : Cached.Config)
-    (run : OleanRun) (pl : PoolLive) {ds : Array Declaration} {justify : Option Env} (J : Jobs ds justify)
+    (run : OleanRun) (pl : PoolLive) {ds : Array Declaration} {justify : Option Env}
+    (J : Jobs cfg.allowAxioms ds justify)
     (sp : Frontend.Olean.Roots)
     (values : Array Frontend.Olean.ModRef) (s : OleanWorker) (t : Nat) :
     μ (OleanWorker × Except (CheckError × Nat) Unit) := do
@@ -159,7 +162,8 @@ records, after its context's (`checkModuleG`), every worker starting from the re
 read kept (`seed`), so that no worker reads the module's files again. -/
 def checkOleansG {μ : Type → Type} [CheckerIO μ] (cfg : Cached.Config)
     (pace : Pace) (t0 tIndex tParse jobs : Nat) (sp : Frontend.Olean.Roots)
-    (values : Array Frontend.Olean.ModRef) {ds : Array Declaration} {justify : Option Env} (J : Jobs ds justify)
+    (values : Array Frontend.Olean.ModRef) {ds : Array Declaration} {justify : Option Env}
+    (J : Jobs cfg.allowAxioms ds justify)
     (start : Nat := 0) (alone : Bool := true) (seed : Frontend.Olean.ValueCache := {}) :
     μ (Except (CheckError × Nat) Unit) := do
   let run ← CheckerIO.liftIO (OleanRun.new pace t0 tIndex tParse jobs alone)
@@ -177,9 +181,51 @@ def checkOleansG {μ : Type → Type} [CheckerIO μ] (cfg : Cached.Config)
     | .error e => .error e
     | .ok _ => .ok ())
 
-/-- **The verdict of a run**: the line and the exit code, from the fold's result. -/
+/-- **A non-standard axiom's name**: other than Lean's standard ones and the compiler-trust
+family; `sorryAx` is one. -/
+def nonStdAxiomName (n : Name) : Bool := !Cached.builtinAxiomName n || n == sorryAxName
+
+/-- **A non-standard axiom's record.** -/
+def nonStdAxiom : Declaration → Bool
+  | .axiomDecl cv => nonStdAxiomName cv.name
+  | _ => false
+
+/-! ## A use of `sorryAx` that nothing declares
+
+The check of one record sees the constants stored before it, and a declared `sorryAx` stores none
+unless the run allows axioms, so at a use of it the check cannot tell a declared axiom, an
+unsupported feature (a decline), from an unknown constant (a reject).  The records tell: the
+declaration comes before the use, or there is none.  They are asked only where a check declined,
+and at a compared challenge, whose holes no check reads. -/
+
+/-- The error at a constant no record declares before its use. -/
+def undeclaredSorry : CheckError := .invalid s!"unknown constant {sorryAxName}"
+
+/-- `sorryAx`'s declaration. -/
+def declaresSorry : Declaration → Bool
+  | .axiomDecl cv => cv.name == sorryAxName
+  | _ => false
+
+/-- **A failed check's error**: a decline at a record `i` that uses a `sorryAx` no earlier record
+declares is a reject (`uses`, what a record mentions). -/
+def checkFailure (uses : Declaration → Array Name) (ds : Array Declaration) (e : CheckError)
+    (i : Nat) : CheckError :=
+  match e with
+  | .notImplemented _ =>
+    if (ds[i]?.any fun d => (uses d).contains sorryAxName) && !(ds.extract 0 i).any declaresSorry
+    then undeclaredSorry else e
+  | _ => e
+
+/-- **The first record of a challenge that uses `sorryAx` before it is declared**: no hole, but a
+use of an unknown constant. -/
+def firstUndeclaredSorry (uses : Declaration → Array Name) (ds : Array Declaration) : Option Nat :=
+  (ds.extract 0 (ds.findIdx declaresSorry)).findIdx? fun d => (uses d).contains sorryAxName
+
+/-- **The verdict of a run**: the line and the exit code, from the fold's result; `uses` is what
+a record mentions (`checkFailure`), and `note` is appended to an accept's count (`axiomNote`). -/
 def verdictG {μ : Type → Type} [CheckerIO μ] (modeTag : String) (size t0 : Nat)
-    (decls : Array Declaration) (r : Except (CheckError × Nat) Unit) (who : String := "") :
+    (decls : Array Declaration) (r : Except (CheckError × Nat) Unit) (who : String := "")
+    (note : String := "") (uses : Declaration → Array Name := Declaration.usedConsts) :
     μ UInt8 := do
   match r with
   | .ok _ =>
@@ -209,7 +255,7 @@ def verdictG {μ : Type → Type} [CheckerIO μ] (modeTag : String) (size t0 : N
     -- stream and is checked against both checkers' actual output,
     -- which is where a run's constant count is read off.
     outLine s!"con-leche: {who}accepted {size} \
-      declarations ({modeTag})"
+      declarations{note} ({modeTag})"
     return 0
   | .error (e, i) =>
     -- **No second pass**: the fold's error carries the failing
@@ -223,6 +269,7 @@ def verdictG {μ : Type → Type} [CheckerIO μ] (modeTag : String) (size t0 : N
     -- starts with the prelude's records and drops the stream's
     -- identical copies of them (see above).  The declaration NAME
     -- is the portable handle.
+    let e := checkFailure uses decls e i
     let loc := if h : i < decls.size then
         s!" [at {declCName decls[i]}, fold position {i}]"
       else s!" [at fold position {i}]"
@@ -275,12 +322,10 @@ def checkMainG {μ : Type → Type} [CheckerIO μ] (input : Input) (cfg : Cached
     -- readable off the invocation and off nothing else.  The binary
     -- reads no environment variable.
     let t0 ← clockMs
-    -- Every VERDICT line names the mode: a `--trusted`
-    -- run — the unverified lane — must never be mistaken for a
-    -- `--verified` one in a log, whatever it says.
-    let modeTag : String := match cfg.mode with
-      | .verified => "--verified"
-      | .trusted => "--trusted"
+    -- Every VERDICT line names the mode: a `--trusted` or
+    -- `--allow-axioms` run, which the theorems do not cover, must never
+    -- be mistaken for a plain `--verified` one in a log, whatever it says.
+    let modeTag := cfg.tag
     -- THE BUILT-IN PRELUDE (`ConLeche/Frontend/Prelude.lean`): the
     -- pinned basis blocks and `Bool`, parsed from the
     -- committed `pins/<toolchain>.prelude.ndjson`.  `preparePrelude`
@@ -356,7 +401,7 @@ def checkMainG {μ : Type → Type} [CheckerIO μ] (input : Input) (cfg : Cached
       -- the portable handle.
       -- The records' frozen index, the last step of the parse phase.
       let tIndex ← clockMs
-      let J ← CheckerIO.liftIO (Jobs.build decls)
+      let J ← CheckerIO.liftIO (Jobs.build cfg.allowAxioms decls)
       -- The heartbeat's first line (`--progress`): the parse is done,
       -- and the check phase is about to start on this many records.  It
       -- prints its own lines (`checkDeclsIO`), and the summary closes
@@ -374,7 +419,7 @@ def checkMainG {μ : Type → Type} [CheckerIO μ] (input : Input) (cfg : Cached
           checkDeclsIO cfg (← IO.getStderr) pace t0 tIndex tParse jobs J rfl
         verdictG modeTag parsed.size t0 decls (match verdict with
           | .ok _ => .ok ()
-          | .error e => .error e)
+          | .error e => .error e) (note := Cached.axiomNote cfg (parsed.any nonStdAxiom))
       | some (_, rd) =>
         -- the values no check reads, read once (task #651): a malformed one fails the run
         match ← Frontend.Olean.readOtherValues rd.roots rd.values {} decls.toList
@@ -387,13 +432,15 @@ def checkMainG {μ : Type → Type} [CheckerIO μ] (input : Input) (cfg : Cached
         -- closure's roots resolved, and what the read kept of the merge is dropped here
         verdictG modeTag parsed.size t0 decls
           (← checkOleansG cfg pace t0 tIndex tParse jobs rd.roots rd.values J)
+          (note := Cached.axiomNote cfg (parsed.any nonStdAxiom)) (uses := usedOf src)
 
 /-- **An exit 0 is the fold's accept**: the verdict's code is 0 only on an `.ok`. -/
-theorem verdictG_ok {modeTag : String} {size t0 : Nat} {decls : Array Declaration} {who : String}
+theorem verdictG_ok {modeTag : String} {size t0 : Nat} {decls : Array Declaration} {who note : String}
+    {uses : Declaration → Array Name}
     {r : Except (CheckError × Nat) Unit} {fs : FS} {hs : HS} {c : UInt8} {hs' : HS}
-    (h : (verdictG modeTag size t0 decls r who : ModelIO _) fs hs (.ok c) hs') (h0 : c = 0) :
+    (h : (verdictG modeTag size t0 decls r who note uses : ModelIO _) fs hs (.ok c) hs') (h0 : c = 0) :
     r = .ok () := by
-  suffices H : ModelIO.AllOk (verdictG modeTag size t0 decls r who) fs hs
+  suffices H : ModelIO.AllOk (verdictG modeTag size t0 decls r who note uses) fs hs
       (fun c => c = 0 → r = .ok ()) from
     H c hs' h h0
   cases r with
