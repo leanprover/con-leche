@@ -27,12 +27,15 @@ takes at their usual statements only. -/
 /-- The names among them that no pin set decides. -/
 @[expose] def fixedNames : List Name := certifiedNames ++ certifiedNames.flatMap certFootprint
 
+theorem certified_builtin {op : Name} (h : op ∈ certifiedNames) : op ∈ builtinNames :=
+  List.mem_append_left _ (List.mem_append_left _ h)
+
 theorem CertIn.fixed (h : CertIn N pins) : ∀ n ∈ fixedNames, N n := by
   intro n hn
   rcases List.mem_append.mp hn with hn | hn
-  · exact h n (List.mem_flatMap.mpr ⟨n, hn, List.mem_append_left _ List.mem_cons_self⟩)
+  · exact h n (List.mem_flatMap.mpr ⟨n, certified_builtin hn, List.mem_append_left _ List.mem_cons_self⟩)
   · obtain ⟨op, hop, hn⟩ := List.mem_flatMap.mp hn
-    exact h n (List.mem_flatMap.mpr ⟨op, hop,
+    exact h n (List.mem_flatMap.mpr ⟨op, certified_builtin hop,
       List.mem_append_left _ (List.mem_cons_of_mem _ hn)⟩)
 
 theorem foldl_expr_mem {n : Name} : ∀ {l : List Expr}, (∃ e ∈ l, n ∈ e.readNames) →
@@ -45,7 +48,7 @@ theorem foldl_expr_mem {n : Name} : ∀ {l : List Expr}, (∃ e ∈ l, n ∈ e.r
 /-- What a pin set holds for a certified operation. -/
 theorem CertIn.pin (h : CertIn N pins) {ps : NatOpPinSet} (hp : ps ∈ pins) {op : Name}
     (hop : op ∈ certifiedNames) : ScAll N (certExprs ps op) := fun e he =>
-  sc_of_readNames fun n hn => h n (List.mem_flatMap.mpr ⟨op, hop, List.mem_append_right _
+  sc_of_readNames fun n hn => h n (List.mem_flatMap.mpr ⟨op, certified_builtin hop, List.mem_append_right _
     (foldl_expr_mem ⟨e, List.mem_flatMap.mpr ⟨ps, hp, he⟩, hn⟩)⟩)
 
 /-! ## Closed terms over the fixed names -/

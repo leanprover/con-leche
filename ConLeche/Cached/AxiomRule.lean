@@ -29,14 +29,6 @@ open ConLeche
 
 /-! ## The names to start from -/
 
-/-- The constants the checker computes with, and those it takes at their usual statements only: the
-standard axioms and the quotients.  The check of each looks up constants its record need not
-mention. -/
-def certifiedNames : List Name :=
-  natOpNames ++ natDivModNames ++ byteOpNames ++ ofListGateNames ++ reduceOpNames ++
-    [stringName, propextName, choiceName, trustCompilerName, ofReduceNatName, ofReduceBoolName,
-      quotName, quotMkName, quotLiftName, quotIndName, quotSoundName]
-
 /-- What a pin set holds for `op`: its pin, its certificates and its type pins. -/
 def certExprs (ps : NatOpPinSet) (op : Name) : List Expr :=
   let typePins (l : List (Name × Expr)) : List Expr := l.flatMap fun p => [.const p.1 [], p.2]
@@ -60,8 +52,8 @@ def certReads (pins : List NatOpPinSet) (op : Name) : List Name :=
   op :: certFootprint op ++
     ((pins.flatMap (certExprs · op)).foldl NeedsSt.expr (({}, #[]) : NeedsSt)).2.toList
 
-/-- **The names the checker reads for all of them.** -/
-def certNames (pins : List NatOpPinSet) : List Name := certifiedNames.flatMap (certReads pins)
+/-- **The names no axiom may stand behind**: the checker reads them for its own constants. -/
+def certNames (pins : List NatOpPinSet) : List Name := builtinNames.flatMap (certReads pins)
 
 /-! ## The walk -/
 
@@ -126,7 +118,7 @@ def axiomWalk (idx : Std.HashMap Name Nat)
             else axiomWalk idx fetch op fuel (declReads d ++ ns) s (S.insert n)
 termination_by fuel ns => (fuel, ns)
 
-/-- The walk from every name of `certifiedNames`. -/
+/-- The walk from every name of `builtinNames`. -/
 def axiomRuleGo (idx : Std.HashMap Name Nat) (pins : List NatOpPinSet)
     (fetch : σ → Nat → μ (σ × Except (CheckError × Nat) Declaration)) :
     List Name → σ → Std.HashSet Name → μ (σ × Except (CheckError × Nat) Unit)
@@ -145,7 +137,7 @@ def axiomRule (cfg : Config) (pins : List NatOpPinSet) (ds : Array Declaration) 
   if cfg.allowAxioms then
     (axiomRuleGo (μ := Id) (declIndex ds) pins (fun u i => (u, match ds[i]? with
       | some d => .ok d
-      | none => .error (.internal "the axioms' check: no such record", i))) certifiedNames () {}).run.2
+      | none => .error (.internal "the axioms' check: no such record", i))) builtinNames () {}).run.2
   else .ok ()
 
 end ConLeche.Cached

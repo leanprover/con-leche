@@ -201,7 +201,7 @@ def axiomRuleG {μ : Type → Type} [CheckerIO μ] (cfg : Cached.Config) (ds : A
     μ (Except (CheckError × Nat) Unit) :=
   if cfg.allowAxioms then do
     let (_, r) ← Cached.axiomRuleGo (Cached.declIndex ds) natOpPinSets (recordRead ds sp values)
-      Cached.certifiedNames {} {}
+      builtinNames {} {}
     pure r
   else pure (.ok ())
 

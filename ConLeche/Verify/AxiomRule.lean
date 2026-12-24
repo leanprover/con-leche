@@ -332,7 +332,7 @@ theorem axiomRule_sound {cfg : Config} (ha : cfg.allowAxioms = true) {pins : Lis
   unfold axiomRule at h
   rw [ite_eq_left ha] at h
   obtain ⟨S, w⟩ := axiomRuleGo_sound (ds := ds) (idx := declIndex ds) (pins := pins)
-    (ops := certifiedNames) (S := {}) (Prod.ext rfl h)
+    (ops := builtinNames) (S := {}) (Prod.ext rfl h)
   have stored : ∀ {m : Name} {e : Declaration}, S.contains m = true → e ∈ ds.toList → m ∈ e.names →
       nonStdAxiom e = false ∧ ∀ k ∈ declReads e, (declIndex ds)[k]?.isSome = true →
         S.contains k = true := by

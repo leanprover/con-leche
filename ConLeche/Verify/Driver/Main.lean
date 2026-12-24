@@ -154,16 +154,12 @@ theorem paths_ne (T D : String) : "--search-path=" ++ D ≠ "--" ∧ "--search-p
   ⟨append_ne _ (by decide), append_ne _ (by decide), append_ne _ (by decide),
     append_ne _ (by decide)⟩
 
-/-- The arguments `--olean --search-path=<dirs> -- <root>`: that one root, those directories,
-and every other setting at its default (the mode `.verified`, every constant). -/
-theorem parseArgs_olean (dirs root : String) :
-    parseArgs ["--olean", "--search-path=" ++ dirs, "--", root] {} =
-      { olean := true, searchPath := searchPathOf dirs, files := #[root] } := by
-  have hfst : parseArgs ["--olean", "--search-path=" ++ dirs, "--", root] {} =
-      parseArgs ["--search-path=" ++ dirs, "--", root] { olean := true } := by
-    rw [parseArgs.eq_def]
-    rfl
-  rw [hfst, parseArgs_flag _ _ (append_ne _ (by decide)) (append_ne _ (by decide))
+/-- **A search path and one root**, after any other arguments. -/
+theorem parseArgs_root (dirs root : String) (a : Args) (hw : a.workerStack = none)
+    (ho : a.oleanVersion = none) :
+    parseArgs ["--search-path=" ++ dirs, "--", root] a =
+      { a with searchPath := a.searchPath ++ searchPathOf dirs, files := a.files.push root } := by
+  rw [parseArgs_flag _ _ (append_ne _ (by decide)) (append_ne _ (by decide))
       (append_ne _ (by decide)) (append_ne _ (by decide)) (append_ne _ (by decide))
       (append_ne _ (by decide)) (append_ne _ (by decide)) (append_ne _ (by decide))
       (append_ne _ (by decide)) (append_ne _ (by decide)) (append_ne _ (by decide))
@@ -175,7 +171,19 @@ theorem parseArgs_olean (dirs root : String) :
     simp only [beq_eq_false_iff_ne]
     exact append_ne _ (by decide)
   simp only [hj, Bool.false_eq_true, ↓reduceIte]
-  simp [parseArgs, Args.closed]
+  simp [parseArgs, Args.closed, hw, ho]
+
+/-- The arguments `--olean --search-path=<dirs> -- <root>`: that one root, those directories,
+and every other setting at its default (the mode `.verified`, every constant). -/
+theorem parseArgs_olean (dirs root : String) :
+    parseArgs ["--olean", "--search-path=" ++ dirs, "--", root] {} =
+      { olean := true, searchPath := searchPathOf dirs, files := #[root] } := by
+  have hfst : parseArgs ["--olean", "--search-path=" ++ dirs, "--", root] {} =
+      parseArgs ["--search-path=" ++ dirs, "--", root] { olean := true } := by
+    rw [parseArgs.eq_def]
+    rfl
+  rw [hfst, parseArgs_root _ _ _ rfl rfl]
+  simp
 
 /-- A `--help` after `--` is a file. -/
 theorem helpWanted_file (file : String) : helpWanted ["--", file] = false := by
@@ -334,24 +342,56 @@ theorem runArgs_graph_accept {dirs root : String} {r : Name} {fs : FS} {hs hs' :
     · simp [hE, eprintln] at hc
   · simp
 
-/-- **`runArgs`, in the model** (task #450). -/
+/-- **`runArgs` on one file, in the model** (task #450), at any configuration the arguments give. -/
+theorem runArgs_file_accept {args : List String} {file : String} {cfg : Cached.Config}
+    (hh : helpWanted args = false)
+    (hp : parseArgs args {} = { files := #[file], config := cfg }) {fs : FS} {hs hs' : HS}
+    (h : (runArgs args : ModelIO _) fs hs (.ok 0) hs') :
+    ∃ pre b r env, builtinPreludeE = .ok pre ∧ fs.file file = some b ∧
+      parseChunks [b] = .ok r ∧
+      Cached.checkDecls cfg natOpPinSets (preparePrelude pre r.decls) = .ok env := by
+  -- every value outcome `c` of the run: `c = 0` gives the chain
+  suffices H : ModelIO.AllOk (runArgs args) fs hs
+      (fun c => c = 0 → ∃ pre b r env, builtinPreludeE = .ok pre ∧ fs.file file = some b ∧
+        parseChunks [b] = .ok r ∧
+        Cached.checkDecls cfg natOpPinSets (preparePrelude pre r.decls) = .ok env) from
+    H 0 hs' h rfl
+  -- the code is the request's, or the handler's 3
+  refine ModelIO.allOk_tryCatch ?_ fun _ _ _ => ?_
+  · simp only [hh, hp]
+    exact fun c hs₁ hc _ =>
+      checkMainG_ndjson_accept (hs := hs) (hs' := hs₁) (by subst_vars; exact hc)
+  · simp
+
+/-- **`runArgs` on `-- <file>`, in the model.** -/
 theorem runArgs_accept {file : String} {fs : FS} {hs hs' : HS}
     (h : (runArgs ["--", file] : ModelIO _) fs hs (.ok 0) hs') :
     ∃ pre b r env, builtinPreludeE = .ok pre ∧ fs.file file = some b ∧
       parseChunks [b] = .ok r ∧
-      Cached.checkDecls {} natOpPinSets (preparePrelude pre r.decls) = .ok env := by
-  -- every value outcome `c` of the run: `c = 0` gives the chain
-  suffices H : ModelIO.AllOk (runArgs ["--", file]) fs hs
-      (fun c => c = 0 → ∃ pre b r env, builtinPreludeE = .ok pre ∧ fs.file file = some b ∧
-        parseChunks [b] = .ok r ∧
-        Cached.checkDecls {} natOpPinSets (preparePrelude pre r.decls) = .ok env) from
-    H 0 hs' h rfl
-  -- the code is the request's, or the handler's 3
-  refine ModelIO.allOk_tryCatch ?_ fun _ _ _ => ?_
-  · simp only [helpWanted_file, parseArgs_file]
-    exact fun c hs₁ hc _ =>
-      checkMainG_ndjson_accept (hs := hs) (hs' := hs₁) (by subst_vars; exact hc)
-  · simp
+      Cached.checkDecls {} natOpPinSets (preparePrelude pre r.decls) = .ok env :=
+  runArgs_file_accept (helpWanted_file file) (parseArgs_file file) h
+
+/-- `--allow-axioms` first. -/
+theorem parseArgs_allow (rest : List String) (a : Args) :
+    parseArgs ("--allow-axioms" :: rest) a =
+      parseArgs rest { a with config.allowAxioms := true } := by
+  rw [parseArgs.eq_def]
+  rfl
+
+/-- `--allow-axioms` asks for no help. -/
+theorem helpWanted_allow (rest : List String) :
+    helpWanted ("--allow-axioms" :: rest) = helpWanted rest := by
+  simp [helpWanted]
+
+/-- **`runArgs` on `--allow-axioms -- <file>`, in the model.** -/
+theorem runArgs_allow_accept {file : String} {fs : FS} {hs hs' : HS}
+    (h : (runArgs ["--allow-axioms", "--", file] : ModelIO _) fs hs (.ok 0) hs') :
+    ∃ pre b r env, builtinPreludeE = .ok pre ∧ fs.file file = some b ∧
+      parseChunks [b] = .ok r ∧
+      Cached.checkDecls { allowAxioms := true } natOpPinSets (preparePrelude pre r.decls) =
+        .ok env :=
+  runArgs_file_accept (by rw [helpWanted_allow, helpWanted_file])
+    (by rw [parseArgs_allow]; simp [parseArgs, Args.closed]) h
 
 /-- The arguments `--olean --module --search-path=<dirs> -- <root>`: that one module, those
 directories, every other setting at its default (the mode `.verified`). -/

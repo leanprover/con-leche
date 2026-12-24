@@ -66,7 +66,7 @@ equation the compiled equality rests on.
 | theorem | what it says |
 |---|---|
 | `ConLeche.model_exists` | pure-checker lemma (`ConLeche/Model/PureChecker.lean`): every stream `checkDecls` accepts in the verified mode, axioms not allowed, has a model in every `SetTheory V` (`IsModel`, over the input) |
-| `ConLeche.model_exists_allowAxioms` | pure-checker lemma: axioms allowed or not, one model for every prefix of the records whose non-standard axioms have non-empty types in it |
+| `ConLeche.isModelWithAxioms_exists` | pure-checker lemma: axioms allowed or not, a model of every declaration whose non-standard axioms have non-empty types in it |
 | `ConLeche.solution_model_exists` | pure-checker lemma, with a solution: a stream `checkDecls` accepts with the environment of another accepted stream as its solution (its own axioms justified by it) has a model in every `SetTheory V`, and declares `False` and `Eq`, where it declares them at all, as the prelude's |
 | `ConLeche.main_json_model` | an exit 0 of `-- <file>` parsed the file, and its records have such a model |
 | `ConLeche.main_compare_json_model` | an exit 0 of `--compare -- <c> <s>` parsed `c`, and the challenge's records prepared with the prelude have such a model |
@@ -141,10 +141,10 @@ info: 'ConLeche.model_exists' depends on axioms: [propext, Classical.choice, Quo
 #print axioms ConLeche.model_exists
 
 /--
-info: 'ConLeche.model_exists_allowAxioms' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'ConLeche.isModelWithAxioms_exists' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
-#print axioms ConLeche.model_exists_allowAxioms
+#print axioms ConLeche.isModelWithAxioms_exists
 
 /--
 info: 'ConLeche.solution_model_exists' depends on axioms: [propext, Classical.choice, Quot.sound]

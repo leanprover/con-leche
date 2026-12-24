@@ -142,4 +142,16 @@ def pinFootprint (n : Name) : List Name :=
   (if n = stringName then strFootprint else []) ++
   (if ofListGateNames.contains n then ofListFootprint n else [])
 
+/-- The constants the checker computes with, and those it takes at their usual statements only: the
+standard axioms and the quotients.  The check of each looks up constants its record need not
+mention. -/
+def certifiedNames : List Name :=
+  natOpNames ++ natDivModNames ++ byteOpNames ++ ofListGateNames ++ reduceOpNames ++
+    [stringName, propextName, choiceName, trustCompilerName, ofReduceNatName, ofReduceBoolName,
+      quotName, quotMkName, quotLiftName, quotIndName, quotSoundName]
+
+/-- **The constants the checker knows**: the certified ones (`certifiedNames`), and the basis
+types it takes as pinned (`reservedBasisNames`, `Bool`), which its prelude declares. -/
+def builtinNames : List Name := certifiedNames ++ reservedBasisNames ++ [boolName]
+
 end ConLeche
