@@ -467,12 +467,14 @@ mode's, where no term mentions a specialised recursor. -/
     | none => pure (if mentionsSpec e then none else st.whnfCoreC[e]?)
   else pure st.whnfCoreC[e]?
 
-/-- **`whnf`'s easy cases** (official `whnf`, "Do not cache easy
-cases"): sorts, free variables, Π-types and literals, which neither
-head-normalize, reduce as literals nor unfold.  A constant or a
-lambda-expression still goes through the memo, as in official `whnf`. -/
+/-- **`whnf`'s easy cases**: sorts, free variables, Π-types, literals and
+lambda-expressions, which neither head-normalize, reduce as literals nor
+unfold, so each is its own answer and an entry for it in the memo would
+be useless.  Official `whnf` ("Do not cache easy cases") has all of these
+but the lambda-expression, which it stores.  A constant goes through the
+memo: it can unfold. -/
 @[inline] def whnfEasy : Expr → Bool
-  | .sort _ | .fvar .. | .forallE .. | .lit _ => true
+  | .sort _ | .fvar .. | .forallE .. | .lam .. | .lit _ => true
   | _ => false
 
 /-- The memo of `whnfInI`. -/
@@ -2621,7 +2623,7 @@ def whnfCoreI (eager : Bool) (c : CoreAt) (d : Nat) (e : Expr) : CheckCM Expr :=
 partial_fixpoint
 
 /-- **The whnf entry point**; its easy cases (`whnfEasy`) return before
-the memo, as official: each computed literal would otherwise become a
+the memo: each computed literal would otherwise become a
 `lit ↦ lit` entry (task #549: 14.5 GB of keys on CFSG's C20). -/
 def whnfI (eager : Bool) (d : Nat) (e : Expr) : CheckCM Expr :=
   if whnfEasy e then pure e
@@ -2633,7 +2635,8 @@ def whnfI (eager : Bool) (d : Nat) (e : Expr) : CheckCM Expr :=
 partial_fixpoint
 
 /-- **`whnf` inside its own loop**, once a recursor is specialised: the answer can mention
-specialised recursors. -/
+specialised recursors.  Its easy cases are `whnf`'s (`whnfEasy`), with loose bound variables too: a
+lambda-expression in a loop's rule is its own answer as it stands. -/
 def whnfInI (eager : Bool) (d : Nat) (e : Expr) : CheckCM Expr :=
   if whnfEasy e then pure e
   else do
@@ -2650,7 +2653,8 @@ partial_fixpoint
 
 /-- `whnf`'s loop on a body that is stored (`normBodyI`), past the memo: `whnf`'s answers there are
 good as they stand, not for a term applied to further arguments, as the instances of a body are (an
-operation computed on literals is unfolded where an argument is missing). -/
+operation computed on literals is unfolded where an argument is missing).  With no memo to keep them
+from, the easy cases (`whnfEasy`) are not tested here: the loop answers them in its first step. -/
 def whnfRuleI (eager : Bool) (d : Nat) (e : Expr) : CheckCM Expr :=
   whnfBodyI fe
     { whnfCore := whnfCoreI eager, whnf := whnfI eager, whnfIn := whnfInI eager,

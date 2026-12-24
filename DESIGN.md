@@ -131405,3 +131405,27 @@ cached tier's own; `unitLikeFuel` and `bindersFuel` (2^62), `whnfWalkFuel` (dept
 of `unwrapIdDefs`, as in the pure tier.
 
 **Not looked at:** what con-ron and con-agua need for their next sync.
+
+## TASK #685 — `whnf` of a lambda-expression is an easy case (2026-12-24, agent/685-whnf-lam, on #684)
+
+`whnfEasy` has the lambda-expression now: `whnfI` and `whnfInI` answer it before the memo, and no memo
+stores `λ ↦ λ`.  A lambda-expression is its own `whnf` answer (`whnf_easy`; the proofs needed no change), so
+no answer changes.  Official `whnf` stores it: its list of easy cases does not have the lambda.  The memo
+tables are con-ron's now, whose `whnf_stuck_tag` answers a lambda from its tag.
+
+**The entry points inside `whnf`'s loop.**  `whnfInI` uses the same `whnfEasy`, for open terms too.
+`whnfRuleI` has no memo, so it does not test for easy cases; the loop answers them in its first step.
+
+**Numbers** (instructions:u, G, against #684; one run but for the second row):
+
+| stream | #684 | now | |
+|---|---|---|---|
+| init-full | 276.434 | 276.420 | −0.005 % |
+| grind-field-kernel-cancel, one worker, mean of 2 | 22.002 | 22.009 | +0.03 % |
+| gf3-matrix-product | 22.431 | 22.431 | 0.00 % |
+| church-numerals | 0.2037 | 0.2037 | −0.02 % |
+| mathlib-full | 6 438.6 | 6 439.1 | +0.01 % |
+| magma-list-pair-n21 | 80.572 | 80.563 | −0.01 % |
+
+No gain and no loss.  At 8 workers grind-field-kernel-cancel varies by 0.2 % from run to run with either
+binary.  Peak RSS on Mathlib 4.85 GiB against 4.88.

@@ -1808,6 +1808,8 @@ ConLeche uses the following conversion and elimination rules:
   premises, and its rules are normalized once (§3). This changes the cost of
   a reduction, not its result. The option `--no-loop-partial-evaluation` turns
   it off.
+* The head normal form of a lambda-expression is not stored in a memo: the
+  expression is its own head normal form. The result is the same.
 * When one side is a closed, fully applied constructor of a type that is
   never a proposition, has no η law and is not `Nat`, the other side is
   head-normalized at once. The official kernel does this only for
