@@ -24,7 +24,7 @@ public section
 /-!
 # The declaration fold on values, and the capstone (task NOTERM, L6a)
 
-`pureRun_models` carries `FoldInv` — an environment model (`EnvModel`) with coverage (`LfpCover`),
+`pureRun_model` carries `FoldInv` — an environment model (`EnvModel`) with coverage (`LfpCover`),
 `Nat`'s block stored at once (`NatFacts`) and every proof the point (`ProofLeaves`) — through an
 accepted run of the pure fold (`PureRun`), from any environment that has it: the empty one, or a
 module's context.  Where axioms are allowed, it carries it up to the first non-standard axiom
@@ -1000,65 +1000,22 @@ theorem FoldInv.step (hind : IndTier V) {env env₂ : Env} {d : Declaration}
 
 /-! ## The fold -/
 
-/-- The non-standard axioms of a list, by its first record. -/
-theorem nonStdAxioms_cons (d : Declaration) (ds : List Declaration) :
-    ConLeche.nonStdAxioms (d :: ds) = ConLeche.nonStdAxioms [d] ++ ConLeche.nonStdAxioms ds := by
-  unfold ConLeche.nonStdAxioms
-  rw [← List.filterMap_append]
-  rfl
-
-/-- **Every model of an environment extends along a run from it**, up to the first non-standard
-axiom of an empty type: there is one `M'` keeping the start's values, a model after every prefix
-of the records whose non-standard axioms have non-empty types in `M'`.  Each such axiom takes a
-member of its type; at the first without one the extension stops, and no longer prefix makes a
-claim.  Without `allowAxioms` the run declares no such axiom but `sorryAx`, which it does not
-install, so nothing is assumed. -/
-theorem pureRun_models (hind : IndTier V) {ds : List Declaration} {E E' : Env}
-    (hrun : ConLeche.PureRun allow pins ds E E') :
-    ∀ {M : Name → List Nat → V}, FoldInv V E M →
-    ∃ M' : Name → List Nat → V, AgreeOn E M M' ∧ ∀ ds', ds' <+: ds →
-      (allow = true → ∀ a ∈ ConLeche.nonStdAxioms ds', ConLeche.Satisfiable M' a) →
-      ∃ E₁, ConLeche.PureRun allow pins ds' E E₁ ∧ (ds' = ds → E₁ = E') ∧ FoldInv V E₁ M' := by
-  classical
-  induction hrun with
-  | nil E =>
-    intro M hM
-    refine ⟨M, fun _ _ => rfl, fun ds' hp _ => ?_⟩
-    obtain rfl := List.prefix_nil.mp hp
-    exact ⟨E, .nil E, fun _ => rfl, hM⟩
-  | @cons d ds E E₁ E' hd rest ih =>
-    intro M hM
-    by_cases hax : allow = true → ∀ a ∈ ConLeche.nonStdAxioms [d], ConLeche.Satisfiable M a
-    · obtain ⟨M₁, hag₁, hM₁⟩ := hM.step hind hd hax
-      obtain ⟨M', hag', hall⟩ := ih hM₁
-      have hag : AgreeOn E M M' := fun n hn => (hag₁ n hn).trans (hag' n (by
-        obtain ⟨ci, hci⟩ := Option.isSome_iff_exists.mp hn
-        rw [ConLeche.Cached.checkDecl_pushes hd,
-          find?_pushDelta_of_fresh (ConLeche.Cached.checkDecl_fresh hd).2 hci]
-        rfl))
-      refine ⟨M', hag, fun ds' hp hne => ?_⟩
-      cases ds' with
-      | nil => exact ⟨E, .nil E, (fun h => nomatch h), hM.agree hag⟩
-      | cons d' ds' =>
-        obtain ⟨rfl, hp'⟩ := List.cons_prefix_cons.mp hp
-        obtain ⟨E₂, hrun₂, hend, hinv⟩ := hall ds' hp' fun ha a hm => hne ha a (by
-          rw [nonStdAxioms_cons]; exact List.mem_append_right _ hm)
-        exact ⟨E₂, .cons hd hrun₂, fun h => hend (List.cons.inj h).2, hinv⟩
-    · refine ⟨M, fun _ _ => rfl, fun ds' hp hne => ?_⟩
-      cases ds' with
-      | nil => exact ⟨E, .nil E, (fun h => nomatch h), hM⟩
-      | cons d' ds' =>
-        obtain ⟨rfl, -⟩ := List.cons_prefix_cons.mp hp
-        exact absurd (fun ha a hm => hne ha a (by
-          rw [nonStdAxioms_cons]; exact List.mem_append_left _ hm)) hax
-
 /-- **Every model of an environment extends along a run that allows no axioms.** -/
 theorem pureRun_model (hind : IndTier V) {ds : List Declaration} {E E' : Env}
-    (hrun : ConLeche.PureRun false pins ds E E') {M : Name → List Nat → V} (hM : FoldInv V E M) :
+    (hrun : ConLeche.PureRun false pins ds E E') :
+    ∀ {M : Name → List Nat → V}, FoldInv V E M →
     ∃ M' : Name → List Nat → V, AgreeOn E M M' ∧ FoldInv V E' M' := by
-  obtain ⟨M', hag, hall⟩ := pureRun_models hind hrun hM
-  obtain ⟨E₁, -, hE, hinv⟩ := hall ds (List.prefix_refl ds) fun h => nomatch h
-  exact ⟨M', hag, hE rfl ▸ hinv⟩
+  induction hrun with
+  | nil E => exact fun hM => ⟨_, fun _ _ => rfl, hM⟩
+  | @cons d ds E E₁ E' hd rest ih =>
+    intro M hM
+    obtain ⟨M₁, hag₁, hM₁⟩ := hM.step hind hd fun h => nomatch h
+    obtain ⟨M', hag', hM'⟩ := ih hM₁
+    refine ⟨M', fun n hn => (hag₁ n hn).trans (hag' n ?_), hM'⟩
+    obtain ⟨ci, hci⟩ := Option.isSome_iff_exists.mp hn
+    rw [ConLeche.Cached.checkDecl_pushes hd,
+      find?_pushDelta_of_fresh (ConLeche.Cached.checkDecl_fresh hd).2 hci]
+    rfl
 
 /-- **The capstone, at the fold's invariant**: no stored constant has type `Empty`. -/
 theorem FoldInv.no_Empty {env : Env} {M : Name → List Nat → V} (h : FoldInv V env M)

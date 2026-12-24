@@ -14,10 +14,9 @@ public section
 accept of (`checkDecls_of_jobs`) and the subject of the main theorem (`ConLeche.model_exists`,
 `ConLeche/MainTheorem.lean`).  An accept of the fold is an accepting run, and the run carries the
 graded model: the run is one of the pure fold (`DeclsRun.pureRun`), along which every model extends
-(`pureRun_models`, `ConLeche/Model/Fold.lean`).  Where axioms are allowed the model is one of the
-prefixes whose non-standard axioms have non-empty types in it (`checkDecls_models`); where they are
-not, it is one of all that is stored, and no constant of type `False` (or `Empty`) is.  The letters
-are stated in the verified mode, the one the model covers.
+(`pureRun_model`, `ConLeche/Model/Fold.lean`), and no constant of type `False` (or `Empty`) is
+stored.  The letters are stated in the verified mode, the one the model covers, and where no axioms
+are allowed; for a run that allows them see `ConLeche/Model/GoodPart.lean`.
 
 The inductive tier's contract is `ConLeche.Model.indTier` (`ConLeche/Model/IndTier.lean`).
 
@@ -39,28 +38,16 @@ variable {cfg : Config} (hv : cfg.mode = .verified) {pins : List NatOpPinSet}
 
 include hv
 
-/-- **Acceptance, axioms allowed or not**: one `M` is the model of every prefix of the accepted
-records whose non-standard axioms have non-empty types in `M`; where axioms are not allowed, of
-every prefix. -/
-theorem checkDecls_models (V : Type w) [SetTheory V] {ds : Array Declaration} {env' : Env}
-    (h : checkDecls cfg pins ds = .ok env') :
-    ∃ M : Name → List Nat → V, ∀ ds', ds' <+: ds.toList →
-      (cfg.allowAxioms = true → ∀ a ∈ nonStdAxioms ds', Satisfiable M a) →
-      ∃ E, PureRun cfg.allowAxioms pins ds' Env.empty E ∧ (ds' = ds.toList → E = env') ∧
-        FoldInv V E M := by
-  obtain ⟨n, fe, r, -, rfl⟩ := checkDecls_run cfg h
-  obtain ⟨M, -, hM⟩ := ConLeche.Model.pureRun_models (V := V) ConLeche.Model.indTier
-    (DeclsRun.pureRun hv r rfl EnvWF.empty).1 ConLeche.Model.FoldInv.empty
-  exact ⟨M, hM⟩
-
 /-- **Acceptance**: what the fold accepts carries the model. -/
 theorem checkDecls_inv (ha : cfg.allowAxioms = false) {ds : Array Declaration} {env' : Env}
     (h : checkDecls cfg pins ds = .ok env') :
     (∃ M : Name → List Nat → V, FoldInv V env' M) ∧ (env'.consts.map (·.name)).Nodup := by
-  obtain ⟨M, hM⟩ := checkDecls_models hv V h
-  obtain ⟨E, run, hE, hinv⟩ := hM ds.toList (List.prefix_refl _) (by simp [ha])
-  obtain rfl := hE rfl
-  exact ⟨⟨M, hinv⟩, (run.chain (PushChain.refl _)).2.2.1 List.nodup_nil⟩
+  obtain ⟨n, fe, r, -, rfl⟩ := checkDecls_run cfg h
+  have run := (DeclsRun.pureRun hv r rfl EnvWF.empty).1
+  rw [ha] at run
+  obtain ⟨M, -, hM⟩ := ConLeche.Model.pureRun_model (V := V) ConLeche.Model.indTier run
+    ConLeche.Model.FoldInv.empty
+  exact ⟨⟨M, hM⟩, (run.chain (PushChain.refl _)).2.2.1 List.nodup_nil⟩
 
 /-- **Acceptance**: what the fold accepts carries the model. -/
 theorem checkDecls_sound (ha : cfg.allowAxioms = false) {ds : Array Declaration} {env' : Env}

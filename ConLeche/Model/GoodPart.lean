@@ -352,6 +352,37 @@ theorem Resting.start (D : Declaration → Prop) (pins : List NatOpPinSet) :
       oldStr := fun _ => ⟨goodName_cert (by decide +kernel), goodName_cert (by decide +kernel),
         goodName_cert (by decide +kernel)⟩ }
 
+/-- No record of a run declares a name stored at its start. -/
+theorem names_new {ds : List Declaration} {E₀ E : Env} (h : PureRun true pins ds E₀ E) {n : Name} :
+    (E₀.find? n).isSome = true → ∀ d ∈ ds, n ∉ d.names := by
+  induction h with
+  | nil => exact fun _ _ h => nomatch h
+  | @cons d ds E E₁ E' hd rest ih =>
+    intro hs d' hd' hn
+    rcases List.mem_cons.mp hd' with rfl | hd'
+    · rw [names_fresh hd n hn] at hs; exact nomatch hs
+    · exact ih ((stored_iff (.cons hd (.nil _)) n).mpr (.inr hs)) d' hd' hn
+
+/-- **The records of an accepted run declare their names once.** -/
+theorem declared_once {ds : List Declaration} {E₀ E : Env} (h : PureRun true pins ds E₀ E) :
+    ∀ d ∈ ds, ∀ d' ∈ ds, ∀ n, n ∈ d.names → n ∈ d'.names → d = d' := by
+  induction h with
+  | nil => exact fun _ h => nomatch h
+  | @cons d ds E E₁ E' hd rest ih =>
+    have old : ∀ d' ∈ ds, ∀ n, n ∈ d.names → n ∉ d'.names := fun d' hd' n hn =>
+      names_new rest ((stored_iff (.cons hd (.nil _)) n).mpr (.inl ⟨d, List.mem_cons_self, hn⟩))
+        d' hd'
+    intro d₁ h₁ d₂ h₂ n hn₁ hn₂
+    cases h₁ with
+    | head =>
+      cases h₂ with
+      | head => rfl
+      | tail _ h₂ => exact absurd hn₂ (old d₂ h₂ n hn₁)
+    | tail _ h₁ =>
+      cases h₂ with
+      | head => exact absurd hn₁ (old d₁ h₁ n hn₂)
+      | tail _ h₂ => exact ih d₁ h₁ d₂ h₂ n hn₁ hn₂
+
 /-- **An accepted run has a model of every declaration whose axioms have non-empty types in it**,
 where the names of the records are declared once and nothing the checker computes with rests on an
 axiom. -/

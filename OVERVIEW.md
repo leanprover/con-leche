@@ -821,7 +821,7 @@ The proof connects the executable checker to the model in stages:
   correspond to steps of the memo-free checker in
   `ConLeche/Kernel/`.
 * The model proof carries its environment invariant along the run
-  ([`pureRun_models`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Fold.lean#L1016-L1021)).
+  ([`pureRun_model`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Fold.lean#L1016-L1021)).
   In particular, [`checkDecls_sound`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/MainC.lean#L48-L50)
   gives a model for an environment accepted in verified mode.
 * `ConLeche/Semantics/` proves the laws of the evaluation over the
