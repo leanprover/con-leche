@@ -1,9 +1,9 @@
 module
 
 public import ConLeche.IsModelWithAxioms
-public import ConLeche.Kernel.CheckDecl
+import ConLeche.Kernel.CheckDecl
 public import ConLeche.Verify.Cached.Scoped
-public import ConLeche.Verify.EnvWF
+import ConLeche.Verify.EnvWF
 public import ConLeche.Verify.BlockNames
 import ConLeche.Verify.IsModelRecords
 import ConLeche.Verify.Cached.PureRun

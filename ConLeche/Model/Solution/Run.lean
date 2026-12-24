@@ -2,8 +2,8 @@ module
 
 public import ConLeche.Verify.Cached.Cone
 public import ConLeche.Verify.Cached.PushChain
-public import ConLeche.Semantics.DeclRun
-public import ConLeche.Kernel.CheckDecl
+import ConLeche.Semantics.DeclRun
+import ConLeche.Kernel.CheckDecl
 public import ConLeche.Verify.Cached.Scoped
 import ConLeche.Verify.Cached.JustifyBridge
 import ConLeche.Verify.Cached.PureRun

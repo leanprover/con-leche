@@ -2,7 +2,7 @@ module
 
 import ConLeche.Verify.CheckerF
 public import ConLeche.Model.Solution.Justified
-public import ConLeche.Model.Modular.Scoped
+import ConLeche.Model.Modular.Scoped
 import ConLeche.Verify.Cached.PushChain
 import ConLeche.Verify.Cached.DeclPushes
 import ConLeche.Model.Modular.Valid

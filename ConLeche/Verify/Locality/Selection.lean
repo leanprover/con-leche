@@ -2,7 +2,7 @@ module
 
 public import ConLeche.Verify.Mentions
 public import ConLeche.Verify.Locality.Certified
-public import ConLeche.Cached.AxiomRule
+import ConLeche.Cached.AxiomRule
 import ConLeche.Verify.Locality.Record
 import ConLeche.Verify.Cached.PureRun
 import ConLeche.Semantics.DeclWF

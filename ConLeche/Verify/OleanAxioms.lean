@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.OleanInputAxioms
+import ConLeche.OleanInputAxioms
 public import ConLeche.Verify.OleanInput
 public import ConLeche.Verify.Driver.Oleans
 import ConLeche.Verify.Frontend.Olean.Lazy

@@ -1,8 +1,8 @@
 module
 
 public import ConLeche.Verify.Locality.Block
-public import ConLeche.Verify.AxiomRule
-public import ConLeche.Kernel.CheckDecl
+import ConLeche.Verify.AxiomRule
+import ConLeche.Kernel.CheckDecl
 
 public section
 

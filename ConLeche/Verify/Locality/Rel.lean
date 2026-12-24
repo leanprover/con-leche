@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Verify.Locality.Reads
-public import ConLeche.Kernel.CoreOrder
+import ConLeche.Kernel.CoreOrder
 import ConLeche.Verify.KnotInduct
 
 /-!

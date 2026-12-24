@@ -3,7 +3,7 @@ module
 import ConLeche.Model.PureChecker
 import ConLeche.Model.GoodPart
 public import ConLeche.Driver.Cli
-public import ConLeche.IsModel
+import ConLeche.IsModel
 public import ConLeche.IsModelWithAxioms
 public import ConLeche.Accepts
 import ConLeche.Verify.FalseRuns

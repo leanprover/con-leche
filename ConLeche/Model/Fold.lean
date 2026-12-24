@@ -10,7 +10,7 @@ import ConLeche.Model.DivModCert
 import ConLeche.Model.ByteEqs
 public import ConLeche.IsModelWithAxioms
 public import ConLeche.Semantics.Bridge.Sound
-public import ConLeche.Semantics.DeclWF
+import ConLeche.Semantics.DeclWF
 import ConLeche.Verify.Cached.PureRun
 import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.Inductives.BlockShapeInv

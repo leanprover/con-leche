@@ -1,8 +1,8 @@
 module
 
 public import ConLeche.Verify.Locality.GenRec
-public import ConLeche.Kernel.Inductives.BlockTail
-public import ConLeche.Kernel.Inductives.IotaRead
+import ConLeche.Kernel.Inductives.BlockTail
+import ConLeche.Kernel.Inductives.IotaRead
 import ConLeche.Verify.CheckerF
 
 public section

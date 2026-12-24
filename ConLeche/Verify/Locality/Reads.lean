@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Verify.ConstsAll
-public import ConLeche.Kernel.CoreDefs
+import ConLeche.Kernel.CoreDefs
 public import ConLeche.Kernel.Install
 import ConLeche.Verify.EnvWF
 import ConLeche.Verify.InferLemmas

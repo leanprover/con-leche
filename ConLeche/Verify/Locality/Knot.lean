@@ -2,7 +2,7 @@ module
 
 public import ConLeche.Verify.Locality.Whnf
 import ConLeche.Verify.LazyLoop
-public import ConLeche.Kernel.Inductives.BlockTail
+import ConLeche.Kernel.Inductives.BlockTail
 import ConLeche.Verify.KnotInduct
 
 /-!

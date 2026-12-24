@@ -3,7 +3,7 @@ module
 public import ConLeche.IsModelOfSolved
 public import ConLeche.Model.GoodPart
 public import ConLeche.Verify.IsModelRecords
-public import ConLeche.Model.Solution.Run
+import ConLeche.Model.Solution.Run
 public import ConLeche.Model.Solution.Good
 import ConLeche.Model.Solution
 import ConLeche.Model.IsModelRename

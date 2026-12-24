@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.IsModelWithAxioms
-public import ConLeche.Cached.Decls
+import ConLeche.Cached.Decls
 import ConLeche.Model.IsModelRename
 import ConLeche.Verify.Cached.MainC
 import ConLeche.Model.GoodPart

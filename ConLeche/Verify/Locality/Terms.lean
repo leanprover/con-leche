@@ -2,7 +2,7 @@ module
 
 public import ConLeche.Modular
 public import ConLeche.Verify.Locality.Knot
-public import ConLeche.Kernel.Inductives.BlockTail
+import ConLeche.Kernel.Inductives.BlockTail
 
 @[expose] public section
 

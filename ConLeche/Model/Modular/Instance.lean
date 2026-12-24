@@ -2,7 +2,7 @@ module
 
 import ConLeche.Verify.Cached.PureRun
 public import ConLeche.Model.Modular.Restrict
-public import ConLeche.Model.Modular.Proofs
+import ConLeche.Model.Modular.Proofs
 import ConLeche.Modular.Generic
 import ConLeche.Verify.Cached.DeclPushes
 
