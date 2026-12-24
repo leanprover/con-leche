@@ -1087,19 +1087,6 @@ inductive WhnfStep where
   | done (e : Expr)
   | cont (e : Expr)
 
-/-- Step budget of the `whnf` reduction loop (lean4lean's
-`FuelConfig.whnf`, same value).  Literal-acceleration and delta steps
-are *iteration*, not recursion: the official kernel's loop is a
-`while (true)` and lean4lean's is a fixed-fuel local loop.  Task #106:
-routing them through the knot instead charged every unfolding step to
-the shared *recursion depth* budget (and to the native stack), so a
-long-but-perfectly-ordinary unfolding chain exhausted `checkFuel`.
-
-Task #330: effectively unbounded for the same reason as
-`whnfCoreLoopFuel` above (the same real export exhausted this budget on
-master before the fuel patch). -/
-@[irreducible, noinline] def whnfLoopFuel : Nat := 4611686018427387904  -- 2^62
-
 /-- Is `e` a literal? -/
 def Expr.isLit : Expr → Bool
   | .lit _ => true
@@ -1112,11 +1099,9 @@ loop's continuation `k`.  A computed literal is the answer at once
 (official `whnf`: `if (auto v = reduce_nat(t)) return *v;`): it is its
 own head normal form.  A `Bool` constructor computed by `Nat.beq` or
 `Nat.ble` goes to `k`, which answers it unchanged unless the
-environment stores its name as a definition.  As everywhere in this
-module, the body never calls itself: the continuation is abstracted
-exactly like the record `r`, so every lemma about the body is proven
-once, with a hypothesis about `k`, and the loop lemma is one induction
-on the budget. -/
+environment stores its name as a definition.  The continuation is
+abstracted like the record `r`, so every lemma about the step is proven
+once, with a hypothesis about `k`. -/
 def whnfStep (r : CoreFns) (env : Env) (depth : Nat)
     (k : Expr → CheckM Expr) (e : Expr) : CheckM Expr := do
   let e₁ ← r.whnfCore false depth e
@@ -1127,16 +1112,13 @@ def whnfStep (r : CoreFns) (env : Env) (depth : Nat)
     | some e₂ => k e₂
     | none => pure e₁
 
-/-- The reduction loop: iterate `whnfStep` on its own step budget, so
-the whole chain costs one knot level however many steps it takes. -/
-def whnfLoop (r : CoreFns) (env : Env) (depth : Nat) :
-    Nat → Expr → CheckM Expr
-  | 0, _ => throw (.internal "fuel exhausted: whnf loop")
-  | n + 1, e => whnfStep r env depth (whnfLoop r env depth n) e
-
-/-- The reduction loop's body: run `whnfLoop` at its own step budget. -/
+/-- The reduction loop's body: one step, which hands the reduct back to
+the knot, as `whnfCoreBody` does.  There is no step budget here: the
+pure knot is a least fixed point, so a chain of steps either answers or
+diverges.  The cached loop (`whnfLoopI`, `ConLeche/Cached/CoreC.lean`)
+iterates the step in place, on a budget of its own. -/
 def whnfBody (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
-  fun depth e => whnfLoop r env depth whnfLoopFuel e
+  fun depth e => whnfStep r env depth (r.whnf depth) e
 
 /-- Ensure `e` (the type of some expression) is a sort, returning its
 level. -/
@@ -1650,7 +1632,7 @@ inductive LazyRes where
 error, never a verdict.
 
 Task #330: effectively unbounded for the same reason as
-`whnfCoreLoopFuel`/`whnfLoopFuel` above. -/
+`whnfCoreLoopFuel` above. -/
 @[irreducible, noinline] def defeqLoopFuel : Nat := 4611686018427387904  -- 2^62
 
 /-- **The lazy-delta loop** (the official kernel's

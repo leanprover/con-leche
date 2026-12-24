@@ -130016,3 +130016,26 @@ counted every module as accepted (reproduced on `TinyUse`), and a run at another
 likewise.  Every verdict line now carries the workers' flags (`configText`, so a later configuration
 flag is in it by being in `configArgs`), and a line of another configuration, or an old one without
 the field, is no verdict.  Its times and peaks still seed the estimates.
+
+## TASK #682, part 2 — the pure `whnf` has no step budget (2026-12-24, agent/682-pure-whnf)
+
+`whnfLoop` ran `whnfStep` on the budget `whnfLoopFuel = 2^62`, a counter from the time when the
+pure knot was a fuel recursion itself.  The knot is a least fixed point now
+(`Kernel/TypeChecker.lean`): an entry point answers or diverges, and a counter in it is an arbitrary
+cut-off.  `whnfBody` is `whnfStep r env depth (r.whnf depth)`: a step hands its reduct back to the
+knot, as `whnfCoreBody` does.  `whnfLoop` is gone from the specification.
+
+The cached loop (`whnfLoopI`) is unchanged, with its budget, which moved to `Cached/CoreC.lean`: the
+only place that uses it.  It iterates in place for the native stack's sake, and exhausting the budget
+can only refuse.  So the binary computes what it did.
+
+*Why now:* a loop's rule normalised once (the feature of #682) stands for any number of counted
+steps, so with the counter the cached core could answer where the pure core ran out; see the
+feature's record for the example.
+
+*Proofs.*  The inductions on the budget (`KnotPres`, `Deep`, `RedBridge`) became uses of the
+record's `whnf` claim, which knot induction already provides; `whnf` on a sort, a `∀` or an easy
+term no longer peels an iteration.  On the cached side `whnfBody_step` (`DiscC4`) reads the pure
+continuation as the body again, and the loop's lemma stays an induction on the cached budget.
+
+con-ron and con-agua mirror `whnfLoop` and `whnfLoopFuel`; their next sync follows.

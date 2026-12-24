@@ -1701,20 +1701,10 @@ private theorem stuckIrrel_shift (henv : EnvWF env)
   refine ite_congr' (fun _ => rfl) (fun _ => ?_)
   exact proofIrrel_shift henv ih hpd hwa hwb
 
-/-- The reduction *loop* commutes with the shift, by induction on its
-own step budget (task #106); the per-step head normalization comes
-from the record's claims `ih`. -/
-theorem whnfLoop_shift (henv : EnvWF env)
-    (ih : ShiftClaims r) :
-    ∀ (n : Nat) {p d : Nat}, p ≤ d → ∀ {e : Expr}, WScoped d e →
-      whnfLoop r env (d + 1) n (shiftFrom p e) =
-        (whnfLoop r env d n e).map (shiftFrom p) := by
-  intro n
-  induction n with
-  | zero => intro p d hpd e hw; rfl
-  | succ n ihN =>
+private theorem whnf_step (henv : EnvWF env)
+    (ih : ShiftClaims r) : ExprShift (whnfBody r env) := by
   intro p d hpd e hw
-  simp only [whnfLoop, whnfStep]
+  simp only [whnfBody, whnfStep]
   refine bind_rel _ _ (ih.whnfCore hpd hw) ?_
   intro e₁ he₁
   have hwe₁ : WScoped d e₁ := ih.wsCore he₁ hw
@@ -1729,19 +1719,14 @@ theorem whnfLoop_shift (henv : EnvWF env)
     rw [isLit_shiftFrom]
     by_cases hl : e₂.isLit = true
     · rw [ite_eq_left hl, ite_eq_left hl]; rfl
-    · rw [ite_eq_right hl, ite_eq_right hl]; exact ihN hpd hwe₂
+    · rw [ite_eq_right hl, ite_eq_right hl]; exact ih.whnf hpd hwe₂
   | none =>
     rw [unfoldDefinition_shiftFrom henv]
     cases hu : unfoldDefinition env e₁ with
     | none => rfl
     | some e₂ =>
       simp only [Option.map_some]
-      exact ihN hpd (unfoldDefinition_WScoped henv hu hwe₁)
-
-private theorem whnf_step (henv : EnvWF env)
-    (ih : ShiftClaims r) : ExprShift (whnfBody r env) := by
-  intro p d hpd e hw
-  exact whnfLoop_shift henv ih whnfLoopFuel hpd hw
+      exact ih.whnf hpd (unfoldDefinition_WScoped henv hu hwe₁)
 
 private theorem infer_step (henv : EnvWF env)
     (ih : ShiftClaims r) : ExprShift (inferBody r env) := by

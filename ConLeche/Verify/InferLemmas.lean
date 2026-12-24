@@ -72,11 +72,8 @@ theorem whnfCoreBody_app_inv {r : CoreFns} {env : Env} {d : Nat} {f a e' : Expr}
 (`whnfStep`): head-normalize, then either the literal acceleration
 (whose literal is final, any other reduct goes on) or one definition
 unfolding hands the reduct to the loop's continuation `k`, or the head
-normal form is final.  Task #106: the loop steps are
-iteration on `whnfLoop`'s own budget, so this is stated about the
-continuation-parameterized body, over any record; `whnfLoop … (n+1)` *is*
-`whnfStep … (whnfLoop … n)`, so consumers apply it after `cases` on
-the budget and use the budget induction hypothesis for `k`. -/
+normal form is final.  Stated over any record and continuation; in
+`whnfBody`, `k` is the record's `whnf` slot. -/
 theorem whnfStep_inv {r : CoreFns} {env : Env} {d : Nat} {k : Expr → CheckM Expr}
     {e e' : Expr}
     (h : whnfStep r env d k e = .ok e') :
@@ -255,14 +252,8 @@ here. -/
 /-- `whnf` is the identity on sorts. -/
 theorem whnf_sort (env : Env) (d : Nat) (u : Level) :
     whnf mode eager env d (.sort u) = .ok (.sort u) := by
-  -- one iteration of the reduction loop suffices (task #106: the step
-  -- budget is `irreducible`, so peel it with its positivity witness)
-  obtain ⟨k, hk⟩ := whnfLoopFuel_succ
   rw [whnf_unfold]
-  show whnfLoop (pureFns mode eager env) env d whnfLoopFuel _ = _
-  rw [hk]
-  show whnfStep (pureFns mode eager env) env d _ (.sort u) = _
-  unfold whnfStep
+  unfold whnfBody whnfStep
   rw [whnfCore_def, whnfCore_unfold]
   rfl
 
@@ -272,14 +263,8 @@ theorem whnf_forallE_eq {env : Env} {d : Nat}
     e' = .forallE t b := by
   have h2 : whnf mode eager env d (.forallE t b) =
       .ok (.forallE t b) := by
-    -- one iteration of the reduction loop suffices (task #106: the
-    -- budget is `irreducible`, so peel it with its positivity witness)
-    obtain ⟨k, hk⟩ := whnfLoopFuel_succ
     rw [whnf_unfold]
-    show whnfLoop (pureFns mode eager env) env d whnfLoopFuel _ = _
-    rw [hk]
-    show whnfStep (pureFns mode eager env) env d _ (.forallE t b) = _
-    unfold whnfStep
+    unfold whnfBody whnfStep
     rw [whnfCore_def, whnfCore_unfold]
     rfl
   rw [h] at h2
