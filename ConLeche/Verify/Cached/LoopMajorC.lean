@@ -303,7 +303,7 @@ theorem prepareMajor_looseBVars (henv : EnvWF env) {M m : Expr}
     (hb : M.looseBVarsBounded 0 = true) : m.looseBVarsBounded 0 = true :=
   prepareMajor_ind h (·.looseBVarsBounded 0 = true)
     (fun h hb => whnf_looseBVars henv h hb)
-    (fun hb => litToCtorIfNat_looseBVars hb)
+    (fun hn hb => natMajorToCtor_ok hn ▸ litToCtorIfNat_looseBVars hb)
     (fun hs hb => by
       rcases majorToCtor_inv hs with rfl | ⟨-, h, -, -⟩
       · exact hb

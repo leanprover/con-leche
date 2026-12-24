@@ -328,13 +328,19 @@ theorem ensureSortC_spec (ih : SSimC cfg eager env r₀) {d : Nat} {i : Expr} {s
   sym only [conleche_grind, ensureSort] =>
     vcgen [ensureSortI.eq_def, ih.whnf_spec] <;> finish
 
-/-- The cached twin computes the spec's `litToCtorIfNat`. -/
-theorem litToCtorIfNatI_eq (i : Expr) :
-    litToCtorIfNatI (mkFEnv env) i = pure (litToCtorIfNat env i) := by
-  unfold litToCtorIfNatI litToCtorIfNat
-  simp only [mkFEnv_natLit]
-  repeat' split
-  all_goals first | rfl | simp_all
+/-- The cached twin computes the spec's `natMajorToCtor` (the refusing `litToCtorIfNat`). -/
+theorem litToCtorIfNatC_spec {s₀ : CState} (hs : CSOK cfg eager env s₀) (i : Expr) :
+    ⦃fun s => s = s₀⦄ litToCtorIfNatI (mkFEnv env) i
+    ⦃fun v s' => s' = s₀ ∧ natMajorToCtor cfg env i = .ok v; ⊤⦄ := by
+  cases i with
+  | lit l =>
+    cases l with
+    | natVal n =>
+      sym only [conleche_grind, natMajorToCtor, litToCtorIfNat, mkFEnv_natLit] =>
+        vcgen [litToCtorIfNatI, maxNatSizeM] <;> finish
+    | strVal _ => sym only [conleche_grind, natMajorToCtor] => vcgen [litToCtorIfNatI] <;> finish
+    | byteArrayVal _ => sym only [conleche_grind, natMajorToCtor] => vcgen [litToCtorIfNatI] <;> finish
+  | _ => sym only [conleche_grind, natMajorToCtor] => vcgen [litToCtorIfNatI] <;> finish
 
 /-- The cached twin computes the spec's pure `unfoldDefinition`. -/
 theorem unfoldDefinitionC_spec {s₀ : CState} (hs : PureTablesOK env s₀) (i : Expr) :

@@ -147,7 +147,7 @@ theorem whnfCoreBody_keeps (ops : ReduceOps env P) {r : CoreFns} (hmaj : MajorKe
         hlen, -, hprep, -, -, hrule, hml, -, rfl⟩ := iotaRec_inv hio
       have hmj : P i d major :=
         prepareMajor_ind hprep (P i d) (fun hw hx => ihLoop hw hx)
-          (fun hx => ops.litCtor hx)
+          (fun hn hx => natMajorToCtor_ok hn ▸ ops.litCtor hx)
           (fun hs hx => hmaj happ hfn hfc hs hx)
           (ops.args happ _ (getD_mem (by omega)))
       refine ihCore c hwe'' (ops.iota happ hfn hfc (List.mem_of_find?_eq_some hrule) hlen hml ?_)

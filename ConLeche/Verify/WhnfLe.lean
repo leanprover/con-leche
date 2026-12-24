@@ -506,6 +506,15 @@ theorem whnf_ctor (hE : LoopEnv env) {m : Expr} (h : isCtorApp env m = true)
     · exact nomatch h
   · exact nomatch h
 
+/-- A constructor application is no literal: the refusing conversion leaves it. -/
+theorem natMajorToCtor_of_ctor {m : Expr} (h : isCtorApp env m = true) :
+    natMajorToCtor cfg env m = .ok m := by
+  unfold isCtorApp at h
+  unfold natMajorToCtor
+  split
+  · exact nomatch h
+  · rfl
+
 /-- The constructor form of a literal answer. -/
 theorem litToCtorIfNat_of_ctor {m : Expr} (h : isCtorApp env m = true) :
     litToCtorIfNat env m = m := by
@@ -519,7 +528,8 @@ theorem litToCtorIfNat_of_ctor {m : Expr} (h : isCtorApp env m = true) :
 `whnf`. -/
 theorem prepareMajor_first (hE : LoopEnv env) {n : Name} {rules : List RecRule} {s x : Expr}
     (h : majorFirst env rules = true) (hx : whnf cfg eager env d s = .ok x)
-    (hc : isCtorApp env (litToCtorIfNat env x) = true) :
+    (hc : isCtorApp env (litToCtorIfNat env x) = true)
+    (hn : natMajorToCtor cfg env x = .ok (litToCtorIfNat env x)) :
     prepareMajor cfg (pureFns cfg eager env) env d n false rules s =
       .ok (litToCtorIfNat env x) := by
   have hp : majorIsProof (pureFns cfg eager env) env d rules s = .ok false := by
@@ -539,6 +549,7 @@ theorem prepareMajor_first (hE : LoopEnv env) {n : Name} {rules : List RecRule} 
   · rw [hp, ok_bind]
     simp only [Bool.false_eq_true, ↓reduceIte]
     rw [whnf_def, hx, ok_bind]
+    rw [hn, ok_bind]
     exact majorToCtor_of_ctor hc
 
 /-- **An ι step that needs no certificate**, from its major premise's preparation. -/

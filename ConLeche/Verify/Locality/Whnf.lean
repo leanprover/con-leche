@@ -247,17 +247,18 @@ theorem prepareTail_rel (cfg : CoreConfig) (name : Name) (isK : Bool) {rules : L
       (if (isCtorApp env₂ mE && !mE.isNatSuccApp) = true then pure mE
         else do if ← majorIsProof r₂ env₂ d rules mE then pure mE else
         let major₀ ← r₂.whnf d mE
-        majorToCtor cfg r₂ env₂ d name isK rules (litToCtorIfNat env₂ major₀))
+        majorToCtor cfg r₂ env₂ d name isK rules (← natMajorToCtor cfg env₂ major₀))
       (if (isCtorApp env₁ mE && !mE.isNatSuccApp) = true then pure mE
         else do if ← majorIsProof r₁ env₁ d rules mE then pure mE else
         let major₀ ← r₁.whnf d mE
-        majorToCtor cfg r₁ env₁ d name isK rules (litToCtorIfNat env₁ major₀)) := by
+        majorToCtor cfg r₁ env₁ d name isK rules (← natMajorToCtor cfg env₁ major₀)) := by
   rw [isCtorApp_ext hx hmE]
   refine Rel.ite (fun _ => Rel.ok hmE) fun _ => ?_
   refine Rel.bind (majorIsProof_rel K d hx hrc hmE) fun p _ => Rel.iteB p (fun _ => Rel.ok hmE) fun _ => ?_
   refine Rel.bind (K.whnf d hmE) fun m₀ hm₀ => ?_
-  rw [litToCtorIfNat_ext hx hm₀]
-  exact majorToCtor_rel K d hx cfg name isK hrc (res_litToCtorIfNat hm₀)
+  rw [natMajorToCtor_ext hx cfg hm₀]
+  exact Rel.bind ⟨rfl, fun _ h => res_natMajorToCtor hx hm₀ h⟩ fun v hv =>
+    majorToCtor_rel K d hx cfg name isK hrc hv
 
 theorem prepareMajor_rel (cfg : CoreConfig) (name : Name) (isK : Bool) {rules : List RecRule}
     {major : Expr} (hrc : ∀ rl ∈ rules, N rl.ctor)

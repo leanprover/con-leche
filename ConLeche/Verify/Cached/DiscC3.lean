@@ -659,6 +659,10 @@ theorem majorToCtorC_spec (ih : SSimC (.verified lim) eager env r₀)
   sym only [conleche_grind, mtc_notSingle] =>
     vcgen [majorToCtorI_eq, mtcBodyC_spec ih hs hw] <;> finish
 
+@[conleche_grind →] theorem natMajorToCtor_WScoped {d : Nat} {e v : Expr} (h : natMajorToCtor cfg env e = .ok v)
+    (hw : WScoped d e) : WScoped d v :=
+  natMajorToCtor_ok h ▸ litToCtorIfNat_WScoped hw
+
 /-- The major's preparation, in either order (the K flag is the single
 rule's stored bit, read identically on both sides; off K, the rescue on
 the raw major, then, failing a constructor, the whnf chain). -/
@@ -670,9 +674,9 @@ theorem prepareMajorC_spec (ih : SSimC (.verified lim) eager env r₀)
     ⦃fun m s' => CSOK (.verified lim) eager env s' ∧
       prepareMajor (.verified lim) (pureFns (.verified lim) eager env) env d recName isK rules i = .ok m.expr ∧
       m.OK env ∧ Expr.WScoped d m.expr; ⊤⦄ := by
-  sym only [conleche_grind, prepareMajor, litToCtorIfNat_WScoped] =>
+  sym only [conleche_grind, prepareMajor] =>
     vcgen [prepareMajorI.eq_def, majorToCtorC_spec (eager := eager) (env := env) ih,
-      majorIsProofC_spec (eager := eager) (env := env) ih, litToCtorIfNatI_eq, ih.whnf_spec] <;>
+      majorIsProofC_spec (eager := eager) (env := env) ih, litToCtorIfNatC_spec (cfg := .verified lim) (eager := eager) (env := env), ih.whnf_spec] <;>
       finish
 
 /-! ### The ι step's named pieces -/

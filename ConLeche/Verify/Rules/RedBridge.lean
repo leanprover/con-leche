@@ -218,7 +218,7 @@ theorem prepareMajor_bridge (hw : WhnfBridge env r.whnf)
     Red env d a m :=
   prepareMajor_ind h (Red env d a)
     (fun hwh hp => .trans hp (hw hwh))
-    (fun hp => .trans hp (.litToCtorIfNat _))
+    (fun hn hp => natMajorToCtor_ok hn ▸ .trans hp (.litToCtorIfNat _))
     (fun hm hp => .trans hp (majorToCtor_bridge hw hd hio hrec hm))
     .refl
 

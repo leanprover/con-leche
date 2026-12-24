@@ -510,6 +510,16 @@ theorem projCertAt_verified_inv {env : Env} {c : Name} {args : List Expr}
     exact ⟨cvC, nP, nF, T, hf, h⟩
   · exact nomatch h
 
+/-- The refusing conversion answers the pure one. -/
+theorem natMajorToCtor_ok {env : Env} {e e' : Expr} (h : natMajorToCtor cfg env e = .ok e') :
+    e' = litToCtorIfNat env e := by
+  unfold natMajorToCtor at h
+  split at h
+  · split at h
+    · exact nomatch h
+    · exact (Except.ok.inj h).symm
+  · exact (Except.ok.inj h).symm.trans (by simp [litToCtorIfNat])
+
 /-- **The major chain's induction principle.**  `prepareMajor` runs
 `whnf`, the `Nat` literal conversion and the rescue in one of two orders
 (the K-flagged one runs the rescue alone; elsewhere the rescue on the raw major, then —
@@ -524,7 +534,7 @@ theorem prepareMajor_ind {r : CoreFns} {env : Env} {d : Nat} {recName : Name}
     (h : prepareMajor cfg r env d recName isK rules a = .ok m)
     (P : Expr → Prop)
     (hwhnf : ∀ {e e' : Expr}, r.whnf d e = .ok e' → P e → P e')
-    (hlit : ∀ {e : Expr}, P e → P (litToCtorIfNat env e))
+    (hlit : ∀ {e e' : Expr}, natMajorToCtor cfg env e = .ok e' → P e → P e')
     (hmaj : ∀ {e e' : Expr},
       majorToCtor cfg r env d recName isK rules e = .ok e' → P e → P e')
     (ha : P a) : P m := by
@@ -563,7 +573,12 @@ theorem prepareMajor_ind {r : CoreFns} {env : Env} {d : Nat} {recName : Name}
       | ok m₁ =>
         rw [h₁] at h
         dsimp only at h
-        exact hmaj h (hlit (hwhnf h₁ hE))
+        cases hn : natMajorToCtor cfg env m₁ with
+        | error err => rw [hn] at h; exact nomatch h
+        | ok m₂ =>
+          rw [hn] at h
+          dsimp only at h
+          exact hmaj h (hlit hn (hwhnf h₁ hE))
 
 /-- **The recursor's arity at a successful iota step** (task #342 L18):
 the stored type has the spine's number of syntactic ∀-binders. -/
@@ -1708,7 +1723,7 @@ theorem prepareMajor_WScoped {r : CoreFns} {env : Env}
     (hw : WScoped d a) : WScoped d m :=
   prepareMajor_ind h (WScoped d)
     (fun hw' hwe => hW hw' hwe)
-    (fun hwe => litToCtorIfNat_WScoped hwe)
+    (fun hn hwe => natMajorToCtor_ok hn ▸ litToCtorIfNat_WScoped hwe)
     (fun hs hwe => by
       rcases majorToCtor_inv hs with rfl | ⟨hwsc, -, -, -⟩
       · exact hwe

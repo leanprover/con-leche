@@ -721,6 +721,17 @@ def majorToCtor (r : CoreFns) (env : Env) (depth : Nat)
     | _ => pure major
   | _ => pure major
 
+/-- **A `Nat` literal major premise converted to constructor form** (`litToCtorIfNat`), refused
+where the literal exceeds the maximum size (`CoreConfig.maxNatSize`).  The official kernel does
+not test the size here; the test is what keeps a literal that inference would have refused out
+of a recursor's reduction, in the plain path and in the specialised loops alike. -/
+def natMajorToCtor (env : Env) (e : Expr) : CheckM Expr :=
+  match e with
+  | .lit (.natVal n) =>
+    if natLitStored env ∧ natSizeBytes n > cfg.maxNatSize then throw natNumeralTooBig
+    else pure (litToCtorIfNat env e)
+  | _ => pure e
+
 /-- The major premise's preparation before a rule fires.  Elsewhere
 (the non-K case), the order of lean4#15351 (the kernel's
 `inductive_reduce_rec` after Lean's kernel logic renovation,
@@ -805,7 +816,7 @@ def prepareMajor (r : CoreFns) (env : Env) (depth : Nat)
       pure majorE
     else
       let major₀ ← r.whnf depth majorE
-      majorToCtor cfg r env depth recName isK rules (litToCtorIfNat env major₀)
+      majorToCtor cfg r env depth recName isK rules (← natMajorToCtor cfg env major₀)
 
 /-- One iota step: the expression is a stored recursor applied to
 exactly its telescope (params, motives, minors, indices, major), the

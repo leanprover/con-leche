@@ -575,6 +575,17 @@ theorem litToCtorIfNat_ext {e : Expr} (he : Sc N e) :
   | .lit (.strVal _) | .lit (.byteArrayVal _) | .bvar _ | .fvar _ _ | .sort _ | .const _ _
   | .app _ _ | .lam _ _ | .forallE _ _ | .letE _ _ _ | .proj _ _ _ => rfl
 
+theorem natMajorToCtor_ext (cfg : CoreConfig) {e : Expr} (he : Sc N e) :
+    natMajorToCtor cfg env₂ e = natMajorToCtor cfg env₁ e := by
+  match e with
+  | .lit (.natVal n) => simp only [natMajorToCtor, natLit_of_res hx he, litToCtorIfNat_ext hx he]
+  | .lit (.strVal _) | .lit (.byteArrayVal _) | .bvar _ | .fvar _ _ | .sort _ | .const _ _
+  | .app _ _ | .lam _ _ | .forallE _ _ | .letE _ _ _ | .proj _ _ _ => rfl
+
+theorem res_natMajorToCtor {cfg : CoreConfig} {e e' : Expr} (he : Sc N e)
+    (h : natMajorToCtor cfg env₁ e = .ok e') : Sc N e' := by
+  rw [natMajorToCtor_ok h]; exact res_litToCtorIfNat he
+
 /-- What `unfoldDefinition` returns resolves. -/
 theorem res_unfoldDefinition {e e' : Expr} (he : Sc N e)
     (h : unfoldDefinition env₁ e = some e') : Sc N e' := by

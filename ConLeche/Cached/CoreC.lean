@@ -57,11 +57,14 @@ def unfoldDefinitionI (fe : FEnv) (e : Expr) : CheckCM (Option Expr) := do
     | _ => pure none
   | _ => pure none
 
-/-- Twin of `litToCtorIfNat`. -/
+/-- Twin of `natMajorToCtor`: `litToCtorIfNat`, refusing a literal over the maximum size. -/
 def litToCtorIfNatI (fe : FEnv) (e : Expr) : CheckCM Expr := do
   match e with
   | .lit (.natVal n) =>
-    if fe.natLit then pure (natLitToConstructor n)
+    if fe.natLit then do
+      let maxNatSize ← maxNatSizeM
+      if natSizeBytes n > maxNatSize then throw natNumeralTooBig
+      pure (natLitToConstructor n)
     else pure e
   | _ => pure e
 

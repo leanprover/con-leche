@@ -222,6 +222,21 @@ private theorem litToCtorIfNat_shiftFrom {env : Env} (p : Nat) (e : Expr) :
   | .lam _ _ | .forallE _ _ | .letE _ _ _ | .proj _ _ _ => rfl
   | .fvar idx ty => simp [litToCtorIfNat, shiftFrom_fvar]
 
+/-- The refusing literal-major conversion commutes with the shift. -/
+private theorem natMajorToCtor_shiftFrom {env : Env} (p : Nat) (e : Expr) :
+    natMajorToCtor cfg env (shiftFrom p e) = (natMajorToCtor cfg env e).map (shiftFrom p) := by
+  match e with
+  | .lit (.natVal n) =>
+    show natMajorToCtor cfg env (.lit (.natVal n)) = _
+    by_cases hc : natLitStored env = true ∧ natSizeBytes n > cfg.maxNatSize
+    · simp only [natMajorToCtor, hc, and_self, ↓reduceIte]; rfl
+    · simp only [natMajorToCtor, hc, ↓reduceIte, pure, Except.pure, Except.map]
+      exact congrArg Except.ok (litToCtorIfNat_shiftFrom (env := env) p (.lit (.natVal n)))
+  | .lit (.strVal _) | .lit (.byteArrayVal _) => rfl
+  | .bvar _ | .sort _ | .const _ _ | .app _ _
+  | .lam _ _ | .forallE _ _ | .letE _ _ _ | .proj _ _ _ => rfl
+  | .fvar idx ty => simp only [natMajorToCtor, pure, Except.pure, Except.map, shiftFrom_fvar]
+
 /-- Delta-unfolding commutes with the shift (stored values are closed
 by `EnvWF`). -/
 private theorem unfoldDefinition_shiftFrom {env : Env} (henv : EnvWF env)
@@ -1352,8 +1367,12 @@ private theorem prepareMajor_shift (henv : EnvWF env)
     refine bind_rel _ _ (ih.whnf hpd hwE) ?_
     intro m₀ hm₀
     have hw₀ : WScoped d m₀ := ih.wsWhnf hm₀ hwE
-    rw [litToCtorIfNat_shiftFrom]
-    exact majorToCtor_shift henv ih hpd recName isK rules (litToCtorIfNat_WScoped hw₀)
+    rw [natMajorToCtor_shiftFrom]
+    cases hn : natMajorToCtor cfg env m₀ with
+    | error err => rfl
+    | ok v =>
+      exact majorToCtor_shift henv ih hpd recName isK rules
+        (natMajorToCtor_ok hn ▸ litToCtorIfNat_WScoped hw₀)
 
 private theorem iotaRec_shift (henv : EnvWF env)
     (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {e : Expr}
