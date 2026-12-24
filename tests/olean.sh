@@ -1674,5 +1674,64 @@ case_ "--trusted-search-path with --modular alone" 3 --olean --modular --trusted
 case_ "--trusted-search-path with --check-graph alone" 3 --check-graph --trusted-search-path=$MSP -- CmpChal
 rm -rf "$TRU" "$BAD" "$TRU2"
 
+# --- non-standard axioms (--allow-axioms, task #683) --------------------------
+# each run without the flag, then with it.  AlB's theorems use AlA's axioms and `Init.Prelude`'s
+# `sorryAx`: its worker reads the axioms as context records
+AX=--allow-axioms
+case_grep "axioms: a closure" 2 "accepts such axioms only with --allow-axioms" --olean --search-path=$MSP -- AlB
+case_grep "axioms: …allowed" 0 "declarations, with non-standard axioms (--verified --allow-axioms)" \
+  $AX --olean --search-path=$MSP -- AlB
+case_grep "axioms: a closure without any, allowed" 0 "declarations, without non-standard axioms (--verified --allow-axioms)" \
+  $AX --olean --search-path=$LIB -- TinyClassic
+work_ "axioms: the worker at their home" 2 "non-standard axiom" "$MSP" AlA
+work_ "axioms: …allowed" 0 "accepted 2 declarations, with non-standard axioms (--verified --allow-axioms)" "$MSP" AlA $AX
+work_ "axioms: the worker at an importer" 2 "a context record reads sorryAx" "$MSP" AlB
+work_ "axioms: …allowed" 0 "accepted 2 declarations, without non-standard axioms (--verified --allow-axioms)" "$MSP" AlB $AX
+case_ "axioms: --modular" 2 --olean --modular --search-path=$MSP -- AlB
+case_grep "axioms: --modular, allowed" 0 "accepted 3 modules, with non-standard axioms (--verified --allow-axioms)" \
+  $AX --olean --modular --search-path=$MSP -- AlB
+case_grep "axioms: --modular without any, allowed" 0 "accepted 2 modules, without non-standard axioms (" \
+  $AX --olean --modular --search-path=$LIB -- TinyUse
+# a certified operation's name stays refused, and two data axioms of one name are no proofs
+case_grep "axioms: at a certified Nat operation's name, allowed" 1 "not a definition: Nat.div" \
+  $AX --olean --search-path=$LIB -- NpAx
+work_ "axioms: …its worker" 1 "not a definition: Nat.div" "$LIB" NpAx $AX
+d="$TMPDIR/olean-axioms"
+rm -rf "$d"; cp -r "$LIB" "$d"
+swap_ "$d" AxNX AxNB
+work_ "axioms: one data axiom in two modules, allowed" 1 "store different constants named axn" "$d:$INIT" AxNM $AX
+# the scheduler: the flag on its workers and on the commands; the axioms read off the workers'
+# lines and the log; a log's verdicts count only for a run at the same setting
+d="$TMPDIR/olean-axioms"
+rm -rf "$d"; mkdir -p "$d"
+case_grep "axioms: --schedule" 2 "not accepted" --olean --schedule --schedule-log="$d/log" --search-path=$MSP -- AlB
+case_grep "axioms: --schedule, allowed, over the log of the run before" 0 \
+  "accepted 3 modules, one worker each, with non-standard axioms (--verified --allow-axioms)" \
+  $AX --olean --schedule --schedule-log="$d/log" --search-path=$MSP -- AlB
+case_grep "axioms: --schedule, allowed, resumed" 0 "3 modules logged, 0 to run" \
+  $AX --olean --schedule --schedule-log="$d/log" --search-path=$MSP -- AlB
+case_grep "axioms: …the axioms from the log" 0 "each, with non-standard axioms (" \
+  $AX --olean --schedule --schedule-log="$d/log" --search-path=$MSP -- AlB
+case_grep "axioms: --schedule without the flag, over that log" 2 "not accepted" \
+  --olean --schedule --schedule-log="$d/log" --search-path=$MSP -- AlB
+rm -rf "$d"
+case_grep "axioms: the commands" 0 "module --verified --max-nat-size=[0-9]* --allow-axioms --search-path=" \
+  $AX --olean --schedule-commands --search-path=$MSP -- AlB
+# a challenge: its holes stay the solution's to fill, with an axiom or `sorry` too
+acmp() { # <description> <merged exit> <its line's pattern> <modular exit> <C> <S>
+  case_grep "axioms: compare: $1, allowed" "$2" "$3" $AX --olean --compare --search-path=$MSP -- "$5" "$6"
+  case_ "axioms: modular compare: $1, allowed" "$4" $AX --olean --schedule --compare --jobs=2 --search-path=$MSP -- "$5" "$6"
+  case_ "axioms: modular compare: $1, allowed (one process)" "$4" \
+    $AX --olean --modular --compare --jobs=2 --search-path=$MSP -- "$5" "$6"
+}
+acmp "a hole the solution lacks" 1 "the solution has no constant easy" 1 CmpChal CmpSolMissing
+acmp "a hole stated differently" 1 "the solution's g_eq has another type" 1 CmpChal CmpSolStmt
+acmp "theorem holes filled" 0 "theorem g_eq justified by the solution" 0 CmpChal CmpSol
+acmp "a hole filled by sorry" 0 "accepted), with non-standard axioms (--verified --allow-axioms)" 0 CmpChal CmpSolSorry
+acmp "a hole filled by an axiom" 0 "axiom ax justified by the solution" 0 CmpAxC CmpAxBadS
+acmp "a hole filled over the solution's axiom" 0 "theorem comm justified by the solution" 0 UpComm UpCommAxSol
+acmp "a definition hole filled over sorryAx" 0 "def n justified by the solution" 0 UpDefHole UpDefHoleAxSol
+acmp "a prelude declaring sorryAx" 0 "0 axioms justified by the solution CmpSorryS" 0 CmpSorryC CmpSorryS
+
 echo "olean gate: $ok/$total as expected"
 exit $fail
