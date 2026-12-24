@@ -82,11 +82,11 @@ theorem helpWanted_compare_json (c s : String) :
 of `compareJsonG` on the two files, at the default mode `.verified` and maximum `Nat` size. -/
 theorem runArgs_compare_json_run {c s : String} {fs : FS} {hs hs' : HS}
     (h : (runArgs ["--compare", "--", c, s] : ModelIO _) fs hs (.ok 0) hs') :
-    ∃ jobs, ModelIO.CanGive (compareJsonG ⟨c, s⟩ .verified Cached.maxNatSizeDefault .off jobs)
+    ∃ jobs, ModelIO.CanGive (compareJsonG ⟨c, s⟩ {} .off jobs)
       fs 0 := by
   suffices H : ModelIO.AllOk (runArgs ["--compare", "--", c, s]) fs hs
       (fun x => x = 0 → ∃ jobs, ModelIO.CanGive
-        (compareJsonG ⟨c, s⟩ .verified Cached.maxNatSizeDefault .off jobs) fs 0) from
+        (compareJsonG ⟨c, s⟩ {} .off jobs) fs 0) from
     H 0 hs' h rfl
   refine ModelIO.allOk_tryCatch ?_ fun _ _ _ => ?_
   · simp only [helpWanted_compare_json, parseArgs_compare_json]
@@ -108,9 +108,9 @@ theorem runArgs_compare_json_accept {c s : String} {fs : FS} {hs hs' : HS}
     ∃ pre bC rC bS rS env, builtinPreludeE = .ok pre ∧
       fs.file c = some bC ∧ parseChunks [bC] = .ok rC ∧
       fs.file s = some bS ∧ parseChunks [bS] = .ok rS ∧
-      checkDecls .verified natOpPinSets Cached.maxNatSizeDefault (preparePrelude pre rS.decls)
+      checkDecls {} natOpPinSets (preparePrelude pre rS.decls)
         = .ok (streamEnv (preparePrelude pre rS.decls).toList) ∧
-      checkChallenge .verified natOpPinSets Cached.maxNatSizeDefault
+      checkChallenge {} natOpPinSets
         (preparePrelude pre rS.decls) (preparePrelude pre rC.decls) = .ok env := by
   obtain ⟨jobs, _, _, hg⟩ := runArgs_compare_json_run h
   exact compareJsonG_accept hg

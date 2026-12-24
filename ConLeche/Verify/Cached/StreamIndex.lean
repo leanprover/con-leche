@@ -499,10 +499,10 @@ theorem jobs_run_from {J : Option Solution} {ds : Array Declaration} {s : Nat}
     have ht : Twin fe ((buildIndex ds).freeze.view k) := hkl ▸ viewTwin hI hfe hnd'
     have hjob := h k hk' hsk
     unfold recordJob at hjob
-    rcases checkRecordC_twin (mode := mode) pins J ht ds[k] { maxNatSize := maxNatSize } with
+    rcases checkRecordC_twin (mode := cfg.mode) pins J ht ds[k] (.init cfg) with
       ⟨e, -, h₂⟩ | ⟨a₁, a₂, s', h₁, h₂, L', Q', rfl, rfl⟩
     · rw [h₂] at hjob; exact nomatch hjob
-    · have hpush := checkRecordC_pushes (pins := pins) mode J fe ds[k] { maxNatSize := maxNatSize } _ s' h₁
+    · have hpush := checkRecordC_pushes (pins := pins) cfg.mode J fe ds[k] (.init cfg) _ s' h₁
       have hstep : declStep cfg pins J (k, fe) ds[k] = .ok (k + 1, FEnv.pushDelta L' Q' fe) := by
         unfold declStep
         simp only [h₁]
@@ -512,13 +512,13 @@ theorem jobs_run_from {J : Option Solution} {ds : Array Declaration} {s : Nat}
       have hD : (ds.toList.take (k + 1)).drop s = (ds.toList.take k).drop s ++ [ds[k]] := by
         rw [hL, List.drop_append_of_le_length (by omega)]
       have hchain' :=
-        checkRecordC_push (pins := pins) mode J hchain ds[k] { maxNatSize := maxNatSize } _ s' h₁
+        checkRecordC_push (pins := pins) cfg.mode J hchain ds[k] (.init cfg) _ s' h₁
       have hfe' : FEnv.pushDelta L' Q' fe = mkFEnv (streamEnv (ds.toList.take (k + 1))) := by
         rw [hpush, hfe, pushDelta_mkFEnv, hL]
         congr 1
         simp [streamEnv, List.foldl_append]
       refine ⟨_, ?_, hchain', hfe'⟩
-      rw [hD]; exact hrun.snoc mode hstep
+      rw [hD]; exact hrun.snoc cfg hstep
 
 /-- **Every job passing is an accept of the fold**, at the environment the records denote, with
 the solution's environment `justify`, if any, the jobs' solution index, over records the fold
@@ -533,7 +533,7 @@ theorem checkDecls_of_jobs {ds : Array Declaration} {justify : Option Env}
   rw [List.take_of_length_le (by simp)] at hrun hfe
   simp only [List.take_zero, List.drop_zero] at hrun
   rw [← hds] at hrun
-  rw [checkDecls_of_run mode hrun, hfe]
+  rw [checkDecls_of_run cfg hrun, hfe]
   rfl
 
 /-- **Every own record's job passing is a run from the context** (a modular worker's check,

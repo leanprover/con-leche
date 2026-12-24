@@ -32,7 +32,7 @@ open ConLeche.Semantics
 
 universe w
 
-variable {V : Type w} [SetTheory V] {pins : List NatOpPinSet} {maxNatSize : Nat}
+variable {V : Type w} [SetTheory V] {pins : List NatOpPinSet}
 
 /-! ## Records -/
 
@@ -112,13 +112,13 @@ theorem stream_ctors {L : List Declaration} {d : Name} {cv : ConstantVal} {caps 
 /-! ## The fold -/
 
 /-- **The input's fold, with the solution** (see the module docstring). -/
-theorem sideFold (hind : IndTier V) {JS : Solution} {envS Ef : Env} (hJ : JS.idx = mkFEnv envS)
+theorem sideFold {cfg : Config} (hv : cfg.mode = .verified) (hind : IndTier V) {JS : Solution} {envS Ef : Env} (hJ : JS.idx = mkFEnv envS)
     (mS : EnvModel V (renEnv Ef envS)) (hcovS : LfpCover mS []) (hNS : NatFacts (renEnv Ef envS))
     (hPLS : ProofLeaves (renEnv Ef envS) mS.M)
     (htS : ∀ t ∈ envS.tables, envS.findTable? t.structName = some t ∧
       ∃ cv caps, envS.find? t.structName = some (.indInfo cv caps)) :
     ∀ {ds : List Declaration} {p q : Nat × FEnv},
-      DeclsRun .verified pins maxNatSize (some JS) ds p q → q.2.env = Ef →
+      DeclsRun cfg pins (some JS) ds p q → q.2.env = Ef →
       (∀ pd ∈ ds, ∀ block nP, pd = .indDecl block nP → ∀ b ∈ block, ∀ b' ∈ block,
         b'.name ∈ JS.mates.getD b.name #[]) →
       ∀ {L : List Declaration} {E : Env}, E = streamEnv L → p.2 = mkFEnv E → NodupNames E →
@@ -137,11 +137,11 @@ theorem sideFold (hind : IndTier V) {JS : Solution} {envS Ef : Env} (hJ : JS.idx
     obtain ⟨fe₁, s₁, rfl, hC⟩ := declStep_ok hstep
     have hpE : p.2.env = E := by rw [hp]; rfl
     have hscE₁ : Scoped fe₁.env :=
-      declsRun_scoped (.cons hstep (.nil _)) (by rw [hp]; rfl) (hpE ▸ mp.wf) (hpE ▸ hscE)
-    rw [hp] at hC
+      declsRun_scoped hv (.cons hstep (.nil _)) (by rw [hp]; rfl) (hpE ▸ mp.wf) (hpE ▸ hscE)
+    rw [hv, hp] at hC
     have hch1 : PushChain E fe₁ :=
       checkRecordC_push .verified (some JS) (PushChain.refl E) pd _ fe₁ s₁ hC
-    have hchR : PushChain fe₁.env q.2 := declsRun_chain .verified rest (PushChain.self hch1.1)
+    have hchR : PushChain fe₁.env q.2 := declsRun_chain rest (PushChain.self hch1.1)
     have hfe₁ : fe₁.env = streamEnv (L ++ [pd]) := by
       have h₁ := checkRecordC_pushes (pins := pins) .verified (some JS) (mkFEnv E) pd _ fe₁ s₁ hC
       simp only at h₁
@@ -149,7 +149,7 @@ theorem sideFold (hind : IndTier V) {JS : Solution} {envS Ef : Env} (hJ : JS.idx
       rfl
     have hnd₁ : NodupNames fe₁.env := hch1.2.2.1 hnd
     have hwf₁ : EnvWF fe₁.env :=
-      declsRun_envWF (DeclsRun.cons hstep (.nil _)) (by rw [hp]; rfl) (hpE ▸ mp.wf)
+      declsRun_envWF hv (DeclsRun.cons hstep (.nil _)) (by rw [hp]; rfl) (hpE ▸ mp.wf)
     have hEF : ∀ x ci, fe₁.env.find? x = some ci → Ef.find? x = some ci := by
       intro x ci h
       rw [← hq, pushChain_find_old hchR (by rw [h]; rfl), h]

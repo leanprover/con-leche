@@ -53,12 +53,13 @@
 == ConLeche/Semantics/IsModelBasis.lean#L44
     44  theorem IsModel.false_empty (h : IsModel V model R) (hF : DeclaresFalse R) :
 
-== ConLeche/Semantics/NoFalse.lean#L41-L45
-    41  theorem checkDecls_declaresFalse_of_constant {pins : List NatOpPinSet} {maxNatSize : Nat}
-    42      {ds : Array Declaration}
-    43      (h : (Cached.checkDecls .verified pins maxNatSize ds).isOk) {c : ConstantInfo}
-    44      (hc : c ∈ constantsOf ds.toList) (hty : c.type = .const falseName []) :
-    45      DeclaresFalse (· ∈ constantsOf ds.toList) := by
+== ConLeche/Semantics/NoFalse.lean#L41-L46
+    41  theorem checkDecls_declaresFalse_of_constant {cfg : Cached.Config}
+    42      (hv : cfg.mode = .verified) {pins : List NatOpPinSet}
+    43      {ds : Array Declaration}
+    44      (h : (Cached.checkDecls cfg pins ds).isOk) {c : ConstantInfo}
+    45      (hc : c ∈ constantsOf ds.toList) (hty : c.type = .const falseName []) :
+    46      DeclaresFalse (· ∈ constantsOf ds.toList) := by
 
 == ConLeche/Frontend/CheckerIO.lean#L371
    371  def ModelIO.CanGive {α : Type} (x : ModelIO α) (fs : FS) (v : α) : Prop :=
@@ -81,24 +82,32 @@
     62  \{\"thm\":\{\"all\":[{k}],\"levelParams\":[],\"name\":{k},\"type\":{j},\"value\":{v}}}
     63  {after}").toUTF8
 
-== ConLeche/Cached/Decls.lean#L96-L98
-    96  def checkDecls (mode : CheckMode) (pins : List NatOpPinSet) (maxNatSize : Nat)
-    97      (ds : Array Declaration) : Except (CheckError × Nat) Env :=
-    98    checkDeclsWith mode pins maxNatSize ds none
+== ConLeche/Cached/Decls.lean#L93-L95
+    93  def checkDecls (cfg : Config) (pins : List NatOpPinSet)
+    94      (ds : Array Declaration) : Except (CheckError × Nat) Env :=
+    95    checkDeclsWith cfg pins ds none
 
-== ConLeche/Model/PureChecker.lean#L31-L34
+== ConLeche/Model/PureChecker.lean#L31-L35
     31  theorem model_exists (V : Type w) [SetTheory V]
-    32      (pins : List NatOpPinSet) (maxNatSize : Nat) (ds : Array Declaration)
-    33      (accepted : (checkDecls .verified pins maxNatSize ds).isOk) :
-    34      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) := by
+    32      (cfg : Cached.Config) (hv : cfg.mode = .verified) (pins : List NatOpPinSet)
+    33      (ds : Array Declaration)
+    34      (accepted : (checkDecls cfg pins ds).isOk) :
+    35      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) := by
 
-== ConLeche/Model/StreamConsts.lean#L215-L220
-   215        c.toConstantVal.levelParams = cv.levelParams ∧
-   216        c.toConstantVal.type = cv.type := by
-   217    obtain ⟨n, fe, run, rfl⟩ := checkDecls_run _ accepted
-   218    have hnd : NodupNames fe.env :=
-   219      (declsRun_chain _ run (PushChain.refl Env.empty)).2.2.1 List.nodup_nil
-   220    obtain ⟨c, hc, h1, h2, h3⟩ :=
+== ConLeche/Cached/Config.lean#L23-L27
+    23  structure Config where
+    24    /-- The checking mode. -/
+    25    mode : CheckMode := .verified
+    26    /-- The largest `Nat` numeral, in bytes, the core takes in or computes. -/
+    27    maxNatSize : Nat := maxNatSizeDefault
+
+== ConLeche/Model/StreamConsts.lean#L217-L222
+   217        c.toConstantVal.levelParams = cv.levelParams ∧
+   218        c.toConstantVal.type = cv.type := by
+   219    obtain ⟨n, fe, run, rfl⟩ := checkDecls_run _ accepted
+   220    have hnd : NodupNames fe.env :=
+   221      (declsRun_chain run (PushChain.refl Env.empty)).2.2.1 List.nodup_nil
+   222    obtain ⟨c, hc, h1, h2, h3⟩ :=
 
 == ConLeche/Model/StreamConsts.lean#L84-L90
     84    | .defnDecl cv _ _, cv' => cv' = cv
@@ -115,17 +124,18 @@
     66      ∃ bC rC, fs.file c = some bC ∧ parseChunks [bC] = .ok rC ∧
     67        ∃ model, IsModel V model (· ∈ constantsOf rC.decls.toList) :=
 
-== ConLeche/Model/Solution.lean#L123-L127
+== ConLeche/Model/Solution.lean#L123-L128
    123  theorem solution_model_exists (V : Type w) [SetTheory V]
-   124      (pins : List NatOpPinSet) (maxNatSize : Nat) (dsS ds : Array Declaration)
-   125      (solution : (checkDecls .verified pins maxNatSize dsS).isOk)
-   126      (challenge : (checkChallenge .verified pins maxNatSize dsS ds).isOk) :
-   127      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) :=
+   124      (cfg : Cached.Config) (hv : cfg.mode = .verified) (pins : List NatOpPinSet)
+   125      (dsS ds : Array Declaration)
+   126      (solution : (checkDecls cfg pins dsS).isOk)
+   127      (challenge : (checkChallenge cfg pins dsS ds).isOk) :
+   128      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) :=
 
-== ConLeche/Cached/Decls.lean#L104-L106
-   104  def checkChallenge (mode : CheckMode) (pins : List NatOpPinSet) (maxNatSize : Nat)
-   105      (dsS ds : Array Declaration) : Except (CheckError × Nat) Env :=
-   106    checkDeclsWith mode pins maxNatSize ds (some (streamEnv dsS.toList))
+== ConLeche/Cached/Decls.lean#L101-L103
+   101  def checkChallenge (cfg : Config) (pins : List NatOpPinSet)
+   102      (dsS ds : Array Declaration) : Except (CheckError × Nat) Env :=
+   103    checkDeclsWith cfg pins ds (some (streamEnv dsS.toList))
 
 == ConLeche/MainTheorem.lean#L93-L102
     93  theorem main_compare_model (V : Type w) [SetTheory V] {T D c s : String} {C S : Name} {fs : FS}
@@ -242,37 +252,37 @@
    334      (h : (runArgs ["--", file] : ModelIO _) fs hs (.ok 0) hs') :
    335      ∃ pre b r env, builtinPreludeE = .ok pre ∧ fs.file file = some b ∧
    336        parseChunks [b] = .ok r ∧
-   337        Cached.checkDecls .verified natOpPinSets Cached.maxNatSizeDefault (preparePrelude pre r.decls) = .ok env := by
+   337        Cached.checkDecls {} natOpPinSets (preparePrelude pre r.decls) = .ok env := by
 
 == ConLeche/Driver/CheckMain.lean#L418-L423
-   418  theorem checkMainG_ndjson_accept {file : String} {mode : CheckMode} {maxNatSize : Nat}
+   418  theorem checkMainG_ndjson_accept {file : String} {cfg : Cached.Config}
    419      {pace : Pace} {jobs : Nat} {fs : FS} {hs hs' : HS}
-   420      (h : (checkMainG (.ndjson file) mode maxNatSize pace jobs : ModelIO _) fs hs (.ok 0) hs') :
+   420      (h : (checkMainG (.ndjson file) cfg pace jobs : ModelIO _) fs hs (.ok 0) hs') :
    421      ∃ pre b r env, Frontend.builtinPreludeE = .ok pre ∧ fs.file file = some b ∧
    422        Frontend.parseChunks [b] = .ok r ∧
-   423        Cached.checkDecls mode natOpPinSets maxNatSize (Frontend.preparePrelude pre r.decls) = .ok env := by
+   423        Cached.checkDecls cfg natOpPinSets (Frontend.preparePrelude pre r.decls) = .ok env := by
 
 == ConLeche/Verify/Cached/StreamIndex.lean#L526-L530
    526  theorem checkDecls_of_jobs {ds : Array Declaration} {justify : Option Env}
    527      (hds : sideRecords justify ds = ds)
-   528      (h : ∀ k (hk : k < ds.size), recordJob mode pins maxNatSize (solutionOf justify ds)
+   528      (h : ∀ k (hk : k < ds.size), recordJob cfg pins (solutionOf justify ds)
    529        (buildIndex ds).freeze k ds[k] = .ok ()) :
-   530      checkDeclsWith mode pins maxNatSize ds justify = .ok (streamEnv ds.toList) := by
+   530      checkDeclsWith cfg pins ds justify = .ok (streamEnv ds.toList) := by
 
-== ConLeche/Cached/Decls.lean#L53-L54
-    53  inductive DeclsRun (pins : List NatOpPinSet) (maxNatSize : Nat) (J : Option Solution) :
-    54      List Declaration → Nat × FEnv → Nat × FEnv → Prop where
+== ConLeche/Cached/Decls.lean#L50-L51
+    50  inductive DeclsRun (pins : List NatOpPinSet) (J : Option Solution) :
+    51      List Declaration → Nat × FEnv → Nat × FEnv → Prop where
 
 == ConLeche/Model/DeclsRun.lean#L46-L48
     46  
     47  /-- **The model along the run.** -/
-    48  theorem declsRun_model (hind : IndTier V) {ds : List Declaration} {p q : Nat × FEnv}
+    48  theorem declsRun_model {cfg : Config} (hv : cfg.mode = .verified)
 
-== ConLeche/Verify/Cached/MainC.lean#L45-L48
-    45  theorem checkDecls_sound {ds : Array Declaration} {env' : Env}
-    46      (h : checkDecls .verified pins maxNatSize ds = .ok env') :
-    47      Nonempty (EnvModel V env') :=
-    48    (checkDecls_inv h).nonempty
+== ConLeche/Verify/Cached/MainC.lean#L47-L50
+    47  theorem checkDecls_sound {ds : Array Declaration} {env' : Env}
+    48      (h : checkDecls cfg pins ds = .ok env') :
+    49      Nonempty (EnvModel V env') :=
+    50    (checkDecls_inv hv h).nonempty
 
 == tests/layering.sh#L1-L3
      1  #!/usr/bin/env bash
@@ -756,21 +766,21 @@
    175      ∃ extra : List Declaration, (∀ d ∈ extra, d ∈ pre.decls.toList) ∧
    176        (preparePrelude pre ds).toList.Perm (ds.toList ++ extra) := by
 
-== ConLeche/Cached/StateC.lean#L239-L252
-   239  compute.  `a ^ b` has at most `natSizeBytes a * b` bytes, and a base
-   240  `≤ 1` gives `0` or `1`; `a <<< b` has about `natSizeBytes a + b / 8`
-   241  bytes, and `0 <<< b = 0`. -/
-   242  def natOpRefusal (maxNatSize : Nat) (op : NatBinOp) (a b : Nat) : Option CheckError :=
-   243    match op with
-   244    | .pow =>
-   245      if b > natCountMax then some (natCountTooBig "Nat.pow")
-   246      else if a > 1 && b != 0 && natSizeBytes a > maxNatSize / b then
-   247        some (.invalid "the kernel refused to evaluate `Nat.pow` because the result would \
-   248          exceed the maximum numeral size; raise it with --max-nat-size")
-   249      else none
-   250    | .shiftLeft =>
-   251      if a = 0 then none
-   252      else if b > natCountMax then some (natCountTooBig "Nat.shiftLeft")
+== ConLeche/Cached/StateC.lean#L237-L250
+   237  compute.  `a ^ b` has at most `natSizeBytes a * b` bytes, and a base
+   238  `≤ 1` gives `0` or `1`; `a <<< b` has about `natSizeBytes a + b / 8`
+   239  bytes, and `0 <<< b = 0`. -/
+   240  def natOpRefusal (maxNatSize : Nat) (op : NatBinOp) (a b : Nat) : Option CheckError :=
+   241    match op with
+   242    | .pow =>
+   243      if b > natCountMax then some (natCountTooBig "Nat.pow")
+   244      else if a > 1 && b != 0 && natSizeBytes a > maxNatSize / b then
+   245        some (.invalid "the kernel refused to evaluate `Nat.pow` because the result would \
+   246          exceed the maximum numeral size; raise it with --max-nat-size")
+   247      else none
+   248    | .shiftLeft =>
+   249      if a = 0 then none
+   250      else if b > natCountMax then some (natCountTooBig "Nat.shiftLeft")
 
 == ConLeche/SetTheory/Core.lean#L95-L133
     95  /-- A model of set theory of exactly the strength the checker needs:
@@ -1109,8 +1119,8 @@
    138  /-- **The set a term denotes**: see the module docstring. -/
    139  noncomputable def Expr.eval (model : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Nat → V) :
 
-== ConLeche/Driver/Cli.lean#L339
-   339  def runArgs {m : Type → Type} [CheckerIO m] (args : List String) : m UInt8 :=
+== ConLeche/Driver/Cli.lean#L338
+   338  def runArgs {m : Type → Type} [CheckerIO m] (args : List String) : m UInt8 :=
 
 == ConLeche/Frontend/CheckerIO.lean#L163
    163  class CheckerIO (m : Type → Type) extends Monad m, MonadExceptOf IO.Error m where
@@ -1125,26 +1135,27 @@
    356  def ModelIO (α : Type) : Type := FS → HS → Except IO.Error α → HS → Prop
 
 == ConLeche/Driver/Run.lean#L85
-    85  def checkDeclsIO (mode : ConLeche.CheckMode) (maxNatSize : Nat) (err : IO.FS.Stream) (pace : Pace) (t0 tIndex tParse jobs : Nat)
+    85  def checkDeclsIO (cfg : Cached.Config) (err : IO.FS.Stream) (pace : Pace) (t0 tIndex tParse jobs : Nat)
 
-== ConLeche/Cached/Decls.lean#L96-L97
-    96  def checkDecls (mode : CheckMode) (pins : List NatOpPinSet) (maxNatSize : Nat)
-    97      (ds : Array Declaration) : Except (CheckError × Nat) Env :=
+== ConLeche/Cached/Decls.lean#L93-L94
+    93  def checkDecls (cfg : Config) (pins : List NatOpPinSet)
+    94      (ds : Array Declaration) : Except (CheckError × Nat) Env :=
 
 == Main.lean#L95
     95  def main (args : List String) : IO Unit := do
 
-== ConLeche/Driver/Cli.lean#L339
-   339  def runArgs {m : Type → Type} [CheckerIO m] (args : List String) : m UInt8 :=
+== ConLeche/Driver/Cli.lean#L338
+   338  def runArgs {m : Type → Type} [CheckerIO m] (args : List String) : m UInt8 :=
 
 == Main.lean#L28
     28  def enableAbortOnNonlinear : IO Unit := do
 
-== ConLeche/Model/PureChecker.lean#L31-L34
+== ConLeche/Model/PureChecker.lean#L31-L35
     31  theorem model_exists (V : Type w) [SetTheory V]
-    32      (pins : List NatOpPinSet) (maxNatSize : Nat) (ds : Array Declaration)
-    33      (accepted : (checkDecls .verified pins maxNatSize ds).isOk) :
-    34      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) := by
+    32      (cfg : Cached.Config) (hv : cfg.mode = .verified) (pins : List NatOpPinSet)
+    33      (ds : Array Declaration)
+    34      (accepted : (checkDecls cfg pins ds).isOk) :
+    35      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) := by
 
 == ConLeche/SetTheory/Core.lean#L95-L133
     95  /-- A model of set theory of exactly the strength the checker needs:

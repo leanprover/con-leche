@@ -31,7 +31,7 @@ theorem sideRecords_idem (j : Option Env) (ds : Array Declaration) :
   | some e => simp [sideRecords, Array.map_map, Function.comp_def, sideRecord_idem]
 
 /-- The fold reads its records through `sideRecords` itself. -/
-theorem checkDecls_sideRecords (mode : CheckMode) (pins : List NatOpPinSet) (maxNatSize : Nat)
+theorem checkDecls_sideRecords (cfg : Config) (pins : List NatOpPinSet)
     (j : Option Env) (ds : Array Declaration) :
     checkDeclsWith cfg pins (sideRecords j ds) j =
       checkDeclsWith cfg pins ds j := by

@@ -180,8 +180,8 @@ theorem checkDecl_declares {env env₂ : Env}
 well formed, every record's declared constant is stored — with its
 name, its level parameters and its type — and is still there at the
 end.  Well-formedness crosses each step (`checkDecl_envWF`). -/
-theorem declsRun_declares {ds : List Declaration} {p q : Nat × FEnv}
-    (hrun : DeclsRun .verified pins maxNatSize none ds p q) :
+theorem declsRun_declares {cfg : Config} (hv : cfg.mode = .verified) {ds : List Declaration} {p q : Nat × FEnv}
+    (hrun : DeclsRun cfg pins none ds p q) :
     p.2 = mkFEnv p.2.env → EnvWF p.2.env →
     ∀ pd ∈ ds, ∀ cv : ConstantVal, Declaration.Declares pd cv →
       ∃ c ∈ q.2.env.consts, c.name = cv.name ∧
@@ -192,12 +192,12 @@ theorem declsRun_declares {ds : List Declaration} {p q : Nat × FEnv}
   | @cons pd ds p p₁ q hstep rest ih =>
     intro hfe hm pd' hmem cv hcv
     obtain ⟨fe₁, s₁, rfl, hstepC⟩ := declStep_ok hstep
-    rw [hfe] at hstepC
+    rw [hv, hfe] at hstepC
     obtain ⟨-, hfe₁, hF⟩ := checkDeclStepC_run hm (CSOKF.fresh _) hstepC
     have hm₁ : EnvWF fe₁.env := ConLeche.Semantics.checkDecl_envWF hm hF
     rcases List.mem_cons.mp hmem with rfl | hmem'
     · obtain ⟨c, hc, h1, h2, h3⟩ := checkDecl_declares hF hcv
-      obtain ⟨new, hnew, -⟩ := (declsRun_chain .verified rest (PushChain.self hfe₁)).2.1
+      obtain ⟨new, hnew, -⟩ := (declsRun_chain rest (PushChain.self hfe₁)).2.1
       exact ⟨c, by rw [hnew]; exact List.mem_append_right _ hc, h1, h2, h3⟩
     · exact ih hfe₁ hm₁ pd' hmem' cv hcv
 
@@ -209,16 +209,18 @@ opaque, or an axiom whose name is not tolerated — leaves in the returned
 environment a constant of that very name, with the record's own level
 parameters and the record's own type.  An `indDecl`
 block's members are outside the claim (see the module docstring). -/
-theorem checkDecls_consts {ds : Array Declaration} {env : Env} (accepted : checkDecls .verified pins maxNatSize ds = .ok env)
+theorem checkDecls_consts {cfg : Config} (hv : cfg.mode = .verified)
+    {ds : Array Declaration} {env : Env}
+    (accepted : checkDecls cfg pins ds = .ok env)
     {pd : Declaration} (hmem : pd ∈ ds) {cv : ConstantVal} (hcv : Declaration.Declares pd cv) :
     ∃ c, env.find? cv.name = some c ∧
       c.toConstantVal.levelParams = cv.levelParams ∧
       c.toConstantVal.type = cv.type := by
   obtain ⟨n, fe, run, rfl⟩ := checkDecls_run _ accepted
   have hnd : NodupNames fe.env :=
-    (declsRun_chain _ run (PushChain.refl Env.empty)).2.2.1 List.nodup_nil
+    (declsRun_chain run (PushChain.refl Env.empty)).2.2.1 List.nodup_nil
   obtain ⟨c, hc, h1, h2, h3⟩ :=
-    declsRun_declares run rfl ConLeche.Semantics.EnvWF.empty pd (Array.mem_toList_iff.mpr hmem) cv hcv
+    declsRun_declares hv run rfl ConLeche.Semantics.EnvWF.empty pd (Array.mem_toList_iff.mpr hmem) cv hcv
   exact ⟨c, h1 ▸ find?_of_mem_nodup hnd hc, h2, h3⟩
 
 end Cached

@@ -112,7 +112,7 @@ theorem StoredAs.covers_trans {d d' d'' : Declaration}
 theorem chalChecked_inputStored {R : Roots} (hR : R.bare = R) {C : Name} {jobs : Nat} {pace : Pace}
     {lenient homes : Bool} {fs : FS} {rd : OleanRead} {hs hs' : HS}
     (h : (readOleansAt R #[C] none jobs pace lenient homes : ModelIO _) fs hs (.ok (.ok rd)) hs')
-    {mode : CheckMode} {pins : List NatOpPinSet} {maxNatSize : Nat} {pre : PreludeIx}
+    {cfg : Cached.Config} {pins : List NatOpPinSet} {pre : PreludeIx}
     {envS : Env} {J : Option Solution} {n : Nat} {fe : FEnv}
     (run : DeclsRun cfg pins J (Driver.chalChecked pre envS R fs rd).toList
       (0, mkFEnv Env.empty) (n, fe)) :
@@ -184,8 +184,8 @@ theorem Driver.runArgs_compare_stored {T D c s : String} {C S : Name} {fs : FS} 
     (h : (Driver.runArgs ["--olean", "--compare", "--trusted-search-path=" ++ T,
       "--search-path=" ++ D, "--", c, s] : ModelIO _) fs hs (.ok 0) hs') :
     ∃ (dsS : Array Declaration) (envS : Env) (rs : Array Declaration) (n : Nat) (fe : FEnv),
-      checkDecls .verified natOpPinSets maxNatSizeDefault dsS = .ok envS ∧
-      DeclsRun .verified natOpPinSets maxNatSizeDefault (solutionOf (some envS) rs) rs.toList
+      checkDecls {} natOpPinSets dsS = .ok envS ∧
+      DeclsRun {} natOpPinSets (solutionOf (some envS) rs) rs.toList
         (0, mkFEnv Env.empty) (n, fe) ∧
       RecordsStored (closureConstants
         (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs #[C]) fe.env ∧

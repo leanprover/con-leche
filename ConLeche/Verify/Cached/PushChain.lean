@@ -633,13 +633,13 @@ theorem checkRecordC_push (mode : CheckMode) (J : Option Solution) {env : Env} {
 
 /-- **An accepting run is a fresh chain**: from a canonical index, it returns a canonical index
 whose constants extend the start by fresh names. -/
-theorem declsRun_chain (mode : CheckMode) {J : Option Solution} {ds : List Declaration} {env : Env}
+theorem declsRun_chain {J : Option Solution} {ds : List Declaration} {env : Env}
     {p q : Nat × FEnv}
     (h : DeclsRun cfg pins J ds p q) (hp : PushChain env p.2) : PushChain env q.2 := by
   induction h with
   | nil p => exact hp
   | @cons pd ds p p₁ q hstep rest ih =>
     obtain ⟨fe₁, s₁, rfl, hstepC⟩ := declStep_ok hstep
-    exact ih (checkRecordC_push mode J hp pd _ fe₁ s₁ hstepC)
+    exact ih (checkRecordC_push cfg.mode J hp pd _ fe₁ s₁ hstepC)
 
 end ConLeche.Cached

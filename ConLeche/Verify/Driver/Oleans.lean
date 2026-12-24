@@ -443,8 +443,7 @@ theorem checkOleansG_run {cfg : Cached.Config} {pace : Pace}
       (solutionOf justify (ds.map (fillDecl (fillOf sp fs values))))
       (ds.map (fillDecl (fillOf sp fs values))).toList (0, mkFEnv Env.empty) (n, fe) := by
   have hfacts := checkOleansG_jobs hgood cacheOK_empty h
-  obtain ⟨fe, hrun, -, -⟩ := jobs_run_from (mode := mode) (pins := natOpPinSets)
-    (maxNatSize := maxNatSize) (J := solutionOf justify (ds.map (fillDecl (fillOf sp fs values))))
+  obtain ⟨fe, hrun, -, -⟩ := jobs_run_from (cfg := cfg) (pins := natOpPinSets) (J := solutionOf justify (ds.map (fillDecl (fillOf sp fs values))))
     (ds := ds.map (fillDecl (fillOf sp fs values))) (s := 0)
     (by simp [NodupNames, streamEnv, Env.empty]) (fun k hk _ => by
       have hk' : k < ds.size := by simpa using hk
@@ -466,7 +465,7 @@ theorem checkOleansG_accept {cfg : Cached.Config} {pace : Pace}
     ∃ env, checkDecls cfg natOpPinSets (ds.map (fillDecl (fillOf sp fs values))) = .ok env := by
   have hfacts := checkOleansG_jobs hgood cacheOK_empty h
   -- every record's job passed, at the records with their values in place
-  refine ⟨_, checkDecls_of_jobs (mode := mode) (pins := natOpPinSets) rfl fun k hk => ?_⟩
+  refine ⟨_, checkDecls_of_jobs (cfg := cfg) (pins := natOpPinSets) rfl fun k hk => ?_⟩
   have hk' : k < ds.size := by simpa using hk
   rw [buildIndex_fill, Array.getElem_map, ← J.hI, show solutionOf none _ = none from rfl,
     show (none : Option Solution) = solutionOf none ds from rfl, ← J.hside]

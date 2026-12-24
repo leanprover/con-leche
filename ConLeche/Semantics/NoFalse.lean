@@ -38,18 +38,19 @@ theorem IsModel.no_False_constant {V : Type w} [SetTheory V] {C : ConstantInfo �
 /-- **An accepted stream holding a constant of type `False` declares the prelude's `False`**,
 model-free: the constant is stored, its type's `False` with it (`EnvWF`), and the fold stores at
 `False`'s name only the pinned block. -/
-theorem checkDecls_declaresFalse_of_constant {pins : List NatOpPinSet} {maxNatSize : Nat}
+theorem checkDecls_declaresFalse_of_constant {cfg : Cached.Config}
+    (hv : cfg.mode = .verified) {pins : List NatOpPinSet}
     {ds : Array Declaration}
-    (h : (Cached.checkDecls .verified pins maxNatSize ds).isOk) {c : ConstantInfo}
+    (h : (Cached.checkDecls cfg pins ds).isOk) {c : ConstantInfo}
     (hc : c ∈ constantsOf ds.toList) (hty : c.type = .const falseName []) :
     DeclaresFalse (· ∈ constantsOf ds.toList) := by
-  obtain ⟨env, h⟩ : ∃ env, Cached.checkDecls .verified pins maxNatSize ds = .ok env := by
-    cases h' : Cached.checkDecls .verified pins maxNatSize ds with
+  obtain ⟨env, h⟩ : ∃ env, Cached.checkDecls cfg pins ds = .ok env := by
+    cases h' : Cached.checkDecls cfg pins ds with
     | error => rw [h'] at h; cases h
     | ok env => exact ⟨env, rfl⟩
   obtain ⟨ci, hf, ⟨hst, -⟩, -⟩ := Cached.checkDecls_recordsStored h c hc
   refine Cached.checkDecls_declaresFalse h ?_
-  obtain ⟨-, -, hres, -⟩ := (Semantics.checkDecls_envWF h).consts ci (Env.find?_mem hf)
+  obtain ⟨-, -, hres, -⟩ := (Semantics.checkDecls_envWF hv h).consts ci (Env.find?_mem hf)
   rw [hst] at hres
   change Expr.constsResolve env c.type = true at hres
   rw [hty] at hres

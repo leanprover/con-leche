@@ -522,10 +522,11 @@ info: 'ConLeche.Semantics.checkDeclsPure_envWF' depends on axioms: [propext, Cla
 #guard_msgs in
 #print axioms ConLeche.Semantics.checkDeclsPure_envWF
 
-example {pins : List ConLeche.NatOpPinSet} {maxNatSize : Nat} {ds : Array ConLeche.Declaration}
-    {env' : ConLeche.Env} (h : ConLeche.Cached.checkDecls .verified pins maxNatSize ds = .ok env') :
+example {pins : List ConLeche.NatOpPinSet} {cfg : ConLeche.Cached.Config}
+    (hv : cfg.mode = .verified) {ds : Array ConLeche.Declaration}
+    {env' : ConLeche.Env} (h : ConLeche.Cached.checkDecls cfg pins ds = .ok env') :
     ConLeche.EnvWF env' :=
-  ConLeche.Semantics.checkDecls_envWF h
+  ConLeche.Semantics.checkDecls_envWF hv h
 
 /-! ## The driver's jobs and the fold (`ConLeche/Verify/Cached/StreamIndex.lean`) -/
 

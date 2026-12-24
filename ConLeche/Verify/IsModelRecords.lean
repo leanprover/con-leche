@@ -449,7 +449,7 @@ theorem checkDeclStepC_blockRead (mode : CheckMode) (pins : List NatOpPinSet) (f
     all_goals exact Yields.pure h
 
 /-- Every block of an accepting run read. -/
-theorem declsRun_blockRead {mode : CheckMode} {pins : List NatOpPinSet} {maxNatSize : Nat}
+theorem declsRun_blockRead {cfg : Cached.Config} {pins : List NatOpPinSet}
     {J : Option Solution} {ds : List Declaration} {p q : Nat × FEnv}
     (h : DeclsRun cfg pins J ds p q) :
     ∀ d ∈ ds, ∀ block nP, d = .indDecl block nP → BlockRead nP block := by
@@ -460,8 +460,8 @@ theorem declsRun_blockRead {mode : CheckMode} {pins : List NatOpPinSet} {maxNatS
     rcases List.mem_cons.mp hd with rfl | hd
     · obtain ⟨fe₁, s₁, -, hC⟩ := declStep_ok hstep
       subst hdb
-      rw [checkRecordC_own mode J _ rfl] at hC
-      exact checkDeclStepC_blockRead mode pins _ block nP _ fe₁ s₁ hC
+      rw [checkRecordC_own cfg.mode J _ rfl] at hC
+      exact checkDeclStepC_blockRead cfg.mode pins _ block nP _ fe₁ s₁ hC
     · exact ih d hd block nP hdb
 
 /-- **An accepted pure block step read its block** (`BlockRead`): its run (`BlockRun`) holds
@@ -538,7 +538,7 @@ theorem checkDeclStepC_reads (mode : CheckMode) (pins : List NatOpPinSet) (fe : 
 
 /-- **Every recursor an accepting run installs reads** at the run's end, or is a quotient
 constant. -/
-theorem declsRun_reads {mode : CheckMode} {pins : List NatOpPinSet} {maxNatSize : Nat}
+theorem declsRun_reads {cfg : Cached.Config} {pins : List NatOpPinSet}
     {J : Option Solution} {ds : List Declaration} {p q : Nat × FEnv}
     (h : DeclsRun cfg pins J ds p q) {env₀ : Env} (hc : PushChain env₀ p.2) :
     ∀ d ∈ ds, ∀ ci ∈ declConstants d, RecReads q.2.env.find? ci ∨ ∃ k cv, ci = quotAt k cv := by
@@ -546,8 +546,8 @@ theorem declsRun_reads {mode : CheckMode} {pins : List NatOpPinSet} {maxNatSize 
   | nil => intro _ h; exact nomatch h
   | @cons pd ds p p₁ q hstep rest ih =>
     obtain ⟨fe₁, s₁, rfl, hC⟩ := declStep_ok hstep
-    have hc₁ : PushChain env₀ fe₁ := checkRecordC_push mode J hc pd _ fe₁ s₁ hC
-    have hq : PushChain fe₁.env q.2 := declsRun_chain mode rest (PushChain.self hc₁.canon)
+    have hc₁ : PushChain env₀ fe₁ := checkRecordC_push cfg.mode J hc pd _ fe₁ s₁ hC
+    have hq : PushChain fe₁.env q.2 := declsRun_chain rest (PushChain.self hc₁.canon)
     intro d hd ci hci
     rcases List.mem_cons.mp hd with rfl | hd
     · cases d with
@@ -557,9 +557,9 @@ theorem declsRun_reads {mode : CheckMode} {pins : List NatOpPinSet} {maxNatSize 
         · next p' hp' =>
           left
           intro cv mI rP isK rules hcr
-          rw [checkRecordC_own mode J _ rfl] at hC
+          rw [checkRecordC_own cfg.mode J _ rfl] at hC
           have hR := blockReadsOk_reads
-            (checkDeclStepC_reads mode pins _ block nP _ fe₁ s₁ hC p' hp') ci
+            (checkDeclStepC_reads cfg.mode pins _ block nP _ fe₁ s₁ hC p' hp') ci
             (blockConstants_rec hci hcr)
           rw [show fe₁.find? = fe₁.env.find? from funext hc₁.find?] at hR
           exact RecReads.mono (fun n c h => PushChain.find?_some hq h) hR cv mI rP isK rules hcr
@@ -585,13 +585,13 @@ theorem declsRun_reads {mode : CheckMode} {pins : List NatOpPinSet} {maxNatSize 
     · exact ih hc₁ d hd ci hci
 
 /-- **An accepting run stores its records** (`RecordsStored`). -/
-theorem declsRun_recordsStored {mode : CheckMode} {pins : List NatOpPinSet} {maxNatSize : Nat}
+theorem declsRun_recordsStored {cfg : Cached.Config} {pins : List NatOpPinSet}
     {J : Option Solution} {ds : List Declaration} {n : Nat} {fe : FEnv}
     (run : DeclsRun cfg pins J ds (0, mkFEnv Env.empty) (n, fe)) :
     RecordsStored (· ∈ constantsOf ds) fe.env := by
-  have henv : fe.env = streamEnv ds := declsRun_env mode run
+  have henv : fe.env = streamEnv ds := declsRun_env run
   have hnd : NodupNames fe.env :=
-    (declsRun_chain mode run (PushChain.refl Env.empty)).2.2.1 List.nodup_nil
+    (declsRun_chain run (PushChain.refl Env.empty)).2.2.1 List.nodup_nil
   have hb := declsRun_blockRead run
   have hr := declsRun_reads run (PushChain.refl Env.empty)
   intro c hc
@@ -607,11 +607,11 @@ theorem declsRun_recordsStored {mode : CheckMode} {pins : List NatOpPinSet} {max
 
 /-- **An accepted stream stores its records** (`RecordsStored`), the records the fold read (with
 a solution, `sideRecords`). -/
-theorem checkDecls_recordsStored {mode : CheckMode} {pins : List NatOpPinSet} {maxNatSize : Nat}
+theorem checkDecls_recordsStored {cfg : Cached.Config} {pins : List NatOpPinSet}
     {ds : Array Declaration} {justify : Option Env} {env : Env}
     (h : checkDeclsWith cfg pins ds justify = .ok env) :
     RecordsStored (· ∈ constantsOf (sideRecords justify ds).toList) env := by
-  obtain ⟨n, fe, run, rfl⟩ := checkDecls_run mode h
+  obtain ⟨n, fe, run, rfl⟩ := checkDecls_run cfg h
   exact declsRun_recordsStored run
 
 /-! ## The pinned blocks an accepted stream declares -/
@@ -635,7 +635,7 @@ theorem checkDeclStepC_basisNamesOk {mode : CheckMode} {pins : List NatOpPinSet}
   exact hY s r.1 r.2 h
 
 /-- Every record of an accepting run passed the reserved names' check. -/
-theorem declsRun_basisNamesOk {mode : CheckMode} {pins : List NatOpPinSet} {maxNatSize : Nat}
+theorem declsRun_basisNamesOk {cfg : Cached.Config} {pins : List NatOpPinSet}
     {J : Option Solution} {ds : List Declaration} {p q : Nat × FEnv}
     (h : DeclsRun cfg pins J ds p q) :
     ∀ d ∈ ds, basisNamesOk d = true := by
@@ -645,7 +645,7 @@ theorem declsRun_basisNamesOk {mode : CheckMode} {pins : List NatOpPinSet} {maxN
     intro d hd
     rcases List.mem_cons.mp hd with rfl | hd
     · obtain ⟨fe₁, s₁, -, hC⟩ := declStep_ok hstep
-      refine checkRecordC_yields mode J p.2 d (P := fun _ => basisNamesOk d = true)
+      refine checkRecordC_yields cfg.mode J p.2 d (P := fun _ => basisNamesOk d = true)
         (fun s r s' h => checkDeclStepC_basisNamesOk (r := (r, s')) h) (fun J' cv hJ hj => ?_)
         _ _ _ hC
       subst hJ
@@ -685,7 +685,7 @@ theorem mem_sideRecords_ind {j : Option Env} {ds : Array Declaration}
 
 /-- **A pinned block's name, stored by an accepted stream, is that block's**: the stream holds a
 block that is the pin up to its level-parameter names. -/
-theorem checkDecls_pinned {mode : CheckMode} {pins : List NatOpPinSet} {maxNatSize : Nat}
+theorem checkDecls_pinned {cfg : Cached.Config} {pins : List NatOpPinSet}
     {ds : Array Declaration} {justify : Option Env} {env : Env}
     (h : checkDeclsWith cfg pins ds justify = .ok env)
     {kind : BasisKind} (hk : kind ∈ pinnedKinds) {n : Name} (hn : n ∈ kind.decls.map (·.name))
@@ -693,7 +693,7 @@ theorem checkDecls_pinned {mode : CheckMode} {pins : List NatOpPinSet} {maxNatSi
     ∃ block nP, Declaration.indDecl block nP ∈ ds.toList ∧
       listBeqBy pinCopyOk block kind.decls = true := by
   have henv := checkDecls_env h
-  obtain ⟨n', fe, run, -⟩ := checkDecls_run mode h
+  obtain ⟨n', fe, run, -⟩ := checkDecls_run cfg h
   have hbn := declsRun_basisNamesOk run
   obtain ⟨ci, hci⟩ := Option.isSome_iff_exists.mp hs
   have hcn : ci.name = n := Env.find?_name hci
@@ -815,7 +815,7 @@ theorem pinCopyOk_cv {c pin : ConstantInfo} (h : pinCopyOk c pin = true)
   exact this.symm.trans (by rw [hd])
 
 /-- **An accepted stream that stores `False` declares the prelude's `False`.** -/
-theorem checkDecls_declaresFalse {mode : CheckMode} {pins : List NatOpPinSet} {maxNatSize : Nat}
+theorem checkDecls_declaresFalse {cfg : Cached.Config} {pins : List NatOpPinSet}
     {ds : Array Declaration} {justify : Option Env} {env : Env}
     (h : checkDeclsWith cfg pins ds justify = .ok env)
     (hs : (env.find? falseName).isSome = true) : DeclaresFalse (· ∈ constantsOf ds.toList) := by

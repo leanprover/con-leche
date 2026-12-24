@@ -78,7 +78,7 @@ theorem parseArgs_flag {s : String} (rest : List String) (a : Args) (h1 : s ≠ 
         | .error msg => { a with bad := some msg }
       else if let some v := flagValue "--max-nat-size=" s then
         match maxNatSizeArg v with
-        | .ok n => parseArgs rest { a with maxNatSize := n }
+        | .ok n => parseArgs rest { a with config.maxNatSize := n }
         | .error msg => { a with bad := some msg }
       else if s == "--jobs" then
         { a with bad := some "--jobs takes a worker count: --jobs=<n>; omit the \
@@ -194,7 +194,7 @@ theorem runArgs_oleans_accept {args : List String} {fs : FS} {hs hs' : HS}
       ModelIO.CanGive (Olean.readOleansAt (parseArgs args {}).roots
         ((parseArgs args {}).files.filterMap Olean.parseModName) (parseArgs args {}).rootConstants)
           fs (.ok rd) ∧
-      Cached.checkDecls (parseArgs args {}).mode natOpPinSets (parseArgs args {}).maxNatSize
+      Cached.checkDecls (parseArgs args {}).config natOpPinSets
         ((prepareD pre rd.decls (usedOf (some ((parseArgs args {}).roots, rd)))).decls.map
           (Cached.fillDecl (fillOf (parseArgs args {}).roots fs rd.values))) = .ok env ∧
       ∀ code ∈ rd.valueCodes, ∃ e, Olean.ValueAt (parseArgs args {}).roots fs rd.values code e := by
@@ -203,7 +203,7 @@ theorem runArgs_oleans_accept {args : List String} {fs : FS} {hs hs' : HS}
         ModelIO.CanGive (Olean.readOleansAt (parseArgs args {}).roots
           ((parseArgs args {}).files.filterMap Olean.parseModName) (parseArgs args {}).rootConstants)
           fs (.ok rd) ∧
-        Cached.checkDecls (parseArgs args {}).mode natOpPinSets (parseArgs args {}).maxNatSize
+        Cached.checkDecls (parseArgs args {}).config natOpPinSets
           ((prepareD pre rd.decls (usedOf (some ((parseArgs args {}).roots, rd)))).decls.map
             (Cached.fillDecl (fillOf (parseArgs args {}).roots fs rd.values))) = .ok env ∧
         ∀ code ∈ rd.valueCodes, ∃ e, Olean.ValueAt (parseArgs args {}).roots fs rd.values code e) from
@@ -243,7 +243,7 @@ theorem runArgs_olean_accept {dirs root : String} {fs : FS} {hs hs' : HS}
     ∃ pre rd env, builtinPreludeE = .ok pre ∧
       ModelIO.CanGive (Olean.readOleansAt (searchPathOf dirs) (#[root].filterMap Olean.parseModName)
         none) fs (.ok rd) ∧
-      Cached.checkDecls .verified natOpPinSets Cached.maxNatSizeDefault
+      Cached.checkDecls {} natOpPinSets
         ((prepareD pre rd.decls (usedOf (some (searchPathOf dirs, rd)))).decls.map
           (Cached.fillDecl (fillOf (searchPathOf dirs) fs rd.values))) = .ok env ∧
       ∀ code ∈ rd.valueCodes, ∃ e, Olean.ValueAt (searchPathOf dirs) fs rd.values code e := by
@@ -334,12 +334,12 @@ theorem runArgs_accept {file : String} {fs : FS} {hs hs' : HS}
     (h : (runArgs ["--", file] : ModelIO _) fs hs (.ok 0) hs') :
     ∃ pre b r env, builtinPreludeE = .ok pre ∧ fs.file file = some b ∧
       parseChunks [b] = .ok r ∧
-      Cached.checkDecls .verified natOpPinSets Cached.maxNatSizeDefault (preparePrelude pre r.decls) = .ok env := by
+      Cached.checkDecls {} natOpPinSets (preparePrelude pre r.decls) = .ok env := by
   -- every value outcome `c` of the run: `c = 0` gives the chain
   suffices H : ModelIO.AllOk (runArgs ["--", file]) fs hs
       (fun c => c = 0 → ∃ pre b r env, builtinPreludeE = .ok pre ∧ fs.file file = some b ∧
         parseChunks [b] = .ok r ∧
-        Cached.checkDecls .verified natOpPinSets Cached.maxNatSizeDefault (preparePrelude pre r.decls) = .ok env) from
+        Cached.checkDecls {} natOpPinSets (preparePrelude pre r.decls) = .ok env) from
     H 0 hs' h rfl
   -- the code is the request's, or the handler's 3
   refine ModelIO.allOk_tryCatch ?_ fun _ _ _ => ?_
@@ -505,14 +505,13 @@ theorem runArgs_compares_accept {args : List String} {fs : FS} {hs hs' : HS}
     (h : (runArgs args : ModelIO _) fs hs (.ok 0) hs') :
     ∃ C S jobs, (parseArgs args {}).files.toList.filterMap Olean.parseModName = [C, S] ∧
       ModelIO.CanGive (compareG ⟨C, S, (parseArgs args {}).trustedPath,
-        (parseArgs args {}).searchPath, (parseArgs args {}).rootConstants, (parseArgs args {}).oleanVersion⟩ (parseArgs args {}).mode
-        (parseArgs args {}).maxNatSize (parseArgs args {}).progress jobs) fs 0 := by
+        (parseArgs args {}).searchPath, (parseArgs args {}).rootConstants, (parseArgs args {}).oleanVersion⟩ (parseArgs args {}).config (parseArgs args {}).progress jobs) fs 0 := by
   suffices H : ModelIO.AllOk (runArgs args) fs hs
       (fun c => c = 0 → ∃ C S jobs,
         (parseArgs args {}).files.toList.filterMap Olean.parseModName = [C, S] ∧
         ModelIO.CanGive (compareG ⟨C, S, (parseArgs args {}).trustedPath,
           (parseArgs args {}).searchPath, (parseArgs args {}).rootConstants, (parseArgs args {}).oleanVersion⟩
-          (parseArgs args {}).mode (parseArgs args {}).maxNatSize (parseArgs args {}).progress
+          (parseArgs args {}).config (parseArgs args {}).progress
           jobs) fs 0) from
     H 0 hs' h rfl
   refine ModelIO.allOk_tryCatch ?_ fun _ _ _ => ?_
@@ -607,9 +606,9 @@ theorem runArgs_compare_accept {T D c s : String} {C S : Name} {fs : FS} {hs hs'
       ModelIO.CanGive (Olean.readOleansAt r.chalRoots #[C] none (lenient := true)
         (homes := true)) fs (.ok rdC) ∧
       ModelIO.CanGive (Olean.readOleansAt r.solRoots #[S] none (lenient := true)) fs (.ok rdS) ∧
-      Cached.checkDecls .verified natOpPinSets Cached.maxNatSizeDefault
+      Cached.checkDecls {} natOpPinSets
         (solChecked pre r.solRoots fs rdS) = .ok (streamEnv (solChecked pre r.solRoots fs rdS).toList) ∧
-      Cached.DeclsRun .verified natOpPinSets Cached.maxNatSizeDefault
+      Cached.DeclsRun {} natOpPinSets
         (Cached.solutionOf (some (streamEnv (solChecked pre r.solRoots fs rdS).toList))
           (chalChecked pre (streamEnv (solChecked pre r.solRoots fs rdS).toList) r.chalRoots fs rdC))
         (chalChecked pre (streamEnv (solChecked pre r.solRoots fs rdS).toList) r.chalRoots fs

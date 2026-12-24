@@ -301,7 +301,7 @@ theorem worker_tail {sp : Roots} {R : Roots} {m : Name} {cfg : Cached.Config} {p
     · exact ⟨e, hva he⟩
   rw [fillOf_roots hR, hp] at hjobs
   refine ⟨w, hw, ?_, hvals⟩
-  have hrun := checkDecls_of_jobs_from (mode := mode) (pins := natOpPinSets) (maxNatSize := maxNatSize)
+  have hrun := checkDecls_of_jobs_from (cfg := cfg) (pins := natOpPinSets)
     (ctx := w.reach.ctx.map (fillDecl (fillOf sp fs #[⟨m, w.home.frontier⟩])))
     (own := w.own.map (fillDecl (fillOf sp fs #[⟨m, w.home.frontier⟩])))
     ?_ ?_
@@ -375,11 +375,12 @@ theorem worker_ctx {sp : Roots} {fs : FS} {m : Name} {jobs : Nat} {w : WorkerRea
 /-- **A worker run at the mode `.verified` is an accepted worker**: its cached run starts at the
 context's canonical index, whose environment is well formed (`worker_ctx`), so it is a run of the
 pure fold (`DeclsRun.pureRun`). -/
-theorem WorkerRan.accepted {maxNatSize : Nat} {sp : Roots} {fs : FS} {m : Name} {jobs : Nat}
-    {x : Array ImportRec} (h : WorkerRan .verified maxNatSize sp fs m jobs x) :
+theorem WorkerRan.accepted {cfg : Cached.Config} {sp : Roots} {fs : FS} {m : Name}
+    {jobs : Nat} {x : Array ImportRec} (h : WorkerRan cfg sp fs m jobs x)
+    (hv : cfg.mode = .verified := by rfl) :
     WorkerAccepted natOpPinSets sp fs m jobs x := by
-  obtain ⟨w, hw, hrun, hv⟩ := h
-  exact ⟨w, hw, (DeclsRun.pureRun hrun rfl (worker_ctx hw).2.2.2.1).1, hv⟩
+  obtain ⟨w, hw, hrun, hvals⟩ := h
+  exact ⟨w, hw, (DeclsRun.pureRun hv hrun rfl (worker_ctx hw).2.2.2.1).1, hvals⟩
 
 /-- A classic module's views are one. -/
 theorem decodeModuleSpec_classic {f : ModFiles} (h : f.isModule = false) :

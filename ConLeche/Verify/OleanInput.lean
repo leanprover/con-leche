@@ -673,12 +673,12 @@ constant of the closure's views is stored as `StoredAs` says. -/
 theorem checkDecls_inputStored {sp : Roots} (hsp : sp.bare = sp) {roots : Array Name}
     {jobs : Nat} {pace : Pace} {lenient homes : Bool} {fs : FS} {rd : OleanRead} {hs hs' : HS}
     (h : (readOleansAt sp roots none jobs pace lenient homes : ModelIO _) fs hs (.ok (.ok rd)) hs')
-    {mode : CheckMode} {pins : List NatOpPinSet} {maxNatSize : Nat} {pre : PreludeIx}
+    {cfg : Cached.Config} {pins : List NatOpPinSet} {pre : PreludeIx}
     {used : Declaration → Array Name} {F : Expr → Expr} {env : Env}
     (hc : Cached.checkDecls cfg pins
       ((prepareD pre rd.decls used).decls.map (Cached.fillDecl F)) = .ok env) :
     RecordsStored (closureConstants sp fs roots) env := by
-  obtain ⟨n, fe, run, rfl⟩ := Cached.checkDecls_run mode hc
+  obtain ⟨n, fe, run, rfl⟩ := Cached.checkDecls_run cfg hc
   refine inputStored_of hsp h (g := Cached.fillDecl F) (Cached.declsRun_recordsStored run)
     (fun d hd => Array.mem_toList_iff.mpr (Array.mem_map_of_mem hd))
     (Cached.declsRun_basisNamesOk run) (fun d => by cases d <;> rfl) fun d c hc => ?_
