@@ -238,22 +238,36 @@ def litOpsOk (find? : Name → Option ConstantInfo) : Bool :=
 (a memoised walk). -/
 def looseBVarsGo (e : Expr) (d : Nat) :
     StateM (Std.HashMap (Expr × Nat) Unit × Std.HashMap Nat Unit) Unit := do
-  if e.bvarB ≤ d then return
-  if (← get).1.contains (e, d) then return
-  modify fun (v, r) => (v.insert (e, d) (), r)
-  match e with
-  | .bvar j => modify fun (v, r) => (v, r.insert (j - d) ())
-  | .app f a => do looseBVarsGo f d; looseBVarsGo a d
-  | .lam t b | .forallE t b => do looseBVarsGo t d; looseBVarsGo b (d + 1)
-  | .letE t v b => do looseBVarsGo t d; looseBVarsGo v d; looseBVarsGo b (d + 1)
-  | .proj _ _ b => looseBVarsGo b d
-  | _ => pure ()
+  if e.bvarB ≤ d then pure ()
+  else if (← get).1.contains (e, d) then pure ()
+  else
+    match e with
+    | .bvar j => modify fun (v, r) => (v, r.insert (j - d) ())
+    | .app f a => do
+      looseBVarsGo f d; looseBVarsGo a d
+      modify fun (v, r) => (v.insert (e, d) (), r)
+    | .lam t b | .forallE t b => do
+      looseBVarsGo t d; looseBVarsGo b (d + 1)
+      modify fun (v, r) => (v.insert (e, d) (), r)
+    | .letE t v b => do
+      looseBVarsGo t d; looseBVarsGo v d; looseBVarsGo b (d + 1)
+      modify fun (v, r) => (v.insert (e, d) (), r)
+    | .proj _ _ b => looseBVarsGo b d
+    | _ => pure ()
 
 /-- The loose bound variables of a prefix, outermost (largest) first. -/
-def prefixBVars (pre : Array Expr) : Array Nat :=
-  if !pre.any isOpen then #[] else
+def prefixBVars (pre : List Expr) : List Nat :=
+  let n := pre.foldl (fun n a => max n a.bvarB) 0
+  if n = 0 then [] else
   let ((), _, r) := (pre.forM (looseBVarsGo · 0)).run ({}, {})
-  (r.fold (fun a j _ => a.push j) #[]).qsort (· > ·)
+  (List.range n).reverse.filter r.contains
+
+/-- The variables `ps` renumbered: at index `ps[q]` the `q`-th parameter `#(k - 1 - q)`, for `k` of
+them. -/
+def renumber (ps : List Nat) : List Expr :=
+  let vs := ps.zipIdx.foldl (fun vs (j, q) => vs.set! j (.mkBvar (ps.length - 1 - q)))
+    (Array.replicate (ps.foldl max 0 + 1) (Expr.mkBvar 0))
+  vs.toList
 
 /-- Record a specialised recursor under the next number (`ix`: its entry in an index). -/
 def newSpecM (sr : Nat → SpecRec) (ix : Nat → LoopState → LoopState) : CheckCM Nat := do
@@ -264,14 +278,12 @@ def newSpecM (sr : Nat → SpecRec) (ix : Nat → LoopState → LoopState) : Che
 /-- The specialised recursor of `c.{us} pre`, made on first use: its number, and the bound
 variables that are its parameters' values here. -/
 def getSpecM (c : Name) (us : List Level) (mI rP : Nat) (isK : Bool)
-    (rules : List RecRule) (pre : Array Expr) : CheckCM (Nat × Array Nat) := do
-  let ps := prefixBVars pre
-  let k := ps.size
-  -- the variables renumbered: the `q`-th parameter becomes `#(k - 1 - q)`
+    (rules : List RecRule) (pre : Array Expr) : CheckCM (Nat × List Nat) := do
+  let ps := prefixBVars pre.toList
+  let k := ps.length
   let pre ← pure <| if k = 0 then pre else
-    let vs := ps.zipIdx.foldl (fun vs (j, q) => vs.set! j (.mkBvar (k - 1 - q)))
-      (Array.replicate ((ps.getD 0 0) + 1) (Expr.mkBvar 0))
-    pre.map (Expr.instantiateLiftC · vs.toList)
+    let vs := renumber ps
+    pre.map (Expr.instantiateLiftC · vs)
   let key := mkAppRange (.const c us) pre 0 pre.size
   match (← get).loops.specIx[(key, k)]? with
   | some i => pure (i, ps)
