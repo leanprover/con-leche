@@ -157,14 +157,11 @@ ConLeche.Expr.headIsProj
 ConLeche.Expr.isLit
 ConLeche.Expr.isNatZero
 ConLeche.Expr.natPred?
-ConLeche.checkFuel
-ConLeche.defeqLoopFuel
 ConLeche.bindersFuel
 ConLeche.projIndexedStructLike
 ConLeche.projMissError
 ConLeche.unitLikeFuel
 ConLeche.unknownConstError
-ConLeche.whnfCoreLoopFuel
 
 # ConLeche.Kernel.CoreDefs — O(1)/O(spine) readers, Nat-op and byte-op tables and guards over environment lookups
 ConLeche.charOfNatOk

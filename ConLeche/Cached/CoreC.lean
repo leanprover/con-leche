@@ -35,6 +35,52 @@ open ConLeche
 
 variable {m : Type → Type}
 
+/-! ## The budgets
+
+The pure core has no budget: its knot, and with it `whnfCore`, `whnf` and the two loops of the
+comparison, is a least fixed point.  The cached core is a structural recursion on the knot level
+(`checkFuel`), and its loops iterate in place on step budgets of their own.  Exhausting one is an
+internal error, never a verdict. -/
+
+/-- The cached checker core's fuel (`ConLeche/Cached/CoreC.lean`): bounds the
+recursion depth of reduction, inference and definitional equality.  Exhaustion
+is an internal error, never a verdict.
+
+**Effectively unbounded** (task #354).  The fuel exists so that the cached
+knot is a structural recursion the proofs can induct over; as a limit
+it is not needed: running out of it is an internal error (exit 3),
+never an accept, so raising it cannot weaken the check.  It is `2^62`,
+as `whnfCoreLoopFuel`.  Fuel is counted in knot levels, and each knot
+level is native recursion, as in the official kernel (a `whnf` of
+`W*200033` is a 200033-deep first-argument recursion in both).  What
+bounds the depth is therefore the native stack: every checker thread
+has the Lean runtime's default 1 GiB stack, a level costs 0.8–1.2 KB
+of it, and a recursion deeper than about a million levels aborts
+(`Stack overflow detected`, exit 134) — an error like exit 3 for
+the arena, and never an accept.  Task #353 had sized the fuel to the
+stack (500000) so that the error was a clean exit 3; the openai/math
+ContinuumCoulombHardness challenge needs more than that and is
+accepted on the default stack.  See DESIGN.md, tasks #353 and #354. -/
+@[irreducible, noinline] def checkFuel : Nat := 4611686018427387904  -- 2^62
+
+/-- Step budget of the `whnfCore` head-normalization loop (task #106).
+Beta, iota and projection steps are *iteration*:
+`whnfCoreLoopI` runs them on this budget instead of charging each step
+to the shared recursion-depth budget (and to the native stack).  The
+`Expr`-level specification below stays chained — the refinement bridge
+reproduces a loop run by the chained recursion of the pure knot
+(`ConLeche/Verify/BetaSpine.lean`), so the specification and everything
+above it are unchanged.
+
+A real 104.7 GB export (a `decide +kernel` proof,
+task #330) needs far more than any smaller budget, and a budget cannot weaken the check, so it is
+effectively unbounded: `2^62`, the largest literal that still keeps the
+decrementing counter an unboxed scalar (`2^63` is a bignum on a 64-bit
+`Nat`/`LEAN_MAX_SMALL_NAT`).  A runaway input is left to an external
+timeout.  See
+<https://github.com/dpwoodru/general-courtade-kumar-lean/tree/main/verification/con-leche/results/2026-10-08>. -/
+@[irreducible, noinline] def whnfCoreLoopFuel : Nat := 4611686018427387904  -- 2^62
+
 /-- Step budget of the `whnf` reduction loop (`whnfLoopI`): literal
 acceleration and δ steps are *iteration*, as in the official kernel's
 `while (true)`, so they are counted here and not against the recursion
@@ -43,6 +89,10 @@ a verdict; effectively unbounded, as `whnfCoreLoopFuel` (task #330).
 The specification has no such budget (`whnfBody`): the pure knot is a
 least fixed point. -/
 @[irreducible, noinline] def whnfLoopFuel : Nat := 4611686018427387904  -- 2^62
+
+/-- Step budget of the two lazy-delta loops (`lazyDeltaReductionI`, `lazyDeltaProjReductionI`), as
+`whnfCoreLoopFuel`. -/
+@[irreducible, noinline] def defeqLoopFuel : Nat := 4611686018427387904  -- 2^62
 
 /-! ## The helper twins outside the knot -/
 

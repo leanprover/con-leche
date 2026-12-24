@@ -1,17 +1,13 @@
 module
 
 public import ConLeche.Kernel.Core
--- `FlatOrder.mk` is not exposed in core, so `admissible_flatOrder`'s
--- hypothesis cannot be discharged from a module without seeing it.
-import all Init.Internal.Order.Basic
 meta import ConLeche.Kernel.RecordMono
 
 /-!
 # The order the pure knot is tied in
 
-A flat order on `CheckM` (bottom: an internal "nontermination" error, never
-produced by a body), the pointwise order on `CoreFns`, and one derived
-monotonicity lemma per core body (`@[record_monotone]`), so that
+The pointwise order on `CoreFns` over the flat order of `CheckM`
+(`ConLeche/Kernel/CheckMOrder.lean`), and one derived monotonicity lemma per core body (`@[record_monotone]`), so that
 `partial_fixpoint` ties the knot (`ConLeche/Kernel/TypeChecker.lean`) without
 fuel, and its `fixpoint_induct` premises are discharged by
 `CheckM.admissible_runs*`.
@@ -21,49 +17,6 @@ fuel, and its `fixpoint_induct` premises are discharged by
 
 namespace ConLeche
 open Lean.Order
-
-/-- The bottom of the flat order on `CheckM`: what a diverging run is. -/
-def CheckM.bot {α : Type} : CheckM α := .error (.internal "nontermination")
-
-instance {α : Type} : PartialOrder (CheckM α) :=
-  inferInstanceAs (PartialOrder (FlatOrder (CheckM.bot (α := α))))
-instance {α : Type} : CCPO (CheckM α) :=
-  inferInstanceAs (CCPO (FlatOrder (CheckM.bot (α := α))))
-
-instance : MonoBind CheckM where
-  bind_mono_left h := by
-    cases h
-    · exact FlatOrder.rel.bot
-    · exact FlatOrder.rel.refl
-  bind_mono_right {_ _ a _ _} h := by
-    cases a
-    · exact FlatOrder.rel.refl
-    · exact h _
-
-/-- Partial correctness predicates are admissible. -/
-theorem CheckM.admissible_eq_ok {α : Type} (P : Prop) (y : α) :
-    admissible (fun (x : CheckM α) => x = .ok y → P) := by
-  exact admissible_flatOrder (b := (CheckM.bot (α := α)))
-    (fun x => x = .ok y → P) (fun h => nomatch (show (CheckM.bot : CheckM α) = .ok y from h))
-
-theorem CheckM.admissible_runs1 {α : Type} {A : Sort u} (Q : A → α → Prop) :
-    admissible (fun f : A → CheckM α => ∀ a v, f a = .ok v → Q a v) :=
-  admissible_pi_apply (P := fun a (c : CheckM α) => ∀ v, c = .ok v → Q a v)
-    (fun a => admissible_pi _ (fun v => CheckM.admissible_eq_ok (Q a v) v))
-
-/-- `CheckM.admissible_runs1` at a two-argument slot (`whnf`, `infer`,
-`inferIO`: depth and term). -/
-theorem CheckM.admissible_runs2 {α : Type} {A : Sort u} {B : Sort v} (Q : A → B → α → Prop) :
-    admissible (fun f : A → B → CheckM α => ∀ a b v, f a b = .ok v → Q a b v) :=
-  admissible_pi_apply (P := fun a (g : B → CheckM α) => ∀ b v, g b = .ok v → Q a b v)
-    (fun a => CheckM.admissible_runs1 (Q a))
-
-theorem CheckM.admissible_runs3 {α : Type} {A : Sort u} {B : Sort v} {C : Sort w}
-    (Q : A → B → C → α → Prop) :
-    admissible (fun f : A → B → C → CheckM α => ∀ a b c v, f a b c = .ok v → Q a b c v) :=
-  admissible_pi_apply (P := fun a (g : B → C → CheckM α) => ∀ b c v, g b c = .ok v → Q a b c v)
-    (fun a => admissible_pi_apply (P := fun b (g : C → CheckM α) => ∀ c v, g c = .ok v → Q a b c v)
-      (fun b => CheckM.admissible_runs1 (Q a b)))
 
 /-! ## The order on the record -/
 
@@ -150,6 +103,72 @@ attribute [record_monotone]
   whnfBody ensureSort checkGuardRows projGuardSort checkProjGuard
   defeqArg inferBody inferBodyIO defeqSpine defeqBindersInner defeqDomain
   defeqBinders quickDefEq defeqOffset tryUnfoldProjApp deltaQuick lazyDeltaStep
-  lazyDeltaReduction lazyDeltaProjReduction defeqProjPair defeqStuck defeqLazy defeqBody
+
+/-! The two loops of the comparison are least fixed points themselves, so their
+monotonicity in the record is a fixpoint induction. -/
+
+@[partial_fixpoint_monotone]
+theorem lazyDeltaReduction.record_monotone {γ : Sort u} [PartialOrder γ] (mode : CheckMode)
+    (eager : Bool) (r : γ → CoreFns) (hr : monotone r) (env : Env) (depth : Nat) (a b : Expr) :
+    monotone (fun x => lazyDeltaReduction mode eager (r x) env depth a b) := by
+  intro x y hxy
+  refine lazyDeltaReduction.fixpoint_induct mode eager (r x) env depth
+    (fun f => f ⊑ lazyDeltaReduction mode eager (r y) env depth)
+    (admissible_le _) (fun f hf a b => ?_) a b
+  rw [lazyDeltaReduction.eq_1 mode eager (r y)]
+  have ha (e) : (if eager || (!a.hasFvar && !b.hasFvar) then reduceNat (r x) env depth e
+      else pure none) ⊑ (if eager || (!a.hasFvar && !b.hasFvar) then reduceNat (r y) env depth e
+      else pure none) := by
+    split
+    · exact reduceNat.record_monotone _ r hr env depth e _ _ hxy
+    · exact PartialOrder.rel_refl
+  refine CheckM.bind_le (defeqOffset.record_monotone _ r hr depth a b _ _ hxy) fun o => ?_
+  cases o with
+  | some v => exact PartialOrder.rel_refl
+  | none =>
+  refine CheckM.bind_le (ha a) fun o => ?_
+  cases o with
+  | some a₂ =>
+    exact CheckM.bind_le (CoreFns.monotone_defeq_app r hr depth a₂ b _ _ hxy)
+      fun _ => PartialOrder.rel_refl
+  | none =>
+  refine CheckM.bind_le (ha b) fun o => ?_
+  cases o with
+  | some b₂ =>
+    exact CheckM.bind_le (CoreFns.monotone_defeq_app r hr depth a b₂ _ _ hxy)
+      fun _ => PartialOrder.rel_refl
+  | none =>
+  refine CheckM.bind_le (lazyDeltaStep.record_monotone _ mode r hr env depth a b _ _ hxy)
+    fun st => ?_
+  cases st with
+  | cont a' b' => exact hf a' b'
+  | _ => exact PartialOrder.rel_refl
+
+@[partial_fixpoint_monotone]
+theorem lazyDeltaProjReduction.record_monotone {γ : Sort u} [PartialOrder γ] (mode : CheckMode)
+    (r : γ → CoreFns) (hr : monotone r) (env : Env) (depth : Nat) (sn : Name) (i : Nat)
+    (a b : Expr) :
+    monotone (fun x => lazyDeltaProjReduction mode (r x) env depth sn i a b) := by
+  intro x y hxy
+  refine lazyDeltaProjReduction.fixpoint_induct mode (r x) env depth sn i
+    (fun f => f ⊑ lazyDeltaProjReduction mode (r y) env depth sn i)
+    (admissible_le _) (fun f hf a b => ?_) a b
+  rw [lazyDeltaProjReduction.eq_1 mode (r y)]
+  have hd (a b) := CoreFns.monotone_defeq_app r hr depth a b _ _ hxy
+  refine CheckM.bind_le (lazyDeltaStep.record_monotone _ mode r hr env depth a b _ _ hxy)
+    fun st => ?_
+  cases st with
+  | cont a' b' => exact hf a' b'
+  | eq => exact PartialOrder.rel_refl
+  | _ =>
+    dsimp only
+    cases reduceProjCore mode env sn i a with
+    | none => exact hd _ _
+    | some x =>
+      cases reduceProjCore mode env sn i b with
+      | none => exact hd _ _
+      | some y => exact hd _ _
+
+attribute [record_monotone] defeqProjPair defeqStuck defeqLazy defeqBody
 
 end ConLeche

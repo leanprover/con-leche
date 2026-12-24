@@ -183,10 +183,6 @@ theorem CheckM.ok_of_le {β : Type} {x y : CheckM β} {v : β} (h : x ⊑ y) (hx
     y = .ok v :=
   (CheckM.flat_eq_of_le h (by rw [hx]; exact fun h => nomatch h)) ▸ hx
 
-/-- `x ⊑ g` is admissible. -/
-theorem admissible_le {α : Sort u} [CCPO α] (g : α) : admissible (fun x => x ⊑ g) :=
-  fun _ hc h => csup_le hc h
-
 /-! ## Knot induction with the knot below every step
 
 `knot_induct_le` is `knot_induct` whose steps also see that the approximation
