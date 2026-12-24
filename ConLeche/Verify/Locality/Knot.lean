@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Verify.EnvExt.Whnf
+public import ConLeche.Verify.Locality.Whnf
 import ConLeche.Verify.LazyLoop
 public import ConLeche.Kernel.Inductives.BlockTail
 import ConLeche.Verify.KnotInduct
@@ -22,19 +22,19 @@ namespace ConLeche.Verify
 
 open ConLeche
 
-variable {env₁ env₂ : Env} {r₂ r₁ : CoreFns}
+variable {N : Name → Prop} {env₁ env₂ : Env} {r₂ r₁ : CoreFns}
 
 /-- What a lazy-delta step hands on resolves. -/
-def DeltaRes (env : Env) : DeltaStep → Prop
-  | .cont a b => Res env a ∧ Res env b
+def DeltaRes (N : Name → Prop) : DeltaStep → Prop
+  | .cont a b => Sc N a ∧ Sc N b
   | _ => True
 
 /-- What the lazy-delta loop hands on resolves. -/
-def LazyResRes (env : Env) : LazyRes → Prop
-  | .unknown a b => Res env a ∧ Res env b
+def LazyResRes (N : Name → Prop) : LazyRes → Prop
+  | .unknown a b => Sc N a ∧ Sc N b
   | _ => True
 
-theorem res_natPred {x e : Expr} (he : Res env₁ e) (h : e.natPred? = some x) : Res env₁ x := by
+theorem res_natPred {x e : Expr} (he : Sc N e) (h : e.natPred? = some x) : Sc N x := by
   cases e with
   | lit l =>
     cases l with
@@ -43,7 +43,7 @@ theorem res_natPred {x e : Expr} (he : Res env₁ e) (h : e.natPred? = some x) :
       | zero => exact nomatch h
       | succ k =>
         obtain rfl := Option.some.inj h
-        simpa [Res, Expr.constsResolve] using he
+        exact he
     | strVal _ => exact nomatch h
     | byteArrayVal _ => exact nomatch h
   | app f a =>
@@ -60,9 +60,9 @@ theorem res_natPred {x e : Expr} (he : Res env₁ e) (h : e.natPred? = some x) :
     | _ => simp [Expr.natPred?] at h
   | _ => exact nomatch h
 
-theorem res_binderPair {lam : Bool} {a b t₁ b₁ t₂ b₂ : Expr} (ha : Res env₁ a) (hb : Res env₁ b)
+theorem res_binderPair {lam : Bool} {a b t₁ b₁ t₂ b₂ : Expr} (ha : Sc N a) (hb : Sc N b)
     (h : Expr.binderPair? lam a b = some (t₁, b₁, t₂, b₂)) :
-    Res env₁ t₁ ∧ Res env₁ b₁ ∧ Res env₁ t₂ ∧ Res env₁ b₂ := by
+    Sc N t₁ ∧ Sc N b₁ ∧ Sc N t₂ ∧ Sc N b₂ := by
   cases lam <;> cases a <;> cases b <;>
     simp only [Expr.binderPair?, reduceCtorEq, Option.some.injEq, Prod.mk.injEq] at h <;>
     obtain ⟨rfl, rfl, rfl, rfl⟩ := h
@@ -71,10 +71,10 @@ theorem res_binderPair {lam : Bool} {a b t₁ b₁ t₂ b₂ : Expr} (ha : Res e
 
 section Bodies
 
-variable (K : KR env₁ r₂ r₁) (d : Nat) (mode : CheckMode)
+variable (K : KR N r₂ r₁) (d : Nat) (mode : CheckMode)
 include K
 
-theorem defeqSpine_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
+theorem defeqSpine_rel {a b : Expr} (ha : Sc N a) (hb : Sc N b) :
     Rel TT (defeqSpine r₂ env₂ d a b) (defeqSpine r₁ env₁ d a b) := by
   unfold defeqSpine
   cases a.getAppFn with
@@ -89,8 +89,8 @@ theorem defeqSpine_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
     | _ => exact Rel.ok trivial
   | _ => exact Rel.ok trivial
 
-theorem defeqBindersInner_rel (lam : Bool) {b₁ b₂ : Expr} (h₁ : Res env₁ b₁)
-    (h₂ : Res env₁ b₂) :
+theorem defeqBindersInner_rel (lam : Bool) {b₁ b₂ : Expr} (h₁ : Sc N b₁)
+    (h₂ : Sc N b₂) :
     Rel TT (defeqBindersInner mode r₂ lam d b₁ b₂) (defeqBindersInner mode r₁ lam d b₁ b₂) := by
   unfold defeqBindersInner
   refine Rel.bind (K.defeq (d + 1) h₁ h₂) fun v _ => ?_
@@ -101,24 +101,24 @@ theorem defeqBindersInner_rel (lam : Bool) {b₁ b₂ : Expr} (h₁ : Res env₁
     Rel.bind (K.defeq (d + 1) ht₁ ht₂) fun v' _ => ?_
   exact Rel.iteB v' (fun _ => Rel.ok trivial) fun _ => Rel.ok trivial
 
-theorem defeqDomain_rel {fvs : List Expr} {ty₁ ty₂ dom₂ : Expr} (hfv : ∀ v ∈ fvs, Res env₁ v)
-    (h₁ : Res env₁ ty₁) (hd : Res env₁ dom₂) :
+theorem defeqDomain_rel {fvs : List Expr} {ty₁ ty₂ dom₂ : Expr} (hfv : ∀ v ∈ fvs, Sc N v)
+    (h₁ : Sc N ty₁) (hd : Sc N dom₂) :
     Rel TT (defeqDomain r₂ d fvs ty₁ ty₂ dom₂) (defeqDomain r₁ d fvs ty₁ ty₂ dom₂) := by
   unfold defeqDomain
   exact Rel.ite (fun _ => Rel.ok trivial) fun _ => K.defeq d (res_instantiateList hfv 0 h₁) hd
 
 omit K in
-theorem defeqBinders_rel (K : KR env₁ r₂ r₁) (mode : CheckMode) (lam : Bool) :
-    ∀ (fuel d : Nat) {fvs : List Expr} {ty₁ body₁ ty₂ body₂ : Expr}, (∀ v ∈ fvs, Res env₁ v) →
-      Res env₁ ty₁ → Res env₁ body₁ → Res env₁ ty₂ → Res env₁ body₂ →
+theorem defeqBinders_rel (K : KR N r₂ r₁) (mode : CheckMode) (lam : Bool) :
+    ∀ (fuel d : Nat) {fvs : List Expr} {ty₁ body₁ ty₂ body₂ : Expr}, (∀ v ∈ fvs, Sc N v) →
+      Sc N ty₁ → Sc N body₁ → Sc N ty₂ → Sc N body₂ →
       Rel TT (defeqBinders mode r₂ lam fuel d fvs ty₁ body₁ ty₂ body₂)
         (defeqBinders mode r₁ lam fuel d fvs ty₁ body₁ ty₂ body₂)
   | fuel, d, fvs, ty₁, body₁, ty₂, body₂, hfv, h₁, hb₁, h₂, hb₂ => by
     unfold defeqBinders
-    have hd₂ : Res env₁ (ty₂.instantiateList fvs) := res_instantiateList hfv 0 h₂
+    have hd₂ : Sc N (ty₂.instantiateList fvs) := res_instantiateList hfv 0 h₂
     refine Rel.bind (defeqDomain_rel K d hfv h₁ hd₂) fun v _ => ?_
     refine Rel.iteB v (fun _ => ?_) fun _ => Rel.ok trivial
-    have hfv' : ∀ v ∈ Expr.fvar d (ty₂.instantiateList fvs) :: fvs, Res env₁ v := by
+    have hfv' : ∀ v ∈ Expr.fvar d (ty₂.instantiateList fvs) :: fvs, Sc N v := by
       intro v hv
       rcases List.mem_cons.mp hv with rfl | hv
       · exact res_fvar.mpr hd₂
@@ -137,7 +137,7 @@ theorem defeqBinders_rel (K : KR env₁ r₂ r₁) (mode : CheckMode) (lam : Boo
         obtain ⟨h₃, h₄, h₅, h₆⟩ := res_binderPair hb₁ hb₂ hp
         exact defeqBinders_rel K mode lam fuel (d + 1) hfv' h₃ h₄ h₅ h₆
 
-theorem quickDefEq_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
+theorem quickDefEq_rel {a b : Expr} (ha : Sc N a) (hb : Sc N b) :
     Rel TT (quickDefEq mode r₂ d a b) (quickDefEq mode r₁ d a b) := by
   unfold quickDefEq
   refine Rel.ite (fun _ => Rel.ok trivial) fun _ => ?_
@@ -151,7 +151,7 @@ theorem quickDefEq_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
         (res_forall.mp ha).1 (res_forall.mp ha).2 (res_forall.mp hb).1 (res_forall.mp hb).2)
         fun _ _ => Rel.ok trivial
 
-theorem defeqOffset_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
+theorem defeqOffset_rel {a b : Expr} (ha : Sc N a) (hb : Sc N b) :
     Rel TT (defeqOffset r₂ d a b) (defeqOffset r₁ d a b) := by
   unfold defeqOffset
   refine Rel.ite (fun _ => Rel.ok trivial) fun _ => Rel.ite (fun _ => Rel.ok trivial) fun _ => ?_
@@ -163,28 +163,28 @@ theorem defeqOffset_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
     | some y =>
       exact Rel.bind (K.defeq d (res_natPred ha hpa) (res_natPred hb hpb)) fun _ _ => Rel.ok trivial
 
-theorem tryUnfoldProjApp_rel {e : Expr} (he : Res env₁ e) :
-    Rel (ResO env₁) (tryUnfoldProjApp r₂ d e) (tryUnfoldProjApp r₁ d e) := by
+theorem tryUnfoldProjApp_rel {e : Expr} (he : Sc N e) :
+    Rel (ResO N) (tryUnfoldProjApp r₂ d e) (tryUnfoldProjApp r₁ d e) := by
   unfold tryUnfoldProjApp
   refine Rel.ite (fun _ => ?_) fun _ => Rel.ok resO_none
   refine Rel.bind (K.whnfCore false d he) fun e' he' => ?_
   exact Rel.ite (fun _ => Rel.ok resO_none) fun _ =>
     Rel.ok fun x h => (Option.some.inj h) ▸ he'
 
-theorem deltaQuick_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
-    Rel (DeltaRes env₁) (deltaQuick mode r₂ d a b) (deltaQuick mode r₁ d a b) := by
+theorem deltaQuick_rel {a b : Expr} (ha : Sc N a) (hb : Sc N b) :
+    Rel (DeltaRes N) (deltaQuick mode r₂ d a b) (deltaQuick mode r₁ d a b) := by
   unfold deltaQuick
   refine Rel.bind (quickDefEq_rel K d mode ha hb) fun o _ => ?_
   cases o with
   | none => exact Rel.ok ⟨ha, hb⟩
   | some v => cases v <;> exact Rel.ok trivial
 
-variable (hx : EnvExt env₁ env₂)
+variable (hx : Agree N env₁ env₂)
 include hx
 
 /-- The unfolding of one side, then the cheap normalization and the easy cases. -/
-theorem deltaLeft_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
-    Rel (DeltaRes env₁)
+theorem deltaLeft_rel {a b : Expr} (ha : Sc N a) (hb : Sc N b) :
+    Rel (DeltaRes N)
       (match unfoldDefinition env₂ a with
        | some a₂ => do
          let a₃ ← r₂.whnfCore true d a₂
@@ -202,8 +202,8 @@ theorem deltaLeft_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
     exact Rel.bind (K.whnfCore true d (res_unfoldDefinition hx ha hu)) fun a₃ ha₃ =>
       deltaQuick_rel K d mode ha₃ hb
 
-theorem deltaRight_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
-    Rel (DeltaRes env₁)
+theorem deltaRight_rel {a b : Expr} (ha : Sc N a) (hb : Sc N b) :
+    Rel (DeltaRes N)
       (match unfoldDefinition env₂ b with
        | some b₂ => do
          let b₃ ← r₂.whnfCore true d b₂
@@ -221,8 +221,8 @@ theorem deltaRight_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
     exact Rel.bind (K.whnfCore true d (res_unfoldDefinition hx hb hu)) fun b₃ hb₃ =>
       deltaQuick_rel K d mode ha hb₃
 
-theorem lazyDeltaStep_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
-    Rel (DeltaRes env₁) (lazyDeltaStep mode r₂ env₂ d a b) (lazyDeltaStep mode r₁ env₁ d a b) := by
+theorem lazyDeltaStep_rel {a b : Expr} (ha : Sc N a) (hb : Sc N b) :
+    Rel (DeltaRes N) (lazyDeltaStep mode r₂ env₂ d a b) (lazyDeltaStep mode r₁ env₁ d a b) := by
   unfold lazyDeltaStep
   rw [unfoldableHead_ext hx ha, unfoldableHead_ext hx hb]
   cases unfoldableHead env₁ a with
@@ -230,9 +230,9 @@ theorem lazyDeltaStep_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
     cases unfoldableHead env₁ b with
     | false => exact Rel.ok trivial
     | true =>
-      rw [strOfListExpand_ext hx ha]
+      rw [strOfListExpand_ext hx hb]
       cases hE : strOfListExpand env₁ a b with
-      | some a₂ => exact deltaQuick_rel K d mode (res_strOfListExpand ha hE) hb
+      | some a₂ => exact deltaQuick_rel K d mode (res_strOfListExpand hx ha hb hE) hb
       | none =>
       refine Rel.bind (tryUnfoldProjApp_rel K d ha) fun o ho => ?_
       cases o with
@@ -241,9 +241,9 @@ theorem lazyDeltaStep_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
   | true =>
     cases unfoldableHead env₁ b with
     | false =>
-      rw [strOfListExpand_ext hx hb]
+      rw [strOfListExpand_ext hx ha]
       cases hE : strOfListExpand env₁ b a with
-      | some b₂ => exact deltaQuick_rel K d mode ha (res_strOfListExpand hb hE)
+      | some b₂ => exact deltaQuick_rel K d mode ha (res_strOfListExpand hx hb ha hE)
       | none =>
       refine Rel.bind (tryUnfoldProjApp_rel K d hb) fun o ho => ?_
       cases o with
@@ -273,27 +273,27 @@ omit K hx in
 /-- A relation at every pair of resolved arguments is admissible for a pair of loops. -/
 theorem admissible_loops {β : Type} (Q : β → Prop) :
     admissible (fun p : (Expr → Expr → CheckM β) ×' (Expr → Expr → CheckM β) =>
-      ∀ a b, Res env₁ a → Res env₁ b → Rel Q (p.1 a b) (p.2 a b)) :=
+      ∀ a b, Sc N a → Sc N b → Rel Q (p.1 a b) (p.2 a b)) :=
   admissible_pi _ fun a => admissible_pi _ fun b => admissible_imp fun _ => admissible_imp fun _ =>
     Rel.admissible_pair2 _ a b
 
-theorem lazyDeltaReduction_rel (eager : Bool) {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
-    Rel (LazyResRes env₁) (lazyDeltaReduction mode eager r₂ env₂ d a b)
+theorem lazyDeltaReduction_rel (eager : Bool) {a b : Expr} (ha : Sc N a) (hb : Sc N b) :
+    Rel (LazyResRes N) (lazyDeltaReduction mode eager r₂ env₂ d a b)
       (lazyDeltaReduction mode eager r₁ env₁ d a b) := by
-  refine lazyDeltaReduction_induct₂ (fun k₂ k₁ => ∀ a b, Res env₁ a → Res env₁ b →
-    Rel (LazyResRes env₁) (k₂ a b) (k₁ a b)) (admissible_loops _) (fun k₂ k₁ ih a b ha hb => ?_)
+  refine lazyDeltaReduction_induct₂ (fun k₂ k₁ => ∀ a b, Sc N a → Sc N b →
+    Rel (LazyResRes N) (k₂ a b) (k₁ a b)) (admissible_loops _) (fun k₂ k₁ ih a b ha hb => ?_)
     a b ha hb
   refine Rel.bind (defeqOffset_rel K d ha hb) fun o _ => ?_
   cases o with
   | some v => exact Rel.ok trivial
   | none =>
-    refine Rel.bind (Q := ResO env₁) (Rel.ite (fun _ => reduceNat_rel K d hx ha)
+    refine Rel.bind (Q := ResO N) (Rel.ite (fun _ => reduceNat_rel K d hx ha)
       fun _ => Rel.ok resO_none) fun o ho => ?_
     cases o with
     | some a₂ =>
       exact Rel.bind (K.defeq d (ho _ rfl) hb) fun _ _ => Rel.ok trivial
     | none =>
-      refine Rel.bind (Q := ResO env₁) (Rel.ite (fun _ => reduceNat_rel K d hx hb)
+      refine Rel.bind (Q := ResO N) (Rel.ite (fun _ => reduceNat_rel K d hx hb)
         fun _ => Rel.ok resO_none) fun o' ho' => ?_
       cases o' with
       | some b₂ =>
@@ -306,11 +306,11 @@ theorem lazyDeltaReduction_rel (eager : Bool) {a b : Expr} (ha : Res env₁ a) (
         | diff => exact Rel.ok trivial
         | unknown => exact Rel.ok ⟨ha, hb⟩
 
-theorem lazyDeltaProjReduction_rel {sn : Name} (i : Nat) (hsn : (env₁.find? sn).isSome = true)
-    {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
+theorem lazyDeltaProjReduction_rel {sn : Name} (i : Nat) (hsn : N sn)
+    {a b : Expr} (ha : Sc N a) (hb : Sc N b) :
     Rel TT (lazyDeltaProjReduction mode r₂ env₂ d sn i a b)
       (lazyDeltaProjReduction mode r₁ env₁ d sn i a b) := by
-  refine lazyDeltaProjReduction_induct₂ (fun k₂ k₁ => ∀ a b, Res env₁ a → Res env₁ b →
+  refine lazyDeltaProjReduction_induct₂ (fun k₂ k₁ => ∀ a b, Sc N a → Sc N b →
     Rel TT (k₂ a b) (k₁ a b)) (admissible_loops _) (fun k₂ k₁ ih a b ha hb => ?_) a b ha hb
   have htail : Rel TT
       (match reduceProjCore mode env₂ sn i a with
@@ -341,7 +341,7 @@ theorem lazyDeltaProjReduction_rel {sn : Name} (i : Nat) (hsn : (env₁.find? sn
   | diff => exact htail
   | unknown => exact htail
 
-theorem defeqProjPair_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
+theorem defeqProjPair_rel {a b : Expr} (ha : Sc N a) (hb : Sc N b) :
     Rel TT (defeqProjPair mode r₂ env₂ d a b) (defeqProjPair mode r₁ env₁ d a b) := by
   unfold defeqProjPair
   cases a <;> cases b <;> first
@@ -349,10 +349,10 @@ theorem defeqProjPair_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
     | exact Rel.ite (fun _ => lazyDeltaProjReduction_rel K d mode hx _ (res_proj.mp ha).1
         (res_proj.mp ha).2 (res_proj.mp hb).2) fun _ => Rel.ok trivial
 
-theorem defeqStuck_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
+theorem defeqStuck_rel {a b : Expr} (ha : Sc N a) (hb : Sc N b) :
     Rel TT (defeqStuck mode r₂ env₂ d a b) (defeqStuck mode r₁ env₁ d a b) := by
-  have hst := fun {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) => stuckIrrel_rel K d hx mode ha hb
-  have hlam : ∀ {t body c : Expr} (_ : Res env₁ t) (_ : Res env₁ body) (_ : Res env₁ c),
+  have hst := fun {a b : Expr} (ha : Sc N a) (hb : Sc N b) => stuckIrrel_rel K d hx mode ha hb
+  have hlam : ∀ {t body c : Expr} (_ : Sc N t) (_ : Sc N body) (_ : Sc N c),
       Rel TT (do
           if ← etaCert mode r₂ env₂ d t body c then pure true
           else stuckIrrel mode r₂ env₂ d (.lam t body) c)
@@ -361,7 +361,7 @@ theorem defeqStuck_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
           else stuckIrrel mode r₁ env₁ d (.lam t body) c) := fun ht hbo hc =>
     Rel.bind (etaCert_rel K d mode ht hbo hc) fun v _ =>
       Rel.iteB v (fun _ => Rel.ok trivial) fun _ => hst (res_lam.mpr ⟨ht, hbo⟩) hc
-  have hlam' : ∀ {t body c : Expr} (_ : Res env₁ t) (_ : Res env₁ body) (_ : Res env₁ c),
+  have hlam' : ∀ {t body c : Expr} (_ : Sc N t) (_ : Sc N body) (_ : Sc N c),
       Rel TT (do
           if ← etaCert mode r₂ env₂ d t body c then pure true
           else stuckIrrel mode r₂ env₂ d c (.lam t body))
@@ -413,7 +413,7 @@ theorem defeqStuck_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
     | lam t body => exact hlam' (res_lam.mp hb).1 (res_lam.mp hb).2 ha
     | _ => exact hst ha hb
 
-theorem defeqLazy_rel (eager : Bool) {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
+theorem defeqLazy_rel (eager : Bool) {a b : Expr} (ha : Sc N a) (hb : Sc N b) :
     Rel TT (defeqLazy mode eager r₂ env₂ d a b) (defeqLazy mode eager r₁ env₁ d a b) := by
   unfold defeqLazy
   refine Rel.bind (quickDefEq_rel K d mode ha hb) fun o _ => ?_
@@ -442,7 +442,7 @@ theorem defeqLazy_rel (eager : Bool) {a b : Expr} (ha : Res env₁ a) (hb : Res 
           Rel.bind (K.whnfCore false d hb₁) fun b₂ hb₂ => ?_
         exact Rel.ite (fun _ => defeqStuck_rel K d mode hx ha₁ hb₁) fun _ => K.defeq d ha₂ hb₂
 
-theorem defeqBody_rel (eager : Bool) {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
+theorem defeqBody_rel (eager : Bool) {a b : Expr} (ha : Sc N a) (hb : Sc N b) :
     Rel TT (defeqBody mode eager r₂ env₂ d a b) (defeqBody mode eager r₁ env₁ d a b) := by
   unfold defeqBody
   refine Rel.ite (fun _ => Rel.ok trivial) fun _ => ?_
@@ -476,41 +476,41 @@ section Knot
 open Lean.Order
 
 /-- `KR`, slot by slot: the relations `knot_induct₂` ties. -/
-abbrev KRwc (env₁ : Env) (_ : Bool) (f₂ f₁ : Nat → Expr → Bool → CheckM Expr) : Prop :=
-  ∀ d e c, Res env₁ e → Rel (Res env₁) (f₂ d e c) (f₁ d e c)
+abbrev KRwc (N : Name → Prop) (_ : Bool) (f₂ f₁ : Nat → Expr → Bool → CheckM Expr) : Prop :=
+  ∀ d e c, Sc N e → Rel (Sc N) (f₂ d e c) (f₁ d e c)
 
 /-- `KR` at a term-valued slot. -/
-abbrev KRex (env₁ : Env) (_ : Bool) (f₂ f₁ : Nat → Expr → CheckM Expr) : Prop :=
-  ∀ d e, Res env₁ e → Rel (Res env₁) (f₂ d e) (f₁ d e)
+abbrev KRex (N : Name → Prop) (_ : Bool) (f₂ f₁ : Nat → Expr → CheckM Expr) : Prop :=
+  ∀ d e, Sc N e → Rel (Sc N) (f₂ d e) (f₁ d e)
 
 /-- `KR` at a definitional-equality slot. -/
-abbrev KRdq (env₁ : Env) (_ : Bool) (f₂ f₁ : Nat → Expr → Expr → CheckM Bool) : Prop :=
-  ∀ d a b, Res env₁ a → Res env₁ b → Rel TT (f₂ d a b) (f₁ d a b)
+abbrev KRdq (N : Name → Prop) (_ : Bool) (f₂ f₁ : Nat → Expr → Expr → CheckM Bool) : Prop :=
+  ∀ d a b, Sc N a → Sc N b → Rel TT (f₂ d a b) (f₁ d a b)
 
 /-- Records related slot by slot are related by `KR`. -/
-private theorem KR.of_rel₂ {env₁ : Env} {r₂ r₁ : CoreFns} {eager : Bool}
-    (h : CoreFns.Rel₂ (KRwc env₁) (KRex env₁) (KRex env₁) (KRex env₁) (KRdq env₁) r₂ r₁ eager) :
-    KR env₁ r₂ r₁ :=
+private theorem KR.of_rel₂ {r₂ r₁ : CoreFns} {eager : Bool}
+    (h : CoreFns.Rel₂ (KRwc N) (KRex N) (KRex N) (KRex N) (KRdq N) r₂ r₁ eager) :
+    KR N r₂ r₁ :=
   ⟨fun c d _ he => h.1.1 d _ c he, fun d _ he => h.1.2.1 d _ he, fun d _ he => h.2 d _ he,
     fun d _ he => h.1.2.2.2.2 d _ he, fun d _ _ ha hb => h.1.2.2.1 d _ _ ha hb,
     fun d _ _ ha hb => h.1.2.2.2.1 d _ _ ha hb⟩
 
 /-- The io views of records related at the io body's slots are related by `KR`. -/
-private theorem KR.of_rel₂IO {env₁ : Env} {r₂ r₁ : CoreFns} {eager : Bool}
-    (h : CoreFns.Rel₂IO (KRwc env₁) (KRex env₁) (KRex env₁) (KRdq env₁) r₂ r₁ eager) :
-    KR env₁ r₂.ioView r₁.ioView :=
+private theorem KR.of_rel₂IO {r₂ r₁ : CoreFns} {eager : Bool}
+    (h : CoreFns.Rel₂IO (KRwc N) (KRex N) (KRex N) (KRdq N) r₂ r₁ eager) :
+    KR N r₂.ioView r₁.ioView :=
   ⟨fun c d _ he => h.1 d _ c he, fun d _ he => h.2.1 d _ he, fun d _ he => h.2.2.2.2 d _ he,
     fun d _ he => h.2.2.2.2 d _ he, fun d _ _ ha hb => h.2.2.1 d _ _ ha hb,
     fun d _ _ ha hb => h.2.2.2.1 d _ _ ha hb⟩
 
-variable (mode : CheckMode) (hx : EnvExt env₁ env₂)
+variable (mode : CheckMode) (hx : Agree N env₁ env₂)
 include hx
 
 /-- **The knot theorem.**  At either flag, the knot at an extension is the knot at `env₁` on
 terms resolving in `env₁`, and what it returns there resolves in `env₁`. -/
 theorem knot_ext (eager : Bool) :
-    KR env₁ (pureFns mode eager env₂) (pureFns mode eager env₁) :=
-  KR.of_rel₂ (knot_induct₂ (KRwc env₁) (KRex env₁) (KRex env₁) (KRex env₁) (KRdq env₁) mode env₂ env₁
+    KR N (pureFns mode eager env₂) (pureFns mode eager env₁) :=
+  KR.of_rel₂ (knot_induct₂ (KRwc N) (KRex N) (KRex N) (KRex N) (KRdq N) mode env₂ env₁
     (fun _ => admissible_pi _ fun d => admissible_pi _ fun _ => admissible_pi _ fun c =>
       admissible_imp fun _ => Rel.admissible_pair3 _ d _ c)
     (fun _ => admissible_pi _ fun d => admissible_pi _ fun _ =>
@@ -530,8 +530,8 @@ theorem knot_ext (eager : Bool) :
 end Knot
 
 /-- The telescope walk of a former, at an extension. -/
-theorem whnfTelescope_ext (hx : EnvExt env₁ env₂) :
-    ∀ (n i : Nat) {e : Expr}, Res env₁ e →
+theorem whnfTelescope_ext (hx : Agree N env₁ env₂) :
+    ∀ (n i : Nat) {e : Expr}, Sc N e →
       whnfTelescope (pureOps .verified) env₂ i n e =
         whnfTelescope (pureOps .verified) env₁ i n e
   | 0, i, e, he => by
@@ -547,7 +547,7 @@ theorem whnfTelescope_ext (hx : EnvExt env₁ env₂) :
     cases hr : (pureOps .verified).whnf env₁ i e with
     | error _ => rfl
     | ok w =>
-      have hres : Res env₁ w := hP w hr
+      have hres : Sc N w := hP w hr
       cases w with
       | forallE dom body =>
         obtain ⟨hd, hb⟩ := res_forall.mp hres

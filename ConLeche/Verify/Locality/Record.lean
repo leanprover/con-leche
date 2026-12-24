@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Verify.EnvExt
+public import ConLeche.Verify.Locality.Knot
 public import ConLeche.Verify.CheckDeclInv
 import ConLeche.Verify.EnvWF
 import ConLeche.Verify.ExceptBind
@@ -18,7 +18,7 @@ namespace ConLeche.Verify
 
 open ConLeche
 
-variable {env₁ env₂ : Env} {allow : Bool} {pins : List NatOpPinSet}
+variable {N : Name → Prop} {env₁ env₂ : Env} {allow : Bool} {pins : List NatOpPinSet}
 
 /-- A success at the extension is one at the base, the two results related by `R`. -/
 def RelTo {α : Type} (R : α → α → Prop) (x₂ x₁ : CheckM α) : Prop :=
@@ -60,28 +60,28 @@ theorem ite {c : Prop} [Decidable c] {t₂ t₁ f₂ f₁ : CheckM α}
 
 end RelTo
 
-variable (hx : EnvExt env₁ env₂)
+variable (hx : Agree N env₁ env₂)
 include hx
 
-theorem inferType_ext {e : Expr} (d : Nat) (he : Res env₁ e) :
-    RelOk (Res env₁) ((pureOps .verified).inferType env₂ d e)
+theorem inferType_ext {e : Expr} (d : Nat) (he : Sc N e) :
+    RelOk (Sc N) ((pureOps .verified).inferType env₂ d e)
       ((pureOps .verified).inferType env₁ d e) :=
   ((knot_ext .verified hx false).infer d he).toOk
 
-theorem isDefEq_ext {a b : Expr} (d : Nat) (ha : Res env₁ a) (hb : Res env₁ b) :
+theorem isDefEq_ext {a b : Expr} (d : Nat) (ha : Sc N a) (hb : Sc N b) :
     RelOk TT ((pureOps .verified).isDefEq env₂ d a b) ((pureOps .verified).isDefEq env₁ d a b) :=
   ((knot_ext .verified hx false).defeq d ha hb).toOk
 
-theorem whnf_ext {e : Expr} (d : Nat) (he : Res env₁ e) :
-    RelOk (Res env₁) ((pureOps .verified).whnf env₂ d e) ((pureOps .verified).whnf env₁ d e) :=
+theorem whnf_ext {e : Expr} (d : Nat) (he : Sc N e) :
+    RelOk (Sc N) ((pureOps .verified).whnf env₂ d e) ((pureOps .verified).whnf env₁ d e) :=
   ((knot_ext .verified hx false).whnf d he).toOk
 
-theorem ensureSort_ext {e : Expr} (d : Nat) (he : Res env₁ e) :
+theorem ensureSort_ext {e : Expr} (d : Nat) (he : Sc N e) :
     RelOk TT ((pureOps .verified).ensureSort env₂ d e) ((pureOps .verified).ensureSort env₁ d e) :=
   (ensureSort_rel (env₂ := env₂) (knot_ext .verified hx false) d he).toOk
 
 /-- The checks common to all declarations. -/
-theorem checkConstantVal_ext {cv : ConstantVal} (a b c : Bool) (ht : Res env₁ cv.type) :
+theorem checkConstantVal_ext {cv : ConstantVal} (a b c : Bool) (ht : Sc N cv.type) :
     RelOk TT (checkConstantVal (pureOps .verified) env₂ cv a b c)
       (checkConstantVal (pureOps .verified) env₁ cv a b c) := by
   intro y hy
@@ -99,7 +99,7 @@ theorem checkConstantVal_ext {cv : ConstantVal} (a b c : Bool) (ht : Res env₁ 
   revert y hy
   show RelOk TT _ _
   have hr₂ : cv.type.constsResolve env₂ = true :=
-    Expr.constsResolve_of_find (fun n h => by rw [hx.find_of_isSome h]; exact h) ht
+    Expr.constsResolve_of_find (fun n h => by rw [hx.find h]; exact h) ht
   unfold checkConstantVal
   simp only [hfr, hfr₂, hr₂, show cv.type.constsResolve env₁ = true from ht,
     Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
@@ -118,13 +118,13 @@ def Pushes (env₂ env₁ : Env) (y₂ y₁ : Env) : Prop :=
   ∃ L Q, y₂ = env₂.pushDelta L Q ∧ y₁ = env₁.pushDelta L Q
 
 /-- **A theorem's record**, accepted at an extension, is accepted at the base. -/
-theorem checkThm_ext {cv : ConstantVal} {value : Expr} (ht : Res env₁ cv.type)
-    (hv : Res env₁ value) :
+theorem checkThm_ext {cv : ConstantVal} {value : Expr} (ht : Sc N cv.type)
+    (hv : Sc N value) :
     RelTo (Pushes env₂ env₁)
       (checkDeclKind (pureOps .verified) allow pins env₂ (.thmDecl cv value))
       (checkDeclKind (pureOps .verified) allow pins env₁ (.thmDecl cv value)) := by
   have hr₂ : value.constsResolve env₂ = true :=
-    Expr.constsResolve_of_find (fun n h => by rw [hx.find_of_isSome h]; exact h) hv
+    Expr.constsResolve_of_find (fun n h => by rw [hx.find h]; exact h) hv
   simp only [checkDeclKind]
   refine RelTo.bind (checkConstantVal_ext hx false false false ht) fun _ _ _ => ?_
   unfold checkThmVal

@@ -167,9 +167,9 @@ theorem justStep {JS : Solution} {Ef envS E : Env} (hJ : JS.idx = mkFEnv envS)
     obtain ⟨-, -, -, -, -, -, htr, -, -⟩ := hrun
     have h1 : Expr.constsAll (Shared JS Ef) cv.type :=
       constsAll_of_needs fun n hn => hTsh n (hTn n (needs_mem hn))
-    have h2 := (Modular.Expr.constsResolve_iff E).mp htr
-    refine (Modular.Expr.constsResolve_iff R).mpr (Modular.Expr.constsAll_mono (fun n hn => ?_)
-      (Modular.Expr.constsAll_and h1 h2))
+    have h2 := (Expr.constsResolve_iff E).mp htr
+    refine (Expr.constsResolve_iff R).mpr (Expr.constsAll_mono (fun n hn => ?_)
+      (Expr.constsAll_and h1 h2))
     rw [sharedPart_find_of hn.1 hn.2]
     obtain ⟨_, _, -, h3, -⟩ := hfS' n hn.1
     rw [h3]; rfl
