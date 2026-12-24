@@ -124,9 +124,10 @@ def checkDeclKind (ops : CheckerOps m) (allowAxioms : Bool) (pins : List NatOpPi
     -- declines at the record that uses it (`unknownConstError`,
     -- `ConLeche/Kernel/Core.lean`, and `unresolvedConstsError`,
     -- `ConLeche/Kernel/CheckerBase.lean`).  Any other axiom
-    -- is a positive decline at its own record.  With `allowAxioms`
-    -- both are installed as an opaque constant is (`checkOtherAxiom`); a *pinned name* with a
+    -- is a positive decline at its own record; a *pinned name* with a
     -- non-pinned shape likewise (the pin would otherwise shadow).
+    -- With `allowAxioms`, `sorryAx` and the axioms at no pinned name
+    -- are installed as an opaque constant is (`checkOtherAxiom`).
     -- **`Quot.sound` is the pinned quotient package's own record**: the
     -- export writes it as an ordinary axiom record beside the four
     -- `#QUOT` ones.  The name is a reserved basis name: this record IS

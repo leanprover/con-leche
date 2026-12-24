@@ -13,14 +13,13 @@ public section
 /-!
 # A certificate that rests on a declared axiom (task #683)
 
-With `--allow-axioms` a certified operation's certificates may be proved from an axiom the stream
-declares, and the operation does not mention it.  Here `Nat.div` is constantly zero, and a pin list
-of our own proves the characteristic equations from `axiom bad : False`.  The literal fast path then
-computes `4 / 2 = 2` (`fast`), unfolding gives `4 / 2 = 0` (`slow`), and `boom : False` depends on no
-axiom.  At the shipped pin list the stream is declined.
+A certified operation's certificates may be proved from an axiom the input declares, and the
+operation does not mention it.  Here `Nat.div` is constantly zero, and a pin list of our own proves
+the characteristic equations from `axiom bad : False`.  The literal fast path would then compute
+`4 / 2 = 2` (`fast`), unfolding gives `4 / 2 = 0` (`slow`), and `boom : False` depends on no axiom.
 
-Today's verdict is an accept.  A theorem that is conditional on the axioms a declaration depends on
-needs it refused.
+With `--allow-axioms` every declaration here passes its own check; the axioms' check
+(`Cached.axiomRule`) declines the input.  At the shipped pin list `Nat.div` declines already.
 -/
 
 namespace ConLecheTests.CertAxiom
@@ -70,12 +69,29 @@ open ConLeche
   (transport (l 2) div42 (c "fast") (lam (c "False") (b 0))))
 @[expose] def pre : Array Declaration := match Frontend.builtinPreludeE with | .ok p => p.decls | .error _ => #[]
 
-/-- Is the stream accepted, axioms allowed? -/
-@[expose] def accepts (pins : List NatOpPinSet) (ds : Array Declaration) : Bool :=
-  (Cached.checkDecls { allowAxioms := true } pins (pre ++ ds)).isOk
+/-- The verdict, axioms allowed. -/
+@[expose] def verdict (pins : List NatOpPinSet) (ds : Array Declaration) :
+    Except (CheckError × Nat) Env :=
+  Cached.checkDecls { allowAxioms := true } pins (pre ++ ds)
 
-#guard accepts [evil] #[bad, pred, sub, ble, div, fast, slow, boom]
-#guard !accepts natOpPinSets #[bad, pred, sub, ble, div, fast, slow, boom]
-#guard !accepts [evil] #[pred, sub, ble, div, fast, slow, boom]
+@[expose] def records : Array Declaration := #[bad, pred, sub, ble, div, fast, slow, boom]
+
+/-- Every record passes its own check. -/
+@[expose] def recordsPass (pins : List NatOpPinSet) (ds : Array Declaration) : Bool :=
+  ((pre ++ ds).foldlM (Cached.declStep { allowAxioms := true } pins none)
+    (0, mkFEnv Env.empty)).isOk
+
+#guard recordsPass [evil] records
+#guard match verdict [evil] records with
+  | .error (.notImplemented msg, i) =>
+    i == pre.size && msg == "the checker computes with or relies on Nat.div, whose definition or \
+      certificates depend on the axiom bad; --allow-axioms does not cover it"
+  | _ => false
+#guard !recordsPass natOpPinSets records
+#guard !recordsPass [evil] #[pred, sub, ble, div, fast, slow, boom]
+
+-- the axiom after the operations, and unused: no objection
+#guard (verdict natOpPinSets #[pred, sub, ble, bad]).isOk
+#guard (verdict natOpPinSets #[pred, bad, thm "of_bad" (c "False") (c "bad"), sub, ble]).isOk
 
 end ConLecheTests.CertAxiom
