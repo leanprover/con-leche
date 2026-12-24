@@ -1003,6 +1003,17 @@ reuses it for every further step of the loop. The checker does this only
 within `whnf`, which unfolds definitions anyway. Lazy unfolding compares
 the original recursors.
 
+The pure checker does not specialise recursors, so this mechanism needs no
+place in the model. [`whnfTopC_spec`](./ConLeche/Verify/Cached/LoopWhnfC.lean)
+proves that every answer of the cached `whnf` is an answer of the pure one.
+Inside `whnf`, a constant that no input can contain stands for a specialised
+recursor. Before a term leaves `whnf`, the checker replaces each such
+constant by the original recursor at its parameters, motives and minor
+premises. The central lemma,
+[`OpenLe.fire`](./ConLeche/Verify/Cached/LoopInv.lean), says that applying
+the normalized rule has the same result as applying the original one and
+then normalizing.
+
 ### Type inference
 
 The checker uses full inference for a declaration's own terms and
@@ -1727,8 +1738,9 @@ ConLeche uses the following conversion and elimination rules:
   incomplete: the checker can reject a declaration that Lean accepts by
   reducing a proof (§3).
 * A recursor that loops is specialised to its parameters, motives and minor
-  premises, and its rules are normalized once (§3). The option
-  `--no-loop-partial-evaluation` turns this off.
+  premises, and its rules are normalized once (§3). This changes the cost of
+  a reduction, not its result. The option `--no-loop-partial-evaluation` turns
+  it off.
 * When one side is a closed, fully applied constructor of a type that is
   never a proposition, has no η law and is not `Nat`, the other side is
   head-normalized at once. The official kernel does this only for

@@ -131014,14 +131014,13 @@ streams), prefix marking.  Open leads: firing without substitution
 (19–21 % of a firing; the NbE direction), the cost of `jitMarked`,
 gf3-matrix-product's +3.4 %.
 
-## TASK #682 — partial evaluation of loops, settled design; soundness open (2026-12-24, agent/682-loop-pe, base master 2605918cd)
+## TASK #682 — partial evaluation of loops, proved sound (2026-12-24, agent/682-loop-pe, base master 2605918cd)
 
 Task #666's JIT, written out for landing behind `--[no-]loop-partial-evaluation` (rulings of
 2026-12-24: default on; the core theorems at every configuration in the verified mode, the
-capstones at the default flags; no turn-back retry).  **Not landed**: the checker is done and
-measured, the simulation proofs (`Verify/Cached/DiscC1`–`DiscC5`) are not repaired.  The first
-paragraphs record the first round; the second round, below, changed the checker so that it answers
-as the pure core does, and found one obstruction, which needs a ruling.
+capstones at the default flags; no turn-back retry).  The record has four rounds: the first checker;
+the second, which answers as the pure core does; the main lemma; and the proof of the whole knot,
+where the final state of the code and the final numbers are.
 
 **Configuration.**  `Cached.Config` (`mode`, `maxNatSize`, `loopPartialEval`) replaces the separate
 parameters of `checkDecls` and everything around it; a declaration's state is `CState.init cfg`.
@@ -131196,9 +131195,65 @@ literals, projections, ι (`Verify/Cached/LoopIota.lean`), a normalised body at 
 as the rule stored for the major premise's constructor, normalised once, at the parameters and
 fields.  No obstruction showed.
 
-*What is left.*  (1) `LoopOK`, the invariant of `LoopState`, in `CSOK`.  (2) The plain functions at
-`.full` and `.cheap`: the old proofs, `at'` fixed.  (3) Every cached function only adds specialised
-recursors: one lemma per function, as in `KnotCongr`, so that a term keeps its meaning across a
-call.  (4) The functions at `.loops`: the post is `SpecOK`, `OpenLe` between the unfolded input and
-answer, and, where no recursor is specialised at the end, the equation with the pure run, which
-the plain memos need.
+**Fourth round (2026-12-24): the cached knot is proved equal to the pure one with its loops run
+specialised.**
+
+*The invariant* (`LoopOK`, `Verify/Cached/LoopInv.lean`, a field of `CSOK`): each table of `LoopState`
+says something of the pure core alone.  A specialised recursor stands for the stored recursor at its
+prefix (`SpecWF`, with every parameter used, so that a scoped application has scoped arguments); a
+stored rule is `closeLams n w` with `OpenLe … (rawRule …) (unspec w)` (`RuleOK`), a hot value likewise
+(`HotOK`), a memo entry `OpenLe … (unspec k) (unspec v)` (`MemoLe`).  An entry `Nat.succ t` of `whnf`'s
+memo for a closed term is its own `whnf` (`FinalOK`); without that a `Nat.succ` answer could fold to a
+literal outside.
+
+*The induction.*  `LSim` states the three entry points inside the loop at a fuel: an answer reduces as
+the question, `LRes`, that is, the state steps (`LStep`: `CSOK`, only more recursors) and `MemoLe`.
+`KnotC` proves `SSimC ∧ LSim` by one induction on the fuel.  One module per part: the major premise
+(`LoopMajorC`), ι (`LoopIotaC`), operations on literals (`LoopNatC`), rules and hot values
+(`LoopRuleC`), specialising a body (`LoopSpecialiseC`), `whnfCore` (`LoopCoreC`), `whnf` and the way
+out (`LoopWhnfC`, `whnfTopC_spec`).  These are proofs about runs (`x s = .ok (a, s')`), not `vcgen`
+walks: the posts relate two states and have existentials, which the grind vocabulary avoids.
+
+*Before a recursor is specialised* `whnfCoreI .loops` runs the plain code and stores in the plain
+memos, which want equations.  So its theorem has a second half: where no recursor is specialised at the
+end, the run is the run at `.full`, literally, and the plain walk applies to it.  That is the use of
+keeping `.loops` the plain code until then.
+
+*Nothing about `cfg` changed*: `checkDecls` and what is below it answer to every `cfg` in the verified
+mode that does not allow axioms; the capstones are at `{}`.
+
+*Changes to the checker in this round*, all found by the proof, none seen by the probe:
+
+* An open `Nat.succ t` is a major premise as it stands only where the premise would be head-normalised
+  first (`headNormalisedFirst`) or the recursor is K.
+* `Nat.succ`'s rule takes its last variable for the field only where the firing constructor
+  application is `Nat.succ` at one argument, its only field.
+* Loops are specialised only where `Nat.zero` is stored as a constructor (`litOpsOk`).
+* `isWhnfAnswer` accepts a λ only as the whole term, not at the head of a spine.
+* The loops read the plain memos only at a term that mentions no specialised recursor.  A plain entry
+  says nothing about a term that is well scoped at no depth.
+* `whnfLoopI` decides once per step whether the literals run in the loop, not at each argument.
+
+*The probe*, on this checker: no difference in 568,595 `whnf` answers, 1,154,067 inferences and
+1,909,773 comparisons on Init and 19 other streams (discarded-argument-chain ran out of time).  All of
+Mathlib is accepted with the option on and off.
+
+*The cost with the option off* came from three places.  `whnfTopI` entered the loop without need; it
+asks `enabled` now.  The arguments of `loopIotaI` were computed before the test that skips it.  And
+storing a chain's keys took the state apart after reading it, so the compiler allocated a new state at
+every store; `storeChain` is a function of its own now, called with the state unshared.  What is left
+is the tests themselves and result cells that are no longer reused past `markHypsM`.
+
+| stream | master | flag on | flag off, before | flag off |
+|---|---|---|---|---|
+| mathlib-full (799 261 declarations) | 6 268.9 G | +3.1 % | +0.4 % | +0.4 % |
+| init-full | 277.50 G | −0.0 % | +1.2 % | +0.7 % |
+| grind-field-kernel-cancel | 32.17 G | −31.2 % | +4.6 % | +2.3 % |
+| gf3-matrix-product | 21.53 G | +4.2 % | +0.1 % | +0.1 % |
+| magma-list-deep n21 | 10.88 G | −78.2 % | +1.6 % | +1.1 % |
+| shared-subterm | 0.1258 G | −5.6 % | +3.7 % | +2.1 % |
+
+The fixture `loop_pe_undeclared` and `loop_pe`'s `loopClash` are gone: they tested the name of a
+constant that no longer has one.  Other counters in the pure tier, left as they are: `unitLikeFuel`,
+`bindersFuel` (2^62), `whnfWalkFuel` (depth + 1024), the four rounds of `unwrapIdDefs`.
+

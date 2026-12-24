@@ -1,4 +1,4 @@
---#export loopTuple loopOpen loopRespec loopStuck loopStuckSucc loopBigLit loopK loopStruct loopStuckArg loopSuccField loopPartialOp loopInduct loopArity loopClash
+--#export loopTuple loopOpen loopRespec loopStuck loopStuckSucc loopBigLit loopK loopStruct loopStuckArg loopSuccField loopPartialOp loopInduct loopArity
 /- End-to-end fixture (task #682): the partial evaluation of loops
    (`--loop-partial-evaluation`, `ConLeche/Cached/LoopSpec.lean`), one theorem or
    inductive type per corner.  Accepted with the flag on and off.
@@ -26,8 +26,6 @@
      answer is the literal `0`, not `Nat.zero`, which the operation's definition gives.
    * `loopInduct`, `loopArity`: a constructor's and a type former's telescope computed by
      a loop: what the environment stores must mention no specialised recursor.
-   * `loopClash`: a definition under the name of the first specialised recursor's
-     constant, with a loop in its value and in its user.
 
    The theorems are added with `addDecl` under `debug.skipKernelTC`. -/
 import Lean
@@ -137,11 +135,3 @@ run_cmd liftCoreM <| withOptions (debug.skipKernelTC.set · true) do
     name := `loopArity, type := mkApp (mkConst ``Arity) (mkRawNatLit 2),
     ctors := [{ name := `loopArity.mk,
                 type := mkApp2 (mkConst `loopArity) (mkRawNatLit 0) (mkRawNatLit 1) }] }] false
-  -- the private name, declared by the input, and a loop beside it
-  let nm := Name.num (.str .anonymous "_conleche_spec") 0
-  let sum := mkApp2 (mkConst ``sumTo) (mkRawNatLit 30) (mkRawNatLit 0)
-  addDecl <| .defnDecl { name := nm, levelParams := [], type := nat, value := sum,
-                         hints := .regular 5, safety := .safe }
-  let ty := mkApp3 (mkConst ``Eq [1]) nat sum (mkConst nm)
-  let pf := mkApp2 (mkConst ``Eq.refl [1]) nat (mkRawNatLit 435)
-  addDecl <| .thmDecl ⟨⟨`loopClash, [], ty⟩, pf, [`loopClash]⟩
