@@ -561,9 +561,9 @@ theorem viewAdd_ok (he : EnvOk sp fs env) :
       exact viewAdd_fold k t _ v hv (h2 t rfl) (fun q hq => Array.mem_toList_iff.1 hq)
 
 theorem viewOf_ok (he : EnvOk sp fs env) {c : ReachCache} (hc : CacheOk sp fs c) (h : Name) :
-    ModelIO.AllOk (viewOf lim env c h) fs ho fun p =>
+    ModelIO.AllOk (viewOf env c h) fs ho fun p =>
       CacheOk sp fs p.1 ∧ ∀ v, p.2 = .ok v → ∀ (y : Name) (s : Spot), v[y]? = some s → CopyAt sp fs s := by
-  unfold viewOf lim
+  unfold viewOf
   split
   · rename_i v hv
     simp only [ModelIO.allOk_pure]

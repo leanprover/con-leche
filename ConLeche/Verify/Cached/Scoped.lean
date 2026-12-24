@@ -1049,7 +1049,7 @@ theorem checkDecl_scoped {env env₂ : Env} {d : Declaration} (henv : EnvWF env)
   | quotDecl k cv => exact declQuotRun_scoped hS hwf hR
   | indDecl block nP =>
     change DeclIndRunDispatchK lim env block nP env₂ at hR
-    unfold DeclIndRunDispatchK lim at hR
+    unfold DeclIndRunDispatchK at hR
     split at hR
     · exact blockRun_scoped hS hwf hR hstrFp
     · exact hR.elim

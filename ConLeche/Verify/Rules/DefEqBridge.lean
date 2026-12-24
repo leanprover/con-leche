@@ -403,13 +403,13 @@ theorem lazyDeltaReduction_bridge (hwc : WhnfCoreBridge env r.whnfCore)
     | none =>
     dsimp only at h
     cases hna : (if eager || (!a.hasFvar && !b.hasFvar) then
-        reduceNat cfg r env d a else pure none) with
+        reduceNat (.verified lim) r env d a else pure none) with
     | error err => rw [hna] at h; exact nomatch h
     | ok o₁ =>
     rw [hna] at h
     dsimp only at h
     have hred : ∀ {x : Expr} {o : Option Expr} {g : Bool},
-        (if g then reduceNat cfg r env d x else pure none) = .ok o →
+        (if g then reduceNat (.verified lim) r env d x else pure none) = .ok o →
         ∀ {x₂ : Expr}, o = some x₂ → Red env d x x₂ := by
       intro x o g hx x₂ ho
       subst ho
@@ -431,7 +431,7 @@ theorem lazyDeltaReduction_bridge (hwc : WhnfCoreBridge env r.whnfCore)
     | none, _, h =>
     dsimp only at h
     cases hnb : (if eager || (!a.hasFvar && !b.hasFvar) then
-        reduceNat cfg r env d b else pure none) with
+        reduceNat (.verified lim) r env d b else pure none) with
     | error err => rw [hnb] at h; exact nomatch h
     | ok o₂ =>
     rw [hnb] at h

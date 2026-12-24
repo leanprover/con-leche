@@ -927,7 +927,7 @@ theorem declStepS (hind : IndTier lim V) {env env₂ : Env} {d : Declaration}
     have hnoS : ∀ {M' : Name → List Nat → V},
         ProofLeavesOn (fun n => env.find? n = none) env₂ M' :=
       newProofs_noStmt fun n ci hf hn => stmtKind_of_ind (hnew n ci hf hn)
-    unfold DeclIndRunDispatchK lim at hrun'
+    unfold DeclIndRunDispatchK at hrun'
     cases hdf : ConLeche.readBlock nP block with
     | error _ => rw [hdf] at hrun'; exact hrun'.elim
     | ok p =>

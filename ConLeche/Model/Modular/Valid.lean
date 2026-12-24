@@ -1022,7 +1022,7 @@ theorem srcReadsTake_find? {i r : Nat} {n d : Name} :
     (srcReadsTake lim dev i r n).find? d =
       if ((streamEnv ((dev i).ctx.take r)).find? d).isSome = true then (srcReads lim dev i n).find? d
       else none := by
-  unfold srcReadsTake lim
+  unfold srcReadsTake
   exact find?_filter_name (t := (srcReads lim dev i n).tables)
     (q := fun x => ((streamEnv ((dev i).ctx.take r)).find? x).isSome)
 

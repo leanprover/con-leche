@@ -258,7 +258,7 @@ theorem Stored.headsAgree (R : I.Elimination V) :
   rcases Env.find?_pushDelta_inv I.headLayout hf with old | new
   · simp [heads, Elimination.values, old]
   rw [← Env.find?_name hf]
-  unfold heads lim Elimination.values
+  unfold heads Elimination.values
   rw [S.find (I.headSub.subset new)]
   rcases List.mem_append.mp new with h | h
   · obtain ⟨i, rfl⟩ := I.formerEntry h
@@ -305,7 +305,7 @@ theorem Stored.headContext (off : OffBase env m.M) (a : EnvModel V I.E)
   have hv := (ConstantInfo.ctorInfo.inj eq).1
   subst cv
   change I.heads m.M I.p.members[i.val].ctors[j.val].1.name ls = pt
-  unfold heads lim
+  unfold heads
   rw [S.freshCtor i j, S.constructor i j]
   simp [ctorInfo, interpret, hl]
 

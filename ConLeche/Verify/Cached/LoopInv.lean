@@ -103,7 +103,7 @@ theorem projChain_instantiateLift (ps : List (Name × Nat)) (e : Expr) (us : Lis
 variable {nv : Option Nat} {A : Nat → Prop}
 
 /-- Projections of a term that reduces as another. -/
-theorem _root_.ConLeche.WhnfLe.projs (hμ : cfg.verifiedChecks = true) (hE : LoopEnv env) {d : Nat} :
+theorem _root_.ConLeche.WhnfLe.projs (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env) {d : Nat} :
     ∀ (ps : List (Name × Nat)) {t q : Expr}, WhnfLe cfg eager env d t q →
       WhnfLe cfg eager env d (projChain ps t) (projChain ps q)
   | [], _, _, h => h
@@ -127,7 +127,7 @@ theorem SpecRec.term_eq (sr : SpecRec) (as : List Expr) :
 /-- **The firing of a normalised rule.**  `R as`, for `R` a specialised recursor and `m` what its
 major premise is prepared to at every instance, reduces as the rule stored for `m`'s constructor,
 at the parameters, the constructor's fields and the further arguments. -/
-theorem _root_.ConLeche.OpenLe.fire (henv : EnvWF env) (hμ : cfg.verifiedChecks = true)
+theorem _root_.ConLeche.OpenLe.fire (henv : EnvWF env) (hμ : cfg.mode.verifiedChecks = true)
     (hE : LoopEnv env) {S : Array SpecRec} {sr : SpecRec} (hsr : SpecWF env S sr) {cv : ConstantVal}
     (hc : env.find? sr.recN = some (.recInfo cv sr.mI sr.rP sr.isK sr.rules))
     {as : List Expr} (hpos : sr.majorPos < as.length) {m : Expr} {cj : Name} {usj : List Level}

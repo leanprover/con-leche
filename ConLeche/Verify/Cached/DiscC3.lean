@@ -360,7 +360,7 @@ grind_pattern [conleche_grind] wscoped_of_wscopedB => e.wscopedB d
 
 /-- The proof-irrelevance certificate behind its mode gate. -/
 @[expose] def proofIrrelGate (cfg : CoreConfig) (r : CoreFns) (depth : Nat) (a b : Expr) : CheckM Bool :=
-  if cfg.verifiedChecks then proofIrrel r depth a b else pure true
+  if cfg.mode.verifiedChecks then proofIrrel r depth a b else pure true
 
 theorem proofIrrelGate_of (r : CoreFns) (depth : Nat) (a b : Expr) :
     proofIrrelGate .verified r depth a b = proofIrrel r depth a b := by
@@ -871,7 +871,7 @@ major's `margs`, read as lists past the case decision. -/
 @[expose] def iotaCertGate (cfg : CoreConfig) (r : CoreFns) (env : Env) (depth : Nat) (cv : ConstantVal)
     (mI rP : Nat) (isK : Bool) (us : List Level) (args : List Expr) (usj : List Level) (cvj : ConstantVal)
     (induct : Name) (cnP : Nat) (rl : RecRule) (margs : List Expr) : CheckM Bool :=
-  if cfg.verifiedChecks then iotaCertP r env depth cv mI rP isK us args usj cvj induct cnP rl margs
+  if cfg.mode.verifiedChecks then iotaCertP r env depth cv mI rP isK us args usj cvj induct cnP rl margs
   else pure true
 
 /-- The firing tail of the pure ι step. -/

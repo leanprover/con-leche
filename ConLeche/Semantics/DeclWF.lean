@@ -307,7 +307,7 @@ theorem declWFStepRun
 theorem declRun_envWF {env env₂ : Env} {d : Declaration} (henv : EnvWF env)
     (h : DeclRun lim (DeclIndRunDispatchK lim env) allow env d env₂) : EnvWF env₂ :=
   declWFStepRun (fun {block nP _} hI => by
-    unfold DeclIndRunDispatchK lim at hI
+    unfold DeclIndRunDispatchK at hI
     split at hI
     · exact blockRun_envWF henv hI
     · exact hI.elim) henv h.2.1

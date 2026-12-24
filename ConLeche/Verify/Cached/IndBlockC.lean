@@ -29,7 +29,7 @@ namespace ConLeche.Cached
 
 open ConLeche
 
-variable (cfg : CoreConfig)
+variable (mode : CheckMode)
 
 /-! ## The pushes -/
 
@@ -61,29 +61,29 @@ theorem consBlockCtorsF_mkFEnv (nP : Nat) :
 /-! ## Stage 1: the formers -/
 
 theorem checkBlockTeleC_eq (env : Env) (nP : Nat) (ms : MemberShape) :
-    checkBlockTeleC cfg.mode (mkFEnv env) nP ms =
-      checkBlockTele (sharedOpsC cfg.mode (mkFEnv env)) env nP ms := by
+    checkBlockTeleC mode (mkFEnv env) nP ms =
+      checkBlockTele (sharedOpsC mode (mkFEnv env)) env nP ms := by
   simp only [checkBlockTeleC, checkBlockTele, checkConstantValC_eq, checkConstantValF_eq]
 
 theorem checkBlockTelesC_eq (env : Env) (nP : Nat) :
-    ∀ ms, checkBlockTelesC cfg.mode (mkFEnv env) nP ms =
-      checkBlockTeles (sharedOpsC cfg.mode (mkFEnv env)) env nP ms
+    ∀ ms, checkBlockTelesC mode (mkFEnv env) nP ms =
+      checkBlockTeles (sharedOpsC mode (mkFEnv env)) env nP ms
   | [] => rfl
   | ms :: rest => by
     simp only [checkBlockTelesC, checkBlockTeles, checkBlockTeleC_eq,
       checkBlockTelesC_eq env nP rest]
 
 theorem checkBlockDomsAtC_eq (fe : FEnv) (off : Nat) (fvs doms : List Expr) :
-    ∀ j, checkBlockDomsAtC cfg.mode fe off fvs doms j =
-      checkBlockDomsAt (sharedOpsC cfg.mode fe) fe.env off fvs doms j
+    ∀ j, checkBlockDomsAtC mode fe off fvs doms j =
+      checkBlockDomsAt (sharedOpsC mode fe) fe.env off fvs doms j
   | 0 => rfl
   | j + 1 => by
     simp only [checkBlockDomsAtC, checkBlockDomsAt, checkBlockDomsAtC_eq fe off fvs doms j]
     rfl
 
 theorem checkBlockAgreeC_eq (fe : FEnv) (nP : Nat) (cvTa0 : ConstantVal) (s0 : Level) :
-    ∀ cvs, checkBlockAgreeC cfg.mode fe nP cvTa0 s0 cvs =
-      checkBlockAgree (sharedOpsC cfg.mode fe) fe.env nP cvTa0 s0 cvs
+    ∀ cvs, checkBlockAgreeC mode fe nP cvTa0 s0 cvs =
+      checkBlockAgree (sharedOpsC mode fe) fe.env nP cvTa0 s0 cvs
   | [] => rfl
   | (cvTa, s) :: rest => by
     simp only [checkBlockAgreeC, checkBlockAgree, openPisAtFvarsC_eq, checkBlockDomsAtC_eq,
@@ -92,8 +92,8 @@ theorem checkBlockAgreeC_eq (fe : FEnv) (nP : Nat) (cvTa0 : ConstantVal) (s0 : L
 /-- **The cached formers' stage is `checkBlockInds` at the shared operations**, its
 environment pushed onto the index. -/
 theorem checkBlockIndsC_eq (env : Env) (p : BlockShape) (isRec : Bool) :
-    checkBlockIndsC cfg.mode (mkFEnv env) p isRec =
-      checkBlockInds (sharedOpsC cfg.mode (mkFEnv env)) env p isRec >>=
+    checkBlockIndsC mode (mkFEnv env) p isRec =
+      checkBlockInds (sharedOpsC mode (mkFEnv env)) env p isRec >>=
         fun r => pure (mkFEnv r.1, r.2) := by
   unfold checkBlockIndsC checkBlockInds
   rcases p.members with _ | ⟨ms0, rest⟩
@@ -104,8 +104,8 @@ theorem checkBlockIndsC_eq (env : Env) (p : BlockShape) (isRec : Bool) :
 /-! ## Stage 1b: the constructors -/
 
 theorem checkStructDomsAtC_eq (fe : FEnv) (off : Nat) (fvs doms : List Expr) :
-    ∀ j, checkStructDomsAtC cfg.mode fe off fvs.toArray doms.toArray j =
-      checkStructDomsAt (sharedOpsC cfg.mode fe) fe.env off fvs doms j
+    ∀ j, checkStructDomsAtC mode fe off fvs.toArray doms.toArray j =
+      checkStructDomsAt (sharedOpsC mode fe) fe.env off fvs doms j
   | 0 => rfl
   | j + 1 => by
     simp only [checkStructDomsAtC, checkStructDomsAt, List.getElem?_toArray,
@@ -114,8 +114,8 @@ theorem checkStructDomsAtC_eq (fe : FEnv) (off : Nat) (fvs doms : List Expr) :
 
 theorem checkStructFieldSortsC_eq (fe : FEnv) (isProp large : Bool) (s : Level) (nP : Nat)
     (fvs idxArgs : List Expr) :
-    ∀ j, checkStructFieldSortsC cfg.mode fe isProp large s nP fvs.toArray idxArgs j =
-      checkStructFieldSortsI (sharedOpsC cfg.mode fe) fe.env isProp large s nP fvs idxArgs j
+    ∀ j, checkStructFieldSortsC mode fe isProp large s nP fvs.toArray idxArgs j =
+      checkStructFieldSortsI (sharedOpsC mode fe) fe.env isProp large s nP fvs idxArgs j
   | 0 => rfl
   | j + 1 => by
     simp only [checkStructFieldSortsC, checkStructFieldSortsI, List.getElem?_toArray,
@@ -124,8 +124,8 @@ theorem checkStructFieldSortsC_eq (fe : FEnv) (isProp large : Bool) (s : Level) 
 
 theorem checkSumCtorC_eq (env₀ env : Env) (T : Name) (lps : List Name) (nP nIdx : Nat)
     (resSort : Level) (isProp large : Bool) (cvC : ConstantVal) (nF : Nat) (cvTa : ConstantVal) :
-    checkSumCtorC cfg.mode (mkFEnv env₀) (mkFEnv env) T lps nP nIdx resSort isProp large cvC nF cvTa =
-      checkSumCtor (sharedOpsC cfg.mode (mkFEnv env)) env₀ env T lps nP nIdx resSort isProp large
+    checkSumCtorC mode (mkFEnv env₀) (mkFEnv env) T lps nP nIdx resSort isProp large cvC nF cvTa =
+      checkSumCtor (sharedOpsC mode (mkFEnv env)) env₀ env T lps nP nIdx resSort isProp large
         cvC nF cvTa := by
   simp only [checkSumCtorC, checkSumCtor, checkConstantValC_eq, checkConstantValF_eq,
     openPisAtFvarsC_eq, checkStructDomsAtC_eq, Expr.getAppArgsC_spec, constsResolveFC_spec,
@@ -133,9 +133,9 @@ theorem checkSumCtorC_eq (env₀ env : Env) (T : Name) (lps : List Name) (nP nId
 
 theorem checkSumCtorsC_eq (env₀ env : Env) (T : Name) (lps : List Name) (nP nIdx : Nat)
     (resSort : Level) (isProp large : Bool) (cvTa : ConstantVal) :
-    ∀ cs, checkSumCtorsC cfg.mode (mkFEnv env₀) (mkFEnv env) T lps nP nIdx resSort isProp large
+    ∀ cs, checkSumCtorsC mode (mkFEnv env₀) (mkFEnv env) T lps nP nIdx resSort isProp large
         cvTa cs =
-      checkSumCtors (sharedOpsC cfg.mode (mkFEnv env)) env₀ env T lps nP nIdx resSort isProp large
+      checkSumCtors (sharedOpsC mode (mkFEnv env)) env₀ env T lps nP nIdx resSort isProp large
         cvTa cs
   | [] => rfl
   | c :: cs => by
@@ -144,8 +144,8 @@ theorem checkSumCtorsC_eq (env₀ env : Env) (T : Name) (lps : List Name) (nP nI
 
 /-- **The cached constructors' stage is `checkBlockCtors` at the shared operations.** -/
 theorem checkBlockCtorsC_eq (env₀ env : Env) (p : BlockShape) :
-    ∀ ms, checkBlockCtorsC cfg.mode (mkFEnv env₀) (mkFEnv env) p ms =
-      checkBlockCtors (sharedOpsC cfg.mode (mkFEnv env)) env₀ env p ms
+    ∀ ms, checkBlockCtorsC mode (mkFEnv env₀) (mkFEnv env) p ms =
+      checkBlockCtors (sharedOpsC mode (mkFEnv env)) env₀ env p ms
   | [] => rfl
   | ms :: rest => by
     simp only [checkBlockCtorsC, checkBlockCtors, checkSumCtorsC_eq,
@@ -153,8 +153,8 @@ theorem checkBlockCtorsC_eq (env₀ env : Env) (p : BlockShape) :
 
 /-- **The cached index sorts are `checkBlockIdxSorts` at the shared operations.** -/
 theorem checkBlockIdxSortsC_eq (fe₁ : FEnv) (p : BlockShape) :
-    ∀ ms, checkBlockIdxSortsC cfg.mode fe₁ p ms =
-      checkBlockIdxSorts (sharedOpsC cfg.mode fe₁) fe₁.env p ms
+    ∀ ms, checkBlockIdxSortsC mode fe₁ p ms =
+      checkBlockIdxSorts (sharedOpsC mode fe₁) fe₁.env p ms
   | [] => rfl
   | ms :: rest => by
     simp only [checkBlockIdxSortsC, checkBlockIdxSorts, openPisAtFvarsC_eq,
@@ -191,30 +191,30 @@ theorem classKeyOfC_eq (nP : Nat) (params : List Expr) :
   rfl
 
 theorem targetOutsideInstC_eq (fe : FEnv) (I : Name) (us : List Level) (ds : List Expr) :
-    targetOutsideInstC cfg.mode fe I us ds = targetOutsideInst (sharedOpsC cfg.mode fe) fe I us ds := by
+    targetOutsideInstC mode fe I us ds = targetOutsideInst (sharedOpsC mode fe) fe I us ds := by
   simp only [targetOutsideInstC, targetOutsideInst, familyTelescopeC_eq, Expr.instPisWithC_eq,
     Expr.instLevelParams_spec]
   rfl
 
 theorem targetMajorOfC_eq (fe : FEnv) (p : BlockShape) (pfvs fvs : List Expr) (mty : Expr) :
-    targetMajorOfC cfg.mode fe p pfvs fvs mty = targetMajorOf (sharedOpsC cfg.mode fe) fe p pfvs fvs mty := by
+    targetMajorOfC mode fe p pfvs fvs mty = targetMajorOf (sharedOpsC mode fe) fe p pfvs fvs mty := by
   simp only [targetMajorOfC, targetMajorOf, Expr.getAppArgsC_spec, Expr.nestOccC_spec,
     targetOutsideInstC_eq]
   rfl
 
 theorem targetPinTysC_eq (fe : FEnv) (d : Nat) :
-    ∀ xs, targetPinTysC cfg.mode fe d xs = targetPinTys (sharedOpsC cfg.mode fe) fe.env d xs
+    ∀ xs, targetPinTysC mode fe d xs = targetPinTys (sharedOpsC mode fe) fe.env d xs
   | [] => rfl
   | x :: xs => by
     simp only [targetPinTysC, targetPinTys, targetPinTysC_eq fe d xs]
     rfl
 
 theorem targetMajorPinsC_eq (fe : FEnv) (rP : Nat) (M : TargetMajor) :
-    targetMajorPinsC cfg.mode fe rP M = targetMajorPins (sharedOpsC cfg.mode fe) fe rP M := by
+    targetMajorPinsC mode fe rP M = targetMajorPins (sharedOpsC mode fe) fe rP M := by
   simp only [targetMajorPinsC, targetMajorPins, targetPinTysC_eq, familyKeyCheckC_eq]
 
 theorem classMajorsC_eq (fe : FEnv) (p : BlockShape) (pfvs : List Expr) :
-    ∀ keys, classMajorsC cfg.mode fe p pfvs keys = classMajors (sharedOpsC cfg.mode fe) fe p pfvs keys
+    ∀ keys, classMajorsC mode fe p pfvs keys = classMajors (sharedOpsC mode fe) fe p pfvs keys
   | [] => rfl
   | key :: keys => by
     simp only [classMajorsC, classMajors, targetMajorOfC_eq, targetMajorPinsC_eq,
@@ -222,7 +222,7 @@ theorem classMajorsC_eq (fe : FEnv) (p : BlockShape) (pfvs : List Expr) :
 
 /-- **The cached classes are `checkBlockClasses` at the shared operations.** -/
 theorem checkBlockClassesC_eq (fe₁ : FEnv) (p : BlockShape) (params : List Expr) :
-    checkBlockClassesC cfg.mode fe₁ p params = checkBlockClasses (sharedOpsC cfg.mode fe₁) fe₁ p params := by
+    checkBlockClassesC mode fe₁ p params = checkBlockClasses (sharedOpsC mode fe₁) fe₁ p params := by
   simp only [checkBlockClassesC, checkBlockClasses, classReadC_eq, classKeyOfC_eq, classMajorsC_eq]
 
 end ConLeche.Cached

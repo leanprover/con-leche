@@ -174,9 +174,9 @@ theorem classFeROvl_env {fe : FEnv} (h : fe.ovl = []) (p : BlockShape)
   rw [consBlockRecsBareF_eq_pushAll, env_overlay_pushAll fe h]
 
 /-- The cached operations read their index through `find?` alone. -/
-theorem sharedOpsC_congr {cfg : CoreConfig} {fe₁ fe₂ : FEnv} (hfe : fe₁.find? = fe₂.find?)
+theorem sharedOpsC_congr {mode : CheckMode} {fe₁ fe₂ : FEnv} (hfe : fe₁.find? = fe₂.find?)
     (htb : fe₁.findTable? = fe₂.findTable?) :
-    sharedOpsC cfg.mode fe₁ = sharedOpsC cfg.mode fe₂ := by
+    sharedOpsC mode fe₁ = sharedOpsC mode fe₂ := by
   unfold sharedOpsC opI opW opB opS
   simp only [knotI_congr hfe htb]
 
@@ -260,12 +260,12 @@ end RulesCongr
 
 /-! ## The cached stage -/
 
-variable (cfg : CoreConfig)
+variable (mode : CheckMode)
 
 /-- `sharedOpsRuleR` reads `fe` only through `find?` and `findTable?`. -/
 theorem sharedOpsRuleR_congr {fe₁ fe₂ : FEnv} (hfe : fe₁.find? = fe₂.find?)
     (htb : fe₁.findTable? = fe₂.findTable?) :
-    sharedOpsRuleR cfg.mode fe₁ = sharedOpsRuleR cfg.mode fe₂ := by
+    sharedOpsRuleR mode fe₁ = sharedOpsRuleR mode fe₂ := by
   unfold sharedOpsRuleR sharedOpsC opI opW opB opS
   simp only [knotI_congr hfe htb]
 
@@ -274,12 +274,12 @@ at the cached operations, on an environment without an overlay. -/
 theorem classRecsRulesOk_classFeROvl {fe : FEnv} (h : fe.ovl = []) (p : BlockShape)
     (Ms : List TargetMajor) (cvGs : List ConstantVal) (recCls : List Nat)
     (g : ClassGen) (recOf : Nat → Option Name) :
-    classRecsRulesOk (sharedOpsRuleR cfg.mode (classFeROvl p Ms cvGs recCls fe))
+    classRecsRulesOk (sharedOpsRuleR mode (classFeROvl p Ms cvGs recCls fe))
         fe (classFeROvl p Ms cvGs recCls fe) g recOf cvGs recCls
-      = classRecsRulesOk (sharedOpsRuleR cfg.mode (classFeR p Ms cvGs recCls fe))
+      = classRecsRulesOk (sharedOpsRuleR mode (classFeR p Ms cvGs recCls fe))
         fe (classFeR p Ms cvGs recCls fe) g recOf cvGs recCls := by
   have hfind := classFeROvl_find? h p Ms cvGs recCls
-  rw [sharedOpsRuleR_congr cfg hfind (classFeROvl_findTable? h p Ms cvGs recCls)]
+  rw [sharedOpsRuleR_congr mode hfind (classFeROvl_findTable? h p Ms cvGs recCls)]
   exact classRecsRulesOk_congrR (funext (constsResolveF_congr hfind))
     (classFeROvl_env h p Ms cvGs recCls) g recOf cvGs recCls
 

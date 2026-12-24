@@ -300,7 +300,7 @@ grind_pattern [conleche_grind] AllWS.getElem => AllWS d A.toList, A[i]
 
 /-- The projection rule's twin is its specification. -/
 theorem reduceProjCoreF_eq (sn : Name) (ip : Nat) (i : Expr) :
-    reduceProjCoreF (mkFEnv env) cfg.verifiedChecks sn ip i = reduceProjCore cfg env sn ip i := by
+    reduceProjCoreF (mkFEnv env) cfg.mode.verifiedChecks sn ip i = reduceProjCore cfg env sn ip i := by
   unfold reduceProjCoreF reduceProjCore
   simp only [litProjF?_eq, mkFEnv_findProj?, getAppArgsC_spec, projCertAtF_mkFEnv, beq_iff_eq,
     Expr.mkBvar_eq]

@@ -24,7 +24,7 @@ namespace ConLeche.Cached
 
 open ConLeche
 
-variable (cfg : CoreConfig)
+variable (mode : CheckMode)
 
 /-! ## The generated recursors' firing data -/
 
@@ -47,15 +47,15 @@ theorem streamNestedOkC_eq (ty : Expr) (mI rP : Nat) (f : RecRuleFire) :
   cases f <;> simp only [streamNestedOkC, streamNestedOk, Expr.getAppArgsC_spec, h] <;> rfl
 
 theorem recDomsAtC_eq (fe : FEnv) (rec : Name) (sfvs gfvs : List Expr) :
-    ∀ j k, recDomsAtC cfg.mode fe rec sfvs gfvs j k =
-      recDomsAt (sharedOpsC cfg.mode fe) fe.env rec sfvs gfvs j k
+    ∀ j k, recDomsAtC mode fe rec sfvs gfvs j k =
+      recDomsAt (sharedOpsC mode fe) fe.env rec sfvs gfvs j k
   | _, 0 => rfl
   | j, k + 1 => by
     simp only [recDomsAtC, recDomsAt, recDomsAtC_eq fe rec sfvs gfvs (j + 1) k]
     rfl
 
 theorem recTyOpenedC_eq (fe : FEnv) (rec : Name) (n : Nat) :
-    ∀ a b, recTyOpenedC cfg.mode fe rec n a b = recTyOpened (sharedOpsC cfg.mode fe) fe.env rec n a b
+    ∀ a b, recTyOpenedC mode fe rec n a b = recTyOpened (sharedOpsC mode fe) fe.env rec n a b
   | some (sfvs, srest), some (gfvs, grest) => by
     simp only [recTyOpenedC, recTyOpened, recDomsAtC_eq]
     rfl
@@ -63,13 +63,13 @@ theorem recTyOpenedC_eq (fe : FEnv) (rec : Name) (n : Nat) :
   | some _, none => rfl
 
 theorem recTyCheckC_eq (fe : FEnv) (rec : Name) (lps : List Name) (n : Nat) (s g : Expr) :
-    recTyCheckC cfg.mode fe rec lps n s g = recTyCheck (sharedOpsC cfg.mode fe) fe rec lps n s g := by
+    recTyCheckC mode fe rec lps n s g = recTyCheck (sharedOpsC mode fe) fe rec lps n s g := by
   simp only [recTyCheckC, recTyCheck, Expr.allLevelParamsDefinedC_spec, constsResolveFC_spec,
     unresolvedConstsErrorLC_true, openPisAtFvarsC_eq, recTyOpenedC_eq]
   rfl
 
 theorem ruleAgreeC_eq (fe : FEnv) (rec ctor : Name) (lps : List Name) (s g : Expr) :
-    ruleAgreeC cfg.mode fe rec ctor lps s g = ruleAgree (sharedOpsC cfg.mode fe) fe rec ctor lps s g := by
+    ruleAgreeC mode fe rec ctor lps s g = ruleAgree (sharedOpsC mode fe) fe rec ctor lps s g := by
   simp only [ruleAgreeC, ruleAgree, Expr.allLevelParamsDefinedC_spec, constsResolveFC_spec,
     unresolvedConstsErrorLC_true]
   rfl
@@ -83,8 +83,8 @@ theorem streamRulesShapeC_eq (rec : Name) :
   | _ :: _, [] => rfl
 
 theorem streamRulesCheckC_eq (fe : FEnv) (rec : Name) (lps : List Name) (rP : Nat) :
-    ∀ rs gs, streamRulesCheckC cfg.mode fe rec lps rP rs gs =
-      streamRulesCheck (sharedOpsC cfg.mode fe) fe rec lps rP rs gs
+    ∀ rs gs, streamRulesCheckC mode fe rec lps rP rs gs =
+      streamRulesCheck (sharedOpsC mode fe) fe rec lps rP rs gs
   | r :: rs, g :: gs => by
     simp only [streamRulesCheckC, streamRulesCheck, ruleAgreeC_eq,
       streamRulesCheckC_eq fe rec lps rP rs gs]
@@ -94,19 +94,19 @@ theorem streamRulesCheckC_eq (fe : FEnv) (rec : Name) (lps : List Name) (rP : Na
 
 theorem streamRecCompareC_eq (fe : FEnv) (rc : RecShape)
     (g : ConstantVal × TargetMajor × List Expr) :
-    streamRecCompareC cfg.mode fe rc g = streamRecCompare (sharedOpsC cfg.mode fe) fe rc g := by
+    streamRecCompareC mode fe rc g = streamRecCompare (sharedOpsC mode fe) fe rc g := by
   simp only [streamRecCompareC, streamRecCompare, recTyCheckC_eq, streamRulesCheckC_eq]
 
 theorem streamRecCheckC_eq (fe : FEnv) (rc : RecShape)
     (g : ConstantVal × TargetMajor × List Expr) :
-    streamRecCheckC cfg.mode fe rc g = streamRecCheck (sharedOpsC cfg.mode fe) fe rc g := by
+    streamRecCheckC mode fe rc g = streamRecCheck (sharedOpsC mode fe) fe rc g := by
   simp only [streamRecCheckC, streamRecCheck, streamRulesShapeC_eq, streamNestedOkC_eq,
     generatedFireC_eq, streamRecCompareC_eq]
 
 /-- **The cached stream-recursor check is the specification's at the
 shared operations.** -/
 theorem streamRecsCheckC_eq (fe : FEnv) :
-    ∀ recs out, streamRecsCheckC cfg.mode fe recs out = streamRecsCheck (sharedOpsC cfg.mode fe) fe recs out
+    ∀ recs out, streamRecsCheckC mode fe recs out = streamRecsCheck (sharedOpsC mode fe) fe recs out
   | rc :: rcs, g :: gs => by
     simp only [streamRecsCheckC, streamRecsCheck, streamRecCheckC_eq,
       streamRecsCheckC_eq fe rcs gs]

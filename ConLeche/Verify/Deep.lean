@@ -428,7 +428,9 @@ private theorem reduceNat_shift (_henv : EnvWF env)
         · refine bind_rel _ _ (ih.whnf hpd hwfa.2) ?_
           intro w _
           rw [rawNatLit?_shiftFrom]
-          cases rawNatLit? w <;> rfl
+          cases rawNatLit? w with
+          | none => rfl
+          | some n => dsimp only; split <;> rfl
         · refine ite_rel _ (fun _ => ?_) (fun _ => rfl)
           refine bind_rel _ _ (ih.whnf hpd hwfa.2) ?_
           intro w _
@@ -479,11 +481,14 @@ private theorem reduceNat_shift (_henv : EnvWF env)
               | none => rfl
               | some n₂ =>
                 dsimp only
-                cases hres : natOpResult c n₁ n₂ with
-                | none => rfl
-                | some r =>
-                  rcases natOpResult_shape hres with ⟨n', rfl⟩ | ⟨bn, rfl⟩ <;>
-                    rfl
+                cases hrf : natNameRefusal cfg.maxNatSize c n₁ n₂ with
+                | some err => rfl
+                | none =>
+                  cases hres : natOpResult c n₁ n₂ with
+                  | none => rfl
+                  | some r =>
+                    rcases natOpResult_shape hres with ⟨n', rfl⟩ | ⟨bn, rfl⟩ <;>
+                      (dsimp only; split <;> rfl)
 
 /-- `reduceNat_shift` under the defeq-side fvar guard: the pruned
 branch is `pure none` on both sides. -/
@@ -1763,7 +1768,7 @@ private theorem infer_step (henv : EnvWF env)
       (inferBody cfg r env d (.lit (.natVal n))).map
         (shiftFrom p)
     simp only [inferBody]
-    exact ite_rel _ (fun _ => rfl) (fun _ => rfl)
+    exact ite_rel _ (fun _ => ite_rel _ (fun _ => rfl) (fun _ => rfl)) (fun _ => rfl)
   | .lit (.strVal str) =>
     show inferBody cfg r env (d + 1) (.lit (.strVal str)) =
       (inferBody cfg r env d (.lit (.strVal str))).map
@@ -1948,7 +1953,7 @@ private theorem inferIO_step (henv : EnvWF env)
       (inferBodyIO cfg r env d (.lit (.natVal n))).map
         (shiftFrom p)
     simp only [inferBodyIO]
-    exact ite_rel _ (fun _ => rfl) (fun _ => rfl)
+    exact ite_rel _ (fun _ => ite_rel _ (fun _ => rfl) (fun _ => rfl)) (fun _ => rfl)
   | .lit (.strVal str) =>
     show inferBodyIO cfg r env (d + 1) (.lit (.strVal str)) =
       (inferBodyIO cfg r env d (.lit (.strVal str))).map
@@ -3018,7 +3023,7 @@ theorem reduceNat_depth_inv (henv : EnvWF env) {d₁ d₂ : Nat} {e : Expr} (h�
   have s := shiftClaims (cfg := cfg) henv eager
   refine depth_inv (f := fun d => reduceNat cfg (pureFns cfg eager env) env d e) fun d hd => ?_
   have hw := scoped_between h₁ h₂ hd
-  have h := reduceNat_shift henv s (Nat.le_refl d) hw
+  have h := reduceNat_shift (cfg := cfg) henv s (Nat.le_refl d) hw
   rw [shiftFrom_eq_self hw.fvarsBelow] at h
   rw [h]
   cases he : reduceNat cfg (pureFns cfg eager env) env d e with

@@ -33,8 +33,6 @@ public section
 
 namespace ConLeche
 
-variable {lim : Nat}
-
 /-- **`a` refines `b` on the snapshot `fs`**: every outcome of `a` there, from any open handles,
 is one of `b` from every open handles.  The handles are not compared: the tables answer a read
 without opening a file, the files' read opens one. -/
@@ -408,7 +406,7 @@ theorem viewAdd_within (h : OleanReads.Within fs₁ fs₂ env.rd sp) :
     within_tac [tableOf_within h, viewAdd_within h]
 
 theorem viewOf_within (h : OleanReads.Within fs₁ fs₂ env.rd sp) (c : ReachCache) (m : Name) :
-    ModelIO.Within fs₁ fs₂ (viewOf lim env c m) (viewOf lim (env.onPath sp) c m) := by
+    ModelIO.Within fs₁ fs₂ (viewOf env c m) (viewOf (env.onPath sp) c m) := by
   simp only [viewOf]
   within_tac [tableOf_within h, viewAdd_within h, headerFixpoint_within h.imports]
 

@@ -113,7 +113,7 @@ theorem Stored.keepPushed {E : Env} {cs : List ConstantInfo} (layout : E = env.p
 /-- `heads` values a member's name as its former. -/
 theorem Stored.atMember (M : Name → List Nat → V) (i : Fin I.p.members.length) (ls : List Nat) :
     I.heads M I.p.members[i.val].cvT.name ls = I.former M ls i := by
-  unfold heads lim
+  unfold heads
   rw [S.freshMember i, S.former i]
   simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, indInfo, interpret,
     I.memberPosition i]

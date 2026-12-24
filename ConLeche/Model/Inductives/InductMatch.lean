@@ -71,7 +71,7 @@ theorem rowPfvs (I : IndSig lim env block raw env₂) (c : Fin I.gen.Ms.length) 
 theorem matchErased (I : IndSig lim env block raw env₂) (scope : ClassGenScoped I.gen.g)
     (c : Fin I.gen.Ms.length) {ds : List Expr} (eq : (I.row c).ds.map Expr.eraseFVarTys = ds.map Expr.eraseFVarTys) :
     I.Matches (I.row c).lvls ds c := by
-  unfold Matches lim targetClassMatch
+  unfold Matches targetClassMatch
   rw [ite_eq_left (by simp [Level.isEquivList_self])]
   refine targetParamsDefEq_of_erased (fun x hx => ?_) eq
   have sc := scope.ds c x ((I.rowEq c).symm ▸ hx)

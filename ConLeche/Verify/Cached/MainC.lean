@@ -30,10 +30,8 @@ statements are these at `pins := natOpPinSets`.
 
 namespace ConLeche.Cached
 
-variable {lim : Nat}
-
 open ConLeche ConLeche.Semantics SetTheory ConLeche.SetModel
-open ConLeche.Model (EnvModel IndTier lim FoldInv)
+open ConLeche.Model (EnvModel IndTier FoldInv)
 
 universe w
 variable {V : Type w} [SetTheory V]

@@ -581,7 +581,7 @@ theorem viewOf_hv (he : EnvOk sp fs env) {c : ReachCache} (hc : CacheOk sp fs c)
     ModelIO.AllOk (viewOf lim env c h) fs ho fun p =>
       Step sp fs (fun _ _ => False) (fun _ => False) c p.1 ∧ VOk sp fs p.1 ∧
         ∀ v, p.2 = .ok v → HomeView sp fs h v := by
-  unfold viewOf lim
+  unfold viewOf
   split
   · rename_i v hv
     simp only [ModelIO.allOk_pure]
