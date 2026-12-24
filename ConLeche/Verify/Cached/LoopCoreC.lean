@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.Verify.Cached.LoopRuleC
+import ConLeche.Verify.Cached.Admissible
 import ConLeche.Verify.Cached.DiscC4
 import ConLeche.Verify.Cached.LoopNatC
 import ConLeche.Verify.Cached.LoopIotaC
@@ -26,6 +27,7 @@ namespace ConLeche.Cached
 
 open ConLeche Expr Std.WP
 open scoped Lean.Order
+open Lean.Order (admissible_pi admissible_pi_apply)
 
 variable {eager : Bool} {env : Env} {S : Array SpecRec} {d : Nat} {r₀ : CoreFnsC}
 
@@ -1110,17 +1112,27 @@ theorem storeChain_run {pend pendC : List Expr} {v : Expr} {u : Unit} {s s' : CS
 
 /-- **`whnfCore`'s loop inside `whnf`'s.** -/
 theorem whnfCoreLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il : LSim eager env r₀) :
-    ∀ (n : Nat) (pend pendC : List Expr) (e : Expr) {v : Expr} {s s' : CState},
+    ∀ (pend pendC : List Expr) (e : Expr) {v : Expr} {s s' : CState},
     CSOK .verified eager env s → InLoop s e → LTm s.loops.specs d e →
     (∀ k ∈ pend, KeyOK eager env e s k) →
-    whnfCoreLoopI .verified (mkFEnv env) r₀ .loops d n pend pendC e s = .ok (v, s') →
+    whnfCoreLoopI .verified (mkFEnv env) r₀ .loops d pend pendC e s = .ok (v, s') →
     (Hot s' → LRes .verified eager env AnyArgs e v s s') ∧
       (¬ Hot s' → ¬ Hot s ∧
-        whnfCoreLoopI .verified (mkFEnv env) r₀ .full d n pend pendC e s = .ok (v, s'))
-  | 0, _, _, _, _, _, _, _, _, _, _, h => by
-    rw [whnfCoreLoopI.eq_def] at h; exact absurd h run_throw
-  | n + 1, pend, pendC, e, v, s, s', hs, hh, he, hp, h => by
-    rw [whnfCoreLoopI.eq_def] at h ⊢
+        whnfCoreLoopI .verified (mkFEnv env) r₀ .full d pend pendC e s = .ok (v, s')) := by
+    -- the run outside the loops is the finished loop's, so the claim is admissible
+    refine whnfCoreLoopI.fixpoint_induct .verified (mkFEnv env) r₀ .loops d
+      (fun f => ∀ pend pendC e {v s s'}, CSOK .verified eager env s → InLoop s e →
+        LTm s.loops.specs d e → (∀ k ∈ pend, KeyOK eager env e s k) →
+        f pend pendC e s = .ok (v, s') →
+        (Hot s' → LRes .verified eager env AnyArgs e v s s') ∧
+          (¬ Hot s' → ¬ Hot s ∧
+            whnfCoreLoopI .verified (mkFEnv env) r₀ .full d pend pendC e s = .ok (v, s'))) ?_ ?_
+    · exact admissible_pi_apply _ fun _ => admissible_pi_apply _ fun _ =>
+        admissible_pi_apply _ fun _ => admissible_pi _ fun _ => admissible_pi _ fun _ =>
+        admissible_pi _ fun _ => admissible_pi _ fun _ => admissible_pi _ fun _ =>
+        admissible_pi _ fun _ => admissible_pi _ fun _ => CheckCM.admissible_run _ _ _
+    intro f ihf pend pendC e v s s' hs hh he hp h
+    rw [whnfCoreLoopI.eq_def]
     simp only at h ⊢
     split at h
     · -- an easy case
@@ -1235,7 +1247,7 @@ theorem whnfCoreLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀
             run_bind.mpr ⟨.done w, s₁, hS.full hot, run_bind.mpr ⟨u, s₂, h₄, rfl⟩⟩⟩⟩⟩
       | cont w =>
         simp only at h
-        obtain ⟨h₄, h₅⟩ := whnfCoreLoop_run henv ih il n _ _ w hS.res.step.ok hin hl (hpush _) h
+        obtain ⟨h₄, h₅⟩ := ihf _ _ w hS.res.step.ok hin hl (hpush _) h
         refine ⟨fun hh' => hS.res.trans (h₄ hh') hs he.ok hh, fun hn => ?_⟩
         obtain ⟨hn₁, h₆⟩ := h₅ hn
         have hn₀ : ¬ Hot s := fun h => hn₁ (hS.res.step.hot h)
@@ -1245,12 +1257,11 @@ theorem whnfCoreLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀
 theorem whnfCoreLoops_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il : LSim eager env r₀)
     {e v : Expr} {s s' : CState} (hs : CSOK .verified eager env s) (hh : InLoop s e)
     (he : LTm s.loops.specs d e)
-    (h : whnfCoreI .verified (mkFEnv env) eager .loops d e s = .ok (v, s')) :
+    (h : whnfCoreBodyI .verified (mkFEnv env) r₀ .loops d e s = .ok (v, s')) :
     LRes .verified eager env AnyArgs e v s s' ∧
-      (¬ Hot s' → whnfCoreI .verified (mkFEnv env) eager .full d e s = .ok (v, s')) := by
-  rw [whnfCoreI.eq_def] at h ⊢
+      (¬ Hot s' → whnfCoreBodyI .verified (mkFEnv env) r₀ .full d e s = .ok (v, s')) := by
   simp only [whnfCoreBodyI.eq_def] at h ⊢
-  obtain ⟨h₁, h₂⟩ := whnfCoreLoop_run henv ih il _ [] [] e hs hh he (by simp) h
+  obtain ⟨h₁, h₂⟩ := whnfCoreLoop_run henv ih il [] [] e hs hh he (by simp) h
   refine ⟨?_, fun hn => (h₂ hn).2⟩
   by_cases hh' : Hot s'
   · exact h₁ hh'

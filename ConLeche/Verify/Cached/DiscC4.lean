@@ -860,6 +860,18 @@ theorem whnfBody_step (d : Nat) (e : Expr) :
   show whnfStep _ env d ((pureFns mode eager env).whnf d) e = _
   rw [h]
 
+/-- `whnf`'s loop outside the loops that run specialised. -/
+theorem whnfLoopI_full {fe : FEnv} {d : Nat} {e : Expr} :
+    whnfLoopI fe r₀ .full d e = (do
+      let e₁ ← r₀.whnfCore .full d e
+      match ← reduceNatI fe r₀ .full d e₁ with
+      | some e₂ => if e₂.isLit then pure e₂ else whnfLoopI fe r₀ .full d e₂
+      | none =>
+        match ← unfoldDefinitionI fe e₁ with
+        | some e₂ => whnfLoopI fe r₀ .full d e₂
+        | none => pure e₁) := by
+  rw [whnfLoopI.eq_def]; rfl
+
 /-- The reduction loop simulates the chained `whnf`, by fixpoint induction. -/
 theorem whnfLoopC_spec (ih : SSimC mode eager env r₀) (henv : EnvWF env) {d : Nat} :
     ∀ (i : Expr) {s₀ : CState}, CSOK mode eager env s₀ → Expr.WScoped d i →

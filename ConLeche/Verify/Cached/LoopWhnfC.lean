@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.Verify.Cached.LoopCoreC
+import ConLeche.Verify.Cached.Admissible
 import ConLeche.Verify.Cached.DiscC4
 import ConLeche.Verify.Cached.LoopNatC
 import ConLeche.Verify.Cached.LoopIotaC
@@ -26,6 +27,7 @@ namespace ConLeche.Cached
 
 open ConLeche Expr Std.WP
 open scoped Lean.Order
+open Lean.Order (admissible_pi admissible_pi_apply)
 
 variable {eager : Bool} {env : Env} {S : Array SpecRec} {d : Nat} {r₀ : CoreFnsC}
 
@@ -110,16 +112,22 @@ start (`H`). -/
 
 /-- **`whnf`'s loop.** -/
 theorem whnfLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il : LSim eager env r₀)
-    {H : Prop} : ∀ (n : Nat) (e : Expr) {v : Expr} {s s' : CState},
+    {H : Prop} : ∀ (e : Expr) {v : Expr} {s s' : CState},
     CSOK .verified eager env s → InLoop s e → (H → Hot s) → LTm s.loops.specs d e →
-    whnfLoopI (mkFEnv env) r₀ .loops d n e s = .ok (v, s') →
+    whnfLoopI (mkFEnv env) r₀ .loops d e s = .ok (v, s') →
     LRes .verified eager env (LoopArgs H) e v s s' ∧
       (isOpen e = false → Hot s' → FinalOK .verified eager env s'.loops.specs v) ∧
-      (¬ Hot s' → whnfLoopI (mkFEnv env) r₀ .full d n e s = .ok (v, s'))
-  | 0, _, _, _, _, _, _, _, _, h => by
-    rw [whnfLoopI.eq_def] at h; exact absurd h run_throw
-  | n + 1, e, v, s, s', hs, hh, hH, he, h => by
-    rw [whnfLoopI.eq_def] at h
+      (¬ Hot s' → whnfLoopI (mkFEnv env) r₀ .full d e s = .ok (v, s')) := by
+    refine whnfLoopI.fixpoint_induct (mkFEnv env) r₀ .loops d
+      (fun f => ∀ e {v s s'}, CSOK .verified eager env s → InLoop s e → (H → Hot s) →
+        LTm s.loops.specs d e → f e s = .ok (v, s') →
+        LRes .verified eager env (LoopArgs H) e v s s' ∧
+          (isOpen e = false → Hot s' → FinalOK .verified eager env s'.loops.specs v) ∧
+          (¬ Hot s' → whnfLoopI (mkFEnv env) r₀ .full d e s = .ok (v, s'))) ?_ ?_
+    · exact admissible_pi_apply _ fun _ => admissible_pi _ fun _ => admissible_pi _ fun _ =>
+        admissible_pi _ fun _ => admissible_pi _ fun _ => admissible_pi _ fun _ =>
+        admissible_pi _ fun _ => admissible_pi _ fun _ => CheckCM.admissible_run _ _ _
+    intro f ihf e v s s' hs hh hH he h
     simp only at h
     rw [whnfLoopI_full]
     obtain ⟨e₁, s₁, h₁, h⟩ := run_bind.mp h
@@ -134,14 +142,14 @@ theorem whnfLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (i
       · exact h
     -- the rest of the chain, from `e₂`
     have next : ∀ {e₂ : Expr} {s₂ : CState}, LRes .verified eager env (LoopArgs H) e₁ e₂ s₁ s₂ →
-        whnfLoopI (mkFEnv env) r₀ .loops d n e₂ s₂ = .ok (v, s') →
+        f e₂ s₂ = .ok (v, s') →
         LRes .verified eager env (LoopArgs H) e v s s' ∧
           (isOpen e = false → Hot s' → FinalOK .verified eager env s'.loops.specs v) ∧
           LStep .verified eager env s₂ s' ∧
-          (¬ Hot s' → whnfLoopI (mkFEnv env) r₀ .full d n e₂ s₂ = .ok (v, s')) := by
+          (¬ Hot s' → whnfLoopI (mkFEnv env) r₀ .full d e₂ s₂ = .ok (v, s')) := by
       intro e₂ s₂ hr₂ h
       have hr := hr₁'.trans hr₂ hs he.ok hh
-      obtain ⟨h₃, h₄, h₅⟩ := whnfLoop_run henv ih il n e₂ hr.step.ok (hr.inLoop hs he.ok hh)
+      obtain ⟨h₃, h₄, h₅⟩ := ihf e₂ hr.step.ok (hr.inLoop hs he.ok hh)
         (fun h => hr.step.hot (hH h)) (hr.ltm he) h
       refine ⟨hr.trans h₃ hs he.ok hh, fun ho => h₄ ?_, h₃.step, h₅⟩
       refine isOpen_false.mpr (bounded_of_unspec hr.step.ok.loops.fulls hr.memo.val ?_)

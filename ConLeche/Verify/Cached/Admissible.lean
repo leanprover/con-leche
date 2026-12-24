@@ -30,6 +30,12 @@ theorem CheckCM.admissible_triple {α : Type} (s₀ : CState) (Q : α → CState
     admissible_apply (fun _ (c : CheckM (α × CState)) => c = .ok (v, s') → Q v s') s₀
       (CheckM.admissible_eq_ok _ _)
 
+/-- What one run that answers implies is admissible in the program. -/
+theorem CheckCM.admissible_run {α : Type} (s : CState) (y : α × CState) (Q : Prop) :
+    admissible (fun c : CheckCM α => c s = .ok y → Q) :=
+  admissible_apply (fun _ (c : CheckM (α × CState)) => c = .ok y → Q) s
+    (CheckM.admissible_eq_ok _ _)
+
 /-- What a run that answers implies may speak of the function itself, where it stays true of a
 greater one: that another run of the same function answers, say. -/
 theorem admissible_run_up {F : Type u} [CCPO F] {β : Type} (ap : F → CheckM β)
