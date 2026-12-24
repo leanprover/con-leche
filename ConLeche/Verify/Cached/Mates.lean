@@ -85,4 +85,53 @@ theorem recordMates_spec {ds : Array Declaration} {block : List ConstantInfo} {n
   rw [he]
   exact fold_spec _ _ h b hb b' hb'
 
+private theorem inner_sound (ns : Array Name) {k x : Name} :
+    ∀ (bl : List ConstantInfo) (m : Std.HashMap Name (Array Name)),
+      x ∈ (bl.foldl (fun m b => m.insert b.name (m.getD b.name #[] ++ ns)) m).getD k #[] →
+        x ∈ m.getD k #[] ∨ (k ∈ bl.map (·.name) ∧ x ∈ ns)
+  | [], _, h => .inl h
+  | b :: bl, m, h => by
+    simp only [List.foldl_cons] at h
+    rcases inner_sound ns bl _ h with hi | ⟨h1, h2⟩
+    · rw [Std.HashMap.getD_insert] at hi
+      split at hi
+      · next he =>
+        have : b.name = k := eq_of_beq he
+        subst this
+        exact (Array.mem_append.mp hi).imp_right fun h => ⟨List.mem_cons_self, h⟩
+      · exact .inl hi
+    · exact .inr ⟨List.mem_cons_of_mem _ h1, h2⟩
+
+/-- **A name's mates are the names of the blocks that declare it**, exactly. -/
+theorem mem_recordMates {ds : Array Declaration} {n m : Name} :
+    m ∈ (recordMates ds).getD n #[] ↔
+      ∃ block nP, Declaration.indDecl block nP ∈ ds.toList ∧ n ∈ block.map (·.name) ∧
+        m ∈ block.map (·.name) := by
+  constructor
+  · have he : recordMates ds = ds.toList.foldl step {} := by
+      unfold recordMates; rw [← Array.foldl_toList]; rfl
+    rw [he]
+    have key : ∀ (l : List Declaration) (t : Std.HashMap Name (Array Name)),
+        m ∈ (l.foldl step t).getD n #[] → m ∈ t.getD n #[] ∨
+          ∃ block nP, Declaration.indDecl block nP ∈ l ∧ n ∈ block.map (·.name) ∧
+            m ∈ block.map (·.name) := by
+      intro l
+      induction l with
+      | nil => exact fun _ h => .inl h
+      | cons d l ih =>
+        intro t h
+        rcases ih _ h with h | ⟨block, nP, hd, h⟩
+        · cases d with
+          | indDecl block nP =>
+            rcases inner_sound _ block t h with h | ⟨h1, h2⟩
+            · exact .inl h
+            · exact .inr ⟨block, nP, List.mem_cons_self, h1, by simpa using h2⟩
+          | _ => exact .inl h
+        · exact .inr ⟨block, nP, List.mem_cons_of_mem _ hd, h⟩
+    exact fun h => (key _ _ h).resolve_left (by simp)
+  · rintro ⟨block, nP, hd, h1, h2⟩
+    obtain ⟨b, hb, rfl⟩ := List.mem_map.mp h1
+    obtain ⟨b', hb', rfl⟩ := List.mem_map.mp h2
+    exact recordMates_spec hd hb hb'
+
 end ConLeche.Cached
