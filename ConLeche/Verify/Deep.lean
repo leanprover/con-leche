@@ -3001,6 +3001,53 @@ theorem whnf_depth_inv (henv : EnvWF env)
   have s := shiftClaims (mode := mode) henv eager
   exact ExprShift.depth s.whnf s.wsWhnf h₁ h₂
 
+/-- **Depth invariance of a major premise's preparation**. -/
+theorem prepareMajor_depth_inv (henv : EnvWF env) {n : Name} {isK : Bool} {rules : List RecRule}
+    {d₁ d₂ : Nat} {e : Expr} (h₁ : e.wscopedB d₁ = true) (h₂ : e.wscopedB d₂ = true) :
+    prepareMajor mode (pureFns mode eager env) env d₁ n isK rules e =
+      prepareMajor mode (pureFns mode eager env) env d₂ n isK rules e := by
+  have s := shiftClaims (mode := mode) henv eager
+  exact ExprShift.depth (f := fun d e => prepareMajor mode (pureFns mode eager env) env d n isK rules e)
+    (fun hpd _ hw => prepareMajor_shift henv s hpd n isK rules hw)
+    (fun h hw => prepareMajor_WScoped (fun h hw => s.wsWhnf h hw) h hw) h₁ h₂
+
+/-- **Depth invariance of the literal operations**. -/
+theorem reduceNat_depth_inv (henv : EnvWF env) {d₁ d₂ : Nat} {e : Expr} (h₁ : e.wscopedB d₁ = true)
+    (h₂ : e.wscopedB d₂ = true) : reduceNat (pureFns mode eager env) env d₁ e =
+      reduceNat (pureFns mode eager env) env d₂ e := by
+  have s := shiftClaims (mode := mode) henv eager
+  refine depth_inv (f := fun d => reduceNat (pureFns mode eager env) env d e) fun d hd => ?_
+  have hw := scoped_between h₁ h₂ hd
+  have h := reduceNat_shift henv s (Nat.le_refl d) hw
+  rw [shiftFrom_eq_self hw.fvarsBelow] at h
+  rw [h]
+  cases he : reduceNat (pureFns mode eager env) env d e with
+  | error => rfl
+  | ok o =>
+    cases o with
+    | none => rfl
+    | some x =>
+      have hx : WScoped d x := by
+        rcases reduceNat_inv_bool he with ⟨k, rfl⟩ | ⟨bn, rfl, -⟩ <;> simp [WScoped]
+      simp [shiftFrom_eq_self hx.fvarsBelow]
+
+/-- **Depth invariance of the ι step**. -/
+theorem iotaRec_depth_inv (henv : EnvWF env) {d₁ d₂ : Nat} {e : Expr} (h₁ : e.wscopedB d₁ = true)
+    (h₂ : e.wscopedB d₂ = true) : iotaRec mode (pureFns mode eager env) env d₁ e =
+      iotaRec mode (pureFns mode eager env) env d₂ e := by
+  have s := shiftClaims (mode := mode) henv eager
+  refine depth_inv (f := fun d => iotaRec mode (pureFns mode eager env) env d e) fun d hd => ?_
+  have hw := scoped_between h₁ h₂ hd
+  have h := iotaRec_shift (mode := mode) henv s (Nat.le_refl d) hw
+  rw [shiftFrom_eq_self hw.fvarsBelow] at h
+  rw [h]
+  cases he : iotaRec mode (pureFns mode eager env) env d e with
+  | error => rfl
+  | ok o =>
+    cases o with
+    | none => rfl
+    | some x => simp [shiftFrom_eq_self (iotaRec_WScoped henv s.toScoped he hw).fvarsBelow]
+
 /-- **Depth invariance of inference**. -/
 theorem inferTypeCore_depth_inv (henv : EnvWF env)
     {d₁ d₂ : Nat} {e : Expr} (h₁ : e.wscopedB d₁ = true)

@@ -345,6 +345,25 @@ theorem wscoped_peel {d : Nat} {ty body a : Expr} {acc : List Expr}
 grind_pattern [conleche_grind] wscoped_peel =>
   Expr.WScoped d ((Expr.lam ty body).instantiateList acc), body.instantiateList (a :: acc)
 
+theorem instRevRangeAt_closed (t : Expr) (args : Array Expr) (s i : Nat) :
+    instRevRangeAt false t args s i = Expr.instantiateRevRange t args s i := rfl
+
+/-- The ι step outside the loops is `iotaRecI`. -/
+theorem iotaAtC_spec (ih : SSimC .verified eager env f)
+    (henv : EnvWF env) (ch : Bool) {d : Nat} {c : Name} {us : List Level} {cv : ConstantVal}
+    {mI rP : Nat} {isK : Bool} {rules : List RecRule} {args : Array Expr} {s₀ : CState}
+    (hs : CSOK .verified eager env s₀) (hfc : env.find? c = some (.recInfo cv mI rP isK rules))
+    (hlvl : us.length = cv.levelParams.length) (hk : mI + 1 ≤ args.size)
+    (hw : AllWS d args.toList) {e : Expr} (he : e = Expr.mkAppN (.const c us) args.toList) :
+    ⦃fun s => s = s₀⦄
+      iotaAtI .verified (mkFEnv env) eager f (.ofCheap ch) d c us cv mI rP isK rules e args
+    ⦃fun o s' => CSOK .verified eager env s' ∧
+      (iotaRec .verified (pureFns .verified eager env) env d
+        (Expr.mkAppN (.const c us) (args.toList.take (mI + 1)))) = .ok o ∧
+      OptWS d o; ⊤⦄ := by
+  rw [iotaAtI.eq_def, isHotM_plain (CoreAt.ofCheap_inLoops ch)]
+  exact iotaRecC_spec ih henv hs hfc hlvl hk hw he
+
 /-- The peel loop simulates its pure mirror: the peeled range
 `args[j:i]` is the mirror's accumulator, innermost first. -/
 theorem betaPeelC_spec (lv : Nat) {d : Nat} :
@@ -352,7 +371,7 @@ theorem betaPeelC_spec (lv : Nat) {d : Nat} :
       args.size - i = n → j ≤ i → CSOK mode eager env s₀ →
       Expr.WScoped d (t.instantiateList (args.extract j i).toList.reverse) →
       AllWS d args.toList →
-      ⦃fun s => s = s₀⦄ betaPeelI mode (mkFEnv env) eager lv d t j args i
+      ⦃fun s => s = s₀⦄ betaPeelI mode (mkFEnv env) eager lv d false t j args i
       ⦃fun v s' => CSOK mode eager env s' ∧
           betaPeelW mode (pureFns mode eager env) env d t
             (args.extract j i).toList.reverse (args.toList.drop i) = .ok v ∧
@@ -361,12 +380,13 @@ theorem betaPeelC_spec (lv : Nat) {d : Nat} :
   induction n with
   | zero =>
     intro args j i t s₀ hn _ hs _ _
-    sym only [conleche_grind, betaPeelW.eq_1, Expr.instantiateRevRange_spec,
+    sym only [conleche_grind, betaPeelW.eq_1, instRevRangeAt_closed, Expr.instantiateRevRange_spec,
         toList_drop_of_ge (A := args) (i := i) (by omega)] =>
       vcgen [betaPeelI.eq_def] <;> finish
   | succ n ihr =>
     intro args j i t s₀ hn hj hs _ _
-    sym only [conleche_grind, betaPeelW.eq_2, betaPeelW.eq_3, Expr.instantiateRevRange_spec,
+    sym only [conleche_grind, betaPeelW.eq_2, betaPeelW.eq_3, instRevRangeAt_closed,
+        Expr.instantiateRevRange_spec,
         toList_drop_of_lt (A := args) (i := i) (by omega),
         extract_rev_succ (A := args) (s := j) (i := i) hj (by omega)] =>
       vcgen [betaPeelI.eq_def, ihr (args := args) (j := j) (i := i + 1) (by omega) (by omega)] <;>
@@ -374,11 +394,11 @@ theorem betaPeelC_spec (lv : Nat) {d : Nat} :
 
 /-- The bulk-beta argument loop simulates its pure mirror. -/
 theorem whnfAppC_spec (ih : SSimC .verified eager env f)
-    (henv : EnvWF env) {d : Nat} :
+    (henv : EnvWF env) (ch : Bool) {d : Nat} :
     ∀ (n : Nat) {args : Array Expr} {i : Nat} {v : Expr} {s₀ : CState},
       args.size - i = n → CSOK .verified eager env s₀ →
       Expr.WScoped d v → AllWS d args.toList →
-      ⦃fun s => s = s₀⦄ whnfAppI .verified (mkFEnv env) eager f d v args i
+      ⦃fun s => s = s₀⦄ whnfAppI .verified (mkFEnv env) eager f d (.ofCheap ch) false v args i
       ⦃fun w s' => CSOK .verified eager env s' ∧
           whnfAppW .verified (pureFns .verified eager env) env d v (args.toList.drop i) = .ok w ∧
           StepWS d w; ⊤⦄ := by
@@ -391,11 +411,12 @@ theorem whnfAppC_spec (ih : SSimC .verified eager env f)
   | succ n ihr =>
     intro args i _ _ hn _ _ _
     rw [whnfAppI.eq_def]
+    simp only [CoreAt.ofCheap_inLoops, Bool.false_eq_true, ↓reduceIte]
     sym only [conleche_grind, whnfAppW.eq_2, whnfAppW.eq_3,
         toList_drop_of_lt (A := args) (i := i) (by omega),
         getAppFn_getAppFn', iotaNumArgs_eq_length, List.take_length, iotaRec_notconst,
         Expr.mkAppN_getApp, extract_rev_single (A := args) (i := i) (by omega)] =>
-      vcgen [iotaRecC_spec ih henv,
+      vcgen [iotaAtC_spec ih henv ch,
         betaPeelC_spec (mode := .verified) f n (args := args) (j := i) (i := i + 1) (by omega)
           (by omega),
         ihr (args := args) (i := i + 1) (by omega)] <;> finish
@@ -409,11 +430,11 @@ theorem whnfCore_stuckHead {c : Bool} {d : Nat} {h : Expr} (hh : isStuckHeadC h 
 /-- The stuck arm simulates the mirror's application step: the head is its own head
 normal form, and the spine loop at it is the stuck arm's reading (`whnfAppW_stuck`). -/
 theorem whnfStuckC_spec (ih : SSimC .verified eager env f)
-    (henv : EnvWF env) {c : Bool} {d : Nat} {i : Expr} {s₀ : CState}
+    (henv : EnvWF env) (ch : Bool) {c : Bool} {d : Nat} {i : Expr} {s₀ : CState}
     (hs : CSOK .verified eager env s₀) (hw : Expr.WScoped d i)
     (hh : isStuckHeadC i.getAppFn = true) :
     ⦃fun s => s = s₀⦄
-      whnfStuckI .verified (mkFEnv env) eager f d
+      whnfStuckI .verified (mkFEnv env) eager f d (.ofCheap ch)
         i.getAppFn i
     ⦃fun v s' => CSOK .verified eager env s' ∧
       ((pureFns .verified eager env).whnfCore c d i.getAppFn >>= fun v =>
@@ -421,10 +442,12 @@ theorem whnfStuckC_spec (ih : SSimC .verified eager env f)
       StepWS d v; ⊤⦄ := by
   have hfn := isStuckHeadC_getAppFn hh
   have hwa : AllWS d i.getAppArgs := allWS_getAppArgs hw
+  rw [whnfStuckI.eq_def]
+  simp only [CoreAt.ofCheap_inLoops, Bool.false_eq_true, ↓reduceIte]
   sym only [conleche_grind, whnfCore_stuckHead (eager := eager) (env := env) (c := c)
       (d := d) hh, whnfAppW_stuck (eager := eager) (env := env) (d := d) hh,
       iotaNumArgs_eq_length, Expr.mkAppN_getApp, iotaTarget_notconst] =>
-    vcgen [whnfStuckI.eq_def, iotaRecC_spec ih henv] <;> finish
+    vcgen [iotaAtC_spec ih henv ch] <;> finish
 
 /-! ### Recursor η (task #632)
 
@@ -509,14 +532,14 @@ theorem whnfCoreStepC_spec (ih : SSimC .verified eager env f)
     (henv : EnvWF env) {c : Bool} {d : Nat} {h i : Expr} {s₀ : CState} (hs : CSOK .verified eager env s₀)
     (hw : Expr.WScoped d i) (hh : h = i.getAppFn) :
     ⦃fun s => s = s₀⦄
-      whnfCoreStepI .verified (mkFEnv env) eager f c d h i
+      whnfCoreStepI .verified (mkFEnv env) eager f (.ofCheap c) d h i
     ⦃fun v s' => CSOK .verified eager env s' ∧
       whnfCoreStepW .verified (pureFns .verified eager env) env c d i = .ok v ∧ StepWS d v; ⊤⦄ := by
   subst hh
   sym only [conleche_grind, whnfCoreStepW, List.drop_zero, reduceProjCoreF_eq] =>
-    vcgen [whnfCoreStepI.eq_def, inst1M_spec hs, ih.whnfCore_spec, ih.whnf_spec,
-      whnfAppC_spec ih henv _ (Nat.sub_zero _),
-      whnfStuckC_spec (c := c) ih henv] <;> finish
+    vcgen [whnfCoreStepI.eq_def, isHotM_ofCheap_spec c, inst1M_spec hs, ih.whnfCore_spec, ih.whnf_spec,
+      whnfAppC_spec ih henv c _ (Nat.sub_zero _),
+      whnfStuckC_spec (c := c) ih henv c] <;> finish
 
 /-! ### The head-normalization loop and its memo policy
 
@@ -790,7 +813,7 @@ theorem whnfCoreLoopC_spec (ih : SSimC .verified eager env f)
       Expr.WScoped d i → PendOK .verified eager env c d pend i →
       PendOK .verified eager env true d pendC i →
       ⦃fun s => s = s₀⦄
-        whnfCoreLoopI .verified (mkFEnv env) eager f c d n pend pendC i
+        whnfCoreLoopI .verified (mkFEnv env) eager f (.ofCheap c) d n pend pendC i
       ⦃fun v s' => CSOK .verified eager env s' ∧
         (pureFns .verified eager env).whnfCore c d i = .ok v ∧
         Expr.WScoped d v; ⊤⦄ := by
@@ -803,14 +826,14 @@ theorem whnfCoreLoopC_spec (ih : SSimC .verified eager env f)
     sym only [conleche_grind, CSOK.chainStored henv, CSOK.chainStored_nil henv,
         CSOK.chainStoredDone henv, CSOK.whnfCore_hit, CSOK.whnfCore_hit_ws henv,
         CSOK.whnfCoreCheap_hit, CSOK.whnfCoreCheap_hit_ws henv] =>
-      vcgen [whnfCoreLoopI.eq_def, storeChainI, whnfCoreLookupI,
+      vcgen [whnfCoreLoopI.eq_def, storeChainI, isHotM_ofCheap_spec c, whnfCoreLookupI,
         whnfCoreStepC_spec ih henv, ihn] <;> finish
 
 /-- The cached head-normalization body answers the chained `whnfCore`:
 the loop with no key pending. -/
 theorem whnfCoreBodyC_spec (ih : SSimC .verified eager env f)
     (henv : EnvWF env) (c : Bool) :
-    BodySpec .verified eager env (whnfCoreBodyI .verified (mkFEnv env) eager f c)
+    BodySpec .verified eager env (whnfCoreBodyI .verified (mkFEnv env) eager f (.ofCheap c))
       (fun d i => (pureFns .verified eager env).whnfCore c d i) := by
   intro s₀ d i hs hw
   sym only [conleche_grind] =>
@@ -832,11 +855,23 @@ theorem whnfBody_step (d : Nat) (e : Expr) :
   show whnfStep _ env d ((pureFns mode eager env).whnf d) e = _
   rw [h]
 
+/-- A step of `whnf`'s loop outside the loops that run specialised. -/
+theorem whnfLoopI_full {fe : FEnv} {d n : Nat} {e : Expr} :
+    whnfLoopI mode fe eager f .full d (n + 1) e = (do
+      let e₁ ← whnfCoreI mode fe eager f .full d e
+      match ← reduceNatI mode fe eager f .full d e₁ with
+      | some e₂ => if e₂.isLit then pure e₂ else whnfLoopI mode fe eager f .full d n e₂
+      | none =>
+        match ← unfoldDefinitionI fe e₁ with
+        | some e₂ => whnfLoopI mode fe eager f .full d n e₂
+        | none => pure e₁) := by
+  rw [whnfLoopI.eq_def]; rfl
+
 /-- The reduction loop simulates the chained `whnf`, by induction on the loop's
 step budget (task #106). -/
 theorem whnfLoopC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {d : Nat} (n : Nat) :
     ∀ {i : Expr} {s₀ : CState}, CSOK mode eager env s₀ → Expr.WScoped d i →
-      ⦃fun s => s = s₀⦄ whnfLoopI mode (mkFEnv env) eager f d n i
+      ⦃fun s => s = s₀⦄ whnfLoopI mode (mkFEnv env) eager f .full d n i
       ⦃fun v s' => CSOK mode eager env s' ∧
         whnfBody (pureFns mode eager env) env d i = .ok v ∧ Expr.WScoped d v; ⊤⦄ := by
   induction n with
@@ -846,11 +881,11 @@ theorem whnfLoopC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {d : Nat
   | succ n ihn =>
     intro i s₀ hs hw
     sym only [conleche_grind, whnfBody_step d i, whnfStep, unfoldDefinition_WScoped henv] =>
-      vcgen [whnfLoopI.eq_def, ih.whnfCore_spec, reduceNatC_spec ih,
+      vcgen [whnfLoopI_full, ih.whnfCoreFull_spec, reduceNatC_spec ih,
         unfoldDefinitionC_spec (mode := mode) (eager := eager) (env := env), ihn] <;> finish
 
 theorem whnfBodyC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) :
-    BodySpec mode eager env (whnfBodyI mode (mkFEnv env) eager f)
+    BodySpec mode eager env (whnfBodyI mode (mkFEnv env) eager f .full)
       (whnfBody (pureFns mode eager env) env) := by
   intro s₀ d i hs hw
   sym only [conleche_grind] =>

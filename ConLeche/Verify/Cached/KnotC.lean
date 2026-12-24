@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.Verify.Cached.DiscC5
+import ConLeche.Verify.Cached.LoopWhnfC
 import ConLeche.Verify.Cached.Grind
 
 public section
@@ -47,11 +48,11 @@ entry point runs the body one level down, which answers the chained
 /-- The whnfCore entry point simulates the pure whnfCore. -/
 theorem whnfCoreI_spec
     (hbody : ∀ c, BodySpec mode eager env
-      (whnfCoreBodyI mode (mkFEnv env) eager f c)
+      (whnfCoreBodyI mode (mkFEnv env) eager f (.ofCheap c))
       (fun d i => (pureFns mode eager env).whnfCore c d i))
     {c : Bool} {s₀ : CState} {d : Nat} {i : Expr} (hs : CSOK mode eager env s₀)
     (hw : Expr.WScoped d i) :
-    ⦃fun s => s = s₀⦄ whnfCoreI mode (mkFEnv env) eager (f + 1) c d i
+    ⦃fun s => s = s₀⦄ whnfCoreI mode (mkFEnv env) eager (f + 1) (.ofCheap c) d i
     ⦃fun r s' => CSOK mode eager env s' ∧ (pureFns mode eager env).whnfCore c d i = .ok r ∧
       Expr.WScoped d r; ⊤⦄ := by
   sym only [conleche_grind] =>
@@ -114,7 +115,7 @@ theorem CSOK.whnf_insert (henv : EnvWF env) {s : CState} {d : Nat} {i r : Expr}
 than its body.  `CSOK.whnf_insert` is in the `sym` list instantiated at
 `henv`: its pattern is the inserted state, which every miss builds. -/
 theorem memoEI_whnf_spec (henv : EnvWF env)
-    (hbody : BodySpec mode eager env (whnfBodyI mode (mkFEnv env) eager f)
+    (hbody : BodySpec mode eager env (whnfTopI mode (mkFEnv env) eager f)
       (whnfBody (pureFns mode eager env) env))
     {s₀ : CState} {d : Nat} {i : Expr} (hs : CSOK mode eager env s₀) (hw : Expr.WScoped d i) :
     ⦃fun s => s = s₀⦄ whnfI mode (mkFEnv env) eager (f + 1) d i
@@ -273,27 +274,29 @@ end Wrappers
 /-! ## The knot induction -/
 
 private theorem ssimC_all (env : Env) (henv : EnvWF env) :
-    ∀ (f : Nat) (eager : Bool), SSimC .verified eager env f
-  | 0, _ => ssimC_zero env
+    ∀ (f : Nat) (eager : Bool), SSimC .verified eager env f ∧ LSim eager env f
+  | 0, _ => ⟨ssimC_zero env, lsim_zero⟩
   | f + 1, eager =>
+    have ⟨ih, il⟩ := ssimC_all env henv f eager
+    have h : SSimC .verified eager env (f + 1) :=
     { whnfCore := fun hs hden hw => by
         obtain rfl := hden
         exact SimC.of_triple relEC_diag (whnfCoreI_spec
-          (whnfCoreBodyC_spec (ssimC_all env henv f eager) henv)
+          (whnfCoreBodyC_spec ih henv)
           hs hw)
       whnf := fun hs hden hw => by
         obtain rfl := hden
         exact SimC.of_triple relEC_diag (memoEI_whnf_spec henv
-          (whnfBodyC_spec (ssimC_all env henv f eager) henv) hs hw)
+          (whnfTopC_spec ih il henv) hs hw)
       infer := fun hs hden hw => by
         obtain rfl := hden
         exact SimC.of_triple relEC_diag (memoEI_infer_spec henv
-          (inferBodyC_spec (ssimC_all env henv f eager) henv) hs hw)
+          (inferBodyC_spec ih henv) hs hw)
       defeq := fun hs hdena hdenb hwa hwb => by
         obtain rfl := hdena
         obtain rfl := hdenb
         exact SimC.of_tripleVC (memoBI_defeq_spec henv
-          (fun hs hwa hwb => defeqBodyC_spec (ssimC_all env henv f eager) henv hs hwa hwb)
+          (fun hs hwa hwb => defeqBodyC_spec ih henv hs hwa hwb)
           hs hwa hwb)
       -- the eager slot (task #353): the eager tower's memoized `defeq`
       -- on the eager tower's memos (task #361); its pure side has the
@@ -309,22 +312,24 @@ private theorem ssimC_all (env : Env) (henv : EnvWF env) :
         obtain rfl := hdenb
         exact SimC.eagerMemos hs (fun hs₁ => SimC.of_tripleVC (memoBI_defeq_spec henv
           (fun hs hwa hwb =>
-            defeqBodyC_spec (ssimC_all env henv f true) henv hs hwa hwb)
+            defeqBodyC_spec (ssimC_all env henv f true).1 henv hs hwa hwb)
           hs₁ hwa hwb))
       -- the io slot (task #172 B4): the io body at every mode, in both
       -- knots
       inferIO := fun hs hden hw => by
         obtain rfl := hden
         exact SimC.of_triple relEC_diag (memoEI_inferIO_spec henv
-          (inferBodyIOC_spec (ssimC_all env henv f eager) henv) hs hw) }
+          (inferBodyIOC_spec ih henv) hs hw) }
+    ⟨h, il.succ henv ih⟩
 
 /-- The cached knot simulates the pure knot at
 every fuel.  The wrapper steps tie each entry point at `f + 1` to the
 body walks at `f`, which consume the simulation at `f` as their
 induction hypothesis — at the knot's flag and, for the eager slot, at
-`eager := true` (task #353), so the induction runs over both flags. -/
+`eager := true` (task #353), so the induction runs over both flags.  The entry points inside `whnf`'s
+loop (`LSim`) are in the same induction. -/
 theorem ssimC (env : Env) (henv : EnvWF env) (f : Nat) :
     SSimC .verified eager env f :=
-  ssimC_all env henv f eager
+  (ssimC_all env henv f eager).1
 
 end ConLeche.Cached

@@ -174,6 +174,11 @@ A `Nat` of 2^63 or more is stored as a big number:
   checker takes in or computes. A declaration that needs a larger one
   is rejected. Default: 134217728 (128 MiB), the default of the official
   kernel's `LEAN_NAT_MAX_SIZE` ([§6](#6-the-nat-operations)).
+* `--loop-partial-evaluation` (default), `--no-loop-partial-evaluation`:
+  specialise recursors that fire repeatedly at the same parameters,
+  motives and minor premises ([§3](#recursor-reduction)). This speeds up
+  proofs by reflection. The verdict should be the same either way; the
+  second form helps to isolate a problem or a slow declaration.
 * `--allow-axioms`: accept every well-formed axiom, whatever it states,
   `sorryAx` included ([§8](#8-axioms)). Use it when something else
   checks which axioms are allowed, for example a comparator; ConLeche
@@ -576,11 +581,12 @@ not allow axioms, and for every pin list, so consistency does not depend
 on them:
 
 * `cfg` is the checker's configuration
-  ([`Config`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Config.lean#L24-L31)):
+  ([`Config`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Config.lean#L25-L35)):
   the mode (§3); `maxNatSize`, the largest `Nat` numeral, in bytes,
   that the checker takes in or computes (§6), where a larger numeral
-  only makes it reject; and `allowAxioms`, whether it accepts
-  non-standard axioms (§8).
+  only makes it reject; `loopPartialEval`, whether loops are partially
+  evaluated (§3); and `allowAxioms`, whether it accepts non-standard
+  axioms (§8).
 * `pins` is the list of pinned `Nat.div`/`Nat.mod` variants that the
   checker tries when a stream declares these operations (§6). The
   binary runs at `natOpPinSets`.
@@ -751,7 +757,7 @@ execute the code as written. Under those assumptions, an exit 0 of the
 binary is an outcome covered by the IO model.
 
 For the default lean4export invocation,
-[`runArgs_accept`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Driver/Main.lean#L333-L337)
+[`runArgs_accept`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Driver/Main.lean#L338-L342)
 connects exit 0 in the model to parsing the snapshot's bytes and
 acceptance by the declaration fold. The run theorems in §1 give the
 corresponding statements for the covered argument lists.
@@ -986,6 +992,27 @@ The structure rescue applies to every instance of a structure with η,
 including an instance that is a proposition. A stuck proof `h` of `And a b`
 is replaced by `And.intro a b h.1 h.2`, so `And.rec` reduces even when `h`
 is an opaque theorem.
+
+A recursor that fires repeatedly on its own induction hypotheses is a
+loop. When head normalization reduces an induction hypothesis that an
+earlier step produced, the checker specialises the recursor to its
+parameters, motives and minor premises
+([`LoopSpec.lean`](./ConLeche/Cached/LoopSpec.lean)). It normalizes each
+rule of the specialised recursor once, unfolding definitions, and then
+reuses it for every further step of the loop. The checker does this only
+within `whnf`, which unfolds definitions anyway. Lazy unfolding compares
+the original recursors.
+
+The pure checker does not specialise recursors, so this mechanism needs no
+place in the model. [`whnfTopC_spec`](./ConLeche/Verify/Cached/LoopWhnfC.lean)
+proves that every answer of the cached `whnf` is an answer of the pure one.
+Inside `whnf`, a constant that no input can contain stands for a specialised
+recursor. Before a term leaves `whnf`, the checker replaces each such
+constant by the original recursor at its parameters, motives and minor
+premises. The central lemma,
+[`OpenLe.fire`](./ConLeche/Verify/Cached/LoopInv.lean), says that applying
+the normalized rule has the same result as applying the original one and
+then normalizing.
 
 ### Type inference
 
@@ -1351,7 +1378,7 @@ For `Nat.pow` and `Nat.shiftLeft`, the checker can refuse an operation before
 computing its result based on its operands. It also refuses an exponent that
 does not fit in 32 bits, and a shift count that does not fit in 32 bits when
 the shifted value is nonzero
-([`natOpRefusal`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/StateC.lean#L237-L250)).
+([`natOpRefusal`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/StateC.lean#L331-L344)).
 A refusal rejects the declaration.
 
 ## 7. The set-theory assumption
@@ -1710,6 +1737,10 @@ ConLeche uses the following conversion and elimination rules:
 * Opaque theorems and the order of recursor reduction can make conversion
   incomplete: the checker can reject a declaration that Lean accepts by
   reducing a proof (§3).
+* A recursor that loops is specialised to its parameters, motives and minor
+  premises, and its rules are normalized once (§3). This changes the cost of
+  a reduction, not its result. The option `--no-loop-partial-evaluation` turns
+  it off.
 * When one side is a closed, fully applied constructor of a type that is
   never a proposition, has no η law and is not `Nat`, the other side is
   head-normalized at once. The official kernel does this only for

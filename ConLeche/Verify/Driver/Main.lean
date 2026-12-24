@@ -66,7 +66,8 @@ theorem append_ne {other l : String} (d : String) (h : other.toList.isPrefixOf l
 theorem parseArgs_flag {s : String} (rest : List String) (a : Args) (h1 : s ≠ "--")
     (h2 : s ≠ "--verified") (h3 : s ≠ "--trusted") (h4 : s ≠ "--progress") (h5 : s ≠ "--olean")
     (h6 : s ≠ "--check-graph") (h7 : s ≠ "--module") (h8 : s ≠ "--modular")
-    (h9 : s ≠ "--compare") (h10 : s ≠ "--allow-axioms") (h11 : s ≠ "--no-allow-axioms") :
+    (h9 : s ≠ "--compare") (h10 : s ≠ "--allow-axioms") (h11 : s ≠ "--no-allow-axioms")
+    (h12 : s ≠ "--loop-partial-evaluation") (h13 : s ≠ "--no-loop-partial-evaluation") :
     parseArgs (s :: rest) a =
       if let some v := flagValue "--progress=" s then
         match progressPace v with
@@ -122,7 +123,8 @@ theorem parseArgs_paths (T D : String) (rest : List String) (a : Args) :
   rw [parseArgs_flag _ _ (append_ne _ (by decide)) (append_ne _ (by decide))
       (append_ne _ (by decide)) (append_ne _ (by decide)) (append_ne _ (by decide))
       (append_ne _ (by decide)) (append_ne _ (by decide)) (append_ne _ (by decide))
-      (append_ne _ (by decide)) (append_ne _ (by decide)) (append_ne _ (by decide)),
+      (append_ne _ (by decide)) (append_ne _ (by decide)) (append_ne _ (by decide))
+      (append_ne _ (by decide)) (append_ne _ (by decide)),
     flagValue_other T (by decide) (by decide), flagValue_other T (by decide) (by decide),
     flagValue_other T (by decide) (by decide)]
   have hj : (("--trusted-search-path=" ++ T) == "--jobs") = false := by
@@ -135,7 +137,8 @@ theorem parseArgs_paths (T D : String) (rest : List String) (a : Args) :
   rw [parseArgs_flag _ _ (append_ne _ (by decide)) (append_ne _ (by decide))
       (append_ne _ (by decide)) (append_ne _ (by decide)) (append_ne _ (by decide))
       (append_ne _ (by decide)) (append_ne _ (by decide)) (append_ne _ (by decide))
-      (append_ne _ (by decide)) (append_ne _ (by decide)) (append_ne _ (by decide)),
+      (append_ne _ (by decide)) (append_ne _ (by decide)) (append_ne _ (by decide))
+      (append_ne _ (by decide)) (append_ne _ (by decide)),
     flagValue_other D (by decide) (by decide), flagValue_other D (by decide) (by decide),
     flagValue_natMax_searchPath, flagValue_other D (by decide) (by decide),
     flagValue_append]
@@ -163,7 +166,8 @@ theorem parseArgs_olean (dirs root : String) :
   rw [hfst, parseArgs_flag _ _ (append_ne _ (by decide)) (append_ne _ (by decide))
       (append_ne _ (by decide)) (append_ne _ (by decide)) (append_ne _ (by decide))
       (append_ne _ (by decide)) (append_ne _ (by decide)) (append_ne _ (by decide))
-      (append_ne _ (by decide)) (append_ne _ (by decide)) (append_ne _ (by decide)),
+      (append_ne _ (by decide)) (append_ne _ (by decide)) (append_ne _ (by decide))
+      (append_ne _ (by decide)) (append_ne _ (by decide)),
     flagValue_other dirs (by decide) (by decide), flagValue_other dirs (by decide) (by decide),
     flagValue_natMax_searchPath, flagValue_other dirs (by decide) (by decide),
     flagValue_append]
@@ -266,7 +270,8 @@ theorem parseArgs_graph (dirs root : String) :
   rw [hfst, parseArgs_flag _ _ (append_ne _ (by decide)) (append_ne _ (by decide))
       (append_ne _ (by decide)) (append_ne _ (by decide)) (append_ne _ (by decide))
       (append_ne _ (by decide)) (append_ne _ (by decide)) (append_ne _ (by decide))
-      (append_ne _ (by decide)) (append_ne _ (by decide)) (append_ne _ (by decide)),
+      (append_ne _ (by decide)) (append_ne _ (by decide)) (append_ne _ (by decide))
+      (append_ne _ (by decide)) (append_ne _ (by decide)),
     flagValue_other dirs (by decide) (by decide), flagValue_other dirs (by decide) (by decide),
     flagValue_natMax_searchPath, flagValue_other dirs (by decide) (by decide),
     flagValue_append]
@@ -360,7 +365,8 @@ theorem parseArgs_module (dirs root : String) :
   rw [hfst, parseArgs_flag _ _ (append_ne _ (by decide)) (append_ne _ (by decide))
       (append_ne _ (by decide)) (append_ne _ (by decide)) (append_ne _ (by decide))
       (append_ne _ (by decide)) (append_ne _ (by decide)) (append_ne _ (by decide))
-      (append_ne _ (by decide)) (append_ne _ (by decide)) (append_ne _ (by decide)),
+      (append_ne _ (by decide)) (append_ne _ (by decide)) (append_ne _ (by decide))
+      (append_ne _ (by decide)) (append_ne _ (by decide)),
     flagValue_other dirs (by decide) (by decide), flagValue_other dirs (by decide) (by decide),
     flagValue_natMax_searchPath, flagValue_other dirs (by decide) (by decide),
     flagValue_append]
@@ -426,7 +432,8 @@ theorem parseArgs_modular (dirs root : String) :
   rw [hfst, parseArgs_flag _ _ (append_ne _ (by decide)) (append_ne _ (by decide))
       (append_ne _ (by decide)) (append_ne _ (by decide)) (append_ne _ (by decide))
       (append_ne _ (by decide)) (append_ne _ (by decide)) (append_ne _ (by decide))
-      (append_ne _ (by decide)) (append_ne _ (by decide)) (append_ne _ (by decide)),
+      (append_ne _ (by decide)) (append_ne _ (by decide)) (append_ne _ (by decide))
+      (append_ne _ (by decide)) (append_ne _ (by decide)),
     flagValue_other dirs (by decide) (by decide), flagValue_other dirs (by decide) (by decide),
     flagValue_natMax_searchPath, flagValue_other dirs (by decide) (by decide),
     flagValue_append]
@@ -558,7 +565,8 @@ theorem parseArgs_compare (T D c s : String) :
   rw [hfst, parseArgs_flag _ _ (append_ne _ (by decide)) (append_ne _ (by decide))
       (append_ne _ (by decide)) (append_ne _ (by decide)) (append_ne _ (by decide))
       (append_ne _ (by decide)) (append_ne _ (by decide)) (append_ne _ (by decide))
-      (append_ne _ (by decide)) (append_ne _ (by decide)) (append_ne _ (by decide)),
+      (append_ne _ (by decide)) (append_ne _ (by decide)) (append_ne _ (by decide))
+      (append_ne _ (by decide)) (append_ne _ (by decide)),
     flagValue_other T (by decide) (by decide), flagValue_other T (by decide) (by decide),
     flagValue_other T (by decide) (by decide)]
   have hj : (("--trusted-search-path=" ++ T) == "--jobs") = false := by
@@ -571,7 +579,8 @@ theorem parseArgs_compare (T D c s : String) :
   rw [parseArgs_flag _ _ (append_ne _ (by decide)) (append_ne _ (by decide))
       (append_ne _ (by decide)) (append_ne _ (by decide)) (append_ne _ (by decide))
       (append_ne _ (by decide)) (append_ne _ (by decide)) (append_ne _ (by decide))
-      (append_ne _ (by decide)) (append_ne _ (by decide)) (append_ne _ (by decide)),
+      (append_ne _ (by decide)) (append_ne _ (by decide)) (append_ne _ (by decide))
+      (append_ne _ (by decide)) (append_ne _ (by decide)),
     flagValue_other D (by decide) (by decide), flagValue_other D (by decide) (by decide),
     flagValue_natMax_searchPath, flagValue_other D (by decide) (by decide),
     flagValue_append]

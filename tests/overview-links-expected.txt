@@ -95,15 +95,18 @@
     35      (accepted : (checkDecls cfg pins ds).isOk) :
     36      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) := by
 
-== ConLeche/Cached/Config.lean#L24-L31
-    24  structure Config where
-    25    /-- The checking mode. -/
-    26    mode : CheckMode := .verified
-    27    /-- The largest `Nat` numeral, in bytes, the core takes in or computes. -/
-    28    maxNatSize : Nat := maxNatSizeDefault
-    29    /-- Accept every well-formed axiom, `sorryAx` among them, as an ordinary constant.  For a
-    30    caller that checks the axioms itself; the theorems do not cover it. -/
-    31    allowAxioms : Bool := false
+== ConLeche/Cached/Config.lean#L25-L35
+    25  structure Config where
+    26    /-- The checking mode. -/
+    27    mode : CheckMode := .verified
+    28    /-- The largest `Nat` numeral, in bytes, the core takes in or computes. -/
+    29    maxNatSize : Nat := maxNatSizeDefault
+    30    /-- Specialise the recursor of a recursion that loops to its parameters, motives and minor
+    31    premises (`ConLeche/Cached/LoopSpec.lean`). -/
+    32    loopPartialEval : Bool := true
+    33    /-- Accept every well-formed axiom, `sorryAx` among them, as an ordinary constant.  For a
+    34    caller that checks the axioms itself; the theorems do not cover it. -/
+    35    allowAxioms : Bool := false
 
 == ConLeche/Model/StreamConsts.lean#L213-L219
    213  theorem checkDecls_consts {cfg : Config} (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
@@ -253,12 +256,12 @@
 == ConLeche/Frontend/CheckerIO.lean#L356
    356  def ModelIO (α : Type) : Type := FS → HS → Except IO.Error α → HS → Prop
 
-== ConLeche/Verify/Driver/Main.lean#L333-L337
-   333  theorem runArgs_accept {file : String} {fs : FS} {hs hs' : HS}
-   334      (h : (runArgs ["--", file] : ModelIO _) fs hs (.ok 0) hs') :
-   335      ∃ pre b r env, builtinPreludeE = .ok pre ∧ fs.file file = some b ∧
-   336        parseChunks [b] = .ok r ∧
-   337        Cached.checkDecls {} natOpPinSets (preparePrelude pre r.decls) = .ok env := by
+== ConLeche/Verify/Driver/Main.lean#L338-L342
+   338  theorem runArgs_accept {file : String} {fs : FS} {hs hs' : HS}
+   339      (h : (runArgs ["--", file] : ModelIO _) fs hs (.ok 0) hs') :
+   340      ∃ pre b r env, builtinPreludeE = .ok pre ∧ fs.file file = some b ∧
+   341        parseChunks [b] = .ok r ∧
+   342        Cached.checkDecls {} natOpPinSets (preparePrelude pre r.decls) = .ok env := by
 
 == ConLeche/Driver/CheckMain.lean#L465-L470
    465  theorem checkMainG_ndjson_accept {file : String} {cfg : Cached.Config}
@@ -773,21 +776,21 @@
    175      ∃ extra : List Declaration, (∀ d ∈ extra, d ∈ pre.decls.toList) ∧
    176        (preparePrelude pre ds).toList.Perm (ds.toList ++ extra) := by
 
-== ConLeche/Cached/StateC.lean#L237-L250
-   237  compute.  `a ^ b` has at most `natSizeBytes a * b` bytes, and a base
-   238  `≤ 1` gives `0` or `1`; `a <<< b` has about `natSizeBytes a + b / 8`
-   239  bytes, and `0 <<< b = 0`. -/
-   240  def natOpRefusal (maxNatSize : Nat) (op : NatBinOp) (a b : Nat) : Option CheckError :=
-   241    match op with
-   242    | .pow =>
-   243      if b > natCountMax then some (natCountTooBig "Nat.pow")
-   244      else if a > 1 && b != 0 && natSizeBytes a > maxNatSize / b then
-   245        some (.invalid "the kernel refused to evaluate `Nat.pow` because the result would \
-   246          exceed the maximum numeral size; raise it with --max-nat-size")
-   247      else none
-   248    | .shiftLeft =>
-   249      if a = 0 then none
-   250      else if b > natCountMax then some (natCountTooBig "Nat.shiftLeft")
+== ConLeche/Cached/StateC.lean#L331-L344
+   331  compute.  `a ^ b` has at most `natSizeBytes a * b` bytes, and a base
+   332  `≤ 1` gives `0` or `1`; `a <<< b` has about `natSizeBytes a + b / 8`
+   333  bytes, and `0 <<< b = 0`. -/
+   334  def natOpRefusal (maxNatSize : Nat) (op : NatBinOp) (a b : Nat) : Option CheckError :=
+   335    match op with
+   336    | .pow =>
+   337      if b > natCountMax then some (natCountTooBig "Nat.pow")
+   338      else if a > 1 && b != 0 && natSizeBytes a > maxNatSize / b then
+   339        some (.invalid "the kernel refused to evaluate `Nat.pow` because the result would \
+   340          exceed the maximum numeral size; raise it with --max-nat-size")
+   341      else none
+   342    | .shiftLeft =>
+   343      if a = 0 then none
+   344      else if b > natCountMax then some (natCountTooBig "Nat.shiftLeft")
 
 == ConLeche/SetTheory/Core.lean#L95-L133
     95  /-- A model of set theory of exactly the strength the checker needs:
@@ -1094,8 +1097,8 @@
 == ConLeche/Cached/ParsedC.lean#L405
    405    else if cv.name = sorryAxName then pure fe
 
-== ConLeche/Driver/Cli.lean#L143
-   143    "  --compare           Check SOLUTION, then CHALLENGE with its axioms and",
+== ConLeche/Driver/Cli.lean#L144
+   144    "  --compare           Check SOLUTION, then CHALLENGE with its axioms and",
 
 == ConLeche/Driver/Cli.lean#L139
    139    "  --jobs=N            Worker threads (default: one per hardware thread)",
@@ -1126,8 +1129,8 @@
    138  /-- **The set a term denotes**: see the module docstring. -/
    139  noncomputable def Expr.eval (model : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Nat → V) :
 
-== ConLeche/Driver/Cli.lean#L341
-   341  def runArgs {m : Type → Type} [CheckerIO m] (args : List String) : m UInt8 :=
+== ConLeche/Driver/Cli.lean#L347
+   347  def runArgs {m : Type → Type} [CheckerIO m] (args : List String) : m UInt8 :=
 
 == ConLeche/Frontend/CheckerIO.lean#L163
    163  class CheckerIO (m : Type → Type) extends Monad m, MonadExceptOf IO.Error m where
@@ -1151,8 +1154,8 @@
 == Main.lean#L95
     95  def main (args : List String) : IO Unit := do
 
-== ConLeche/Driver/Cli.lean#L341
-   341  def runArgs {m : Type → Type} [CheckerIO m] (args : List String) : m UInt8 :=
+== ConLeche/Driver/Cli.lean#L347
+   347  def runArgs {m : Type → Type} [CheckerIO m] (args : List String) : m UInt8 :=
 
 == Main.lean#L28
     28  def enableAbortOnNonlinear : IO Unit := do
@@ -1214,8 +1217,8 @@
 == ConLeche/Driver/Cli.lean#L138
    138    "  --trusted           Skip the checks only the proof needs; outside the theorem",
 
-== ConLeche/Driver/Cli.lean#L154
-   154    "  --constant=NAME     Check only NAME and what it mentions; repeatable",
+== ConLeche/Driver/Cli.lean#L155
+   155    "  --constant=NAME     Check only NAME and what it mentions; repeatable",
 
 == ConLeche/Frontend/Olean/View.lean#L82
     82  noncomputable def decodeModuleSpec (f : ModFiles) (level : OLeanLevel) : Option ModDecoded := do
@@ -1263,14 +1266,14 @@
     73          ¬ LoadsAt sp fs (!d.isModule) d.imports m' true
     74      | .server => False
 
-== ConLeche/Driver/Cli.lean#L157
-   157    "  --modular           Check each module of the closure on its own",
-
-== ConLeche/Driver/Cli.lean#L149
-   149    "  --olean             Read modules and their imports from .olean files",
-
 == ConLeche/Driver/Cli.lean#L158
-   158    "  --schedule          Check each module in its own --module process",
+   158    "  --modular           Check each module of the closure on its own",
+
+== ConLeche/Driver/Cli.lean#L150
+   150    "  --olean             Read modules and their imports from .olean files",
+
+== ConLeche/Driver/Cli.lean#L159
+   159    "  --schedule          Check each module in its own --module process",
 
 == ConLeche/MainTheorem.lean#L119-L135
    119  theorem main_modular (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}
@@ -1291,8 +1294,8 @@
    134        (∀ m n m', Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
    135          Olean.Sees (Driver.searchPathOf dirs) fs m n m' → model m n = model m' n) :=
 
-== ConLeche/Driver/Cli.lean#L166
-   166    "  --schedule-commands       Print the worker commands instead of running them",
+== ConLeche/Driver/Cli.lean#L167
+   167    "  --schedule-commands       Print the worker commands instead of running them",
 
 == ConLeche/Cached/Justify.lean#L72
     72  def justifiable : Declaration → Option ConstantVal
@@ -1306,8 +1309,8 @@
     66      ∃ bC rC, fs.file c = some bC ∧ parseChunks [bC] = .ok rC ∧
     67        ∃ model, IsModel V model (· ∈ constantsOf rC.decls.toList) :=
 
-== ConLeche/Driver/Cli.lean#L152
-   152    "  --trusted-search-path=DIRS",
+== ConLeche/Driver/Cli.lean#L153
+   153    "  --trusted-search-path=DIRS",
 
 == ConLeche/MainTheorem.lean#L93-L102
     93  theorem main_compare_model (V : Type w) [SetTheory V] {T D c s : String} {C S : Name} {fs : FS}

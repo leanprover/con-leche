@@ -35,6 +35,19 @@ open scoped Lean.Order
 
 variable {mode : CheckMode} {eager : Bool}
 
+/-- The two ways to head-normalise outside `whnf`'s loop, by the pure core's flag. -/
+@[expose] def CoreAt.ofCheap : Bool → CoreAt
+  | true => .cheap
+  | false => .full
+
+@[conleche_grind =] theorem CoreAt.ofCheap_isCheap (c : Bool) : (CoreAt.ofCheap c).isCheap = c := by
+  cases c <;> rfl
+
+@[conleche_grind =] theorem CoreAt.ofCheap_inLoops (c : Bool) : (CoreAt.ofCheap c).inLoops = false := by
+  cases c <;> rfl
+
+@[conleche_grind =] theorem CoreAt.full_inLoops : CoreAt.full.inLoops = false := rfl
+
 /-- The cached conditional simulation at fuel `f`: every cached entry point simulates the corresponding pure entry point on
 well-scoped inputs.  Declared here so the per-body walks can
 take it as their induction hypothesis; the knot batch proves it at
@@ -43,7 +56,7 @@ structure SSimC (mode : CheckMode) (eager : Bool) (env : Env) (f : Nat) : Prop w
   whnfCore : ∀ {c : Bool} {s₀ : CState} {d : Nat} {i : Expr} {e : Expr},
     CSOK mode eager env s₀ → RelC i e → Expr.WScoped d e →
     SimC mode eager env s₀ (RelEC d)
-      (whnfCoreI mode (mkFEnv env) eager f c d i)
+      (whnfCoreI mode (mkFEnv env) eager f (.ofCheap c) d i)
       ((pureFns mode eager env).whnfCore c d e)
   whnf : ∀ {s₀ : CState} {d : Nat} {i : Expr} {e : Expr},
     CSOK mode eager env s₀ → RelC i e → Expr.WScoped d e →
@@ -99,10 +112,22 @@ variable {env : Env} {f : Nat}
 
 theorem SSimC.whnfCore_spec (ih : SSimC mode eager env f) {c : Bool} {s₀ : CState} {d : Nat}
     {i : Expr} (hs : CSOK mode eager env s₀) (hw : Expr.WScoped d i) :
-    ⦃fun s => s = s₀⦄ whnfCoreI mode (mkFEnv env) eager f c d i
+    ⦃fun s => s = s₀⦄ whnfCoreI mode (mkFEnv env) eager f (.ofCheap c) d i
     ⦃fun r s' => CSOK mode eager env s' ∧ (pureFns mode eager env).whnfCore c d i = .ok r ∧
       Expr.WScoped d r; ⊤⦄ :=
   (ih.whnfCore hs rfl hw).triple relEC_inv
+
+theorem SSimC.whnfCoreFull_spec (ih : SSimC mode eager env f) {s₀ : CState} {d : Nat}
+    {i : Expr} (hs : CSOK mode eager env s₀) (hw : Expr.WScoped d i) :
+    ⦃fun s => s = s₀⦄ whnfCoreI mode (mkFEnv env) eager f .full d i
+    ⦃fun r s' => CSOK mode eager env s' ∧ (pureFns mode eager env).whnfCore false d i = .ok r ∧
+      Expr.WScoped d r; ⊤⦄ := ih.whnfCore_spec (c := false) hs hw
+
+theorem SSimC.whnfCoreCheap_spec (ih : SSimC mode eager env f) {s₀ : CState} {d : Nat}
+    {i : Expr} (hs : CSOK mode eager env s₀) (hw : Expr.WScoped d i) :
+    ⦃fun s => s = s₀⦄ whnfCoreI mode (mkFEnv env) eager f .cheap d i
+    ⦃fun r s' => CSOK mode eager env s' ∧ (pureFns mode eager env).whnfCore true d i = .ok r ∧
+      Expr.WScoped d r; ⊤⦄ := ih.whnfCore_spec (c := true) hs hw
 
 theorem SSimC.whnf_spec (ih : SSimC mode eager env f) {s₀ : CState} {d : Nat} {i : Expr}
     (hs : CSOK mode eager env s₀) (hw : Expr.WScoped d i) :
@@ -498,15 +523,32 @@ theorem NatBinOp.ofName?_none {c : Name} (h : NatBinOp.ofName? c = none) :
   simp only [not_or]; exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14⟩
 grind_pattern [conleche_grind] NatBinOp.ofName?_none => NatBinOp.ofName? c
 
+theorem isHotM_plain {at' : CoreAt} (hat : at'.inLoops = false) : isHotM at' = pure false := by
+  unfold isHotM; rw [hat]; rfl
+
+/-- Outside the loops nothing runs specialised. -/
+theorem isHotM_ofCheap_spec (c : Bool) {s₀ : CState} :
+    ⦃fun s => s = s₀⦄ isHotM (.ofCheap c) ⦃fun b s' => s' = s₀ ∧ b = false; ⊤⦄ := by
+  rw [isHotM_plain (CoreAt.ofCheap_inLoops c)]
+  exact triple_iff_run.mpr fun v s' h => by cases h; exact ⟨rfl, rfl⟩
+
+/-- `whnfArgI` outside the loops is `whnfI`. -/
+theorem whnfArgC_spec (ih : SSimC mode eager env f) {at' : CoreAt} (hat : at'.inLoops = false)
+    {s₀ : CState} {d : Nat} {i : Expr} (hs : CSOK mode eager env s₀) (hw : Expr.WScoped d i) :
+    ⦃fun s => s = s₀⦄ whnfArgI mode (mkFEnv env) eager f at' d i
+    ⦃fun r s' => CSOK mode eager env s' ∧ (pureFns mode eager env).whnf d i = .ok r ∧
+      Expr.WScoped d r; ⊤⦄ := by
+  rw [whnfArgI.eq_def, hat]; exact ih.whnf_spec hs hw
+
 /-- `reduceNatI` simulates its pure original. -/
 theorem reduceNatC_spec (ih : SSimC mode eager env f) {d : Nat} {i : Expr} {s₀ : CState}
     (hs : CSOK mode eager env s₀) (hw : Expr.WScoped d i) :
-    ⦃fun s => s = s₀⦄ reduceNatI mode (mkFEnv env) eager f d i
+    ⦃fun s => s = s₀⦄ reduceNatI mode (mkFEnv env) eager f .full d i
     ⦃fun o s' => CSOK mode eager env s' ∧ reduceNat (pureFns mode eager env) env d i = .ok o ∧
       OptWS d o; ⊤⦄ := by
   sym only [conleche_grind, reduceNat_nested, reduceNat.eq_1, reduceNat.eq_2,
       mkFEnv_natLit, rawNatLitC?_spec, nameIsC_eq, mkFEnv_byteLit] =>
-    vcgen [reduceNatI.eq_def, maxNatSizeM, ih.whnf_spec] <;> finish
+    vcgen [reduceNatI.eq_def, maxNatSizeM, whnfArgC_spec ih CoreAt.full_inLoops] <;> finish
 
 end Walks4
 
