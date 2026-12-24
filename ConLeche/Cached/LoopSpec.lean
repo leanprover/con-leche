@@ -69,7 +69,7 @@ def specConst (i : Nat) : Expr :=
 
 /-- The number of a specialised recursor's constant. -/
 def specNum? : Expr → Option Nat
-  | .fvar i (.fvar j _) => if i == j then some (i - specBase) else none
+  | .fvar i (.fvar j _) => if i == j && specBase ≤ i then some (i - specBase) else none
   | _ => none
 
 /-- Can `e` mention a specialised recursor?  (Read off the cached word; a term under more than
@@ -113,53 +113,62 @@ def SpecRec.unfold (sr : SpecRec) (args : Array Expr) : Expr :=
   let (o, i) := m
   (o.insert e r, match r with | some r => i.insert r e | none => i)
 
+/-- The answer for `e`, memoized. -/
+@[inline] def memoOut (e : Expr)
+    (x : StateM (Std.HashMap Expr (Option Expr) × Std.HashMap Expr Expr) (Option Expr)) :
+    StateM (Std.HashMap Expr (Option Expr) × Std.HashMap Expr Expr) (Option Expr) := do
+  match (← get).1[e]? with
+  | some r => pure r
+  | none =>
+    let r ← x
+    modify (recordOut e r)
+    pure r
+
 /-- Unfold every specialised recursor in the spine `e args` (each argument with the fact that it
 has changed); `none` where there is none, so that a term without one stays the same object.  The
 memo is the declaration's (`LoopState.outC`): equal terms leave the loop as one object.  A spine's
 entry is its topmost node. -/
 def unspecGo (specs : Array SpecRec) (e : Expr) (args : List (Expr × Bool)) :
-    StateM (Std.HashMap Expr (Option Expr) × Std.HashMap Expr Expr) (Option Expr) := do
-  if !mentionsSpec e then return spine none else
+    StateM (Std.HashMap Expr (Option Expr) × Std.HashMap Expr Expr) (Option Expr) :=
+  if !mentionsSpec e then pure (spine none) else
   match e with
-  | .app f a => do
-    if args.isEmpty then if let some r := (← get).1[e]? then return r
-    let a' ← unspecGo specs a []
-    let r ← unspecGo specs f ((a'.getD a, a'.isSome) :: args)
-    if args.isEmpty then modify (recordOut e r)
-    return r
+  | .app f a =>
+    if args.isEmpty then memoOut e do
+      let a' ← unspecGo specs a []
+      unspecGo specs f [(a'.getD a, a'.isSome)]
+    else do
+      let a' ← unspecGo specs a []
+      unspecGo specs f ((a'.getD a, a'.isSome) :: args)
   | .fvar .. =>
     match (specNum? e).bind (specs[·]?) with
-    | some sr => return some (sr.unfold (args.map (·.1)).toArray)
-    | none => return spine none
-  | .bvar _ | .sort _ | .lit _ | .const .. => return spine none
+    | some sr => pure (some (sr.unfold (args.map (·.1)).toArray))
+    | none => pure (spine none)
+  | .bvar _ | .sort _ | .lit _ | .const .. => pure (spine none)
   | .lam t b => do
-    if let some r := (← get).1[e]? then return spine r
-    let t' ← unspecGo specs t []
-    let b' ← unspecGo specs b []
-    let r := if t'.isNone && b'.isNone then none else some (Expr.lam (t'.getD t) (b'.getD b))
-    modify (recordOut e r)
-    return spine r
+    let r ← memoOut e do
+      let t' ← unspecGo specs t []
+      let b' ← unspecGo specs b []
+      pure (if t'.isNone && b'.isNone then none else some (Expr.lam (t'.getD t) (b'.getD b)))
+    pure (spine r)
   | .forallE t b => do
-    if let some r := (← get).1[e]? then return spine r
-    let t' ← unspecGo specs t []
-    let b' ← unspecGo specs b []
-    let r := if t'.isNone && b'.isNone then none else some (Expr.forallE (t'.getD t) (b'.getD b))
-    modify (recordOut e r)
-    return spine r
+    let r ← memoOut e do
+      let t' ← unspecGo specs t []
+      let b' ← unspecGo specs b []
+      pure (if t'.isNone && b'.isNone then none else some (Expr.forallE (t'.getD t) (b'.getD b)))
+    pure (spine r)
   | .letE t v b => do
-    if let some r := (← get).1[e]? then return spine r
-    let t' ← unspecGo specs t []
-    let v' ← unspecGo specs v []
-    let b' ← unspecGo specs b []
-    let r := if t'.isNone && v'.isNone && b'.isNone then none
-      else some (Expr.letE (t'.getD t) (v'.getD v) (b'.getD b))
-    modify (recordOut e r)
-    return spine r
+    let r ← memoOut e do
+      let t' ← unspecGo specs t []
+      let v' ← unspecGo specs v []
+      let b' ← unspecGo specs b []
+      pure (if t'.isNone && v'.isNone && b'.isNone then none
+        else some (Expr.letE (t'.getD t) (v'.getD v) (b'.getD b)))
+    pure (spine r)
   | .proj sn i b => do
-    if let some r := (← get).1[e]? then return spine r
-    let r := (← unspecGo specs b []).map (Expr.proj sn i ·)
-    modify (recordOut e r)
-    return spine r
+    let r ← memoOut e do
+      let b' ← unspecGo specs b []
+      pure (b'.map (Expr.proj sn i ·))
+    pure (spine r)
 where
   /-- The head's answer applied to the arguments. -/
   spine (r : Option Expr) : Option Expr :=

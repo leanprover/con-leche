@@ -145,7 +145,7 @@ theorem specNum?_WScoped {d : Nat} {e : Expr} (h : WScoped d e) : specNum? e = n
   unfold specNum?
   split
   · simp only [WScoped] at h
-    rw [ite_eq_right (by simp only [beq_iff_eq]; omega)]
+    rw [ite_eq_right (by simp only [Bool.and_eq_true, beq_iff_eq]; omega)]
   · rfl
 
 /-- **A well-scoped term mentions no specialised recursor.** -/
