@@ -309,19 +309,21 @@ def isAppliedLit : Expr → Bool
     | _ => false
   | _ => false
 
-/-- **An open major premise `Nat.succ t`** has the field `t` only where `t` is a literal, or known to
-be a field already (the variable `LoopState.natVar`).  `Nat.succ (1 + 1)` head-normalises to the
-literal `3`, so its field is `2`, not `1 + 1`: the ι step waits for the instance. -/
+/-- **Can an open constructor application `e` be a major premise as it stands?**  `Nat.succ t` has the
+field `t` only where `t` is a literal, or known to be a field already (the variable `nv`,
+`LoopState.natVar`).  `Nat.succ (1 + 1)` head-normalises to the literal `3`, so its field is `2`, not
+`1 + 1`: the ι step waits for the instance. -/
+def isOpenCtor (nv : Option Nat) (e : Expr) : Bool :=
+  if e.isNatSuccApp then
+    match e with
+    | .app _ (.lit _) => true
+    | .app _ (.bvar i) => nv == some i
+    | _ => false
+  else !isAppliedLit e
+
+/-- The view of an open major premise (`isOpenCtor`). -/
 def openMajorView (v : MajorView) : CheckCM MajorView := do
-  match v.expr with
-  | .app (.const c []) t =>
-    if c == natSuccName then
-      match t, (← get).loops.natVar with
-      | .lit _, _ => pure v
-      | .bvar i, some j => pure (if i == j then v else .stuck v.expr)
-      | _, _ => pure (.stuck v.expr)
-    else pure (if isAppliedLit v.expr then .stuck v.expr else v)
-  | e => pure (if isAppliedLit e then .stuck e else v)
+  if isOpenCtor (← get).loops.natVar v.expr then pure v else pure (.stuck v.expr)
 
 /-- The variable of `openMajorView` in the rule `rl` of a specialised recursor. -/
 def SpecRec.natVar (sr : SpecRec) (fe : FEnv) (rl : RecRule) : Option Nat :=

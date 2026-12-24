@@ -489,4 +489,34 @@ theorem _root_.ConLeche.SuccField.of_lit (hE : LoopEnv env) {E x t : Expr}
     · exact nomatch ht
   · subst ht; exact .of_whnf h
 
+theorem openMajorView_run {v v' : MajorView} {s s' : CState}
+    (h : openMajorView v s = .ok (v', s')) :
+    s = s' ∧ (v' = .stuck v.expr ∨ (v' = v ∧ isOpenCtor s.loops.natVar v.expr = true)) := by
+  unfold openMajorView at h
+  rw [run_get_bind] at h
+  split at h
+  · rename_i hc; obtain ⟨rfl, rfl⟩ := run_pure.mp h; exact ⟨rfl, .inr ⟨rfl, hc⟩⟩
+  · obtain ⟨rfl, rfl⟩ := run_pure.mp h; exact ⟨rfl, .inl rfl⟩
+
+/-- The instances of an open constructor application's field. -/
+theorem isOpenCtor_succ (hE : LoopEnv env) {nv : Option Nat} {t : Expr} {σ : List Expr}
+    (h : isOpenCtor nv (.app (.const natSuccName []) t) = true) (hσ : Closing mode eager env d nv σ)
+    (hb : t.looseBVarsBounded σ.length = true) :
+    SuccField mode eager env d ((unspec S t).instantiateLift σ) := by
+  have : (∃ l, t = .lit l) ∨ ∃ i, t = .bvar i ∧ nv = some i := by
+    unfold isOpenCtor at h
+    rw [ite_eq_left (by simp [isNatSuccApp])] at h
+    cases t with
+    | lit l => exact .inl ⟨l, rfl⟩
+    | bvar i => exact .inr ⟨i, rfl, by simpa using h⟩
+    | _ => exact nomatch h
+  rcases this with ⟨l, rfl⟩ | ⟨i, rfl, hi⟩
+  · exact .lit hE l
+  · simp only [looseBVarsBounded, decide_eq_true_eq] at hb
+    have := hσ.nat i σ[i] hi (List.getElem?_eq_getElem hb)
+    show SuccField mode eager env d (instantiateLift (.bvar i) σ)
+    rw [instantiateLift, ite_eq_right (by omega), dite_eq_left (by simpa using hb)]
+    simp only [Nat.sub_zero]
+    rwa [liftLooseBVars_eq_self (looseBVarsBounded_le (hσ.closed _ (List.getElem_mem _)) (Nat.zero_le _))]
+
 end ConLeche.Cached
