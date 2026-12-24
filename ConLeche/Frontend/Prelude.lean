@@ -12,11 +12,8 @@ public import ConLeche.Frontend.Prepare
 inductive basis blocks (`Eq`, `Nat`, `Empty`, `False`), the `Bool` block — every declaration the
 pin-certified `Nat` operations' install needs that is neither in the
 operation's own dependency closure nor a stream-certified operation
-itself — and the `And` block, which the fold pins (`andPinOk`,
-`ConLeche/Kernel/Basis.lean`) so that the stuck-proof rescue serving
-it is always available; the prelude supplies it to a stream that does
-not declare it.  `ConLeche/PinGen/Prelude.lean` computes the set
-mechanically (`pinnedPreludeMembers` adds `And`); the committed file is
+itself.  `ConLeche/PinGen/Prelude.lean` computes the set
+mechanically; the committed file is
 `pins/<toolchain>.prelude.ndjson`, regenerated with
 `lake exe natop-pins-export` and gated by `tests/pindump.sh`.
 
@@ -57,7 +54,7 @@ regenerates it and re-points this path (`tests/pindump.sh` checks
 both) — even when it adds no pin dump: the prelude is the repository
 toolchain's, the dumps are not (task #328). -/
 def builtinPreludeText : String :=
-  include_str "../../pins/leanprover-lean4-v4.36.0.prelude.ndjson"
+  include_str "../../pins/leanprover-lean4-v4.37.0.prelude.ndjson"
 
 /-- The parsed, indexed prelude: `Except` because a committed file can
 in principle be corrupted, and a prelude that does not parse must be a

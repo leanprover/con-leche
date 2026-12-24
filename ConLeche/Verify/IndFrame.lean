@@ -8,31 +8,14 @@ public section
 /-!
 # The opened-statement frame: towers, spines, and the cross-frame walk
 
-The `Expr`-level facts about the checker's telescope openers
-(`openPisAtFvars`, `instPisAt`, `instLamsAt`) that the iota bottoms'
-frame machinery consumes: leaf closure
-(`openPisAtFvars_leaves`, `instPisAt_leaves`, `instLamsAt_leaves`),
+The `Expr`-level facts about `openPisAtFvars` that the iota bottoms'
+frame machinery consumes: leaf closure (`openPisAtFvars_leaves`),
 loose-bvar bounds and scoping, lengths, and composition.  All V-free.
 -/
 
-set_option maxHeartbeats 1600000
 set_option linter.unusedVariables false
 
 namespace ConLeche.Verify
-
-
-/-- Indexing a list by its own `range` is mapping it. -/
-theorem map_range_getD {α β : Type} [Inhabited α] (xs : List α)
-    (g : α → β) :
-    (List.range xs.length).map (fun l => g (xs.getD l default)) = xs.map g := by
-  refine List.ext_getElem? ?_
-  intro i
-  rw [List.getElem?_map, List.getElem?_map]
-  rcases Nat.lt_or_ge i xs.length with h | h
-  · rw [List.getElem?_range h, List.getElem?_eq_getElem h]
-    simp [List.getD, List.getElem?_eq_getElem h]
-  · rw [List.getElem?_eq_none (by simp; omega), List.getElem?_eq_none h]
-    rfl
 
 /-- Every free-variable leaf reachable from an opened telescope — from
 the opened body or from any opener's own annotation — is either a leaf
@@ -133,46 +116,6 @@ theorem openPisAtFvars_bounded :
         rcases List.mem_cons.mp hx with rfl | hx'
         · exact hb'.1
         · exact hanns x hx'
-
-/-- `instPisAt` keeps everything at loose-bvar level zero. -/
-theorem instPisAt_bounded :
-    ∀ (sp : List Expr) {ty : Expr} {ds : List Expr} {rs : Expr},
-      Expr.instPisAt sp ty = some (ds, rs) →
-      ty.looseBVarsBounded 0 = true →
-      (∀ a ∈ sp, a.looseBVarsBounded 0 = true) →
-      (∀ x ∈ ds, x.looseBVarsBounded 0 = true) ∧
-        rs.looseBVarsBounded 0 = true := by
-  intro sp
-  induction sp with
-  | nil =>
-    intro ty ds rs h hb _
-    simp only [Expr.instPisAt, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h
-    exact ⟨(fun x hx => nomatch hx), hb⟩
-  | cons a sp ih =>
-    intro ty ds rs h hb hsp
-    match ty, h with
-    | .forallE dom body, h =>
-      simp only [Expr.instPisAt] at h
-      cases h1 : Expr.instPisAt sp (body.instantiate1 a) with
-      | none => rw [h1] at h; exact nomatch h
-      | some p =>
-        rw [h1] at h
-        simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl⟩ := h
-        have hb' : dom.looseBVarsBounded 0 = true ∧
-            body.looseBVarsBounded 1 = true := by
-          revert hb
-          simp [Expr.looseBVarsBounded]
-        obtain ⟨hds, hrs⟩ := ih h1
-          (Expr.looseBVarsBounded_instantiate1_gen
-            (hsp a List.mem_cons_self) hb'.2)
-          (fun b hb2 => hsp b (List.mem_cons_of_mem _ hb2))
-        refine ⟨?_, hrs⟩
-        intro x hx
-        rcases List.mem_cons.mp hx with rfl | hx'
-        · exact hb'.1
-        · exact hds x hx'
 
 /-- The opener returns one variable per binder. -/
 theorem openPisAtFvars_length :
@@ -298,7 +241,6 @@ theorem openPisAtFvars_WScoped :
     | letE b c d => exact nomatch h
     | lit l => exact nomatch h
     | proj s k e => exact nomatch h
-
 
 /-- Each opened variable's annotation is scoped at its own depth. -/
 theorem openPisAtFvars_typeWScoped :

@@ -3,10 +3,10 @@
 (lean4#15351 with lean4#15371): `andConst h` is
 `And.rec (fun _ _ => 1) h`, applied to a proof of `True ∧ True` built
 from Coquand's paradox (via `propext`), which has no weak head normal
-form.  The `And` rescue on the major *as found* fabricates
-`And.intro True True h.1 h.2` from the major's type (its type check
-and the proof-irrelevance certificate read only types), and the rule
-fires without reducing the proof: `1 = 1`.
+form.  The structure rescue on the major *as found* fabricates
+`And.intro True True h.1 h.2` from the major's type (task #669: `And`
+like any η structure), and the rule fires without reducing the proof:
+`1 = 1`.
 
 Before task #342 R2 the major was head-normalized first: the loop never
 returned and overflowed the native stack (exit 134).  Today: accept, as

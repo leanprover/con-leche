@@ -86,7 +86,7 @@ with `Vec α n` the vectors of length `n`.
 
 @sec:ind-checks classifies each field by the shape of its domain as
 ordinary or reflexive. The checker does this with
-#src("ConLeche/Kernel/Inductives/Positivity.lean", 928, 971)[one walk over the constructors],
+#src("ConLeche/Kernel/Inductives/Positivity.lean", 926, 969)[one walk over the constructors],
 the same for every block, which also looks through containers. On a
 block of §4's shape only the first three cases below apply, and they
 give exactly §4's classification.
@@ -98,7 +98,7 @@ $I thick arrow(x)$ of the type being defined to the block's parameters
 is replaced by a variable $X$, a _hole_, standing for that whole application (a family
 over the indices). For this to catch every occurrence, the walk is
 preceded by a
-#src("ConLeche/Kernel/Inductives/Positivity.lean", 1028, 1042)[uniformity check]:
+#src("ConLeche/Kernel/Inductives/Positivity.lean", 1026, 1040)[uniformity check]:
 the type being defined occurs in a constructor only applied to exactly
 the block's parameters, at the block's own levels, and in no
 parameter's domain. A _frame_ is one type whose constructors are being
@@ -107,7 +107,7 @@ _root_ frame) or a container instantiation met in a field, such as
 $List$ at $Tree thick alpha$. A container's frame has holes of its own: in
 $List$'s constructors the application $List thick alpha$ of the
 container to its own parameter is replaced by a hole $Y$
-#src("ConLeche/Kernel/Inductives/Positivity.lean", 588, 594)[_before_ $alpha$ is instantiated],
+#src("ConLeche/Kernel/Inductives/Positivity.lean", 587, 593)[_before_ $alpha$ is instantiated],
 so it is not confused with an application at another instantiation.
 Frames nest: walking one may meet another container, whose frame is
 walked inside it. At any point the _types in progress_ are the type
@@ -118,17 +118,17 @@ fields of $ListCons$ are $X$, standing for $Tree thick alpha$, and
 $Y$, standing for $List thick (Tree thick alpha)$.
 
 *The cases.* The walk first puts a field's domain in
-#src("ConLeche/Kernel/Inductives/Positivity.lean", 934)[weak head normal form]
+#src("ConLeche/Kernel/Inductives/Positivity.lean", 932)[weak head normal form]
 $w$, and every case reads $w$, never the domain's syntax, so a
 container reached only by unfolding a definition counts as one. Inside
 the current frame, the cases are these.
 
 + _Ordinary._ If $w$ mentions no type in progress, the field is
-  #src("ConLeche/Kernel/Inductives/Positivity.lean", 936, 937)[_ordinary_].
+  #src("ConLeche/Kernel/Inductives/Positivity.lean", 934, 935)[_ordinary_].
 + _A Π-type._ If $w$ is $forall (z : A). thin B$, the domain $A$ must
   not mention a type in progress, or the block is rejected as not
   positive, and
-  #src("ConLeche/Kernel/Inductives/Positivity.lean", 939, 946)[the walk continues with $B$],
+  #src("ConLeche/Kernel/Inductives/Positivity.lean", 937, 944)[the walk continues with $B$],
   $z$ a new variable. The binders passed form the field's telescope.
 + _A hole._ If $w$ is a hole applied to arguments, the arguments (the
   indices of the type the hole stands for) must all be present and
@@ -137,12 +137,12 @@ the current frame, the cases are these.
   Π-type was passed). The hole of a container frame, this one or an
   enclosing one, stands for an instantiation in progress, such as the
   tail of a $ListCons$, and
-  #src("ConLeche/Kernel/Inductives/Positivity.lean", 950, 964)[is accepted].
+  #src("ConLeche/Kernel/Inductives/Positivity.lean", 948, 962)[is accepted].
 + _A container._ If $w$ is a stored inductive type $C$ at levels
   $arrow(u)$ applied to arguments, where $C$ is neither one of the
   block's types nor the quotient type, the first $k_C$ arguments ($C$'s
   parameter count) are its parameters $arrow(D)$, the rest its indices.
-  #src("ConLeche/Kernel/Inductives/Positivity.lean", 890, 915)[It is required]
+  #src("ConLeche/Kernel/Inductives/Positivity.lean", 889, 913)[It is required]
   that
   - the indices mention no type in progress (they may mention earlier
     fields, as the $n$ of $sans("Vec") thick (sans("TV") thick alpha) thick n$
@@ -152,13 +152,13 @@ the current frame, the cases are these.
     telescope;
   - $arrow(u)$ has $C$'s number of levels, and every index of $C$ is
     supplied;
-  - #src("ConLeche/Kernel/Inductives/Positivity.lean", 602, 638)[$C$'s index telescope at $arrow(D)$]
+  - #src("ConLeche/Kernel/Inductives/Positivity.lean", 601, 637)[$C$'s index telescope at $arrow(D)$]
     mentions no type in progress, and $C$'s sort is equivalent to the
     block's.
   The parameters may mention the types in progress anywhere, as in
   $List thick (Nat -> Tree thick alpha)$; the frame decides whether
   that is positive. Then
-  #src("ConLeche/Kernel/Inductives/Positivity.lean", 870, 879)[the instantiation $C.\{arrow(u)\} thick arrow(D)$ is looked up].
+  #src("ConLeche/Kernel/Inductives/Positivity.lean", 869, 878)[the instantiation $C.\{arrow(u)\} thick arrow(D)$ is looked up].
   If it is in progress, it is rejected: its syntactic occurrences
   have become its hole, so meeting it as a type here means reduction
   produced it. Otherwise its frame is walked, as described next,
@@ -166,14 +166,14 @@ the current frame, the cases are these.
   then _nested_, under the binders it passed.
 + _Anything else_, such as the type being defined at other levels, a
   variable that is not a hole, or a quotient, is
-  #src("ConLeche/Kernel/Inductives/Positivity.lean", 962, 970)[rejected].
+  #src("ConLeche/Kernel/Inductives/Positivity.lean", 960, 968)[rejected].
 
 *Walking a frame.* At an instantiation $C.\{arrow(u)\} thick arrow(D)$,
 the walk checks that $C.\{arrow(u)\} thick arrow(D)$ has a type, and
-#src("ConLeche/Kernel/Inductives/Positivity.lean", 809, 826)[introduces a hole for it]:
+#src("ConLeche/Kernel/Inductives/Positivity.lean", 808, 825)[introduces a hole for it]:
 a variable standing for the container's type former applied at this
 instantiation. It then
-#src("ConLeche/Kernel/Inductives/Positivity.lean", 693, 742)[takes each of $C$'s constructors in turn]:
+#src("ConLeche/Kernel/Inductives/Positivity.lean", 692, 741)[takes each of $C$'s constructors in turn]:
 
 - its stored type at $arrow(u)$, the frame's applications replaced by
   the holes and the parameters instantiated at $arrow(D)$, must be a
@@ -185,7 +185,7 @@ instantiation. It then
 - the constructor's walked type is recorded, every hole read back as
   the application it stands for, for the recursors below.
 
-#src("ConLeche/Kernel/Inductives/Positivity.lean", 1065, 1073)[The root frame]
+#src("ConLeche/Kernel/Inductives/Positivity.lean", 1063, 1071)[The root frame]
 is the same loop over the block's own constructors.
 
 On $Tree$, the field of type $List thick (Tree thick alpha)$ meets the container case at $List$ with the
@@ -210,7 +210,7 @@ installed.
   mutual block, with a copy of the container per instantiation;
   con-leche builds no auxiliary type, walks the container at the
   instantiation (#overview(5)), and
-  #src("ConLeche/Kernel/Inductives/Positivity.lean", 398, 404)[records the instantiations it accepted]
+  #src("ConLeche/Kernel/Inductives/Positivity.lean", 397, 403)[records the instantiations it accepted]
   and, where it can, does not walk an accepted one again.
 ]
 
@@ -295,7 +295,7 @@ fires comparing nothing, as for a simple block. The constructor's fields
 are what follows its own parameters.
 
 *Large elimination.* A nested block may eliminate into every sort only
-if #src("ConLeche/Kernel/Inductives/BlockRec.lean", 82, 84)[its sort is never zero]
+if #src("ConLeche/Kernel/Inductives/BlockRec.lean", 84, 86)[its sort is never zero]
 (#src("ConLeche/Kernel/Inductives/GenRec.lean", 558, 562)[where the checker enforces it]),
 as in the official kernel. A nested proposition eliminates only into
 $sans("Prop")$, and the subsingleton criterion is never asked of a
@@ -308,7 +308,7 @@ nested block.
   and each class is then checked: the type being defined at the
   block's levels and parameters, or
   #src("ConLeche/Kernel/Inductives/RecCheck.lean", 253, 290)[a stored inductive type, not the quotient, whose parameters mention the type being defined and nothing but the block's parameters, in the block's sort].
-  #src("ConLeche/Kernel/Inductives/Positivity.lean", 1119, 1127)[Every class other than the type being defined is walked]
+  #src("ConLeche/Kernel/Inductives/Positivity.lean", 1117, 1125)[Every class other than the type being defined is walked]
   as a container met at the root, so every class is an instantiation
   the walk visited. A field landing at a class for which the stream
   gives #src("ConLeche/Kernel/Inductives/GenRec.lean", 452, 455)[no recursor]
@@ -351,10 +351,10 @@ root's hole read as $W$ and the frame's own hole as its argument, the
 container's own family; the field ranges over its least fixed point
 $op("lfp")(H_W)$. Read as an operator of the two arguments, the
 container's operator is accessible by
-#src("ConLeche/Semantics/Inductives/HoleAcc.lean", 28, 33)[the same case-by-case argument as §4's],
-#src("ConLeche/Model/Inductives/ContAcc.lean", 13, 35)[run on the frame]\;
+#src("ConLeche/Model/Inductives/SupportPi.lean", 68, 79)[the same accessibility condition as in §4],
+#src("ConLeche/Model/Inductives/SupportNested.lean", 118, 137)[run on the frame]\;
 and
-#src("ConLeche/SetModel/Access.lean", 530, 540)[the least fixed point of such an operator is accessible in its first argument]:
+#src("ConLeche/SetModel/Access.lean", 607, 617)[the least fixed point of such an operator is accessible in its first argument]:
 the supports of an element's sub-values are collected along paths into
 one support, so $W |-> op("lfp")(H_W)$ is accessible. Monotonicity
 follows from accessibility as in §4. Nothing about the container's
@@ -362,10 +362,9 @@ parameter is recorded when it is installed: the walk at the
 instantiation is what makes the argument go through.
 
 #real[
-  For the recursor, con-leche also proves the walk's readings
-  #src("ConLeche/Semantics/Inductives/HoleAcc.lean", 28, 33)[monotone case by case]\;
-  at a container that compares the container's least fixed points at
-  two instantiations, #src("ConLeche/SetModel/HoleClose.lean", 17, 20)[by leastness].
+  For the recursor, con-leche uses the constructor's accessibility to
+  #src("ConLeche/Model/Inductives/VisitPair.lean", 101, 116)[transport a fit]
+  from the smaller valuation to the container's actual parameters.
 ]
 
 *The family.* The container lives in the block's sort (the container
@@ -400,8 +399,8 @@ induction over all the classes together: the induction principle of
 `Tree`'s family, which at the nested field `List (Tree α)` hands over
 to the induction principle of `List`'s family at that instantiation,
 and so on as deep as the walk went
-(#src("ConLeche/SetModel/NestRec.lean", 8, 46)[the induction over the classes],
-#src("ConLeche/SetModel/NestRecCls.lean", 6, 29)[read at the recursors' classes]).
+(#src("ConLeche/Model/Inductives/Induct.lean", 65, 92)[the induction over the classes],
+#src("ConLeche/Model/Inductives/ClassDatum.lean", 305, 311)[read at the recursors' classes]).
 Each recursor is then this relation restricted to its class, curried
 over its arguments.
 
@@ -410,7 +409,7 @@ $TreeRec1$ the major is an application of a constructor of `List`.
 The recursor's fit puts its value in the class at the recursor's
 parameters, and `List`'s fixed-point equation at that instantiation
 identifies its constructor and fields with the rule's
-(#src("ConLeche/Model/Inductives/GenRecLaw.lean", 170, 173)[the graph's equation, lifted to the law]).
+(#src("ConLeche/Model/Inductives/FiringLaws.lean", 294, 300)[the graph's equation, lifted to the law]).
 
 The family, the recursors and their $iota$ laws are what the
 installation argument of @sec:ind-model reads, so a nested block

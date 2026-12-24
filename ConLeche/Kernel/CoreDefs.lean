@@ -16,7 +16,7 @@ the literal shapes and their guards (`natLitToConstructor`,
 `rawNatLit?`), the certified `Nat` operations' names, recurrences,
 reducts and pins (`natOpNames`, `natDivModNames`, `natOpEquations`,
 `natOpResult`, `natOpStoredOk`, …), the structure-η fabrications
-(`etaProjs`, `etaFabArgsE`, `andRescueSlots`), the rule
+(`etaProjs`, `etaFabArgsE`), the rule
 data (`etaRescueTable?`, `recFireComparands`), the ι case split
 (`iotaCtorNeverProp`, `iotaCase3`) and the tower entry's readers
 (`projGuardRows`, `ProjEntry.typeAt`).
@@ -1415,22 +1415,6 @@ def projGuardRows (find? : Name → Option ConstantInfo) (entry : ProjEntry)
     | none => none
   | none => none
 
-/-- **`And`'s projection slots, ready to fire**: the two
-tower entries of `And` are stored and name the rule's constructor at the
-major's parameter count.  The gate of `majorToCtor`'s `And` branch;
-abstracted over the lookup so the indexed twin
-(`FEnv.andRescueSlotsF`) shares the body. -/
-def andRescueSlotsOf (findProj? : Name → Nat → Option ProjEntry)
-    (ctor : Name) (nP : Nat) : Bool :=
-  (List.range 2).all fun j =>
-    match findProj? andName j with
-    | some e => e.ctor == ctor && e.numParams == nP && e.numFields == 2
-    | none => false
-
-/-- `andRescueSlotsOf` at the plain environment. -/
-def andRescueSlots (env : Env) (ctor : Name) (nP : Nat) : Bool :=
-  andRescueSlotsOf env.findProj? ctor nP
-
 /-- **The structure-η rescue's standing condition, at use**: the single
 rule's constructor `ctor` (stored as `cvj`) is the constructor of its
 family's projection table `tbl?` (the family `cvT` structure-like,
@@ -1440,13 +1424,12 @@ all of them up; nothing about it is stored.
 
 The level-parameter conjunct is what lets the rescue fabricate the
 constructor application at the major type's levels without comparing
-the two lists per call.  `And.intro` is left to `And`'s own rescue. -/
+the two lists per call. -/
 def etaRescueTable? (tbl? : Option ProjTable) (ctor : Name) (cvj cvT : ConstantVal)
     (caps : IndCaps) : Option ProjTable :=
   match tbl? with
   | some tbl =>
-    if caps.eta && tbl.ctor == ctor && cvj.levelParams == cvT.levelParams &&
-        ctor != andIntroName then some tbl
+    if caps.eta && tbl.ctor == ctor && cvj.levelParams == cvT.levelParams then some tbl
     else none
   | none => none
 
@@ -1462,7 +1445,7 @@ theorem etaRescueTable?_inv {tbl? : Option ProjTable} {ctor : Name} {cvj cvT : C
     · rename_i h'
       simp only [Bool.and_eq_true, beq_iff_eq] at h'
       cases h
-      exact ⟨rfl, h'.1.1.1, h'.1.1.2, h'.1.2⟩
+      exact ⟨rfl, h'.1.1, h'.1.2, h'.2⟩
     · exact nomatch h
   · exact nomatch h
 

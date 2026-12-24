@@ -1,6 +1,8 @@
 module
 
 public import ConLeche.Model.Env.Lfp
+import ConLeche.SetModel.IdxTuple
+import ConLeche.SetModel.PiTeleSort
 
 public section
 
@@ -42,6 +44,16 @@ the block's universe. -/
 @[expose] noncomputable def holeTy (ψ : Name → Nat) (ps : List V) (t : Nat) : V :=
   piTele (D.ids t ψ ps) fun _ => (univ (D.w ψ) : V)
 
+theorem idx_eq_of_holeTy {ψ : Name → Nat} {ps qs : List V} {c : Nat}
+    (h : D.holeTy ψ ps c = D.holeTy ψ qs c) : D.idx ψ ps c = D.idx ψ qs c := by
+  unfold holeTy at h
+  unfold LfpDatum.idx
+  refine SetTheory.ext fun t => ⟨fun ht => ?_, fun ht => ?_⟩
+  · obtain ⟨is, his, rfl⟩ := ConLeche.SetModel.mem_towerSet_elim' ht
+    exact ptAt_mkTower_mem ((piTele_univ_fitsS_iff h is).1.mp his)
+  · obtain ⟨is, his, rfl⟩ := ConLeche.SetModel.mem_towerSet_elim' ht
+    exact ptAt_mkTower_mem ((piTele_univ_fitsS_iff h is).1.mpr his)
+
 /-- **A hole value inhabits its member's hole type** at a tuple of families of types. -/
 theorem holeVal_mem (hkN : D.k ≤ D.N) {ψ : Name → Nat} {ps : List V} {X : Nat → V}
     (hX : InTupleSpaceU (D.w ψ) D.N (D.idx ψ ps) X) {t : Nat} (ht : t < D.k) :
@@ -54,13 +66,6 @@ theorem holes_mem (hkN : D.k ≤ D.N) {ψ : Name → Nat} {ps : List V} {X : Nat
     (hX : InTupleSpaceU (D.w ψ) D.N (D.idx ψ ps) X) :
     ∀ m, m < D.k → (D.holes ψ ps X).getD m empty ∈ˢ D.holeTy ψ ps m := fun m hm => by
   rw [holes_getD hm]; exact holeVal_mem hkN hX hm
-
-/-- The holes depend on the tuple only through its member components. -/
-theorem holes_congr {ψ : Name → Nat} {ps : List V} {X Y : Nat → V}
-    (h : ∀ m, m < D.k → X m = Y m) : D.holes ψ ps X = D.holes ψ ps Y := by
-  unfold holes holeVal
-  refine List.map_congr_left fun m hm => ?_
-  rw [h m (List.mem_range.mp hm)]
 
 end LfpDatum
 

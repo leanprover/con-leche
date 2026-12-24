@@ -1,17 +1,15 @@
 #!/usr/bin/env python3
-"""Forge streams that exhaust the level comparison's fuel
-(`Level.defaultFuel`, `ConLeche/Kernel/Level.lean`).
+"""Forge streams with 10001-deep level chains.
 
-`leqCore` takes fuel because its termination argument is nontrivial;
-running out is OUR resource limit, so it must DECLINE (exit 2), never
-reject (charter item 9).  The comparison peels one `max` per unit of
-fuel along its left spine, so a level
+Until task #677 the level comparison (`leqCore`) took fuel (10000) and
+DECLINED on its exhaustion; these streams exhausted it.  Since task #677
+the comparison is total (the guarded normal form, `Level.norm`), and the
+streams pin that a deep chain is compared, and accepted.  A level
 
     M = max (max (… (max u u) …) u) u        (FUEL + 1 nested `max`)
 
-which `simplify` leaves alone (it only merges `succ`s) and which official
-normalises to `u` (`level.cpp`, `normalize` flattens, sorts and dedups
-`max` arguments) exhausts it at `isEquiv M u`.
+is `u`, which official normalises away (`level.cpp`, `normalize`
+flattens, sorts and dedups `max` arguments).
 
   level_fuel_const   `inductive A.{u} : Type | mk : A`, then
       `def d.{u} : A.{M} := A.mk.{u}` — the defeq `A.{u} =?= A.{M}` is
@@ -21,16 +19,14 @@ normalises to `u` (`level.cpp`, `normalize` flattens, sorts and dedups
   level_fuel_mutual  twin of `ind_mutual_sort_defeq`: `MD`'s sort
       `max v u` becomes the same value spelled `max (… (max v u) …) u`,
       so the block's universe agreement `isEquiv (max u v) L` (member
-      0's sort against `MD`'s) exhausts the fuel.  Before lane SMALLFIX
-      this was the one comparison whose exhaustion REJECTED (the check
-      read `none` as "not equivalent"); the other two errored (exit 3).
+      0's sort against `MD`'s) compares the deep chain.
 
   level_fuel_guard   `ind_defhead_sort_u`, then `def deep.{u} : S.{M} → PUnit.{M}`
       by its projection: the guard's one row, at `Sort M`, against the walked
       `Sort M`.  No comparison of levels: accepted.
 
 Official (v4.34.0, `addDecl`, `_tmp/uniform-inds/SMALLFIX/probe/Fuel.lean`)
-accepts the first three.  TARGET 2.  Official accepts the fourth (run), as here.
+accepts the first three, and the fourth (run); here all four (task #677).
 
 Usage: scripts/mk_level_fuel.py   (writes under tests/e2e/)
 
@@ -45,7 +41,7 @@ import json
 import os
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FUEL = 10000  # `Level.defaultFuel`
+FUEL = 10000  # the chain depth: the former `Level.defaultFuel`
 META = {"meta": {"exporter": {"name": "lean4export", "version": "3.1.0"},
                  "format": {"version": "3.1.0"},
                  "lean": {"githash": "f72c35b3f637c8c6571d353742168ab66cc22c00",
@@ -167,8 +163,7 @@ def level_fuel_mutual():
 
 def level_fuel_guard():
     """A use of `ind_defhead_sort_u`'s projection at the deep level: the guard's row
-    answers to the walked sort through zero-ness, which takes no fuel, so this one is
-    accepted, where every other stream here declines."""
+    answers to the walked sort through zero-ness."""
     src = os.path.join(ROOT, "tests/e2e/ind_defhead_sort_u.ndjson")
     recs = [json.loads(l) for l in open(src).read().splitlines()]
     names = {r["str"]["str"]: r["in"] for r in recs

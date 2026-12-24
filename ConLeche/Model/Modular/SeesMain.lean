@@ -1,6 +1,5 @@
 module
 
-import ConLeche.Model.Inductives.GenOutLive
 public import ConLeche.Model.Modular.Sees
 public import ConLeche.Driver.Cli
 import ConLeche.Verify.Driver.Main

@@ -108,89 +108,10 @@ wrapper reads through it. -/
 theorem instantiate1P_spec {v : Expr} : ∀ (e : Expr) (d : Nat),
     Expr.instantiate1P v e d = Expr.instantiate1 e v d := by
   intro e
-  induction e with
-  | bvar i =>
-    intro d
-    rw [Expr.instantiate1P.eq_def]
-    split
-    · rename_i hcut
-      exact (Expr.instantiate1_eq_self (bvarB_le hcut)).symm
-    · dsimp only
-      by_cases hid : i = d <;> by_cases hid' : i > d <;>
-        simp [Expr.instantiate1, hid, hid']
-  | fvar idx ty _ =>
-    intro d
-    rw [Expr.instantiate1P.eq_def]
-    split
-    · rename_i hcut
-      exact (Expr.instantiate1_eq_self (bvarB_le hcut)).symm
-    · rfl
-  | sort u =>
-    intro d
-    rw [Expr.instantiate1P.eq_def]
-    split
-    · rename_i hcut
-      exact (Expr.instantiate1_eq_self (bvarB_le hcut)).symm
-    · rfl
-  | const n us =>
-    intro d
-    rw [Expr.instantiate1P.eq_def]
-    split
-    · rename_i hcut
-      exact (Expr.instantiate1_eq_self (bvarB_le hcut)).symm
-    · rfl
-  | lit l =>
-    intro d
-    rw [Expr.instantiate1P.eq_def]
-    split
-    · rename_i hcut
-      exact (Expr.instantiate1_eq_self (bvarB_le hcut)).symm
-    · rfl
-  | app f a ihf iha =>
-    intro d
-    rw [Expr.instantiate1P.eq_def]
-    split
-    · rename_i hcut
-      exact (Expr.instantiate1_eq_self (bvarB_le hcut)).symm
-    · dsimp only
-      rw [mkApp_eq, ihf d, iha d]
-      rfl
-  | lam ty bd iht ihb =>
-    intro d
-    rw [Expr.instantiate1P.eq_def]
-    split
-    · rename_i hcut
-      exact (Expr.instantiate1_eq_self (bvarB_le hcut)).symm
-    · dsimp only
-      rw [mkLam_eq, iht d, ihb (d + 1)]
-      rfl
-  | forallE ty bd iht ihb =>
-    intro d
-    rw [Expr.instantiate1P.eq_def]
-    split
-    · rename_i hcut
-      exact (Expr.instantiate1_eq_self (bvarB_le hcut)).symm
-    · dsimp only
-      rw [mkForallE_eq, iht d, ihb (d + 1)]
-      rfl
-  | letE ty val bd iht ihv ihb =>
-    intro d
-    rw [Expr.instantiate1P.eq_def]
-    split
-    · rename_i hcut
-      exact (Expr.instantiate1_eq_self (bvarB_le hcut)).symm
-    · dsimp only
-      rw [mkLetE_eq, iht d, ihv d, ihb (d + 1)]
-      rfl
-  | proj sn i sub ih =>
-    intro d
-    rw [Expr.instantiate1P.eq_def]
-    split
-    · rename_i hcut
-      exact (Expr.instantiate1_eq_self (bvarB_le hcut)).symm
-    · dsimp only
-      rw [mkProj_eq, ih d]
-      rfl
+  induction e <;> intro c <;> rw [instantiate1P.eq_def] <;>
+    refine iteInduction (motive := (· = _)) (fun h => (instantiate1_eq_self (bvarB_le h)).symm) (fun _ => ?_) <;>
+    simp only [instantiate1, mkBvar_eq, mkApp_eq, mkLam_eq, mkForallE_eq,
+      mkLetE_eq, mkProj_eq, *]
 
 theorem instantiate1C_spec {e v : Expr} {d : Nat} :
       (Expr.instantiate1C e v d) = (Expr.instantiate1 e v d) := by
@@ -202,49 +123,6 @@ theorem instantiate1C_spec {e v : Expr} {d : Nat} :
     exact instantiate1P_spec e d
 
 /-! ## Bulk instantiation -/
-
-/-! `Expr.instantiateList` is well founded, so it does not reduce
-definitionally: the per-constructor equations have to be named. -/
-
-private theorem instList_app (f a : Expr) (ws : List Expr) (d : Nat) :
-    (Expr.app f a).instantiateList ws d
-      = .app (f.instantiateList ws d) (a.instantiateList ws d) := by
-  rw [Expr.instantiateList]
-
-private theorem instList_lam (ty b : Expr)
-    (ws : List Expr) (d : Nat) :
-    (Expr.lam ty b).instantiateList ws d
-      = .lam (ty.instantiateList ws d) (b.instantiateList ws (d + 1)) := by
-  rw [Expr.instantiateList]
-
-private theorem instList_forallE (ty b : Expr)
-    (ws : List Expr) (d : Nat) :
-    (Expr.forallE ty b).instantiateList ws d
-      = .forallE (ty.instantiateList ws d)
-          (b.instantiateList ws (d + 1)) := by
-  rw [Expr.instantiateList]
-
-private theorem instList_letE (ty v b : Expr) (ws : List Expr)
-    (d : Nat) :
-    (Expr.letE ty v b).instantiateList ws d
-      = .letE (ty.instantiateList ws d) (v.instantiateList ws d)
-          (b.instantiateList ws (d + 1)) := by
-  rw [Expr.instantiateList]
-
-private theorem instList_proj (s : Name) (i : Nat) (e : Expr)
-    (ws : List Expr) (d : Nat) :
-    (Expr.proj s i e).instantiateList ws d
-      = .proj s i (e.instantiateList ws d) := by
-  rw [Expr.instantiateList]
-
-/-- The leaf arms: `fvar`/`sort`/`const`/`lit` erasures are
-`looseBVarsBounded` at every cursor, so bulk instantiation is the
-identity on them (`Expr.instantiateList` is well-founded, hence does
-not reduce definitionally — the equation has to be supplied). -/
-private theorem instList_leaf {e : Expr} {ws : List Expr} {d : Nat}
-    (h : (Expr.looseBVarsBounded d e) = true) :
-    e = (Expr.instantiateList e ws d) :=
-  (Expr.instantiateList_eq_self h).symm
 
 /-- **The plain bulk descent computes `Expr.instantiateList`.**  The
 induction is strong on the live prefix `k` (the `bvar` arm re-enters
@@ -316,111 +194,12 @@ theorem instantiateListP_spec {vs : Array Expr} :
           · rename_i hidk
             rw [Expr.mkBvar_eq, Expr.instantiateList,
               ite_eq_right hid, dite_eq_right (by rw [hlen]; exact hidk), hlen]
-  | fvar idx ty _ =>
+  | _ =>
     intro d hk
-    rw [Expr.instantiateListP.eq_def]
-    split
-    · rename_i hk0
-      subst hk0
-      simp [Expr.instantiateList_nil]
-    · split
-      · rename_i hcut
-        exact (Expr.instantiateList_eq_self (bvarB_le hcut)).symm
-      · exact instList_leaf rfl
-  | sort u =>
-    intro d hk
-    rw [Expr.instantiateListP.eq_def]
-    split
-    · rename_i hk0
-      subst hk0
-      simp [Expr.instantiateList_nil]
-    · split
-      · rename_i hcut
-        exact (Expr.instantiateList_eq_self (bvarB_le hcut)).symm
-      · exact instList_leaf rfl
-  | const n us =>
-    intro d hk
-    rw [Expr.instantiateListP.eq_def]
-    split
-    · rename_i hk0
-      subst hk0
-      simp [Expr.instantiateList_nil]
-    · split
-      · rename_i hcut
-        exact (Expr.instantiateList_eq_self (bvarB_le hcut)).symm
-      · exact instList_leaf rfl
-  | lit l =>
-    intro d hk
-    rw [Expr.instantiateListP.eq_def]
-    split
-    · rename_i hk0
-      subst hk0
-      simp [Expr.instantiateList_nil]
-    · split
-      · rename_i hcut
-        exact (Expr.instantiateList_eq_self (bvarB_le hcut)).symm
-      · exact instList_leaf rfl
-  | app f a ihf iha =>
-    intro d hk
-    rw [Expr.instantiateListP.eq_def]
-    split
-    · rename_i hk0
-      subst hk0
-      simp [Expr.instantiateList_nil]
-    · split
-      · rename_i hcut
-        exact (Expr.instantiateList_eq_self (bvarB_le hcut)).symm
-      · dsimp only
-        rw [instList_app, mkApp_eq, ihf (d := d) hk, iha (d := d) hk]
-  | lam ty bd iht ihb =>
-    intro d hk
-    rw [Expr.instantiateListP.eq_def]
-    split
-    · rename_i hk0
-      subst hk0
-      simp [Expr.instantiateList_nil]
-    · split
-      · rename_i hcut
-        exact (Expr.instantiateList_eq_self (bvarB_le hcut)).symm
-      · dsimp only
-        rw [instList_lam, mkLam_eq, iht (d := d) hk, ihb (d := d + 1) hk]
-  | forallE ty bd iht ihb =>
-    intro d hk
-    rw [Expr.instantiateListP.eq_def]
-    split
-    · rename_i hk0
-      subst hk0
-      simp [Expr.instantiateList_nil]
-    · split
-      · rename_i hcut
-        exact (Expr.instantiateList_eq_self (bvarB_le hcut)).symm
-      · dsimp only
-        rw [instList_forallE, mkForallE_eq, iht (d := d) hk, ihb (d := d + 1) hk]
-  | letE ty val bd iht ihv ihb =>
-    intro d hk
-    rw [Expr.instantiateListP.eq_def]
-    split
-    · rename_i hk0
-      subst hk0
-      simp [Expr.instantiateList_nil]
-    · split
-      · rename_i hcut
-        exact (Expr.instantiateList_eq_self (bvarB_le hcut)).symm
-      · dsimp only
-        rw [instList_letE, mkLetE_eq, iht (d := d) hk, ihv (d := d) hk,
-          ihb (d := d + 1) hk]
-  | proj sn i sub ih =>
-    intro d hk
-    rw [Expr.instantiateListP.eq_def]
-    split
-    · rename_i hk0
-      subst hk0
-      simp [Expr.instantiateList_nil]
-    · split
-      · rename_i hcut
-        exact (Expr.instantiateList_eq_self (bvarB_le hcut)).symm
-      · dsimp only
-        rw [instList_proj, mkProj_eq, ih (d := d) hk]
+    rw [instantiateListP.eq_def]
+    refine iteInduction (motive := (· = _)) (fun h => by simp [h, instantiateList_nil]) (fun _ => ?_)
+    refine iteInduction (motive := (· = _)) (fun h => (instantiateList_eq_self (bvarB_le h)).symm) (fun _ => ?_)
+    simp only [instantiateList, mkApp_eq, mkLam_eq, mkForallE_eq, mkLetE_eq, mkProj_eq, *]
 
 theorem instantiateListC_spec {e : Expr} {vs : List Expr} {d : Nat} :
     (Expr.instantiateListC e vs d)
@@ -501,73 +280,9 @@ theorem instantiateRevP_eq {vs : Array Expr} {n : Nat} (hn : n ≤ vs.size) :
         rw [ihk (i - d) hidk, hget]
       · rw [dite_eq_right hidv, dite_eq_right (fun h => hidv ⟨by rw [hsz] at h; exact h, hn⟩)]
     · rw [dite_eq_right hidk, dite_eq_right hidk]
-  | fvar idx ty _ =>
+  | _ =>
     intro d
-    rw [Expr.instantiateRevP.eq_def, Expr.instantiateListP.eq_def]
-  | sort u =>
-    intro d
-    rw [Expr.instantiateRevP.eq_def, Expr.instantiateListP.eq_def]
-  | const n us =>
-    intro d
-    rw [Expr.instantiateRevP.eq_def, Expr.instantiateListP.eq_def]
-  | lit l =>
-    intro d
-    rw [Expr.instantiateRevP.eq_def, Expr.instantiateListP.eq_def]
-  | app f a ihf iha =>
-    intro d
-    rw [Expr.instantiateRevP.eq_def, Expr.instantiateListP.eq_def]
-    by_cases hk0 : k = 0
-    · simp only [ite_eq_left hk0]
-    rw [ite_eq_right hk0, ite_eq_right hk0]
-    by_cases hcut : (Expr.app f a).bvarB ≤ d
-    · rw [ite_eq_left hcut, ite_eq_left hcut]
-    rw [ite_eq_right hcut, ite_eq_right hcut]
-    dsimp only
-    rw [ihf d, iha d]
-  | lam ty bd iht ihb =>
-    intro d
-    rw [Expr.instantiateRevP.eq_def, Expr.instantiateListP.eq_def]
-    by_cases hk0 : k = 0
-    · simp only [ite_eq_left hk0]
-    rw [ite_eq_right hk0, ite_eq_right hk0]
-    by_cases hcut : (Expr.lam ty bd).bvarB ≤ d
-    · rw [ite_eq_left hcut, ite_eq_left hcut]
-    rw [ite_eq_right hcut, ite_eq_right hcut]
-    dsimp only
-    rw [iht d, ihb (d + 1)]
-  | forallE ty bd iht ihb =>
-    intro d
-    rw [Expr.instantiateRevP.eq_def, Expr.instantiateListP.eq_def]
-    by_cases hk0 : k = 0
-    · simp only [ite_eq_left hk0]
-    rw [ite_eq_right hk0, ite_eq_right hk0]
-    by_cases hcut : (Expr.forallE ty bd).bvarB ≤ d
-    · rw [ite_eq_left hcut, ite_eq_left hcut]
-    rw [ite_eq_right hcut, ite_eq_right hcut]
-    dsimp only
-    rw [iht d, ihb (d + 1)]
-  | letE ty val bd iht ihv ihb =>
-    intro d
-    rw [Expr.instantiateRevP.eq_def, Expr.instantiateListP.eq_def]
-    by_cases hk0 : k = 0
-    · simp only [ite_eq_left hk0]
-    rw [ite_eq_right hk0, ite_eq_right hk0]
-    by_cases hcut : (Expr.letE ty val bd).bvarB ≤ d
-    · rw [ite_eq_left hcut, ite_eq_left hcut]
-    rw [ite_eq_right hcut, ite_eq_right hcut]
-    dsimp only
-    rw [iht d, ihv d, ihb (d + 1)]
-  | proj sn i sub ih =>
-    intro d
-    rw [Expr.instantiateRevP.eq_def, Expr.instantiateListP.eq_def]
-    by_cases hk0 : k = 0
-    · simp only [ite_eq_left hk0]
-    rw [ite_eq_right hk0, ite_eq_right hk0]
-    by_cases hcut : (Expr.proj sn i sub).bvarB ≤ d
-    · rw [ite_eq_left hcut, ite_eq_left hcut]
-    rw [ite_eq_right hcut, ite_eq_right hcut]
-    dsimp only
-    rw [ih d]
+    rw [instantiateRevP.eq_def, instantiateListP.eq_def] <;> simp only [*]
 
 /-- **The range instantiation computes `Expr.instantiateList`** on the
 range's elements, innermost (the range's last) first. -/
@@ -619,103 +334,15 @@ below the abstracted level unchanged.  The identity is exactly
 `abstractRange_eq_self` / its `abstract1` twin below, so the value is
 the spec's. -/
 
-/-- `Expr.abstract1` at or above a term's fvar range is the identity —
-the `abstract1` twin of `abstractRange_eq_self`, which `ConLeche/Verify`
-has only for the bulk form. -/
-private theorem abstract1_eq_self : ∀ {e : Expr} {d k : Nat},
-    Expr.fvarsBelow d e → e.abstract1 d k = e := by
-  intro e
-  induction e <;> intro d k hb <;>
-    simp_all only [Expr.fvarsBelow, Expr.abstract1]
-  rw [ite_eq_right (by omega)]
-
 /-- **The plain descent computes `Expr.abstract1`**: the reference of
 `abstract1XP`. -/
 theorem abstract1P_spec {d : Nat} : ∀ (e : Expr) (k : Nat),
     Expr.abstract1P d e k = Expr.abstract1 e d k := by
   intro e
-  induction e with
-  | fvar idx ty _ =>
-    intro k
-    rw [Expr.abstract1P.eq_def]
-    split
-    · rename_i hcut
-      exact (abstract1_eq_self (fvarB_le hcut)).symm
-    · dsimp only
-      by_cases hidx : idx = d <;> simp [Expr.abstract1, hidx]
-  | bvar i =>
-    intro k
-    rw [Expr.abstract1P.eq_def]
-    split
-    · rename_i hcut
-      exact (abstract1_eq_self (fvarB_le hcut)).symm
-    · rfl
-  | sort u =>
-    intro k
-    rw [Expr.abstract1P.eq_def]
-    split
-    · rename_i hcut
-      exact (abstract1_eq_self (fvarB_le hcut)).symm
-    · rfl
-  | const n us =>
-    intro k
-    rw [Expr.abstract1P.eq_def]
-    split
-    · rename_i hcut
-      exact (abstract1_eq_self (fvarB_le hcut)).symm
-    · rfl
-  | lit l =>
-    intro k
-    rw [Expr.abstract1P.eq_def]
-    split
-    · rename_i hcut
-      exact (abstract1_eq_self (fvarB_le hcut)).symm
-    · rfl
-  | app f a ihf iha =>
-    intro k
-    rw [Expr.abstract1P.eq_def]
-    split
-    · rename_i hcut
-      exact (abstract1_eq_self (fvarB_le hcut)).symm
-    · dsimp only
-      rw [mkApp_eq, ihf k, iha k]
-      rfl
-  | lam ty bd iht ihb =>
-    intro k
-    rw [Expr.abstract1P.eq_def]
-    split
-    · rename_i hcut
-      exact (abstract1_eq_self (fvarB_le hcut)).symm
-    · dsimp only
-      rw [mkLam_eq, iht k, ihb (k + 1)]
-      rfl
-  | forallE ty bd iht ihb =>
-    intro k
-    rw [Expr.abstract1P.eq_def]
-    split
-    · rename_i hcut
-      exact (abstract1_eq_self (fvarB_le hcut)).symm
-    · dsimp only
-      rw [mkForallE_eq, iht k, ihb (k + 1)]
-      rfl
-  | letE ty val bd iht ihv ihb =>
-    intro k
-    rw [Expr.abstract1P.eq_def]
-    split
-    · rename_i hcut
-      exact (abstract1_eq_self (fvarB_le hcut)).symm
-    · dsimp only
-      rw [mkLetE_eq, iht k, ihv k, ihb (k + 1)]
-      rfl
-  | proj sn i sub ih =>
-    intro k
-    rw [Expr.abstract1P.eq_def]
-    split
-    · rename_i hcut
-      exact (abstract1_eq_self (fvarB_le hcut)).symm
-    · dsimp only
-      rw [mkProj_eq, ih k]
-      rfl
+  induction e <;> intro c <;> rw [abstract1P.eq_def] <;>
+    refine iteInduction (motive := (· = _)) (fun h => (abstract1_eq_self (fvarB_le h)).symm) (fun _ => ?_) <;>
+    simp only [abstract1, mkBvar_eq, mkApp_eq, mkLam_eq, mkForallE_eq,
+      mkLetE_eq, mkProj_eq, *]
 
 theorem abstract1C_spec {e : Expr} {d k : Nat} :
       (Expr.abstract1C e d k) = (Expr.abstract1 e d k) := by
@@ -733,88 +360,10 @@ reference of `abstractRangeXP`. -/
 theorem abstractRangeP_spec {d k : Nat} : ∀ (e : Expr) (c : Nat),
     Expr.abstractRangeP d k e c = Expr.abstractRange e d k c := by
   intro e
-  induction e with
-  | fvar idx ty _ =>
-    intro c
-    rw [Expr.abstractRangeP.eq_def]
-    split
-    · rename_i hcut
-      exact (abstractRange_eq_self (fvarB_le hcut)).symm
-    · dsimp only
-      by_cases hidx : d ≤ idx ∧ idx < d + k <;> simp [Expr.abstractRange, hidx]
-  | bvar i =>
-    intro c
-    rw [Expr.abstractRangeP.eq_def]
-    split
-    · rename_i hcut
-      exact (abstractRange_eq_self (fvarB_le hcut)).symm
-    · rfl
-  | sort u =>
-    intro c
-    rw [Expr.abstractRangeP.eq_def]
-    split
-    · rename_i hcut
-      exact (abstractRange_eq_self (fvarB_le hcut)).symm
-    · rfl
-  | const n us =>
-    intro c
-    rw [Expr.abstractRangeP.eq_def]
-    split
-    · rename_i hcut
-      exact (abstractRange_eq_self (fvarB_le hcut)).symm
-    · rfl
-  | lit l =>
-    intro c
-    rw [Expr.abstractRangeP.eq_def]
-    split
-    · rename_i hcut
-      exact (abstractRange_eq_self (fvarB_le hcut)).symm
-    · rfl
-  | app f a ihf iha =>
-    intro c
-    rw [Expr.abstractRangeP.eq_def]
-    split
-    · rename_i hcut
-      exact (abstractRange_eq_self (fvarB_le hcut)).symm
-    · dsimp only
-      rw [mkApp_eq, ihf c, iha c]
-      rfl
-  | lam ty bd iht ihb =>
-    intro c
-    rw [Expr.abstractRangeP.eq_def]
-    split
-    · rename_i hcut
-      exact (abstractRange_eq_self (fvarB_le hcut)).symm
-    · dsimp only
-      rw [mkLam_eq, iht c, ihb (c + 1)]
-      rfl
-  | forallE ty bd iht ihb =>
-    intro c
-    rw [Expr.abstractRangeP.eq_def]
-    split
-    · rename_i hcut
-      exact (abstractRange_eq_self (fvarB_le hcut)).symm
-    · dsimp only
-      rw [mkForallE_eq, iht c, ihb (c + 1)]
-      rfl
-  | letE ty val bd iht ihv ihb =>
-    intro c
-    rw [Expr.abstractRangeP.eq_def]
-    split
-    · rename_i hcut
-      exact (abstractRange_eq_self (fvarB_le hcut)).symm
-    · dsimp only
-      rw [mkLetE_eq, iht c, ihv c, ihb (c + 1)]
-      rfl
-  | proj sn i sub ih =>
-    intro c
-    rw [Expr.abstractRangeP.eq_def]
-    split
-    · rename_i hcut
-      exact (abstractRange_eq_self (fvarB_le hcut)).symm
-    · dsimp only
-      rw [mkProj_eq, ih c]
-      rfl
+  induction e <;> intro c <;> rw [abstractRangeP.eq_def] <;>
+    refine iteInduction (motive := (· = _)) (fun h => (abstractRange_eq_self (fvarB_le h)).symm) (fun _ => ?_) <;>
+    simp only [abstractRange, mkBvar_eq, mkApp_eq, mkLam_eq, mkForallE_eq,
+      mkLetE_eq, mkProj_eq, *]
 
 theorem abstractRangeC_spec {e : Expr} {d k c : Nat} :
       (Expr.abstractRangeC e d k c) = (Expr.abstractRange e d k c) := by
@@ -835,77 +384,10 @@ reference of `instLevelParamsXP`. -/
 theorem instLevelParamsP_spec {ks : List Name} {us : List Level} : ∀ (e : Expr),
     Expr.instLevelParamsP ks us e = e.instantiateLevelParams ks us := by
   intro e
-  induction e with
-  | bvar i =>
-    rw [Expr.instLevelParamsP.eq_def]
-    split
-    · exact (hasLP_false (by simp)).symm
-    · rfl
-  | lit l =>
-    rw [Expr.instLevelParamsP.eq_def]
-    split
-    · exact (hasLP_false (by simp)).symm
-    · rfl
-  | sort u =>
-    rw [Expr.instLevelParamsP.eq_def]
-    split
-    · rename_i hcut
-      exact (hasLP_false (by simpa using hcut)).symm
-    · rfl
-  | const n vs =>
-    rw [Expr.instLevelParamsP.eq_def]
-    split
-    · rename_i hcut
-      exact (hasLP_false (by simpa using hcut)).symm
-    · rfl
-  | fvar idx ty iht =>
-    rw [Expr.instLevelParamsP.eq_def]
-    split
-    · rename_i hcut
-      exact (hasLP_false (by simpa using hcut)).symm
-    · dsimp only
-      rw [mkFVar_eq, iht]
-      rfl
-  | app f a ihf iha =>
-    rw [Expr.instLevelParamsP.eq_def]
-    split
-    · rename_i hcut
-      exact (hasLP_false (by simpa using hcut)).symm
-    · dsimp only
-      rw [mkApp_eq, ihf, iha]
-      rfl
-  | lam ty bd iht ihb =>
-    rw [Expr.instLevelParamsP.eq_def]
-    split
-    · rename_i hcut
-      exact (hasLP_false (by simpa using hcut)).symm
-    · dsimp only
-      rw [mkLam_eq, iht, ihb]
-      rfl
-  | forallE ty bd iht ihb =>
-    rw [Expr.instLevelParamsP.eq_def]
-    split
-    · rename_i hcut
-      exact (hasLP_false (by simpa using hcut)).symm
-    · dsimp only
-      rw [mkForallE_eq, iht, ihb]
-      rfl
-  | letE ty val bd iht ihv ihb =>
-    rw [Expr.instLevelParamsP.eq_def]
-    split
-    · rename_i hcut
-      exact (hasLP_false (by simpa using hcut)).symm
-    · dsimp only
-      rw [mkLetE_eq, iht, ihv, ihb]
-      rfl
-  | proj sn i sub ih =>
-    rw [Expr.instLevelParamsP.eq_def]
-    split
-    · rename_i hcut
-      exact (hasLP_false (by simpa using hcut)).symm
-    · dsimp only
-      rw [mkProj_eq, ih]
-      rfl
+  induction e <;> rw [instLevelParamsP.eq_def] <;>
+    refine iteInduction (motive := (· = _)) (fun h => (hasLP_false ((Bool.not_eq_true' _).mp h)).symm) (fun _ => ?_) <;>
+    simp only [instantiateLevelParams, mkSort, mkConst, mkFVar_eq, mkApp_eq, mkLam_eq, mkForallE_eq,
+      mkLetE_eq, mkProj_eq, *]
 
 theorem instLevelParams_spec {ks : List Name} {us : List Level} {e : Expr} :
     (Expr.instLevelParams ks us e) = e.instantiateLevelParams ks us := by
@@ -926,49 +408,7 @@ theorem _root_.ConLeche.ProjEntry.typeAtI_eq (entry : ProjEntry) (us : List Leve
   rw [instantiateRev_spec, instLevelParams_spec]
   simp
 
-/-! ## The scope walk
-
-`Expr.wscopedB` is well founded (on `sizeF`, since it descends into
-`fvar` annotations), so its per-constructor equations are named here
-too. -/
-
-private theorem wscopedB_bvar (i d : Nat) :
-    (Expr.bvar i).wscopedB d = true := by rw [Expr.wscopedB]
-
-private theorem wscopedB_sort (u : Level) (d : Nat) :
-    (Expr.sort u).wscopedB d = true := by rw [Expr.wscopedB]
-
-private theorem wscopedB_const (n : Name) (us : List Level) (d : Nat) :
-    (Expr.const n us).wscopedB d = true := by rw [Expr.wscopedB]
-
-private theorem wscopedB_lit (l : Literal) (d : Nat) :
-    (Expr.lit l).wscopedB d = true := by rw [Expr.wscopedB]
-
-private theorem wscopedB_fvar (idx : Nat) (ty : Expr) (d : Nat) :
-    (Expr.fvar idx ty).wscopedB d
-      = (decide (idx < d) && ty.wscopedB idx) := by rw [Expr.wscopedB]
-
-private theorem wscopedB_app (f a : Expr) (d : Nat) :
-    (Expr.app f a).wscopedB d = (f.wscopedB d && a.wscopedB d) := by
-  rw [Expr.wscopedB]
-
-private theorem wscopedB_lam (ty b : Expr)
-    (d : Nat) :
-    (Expr.lam ty b).wscopedB d = (ty.wscopedB d && b.wscopedB d) := by
-  rw [Expr.wscopedB]
-
-private theorem wscopedB_forallE (ty b : Expr)
-    (d : Nat) :
-    (Expr.forallE ty b).wscopedB d = (ty.wscopedB d && b.wscopedB d) := by
-  rw [Expr.wscopedB]
-
-private theorem wscopedB_letE (ty v b : Expr) (d : Nat) :
-    (Expr.letE ty v b).wscopedB d
-      = (ty.wscopedB d && v.wscopedB d && b.wscopedB d) := by
-  rw [Expr.wscopedB]
-
-private theorem wscopedB_proj (s : Name) (i : Nat) (e : Expr) (d : Nat) :
-    (Expr.proj s i e).wscopedB d = e.wscopedB d := by rw [Expr.wscopedB]
+/-! ## The scope walk -/
 
 /-- The clone's `fvarB == 0` shortcut: a node whose cached fvar range is
 zero has no `fvar` leaf at all (annotations only exist under `fvar`
@@ -989,51 +429,8 @@ private theorem wscopedBP_cut_spec {e : Expr} {d : Nat} (h : (e.fvarB == 0) = tr
 theorem wscopedBP_spec : ∀ (e : Expr) (d : Nat),
     Expr.wscopedBP e d = Expr.wscopedB d e := by
   intro e
-  induction e with
-  | bvar i =>
-    intro d; rw [Expr.wscopedBP.eq_def]; split <;> exact (wscopedB_bvar i d).symm
-  | sort u =>
-    intro d; rw [Expr.wscopedBP.eq_def]; split <;> exact (wscopedB_sort u d).symm
-  | const n us =>
-    intro d; rw [Expr.wscopedBP.eq_def]; split <;> exact (wscopedB_const n us d).symm
-  | lit l =>
-    intro d; rw [Expr.wscopedBP.eq_def]; split <;> exact (wscopedB_lit l d).symm
-  | fvar idx ty iht =>
-    intro d
-    rw [Expr.wscopedBP.eq_def]
-    split
-    · next h => exact wscopedBP_cut_spec h
-    · simp only [wscopedB_fvar, iht]
-  | app f a ihf iha =>
-    intro d
-    rw [Expr.wscopedBP.eq_def]
-    split
-    · next h => exact wscopedBP_cut_spec h
-    · simp only [wscopedB_app, ihf, iha]
-  | lam ty bd iht ihb =>
-    intro d
-    rw [Expr.wscopedBP.eq_def]
-    split
-    · next h => exact wscopedBP_cut_spec h
-    · simp only [wscopedB_lam, iht, ihb]
-  | forallE ty bd iht ihb =>
-    intro d
-    rw [Expr.wscopedBP.eq_def]
-    split
-    · next h => exact wscopedBP_cut_spec h
-    · simp only [wscopedB_forallE, iht, ihb]
-  | letE ty val bd iht ihv ihb =>
-    intro d
-    rw [Expr.wscopedBP.eq_def]
-    split
-    · next h => exact wscopedBP_cut_spec h
-    · simp only [wscopedB_letE, iht, ihv, ihb]
-  | proj s i sub ihe =>
-    intro d
-    rw [Expr.wscopedBP.eq_def]
-    split
-    · next h => exact wscopedBP_cut_spec h
-    · simp only [wscopedB_proj, ihe]
+  induction e <;> intro d <;> rw [wscopedBP.eq_def] <;>
+    refine iteInduction (motive := (· = _)) wscopedBP_cut_spec (fun _ => ?_) <;> simp only [wscopedB, *]
 
 theorem wscopedBC_spec {d : Nat} {e : Expr} :
     Expr.wscopedBC d e = (Expr.wscopedB d e) := by
@@ -1062,15 +459,7 @@ theorem piResidualAcc_spec :
     | forallE ty b =>
       rw [piResidualAcc.eq_def]
       dsimp only
-      rw [instList_forallE,
-        show _root_.ConLeche.piResidual
-            (Expr.forallE ((Expr.instantiateList ty acc 0))
-              ((Expr.instantiateList b acc 1)))
-            (a :: as)
-          = _root_.ConLeche.piResidual
-              (((Expr.instantiateList b acc 1)).instantiate1
-                a) as from rfl,
-        ← Expr.instantiateList_cons]
+      rw [instantiateList, ConLeche.piResidual, ← instantiateList_cons]
       exact piResidualAcc_spec as (a :: acc) b
     | bvar i =>
       rw [piResidualAcc.eq_def]
@@ -1088,50 +477,8 @@ theorem piResidualAcc_spec :
         rw [Expr.instantiateList_nil] at hrec
         rw [← h2]
         exact hrec
-    | fvar idx ty =>
-      rw [piResidualAcc.eq_def]
-      dsimp only
-      rw [← instList_leaf (e := Expr.fvar idx ty)
-        (ws := acc) (d := 0) rfl]
-      exact trivial
-    | sort u =>
-      rw [piResidualAcc.eq_def]
-      dsimp only
-      rw [← instList_leaf (e := Expr.sort u)
-        (ws := acc) (d := 0) rfl]
-      exact trivial
-    | const n us =>
-      rw [piResidualAcc.eq_def]
-      dsimp only
-      rw [← instList_leaf (e := Expr.const n us)
-        (ws := acc) (d := 0) rfl]
-      exact trivial
-    | lit l =>
-      rw [piResidualAcc.eq_def]
-      dsimp only
-      rw [← instList_leaf (e := Expr.lit l)
-        (ws := acc) (d := 0) rfl]
-      exact trivial
-    | app f a' =>
-      rw [piResidualAcc.eq_def]
-      dsimp only
-      rw [instList_app]
-      exact trivial
-    | lam ty b =>
-      rw [piResidualAcc.eq_def]
-      dsimp only
-      rw [instList_lam]
-      exact trivial
-    | letE ty v b =>
-      rw [piResidualAcc.eq_def]
-      dsimp only
-      rw [instList_letE]
-      exact trivial
-    | proj s i sub =>
-      rw [piResidualAcc.eq_def]
-      dsimp only
-      rw [instList_proj]
-      exact trivial
+    | fvar _ _ | sort _ | const _ _ | app _ _ | lam _ _ | letE _ _ _ | lit _ | proj _ _ _ =>
+      rw [piResidualAcc.eq_def, instantiateList]; trivial
 termination_by as acc => (as.length, acc.length)
 decreasing_by
   · apply Prod.Lex.right' <;> simp_all
@@ -1154,88 +501,10 @@ of `liftLooseBVarsXP`. -/
 theorem liftLooseBVarsP_spec {amount : Nat} : ∀ (e : Expr) (c : Nat),
     Expr.liftLooseBVarsP amount e c = Expr.liftLooseBVars amount c e := by
   intro e
-  induction e with
-  | bvar i =>
-    intro c
-    rw [Expr.liftLooseBVarsP.eq_def]
-    split
-    · rename_i hcut
-      exact (liftLooseBVars_eq_self (bvarB_le hcut)).symm
-    · dsimp only
-      by_cases hic : i ≥ c <;> simp [Expr.liftLooseBVars, hic]
-  | fvar idx ty _ =>
-    intro c
-    rw [Expr.liftLooseBVarsP.eq_def]
-    split
-    · rename_i hcut
-      exact (liftLooseBVars_eq_self (bvarB_le hcut)).symm
-    · rfl
-  | sort u =>
-    intro c
-    rw [Expr.liftLooseBVarsP.eq_def]
-    split
-    · rename_i hcut
-      exact (liftLooseBVars_eq_self (bvarB_le hcut)).symm
-    · rfl
-  | const n us =>
-    intro c
-    rw [Expr.liftLooseBVarsP.eq_def]
-    split
-    · rename_i hcut
-      exact (liftLooseBVars_eq_self (bvarB_le hcut)).symm
-    · rfl
-  | lit l =>
-    intro c
-    rw [Expr.liftLooseBVarsP.eq_def]
-    split
-    · rename_i hcut
-      exact (liftLooseBVars_eq_self (bvarB_le hcut)).symm
-    · rfl
-  | app f a ihf iha =>
-    intro c
-    rw [Expr.liftLooseBVarsP.eq_def]
-    split
-    · rename_i hcut
-      exact (liftLooseBVars_eq_self (bvarB_le hcut)).symm
-    · dsimp only
-      rw [mkApp_eq, ihf c, iha c]
-      rfl
-  | lam ty bd iht ihb =>
-    intro c
-    rw [Expr.liftLooseBVarsP.eq_def]
-    split
-    · rename_i hcut
-      exact (liftLooseBVars_eq_self (bvarB_le hcut)).symm
-    · dsimp only
-      rw [mkLam_eq, iht c, ihb (c + 1)]
-      rfl
-  | forallE ty bd iht ihb =>
-    intro c
-    rw [Expr.liftLooseBVarsP.eq_def]
-    split
-    · rename_i hcut
-      exact (liftLooseBVars_eq_self (bvarB_le hcut)).symm
-    · dsimp only
-      rw [mkForallE_eq, iht c, ihb (c + 1)]
-      rfl
-  | letE ty val bd iht ihv ihb =>
-    intro c
-    rw [Expr.liftLooseBVarsP.eq_def]
-    split
-    · rename_i hcut
-      exact (liftLooseBVars_eq_self (bvarB_le hcut)).symm
-    · dsimp only
-      rw [mkLetE_eq, iht c, ihv c, ihb (c + 1)]
-      rfl
-  | proj sn i sub ih =>
-    intro c
-    rw [Expr.liftLooseBVarsP.eq_def]
-    split
-    · rename_i hcut
-      exact (liftLooseBVars_eq_self (bvarB_le hcut)).symm
-    · dsimp only
-      rw [mkProj_eq, ih c]
-      rfl
+  induction e <;> intro c <;> rw [liftLooseBVarsP.eq_def] <;>
+    refine iteInduction (motive := (· = _)) (fun h => (liftLooseBVars_eq_self (bvarB_le h)).symm) (fun _ => ?_) <;>
+    simp only [liftLooseBVars, mkBvar_eq, mkApp_eq, mkLam_eq, mkForallE_eq,
+      mkLetE_eq, mkProj_eq, *]
 
 /-- **The cached lift computes `Expr.liftLooseBVars`.** -/
 theorem liftLooseBVarsC_spec {amount : Nat} {e : Expr} {c : Nat} :
@@ -1252,92 +521,10 @@ reference of `instantiateLiftXP`. -/
 theorem instantiateLiftP_spec {vs : List Expr} : ∀ (e : Expr) (d : Nat),
     Expr.instantiateLiftP vs.toArray e d = Expr.instantiateLift e vs d := by
   intro e
-  induction e with
-  | bvar i =>
-    intro d
-    rw [Expr.instantiateLiftP.eq_def]
-    split
-    · rename_i hcut
-      exact (Expr.instantiateLift_of_bvarBound_le vs _ d (by rwa [← bvarB_eq])).symm
-    · dsimp only
-      by_cases hid : i < d
-      · simp [Expr.instantiateLift, hid]
-      · by_cases hl : i - d < vs.length
-        · simp [Expr.instantiateLift, hid, hl, liftLooseBVarsP_spec]
-        · simp [Expr.instantiateLift, hid, hl, Expr.mkBvar_eq]
-  | fvar idx ty _ =>
-    intro d
-    rw [Expr.instantiateLiftP.eq_def]
-    split
-    · rename_i hcut
-      exact (Expr.instantiateLift_of_bvarBound_le vs _ d (by rwa [← bvarB_eq])).symm
-    · rfl
-  | sort u =>
-    intro d
-    rw [Expr.instantiateLiftP.eq_def]
-    split
-    · rename_i hcut
-      exact (Expr.instantiateLift_of_bvarBound_le vs _ d (by rwa [← bvarB_eq])).symm
-    · rfl
-  | const n us =>
-    intro d
-    rw [Expr.instantiateLiftP.eq_def]
-    split
-    · rename_i hcut
-      exact (Expr.instantiateLift_of_bvarBound_le vs _ d (by rwa [← bvarB_eq])).symm
-    · rfl
-  | lit l =>
-    intro d
-    rw [Expr.instantiateLiftP.eq_def]
-    split
-    · rename_i hcut
-      exact (Expr.instantiateLift_of_bvarBound_le vs _ d (by rwa [← bvarB_eq])).symm
-    · rfl
-  | app f a ihf iha =>
-    intro d
-    rw [Expr.instantiateLiftP.eq_def]
-    split
-    · rename_i hcut
-      exact (Expr.instantiateLift_of_bvarBound_le vs _ d (by rwa [← bvarB_eq])).symm
-    · dsimp only
-      rw [mkApp_eq, ihf d, iha d]
-      rfl
-  | lam ty bd iht ihb =>
-    intro d
-    rw [Expr.instantiateLiftP.eq_def]
-    split
-    · rename_i hcut
-      exact (Expr.instantiateLift_of_bvarBound_le vs _ d (by rwa [← bvarB_eq])).symm
-    · dsimp only
-      rw [mkLam_eq, iht d, ihb (d + 1)]
-      rfl
-  | forallE ty bd iht ihb =>
-    intro d
-    rw [Expr.instantiateLiftP.eq_def]
-    split
-    · rename_i hcut
-      exact (Expr.instantiateLift_of_bvarBound_le vs _ d (by rwa [← bvarB_eq])).symm
-    · dsimp only
-      rw [mkForallE_eq, iht d, ihb (d + 1)]
-      rfl
-  | letE ty val bd iht ihv ihb =>
-    intro d
-    rw [Expr.instantiateLiftP.eq_def]
-    split
-    · rename_i hcut
-      exact (Expr.instantiateLift_of_bvarBound_le vs _ d (by rwa [← bvarB_eq])).symm
-    · dsimp only
-      rw [mkLetE_eq, iht d, ihv d, ihb (d + 1)]
-      rfl
-  | proj sn i sub ih =>
-    intro d
-    rw [Expr.instantiateLiftP.eq_def]
-    split
-    · rename_i hcut
-      exact (Expr.instantiateLift_of_bvarBound_le vs _ d (by rwa [← bvarB_eq])).symm
-    · dsimp only
-      rw [mkProj_eq, ih d]
-      rfl
+  induction e <;> intro c <;> rw [instantiateLiftP.eq_def] <;>
+    refine iteInduction (motive := (· = _)) (fun h => (instantiateLift_of_bvarBound_le vs _ c (by rwa [← bvarB_eq])).symm) (fun _ => ?_) <;>
+    simp only [instantiateLift, mkBvar_eq, mkApp_eq, mkLam_eq, mkForallE_eq,
+      mkLetE_eq, mkProj_eq, liftLooseBVarsP_spec, List.size_toArray, List.getElem_toArray, *]
 
 /-- **`instantiateLift`'s twin computes `Expr.instantiateLift`.** -/
 theorem instantiateLiftC_spec (e : Expr) (vs : List Expr) (d : Nat) :
@@ -1348,5 +535,199 @@ theorem instantiateLiftC_spec (e : Expr) (vs : List Expr) (d : Nat) :
     exact (Expr.instantiateLift_of_bvarBound_le vs e d (by rwa [← bvarB_eq])).symm
   · rw [Expr.resTerm_eq]
     exact instantiateLiftP_spec e d
+
+/-! ## The ι hypotheses' prefix (task #670)
+
+`foldPrefixC` (the rule body's hypotheses' prefix folded into one
+variable bound outside the prefix) is its plain descent, and the plain
+descent instantiates, with the prefix node's value appended, to what the
+original body instantiates to: the substituted value IS the instantiated
+prefix node, provided the prefix's values have no loose bound variable
+(`instantiateList` reaches into a value with the values listed before
+it, a prefix node's arguments with fewer than the appended one). -/
+
+/-- A list agreeing on the first `L` values instantiates a term bounded
+by `L` past the cursor alike. -/
+theorem instantiateList_append_of_bounded {vs ws : List Expr} {L : Nat}
+    (hL : L ≤ vs.length) :
+    ∀ (e : Expr) (c : Nat), e.looseBVarsBounded (c + L) = true →
+      instantiateList e (vs ++ ws) c = instantiateList e vs c := by
+  intro e
+  induction e with
+  | bvar j =>
+    intro c hb
+    simp only [looseBVarsBounded, decide_eq_true_eq] at hb
+    rw [instantiateList, instantiateList]
+    by_cases hj : j < c
+    · simp [hj]
+    · have h1 : j - c < vs.length := by omega
+      have h2 : j - c < (vs ++ ws).length := by simp; omega
+      simp only [hj, ↓reduceIte, h1, h2, ↓reduceDIte, List.getElem_append_left h1,
+        List.take_append_of_le_length (Nat.le_of_lt h1)]
+  | app f a ihf iha =>
+    intro c hb
+    simp only [looseBVarsBounded, Bool.and_eq_true] at hb
+    rw [instantiateList, instantiateList, ihf c hb.1, iha c hb.2]
+  | lam ty b iht ihb =>
+    intro c hb
+    simp only [looseBVarsBounded, Bool.and_eq_true] at hb
+    rw [instantiateList, instantiateList, iht c hb.1,
+      ihb (c + 1) (by rw [show c + 1 + L = c + L + 1 by omega]; exact hb.2)]
+  | forallE ty b iht ihb =>
+    intro c hb
+    simp only [looseBVarsBounded, Bool.and_eq_true] at hb
+    rw [instantiateList, instantiateList, iht c hb.1,
+      ihb (c + 1) (by rw [show c + 1 + L = c + L + 1 by omega]; exact hb.2)]
+  | letE ty v b iht ihv ihb =>
+    intro c hb
+    simp only [looseBVarsBounded, Bool.and_eq_true] at hb
+    rw [instantiateList, instantiateList, iht c hb.1.1, ihv c hb.1.2,
+      ihb (c + 1) (by rw [show c + 1 + L = c + L + 1 by omega]; exact hb.2)]
+  | proj sn i sub ih =>
+    intro c hb
+    simp only [looseBVarsBounded] at hb
+    rw [instantiateList, instantiateList, ih c hb]
+  | fvar => intro c _; simp [instantiateList]
+  | sort => intro c _; simp [instantiateList]
+  | const => intro c _; simp [instantiateList]
+  | lit => intro c _; simp [instantiateList]
+
+/-- The test reads the prefix node. -/
+theorem prefixNodeB_eq {r : Name} {us : List Level} :
+    ∀ {m k : Nat} {e : Expr}, prefixNodeB r us m k e = true → e = prefixNode r us m k := by
+  intro m
+  induction m with
+  | zero =>
+    intro k e h
+    cases e <;> simp_all [prefixNodeB, prefixNode]
+  | succ m ih =>
+    intro k e h
+    match e, h with
+    | .app f (.bvar i), h =>
+      simp only [prefixNodeB, Bool.and_eq_true, beq_iff_eq] at h
+      rw [ih h.2, h.1]; rfl
+
+theorem mkAppN_append_one' (f : Expr) (l : List Expr) (a : Expr) :
+    mkAppN f (l ++ [a]) = .app (mkAppN f l) a := by
+  induction l generalizing f with
+  | nil => rfl
+  | cons x xs ih => simp only [List.cons_append, mkAppN]; exact ih _
+
+/-- The prefix node instantiated: the recursor applied to the prefix's
+values, which have no loose bound variable. -/
+theorem instantiateList_prefixNode {r : Name} {us : List Level} {vs : List Expr} {c : Nat} :
+    ∀ (m n : Nat), n + m ≤ vs.length →
+      (∀ x ∈ (vs.drop n).take m, x.looseBVarsBounded 0 = true) →
+      instantiateList (prefixNode r us m (c + n)) vs c
+        = mkAppN (.const r us) ((vs.drop n).take m).reverse := by
+  intro m
+  induction m with
+  | zero => intro n _ _; simp [prefixNode, instantiateList, mkAppN]
+  | succ m ih =>
+    intro n hle hcl
+    have hn : n < vs.length := by omega
+    have hd : (vs.drop n).take (m + 1) = vs[n] :: (vs.drop (n + 1)).take m := by
+      rw [List.drop_eq_getElem_cons hn, List.take_succ_cons]
+    rw [hd] at hcl ⊢
+    have hx : vs[n].looseBVarsBounded 0 = true := hcl _ (List.mem_cons_self ..)
+    rw [prefixNode, instantiateList,
+      show c + n + 1 = c + (n + 1) by omega, ih (n + 1) (by omega)
+        (fun x hx => hcl x (List.mem_cons_of_mem _ hx)),
+      List.reverse_cons, mkAppN_append_one']
+    congr 1
+    rw [instantiateList]
+    simp only [show ¬ c + n < c by omega, ↓reduceIte, show c + n - c = n by omega, hn,
+      ↓reduceDIte]
+    exact instantiateList_eq_self (looseBVarsBounded_mono (Nat.zero_le c) hx)
+
+/-- **The folded body instantiates to the original's reduct**: at a
+cursor `c` past the fields `n`, with the instantiated prefix node `P` (the
+recursor applied to the prefix's closed values) appended to the values,
+the body with its prefix nodes folded instantiates as the body does. -/
+theorem instantiateList_foldPrefixP {r : Name} {us : List Level} {rP n : Nat}
+    {vs : List Expr} {P : Expr} (hlen : vs.length = n + rP)
+    (hcl : ∀ x ∈ (vs.drop n).take rP, x.looseBVarsBounded 0 = true)
+    (hP : P = mkAppN (.const r us) ((vs.drop n).take rP).reverse) :
+    ∀ (e : Expr) (c : Nat), e.looseBVarsBounded (c + (n + rP)) = true →
+      instantiateList (foldPrefixP r us rP e (c + n)) (vs ++ [P]) c
+        = instantiateList e vs c := by
+  have hPb : P.looseBVarsBounded 0 = true := by
+    rw [hP]
+    have : ∀ (xs : List Expr) (f : Expr), f.looseBVarsBounded 0 = true →
+        (∀ x ∈ xs, x.looseBVarsBounded 0 = true) → (mkAppN f xs).looseBVarsBounded 0 = true := by
+      intro xs
+      induction xs with
+      | nil => intro f hf _; exact hf
+      | cons x xs ih =>
+        intro f hf hxs
+        exact ih _ (by simp [looseBVarsBounded, hf, hxs x (List.mem_cons_self ..)])
+          (fun y hy => hxs y (List.mem_cons_of_mem _ hy))
+    exact this _ _ (by simp [looseBVarsBounded]) (fun x hx => hcl x (List.mem_reverse.mp hx))
+  have hsame : ∀ (e : Expr) (c : Nat), e.looseBVarsBounded (c + (n + rP)) = true →
+      instantiateList e (vs ++ [P]) c = instantiateList e vs c :=
+    instantiateList_append_of_bounded (by omega)
+  intro e
+  induction e with
+  | app f a ihf iha =>
+    intro c hb
+    rw [foldPrefixP.eq_def]
+    split
+    · exact hsame _ c hb
+    · dsimp only
+      split
+      · rename_i hp
+        rw [prefixNodeB_eq hp, instantiateList_prefixNode rP n (by omega) hcl, Expr.mkBvar_eq,
+          instantiateList]
+        have h1 : vs.length < (vs ++ [P]).length := by simp
+        simp only [show ¬ c + n + rP < c by omega, ↓reduceIte,
+          show c + n + rP - c = vs.length by omega, h1, ↓reduceDIte,
+          List.getElem_concat_length, List.take_left']
+        rw [instantiateList_eq_self (looseBVarsBounded_mono (Nat.zero_le c) hPb), hP]
+      · simp only [looseBVarsBounded, Bool.and_eq_true] at hb
+        rw [mkApp_eq, instantiateList, instantiateList, ihf c hb.1, iha c hb.2]
+  | lam ty b iht ihb =>
+    intro c hb
+    rw [foldPrefixP.eq_def]
+    split
+    · exact hsame _ c hb
+    · simp only [looseBVarsBounded, Bool.and_eq_true] at hb
+      dsimp only
+      rw [mkLam_eq, instantiateList, instantiateList, iht c hb.1,
+        show c + n + 1 = (c + 1) + n by omega,
+        ihb (c + 1) (by rw [show c + 1 + (n + rP) = c + (n + rP) + 1 by omega]; exact hb.2)]
+  | forallE ty b iht ihb =>
+    intro c hb
+    rw [foldPrefixP.eq_def]
+    split
+    · exact hsame _ c hb
+    · simp only [looseBVarsBounded, Bool.and_eq_true] at hb
+      dsimp only
+      rw [mkForallE_eq, instantiateList, instantiateList, iht c hb.1,
+        show c + n + 1 = (c + 1) + n by omega,
+        ihb (c + 1) (by rw [show c + 1 + (n + rP) = c + (n + rP) + 1 by omega]; exact hb.2)]
+  | letE ty v b iht ihv ihb =>
+    intro c hb
+    rw [foldPrefixP.eq_def]
+    split
+    · exact hsame _ c hb
+    · simp only [looseBVarsBounded, Bool.and_eq_true] at hb
+      dsimp only
+      rw [mkLetE_eq, instantiateList, instantiateList, iht c hb.1.1, ihv c hb.1.2,
+        show c + n + 1 = (c + 1) + n by omega,
+        ihb (c + 1) (by rw [show c + 1 + (n + rP) = c + (n + rP) + 1 by omega]; exact hb.2)]
+  | proj sn i sub ih =>
+    intro c hb
+    rw [foldPrefixP.eq_def]
+    split
+    · exact hsame _ c hb
+    · simp only [looseBVarsBounded] at hb
+      dsimp only
+      rw [mkProj_eq, instantiateList, instantiateList, ih c hb]
+  | bvar | fvar | sort | const | lit =>
+    intro c hb
+    rw [foldPrefixP.eq_def]
+    split
+    · exact hsame _ c hb
+    · exact hsame _ c hb
 
 end ConLeche.Expr

@@ -215,11 +215,14 @@ route takes declines (exit 2) naming its class.
   There is no conformance check (`ConLeche/Conformance/` and charter
   item 6 retired at GENREC M3).  The model: the least fixed TUPLE of
   the block's operator, closed by accessibility (`closed_of_acc`,
-  `SetModel/Access.lean`), each recursor the unique value of its graph
-  (`SetModel/GraphRec.lean`); the fold's step is `declBlock`
-  (`Model/Inductives/DeclBlockStep.lean`), reading the recursor stage
-  through `genRecStage` (`Model/Inductives/GenRecFinal.lean`).  OVERVIEW
-  §5 is the current human-facing account.
+  `SetModel/Access.lean`); each recursor the unique value of its graph,
+  a Lean inductive relation over calls (`Algebra.Eval`,
+  `SetModel/Recursor.lean`), determined by the facts of `Algebra.Sound`
+  (task #679).  The fold's step is `blockInstall`
+  (`Model/Inductives/Install.lean`, the inductive tier's `install`);
+  every file of `Model/Inductives/` reads the run through one block
+  record, `IndSig` (`Signature.lean`), and its storage, `Stored`
+  (`Storage.lean`).  OVERVIEW §5 is the current human-facing account.
 * A block the recogniser does not read has its type formers checked as
   constants and then DECLINES (`checkShapeless`,
   `ConLeche/Kernel/CheckDecl.lean`).
@@ -129052,6 +129055,910 @@ All four accept.
 **Gates.**  `lake build`, `lake test` warning-free; `tests/arena.sh` exit 0 (e2e 717/717 as
 pinned, arena tutorial 90/92 as pinned, olean gate 698/698, self-check, trusted and `--jobs`
 sweeps, every gate).  Landed on master with `--no-ff`.
+
+## TASK #665 — `.olean` format 5: big numbers as byte arrays (lean4 #16240, #17053) (2026-12-10, agent/665-olean-v5, base master 1b8e4fc30)
+
+**What upstream changed.**  lean4 #16240 (2026-12-08, first in nightly-2026-12-09) dropped GMP
+and the runtime's own `mpz`: a big `Nat` is the `ByteArray` of its `BigNat` (`Init.Data.Nat.Big`),
+a scalar array of one-byte elements, tag 248; tag 250 (`LeanMPZ`) is retired.  `OLEAN_VERSION`
+went to 5 and header bit 0 (GMP) is always unset.  Nothing else in the layout changed (the
+compactor diff is the deleted `insert_mpz`; the framing, `ModuleData` and the records are format
+4's).  The big-number hash is unchanged (`hash_digits` before, `lean_nat_big_hash` over the bytes
+now: the same 64-bit words mixed), so the stored `Expr` hashes keep their meaning.  lean4
+#17053 (2026-12-10; nightly-2026-12-10 lacks it) then changed the digits from 32 to 64 bits
+WITHOUT a version bump: nightly-2026-12-09 writes 2^64 as 12 bytes, master as 16, and master's
+runtime truncates the 12-byte form (`n := size / 8`).
+
+**Rulings (the maintainer, 2026-12-10).**  Support format 5; no support for non-GMP files of
+formats 2 and 4.  Only 64-bit digits: the 32-bit form exists in two nightlies (2026-12-09,
+2026-12-10) and does not matter.  (A first version of this lane chose the digit size by the
+header's version string; dropped.)  Wait for the first nightly with #17053 and take its files as
+the fixtures then.
+
+**Design.**
+* `formatOfVersion`: 2 / 4 / 5 with the thresholds 4.37.0 + nightly-2026-11-18 and 4.38.0 +
+  nightly-2026-12-09 (no v4.38 release branch exists yet, so every 4.38 release has #16240).
+* `framed ver` (4 or 5) replaces `== 4` at the framing sites (`rootSlot`, `dataEnd`,
+  `Part.ofBytes`, the root's field count); `Seg.v4` became `Seg.ver`.
+* `flagsLayout 5 _` is always the new `InductiveVal` layout (format 5 postdates lean4 #16595).
+* `Region.bigAt c`: tag 248, element size 1, size a positive multiple of 8, top 64-bit digit
+  nonzero, value ≥ 2^63 — the normal form the runtime computes with; anything else is `none`,
+  i.e. malformed (exit 3), since Lean would take it for another number (a scalar never equals a
+  big number; a leading zero digit breaks comparisons).  Departure listed in OVERVIEW §14.  A
+  32-bit-digit number of the two nightlies reads as itself when its digit count is even (the same
+  bytes) and is malformed when odd: never misread.  `natP` dispatches on the OBJECT's segment
+  version.
+* `headerOk`: the GMP bit is required only in formats 2 and 4; in format 5 byte 6 is not read
+  (Lean refuses any set flag; meaning-free, as the reserved bits of formats 2/4 already are).
+* `hdrWalk` steps over a one-byte scalar array (the format-5 bignum) as over a GMP one.
+* Proofs: `Region.Sub.bigAt`, `natP` through `segEq`; `headerOk_checks` restated; the walk's
+  prefix lemma reads byte `g + 6` too.
+
+**Tests.**  `tests/olean/src/BigLit.lean` (prelude: `Eq`, `Nat`, `OfNat`; literals 2^63 − 1,
+2^63, 2^64 − 1, 2^64, 2^128, 2^128 + 1, and theorems true only of the exact values), compiled into
+`tests/olean/lib` (GMP, format 2) and, with Tiny, into `tests/olean/lib-v5` by
+nightly-2026-12-11, the first nightly with #17053 (2026-12-11; until then a stand-in widened
+from nightly-2026-12-09's files, in ca22c29ff, which con-ron #211 pins).  `tests/olean/bignum.py
+edit` changes single numbers.  `tests/olean.sh`: Lean's format-5 files (default and modular,
+Tiny and BigLit), a changed value (reject), five non-normal
+forms (malformed), a format-5 file relabelled 4 (decline without the GMP flag, malformed with
+it), the GMP flag in format 5 (read), `--olean-version` on format 5; the old "format 5
+declines" case is now version 6, and a format-4 file relabelled 5 rejects (new layout).
+`OleanTests`: `formatOfVersion` and `flagsLayout 5` guards.
+`scripts/olean-matrix.sh leanprover/lean4-nightly:nightly-2026-12-11`: `Init` (685 modules) accepted,
+default and modular.
+
+**Open.**  (1) Upstream changed the stored meaning of format 5 without bumping
+`OLEAN_VERSION`, against the comment on the constant itself; reported, not acted on.  (2) The GMP
+read (`mpzAt`) does not check normal form; formats 2/4 left as they are.
+
+## TASK #667 — a byte array literal that is not lowercase hexadecimal pairs is rejected (2026-12-11, agent/667-hex-reject, base master 1b360a218)
+
+**Ruling (maintainer, 2026-12-11).**  An invalid hex digit in a `byteArrayVal` literal is
+clearly wrong input against a specification (`Spec.hexValue?` in `Verify/Scan/Spec/Schema.lean`
+gives it no bytes), so it is a reject, not malformed input.
+
+**Change.**  `ScanErr.toError` sends `.badByteArrayVal` to `.invalid` (exit 1), beside
+`.badUtf8`/`.badSurrogate`; every other syntactic failure stays `.internal` (exit 3).  The
+fixtures `byte_lit_upper_hex`, `byte_lit_odd_hex`, `byte_lit_nonhex` (uppercase, odd count,
+non-digit) move from 3 to 1 in `tests/e2e-expected.txt`; `ScanTests` guards the mapping; the
+OVERVIEW exit-code table names the case.  Not a departure: the toolchain's reader also fails on
+such a literal.  To port: con-ron `export_c.rs` `scan_err_to_error` and its refinement, then
+con-agua.
+
+## TASK #668 — a pin variant for lean4#17112, `Nat.isValidChar` → `Nat.IsValidChar` (2026-12-12, agent/668-isvalidchar-pin, base master ae06c0a01)
+
+**Ruling (maintainer, 2026-12-12).**  Add a new pin variant.
+
+**Finding.**  lean4#17112 (merged 2026-12-11) renamed `Nat.isValidChar` to `Nat.IsValidChar`
+(`Char.isValidChar_val : val.IsValidChar`).  The 2026-11-16 dump's `String` certificates mention
+the old name, which lean4 master's `Init` does not declare at `String`'s install, so every
+variant declined ("certificate ground constants absent").  nightly-2026-12-10 and -12-11 do not
+have it yet (their Prelude has `Nat.isValidChar`, built from a commit before the merge);
+nightly-2026-12-12 (commit 0acf497e) is the first nightly with `IsValidChar` in `Init.Prelude`.
+
+**Change.**  `pinners/leanprover-lean4-nightly-nightly-2026-12-12/` and
+`pins/leanprover-lean4-nightly-nightly-2026-12-12.json`, first in `#load_natop_pins`.  Against the
+2026-11-16 dump only `proofs` differ (`Nat.land`/`lor`/`xor`, `String`, `Char.ofNat`); every pin
+and type pin, and `String.ofList`, is identical.  Its regenerated prelude equals the committed one
+below the meta line.  Two generator sources had to build on this toolchain too: `Lean.Literal` has
+a third constructor (`byteArrayVal`, lean4#16917), and `InductiveVal.isReflexive` is gone (flags,
+lean4#16595).  `PinGen.toConLeche` matches literals with `if let`, `PinGen/Prelude` throws on a
+byte array literal and computes `isReflexive` from the constructor types (`xIsReflexive`), so one
+source builds on every pinner; the other dumps and the prelude regenerate byte-identically
+(`tests/pindump.sh`).
+
+**Verified.**  nightly-2026-12-12 `Init` (68491 records) accepted, verified mode.  lean4 master +
+lean4#17106's `Init` export (`_tmp/wt-sortpoly/_tmp/init.ndjson`) now gets past `String` and
+fails at `Std.Legacy.Range.forIn'.loop._unary` (application type mismatch): task #669.
+
+## TASK #669 — a recursor's major premise gets structure η at every instance, a proposition included; the `And` rescue and the `And` pin go (2026-12-12, agent/669-prop-eta, base master ae06c0a01)
+
+**Ruling (maintainer, 2026-12-12).**  "Follow master's eta structure behavior."  This replaces
+the ruling of the `And`-only η rescue (section "2. The pinned `And` and its η rescue (stage 2)",
+task #258) and, with it, the reason for the `And` pin (lane ANDPIN, 2026-09-30).
+
+**Trigger.**  lean4#17106 makes `PProd`/`PSigma` `Sort (max u v)` (was `Sort (max 1 u v)`), so
+`PProd.{0,0}`/`PSigma.{0,0}` are propositions with `hasEta` and large elimination.  The PR's
+`Init` failed in con-leche at `Std.Legacy.Range.forIn'.loop._unary` (a `PSigma.casesOn` on a
+proof).  Minimal repro: `PProd.casesOn (motive := fun _ => Nat) x (fun _ _ => 5) = 5 := rfl` at
+`x : PProd p q`, `p q : Prop` (official at the PR: accept; con-leche: type mismatch).
+
+**Official (lean4 master, `src/kernel/inductive.h`).**  `to_cnstr_when_structure` returns `e`
+unless `induct_val.has_eta()` and `e` is no constructor application, whnfs `infer_type(e)`,
+and expands `C.mk e.1 … e.n` whenever that type's head is `C`: no never-zero test since
+lean4#16595 (the flag decides).  `try_eta_struct_core` (defeq η) is flag-only as well, which
+con-leche's defeq η already was; projections and proof irrelevance at `PProd.{0,0}` already
+worked.  The only divergence was the major rescue.
+
+**Change.**
+* `majorToCtor` (`Kernel/Core.lean`) and its twin `majorToCtorI` (`Cached/CoreC.lean`): the η
+  branch drops its `familyNeverZeroAt` test; a major whose whnf'd io type is the rule's η family
+  (`etaRescueTable?`) at the table's parameter count is expanded at any instance.  No
+  certificate, as before: the soundness rule `Red.rescueEta` never had a never-zero premise,
+  and its model proof (`Red.rescueEta_sound`) is uniform in the instance (the η law and the
+  coherence law at the major's family value, whatever its sort).  So the old guard was
+  conformance only, not soundness.
+* The `And` branch is deleted: `And` has the η capability in both regimes (declared
+  `hasEta: true` in flagged streams; `derivedFlags` gives every structure-like family η in an
+  unflagged one), so the generic branch serves it — and `Iff` and every other propositional
+  structure with η.  `etaRescueTable?` no longer excludes `And.intro`.  Gone with it:
+  `familyNeverZeroAt`/`familyNeverZeroI`, `andRescueSlots(Of)`, `FEnv.andRescueSlotsF`,
+  `Red.rescueAnd` and its soundness, mono, rigidity and bridge cases, the third disjunct of
+  `majorToCtor_inv`, `andRescueSlots_inv`/`_ext`/`F_spec`/`F_congr`,
+  `familyNeverZeroAt_rel`/`I_congr`/`C_spec`, `mtcAndI`/`mtcAndCont`/`mtcAndC_spec`; `mtcEtaI`/
+  `mtcEtaCont` lose their `caps` (and the pure one its `r`); `mtcEtaC_spec`, `mtcBodyC_spec`,
+  `majorToCtorC_spec`, `prepareMajorC_spec` lose the hypotheses only the family test needed.
+  The proofs shrank; nothing new was proved.
+* The `And` pin goes (it existed only so that the rescue's name-keyed branch was always
+  present): `Kernel/Basis/And.lean`, `andPinOk` (`Kernel/Basis.lean`) and its gate in
+  `declStep`/`recordJob`, `andName`, `pinnedPreludeMembers`; the prelude
+  (`pins/leanprover-lean4-v4.36.0.prelude.ndjson`, regenerated with `lake exe
+  natop-pins-export`) is the four basis blocks and `Bool` (5 records, 15 constants), and the
+  pin dumps' `preludeMembers`/`preludeNames` lose `And` (every pinner regenerated).  The
+  level-parameter canonical form of `Kernel/Canon.lean` (`canonLevel`, `canonExpr`,
+  `ConstantInfo.canon`, the `canonEq*` comparisons and their `@[csimp]` twins) was used only by
+  `andPinOk` and goes too; the file keeps the pointer-first `beqP`/`listBeqBy`.  A stream
+  may declare its own `And` (official accepts it too), and a stream that uses `And` without
+  declaring it is an unknown constant, as officially.  (Note: `include_str` is not tracked by
+  Lake; after regenerating the prelude, delete `.lake/build/**/Frontend/Prelude.*`.)
+
+**Verdicts.**  `prop_eta_rec_opaque` (new; `PropBox.{u} (p : Prop) : Sort u`, one field, added
+through the kernel since the v4.29.1 structure command refuses a possibly-`Prop` sort;
+`PropBox.rec` into `Nat` on an opaque proof of `PropBox.{0} True`): 1 → 0.  `iff_rec_opaque`:
+1 → 0 (Iff is an η structure; official master 0, the released kernel 1).  `and_rec_opaque`,
+`and_rec_def`, `eta_struct_major_and_no_whnf` stay 0; `acc_rec_opaque` stays 1 (`Acc` has an
+index: no η).  Removed with the pin: `corner_andpin_{std,swapped_bad,type_bad,def_bad}` (0, 1,
+1, 1; official 0 for all — they would now all accept) and `and_rec_opaque_noand` (0; would
+now be an unknown-constant reject, as officially), with `scripts/mk_andpin_noand.py`.  The
+repro's `t1`/`t2` (PProd/PSigma at `p q : Prop`, PR toolchain oleans) now accept; `u1`–`u4`
+(projections, defeq η, proof irrelevance) still accept.  After merging master (task #668's
+lean4#17112 pin) the PR's full `Init` export (68502 declarations) is accepted, verified mode.
+
+**Docs.**  OVERVIEW §3 (the rescue paragraph), §5 (the pin paragraph gone), §6 (prelude
+contents), §14 (the rescue at every η instance, as lean4#16595, listed against the released
+kernel; the `And.rec` and `And`-pin lines gone; verified mode's proof irrelevance only in K
+rescues); whitepaper §7 "Recursors on stuck structure values"; README's line "A k-rule like
+hack for `And` …" is now inaccurate — reported, not edited.
+
+**Cost** (`instructions:u`, `--verified --jobs=1`, one run each, master ae06c0a01 → this lane):
+init-full 254.236 G → 254.291 G (+0.02 %); grind-ring-5 +0.01 %; magma-list-deep-n21 +0.05 %,
+-n36 −0.00 %; magma-list-pair-n21 +0.05 %, -n7 +0.03 %; the other arena perf streams −0.04 %
+to −2.7 % — the tiny ones (≤ 0.27 G) save about 0.7 M instructions, the prelude's `And` block
+no longer installed.
+
+## TASK #670 — ι induction hypotheses reuse the redex's prefix node (2026-12-12, agent/670-prefix-node, base master 1982aee70)
+
+**Change.**  An ι step instantiates the rule body (the rhs under its `rP + nfields` λs) with
+the redex's prefix arguments and the major's fields.  Every induction hypothesis in a rule body
+is `T.rec.{us} #p₁ … #p_rP idx… field`, so the instantiation rebuilt the partial spine
+`T.rec p₁ … p_rP` once per hypothesis: structurally the redex's own prefix node, never
+pointer-equal to it.  Now the per-declaration rule-body memo (`ruleBodyAtM`, keyed
+`(recursor, ctor, levels)` as before) holds the body with every such prefix node — the
+recursor constant at the redex's levels applied to exactly the rule's prefix variables, at any
+binder depth — replaced by ONE variable bound outside the prefix (`Expr.foldPrefixC`,
+`Cached/ExprOpsC.lean`, a memoized DAG walk of the `…XP` family: cutoff `bvarB ≤ k`, the
+test `prefixNodeB` reads the node itself).  `iotaRecI` takes the redex spine `e` beside its
+argument array and substitutes `Expr.dropArgs (args.size - rP) e` — the spine node
+`c.{us} args[0:rP]`, by pointer — for that variable (`iotaValsAt`).  The three callers
+(`whnfStuckI`, `whnfAppI`, `iotaRecAtI`) pass the redex they already hold.  Nothing changes in
+`Kernel/Core.lean`, the rules tier or the model: the substitution is an identity.
+
+**The one condition.**  `instantiateList` (the spec's bulk substitution, the fold of
+`instantiate1`) reaches into a substituted value with the values listed before it, so a value
+with a loose bound variable is not inert; the prefix node's arguments then instantiate
+differently from the appended node.  The identity therefore needs the prefix's values
+bvar-closed.  The cached simulation's scope invariant (`WScoped`) bounds free variables only,
+so this is not known statically; the ι step tests it (`pn.looseBVarsBounded 0`, the `O(1)`
+field read) and on an open prefix — no term the checker builds has one — instantiates the
+rule's own body (level-instantiated, unmemoized) with the old value array.  That branch is the
+spec's computation, not a reference copy of the old path; it exists because the proof needs
+it.
+
+**Proofs.**  `Verify/Cached/OpsC.lean`: `foldPrefixC_eqP` (walk = plain descent, in
+`ExprOpsC`), `prefixNodeB_eq`, `instantiateList_prefixNode`, `instantiateList_append_of_bounded`
+and the identity `instantiateList_foldPrefixP` (at cursor `c` past the fields, with the closed
+prefix node appended to the values, the folded body instantiates as the body does).
+`SimC.lean`: `RecRule.foldedBody` and the `CSOK.ruleBody` clause over it; `SimCEff.lean`:
+`ruleBodyOf`, `ruleBody_hit/insert`, `ruleBodyAtM_spec` follow.  `DiscC3.lean`:
+`OptRuleOK`/`AllRulesOK` now also carry `rhs.looseBVarsBounded 0` and `rP ≤ mI` (from
+`ConstWF`/`RuleWF`); `dropArgs_mkAppN`, `iotaReduct_folded_eq`, `take_take_of_le` (grind
+vocabulary); `iotaRecC_spec` gains `he : e = mkAppN (.const c us) args.toList`, which the
+callers' existing `vcgen … <;> finish` proofs discharge unchanged (`DiscC4.lean` untouched).
+`KnotCongr.iotaRecI_congr` takes the new argument.
+
+**Cost** (`instructions:u`, `--verified`, one run each, master 1982aee70 → this lane;
+init-full and mathlib-full `--jobs=8` under `ulimit -v`): init-full 261.253 G → 259.552 G
+(−0.65 %); mathlib-full 5172.645 G → 5166.118 G (−0.13 %).  Arena perf streams: shared-subterm −10.4 %,
+refute-cheap-last −7.0 %, folded-constant-last −5.6 %, proj-cheap-struct −5.4 %,
+short-circuit-and −4.75 % (68.53 G → 65.28 G), short-circuit-and-bad −4.5 %,
+proj-applied-struct(-arg)(-bad), unfold-before-literal(-bad, -fallback) −3.9 % each (≈ 83 G →
+80 G), proj-app-lazy-delta −3.7 %, ite-taken-branch −3.4 % (81.54 G → 78.76 G), magma-list-deep
+−2.7 %/−2.5 %, grind-ring-5 −2.5 %, let-fold −1.6 %, grind-field-kernel-cancel −1.6 %, the rest
+within ±0.9 %, except discarded-argument +2.6 % (0.077 G → 0.080 G, a stream at startup scale:
+the folding walk's one-time cost).  No verdict changes (46 arena streams, init-full,
+mathlib-full).  The generated C of `foldPrefixXP` has the walks' audited shape (no
+`lean_inc_ref` of a child before its `lean_is_exclusive_obj`).
+
+## TASK #671 — a `PUnit` type pin and a pin variant for lean4#17118, `PUnit : Type u` (2026-12-13, agent/17118-punit, base master d6f07c191)
+
+**Finding.**  lean4#17118 (open; disables structure η for unit-like structures) makes `PUnit` a
+`Type u` and adds `SUnit : Sort u`.  Its CI's `check-paranoid` test rejected: con-leche and
+con-ron "application type mismatch [at def Nat.mod]", both official kernels accepting.  Every
+committed variant's `Nat.div`/`Nat.mod` certificates use `PUnit.{1}` as a `Type` (a minor premise
+of `Nat.rec.{2}`); under the pull request that is a `Type 1`.  The variants' pins still match (the
+pinned values are unchanged) and no type pin covered `PUnit`, so the gate inferred a foreign
+certificate, and the thrown inference error became a reject instead of a skipped variant.
+
+**Rulings (maintainer, 2026-12-13).**  Add the new pin variant, and make the older ones skip by a
+type pin on `PUnit`, checked first (the most basic comparison, before `Decidable`'s recursors).
+
+**Change.**  `typePinNames := [PUnit, Decidable.rec, Decidable.casesOn]`; all five committed dumps
+regenerated on their own toolchains: only `Nat.div`/`Nat.mod` gain the `PUnit` type pin (`Sort u`),
+pins and proofs byte-identical.  New `pinners/leanprover-lean4-pr-releases-pr-release-17118-bd0d5ed/`
+and its dump, first in `#load_natop_pins`.  Its pins equal the 2026-12-12 ones; its `Nat.div`/
+`Nat.mod` certificates use `SUnit` where the older ones use `PUnit`, so it needs no `PUnit` type pin
+and is skipped on older streams by its ground guard (no `SUnit`).  The prelude regenerates
+byte-identically (it holds no `PUnit`).  No checker code changed: type pins are generic.
+
+The toolchain: no lean4-pr-releases release of #17118 had the `PUnit` change yet (`e464f94` still has
+`Sort u`); the dump was generated on the CI artifact of commit bd0d5edc, linked into elan under the
+name its release gets (`pr-release-17118-bd0d5ed`; the release workflow publishes the CI artifacts
+even when CI fails).  Until that release exists, `PINDUMP_INSTALL=1` cannot install the pinner.
+When #17118 lands, a nightly-named dump may replace this one (same definitions).
+
+**Verified.**  The #17118 `Init` (68513 declarations) accepted, verified mode; master's binary
+rejects the pinned-operation cone of that `Init` as CI did.  `scripts/natop-matrix.sh` accepts on
+pr-release-17118-bd0d5ed, nightly-2026-12-12, nightly-2026-11-16, v4.36.0, v4.34.0-rc2, v4.33.0.
+Fixture `natop_punit_type` (that cone, accept); `natopPUnitOldDecline` (JobsTests) pins that the
+older variants alone DECLINE `Nat.div`/`Nat.mod` there, the nightly ones at the type pin.
+`lake build`, `lake test` warning-free; `tests/arena.sh` green (six pinners reproduced).
+
+**Not done (kernel rules of #17118).**  con-leche keeps its unit-like definitional equality and has
+no install-time restriction of η to structures that cannot be unit types; against #17118 both accept
+more than official.  Neither changes a verdict of an official-accepted stream.
+
+## TASK #672 — #671 reverted: lean4#17118's `PUnit : Type u` change is withdrawn upstream (2026-12-14, agent/672-unrevert-punit, base master dae5c6174)
+
+**Ruling (maintainer, 2026-12-14).**  Upstream reverts the `PUnit : Type u` change of lean4#17118,
+so #671 goes as well.
+
+**Change.**  The code, pins and tests of #671 reverted (`git revert` of dae5c6174, this journal kept):
+`typePinNames := [Decidable.rec, Decidable.casesOn]` again, the five committed dumps back to their
+pre-#671 contents (no `PUnit` type pin), the `pr-release-17118-bd0d5ed` pinner and dump, fixture
+`natop_punit_type` and `natopPUnitOldDecline` deleted.  Should `PUnit` ever become a `Type`, the
+#671 record says what breaks and how it was fixed.
+
+## TASK #673 — a JSON export not in its format is a reject, exit 1 (2026-12-14, agent/673-malformed-reject, base master 310a937fd)
+
+**Ruling (maintainer, 2026-12-14).**  The JSON export stream has a precise specification (task #641:
+the JSON relation and the schema decoder) and a verified scanner, so any failure to read the input
+as that format is a REJECT (`CheckError.invalid`, exit 1), not an error (exit 3).  The `.olean`
+reader, the input-size guard, I/O and usage errors are unchanged.
+
+**Change.**  `ScanErr.toError` (`ConLeche/Frontend/ExportC.lean`): every scanner tag is `.invalid`
+except `noProgress`, the scanner's termination guard, which no input reaches (a fault of ours,
+`.internal`).  The tag stays in `ErrTag`: the scanner's ~110 guard sites throw it, and taking it out
+would mean proving each guard unreachable in the code, for no change of behaviour.  `applyLine`'s
+failures (undefined or rebound name/level/expression index, unknown quotient kind, a misplaced meta
+line) become `.invalid` at the four apply sites (`applyFinalLine`, `feedChunk`, `applyRecs`,
+`applyList`) and in the proof mirror `applyOk_toOption` (`ConLeche/Verify/Frontend/Lines.lean`); no
+other theorem states the parse's error class.  `ScanStop.noProgress` and `feedChunk`'s progress guard
+stay internal.  The driver's prelude report folds its `.internal`/`.invalid` arms into one message
+("not a valid export"); docs updated (`Frontend/Export.lean` header, `CheckError.exitCode`,
+`Kernel/Error.lean`, `Driver/Cli.lean` header and `--help`, OVERVIEW's exit table and scanner
+paragraph).
+
+**Verdicts 3 → 1** (`tests/e2e-expected.txt`): `malformed_midstream`, `rounds_forward_ref`,
+`rounds_error_late`, `meta_line_absent`, `meta_line_second`, `meta_line_late`, `blank_line_mid`,
+`blank_line_final`, `meta_line_free`, `meta_line_not_json`, `ind_rec_all_missing`,
+`binder_pw_field`.  The only exit-3 rows left there are the four `--compare` usage errors.
+
+## TASK #674 — every scanner failure is a reject, the progress guard's included (2026-12-14, agent/674-scan-reject, base master 7eeb9191c)
+
+#673 kept `ScanErr.noProgress` an internal error (exit 3), on the reading that it would be a fault
+of the scanner.  It need not be: `scanLineFwd_err_iff` says the scanner fails, under any tag,
+exactly on the lines that are no JSON text the schema decodes, so whichever guard reports a
+failure, the line is not in the format and the reject is proved right.  `ScanErr.toError` is now
+`.invalid` for every tag.  Found by con-agua's ronsync21: L's scanner reports a failure without a
+tag, so with `noProgress` internal upstream, L could not have rejected a scan failure without
+proving the ~110 guards unreachable.  The two apply-level guards ("the line scanner made no
+progress": an `ok` that does not advance) are not scanner failures and stay internal.  No verdict
+changes (no fixture reaches a progress guard).
+
+## TASK #675 — toolchain v4.36.0 → v4.37.0 (2026-12-15, agent/675-lean-4.37, base master 442df7eda)
+
+The bump to the v4.37.0 release, with the three clean-ups planned for it (lean4#15323, #16107,
+#16146 are all in the tag; lean4#17071, the fast `String.toNat`, is not, so `readNatDC` stays).
+
+**`withIsExclusive` replaces `Kernel/Exclusive.lean`** (lean4#15323).  Init's
+`withIsExclusive (a : @& α) (k : Bool → β) (h : k true = k false) : β` is our `withExclusive`
+lifted upstream (the RFC lean4#15235).  The module, its `unsafe`/`implemented_by` pair and its
+trust-surface entry are gone; the trust surface is 23 escapes in 6 allowlisted files.  The one
+helper the walks used, `withExcl` (the `Subsingleton` form), is now `Expr.withExcl` in
+`Kernel/Expr.lean`, next to its twin `Expr.withAddr`, over the stdlib primitive; its docstring
+carries the borrowed-parameter requirement the module header stated.  No proof mentioned the
+primitive (the walks' theorems go through their `Squash` results), so none changed.  IR audit:
+the walks' generated C reads exclusivity at the same 241 (`ExprOpsC`), 13 (`StateC`) and 12
+(`IndPositivity`) sites, and `withExcl` is inlined at every one.
+
+**`mixHash32` is Init's** (lean4#16107).  `Kernel/MixHash.lean` is gone; `Expr.mix32` calls
+Init's `mixHash32`, an `@[extern "lean_uint32_mix_hash"] opaque` whose C is `static inline` in
+`lean.h`, so the combine is inlined into `Expr.data` (the generated C calls the inline function;
+no out-of-line call, the #638 concern).  `ExprHashTests`' five pinned values pass unchanged
+(the interpreter runs Init's compiled code).  Measured against a variant that kept our Lean copy
+on v4.37.0: identical instruction counts (±0.01 %).
+
+**The literal hash is the runtime's** (lean4#16146).  The v4.37.0 runtime exports
+`lean_nat_big_hash`, which clashes with the vendored `native/nat_hash.c`.  Per the ruling,
+`Kernel/NatHash.lean` now declares `@[extern "lean_nat_hash"] opaque natHash (n : @& Nat) :
+UInt64` against `lean.h`'s inline whole hash; `natBigHash`, `natHashWordBound`, the Lean-side
+scalar test and the C are gone.  The module stays a library of its own, precompiled
+(`precompileModules`): the interpreter cannot call a `static inline` function, and the
+elaboration-time pin splices and `LitHashTests`' `#guard`s evaluate `natHash`.  With the C gone
+the build has no code, so `lakefile.lean` goes back to **`lakefile.toml`** (the plan recorded
+in #598), comments carried over; the trust surface pins `lakefile.toml`, CI cache keys,
+`tests/layering.sh`, `scripts/{pub-import-plan.py,executed-decls.lean}` and the bridge's manifest
+follow.  `LitHashTests` passes unchanged.
+
+**Pinners.**  The v4.33.0, v4.34.0-rc2 and nightly-2026-09-10 toolchains have none of the
+three, and `Kernel/Expr.lean` is in every pinner's cone.  Each of the three now also forks
+`ConLeche/Kernel/NatHash.lean`: `natHash` in plain Lean with the runtime's values (the words
+folded with `mixHash`), and `mixHash32` and `withIsExclusive` restated at the root (the latter
+at its logical definition `k false`).  No pinner compiles C any more.  The nightly-2026-11-16
+and nightly-2026-12-12 toolchains have all three and share every file.  All five pinners
+reproduce their dumps byte for byte.  **No new pin dump**: v4.37.0's `Init` is accepted with
+the committed sets (its generated dump equals nightly-2026-11-16's apart from the meta fields).
+The prelude is `pins/leanprover-lean4-v4.37.0.prelude.ndjson`, body identical to v4.36.0's.
+
+**Source repairs for v4.37.0.**
+- `unsafe Runtime.markPersistent x` at a polymorphic or dependent type fails to elaborate
+  (`Nonempty ({α} → α → BaseIO α)`, the abstracted type); the four marks
+  (`OwnerParse.markOne`, `CheckPool.{Jobs.build, markShared}`) are
+  `unsafe (discard (Runtime.markPersistent x) : BaseIO Unit)`, the same escape and call.
+- Equation lemmas keep `have`s (the new `Eqns.lean`), and `vcgen` introduces a `have` as a local
+  that spec lookup does not see through.  `whnfCoreStepC_spec` is stated over a variable head
+  `h` with `hh : h = i.getAppFn` (`finish` discharges it at the loop); `nestContNewS_spec` leaves
+  `nestFrameS_spec`'s scope premise to `finish` instead of instantiating it with
+  `allWS_nestWalkStack hds` (which pinned the head to the unfolded `nestWalkStack`);
+  `blockMemberCounts_length` adds a `dsimp only`.
+- `defeqBinders.eq_1` is now the successor case: the two unfolding lemmas use `eq_def`.
+- `wp` of an `Except` no longer reduces by `rfl` (`PredTrans.apply` is not exposed):
+  `triple_iff_run` rewrites with `Except.wp_apply_eq` and `Lean.Order.pushExcept_{ok,error}`.
+- `List.utf8Encode`'s body changed: two rewrites lose `List.toList_data_toByteArray`, one simp
+  set `List.data_toByteArray`; the qsort functional induction has one hypothesis fewer.
+
+**A borrow regression, repaired.**  The first branch build measured init-full +6.1 %,
+init-prelude +8.2 %, discarded-argument-match +26 %, and neither clean-up was the cause (a
+variant with the old `withExclusive`, another with our Lean `mixHash32`: unchanged).  The
+compiler's borrow trace: on v4.37.0 `Expr.beqGoX`'s `@&` parameters became owned ("tail call
+preservation of `beqGoX`"), because `enterBeq`'s inlined `ptrDecStruct` now leaves the
+structural fallback `Expr.decEq f₁ f₂` (owned parameters) in `beqGoX`'s code, so the children
+became owned and with them the parameters.  Every recursive call then paid a reference-count
+pair, and the exclusivity reads in `enterBeq` answered "shared", so the memo recorded and probed
+pairs it used to skip.  The fallback now calls `Expr.decEqB (a b : @& Expr)`, `@[noinline]`,
+`decEq` with borrowed terms (plain-reach allowlists it beside `decEq`); `beqGoX` is
+`st @&a @&b` again, as on v4.36.0.
+
+**Performance**: `instructions:u`, one run per stream, `--jobs=1`, verified mode; master
+442df7eda on v4.36.0 against this branch (2324af7d3) on v4.37.0.  The small streams' common
+~+0.3 M is fixed per-run cost.
+
+| stream | before | after | Δ |
+|---|---|---|---|
+| `let-ladder` | 2.567 G | 2.585 G | +0.72 % |
+| `beta-ladder` | 4.926 G | 4.960 G | +0.70 % |
+| `init-prelude` | 1.273 G | 1.276 G | +0.25 % |
+| `grind-ring-5` | 8.689 G | 8.712 G | +0.26 % |
+| `app-lam` | 21.99 G | 22.14 G | +0.66 % |
+| `church-numerals` | 0.202 G | 0.203 G | +0.43 % |
+| `discarded-argument-match` | 0.196 G | 0.197 G | +0.38 % |
+| `shared-subterm` | 0.123 G | 0.123 G | +0.36 % |
+| other arena perf streams (10) | 0.03–0.07 G | | +0.5 … +1.2 % |
+| `init-full` | 252.56 G | 253.04 G | +0.19 % |
+
+**Gate fallout.**  `tests/olean.sh`: the toolchain's `Init` is format 4, so the compare-read
+case under `--olean-version` runs on the fixtures rewritten in format 4 as 4.37.0 wrote them
+(`reframe4.py`), and TeqBoth's closure-wide "names held twice" is 112 on v4.37.0's `Init`
+(77 on v4.36.0).  `tests/shake.sh`: three allowlist lines are no longer proposed (dropped);
+`DiscC1`'s `public import SimCEff` removal is compensated by the `--only` run (allowlisted);
+`GenRecC`'s `public import StreamRecsInv` is reported demotable but its statements name
+`streamRecs` (measured: unknown identifier), a `FALLBACK` entry.  Whitepaper anchors into
+`Kernel/Expr.lean` moved (text unchanged).  OVERVIEW: the module map loses `native/`, the
+runtime-assumption sentence names the runtime's hash, and §14 loses the two hash departures
+(v4.37.0 hashes as we do) and follows the released kernel's lean4#15371 (a proof major is not
+reduced) and #15373 (η for partial constructor applications); the wider unit-likeness stays
+(lean4#15372 was reverted, #16443).  *Not reviewed here:* the rest of §14 against v4.37.0's
+other kernel changes (lean4#15103 proofs not reduced in `is_def_eq_core`, #16512, #16279,
+#16046).  README's `withExclusive` link points at the deleted file's last commit; its sentence
+("until then") is the maintainer's to update.
+
+**Bridge** on Mathlib's `v4.37.0` tag; builds warning-free.
+
+**Gates.**  `lake build`, `lake test` warning-free; bridge warning-free; `tests/arena.sh` green
+on the final tree: layering, pindump (a committed set matches v4.37.0's `Init`, the prelude
+reproduced, five of five pinners reproduced), trust surface (23 escapes in 6 allowlisted
+files), overview links (142), whitepaper links (577), fragment, quote, no-local-paths,
+challenge, shake (483/483 allowlisted), pub-imports, plain-reach (882), binary-link, olean gate
+722/722, self-check (olean 99 550, json 6 027 declarations), olean compare 0 differences,
+axioms pinned (75 theorems), arena tutorial 90/92, e2e 713/713, the trusted and `--jobs`
+sweeps without divergence.
+
+## TASK #677 — complete level comparison (2026-12-16, agent/677-level-complete, base master 61dd3abd7)
+
+**Why.**  Zulip (lean4lean › Universes): `U = max (imax (u+1) u) 1` and `V = max U (u+1)` are
+equal at every assignment, but official v4.37.0 and con-leche (nanoda's `simplify`/`leqCore`)
+did not identify them; `leq (u+1) (max 1 (imax (u+1) u))` answered `false` too.  `leqCore` took
+fuel (10000; exhaustion declined) and `Verify/Level.lean` proved soundness only.  Official made
+its comparison complete in lean4#15198 (first in v4.38.0-rc1): Lean4Lean's port of Géran's
+canonical form, as a fallback after the old normaliser.
+
+**Design: the guarded normal form, not the canonical map.**  The maintainer's addendum allowed
+any complete algorithm with simpler data structures.  The comparison needs no canonicity, only
+*separation* (Géran's Theorem 39, Lean4Lean's `NormLevel.separation`): if `l ≤ r` at every
+assignment, every sublevel of `l` is dominated by ONE sublevel of `r`.  So the normal form is a
+plain list of pieces (`Level.Guarded`): `const g k` (`k` where every parameter of the guard `g`
+is nonzero, else `0`) and `var g x k` (`x + k` where `x` and the guard are nonzero).  No sorting,
+no keys, no merging, no subsumption, no `Name` order, no `TreeMap` (Lean4Lean's proof needs two
+axioms about it, lean4#12798).
+
+* `normAux l g k acc` prepends the pieces of `l + k` at guard `g` (accumulator, `List.cons`):
+  `zero` → `const g k` (nothing for `k = 0`); `succ` → `k+1`; `max` → both sides;
+  `param x` → `var g x k`, `const g k`; `imax _ zero` → `const g k`; `imax u (succ v)` →
+  `u`, `v` at `k+1`; `imax u (max v w)` → `imax u v`, `imax u w`;
+  `imax u (imax v w)` → `imax (max u v) w`; `imax u (param x)` → `var g x k`, `const g k`, and
+  `u` at guard `x :: g` (`addGuard`: unless already there).  Termination by `normWeight` (an
+  `imax`'s right side weighs double).  `norm l = normAux l [] 0 []`.
+* `Guarded.le` (domination): `const g k ≤ const h m` iff `k ≤ m ∧ h ⊆ g`;
+  `const g k ≤ var h y m` iff `k ≤ m+1 ∧ y ∈ g ∧ h ⊆ g`; `var ≤ const` never;
+  `var g x k ≤ var h y m` iff `x = y ∧ k ≤ m ∧ h ⊆ x :: g`.  `⊆` is `subsetNames`
+  (`a.all b.contains`).
+* `normLe a b = a.all fun t => b.any t.le`; `leq l r = l == r || normLe (norm l) (norm r)`;
+  `isEquiv l r = l == r || (normLe a b && normLe b a)` with `a := norm l`, `b := norm r`;
+  `isEquivList` pointwise (`false` on a length mismatch).  All `Bool`: no `Option`, no fuel.
+
+**The imax chain.**  The first version distributed `imax u (imax v w)` as upstream does, into
+`imax u w` and `imax v w`.  That copies the tail: a right-nested chain of `n` binders (every
+recursor type) costs `2^n`, and the Init export ran out of memory (killed after 3.16 T
+instructions).  `imax u (imax v w) = imax (max u v) w` at every assignment, so the chain is
+linear; only a `max` on the right of an `imax` copies its left side (crafted inputs may still
+blow up, as upstream's).
+
+**Proofs** (`Verify/Level.lean`, ~280 lines, no new axioms: `propext`, `Classical.choice`,
+`Quot.sound`, pinned in `tests/ConLecheTests/LevelTests.lean`):
+
+```
+theorem leq_iff {l r : Level} : leq l r = true ↔ ∀ φ, eval φ l ≤ eval φ r
+theorem isEquiv_iff {l r : Level} : isEquiv l r = true ↔ ∀ φ, eval φ l = eval φ r
+theorem isEquivList_iff : ∀ {us vs : List Level},
+    isEquivList us vs = true ↔ ∀ φ, EvalEqList φ us vs
+```
+
+`evalNorm_normAux` (exactness, one `fun_induction … <;> grind`), `Guarded.le_sound`,
+`normLe_sound`, `noZero_norm` (no `const _ 0` piece) and `Guarded.exists_le` (separation: for
+`const g k` the assignment `1` on `g`, `0` elsewhere; for `var g x k` additionally
+`x ↦ bound b + 2`, above every constant and offset of the other side).  `leq_sound`,
+`isEquiv_sound`, `isEquivList_sound`, `isEquiv_of_beq` stay as corollaries for the consumers.
+
+**Consumers.**  `liftFueled` is deleted (its only client), with `SimC.liftFueled`,
+`liftFueled_spec`, `liftFueledS_spec`, `liftFueled_some_bind`; the `unless ← liftFueled …`
+sites are `unless Level.isEquiv … do`, `let ok ← liftFueled … (Level.isEquiv …)` became
+`let ok := …`, `== some true` went.  Deleted with them: `combining`, `simplify`, `leqCore`,
+`rest`, `imaxRules`, `byCases`, `defaultFuel`, `isEquiv_eq_withoutPtr`, the `lsimpC` memo and
+its `CSOK.lsimp` clause, `simplifyMemo`/`LsimpOK`.  `isEquivLM` keeps the `eqvC` verdict memo
+(`Bool` now; a miss runs `Level.isEquiv`), proved by one `vcgen` over `isEquivLM_eq`.  The
+proofs were repaired against the new code (the rule statements' `= some true` became
+`= true`; inversions lost their `none` branch).  `tests/plain-reach-allow.txt`: the Level
+block lists `Guarded.le`, `addConst`, `addGuard`, `norm`, `normAux` (the spec is the best
+code: levels are small trees and the cached tier memoises the verdict) and drops the deleted
+functions.
+
+**No fast path.**  `simplify` is gone; the only fast path is `l == r` (official's).
+Measured (`instructions:u`, `--jobs=1`, verified, one run each; master 61dd3abd7 rebuilt vs
+this lane): a v4.38-nightly `Init` export (68 661 declarations) 294.80 G → 294.53 G
+(−0.09 %); the matching `Std` export (121 096 declarations) 467.93 G → 464.94 G (−0.64 %);
+`init-prelude` −0.86 %; the arena perf streams −0.45 % … +0.03 % (`app-lam`
++0.03 %, `grind-ring-5` −0.04 %, `let-ladder` −0.00 %).
+
+**Verdicts.**  New e2e fixtures (`scripts/mk_level_complete.py`, forged streams: official
+v4.37.0 rejects both — run with `addDecl` — so they cannot be exported):
+`level_complete_equiv` (`def s.{u} : Sort (V+1) := Sort U`) and `level_complete_leq`
+(`inductive A.{u} : Sort (max 1 (imax (u+1) u)) | mk : Sort u → A`), 0 here (master: 1).
+`level_fuel_const`, `_sort`, `_mutual`: 2 → 0 (no fuel to exhaust; official accepts them).
+OVERVIEW §3 describes the comparison; §14 now says it is complete and that v4.37.0's is not
+(v4.38.0 is, lean4#15198).  Whitepaper: the oracle paragraph cites `leq_iff`/`isEquiv_iff`;
+NOTES item 4 (completeness assumed, never proved) is out of date, a dated note says so.
+
+**For the con-ron / con-agua syncs.**  Port `Guarded`, `addConst`, `addGuard`, `normAux`
+(nine cases above, the `imax (max u v) w` rewrite included), `norm`, `subsetNames`,
+`Guarded.le`, `normLe`, `leq`, `isEquiv`, `isEquivList` literally; delete the
+simplify/leqCore cascade, the level fuel and its decline, and the `lsimpC`-style simplify memo;
+the `level_fuel_*` fixtures become accepts, the two `level_complete_*` fixtures are new accepts.
+
+**Gates.**  `lake build`, `lake test` warning-free; `tests/arena.sh` green on the lane (link
+gates re-run after their update): plain-reach (880), olean gate 722/722, self-check, olean
+compare 0 differences, axioms pinned (75), arena tutorial 90/92, e2e 715/715, the trusted and
+`--jobs` sweeps without divergence.
+
+## TASK #678 — the level normal form as a canonical map, with a cheap stage in front (2026-12-16, agent/678-level-map, base master 65745f482)
+
+**Why.**  #677's normal form was a list of pieces, built top-down.  Two defects: duplicates
+(`max u (max u … u)`, `n` copies, gave `2n` pieces, and `normLe` is quadratic in them), and
+shared level nodes (a level is a DAG; `max x x` doubles per layer) were walked as a tree.  The
+maintainer asked for a proper map, built bottom-up and memoised per node; addendum 1 made it
+canonical (`Std.ExtHashMap`, `norm_eq_iff`); addenda 2–4 put a cheap, never-blow-up stage in
+front of it, as lean4#15198 keeps its earlier normalisation in front of the canonical form.
+
+**Design.**  Three stages in `leq` and `isEquiv` (`Kernel/Level.lean`):
+
+1. `l == r` (pointer and hash first), as before.
+2. The cheap stage `flat : Level → List (Level × Nat)`: the level as the maximum of offset bases
+   `b + k`, `b` a parameter, `0` or an `imax`; `flatIns` merges an equal base (larger offset) and
+   otherwise orders by the base's hash; `flatPrune` drops the constants when another piece has an
+   offset at least as large; `succ` adds `1` to every offset (`[(0,1)]` for no piece); `max a b`
+   with `a == b` is read once (a `max x x` tower costs its depth); `imax u v` is `max u v` where
+   `v` has a piece with an offset, `[]` where `v` has none, `v` where `u` has none, `u` where both
+   read alike, else the base `imax (flatToLevel u) (flatToLevel v)`.  `isEquiv` compares the two
+   lists for equality, `leq` checks `flatLe` (every piece below a piece: same base and a smaller
+   offset, or a constant below an offset).  Sound, not complete: only a `true` is final.  This is
+   our own cheap stage, not a port of Lean's `Level.normalize`/kernel `normalize` (addendum 4 left
+   the choice open): it is a flat list instead of a rebuilt level, it simplifies `imax`, and its
+   soundness proof is ~150 lines.
+3. The normal forms (`leqNF`, `isEquivNF`): two simple levels (no `max`/`imax`, `isSimple`)
+   compare by `simpleView` (parameter, offset); `isEquiv l 0` (the proposition test) is
+   `isAlwaysZero l` (official `is_zero`); otherwise the map normal form.
+
+**The map normal form.**  `NF := Std.HashMap Key Nat`, `Key := List Name × Option Name`: a guard
+(the parameters that must be nonzero) and optionally the piece's parameter; the value is the
+largest offset met for the key.  Key `(g, none)`, offset `k`: `k` where `g` is nonzero, else `0`
+(never stored with `k = 0`).  Key `(g, some x)`, offset `k`: `x + k` where `x` and `g` are
+nonzero.  Guards are lists sorted by `nameLt` (cached hash, then `nameCmp`, the structural order;
+proved a strict total order: `nameLt_irrefl`, `nameLt_trans`, `nameLt_total`) without
+duplicates, and a parameter piece's parameter is not in its guard (`KeyOK`, `Canon`); so a key is
+determined by the set it stands for (`Sorted.ext`).  Built bottom-up by `normGo l pre memo`:
+
+* `0` → `∅`; `param x` → `{(∅, x) ↦ 0}`; `succ u` → every offset `+1`, and `(∅, none) ↦ 1` merged
+  (`NF.shift`); `max u v` → merge, larger offset per key (`NF.union`, `NF.insertMax` = `alter`).
+* `imax u v` → `NF.imax`: `v`'s pieces, plus for each condition `c` in `NF.conds v` the pieces of
+  `u` re-keyed to `(g ∪ c) \ {y}` (`extKey`, merged).  A condition is a constant piece's guard
+  (`k > 0`) or a parameter piece's guard with its parameter; `addCond` keeps an antichain (a
+  condition containing another is dropped), so one of them holds exactly where `v ≠ 0`.
+* An `imax` chain is read as `imax (max u v) w` (`pre = some a` carries the normal form of the
+  accumulated left side), so a chain of `n` binders costs `n` steps.  **Deliberate difference from
+  upstream** (lean4#15198, Lean4Lean): upstream splits `imax u (imax v w)` into `imax u w` and
+  `imax v w`, which copies the tail and is exponential in the chain length (#677 measured the
+  Init export running out of memory with that split); ours is linear and equal at every
+  assignment.
+* Memo: `Std.HashMap Level NF`, consulted and filled at `max`/`imax` nodes that have a `max`/`imax`
+  child (the others cost less than a probe), keyed by the level (hash and pointer first); one memo
+  serves both sides of a comparison.  Maps start with two buckets (`NF.empty`, `Memo.empty`; `{}`
+  has sixteen, each visited by `fold`/`map`/`filter`/`all`).
+
+Canonical form: `NF.minimize` drops every piece dominated by a piece at another key (`pieceLe`,
+#677's domination; it returns the map itself when nothing is dominated), `NF.canon` wraps the
+result as a `Std.ExtHashMap` (`CNF`), `norm l := NF.canon (normGo l none ∅).1`.  `isEquivNF`
+compares `NF.canon` of both sides with `==`; `leqNF` keeps the domination check `normLe` (on the
+unminimised maps).
+
+**Proofs** (`Verify/Level.lean`, 485 → 1698 lines; no new axioms, `norm_eq_iff` pinned at
+`[propext, Classical.choice, Quot.sound]` in `LevelTests.lean`):
+
+```
+theorem norm_eq_iff {l r : Level} : norm l = norm r ↔ ∀ φ, eval φ l = eval φ r
+```
+
+and `leq_iff`, `isEquiv_iff`, `isEquivList_iff` with unchanged statements (and the corollaries).
+Exactness: `evalNF φ m` (maximum over `m.toList`) is characterised by `evalNF_le_iff` (through
+`mem_toList_iff_getElem?_eq_some`), so every operation is exact by `getElem?` lemmas
+(`evalNF_insertMax`, `_union`, `_shift`, `_extend`, `_imax`, `anyHolds_conds`); `normGo_spec` and
+`normGo_canon` by `normGo.induct` with the memo invariants `MemoOK`/`MemoCanon`.  Separation
+(`exists_pieceLe`) is #677's, over map entries.  Canonicity: `pieceLe` is reflexive, transitive
+on nonzero pieces (through separation on one piece) and antisymmetric on canonical keys
+(`pieceLe_antisymm`); every piece is dominated by an undominated one (`exists_max`, induction on
+the number of pieces above it); so two minimised maps exact for levels equal at every assignment
+have the same entries (`minimize_ext`), and `Std.HashMap.Equiv` gives equality of the
+`ExtHashMap`s (`canon_eq_iff_equiv`, through `ExtDHashMap.sound`/`exact`; the `ExtHashMap`'s
+`getElem?` body is not exposed).  The cheap stage: `evalFlat_flat` (exact), `flatLe_sound`.
+`zeronessOf_sound` and `isAlwaysZero_of_eval` moved from `Verify/PropWhen.lean` to
+`Verify/Level.lean` (`isEquivNF` uses them); three model modules drop their `Verify.PropWhen`
+import.  The order on names is needed only for canonicity: exactness and completeness hold for
+any guard lists.
+
+**Measurements** (`instructions:u`, `--verified`, one run each, master 65745f482 rebuilt).
+`--jobs=1` unless noted; "canonical only" is this lane without the cheap stage (a194fbfa0).
+
+| stream | master | canonical only | with cheap stage |
+|---|---|---|---|
+| init-prelude | 1.2634 G | 1.2771 G (+1.09 %) | 1.2642 G (+0.07 %) |
+| Init export (v4.38-nightly, 68 661 decls) | 294.55 G | 294.88 G (+0.12 %) | 294.47 G (−0.03 %) |
+| Std export (121 096 decls) | 464.88 G | 471.89 G (+1.49 %) | 467.72 G (+0.61 %) |
+| Mathlib (721 845 decls, `--jobs=8`) | 5484.17 G | 5514.84 G (+0.56 %) | 5484.59 G (+0.01 %) |
+| grind-ring-5 | 8.7048 G | 8.7089 G (+0.05 %) | 8.7021 G (−0.03 %) |
+| the other arena perf streams | | −0.03 % … +0.32 % | −0.03 % … +0.08 % |
+| `level_dag_tower` | 2.053 G | 0.197 G | 0.197 G |
+| `level_dup_chain` | 60.19 G | 0.129 G | 0.097 G |
+
+The canonical form alone cost +1.1 % on init-prelude, +1.5 % on Std and +0.56 % on Mathlib
+(before the cheap stage the normal forms ran 268 562 times on Std, 117 428 of them `isEquiv u
+0`; the maps allocate: `{}` alone has sixteen buckets).  The cheap stage settles nearly all of
+them (Std's most frequent: `imax 1 1` against `1`, `max (u+1) (v+1)` against
+`succ (max u v)`, `max v u` against `max u v`).  Decision (addendum 3): the cheap stage stays.  What remains on Std (+0.61 %) is
+the cheap stage's own cost (`flatIns`, the base comparisons) on comparisons master's list form
+answered as fast; Mathlib and Init show none.
+The Mathlib stream: `lean4export` 3.1.0 of Mathlib at the arena's pin (v4.36.0, fc4f59e5),
+`_tmp/ref/mathlib-full.ndjson` (6.3 GB), `--jobs=8`.
+
+**Fixtures** (`scripts/mk_level_complete.py`; official accepts both): `level_dup_chain`
+(`Sort (A+1)` against `Sort (B+1)`, `A = max w (X ⊔ … ⊔ X)`, `B = max X' (w ⊔ … ⊔ w)`, 10 000
+copies each; committed gzipped): master 60.19 G, here 0.097 G.  `level_dag_tower` (a `max T T`
+tower 20 deep): master 2.05 G, here 0.197 G; the remainder is the parameter check.  A tower 40
+deep still times out, in `Level.allParamsDefined` (a tree walk, as are `zeronessOf` and
+`Level.subst`): those walks are not memoised (follow-up).  All earlier level fixtures keep their
+verdicts.
+
+**For the con-ron / con-agua syncs.**  The spec (what refinement proofs target):
+
+* `flat`, `flatIns`, `flatUnion`, `flatPrune`, `flatSucc`, `flatToLevel`, `flatLe` as in
+  `Kernel/Level.lean` — only their soundness matters (they answer `true` or fall through), so a
+  port may order the pieces differently (the hash order is an implementation choice) and compare
+  them as multisets.
+* The normal form as an abstract finite map `(guard : finite set of names, var : option name) ↦
+  offset` with `var ∉ guard`, no constant key at offset `0`, and value `max` over pieces
+  (`evalNF`).  `normGo`'s cases above define it; merging is "larger offset per key".  The memo,
+  its placement, the bucket counts and the sorted-list encoding of guards are implementation
+  choices (a port may use sets of names and native maps).
+* `minimize` (drop pieces dominated by a piece at another key), and `isEquivNF` = equality of
+  minimised maps as sets of (key, offset); `leqNF` = `normLe` (domination).  Also the two fast
+  paths: `isAlwaysZero l` for `r = 0`, `simpleView` for two simple levels.
+* `leq l r = l == r || flatLe (flat l) (flat r) || leqNF l r`;
+  `isEquiv l r = l == r || flat l == flat r || isEquivNF l r`.
+
+**Gates.**  `lake build`, `lake test` warning-free; `tests/arena.sh` green on 4d98cdd8c (the
+final code; this record is the only later change): plain-reach (905), shake (484 allowlisted;
+new entry: `Kernel/Level.lean`'s `public import Std.Data.ExtHashMap`, reverted by the build),
+olean gate 722/722, self-check, olean compare 0 differences, axioms pinned (75), arena tutorial
+90/92, e2e 717/717, trusted and `--jobs` sweeps without divergence.  Whitepaper link anchors
+repointed (`whitepaper/links-gate.sh --update`).  README not touched (it names no level
+algorithm).
+
+## TASK #679 — adopting PR #35: the inductive tier around `IndSig`, the recursor graph as a Lean inductive relation (2026-12-17, agent/679-adopt-pr35, base master e3f386afa)
+
+**Rulings (maintainer, 2026-12-17).**  Adopt leanprover/con-leche#35 (IntGrah; eight "wip"
+commits, squashed to 71e82be64 with the author kept).  The cleanups it needed are done here, by
+us, rather than requested from the author.  The recursor change is accepted knowing its cost:
+a first-order set theory (open PR #26) cannot quantify over a Lean relation, so it would need a
+set-level graph again behind the `Algebra`/`Sound` interface, plus definability witnesses for
+`Algebra`'s fields; the interface keeps that swap local to `SetModel/Recursor.lean`.
+
+**What changed.**  Proof tiers only: no `Kernel/`, `Cached/`, `Frontend/` or `Driver/` change;
+the challenge's import closure loses only unused theorems.
+
+* `Model/Inductives/` is rewritten around one block record: `IndSig env block raw env₂`
+  (`Signature.lean`) is everything read off one accepted `BlockRun` (built once by
+  `IndSig.ofRun`; no later file inverts the run), `Stored` (`Storage.lean`) is how `env₂` stores
+  the block.  `blockInstall` (`Install.lean`) is the inductive tier's `install`.  140 files,
+  50 468 lines → 69 files, 17 257 lines.
+* **The recursor.**  Its graph was a least fixed point inside the set theory
+  (`SetModel/GraphRec.lean`, `GraphRecKit`, its monotonicity through `HoleAcc`/`HoleClose`).
+  It is now a Lean inductive relation over CALLS (class, indices, major), `Algebra.Eval`
+  (`SetModel/Recursor.lean`, namespace `ConLeche.SetModel`; no `Expr`).  `Algebra.Sound` asks
+  five facts: the motive at a valid call is a type (`target`), recursive calls of a decoded
+  major are valid (`child`), the rule's right-hand side is typed (`minor`), the uniqueness
+  disjunction — two decodings are equal or the motive is a subsingleton (`unique`, official's
+  `elim_only_at_universe_zero`; discharged three ways by `Stored.branchUnique`) — and the
+  induction principle of the majors (`induction`).  From them: `functional`, `total`, `value`
+  (by `Classical.choose`, as the old selector did: in neither version is choice used inside
+  the set theory), `iota`, and `leaf`/`leaf_mem`/`apply`.  Inductive TYPES are still least
+  fixed points in the set theory (`LfpTuple`, `closed_of_acc`); only the recursor's graph moved
+  to the metalanguage.
+* Accessibility is read off the positivity run as supports (`Support*.lean`); the monotonicity
+  lemmas the set-level graph needed are gone with it.
+* `Verify/Cached/{OpsC,GuardsC}`: uniform pure-side walk proofs; `Verify/Scan/Proof/*`: shorter
+  proofs.
+
+**Deleted** (172 files): the old install proof `Verify/EnvExt*`, `Verify/Extend/Recs`,
+`Verify/ConstsBound`, `Verify/ProjTele`, the generated-walk facts of `Verify/Inductives/`
+(`GenWalk*`, `GenNodeFacts`, `GenRunFacts`, `GenDepth`, `GenK53Rename`, `BlockRecRun`,
+`ClassMatchRun`, `ClassGenMinorSyn`, `HoleBack`, `NfMemberFree`, `PosAnn`, `PosKeyLeaves`),
+`Semantics/Inductives/{BlockConsFind,HoleAcc,OpenTele,TeleAccF}`,
+`SetModel/{GraphRec,HoleClose,NestRec,NestRecCls,RecFam,RecTele,UnionRec}`,
+`Model/Env/BlockLfpMono` and 140 files of `Model/Inductives/` (`Block*`, `Gen*`, `Target*`,
+`Cont*`, `Struct*`, …).  **The parked #646 branch `unique-inductive-interpretation` (3d35b7340)
+imports 49 of them** (`Verify/EnvExt`, `GenWalk*`, `HoleBack`, `BlockConsFind`, `OpenTele`,
+`Model/Inductives/Block*`, `Gen*`, …): resuming it means re-deriving what it used against
+`IndSig`/`Stored`, or restoring the files from e3f386afa on that branch alone.
+
+**Our cleanups.**
+* Lane A (merge 1c16f50c4): `Model/Inductives/*` open a plain `public section` with 58
+  targeted `@[expose]` (found by building); a module docstring on every file and docstrings on
+  the records and headline theorems (`Algebra.Sound` explains why the rules determine the
+  recursor, with the negative control); `Model/Inductives/Recursor.lean` →
+  `SetModel/Recursor.lean`; the Expr-only lemmas to `Verify/Inductives/TargetAuxFire.lean`
+  (`Expr.hasLooseBVar_of_abstract1`, `Expr.nestOcc_of_abstract1_closed`,
+  `Expr.nestOcc_abstract1_earlier`) and `RecCheckScope.lean` (`targetCanonParams_fvarLeaves`);
+  files renamed `AtPoint` → `RuleEntry`, `MajorFit` → `RuleAt`, `Read` → `Abstracted`,
+  `Child` → `CallValid`; docstrings no longer name deleted declarations.
+* Lane B (merge 1e939ebd7): the scan proofs (`Objects`, `LineLoop`) use labelled `case`s
+  instead of goal-consuming local macros; `lineFields` is the flat table again (a private
+  `LineSlot` view with `lineFields_eq`); `OpsC`'s private `cut_eq` replaced by core
+  `iteInduction` (as `GuardsC`); `KeyTable`'s unneeded `maxRecDepth` removed.
+* Lane C (this record): documents (OVERVIEW §5 and module map, whitepaper §4–§7 anchors and
+  the §4 recursor paragraph, this file's standing inductive paragraph); `pub-import-plan.py`'s
+  nine new FALLBACK entries carry their measured reasons, and 213 pairs naming a module that no
+  longer exists are deleted.
+
+**Numbers** (`instructions:u`).  `lake build` 5.11 T → 4.32 T (−15.4 %), no module slower;
+`lake test` 0.51 T, unchanged.  Lane B per file: `Objects` 128.5 → 125.9 G, `LineLoop`
+43.6 → 40.9 G, `KeyTable` 33.9 G unchanged, `OpsC` 9.67 → 11.37 G (+17.6 %, the price of
+`iteInduction` over the private `cut_eq`).
+
+**Follow-ups.**  Lane D (this branch) did the first four:
+* Unused parameters, removed: `Stored.seedPlaced` never read the `Stored` record, so it is
+  `IndSig.seedPlaced`; `Stored.groupClassMatch` lost `_frameFit`, and with it
+  `VisitData.matchAt` its `fit`.
+* `Stored.innerKeep` (at `I.E`) and `Stored.headKeep` (at `I.headEnv`) were one proof at two
+  pushes of block constants, not one statement; both are `Stored.keepPushed layout sub`
+  (`Domains.lean`, beside `Stored.prefixExt`, which takes the same two arguments).
+* General lemmas out of `IndSig`.  To `Verify/`: `abstractBelow` → `abstract1_eq_self`
+  (`AbstractRange.lean`; also replaces `OpsC`'s private copy), `replaceAbstract`/
+  `replaceClose`/`replaceApp` → `Expr.replaceFVars_abstract1`/`_closeTelescope`/`_mkAppN` and
+  `targetDoms` → `targetPiDomsWith_openPisAtFvars` (`Inductives/NestCallSyn.lean`),
+  `stripLength` → `Expr.stripPis_length` (`Subst.lean`), `replaceScope` →
+  `Expr.WScoped.replaceFVars` (`Inductives/NestNfScope.lean`), `holeImage` →
+  `nestHoleImg_mkAppN` (`Inductives/HoleImg.lean`), `mkAppend` (`RuleParams`) →
+  `Expr.mkAppN_append` (`InferLemmas.lean`).  Needing `Semantics` (`eval`, `piBody`,
+  `Frame`), so in `ConLeche.Model` at the head of their files: `stripRead`/`mapRead` →
+  `evalTele_eq_of_eraseFVarTys`/`map_eval_eq_of_eraseFVarTys`, `closeBody`/`closeRead` →
+  `piBody_closeTelescope`/`piBody_replaceFVars_closeTelescope`, `replaceVal`/`replaceTeleRead`
+  → `eval_replaceFVars`/`evalTele_replaceFVars`, `closeHeadLength` →
+  `closeTelescope_constBody_arity`, `openTeleAway` → `openTele_away`, `fieldTele` →
+  `fitsS_openTele_of_closeTelescope`, `replaceIndex` → `eval_abstractRange_replaceFVars`,
+  `extendRead` → `eval_extendF`, `argsFrame`/`placedArgs` → `Frame.getAppArgs`/
+  `FvarsOk.getAppArgs`.
+* Vague names: `atD` → `getD_eq_getElem_of_lt` (`InferLemmas.lean`; core has only
+  `getD_eq_getElem?_getD`), `symbol` → `ClassGen.ihType_inv` (`Verify/Inductives/
+  ClassGenScope.lean`, beside `ihType`), `hit` → `Expr.phApp?_nestPhs` (`Verify/Inductives/
+  ReplaceApps.lean`, beside `replaceApps_mkAppN_hit`), `basis` → `basisPinned_push`; files
+  `Values` → `Interpretation` (the block's constants interpreted: `Elimination`, `values`),
+  `Bare` → `RecursorTypes` (the recursors' types, `bareEnv`, the lfp record), `InductGroup` →
+  `ClassDatum` (a class's datum: selection, majors, parameter values, `InductTuple`).  Not
+  split; its parameter comparisons (`matchValues`, `compareValue`, …) are used only by
+  `InductParams` and could move there.
+* `scripts/pub-import-plan.py`: the FALLBACK comments lane C pruned now describe only their
+  remaining entries; `Model.Install → Verify.Extend.Sibs` carries #235's reason
+  (`RecCtorsStored.cons` by dot-notation) instead of a neighbour's; cited lines re-synced in
+  `ReplaceApps`, `NestCallSyn`, `NestNfScope`.
+* `whitepaper/NOTES.md`, `PLAN.md`: dated notes that `GraphRecKit`, `HoleAcc`, `HoleClose` are
+  replaced by `Algebra`/`Sound` (`SetModel/Recursor.lean`) and the supports.
+* The rest of `Model/Inductives` swept the same way (lane D, 2026-12-17): every lemma in
+  the `IndSig` namespace whose statement names no `IndSig`/`Stored` value left it, 121 lemmas.
+  Model-free ones to three new `Verify/Inductives` modules; `Expr`, `eval` and support lemmas
+  needing Semantics to `ConLeche.Model`, in a block at the head of their files.  `familiesAt`
+  was `LfpDatum.holes_getD` and is deleted.  Left in `IndSig` because they use an `IndSig`
+  definition of their file: `ihScope` (`Uses`), `reducedShape` (`telescopeDenoted`),
+  `supportNested` (`TrimRel`); the private `constructors` helper stays.  Renames:
+  `RunInversions.lean` (inversions of the inductive checks' runs): `typePins`→`targetPinTys_infer`,
+  `keyLength`→`familyKeyCheck_inv`, `atDelta`→`Env.find?_pushDelta_inv`,
+  `classCount`→`ClassRead.motPosOf_length`, `within`→`classRead_recCls_lt`,
+  `minorSlot`→`classMinorSlot_inv`, `branchCheck`→`classCtorsOf_getElem`,
+  `groupImage`→`nestHoleImg_grpNews`, `recorded`→`targetMajorNfs_mem`,
+  `nodeAt`→`classNodesAgree_targetK53`, `recordedField`→`classFieldsAgree_targetK53`,
+  `closedType`→`checkConstantVal_closed`, `recNames`→`blockRecs_names`,
+  `shapeNames`→`streamRulesShape_names`, `beforeFormers`→`consBlockInds_ctorInfo`,
+  `reservedRec`→`reservedBasisNames_rec`, `inForest`→`PosTree.mem_forest`.
+  `Occurrences.lean` (`Expr.nestOcc`): `noMemberReplace`→`nestOcc_replaceFVars_false`,
+  `noMemberAbstract`→`nestOcc_abstract1_false`, `noMemberClose`→`nestOcc_closeTelescope_false`,
+  `noMemberApp`→`nestOcc_mkAppN_false_iff`, `survivesAbstract`→`nestOcc_abstract1_level`,
+  `occLt`→`nestOcc_level_lt`, `closeFree`→`nestOcc_closeTelescope`,
+  `closeEarlier`→`nestOcc_closeTelescope_domain`.
+  `ExprShape.lean` (annotations, scoping, spines): `applyParams`→`structPsAt_succ_instantiate1`,
+  `abstractLevels`→`allLevelParamsDefined_nestCanonCrest`,
+  `argsOpen`→`Expr.getAppArgs_instantiate1_fvar`, `foldMax`→`le_foldl_max`,
+  `replaceSame`→`Expr.replaceFVars_congr_below`, `erasedRanges`→`Expr.erasedEq_ranges`,
+  `canonErased`→`targetCanonParams_erasedEq`, `equivListSelf`→`Level.isEquivList_self`,
+  `closeMajor`→`closeTelescope_forallE_sort`, `scopeBack`→`Expr.wscoped_of_erasedEq`,
+  `reopen`→`Expr.instantiate1_abstract1_erasedEq`, `replaceAnno`→`Expr.replaceFVars_fvars_erasedEq`,
+  `varsScope`→`scB_of_fvars`, `samePh`→`Expr.erasedEq_of_phApp?`, `appInj`→`Expr.mkAppN_const_inj`.
+  `ConLeche.Model`: `stripBody`→`piBody_of_stripPis`, `instBody`→`piBody_instPisWith_mkAppN`,
+  `replaceBody`→`piBody_replaceApps`, `pushUnder`→`pushList_push`, `readPin`→`eval_abstractPrefix`,
+  `setList`→`setFList_eq_setFs`, `argCongr`→`getAppArgs_eval_congr`,
+  `bodyArgs`→`piBody_getAppArgs_eval_instantiate1`, `openedArgs`→`openPisAtFvars_getAppArgs_eval`,
+  `walkedArgs`→`targetPiDomsWith_eval`, `fitsSlot`→`openTele_fit_mem`,
+  `matchValues`→`targetParamsDefEq_values`, `classMatchSplit`→`targetClassMatch_split`,
+  `compareFrame`→`targetAbs_frame`, `compareValue`→`eval_targetAbs`,
+  `stripAfter`→`instPisWith_stripPis`, `projection`→`projS_blockInj`,
+  `etaFields`→`projS_blockInj_fields`, `pairOk`→`sigmaOk_spair`, `unused`→`eval_instE_unused`,
+  `assignTele`→`evalTele_assign`, `valuesAt`→`getElem_eq_of_eval_fvars`,
+  `inferSort`→`eval_mem_univ_of_infer`, `appendFit`→`fitsS_evalTele_append`,
+  `bounded`→`teleIn_of_domains`, `result`→`stripPis_sort`, `splitBody`→`piBody_piBody`,
+  `openAppend`→`piTele_openTele_append`, `recursiveLeaf`→`nestOcc_leaf_of_closeTelescope`,
+  `paramsErased`→`targetParamsDefEq_of_erased`, `basisPinned_push`,
+  `fitMap`→`fitsS_openTele_filterMap`, `teleDomains`→`teleEq_of_domains`,
+  `openedDomain`→`openPisAtFvars_domain`, `compareParams`→`teleEq_of_defEq_domains`,
+  `paramMap`→`substFn_map_params`, `annotation`→`eval_erasedEq`, `teleErased`→`evalTele_erasedEq`,
+  `claimsOf`→`harvestClaims_of_inputs`, `fieldAt`→`fitsS_evalTele_at`, `rowAt`→`rowsAt_used_eq_pt`,
+  `bareLayout`→`consBlockRecsBare_layout`, `instFit`→`wellDenotedTy_instPisWith`,
+  `argsAnno`→`getAppArgs_eval_erasedEq`, `unusedTele`→`evalTele_instE_unused`,
+  `boundedAfter`→`piBody_looseBVarsBounded`, `belowCons`→`push_ilV_of_below`,
+  `telePrefix`→`teleEq_prefix`, `teleLevel`→`evalTele_level_congr`,
+  `cutOpen`→`evalTele_openTele_prefix`, `mapCalls`→`mapM_calls_read`,
+  `fitPair`→`fitsS_evalTele_add`, `bodyLevels`→`piBody_allLevelParamsDefined`,
+  `pinValues`→`iota_pinValues`, `pinEq`→`iotaIndexPin_eq_drop`,
+  `sameParams`→`ruleParamsRead_unique`, `appParts`→`erasedEq_mkAppN_parts`,
+  `supportHole`→`supportOn_hole`, `supportSpine`→`supportOn_spine`, `trimAdm`→`supportAdm_trim`,
+  `fvarsUnder`→`fvarsOk_of_agree_below`, `evalPh`→`eval_phApp?`, `phValues`→`crestVal_range`,
+  `argsAt`→`piBody_instPisWith_args_eval`, `closedBody`→`piBody_fvarsBelow_zero`,
+  `afterFit`→`wellDenotedTy_piBody_of_fit`, `paramValues`→`structPsAt_eval`,
+  `evalAway`→`eval_nestOcc_congr`, `walkArgs`→`posD_tele_args_eval`,
+  `walkTarget`→`posD_tele_target_eval`, `slotSmall`→`teleIn_domain`,
+  `slotNext`→`fitsS_evalTele_snoc`, `collect`→`support_collect`, `walkWhnf`→`whnf_eval`,
+  `prefixHolds`→`supportHolds_setFs`, `evalAtOcc`→`eval_congr_nestOcc`,
+  `ordinaryInv`→`supportDepends_inv`, `walkLength`→`posD_tele_length`,
+  `valueAt`→`fitsS_evalTele_mem`, `unusedBinder`→`structUsedLater_nestOcc`,
+  `walkUnused`→`nestOcc_later_field_false`.
+* Final pass before landing: the new `Verify/Inductives/{RunInversions,ExprShape}` imports
+  follow `pub-import-plan.py` and the #223 criterion (fourteen demoted, three dropped;
+  `ExprShape`'s `Subst` and `ClassGenScope` re-exports kept with a measured FALLBACK reason);
+  no lemma of ours in a core namespace (`List.getD_eq_getElem` → `getD_eq_getElem_of_lt`,
+  Mathlib has the former name; `Nat.le_foldl_max` → `le_foldl_max`), and the positivity
+  condition's internal label out of a name (`nestOcc_of_u4` → `nestOcc_later_field_false`).
+
+Remaining:
+* `key_branch` (`KeyTable.lean`) stays a local macro: the split proof costs 11×.
+* `Positive.lean` stays in `Model/` (it states `LfpDatum`).
+
+**Gates** (final tree).  `lake build`, `lake test` warning-free (the `DiscC4.lean:620`
+`Try this` info is pre-existing); `tests/arena.sh` green: layering, shake (350 removals
+allowlisted; pub-imports none demotable), trust-surface, plain-reach, binary-link,
+overview-links, quote-gate, whitepaper links, no-local-paths, challenge, olean gate 722/722,
+e2e 717/717, arena tutorial 90/92 as recorded, trusted and `--jobs` sweeps without divergence,
+axioms pinned; self-check: olean and json each justify all 15 challenge names.
+
+## TASK #680 — `openPisAtFvars_typeWScoped` restored: con-ron uses it (2026-12-17, agent/680-restore-typewscoped, base master 801022568)
+
+PR #35 (task #679) deleted `openPisAtFvars_typeWScoped` (`Verify/IndFrame.lean`) because
+nothing in con-leche used it any more; con-ron's twin
+(`ConRon/Bridge/Inductives/SumInstall.lean`, `openers_typeD_WScoped`) calls it, so the
+con-ron sync would have failed.  Restored verbatim from e3f386afa.
+
+**Rule.**  A con-leche lemma that con-ron or con-agua cites is used: before deleting a
+Verify/Semantics lemma as unused, grep the downstream checkers' `proof/` and `ConAgua/`
+sources for its name.
+
+## TASK #681 — a pin variant for lean4#17144 (`Nat.le`/`Nat.lt` → `Nat.LE`/`Nat.LT`) and lean4#17212 (2026-12-18, agent/681-lt-pin, base master 4b413316a)
+
+**Ruling (maintainer, 2026-12-18).**  Add a new pin variant.
+
+**Finding.**  lean4#17144 (merged 2026-12-17) renamed `Nat.le`/`Nat.lt` to `Nat.LE`/`Nat.LT`,
+and lean4#17212 (merged 2026-12-18) reworked the well-founded relations.  lean4's scheduled CI
+of 6d553c1d failed in `pkg/con-ron` and the lake `check-paranoid` test ("no pin variant matched
+[at def Nat.mod]"), so nightly-2026-12-18 was not published; nightly-2026-12-17 predates both.
+On lean4 master (d8cb78b21) every committed variant declines already at `Nat.div` ("pin or
+certificate ground constants absent").
+
+**Change.**  The toolchain is `leanprover/lean4-pr-releases:pr-release-17298-9d42db6`, the head
+of lean4#17298, which landed as master d8cb78b21 with the same `src/Init` and `src/Std`; no
+nightly has these changes yet.  `pinners/leanprover-lean4-pr-releases-pr-release-17298-9d42db6/`
+and its dump, first in `#load_natop_pins`.  Against the 2026-12-12 dump the `Nat.div`/`Nat.mod`
+pins and proofs differ and the `gcd`/`land`/`lor`/`xor` proofs; the shifts, `String`,
+`String.ofList`, `Char.ofNat` and every type pin are identical.  The prelude regenerates equal to
+the committed one below the meta line.
+
+`scripts/natop_prefix.json`: the generator failed with "cannot inline non-prefix constant
+`Nat.LE.step`".  The allowlists are intersections over the streams of the older toolchains,
+which spell these names `Nat.le*`/`Nat.lt`, so each operation's list gains the renamed
+counterparts of its `Nat.le*`/`Nat.lt` entries (`Nat.LE`, its constructors, recursor,
+`casesOn`, `below` family and `brecOn`, and `Nat.LT`), each one declared before that operation
+in the new toolchain's stream; 12 names per operation, nothing removed.  The older dumps
+regenerate byte-identically (`tests/pindump.sh`).  A pinner's build does not see a changed
+`natop_prefix.json` (an `include_str` is no Lake input), so a stale pinner `.lake` keeps the old
+lists until it is rebuilt cold.
+
+**Verified.**  `scripts/natop-matrix.sh` on pr-release-17298-9d42db6: master's binary declines
+(`Nat.div`), this branch's accepts (378 records).  That toolchain's whole `Init` (`leanexport
+Init`, 67148 declarations) accepted, verified mode.  When a nightly with these changes is out, a
+nightly-named dump may replace this one (same definitions).
+
 
 ## TASK #666 — spike: head-normalised definition bodies, specialised recursors (2026-12-11, branch agent/666-prep, base master 1b8e4fc30)
 

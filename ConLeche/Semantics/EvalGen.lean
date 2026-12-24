@@ -13,7 +13,7 @@ The value readings of the generator's terms (`Kernel/Inductives/GenRec.lean`) at
 builds from (`openPisAtFvars`) read as the value telescopes of the terms they open, so every
 reading is independent of the depth a term is built at.
 
-* `FitsS_of_heq`, `piTele_of_heq`, `lamTele_of_heq`, `heq_cons` — telescopes of different
+* `FitsS_of_heq`, `piTele_of_heq`, `heq_cons` — telescopes of different
   spellings (an `openTele` over a list, an `evalTele` at a count) compared heterogeneously;
 * `evalTele_open`, `fvarsBelow_piBodyE`, `stripPis_isSome_le`,
   `stripPis_isSome_of_inst_fvar`, `stripPis_isSome_of_openPisAtFvars`, `stripPis_piBody`,
@@ -21,8 +21,7 @@ reading is independent of the depth a term is built at.
 * `openTele_openPisAtFvars` — an opened telescope's binders are the term's value telescope,
   its body at the binders' values the term's body (the converse of
   `evalTele_closeTelescope`);
-* `FitsS_openTele_append`, `piTele_openTele_append`, `lamTele_openTele_append` — appended
-  opened telescopes split;
+* `FitsS_openTele_append` — appended opened telescopes split;
 * `closeOk_closeTelescope_of_scoped`, `closeOk_closeLams_of_scoped` — `CloseOk` from `ScB`;
 * `eval_fvars_setFs`, `eval_fvars_setFsAt` — spines of opened variables read the values;
 * `evalTele_classGenRecTy` — the generated recursor type: its binders, its value telescope (the
@@ -51,10 +50,6 @@ theorem FitsS_of_heq {n m : Nat} (h : n = m) {T : TeleS V n} {T' : TeleS V m} (h
 
 theorem piTele_of_heq {n m : Nat} (h : n = m) {T : TeleS V n} {T' : TeleS V m} (hT : HEq T T')
     (B : List V → V) : piTele T B = piTele T' B := by
-  subst h; cases hT; rfl
-
-theorem lamTele_of_heq {n m : Nat} (h : n = m) {T : TeleS V n} {T' : TeleS V m} (hT : HEq T T')
-    (B : List V → V) : lamTele T B = lamTele T' B := by
   subst h; cases hT; rfl
 
 omit [SetTheory V] in
@@ -197,32 +192,6 @@ theorem FitsS_openTele_append (ρ : BVarIdx → V) :
     simp only [List.cons_append, openTele, FitsS, setFs_cons, List.length_cons]
     rw [FitsS_openTele_append ρ bs cs (setF σ i a) (i + 1) hl,
       show i + 1 + bs.length = i + (bs.length + 1) by omega, and_assoc]
-
-/-- **The function space of an appended opened telescope** is the nested one. -/
-theorem piTele_openTele_append (ρ : BVarIdx → V) (B : List V → V) :
-    ∀ (bs cs : List Expr) (σ : Nat → V) (i : Nat),
-      piTele (openTele M φ ρ σ i (bs ++ cs)) B =
-        piTele (openTele M φ ρ σ i bs) fun as =>
-          piTele (openTele M φ ρ (setFs σ i as) (i + bs.length) cs) fun ds => B (as ++ ds)
-  | [], cs, σ, i => by simp [openTele]
-  | b :: bs, cs, σ, i => by
-    simp only [List.cons_append, openTele, piTele_cons, List.length_cons]
-    congr 1; funext x
-    rw [piTele_openTele_append ρ (fun as => B (x :: as)) bs cs (setF σ i x) (i + 1)]
-    simp only [setFs_cons, show i + 1 + bs.length = i + (bs.length + 1) by omega]
-
-/-- **The λ-abstraction over an appended opened telescope** is the nested one. -/
-theorem lamTele_openTele_append (ρ : BVarIdx → V) (B : List V → V) :
-    ∀ (bs cs : List Expr) (σ : Nat → V) (i : Nat),
-      lamTele (openTele M φ ρ σ i (bs ++ cs)) B =
-        lamTele (openTele M φ ρ σ i bs) fun as =>
-          lamTele (openTele M φ ρ (setFs σ i as) (i + bs.length) cs) fun ds => B (as ++ ds)
-  | [], cs, σ, i => by simp [openTele]
-  | b :: bs, cs, σ, i => by
-    simp only [List.cons_append, openTele, lamTele_cons, List.length_cons]
-    congr 1; funext x
-    rw [lamTele_openTele_append ρ (fun as => B (x :: as)) bs cs (setF σ i x) (i + 1)]
-    simp only [setFs_cons, show i + 1 + bs.length = i + (bs.length + 1) by omega]
 
 /-! ## 4. Closing scoped pieces -/
 
@@ -564,38 +533,6 @@ theorem eval_motiveTy {g : ClassGen} (hg : ClassGenScoped g) {c d : Nat}
 
 /-! ## 8. Opened telescopes of independent and of scoped pieces (F6) -/
 
-/-- **A telescope of pieces that read no opened level** (each scoped below `d ≤ i`): a fit is
-a list of members of the pieces, each read at `σ`. -/
-theorem FitsS_openTele_indep (ρ : BVarIdx → V) {d : Nat} :
-    ∀ (bs : List Expr) {σ : Nat → V} {i : Nat} {as : List V}, d ≤ i →
-      (∀ b ∈ bs, Expr.fvarsBelow d b) →
-      (FitsS (openTele M φ ρ σ i bs) as ↔
-        as.length = bs.length ∧ ∀ (k : Nat) (a : V) (b : Expr), as[k]? = some a → bs[k]? = some b →
-          a ∈ˢ eval M φ σ ρ b)
-  | [], σ, i, [], _, _ => by simp [openTele]
-  | [], σ, i, _ :: _, _, _ => by simp [openTele, FitsS]
-  | _ :: _, σ, i, [], _, _ => by simp [openTele, FitsS]
-  | b :: bs, σ, i, a :: as, hd, hb => by
-    simp only [openTele, FitsS_cons]
-    have hb' : ∀ b' ∈ bs, Expr.fvarsBelow d b' := fun b' h => hb b' (List.mem_cons_of_mem _ h)
-    rw [FitsS_openTele_indep ρ bs (σ := setF σ i a) (i := i + 1) (by omega) hb']
-    have hc : ∀ b' ∈ bs, eval M φ (setF σ i a) ρ b' = eval M φ σ ρ b' := fun b' h =>
-      eval_congr_σ (fun l hl => setF_lt a (by omega)) ρ (hb' b' h)
-    constructor
-    · rintro ⟨ha, hl, hm⟩
-      refine ⟨by simp [hl], fun k a' b' hk hbk => ?_⟩
-      cases k with
-      | zero =>
-        simp only [List.getElem?_cons_zero, Option.some.injEq] at hk hbk
-        subst hk; subst hbk; exact ha
-      | succ k =>
-        simp only [List.getElem?_cons_succ] at hk hbk
-        rw [← hc b' (List.mem_of_getElem? hbk)]; exact hm k a' b' hk hbk
-    · rintro ⟨hl, hm⟩
-      refine ⟨hm 0 a b rfl rfl, by simpa using hl, fun k a' b' hk hbk => ?_⟩
-      rw [hc b' (List.mem_of_getElem? hbk)]
-      exact hm (k + 1) a' b' (by simpa using hk) (by simpa using hbk)
-
 /-- **A fit of an opened telescope of scoped pieces** (piece `k` scoped below `i + k`): each
 value lies in its piece read at the whole fit. -/
 theorem FitsS_openTele_mem (ρ : BVarIdx → V) :
@@ -632,17 +569,5 @@ theorem teleTy_of_wdOpen {ρ : BVarIdx → V} {P : (Nat → V) → Prop} :
       TeleTy (openTele M φ ρ σ i bs)
   | [], _, _, _ => trivial
   | _ :: bs, _, _, ⟨_, hty, h⟩ => TeleTy_cons.mpr ⟨hty, fun x hx => teleTy_of_wdOpen bs (h x hx)⟩
-
-/-- **`WDOpen` is monotone along fits**: the body predicate need only follow at the fits. -/
-theorem WDOpen.mono_fit {ρ : BVarIdx → V} {P Q : (Nat → V) → Prop} :
-    ∀ (bs : List Expr) {σ : Nat → V} {i : Nat}, WDOpen M φ ρ P σ i bs →
-      (∀ xs, FitsS (openTele M φ ρ σ i bs) xs → P (setFs σ i xs) → Q (setFs σ i xs)) →
-      WDOpen M φ ρ Q σ i bs
-  | [], _, _, h, hPQ => hPQ [] trivial h
-  | _ :: bs, σ, i, ⟨h1, h2, h3⟩, hPQ =>
-    ⟨h1, h2, fun x hx => WDOpen.mono_fit bs (h3 x hx) fun xs hf hp => by
-      have := hPQ (x :: xs) (FitsS_cons.mpr ⟨hx, hf⟩)
-      rw [setFs_cons] at this
-      exact this hp⟩
 
 end ConLeche.Sem

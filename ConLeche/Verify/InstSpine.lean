@@ -15,19 +15,12 @@ at an argument spine; it is definitionally the verification's
 `instSeq`.  The nested-auxiliary iota path fabricates
 `instSpine args pin` comparands at fire time, so the scoping /
 shift-invariance / resolution walks need the usual preservation
-lemmas, plus the `instSeq` bridge for the model layer.
+lemmas.
 -/
 
 namespace ConLeche
 
 open Expr
-
-/-- `Expr.instSpine` is the verification's `instSeq`. -/
-theorem Expr.instSpine_eq_instSeq :
-    ∀ (args : List Expr) (t : Nat) (e : Expr),
-      Expr.instSpine args t e = instSeq args t e
-  | [], _, _ => rfl
-  | _ :: as, t, _e => Expr.instSpine_eq_instSeq as (t - 1) _
 
 /-- `shiftFrom` commutes with `instSpine` (arguments shifted
 pointwise). -/
@@ -161,40 +154,6 @@ theorem recFireComparands_snd_WScoped {d : Nat} (rl : RecRule)
     intro x hx
     simp only [recFireComparands, hf] at hx
     exact hargs x (List.mem_of_mem_take hx)
-
-/-- A telescope that strips syntactically admits any instantiation
-walk of matching length.  A statement about `Expr` alone, and what the
-install layer needs: the projection bottom constructs its
-constructor/recursor `instPisAt` runs from the checker's `stripPis`
-pins rather than from a stored run. -/
-theorem instPisAt_isSome_of_stripPis :
-    ∀ (args : List Expr) {e : Expr},
-      (e.stripPis args.length).isSome = true →
-      (Expr.instPisAt args e).isSome = true
-  | [], e, _ => by simp [Expr.instPisAt]
-  | a :: as, e, h => by
-    match e, h with
-    | .forallE dom body, h =>
-      simp only [List.length_cons, Expr.stripPis, Option.isSome_map] at h
-      have h' : ((body.instantiate1 a).stripPis as.length).isSome = true :=
-        Expr.stripPis_instantiate1_isSome as.length 0 h
-      have := instPisAt_isSome_of_stripPis as h'
-      simp only [Expr.instPisAt, Option.isSome_map]
-      exact this
-
-/-! ## The rule-shape residue
-
-The `V`-free facts about `recFireComparands` that the recursor-group
-installs read. -/
-
-/-- The fire comparand levels of a plain rule. -/
-theorem recFireComparands_plain {rl : RecRule} {lps : List Name}
-    {us : List Level} {cvjLps : List Name} {args : List Expr} {rP : Nat}
-    (h : RecRule.fire rl = .plain) :
-    (recFireComparands rl cnP lps us cvjLps args rP).1 =
-      cvjLps.map fun p => Level.subst lps us (.param p) := by
-  unfold recFireComparands
-  rw [h]
 
 /-! ## Two scoping facts the cached call-discipline needs
 

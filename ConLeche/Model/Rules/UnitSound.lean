@@ -87,7 +87,7 @@ theorem open_app {d : Nat} {a dom : Expr} {σ : Nat → V} (hfa : Frame d a) (hf
 theorem DefEqExpand.done_sound {d : Nat} {a b T : Expr} (h : DefEqSem M φ d a b) :
     DefEqExpandSem M φ d a b T := by
   intro hfa hfb _ σ hσa hσb _ hwa hwb hokT hma hmb
-  exact IsTy.eq_of_ne_pt hokT.2 hma hmb fun hna hnb => h hfa hfb σ hσa hσb hwa hwb hna hnb
+  exact h.atType hfa hfb hσa hσb hwa hwb hokT.2 hma hmb
 
 /-- One binder: both sides applied to the variable of the ∀'s domain are members of its
 fibre, equal at every value of it (`piV_ext`). -/
@@ -132,8 +132,7 @@ theorem DefEq.etaExpand_sound {d : Nat} {a ta b tb : Expr}
     rcases (hXB σ hσb hwb).2 hnb with h | h
     · exact absurd h hnb'
     · exact h
-  have heq := hd hftb hfta σ (hσb.of_subset hsubb) (hσa.of_subset hsuba) hmB.1.1 hmA.1.1
-    hmB.1.2.ne_pt hmA.1.2.ne_pt
+  have heq := hd.types hftb hfta (hσb.of_subset hsubb) (hσa.of_subset hsuba) hmB.1 hmA.1
   exact hex hfa hfb hfta σ hσa hσb (hσa.of_subset hsuba) hwa hwb hmA.1 hmA.2 (heq ▸ hmB.2)
 
 /-! ## A unit-like ∀, the field telescope -/

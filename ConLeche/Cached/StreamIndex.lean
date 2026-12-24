@@ -96,10 +96,8 @@ def FrozenIndex.view (F : FrozenIndex) (k : Nat) : FEnv :=
 the solution's index `J`, if any. -/
 def recordJob (mode : CheckMode) (pins : List NatOpPinSet) (maxNatSize : Nat) (J : Option Solution)
     (F : FrozenIndex) (k : Nat) (pd : Declaration) : Except CheckError Unit :=
-  if andPinOk pd then
-    match checkRecordC mode pins J (F.view k) pd { maxNatSize := maxNatSize } with
-    | .ok _ => .ok ()
-    | .error e => .error e
-  else .error (.invalid "`And` must be the standard `And`")
+  match checkRecordC mode pins J (F.view k) pd { maxNatSize := maxNatSize } with
+  | .ok _ => .ok ()
+  | .error e => .error e
 
 end ConLeche.Cached

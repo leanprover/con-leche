@@ -6,7 +6,6 @@ import ConLeche.Model.NatWf
 import ConLeche.Model.NatStep
 import ConLeche.Model.Utf8Chain
 public import ConLeche.Verify.StrCertInv
-import ConLeche.Verify.InferLeaves
 
 public section
 
@@ -43,7 +42,7 @@ variable {env : Env}
 (the inference claim), and is the conclusion's value (the definitional-equality claim between
 two types), so the conclusion's value is inhabited. -/
 theorem strCertValue {M : Name → List Nat → V} {φ : Name → Nat} (hwf : EnvWF env)
-    (hinf : InferClaimV env M φ) (hde : DefEqClaimV env M φ)
+    (hinf : InferClaim env M φ) (hde : DefEqClaim env M φ)
     {st : Nat × List Expr × Expr} {proof : Expr}
     (hfacts : ConLeche.StrCertFacts .verified env st proof) {σ : Nat → V}
     (hFA : Frame 4 (ConLeche.strCertApplied proof st.1 st.2.1))
@@ -52,14 +51,7 @@ theorem strCertValue {M : Name → List Nat → V} {φ : Name → Nat} (hwf : En
     (hE : WellDenotedTy M φ σ ρ₀ st.2.2) :
     ∃ w : V, w ∈ˢ eval M φ σ ρ₀ st.2.2 := by
   obtain ⟨-, tp, hinfr, hder⟩ := hfacts
-  obtain ⟨-, hT, hmem⟩ := hinf hinfr hFA σ hσA
-  have hsub := ConLeche.inferTypeCore_fvarLeaves hwf hinfr hFA.1
-  have hFT : Frame 4 tp :=
-    ⟨ConLeche.inferTypeCore_WScoped hwf hinfr hFA.1,
-      ConLeche.inferTypeCore_looseBVars hwf hinfr hFA.1 hFA.2.1 hFA.2.2,
-      fun l hl => hFA.2.2 l (hsub l hl)⟩
-  have heq := hde hder hFT hFE σ (hσA.of_subset hsub) hσE hT.1 hE.1 hT.2.ne_pt hE.2.ne_pt
-  exact ⟨_, heq ▸ hmem⟩
+  exact ⟨_, (InferClaim.convert hinf hde hwf hinfr hder hFA hσA hFE hσE hE).2⟩
 
 /-! ## The statements' grammar (model-free) -/
 
@@ -453,7 +445,7 @@ theorem fragOk {σ : Nat → V} (h0 : σ 0 ∈ˢ natN M) (h1 : σ 1 ∈ˢ byteLi
 literal byte list `xs`, and the point in the hypothesis slots, with the hypotheses graded types
 holding the point, the certificate's runs make `IsValidUTF8` of the byte list `B` denotes hold
 where it holds of `xs`. -/
-theorem step (hwf : EnvWF env) (hinf : InferClaimV env M φ) (hde : DefEqClaimV env M φ)
+theorem step (hwf : EnvWF env) (hinf : InferClaim env M φ) (hde : DefEqClaim env M φ)
     {hyps : List Expr} {L B proof : Expr}
     (hfacts : ConLeche.StrCertFacts .verified env
       (2, hyps, .forallE (.app (.const ConLeche.byteArrayIsValidUTF8Name [])
@@ -559,7 +551,7 @@ variable {M : Name → List Nat → V} (fr : StrFrame M) {φ : Name → Nat}
 include fr
 
 /-- **The empty list's certificate, on values.** -/
-theorem base (hwf : EnvWF env) (hinf : InferClaimV env M φ) (hde : DefEqClaimV env M φ)
+theorem base (hwf : EnvWF env) (hinf : InferClaim env M φ) (hde : DefEqClaim env M φ)
     {proof : Expr}
     (hfacts : ConLeche.StrCertFacts .verified env
       (0, [], .app (.const ConLeche.byteArrayIsValidUTF8Name [])
@@ -716,8 +708,8 @@ theorem strValidS_of_certs (m : EnvModel V env) (hoff : OffBase env m.M)
   simp only [ConLeche.strCertStmts] at hruns
   cases hruns with | cons f0 r => cases r with | cons f1 r => cases r with | cons f2 r =>
     cases r with | cons f3 r => cases r with | cons f4 r => cases r with | cons f5 r =>
-  have hinf : InferClaimV env m.M (fun _ => 0) := inferClaimV m hoff _
-  have hde : DefEqClaimV env m.M (fun _ => 0) := defEqClaimV m hoff _
+  have hinf : InferClaim env m.M (fun _ => 0) := inferClaimV m hoff _
+  have hde : DefEqClaim env m.M (fun _ => 0) := defEqClaimV m hoff _
   have key : ∀ l, Utf8Cert.Chain l → (pt : V) ∈ˢ SetTheory.app
       (m.M ConLeche.byteArrayIsValidUTF8Name []) (baVal m.M (byteListVal m.M l)) := by
     intro l hc

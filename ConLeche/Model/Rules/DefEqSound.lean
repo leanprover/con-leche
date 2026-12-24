@@ -36,7 +36,7 @@ variable {V : Type w} [SetTheory V] {M : Name → List Nat → V} {φ : Name →
 theorem DefEq.refl_soundU {d : Nat} {a : Expr} : DefEqSemU M φ d a a :=
   fun _ _ _ _ _ _ _ => rfl
 
-theorem DefEq.sort_soundU {d : Nat} {u v : Level} (h : Level.isEquiv u v = some true) :
+theorem DefEq.sort_soundU {d : Nat} {u v : Level} (h : Level.isEquiv u v = true) :
     DefEqSemU M φ d (.sort u) (.sort v) := fun _ _ _ _ _ _ _ => by
   simp only [eval_sort, ConLeche.Level.isEquiv_sound h φ]
 
@@ -44,7 +44,7 @@ theorem DefEq.fvar_soundU {d i : Nat} {ty₁ ty₂ : Expr} :
     DefEqSemU M φ d (.fvar i ty₁) (.fvar i ty₂) := fun _ _ _ _ _ _ _ => rfl
 
 theorem DefEq.const_soundU {d : Nat} {n : Name} {us us' : List Level}
-    (h : Level.isEquivList us us' = some true) :
+    (h : Level.isEquivList us us' = true) :
     DefEqSemU M φ d (.const n us) (.const n us') := fun _ _ _ _ _ _ _ => by
   simp only [eval_const, lv_eq_of_isEquivList h φ]
 
@@ -54,14 +54,14 @@ theorem DefEq.natZero_soundU {d : Nat} :
 
 theorem DefEq.refl_sound {d : Nat} {a : Expr} : DefEqSem M φ d a a := DefEq.refl_soundU.cond
 
-theorem DefEq.sort_sound {d : Nat} {u v : Level} (h : Level.isEquiv u v = some true) :
+theorem DefEq.sort_sound {d : Nat} {u v : Level} (h : Level.isEquiv u v = true) :
     DefEqSem M φ d (.sort u) (.sort v) := (DefEq.sort_soundU h).cond
 
 theorem DefEq.fvar_sound {d i : Nat} {ty₁ ty₂ : Expr} :
     DefEqSem M φ d (.fvar i ty₁) (.fvar i ty₂) := DefEq.fvar_soundU.cond
 
 theorem DefEq.const_sound {d : Nat} {n : Name} {us us' : List Level}
-    (h : Level.isEquivList us us' = some true) :
+    (h : Level.isEquivList us us' = true) :
     DefEqSem M φ d (.const n us) (.const n us') := (DefEq.const_soundU h).cond
 
 theorem DefEq.natZero_sound {d : Nat} :
@@ -127,8 +127,8 @@ theorem DefEq.forallE_sound {d : Nat} {ty₁ body₁ ty₂ body₂ : Expr}
   rw [WD_forallE] at hwa hwb
   obtain ⟨hwty₁, hIty₁, hwbody₁, hIbody₁⟩ := hwa
   obtain ⟨hwty₂, hIty₂, hwbody₂, hIbody₂⟩ := hwb
-  have hdom := hty hfty₁ hfty₂ σ (hσa.of_subset hsty₁) (hσb.of_subset hsty₂) hwty₁ hwty₂
-    hIty₁.ne_pt hIty₂.ne_pt
+  have hdom := hty.types hfty₁ hfty₂ (hσa.of_subset hsty₁) (hσb.of_subset hsty₂)
+    ⟨hwty₁, hIty₁⟩ ⟨hwty₂, hIty₂⟩
   refine eval_forallE_congr hdom fun x hx => ?_
   have hx₂ : x ∈ˢ eval M φ σ ρ₀ ty₂ := hdom ▸ hx
   have h := hbody (Frame.open hfty₂ hwb₁ hbb₁ hLb₁) (Frame.open hfty₂ hwb₂ hbb₂ hLb₂) (setF σ d x)
@@ -255,44 +255,6 @@ theorem DefEq.proofIrrel_sound {d : Nat} {a ta b : Expr}
 theorem DefEqLams.refl_sound {d : Nat} {a : Expr} : DefEqLamsSem M φ d a a :=
   DefEq.refl_soundU
 
-/-- **The innermost level**: the two opened bodies lie in one type at every value of the
-variable — their full-grade types are types, compared equal — so they are both the point or
-neither, and where neither the bodies' conditional claim makes them equal. -/
-theorem DefEqLams.inner_sound {d : Nat} {ty₁ body₁ ty₂ body₂ t₁ t₂ : Expr}
-    (hty : DefEqSem M φ d ty₁ ty₂)
-    (hbody : DefEqSem M φ (d + 1) (body₁.instantiate1 (.fvar d ty₂))
-      (body₂.instantiate1 (.fvar d ty₂)))
-    (ht₁ : InferSemFull M φ (d + 1) (body₁.instantiate1 (.fvar d ty₂)) t₁)
-    (ht₂ : InferSemFull M φ (d + 1) (body₂.instantiate1 (.fvar d ty₂)) t₂)
-    (ht : DefEqSem M φ (d + 1) t₁ t₂) :
-    DefEqLamsSem M φ d (.lam ty₁ body₁) (.lam ty₂ body₂) := by
-  intro hfa hfb σ hσa hσb hwa hwb
-  obtain ⟨hfty₁, hwb₁, hbb₁, hLb₁, hsty₁, hsb₁⟩ := Frame.binder (Or.inl rfl) hfa
-  obtain ⟨hfty₂, hwb₂, hbb₂, hLb₂, hsty₂, hsb₂⟩ := Frame.binder (Or.inl rfl) hfb
-  rw [WD_lam] at hwa hwb
-  obtain ⟨hwty₁, hIty₁, -⟩ := hwa
-  obtain ⟨hwty₂, hIty₂, -⟩ := hwb
-  have hdom := hty hfty₁ hfty₂ σ (hσa.of_subset hsty₁) (hσb.of_subset hsty₂) hwty₁ hwty₂
-    hIty₁.ne_pt hIty₂.ne_pt
-  refine eval_lam_congr hdom fun x hx => ?_
-  have hx₂ : x ∈ˢ eval M φ σ ρ₀ ty₂ := hdom ▸ hx
-  have hf₁ := Frame.open hfty₂ hwb₁ hbb₁ hLb₁
-  have hf₂ := Frame.open hfty₂ hwb₂ hbb₂ hLb₂
-  have hσ₁ := FvarsOk.open (hσb.of_subset hsty₂) (hσa.of_subset hsb₁) hfty₂.1 hwb₁ hx₂
-    ⟨hwty₂, hIty₂⟩
-  have hσ₂ := FvarsOk.open (hσb.of_subset hsty₂) (hσb.of_subset hsb₂) hfty₂.1 hwb₂ hx₂
-    ⟨hwty₂, hIty₂⟩
-  obtain ⟨hft₁, hsub₁, hrow₁⟩ := ht₁ hf₁
-  obtain ⟨hft₂, hsub₂, hrow₂⟩ := ht₂ hf₂
-  obtain ⟨hw₁, hT₁, hm₁⟩ := hrow₁ _ hσ₁
-  obtain ⟨hw₂, hT₂, hm₂⟩ := hrow₂ _ hσ₂
-  have heT := ht hft₁ hft₂ _ (hσ₁.of_subset hsub₁) (hσ₂.of_subset hsub₂) hT₁.1 hT₂.1
-    hT₁.2.ne_pt hT₂.2.ne_pt
-  rw [heT] at hm₁
-  have h := IsTy.eq_of_ne_pt hT₂.2 hm₁ hm₂ fun hn₁ hn₂ =>
-    hbody hf₁ hf₂ _ hσ₁ hσ₂ hw₁ hw₂ hn₁ hn₂
-  rwa [eval_open hwb₁.fvarsBelow, eval_open hwb₂.fvarsBelow] at h
-
 /-- **An outer level needs no type**: the bodies are equal at every value of the variable,
 unconditionally, so the λs are. -/
 theorem DefEqLams.outer_sound {d : Nat} {ty₁ body₁ ty₂ body₂ : Expr}
@@ -306,8 +268,8 @@ theorem DefEqLams.outer_sound {d : Nat} {ty₁ body₁ ty₂ body₂ : Expr}
   rw [WD_lam] at hwa hwb
   obtain ⟨hwty₁, hIty₁, hwbody₁⟩ := hwa
   obtain ⟨hwty₂, hIty₂, hwbody₂⟩ := hwb
-  have hdom := hty hfty₁ hfty₂ σ (hσa.of_subset hsty₁) (hσb.of_subset hsty₂) hwty₁ hwty₂
-    hIty₁.ne_pt hIty₂.ne_pt
+  have hdom := hty.types hfty₁ hfty₂ (hσa.of_subset hsty₁) (hσb.of_subset hsty₂)
+    ⟨hwty₁, hIty₁⟩ ⟨hwty₂, hIty₂⟩
   refine eval_lam_congr hdom fun x hx => ?_
   have hx₂ : x ∈ˢ eval M φ σ ρ₀ ty₂ := hdom ▸ hx
   have h := hbody (Frame.open hfty₂ hwb₁ hbb₁ hLb₁) (Frame.open hfty₂ hwb₂ hbb₂ hLb₂) (setF σ d x)
@@ -316,6 +278,30 @@ theorem DefEqLams.outer_sound {d : Nat} {ty₁ body₁ ty₂ body₂ : Expr}
     ((WD_open hwb₁.fvarsBelow x ρ₀).mpr (hwbody₁ x hx))
     ((WD_open hwb₂.fvarsBelow x ρ₀).mpr (hwbody₂ x hx₂))
   rwa [eval_open hwb₁.fvarsBelow, eval_open hwb₂.fvarsBelow] at h
+
+theorem DefEqSem.of_inferred {d : Nat} {a b ta tb : Expr} (h : DefEqSem M φ d a b)
+    (ha : InferSemFull M φ d a ta) (hb : InferSemFull M φ d b tb)
+    (ht : DefEqSem M φ d ta tb) : DefEqSemU M φ d a b := by
+  intro hfa hfb σ hσa hσb _ _
+  have ⟨hfta, hsa, hra⟩ := ha hfa
+  have ⟨hftb, hsb, hrb⟩ := hb hfb
+  have ⟨hwa, hta, hma⟩ := hra σ hσa
+  have ⟨hwb, htb, hmb⟩ := hrb σ hσb
+  have heq := ht.types hfta hftb (hσa.of_subset hsa) (hσb.of_subset hsb) hta htb
+  exact h.atType hfa hfb hσa hσb hwa hwb htb.2 (heq ▸ hma) hmb
+
+/-- **The innermost level**: the two opened bodies lie in one type at every value of the
+variable — their full-grade types are types, compared equal — so they are both the point or
+neither, and where neither the bodies' conditional claim makes them equal. -/
+theorem DefEqLams.inner_sound {d : Nat} {ty₁ body₁ ty₂ body₂ t₁ t₂ : Expr}
+    (hty : DefEqSem M φ d ty₁ ty₂)
+    (hbody : DefEqSem M φ (d + 1) (body₁.instantiate1 (.fvar d ty₂))
+      (body₂.instantiate1 (.fvar d ty₂)))
+    (ht₁ : InferSemFull M φ (d + 1) (body₁.instantiate1 (.fvar d ty₂)) t₁)
+    (ht₂ : InferSemFull M φ (d + 1) (body₂.instantiate1 (.fvar d ty₂)) t₂)
+    (ht : DefEqSem M φ (d + 1) t₁ t₂) :
+    DefEqLamsSem M φ d (.lam ty₁ body₁) (.lam ty₂ body₂) :=
+  DefEqLams.outer_sound hty (hbody.of_inferred ht₁ ht₂ ht)
 
 /-- λ-congruence: the telescopes' unconditional claim, weakened. -/
 theorem DefEq.lams_sound {d : Nat} {a b : Expr} (h : DefEqLamsSem M φ d a b) :
@@ -352,8 +338,8 @@ theorem DefEq.eta_sound {d : Nat} {ty₁ body₁ b tb ty₂ B t₁ : Expr}
   obtain ⟨hwty₂, hIty₂, hwB, hIB⟩ := hokW
   obtain ⟨hfty₂, hwB', hbB, hLB, hsty₂, hsB⟩ := Frame.binder (Or.inr rfl) hfW
   have hσW := hσb.of_subset (LeavesSub.trans hsubW hsubtb)
-  have hdom := hty hfty₂ hfty σ (hσW.of_subset hsty₂) (hσa.of_subset hsty) hwty₂ hwty
-    hIty₂.ne_pt hIty.ne_pt
+  have hdom := hty.types hfty₂ hfty (hσW.of_subset hsty₂) (hσa.of_subset hsty)
+    ⟨hwty₂, hIty₂⟩ ⟨hwty, hIty⟩
   have hmem : eval M φ σ ρ₀ b ∈ˢ piV (eval M φ σ ρ₀ ty₂)
       (fun x => eval M φ σ (push x ρ₀) B) := by
     rw [heqW, eval_forallE] at hmemB0; exact hmemB0
@@ -406,14 +392,13 @@ theorem DefEq.eta_sound {d : Nat} {ty₁ body₁ b tb ty₂ B t₁ : Expr}
       (WD_open hwB'.fvarsBelow x ρ₀).mpr (hwB x hx₂)
     have hIB' : IsTy (eval M φ (setF σ d x) ρ₀ (B.instantiate1 (.fvar d ty₁))) := by
       rw [eval_open hwB'.fvarsBelow]; exact hIB x hx₂
-    have heT := htB hft₁ hfB _ (hσopen.of_subset hsub₁) hσB hT₁.1 hwdB hT₁.2.ne_pt hIB'.ne_pt
+    have heT := htB.types hft₁ hfB (hσopen.of_subset hsub₁) hσB hT₁ ⟨hwdB, hIB'⟩
     rw [heT] at hm₁
     have hm₂ : eval M φ (setF σ d x) ρ₀ (.app b (.fvar d ty₁)) ∈ˢ
         eval M φ (setF σ d x) ρ₀ (B.instantiate1 (.fvar d ty₁)) := by
       rw [hevapp, eval_open hwB'.fvarsBelow]
       exact app_mem_piV hmem hx₂
-    have h := IsTy.eq_of_ne_pt hIB' hm₁ hm₂ fun hn₁ hn₂ =>
-      hbody hfopen hfapp _ hσopen hσapp hw₁ hwapp hn₁ hn₂
+    have h := hbody.atType hfopen hfapp hσopen hσapp hw₁ hwapp hIB' hm₁ hm₂
     rwa [eval_open hwb₁.fvarsBelow, hevapp] at h
   rw [eval_lam, lamV_congr hpt, ← hdom]
   exact lamV_eta hmem fun x hx => hIB x hx
@@ -443,7 +428,7 @@ theorem DefEq.structEta_sound {env : Env} (m : EnvModel V env) {d : Nat}
     (htlen : wtb.getAppArgs.length = tbl.numParams)
     (hlv : us'.length = cvT.levelParams.length)
     (hlps : cvc.levelParams = cvT.levelParams)
-    (hus : Level.isEquivList us us' = some true)
+    (hus : Level.isEquivList us us' = true)
     (hparams : DefEqListSem m.M φ d (a.getAppArgs.take tbl.numParams) wtb.getAppArgs)
     (hfields : DefEqListSem m.M φ d (a.getAppArgs.drop tbl.numParams)
       (ConLeche.etaProjs T b tbl.numFields)) :

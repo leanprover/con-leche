@@ -4,6 +4,7 @@ public import ConLeche.Kernel.Inductives.RecCheck
 import ConLeche.Verify.Subst
 import ConLeche.Verify.Abstract
 import ConLeche.Verify.Shift
+import ConLeche.Verify.AbstractRange
 public import ConLeche.Verify.SubstFvars
 
 public section
@@ -63,30 +64,48 @@ theorem replaceFVars_abstract1_instantiate1 {f : Nat → Option Expr} {v : Nat}
       | some y =>
         simp only [Option.getD_some]
         exact instantiate1_eq_self (looseBVarsBounded_mono (Nat.zero_le k) (hf i y hfi))
-  | sort u => intro k _; rfl
-  | const n us => intro k _; rfl
-  | lit l => intro k _; rfl
-  | app a b iha ihb =>
+  | _ =>
     intro k hb
-    simp only [looseBVarsBounded, Bool.and_eq_true] at hb
-    simp only [abstract1, replaceFVars, instantiate1, iha k hb.1, ihb k hb.2]
-  | lam t b iht ihb =>
-    intro k hb
-    simp only [looseBVarsBounded, Bool.and_eq_true] at hb
-    simp only [abstract1, replaceFVars, instantiate1, iht k hb.1, ihb (k + 1) hb.2]
-  | forallE t b iht ihb =>
-    intro k hb
-    simp only [looseBVarsBounded, Bool.and_eq_true] at hb
-    simp only [abstract1, replaceFVars, instantiate1, iht k hb.1, ihb (k + 1) hb.2]
-  | letE t w b iht ihw ihb =>
-    intro k hb
-    simp only [looseBVarsBounded, Bool.and_eq_true] at hb
-    simp only [abstract1, replaceFVars, instantiate1, iht k hb.1.1, ihw k hb.1.2,
-      ihb (k + 1) hb.2]
-  | proj n i e ih =>
-    intro k hb
-    simp only [looseBVarsBounded] at hb
-    simp only [abstract1, replaceFVars, instantiate1, ih k hb]
+    simp only [looseBVarsBounded, Bool.and_eq_true, abstract1, replaceFVars, instantiate1] at hb ⊢ <;>
+      grind
+
+/-- Closing variable `d` commutes with a replacement that leaves `d` and the variables above `b`
+alone and maps to terms below `b`. -/
+theorem replaceFVars_abstract1 {g : Nat → Option Expr} {b d : Nat}
+    (le : b ≤ d) (rest : ∀ i, b ≤ i → g i = none)
+    (below : ∀ i x, g i = some x → x.fvarsBelow b) (e : Expr) :
+    ∀ k, (e.abstract1 d k).replaceFVars g = (e.replaceFVars g).abstract1 d k := by
+  induction e with
+  | fvar i ty =>
+    intro k
+    by_cases hi : i = d
+    · subst i
+      rw [abstract1, ite_eq_left rfl, replaceFVars, replaceFVars, rest _ le, Option.getD_none]
+      simp [abstract1]
+    simp only [abstract1, ite_eq_right hi, replaceFVars]
+    cases h : g i with
+    | none => simp [abstract1, hi]
+    | some x => exact (abstract1_eq_self (fvarsBelow_mono le (below i x h))).symm
+  | _ => simp_all [abstract1, replaceFVars]
+
+/-- A closed telescope under such a replacement: the binders and the body replaced. -/
+theorem replaceFVars_closeTelescope {g : Nat → Option Expr} {bs : List Expr} {b d : Nat} {w : Expr}
+    (le : b ≤ d) (rest : ∀ i, b ≤ i → g i = none)
+    (below : ∀ i x, g i = some x → x.fvarsBelow b) :
+    (closeTelescope bs d w).replaceFVars g =
+      closeTelescope (bs.map (·.replaceFVars g)) d (w.replaceFVars g) := by
+  induction bs generalizing d with
+  | nil => rfl
+  | cons a as ih =>
+    simp only [closeTelescope, replaceFVars, List.map_cons,
+      replaceFVars_abstract1 le rest below, ih (Nat.le_trans le (Nat.le_succ _))]
+
+/-- A replacement distributes over an application spine. -/
+theorem replaceFVars_mkAppN (g : Nat → Option Expr) (f : Expr) (as : List Expr) :
+    (f.mkAppN as).replaceFVars g = (f.replaceFVars g).mkAppN (as.map (·.replaceFVars g)) := by
+  induction as generalizing f with
+  | nil => rfl
+  | cons a as ih => exact ih (.app f a)
 
 end Expr
 
@@ -219,32 +238,18 @@ theorem replaceFVars_erasedEq_substFvars {g : Nat → Option Expr} {b D : Nat} {
     ∀ (X : Expr), X.fvarsBelow b → ErasedEq (X.replaceFVars g) (substFvars b D s X) := by
   intro X
   induction X with
-  | bvar i => intro _; exact ErasedEq.rfl _
   | fvar i ty _ =>
     intro h
     simp only [fvarsBelow] at h
     simp only [replaceFVars, substFvars, ite_eq_left h]
     exact hs i h ty
-  | sort u => intro _; exact ErasedEq.rfl _
-  | const n us => intro _; exact ErasedEq.rfl _
-  | lit l => intro _; exact ErasedEq.rfl _
-  | app f a ihf iha =>
-    intro h; exact ⟨ihf h.1, iha h.2⟩
-  | lam t body iht ihb =>
-    intro h; exact ⟨iht h.1, ihb h.2⟩
-  | forallE t body iht ihb =>
-    intro h; exact ⟨iht h.1, ihb h.2⟩
-  | letE t v body iht ihv ihb =>
-    intro h; exact ⟨iht h.1, ihv h.2.1, ihb h.2.2⟩
-  | proj n i e ih =>
-    intro h; exact ⟨rfl, rfl, ih h⟩
+  | _ => simp only [fvarsBelow, replaceFVars, substFvars, ErasedEq] at * <;> grind
 
 /-- `substFvars` keeps erasure equality. -/
 theorem ErasedEq.substFvars {b D : Nat} {s : Nat → Expr} :
     ∀ {x y : Expr}, ErasedEq x y → ErasedEq (Expr.substFvars b D s x) (Expr.substFvars b D s y) := by
   intro x
   induction x with
-  | bvar i => intro y h; cases y <;> simp_all [ErasedEq, Expr.substFvars]
   | fvar i ty _ =>
     intro y h
     cases y <;> simp only [ErasedEq] at h
@@ -252,90 +257,27 @@ theorem ErasedEq.substFvars {b D : Nat} {s : Nat → Expr} :
     by_cases hi : i < b
     · simp only [Expr.substFvars, ite_eq_left hi]; exact ErasedEq.rfl _
     · simp only [Expr.substFvars, ite_eq_right hi]; simp [ErasedEq]
-  | sort u => intro y h; cases y <;> simp_all [ErasedEq, Expr.substFvars]
-  | const n us => intro y h; cases y <;> simp_all [ErasedEq, Expr.substFvars]
-  | lit l => intro y h; cases y <;> simp_all [ErasedEq, Expr.substFvars]
-  | app f a ihf iha =>
+  | _ =>
     intro y h
-    cases y <;> simp only [ErasedEq] at h
-    exact ⟨ihf h.1, iha h.2⟩
-  | lam t body iht ihb =>
-    intro y h
-    cases y <;> simp only [ErasedEq] at h
-    exact ⟨iht h.1, ihb h.2⟩
-  | forallE t body iht ihb =>
-    intro y h
-    cases y <;> simp only [ErasedEq] at h
-    exact ⟨iht h.1, ihb h.2⟩
-  | letE t v body iht ihv ihb =>
-    intro y h
-    cases y <;> simp only [ErasedEq] at h
-    exact ⟨iht h.1, ihv h.2.1, ihb h.2.2⟩
-  | proj n i e ih =>
-    intro y h
-    cases y <;> simp only [ErasedEq] at h
-    exact ⟨h.1, h.2.1, ih h.2.2⟩
-
-/-- `substFvars` passes a Π-tower. -/
-theorem substFvars_mkPisOf {b D : Nat} {s : Nat → Expr} :
-    ∀ (tele : List Expr) (X : Expr),
-      Expr.substFvars b D s (Expr.mkPisOf tele X)
-        = Expr.mkPisOf (tele.map (Expr.substFvars b D s)) (Expr.substFvars b D s X)
-  | [], _ => rfl
-  | t :: r, X => by
-    simp only [Expr.mkPisOf, Expr.substFvars, List.map_cons, substFvars_mkPisOf r X]
-
-/-- **Two erasure-equal towers of one length** are erasure-equal binder by
-binder and in their bodies. -/
-theorem ErasedEq.mkPisOf_inv :
-    ∀ {tele tele' : List Expr} {X X' : Expr}, tele.length = tele'.length →
-      ErasedEq (Expr.mkPisOf tele X) (Expr.mkPisOf tele' X') →
-      (∀ (l : Nat) (p p' : Expr), tele[l]? = some p → tele'[l]? = some p' →
-        ErasedEq p p') ∧ ErasedEq X X'
-  | [], [], _, _, _, h => ⟨fun l p p' hp _ => by simp at hp, h⟩
-  | [], _ :: _, _, _, hl, _ => by simp at hl
-  | _ :: _, [], _, _, hl, _ => by simp at hl
-  | t :: r, t' :: r', X, X', hl, h => by
-    simp only [Expr.mkPisOf, ErasedEq] at h
-    obtain ⟨ht, hr⟩ := h
-    obtain ⟨hall, hX⟩ := ErasedEq.mkPisOf_inv (by simpa using hl) hr
-    refine ⟨fun l p p' hp hp' => ?_, hX⟩
-    cases l with
-    | zero =>
-      simp only [List.getElem?_cons_zero, Option.some.injEq] at hp hp'
-      subst hp; subst hp'
-      exact ht
-    | succ l => exact hall l p p' (by simpa using hp) (by simpa using hp')
-
-/-- **Opening commutes with the substitution**, at variables above `b`
-moved to the same positions above `D`. -/
-theorem substFvars_instantiateList {b D : Nat} {s : Nat → Expr}
-    (hs : ∀ v, v < b → (s v).looseBVarsBounded 0 = true) :
-    ∀ (m : Nat) (osW osR : List Expr), osW.length = m → osR.length = m →
-      (∀ j, j < m → ∃ ty ty', osW[j]? = some (.fvar (b + m - 1 - j) ty) ∧
-        osR[j]? = some (.fvar (D + m - 1 - j) ty')) →
-      ∀ (e : Expr) (d : Nat),
-        ErasedEq ((Expr.substFvars b D s e).instantiateList osR d)
-          (Expr.substFvars b D s (e.instantiateList osW d))
-  | 0, [], [], _, _, _, e, d => by
-    rw [instantiateList_nil, instantiateList_nil]; exact ErasedEq.rfl _
-  | m + 1, w :: ws, r :: rs, hw, hr, hall, e, d => by
-    obtain ⟨ty, ty', hw0, hr0⟩ := hall 0 (by omega)
-    simp only [List.getElem?_cons_zero, Option.some.injEq] at hw0 hr0
-    subst hw0; subst hr0
-    rw [instantiateList_cons, instantiateList_cons, substFvars_instantiate1 hs]
-    refine ErasedEq.instantiate1 (substFvars_instantiateList hs m ws rs (by simpa using hw)
-      (by simpa using hr) (fun j hj => ?_) e (d + 1)) ?_
-    · obtain ⟨t1, t2, h1, h2⟩ := hall (j + 1) (by omega)
-      refine ⟨t1, t2, ?_, ?_⟩
-      · simp only [List.getElem?_cons_succ] at h1
-        rw [show b + (m + 1) - 1 - (j + 1) = b + m - 1 - j by omega] at h1; exact h1
-      · simp only [List.getElem?_cons_succ] at h2
-        rw [show D + (m + 1) - 1 - (j + 1) = D + m - 1 - j by omega] at h2; exact h2
-    · rw [substFvars_fvar_ge (by omega)]
-      show _ = _
-      simp only [show b + (m + 1) - 1 - 0 - b + D = D + (m + 1) - 1 - 0 by omega]
+    cases y <;> simp only [ErasedEq] at h <;> simp only [Expr.substFvars, ErasedEq] <;> grind
 
 end Expr
+
+/-- The domains `targetPiDomsWith` reads at the variables of an opening are their annotations. -/
+theorem targetPiDomsWith_openPisAtFvars {n d : Nat} {e : Expr} {vs : List Expr} {body : Expr}
+    (op : openPisAtFvars n e d = some (vs, body)) :
+    targetPiDomsWith vs e = some (vs.map Expr.fvarTypeD) := by
+  induction n generalizing e d vs with
+  | zero =>
+    simp only [openPisAtFvars, Option.some.injEq, Prod.mk.injEq] at op
+    obtain ⟨rfl, rfl⟩ := op
+    rfl
+  | succ n ih =>
+    cases e <;> simp only [openPisAtFvars, reduceCtorEq] at op
+    split at op
+    · rename_i _ _ h
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj op)
+      simp [targetPiDomsWith, ih h, Expr.fvarTypeD]
+    exact nomatch op
 
 end ConLeche

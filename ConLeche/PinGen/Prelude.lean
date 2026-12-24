@@ -154,17 +154,6 @@ pin-certified WF ones (`opSpecs`). -/
 def streamCertifiedOps : List Lean.Name :=
   structuralOps ++ opSpecs.map (·.op)
 
-/-- **Prelude members pinned by design**, beyond what the order
-analysis finds: `And`.  The fold pins it (`andPinOk`,
-`ConLeche/Kernel/Basis.lean`: any other record declaring `And`,
-`And.intro` or `And.rec` is rejected), so a stream that does not
-declare `And` must still find it installed, and the stuck-proof rescue
-that serves it (`majorToCtor`'s `And` branch,
-`ConLeche/Kernel/Core.lean`) available: the prelude supplies the
-toolchain's block wherever the stream has none. -/
-def pinnedPreludeMembers : List Lean.Name :=
-  [``And]
-
 /-! ## The analysis -/
 
 /-- One operation's order-sensitivity report. -/
@@ -298,6 +287,24 @@ partial def xStripMData : Lean.Expr → Lean.Expr
   | .proj s i e => .proj s i (xStripMData e)
   | e => e
 
+/-- Whether a constructor of `v` has a field that is a function into one
+of the block's types (lean4's `InductiveVal.isReflexive`).  Computed
+here from the constructor types, because lean4#16595 replaced that
+field by feature flags and this one source builds on both sides of it. -/
+def xIsReflexive (indVals : Array InductiveVal) (ctorVals : Array ConstructorVal)
+    (v : InductiveVal) : Bool :=
+  let isOwn (t : Lean.Expr) : Bool :=
+    match t.getAppFn with
+    | .const n _ => indVals.any (·.name == n)
+    | _ => false
+  let rec fieldReflexive : Lean.Expr → Bool
+    | .forallE _ d b _ =>
+      (match d with
+        | .forallE .. => isOwn d.getForallBody
+        | _ => false) || fieldReflexive b
+    | _ => false
+  ctorVals.any fun cv => cv.induct == v.name && fieldReflexive cv.type
+
 mutual
 
 partial def xExprAux (e : Lean.Expr) : XM Nat := do
@@ -306,12 +313,16 @@ partial def xExprAux (e : Lean.Expr) : XM Nat := do
     | .fvar .. | .mvar .. => throw "free or meta variable in a prelude constant"
     | .mdata .. => throw "metadata survived stripping"
     | .bvar i => pure (Json.mkObj [("bvar", xNatJ i)])
-    | .lit (.natVal i) => do
-      xNatDeps
-      pure (Json.mkObj [("natVal", Json.str s!"{i}")])
-    | .lit (.strVal s) => do
-      xStrDeps
-      pure (Json.mkObj [("strVal", Json.str s)])
+    | .lit l => do
+      -- `if let`, not a `match`: toolchains since lean4#16917 have a third
+      -- `Lean.Literal` constructor, older ones do not
+      if let .natVal i := l then
+        xNatDeps
+        pure (Json.mkObj [("natVal", Json.str s!"{i}")])
+      else if let .strVal s := l then
+        xStrDeps
+        pure (Json.mkObj [("strVal", Json.str s)])
+      else throw "a literal other than a Nat or String one in a prelude constant"
     | .sort l => do pure (Json.mkObj [("sort", xNatJ (← xLevel l))])
     | .const n us => do
       let ni ← xName n
@@ -464,7 +475,7 @@ partial def xConstant (c : Lean.Name) : XM Unit := do
         ("numParams", xNatJ v.numParams), ("numIndices", xNatJ v.numIndices),
         ("all", ← xNames v.all), ("ctors", ← xNames v.ctors),
         ("numNested", xNatJ v.numNested), ("isRec", Json.bool v.isRec),
-        ("isReflexive", Json.bool v.isReflexive), ("isUnsafe", Json.bool v.isUnsafe)])
+        ("isReflexive", Json.bool (xIsReflexive indVals ctorVals v)), ("isUnsafe", Json.bool v.isUnsafe)])
     let mut ctors : Array Json := #[]
     for cv in ctorVals do
       ctors := ctors.push (Json.mkObj [("name", xNatJ (← xName cv.name)),
@@ -545,7 +556,7 @@ def computeDumpAndPrelude (toolchainString : String) :
     IO (PinDumpFile × Array String) := do
   let (env, results) ← computeOps
   let mut reports : Array OpSensitivity := #[]
-  let mut members : NameSet := pinnedPreludeMembers.foldl (·.insert ·) {}
+  let mut members : NameSet := {}
   for (spec, pin, proofs, _) in results do
     -- `String`'s certificates (task #657) are checked at the `String` block, which every
     -- stream with string literals declares after its own cone; `String.ofList`'s and

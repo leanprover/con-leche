@@ -80,13 +80,6 @@ theorem litProjF?_congr (hfe : fe₁.find? = fe₂.find?) (htb : fe₁.findTable
   funext sn i c; unfold litProjF?
   simp only [FEnv.strLit_congr hfe, strTableOkF_congr htb, byteTableOkF_congr htb, hfe]
 
-/-- `FEnv.andRescueSlotsF` reads `fe` only through `find?` and `findTable?`. -/
-theorem andRescueSlotsF_congr (hfe : fe₁.find? = fe₂.find?)
-    (htb : fe₁.findTable? = fe₂.findTable?) :
-    fe₁.andRescueSlotsF = fe₂.andRescueSlotsF := by
-  funext ctor nP; unfold FEnv.andRescueSlotsF
-  simp only [findProj?_congr hfe htb]
-
 /-! ## The cached guards and stored-constant reads
 (`ConLeche/Cached/StateC.lean`) -/
 
@@ -375,11 +368,6 @@ theorem formerNeverZeroI_congr (hfe : fe₁.find? = fe₂.find?) (h : SlotsEq mo
   funext cvT caps us; rw [formerNeverZeroI.eq_def, formerNeverZeroI.eq_def]
   simp only [formerSortLoopI_congr hfe h]
 
-theorem familyNeverZeroI_congr (hfe : fe₁.find? = fe₂.find?) (h : SlotsEq mode fe₁ fe₂ lv) :
-    familyNeverZeroI mode fe₁ eager lv = familyNeverZeroI mode fe₂ eager lv := by
-  funext cvT caps us; rw [familyNeverZeroI.eq_def, familyNeverZeroI.eq_def]
-  simp only [formerNeverZeroI_congr hfe h]
-
 /-- `iotaCase3I` only threads `fe` (the lookups come as an argument). -/
 theorem iotaCase3I_congr (hfe : fe₁.find? = fe₂.find?) (h : SlotsEq mode fe₁ fe₂ lv) :
     iotaCase3I mode fe₁ eager lv = iotaCase3I mode fe₂ eager lv := by
@@ -391,8 +379,7 @@ theorem majorToCtorI_congr (hfe : fe₁.find? = fe₂.find?)
     (htb : fe₁.findTable? = fe₂.findTable?) (h : SlotsEq mode fe₁ fe₂ lv) :
     majorToCtorI mode fe₁ eager lv = majorToCtorI mode fe₂ eager lv := by
   funext depth recName isK rules major; rw [majorToCtorI.eq_def, majorToCtorI.eq_def]
-  simp only [ctorViewC_congr hfe, hfe, htb, andRescueSlotsF_congr hfe htb,
-    familyNeverZeroI_congr hfe h, proofIrrelI_congr hfe h, h]
+  simp only [ctorViewC_congr hfe, hfe, htb, proofIrrelI_congr hfe h, h]
 
 /-- `majorIsProofI` reads `fe` only through `find?` and `findTable?`. -/
 theorem majorIsProofI_congr (hfe : fe₁.find? = fe₂.find?)

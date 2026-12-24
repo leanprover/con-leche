@@ -527,7 +527,8 @@ theorem hdrWalk_extract (b : ByteArray) (k : Nat) :
     have hs' : g + 16 ≤ b.size := by simp at h; omega
     have hA' := hA
     have hK' := hK
-    rw [rdU8_extract (by omega)] at hA' hK'
+    simp only [rdU8_extract (show g + 7 < (b.extract 0 k).size by omega),
+      rdU8_extract (show g + 6 < (b.extract 0 k).size by omega)] at hA' hK'
     have hs2 := hs
     rw [hdrAdv_extract h] at hs2
     have hrw : hdrWalk b g = hdrWalk b (g + hdrAdv b g) := by
@@ -546,7 +547,8 @@ theorem hdrWalk_extract (b : ByteArray) (k : Nat) :
       rw [hdrWalk.eq_1]
       simp only [h, hA, hK, hs, dite_true, dite_false, ite_true, ite_false]
     refine ⟨fun c e hw => (by rw [hw'] at hw; cases hw), fun _ => ?_⟩
-    rw [rdU8_extract (by omega)] at hA hK
+    simp only [rdU8_extract (show g + 7 < (b.extract 0 k).size by omega),
+      rdU8_extract (show g + 6 < (b.extract 0 k).size by omega)] at hA hK
     rw [hdrAdv_extract h] at hs
     rw [hdrWalk.eq_1]
     simp only [hs', hA, hK, hs, dite_true, dite_false, ite_true, ite_false]
@@ -556,7 +558,8 @@ theorem hdrWalk_extract (b : ByteArray) (k : Nat) :
       rw [hdrWalk.eq_1]
       simp only [h, hA, hK, dite_true, ite_false]
     refine ⟨fun c e hw => (by rw [hw'] at hw; cases hw), fun _ => ?_⟩
-    rw [rdU8_extract (by omega)] at hA hK
+    simp only [rdU8_extract (show g + 7 < (b.extract 0 k).size by omega),
+      rdU8_extract (show g + 6 < (b.extract 0 k).size by omega)] at hA hK
     rw [hdrWalk.eq_1]
     simp only [hs', hA, hK, dite_true, ite_false]
   | case6 g h =>
@@ -648,9 +651,9 @@ theorem Part.ofBytes_header {ov : Option String} {p : String} {b : ByteArray} {e
 theorem headerOk_checks {ov : Option String} {p : String} {b : ByteArray}
     (h : headerOk ov p b = .ok ()) :
     96 ≤ b.size ∧ (b.extract 0 5 == "olean".toUTF8) = true ∧
-      (rdU8 b 5 == 2 || rdU8 b 5 == 4) = true ∧
+      (rdU8 b 5 == 2 || framed (rdU8 b 5)) = true ∧
       ov.all (fun v => rdU8 b 5 == formatOfVersion v) = true ∧
-      (rdU8 b 6 &&& 1 == 1) = true ∧ (b.size % 8 == 0) = true ∧
+      (rdU8 b 5 == 5 || rdU8 b 6 &&& 1 == 1) = true ∧ (b.size % 8 == 0) = true ∧
       (rdU64 b 80 % 8 == 0 && decide ((rdU64 b 80).toNat + b.size < 2 ^ 64)) = true := by
   unfold headerOk at h
   simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at h

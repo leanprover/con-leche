@@ -93,32 +93,6 @@ theorem checkStructProjTable_inv {env : Env} {t : ProjTable}
     | exact ⟨by assumption, by assumption, Option.isNone_iff_eq_none.mp (by assumption)⟩
     | close_throw
 
-/-- **A table's checks at a later environment**: the structure and everything the bodies mention
-are still stored there, and the structure still has no table. -/
-theorem checkStructProjTable_mono {env env' : Env} {t : ProjTable}
-    (hfind : ∀ n ci, env.find? n = some ci → env'.find? n = some ci)
-    (hT : env'.findTable? t.structName = none)
-    (h : checkStructProjTable (m := CheckM) t env = .ok ()) :
-    checkStructProjTable (m := CheckM) t env' = .ok () := by
-  obtain ⟨⟨hsize, hall⟩, hTs, -⟩ := checkStructProjTable_inv h
-  have hall' : t.bodies.all (fun b => !b.hasFvar &&
-      b.allLevelParamsDefined t.levelParams && b.constsResolve env' &&
-      b.looseBVarsBounded (t.numParams + 1)) = true := by
-    refine Array.all_eq_true_iff_forall_mem.mpr fun b hbm => ?_
-    have hb' := (Array.all_eq_true_iff_forall_mem.mp hall) b hbm
-    simp only [Bool.and_eq_true] at hb' ⊢
-    refine ⟨⟨hb'.1.1, Expr.constsResolve_of_find (fun n hn => ?_) hb'.1.2⟩, hb'.2⟩
-    obtain ⟨ci, hci⟩ := Option.isSome_iff_exists.mp hn
-    rw [hfind _ _ hci]
-    rfl
-  have hTs' : (env'.find? t.structName).isSome = true := by
-    obtain ⟨ci, hci⟩ := Option.isSome_iff_exists.mp hTs
-    rw [hfind _ _ hci]
-    rfl
-  unfold checkStructProjTable
-  simp only [pure, Except.pure, bind, Except.bind]
-  rw [ite_eq_left ⟨hsize, hall'⟩, ite_eq_left hTs', ite_eq_left (by rw [hT]; rfl)]
-
 /-- **A projection table's check makes the table well formed** where it ran. -/
 theorem checkStructProjTable_tableWF {env : Env} {t : ProjTable}
     (h : checkStructProjTable (m := CheckM) t env = .ok ()) : TableWF env t := by
@@ -128,12 +102,6 @@ theorem checkStructProjTable_tableWF {env : Env} {t : ProjTable}
   have hb' := (Array.all_eq_true_iff_forall_mem.mp hall) b hmem
   simp only [Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at hb'
   exact ⟨hb'.1.1.1, hb'.1.1.2, hb'.1.2, hb'.2⟩
-
-/-- A table the stage checked keeps an environment well-formed. -/
-theorem direct_table_wf {env : Env} (henv : EnvWF env) {t : ProjTable}
-    (h : checkStructProjTable (m := CheckM) t env = .ok ()) :
-    EnvWF ⟨env.consts, t :: env.tables⟩ :=
-  EnvWF.pushTable henv (checkStructProjTable_tableWF h)
 
 
 /-! ## The block's tables -/
@@ -272,9 +240,9 @@ abbrev FieldSorts (mode : CheckMode) (env : Env) (isProp large : Bool)
   ∀ i, i < j → ∃ fv ty u, fvs[i]? = some fv ∧ sorts[i]? = some u ∧
     inferTypeCore mode false env (nP + i) (Expr.fvarTypeD fv) = .ok ty ∧
     ensureSortCore mode false env (nP + i) ty = .ok u ∧
-    (isProp = false → Level.leq u s = some true) ∧
+    (isProp = false → Level.leq u s = true) ∧
     (isProp = true → large = true →
-      (Level.isEquiv u .zero == some true) = true ∨ idxArgs.contains fv = true)
+      (Level.isEquiv u .zero) = true ∨ idxArgs.contains fv = true)
 
 /-- `checkStructFieldSortsI`, inverted: an accepting walk has its fields' sorts. -/
 theorem checkStructFieldSortsI_inv {env : Env} {isProp large : Bool}
@@ -296,9 +264,9 @@ theorem checkStructFieldSortsI_inv {env : Env} {isProp large : Bool}
     -- the guard, as one fact per branch
     suffices hs :
         checkStructFieldSortsI (pureOps mode) env isProp large s nP fvs idxArgs j = .ok () ∧
-        (isProp = false → Level.leq u s = some true) ∧
+        (isProp = false → Level.leq u s = true) ∧
         (isProp = true → large = true →
-          (Level.isEquiv u .zero == some true) = true ∨ idxArgs.contains fv = true) by
+          (Level.isEquiv u .zero) = true ∨ idxArgs.contains fv = true) by
       obtain ⟨hrest, hleq, hz⟩ := hs
       obtain ⟨rest, hlen, hall⟩ := checkStructFieldSortsI_inv hrest
       refine ⟨rest ++ [u], by simp [hlen], ?_⟩
@@ -315,29 +283,19 @@ theorem checkStructFieldSortsI_inv {env : Env} {isProp large : Bool}
           hty, hu, hleq, hz⟩
     by_cases hnp : (!isProp) = true
     · rw [ite_eq_left hnp] at h
-      obtain ⟨b, hb, h⟩ := exceptBind_ok h
-      have hb' : Level.leq u s = some b := by
-        cases hl : Level.leq u s with
-        | none =>
-          rw [hl] at hb
-          exact absurd hb (by simp [liftFueled, throw, throwThe, MonadExceptOf.throw])
-        | some b' =>
-          rw [hl] at hb
-          simp only [liftFueled, pure, Except.pure, Except.ok.injEq] at hb
-          rw [hb]
-      cases b with
+      cases hb' : Level.leq u s with
       | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte] at h
+        simp only [hb', Bool.false_eq_true, ↓reduceIte] at h
         close_throw
       | true =>
-      rw [ite_eq_left rfl] at h
-      refine ⟨h, fun _ => hb', fun hp => ?_⟩
+      rw [hb', ite_eq_left rfl] at h
+      refine ⟨h, fun _ => rfl, fun hp => ?_⟩
       simp [hp] at hnp
     · rw [ite_eq_right hnp] at h
       have hp : isProp = true := by simpa using hnp
       by_cases hl : large = true
       · rw [ite_eq_left hl] at h
-        by_cases hz : (Level.isEquiv u .zero == some true || idxArgs.contains fv) = true
+        by_cases hz : (Level.isEquiv u .zero || idxArgs.contains fv) = true
         · rw [ite_eq_left hz] at h
           refine ⟨h, fun h0 => ?_, fun _ _ => ?_⟩
           · rw [hp] at h0
@@ -539,31 +497,6 @@ theorem SumCtorRun.head {env₀ env₁ : Env} {T : Name} {lps : List Name}
     ∃ us, cvCa.type.piResult.getAppFn = .const T us := by
   obtain ⟨-, ⟨cbs, es, hst, -⟩, -⟩ := h
   exact ⟨_, piResult_getAppFn_of_stripPis _ hst⟩
-
-/-- **A checked constructor's cons keeps well-formedness**, at any well-formed environment its
-type resolves at (the constructor stage's step). -/
-theorem SumCtorRun.envWF_cons {env₀ env₁ : Env} {T : Name} {lps : List Name}
-    {nP nIdx : Nat} {resSort : Level} {isProp large : Bool} {cvC cvTa cvCa : ConstantVal}
-    {nF : Nat} {sorts : List Level}
-    (h : SumCtorRun mode env₀ env₁ T lps nP nIdx resSort isProp large cvC nF cvTa cvCa sorts)
-    {env : Env} (henv : EnvWF env) (hres : cvCa.type.constsResolve env = true) :
-    EnvWF ⟨.ctorInfo cvCa nP nF T :: env.consts, env.tables⟩ := by
-  obtain ⟨g1, g2, -, g4, g5⟩ := direct_sum_ctor_typeWF h
-  exact envWF_cons_ctor henv g1 g2 hres g4 g5 h.head
-
-/-- A name fresh above the constructors' conses is fresh below them
-(#210). -/
-theorem consSumCtors_find?_none {nP : Nat} {T : Name} {n : Name} :
-    ∀ {ctorList : List (ConstantVal × Nat)} {env : Env},
-      (consSumCtors nP T ctorList env).find? n = none → env.find? n = none
-  | [], _, h => h
-  | c :: cs, env, h => by
-    simp only [consSumCtors] at h
-    have h' := consSumCtors_find?_none h
-    rw [Env.find?_cons] at h'
-    split at h'
-    · exact nomatch h'
-    · exact h'
 
 /-- The constructors' conses keep well-formedness: every consed
 constructor's type resolves at the environment it is consed onto

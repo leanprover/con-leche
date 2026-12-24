@@ -574,17 +574,16 @@ theorem StateD.markLinear_eq (st : StateD) : st.markLinear = st := rfl
 def ParseResultD.ofState (st : StateD) : ParseResultD :=
   ⟨st.decls⟩
 
-/-- A syntactic failure as the checker's error.  A string that is not
-Unicode text — bytes that are not UTF-8, or an escaped surrogate
-without its pair — denotes no `String` (a sequence of Unicode scalar
-values), so the export is rejected (exit 1), as a declaration that
-does not check is: a decoder that read such a string leniently would
-take two different literals for one.  Every other syntactic failure is
-malformed input (exit 3). -/
+/-- A syntactic failure as the checker's error.  The stream's format
+has a specification (`ConLeche/Verify/Scan/Spec/Schema.lean`), so a
+line that is not one of its lines — malformed JSON, a member the
+schema does not have or lacks, a string that is no `String`, a byte
+array literal that denotes no bytes — is a reject (exit 1), as a
+declaration that does not check is.  Every failure of the scanner is
+one: it fails exactly on the lines the specification does not have
+(`scanLineFwd_err_iff`), whichever guard reports it. -/
 def ScanErr.toError (e : ScanErr) : CheckError :=
-  match e.what with
-  | .badUtf8 | .badSurrogate => .invalid (ScanErr.render e)
-  | _ => .internal (ScanErr.render e)
+  .invalid (ScanErr.render e)
 
 /-- Scan and apply the LAST line of a stream — the one no newline
 ends — after `lineNo` lines.  A syntactic failure is reported at its
@@ -595,7 +594,7 @@ def applyFinalLine (st : StateD) (b : @& ByteArray) (i : USize)
   | .err e => .error (ScanErr.toError ⟨e.offset - i.toNat, e.what⟩, lineNo + 1)
   | .ok r _ =>
     match applyLine st r lineNo with
-    | .error msg => .error (.internal msg, lineNo + 1)
+    | .error msg => .error (.invalid msg, lineNo + 1)
     | .ok (.inr v) => .error (v.toError, lineNo + 1)
     | .ok (.inl st) => .ok st
 
@@ -625,7 +624,7 @@ def feedChunk (st : StateD) (b : @& ByteArray) (i : USize) (lineNo : Nat) :
       if j == 0 then .ok (st, lineNo, i)
       else
         match applyLine st r lineNo with
-        | .error msg => .error (.internal msg, lineNo + 1)
+        | .error msg => .error (.invalid msg, lineNo + 1)
         | .ok (.inr v) => .error (v.toError, lineNo + 1)
         | .ok (.inl st) =>
           if _hj : i < j then feedChunk st b j (lineNo + 1)

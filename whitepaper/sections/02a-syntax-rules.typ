@@ -46,7 +46,7 @@ No rule in this paper needs index arithmetic in its named form.
 == Levels <sec:levels>
 
 #src("whitepaper/Fragment/Level.lean", 29, 43)[Universe levels] are Lean's,
-#src("ConLeche/Kernel/Expr.lean", 33, 38)[without metavariables]:
+#src("ConLeche/Kernel/Expr.lean", 31, 36)[without metavariables]:
 
 $
   u colon.double.eq 0 | u + 1 | max(u, v) | imax(u, v) | p
@@ -56,7 +56,7 @@ with $u, v$ levels and $p$ a level parameter of the enclosing
 declaration.  A _valuation_ $phi$ maps each level parameter to a
 natural number, and a level
 #src("whitepaper/Fragment/Level.lean", 50, 56)[means the natural number] $phi(u)$
-(#src("ConLeche/Kernel/Level.lean", 273, 278)[as in con-leche]):
+(#src("ConLeche/Kernel/Level.lean", 500, 505)[as in con-leche]):
 $
   phi(0) = 0, quad phi(u + 1) = phi(u) + 1, quad
   phi(max(u, v)) = max(phi(u), phi(v)), \
@@ -74,10 +74,10 @@ $
   u <= v "answered yes" & <==> forall phi. thin phi(u) <= phi(v), \
   u = v "answered yes" & <==> forall phi. thin phi(u) = phi(v)
 $
-(#src("ConLeche/Kernel/Level.lean", 144, 146)[the real $<=$],
-#src("ConLeche/Kernel/Level.lean", 164, 167)[the real $=$] and their
-#src("ConLeche/Verify/Level.lean", 165, 166)[soundness]
-#src("ConLeche/Verify/Level.lean", 193, 194)[proofs]).  We write
+(#src("ConLeche/Kernel/Level.lean", 405, 406)[the real $<=$],
+#src("ConLeche/Kernel/Level.lean", 423, 424)[the real $=$] and the proofs
+that they #src("ConLeche/Verify/Level.lean", 847, 847)[meet]
+#src("ConLeche/Verify/Level.lean", 1507, 1507)[this specification]).  We write
 $u eq.dot v$ for "the oracle says $u = v$".
 
 == The three relations <sec:rules>
@@ -144,7 +144,7 @@ never takes a symmetry step; the rule is there so that each one-sided
 rule below (red-l, $eta$) need be written once, and its mirror image
 follows. The test interleaves with reduction in one way: reduce the
 left side, then continue.  Sorts
-are #src("ConLeche/Rules/Rel.lean", 383, 385)[compared through the level oracle].
+are #src("ConLeche/Rules/Rel.lean", 358, 360)[compared through the level oracle].
 
 #rules(
   rule(name: "refl", $Gamma tack a equiv a$),
@@ -224,16 +224,16 @@ site. The model justifies it (@sec:interp): every proof denotes the point, so tw
 proofs of two propositions denote the same set.
 
 The list has #src("whitepaper/Fragment/Rules.lean", 529, 546)[no transitivity rule], and
-#src("ConLeche/Rules/Rel.lean", 345, 368)[none can be added]\; @sec:claims
+#src("ConLeche/Rules/Rel.lean", 327, 348)[none can be added]\; @sec:claims
 explains why. Instead of chaining equalities, the checker chains
 reductions: it reduces a side, then continues (red-l).
 
 #real[
   In con-leche a transitivity rule would also combine two rules that
   are each sound alone into an unsound one. Free variables are
-  #src("ConLeche/Rules/Rel.lean", 386, 392)[compared by index], not by
+  #src("ConLeche/Rules/Rel.lean", 361, 367)[compared by index], not by
   the types they carry, and a
-  #src("ConLeche/Rules/Rel.lean", 450, 456)[fast path] equates two
+  #src("ConLeche/Rules/Rel.lean", 425, 431)[fast path] equates two
   terms whose heads' declared types say they are proofs. Chained, the
   two would equate any two variables: give each the type of a
   proposition, then compare the two proofs.
@@ -242,7 +242,7 @@ reductions: it reduces a side, then continues (red-l).
 === Inference <sec:infer>
 
 A variable's type is #src("whitepaper/Fragment/Rules.lean", 740, 748)[read off the context], and a sort
-#src("ConLeche/Rules/Rel.lean", 640, 656)[has the next sort]. The rules
+#src("ConLeche/Rules/Rel.lean", 615, 631)[has the next sort]. The rules
 of this subsection are the checker's _full inference_. The checker
 also has a cheaper mode, `infer_only`, which skips some of their
 checks; @sec:io presents it.
@@ -271,7 +271,7 @@ the sort of that type is not computed.
 )
 
 An #src("whitepaper/Fragment/Rules.lean", 772, 781)[application infers the head's type], reduces it to a Π-type,
-infers the argument's type and #src("ConLeche/Rules/Rel.lean", 712, 716)[compares it with the domain].
+infers the argument's type and #src("ConLeche/Rules/Rel.lean", 687, 691)[compares it with the domain].
 A #src("whitepaper/Fragment/Rules.lean", 782, 796)[let-expression] checks that its type has a
 sort and that its value's type agrees with it, as the official kernel does, and then
 infers the type of the body with the value substituted.
@@ -319,8 +319,8 @@ itself in place of the variable.
 
 #real[
   The checker substitutes the value in the same way, both when it
-  #src("ConLeche/Kernel/Core.lean", 1131, 1133)[reduces] and when it
-  #src("ConLeche/Kernel/Core.lean", 1383, 1388)[infers]\; it keeps no
+  #src("ConLeche/Kernel/Core.lean", 1053, 1055)[reduces] and when it
+  #src("ConLeche/Kernel/Core.lean", 1305, 1310)[infers]\; it keeps no
   variables bound to values.
   The official kernel opens the body at such a variable instead, which
   avoids copying the value when the body uses it many times; for

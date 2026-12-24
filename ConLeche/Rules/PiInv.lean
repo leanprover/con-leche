@@ -25,7 +25,7 @@ namespace ConLeche.Rules
 variable {env : Env}
 
 /-- A sort's successor is never equivalent to `Prop`. -/
-theorem Level.isEquiv_succ_zero {u : Level} : Level.isEquiv (.succ u) .zero ≠ some true := by
+theorem Level.isEquiv_succ_zero {u : Level} : Level.isEquiv (.succ u) .zero ≠ true := by
   intro h
   have := ConLeche.Level.isEquiv_sound h (fun _ => 0)
   simp [ConLeche.Level.eval] at this
@@ -33,7 +33,7 @@ theorem Level.isEquiv_succ_zero {u : Level} : Level.isEquiv (.succ u) .zero ≠ 
 /-- A `∀`'s io-inferred type's io-inferred type never reduces to `Prop`. -/
 private theorem forallE_not_proof {d : Nat} {A B ta tta : Expr} {u : Level}
     (h₁ : Infer env .io d (.forallE A B) ta) (h₂ : Infer env .io d ta tta)
-    (h₃ : Red env d tta (.sort u)) (h₄ : Level.isEquiv u .zero = some true) : False := by
+    (h₃ : Red env d tta (.sort u)) (h₄ : Level.isEquiv u .zero = true) : False := by
   obtain ⟨v, rfl⟩ := Infer.sort_of_rigid h₁ trivial
   cases h₂
   have := Red.rigid h₃ trivial

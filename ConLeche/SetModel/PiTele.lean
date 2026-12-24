@@ -15,9 +15,8 @@ the set-level home of what the tree spells today as `Term`s and re-proves per fe
 `holeFam`, and the five fit currencies `FitsS`/`SpineFit`/`TeleFit`/`TeleFitPA`/
 `TeleSkipFit` (`_tmp/noterm/RECIPE.md` §5).
 
-The API: the clause equations; typing (`IsTy_piTele`, `piTele_mem_univ` at a telescope of
-types in one universe, `TeleIn`); introduction (`lamTele_mem`); elimination along a fit
-(`appList_mem`) with the application clauses it meets on the way (`spineOk_of_mem`, at a
+The API: the clause equations; typing (`IsTy_piTele`, `TeleIn`); introduction
+(`lamTele_mem`); elimination along a fit (`appList_mem`) with the application clauses it meets on the way (`spineOk_of_mem`, at a
 telescope of types, `TeleTy`); β along a fit (`appList_lamTele`); congruence on fits
 (`piTele_congr`, `lamTele_congr`); and the fit's own algebra (`FitsS_cons`).
 -/
@@ -78,17 +77,6 @@ theorem TeleTy_cons {n : Nat} {A : V} {T : V → TeleS V n} :
     TeleTy (.cons A T) ↔ IsTy A ∧ ∀ a, a ∈ˢ A → TeleTy (T a) := Iff.rfl
 theorem TeleIn_cons {w n : Nat} {A : V} {T : V → TeleS V n} :
     TeleIn w (.cons A T) ↔ A ∈ˢ (univ w : V) ∧ ∀ a, a ∈ˢ A → TeleIn w (T a) := Iff.rfl
-
-omit [SetTheory V] in
-/-- The empty telescope is the only one of length `0`. -/
-theorem TeleS.eq_nil : ∀ (T : TeleS V 0), T = .nil
-  | .nil => rfl
-
-/-- A fit has the telescope's length. -/
-theorem FitsS.length : ∀ {n : Nat} {T : TeleS V n} {as : List V}, FitsS T as → as.length = n
-  | _, .nil, [], _ => rfl
-  | _, .cons _ _, _ :: _, h => by
-    simp only [List.length_cons, Nat.add_right_cancel_iff]; exact FitsS.length h.2
 
 /-! ## Typing -/
 
@@ -164,29 +152,6 @@ theorem lamTele_congr : ∀ {n : Nat} (T : TeleS V n) {g g' : List V → V},
 
 /-! ## The universe hierarchy -/
 
-/-- **Formation in the universes**: domains in `univ w`, codomain in `univ v` on the fits;
-the function space lies in `univ (imax w v)` (the `imax` rule, iterated: it is stable). -/
-theorem piTele_mem_univ {w v : Nat} : ∀ {n : Nat} (T : TeleS V (n + 1)) {B : List V → V},
-    TeleIn w T → (∀ as, FitsS T as → B as ∈ˢ (univ v : V)) →
-    piTele T B ∈ˢ (univ (if v = 0 then 0 else Nat.max w v) : V)
-  | 0, .cons A T, B, hTI, hB => by
-    obtain ⟨hA, -⟩ := TeleIn_cons.mp hTI
-    rw [piTele_cons]
-    refine piV_mem_univ hA fun a ha => ?_
-    rw [TeleS.eq_nil (T a), piTele_nil]
-    exact hB [a] (FitsS_cons.mpr ⟨ha, by rw [TeleS.eq_nil (T a)]; trivial⟩)
-  | n + 1, .cons A T, B, hTI, hB => by
-    obtain ⟨hA, hT⟩ := TeleIn_cons.mp hTI
-    rw [piTele_cons]
-    have h := piV_mem_univ (v := if v = 0 then 0 else Nat.max w v) hA fun a ha =>
-      piTele_mem_univ (T a) (hT a ha) (fun as hf => hB (a :: as) (FitsS_cons.mpr ⟨ha, hf⟩))
-    by_cases hv : v = 0
-    · simpa [hv] using h
-    · have hne : Nat.max w v ≠ 0 := fun h0 => hv (Nat.le_zero.mp (h0 ▸ Nat.le_max_right w v))
-      have hmm : Nat.max w (Nat.max w v) = Nat.max w v := by
-        simp only [Nat.max_def]; split <;> (try split) <;> omega
-      simpa [hv, hne, hmm] using h
-
 /-- The domains of a telescope in one universe are types. -/
 theorem TeleIn.teleTy {w : Nat} : ∀ {n : Nat} {T : TeleS V n}, TeleIn w T → TeleTy T
   | _, .nil, _ => trivial
@@ -219,52 +184,6 @@ theorem piTele_append {m : Nat} : ∀ {n : Nat} (T : TeleS V n) (F : List V → 
     rw [TeleS.append_cons, piTele_cons, piTele_cons]
     congr 1; funext a
     exact piTele_append (T a) (fun as => F (a :: as)) (fun as => B (a :: as))
-
-/-- **The abstraction over an append is the nested one.** -/
-theorem lamTele_append {m : Nat} : ∀ {n : Nat} (T : TeleS V n) (F : List V → TeleS V m)
-    (g : List V → V),
-    lamTele (T.append F) g = lamTele T fun as => lamTele (F as) fun bs => g (as ++ bs)
-  | _, .nil, _, _ => rfl
-  | _, .cons A T, F, g => by
-    rw [TeleS.append_cons, lamTele_cons, lamTele_cons]
-    congr 1; funext a
-    exact lamTele_append (T a) (fun as => F (a :: as)) (fun as => g (a :: as))
-
-theorem TeleTy_append {m : Nat} : ∀ {n : Nat} (T : TeleS V n) (F : List V → TeleS V m),
-    TeleTy (T.append F) ↔ TeleTy T ∧ ∀ as, FitsS T as → TeleTy (F as)
-  | _, .nil, F => by simp [TeleS.append, TeleTy]; exact ⟨fun h as has => by
-      cases as with | nil => exact h | cons => exact has.elim, fun h => h [] trivial⟩
-  | _, .cons A T, F => by
-    rw [TeleS.append_cons, TeleTy_cons, TeleTy_cons]
-    constructor
-    · rintro ⟨hA, hT⟩
-      refine ⟨⟨hA, fun a ha => ((TeleTy_append (T a) _).mp (hT a ha)).1⟩, fun as has => ?_⟩
-      cases as with
-      | nil => exact has.elim
-      | cons a as =>
-        obtain ⟨ha, has⟩ := FitsS_cons.mp has
-        exact ((TeleTy_append (T a) _).mp (hT a ha)).2 as has
-    · rintro ⟨⟨hA, hT⟩, hF⟩
-      exact ⟨hA, fun a ha => (TeleTy_append (T a) _).mpr
-        ⟨hT a ha, fun as has => hF (a :: as) (FitsS_cons.mpr ⟨ha, has⟩)⟩⟩
-
-theorem TeleIn_append {w m : Nat} : ∀ {n : Nat} (T : TeleS V n) (F : List V → TeleS V m),
-    TeleIn w (T.append F) ↔ TeleIn w T ∧ ∀ as, FitsS T as → TeleIn w (F as)
-  | _, .nil, F => by simp [TeleS.append, TeleIn]; exact ⟨fun h as has => by
-      cases as with | nil => exact h | cons => exact has.elim, fun h => h [] trivial⟩
-  | _, .cons A T, F => by
-    rw [TeleS.append_cons, TeleIn_cons, TeleIn_cons]
-    constructor
-    · rintro ⟨hA, hT⟩
-      refine ⟨⟨hA, fun a ha => ((TeleIn_append (T a) _).mp (hT a ha)).1⟩, fun as has => ?_⟩
-      cases as with
-      | nil => exact has.elim
-      | cons a as =>
-        obtain ⟨ha, has⟩ := FitsS_cons.mp has
-        exact ((TeleIn_append (T a) _).mp (hT a ha)).2 as has
-    · rintro ⟨⟨hA, hT⟩, hF⟩
-      exact ⟨hA, fun a ha => (TeleIn_append (T a) _).mpr
-        ⟨hT a ha, fun as has => hF (a :: as) (FitsS_cons.mpr ⟨ha, has⟩)⟩⟩
 
 /-! ## Two fits of one telescope of types, compared off the point -/
 
@@ -311,15 +230,6 @@ theorem piTele_congr_tele : ∀ {n : Nat} {T T' : TeleS V n} {B B' : List V → 
     exact piV_congr fun a ha => piTele_congr_tele (hT a ha) fun as hf =>
       h (a :: as) (FitsS_cons.mpr ⟨ha, hf⟩)
 
-theorem lamTele_congr_tele : ∀ {n : Nat} {T T' : TeleS V n} {g g' : List V → V},
-    TeleEq T T' → (∀ as, FitsS T as → g as = g' as) → lamTele T g = lamTele T' g'
-  | _, .nil, .nil, _, _, _, h => h [] trivial
-  | _, .cons _ T, .cons _ T', g, g', hTT, h => by
-    obtain ⟨rfl, hT⟩ := TeleEq_cons.mp hTT
-    rw [lamTele_cons, lamTele_cons]
-    exact lamV_congr fun a ha => lamTele_congr_tele (hT a ha) fun as hf =>
-      h (a :: as) (FitsS_cons.mpr ⟨ha, hf⟩)
-
 /-! ## η, the empty telescope's space, `Prop` codomains -/
 
 /-- **η along a telescope**: a member of the function space whose codomain is a type on the
@@ -347,67 +257,6 @@ theorem piTele_of_no_fit : ∀ {n : Nat} (T : TeleS V n) {B : List V → V},
     rw [piTele_cons, piV_eq_zero fun a ha => by rw [hB a ha]; exact mem_univZero.mpr fun _ h => h,
       piR_zero]
     exact truthVal_eq_unitSet fun a ha => ⟨pt, by rw [hB a ha]; exact pt_mem_unitSet⟩
-
-/-- **A telescope's function space into truth values is a truth value** (impredicativity,
-iterated), whatever the domains. -/
-theorem piTele_mem_univZero_of : ∀ {n : Nat} (T : TeleS V n) {B : List V → V},
-    (∀ as, FitsS T as → B as ∈ˢ (univZero : V)) → piTele T B ∈ˢ (univZero : V)
-  | _, .nil, _, h => h [] trivial
-  | _, .cons A T, B, h => by
-    rw [piTele_cons, piV_eq_zero fun a ha => piTele_mem_univZero_of (T a) fun as has =>
-      h (a :: as) (FitsS_cons.mpr ⟨ha, has⟩)]
-    exact piR_zero_mem_univZero
-
-/-- **The point is a member of a telescope's function space of types** exactly when it is a
-member of the codomain at every fit. -/
-theorem pt_mem_piTele_iff : ∀ {n : Nat} (T : TeleS V n) {B : List V → V},
-    (∀ as, FitsS T as → IsTy (B as)) →
-    ((pt : V) ∈ˢ piTele T B ↔ ∀ as, FitsS T as → (pt : V) ∈ˢ B as)
-  | _, .nil, B, _ => ⟨fun h as has => by cases as with
-      | nil => exact h | cons => exact has.elim, fun h => h [] trivial⟩
-  | _, .cons A T, B, hB => by
-    rw [piTele_cons, pt_mem_piV_iff fun a ha =>
-      IsTy_piTele (T a) fun as has => hB (a :: as) (FitsS_cons.mpr ⟨ha, has⟩)]
-    constructor
-    · intro h as has
-      cases as with
-      | nil => exact has.elim
-      | cons a as =>
-        obtain ⟨ha, has⟩ := FitsS_cons.mp has
-        exact ((pt_mem_piTele_iff (T a) fun bs hbs => hB (a :: bs) (FitsS_cons.mpr ⟨ha, hbs⟩)).mp
-          (h a ha)) as has
-    · intro h a ha
-      exact (pt_mem_piTele_iff (T a) fun bs hbs => hB (a :: bs) (FitsS_cons.mpr ⟨ha, hbs⟩)).mpr
-        fun bs hbs => h (a :: bs) (FitsS_cons.mpr ⟨ha, hbs⟩)
-
-/-- **Monotonicity**: a function space over a telescope grows with codomains of types. -/
-theorem piTele_subset_mono : ∀ {n : Nat} (T : TeleS V n) {B B' : List V → V},
-    (∀ as, FitsS T as → B as ⊆ˢ B' as) → (∀ as, FitsS T as → IsTy (B as)) →
-    (∀ as, FitsS T as → IsTy (B' as)) → piTele T B ⊆ˢ piTele T B'
-  | _, .nil, _, _, h, _, _ => h [] trivial
-  | _, .cons A T, B, B', h, hB, hB' => by
-    rw [piTele_cons, piTele_cons]
-    refine piV_subset_mono (fun a ha => piTele_subset_mono (T a)
-      (fun as has => h (a :: as) (FitsS_cons.mpr ⟨ha, has⟩))
-      (fun as has => hB (a :: as) (FitsS_cons.mpr ⟨ha, has⟩))
-      (fun as has => hB' (a :: as) (FitsS_cons.mpr ⟨ha, has⟩)))
-      (fun a ha => IsTy_piTele (T a) fun as has => hB (a :: as) (FitsS_cons.mpr ⟨ha, has⟩))
-      (fun a ha => IsTy_piTele (T a) fun as has => hB' (a :: as) (FitsS_cons.mpr ⟨ha, has⟩))
-
-/-- **Transport of a member along codomains that are types** (`mem_piV_of_app`, iterated). -/
-theorem mem_piTele_of_app : ∀ {n : Nat} (T : TeleS V n) {B₀ B : List V → V} {f : V},
-    f ∈ˢ piTele T B₀ → (∀ as, FitsS T as → IsTy (B₀ as)) → (∀ as, FitsS T as → IsTy (B as)) →
-    (∀ as, FitsS T as → appList f as ∈ˢ B as) → f ∈ˢ piTele T B
-  | _, .nil, _, _, _, _, _, _, h => h [] trivial
-  | _, .cons A T, B₀, B, f, hf, hB₀, hB, h => by
-    rw [piTele_cons] at hf ⊢
-    refine mem_piV_of_app hf
-      (fun a ha => IsTy_piTele (T a) fun as has => hB₀ (a :: as) (FitsS_cons.mpr ⟨ha, has⟩))
-      (fun a ha => IsTy_piTele (T a) fun as has => hB (a :: as) (FitsS_cons.mpr ⟨ha, has⟩))
-      fun a ha => mem_piTele_of_app (T a) (app_mem_piV hf ha)
-        (fun as has => hB₀ (a :: as) (FitsS_cons.mpr ⟨ha, has⟩))
-        (fun as has => hB (a :: as) (FitsS_cons.mpr ⟨ha, has⟩))
-        fun as has => h (a :: as) (FitsS_cons.mpr ⟨ha, has⟩)
 
 /-- **A telescope in a universe is bounded** there (`TeleIn` and `BoundS` are one predicate;
 task NOTERM, L5 Block). -/
@@ -509,12 +358,6 @@ theorem lamTele_eq_pt_of : ∀ {n : Nat} (T : TeleS V n) {g : List V → V},
     rw [lamTele_cons]
     exact lamV_eq_pt fun x hx =>
       lamTele_eq_pt_of (T x) fun vs hvs => h (x :: vs) (FitsS_cons.mpr ⟨hx, hvs⟩)
-
-/-- An abstraction over a telescope of length `0` is its body at the empty list. -/
-theorem lamTele_of_len_zero : ∀ {n : Nat} (T : TeleS V n) (g : List V → V), n = 0 →
-    lamTele T g = g []
-  | _, .nil, _, _ => rfl
-  | _, .cons _ _, _, h => absurd h (Nat.succ_ne_zero _)
 
 /-- The empty list fits a telescope of length `0`. -/
 theorem FitsS_nil_of_len_zero : ∀ {n : Nat} (T : TeleS V n), n = 0 → FitsS T []

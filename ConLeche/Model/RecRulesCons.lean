@@ -395,31 +395,49 @@ theorem famNZS_back (hx : EnvExtS env env') (hwf : ConLeche.EnvWF env) (hM : Agr
   unfold evalS at htow ⊢
   rw [eval_congr_M hM _ hr]; exact htow
 
-/-- **One stored rule's fired ι contract at an extension.** -/
-theorem recRuleLawS_ext (hx : EnvExtS env env') (hwf : ConLeche.EnvWF env)
-    (hrc : ConLeche.RecCtorsStored env) (hM : AgreeOn env M M') {n : Name} {cv : ConstantVal}
-    {mI rP : Nat} {isK : Bool} {rules : List RecRule}
-    (hrec : env.find? n = some (.recInfo cv mI rP isK rules)) {rl : RecRule} (hrl : rl ∈ rules)
+namespace Modular
+
+/-! ## One rule's law across a restriction -/
+
+variable {R : Env} {n : Name} {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rl : RecRule}
+
+/-- **What one rule's law reads, alike on both sides** (the old `RuleAg`, on values): the two models
+agree on `R`, where the recursor's type, the rule's right-hand side and pins and the constructor's
+type resolve; the recursor's and the constructor's values agree; the constructor is stored alike;
+and its family's `FamNZ` reads back. -/
+structure RuleAg (env env' R : Env) (M M' : Name → List Nat → V) (φ : Name → Nat) (n : Name)
+    (cv : ConstantVal) (rl : RecRule) : Prop where
+  agree : AgreeOn R M M'
+  recM : M n = M' n
+  ctorM : M (RecRule.ctor rl) = M' (RecRule.ctor rl)
+  ty : cv.type.constsResolve R = true
+  rhs : (RecRule.rhs rl).constsResolve R = true
+  pins : ∀ lvls pins, RecRule.fire rl = .nested lvls pins → ∀ p ∈ pins, p.constsResolve R = true
+  ctor : ∀ {cvj cnP cnF iT}, env'.find? (RecRule.ctor rl) = some (.ctorInfo cvj cnP cnF iT) →
+    env.find? (RecRule.ctor rl) = some (.ctorInfo cvj cnP cnF iT)
+  ctorTy : ∀ {cvj cnP cnF iT}, env.find? (RecRule.ctor rl) = some (.ctorInfo cvj cnP cnF iT) →
+    cvj.type.constsResolve R = true
+  fam : ∀ {cvj cnP cnF iT}, env.find? (RecRule.ctor rl) = some (.ctorInfo cvj cnP cnF iT) →
+    ∀ {us}, FamNZ env' M' φ cvj us → FamNZ env M φ cvj us
+
+/-- **One rule's fired ι contract across a restriction** (`recRuleLawS_ext`'s twin). -/
+theorem recRuleLawS_ag (r : RuleAg env env' R M M' φ n cv rl)
     (h : RecRuleLaw env M φ n cv mI rP isK rl) : RecRuleLaw env' M' φ n cv mI rP isK rl := by
-  obtain ⟨hrP, hL, hX, hLv, hF⟩ := h
-  obtain ⟨cvj₀, cnP₀, cnF₀, iT₀, hfc₀⟩ := hrc n cv mI rP isK rules hrec rl hrl
-  have hcs : (env.find? (RecRule.ctor rl)).isSome = true := by rw [hfc₀]; rfl
-  have hns : (env.find? n).isSome = true := by rw [hrec]; rfl
-  have hMn := hM n hns
-  have hMc := hM _ hcs
-  have hwfr := (hwf.consts _ (ConLeche.Env.find?_mem hrec)).2.2.2.2.2 cv mI rP isK rules rfl rl hrl
-  have hTV : ∀ us, (cv.type.instantiateLevelParams cv.levelParams us).constsResolve env = true :=
-    fun us => constsResolve_storedType hwf hrec us
+  have ⟨hrP, hL, hX, hLv, hF⟩ := h
+  have hM := r.agree
+  have hMn := r.recM
+  have hMc := r.ctorM
+  have hTV : ∀ us, (cv.type.instantiateLevelParams cv.levelParams us).constsResolve R = true :=
+    fun us => by rw [ConLeche.Expr.constsResolve_instantiateLevelParams]; exact r.ty
   have hrhs : ∀ us,
-      ((RecRule.rhs rl).instantiateLevelParams cv.levelParams us).constsResolve env = true :=
-    fun us => by rw [ConLeche.Expr.constsResolve_instantiateLevelParams]; exact hwfr.2.2.1
+      ((RecRule.rhs rl).instantiateLevelParams cv.levelParams us).constsResolve R = true :=
+    fun us => by rw [ConLeche.Expr.constsResolve_instantiateLevelParams]; exact r.rhs
   have hpin : ∀ lvls pins, RecRule.fire rl = .nested lvls pins → ∀ i us,
-      ((pins.getD i default).instantiateLevelParams cv.levelParams us).constsResolve env
+      ((pins.getD i default).instantiateLevelParams cv.levelParams us).constsResolve R
         = true := by
     intro lvls pins hn i us
     rw [ConLeche.Expr.constsResolve_instantiateLevelParams]
-    obtain ⟨-, -, hp, -⟩ := hwfr.2.2.2.2 lvls pins hn
-    exact constsResolve_getD (fun p hp' => (hp p hp').2.2.1) i
+    exact constsResolve_getD (r.pins lvls pins hn) i
   have htv : ∀ us k, teleS M φ k (cv.type.instantiateLevelParams cv.levelParams us) =
       teleS M' φ k (cv.type.instantiateLevelParams cv.levelParams us) :=
     fun us k => evalTele_congr_M hM _ _ (hTV us)
@@ -430,17 +448,14 @@ theorem recRuleLawS_ext (hx : EnvExtS env env') (hwf : ConLeche.EnvWF env)
       pinVal M φ cv us pins i zs = pinVal M' φ cv us pins i zs :=
     fun lvls pins hn us i zs => eval_congr_M hM _ (hpin lvls pins hn i us)
   -- the constructor's stored type, at every level instantiation
+  have hTVj : ∀ {cvj cnP cnF iT}, env.find? (RecRule.ctor rl) = some (.ctorInfo cvj cnP cnF iT) →
+      ∀ usj, (cvj.type.instantiateLevelParams cvj.levelParams usj).constsResolve R = true :=
+    fun hf usj => by rw [ConLeche.Expr.constsResolve_instantiateLevelParams]; exact r.ctorTy hf
   have hctor : ∀ {cvj cnP cnF iT}, env'.find? (RecRule.ctor rl) = some (.ctorInfo cvj cnP cnF iT) →
       env.find? (RecRule.ctor rl) = some (.ctorInfo cvj cnP cnF iT) ∧
       ∀ usj k, teleS M φ k (cvj.type.instantiateLevelParams cvj.levelParams usj) =
-        teleS M' φ k (cvj.type.instantiateLevelParams cvj.levelParams usj) := by
-    intro cvj cnP cnF iT hf'
-    have hf := hx.back hcs hf'
-    refine ⟨hf, fun usj k => evalTele_congr_M hM _ _ ?_⟩
-    exact constsResolve_storedType hwf hf usj
-  have hTVj : ∀ {cvj cnP cnF iT}, env.find? (RecRule.ctor rl) = some (.ctorInfo cvj cnP cnF iT) →
-      ∀ usj, (cvj.type.instantiateLevelParams cvj.levelParams usj).constsResolve env = true :=
-    fun hf usj => constsResolve_storedType hwf hf usj
+        teleS M' φ k (cvj.type.instantiateLevelParams cvj.levelParams usj) :=
+    fun hf' => ⟨r.ctor hf', fun usj k => evalTele_congr_M hM _ _ (hTVj (r.ctor hf') usj)⟩
   refine ⟨hrP, fun us hus => ?_, fun us hus => ?_, ?_, fun us hus => ?_⟩
   · -- the law
     obtain ⟨hwr, hpins, hlaw⟩ := hL us hus
@@ -474,7 +489,7 @@ theorem recRuleLawS_ext (hx : EnvExtS env env') (hwf : ConLeche.EnvWF env)
     obtain ⟨hstrip, hNK⟩ := hrest cvj cnP cnF iT hfc
     refine ⟨hstrip, fun hk => ?_⟩
     obtain ⟨hS, hT, hPU⟩ := hNK hk
-    refine ⟨fun hfam xs a hl hf => hS (famNZS_back hx hwf hM hfc hfam) xs a hl
+    refine ⟨fun hfam xs a hl hf => hS (r.fam hfc hfam) xs a hl
         (by rw [htv]; exact hf),
       fun hfam usj hu xs ys hxl hyl hf hfj hsp hne => ?_, fun usj hu hψ => ?_⟩
     · simp only [ctorApp] at hf hne ⊢
@@ -482,7 +497,7 @@ theorem recRuleLawS_ext (hx : EnvExtS env env') (hwf : ConLeche.EnvWF env)
       rw [← htv] at hf
       rw [← htvj] at hfj
       obtain ⟨usj', ys', h1, h2, h3, h4, h5, h6, h7⟩ :=
-        hT (famNZS_back hx hwf hM hfc hfam) usj hu xs ys hxl hyl hf hfj hsp hne
+        hT (r.fam hfc hfam) usj hu xs ys hxl hyl hf hfj hsp hne
       exact ⟨usj', ys', h1, h2, h3, h4, by rw [← htvj]; exact h5, h6, h7⟩
     · obtain ⟨hP, hU⟩ := hPU usj hu hψ
       refine ⟨fun xs a hl hf ha ys hfj hyl hsp => ?_,
@@ -529,6 +544,25 @@ theorem recRuleLawS_ext (hx : EnvExtS env env') (hwf : ConLeche.EnvWF env)
       simp only [ctorApp] at h1 ⊢
       rw [← hMc, ← htv]
       exact h1
+
+end Modular
+
+/-- **One stored rule's fired ι contract at an extension.** -/
+theorem recRuleLawS_ext (hx : EnvExtS env env') (hwf : ConLeche.EnvWF env)
+    (hrc : ConLeche.RecCtorsStored env) (hM : AgreeOn env M M') {n : Name} {cv : ConstantVal}
+    {mI rP : Nat} {isK : Bool} {rules : List RecRule}
+    (hrec : env.find? n = some (.recInfo cv mI rP isK rules)) {rl : RecRule} (hrl : rl ∈ rules)
+    (h : RecRuleLaw env M φ n cv mI rP isK rl) : RecRuleLaw env' M' φ n cv mI rP isK rl := by
+  have ⟨cvj, cnP, cnF, iT, hfc⟩ := hrc n cv mI rP isK rules hrec rl hrl
+  have hcs : (env.find? (RecRule.ctor rl)).isSome = true := by rw [hfc]; rfl
+  have hstored := hwf.consts _ (ConLeche.Env.find?_mem hrec)
+  have hr := hstored.2.2.2.2.2 cv mI rP isK rules rfl rl hrl
+  refine Modular.recRuleLawS_ag (R := env) ⟨hM, hM n (by rw [hrec]; rfl), hM _ hcs,
+    hstored.2.2.1, hr.2.2.1, ?_, fun hf => hx.back hcs hf,
+    fun hf => (hwf.consts _ (ConLeche.Env.find?_mem hf)).2.2.1,
+    fun hf _ => famNZS_back hx hwf hM hf⟩ h
+  intro lvls pins hn p hp
+  exact ((hr.2.2.2.2 lvls pins hn).2.2.1 p hp).2.2.1
 
 /-- **The fired ι contract at an extension**: every recursor the prefix stores keeps its rules'
 laws; the new recursors' rules are the install's (`hnew`). -/

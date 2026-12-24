@@ -26,16 +26,16 @@ steps.
 The checks: 2^18 variables, whose own hashes collide a little, applied to one
 argument, and one function applied to them; the applications have exactly
 as many distinct hashes as the variables.  And an `acc + 1` chain of 2^18
-steps has no repeated hash.  And `mixHash32` agrees with upstream's C on a
-few values.
+steps has no repeated hash.  And `mixHash32` (Init's) keeps the values of
+upstream's C on a few points.
 -/
 
 namespace ConLecheTests.ExprHash
 
 open ConLeche
 
--- `mixHash32` is upstream's `lean_uint32_mix_hash` (lean4#16107): values
--- computed from that C.
+-- `mixHash32` is Init's, the runtime's `lean_uint32_mix_hash` (lean4#16107):
+-- values computed from that C.
 #guard mixHash32 0 0 == 3864292196
 #guard mixHash32 1 2 == 3704777237
 #guard mixHash32 29 0xdeadbeef == 3395699167

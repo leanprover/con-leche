@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.Model.BasisCons
+public import ConLeche.Model.Claims
 public import ConLeche.Semantics.NatFrag
 public import ConLeche.Semantics.DeclRun
 
@@ -25,7 +26,7 @@ two `Nat` values and `NatHeads`, head memberships from the pinned operation type
 two-slot context and no regime bookkeeping: `eval` reads a `∀` as `piV`, and `app_mem_piV`
 needs no side condition.
 
-**The claims are hypotheses.**  `DefEqClaimV`/`InferClaimV` are the RECIPE §1.5 statements
+**The claims are hypotheses.**  `DefEqClaim`/`InferClaim` are the RECIPE §1.5 statements
 (L3 ports the claims); a consumer passes its claim, whose body is this one.
 
 The model-free syntax kit (the pinned types' shapes, the fragment's storedness) moved here
@@ -41,23 +42,6 @@ universe w
 
 variable {V : Type w} [SetTheory V]
 variable {env : Env}
-
-/-! ## The claims, as hypotheses (RECIPE §1.5) -/
-
-/-- **The definitional-equality claim** (RECIPE §1.5's `DefEqClaim`): two compared sides that
-are graded, placed and not the point are equal. -/
-@[expose] def DefEqClaimV (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
-  ∀ {d : Nat} {a b : Expr}, ConLeche.isDefEqCore .verified false env d a b = .ok true →
-    Frame d a → Frame d b →
-    ∀ σ : Nat → V, FvarsOk M φ σ a → FvarsOk M φ σ b →
-      WellDenoted M φ σ ρ₀ a → WellDenoted M φ σ ρ₀ b →
-      eval M φ σ ρ₀ a ≠ pt → eval M φ σ ρ₀ b ≠ pt → eval M φ σ ρ₀ a = eval M φ σ ρ₀ b
-
-/-- **The inference claim** (RECIPE §1.5's `InferClaim`). -/
-@[expose] def InferClaimV (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
-  ∀ {d : Nat} {e t : Expr}, ConLeche.inferTypeCore .verified false env d e = .ok t →
-    Frame d e → ∀ σ : Nat → V, FvarsOk M φ σ e →
-      WellDenoted M φ σ ρ₀ e ∧ WellDenotedTy M φ σ ρ₀ t ∧ eval M φ σ ρ₀ e ∈ˢ eval M φ σ ρ₀ t
 
 /-- A stored constant's type law, read off an environment model. -/
 theorem EnvModel.constTyS {env : Env} (m : EnvModel V env) {n : Name} {ci : ConstantInfo}
@@ -474,7 +458,7 @@ theorem natOpDepsOkS_install {M : Name → List Nat → V} (hops : NatOps env M)
 /-- **One recurrence, converted**: the recorded run on the substituted sides, both sides
 graded values of one type `S`, and the crossing give the equation at the grown model. -/
 theorem natEqLawS_of_run {M M' : Name → List Nat → V} {φ : Name → Nat} {c : Name}
-    {v : Expr} (hde : DefEqClaimV env M φ) (hfresh : env.find? c = none)
+    {v : Expr} (hde : DefEqClaim env M φ) (hfresh : env.find? c = none)
     (hag : AgreeOn env M M') (hNs : (env.find? ConLeche.natName).isSome = true)
     (hN : IsTy (natN M)) (hvf : v.hasFvar = false) (hvb : v.looseBVarsBounded 0 = true)
     (hval : M' c [] = eval M φ σ₀ ρ₀ v) {e1 e2 : Expr}
@@ -532,7 +516,7 @@ dependency heads and `Bool`), and, at every `φ`, the claim and the operation's 
 in its declared type (`hvwd`, `hvmem`: the harvest's facts). -/
 theorem natOpsS_install {M M' : Name → List Nat → V}
     {c : Name} {lps : List Name} {type' value' : Expr} {hint : ReducibilityHint}
-    (hde : ∀ φ, DefEqClaimV env M φ)
+    (hde : ∀ φ, DefEqClaim env M φ)
     (hprev : NatOps env M) (hdm : DivMod env M) (hnh : NatHeads env M)
     (hct : ∀ n ci, env.find? n = some ci → ConstTy M ci)
     (hcmem : c ∈ ConLeche.natOpNames) (hfresh : env.find? c = none)

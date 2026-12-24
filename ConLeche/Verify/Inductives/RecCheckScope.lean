@@ -40,50 +40,21 @@ theorem targetCanonParams_WScoped {pfvs : List Expr} {D : Nat} (hp : ∀ x ∈ p
     simp only [Expr.fvarsBelow] at h
     simp only [targetCanonParams, Expr.replaceFVars, List.getElem?_eq_getElem h, Option.getD_some]
     exact hp _ (List.getElem_mem h)
-  | app f a ihf iha =>
-    intro h
-    simp only [Expr.fvarsBelow] at h
-    have h1 := ihf h.1
-    have h2 := iha h.2
-    simp only [targetCanonParams] at h1 h2 ⊢
-    simp only [Expr.replaceFVars, WScoped]
-    exact ⟨h1, h2⟩
-  | lam t b iht ihb =>
-    intro h
-    simp only [Expr.fvarsBelow] at h
-    have h1 := iht h.1
-    have h2 := ihb h.2
-    simp only [targetCanonParams] at h1 h2 ⊢
-    simp only [Expr.replaceFVars, WScoped]
-    exact ⟨h1, h2⟩
-  | forallE t b iht ihb =>
-    intro h
-    simp only [Expr.fvarsBelow] at h
-    have h1 := iht h.1
-    have h2 := ihb h.2
-    simp only [targetCanonParams] at h1 h2 ⊢
-    simp only [Expr.replaceFVars, WScoped]
-    exact ⟨h1, h2⟩
-  | letE t v b iht ihv ihb =>
-    intro h
-    simp only [Expr.fvarsBelow] at h
-    have h1 := iht h.1
-    have h2 := ihv h.2.1
-    have h3 := ihb h.2.2
-    simp only [targetCanonParams] at h1 h2 h3 ⊢
-    simp only [Expr.replaceFVars, WScoped]
-    exact ⟨h1, h2, h3⟩
-  | proj s i e ih =>
-    intro h
-    simp only [Expr.fvarsBelow] at h
-    have h1 := ih h
-    simp only [targetCanonParams] at h1 ⊢
-    simp only [Expr.replaceFVars, WScoped]
-    exact h1
-  | bvar _ => intro _; simp [targetCanonParams, Expr.replaceFVars, WScoped]
-  | sort _ => intro _; simp [targetCanonParams, Expr.replaceFVars, WScoped]
-  | const _ _ => intro _; simp [targetCanonParams, Expr.replaceFVars, WScoped]
-  | lit _ => intro _; simp [targetCanonParams, Expr.replaceFVars, WScoped]
+  | _ => simp only [targetCanonParams, Expr.replaceFVars, WScoped, Expr.fvarsBelow] at * <;> grind
+
+/-- **Moving the parameters to their openers keeps the leaves inside the openers**: every
+free-variable leaf of the result is a leaf of one of `pfvs`. -/
+theorem targetCanonParams_fvarLeaves {pfvs : List Expr} {e : Expr} (ws : e.fvarsBelow pfvs.length) :
+    ∀ l ∈ (targetCanonParams pfvs e).fvarLeaves, ∃ x ∈ pfvs, l ∈ x.fvarLeaves := by
+  unfold targetCanonParams
+  induction e with
+  | fvar i ty =>
+    have hi : i < pfvs.length := ws
+    rw [Expr.replaceFVars, List.getElem?_eq_getElem hi, Option.getD_some]
+    exact fun _ h => ⟨_, List.getElem_mem hi, h⟩
+  | _ =>
+    simp only [Expr.replaceFVars, Expr.fvarLeaves, List.mem_append, Expr.fvarsBelow] at *
+    grind
 
 /-! ## The parts, one by one -/
 
@@ -93,10 +64,6 @@ theorem targetAbs_fvarLeaves {names : List Name} {lvls : List Level} {holes : Li
       l ∈ e.fvarLeaves ∨ ∃ h ∈ holes, l ∈ h.fvarLeaves := by
   intro e
   induction e with
-  | bvar i => intro l hl; simp [targetAbs, fvarLeaves] at hl
-  | sort u => intro l hl; simp [targetAbs, fvarLeaves] at hl
-  | lit v => intro l hl; simp [targetAbs, fvarLeaves] at hl
-  | fvar i ty _ => intro l hl; exact Or.inl (by simpa [targetAbs] using hl)
   | const n us =>
     intro l hl
     simp only [targetAbs] at hl
@@ -110,84 +77,19 @@ theorem targetAbs_fvarLeaves {names : List Name} {lvls : List Level} {holes : Li
           simp [fvarLeaves] at hl
       · simp [fvarLeaves] at hl
     · simp [fvarLeaves] at hl
-  | app a b iha ihb =>
+  | _ =>
     intro l hl
-    simp only [targetAbs, fvarLeaves, List.mem_append] at hl ⊢
-    rcases hl with hl | hl
-    · rcases iha l hl with h | h
-      · exact Or.inl (Or.inl h)
-      · exact Or.inr h
-    · rcases ihb l hl with h | h
-      · exact Or.inl (Or.inr h)
-      · exact Or.inr h
-  | lam ty b iht ihb =>
-    intro l hl
-    simp only [targetAbs, fvarLeaves, List.mem_append] at hl ⊢
-    rcases hl with hl | hl
-    · rcases iht l hl with h | h
-      · exact Or.inl (Or.inl h)
-      · exact Or.inr h
-    · rcases ihb l hl with h | h
-      · exact Or.inl (Or.inr h)
-      · exact Or.inr h
-  | forallE ty b iht ihb =>
-    intro l hl
-    simp only [targetAbs, fvarLeaves, List.mem_append] at hl ⊢
-    rcases hl with hl | hl
-    · rcases iht l hl with h | h
-      · exact Or.inl (Or.inl h)
-      · exact Or.inr h
-    · rcases ihb l hl with h | h
-      · exact Or.inl (Or.inr h)
-      · exact Or.inr h
-  | letE ty v b iht ihv ihb =>
-    intro l hl
-    simp only [targetAbs, fvarLeaves, List.mem_append] at hl ⊢
-    rcases hl with (hl | hl) | hl
-    · rcases iht l hl with h | h
-      · exact Or.inl (Or.inl (Or.inl h))
-      · exact Or.inr h
-    · rcases ihv l hl with h | h
-      · exact Or.inl (Or.inl (Or.inr h))
-      · exact Or.inr h
-    · rcases ihb l hl with h | h
-      · exact Or.inl (Or.inr h)
-      · exact Or.inr h
-  | proj s i sub ih =>
-    intro l hl
-    simp only [targetAbs, fvarLeaves] at hl ⊢
-    exact ih l hl
+    simp only [targetAbs, fvarLeaves, List.mem_append, List.not_mem_nil] at hl ⊢ <;> grind
 
 /-- The member abstraction keeps the scope, holes included. -/
 theorem targetAbs_WScoped {names : List Name} {lvls : List Level} {holes : List Expr} {D : Nat}
     (hh : ∀ h ∈ holes, WScoped D h) :
     ∀ (e : Expr), WScoped D e → WScoped D (targetAbs names lvls holes e) := by
-  intro e
-  induction e with
-  | const n us =>
-    intro _
-    simp only [targetAbs]
-    split
-    · split
-      · rename_i t _
-        rcases Nat.lt_or_ge t holes.length with ht | ht
-        · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem ht, Option.getD_some]
-          exact hh _ (List.getElem_mem ht)
-        · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none ht, Option.getD_none]
-          unfold WScoped; trivial
-      · unfold WScoped; trivial
-    · unfold WScoped; trivial
-  | app a b iha ihb =>
-    intro hw; unfold WScoped at hw ⊢; exact ⟨iha hw.1, ihb hw.2⟩
-  | lam ty b iht ihb =>
-    intro hw; unfold WScoped at hw ⊢; exact ⟨iht hw.1, ihb hw.2⟩
-  | forallE ty b iht ihb =>
-    intro hw; unfold WScoped at hw ⊢; exact ⟨iht hw.1, ihb hw.2⟩
-  | letE ty v b iht ihv ihb =>
-    intro hw; unfold WScoped at hw ⊢; exact ⟨iht hw.1, ihv hw.2.1, ihb hw.2.2⟩
-  | proj s i sub ih =>
-    intro hw; unfold WScoped at hw ⊢; exact ih hw
-  | _ => intro hw; simpa [targetAbs] using hw
+  intro e hw
+  refine WScoped_of_leaves _ fun l hl => ?_
+  rcases targetAbs_fvarLeaves e l hl with he | ⟨h, hm, hh'⟩
+  · exact WScoped_leaves e hw l he
+  · exact WScoped_leaves h (hh h hm) l hh'
 
 /-! ## The abstract frame (`targetMoveF`, `targetAbsFields`) -/
 
@@ -211,21 +113,7 @@ theorem replaceFVars_WScoped_of_below {g : Nat → Option Expr} {d : Nat}
       rw [hgi] at this
       exact nomatch this
     | some r => exact hg i r hgi
-  | app a b iha ihb =>
-    intro hb; simp only [Expr.replaceFVars, Expr.fvarsBelow] at hb ⊢; unfold WScoped
-    exact ⟨iha hb.1, ihb hb.2⟩
-  | lam ty b iht ihb =>
-    intro hb; simp only [Expr.replaceFVars, Expr.fvarsBelow] at hb ⊢; unfold WScoped
-    exact ⟨iht hb.1, ihb hb.2⟩
-  | forallE ty b iht ihb =>
-    intro hb; simp only [Expr.replaceFVars, Expr.fvarsBelow] at hb ⊢; unfold WScoped
-    exact ⟨iht hb.1, ihb hb.2⟩
-  | letE ty v b iht ihv ihb =>
-    intro hb; simp only [Expr.replaceFVars, Expr.fvarsBelow] at hb ⊢; unfold WScoped
-    exact ⟨iht hb.1, ihv hb.2.1, ihb hb.2.2⟩
-  | proj s i sub ih =>
-    intro hb; simp only [Expr.replaceFVars, Expr.fvarsBelow] at hb ⊢; unfold WScoped; exact ih hb
-  | _ => intro _; simp [Expr.replaceFVars, WScoped]
+  | _ => simp only [Expr.replaceFVars, Expr.fvarsBelow, WScoped] at * <;> grind
 
 /-- Closing a binder body back: an opened body without loose bound
 variables past `k` had none past `k + 1`. -/

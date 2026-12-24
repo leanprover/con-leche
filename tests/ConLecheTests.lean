@@ -26,6 +26,7 @@ import ConLecheTests.LitHashTests
 import ConLecheTests.ExprHashTests
 import ConLecheTests.IotaEqTests
 import ConLecheTests.IsModelTests
+import ConLecheTests.LevelTests
 /- The suite's `#guard`s are EVALUATED, so every constant they name must be
 reachable from meta code too; a module needed at both levels is imported
 twice (`public import` for the `example`s' statements, `meta import` for
@@ -309,14 +310,14 @@ private def sorryAxExport : String := String.intercalate "\n" [
 private def u : Level := .param (.str .anonymous "u")
 private def v : Level := .param (.str .anonymous "v")
 
-#guard Level.isEquiv (.max u v) (.max v u) == some true
-#guard Level.isEquiv (.max u u) u == some true
-#guard Level.isEquiv (.imax u u) u == some true
-#guard Level.isEquiv (.imax (.succ .zero) u) (.max (.succ .zero) u) == some false
-#guard Level.isEquiv (.imax u .zero) .zero == some true
-#guard Level.isEquiv u v == some false
-#guard Level.leq .zero u == some true
-#guard Level.leq (.succ .zero) u == some false
+#guard Level.isEquiv (.max u v) (.max v u)
+#guard Level.isEquiv (.max u u) u
+#guard Level.isEquiv (.imax u u) u
+#guard Level.isEquiv (.imax (.succ .zero) u) (.max (.succ .zero) u) == false
+#guard Level.isEquiv (.imax u .zero) .zero
+#guard Level.isEquiv u v == false
+#guard Level.leq .zero u
+#guard Level.leq (.succ .zero) u == false
 
 /-! ## String literals
 

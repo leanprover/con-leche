@@ -16,13 +16,10 @@ substitution; a fired ι or a peel with arguments left over hands the
 head-normalization loop the term to continue with (`WhnfStep.cont`,
 task #342 R2), so every step is the loop's own tail call.  This file
 provides the pure mirrors — the step-returning `whnfAppW`/`betaPeelW`/
-`whnfCoreStepW` the cached walk simulates, and the
-continuation-passing `whnfApp`/`betaPeel`/`whnfCoreStepM` they equal
-followed by `WhnfStep.run` (`whnfApp_run`, …), generic over the core
-record like every helper — and proves the **soundness of the loop
+`whnfCoreStepW` the cached walk simulates — and proves the **soundness of the loop
 against the chained spec**: a step at the pure knot, continued
 by `whnfCore`, is reproduced by the original one-argument-at-a-time
-`whnfCoreBody` recursion (`whnfApp_sound`,
+`whnfCoreBody` recursion (`whnfAppW_sound`,
 `whnfCore_of_stepW_cont`, `whnfCore_of_stepW_done`).  The cached walk
 (`ConLeche/Verify/Cached/DiscC4`) composes its simulation of each step
 with these theorems, so the `Expr`-level specification — and
@@ -31,13 +28,7 @@ everything above it — is unchanged.
 Key steps:
 
 * `appStep` — the app clause's continuation after the function's
-  whnf (`whnfCoreBody_app` re-expresses the body's app case with it);
-* `whnfApp_snoc`/`betaPeel_snoc` — peeling the *last* argument off a
-  loop run yields a loop run of the prefix followed by one `appStep`
-  (the fold decomposition; bulk substitutions split by
-  `Expr.instantiateList_cons`);
-* `whnfApp_sound` — induction over the spine with the snoc
-  decomposition, each step glued by the knot's unfolding equation.
+  whnf (`whnfCoreBody_app` re-expresses the body's app case with it).
 -/
 
 set_option linter.unusedSimpArgs false
@@ -69,128 +60,12 @@ theorem whnfCoreBody_app (r : CoreFns) (env : Env) (c : Bool) (depth : Nat)
       = r.whnfCore c depth f >>= fun w =>
           appStep mode r env depth (r.whnfCore c depth) w a := by rfl
 
-mutual
-
-/-- Pure mirror of the cached bulk-beta loop `whnfAppI`: consume the
-spine against the whnf'd head. -/
-@[expose] def whnfApp (mode : CheckMode) (r : CoreFns) (env : Env) (depth : Nat)
-    (k : Expr → CheckM Expr) :
-    Expr → List Expr → CheckM Expr
-  | v, [] => pure v
-  | v, a :: rest =>
-    match v with
-    | .lam _ body => betaPeel mode r env depth k body [a] rest
-    | v => do
-      match ← iotaRec mode r env depth (.app v a) with
-      | some e'' => k (Expr.mkAppN e'' rest)
-      | none => whnfApp mode r env depth k (.app v a) rest
-termination_by _ args => (args.length, 0)
-decreasing_by
-  all_goals first
-    | (apply Prod.Lex.left; simp; done)
-    | (apply Prod.Lex.right' <;> simp)
-
-/-- Pure mirror of the cached peel loop `betaPeelI`: `t` is the raw
-lambda body after the binders consumed so far, `acc` their arguments
-(innermost first; the cached loop reads them in place, as a range of
-its spine array). -/
-def betaPeel (mode : CheckMode) (r : CoreFns) (env : Env) (depth : Nat)
-    (k : Expr → CheckM Expr) :
-    Expr → List Expr → List Expr → CheckM Expr
-  | t, acc, [] => k (t.instantiateList acc)
-  | t, acc, a :: rest =>
-    match t with
-    | .lam _ body => betaPeel mode r env depth k body (a :: acc) rest
-    | t => k (Expr.mkAppN (t.instantiateList acc) (a :: rest))
-termination_by _ _ args => (args.length, 1)
-decreasing_by
-  all_goals first
-    | (apply Prod.Lex.left; simp; done)
-    | (apply Prod.Lex.right' <;> simp)
-
-end
-
-/-- The iota arm of `whnfApp` (the loop body for a non-lambda head),
-as a standalone computation: `whnfApp_ne_lam` identifies the loop with
-it, giving every downstream proof a single equation instead of nine
-head shapes. -/
-@[expose] def whnfAppIota (mode : CheckMode) (r : CoreFns) (env : Env) (depth : Nat)
-    (k : Expr → CheckM Expr) (v a : Expr) (rest : List Expr) : CheckM Expr := do
-  match ← iotaRec mode r env depth (.app v a) with
-  | some e'' => k (Expr.mkAppN e'' rest)
-  | none => whnfApp mode r env depth k (.app v a) rest
-
-/-- The lambda arm of `whnfApp` (first binder of the peel), as a
-standalone computation. -/
-@[expose] def whnfAppLam (mode : CheckMode) (r : CoreFns) (env : Env) (depth : Nat)
-    (k : Expr → CheckM Expr)
-    (body : Expr) (a : Expr)
-    (rest : List Expr) : CheckM Expr :=
-  betaPeel mode r env depth k body [a] rest
-
-theorem whnfApp_nil (r : CoreFns) (env : Env) (depth : Nat)
-    (k : Expr → CheckM Expr) (v : Expr) :
-    whnfApp mode r env depth k v [] = pure v := by
-  rw [whnfApp]
-
-theorem whnfApp_lam (r : CoreFns) (env : Env) (depth : Nat)
-    (k : Expr → CheckM Expr)
-    (ty body : Expr) (a : Expr)
-    (rest : List Expr) :
-    whnfApp mode r env depth k (.lam ty body) (a :: rest)
-      = whnfAppLam mode r env depth k body a rest := by
-  rw [whnfApp, whnfAppLam]
-
-theorem whnfApp_ne_lam (r : CoreFns) (env : Env) (depth : Nat)
-    (k : Expr → CheckM Expr)
-    {v : Expr} (hv : ∀ ty body, v ≠ .lam ty body)
-    (a : Expr) (rest : List Expr) :
-    whnfApp mode r env depth k v (a :: rest)
-      = whnfAppIota mode r env depth k v a rest := by
-  cases v with
-  | lam ty body => exact absurd rfl (hv ty body)
-  | _ => rw [whnfApp, whnfAppIota] <;> exact fun _ _ h => nomatch h
-
-/-- The non-lambda arm of `betaPeel` for a raw body that is not a
-lambda: substitute and continue with the rest of the spine. -/
-theorem betaPeel_ne_lam (r : CoreFns) (env : Env) (depth : Nat)
-    (k : Expr → CheckM Expr)
-    {t : Expr} (ht : ∀ ty body, t ≠ .lam ty body)
-    (acc : List Expr) (a : Expr) (rest : List Expr) :
-    betaPeel mode r env depth k t acc (a :: rest)
-      = k (Expr.mkAppN (t.instantiateList acc) (a :: rest)) := by
-  cases t with
-  | lam ty body => exact absurd rfl (ht ty body)
-  | _ => rw [betaPeel] <;> exact fun _ _ h => nomatch h
-
-theorem betaPeel_nil (r : CoreFns) (env : Env) (depth : Nat)
-    (k : Expr → CheckM Expr) (t : Expr) (acc : List Expr) :
-    betaPeel mode r env depth k t acc [] = k (t.instantiateList acc) := by
-  rw [betaPeel]
-
-/-- The lambda arm of `betaPeel` (peel one more binder). -/
-@[expose] def betaPeelLam (mode : CheckMode) (r : CoreFns) (env : Env) (depth : Nat)
-    (k : Expr → CheckM Expr)
-    (body : Expr) (acc : List Expr)
-    (a : Expr) (rest : List Expr) : CheckM Expr :=
-  betaPeel mode r env depth k body (a :: acc) rest
-
-theorem betaPeel_lam (r : CoreFns) (env : Env) (depth : Nat)
-    (k : Expr → CheckM Expr)
-    (ty body : Expr) (acc : List Expr)
-    (a : Expr) (rest : List Expr) :
-    betaPeel mode r env depth k (.lam ty body) acc (a :: rest)
-      = betaPeelLam mode r env depth k body acc a rest := by
-  rw [betaPeel, betaPeelLam]
-
 /-! ## The step-returning mirrors (task #342 R2)
 
 The cached loop (`whnfAppI`/`betaPeelI`/`whnfCoreStepI`) does not call
 its continuation: it *returns* it (`WhnfStep.cont`), so that every
 reduction step is the loop's own tail call.  `whnfAppW`/`betaPeelW`/
-`whnfCoreStepW` are its pure mirrors; `whnfApp_run` and friends below
-identify each with the continuation-passing mirror above followed by
-`WhnfStep.run`, which is where the soundness argument lives. -/
+`whnfCoreStepW` are its pure mirrors. -/
 
 /-- Continue a step's outcome with the continuation `k`. -/
 @[expose] def WhnfStep.run (k : Expr → CheckM Expr) : WhnfStep → CheckM Expr
@@ -285,27 +160,6 @@ cached step against them, and `whnfCore_of_stepW_cont` /
 specification `whnfCoreBody` — so the specification (and everything
 above it) is unchanged. -/
 
-/-- Pure mirror of `whnfCoreStepI`: one head-normalization step with
-the loop's continuation `k` abstracted. -/
-@[expose] def whnfCoreStepM (mode : CheckMode) (r : CoreFns) (env : Env) (cheap : Bool)
-    (depth : Nat) (k : Expr → CheckM Expr) : Expr → CheckM Expr
-  | .sort u => pure (.sort u)
-  | .fvar idx ty => pure (.fvar idx ty)
-  | .forallE ty body => pure (.forallE ty body)
-  | .lam ty body => pure (.lam ty body)
-  | .const n us => pure (.const n us)
-  | .lit l => pure (.lit l)
-  | .app f a =>
-    r.whnfCore cheap depth (Expr.app f a).getAppFn >>= fun v =>
-      whnfApp mode r env depth k v (Expr.app f a).getAppArgs
-  | .proj sn i pe => do
-    let c ← if cheap then r.whnfCore true depth pe else r.whnf depth pe
-    match reduceProjCore mode env sn i c with
-    | some m' => k m'
-    | none => pure (.proj sn i pe)
-  | .letE _ v b => k (b.instantiate1 v)
-  | .bvar _ => throw (.notImplemented "whnf beyond the supported fragment")
-
 /-- Pure mirror of `whnfCoreStepI`: one head-normalization step,
 returning the head normal form or the term to continue with. -/
 @[expose] def whnfCoreStepW (mode : CheckMode) (r : CoreFns) (env : Env) (cheap : Bool)
@@ -327,9 +181,7 @@ returning the head normal form or the term to continue with. -/
   | .letE _ v b => pure (.cont (b.instantiate1 v))
   | .bvar _ => throw (.notImplemented "whnf beyond the supported fragment")
 
-/-! ## The snoc decomposition -/
-
-section Snoc
+section Sound
 
 variable {env : Env} {c : Bool}
 
@@ -371,365 +223,113 @@ private theorem ok_bind {α β : Type} (a : α)
 theorem whnfCore_lam (d : Nat) (ty body : Expr) :
     whnfCore mode eager env d (.lam ty body) c = .ok (.lam ty body) := by
   rw [whnfCore_unfold]; rfl
+private theorem whnfCore_mkAppN {d : Nat} {f g : Expr}
+    (h : whnfCore mode eager env d f c = whnfCore mode eager env d g c) (xs : List Expr) :
+    whnfCore mode eager env d (mkAppN f xs) c = whnfCore mode eager env d (mkAppN g xs) c := by
+  induction xs generalizing f g with
+  | nil => exact h
+  | cons a xs ih =>
+    apply ih (f := .app f a) (g := .app g a)
+    rw [whnfCore_unfold, whnfCore_unfold (e := .app g a), whnfCoreBody_app, whnfCoreBody_app]
+    simp only [whnfCore_def, h]
 
-/-- The chained `whnfCore` of an application splits into the head
-normalization of its function part and one `appStep` (the spec's own
-app clause). -/
-theorem whnfCore_app_split {d : Nat} {X a vres : Expr}
-    (H : whnfCore mode eager env d (.app X a) c = .ok vres) :
-    ∃ w, whnfCore mode eager env d X c = .ok w ∧
-      appStep mode (pureFns mode eager env) env d (fun x => whnfCore mode eager env d x c) w a
-        = .ok vres := by
-  rw [whnfCore_unfold, whnfCoreBody_app] at H
-  exact bind_ok H
-
-mutual
-
-theorem whnfApp_snoc {d : Nat} :
-    ∀ (xs : List Expr) (v a : Expr) (vres : Expr),
-      whnfApp mode (pureFns mode eager env) env d (fun x => whnfCore mode eager env d x c) v
-          (xs ++ [a])
-          = .ok vres →
-      ∃ w,
-        whnfApp mode (pureFns mode eager env) env d (fun x => whnfCore mode eager env d x c)
-            v xs = .ok w ∧
-        appStep mode (pureFns mode eager env) env d (fun x => whnfCore mode eager env d x c)
-            w a = .ok vres
-  | [], v, a, vres => by
-    intro H
-    rw [List.nil_append] at H
-    by_cases hlam : ∃ ty body, v = Expr.lam ty body
-    · obtain ⟨ty, body, rfl⟩ := hlam
-      rw [whnfApp_lam] at H
-      unfold whnfAppLam at H
-      refine ⟨_, by rw [whnfApp_nil]; rfl, ?_⟩
-      unfold appStep
-      dsimp only
-      rw [betaPeel_nil, instList_single] at H
-      exact H
-    · have hv : ∀ ty body, v ≠ Expr.lam ty body :=
-        fun ty b hh => hlam ⟨ty, b, hh⟩
-      rw [whnfApp_ne_lam _ _ _ _ hv] at H
-      unfold whnfAppIota at H
-      obtain ⟨o, ho, H⟩ := bind_ok H
-      refine ⟨v, by rw [whnfApp_nil]; rfl, ?_⟩
-      cases v with
-      | lam ty body => exact absurd rfl (hv ty body)
-      | _ =>
-        unfold appStep
-        dsimp only
-        rw [ho, ok_bind]
-        cases o with
-        | some e'' => exact H
-        | none =>
-          rw [whnfApp_nil] at H
-          injection H with h
-          subst h
-          rfl
-  | x :: xs', v, a, vres => by
-    intro H
-    rw [List.cons_append] at H
-    by_cases hlam : ∃ ty body, v = Expr.lam ty body
-    · obtain ⟨ty, body, rfl⟩ := hlam
-      rw [whnfApp_lam] at H
-      unfold whnfAppLam at H
-      obtain ⟨w, hw, hstep⟩ := betaPeel_snoc xs' body [x] a vres H
-      refine ⟨w, ?_, hstep⟩
-      rw [whnfApp_lam]
-      unfold whnfAppLam
-      exact hw
-    · have hv : ∀ ty body, v ≠ Expr.lam ty body :=
-        fun ty b hh => hlam ⟨ty, b, hh⟩
-      rw [whnfApp_ne_lam _ _ _ _ hv] at H
-      unfold whnfAppIota at H
-      obtain ⟨o, ho, H⟩ := bind_ok H
-      cases o with
-      | some e'' =>
-        -- the ι reduct continues with the whole rest of the spine: split
-        -- its last argument off by the chained app clause
-        dsimp only at H
-        rw [Expr.mkAppN_append_one] at H
-        obtain ⟨w, hw, hstep⟩ := whnfCore_app_split H
-        refine ⟨w, ?_, hstep⟩
-        rw [whnfApp_ne_lam _ _ _ _ hv]
-        unfold whnfAppIota
-        rw [ho, ok_bind]
-        exact hw
-      | none =>
-        obtain ⟨w, hw, hstep⟩ := whnfApp_snoc xs' (.app v x) a vres H
-        refine ⟨w, ?_, hstep⟩
-        rw [whnfApp_ne_lam _ _ _ _ hv]
-        unfold whnfAppIota
-        rw [ho, ok_bind]
-        exact hw
-termination_by xs => (xs.length, 0)
-decreasing_by
-  all_goals first
-    | (apply Prod.Lex.left; simp; done)
-    | (apply Prod.Lex.right' <;> simp)
-
-theorem betaPeel_snoc {d : Nat} :
-    ∀ (xs : List Expr) (t : Expr) (acc : List Expr) (a : Expr) (vres : Expr),
-      betaPeel mode (pureFns mode eager env) env d (fun x => whnfCore mode eager env d x c) t
-          acc (xs ++ [a])
-          = .ok vres →
-      ∃ w,
-        betaPeel mode (pureFns mode eager env) env d (fun x => whnfCore mode eager env d x c)
-            t acc xs
-          = .ok w ∧
-        appStep mode (pureFns mode eager env) env d (fun x => whnfCore mode eager env d x c)
-            w a = .ok vres
-  | [], t, acc, a, vres => by
-    intro H
-    rw [List.nil_append] at H
-    by_cases hlam : ∃ ty body, t = Expr.lam ty body
-    · obtain ⟨ty, body, rfl⟩ := hlam
-      rw [betaPeel_lam] at H
-      unfold betaPeelLam at H
-      have hid : betaPeel mode (pureFns mode eager env) env d
-          (fun x => whnfCore mode eager env d x c) (Expr.lam ty body) acc []
-          = .ok (.lam (ty.instantiateList acc)
-              (body.instantiateList acc 1)) := by
-        rw [betaPeel_nil, instList_lam]
-        exact whnfCore_lam d _ _
-      refine ⟨_, hid, ?_⟩
-      unfold appStep
-      dsimp only
-      rw [betaPeel_nil] at H
-      rw [← instList_cons0]
-      exact H
-    · have ht : ∀ ty body, t ≠ Expr.lam ty body :=
-        fun ty b hh => hlam ⟨ty, b, hh⟩
-      rw [betaPeel_ne_lam _ _ _ _ ht] at H
-      rw [show [a] = ([] : List Expr) ++ [a] from rfl, Expr.mkAppN_append_one] at H
-      obtain ⟨w, hw, hstep⟩ := whnfCore_app_split H
-      exact ⟨w, by rw [betaPeel_nil]; exact hw, hstep⟩
-  | x :: xs', t, acc, a, vres => by
-    intro H
-    rw [List.cons_append] at H
-    by_cases hlam : ∃ ty body, t = Expr.lam ty body
-    · obtain ⟨ty, body, rfl⟩ := hlam
-      rw [betaPeel_lam] at H
-      unfold betaPeelLam at H
-      obtain ⟨w, hw, hstep⟩ := betaPeel_snoc xs' body (x :: acc) a vres H
-      refine ⟨w, ?_, hstep⟩
-      rw [betaPeel_lam]
-      unfold betaPeelLam
-      exact hw
-    · have ht : ∀ ty body, t ≠ Expr.lam ty body :=
-        fun ty b hh => hlam ⟨ty, b, hh⟩
-      rw [betaPeel_ne_lam _ _ _ _ ht] at H
-      rw [← List.cons_append, Expr.mkAppN_append_one] at H
-      obtain ⟨w, hw, hstep⟩ := whnfCore_app_split H
-      exact ⟨w, by rw [betaPeel_ne_lam _ _ _ _ ht]; exact hw, hstep⟩
-termination_by xs => (xs.length, 1)
-decreasing_by
-  all_goals first
-    | (apply Prod.Lex.left; simp; done)
-    | (apply Prod.Lex.right' <;> simp)
-
-end
-
-end Snoc
-
-/-! ## Soundness of the loop against the chained body -/
-
-section Sound
-
-variable {env : Env} {c : Bool}
-
-private theorem whnfApp_sound_rev {d : Nat} :
-    ∀ (rxs : List Expr) (h vh vres : Expr),
-      whnfCore mode eager env d h c = .ok vh →
-      whnfApp mode (pureFns mode eager env) env d (fun x => whnfCore mode eager env d x c) vh
-          rxs.reverse
-          = .ok vres →
-      whnfCore mode eager env d (Expr.mkAppN h rxs.reverse) c = .ok vres
-  | [], h, vh, vres => by
-    intro hh H
-    rw [List.reverse_nil, whnfApp_nil] at H
-    injection H with h1
-    subst h1
-    exact hh
-  | r :: rrs, h, vh, vres => by
-    intro hh H
-    rw [List.reverse_cons] at H
-    obtain ⟨w, hw, hstep⟩ := whnfApp_snoc rrs.reverse vh r vres H
-    have hP := whnfApp_sound_rev rrs h vh w hh hw
-    rw [List.reverse_cons, Expr.mkAppN_append_one, whnfCore_unfold,
-      whnfCoreBody_app, whnfCore_def, hP, ok_bind]
-    exact hstep
-
-/-- A successful loop run over a normalized head is reproduced by the
-chained `whnfCore` recursion on the whole application. -/
-theorem whnfApp_sound {d : Nat} (xs : List Expr) (h vh vres : Expr)
-    (hh : whnfCore mode eager env d h c = .ok vh)
-    (H : whnfApp mode (pureFns mode eager env) env d (fun x => whnfCore mode eager env d x c)
-        vh xs
-      = .ok vres) :
-    whnfCore mode eager env d (Expr.mkAppN h xs) c = .ok vres := by
-  have hx : xs.reverse.reverse = xs := List.reverse_reverse xs
-  have := whnfApp_sound_rev (d := d) xs.reverse h vh vres hh
-    (by rw [hx]; exact H)
-  rwa [hx] at this
-
-/-! ### From a step to the chained `whnfCore`
-
-A step run continued by `whnfCore` itself is reproduced by the chained
-specification body `whnfCoreBody`; the `snoc`/`sound` machinery above
-reduces the app arm to it.  This is what lets the cached loop (task
-#106) run its reduction chain on its own step budget while the
-specification stays chained. -/
-
-/-- One loop *step*, continued by `whnfCore`, is reproduced by the
-chained specification body `whnfCoreBody`. -/
-theorem whnfCoreStepM_sound {d : Nat} {e res : Expr}
-    (H : whnfCoreStepM mode (pureFns mode eager env) env c d
-      (fun x => whnfCore mode eager env d x c) e = .ok res) :
-    whnfCoreBody mode (pureFns mode eager env) env c d e = .ok res := by
-  cases e with
-  | bvar j => exact absurd H (by simp [whnfCoreStepM])
-  | sort u => exact H
-  | fvar idx ty => exact H
-  | const nm us => exact H
-  | lit l => exact H
-  | lam ty bd => exact H
-  | forallE ty bd => exact H
-  | letE ty v bd =>
-    -- ζ: the body at the value
-    simp only [whnfCoreStepM] at H
-    simp only [whnfCoreBody, whnfCore_def]; exact H
-  | app f a =>
-    simp only [whnfCoreStepM] at H
-    obtain ⟨vh, hvh, H⟩ := bind_ok H
-    have hQ := whnfApp_sound (Expr.app f a).getAppArgs (Expr.app f a).getAppFn vh res hvh H
-    rwa [Expr.mkAppN_getApp, whnfCore_unfold] at hQ
-  | proj sn i pe =>
-    cases c with
-    | false =>
-      simp only [whnfCoreStepM, Bool.false_eq_true, ↓reduceIte] at H
-      obtain ⟨w, hw, H⟩ := bind_ok H
-      simp only [whnfCoreBody, Bool.false_eq_true, ↓reduceIte]
-      rw [hw, ok_bind]
-      exact H
-    | true =>
-      simp only [whnfCoreStepM, ↓reduceIte] at H
-      obtain ⟨w, hw, H⟩ := bind_ok H
-      simp only [whnfCoreBody, ↓reduceIte]
-      rw [hw, ok_bind]
-      exact H
-
-/-! ### The step-returning mirrors are the continuation-passing ones
-
-Every continuation call of `whnfApp`/`betaPeel`/`whnfCoreStepM` is a
-tail call, so each is its step-returning mirror followed by
-`WhnfStep.run` (task #342 R2). -/
-
-mutual
-
-theorem whnfApp_run {d : Nat} (kF : Expr → CheckM Expr) :
-    ∀ (xs : List Expr) (v : Expr),
-      whnfApp mode (pureFns mode eager env) env d kF v xs
-        = whnfAppW mode (pureFns mode eager env) env d v xs >>= WhnfStep.run kF
-  | [], v => by rw [whnfApp_nil, whnfAppW_nil]; rfl
-  | a :: rest, v => by
-    by_cases hlam : ∃ ty body, v = Expr.lam ty body
-    · obtain ⟨ty, body, rfl⟩ := hlam
-      rw [whnfApp_lam, whnfAppW_lam]
-      unfold whnfAppLam
-      exact betaPeel_run kF rest body [a]
-    · have hv : ∀ ty body, v ≠ Expr.lam ty body :=
-        fun ty b hh => hlam ⟨ty, b, hh⟩
-      rw [whnfApp_ne_lam _ _ _ _ hv, whnfAppW_ne_lam _ _ _ hv]
-      unfold whnfAppIota
-      cases ho : iotaRec mode (pureFns mode eager env) env d (.app v a) with
-      | error err => rfl
-      | ok o =>
-        cases o with
-        | some e'' => rfl
-        | none => exact whnfApp_run kF rest (.app v a)
-termination_by xs => (xs.length, 0)
-decreasing_by
-  all_goals first
-    | (apply Prod.Lex.left; simp; done)
-    | (apply Prod.Lex.right' <;> simp)
-
-theorem betaPeel_run {d : Nat} (kF : Expr → CheckM Expr) :
-    ∀ (xs : List Expr) (t : Expr) (acc : List Expr),
-      betaPeel mode (pureFns mode eager env) env d kF t acc xs
-        = betaPeelW mode (pureFns mode eager env) env d t acc xs >>= WhnfStep.run kF
-  | [], t, acc => by rw [betaPeel_nil, betaPeelW_nil]; rfl
-  | a :: rest, t, acc => by
-    by_cases hlam : ∃ ty body, t = Expr.lam ty body
-    · obtain ⟨ty, body, rfl⟩ := hlam
-      rw [betaPeel_lam, betaPeelW_lam]
-      unfold betaPeelLam
-      exact betaPeel_run kF rest body (a :: acc)
-    · have ht : ∀ ty body, t ≠ Expr.lam ty body :=
-        fun ty b hh => hlam ⟨ty, b, hh⟩
-      rw [betaPeel_ne_lam _ _ _ _ ht, betaPeelW_ne_lam _ _ _ ht]
+private theorem betaPeelW_sound {d : Nat} {t : Expr} {acc xs : List Expr} {s : WhnfStep}
+    (hs : betaPeelW mode (pureFns mode eager env) env d t acc xs = .ok s) :
+    whnfCore mode eager env d (mkAppN (t.instantiateList acc) xs) c =
+      s.run (fun e => whnfCore mode eager env d e c) := by
+  induction xs generalizing t acc with
+  | nil =>
+    rw [betaPeelW_nil] at hs
+    injection hs
+    subst s
+    rfl
+  | cons a xs ih =>
+    by_cases hl : ∃ ty b, t = Expr.lam ty b
+    · obtain ⟨ty, b, rfl⟩ := hl
+      rw [betaPeelW_lam] at hs
+      rw [instList_lam, mkAppN, ← ih hs]
+      apply whnfCore_mkAppN
+      rw [instList_cons0, whnfCore_unfold, whnfCoreBody_app, whnfCore_def, whnfCore_lam]
       rfl
-termination_by xs => (xs.length, 1)
-decreasing_by
-  all_goals first
-    | (apply Prod.Lex.left; simp; done)
-    | (apply Prod.Lex.right' <;> simp)
+    · rw [betaPeelW_ne_lam _ _ _ (fun ty b h => hl ⟨ty, b, h⟩)] at hs
+      injection hs
+      subst s
+      rfl
 
-end
+private theorem whnfAppW_sound {d : Nat} {f v : Expr} {xs : List Expr} {s : WhnfStep}
+    (hf : whnfCore mode eager env d f c = .ok v)
+    (hs : whnfAppW mode (pureFns mode eager env) env d v xs = .ok s) :
+    whnfCore mode eager env d (mkAppN f xs) c = s.run (fun e => whnfCore mode eager env d e c) := by
+  induction xs generalizing f v with
+  | nil =>
+    rw [whnfAppW_nil] at hs
+    injection hs
+    subst s
+    exact hf
+  | cons a xs ih =>
+    rw [mkAppN]
+    have step : whnfCore mode eager env d (.app f a) c =
+        appStep mode (pureFns mode eager env) env d ((pureFns mode eager env).whnfCore c d) v a := by
+      rw [whnfCore_unfold, whnfCoreBody_app, whnfCore_def, hf, ok_bind]
+    by_cases hl : ∃ ty b, v = Expr.lam ty b
+    · obtain ⟨ty, b, rfl⟩ := hl
+      rw [whnfAppW_lam] at hs
+      rw [← betaPeelW_sound (c := c) hs, instList_single]
+      exact whnfCore_mkAppN step xs
+    · rw [whnfAppW_ne_lam _ _ _ (fun ty b h => hl ⟨ty, b, h⟩)] at hs
+      have ⟨o, ho, hs⟩ := bind_ok hs
+      unfold appStep at step
+      split at step
+      · exact (hl ⟨_, _, rfl⟩).elim
+      · rw [ho, ok_bind] at step
+        cases o with
+        | none => exact ih step hs
+        | some e =>
+          injection hs
+          subst s
+          exact whnfCore_mkAppN step xs
 
-theorem whnfCoreStepM_run {d : Nat} (kF : Expr → CheckM Expr) (e : Expr) :
-    whnfCoreStepM mode (pureFns mode eager env) env c d kF e
-      = whnfCoreStepW mode (pureFns mode eager env) env c d e >>= WhnfStep.run kF := by
+private theorem whnfCoreStepW_sound {d : Nat} {e : Expr} {s : WhnfStep}
+    (hs : whnfCoreStepW mode (pureFns mode eager env) env c d e = .ok s) :
+    whnfCore mode eager env d e c = s.run (fun x => whnfCore mode eager env d x c) := by
   cases e with
+  | bvar => exact nomatch hs
   | app f a =>
-    simp only [whnfCoreStepM, whnfCoreStepW]
-    cases h : (pureFns mode eager env).whnfCore c d (Expr.app f a).getAppFn with
-    | error err => rfl
-    | ok vh => exact whnfApp_run kF _ vh
+    rw [whnfCoreStepW] at hs
+    have ⟨v, hv, hs⟩ := bind_ok hs
+    have h := whnfAppW_sound (mode := mode) (eager := eager) (env := env) (c := c) (d := d)
+      (f := (Expr.app f a).getAppFn) (v := v) hv hs
+    rwa [mkAppN_getApp] at h
   | proj sn i pe =>
-    cases c with
-    | false =>
-      simp only [whnfCoreStepM, whnfCoreStepW, Bool.false_eq_true, ↓reduceIte]
-      cases hw : (pureFns mode eager env).whnf d pe with
-      | error err => rfl
-      | ok w =>
-        simp only [Bind.bind, Except.bind]
-        cases reduceProjCore mode env sn i w <;> rfl
-    | true =>
-      simp only [whnfCoreStepM, whnfCoreStepW, ↓reduceIte]
-      cases hw : (pureFns mode eager env).whnfCore true d pe with
-      | error err => rfl
-      | ok w =>
-        simp only [Bind.bind, Except.bind]
-        cases reduceProjCore mode env sn i w <;> rfl
-  | _ => rfl
+    cases c <;> simp only [whnfCoreStepW, Bool.false_eq_true, ↓reduceIte] at hs
+    all_goals
+      have ⟨w, hw, hs⟩ := bind_ok hs
+      rw [whnfCore_unfold]
+      simp only [whnfCoreBody, Bool.false_eq_true, ↓reduceIte, hw, ok_bind]
+      cases h : reduceProjCore mode env sn i w <;> simp only [h] at hs <;>
+        injection hs <;> subst s <;> rfl
+  | _ => rw [whnfCore_unfold]; injection hs; subst s; rfl
 
 /-- **A step that continues** (the cached loop's `.cont`): the chained
 `whnfCore` of the term answers what it answers on the continuation.  The
 step at the knot record, followed by `whnfCore` itself, is reproduced by
-`whnfCoreBody` (`whnfCoreStepM_sound`).  The cached walk composes the
+`whnfCoreBody` (`whnfCoreStepW_sound`).  The cached walk composes the
 steps it takes with this, a memo hit included, so the specification
 never sees the loop. -/
 theorem whnfCore_of_stepW_cont {d : Nat} {e e' v : Expr}
     (hs : whnfCoreStepW mode (pureFns mode eager env) env c d e = .ok (.cont e'))
     (hk : whnfCore mode eager env d e' c = .ok v) :
     whnfCore mode eager env d e c = .ok v := by
-  have H : whnfCoreStepM mode (pureFns mode eager env) env c d
-      (fun x => whnfCore mode eager env d x c) e = .ok v := by
-    rw [whnfCoreStepM_run, hs]; exact hk
-  rw [whnfCore_unfold]
-  exact whnfCoreStepM_sound H
+  rw [whnfCoreStepW_sound hs]
+  exact hk
 
 /-- **A step that answers** (the cached loop's `.done`): its answer is the
 chained `whnfCore`'s. -/
 theorem whnfCore_of_stepW_done {d : Nat} {e v : Expr}
     (hs : whnfCoreStepW mode (pureFns mode eager env) env c d e = .ok (.done v)) :
     whnfCore mode eager env d e c = .ok v := by
-  have H : whnfCoreStepM mode (pureFns mode eager env) env c d
-      (fun x => whnfCore mode eager env d x c) e = .ok v := by
-    rw [whnfCoreStepM_run, hs]; rfl
-  rw [whnfCore_unfold]
-  exact whnfCoreStepM_sound H
+  rw [whnfCoreStepW_sound hs]
+  rfl
 
 end Sound
 
@@ -849,144 +449,45 @@ theorem whnf_forallE (d : Nat) (t b : Expr) :
   rw [whnfCore_def, whnfCore_unfold]
   rfl
 
-theorem inferSpine_snoc {d : Nat} :
-    ∀ (xs : List Expr) (ty : Expr) (acc : List Expr) (a : Expr) (vres : Expr),
-      inferSpine (pureFns mode eager env) d ty acc (xs ++ [a]) = .ok vres →
-      ∃ w, inferSpine (pureFns mode eager env) d ty acc xs = .ok w ∧
-        inferStep (pureFns mode eager env) d w a = .ok vres
-  | [], ty, acc, a, vres => by
-    intro H
-    rw [List.nil_append] at H
-    by_cases hpi : ∃ dom body, ty = Expr.forallE dom body
-    · obtain ⟨dom, body, rfl⟩ := hpi
-      rw [inferSpine_pi] at H
-      unfold inferSpinePi at H
-      obtain ⟨ta, hta, H⟩ := bind_ok H
-      obtain ⟨b, hb, H⟩ := bind_ok H
-      cases b with
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte] at H
-        exact nomatch H
+private theorem inferSpine_apply {d : Nat} {xs : List Expr} {h ty res : Expr} {acc : List Expr}
+    (hh : inferTypeCore mode eager env d h = .ok (ty.instantiateList acc))
+    (hs : inferSpine (pureFns mode eager env) d ty acc xs = .ok res) :
+    inferTypeCore mode eager env d (mkAppN h xs) = .ok res := by
+  induction xs generalizing h ty acc with
+  | nil =>
+    rw [inferSpine_nil] at hs
+    exact hh.trans hs
+  | cons a xs ih =>
+    rw [mkAppN]
+    have step : inferTypeCore mode eager env d (.app h a) =
+        inferStep (pureFns mode eager env) d (ty.instantiateList acc) a := by
+      rw [inferTypeCore_unfold, inferBody_app_pure, infer_def, hh, ok_bind]
+    by_cases hp : ∃ dom b, ty = Expr.forallE dom b
+    · obtain ⟨dom, b, rfl⟩ := hp
+      rw [inferSpine_pi, inferSpinePi] at hs
+      have ⟨ta, ha, hs⟩ := bind_ok hs
+      have ⟨ok, hok, hs⟩ := bind_ok hs
+      cases ok with
+      | false => exact nomatch hs
       | true =>
-        simp only [↓reduceIte] at H
-        rw [inferSpine_nil] at H
-        injection H with h
-        subst h
-        refine ⟨_, by rw [inferSpine_nil]; rfl, ?_⟩
-        unfold inferStep
-        rw [instList_forallE, whnf_def, whnf_forallE, ok_bind]
-        dsimp only
-        rw [hta, ok_bind, hb, ok_bind]
-        simp only [↓reduceIte]
-        rw [← instList_cons0]
+        refine ih (h := .app h a) (ty := b) (acc := a :: acc) ?_ hs
+        rw [step, inferStep, instList_forallE, whnf_def, whnf_forallE, ok_bind]
+        simp only [ha, ok_bind, hok, instList_cons0]
         rfl
-    · have hty : ∀ dom body, ty ≠ Expr.forallE dom body :=
-        fun dom b hh => hpi ⟨dom, b, hh⟩
-      rw [inferSpine_ne_pi _ _ hty] at H
-      unfold inferSpineWhnf at H
-      obtain ⟨w₀, hw₀, H⟩ := bind_ok H
-      refine ⟨ty.instantiateList acc, by rw [inferSpine_nil]; rfl, ?_⟩
-      unfold inferStep
-      rw [hw₀, ok_bind]
-      cases w₀ with
-      | forallE dom body =>
-        dsimp only at H ⊢
-        obtain ⟨ta, hta, H⟩ := bind_ok H
-        obtain ⟨b, hb, H⟩ := bind_ok H
-        rw [hta, ok_bind, hb, ok_bind]
-        cases b with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at H
-          exact nomatch H
+    · rw [inferSpine_ne_pi _ _ (fun dom b he => hp ⟨dom, b, he⟩), inferSpineWhnf] at hs
+      have ⟨w, hw, hs⟩ := bind_ok hs
+      cases w with
+      | forallE dom b =>
+        have ⟨ta, ha, hs⟩ := bind_ok hs
+        have ⟨ok, hok, hs⟩ := bind_ok hs
+        cases ok with
+        | false => exact nomatch hs
         | true =>
-          simp only [↓reduceIte] at H ⊢
-          rw [inferSpine_nil, instList_single] at H
-          exact H
-      | bvar i => exact nomatch H
-      | fvar idx t => exact nomatch H
-      | sort u => exact nomatch H
-      | const nm us => exact nomatch H
-      | app f' a' => exact nomatch H
-      | lam t b => exact nomatch H
-      | letE t v b => exact nomatch H
-      | lit l => exact nomatch H
-      | proj s i e => exact nomatch H
-  | x :: xs', ty, acc, a, vres => by
-    intro H
-    rw [List.cons_append] at H
-    by_cases hpi : ∃ dom body, ty = Expr.forallE dom body
-    · obtain ⟨dom, body, rfl⟩ := hpi
-      rw [inferSpine_pi] at H
-      unfold inferSpinePi at H
-      obtain ⟨ta, hta, H⟩ := bind_ok H
-      obtain ⟨b, hb, H⟩ := bind_ok H
-      cases b with
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte] at H
-        exact nomatch H
-      | true =>
-        simp only [↓reduceIte] at H
-        obtain ⟨w, hw, hstep⟩ := inferSpine_snoc xs' body (x :: acc) a vres H
-        refine ⟨w, ?_, hstep⟩
-        rw [inferSpine_pi]
-        unfold inferSpinePi
-        rw [hta, ok_bind, hb, ok_bind]
-        simp only [↓reduceIte]
-        exact hw
-    · have hty : ∀ dom body, ty ≠ Expr.forallE dom body :=
-        fun dom b hh => hpi ⟨dom, b, hh⟩
-      rw [inferSpine_ne_pi _ _ hty] at H
-      unfold inferSpineWhnf at H
-      obtain ⟨w₀, hw₀, H⟩ := bind_ok H
-      cases w₀ with
-      | forallE dom body =>
-        dsimp only at H
-        obtain ⟨ta, hta, H⟩ := bind_ok H
-        obtain ⟨b, hb, H⟩ := bind_ok H
-        cases b with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at H
-          exact nomatch H
-        | true =>
-          simp only [↓reduceIte] at H
-          obtain ⟨w, hw, hstep⟩ := inferSpine_snoc xs' body [x] a vres H
-          refine ⟨w, ?_, hstep⟩
-          rw [inferSpine_ne_pi _ _ hty]
-          unfold inferSpineWhnf
-          rw [hw₀, ok_bind]
-          dsimp only
-          rw [hta, ok_bind, hb, ok_bind]
-          simp only [↓reduceIte]
-          exact hw
-      | bvar i => exact nomatch H
-      | fvar idx t => exact nomatch H
-      | sort u => exact nomatch H
-      | const nm us => exact nomatch H
-      | app f' a' => exact nomatch H
-      | lam t b => exact nomatch H
-      | letE t v b => exact nomatch H
-      | lit l => exact nomatch H
-      | proj s i e => exact nomatch H
-
-private theorem inferSpine_sound_rev {d : Nat} :
-    ∀ (rxs : List Expr) (h th vres : Expr),
-      inferTypeCore mode eager env d h = .ok th →
-      inferSpine (pureFns mode eager env) d th [] rxs.reverse = .ok vres →
-      inferTypeCore mode eager env d (Expr.mkAppN h rxs.reverse) = .ok vres
-  | [], h, th, vres => by
-    intro hh H
-    rw [List.reverse_nil, inferSpine_nil, Expr.instantiateList_nil] at H
-    injection H with h1
-    subst h1
-    exact hh
-  | r :: rrs, h, th, vres => by
-    intro hh H
-    rw [List.reverse_cons] at H
-    obtain ⟨w, hw, hstep⟩ := inferSpine_snoc rrs.reverse th [] r vres H
-    have hP := inferSpine_sound_rev rrs h th w hh hw
-    rw [List.reverse_cons, Expr.mkAppN_append_one, inferTypeCore_unfold,
-      inferBody_app_pure, infer_def, hP, ok_bind]
-    exact hstep
+          refine ih (h := .app h a) (ty := b) (acc := [a]) ?_ hs
+          rw [step, inferStep, hw, ok_bind]
+          simp only [ha, ok_bind, hok, instList_single]
+          rfl
+      | _ => exact nomatch hs
 
 /-- A successful inference-spine run over the head's inferred type is
 reproduced by the chained inference on the whole application. -/
@@ -994,10 +495,8 @@ theorem inferSpine_sound {d : Nat} (xs : List Expr) (h th vres : Expr)
     (hh : inferTypeCore mode eager env d h = .ok th)
     (H : inferSpine (pureFns mode eager env) d th [] xs = .ok vres) :
     inferTypeCore mode eager env d (Expr.mkAppN h xs) = .ok vres := by
-  have hx : xs.reverse.reverse = xs := List.reverse_reverse xs
-  have := inferSpine_sound_rev (d := d) xs.reverse h th vres hh
-    (by rw [hx]; exact H)
-  rwa [hx] at this
+  apply inferSpine_apply (ty := th) (acc := []) _ H
+  rwa [instantiateList_nil]
 
 /-- The bridge the cached walk uses. -/
 theorem inferSpine_sound_body (d : Nat) (fx ax : Expr) (vres : Expr)
@@ -1101,105 +600,33 @@ theorem inferStepIO_ioView (d : Nat) (tf a : Expr) :
     inferStepIO (CoreFns.ioView (pureFns mode eager env)) d tf a
       = inferStepIO (pureFns mode eager env) d tf a := by rfl
 
-theorem inferSpineIO_snoc {d : Nat} :
-    ∀ (xs : List Expr) (ty : Expr) (acc : List Expr) (a : Expr) (vres : Expr),
-      inferSpineIO (pureFns mode eager env) d ty acc (xs ++ [a]) = .ok vres →
-      ∃ w, inferSpineIO (pureFns mode eager env) d ty acc xs = .ok w ∧
-        inferStepIO (pureFns mode eager env) d w a = .ok vres
-  | [], ty, acc, a, vres => by
-    intro H
-    rw [List.nil_append] at H
-    by_cases hpi : ∃ dom body, ty = Expr.forallE dom body
-    · obtain ⟨dom, body, rfl⟩ := hpi
-      rw [inferSpineIO_pi] at H
-      unfold inferSpineIOPi at H
-      refine ⟨_, by rw [inferSpineIO_nil]; rfl, ?_⟩
-      unfold inferStepIO
-      rw [instList_forallE, whnf_def, whnf_forallE, ok_bind]
-      dsimp only
-      rw [inferSpineIO_nil] at H
-      injection H with h1
-      subst h1
-      rw [← instList_cons0]
+private theorem inferSpineIO_apply {d : Nat} {xs : List Expr} {h ty res : Expr} {acc : List Expr}
+    (hh : inferTypeIO mode eager env d h = .ok (ty.instantiateList acc))
+    (hs : inferSpineIO (pureFns mode eager env) d ty acc xs = .ok res) :
+    inferTypeIO mode eager env d (mkAppN h xs) = .ok res := by
+  induction xs generalizing h ty acc with
+  | nil =>
+    rw [inferSpineIO_nil] at hs
+    exact hh.trans hs
+  | cons a xs ih =>
+    rw [mkAppN]
+    have step : inferTypeIO mode eager env d (.app h a) =
+        inferStepIO (pureFns mode eager env) d (ty.instantiateList acc) a := by
+      rw [inferTypeIO_unfold, inferBodyIO_app_pure, inferTypeIO_def, hh, ok_bind, inferStepIO_ioView]
+    by_cases hp : ∃ dom b, ty = Expr.forallE dom b
+    · obtain ⟨dom, b, rfl⟩ := hp
+      rw [inferSpineIO_pi, inferSpineIOPi] at hs
+      refine ih (h := .app h a) ?_ hs
+      rw [step, inferStepIO, instList_forallE, whnf_def, whnf_forallE, ok_bind, instList_cons0]
       rfl
-    · have hty : ∀ dom body, ty ≠ Expr.forallE dom body :=
-        fun dom b hh => hpi ⟨dom, b, hh⟩
-      rw [inferSpineIO_ne_pi _ _ hty] at H
-      unfold inferSpineIOWhnf at H
-      obtain ⟨w₀, hw₀, H⟩ := bind_ok H
-      refine ⟨ty.instantiateList acc, by rw [inferSpineIO_nil]; rfl, ?_⟩
-      unfold inferStepIO
-      rw [hw₀, ok_bind]
-      cases w₀ with
-      | forallE dom body =>
-        dsimp only at H ⊢
-        rw [inferSpineIO_nil, instList_single] at H
-        exact H
-      | bvar i => exact nomatch H
-      | fvar idx t => exact nomatch H
-      | sort u => exact nomatch H
-      | const nm us => exact nomatch H
-      | app f' a' => exact nomatch H
-      | lam t b => exact nomatch H
-      | letE t v b => exact nomatch H
-      | lit l => exact nomatch H
-      | proj s i e => exact nomatch H
-  | x :: xs', ty, acc, a, vres => by
-    intro H
-    rw [List.cons_append] at H
-    by_cases hpi : ∃ dom body, ty = Expr.forallE dom body
-    · obtain ⟨dom, body, rfl⟩ := hpi
-      rw [inferSpineIO_pi] at H
-      unfold inferSpineIOPi at H
-      obtain ⟨w, hw, hstep⟩ := inferSpineIO_snoc xs' body (x :: acc) a vres H
-      refine ⟨w, ?_, hstep⟩
-      rw [inferSpineIO_pi]
-      unfold inferSpineIOPi
-      exact hw
-    · have hty : ∀ dom body, ty ≠ Expr.forallE dom body :=
-        fun dom b hh => hpi ⟨dom, b, hh⟩
-      rw [inferSpineIO_ne_pi _ _ hty] at H
-      unfold inferSpineIOWhnf at H
-      obtain ⟨w₀, hw₀, H⟩ := bind_ok H
-      cases w₀ with
-      | forallE dom body =>
-        dsimp only at H
-        obtain ⟨w, hw, hstep⟩ := inferSpineIO_snoc xs' body [x] a vres H
-        refine ⟨w, ?_, hstep⟩
-        rw [inferSpineIO_ne_pi _ _ hty]
-        unfold inferSpineIOWhnf
-        rw [hw₀, ok_bind]
-        exact hw
-      | bvar i => exact nomatch H
-      | fvar idx t => exact nomatch H
-      | sort u => exact nomatch H
-      | const nm us => exact nomatch H
-      | app f' a' => exact nomatch H
-      | lam t b => exact nomatch H
-      | letE t v b => exact nomatch H
-      | lit l => exact nomatch H
-      | proj s i e => exact nomatch H
-
-private theorem inferSpineIO_sound_rev {d : Nat} :
-    ∀ (rxs : List Expr) (h th vres : Expr),
-      inferTypeIO mode eager env d h = .ok th →
-      inferSpineIO (pureFns mode eager env) d th [] rxs.reverse
-        = .ok vres →
-      inferTypeIO mode eager env d (Expr.mkAppN h rxs.reverse) = .ok vres
-  | [], h, th, vres => by
-    intro hh H
-    rw [List.reverse_nil, inferSpineIO_nil, Expr.instantiateList_nil] at H
-    injection H with h1
-    subst h1
-    exact hh
-  | r :: rrs, h, th, vres => by
-    intro hh H
-    rw [List.reverse_cons] at H
-    obtain ⟨w, hw, hstep⟩ := inferSpineIO_snoc rrs.reverse th [] r vres H
-    have hP := inferSpineIO_sound_rev rrs h th w hh hw
-    rw [List.reverse_cons, Expr.mkAppN_append_one, inferTypeIO_unfold,
-      inferBodyIO_app_pure, inferTypeIO_def, hP, ok_bind, inferStepIO_ioView]
-    exact hstep
+    · rw [inferSpineIO_ne_pi _ _ (fun dom b he => hp ⟨dom, b, he⟩), inferSpineIOWhnf] at hs
+      have ⟨w, hw, hs⟩ := bind_ok hs
+      cases w with
+      | forallE dom b =>
+        refine ih (h := .app h a) (ty := b) (acc := [a]) ?_ hs
+        rw [step, inferStepIO, hw, ok_bind, instList_single]
+        rfl
+      | _ => exact nomatch hs
 
 /-- A successful io-spine run over the head's io-inferred type is
 reproduced by the chained io slot on the whole application. -/
@@ -1208,10 +635,8 @@ theorem inferSpineIO_sound {d : Nat}
     (hh : inferTypeIO mode eager env d h = .ok th)
     (H : inferSpineIO (pureFns mode eager env) d th [] xs = .ok vres) :
     inferTypeIO mode eager env d (Expr.mkAppN h xs) = .ok vres := by
-  have hx : xs.reverse.reverse = xs := List.reverse_reverse xs
-  have := inferSpineIO_sound_rev (d := d) xs.reverse h th vres hh
-    (by rw [hx]; exact H)
-  rwa [hx] at this
+  apply inferSpineIO_apply (ty := th) (acc := []) _ H
+  rwa [instantiateList_nil]
 
 /-- The bridge the cached io walk uses. -/
 theorem inferSpineIO_sound_body (d : Nat)

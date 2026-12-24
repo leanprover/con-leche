@@ -2,7 +2,7 @@ module
 
 public import ConLeche.Model.BasisStep
 public import ConLeche.Model.RecRulesCons
-public import ConLeche.Model.NatEqs
+import ConLeche.Model.NatEqs
 import ConLeche.Model.ByteEqs
 import ConLeche.Model.DivMod
 public import ConLeche.Model.Env.CanonCrest

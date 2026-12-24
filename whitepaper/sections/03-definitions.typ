@@ -35,7 +35,7 @@ not shown. A name is stored at most once.
 
 *Constants.* The grammar of @sec:terms gains one form: a #src("whitepaper/Fragment/Syntax.lean", 35, 36)[constant $c$]
 of the environment, used at a list of levels $arrow(ell)$,
-#src("ConLeche/Kernel/Expr.lean", 452, 462)[one per level parameter] of its declaration.
+#src("ConLeche/Kernel/Expr.lean", 426, 436)[one per level parameter] of its declaration.
 
 $
   e & colon.double.eq dots | c.\{arrow(ell)\}
@@ -45,14 +45,14 @@ $
 declared with level parameters $arrow(p)$ is taken at the levels
 $arrow(ell)$, replaces the parameters in sorts and in the level lists
 of constants
-(#src("ConLeche/Kernel/Level.lean", 234, 247)[as in con-leche]).
+(#src("ConLeche/Kernel/Level.lean", 461, 474)[as in con-leche]).
 
 *The rules for constants.* A constant
 #src("whitepaper/Fragment/Rules.lean", 749, 753)[has its declared type] at the
 levels it is used at, and two constants of the same name
 #src("whitepaper/Fragment/Rules.lean", 563, 566)[are compared] through the level oracle
-(in con-leche: #src("ConLeche/Rules/Rel.lean", 650, 656)[inference]
-and #src("ConLeche/Rules/Rel.lean", 392, 397)[equality]).
+(in con-leche: #src("ConLeche/Rules/Rel.lean", 625, 631)[inference]
+and #src("ConLeche/Rules/Rel.lean", 367, 372)[equality]).
 
 #rules(
   rule(name: "const",

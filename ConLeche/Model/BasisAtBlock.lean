@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Model.BasisAtBlockKit
-public import ConLeche.Model.BasisRename
+import ConLeche.Model.BasisRename
 import ConLeche.Model.BasisEmpty
 import ConLeche.Model.BasisFalse
 import ConLeche.Model.BasisBlocks

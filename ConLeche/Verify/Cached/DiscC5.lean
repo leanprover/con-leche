@@ -249,7 +249,7 @@ theorem defeqBinders_zero (lam : Bool) (d : Nat) (fvs : List Expr) (ty₁ body�
     defeqBinders mode r lam 0 d fvs ty₁ body₁ ty₂ body₂ = (do
       unless ← defeqDomain r d fvs ty₁ ty₂ (ty₂.instantiateList fvs) do return false
       bindersLeafP r mode lam d (.fvar d (ty₂.instantiateList fvs) :: fvs) body₁ body₂ : CheckM Bool) := by
-  rw [defeqBinders.eq_1]
+  rw [defeqBinders.eq_def]
   rfl
 
 theorem defeqBinders_succ (lam : Bool) (n d : Nat) (fvs : List Expr)
@@ -257,7 +257,7 @@ theorem defeqBinders_succ (lam : Bool) (n d : Nat) (fvs : List Expr)
     defeqBinders mode r lam (n + 1) d fvs ty₁ body₁ ty₂ body₂ = (do
       unless ← defeqDomain r d fvs ty₁ ty₂ (ty₂.instantiateList fvs) do return false
       bindersStepP r mode lam n d (.fvar d (ty₂.instantiateList fvs) :: fvs) body₁ body₂ : CheckM Bool) := by
-  rw [defeqBinders.eq_1]
+  rw [defeqBinders.eq_def]
   refine congrArg (defeqDomain r d fvs ty₁ ty₂ (ty₂.instantiateList fvs) >>= ·)
     (funext fun x => ?_)
   cases x
@@ -369,8 +369,7 @@ theorem quickDefEqC_spec (ih : SSimC mode eager env f) {d : Nat} {a b : Expr} {s
         .ok v; ⊤⦄ := by
   sym only [conleche_grind, quickDefEq] =>
     vcgen [quickDefEqI.eq_def,
-      isEquivLM_spec (mode := mode) (eager := eager) (env := env), liftFueled_spec (mode := mode)
-          (eager := eager) (env := env),
+      isEquivLM_spec (mode := mode) (eager := eager) (env := env),
       defeqBindersC_spec ih bindersFuel] <;> finish
 
 /-- Offsets simulate their specification. -/
@@ -653,8 +652,7 @@ theorem defeqStuckC_spec (ih : SSimC .verified eager env f) (henv : EnvWF env) {
       defeqStuck .verified (pureFns .verified eager env) env d a b = .ok v; ⊤⦄ := by
   sym only [conleche_grind, defeqStuck, mkFEnv_strLit, strLitToConstructor_WScoped] =>
     vcgen [defeqStuckI.eq_def, ih.defeq_spec, stuckIrrelC_spec ih henv, etaCertC_spec ih, defEqListC_spec ih,
-      isEquivListLM_spec (mode := .verified) (eager := eager) (env := env),
-      liftFueled_spec (mode := .verified) (eager := eager) (env := env)] <;> finish
+      isEquivListLM_spec (mode := .verified) (eager := eager) (env := env)] <;> finish
 
 section PureBody
 

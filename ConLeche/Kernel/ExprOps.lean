@@ -931,9 +931,7 @@ def instSpine : List Expr → Nat → Expr → Expr
 past the `d` binders crossed, and the variables above the values are
 lowered by their count: what peeling a telescope at **open** values
 does to a binder domain, in one walk (the official kernel's
-`instantiate` at open values; `Verify/Subst.lean`'s
-`instSeqLift_eq_instantiateLift` reads it as the binder-by-binder
-`instantiate1Lift` fold).  `structProjBodies` builds each projection
+`instantiate` at open values).  `structProjBodies` builds each projection
 body with one call.  The specification: the cached driver executes
 `instantiateLiftC` (`ConLeche/Cached/ExprOpsC.lean`, the cutoff and
 the pointer-keyed walk, `instantiateLiftC_spec`). -/

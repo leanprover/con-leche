@@ -32,7 +32,7 @@ open Std.WP
 /-! ## The cached inference is `TypeIsProp` -/
 
 private theorem csok_empty (env : Env) : CSOK .verified false env ({} : CState) := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ModeMemosOK.empty⟩ <;>
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ModeMemosOK.empty⟩ <;>
     (intros; simp_all)
 
 /-- **An accepted inference is `TypeIsProp`**: `typeIsPropC` answering `true` from the empty
@@ -58,13 +58,10 @@ theorem typeIsPropC_sound {E : Env} (henv : EnvWF E) {cv : ConstantVal}
   rw [ho] at h
   simp only at h
   obtain ⟨-, hF₂⟩ := triple_iff_run.mp (opSIxC_spec henv hs₁ hw₁) u s₂ ho
-  have hq : Level.isEquiv u .zero = some true := by
+  have hq : Level.isEquiv u .zero = true := by
     cases hq : Level.isEquiv u .zero with
-    | none => rw [hq] at h; exact nomatch h
-    | some b =>
-      rw [hq] at h
-      cases h
-      rfl
+    | false => rw [hq] at h; exact nomatch h
+    | true => rfl
   exact ⟨jsty, u, hF₁, hF₂, hq⟩
 
 /-- The head of the inferred flags: an accept there is the statement's clauses and its

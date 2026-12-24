@@ -7,7 +7,6 @@ public import ConLeche.Kernel.Basis.Nat
 public import ConLeche.Kernel.Basis.Empty
 public import ConLeche.Kernel.Basis.False
 public import ConLeche.Kernel.Basis.Quot
-public import ConLeche.Kernel.Basis.And
 public import ConLeche.Kernel.Canon
 public import ConLeche.Kernel.Level
 public import ConLeche.Kernel.Error
@@ -18,8 +17,7 @@ public import ConLeche.Kernel.Error
 # The pinned basis inductives
 
 The model reads `Eq`, `Nat`, `Empty`, `False` and the quotient
-package by fixed meanings (hand-written set models), and the checker's
-rescue for `And` needs the toolchain's `And` (below).  The pins are the
+package by fixed meanings (hand-written set models).  The pins are the
 toolchain's own declarations, as an export writes them: one module per
 pinned type under `ConLeche/Kernel/Basis/`, hand-written against the
 toolchain's `Init.Prelude` through the small builder in
@@ -232,27 +230,5 @@ def quotFormOk (find? : Name → Option ConstantInfo) (k : QuotKind) (cv : Const
   match k with
   | .sound => quotStoredLifted find? == quotLifted .sound cv
   | _ => true
-
-/-! ## The pinned `And`
-
-`And` is recognised, not installed from literals
-(`ConLeche/Kernel/Basis/And.lean`): the block that matches the pin goes
-through the ordinary inductive installer.  What the pin adds is a
-REJECT — a record that declares `And`, `And.intro` or `And.rec` and is
-not the pinned block is invalid input, as a basis redefinition is — so
-that in every accepted environment the name `And` is the toolchain's
-`And` and the stuck-proof rescue that serves it (`majorToCtor`'s `And`
-branch) is available.  The fold asks this of every record before its
-check (`declStep`, `ConLeche/Cached/Decls.lean`). -/
-
-/-- **The `And` pin's test**: the record declares none of the pinned
-`And` block's names, or it IS that block — two parameters, and equal
-to `andPin` up to `ConstantInfo.canon`. -/
-def andPinOk : Declaration → Bool
-  | .indDecl block nP =>
-    !(block.any fun c => andPinNames.contains c.name) ||
-      (nP == 2 && canonEqList block andPin)
-  | .axiomDecl cv | .defnDecl cv .. | .thmDecl cv .. | .opaqueDecl cv ..
-  | .quotDecl _ cv => !andPinNames.contains cv.name
 
 end ConLeche

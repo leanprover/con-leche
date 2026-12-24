@@ -12,10 +12,10 @@ input.
 
 Exit codes follow the lean kernel arena convention:
 * 0 — all declarations accepted
-* 1 — a declaration was rejected as invalid.
+* 1 — a declaration was rejected as invalid, or the export is not in its format.
 * 2 — the checker declined: it positively detected a feature it does not
   support (yet).  Never used for "something unexpectedly went wrong".
-* 3 — bad usage, malformed input, or an internal failure of unclear cause
+* 3 — bad usage, an unreadable input or malformed `.olean`, or an internal failure
 
 A panic is none of these: `main` sets `LEAN_ABORT_ON_PANIC` (and
 `LEAN_ABORT_ON_NONLINEAR`) before anything runs, so the runtime's out of
@@ -167,9 +167,9 @@ def helpText : String := String.intercalate "\n" [
   "",
   "Exit status:",
   "  0  accepted",
-  "  1  rejected: a declaration is invalid",
+  "  1  rejected: a declaration is invalid, or the export is malformed",
   "  2  declined: an unsupported feature",
-  "  3  error: bad usage, malformed input or an internal failure",
+  "  3  error: bad usage, unreadable input or an internal failure",
   "",
   "Documentation:",
   "  https://github.com/leanprover/con-leche/blob/master/README.md",

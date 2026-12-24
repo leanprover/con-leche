@@ -654,3 +654,19 @@ by `FvarsOk`, each free variable's value in what its own type annotation denotes
 environment model `EnvModel` has the shape of the input's models, so its laws, the ι law among
 them, are stated on values and the bridge to `IsModel` reads the clauses off them directly. The
 fragment's `interp` now matches `Expr.eval` clause by clause on the fragment's terms.
+
+**(2026-12-16) The level oracle is now proved complete.** Item 4's premise is out of date:
+`Verify/Level.lean` proves `leq` and `isEquiv` sound *and complete* for `eval` (`leq_iff`,
+`isEquiv_iff`; con-leche compares levels through a guarded normal form, task #677). The
+fragment's `LevelOracle` class is now exactly what the real checker proves; the model proof
+still consumes only the `= true` direction.
+
+**(2026-12-17) The recursor's graph is a Lean relation.** Items 12 and 28 name con-leche
+modules that are gone (task #679).  `GraphRecKit` (`SetModel/GraphRec.lean`), the graph as a
+least fixed point inside the set theory, is replaced by `Algebra`/`Sound` in
+`SetModel/Recursor.lean`: the graph is the inductive relation `Algebra.Eval`, and `Sound` asks
+the five facts the rules need, the uniqueness disjunction among them (discharged by
+`Stored.branchUnique`).  The graph's monotonicity through `HoleAcc`/`HoleClose`
+(`SetModel/HoleClose.lean`, `Model/Env/BlockLfpMono.lean`) went with it; accessibility is read
+off the positivity run as supports (`Model/Inductives/Support*.lean`, which also replace
+`ContAcc.lean`).  Inductive types are still least fixed points in the set theory.

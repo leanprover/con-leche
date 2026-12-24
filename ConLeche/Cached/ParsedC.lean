@@ -59,7 +59,7 @@ to reduction. -/
 def checkThmValCI (fe : FEnv) (cv : ConstantVal) (value : Expr) : CheckCM ConstantInfo := do
   let jsty ← inferI mode fe false checkFuel false 0 cv.type
   let u ← opSIxC mode fe 0 jsty
-  unless (← liftFueled "level comparison" (Level.isEquiv u .zero)) do
+  unless Level.isEquiv u .zero do
     throw (.invalid s!"type of theorem {cv.name} is not a proposition")
   unless Expr.looseBVarsBounded 0 value do
     throw (.invalid s!"loose bound variable in value of {cv.name}")

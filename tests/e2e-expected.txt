@@ -224,11 +224,12 @@
 # and a 4096-byte literal whose size and bytes the certified fast path computes (`ByteArray.size`
 # is stored before `UInt8.ofNat` here: its install does not read it).  The three twins
 # (cut from an earlier export of the same source) patch one literal's hex: uppercase, an odd
-# number of digits, a non-digit — malformed input (exit 3), as the toolchain's own reader says.
+# number of digits, a non-digit — rejected (exit 1): the format's specification gives such a
+# literal no bytes, and the toolchain's own reader fails on it too.
 0 byte_lits.ndjson
-3 byte_lit_upper_hex.ndjson
-3 byte_lit_odd_hex.ndjson
-3 byte_lit_nonhex.ndjson
+1 byte_lit_upper_hex.ndjson
+1 byte_lit_odd_hex.ndjson
+1 byte_lit_nonhex.ndjson
 # The certified byte array operations (scripts/mk_byte_op_fixtures.py, from byte_lits.ndjson):
 # `ByteArray.size` resp. `ByteArray.getAsNat!` replaced by a constant zero — the install's
 # recurrence check declines (never accepts: the fast path would compute values the stored
@@ -368,19 +369,27 @@
 # theorem to unfold — an accept-subset of the reference kernels until
 # that PR lands, and the fixture that pins the opacity.
 1 subject_reduction_redex.ndjson
-# The And-only η rescue's probes (task #258; sources beside them, the
-# use-site theorems added through the task #208 probe kit because the
-# elaborator's defeq never unfolds a theorem): `And.rec` into `Nat` on a
-# THEOREM-proved major accepts — the stuck proof is rescued through
-# `And.intro a b h.1 h.2`, certified by proof irrelevance (an
-# accept-superset of official, which never η-rescues a proposition,
-# working around the absence of lean4#14925) — while the `Iff.rec` and
-# `Acc.rec` twins REJECT (no rescue exists: the ruling is And-only), and
-# the def-proved control accepts in both regimes.
+# Recursors on THEOREM-proved majors (task #258 probes, sources beside
+# them, the use-site theorems added through the task #208 probe kit
+# because the elaborator's defeq never unfolds a theorem).  Since task
+# #669 the structure rescue runs at every instance of an η structure, a
+# proposition included, as lean4 master's `to_cnstr_when_structure`
+# (lean4#16595, keyed on `hasEta` alone): `And.rec` and `Iff.rec` into
+# `Nat` on an opaque proof fire through `And.intro a b h.1 h.2` /
+# `Iff.intro h.1 h.2` (official master 0; the released kernel, which
+# skips propositions, 1).  `iff_rec_opaque` was 1 before #669 (the
+# And-only rescue).  `Acc` has an index, so no η: `acc_rec_opaque` stays
+# a reject (official 1).  The def-proved control accepts.
+# `prop_eta_rec_opaque`: a universe-polymorphic `PropBox.{u} (p : Prop) :
+# Sort u` (one field, large elimination, the shape of `PProd.{0,0}` after
+# lean4#17106) at its `Prop` instance, `PropBox.rec` on an opaque proof:
+# 1 before #669 (the rescue asked for a never-`Prop` instance), 0 now,
+# the target (official master 0).
 0 and_rec_opaque.ndjson
-1 iff_rec_opaque.ndjson
+0 iff_rec_opaque.ndjson
 1 acc_rec_opaque.ndjson
 0 and_rec_def.ndjson
+0 prop_eta_rec_opaque.ndjson
 # dag_tower (task #65/#78): a 2^28-node doubling tower (add e e at 27
 # levels) over the beta-ladder prelude, DAG-shared through export-table
 # indices.  Since parse-time interning (task #78) the ordinary
@@ -429,9 +438,9 @@
 # must be dependency-aware, and there is no such generator.
 0 direct_nested_dep.ndjson
 # malformed_midstream.ndjson: a truncated JSON record after valid
-# lines — malformed input is a hard error (exit 3) with the line
-# number, identically under the streaming frontend (task #57).
-3 malformed_midstream.ndjson
+# lines — a line not in the format is a reject (exit 1, task #673) with
+# the line number, identically under the streaming frontend (task #57).
+1 malformed_midstream.ndjson
 # final_line_no_newline.ndjson (task #329): basis_binderinfo.ndjson
 # without its final newline.  The pipelined parse cuts each read at its
 # last newline; the bytes after the last one are the stream's last
@@ -465,14 +474,14 @@
 # rounds_forward_ref.ndjson (task #329): prop_proj.ndjson with one
 # application reading expression 58, which the last line binds: a
 # forward reference, across chunks when the chunks are small.  The
-# serial parse's error at that line (exit 3); the rounds parse falls
-# back and gives it.  Target verdict = today's.
-3 rounds_forward_ref.ndjson
+# serial parse's reject at that line (exit 1, an undefined index); the
+# rounds parse falls back and gives it.  Target verdict = today's.
+1 rounds_forward_ref.ndjson
 # rounds_error_late.ndjson (task #329): prop_proj.ndjson with a line
 # near the end cut short: a malformed line in a late chunk, the serial
-# parse's error at its line (exit 3) whichever path reads it.  Target
+# parse's reject at its line (exit 1) whichever path reads it.  Target
 # verdict = today's.
-3 rounds_error_late.ndjson
+1 rounds_error_late.ndjson
 # The line placement (task #488, issue #15; scripts/mk_meta_line_fixtures.py
 # over prop_proj.ndjson).  The format's first line is its `meta` header
 # and every later line a record; Lean's reader skips the first line and
@@ -480,22 +489,22 @@
 # record (meta_line_absent), the header again as line 2
 # (meta_line_second) or midway (meta_line_late), an empty line midway
 # (blank_line_mid) or after the last record (blank_line_final) are
-# malformed (exit 3), on the serial parse and the rounds parse alike.
+# malformed, a reject (exit 1), on the serial parse and the rounds parse alike.
 # What the header holds is not read, but it must be a JSON object
 # (task #641: meta_line_free_int, other contents than lean4export's,
-# exit 0; meta_line_not_json, a member without its colon, exit 3;
+# exit 0; meta_line_not_json, a member without its colon, exit 1;
 # meta_line_free, a fraction `2.5`, which the grammar's integers-only
-# numbers do not have, exit 3 -- it was accepted while the header was
+# numbers do not have, exit 1 -- it was accepted while the header was
 # only bracket-balanced), and a file of no lines checks nothing
 # (empty_file, exit 0, as Lean's reader).  Target verdict = today's.
-3 meta_line_absent.ndjson
-3 meta_line_second.ndjson
-3 meta_line_late.ndjson
-3 blank_line_mid.ndjson
-3 blank_line_final.ndjson
-3 meta_line_free.ndjson
+1 meta_line_absent.ndjson
+1 meta_line_second.ndjson
+1 meta_line_late.ndjson
+1 blank_line_mid.ndjson
+1 blank_line_final.ndjson
+1 meta_line_free.ndjson
 0 meta_line_free_int.ndjson
-3 meta_line_not_json.ndjson
+1 meta_line_not_json.ndjson
 0 empty_file.ndjson
 # The line format is JSON, then the schema (task #641, over
 # prop_proj.ndjson): a key written with escapes (json_escaped_key,
@@ -1645,11 +1654,11 @@
 # "'TwoBool.mk', listed in the `all` field of 'TwoBool', is not a stored
 # inductive type".  Both accepted before (the scanner dropped `all`).
 # ind_rec_all_missing: the first recursor's `all` key deleted.  The
-# format requires it on types and recursors: a malformed line, 3
+# format requires it on types and recursors: a malformed line, 1
 # ("missing key"); accepted before.
 1 ind_rec_all_bad.ndjson
 1 ind_type_all_bad.ndjson
-3 ind_rec_all_missing.ndjson
+1 ind_rec_all_missing.ndjson
 # ind_rule_binder_bad: the tutorial's `PredWithTypeField` (arena
 # 056_predWithTypeField, the accepting control) with ONE binder type
 # inside the recursor rule's λ prefix retargeted — the field binder
@@ -2880,19 +2889,33 @@
 # TARGET 0 (`pos=accept keys=[C]`).
 0 complete_c10_idx_delta_recfield.ndjson
 # --- Level-comparison fuel (lane SMALLFIX; `scripts/mk_level_fuel.py`).
-# `Level.leq`'s fuel (`Level.defaultFuel` = 10000) is OUR resource
-# limit: its exhaustion DECLINES (charter item 9; `liftFueled`,
-# `Kernel/Core.lean`).  Each stream spells `u` (resp. `max v u`) as a
-# left-nested `max` chain one deeper than the fuel, which `simplify`
-# keeps and official's `normalize` collapses.  Official (v4.34.0,
-# `addDecl`) accepts all three; TARGET 2.  Before the lane: const and
-# sort exit 3 ("internal error: fuel exhausted"), mutual exit 1 (the
-# block's universe agreement read `none` as "not equivalent").
+# Each stream spells `u` (resp. `max v u`) as a left-nested `max` chain
+# 10001 deep, which exhausted the former level comparison's fuel (a
+# DECLINE, exit 2, until task #677).  Since task #677 the comparison is
+# total (`Level.leq`/`isEquiv` on the guarded normal form, no fuel): all
+# three accepted, as official (v4.34.0, `addDecl`) accepts them.
 # Committed gzipped (`.ndjson.gz`, ~10k lines each; the script writes
 # the .gz form deterministically).
-2 level_fuel_const.ndjson
-2 level_fuel_sort.ndjson
-2 level_fuel_mutual.ndjson
+0 level_fuel_const.ndjson
+0 level_fuel_sort.ndjson
+0 level_fuel_mutual.ndjson
+# --- task #677: the level comparison is complete (`scripts/mk_level_complete.py`).
+# level_complete_equiv: `def s.{u} : Sort (V+1) := Sort U`, `U = max (imax (u+1) u) 1`,
+# `V = max U (u+1)` (Zulip, lean4lean › Universes).  level_complete_leq: `inductive A.{u} :
+# Sort (max 1 (imax (u+1) u)) | mk : Sort u → A`, the field's `u+1` below the type's sort.
+# Both semantically valid.  Official v4.37.0 (our toolchain, run) REJECTS both (its
+# comparison is incomplete); official v4.38.0 accepts (lean4#15198); here 0 since #677.
+0 level_complete_equiv.ndjson
+0 level_complete_leq.ndjson
+# --- task #678: the normal form is a map, merged by key and memoised per level node
+# (`scripts/mk_level_complete.py`).  level_dup_chain: `Sort (A+1)` against `Sort (B+1)`,
+# `A = max w (X ⊔ … ⊔ X)`, `B = max X' (w ⊔ … ⊔ w)`, 10 000 copies each (master 65745f482:
+# 60.2 G instructions, its piece lists compared pairwise; here 0.13 G).  level_dag_tower: a
+# `max T T` tower 20 deep (a DAG of 20 nodes, a tree of 2^20 leaves; master 2.05 G, here
+# 0.20 G, the rest being the tree walk of the parameter check).  Official accepts both.
+# level_dup_chain is committed gzipped (~20k lines).
+0 level_dup_chain.ndjson
+0 level_dag_tower.ndjson
 # --- Recursor-check additions, bad side (lane SMALLFIX;
 # `scripts/mk_rec_kbad.py`).  Official 1, TARGET 1 for all three.
 # k7: `Color.rec_1`, a copy of `Color.rec` whose major reaches `Color`
@@ -3158,22 +3181,6 @@
 # timeout 10 s in tests/arena.sh).  Official 0; ours 0 in milliseconds
 # (before: out of time/memory).
 0 proj_stuck_struct.ndjson
-# ANDPIN (2026-09-30): `And` is pinned (`andPinOk`, `ConLeche/Kernel/Basis.lean`):
-# a record declaring `And`, `And.intro` or `And.rec` must be the toolchain's
-# block, so the stuck-proof `And` rescue is always available (sources in
-# `tests/e2e/src/corner_andpin_*.lean`).  `std`: the toolchain's `And`
-# declared in a `prelude` stream — official 0, ours 0.  `swapped` (fields
-# in the other order), `type` (`And … : Type`), `def` (`And` a definition):
-# official 0 (no pins), ours 1 — the target ("`And` must be the standard
-# `And`"; a basis redefinition is likewise a reject).  `and_rec_opaque_noand`
-# (`scripts/mk_andpin_noand.py` over `and_rec_opaque`): the stream USES
-# `And` without declaring it; the built-in prelude supplies the pinned block
-# and the rescue fires — 0 (official: unknown constant, 1).
-0 corner_andpin_std.ndjson
-1 corner_andpin_swapped_bad.ndjson
-1 corner_andpin_type_bad.ndjson
-1 corner_andpin_def_bad.ndjson
-0 and_rec_opaque_noand.ndjson
 # proj_cheap_struct.ndjson: `(S u).re = (S ()).re` with `S` Θ(2^17) to
 # evaluate (distilled from a Palomar submission, `Complex.re` of two
 # `Finset.range (2^17)` sums).  Official's defeq whnf_core is cheap_proj:
@@ -3384,12 +3391,9 @@
 # binder_pw_field (task #342): the legacy binder field `pw` is no
 # longer part of the format; a stream carrying it is malformed
 # (unknown key, the same recogniser error as any other key outside the
-# dialect) -- exit 3 (bad usage, malformed input, or an internal
-# failure of unclear cause; `ConLeche.CheckError.exitCode`,
-# `ConLeche/Driver/CheckMain.lean`), not a REJECT (exit 1 is reserved
-# for a well-formed stream whose declaration is invalid, and for a
-# string that is no `String`, `ScanErr.toError`).
-3 binder_pw_field.ndjson
+# dialect) -- a reject, exit 1, as every line not in the format is
+# (`ScanErr.toError`, task #673).
+1 binder_pw_field.ndjson
 # natop_typepin_foreign (task #364): a pin variant whose certificates
 # would be ill-typed against the stream.  The stream is the v4.35.0
 # `Init` cone of `Nat.gcd`, `Nat.ble`, `Nat.mod`, `Bool` and every
@@ -3594,9 +3598,9 @@
 1 natop_dep_opaque.ndjson
 1 natop_dep_thm.ndjson
 # -- task #480: a projection's guard at a def-headed structure asks each row to be zero
-# wherever the walked sort is, by zero-ness: exact, and it takes no fuel.  level_fuel_guard:
-# the row and the sort at a level chain deeper than `Level.leq`'s fuel, which the former test
-# read as a refusal.  Official 0 (run); the structure of `ind_defhead_sort_u` passes official's
+# wherever the walked sort is, by zero-ness: exact.  level_fuel_guard: the row and the sort
+# at a 10001-deep level chain (deeper than the fuel the level comparison took until task
+# #677), which the former test read as a refusal.  Official 0 (run); the structure of `ind_defhead_sort_u` passes official's
 # block check, so its rows lie under its sort at every level.  `scripts/mk_level_fuel.py`.
 0 level_fuel_guard.ndjson
 # -- task #480, K.52 read against official.  ind_nest_key_own_ctor: a key `K T T.base` naming the

@@ -194,7 +194,7 @@ def DeclThmRun (env : Env)
     ConstantValRun env cv type' ∧
     (∃ stype u, inferTypeCore .verified false env 0 type' = .ok stype ∧
       ensureSortCore .verified false env 0 stype = .ok u ∧
-      Level.isEquiv u .zero = some true) ∧
+      Level.isEquiv u .zero = true) ∧
     ValueFrontRun env cv value type' value' ∧
     -- stored by statement only: the constant carries no value (the
     -- checked `value'` is the realizability witness, not stored)
@@ -207,7 +207,7 @@ canonical proof as its leaf (`Model/Harvest.lean`), so that every proof
 of one statement has one leaf. -/
 def PropTypeRun (env : Env) (ty : Expr) : Prop :=
   ∃ stype u, inferTypeCore .verified false env 0 ty = .ok stype ∧
-    ensureSortCore .verified false env 0 stype = .ok u ∧ Level.isEquiv u .zero = some true
+    ensureSortCore .verified false env 0 stype = .ok u ∧ Level.isEquiv u .zero = true
 
 /-- An `opaqueDecl`'s guards and runs. -/
 def DeclOpaqueRun (env : Env)

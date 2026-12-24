@@ -32,7 +32,7 @@ keyed on `Expr` values with:
 
 A hash-cons table is deliberately **not** used: it would reintroduce
 the deleted arena's central data structure.  The `Level`-keyed and
-`Name`-keyed caches (`lsimpC`, `eqvC`, `constTyAt`, …) are the one
+`Name`-keyed caches (`eqvC`, `constTyAt`, …) are the one
 place where structural hashing survives.
 -/
 
@@ -335,7 +335,6 @@ structure CState where
   layout: the C++ kernel keys its infer cache by `infer_only`. -/
   inferIOC : Std.HashMap Expr Expr := {}
   defeqC : Std.HashMap (Expr × Expr) Bool := {}
-  lsimpC : Std.HashMap Level Level := {}
   lnzC : Std.HashMap Level Bool := {}
   eqvC : Std.HashMap (Level × Level) Bool := {}
   instC : Std.HashMap (Expr × List Expr × Nat) Expr := {}
@@ -479,61 +478,37 @@ not memoized). -/
 
 Levels are plain trees here (there is no level arena), so the level
 memos are keyed structurally — the one place a non-`O(1)` hash is
-paid.  The *results* are cached (`lsimpC`, `lnzC`, `eqvC`), so a
+paid.  The *results* are cached (`lnzC`, `eqvC`), so a
 decided comparison is never recomputed. -/
 
 @[inline] def substLevelTreesM (ks : List Name) (us : List Level)
     (ls : List Level) : CheckCM (List Level) :=
   pure (ls.map (Level.subst ks us))
 
-/-- Level equivalence with a persistent result cache: simplify both
-sides, compare, then the `leqCore` cascade both ways.
+/-- Level equivalence (`Level.isEquiv`) with a persistent result cache.
 
 The `l == r` head test is official's `is_equivalent` disjunct
-(`level.cpp:518`, task #176 P2) and is what makes the *shared* case —
-the overwhelming majority: the parser hands one object per stream
-level index — cost one pointer compare instead of a
-`(Level × Level)`-keyed memo probe.  It writes no cache entry, so the
-`CSOK.eqv` invariant is untouched. -/
-def isEquivLM (l r : Level) : CheckCM (Option Bool) :=
-  if l == r then pure (some true) else
+(`level.cpp`) and is what makes the *shared* case — the overwhelming
+majority: the parser hands one object per stream level index — cost
+one pointer compare instead of a `(Level × Level)`-keyed memo probe.
+It writes no cache entry, so the `CSOK.eqv` invariant is untouched. -/
+def isEquivLM (l r : Level) : CheckCM Bool :=
+  if l == r then pure true else
   modifyGet fun s =>
     match s.eqvC[(l, r)]? with
-    | some b => (some b, s)
+    | some b => (b, s)
     | none =>
-      let mp := s.lsimpC
+      let b := Level.isEquiv l r
       let ec := s.eqvC
-      let s := { s with lsimpC := {}, eqvC := {} }
-      let (ls, mp) :=
-        match mp[l]? with
-        | some x => (x, mp)
-        | none => let x := Level.simplify l; (x, mp.insert l x)
-      let (rs, mp) :=
-        match mp[r]? with
-        | some x => (x, mp)
-        | none => let x := Level.simplify r; (x, mp.insert r x)
-      if ls == rs then
-        (some true, { s with lsimpC := mp, eqvC := ec.insert (l, r) true })
-      else
-        match Level.leqCore Level.defaultFuel ls rs 0 with
-        | some false =>
-          (some false, { s with lsimpC := mp, eqvC := ec.insert (l, r) false })
-        | some true =>
-          match Level.leqCore Level.defaultFuel rs ls 0 with
-          | some b =>
-            (some b, { s with lsimpC := mp, eqvC := ec.insert (l, r) b })
-          | none => (none, { s with lsimpC := mp, eqvC := ec })
-        | none => (none, { s with lsimpC := mp, eqvC := ec })
+      let s := { s with eqvC := {} }
+      (b, { s with eqvC := ec.insert (l, r) b })
 
 /-- Pointwise `isEquivLM`. -/
-def isEquivListLM : List Level → List Level → CheckCM (Option Bool)
-  | [], [] => pure (some true)
+def isEquivListLM : List Level → List Level → CheckCM Bool
+  | [], [] => pure true
   | l :: ls, r :: rs => do
-    match ← isEquivLM l r with
-    | none => pure none
-    | some false => pure (some false)
-    | some true => isEquivListLM ls rs
-  | _, _ => pure (some false)
+    if ← isEquivLM l r then isEquivListLM ls rs else pure false
+  | _, _ => pure false
 
 /-! ## Lazy stored-constant conversions -/
 
@@ -575,7 +550,9 @@ def constValAtM (fe : FEnv) (_nI : Name) (n : Name) (us : List Level) :
 /-- The rule for constructor `j` of the stored recursor `c`, read for its
 ι step: its right-hand side's body under its `rulePrefix + nfields` λs
 (`lamBody`; the install checks it has them, `RuleWF`), at the levels
-`us`. -/
+`us`, with its induction hypotheses' prefix `c.{us} #p₁ … #p_rP` folded
+into one variable bound outside the prefix (`Expr.foldPrefixC`, task
+#670): the ι step substitutes the redex's own prefix node there. -/
 def ruleBodyAtM (fe : FEnv) (_cI _jI : Name) (c j : Name) (us : List Level) :
     CheckCM Expr := do
   let hit? ← modifyGet fun s => (s.ruleBodyAt[(c, j, us)]?, s)
@@ -586,7 +563,8 @@ def ruleBodyAtM (fe : FEnv) (_cI _jI : Name) (c j : Name) (us : List Level) :
     | some (.recInfo cv _ rP _ rules) =>
       match rules.find? (fun r' => r'.ctor == j) with
       | some rl =>
-        let i ← instLevelParamsM cv.levelParams us (rl.rhs.lamBody (rP + rl.nfields))
+        let b ← instLevelParamsM cv.levelParams us (rl.rhs.lamBody (rP + rl.nfields))
+        let i := Expr.foldPrefixC c us rP b rl.nfields
         modify fun s =>
           let mp := s.ruleBodyAt
           let s := { s with ruleBodyAt := ∅ }
@@ -664,8 +642,8 @@ the `Expr`-typed driver quadratic — or worse — on shared declarations.
 
 The walk is the substitution walks' design over a `Bool`
 (`ConLeche/Cached/ExprOpsC.lean`, "The `Bool`-valued walks"): a plain
-descent `constsResolveFP`, a child step that reads `withExclusive`
-(`ConLeche/Kernel/Exclusive.lean`) on the BORROWED node, and a walk
+descent `constsResolveFP`, a child step that reads `Expr.withExcl`
+(`Kernel/Expr.lean`, over Init's `withIsExclusive`) on the BORROWED node, and a walk
 carrying its own proof against the plain descent, memoising only what
 the read reports shared, under the node's address as key.  There is no
 cutoff — no cached field decides whether a constant resolves — so the
@@ -673,7 +651,7 @@ structural per-call `Std.HashMap` this replaced (task #319) recorded
 EVERY node it met, leaves included; this walk decides `bvar`, `sort`,
 `lit` and `const` directly, never records them, and probes only a
 compound node (`fvar` included: its annotation is descended) that
-`withExclusive` reports shared.  `fe` is read-only and borrowed. -/
+`withExcl` reports shared.  `fe` is read-only and borrowed. -/
 
 /-- The plain descent of `constsResolveFC`: the reference the walk is
 verified against (`constsResolveFP_spec`,
@@ -703,7 +681,7 @@ exclusivity read (there is no cutoff). -/
     (rec : Unit → Squash (Expr.ResB0 (constsResolveFP fe) e)) :
     Squash (Expr.ResB0 (constsResolveFP fe) e) :=
   if !Expr.isCompoundF e then rec () else
-  withExcl e fun excl =>
+  Expr.withExcl e fun excl =>
     if excl then rec () else memo.shared e fun _ => rec ()
 
 /-- The walk of `constsResolveFC`. -/

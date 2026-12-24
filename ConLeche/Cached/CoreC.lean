@@ -77,7 +77,7 @@ the mode function is `true`, so `certAtI .verified c` is `c` by `rfl`
 wrapper by `certAtI_verified` — the
 spec bodies (`ConLeche/Kernel/Core.lean`) gate the same sites directly
 (`if mode.verifiedChecks then … else pure true`, `majorToCtor`'s
-K/`And` proof-irrelevance checks and `iotaRec`'s case-3 decision), not
+K proof-irrelevance check and `iotaRec`'s case-3 decision), not
 through this named wrapper, since `Kernel/*` cannot import `Cached/*`
 (the layering fence). -/
 
@@ -203,6 +203,14 @@ order: the last field is substituted for `bvar 0`). -/
 @[inline] def iotaVals (args : Array Expr) (p : Nat) (margs : Array Expr) (q : Nat) :
     Array Expr :=
   pushRange (pushRange (Array.emptyWithCapacity (p + (margs.size - q))) args 0 p)
+    margs q margs.size
+
+/-- **The values an ι reduct substitutes for the folded rule body's
+binders** (`ruleBodyAtM`, task #670): the redex's prefix node `pn` for
+the variable bound outside the prefix, then `iotaVals`' two ranges. -/
+@[inline] def iotaValsAt (pn : Expr) (args : Array Expr) (p : Nat) (margs : Array Expr)
+    (q : Nat) : Array Expr :=
+  pushRange (pushRange ((Array.emptyWithCapacity (p + 1 + (margs.size - q))).push pn) args 0 p)
     margs q margs.size
 
 /-- A spine head that is its own head normal form and not a lambda: the
@@ -1368,10 +1376,10 @@ def defeqSpineI (eager : Bool) (lv : Nat) (depth : Nat) (a b : Expr) :
       let aargs ← pure (Expr.getAppArgsC a)
       let bargs ← pure (Expr.getAppArgsC b)
       if n = n' ∧ aargs.length = bargs.length then
-        match ← isEquivListLM us us' with
-        -- last to first, as the spec (official `is_def_eq_args`)
-        | some true => defEqListI eager lv depth aargs.reverse bargs.reverse
-        | _ => pure false
+        if ← isEquivListLM us us' then
+          -- last to first, as the spec (official `is_def_eq_args`)
+          defEqListI eager lv depth aargs.reverse bargs.reverse
+        else pure false
       else pure false
     | _ => pure false
   | _ => pure false
@@ -1386,14 +1394,14 @@ def proofIrrelI (eager : Bool) (lv : Nat) (depth : Nat) (a b : Expr) :
   match wtta with
   | .sort uT => do
     let z ← pure .zero
-    let okA ← liftFueled "level comparison" (← isEquivLM uT z)
+    let okA ← isEquivLM uT z
     let tb ← inferI eager lv true depth b
     let ttb ← inferI eager lv true depth tb
     let wttb ← whnfI eager lv depth ttb
     match wttb with
     | .sort vT => do
       let z ← pure .zero
-      let okB ← liftFueled "level comparison" (← isEquivLM vT z)
+      let okB ← isEquivLM vT z
       pure (okA && okB)
     | _ => pure false
   | _ => pure false
@@ -1415,14 +1423,14 @@ def propIrrelI (eager : Bool) (lv : Nat) (depth : Nat) (a b : Expr) :
   match wtta with
   | .sort uT => do
     let z ← pure .zero
-    let okA ← liftFueled "level comparison" (← isEquivLM uT z)
+    let okA ← isEquivLM uT z
     let tb ← inferI eager lv true depth b
     let ttb ← inferI eager lv true depth tb
     let wttb ← whnfI eager lv depth ttb
     match wttb with
     | .sort vT => do
       let z ← pure .zero
-      let okB ← liftFueled "level comparison" (← isEquivLM vT z)
+      let okB ← isEquivLM vT z
       pure (okA && okB)
     | _ => pure false
   | _ => pure false
@@ -1450,8 +1458,7 @@ def structEtaCertWithI (eager : Bool) (lv : Nat) (depth : Nat)
                   targs.length = tbl.numParams ∧
                   us'.length = cvT.levelParams.length ∧
                   cvc.levelParams = cvT.levelParams then do
-                if ← liftFueled "level comparison"
-                    (← isEquivListLM us us') then do
+                if ← isEquivListLM us us' then do
                   -- no type-application certificate (task #342 L11b)
                   if ← defEqListI eager lv depth
                       (aargs.take tbl.numParams) targs then do
@@ -1513,7 +1520,7 @@ def isPropTypeI (eager : Bool) (lv : Nat) (depth : Nat) (T : Expr) : CheckCM Boo
   match w with
   | .sort u => do
     let z ← pure .zero
-    liftFueled "level comparison" (← isEquivLM u z)
+    isEquivLM u z
   | _ => pure false
 termination_by (lv, 13, 0, 0)
 
@@ -1633,12 +1640,6 @@ def formerNeverZeroI (eager : Bool) (lv : Nat) (cvT : ConstantVal) (caps : IndCa
     | none => pure false
 termination_by (lv, 21, 0, 0)
 
-/-- Twin of `familyNeverZeroAt`. -/
-def familyNeverZeroI (eager : Bool) (lv : Nat) (cvT : ConstantVal) (caps : IndCaps)
-    (us : List Level) : CheckCM Bool :=
-  if caps.neverZero then pure true else formerNeverZeroI eager lv cvT caps us
-termination_by (lv, 21, 1, 0)
-
 /-- Twin of `iotaCase3At`. -/
 def iotaCase3I (eager : Bool) (lv : Nat) (find? : Name → Option ConstantInfo) (isK : Bool)
     (induct : Name) (us : List Level) : CheckCM Bool :=
@@ -1703,55 +1704,24 @@ def majorToCtorI (eager : Bool) (lv : Nat) (depth : Nat)
           match Expr.getAppFn tmaj with
           | .const T' ust => do
             let margs ← pure (Expr.getAppArgsC tmaj)
-            let ustL ← pure ust
-            -- instantiated non-Prop guard, as in the spec body
-            -- `majorToCtor` (task #61); the counts are the table's
+            -- the family at any instance, as in the spec body
+            -- `majorToCtor`; the counts are the table's
             if (← pure (T' == T)) ∧ margs.length = tbl.numParams ∧
                 ust.length = cvT.levelParams.length then do
-              if ← familyNeverZeroI eager lv cvT caps ustL then do
-                let TI ← pure T
-                let projs ← projNodesI TI major (List.range tbl.numFields)
-                let ctorI ← pure tbl.ctor
-                let h ← pure (Expr.const ctorI ust)
-                let fab ← mkAppNM h (margs ++ projs)
-                -- no certificate on the fabricated spine (task #342 L11b)
-                if ← pure (Expr.wscopedBC depth fab &&
-                    Expr.looseBVarsBounded 0 fab &&
-                    Expr.leafGuard fab major) then
-                  pure (ctorViewC fe fab)
-                else pure (.stuck major)
+              let TI ← pure T
+              let projs ← projNodesI TI major (List.range tbl.numFields)
+              let ctorI ← pure tbl.ctor
+              let h ← pure (Expr.const ctorI ust)
+              let fab ← mkAppNM h (margs ++ projs)
+              -- no certificate on the fabricated spine (task #342 L11b)
+              if ← pure (Expr.wscopedBC depth fab &&
+                  Expr.looseBVarsBounded 0 fab &&
+                  Expr.leafGuard fab major) then
+                pure (ctorViewC fe fab)
               else pure (.stuck major)
             else pure (.stuck major)
           | _ => pure (.stuck major)
-        | none =>
-          if T = andName then do
-            -- the `And`-only rescue, as in the spec body
-            let tmaj₀ ← inferI eager lv true depth major
-            let tmaj ← whnfI eager lv depth tmaj₀
-            match Expr.getAppFn tmaj with
-            | .const T' ust => do
-              let margs ← pure (Expr.getAppArgsC tmaj)
-              if (← pure (T' == T)) ∧ margs.length = cnP ∧
-                  cvj.levelParams.length = ust.length ∧
-                  fe.andRescueSlotsF rl.ctor cnP = true then do
-                let TI ← pure T
-                let projs ← projNodesI TI major [0, 1]
-                let ctorI ← pure rl.ctor
-                let h ← pure (Expr.const ctorI ust)
-                let fab ← mkAppNM h (margs ++ projs)
-                if ← pure (Expr.wscopedBC depth fab &&
-                    Expr.looseBVarsBounded 0 fab &&
-                    Expr.leafGuard fab major) then do
-                  let tfab ← inferI eager lv true depth fab
-                  if ← defeqI eager lv depth tmaj tfab then
-                    if ← certAtI mode (proofIrrelI eager lv depth fab major) then
-                      pure (ctorViewC fe fab)
-                    else pure (.stuck major)
-                  else pure (.stuck major)
-                else pure (.stuck major)
-              else pure (.stuck major)
-            | _ => pure (.stuck major)
-          else pure (.stuck major)
+        | none => pure (.stuck major)
       | _ => pure (.stuck major)
     | _ => pure (.stuck major)
   | _ => pure (.stuck major)
@@ -1794,13 +1764,16 @@ termination_by (lv, 26, 0, 0)
 
 /-- Twin of `iotaRec`, at the stored recursor `c` (its record `cv mI rP isK
 rules`, found by the caller, at the levels `us`, which the caller has
-checked against the record) on the array spine `args`, at least `mI + 1`
-long: the ι step at the redex `c.{us} args[0:mI+1]`.  Nothing of the
-redex is rebuilt: the reduct is the rule's right-hand side applied to two
-ranges, the recursor's leading arguments and the constructor's fields. -/
+checked against the record) on the spine `e`, `c.{us}` applied to the
+array `args`, at least `mI + 1` long: the ι step at the redex
+`c.{us} args[0:mI+1]`.  Nothing of the redex is rebuilt: the reduct is
+the rule's right-hand side applied to the redex's prefix node
+`c.{us} args[0:rP]` (taken from `e` by pointer; the induction
+hypotheses' prefix, task #670) and two ranges, the recursor's leading
+arguments and the constructor's fields. -/
 def iotaRecI (eager : Bool) (lv : Nat) (depth : Nat) (c : Name) (us : List Level)
-    (cv : ConstantVal) (mI rP : Nat) (isK : Bool) (rules : List RecRule) (args : Array Expr)
-    (pnode : Expr) : CheckCM (Option Expr) := do
+    (cv : ConstantVal) (mI rP : Nat) (isK : Bool) (rules : List RecRule) (e : Expr)
+    (args : Array Expr) : CheckCM (Option Expr) := do
   -- checker change #9 (twin of `Core.lean`'s `iotaRec`): the recursor's
   -- level arity is guarded (by the caller) before the rule's RHS is
   -- instantiated
@@ -1842,8 +1815,7 @@ def iotaRecI (eager : Bool) (lv : Nat) (depth : Nat) (c : Name) (us : List Level
                     (cvj.levelParams.map Level.param)
                 | .levels lvls => substLevelTreesM cv.levelParams us lvls
               if ← iotaCase3I eager lv fe.find? isK induct cmpLvls then do
-                let oL ← isEquivListLM usj cmpLvls
-                if ← liftFueled "level comparison" oL then do
+                if ← isEquivListLM usj cmpLvls then do
                   let argsL ← pure (args.toList.take (mI + 1))
                   let margsL ← pure margs.toList
                   let cmpArgs : List Expr ←
@@ -1863,19 +1835,18 @@ def iotaRecI (eager : Bool) (lv : Nat) (depth : Nat) (c : Name) (us : List Level
               else pure true) then do
             -- lean4 PR #10565's ι step: the rule's body under its
             -- binders (the per-declaration memo), one substitution
-            -- from the spine, no β-redex
-            if (← prepModeM) &&& 64 != 0 then dbgTrace s!"iota {repr c}" fun _ => pure ()
-            let body ← ruleBodyAtM fe c cj c cj us
-            let red ← if (← prepModeM) &&& 16777216 != 0 && rP ≤ mI + 1 then do
-                -- the hypotheses' prefix is the redex's own prefix node
-                let bx ← match (← get).ruleBodyXC[(c, cj, us)]? with
-                  | some b => pure b
-                  | none => do
-                    let b := (foldRecPrefixGo c rP rl.nfields body 0).run' {}
-                    modify fun s => { s with ruleBodyXC := s.ruleBodyXC.insert (c, cj, us) b }
-                    pure b
-                pure (instRevO bx (pushRange (pushRange ((Array.emptyWithCapacity (rP + 1 + (margs.size - cnP))).push pnode) args 0 rP) margs cnP margs.size))
-              else pure (instRevO body (iotaVals args (min rP (mI + 1)) margs cnP))
+            -- from the spine, no β-redex; the hypotheses' prefix is
+            -- the redex's own prefix node (task #670)
+            let pn ← pure (Expr.dropArgs (args.size - rP) e)
+            let red ← if pn.looseBVarsBounded 0 then do
+              let body ← ruleBodyAtM fe c cj c cj us
+              pure (Expr.instantiateRev body (iotaValsAt pn args rP margs cnP))
+            else do
+              -- a prefix with a loose bound variable (no term the
+              -- checker builds has one): the substitution reaches
+              -- into the values, so the body is the rule's own
+              let body ← instLevelParamsM cv.levelParams us (rl.rhs.lamBody (rP + rl.nfields))
+              pure (Expr.instantiateRev body (iotaVals args (min rP (mI + 1)) margs cnP))
             if (← prepModeM) &&& 131072 != 0 then
               -- mark the reduct's induction hypotheses (spine arguments
               -- headed by this recursor)
@@ -1903,7 +1874,7 @@ def iotaRecAtI (eager : Bool) (lv : Nat) (depth : Nat) (e : Expr) :
     match fe.find? c with
     | some (.recInfo cv mI rP isK rules) =>
       if iotaNumArgs e 0 = mI + 1 ∧ us.length = cv.levelParams.length then
-        iotaRecI eager lv depth c us cv mI rP isK rules (getAppArgsArr e) (appFnNC (iotaNumArgs e 0 - rP) e)
+        iotaRecI eager lv depth c us cv mI rP isK rules e (getAppArgsArr e)
       else pure none
     | _ => pure none
   | _ => pure none
@@ -2076,7 +2047,7 @@ def specIotaI (eager : Bool) (lv : Nat) (depth : Nat) (i : Nat) (args : Array Ex
                 | some (.recInfo cv mI rP isK rules) =>
                   let uargs := getAppArgsArr u
                   modify fun s => { s with maxNatSize := s.maxNatSize - 1073741824 }
-                  let pl ← iotaRecI eager lv depth sr.recN sr.us cv mI rP isK rules uargs (appFnNC (mI + 1 - rP) u)
+                  let pl ← iotaRecI eager lv depth sr.recN sr.us cv mI rP isK rules u uargs
                   modify fun s => { s with maxNatSize := s.maxNatSize + 1073741824 }
                   match pl with
                   | some plain =>
@@ -2437,7 +2408,7 @@ def whnfAppI (eager : Bool) (lv : Nat) (depth : Nat)
             let faArgs := getAppArgsArr fa
             match ← (do match ← jitIotaI eager lv depth c us cv mI rP isK rules faArgs fa with
                         | some r => pure (some r)
-                        | none => iotaRecI eager lv depth c us cv mI rP isK rules faArgs (appFnNC (mI + 1 - rP) fa)) with
+                        | none => iotaRecI eager lv depth c us cv mI rP isK rules fa faArgs) with
             | some e'' => pure (.cont (mkAppRange e'' args (i + 1) args.size))
             | none => whnfAppI eager lv depth fa args (i + 1)
           else whnfAppI eager lv depth fa args (i + 1)
@@ -2470,7 +2441,7 @@ def whnfStuckI (eager : Bool) (lv : Nat) (depth : Nat) (h e : Expr) :
         let args ← pure (getAppArgsArr e)
         match ← (do match ← jitIotaI eager lv depth c us cv mI rP isK rules args (appFnNC (args.size - (mI + 1)) e) with
                     | some r => pure (some r)
-                    | none => iotaRecI eager lv depth c us cv mI rP isK rules args (appFnNC (args.size - rP) e)) with
+                    | none => iotaRecI eager lv depth c us cv mI rP isK rules e args) with
         | some e'' => pure (.cont (mkAppRange e'' args (mI + 1) args.size))
         | none => pure (.done e)
       else pure (.done e)
@@ -3081,7 +3052,7 @@ def quickDefEqI (eager : Bool) (lv : Nat) (depth : Nat) (a b : Expr) :
   if a == b then pure (some true) else
   match a, b with
   | .sort u, .sort v => do
-    let ok ← liftFueled "level comparison" (← isEquivLM u v)
+    let ok ← isEquivLM u v
     pure (some ok)
   | .lit l₁, .lit l₂ => pure (some (l₁ == l₂))
   | .forallE ty₁ body₁, .forallE ty₂ body₂ => do
@@ -3254,7 +3225,7 @@ def defeqStuckI (eager : Bool) (lv : Nat) (depth : Nat) (a b : Expr) :
     else stuckIrrelI eager lv depth a b
   | .const n us, .const n' us' =>
     if n = n' then do
-      if ← liftFueled "level comparison" (← isEquivListLM us us') then
+      if ← isEquivListLM us us' then
         pure true
       else stuckIrrelI eager lv depth a b
     else stuckIrrelI eager lv depth a b

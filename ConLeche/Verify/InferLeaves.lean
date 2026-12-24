@@ -25,41 +25,6 @@ namespace ConLeche
 variable {mode : CheckMode} {eager : Bool}
 
 open Expr in
-/-- `instPisAt` residual leaves come from the telescope or the
-arguments (task #175 wiring W2c: the tower-entry residual's leaves). -/
-theorem instPisAt_fvarLeaves :
-    ∀ (args : List Expr) (ty : Expr) {doms : List Expr} {res : Expr},
-      Expr.instPisAt args ty = some (doms, res) →
-      ∀ l, l ∈ res.fvarLeaves →
-        l ∈ ty.fvarLeaves ∨ ∃ a ∈ args, l ∈ a.fvarLeaves
-  | [], ty, doms, res, h, l, hl => by
-    simp only [Expr.instPisAt, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h
-    exact Or.inl hl
-  | a :: as, ty, doms, res, h, l, hl => by
-    cases ty with
-    | forallE dom body =>
-      simp only [Expr.instPisAt] at h
-      revert h
-      cases hrec : Expr.instPisAt as (body.instantiate1 a) with
-      | none => intro h; exact nomatch h
-      | some p =>
-        obtain ⟨ds, rest⟩ := p
-        intro h
-        simp only [Option.map_some, Option.some.injEq,
-          Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl⟩ := h
-        rcases instPisAt_fvarLeaves as _ hrec l hl with hty | ⟨a', ha', hla⟩
-        · rcases fvarLeaves_instantiate1 body 0 hty with hb | hb
-          · refine Or.inl ?_
-            simp only [Expr.fvarLeaves, List.mem_append]
-            exact Or.inr hb
-          · exact Or.inr ⟨a, List.mem_cons_self, hb⟩
-        · exact Or.inr ⟨a', List.mem_cons_of_mem _ ha', hla⟩
-    | bvar _ | fvar _ _ | sort _ | const _ _ | app _ _ | lam _ _
-    | letE _ _ _ | lit _ | proj _ _ _ => exact nomatch h
-
-open Expr in
 /-- Peeling a `∀`-telescope along scoped arguments preserves
 well-scopedness. -/
 
@@ -98,93 +63,16 @@ theorem Expr.fvarConsistent_of_leafCond {d : Nat} {ty : Expr} :
     simp only [fvarConsistent]
     intro hd
     exact hc (idx, ty') (by simp [fvarLeaves]) hd
-  | app f a ihf iha =>
-    intro hc
-    exact ⟨ihf (fun l hl => hc l (by simp [fvarLeaves, hl])),
-      iha (fun l hl => hc l (by simp [fvarLeaves, hl]))⟩
-  | lam ty' body ihty ihbody =>
-    intro hc
-    exact ⟨ihty (fun l hl => hc l (by simp [fvarLeaves, hl])),
-      ihbody (fun l hl => hc l (by simp [fvarLeaves, hl]))⟩
-  | forallE ty' body ihty ihbody =>
-    intro hc
-    exact ⟨ihty (fun l hl => hc l (by simp [fvarLeaves, hl])),
-      ihbody (fun l hl => hc l (by simp [fvarLeaves, hl]))⟩
-  | letE ty' val body ihty ihval ihbody =>
-    intro hc
-    exact ⟨ihty (fun l hl => hc l (by simp [fvarLeaves, hl])),
-      ihval (fun l hl => hc l (by simp [fvarLeaves, hl])),
-      ihbody (fun l hl => hc l (by simp [fvarLeaves, hl]))⟩
-  | proj s i e ih =>
-    intro hc
-    exact ih (fun l hl => hc l (by simp [fvarLeaves, hl]))
-  | _ => intro _; simp [fvarConsistent]
+  | _ =>
+    simp only [LeafCond, fvarLeaves, List.forall_mem_append, fvarConsistent] at * <;> grind
 
 /-- Abstraction removes exactly the index-`d` leaves (for scoped terms). -/
 theorem Expr.fvarLeaves_abstract1_ne {D : Nat} :
     ∀ (e : Expr) (k : Nat), WScoped (D + 1) e →
       ∀ l ∈ (e.abstract1 D k).fvarLeaves, l ∈ e.fvarLeaves ∧ l.1 ≠ D := by
-  intro e
-  induction e with
-  | fvar idx ty ih =>
-    intro k hw l hl
-    simp only [WScoped] at hw
-    simp only [abstract1] at hl
-    split at hl
-    · simp [fvarLeaves] at hl
-    · next hne =>
-      simp only [fvarLeaves, List.mem_cons] at hl
-      rcases hl with rfl | hl
-      · exact ⟨by simp [fvarLeaves], hne⟩
-      · obtain ⟨hlt, -⟩ := WScoped_leaves ty hw.2 l hl
-        exact ⟨by simp [fvarLeaves, hl], by omega⟩
-  | app f a ihf iha =>
-    intro k hw l hl
-    simp only [WScoped] at hw
-    simp only [abstract1, fvarLeaves, List.mem_append] at hl ⊢
-    rcases hl with hl | hl
-    · obtain ⟨h1, h2⟩ := ihf k hw.1 l hl
-      exact ⟨Or.inl h1, h2⟩
-    · obtain ⟨h1, h2⟩ := iha k hw.2 l hl
-      exact ⟨Or.inr h1, h2⟩
-  | lam ty body ihty ihbody =>
-    intro k hw l hl
-    simp only [WScoped] at hw
-    simp only [abstract1, fvarLeaves, List.mem_append] at hl ⊢
-    rcases hl with hl | hl
-    · obtain ⟨h1, h2⟩ := ihty k hw.1 l hl
-      exact ⟨Or.inl h1, h2⟩
-    · obtain ⟨h1, h2⟩ := ihbody (k + 1) hw.2 l hl
-      exact ⟨Or.inr h1, h2⟩
-  | forallE ty body ihty ihbody =>
-    intro k hw l hl
-    simp only [WScoped] at hw
-    simp only [abstract1, fvarLeaves, List.mem_append] at hl ⊢
-    rcases hl with hl | hl
-    · obtain ⟨h1, h2⟩ := ihty k hw.1 l hl
-      exact ⟨Or.inl h1, h2⟩
-    · obtain ⟨h1, h2⟩ := ihbody (k + 1) hw.2 l hl
-      exact ⟨Or.inr h1, h2⟩
-  | letE ty val body ihty ihval ihbody =>
-    intro k hw l hl
-    simp only [WScoped] at hw
-    simp only [abstract1, fvarLeaves, List.mem_append] at hl ⊢
-    rcases hl with (hl | hl) | hl
-    · obtain ⟨h1, h2⟩ := ihty k hw.1 l hl
-      exact ⟨Or.inl (Or.inl h1), h2⟩
-    · obtain ⟨h1, h2⟩ := ihval k hw.2.1 l hl
-      exact ⟨Or.inl (Or.inr h1), h2⟩
-    · obtain ⟨h1, h2⟩ := ihbody (k + 1) hw.2.2 l hl
-      exact ⟨Or.inr h1, h2⟩
-  | proj s i e ih =>
-    intro k hw l hl
-    simp only [WScoped] at hw
-    simp only [abstract1, fvarLeaves] at hl ⊢
-    exact ih k hw l hl
-  | bvar i => intro k _ l hl; simp [abstract1, fvarLeaves] at hl
-  | sort u => intro k _ l hl; simp [abstract1, fvarLeaves] at hl
-  | const n us => intro k _ l hl; simp [abstract1, fvarLeaves] at hl
-  | lit ll => intro k _ l hl; simp [abstract1, fvarLeaves] at hl
+  intro e k hw l hl
+  have h := fvarLeaves_abstract1_lt e k hw l hl
+  exact ⟨h.1, Nat.ne_of_lt h.2⟩
 
 theorem Expr.LeavesBounded.of_not_hasFvar {e : Expr} (h : e.hasFvar = false) :
     Expr.LeavesBounded e := by

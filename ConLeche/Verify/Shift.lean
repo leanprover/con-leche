@@ -102,176 +102,32 @@ decreasing_by all_goals first
   | (simp [Expr.sizeF]; omega)
   | simp [Expr.sizeF]
 
+private theorem wscopedB_iff {e : Expr} {d : Nat} : e.wscopedB d = true ↔ WScoped d e := by
+  induction e generalizing d <;>
+    simp only [wscopedB, WScoped, Bool.and_eq_true, decide_eq_true_eq, and_assoc, *, eq_self]
+
 /-- The `Bool` scope check implies `WScoped`. -/
 theorem WScoped.of_wscopedB : ∀ {e : Expr} {d : Nat},
-    Expr.wscopedB d e = true → WScoped d e := by
-  intro e
-  induction e with
-  | fvar idx ty ih =>
-    intro d h
-    simp only [Expr.wscopedB, Bool.and_eq_true, decide_eq_true_eq] at h
-    exact (by simp only [WScoped]; exact ⟨h.1, ih h.2⟩)
-  | app f a ihf iha =>
-    intro d h
-    simp only [Expr.wscopedB, Bool.and_eq_true] at h
-    exact (by simp only [WScoped]; exact ⟨ihf h.1, iha h.2⟩)
-  | lam ty body ihty ihbody =>
-    intro d h
-    simp only [Expr.wscopedB, Bool.and_eq_true] at h
-    exact (by simp only [WScoped]; exact ⟨ihty h.1, ihbody h.2⟩)
-  | forallE ty body ihty ihbody =>
-    intro d h
-    simp only [Expr.wscopedB, Bool.and_eq_true] at h
-    exact (by simp only [WScoped]; exact ⟨ihty h.1, ihbody h.2⟩)
-  | letE ty val body ihty ihval ihbody =>
-    intro d h
-    simp only [Expr.wscopedB, Bool.and_eq_true] at h
-    exact (by simp only [WScoped]; exact ⟨ihty h.1.1, ihval h.1.2, ihbody h.2⟩)
-  | proj s i e ih =>
-    intro d h
-    simp only [Expr.wscopedB] at h
-    exact (by simp only [WScoped]; exact ih h)
-  | _ => intro d h; simp [WScoped]
+    Expr.wscopedB d e = true → WScoped d e :=
+  fun {_ _} => wscopedB_iff.mp
 
 /-- `WScoped` implies the `Bool` scope check (the converse of
 `WScoped.of_wscopedB`). -/
 theorem WScoped.to_wscopedB : ∀ {e : Expr} {d : Nat},
-    WScoped d e → Expr.wscopedB d e = true := by
-  intro e
-  induction e with
-  | fvar idx ty ih =>
-    intro d h
-    simp only [WScoped] at h
-    simp only [Expr.wscopedB, Bool.and_eq_true, decide_eq_true_eq]
-    exact ⟨h.1, ih h.2⟩
-  | app f a ihf iha =>
-    intro d h
-    simp only [WScoped] at h
-    simp only [Expr.wscopedB, Bool.and_eq_true]
-    exact ⟨ihf h.1, iha h.2⟩
-  | lam ty body ihty ihbody =>
-    intro d h
-    simp only [WScoped] at h
-    simp only [Expr.wscopedB, Bool.and_eq_true]
-    exact ⟨ihty h.1, ihbody h.2⟩
-  | forallE ty body ihty ihbody =>
-    intro d h
-    simp only [WScoped] at h
-    simp only [Expr.wscopedB, Bool.and_eq_true]
-    exact ⟨ihty h.1, ihbody h.2⟩
-  | letE ty val body ihty ihval ihbody =>
-    intro d h
-    simp only [WScoped] at h
-    simp only [Expr.wscopedB, Bool.and_eq_true]
-    exact ⟨⟨ihty h.1, ihval h.2.1⟩, ihbody h.2.2⟩
-  | proj s i e ih =>
-    intro d h
-    simp only [WScoped] at h
-    simp only [Expr.wscopedB]
-    exact ih h
-  | _ => intro d h; simp [Expr.wscopedB]
+    WScoped d e → Expr.wscopedB d e = true :=
+  fun {_ _} => wscopedB_iff.mpr
 
 theorem WScoped.mono : ∀ {e : Expr} {d d' : Nat}, d ≤ d' → WScoped d e → WScoped d' e := by
-  intro e
+  intro e d d' h
   induction e with
-  | fvar idx ty _ =>
-    intro d d' h hw
-    simp only [WScoped] at hw ⊢
-    exact ⟨Nat.lt_of_lt_of_le hw.1 h, hw.2⟩
-  | app f a ihf iha =>
-    intro d d' h hw
-    simp only [WScoped] at hw ⊢
-    exact ⟨ihf h hw.1, iha h hw.2⟩
-  | lam ty body ihty ihbody =>
-    intro d d' h hw
-    simp only [WScoped] at hw ⊢
-    exact ⟨ihty h hw.1, ihbody h hw.2⟩
-  | forallE ty body ihty ihbody =>
-    intro d d' h hw
-    simp only [WScoped] at hw ⊢
-    exact ⟨ihty h hw.1, ihbody h hw.2⟩
-  | letE ty val body ihty ihval ihbody =>
-    intro d d' h hw
-    simp only [WScoped] at hw ⊢
-    exact ⟨ihty h hw.1, ihval h hw.2.1, ihbody h hw.2.2⟩
-  | proj s i e ih =>
-    intro d d' h hw
-    simp only [WScoped] at hw ⊢
-    exact ih h hw
-  | _ => intro d d' h hw; simp [WScoped]
+  | fvar i ty _ =>
+    simp only [WScoped]
+    exact fun hw => ⟨Nat.lt_of_lt_of_le hw.1 h, hw.2⟩
+  | _ => intro hw; simp_all [WScoped]
 
 theorem WScoped.fvarsBelow : ∀ {e : Expr} {d : Nat}, WScoped d e → Expr.fvarsBelow d e := by
-  intro e
-  induction e with
-  | fvar idx ty _ =>
-    intro d hw
-    simp only [WScoped] at hw
-    simpa [Expr.fvarsBelow] using hw.1
-  | app f a ihf iha =>
-    intro d hw
-    simp only [WScoped] at hw
-    exact ⟨ihf hw.1, iha hw.2⟩
-  | lam ty body ihty ihbody =>
-    intro d hw
-    simp only [WScoped] at hw
-    exact ⟨ihty hw.1, ihbody hw.2⟩
-  | forallE ty body ihty ihbody =>
-    intro d hw
-    simp only [WScoped] at hw
-    exact ⟨ihty hw.1, ihbody hw.2⟩
-  | letE ty val body ihty ihval ihbody =>
-    intro d hw
-    simp only [WScoped] at hw
-    exact ⟨ihty hw.1, ihval hw.2.1, ihbody hw.2.2⟩
-  | proj s i e ih =>
-    intro d hw
-    simp only [WScoped] at hw
-    exact ih hw
-  | _ => intro d hw; simp [Expr.fvarsBelow]
-
-theorem WScoped.instantiate1 {d : Nat} {ty : Expr} (hty : WScoped d ty) :
-    ∀ {e : Expr} (k : Nat), WScoped d e →
-      WScoped (d + 1) (e.instantiate1 (.fvar d ty) k) := by
-  intro e
-  induction e with
-  | bvar i =>
-    intro k _
-    simp only [Expr.instantiate1]
-    split
-    · simp only [WScoped]
-      exact ⟨Nat.lt_succ_self d, hty⟩
-    · split <;> simp [WScoped]
-  | fvar idx ty' _ =>
-    intro k hw
-    simp only [WScoped] at hw
-    simp only [Expr.instantiate1, WScoped]
-    exact ⟨Nat.lt_succ_of_lt hw.1, hw.2⟩
-  | app f a ihf iha =>
-    intro k hw
-    simp only [WScoped] at hw
-    simp only [Expr.instantiate1, WScoped]
-    exact ⟨ihf _ hw.1, iha _ hw.2⟩
-  | lam ty' body ihty ihbody =>
-    intro k hw
-    simp only [WScoped] at hw
-    simp only [Expr.instantiate1, WScoped]
-    exact ⟨ihty _ hw.1, ihbody _ hw.2⟩
-  | forallE ty' body ihty ihbody =>
-    intro k hw
-    simp only [WScoped] at hw
-    simp only [Expr.instantiate1, WScoped]
-    exact ⟨ihty _ hw.1, ihbody _ hw.2⟩
-  | letE ty' val body ihty ihval ihbody =>
-    intro k hw
-    simp only [WScoped] at hw
-    simp only [Expr.instantiate1, WScoped]
-    exact ⟨ihty _ hw.1, ihval _ hw.2.1, ihbody _ hw.2.2⟩
-  | proj s i e ih =>
-    intro k hw
-    simp only [WScoped] at hw
-    simp only [Expr.instantiate1, WScoped]
-    exact ih _ hw
-  | _ => intro k hw; simp [Expr.instantiate1, WScoped]
+  intro e d
+  induction e <;> intro hw <;> simp_all [WScoped, Expr.fvarsBelow]
 
 theorem WScoped.of_not_hasFvar : ∀ {e : Expr} {d : Nat}, e.hasFvar = false → WScoped d e := by
   intro e
@@ -289,35 +145,15 @@ theorem WScoped.instantiate1_gen {d : Nat} {v : Expr} (hv : WScoped d v) :
     split
     · exact hv
     · split <;> simp [WScoped]
-  | fvar idx ty' _ =>
-    intro k hw
-    simpa [Expr.instantiate1, WScoped] using hw
-  | app f a ihf iha =>
-    intro k hw
-    simp only [WScoped] at hw
-    simp only [Expr.instantiate1, WScoped]
-    exact ⟨ihf _ hw.1, iha _ hw.2⟩
-  | lam ty' body ihty ihbody =>
-    intro k hw
-    simp only [WScoped] at hw
-    simp only [Expr.instantiate1, WScoped]
-    exact ⟨ihty _ hw.1, ihbody _ hw.2⟩
-  | forallE ty' body ihty ihbody =>
-    intro k hw
-    simp only [WScoped] at hw
-    simp only [Expr.instantiate1, WScoped]
-    exact ⟨ihty _ hw.1, ihbody _ hw.2⟩
-  | letE ty' val body ihty ihval ihbody =>
-    intro k hw
-    simp only [WScoped] at hw
-    simp only [Expr.instantiate1, WScoped]
-    exact ⟨ihty _ hw.1, ihval _ hw.2.1, ihbody _ hw.2.2⟩
-  | proj s i e ih =>
-    intro k hw
-    simp only [WScoped] at hw
-    simp only [Expr.instantiate1, WScoped]
-    exact ih _ hw
-  | _ => intro k hw; simp [Expr.instantiate1, WScoped]
+  | _ => intro k hw; simp_all [WScoped, Expr.instantiate1]
+
+theorem WScoped.instantiate1 {d : Nat} {ty : Expr} (hty : WScoped d ty) :
+    ∀ {e : Expr} (k : Nat), WScoped d e →
+      WScoped (d + 1) (e.instantiate1 (.fvar d ty) k) := by
+  intro e k he
+  refine WScoped.instantiate1_gen ?_ k (he.mono (Nat.le_succ d))
+  rw [WScoped]
+  exact ⟨Nat.lt_succ_self d, hty⟩
 
 /-- Shifting commutes with instantiation by an `fvar` at the shifted
 index: opening at `d` then shifting from `p ≤ d` equals shifting the body
@@ -530,54 +366,34 @@ theorem shiftLeaf_injective {p : Nat} {l₁ l₂ : Nat × Expr}
     | omega
     | exact h
 
+private theorem wScoped_iff_leaves (e : Expr) {d : Nat} :
+    WScoped d e ↔ ∀ l ∈ e.fvarLeaves, l.1 < d ∧ WScoped l.1 l.2 := by
+  induction e generalizing d with
+  | fvar i ty ih =>
+    simp only [WScoped, fvarLeaves, List.forall_mem_cons]
+    refine ⟨fun h => ⟨h, fun l hl => ?_⟩, And.left⟩
+    have ht := (ih.mp h.2) l hl
+    exact ⟨Nat.lt_trans ht.1 h.1, ht.2⟩
+  | _ =>
+    simp only [WScoped, fvarLeaves, List.forall_mem_append, and_assoc, *, List.not_mem_nil,
+      false_implies, implies_true]
+
+/-- Well-scopedness gives bounds and scoping for every closure leaf. -/
+theorem WScoped_leaves (e : Expr) {d : Nat} (hw : WScoped d e) :
+    ∀ l ∈ e.fvarLeaves, l.1 < d ∧ WScoped l.1 l.2 :=
+  (wScoped_iff_leaves e).mp hw
+
+/-- **Scoping from the leaves**: a term whose every leaf is below `d` and
+scoped below itself is scoped at `d` (the converse of `WScoped_leaves`). -/
+theorem WScoped_of_leaves (e : Expr) {d : Nat} :
+    (∀ l ∈ e.fvarLeaves, l.1 < d ∧ WScoped l.1 l.2) → WScoped d e :=
+  (wScoped_iff_leaves e).mpr
+
 /-- Every recorded leaf of a well-scoped term has index below the bound
 (hereditarily: annotations are scoped below their own leaf's index). -/
 theorem fvarLeaves_lt_of_wscoped :
-    ∀ {e : Expr} {d : Nat}, WScoped d e → ∀ l ∈ e.fvarLeaves, l.1 < d := by
-  intro e
-  induction e with
-  | fvar idx ty ih =>
-    intro d hw l hl
-    simp only [WScoped] at hw
-    simp only [fvarLeaves, List.mem_cons] at hl
-    rcases hl with rfl | hl
-    · exact hw.1
-    · exact Nat.lt_trans (ih hw.2 l hl) hw.1
-  | app f a ihf iha =>
-    intro d hw l hl
-    simp only [WScoped] at hw
-    simp only [fvarLeaves, List.mem_append] at hl
-    rcases hl with hl | hl
-    · exact ihf hw.1 l hl
-    · exact iha hw.2 l hl
-  | lam ty body ihty ihbody =>
-    intro d hw l hl
-    simp only [WScoped] at hw
-    simp only [fvarLeaves, List.mem_append] at hl
-    rcases hl with hl | hl
-    · exact ihty hw.1 l hl
-    · exact ihbody hw.2 l hl
-  | forallE ty body ihty ihbody =>
-    intro d hw l hl
-    simp only [WScoped] at hw
-    simp only [fvarLeaves, List.mem_append] at hl
-    rcases hl with hl | hl
-    · exact ihty hw.1 l hl
-    · exact ihbody hw.2 l hl
-  | letE ty val body ihty ihval ihbody =>
-    intro d hw l hl
-    simp only [WScoped] at hw
-    simp only [fvarLeaves, List.mem_append] at hl
-    rcases hl with (hl | hl) | hl
-    · exact ihty hw.1 l hl
-    · exact ihval hw.2.1 l hl
-    · exact ihbody hw.2.2 l hl
-  | proj s i e ih =>
-    intro d hw l hl
-    simp only [WScoped] at hw
-    simp only [fvarLeaves] at hl
-    exact ih hw l hl
-  | _ => intro d hw l hl; simp [fvarLeaves] at hl
+    ∀ {e : Expr} {d : Nat}, WScoped d e → ∀ l ∈ e.fvarLeaves, l.1 < d :=
+  fun {_ _} hw l hl => (WScoped_leaves _ hw l hl).1
 
 theorem map_shiftLeaf_eq_self {p : Nat} :
     ∀ {ls : List (Nat × Expr)}, (∀ l ∈ ls, l.1 < p) →
@@ -609,31 +425,10 @@ theorem fvarLeaves_shiftFrom {p : Nat} :
     · simp only [shiftFrom, ite_eq_right hp, fvarLeaves, List.map, shiftLeaf]
       rw [map_shiftLeaf_eq_self (fun l hl =>
         Nat.lt_of_lt_of_le (fvarLeaves_lt_of_wscoped hw.2 l hl) (by omega))]
-  | app f a ihf iha =>
+  | _ =>
     intro d hpd hw
     simp only [WScoped] at hw
-    simp only [shiftFrom, fvarLeaves, ihf hpd hw.1, iha hpd hw.2,
-      List.map_append]
-  | lam ty body ihty ihbody =>
-    intro d hpd hw
-    simp only [WScoped] at hw
-    simp only [shiftFrom, fvarLeaves, ihty hpd hw.1, ihbody hpd hw.2,
-      List.map_append]
-  | forallE ty body ihty ihbody =>
-    intro d hpd hw
-    simp only [WScoped] at hw
-    simp only [shiftFrom, fvarLeaves, ihty hpd hw.1, ihbody hpd hw.2,
-      List.map_append]
-  | letE ty val body ihty ihval ihbody =>
-    intro d hpd hw
-    simp only [WScoped] at hw
-    simp only [shiftFrom, fvarLeaves, ihty hpd hw.1, ihval hpd hw.2.1,
-      ihbody hpd hw.2.2, List.map_append]
-  | proj s i e ih =>
-    intro d hpd hw
-    simp only [WScoped] at hw
-    simp only [shiftFrom, fvarLeaves, ih hpd hw]
-  | _ => intro d hpd hw; simp [shiftFrom, fvarLeaves]
+    simp only [shiftFrom, fvarLeaves, List.map_append, List.map_nil] <;> grind
 
 theorem contains_map_shiftLeaf {p : Nat} (ls : List (Nat × Expr))
     (l : Nat × Expr) :
@@ -684,31 +479,8 @@ theorem shiftFrom_beq {p : Nat} (a b : Expr) :
     simp [hne']
 
 theorem looseBVarsBounded_mono {k k' : Nat} (h : k ≤ k') :
-    ∀ {e : Expr}, looseBVarsBounded k e = true → looseBVarsBounded k' e = true := by
-  intro e
-  induction e generalizing k k' with
-  | bvar i => simp_all [looseBVarsBounded]; omega
-  | app f a ihf iha =>
-    intro hb
-    simp only [looseBVarsBounded, Bool.and_eq_true] at hb ⊢
-    exact ⟨ihf h hb.1, iha h hb.2⟩
-  | lam ty body ihty ihbody =>
-    intro hb
-    simp only [looseBVarsBounded, Bool.and_eq_true] at hb ⊢
-    exact ⟨ihty h hb.1, ihbody (by omega) hb.2⟩
-  | forallE ty body ihty ihbody =>
-    intro hb
-    simp only [looseBVarsBounded, Bool.and_eq_true] at hb ⊢
-    exact ⟨ihty h hb.1, ihbody (by omega) hb.2⟩
-  | letE ty val body ihty ihval ihbody =>
-    intro hb
-    simp only [looseBVarsBounded, Bool.and_eq_true] at hb ⊢
-    exact ⟨⟨ihty h hb.1.1, ihval h hb.1.2⟩, ihbody (by omega) hb.2⟩
-  | proj s i e ih =>
-    intro hb
-    simp only [looseBVarsBounded] at hb ⊢
-    exact ih h hb
-  | _ => simp [looseBVarsBounded]
+    ∀ {e : Expr}, looseBVarsBounded k e = true → looseBVarsBounded k' e = true :=
+  fun {_} hb => looseBVarsBounded_iff.mpr (Nat.le_trans (looseBVarsBounded_iff.mp hb) h)
 
 /-- Instantiating with a bounded term keeps loose-bvar bounds. -/
 theorem looseBVarsBounded_instantiate1_gen {a : Expr}

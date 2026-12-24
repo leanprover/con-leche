@@ -77,63 +77,25 @@ theorem piResidualM_spec (hs : CSOK mode eager env s₀) (e : Expr) (args : List
 
 end Effects
 
-/-! ## The persistent level memos
+/-! ## The persistent level memo
 
 `isEquivLM` restated with `get`/`set` (`isEquivLM_eq`) so that `vcgen`
-splits its cascade; the `lsimpC` memo's entries are the spec values
-(`LsimpOK`), so a memoized `simplify` is `simplify`, and `Level.isEquiv`
-is the same cascade over the simplified forms (`isEquiv_cascade_eq`). -/
+splits it; the `eqvC` memo's entries are the spec verdicts. -/
 
 section LevelEffects
 
 variable {s₀ : CState}
 
-/-- The inlined `simplify`-with-memo step of `isEquivLM`. -/
-def simplifyMemo (mp : Std.HashMap Level Level) (u : Level) :
-    Level × Std.HashMap Level Level :=
-  match mp[u]? with
-  | some x => (x, mp)
-  | none => let x := Level.simplify u; (x, mp.insert u x)
-
-/-- Every entry of a `simplify` memo is the spec value. -/
-def LsimpOK (mp : Std.HashMap Level Level) : Prop :=
-  ∀ u v, mp[u]? = some v → v = Level.simplify u
-
-theorem CSOK.lsimpOK {s : CState} (hs : CSOK mode eager env s) : LsimpOK s.lsimpC := hs.lsimp
-grind_pattern [conleche_grind] CSOK.lsimpOK => CSOK mode eager env s, s.lsimpC
-
-theorem LsimpOK.simplifyMemo_fst {mp : Std.HashMap Level Level} (h : LsimpOK mp) (u : Level) :
-    (simplifyMemo mp u).1 = Level.simplify u := by
-  unfold simplifyMemo
-  cases hc : mp[u]? with
-  | some x => exact h u x hc
-  | none => rfl
-grind_pattern [conleche_grind] LsimpOK.simplifyMemo_fst => LsimpOK mp, simplifyMemo mp u
-
-theorem LsimpOK.simplifyMemo_snd {mp : Std.HashMap Level Level} (h : LsimpOK mp) (u : Level) :
-    LsimpOK (simplifyMemo mp u).2 := by
-  unfold simplifyMemo
-  cases mp[u]? with
-  | some x => exact h
-  | none => exact HashMap.insert_backed (P := fun u v => v = Level.simplify u) h rfl
-grind_pattern [conleche_grind] LsimpOK.simplifyMemo_snd => LsimpOK mp, simplifyMemo mp u
-
-theorem CSOK.withLsimp {s : CState} (hs : CSOK mode eager env s) {mp : Std.HashMap Level Level}
-    (hm : LsimpOK mp) : CSOK mode eager env { s with lsimpC := mp } :=
-  { hs with lsimp := hm }
-
-/-- Replace the `simplify` memo and insert a certified verdict. -/
-theorem CSOK.withLsimpEqv {s : CState} (hs : CSOK mode eager env s) {mp : Std.HashMap Level Level}
-    (hm : LsimpOK mp) {l r : Level} {b : Bool} (hb : Level.isEquiv l r = some b) :
-    CSOK mode eager env { s with lsimpC := mp, eqvC := s.eqvC.insert (l, r) b } :=
+/-- Insert the spec verdict into the `isEquiv` cache. -/
+theorem CSOK.withEqv {s : CState} (hs : CSOK mode eager env s) (l r : Level) :
+    CSOK mode eager env { s with eqvC := s.eqvC.insert (l, r) (Level.isEquiv l r) } :=
   { hs with
-    lsimp := hm
-    eqv := fun l' r' => HashMap.insert_backed (P := fun k b => Level.isEquiv k.1 k.2 = some b)
-      (i := (l, r)) (fun k v => hs.eqv k.1 k.2 v) hb (l', r') }
+    eqv := fun l' r' => HashMap.insert_backed (P := fun k b => Level.isEquiv k.1 k.2 = b)
+      (i := (l, r)) (fun k v => hs.eqv k.1 k.2 v) rfl (l', r') }
 
 /-- An `isEquiv` cache hit is the spec verdict. -/
 theorem CSOK.eqv_hit {s : CState} (hs : CSOK mode eager env s) {l r : Level}
-    (hne : s.eqvC[(l, r)]? ≠ none) : s.eqvC[(l, r)]? = Level.isEquiv l r := by
+    (hne : s.eqvC[(l, r)]? ≠ none) : s.eqvC[(l, r)]? = some (Level.isEquiv l r) := by
   obtain ⟨b, hl⟩ := Option.ne_none_iff_exists'.mp hne
   rw [hl, hs.eqv l r b hl]
 grind_pattern [conleche_grind] CSOK.eqv_hit => CSOK mode eager env s, s.eqvC[(l, r)]?
@@ -141,108 +103,35 @@ grind_pattern [conleche_grind] CSOK.eqv_hit => CSOK mode eager env s, s.eqvC[(l,
 /-- `isEquivLM` with its state accesses as `get`/`set`. -/
 theorem isEquivLM_eq (l r : Level) :
     isEquivLM l r =
-      (if l == r then pure (some true) else do
+      (if l == r then pure true else do
         let s ← get
         match s.eqvC[(l, r)]? with
-        | some b => pure (some b)
+        | some b => pure b
         | none =>
-          let (ls, mp) := simplifyMemo s.lsimpC l
-          let (rs, mp) := simplifyMemo mp r
-          if ls == rs then
-            set { s with lsimpC := mp, eqvC := s.eqvC.insert (l, r) true }
-            pure (some true)
-          else
-            match Level.leqCore Level.defaultFuel ls rs 0 with
-            | some false =>
-              set { s with lsimpC := mp, eqvC := s.eqvC.insert (l, r) false }
-              pure (some false)
-            | some true =>
-              match Level.leqCore Level.defaultFuel rs ls 0 with
-              | some b =>
-                set { s with lsimpC := mp, eqvC := s.eqvC.insert (l, r) b }
-                pure (some b)
-              | none =>
-                set { s with lsimpC := mp }
-                pure none
-            | none =>
-              set { s with lsimpC := mp }
-              pure none) := by
-  have h : isEquivLM l r =
-      if l == r then pure (some true) else
-      modifyGet fun s =>
-        match s.eqvC[(l, r)]? with
-        | some b => (some b, s)
-        | none =>
-          let (ls, mp) := simplifyMemo s.lsimpC l
-          let (rs, mp) := simplifyMemo mp r
-          if ls == rs then (some true, { s with lsimpC := mp, eqvC := s.eqvC.insert (l, r) true })
-          else
-            match Level.leqCore Level.defaultFuel ls rs 0 with
-            | some false => (some false, { s with lsimpC := mp, eqvC := s.eqvC.insert (l, r) false })
-            | some true =>
-              match Level.leqCore Level.defaultFuel rs ls 0 with
-              | some b => (some b, { s with lsimpC := mp, eqvC := s.eqvC.insert (l, r) b })
-              | none => (none, { s with lsimpC := mp })
-            | none => (none, { s with lsimpC := mp }) := rfl
-  rw [h]
+          set { s with eqvC := s.eqvC.insert (l, r) (Level.isEquiv l r) }
+          pure (Level.isEquiv l r)) := by
+  rw [isEquivLM]
   split
   · rfl
   · funext s
     simp only [bind, StateT.bind, get, getThe, MonadStateOf.get, StateT.get, set,
       modifyGet, MonadStateOf.modifyGet, StateT.modifyGet, pure, Except.pure, Except.bind]
-    cases h : s.eqvC[(l, r)]? with
-    | some b => rfl
-    | none =>
-      simp only
-      generalize simplifyMemo s.lsimpC l = p1
-      generalize simplifyMemo p1.snd r = p2
-      by_cases hc : (p1.fst == p2.fst) = true
-      · simp only [hc, ↓reduceIte]; rfl
-      · simp only [hc, ↓reduceIte, Bool.false_eq_true]
-        cases Level.leqCore Level.defaultFuel p1.fst p2.fst 0 with
-        | none => rfl
-        | some b1 =>
-          cases b1
-          · rfl
-          · cases Level.leqCore Level.defaultFuel p2.fst p1.fst 0 <;> rfl
-
-/-- `Level.isEquiv` in the shape the cascade decides it. -/
-theorem isEquiv_cascade_eq (l r : Level) :
-    Level.isEquiv l r =
-      if Level.simplify l = Level.simplify r then some true else
-      match Level.leqCore Level.defaultFuel (Level.simplify l) (Level.simplify r) 0 with
-      | none => none
-      | some false => some false
-      | some true => Level.leqCore Level.defaultFuel (Level.simplify r) (Level.simplify l) 0 := by
-  rw [Level.isEquiv_eq_withoutPtr]
-  split
-  · rfl
-  · simp only [Level.leq, Bind.bind, Option.bind]
-    cases Level.leqCore Level.defaultFuel (Level.simplify l) (Level.simplify r) 0 with
-    | none => rfl
-    | some b1 => cases b1 <;> rfl
+    cases s.eqvC[(l, r)]? <;> rfl
 
 /-- The `isEquiv` result cache: a hit is certified by the `eqvC`
-clause, a miss runs the spec's `simplify`/`leqCore` cascade through the
-`lsimpC` memo. -/
+clause, a miss runs the spec. -/
 theorem isEquivLM_spec (hs : CSOK mode eager env s₀) (l r : Level) :
     ⦃fun s => s = s₀⦄ isEquivLM l r
     ⦃fun ob s' => CSOK mode eager env s' ∧ ob = Level.isEquiv l r; ⊤⦄ := by
-  sym only [conleche_grind, Level.isEquiv_of_beq, isEquiv_cascade_eq,
-      CSOK.withLsimp, CSOK.withLsimpEqv] =>
+  sym only [conleche_grind, Level.isEquiv_of_beq, CSOK.withEqv] =>
     vcgen [isEquivLM_eq] <;> finish
 
-/-- `Level.isEquivList`'s step as one `match`. -/
+/-- `Level.isEquivList`'s step as the cached twin branches. -/
 theorem isEquivList_cons (l r : Level) (ls rs : List Level) :
     Level.isEquivList (l :: ls) (r :: rs) =
-      match Level.isEquiv l r with
-      | none => none
-      | some false => some false
-      | some true => Level.isEquivList ls rs := by
+      if Level.isEquiv l r then Level.isEquivList ls rs else false := by
   rw [Level.isEquivList]
-  cases Level.isEquiv l r with
-  | none => rfl
-  | some b => cases b <;> rfl
+  cases Level.isEquiv l r <;> rfl
 
 /-- Pointwise `isEquivLM`. -/
 theorem isEquivListLM_spec :
@@ -458,7 +347,7 @@ theorem CSOK.ruleBody_hit {s : CState} {c j : Name} {us : List Level}
     (hfind : env.find? c = some (.recInfo cv mI rP isK rules))
     (hrl : rules.find? (fun r' => r'.ctor == j) = some rl) (hs : CSOK mode eager env s)
     (hne : s.ruleBodyAt[(c, j, us)]? ≠ none) :
-    s.ruleBodyAt[(c, j, us)]? = some ((rl.rhs.lamBody (rP + rl.nfields)).instantiateLevelParams cv.levelParams us) := by
+    s.ruleBodyAt[(c, j, us)]? = some (rl.foldedBody c cv.levelParams us rP) := by
   obtain ⟨i, hl⟩ := Option.ne_none_iff_exists'.mp hne
   obtain ⟨cv', mI', rP', isK', rules', rl', hfind', hrl', hrel⟩ := hs.ruleBody c j us i hl
   rw [hfind] at hfind'; cases hfind'; rw [hrl] at hrl'; cases hrl'; rw [hl, hrel.erase]
@@ -468,12 +357,12 @@ theorem CSOK.ruleBody_insert {s : CState} {c j : Name} {us : List Level}
     (hfind : env.find? c = some (.recInfo cv mI rP isK rules))
     (hrl : rules.find? (fun r' => r'.ctor == j) = some rl) (hs : CSOK mode eager env s) :
     CSOK mode eager env { s with ruleBodyAt := (s.ruleBodyAt.insert (c, j, us)
-      ((rl.rhs.lamBody (rP + rl.nfields)).instantiateLevelParams cv.levelParams us)) } :=
+      (rl.foldedBody c cv.levelParams us rP)) } :=
   { hs with
     ruleBody := fun c' j' us' => HashMap.insert_backed
       (P := fun k i => ∃ cv mI rP isK rules rl, env.find? k.1 = some (.recInfo cv mI rP isK rules) ∧
         rules.find? (fun r' => r'.ctor == k.2.1) = some rl ∧
-        RelC i ((rl.rhs.lamBody (rP + rl.nfields)).instantiateLevelParams cv.levelParams k.2.2))
+        RelC i (rl.foldedBody k.1 cv.levelParams k.2.2 rP))
       (i := (c, j, us)) (fun k v => hs.ruleBody k.1 k.2.1 k.2.2 v)
       ⟨cv, mI, rP, isK, rules, rl, hfind, hrl, RelC.refl _⟩ (c', j', us') }
 
@@ -485,10 +374,11 @@ theorem ruleBodyAtM_spec_of_find (hs : CSOK mode eager env s₀) {cI jI c j : Na
     (hrl : rules.find? (fun r' => r'.ctor == j) = some rl) :
     ⦃fun s => s = s₀⦄ ruleBodyAtM (mkFEnv env) cI jI c j us
     ⦃fun i s' => CSOK mode eager env s' ∧
-      i = (rl.rhs.lamBody (rP + rl.nfields)).instantiateLevelParams cv.levelParams us; ⊤⦄
+      i = rl.foldedBody c cv.levelParams us rP; ⊤⦄
         := by
   sym only [conleche_grind,
-      CSOK.ruleBody_hit (mode := mode) (eager := eager) hfind hrl, CSOK.ruleBody_insert hfind hrl] =>
+      CSOK.ruleBody_hit (mode := mode) (eager := eager) hfind hrl, CSOK.ruleBody_insert hfind hrl,
+      Expr.foldPrefixC_eqP, RecRule.foldedBody] =>
     vcgen [ruleBodyAtM, instLevelParamsM] <;> finish
 
 /-- The rule a recursor stores for constructor `cj` (the lookup's `fun`
@@ -502,7 +392,7 @@ under its `rP + nfields` λs, at levels `us`. -/
   match env.find? c with
   | some (.recInfo cv _ rP _ rules) =>
     match findRule rules j with
-    | some rl => some ((rl.rhs.lamBody (rP + rl.nfields)).instantiateLevelParams cv.levelParams us)
+    | some rl => some (rl.foldedBody c cv.levelParams us rP)
     | none => none
   | _ => none
 

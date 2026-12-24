@@ -78,10 +78,10 @@ variable {pins : List ConLeche.NatOpPinSet}
   from a model valued as the base off the stored names (`OffBase`, so the claims hold at it:
   `checkSound`) with coverage and `NatFacts`, the checked block's run gives a model at the
   installed environment agreeing with the input on the prefix, with coverage and `NatFacts`.
-  It is the old `declBlock` (`Model/Inductives/BlockRunFacts.lean`) on values: the new
-  constants' type laws, the constructors' arity laws, the recursors' rules (`RecRules`), the
-  tables' tower laws (`TowerOk`), the block's lfp record (`EnvModel.addLfp`) and the
-  transports of the prefix's laws are all inside the produced `EnvModel`.
+  Proved by `blockInstall` (`Model/Inductives/Install.lean`): the new constants' type
+  laws, the constructors' arity laws, the recursors' rules (`RecRules`), the tables' tower
+  laws (`TowerOk`), the block's lfp record (`EnvModel.addLfp`) and the transports of the
+  prefix's laws are all inside the produced `EnvModel`.
 * `basis_cover`, `quot_cover` — **coverage across the steps that store an inductive but are
   not the uniform install**: a pinned block (whose model is L4's `basisS_at_*K`, recording the
   datum `BasisDatum`) and a quotient record (`basisS_at_quot`, storing `Quot` and `Quot.mk`).

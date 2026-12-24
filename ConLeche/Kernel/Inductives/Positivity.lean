@@ -206,8 +206,7 @@ cases are the monotonicity induction's:
 
 **No basis special-casing** but one: `Quot`, stored as an `.indInfo`
 yet no inductive for official, is a "non valid occurrence" as a
-container head.  The pinned `Eq`/`Nat`/`Empty`/`False` (and the
-stream's `And`) are read from the environment like any stored inductive
+container head.  The pinned `Eq`/`Nat`/`Empty`/`False` are read from the environment like any stored inductive
 — their constructors are `.ctorInfo` records with parameter counts.
 The parameter-free ones never reach the container case; `Eq` (two
 parameters, `α` and `a`, as official) always ends in official's
@@ -632,7 +631,7 @@ def nestInstType (ctx : NestCtx) (ops : CheckerOps m) (env : Env) (hi : Nat) (ke
   if ty.piBinders.1.any (fun b => b.nestOcc ctx.names ctx.nP hi) then
     throw (.invalid "nested positivity: a container's index telescope mentions the block \
       (official: unknown constant)")
-  unless ← liftFueled "level comparison" (Level.isEquiv s ctx.sort) do
+  unless Level.isEquiv s ctx.sort do
     throw (.invalid "nested positivity: mutually inductive types must live in the \
       same universe")
   pure (ty.piBinders.1.length, ty)
@@ -898,8 +897,7 @@ def nestCont (ctx : NestCtx) (ops : CheckerOps m) (env : Env)
   -- `Quot` is stored as an `.indInfo` but is no inductive for
   -- official (`is_nested_inductive_app` asks `is_inductive()`):
   -- the one name read here.  Every other basis type (`Eq`, `Nat`,
-  -- `Empty`, `False`, and `And`) is a container like any stored
-  -- inductive.
+  -- `Empty`, `False`) is a container like any stored inductive.
   if n == quotName then throw nestNonValid
   unless (args.take q.1).all (fun x => x.bvarB == 0 && x.fvarB ≤ ctx.hiAt prog.length) do
     throw (.invalid "nested positivity: nested inductive datatypes parameters \

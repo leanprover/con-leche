@@ -31,10 +31,9 @@ check phase with its thread pool (`checkDeclsIO`,
 
 /-- Exit codes follow the lean kernel arena convention: 0 all
 declarations accepted, 1 a declaration was rejected as invalid or the
-export holds a string that is no `String` (`ScanErr.toError`), 2 the
-checker declined (positively detected an unsupported feature), 3 bad
-usage, other malformed input, or an internal failure of unclear
-cause. -/
+export is not in its format (`ScanErr.toError`), 2 the checker
+declined (positively detected an unsupported feature), 3 bad usage, an
+unreadable input, or an internal failure of unclear cause. -/
 def ConLeche.CheckError.exitCode : CheckError → UInt8
   | .notImplemented _ => 2
   | .invalid _ => 1
@@ -283,7 +282,7 @@ def checkMainG {μ : Type → Type} [CheckerIO μ] (input : Input) (mode : Check
       | .verified => "--verified"
       | .trusted => "--trusted"
     -- THE BUILT-IN PRELUDE (`ConLeche/Frontend/Prelude.lean`): the
-    -- pinned basis blocks, `Bool` and `And`, parsed from the
+    -- pinned basis blocks and `Bool`, parsed from the
     -- committed `pins/<toolchain>.prelude.ndjson`.  `preparePrelude`
     -- PREPENDS them to the parsed stream, so the fold
     -- checks them first and unconditionally; a stream's own copy of
@@ -292,17 +291,13 @@ def checkMainG {μ : Type → Type} [CheckerIO μ] (input : Input) (mode : Check
     -- corrupted build, reported before any input is read.
     let prelude ← match Frontend.builtinPreludeE with
       | .ok p => pure p
-      | .error (.internal msg, line) =>
-        diagLine s!"con-leche: the built-in prelude does not parse (line \
+      | .error (.internal msg, line) | .error (.invalid msg, line) =>
+        diagLine s!"con-leche: the built-in prelude is not a valid export (line \
           {line}: {msg}); regenerate it with `lake exe natop-pins-export` \
           ({modeTag})"
         return 3
       | .error (.notImplemented what, _) =>
         diagLine s!"con-leche: the built-in prelude is unsupported ({what}); \
-          regenerate it with `lake exe natop-pins-export` ({modeTag})"
-        return 3
-      | .error (.invalid what, _) =>
-        diagLine s!"con-leche: the built-in prelude contradicts itself ({what}); \
           regenerate it with `lake exe natop-pins-export` ({modeTag})"
         return 3
     -- Streaming frontend: the parse reads the file line by line, so

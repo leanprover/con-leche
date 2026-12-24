@@ -11,8 +11,8 @@ public section
 datum alone (the readout algebra and the `inter`/`bindZ` algebra).
 This file proves how it relates to `Level`:
 
-* **Soundness of the readout** — `zeronessOf_sound`:
-  `(zeronessOf l).holds φ = (eval φ l == 0)`.
+* **Soundness of the readout** — `zeronessOf_sound` (in
+  `ConLeche.Verify.Level`): `(zeronessOf l).holds φ = (eval φ l == 0)`.
 * **The substitution pushforward** — `zeronessOf_subst`:
   `zeronessOf (subst ks vs l) = substPW ks vs (zeronessOf l)`, an
   *equality* of data (`bindZ` distributes over `inter`).
@@ -24,34 +24,10 @@ This file proves how it relates to `Level`:
 
 namespace ConLeche.PropWhen
 
-/-! ## Soundness of the readout -/
+/-! ## Soundness of the readout
 
-
-private theorem beq_zero_and (x y : Nat) :
-    ((x == 0) && (y == 0)) = (Max.max x y == 0) := by
-  cases hx : x == 0 <;> cases hy : y == 0 <;> simp_all <;> omega
-
-theorem zeronessOf_sound (φ : Name → Nat) :
-    ∀ l : Level, (Level.zeronessOf l).holds φ = (Level.eval φ l == 0)
-  | .zero => by simp [Level.zeronessOf, Level.eval]
-  | .succ l => by simp [Level.zeronessOf, Level.eval]
-  | .param n => by simp [Level.zeronessOf, Level.eval]
-  | .max a b => by
-    rw [Level.zeronessOf, holds_inter, zeronessOf_sound φ a,
-      zeronessOf_sound φ b, beq_zero_and]
-    rfl
-  | .imax a b => by
-    rw [Level.zeronessOf, zeronessOf_sound φ b]
-    show _ = ((if Level.eval φ b = 0 then 0
-      else Max.max (Level.eval φ a) (Level.eval φ b)) == 0)
-    by_cases hb : Level.eval φ b = 0
-    · simp [hb]
-    · have hm : ¬ Max.max (Level.eval φ a) (Level.eval φ b) = 0 := by
-        omega
-      have h1 : (Level.eval φ b == 0) = false := by simpa using hb
-      have h2 : (Max.max (Level.eval φ a) (Level.eval φ b) == 0) = false :=
-        by simpa using hm
-      rw [h1, ite_eq_right hb, h2]
+`zeronessOf_sound` is in `ConLeche.Verify.Level` (the level comparison
+uses it). -/
 
 end ConLeche.PropWhen
 
@@ -80,23 +56,6 @@ theorem zeroWhereZero_sound {s u : Level} (h : Level.zeroWhereZero s u = true)
         exact hps n (by simpa using h n hn)
       have : (Level.eval φ u == 0) = true := huh ▸ hq
       simpa using this
-
-/-- A level zero at every valuation is seen to be: its zero-ness datum needs no
-parameter to vanish. -/
-theorem isAlwaysZero_of_eval {s : Level} (h : ∀ ψ : Name → Nat, Level.eval ψ s = 0) :
-    s.isAlwaysZero = true := by
-  have hh : ∀ ψ : Name → Nat, (Level.zeronessOf s).holds ψ = true := fun ψ => by
-    rw [PropWhen.zeronessOf_sound, h ψ]; rfl
-  unfold Level.isAlwaysZero
-  generalize Level.zeronessOf s = pw at hh
-  cases pw with
-  | never => exact nomatch hh (fun _ => 0)
-  | ifAllZero ps =>
-    cases ps with
-    | nil => rfl
-    | cons p ps =>
-      have := hh (fun _ => 1)
-      simp [PropWhen.holds] at this
 
 open ConLeche.PropWhen
 
@@ -139,8 +98,7 @@ theorem subst_go_map (σ : Level → Level) :
       show _ = σ (if p = n then v else subst.go ps vs n)
       simp [h]
 
-/-- Composition of datum instantiations, under the same
-parameter-definedness the level side's `substFn_map_subst` has: parameters
+/-- Composition of datum instantiations when the parameters
 of the datum are covered by the inner substitution. -/
 theorem substPW_comp {ks : List Name} {us : List Level}
     {ps : List Name} {vs : List Level} {pw : PropWhen}

@@ -10,7 +10,6 @@ ConLeche.BasisKind.decls
 ConLeche.ConstantInfo.atLps
 ConLeche.ConstantVal.atLps
 ConLeche.RecRuleFire.atLps
-ConLeche.andPinOk
 ConLeche.basisNameHit
 ConLeche.basisNamesError
 ConLeche.basisNamesOk
@@ -28,17 +27,6 @@ ConLeche.quotPinHitAt
 ConLeche.quotPinOf
 ConLeche.quotPredsOk
 ConLeche.quotStoredLifted
-
-# ConLeche.Kernel.Basis.And — the And pins (constants)
-ConLeche.andIntroName
-ConLeche.andIntroRaw
-ConLeche.andPin
-ConLeche.andPinNames
-ConLeche.andRaw
-ConLeche.andRecMinor
-ConLeche.andRecMotive
-ConLeche.andRecName
-ConLeche.andRecRaw
 
 # ConLeche.Kernel.Basis.Builder — the basis term builders (constants)
 ConLeche.BasisDSL.ap2
@@ -79,7 +67,6 @@ ConLeche.charOfNatName
 ConLeche.stringOfListName
 ConLeche.byteArrayIsValidUTF8Name
 ConLeche.stringOfByteArrayName
-ConLeche.andName
 ConLeche.arrayMkName
 ConLeche.arrayName
 ConLeche.byteArrayMkName
@@ -135,18 +122,11 @@ ConLeche.quotSoundA
 ConLeche.quotSoundAOf
 ConLeche.quotSortOf
 
-# ConLeche.Kernel.Canon — the basis records' canonical comparison (fixed small terms)
+# ConLeche.Kernel.Canon — pointer-first comparison of records (fixed small terms)
 ConLeche.ConstantInfo.beqP
-ConLeche.ConstantInfo.canonEqFast
 ConLeche.ConstantVal.beqP
-ConLeche.ConstantVal.canonEqFast
 ConLeche.RecRule.beqP
 ConLeche.RecRuleFire.beqP
-ConLeche.canonEqListFast
-ConLeche.canonExprEqFast
-ConLeche.canonLevel
-ConLeche.canonNameMap
-ConLeche.canonRulesEqFast
 ConLeche.listBeqBy
 
 # ConLeche.Kernel.Checker — Nat-op equation tables and their certification loop (runs the cached knot)
@@ -180,7 +160,6 @@ ConLeche.Expr.natPred?
 ConLeche.checkFuel
 ConLeche.defeqLoopFuel
 ConLeche.bindersFuel
-ConLeche.liftFueled
 ConLeche.projIndexedStructLike
 ConLeche.projMissError
 ConLeche.unitLikeFuel
@@ -200,7 +179,6 @@ ConLeche.isValidUTF8TyOk
 ConLeche.stringOfByteArrayTyOk
 ConLeche.Expr.ioNeutral
 ConLeche.Expr.isNatSuccApp
-ConLeche.andRescueSlotsOf
 ConLeche.arrayMkTyOk
 ConLeche.arrayTyOk
 ConLeche.boolFalseName
@@ -308,13 +286,12 @@ ConLeche.ReducibilityHint.sameRegular
 ConLeche.instDecidableEqIndCaps.decEq
 ConLeche.instDecidableEqIndFlags
 ConLeche.instDecidableEqIndFlags.decEq
-ConLeche.instDecidableEqRecRule.decEq
 ConLeche.instDecidableEqRecRuleFire.decEq
 ConLeche.instDecidableEqReducibilityHint.decEq
 ConLeche.instInhabitedConstantVal.default
 ConLeche.instInhabitedDeclaration.default
 
-# ConLeche.Kernel.Expr — the Expr/Level data structure: constructors and computed fields, the executed equality (beqMemo, its pointer and hash guards; Level.decEqPtr and Literal's pointer-first instance at the leaves, the literal hash below 2^64; Expr's instance, which runs decEqPtr; the structural Expr.decEq only as ptrDecStruct's fallback, behind a pointer test that answers true at both its sites)
+# ConLeche.Kernel.Expr — the Expr/Level data structure: constructors and computed fields, the executed equality (beqMemo, its pointer and hash guards; Level.decEqPtr and Literal's pointer-first instance at the leaves, Expr's instance, which runs decEqPtr; the structural Expr.decEq only as ptrDecStruct's fallback (through decEqB, its borrowing wrapper), behind a pointer test that answers true at both its sites)
 ConLeche.Expr.BeqSt.record
 ConLeche.Expr.BeqSt.recordEq
 ConLeche.Expr.EqPair.dflt
@@ -325,6 +302,7 @@ ConLeche.Expr.bvar
 ConLeche.Expr.bvarPool
 ConLeche.Expr.const
 ConLeche.Expr.decEq
+ConLeche.Expr.decEqB
 ConLeche.Expr.forallE
 ConLeche.Expr.fvar
 ConLeche.Expr.instDecidableEq
@@ -347,8 +325,6 @@ ConLeche.Literal.hash
 ConLeche.levelHasParam
 ConLeche.levelsHash
 ConLeche.levelsHaveParam
-ConLeche.natHash
-ConLeche.natHashWordBound
 
 # ConLeche.Kernel.ExprOps — O(spine) readers (getAppFn, mkAppN, piResult, stripPis, peelPis, lamBody: the ι step's peel, once per rule and declaration) and the field-read guards (bvarB, fvarB, looseBVarsBounded, hasFvar)
 ConLeche.Expr.bvarBoundGo
@@ -374,7 +350,6 @@ ConLeche.byteTableOkF
 ConLeche.litProjF?
 ConLeche.FBase.find?
 ConLeche.FBase.findTable?
-ConLeche.FEnv.andRescueSlotsF
 ConLeche.FEnv.find?
 ConLeche.FEnv.findProj?
 ConLeche.FEnv.findTable?
@@ -391,18 +366,42 @@ ConLeche.natLitSupportedF
 ConLeche.natOpGuardF
 ConLeche.strLitNames
 
-# ConLeche.Kernel.Level — the level algorithms (levels are small trees; the cached tier memoises them by level, the official kernel runs the same walks)
+# ConLeche.Kernel.Level — the level algorithms (levels are small; the cheap stage `flat` comes first, the normal form is built once per level node within a comparison (`normGo`, memoised per max/imax node), the cached tier memoises the verdicts by level, the official kernel runs the same walks)
 ConLeche.Expr.instantiateLevelParams
+ConLeche.Level.Memo.empty
+ConLeche.Level.NF.conds
+ConLeche.Level.NF.empty
+ConLeche.Level.NF.extend
+ConLeche.Level.NF.imax
+ConLeche.Level.NF.minimize
+ConLeche.Level.NF.shift
+ConLeche.Level.NF.undominated
+ConLeche.Level.NF.union
+ConLeche.Level.addCond
+ConLeche.Level.addCondOf
+ConLeche.Level.addOffset
 ConLeche.Level.allParamsDefined
-ConLeche.Level.byCases
-ConLeche.Level.combining
-ConLeche.Level.imaxRules
+ConLeche.Level.condOf
+ConLeche.Level.extKey
+ConLeche.Level.flat
+ConLeche.Level.flatIns
+ConLeche.Level.flatPrune
+ConLeche.Level.flatSucc
+ConLeche.Level.flatToLevel
+ConLeche.Level.guardUnion
 ConLeche.Level.isAlwaysZero
 ConLeche.Level.isEquiv
+ConLeche.Level.isEquivNF
+ConLeche.Level.isSimple
 ConLeche.Level.leq
-ConLeche.Level.leqCore
-ConLeche.Level.rest
-ConLeche.Level.simplify
+ConLeche.Level.leqNF
+ConLeche.Level.nameCmp
+ConLeche.Level.nameLt
+ConLeche.Level.normGo
+ConLeche.Level.normLe
+ConLeche.Level.pieceLe
+ConLeche.Level.simpleLe
+ConLeche.Level.simpleView
 ConLeche.Level.subst
 ConLeche.Level.subst.go
 ConLeche.Level.substPW
@@ -429,8 +428,8 @@ ConLeche.Name.render
 ConLeche.Name.str
 ConLeche.instDecidableEqName
 
-# ConLeche.Kernel.NatHash — the vendored C hash of a literal at or above 2^64 (`@[extern]`, lean4#16146), once per literal node at construction
-ConLeche.natBigHash
+# ConLeche.Kernel.NatHash — the runtime's hash of a literal (`@[extern "lean_nat_hash"]`, lean4#16146), once per literal node at construction
+ConLeche.natHash
 
 # ConLeche.Kernel.PropRead — propIrrelI's fast arms: head-only reads of spines and telescopes (they are that fast path)
 ConLeche.Expr.binderDom

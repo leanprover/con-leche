@@ -10,15 +10,14 @@ public section
 
 The syntactic half of `Model/BasisRename.lean`, moved out so that the value form
 (`Model/BasisRename.lean`) reads it without the `Term` reading: what a copy of a pin has of its
-pin (`PinCopy.cv`/`type_eq`/`inst`/`kind`/`ctor`/`ind`/`recr`), the relation on one constant
-(`ConstRen.len`/`inst`/`ctor`/`ind`), the positional level assignments (`substFn_pos`,
-`substFn_map_param_agree`), and the stored data a renaming keeps (`ProjOkT.ren`,
+pin (`PinCopy.cv`/`type_eq`/`inst`/`kind`/`ctor`/`recr`), the relation on one constant
+(`ConstRen.len`/`inst`/`ctor`), and the stored data a renaming keeps (`ProjOkT.ren`,
 `RecCtorsStored.ren`, `natOpGuard_ren`, `natOpDepsOk_ren`).
 -/
 
 namespace ConLeche.Verify
 
-open ConLeche (Env Expr Name Level ConstantInfo ConstantVal RecRule IndCaps
+open ConLeche (Env Expr Name Level ConstantInfo ConstantVal RecRule
   reservedBasisNames pinnedInfo)
 
 variable {env env' : Env}
@@ -124,23 +123,6 @@ theorem PinCopy.ctor {cv : ConstantVal} {nP nF : Nat} {T : Name}
     exact ⟨_, h2⟩
   | _ => exact nomatch h.kind
 
-/-- A copy of an inductive's pin is an inductive. -/
-theorem PinCopy.ind {cv : ConstantVal} {caps : IndCaps}
-    (h : PinCopy (.indInfo cv caps) pin) (h' : PinCopy c' pin) :
-    ∃ cv' caps', c' = .indInfo cv' caps' ∧ caps' = caps := by
-  have h1 := h.1
-  have h2 := h'.1
-  generalize c'.toConstantVal.levelParams = ps' at h2
-  have hps : (ConstantInfo.indInfo cv caps).toConstantVal.levelParams = cv.levelParams := rfl
-  rw [hps] at h1
-  cases pin with
-  | indInfo cvp cp =>
-    simp only [ConstantInfo.atLps] at h1 h2
-    injection h1 with _ e2
-    subst e2
-    exact ⟨_, _, h2, rfl⟩
-  | _ => exact nomatch h.kind
-
 /-- What a recursor's copy has of the rules. -/
 theorem PinCopy.recr {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
     (h : PinCopy (.recInfo cv mI rP isK rules) pin) (h' : PinCopy c' pin)
@@ -225,33 +207,6 @@ theorem ConstRen.ctor {cv : ConstantVal} {nP nF : Nat} {T : Name}
   rcases h with rfl | ⟨-, _, h1, h2⟩
   · exact ⟨_, rfl⟩
   · exact h1.ctor h2
-
-theorem ConstRen.ind {cv : ConstantVal} {caps : IndCaps} {c' : ConstantInfo}
-    (h : ConstRen (.indInfo cv caps) c') : ∃ cv' caps', c' = .indInfo cv' caps' := by
-  rcases h with rfl | ⟨-, _, h1, h2⟩
-  · exact ⟨_, _, rfl⟩
-  · obtain ⟨cv', caps', he, -⟩ := h1.ind h2
-    exact ⟨cv', caps', he⟩
-
-/-- A renamed list's values read the new names only. -/
-theorem substFn_map_param_agree {ψ₁ ψ₂ : Name → Nat} :
-    ∀ {ks ps : List Name}, ks.length = ps.length → (∀ q ∈ ps, ψ₁ q = ψ₂ q) →
-      ∀ p ∈ ks, Level.substFn ψ₁ ks (ps.map Level.param) p
-        = Level.substFn ψ₂ ks (ps.map Level.param) p
-  | k :: ks, q :: ps, hl, hag, p, hp => by
-    simp only [List.map_cons, Level.substFn]
-    by_cases h : k = p
-    · rw [ite_eq_left h, ite_eq_left h]
-      simpa [Level.eval] using hag q List.mem_cons_self
-    · rw [ite_eq_right h, ite_eq_right h]
-      have hp' : p ∈ ks := by
-        rcases List.mem_cons.mp hp with rfl | h'
-        · exact absurd rfl h
-        · exact h'
-      exact substFn_map_param_agree (Nat.succ.inj hl)
-        (fun x hx => hag x (List.mem_cons_of_mem _ hx)) p hp'
-  | [], _, _, _, _, hp => absurd hp List.not_mem_nil
-  | _ :: _, [], hl, _, _, _ => nomatch hl
 
 theorem find_ctor_ren (h : RenEnv env env') {x : Name} {cvj : ConstantVal} {a b : Nat} {T : Name}
     (hf : env.find? x = some (.ctorInfo cvj a b T)) :

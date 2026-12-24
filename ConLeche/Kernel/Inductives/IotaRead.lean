@@ -103,8 +103,8 @@ decides equal and its parts so related. -/
 def Expr.lvlEq (a b : Expr) : Bool :=
   a == b ||
   match a, b with
-  | .sort u, .sort v => Level.isEquiv u v == some true
-  | .const n us, .const m vs => n == m && Level.isEquivList us vs == some true
+  | .sort u, .sort v => Level.isEquiv u v
+  | .const n us, .const m vs => n == m && Level.isEquivList us vs
   | .app f a, .app g b => Expr.lvlEq f g && Expr.lvlEq a b
   | .lam t b, .lam t' b' => Expr.lvlEq t t' && Expr.lvlEq b b'
   | .forallE t b, .forallE t' b' => Expr.lvlEq t t' && Expr.lvlEq b b'

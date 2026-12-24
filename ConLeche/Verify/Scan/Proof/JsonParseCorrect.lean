@@ -241,7 +241,7 @@ theorem fromUTF8_eq_some_iff (bs : List UInt8) (s : String) :
     String.fromUTF8? ⟨⟨bs⟩⟩ = some s ↔ bs = s.toList.flatMap String.utf8EncodeChar := by
   have key : ∀ (t : String), t.toByteArray.data.toList = t.toList.flatMap String.utf8EncodeChar := by
     intro t
-    rw [← String.utf8Encode_toList, List.utf8Encode, List.toList_data_toByteArray]
+    rw [← String.utf8Encode_toList, List.utf8Encode]
   unfold String.fromUTF8?
   constructor
   · intro h

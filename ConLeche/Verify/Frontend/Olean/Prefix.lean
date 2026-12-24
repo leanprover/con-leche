@@ -498,6 +498,26 @@ theorem bytesAt (hs : Region.Sub P r n) {c : Nat} (h : P.Good c) :
       simp [hf]
   · rfl
 
+theorem bigAt (hs : Region.Sub P r n) {c : Nat} (h : P.Good c) :
+    r.bigAt c = P.bigAt c := by
+  simp only [Region.bigAt, hs.tag h, hs.nobjs h, hs.endE h]
+  split
+  · have hle := hs.endLe c
+    by_cases hc : c + 16 ≤ P.fileEnd c
+    · rw [hs.u64 _ (by omega)]
+      generalize (rdU64 P.bytes (c + 8)).toNat = sz
+      by_cases hb : (decide (8 ≤ sz) && sz % 8 == 0 && decide (c + 24 + sz ≤ P.fileEnd c)) = true
+      · simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hb
+        rw [hs.u64 _ (by omega), limbs_congr _ _ fun i h1 h2 => hs.u64 i (by omega)]
+      · have hb' := Bool.eq_false_iff.mpr hb
+        simp only [hb', Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+    · have hf : ∀ k : Nat, decide (c + 24 + k ≤ P.fileEnd c) = false := by
+        intro k
+        simp only [decide_eq_false_iff_not]
+        omega
+      simp [hf]
+  · rfl
+
 theorem bytesP (hs : Region.Sub P r n) {g : Nat} (hg : g ≤ n) (v : UInt64) :
     r.bytesP g v = P.bytesP g v := by
   simp only [Region.bytesP, hs.down hg]
@@ -512,7 +532,9 @@ theorem natP (hs : Region.Sub P r n) {g : Nat} (hg : g ≤ n) (v : UInt64) :
   · rfl
   · cases hd : P.down g v with
     | none => rfl
-    | some c => exact hs.mpzAt (hs.good_of_down hd) v
+    | some c =>
+      have hc := hs.good_of_down hd
+      simp only [hs.segEq c (by have := hs.lt hc; omega), hs.bigAt hc, hs.mpzAt hc v]
 
 theorem strP (hs : Region.Sub P r n) {g : Nat} (hg : g ≤ n) (v : UInt64) :
     r.strP g v = P.strP g v := by

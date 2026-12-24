@@ -16,10 +16,10 @@ import ConLeche.Model.Rules.InferSoundG
 public section
 
 /-!
-# The ι rule and the three stuck-major rescues over `eval` (task NOTERM, wave B)
+# The ι rule and the two stuck-major rescues over `eval` (task NOTERM, wave B)
 
 `Model/Rules/IotaSound.lean` on values.  One lemma per constructor: `Red.iota`,
-`Red.rescueK`, `Red.rescueEta`, `Red.rescueAnd`.
+`Red.rescueK`, `Red.rescueEta`.
 
 **The ι step** reads the stored recursor's fired contract `RecRuleLaw` and its case-split
 facts `RecRuleExtra` (`Model/Env/Laws.lean`) at the redex's values: the recursor's spine fits
@@ -34,10 +34,11 @@ point), and the comparisons the step ran give the index pin ((U)).  A nested rul
 the residual's index arguments read as the constructor type's trailing spine under the
 constructor's values.
 
-**The rescues.**  The K and `And` rescues fabricate from a major that is a proof (`PropPt`): the
+**The rescues.**  The K rescue fabricates from a major that is a proof (`PropPt`): the
 major is the point, and the conditional claim is vacuous.  The structure-η rescue is structure
-η's stuck side (`DefEq.structEta_sound`): the η law makes the major its fabrication, the
-coherence law fits the fabricated spine.
+η's stuck side (`DefEq.structEta_sound`), at every instance of the family, a proposition
+included: the η law makes the major its fabrication, the coherence law fits the fabricated
+spine.
 
 The conclusions are the CONDITIONAL `RedSem` (as in the old tier): the ι step reads the
 recursor's fit off the redex not being the point, and the rescues off the major not being it.
@@ -295,32 +296,6 @@ theorem Red.rescueK_sound {env : Env} (m : EnvModel V env) {d : Nat}
   obtain ⟨hftp, hsubtp, hX⟩ := htp hfM
   exact absurd (hpt hftp σ _ (hσ.of_subset hsubtp) (hX σ hσ hg).1) hne
 
-/-- **The `And` rescue**: as the K rescue, the major is a proof, the point at every
-valuation. -/
-theorem Red.rescueAnd_sound {env : Env} (m : EnvModel V env) {d : Nat}
-    {major tm tmaj fab tp : Expr} {recName : Name} {cv : ConstantVal}
-    {mI rP : Nat} {isK : Bool} {rl : RecRule} {cvj : ConstantVal} {cnP cnF : Nat}
-    {ust : List Level} {cvT : ConstantVal} {caps : IndCaps}
-    (_hrec : env.find? recName = some (.recInfo cv mI rP isK [rl]))
-    (_hctor : env.find? rl.ctor = some (.ctorInfo cvj cnP cnF ConLeche.andName))
-    (_hind : env.find? ConLeche.andName = some (.indInfo cvT caps))
-    (_htm : InferSemIO m.M φ d major tm) (_htmaj : RedSem m.M φ d tm tmaj)
-    (_hthead : tmaj.getAppFn = .const ConLeche.andName ust)
-    (_hlen : tmaj.getAppArgs.length = cnP)
-    (_hlv : cvj.levelParams.length = ust.length)
-    (_hslots : ConLeche.andRescueSlots env rl.ctor cnP = true)
-    (_hfab : fab = Expr.mkAppN (.const rl.ctor ust)
-      (tmaj.getAppArgs ++ [.proj ConLeche.andName 0 major, .proj ConLeche.andName 1 major]))
-    (hws : fab.wscopedB d = true) (hb : fab.looseBVarsBounded 0 = true)
-    (hlv' : fab.fvarLeaves.all (fun l => major.fvarLeaves.contains l) = true)
-    (htp : InferSemIO m.M φ d major tp) (hpt : PropPt m.M φ d tp) :
-    RedSem m.M φ d major fab := by
-  intro hfM
-  obtain ⟨hfF, hsub⟩ := fab_frame hfM hws hb hlv'
-  refine ⟨hfF, hsub, fun σ hσ hg hne => ?_⟩
-  obtain ⟨hftp, hsubtp, hX⟩ := htp hfM
-  exact absurd (hpt hftp σ _ (hσ.of_subset hsubtp) (hX σ hσ hg).1) hne
-
 /-- **The structure-η rescue**: structure η's stuck side.  The major's io type is a type that
 reduces to the family at its parameters, so the major is a member there (`IORel.mem_of_red`);
 the η law makes it the table's constructor at the parameters and its projections (the
@@ -436,7 +411,7 @@ theorem Red.rescueEta_sound {env : Env} (m : EnvModel V env) {d : Nat}
 /-! ## The ι step -/
 
 theorem length_eq_of_isEquivList {us vs : List Level}
-    (h : ConLeche.Level.isEquivList us vs = some true) : us.length = vs.length := by
+    (h : ConLeche.Level.isEquivList us vs = true) : us.length = vs.length := by
   have := congrArg List.length (lv_eq_of_isEquivList h (fun _ => 0))
   simpa using this
 
@@ -667,7 +642,7 @@ theorem Red.iota_app_sound {env : Env} (m : EnvModel V env) {d : Nat} {e : Expr}
     (hlv : c3 = true →
       Level.isEquivList usj
         (ConLeche.recFireComparands rl cnP cv.levelParams us cvj.levelParams
-          e.getAppArgs rP).1 = some true)
+          e.getAppArgs rP).1 = true)
     (hparams : c3 = true →
       DefEqListSem m.M φ d (major.getAppArgs.take cnP)
         (ConLeche.recFireComparands rl cnP cv.levelParams us cvj.levelParams
@@ -964,7 +939,7 @@ theorem Red.iota_sound {env : Env} (m : EnvModel V env) {d : Nat} {e : Expr} {c 
     (hlv : c3 = true →
       Level.isEquivList usj
         (ConLeche.recFireComparands rl cnP cv.levelParams us cvj.levelParams
-          e.getAppArgs rP).1 = some true)
+          e.getAppArgs rP).1 = true)
     (hparams : c3 = true →
       DefEqListSem m.M φ d (major.getAppArgs.take cnP)
         (ConLeche.recFireComparands rl cnP cv.levelParams us cvj.levelParams
