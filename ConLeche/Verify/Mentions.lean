@@ -4,11 +4,14 @@ public import ConLeche.IsModelWithAxioms
 public import ConLeche.Kernel.CheckDecl
 public import ConLeche.Verify.ConstsAll
 public import ConLeche.Verify.Cached.Scoped
+public import ConLeche.Verify.EnvWF
 import ConLeche.Verify.Locality.Terms
 import ConLeche.Verify.IsModelRecords
 import ConLeche.Verify.Cached.PureRun
 import ConLeche.Verify.Driver.RouteCtx
 import ConLeche.Verify.CheckDeclInv
+import ConLeche.Verify.Cached.StreamIndex
+import ConLeche.Semantics.DeclWF
 import ConLeche.Verify.Inductives.BlockShapeInv
 import ConLeche.Semantics.Bridge.Sound
 
@@ -141,5 +144,139 @@ theorem mentions_stored (hw : EnvWF env) (hS : Scoped env)
         · exact h1 ▸ hs.2.1
         · exact readNames_stored_of_resolve (h2 ▸ hs.1) n hn
       | _ => exact nomatch hn
+
+/-! ## The steps of an accepted run -/
+
+/-- **What an accepted step does to the environment**, axioms allowed: it stores the record's constants
+and tables, under the names the record declares, which are new; and what the record mentions is stored
+then. -/
+structure RecordStep (d : Declaration) (E E' : Env) : Prop where
+  wf : EnvWF E → EnvWF E'
+  readScoped : EnvWF E → Scoped E → Scoped E'
+  push : E' = E.pushDelta (declConstants d true) (declTables d)
+  names : ∀ n, n ∈ (declConstants d true).map (·.name) ↔ n ∈ d.names
+  fresh : ∀ n ∈ d.names, E.find? n = none
+  mentions : EnvWF E → Scoped E → ∀ n ∈ d.mentions, (E'.find? n).isSome = true
+
+theorem recordStep_of_checkDecl
+    (h : checkDecl .verified (pureOps .verified) true pins env d = .ok env₂) :
+    RecordStep d env env₂ where
+  wf hw := Semantics.checkDecl_envWF hw h
+  readScoped hw hS := checkDecl_scoped hw hS h (checkDecl_pushes h) (checkDecl_fresh h).2
+  push := checkDecl_pushes h
+  names := declConstants_names h
+  fresh n hn := by
+    obtain ⟨c, hc, rfl⟩ := List.mem_map.mp ((declConstants_names h n).mpr hn)
+    exact (checkDecl_fresh h).2 c hc
+  mentions hw hS := mentions_stored hw hS h
+
+/-- **A run of steps.** -/
+inductive Steps : List Declaration → Env → Env → Prop
+  | nil (E) : Steps [] E E
+  | cons {d ds E E₁ E'} : RecordStep d E E₁ → Steps ds E₁ E' → Steps (d :: ds) E E'
+
+theorem _root_.ConLeche.PureRun.steps {ds : List Declaration} {E E' : Env}
+    (h : PureRun true pins ds E E') : Steps ds E E' := by
+  induction h with
+  | nil => exact .nil _
+  | cons hd _ ih => exact .cons (recordStep_of_checkDecl hd) ih
+
+namespace Steps
+
+variable {ds ds' : List Declaration} {E₀ E E' : Env}
+
+theorem append (h : Steps ds E₀ E) (h' : Steps ds' E E') : Steps (ds ++ ds') E₀ E' := by
+  induction h with
+  | nil => exact h'
+  | cons hd _ ih => exact .cons hd (ih h')
+
+theorem one (h : RecordStep d E E') : Steps [d] E E' := .cons h (.nil _)
+
+theorem envWF (h : Steps ds E₀ E) : EnvWF E₀ → EnvWF E := by
+  induction h with
+  | nil => exact id
+  | cons hd _ ih => exact fun hw => ih (hd.wf hw)
+
+theorem readScoped (h : Steps ds E₀ E) : EnvWF E₀ → Scoped E₀ → Scoped E := by
+  induction h with
+  | nil => exact fun _ hS => hS
+  | cons hd _ ih => exact fun hw hS => ih (hd.wf hw) (hd.readScoped hw hS)
+
+/-- A name stored after a run is one its records declare. -/
+theorem stored_iff (h : Steps ds E₀ E) (n : Name) :
+    (E.find? n).isSome = true ↔ (∃ d ∈ ds, n ∈ d.names) ∨ (E₀.find? n).isSome = true := by
+  induction h with
+  | nil => simp
+  | @cons d ds E E₁ E' hd rest ih =>
+    have key : (E₁.find? n).isSome = true ↔ n ∈ d.names ∨ (E.find? n).isSome = true := by
+      rw [hd.push, ← hd.names n]
+      unfold Env.pushDelta Env.find?
+      simp only [List.find?_isSome, List.mem_append, List.mem_reverse, List.mem_map, beq_iff_eq]
+      constructor
+      · rintro ⟨c, hc | hc, he⟩
+        · exact .inl ⟨c, hc, he⟩
+        · exact .inr ⟨c, hc, he⟩
+      · rintro (⟨c, hc, he⟩ | ⟨c, hc, he⟩)
+        · exact ⟨c, .inl hc, he⟩
+        · exact ⟨c, .inr hc, he⟩
+    rw [ih, key]
+    simp only [List.mem_cons, exists_eq_or_imp]
+    constructor
+    · rintro (h | h | h)
+      · exact .inl (.inr h)
+      · exact .inl (.inl h)
+      · exact .inr h
+    · rintro ((h | h) | h)
+      · exact .inr (.inl h)
+      · exact .inl h
+      · exact .inr (.inr h)
+
+/-- **Every name a run's record mentions is one its records declare.** -/
+theorem mentions_declared (h : Steps ds E₀ E) :
+    EnvWF E₀ → Scoped E₀ → ∀ d ∈ ds, ∀ n ∈ d.mentions, (E.find? n).isSome = true := by
+  induction h with
+  | nil => exact fun _ _ _ h => nomatch h
+  | @cons d ds E E₁ E' hd rest ih =>
+    intro hw hS d' hd' n hn
+    rcases List.mem_cons.mp hd' with rfl | hd'
+    · exact (rest.stored_iff n).mpr (.inr (hd.mentions hw hS n hn))
+    · exact ih (hd.wf hw) (hd.readScoped hw hS) d' hd' n hn
+
+/-- No record of a run declares a name stored at its start. -/
+theorem names_new (h : Steps ds E₀ E) {n : Name} :
+    (E₀.find? n).isSome = true → ∀ d ∈ ds, n ∉ d.names := by
+  induction h with
+  | nil => exact fun _ _ h => nomatch h
+  | @cons d ds E E₁ E' hd rest ih =>
+    intro hs d' hd' hn
+    rcases List.mem_cons.mp hd' with rfl | hd'
+    · rw [hd.fresh n hn] at hs; exact nomatch hs
+    · exact ih (((one hd).stored_iff n).mpr (.inr hs)) d' hd' hn
+
+/-- **The records of a run declare their names once.** -/
+theorem declared_once (h : Steps ds E₀ E) :
+    ∀ d ∈ ds, ∀ d' ∈ ds, ∀ n, n ∈ d.names → n ∈ d'.names → d = d' := by
+  induction h with
+  | nil => exact fun _ h => nomatch h
+  | @cons d ds E E₁ E' hd rest ih =>
+    have old : ∀ d' ∈ ds, ∀ n, n ∈ d.names → n ∉ d'.names := fun d' hd' n hn =>
+      rest.names_new (((one hd).stored_iff n).mpr (.inl ⟨d, List.mem_cons_self, hn⟩)) d' hd'
+    intro d₁ h₁ d₂ h₂ n hn₁ hn₂
+    cases h₁ with
+    | head =>
+      cases h₂ with
+      | head => rfl
+      | tail _ h₂ => exact absurd hn₂ (old d₂ h₂ n hn₁)
+    | tail _ h₁ =>
+      cases h₂ with
+      | head => exact absurd hn₁ (old d₁ h₁ n hn₂)
+      | tail _ h₂ => exact ih d₁ h₁ d₂ h₂ n hn₁ hn₂
+
+end Steps
+
+/-- A record's projection tables are its own structures'. -/
+theorem RecordStep.tables_names {E E' : Env} (h : RecordStep d E E') :
+    ∀ t ∈ declTables d, t.structName ∈ d.names := fun _ ht =>
+  (h.names _).mp ((declTables_sublist (allow := true) d).subset (List.mem_map_of_mem ht))
 
 end ConLeche.Verify
