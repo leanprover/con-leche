@@ -1866,6 +1866,16 @@ def whnfBodyI (eager : Bool) (lv : Nat) (at' : CoreAt) : Nat → Expr → CheckC
   fun depth e => whnfLoopI eager lv at' depth whnfLoopFuel e
 termination_by (lv, 38, 0, 0)
 
+/-- The loop's answer for a term from outside: as the loop knows it, if it came from there. -/
+def whnfEnterI (eager : Bool) (lv : Nat) (d : Nat) (e : Expr) : CheckCM Expr := do
+  if !(← hasSpecsM) then whnfBodyI eager lv .loops d e
+  else do
+    let (e', r?) ← enterLoopM e
+    match r? with
+    | some r => pure r
+    | none => whnfBodyI eager lv .loops d e'
+termination_by (lv, 38, 1, 0)
+
 /-- **`whnf` of a term outside the loop**: on the loop's own memos, and with them its answer, once a
 recursor is specialised.  An answer that is not `whnf`'s (`isWhnfAnswer`) is computed again without
 specialisation; one that is leaves the loop (`unspecM`).  A term with a loose bound variable (none
@@ -1873,15 +1883,11 @@ that the checker builds) does not enter the loop, where such a term is part of a
 def whnfTopI (eager : Bool) (lv : Nat) (d : Nat) (e : Expr) : CheckCM Expr := do
   if isOpen e then whnfBodyI eager lv .full d e
   else do
-    let r ← if !(← hasSpecsM) then whnfBodyI eager lv .loops d e else do
-      let (e', r?) ← enterLoopM e
-      match r? with
-      | some r => pure r
-      | none => whnfBodyI eager lv .loops d e'
+    let r ← whnfEnterI eager lv d e
     if !(← hasSpecsM) then pure r
     else if isWhnfAnswer fe r then unspecM r
     else whnfBodyI eager lv .full d e
-termination_by (lv, 38, 1, 0)
+termination_by (lv, 38, 2, 0)
 
 /-- Twin of `ensureSort` (returns the level; no readback needed). -/
 def ensureSortI (eager : Bool) (lv : Nat) (depth : Nat) (e : Expr) : CheckCM Level := do

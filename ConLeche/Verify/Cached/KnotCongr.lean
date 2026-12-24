@@ -698,11 +698,16 @@ theorem whnfBodyI_congr (hfe : fe₁.find? = fe₂.find?) (h : SlotsEq mode fe�
     whnfBodyI mode fe₁ eager lv = whnfBodyI mode fe₂ eager lv := by
   funext at' depth e; rw [whnfBodyI.eq_def, whnfBodyI.eq_def]; simp only [whnfLoopI_congr hfe h]
 
+/-- `whnfEnterI` reads `fe` only through `find?`. -/
+theorem whnfEnterI_congr (hfe : fe₁.find? = fe₂.find?) (h : SlotsEq mode fe₁ fe₂ lv) :
+    whnfEnterI mode fe₁ eager lv = whnfEnterI mode fe₂ eager lv := by
+  funext d e; rw [whnfEnterI.eq_def, whnfEnterI.eq_def]; simp only [whnfBodyI_congr hfe h]
+
 /-- `whnfTopI` reads `fe` only through `find?`. -/
 theorem whnfTopI_congr (hfe : fe₁.find? = fe₂.find?) (h : SlotsEq mode fe₁ fe₂ lv) :
     whnfTopI mode fe₁ eager lv = whnfTopI mode fe₂ eager lv := by
   funext d e; rw [whnfTopI.eq_def, whnfTopI.eq_def]
-  simp only [whnfBodyI_congr hfe h, isWhnfAnswer_congr hfe]
+  simp only [whnfEnterI_congr hfe h, whnfBodyI_congr hfe h, isWhnfAnswer_congr hfe]
 
 /-- `ensureSortI` only threads `fe`. -/
 theorem ensureSortI_congr (_hfe : fe₁.find? = fe₂.find?) (h : SlotsEq mode fe₁ fe₂ lv) :
