@@ -1786,6 +1786,10 @@ ConLeche uses the following conversion and elimination rules:
   unit-like types (§3).
 * A partially applied recursor of a K-like or η type is η-expanded and
   ι-reduced, as in lean4#15374 (§3).
+* A recursor's major premise that is a `Nat` literal over the maximum numeral
+  size is refused where it is converted to a constructor application (§6); the
+  official kernel does not test the size there, but inference refuses such a
+  literal first.
 * An input whose inductive types declare the feature flags is checked at them,
   so `Acc` and other recursive predicates have only a small eliminator there
   (§5). Without flags, the features are derived from the declarations.

@@ -634,8 +634,9 @@ flush hands on). -/
 
 theorem CSOKAll.levels {s : CState} (h : CSOKAll cfg s) : LevelTablesOK s := (h default).levels
 
-theorem CSOKAll.flushed {s : CState} (h : LevelTablesOK s) : CSOKAll cfg s.flushed :=
-  fun _ => flushC_csok h
+theorem CSOKAll.flushed {s : CState} (h : LevelTablesOK s) (hl : s.maxNatSize = cfg.maxNatSize) :
+    CSOKAll cfg s.flushed :=
+  fun _ => flushC_csok h hl
 grind_pattern [conleche_grind] CSOKAll.flushed => CSOKAll cfg s.flushed
 
 theorem csok_levels {env : Env} {s : CState} (h : CSOK cfg false env s) : LevelTablesOK s := h.levels
