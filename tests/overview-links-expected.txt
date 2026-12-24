@@ -94,12 +94,15 @@
     34      (accepted : (checkDecls cfg pins ds).isOk) :
     35      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) := by
 
-== ConLeche/Cached/Config.lean#L23-L27
-    23  structure Config where
-    24    /-- The checking mode. -/
-    25    mode : CheckMode := .verified
-    26    /-- The largest `Nat` numeral, in bytes, the core takes in or computes. -/
-    27    maxNatSize : Nat := maxNatSizeDefault
+== ConLeche/Cached/Config.lean#L24-L31
+    24  structure Config where
+    25    /-- The checking mode. -/
+    26    mode : CheckMode := .verified
+    27    /-- The largest `Nat` numeral, in bytes, the core takes in or computes. -/
+    28    maxNatSize : Nat := maxNatSizeDefault
+    29    /-- Specialise the recursor of a recursion that loops to its parameters, motives and minor
+    30    premises (`ConLeche/Cached/LoopSpec.lean`). -/
+    31    loopPartialEval : Bool := true
 
 == ConLeche/Model/StreamConsts.lean#L217-L222
    217        c.toConstantVal.levelParams = cv.levelParams ∧
@@ -1087,8 +1090,8 @@
    458        else if cv.name = sorryAxName then
    459          pure fe
 
-== ConLeche/Driver/Cli.lean#L142
-   142    "  --compare           Check SOLUTION, then CHALLENGE with its axioms and",
+== ConLeche/Driver/Cli.lean#L143
+   143    "  --compare           Check SOLUTION, then CHALLENGE with its axioms and",
 
 == ConLeche/Driver/Cli.lean#L139
    139    "  --jobs=N            Worker threads (default: one per hardware thread)",
@@ -1119,8 +1122,8 @@
    138  /-- **The set a term denotes**: see the module docstring. -/
    139  noncomputable def Expr.eval (model : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Nat → V) :
 
-== ConLeche/Driver/Cli.lean#L338
-   338  def runArgs {m : Type → Type} [CheckerIO m] (args : List String) : m UInt8 :=
+== ConLeche/Driver/Cli.lean#L343
+   343  def runArgs {m : Type → Type} [CheckerIO m] (args : List String) : m UInt8 :=
 
 == ConLeche/Frontend/CheckerIO.lean#L163
    163  class CheckerIO (m : Type → Type) extends Monad m, MonadExceptOf IO.Error m where
@@ -1144,8 +1147,8 @@
 == Main.lean#L95
     95  def main (args : List String) : IO Unit := do
 
-== ConLeche/Driver/Cli.lean#L338
-   338  def runArgs {m : Type → Type} [CheckerIO m] (args : List String) : m UInt8 :=
+== ConLeche/Driver/Cli.lean#L343
+   343  def runArgs {m : Type → Type} [CheckerIO m] (args : List String) : m UInt8 :=
 
 == Main.lean#L28
     28  def enableAbortOnNonlinear : IO Unit := do
@@ -1206,8 +1209,8 @@
 == ConLeche/Driver/Cli.lean#L138
    138    "  --trusted           Skip the checks only the proof needs; outside the theorem",
 
-== ConLeche/Driver/Cli.lean#L153
-   153    "  --constant=NAME     Check only NAME and what it mentions; repeatable",
+== ConLeche/Driver/Cli.lean#L154
+   154    "  --constant=NAME     Check only NAME and what it mentions; repeatable",
 
 == ConLeche/Frontend/Olean/View.lean#L82
     82  noncomputable def decodeModuleSpec (f : ModFiles) (level : OLeanLevel) : Option ModDecoded := do
@@ -1255,14 +1258,14 @@
     73          ¬ LoadsAt sp fs (!d.isModule) d.imports m' true
     74      | .server => False
 
-== ConLeche/Driver/Cli.lean#L156
-   156    "  --modular           Check each module of the closure on its own",
-
-== ConLeche/Driver/Cli.lean#L148
-   148    "  --olean             Read modules and their imports from .olean files",
-
 == ConLeche/Driver/Cli.lean#L157
-   157    "  --schedule          Check each module in its own --module process",
+   157    "  --modular           Check each module of the closure on its own",
+
+== ConLeche/Driver/Cli.lean#L149
+   149    "  --olean             Read modules and their imports from .olean files",
+
+== ConLeche/Driver/Cli.lean#L158
+   158    "  --schedule          Check each module in its own --module process",
 
 == ConLeche/MainTheorem.lean#L119-L135
    119  theorem main_modular (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}
@@ -1283,8 +1286,8 @@
    134        (∀ m n m', Olean.InClosure (Driver.searchPathOf dirs) fs #[r] m →
    135          Olean.Sees (Driver.searchPathOf dirs) fs m n m' → model m n = model m' n) :=
 
-== ConLeche/Driver/Cli.lean#L165
-   165    "  --schedule-commands       Print the worker commands instead of running them",
+== ConLeche/Driver/Cli.lean#L166
+   166    "  --schedule-commands       Print the worker commands instead of running them",
 
 == ConLeche/Cached/Justify.lean#L73
     73  def justifiable : Declaration → Option ConstantVal
@@ -1298,8 +1301,8 @@
     66      ∃ bC rC, fs.file c = some bC ∧ parseChunks [bC] = .ok rC ∧
     67        ∃ model, IsModel V model (· ∈ constantsOf rC.decls.toList) :=
 
-== ConLeche/Driver/Cli.lean#L151
-   151    "  --trusted-search-path=DIRS",
+== ConLeche/Driver/Cli.lean#L152
+   152    "  --trusted-search-path=DIRS",
 
 == ConLeche/MainTheorem.lean#L93-L102
     93  theorem main_compare_model (V : Type w) [SetTheory V] {T D c s : String} {C S : Name} {fs : FS}

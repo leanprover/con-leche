@@ -130908,3 +130908,103 @@ result flags, rule dispatch by index, recursor fusion (≤ 5–8 % on two
 streams), prefix marking.  Open leads: firing without substitution
 (19–21 % of a firing; the NbE direction), the cost of `jitMarked`,
 gf3-matrix-product's +3.4 %.
+
+## TASK #682 — partial evaluation of loops, settled design; soundness open (2026-12-24, agent/682-loop-pe, base master 2605918cd)
+
+Task #666's JIT, written out for landing behind `--[no-]loop-partial-evaluation` (rulings of
+2026-12-24: default on; the core theorems at every configuration in the verified mode, the
+capstones at the default flags; no turn-back retry).  **Not landed**: the checker is done and
+measured, the simulation proofs (`Verify/Cached/DiscC1`–`DiscC5`) are not repaired, because their
+relation cannot hold (below).  A ruling on the proof's architecture is needed.
+
+**Configuration.**  `Cached.Config` (`mode`, `maxNatSize`, `loopPartialEval`) replaces the separate
+parameters of `checkDecls` and everything around it; a declaration's state is `CState.init cfg`.
+The fold's theorems are stated at every `cfg` with `cfg.mode = .verified`, the capstones at `{}`.
+Without the loop field this is branch `agent/682-config` (7de6acc6a), proved and green on its own
+(`lake build`, `lake test`, the battery).
+
+**The checker** (`Cached/LoopSpec.lean`, the "Loops" part of the knot in `CoreC.lean`).  Mode
+643965315 of #666 with one difference and these simplifications:
+
+* A prefix's parameters are its loose bound variables, renumbered; no binder domains are kept, the
+  λs around a stored rule bind at `Sort 0`, and nothing types a specialised recursor (inference
+  unfolds it).
+* The rule at a prefix is `ruleBodyAtM`'s folded body (#670) with the specialised recursor
+  substituted for the prefix variable, not a second folding walk.
+* `isOpen` (the cached bound) decides once per redex whether a substitution lifts.
+* A number whose name the environment stores is not used, so an input cannot declare the constant
+  of a specialised recursor.
+* The answers for the core's callers have every specialised recursor unfolded.
+
+*The difference: loops run specialised only under `whnf`* (`CoreAt`).  The parked design let
+`whnfCore` fire the rules, normalised with full δ, inside a lazy comparison.  Batteries'
+`Char.isLower_toUpper_eq_false` (Mathlib on v4.37.0-rc1) then evaluated
+`(x + 4294967264) % 4294967296` to a constructor term and peeled the literal in unary: stack
+overflow, in the parked binary too.  `whnf` unfolds that far anyway; the comparison's own head
+normalisations unfold the specialised recursor instead.  With that, `defeqBodyI`'s retry with every
+specialised recursor turned back is not needed: all of Mathlib is accepted without it.  A stuck
+term headed by a specialised recursor is compared by its arguments where the other side has the
+same head, else through the recursor behind it (`defeqSpecI`).
+
+**Numbers** (instructions:u, one run, against `agent/682-config`, which computes as master does):
+
+| stream | master | flag on | flag off |
+|---|---|---|---|
+| mathlib-full (oleans, v4.37.0-rc1, 799 261 declarations) | 6 268.9 G | +1.7 % | +0.1 % |
+| init-full | 277.5 G | −3.5 % | +0.5 % |
+| grind-field-kernel-cancel | 32.2 G | −35.0 % | +2.0 % |
+| gf3-matrix-product | 21.5 G | +4.0 % | −0.0 % |
+| magma-list-deep n21 / n36 | 10.9 / 148.7 G | −78.6 / −85.7 % | +1.0 / +1.0 % |
+| magma-list-pair n7 / n21 | 12.6 / 146.4 G | −54.6 / −49.1 % | +0.6 / +0.7 % |
+| magma-string-n4 / -pair-n9 | 4.8 / 23.3 G | −1.7 / −54.2 % | +0.4 / +0.7 % |
+| shared-subterm | 0.13 G | −14.4 % | +2.4 % |
+| discarded-argument-chain | 47.1 G | +13.1 % | +1.6 % |
+| discarded-argument-match, refute-cheap-last | 0.19, 0.10 G | +15.3, +12.7 % | +0.7, +1.3 % |
+
+Every other perf stream moves by at most 4.5 % or gains 20 to 80 %.  The parked numbers were taken
+against an older base; the parked binary with master merged gives −25 % on grind-field-kernel-cancel
+and +2.8 % on init-full against the same base.  Not measured: reachability (no export at hand).
+Peak RSS on Mathlib 4.43 GiB against 4.21.
+
+**Fixtures.**  `loop_pe` (one corner per declaration, the unary literal included),
+`loop_pe_bad`, `loop_pe_undeclared`.  `tests/arena.sh` runs both suites again with
+`--no-loop-partial-evaluation`.  All 858 arena and end-to-end fixtures have their verdicts with
+the flag on, the flag off, and with `--trusted`.
+
+**Why the proof does not go through as ruled.**  The ruling: each firing equals the original
+recursor's reduction, in whatever relation the existing proofs need.  They need *equality with the
+pure run*: a memo clause of `CSOK` says `whnf .verified eager env d k = .ok v`, for the very `v`
+the cached core stored.  A specialised firing returns another head normal form of the same term
+(its rule was normalised once, further than the plain step goes), and which form depends on the
+state: on what was already found to loop.  The pure core is a function without state, so no
+equation with it holds.  What does hold is a reduction derivation: with every specialised recursor
+unfolded, `Red env d e v` (`Rules/Rel.lean`), by the stored ι rule, then the reduction of the
+rule's body, whose steps (β, ζ, ι without certificates, projection, δ, `Nat` literals) commute
+with substituting the fields.  Everything the model tier uses of a `whnf` answer it takes from
+that derivation.
+
+Three ways to use it:
+
+1. **An answer table for `whnf` in the pure core.**  The pure knot takes a table of `whnf` answers
+   and uses the table's entry where there is one; the assumption on the table is that every entry
+   is a reduction (`Red`).  The table is the declaration's final `whnf` memo.  The simulation of
+   everything but `whnf`'s own loop stays an equality, the bridge gets one case, and the loops are
+   proved against `Red` alone.  With the flag off the table is empty.  It needs specialised
+   recursors confined to `whnf`'s loop, since otherwise inference and comparison see terms the pure
+   core does not have.  Branch `agent/682-loop-pe-separate` (f1919b11e) does that, with memos of
+   the loop's own: Mathlib +3.0 %, init-full −0.5 %, gf3-matrix-product +4.7 %,
+   grind-field-kernel-cancel −32.7 %, magma −40 … −85 %; four small sharing streams get 3 to 6
+   times slower (0.1 to 0.6 G: discarded-argument, discarded-argument-match, refute-cheap-last,
+   shared-subterm).
+2. **The cached core proved against the rules directly**, without the pure core in between: every
+   triple's post is a derivation.  It takes the faster checker as it is, but rewrites the
+   simulation of the whole core (`DiscC1`–`DiscC5`, `KnotC`, the bridges) and leaves the pure core
+   without a reader.
+3. **A nondeterministic pure core**: its monad answers with a set of values.  It keeps a
+   specification in the loop but touches every proof that inverts a pure run.
+
+Estimates only; none is tried.  The lane recommends 1.
+
+**Open besides the proof:** the +1.7 % on Mathlib; the flag-off cost on the perf streams
+(about 1 %, 2.5 % at most); `OVERVIEW.md` describes the feature as part of the verified checker,
+which is true only once the proof is there.

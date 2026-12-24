@@ -173,6 +173,11 @@ A `Nat` of 2^63 or more is stored as a big number:
   checker takes in or computes. A declaration that needs a larger one
   is rejected. Default: 134217728 (128 MiB), the default of the official
   kernel's `LEAN_NAT_MAX_SIZE` ([§6](#6-the-nat-operations)).
+* `--loop-partial-evaluation` (default), `--no-loop-partial-evaluation`:
+  specialise recursors that fire repeatedly at the same parameters,
+  motives and minor premises ([§3](#recursor-reduction)). This speeds up
+  proofs by reflection. The verdict should be the same either way; the
+  second form helps to isolate a problem or a slow declaration.
 * `--progress[=PACE]`: report progress on stderr. `PACE` is `N` (a line
   every `N` declarations), `P%` (a line per `P` percent of each phase)
   or `Ss` (a line when a declaration finishes and `S` seconds have
@@ -562,10 +567,11 @@ The theorem holds for every configuration in the verified mode and for
 every pin list, so consistency does not depend on them:
 
 * `cfg` is the checker's configuration
-  ([`Config`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Config.lean#L23-L27)):
-  the mode (§3) and `maxNatSize`, the largest `Nat` numeral, in bytes,
-  that the checker takes in or computes (§6). A larger numeral only
-  makes it reject.
+  ([`Config`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Config.lean#L24-L31)):
+  the mode (§3), `maxNatSize`, the largest `Nat` numeral, in bytes,
+  that the checker takes in or computes (§6), and `loopPartialEval`,
+  whether loops are partially evaluated (§3). A larger numeral only
+  makes the checker reject.
 * `pins` is the list of pinned `Nat.div`/`Nat.mod` variants that the
   checker tries when a stream declares these operations (§6). The
   binary runs at `natOpPinSets`.
@@ -971,6 +977,16 @@ The structure rescue applies to every instance of a structure with η,
 including an instance that is a proposition. A stuck proof `h` of `And a b`
 is replaced by `And.intro a b h.1 h.2`, so `And.rec` reduces even when `h`
 is an opaque theorem.
+
+A recursor that fires repeatedly on its own induction hypotheses is a
+loop. When head normalization reduces an induction hypothesis that an
+earlier step produced, the checker specialises the recursor to its
+parameters, motives and minor premises
+([`LoopSpec.lean`](./ConLeche/Cached/LoopSpec.lean)). It normalizes each
+rule of the specialised recursor once, unfolding definitions, and then
+reuses it for every further step of the loop. The checker does this only
+within `whnf`, which unfolds definitions anyway. Lazy unfolding compares
+the original recursors.
 
 ### Type inference
 
@@ -1665,6 +1681,9 @@ ConLeche uses the following conversion and elimination rules:
 * Opaque theorems and the order of recursor reduction can make conversion
   incomplete: the checker can reject a declaration that Lean accepts by
   reducing a proof (§3).
+* A recursor that loops is specialised to its parameters, motives and minor
+  premises, and its rules are normalized once (§3). The option
+  `--no-loop-partial-evaluation` turns this off.
 * When one side is a closed, fully applied constructor of a type that is
   never a proposition, has no η law and is not `Nat`, the other side is
   head-normalized at once. The official kernel does this only for
