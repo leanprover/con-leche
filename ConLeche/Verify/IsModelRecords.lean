@@ -630,7 +630,7 @@ theorem checkDecls_recordsStored {cfg : Cached.Config} {pins : List NatOpPinSet}
     {ds : Array Declaration} {justify : Option Env} {env : Env}
     (h : checkDeclsWith cfg pins ds justify = .ok env) :
     RecordsStored (· ∈ constantsOf (sideRecords justify ds).toList) env := by
-  obtain ⟨n, fe, run, rfl⟩ := checkDecls_run cfg h
+  obtain ⟨n, fe, run, -, rfl⟩ := checkDecls_run cfg h
   exact declsRun_recordsStored run
 
 /-! ## The pinned blocks an accepted stream declares -/
@@ -712,7 +712,7 @@ theorem checkDecls_pinned {cfg : Cached.Config} {pins : List NatOpPinSet}
     ∃ block nP, Declaration.indDecl block nP ∈ ds.toList ∧
       listBeqBy pinCopyOk block kind.decls = true := by
   have henv := checkDecls_env h
-  obtain ⟨n', fe, run, -⟩ := checkDecls_run cfg h
+  obtain ⟨n', fe, run, -, -⟩ := checkDecls_run cfg h
   have hbn := declsRun_basisNamesOk run
   obtain ⟨ci, hci⟩ := Option.isSome_iff_exists.mp hs
   have hcn : ci.name = n := Env.find?_name hci

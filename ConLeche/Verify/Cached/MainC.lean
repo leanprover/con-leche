@@ -48,7 +48,7 @@ theorem checkDecls_models (V : Type w) [SetTheory V] {ds : Array Declaration} {e
       (cfg.allowAxioms = true → ∀ a ∈ nonStdAxioms ds', Satisfiable M a) →
       ∃ E, PureRun cfg.allowAxioms pins ds' Env.empty E ∧ (ds' = ds.toList → E = env') ∧
         FoldInv V E M := by
-  obtain ⟨n, fe, r, rfl⟩ := checkDecls_run cfg h
+  obtain ⟨n, fe, r, -, rfl⟩ := checkDecls_run cfg h
   obtain ⟨M, -, hM⟩ := ConLeche.Model.pureRun_models (V := V) ConLeche.Model.indTier
     (DeclsRun.pureRun hv r rfl EnvWF.empty).1 ConLeche.Model.FoldInv.empty
   exact ⟨M, hM⟩

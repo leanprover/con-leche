@@ -97,7 +97,9 @@ def checkDeclsIO (cfg : Cached.Config) (err : IO.FS.Stream) (pace : Pace) (t0 tI
     return .error e
   | .ok ⟨hall⟩ =>
     checkDone err pace t0 tIndex tParse jobs ds ds.size chkRep none
-    return .ok ⟨⟨_, ConLeche.Cached.checkDecls_of_jobs hds (J.hI ▸ J.hside ▸ hall)⟩⟩
+    match hr : ConLeche.Cached.axiomRule cfg ConLeche.natOpPinSets ds with
+    | .error e => return .error e
+    | .ok () => return .ok ⟨⟨_, ConLeche.Cached.checkDecls_of_jobs hds (J.hI ▸ J.hside ▸ hall) hr⟩⟩
 
 /-! ## What an `--olean` run does at the runtime
 

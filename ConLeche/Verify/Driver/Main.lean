@@ -629,7 +629,7 @@ theorem runArgs_compare_accept {T D c s : String} {C S : Name} {fs : FS} {hs hs'
   rw [hp] at hf hg
   simp only [List.filterMap_cons, List.filterMap_nil, hc, hsol] at hf
   obtain ⟨rfl, rfl⟩ : C = C' ∧ S = S' := by simpa using hf
-  obtain ⟨pre, rdC, rdS, n, fe, h1, h2, -, h4, h5, h6, h7⟩ := compareG_accept hg
+  obtain ⟨pre, rdC, rdS, n, fe, h1, h2, -, h4, h5, h6, -, h7⟩ := compareG_accept hg
   exact ⟨pre, rdC, rdS, n, fe, h1, h2, h4, h5, h6, h7⟩
 
 /-! ## The modular comparison with a trusted path (task #608) -/

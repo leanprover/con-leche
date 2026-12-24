@@ -218,7 +218,7 @@ theorem checkDecls_consts {cfg : Config} (hv : cfg.mode = .verified)
     ∃ c, env.find? cv.name = some c ∧
       c.toConstantVal.levelParams = cv.levelParams ∧
       c.toConstantVal.type = cv.type := by
-  obtain ⟨n, fe, run, rfl⟩ := checkDecls_run _ accepted
+  obtain ⟨n, fe, run, -, rfl⟩ := checkDecls_run _ accepted
   have hnd : NodupNames fe.env :=
     (declsRun_chain run (PushChain.refl Env.empty)).2.2.1 List.nodup_nil
   obtain ⟨c, hc, h1, h2, h3⟩ :=

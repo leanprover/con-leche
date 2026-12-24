@@ -181,14 +181,38 @@ def checkOleansG {μ : Type → Type} [CheckerIO μ] (cfg : Cached.Config)
     | .error e => .error e
     | .ok _ => .ok ())
 
-/-- **A non-standard axiom's name**: other than Lean's standard ones and the compiler-trust
-family; `sorryAx` is one. -/
-def nonStdAxiomName (n : Name) : Bool := !Cached.builtinAxiomName n || n == sorryAxName
+/-- Record `i`, a theorem's value read from its file. -/
+def recordRead {μ : Type → Type} [CheckerIO μ] (ds : Array Declaration)
+    (sp : Frontend.Olean.Roots) (values : Array Frontend.Olean.ModRef)
+    (c : Frontend.Olean.ValueCache) (i : Nat) :
+    μ (Frontend.Olean.ValueCache × Except (CheckError × Nat) Declaration) :=
+  match ds[i]? with
+  | some (.thmDecl cv (.bvar code)) => do
+    match ← Frontend.Olean.readValue sp values c code with
+    | (c, .error e) => pure (c, .error (e, i))
+    | (c, .ok v) => pure (c, .ok (.thmDecl cv v))
+  | some d => pure (c, .ok d)
+  | none => pure (c, .error (.internal "the axioms' check: no such record", i))
 
-/-- **A non-standard axiom's record.** -/
-def nonStdAxiom : Declaration → Bool
-  | .axiomDecl cv => nonStdAxiomName cv.name
-  | _ => false
+/-- **The axioms' check of an `--olean` run** (`Cached.axiomRule`), which reads the values of the
+theorems it reaches. -/
+def axiomRuleG {μ : Type → Type} [CheckerIO μ] (cfg : Cached.Config) (ds : Array Declaration)
+    (sp : Frontend.Olean.Roots) (values : Array Frontend.Olean.ModRef) :
+    μ (Except (CheckError × Nat) Unit) :=
+  if cfg.allowAxioms then do
+    let (_, r) ← Cached.axiomRuleGo (Cached.declIndex ds) natOpPinSets (recordRead ds sp values)
+      Cached.certifiedNames {} {}
+    pure r
+  else pure (.ok ())
+
+/-- **A closure's check**: every record's (`checkOleansG`), then the axioms' (`axiomRuleG`). -/
+def checkClosureG {μ : Type → Type} [CheckerIO μ] (cfg : Cached.Config)
+    (pace : Pace) (t0 tIndex tParse jobs : Nat) (sp : Frontend.Olean.Roots)
+    (values : Array Frontend.Olean.ModRef) {ds : Array Declaration} {justify : Option Env}
+    (J : Jobs cfg.allowAxioms ds justify) : μ (Except (CheckError × Nat) Unit) := do
+  match ← checkOleansG cfg pace t0 tIndex tParse jobs sp values J with
+  | .error e => pure (.error e)
+  | .ok () => axiomRuleG cfg ds sp values
 
 /-! ## A use of `sorryAx` that nothing declares
 
@@ -419,7 +443,7 @@ def checkMainG {μ : Type → Type} [CheckerIO μ] (input : Input) (cfg : Cached
           checkDeclsIO cfg (← IO.getStderr) pace t0 tIndex tParse jobs J rfl
         verdictG modeTag parsed.size t0 decls (match verdict with
           | .ok _ => .ok ()
-          | .error e => .error e) (note := Cached.axiomNote cfg (parsed.any nonStdAxiom))
+          | .error e => .error e) (note := Cached.axiomNote cfg (parsed.any Cached.nonStdAxiom))
       | some (_, rd) =>
         -- the values no check reads, read once (task #651): a malformed one fails the run
         match ← Frontend.Olean.readOtherValues rd.roots rd.values {} decls.toList
@@ -431,8 +455,8 @@ def checkMainG {μ : Type → Type} [CheckerIO μ] (input : Input) (cfg : Cached
         -- the theorems' values are read in their checks, on the search path with the
         -- closure's roots resolved, and what the read kept of the merge is dropped here
         verdictG modeTag parsed.size t0 decls
-          (← checkOleansG cfg pace t0 tIndex tParse jobs rd.roots rd.values J)
-          (note := Cached.axiomNote cfg (parsed.any nonStdAxiom)) (uses := usedOf src)
+          (← checkClosureG cfg pace t0 tIndex tParse jobs rd.roots rd.values J)
+          (note := Cached.axiomNote cfg (parsed.any Cached.nonStdAxiom)) (uses := usedOf src)
 
 /-- **An exit 0 is the fold's accept**: the verdict's code is 0 only on an `.ok`. -/
 theorem verdictG_ok {modeTag : String} {size t0 : Nat} {decls : Array Declaration} {who note : String}

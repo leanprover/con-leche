@@ -13,7 +13,7 @@ through the solution's (`CmpReq.solRoots`, the trusted path, then the search pat
 prepared records with its theorems' values in place (`solChecked`), at the environment they
 denote (the solution `envS`); and the fold with `envS` as the solution has an accepting run over
 the challenge's records as its check reads them (`chalChecked`: every hole the axiom of its
-statement, the theorems' values in place).  The run, not `checkDeclsWith`: a theorem the
+statement, the theorems' values in place), which pass the axioms' check (`axiomRule`).  The run, not `checkDeclsWith`: a theorem the
 challenge's file does not mark as a hole is checked as a theorem whatever its value, and the
 model needs only the run (`Model.Solution.solution_envModel_run`).
 -/
@@ -112,6 +112,8 @@ theorem compareG_accept {r : CmpReq} {cfg : Cached.Config} {pace : Pace}
           (chalChecked pre (streamEnv (solChecked pre r.solRoots fs rdS).toList (allowAxioms := cfg.allowAxioms)) r.chalRoots fs rdC))
         (chalChecked pre (streamEnv (solChecked pre r.solRoots fs rdS).toList (allowAxioms := cfg.allowAxioms)) r.chalRoots fs
           rdC).toList (0, mkFEnv Env.empty) (n, fe) ∧
+      axiomRule cfg natOpPinSets (chalChecked pre (streamEnv (solChecked pre r.solRoots fs rdS).toList
+        (allowAxioms := cfg.allowAxioms)) r.chalRoots fs rdC) = .ok () ∧
       ∀ code ∈ rdC.valueCodes, ∃ e, ValueAt r.chalRoots fs rdC.values code e := by
   suffices H : ModelIO.AllOk (compareG r cfg pace jobs) fs hs (fun c => c = 0 → _) from
     H 0 hs' h rfl
@@ -169,16 +171,19 @@ theorem compareG_accept {r : CmpReq} {cfg : Cached.Config} {pace : Pace}
         (homes := true) : ModelIO _) fs _ (.ok (.ok rdC)) _ := hx
     obtain ⟨hgoodC, hfC, hvC'⟩ := readOleansAt_goodRoots r.chalRoots_bare hx'
     obtain ⟨hgoodS, hfS, -⟩ := readOleansAt_goodRoots r.solRoots_bare hy
-    obtain ⟨envS, henvS⟩ := checkOleansG_accept hgoodS hvS
+    obtain ⟨envS, henvS⟩ := checkClosureG_accept hgoodS hvS
     rw [hfS] at henvS
     have hS : checkDecls cfg natOpPinSets (solChecked pre' r.solRoots fs rdS)
         = .ok (streamEnv (solChecked pre' r.solRoots fs rdS).toList (allowAxioms := cfg.allowAxioms)) := by
       rw [solChecked, henvS, checkDecls_env henvS]; rfl
+    obtain ⟨⟨_, hvC⟩, hrC⟩ := checkClosureG_ok hgoodC hvC
     obtain ⟨n, fe, hrun⟩ := checkOleansG_run hgoodC hvC
-    rw [hfC] at hrun
-    refine ⟨pre', rdC, rdS, n, fe, rfl, ⟨_, _, hx⟩, hcs, ⟨_, _, hy⟩, hS, ?_, fun code hcode => ?_⟩
+    rw [hfC] at hrun hrC
+    refine ⟨pre', rdC, rdS, n, fe, rfl, ⟨_, _, hx⟩, hcs, ⟨_, _, hy⟩, hS, ?_, ?_, fun code hcode => ?_⟩
     · rw [solChecked, Array.toList_map, streamEnv_fill]
       exact hrun
+    · rw [solChecked, Array.toList_map, streamEnv_fill]
+      exact hrC
     -- the challenge's values: its checks read those they check, the run the others
     rw [← hvC']
     rcases readOtherValues_spec hgoodC cacheOK_empty hu code (by simpa using hcode) with

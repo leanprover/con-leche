@@ -427,7 +427,7 @@ def checkModuleG {μ : Type → Type} [CheckerIO μ] (rd : OleanReads μ) (sp : 
     let c ← verdictG modeTag w.own.size t0 ds
       (← checkOleansG cfg pace t0 tIndex tParse jobs sp #[⟨m, w.home.frontier⟩] J
         w.reach.ctx.size alone w.values)
-      (if alone then "" else s!"module {m}: ") (Cached.axiomNote cfg (w.own.any nonStdAxiom))
+      (if alone then "" else s!"module {m}: ") (Cached.axiomNote cfg (w.own.any Cached.nonStdAxiom))
       (ownUses w.home)
     if c == 0 && !x.isEmpty then
       let cs := copyRecs x w.reads.index w.emitted cfg.allowAxioms

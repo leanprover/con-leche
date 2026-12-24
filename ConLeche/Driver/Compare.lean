@@ -184,7 +184,7 @@ def compareG {μ : Type → Type} [CheckerIO μ] (r : CmpReq) (cfg : Cached.Conf
   let tIndex ← clockMs
   let JS ← CheckerIO.liftIO (Jobs.build cfg.allowAxioms recsS)
   let tParse ← clockMs
-  match ← checkOleansG cfg pace t0 tIndex tParse jobs rdS.roots rdS.values JS with
+  match ← checkClosureG cfg pace t0 tIndex tParse jobs rdS.roots rdS.values JS with
   | .error e =>
     verdictG modeTag rdS.decls.size t0 recsS (.error e) s!"the solution {r.solution}: "
       (uses := usedOf (some (r.solRoots.path, rdS)))
@@ -204,15 +204,15 @@ def compareG {μ : Type → Type} [CheckerIO μ] (r : CmpReq) (cfg : Cached.Conf
   let tIndexC ← clockMs
   let JC ← CheckerIO.liftIO (Jobs.build cfg.allowAxioms recsC (some envS))
   let tParseC ← clockMs
-  match ← checkOleansG cfg pace t0 tIndexC tParseC jobs rdC.roots rdC.values JC with
+  match ← checkClosureG cfg pace t0 tIndexC tParseC jobs rdC.roots rdC.values JC with
   | .error e => verdictG modeTag rdC.decls.size t0 recsC (.error e) (uses := usesC)
   | .ok () =>
     -- the justified records, labelled as the challenge declares them
     let holes := recsC₀.filter fun d =>
       (Cached.justifiable (Cached.sideRecord (holeRecord usesC d))).isSome
     -- the axioms no solution justifies: the solution's own, and the challenge's `sorryAx`
-    let note := Cached.axiomNote cfg (rdS.decls.any nonStdAxiom ||
-      rdC.decls.any fun d => nonStdAxiom d && (Cached.justifiable d).isNone)
+    let note := Cached.axiomNote cfg (rdS.decls.any Cached.nonStdAxiom ||
+      rdC.decls.any fun d => Cached.nonStdAxiom d && (Cached.justifiable d).isNone)
     outLine s!"con-leche: accepted {rdC.decls.size} declarations, {holes.size} axioms justified \
       by the solution {r.solution} ({rdS.decls.size} declarations accepted){note} ({modeTag})"
     for d in holes do

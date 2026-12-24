@@ -44,7 +44,7 @@ theorem solution_envModel_run (hv : cfg.mode = .verified) (ha : cfg.allowAxioms 
       (0, mkFEnv Env.empty) (n, fe)) :
     Nonempty (EnvModel V fe.env) := by
   -- the solution's model
-  obtain ⟨nS, feS, runS, hfeS⟩ := checkDecls_run cfg hS
+  obtain ⟨nS, feS, runS, -, hfeS⟩ := checkDecls_run cfg hS
   have runS' : DeclsRun cfg pins none (sideRecords none dsS).toList
       (0, mkFEnv Env.empty) (nS, feS) := runS
   let m₀ : EnvModel V Env.empty := EnvModel.base
@@ -85,7 +85,7 @@ theorem solution_envModel (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = fa
     (hS : checkDecls cfg pins dsS = .ok envS)
     (hC : checkDeclsWith cfg pins ds (some envS) = .ok env) :
     Nonempty (EnvModel V env) := by
-  obtain ⟨n, fe, run, hfe⟩ := checkDecls_run cfg hC
+  obtain ⟨n, fe, run, -, hfe⟩ := checkDecls_run cfg hC
   exact hfe ▸ solution_envModel_run hv ha hS run
 
 /-- **A stream checked with a solution has a model.** -/

@@ -527,19 +527,20 @@ theorem jobs_run_from {J : Option Solution} {ds : Array Declaration} {s : Nat}
 
 /-- **Every job passing is an accept of the fold**, at the environment the records denote, with
 the solution's environment `justify`, if any, the jobs' solution index, over records the fold
-checks as they are (`sideRecords`). -/
+checks as they are (`sideRecords`) and that pass the axioms' check. -/
 theorem checkDecls_of_jobs {ds : Array Declaration} {justify : Option Env}
     (hds : sideRecords justify ds = ds)
     (h : ∀ k (hk : k < ds.size), recordJob cfg pins (solutionOf justify ds)
-      (buildIndex cfg.allowAxioms ds).freeze k ds[k] = .ok ()) :
+      (buildIndex cfg.allowAxioms ds).freeze k ds[k] = .ok ())
+    (hr : axiomRule cfg pins ds = .ok ()) :
     checkDeclsWith cfg pins ds justify =
       .ok (streamEnv ds.toList (allowAxioms := cfg.allowAxioms)) := by
   obtain ⟨fe, hrun, -, hfe⟩ := jobs_run_from (s := 0) (by simp [NodupNames, streamEnv, Env.empty])
     (fun k hk _ => h k hk) ds.size (Nat.zero_le _) (Nat.le_refl _)
   rw [List.take_of_length_le (by simp)] at hrun hfe
   simp only [List.take_zero, List.drop_zero] at hrun
-  rw [← hds] at hrun
-  rw [checkDecls_of_run cfg hrun, hfe]
+  rw [← hds] at hrun hr
+  rw [checkDecls_of_run cfg hrun hr, hfe]
   rfl
 
 /-- **Every own record's job passing is a run from the context** (a modular worker's check,

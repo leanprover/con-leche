@@ -378,7 +378,7 @@ theorem checkDecls_envWF {cfg : Config} (hv : cfg.mode = .verified)
     {ds : Array Declaration} {justify : Option Env}
     {env' : Env} (h : checkDeclsWith cfg pins ds justify = .ok env') :
     EnvWF env' := by
-  obtain ⟨n, fe, r, rfl⟩ := checkDecls_run cfg h
+  obtain ⟨n, fe, r, -, rfl⟩ := checkDecls_run cfg h
   exact declsRun_envWF hv r rfl EnvWF.empty
 
 end ConLeche.Semantics

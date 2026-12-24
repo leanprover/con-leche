@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Cached.Justify
+public import ConLeche.Cached.AxiomRule
 
 @[expose] public section
 
@@ -79,6 +79,10 @@ built-in ones is accepted when the solution holds a constant of its name and sta
 everything the statement reads being the same constant in both (`checkRecordC`,
 `ConLeche/Cached/Justify.lean`); every other record is checked as without one.
 
+Where the configuration allows axioms, the records it accepts are asked for one more thing: that
+nothing the checker computes with rests on a non-standard axiom (`axiomRule`,
+`ConLeche/Cached/AxiomRule.lean`).
+
 The records are the array the frontend produces (`Frontend.preparePrelude`); the proofs read the
 fold as `ds.toList.foldlM` (`Array.foldlM_toList`), which is where `DeclsRun` lives.  The `× Nat` of
 the error is the failure's position: here the record's position in the fold, in the frontend's half
@@ -88,6 +92,7 @@ def checkDeclsWith (cfg : Config) (pins : List NatOpPinSet)
   let p ← (sideRecords justify ds).foldlM
     (declStep cfg pins (solutionOf justify (sideRecords justify ds)))
     (0, mkFEnv Env.empty)
+  axiomRule cfg pins (sideRecords justify ds)
   pure p.2.env
 
 /-- **The checker**: the declaration fold, every axiom other than the built-in ones declined,
@@ -149,7 +154,8 @@ theorem checkDecls_run {pins : List NatOpPinSet} {ds : Array Declaration}
     {justify : Option Env} {env : Env}
     (h : checkDeclsWith cfg pins ds justify = .ok env) :
     ∃ n fe, DeclsRun cfg pins (solutionOf justify (sideRecords justify ds)) (sideRecords justify ds).toList
-      (0, mkFEnv Env.empty) (n, fe) ∧ fe.env = env := by
+      (0, mkFEnv Env.empty) (n, fe) ∧ axiomRule cfg pins (sideRecords justify ds) = .ok () ∧
+      fe.env = env := by
   unfold checkDeclsWith at h
   rw [← Array.foldlM_toList] at h
   cases hrun : (sideRecords justify ds).toList.foldlM
@@ -158,17 +164,22 @@ theorem checkDecls_run {pins : List NatOpPinSet} {ds : Array Declaration}
   | ok r =>
     obtain ⟨n, fe⟩ := r
     rw [hrun] at h
-    obtain rfl : fe.env = env := Except.ok.inj h
-    exact ⟨n, fe, DeclsRun.of_foldlM cfg _ _ hrun, rfl⟩
+    cases hr : axiomRule cfg pins (sideRecords justify ds) with
+    | error e => simp only [bind, Except.bind, hr] at h; exact nomatch h
+    | ok u =>
+      simp only [bind, Except.bind, hr] at h
+      obtain rfl : fe.env = env := Except.ok.inj h
+      exact ⟨n, fe, DeclsRun.of_foldlM cfg _ _ hrun, rfl, rfl⟩
 
-/-- **An accepting run is an accept of the fold.** -/
+/-- **An accepting run over records that pass the axioms' check is an accept.** -/
 theorem checkDecls_of_run {pins : List NatOpPinSet} {ds : Array Declaration}
     {justify : Option Env} {n : Nat} {fe : FEnv}
     (h : DeclsRun cfg pins (solutionOf justify (sideRecords justify ds)) (sideRecords justify ds).toList
-      (0, mkFEnv Env.empty) (n, fe)) :
+      (0, mkFEnv Env.empty) (n, fe)) (hr : axiomRule cfg pins (sideRecords justify ds) = .ok ()) :
     checkDeclsWith cfg pins ds justify = .ok fe.env := by
   unfold checkDeclsWith
   rw [← Array.foldlM_toList, h.foldlM]
+  simp only [bind, Except.bind, hr]
   rfl
 
 end ConLeche.Cached

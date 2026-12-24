@@ -678,7 +678,7 @@ theorem checkDecls_inputStored {sp : Roots} (hsp : sp.bare = sp) {roots : Array 
     (hc : Cached.checkDecls cfg pins
       ((prepareD pre rd.decls used).decls.map (Cached.fillDecl F)) = .ok env) :
     RecordsStored (closureConstants sp fs roots) env := by
-  obtain ⟨n, fe, run, rfl⟩ := Cached.checkDecls_run cfg hc
+  obtain ⟨n, fe, run, -, rfl⟩ := Cached.checkDecls_run cfg hc
   refine inputStored_of hsp h (g := Cached.fillDecl F) (Cached.declsRun_recordsStored run)
     (fun d hd => Array.mem_toList_iff.mpr (Array.mem_map_of_mem hd))
     (Cached.declsRun_basisNamesOk run) (fun d => by cases d <;> rfl) fun d c hc => ?_

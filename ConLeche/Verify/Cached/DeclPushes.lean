@@ -757,7 +757,7 @@ theorem declsRun_env {J : Option Solution} {ds : List Declaration}
 theorem checkDecls_env {ds : Array Declaration} {justify : Option Env}
     {env : Env} (h : checkDeclsWith cfg pins ds justify = .ok env) :
     env = streamEnv (sideRecords justify ds).toList (allowAxioms := cfg.allowAxioms) := by
-  obtain ⟨n, fe, r, rfl⟩ := checkDecls_run cfg h
+  obtain ⟨n, fe, r, -, rfl⟩ := checkDecls_run cfg h
   exact declsRun_env r
 
 end ConLeche.Cached
