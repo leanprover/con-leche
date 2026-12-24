@@ -50,6 +50,10 @@ theorem Sim.unit : Sim TT (Pure.pure () : CheckM Unit) (Pure.pure ()) := ⟨rfl,
 
 theorem SimR.err {e₂ e₁ : CheckError} : SimR R (throw e₂) (throw e₁) := trivial
 
+/-- A failure, whatever follows. -/
+theorem SimR.errBind {e₂ e₁ : CheckError} {k₂ : α → CheckM γ} {k₁ : β → CheckM δ} :
+    SimR R (throw e₂ >>= k₂) (throw e₁ >>= k₁) := trivial
+
 /-- One run at both environments. -/
 theorem Sim.self {x : CheckM α} (h : ∀ a, x = .ok a → P a) : Sim P x x :=
   Rel.sim ⟨rfl, h⟩
