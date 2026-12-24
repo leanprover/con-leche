@@ -231,25 +231,20 @@ section Level
 
 variable {lv : Nat}
 
-/-- `whnfAtI` only threads `fe`. -/
-theorem whnfAtI_congr (h : SlotsEq mode fe₁ fe₂ lv) :
-    whnfAtI mode fe₁ eager lv = whnfAtI mode fe₂ eager lv := by
-  funext at' d e; rw [whnfAtI.eq_def, whnfAtI.eq_def]; simp only [h]
-
 /-- `isWhnfAnswer` reads `fe` only through `find?`. -/
 theorem isWhnfAnswer_congr (hfe : fe₁.find? = fe₂.find?) :
     isWhnfAnswer fe₁ = isWhnfAnswer fe₂ := by
   funext e; unfold isWhnfAnswer; simp only [hfe]
 
-/-- `isAnswerM` reads `fe` only through `find?`. -/
-theorem isAnswerM_congr (hfe : fe₁.find? = fe₂.find?) : isAnswerM fe₁ = isAnswerM fe₂ := by
-  funext at' e; unfold isAnswerM; rw [isWhnfAnswer_congr hfe]
+/-- `isAnswerAt` reads `fe` only through `find?`. -/
+theorem isAnswerAt_congr (hfe : fe₁.find? = fe₂.find?) : isAnswerAt fe₁ = isAnswerAt fe₂ := by
+  funext at' e; unfold isAnswerAt; rw [isWhnfAnswer_congr hfe]
 
 /-- `whnfArgI` reads `fe` only through `find?`. -/
 theorem whnfArgI_congr (hfe : fe₁.find? = fe₂.find?) (h : SlotsEq mode fe₁ fe₂ lv) :
     whnfArgI mode fe₁ eager lv = whnfArgI mode fe₂ eager lv := by
   funext at' d e; rw [whnfArgI.eq_def, whnfArgI.eq_def]
-  simp only [whnfAtI_congr h, isAnswerM_congr hfe, h]
+  simp only [isAnswerAt_congr hfe, h]
 
 /-- `reduceNatI` reads `fe` only through `find?`. -/
 theorem reduceNatI_congr (hfe : fe₁.find? = fe₂.find?) (h : SlotsEq mode fe₁ fe₂ lv) :

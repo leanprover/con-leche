@@ -350,10 +350,10 @@ def isWhnfAnswer (fe : FEnv) (e : Expr) : Bool :=
 @[inline] def isHotM (at' : CoreAt) : CheckCM Bool :=
   if at'.inLoops then hasSpecsM else pure false
 
-/-- Is `e`, which `whnf` answered for `at'` (`whnfAtI`), `whnf`'s answer?  Outside the loop it always
-is, and inside it where no recursor is specialised. -/
-@[inline] def isAnswerM (fe : FEnv) (at' : CoreAt) (e : Expr) : CheckCM Bool := do
-  if ← isHotM at' then pure (isWhnfAnswer fe e) else pure true
+/-- Is `e`, which `whnf` answered for `at'` (`whnfArgI`), `whnf`'s answer?  Outside the loop it always
+is. -/
+@[inline] def isAnswerAt (fe : FEnv) (at' : CoreAt) (e : Expr) : Bool :=
+  !at'.inLoops || isWhnfAnswer fe e
 
 /-- Twin of `projCert`, through the index. -/
 def projCertF (fe : FEnv) (c : Name) (args : List Expr) : Bool :=
@@ -1849,7 +1849,7 @@ def whnfLoopI (eager : Bool) (lv : Nat) (at' : CoreAt) (depth : Nat) :
   | 0, _ => throw (.internal "fuel exhausted: whnf loop")
   | n + 1, e => do
     let e₁ ← whnfCoreI eager lv at' depth e
-    match ← reduceNatI eager lv at' depth e₁ with
+    match ← reduceNatI eager lv (if ← isHotM at' then .loops else .full) depth e₁ with
     -- a computed literal is the answer (official `whnf`: `if (auto v =
     -- reduce_nat(t)) return *v;`); a `Bool` constructor goes on (see
     -- `whnfStep`)
@@ -2525,22 +2525,16 @@ def whnfRuleI (eager : Bool) : Nat → Nat → Expr → CheckCM Expr
   | lv + 1, d, e => whnfBodyI eager lv .loops d e
 termination_by lv _ _ => (lv, 0, 0, 0)
 
-/-- `whnf` for `at'`: the loop's own once a recursor is specialised. -/
-def whnfAtI (eager : Bool) (lv : Nat) (at' : CoreAt) (d : Nat) (e : Expr) : CheckCM Expr := do
-  if ← isHotM at' then whnfInI eager lv d e else whnfI eager lv d e
-termination_by (lv, 0, 1, 0)
-
 /-- `whnf` of an argument of an operation computed on literals.  Whether the argument is a literal
 decides whether the operation is unfolded, so inside `whnf`'s loop, where the answer for a closed
 argument is not `whnf`'s (`isWhnfAnswer`), `whnf` is asked. -/
 def whnfArgI (eager : Bool) (lv : Nat) (at' : CoreAt) (d : Nat) (e : Expr) : CheckCM Expr := do
-  let w ← whnfAtI eager lv at' d e
-  if w.isLit || isOpen e then pure w
-  else if ← isAnswerM fe at' w then pure w
+  let w ← if at'.inLoops then whnfInI eager lv d e else whnfI eager lv d e
+  if w.isLit || isOpen e || isAnswerAt fe at' w then pure w
   else do
     let out ← unspecM e
     outsideM (whnfI eager lv d out)
-termination_by (lv, 0, 2, 0)
+termination_by (lv, 0, 1, 0)
 
 /-- **The inference entry point**, at the full grade (`io := false`) or
 at the io grade (`io := true`, task #170 / #172 B4, task #346:

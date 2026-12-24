@@ -855,6 +855,18 @@ theorem whnfBody_step (d : Nat) (e : Expr) :
   show whnfStep _ env d ((pureFns mode eager env).whnf d) e = _
   rw [h]
 
+/-- A step of `whnf`'s loop outside the loops that run specialised. -/
+theorem whnfLoopI_full {fe : FEnv} {d n : Nat} {e : Expr} :
+    whnfLoopI mode fe eager f .full d (n + 1) e = (do
+      let e₁ ← whnfCoreI mode fe eager f .full d e
+      match ← reduceNatI mode fe eager f .full d e₁ with
+      | some e₂ => if e₂.isLit then pure e₂ else whnfLoopI mode fe eager f .full d n e₂
+      | none =>
+        match ← unfoldDefinitionI fe e₁ with
+        | some e₂ => whnfLoopI mode fe eager f .full d n e₂
+        | none => pure e₁) := by
+  rw [whnfLoopI.eq_def]; rfl
+
 /-- The reduction loop simulates the chained `whnf`, by induction on the loop's
 step budget (task #106). -/
 theorem whnfLoopC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {d : Nat} (n : Nat) :
@@ -869,7 +881,7 @@ theorem whnfLoopC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {d : Nat
   | succ n ihn =>
     intro i s₀ hs hw
     sym only [conleche_grind, whnfBody_step d i, whnfStep, unfoldDefinition_WScoped henv] =>
-      vcgen [whnfLoopI.eq_def, isHotM_full_spec, ih.whnfCoreFull_spec, reduceNatC_spec ih,
+      vcgen [whnfLoopI_full, ih.whnfCoreFull_spec, reduceNatC_spec ih,
         unfoldDefinitionC_spec (mode := mode) (eager := eager) (env := env), ihn] <;> finish
 
 theorem whnfBodyC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) :

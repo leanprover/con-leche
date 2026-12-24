@@ -1254,7 +1254,7 @@ theorem whnfCoreLoops_run (henv : EnvWF env) (ih : SSimC .verified eager env f) 
     have hrun' : whnfCoreBodyI .verified (mkFEnv env) eager f (.ofCheap false) d e s = .ok (v, s') := by
       rw [whnfCoreBodyI.eq_def]; exact hrun
     obtain ⟨hs', hc, hwv⟩ := run_spec (whnfCoreBodyC_spec ih henv false hs hw) hrun'
-    rw [whnfCore_def] at hc
+    have hc : whnfCore .verified eager env d e = .ok v := hc
     have hbe := isOpen_false.mp ho
     refine .of (.of_cold hn hs') he.ok (SpecOK_WScoped hwv 0) ?_
     rw [unspec_cold hn, unspec_WScoped hwv]

@@ -532,31 +532,17 @@ theorem isHotM_ofCheap_spec (c : Bool) {s₀ : CState} :
   rw [isHotM_plain (CoreAt.ofCheap_inLoops c)]
   exact triple_iff_run.mpr fun v s' h => by cases h; exact ⟨rfl, rfl⟩
 
-theorem isHotM_full_spec {s₀ : CState} :
-    ⦃fun s => s = s₀⦄ isHotM .full ⦃fun b s' => s' = s₀ ∧ b = false; ⊤⦄ := isHotM_ofCheap_spec false
-
-/-- `whnfAtI` outside the loops is `whnfI`. -/
-theorem whnfAtC_spec (ih : SSimC mode eager env f) {at' : CoreAt} (hat : at'.inLoops = false)
-    {s₀ : CState} {d : Nat} {i : Expr} (hs : CSOK mode eager env s₀) (hw : Expr.WScoped d i) :
-    ⦃fun s => s = s₀⦄ whnfAtI mode (mkFEnv env) eager f at' d i
-    ⦃fun r s' => CSOK mode eager env s' ∧ (pureFns mode eager env).whnf d i = .ok r ∧
-      Expr.WScoped d r; ⊤⦄ := by
-  rw [whnfAtI.eq_def, isHotM_plain hat]; exact ih.whnf_spec hs hw
-
-/-- Outside the loops every answer is `whnf`'s. -/
-@[conleche_grind =] theorem isAnswerM_plain {fe : FEnv} {at' : CoreAt} (hat : at'.inLoops = false)
-    (e : Expr) : isAnswerM fe at' e = pure true := by
-  unfold isAnswerM; rw [isHotM_plain hat]; rfl
-
 /-- `whnfArgI` outside the loops is `whnfI`. -/
 theorem whnfArgC_spec (ih : SSimC mode eager env f) {at' : CoreAt} (hat : at'.inLoops = false)
     {s₀ : CState} {d : Nat} {i : Expr} (hs : CSOK mode eager env s₀) (hw : Expr.WScoped d i) :
     ⦃fun s => s = s₀⦄ whnfArgI mode (mkFEnv env) eager f at' d i
     ⦃fun r s' => CSOK mode eager env s' ∧ (pureFns mode eager env).whnf d i = .ok r ∧
       Expr.WScoped d r; ⊤⦄ := by
-  rw [whnfArgI.eq_def]
-  simp only [isAnswerM_plain hat]
-  sym only [conleche_grind] => vcgen [whnfAtC_spec ih hat] <;> finish
+  have hr : whnfArgI mode (mkFEnv env) eager f at' d i =
+      (whnfI mode (mkFEnv env) eager f d i >>= fun w => pure w) := by
+    rw [whnfArgI.eq_def]
+    simp only [isAnswerAt, hat, Bool.not_false, Bool.true_or, Bool.or_true, Bool.false_eq_true, ↓reduceIte]
+  rw [hr, bind_pure]; exact ih.whnf_spec hs hw
 
 /-- `reduceNatI` simulates its pure original. -/
 theorem reduceNatC_spec (ih : SSimC mode eager env f) {d : Nat} {i : Expr} {s₀ : CState}

@@ -105,12 +105,6 @@ theorem rawLit_unspec {w : Expr} (h : SpecOK S w 0) (hn : specNum? w.getAppFn = 
     rw [this]; exact ⟨rfl, rfl⟩
   | _ => exact ⟨rfl, rfl⟩
 
-theorem hot_isHotM {s s' : CState} {b : Bool} (hh : Hot s) (h : isHotM .loops s = .ok (b, s')) :
-    b = true ∧ s = s' := by
-  obtain ⟨rfl, rfl⟩ := run_hasSpecs.mp h
-  refine ⟨?_, rfl⟩
-  simp only [Bool.not_eq_true', Array.isEmpty_eq_false_iff]; exact hh
-
 /-- What `whnfArgI` answers in the loop. -/
 structure ArgOK (eager : Bool) (env : Env) (d : Nat) (e w : Expr) (s s' : CState) : Prop where
   step : LStep .verified eager env s s'
@@ -126,11 +120,8 @@ theorem whnfArg_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (il : 
     ArgOK eager env d e w s s' := by
   have hE := hs.loops.lits hh
   rw [whnfArgI.eq_def] at h
+  simp only [CoreAt.inLoops, isAnswerAt, Bool.not_true, Bool.false_or, ↓reduceIte] at h
   obtain ⟨w₁, s₁, h₁, h⟩ := run_bind.mp h
-  rw [whnfAtI.eq_def] at h₁
-  obtain ⟨b, s₀, h₀, h₁⟩ := run_bind.mp h₁
-  obtain ⟨rfl, rfl⟩ := hot_isHotM hh h₀
-  simp only [↓reduceIte] at h₁
   obtain ⟨hr, hfin⟩ := il.inn hs hh he h₁
   have hle := hr.memo.le
   rw [unspec_grow hr.step.le he.ok] at hle
@@ -144,30 +135,20 @@ theorem whnfArg_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (il : 
   · rename_i hc
     obtain ⟨rfl, rfl⟩ := run_pure.mp h
     refine ⟨hr.step, hr.memo.val, hle, fun hop => ?_⟩
-    simp only [hop, Bool.or_false] at hc
-    obtain ⟨l, rfl⟩ : ∃ l, w₁ = .lit l := by
-      cases w₁ with
-      | lit l => exact ⟨l, rfl⟩
-      | _ => exact absurd hc Bool.false_ne_true
-    have hl : LitArg (.lit l) := .inl ⟨l, rfl⟩
-    exact ⟨rfl, fin hop (hl.whnf hE).1 (hl.whnf (d := d) (eager := eager) hE).2⟩
-  rename_i hc
-  simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at hc
-  obtain ⟨b, s₂, h₂, h⟩ := run_bind.mp h
-  have key : s₁ = s₂ ∧ b = isWhnfAnswer (mkFEnv env) w₁ := by
-    unfold isAnswerM at h₂
-    obtain ⟨b, s₃, h₃, h₂⟩ := run_bind.mp h₂
-    obtain ⟨rfl, rfl⟩ := hot_isHotM (hr.step.hot hh) h₃
-    obtain ⟨rfl, rfl⟩ := run_pure.mp h₂
-    exact ⟨rfl, rfl⟩
-  obtain ⟨rfl, rfl⟩ := key
-  split at h
-  · rename_i ha
-    obtain ⟨rfl, rfl⟩ := run_pure.mp h
-    refine ⟨hr.step, hr.memo.val, hle, fun hop => ?_⟩
-    obtain ⟨hn, hg⟩ := isWhnfAnswer_good hr.memo.val ha
-    exact ⟨hn, fin hop (whnf_answer hE hr.memo.val ha (hfin (isOpen_false.mp hop)) hwl.ws) hg⟩
-  · obtain ⟨out, s₂, h₂, h⟩ := run_bind.mp h
+    simp only [hop, Bool.or_false, Bool.or_eq_true] at hc
+    rcases hc with hc | ha
+    · obtain ⟨l, rfl⟩ : ∃ l, w₁ = .lit l := by
+        cases w₁ with
+        | lit l => exact ⟨l, rfl⟩
+        | _ => exact absurd hc Bool.false_ne_true
+      have hl : LitArg (.lit l) := .inl ⟨l, rfl⟩
+      exact ⟨rfl, fin hop (hl.whnf hE).1 (hl.whnf (d := d) (eager := eager) hE).2⟩
+    · obtain ⟨hn, hg⟩ := isWhnfAnswer_good hr.memo.val ha
+      exact ⟨hn, fin hop (whnf_answer hE hr.memo.val ha (hfin (isOpen_false.mp hop)) hwl.ws) hg⟩
+  · rename_i hc
+    simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at hc
+    replace hc := hc.1
+    obtain ⟨out, s₂, h₂, h⟩ := run_bind.mp h
     have he₁ := he.grow hr.step.le
     obtain ⟨rfl, hs₂, hout⟩ := unspecM_run hr.step.ok he₁.ok h₂
     obtain ⟨hst₃, -, hi, hw⟩ := outsideM_run (Q := fun w =>
