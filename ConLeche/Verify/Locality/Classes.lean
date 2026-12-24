@@ -30,7 +30,7 @@ structure ScMajor (N : Name → Prop) (M : TargetMajor) : Prop where
 
 /-- A recursor of the block, as the stream states it. -/
 @[expose] def ScRec (N : Name → Prop) (rc : RecShape) : Prop :=
-  ScCV N rc.cvR ∧ ∀ r ∈ rc.rules, Sc N r.rhs
+  ScCV N rc.cvR ∧ ∀ r ∈ rc.rules, N r.ctor ∧ Sc N r.rhs
 
 @[expose] def ScClassKey (N : Name → Prop) (k : ClassKey) : Prop := N k.ind ∧ ScAll N k.ds
 
