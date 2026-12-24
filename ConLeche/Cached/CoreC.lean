@@ -1840,13 +1840,13 @@ def iotaRecI (eager : Bool) (lv : Nat) (depth : Nat) (c : Name) (us : List Level
             let pn ← pure (Expr.dropArgs (args.size - rP) e)
             let red ← if pn.looseBVarsBounded 0 then do
               let body ← ruleBodyAtM fe c cj c cj us
-              pure (Expr.instantiateRev body (iotaValsAt pn args rP margs cnP))
+              pure (instRevO body (iotaValsAt pn args rP margs cnP))
             else do
               -- a prefix with a loose bound variable (no term the
               -- checker builds has one): the substitution reaches
               -- into the values, so the body is the rule's own
               let body ← instLevelParamsM cv.levelParams us (rl.rhs.lamBody (rP + rl.nfields))
-              pure (Expr.instantiateRev body (iotaVals args (min rP (mI + 1)) margs cnP))
+              pure (instRevO body (iotaVals args (min rP (mI + 1)) margs cnP))
             if (← prepModeM) &&& 131072 != 0 then
               -- mark the reduct's induction hypotheses (spine arguments
               -- headed by this recursor)
