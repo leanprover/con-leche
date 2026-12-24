@@ -231,7 +231,7 @@ environment with $t$ has no model at all.
   closure is checked in full, then the challenge's closure, read from
   the trusted directories alone, is checked in full with its holes
   justified by the solution's environment; what that closure holds
-  #src("ConLeche/Verify/CompareInput.lean", 140, 143)[depends only on the files below the trusted directories],
+  #src("ConLeche/Verify/CompareInput.lean", 142, 145)[depends only on the files below the trusted directories],
   so an accepted run speaks of the trusted files alone. In both modes,
   everything the challenge imports is part of what is checked.
 
@@ -264,7 +264,7 @@ environment with $t$ has no model at all.
   and follows the challenge's check:
   #src("ConLeche/Model/Solution/Fold.lean", 16, 24)[a shared record takes the solution's sets, a justified hole the solution's value, any other record its own step].
   The capstone
-  #src("ConLeche/Model/Solution.lean", 130, 138)[states] @thm:cmp-model
+  #src("ConLeche/Model/Solution.lean", 131, 139)[states] @thm:cmp-model
   for the checker's functions: if `checkDecls` accepts the solution's
   records and `checkChallenge` accepts the challenge's with them, the
   challenge's own constants have a model.

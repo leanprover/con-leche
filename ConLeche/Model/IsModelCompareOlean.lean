@@ -9,7 +9,6 @@ import ConLeche.Model.Solution.WithAxioms
 import ConLeche.Verify.CompareInput
 import ConLeche.Verify.Driver.Main
 import ConLeche.Verify.Driver.CompareRun
-import ConLeche.Verify.Driver.RouteWorker
 import ConLeche.Verify.OleanAxioms
 import ConLeche.Verify.Frontend.Prepare
 import ConLeche.Verify.Cached.IndWalksC

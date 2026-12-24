@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.IsModelOfSolved
 public import ConLeche.Verify.OleanInput
 public import ConLeche.Verify.Driver.Oleans
 import ConLeche.Verify.Frontend.Olean.Lazy

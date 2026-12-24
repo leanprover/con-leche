@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.OleanInput
-public import ConLeche.IsModelOfSolved
+public import ConLeche.IsModelWithAxioms
 
 @[expose] public section
 

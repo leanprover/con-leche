@@ -11,7 +11,6 @@ import ConLeche.Verify.OleanAxioms
 import ConLeche.Verify.Frontend.Prepare
 import ConLeche.Verify.Cached.PureRun
 import ConLeche.Verify.Cached.PushChain
-import ConLeche.Semantics.DeclWF
 import ConLeche.Verify.Driver.Oleans
 
 public section

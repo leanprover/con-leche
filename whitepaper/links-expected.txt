@@ -6998,11 +6998,11 @@
    109      (dsS ds : Array Declaration) : Except (CheckError × Nat) Env :=
    110    checkDeclsWith cfg pins ds (some (streamEnv dsS.toList (allowAxioms := cfg.allowAxioms)))
 
-== ConLeche/Verify/CompareInput.lean#L140-L143
-   140  theorem closureConstants_local {dirs : SearchPath} {fs₁ fs₂ : FS}
-   141      (h : FS.AgreeUnder dirs fs₁ fs₂) {roots : Array Name}
-   142      (hr : ∀ r ∈ roots, safeModName r = true) :
-   143      closureConstants (dirs : Roots) fs₁ roots = closureConstants (dirs : Roots) fs₂ roots := by
+== ConLeche/Verify/CompareInput.lean#L142-L145
+   142  theorem closureConstants_local {dirs : SearchPath} {fs₁ fs₂ : FS}
+   143      (h : FS.AgreeUnder dirs fs₁ fs₂) {roots : Array Name}
+   144      (hr : ∀ r ∈ roots, safeModName r = true) :
+   145      closureConstants (dirs : Roots) fs₁ roots = closureConstants (dirs : Roots) fs₂ roots := by
 
 == ConLeche/Cached/Justify.lean#L52-L61
     52  
@@ -7113,16 +7113,16 @@
     23  are each other's mates (`recordMates`), and the justification's cone follows a name's mates.
     24  -/
 
-== ConLeche/Model/Solution.lean#L130-L138
-   130  /-- **A challenge stream accepted with its axioms justified by an accepted solution stream has
-   131  a model in every set theory**. -/
-   132  theorem solution_model_exists (V : Type w) [SetTheory V]
-   133      (cfg : Cached.Config) (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
-   134      (pins : List NatOpPinSet)
-   135      (dsS ds : Array Declaration)
-   136      (solution : (checkDecls cfg pins dsS).isOk)
-   137      (challenge : (checkChallenge cfg pins dsS ds).isOk) :
-   138      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) :=
+== ConLeche/Model/Solution.lean#L131-L139
+   131  /-- **A challenge stream accepted with its axioms justified by an accepted solution stream has
+   132  a model in every set theory**. -/
+   133  theorem solution_model_exists (V : Type w) [SetTheory V]
+   134      (cfg : Cached.Config) (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
+   135      (pins : List NatOpPinSet)
+   136      (dsS ds : Array Declaration)
+   137      (solution : (checkDecls cfg pins dsS).isOk)
+   138      (challenge : (checkChallenge cfg pins dsS ds).isOk) :
+   139      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) :=
 
 == ConLeche/MainTheorem.lean#L62-L67
     62  /-- **An accepted comparison's challenge file has a model**: an exit 0 of `--compare -- <c> <s>`
@@ -7545,10 +7545,10 @@
    531  theorem checkDecls_of_jobs {ds : Array Declaration} {justify : Option Env}
    532      (hds : sideRecords justify ds = ds)
    533      (h : ∀ k (hk : k < ds.size), recordJob cfg pins (solutionOf justify ds)
-   534        (buildIndex cfg.allowAxioms ds).freeze k ds[k] = .ok ())
+   534        (buildIndex (cfg.installs justify) ds).freeze k ds[k] = .ok ())
    535      (hr : axiomRule cfg pins ds = .ok ()) :
    536      checkDeclsWith cfg pins ds justify =
-   537        .ok (streamEnv ds.toList (allowAxioms := cfg.allowAxioms)) := by
+   537        .ok (streamEnv ds.toList (allowAxioms := cfg.installs justify)) := by
 
 == ConLeche/Kernel/Expr.lean#L426-L428
    426  inductive Expr where

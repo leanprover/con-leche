@@ -133,14 +133,14 @@
     66      ∃ bC rC, fs.file c = some bC ∧ parseChunks [bC] = .ok rC ∧
     67        ∃ model, IsModel V model (· ∈ constantsOf rC.decls.toList) :=
 
-== ConLeche/Model/Solution.lean#L132-L138
-   132  theorem solution_model_exists (V : Type w) [SetTheory V]
-   133      (cfg : Cached.Config) (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
-   134      (pins : List NatOpPinSet)
-   135      (dsS ds : Array Declaration)
-   136      (solution : (checkDecls cfg pins dsS).isOk)
-   137      (challenge : (checkChallenge cfg pins dsS ds).isOk) :
-   138      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) :=
+== ConLeche/Model/Solution.lean#L133-L139
+   133  theorem solution_model_exists (V : Type w) [SetTheory V]
+   134      (cfg : Cached.Config) (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
+   135      (pins : List NatOpPinSet)
+   136      (dsS ds : Array Declaration)
+   137      (solution : (checkDecls cfg pins dsS).isOk)
+   138      (challenge : (checkChallenge cfg pins dsS ds).isOk) :
+   139      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) :=
 
 == ConLeche/Cached/Decls.lean#L108-L110
    108  def checkChallenge (cfg : Config) (pins : List NatOpPinSet)
@@ -244,12 +244,12 @@
     54        ∀ j ≤ i, ∀ n, ((dev j).context.find? n).isSome = true →
     55          (dev j).src n ≤ i ∧ model j n = model ((dev j).src n) n := by
 
-== tests/ConLecheTests/Axioms.lean#L134-L138
-   134  -/
-   135  #guard_msgs in
-   136  #print axioms ConLeche.main_no_False
-   137  
-   138  /-! ## The pure-checker lemmas (`ConLeche/Model/PureChecker.lean`)
+== tests/ConLecheTests/Axioms.lean#L135-L139
+   135  -/
+   136  #guard_msgs in
+   137  #print axioms ConLeche.main_no_False
+   138  
+   139  /-! ## The pure-checker lemmas (`ConLeche/Model/PureChecker.lean`)
 
 == ConLeche/Frontend/CheckerIO.lean#L163
    163  class CheckerIO (m : Type → Type) extends Monad m, MonadExceptOf IO.Error m where
@@ -264,22 +264,22 @@
    411        parseChunks [b] = .ok r ∧
    412        Cached.checkDecls {} natOpPinSets (preparePrelude pre r.decls) = .ok env :=
 
-== ConLeche/Driver/CheckMain.lean#L489-L494
-   489  theorem checkMainG_ndjson_accept {file : String} {cfg : Cached.Config}
-   490      {pace : Pace} {jobs : Nat} {fs : FS} {hs hs' : HS}
-   491      (h : (checkMainG (.ndjson file) cfg pace jobs : ModelIO _) fs hs (.ok 0) hs') :
-   492      ∃ pre b r env, Frontend.builtinPreludeE = .ok pre ∧ fs.file file = some b ∧
-   493        Frontend.parseChunks [b] = .ok r ∧
-   494        Cached.checkDecls cfg natOpPinSets (Frontend.preparePrelude pre r.decls) = .ok env := by
+== ConLeche/Driver/CheckMain.lean#L484-L489
+   484  theorem checkMainG_ndjson_accept {file : String} {cfg : Cached.Config}
+   485      {pace : Pace} {jobs : Nat} {fs : FS} {hs hs' : HS}
+   486      (h : (checkMainG (.ndjson file) cfg pace jobs : ModelIO _) fs hs (.ok 0) hs') :
+   487      ∃ pre b r env, Frontend.builtinPreludeE = .ok pre ∧ fs.file file = some b ∧
+   488        Frontend.parseChunks [b] = .ok r ∧
+   489        Cached.checkDecls cfg natOpPinSets (Frontend.preparePrelude pre r.decls) = .ok env := by
 
 == ConLeche/Verify/Cached/StreamIndex.lean#L531-L537
    531  theorem checkDecls_of_jobs {ds : Array Declaration} {justify : Option Env}
    532      (hds : sideRecords justify ds = ds)
    533      (h : ∀ k (hk : k < ds.size), recordJob cfg pins (solutionOf justify ds)
-   534        (buildIndex cfg.allowAxioms ds).freeze k ds[k] = .ok ())
+   534        (buildIndex (cfg.installs justify) ds).freeze k ds[k] = .ok ())
    535      (hr : axiomRule cfg pins ds = .ok ()) :
    536      checkDeclsWith cfg pins ds justify =
-   537        .ok (streamEnv ds.toList (allowAxioms := cfg.allowAxioms)) := by
+   537        .ok (streamEnv ds.toList (allowAxioms := cfg.installs justify)) := by
 
 == ConLeche/Cached/Decls.lean#L51-L52
     51  inductive DeclsRun (pins : List NatOpPinSet) (J : Option Solution) :
@@ -575,8 +575,8 @@
 == ConLeche/Kernel/Inductives/StreamRecs.lean#L192
    192  def streamRecsCheck (ops : CheckerOps m) (fe : FEnv) :
 
-== ConLeche/Kernel/Inductives/IotaRead.lean#L215
-   215  def blockReadsOk (find? : Name → Option ConstantInfo) (p : BlockShape) :
+== ConLeche/Kernel/Inductives/IotaRead.lean#L202
+   202  def blockReadsOk (find? : Name → Option ConstantInfo) (p : BlockShape) :
 
 == ConLeche/Kernel/Inductives/Positivity.lean#L99
     99  def familyTelescope (ops : CheckerOps m) (env : Env) (cv : ConstantVal) (caps : IndCaps) : m Expr :=

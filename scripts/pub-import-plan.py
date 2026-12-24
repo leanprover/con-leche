@@ -58,8 +58,11 @@ FALLBACK = {
     # MEASURED, each demoted alone: `IsModelOlean.lean:41` (unknown identifier `SetTheory`);
     # `AxiomRule.lean:56` (invalid field `mentions`) and `:25` (unknown identifier
     # `Driver.NeedsInv`); `BlockNames.lean:25` (unknown identifier `ConstantInfo`);
-    # `IsModelRecords.lean:91` (unknown identifier `RecReads`).
+    # `IsModelRecords.lean:91` (unknown identifier `RecReads`); `IsModelCompareOlean.lean:107`
+    # (unknown identifier `Driver.runArgs`) and `:105` (unknown identifier `SetTheory`).
     ('ConLeche.Model.IsModelOlean', 'ConLeche.OleanInputAxioms'),
+    ('ConLeche.Model.IsModelCompareOlean', 'ConLeche.Driver.Cli'),
+    ('ConLeche.Model.IsModelCompareOlean', 'ConLeche.OleanInputAxioms'),
     ('ConLeche.Verify.AxiomRule', 'ConLeche.IsModelWithAxioms'),
     ('ConLeche.Verify.AxiomRule', 'ConLeche.Verify.Driver.Reach'),
     ('ConLeche.Verify.BlockNames', 'ConLeche.Kernel.CheckDecl'),
