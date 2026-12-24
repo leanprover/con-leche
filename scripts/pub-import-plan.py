@@ -54,6 +54,13 @@ DIR   = os.environ.get('PUBPLAN_DIR', '_tmp/m3')
 # a tree whose `rfl`s stop closing, so they stay public and the gate must not
 # ask for them again.
 FALLBACK = {
+    # task #682: three edges the census attributes elsewhere since the loop proofs.  MEASURED, each
+    # demoted alone: `BridgeCSDecl` (`:42`, unknown identifier `push_mkFEnv`); `BlockPushes`' own
+    # statements (`:23`, unknown identifier `Expr`); `VisitPair` (`:118`, invalid field
+    # `constructorSupport`).
+    ('ConLeche.Verify.Cached.BridgeCS4', 'ConLeche.Verify.CheckerF'),
+    ('ConLeche.Verify.Cached.BlockPushes', 'ConLeche.Verify.Cached.GenRecC'),
+    ('ConLeche.Model.Inductives.SupportNested', 'ConLeche.Model.Inductives.SupportConstructors'),
     # task #679: `ExprShape.lean`'s public statements name `Expr.ErasedEq` (Subst) and `ScB`
     # (ClassGenScope).  MEASURED: demoting either fails with unknown constant
     # `ConLeche.Expr.ErasedEq` (`ExprShape.lean:109`) / unknown identifier `ScB` (`:203`).

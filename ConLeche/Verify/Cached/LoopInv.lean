@@ -1,0 +1,425 @@
+module
+
+public import ConLeche.Cached.CoreC
+public import ConLeche.Verify.Cached.Unspec
+public import ConLeche.Verify.Cached.LoopIota
+import ConLeche.Verify.InferLemmas
+import Std.Data.HashMap.Lemmas
+
+public section
+
+/-!
+# The invariant of the loops' state, and the firing of a normalised rule
+
+`LoopOK env l` says what each table of `LoopState` holds, in terms of the pure core alone
+(`OpenLe`): a specialised recursor stands for the stored recursor at its prefix (`SpecWF`), and a
+stored rule, value or memo entry reduces as the term it was made from.
+
+`OpenLe.fire` is the main lemma of the partial evaluation of loops: a redex of a specialised
+recursor reduces as its rule, normalised once, at the parameters and the fields.
+-/
+
+namespace ConLeche.Cached
+
+open ConLeche Expr
+
+variable {mode : CheckMode} {eager : Bool} {env : Env}
+
+/-- The projections `ps` of `e`, innermost first. -/
+@[expose] def projChain (ps : List (Name × Nat)) (e : Expr) : Expr :=
+  ps.foldl (fun e (p : Name × Nat) => .proj p.1 p.2 e) e
+
+/-- **A specialised recursor stands for the stored recursor at its prefix.** -/
+structure SpecWF (env : Env) (S : Array SpecRec) (sr : SpecRec) : Prop where
+  stored : ∃ cv, env.find? sr.recN = some (.recInfo cv sr.mI sr.rP sr.isK sr.rules) ∧
+    sr.us.length = cv.levelParams.length ∧ (Expr.peelPis (sr.mI + 1) cv.type).isSome = true
+  le : sr.rP ≤ sr.mI
+  noCert : ∀ rl ∈ sr.rules, ∃ cvj nP nF T, env.find? rl.ctor = some (.ctorInfo cvj nP nF T) ∧
+    iotaNoCert env.find? sr.isK T (recFireLevelCount rl cvj.levelParams) = true
+  size : sr.pre.size = sr.rP
+  ok : ∀ a ∈ sr.pre.toList, SpecOK S a 0
+  bd : ∀ a ∈ sr.pre.toList.map (unspec S), a.looseBVarsBounded sr.k = true
+  out : sr.out = mkAppN (.const sr.recN sr.us) (sr.pre.toList.map (unspec S))
+  /-- every parameter is used -/
+  full : ∀ j < sr.k, ∃ a ∈ sr.pre.toList.map (unspec S), a.hasLooseBVar j = true
+  root : ∃ r, S[sr.root]? = some r ∧ r = { sr with projs := [] }
+
+/-- The rule of `sr` for the constructor of `rl` before its normalisation, with the specialised
+recursors unfolded: the stored rule's folded body at the prefix, projected.  Its loose variables are
+the constructor's fields, then the parameters. -/
+@[expose] def rawRule (S : Array SpecRec) (sr : SpecRec) (lps : List Name) (rl : RecRule) : Expr :=
+  projChain sr.projs ((rl.foldedBody sr.recN lps sr.us sr.rP).instantiateLift
+    ((sr.pre.toList.map (unspec S)).reverse ++ [sr.out]) rl.nfields)
+
+theorem closeLams_hasLams : ∀ (n : Nat) (w : Expr) (m : Nat), HasLams m w →
+    HasLams (n + m) (closeLams n w)
+  | 0, w, m, h => by simpa [closeLams] using h
+  | n + 1, w, m, h => by
+    have := closeLams_hasLams n (.lam (.sort .zero) w) (m + 1) h
+    rwa [show n + (m + 1) = n + 1 + m by omega] at this
+
+theorem lamBody_closeLams : ∀ (n : Nat) (w : Expr) (m : Nat),
+    (closeLams n w).lamBody (n + m) = w.lamBody m
+  | 0, w, m => by simp [closeLams]
+  | n + 1, w, m => by
+    have := lamBody_closeLams n (.lam (.sort .zero) w) (m + 1)
+    rw [show n + (m + 1) = n + 1 + m by omega] at this
+    simpa [closeLams, Expr.lamBody] using this
+
+theorem closeLams_bounded : ∀ (n : Nat) (w : Expr) (k : Nat), w.looseBVarsBounded (k + n) = true →
+    (closeLams n w).looseBVarsBounded k = true
+  | 0, w, k, h => by simpa [closeLams] using h
+  | n + 1, w, k, h => closeLams_bounded n (.lam (.sort .zero) w) k (by
+      simp only [looseBVarsBounded, Bool.true_and]
+      rwa [show k + n + 1 = k + (n + 1) by omega])
+
+theorem closeLams_WScoped {d : Nat} : ∀ (n : Nat) (w : Expr), WScoped d w → WScoped d (closeLams n w)
+  | 0, _, h => h
+  | n + 1, w, h => closeLams_WScoped n _ (by simpa [WScoped] using h)
+
+theorem projChain_bounded {k : Nat} : ∀ (ps : List (Name × Nat)) (e : Expr),
+    (projChain ps e).looseBVarsBounded k = e.looseBVarsBounded k
+  | [], _ => rfl
+  | p :: ps, e => (projChain_bounded ps (.proj p.1 p.2 e)).trans (by simp [looseBVarsBounded])
+
+theorem projChain_WScoped {d : Nat} : ∀ (ps : List (Name × Nat)) (e : Expr),
+    WScoped d (projChain ps e) ↔ WScoped d e
+  | [], _ => Iff.rfl
+  | p :: ps, e => (projChain_WScoped ps (.proj p.1 p.2 e)).trans (by simp [WScoped])
+
+/-- Projections around a term leave no constant at the head. -/
+theorem projChain_const : ∀ (ps : List (Name × Nat)) (x : Expr) {c : Name} {us : List Level},
+    (projChain ps x).getAppFn = .const c us → projChain ps x = x
+  | [], _, _, _, _ => rfl
+  | p :: ps, x, _, _, h => by
+    have h' := projChain_const ps (.proj p.1 p.2 x) h
+    rw [show projChain (p :: ps) x = projChain ps (.proj p.1 p.2 x) from rfl, h'] at h
+    exact nomatch h
+
+theorem projChain_instantiateLift (ps : List (Name × Nat)) (e : Expr) (us : List Expr) (c : Nat) :
+    (projChain ps e).instantiateLift us c = projChain ps (e.instantiateLift us c) :=
+  foldl_proj_instantiateLift us c ps e
+
+variable {nv : Option Nat} {A : Nat → Prop}
+
+/-- Projections of a term that reduces as another. -/
+theorem _root_.ConLeche.WhnfLe.projs (hμ : mode.verifiedChecks = true) (hE : LoopEnv env) {d : Nat} :
+    ∀ (ps : List (Name × Nat)) {t q : Expr}, WhnfLe mode eager env d t q →
+      WhnfLe mode eager env d (projChain ps t) (projChain ps q)
+  | [], _, _, h => h
+  | p :: ps, _, _, h => ConLeche.WhnfLe.projs hμ hE ps (.projArg hμ hE h.zero p.1 p.2)
+
+/-- `SpecRec.term`, in one form. -/
+theorem SpecRec.term_eq (sr : SpecRec) (as : List Expr) :
+    sr.term as = mkAppN (projChain sr.projs (mkAppN (sr.out.instantiateLift (as.take sr.k).reverse)
+      ((as.drop sr.k).take (sr.majorPos + 1 - sr.k)))) (as.drop (sr.majorPos + 1)) := by
+  have hk : sr.k ≤ sr.majorPos := by unfold SpecRec.majorPos; omega
+  unfold SpecRec.term
+  simp only
+  split
+  · rename_i hp
+    rw [List.isEmpty_iff.mp hp, projChain, List.foldl_nil, ← mkAppN_append]
+    congr 1
+    conv => lhs; rw [← List.take_append_drop (sr.majorPos + 1 - sr.k) (as.drop sr.k)]
+    rw [List.drop_drop, show sr.k + (sr.majorPos + 1 - sr.k) = sr.majorPos + 1 by omega]
+  · rfl
+
+/-- **The firing of a normalised rule.**  `R as`, for `R` a specialised recursor and `m` what its
+major premise is prepared to at every instance, reduces as the rule stored for `m`'s constructor,
+at the parameters, the constructor's fields and the further arguments. -/
+theorem _root_.ConLeche.OpenLe.fire (henv : EnvWF env) (hμ : mode.verifiedChecks = true)
+    (hE : LoopEnv env) {S : Array SpecRec} {sr : SpecRec} (hsr : SpecWF env S sr) {cv : ConstantVal}
+    (hc : env.find? sr.recN = some (.recInfo cv sr.mI sr.rP sr.isK sr.rules))
+    {as : List Expr} (hpos : sr.majorPos < as.length) {m : Expr} {cj : Name} {usj : List Level}
+    {cvj : ConstantVal} {cnP cnF : Nat} {T : Name} {rl : RecRule} {nv' : Option Nat} {w : Expr}
+    {ex : Nat} (hex : as.length = sr.majorPos + 1 + ex)
+    (hprep : ∀ d σ, Closing mode eager env d nv σ → WScoped d (sr.term as) →
+      (sr.term as).looseBVarsBounded σ.length = true →
+      prepareMajor mode (pureFns mode eager env) env d sr.recN sr.isK sr.rules
+        ((as.getD sr.majorPos (.bvar 0)).instantiateLift σ) = .ok (m.instantiateLift σ))
+    (has : ∀ d, WScoped d (sr.term as) → (∀ a ∈ as, WScoped d a) ∧ WScoped d m)
+    (hab : ∀ k, (sr.term as).looseBVarsBounded k = true →
+      (∀ a ∈ as, a.looseBVarsBounded k = true) ∧ m.looseBVarsBounded k = true)
+    (hmf : m.getAppFn = .const cj usj) (hcj : env.find? cj = some (.ctorInfo cvj cnP cnF T))
+    (hrl : sr.rules.find? (fun r' => r'.ctor == cj) = some rl)
+    (hml : m.getAppArgs.length = cnP + rl.nfields)
+    (hw : OpenLe mode eager env nv' (ex ≤ ·) (rawRule S sr cv.levelParams rl) w)
+    (hn : ∀ d σ, Closing mode eager env d nv σ → WScoped d (sr.term as) →
+      (sr.term as).looseBVarsBounded σ.length = true → ∀ j a, nv' = some j →
+      ((as.take sr.k) ++ m.getAppArgs.drop cnP).reverse[j]? = some a →
+      SuccField mode eager env d (a.instantiateLift σ)) :
+    OpenLe mode eager env nv AnyArgs (sr.term as)
+      (mkAppN (closeLams (sr.k + rl.nfields) w)
+        ((as.take sr.k ++ m.getAppArgs.drop cnP) ++ as.drop (sr.majorPos + 1))) := by
+  obtain ⟨cv', hc', hus, hpi⟩ := hsr.stored
+  obtain rfl : cv' = cv := by rw [hc] at hc'; injection Option.some.inj hc' with h; exact h.symm
+  have hmem := List.mem_of_find?_eq_some hrl
+  have hr := RuleClosed.of_mem henv hc hmem
+  obtain ⟨cvj', nP', nF', T', hcj', hno⟩ := hsr.noCert rl hmem
+  have hctor : rl.ctor = cj := by simpa using List.find?_some hrl
+  rw [hctor, hcj] at hcj'
+  injection Option.some.inj hcj' with h₁ h₂ h₃ h₄
+  subst h₁ h₂ h₃ h₄
+  have hk : sr.k ≤ sr.majorPos := by unfold SpecRec.majorPos; omega
+  -- the parameters, the indices with the major premise, the fields
+  have hpsl : (as.take sr.k).length = sr.k := by rw [List.length_take]; omega
+  have hFl : (m.getAppArgs.drop cnP).length = rl.nfields := by rw [List.length_drop]; omega
+  -- the recursor's own redex
+  let pre := (sr.pre.toList.map (unspec S)).map (instantiateLift · (as.take sr.k).reverse)
+  have hprel : pre.length = sr.rP := by simp [pre, hsr.size]
+  have hout : sr.out.instantiateLift (as.take sr.k).reverse =
+      mkAppN (.const sr.recN sr.us) pre := by rw [hsr.out, instantiateLift_mkAppN]; rfl
+  let idx := (as.drop sr.k).take (sr.majorPos + 1 - sr.k)
+  have hidxl : idx.length = sr.mI - sr.rP + 1 := by
+    simp only [idx, List.length_take, List.length_drop, SpecRec.majorPos] at *; omega
+  let e₀ := mkAppN (.const sr.recN sr.us) (pre ++ idx)
+  have he₀f : e₀.getAppFn = .const sr.recN sr.us := by simp only [e₀]; rw [getAppFn_mkAppN]; rfl
+  have he₀a : e₀.getAppArgs = pre ++ idx := by
+    simp only [e₀]; rw [getAppArgs_mkAppN]; simp [getAppArgs]
+  have hterm : sr.term as = mkAppN (projChain sr.projs e₀) (as.drop (sr.majorPos + 1)) := by
+    rw [sr.term_eq, hout, ← mkAppN_append]
+  have hle := hsr.le
+  have hmaj : e₀.getAppArgs.getD sr.mI (.bvar 0) = as.getD sr.majorPos (.bvar 0) := by
+    rw [he₀a, List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
+      List.getElem?_append_right (by omega), hprel]
+    simp only [idx]
+    rw [List.getElem?_take, ite_eq_left (by unfold SpecRec.majorPos; omega), List.getElem?_drop]
+    rfl
+  have htake : e₀.getAppArgs.take sr.rP = pre := by rw [he₀a, List.take_left' hprel]
+  have he₀w : ∀ d, WScoped d (sr.term as) → ∀ a ∈ pre ++ idx, WScoped d a := fun d hd => by
+    rw [hterm, WScoped_mkAppN_iff, projChain_WScoped] at hd
+    exact (WScoped_mkAppN_iff.mp hd.1).2
+  have he₀b : ∀ j, (sr.term as).looseBVarsBounded j = true → e₀.looseBVarsBounded j = true :=
+    fun j hj => by
+      rw [hterm, bounded_mkAppN_iff, projChain_bounded] at hj
+      exact hj.1
+  -- the raw rule at the parameters and the fields
+  have hraw : (rawRule S sr cv'.levelParams rl).instantiateLift
+      (as.take sr.k ++ m.getAppArgs.drop cnP).reverse =
+      projChain sr.projs (ruleAt rl sr.recN cv'.levelParams sr.us pre (m.getAppArgs.drop cnP)) := by
+    unfold rawRule ruleAt
+    rw [projChain_instantiateLift, List.reverse_append]
+    have := instantiateLift_past ((sr.pre.toList.map (unspec S)).reverse ++ [sr.out])
+      (m.getAppArgs.drop cnP).reverse (as.take sr.k).reverse
+      (rl.foldedBody sr.recN cv'.levelParams sr.us sr.rP) 0
+      (looseBVarsBounded_le (hr.folded_bounded ..) (by simp [hFl, hsr.size]; omega))
+    rw [Nat.zero_add, List.length_reverse, hFl] at this
+    rw [this, hprel]
+    simp only [List.map_append, List.map_reverse, List.map_cons, List.map_nil, hout, pre]
+  have hrawb : (rawRule S sr cv'.levelParams rl).looseBVarsBounded (sr.k + rl.nfields) = true := by
+    unfold rawRule
+    rw [projChain_bounded]
+    have := looseBVarsBounded_instantiateLift_open (k := sr.k)
+      (vs := (sr.pre.toList.map (unspec S)).reverse ++ [sr.out]) (fun v hv => ?_)
+      (rl.foldedBody sr.recN cv'.levelParams sr.us sr.rP) rl.nfields
+      (looseBVarsBounded_le (hr.folded_bounded ..) (by simp [hsr.size]; omega))
+    · rwa [Nat.add_comm] at this
+    · have hp : ∀ x ∈ sr.pre.toList.map (unspec S), x.looseBVarsBounded sr.k = true := hsr.bd
+      simp only [List.mem_append, List.mem_reverse, List.mem_singleton] at hv
+      rcases hv with hv | rfl
+      · exact hp v hv
+      · rw [hsr.out, bounded_mkAppN_iff]; exact ⟨rfl, hp⟩
+  have hwb := hw.bd _ hrawb
+  refine OpenLe.toRule (nv' := nv') (A := (ex ≤ ·)) (raw := rawRule S sr cv'.levelParams rl) ?_
+    (by simpa using closeLams_hasLams (sr.k + rl.nfields) w 0 trivial)
+    (by
+      have := lamBody_closeLams (sr.k + rl.nfields) w 0
+      have h0 : w.lamBody 0 = w := by cases w <;> rfl
+      rw [Nat.add_zero, h0] at this
+      rwa [this])
+    (by rw [List.length_append, hpsl, hFl]) (closeLams_bounded _ _ 0 (by rwa [Nat.zero_add])) ?_
+    hrawb (fun n _ => by rw [List.length_drop]; omega) ?_ ?_ hn
+  · -- the recursor's step, projected and applied
+    rw [hraw]
+    refine ⟨fun d hd => ?_, fun j hj => ?_, fun d σ hσ hd hj args hi _ => ?_⟩
+    · refine WScoped_mkAppN_iff.mpr ⟨(projChain_WScoped _ _).mpr ?_,
+        fun a ha => (has d hd).1 a (List.mem_of_mem_drop ha)⟩
+      exact ruleAt_WScoped hr _ _ _ (fun a ha => he₀w d hd a (List.mem_append_left _ ha))
+        (fun a ha => (has d hd).2.getAppArgs a (List.mem_of_mem_drop ha))
+    · refine bounded_mkAppN_iff.mpr ⟨?_, fun a ha => (hab j hj).1 a (List.mem_of_mem_drop ha)⟩
+      have hm := (hab j hj).2
+      rw [← mkAppN_getApp m, bounded_mkAppN_iff] at hm
+      rw [projChain_bounded]
+      exact ruleAt_bounded hr _ _ _ hFl
+        (fun a ha => (bounded_mkAppN_iff.mp (he₀b j hj)).2 a (List.mem_append_left _ ha))
+        (fun a ha => hm.2 a (List.mem_of_mem_drop ha))
+    · have hcore := whnfCore_iota_inst (d := d) henv he₀f hc (by rw [he₀a]; simp [hprel, hidxl]; omega)
+        hus hpi hσ (he₀b _ hj) (hab _ hj).2 (by rw [hmaj]; exact hprep d σ hσ hd hj) hmf hcj hrl hml hno
+      rw [htake] at hcore
+      rw [hterm, instantiateLift_mkAppN, instantiateLift_mkAppN, projChain_instantiateLift,
+        projChain_instantiateLift]
+      exact ((WhnfLe.of_core_eq hcore).projs hμ hE sr.projs).app _ args
+  · intro d hd
+    have hpre : ∀ a ∈ sr.pre.toList.map (unspec S), WScoped d a := fun a ha =>
+      WScoped_of_instantiateLift a 0
+        (he₀w d hd _ (List.mem_append_left _ (List.mem_map.mpr ⟨a, ha, rfl⟩)))
+    have hrw : WScoped d (rawRule S sr cv'.levelParams rl) := by
+      unfold rawRule
+      refine (projChain_WScoped _ _).mpr ((WScoped_instantiateLift (fun v hv => ?_) _ _).mpr
+        (WScoped.of_not_hasFvar (hr.folded_hasFvar ..)))
+      simp only [List.mem_append, List.mem_reverse, List.mem_singleton] at hv
+      rcases hv with hv | rfl
+      · exact hpre v hv
+      · rw [hsr.out]; exact WScoped_mkAppN_iff.mpr ⟨by simp [WScoped], hpre⟩
+    exact ⟨hrw, closeLams_WScoped _ _ (hw.ws d hrw)⟩
+  · intro j hj v hv
+    rcases List.mem_append.mp hv with hv | hv
+    · rcases List.mem_append.mp hv with hv | hv
+      · exact (hab j hj).1 v (List.mem_of_mem_take hv)
+      · have := (hab j hj).2
+        rw [← mkAppN_getApp m, bounded_mkAppN_iff] at this
+        exact this.2 v (List.mem_of_mem_drop hv)
+    · exact (hab j hj).1 v (List.mem_of_mem_drop hv)
+  · intro d hd v hv
+    rcases List.mem_append.mp hv with hv | hv
+    · rcases List.mem_append.mp hv with hv | hv
+      · exact (has d hd).1 v (List.mem_of_mem_take hv)
+      · exact (has d hd).2.getAppArgs v (List.mem_of_mem_drop hv)
+    · exact (has d hd).1 v (List.mem_of_mem_drop hv)
+
+/-! ## The invariant -/
+
+/-- An entry of a memo of the loops: the unfolded key reduces as the unfolded answer. -/
+structure MemoLe (mode : CheckMode) (eager : Bool) (env : Env) (S : Array SpecRec) (nv : Option Nat)
+    (A : Nat → Prop) (k v : Expr) : Prop where
+  key : SpecOK S k 0
+  val : SpecOK S v 0
+  le : OpenLe mode eager env nv A (unspec S k) (unspec S v)
+
+/-- An answer `Nat.succ t` of `whnf`'s loop for a closed term, unfolded, is its own `whnf`: `t` is no
+literal. -/
+@[expose] def FinalOK (mode : CheckMode) (eager : Bool) (env : Env) (S : Array SpecRec) (v : Expr) :
+    Prop :=
+  v.isNatSuccApp = true → ∀ d, WScoped d (unspec S v) →
+    whnf mode eager env d (unspec S v) = .ok (unspec S v)
+
+/-- A stored rule of the specialised recursor `sr`, for the constructor `c` and `ex` further
+arguments: λ-closed, and as the stored rule at the prefix. -/
+@[expose] def RuleOK (mode : CheckMode) (eager : Bool) (env : Env) (S : Array SpecRec) (sr : SpecRec)
+    (c : Name) (ex : Nat) (b : Expr) : Prop :=
+  ∃ cv rl w, env.find? sr.recN = some (.recInfo cv sr.mI sr.rP sr.isK sr.rules) ∧
+    sr.rules.find? (fun r => r.ctor == c) = some rl ∧ b = closeLams (sr.k + rl.nfields) w ∧
+    SpecOK S w 0 ∧ OpenLe mode eager env (sr.natVar (mkFEnv env) rl) (ex ≤ ·)
+      (rawRule S sr cv.levelParams rl) (unspec S w)
+
+/-- A normalised value of the definition `n.{us}`, for `nargs` arguments. -/
+@[expose] def HotOK (mode : CheckMode) (eager : Bool) (env : Env) (S : Array SpecRec) (n : Name)
+    (us : List Level) (nargs : Nat) (b : Expr) : Prop :=
+  ∃ cv v h w, env.find? n = some (.defnInfo cv v h) ∧
+    let v := v.instantiateLevelParams cv.levelParams us
+    b = withLamBody (lamCount v) v w ∧ SpecOK S w 0 ∧
+      OpenLe mode eager env none (nargs - lamCount v ≤ ·) (v.lamBody (lamCount v)) (unspec S w)
+
+/-- **The invariant of the loops' state.** -/
+structure LoopOK (mode : CheckMode) (eager : Bool) (env : Env) (l : LoopState) : Prop where
+  lits : l.specs ≠ #[] → LoopEnv env
+  specs : ∀ (i : Nat) (sr : SpecRec), l.specs[i]? = some sr → SpecWF env l.specs sr
+  hyps : ∀ (e : Expr) (u : Unit), l.hyps[e]? = some u → e.looseBVarsBounded 0 = true
+  specIx : ∀ (e : Expr) (k i : Nat), l.specIx[(e, k)]? = some i → ∃ sr, l.specs[i]? = some sr ∧
+    sr.projs = [] ∧ sr.k = k ∧ SpecOK l.specs e 0 ∧ sr.out = unspec l.specs e
+  projIx : ∀ (i : Nat) (sn : Name) (j i' : Nat), l.projIx[(i, sn, j)]? = some i' →
+    ∃ sr, l.specs[i]? = some sr ∧ l.specs[i']? = some { sr with projs := sr.projs ++ [(sn, j)] }
+  ruleC : ∀ (i : Nat) (c : Name) (ex : Nat) (b : Expr), l.ruleC[(i, c, ex)]? = some b →
+    ∃ sr, l.specs[i]? = some sr ∧ RuleOK mode eager env l.specs sr c ex b
+  hotC : ∀ (n : Name) (us : List Level) (nargs : Nat) (b : Expr), l.hotC[(n, us, nargs)]? = some b →
+    HotOK mode eager env l.specs n us nargs b
+  coreC : ∀ k v, l.coreC[k]? = some v →
+    k.looseBVarsBounded 0 = true ∧ MemoLe mode eager env l.specs none AnyArgs k v
+  whnfC : ∀ k v, l.whnfC[k]? = some v →
+    k.looseBVarsBounded 0 = true ∧ MemoLe mode eager env l.specs none (· = 0) k v ∧
+      FinalOK mode eager env l.specs v
+  openCoreC : ∀ k v, l.openCoreC[k]? = some v → MemoLe mode eager env l.specs l.natVar AnyArgs k v
+  openWhnfC : ∀ k v, l.openWhnfC[k]? = some v → MemoLe mode eager env l.specs l.natVar (· = 0) k v
+  outC : ∀ e r, l.outC[e]? = some r → SpecOK l.specs e 0 ∧ r.getD e = unspec l.specs e
+  inC : ∀ e e', l.inC[e]? = some e' → SpecOK l.specs e' 0 ∧ unspec l.specs e' = e
+
+/-- A declaration's loops at its start. -/
+theorem LoopOK.empty (b : Bool) : LoopOK mode eager env { enabled := b } := by
+  constructor <;> (intros; simp_all)
+
+/-- The invariant does not read the flag. -/
+theorem LoopOK.enabled {l : LoopState} (h : LoopOK mode eager env l) (b : Bool) :
+    LoopOK mode eager env { l with enabled := b } :=
+  ⟨h.lits, h.specs, h.hyps, h.specIx, h.projIx, h.ruleC, h.hotC, h.coreC, h.whnfC, h.openCoreC,
+    h.openWhnfC, h.outC, h.inC⟩
+
+/-! ### More recursors -/
+
+variable {S S' : Array SpecRec}
+
+theorem unspec_map_grow (hS : SpecsLe S S') {as : List Expr} (h : ∀ a ∈ as, SpecOK S a 0) :
+    as.map (unspec S') = as.map (unspec S) :=
+  List.map_congr_left fun a ha => unspec_grow hS (h a ha)
+
+theorem SpecWF.grow (hS : SpecsLe S S') {sr : SpecRec} (h : SpecWF env S sr) : SpecWF env S' sr where
+  stored := h.stored
+  le := h.le
+  noCert := h.noCert
+  size := h.size
+  ok a ha := (h.ok a ha).grow hS
+  bd := by rw [unspec_map_grow hS h.ok]; exact h.bd
+  out := by rw [unspec_map_grow hS h.ok]; exact h.out
+  full := by rw [unspec_map_grow hS h.ok]; exact h.full
+  root := by obtain ⟨r, h₁, h₂⟩ := h.root; exact ⟨r, hS _ _ h₁, h₂⟩
+
+theorem rawRule_grow (hS : SpecsLe S S') {sr : SpecRec} (h : SpecWF env S sr) (lps : List Name)
+    (rl : RecRule) : rawRule S' sr lps rl = rawRule S sr lps rl := by
+  unfold rawRule; rw [unspec_map_grow hS h.ok]
+
+theorem MemoLe.grow (hS : SpecsLe S S') {k v : Expr} (h : MemoLe mode eager env S nv A k v) :
+    MemoLe mode eager env S' nv A k v :=
+  ⟨h.key.grow hS, h.val.grow hS, by rw [unspec_grow hS h.key, unspec_grow hS h.val]; exact h.le⟩
+
+theorem FinalOK.grow (hS : SpecsLe S S') {v : Expr} (hv : SpecOK S v 0)
+    (h : FinalOK mode eager env S v) : FinalOK mode eager env S' v := fun hs d hw => by
+  rw [unspec_grow hS hv] at hw ⊢; exact h hs d hw
+
+theorem RuleOK.grow (hS : SpecsLe S S') {sr : SpecRec} (hsr : SpecWF env S sr) {c : Name} {ex : Nat}
+    {b : Expr} (h : RuleOK mode eager env S sr c ex b) : RuleOK mode eager env S' sr c ex b := by
+  obtain ⟨cv, rl, w, h₁, h₂, h₃, h₄, h₅⟩ := h
+  exact ⟨cv, rl, w, h₁, h₂, h₃, h₄.grow hS, by rw [rawRule_grow hS hsr, unspec_grow hS h₄]; exact h₅⟩
+
+theorem HotOK.grow (hS : SpecsLe S S') {n : Name} {us : List Level} {nargs : Nat} {b : Expr}
+    (h : HotOK mode eager env S n us nargs b) : HotOK mode eager env S' n us nargs b := by
+  obtain ⟨cv, v, hn, w, h₁, h₂, h₃, h₄⟩ := h
+  exact ⟨cv, v, hn, w, h₁, h₂, h₃.grow hS, by rw [unspec_grow hS h₃]; exact h₄⟩
+
+/-- **One more specialised recursor keeps the invariant.** -/
+theorem LoopOK.push {l : LoopState} (h : LoopOK mode eager env l) (hE : LoopEnv env) {sr : SpecRec}
+    (hsr : SpecWF env (l.specs.push sr) sr) :
+    LoopOK mode eager env { l with specs := l.specs.push sr } := by
+  have hS := SpecsLe.push l.specs sr
+  refine ⟨fun _ => hE, fun i sr' hi => ?_, h.hyps, fun e k i hi => ?_, fun i sn j i' hi => ?_,
+    fun i c ex b hi => ?_, fun n us nargs b hi => (h.hotC n us nargs b hi).grow hS,
+    fun k v hk => ⟨(h.coreC k v hk).1, (h.coreC k v hk).2.grow hS⟩,
+    fun k v hk => ⟨(h.whnfC k v hk).1, (h.whnfC k v hk).2.1.grow hS,
+      (h.whnfC k v hk).2.2.grow hS (h.whnfC k v hk).2.1.val⟩,
+    fun k v hk => (h.openCoreC k v hk).grow hS, fun k v hk => (h.openWhnfC k v hk).grow hS,
+    fun e r he => ?_, fun e e' he => ?_⟩
+  · rw [Array.getElem?_push] at hi
+    split at hi
+    · obtain rfl := Option.some.inj hi; exact hsr
+    · exact (h.specs i sr' hi).grow hS
+  · obtain ⟨sr', h₁, h₂, h₃, h₄, h₅⟩ := h.specIx e k i hi
+    exact ⟨sr', hS _ _ h₁, h₂, h₃, h₄.grow hS, by rw [unspec_grow hS h₄]; exact h₅⟩
+  · obtain ⟨sr', h₁, h₂⟩ := h.projIx i sn j i' hi
+    exact ⟨sr', hS _ _ h₁, hS _ _ h₂⟩
+  · obtain ⟨sr', h₁, h₂⟩ := h.ruleC i c ex b hi
+    exact ⟨sr', hS _ _ h₁, h₂.grow hS (h.specs i sr' h₁)⟩
+  · obtain ⟨h₁, h₂⟩ := h.outC e r he
+    exact ⟨h₁.grow hS, by rw [unspec_grow hS h₁]; exact h₂⟩
+  · obtain ⟨h₁, h₂⟩ := h.inC e e' he
+    exact ⟨h₁.grow hS, by rw [unspec_grow hS h₁]; exact h₂⟩
+
+theorem LoopOK.fulls {l : LoopState} (h : LoopOK mode eager env l) : OutsFull l.specs :=
+  fun j sr hj i hi => by
+    have := h.specs j sr hj
+    rw [this.out]
+    exact hasLooseBVar_mkAppN.mpr (.inr (this.full i hi))
+
+theorem LoopOK.outs {l : LoopState} (h : LoopOK mode eager env l) : OutsOK l.specs := fun j sr hj => by
+  have := h.specs j sr hj
+  rw [this.out, bounded_mkAppN_iff]
+  exact ⟨rfl, this.bd⟩
+
+end ConLeche.Cached

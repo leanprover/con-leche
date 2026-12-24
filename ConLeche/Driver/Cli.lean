@@ -138,6 +138,7 @@ def helpText : String := String.intercalate "\n" [
   "  --trusted           Skip the checks only the proof needs; outside the theorem",
   "  --jobs=N            Worker threads (default: one per hardware thread)",
   "  --max-nat-size=N    Largest Nat numeral in bytes (default 134217728)",
+  "  --[no-]loop-partial-evaluation  Specialise recursors that loop (default: on)",
   "  --[no-]allow-axioms Accept non-standard axioms; outside the theorem (off)",
   "  --progress[=PACE]   Progress on stderr; PACE is N declarations, P% or Ss",
   "  --compare           Check SOLUTION, then CHALLENGE with its axioms and",
@@ -177,7 +178,8 @@ def helpText : String := String.intercalate "\n" [
   "  https://github.com/leanprover/con-leche/blob/master/OVERVIEW.md"]
 
 structure Args where
-  /-- `--verified`/`--trusted`, `--max-nat-size=<n>`, `--[no-]allow-axioms`. -/
+  /-- `--verified`/`--trusted`, `--max-nat-size=<n>`, `--[no-]loop-partial-evaluation`,
+  `--[no-]allow-axioms`. -/
   config : Cached.Config := {}
   /-- The progress heartbeat's pace (`--progress[=N|P%|Ss]`); `.off` is
   "no flag given", i.e. no heartbeat. -/
@@ -255,6 +257,10 @@ def parseArgs : List String → Args → Args
   | "--" :: rest, a => { a with files := a.files ++ rest.toArray }.closed
   | "--verified" :: rest, a => parseArgs rest { a with config.mode := .verified }
   | "--trusted" :: rest, a => parseArgs rest { a with config.mode := .trusted }
+  | "--loop-partial-evaluation" :: rest, a =>
+    parseArgs rest { a with config.loopPartialEval := true }
+  | "--no-loop-partial-evaluation" :: rest, a =>
+    parseArgs rest { a with config.loopPartialEval := false }
   | "--allow-axioms" :: rest, a => parseArgs rest { a with config.allowAxioms := true }
   | "--no-allow-axioms" :: rest, a => parseArgs rest { a with config.allowAxioms := false }
   -- The progress heartbeat: a FLAG, in either order with

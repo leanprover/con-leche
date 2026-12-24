@@ -228,7 +228,7 @@ example : (ConLeche.Driver.parseArgs ["--", "--help"] {}).files = #["--help"] :=
 #guard (ConLeche.Driver.helpText.splitOn "\n").length ≤ 52
 #guard ["--verified", "--trusted", "--jobs=", "--max-nat-size=", "--progress", "--help",
     "--olean", "--search-path=", "--constant=", "--schedule", "--worker-stack-size=",
-    "--olean-version=", "--[no-]allow-axioms"].all
+    "--olean-version=", "--[no-]loop-partial-evaluation", "--[no-]allow-axioms"].all
   (ConLeche.Driver.helpText.contains ·)
 -- `--worker-stack-size=SIZE` (DESIGN #620): a size with a unit, in KiB, only with `--schedule`
 #guard (ConLeche.Driver.parseArgs ["--olean", "--schedule", "--worker-stack-size=8G", "--", "M"]
@@ -243,6 +243,13 @@ example : (ConLeche.Driver.parseArgs ["--", "--help"] {}).files = #["--help"] :=
   {}).bad == some "--worker-stack-size takes --schedule"
 #guard (ConLeche.Driver.parseArgs ["--olean", "--worker-stack-size=8G", "M"]
   {}).bad == some "--worker-stack-size takes --schedule"
+
+/-! ## The partial evaluation of loops (`--[no-]loop-partial-evaluation`) -/
+
+#guard (ConLeche.Driver.parseArgs ["--", "f"] {}).config.loopPartialEval
+#guard !(ConLeche.Driver.parseArgs ["--no-loop-partial-evaluation", "--", "f"] {}).config.loopPartialEval
+#guard (ConLeche.Driver.parseArgs ["--no-loop-partial-evaluation", "--loop-partial-evaluation",
+  "--", "f"] {}).config.loopPartialEval
 
 /-! ## Non-standard axioms (`--[no-]allow-axioms`, task #683): off by default, the last flag
 wins, and the verdict lines and the workers' arguments name it -/

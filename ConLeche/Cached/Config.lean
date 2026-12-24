@@ -8,9 +8,10 @@ public import ConLeche.Kernel.Env
 # The checker's configuration
 
 One record for the settings a run checks with: the mode (`CheckMode`), the largest `Nat`
-numeral in bytes the core takes in or computes (`--max-nat-size`), and whether non-standard
-axioms are accepted (`--allow-axioms`).  `checkDecls` and the functions below it take it in place
-of separate parameters.
+numeral in bytes the core takes in or computes (`--max-nat-size`), whether loops are partially
+evaluated (`--loop-partial-evaluation`), and whether non-standard axioms are accepted
+(`--allow-axioms`).  `checkDecls` and the functions below it take it in place of separate
+parameters.
 -/
 
 namespace ConLeche.Cached
@@ -26,6 +27,9 @@ structure Config where
   mode : CheckMode := .verified
   /-- The largest `Nat` numeral, in bytes, the core takes in or computes. -/
   maxNatSize : Nat := maxNatSizeDefault
+  /-- Specialise the recursor of a recursion that loops to its parameters, motives and minor
+  premises (`ConLeche/Cached/LoopSpec.lean`). -/
+  loopPartialEval : Bool := true
   /-- Accept every well-formed axiom, `sorryAx` among them, as an ordinary constant.  For a
   caller that checks the axioms itself; the theorems do not cover it. -/
   allowAxioms : Bool := false

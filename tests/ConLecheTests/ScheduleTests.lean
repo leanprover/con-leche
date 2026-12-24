@@ -328,6 +328,9 @@ def configDone (cfg : ConLeche.Cached.Config) : List String :=
    "/bin/con-leche --olean --module --compare --verified --max-nat-size=99 \
 --trusted-search-path=/t --search-path=/l -- '«C»' '«S»'"]
 -- `--jobs=N` only where given; the scheduler's own workers get their share
+#guard workerArgs { loopPartialEval := false } (pathArgs "" "d") none (nm "M") =
+  #["--olean", "--module", "--verified", "--max-nat-size=134217728", "--no-loop-partial-evaluation",
+    "--search-path=d", "--", "«M»"]
 #guard workerArgs { mode := .trusted, maxNatSize := 7 } (pathArgs "" "d") (some 4) (nm "M") =
   #["--olean", "--module", "--jobs=4", "--trusted", "--max-nat-size=7", "--search-path=d", "--",
     "«M»"]

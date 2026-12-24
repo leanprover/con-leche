@@ -1,8 +1,9 @@
 module
 
 public import ConLeche.Verify.Cached.DiscC2
-
+import ConLeche.Verify.Cached.LoopStateC
 import ConLeche.Verify.IotaReduct
+
 public section
 
 /-!
@@ -56,7 +57,7 @@ classification's readers. -/
 /-- What a `MajorView` claims of its term: a `.ctor` view's term is headed by the
 named constructor, stored with that record; a `.stuck` one's by no stored
 constructor. -/
-def MajorView.OK (env : Env) : MajorView → Prop
+@[expose] def MajorView.OK (env : Env) : MajorView → Prop
   | .ctor e cj usj cvj nP nF induct =>
     e.getAppFn = .const cj usj ∧ env.find? cj = some (.ctorInfo cvj nP nF induct)
   | .stuck e => isCtorApp env e = false
@@ -916,7 +917,9 @@ theorem iotaRecI_eq (fe : FEnv) (lv : Nat) (depth : Nat) (c : Name) (us : List L
               let pn ← pure (Expr.dropArgs (args.size - rP) e)
               if pn.looseBVarsBounded 0 then do
                 let body ← ruleBodyAtM fe c cj c cj us
-                pure (some (Expr.instantiateRev body (iotaValsAt pn args rP margs cnP)))
+                let red ← pure (Expr.instantiateRev body (iotaValsAt pn args rP margs cnP))
+                markHypsM c red
+                pure (some red)
               else do
                 let body ← instLevelParamsM cv.levelParams us (rl.rhs.lamBody (rP + rl.nfields))
                 pure (some (Expr.instantiateRev body (iotaVals args (min rP (mI + 1)) margs cnP)))
@@ -1147,7 +1150,8 @@ theorem iotaRecC_spec (ih : SSimC .verified eager env f)
       iotaCertGate_of, CheckMode.verifiedChecks, → EnvWF.rules_ok henv] =>
     vcgen [iotaRecI_eq, certAtI, instLevelParamsM, prepareMajorC_spec ih,
       iotaCertC_spec ih henv (mode := .verified) (eager := eager) (env := env),
-      ruleBodyAtM_spec (mode := .verified) (eager := eager) (env := env)] <;> finish
+      ruleBodyAtM_spec (mode := .verified) (eager := eager) (env := env),
+      markHypsM_spec (mode := .verified) (eager := eager) (env := env)] <;> finish
 
 end Walks
 

@@ -130064,6 +130064,1200 @@ now stand together at the top of `Cached/CoreC.lean`.
 (`Kernel/Inductives/Positivity.lean`, `notImplemented` past it); and the 4 rounds of
 `unwrapIdDefs` (`Kernel/PropRead.lean`), a reader that answers "unknown" past them.
 
+
+## TASK #666 — spike: head-normalised definition bodies, specialised recursors (2026-12-11, branch agent/666-prep, base master 1b8e4fc30)
+
+**A measurement spike, not for landing** (five `KnotCongr` theorems
+`sorry`; traces in the core).  The maintainer's idea: a δ step is always
+followed by reducing the body, and the part of that reduction that does
+not depend on the arguments is the same at every unfolding — so do it
+once.  (1) At δ with all leading λs supplied, use the body
+head-normalised at free variables, cached per declaration in
+`CState.prepC`.  (2) A recursor stuck in such a body is replaced by a
+*specialised recursor* `R` (a synthetic constant, record in
+`CState.specs`): its prefix (parameters, motives, minors) fixed, its
+own parameters the body's binders the prefix mentions (closed under the
+binders' types), its rules the stored ones at the prefix with the
+induction hypotheses folded to `R xs …` (cf. #366 finding 3, `f.prec`).
+(3) A rule body of `R` is head-normalised and specialised in turn on
+first firing (`CState.specRhsC`).  The run-time switch is
+`--max-nat-size=134217728+m`, `m` a bit set: 1 prepared bodies at the
+whnf loop's δ, 2 specialised recursors, 4 also at the six lazy-δ
+unfoldings, 8 no rule-body normalisation, 32 normalise by cheap
+`whnfCore` instead of `whnf`, 16/64 traces.  `R` is inferred through
+its stored type; `defeqStuck` compares an `R` application against
+anything else as the recursor's application.
+
+**Two things the design needs** (both found by blow-ups, both built in):
+* An abstract normalisation never δ-unfolds a constant the core
+  computes on literals (the 14 `Nat` operations, `ByteArray.size`,
+  `getAsNat!`): `Nat.ble x 100` unfolded at a variable becomes unary
+  recursion at every later literal use (grind-ring-5 > 1.7 T
+  instructions).  The abstract normalisations open their binders at
+  `prepBase = 16384`, which marks them (and keeps their memo entries
+  apart); above `2^15` the saturated `fvarB` makes every range check walk.
+* `R` takes only the binders its prefix mentions: with all of `N.add a
+  b`'s binders, every folded hypothesis carried the unevaluated major
+  `a`, and subproblems master shares became distinct (shared-subterm ×38,
+  discarded-argument ×19).
+
+**Measurements** (instructions:u, one run each, `--jobs=8`, Δ against
+mode 0 of the same binary, which is master's code path).  Verdicts: all
+656 e2e fixtures present in a fresh worktree agree with mode 0 in modes
+3 and 39, except the two `*_over_max_size` fixtures (the switch moves the
+bound).
+
+| stream | mode 0 | 37 (1, lazy δ, whnfCore) | 35 (+R, whnfCore) | 39 (+R, lazy δ) | 3 (+R, whnf) | 7 (+R, whnf, lazy δ) |
+|---|---|---|---|---|---|---|
+| init-full | 262.61 G | −0.50 % | −0.46 % | −1.02 % | −2.96 % | exit 134 (memory) |
+| grind-ring-5 | 9.22 G | −1.2 % | −3.8 % | −3.8 % | −5.4 % | +1.6 % |
+| folded-constant-first | 0.072 G | −3.5 % | −26.0 % | −25.9 % | −32.9 % | −32.9 % |
+| args-before-unfold | 0.059 G | +0.1 % | −11.9 % | −11.8 % | −12.0 % | −12.0 % |
+| magma-list-pair-n21 | 114.56 G | | −25.0 % | −25.1 % | −30.5 % | −30.6 % |
+| magma-list-pair-n7 | 9.91 G | | −27.1 % | −27.1 % | −33.4 % | −33.4 % |
+| magma-list-deep-n21 | 10.23 G | | +21.1 % | +21.1 % | +9.0 % | +9.0 % |
+| magma-list-deep-n36 | 134.81 G | | +45.9 % | +45.8 % | +29.8 % | +29.7 % |
+| discarded-argument-match | 0.204 G | +4.7 % | +68.1 % | −14.2 % | +64.2 % | −23.5 % |
+| discarded-argument | 0.073 G | −1.9 % | +127.8 % | +116.0 % | +127.6 % | +2.7 % |
+| shared-subterm | 0.139 G | −2.5 % | +248.3 % | +236.5 % | +248.3 % | +232.7 % |
+| refute-cheap-last | 0.101 G | | +194.5 % | +180.1 % | +194.3 % | +17.3 % |
+| unroll-versus-evaluate | 0.033 G | +0.2 % | +0.0 % | +0.2 % | −0.0 % | +43.4 % |
+| fueled-chain | 0.292 G | | +1.6 % | +1.1 % | +1.6 % | +1.0 % |
+
+(The other perf streams move by less than ±0.6 % in every mode.)
+
+**Findings.**
+1. *Step 1 alone is cheap and small*: −0.5 % on init-full, −1.2 % on
+   grind-ring-5.  Normalising by cheap `whnfCore` at both δ sites (37)
+   is benign everywhere; full `whnf` at the lazy-δ sites (7) changes
+   lazy δ's granularity (unroll-versus-evaluate +43 %, init-full out of
+   memory).
+2. *The specialised recursors carry the gains* — init-full −3 %,
+   reflection-style proofs −5 to −33 % — and all the regressions.
+3. *The regressions are per-step, not extra steps*: on shared-subterm
+   mode 35 fires exactly master's 6 000 reductions; the time goes to
+   structural `Expr` equality (`beqGoX`, `BeqSt.recordEq`) between equal,
+   pointer-distinct terms in memo keys — #366 finding 4 again.  On
+   refute-cheap-last mode 3 takes 3 007 steps against 2 605 (+15 %) for
+   +194 % instructions.
+4. Not tried: sharing the prepared bodies across declarations (ruled out
+   by the per-declaration memo ruling); hash-consing the `R` spines so
+   equal reducts are pointer-equal.
+
+**Round 2 (2026-12-11): where the sharing goes.**  Instrumented
+(`ptrAddrUnsafe` behind `implemented_by`, removed again; commit
+5601b2ca3 has it): every memo hit whose stored key is a different
+pointer from the query, every miss, every ι step with the addresses of
+its major, prepared constructor, reduct and the reduct's last argument.
+
+*Shared-subterm, mode 35.*  The reduction count equals master's (6 000).
+Master asks `whnf` 1 995 times about the majors of the `N.add`
+recursion; 998 miss, 997 hit **the same pointer**.  The spike asks as
+often; 998 miss, 997 hit a **structurally equal copy** (the full
+comparison of a numeral-sized term each: `beqGoX`/`BeqSt.recordEq`, the
+quadratic).  Every twin is a pair of folded hypotheses `R_add 1 x` built
+by two firings: phase 1 builds the tower `IH_k = R_add 1 IH_{k-1}`;
+normalising `IH_{k+1}` later fires on `IH_k` and builds
+`R_add 1 (field of whnf IH_k)`, structurally `IH_k` again but fresh; the
+comparison then reaches the fresh one as a major.  Master runs the same
+algebra, but there `whnf(IH_k)` returns the **old** constructor node of
+phase 1: its ι reduct is the minor's β-redex `(λ _ ih. S ih) f'
+(N.rec … f')`, `whnfCore` stores β-arm keys, and the new β-redex is
+structurally equal to phase 1's with pointer-equal, shallow arguments —
+a cheap hit (master's 1 995 "slow" hits are exactly these, on λ-headed
+`whnfCore` keys) that hands back the old reduct, after which everything
+is pointer-shared.  The pre-normalised rule body has no β step, so
+nothing re-links.  The same holds at δ: master's `v args` is a β-redex
+with a stored key; substituting the prepared body directly loses it
+(bodies only, mode 37: magma-list-deep +81 % / +127 %).
+
+*Discarded-argument-match, mode 291* (prepared bodies only at the whnf
+δ): 6 409 reductions against master's 2 811 — the whnf path builds the
+specialised forms, lazy δ the plain ones, and the memos cannot share
+between them.  With both δ sites prepared (295) it is exactly 2 811.
+
+**The β-shaped variant** (bit 256: a specialised rule body is handed out
+as its cached closed λ applied to the values; bit 512: the same for the
+prepared definition bodies) restores the re-linking.  Final binary, one
+run each, Δ against mode 0 (master's own binary is −0.52 % against this
+build's mode 0, the spike's plumbing):
+
+| stream | 37 bodies | 39 +R | 295 +R, β rules | 807 +R, β both | 549 bodies, β | 3 +R, whnf | 259 +R, whnf, β rules |
+|---|---|---|---|---|---|---|---|
+| init-full | +0.63 % | +0.84 % | +2.99 % | +8.4 %¹ | | −1.55 % | +0.36 % |
+| grind-ring-5 | −0.7 % | −2.7 % | −1.7 % | +0.2 % | −0.4 % | −4.6 % | −3.6 % |
+| shared-subterm | −2.5 % | +238 % | −19.3 % | −17.1 % | −0.3 % | +249 % | −10.9 % |
+| discarded-argument | −1.6 % | +118 % | −10.5 % | −9.3 % | −0.4 % | +128 % | −3.0 % |
+| discarded-argument-match | +5.0 % | −13.1 % | −12.9 % | −13.7 % | −1.1 % | +64.9 % | +64.0 % |
+| refute-cheap-last | +4.1 % | +181 % | −7.3 % | −9.2 % | +0.2 % | +194 % | +4.6 % |
+| magma-list-deep-n21 | +81 % | +23 % | +17.5 % | −16.1 % | +1.4 % | +11 % | +5 % |
+| magma-list-deep-n36 | +127 % | +49 % | +39 % | −14.7 % | +3.3 % | +32 % | +22 % |
+| magma-list-pair-n21 | −19.6 % | −24.4 % | −21.1 % | −11.8 % | −10.4 % | −30 % | −27 % |
+| folded-constant-first | −3.7 % | −25 % | −17 % | −13.8 % | −0.2 % | −32 % | −24 % |
+| args-before-unfold | +0.5 % | −11.1 % | −5.7 % | −6.2 % | +0.1 % | −11 % | −5.9 % |
+
+¹ previous build (5601b2ca3), same code path.  Other perf streams within
+±2 % in every mode; no verdict changes (all perf streams, 656 e2e
+fixtures, modulo the two `*_over_max_size` fixtures the switch moves).
+
+**Findings, round 2.**
+5. The lost sharing is master's *accidental hash-consing*: a reduct that
+   is a β-redex has a `whnfCore` memo key, and an equal β-redex rebuilt
+   from pointer-equal pieces finds the old reduct cheaply.  Pre-reduced
+   bodies remove exactly that step.
+6. That step is also what the pre-reduction saves.  Put back (807),
+   every arena stream is at or below master (−9 to −17 % on the
+   Courant–Leroy ones, −12 to −16 % on magma) and init-full pays
+   +8.4 %; left out (3), init-full gains 1.5–3 % and the Courant–Leroy
+   streams lose ×2–×3.5.  The β key costs per δ/ι: a fresh k-node spine,
+   a lookup and a store.
+7. Open: a re-linking point cheaper than a β-redex key — e.g. a memo of
+   specialised firings keyed by `(R, xs, constructor node)` by pointer
+   (inputs that are pointer-equal on re-firing, as the fields are),
+   storing only where a firing's result is later re-entered.
+
+**Round 3 (2026-12-11): the same effect in lean4#16790 and lean4#10565.**
+lean4#16790 (official, merged 2026-11-27) caches only the first term of
+each `whnf_core` chain, which drops exactly the β-arm keys that re-link
+equal reducts above; its description records lost hits on
+`grind_field_kernel_cancel` (+18 % instructions there, fewer cycles).
+lean4#10565 (ConLeche's task #585) removed the *rule's* β-redex
+`(fun ps fields => …) ps fields`; the re-linking redex here is the
+*minor's*, `(λ _ ih. S ih) f (N.rec … f)`, which instantiating the rule
+body still builds.  Bit 1024 gives the cached core #16790's policy
+(lookup and store only at the chain's first term).  On master's own path
+(mode 1024, no preparation):
+
+| stream | 1024 (#16790 policy) | 1027 (+ mode 3) | 1831 (+ mode 807) |
+|---|---|---|---|
+| init-full | −1.08 % | −1.69 % | |
+| grind-ring-5 | +4.5 % | +5.5 % | +4.1 % |
+| shared-subterm | +289.9 % | +246.8 % | +245.1 % |
+| discarded-argument | +146.7 % | +127.3 % | +122.9 % |
+| discarded-argument-match | +4.7 % | +647.9 % | −8.9 % |
+| refute-cheap-last | +212.9 % | +194.6 % | +182.5 % |
+| magma-list-deep-n36 | −3.5 % | +58.1 % | −18.1 % |
+| magma-list-pair-n21 | −10.1 % | −38.4 % | −22.0 % |
+
+8. The Courant–Leroy regressions of the pre-reduction are #16790's
+   regressions: master's path under #16790's policy shows them without
+   any pre-reduction, and the β-shaped fix stops working under it.  The
+   intermediate chain keys are a hash-consing point that #16790 removes
+   (in official as here, if its cache compares keys structurally after
+   the pointer test).  A replacement that keeps #16790's memory
+   behaviour would have to re-link equal reducts without keeping every
+   intermediate term alive.
+
+**Round 4 (2026-12-12): mathlib-full, reuse, and where the cost is.**
+Mode 295 on mathlib-full: 5 191 → 5 708 G (+9.95 %), same verdicts and
+RSS.  *Reuse* (init-full, `--jobs=1`, per declaration): 855 k prepared
+definition bodies, 7.27 M uses (8.5 each; 39 % used once); 118 k
+specialised rule bodies, 1.79 M firings (15 each; 21 % once); 69.9 k
+specialised recursors, found again by key 13 times.  The preparation is
+reused; the per-declaration rebuild is not the explanation.  *Cost*
+(frame-pointer build, `perf` stacks, mode 295 against 0): freeing
++12.7 G, charged to abstraction (+4.8), `unfoldPrepI` (+3.8),
+`whnfLoopI` (+2.2), specialised firing (+1.8), opening/closing (+1.4),
+`getSpecM` (+0.6), not to the declaration teardown; abstraction
+1.0 → 10.7 G inclusive; `specializeM` 7.7 G inclusive (the prefix walks
+of `selectBindersC`/`renameFvarsGo` and the key's abstraction).
+Bookkeeping ≈ 19 G against ≈ 12 G of reduction saved.
+
+Two cuts: the prepared entry stores its λ count and body (295:
++3.08 → +2.59 %), and bit 2048 leaves a body whose head cheap `whnfCore`
+cannot move (a variable, a non-recursor constant, a constructor, a
+binder) unprepared (295 → 2343: +0.69 %).  Bit 4096 prepares nothing:
+δ substitutes the stored body directly instead of building `v args`.
+
+| stream | 4101 direct δ only | 2085 + prepared bodies | 2343 + specialised, β rules | 2855 = 2343 + β δ |
+|---|---|---|---|---|
+| init-full | **−3.14 %** | −1.29 % | +0.69 % | +6.13 % |
+| grind-ring-5 | +1.4 % | −1.6 % | −2.8 % | −1.0 % |
+| shared-subterm | −2.1 % | −2.9 % | −19.7 % | −17.5 % |
+| discarded-argument-match | +9.8 % | +6.8 % | −10.9 % | −12.7 % |
+| refute-cheap-last | +4.8 % | +3.7 % | −7.9 % | −9.8 % |
+| magma-list-deep-n36 | +140.5 % | +132.3 % | +44.7 % | −16.7 % |
+| magma-list-pair-n21 | −8.3 % | −11.3 % | −12.8 % | −3.3 % |
+| folded-constant-first | −2.9 % | −4.4 % | −17.8 % | −14.5 % |
+
+(2085 vs 2597 profiled: the β-redex at δ costs +13.6 G on init-full —
+`whnfCore` memo insert/lookup/growth ~3.8 G, spines ~4.5 G, loop and β
+~3.1 G; master's own δ pays it.)
+
+9. On init-full the lever is not the pre-reduction but the β-redex
+   that every δ builds: substituting directly saves 3.1 %; the
+   pre-reduction on top costs ~1.9 points, the specialised recursors ~2
+   more.  The β-redex keys at δ and ι are expensive and their one
+   benefit is re-linking equal reducts (magma-list-deep ×2.4 without
+   them at δ; shared-subterm, refute-cheap-last, discarded-argument
+   without them at ι).  A cheaper re-linking point would let direct
+   δ/ι and the pre-reduction keep their savings.
+
+**Round 5 (2026-12-12): reduction of open terms** (bit 8192, commit
+a84c7e48a).  The prepared bodies are reduced in place under their λs,
+with the binders as loose bound variables: no opening, no abstraction,
+no closed λ to build.  The core's substitutions (`instantiateRev`,
+`instantiate1`) assume closed values — an open value is not lifted under
+binders — so β, ζ, ι and the δ use switch to the lifting
+`instantiateLiftC` where a value is open (an O(1) `bvarB` test per
+value).  A variable head is stuck; an open major gets no type-based
+rescue (K, structure η, `And`, the proof test of #658) and is
+head-normalised only where its family is never a proposition; an ι that
+would need a certificate on open arguments stays stuck.  The specialised
+recursor's parameters are selected on loose bound variables and renamed
+by one lifting substitution; a rule body is folded on the raw rule
+(its hypotheses' prefix arguments are the rule's own bound variables),
+then the prefix is substituted.  One more congruence theorem `sorry`
+(`prepareMajorI_congr`).
+
+| stream | 10277 bodies, open | 10535 + specialised, β rules, open | 8487 = 10535 without the inert check | 11047 = 10535 + β δ |
+|---|---|---|---|---|
+| init-full | −2.41 % (fvar 2085: −1.29 %) | **−1.97 %** (fvar 2343: +0.71 %) | −1.32 % (fvar 295: +2.6 %) | +3.42 % |
+| mathlib-full | | **+4.49 %** (fvar 295: +9.95 %) | | |
+| grind-ring-5 | −0.7 % | −4.2 % | −3.9 % | −2.4 % |
+| shared-subterm | −1.9 % | −20.5 % | −20.4 % | −18.3 % |
+| discarded-argument-match | +10.0 % | −10.1 % | −10.1 % | −12.2 % |
+| refute-cheap-last | +4.9 % | −8.4 % | −8.3 % | −10.1 % |
+| folded-constant-first | −2.6 % | −18.3 % | −18.2 % | −14.7 % |
+| magma-list-deep-n36 | +141 % | +45.4 % | +45.4 % | −16.6 % |
+| magma-list-pair-n21 | −9.2 % | −12.3 % | −12.3 % | −3.0 % |
+
+(Direct δ alone, 4101, same binary: init-full −3.02 %.  Other perf
+streams within ±1.1 %.  Verdicts: all perf streams and the 656 e2e
+fixtures as mode 0, modulo the two `*_over_max_size` fixtures.)
+
+10. Open-term reduction removes about 2.7 points of bookkeeping on
+    init-full and halves the Mathlib cost, but Mathlib stays +4.5 %
+    where init-full is −2 %.
+
+**Round 6 (2026-12-12): Mathlib, and lets.**  mathlib-full before the
+fixes below: direct δ alone (4101) −1.39 %, open bodies (10277) +3.81 %,
+with specialised recursors (10535) +4.49 %; mathlib-prefix does not show
+it (10535 −0.80 %, 4101 −2.53 %).  Profile 4101 vs 10277 (mathlib-full,
+frame pointers): +280 G, of which freeing +170 G, charged to the lifting
+substitution (`instantiateLiftXP` +119 G, `liftLooseBVarsXP` +32 G, own
+time +29 G).  Callers: 192 of 194 G come straight from `whnfCoreStepI`,
+i.e. **ζ**: a `let`/`have` value in a definition body that mentions the
+parameters is open, and `instantiateLiftC` lifts a fresh copy of it at
+every occurrence under further binders (the concrete ζ step shares the
+closed value by pointer).  Two changes: `liftLooseBVarsC` returns its
+argument at amount 0 (the equation lemma's new case is `sorry`;
+mathlib-full 10277 +3.81 → +3.61 %, 10535 +4.49 → +4.20 %), and an
+abstract normalisation leaves a let with an open value unreduced (a
+prefix still; the concrete use does the ζ step on a closed value):
+
+| stream | 4101 direct δ | 10277 open bodies | 10535 + specialised, β rules |
+|---|---|---|---|
+| mathlib-full | −1.39 %¹ | **−0.35 %** | **+0.20 %** |
+| init-full | −3.13 %² | −2.52 % | −2.25 % |
+| grind-ring-5 | +1.4 % | −0.8 % | −4.3 % |
+| shared-subterm | −2.1 % | −2.0 % | −20.6 % |
+| discarded-argument-match | +9.9 % | +10.0 % | −11.0 % |
+| refute-cheap-last | +5.0 % | +4.9 % | −8.3 % |
+| folded-constant-first | −2.8 % | −2.8 % | −18.3 % |
+| magma-list-deep-n36 | +140.5 % | +140.7 % | +45.3 % |
+| magma-list-pair-n21 | −8.3 % | −9.3 % | −12.5 % |
+
+¹ binary before the let change (the let change does not affect 4101,
+which prepares nothing).  ² binary with the amount-0 change.  Other perf
+streams within ±1 %; verdicts unchanged.
+
+11. With the let fix, the open-term pre-reduction is roughly neutral on
+    Mathlib (−0.35 % bodies, +0.20 % with the specialised recursors),
+    −2.3 % on Init, and the specialised recursors keep their
+    reflection gains.  It still trails direct δ alone on both (by ~1
+    point), and magma-list-deep keeps the δ re-linking loss.
+
+**Round 7 (2026-12-12/13): full `whnf` preparation, what it unfolds,
+free-variable storage, reuse on Mathlib** (commit f52e31aec).  Rounds 2–6
+prepared with cheap `whnfCore` (bit 32), which cannot unfold the matcher
+layers; full `whnf` on open terms (bit 32 off) is what the idea needs:
+grind-field-kernel-cancel (arena, v4.36, newer than the other perf
+tests) −41 % (8963, β-shaped δ) / −31 % (8451, direct δ).  All 46 perf
+tests of the current arena rebuilt on v4.36.0 (`_tmp/arena-latest`,
+the arena's build by hand: `Test` module, `lake env leanexport Test --
+<export-decls>`).
+
+*What the abstract reductions unfold* (grind-field-kernel-cancel, 8451):
+2 781 `abbrev` unfoldings (`brecOn`, `brecOn.go`, matchers, `casesOn`,
+`decide`, `BEq.beq`) and 653 `regular` ones (`cond`/`ite`/`dite`,
+decidability instances, the recursive callees once per declaration).
+Bit 65536: abstract reductions unfold only `abbrev`-hinted definitions.
+
+*Free-variable storage* (bit 16384): a body is opened once at free
+variables, normalised, and stored so; a use replaces the variables
+(`replaceFVarsC`) — no abstraction, no lifting.  Bit 32768: the lazy-δ
+sites substitute the raw body directly.  **Bug fixed**: in the
+free-variable modes "inside an abstract reduction" was the depth
+(`prepBase ≤ depth`), so closed subterms normalised during one were
+restricted too (literal-operation block, and with bit 65536 non-`abbrev`
+δ), and their incomplete normal forms entered the shared `whnf` memo —
+114947 rejected init-full (application type mismatch).  The test is now
+per term: a free variable at or above `prepBase`.
+
+| stream | 4101 direct δ | 8451 open whnf | 73987 open, `abbrev` δ | 49153 fvar whnf | 49411 + spec, β rules | 114689 fvar `abbrev` | 114947 + spec |
+|---|---|---|---|---|---|---|---|
+| init-full | −3.24 % | −4.92 % | **−5.34 %** | −3.17 % | −2.42 % | −4.88 % | −3.42 % |
+| mathlib-full | −1.39 %¹ | +5.27 %¹ | **+0.88 %** | | | +3.63 % | +4.36 % |
+| grind-field-kernel-cancel | +14.6 % | −31.5 % | −21.3 % | −25.9 % | −33.0 % | −17.0 % | −24.0 % |
+| grind-ring-5 (v4.36) | +1.2 % | −5.9 % | −5.1 % | −2.4 % | −5.1 % | −2.8 % | −4.4 % |
+| ite-taken-branch | −8.6 % | −21.4 % | −21.3 % | −16.3 % | −22.3 % | −16.3 % | −22.3 % |
+| short-circuit-and | −9.0 % | −29.7 % | −29.7 % | −17.2 % | −24.3 % | −17.2 % | −24.4 % |
+| unfold-before-literal | −11.5 % | −25.3 % | −25.3 % | −11.3 % | −24.0 % | −11.3 % | −24.0 % |
+| proj-app-lazy-delta | −12.0 % | −33.2 % | −33.2 % | −25.9 % | −32.3 % | −25.9 % | −32.3 % |
+| let-fold | −17.5 % | −23.0 % | −23.0 % | −17.1 % | −22.7 % | −17.1 % | −22.6 % |
+| magma-list-pair-n21 | −6.2 % | −14.4 % | −14.3 % | −41.4 % | −41.3 % | −41.5 % | −41.3 % |
+| magma-list-deep-n36 | +154 % | +52.0 % | +52.0 % | +133 % | +58.5 % | +133 % | +58.5 % |
+| magma-string-pair-n9 | +145 % | +66.6 % | +66.9 % | +124 % | +67.2 % | +124 % | +67.1 % |
+| discarded-argument-match | +9.7 % | +79.9 % | +79.9 % | +2.4 % | +69.9 % | +2.3 % | +70.1 % |
+| shared-subterm | −2.1 % | −10.9 % | −10.8 % | −2.6 % | −11.2 % | −2.6 % | −11.2 % |
+| folded-constant-first | −2.9 % | −22.6 % | −15.7 % | −4.1 % | −24.9 % | −3.9 % | −17.9 % |
+| refute-cheap-last | +4.8 % | +4.9 % | +4.9 % | +4.6 % | +3.9 % | +4.9 % | +3.7 % |
+
+¹ previous binary.  Other perf streams within ±3 %; verdicts as mode 0
+everywhere (all 46 tests; init-full; mathlib-full 691 203 accepted).
+
+*Reuse on Mathlib* (8451, use counters in the per-declaration state):
+12.4 M prepared bodies; 64 % used once in their declaration, 36 % at
+least twice, 7.1 % at least 5 times, 2.6 % at least 10, 0.04 % at least
+100; 542 k specialised rule bodies, 5.3 M firings.  (init-full, cheap
+preparation: 39 % used once, 8.5 uses on average.)
+
+12. The matcher fluff is what the preparation must remove, and `abbrev`
+    δ removes most of it: 73987 is the best all-round mode (init-full
+    −5.3 %, Mathlib +0.9 %, −15…−33 % on the newer arena tests).
+13. Mathlib's cost is single use: two thirds of its prepared bodies are
+    used once, where preparing is pure overhead.
+14. Storing at free variables keeps more sharing (magma-list-pair −41 %
+    against −14 %) but costs on Init/Mathlib against open terms.
+15. The remaining regressions are the δ re-linking (magma-list-deep,
+    magma-string-pair) and, without prepared lazy δ, the two-forms
+    effect (discarded-argument-match).
+
+**Round 8 (2026-12-13): JIT — prepare on second use, specialise on a
+reduced hypothesis.**  Bit 262144: a definition is δ-unfolded plainly the
+first time in a declaration and prepared at the second.  Bit 131072 (JIT
+ι, the maintainer's idea): a plain ι step marks the induction hypotheses
+of its reduct (spine arguments headed by the same recursor, by node); an
+ι redex that *is* such a node is a genuine recursion, and only then is
+its (closed) prefix specialised and the step fired through the
+specialised recursor.  (A first attempt keyed on "prefix seen twice"
+misfires: a matcher's minors come from the definition body by
+reference, so two calls of one function share them — 329 k rule bodies
+for 892 k firings on init-full, out of memory with δ preparation.)
+
+| stream | 73987 base | 336131 + second-use δ | 205058 JIT ι only (no δ prep) | 467203 both |
+|---|---|---|---|---|
+| init-full | −5.53 % | −4.86 % | +5.41 % | −4.25 % |
+| mathlib-full | +0.88 %¹ | **+0.63 %** | | |
+| grind-field-kernel-cancel | −21.5 % | −21.2 % | +7.2 % | −21.1 % |
+| grind-ring-5 | −5.4 % | −5.9 % | +4.7 % | −4.0 % |
+| ite-taken-branch | −21.8 % | −22.1 % | +14.4 % | −22.0 % |
+| unfold-before-literal | −26.4 % | −10.7 % | −16.3 % | −27.1 % |
+| let-fold | −23.0 % | −16.2 % | −6.7 % | −23.1 % |
+| shared-subterm | −11.8 % | +4.6 % | +1.1 % | −10.2 % |
+| discarded-argument-match | +79.6 % | +79.7 % | +26.7 % | +110.0 % |
+| refute-cheap-last | +4.8 % | +4.8 % | +22.1 % | +26.7 % |
+| magma-list-deep-n36 | +51.7 % | +50.8 % | +12.2 % | +51.5 % |
+
+¹ previous binary.  Verdicts unchanged everywhere.  JIT ι with
+hypothesis marking on init-full: 106 k specialised rule bodies for
+286 k firings — genuine recursions there are short (two or three
+iterations), so specialising at the second rarely pays back.
+
+16. The gains come from the prepared definition bodies (the matcher
+    layers), not from specialised recursors: JIT ι alone gains nothing
+    on grind-field-kernel-cancel and costs elsewhere.  Second-use δ
+    trims Mathlib's single-use overhead a little (+0.88 → +0.63 %) at
+    some cost on Init and a few arena tests.
+
+**Round 9 (2026-12-13): full δ in loop rule bodies; what brecOn
+functions specialise to.**  Bit 524288: a specialised rule body is
+normalised with full δ even under bit 65536.  Bit 1048576 dumps
+prepared bodies, specialised recursors and their rule bodies (`ppS`).
+
+| stream | 205058 JIT ι, `abbrev` rules | 139522 JIT ι, full δ rules | 467203 + `abbrev` bodies, second-use δ | 991491 = 467203, full δ rules |
+|---|---|---|---|---|
+| init-full | +5.5 % | +5.5 % | −4.2 % | −4.2 % |
+| grind-field-kernel-cancel | +7.2 % | +7.2 % | −21.2 % | −21.2 % |
+| grind-ring-5 | +4.8 % | +4.9 % | −3.9 % | −5.1 % |
+| ite-taken-branch | +14.5 % | +14.4 % | −22.0 % | −22.0 % |
+| shared-subterm | +1.2 % | −26.0 % | −10.2 % | −26.1 % |
+| refute-cheap-last | +22.2 % | −41.5 % | +26.8 % | −41.5 % |
+| discarded-argument-match | +26.6 % | +26.8 % | +110.1 % | +110.0 % |
+
+*A structurally recursive function* (`_tmp/brec`: `add`, `len`, `fib`
+by pattern matching, checked by `rfl`; mode 8455 + dump):
+
+```
+PREP add (2 params): ((Nat.brecOn.go (λ (∀ Nat, Nat)) #1 add._f).0 #0)
+PREP fib (1 params): (Nat.brecOn.go (λ Nat) #0 fib._f).0
+SPEC R0 := Nat.rec with 2 parameters   -- Nat.brecOn.go: motive, F
+RULE R0 Nat.succ: (PProd.mk (#2 (Nat.succ #0)) (PProd (#2 #0) (Nat.below #2 #0))
+                            (#1 (Nat.succ #0) (R0 #2 #1 #0)) (R0 #2 #1 #0))
+SPEC R1 := Nat.rec with 3 parameters   -- Nat.casesOn
+RULE R1 Nat.zero: #1      RULE R1 Nat.succ: (#1 #0)
+```
+
+The function's own body stops at a projection of `brecOn.go`: a stuck
+projection answers the *input* term (official semantics), so the
+reduced structure — the specialised `brecOn.go` recursor — is not
+exposed, and nothing `add`-specific is specialised.  The recursors that
+are built are the library's (`Nat.below`, `Nat.brecOn.go` with the step
+`F` as a parameter, `Nat.casesOn`), so every iteration still builds the
+`PProd` tuple, applies `F`, unfolds `add._f`, its matcher and
+`casesOn`, and projects.  Two steps past weak-head normalisation would
+be needed: keep the reduced structure in a stuck projection inside an
+abstract reduction (giving `(R x).0 y` with `R` specialised at
+`F := add._f`), and normalise the rule body's tuple fields, or fuse
+`.0 ∘ R` into one recursor, since that rule body is constructor-headed.
+
+**Round 10 (2026-12-13): stuck projections keep their structure;
+specialised recursors re-specialised.**  Bit 2097152, both only inside
+abstract normalisations: a stuck projection answers `(c).i` with its
+normalised structure `c` (not the input term), and the specialisation
+pass, meeting a specialised recursor some of whose parameters are not
+plain bound variables, turns it back into the recursor's application and
+specialises that (its parameters become the binders the prefix mentions;
+it stops once every parameter is a bound variable); it also descends
+into an application headed by a projection.  The functions of `_tmp/brec`
+now get recursors of their own:
+
+```
+PREP add:      ((R1 #1).0 #0)
+RULE R1 succ:  (PProd.mk … (add._f (Nat.succ n) (R1 n)) (R1 n))   -- add's course-of-values recursor
+RULE R4 succ:  (λ b. HAdd.hAdd … (b.0 m) 1)                        -- add._f's matcher, specialised
+PREP len:      (R1 #1 #0).0                 RULE R4 cons: (λ b. b.0 + 1)
+PREP fib:      (R1 #0).0                    RULE R5 succ: (λ b. b.1.0 + b.0)
+```
+
+| stream | 8451 | 2105603 = 8451 + 2097152 | 73987 | 2171139 = 73987 + 2097152 |
+|---|---|---|---|---|
+| init-full | −5.2 % | +2.0 % | −5.6 % | −0.3 % |
+| grind-field-kernel-cancel | −32.0 % | −53.8 % | −21.8 % | −43.0 % |
+| ite-taken-branch | −22.1 % | −51.9 % | −22.1 % | −51.8 % |
+| magma-list-deep-n36 | +51.2 % | −1.2 % | +51.2 % | −1.2 % |
+| grind-ring-5 | −6.4 % | −3.1 % | −5.6 % | −2.8 % |
+| unfold-before-literal | −27.1 % | −27.1 % | −27.1 % | −27.1 % |
+| shared-subterm | −12.0 % | −12.0 % | −12.1 % | −12.1 % |
+| refute-cheap-last | +4.8 % | +4.8 % | +4.7 % | +4.6 % |
+
+*Projection–recursion fusion* (not built): for a specialised `R` and a
+projection `i`, a derived recursor `R_i x := (R x).i` with rules
+`whnf (proj_i rhs_c)`, every `(R t).j` refolded to `R_j t` (made on
+demand) — the same backward-δ argument as hypothesis folding, no η.
+For `add`: `R1_0 (succ n) = λ m. R1_0 n m + 1`.  Caveat: brecOn's tuple
+memoises; through `R_0`/`R_1` separately `fib` relies on the `whnf` memo
+to stay linear.
+
+**Round 11 (2026-12-13): normalising under the leading λs** (bit
+4194304).  A prepared rule or definition body that normalises to a λ
+(a matcher's minor taking brecOn's tuple `b`, a function-valued result)
+is normalised under its leading λs too, stuck recursors there
+specialised; the spine applies those λs when the body is used, so this
+is still a prefix of the concrete reduction.  `_tmp/brec`, full δ:
+
+```
+RULE R4 succ (add):  (λ b. Nat.add (b.0 m) (OfNat.ofNat Nat 1 (instOfNatNat 1)))
+RULE R4 cons (len):  (λ b. Nat.add b.0 (OfNat.ofNat Nat 1 (instOfNatNat 1)))
+RULE R5 succ (fib):  (λ b. Nat.add b.1.0 b.0)        RULE R5 zero: (λ b. 1)
+```
+
+(The literal `OfNat.ofNat Nat 1 …` is an argument, which head
+normalisation does not reach; the course-of-values recursor `R1` keeps
+its `PProd.mk … (add._f (succ n) (R1 n)) (R1 n)` rule — fusion's
+territory.)
+
+| stream | 2105603 | 6299907 = + under λs | 2171139 (`abbrev`) | 6365443 = + under λs |
+|---|---|---|---|---|
+| init-full | +2.0 % | +3.1 % | −0.2 % | +0.1 % |
+| grind-field-kernel-cancel | −53.8 % | −65.7 % | −43.0 % | −53.8 % |
+| ite-taken-branch | −51.9 % | −68.5 % | −51.8 % | −68.4 % |
+| unfold-before-literal | −27.1 % | −56.1 % | −27.1 % | −56.1 % |
+| magma-list-deep-n36 | −1.2 % | −44.1 % | −1.2 % | −44.2 % |
+| grind-ring-5 | −3.1 % | −9.7 % | −2.8 % | −5.6 % |
+| shared-subterm | −11.9 % | −12.0 % | −12.0 % | −12.1 % |
+| discarded-argument-match | +80.6 % | +79.1 % | +80.7 % | +80.7 % |
+| refute-cheap-last | +5.0 % | +4.9 % | +5.0 % | +4.9 % |
+
+**Round 12 (2026-12-13): demand instead of leading λs.**  Round 11's
+reduction under every leading λ of a prepared body is a sound conversion
+(reduction is a congruence; verdicts are not at risk), but it is not
+demanded: a body used without its extra arguments (a matcher passed as a
+value) would be reduced under binders nobody enters — wasted work, in
+the worst case non-terminating where the concrete reduction never enters
+the λ; the only bound was a fuel of 16.  Now (same bit 4194304) the base
+bodies are not reduced under λs, and a use supplies a *demand*: a δ use
+with `e` arguments beyond the leading λs reads the body normalised under
+at most `e` λs (`prepAppC`, keyed by definition, levels, `e`); a
+specialised firing with `e` extra arguments in its spine reads the rule
+body normalised under at most `e` λs (`specAppC`, keyed by recursor,
+constructor, `e`).  "Applied to `e` arguments" is one evaluation demand;
+"projected to field `i`" (fusion) is the other — a recursor specialised
+to its elimination context.
+
+```
+RULE R4 Nat.succ (add):         (λ (HAdd.hAdd Nat Nat Nat (instHAdd Nat instAddNat) (#0.0 #2) 1'))
+RULE R4 Nat.succ applied to 1:  (λ (Nat.add (#0.0 #2) 1'))
+RULE R5 Nat.succ (fib) applied to 1: (λ (Nat.add #0.1.0 #0.0))
+```
+
+| stream | 2105603 | 6299907 = + demand | 2171139 (`abbrev`) | 6365443 = + demand |
+|---|---|---|---|---|
+| init-full | +2.4 % | +3.5 % | +0.2 % | +0.6 % |
+| grind-field-kernel-cancel | −52.9 % | −64.8 % | −41.8 % | −52.4 % |
+| ite-taken-branch | −51.3 % | −67.8 % | −51.2 % | −67.7 % |
+| unfold-before-literal | −25.5 % | −54.6 % | −25.5 % | −54.6 % |
+| magma-list-deep-n36 | +0.5 % | −42.3 % | +0.5 % | −42.3 % |
+| grind-ring-5 | −2.7 % | −9.2 % | −2.3 % | −5.0 % |
+| shared-subterm | −11.6 % | −11.3 % | −11.5 % | −11.2 % |
+| discarded-argument-match | +80.6 % | +79.7 % | +80.9 % | +81.2 % |
+| refute-cheap-last | +4.9 % | +5.1 % | +4.9 % | +4.8 % |
+
+(Within about a point of round 11's undemanded version everywhere.)
+
+**Round 13 (2026-12-13): bodies made directly for their demand** (bit
+8388608).  One cache entry per (body, demand), demand 0 included,
+normalised once and closed once; the base serves only as the cycle
+placeholder while an entry is built and is not kept.
+
+| stream | 6299907 base + variants | 14688515 direct | 6365443 (`abbrev`) | 14754051 direct |
+|---|---|---|---|---|
+| init-full | +3.7 % | +4.5 % | +0.8 % | +1.5 % |
+| grind-field-kernel-cancel | −64.3 % | −65.0 % | −51.7 % | −52.7 % |
+| ite-taken-branch | −67.3 % | −68.0 % | −67.2 % | −67.9 % |
+| unfold-before-literal | −53.3 % | −55.5 % | −53.3 % | −55.5 % |
+| magma-list-deep-n36 | −41.4 % | −43.0 % | −41.4 % | −43.0 % |
+| grind-ring-5 | −8.7 % | −8.7 % | −4.4 % | −4.4 % |
+| shared-subterm | −10.6 % | −11.5 % | −10.6 % | −11.5 % |
+
+About a point better on the arena streams, 0.7–0.8 points worse on
+init-full, where a definition is used at several demands and the base,
+no longer kept, is recomputed for each.
+
+**Round 14 (2026-12-13): ι hypotheses reuse the redex's prefix node**
+(bit 16777216, commit 927b3de62; the maintainer's idea, independent of
+the preparation).  A rule body is rewritten once per declaration so that
+each induction hypothesis' prefix `T.rec.{us} #p₁ … #p_rP` is one extra
+variable, instantiated with the redex's own prefix node (passed to
+`iotaRecI` by its three callers): no fresh partial-application spine,
+pointer equality down the prefix.  The rewritten body instantiates to
+the same term (the node *is* `T.rec p₁ … p_rP`): a substitution lemma,
+no new reduction rule.  On master's own path (16777216 against 0):
+init-full −0.20 %, mathlib-full +0.02 % (691 203 accepted);
+shared-subterm −8.1 %, folded-constant −4.7 %, refute-cheap-last −4.0 %,
+discarded-argument −3.8 %, short-circuit-and −3.8 %, ite-taken-branch
+−2.6 %, the proj/unfold tests ≈ −2.1 %, magma-list-deep −2.0 %,
+grind-ring-5 −1.5 %; worst identical-nesting +0.65 %, beta-ladder
++0.44 %, app-lam +0.31 %; no verdict changes (all 46 arena perf tests).
+On top of 6365443: shared-subterm −10.7 → −15.3 %, refute-cheap-last
++5.3 → +1.1 %, grind-ring-5 −4.5 → −5.4 %, the rest unchanged.
+
+**Round 15 (2026-12-13): projection–recursion fusion** (bit 33554432).
+`(R args).i`, `R` a specialised recursor applied to exactly its
+parameters, indices and major, becomes a *projected recursor*
+`R_i args` (`SpecRec.projOf = (R, S, i)`; made on demand, one per
+`(R, i)`).  Its rule for a constructor is the base rule body (demand 0)
+projected and normalised, every `(R' t).j` in it refolded to `R'_j t`
+(a memoised walk over rule bodies and demand variants; for definition
+bodies the specialisation pass's head case suffices); it fires like
+`R` (same recursor, same major preparation, same demand machinery); its
+type is made on first inference (the base's telescope opened at free
+variables, `(R xs).i` inferred, closed); in defeq it unspecialises to
+`(R args).i`.  `_tmp/brec`:
+
+```
+add:  R3 (succ n) applied to 1 = λ m. Nat.add (R3 n m) 1'      R3 zero applied to 1 = λ m. m
+len:  R3 (cons x xs) = Nat.add (R3 xs) 1'                      R3 nil = 0
+fib:  R3 (succ n) = R7 n (R2 n)     -- the whole tuple goes into fib's matcher (R7)
+```
+
+`add` and `len` are the handwritten forms; `fib` would need `R7`
+specialised to its argument *value* `R2 n` (specialisation by argument
+value, not done).
+
+| stream | 6299907 | 39854339 = + fusion | 6365443 (`abbrev`) | 39919875 = + fusion |
+|---|---|---|---|---|
+| init-full | +3.7 % | +7.9 % | +0.9 % | +2.3 % |
+| short-circuit-and | −54.0 % | −83.7 % | −54.1 % | −83.8 % |
+| ite-taken-branch | −67.4 % | −73.6 % | −67.3 % | −73.5 % |
+| grind-field-kernel-cancel | −64.3 % | −70.7 % | −51.8 % | −58.9 % |
+| magma-list-deep-n36 | −41.5 % | −41.5 % | −41.5 % | −41.6 % |
+| grind-ring-5 | −8.7 % | −9.2 % | −4.4 % | −4.9 % |
+| unfold-before-literal | −53.4 % | −52.3 % | −53.4 % | −52.3 % |
+| loop-unfolded-once | +8.2 % | +10.8 % | +7.5 % | +10.0 % |
+| discarded-argument-match | +79.8 % | +73.9 % | +82.0 % | +75.2 % |
+
+(init-full, grind-field-kernel-cancel, ite-taken-branch,
+short-circuit-and and magma with the walk restricted as described; the
+other rows with the walk over definition bodies too, which cost init-full
++10.3 % / +4.9 %.)  Verdicts unchanged.
+
+**Round 16 (2026-12-13): fusion's cost on init-full.**  Profile 39919875
+against 6365443 (init-full, frame pointers): +4.3 G; the refolding walk
+2.75 % inclusive (every node of every rule body and demand variant, a
+memo insert each), the projected recursors' rule bodies `specRhsI`
+6.9 → 12.75 % and their demand variants `underLamsI` 1.6 → 5.2 %
+(fusion's own work, lazily at the first firing; partly paid back
+elsewhere).  Cutoff: a refolding target has the major among its
+arguments, a bound field variable in these bodies, so a closed subterm
+holds none (`bvarB = 0` → skip).
+
+| stream | 6365443 | 39919875 (fusion) | 6299907 | 39854339 (fusion) |
+|---|---|---|---|---|
+| init-full | +0.8 % | +1.3 % (was +2.3 %) | +3.7 % | +5.1 % (was +7.9 %) |
+| grind-field-kernel-cancel | −51.8 % | −58.9 % | −64.3 % | −66.2 % (was −70.7 %) |
+| ite-taken-branch | −67.3 % | −73.6 % | −67.4 % | −73.7 % |
+| short-circuit-and | −54.1 % | −83.8 % | −54.1 % | −83.8 % |
+| magma-list-deep-n36 | −41.5 % | −41.5 % | −41.5 % | −41.5 % |
+| grind-ring-5 | −4.5 % | −4.4 % | −8.8 % | −8.8 % |
+
+The full-δ mode loses part of its grind-field-kernel-cancel gain to the
+cutoff: it has refolding targets with a closed major.
+
+**Round 17 (2026-12-13): the closed targets; `abbrev`-only δ dropped.**
+Round 16's cutoff assumed a refolding target's major is a bound field
+variable.  Diagnostic (bit 67108864: no cutoff, closed targets traced),
+grind-field-kernel-cancel, full δ: 80 closed targets, all of one shape,
+`(R112 999999).0` ×40, `(R78 999999).0` ×20, `(R38 999999).0` ×20 — a
+specialised course-of-values recursor at the literal `999999`, the fuel
+argument of grind's normaliser functions, inlined into a rule body by
+full δ.  The fold is an optimisation (`(R t).0` and `R_0 t` are
+interchangeable), but skipping it loses fusion exactly in the hottest
+loops.  The cutoff is gone; the walk's memo is the declaration's
+(`CState.refoldC`) instead of per call:
+
+| stream | 6299907 | 39854339, cutoff (round 16) | 39854339, declaration memo |
+|---|---|---|---|
+| init-full | +3.7 % | +5.1 % | +6.8 % |
+| grind-field-kernel-cancel | −64.3 % | −66.2 % | −67.4 % |
+| ite-taken-branch | −67.3 % | −73.7 % | −69.9 % |
+| short-circuit-and | −54.1 % | −83.8 % | −82.1 % |
+| magma-list-deep-n36 | −41.5 % | −41.5 % | −40.4 % |
+| grind-ring-5 | −8.8 % | −8.8 % | −6.2 % |
+| unfold-before-literal | −53.4 % | −52.3 % | −50.0 % |
+
+Complete, but neither cheaper nor uniformly better; the walk should give
+way to folding where the targets are made.
+
+*`abbrev`-only δ (bit 65536) is dropped from the reference modes*
+(maintainer, 2026-12-13): it makes the abstract reduction do less, in a
+way that depends on how a definition happens to be declared; its better
+init-full numbers come from doing less, not from doing the right thing.
+The reference is full δ, made affordable by demand and sharing.
+
+**Round 18 (2026-12-13): fold at demand** (bit 67108864, on top of
+fusion 33554432).  No refolding walk: the reduction folds a projected
+recursor where it is demanded.  `whnfCore`'s projection step turns
+`(R t).j`, `R` a specialised recursor applied exactly, into `R_j t`
+before normalising the structure (which would fire `R` and build the
+tuple), and an application headed by such a projection is folded with
+its spine kept, `R_j t a…`, so the firing sees its whole demand (folding
+the head alone fires `R_j t` at demand 0 and loses the demand variant).
+A target in an argument position is folded if and when it is reduced —
+the fuel case `(R 999999).0` included — so the fold is complete and
+costs one constant-time test per projection step.  Turning a projected
+recursor back for defeq now turns its base back too (otherwise the
+projection step folds it again: a loop, exit 134 everywhere in the
+first attempt).
+
+| stream | 6299907 (no fusion) | 39854339 (walk, round 17) | 106963203 (fold at demand) |
+|---|---|---|---|
+| init-full | +3.7 % | +6.7 % | +1.2 % |
+| magma-list-deep-n36 | −41.5 % | −40.4 % | −84.0 % |
+| ite-taken-branch | −67.3 % | −69.9 % | −77.9 % |
+| grind-field-kernel-cancel | −64.3 % | −67.4 % | −69.3 % |
+| short-circuit-and | −54.1 % | −82.1 % | −80.4 % |
+| unfold-before-literal | −53.4 % | −50.1 % | −53.4 % |
+| grind-ring-5 | −8.8 % | −6.2 % | −9.3 % |
+
+(Without keeping the spine: init-full +2.0 %, short-circuit-and −40.5 %,
+grind-field-kernel-cancel −55.8 %.)
+
+**Round 19 (2026-12-13): the comparison set; reachability.**  Ruling
+(maintainer): tests that ask whether a checker *avoids* evaluating an
+artificially expensive closed term are dropped from this task's
+comparisons — making the forbidden evaluation cheaper has no practical
+value.  Dropped (26): args-before-unfold, discarded-argument(-match),
+folded-constant-first/last, irrelevance-before-evaluation,
+irrelevance-refutes, refute-cheap-first/last, unroll-versus-evaluate,
+identical-nesting, ite-taken-branch(-bad), short-circuit-and(-bad),
+unfold-before-literal(-bad, -fallback), loop-unfolded-once(-bad),
+proj-applied-struct(-bad, -arg-bad), proj-app-lazy-delta,
+proj-lazy-struct, proj-cheap-struct, let-fold.  Kept (20): the real
+evaluation workloads (grind-field-kernel-cancel, grind-ring-5,
+gf3-matrix-product, the six magma certificates), the sharing tests
+(shared-subterm, repeated-subproblem), the cost-per-step and structural
+tests (app-lam, beta-ladder, let-ladder, shift-cascade, church-numerals,
+fueled-chain, prop-struct-projections, proj-stuck-struct).
+
+*Reachability* (arena test `reachability`: the verified BFS library
+github.com/Arrow7000/reachability v0.1.2 on Mathlib, six theorems by
+`decide +kernel` — plain structural recursion evaluated by the kernel;
+built with the arena's `lka.py build-test`, Lean v4.34.1, 18.1 MB, 4 413
+declarations):
+
+| mode | Δ against 0 (112.2 G) |
+|---|---|
+| 16777216 (prefix-node reuse = #670) | −1.6 % |
+| 4101 (direct δ) | −5.9 % |
+| 6299907 (full δ, demand, specialised recursors) | −53.3 % |
+| 39854339 (+ fusion, walk) | −66.1 % |
+| 106963203 (+ fold at demand) | −69.8 % |
+
+All accept.  Kept arena tests in 106963203 (round 18's table):
+grind-field-kernel-cancel −69.3 %, grind-ring-5 −9.3 %, gf3-matrix-product
+−5.8 %, magma-list-deep n21/n36 −76.4/−84.0 %, magma-list-pair n21/n7
+−49.6/−56.0 %, magma-string-pair-n9 −48.3 %, magma-string-n4 +1.3 %,
+shared-subterm −10.7 %, repeated-subproblem +0.2 %, the cost-per-step
+and structural tests within ±2.2 %.
+
+**Round 20 (2026-12-13): Mathlib in the best mode.**  mathlib-full
+(691 203 accepted in every mode): fold at demand (106963203) +8.26 %;
+with preparation at the second unfolding in a declaration (107225347)
++4.16 %.  On the kept tests the second-use variant: init-full +2.0 %,
+reachability −69.8 %, grind-field-kernel-cancel −63.7 %, grind-ring-5
+−9.8 %, gf3-matrix-product −0.1 %, magma unchanged (−48 … −84 %),
+shared-subterm +5.4 %, fueled-chain +1.2 %.  Profile of mathlib-full in
+107225347 against 0 follows.
+
+**Round 21 (2026-12-13): the JIT design** (maintainer: no preparation
+at ordinary δ; the trigger is a loop — the second ι, on a marked
+hypothesis (bit 131072) — and only then the prefix is specialised and
+its rule bodies normalised with full δ, demand, nested specialisation,
+fusion and fold at demand).  Mode 107094274; with bit 268435456 a rule
+whose right-hand side does not mention the recursor (the loop's exit)
+keeps its plain body: 375529730.  (The switch now reads
+`maxNatSize % 2^30`; bit 2^27, the base, has no meaning.)  A bug fixed on
+the way: the guard keeping abstract reductions from δ-unfolding the
+literal-computed `Nat` operations sat behind the "δ preparation on" test,
+so in the JIT modes a rule body's full δ unfolded `Nat.div` into its
+unary fuel recursion (stack overflow on gf3, memory blow-up on
+init-full with all rules); it now comes first.  mathlib-full for round
+20's second-use mode with the hash-keyed δ bookkeeping: +4.26 %
+(unchanged).
+
+| stream | 107225347 (δ prep, second use) | 107094274 (JIT) | 375529730 (JIT, recursive rules) |
+|---|---|---|---|
+| init-full | +1.9 % | +2.5 % | +2.4 % |
+| reachability | −69.8 % | −49.5 % | −44.7 % |
+| grind-field-kernel-cancel | −63.6 % | −8.8 % | −8.4 % |
+| grind-ring-5 | −9.7 % | −4.4 % | −3.2 % |
+| gf3-matrix-product | −0.1 % | −0.1 % | −0.0 % |
+| magma-list-deep-n36 | −83.9 % | −85.1 % | −85.0 % |
+| magma-list-pair-n21 | −49.5 % | −43.8 % | −21.4 % |
+| magma-string-pair-n9 | −48.2 % | −38.0 % | −32.8 % |
+| shared-subterm | +5.5 % | −24.0 % | −23.9 % |
+
+**Round 22 (2026-12-13): the JIT design, measured and debugged.**
+mathlib-full for JIT (107094274): **rejected** — "application type
+mismatch" at `Polynomial.Chebyshev.one_sub_X_sq_mul_iterate_derivative_T_eq_poly_in_T._proof_1_1`
+(a `grind` proof evaluating `Lean.Grind.CommRing.Expr.denote` over
+`Polynomial x0`, the theorem's free variables).  Bisected over mode
+bits on mathlib-full: every JIT variant rejects, down to JIT with plain
+specialisation (139522); every δ-preparation mode accepts; JIT without
+rule-body normalisation (bit 8) accepts.  `scripts/slice-ndjson.py` (on that branch only) cuts a
+declaration's dependency closure out of an export (6 010 of 691 203
+declarations here) and reproduces it.  A differential check (bit 2^30:
+at every specialised firing also the plain ι step of the same redex,
+compared by the checker's defeq, re-entrancy guarded) found the firing:
+`Expr.denote`'s specialised recursor `R5` at `Expr.mul`, whose
+normalised rule body is `λ a b. R6 b (R5 a)` — full δ unfolded
+`(denote a) * (denote b)` into the polynomial multiplication, specialised
+as `R6` (parameter `b`, major `R5 a`) — against the plain
+`HMul.hMul … (denote a) (denote b)`.  Not a wrong reduct but an
+incomplete comparison: turning specialised recursors back only at the
+head of a stuck comparison misses forms inside prefixes and majors.
+Fix: `defeqBodyI` compares again, with every specialised recursor in
+both sides turned back (`deepUnspecGo`), when a comparison fails and
+either side mentions one (`hasSpecGo`; a walk on failures only).  The
+slice then accepts in every mode.  (`KnotCongr`: `defeqBodyI_congr`
+and `inferSpineI_congr` `sorry`.)
+
+Where the JIT loses on grind-field-kernel-cancel (149.5 G against
+δ preparation's 59.7 G): 1.49 M plain ι steps against 356 k specialised
+firings (δ preparation: 8 k plain, 2.35 M specialised) — `Bool.rec`
+534 k, `Ordering.rec` 214 k, `Nat.rec` 214 k, grind's recursors 493 k:
+the matchers, `ite`/`cond` and comparisons of *helper functions* a loop
+calls in argument positions, which head normalisation of the loop's rule
+body leaves as plain calls.  Bit 536870912 (built, not yet measured):
+definitions applied in a loop's prepared rule bodies (and, transitively,
+in prepared hot definitions) are *hot*, and only hot definitions are
+prepared at δ.
+
+**Round 23 (2026-12-13): JIT with hot callees; Mathlib.**  Hot callees
+(bit 536870912 on top of the JIT, δ preparation only for definitions
+applied in a loop's prepared rule bodies or, transitively, in prepared
+hot definitions; mode 643965187), against the plain JIT (107094274):
+
+| stream | JIT | JIT + hot callees |
+|---|---|---|
+| init-full | +2.6 % | −0.3 % |
+| mathlib-full | +1.78 % | +2.74 % |
+| reachability | −49.4 % | −69.2 % |
+| grind-field-kernel-cancel | −8.7 % | −56.0 % |
+| grind-ring-5 | −3.7 % | −15.8 % |
+| magma-list-deep n21 / n36 | −75.9 / −85.0 % | −77.1 / −85.5 % |
+| magma-list-pair n21 / n7 | −43.7 / −37.8 % | −48.2 / −53.6 % |
+| magma-string-pair-n9 | −37.8 % | −45.0 % |
+| shared-subterm | −23.7 % | −23.5 % |
+| gf3-matrix-product | +0.0 % | +3.4 % |
+| church-numerals | −0.1 % | −0.1 % |
+
+(Other comparison-set streams within ±1 %.)  All accept, mathlib-full's
+691 203 included.  The turn-back retry of round 22 now runs only in a
+declaration that has made a specialised recursor: without that guard
+it walked both sides of every failed comparison (mathlib-full JIT
++3.25 %, hot +4.20 %, church-numerals +5.9 %).
+
+**Round 24 (2026-12-13): the JIT's remaining Mathlib cost.**  Profile
+of mathlib-full, plain JIT (107094274) against 0: +99 G (+1.84 %),
+diffuse — the fold-at-demand check `fuseProjM` 8.65 G own time (every
+projection step, in declarations that never make a specialised
+recursor), allocation +20 G, `beqGoX` +9.8 G, hash-map growth +9 G; the
+JIT proper is small (`jitIotaI` 1.1 % inclusive, specialised firings
+1.8 %, rule bodies 0.6 %).  `fuseProjM` now returns at once in a
+declaration without specialised recursors: mathlib-full JIT +1.68 %
+(was +1.78 %), JIT + hot callees +2.60 % (was +2.74 %), all accepted.
+
+**Round 25 (2026-12-13): plain exit rule only for the loop root.**
+Bit 268435456 now keeps the plain body only for a rule without
+induction hypotheses of a *loop root* (`CState.jitRoots`: the
+specialised recursors a JIT trigger made); an inner loop met while
+normalising keeps all its rules normalised.  On top of JIT + hot callees
+(mode 912400643 against 643965187), every comparison-set stream moves by
+at most 0.1 %: the exit rule fires once per loop, so normalising it
+costs little either way.  mathlib-full: +2.61 % (against +2.60 %), all
+accepted.
+Ruled 2026-12-13: no gain, so the switch is removed (bit 268435456 and
+`CState.jitRoots` gone).
+
+**Round 26 (2026-12-13): Nat-operation arguments in normalised bodies.**
+Tried: after head normalisation of a rule body or prepared body, a
+result headed by an accelerated `Nat` operation gets its arguments
+head-normalised too (they are demanded whenever the operation is).  No
+effect anywhere (every comparison-set stream within 0.1 %; on the
+Chebyshev slice not one rule or prepared body changes): where a `Nat`
+operation heads a normalised body its arguments are already stuck on
+open terms; the `HAdd.hAdd` forms that stay are in constructor argument
+positions (not demanded) or under the λ of a demand-0 body (the
+`brecOn` `below` argument; the applied version is normalised).  Not
+kept.  Rule bodies are already made per rule on its first firing
+(`specRhsI` is called only from a firing), so a branch never taken is
+never normalised.
+
+**Round 27 (2026-12-13): hot from the second δ.**  Tried on top of JIT +
+hot callees: a definition also becomes hot (prepared at δ) on its second
+unfolding in the declaration.  grind-field-kernel-cancel −63.2 % (was
+−55.8 %), magma-list-pair −49 / −55 % (was −48 / −54 %), but init-full
++6.9 % (was −0.2 %), magma-string-n4 +7.5 % (was −1.1 %), grind-ring-5
+−13.1 % (was −15.8 %), magma-list-deep −1.7 points; the rest within
+1 %.  Repeated δ outside a loop is no sign that preparation pays: most
+such definitions are unfolded a few times on concrete arguments, and
+their preparation (an abstract normalisation of the body) costs more
+than it saves.  Not kept; mathlib-full not run.
+
+**Round 28 (2026-12-13): hotness through constants.**  On
+grind-field-kernel-cancel the best mode left 2.7 M δ steps unprepared;
+the definitions among them were the comparison chain of `Nat`'s `compare`
+(`compareOfLessAndEq`, `ite`, `dite`, `Nat.decLt`, `Nat.decLe`, 126–247 k
+each) and `Poly.add` (134 k).  `instOrdNat` became hot, but its one
+unfolding per declaration came before that, and after it the reduction
+memo hands out its value: a definition without λs is evaluated once, so
+marking it hot prepares nothing, and the functions in its value were
+never marked.  Bit 128: a newly hot definition without λs passes
+hotness on to the definitions in its value, transitively.  Mode
+643965315 against 643965187: grind-field-kernel-cancel −63.7 % (was
+−56.0 %), init-full −1.1 % (was −0.3 %), magma-string-n4 −1.7 % (was
+−1.3 %), the rest of the comparison set unchanged (±0.2 %).
+mathlib-full (mode 643965315): +2.65 % (was +2.60 %), all accepted.
+
+**Round 29 (2026-12-13): marking the hypotheses' prefix instead.**  The
+JIT marks every induction hypothesis of a plain ι reduct in
+`jitMarked`, never cleared within a declaration.  Tried: mark only the
+hypotheses' prefix node (the recursor at its parameters, motives and
+minors), once per ι step, and trigger on the redex's prefix.  Worse:
+gf3-matrix-product +7.4 % (was +3.4 %), init-full −0.6 % (was −1.1 %),
+grind-ring-5 −15.2 % (was −16.1 %), nothing better: the second ι of
+any redex at a prefix now specialises, two unrelated calls included,
+not only a recursion.  Not kept.  (The 3–4 % of hash-map work in the
+profile of round 26 is shared compiled code of all `HashMap Expr Unit` /
+`HashMap Nat Unit` users; `jitMarked` is not shown to be its source.)
+
+**PARKED (2026-12-13), branch `jit-prereduction`.**  Ruled: we have
+learned enough for now; the spike is parked as a draft PR.
+
+State: the best design is mode 643965315 (run with
+`--max-nat-size=$((134217728 + 643965315))`): no preparation at ordinary
+δ; on the second ι of a marked induction hypothesis (JIT) the recursor's
+prefix is specialised, each rule normalised with full δ on its first
+firing, hypotheses folded, stuck recursors in the bodies specialised
+(open prefixes as parameters), projections fused at demand; definitions
+applied in hot bodies are prepared at δ, hotness passing through
+definitions without λs.  Against mode 0 of the same binary (master
+before #669/#670): mathlib-full +2.7 %, init-full −1.1 %, reachability
+−69.2 %, grind-field-kernel-cancel −63.7 %, grind-ring-5 −16.0 %,
+magma −45 … −86 %, shared-subterm −23.3 %, gf3-matrix-product +3.4 %,
+the rest of the comparison set within ±0.4 %.
+
+Not production code: the mode bits (`prepModeM`, the `--max-nat-size`
+switch), diagnostics, the dead free-variable representation
+(`specializeM`, `prepBodyF`), `sorry`d congruence theorems in
+`KnotCongr`, no soundness argument for specialised recursors (`unspecM`
+turns them back; defeq retries a failure with every one turned back),
+master not merged.  To resume: merge master, fix one design, delete the
+rest, prove; the JIT is a departure from official (OVERVIEW §14).
+Not pursued, with reasons above: preparation at every δ, `abbrev`-only
+δ, a plain exit rule, `Nat` argument pre-reduction, hot on second δ,
+result flags, rule dispatch by index, recursor fusion (≤ 5–8 % on two
+streams), prefix marking.  Open leads: firing without substitution
+(19–21 % of a firing; the NbE direction), the cost of `jitMarked`,
+gf3-matrix-product's +3.4 %.
+
+## TASK #682 — partial evaluation of loops, proved sound (2026-12-24, agent/682-loop-pe, base master 2605918cd)
+
+Task #666's JIT, written out for landing behind `--[no-]loop-partial-evaluation` (rulings of
+2026-12-24: default on; the core theorems at every configuration in the verified mode, the
+capstones at the default flags; no turn-back retry).  The record has four rounds: the first checker;
+the second, which answers as the pure core does; the main lemma; and the proof of the whole knot,
+where the final state of the code and the final numbers are.
+
+**Configuration.**  `Cached.Config` (`mode`, `maxNatSize`, `loopPartialEval`) replaces the separate
+parameters of `checkDecls` and everything around it; a declaration's state is `CState.init cfg`.
+The fold's theorems are stated at every `cfg` with `cfg.mode = .verified`, the capstones at `{}`.
+Without the loop field this is branch `agent/682-config` (7de6acc6a), proved and green on its own
+(`lake build`, `lake test`, the battery).
+
+**The checker** (`Cached/LoopSpec.lean`, the "Loops" part of the knot in `CoreC.lean`).  Mode
+643965315 of #666 with one difference and these simplifications:
+
+* A prefix's parameters are its loose bound variables, renumbered; no binder domains are kept, the
+  λs around a stored rule bind at `Sort 0`, and nothing types a specialised recursor (inference
+  unfolds it).
+* The rule at a prefix is `ruleBodyAtM`'s folded body (#670) with the specialised recursor
+  substituted for the prefix variable, not a second folding walk.
+* `isOpen` (the cached bound) decides once per redex whether a substitution lifts.
+* A number whose name the environment stores is not used, so an input cannot declare the constant
+  of a specialised recursor.
+* The answers for the core's callers have every specialised recursor unfolded.
+
+*The difference: loops run specialised only under `whnf`* (`CoreAt`).  The parked design let
+`whnfCore` fire the rules, normalised with full δ, inside a lazy comparison.  Batteries'
+`Char.isLower_toUpper_eq_false` (Mathlib on v4.37.0-rc1) then evaluated
+`(x + 4294967264) % 4294967296` to a constructor term and peeled the literal in unary: stack
+overflow, in the parked binary too.  `whnf` unfolds that far anyway; the comparison's own head
+normalisations unfold the specialised recursor instead.  With that, `defeqBodyI`'s retry with every
+specialised recursor turned back is not needed: all of Mathlib is accepted without it.  A stuck
+term headed by a specialised recursor is compared by its arguments where the other side has the
+same head, else through the recursor behind it (`defeqSpecI`).
+
+**Numbers of the first round** (instructions:u, one run, against `agent/682-config`, which computes as master does):
+
+| stream | master | flag on | flag off |
+|---|---|---|---|
+| mathlib-full (oleans, v4.37.0-rc1, 799 261 declarations) | 6 268.9 G | +1.7 % | +0.1 % |
+| init-full | 277.5 G | −3.5 % | +0.5 % |
+| grind-field-kernel-cancel | 32.2 G | −35.0 % | +2.0 % |
+| gf3-matrix-product | 21.5 G | +4.0 % | −0.0 % |
+| magma-list-deep n21 / n36 | 10.9 / 148.7 G | −78.6 / −85.7 % | +1.0 / +1.0 % |
+| magma-list-pair n7 / n21 | 12.6 / 146.4 G | −54.6 / −49.1 % | +0.6 / +0.7 % |
+| magma-string-n4 / -pair-n9 | 4.8 / 23.3 G | −1.7 / −54.2 % | +0.4 / +0.7 % |
+| shared-subterm | 0.13 G | −14.4 % | +2.4 % |
+| discarded-argument-chain | 47.1 G | +13.1 % | +1.6 % |
+| discarded-argument-match, refute-cheap-last | 0.19, 0.10 G | +15.3, +12.7 % | +0.7, +1.3 % |
+
+Every other perf stream moves by at most 4.5 % or gains 20 to 80 %.  The parked numbers were taken
+against an older base; the parked binary with master merged gives −25 % on grind-field-kernel-cancel
+and +2.8 % on init-full against the same base.  Not measured: reachability (no export at hand).
+Peak RSS on Mathlib 4.43 GiB against 4.21.
+
+**Fixtures.**  `loop_pe` (one corner per declaration, the unary literal included),
+`loop_pe_bad`, `loop_pe_undeclared`.  `tests/arena.sh` runs both suites again with
+`--no-loop-partial-evaluation`.  All 858 arena and end-to-end fixtures have their verdicts with
+the flag on, the flag off, and with `--trusted`.
+
+**Second round (2026-12-24, on 7f004a6c7): `whnf` answers as the pure core does.**  The first round
+concluded that a specialised firing cannot equal the pure run.  That was a fact about its code, not
+about the method.  Rerunning every closed `whnf` answer plainly (branch `agent/682-probe`) showed
+1,395 differences in 1.33 million answers on Init; reading the code found more.  Five sources, all
+removed:
+
+1. *A structure as scrutinee.*  The plain step rescues it by projections of the unreduced scrutinee
+   (lean4#15351); the rule's normalisation reduced it.  It stays as it is now
+   (`headNormalisedFirst`), and the firing rescues it.
+2. *Stuck answers.*  Plain `whnf` answers with the scrutinee as it was.  A chain that ends stuck is
+   run again without specialisation (`isStuckAnswer`, `whnfI`); inner answers come from the memos.
+   13,079 reruns on Init, 0.4 % of its instructions.
+3. *`Nat.succ t` as open scrutinee.*  It head-normalises to a literal where `t` does, so its field is
+   `2`, not `1 + 1`.  It fires only where `t` is the field of the rule for `Nat.succ`
+   (`openMajorView`).
+4. *A literal operation short of an argument.*  A loop with the value `Nat.add Nat.zero`, applied to
+   `Nat.zero`, answered `Nat.zero` for the literal `0`: the operation was unfolded in the rule.  It
+   waits for its arguments (`isPendingLitOp`).  No stream shows this one.
+5. *The eager tower* shared the loops' tables with the plain one, though a rule can rest on a
+   comparison's verdict (K).  The tables are part of `ModeMemos`.
+
+Specialised recursors do not leave `whnf`'s loop (from f1919b11e): inference and comparison never
+see one, and `defeqSpecI` is gone.  A term on its way out is unfolded (`unspecM`), and found again
+when it comes back (`LoopState.inC`), and an unfolded prefix is known to be specialised (`specIx`);
+without these two, four small sharing streams were 3 to 6 times slower.  The constants carry a level parameter, so that the cached flag `Expr.hasLP` tells a term
+without one (−2.9 % on init-full).
+
+*Not taken: specialised recursors visible to inference and comparison* (the first round's code).
+Dropped on reading, not measured with the five fixes: comparison and inference read syntax at every
+step (`a == b`, a projection at the head, the head constants' names), where a folded recursor answers
+differently from its unfolding, so its verdicts are not the pure core's by any local argument.  The
+gain at stake is the 1.4 points on Mathlib between the two rounds.
+
+The probe, extended to inference, comparison and errors, finds no difference: on Init and 19 other
+streams 635,951 `whnf` answers, 1,319,167 inferences, 1,909,818 comparisons (the run on
+discarded-argument-chain hit its time limit; none in the part it did).
+
+| stream | flag on, first round | flag on | flag off |
+|---|---|---|---|
+| mathlib-full | +1.7 % | +3.1 % | +0.4 % |
+| init-full | −3.5 % | −0.5 % | +1.2 % |
+| grind-field-kernel-cancel | −35.0 % | −31.3 % | +4.6 % |
+| gf3-matrix-product | +4.0 % | +4.2 % | +0.1 % |
+| magma-list-deep n21 / n36 | −78.6 / −85.7 % | −77.9 / −85.2 % | +1.6 / +1.6 % |
+| magma-list-pair n7 / n21 | −54.6 / −49.1 % | −51.0 / −45.8 % | +1.7 / +1.6 % |
+| magma-string-n4 / -pair-n9 | −1.7 / −54.2 % | +0.3 / −52.0 % | +0.9 / +1.3 % |
+| shared-subterm | −14.4 % | −6.3 % | +3.7 % |
+| discarded-argument / -chain / -match | +2.2 / +13.1 / +15.3 % | +6.8 / +8.9 / +17.3 % | +2.0 / +2.4 / +1.6 % |
+| refute-cheap-last | +12.7 % | +16.3 % | +1.9 % |
+
+**The obstruction to the equality: the pure `whnf` counts its δ steps.**  `whnfLoop` runs on the
+budget `whnfLoopFuel = 2^62` and answers `.error (.internal …)` past it.  A specialised rule hides
+the steps its normalisation took from every firing after the first.  So the cached core can accept
+where the pure core runs out:
+
+    def dl (b : Bool) : Bool := b
+    def l1 (k : Nat) (b : Bool) : Bool := Nat.rec b (fun _ ih => dl ih) k
+    def l2 (k : Nat) (b : Bool) : Bool := Nat.rec b (fun _ ih => l1 k ih) k
+    example : l2 2147483649 true = true := Eq.refl true
+
+Head-normalising `l2 k true` is one chain of more than k² δ steps, here more than 2^62: the pure core
+has no answer.  The rule of `l2`'s loop is normalised once, in k steps, to the loop's own induction
+hypothesis, and then fires k times.  Measured, flag on, whole run: k = 1000, 2000, 4000, 100000 take
+0.076, 0.121, 0.213, 4.67 G instructions, linear in k; flag off 18.7, 74.9, 299 G, quadratic, and a
+time-out.  The instance itself was not run (about 10^14 instructions by that line, and memory for
+its memos); the theorem would be stated for every input, so it is false.  In the
+proof this is the δ step: `whnf e₂ = .ok v` for the unfolding `e₂` of `e` does not give
+`whnf e = .ok v`, one step more on the same budget, and the main lemma (normalising a rule's body
+before substituting does not change `whnf`) composes exactly such steps.
+
+The budget is not needed where it stands: the pure knot is a least fixed point
+(`Kernel/TypeChecker.lean`), so its `whnf` can hand the next step to the knot itself,
+`whnfStep r env depth (r.whnf depth) e`, as `whnfCore` already does.  The cached loop keeps its
+budget, which can only refuse.  That drops `whnfLoop` and `whnfLoopFuel` from the specification
+and changes the lemmas about them (`KnotPres`, `Deep`, `BetaSpine`, `InferLemmas`, `RedBridge`,
+`DiscC4`).  It is a change to the pure core, which the ruling keeps as it is, so it needs a ruling.
+The alternative, counting the hidden steps in the checker to refuse on the same input, exists for
+the proof alone.
+
+**The plan for the proof after that** (not started in Lean).  `Unf S s t`: the term `s` with the
+specialised recursors of `S` unfolded is `t`.  `LE t q`: for all closed values of the loose
+variables and all further arguments, if `whnf` of `q` has an answer that is not stuck, `whnf` of `t`
+has the same one.  Each table of `LoopState` holds pairs related by `LE`; the main lemma is that
+`LE` holds between a body and its normal form.  It is closed under application, projection and the
+scrutinee of a recursor by its definition.  Three places in the checker still take more from an
+answer inside the loop than `LE` gives, though the probe shows no difference: a closed scrutinee
+`Nat.succ t` (that `t` is no literal), a literal operation unfolded because an argument was no literal
+inside the loop, and answers stored in the plain memos before the first recursor is specialised.
+
+**Third round (2026-12-24, on 3daecf00a): the budgets are gone from the pure core, and the main lemma
+is proved.**  The ruling came: the pure `whnf` and the two comparison loops have no step budget
+(parts 2 and 3 above, landed on their own).  The proof then needs no invariant about counted steps.
+
+*The checker relies on the invariant alone now.*  Six changes, no verdict changed, the probe at zero
+differences again (637,313 `whnf` answers, 1,319,167 inferences, 1,909,818 comparisons):
+
+* The constant of a specialised recursor is a free variable typed by itself (`specConst`), which no
+  well-scoped term mentions.  No name guard on the input, no environment lookup; the saturated
+  `fvarB` marks the terms that mention one.
+* `whnf`'s argument of an operation on literals: where the loop's answer for a closed argument is not
+  `whnf`'s, `whnf` is asked (`whnfArgI`).  This settles the first two of the three places above.
+* A body that is stored is normalised past the plain memo of `whnf` (`whnfRuleI`), whose answers are
+  not good for a term applied to more arguments.  This settles the third.
+* `isWhnfAnswer` lists the answers that are `whnf`'s, instead of those known to be stuck.
+* A loop fires on its whole spine, with the rule for that number of arguments; an open `Nat.succ t`
+  fires only where `t` is a literal or the field.
+* `litOpsOk`, once per declaration that specialises: the operations are definitions, the truth
+  values constructors without fields, `Nat.succ` a constructor.  `EnvWF` does not say so.
+
+*The relation.*  `WhnfLe t q` (`Verify/WhnfLe.lean`): applied to any arguments, `t` has `q`'s good
+answers under the pure `whnf`.  `OpenLe nv A t q` (`Verify/OpenLe.lean`): every closed instance of `t`,
+applied to as many arguments as `A` allows, does.  `unspec S e` (`Verify/Cached/Unspec.lean`): the
+term with its specialised recursors unfolded, a function that commutes with substitution on
+well-formed terms (`SpecOK`).  Every step of the loops is a law of `OpenLe`: β, ζ, δ, operations on
+literals, projections, ι (`Verify/Cached/LoopIota.lean`), a normalised body at arguments
+(`OpenLe.betaInst`).  The main lemma is `OpenLe.fire` (`Verify/Cached/LoopInv.lean`): `R as` reduces
+as the rule stored for the major premise's constructor, normalised once, at the parameters and
+fields.  No obstruction showed.
+
+**Fourth round (2026-12-24): the cached knot is proved equal to the pure one with its loops run
+specialised.**
+
+*The invariant* (`LoopOK`, `Verify/Cached/LoopInv.lean`, a field of `CSOK`): each table of `LoopState`
+says something of the pure core alone.  A specialised recursor stands for the stored recursor at its
+prefix (`SpecWF`, with every parameter used, so that a scoped application has scoped arguments); a
+stored rule is `closeLams n w` with `OpenLe … (rawRule …) (unspec w)` (`RuleOK`), a hot value likewise
+(`HotOK`), a memo entry `OpenLe … (unspec k) (unspec v)` (`MemoLe`).  An entry `Nat.succ t` of `whnf`'s
+memo for a closed term is its own `whnf` (`FinalOK`); without that a `Nat.succ` answer could fold to a
+literal outside.
+
+*The induction.*  `LSim` states the three entry points inside the loop at a fuel: an answer reduces as
+the question, `LRes`, that is, the state steps (`LStep`: `CSOK`, only more recursors) and `MemoLe`.
+`KnotC` proves `SSimC ∧ LSim` by one induction on the fuel.  One module per part: the major premise
+(`LoopMajorC`), ι (`LoopIotaC`), operations on literals (`LoopNatC`), rules and hot values
+(`LoopRuleC`), specialising a body (`LoopSpecialiseC`), `whnfCore` (`LoopCoreC`), `whnf` and the way
+out (`LoopWhnfC`, `whnfTopC_spec`).  These are proofs about runs (`x s = .ok (a, s')`), not `vcgen`
+walks: the posts relate two states and have existentials, which the grind vocabulary avoids.
+
+*Before a recursor is specialised* `whnfCoreI .loops` runs the plain code and stores in the plain
+memos, which want equations.  So its theorem has a second half: where no recursor is specialised at the
+end, the run is the run at `.full`, literally, and the plain walk applies to it.  That is the use of
+keeping `.loops` the plain code until then.
+
+*Nothing about `cfg` changed*: `checkDecls` and what is below it answer to every `cfg` in the verified
+mode that does not allow axioms; the capstones are at `{}`.
+
+*Changes to the checker in this round*, all found by the proof, none seen by the probe:
+
+* An open `Nat.succ t` is a major premise as it stands only where the premise would be head-normalised
+  first (`headNormalisedFirst`) or the recursor is K.
+* `Nat.succ`'s rule takes its last variable for the field only where the firing constructor
+  application is `Nat.succ` at one argument, its only field.
+* Loops are specialised only where `Nat.zero` is stored as a constructor (`litOpsOk`).
+* `isWhnfAnswer` accepts a λ only as the whole term, not at the head of a spine.
+* The loops read the plain memos only at a term that mentions no specialised recursor.  A plain entry
+  says nothing about a term that is well scoped at no depth.
+* `whnfLoopI` decides once per step whether the literals run in the loop, not at each argument.
+
+*The probe*, on this checker: no difference in 568,595 `whnf` answers, 1,154,067 inferences and
+1,909,773 comparisons on Init and 19 other streams (discarded-argument-chain ran out of time).  All of
+Mathlib is accepted with the option on and off.
+
+*The cost with the option off* came from three places.  `whnfTopI` entered the loop without need; it
+asks `enabled` now.  The arguments of `loopIotaI` were computed before the test that skips it.  And
+storing a chain's keys took the state apart after reading it, so the compiler allocated a new state at
+every store; `storeChain` is a function of its own now, called with the state unshared.  What is left
+is the tests themselves and result cells that are no longer reused past `markHypsM`.
+
+| stream | master | flag on | flag off, before | flag off |
+|---|---|---|---|---|
+| mathlib-full (799 261 declarations) | 6 268.9 G | +3.1 % | +0.4 % | +0.4 % |
+| init-full | 277.50 G | −0.0 % | +1.2 % | +0.7 % |
+| grind-field-kernel-cancel | 32.17 G | −31.2 % | +4.6 % | +2.3 % |
+| gf3-matrix-product | 21.53 G | +4.2 % | +0.1 % | +0.1 % |
+| magma-list-deep n21 | 10.88 G | −78.2 % | +1.6 % | +1.1 % |
+| shared-subterm | 0.1258 G | −5.6 % | +3.7 % | +2.1 % |
+
+The fixture `loop_pe_undeclared` and `loop_pe`'s `loopClash` are gone: they tested the name of a
+constant that no longer has one.  Other counters in the pure tier, left as they are: `unitLikeFuel`,
+`bindersFuel` (2^62), `whnfWalkFuel` (depth + 1024), the four rounds of `unwrapIdDefs`.
+
+
 ## TASK #683, part 2 — the theorem for runs with `--allow-axioms`: state at review (2026-12-24, agent/683-model, base master ce18ba0cb)
 
 Not landed.  One theorem over prefixes is proved, the target is stated, its route is tested.
@@ -130107,3 +131301,4 @@ mention.  The rule above gives that answer.  The record's half is done for a the
 2,300 for the core); the certified operations' installs, 500–800; the other records, 250; the rule
 and its proof, 250; the fold over good parts, 500.  Modular checking comes on top.
 ||||||| ce18ba0cb
+||||||| 3daecf00a

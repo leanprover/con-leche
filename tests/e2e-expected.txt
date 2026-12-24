@@ -3826,6 +3826,12 @@
 0 oflist_lits.ndjson
 2 oflist_nonstandard.ndjson
 2 charofnat_nonstandard.ndjson
+# loop_pe (task #682): one theorem or inductive type per corner of the loops' partial
+# evaluation (tests/e2e/src/loop_pe.lean lists them); every fixture also runs with
+# --no-loop-partial-evaluation (tests/arena.sh's loop sweep).  loop_pe_bad: a false equation
+# a loop evaluates.
+0 loop_pe.ndjson
+1 loop_pe_bad.ndjson
 
 # --allow-axioms (task #683): every well-formed axiom is accepted as an opaque constant is, a
 # data axiom and `sorryAx` too, but at a name the checker computes with.  Each file without the

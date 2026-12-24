@@ -389,7 +389,7 @@ theorem tryUnfoldProjAppC_spec (ih : SSimC mode eager env f) {d : Nat} {e : Expr
     ⦃fun o s' => CSOK mode eager env s' ∧ tryUnfoldProjApp (pureFns mode eager env) d e = .ok o ∧
       OptWS d o; ⊤⦄ := by
   sym only [conleche_grind, tryUnfoldProjApp] =>
-    vcgen [tryUnfoldProjAppI.eq_def, ih.whnfCore_spec] <;> finish
+    vcgen [tryUnfoldProjAppI.eq_def, ih.whnfCoreFull_spec, ih.whnfCoreCheap_spec] <;> finish
 
 /-- The end of a step simulates its specification. -/
 theorem deltaQuickC_spec (ih : SSimC mode eager env f) {d : Nat} {a b : Expr} {s₀ : CState}
@@ -410,7 +410,7 @@ theorem lazyDeltaStepC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {d 
       StepPairWS d v; ⊤⦄ := by
   sym only [conleche_grind, lazyDeltaStep, unfoldDefinition_WScoped henv,
       strOfListExpand_WScoped (d := d)] =>
-    vcgen [lazyDeltaStepI.eq_def, tryUnfoldProjAppC_spec ih, deltaQuickC_spec ih, ih.whnfCore_spec,
+    vcgen [lazyDeltaStepI.eq_def, tryUnfoldProjAppC_spec ih, deltaQuickC_spec ih, ih.whnfCoreFull_spec, ih.whnfCoreCheap_spec,
       unfoldDefinitionC_spec (mode := mode) (eager := eager) (env := env), defeqSpineC_spec ih] <;>
           finish
 
@@ -460,7 +460,7 @@ block its own triple (one short bind chain each). -/
     let v ← defeqI mode fe eager lv depth a₂ b
     pure (.verdict v)
   | none =>
-    (if fold then reduceNatI mode fe eager lv depth b else pure none) >>= ldrNatBI mode fe eager lv depth n a b
+    (if fold then reduceNatI mode fe eager lv .full depth b else pure none) >>= ldrNatBI mode fe eager lv depth n a b
 
 /-- Past the offset check (cached). -/
 @[expose] def ldrOffI (mode : CheckMode) (fe : FEnv) (eager : Bool) (lv : Nat) (depth n : Nat)
@@ -468,7 +468,7 @@ block its own triple (one short bind chain each). -/
   | some v => pure (.verdict v)
   | none => do
     let fold ← pure (eager || (!Expr.hasFvar a && !Expr.hasFvar b))
-    (if fold then reduceNatI mode fe eager lv depth a else pure none) >>= ldrNatAI mode fe eager lv depth n a b
+    (if fold then reduceNatI mode fe eager lv .full depth a else pure none) >>= ldrNatAI mode fe eager lv depth n a b
         fold
 
 /-- The cached loop's step with its continuations named. -/
@@ -701,8 +701,8 @@ block its own triple. -/
   if ← defeqProjPairI mode fe eager lv depth a₁ b₁ then pure true else
   if !(Expr.headIsProj a₁) && !(Expr.headIsProj b₁) then
     defeqStuckI mode fe eager lv depth a₁ b₁ else
-  let a₂ ← whnfCoreI mode fe eager lv false depth a₁
-  let b₂ ← whnfCoreI mode fe eager lv false depth b₁
+  let a₂ ← whnfCoreI mode fe eager lv .full depth a₁
+  let b₂ ← whnfCoreI mode fe eager lv .full depth b₁
   if a₂ == a₁ && b₂ == b₁ then defeqStuckI mode fe eager lv depth a₁ b₁
   else defeqI mode fe eager lv depth a₂ b₂
 
@@ -723,8 +723,8 @@ block its own triple. -/
 @[expose] def bodyPII (mode : CheckMode) (fe : FEnv) (eager : Bool) (lv : Nat) (depth : Nat)
     (a b : Expr) : CheckCM Bool := do
   if ← propIrrelI mode fe eager lv depth a b then pure true else
-  let a' ← whnfCoreI mode fe eager lv true depth a
-  let b' ← whnfCoreI mode fe eager lv true depth b
+  let a' ← whnfCoreI mode fe eager lv .cheap depth a
+  let b' ← whnfCoreI mode fe eager lv .cheap depth b
   quickDefEqI mode fe eager lv depth a' b' >>= bodyQ2I mode fe eager lv depth a' b'
 
 /-- Past `quickDefEq` on the unreduced pair (cached). -/
@@ -781,7 +781,7 @@ theorem bodyTailC_spec (ih : SSimC .verified eager env f) (henv : EnvWF env) {d 
     ⦃fun v s' => CSOK .verified eager env s' ∧
       bodyTailP (pureFns .verified eager env) env d .verified a b = .ok v; ⊤⦄ := by
   sym only [conleche_grind, bodyTailP] =>
-    vcgen [bodyTailI, defeqProjPairC_spec ih henv, defeqStuckC_spec ih henv, ih.whnfCore_spec,
+    vcgen [bodyTailI, defeqProjPairC_spec ih henv, defeqStuckC_spec ih henv, ih.whnfCoreFull_spec, ih.whnfCoreCheap_spec,
       ih.defeq_spec] <;> finish
 
 theorem bodyLazyC_spec (ih : SSimC .verified eager env f) (henv : EnvWF env) {d : Nat} {s₀ : CState}
@@ -807,7 +807,7 @@ theorem bodyPIC_spec (ih : SSimC .verified eager env f) (henv : EnvWF env) {d : 
     ⦃fun v s' => CSOK .verified eager env s' ∧
       bodyPIP (pureFns .verified eager env) env d .verified eager a b = .ok v; ⊤⦄ := by
   sym only [conleche_grind, bodyPIP] =>
-    vcgen [bodyPII, propIrrelC_spec ih, ih.whnfCore_spec, quickDefEqC_spec ih,
+    vcgen [bodyPII, propIrrelC_spec ih, ih.whnfCoreFull_spec, ih.whnfCoreCheap_spec, quickDefEqC_spec ih,
       bodyQ2C_spec ih henv] <;> finish
 
 theorem bodyQ1C_spec (ih : SSimC .verified eager env f) (henv : EnvWF env) {d : Nat} {a b : Expr}

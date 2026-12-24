@@ -58,6 +58,7 @@ def pathArgs (trusted dirs : String) : Array String :=
 /-- The configuration's flags, as the workers get them. -/
 def configArgs (cfg : ConLeche.Cached.Config) : Array String :=
   #[cfg.mode.flag, s!"--max-nat-size={cfg.maxNatSize}"] ++
+    (if cfg.loopPartialEval then #[] else #["--no-loop-partial-evaluation"]) ++
     if cfg.allowAxioms then #["--allow-axioms"] else #[]
 
 /-- The configuration as the log records it: the flags the workers get. -/
