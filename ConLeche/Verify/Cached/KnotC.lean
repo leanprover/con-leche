@@ -51,11 +51,11 @@ entry point runs the body one level down, which answers the chained
 /-- The whnfCore entry point simulates the pure whnfCore. -/
 theorem whnfCoreI_spec
     (hbody : ∀ c, BodySpec cfg eager env
-      (whnfCoreBodyI cfg (mkFEnv env) r₀ (.ofCheap c))
+      (whnfCoreBodyI cfg.mode (mkFEnv env) r₀ (.ofCheap c))
       (fun d i => (pureFns cfg eager env).whnfCore c d i))
     {c : Bool} {s₀ : CState} {d : Nat} {i : Expr} (hs : CSOK cfg eager env s₀)
     (hw : Expr.WScoped d i) :
-    ⦃fun s => s = s₀⦄ (stepFns cfg (mkFEnv env) eager r₀ rE).whnfCore (.ofCheap c) d i
+    ⦃fun s => s = s₀⦄ (stepFns cfg.mode (mkFEnv env) eager r₀ rE).whnfCore (.ofCheap c) d i
     ⦃fun r s' => CSOK cfg eager env s' ∧ (pureFns cfg eager env).whnfCore c d i = .ok r ∧
       Expr.WScoped d r; ⊤⦄ := by
   rw [stepFns_whnfCore]
@@ -122,7 +122,7 @@ theorem memoEI_whnf_spec (henv : EnvWF env)
     (hbody : BodySpec cfg eager env (whnfTopI (mkFEnv env) r₀)
       (whnfBody cfg (pureFns cfg eager env) env))
     {s₀ : CState} {d : Nat} {i : Expr} (hs : CSOK cfg eager env s₀) (hw : Expr.WScoped d i) :
-    ⦃fun s => s = s₀⦄ (stepFns cfg (mkFEnv env) eager r₀ rE).whnf d i
+    ⦃fun s => s = s₀⦄ (stepFns cfg.mode (mkFEnv env) eager r₀ rE).whnf d i
     ⦃fun r s' => CSOK cfg eager env s' ∧ (pureFns cfg eager env).whnf d i = .ok r ∧
       Expr.WScoped d r; ⊤⦄ := by
   rw [stepFns_whnf]
@@ -170,7 +170,7 @@ theorem memoEI_infer_spec (henv : EnvWF env)
     (hbody : BodySpec cfg eager env (inferBodyI (mkFEnv env) r₀ false)
       (inferBody cfg (pureFns cfg eager env) env))
     {s₀ : CState} {d : Nat} {i : Expr} (hs : CSOK cfg eager env s₀) (hw : Expr.WScoped d i) :
-    ⦃fun s => s = s₀⦄ (stepFns cfg (mkFEnv env) eager r₀ rE).infer false d i
+    ⦃fun s => s = s₀⦄ (stepFns cfg.mode (mkFEnv env) eager r₀ rE).infer false d i
     ⦃fun r s' => CSOK cfg eager env s' ∧ (pureFns cfg eager env).infer d i = .ok r ∧
       Expr.WScoped d r; ⊤⦄ := by
   rw [stepFns_infer]
@@ -225,7 +225,7 @@ theorem memoEI_inferIO_spec (henv : EnvWF env)
       (inferBodyIOI (mkFEnv env) r₀)
       (inferBodyIO cfg (CoreFns.ioView (pureFns cfg eager env)) env))
     {s₀ : CState} {d : Nat} {i : Expr} (hs : CSOK cfg eager env s₀) (hw : Expr.WScoped d i) :
-    ⦃fun s => s = s₀⦄ (stepFns cfg (mkFEnv env) eager r₀ rE).infer true d i
+    ⦃fun s => s = s₀⦄ (stepFns cfg.mode (mkFEnv env) eager r₀ rE).infer true d i
     ⦃fun r s' => CSOK cfg eager env s' ∧ (pureFns cfg eager env).inferIO d i = .ok r ∧
       Expr.WScoped d r; ⊤⦄ := by
   rw [stepFns_infer]
@@ -267,11 +267,11 @@ theorem CSOK.defeq_insert (henv : EnvWF env) {s : CState} {d : Nat} {a b : Expr}
 /-- The defeq memo wrapper simulates the pure defeq one unfolding
 on from its body. -/
 theorem memoBI_defeq_spec (henv : EnvWF env)
-    (hbody : BodySpecB cfg eager env (defeqBodyI cfg (mkFEnv env) eager r₀)
+    (hbody : BodySpecB cfg eager env (defeqBodyI cfg.mode (mkFEnv env) eager r₀)
       (defeqBody cfg eager (pureFns cfg eager env) env))
     {s₀ : CState} {d : Nat} {a b : Expr} (hs : CSOK cfg eager env s₀) (hwa : Expr.WScoped d a)
     (hwb : Expr.WScoped d b) :
-    ⦃fun s => s = s₀⦄ (stepFns cfg (mkFEnv env) eager r₀ rE).defeq d a b
+    ⦃fun s => s = s₀⦄ (stepFns cfg.mode (mkFEnv env) eager r₀ rE).defeq d a b
     ⦃fun r s' => CSOK cfg eager env s' ∧ (pureFns cfg eager env).defeq d a b = .ok r; ⊤⦄ := by
   rw [stepFns_defeq]
   sym only [conleche_grind, CSOK.defeq_insert henv] =>
@@ -284,9 +284,9 @@ end Wrappers
 /-- **One unfolding of the knot keeps the simulation**: at the entry points `r₀` of a tower, and
 those of the eager one (`rE`), it holds of the bodies over them. -/
 theorem SSimC.step {env : Env} {r₀ rE : CoreFnsC} (henv : EnvWF env)
-    (ih : SSimC .verified eager env r₀) (il : LSim lim eager env r₀)
-    (ihE : SSimC .verified true env rE) :
-    SSimC .verified eager env (stepFns .verified (mkFEnv env) eager r₀ rE) where
+    (ih : SSimC (.verified lim) eager env r₀) (il : LSim lim eager env r₀)
+    (ihE : SSimC (.verified lim) true env rE) :
+    SSimC (.verified lim) eager env (stepFns .verified (mkFEnv env) eager r₀ rE) where
   whnfCore hs hden hw := by
     obtain rfl := hden
     exact SimC.of_triple relEC_diag (whnfCoreI_spec (whnfCoreBodyC_spec ih henv) hs hw)
@@ -305,8 +305,8 @@ theorem SSimC.step {env : Env} {r₀ rE : CoreFnsC} (henv : EnvWF env)
   -- on the eager tower's memos (task #361); its pure side has the
   -- eager tower's runs (`defeqE_def`)
   defeqE {s₀ d i j a b} hs hdena hdenb hwa hwb := by
-    show SimC .verified eager env s₀ RelVC (withEagerMemos eager (rE.defeq d i j))
-      ((pureFns .verified true env).defeq d a b)
+    show SimC (.verified lim) eager env s₀ RelVC (withEagerMemos eager (rE.defeq d i j))
+      ((pureFns (.verified lim) true env).defeq d a b)
     exact SimC.eagerMemos hs (fun hs₁ => ihE.defeq hs₁ hdena hdenb hwa hwb)
   -- the io slot (task #172 B4): the io body at every mode, in both
   -- knots
@@ -325,37 +325,37 @@ variable (env : Env)
 /-- `whnfCore`: the simulation, and what it does inside `whnf`'s loop.  The last clause sets one run
 of the function against another run of it, which a greater function has too. -/
 def CoreP (f : Bool → CoreAt → Nat → Expr → CheckCM Expr) : Prop := ∀ eager,
-  (∀ {c : Bool} {s₀ : CState} {d : Nat} {i e : Expr}, CSOK .verified eager env s₀ → RelC i e →
-    Expr.WScoped d e → SimC .verified eager env s₀ (RelEC d) (f eager (.ofCheap c) d i)
-      ((pureFns .verified eager env).whnfCore c d e)) ∧
-  (∀ {s s' : CState} {d : Nat} {e v : Expr}, CSOK .verified eager env s →
+  (∀ {c : Bool} {s₀ : CState} {d : Nat} {i e : Expr}, CSOK (.verified lim) eager env s₀ → RelC i e →
+    Expr.WScoped d e → SimC (.verified lim) eager env s₀ (RelEC d) (f eager (.ofCheap c) d i)
+      ((pureFns (.verified lim) eager env).whnfCore c d e)) ∧
+  (∀ {s s' : CState} {d : Nat} {e v : Expr}, CSOK (.verified lim) eager env s →
     (Hot s ∨ isOpen e = false) → LTm s.loops.specs d e → f eager .loops d e s = .ok (v, s') →
-    LRes .verified eager env AnyArgs e v s s' ∧ (¬ Hot s' → f eager .full d e s = .ok (v, s')))
+    LRes (.verified lim) eager env AnyArgs e v s s' ∧ (¬ Hot s' → f eager .full d e s = .ok (v, s')))
 def WhnfP (f : Bool → Nat → Expr → CheckCM Expr) : Prop := ∀ eager {s₀ : CState} {d : Nat}
-  {i e : Expr}, CSOK .verified eager env s₀ → RelC i e → Expr.WScoped d e →
-  SimC .verified eager env s₀ (RelEC d) (f eager d i) ((pureFns .verified eager env).whnf d e)
+  {i e : Expr}, CSOK (.verified lim) eager env s₀ → RelC i e → Expr.WScoped d e →
+  SimC (.verified lim) eager env s₀ (RelEC d) (f eager d i) ((pureFns (.verified lim) eager env).whnf d e)
 def InP (f : Bool → Nat → Expr → CheckCM Expr) : Prop := ∀ eager {s s' : CState} {d : Nat}
-  {e v : Expr}, CSOK .verified eager env s → Hot s → LTm s.loops.specs d e →
-  f eager d e s = .ok (v, s') → LRes .verified eager env (· = 0) e v s s' ∧
-    (e.looseBVarsBounded 0 = true → FinalOK .verified eager env s'.loops.specs v)
+  {e v : Expr}, CSOK (.verified lim) eager env s → Hot s → LTm s.loops.specs d e →
+  f eager d e s = .ok (v, s') → LRes (.verified lim) eager env (· = 0) e v s s' ∧
+    (e.looseBVarsBounded 0 = true → FinalOK (.verified lim) eager env s'.loops.specs v)
 def RuleP (f : Bool → Nat → Expr → CheckCM Expr) : Prop := ∀ eager {s s' : CState} {d : Nat}
-  {e v : Expr}, CSOK .verified eager env s → Hot s → LTm s.loops.specs d e →
-  f eager d e s = .ok (v, s') → LRes .verified eager env AnyArgs e v s s'
+  {e v : Expr}, CSOK (.verified lim) eager env s → Hot s → LTm s.loops.specs d e →
+  f eager d e s = .ok (v, s') → LRes (.verified lim) eager env AnyArgs e v s s'
 def InferP (f : Bool → Bool → Nat → Expr → CheckCM Expr) : Prop := ∀ eager,
-  (∀ {s₀ : CState} {d : Nat} {i e : Expr}, CSOK .verified eager env s₀ → RelC i e →
-    Expr.WScoped d e → SimC .verified eager env s₀ (RelEC d) (f eager false d i)
-      ((pureFns .verified eager env).infer d e)) ∧
-  (∀ {s₀ : CState} {d : Nat} {i e : Expr}, CSOK .verified eager env s₀ → RelC i e →
-    Expr.WScoped d e → SimC .verified eager env s₀ (RelEC d) (f eager true d i)
-      ((pureFns .verified eager env).inferIO d e))
+  (∀ {s₀ : CState} {d : Nat} {i e : Expr}, CSOK (.verified lim) eager env s₀ → RelC i e →
+    Expr.WScoped d e → SimC (.verified lim) eager env s₀ (RelEC d) (f eager false d i)
+      ((pureFns (.verified lim) eager env).infer d e)) ∧
+  (∀ {s₀ : CState} {d : Nat} {i e : Expr}, CSOK (.verified lim) eager env s₀ → RelC i e →
+    Expr.WScoped d e → SimC (.verified lim) eager env s₀ (RelEC d) (f eager true d i)
+      ((pureFns (.verified lim) eager env).inferIO d e))
 def DefeqP (f : Bool → Nat → Expr → Expr → CheckCM Bool) : Prop := ∀ eager {s₀ : CState} {d : Nat}
-  {i j a b : Expr}, CSOK .verified eager env s₀ → RelC i a → RelC j b → Expr.WScoped d a →
-  Expr.WScoped d b → SimC .verified eager env s₀ RelVC (f eager d i j)
-    ((pureFns .verified eager env).defeq d a b)
+  {i j a b : Expr}, CSOK (.verified lim) eager env s₀ → RelC i a → RelC j b → Expr.WScoped d a →
+  Expr.WScoped d b → SimC (.verified lim) eager env s₀ RelVC (f eager d i j)
+    ((pureFns (.verified lim) eager env).defeq d a b)
 def DefeqEP (f : Bool → Nat → Expr → Expr → CheckCM Bool) : Prop := ∀ eager {s₀ : CState} {d : Nat}
-  {i j a b : Expr}, CSOK .verified eager env s₀ → RelC i a → RelC j b → Expr.WScoped d a →
-  Expr.WScoped d b → SimC .verified eager env s₀ RelVC (f eager d i j)
-    ((pureFns .verified eager env).defeqE d a b)
+  {i j a b : Expr}, CSOK (.verified lim) eager env s₀ → RelC i a → RelC j b → Expr.WScoped d a →
+  Expr.WScoped d b → SimC (.verified lim) eager env s₀ RelVC (f eager d i j)
+    ((pureFns (.verified lim) eager env).defeqE d a b)
 
 variable {env}
 
@@ -403,12 +403,12 @@ end Motives
 point's answers, so it holds of the least fixed point where one unfolding (`SSimC.step`, `LSim.step`)
 keeps it. -/
 private theorem ssimC_all (env : Env) (henv : EnvWF env) :
-    ∀ eager, SSimC .verified eager env (cachedFns .verified (mkFEnv env) eager) ∧
+    ∀ eager, SSimC (.verified lim) eager env (cachedFns .verified (mkFEnv env) eager) ∧
       LSim lim eager env (cachedFns .verified (mkFEnv env) eager) := by
   -- the hypotheses on the seven entry points are the two records at each tower
   have pack : ∀ {f₁ f₂ f₃ f₄ f₅ f₆ f₇}, CoreP env f₁ → DefeqEP env f₂ → DefeqP env f₃ →
       InferP env f₄ → RuleP env f₅ → InP env f₆ → WhnfP env f₇ → ∀ eager,
-      SSimC .verified eager env ⟨f₁ eager, f₇ eager, f₆ eager, f₅ eager, f₄ eager, f₃ eager, f₂ eager⟩ ∧
+      SSimC (.verified lim) eager env ⟨f₁ eager, f₇ eager, f₆ eager, f₅ eager, f₄ eager, f₃ eager, f₂ eager⟩ ∧
       LSim lim eager env ⟨f₁ eager, f₇ eager, f₆ eager, f₅ eager, f₄ eager, f₃ eager, f₂ eager⟩ :=
     fun h₁ h₂ h₃ h₄ h₅ h₆ h₇ eager =>
       ⟨{ whnfCore := (h₁ eager).1, whnf := h₇ eager, infer := (h₄ eager).1, defeq := h₃ eager,
@@ -447,7 +447,7 @@ private theorem ssimC_all (env : Env) (henv : EnvWF env) :
 
 /-- The cached knot simulates the pure knot. -/
 theorem ssimC (env : Env) (henv : EnvWF env) :
-    SSimC .verified eager env (cachedFns .verified (mkFEnv env) eager) :=
+    SSimC (.verified lim) eager env (cachedFns .verified (mkFEnv env) eager) :=
   (ssimC_all env henv eager).1
 
 end ConLeche.Cached
