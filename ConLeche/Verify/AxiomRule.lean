@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.IsModelWithAxioms
-public import ConLeche.Cached.AxiomRule
+import ConLeche.Cached.AxiomRule
 public import ConLeche.Verify.Driver.Reach
 import ConLeche.Verify.Driver.RouteWorker
 

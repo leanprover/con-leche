@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Verify.Locality.Certified
-public import ConLeche.Kernel.CheckDecl
+import ConLeche.Kernel.CheckDecl
 public import ConLeche.IsModelWithAxioms
 import ConLeche.Verify.Inductives.BlockShapeInv
 import ConLeche.Verify.Driver.RouteCtx

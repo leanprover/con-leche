@@ -2,7 +2,7 @@ module
 
 import ConLeche.Semantics.DeclWF
 public import ConLeche.Model.Fold
-public import ConLeche.Cached.Decls
+import ConLeche.Cached.Decls
 import ConLeche.Model.IndTier
 import ConLeche.Verify.Cached.PureRun
 import ConLeche.Verify.Cached.PushChain
