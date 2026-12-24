@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Kernel.Env
+public import ConLeche.Cached.Config
 
 @[expose] public section
 
@@ -60,21 +60,25 @@ def pathArgs (trusted dirs : String) : Array String :=
   if trusted.isEmpty then #["--search-path=" ++ dirs]
   else #["--trusted-search-path=" ++ trusted, "--search-path=" ++ dirs]
 
+/-- The configuration's flags, as the workers get them. -/
+def configArgs (cfg : ConLeche.Cached.Config) : Array String :=
+  #[modeTag cfg.mode, s!"--max-nat-size={cfg.maxNatSize}"]
+
 /-- **A worker's arguments** at module `m`: `--olean --module`, `--jobs=T` where `jobs` is
-`some T`, the mode, the numeral bound, the lookup's flags `paths` (`pathArgs`), then `--` and
+`some T`, the configuration's flags (`configArgs`), the lookup's flags `paths` (`pathArgs`), then `--` and
 `spell m` last. -/
-def workerArgs (mode : CheckMode) (maxNatSize : Nat) (paths : Array String) (jobs : Option Nat)
+def workerArgs (cfg : ConLeche.Cached.Config) (paths : Array String) (jobs : Option Nat)
     (m : Name) : Array String :=
   #["--olean", "--module"] ++ (match jobs with | some t => #[s!"--jobs={t}"] | none => #[]) ++
-    #[modeTag mode, s!"--max-nat-size={maxNatSize}"] ++ paths ++ #["--", spell m]
+    configArgs cfg ++ paths ++ #["--", spell m]
 
 /-- **The compare worker's arguments** at challenge `c` and solution `s` (tasks #608, #619):
 `--olean --module --compare`, as `workerArgs`, then `--`, `spell c` and `spell s`. -/
-def cmpWorkerArgs (mode : CheckMode) (maxNatSize : Nat) (paths : Array String)
+def cmpWorkerArgs (cfg : ConLeche.Cached.Config) (paths : Array String)
     (jobs : Option Nat) (c s : Name) : Array String :=
   #["--olean", "--module", "--compare"] ++
     (match jobs with | some t => #[s!"--jobs={t}"] | none => #[]) ++
-    #[modeTag mode, s!"--max-nat-size={maxNatSize}"] ++ paths ++ #["--", spell c, spell s]
+    configArgs cfg ++ paths ++ #["--", spell c, spell s]
 
 /-- A word as a POSIX shell reads it back: as it is where it is not empty and holds only
 letters, digits and `_-./=:,+@%`, else in single quotes, a `'` in it as `'\''`. -/

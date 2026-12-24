@@ -59,7 +59,7 @@ then), `stackKb` the workers' stack size (`--worker-stack-size`, KiB), `ov` the 
 the files are read as (`--olean-version`), which every worker is given. -/
 def scheduleG {μ : Type → Type} [CheckerIO μ] (tp sp : SearchPath) (ov : Option String) (root : Name)
     (cmp : Option Name)
-    (opts : List String) (mode : CheckMode) (maxNatSize : Nat) (pace : Pace) (jobs : Nat)
+    (opts : List String) (cfg : Cached.Config) (pace : Pace) (jobs : Nat)
     (jobsGiven : Bool) (stackKb : Option Nat) : μ UInt8 := do
   -- the heartbeat: `--progress=N` after N ms without a line (at least a second), `Ss` after S
   -- seconds; a percentage has no meaning here (every module's line says how far the run is)
@@ -107,15 +107,15 @@ def scheduleG {μ : Type → Type} [CheckerIO μ] (tp sp : SearchPath) (ov : Opt
       -- compared run reads through the trusted path, then the search path
       let args (t : Option Nat) (m : Name) : Array String :=
         match cmp with
-        | some s => if m == root then Schedule.cmpWorkerArgs mode maxNatSize paths t root s
-          else Schedule.workerArgs mode maxNatSize paths t m
-        | none => Schedule.workerArgs mode maxNatSize paths t m
+        | some s => if m == root then Schedule.cmpWorkerArgs cfg paths t root s
+          else Schedule.workerArgs cfg paths t m
+        | none => Schedule.workerArgs cfg paths t m
       if o.commands then
         CheckerIO.liftIO (Schedule.printCommands paths root cmp mods o
           (args (if jobsGiven then some jobs else none)))
       else
         CheckerIO.liftIO (Schedule.runAll parseModName
           (fun m t => args (some t) m)
-          (Schedule.declCount (μ := IO) r.solRoots) mods o jobs (Schedule.modeTag mode))
+          (Schedule.declCount (μ := IO) r.solRoots) mods o jobs (Schedule.modeTag cfg.mode))
 
 end ConLeche.Driver

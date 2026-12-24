@@ -463,9 +463,9 @@ records before `s`**, position by position, where the names of those records are
 theorem jobs_run_from {J : Option Solution} {ds : Array Declaration} {s : Nat}
     (hnd : NodupNames (streamEnv (ds.toList.take s)))
     (h : ∀ k (hk : k < ds.size), s ≤ k →
-      recordJob mode pins maxNatSize J (buildIndex ds).freeze k ds[k] = .ok ()) :
+      recordJob cfg pins J (buildIndex ds).freeze k ds[k] = .ok ()) :
     ∀ k, s ≤ k → k ≤ ds.size → ∃ fe,
-      DeclsRun mode pins maxNatSize J ((ds.toList.take k).drop s)
+      DeclsRun cfg pins J ((ds.toList.take k).drop s)
         (s, mkFEnv (streamEnv (ds.toList.take s)))
         (k, fe) ∧
       PushChain (streamEnv (ds.toList.take s)) fe ∧ fe = mkFEnv (streamEnv (ds.toList.take k)) := by
@@ -499,11 +499,11 @@ theorem jobs_run_from {J : Option Solution} {ds : Array Declaration} {s : Nat}
     have ht : Twin fe ((buildIndex ds).freeze.view k) := hkl ▸ viewTwin hI hfe hnd'
     have hjob := h k hk' hsk
     unfold recordJob at hjob
-    rcases checkRecordC_twin (mode := mode) pins J ht ds[k] { maxNatSize := maxNatSize } with
+    rcases checkRecordC_twin (mode := cfg.mode) pins J ht ds[k] (.init cfg) with
       ⟨e, -, h₂⟩ | ⟨a₁, a₂, s', h₁, h₂, L', Q', rfl, rfl⟩
     · rw [h₂] at hjob; exact nomatch hjob
-    · have hpush := checkRecordC_pushes (pins := pins) mode J fe ds[k] { maxNatSize := maxNatSize } _ s' h₁
-      have hstep : declStep mode pins maxNatSize J (k, fe) ds[k] = .ok (k + 1, FEnv.pushDelta L' Q' fe) := by
+    · have hpush := checkRecordC_pushes (pins := pins) cfg.mode J fe ds[k] (.init cfg) _ s' h₁
+      have hstep : declStep cfg pins J (k, fe) ds[k] = .ok (k + 1, FEnv.pushDelta L' Q' fe) := by
         unfold declStep
         simp only [h₁]
       have hL : ds.toList.take (k + 1) = ds.toList.take k ++ [ds[k]] := by
@@ -512,28 +512,28 @@ theorem jobs_run_from {J : Option Solution} {ds : Array Declaration} {s : Nat}
       have hD : (ds.toList.take (k + 1)).drop s = (ds.toList.take k).drop s ++ [ds[k]] := by
         rw [hL, List.drop_append_of_le_length (by omega)]
       have hchain' :=
-        checkRecordC_push (pins := pins) mode J hchain ds[k] { maxNatSize := maxNatSize } _ s' h₁
+        checkRecordC_push (pins := pins) cfg.mode J hchain ds[k] (.init cfg) _ s' h₁
       have hfe' : FEnv.pushDelta L' Q' fe = mkFEnv (streamEnv (ds.toList.take (k + 1))) := by
         rw [hpush, hfe, pushDelta_mkFEnv, hL]
         congr 1
         simp [streamEnv, List.foldl_append]
       refine ⟨_, ?_, hchain', hfe'⟩
-      rw [hD]; exact hrun.snoc mode hstep
+      rw [hD]; exact hrun.snoc cfg hstep
 
 /-- **Every job passing is an accept of the fold**, at the environment the records denote, with
 the solution's environment `justify`, if any, the jobs' solution index, over records the fold
 checks as they are (`sideRecords`). -/
 theorem checkDecls_of_jobs {ds : Array Declaration} {justify : Option Env}
     (hds : sideRecords justify ds = ds)
-    (h : ∀ k (hk : k < ds.size), recordJob mode pins maxNatSize (solutionOf justify ds)
+    (h : ∀ k (hk : k < ds.size), recordJob cfg pins (solutionOf justify ds)
       (buildIndex ds).freeze k ds[k] = .ok ()) :
-    checkDeclsWith mode pins maxNatSize ds justify = .ok (streamEnv ds.toList) := by
+    checkDeclsWith cfg pins ds justify = .ok (streamEnv ds.toList) := by
   obtain ⟨fe, hrun, -, hfe⟩ := jobs_run_from (s := 0) (by simp [NodupNames, streamEnv, Env.empty])
     (fun k hk _ => h k hk) ds.size (Nat.zero_le _) (Nat.le_refl _)
   rw [List.take_of_length_le (by simp)] at hrun hfe
   simp only [List.take_zero, List.drop_zero] at hrun
   rw [← hds] at hrun
-  rw [checkDecls_of_run mode hrun, hfe]
+  rw [checkDecls_of_run cfg hrun, hfe]
   rfl
 
 /-- **Every own record's job passing is a run from the context** (a modular worker's check,
@@ -543,8 +543,8 @@ run of the own records from the context's environment, ending at the own environ
 theorem checkDecls_of_jobs_from {ctx own : Array Declaration}
     (hnd : NodupNames (streamEnv ctx.toList))
     (h : ∀ k (hk : k < (ctx ++ own).size), ctx.size ≤ k →
-      recordJob mode pins maxNatSize none (buildIndex (ctx ++ own)).freeze k (ctx ++ own)[k] = .ok ()) :
-    DeclsRun mode pins maxNatSize none own.toList (ctx.size, mkFEnv (streamEnv ctx.toList))
+      recordJob cfg pins none (buildIndex (ctx ++ own)).freeze k (ctx ++ own)[k] = .ok ()) :
+    DeclsRun cfg pins none own.toList (ctx.size, mkFEnv (streamEnv ctx.toList))
       (ctx.size + own.size, mkFEnv (streamEnv own.toList (streamEnv ctx.toList))) := by
   have htk : (ctx ++ own).toList.take ctx.size = ctx.toList := by simp
   obtain ⟨fe, hrun, -, hfe⟩ := jobs_run_from (ds := ctx ++ own) (s := ctx.size)

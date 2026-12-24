@@ -27,11 +27,12 @@
 
 >>> whitepaper/sections/01-introduction.typ
 
-== ConLeche/Model/PureChecker.lean#L31-L34
+== ConLeche/Model/PureChecker.lean#L31-L35
     31  theorem model_exists (V : Type w) [SetTheory V]
-    32      (pins : List NatOpPinSet) (maxNatSize : Nat) (ds : Array Declaration)
-    33      (accepted : (checkDecls .verified pins maxNatSize ds).isOk) :
-    34      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) := by
+    32      (cfg : Cached.Config) (hv : cfg.mode = .verified) (pins : List NatOpPinSet)
+    33      (ds : Array Declaration)
+    34      (accepted : (checkDecls cfg pins ds).isOk) :
+    35      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) := by
 
 == ConLeche/IsModel.lean#L237-L238
    237  def IsModel (V : Type w) [SetTheory V] (model : Name → List Nat → V)
@@ -5246,11 +5247,12 @@
     46  theorem model_exists {ds : List Decl} (h : Checks Env.empty ds) :
     47      ∃ M : Name → List Nat → V, IsModel V M (constantsOf ds) := by
 
-== ConLeche/Model/PureChecker.lean#L31-L34
+== ConLeche/Model/PureChecker.lean#L31-L35
     31  theorem model_exists (V : Type w) [SetTheory V]
-    32      (pins : List NatOpPinSet) (maxNatSize : Nat) (ds : Array Declaration)
-    33      (accepted : (checkDecls .verified pins maxNatSize ds).isOk) :
-    34      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) := by
+    32      (cfg : Cached.Config) (hv : cfg.mode = .verified) (pins : List NatOpPinSet)
+    33      (ds : Array Declaration)
+    34      (accepted : (checkDecls cfg pins ds).isOk) :
+    35      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) := by
 
 == whitepaper/Fragment/Holds.lean#L247-L250
    247  theorem install_ind_holds {env : Env} {S : IndSpec} (hs : Env.Scoped env) (m : BlockModel V env)
@@ -6987,14 +6989,14 @@
    551      Env.Scoped E → ∀ m : BlockModel V E, Holds E m.M →
    552        (∀ d, Justified EC ES d → (E.find? d).isSome → m.M d = mS.M d) →
 
-== ConLeche/Cached/Decls.lean#L100-L106
-   100  /-- **A challenge checked with its axioms justified by a solution**: the fold over the
-   101  challenge's records `ds`, with the environment of the solution's records `dsS` justifying its
-   102  axioms (`checkDeclsWith`).  The solution itself is not checked here: the main theorem asks for
-   103  `checkDecls` on `dsS` too. -/
-   104  def checkChallenge (mode : CheckMode) (pins : List NatOpPinSet) (maxNatSize : Nat)
-   105      (dsS ds : Array Declaration) : Except (CheckError × Nat) Env :=
-   106    checkDeclsWith mode pins maxNatSize ds (some (streamEnv dsS.toList))
+== ConLeche/Cached/Decls.lean#L97-L103
+    97  /-- **A challenge checked with its axioms justified by a solution**: the fold over the
+    98  challenge's records `ds`, with the environment of the solution's records `dsS` justifying its
+    99  axioms (`checkDeclsWith`).  The solution itself is not checked here: the main theorem asks for
+   100  `checkDecls` on `dsS` too. -/
+   101  def checkChallenge (cfg : Config) (pins : List NatOpPinSet)
+   102      (dsS ds : Array Declaration) : Except (CheckError × Nat) Env :=
+   103    checkDeclsWith cfg pins ds (some (streamEnv dsS.toList))
 
 == ConLeche/Verify/CompareInput.lean#L140-L143
    140  theorem closureConstants_local {dirs : SearchPath} {fs₁ fs₂ : FS}
@@ -7111,14 +7113,15 @@
     25  are each other's mates (`recordMates`), and the justification's cone follows a name's mates.
     26  -/
 
-== ConLeche/Model/Solution.lean#L121-L127
+== ConLeche/Model/Solution.lean#L121-L128
    121  /-- **A challenge stream accepted with its axioms justified by an accepted solution stream has
    122  a model in every set theory**. -/
    123  theorem solution_model_exists (V : Type w) [SetTheory V]
-   124      (pins : List NatOpPinSet) (maxNatSize : Nat) (dsS ds : Array Declaration)
-   125      (solution : (checkDecls .verified pins maxNatSize dsS).isOk)
-   126      (challenge : (checkChallenge .verified pins maxNatSize dsS ds).isOk) :
-   127      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) :=
+   124      (cfg : Cached.Config) (hv : cfg.mode = .verified) (pins : List NatOpPinSet)
+   125      (dsS ds : Array Declaration)
+   126      (solution : (checkDecls cfg pins dsS).isOk)
+   127      (challenge : (checkChallenge cfg pins dsS ds).isOk) :
+   128      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) :=
 
 == ConLeche/MainTheorem.lean#L62-L67
     62  /-- **An accepted comparison's challenge file has a model**: an exit 0 of `--compare -- <c> <s>`
@@ -7529,9 +7532,9 @@
    322        fab.fvarLeaves.all (fun l => major.fvarLeaves.contains l) = true →
    323        Red env d major fab
 
-== ConLeche/Cached/Decls.lean#L76-L77
-    76  /-- **The declaration fold, with or without a solution** (the two checkers below).
-    77  
+== ConLeche/Cached/Decls.lean#L73-L74
+    73  /-- **The declaration fold, with or without a solution** (the two checkers below).
+    74  
 
 == ConLeche/Cached/StreamIndex.lean#L65
     65  def buildIndex (ds : Array Declaration) : StreamIndex :=
@@ -7539,9 +7542,9 @@
 == ConLeche/Verify/Cached/StreamIndex.lean#L526-L530
    526  theorem checkDecls_of_jobs {ds : Array Declaration} {justify : Option Env}
    527      (hds : sideRecords justify ds = ds)
-   528      (h : ∀ k (hk : k < ds.size), recordJob mode pins maxNatSize (solutionOf justify ds)
+   528      (h : ∀ k (hk : k < ds.size), recordJob cfg pins (solutionOf justify ds)
    529        (buildIndex ds).freeze k ds[k] = .ok ()) :
-   530      checkDeclsWith mode pins maxNatSize ds justify = .ok (streamEnv ds.toList) := by
+   530      checkDeclsWith cfg pins ds justify = .ok (streamEnv ds.toList) := by
 
 == ConLeche/Kernel/Expr.lean#L426-L428
    426  inductive Expr where
@@ -7705,11 +7708,11 @@
     14  cached and pure sides are *the same terms*, so the value relation is
     15  equality.
 
-== ConLeche/Verify/Cached/MainC.lean#L44-L47
-    44  /-- **Acceptance**: what the fold accepts carries the model. -/
-    45  theorem checkDecls_sound {ds : Array Declaration} {env' : Env}
-    46      (h : checkDecls .verified pins maxNatSize ds = .ok env') :
-    47      Nonempty (EnvModel V env') :=
+== ConLeche/Verify/Cached/MainC.lean#L46-L49
+    46  /-- **Acceptance**: what the fold accepts carries the model. -/
+    47  theorem checkDecls_sound {ds : Array Declaration} {env' : Env}
+    48      (h : checkDecls cfg pins ds = .ok env') :
+    49      Nonempty (EnvModel V env') :=
 
 == ConLeche/Modular.lean#L217-L235
    217  structure ImportOk (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat) : Prop where

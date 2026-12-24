@@ -31,7 +31,7 @@ of type `False`.** -/
 theorem runArgs_json_false {file : String} {fs : FS} {b : ByteArray}
     (h : ModelIO.CanGive (runArgs ["--", file]) fs 0) (hb : fs.file file = some b)
     (hF : jsonWithTheoremFalse [b]) :
-    ∃ ds, (Cached.checkDecls .verified natOpPinSets Cached.maxNatSizeDefault ds).isOk ∧
+    ∃ ds, (Cached.checkDecls {} natOpPinSets ds).isOk ∧
       ∃ c ∈ constantsOf ds.toList, c.type = .const falseName [] := by
   obtain ⟨_, _, h⟩ := h
   obtain ⟨pre, b', r, env, -, hb', hp, hc⟩ := runArgs_accept h

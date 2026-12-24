@@ -225,7 +225,7 @@ environment with $t$ has no model at all.
   con-leche compares two `lean4export` files,
   `con-leche --compare CHALLENGE.ndjson SOLUTION.ndjson`. It checks
   the solution's file in full, then the challenge's file
-  #src("ConLeche/Cached/Decls.lean", 100, 106)[with the solution's environment justifying its holes].
+  #src("ConLeche/Cached/Decls.lean", 97, 103)[with the solution's environment justifying its holes].
   It compares compiled modules by the same rule,
   `con-leche --olean --compare CHALLENGE SOLUTION`: the solution's
   closure is checked in full, then the challenge's closure, read from
@@ -264,7 +264,7 @@ environment with $t$ has no model at all.
   and follows the challenge's check:
   #src("ConLeche/Model/Solution/Fold.lean", 18, 26)[a shared record takes the solution's sets, a justified hole the solution's value, any other record its own step].
   The capstone
-  #src("ConLeche/Model/Solution.lean", 121, 127)[states] @thm:cmp-model
+  #src("ConLeche/Model/Solution.lean", 121, 128)[states] @thm:cmp-model
   for the checker's functions: if `checkDecls` accepts the solution's
   records and `checkChallenge` accepts the challenge's with them, the
   challenge's own constants have a model.

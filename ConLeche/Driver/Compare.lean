@@ -140,10 +140,10 @@ def chalRecords (envS : Env) (uses : Declaration → Array Name) (recs : Array D
   Cached.sideRecords (some envS) (recs.map (holeRecord uses))
 
 /-- **The compared run** (see the module docstring). -/
-def compareG {μ : Type → Type} [CheckerIO μ] (r : CmpReq) (mode : CheckMode) (maxNatSize : Nat)
+def compareG {μ : Type → Type} [CheckerIO μ] (r : CmpReq) (cfg : Cached.Config)
     (pace : Pace) (jobs : Nat) : μ UInt8 := do
   let t0 ← clockMs
-  let modeTag : String := match mode with
+  let modeTag : String := match cfg.mode with
     | .verified => "--verified"
     | .trusted => "--trusted"
   let prelude ← match Frontend.builtinPreludeE with
@@ -186,7 +186,7 @@ def compareG {μ : Type → Type} [CheckerIO μ] (r : CmpReq) (mode : CheckMode)
   let tIndex ← clockMs
   let JS ← CheckerIO.liftIO (Jobs.build recsS)
   let tParse ← clockMs
-  match ← checkOleansG mode maxNatSize pace t0 tIndex tParse jobs rdS.roots rdS.values JS with
+  match ← checkOleansG cfg pace t0 tIndex tParse jobs rdS.roots rdS.values JS with
   | .error e =>
     verdictG modeTag rdS.decls.size t0 recsS (.error e) s!"the solution {r.solution}: "
   | .ok () =>
@@ -203,7 +203,7 @@ def compareG {μ : Type → Type} [CheckerIO μ] (r : CmpReq) (mode : CheckMode)
   let tIndexC ← clockMs
   let JC ← CheckerIO.liftIO (Jobs.build recsC (some envS))
   let tParseC ← clockMs
-  match ← checkOleansG mode maxNatSize pace t0 tIndexC tParseC jobs rdC.roots rdC.values JC with
+  match ← checkOleansG cfg pace t0 tIndexC tParseC jobs rdC.roots rdC.values JC with
   | .error e => verdictG modeTag rdC.decls.size t0 recsC (.error e)
   | .ok () =>
     -- the justified records, labelled as the challenge declares them

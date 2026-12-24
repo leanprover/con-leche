@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.Cached.Config
 public import ConLeche.Kernel.FEnv
 public import ConLeche.Cached.ExprOpsC
 
@@ -152,9 +153,6 @@ The rule is the cached core's, which is what runs: the specification
 itself, and a refusal only makes the cached run throw where the
 specification goes on, which the simulation's exception
 postcondition (`⊤`) admits. -/
-
-/-- The official kernel's default maximum `Nat` size, 128 MiB. -/
-def maxNatSizeDefault : Nat := 134217728
 
 /-- The official kernel's size of a numeral in bytes
 (`lean_nat_size_in_bytes`): one machine word for a scalar, the limbs
@@ -309,6 +307,9 @@ structure CState where
   maxNatSize : Nat := maxNatSizeDefault
 
 instance : Inhabited CState := ⟨{}⟩
+
+/-- A declaration's fresh state, under the configuration `cfg`. -/
+def CState.init (cfg : Config) : CState := { maxNatSize := cfg.maxNatSize }
 
 /-- Entry bound for the persistent bulk-instantiation memo. -/
 def instCCapC : Nat := 32000000

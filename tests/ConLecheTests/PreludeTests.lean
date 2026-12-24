@@ -58,7 +58,7 @@ environment: 15 constants (11 basis + `Bool`, `Bool.false`,
 `Bool.true`, `Bool.rec`) and no projection table.  The four pinned blocks are compared with their pins
 (`pinListOk`) and installed at the names their records declare. -/
 def preludeEnvSize (mode : CheckMode) : Option (Nat × Nat) :=
-  match checkDecls mode natOpPinSets maxNatSizeDefault preludeIx.decls with
+  match checkDecls { mode } natOpPinSets preludeIx.decls with
   | .ok env => some (env.consts.length, env.tables.length)
   | .error _ => none
 

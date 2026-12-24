@@ -739,24 +739,24 @@ theorem checkRecordC_pushes (mode : CheckMode) (J : Option Solution) (fe : FEnv)
 
 /-! ## The environment of an accepted stream -/
 
-theorem declsRun_env (mode : CheckMode) {J : Option Solution} {ds : List Declaration}
-    {p q : Nat × FEnv} (h : DeclsRun mode pins maxNatSize J ds p q) :
+theorem declsRun_env {J : Option Solution} {ds : List Declaration}
+    {p q : Nat × FEnv} (h : DeclsRun cfg pins J ds p q) :
     q.2.env = streamEnv ds p.2.env := by
   induction h with
   | nil p => rfl
   | @cons pd ds p p₁ q hstep rest ih =>
     obtain ⟨fe₁, s₁, rfl, hstepC⟩ := declStep_ok hstep
-    have h₁ := checkRecordC_pushes (pins := pins) mode J p.2 pd _ fe₁ s₁ hstepC
+    have h₁ := checkRecordC_pushes (pins := pins) cfg.mode J p.2 pd _ fe₁ s₁ hstepC
     rw [ih]
     simp only at h₁
     rw [h₁, pushDelta_env]
     rfl
 
-/-- **An accepted stream's environment is a function of the stream**, at every mode. -/
-theorem checkDecls_env {mode : CheckMode} {ds : Array Declaration} {justify : Option Env}
-    {env : Env} (h : checkDeclsWith mode pins maxNatSize ds justify = .ok env) :
+/-- **An accepted stream's environment is a function of the stream**, at every configuration. -/
+theorem checkDecls_env {ds : Array Declaration} {justify : Option Env}
+    {env : Env} (h : checkDeclsWith cfg pins ds justify = .ok env) :
     env = streamEnv (sideRecords justify ds).toList := by
-  obtain ⟨n, fe, r, rfl⟩ := checkDecls_run mode h
-  exact declsRun_env mode r
+  obtain ⟨n, fe, r, rfl⟩ := checkDecls_run cfg h
+  exact declsRun_env r
 
 end ConLeche.Cached

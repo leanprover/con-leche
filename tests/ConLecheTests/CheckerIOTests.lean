@@ -246,8 +246,8 @@ example : (ConLeche.Driver.parseArgs ["--", "--help"] {}).files = #["--help"] :=
 
 /-! ## The maximum `Nat` size (`--max-nat-size`, `natOpRefusal`; official lean4#14849) -/
 
-#guard (ConLeche.Driver.parseArgs ["--", "f"] {}).maxNatSize == 134217728
-#guard (ConLeche.Driver.parseArgs ["--max-nat-size=16", "--", "f"] {}).maxNatSize == 16
+#guard (ConLeche.Driver.parseArgs ["--", "f"] {}).config.maxNatSize == 134217728
+#guard (ConLeche.Driver.parseArgs ["--max-nat-size=16", "--", "f"] {}).config.maxNatSize == 16
 #guard (ConLeche.Driver.parseArgs ["--max-nat-size=lots", "--", "f"] {}).bad.isSome
 -- the official size measure: a word for a scalar, 8 bytes per started 64 bits
 #guard [0, 1, 2 ^ 63, 2 ^ 64 - 1].all (ConLeche.Cached.natSizeBytes · == 8)
@@ -281,7 +281,7 @@ example : (ConLeche.Driver.parseArgs ["--", "--help"] {}).files = #["--help"] :=
 #guard (ConLeche.Cached.NatBinOp.ofName? ConLeche.natPredName).isNone
 #guard (ConLeche.Cached.NatBinOp.ofName? (ConLeche.natName.str "addd")).isNone
 /-- No flag: the verified mode. -/
-example : (ConLeche.Driver.parseArgs ["--", "x"] {}).mode = .verified := by
+example : (ConLeche.Driver.parseArgs ["--", "x"] {}).config.mode = .verified := by
   simp [ConLeche.Driver.parseArgs, ConLeche.Driver.Args.closed]
 
 end ConLecheTests.CheckerIOTests

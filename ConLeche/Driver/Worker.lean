@@ -378,10 +378,10 @@ mode, whose data is freed with it (nothing marked persistent, no statistics) and
 line names it.  `x`: the imports a run adds to the header (a compared challenge's solution, whose
 accept then lists the copies, `copyLine`). -/
 def checkModuleG {μ : Type → Type} [CheckerIO μ] (rd : OleanReads μ) (sp : Roots) (m : Name)
-    (mode : CheckMode) (maxNatSize : Nat) (pace : Pace) (jobs : Nat) (alone : Bool := true)
+    (cfg : Cached.Config) (pace : Pace) (jobs : Nat) (alone : Bool := true)
     (x : Array ImportRec := #[]) : μ UInt8 := do
   let t0 ← clockMs
-  let modeTag : String := match mode with
+  let modeTag : String := match cfg.mode with
     | .verified => "--verified"
     | .trusted => "--trusted"
   CheckerIO.liftIO (readStarts pace s!"module {m}")
@@ -410,7 +410,7 @@ def checkModuleG {μ : Type → Type} [CheckerIO μ] (rd : OleanReads μ) (sp : 
         {w.reach.ctx.size} context records t={ConLeche.Cached.msSecs (tParse - t0)}s \
         (parse {ConLeche.Cached.msSecs (tParse - t0)}s)"
     let c ← verdictG modeTag w.own.size t0 ds
-      (← checkOleansG mode maxNatSize pace t0 tIndex tParse jobs sp #[⟨m, w.home.frontier⟩] J
+      (← checkOleansG cfg pace t0 tIndex tParse jobs sp #[⟨m, w.home.frontier⟩] J
         w.reach.ctx.size alone w.values)
       (if alone then "" else s!"module {m}: ")
     if c == 0 && !x.isEmpty then
