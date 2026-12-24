@@ -693,4 +693,277 @@ theorem loopIota_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (il :
     rw [hterm, hst.nv] at this
     exact ⟨hst.trans this.1, this.2⟩
 
+/-! ## Hot definitions -/
+
+theorem hasLams_lamCount : ∀ v : Expr, HasLams (lamCount v) v
+  | .lam _ b => hasLams_lamCount b
+  | .bvar _ | .fvar .. | .sort _ | .const .. | .app .. | .forallE .. | .letE .. | .lit _ | .proj .. =>
+    trivial
+
+theorem withLamBody_self : ∀ v : Expr, withLamBody (lamCount v) v (v.lamBody (lamCount v)) = v
+  | .lam ty b => congrArg (Expr.lam ty) (withLamBody_self b)
+  | .bvar _ | .fvar .. | .sort _ | .const .. | .app .. | .forallE .. | .letE .. | .lit _ | .proj .. => rfl
+
+theorem lamBody_withLamBody (w : Expr) : ∀ v : Expr, (withLamBody (lamCount v) v w).lamBody (lamCount v) = w
+  | .lam ty b => lamBody_withLamBody w b
+  | .bvar _ | .fvar .. | .sort _ | .const .. | .app .. | .forallE .. | .letE .. | .lit _ | .proj .. => by
+    show w.lamBody 0 = w; cases w <;> rfl
+
+theorem LoopOK.insertHot {l : LoopState} (hl : LoopOK .verified eager env l) {n : Name}
+    {us : List Level} {nargs : Nat} {b : Expr} (hb : HotOK .verified eager env l.specs n us nargs b) :
+    LoopOK .verified eager env { l with hotC := l.hotC.insert (n, us, nargs) b } :=
+  ⟨hl.lits, hl.specs, hl.hyps, hl.specIx, hl.projIx, hl.ruleC, fun n' us' nargs' b' h => by
+      simp only [Std.HashMap.getElem?_insert] at h
+      split at h
+      · rename_i heq
+        have heq := eq_of_beq heq
+        injection heq with h₁ h₂; injection h₂ with h₂ h₃
+        subst h₁ h₂ h₃
+        obtain rfl := Option.some.inj h
+        exact hb
+      · exact hl.hotC n' us' nargs' b' h,
+    hl.coreC, hl.whnfC, hl.openCoreC, hl.openWhnfC, hl.outC, hl.inC⟩
+
+/-- What the stored value of a definition is. -/
+theorem constVal_closed (henv : EnvWF env) {n : Name} {cv : ConstantVal} {v : Expr} {h : ReducibilityHint}
+    (hn : env.find? n = some (.defnInfo cv v h)) (us : List Level) :
+    (v.instantiateLevelParams cv.levelParams us).looseBVarsBounded 0 = true ∧
+      ∀ d, WScoped d (v.instantiateLevelParams cv.levelParams us) := by
+  obtain ⟨h₁, h₂⟩ := unfoldDefinition_value_wf henv hn us
+  exact ⟨h₂, fun _ => WScoped.of_not_hasFvar h₁⟩
+
+theorem hotValue_run (henv : EnvWF env) (il : LSim eager env f) {n : Name} {us : List Level}
+    {nargs : Nat} {cv : ConstantVal} {v₀ : Expr} {hint : ReducibilityHint} {b : Expr} {s s' : CState}
+    (hs : CSOK .verified eager env s) (hh : Hot s) (hn : env.find? n = some (.defnInfo cv v₀ hint))
+    (h : hotValueI .verified (mkFEnv env) eager f d n us (v₀.instantiateLevelParams cv.levelParams us) nargs s
+      = .ok (b, s')) :
+    LStep .verified eager env s s' ∧ HotOK .verified eager env s'.loops.specs n us nargs b := by
+  rw [hotValueI.eq_def] at h
+  replace h := run_get_bind.mp h
+  cases hm : s.loops.hotC[(n, us, nargs)]? with
+  | some b' =>
+    simp only [hm] at h
+    obtain ⟨rfl, rfl⟩ := run_pure.mp h
+    exact ⟨.refl hs, hs.loops.hotC _ _ _ _ hm⟩
+  | none =>
+    simp only [hm] at h
+    obtain ⟨hcl, hws⟩ := constVal_closed henv hn us
+    generalize hv : v₀.instantiateLevelParams cv.levelParams us = v at h hcl hws
+    obtain ⟨u, s₁, h₁, h⟩ := run_bind.mp h
+    obtain ⟨w, s₂, h₂, h⟩ := run_bind.mp h
+    obtain ⟨b', s₃, h₃, h⟩ := run_bind.mp h
+    obtain ⟨u', s₄, h₄, h⟩ := run_bind.mp h
+    obtain ⟨rfl, rfl⟩ := run_pure.mp h
+    obtain rfl := run_modifyLoops.mp h₁
+    obtain rfl := run_modifyLoops.mp h₄
+    have hbw := HasLams.lamBody_WScoped (d := d) (hasLams_lamCount v) (hws d)
+    have hbl : ∀ S : Array SpecRec, LTm S d (v.lamBody (lamCount v)) := fun S => .of_WScoped hbw
+    have hs₁ := hs.setLoops (hs.loops.insertHot (n := n) (us := us) (nargs := nargs) (b := v)
+      ⟨cv, v₀, hint, v.lamBody (lamCount v), hn, by rw [hv]; exact (withLamBody_self v).symm, (hbl _).ok, by
+        rw [hv, unspec_WScoped hbw]; exact .refl _⟩)
+    have hr₁ := normBody_run il hs₁ hh (hbl _) h₂
+    obtain ⟨w', h₅, rfl⟩ := normUnderLams_with _ _ _ rfl h₃
+    have hr₂ := normUnderLams₀_run il _ _ w hr₁.step.ok (hr₁.step.hot hh) (hr₁.ltm (hbl _)) h₅
+    have hst : LStep .verified eager env _ s₃ := hr₁.step.trans hr₂.step
+    have hle := (hr₁.le.weaken fun _ _ => trivial).trans hr₂.le
+    rw [unspec_WScoped hbw] at hle
+    have hR : HotOK .verified eager env s₃.loops.specs n us nargs (withLamBody (lamCount v) v w') :=
+      ⟨cv, v₀, hint, w', hn, by rw [hv], hr₂.ok, by rw [hv]; exact hle⟩
+    exact ⟨⟨hst.ok.setLoops (hst.ok.loops.insertHot hR), hst.le, hst.nv⟩, hR⟩
+
+/-! ## δ -/
+
+theorem unfoldDefinition_unspec (henv : EnvWF env) {e r : Expr} (h : SpecOK S e 0)
+    (hr : unfoldDefinition env e = some r) :
+    unfoldDefinition env (unspec S e) = some (unspec S r) ∧ SpecOK S r 0 := by
+  unfold unfoldDefinition at hr
+  split at hr
+  · rename_i n us hf
+    split at hr
+    · rename_i cv v hint hn
+      split at hr
+      · rename_i hl
+        obtain rfl := Option.some.inj hr
+        have hw := (constVal_closed henv hn us).2 0
+        have hv := SpecOK_WScoped (S := S) hw 0
+        have hu := unspec_const h hf
+        refine ⟨?_, SpecOK_mkAppN.mpr ⟨hv.mono (Nat.zero_le _), (h.head (by rw [hf]; rfl)).2⟩⟩
+        rw [unspec_mkAppN hv, unspec_WScoped hw]
+        unfold unfoldDefinition
+        simp only [hu.1, hn, hl, ↓reduceIte, hu.2]
+      · exact nomatch hr
+    · exact nomatch hr
+  · exact nomatch hr
+
+theorem litOpArity_none {n : Name} (h : litOpArity? n = none) : n ∉ litOpNames := by
+  unfold litOpArity? at h
+  simp only [nameIsC_eq] at h
+  split at h
+  · exact nomatch h
+  · rename_i h₁
+    split at h
+    · exact nomatch h
+    · rename_i h₂
+      simp only [Bool.or_eq_true, not_or, Bool.not_eq_true, Option.isSome_eq_false_iff,
+        Option.isNone_iff_eq_none] at h₁
+      have := NatBinOp.ofName?_none h₁.1
+      simp only [litOpNames, List.mem_cons, List.not_mem_nil, or_false]
+      simp only [decide_eq_false_iff_not, decide_eq_true_eq] at h₁ h₂
+      simp only [not_or] at this ⊢
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _⟩ := this
+      exact ⟨‹_›, ‹_›, ‹_›, ‹_›, ‹_›, ‹_›, ‹_›, ‹_›, ‹_›, ‹_›, ‹_›, ‹_›, ‹_›, ‹_›, h₂, h₁.2⟩
+
+/-- **No literal reduction** at a term that the loop unfolds, at any instance and any arguments. -/
+theorem noLit (henv : EnvWF env) (hE : LoopEnv env) {nv : Option Nat} {e : Expr} {n : Name}
+    {us : List Level} (hf : e.getAppFn = .const n us) {cv : ConstantVal} {v : Expr}
+    {hint : ReducibilityHint} (hn : env.find? n = some (.defnInfo cv v hint)) (hok : SpecOK S e 0)
+    (hO : OutsOK S) (hw : WScoped d (unspec S e))
+    (hp : isPendingLitOp (isOpen e) n (iotaNumArgs e 0) = false)
+    (h : isOpen e = false → reduceNat (pureFns .verified eager env) env d (unspec S e) = .ok none) :
+    ∀ d' σ, Closing .verified eager env d' nv σ → WScoped d' (unspec S e) → ∀ args,
+      reduceNat (pureFns .verified eager env) env d' (mkAppN ((unspec S e).instantiateLift σ) args) =
+        .ok none := by
+  intro d' σ hσ hw' args
+  have hu := unspec_const hok hf
+  have hfσ : (mkAppN ((unspec S e).instantiateLift σ) args).getAppFn = .const n us := by
+    rw [getAppFn_mkAppN]; exact getAppFn_instantiateLift hu.1 σ 0
+  have hlen : (mkAppN ((unspec S e).instantiateLift σ) args).getAppArgs.length =
+      e.getAppArgs.length + args.length := by
+    rw [getAppArgs_mkAppN, getAppArgs_instantiateLift hu.1, hu.2]; simp
+  unfold isPendingLitOp at hp
+  cases ha : litOpArity? n with
+  | none =>
+    refine reduceNat_none_of_head fun c us' hc => ?_
+    rw [hfσ] at hc
+    injection hc with hc _
+    subst hc
+    refine ⟨litOpArity_none ha, fun hs => ?_⟩
+    rw [hs] at hn; obtain ⟨_, _, _, _, h⟩ := hE.succ _ hn; exact nomatch h
+  | some m =>
+    simp only [ha, Bool.or_eq_false_iff, decide_eq_false_iff_not, Nat.not_lt] at hp
+    obtain ⟨ho, hm⟩ := hp
+    rw [iotaNumArgs_eq_length] at hm
+    have hcl : (unspec S e).looseBVarsBounded 0 = true := unspec_bounded hO hok (isOpen_false.mp ho)
+    rw [instantiateLift_eq_self hcl] at hfσ hlen ⊢
+    cases args with
+    | nil =>
+      show reduceNat _ env d' (unspec S e) = _
+      rw [reduceNat_depth_inv henv hw'.to_wscopedB hw.to_wscopedB]; exact h ho
+    | cons a args =>
+      by_cases h2 : 2 < e.getAppArgs.length + (a :: args).length
+      · exact reduceNat_none_of_args (by rw [hlen]; exact h2)
+      · -- `ByteArray.size` with one argument too many
+        unfold litOpArity? at ha
+        simp only [nameIsC_eq] at ha
+        simp only [List.length_cons] at h2
+        split at ha
+        · obtain rfl := Option.some.inj ha; omega
+        rename_i h₁
+        split at ha
+        · rename_i h₂
+          obtain rfl := Option.some.inj ha
+          obtain rfl := of_decide_eq_true h₂
+          simp only [List.length_cons] at hlen
+          unfold reduceNat
+          split
+          · rename_i c t heq; rw [heq] at hlen; simp [getAppArgs] at hlen; omega
+          · rename_i c t t' heq
+            rw [heq] at hfσ
+            have : c = byteArraySizeName := by injection hfσ
+            subst this
+            rw [ite_eq_right (by decide), ite_eq_right (by decide)]; rfl
+          · rfl
+        · exact nomatch ha
+
+/-- **δ inside `whnf`'s loop.** -/
+theorem unfoldLoop_run (henv : EnvWF env) (il : LSim eager env f) {e : Expr} {o : Option Expr}
+    {s s' : CState} (hs : CSOK .verified eager env s) (hh : Hot s) (he : LTm s.loops.specs d e)
+    (hnat : isOpen e = false →
+      reduceNat (pureFns .verified eager env) env d (unspec s.loops.specs e) = .ok none)
+    (h : unfoldLoopI .verified (mkFEnv env) eager f d e s = .ok (o, s')) :
+    ContOK eager env e o s s' := by
+  have hE := hs.loops.lits hh
+  rw [unfoldLoopI.eq_def] at h
+  cases hf : e.getAppFn with
+  | const n us =>
+    simp only [hf] at h
+    split at h
+    · obtain ⟨rfl, rfl⟩ := run_pure.mp h; exact .none (.refl hs)
+    rename_i hp
+    simp only [Bool.not_eq_true] at hp
+    -- the definition as it is stored
+    have plain : ∀ {s₁ s' : CState}, LStep .verified eager env s s₁ →
+        unfoldDefinitionI (mkFEnv env) e s₁ = .ok (o, s') → ContOK eager env e o s s' := by
+      intro s₁ s' hst₁ h
+      obtain ⟨hs', hr⟩ := run_spec (unfoldDefinitionC_spec hst₁.ok e) h
+      have hst := hst₁.trans (.of_loops hs' (run_spec unfoldDefinitionI_loops h))
+      refine ⟨hst, fun r hr' => ?_⟩
+      rw [hr'] at hr
+      obtain ⟨hu, hok⟩ := unfoldDefinition_unspec henv (he.ok.grow hst.le) hr.symm
+      refine ⟨hok, ?_⟩
+      rw [unspec_grow hst.le he.ok] at hu
+      obtain ⟨n', us', cv, v, hint, hf', hn⟩ := unfoldDefinition_head hr.symm
+      rw [hf] at hf'; injection hf' with h₁ _; subst h₁
+      exact .delta henv hu (noLit henv hE hf hn he.ok hs.loops.outs he.ws hp hnat)
+    replace h := run_get_bind.mp h
+    split at h
+    rotate_left
+    · exact plain (.refl hs) h
+    simp only [mkFEnv_find?] at h
+    cases hn : env.find? n with
+    | none => simp only [hn] at h; obtain ⟨rfl, rfl⟩ := run_pure.mp h; exact .none (.refl hs)
+    | some ci =>
+    cases ci with
+    | defnInfo cv v₀ hint =>
+      simp only [hn] at h
+      split at h
+      rotate_left
+      · obtain ⟨rfl, rfl⟩ := run_pure.mp h; exact .none (.refl hs)
+      rename_i hl
+      obtain ⟨v, s₁, h₁, h⟩ := run_bind.mp h
+      obtain ⟨hs₁, rfl⟩ := run_spec (constValAtM_spec_of_find hs hn) h₁
+      have hst₁ : LStep .verified eager env s s₁ := .of_loops hs₁ (run_spec constValAtM_loops h₁)
+      replace h := run_pure_bind.mp h
+      split at h
+      rotate_left
+      · exact plain hst₁ h
+      rename_i hk
+      obtain ⟨b, s₂, h₂, h⟩ := run_bind.mp h
+      obtain ⟨rfl, rfl⟩ := run_pure.mp h
+      obtain ⟨hst₂, cv', v₁, hint', w, hn', rfl, hwok, hle⟩ := hotValue_run henv il hst₁.ok (hst₁.hot hh) hn h₂
+      rw [hn] at hn'
+      obtain ⟨rfl, rfl, rfl⟩ : cv' = cv ∧ v₁ = v₀ ∧ hint' = hint := by
+        injection Option.some.inj hn' with h₁ h₂ h₃; exact ⟨h₁.symm, h₂.symm, h₃.symm⟩
+      have hst := hst₁.trans hst₂
+      obtain ⟨hcl, hws⟩ := constVal_closed henv hn us
+      generalize hv : v₁.instantiateLevelParams cv'.levelParams us = v at *
+      rw [lamBody_withLamBody]
+      have hargs := (he.ok.head (by rw [hf]; rfl)).2
+      rw [instRevRangeAt_eq (fun ho a ha => by
+          rw [getAppArgsArr_toList] at ha
+          have := isOpen_false.mp ho
+          rw [← mkAppN_getApp e, bounded_mkAppN_iff] at this
+          exact this.2 a (List.mem_of_mem_take ha)), mkAppRange_size, getAppArgsArr_toList]
+      rw [getAppArgsArr_size] at hk hle
+      have hvok : ∀ x ∈ (e.getAppArgs.take (lamCount v)).reverse, SpecOK s₂.loops.specs x 0 := fun a ha =>
+        (hargs a (List.mem_of_mem_take (List.mem_reverse.mp ha))).grow hst.le
+      refine ⟨hst, ?_⟩
+      rintro r ⟨⟩
+      have hiok := SpecOK.instantiateLift hvok 0 hwok
+      refine ⟨SpecOK_mkAppN.mpr ⟨hiok.mono (Nat.zero_le _),
+        fun a ha => (hargs a (List.mem_of_mem_drop ha)).grow hst.le⟩, ?_⟩
+      rw [unspec_mkAppN hiok, unspec_instantiateLift hst.ok.loops.outs hvok 0 hwok, List.map_reverse,
+        unspec_map_grow hst.le fun a ha => hargs a (List.mem_of_mem_take ha),
+        unspec_map_grow hst.le fun a ha => hargs a (List.mem_of_mem_drop ha), List.map_take, List.map_drop]
+      have hu := unspec_const he.ok hf
+      have hud : unfoldDefinition env (unspec s.loops.specs e) =
+          some (mkAppN v (e.getAppArgs.map (unspec s.loops.specs))) := by
+        unfold unfoldDefinition
+        simp only [hu.1, hn, hl, ↓reduceIte, hu.2, hv]
+      refine (OpenLe.delta henv hud (noLit henv hE hf hn he.ok hs.loops.outs he.ws hp hnat)).trans ?_
+      exact .betaInst (nv' := none) (hasLams_lamCount v) hle (by simpa using hk) hcl
+        (fun n _ => by simp) (fun _ _ _ _ _ _ _ h => nomatch h)
+    | _ => simp only [hn] at h; obtain ⟨rfl, rfl⟩ := run_pure.mp h; exact .none (.refl hs)
+  | _ => simp only [hf] at h; obtain ⟨rfl, rfl⟩ := run_pure.mp h; exact .none (.refl hs)
+
 end ConLeche.Cached
