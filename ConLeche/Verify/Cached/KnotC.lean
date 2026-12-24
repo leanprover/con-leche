@@ -68,12 +68,8 @@ case returns before the memo (`whnfEasy`, `whnf_easy`). -/
 is no literal operation and does not unfold. -/
 theorem whnf_easy {d : Nat} {i : Expr} (h : whnfEasy i = true) :
     (pureFns mode eager env).whnf d i = .ok i := by
-  obtain ⟨n, hn⟩ := whnfLoopFuel_succ
   rw [whnf_def, whnf_unfold]
-  show whnfLoop (pureFns mode eager env) env d whnfLoopFuel i = .ok i
-  rw [hn]
-  show whnfStep (pureFns mode eager env) env d _ i = _
-  unfold whnfStep
+  unfold whnfBody whnfStep
   rw [whnfCore_def, whnfCore_unfold]
   cases i <;> first | rfl | exact nomatch h
 grind_pattern [conleche_grind] whnf_easy => (pureFns mode eager env).whnf d i

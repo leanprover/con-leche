@@ -438,14 +438,8 @@ variable {env : Env}
 /-- `whnf` is the identity on a `∀`. -/
 theorem whnf_forallE (d : Nat) (t b : Expr) :
     whnf mode eager env d (.forallE t b) = .ok (.forallE t b) := by
-  -- one iteration of the reduction loop suffices (task #106: the step
-  -- budget is `irreducible`, so peel it with its positivity witness)
-  obtain ⟨k, hk⟩ := whnfLoopFuel_succ
   rw [whnf_unfold]
-  show whnfLoop (pureFns mode eager env) env d whnfLoopFuel _ = _
-  rw [hk]
-  show whnfStep (pureFns mode eager env) env d _ (.forallE t b) = _
-  unfold whnfStep
+  unfold whnfBody whnfStep
   rw [whnfCore_def, whnfCore_unfold]
   rfl
 

@@ -113,7 +113,7 @@ inductive Red (env : Env) : Nat → Expr → Expr → Prop where
   | refl {d : Nat} {e : Expr} : Red env d e e
   /-- The recursive `whnfCore` continuations after β/ι/proj
   (`Core.lean:990`, `:997`, `:1002`, `:1033`), the `whnf` loop
-  (`whnfLoop`, `:1091-1095`), and the major's preparation chain
+  (`whnfStep`'s continuation), and the major's preparation chain
   (`prepareMajor`, `:785-807`). -/
   | trans {d : Nat} {e₁ e₂ e₃ : Expr} :
       Red env d e₁ e₂ → Red env d e₂ e₃ → Red env d e₁ e₃

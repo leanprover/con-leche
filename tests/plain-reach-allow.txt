@@ -165,7 +165,6 @@ ConLeche.projMissError
 ConLeche.unitLikeFuel
 ConLeche.unknownConstError
 ConLeche.whnfCoreLoopFuel
-ConLeche.whnfLoopFuel
 
 # ConLeche.Kernel.CoreDefs — O(1)/O(spine) readers, Nat-op and byte-op tables and guards over environment lookups
 ConLeche.charOfNatOk

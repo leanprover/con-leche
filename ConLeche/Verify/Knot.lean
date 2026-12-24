@@ -21,16 +21,6 @@ namespace ConLeche
 
 variable {mode : CheckMode} {eager : Bool}
 
-/-! ## Loop step budgets
-
-The reduction and lazy-delta loops (task #106) run on their own step
-budgets, kept `irreducible` so that unfolding does not try to evaluate
-them.  Proofs that need to peel one iteration use these positivity
-witnesses instead. -/
-
-theorem whnfLoopFuel_succ : ∃ n, whnfLoopFuel = n + 1 :=
-  ⟨4611686018427387903, by unfold whnfLoopFuel; rfl⟩
-
 /-- The binder node of a kind: a λ (`true`) or a ∀ (`false`), the
 shapes `Expr.binderPair?` reads. -/
 @[expose] def Expr.binderOf : Bool → Expr → Expr → Expr

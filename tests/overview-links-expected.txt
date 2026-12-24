@@ -314,29 +314,29 @@
 == ConLeche/Kernel/Env.lean#L55
     55  inductive CheckMode where
 
-== ConLeche/Kernel/Core.lean#L1138
-  1138  def whnfBody (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
+== ConLeche/Kernel/Core.lean#L1120
+  1120  def whnfBody (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
 
-== ConLeche/Kernel/Core.lean#L1849-L1867
-  1849  def defeqBody (eager : Bool) (r : CoreFns) (env : Env) : Nat → Expr → Expr → CheckM Bool :=
-  1850    fun depth a b => do
-  1851      if a == b then pure true else
-  1852      match ctorTargetFor env eager a b with
-  1853      | some c =>
-  1854        let w ← r.whnf depth a
-  1855        match ctorHeadAgainst env c w with
-  1856        | some true => defeqLazy mode eager r env depth w b
-  1857        | some false => pure false
-  1858        | none => defeqLazy mode eager r env depth a b
-  1859      | none =>
-  1860      match ctorTargetFor env eager b a with
-  1861      | some c =>
-  1862        let w ← r.whnf depth b
-  1863        match ctorHeadAgainst env c w with
-  1864        | some true => defeqLazy mode eager r env depth a w
-  1865        | some false => pure false
-  1866        | none => defeqLazy mode eager r env depth a b
-  1867      | none => defeqLazy mode eager r env depth a b
+== ConLeche/Kernel/Core.lean#L1831-L1849
+  1831  def defeqBody (eager : Bool) (r : CoreFns) (env : Env) : Nat → Expr → Expr → CheckM Bool :=
+  1832    fun depth a b => do
+  1833      if a == b then pure true else
+  1834      match ctorTargetFor env eager a b with
+  1835      | some c =>
+  1836        let w ← r.whnf depth a
+  1837        match ctorHeadAgainst env c w with
+  1838        | some true => defeqLazy mode eager r env depth w b
+  1839        | some false => pure false
+  1840        | none => defeqLazy mode eager r env depth a b
+  1841      | none =>
+  1842      match ctorTargetFor env eager b a with
+  1843      | some c =>
+  1844        let w ← r.whnf depth b
+  1845        match ctorHeadAgainst env c w with
+  1846        | some true => defeqLazy mode eager r env depth a w
+  1847        | some false => pure false
+  1848        | none => defeqLazy mode eager r env depth a b
+  1849      | none => defeqLazy mode eager r env depth a b
 
 == ConLeche/Kernel/Core.lean#L933
    933  def recEtaCert (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
@@ -374,8 +374,8 @@
    479      if c == stringOfListName && ofListOn env then some (strLitOfList s) else none
    480    | _, _ => none
 
-== ConLeche/Kernel/Core.lean#L1330
-  1330  def inferBodyIO (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
+== ConLeche/Kernel/Core.lean#L1312
+  1312  def inferBodyIO (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
 
 == ConLeche/Verify/Cached/BridgeC.lean#L357
    357  theorem checkDeclStepC_run {env : Env} (henv : EnvWF env) {pd : Declaration}
@@ -1032,18 +1032,18 @@
     68        (structProjBodies ms.declared.name p.nP c.2 c.1.type).bind fun bodies =>
     69          (blockTables p rest).map (⟨ms.declared.name, p.lps, p.nP, c.1.name, c.2, bodies⟩ :: ·)
 
-== ConLeche/Kernel/Core.lean#L1186-L1196
-  1186  def checkProjGuard (inf wh : Nat → Expr → CheckM Expr) (env : Env) (entry : ProjEntry)
-  1187      (us : List Level) : CheckM Unit :=
-  1188    match env.find? entry.structName with
-  1189    | some (.indInfo cvT caps) => do
-  1190      match ← projGuardSort wh cvT caps us with
-  1191      | none => pure ()
-  1192      | some guardSort =>
-  1193        match projGuardRows env.find? entry us with
-  1194        | some rows => checkGuardRows inf wh guardSort rows
-  1195        | none => throw (.invalid "projection from a propositional structure must be a proposition")
-  1196    | _ => throw (.invalid "projection from a propositional structure must be a proposition")
+== ConLeche/Kernel/Core.lean#L1168-L1178
+  1168  def checkProjGuard (inf wh : Nat → Expr → CheckM Expr) (env : Env) (entry : ProjEntry)
+  1169      (us : List Level) : CheckM Unit :=
+  1170    match env.find? entry.structName with
+  1171    | some (.indInfo cvT caps) => do
+  1172      match ← projGuardSort wh cvT caps us with
+  1173      | none => pure ()
+  1174      | some guardSort =>
+  1175        match projGuardRows env.find? entry us with
+  1176        | some rows => checkGuardRows inf wh guardSort rows
+  1177        | none => throw (.invalid "projection from a propositional structure must be a proposition")
+  1178    | _ => throw (.invalid "projection from a propositional structure must be a proposition")
 
 == ConLeche/Kernel/FEnv.lean#L203-L228
    203  structure FEnv where

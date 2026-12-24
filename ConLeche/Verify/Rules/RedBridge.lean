@@ -18,7 +18,7 @@ major's preparation, ι, and the two loops.
 Inversions (all over the record): `whnfCoreBody_app_inv` (the `.app`
 clause: β, ι, stuck), `whnfCoreBody_proj_inv` (the `.proj` clause),
 `whnfCoreBody_letE_inv`, `whnfStep_inv`,
-`whnfLoopFuel_succ`, `reduceNat`'s branches (no inversion lemma:
+`reduceNat`'s branches (no inversion lemma:
 split inline), `litMajorToCtor_inv`, `projLitToCtor_inv`,
 `projCertAt_verified_inv`, `majorToCtor_inv`,
 `prepareMajor_ind`, `iotaRec_inv`, `iotaIndexOk_inv`.
@@ -416,19 +416,10 @@ theorem whnfStep_bridge (hwc : WhnfCoreBridge env r.whnfCore) (hw : WhnfBridge e
   · exact .trans h₁ (.trans (.delta hδ) (hk hk₂))
   · exact h₁
 
-/-- The loop at every budget. -/
-theorem whnfLoop_bridge (hwc : WhnfCoreBridge env r.whnfCore) (hw : WhnfBridge env r.whnf)
-    {d : Nat} : ∀ (n : Nat) {e e' : Expr},
-      whnfLoop r env d n e = .ok e' →
-      Red env d e e'
-  | 0, _, _, h => by
-    simp [whnfLoop, throw, throwThe, MonadExceptOf.throw] at h
-  | n + 1, _, _, h => whnfStep_bridge hwc hw (whnfLoop_bridge hwc hw n) h
-
-/-- **The `whnf` body is bridged**: the loop at its budget. -/
+/-- **The `whnf` body is bridged**: a step into the record's `whnf`. -/
 theorem whnfBody_bridge (hwc : WhnfCoreBridge env r.whnfCore) (hw : WhnfBridge env r.whnf) :
     WhnfBridge env (whnfBody r env) := by
   intro d e e' h
-  exact whnfLoop_bridge hwc hw _ h
+  exact whnfStep_bridge hwc hw hw h
 
 end ConLeche.Rules

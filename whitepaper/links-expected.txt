@@ -1005,7 +1005,7 @@
    113    | refl {d : Nat} {e : Expr} : Red env d e e
    114    /-- The recursive `whnfCore` continuations after β/ι/proj
    115    (`Core.lean:990`, `:997`, `:1002`, `:1033`), the `whnf` loop
-   116    (`whnfLoop`, `:1091-1095`), and the major's preparation chain
+   116    (`whnfStep`'s continuation), and the major's preparation chain
    117    (`prepareMajor`, `:785-807`). -/
    118    | trans {d : Nat} {e₁ e₂ e₃ : Expr} :
    119        Red env d e₁ e₂ → Red env d e₂ e₃ → Red env d e₁ e₃
@@ -1280,13 +1280,13 @@
   1056        -- Task #342 S0: ζ
   1057        r.whnfCore cheap depth (b.instantiate1 v)
 
-== ConLeche/Kernel/Core.lean#L1307-L1312
-  1307      | .letE ty v b => do
-  1308        -- Task #342 S0: official `infer_let`
-  1309        let _ ← ensureSort r env depth (← r.infer depth ty)
-  1310        unless ← r.defeq depth (← r.infer depth v) ty do
-  1311          throw (.invalid "let value type mismatch")
-  1312        r.infer depth (b.instantiate1 v)
+== ConLeche/Kernel/Core.lean#L1289-L1294
+  1289      | .letE ty v b => do
+  1290        -- Task #342 S0: official `infer_let`
+  1291        let _ ← ensureSort r env depth (← r.infer depth ty)
+  1292        unless ← r.defeq depth (← r.infer depth v) ty do
+  1293          throw (.invalid "let value type mismatch")
+  1294        r.infer depth (b.instantiate1 v)
 
 >>> whitepaper/sections/02b-model-proof.typ
 
@@ -2221,14 +2221,14 @@
    545  "reduce, then continue": `redL`.
    546  -/
 
-== ConLeche/Kernel/Core.lean#L1447-L1453
-  1447  /-- The innermost level of `defeqBinders`: the opened bodies, and for
-  1448  two λ-telescopes at the verified mode their FULL-grade types. -/
-  1449  def defeqBindersInner (r : CoreFns) (lam : Bool) (depth : Nat) (b₁ b₂ : Expr) : CheckM Bool := do
-  1450    unless ← r.defeq (depth + 1) b₁ b₂ do return false
-  1451    if lam && mode.verifiedChecks then
-  1452      unless ← r.defeq (depth + 1) (← r.infer (depth + 1) b₁)
-  1453          (← r.infer (depth + 1) b₂) do return false
+== ConLeche/Kernel/Core.lean#L1429-L1435
+  1429  /-- The innermost level of `defeqBinders`: the opened bodies, and for
+  1430  two λ-telescopes at the verified mode their FULL-grade types. -/
+  1431  def defeqBindersInner (r : CoreFns) (lam : Bool) (depth : Nat) (b₁ b₂ : Expr) : CheckM Bool := do
+  1432    unless ← r.defeq (depth + 1) b₁ b₂ do return false
+  1433    if lam && mode.verifiedChecks then
+  1434      unless ← r.defeq (depth + 1) (← r.infer (depth + 1) b₁)
+  1435          (← r.infer (depth + 1) b₂) do return false
 
 == ConLeche/Kernel/Core.lean#L534-L539
    534        -- Task #342 S0: the λ/η tax (T2)
@@ -2481,13 +2481,13 @@
    469      (hA : DefEqSem m φ Γ A₂ A₁)
    470      (hbody : DefEqSem m φ (A₁ :: Γ) b₁ (.app (b.liftN 1) (.bvar 0)))
 
-== ConLeche/Kernel/Core.lean#L1316-L1321
-  1316  /-- **The io inference body** (tasks #161, #170, #346): official's
-  1317  `infer_type_core` with `infer_only = true`.  It differs from
-  1318  `inferBody` at three clauses: an application's argument is not
-  1319  checked against the domain, a λ's domain is not checked to be a type,
-  1320  and a `let`'s type and value are not checked (the body is inferred at
-  1321  the value).  The computed types and the "function expected" rejection
+== ConLeche/Kernel/Core.lean#L1298-L1303
+  1298  /-- **The io inference body** (tasks #161, #170, #346): official's
+  1299  `infer_type_core` with `infer_only = true`.  It differs from
+  1300  `inferBody` at three clauses: an application's argument is not
+  1301  checked against the domain, a λ's domain is not checked to be a type,
+  1302  and a `let`'s type and value are not checked (the body is inferred at
+  1303  the value).  The computed types and the "function expected" rejection
 
 >>> whitepaper/sections/03-definitions.typ
 
