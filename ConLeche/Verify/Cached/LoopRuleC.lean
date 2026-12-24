@@ -614,7 +614,7 @@ theorem loopIota_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (il :
     (h : loopIotaI .verified (mkFEnv env) eager f d c us cv mI rP isK rules
       (mkAppN (.const c us) (args.toList.take (mI + 1))) (mkAppN (.const c us) (args.toList.take rP)) args s =
         .ok (o, s')) :
-    ContOK eager env (mkAppN (.const c us) args.toList) o s s' := by
+    ContOK eager env (mkAppN (.const c us) args.toList) o s s' ∧ (¬ Hot s' → o = none ∧ s = s') := by
   have hargs : ∀ a ∈ args.toList, LTm s.loops.specs d a := by
     have := he.args hs.loops.fulls
     rw [getAppArgs_mkAppN] at this; simpa [getAppArgs] using this
@@ -645,11 +645,12 @@ theorem loopIota_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (il :
       rfl
     have := specIota_run henv ih il hs hh hi (args := args.extract rP args.size)
       (fun a ha => (hargs a (hextok a ha)).ok) (by rw [hterm]; exact he.ws) h
-    rwa [hterm] at this
+    rw [hterm] at this
+    exact ⟨this, fun hn => absurd (this.1.hot hh) hn⟩
   | none =>
     simp only [hix] at h
     split at h
-    · obtain ⟨rfl, rfl⟩ := run_pure.mp h; exact .none (.refl hs)
+    · obtain ⟨rfl, rfl⟩ := run_pure.mp h; exact ⟨.none (.refl hs), fun _ => ⟨rfl, rfl⟩⟩
     rename_i hg
     simp only [Bool.or_eq_true, not_or, Bool.not_eq_true', Bool.not_eq_false, Bool.and_eq_true, not_and,
       mkFEnv_find_fun] at hg
@@ -692,7 +693,8 @@ theorem loopIota_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (il :
       (args := args.extract rP args.size) (fun a ha => ((hargs a (hextok a ha)).grow hst.le).ok)
       (by rw [hterm]; exact he.ws) h
     rw [hterm] at this
-    refine ⟨hst.trans this.1, fun r hr => ⟨(this.2 r hr).1, ?_⟩⟩
+    have hh₁ : Hot s₁ := fun h => by rw [h] at hsr; exact nomatch hsr.get
+    refine ⟨⟨hst.trans this.1, fun r hr => ⟨(this.2 r hr).1, ?_⟩⟩, fun hn => absurd (this.1.hot hh₁) hn⟩
     have hle := (this.2 r hr).2
     rcases hh with hh | hop
     · rwa [hst.nv hh] at hle
