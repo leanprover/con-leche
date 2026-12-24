@@ -217,12 +217,12 @@ theorem looseBVarsBounded_instantiateLift_open {vs : List Expr} {k : Nat}
     rwa [show c + 1 + k = c + k + 1 by omega] at this
   | _ => intro c h; simp_all [looseBVarsBounded, instantiateLift]
 
-theorem looseBVarsBounded_mkAppN {k : Nat} : ∀ {args : List Expr} {f : Expr},
+theorem bounded_mkAppN_iff {k : Nat} : ∀ {args : List Expr} {f : Expr},
     (mkAppN f args).looseBVarsBounded k = true ↔
       f.looseBVarsBounded k = true ∧ ∀ a ∈ args, a.looseBVarsBounded k = true
   | [], f => by simp [mkAppN]
   | a :: args, f => by
-    rw [mkAppN, looseBVarsBounded_mkAppN]; simp [looseBVarsBounded, and_assoc]
+    rw [mkAppN, bounded_mkAppN_iff]; simp [looseBVarsBounded, and_assoc]
 
 theorem WScoped_mkAppN_iff {d : Nat} : ∀ {args : List Expr} {f : Expr},
     WScoped d (mkAppN f args) ↔ WScoped d f ∧ ∀ a ∈ args, WScoped d a
@@ -417,5 +417,86 @@ theorem liftLooseBVars_inner (vs : List Expr) (k c : Nat) : ∀ (e : Expr) (m : 
     rw [← Nat.add_assoc] at this
     simp only [instantiateLift, liftLooseBVars, ih₁ m h.1.1, ih₂ m h.1.2, this]
   | _ => intro m h; simp_all [looseBVarsBounded, instantiateLift, liftLooseBVars]
+
+/-- Lifting past the binders of `F` and then substituting for them reads the outer values alone. -/
+theorem instantiateLift_lift_append (F G : List Expr) (c : Nat) : ∀ (e : Expr) (m : Nat),
+    instantiateLift (liftLooseBVars (c + F.length) m e) (F ++ G) (c + m) =
+      liftLooseBVars c m (instantiateLift e G m) := by
+  intro e
+  induction e with
+  | bvar j =>
+    intro m
+    simp only [liftLooseBVars, instantiateLift]
+    by_cases h₁ : j ≥ m
+    · rw [ite_eq_left h₁, ite_eq_right (by omega), instantiateLift, ite_eq_right (by omega)]
+      by_cases h₂ : j - m < G.length
+      · rw [dite_eq_left h₂, dite_eq_left (by rw [List.length_append]; omega),
+          List.getElem_append_right (by omega)]
+        have he : j + (c + F.length) - (c + m) - F.length = j - m := by omega
+        have := liftLooseBVars_liftLooseBVars (k := c) (c := m) (c₀ := m) (c₁ := 0)
+          (Nat.zero_le _) (by omega) G[j - m] 0
+        rw [Nat.add_zero, Nat.add_zero] at this
+        simp only [he, this]
+      · rw [dite_eq_right h₂, dite_eq_right (by rw [List.length_append]; omega), liftLooseBVars,
+          ite_eq_left (by omega)]
+        rw [List.length_append]; congr 1; omega
+    · rw [ite_eq_right h₁, ite_eq_left (by omega), instantiateLift, ite_eq_left (by omega),
+        liftLooseBVars, ite_eq_right h₁]
+  | lam ty b ih₁ ih₂ | forallE ty b ih₁ ih₂ =>
+    intro m
+    have := ih₂ (m + 1)
+    rw [← Nat.add_assoc] at this
+    simp only [liftLooseBVars, instantiateLift, ih₁, this]
+  | letE ty v b ih₁ ih₂ ih₃ =>
+    intro m
+    have := ih₃ (m + 1)
+    rw [← Nat.add_assoc] at this
+    simp only [liftLooseBVars, instantiateLift, ih₁, ih₂, this]
+  | _ => intro m; simp_all [liftLooseBVars, instantiateLift]
+
+/-- **A substitution past `F`'s binders, then `F` and the outer values `G`**: one substitution, the
+inner values at `G`. -/
+theorem instantiateLift_past (vs F G : List Expr) : ∀ (e : Expr) (c : Nat),
+    e.looseBVarsBounded (c + F.length + vs.length) = true →
+      instantiateLift (instantiateLift e vs (c + F.length)) (F ++ G) c =
+        instantiateLift e (F ++ vs.map (instantiateLift · G)) c := by
+  intro e
+  induction e with
+  | bvar j =>
+    intro c h
+    simp only [looseBVarsBounded, decide_eq_true_eq] at h
+    simp only [instantiateLift]
+    by_cases h₁ : j < c + F.length
+    · rw [ite_eq_left h₁, instantiateLift]
+      by_cases h₂ : j < c
+      · rw [ite_eq_left h₂, ite_eq_left h₂]
+      · have h₃ : j - c < F.length := by omega
+        rw [ite_eq_right h₂, ite_eq_right h₂, dite_eq_left (by rw [List.length_append]; omega),
+          dite_eq_left (by rw [List.length_append]; omega), List.getElem_append_left h₃,
+          List.getElem_append_left h₃]
+    · have h₂ : j - (c + F.length) < vs.length := by omega
+      rw [ite_eq_right h₁, dite_eq_left h₂, ite_eq_right (by omega),
+        dite_eq_left (by rw [List.length_append, List.length_map]; omega),
+        List.getElem_append_right (by omega), List.getElem_map]
+      have he : j - c - F.length = j - (c + F.length) := by omega
+      have := instantiateLift_lift_append F G c vs[j - (c + F.length)] 0
+      rw [Nat.add_zero] at this
+      simp only [he]
+      exact this
+  | lam ty b ih₁ ih₂ | forallE ty b ih₁ ih₂ =>
+    intro c h
+    simp only [looseBVarsBounded, Bool.and_eq_true] at h
+    have := ih₂ (c + 1)
+      (by rw [show c + 1 + F.length + vs.length = c + F.length + vs.length + 1 by omega]; exact h.2)
+    rw [show c + 1 + F.length = c + F.length + 1 by omega] at this
+    simp only [instantiateLift, ih₁ c h.1, this]
+  | letE ty v b ih₁ ih₂ ih₃ =>
+    intro c h
+    simp only [looseBVarsBounded, Bool.and_eq_true] at h
+    have := ih₃ (c + 1)
+      (by rw [show c + 1 + F.length + vs.length = c + F.length + vs.length + 1 by omega]; exact h.2)
+    rw [show c + 1 + F.length = c + F.length + 1 by omega] at this
+    simp only [instantiateLift, ih₁ c h.1.1, ih₂ c h.1.2, this]
+  | _ => intro c h; simp_all [looseBVarsBounded, instantiateLift]
 
 end ConLeche.Expr

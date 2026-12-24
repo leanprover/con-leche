@@ -120,10 +120,10 @@ theorem OpenLe.app {t q : Expr} {as : List Expr} (h : OpenLe mode eager env nv A
   ws d hw := by
     rw [WScoped_mkAppN_iff] at hw ⊢; exact ⟨h.ws d hw.1, hw.2⟩
   bd k hb := by
-    rw [looseBVarsBounded_mkAppN] at hb ⊢; exact ⟨h.bd k hb.1, hb.2⟩
+    rw [bounded_mkAppN_iff] at hb ⊢; exact ⟨h.bd k hb.1, hb.2⟩
   le d σ hσ hw hb args hi ha := by
     rw [WScoped_mkAppN_iff] at hw
-    rw [looseBVarsBounded_mkAppN] at hb
+    rw [bounded_mkAppN_iff] at hb
     have := h.le d σ hσ hw.1 hb.1 (as.map (instantiateLift · σ) ++ args)
       ((hσ.inst_args hw.2 hb.2).append hi)
       (by rw [List.length_append, List.length_map]; exact hB _ ha)
@@ -183,7 +183,7 @@ theorem peelBeta_bounded {k : Nat} : ∀ {as : List Expr} {t : Expr} {acc : List
       exact peelBeta_bounded (as := as)
         (by rw [List.length_cons, show acc.length + 1 + k = acc.length + k + 1 by omega]; exact ht.2)
         (by simp_all) (by simp_all)
-    · rw [peelBeta_ne_lam (fun ty b h => hl ⟨ty, b, h⟩), looseBVarsBounded_mkAppN]
+    · rw [peelBeta_ne_lam (fun ty b h => hl ⟨ty, b, h⟩), bounded_mkAppN_iff]
       have := looseBVarsBounded_instantiateLift_open hacc t 0 (by rwa [Nat.zero_add])
       exact ⟨by rwa [Nat.zero_add] at this, has⟩
 
@@ -215,9 +215,9 @@ theorem OpenLe.beta (t : Expr) (as : List Expr) :
     OpenLe mode eager env nv A (mkAppN t as) (peelBeta t [] as) := by
   refine .of_core (fun d hw => ?_) (fun k hb => ?_) (fun d σ hσ hw hb => ?_)
   · rw [WScoped_mkAppN_iff] at hw; exact peelBeta_WScoped hw.1 (by simp) hw.2
-  · rw [looseBVarsBounded_mkAppN] at hb
+  · rw [bounded_mkAppN_iff] at hb
     exact peelBeta_bounded (by simpa using hb.1) (by simp) hb.2
-  · rw [looseBVarsBounded_mkAppN] at hb
+  · rw [bounded_mkAppN_iff] at hb
     rw [instantiateLift_mkAppN, peelBeta_instantiateLift hσ.closed, List.map_nil, List.nil_append]
     refine whnfCore_peelBeta hσ.closed fun a ha => ?_
     obtain ⟨a', ha', rfl⟩ := List.mem_map.mp ha
@@ -307,7 +307,7 @@ theorem OpenLe.betaInst {nv' : Option Nat} {k : Nat} {t w : Expr} {as : List Exp
     refine ⟨(WScoped_instantiateLift (fun v hv => ?_) w 0).mpr (h.ws d (hl.lamBody_WScoped hw.1)),
       fun a ha => hw.2 a (List.mem_of_mem_drop ha)⟩
     exact hw.2 v (List.mem_of_mem_take (List.mem_reverse.mp hv))
-  · rw [looseBVarsBounded_mkAppN] at hb ⊢
+  · rw [bounded_mkAppN_iff] at hb ⊢
     refine ⟨?_, fun a ha => hb.2 a (List.mem_of_mem_drop ha)⟩
     have := looseBVarsBounded_instantiateLift_open (k := j) (vs := (as.take k).reverse)
       (fun v hv => hb.2 v (List.mem_of_mem_take (List.mem_reverse.mp hv))) w 0
@@ -315,7 +315,7 @@ theorem OpenLe.betaInst {nv' : Option Nat} {k : Nat} {t w : Expr} {as : List Exp
     rwa [Nat.zero_add] at this
   · have hw' := hw
     rw [WScoped_mkAppN_iff] at hw
-    rw [looseBVarsBounded_mkAppN] at hb
+    rw [bounded_mkAppN_iff] at hb
     have hcl : ∀ a ∈ as, (a.instantiateLift σ).looseBVarsBounded 0 = true :=
       fun a ha => hσ.inst_closed (hb.2 a ha)
     have hasc : ClosedVals (as.map (instantiateLift · σ)) := fun x hx => by
@@ -352,6 +352,24 @@ theorem OpenLe.betaInst {nv' : Option Nat} {k : Nat} {t w : Expr} {as : List Exp
     rw [instantiateLift_mkAppN, instantiateLift_eq_self ht, whnf_of_core_eq (whnfCore_mkAppN hL args)]
     rw [hR] at hv
     exact key v hv hg
+
+/-- **A stored rule**: an instance of the raw body reduces as the λ-closed normalised body at the
+values. -/
+theorem OpenLe.toRule {nv' : Option Nat} {k : Nat} {raw t : Expr} {vals rest : List Expr}
+    (hl : HasLams k t) (h : OpenLe mode eager env nv' A raw (t.lamBody k)) (hk : vals.length = k)
+    (ht : t.looseBVarsBounded 0 = true) (htw : ∀ d, WScoped d raw → WScoped d t)
+    (hraw : raw.looseBVarsBounded k = true) (hB : ∀ n, B n → A (rest.length + n))
+    (hbd : ∀ j, (Expr.mkAppN (raw.instantiateLift vals.reverse) rest).looseBVarsBounded j = true →
+      ∀ v ∈ vals, v.looseBVarsBounded j = true)
+    (hws : ∀ d, WScoped d (Expr.mkAppN (raw.instantiateLift vals.reverse) rest) →
+      ∀ v ∈ vals, WScoped d v)
+    (hn : ∀ d σ, Closing mode eager env d nv σ →
+      WScoped d (Expr.mkAppN (raw.instantiateLift vals.reverse) rest) →
+      ∀ j a, nv' = some j → vals.reverse[j]? = some a →
+      SuccField mode eager env d (a.instantiateLift σ)) :
+    OpenLe mode eager env nv B (Expr.mkAppN (raw.instantiateLift vals.reverse) rest)
+      (Expr.mkAppN t (vals ++ rest)) := by
+  sorry
 
 /-- **Under a λ** that will be applied. -/
 theorem OpenLe.lam (ty : Expr) {b b' : Expr} {m : Nat}
@@ -419,8 +437,8 @@ theorem unfoldDefinition_bounded (henv : EnvWF env) {e e₂ : Expr}
     (h : unfoldDefinition env e = some e₂) {k : Nat} (hb : e.looseBVarsBounded k = true) :
     e₂.looseBVarsBounded k = true := by
   obtain ⟨c, us, cv, v, hint, hf, hk, rfl⟩ := unfoldDefinition_inv h
-  rw [← mkAppN_getApp e, looseBVarsBounded_mkAppN] at hb
-  rw [looseBVarsBounded_mkAppN]
+  rw [← mkAppN_getApp e, bounded_mkAppN_iff] at hb
+  rw [bounded_mkAppN_iff]
   exact ⟨looseBVarsBounded_le (unfoldDefinition_value_wf henv hk us).2 (Nat.zero_le _), hb.2⟩
 
 /-- **δ**, where the term is no operation on literals (`hn`: at any instance and arguments). -/
@@ -606,7 +624,7 @@ theorem OpenLe.projFire (hμ : mode.verifiedChecks = true) (hE : LoopEnv env) {s
     refine .of_core (fun d hw => ?_) (fun k hb => ?_) (fun d σ _ _ _ => fire ?_ ?_)
     · simp only [WScoped] at hw; exact hw.getAppArgs m hmem
     · simp only [looseBVarsBounded] at hb
-      rw [← mkAppN_getApp c, looseBVarsBounded_mkAppN] at hb; exact hb.2 m hmem
+      rw [← mkAppN_getApp c, bounded_mkAppN_iff] at hb; exact hb.2 m hmem
     · exact whnf_ctor hE (isCtorApp_instantiateLift hctor σ)
         (by rw [isNatSuccApp_instantiateLift hf]; exact hs)
     · have hf' := getAppFn_instantiateLift hf σ 0
