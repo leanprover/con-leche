@@ -130914,8 +130914,9 @@ gf3-matrix-product's +3.4 %.
 Task #666's JIT, written out for landing behind `--[no-]loop-partial-evaluation` (rulings of
 2026-12-24: default on; the core theorems at every configuration in the verified mode, the
 capstones at the default flags; no turn-back retry).  **Not landed**: the checker is done and
-measured, the simulation proofs (`Verify/Cached/DiscC1`–`DiscC5`) are not repaired, because their
-relation cannot hold (below).  A ruling on the proof's architecture is needed.
+measured, the simulation proofs (`Verify/Cached/DiscC1`–`DiscC5`) are not repaired.  The first
+paragraphs record the first round; the second round, below, changed the checker so that it answers
+as the pure core does, and found one obstruction, which needs a ruling.
 
 **Configuration.**  `Cached.Config` (`mode`, `maxNatSize`, `loopPartialEval`) replaces the separate
 parameters of `checkDecls` and everything around it; a declaration's state is `CState.init cfg`.
@@ -130946,7 +130947,7 @@ specialised recursor turned back is not needed: all of Mathlib is accepted witho
 term headed by a specialised recursor is compared by its arguments where the other side has the
 same head, else through the recursor behind it (`defeqSpecI`).
 
-**Numbers** (instructions:u, one run, against `agent/682-config`, which computes as master does):
+**Numbers of the first round** (instructions:u, one run, against `agent/682-config`, which computes as master does):
 
 | stream | master | flag on | flag off |
 |---|---|---|---|
@@ -130971,40 +130972,94 @@ Peak RSS on Mathlib 4.43 GiB against 4.21.
 `--no-loop-partial-evaluation`.  All 858 arena and end-to-end fixtures have their verdicts with
 the flag on, the flag off, and with `--trusted`.
 
-**Why the proof does not go through as ruled.**  The ruling: each firing equals the original
-recursor's reduction, in whatever relation the existing proofs need.  They need *equality with the
-pure run*: a memo clause of `CSOK` says `whnf .verified eager env d k = .ok v`, for the very `v`
-the cached core stored.  A specialised firing returns another head normal form of the same term
-(its rule was normalised once, further than the plain step goes), and which form depends on the
-state: on what was already found to loop.  The pure core is a function without state, so no
-equation with it holds.  What does hold is a reduction derivation: with every specialised recursor
-unfolded, `Red env d e v` (`Rules/Rel.lean`), by the stored ι rule, then the reduction of the
-rule's body, whose steps (β, ζ, ι without certificates, projection, δ, `Nat` literals) commute
-with substituting the fields.  Everything the model tier uses of a `whnf` answer it takes from
-that derivation.
+**Second round (2026-12-24, on 7f004a6c7): `whnf` answers as the pure core does.**  The first round
+concluded that a specialised firing cannot equal the pure run.  That was a fact about its code, not
+about the method.  Rerunning every closed `whnf` answer plainly (branch `agent/682-probe`) showed
+1,395 differences in 1.33 million answers on Init; reading the code found more.  Five sources, all
+removed:
 
-Three ways to use it:
+1. *A structure as scrutinee.*  The plain step rescues it by projections of the unreduced scrutinee
+   (lean4#15351); the rule's normalisation reduced it.  It stays as it is now
+   (`headNormalisedFirst`), and the firing rescues it.
+2. *Stuck answers.*  Plain `whnf` answers with the scrutinee as it was.  A chain that ends stuck is
+   run again without specialisation (`isStuckAnswer`, `whnfI`); inner answers come from the memos.
+   13,079 reruns on Init, 0.4 % of its instructions.
+3. *`Nat.succ t` as open scrutinee.*  It head-normalises to a literal where `t` does, so its field is
+   `2`, not `1 + 1`.  It fires only where `t` is the field of the rule for `Nat.succ`
+   (`openMajorView`).
+4. *A literal operation short of an argument.*  A loop with the value `Nat.add Nat.zero`, applied to
+   `Nat.zero`, answered `Nat.zero` for the literal `0`: the operation was unfolded in the rule.  It
+   waits for its arguments (`isPendingLitOp`).  No stream shows this one.
+5. *The eager tower* shared the loops' tables with the plain one, though a rule can rest on a
+   comparison's verdict (K).  The tables are part of `ModeMemos`.
 
-1. **An answer table for `whnf` in the pure core.**  The pure knot takes a table of `whnf` answers
-   and uses the table's entry where there is one; the assumption on the table is that every entry
-   is a reduction (`Red`).  The table is the declaration's final `whnf` memo.  The simulation of
-   everything but `whnf`'s own loop stays an equality, the bridge gets one case, and the loops are
-   proved against `Red` alone.  With the flag off the table is empty.  It needs specialised
-   recursors confined to `whnf`'s loop, since otherwise inference and comparison see terms the pure
-   core does not have.  Branch `agent/682-loop-pe-separate` (f1919b11e) does that, with memos of
-   the loop's own: Mathlib +3.0 %, init-full −0.5 %, gf3-matrix-product +4.7 %,
-   grind-field-kernel-cancel −32.7 %, magma −40 … −85 %; four small sharing streams get 3 to 6
-   times slower (0.1 to 0.6 G: discarded-argument, discarded-argument-match, refute-cheap-last,
-   shared-subterm).
-2. **The cached core proved against the rules directly**, without the pure core in between: every
-   triple's post is a derivation.  It takes the faster checker as it is, but rewrites the
-   simulation of the whole core (`DiscC1`–`DiscC5`, `KnotC`, the bridges) and leaves the pure core
-   without a reader.
-3. **A nondeterministic pure core**: its monad answers with a set of values.  It keeps a
-   specification in the loop but touches every proof that inverts a pure run.
+Specialised recursors do not leave `whnf`'s loop (from f1919b11e): inference and comparison never
+see one, and `defeqSpecI` is gone.  A term on its way out is unfolded (`unspecM`), and found again
+when it comes back (`LoopState.inC`), and an unfolded prefix is known to be specialised (`specIx`);
+without these two, four small sharing streams were 3 to 6 times slower.  The constants carry a level parameter, so that the cached flag `Expr.hasLP` tells a term
+without one (−2.9 % on init-full).
 
-Estimates only; none is tried.  The lane recommends 1.
+*Not taken: specialised recursors visible to inference and comparison* (the first round's code).
+Dropped on reading, not measured with the five fixes: comparison and inference read syntax at every
+step (`a == b`, a projection at the head, the head constants' names), where a folded recursor answers
+differently from its unfolding, so its verdicts are not the pure core's by any local argument.  The
+gain at stake is the 1.4 points on Mathlib between the two rounds.
 
-**Open besides the proof:** the +1.7 % on Mathlib; the flag-off cost on the perf streams
-(about 1 %, 2.5 % at most); `OVERVIEW.md` describes the feature as part of the verified checker,
-which is true only once the proof is there.
+The probe, extended to inference, comparison and errors, finds no difference: on Init and 19 other
+streams 635,951 `whnf` answers, 1,319,167 inferences, 1,909,818 comparisons (the run on
+discarded-argument-chain hit its time limit; none in the part it did).
+
+| stream | flag on, first round | flag on | flag off |
+|---|---|---|---|
+| mathlib-full | +1.7 % | +3.1 % | +0.4 % |
+| init-full | −3.5 % | −0.5 % | +1.2 % |
+| grind-field-kernel-cancel | −35.0 % | −31.3 % | +4.6 % |
+| gf3-matrix-product | +4.0 % | +4.2 % | +0.1 % |
+| magma-list-deep n21 / n36 | −78.6 / −85.7 % | −77.9 / −85.2 % | +1.6 / +1.6 % |
+| magma-list-pair n7 / n21 | −54.6 / −49.1 % | −51.0 / −45.8 % | +1.7 / +1.6 % |
+| magma-string-n4 / -pair-n9 | −1.7 / −54.2 % | +0.3 / −52.0 % | +0.9 / +1.3 % |
+| shared-subterm | −14.4 % | −6.3 % | +3.7 % |
+| discarded-argument / -chain / -match | +2.2 / +13.1 / +15.3 % | +6.8 / +8.9 / +17.3 % | +2.0 / +2.4 / +1.6 % |
+| refute-cheap-last | +12.7 % | +16.3 % | +1.9 % |
+
+**The obstruction to the equality: the pure `whnf` counts its δ steps.**  `whnfLoop` runs on the
+budget `whnfLoopFuel = 2^62` and answers `.error (.internal …)` past it.  A specialised rule hides
+the steps its normalisation took from every firing after the first.  So the cached core can accept
+where the pure core runs out:
+
+    def dl (b : Bool) : Bool := b
+    def l1 (k : Nat) (b : Bool) : Bool := Nat.rec b (fun _ ih => dl ih) k
+    def l2 (k : Nat) (b : Bool) : Bool := Nat.rec b (fun _ ih => l1 k ih) k
+    example : l2 2147483649 true = true := Eq.refl true
+
+Head-normalising `l2 k true` is one chain of more than k² δ steps, here more than 2^62: the pure core
+has no answer.  The rule of `l2`'s loop is normalised once, in k steps, to the loop's own induction
+hypothesis, and then fires k times.  Measured, flag on, whole run: k = 1000, 2000, 4000, 100000 take
+0.076, 0.121, 0.213, 4.67 G instructions, linear in k; flag off 18.7, 74.9, 299 G, quadratic, and a
+time-out.  The instance itself was not run (about 10^14 instructions by that line, and memory for
+its memos); the theorem would be stated for every input, so it is false.  In the
+proof this is the δ step: `whnf e₂ = .ok v` for the unfolding `e₂` of `e` does not give
+`whnf e = .ok v`, one step more on the same budget, and the main lemma (normalising a rule's body
+before substituting does not change `whnf`) composes exactly such steps.
+
+The budget is not needed where it stands: the pure knot is a least fixed point
+(`Kernel/TypeChecker.lean`), so its `whnf` can hand the next step to the knot itself,
+`whnfStep r env depth (r.whnf depth) e`, as `whnfCore` already does.  The cached loop keeps its
+budget, which can only refuse.  That drops `whnfLoop` and `whnfLoopFuel` from the specification
+and changes the lemmas about them (`KnotPres`, `Deep`, `BetaSpine`, `InferLemmas`, `RedBridge`,
+`DiscC4`).  It is a change to the pure core, which the ruling keeps as it is, so it needs a ruling.
+The alternative, counting the hidden steps in the checker to refuse on the same input, exists for
+the proof alone.
+
+**The plan for the proof after that** (not started in Lean).  `Unf S s t`: the term `s` with the
+specialised recursors of `S` unfolded is `t`.  `LE t q`: for all closed values of the loose
+variables and all further arguments, if `whnf` of `q` has an answer that is not stuck, `whnf` of `t`
+has the same one.  Each table of `LoopState` holds pairs related by `LE`; the main lemma is that
+`LE` holds between a body and its normal form.  It is closed under application, projection and the
+scrutinee of a recursor by its definition.  Three places in the checker still take more from an
+answer inside the loop than `LE` gives, though the probe shows no difference: a closed scrutinee
+`Nat.succ t` (that `t` is no literal), a literal operation unfolded because an argument was no literal
+inside the loop, and answers stored in the plain memos before the first recursor is specialised.
+
+**Open:** the ruling above; the proof (`DiscC1`–`DiscC5` do not build); `OVERVIEW.md` describes the
+feature as part of the verified checker, which is true only once the proof is there.
