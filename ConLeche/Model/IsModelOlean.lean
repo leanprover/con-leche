@@ -9,6 +9,10 @@ import ConLeche.Model.IsModelRename
 public import ConLeche.OleanInputAxioms
 import ConLeche.Verify.OleanAxioms
 import ConLeche.Verify.Frontend.Prepare
+import ConLeche.Verify.Cached.PureRun
+import ConLeche.Verify.Cached.PushChain
+import ConLeche.Semantics.DeclWF
+import ConLeche.Verify.Driver.Oleans
 
 public section
 
@@ -73,7 +77,32 @@ theorem oleans_isModelWithAxioms (V : Type w) [SetTheory V]
   have hsp : (sp : Olean.Roots).bare = sp := by rw [← hR]; rfl
   obtain ⟨M, G, EG, runG, ⟨-, m, -, -, hag⟩, hG⟩ := Model.checkDecls_goodRun V rfl rfl hchk
   refine ⟨M, fun e he hs c hc => ?_⟩
-  -- the record that stores the constant
-  sorry
+  -- the record that stores the constant, among those the fold checked
+  obtain ⟨d, hd, hn, hcov⟩ := Olean.readOleansAt_covers_entry hsp hrd he hc
+  obtain ⟨n, fe, r', -, -⟩ := Cached.checkDecls_run _ hchk
+  have run := (Cached.DeclsRun.pureRun rfl r' rfl Semantics.EnvWF.empty).1
+  have hd' := Array.mem_toList_iff.mpr (Array.mem_map_of_mem (f := Cached.fillDecl
+    (Driver.fillOf sp fs rd.values)) (Frontend.mem_prepareD (pre := pre)
+      (used := Driver.usedOf (some (sp, rd))) hd))
+  have hbn : basisNamesOk d = true := by
+    have := run.basisNamesOk _ hd'
+    cases d <;> exact this
+  obtain ⟨c', hc', hst⟩ := hcov hbn
+  -- it is a good one: its axioms are the constant's
+  have hgood := hG _ hd' fun a ha => hs a (Olean.axiomOf_entries (sp := sp) (fs := fs) F
+    (fun hg => Olean.merged_source hsp hrd hvals hg) (fun d'' hd'' => ?_) ha d hd rfl e hn)
+  · refine isModel_of_agree (R := (· = c)) m (RecordsStored.mono (runG.recordsStored
+      ((runG.chain (Cached.PushChain.refl _)).2.2.1 List.nodup_nil)) fun r hr => ?_) hag c rfl
+    subst hr
+    exact ⟨c', mem_constantsOf.mpr ⟨_, hgood, by cases d <;> exact hc'⟩, hst⟩
+  · -- every checked record is the reader's or the prelude's
+    obtain ⟨d₀, hd₀, rfl⟩ := Array.mem_map.mp (Array.mem_toList_iff.mp hd'')
+    obtain ⟨extra, hex, hperm⟩ := Frontend.prepareD_perm pre rd.decls
+      (Driver.usedOf (some (sp, rd)))
+    rcases List.mem_append.mp (hperm.mem_iff.mp (Array.mem_toList_iff.mpr hd₀)) with h | h
+    · exact .inl ⟨d₀, Array.mem_toList_iff.mp h, rfl⟩
+    · obtain ⟨n, hn, hb⟩ := builtinPreludeE_names hpre d₀ (hex d₀ h)
+      exact .inr (Model.checkDecls_builtin rfl rfl hchk hd''
+        ⟨n, by rw [Driver.names_fillDecl]; exact hn, hb⟩)
 
 end ConLeche
