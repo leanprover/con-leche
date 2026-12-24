@@ -466,4 +466,138 @@ theorem unspec_bounded (hO : OutsOK S) {e : Expr} {k : Nat} (h : SpecOK S e 0)
     (hb : e.looseBVarsBounded k = true) : (unspec S e).looseBVarsBounded k = true :=
   unspecL_bounded hO (as := []) h hb (by simp)
 
+/-! ## Every parameter is used -/
+
+/-- Every parameter of a specialised recursor occurs in what it stands for. -/
+@[expose] def OutsFull (S : Array SpecRec) : Prop :=
+  ∀ (j : Nat) (sr : SpecRec), S[j]? = some sr → ∀ i < sr.k, sr.out.hasLooseBVar i = true
+
+theorem foldl_proj_hasLooseBVar {j : Nat} : ∀ (ps : List (Name × Nat)) (e : Expr),
+    (ps.foldl (fun e (p : Name × Nat) => Expr.proj p.1 p.2 e) e).hasLooseBVar j = e.hasLooseBVar j
+  | [], _ => rfl
+  | p :: ps, e => (foldl_proj_hasLooseBVar ps (.proj p.1 p.2 e)).trans (by simp [hasLooseBVar])
+
+theorem foldl_proj_WScoped {d : Nat} : ∀ (ps : List (Name × Nat)) (e : Expr),
+    WScoped d (ps.foldl (fun e (p : Name × Nat) => Expr.proj p.1 p.2 e) e) ↔ WScoped d e
+  | [], _ => Iff.rfl
+  | p :: ps, e => (foldl_proj_WScoped ps (.proj p.1 p.2 e)).trans (by simp [WScoped])
+
+/-- An argument of `sr.term as`: a parameter, one up to the major premise, or a further one. -/
+theorem SpecRec.arg_cases {sr : SpecRec} {as : List Expr} {a : Expr} (ha : a ∈ as) :
+    (∃ i, i < sr.k ∧ (as.take sr.k).reverse[i]? = some a) ∨ a ∈ as.drop sr.k := by
+  rw [← List.take_append_drop sr.k as] at ha
+  rcases List.mem_append.mp ha with ha | ha
+  · obtain ⟨i, hi⟩ := List.getElem?_of_mem (List.mem_reverse.mpr ha)
+    refine .inl ⟨i, ?_, hi⟩
+    have := (List.getElem?_eq_some_iff.mp hi).1
+    simp at this; omega
+  · exact .inr ha
+
+/-- The arguments of `sr.term as` past the parameters occur as they are. -/
+theorem SpecRec.term_rest {P : Expr → Prop} {sr : SpecRec} {as : List Expr}
+    (happ : ∀ f args, P (mkAppN f args) → P f ∧ ∀ a ∈ args, P a)
+    (hproj : ∀ (ps : List (Name × Nat)) (e : Expr), P (ps.foldl (fun e (p : Name × Nat) => Expr.proj p.1 p.2 e) e) → P e)
+    (h : P (sr.term as)) : P (sr.out.instantiateLift (as.take sr.k).reverse) ∧
+      ∀ a ∈ as.drop sr.k, P a := by
+  unfold SpecRec.term at h
+  simp only at h
+  split at h
+  · exact happ _ _ h
+  · have h₁ := happ _ _ h
+    have h₂ := happ _ _ (hproj _ _ h₁.1)
+    refine ⟨h₂.1, fun a ha => ?_⟩
+    rw [← List.take_append_drop (sr.majorPos + 1 - sr.k) (as.drop sr.k)] at ha
+    rcases List.mem_append.mp ha with ha | ha
+    · exact h₂.2 a ha
+    · rw [List.drop_drop] at ha
+      refine h₁.2 a ?_
+      rwa [show sr.k + (sr.majorPos + 1 - sr.k) = sr.majorPos + 1 by unfold SpecRec.majorPos; omega] at ha
+
+theorem SpecRec.term_WScoped {sr : SpecRec} (hf : ∀ i < sr.k, sr.out.hasLooseBVar i = true)
+    {as : List Expr} {d : Nat} (h : WScoped d (sr.term as)) : ∀ a ∈ as, WScoped d a := by
+  have hr := SpecRec.term_rest (P := WScoped d) (fun f args h => WScoped_mkAppN_iff.mp h)
+    (fun ps e h => (foldl_proj_WScoped ps e).mp h) h
+  intro a ha
+  rcases SpecRec.arg_cases (sr := sr) ha with ⟨i, hi, hv⟩ | ha
+  · exact WScoped_value hv sr.out 0 (by rw [Nat.zero_add]; exact hf i hi) hr.1
+  · exact hr.2 a ha
+
+theorem SpecRec.term_args_bounded {sr : SpecRec} (hf : ∀ i < sr.k, sr.out.hasLooseBVar i = true)
+    {as : List Expr} {k : Nat} (h : (sr.term as).looseBVarsBounded k = true) :
+    ∀ a ∈ as, a.looseBVarsBounded k = true := by
+  have hr := SpecRec.term_rest (P := (·.looseBVarsBounded k = true))
+    (fun f args h => bounded_mkAppN_iff.mp h) (fun ps e h => by rwa [foldl_proj_bounded] at h) h
+  intro a ha
+  rcases SpecRec.arg_cases (sr := sr) ha with ⟨i, hi, hv⟩ | ha
+  · exact bounded_value hv sr.out 0 k (by rw [Nat.zero_add]; exact hf i hi) (by rw [Nat.zero_add]; exact hr.1)
+  · exact hr.2 a ha
+
+theorem SpecRec.term_hasLooseBVar {sr : SpecRec} (hf : ∀ i < sr.k, sr.out.hasLooseBVar i = true)
+    {as : List Expr} {j : Nat} {a : Expr} (ha : a ∈ as) (hj : a.hasLooseBVar j = true) :
+    (sr.term as).hasLooseBVar j = true := by
+  have key : (sr.out.instantiateLift (as.take sr.k).reverse).hasLooseBVar j = true ∨ a ∈ as.drop sr.k := by
+    rcases SpecRec.arg_cases (sr := sr) ha with ⟨i, hi, hv⟩ | ha
+    · left
+      have := hasLooseBVar_instantiateLift hv hj sr.out 0 (by rw [Nat.zero_add]; exact hf i hi)
+      rwa [Nat.zero_add] at this
+    · exact .inr ha
+  unfold SpecRec.term
+  simp only
+  split
+  · exact hasLooseBVar_mkAppN.mpr (key.imp id fun h => ⟨a, h, hj⟩)
+  · rw [hasLooseBVar_mkAppN, foldl_proj_hasLooseBVar, hasLooseBVar_mkAppN]
+    rcases key with h | h
+    · exact .inl (.inl h)
+    · rw [← List.take_append_drop (sr.majorPos + 1 - sr.k) (as.drop sr.k)] at h
+      rcases List.mem_append.mp h with h | h
+      · exact .inl (.inr ⟨a, h, hj⟩)
+      · rw [List.drop_drop, show sr.k + (sr.majorPos + 1 - sr.k) = sr.majorPos + 1 by
+          unfold SpecRec.majorPos; omega] at h
+        exact .inr ⟨a, h, hj⟩
+
+/-- **Unfolding keeps the variables.** -/
+theorem unspecL_hasLooseBVar (hF : OutsFull S) : ∀ {e : Expr} {as : List Expr} {j : Nat},
+    SpecOK S e as.length → (e.hasLooseBVar j = true ∨ ∃ a ∈ as, a.hasLooseBVar j = true) →
+      (unspecL S e as).hasLooseBVar j = true := by
+  intro e
+  induction e with
+  | app f a ihf iha =>
+    intro as j h hj
+    refine ihf (as := unspecL S a [] :: as) h.1 ?_
+    rcases hj with hj | ⟨b, hb, hj⟩
+    · simp only [hasLooseBVar, Bool.or_eq_true] at hj
+      exact hj.imp id fun hj => ⟨_, .head _, iha (as := []) h.2 (.inl hj)⟩
+    · exact .inr ⟨b, .tail _ hb, hj⟩
+  | fvar i ty =>
+    intro as j h hj
+    simp only [unspecL]
+    cases hn : specNum? (.fvar i ty) with
+    | none => exact hasLooseBVar_mkAppN.mpr hj
+    | some k =>
+      obtain ⟨sr, hs, -⟩ := h k hn
+      simp only [Option.bind_some, hs]
+      rcases hj with hj | ⟨a, ha, hj⟩
+      · simp [hasLooseBVar] at hj
+      · exact SpecRec.term_hasLooseBVar (hF k sr hs) ha hj
+  | lam t b ih₁ ih₂ | forallE t b ih₁ ih₂ =>
+    intro as j h hj
+    simp only [unspecL]
+    refine hasLooseBVar_mkAppN.mpr (hj.imp (fun hj => ?_) id)
+    simp only [hasLooseBVar, Bool.or_eq_true] at hj ⊢
+    exact hj.imp (fun hj => ih₁ (as := []) h.1 (.inl hj)) fun hj => ih₂ (as := []) h.2 (.inl hj)
+  | letE t v b ih₁ ih₂ ih₃ =>
+    intro as j h hj
+    simp only [unspecL]
+    refine hasLooseBVar_mkAppN.mpr (hj.imp (fun hj => ?_) id)
+    simp only [hasLooseBVar, Bool.or_eq_true] at hj ⊢
+    exact hj.imp (Or.imp (fun hj => ih₁ (as := []) h.1 (.inl hj))
+      fun hj => ih₂ (as := []) h.2.1 (.inl hj)) fun hj => ih₃ (as := []) h.2.2 (.inl hj)
+  | proj sn i b ih =>
+    intro as j h hj
+    simp only [unspecL]
+    refine hasLooseBVar_mkAppN.mpr (hj.imp (fun hj => ?_) id)
+    simp only [hasLooseBVar] at hj ⊢
+    exact ih (as := []) h (.inl hj)
+  | _ => intro as j _ hj; exact hasLooseBVar_mkAppN.mpr hj
+
 end ConLeche.Cached

@@ -187,7 +187,7 @@ theorem getSpecM_run {c : Name} {us : List Level} {mI rP : Nat} {isK : Bool} {ru
       conv => lhs; rw [← List.map_id pre.toList]
       refine List.map_congr_left fun a ha => ?_
       refine (instantiateLift_eq_self (bounded_of_loose fun j hj => ?_)).symm
-      have := (prefixBVars_spec pre.toList).2 a ha j hj
+      have := (prefixBVars_spec pre.toList).2.1 a ha j hj
       rw [show prefixBVars pre.toList = [] from h0] at this
       exact absurd this List.not_mem_nil
     · simp only [Array.toList_map, pre']
@@ -201,7 +201,7 @@ theorem getSpecM_run {c : Name} {us : List Level} {mI rP : Nat} {isK : Bool} {ru
     obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hb
     by_cases h0 : ps' = []
     · have hcl : c.looseBVarsBounded 0 = true := bounded_of_loose fun j hj => by
-        have := (prefixBVars_spec pre.toList).2 c hc j hj
+        have := (prefixBVars_spec pre.toList).2.1 c hc j hj
         rw [show prefixBVars pre.toList = [] from h0] at this
         exact absurd this List.not_mem_nil
       rw [instantiateLift_eq_self hcl]
@@ -211,7 +211,7 @@ theorem getSpecM_run {c : Name} {us : List Level} {mI rP : Nat} {isK : Bool} {ru
           obtain ⟨n, rfl, hn⟩ := renumber_mem hv
           simpa [looseBVarsBounded] using hn h0) c 0
         (bounded_of_loose fun j hj => by
-          obtain ⟨q, hq⟩ := List.getElem?_of_mem ((prefixBVars_spec pre.toList).2 c hc j hj)
+          obtain ⟨q, hq⟩ := List.getElem?_of_mem ((prefixBVars_spec pre.toList).2.1 c hc j hj)
           have := (List.getElem?_eq_some_iff.mp (renumber_get (prefixBVars_spec pre.toList).1 hq)).1
           simp only [ps'] at *
           omega)
@@ -288,7 +288,7 @@ theorem getSpecM_run {c : Name} {us : List Level} {mI rP : Nat} {isK : Bool} {ru
     have hmap : pre'.map (unspec (S.push sr)) = pre'.map (unspec S) :=
       unspec_map_grow hSle hok'
     have hwf : SpecWF env (S.push sr) sr := by
-      refine ⟨hf.stored, hf.le, hf.noCert, ?_, ?_, ?_, ?_, ⟨sr, hget, rfl⟩⟩
+      refine ⟨hf.stored, hf.le, hf.noCert, ?_, ?_, ?_, ?_, ?_, ⟨sr, hget, rfl⟩⟩
       · show P.size = rP
         rw [← Array.length_toList, show P.toList = pre' from hpre']; simp [pre', hpre]
       · show ∀ a ∈ P.toList, _
@@ -297,6 +297,21 @@ theorem getSpecM_run {c : Name} {us : List Level} {mI rP : Nat} {isK : Bool} {ru
         rw [show P.toList = pre' from hpre', hmap]; exact hbd'
       · show unspec S (mkAppN (.const c us) pre') = _
         rw [show sr.pre.toList = pre' from hpre', hmap, hkeyu]
+      · show ∀ j < ps'.length, ∃ a ∈ P.toList.map _, _
+        rw [show P.toList = pre' from hpre', hmap]
+        intro j hj
+        obtain ⟨hnd, -, hocc⟩ := prefixBVars_spec pre.toList
+        have hq : ps'[ps'.length - 1 - j]? = some ps'[ps'.length - 1 - j] :=
+          List.getElem?_eq_getElem (by omega)
+        obtain ⟨a, ha, hv⟩ := hocc _ (List.mem_of_getElem? hq)
+        have hr := renumber_get hnd hq
+        rw [show ps'.length - 1 - (ps'.length - 1 - j) = j by omega] at hr
+        have hocc' := hasLooseBVar_instantiateLift (j := j) hr (by simp [hasLooseBVar]) a 0
+          (by rwa [Nat.zero_add])
+        rw [Nat.zero_add] at hocc'
+        have hin : a.instantiateLift (renumber ps') ∈ pre' := List.mem_map.mpr ⟨a, ha, rfl⟩
+        exact ⟨_, List.mem_map.mpr ⟨_, hin, rfl⟩,
+          unspecL_hasLooseBVar hs.loops.fulls (as := []) (hok' _ hin) (.inl hocc')⟩
     have hL := hs₁.loops.push hE (sr := sr) hwf
     refine ⟨⟨hs₁.setLoops { hL with specIx := fun e k i hi => ?_ }, hSle, rfl⟩, rfl, sr, hget, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
@@ -350,7 +365,7 @@ theorem getProjSpecM_run {i : Nat} {sr : SpecRec} {sn : Name} {j i' : Nat} {s s'
     have hget : (s.loops.specs.push sr')[s.loops.specs.size]? = some sr' := by simp
     have hw := (hs.loops.specs i sr hi).grow hSle
     have hwf : SpecWF env (s.loops.specs.push sr') sr' :=
-      ⟨hw.stored, hw.le, hw.noCert, hw.size, hw.ok, hw.bd, hw.out, by
+      ⟨hw.stored, hw.le, hw.noCert, hw.size, hw.ok, hw.bd, hw.out, hw.full, by
         obtain ⟨r, h₁, h₂⟩ := hw.root; exact ⟨r, h₁, h₂⟩⟩
     have hL := hs.loops.push hE hwf
     refine ⟨⟨hs.setLoops { hL with projIx := fun k sn' j' k' hk => ?_ }, hSle, rfl⟩, hget⟩

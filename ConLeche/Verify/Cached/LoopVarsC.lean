@@ -25,11 +25,12 @@ abbrev VarsM := StateM (Std.HashMap (Expr × Nat) Unit × Std.HashMap Nat Unit)
   ∀ (e : Expr) (d : Nat), m.1.contains (e, d) = true → ∀ j, e.hasLooseBVar (d + j) = true →
     m.2.contains j = true
 
-/-- The walk of `e` at `d`: it keeps `VarsOK` and the set, and adds `e`'s variables. -/
+/-- The walk of `e` at `d`: it keeps `VarsOK` and the set, and adds `e`'s variables, no others. -/
 @[expose] def VarsStep (e : Expr) (d : Nat)
     (m m' : Std.HashMap (Expr × Nat) Unit × Std.HashMap Nat Unit) : Prop :=
   VarsOK m' ∧ (∀ j, m.2.contains j = true → m'.2.contains j = true) ∧
-    ∀ j, e.hasLooseBVar (d + j) = true → m'.2.contains j = true
+    (∀ j, e.hasLooseBVar (d + j) = true → m'.2.contains j = true) ∧
+    ∀ j, m'.2.contains j = true → m.2.contains j = true ∨ e.hasLooseBVar (d + j) = true
 
 /-- The cutoff and the visited test in front of a node's own walk. -/
 theorem varsStep_enter {e : Expr} {d : Nat} {X : VarsM Unit}
@@ -41,11 +42,11 @@ theorem varsStep_enter {e : Expr} {d : Nat} {X : VarsM Unit}
   · rename_i hc
     exact ⟨hm, fun _ h => h, fun j hj => by
       rw [Expr.hasLooseBVar_eq_false_of_bound _ _ (by rw [← Expr.bvarB_eq]; omega)] at hj
-      exact nomatch hj⟩
+      exact absurd hj Bool.false_ne_true, fun _ h => .inl h⟩
   · show VarsStep e d m ((if m.1.contains (e, d) = true then pure () else X : VarsM Unit) m).2
     split
     · rename_i hv
-      exact ⟨hm, fun _ h => h, hm e d hv⟩
+      exact ⟨hm, fun _ h => h, hm e d hv, fun _ h => .inl h⟩
     · exact hX
 
 /-- A visited node. -/
@@ -55,7 +56,7 @@ theorem VarsStep.visit {e : Expr} {d : Nat}
   refine ⟨fun e' d' hv j hj => ?_, h.2.1, h.2.2⟩
   simp only [Std.HashMap.contains_insert, Bool.or_eq_true, beq_iff_eq, Prod.mk.injEq] at hv
   rcases hv with ⟨rfl, rfl⟩ | hv
-  · exact h.2.2 j hj
+  · exact h.2.2.1 j hj
   · exact h.1 e' d' hv j hj
 
 theorem looseBVarsGo_step : ∀ (e : Expr) (d : Nat)
@@ -66,33 +67,52 @@ theorem looseBVarsGo_step : ∀ (e : Expr) (d : Nat)
   | bvar i =>
     intro d m hm
     rw [looseBVarsGo]
+    by_cases hc : (Expr.bvar i).bvarB ≤ d
+    · simp only [hc, ↓reduceIte]
+      exact ⟨hm, fun _ h => h, fun j hj => by
+        rw [Expr.hasLooseBVar_eq_false_of_bound _ _ (by rw [← Expr.bvarB_eq]; omega)] at hj
+        exact absurd hj Bool.false_ne_true, fun _ h => .inl h⟩
+    have hd : d ≤ i := by
+      rw [Expr.bvarB_eq] at hc; simp only [Expr.bvarBound] at hc; omega
     refine varsStep_enter hm ?_
     show VarsStep _ d m (m.1, m.2.insert (i - d) ())
-    refine ⟨fun e' d' hv j hj => ?_, fun j hj => ?_, fun j hj => ?_⟩
+    refine ⟨fun e' d' hv j hj => ?_, fun j hj => ?_, fun j hj => ?_, fun j hj => ?_⟩
     · have := hm e' d' hv j hj
       simp [Std.HashMap.contains_insert, this]
     · simp [Std.HashMap.contains_insert, hj]
     · simp only [hasLooseBVar, beq_iff_eq] at hj
       simp [Std.HashMap.contains_insert]; left; omega
+    · simp only [Std.HashMap.contains_insert, Bool.or_eq_true, beq_iff_eq] at hj
+      rcases hj with hj | hj
+      · right; simp only [hasLooseBVar, beq_iff_eq]; omega
+      · exact .inl hj
   | app f a ih₁ ih₂ =>
     intro d m hm
     rw [looseBVarsGo]
     refine varsStep_enter hm (VarsStep.visit (m' := (looseBVarsGo a d (looseBVarsGo f d m).2).2) ?_)
     have h₁ := ih₁ d m hm
     have h₂ := ih₂ d _ h₁.1
-    refine ⟨h₂.1, fun j hj => h₂.2.1 j (h₁.2.1 j hj), fun j hj => ?_⟩
-    simp only [hasLooseBVar, Bool.or_eq_true] at hj
-    exact hj.elim (fun h => h₂.2.1 j (h₁.2.2 j h)) (h₂.2.2 j)
+    refine ⟨h₂.1, fun j hj => h₂.2.1 j (h₁.2.1 j hj), fun j hj => ?_, fun j hj => ?_⟩
+    · simp only [hasLooseBVar, Bool.or_eq_true] at hj
+      exact hj.elim (fun h => h₂.2.1 j (h₁.2.2.1 j h)) (h₂.2.2.1 j)
+    · simp only [hasLooseBVar, Bool.or_eq_true]
+      rcases h₂.2.2.2 j hj with h | h
+      · exact (h₁.2.2.2 j h).imp id .inl
+      · exact .inr (.inr h)
   | lam t b ih₁ ih₂ | forallE t b ih₁ ih₂ =>
     intro d m hm
     rw [looseBVarsGo]
     refine varsStep_enter hm (VarsStep.visit (m' := (looseBVarsGo b (d + 1) (looseBVarsGo t d m).2).2) ?_)
     have h₁ := ih₁ d m hm
     have h₂ := ih₂ (d + 1) _ h₁.1
-    refine ⟨h₂.1, fun j hj => h₂.2.1 j (h₁.2.1 j hj), fun j hj => ?_⟩
-    simp only [hasLooseBVar, Bool.or_eq_true] at hj
-    exact hj.elim (fun h => h₂.2.1 j (h₁.2.2 j h))
-      (fun h => h₂.2.2 j (by rwa [show d + 1 + j = d + j + 1 by omega]))
+    refine ⟨h₂.1, fun j hj => h₂.2.1 j (h₁.2.1 j hj), fun j hj => ?_, fun j hj => ?_⟩
+    · simp only [hasLooseBVar, Bool.or_eq_true] at hj
+      exact hj.elim (fun h => h₂.2.1 j (h₁.2.2.1 j h))
+        (fun h => h₂.2.2.1 j (by rwa [show d + 1 + j = d + j + 1 by omega]))
+    · simp only [hasLooseBVar, Bool.or_eq_true]
+      rcases h₂.2.2.2 j hj with h | h
+      · exact (h₁.2.2.2 j h).imp id .inl
+      · exact .inr (.inr (by rwa [show d + 1 + j = d + j + 1 by omega] at h))
   | letE t v b ih₁ ih₂ ih₃ =>
     intro d m hm
     rw [looseBVarsGo]
@@ -101,36 +121,50 @@ theorem looseBVarsGo_step : ∀ (e : Expr) (d : Nat)
     have h₁ := ih₁ d m hm
     have h₂ := ih₂ d _ h₁.1
     have h₃ := ih₃ (d + 1) _ h₂.1
-    refine ⟨h₃.1, fun j hj => h₃.2.1 j (h₂.2.1 j (h₁.2.1 j hj)), fun j hj => ?_⟩
-    simp only [hasLooseBVar, Bool.or_eq_true] at hj
-    rcases hj with (h | h) | h
-    · exact h₃.2.1 j (h₂.2.1 j (h₁.2.2 j h))
-    · exact h₃.2.1 j (h₂.2.2 j h)
-    · exact h₃.2.2 j (by rwa [show d + 1 + j = d + j + 1 by omega])
+    refine ⟨h₃.1, fun j hj => h₃.2.1 j (h₂.2.1 j (h₁.2.1 j hj)), fun j hj => ?_, fun j hj => ?_⟩
+    · simp only [hasLooseBVar, Bool.or_eq_true] at hj
+      rcases hj with (h | h) | h
+      · exact h₃.2.1 j (h₂.2.1 j (h₁.2.2.1 j h))
+      · exact h₃.2.1 j (h₂.2.2.1 j h)
+      · exact h₃.2.2.1 j (by rwa [show d + 1 + j = d + j + 1 by omega])
+    · simp only [hasLooseBVar, Bool.or_eq_true]
+      rcases h₃.2.2.2 j hj with h | h
+      · rcases h₂.2.2.2 j h with h | h
+        · exact (h₁.2.2.2 j h).imp id fun h => .inl (.inl h)
+        · exact .inr (.inl (.inr h))
+      · exact .inr (.inr (by rwa [show d + 1 + j = d + j + 1 by omega] at h))
   | proj sn i b ih =>
     intro d m hm
     rw [looseBVarsGo]
     refine varsStep_enter hm ?_
     have h := ih d m hm
-    exact ⟨h.1, h.2.1, fun j hj => h.2.2 j (by simpa [hasLooseBVar] using hj)⟩
+    exact ⟨h.1, h.2.1, fun j hj => h.2.2.1 j (by simpa [hasLooseBVar] using hj),
+      fun j hj => by simpa [hasLooseBVar] using h.2.2.2 j hj⟩
   | _ =>
     intro d m hm
     rw [looseBVarsGo.eq_def]
-    exact varsStep_enter hm ⟨hm, fun _ h => h, fun j hj => by simp [hasLooseBVar] at hj⟩
+    exact varsStep_enter hm ⟨hm, fun _ h => h, fun j hj => by simp [hasLooseBVar] at hj,
+      fun _ h => .inl h⟩
 
 theorem prefixBVars_go : ∀ (pre : List Expr)
     (m : Std.HashMap (Expr × Nat) Unit × Std.HashMap Nat Unit), VarsOK m →
     let m' := ((pre.forM (looseBVarsGo · 0) : VarsM Unit) m).2
     VarsOK m' ∧ (∀ j, m.2.contains j = true → m'.2.contains j = true) ∧
-      ∀ a ∈ pre, ∀ j, a.hasLooseBVar j = true → m'.2.contains j = true
-  | [], m, hm => ⟨hm, fun _ h => h, by simp⟩
+      (∀ a ∈ pre, ∀ j, a.hasLooseBVar j = true → m'.2.contains j = true) ∧
+      ∀ j, m'.2.contains j = true → m.2.contains j = true ∨ ∃ a ∈ pre, a.hasLooseBVar j = true
+  | [], m, hm => ⟨hm, fun _ h => h, by simp, fun _ h => .inl h⟩
   | a :: pre, m, hm => by
     have h₁ := looseBVarsGo_step a 0 m hm
     have h₂ := prefixBVars_go pre _ h₁.1
-    refine ⟨h₂.1, fun j hj => h₂.2.1 j (h₁.2.1 j hj), fun b hb j hj => ?_⟩
-    rcases List.mem_cons.mp hb with rfl | hb
-    · exact h₂.2.1 j (h₁.2.2 j (by rwa [Nat.zero_add]))
-    · exact h₂.2.2 b hb j hj
+    refine ⟨h₂.1, fun j hj => h₂.2.1 j (h₁.2.1 j hj), fun b hb j hj => ?_, fun j hj => ?_⟩
+    · rcases List.mem_cons.mp hb with rfl | hb
+      · exact h₂.2.1 j (h₁.2.2.1 j (by rwa [Nat.zero_add]))
+      · exact h₂.2.2.1 b hb j hj
+    · rcases h₂.2.2.2 j hj with h | ⟨b, hb, h⟩
+      · rcases h₁.2.2.2 j h with h | h
+        · exact .inl h
+        · exact .inr ⟨a, .head _, by rwa [Nat.zero_add] at h⟩
+      · exact .inr ⟨b, .tail _ hb, h⟩
 
 theorem le_foldl_max {α : Type} (f : α → Nat) : ∀ (l : List α) (n : Nat),
     n ≤ l.foldl (fun n a => max n (f a)) n ∧ ∀ a ∈ l, f a ≤ l.foldl (fun n a => max n (f a)) n
@@ -142,20 +176,26 @@ theorem le_foldl_max {α : Type} (f : α → Nat) : ∀ (l : List α) (n : Nat),
     · exact Nat.le_trans (Nat.le_max_right _ _) h.1
     · exact h.2 b hb
 
-/-- **`prefixBVars` has every loose variable of the prefix, once.** -/
+/-- **`prefixBVars` has the loose variables of the prefix, each once.** -/
 theorem prefixBVars_spec (pre : List Expr) : (prefixBVars pre).Nodup ∧
-    ∀ a ∈ pre, ∀ j, a.hasLooseBVar j = true → j ∈ prefixBVars pre := by
+    (∀ a ∈ pre, ∀ j, a.hasLooseBVar j = true → j ∈ prefixBVars pre) ∧
+    ∀ j ∈ prefixBVars pre, ∃ a ∈ pre, a.hasLooseBVar j = true := by
   have hb := (le_foldl_max Expr.bvarB pre 0).2
   unfold prefixBVars
   simp only
   split
   · rename_i h0
-    refine ⟨List.nodup_nil, fun a ha j hj => ?_⟩
+    refine ⟨List.nodup_nil, fun a ha j hj => ?_, by simp⟩
     have := hb a ha
     rw [Expr.hasLooseBVar_eq_false_of_bound _ _ (by rw [← Expr.bvarB_eq]; omega)] at hj
     exact nomatch hj
-  · refine ⟨List.Pairwise.filter _ (List.pairwise_reverse.mpr (List.nodup_range.imp fun h => h.symm)), fun a ha j hj => ?_⟩
-    have hgo := (prefixBVars_go pre ({}, {}) (fun e d hv => by simp at hv)).2.2 a ha j hj
+  · refine ⟨List.Pairwise.filter _ (List.pairwise_reverse.mpr (List.nodup_range.imp fun h => h.symm)), fun a ha j hj => ?_, fun j hj => ?_⟩
+    rotate_left
+    · have hc := (List.mem_filter.mp hj).2
+      rcases (prefixBVars_go pre ({}, {}) (fun e d hv => by simp at hv)).2.2.2 j hc with h | h
+      · simp at h
+      · exact h
+    have hgo := (prefixBVars_go pre ({}, {}) (fun e d hv => by simp at hv)).2.2.1 a ha j hj
     have hlt : j < a.bvarB := by
       apply Classical.byContradiction
       intro hn
@@ -272,7 +312,7 @@ theorem renumber_mem {ps : List Nat} {v : Expr} (h : v ∈ renumber ps) :
 theorem renumber_back {pre : List Expr} {a : Expr} (ha : a ∈ pre) :
     (a.instantiateLift (renumber (prefixBVars pre))).instantiateLift
       ((prefixBVars pre).map Expr.bvar).reverse = a := by
-  obtain ⟨hn, hall⟩ := prefixBVars_spec pre
+  obtain ⟨hn, hall, -⟩ := prefixBVars_spec pre
   have hbd : a.looseBVarsBounded (0 + (renumber (prefixBVars pre)).length) = true := by
     rw [Nat.zero_add]
     refine bounded_of_loose fun j hj => ?_

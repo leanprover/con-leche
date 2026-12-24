@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Verify.Subst
-import ConLeche.Verify.LooseBVar
+public import ConLeche.Verify.LooseBVar
 
 public section
 
@@ -498,5 +498,184 @@ theorem instantiateLift_past (vs F G : List Expr) : ∀ (e : Expr) (c : Nat),
     rw [show c + 1 + F.length = c + F.length + 1 by omega] at this
     simp only [instantiateLift, ih₁ c h.1.1, ih₂ c h.1.2, this]
   | _ => intro c h; simp_all [looseBVarsBounded, instantiateLift]
+
+/-! ## The values that are used -/
+
+theorem hasLooseBVar_lift (k : Nat) : ∀ (e : Expr) (m j : Nat), e.hasLooseBVar (m + j) = true →
+    (liftLooseBVars k m e).hasLooseBVar (m + k + j) = true := by
+  intro e
+  induction e with
+  | bvar i =>
+    intro m j h
+    simp only [hasLooseBVar, beq_iff_eq] at h
+    rw [liftLooseBVars, ite_eq_left (by omega)]
+    simp only [hasLooseBVar, beq_iff_eq]; omega
+  | lam t b ih₁ ih₂ | forallE t b ih₁ ih₂ =>
+    intro m j h
+    simp only [hasLooseBVar, Bool.or_eq_true, liftLooseBVars] at h ⊢
+    refine h.imp (ih₁ m j) fun h => ?_
+    have := ih₂ (m + 1) j (by rwa [show m + 1 + j = m + j + 1 by omega])
+    rwa [show m + 1 + k + j = m + k + j + 1 by omega] at this
+  | letE t v b ih₁ ih₂ ih₃ =>
+    intro m j h
+    simp only [hasLooseBVar, Bool.or_eq_true, liftLooseBVars] at h ⊢
+    refine h.imp (Or.imp (ih₁ m j) (ih₂ m j)) fun h => ?_
+    have := ih₃ (m + 1) j (by rwa [show m + 1 + j = m + j + 1 by omega])
+    rwa [show m + 1 + k + j = m + k + j + 1 by omega] at this
+  | app f a ih₁ ih₂ =>
+    intro m j h
+    simp only [hasLooseBVar, Bool.or_eq_true, liftLooseBVars] at h ⊢
+    exact h.imp (ih₁ m j) (ih₂ m j)
+  | proj sn i b ih => intro m j h; simp only [hasLooseBVar, liftLooseBVars] at h ⊢; exact ih m j h
+  | _ => intro m j h; simp [hasLooseBVar] at h
+
+/-- A value that is used brings its variables. -/
+theorem hasLooseBVar_instantiateLift {vs : List Expr} {i j : Nat} {v : Expr} (hv : vs[i]? = some v)
+    (hj : v.hasLooseBVar j = true) : ∀ (e : Expr) (c : Nat), e.hasLooseBVar (c + i) = true →
+      (e.instantiateLift vs c).hasLooseBVar (c + j) = true := by
+  obtain ⟨hi, hv⟩ := List.getElem?_eq_some_iff.mp hv
+  intro e
+  induction e with
+  | bvar n =>
+    intro c h
+    simp only [hasLooseBVar, beq_iff_eq] at h
+    subst h
+    rw [instantiateLift, ite_eq_right (by omega), dite_eq_left (by omega)]
+    have he : c + i - c = i := by omega
+    simp only [he, hv]
+    have := hasLooseBVar_lift c v 0 j (by rwa [Nat.zero_add])
+    rwa [Nat.zero_add] at this
+  | lam t b ih₁ ih₂ | forallE t b ih₁ ih₂ =>
+    intro c h
+    simp only [hasLooseBVar, Bool.or_eq_true, instantiateLift] at h ⊢
+    refine h.imp (ih₁ c) fun h => ?_
+    have := ih₂ (c + 1) (by rwa [show c + 1 + i = c + i + 1 by omega])
+    rwa [show c + 1 + j = c + j + 1 by omega] at this
+  | letE t v b ih₁ ih₂ ih₃ =>
+    intro c h
+    simp only [hasLooseBVar, Bool.or_eq_true, instantiateLift] at h ⊢
+    refine h.imp (Or.imp (ih₁ c) (ih₂ c)) fun h => ?_
+    have := ih₃ (c + 1) (by rwa [show c + 1 + i = c + i + 1 by omega])
+    rwa [show c + 1 + j = c + j + 1 by omega] at this
+  | app f a ih₁ ih₂ =>
+    intro c h
+    simp only [hasLooseBVar, Bool.or_eq_true, instantiateLift] at h ⊢
+    exact h.imp (ih₁ c) (ih₂ c)
+  | proj sn n b ih => intro c h; simp only [hasLooseBVar, instantiateLift] at h ⊢; exact ih c h
+  | _ => intro c h; simp [hasLooseBVar] at h
+
+/-- A value that is used is scoped as the instance is. -/
+theorem WScoped_value {d : Nat} {vs : List Expr} {i : Nat} {v : Expr} (hv : vs[i]? = some v) :
+    ∀ (e : Expr) (c : Nat), e.hasLooseBVar (c + i) = true → WScoped d (e.instantiateLift vs c) →
+      WScoped d v := by
+  obtain ⟨hi, hv⟩ := List.getElem?_eq_some_iff.mp hv
+  intro e
+  induction e with
+  | bvar n =>
+    intro c h hw
+    simp only [hasLooseBVar, beq_iff_eq] at h
+    subst h
+    rw [instantiateLift, ite_eq_right (by omega), dite_eq_left (by omega), WScoped_liftLooseBVars] at hw
+    have he : c + i - c = i := by omega
+    simpa only [he, hv] using hw
+  | lam t b ih₁ ih₂ | forallE t b ih₁ ih₂ =>
+    intro c h hw
+    simp only [hasLooseBVar, Bool.or_eq_true] at h
+    simp only [instantiateLift, WScoped] at hw
+    exact h.elim (fun h => ih₁ c h hw.1)
+      fun h => ih₂ (c + 1) (by rwa [show c + 1 + i = c + i + 1 by omega]) hw.2
+  | letE t v b ih₁ ih₂ ih₃ =>
+    intro c h hw
+    simp only [hasLooseBVar, Bool.or_eq_true] at h
+    simp only [instantiateLift, WScoped] at hw
+    exact h.elim (fun h => h.elim (fun h => ih₁ c h hw.1) fun h => ih₂ c h hw.2.1)
+      fun h => ih₃ (c + 1) (by rwa [show c + 1 + i = c + i + 1 by omega]) hw.2.2
+  | app f a ih₁ ih₂ =>
+    intro c h hw
+    simp only [hasLooseBVar, Bool.or_eq_true] at h
+    simp only [instantiateLift, WScoped] at hw
+    exact h.elim (fun h => ih₁ c h hw.1) fun h => ih₂ c h hw.2
+  | proj sn n b ih =>
+    intro c h hw
+    simp only [hasLooseBVar] at h
+    simp only [instantiateLift, WScoped] at hw
+    exact ih c h hw
+  | _ => intro c h; simp [hasLooseBVar] at h
+
+theorem bounded_of_lift {k : Nat} : ∀ (e : Expr) (m n : Nat),
+    (liftLooseBVars k m e).looseBVarsBounded (m + k + n) = true → e.looseBVarsBounded (m + n) = true := by
+  intro e
+  induction e with
+  | bvar i =>
+    intro m n h
+    simp only [liftLooseBVars] at h
+    split at h <;> simp only [looseBVarsBounded, decide_eq_true_eq] at h ⊢ <;> omega
+  | lam t b ih₁ ih₂ | forallE t b ih₁ ih₂ =>
+    intro m n h
+    simp only [liftLooseBVars, looseBVarsBounded, Bool.and_eq_true] at h ⊢
+    refine ⟨ih₁ m n h.1, ?_⟩
+    have := ih₂ (m + 1) n (by rw [show m + 1 + k + n = m + k + n + 1 by omega]; exact h.2)
+    rwa [show m + 1 + n = m + n + 1 by omega] at this
+  | letE t v b ih₁ ih₂ ih₃ =>
+    intro m n h
+    simp only [liftLooseBVars, looseBVarsBounded, Bool.and_eq_true] at h ⊢
+    refine ⟨⟨ih₁ m n h.1.1, ih₂ m n h.1.2⟩, ?_⟩
+    have := ih₃ (m + 1) n (by rw [show m + 1 + k + n = m + k + n + 1 by omega]; exact h.2)
+    rwa [show m + 1 + n = m + n + 1 by omega] at this
+  | app f a ih₁ ih₂ =>
+    intro m n h
+    simp only [liftLooseBVars, looseBVarsBounded, Bool.and_eq_true] at h ⊢
+    exact ⟨ih₁ m n h.1, ih₂ m n h.2⟩
+  | proj sn i b ih => intro m n h; simp only [liftLooseBVars, looseBVarsBounded] at h ⊢; exact ih m n h
+  | _ => intro m n _; rfl
+
+/-- A value that is used is bounded as the instance is. -/
+theorem bounded_value {vs : List Expr} {i : Nat} {v : Expr} (hv : vs[i]? = some v) :
+    ∀ (e : Expr) (c n : Nat), e.hasLooseBVar (c + i) = true →
+      (e.instantiateLift vs c).looseBVarsBounded (c + n) = true → v.looseBVarsBounded n = true := by
+  obtain ⟨hi, hv⟩ := List.getElem?_eq_some_iff.mp hv
+  intro e
+  induction e with
+  | bvar m =>
+    intro c n h hb
+    simp only [hasLooseBVar, beq_iff_eq] at h
+    subst h
+    rw [instantiateLift, ite_eq_right (by omega), dite_eq_left (by omega)] at hb
+    have he : c + i - c = i := by omega
+    simp only [he, hv] at hb
+    have := bounded_of_lift v 0 n (by rwa [Nat.zero_add])
+    rwa [Nat.zero_add] at this
+  | lam t b ih₁ ih₂ | forallE t b ih₁ ih₂ =>
+    intro c n h hb
+    simp only [hasLooseBVar, Bool.or_eq_true] at h
+    simp only [instantiateLift, looseBVarsBounded, Bool.and_eq_true] at hb
+    exact h.elim (fun h => ih₁ c n h hb.1)
+      fun h => ih₂ (c + 1) n (by rwa [show c + 1 + i = c + i + 1 by omega])
+        (by rw [show c + 1 + n = c + n + 1 by omega]; exact hb.2)
+  | letE t v b ih₁ ih₂ ih₃ =>
+    intro c n h hb
+    simp only [hasLooseBVar, Bool.or_eq_true] at h
+    simp only [instantiateLift, looseBVarsBounded, Bool.and_eq_true] at hb
+    exact h.elim (fun h => h.elim (fun h => ih₁ c n h hb.1.1) fun h => ih₂ c n h hb.1.2)
+      fun h => ih₃ (c + 1) n (by rwa [show c + 1 + i = c + i + 1 by omega])
+        (by rw [show c + 1 + n = c + n + 1 by omega]; exact hb.2)
+  | app f a ih₁ ih₂ =>
+    intro c n h hb
+    simp only [hasLooseBVar, Bool.or_eq_true] at h
+    simp only [instantiateLift, looseBVarsBounded, Bool.and_eq_true] at hb
+    exact h.elim (fun h => ih₁ c n h hb.1) fun h => ih₂ c n h hb.2
+  | proj sn m b ih =>
+    intro c n h hb
+    simp only [hasLooseBVar] at h
+    simp only [instantiateLift, looseBVarsBounded] at hb
+    exact ih c n h hb
+  | _ => intro c n h; simp [hasLooseBVar] at h
+
+theorem hasLooseBVar_mkAppN {j : Nat} : ∀ {args : List Expr} {f : Expr},
+    (mkAppN f args).hasLooseBVar j = true ↔
+      f.hasLooseBVar j = true ∨ ∃ a ∈ args, a.hasLooseBVar j = true
+  | [], f => by simp [mkAppN]
+  | a :: args, f => by
+    rw [mkAppN, hasLooseBVar_mkAppN]; simp [hasLooseBVar, or_assoc]
 
 end ConLeche.Expr

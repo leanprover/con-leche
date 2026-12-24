@@ -40,6 +40,8 @@ structure SpecWF (env : Env) (S : Array SpecRec) (sr : SpecRec) : Prop where
   ok : ∀ a ∈ sr.pre.toList, SpecOK S a 0
   bd : ∀ a ∈ sr.pre.toList.map (unspec S), a.looseBVarsBounded sr.k = true
   out : sr.out = mkAppN (.const sr.recN sr.us) (sr.pre.toList.map (unspec S))
+  /-- every parameter is used -/
+  full : ∀ j < sr.k, ∃ a ∈ sr.pre.toList.map (unspec S), a.hasLooseBVar j = true
   root : ∃ r, S[sr.root]? = some r ∧ r = { sr with projs := [] }
 
 /-- The rule of `sr` for the constructor of `rl` before its normalisation, with the specialised
@@ -340,6 +342,7 @@ theorem SpecWF.grow (hS : SpecsLe S S') {sr : SpecRec} (h : SpecWF env S sr) : S
   ok a ha := (h.ok a ha).grow hS
   bd := by rw [unspec_map_grow hS h.ok]; exact h.bd
   out := by rw [unspec_map_grow hS h.ok]; exact h.out
+  full := by rw [unspec_map_grow hS h.ok]; exact h.full
   root := by obtain ⟨r, h₁, h₂⟩ := h.root; exact ⟨r, hS _ _ h₁, h₂⟩
 
 theorem rawRule_grow (hS : SpecsLe S S') {sr : SpecRec} (h : SpecWF env S sr) (lps : List Name)
@@ -385,6 +388,12 @@ theorem LoopOK.push {l : LoopState} (h : LoopOK mode eager env l) (hE : LoopEnv 
     exact ⟨h₁.grow hS, by rw [unspec_grow hS h₁]; exact h₂⟩
   · obtain ⟨h₁, h₂⟩ := h.inC e e' he
     exact ⟨h₁.grow hS, by rw [unspec_grow hS h₁]; exact h₂⟩
+
+theorem LoopOK.fulls {l : LoopState} (h : LoopOK mode eager env l) : OutsFull l.specs :=
+  fun j sr hj i hi => by
+    have := h.specs j sr hj
+    rw [this.out]
+    exact hasLooseBVar_mkAppN.mpr (.inr (this.full i hi))
 
 theorem LoopOK.outs {l : LoopState} (h : LoopOK mode eager env l) : OutsOK l.specs := fun j sr hj => by
   have := h.specs j sr hj
