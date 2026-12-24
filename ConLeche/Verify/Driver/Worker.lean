@@ -49,6 +49,8 @@ public section
 
 namespace ConLeche.Driver
 
+variable {lim : Nat}
+
 variable {pins : List NatOpPinSet}
 
 open ConLeche ConLeche.Modular ConLeche.Frontend.Olean ConLeche.Cached
@@ -256,10 +258,10 @@ ending at the own environment.  At the mode `.verified` this is `WorkerAccepted`
 with their theorems' values in place (`fillOf` over the home's frontier), accepted one after
 another by the pure fold (`PureRun`: `checkDecl` at the pure operations) from the context's
 environment, ending at the own environment (`ImportOk.accepted`). -/
-@[expose] def WorkerAccepted (pins : List NatOpPinSet) (sp : Roots) (fs : FS) (m : Name) (jobs : Nat)
+@[expose] def WorkerAccepted (lim : Nat) (pins : List NatOpPinSet) (sp : Roots) (fs : FS) (m : Name) (jobs : Nat)
     (x : Array ImportRec := #[]) : Prop :=
   ∃ w, WorkerFacts pins sp fs m jobs w x ∧
-    PureRun false pins
+    PureRun lim false pins
       (w.own.toList.map (fillDecl (fillOf sp fs #[⟨m, w.home.frontier⟩])))
       (streamEnv w.reach.ctx.toList)
       (streamEnv (w.own.toList.map (fillDecl (fillOf sp fs #[⟨m, w.home.frontier⟩])))
@@ -383,7 +385,7 @@ pure fold (`DeclsRun.pureRun`). -/
 theorem WorkerRan.accepted {cfg : Cached.Config} {sp : Roots} {fs : FS} {m : Name}
     {jobs : Nat} {x : Array ImportRec} (h : WorkerRan cfg sp fs m jobs x)
     (hv : cfg.mode = .verified := by rfl) (ha : cfg.allowAxioms = false := by rfl) :
-    WorkerAccepted natOpPinSets sp fs m jobs x := by
+    WorkerAccepted lim natOpPinSets sp fs m jobs x := by
   obtain ⟨w, hw, hrun, hvals⟩ := h
   exact ⟨w, hw, ha ▸ (DeclsRun.pureRun hv hrun rfl (worker_ctx hw).2.2.2.1).1, hvals⟩
 
@@ -397,7 +399,7 @@ private part, the load with every theorem's value read (`loadOf_decode`, `HomeVa
 exported part, which the home parses in full where the module is of the module system and which
 is the private part otherwise. -/
 theorem WorkerAccepted.parts {sp : Roots} {fs : FS} {m : Name} {jobs : Nat} {x : Array ImportRec}
-    (h : WorkerAccepted pins sp fs m jobs x) :
+    (h : WorkerAccepted lim pins sp fs m jobs x) :
     (∃ d, PartOf sp fs m .private d) ∧ ∃ d, PartOf sp fs m .exported d := by
   obtain ⟨w, hw, -, hvals⟩ := h
   obtain ⟨f, hf, hl, -, hexp, hst⟩ := hw.home
@@ -640,7 +642,7 @@ is left of `ImportOk` relates `i` to other modules (`below`, `src_lt`, `presente
 the agreement): the composition's (task #467). -/
 theorem worker_local {sp : Roots} {fs : FS} {m : Name} {jobs : Nat}
     {w : WorkerRead} {x : Array ImportRec} (hw : WorkerFacts pins sp fs m jobs w x)
-    (hrun : PureRun false pins
+    (hrun : PureRun lim false pins
       (w.own.toList.map (fillDecl (fillOf sp fs #[⟨m, w.home.frontier⟩])))
       (streamEnv w.reach.ctx.toList)
       (streamEnv (w.own.toList.map (fillDecl (fillOf sp fs #[⟨m, w.home.frontier⟩])))
@@ -650,7 +652,7 @@ theorem worker_local {sp : Roots} {fs : FS} {m : Name} {jobs : Nat}
     (srcOf : Declaration → Nat) (hsrc : ∀ d ∈ (dev i).ctx, ∀ n ∈ declNames d, (dev i).src n = srcOf d) :
     ((dev i).context.consts.map (·.toConstantVal.name)).Nodup ∧
     (∀ d ∈ (dev i).ctx, ∀ n ∈ declNames d, ∀ n' ∈ declNames d, (dev i).src n = (dev i).src n') ∧
-    (∃ E, PureRun false pins (dev i).decls (dev i).context E) ∧
+    (∃ E, PureRun lim false pins (dev i).decls (dev i).context E) ∧
     (∀ k (hk : k < (dev i).ctx.length),
       RecordScoped (streamEnv ((dev i).ctx.take (k + 1))) (dev i).ctx[k]) ∧
     (∀ d ∈ (dev i).ctx, RecordScoped (dev i).context d) ∧ EnvWF (dev i).context := by

@@ -26,12 +26,14 @@ point (`RuleEntry.point`, (P)) and the compared index pin is the full one (`Rule
 (U)); and the forward typing of `RecRuleFit` (`RuleEntry.firstFit`, `RuleEntry.forward`).
 -/
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {I : IndSig env block raw env₂} {r : RecShape} {rl : RecRule}
+  {raw : BlockShape} {I : IndSig lim env block raw env₂} {r : RecShape} {rl : RecRule}
   {M N : Name → List Nat → V} {ψ φ : Name → Nat} {us vs : List Level}
   {xs ps fs ys : List V} {q : I.RuleAt r rl} {cv : ConstantVal} {np : Nat}
 
@@ -39,7 +41,7 @@ section
 
 open RuleEntry
 
-variable (e : RuleEntry q M N ψ us (xs.take r.rP) cv np)
+variable (e : RuleEntry lim q M N ψ us (xs.take r.rP) cv np)
   (sound : (I.algebra M (lv ψ us) (xs.take r.rP)).Sound)
 
 /-- A constructor application fitting the constructor's type is the datum's encoding of its
@@ -126,7 +128,7 @@ section
 
 open RuleEntry
 
-variable (e : RuleEntry q M N ψ us (xs.take r.rP) cv np)
+variable (e : RuleEntry lim q M N ψ us (xs.take r.rP) cv np)
 
 /-- The constructor's level values at `vs`, by the datum's level parameters. -/
 theorem RuleEntry.assignment (hv : vs.length = cv.levelParams.length) :
@@ -203,7 +205,7 @@ section
 
 open RuleEntry
 
-variable (e : RuleEntry q M N ψ us (xs.take r.rP) cv np)
+variable (e : RuleEntry lim q M N ψ us (xs.take r.rP) cv np)
 
 include e in
 /-- **(T)**: a constructor application that is not the point equals the constructor at the
@@ -239,7 +241,7 @@ theorem RuleEntry.reapply (sound : (I.algebra M (lv ψ us) (xs.take r.rP)).Sound
     by rw [size]; exact good, e.spine len good, (e.ctor levels e.params field).trans
       (frame.symm.trans value.symm)⟩
 
-variable (a : RuleEntry q M N ψ us xs cv np)
+variable (a : RuleEntry lim q M N ψ us xs cv np)
 include a
 
 /-- The rule's parameters fit the constructor type's parameter binders. -/
@@ -370,4 +372,4 @@ theorem Stored.fireLaw (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.
 
 end
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

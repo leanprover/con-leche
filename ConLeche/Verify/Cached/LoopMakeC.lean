@@ -22,23 +22,23 @@ namespace ConLeche.Cached
 
 open ConLeche Expr
 
-variable {mode : CheckMode} {eager : Bool} {env : Env}
+variable {cfg : CoreConfig} {eager : Bool} {env : Env}
 
 /-- Some recursor is specialised. -/
 @[expose] def Hot (s : CState) : Prop := s.loops.specs ≠ #[]
 
 /-- **A step inside `whnf`'s loop**: the invariant holds after it, the specialised recursors are
 still there, and so is the body that is being normalised. -/
-structure LStep (mode : CheckMode) (eager : Bool) (env : Env) (s s' : CState) : Prop where
-  ok : CSOK mode eager env s'
+structure LStep (cfg : CoreConfig) (eager : Bool) (env : Env) (s s' : CState) : Prop where
+  ok : CSOK cfg eager env s'
   le : SpecsLe s.loops.specs s'.loops.specs
   /-- (before a recursor is specialised the variable is of no interest) -/
   nv : Hot s → s'.loops.natVar = s.loops.natVar
 
-theorem LStep.refl {s : CState} (h : CSOK mode eager env s) : LStep mode eager env s s :=
+theorem LStep.refl {s : CState} (h : CSOK cfg eager env s) : LStep cfg eager env s s :=
   ⟨h, .refl _, fun _ => rfl⟩
 
-theorem LStep.hot {s s' : CState} (h : LStep mode eager env s s') (hh : Hot s) : Hot s' := by
+theorem LStep.hot {s s' : CState} (h : LStep cfg eager env s s') (hh : Hot s) : Hot s' := by
   intro he
   apply hh
   apply Array.eq_empty_of_size_eq_zero
@@ -49,29 +49,29 @@ theorem LStep.hot {s s' : CState} (h : LStep mode eager env s s') (hh : Hot s) :
   rw [he] at this
   simp at this
 
-theorem LStep.trans {s₁ s₂ s₃ : CState} (h₁ : LStep mode eager env s₁ s₂)
-    (h₂ : LStep mode eager env s₂ s₃) : LStep mode eager env s₁ s₃ :=
+theorem LStep.trans {s₁ s₂ s₃ : CState} (h₁ : LStep cfg eager env s₁ s₂)
+    (h₂ : LStep cfg eager env s₂ s₃) : LStep cfg eager env s₁ s₃ :=
   ⟨h₂.ok, h₁.le.trans h₂.le, fun hh => (h₂.nv (h₁.hot hh)).trans (h₁.nv hh)⟩
 
 /-- A step that fills the tables of pure functions leaves the loops alone. -/
-theorem LStep.of_fill {s s' : CState} (hs : CSOK mode eager env s)
-    (h : PureFill env s s') : LStep mode eager env s s' :=
+theorem LStep.of_fill {s s' : CState} (hs : CSOK cfg eager env s)
+    (h : PureFill env s s') : LStep cfg eager env s s' :=
   ⟨hs.fill h, by rw [h.loops]; exact .refl _, fun _ => by rw [h.loops]⟩
 
-theorem LStep.of_hyps {s s' : CState} (h : CSOK mode eager env s') (hh : HypsOnly s s') :
-    LStep mode eager env s s' := by obtain ⟨_, rfl⟩ := hh; exact ⟨h, .refl _, fun _ => rfl⟩
+theorem LStep.of_hyps {s s' : CState} (h : CSOK cfg eager env s') (hh : HypsOnly s s') :
+    LStep cfg eager env s s' := by obtain ⟨_, rfl⟩ := hh; exact ⟨h, .refl _, fun _ => rfl⟩
 
-theorem LStep.of_out {s s' : CState} (h : CSOK mode eager env s') (hh : OutOnly s s') :
-    LStep mode eager env s s' := by obtain ⟨_, _, rfl⟩ := hh; exact ⟨h, .refl _, fun _ => rfl⟩
+theorem LStep.of_out {s s' : CState} (h : CSOK cfg eager env s') (hh : OutOnly s s') :
+    LStep cfg eager env s s' := by obtain ⟨_, _, rfl⟩ := hh; exact ⟨h, .refl _, fun _ => rfl⟩
 
 /-! ## Outside the loop -/
 
 /-- A run of the plain core from the loop: the loop's tables are as before. -/
 theorem outsideM_run {α : Type} {x : CheckCM α} {Q : α → Prop} {s s' : CState} {a : α}
-    (hs : CSOK mode eager env s)
-    (hx : ∀ s₁ a s₂, CSOK mode eager env s₁ → x s₁ = .ok (a, s₂) → CSOK mode eager env s₂ ∧ Q a)
+    (hs : CSOK cfg eager env s)
+    (hx : ∀ s₁ a s₂, CSOK cfg eager env s₁ → x s₁ = .ok (a, s₂) → CSOK cfg eager env s₂ ∧ Q a)
     (h : outsideM x s = .ok (a, s')) :
-    LStep mode eager env s s' ∧ s'.loops = s.loops ∧ Q a := by
+    LStep cfg eager env s s' ∧ s'.loops = s.loops ∧ Q a := by
   unfold outsideM at h
   obtain ⟨l, s₁, h₁, h⟩ := run_bind.mp h
   obtain ⟨r, s₂, h₂, h⟩ := run_bind.mp h
@@ -173,12 +173,12 @@ theorem newSpecM_run {sr : Nat → SpecRec} {ix : Nat → LoopState → LoopStat
 /-- **`getSpecM`**: the specialised recursor it answers, at the variables it answers, stands for the
 recursor at the prefix. -/
 theorem getSpecM_run {c : Name} {us : List Level} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
-    {pre : Array Expr} {i : Nat} {ps : List Nat} {s s' : CState} (hs : CSOK mode eager env s)
+    {pre : Array Expr} {i : Nat} {ps : List Nat} {s s' : CState} (hs : CSOK cfg eager env s)
     (hE : LoopEnv env) (hf : SpecFacts env c us mI rP isK rules) (hpre : pre.size = rP)
     (hok : ∀ a ∈ pre.toList, SpecOK s.loops.specs a 0) {d : Nat}
     (hws : ∀ a ∈ pre.toList, WScoped d (unspec s.loops.specs a))
     (h : getSpecM c us mI rP isK rules pre s = .ok ((i, ps), s')) :
-    LStep mode eager env s s' ∧ ps = prefixBVars pre.toList ∧
+    LStep cfg eager env s s' ∧ ps = prefixBVars pre.toList ∧
       ∃ sr, SpecFor s'.loops.specs c us mI rP isK rules pre.toList i ps sr := by
   let ps' := prefixBVars pre.toList
   let S := s.loops.specs
@@ -355,8 +355,8 @@ theorem getSpecM_run {c : Name} {us : List Level} {mI rP : Nat} {isK : Bool} {ru
 /-! ## Projections -/
 
 theorem getProjSpecM_run {i : Nat} {sr : SpecRec} {sn : Name} {j i' : Nat} {s s' : CState}
-    (hs : CSOK mode eager env s) (hE : LoopEnv env) (hi : s.loops.specs[i]? = some sr)
-    (h : getProjSpecM i sr sn j s = .ok (i', s')) : LStep mode eager env s s' ∧
+    (hs : CSOK cfg eager env s) (hE : LoopEnv env) (hi : s.loops.specs[i]? = some sr)
+    (h : getProjSpecM i sr sn j s = .ok (i', s')) : LStep cfg eager env s s' ∧
       s'.loops.specs[i']? = some { sr with projs := sr.projs ++ [(sn, j)] } := by
   unfold getProjSpecM at h
   rw [run_get_bind] at h
@@ -453,8 +453,8 @@ theorem SpecRec.need_le (sr : SpecRec) : sr.need ≤ sr.majorPos + 1 := by
 
 /-- **A folded projection stands for the projection.** -/
 theorem foldProjM_run {sn : Name} {j : Nat} {b : Expr} {o : Option Expr} {s s' : CState}
-    (hs : CSOK mode eager env s) (hE : LoopEnv env) (hb : SpecOK s.loops.specs b 0)
-    (h : foldProjM sn j b s = .ok (o, s')) : LStep mode eager env s s' ∧
+    (hs : CSOK cfg eager env s) (hE : LoopEnv env) (hb : SpecOK s.loops.specs b 0)
+    (h : foldProjM sn j b s = .ok (o, s')) : LStep cfg eager env s s' ∧
       ∀ f, o = some f → SpecOK s'.loops.specs f 0 ∧
         unspec s'.loops.specs f = .proj sn j (unspec s.loops.specs b) := by
   unfold foldProjM at h
@@ -496,8 +496,8 @@ theorem foldProjM_run {sn : Name} {j : Nat} {b : Expr} {o : Option Expr} {s s' :
 /-! ## Specialising what a body is stuck on -/
 
 theorem getProjSpecsM_run : ∀ (projs : List (Name × Nat)) {i i' : Nat} {sr : SpecRec} {s s' : CState},
-    CSOK mode eager env s → LoopEnv env → s.loops.specs[i]? = some sr →
-    getProjSpecsM i projs s = .ok (i', s') → LStep mode eager env s s' ∧
+    CSOK cfg eager env s → LoopEnv env → s.loops.specs[i]? = some sr →
+    getProjSpecsM i projs s = .ok (i', s') → LStep cfg eager env s s' ∧
       s'.loops.specs[i']? = some { sr with projs := sr.projs ++ projs }
   | [], i, i', sr, s, s', hs, _, hi, h => by
     obtain ⟨rfl, rfl⟩ := run_pure.mp h
@@ -520,14 +520,14 @@ theorem foldl_app_bvars : ∀ (ps : List Nat) (f : Expr),
 /-- **`specAppM`'s answer stands for the recursor's application.** -/
 theorem specAppM_run {c : Name} {us : List Level} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
     {pre : Array Expr} {projs : List (Name × Nat)} {args : Array Expr} {k : Nat} {r : Expr}
-    {s s' : CState} (hs : CSOK mode eager env s) (hE : LoopEnv env)
+    {s s' : CState} (hs : CSOK cfg eager env s) (hE : LoopEnv env)
     (hf : SpecFacts env c us mI rP isK rules) (hpre : pre.size = rP)
     (hok : ∀ a ∈ pre.toList, SpecOK s.loops.specs a 0) {d : Nat}
     (hws : ∀ a ∈ pre.toList, WScoped d (unspec s.loops.specs a))
     (hargs : ∀ a ∈ args.toList.drop k, SpecOK s.loops.specs a 0)
     (hlen : mI - rP + 1 ≤ (args.toList.drop k).length)
     (h : specAppM c us mI rP isK rules pre projs args k s = .ok (r, s')) :
-    LStep mode eager env s s' ∧ SpecOK s'.loops.specs r 0 ∧
+    LStep cfg eager env s s' ∧ SpecOK s'.loops.specs r 0 ∧
       unspec s'.loops.specs r = mkAppN (projChain projs (mkAppN (.const c us)
         (pre.toList.map (unspec s.loops.specs) ++
           ((args.toList.drop k).map (unspec s.loops.specs)).take (mI - rP + 1))))

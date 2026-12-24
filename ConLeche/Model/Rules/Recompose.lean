@@ -17,6 +17,8 @@ conclusion at its valuation.
 -/
 
 namespace ConLeche.Model.Rules
+
+variable {lim : Nat}
 open ConLeche.Sem ConLeche.SetModel SetTheory
 open ConLeche (Env Expr Name ρ₀)
 open ConLeche.Model (WhnfCoreClaim WhnfClaim DefEqClaim InferClaim InferClaimIO)
@@ -29,8 +31,8 @@ variable {V : Type w} [SetTheory V] {env : Env} {φ : Name → Nat}
 /-- **The soundness at one environment — the five claims**, recomposed from the bridge and the
 rules soundness. -/
 theorem checkSoundAtP5 (m : EnvModel V env) (h : RulesInputs m φ) :
-    WhnfCoreClaim env m.M φ ∧ WhnfClaim env m.M φ ∧ DefEqClaim env m.M φ ∧
-      InferClaim env m.M φ ∧ InferClaimIO env m.M φ := by
+    WhnfCoreClaim lim env m.M φ ∧ WhnfClaim lim env m.M φ ∧ DefEqClaim lim env m.M φ ∧
+      InferClaim lim env m.M φ ∧ InferClaimIO lim env m.M φ := by
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · intro d e e' hrun hf σ hσ hg hne
     exact (red_sound m h (whnfCore_bridge hrun) hf).2.2 σ hσ hg hne
@@ -45,8 +47,8 @@ theorem checkSoundAtP5 (m : EnvModel V env) (h : RulesInputs m φ) :
 
 /-- The four sealed claims. -/
 theorem checkSoundAt (m : EnvModel V env) (h : RulesInputs m φ) :
-    WhnfCoreClaim env m.M φ ∧ WhnfClaim env m.M φ ∧ DefEqClaim env m.M φ ∧
-      InferClaim env m.M φ :=
+    WhnfCoreClaim lim env m.M φ ∧ WhnfClaim lim env m.M φ ∧ DefEqClaim lim env m.M φ ∧
+      InferClaim lim env m.M φ :=
   ⟨(checkSoundAtP5 m h).1, (checkSoundAtP5 m h).2.1, (checkSoundAtP5 m h).2.2.1,
     (checkSoundAtP5 m h).2.2.2.1⟩
 

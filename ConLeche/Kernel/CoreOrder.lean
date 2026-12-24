@@ -108,19 +108,19 @@ attribute [record_monotone]
 monotonicity in the record is a fixpoint induction. -/
 
 @[partial_fixpoint_monotone]
-theorem lazyDeltaReduction.record_monotone {γ : Sort u} [PartialOrder γ] (mode : CheckMode)
+theorem lazyDeltaReduction.record_monotone {γ : Sort u} [PartialOrder γ] (cfg : CoreConfig)
     (eager : Bool) (r : γ → CoreFns) (hr : monotone r) (env : Env) (depth : Nat) (a b : Expr) :
-    monotone (fun x => lazyDeltaReduction mode eager (r x) env depth a b) := by
+    monotone (fun x => lazyDeltaReduction cfg eager (r x) env depth a b) := by
   intro x y hxy
-  refine lazyDeltaReduction.fixpoint_induct mode eager (r x) env depth
-    (fun f => f ⊑ lazyDeltaReduction mode eager (r y) env depth)
+  refine lazyDeltaReduction.fixpoint_induct cfg eager (r x) env depth
+    (fun f => f ⊑ lazyDeltaReduction cfg eager (r y) env depth)
     (admissible_le _) (fun f hf a b => ?_) a b
-  rw [lazyDeltaReduction.eq_1 mode eager (r y)]
-  have ha (e) : (if eager || (!a.hasFvar && !b.hasFvar) then reduceNat (r x) env depth e
-      else pure none) ⊑ (if eager || (!a.hasFvar && !b.hasFvar) then reduceNat (r y) env depth e
+  rw [lazyDeltaReduction.eq_1 cfg eager (r y)]
+  have ha (e) : (if eager || (!a.hasFvar && !b.hasFvar) then reduceNat cfg (r x) env depth e
+      else pure none) ⊑ (if eager || (!a.hasFvar && !b.hasFvar) then reduceNat cfg (r y) env depth e
       else pure none) := by
     split
-    · exact reduceNat.record_monotone _ r hr env depth e _ _ hxy
+    · exact reduceNat.record_monotone _ cfg r hr env depth e _ _ hxy
     · exact PartialOrder.rel_refl
   refine CheckM.bind_le (defeqOffset.record_monotone _ r hr depth a b _ _ hxy) fun o => ?_
   cases o with
@@ -138,34 +138,34 @@ theorem lazyDeltaReduction.record_monotone {γ : Sort u} [PartialOrder γ] (mode
     exact CheckM.bind_le (CoreFns.monotone_defeq_app r hr depth a b₂ _ _ hxy)
       fun _ => PartialOrder.rel_refl
   | none =>
-  refine CheckM.bind_le (lazyDeltaStep.record_monotone _ mode r hr env depth a b _ _ hxy)
+  refine CheckM.bind_le (lazyDeltaStep.record_monotone _ cfg r hr env depth a b _ _ hxy)
     fun st => ?_
   cases st with
   | cont a' b' => exact hf a' b'
   | _ => exact PartialOrder.rel_refl
 
 @[partial_fixpoint_monotone]
-theorem lazyDeltaProjReduction.record_monotone {γ : Sort u} [PartialOrder γ] (mode : CheckMode)
+theorem lazyDeltaProjReduction.record_monotone {γ : Sort u} [PartialOrder γ] (cfg : CoreConfig)
     (r : γ → CoreFns) (hr : monotone r) (env : Env) (depth : Nat) (sn : Name) (i : Nat)
     (a b : Expr) :
-    monotone (fun x => lazyDeltaProjReduction mode (r x) env depth sn i a b) := by
+    monotone (fun x => lazyDeltaProjReduction cfg (r x) env depth sn i a b) := by
   intro x y hxy
-  refine lazyDeltaProjReduction.fixpoint_induct mode (r x) env depth sn i
-    (fun f => f ⊑ lazyDeltaProjReduction mode (r y) env depth sn i)
+  refine lazyDeltaProjReduction.fixpoint_induct cfg (r x) env depth sn i
+    (fun f => f ⊑ lazyDeltaProjReduction cfg (r y) env depth sn i)
     (admissible_le _) (fun f hf a b => ?_) a b
-  rw [lazyDeltaProjReduction.eq_1 mode (r y)]
+  rw [lazyDeltaProjReduction.eq_1 cfg (r y)]
   have hd (a b) := CoreFns.monotone_defeq_app r hr depth a b _ _ hxy
-  refine CheckM.bind_le (lazyDeltaStep.record_monotone _ mode r hr env depth a b _ _ hxy)
+  refine CheckM.bind_le (lazyDeltaStep.record_monotone _ cfg r hr env depth a b _ _ hxy)
     fun st => ?_
   cases st with
   | cont a' b' => exact hf a' b'
   | eq => exact PartialOrder.rel_refl
   | _ =>
     dsimp only
-    cases reduceProjCore mode env sn i a with
+    cases reduceProjCore cfg env sn i a with
     | none => exact hd _ _
     | some x =>
-      cases reduceProjCore mode env sn i b with
+      cases reduceProjCore cfg env sn i b with
       | none => exact hd _ _
       | some y => exact hd _ _
 

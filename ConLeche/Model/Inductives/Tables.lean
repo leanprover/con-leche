@@ -17,12 +17,14 @@ the tower law `TowerOk` at `env₂` to the laws of the new tables, which `Stored
 (`Model/Inductives/Projection.lean`) proves.
 -/
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
+
+variable {lim : Nat}
 open Sem SetTheory
 
 universe w
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} (I : IndSig env block raw env₂)
+  {raw : BlockShape} (I : IndSig lim env block raw env₂)
 
 /-- **Every new table is a structure-like member's**: the member has one constructor and no
 indices, and the table lists the projection bodies of that constructor's type. -/
@@ -131,4 +133,4 @@ theorem Stored.tower (m : EnvModel V env) {N : Name → List Nat → V} (ag : Ag
   rw [← (Env.findTable?_mem ht).2.1]
   exact (new t added).2 _ hi
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

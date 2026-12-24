@@ -40,7 +40,7 @@ open ConLeche.Expr
 open Std.WP
 open scoped Lean.Order
 
-variable {mode : CheckMode}
+variable {cfg : CoreConfig}
 variable {allow : Bool} {pins : List NatOpPinSet}
 
 section WalksP
@@ -58,13 +58,13 @@ theorem inferK_spec (henv : EnvWF env) {d : Nat} {e : Expr}
     ⦃fun s => s = s₀⦄ inferI .verified (mkFEnv env) false false d e
     ⦃fun v s' => CSOK .verified false env s' ∧ (pureOps .verified).inferType env d e = .ok v ∧
       Expr.WScoped d v; ⊤⦄ :=
-  opI_spec henv hs hw
+  opI_spec (lim := lim) henv hs hw
 
 theorem defeqK_spec (henv : EnvWF env) {d : Nat}
     {a b : Expr} (hs : CSOK .verified false env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) :
     ⦃fun s => s = s₀⦄ defeqI .verified (mkFEnv env) false d a b
     ⦃fun v s' => CSOK .verified false env s' ∧ (pureOps .verified).isDefEq env d a b = .ok v; ⊤⦄ :=
-  opB_spec henv hs hwa hwb
+  opB_spec (lim := lim) henv hs hwa hwb
 
 /-! ## Parsed-index entry operations -/
 
@@ -73,7 +73,7 @@ theorem opSIxC_spec (henv : EnvWF env) {d : Nat} {i : Expr}
     (hs : CSOK .verified false env s₀) (hw : Expr.WScoped d i) :
     ⦃fun s => s = s₀⦄ opSIxC .verified (mkFEnv env) d i
     ⦃fun u s' => CSOK .verified false env s' ∧ (pureOps .verified).ensureSort env d i = .ok u; ⊤⦄ :=
-  opS_spec henv hs hw
+  opS_spec (lim := lim) henv hs hw
 
 /-! ## The parsed-declaration checker functions -/
 
@@ -87,7 +87,7 @@ theorem checkConstantValC_spec (henv : EnvWF env)
   sym only [conleche_grind, checkConstantVal.eq_1,
       Expr.allLevelParamsDefinedC_spec, constsResolveFC_spec, constsResolveF_eq,
       @wscoped_of_hasFvar_false 0 cv.type] =>
-    vcgen [checkConstantValC, inferK_spec henv hs, opSIxC_spec henv] <;> finish
+    vcgen [checkConstantValC, inferK_spec (lim := lim) henv hs, opSIxC_spec (lim := lim) henv] <;> finish
 
 /-! ## The pinned arms' overlay
 
@@ -125,17 +125,17 @@ theorem checkDivModPinF_overlay (ops : CheckerOps CheckCM) (env : Env) (ci : Con
     checkDivModPinF_eq]
 
 /-- The cached reduce-pin check at the arm's overlay (`checkReducePinC_eq`, task #497). -/
-theorem checkReducePinC_overlay (mode : CheckMode) (env : Env) (ci : ConstantInfo)
+theorem checkReducePinC_overlay (cfg : CoreConfig) (env : Env) (ci : ConstantInfo)
     (c : Name) (value : Expr) :
-    checkReducePinC mode (mkFEnv env) ((mkFEnv env).overlay [ci]) c value
-      = checkReducePin (sharedOpsC mode (mkFEnv env)) env ⟨ci :: env.consts, env.tables⟩ c value := by
+    checkReducePinC cfg (mkFEnv env) ((mkFEnv env).overlay [ci]) c value
+      = checkReducePin (sharedOpsC cfg (mkFEnv env)) env ⟨ci :: env.consts, env.tables⟩ c value := by
   rw [checkReducePinC_eq, checkReducePinF_overlay]
 
 /-- The cached pin check at the arm's overlay (`checkDivModPinC_eq`, task #497). -/
-theorem checkDivModPinC_overlay (mode : CheckMode) (env : Env) (ci : ConstantInfo)
+theorem checkDivModPinC_overlay (cfg : CoreConfig) (env : Env) (ci : ConstantInfo)
     (c : Name) :
-    checkDivModPinC mode pins (mkFEnv env) ((mkFEnv env).overlay [ci]) c
-      = checkDivModPin (sharedOpsC mode (mkFEnv env)) pins env ⟨ci :: env.consts, env.tables⟩ c := by
+    checkDivModPinC cfg pins (mkFEnv env) ((mkFEnv env).overlay [ci]) c
+      = checkDivModPin (sharedOpsC cfg (mkFEnv env)) pins env ⟨ci :: env.consts, env.tables⟩ c := by
   rw [checkDivModPinC_eq, checkDivModPinF_overlay]
 
 /-- The old string-literal rule's gate through the index, at the arm's overlay (task #662). -/
@@ -147,9 +147,9 @@ theorem checkOfListGateF_overlay (ops : CheckerOps CheckCM) (env : Env) (ci : Co
     checkOfListGateF_eq]
 
 /-- The cached gate of the old string-literal rule at the arm's overlay. -/
-theorem checkOfListGateC_overlay (mode : CheckMode) (env : Env) (ci : ConstantInfo) (c : Name) :
-    checkOfListGateC mode pins (mkFEnv env) ((mkFEnv env).overlay [ci]) c
-      = checkOfListGate (sharedOpsC mode (mkFEnv env)) pins env ⟨ci :: env.consts, env.tables⟩ c := by
+theorem checkOfListGateC_overlay (cfg : CoreConfig) (env : Env) (ci : ConstantInfo) (c : Name) :
+    checkOfListGateC cfg pins (mkFEnv env) ((mkFEnv env).overlay [ci]) c
+      = checkOfListGate (sharedOpsC cfg (mkFEnv env)) pins env ⟨ci :: env.consts, env.tables⟩ c := by
   rw [checkOfListGateC_eq, checkOfListGateF_overlay]
 
 /-- The structural-`Nat` recurrences at a closed stored value (at the
@@ -162,7 +162,7 @@ theorem certifyNatOpEqsS_spec (henv : EnvWF env) {c : Name}
     ⦃fun r s' => CSOK .verified false env s' ∧ (certifyEqs ((pureOps .verified).isDefEq env) 2
       ((natOpEquations 0 c).map fun eq =>
         (Expr.substConst0 c v eq.1, Expr.substConst0 c v eq.2))) = .ok r; ⊤⦄ := by
-  refine certifyEqsS_spec henv (fun eq heq => ?_) hs
+  refine certifyEqsS_spec (lim := lim) henv (fun eq heq => ?_) hs
   obtain ⟨eq₀, heq₀, rfl⟩ := List.mem_map.mp heq
   obtain ⟨hs1, hs2⟩ := natOpEquations_wscopedB (by simpa using hc) eq₀ heq₀
   exact ⟨wscopedB_substConst0 hvf _ hs1, wscopedB_substConst0 hvf _ hs2⟩
@@ -179,7 +179,7 @@ theorem checkDivModPinConsS_spec (henv : EnvWF env)
     ⦃fun r s' => CSOK .verified false env s' ∧ (checkDivModPin (pureOps .verified) pins env
       ⟨ci :: env.consts, env.tables⟩ cv.name) = .ok r; ⊤⦄ := by
   subst hci
-  refine checkDivModPinS_spec henv (List.contains_iff_mem.mp hc) (fun cv' v' h' hf => ?_) hs
+  refine checkDivModPinS_spec (lim := lim) henv (List.contains_iff_mem.mp hc) (fun cv' v' h' hf => ?_) hs
   have hself : Env.find? ⟨.defnInfo cv value hint :: env.consts, env.tables⟩ cv.name
       = some (.defnInfo cv value hint) := Env.find?_cons_self _ _
   rw [hself] at hf
@@ -197,7 +197,7 @@ theorem checkOfListGateConsS_spec (henv : EnvWF env)
     ⦃fun r s' => CSOK .verified false env s' ∧ (checkOfListGate (pureOps .verified) pins env
       ⟨ci :: env.consts, env.tables⟩ cv.name) = .ok r; ⊤⦄ := by
   subst hci
-  refine checkOfListGateS_spec henv (fun cv' v' h' hf => ?_) hs
+  refine checkOfListGateS_spec (lim := lim) henv (fun cv' v' h' hf => ?_) hs
   have hself : Env.find? ⟨.defnInfo cv value hint :: env.consts, env.tables⟩ cv.name
       = some (.defnInfo cv value hint) := Env.find?_cons_self _ _
   rw [hself] at hf
@@ -223,7 +223,7 @@ theorem checkByteOpConsS_spec (henv : EnvWF env)
     ⦃fun r s' => CSOK .verified false env s' ∧ (checkByteOp (pureOps .verified) env
       ⟨ci :: env.consts, env.tables⟩ cv.name) = .ok r; ⊤⦄ := by
   subst hci
-  refine checkByteOpS_spec henv (List.contains_iff_mem.mp hc) (fun cv' v' h' hf => ?_) hs
+  refine checkByteOpS_spec (lim := lim) henv (List.contains_iff_mem.mp hc) (fun cv' v' h' hf => ?_) hs
   have hself : Env.find? ⟨.defnInfo cv value hint :: env.consts, env.tables⟩ cv.name
       = some (.defnInfo cv value hint) := Env.find?_cons_self _ _
   rw [hself] at hf
@@ -241,7 +241,7 @@ theorem checkDefnValCI_spec (henv : EnvWF env)
       v = .defnInfo cv value hint ∧ value.hasFvar = false; ⊤⦄ := by
   sym only [conleche_grind, checkDefnVal.eq_1, Expr.allLevelParamsDefinedC_spec,
       constsResolveFC_spec, constsResolveF_eq, @wscoped_of_hasFvar_false 0 value] =>
-    vcgen [checkDefnValCI, inferK_spec henv hs, defeqK_spec henv] <;> finish
+    vcgen [checkDefnValCI, inferK_spec (lim := lim) henv hs, defeqK_spec (lim := lim) henv] <;> finish
 
 /-- `checkThmValCI` simulates the generic `checkThmVal`: the record it returns is the statement the
 pure side conses. -/
@@ -254,7 +254,7 @@ theorem checkThmValCI_spec (henv : EnvWF env)
       v = .thmInfo cv; ⊤⦄ := by
   sym only [conleche_grind, checkThmVal.eq_1, Expr.allLevelParamsDefinedC_spec,
       constsResolveFC_spec, constsResolveF_eq, @wscoped_of_hasFvar_false 0 value] =>
-    vcgen [checkThmValCI, inferK_spec henv, opSIxC_spec henv, defeqK_spec henv] <;>
+    vcgen [checkThmValCI, inferK_spec (lim := lim) henv, opSIxC_spec (lim := lim) henv, defeqK_spec (lim := lim) henv] <;>
       -- `ematch := 6` (the default 5 fails since the pure side became a `CheckM` program):
       -- one E-matching round per pure-side bind (`CheckM.ok_bind`), six binds deep
       finish (ematch := 6)
@@ -271,15 +271,15 @@ theorem checkOpaqueValCI_spec (henv : EnvWF env)
       v = .axiomInfo cv ∧ value.hasFvar = false; ⊤⦄ := by
   sym only [conleche_grind, checkOpaqueVal.eq_1, Expr.allLevelParamsDefinedC_spec,
       constsResolveFC_spec, constsResolveF_eq, @wscoped_of_hasFvar_false 0 value] =>
-    vcgen [checkOpaqueValCI, inferK_spec henv hs, defeqK_spec henv] <;> finish
+    vcgen [checkOpaqueValCI, inferK_spec (lim := lim) henv hs, defeqK_spec (lim := lim) henv] <;> finish
 
 /-! ## The converted declaration -/
 
 /-- A quotient record's install simulates its generic twin: operation-free,
 the state is unchanged and the environment is the generic twin's. -/
-theorem checkQuotRecordC_spec (hs : CSOK mode false env s₀) (k : QuotKind) (cv : ConstantVal) :
+theorem checkQuotRecordC_spec (hs : CSOK cfg false env s₀) (k : QuotKind) (cv : ConstantVal) :
     ⦃fun s => s = s₀⦄ checkQuotRecordC (mkFEnv env) k cv
-    ⦃fun v s' => CSOK mode false env s' ∧
+    ⦃fun v s' => CSOK cfg false env s' ∧
       (checkQuotRecord (m := CheckM) env k cv) = .ok v.env ∧
       v = mkFEnv v.env; ⊤⦄ := by
   refine triple_iff_run.mpr fun v s' h => ?_
@@ -326,25 +326,25 @@ theorem checkDeclKindC_spec (henv : EnvWF env)
   | axiomDecl cv =>
     sym only [conleche_grind, checkDeclKind, checkOtherAxiom, stdAxiomOkF_eq, trustCompilerOkF_eq, ofReduceAxOkF_eq,
         push_mkFEnv, mkFEnv_env] =>
-      vcgen [checkDeclKindC, checkOtherAxiomC, checkConstantValC_spec henv hs,
+      vcgen [checkDeclKindC, checkOtherAxiomC, checkConstantValC_spec (lim := lim) henv hs,
         checkQuotRecordC_spec hs] <;> finish
   | thmDecl cv value =>
     sym only [conleche_grind, checkDeclKind, push_mkFEnv, mkFEnv_env] =>
-      vcgen [checkDeclKindC, checkConstantValC_spec henv hs, checkThmValCI_spec henv] <;> finish
+      vcgen [checkDeclKindC, checkConstantValC_spec (lim := lim) henv hs, checkThmValCI_spec (lim := lim) henv] <;> finish
   | opaqueDecl cv value =>
     sym only [conleche_grind, checkDeclKind, push_mkFEnv, mkFEnv_env] =>
-      vcgen [checkDeclKindC, checkConstantValC_spec henv hs, checkOpaqueValCI_spec henv,
-        checkReducePinC_overlay, checkReducePinS_spec henv] <;> finish
+      vcgen [checkDeclKindC, checkConstantValC_spec (lim := lim) henv hs, checkOpaqueValCI_spec (lim := lim) henv,
+        checkReducePinC_overlay, checkReducePinS_spec (lim := lim) henv] <;> finish
   | defnDecl cv value hint =>
     sym only [conleche_grind, checkDeclKind, push_mkFEnv, mkFEnv_env, natOpGuardF_overlay,
         natOpStoredOkF_overlay, find?_overlay_mkFEnv, Env.find?_cons, ConstantInfo.name,
         ConstantInfo.toConstantVal] =>
-      vcgen [checkDeclKindC, checkConstantValC_spec henv hs, checkDefnValCI_spec henv,
-        checkDivModPinC_overlay, certifyNatOpEqsS_spec henv, checkByteOpF_overlay,
-        checkByteOpConsS_spec henv (cv := cv) (value := value) (hint := hint),
-        checkDivModPinConsS_spec henv (cv := cv) (value := value) (hint := hint),
+      vcgen [checkDeclKindC, checkConstantValC_spec (lim := lim) henv hs, checkDefnValCI_spec (lim := lim) henv,
+        checkDivModPinC_overlay, certifyNatOpEqsS_spec (lim := lim) henv, checkByteOpF_overlay,
+        checkByteOpConsS_spec (lim := lim) henv (cv := cv) (value := value) (hint := hint),
+        checkDivModPinConsS_spec (lim := lim) henv (cv := cv) (value := value) (hint := hint),
         checkOfListGateC_overlay,
-        checkOfListGateConsS_spec henv (cv := cv) (value := value) (hint := hint)] <;>
+        checkOfListGateConsS_spec (lim := lim) henv (cv := cv) (value := value) (hint := hint)] <;>
         -- `gen := 9` (the default 8 fails since the `String.ofList` gate, task #662): the pure
         -- side is a chain of six binds, each one E-matching generation deeper than the last
         finish (gen := 9)
@@ -373,7 +373,7 @@ theorem checkDeclStepC_run {env : Env} (henv : EnvWF env) {pd : Declaration}
     unfold strGateBeforeC at hg
     by_cases hd : declStoresString pd = true
     · rw [ite_eq_left hd, checkStrCertPinC_eq, checkStrCertPinF_eq] at hg
-      obtain ⟨hs', hpure⟩ := triple_iff_run.mp (checkStrCertPinS_spec henv hcsok₀) ug sg hg
+      obtain ⟨hs', hpure⟩ := triple_iff_run.mp (checkStrCertPinS_spec (lim := lim) henv hcsok₀) ug sg hg
       exact ⟨hs', fun _ => hpure⟩
     · rw [ite_eq_right hd] at hg
       obtain ⟨-, rfl⟩ := pureC_ok hg
@@ -433,7 +433,7 @@ theorem checkDeclStepC_run {env : Env} (henv : EnvWF env) {pd : Declaration}
       exact nomatch hd
   | _ =>
     obtain ⟨hs', hF, hmk⟩ := triple_iff_run.mp
-      (checkDeclKindC_spec henv hcsok (fun _ _ h => Declaration.noConfusion h)) fe₂ s₂ hk
+      (checkDeclKindC_spec (lim := lim) henv hcsok (fun _ _ h => Declaration.noConfusion h)) fe₂ s₂ hk
     exact ⟨hs'.levels, hmk, hF⟩
 
 end WalksP

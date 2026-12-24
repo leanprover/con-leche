@@ -27,6 +27,8 @@ of leaf.
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -242,7 +244,7 @@ theorem FvarsOk.getAppArgs {e : Expr} {σ : Nat → V} {ψ : Name → Nat} {a : 
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -251,7 +253,7 @@ variable {V : Type w} [SetTheory V] {M : Name → List Nat → V} {ψ : Name →
   {σ τ : Nat → V} {g : Nat → Option Expr} {d n : Nat} {w : Expr} {bs : List Expr}
 
 variable {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {I : IndSig env block raw env₂}
+  {raw : BlockShape} {I : IndSig lim env block raw env₂}
   {ls : List Nat} {fs ys : List V} {pars idx : List Expr} {f rest : Expr} {υ : Nat → V}
   {k : Nat} {r : RecField V I.gen.Ms.length fs}
 
@@ -328,4 +330,4 @@ theorem restoredCall {n : Name} {us vs : List Level} {hd : Expr}
     rw [leaf, Expr.getAppArgs_mkAppN]
     exact List.mem_append_right _ ha
   exact ⟨Expr.WScoped.getAppArgs body.1 _ arg, looseBVarsBounded_getAppArgs body.2.1 _ arg⟩
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

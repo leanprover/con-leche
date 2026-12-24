@@ -38,13 +38,15 @@ of kernel functions, used by the model's inductive tier (`Model/Inductives/`).
 
 namespace ConLeche
 
+variable {lim : Nat}
+
 section
 variable {env : Env}
 
 /-- Every pin the checker's `targetPinTys` accepted has an inferred type. -/
 theorem targetPinTys_infer {d : Nat} {ds : List Expr}
-    (run : targetPinTys (pureOps .verified) env d ds = .ok ()) {x : Expr} (hx : x ∈ ds) :
-    ∃ t, inferTypeCore .verified false env d x = .ok t := by
+    (run : targetPinTys (pureOps (.verified lim)) env d ds = .ok ()) {x : Expr} (hx : x ∈ ds) :
+    ∃ t, inferTypeCore (.verified lim) false env d x = .ok t := by
   induction ds with
   | nil => exact nomatch hx
   | cons a ds ih =>
@@ -61,7 +63,7 @@ section
 variable {env : Env}
 
 theorem familyKeyCheck_inv {E : Env} {n : Name} {us : List Level} {ds : List Expr} {d : Nat}
-    (h : familyKeyCheck (pureOps .verified) (mkFEnv E).env (mkFEnv E).find? d n us ds = .ok ()) :
+    (h : familyKeyCheck (pureOps (.verified lim)) (mkFEnv E).env (mkFEnv E).find? d n us ds = .ok ()) :
     ∃ cv caps, E.find? n = some (.indInfo cv caps) ∧ us.length = cv.levelParams.length := by
   simp only [familyKeyCheck, mkFEnv_find?] at h
   split at h
@@ -145,9 +147,9 @@ theorem classMinorSlot_inv {rd : ClassRead} {c s : Nat} {C : Name} {ihs : List (
 `j`. -/
 theorem classCtorsOf_getElem {E : Env} {p : BlockShape} {tys : List Expr} {rd : ClassRead}
     {ms : List TargetMajor} {c : Nat} {cs : List (ConstantVal × Nat)} {bs : List ClassCtor}
-    (h : classCtorsOf (pureOps .verified) E p tys rd ms c cs = .ok bs) {j : Nat}
+    (h : classCtorsOf (pureOps (.verified lim)) E p tys rd ms c cs = .ok bs) {j : Nat}
     {a : ConstantVal × Nat} {b : ClassCtor} (ha : cs[j]? = some a) (hb : bs[j]? = some b) :
-    classCtorOf (pureOps .verified) E p tys rd ms c a = .ok b := by
+    classCtorOf (pureOps (.verified lim)) E p tys rd ms c a = .ok b := by
   induction cs generalizing bs j with
   | nil => simp at ha
   | cons u us ih =>
@@ -199,9 +201,9 @@ variable {E : Env} {p : BlockShape} {tys : List Expr} {pfvs : List Expr} {ds : L
 /-- An entry of one of the constructors that the class matches is among the entries
 `targetMajorNfs` keeps. -/
 theorem targetMajorNfs_mem {es nfs : List NestCtorNf}
-    (run : targetMajorNfs (pureOps .verified) E p tys pfvs us ds ctors es = .ok nfs)
+    (run : targetMajorNfs (pureOps (.verified lim)) E p tys pfvs us ds ctors es = .ok nfs)
     (mem : e ∈ es) (ctor : ctors.any (·.1.name == e.ctor) = true)
-    (hit : targetClassMatch (pureOps .verified) E p tys pfvs us ds e.lvls e.ds = .ok true) :
+    (hit : targetClassMatch (pureOps (.verified lim)) E p tys pfvs us ds e.lvls e.ds = .ok true) :
     e ∈ nfs := by
   induction es generalizing nfs with
   | nil => exact nomatch mem
@@ -234,10 +236,10 @@ accepts. -/
 theorem classNodesAgree_targetK53 {M : TargetMajor} {tele vs : List Expr} {leaf : Expr} {i : Nat}
     {n : Name}
     {es : List NestCtorNf}
-    (run : classNodesAgree (pureOps .verified) E p tys M tele leaf vs i n es = .ok ())
+    (run : classNodesAgree (pureOps (.verified lim)) E p tys M tele leaf vs i n es = .ok ())
     (mem : e ∈ es) :
     ∃ f, ((targetPiDomsWith vs e.ty).getD [])[i]? = some f ∧
-      targetK53 (pureOps .verified) E p tys M tele leaf f = .ok true := by
+      targetK53 (pureOps (.verified lim)) E p tys M tele leaf f = .ok true := by
   induction es with
   | nil => exact nomatch mem
   | cons a as ih =>
@@ -262,12 +264,12 @@ recursive into class `t` with `k` arguments, every checked entry has, at positio
 domain that `targetK53` accepts against the field's telescope and leaf. -/
 theorem classFieldsAgree_targetK53 {Ms : List TargetMajor} {vs : List Expr} {n : Name}
     {es : List NestCtorNf} {ks : List ClassField} {i j t k : Nat}
-    (run : classFieldsAgree (pureOps .verified) E p tys Ms vs n es i ks = .ok ())
+    (run : classFieldsAgree (pureOps (.verified lim)) E p tys Ms vs n es i ks = .ok ())
     (slot : ks[j]? = some (.recursive t k)) (mem : e ∈ es) :
     ∃ tele leaf f, (vs.getD (i + j) default).fvarTypeD.stripPis k = some (tele, leaf) ∧
       classLeafAt (Ms.getD t default) leaf = true ∧
       ((targetPiDomsWith vs e.ty).getD [])[i + j]? = some f ∧
-      targetK53 (pureOps .verified) E p tys (Ms.getD t default) tele leaf f = .ok true := by
+      targetK53 (pureOps (.verified lim)) E p tys (Ms.getD t default) tele leaf f = .ok true := by
   induction ks generalizing i j with
   | nil => exact nomatch slot
   | cons q qs ih =>
@@ -304,7 +306,7 @@ variable {env : Env}
 
 /-- A checked constant's type has no free variables and no loose bound variables. -/
 theorem checkConstantVal_closed {cv : ConstantVal}
-    (h : checkConstantVal (pureOps .verified) env cv = .ok ()) :
+    (h : checkConstantVal (pureOps (.verified lim)) env cv = .ok ()) :
     cv.type.hasFvar = false ∧ cv.type.looseBVarsBounded 0 = true := by
   have ⟨_, _, bound, fv, _⟩ := checkConstantVal_inv h
   exact ⟨fv, bound⟩

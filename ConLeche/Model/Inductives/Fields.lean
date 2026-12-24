@@ -26,6 +26,8 @@ index sorts, each field domain to a sort below the block's result sort.  For the
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 open Model.Rules
 
@@ -37,8 +39,8 @@ variable {V : Type w} {env : Env} {M : Name → List Nat → V} {ψ : Name → N
 
 /-- An expression whose inferred type checks as the sort `u` lies in `univ u`. -/
 theorem eval_mem_univ_of_infer {d : Nat} {e t : Expr} {u : Level} (wf : EnvWF env)
-    (claims : HarvestClaims env M ψ) (inf : inferTypeCore .verified false env d e = .ok t)
-    (sort : ensureSortCore .verified false env d t = .ok u)
+    (claims : HarvestClaims lim env M ψ) (inf : inferTypeCore (.verified lim) false env d e = .ok t)
+    (sort : ensureSortCore (.verified lim) false env d t = .ok u)
     (fr : Frame d e) (ok : FvarsOk M ψ σ e) :
     eval M ψ σ ρ₀ e ∈ˢ (univ (u.eval ψ) : V) := by
   have ⟨_, ty, mem⟩ := claims.infer inf fr σ ok
@@ -100,7 +102,7 @@ end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -110,7 +112,7 @@ section
 open Model.Rules
 
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {I : IndSig env block raw env₂}
+  {raw : BlockShape} {I : IndSig lim env block raw env₂}
   {M : Name → List Nat → V} {ψ : Name → Nat} {σ : Nat → V} {ρ : BVarIdx → V}
 
 /-- **A member's index telescope lies in its index sort** (`Positive.indices`). -/
@@ -156,10 +158,10 @@ end
 section
 
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {I : IndSig env block raw env₂} {ψ : Name → Nat}
+  {raw : BlockShape} {I : IndSig lim env block raw env₂} {ψ : Name → Nat}
 
 /-- The block's universe at `ψ` is the value of its result sort. -/
-theorem height_eq (I : IndSig env block raw env₂) (i : Fin I.p.members.length) (ψ : Name → Nat) :
+theorem height_eq (I : IndSig lim env block raw env₂) (i : Fin I.p.members.length) (ψ : Name → Nat) :
     I.height (I.p.lps.map ψ) = I.p.resSort.eval ψ := by
   have ⟨s, _, h, hs⟩ := I.memberSort i
   have hd := piDefined (I.p.nP + I.p.members[i.val].nIdx)
@@ -170,7 +172,7 @@ theorem height_eq (I : IndSig env block raw env₂) (i : Fin I.p.members.length)
   exact hv
 
 /-- A block whose universe is nonzero at some levels is not in `Prop`. -/
-theorem dataSort (I : IndSig env block raw env₂) (hw : I.height (I.p.lps.map ψ) ≠ 0) :
+theorem dataSort (I : IndSig lim env block raw env₂) (hw : I.height (I.p.lps.map ψ) ≠ 0) :
     I.p.isProp = false := by
   have ⟨_, _, _, _, _, _, eq, _⟩ := checkBlockInds_shape I.inds
   rw [eq, BlockShape.withSort_isProp, ← Bool.not_eq_true]
@@ -267,4 +269,4 @@ theorem Stored.fieldBound (data : I.p.isProp = false) (i : Fin I.p.members.lengt
 
 end
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

@@ -23,6 +23,8 @@ the lfp record's `LfpCtorPars` (`Stored.ctorPars`).
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetTheory SetModel Tower
 
 universe w
@@ -46,7 +48,7 @@ end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
 open Sem SetTheory SetModel Tower
 
 universe w
@@ -54,7 +56,7 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
 
 section
 
-variable {raw : BlockShape} (I : IndSig env block raw env₂)
+variable {raw : BlockShape} (I : IndSig lim env block raw env₂)
 
 /-- The formers' environment is `env` with the formers pushed. -/
 theorem envFormers : I.E = env.pushDelta (blockFormers I.p (blockIsRec I.p)) [] := by
@@ -187,7 +189,7 @@ end
 
 section
 
-variable {raw : BlockShape} {I : IndSig env block raw env₂}
+variable {raw : BlockShape} {I : IndSig lim env block raw env₂}
 
 /-- `TeleEq` is transitive. -/
 theorem teleTrans {n : Nat} {S T U : TeleS V n} (h : TeleEq S T) (g : TeleEq T U) :
@@ -266,4 +268,4 @@ theorem Stored.ctorPars {N : Name → List Nat → V} (ag : AgreeOn I.E (I.heads
 
 end
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

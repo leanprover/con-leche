@@ -40,6 +40,8 @@ takes the inductive kind's payload as a **`Prop`-valued parameter**
 
 namespace ConLeche.Semantics
 
+variable {lim : Nat}
+
 open ConLeche.Verify
 
 /-! ## Shared syntactic plumbing
@@ -57,7 +59,7 @@ theorem stored_syntax {e e' : Expr} (hst : e' = e)
 /-! ## The shared front doors, run half -/
 
 /-- The shared front door's guards and runs: the stored type's checks. -/
-def ConstantValRun (env : Env)
+def ConstantValRun (lim : Nat) (env : Env)
     (cv : ConstantVal) (type' : Expr) : Prop :=
   (env.find? cv.name).isNone = true ∧
   Name.nodup cv.levelParams = true ∧
@@ -66,20 +68,20 @@ def ConstantValRun (env : Env)
   type' = cv.type ∧
   type'.allLevelParamsDefined cv.levelParams = true ∧
   type'.constsResolve env = true ∧
-  (∃ stype u, inferTypeCore .verified false env 0 type' = .ok stype ∧
-    ensureSortCore .verified false env 0 stype = .ok u) ∧
+  (∃ stype u, inferTypeCore (.verified lim) false env 0 type' = .ok stype ∧
+    ensureSortCore (.verified lim) false env 0 stype = .ok u) ∧
   LitShapeAt cv
 
 /-- The value front door's guards and runs. -/
-def ValueFrontRun (env : Env)
+def ValueFrontRun (lim : Nat) (env : Env)
     (cv : ConstantVal) (value : Expr) (type' value' : Expr) : Prop :=
   value.looseBVarsBounded 0 = true ∧
   value.hasFvar = false ∧
   value' = value ∧
   value'.allLevelParamsDefined cv.levelParams = true ∧
   value'.constsResolve env = true ∧
-  (∃ vtype, inferTypeCore .verified false env 0 value' = .ok vtype ∧
-    isDefEqCore .verified false env 0 vtype type' = .ok true)
+  (∃ vtype, inferTypeCore (.verified lim) false env 0 value' = .ok vtype ∧
+    isDefEqCore (.verified lim) false env 0 vtype type' = .ok true)
 
 /-! ## The conditional pin packs, run half -/
 
@@ -95,7 +97,7 @@ the membership — the model's conversion (`divMod_install`,
 verdict *in this environment* and not where the variant came from.  So
 the pack says only that SOME variant's guards passed and certificates
 checked, which is what an install at any pin list establishes. -/
-def DivModPinRun (env env₂ : Env)
+def DivModPinRun (lim : Nat) (env env₂ : Env)
     (c : Name) (value' : Expr) : Prop :=
   divModEnvGuard env₂ c = true ∧
   -- the pin variant that matched (task #273): its guards, its
@@ -103,54 +105,54 @@ def DivModPinRun (env env₂ : Env)
   ∃ ps : NatOpPinSet,
     divModPinGuard ps env c = true ∧
     divModCertsGuard ps env c value' = true ∧
-      checkDivModCerts (m := CheckM) (pureOps .verified) env c value'
+      checkDivModCerts (m := CheckM) (pureOps (.verified lim)) env c value'
         (divModCertStmts c) (divModCertProofs ps c) = .ok true
 
 /-- The reduce pin pack: the storage guards and the recorded
 identity-certificate run. -/
-def ReducePinRun (env env₂ : Env)
+def ReducePinRun (lim : Nat) (env env₂ : Env)
     (c : Name) (value : Expr) : Prop :=
   reduceStoredOk env₂ c = true ∧
   reduceElemOk env c = true ∧
   reducePinGuard env c = true ∧
-    isDefEqCore .verified false env 1 (.app value (reduceCertVar c))
+    isDefEqCore (.verified lim) false env 1 (.app value (reduceCertVar c))
       (reduceCertVar c) = .ok true
 
 /-- **A certificate run of the old string-literal rule** (task #662), at the definition of `c`
 (`String.ofList` or `Char.ofNat`, value `v`), in the environment `env` before it and `env₂` after:
 what its certificates need (`ofListEnvOk`), and some variant whose guards pass and whose
 certificates (`ofListCertStmtsAt`) checked in `env`. -/
-def OfListRun (env env₂ : Env) (c : Name) (v : Expr) : Prop :=
+def OfListRun (lim : Nat) (env env₂ : Env) (c : Name) (v : Expr) : Prop :=
   ofListEnvOk env env₂ c = true ∧ ∃ ps : NatOpPinSet,
     ofListPinGuard env c v ps = true ∧
-    checkTeleCerts (m := CheckM) (pureOps .verified) env (ofListCertStmtsAt c v)
+    checkTeleCerts (m := CheckM) (pureOps (.verified lim)) env (ofListCertStmtsAt c v)
       (ofListProofsAt ps c v) = .ok true
 
 /-- **`String.ofList`'s run** (task #662): `OfListRun` at its name — what its certificates need,
 and a variant whose proofs of `ofListCertStmts` checked. -/
-def StringOfListRun (env env₂ : Env) (v : Expr) : Prop :=
+def StringOfListRun (lim : Nat) (env env₂ : Env) (v : Expr) : Prop :=
   ofListEnvOk env env₂ stringOfListName = true ∧ ∃ ps : NatOpPinSet,
     ofListPinGuard env stringOfListName v ps = true ∧
-    checkTeleCerts (m := CheckM) (pureOps .verified) env (ofListCertStmts v)
+    checkTeleCerts (m := CheckM) (pureOps (.verified lim)) env (ofListCertStmts v)
       (ps.ofListProofs.map (Expr.substConstAll stringOfListName v)) = .ok true
 
 /-- **`Char.ofNat`'s run** (task #662): `OfListRun` at its name — what its certificates need, and
 a variant whose proofs of `charOfNatCertStmts` checked. -/
-def CharOfNatRun (env env₂ : Env) (v : Expr) : Prop :=
+def CharOfNatRun (lim : Nat) (env env₂ : Env) (v : Expr) : Prop :=
   ofListEnvOk env env₂ charOfNatName = true ∧ ∃ ps : NatOpPinSet,
     ofListPinGuard env charOfNatName v ps = true ∧
-    checkTeleCerts (m := CheckM) (pureOps .verified) env (charOfNatCertStmts v)
+    checkTeleCerts (m := CheckM) (pureOps (.verified lim)) env (charOfNatCertStmts v)
       (ps.charOfNatProofs.map (Expr.substConstAll charOfNatName v)) = .ok true
 
 /-- `OfListRun` at `String.ofList` is its run. -/
 theorem OfListRun.stringOfList {env env₂ : Env} {c : Name} {v : Expr}
-    (h : OfListRun env env₂ c v) (hc : c = stringOfListName) : StringOfListRun env env₂ v := by
+    (h : OfListRun lim env env₂ c v) (hc : c = stringOfListName) : StringOfListRun lim env env₂ v := by
   subst hc
   simpa [OfListRun, StringOfListRun, ofListCertStmtsAt, ofListProofsAt, ofListProofsOf] using h
 
 /-- `OfListRun` at `Char.ofNat` is its run. -/
 theorem OfListRun.charOfNat {env env₂ : Env} {c : Name} {v : Expr}
-    (h : OfListRun env env₂ c v) (hc : c = charOfNatName) : CharOfNatRun env env₂ v := by
+    (h : OfListRun lim env env₂ c v) (hc : c = charOfNatName) : CharOfNatRun lim env env₂ v := by
   subst hc
   have hne : charOfNatName ≠ stringOfListName := by decide
   simpa [OfListRun, CharOfNatRun, ofListCertStmtsAt, ofListProofsAt, ofListProofsOf, hne] using h
@@ -158,18 +160,18 @@ theorem OfListRun.charOfNat {env env₂ : Env} {c : Name} {v : Expr}
 /-! ## The value kinds, run half -/
 
 /-- A `defnDecl`'s guards and runs. -/
-def DeclDefnRun (env : Env)
+def DeclDefnRun (lim : Nat) (env : Env)
     (cv : ConstantVal) (value : Expr) (hint : ReducibilityHint)
     (env₂ : Env) : Prop :=
   ∃ type' value',
-    ConstantValRun env cv type' ∧
-    ValueFrontRun env cv value type' value' ∧
+    ConstantValRun lim env cv type' ∧
+    ValueFrontRun lim env cv value type' value' ∧
     env₂ = ⟨.defnInfo ⟨cv.name, cv.levelParams, type'⟩ value' hint ::
       env.consts, env.tables⟩ ∧
     (natOpNames.contains cv.name = true →
       natOpGuard env₂ cv.name = true ∧
       natOpStoredOk env₂ cv.name = true ∧
-      EqsRun env 2
+      EqsRun lim env 2
         ((natOpEquations 0 cv.name).map fun eq =>
           (Expr.substConst0 cv.name value' eq.1,
            Expr.substConst0 cv.name value' eq.2))) ∧
@@ -177,25 +179,25 @@ def DeclDefnRun (env : Env)
       byteOpGuard env₂ cv.name = true ∧
       byteOpStoredOk env₂ cv.name = true ∧
       byteOpTowerOk env cv.name = true ∧
-      EqsRun env 3
+      EqsRun lim env 3
         ((byteOpEquations 0 cv.name).map fun eq =>
           (Expr.substConst0 cv.name value' eq.1,
            Expr.substConst0 cv.name value' eq.2))) ∧
     (natDivModNames.contains cv.name = true →
-      DivModPinRun env env₂ cv.name value') ∧
-    (cv.name = stringOfListName → StringOfListRun env env₂ value') ∧
-    (cv.name = charOfNatName → CharOfNatRun env env₂ value')
+      DivModPinRun lim env env₂ cv.name value') ∧
+    (cv.name = stringOfListName → StringOfListRun lim env env₂ value') ∧
+    (cv.name = charOfNatName → CharOfNatRun lim env env₂ value')
 
 /-- A `thmDecl`'s guards and runs. -/
-def DeclThmRun (env : Env)
+def DeclThmRun (lim : Nat) (env : Env)
     (cv : ConstantVal) (value : Expr) (env₂ : Env) : Prop :=
   natOpName cv.name = false ∧
   ∃ type' value',
-    ConstantValRun env cv type' ∧
-    (∃ stype u, inferTypeCore .verified false env 0 type' = .ok stype ∧
-      ensureSortCore .verified false env 0 stype = .ok u ∧
+    ConstantValRun lim env cv type' ∧
+    (∃ stype u, inferTypeCore (.verified lim) false env 0 type' = .ok stype ∧
+      ensureSortCore (.verified lim) false env 0 stype = .ok u ∧
       Level.isEquiv u .zero = true) ∧
-    ValueFrontRun env cv value type' value' ∧
+    ValueFrontRun lim env cv value type' value' ∧
     -- stored by statement only: the constant carries no value (the
     -- checked `value'` is the realizability witness, not stored)
     env₂ = ⟨.thmInfo ⟨cv.name, cv.levelParams, type'⟩ ::
@@ -205,24 +207,24 @@ def DeclThmRun (env : Env)
 reduces to a sort whose level is zero (the prop row of `DeclThmRun`).  A definition or opaque constant whose type passes it gets the
 canonical proof as its leaf (`Model/Harvest.lean`), so that every proof
 of one statement has one leaf. -/
-def PropTypeRun (env : Env) (ty : Expr) : Prop :=
-  ∃ stype u, inferTypeCore .verified false env 0 ty = .ok stype ∧
-    ensureSortCore .verified false env 0 stype = .ok u ∧ Level.isEquiv u .zero = true
+def PropTypeRun (lim : Nat) (env : Env) (ty : Expr) : Prop :=
+  ∃ stype u, inferTypeCore (.verified lim) false env 0 ty = .ok stype ∧
+    ensureSortCore (.verified lim) false env 0 stype = .ok u ∧ Level.isEquiv u .zero = true
 
 /-- An `opaqueDecl`'s guards and runs. -/
-def DeclOpaqueRun (env : Env)
+def DeclOpaqueRun (lim : Nat) (env : Env)
     (cv : ConstantVal) (value : Expr) (env₂ : Env) : Prop :=
   natOpName cv.name = false ∧
   ∃ type' value',
-    ConstantValRun env cv type' ∧
-    ValueFrontRun env cv value type' value' ∧
+    ConstantValRun lim env cv type' ∧
+    ValueFrontRun lim env cv value type' value' ∧
     env₂ = ⟨.axiomInfo ⟨cv.name, cv.levelParams, type'⟩ :: env.consts, env.tables⟩ ∧
     (reduceOpNames.contains cv.name = true →
-      ReducePinRun env env₂ cv.name value)
+      ReducePinRun lim env env₂ cv.name value)
 
 /-- An `axiomDecl`'s guards and runs: the branch disjunction is pure
 stored-data guards and is carried verbatim. -/
-def DeclAxiomRun (allowAxioms : Bool) (env : Env)
+def DeclAxiomRun (lim : Nat) (allowAxioms : Bool) (env : Env)
     (cv : ConstantVal) (env₂ : Env) : Prop :=
   -- **`Quot.sound`**: the pinned quotient package's own record, compared
   -- with the pin BEFORE the common checks (its name is a reserved basis
@@ -230,7 +232,7 @@ def DeclAxiomRun (allowAxioms : Bool) (env : Env)
   (cv.name = quotSoundName ∧ DeclQuotRun env .sound cv env₂) ∨
   cv.name ≠ quotSoundName ∧ ∃ type',
     natOpName cv.name = false ∧
-    ConstantValRun env cv type' ∧
+    ConstantValRun lim env cv type' ∧
     (let cv : ConstantVal := ⟨cv.name, cv.levelParams, type'⟩
      (stdAxiomOk env cv = true ∧
         env₂ = ⟨.axiomInfo cv :: env.consts, env.tables⟩) ∨
@@ -250,13 +252,13 @@ def DeclAxiomRun (allowAxioms : Bool) (env : Env)
 
 /-- **A declaration's own checks' run relation**: the kind dispatch, with the inductive kind's
 payload taken as a parameter (see the module docstring). -/
-def DeclKindRun 
+def DeclKindRun (lim : Nat) 
     (Ind : List ConstantInfo → Nat → Env → Prop) (allowAxioms : Bool) (env : Env) :
     Declaration → Env → Prop
-  | .defnDecl cv value hint, env₂ => DeclDefnRun env cv value hint env₂
-  | .thmDecl cv value, env₂ => DeclThmRun env cv value env₂
-  | .opaqueDecl cv value, env₂ => DeclOpaqueRun env cv value env₂
-  | .axiomDecl cv, env₂ => DeclAxiomRun allowAxioms env cv env₂
+  | .defnDecl cv value hint, env₂ => DeclDefnRun lim env cv value hint env₂
+  | .thmDecl cv value, env₂ => DeclThmRun lim env cv value env₂
+  | .opaqueDecl cv value, env₂ => DeclOpaqueRun lim env cv value env₂
+  | .axiomDecl cv, env₂ => DeclAxiomRun lim allowAxioms env cv env₂
   | .indDecl block nP, env₂ => Ind block nP env₂
   | .quotDecl k cv, env₂ => DeclQuotRun env k cv env₂
 
@@ -264,18 +266,18 @@ def DeclKindRun
 environment before it: the certificates' environment, and SOME variant's certificates guarded and
 checked.  As for `DivModPinRun`, nothing downstream reads which variant: the model consumes the
 certificates' verdict in this environment. -/
-def StrCertRun (env : Env) : Prop :=
+def StrCertRun (lim : Nat) (env : Env) : Prop :=
   strCertEnvGuard env = true ∧ ∃ ps : NatOpPinSet,
     (strCertStmts.zip ps.stringProofs).all (fun p => strCertGuard env p.1.2.1 p.1.2.2 p.2) = true ∧
-    checkStrCerts (m := CheckM) (pureOps .verified) env strCertStmts ps.stringProofs = .ok true
+    checkStrCerts (m := CheckM) (pureOps (.verified lim)) env strCertStmts ps.stringProofs = .ok true
 
 /-- **The per-declaration run relation**: the declaration's own checks, then the reserved names'
 (`basisNamesOk`); at the declaration that stores `String`, the UTF-8 certificates before it and
 the structure's table after it. -/
-def DeclRun 
+def DeclRun (lim : Nat) 
     (Ind : List ConstantInfo → Nat → Env → Prop) (allowAxioms : Bool) (env : Env)
     (d : Declaration) (env₂ : Env) : Prop :=
-  basisNamesOk d = true ∧ DeclKindRun Ind allowAxioms env d env₂ ∧
-    (declStoresString d = true → StrCertRun env ∧ strGateOk env₂ = true)
+  basisNamesOk d = true ∧ DeclKindRun lim Ind allowAxioms env d env₂ ∧
+    (declStoresString d = true → StrCertRun lim env ∧ strGateOk env₂ = true)
 
 end ConLeche.Semantics

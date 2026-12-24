@@ -19,7 +19,9 @@ records the lfp clause's bookkeeping facts about the stored block (`Stored.prese
 `Stored.own`).
 -/
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
+
+variable {lim : Nat}
 open SetTheory
 
 universe w
@@ -28,7 +30,7 @@ section
 
 variable {V : Type w} [SetTheory V]
   {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
-  (I : IndSig env block raw env₂)
+  (I : IndSig lim env block raw env₂)
 
 @[expose] def caps (i : Fin I.p.members.length) := blockCapsAt I.p i (blockIsRec I.p)
 
@@ -41,7 +43,7 @@ theorem capabilities (i : Fin I.p.members.length) :
   split <;> simp_all
 
 theorem checkedMember (i : Fin I.p.members.length) :
-    checkConstantVal (pureOps .verified) env I.p.members[i.val].cvT = .ok () := by
+    checkConstantVal (pureOps (.verified lim)) env I.p.members[i.val].cvT = .ok () := by
   have h := List.getElem_mem (l := I.p.members) i.isLt
   exact checkBlockInds_checked I.inds _ ((checkBlockInds_members I.inds) ▸ h)
 
@@ -174,7 +176,7 @@ open Sem SetModel Tower
 
 variable {V : Type w} [SetTheory V]
   {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
-  (I : IndSig env block raw env₂)
+  (I : IndSig lim env block raw env₂)
 
 /-- **The block's recursors, as abstract recursors**: at every level list `ls` and every
 value `xs` of the recursor prefix `pre ls` (the parameters, motives and minor premises), a
@@ -216,7 +218,7 @@ variable (M : Name → List Nat → V)
 
 /-- The value of a new name `n`, by the kind of its stored record: a former, a constructor
 (the point at a wrong number of levels), or a recursor (`recValue`); `M` otherwise. -/
-@[expose] noncomputable def interpret (I : IndSig env block raw env₂)
+@[expose] noncomputable def interpret (lim : Nat) (I : IndSig lim env block raw env₂)
     (recValue : Fin I.p.recs.length → List Nat → V) (n : Name) (ls : List Nat) :
     Option ConstantInfo → V
   | some (.indInfo _ _) => I.former M ls (I.p.memberNames.idxOf n)
@@ -232,7 +234,7 @@ variable (M : Name → List Nat → V)
 
 /-- The model with the block's formers and constructors and with the recursors left to `M`:
 what the recursors' types are read in before the recursors exist. -/
-@[expose] noncomputable def heads (I : IndSig env block raw env₂) (n : Name) (ls : List Nat) : V :=
+@[expose] noncomputable def heads (lim : Nat) (I : IndSig lim env block raw env₂) (n : Name) (ls : List Nat) : V :=
   if (env.find? n).isSome then M n ls else I.interpret M (fun _ => M n) n ls (env₂.find? n)
 
 /-- **The model at the installed environment**: `M` on the prefix, the block's constants
@@ -245,7 +247,7 @@ theorem Elimination.agree : AgreeOn env M (R.values M) := by
   funext ls
   simp [values, hn]
 
-theorem memberPosition (I : IndSig env block raw env₂) (i : Fin I.p.members.length) :
+theorem memberPosition (I : IndSig lim env block raw env₂) (i : Fin I.p.members.length) :
     I.p.memberNames.idxOf I.p.members[i.val].cvT.name = i.val := by
   have e := I.nodup.idxOf_getElem i.val (by rw [BlockShape.memberNames, List.length_map]; exact i.isLt)
   unfold BlockShape.memberNames at e
@@ -304,4 +306,4 @@ theorem Elimination.arity {ci : ConstantInfo} (he : I.Entry ci) : CtorArity (R.v
 
 end
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

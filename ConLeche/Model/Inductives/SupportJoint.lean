@@ -18,14 +18,16 @@ related valuations give equal hole types, so an item whose indices do not fit is
 `supportNested` (SupportNested.lean) uses `joint`.
 -/
 
-namespace ConLeche.Model.FrameAt
+namespace ConLeche.Model.FrameAt lim
+
+variable {lim : Nat}
 open Sem SetTheory SetModel Tower
 
 universe w
 variable {V : Type w} [SetTheory V] {E : Env} {m : EnvModel V E} {D : LfpDatum V}
   {ctx : NestCtx} {prog : List NestHole} {us : List Level} {ds : List Expr}
   {φ : Name → Nat} {σ τ : Nat → V} {grp : List (Name × Expr)} {R : SupportFrames V}
-  (F : FrameAt m ctx prog us ds grp D)
+  (F : FrameAt lim m ctx prog us ds grp D)
 
 include F
 
@@ -167,4 +169,4 @@ theorem joint {u : Nat} (rel : SupportRel u ctx prog R) (inputs : ∀ ψ, Rules.
     rel.refl _ _ (rel.symm _ _ hr'), f⟩ ⟨rel.refl _ _ (rel.symm _ _ hr'), f⟩
       (fun b hb => ⟨(mem b hb).1, hg b hb⟩)⟩
 
-end ConLeche.Model.FrameAt
+end ConLeche.Model.FrameAt lim

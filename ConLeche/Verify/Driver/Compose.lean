@@ -36,6 +36,8 @@ public section
 
 namespace ConLeche.Driver.Compose
 
+variable {lim : Nat}
+
 open ConLeche ConLeche.Modular ConLeche.Cached ConLeche.Frontend.Olean
 
 /-- **A module's own records, with the theorems' values in place.** -/
@@ -46,7 +48,7 @@ open ConLeche ConLeche.Modular ConLeche.Cached ConLeche.Frontend.Olean
 /-- **An accepted run over a closure** (see the module docstring); `x` the imports the run adds
 to a module's header (a compared challenge's solution, task #608), no module of the closure
 importing a module with imports added. -/
-structure Run (pins : List NatOpPinSet) (sp : Roots) (fs : FS) where
+structure Run (lim : Nat) (pins : List NatOpPinSet) (sp : Roots) (fs : FS) where
   C : List Graph.Node
   rk : Name → Nat
   x : Name → Array ImportRec
@@ -61,18 +63,18 @@ structure Run (pins : List NatOpPinSet) (sp : Roots) (fs : FS) where
   w : Name → WorkerRead
   jobs : Name → Nat
   facts : ∀ M ∈ C.map (·.1), WorkerFacts pins (look M) fs M (jobs M) (w M) (x M)
-  run : ∀ M ∈ C.map (·.1), PureRun false pins (ownDecls (look M) fs M (w M))
+  run : ∀ M ∈ C.map (·.1), PureRun lim false pins (ownDecls (look M) fs M (w M))
     (streamEnv (w M).reach.ctx.toList)
     (streamEnv (ownDecls (look M) fs M (w M)) (streamEnv (w M).reach.ctx.toList))
 
 variable {pins : List NatOpPinSet} {sp : Roots} {fs : FS}
 
 /-- **The run of a closure every module of which has an accepted worker.** -/
-noncomputable def Run.ofAccepted (C : List Graph.Node) (rk : Name → Nat)
+noncomputable def Run.ofAccepted (lim : Nat) (C : List Graph.Node) (rk : Name → Nat)
     (good : ∀ e ∈ C, ModelIO.CanGive (moduleImports sp e.1) fs (.ok e.2))
     (edges : ∀ e ∈ C, ∀ i ∈ e.2, i.module ∈ C.map (·.1) ∧ rk i.module < rk e.1)
     (inj : (C.map fun e => rk e.1).Nodup)
-    (acc : ∀ M ∈ C.map (·.1), ∃ jobs, WorkerAccepted pins sp fs M jobs)
+    (acc : ∀ M ∈ C.map (·.1), ∃ jobs, WorkerAccepted lim pins sp fs M jobs)
     (dflt : WorkerRead) : Run pins sp fs := by
   classical
   exact
@@ -105,8 +107,8 @@ theorem ofAccepted_names (C : List Graph.Node) (rk : Name → Nat)
     (good : ∀ e ∈ C, ModelIO.CanGive (moduleImports sp e.1) fs (.ok e.2))
     (edges : ∀ e ∈ C, ∀ i ∈ e.2, i.module ∈ C.map (·.1) ∧ rk i.module < rk e.1)
     (inj : (C.map fun e => rk e.1).Nodup)
-    (acc : ∀ M ∈ C.map (·.1), ∃ jobs, WorkerAccepted pins sp fs M jobs) (dflt : WorkerRead) :
-    (Run.ofAccepted C rk good edges inj acc dflt).names = C.map (·.1) := by
+    (acc : ∀ M ∈ C.map (·.1), ∃ jobs, WorkerAccepted lim pins sp fs M jobs) (dflt : WorkerRead) :
+    (Run.ofAccepted lim C rk good edges inj acc dflt).names = C.map (·.1) := by
   classical
   rfl
 
@@ -115,9 +117,9 @@ theorem ofAccepted_look (C : List Graph.Node) (rk : Name → Nat)
     (good : ∀ e ∈ C, ModelIO.CanGive (moduleImports sp e.1) fs (.ok e.2))
     (edges : ∀ e ∈ C, ∀ i ∈ e.2, i.module ∈ C.map (·.1) ∧ rk i.module < rk e.1)
     (inj : (C.map fun e => rk e.1).Nodup)
-    (acc : ∀ M ∈ C.map (·.1), ∃ jobs, WorkerAccepted pins sp fs M jobs)
+    (acc : ∀ M ∈ C.map (·.1), ∃ jobs, WorkerAccepted lim pins sp fs M jobs)
     (dflt : WorkerRead) (m : Name) :
-    (Run.ofAccepted C rk good edges inj acc dflt).look m = sp := by
+    (Run.ofAccepted lim C rk good edges inj acc dflt).look m = sp := by
   classical
   rfl
 
@@ -309,7 +311,7 @@ theorem localOk_of
       h ∈ R.names ∧ R.rk h < R.rk M ∧ R.x h = #[])
     (hreads : ∀ M ∈ R.names, ∀ d ∈ R.ctx M, ∀ n ∈ declNames d,
       RecordScoped (readsAlike R.dev (R.rk M) ((R.dev (R.rk M)).src n)) d)
-    (j : Nat) : LocalOk pins R.dev j := by
+    (j : Nat) : LocalOk lim pins R.dev j := by
   cases hj : R.nameOf j with
   | none =>
     have hd : R.dev j = emptyMod := by simp [dev, hj]
@@ -509,17 +511,17 @@ reads of `u`. -/
           ((dev i).context.find? c).isSome = true)
 
 /-- **A route of a passed pair** (see the section docstring). -/
-@[expose] def Route (dev : Nat → Module) (i : Nat) (Pr : Nat → Name → Prop) (b : Nat) (y : Name) :
+@[expose] def Route (lim : Nat) (dev : Nat → Module) (i : Nat) (Pr : Nat → Name → Prop) (b : Nat) (y : Name) :
     Prop :=
-  ∃ t, (t = b ∨ ((dev b).context.find? y).isSome = true ∧ t < b ∧ Agree dev b t y) ∧
+  ∃ t, (t = b ∨ ((dev b).context.find? y).isSome = true ∧ t < b ∧ Agree lim dev b t y) ∧
     (t = (dev i).src y ∨ ProofAt dev i Pr t y)
 
 /-- **Every passed pair agrees.** -/
 theorem agree_of_routes {dev : Nat → Module} {i : Nat} {Pr : Nat → Name → Prop}
-    (hr : ∀ b y, Pr b y → ((dev i).context.find? y).isSome = true → Route dev i Pr b y) :
-    ∀ b y, Pr b y → ((dev i).context.find? y).isSome = true → Agree dev i b y := by
+    (hr : ∀ b y, Pr b y → ((dev i).context.find? y).isSome = true → Route lim dev i Pr b y) :
+    ∀ b y, Pr b y → ((dev i).context.find? y).isSome = true → Agree lim dev i b y := by
   suffices H : ∀ r, ∀ b y, (dev i).rank y < r → Pr b y →
-      ((dev i).context.find? y).isSome = true → Agree dev i b y from
+      ((dev i).context.find? y).isSome = true → Agree lim dev i b y from
     fun b y hp hy => H _ b y (Nat.lt_succ_self _) hp hy
   intro r
   induction r with
@@ -527,10 +529,10 @@ theorem agree_of_routes {dev : Nat → Module} {i : Nat} {Pr : Nat → Name → 
   | succ r ih =>
     intro b y hlt hp hy
     obtain ⟨t, htb, hts⟩ := hr b y hp hy
-    have hit : Agree dev i t y := by
+    have hit : Agree lim dev i t y := by
       rcases hts with rfl | ⟨ci, ci', h1, h2, h3, h4, h5, h6, hres, h7⟩
       · exact .same rfl
-      · have hn : ∀ c ∈ ci.toConstantVal.type.readNames, Agree dev i t c := fun c hc =>
+      · have hn : ∀ c ∈ ci.toConstantVal.type.readNames, Agree lim dev i t c := fun c hc =>
           ih t c (by have := (h6 c hc).2.1; omega) (h6 c hc).1 (h6 c hc).2.2
         rcases h7 with h7 | ⟨u, cv, hu, h8, h9, h10⟩
         · exact .proof h1 h2 h3 h4 h5 hn hres h7

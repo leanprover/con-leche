@@ -10,6 +10,8 @@ public section
 
 namespace ConLeche.Verify
 
+variable {lim : Nat}
+
 open ConLeche
 
 variable {N : Name → Prop} {env₁ env₂ : Env}
@@ -32,8 +34,8 @@ include hx
 
 theorem checkStructDomsAt_sim (off : Nat) {fvs doms : List Expr} (hf : ScAll N fvs)
     (hd : ScAll N doms) : ∀ n, Sim TT
-      (checkStructDomsAt (pureOps .verified) env₂ off fvs doms n)
-      (checkStructDomsAt (pureOps .verified) env₁ off fvs doms n)
+      (checkStructDomsAt (pureOps (.verified lim)) env₂ off fvs doms n)
+      (checkStructDomsAt (pureOps (.verified lim)) env₁ off fvs doms n)
   | 0 => Sim.unit
   | j + 1 => by
     simp only [checkStructDomsAt]
@@ -44,8 +46,8 @@ theorem checkStructDomsAt_sim (off : Nat) {fvs doms : List Expr} (hf : ScAll N f
 
 theorem checkBlockDomsAt_sim (off : Nat) {fvs doms : List Expr} (hf : ScAll N fvs)
     (hd : ScAll N doms) : ∀ n, Sim TT
-      (checkBlockDomsAt (pureOps .verified) env₂ off fvs doms n)
-      (checkBlockDomsAt (pureOps .verified) env₁ off fvs doms n)
+      (checkBlockDomsAt (pureOps (.verified lim)) env₂ off fvs doms n)
+      (checkBlockDomsAt (pureOps (.verified lim)) env₁ off fvs doms n)
   | 0 => Sim.unit
   | j + 1 => by
     simp only [checkBlockDomsAt]
@@ -56,8 +58,8 @@ theorem checkBlockDomsAt_sim (off : Nat) {fvs doms : List Expr} (hf : ScAll N fv
 
 theorem checkStructFieldSortsI_sim (isProp large : Bool) (s : Level) (nP : Nat) {fvs : List Expr}
     (idx : List Expr) (hf : ScAll N fvs) : ∀ n, Sim TT
-      (checkStructFieldSortsI (pureOps .verified) env₂ isProp large s nP fvs idx n)
-      (checkStructFieldSortsI (pureOps .verified) env₁ isProp large s nP fvs idx n)
+      (checkStructFieldSortsI (pureOps (.verified lim)) env₂ isProp large s nP fvs idx n)
+      (checkStructFieldSortsI (pureOps (.verified lim)) env₁ isProp large s nP fvs idx n)
   | 0 => Sim.unit
   | j + 1 => by
     simp only [checkStructFieldSortsI]
@@ -84,8 +86,8 @@ theorem checkStructProjTable_sim {t : ProjTable} (hn : N t.structName)
 theorem checkSumCtor_sim {env₀₁ env₀₂ : Env} (hx₀ : Agree N env₀₁ env₀₂) (T : Name) (lps : List Name)
     (nP nIdx : Nat) (s : Level) (isProp large : Bool) {cvC : ConstantVal} (nF : Nat)
     {cvT : ConstantVal} (hC : ScCV N cvC) (hT : Sc N cvT.type) :
-    Sim TT (checkSumCtor (pureOps .verified) env₀₂ env₂ T lps nP nIdx s isProp large cvC nF cvT)
-      (checkSumCtor (pureOps .verified) env₀₁ env₁ T lps nP nIdx s isProp large cvC nF cvT) := by
+    Sim TT (checkSumCtor (pureOps (.verified lim)) env₀₂ env₂ T lps nP nIdx s isProp large cvC nF cvT)
+      (checkSumCtor (pureOps (.verified lim)) env₀₁ env₁ T lps nP nIdx s isProp large cvC nF cvT) := by
   unfold checkSumCtor
   refine SimR.bind (checkConstantVal_sim hx _ _ _ hC.1 hC.2) fun _ _ => ?_
   refine SimR.bind Sim.unwrap fun q _ => ?_
@@ -113,8 +115,8 @@ theorem checkSumCtor_sim {env₀₁ env₀₂ : Env} (hx₀ : Agree N env₀₁ 
 theorem checkSumCtors_sim {env₀₁ env₀₂ : Env} (hx₀ : Agree N env₀₁ env₀₂) (T : Name) (lps : List Name)
     (nP nIdx : Nat) (s : Level) (isProp large : Bool) {cvT : ConstantVal} (hT : Sc N cvT.type) :
     ∀ {cs : List (ConstantVal × Nat)}, ScCtors N cs →
-    Sim TT (checkSumCtors (pureOps .verified) env₀₂ env₂ T lps nP nIdx s isProp large cvT cs)
-      (checkSumCtors (pureOps .verified) env₀₁ env₁ T lps nP nIdx s isProp large cvT cs)
+    Sim TT (checkSumCtors (pureOps (.verified lim)) env₀₂ env₂ T lps nP nIdx s isProp large cvT cs)
+      (checkSumCtors (pureOps (.verified lim)) env₀₁ env₁ T lps nP nIdx s isProp large cvT cs)
   | [], _ => Sim.unit
   | c :: cs, h => by
     have ⟨hc, hcs⟩ := scCtors_cons.mp h
@@ -134,8 +136,8 @@ theorem checkSumTele_type {n : Nat} {cv : ConstantVal} {q : ConstantVal × Level
   · exact nomatch h
 
 theorem checkBlockTele_sim (nP : Nat) {ms : MemberShape} (hm : ScCV N ms.cvT) :
-    Sim (fun q => ScCV N q.1) (checkBlockTele (pureOps .verified) env₂ nP ms)
-      (checkBlockTele (pureOps .verified) env₁ nP ms) := by
+    Sim (fun q => ScCV N q.1) (checkBlockTele (pureOps (.verified lim)) env₂ nP ms)
+      (checkBlockTele (pureOps (.verified lim)) env₁ nP ms) := by
   unfold checkBlockTele
   refine SimR.bind (checkConstantVal_sim hx _ _ _ hm.1 hm.2) fun _ _ => ?_
   refine SimR.bind (Sim.self fun a h => checkSumTele_type h) fun q hq => ?_
@@ -143,8 +145,8 @@ theorem checkBlockTele_sim (nP : Nat) {ms : MemberShape} (hm : ScCV N ms.cvT) :
   exact Sim.pure (show ScCV N q.1 from hq ▸ hm)
 
 theorem checkBlockTeles_sim (nP : Nat) : ∀ {mss : List MemberShape}, (∀ ms ∈ mss, ScCV N ms.cvT) →
-    Sim (fun qs => ∀ q ∈ qs, ScCV N q.1) (checkBlockTeles (pureOps .verified) env₂ nP mss)
-      (checkBlockTeles (pureOps .verified) env₁ nP mss)
+    Sim (fun qs => ∀ q ∈ qs, ScCV N q.1) (checkBlockTeles (pureOps (.verified lim)) env₂ nP mss)
+      (checkBlockTeles (pureOps (.verified lim)) env₁ nP mss)
   | [], _ => Sim.pure fun _ h => nomatch h
   | ms :: mss, h => by
     simp only [checkBlockTeles]
@@ -157,8 +159,8 @@ theorem checkBlockTeles_sim (nP : Nat) : ∀ {mss : List MemberShape}, (∀ ms �
 
 theorem checkBlockAgree_sim (nP : Nat) {cv0 : ConstantVal} (h0 : ScCV N cv0) (s0 : Level) :
     ∀ {cvs : List (ConstantVal × Level)}, (∀ q ∈ cvs, ScCV N q.1) →
-    Sim TT (checkBlockAgree (pureOps .verified) env₂ nP cv0 s0 cvs)
-      (checkBlockAgree (pureOps .verified) env₁ nP cv0 s0 cvs)
+    Sim TT (checkBlockAgree (pureOps (.verified lim)) env₂ nP cv0 s0 cvs)
+      (checkBlockAgree (pureOps (.verified lim)) env₁ nP cv0 s0 cvs)
   | [], _ => Sim.unit
   | (cv, s) :: cvs, h => by
     simp only [checkBlockAgree]
@@ -173,8 +175,8 @@ theorem checkBlockAgree_sim (nP : Nat) {cv0 : ConstantVal} (h0 : ScCV N cv0) (s0
 
 theorem checkBlockCtors_sim {env₀₁ env₀₂ : Env} (hx₀ : Agree N env₀₁ env₀₂) (p : BlockShape) :
     ∀ {mss : List MemberShape}, (∀ ms ∈ mss, ScMember N ms) →
-    Sim TT (checkBlockCtors (pureOps .verified) env₀₂ env₂ p mss)
-      (checkBlockCtors (pureOps .verified) env₀₁ env₁ p mss)
+    Sim TT (checkBlockCtors (pureOps (.verified lim)) env₀₂ env₂ p mss)
+      (checkBlockCtors (pureOps (.verified lim)) env₀₁ env₁ p mss)
   | [], _ => Sim.unit
   | ms :: mss, h => by
     have hm := h ms List.mem_cons_self
@@ -182,15 +184,15 @@ theorem checkBlockCtors_sim {env₀₁ env₀₂ : Env} (hx₀ : Agree N env₀�
       checkBlockCtors_sim hx₀ p fun m hm => h m (List.mem_cons_of_mem _ hm)
 
 theorem checkBlockBound_sim {p : BlockShape} (h : ∀ ms ∈ p.members, ScMember N ms) :
-    Sim TT (checkBlockBound (pureOps .verified) env₂ p) (checkBlockBound (pureOps .verified) env₁ p) := by
+    Sim TT (checkBlockBound (pureOps (.verified lim)) env₂ p) (checkBlockBound (pureOps (.verified lim)) env₁ p) := by
   unfold checkBlockBound
   sim
   exact checkBlockCtors_sim hx hx _ h
 
 theorem checkBlockIdxSorts_sim (p : BlockShape) :
     ∀ {mss : List MemberShape}, (∀ ms ∈ mss, ScMember N ms) →
-    Sim TT (checkBlockIdxSorts (pureOps .verified) env₂ p mss)
-      (checkBlockIdxSorts (pureOps .verified) env₁ p mss)
+    Sim TT (checkBlockIdxSorts (pureOps (.verified lim)) env₂ p mss)
+      (checkBlockIdxSorts (pureOps (.verified lim)) env₁ p mss)
   | [], _ => Sim.unit
   | ms :: mss, h => by
     simp only [checkBlockIdxSorts]
@@ -202,8 +204,8 @@ theorem checkBlockIdxSorts_sim (p : BlockShape) :
 /-! ## A former at its telescope -/
 
 theorem whnfTelescope_sim : ∀ (n i : Nat) {e : Expr}, Sc N e →
-    Sim (fun q => ScAll N q.1) (whnfTelescope (pureOps .verified) env₂ i n e)
-      (whnfTelescope (pureOps .verified) env₁ i n e)
+    Sim (fun q => ScAll N q.1) (whnfTelescope (pureOps (.verified lim)) env₂ i n e)
+      (whnfTelescope (pureOps (.verified lim)) env₁ i n e)
   | 0, i, e, he => by
     simp only [whnfTelescope]
     refine SimR.bind (whnf_sim hx i he) fun w _ => ?_
@@ -216,15 +218,15 @@ theorem whnfTelescope_sim : ∀ (n i : Nat) {e : Expr}, Sc N e →
       Sim.pure (scAll_cons.mpr ⟨hw.1, hq⟩)
 
 theorem reducedFormer_sim {cv : ConstantVal} (h : ScCV N cv) (n : Nat) :
-    Sim (ScCV N) (reducedFormer (pureOps .verified) env₂ cv n)
-      (reducedFormer (pureOps .verified) env₁ cv n) := by
+    Sim (ScCV N) (reducedFormer (pureOps (.verified lim)) env₂ cv n)
+      (reducedFormer (pureOps (.verified lim)) env₁ cv n) := by
   unfold reducedFormer
   exact SimR.bind (whnfTelescope_sim hx n 0 h.2) fun q hq =>
     Sim.pure (show ScCV N _ from ⟨h.1, sc_closeTelescope hq res_sort⟩)
 
 theorem familyTelescope_sim {cv : ConstantVal} (h : Sc N cv.type) (caps : IndCaps) :
-    Sim (Sc N) (familyTelescope (pureOps .verified) env₂ cv caps)
-      (familyTelescope (pureOps .verified) env₁ cv caps) := by
+    Sim (Sc N) (familyTelescope (pureOps (.verified lim)) env₂ cv caps)
+      (familyTelescope (pureOps (.verified lim)) env₁ cv caps) := by
   unfold familyTelescope reducedFormer
   refine SimR.ite (fun _ => ?_) fun _ => Sim.pure h
   refine SimR.bind (P := fun c : ConstantVal => Sc N c.type) ?_ fun c hc => Sim.pure hc
@@ -232,8 +234,8 @@ theorem familyTelescope_sim {cv : ConstantVal} (h : Sc N cv.type) (caps : IndCap
     Sim.pure (show Sc N _ from sc_closeTelescope hq res_sort)
 
 theorem reduceMember_sim {ms : MemberShape} (h : ScMember N ms) (nP : Nat) :
-    Sim (ScMember N) (reduceMember (pureOps .verified) env₂ ms nP)
-      (reduceMember (pureOps .verified) env₁ ms nP) := by
+    Sim (ScMember N) (reduceMember (pureOps (.verified lim)) env₂ ms nP)
+      (reduceMember (pureOps (.verified lim)) env₁ ms nP) := by
   unfold reduceMember
   refine SimR.ite (fun _ => SimR.ite (fun _ => SimR.err) fun _ => ?_) fun _ => Sim.pure h
   refine SimR.bind (checkConstantVal_sim hx _ _ _ h.1.1 h.1.2) fun _ _ => ?_
@@ -243,8 +245,8 @@ theorem reduceMember_sim {ms : MemberShape} (h : ScMember N ms) (nP : Nat) :
   exact Sim.pure (show ScMember N _ from ⟨hc, h.2⟩)
 
 theorem reduceMembers_sim (nP : Nat) : ∀ {mss : List MemberShape}, (∀ ms ∈ mss, ScMember N ms) →
-    Sim (fun r => ∀ ms ∈ r, ScMember N ms) (reduceMembers (pureOps .verified) env₂ nP mss)
-      (reduceMembers (pureOps .verified) env₁ nP mss)
+    Sim (fun r => ∀ ms ∈ r, ScMember N ms) (reduceMembers (pureOps (.verified lim)) env₂ nP mss)
+      (reduceMembers (pureOps (.verified lim)) env₁ nP mss)
   | [], _ => Sim.pure fun _ h => nomatch h
   | ms :: mss, h => by
     simp only [reduceMembers]

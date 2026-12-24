@@ -20,6 +20,8 @@ the earlier fields at common values.  The resulting bound reads only the paramet
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -39,7 +41,7 @@ end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -92,14 +94,14 @@ theorem prefixRel (rel : SupportRel u ctx prog R) (i : Nat) :
 is a small bound `A` that reads only the parameters such that every fit `fs` at a valuation
 `σ` of `R` has a support under `A σ`; at every related `τ` holding it, `fs` is a fit and the
 result indices are equal. -/
-theorem walkLift (wf : EnvWF E) (claims : HarvestClaims E M ψ) (rel : SupportRel u ctx prog R)
-    (tele : PosD (pureOps .verified) E ctx (.tele prog (ctx.hiAt prog.length) n 0 e ks nds res) ts)
+theorem walkLift (wf : EnvWF E) (claims : HarvestClaims lim E M ψ) (rel : SupportRel u ctx prog R)
+    (tele : PosD (pureOps (.verified lim)) E ctx (.tele prog (ctx.hiAt prog.length) n 0 e ks nds res) ts)
     (fr : Frame (ctx.hiAt prog.length) e) (safe : WalkSafe u R M ψ n e)
     (u4 : ((List.range n).any fun j => ks.getD j .ordinary != .ordinary &&
       structUsedLater (closeTelescope nds (ctx.hiAt prog.length) res) 0 j) = false)
     (free : res.getAppArgs.all (fun x => !x.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length)) = true)
     (fields : ∀ i, i < n → ∀ a k nd us, (∀ t ∈ us, t ∈ ts) →
-      FieldRead E M ψ ctx prog us (ctx.hiAt prog.length + i) a k nd →
+      FieldRead lim E M ψ ctx prog us (ctx.hiAt prog.length + i) a k nd →
       let Q := PrefixRel M ψ R e (ctx.hiAt prog.length) i
       SupportRel u ctx prog Q → (∀ σ, Q σ σ → FvarsOk M ψ σ a ∧ WellDenotedTy M ψ σ ρ₀ a) →
       (∀ σ, Q σ σ → u ≠ 0 → eval M ψ σ ρ₀ a ∈ˢ univ u) →
@@ -202,4 +204,4 @@ theorem walkLift (wf : EnvWF E) (claims : HarvestClaims E M ψ) (rel : SupportRe
   apply fitsS_evalTele_snoc strip hi pf
   simpa [List.getD_eq_getElem?_getD, lt] using here
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

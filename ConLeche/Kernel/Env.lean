@@ -80,6 +80,23 @@ def CheckMode.verifiedChecks : CheckMode → Bool
   | .verified => true
   | .trusted => false
 
+/-- The official kernel's default maximum `Nat` size, 128 MiB. -/
+def maxNatSizeDefault : Nat := 134217728
+
+/-- **The core's configuration**: what the specification's bodies (`ConLeche/Kernel/Core.lean`)
+and the cached core are parametrised by.  The mode, and the largest `Nat` numeral in bytes the
+core takes in or computes (official's `--max-nat-size`): the specification refuses exactly where
+the cached core does (`natOpRefusal`, `natNumeralTooBig`, `ConLeche/Kernel/CoreDefs.lean`). -/
+structure CoreConfig where
+  /-- The checking mode. -/
+  mode : CheckMode := .verified
+  /-- The largest `Nat` numeral, in bytes, the core takes in or computes. -/
+  maxNatSize : Nat := maxNatSizeDefault
+
+/-- **The verified configuration at the limit `lim`**: the theorems about the specification are
+about this one, at every limit. -/
+@[reducible] def CoreConfig.verified (lim : Nat) : CoreConfig := { mode := .verified, maxNatSize := lim }
+
 /-- Data common to all constants: name, universe parameters, type. -/
 structure ConstantVal where
   name : Name

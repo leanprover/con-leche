@@ -39,6 +39,8 @@ coverage step (`CoverStepLeaf`) is the assembly's (L6); its leaf fact is the con
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open ConLeche.Sem ConLeche.SetModel SetTheory
 open ConLeche (CheckMode Env Expr Name Level ConstantInfo ConstantVal ReducibilityHint ρ₀ σ₀
   inferTypeCore isDefEqCore whnf ensureSortCore)
@@ -52,10 +54,10 @@ variable {env : Env}
 
 /-- **The three claims at one level assignment** (RECIPE §1.5's `WhnfClaim`, `DefEqClaim`,
 `InferClaim`). -/
-structure HarvestClaims (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop where
-  whnf : WhnfClaim env M φ
-  defeq : DefEqClaim env M φ
-  infer : InferClaim env M φ
+structure HarvestClaims (lim : Nat) (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop where
+  whnf : WhnfClaim lim env M φ
+  defeq : DefEqClaim lim env M φ
+  infer : InferClaim lim env M φ
 
 /-! ## The rows of a closed subject -/
 
@@ -72,7 +74,7 @@ theorem fvarsOk_of_nil {M : Name → List Nat → V} {φ : Name → Nat} {σ : N
 
 /-- An inferred type of a closed subject is closed and leaf-free. -/
 theorem infer_closed (hwf : EnvWF env) {e t : Expr}
-    (hrun : inferTypeCore .verified false env 0 e = .ok t) (hf : e.hasFvar = false)
+    (hrun : inferTypeCore (.verified lim) false env 0 e = .ok t) (hf : e.hasFvar = false)
     (hb : e.looseBVarsBounded 0 = true) : Frame 0 t ∧ t.fvarLeaves = [] := by
   have hfe := frame0_of_closed hf hb
   have hnil : t.fvarLeaves = [] := by
@@ -88,10 +90,10 @@ theorem infer_closed (hwf : EnvWF env) {e t : Expr}
 
 /-- **The sort row** (`sortSemAt_of_claims` at the empty context): a closed type whose inferred
 type reduces to a sort is graded and lies in that sort's universe. -/
-theorem sortRow {M : Name → List Nat → V} {φ : Name → Nat} (hcl : HarvestClaims env M φ)
+theorem sortRow {M : Name → List Nat → V} {φ : Name → Nat} (hcl : HarvestClaims lim env M φ)
     (hwf : EnvWF env) {ty stype : Expr} {u : Level}
-    (hst : inferTypeCore .verified false env 0 ty = .ok stype)
-    (hens : ensureSortCore .verified false env 0 stype = .ok u)
+    (hst : inferTypeCore (.verified lim) false env 0 ty = .ok stype)
+    (hens : ensureSortCore (.verified lim) false env 0 stype = .ok u)
     (hf : ty.hasFvar = false) (hb : ty.looseBVarsBounded 0 = true) :
     WellDenoted M φ σ₀ ρ₀ ty ∧ eval M φ σ₀ ρ₀ ty ∈ˢ (univ (u.eval φ) : V) := by
   have hfe := frame0_of_closed hf hb
@@ -105,10 +107,10 @@ theorem sortRow {M : Name → List Nat → V} {φ : Name → Nat} (hcl : Harvest
 
 /-- **The value row**: a closed value whose inferred type is defeq to a graded closed type is
 graded and a member of it. -/
-theorem valueRow {M : Name → List Nat → V} {φ : Name → Nat} (hcl : HarvestClaims env M φ)
+theorem valueRow {M : Name → List Nat → V} {φ : Name → Nat} (hcl : HarvestClaims lim env M φ)
     (hwf : EnvWF env) {value vtype ty : Expr}
-    (hvrun : inferTypeCore .verified false env 0 value = .ok vtype)
-    (hvde : isDefEqCore .verified false env 0 vtype ty = .ok true)
+    (hvrun : inferTypeCore (.verified lim) false env 0 value = .ok vtype)
+    (hvde : isDefEqCore (.verified lim) false env 0 vtype ty = .ok true)
     (hvf : value.hasFvar = false) (hvb : value.looseBVarsBounded 0 = true)
     (htf : ty.hasFvar = false) (htb : ty.looseBVarsBounded 0 = true)
     (hty : WellDenotedTy M φ σ₀ ρ₀ ty) :
@@ -236,10 +238,10 @@ abbrev defnC (cv : ConstantVal) (value : Expr) (hint : ReducibilityHint) : Const
 the type is a truth value it is the point. -/
 theorem harvestDefn (m : EnvModel V env) {cv : ConstantVal} {value : Expr}
     {hint : ReducibilityHint} {env₂ : Env}
-    (hR : ConLeche.Semantics.DeclDefnRun env cv value hint env₂)
+    (hR : ConLeche.Semantics.DeclDefnRun lim env cv value hint env₂)
     (hwf₂ : EnvWF env₂)
     (hnres : ConLeche.reservedBasisNames.contains cv.name = false)
-    (hcl : ∀ φ : Name → Nat, HarvestClaims env m.M φ)
+    (hcl : ∀ φ : Name → Nat, HarvestClaims lim env m.M φ)
     (hown : OwnedLaws (env.consC (defnC cv value hint))
       (MWith m.M cv.name (valueLeaf m.M cv.levelParams value)))
     (hlfp : ∀ D ∈ m.lfpBlocks, LfpOk (env.consC (defnC cv value hint))
@@ -296,10 +298,10 @@ abbrev thmC (cv : ConstantVal) : ConstantInfo := .thmInfo ⟨cv.name, cv.levelPa
 
 /-- **The `theorem` harvest.** -/
 theorem harvestThm (m : EnvModel V env) {cv : ConstantVal} {value : Expr} {env₂ : Env}
-    (hR : ConLeche.Semantics.DeclThmRun env cv value env₂)
+    (hR : ConLeche.Semantics.DeclThmRun lim env cv value env₂)
     (hwf₂ : EnvWF env₂)
     (hnres : ConLeche.reservedBasisNames.contains cv.name = false)
-    (hcl : ∀ φ : Name → Nat, HarvestClaims env m.M φ)
+    (hcl : ∀ φ : Name → Nat, HarvestClaims lim env m.M φ)
     (hown : OwnedLaws (env.consC (thmC cv)) (MWith m.M cv.name fun _ => pt))
     (hlfp : ∀ D ∈ m.lfpBlocks, LfpOk (env.consC (thmC cv)) (MWith m.M cv.name fun _ => pt) D) :
     env₂ = env.consC (thmC cv) ∧
@@ -340,10 +342,10 @@ abbrev opaqueC (cv : ConstantVal) : ConstantInfo := .axiomInfo ⟨cv.name, cv.le
 
 /-- **The `opaque` harvest.** -/
 theorem harvestOpaque (m : EnvModel V env) {cv : ConstantVal} {value : Expr} {env₂ : Env}
-    (hR : ConLeche.Semantics.DeclOpaqueRun env cv value env₂)
+    (hR : ConLeche.Semantics.DeclOpaqueRun lim env cv value env₂)
     (hwf₂ : EnvWF env₂)
     (hnres : ConLeche.reservedBasisNames.contains cv.name = false)
-    (hcl : ∀ φ : Name → Nat, HarvestClaims env m.M φ)
+    (hcl : ∀ φ : Name → Nat, HarvestClaims lim env m.M φ)
     (hredOwn : ConLeche.reduceOpNames.contains cv.name = true →
       ReduceOps (env.consC (opaqueC cv))
         (MWith m.M cv.name (valueLeaf m.M cv.levelParams value)))
@@ -401,10 +403,10 @@ abbrev axiomC (cv : ConstantVal) (type' : Expr) : ConstantInfo :=
 /-- **The `axiom` harvest.** -/
 theorem harvestAxiom (m : EnvModel V env) {cv : ConstantVal} {type' : Expr}
     {A : List Nat → V}
-    (hcv : ConLeche.Semantics.ConstantValRun env cv type')
+    (hcv : ConLeche.Semantics.ConstantValRun lim env cv type')
     (hwf₂ : EnvWF (env.consC (axiomC cv type')))
     (hnres : ConLeche.reservedBasisNames.contains cv.name = false)
-    (hcl : ∀ φ : Name → Nat, HarvestClaims env m.M φ)
+    (hcl : ∀ φ : Name → Nat, HarvestClaims lim env m.M φ)
     (hmemA : ∀ vals : List Nat, vals.length = cv.levelParams.length →
       A vals ∈ˢ eval m.M (Level.assign cv.levelParams vals) σ₀ ρ₀ type')
     (hnotreduce : cv.name ∉ ConLeche.reduceOpNames)

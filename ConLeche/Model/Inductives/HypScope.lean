@@ -18,7 +18,9 @@ or the opened fields'.  The minor premise, callee and rule proofs (`MinorType`, 
 `RuleBeta`, `RuleParams`, `Child`) start from these.
 -/
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -26,7 +28,7 @@ universe w
 section
 
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {I : IndSig env block raw env₂}
+  {raw : BlockShape} {I : IndSig lim env block raw env₂}
 
 /-- Two branches of a class with the same constructor name are the same branch. -/
 theorem Stored.sameBranch (S : I.Stored) (c : Fin I.gen.Ms.length)
@@ -173,4 +175,4 @@ theorem ihScope {p : Nat} {m f : Expr} (k : Nat) (g : ClassGen)
 
 end
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

@@ -16,6 +16,8 @@ a motive type's sort ending, a spine's head leaves.
 -/
 
 namespace ConLeche
+
+variable {lim : Nat}
 open ConLeche.Verify
 
 theorem EndsInSort.closeTelescope {u : Level} {m : Nat} {B : Expr} (hB : EndsInSort m u B) :
@@ -109,23 +111,23 @@ theorem fvarLeaves_mkAppN_head {i : Nat} {T : Expr} :
 
 section Infer
 
-open ConLeche (CheckMode Env Expr Name Level ConstantInfo ConstantVal
+open ConLeche (CoreConfig Env Expr Name Level ConstantInfo ConstantVal
   inferTypeCore ensureSortCore whnf openPisAtFvars)
 
-variable {mode : CheckMode}
+variable {cfg : CoreConfig}
 
 /-! ## Leaf clauses of the inference, inverted -/
 
 theorem whnf_sort_eq {env : Env} {d : Nat} {u : Level} {e' : Expr}
-    (h : whnf mode false env d (.sort u) = .ok e') : e' = .sort u := by
+    (h : whnf cfg false env d (.sort u) = .ok e') : e' = .sort u := by
   rw [ConLeche.whnf_sort] at h
   exact (Except.ok.inj h).symm
 
 /-- A run on an application spine carries a run on its head. -/
 theorem inferTypeCore_mkAppN_fn_inv {env : Env} {d : Nat} :
     ∀ (as : List Expr) {f t : Expr},
-      inferTypeCore mode false env d (Expr.mkAppN f as) = .ok t →
-      ∃ tf, inferTypeCore mode false env d f = .ok tf
+      inferTypeCore cfg false env d (Expr.mkAppN f as) = .ok t →
+      ∃ tf, inferTypeCore cfg false env d f = .ok tf
   | [], _, t, h => ⟨t, h⟩
   | a :: as, f, t, h => by
     obtain ⟨tfa, hfa⟩ := inferTypeCore_mkAppN_fn_inv as (f := .app f a) h
@@ -136,9 +138,9 @@ theorem inferTypeCore_mkAppN_fn_inv {env : Env} {d : Nat} :
 ends in a sort after `m` binders to exactly `m` arguments.** -/
 theorem inferTypeCore_mkAppN_endsInSort_len {envK : Env} {d : Nat} {s : Level} :
     ∀ (as : List Expr) {f T t : Expr} {m : Nat} {u : Level},
-      inferTypeCore .verified false envK d f = .ok T → ConLeche.EndsInSort m s T →
-      inferTypeCore .verified false envK d (Expr.mkAppN f as) = .ok t →
-      whnf .verified false envK d t = .ok (.sort u) → as.length = m
+      inferTypeCore (.verified lim) false envK d f = .ok T → ConLeche.EndsInSort m s T →
+      inferTypeCore (.verified lim) false envK d (Expr.mkAppN f as) = .ok t →
+      whnf (.verified lim) false envK d t = .ok (.sort u) → as.length = m
   | [], f, T, t, m, u, hf, hT, h, hw => by
     have hTt : T = t := Except.ok.inj (hf.symm.trans h)
     rw [← hTt] at hw

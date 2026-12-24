@@ -28,6 +28,8 @@ hypotheses are `Eq Bool true true`.  Every Lean string's bytes are a chain of th
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open ConLeche.Sem ConLeche.SetModel SetTheory
 open ConLeche (CheckMode Env Expr Name Level ConstantInfo ConstantVal ρ₀ σ₀ eqName)
 
@@ -42,9 +44,9 @@ variable {env : Env}
 (the inference claim), and is the conclusion's value (the definitional-equality claim between
 two types), so the conclusion's value is inhabited. -/
 theorem strCertValue {M : Name → List Nat → V} {φ : Name → Nat} (hwf : EnvWF env)
-    (hinf : InferClaim env M φ) (hde : DefEqClaim env M φ)
+    (hinf : InferClaim lim env M φ) (hde : DefEqClaim lim env M φ)
     {st : Nat × List Expr × Expr} {proof : Expr}
-    (hfacts : ConLeche.StrCertFacts .verified env st proof) {σ : Nat → V}
+    (hfacts : ConLeche.StrCertFacts (.verified lim) env st proof) {σ : Nat → V}
     (hFA : Frame 4 (ConLeche.strCertApplied proof st.1 st.2.1))
     (hσA : FvarsOk M φ σ (ConLeche.strCertApplied proof st.1 st.2.1))
     (hFE : Frame 4 st.2.2) (hσE : FvarsOk M φ σ st.2.2)
@@ -445,9 +447,9 @@ theorem fragOk {σ : Nat → V} (h0 : σ 0 ∈ˢ natN M) (h1 : σ 1 ∈ˢ byteLi
 literal byte list `xs`, and the point in the hypothesis slots, with the hypotheses graded types
 holding the point, the certificate's runs make `IsValidUTF8` of the byte list `B` denotes hold
 where it holds of `xs`. -/
-theorem step (hwf : EnvWF env) (hinf : InferClaim env M φ) (hde : DefEqClaim env M φ)
+theorem step (hwf : EnvWF env) (hinf : InferClaim lim env M φ) (hde : DefEqClaim lim env M φ)
     {hyps : List Expr} {L B proof : Expr}
-    (hfacts : ConLeche.StrCertFacts .verified env
+    (hfacts : ConLeche.StrCertFacts (.verified lim) env
       (2, hyps, .forallE (.app (.const ConLeche.byteArrayIsValidUTF8Name [])
         (ConLeche.byteArrayOfList L)) (.app (.const ConLeche.byteArrayIsValidUTF8Name [])
         (ConLeche.byteArrayOfList B))) proof)
@@ -551,9 +553,9 @@ variable {M : Name → List Nat → V} (fr : StrFrame M) {φ : Name → Nat}
 include fr
 
 /-- **The empty list's certificate, on values.** -/
-theorem base (hwf : EnvWF env) (hinf : InferClaim env M φ) (hde : DefEqClaim env M φ)
+theorem base (hwf : EnvWF env) (hinf : InferClaim lim env M φ) (hde : DefEqClaim lim env M φ)
     {proof : Expr}
-    (hfacts : ConLeche.StrCertFacts .verified env
+    (hfacts : ConLeche.StrCertFacts (.verified lim) env
       (0, [], .app (.const ConLeche.byteArrayIsValidUTF8Name [])
         (ConLeche.byteArrayOfList ConLeche.byteListNil)) proof) :
     (pt : V) ∈ˢ SetTheory.app (M ConLeche.byteArrayIsValidUTF8Name [])
@@ -698,7 +700,7 @@ induction on the bytes' certificate chain (`Utf8Cert.chain_string`): the empty l
 certificate, then per code point the certificate of its range, at the valuation placing `n` at
 the code point's numeral and `l` at the tail's byte list. -/
 theorem strValidS_of_certs (m : EnvModel V env) (hoff : OffBase env m.M)
-    (hrun : ConLeche.Semantics.StrCertRun env) :
+    (hrun : ConLeche.Semantics.StrCertRun lim env) :
     ∀ s : String, pt ∈ˢ SetTheory.app (m.M ConLeche.byteArrayIsValidUTF8Name [])
       (ConLeche.byteLitVal m.M s.toUTF8) := by
   obtain ⟨hg, ps, -, hchk⟩ := hrun
@@ -708,8 +710,8 @@ theorem strValidS_of_certs (m : EnvModel V env) (hoff : OffBase env m.M)
   simp only [ConLeche.strCertStmts] at hruns
   cases hruns with | cons f0 r => cases r with | cons f1 r => cases r with | cons f2 r =>
     cases r with | cons f3 r => cases r with | cons f4 r => cases r with | cons f5 r =>
-  have hinf : InferClaim env m.M (fun _ => 0) := inferClaimV m hoff _
-  have hde : DefEqClaim env m.M (fun _ => 0) := defEqClaimV m hoff _
+  have hinf : InferClaim lim env m.M (fun _ => 0) := inferClaimV m hoff _
+  have hde : DefEqClaim lim env m.M (fun _ => 0) := defEqClaimV m hoff _
   have key : ∀ l, Utf8Cert.Chain l → (pt : V) ∈ˢ SetTheory.app
       (m.M ConLeche.byteArrayIsValidUTF8Name []) (baVal m.M (byteListVal m.M l)) := by
     intro l hc

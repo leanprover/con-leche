@@ -29,6 +29,8 @@ datum's field telescope and result indices (`rootRead`).  The support proof
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -78,12 +80,12 @@ end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
 open Sem SetModel SetTheory Tower
 
 universe w
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} (I : IndSig env block raw env₂) {M : Name → List Nat → V}
+  {raw : BlockShape} (I : IndSig lim env block raw env₂) {M : Name → List Nat → V}
   {ψ : Name → Nat} {ps : List V} {X : Nat → V}
 
 /-- The root valuation: the parameter values `ps` at `0 ..< nP`, and member `i`'s hole value
@@ -299,7 +301,7 @@ theorem rootBinder {e : Expr} (he : e ∈ I.gen.ctx.params ++ I.gen.holes) :
 opened in the root context, is framed at the root depth, and placed and well-denoted at
 `rootVal`. -/
 theorem rootTyped (m : EnvModel V env) (off : OffBase env m.M) (a : EnvModel V I.E)
-    (claims : HarvestClaims I.E a.M ψ) (ag : AgreeOn env m.M a.M) (hp : FitsS ((I.datum m.M).params ψ) ps)
+    (claims : HarvestClaims lim I.E a.M ψ) (ag : AgreeOn env m.M a.M) (hp : FitsS ((I.datum m.M).params ψ) ps)
     (hX : InTupleSpace ((I.datum m.M).w ψ) (I.datum m.M).N ((I.datum m.M).idx ψ ps) X)
     (i : Fin I.p.members.length) (j : Fin I.p.members[i.val].ctors.length) :
     Frame (I.gen.ctx.hiAt 0) (I.ctor i j).opened ∧
@@ -360,7 +362,7 @@ variable {I} {σ : Nat → V}
 /-- **An opened constructor type read at the root**: at `rootVal` with fitting parameters,
 constructor `j` of member `i`, opened in the root context, has the datum's field telescope at
 the holes of `X`, and the arguments of its conclusion read as the datum's result indices. -/
-theorem rootRead (I : IndSig env block raw env₂) (m : EnvModel V env) (a : EnvModel V I.E)
+theorem rootRead (I : IndSig lim env block raw env₂) (m : EnvModel V env) (a : EnvModel V I.E)
     (ag : AgreeOn env m.M a.M) (hp : FitsS ((I.datum m.M).params ψ) ps)
     (i : Fin I.p.members.length) (j : Fin I.p.members[i.val].ctors.length) (X : Nat → V) :
     let D := I.datum m.M
@@ -378,4 +380,4 @@ theorem rootRead (I : IndSig env block raw env₂) (m : EnvModel V env) (a : Env
   exact ⟨eq.trans read,
       fun fs => (vals fs).trans (getAppArgs_eval_erasedEq body (pushList fs ρ₀)).symm⟩
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

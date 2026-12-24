@@ -588,13 +588,13 @@ theorem nestCtx_params_scb {p : BlockShape} {T rest : Expr} {fvsP : List Expr}
 /-- **The positivity stage's final state is scoped**: every constructor
 normal form the positivity check records is scoped over the
 block's parameters. -/
-theorem checkBlockPositivity_nfScoped {mode : CheckMode} {env₁ : Env}
+theorem checkBlockPositivity_nfScoped {cfg : CoreConfig} {env₁ : Env}
     (henv : EnvWF env₁) {pp : BlockShape}
     {kinds : List (List (List NestFieldKind))} {nfs : List (List Expr)} {pos : NestState}
     (hM : ∀ ms ∈ pp.members, ms.cvT.type.hasFvar = false)
     (hT : ∀ cv ∈ pp.formers, ScB 0 cv.type)
     (hct : ∀ ctorList ∈ pp.memberCtors, ∀ c ∈ ctorList, ScB 0 c.1.type)
-    (h : PositivityRun (pureOps mode) env₁ env₁.find? pp kinds nfs pos) :
+    (h : PositivityRun (pureOps cfg) env₁ env₁.find? pp kinds nfs pos) :
     NfStScoped pp.nP pos := by
   obtain ⟨cvTa0, fvsP, rest, holes, outs, h0, hop, hh, -, hroot, -⟩ := checkBlockPositivity_inv h
   obtain ⟨hc, hb⟩ := nestCtx_ok_of_envWF henv pp fvsP hM

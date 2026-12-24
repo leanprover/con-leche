@@ -23,6 +23,8 @@ SupportConstructors.lean.
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetTheory SetModel Tower
 
 universe w
@@ -99,10 +101,10 @@ theorem bodySubstitution {b : Nat} (s : Nat → Expr) {n : Nat} {A : Expr}
     simp only [Expr.substFvars, Expr.stripPis, Option.isSome_map, piBody]
     exact ih tail
 
-namespace FrameAt
+namespace FrameAt lim
 
 section
-variable (F : FrameAt m ctx prog us ds grp D)
+variable (F : FrameAt lim m ctx prog us ds grp D)
 
 /-- The level assignment of `D`'s level parameters at the frame's levels `us`. -/
 @[expose] def assign (D : LfpDatum V) (φ : Name → Nat) (us : List Level) := Level.substFn φ D.lps us
@@ -178,7 +180,7 @@ section
 
 variable {V : Type w} [SetTheory V] {E : Env} {m : EnvModel V E} {D : LfpDatum V}
   {ctx : NestCtx} {prog : List NestHole} {us : List Level} {ds : List Expr} {grp : List (Name × Expr)}
-  (F : FrameAt m ctx prog us ds grp D)
+  (F : FrameAt lim m ctx prog us ds grp D)
 
 theorem subApp (b : Nat) (s : Nat → Expr) (ps : List Name) (ls : List Level) (f : Expr) :
     ∀ (args : List Expr),
@@ -259,11 +261,11 @@ theorem crest (args : ∀ e ∈ ds, Frame (ctx.hiAt prog.length) e)
     (by rwa [Expr.getAppArgs_mkAppN]))).symm
 
 end
-end FrameAt
+end FrameAt lim
 
-namespace IndSig
+namespace IndSig lim
 variable {σ τ : Nat → V}
 
-end IndSig
+end IndSig lim
 
 end ConLeche.Model

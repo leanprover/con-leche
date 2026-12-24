@@ -28,6 +28,8 @@ constants' (`Frontend.Olean.axiomOf_entries`).
 
 namespace ConLeche
 
+variable {lim : Nat}
+
 open SetTheory Frontend Cached
 
 universe w
@@ -105,7 +107,7 @@ theorem compare_oleans_of_runs (V : Type w) [SetTheory V] {rC rS : Olean.Roots} 
     (hrdS : Olean.ClosureRead rS fs S rdS) {pre : PreludeIx}
     (hpre : ∀ d ∈ pre.decls.toList, ∃ n ∈ d.names, n ∈ builtinNames)
     {pins : List NatOpPinSet} {envS E : Env} {holes : Std.HashSet Nat}
-    (hS : Model.RuledRun pins (Driver.solChecked pre rS fs rdS).toList envS)
+    (hS : Model.RuledRun lim pins (Driver.solChecked pre rS fs rdS).toList envS)
     (hR : Model.Solution.RuledChallenge pins
       ⟨mkFEnv envS, recordMates (Driver.chalChecked pre envS holes rC fs rdC)⟩
       (Driver.chalChecked pre envS holes rC fs rdC).toList E)

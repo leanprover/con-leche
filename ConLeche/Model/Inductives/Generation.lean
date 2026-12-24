@@ -20,13 +20,15 @@ applied to the class's parameters and `fs`.  `elimination` packages one sound al
 prefix as the block's `Elimination`.
 -/
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
 variable {V : Type w} [SetTheory V]
   {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
-  (I : IndSig env block raw env₂)
+  (I : IndSig lim env block raw env₂)
 
 theorem positions (i : Fin I.p.recs.length) :
     ∃ c : Fin I.gen.Ms.length, I.gen.rd.recCls[i.val]? = some c.val := by
@@ -40,7 +42,7 @@ theorem positions (i : Fin I.p.recs.length) :
 
 theorem rowRun (c : Fin I.gen.Ms.length) :
     ∃ C key, C ∈ I.gen.Ms₀ ∧ I.row c = {C with nfs := (I.row c).nfs} ∧
-      Nonempty (ClassMajorRun .verified (mkFEnv I.E) I.p I.gen.ctx.params key C) := by
+      Nonempty (ClassMajorRun (.verified lim) (mkFEnv I.E) I.p I.gen.ctx.params key C) := by
   have ⟨C, hc, eq, _⟩ := (genRun_Ms I.gen).2 c (I.row c) (List.getElem?_eq_getElem c.isLt)
   have ⟨len, runs⟩ := classMajors_run I.gen.hMs₀
   have lt := Nat.lt_of_lt_of_eq (List.getElem?_eq_some_iff.mp hc).1 len
@@ -57,7 +59,7 @@ theorem rowEq (c : Fin I.gen.Ms.length) :
   I.gen.ctors[c.val]'(by rw [(classesCtors_run I.gen.hctors).1]; exact c.isLt)
 
 theorem branchRun (c : Fin I.gen.Ms.length) :
-    classCtorsOf (pureOps .verified) (consBlockCtors I.p.nP I.p.ctorGroups I.E) I.p
+    classCtorsOf (pureOps (.verified lim)) (consBlockCtors I.p.nP I.p.ctorGroups I.E) I.p
       (I.p.formers.map (·.type)) I.gen.rd I.gen.Ms c (I.row c).ctors = .ok (I.branches c) := by
   have ⟨xs, hx, run⟩ := (classesCtors_run I.gen.hctors).2 _ _ (List.getElem?_eq_getElem c.isLt)
   rw [Nat.zero_add] at run
@@ -149,4 +151,4 @@ values `xs`. -/
   position i := (I.positions i).choose
   layout i := (I.positions i).choose_spec
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

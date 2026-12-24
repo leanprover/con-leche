@@ -20,6 +20,8 @@ motive type, hence a valid call (`motiveFit`).  The install proof (`blockInstall
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -43,19 +45,19 @@ end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
 open Sem SetModel SetTheory Tower
 
 universe w
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {I : IndSig env block raw env₂} {M : Name → List Nat → V}
+  {raw : BlockShape} {I : IndSig lim env block raw env₂} {M : Name → List Nat → V}
   {ls : List Nat} {xs fs : List V}
 
 /-- `Opened` at depth `p` carries over to any depth `q` for an expression scoped at `p`. -/
 theorem Opened.widen {E : Env} {φ : Name → Nat} {σ : Nat → V} {p q d : Nat} {e : Expr}
-    {Γ : Nat → Expr → Prop} {s : Bool} (h : Opened E M φ σ p d e Γ s)
+    {Γ : Nat → Expr → Prop} {s : Bool} (h : Opened lim E M φ σ p d e Γ s)
     (scope : Expr.WScoped p e) :
-    Opened E M φ σ q d e Γ s := by
+    Opened lim E M φ σ q d e Γ s := by
   cases h with
   | intro eq fr inf ws ok =>
     exact .intro eq fr inf ws fun l hl => ⟨(ok l hl).1,
@@ -84,7 +86,7 @@ theorem Stored.child (S : I.Stored) (scope : ClassGenScoped I.gen.g)
     have ⟨l, hl⟩ := List.getElem?_of_mem hz
     have ⟨u, U, mu, ty, pu⟩ := I.motiveAt scope r.cls
     let m := I.p.nP + u
-    have claims : HarvestClaims I.headEnv (I.heads M) (I.recAssign ls) := hb ▸
+    have claims : HarvestClaims lim I.headEnv (I.heads M) (I.recAssign ls) := hb ▸
         harvestClaims_of_inputs inputs
     cases form with
     | @intro vs ws ihs res op walk gen dom fields body =>
@@ -147,7 +149,7 @@ theorem Stored.child (S : I.Stored) (scope : ClassGenScoped I.gen.g)
           change Expr.fvar (I.p.nP + (I.gen.rd.motiveSlot r.cls).getD 0) (.sort .zero) = _
           rw [mu, Option.getD_some]
         rw [mot] at finish
-        change Opened I.headEnv (I.heads M) (I.recAssign ls) ω (q + bs.length)
+        change Opened lim I.headEnv (I.heads M) (I.recAssign ls) ω (q + bs.length)
           (q + bs.length) ((Expr.fvar m (.sort .zero)).mkAppN as) Γ true at finish
         have sort := ClassGen.motiveTy_endsInSort ty
         rw [I.rowEq r.cls] at sort
@@ -162,4 +164,4 @@ theorem Stored.child (S : I.Stored) (scope : ClassGenScoped I.gen.g)
         rw [evalTele_congr_σ ag _ _ su.1.fvarsBelow] at out
         exact motiveFit scope r.cls (Nat.le_add_right _ _) ty out
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

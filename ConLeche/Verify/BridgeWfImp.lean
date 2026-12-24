@@ -32,7 +32,7 @@ set_option linter.unusedSimpArgs false
 
 namespace ConLeche
 
-variable {mode : CheckMode}
+variable {cfg : CoreConfig}
 variable {pins : List NatOpPinSet}
 
 open Expr
@@ -213,7 +213,7 @@ macro "throwM_elim" h:ident : tactic =>
 level parameters, constant resolution, closedness and fvar-freedom are
 all checked outright (the stored type is the declared one). -/
 theorem checkConstantVal_typeWF {env : Env} {cv : ConstantVal}
-    (h : checkConstantVal (pureOps mode) env cv = .ok ()) :
+    (h : checkConstantVal (pureOps cfg) env cv = .ok ()) :
     cv.type.hasFvar = false ∧
     cv.type.allLevelParamsDefined cv.levelParams = true ∧
     cv.type.constsResolve env = true ∧

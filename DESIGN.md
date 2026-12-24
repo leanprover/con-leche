@@ -131492,3 +131492,38 @@ proofs used less, and the statements now ask for that:
 * `not_axiomOf_of_closed`: the end of `axiomRule_sound`, for any set of names closed under mention.
 
 No statement of `MainTheorem.lean` changed.
+
+
+## TASK #690, part 1: the limit on the size of `Nat` numerals is the specification's
+
+**State at the end of this lane's session: unfinished** (see "Open" below).
+
+* `CoreConfig` (`Kernel/Env.lean`: `mode`, `maxNatSize`) replaces `CheckMode` in the pure tier.
+  `Cached.Config extends CoreConfig`. The pure bodies read `cfg.mode.verifiedChecks` (no
+  `CoreConfig.verifiedChecks`), and `CoreConfig.verified lim` is the verified configuration at a
+  limit; the theorems about the pure tier are about it at every `lim`.
+* The refusal rules are stated by the operation's name (`natNameRefusal`, `natNameResultRefused`,
+  `Kernel/CoreDefs.lean`), with `natSizeBytes`, `natCountMax`, `natNumeralTooBig`, `natCountTooBig`
+  moved there. The cached `natOpRefusal`/`natResultRefused` over `NatBinOp` stay as the fast form
+  (equal by `natNameRefusal_op`, `natNameResultRefused_op`, `DiscC1.lean`).
+* Pure `reduceNat` (`Nat.succ`, the binary operations before and after computing) and the literal
+  arms of `inferBody`/`inferBodyIO` throw what the cached ones do, in the same order. The cached
+  literal check sits in `inferBodyI`, which `inferBodyIOI` falls back to, so it applies at both grades.
+* The loops took an open `Nat.succ (lit n)`, and a literal converted for a major premise, without
+  `reduceNat`, so they never tested the size there. Ruling (maintainer): the conversion of a major
+  premise refuses a literal over the limit, in both tiers (`natMajorToCtor`, `Kernel/Core.lean`;
+  `litToCtorIfNatI`, `Cached/CoreC.lean`, its signature unchanged), so that `SuccField` (the loop
+  invariant, `Verify/OpenLe.lean`) holds. `litToCtorIfNatI` also refuses `Nat.succ` of a literal whose
+  successor is over the limit (`SuccLitBound`); the pure side does not test that case, because `whnf`
+  never answers one where the literal support is stored.
+  **This changes cached executable code (`litToCtorIfNatI`): port it to con-ron.**
+* `CSOK` has the field `limit : s.maxNatSize = cfg.maxNatSize`.
+
+Open (not done in this session):
+
+* The proofs after `Verify/Cached/GenRecC.lean` do not build: the flushed states
+  (`LevelTablesOK`-only statements: `genRecCheckS_run` and its siblings, `BridgeC`, `JustifyBridge`)
+  lose the limit, so they need `s.maxNatSize = lim` carried (`flushC_csok` takes it as `hl`).
+* `PureRun.lean`, `MainC.lean`, the driver, the model-side `lim` parameters (`PureRun`, `ImportOk`,
+  `LocalOk`, `Agree`, ...: reviewed only by build), the unit tests, the gates and the fixtures.
+* The `lim` parameter is explicit on many definitions where another argument determines it.

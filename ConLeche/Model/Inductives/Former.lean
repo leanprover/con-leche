@@ -21,6 +21,8 @@ the lfp record's facts about the stored formers and constructors (`LfpReads`, `L
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -51,13 +53,13 @@ theorem piBody_piBody {a b : Nat} {e : Expr} (h : (e.stripPis (a + b)).isSome = 
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
 open Sem SetModel SetTheory Tower
 
 universe w
 variable {V : Type w} [SetTheory V]
   {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
-  (I : IndSig env block raw env₂)
+  (I : IndSig lim env block raw env₂)
 
 /-- A member's type ends, after its parameters and indices, in a sort whose value is the
 block's result sort's at every assignment. -/
@@ -75,7 +77,7 @@ theorem memberSort (i : Fin I.p.members.length) :
   rw [eq, List.map_cons] at formers
   have ⟨hcv, hcs⟩ := List.cons.inj formers
   rw [eq] at h
-  have run : ∃ s, checkBlockTele (pureOps .verified) env raw.nP x = .ok (x.cvT, s) ∧
+  have run : ∃ s, checkBlockTele (pureOps (.verified lim)) env raw.nP x = .ok (x.cvT, s) ∧
       ∀ ψ, s.eval ψ = u.eval ψ := by
     rcases List.mem_cons.mp h with rfl | h
     · rw [hcv] at head
@@ -98,7 +100,7 @@ include off
 
 /-- A checked constant's type is a well-denoted type. -/
 theorem checkedType {cv : ConstantVal}
-    (h : checkConstantVal (pureOps .verified) env cv = .ok ()) (ψ : Name → Nat) :
+    (h : checkConstantVal (pureOps (.verified lim)) env cv = .ok ()) (ψ : Name → Nat) :
     WellDenotedTy m.M ψ σ₀ ρ₀ cv.type := by
   have ⟨_, _, bound, closed, _, _, _, _, infer, sort⟩ := checkConstantVal_inv h
   have ⟨wd, ht⟩ := sortRow (harvestClaims m off ψ) m.wf infer sort closed bound
@@ -125,11 +127,11 @@ variable {I}
 omit off in
 /-- A member's declared type uses only the block's level parameters and its constants resolve
 in `env`. -/
-theorem declaredWF (I : IndSig env block raw env₂) (i : Fin I.p.members.length) :
+theorem declaredWF (I : IndSig lim env block raw env₂) (i : Fin I.p.members.length) :
     I.p.members[i.val].declared.type.allLevelParamsDefined I.p.lps = true ∧
     I.p.members[i.val].declared.type.constsResolve env = true := by
   rw [← I.declaredLevels i]
-  have hd : checkConstantVal (pureOps .verified) env I.p.members[i.val].declared = .ok () := by
+  have hd : checkConstantVal (pureOps (.verified lim)) env I.p.members[i.val].declared = .ok () := by
     rcases (I.memberAt i).how with ⟨_, eq⟩ | ⟨_, _, hd, _⟩
     · rw [← eq]; exact I.checkedMember i
     exact hd
@@ -262,4 +264,4 @@ theorem memberType {N : Name → List Nat → V} (ag : AgreeOn env m.M N)
         piTele (I.indices m.M ls ps i) fun _ => univ (I.height ls)) (fun _ _ => rfl)]
     exact leaf ls hl
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

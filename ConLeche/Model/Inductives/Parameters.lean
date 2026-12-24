@@ -20,6 +20,8 @@ claims the model harvests (`teleEq_of_defEq_domains`).  `blockInstall` uses it f
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Model.Rules Sem SetModel SetTheory Tower
 
 universe w
@@ -79,14 +81,14 @@ variable {V : Type w} {env : Env} {M : Name → List Nat → V} {ψ : Name → N
 
 /-- **Definitionally equal opened domains give equal telescopes**: for two closed, well-denoted
 types whose first `n` domains, opened at free variables, are pairwise definitionally equal. -/
-theorem teleEq_of_defEq_domains (claims : HarvestClaims env M ψ) {n : Nat} {a b : ConstantVal}
+theorem teleEq_of_defEq_domains (claims : HarvestClaims lim env M ψ) {n : Nat} {a b : ConstantVal}
     (ca : a.type.hasFvar = false ∧ a.type.looseBVarsBounded 0 = true)
     (cb : b.type.hasFvar = false ∧ b.type.looseBVarsBounded 0 = true)
     (wa : WellDenoted M ψ σ₀ ρ₀ a.type) (wb : WellDenoted M ψ σ₀ ρ₀ b.type)
     {as bs : List Expr} {x y : Expr}
     (oa : openPisAtFvars n a.type 0 = some (as, x)) (ob : openPisAtFvars n b.type 0 = some (bs, y))
     (eq : ∀ i, i < n → ∃ u v, as[i]? = some u ∧ (bs.map Expr.fvarTypeD)[i]? = some v ∧
-      isDefEqCore .verified false env (0 + i) u.fvarTypeD v = .ok true) :
+      isDefEqCore (.verified lim) false env (0 + i) u.fvarTypeD v = .ok true) :
     TeleEq (teleS M ψ n a.type) (teleS M ψ n b.type) := by
   apply teleEq_of_domains (stripPis_isSome_of_openPisAtFvars _ oa)
       (stripPis_isSome_of_openPisAtFvars _ ob)
@@ -105,14 +107,14 @@ end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
 open Model.Rules Sem SetModel SetTheory Tower
 
 universe w
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
   {raw : BlockShape} {M : Name → List Nat → V} {ψ : Name → Nat}
 
-variable (I : IndSig env block raw env₂) (m : EnvModel V env) (off : OffBase env m.M)
+variable (I : IndSig lim env block raw env₂) (m : EnvModel V env) (off : OffBase env m.M)
 include off
 
 /-- **Every member's parameter telescope is member 0's**, at every level list. -/
@@ -151,4 +153,4 @@ theorem common (i : Fin I.p.members.length) (ls : List Nat) :
         (checkConstantVal_closed cb) wa wb oa ob
       (checkBlockDomsAt_inv doms)
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

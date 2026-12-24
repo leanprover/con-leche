@@ -23,6 +23,8 @@ chain is well-formed (`fieldsOk`); and the η spine fits the constructor's store
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -99,7 +101,7 @@ end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -107,11 +109,11 @@ universe w
 section
 
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {I : IndSig env block raw env₂} {M N : Name → List Nat → V}
+  {raw : BlockShape} {I : IndSig lim env block raw env₂} {M N : Name → List Nat → V}
   {ψ : Name → Nat} {c j : Nat} {ps fs : List V} {x : V}
 
 /-- The block's level parameters, substituted by `us` and evaluated at `φ`, are `lv φ us`. -/
-theorem levelsAt (I : IndSig env block raw env₂) (φ : Name → Nat) {us : List Level}
+theorem levelsAt (I : IndSig lim env block raw env₂) (φ : Name → Nat) {us : List Level}
     (hl : us.length = I.p.lps.length) :
     I.p.lps.map (Level.substFn φ I.p.lps us) = lv φ us := by
   refine Eq.trans (List.map_congr_left fun p hp => (assign_map_eval φ _ us hl p hp).symm) ?_
@@ -285,4 +287,4 @@ theorem fieldsOk {n : Nat} {T : TeleS V n} {fs : List V}
 
 end
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

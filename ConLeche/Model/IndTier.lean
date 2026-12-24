@@ -21,6 +21,8 @@ rather than in `Model/Fold.lean`, which the block install imports.
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open ConLeche (Env Declaration checkDeclsPure pureOps)
 
 universe w
@@ -29,14 +31,14 @@ variable {V : Type w} [SetTheory V]
 variable {pins : List ConLeche.NatOpPinSet}
 
 /-- **The inductive tier's contract.** -/
-theorem indTier : IndTier V where
+theorem indTier : IndTier lim V where
   install := blockInstall
   basis_cover m m' D hcov hq hok hrun _ _ hL hD := basisCover m m' D hcov hq hok hrun hL hD
   quot_cover m m' hcov hq _ _ hL := quotCover m m' hcov hq hL
 
 /-- **The acceptance theorem**: what the pure fold accepts carries the invariant. -/
 theorem checkDeclsPure_inv {ds : List Declaration} {env' : Env}
-    (h : checkDeclsPure .verified (pureOps .verified) false pins ds = .ok env') :
+    (h : checkDeclsPure (.verified lim) (pureOps (.verified lim)) false pins ds = .ok env') :
     (∃ M, FoldInv V env' M) ∧ (env'.consts.map (·.name)).Nodup := by
   have run := ConLeche.PureRun.of_foldlM ds h
   obtain ⟨M, -, hM⟩ := pureRun_model (V := V) indTier run FoldInv.empty
@@ -47,7 +49,7 @@ checker, running in a validating mode, never accepts a declaration stream in whi
 constant has type `Empty`. -/
 theorem no_proof_of_Empty_pure (V : Type w) [SetTheory V]
     {ds : List Declaration} {env' : Env}
-    (h : checkDeclsPure .verified (pureOps .verified) false pins ds = .ok env') :
+    (h : checkDeclsPure (.verified lim) (pureOps (.verified lim)) false pins ds = .ok env') :
     ∀ c ∈ env'.consts, c.toConstantVal.type = .const ConLeche.emptyName [] → False :=
   have ⟨⟨_, hinv⟩, hnd⟩ := checkDeclsPure_inv (V := V) h
   hinv.no_Empty hnd
@@ -55,7 +57,7 @@ theorem no_proof_of_Empty_pure (V : Type w) [SetTheory V]
 /-- **THE CAPSTONE ABOUT `False`**. -/
 theorem no_proof_of_False_pure (V : Type w) [SetTheory V]
     {ds : List Declaration} {env' : Env}
-    (h : checkDeclsPure .verified (pureOps .verified) false pins ds = .ok env') :
+    (h : checkDeclsPure (.verified lim) (pureOps (.verified lim)) false pins ds = .ok env') :
     ∀ c ∈ env'.consts, c.toConstantVal.type = .const ConLeche.falseName [] → False :=
   have ⟨⟨_, hinv⟩, hnd⟩ := checkDeclsPure_inv (V := V) h
   hinv.no_False hnd

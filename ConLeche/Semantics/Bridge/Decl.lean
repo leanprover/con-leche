@@ -20,6 +20,8 @@ Consumer: `Semantics/Bridge/DeclRun.lean`.
 
 namespace ConLeche.Semantics
 
+variable {lim : Nat}
+
 open ConLeche.Verify
 
 variable {pins : List NatOpPinSet}
@@ -31,8 +33,8 @@ and the recorded form is the checker's literal call —
 `NatOps` establishment consumes these through `DefEqClaim`. -/
 theorem eqsRun_of_certs {env : Env} {d : Nat} :
     ∀ (eqs : List (Expr × Expr)),
-      certifyEqs ((pureOps .verified).isDefEq env) d eqs = .ok true →
-      EqsRun env d eqs := by
+      certifyEqs ((pureOps (.verified lim)).isDefEq env) d eqs = .ok true →
+      EqsRun lim env d eqs := by
   intro eqs
   induction eqs with
   | nil => intro _ eq heq; exact nomatch heq
@@ -40,7 +42,7 @@ theorem eqsRun_of_certs {env : Env} {d : Nat} :
     intro h eq heq
     simp only [certifyEqs, pureOps_isDefEq, Bind.bind,
       Except.bind] at h
-    cases hx : isDefEqCore .verified false env d e.1 e.2 with
+    cases hx : isDefEqCore (.verified lim) false env d e.1 e.2 with
     | error err => rw [hx] at h; exact nomatch h
     | ok b =>
       cases b with

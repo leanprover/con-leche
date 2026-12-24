@@ -22,6 +22,8 @@ support of the whole fit, under the telescope's bound `teleBound` (`SetModel/Tel
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -54,7 +56,7 @@ variable {V : Type w} {E : Env} {M : Name → List Nat → V} {ψ : Name → Nat
 `d + j ..`, the walked result's arguments are the telescope body's arguments read with the
 fields as bound variables. -/
 theorem posD_tele_args_eval
-    (tele : PosD (pureOps .verified) E ctx (.tele prog d n j e ks nds res) ts)
+    (tele : PosD (pureOps (.verified lim)) E ctx (.tele prog d n j e ks nds res) ts)
     (sc : Expr.WScoped (d + j) e) (fs : List V) (len : fs.length = n) :
     res.getAppArgs.map (eval M ψ (setFs σ (d + j) fs) ρ₀) =
       (piBody n e).getAppArgs.map (eval M ψ σ (pushList fs ρ₀)) := by
@@ -87,7 +89,7 @@ variable {V : Type w} {E : Env} {M : Name → List Nat → V} {ψ : Name → Nat
 /-- **The result indices read no hole**: at valuations that agree off the holes `nP ..< d`, the
 telescope's result arguments are equal at every field list. -/
 theorem posD_tele_target_eval
-    (tele : PosD (pureOps .verified) E ctx (.tele prog d n 0 e ks nds res) ts)
+    (tele : PosD (pureOps (.verified lim)) E ctx (.tele prog d n 0 e ks nds res) ts)
     (sc : Expr.WScoped d e)
     (free : res.getAppArgs.all (fun x => !x.nestOcc ctx.names ctx.nP d) = true)
     (ag : ∀ i, ¬ (ctx.nP ≤ i ∧ i < d) → σ i = τ i) (fs : List V) (len : fs.length = n) :
@@ -235,7 +237,7 @@ end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
 
 section
 open Sem SetModel SetTheory Tower
@@ -256,4 +258,4 @@ variable {V : Type w} [SetTheory V] {M : Name → List Nat → V} {ψ : Name →
   {σ : Nat → V} {fs : List V}
 
 end
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

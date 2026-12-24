@@ -21,7 +21,8 @@ compositions and the driver's run theorems consume, with the few
 run-level combinators they use (`SimC.pure`, `SimC.throw`, `SimC.wp`,
 `SimC.wr`).
 
-* `CSOK mode eager env s` — the cached-state invariant, in two parts:
+* `CSOK cfg eager env s` — the cached-state invariant, in two parts, and the limit on the size of
+  `Nat` numerals the state runs at (`cfg.maxNatSize`, which is the pure run's):
   - `PureTablesOK env s`: the tables that memoise pure functions of
     terms, levels and the environment hold their functions' values.
     `PureFill env s s'` is what a reader of these tables does to the
@@ -43,7 +44,7 @@ namespace ConLeche.Cached
 open ConLeche
 open Expr
 
-variable {mode : CheckMode} {eager : Bool} {env : Env}
+variable {cfg : CoreConfig} {eager : Bool} {env : Env}
 
 /-! ## Lawful keys
 
@@ -235,21 +236,21 @@ structure PureTablesOK (env : Env) (s : CState) : Prop extends levels : LevelTab
 
 /-- One tower's memos are backed by runs at its flag `eager`: the six
 entry points' memos and the loops' tables. -/
-structure ModeMemosOK (mode : CheckMode) (eager : Bool) (env : Env) (mm : ModeMemos) : Prop where
+structure ModeMemosOK (cfg : CoreConfig) (eager : Bool) (env : Env) (mm : ModeMemos) : Prop where
   whnfCoreC : ∀ k v, mm.whnfCoreC[k]? = some v →
     ∀ d, (Expr.wscopedB d k) = true →
-      whnfCore mode eager env d k = .ok v
+      whnfCore cfg eager env d k = .ok v
   /-- The cheap-projection head normalization's memo (`whnfCore` at
   `cheap_proj`, lane CHEAPPROJ). -/
   whnfCoreCheapC : ∀ k v, mm.whnfCoreCheapC[k]? = some v →
     ∀ d, (Expr.wscopedB d k) = true →
-      whnfCore mode eager env d k true = .ok v
+      whnfCore cfg eager env d k true = .ok v
   whnfC : ∀ k v, mm.whnfC[k]? = some v →
     ∀ d, (Expr.wscopedB d k) = true →
-      whnf mode eager env d k = .ok v
+      whnf cfg eager env d k = .ok v
   inferC : ∀ k v, mm.inferC[k]? = some v →
     ∀ d, (Expr.wscopedB d k) = true →
-      inferTypeCore mode eager env d k = .ok v
+      inferTypeCore cfg eager env d k = .ok v
   /-- The io memo's clause (task #172 B4, the task-#170 memo ruling):
   an entry is backed by an io-*slot* run — the WEAKER invariant, since
   the io slot witnesses fewer checks than `inferC`'s
@@ -258,32 +259,34 @@ structure ModeMemosOK (mode : CheckMode) (eager : Bool) (env : Env) (mm : ModeMe
   weaker. -/
   inferIOC : ∀ k v, mm.inferIOC[k]? = some v →
     ∀ d, (Expr.wscopedB d k) = true →
-      inferTypeIO mode eager env d k = .ok v
+      inferTypeIO cfg eager env d k = .ok v
   defeqC : ∀ a b r, mm.defeqC[(a, b)]? = some r →
     ∀ d, (Expr.wscopedB d a) = true → (Expr.wscopedB d b) = true →
-      isDefEqCore mode eager env d a b = .ok r
+      isDefEqCore cfg eager env d a b = .ok r
   /-- The loops' tables (`ConLeche/Verify/Cached/LoopInv.lean`). -/
-  loops : LoopOK mode eager env mm.loops
+  loops : LoopOK cfg eager env mm.loops
 
 /-- The empty set is backed everywhere. -/
-theorem ModeMemosOK.empty {b : Bool} : ModeMemosOK mode eager env { loops := { enabled := b } } := by
+theorem ModeMemosOK.empty {b : Bool} : ModeMemosOK cfg eager env { loops := { enabled := b } } := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, .empty b⟩ <;> (intros; simp_all)
 
 /-- **The knot's memos** are backed: the running tower's, which are the
 state's own fields, and the stored ones of the eager tower (task #361),
 by runs at `eager := true`, the flag the `defeqE` slot runs them at. -/
-structure KnotMemosOK (mode : CheckMode) (eager : Bool) (env : Env) (s : CState) :
+structure KnotMemosOK (cfg : CoreConfig) (eager : Bool) (env : Env) (s : CState) :
     Prop where
-  plain : ModeMemosOK mode eager env s.modeMemos
-  eager : ModeMemosOK mode true env s.eagerMemos
+  plain : ModeMemosOK cfg eager env s.modeMemos
+  eager : ModeMemosOK cfg true env s.eagerMemos
 
 /-- **The cached-state invariant**: the tables of pure functions and the
 knot's memos. -/
-structure CSOK (mode : CheckMode) (eager : Bool) (env : Env) (s : CState) : Prop
-    extends tables : PureTablesOK env s, knot : KnotMemosOK mode eager env s
+structure CSOK (cfg : CoreConfig) (eager : Bool) (env : Env) (s : CState) : Prop
+    extends tables : PureTablesOK env s, knot : KnotMemosOK cfg eager env s where
+  /-- the state runs at the limit on the size of `Nat` numerals that the pure run is at -/
+  limit : s.maxNatSize = cfg.maxNatSize
 
 /-- The loops' clause, at the state's own field. -/
-theorem CSOK.loops {s : CState} (hs : CSOK mode eager env s) : LoopOK mode eager env s.loops :=
+theorem CSOK.loops {s : CState} (hs : CSOK cfg eager env s) : LoopOK cfg eager env s.loops :=
   hs.plain.loops
 
 /-! ### Runs that touch the tables of pure functions alone -/
@@ -307,9 +310,10 @@ theorem PureFill.loops {s s' : CState} (h : PureFill env s s') : s'.loops = s.lo
   congrArg ModeMemos.loops h.modeMemos
 
 /-- Filling the tables of pure functions keeps the whole invariant. -/
-theorem CSOK.fill {s s' : CState} (hs : CSOK mode eager env s) (h : PureFill env s s') :
-    CSOK mode eager env s' :=
-  ⟨h.tables, by rw [h.modeMemos]; exact hs.plain, by rw [h.eagerMemos]; exact hs.eager⟩
+theorem CSOK.fill {s s' : CState} (hs : CSOK cfg eager env s) (h : PureFill env s s') :
+    CSOK cfg eager env s' :=
+  ⟨h.tables, ⟨by rw [h.modeMemos]; exact hs.plain, by rw [h.eagerMemos]; exact hs.eager⟩,
+    h.maxNatSize.trans hs.limit⟩
 
 /-! ## Flush
 
@@ -335,18 +339,18 @@ theorem PureTablesOK.of_flushed {env' : Env} {s : CState} (hs : LevelTablesOK s)
 
 /-- After a flush the invariant holds for any environment: the knot's
 memos are empty. -/
-theorem flushC_csok {env' : Env} {s : CState} (hs : LevelTablesOK s) :
-    CSOK mode eager env' s.flushed :=
-  ⟨.of_flushed hs, .empty, .empty⟩
+theorem flushC_csok {env' : Env} {s : CState} (hs : LevelTablesOK s)
+    (hl : s.maxNatSize = cfg.maxNatSize) : CSOK cfg eager env' s.flushed :=
+  ⟨.of_flushed hs, ⟨.empty, .empty⟩, hl⟩
 
 /-! ## The simulation relation -/
 
 /-- A successful cached run from `s₀` preserves the invariant and its
 value is `P`-related to the value of a successful pure run. -/
-@[expose] def SimC (mode : CheckMode) (eager : Bool) (env : Env) (s₀ : CState) {β α : Type}
+@[expose] def SimC (cfg : CoreConfig) (eager : Bool) (env : Env) (s₀ : CState) {β α : Type}
     (P : β → α → Prop) (c : CheckCM β) (p : CheckM α) : Prop :=
   ∀ v' s', c s₀ = .ok (v', s') →
-    CSOK mode eager env s' ∧ ∃ v, P v' v ∧ p = .ok v
+    CSOK cfg eager env s' ∧ ∃ v, P v' v ∧ p = .ok v
 
 /-! ## The eager tower's memos (tasks #353, #361)
 
@@ -359,33 +363,33 @@ eager set — the run's six fields — from the run's state at
 `eager := true`.  With the flag already set nothing moves. -/
 
 /-- The entered state carries the invariant at the eager tower's flag. -/
-theorem CSOK.enterEager {s : CState} (hs : CSOK mode eager env s) :
-    CSOK mode true env (s.enterEager eager).2 := by
+theorem CSOK.enterEager {s : CState} (hs : CSOK cfg eager env s) :
+    CSOK cfg true env (s.enterEager eager).2 := by
   cases eager with
   | true => exact hs
   | false =>
     exact ⟨⟨⟨hs.eqv⟩, hs.constTy, hs.constVal, hs.ruleBody, hs.instC⟩,
-      { hs.eager with loops := hs.eager.loops.enabled _ }, .empty⟩
+      ⟨{ hs.eager with loops := hs.eager.loops.enabled _ }, .empty⟩, hs.limit⟩
 
 /-- The left state: the caller's plain memos, the run's six fields as
 the eager set, the run's tables of pure functions (with the flag already
 set, the run's state as it is). -/
-theorem CSOK.leaveEager {s₀ s₂ : CState} (hs₀ : CSOK mode eager env s₀)
-    (hs₂ : CSOK mode true env s₂) :
-    CSOK mode eager env (s₂.leaveEager (s₀.enterEager eager).1) := by
+theorem CSOK.leaveEager {s₀ s₂ : CState} (hs₀ : CSOK cfg eager env s₀)
+    (hs₂ : CSOK cfg true env s₂) :
+    CSOK cfg eager env (s₂.leaveEager (s₀.enterEager eager).1) := by
   cases eager with
   | true => exact hs₂
   | false =>
     exact ⟨⟨⟨hs₂.eqv⟩, hs₂.constTy, hs₂.constVal, hs₂.ruleBody, hs₂.instC⟩,
-      hs₀.plain, hs₂.plain⟩
+      ⟨hs₀.plain, hs₂.plain⟩, hs₂.limit⟩
 
 /-- **A run on the eager tower's memos** simulates what the run
 simulates at `eager := true`, from the caller's invariant at `eager`. -/
 theorem SimC.eagerMemos {s₀ : CState} {β α : Type}
     {P : β → α → Prop} {x : CheckCM β} {p : CheckM α}
-    (hs : CSOK mode eager env s₀)
-    (hx : ∀ {s₁ : CState}, CSOK mode true env s₁ → SimC mode true env s₁ P x p) :
-    SimC mode eager env s₀ P (withEagerMemos eager x) p := by
+    (hs : CSOK cfg eager env s₀)
+    (hx : ∀ {s₁ : CState}, CSOK cfg true env s₁ → SimC cfg true env s₁ P x p) :
+    SimC cfg eager env s₀ P (withEagerMemos eager x) p := by
   intro v' s' (hr : withEagerMemos eager x s₀ = .ok (v', s'))
   have hrun : withEagerMemos eager x s₀ =
       (match x (s₀.enterEager eager).2 with
@@ -420,8 +424,8 @@ namespace SimC
 variable {env : Env} {s₀ : CState}
 
 protected theorem pure {β α : Type} {P : β → α → Prop}
-    {b : β} {a : α} (hs : CSOK mode eager env s₀) (h : P b a) :
-    SimC mode eager env s₀ P (pure b) (pure a) := by
+    {b : β} {a : α} (hs : CSOK cfg eager env s₀) (h : P b a) :
+    SimC cfg eager env s₀ P (pure b) (pure a) := by
   intro v' s' hr
   simp only [pure, StateT.pure, Except.pure, Except.ok.injEq] at hr
   obtain ⟨rfl, rfl⟩ := Prod.mk.injEq .. ▸ hr
@@ -429,16 +433,16 @@ protected theorem pure {β α : Type} {P : β → α → Prop}
 
 protected theorem throw {β α : Type} {P : β → α → Prop}
     {e : CheckError} {p : CheckM α} :
-    SimC mode eager env s₀ P (throw e) p := by
+    SimC cfg eager env s₀ P (throw e) p := by
   intro v' s' hr
   exact nomatch hr
 
 /-- Strengthen the value relation using the pure run's success. -/
 protected theorem wp {β α : Type} {P Q : β → α → Prop}
     {c : CheckCM β} {p : CheckM α}
-    (h : SimC mode eager env s₀ P c p)
+    (h : SimC cfg eager env s₀ P c p)
     (himp : ∀ v' v, P v' v → p = .ok v → Q v' v) :
-    SimC mode eager env s₀ Q c p := by
+    SimC cfg eager env s₀ Q c p := by
   intro v' s' hr
   obtain ⟨hs', v, hP, hp⟩ := h v' s' hr
   exact ⟨hs', v, himp v' v hP hp, hp⟩
@@ -447,9 +451,9 @@ protected theorem wp {β α : Type} {P Q : β → α → Prop}
 subsume `p`'s can replace it. -/
 protected theorem wr {β α : Type} {P : β → α → Prop}
     {c : CheckCM β} {p q : CheckM α}
-    (h : SimC mode eager env s₀ P c p)
+    (h : SimC cfg eager env s₀ P c p)
     (himp : ∀ v : α, p = .ok v → q = .ok v) :
-    SimC mode eager env s₀ P c q := by
+    SimC cfg eager env s₀ P c q := by
   intro v' s' hr
   obtain ⟨hs', v, hP, hp⟩ := h v' s' hr
   exact ⟨hs', v, hP, himp v hp⟩

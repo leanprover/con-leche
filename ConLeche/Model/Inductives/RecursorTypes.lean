@@ -26,6 +26,8 @@ formers and constructors.
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -50,7 +52,7 @@ theorem consBlockRecsBare_layout (p : BlockShape) (d : Nat) (xs : List (Constant
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -58,7 +60,7 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
 
 section
 
-variable {raw : BlockShape} (I : IndSig env block raw env₂)
+variable {raw : BlockShape} (I : IndSig lim env block raw env₂)
 
 /-- The record `env₂` stores for the recursor `r`. -/
 @[expose] def recInfo (r : RecShape) : ConstantInfo :=
@@ -76,7 +78,7 @@ theorem memRec {r : RecShape} {rs : List RecShape} (hr : r ∈ rs) :
 /-- A block recursor's stored type passed the constant check at the constructors'
 environment. -/
 theorem checkedRec {r : RecShape} (hr : r ∈ I.p.recs) :
-    checkConstantVal (pureOps .verified) I.headEnv r.cvR = .ok () := by
+    checkConstantVal (pureOps (.verified lim)) I.headEnv r.cvR = .ok () := by
   have h := Cached.classStreamRecs_checked I.gen.hcvRis _ hr
   rw [checkConstantValF_eq] at h
   exact h
@@ -103,7 +105,7 @@ generated type in `heads`. -/
 theorem Stored.recRead (b : EnvModel V I.headEnv) (hb : b.M = I.heads m.M)
     (R : I.Elimination V) {i : Nat} {r : RecShape} {cv : ConstantVal}
     (hr : I.p.recs[i]? = some r) (hc : I.gen.cvGs[i]? = some cv)
-    (ok : classConstOk (pureOps .verified) (mkFEnv I.headEnv) cv = .ok ()) (ψ : Name → Nat) :
+    (ok : classConstOk (pureOps (.verified lim)) (mkFEnv I.headEnv) cv = .ok ()) (ψ : Name → Nat) :
     WellDenotedTy (R.values m.M) ψ σ₀ ρ₀ r.cvR.type ∧
     evalS (R.values m.M) ψ r.cvR.type = evalS (I.heads m.M) ψ cv.type := by
   have cmp := classStreamComparison I.gen.hcvRis I.gen.hcvGs hr hc
@@ -158,7 +160,7 @@ end
 
 section
 
-variable {raw : BlockShape} (I : IndSig env block raw env₂)
+variable {raw : BlockShape} (I : IndSig lim env block raw env₂)
 
 /-- **The environment the stored rules are compared in**: the constructors' environment with
 each recursor pushed with its generated type and no rules. -/
@@ -183,7 +185,7 @@ theorem bareEq :
     List.getElem?_eq_none (by rw [List.length_map]; omega)]
 
 theorem outChecked {o : ConstantVal × TargetMajor × List Expr} (h : o ∈ I.out) :
-    classConstOk (pureOps .verified) (mkFEnv I.headEnv) o.1 = .ok () := by
+    classConstOk (pureOps (.verified lim)) (mkFEnv I.headEnv) o.1 = .ok () := by
   have ⟨i, hi⟩ := List.getElem?_of_mem h
   have ⟨_, _, _, _, _, _, _, ho, _, _, _, check, _⟩ :=
     I.gen.out_at (List.getElem?_eq_some_iff.mp hi).1
@@ -276,7 +278,7 @@ end
 
 section
 
-variable {raw : BlockShape} {I : IndSig env block raw env₂}
+variable {raw : BlockShape} {I : IndSig lim env block raw env₂}
 
 /-- **The block's lfp record** (`LfpOk`) at `env₂`, in any model `N` that agrees with `m` on
 `env` and with `heads` on the formers' environment and realizes the block, given the datum is
@@ -326,4 +328,4 @@ theorem Stored.record (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M
 
 end
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

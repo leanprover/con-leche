@@ -48,7 +48,7 @@ io conclusion except through the knot's `inferIO` slot.
 
 namespace ConLeche
 
-variable (mode : CheckMode)
+variable (cfg : CoreConfig)
 
 mutual
 
@@ -56,7 +56,7 @@ mutual
 `cheap_proj` (`whnfCoreBody`), off by default. -/
 def whnfCore (eager : Bool) (env : Env) (depth : Nat) (e : Expr) (cheap : Bool := false) :
     CheckM Expr :=
-  whnfCoreBody mode
+  whnfCoreBody cfg
     { whnfCore := fun c d e => whnfCore eager env d e c, whnf := whnf eager env,
       infer := inferTypeCore eager env, defeq := isDefEqCore eager env,
       defeqE := isDefEqCore true env, inferIO := inferTypeIO eager env } env cheap depth e
@@ -64,7 +64,7 @@ partial_fixpoint
 
 /-- The full reduction loop. -/
 def whnf (eager : Bool) (env : Env) (depth : Nat) (e : Expr) : CheckM Expr :=
-  whnfBody
+  whnfBody cfg
     { whnfCore := fun c d e => whnfCore eager env d e c, whnf := whnf eager env,
       infer := inferTypeCore eager env, defeq := isDefEqCore eager env,
       defeqE := isDefEqCore true env, inferIO := inferTypeIO eager env } env depth e
@@ -73,7 +73,7 @@ partial_fixpoint
 /-- Full-grade type inference: the declaration front door's entry —
 official's `infer_type_core(e, infer_only = false)`. -/
 def inferTypeCore (eager : Bool) (env : Env) (depth : Nat) (e : Expr) : CheckM Expr :=
-  inferBody
+  inferBody cfg
     { whnfCore := fun c d e => whnfCore eager env d e c, whnf := whnf eager env,
       infer := inferTypeCore eager env, defeq := isDefEqCore eager env,
       defeqE := isDefEqCore true env, inferIO := inferTypeIO eager env } env depth e
@@ -82,7 +82,7 @@ partial_fixpoint
 /-- Type inference at the io grade: the knot's `inferIO` slot — what every
 internal inference call site runs (task #170). -/
 def inferTypeIO (eager : Bool) (env : Env) (depth : Nat) (e : Expr) : CheckM Expr :=
-  inferBodyIO
+  inferBodyIO cfg
     { whnfCore := fun c d e => whnfCore eager env d e c, whnf := whnf eager env,
       infer := inferTypeIO eager env, defeq := isDefEqCore eager env,
       defeqE := isDefEqCore true env, inferIO := inferTypeIO eager env } env depth e
@@ -90,7 +90,7 @@ partial_fixpoint
 
 /-- Definitional equality. -/
 def isDefEqCore (eager : Bool) (env : Env) (depth : Nat) (a b : Expr) : CheckM Bool :=
-  defeqBody mode eager
+  defeqBody cfg eager
     { whnfCore := fun c d e => whnfCore eager env d e c, whnf := whnf eager env,
       infer := inferTypeCore eager env, defeq := isDefEqCore eager env,
       defeqE := isDefEqCore true env, inferIO := inferTypeIO eager env } env depth a b
@@ -100,12 +100,12 @@ end
 
 /-- The pure core as a record. -/
 def pureFns (eager : Bool) (env : Env) : CoreFns :=
-  { whnfCore := fun c d e => whnfCore mode eager env d e c, whnf := whnf mode eager env,
-    infer := inferTypeCore mode eager env, defeq := isDefEqCore mode eager env,
-    defeqE := isDefEqCore mode true env, inferIO := inferTypeIO mode eager env }
+  { whnfCore := fun c d e => whnfCore cfg eager env d e c, whnf := whnf cfg eager env,
+    infer := inferTypeCore cfg eager env, defeq := isDefEqCore cfg eager env,
+    defeqE := isDefEqCore cfg true env, inferIO := inferTypeIO cfg eager env }
 
 /-- `ensureSort` over the pure knot. -/
 def ensureSortCore (eager : Bool) (env : Env) (depth : Nat) (e : Expr) : CheckM Level :=
-  ensureSort (pureFns mode eager env) env depth e
+  ensureSort (pureFns cfg eager env) env depth e
 
 end ConLeche

@@ -22,12 +22,14 @@ turns hole items into occurrences in the tuple (`InTup`), and the bound is the u
 constructors.  `blockInstall` uses `Stored.support`.
 -/
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} (I : IndSig env block raw env₂) {M : Name → List Nat → V}
+  {raw : BlockShape} (I : IndSig lim env block raw env₂) {M : Name → List Nat → V}
   {ψ : Name → Nat} {ps : List V} {X : Nat → V}
 
 /-- **The root relation**: the valuations `rootVal ψ ps X` and `rootVal ψ ps Y` at two tuples
@@ -203,4 +205,4 @@ theorem Stored.support (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.
   exact ⟨B, g, fun b hb => subset_finUnion (f := U) hc _
     (subset_finUnion (f := A c) hf.1 _ (sub b hb)), ok, lift⟩
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

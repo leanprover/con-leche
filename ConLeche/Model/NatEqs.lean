@@ -34,6 +34,8 @@ from `Model/NatEqs.lean`, which imports this file.
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open ConLeche.Sem ConLeche.SetModel SetTheory
 open ConLeche (CheckMode Env Expr Name Level ConstantInfo ConstantVal
   ReducibilityHint natOpGuard natLitSupported ρ₀ σ₀)
@@ -458,13 +460,13 @@ theorem natOpDepsOkS_install {M : Name → List Nat → V} (hops : NatOps env M)
 /-- **One recurrence, converted**: the recorded run on the substituted sides, both sides
 graded values of one type `S`, and the crossing give the equation at the grown model. -/
 theorem natEqLawS_of_run {M M' : Name → List Nat → V} {φ : Name → Nat} {c : Name}
-    {v : Expr} (hde : DefEqClaim env M φ) (hfresh : env.find? c = none)
+    {v : Expr} (hde : DefEqClaim lim env M φ) (hfresh : env.find? c = none)
     (hag : AgreeOn env M M') (hNs : (env.find? ConLeche.natName).isSome = true)
     (hN : IsTy (natN M)) (hvf : v.hasFvar = false) (hvb : v.looseBVarsBounded 0 = true)
     (hval : M' c [] = eval M φ σ₀ ρ₀ v) {e1 e2 : Expr}
     (hf1 : ConLeche.Verify.natFragOk env c e1 = true)
     (hf2 : ConLeche.Verify.natFragOk env c e2 = true)
-    (hrun : ConLeche.isDefEqCore .verified false env 2 (Expr.substConst0 c v e1)
+    (hrun : ConLeche.isDefEqCore (.verified lim) false env 2 (Expr.substConst0 c v e1)
       (Expr.substConst0 c v e2) = .ok true)
     {S : V} (hS : IsTy S)
     (h1 : NatVal M φ S (Expr.substConst0 c v e1))
@@ -516,7 +518,7 @@ dependency heads and `Bool`), and, at every `φ`, the claim and the operation's 
 in its declared type (`hvwd`, `hvmem`: the harvest's facts). -/
 theorem natOpsS_install {M M' : Name → List Nat → V}
     {c : Name} {lps : List Name} {type' value' : Expr} {hint : ReducibilityHint}
-    (hde : ∀ φ, DefEqClaim env M φ)
+    (hde : ∀ φ, DefEqClaim lim env M φ)
     (hprev : NatOps env M) (hdm : DivMod env M) (hnh : NatHeads env M)
     (hct : ∀ n ci, env.find? n = some ci → ConstTy M ci)
     (hcmem : c ∈ ConLeche.natOpNames) (hfresh : env.find? c = none)
@@ -524,7 +526,7 @@ theorem natOpsS_install {M M' : Name → List Nat → V}
     (hg2 : natOpGuard (env.consC (.defnInfo ⟨c, lps, type'⟩ value' hint)) c = true)
     (hself : ConLeche.natOpStoredOk (env.consC (.defnInfo ⟨c, lps, type'⟩ value' hint)) c
       = true)
-    (hruns : ConLeche.Semantics.EqsRun env 2
+    (hruns : ConLeche.Semantics.EqsRun lim env 2
       ((ConLeche.natOpEquations 0 c).map fun eq =>
         (Expr.substConst0 c value' eq.1, Expr.substConst0 c value' eq.2)))
     (hvf' : value'.hasFvar = false) (hbv' : value'.looseBVarsBounded 0 = true)

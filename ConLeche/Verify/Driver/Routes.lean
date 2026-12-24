@@ -32,6 +32,8 @@ public section
 
 namespace ConLeche.Driver.Compose
 
+variable {lim : Nat}
+
 open ConLeche ConLeche.Modular ConLeche.Cached ConLeche.Frontend.Olean
 
 /-- **The reach's table lists every copy of a clash**, under the clash's name. -/
@@ -121,7 +123,7 @@ variable {pins : List NatOpPinSet} {sp : Roots} {fs : FS} (R : Run pins sp fs)
 
 /-- The own records' run is an `OwnRun`. -/
 theorem ownRun {M : Name} (hM : M ∈ R.names) :
-    OwnRun pins (R.look M) fs M (R.w M) :=
+    OwnRun lim pins (R.look M) fs M (R.w M) :=
   ⟨_, R.run M hM⟩
 
 /-- **A copy whose proof status is `.yes` is a theorem of its module's own environment**, of the
@@ -292,7 +294,7 @@ theorem route {M : Name} (hM : M ∈ R.names)
     (ih : ∀ M' ∈ R.names, R.rk M' < R.rk M → R.AgreeAll M') {h y : Name}
     (hP : (h, y) ∈ (R.cap M).2.2) (hy : ((R.dev (R.rk M)).context.find? y).isSome = true)
     {s₁ : Spot} (hs₁ : copyOf (R.envOf M) (R.cap M).1 y = some s₁) (hne : s₁.part.mod ≠ h) :
-    Route R.dev (R.rk M) (R.Pr M) (R.rk h) y := by
+    Route lim R.dev (R.rk M) (R.Pr M) (R.rk h) y := by
   obtain ⟨hhn, hhr, hxh, s, hs, hsrc, hb⟩ := R.passed_open hM hP hy
   have hss : s₁ = s := Option.some.inj (hs₁.symm.trans hs)
   subst hss
@@ -343,7 +345,7 @@ theorem reads_ok : ∀ M ∈ R.names, ∀ d ∈ R.ctx M, ∀ n ∈ declNames d,
   R.reads_of_routes fun _ hM ih _ _ hP hy _ hs₁ hne => R.route hM ih hP hy hs₁ hne
 
 /-- **The local checks at every module of the development of an accepted run.** -/
-theorem localOk (j : Nat) : LocalOk pins R.dev j :=
+theorem localOk (j : Nat) : LocalOk lim pins R.dev j :=
   R.localOk_of (fun _ hM _ _ hh => R.home_rank hM hh) R.reads_ok j
 
 end Run

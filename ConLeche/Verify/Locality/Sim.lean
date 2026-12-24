@@ -19,6 +19,8 @@ theorem.  `sim` takes the steps a check's shape determines.
 
 namespace ConLeche.Verify
 
+variable {lim : Nat}
+
 open ConLeche
 
 /-- **Both runs succeed, with related results, or both fail.** -/
@@ -160,20 +162,20 @@ variable {N : Name → Prop} {env₁ env₂ : Env} (hx : Agree N env₁ env₂)
 include hx
 
 theorem inferType_sim (d : Nat) {e : Expr} (he : Sc N e) :
-    Sim (Sc N) ((pureOps .verified).inferType env₂ d e) ((pureOps .verified).inferType env₁ d e) :=
-  ((knot_ext .verified hx false).infer d he).sim
+    Sim (Sc N) ((pureOps (.verified lim)).inferType env₂ d e) ((pureOps (.verified lim)).inferType env₁ d e) :=
+  ((knot_ext (.verified lim) hx false).infer d he).sim
 
 theorem isDefEq_sim (d : Nat) {a b : Expr} (ha : Sc N a) (hb : Sc N b) :
-    Sim TT ((pureOps .verified).isDefEq env₂ d a b) ((pureOps .verified).isDefEq env₁ d a b) :=
-  ((knot_ext .verified hx false).defeq d ha hb).sim
+    Sim TT ((pureOps (.verified lim)).isDefEq env₂ d a b) ((pureOps (.verified lim)).isDefEq env₁ d a b) :=
+  ((knot_ext (.verified lim) hx false).defeq d ha hb).sim
 
 theorem whnf_sim (d : Nat) {e : Expr} (he : Sc N e) :
-    Sim (Sc N) ((pureOps .verified).whnf env₂ d e) ((pureOps .verified).whnf env₁ d e) :=
-  ((knot_ext .verified hx false).whnf d he).sim
+    Sim (Sc N) ((pureOps (.verified lim)).whnf env₂ d e) ((pureOps (.verified lim)).whnf env₁ d e) :=
+  ((knot_ext (.verified lim) hx false).whnf d he).sim
 
 theorem ensureSort_sim (d : Nat) {e : Expr} (he : Sc N e) :
-    Sim TT ((pureOps .verified).ensureSort env₂ d e) ((pureOps .verified).ensureSort env₁ d e) :=
-  (ensureSort_rel (env₂ := env₂) (env₁ := env₁) (knot_ext .verified hx false) d he).sim
+    Sim TT ((pureOps (.verified lim)).ensureSort env₂ d e) ((pureOps (.verified lim)).ensureSort env₁ d e) :=
+  (ensureSort_rel (env₂ := env₂) (env₁ := env₁) (knot_ext (.verified lim) hx false) d he).sim
 
 /-- A term's constants resolve in both environments or in neither. -/
 theorem constsResolve_ext {e : Expr} (he : Sc N e) : e.constsResolve env₂ = e.constsResolve env₁ := by
@@ -186,8 +188,8 @@ theorem constsResolve_ext {e : Expr} (he : Sc N e) : e.constsResolve env₂ = e.
 /-- **The checks common to all declarations.** -/
 theorem checkConstantVal_sim {cv : ConstantVal} (a b c : Bool) (hn : N cv.name)
     (ht : Sc N cv.type) :
-    Sim TT (checkConstantVal (pureOps .verified) env₂ cv a b c)
-      (checkConstantVal (pureOps .verified) env₁ cv a b c) := by
+    Sim TT (checkConstantVal (pureOps (.verified lim)) env₂ cv a b c)
+      (checkConstantVal (pureOps (.verified lim)) env₁ cv a b c) := by
   unfold checkConstantVal
   rw [hx.find hn, constsResolve_ext hx ht]
   sim

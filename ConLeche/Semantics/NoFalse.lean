@@ -24,6 +24,8 @@ the input — and two facts about the input, here:
 
 namespace ConLeche
 
+variable {lim : Nat}
+
 open SetTheory
 
 universe w
@@ -39,7 +41,7 @@ theorem IsModel.no_False_constant {V : Type w} [SetTheory V] {C : ConstantInfo �
 model-free: the constant is stored, its type's `False` with it (`EnvWF`), and the fold stores at
 `False`'s name only the pinned block. -/
 theorem checkDecls_declaresFalse_of_constant {cfg : Cached.Config}
-    (hv : cfg.mode = .verified) {pins : List NatOpPinSet}
+    (hv : cfg.mode = (.verified lim)) {pins : List NatOpPinSet}
     {ds : Array Declaration}
     (h : (Cached.checkDecls cfg pins ds).isOk) {c : ConstantInfo}
     (hc : c ∈ constantsOf ds.toList) (hty : c.type = .const falseName []) :

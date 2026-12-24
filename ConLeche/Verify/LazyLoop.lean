@@ -37,52 +37,52 @@ variable (r : CoreFns) (env : Env) (depth : Nat)
   | .unknown => pure (.unknown a b)
 
 /-- Past the right literal acceleration. -/
-@[expose] def ldrNatBP (mode : CheckMode) (k : Expr → Expr → CheckM LazyRes) (a b : Expr) :
+@[expose] def ldrNatBP (cfg : CoreConfig) (k : Expr → Expr → CheckM LazyRes) (a b : Expr) :
     Option Expr → CheckM LazyRes
   | some b₂ => r.defeq depth a b₂ >>= fun v => pure (.verdict v)
-  | none => lazyDeltaStep mode r env depth a b >>= ldrStepP k a b
+  | none => lazyDeltaStep cfg r env depth a b >>= ldrStepP k a b
 
 /-- Past the left literal acceleration. -/
-@[expose] def ldrNatAP (mode : CheckMode) (eager : Bool) (k : Expr → Expr → CheckM LazyRes)
+@[expose] def ldrNatAP (cfg : CoreConfig) (eager : Bool) (k : Expr → Expr → CheckM LazyRes)
     (a b : Expr) : Option Expr → CheckM LazyRes
   | some a₂ => r.defeq depth a₂ b >>= fun v => pure (.verdict v)
   | none =>
-    (if eager || (!a.hasFvar && !b.hasFvar) then reduceNat r env depth b
-      else pure none) >>= ldrNatBP r env depth mode k a b
+    (if eager || (!a.hasFvar && !b.hasFvar) then reduceNat cfg r env depth b
+      else pure none) >>= ldrNatBP r env depth cfg k a b
 
 /-- Past the offset check. -/
-@[expose] def ldrOffP (mode : CheckMode) (eager : Bool) (k : Expr → Expr → CheckM LazyRes)
+@[expose] def ldrOffP (cfg : CoreConfig) (eager : Bool) (k : Expr → Expr → CheckM LazyRes)
     (a b : Expr) : Option Bool → CheckM LazyRes
   | some v => pure (.verdict v)
   | none =>
-    (if eager || (!a.hasFvar && !b.hasFvar) then reduceNat r env depth a
-      else pure none) >>= ldrNatAP r env depth mode eager k a b
+    (if eager || (!a.hasFvar && !b.hasFvar) then reduceNat cfg r env depth a
+      else pure none) >>= ldrNatAP r env depth cfg eager k a b
 
 /-- One iteration of the lazy-delta loop, its blocks named. -/
-theorem lazyDeltaReduction_eq (mode : CheckMode) (eager : Bool) (a b : Expr) :
-    lazyDeltaReduction mode eager r env depth a b =
+theorem lazyDeltaReduction_eq (cfg : CoreConfig) (eager : Bool) (a b : Expr) :
+    lazyDeltaReduction cfg eager r env depth a b =
       defeqOffset r depth a b >>=
-        ldrOffP r env depth mode eager (lazyDeltaReduction mode eager r env depth) a b := by
+        ldrOffP r env depth cfg eager (lazyDeltaReduction cfg eager r env depth) a b := by
   rw [lazyDeltaReduction.eq_1]; rfl
 
 /-- Past the step of the loop on two scrutinees. -/
-@[expose] def ldpStepP (mode : CheckMode) (sn : Name) (i : Nat) (k : Expr → Expr → CheckM Bool)
+@[expose] def ldpStepP (cfg : CoreConfig) (sn : Name) (i : Nat) (k : Expr → Expr → CheckM Bool)
     (a b : Expr) : DeltaStep → CheckM Bool
   | .cont a' b' => k a' b'
   | .eq => pure true
   | .diff | .unknown =>
-    match reduceProjCore mode env sn i a with
+    match reduceProjCore cfg env sn i a with
     | some x =>
-      match reduceProjCore mode env sn i b with
+      match reduceProjCore cfg env sn i b with
       | some y => r.defeq depth x y
       | none => r.defeq depth a b
     | none => r.defeq depth a b
 
 /-- One iteration of the loop on two scrutinees, its block named. -/
-theorem lazyDeltaProjReduction_eq (mode : CheckMode) (sn : Name) (i : Nat) (a b : Expr) :
-    lazyDeltaProjReduction mode r env depth sn i a b =
-      lazyDeltaStep mode r env depth a b >>=
-        ldpStepP r env depth mode sn i (lazyDeltaProjReduction mode r env depth sn i) a b := by
+theorem lazyDeltaProjReduction_eq (cfg : CoreConfig) (sn : Name) (i : Nat) (a b : Expr) :
+    lazyDeltaProjReduction cfg r env depth sn i a b =
+      lazyDeltaStep cfg r env depth a b >>=
+        ldpStepP r env depth cfg sn i (lazyDeltaProjReduction cfg r env depth sn i) a b := by
   rw [lazyDeltaProjReduction.eq_1]; rfl
 
 end Blocks
@@ -109,28 +109,28 @@ theorem fix_induct_prod {α : Sort u} {β : Sort v} [CCPO α] [CCPO β] {f : α 
 
 /-- **Two lazy-delta loops at once**: a relation that is admissible for the pair and that one
 iteration of both preserves holds of the two loops. -/
-theorem lazyDeltaReduction_induct₂ {mode : CheckMode} {eager : Bool} {r₂ r₁ : CoreFns}
+theorem lazyDeltaReduction_induct₂ {cfg : CoreConfig} {eager : Bool} {r₂ r₁ : CoreFns}
     {env₂ env₁ : Env} {d₂ d₁ : Nat}
     (P : (Expr → Expr → CheckM LazyRes) → (Expr → Expr → CheckM LazyRes) → Prop)
     (hadm : admissible (fun p : (Expr → Expr → CheckM LazyRes) ×'
       (Expr → Expr → CheckM LazyRes) => P p.1 p.2))
     (step : ∀ k₂ k₁, P k₂ k₁ →
-      P (fun a b => defeqOffset r₂ d₂ a b >>= ldrOffP r₂ env₂ d₂ mode eager k₂ a b)
-        (fun a b => defeqOffset r₁ d₁ a b >>= ldrOffP r₁ env₁ d₁ mode eager k₁ a b)) :
-    P (lazyDeltaReduction mode eager r₂ env₂ d₂) (lazyDeltaReduction mode eager r₁ env₁ d₁) := by
+      P (fun a b => defeqOffset r₂ d₂ a b >>= ldrOffP r₂ env₂ d₂ cfg eager k₂ a b)
+        (fun a b => defeqOffset r₁ d₁ a b >>= ldrOffP r₁ env₁ d₁ cfg eager k₁ a b)) :
+    P (lazyDeltaReduction cfg eager r₂ env₂ d₂) (lazyDeltaReduction cfg eager r₁ env₁ d₁) := by
   delta lazyDeltaReduction
   exact fix_induct_prod _ _ P hadm step
 
 /-- **Two loops on scrutinees at once.** -/
-theorem lazyDeltaProjReduction_induct₂ {mode : CheckMode} {r₂ r₁ : CoreFns}
+theorem lazyDeltaProjReduction_induct₂ {cfg : CoreConfig} {r₂ r₁ : CoreFns}
     {env₂ env₁ : Env} {d₂ d₁ : Nat} {sn : Name} {i : Nat}
     (P : (Expr → Expr → CheckM Bool) → (Expr → Expr → CheckM Bool) → Prop)
     (hadm : admissible (fun p : (Expr → Expr → CheckM Bool) ×'
       (Expr → Expr → CheckM Bool) => P p.1 p.2))
     (step : ∀ k₂ k₁, P k₂ k₁ →
-      P (fun a b => lazyDeltaStep mode r₂ env₂ d₂ a b >>= ldpStepP r₂ env₂ d₂ mode sn i k₂ a b)
-        (fun a b => lazyDeltaStep mode r₁ env₁ d₁ a b >>= ldpStepP r₁ env₁ d₁ mode sn i k₁ a b)) :
-    P (lazyDeltaProjReduction mode r₂ env₂ d₂ sn i) (lazyDeltaProjReduction mode r₁ env₁ d₁ sn i) := by
+      P (fun a b => lazyDeltaStep cfg r₂ env₂ d₂ a b >>= ldpStepP r₂ env₂ d₂ cfg sn i k₂ a b)
+        (fun a b => lazyDeltaStep cfg r₁ env₁ d₁ a b >>= ldpStepP r₁ env₁ d₁ cfg sn i k₁ a b)) :
+    P (lazyDeltaProjReduction cfg r₂ env₂ d₂ sn i) (lazyDeltaProjReduction cfg r₁ env₁ d₁ sn i) := by
   delta lazyDeltaProjReduction
   exact fix_induct_prod _ _ P hadm step
 

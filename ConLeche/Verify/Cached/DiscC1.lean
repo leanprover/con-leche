@@ -32,7 +32,7 @@ namespace ConLeche.Cached
 open ConLeche.Expr Std.WP
 open scoped Lean.Order
 
-variable {mode : CheckMode} {eager : Bool}
+variable {cfg : CoreConfig} {eager : Bool}
 
 /-- The two ways to head-normalise outside `whnf`'s loop, by the pure core's flag. -/
 @[expose] def CoreAt.ofCheap : Bool → CoreAt
@@ -50,43 +50,43 @@ variable {mode : CheckMode} {eager : Bool}
 /-- The cached conditional simulation at the entry points `r₀`: each simulates the
 corresponding pure entry point on well-scoped inputs.  Declared here so the per-body walks can
 take it as their induction hypothesis; the knot proves it of the least fixed point. -/
-structure SSimC (mode : CheckMode) (eager : Bool) (env : Env) (r₀ : CoreFnsC) : Prop where
+structure SSimC (cfg : CoreConfig) (eager : Bool) (env : Env) (r₀ : CoreFnsC) : Prop where
   whnfCore : ∀ {c : Bool} {s₀ : CState} {d : Nat} {i : Expr} {e : Expr},
-    CSOK mode eager env s₀ → RelC i e → Expr.WScoped d e →
-    SimC mode eager env s₀ (RelEC d)
+    CSOK cfg eager env s₀ → RelC i e → Expr.WScoped d e →
+    SimC cfg eager env s₀ (RelEC d)
       (r₀.whnfCore (.ofCheap c) d i)
-      ((pureFns mode eager env).whnfCore c d e)
+      ((pureFns cfg eager env).whnfCore c d e)
   whnf : ∀ {s₀ : CState} {d : Nat} {i : Expr} {e : Expr},
-    CSOK mode eager env s₀ → RelC i e → Expr.WScoped d e →
-    SimC mode eager env s₀ (RelEC d)
+    CSOK cfg eager env s₀ → RelC i e → Expr.WScoped d e →
+    SimC cfg eager env s₀ (RelEC d)
       (r₀.whnf d i)
-      ((pureFns mode eager env).whnf d e)
+      ((pureFns cfg eager env).whnf d e)
   infer : ∀ {s₀ : CState} {d : Nat} {i : Expr} {e : Expr},
-    CSOK mode eager env s₀ → RelC i e → Expr.WScoped d e →
-    SimC mode eager env s₀ (RelEC d)
+    CSOK cfg eager env s₀ → RelC i e → Expr.WScoped d e →
+    SimC cfg eager env s₀ (RelEC d)
       (r₀.infer false d i)
-      ((pureFns mode eager env).infer d e)
+      ((pureFns cfg eager env).infer d e)
   defeq : ∀ {s₀ : CState} {d : Nat} {i j : Expr} {a b : Expr},
-    CSOK mode eager env s₀ → RelC i a → RelC j b →
+    CSOK cfg eager env s₀ → RelC i a → RelC j b →
     Expr.WScoped d a → Expr.WScoped d b →
-    SimC mode eager env s₀ RelVC
+    SimC cfg eager env s₀ RelVC
       (r₀.defeq d i j)
-      ((pureFns mode eager env).defeq d a b)
+      ((pureFns cfg eager env).defeq d a b)
   /-- the eager slot (task #353): the eager tower's comparison, under
   its own memos, simulates the pure eager slot -/
   defeqE : ∀ {s₀ : CState} {d : Nat} {i j : Expr} {a b : Expr},
-    CSOK mode eager env s₀ → RelC i a → RelC j b →
+    CSOK cfg eager env s₀ → RelC i a → RelC j b →
     Expr.WScoped d a → Expr.WScoped d b →
-    SimC mode eager env s₀ RelVC
+    SimC cfg eager env s₀ RelVC
       (r₀.defeqE d i j)
-      ((pureFns mode eager env).defeqE d a b)
+      ((pureFns cfg eager env).defeqE d a b)
   /-- the io slot (task #172 B4): the memoized knot's `inferIO` entry
   simulates the pure io-slot family -/
   inferIO : ∀ {s₀ : CState} {d : Nat} {i : Expr} {e : Expr},
-    CSOK mode eager env s₀ → RelC i e → Expr.WScoped d e →
-    SimC mode eager env s₀ (RelEC d)
+    CSOK cfg eager env s₀ → RelC i e → Expr.WScoped d e →
+    SimC cfg eager env s₀ (RelEC d)
       (r₀.infer true d i)
-      ((pureFns mode eager env).inferIO d e)
+      ((pureFns cfg eager env).inferIO d e)
 
 /-! ## The knot hypothesis's fields as triples
 
@@ -98,56 +98,56 @@ section SSimCSpecs
 
 variable {env : Env} {r₀ : CoreFnsC}
 
-theorem SSimC.whnfCore_spec (ih : SSimC mode eager env r₀) {c : Bool} {s₀ : CState} {d : Nat}
-    {i : Expr} (hs : CSOK mode eager env s₀) (hw : Expr.WScoped d i) :
+theorem SSimC.whnfCore_spec (ih : SSimC cfg eager env r₀) {c : Bool} {s₀ : CState} {d : Nat}
+    {i : Expr} (hs : CSOK cfg eager env s₀) (hw : Expr.WScoped d i) :
     ⦃fun s => s = s₀⦄ r₀.whnfCore (.ofCheap c) d i
-    ⦃fun r s' => CSOK mode eager env s' ∧ (pureFns mode eager env).whnfCore c d i = .ok r ∧
+    ⦃fun r s' => CSOK cfg eager env s' ∧ (pureFns cfg eager env).whnfCore c d i = .ok r ∧
       Expr.WScoped d r; ⊤⦄ :=
   (ih.whnfCore hs rfl hw).triple relEC_inv
 
-theorem SSimC.whnfCoreFull_spec (ih : SSimC mode eager env r₀) {s₀ : CState} {d : Nat}
-    {i : Expr} (hs : CSOK mode eager env s₀) (hw : Expr.WScoped d i) :
+theorem SSimC.whnfCoreFull_spec (ih : SSimC cfg eager env r₀) {s₀ : CState} {d : Nat}
+    {i : Expr} (hs : CSOK cfg eager env s₀) (hw : Expr.WScoped d i) :
     ⦃fun s => s = s₀⦄ r₀.whnfCore .full d i
-    ⦃fun r s' => CSOK mode eager env s' ∧ (pureFns mode eager env).whnfCore false d i = .ok r ∧
+    ⦃fun r s' => CSOK cfg eager env s' ∧ (pureFns cfg eager env).whnfCore false d i = .ok r ∧
       Expr.WScoped d r; ⊤⦄ := ih.whnfCore_spec (c := false) hs hw
 
-theorem SSimC.whnfCoreCheap_spec (ih : SSimC mode eager env r₀) {s₀ : CState} {d : Nat}
-    {i : Expr} (hs : CSOK mode eager env s₀) (hw : Expr.WScoped d i) :
+theorem SSimC.whnfCoreCheap_spec (ih : SSimC cfg eager env r₀) {s₀ : CState} {d : Nat}
+    {i : Expr} (hs : CSOK cfg eager env s₀) (hw : Expr.WScoped d i) :
     ⦃fun s => s = s₀⦄ r₀.whnfCore .cheap d i
-    ⦃fun r s' => CSOK mode eager env s' ∧ (pureFns mode eager env).whnfCore true d i = .ok r ∧
+    ⦃fun r s' => CSOK cfg eager env s' ∧ (pureFns cfg eager env).whnfCore true d i = .ok r ∧
       Expr.WScoped d r; ⊤⦄ := ih.whnfCore_spec (c := true) hs hw
 
-theorem SSimC.whnf_spec (ih : SSimC mode eager env r₀) {s₀ : CState} {d : Nat} {i : Expr}
-    (hs : CSOK mode eager env s₀) (hw : Expr.WScoped d i) :
+theorem SSimC.whnf_spec (ih : SSimC cfg eager env r₀) {s₀ : CState} {d : Nat} {i : Expr}
+    (hs : CSOK cfg eager env s₀) (hw : Expr.WScoped d i) :
     ⦃fun s => s = s₀⦄ r₀.whnf d i
-    ⦃fun r s' => CSOK mode eager env s' ∧ (pureFns mode eager env).whnf d i = .ok r ∧
+    ⦃fun r s' => CSOK cfg eager env s' ∧ (pureFns cfg eager env).whnf d i = .ok r ∧
       Expr.WScoped d r; ⊤⦄ :=
   (ih.whnf hs rfl hw).triple relEC_inv
 
-theorem SSimC.infer_spec (ih : SSimC mode eager env r₀) {s₀ : CState} {d : Nat} {i : Expr}
-    (hs : CSOK mode eager env s₀) (hw : Expr.WScoped d i) :
+theorem SSimC.infer_spec (ih : SSimC cfg eager env r₀) {s₀ : CState} {d : Nat} {i : Expr}
+    (hs : CSOK cfg eager env s₀) (hw : Expr.WScoped d i) :
     ⦃fun s => s = s₀⦄ r₀.infer false d i
-    ⦃fun r s' => CSOK mode eager env s' ∧ (pureFns mode eager env).infer d i = .ok r ∧
+    ⦃fun r s' => CSOK cfg eager env s' ∧ (pureFns cfg eager env).infer d i = .ok r ∧
       Expr.WScoped d r; ⊤⦄ :=
   (ih.infer hs rfl hw).triple relEC_inv
 
-theorem SSimC.inferIO_spec (ih : SSimC mode eager env r₀) {s₀ : CState} {d : Nat} {i : Expr}
-    (hs : CSOK mode eager env s₀) (hw : Expr.WScoped d i) :
+theorem SSimC.inferIO_spec (ih : SSimC cfg eager env r₀) {s₀ : CState} {d : Nat} {i : Expr}
+    (hs : CSOK cfg eager env s₀) (hw : Expr.WScoped d i) :
     ⦃fun s => s = s₀⦄ r₀.infer true d i
-    ⦃fun r s' => CSOK mode eager env s' ∧ (pureFns mode eager env).inferIO d i = .ok r ∧
+    ⦃fun r s' => CSOK cfg eager env s' ∧ (pureFns cfg eager env).inferIO d i = .ok r ∧
       Expr.WScoped d r; ⊤⦄ :=
   (ih.inferIO hs rfl hw).triple relEC_inv
 
-theorem SSimC.defeq_spec (ih : SSimC mode eager env r₀) {s₀ : CState} {d : Nat} {i j : Expr}
-    (hs : CSOK mode eager env s₀) (hwi : Expr.WScoped d i) (hwj : Expr.WScoped d j) :
+theorem SSimC.defeq_spec (ih : SSimC cfg eager env r₀) {s₀ : CState} {d : Nat} {i j : Expr}
+    (hs : CSOK cfg eager env s₀) (hwi : Expr.WScoped d i) (hwj : Expr.WScoped d j) :
     ⦃fun s => s = s₀⦄ r₀.defeq d i j
-    ⦃fun r s' => CSOK mode eager env s' ∧ (pureFns mode eager env).defeq d i j = .ok r; ⊤⦄ :=
+    ⦃fun r s' => CSOK cfg eager env s' ∧ (pureFns cfg eager env).defeq d i j = .ok r; ⊤⦄ :=
   (ih.defeq hs rfl rfl hwi hwj).tripleVC
 
-theorem SSimC.defeqE_spec (ih : SSimC mode eager env r₀) {s₀ : CState} {d : Nat} {i j : Expr}
-    (hs : CSOK mode eager env s₀) (hwi : Expr.WScoped d i) (hwj : Expr.WScoped d j) :
+theorem SSimC.defeqE_spec (ih : SSimC cfg eager env r₀) {s₀ : CState} {d : Nat} {i j : Expr}
+    (hs : CSOK cfg eager env s₀) (hwi : Expr.WScoped d i) (hwj : Expr.WScoped d j) :
     ⦃fun s => s = s₀⦄ r₀.defeqE d i j
-    ⦃fun r s' => CSOK mode eager env s' ∧ (pureFns mode eager env).defeqE d i j = .ok r; ⊤⦄ :=
+    ⦃fun r s' => CSOK cfg eager env s' ∧ (pureFns cfg eager env).defeqE d i j = .ok r; ⊤⦄ :=
   (ih.defeqE hs rfl rfl hwi hwj).tripleVC
 
 end SSimCSpecs
@@ -214,22 +214,22 @@ variable {env : Env} {r₀ : CoreFnsC}
 
 /-- The full-grade argument check simulates its pure original: the
 same argument, so the same tower (task #353). -/
-theorem defeqArgC_spec (ih : SSimC mode eager env r₀) {s₀ : CState} {d : Nat} {a ta ty : Expr}
-    (hs : CSOK mode eager env s₀) (hwta : Expr.WScoped d ta) (hwty : Expr.WScoped d ty) :
+theorem defeqArgC_spec (ih : SSimC cfg eager env r₀) {s₀ : CState} {d : Nat} {a ta ty : Expr}
+    (hs : CSOK cfg eager env s₀) (hwta : Expr.WScoped d ta) (hwty : Expr.WScoped d ty) :
     ⦃fun s => s = s₀⦄ defeqArgI r₀ d a ta ty
-    ⦃fun v s' => CSOK mode eager env s' ∧ defeqArg (pureFns mode eager env) d a ta ty = .ok v;
+    ⦃fun v s' => CSOK cfg eager env s' ∧ defeqArg (pureFns cfg eager env) d a ta ty = .ok v;
         ⊤⦄ := by
   sym only [conleche_grind, defeqArg] =>
     vcgen [defeqArgI.eq_def, ih.defeq_spec hs, ih.defeqE_spec hs] <;> finish
 
 /-- The pairwise definitional-equality helper simulates its pure
 original on well-scoped lists. -/
-theorem defEqListC_spec (ih : SSimC mode eager env r₀) {d : Nat} :
-    ∀ {args brgs : List Expr} {s₀ : CState}, CSOK mode eager env s₀ →
+theorem defEqListC_spec (ih : SSimC cfg eager env r₀) {d : Nat} :
+    ∀ {args brgs : List Expr} {s₀ : CState}, CSOK cfg eager env s₀ →
       AllWS d args → AllWS d brgs →
       ⦃fun s => s = s₀⦄ defEqListI r₀ d args brgs
-      ⦃fun v s' => CSOK mode eager env s' ∧
-          defEqList (pureFns mode eager env) env d args brgs = .ok v; ⊤⦄ := by
+      ⦃fun v s' => CSOK cfg eager env s' ∧
+          defEqList (pureFns cfg eager env) env d args brgs = .ok v; ⊤⦄ := by
   intro args
   induction args with
   | nil =>
@@ -279,13 +279,13 @@ theorem iotaCertsFull_instList_cons (r : CoreFns) (env : Env)
 
 /-- The bulk-accumulating full-grade certificate loop (task #342 L10)
 simulates its pure original. -/
-theorem iotaCertsFullCAux_spec (ih : SSimC mode eager env r₀) {d : Nat} :
+theorem iotaCertsFullCAux_spec (ih : SSimC cfg eager env r₀) {d : Nat} :
     ∀ {args : List Expr} {ty : Expr} {acc : List Expr} {s₀ : CState},
-      CSOK mode eager env s₀ → Expr.WScoped d (ty.instantiateList acc) → AllWS d args →
+      CSOK cfg eager env s₀ → Expr.WScoped d (ty.instantiateList acc) → AllWS d args →
       ⦃fun s => s = s₀⦄
         iotaCertsFullIAux r₀ d ty acc args
-      ⦃fun v s' => CSOK mode eager env s' ∧
-          iotaCertsFull (pureFns mode eager env) env d (ty.instantiateList acc) args = .ok v; ⊤⦄
+      ⦃fun v s' => CSOK cfg eager env s' ∧
+          iotaCertsFull (pureFns cfg eager env) env d (ty.instantiateList acc) args = .ok v; ⊤⦄
   | [], _, _, _, _, _, _ => by
     sym only [conleche_grind, iotaCertsFull.eq_1] =>
       vcgen [iotaCertsFullIAux.eq_1] <;> finish
@@ -305,11 +305,11 @@ decreasing_by
     | (apply Prod.Lex.right' <;> simp)
 
 /-- `iotaCertsFullI` simulates its pure original. -/
-theorem iotaCertsFullC_spec (ih : SSimC mode eager env r₀) {d : Nat} {args : List Expr} {ty : Expr}
-    {s₀ : CState} (hs : CSOK mode eager env s₀) (hw : Expr.WScoped d ty) (hargs : AllWS d args) :
+theorem iotaCertsFullC_spec (ih : SSimC cfg eager env r₀) {d : Nat} {args : List Expr} {ty : Expr}
+    {s₀ : CState} (hs : CSOK cfg eager env s₀) (hw : Expr.WScoped d ty) (hargs : AllWS d args) :
     ⦃fun s => s = s₀⦄ iotaCertsFullI r₀ d ty args
-    ⦃fun v s' => CSOK mode eager env s' ∧
-        iotaCertsFull (pureFns mode eager env) env d ty args = .ok v; ⊤⦄ := by
+    ⦃fun v s' => CSOK cfg eager env s' ∧
+        iotaCertsFull (pureFns cfg eager env) env d ty args = .ok v; ⊤⦄ := by
   sym only [conleche_grind, Expr.instantiateList_nil] =>
     vcgen [iotaCertsFullI.eq_def, iotaCertsFullCAux_spec ih] <;> finish
 
@@ -320,21 +320,52 @@ section Walks2
 variable {env : Env} {r₀ : CoreFnsC}
 
 /-- `ensureSortI` simulates its pure original. -/
-theorem ensureSortC_spec (ih : SSimC mode eager env r₀) {d : Nat} {i : Expr} {s₀ : CState}
-    (hs : CSOK mode eager env s₀) (hw : Expr.WScoped d i) :
+theorem ensureSortC_spec (ih : SSimC cfg eager env r₀) {d : Nat} {i : Expr} {s₀ : CState}
+    (hs : CSOK cfg eager env s₀) (hw : Expr.WScoped d i) :
     ⦃fun s => s = s₀⦄ ensureSortI r₀ d i
-    ⦃fun v s' => CSOK mode eager env s' ∧ ensureSort (pureFns mode eager env) env d i = .ok v;
+    ⦃fun v s' => CSOK cfg eager env s' ∧ ensureSort (pureFns cfg eager env) env d i = .ok v;
         ⊤⦄ := by
   sym only [conleche_grind, ensureSort] =>
     vcgen [ensureSortI.eq_def, ih.whnf_spec] <;> finish
 
-/-- The cached twin computes the spec's `litToCtorIfNat`. -/
-theorem litToCtorIfNatI_eq (i : Expr) :
-    litToCtorIfNatI (mkFEnv env) i = pure (litToCtorIfNat env i) := by
-  unfold litToCtorIfNatI litToCtorIfNat
-  simp only [mkFEnv_natLit]
-  repeat' split
-  all_goals first | rfl | simp_all
+/-- The successor of a literal major premise is within the limit (where the literal support is
+stored). -/
+@[expose] def SuccLitBound (cfg : CoreConfig) (env : Env) (e : Expr) : Prop :=
+  ∀ n, e = .app (.const natSuccName []) (.lit (.natVal n)) → natLitStored env = true →
+    natSizeBytes (n + 1) ≤ cfg.maxNatSize
+
+/-- The cached twin computes the spec's `natMajorToCtor` (the refusing `litToCtorIfNat`), and
+refuses a literal's successor over the limit as well. -/
+theorem litToCtorIfNatC_spec {s₀ : CState} (hs : CSOK cfg eager env s₀) (i : Expr) :
+    ⦃fun s => s = s₀⦄ litToCtorIfNatI (mkFEnv env) i
+    ⦃fun v s' => s' = s₀ ∧ natMajorToCtor cfg env i = .ok v ∧ SuccLitBound cfg env i; ⊤⦄ := by
+  by_cases hl : ∃ n, i = .lit (.natVal n)
+  · obtain ⟨n, rfl⟩ := hl
+    sym only [conleche_grind, natMajorToCtor, litToCtorIfNat, SuccLitBound, mkFEnv_natLit] =>
+      vcgen [litToCtorIfNatI, maxNatSizeM] <;> finish
+  by_cases ha : ∃ c n, i = .app (.const c []) (.lit (.natVal n))
+  · obtain ⟨c, n, rfl⟩ := ha
+    sym only [conleche_grind, natMajorToCtor, SuccLitBound, mkFEnv_natLit] =>
+      vcgen [litToCtorIfNatI, maxNatSizeM] <;> finish
+  · rw [natMajorToCtor_other cfg (fun n h => hl ⟨n, h⟩)]
+    have hb : SuccLitBound cfg env i := fun n h => absurd ⟨natSuccName, n, h⟩ ha
+    cases i with
+    | lit l => cases l with
+      | natVal n => exact absurd ⟨n, rfl⟩ hl
+      | strVal _ => sym only [conleche_grind] => vcgen [litToCtorIfNatI] <;> finish
+      | byteArrayVal _ => sym only [conleche_grind] => vcgen [litToCtorIfNatI] <;> finish
+    | app f a =>
+      cases f with
+      | const c us => cases us with
+        | nil => cases a with
+          | lit l => cases l with
+            | natVal n => exact absurd ⟨c, n, rfl⟩ ha
+            | strVal _ => sym only [conleche_grind] => vcgen [litToCtorIfNatI] <;> finish
+            | byteArrayVal _ => sym only [conleche_grind] => vcgen [litToCtorIfNatI] <;> finish
+          | _ => sym only [conleche_grind] => vcgen [litToCtorIfNatI] <;> finish
+        | cons => sym only [conleche_grind] => vcgen [litToCtorIfNatI] <;> finish
+      | _ => sym only [conleche_grind] => vcgen [litToCtorIfNatI] <;> finish
+    | _ => sym only [conleche_grind] => vcgen [litToCtorIfNatI] <;> finish
 
 /-- The cached twin computes the spec's pure `unfoldDefinition`. -/
 theorem unfoldDefinitionC_spec {s₀ : CState} (hs : PureTablesOK env s₀) (i : Expr) :
@@ -350,10 +381,10 @@ section Walks3
 variable {env : Env} {r₀ : CoreFnsC}
 
 /-- `defeqSpineI` simulates its pure original. -/
-theorem defeqSpineC_spec (ih : SSimC mode eager env r₀) {d : Nat} {a b : Expr} {s₀ : CState}
-    (hs : CSOK mode eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) :
+theorem defeqSpineC_spec (ih : SSimC cfg eager env r₀) {d : Nat} {a b : Expr} {s₀ : CState}
+    (hs : CSOK cfg eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) :
     ⦃fun s => s = s₀⦄ defeqSpineI r₀ d a b
-    ⦃fun v s' => CSOK mode eager env s' ∧ defeqSpine (pureFns mode eager env) env d a b = .ok v;
+    ⦃fun v s' => CSOK cfg eager env s' ∧ defeqSpine (pureFns cfg eager env) env d a b = .ok v;
         ⊤⦄ := by
   sym only [conleche_grind, defeqSpine] =>
     vcgen [defeqSpineI.eq_def, isEquivListLM_spec (env := env), defEqListC_spec ih] <;> finish
@@ -369,19 +400,19 @@ constructor per level (the definition's overlapping wildcard gives a
 conditional equation whose premise `grind` cannot discharge from the
 nested arms' hypotheses). -/
 theorem reduceNat_nested (r : CoreFns) (env : Env) (d : Nat) (e : Expr) :
-    reduceNat r env d e =
+    reduceNat cfg r env d e =
       match e with
       | .app f₁ b =>
         match f₁ with
         | .const c us =>
           match us with
-          | [] => reduceNat r env d (.app (.const c []) b)
+          | [] => reduceNat cfg r env d (.app (.const c []) b)
           | _ :: _ => pure none
         | .app f₂ a =>
           match f₂ with
           | .const c us =>
             match us with
-            | [] => reduceNat r env d (.app (.app (.const c []) a) b)
+            | [] => reduceNat cfg r env d (.app (.app (.const c []) a) b)
             | _ :: _ => pure none
           | _ => pure none
         | _ => pure none
@@ -474,6 +505,74 @@ theorem NatBinOp.ofName?_some {c : Name} {op : NatBinOp} (h : NatBinOp.ofName? c
   cases h
 grind_pattern [conleche_grind] NatBinOp.ofName?_some => NatBinOp.ofName? c, some op
 
+/-- The operation found is the one whose constant the name is. -/
+theorem NatBinOp.ofName?_name {c : Name} {op : NatBinOp} (h : NatBinOp.ofName? c = some op) :
+    c = op.name := by
+  rw [NatBinOp.ofName?_eq] at h
+  by_cases h1 : c = natAddName
+  · rw [ite_eq_left h1] at h; cases h; exact h1
+  rw [ite_eq_right h1] at h
+  by_cases h2 : c = natSubName
+  · rw [ite_eq_left h2] at h; cases h; exact h2
+  rw [ite_eq_right h2] at h
+  by_cases h3 : c = natMulName
+  · rw [ite_eq_left h3] at h; cases h; exact h3
+  rw [ite_eq_right h3] at h
+  by_cases h4 : c = natPowName
+  · rw [ite_eq_left h4] at h; cases h; exact h4
+  rw [ite_eq_right h4] at h
+  by_cases h5 : c = natBeqName
+  · rw [ite_eq_left h5] at h; cases h; exact h5
+  rw [ite_eq_right h5] at h
+  by_cases h6 : c = natBleName
+  · rw [ite_eq_left h6] at h; cases h; exact h6
+  rw [ite_eq_right h6] at h
+  by_cases h7 : c = natDivName
+  · rw [ite_eq_left h7] at h; cases h; exact h7
+  rw [ite_eq_right h7] at h
+  by_cases h8 : c = natModName
+  · rw [ite_eq_left h8] at h; cases h; exact h8
+  rw [ite_eq_right h8] at h
+  by_cases h9 : c = natGcdName
+  · rw [ite_eq_left h9] at h; cases h; exact h9
+  rw [ite_eq_right h9] at h
+  by_cases h10 : c = natLandName
+  · rw [ite_eq_left h10] at h; cases h; exact h10
+  rw [ite_eq_right h10] at h
+  by_cases h11 : c = natLorName
+  · rw [ite_eq_left h11] at h; cases h; exact h11
+  rw [ite_eq_right h11] at h
+  by_cases h12 : c = natXorName
+  · rw [ite_eq_left h12] at h; cases h; exact h12
+  rw [ite_eq_right h12] at h
+  by_cases h13 : c = natShiftLeftName
+  · rw [ite_eq_left h13] at h; cases h; exact h13
+  rw [ite_eq_right h13] at h
+  by_cases h14 : c = natShiftRightName
+  · rw [ite_eq_left h14] at h; cases h; exact h14
+  rw [ite_eq_right h14] at h
+  cases h
+
+/-- The refusal before computing, by the operation's name, is the fast form's over `NatBinOp`. -/
+theorem natNameRefusal_op (lim : Nat) (op : NatBinOp) (a b : Nat) :
+    natNameRefusal lim op.name a b = natOpRefusal lim op a b := by
+  cases op <;> rfl
+
+/-- The refusal after computing, by the operation's name, is the fast form's. -/
+theorem natNameResultRefused_op (lim : Nat) (op : NatBinOp) (x : Expr) :
+    natNameResultRefused lim op.name x = natResultRefused lim op x := by
+  cases op <;> rfl
+
+theorem NatBinOp.refusal_eq {c : Name} {op : NatBinOp} (h : NatBinOp.ofName? c = some op)
+    (lim : Nat) (a b : Nat) : natNameRefusal lim c a b = natOpRefusal lim op a b := by
+  rw [NatBinOp.ofName?_name h, natNameRefusal_op]
+
+theorem NatBinOp.resultRefused_eq {c : Name} {op : NatBinOp} (h : NatBinOp.ofName? c = some op)
+    (lim : Nat) (x : Expr) : natNameResultRefused lim c x = natResultRefused lim op x := by
+  rw [NatBinOp.ofName?_name h, natNameResultRefused_op]
+grind_pattern [conleche_grind] NatBinOp.refusal_eq => NatBinOp.ofName? c, some op, natNameRefusal lim c a b
+grind_pattern [conleche_grind] NatBinOp.resultRefused_eq => NatBinOp.ofName? c, some op, natNameResultRefused lim c x
+
 theorem NatBinOp.ofName?_none {c : Name} (h : NatBinOp.ofName? c = none) :
     ¬(c = natAddName ∨ c = natSubName ∨ c = natMulName ∨
         c = natPowName ∨ c = natBeqName ∨ c = natBleName ∨
@@ -522,18 +621,18 @@ theorem isHotM_ofCheap_spec (c : Bool) {s₀ : CState} :
   exact triple_iff_run.mpr fun v s' h => by cases h; exact ⟨rfl, rfl⟩
 
 /-- `whnfArgI` outside the loops is `whnfI`. -/
-theorem whnfArgC_spec (ih : SSimC mode eager env r₀) {at' : CoreAt} (hat : at'.inLoops = false)
-    {s₀ : CState} {d : Nat} {i : Expr} (hs : CSOK mode eager env s₀) (hw : Expr.WScoped d i) :
+theorem whnfArgC_spec (ih : SSimC cfg eager env r₀) {at' : CoreAt} (hat : at'.inLoops = false)
+    {s₀ : CState} {d : Nat} {i : Expr} (hs : CSOK cfg eager env s₀) (hw : Expr.WScoped d i) :
     ⦃fun s => s = s₀⦄ whnfArgI (mkFEnv env) r₀ at' d i
-    ⦃fun r s' => CSOK mode eager env s' ∧ (pureFns mode eager env).whnf d i = .ok r ∧
+    ⦃fun r s' => CSOK cfg eager env s' ∧ (pureFns cfg eager env).whnf d i = .ok r ∧
       Expr.WScoped d r; ⊤⦄ := by
   rw [whnfArgI.eq_def, hat]; exact ih.whnf_spec hs hw
 
 /-- `reduceNatI` simulates its pure original. -/
-theorem reduceNatC_spec (ih : SSimC mode eager env r₀) {d : Nat} {i : Expr} {s₀ : CState}
-    (hs : CSOK mode eager env s₀) (hw : Expr.WScoped d i) :
+theorem reduceNatC_spec (ih : SSimC cfg eager env r₀) {d : Nat} {i : Expr} {s₀ : CState}
+    (hs : CSOK cfg eager env s₀) (hw : Expr.WScoped d i) :
     ⦃fun s => s = s₀⦄ reduceNatI (mkFEnv env) r₀ .full d i
-    ⦃fun o s' => CSOK mode eager env s' ∧ reduceNat (pureFns mode eager env) env d i = .ok o ∧
+    ⦃fun o s' => CSOK cfg eager env s' ∧ reduceNat cfg (pureFns cfg eager env) env d i = .ok o ∧
       OptWS d o; ⊤⦄ := by
   sym only [conleche_grind, reduceNat_nested, reduceNat.eq_1, reduceNat.eq_2,
       mkFEnv_natLit, rawNatLitC?_spec, nameIsC_eq, mkFEnv_byteLit] =>

@@ -49,6 +49,8 @@ rest on it; the binary runs the cached fold (`DeclsRun`, `ConLeche/Cached/Decls.
 
 namespace ConLeche.Cached
 
+variable {lim : Nat}
+
 open ConLeche ConLeche.Semantics
 
 /-! ## Lookups past a push -/
@@ -193,7 +195,7 @@ recursors (`blockConstants_names`).  `BlockRun` runs its stages at the reduced m
 declared formers, names and constructors are `p₀`'s (`reduceMembers_inv`). -/
 theorem blockRun_fresh {env env' : Env} {block : List ConstantInfo}
     {p₀ : BlockShape} (hd : ∀ m ∈ p₀.members, m.declared = m.cvT)
-    (h : BlockRun env block p₀ env') :
+    (h : BlockRun lim env block p₀ env') :
     FreshNames env ((blockConstants p₀).map (·.name)) := by
   obtain ⟨ms, hms, hAt, -, hndC, hndM, -, isRec, env₁, p₁, sortsss, ctx, holes, rd, Ms,
     kinds, nfs, pos, st, isorts, out, -, hInd, hCtors, -, -, -, -, -, -, hRec, -, -, -, -, -⟩ := h
@@ -309,7 +311,7 @@ theorem blockRun_fresh {env env' : Env} {block : List ConstantInfo}
 
 /-- The stored type is the declared one, and the name was fresh. -/
 theorem constantValRun_type {env : Env} {cv : ConstantVal} {type' : Expr}
-    (h : ConstantValRun env cv type') : type' = cv.type ∧ env.find? cv.name = none :=
+    (h : ConstantValRun lim env cv type') : type' = cv.type ∧ env.find? cv.name = none :=
   ⟨h.2.2.2.2.1, Option.isNone_iff_eq_none.mp h.1⟩
 
 /-- The tolerated axiom is no standard one. -/
@@ -536,7 +538,7 @@ theorem pushChain_step {E₀ E : Env} {pd : Declaration}
 /-- The pure fold is a run. -/
 theorem _root_.ConLeche.PureRun.of_foldlM :
     ∀ (ds : List Declaration) {E E' : Env},
-      ds.foldlM (checkDecl .verified (pureOps .verified) allow pins) E = .ok E' → PureRun allow pins ds E E'
+      ds.foldlM (checkDecl .verified (pureOps .verified) allow pins) E = .ok E' → PureRun lim allow pins ds E E'
   | [], _, _, h => by
     simp only [List.foldlM, pure, Except.pure, Except.ok.injEq] at h
     exact h ▸ .nil _
@@ -550,13 +552,13 @@ theorem _root_.ConLeche.PureRun.of_foldlM :
 
 /-- Two runs, one after the other. -/
 theorem _root_.ConLeche.PureRun.append {ds ds' : List Declaration} {E E₁ E₂ : Env}
-    (h : PureRun allow pins ds E E₁) (h' : PureRun allow pins ds' E₁ E₂) : PureRun allow pins (ds ++ ds') E E₂ := by
+    (h : PureRun lim allow pins ds E E₁) (h' : PureRun lim allow pins ds' E₁ E₂) : PureRun lim allow pins (ds ++ ds') E E₂ := by
   induction h with
   | nil => exact h'
   | cons hs _ ih => exact .cons hs (ih h')
 
 /-- **A run's end is what its records install over its start.** -/
-theorem _root_.ConLeche.PureRun.env {ds : List Declaration} {E E' : Env} (h : PureRun allow pins ds E E') :
+theorem _root_.ConLeche.PureRun.env {ds : List Declaration} {E E' : Env} (h : PureRun lim allow pins ds E E') :
     E' = streamEnv ds E allow := by
   induction h with
   | nil => rfl
@@ -565,7 +567,7 @@ theorem _root_.ConLeche.PureRun.env {ds : List Declaration} {E E' : Env} (h : Pu
     rfl
 
 /-- **A run is a fresh chain.** -/
-theorem _root_.ConLeche.PureRun.chain {ds : List Declaration} {E₀ E E' : Env} (h : PureRun allow pins ds E E')
+theorem _root_.ConLeche.PureRun.chain {ds : List Declaration} {E₀ E E' : Env} (h : PureRun lim allow pins ds E E')
     (hp : PushChain E₀ (mkFEnv E)) : PushChain E₀ (mkFEnv E') := by
   induction h with
   | nil => exact hp
@@ -575,7 +577,7 @@ theorem _root_.ConLeche.PureRun.chain {ds : List Declaration} {E₀ E E' : Env} 
     exact ih (pushChain_step hp hnd hfr)
 
 /-- **A run keeps the environment well formed.** -/
-theorem _root_.ConLeche.PureRun.envWF {ds : List Declaration} {E E' : Env} (h : PureRun allow pins ds E E')
+theorem _root_.ConLeche.PureRun.envWF {ds : List Declaration} {E E' : Env} (h : PureRun lim allow pins ds E E')
     (hw : EnvWF E) : EnvWF E' := by
   induction h with
   | nil => exact hw
@@ -583,7 +585,7 @@ theorem _root_.ConLeche.PureRun.envWF {ds : List Declaration} {E E' : Env} (h : 
     exact ih (checkDecl_envWF hw hs)
 
 /-- **A run keeps the environment read-scoped.** -/
-theorem _root_.ConLeche.PureRun.scoped {ds : List Declaration} {E E' : Env} (h : PureRun allow pins ds E E')
+theorem _root_.ConLeche.PureRun.scoped {ds : List Declaration} {E E' : Env} (h : PureRun lim allow pins ds E E')
     (hw : EnvWF E) (hS : Scoped E) : Scoped E' := by
   induction h with
   | nil => exact hS
@@ -592,7 +594,7 @@ theorem _root_.ConLeche.PureRun.scoped {ds : List Declaration} {E E' : Env} (h :
       (checkDecl_fresh hs).2)
 
 /-- **Every record of a run passed the reserved names' check.** -/
-theorem _root_.ConLeche.PureRun.basisNamesOk {ds : List Declaration} {E E' : Env} (h : PureRun allow pins ds E E') :
+theorem _root_.ConLeche.PureRun.basisNamesOk {ds : List Declaration} {E E' : Env} (h : PureRun lim allow pins ds E E') :
     ∀ d ∈ ds, ConLeche.basisNamesOk d = true := by
   induction h with
   | nil => exact fun _ h => nomatch h
@@ -603,7 +605,7 @@ theorem _root_.ConLeche.PureRun.basisNamesOk {ds : List Declaration} {E E' : Env
     · exact ih d hd
 
 /-- **Every recursor a run installs reads** at the run's end, or is a quotient constant. -/
-theorem _root_.ConLeche.PureRun.reads {ds : List Declaration} {E E' : Env} (h : PureRun allow pins ds E E') :
+theorem _root_.ConLeche.PureRun.reads {ds : List Declaration} {E E' : Env} (h : PureRun lim allow pins ds E E') :
     ∀ d ∈ ds, ∀ ci ∈ declConstants d, RecReads E'.find? ci ∨ ∃ k cv, ci = quotAt k cv := by
   induction h with
   | nil => exact fun _ h => nomatch h

@@ -33,6 +33,8 @@ and such a run has a model (`solvedRun_model`).
 
 namespace ConLeche.Model.Solution
 
+variable {lim : Nat}
+
 open ConLeche ConLeche.Cached ConLeche.Verify ConLeche.Semantics
 
 universe w
@@ -55,8 +57,8 @@ theorem justifiable_axiom {d : Declaration} {cv : ConstantVal} (h : justifiable 
 
 /-- A justified statement passes the check of an axiom that is allowed. -/
 theorem checkDecl_justifiable {d : Declaration} {cv : ConstantVal} (hj : justifiable d = some cv)
-    (hb : basisNamesOk d = true) {E : Env} (hr : ConstantValRun E cv cv.type) :
-    checkDecl .verified (pureOps .verified) true pins E d =
+    (hb : basisNamesOk d = true) {E : Env} (hr : ConstantValRun lim E cv cv.type) :
+    checkDecl (.verified lim) (pureOps (.verified lim)) true pins E d =
       .ok ⟨.axiomInfo cv :: E.consts, E.tables⟩ := by
   obtain ⟨h1, h2, h3⟩ := justifiable_names hj
   obtain ⟨rfl, hbi, hco⟩ := justifiable_axiom hj
@@ -65,7 +67,7 @@ theorem checkDecl_justifiable {d : Declaration} {cv : ConstantVal} (hj : justifi
   obtain ⟨r1, r2, r3, r4, -, r5, r6, ⟨s, u, r7, r8⟩, r9⟩ := hr
   have hfr : (E.find? cv.name).isSome = false := by
     rw [Option.isNone_iff_eq_none.mp r1]; rfl
-  have hc : checkConstantVal (pureOps .verified) E cv (allowSorry := true) = (.ok () : CheckM Unit) := by
+  have hc : checkConstantVal (pureOps (.verified lim)) E cv (allowSorry := true) = (.ok () : CheckM Unit) := by
     unfold checkConstantVal
     simp only [hfr, h1, h2, r9 (.axiomInfo cv) rfl, r2, r3, r4, r5, r6, pureOps_inferType,
       pureOps_ensureSort, r7, r8, bind, Except.bind, pure, Except.pure, Bool.false_and,
@@ -81,13 +83,13 @@ theorem checkDecl_justifiable {d : Declaration} {cv : ConstantVal} (hj : justifi
 /-- Allowing axioms changes the check of a non-standard axiom only. -/
 theorem checkDecl_standard {d : Declaration} {E : Env}
     (hn : ∀ cv, d = .axiomDecl cv → standardAxioms.contains cv.name = true) :
-    checkDecl .verified (pureOps .verified) false pins E d =
-      checkDecl .verified (pureOps .verified) true pins E d := by
+    checkDecl (.verified lim) (pureOps (.verified lim)) false pins E d =
+      checkDecl (.verified lim) (pureOps (.verified lim)) true pins E d := by
   cases d with
   | axiomDecl cv =>
     have hs := hn cv rfl
-    have key : checkDeclKind (pureOps .verified) false pins E (.axiomDecl cv) =
-        checkDeclKind (pureOps .verified) true pins E (.axiomDecl cv) := by
+    have key : checkDeclKind (pureOps (.verified lim)) false pins E (.axiomDecl cv) =
+        checkDeclKind (pureOps (.verified lim)) true pins E (.axiomDecl cv) := by
       simp only [standardAxioms, List.contains_iff_mem, List.mem_cons, List.not_mem_nil,
         or_false] at hs
       unfold checkDeclKind
@@ -111,7 +113,7 @@ theorem checkDecl_standard {d : Declaration} {E : Env}
 
 /-- An axiom accepted without that permission is a standard one, or `sorryAx`. -/
 theorem standard_of_check {cv : ConstantVal} {E E' : Env}
-    (h : checkDecl .verified (pureOps .verified) false pins E (.axiomDecl cv) = .ok E')
+    (h : checkDecl (.verified lim) (pureOps (.verified lim)) false pins E (.axiomDecl cv) = .ok E')
     (hs : cv.name ≠ sorryAxName) : standardAxioms.contains cv.name = true := by
   simp only [standardAxioms, List.contains_iff_mem, List.mem_cons, List.not_mem_nil, or_false]
   rcases (checkDeclRun_ofEnvFactsK h).2.1 with ⟨hq, -⟩ | ⟨-, t, -, -, h | h | h | h⟩
@@ -135,7 +137,7 @@ abbrev stores (d : Declaration) : Bool := !declaresSorry d
 /-- **A challenge's run, `sorryAx`'s declaration left out**, is one that allows axioms: that declaration
 stores nothing, and every other axiom of the challenge is a standard one or justified. -/
 theorem SolvedRun.withoutSorry {ds : List Declaration} {E E' : Env}
-    (h : SolvedRun false pins J ds E E') : SolvedRun true pins J (ds.filter stores) E E' := by
+    (h : SolvedRun lim false pins J ds E E') : SolvedRun lim true pins J (ds.filter stores) E E' := by
   induction h with
   | nil => exact .nil _
   | @own d ds E E₁ E' hj hd _ ih =>
@@ -168,8 +170,8 @@ theorem SolvedRun.withoutSorry {ds : List Declaration} {E E' : Env}
     exact .solved hj hb hJ hr ih
 
 theorem SolvedRun.append {ds ds' : List Declaration} {E E₁ E' : Env}
-    (h : SolvedRun allow pins J ds E E₁) (h' : SolvedRun allow pins J ds' E₁ E') :
-    SolvedRun allow pins J (ds ++ ds') E E' := by
+    (h : SolvedRun lim allow pins J ds E E₁) (h' : SolvedRun lim allow pins J ds' E₁ E') :
+    SolvedRun lim allow pins J (ds ++ ds') E E' := by
   induction h with
   | nil => exact h'
   | own hj hd _ ih => exact .own hj hd (ih h')
@@ -178,11 +180,11 @@ theorem SolvedRun.append {ds ds' : List Declaration} {E E₁ E' : Env}
 /-! ## The good records of a challenge -/
 
 /-- The records `P` of a challenge, its good ones `G`, and their runs. -/
-structure Split (Good : Declaration → Prop) (pins : List NatOpPinSet) (J : Solution)
+structure Split (lim : Nat) (Good : Declaration → Prop) (pins : List NatOpPinSet) (J : Solution)
     (P G : List Declaration) (E EG : Env) : Prop where
-  run : PureRun true pins P Env.empty E
-  runG : PureRun true pins G Env.empty EG
-  solved : SolvedRun false pins J G Env.empty EG
+  run : PureRun lim true pins P Env.empty E
+  runG : PureRun lim true pins G Env.empty EG
+  solved : SolvedRun lim false pins J G Env.empty EG
   sub : ∀ d ∈ G, d ∈ P
   good : ∀ d ∈ P, d ∈ G ↔ Good d
   agree : Agree (GoodName pins G) EG E
@@ -204,11 +206,11 @@ include hS hJ once hmat hmention hcert hfilled hown
 
 /-- **One more record of the challenge.** -/
 theorem Split.step {P G : List Declaration} {E EG E' : Env} {d : Declaration}
-    (h : Split Good pins ⟨mkFEnv ESG, J.mates⟩ P G E EG) (hP : ∀ d ∈ P, d ∈ rs) (hD : d ∈ rs)
-    (hd : checkDecl .verified (pureOps .verified) true pins E d = .ok E')
+    (h : Split lim Good pins ⟨mkFEnv ESG, J.mates⟩ P G E EG) (hP : ∀ d ∈ P, d ∈ rs) (hD : d ∈ rs)
+    (hd : checkDecl (.verified lim) (pureOps (.verified lim)) true pins E d = .ok E')
     (hjust : ∀ cv, justifiable d = some cv → basisNamesOk d = true ∧ Justified J E cv ∧
-      ConstantValRun E cv cv.type) :
-    ∃ G' EG', Split Good pins ⟨mkFEnv ESG, J.mates⟩ (P ++ [d]) G' E' EG' := by
+      ConstantValRun lim E cv cv.type) :
+    ∃ G' EG', Split lim Good pins ⟨mkFEnv ESG, J.mates⟩ (P ++ [d]) G' E' EG' := by
   classical
   have hrun := h.run.append (.cons hd (.nil _))
   by_cases hg : Good d
@@ -240,7 +242,7 @@ theorem Split.step {P G : List Declaration} {E EG E' : Env} {d : Declaration}
             (hmention _ hD hg d' (hP d' hd') ⟨n, hn, hn'⟩), hn'⟩
         have hJG := Justified.restrict hS hC hJ once hP hmat hJd
           (hfilled _ hD hg cv hj hst) hty
-        have hrG : ConstantValRun EG cv cv.type := by
+        have hrG : ConstantValRun lim EG cv cv.type := by
           rcases (checkDeclRun_ofEnvFactsK hdG).2.1 with ⟨hq, -⟩ | ⟨-, t, -, hrt, -⟩
           · rw [hq] at hbi; exact nomatch hbi
           · obtain rfl := hrt.2.2.2.2.1; exact hrt
@@ -264,10 +266,10 @@ theorem Split.step {P G : List Declaration} {E EG E' : Env} {d : Declaration}
       exact ⟨fun hm => (h.good d' (h.sub d' hm)).mp hm, fun hg' => absurd hg' hg⟩
 
 /-- The rest of a run. -/
-theorem Split.steps {ds : List Declaration} {E E' : Env} (hrun : SolvedRun true pins J ds E E') :
-    ∀ {P G : List Declaration} {EG : Env}, Split Good pins ⟨mkFEnv ESG, J.mates⟩ P G E EG →
+theorem Split.steps {ds : List Declaration} {E E' : Env} (hrun : SolvedRun lim true pins J ds E E') :
+    ∀ {P G : List Declaration} {EG : Env}, Split lim Good pins ⟨mkFEnv ESG, J.mates⟩ P G E EG →
       (∀ d ∈ P, d ∈ rs) → (∀ d ∈ ds, d ∈ rs) →
-      ∃ G' EG', Split Good pins ⟨mkFEnv ESG, J.mates⟩ (P ++ ds) G' E' EG' := by
+      ∃ G' EG', Split lim Good pins ⟨mkFEnv ESG, J.mates⟩ (P ++ ds) G' E' EG' := by
   have more : ∀ {P : List Declaration} {d}, (∀ d ∈ P, d ∈ rs) → d ∈ rs → ∀ d' ∈ P ++ [d], d' ∈ rs :=
     fun hP hd d' hd' => (List.mem_append.mp hd').elim (hP d') fun h => List.mem_singleton.mp h ▸ hd
   induction hrun with
@@ -291,8 +293,8 @@ theorem Split.steps {ds : List Declaration} {E E' : Env} (hrun : SolvedRun true 
 end
 
 /-- A run with a solution is one of the pure checker that takes what the solution justifies as axioms. -/
-theorem SolvedRun.pureRun {ds : List Declaration} {E E' : Env} (h : SolvedRun true pins J ds E E') :
-    PureRun true pins ds E E' := by
+theorem SolvedRun.pureRun {ds : List Declaration} {E E' : Env} (h : SolvedRun lim true pins J ds E E') :
+    PureRun lim true pins ds E E' := by
   induction h with
   | nil => exact .nil _
   | own _ hd _ ih => exact .cons hd ih
@@ -300,7 +302,7 @@ theorem SolvedRun.pureRun {ds : List Declaration} {E E' : Env} (h : SolvedRun tr
 
 /-- Every record of such a run passed the reserved names' check. -/
 theorem SolvedRun.basisNamesOk {ds : List Declaration} {E E' : Env}
-    (h : SolvedRun allow pins J ds E E') : ∀ d ∈ ds, ConLeche.basisNamesOk d = true := by
+    (h : SolvedRun lim allow pins J ds E E') : ∀ d ∈ ds, ConLeche.basisNamesOk d = true := by
   induction h with
   | nil => exact fun _ h => nomatch h
   | own _ hd _ ih =>
@@ -319,13 +321,13 @@ types in `M`. -/
 
 /-- **No record of a challenge's accepted run mentions `sorryAx`**: none stores it. -/
 theorem SolvedRun.no_sorry {ds : List Declaration} {E : Env}
-    (h : SolvedRun true pins J (ds.filter stores) Env.empty E) :
+    (h : SolvedRun lim true pins J (ds.filter stores) Env.empty E) :
     ∀ d ∈ ds.filter stores, sorryAxName ∉ d.mentions := by
   intro d hd hm
   have hs := h.pureRun.steps
   obtain ⟨d', hd', hn⟩ := ((hs.stored_iff _).mp
     (hs.mentions_declared EnvWF.empty Scoped.empty d hd _ hm)).resolve_right fun h => nomatch h
-  have key : ∀ {ds : List Declaration} {E E' : Env}, PureRun true pins ds E E' → ∀ d ∈ ds,
+  have key : ∀ {ds : List Declaration} {E E' : Env}, PureRun lim true pins ds E E' → ∀ d ∈ ds,
       sorryAxName ∈ d.names → ∃ cv, d = .axiomDecl cv := by
     intro ds E E' h
     induction h with
@@ -358,17 +360,17 @@ theorem rule_stores (ha : cfg.allowAxioms = true) {rs : Array Declaration}
 
 /-- **A challenge's accepted run with the solution `J`**, in which nothing the checker computes with
 rests on an axiom, or on a hole. -/
-structure RuledChallenge (pins : List NatOpPinSet) (J : Solution) (rs : List Declaration) (E : Env) :
+structure RuledChallenge (lim : Nat) (pins : List NatOpPinSet) (J : Solution) (rs : List Declaration) (E : Env) :
     Prop where
-  run : SolvedRun false pins J rs Env.empty E
+  run : SolvedRun lim false pins J rs Env.empty E
   rule : ∀ d ∈ rs.filter stores, ∀ n ∈ d.names, n ∈ certNames pins →
     ∀ a, ¬ AxiomOf (· ∈ rs.filter stores) d a
 
 /-- An accepting run of the checker is one. -/
-theorem RuledChallenge.of_declsRun (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = true)
+theorem RuledChallenge.of_declsRun (hv : cfg.mode = (.verified lim)) (ha : cfg.allowAxioms = true)
     {rs : Array Declaration} {n : Nat} {fe : FEnv} (hrule : axiomRule cfg pins rs = .ok ())
     (run : DeclsRun cfg pins (some J) rs.toList (0, mkFEnv Env.empty) (n, fe)) :
-    RuledChallenge pins J rs.toList fe.env :=
+    RuledChallenge lim pins J rs.toList fe.env :=
   have run' := DeclsRun.solvedRun hv run rfl EnvWF.empty
   ⟨run', rule_stores ha hrule run'.withoutSorry.pureRun.steps.declared_once⟩
 
@@ -376,10 +378,10 @@ theorem RuledChallenge.of_declsRun (hv : cfg.mode = .verified) (ha : cfg.allowAx
 their constants are stored in an environment that has one.  `modelS` is a model of the solution as far as
 its axioms allow (`Resting`). -/
 theorem solution_filled_run (V : Type w) [SetTheory V] {dsS : List Declaration}
-    {rs : Array Declaration} {envS E : Env} (hS : RuledRun pins dsS envS)
-    (hC : RuledChallenge pins ⟨mkFEnv envS, recordMates rs⟩ rs.toList E) :
+    {rs : Array Declaration} {envS E : Env} (hS : RuledRun lim pins dsS envS)
+    (hC : RuledChallenge lim pins ⟨mkFEnv envS, recordMates rs⟩ rs.toList E) :
     ∃ (GS : List Declaration) (ESG : Env) (modelS : Name → List Nat → V) (env : Env),
-      Nonempty (EnvModel V env) ∧ Resting (· ∈ dsS) pins dsS GS envS ESG modelS ∧
+      Nonempty (EnvModel V env) ∧ Resting lim (· ∈ dsS) pins dsS GS envS ESG modelS ∧
       ∀ d ∈ rs.toList.filter stores,
         Filled (· ∈ dsS) (· ∈ rs.toList.filter stores) modelS d →
         RecordsStored (· ∈ d.constants) env := by
@@ -390,7 +392,7 @@ theorem solution_filled_run (V : Type w) [SetTheory V] {dsS : List Declaration}
   have run' := hC.run.withoutSorry
   have once := run'.pureRun.steps.declared_once
   have hax := hC.rule
-  have start : Split (Filled (· ∈ dsS) (· ∈ rs.toList.filter stores) M) pins
+  have start : Split lim (Filled (· ∈ dsS) (· ∈ rs.toList.filter stores) M) pins
       ⟨mkFEnv ESG, recordMates rs⟩ [] [] Env.empty Env.empty :=
     ⟨.nil _, .nil _, .nil _, fun _ h => h, (fun _ h => nomatch h), agree_empty pins⟩
   obtain ⟨G, EG, h⟩ := Split.steps (rs := rs.toList.filter stores) (J := ⟨mkFEnv envS, recordMates rs⟩) hSide rfl once
@@ -498,7 +500,7 @@ as its axioms allow, and the challenge has one as far as the axioms behind its h
 built-in constants, which the preparation adds to both, may be left out (of `S` and `C`). -/
 theorem isModelOfSolved_part (V : Type w) [SetTheory V] {pins : List NatOpPinSet}
     {dsS ds rs : List Declaration} {envS E : Env}
-    (solution : Model.RuledRun pins dsS envS) (hrs : rs = ds.map Cached.sideRecord)
+    (solution : Model.RuledRun lim pins dsS envS) (hrs : rs = ds.map Cached.sideRecord)
     (challenge : Model.Solution.RuledChallenge pins
       ⟨mkFEnv envS, Cached.recordMates rs.toArray⟩ rs E)
     {S C : Declaration → Prop}
@@ -557,7 +559,7 @@ theorem isModelOfSolved_part (V : Type w) [SetTheory V] {pins : List NatOpPinSet
 /-- **A challenge accepted with an accepted solution, axioms allowed** (`isModelOfSolved_part`, at the
 checker's accepts). -/
 theorem isModelOfSolved_accept (V : Type w) [SetTheory V]
-    (cfg : Cached.Config) (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = true)
+    (cfg : Cached.Config) (hv : cfg.mode = (.verified lim)) (ha : cfg.allowAxioms = true)
     (pins : List NatOpPinSet) (dsS ds : Array Declaration) {envS env : Env}
     (solution : checkDecls cfg pins dsS = .ok envS)
     (challenge : checkDeclsWith cfg pins ds (some envS) = .ok env) {S C : Declaration → Prop}
@@ -574,7 +576,7 @@ theorem isModelOfSolved_accept (V : Type w) [SetTheory V]
 /-- **A challenge accepted with an accepted solution, axioms allowed** (`isModelOfSolved_accept`, with
 every declaration). -/
 theorem isModelOfSolved_exists (V : Type w) [SetTheory V]
-    (cfg : Cached.Config) (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = true)
+    (cfg : Cached.Config) (hv : cfg.mode = (.verified lim)) (ha : cfg.allowAxioms = true)
     (pins : List NatOpPinSet) (dsS ds : Array Declaration) {envS env : Env}
     (solution : checkDecls cfg pins dsS = .ok envS)
     (challenge : checkDeclsWith cfg pins ds (some envS) = .ok env) :

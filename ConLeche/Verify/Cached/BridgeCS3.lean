@@ -27,13 +27,15 @@ set_option experimental.vcgen true
 
 namespace ConLeche.Cached
 
+variable {lim : Nat}
+
 open ConLeche
 open ConLeche.Expr
 open Expr
 open Std.WP
 open scoped Lean.Order
 
-variable {mode : CheckMode}
+variable {cfg : CoreConfig}
 
 /-! ## Opened telescopes are scoped
 
@@ -86,10 +88,10 @@ theorem checkStructDomsAtS_spec (henv : EnvWF env) {off : Nat}
     {fvs doms : List Expr}
     (hc : ∀ (i : Nat) (x : Expr), fvs[i]? = some x → WScoped (off + i) (Expr.fvarTypeD x))
     (ht : ∀ (i : Nat) (x : Expr), doms[i]? = some x → WScoped (off + i) x) :
-    ∀ {j : Nat} {s₀ : CState}, CSOK .verified false env s₀ →
+    ∀ {j : Nat} {s₀ : CState}, CSOK (.verified lim) false env s₀ →
       ⦃fun s => s = s₀⦄ checkStructDomsAt (sharedOpsC .verified (mkFEnv env)) env off fvs doms j
-      ⦃fun v s' => CSOK .verified false env s' ∧
-        (checkStructDomsAt (pureOps .verified) env off fvs doms j) = .ok v; ⊤⦄ := by
+      ⦃fun v s' => CSOK (.verified lim) false env s' ∧
+        (checkStructDomsAt (pureOps (.verified lim)) env off fvs doms j) = .ok v; ⊤⦄ := by
   intro j
   induction j with
   | zero =>
@@ -98,13 +100,13 @@ theorem checkStructDomsAtS_spec (henv : EnvWF env) {off : Nat}
   | succ j ih =>
     intro _ _
     sym only [conleche_grind, checkStructDomsAt.eq_2, unwrapOr] =>
-      vcgen [checkStructDomsAt, unwrapOr, defeqS_spec henv, ih] <;> finish
+      vcgen [checkStructDomsAt, unwrapOr, defeqS_spec (lim := lim) henv, ih] <;> finish
 
 /-- The former's telescope stage: the former, scoped. -/
 theorem checkSumTeleS_spec {n : Nat} {cvTa₀ : ConstantVal}
-    (hs : CSOK .verified false env s₀) (hTw : WScoped 0 cvTa₀.type) :
+    (hs : CSOK (.verified lim) false env s₀) (hTw : WScoped 0 cvTa₀.type) :
     ⦃fun s => s = s₀⦄ (checkSumTele n cvTa₀ : CheckCM _)
-    ⦃fun v s' => CSOK .verified false env s' ∧ (checkSumTele n cvTa₀ : CheckM _) = .ok v ∧
+    ⦃fun v s' => CSOK (.verified lim) false env s' ∧ (checkSumTele n cvTa₀ : CheckM _) = .ok v ∧
       WScoped 0 v.1.type; ⊤⦄ := by
   sym only [conleche_grind, checkSumTele.eq_1] =>
     vcgen [checkSumTele] <;> finish
@@ -114,17 +116,17 @@ explicit) at the shared operations. -/
 theorem checkSumCtorS_spec (henv : EnvWF env) {env₀ : Env}
     {T : Name} {lps : List Name} {nP nIdx : Nat} {resSort : Level} {isProp large : Bool}
     {cvC : ConstantVal} {nF : Nat} {cvTa : ConstantVal}
-    (hTf : cvTa.type.hasFvar = false) (hs : CSOK .verified false env s₀) :
+    (hTf : cvTa.type.hasFvar = false) (hs : CSOK (.verified lim) false env s₀) :
     ⦃fun s => s = s₀⦄ checkSumCtor (sharedOpsC .verified (mkFEnv env)) env₀ env T lps nP
         nIdx resSort isProp large cvC nF cvTa
-    ⦃fun v s' => CSOK .verified false env s' ∧ checkSumCtor (pureOps .verified) env₀ env T lps nP
+    ⦃fun v s' => CSOK (.verified lim) false env s' ∧ checkSumCtor (pureOps (.verified lim)) env₀ env T lps nP
         nIdx resSort isProp large cvC nF cvTa = .ok v; ⊤⦄ := by
   -- `gen := 13` (the default 8 fails): the pure side is a chain of ten binds, each one
   -- E-matching generation deeper than the last
   sym only [conleche_grind, checkSumCtor.eq_1, unwrapOr, FvsWS,
       wscoped_of_hasFvar_false (d := 0) hTf] =>
-    vcgen [checkSumCtor, unwrapOr, checkConstantValS_spec henv hs,
-      checkStructDomsAtS_spec henv, checkStructFieldSortsIS_spec henv] <;>
+    vcgen [checkSumCtor, unwrapOr, checkConstantValS_spec (lim := lim) henv hs,
+      checkStructDomsAtS_spec (lim := lim) henv, checkStructFieldSortsIS_spec (lim := lim) henv] <;>
       finish (gen := 13)
 
 /-- Stage 2, the whole constructor list: every constructor is checked
@@ -133,10 +135,10 @@ the walk is a plain induction on the list. -/
 theorem checkSumCtorsS_spec (henv : EnvWF env) {env₀ : Env}
     {T : Name} {lps : List Name} {nP nIdx : Nat} {resSort : Level} {isProp large : Bool}
     {cvTa : ConstantVal} (hTf : cvTa.type.hasFvar = false) :
-    ∀ {cs : List (ConstantVal × Nat)} {s₀ : CState}, CSOK .verified false env s₀ →
+    ∀ {cs : List (ConstantVal × Nat)} {s₀ : CState}, CSOK (.verified lim) false env s₀ →
       ⦃fun s => s = s₀⦄ checkSumCtors (sharedOpsC .verified (mkFEnv env)) env₀ env T lps
           nP nIdx resSort isProp large cvTa cs
-      ⦃fun v s' => CSOK .verified false env s' ∧ checkSumCtors (pureOps .verified) env₀ env T lps
+      ⦃fun v s' => CSOK (.verified lim) false env s' ∧ checkSumCtors (pureOps (.verified lim)) env₀ env T lps
           nP nIdx resSort isProp large cvTa cs = .ok v; ⊤⦄ := by
   intro cs
   induction cs with
@@ -146,7 +148,7 @@ theorem checkSumCtorsS_spec (henv : EnvWF env) {env₀ : Env}
   | cons _ cs ih =>
     intro _ _
     sym only [conleche_grind, checkSumCtors.eq_2] =>
-      vcgen [checkSumCtors, checkSumCtorS_spec henv hTf, ih] <;> finish
+      vcgen [checkSumCtors, checkSumCtorS_spec (lim := lim) henv hTf, ih] <;> finish
 
 /-! ### The recursor conformance check's generator (#188) -/
 

@@ -365,9 +365,9 @@ theorem structUnitCert_rel (hx : Agree N env₁ env₂) {a b : Expr} (ha : Sc N 
   refine Rel.bind (K.inferIO d hb) fun tb htb => Rel.bind (K.whnf d htb) fun wtb hwtb => ?_
   exact Rel.ite (fun _ => Rel.ok trivial) fun _ => K.defeq d hwta hwtb
 
-theorem etaCert_rel (mode : CheckMode) {ty₁ body₁ b : Expr} (ht : Sc N ty₁)
+theorem etaCert_rel (cfg : CoreConfig) {ty₁ body₁ b : Expr} (ht : Sc N ty₁)
     (hb₁ : Sc N body₁) (hb : Sc N b) :
-    Rel TT (etaCert mode r₂ env₂ d ty₁ body₁ b) (etaCert mode r₁ env₁ d ty₁ body₁ b) := by
+    Rel TT (etaCert cfg r₂ env₂ d ty₁ body₁ b) (etaCert cfg r₁ env₁ d ty₁ body₁ b) := by
   unfold etaCert
   refine Rel.ite (fun _ => Rel.ok trivial) fun _ => ?_
   refine Rel.bind (K.inferIO d hb) fun tb htb => Rel.bind (K.whnf d htb) fun w hw => ?_

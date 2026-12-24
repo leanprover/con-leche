@@ -255,7 +255,7 @@ pass `EnvWF`'s guards (their levels and constants are the type's). -/
 theorem genStage_nestedRead {env : Env} {p : BlockShape} {nestedBit : Bool}
     {params : List Expr} {tbl : List NestCtorNf} {rd : ClassRead} {Ms₀ : List TargetMajor} {block : List ConstantInfo}
     {out : List (ConstantVal × TargetMajor × List Expr)}
-    (S : GenStageRun mode (mkFEnv env) p nestedBit params tbl rd Ms₀ block out)
+    (S : GenStageRun cfg (mkFEnv env) p nestedBit params tbl rd Ms₀ block out)
     (hpl : params.length = p.nP) (hMs₀ : ∀ M ∈ Ms₀, ClassOutParams p.nP M)
     {j : Nat} {t : ConstantVal × TargetMajor × List Expr} (ht : out[j]? = some t)
     (hm : t.2.1.member = none) :
@@ -412,7 +412,7 @@ run's canonical parameters are the block's, and every outside class's
 parameters pass `targetMajorOf`'s check (`TargetMajorRun.outside_facts`). -/
 theorem GenRecRun.nestedRead {fe₁ : FEnv} {env₁ : Env} {env : Env} {p : BlockShape}
     {nestedBit : Bool} {pos : NestState} {block : List ConstantInfo} {out : List (ConstantVal × TargetMajor × List Expr)}
-    (R : GenRecRun mode fe₁ env₁ (mkFEnv env) p nestedBit pos block out)
+    (R : GenRecRun cfg fe₁ env₁ (mkFEnv env) p nestedBit pos block out)
     {j : Nat} {t : ConstantVal × TargetMajor × List Expr} (ht : out[j]? = some t)
     (hm : t.2.1.member = none) :
     NestedRead (·.constsResolve env) t.1.levelParams t.1.type (p.majorIdxAt j)

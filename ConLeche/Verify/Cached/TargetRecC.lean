@@ -25,12 +25,14 @@ set_option experimental.vcgen true
 
 namespace ConLeche.Cached
 
+variable {lim : Nat}
+
 open ConLeche
 open Expr
 open Std.WP
 open scoped Lean.Order
 
-variable {mode : CheckMode}
+variable {cfg : CoreConfig}
 
 /-! ## 1. Scoping -/
 
@@ -65,13 +67,13 @@ variable {env : Env}
 
 /-- `familyTelescopeS_spec` at an index's environment. -/
 theorem familyTelescopeF_spec (henv : EnvWF env) {cv : ConstantVal} {caps : IndCaps} {s₀ : CState}
-    (hcl : cv.type.hasFvar = false) (hs : CSOK .verified false env s₀) :
+    (hcl : cv.type.hasFvar = false) (hs : CSOK (.verified lim) false env s₀) :
     ⦃fun s => s = s₀⦄ familyTelescope (sharedOpsC .verified (mkFEnv env)) (mkFEnv env).env cv caps
-    ⦃fun v s' => CSOK .verified false env s' ∧
-      familyTelescope (pureOps .verified) (mkFEnv env).env cv caps = .ok v ∧
+    ⦃fun v s' => CSOK (.verified lim) false env s' ∧
+      familyTelescope (pureOps (.verified lim)) (mkFEnv env).env cv caps = .ok v ∧
       v.hasFvar = false; ⊤⦄ := by
   rw [mkFEnv_env]
-  exact familyTelescopeS_spec henv hcl hs
+  exact familyTelescopeS_spec (lim := lim) henv hcl hs
 
 /-- A family an index holds is closed. -/
 theorem find_closed (henv : EnvWF env) {I : Name} {cv : ConstantVal} {caps : IndCaps}
@@ -81,23 +83,23 @@ theorem find_closed (henv : EnvWF env) {I : Name} {cv : ConstantVal} {caps : Ind
 
 /-- `targetOutsideInst` at the cached driver simulates its pure original. -/
 theorem targetOutsideInstS_spec (henv : EnvWF env) {I : Name} {us : List Level} {ds : List Expr}
-    {s₀ : CState} (hs : CSOK .verified false env s₀) :
+    {s₀ : CState} (hs : CSOK (.verified lim) false env s₀) :
     ⦃fun s => s = s₀⦄ targetOutsideInst (sharedOpsC .verified (mkFEnv env)) (mkFEnv env) I us ds
-    ⦃fun v s' => CSOK .verified false env s' ∧
-      targetOutsideInst (pureOps .verified) (mkFEnv env) I us ds = .ok v; ⊤⦄ := by
+    ⦃fun v s' => CSOK (.verified lim) false env s' ∧
+      targetOutsideInst (pureOps (.verified lim)) (mkFEnv env) I us ds = .ok v; ⊤⦄ := by
   sym only [conleche_grind, targetOutsideInst.eq_1, → find_closed henv] =>
-    vcgen [targetOutsideInst, familyTelescopeF_spec henv] <;> finish
+    vcgen [targetOutsideInst, familyTelescopeF_spec (lim := lim) henv] <;> finish
 
 /-! ### The class match (`targetClassMatch`) and its three uses -/
 
 theorem targetParamsDefEqS_spec (henv : EnvWF env) {d : Nat}
     {absM : Expr → Expr} (habs : ∀ e, WScoped d e → WScoped d (absM e)) {pfvs : List Expr}
     (hp : ∀ x ∈ pfvs, WScoped d x) :
-    ∀ (as bs : List Expr) {s₀ : CState}, CSOK .verified false env s₀ →
+    ∀ (as bs : List Expr) {s₀ : CState}, CSOK (.verified lim) false env s₀ →
       ⦃fun s => s = s₀⦄
         targetParamsDefEq (sharedOpsC .verified (mkFEnv env)) env d absM pfvs as bs
-      ⦃fun v s' => CSOK .verified false env s' ∧
-        targetParamsDefEq (pureOps .verified) env d absM pfvs as bs = .ok v; ⊤⦄ := by
+      ⦃fun v s' => CSOK (.verified lim) false env s' ∧
+        targetParamsDefEq (pureOps (.verified lim)) env d absM pfvs as bs = .ok v; ⊤⦄ := by
   intro as
   induction as with
   | nil =>
@@ -125,20 +127,20 @@ theorem targetParamsDefEqS_spec (henv : EnvWF env) {d : Nat}
       sym only [conleche_grind, targetParamsDefEq.eq_2,
           fun a (h : a.fvarB ≤ pfvs.length) =>
             habs _ (targetCanonParams_WScoped hp a (fvarB_le h))] =>
-        vcgen [targetParamsDefEq, inferS_spec henv, defeqS_spec henv, ih bs] <;> finish
+        vcgen [targetParamsDefEq, inferS_spec (lim := lim) henv, defeqS_spec (lim := lim) henv, ih bs] <;> finish
 
 /-- The class match: the class's openers and parameters scoped by the
 block's parameters, the formers closed. -/
 theorem targetClassMatchS_spec (henv : EnvWF env)
     {p : BlockShape} {formerTys : List Expr} (hformer : ∀ t ∈ formerTys, WScoped 0 t)
     {pfvs ds eds : List Expr} {us lvls : List Level}
-    (hp : ∀ x ∈ pfvs, WScoped pfvs.length x) {s₀ : CState} (hs : CSOK .verified false env s₀) :
+    (hp : ∀ x ∈ pfvs, WScoped pfvs.length x) {s₀ : CState} (hs : CSOK (.verified lim) false env s₀) :
     ⦃fun s => s = s₀⦄
       targetClassMatch (sharedOpsC .verified (mkFEnv env)) env p formerTys pfvs us ds lvls eds
-    ⦃fun v s' => CSOK .verified false env s' ∧
-      targetClassMatch (pureOps .verified) env p formerTys pfvs us ds lvls eds = .ok v; ⊤⦄ := by
+    ⦃fun v s' => CSOK (.verified lim) false env s' ∧
+      targetClassMatch (pureOps (.verified lim)) env p formerTys pfvs us ds lvls eds = .ok v; ⊤⦄ := by
   sym only [conleche_grind, targetClassMatch.eq_1] =>
-    vcgen [targetClassMatch, targetParamsDefEqS_spec henv
+    vcgen [targetClassMatch, targetParamsDefEqS_spec (lim := lim) henv
       (targetAbs_WScoped (targetHoles_WScoped hformer pfvs.length))
       (fun x hx => (hp x hx).mono (by omega)) ds eds hs] <;> finish
 
@@ -146,11 +148,11 @@ theorem targetMajorNfsS_spec (henv : EnvWF env)
     {p : BlockShape} {formerTys : List Expr} (hformer : ∀ t ∈ formerTys, WScoped 0 t)
     {pfvs ds : List Expr} {us : List Level} {ctors : List (ConstantVal × Nat)}
     (hp : ∀ x ∈ pfvs, WScoped pfvs.length x) :
-    ∀ (es : List NestCtorNf) {s₀ : CState}, CSOK .verified false env s₀ →
+    ∀ (es : List NestCtorNf) {s₀ : CState}, CSOK (.verified lim) false env s₀ →
       ⦃fun s => s = s₀⦄
         targetMajorNfs (sharedOpsC .verified (mkFEnv env)) env p formerTys pfvs us ds ctors es
-      ⦃fun v s' => CSOK .verified false env s' ∧
-        targetMajorNfs (pureOps .verified) env p formerTys pfvs us ds ctors es = .ok v; ⊤⦄ := by
+      ⦃fun v s' => CSOK (.verified lim) false env s' ∧
+        targetMajorNfs (pureOps (.verified lim)) env p formerTys pfvs us ds ctors es = .ok v; ⊤⦄ := by
   intro es
   induction es with
   | nil =>
@@ -159,22 +161,22 @@ theorem targetMajorNfsS_spec (henv : EnvWF env)
   | cons _ es ih =>
     intro _ hs
     sym only [conleche_grind, targetMajorNfs.eq_2] =>
-      vcgen [targetMajorNfs, ih hs, targetClassMatchS_spec henv hformer hp] <;> finish
+      vcgen [targetMajorNfs, ih hs, targetClassMatchS_spec (lim := lim) henv hformer hp] <;> finish
 
 theorem targetMajorOfS_spec (henv : EnvWF env) {p : BlockShape} {pfvs fvs : List Expr} {mty : Expr}
-    {s₀ : CState} (hs : CSOK .verified false env s₀) :
+    {s₀ : CState} (hs : CSOK (.verified lim) false env s₀) :
     ⦃fun s => s = s₀⦄ targetMajorOf (sharedOpsC .verified (mkFEnv env)) (mkFEnv env) p pfvs
       fvs mty
-    ⦃fun v s' => CSOK .verified false env s' ∧
-      targetMajorOf (pureOps .verified) (mkFEnv env) p pfvs fvs mty = .ok v; ⊤⦄ := by
+    ⦃fun v s' => CSOK (.verified lim) false env s' ∧
+      targetMajorOf (pureOps (.verified lim)) (mkFEnv env) p pfvs fvs mty = .ok v; ⊤⦄ := by
   sym only [conleche_grind, targetMajorOf.eq_1, unwrapOr] =>
-    vcgen [targetMajorOf, unwrapOr, targetOutsideInstS_spec henv hs] <;> finish
+    vcgen [targetMajorOf, unwrapOr, targetOutsideInstS_spec (lim := lim) henv hs] <;> finish
 
 /-- The pin typing at the cached driver. -/
 theorem targetPinTysS_spec (henv : EnvWF env) {d : Nat} :
-    ∀ {xs : List Expr}, AllWS d xs → ∀ {s₀ : CState}, CSOK .verified false env s₀ →
+    ∀ {xs : List Expr}, AllWS d xs → ∀ {s₀ : CState}, CSOK (.verified lim) false env s₀ →
       ⦃fun s => s = s₀⦄ targetPinTys (sharedOpsC .verified (mkFEnv env)) env d xs
-      ⦃fun v s' => CSOK .verified false env s' ∧ targetPinTys (pureOps .verified) env d xs = .ok v; ⊤⦄ :=
+      ⦃fun v s' => CSOK (.verified lim) false env s' ∧ targetPinTys (pureOps (.verified lim)) env d xs = .ok v; ⊤⦄ :=
           by
   intro xs
   induction xs with
@@ -184,29 +186,29 @@ theorem targetPinTysS_spec (henv : EnvWF env) {d : Nat} :
   | cons _ xs ih =>
     intro _ _ _
     sym only [conleche_grind, targetPinTys.eq_2] =>
-      vcgen [targetPinTys, inferS_spec henv, ih] <;>
+      vcgen [targetPinTys, inferS_spec (lim := lim) henv, ih] <;>
         finish
 
 /-- `targetMajorPins` at the cached driver: nothing at a member, the
 pins and the instantiation typed at an outside major. -/
 theorem targetMajorPinsS_spec (henv : EnvWF env) {rP : Nat}
     {M : TargetMajor} (hds : M.member = none → AllWS rP M.ds) {s₀ : CState}
-    (hs : CSOK .verified false env s₀) :
+    (hs : CSOK (.verified lim) false env s₀) :
     ⦃fun s => s = s₀⦄ targetMajorPins (sharedOpsC .verified (mkFEnv env)) (mkFEnv env) rP M
-    ⦃fun v s' => CSOK .verified false env s' ∧
-      targetMajorPins (pureOps .verified) (mkFEnv env) rP M = .ok v; ⊤⦄ := by
+    ⦃fun v s' => CSOK (.verified lim) false env s' ∧
+      targetMajorPins (pureOps (.verified lim)) (mkFEnv env) rP M = .ok v; ⊤⦄ := by
   have hfind : ∀ n ci, (mkFEnv env).find? n = some ci → ci.toConstantVal.type.hasFvar = false := by
     intro n ci hf
     rw [mkFEnv_find?] at hf
     exact (henv.consts _ (Env.find?_mem hf)).1
   simp only [targetMajorPins, mkFEnv_env]
   sym only [conleche_grind, Option.isNone_iff_eq_none] =>
-    vcgen [targetPinTysS_spec henv, familyKeyCheckS_spec henv hfind] <;> finish
+    vcgen [targetPinTysS_spec (lim := lim) henv, familyKeyCheckS_spec (lim := lim) henv hfind] <;> finish
 
 theorem targetRecPinsS_spec {p : BlockShape} {block : List ConstantInfo} {s₀ : CState}
-    (hs : CSOK mode false env s₀) :
+    (hs : CSOK cfg false env s₀) :
     ⦃fun s => s = s₀⦄ targetRecPins (m := CheckCM) p block
-    ⦃fun v s' => CSOK mode false env s' ∧ (targetRecPins (m := CheckM) p block) = .ok v; ⊤⦄ := by
+    ⦃fun v s' => CSOK cfg false env s' ∧ (targetRecPins (m := CheckM) p block) = .ok v; ⊤⦄ := by
   sym only [conleche_grind, targetRecPins.eq_1] => vcgen [targetRecPins] <;> finish
 
 /-- A resolved major's class, scoped by the block's parameters: its
@@ -225,12 +227,12 @@ theorem TargetMajScoped.getD {l : List TargetMajor}
 theorem targetK53S_spec (henv : EnvWF env) {p : BlockShape}
     {formerTys : List Expr} (hformer : ∀ t ∈ formerTys, WScoped 0 t) {Mc : TargetMajor}
     (hMc : TargetMajScoped Mc) {tele : List Expr} {majDom f : Expr}
-    {s₀ : CState} (hs : CSOK .verified false env s₀) :
+    {s₀ : CState} (hs : CSOK (.verified lim) false env s₀) :
     ⦃fun s => s = s₀⦄ targetK53 (sharedOpsC .verified (mkFEnv env)) env p formerTys Mc tele majDom f
-    ⦃fun v s' => CSOK .verified false env s' ∧
-      targetK53 (pureOps .verified) env p formerTys Mc tele majDom f = .ok v; ⊤⦄ := by
+    ⦃fun v s' => CSOK (.verified lim) false env s' ∧
+      targetK53 (pureOps (.verified lim)) env p formerTys Mc tele majDom f = .ok v; ⊤⦄ := by
   sym only [conleche_grind, targetK53.eq_1] =>
-    vcgen [targetK53, targetClassMatchS_spec henv hformer hMc.1 hs] <;> finish
+    vcgen [targetK53, targetClassMatchS_spec (lim := lim) henv hformer hMc.1 hs] <;> finish
 
 end Sims
 

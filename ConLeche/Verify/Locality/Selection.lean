@@ -21,6 +21,8 @@ records' checks read (`GoodName`): each step keeps this, a good record's, stored
 
 namespace ConLeche.Verify
 
+variable {lim : Nat}
+
 open ConLeche ConLeche.Cached
 
 variable {pins : List NatOpPinSet} {G : List Declaration} {E EG : Env}
@@ -127,8 +129,8 @@ theorem axiomOf_inside (once : ∀ d, D d → ∀ d', D d' → ∀ n, n ∈ d.na
 variable {E' : Env} {d : Declaration}
 
 /-- What a record of a run mentions is declared by the records before it, or by it. -/
-theorem mentions_before (h : PureRun true pins P Env.empty E)
-    (hd : checkDecl .verified (pureOps .verified) true pins E d = .ok E') :
+theorem mentions_before (h : PureRun lim true pins P Env.empty E)
+    (hd : checkDecl (.verified lim) (pureOps (.verified lim)) true pins E d = .ok E') :
     ∀ d' ∈ P ++ [d], ∀ n ∈ d'.mentions, ∃ d'' ∈ P ++ [d], n ∈ d''.names := by
   have hrun := (h.append (.cons hd (.nil _))).steps
   exact fun d' hd' n hn => ((hrun.stored_iff n).mp
@@ -137,11 +139,11 @@ theorem mentions_before (h : PureRun true pins P Env.empty E)
 
 /-- **A good record is checked in the environment of the good ones**, where what it mentions is of
 good records, or its own; and the environments go on agreeing. -/
-theorem good_step (h : PureRun true pins P Env.empty E) (hG : PureRun true pins G Env.empty EG)
+theorem good_step (h : PureRun lim true pins P Env.empty E) (hG : PureRun lim true pins G Env.empty EG)
     (hsub : ∀ d ∈ G, d ∈ P) (hag : Agree (GoodName pins G) EG E)
-    (hd : checkDecl .verified (pureOps .verified) true pins E d = .ok E')
+    (hd : checkDecl (.verified lim) (pureOps (.verified lim)) true pins E d = .ok E')
     (hm : ∀ n ∈ d.mentions, ∃ d' ∈ G ++ [d], n ∈ d'.names) :
-    ∃ EG', checkDecl .verified (pureOps .verified) true pins EG d = .ok EG' ∧
+    ∃ EG', checkDecl (.verified lim) (pureOps (.verified lim)) true pins EG d = .ok EG' ∧
       Agree (GoodName pins (G ++ [d])) EG' E' := by
   have hfresh := (recordStep_of_checkDecl hd).fresh
   have hfreshG : ∀ n ∈ d.names, EG.find? n = none := fun n hn => by
@@ -161,9 +163,9 @@ theorem good_step (h : PureRun true pins P Env.empty E) (hG : PureRun true pins 
 
 /-- **Any other record changes the large environment only**, where it declares no name the checker
 reads for its own constants. -/
-theorem other_step (h : PureRun true pins P Env.empty E)
+theorem other_step (h : PureRun lim true pins P Env.empty E)
     (hsub : ∀ d ∈ G, d ∈ P) (hag : Agree (GoodName pins G) EG E)
-    (hd : checkDecl .verified (pureOps .verified) true pins E d = .ok E')
+    (hd : checkDecl (.verified lim) (pureOps (.verified lim)) true pins E d = .ok E')
     (hc : ∀ n ∈ d.names, n ∉ certNames pins) : Agree (GoodName pins G) EG E' := by
   have hs := recordStep_of_checkDecl hd
   refine agree_skip hag hs ?_

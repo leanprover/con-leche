@@ -18,6 +18,8 @@ over a closure (`Driver.Compose.Run.ofAccepted`); the closure of the specificati
 
 namespace ConLeche.Driver.Compose
 
+variable {lim : Nat}
+
 variable {pins : List NatOpPinSet}
 
 open ConLeche ConLeche.Frontend ConLeche.Frontend.Olean
@@ -61,7 +63,7 @@ theorem closure_sees_isModel (V : Type w) [SetTheory V]
     (good : ∀ e ∈ C, ModelIO.CanGive (moduleImports sp e.1) fs (.ok e.2))
     (edges : ∀ e ∈ C, ∀ i ∈ e.2, i.module ∈ C.map (·.1) ∧ rk i.module < rk e.1)
     (inj : (C.map fun e => rk e.1).Nodup)
-    (acc : ∀ M ∈ C.map (·.1), ∃ jobs, WorkerAccepted pins sp fs M jobs)
+    (acc : ∀ M ∈ C.map (·.1), ∃ jobs, WorkerAccepted lim pins sp fs M jobs)
     {r : Name} (hr : r ∈ C.map (·.1)) :
     (∀ m, InClosure sp fs #[r] m → ∃ d, ViewOf sp fs m d) ∧
     (∀ m m' p, InClosure sp fs #[r] m → Loads sp fs m m' p → ∃ d, PartOf sp fs m' p d) ∧
@@ -69,7 +71,7 @@ theorem closure_sees_isModel (V : Type w) [SetTheory V]
       (∀ m, InClosure sp fs #[r] m → IsModel V (model m) (moduleConstants sp fs m)) ∧
       (∀ m n m', InClosure sp fs #[r] m → Sees sp fs m n m' → model m n = model m' n) := by
   obtain ⟨_, w, -⟩ := acc r hr
-  let R := Run.ofAccepted C rk good edges inj acc w
+  let R := Run.ofAccepted lim C rk good edges inj acc w
   have hnames : R.names = C.map (·.1) := Run.ofAccepted_names C rk good edges inj acc w
   obtain ⟨model, hM, hS⟩ := Run.sees_isModel V R
     (Run.ofAccepted_look C rk good edges inj acc w)

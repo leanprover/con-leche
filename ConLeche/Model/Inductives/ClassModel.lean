@@ -19,12 +19,14 @@ proof (`blockInstall`) passes them to the motive, rule and firing proofs (`Store
 `Stored.branchUnique`, `Stored.fireLaw`).
 -/
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {I : IndSig env block raw env₂} {N : Name → List Nat → V}
+  {raw : BlockShape} {I : IndSig lim env block raw env₂} {N : Name → List Nat → V}
 
 /-- **The model of a class's inductive**: the major `C`'s inductive is member `t` of an lfp
 datum `D` recorded in `env₂` under the model `N`. -/
@@ -122,4 +124,4 @@ theorem Stored.classModel (S : I.Stored) (m : EnvModel V env) (cover : LfpCover 
     rw [← ag _ (by rw [h]; rfl)]
     exact m.former_app_eq hd hi hp
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

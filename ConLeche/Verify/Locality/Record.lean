@@ -39,6 +39,8 @@ is found first, and what the message says of an unknown constant, may differ.
 
 namespace ConLeche.Verify
 
+variable {lim : Nat}
+
 open ConLeche ConLeche.Cached
 
 variable {N : Name → Prop} {env₁ env₂ : Env}
@@ -121,8 +123,8 @@ include hx
 theorem checkDeclKind_ind_sim {block : List ConstantInfo} {nP : Nat}
     (hN : ∀ c ∈ block, N c.name ∧ ∀ n ∈ c.mentions, N n) :
     SimR (SamePush N env₂ env₁)
-      (checkDeclKind (pureOps .verified) allow pins env₂ (.indDecl block nP))
-      (checkDeclKind (pureOps .verified) allow pins env₁ (.indDecl block nP)) := by
+      (checkDeclKind (pureOps (.verified lim)) allow pins env₂ (.indDecl block nP))
+      (checkDeclKind (pureOps (.verified lim)) allow pins env₁ (.indDecl block nP)) := by
   unfold checkDeclKind
   dsimp only
   refine SimR.ite (fun _ => ?_) fun _ => SimR.err
@@ -140,8 +142,8 @@ theorem checkDeclKind_ind_sim {block : List ConstantInfo} {nP : Nat}
 theorem checkDeclKind_thm_sim {cv : ConstantVal} {v : Expr} (hn : N cv.name)
     (hN : ∀ n ∈ (Declaration.thmDecl cv v).mentions, N n) :
     SimR (SamePush N env₂ env₁)
-      (checkDeclKind (pureOps .verified) allow pins env₂ (.thmDecl cv v))
-      (checkDeclKind (pureOps .verified) allow pins env₁ (.thmDecl cv v)) := by
+      (checkDeclKind (pureOps (.verified lim)) allow pins env₂ (.thmDecl cv v))
+      (checkDeclKind (pureOps (.verified lim)) allow pins env₁ (.thmDecl cv v)) := by
   have ht : Sc N cv.type := sc_of_readNames fun n hn => hN n (List.mem_append_left _ hn)
   have hv : Sc N v := sc_of_readNames fun n hn => hN n (List.mem_append_right _ hn)
   unfold checkDeclKind checkThmVal
@@ -162,8 +164,8 @@ theorem checkDefnVal_sim {cv : ConstantVal} (ht : Sc N cv.type) {v : Expr} (hv :
     (hint : ReducibilityHint) :
     SimR (fun c d => c = ⟨.defnInfo cv v hint :: env₂.consts, env₂.tables⟩ ∧
         d = ⟨.defnInfo cv v hint :: env₁.consts, env₁.tables⟩)
-      (checkDefnVal (pureOps .verified) env₂ cv v hint)
-      (checkDefnVal (pureOps .verified) env₁ cv v hint) := by
+      (checkDefnVal (pureOps (.verified lim)) env₂ cv v hint)
+      (checkDefnVal (pureOps (.verified lim)) env₁ cv v hint) := by
   unfold checkDefnVal
   rw [constsResolve_ext hx hv]
   sim
@@ -175,8 +177,8 @@ theorem checkDefnVal_sim {cv : ConstantVal} (ht : Sc N cv.type) {v : Expr} (hv :
 theorem checkOpaqueVal_sim {cv : ConstantVal} (ht : Sc N cv.type) {v : Expr} (hv : Sc N v) :
     SimR (fun c d => c = ⟨.axiomInfo cv :: env₂.consts, env₂.tables⟩ ∧
         d = ⟨.axiomInfo cv :: env₁.consts, env₁.tables⟩)
-      (checkOpaqueVal (pureOps .verified) env₂ cv v)
-      (checkOpaqueVal (pureOps .verified) env₁ cv v) := by
+      (checkOpaqueVal (pureOps (.verified lim)) env₂ cv v)
+      (checkOpaqueVal (pureOps (.verified lim)) env₁ cv v) := by
   unfold checkOpaqueVal
   rw [constsResolve_ext hx hv]
   sim
@@ -196,8 +198,8 @@ theorem checkDeclKind_defn_sim {cv : ConstantVal} {v : Expr} {hint : Reducibilit
     (hn : N cv.name) (hN : ∀ n ∈ (Declaration.defnDecl cv v hint).mentions, N n)
     (hc : cv.name ∈ certifiedNames → CertIn N pins) :
     SimR (SamePush N env₂ env₁)
-      (checkDeclKind (pureOps .verified) allow pins env₂ (.defnDecl cv v hint))
-      (checkDeclKind (pureOps .verified) allow pins env₁ (.defnDecl cv v hint)) := by
+      (checkDeclKind (pureOps (.verified lim)) allow pins env₂ (.defnDecl cv v hint))
+      (checkDeclKind (pureOps (.verified lim)) allow pins env₁ (.defnDecl cv v hint)) := by
   have ht : Sc N cv.type := sc_of_readNames fun n hn => hN n (List.mem_append_left _ hn)
   have hv : Sc N v := sc_of_readNames fun n hn => hN n (List.mem_append_right _ hn)
   have he : ScEntry N (.defnInfo cv v hint) := ⟨ht, hv⟩
@@ -212,9 +214,9 @@ theorem checkDeclKind_defn_sim {cv : ConstantVal} {v : Expr} {hint : Reducibilit
     (List.all_eq_true.mp hl _ (List.contains_iff_mem.mp h)))
   -- from the last check to the first
   have h4 : SimR (SamePush N env₂ env₁)
-      (checkOfListGate (pureOps .verified) pins env₂ ⟨.defnInfo cv v hint :: env₂.consts, env₂.tables⟩
+      (checkOfListGate (pureOps (.verified lim)) pins env₂ ⟨.defnInfo cv v hint :: env₂.consts, env₂.tables⟩
         cv.name >>= fun _ => pure ⟨.defnInfo cv v hint :: env₂.consts, env₂.tables⟩)
-      (checkOfListGate (pureOps .verified) pins env₁ ⟨.defnInfo cv v hint :: env₁.consts, env₁.tables⟩
+      (checkOfListGate (pureOps (.verified lim)) pins env₁ ⟨.defnInfo cv v hint :: env₁.consts, env₁.tables⟩
         cv.name >>= fun _ => pure ⟨.defnInfo cv v hint :: env₁.consts, env₁.tables⟩) := by
     refine SimR.bind (P := TT) ?_ fun _ _ => SimR.pure (SamePush.one he)
     by_cases h : ofListGateNames.contains cv.name = true
@@ -245,8 +247,8 @@ theorem checkDeclKind_opaque_sim {cv : ConstantVal} {v : Expr}
     (hn : N cv.name) (hN : ∀ n ∈ (Declaration.opaqueDecl cv v).mentions, N n)
     (hc : cv.name ∈ certifiedNames → CertIn N pins) :
     SimR (SamePush N env₂ env₁)
-      (checkDeclKind (pureOps .verified) allow pins env₂ (.opaqueDecl cv v))
-      (checkDeclKind (pureOps .verified) allow pins env₁ (.opaqueDecl cv v)) := by
+      (checkDeclKind (pureOps (.verified lim)) allow pins env₂ (.opaqueDecl cv v))
+      (checkDeclKind (pureOps (.verified lim)) allow pins env₁ (.opaqueDecl cv v)) := by
   have ht : Sc N cv.type := sc_of_readNames fun n hn => hN n (List.mem_append_left _ hn)
   have hv : Sc N v := sc_of_readNames fun n hn => hN n (List.mem_append_right _ hn)
   have he : ScEntry N (.axiomInfo cv) := ⟨ht, trivial⟩
@@ -292,8 +294,8 @@ theorem checkDeclKind_axiom_sim {cv : ConstantVal}
     (hn : N cv.name) (hN : ∀ n ∈ (Declaration.axiomDecl cv).mentions, N n)
     (hc : cv.name ∈ certifiedNames → CertIn N pins) :
     SimR (SamePush N env₂ env₁)
-      (checkDeclKind (pureOps .verified) allow pins env₂ (.axiomDecl cv))
-      (checkDeclKind (pureOps .verified) allow pins env₁ (.axiomDecl cv)) := by
+      (checkDeclKind (pureOps (.verified lim)) allow pins env₂ (.axiomDecl cv))
+      (checkDeclKind (pureOps (.verified lim)) allow pins env₁ (.axiomDecl cv)) := by
   have ht : Sc N cv.type := sc_of_readNames fun n hn => hN n hn
   have he := SamePush.one (env₂ := env₂) (env₁ := env₁) (N := N) (c := .axiomInfo cv) ⟨ht, trivial⟩
   have pinned : ∀ {n : Name}, cv.name = n → certifiedNames.contains n = true → CertIn N pins :=
@@ -340,8 +342,8 @@ same constants and projection tables, or fails at both.  See the head of this fi
 `RecordIn` and `Agree` state. -/
 theorem checkDecl_local {d : Declaration} (hd : RecordIn N pins d) :
     SimR (SamePush N env₂ env₁)
-      (checkDecl .verified (pureOps .verified) allow pins env₂ d)
-      (checkDecl .verified (pureOps .verified) allow pins env₁ d) := by
+      (checkDecl (.verified lim) (pureOps (.verified lim)) allow pins env₂ d)
+      (checkDecl (.verified lim) (pureOps (.verified lim)) allow pins env₁ d) := by
   have hstr : declStoresString d = true → CertIn N pins := by
     intro h
     refine hd.certified ⟨stringName, ?_, List.contains_iff_mem.mp (by decide +kernel)⟩

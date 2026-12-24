@@ -14,6 +14,8 @@ in it alone (`NestCtx.at`).
 
 namespace ConLeche.Verify
 
+variable {lim : Nat}
+
 open ConLeche
 
 variable {N : Name → Prop} {env₁ env₂ : Env}
@@ -88,7 +90,7 @@ variable (hx : Agree N env₁ env₂)
 include hx
 
 theorem checkSpineAt_sim (d : Nat) : ∀ {t : Expr} {as : List Expr}, Sc N t → ScAll N as →
-    Sim TT (checkSpineAt (pureOps .verified) env₂ d t as) (checkSpineAt (pureOps .verified) env₁ d t as)
+    Sim TT (checkSpineAt (pureOps (.verified lim)) env₂ d t as) (checkSpineAt (pureOps (.verified lim)) env₁ d t as)
   | _, [], _, _ => by simp only [checkSpineAt]; exact Sim.unit
   | t, a :: as, ht, ha => by
     have ⟨ha, has⟩ := scAll_cons.mp ha
@@ -103,8 +105,8 @@ theorem checkSpineAt_sim (d : Nat) : ∀ {t : Expr} {as : List Expr}, Sc N t →
 
 theorem familyKeyCheck_sim (d : Nat) {c : Name} (hc : N c) (us : List Level) {ds : List Expr}
     (hd : ScAll N ds) :
-    Sim TT (familyKeyCheck (pureOps .verified) env₂ env₂.find? d c us ds)
-      (familyKeyCheck (pureOps .verified) env₁ env₁.find? d c us ds) := by
+    Sim TT (familyKeyCheck (pureOps (.verified lim)) env₂ env₂.find? d c us ds)
+      (familyKeyCheck (pureOps (.verified lim)) env₁ env₁.find? d c us ds) := by
   unfold familyKeyCheck
   rw [hx.find hc]
   cases hf : env₁.find? c with
@@ -118,8 +120,8 @@ theorem familyKeyCheck_sim (d : Nat) {c : Name} (hc : N c) (us : List Level) {ds
 
 theorem familyKeyChecks_sim (d : Nat) (us : List Level) {ds : List Expr} (hd : ScAll N ds) :
     ∀ {cs : List Name}, (∀ c ∈ cs, N c) →
-    Sim TT (familyKeyChecks (pureOps .verified) env₂ env₂.find? d us ds cs)
-      (familyKeyChecks (pureOps .verified) env₁ env₁.find? d us ds cs)
+    Sim TT (familyKeyChecks (pureOps (.verified lim)) env₂ env₂.find? d us ds cs)
+      (familyKeyChecks (pureOps (.verified lim)) env₁ env₁.find? d us ds cs)
   | [], _ => Sim.unit
   | c :: _, h => SimR.bind (familyKeyCheck_sim hx d (h c List.mem_cons_self) us hd) fun _ _ =>
       familyKeyChecks_sim d us hd fun c hc => h c (List.mem_cons_of_mem _ hc)
@@ -197,8 +199,8 @@ theorem nestFrameMates_ext (ctx : NestCtx) {C : Name} (hC : N C) :
     (mem_of_mem_eraseDups _ (Nat.le_refl _) (List.mem_filter.mp hn).1)⟩
 
 theorem nestInstType_sim (ctx : NestCtx) (hi : Nat) {key : NestKey} (hk : ScKey N key) :
-    Sim (fun q => Sc N q.2) (nestInstType (ctxAt ctx env₂) (pureOps .verified) env₂ hi key)
-      (nestInstType (ctxAt ctx env₁) (pureOps .verified) env₁ hi key) := by
+    Sim (fun q => Sc N q.2) (nestInstType (ctxAt ctx env₂) (pureOps (.verified lim)) env₂ hi key)
+      (nestInstType (ctxAt ctx env₁) (pureOps (.verified lim)) env₁ hi key) := by
   unfold nestInstType
   dsimp only
   rw [hx.find hk.1]
@@ -334,8 +336,8 @@ theorem nestCtors_sim {ctx : NestCtx} (hc : ScCtx N ctx)
     (hd : ScAll N ds) (names : List Name) {holes : List Expr} (hh : ScAll N holes) :
     ∀ {cs : List (ConstantVal × Nat)} {st : NestState}, ScCtors N cs → ScState N st →
     Sim (fun r => ScOuts N r.1 ∧ ScState N r.2)
-      (nestCtors (ctxAt ctx env₂) (pureOps .verified) env₂ rec₂ prog hi us ds names holes cs st)
-      (nestCtors (ctxAt ctx env₁) (pureOps .verified) env₁ rec₁ prog hi us ds names holes cs st)
+      (nestCtors (ctxAt ctx env₂) (pureOps (.verified lim)) env₂ rec₂ prog hi us ds names holes cs st)
+      (nestCtors (ctxAt ctx env₁) (pureOps (.verified lim)) env₁ rec₁ prog hi us ds names holes cs st)
   | [], st, _, hs => Sim.pure ⟨(fun _ h => nomatch h), hs⟩
   | (cv, nF) :: cs, st, hcs, hs => by
     have ⟨hcv, hcs⟩ := scCtors_cons.mp hcs
@@ -382,8 +384,8 @@ theorem nestGroupCtors_sim (ctx : NestCtx) (nPc : Nat) : ∀ {cs : List Name}, (
 
 theorem nestGrowGroup_sim (ctx : NestCtx) (hi : Nat) (us : List Level) {ds : List Expr}
     (hd : ScAll N ds) : ∀ {cs : List Name} {g : List (Name × Expr)}, (∀ c ∈ cs, N c) → ScGroup N g →
-    Sim (ScGroup N) (nestGrowGroup (ctxAt ctx env₂) (pureOps .verified) env₂ hi us ds cs g)
-      (nestGrowGroup (ctxAt ctx env₁) (pureOps .verified) env₁ hi us ds cs g)
+    Sim (ScGroup N) (nestGrowGroup (ctxAt ctx env₂) (pureOps (.verified lim)) env₂ hi us ds cs g)
+      (nestGrowGroup (ctxAt ctx env₁) (pureOps (.verified lim)) env₁ hi us ds cs g)
   | [], _, _, hg => Sim.pure hg
   | c :: cs, g, h, hg => by
     simp only [nestGrowGroup]
@@ -397,8 +399,8 @@ theorem nestGrowGroup_sim (ctx : NestCtx) (hi : Nat) (us : List Level) {ds : Lis
 
 theorem nestFrameSorts_sim (s : Level) (hi : Nat) : ∀ {cs : List (ConstantVal × Nat)}
     {os : List (List NestFieldKind × Expr)}, ScOuts N os →
-    Sim TT (nestFrameSorts (pureOps .verified) env₂ s hi cs os)
-      (nestFrameSorts (pureOps .verified) env₁ s hi cs os)
+    Sim TT (nestFrameSorts (pureOps (.verified lim)) env₂ s hi cs os)
+      (nestFrameSorts (pureOps (.verified lim)) env₁ s hi cs os)
   | [], _, _ => by unfold nestFrameSorts; exact Sim.unit
   | _ :: _, [], _ => by unfold nestFrameSorts; exact Sim.unit
   | c :: cs, o :: os, h => by
@@ -414,8 +416,8 @@ theorem nestFrame_sim {ctx : NestCtx} (hc : ScCtx N ctx)
     {prog : List NestHole} (hp : ScHoles N prog) (hi : Nat) (us : List Level) {ds : List Expr}
     (hd : ScAll N ds) (nPc : Nat) {g : List (Name × Expr)} (hg : ScGroup N g) {st : NestState}
     (hs : ScState N st) :
-    Sim (ScState N) (nestFrame (ctxAt ctx env₂) (pureOps .verified) env₂ rec₂ prog hi us ds nPc g st)
-      (nestFrame (ctxAt ctx env₁) (pureOps .verified) env₁ rec₁ prog hi us ds nPc g st) := by
+    Sim (ScState N) (nestFrame (ctxAt ctx env₂) (pureOps (.verified lim)) env₂ rec₂ prog hi us ds nPc g st)
+      (nestFrame (ctxAt ctx env₁) (pureOps (.verified lim)) env₁ rec₁ prog hi us ds nPc g st) := by
   have hn : ∀ c ∈ g.map (·.1), N c := fun c hc => by
     obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hc
     exact (hg p hp).1
@@ -445,8 +447,8 @@ theorem nestContNew_sim {ctx : NestCtx} (hc : ScCtx N ctx)
     {ds : List Expr} (hd : ScAll N ds) (nPc : Nat) {cty : Expr} (ht : Sc N cty) {st : NestState}
     (hs : ScState N st) :
     Sim (fun r => ScState N r.2)
-      (nestContNew (ctxAt ctx env₂) (pureOps .verified) env₂ rec₂ prog kb n us ds nPc cty st)
-      (nestContNew (ctxAt ctx env₁) (pureOps .verified) env₁ rec₁ prog kb n us ds nPc cty st) := by
+      (nestContNew (ctxAt ctx env₂) (pureOps (.verified lim)) env₂ rec₂ prog kb n us ds nPc cty st)
+      (nestContNew (ctxAt ctx env₁) (pureOps (.verified lim)) env₁ rec₁ prog kb n us ds nPc cty st) := by
   have hw : ScHoles N (nestWalkStack ctx prog ds) := by
     unfold nestWalkStack; split
     · exact fun _ h => nomatch h
@@ -466,8 +468,8 @@ theorem nestContKey_sim {ctx : NestCtx} (hc : ScCtx N ctx)
     {ds : List Expr} (hd : ScAll N ds) (nPc : Nat) {cty : Expr} (ht : Sc N cty) {st : NestState}
     (hs : ScState N st) :
     Sim (fun r => ScState N r.2)
-      (nestContKey (ctxAt ctx env₂) (pureOps .verified) env₂ rec₂ prog kb n us ds nPc cty st)
-      (nestContKey (ctxAt ctx env₁) (pureOps .verified) env₁ rec₁ prog kb n us ds nPc cty st) := by
+      (nestContKey (ctxAt ctx env₂) (pureOps (.verified lim)) env₂ rec₂ prog kb n us ds nPc cty st)
+      (nestContKey (ctxAt ctx env₁) (pureOps (.verified lim)) env₁ rec₁ prog kb n us ds nPc cty st) := by
   unfold nestContKey
   refine SimR.ite (fun _ => SimR.err) fun _ => ?_
   refine SimR.ite (fun _ => Sim.pure hs) fun _ => ?_
@@ -479,8 +481,8 @@ theorem nestCont_sim {ctx : NestCtx} (hc : ScCtx N ctx)
     {prog : List NestHole} (hp : ScHoles N prog) (kb : Nat) {n : Name} (hn : N n) (us : List Level)
     {args : List Expr} (ha : ScAll N args) {st : NestState} (hs : ScState N st) :
     Sim (fun r => ScState N r.2)
-      (nestCont (ctxAt ctx env₂) (pureOps .verified) env₂ rec₂ prog kb n us args st)
-      (nestCont (ctxAt ctx env₁) (pureOps .verified) env₁ rec₁ prog kb n us args st) := by
+      (nestCont (ctxAt ctx env₂) (pureOps (.verified lim)) env₂ rec₂ prog kb n us args st)
+      (nestCont (ctxAt ctx env₁) (pureOps (.verified lim)) env₁ rec₁ prog kb n us args st) := by
   unfold nestCont
   rw [(nestContainer_ext hx ctx hn).1]
   refine SimR.bind Sim.unwrap fun q _ => ?_
@@ -491,8 +493,8 @@ theorem nestCont_sim {ctx : NestCtx} (hc : ScCtx N ctx)
   exact nestContKey_sim hx hc hr hp kb hn us (ha.take _) _ hni hs
 
 theorem nestPos_sim {ctx : NestCtx} (hc : ScCtx N ctx) : ∀ fuel, WalkSim N
-    (nestPos (pureOps .verified) env₂ (ctxAt ctx env₂) fuel)
-    (nestPos (pureOps .verified) env₁ (ctxAt ctx env₁) fuel)
+    (nestPos (pureOps (.verified lim)) env₂ (ctxAt ctx env₂) fuel)
+    (nestPos (pureOps (.verified lim)) env₁ (ctxAt ctx env₁) fuel)
   | 0 => fun _ _ _ _ _ _ _ _ => SimR.err
   | fuel + 1 => by
     intro prog dep kb e st hp he hs
@@ -504,11 +506,11 @@ theorem nestPos_sim {ctx : NestCtx} (hc : ScCtx N ctx) : ∀ fuel, WalkSim N
       · simp only [hoc, ↓reduceIte]; exact hw
       · simp only [hoc]; exact he
     have hcont : ∀ {n : Name} {us : List Level}, w.getAppFn = .const n us → Sim (ScWalk N)
-        (do let (k, st) ← nestCont (ctxAt ctx env₂) (pureOps .verified) env₂
-              (nestPos (pureOps .verified) env₂ (ctxAt ctx env₂) fuel) prog kb n us w.getAppArgs st
+        (do let (k, st) ← nestCont (ctxAt ctx env₂) (pureOps (.verified lim)) env₂
+              (nestPos (pureOps (.verified lim)) env₂ (ctxAt ctx env₂) fuel) prog kb n us w.getAppArgs st
             pure (k, w, st))
-        (do let (k, st) ← nestCont (ctxAt ctx env₁) (pureOps .verified) env₁
-              (nestPos (pureOps .verified) env₁ (ctxAt ctx env₁) fuel) prog kb n us w.getAppArgs st
+        (do let (k, st) ← nestCont (ctxAt ctx env₁) (pureOps (.verified lim)) env₁
+              (nestPos (pureOps (.verified lim)) env₁ (ctxAt ctx env₁) fuel) prog kb n us w.getAppArgs st
             pure (k, w, st)) := fun hfn =>
       SimR.bind (nestCont_sim hx hc (nestPos_sim hc fuel) hp kb (res_head hw hfn) _
         (res_getAppArgs hw) hs) fun r hr => Sim.pure ⟨hw, hr⟩
@@ -535,8 +537,8 @@ theorem nestRoot_sim {ctx : NestCtx} (hc : ScCtx N ctx) {holes : List Expr} (hh 
     ∀ {css : List (List (ConstantVal × Nat))} {st : NestState}, (∀ cs ∈ css, ScCtors N cs) →
     ScState N st →
     Sim (fun r => (∀ os ∈ r.1, ScOuts N os) ∧ ScState N r.2)
-      (nestRoot (pureOps .verified) env₂ (ctxAt ctx env₂) holes css st)
-      (nestRoot (pureOps .verified) env₁ (ctxAt ctx env₁) holes css st)
+      (nestRoot (pureOps (.verified lim)) env₂ (ctxAt ctx env₂) holes css st)
+      (nestRoot (pureOps (.verified lim)) env₁ (ctxAt ctx env₁) holes css st)
   | [], _, _, hs => Sim.pure ⟨(fun _ h => nomatch h), hs⟩
   | cs :: css, st, h, hs => by
     simp only [nestRoot]
@@ -550,8 +552,8 @@ theorem nestRoot_sim {ctx : NestCtx} (hc : ScCtx N ctx) {holes : List Expr} (hh 
 
 theorem nestSeeds_sim {ctx : NestCtx} (hc : ScCtx N ctx) :
     ∀ {ks : List (NestKey × Nat)} {st : NestState}, (∀ k ∈ ks, ScKey N k.1) → ScState N st →
-    Sim (ScState N) (nestSeeds (pureOps .verified) env₂ (ctxAt ctx env₂) ks st)
-      (nestSeeds (pureOps .verified) env₁ (ctxAt ctx env₁) ks st)
+    Sim (ScState N) (nestSeeds (pureOps (.verified lim)) env₂ (ctxAt ctx env₂) ks st)
+      (nestSeeds (pureOps (.verified lim)) env₁ (ctxAt ctx env₁) ks st)
   | [], _, _, hs => Sim.pure hs
   | (key, nPc) :: ks, st, h, hs => by
     have hk := h _ List.mem_cons_self
@@ -563,8 +565,8 @@ theorem nestSeeds_sim {ctx : NestCtx} (hc : ScCtx N ctx) :
 
 theorem checkAbsCtorSorts_sim (ctx : NestCtx) : ∀ {cs : List (ConstantVal × Nat)}
     {os : List (List NestFieldKind × Expr)}, ScOuts N os →
-    Sim TT (checkAbsCtorSorts (pureOps .verified) env₂ (ctxAt ctx env₂) cs os)
-      (checkAbsCtorSorts (pureOps .verified) env₁ (ctxAt ctx env₁) cs os)
+    Sim TT (checkAbsCtorSorts (pureOps (.verified lim)) env₂ (ctxAt ctx env₂) cs os)
+      (checkAbsCtorSorts (pureOps (.verified lim)) env₁ (ctxAt ctx env₁) cs os)
   | [], _, _ => by unfold checkAbsCtorSorts; exact Sim.unit
   | _ :: _, [], _ => by unfold checkAbsCtorSorts; exact Sim.unit
   | c :: cs, o :: os, h => by
@@ -577,8 +579,8 @@ theorem checkAbsCtorSorts_sim (ctx : NestCtx) : ∀ {cs : List (ConstantVal × N
 
 theorem checkAbsCtorSortsAll_sim (ctx : NestCtx) : ∀ {css : List (List (ConstantVal × Nat))}
     {oss : List (List (List NestFieldKind × Expr))}, (∀ os ∈ oss, ScOuts N os) →
-    Sim TT (checkAbsCtorSortsAll (pureOps .verified) env₂ (ctxAt ctx env₂) css oss)
-      (checkAbsCtorSortsAll (pureOps .verified) env₁ (ctxAt ctx env₁) css oss)
+    Sim TT (checkAbsCtorSortsAll (pureOps (.verified lim)) env₂ (ctxAt ctx env₂) css oss)
+      (checkAbsCtorSortsAll (pureOps (.verified lim)) env₁ (ctxAt ctx env₁) css oss)
   | [], _, _ => by unfold checkAbsCtorSortsAll; exact Sim.unit
   | _ :: _, [], _ => by unfold checkAbsCtorSortsAll; exact Sim.unit
   | c :: cs, o :: os, h => by

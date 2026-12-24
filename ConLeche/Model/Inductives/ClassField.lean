@@ -22,6 +22,8 @@ last sections read a class's constructors in its class model (`ClassModel.entrie
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -41,7 +43,7 @@ theorem instPisWith_stripPis {ds : List Expr} {e b : Expr} {n : Nat} (op : instP
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -49,7 +51,7 @@ universe w
 section
 
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {I : IndSig env block raw env₂} {r : RecShape} {rl : RecRule}
+  {raw : BlockShape} {I : IndSig lim env block raw env₂} {r : RecShape} {rl : RecRule}
   {ls : List Nat} {xs fs : List V} {M : Name → List Nat → V} {ψ : Name → Nat}
 
 /-- A decoded major's fields fit the branch's field telescope. -/
@@ -131,7 +133,7 @@ end
 section
 
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {I : IndSig env block raw env₂} {r : RecShape} {rl : RecRule}
+  {raw : BlockShape} {I : IndSig lim env block raw env₂} {r : RecShape} {rl : RecRule}
   {ls : List Nat} {xs fs : List V} {M : Name → List Nat → V} {ψ : Name → Nat}
 
 /-- A decoded constructor is listed in the class's major with the fields' count. -/
@@ -202,7 +204,7 @@ end
 section
 
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {I : IndSig env block raw env₂} {r : RecShape} {rl : RecRule}
+  {raw : BlockShape} {I : IndSig lim env block raw env₂} {r : RecShape} {rl : RecRule}
   {N : Name → List Nat → V} {C : TargetMajor}
 
 /-- The class's constructors, as the major lists them, are the class model's constructors, with
@@ -319,4 +321,4 @@ theorem ClassModel.inject (hp : FitsS (A.D.params ψ) ps) {j : Nat} (hj : j < A.
 
 end
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

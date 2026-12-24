@@ -30,6 +30,8 @@ public section
 
 namespace ConLeche.Driver
 
+variable {lim : Nat}
+
 open ConLeche.Cached
 
 open ConLeche ConLeche.Modular ConLeche.Frontend.Olean

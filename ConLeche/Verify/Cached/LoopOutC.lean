@@ -20,7 +20,7 @@ namespace ConLeche.Cached
 
 open ConLeche Expr
 
-variable {mode : CheckMode} {eager : Bool} {env : Env} {S : Array SpecRec}
+variable {cfg : CoreConfig} {eager : Bool} {env : Env} {S : Array SpecRec}
 
 /-! ## Terms that mention none -/
 
@@ -334,9 +334,9 @@ theorem unspecGo_ans (hS : OutsOK S) : ∀ (e : Expr) (args : List (Expr × Bool
   ∃ o i, s' = { s with loops := { s.loops with outC := o, inC := i } }
 
 /-- **`unspecM` answers the unfolded term.** -/
-theorem unspecM_run {e r : Expr} {s s' : CState} (hs : CSOK mode eager env s)
+theorem unspecM_run {e r : Expr} {s s' : CState} (hs : CSOK cfg eager env s)
     (he : SpecOK s.loops.specs e 0) (h : unspecM e s = .ok (r, s')) :
-    r = unspec s.loops.specs e ∧ CSOK mode eager env s' ∧ OutOnly s s' := by
+    r = unspec s.loops.specs e ∧ CSOK cfg eager env s' ∧ OutOnly s s' := by
   unfold unspecM at h
   obtain ⟨t, s₁, h₁, h₂⟩ := run_bind.mp h
   obtain ⟨rfl, rfl⟩ := run_get.mp h₁

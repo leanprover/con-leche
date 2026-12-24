@@ -36,7 +36,7 @@ slot of the record and bridged by a hypothesis.
 
 namespace ConLeche.Rules
 
-variable {μ : CheckMode} {eager : Bool} {env : Env}
+variable {μ : CoreConfig} {eager : Bool} {env : Env}
 
 /-- A `whnfCore` slot is bridged: every success is a reduction. -/
 @[expose] def WhnfCoreBridge (env : Env) (wc : Bool → Nat → Expr → CheckM Expr) : Prop :=

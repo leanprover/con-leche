@@ -20,6 +20,8 @@ element being its own support item (`supportOn_hole`).  A nested container leaf 
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetTheory SetModel Tower
 
 universe w
@@ -110,7 +112,7 @@ end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
 open Sem SetTheory SetModel Tower
 
 universe w
@@ -134,10 +136,10 @@ theorem SupportOn.changeRead {A f g : (Nat → V) → V} (h : SupportOn u ctx pr
 
 /-- **A walked field's reading is accessible**, given that its nested container leaf is. -/
 theorem supportReading {k : NestFieldKind} {nd : Expr}
-    (field : FieldRead E M ψ ctx prog ts d e k nd)
+    (field : FieldRead lim E M ψ ctx prog ts d e k nd)
     (high : ctx.hiAt prog.length ≤ d) (rel : SupportRel u ctx prog R)
     (ok : ∀ σ, R σ σ → FvarsOk M ψ σ e ∧ WellDenotedTy M ψ σ ρ₀ e)
-    (nested : ∀ {b z dep} {Q : SupportFrames V}, FieldLeaf E ctx prog ts b (.nested z) → Frame dep b →
+    (nested : ∀ {b z dep} {Q : SupportFrames V}, FieldLeaf lim E ctx prog ts b (.nested z) → Frame dep b →
       SupportRel u ctx prog Q →
       (∀ σ, Q σ σ → FvarsOk M ψ σ b ∧ WellDenotedTy M ψ σ ρ₀ b) →
       ∃ A, SupportOn u ctx prog Q A (fun σ => eval M ψ σ ρ₀ b) ∧ InvOnF (SupportDepends ctx prog b) A) :
@@ -156,4 +158,4 @@ theorem supportReading {k : NestFieldKind} {nd : Expr}
     | @nested z n us np ni cs cty grp anc kids hd hn hq hc len inst free ha keys mem node run =>
       exact nested (z := z) (.nested hd hn hq hc len inst free ha keys mem node run) fr q h
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

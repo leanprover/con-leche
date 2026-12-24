@@ -28,6 +28,8 @@ the leaf is the point at every level values, as every proof's is.
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open ConLeche.Sem ConLeche.SetModel SetTheory
 open ConLeche (Env Expr Name Level ConstantInfo ConstantVal ρ₀ σ₀ reduceElemName reduceElemTy
   reduceCertVar reduceOpNames)
@@ -69,7 +71,7 @@ theorem reduceOpsS_install (m : EnvModel V env) {cv : ConstantVal} {value' type'
     (hvf : value'.hasFvar = false) (hvb : value'.looseBVarsBounded 0 = true)
     (φ : Name → Nat)
     (hdefeq : ∀ {d : Nat} {a b : Expr},
-      ConLeche.isDefEqCore .verified false env d a b = .ok true → Frame d a → Frame d b →
+      ConLeche.isDefEqCore (.verified lim) false env d a b = .ok true → Frame d a → Frame d b →
       ∀ σ : Nat → V, FvarsOk m.M φ σ a → FvarsOk m.M φ σ b →
         WellDenoted m.M φ σ ρ₀ a → WellDenoted m.M φ σ ρ₀ b →
         eval m.M φ σ ρ₀ a ≠ pt → eval m.M φ σ ρ₀ b ≠ pt →
@@ -77,7 +79,7 @@ theorem reduceOpsS_install (m : EnvModel V env) {cv : ConstantVal} {value' type'
     (hWDv : WellDenoted m.M φ σ₀ ρ₀ value')
     (hmemv : eval m.M φ σ₀ ρ₀ value' ∈ˢ eval m.M φ σ₀ ρ₀ type')
     (hred : reduceOpNames.contains cv.name = true →
-      ConLeche.Semantics.ReducePinRun env
+      ConLeche.Semantics.ReducePinRun lim env
         (env.consC (.axiomInfo ⟨cv.name, cv.levelParams, type'⟩)) cv.name value') :
     ReduceOps (env.consC (.axiomInfo ⟨cv.name, cv.levelParams, type'⟩))
       (MWith m.M cv.name fun _ => eval m.M φ σ₀ ρ₀ value') := by

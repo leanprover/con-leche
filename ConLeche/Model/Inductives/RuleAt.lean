@@ -25,6 +25,8 @@ consume them.
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -96,7 +98,7 @@ end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -104,7 +106,7 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
 
 section
 
-variable {raw : BlockShape} (I : IndSig env block raw env₂)
+variable {raw : BlockShape} (I : IndSig lim env block raw env₂)
 
 /-- The generator's constructor list of class `c` is `I.branches c`. -/
 theorem branchList (c : Fin I.gen.Ms.length) : I.gen.g.ctors.getD c [] = I.branches c := by
@@ -127,7 +129,7 @@ theorem branchAt (c : Fin I.gen.Ms.length) (j : Fin (I.branches c).length) :
 /-- **A stored rule, located**: rule `rl` of the stored recursor `r` is the rule of branch `j`
 of class `c`, with generated right-hand side `gen` and generated type `type`, and the checker's
 facts about both. -/
-structure RuleAt (r : RecShape) (rl : RecRule) where
+structure RuleAt (lim : Nat) (r : RecShape) (rl : RecRule) where
   /-- the recursor's position in the block's recursors -/
   i : Fin I.p.recs.length
   /-- the class the recursor eliminates -/
@@ -151,16 +153,16 @@ structure RuleAt (r : RecShape) (rl : RecRule) where
   bound : gen.looseBVarsBounded 0 = true
   resolved : gen.constsResolve I.bareEnv = true
   defined : gen.allLevelParamsDefined r.cvR.levelParams = true
-  inferred : ∃ ty, inferTypeCore .verified false I.bareEnv 0 gen = .ok ty
+  inferred : ∃ ty, inferTypeCore (.verified lim) false I.bareEnv 0 gen = .ok ty
   /-- the generated recursor type -/
   type : Expr
   generatedTy : classGenRecTy I.gen.g c = some type
-  checkedTy : classConstOk (pureOps .verified) (mkFEnv I.headEnv) {r.cvR with type} = .ok ()
+  checkedTy : classConstOk (pureOps (.verified lim)) (mkFEnv I.headEnv) {r.cvR with type} = .ok ()
   /-- the stored type is the generated one, or the checker compared them -/
-  compareTy : r.cvR.type = type ∨ recTyCheck (pureOps .verified) (mkFEnv I.bareEnv)
+  compareTy : r.cvR.type = type ∨ recTyCheck (pureOps (.verified lim)) (mkFEnv I.bareEnv)
     r.cvR.name r.cvR.levelParams (r.mI + 1) r.cvR.type type = .ok ()
   /-- the stored right-hand side is the generated one, or the checker compared them -/
-  compare : rl.rhs = gen ∨ ruleAgree (pureOps .verified) (mkFEnv I.bareEnv)
+  compare : rl.rhs = gen ∨ ruleAgree (pureOps (.verified lim)) (mkFEnv I.bareEnv)
     r.cvR.name rl.ctor r.cvR.levelParams rl.rhs gen = .ok ()
 
 /-- **Every stored rule of a checked block is located** in the generator's output. -/
@@ -269,10 +271,10 @@ end
 
 section
 
-variable {raw : BlockShape} {I : IndSig env block raw env₂} {r : RecShape} {rl : RecRule}
+variable {raw : BlockShape} {I : IndSig lim env block raw env₂} {r : RecShape} {rl : RecRule}
   {M : Name → List Nat → V} {ψ : Name → Nat} {σ : Nat → V} {ρ : BVarIdx → V}
 
-theorem bareMono (I : IndSig env block raw env₂) (n : Name) (h : (I.headEnv.find? n).isSome) :
+theorem bareMono (I : IndSig lim env block raw env₂) (n : Name) (h : (I.headEnv.find? n).isSome) :
     (I.bareEnv.find? n).isSome := by
   have ⟨cs, eq, _⟩ := consBlockRecsBare_layout I.p 0 (I.out.map fun t => (t.1, t.2.1.nIdx)) I.headEnv
   rw [bareEnv, eq]
@@ -337,7 +339,7 @@ end
 
 section
 
-variable {raw : BlockShape} {I : IndSig env block raw env₂} {r : RecShape} {rl : RecRule}
+variable {raw : BlockShape} {I : IndSig lim env block raw env₂} {r : RecShape} {rl : RecRule}
   {M : Name → List Nat → V} {ψ : Name → Nat} {σ τ : Nat → V} {ρ : BVarIdx → V}
 
 variable (q : I.RuleAt r rl) (scope : ClassGenScoped I.gen.g)
@@ -403,4 +405,4 @@ theorem RuleAt.first (M : Name → List Nat → V) (φ : Name → Nat) :
 
 end
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

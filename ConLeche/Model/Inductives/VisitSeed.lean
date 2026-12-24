@@ -19,12 +19,14 @@ seed key are framed at the root depth and placed at the root valuation at the ca
 (`Visit.lean`) starts the walk of a nested class at its placed seed key.
 -/
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
+
+variable {lim : Nat}
 open Sem SetTheory SetModel Tower
 
 universe w
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {I : IndSig env block raw env₂} {ls : List Nat} {xs : List V}
+  {raw : BlockShape} {I : IndSig lim env block raw env₂} {ls : List Nat} {xs : List V}
 
 /-- The first `nP` values of a fitting recursor prefix fit the block's parameter telescope. -/
 theorem rootFit (m : EnvModel V env) (a : EnvModel V I.E) (ha : a.M = I.heads m.M)
@@ -100,4 +102,4 @@ theorem seedPlaced (m : EnvModel V env) (off : OffBase env m.M)
     have ⟨x, hx, hit⟩ := lv l hl
     exact ok x hx l hit
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

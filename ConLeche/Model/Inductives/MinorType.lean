@@ -19,6 +19,8 @@ passes it to `Algebra.Sound`.
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -61,12 +63,12 @@ end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
 open Sem SetModel SetTheory Tower
 
 universe w
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {I : IndSig env block raw env₂} {M : Name → List Nat → V}
+  {raw : BlockShape} {I : IndSig lim env block raw env₂} {M : Name → List Nat → V}
   {ls : List Nat} {xs fs : List V}
 
 section
@@ -74,7 +76,7 @@ section
 /-- **The opened fields of a minor premise**: constructor `x`'s field binders opened at free
 variables `vs` from depth `d`, their domains `ws` after `targetPiDomsWith`, and fields `fs` of
 matching length, with the scope facts the induction hypotheses' reading needs. -/
-structure MinorArgs (I : IndSig env block raw env₂) (x : ClassCtor)
+structure MinorArgs (lim : Nat) (I : IndSig lim env block raw env₂) (x : ClassCtor)
     (vs ws : List Expr) (d : Nat) (fs : List V) : Prop where
   params : I.p.nP ≤ d
   data : ScB d x.tyN
@@ -92,7 +94,7 @@ structure MinorArgs (I : IndSig env block raw env₂) (x : ClassCtor)
 `r`'s class applied to `as`, whose binders open to `r`'s argument telescope and whose arguments
 evaluate to the indices and major of `r`'s call, under any assignment that agrees with `σ` below
 depth `p`. -/
-inductive HypForm (I : IndSig env block raw env₂) (M : Name → List Nat → V)
+inductive HypForm (lim : Nat) (I : IndSig lim env block raw env₂) (M : Name → List Nat → V)
     (ls : List Nat) (xs : List V) (σ : Nat → V) (p d : Nat)
     (r : RecField V I.gen.Ms.length fs) : Expr → Prop where
   | intro {bs as : List Expr} :
@@ -105,9 +107,9 @@ inductive HypForm (I : IndSig env block raw env₂) (M : Name → List Nat → V
       ∀ ys, FitsS r.args ys →
         as.map (eval (I.heads M) (I.recAssign ls) (setFs τ d ys) ρ₀) =
           (r.call ys).indices ++ [(r.call ys).major]) →
-    HypForm I M ls xs σ p d r (closeTelescope bs d ((I.gen.g.motVar r.cls).mkAppN as))
+    HypForm lim I M ls xs σ p d r (closeTelescope bs d ((I.gen.g.motVar r.cls).mkAppN as))
 
-variable {x : ClassCtor} {vs ws : List Expr} {d : Nat} (a : MinorArgs I x vs ws d fs)
+variable {x : ClassCtor} {vs ws : List Expr} {d : Nat} (a : MinorArgs lim I x vs ws d fs)
 include a
 
 /-- Every generated induction hypothesis type reads, in the shape `HypForm`, the recursive field
@@ -117,7 +119,7 @@ theorem MinorArgs.read (M : Name → List Nat → V) (ls : List Nat) (xs : List 
     (gen : I.gen.g.ihType (d + x.nF + l) vs ws (i, t, n) = some e) :
     ∃ r, I.recField M ls xs x fs (i, t, n) = some r ∧
       I.p.nP + (I.gen.rd.motiveSlot r.cls).getD 0 < d ∧
-      HypForm I M ls xs (setFs (setFs σ₀ 0 xs) d fs) (d + x.nF) (d + x.nF + l) r e := by
+      HypForm lim I M ls xs (setFs (setFs σ₀ 0 xs) d fs) (d + x.nF) (d + x.nF + l) r e := by
   rw [x.calls_eq] at mem
   have ⟨hi, kind⟩ := ClassGen.recs_mem mem
   have ⟨ht, slot⟩ := a.order t n (ClassField.mem_of_getD kind)
@@ -192,7 +194,7 @@ section
 /-- **The induction hypotheses fit**: the minor premise's hypothesis binders admit the
 hypotheses `r.hypothesis f` when `f` inhabits the motive (a type) at every recursive call. -/
 theorem MinorArgs.fit {x : ClassCtor} {vs ws ihs : List Expr} {d : Nat}
-    (a : MinorArgs I x vs ws d fs)
+    (a : MinorArgs lim I x vs ws d fs)
     (gen : (List.range x.calls.length).mapM (fun l =>
       I.gen.g.ihType (d + x.nF + l) vs ws (x.calls.getD l default)) = some ihs)
     (f : Call V I.gen.Ms.length → V)
@@ -248,7 +250,7 @@ theorem minorArgs (scope : ClassGenScoped I.gen.g) (c : Nat)
     (op : openPisAtFvars x.nF x.tyD (I.p.nP + s) = some (vs, res))
     (walk : targetPiDomsWith vs x.tyN = some ws) (len : fs.length = x.nF)
     (dom : ∀ i, i < x.nF → ScB (I.p.nP + s + x.nF) (ws.getD i default)) :
-    MinorArgs I x vs ws (I.p.nP + s) fs := by
+    MinorArgs lim I x vs ws (I.p.nP + s) fs := by
   have ⟨_, order⟩ := scope.order _ _ _ _ slot
   have ⟨count, vars, _⟩ := ScB.openPis op ((scope.tyD _ _ hx).mono (Nat.le_add_right _ s))
   refine ⟨Nat.le_add_right _ _, (scope.tyN _ _ hx).mono (Nat.le_add_right _ _),
@@ -349,4 +351,4 @@ theorem Stored.minor (S : I.Stored) (scope : ClassGenScoped I.gen.g)
 
 end
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim

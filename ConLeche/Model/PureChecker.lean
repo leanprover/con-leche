@@ -31,6 +31,8 @@ about the runs are in `ConLeche/MainTheorem.lean`.
 
 namespace ConLeche
 
+variable {lim : Nat}
+
 open SetTheory
 open ConLeche.Cached (checkDecls checkChallenge)
 
@@ -38,7 +40,7 @@ universe w
 
 /-- **Every stream the checker accepts without allowing axioms has a model in every set theory.** -/
 theorem model_exists (V : Type w) [SetTheory V]
-    (cfg : Cached.Config) (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
+    (cfg : Cached.Config) (hv : cfg.mode = (.verified lim)) (ha : cfg.allowAxioms = false)
     (pins : List NatOpPinSet)
     (ds : Array Declaration)
     (accepted : (checkDecls cfg pins ds).isOk) :
@@ -55,7 +57,7 @@ theorem model_exists (V : Type w) [SetTheory V]
 allow**: in every set theory there is a `model` in which every declaration holds whose non-standard
 axioms all have non-empty types in it.  `pins` is any list of pin sets. -/
 theorem isModelWithAxioms_exists (V : Type w) [SetTheory V]
-    (cfg : Cached.Config) (hv : cfg.mode = .verified) (pins : List NatOpPinSet)
+    (cfg : Cached.Config) (hv : cfg.mode = (.verified lim)) (pins : List NatOpPinSet)
     (ds : Array Declaration) (accepted : (checkDecls cfg pins ds).isOk) :
     ∃ model, IsModelWithAxioms V model (· ∈ ds.toList) := by
   cases ha : cfg.allowAxioms with

@@ -26,7 +26,9 @@ and is inverted by hand) followed by the one rule.
 
 namespace ConLeche.Rules
 
-variable {μ : CheckMode} {eager : Bool} {env : Env} {r : CoreFns}
+variable {lim : Nat}
+
+variable {μ : CoreConfig} {eager : Bool} {env : Env} {r : CoreFns}
 
 /-- `iotaCertsFull` ⇒ `CertsF` (`iotaCertsFull_step_inv`; every slot
 through `hi` and `hd`; task #342 L10). -/
@@ -215,7 +217,7 @@ full-grade type against the ∀'s body is the checker's η check. -/
 theorem etaCert_bridge (hw : WhnfBridge env r.whnf)
     (hd : DefEqBridge env r.defeq) (hi : InferBridge env r.infer) (hio : InferIOBridge env r.inferIO)
     {d : Nat} {ty body b : Expr}
-    (h : etaCert .verified r env d ty body b = .ok true) :
+    (h : etaCert (.verified lim) r env d ty body b = .ok true) :
     DefEq env d (.lam ty body) b := by
   obtain ⟨hneu, tb, ty₂, fb, htb, hwtb, hdty, hdbody, hT2⟩ := etaCert_inv h
   obtain ⟨t₁, ht₁, hdt⟩ := hT2 rfl

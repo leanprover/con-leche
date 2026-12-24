@@ -29,6 +29,8 @@ firing proofs consume `Selected`.
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -60,7 +62,7 @@ end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig
+namespace ConLeche.Model.IndSig lim
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -73,8 +75,8 @@ variable {V : Type w} [SetTheory V] {E : Env} {M : Name → List Nat → V}
 variable {Γ : Nat → Expr → Prop}
 
 /-- An `Opened` application has `Opened` head and argument. -/
-theorem Opened.app {s : Bool} (h : Opened E M φ σ p d (.app f a) Γ s) :
-    Opened E M φ σ p d f Γ false ∧ Opened E M φ σ p d a Γ false := by
+theorem Opened.app {s : Bool} (h : Opened lim E M φ σ p d (.app f a) Γ s) :
+    Opened lim E M φ σ p d f Γ false ∧ Opened lim E M φ σ p d a Γ false := by
   cases h with
   | @intro e _ eq fr inf _ ok =>
     cases e <;> simp only [Expr.ErasedEq] at eq
@@ -83,16 +85,16 @@ theorem Opened.app {s : Bool} (h : Opened E M φ σ p d (.app f a) Γ s) :
     exact ⟨.intro eq.1 ff fn (by simp) (fun l hl => ok l (Rules.LeavesSub.app_fn l hl)),
       .intro eq.2 fa arg (by simp) (fun l hl => ok l (Rules.LeavesSub.app_arg l hl))⟩
 
-theorem Opened.fn {as : List Expr} (h : Opened E M φ σ p d (Expr.mkAppN f as) Γ false) :
-    Opened E M φ σ p d f Γ false := by
+theorem Opened.fn {as : List Expr} (h : Opened lim E M φ σ p d (Expr.mkAppN f as) Γ false) :
+    Opened lim E M φ σ p d f Γ false := by
   induction as generalizing f with
   | nil => exact h
   | cons a as ih => exact (ih (f := .app f a) h).app.1
 
 /-- The checker's typing of an application gives the argument certificates of the rules tier. -/
 theorem inferredArgs {as : List Expr} {T : Expr}
-    (inf : inferTypeCore .verified false E d (Expr.mkAppN f as) = .ok t)
-    (fn : inferTypeCore .verified false E d f = .ok T) (strip : (T.stripPis as.length).isSome = true) :
+    (inf : inferTypeCore (.verified lim) false E d (Expr.mkAppN f as) = .ok t)
+    (fn : inferTypeCore (.verified lim) false E d f = .ok T) (strip : (T.stripPis as.length).isSome = true) :
     ConLeche.Rules.CertsF E d T as := by
   induction as generalizing f T with
   | nil => exact .nil
@@ -110,7 +112,7 @@ theorem inferredArgs {as : List Expr} {T : Expr}
 the constant `n`, the argument values fit the telescope of `n`'s declared type. -/
 theorem Opened.fit {b : EnvModel V E} (inputs : Rules.RulesInputs b φ) {n : Name}
     {us : List Level} {ds : List Expr}
-    (h : Opened E b.M φ σ p d (Expr.mkAppN (.const n us) ds) Γ false)
+    (h : Opened lim E b.M φ σ p d (Expr.mkAppN (.const n us) ds) Γ false)
     (sc : Expr.WScoped p (Expr.mkAppN (.const n us) ds)) :
     ∃ ci, E.find? n = some ci ∧
       ((ci.toConstantVal.type.stripPis ds.length).isSome = true →
@@ -148,16 +150,16 @@ end
 section
 
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {I : IndSig env block raw env₂} {N M : Name → List Nat → V}
+  {raw : BlockShape} {I : IndSig lim env block raw env₂} {N M : Name → List Nat → V}
   {xs : List V} {ls : List Nat}
 
 /-- The application of branch `j`'s constructor to the class's parameters, in the minor premise's
 conclusion, is `Opened` at a fitting prefix. -/
 theorem Stored.ctorCheck (S : I.Stored) (scope : ClassGenScoped I.gen.g)
-    (claims : HarvestClaims I.headEnv (I.heads M) (I.recAssign ls))
+    (claims : HarvestClaims lim I.headEnv (I.heads M) (I.recAssign ls))
     (fit : FitsS (I.recPrefix M ls) xs)
     (c : Fin I.gen.Ms.length) (j : Fin (I.branches c).length) :
-    ∃ d, Opened I.headEnv (I.heads M) (I.recAssign ls) (setFs σ₀ 0 xs) I.p.nP d
+    ∃ d, Opened lim I.headEnv (I.heads M) (I.recAssign ls) (setFs σ₀ 0 xs) I.p.nP d
       (Expr.mkAppN (.const ((I.branches c).get j).cv.name (I.row c).lvls) (I.row c).ds)
       (fun _ _ => True) false := by
   have ⟨_, _, _, form, pre⟩ := S.minorAt scope c j
@@ -211,18 +213,18 @@ end
 section
 
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {I : IndSig env block raw env₂} {M : Name → List Nat → V}
+  {raw : BlockShape} {I : IndSig lim env block raw env₂} {M : Name → List Nat → V}
   {c : Fin I.gen.Ms.length} {ls : List Nat} {xs args fs : List V} {j : Nat} {x : V}
 
 /-- **A class model at a prefix**: a class model of class `c` in the head model whose parameter
 telescope admits the class's parameter arguments at the prefix `xs`. -/
-structure Selected (I : IndSig env block raw env₂) (M : Name → List Nat → V)
+structure Selected (lim : Nat) (I : IndSig lim env block raw env₂) (M : Name → List Nat → V)
     (ls : List Nat) (xs : List V) (c : Fin I.gen.Ms.length) extends
     ClassModel env₂ (I.heads M) (I.row c) where
   scope : ClassGenScoped I.gen.g
   params : FitsS (D.params (toClassModel.assign (I.recAssign ls))) (I.arguments M ls xs c)
 
-namespace Selected
+namespace Selected lim
 
 variable (A : I.Selected M ls xs c)
 
@@ -302,14 +304,14 @@ theorem recover {φ : Name → Nat} (hj : j < A.D.nctors A.t)
     (frame.symm.trans eq)
   exact A.branch.mpr ⟨hj, hy, indices, frame⟩
 
-end Selected
+end Selected lim
 
 end
 
 section
 
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {I : IndSig env block raw env₂} {r : RecShape} {rl : RecRule}
+  {raw : BlockShape} {I : IndSig lim env block raw env₂} {r : RecShape} {rl : RecRule}
   {M N : Name → List Nat → V} {ψ : Name → Nat} {us : List Level} {xs : List V}
 
 /-- A block member's class takes the block's parameters at the block's level parameters. -/
@@ -322,7 +324,7 @@ theorem memberArgs {c : Fin I.gen.Ms.length} (h : (I.row c).member.isSome) :
   | member => exact ⟨rfl, rfl, rfl⟩
   | outside => exact nomatch h
 
-namespace RuleAt
+namespace RuleAt lim
 
 variable (q : I.RuleAt r rl)
 
@@ -418,8 +420,8 @@ theorem parameters (scope : ClassGenScoped I.gen.g) (ag : AgreeOn I.headEnv (I.h
     rw [eval_instLevels_assign hu defn, ← eval_congr_M ag _ res, q.levels, ← hx]
     exact (eval_abstractPrefix xs [] ((ds _ mem).1.mono (hx.symm ▸ le)) (ds _ mem).2).2.symm
 
-end RuleAt
+end RuleAt lim
 
 end
 
-end ConLeche.Model.IndSig
+end ConLeche.Model.IndSig lim
