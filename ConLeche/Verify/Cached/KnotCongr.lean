@@ -236,15 +236,11 @@ theorem isWhnfAnswer_congr (hfe : fe₁.find? = fe₂.find?) :
     isWhnfAnswer fe₁ = isWhnfAnswer fe₂ := by
   funext e; unfold isWhnfAnswer; simp only [hfe]
 
-/-- `isAnswerAt` reads `fe` only through `find?`. -/
-theorem isAnswerAt_congr (hfe : fe₁.find? = fe₂.find?) : isAnswerAt fe₁ = isAnswerAt fe₂ := by
-  funext at' e; unfold isAnswerAt; rw [isWhnfAnswer_congr hfe]
-
 /-- `whnfArgI` reads `fe` only through `find?`. -/
 theorem whnfArgI_congr (hfe : fe₁.find? = fe₂.find?) (h : SlotsEq mode fe₁ fe₂ lv) :
     whnfArgI mode fe₁ eager lv = whnfArgI mode fe₂ eager lv := by
   funext at' d e; rw [whnfArgI.eq_def, whnfArgI.eq_def]
-  simp only [isAnswerAt_congr hfe, h]
+  simp only [isWhnfAnswer_congr hfe, h]
 
 /-- `reduceNatI` reads `fe` only through `find?`. -/
 theorem reduceNatI_congr (hfe : fe₁.find? = fe₂.find?) (h : SlotsEq mode fe₁ fe₂ lv) :

@@ -350,11 +350,6 @@ def isWhnfAnswer (fe : FEnv) (e : Expr) : Bool :=
 @[inline] def isHotM (at' : CoreAt) : CheckCM Bool :=
   if at'.inLoops then hasSpecsM else pure false
 
-/-- Is `e`, which `whnf` answered for `at'` (`whnfArgI`), `whnf`'s answer?  Outside the loop it always
-is. -/
-@[inline] def isAnswerAt (fe : FEnv) (at' : CoreAt) (e : Expr) : Bool :=
-  !at'.inLoops || isWhnfAnswer fe e
-
 /-- Twin of `projCert`, through the index. -/
 def projCertF (fe : FEnv) (c : Name) (args : List Expr) : Bool :=
   match fe.find? c with
@@ -465,8 +460,9 @@ in the cheap mode's memo.  `h` is the term's spine head. -/
 /-- The cached state after a finished chain: its keys `pend` map to the
 answer `v` in the full mode's memo, and those of them whose chain the
 cheap mode takes alike (`pendC`) in the cheap mode's memo.  Each map is
-taken out of the state before the inserts (`memoEI`'s linearity). -/
-@[inline] def storeChain (st : CState) (pend pendC : List Expr) (v : Expr) : CState :=
+taken out of the state before the inserts (`memoEI`'s linearity).  Not inlined: at the call the
+state has been read, and a state that is taken apart there is not reused. -/
+@[noinline] def storeChain (st : CState) (pend pendC : List Expr) (v : Expr) : CState :=
   let mp := st.whnfCoreC
   let st := { st with whnfCoreC := ∅ }
   let st := { st with whnfCoreC := pend.foldl (fun m k => m.insert k v) mp }
@@ -511,12 +507,9 @@ stored (`b`). -/
 (official stores only when not cheap), and a chain without keys has
 nothing to store. -/
 @[inline] def storeChainI (at' : CoreAt) (pend pendC : List Expr) (v : Expr) : CheckCM Unit :=
-  if at'.isCheap || pend.isEmpty then pure () else modify fun st =>
-    if at'.inLoops && !st.loops.specs.isEmpty then
-      let l := st.loops
-      let st := { st with loops := {} }
-      { st with loops := pend.foldl (fun l k => l.storeCore k v) l }
-    else storeChain st pend pendC v
+  if at'.isCheap || pend.isEmpty then pure () else do
+    if ← isHotM at' then modifyLoops fun l => pend.foldl (fun l k => l.storeCore k v) l
+    else modify fun st => storeChain st pend pendC v
 
 /-- The `whnfCore` memo of a mode: the full mode reads `whnfCoreC`, the
 cheap mode `whnfCoreCheapC` (see `whnfCoreLoopI`).  The loops read their own memos, and then the full
@@ -1599,7 +1592,7 @@ def whnfAppI (eager : Bool) (lv : Nat) (depth : Nat) (at' : CoreAt) (opn : Bool)
         | some (.recInfo cv mI rP isK rules) =>
           if iotaNumArgs fa 0 = mI + 1 ∧ us.length = cv.levelParams.length then do
             let faArgs ← pure (getAppArgsArr fa)
-            match ← (if at'.inLoops then ifHypsM (loopIotaI eager lv depth c us cv mI rP isK
+            match ← (if at'.inLoops then ifHypsM (fun _ => loopIotaI eager lv depth c us cv mI rP isK
                   rules fa (Expr.dropArgs (mI + 1 - rP) fa) (pushRange faArgs args (i + 1) args.size))
                 else pure none) with
             | some e'' => pure (.cont e'')
@@ -1628,7 +1621,7 @@ def whnfStuckI (eager : Bool) (lv : Nat) (depth : Nat) (at' : CoreAt) (h e : Exp
     | some (.recInfo cv mI rP isK rules) =>
       if us.length = cv.levelParams.length ∧ mI + 1 ≤ iotaNumArgs e 0 then do
         let args ← pure (getAppArgsArr e)
-        match ← (if at'.inLoops then ifHypsM (loopIotaI eager lv depth c us cv mI rP isK rules
+        match ← (if at'.inLoops then ifHypsM (fun _ => loopIotaI eager lv depth c us cv mI rP isK rules
               (Expr.dropArgs (args.size - (mI + 1)) e) (Expr.dropArgs (args.size - rP) e) args)
             else pure none) with
         | some e'' => pure (.cont e'')
@@ -2536,11 +2529,13 @@ termination_by lv _ _ => (lv, 0, 0, 0)
 decides whether the operation is unfolded, so inside `whnf`'s loop, where the answer for a closed
 argument is not `whnf`'s (`isWhnfAnswer`), `whnf` is asked. -/
 def whnfArgI (eager : Bool) (lv : Nat) (at' : CoreAt) (d : Nat) (e : Expr) : CheckCM Expr := do
-  let w ← if at'.inLoops then whnfInI eager lv d e else whnfI eager lv d e
-  if w.isLit || isOpen e || isAnswerAt fe at' w then pure w
+  if !at'.inLoops then whnfI eager lv d e
   else do
-    let out ← unspecM e
-    outsideM (whnfI eager lv d out)
+    let w ← whnfInI eager lv d e
+    if w.isLit || isOpen e || isWhnfAnswer fe w then pure w
+    else do
+      let out ← unspecM e
+      outsideM (whnfI eager lv d out)
 termination_by (lv, 0, 1, 0)
 
 /-- **The inference entry point**, at the full grade (`io := false`) or

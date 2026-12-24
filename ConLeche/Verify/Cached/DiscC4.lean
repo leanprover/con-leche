@@ -826,7 +826,7 @@ theorem whnfCoreLoopC_spec (ih : SSimC .verified eager env f)
     sym only [conleche_grind, CSOK.chainStored henv, CSOK.chainStored_nil henv,
         CSOK.chainStoredDone henv, CSOK.whnfCore_hit, CSOK.whnfCore_hit_ws henv,
         CSOK.whnfCoreCheap_hit, CSOK.whnfCoreCheap_hit_ws henv] =>
-      vcgen [whnfCoreLoopI.eq_def, storeChainI, whnfCoreLookupI,
+      vcgen [whnfCoreLoopI.eq_def, storeChainI, isHotM_ofCheap_spec c, whnfCoreLookupI,
         whnfCoreStepC_spec ih henv, ihn] <;> finish
 
 /-- The cached head-normalization body answers the chained `whnfCore`:

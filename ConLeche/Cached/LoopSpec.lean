@@ -440,9 +440,9 @@ headed by the recursor `c`. -/
   if (← get).loops.enabled then markHypsGo c e
 
 /-- `x`, where an ι step has produced an induction hypothesis; `none` elsewhere, at the cost of
-the test alone. -/
-@[inline] def ifHypsM {α : Type} (x : CheckCM (Option α)) : CheckCM (Option α) := do
-  if (← get).loops.hyps.isEmpty then pure none else x
+the test alone (`x` is a function so that its arguments are computed only where it runs). -/
+@[inline] def ifHypsM {α : Type} (x : Unit → CheckCM (Option α)) : CheckCM (Option α) := do
+  if (← get).loops.hyps.isEmpty then pure none else x ()
 
 /-- The variable that is the field, in a rule for `Nat.succ` (`openMajorView`): the innermost one,
 where the major premise has been head-normalised (`first`). -/

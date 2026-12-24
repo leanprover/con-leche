@@ -120,7 +120,7 @@ theorem whnfArg_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (il : 
     ArgOK eager env d e w s s' := by
   have hE := hs.loops.lits hh
   rw [whnfArgI.eq_def] at h
-  simp only [CoreAt.inLoops, isAnswerAt, Bool.not_true, Bool.false_or, ↓reduceIte] at h
+  simp only [CoreAt.inLoops, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h
   obtain ⟨w₁, s₁, h₁, h⟩ := run_bind.mp h
   obtain ⟨hr, hfin⟩ := il.inn hs hh he h₁
   have hle := hr.memo.le

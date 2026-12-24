@@ -538,11 +538,7 @@ theorem whnfArgC_spec (ih : SSimC mode eager env f) {at' : CoreAt} (hat : at'.in
     ⦃fun s => s = s₀⦄ whnfArgI mode (mkFEnv env) eager f at' d i
     ⦃fun r s' => CSOK mode eager env s' ∧ (pureFns mode eager env).whnf d i = .ok r ∧
       Expr.WScoped d r; ⊤⦄ := by
-  have hr : whnfArgI mode (mkFEnv env) eager f at' d i =
-      (whnfI mode (mkFEnv env) eager f d i >>= fun w => pure w) := by
-    rw [whnfArgI.eq_def]
-    simp only [isAnswerAt, hat, Bool.not_false, Bool.true_or, Bool.or_true, Bool.false_eq_true, ↓reduceIte]
-  rw [hr, bind_pure]; exact ih.whnf_spec hs hw
+  rw [whnfArgI.eq_def, hat]; exact ih.whnf_spec hs hw
 
 /-- `reduceNatI` simulates its pure original. -/
 theorem reduceNatC_spec (ih : SSimC mode eager env f) {d : Nat} {i : Expr} {s₀ : CState}

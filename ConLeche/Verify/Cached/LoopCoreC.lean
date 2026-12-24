@@ -215,8 +215,8 @@ theorem LStep.of_cold {s s' : CState} (h : ¬ Hot s) (hs' : CSOK .verified eager
   | .done v => v
   | .cont e => e
 
-theorem ifHyps_run {α : Type} {x : CheckCM (Option α)} {o : Option α} {s s' : CState}
-    (h : ifHypsM x s = .ok (o, s')) : (o = none ∧ s = s') ∨ x s = .ok (o, s') := by
+theorem ifHyps_run {α : Type} {x : Unit → CheckCM (Option α)} {o : Option α} {s s' : CState}
+    (h : ifHypsM x s = .ok (o, s')) : (o = none ∧ s = s') ∨ x () s = .ok (o, s') := by
   unfold ifHypsM at h
   replace h := run_get_bind.mp h
   split at h
@@ -299,7 +299,7 @@ theorem iotaBoth_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (il :
     (he : LTm s.loops.specs d (mkAppN (.const c us) args.toList))
     (he' : LTm s.loops.specs d (mkAppN (.const c us) pre.toList))
     (h : (do
-        match ← ifHypsM (loopIotaI .verified (mkFEnv env) eager f d c us cv mI rP isK rules
+        match ← ifHypsM (fun _ => loopIotaI .verified (mkFEnv env) eager f d c us cv mI rP isK rules
           (mkAppN (.const c us) (args.toList.take (mI + 1))) (mkAppN (.const c us) pn)
           args) with
         | some e'' => (pure (.cont e'') : CheckCM WhnfStep)
@@ -416,7 +416,7 @@ theorem whnfApp_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (il : 
           | some (.recInfo cv mI rP isK rules) =>
             if iotaNumArgs fa 0 = mI + 1 ∧ us.length = cv.levelParams.length then do
               let faArgs ← pure (getAppArgsArr fa)
-              match ← (if at'.inLoops then ifHypsM (loopIotaI .verified (mkFEnv env) eager f d c us cv mI rP isK
+              match ← (if at'.inLoops then ifHypsM (fun _ => loopIotaI .verified (mkFEnv env) eager f d c us cv mI rP isK
                     rules fa (Expr.dropArgs (mI + 1 - rP) fa) (pushRange faArgs args (i + 1) args.size))
                   else pure none) with
               | some e'' => pure (.cont e'')
@@ -1070,18 +1070,19 @@ theorem LoopOK.storePend {v : Expr} : ∀ (pend : List Expr) {l : LoopState}, Lo
 theorem storeChain_cold {pend pendC : List Expr} {v : Expr} {u : Unit} {s s' : CState} (hn : ¬ Hot s)
     (h : storeChainI .loops pend pendC v s = .ok (u, s')) :
     storeChainI .full pend pendC v s = .ok (u, s') ∧ ¬ Hot s' := by
-  have he : s.loops.specs.isEmpty = true := by rw [Classical.not_not.mp hn]; rfl
   unfold storeChainI at h ⊢
   cases hp : pend.isEmpty with
   | true =>
     simp only [hp, Bool.or_true, ↓reduceIte] at h ⊢
     obtain ⟨rfl, rfl⟩ := run_pure.mp h; exact ⟨rfl, hn⟩
   | false =>
-    simp only [hp, CoreAt.isCheap, CoreAt.inLoops, Bool.or_false, Bool.false_eq_true, ↓reduceIte] at h ⊢
+    simp only [hp, CoreAt.isCheap, Bool.or_false, Bool.false_eq_true, ↓reduceIte] at h ⊢
+    obtain ⟨b, s₁, h₁, h⟩ := run_bind.mp h
+    obtain ⟨rfl, hb⟩ := isHotM_loops h₁
+    rw [ite_eq_right (fun h => hn (hb.mp h))] at h
+    refine ⟨run_bind.mpr ⟨false, s, rfl, h⟩, ?_⟩
     have h' := Except.ok.inj h
     injection h' with _ h'
-    simp only [he, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte] at h'
-    refine ⟨by show Except.ok _ = _; rw [← h']; rfl, ?_⟩
     rw [← h']; exact hn
 
 /-- Storing the keys of a chain that has ended with `v`. -/
@@ -1089,15 +1090,14 @@ theorem storeChain_run {pend pendC : List Expr} {v : Expr} {u : Unit} {s s' : CS
     (hs : CSOK .verified eager env s) (hh : Hot s) (hv : SpecOK s.loops.specs v 0)
     (hp : ∀ k ∈ pend, KeyOK eager env v s k) (h : storeChainI .loops pend pendC v s = .ok (u, s')) :
     LStep .verified eager env s s' ∧ s'.loops.specs = s.loops.specs := by
-  have hne : s.loops.specs.isEmpty = false := Array.isEmpty_eq_false_iff.mpr hh
   unfold storeChainI at h
   split at h
   · obtain ⟨rfl, rfl⟩ := run_pure.mp h; exact ⟨.refl hs, rfl⟩
-  have h' := Except.ok.inj h
-  injection h' with _ h'
-  simp only [CoreAt.inLoops, hne, Bool.not_false, Bool.and_self, ↓reduceIte] at h'
+  obtain ⟨b, s₁, h₁, h⟩ := run_bind.mp h
+  obtain ⟨rfl, hb⟩ := isHotM_loops h₁
+  rw [ite_eq_left (hb.mpr hh)] at h
+  obtain rfl := run_modifyLoops.mp h
   obtain ⟨h₁, h₂, h₃⟩ := LoopOK.storePend pend hs.loops fun k hk => ⟨(hp k hk).ok, hv, (hp k hk).le⟩
-  rw [← h']
   exact ⟨⟨hs.setLoops h₁, by show SpecsLe _ _; rw [h₂]; exact .refl _, fun _ => h₃⟩, h₂⟩
 
 /-- **`whnfCore`'s loop inside `whnf`'s.** -/
