@@ -610,9 +610,10 @@ theorem loopIota_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (il :
     (hc : env.find? c = some (.recInfo cv mI rP isK rules)) {args : Array Expr}
     (hk : mI + 1 ≤ args.size) {o : Option Expr} {s s' : CState} (hs : CSOK .verified eager env s)
     (hh : Hot s ∨ isOpen (mkAppN (.const c us) args.toList) = false)
-    (he : LTm s.loops.specs d (mkAppN (.const c us) args.toList))
+    (he : LTm s.loops.specs d (mkAppN (.const c us) args.toList)) {pn : List Expr}
+    (hpn : rP ≤ mI → pn = args.toList.take rP)
     (h : loopIotaI .verified (mkFEnv env) eager f d c us cv mI rP isK rules
-      (mkAppN (.const c us) (args.toList.take (mI + 1))) (mkAppN (.const c us) (args.toList.take rP)) args s =
+      (mkAppN (.const c us) (args.toList.take (mI + 1))) (mkAppN (.const c us) pn) args s =
         .ok (o, s')) :
     ContOK eager env (mkAppN (.const c us) args.toList) o s s' ∧ (¬ Hot s' → o = none ∧ s = s') := by
   have hargs : ∀ a ∈ args.toList, LTm s.loops.specs d a := by
@@ -629,11 +630,22 @@ theorem loopIota_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (il :
   rw [loopIotaI.eq_def] at h
   replace h := run_get_bind.mp h
   simp only at h
-  cases hix : s.loops.specIx[(mkAppN (.const c us) (args.toList.take rP), 0)]? with
+  cases hix : s.loops.specIx[(mkAppN (.const c us) pn, 0)]? with
   | some i =>
     simp only [hix] at h
     obtain ⟨sr, hi, hp, hk0, hok, hout⟩ := hs.loops.specIx _ _ _ hix
     have hh : Hot s := fun h => by rw [h] at hi; exact nomatch hi
+    obtain rfl : pn = args.toList.take rP := by
+      -- the hit is a recursor specialised to a prefix of `c`
+      refine hpn ?_
+      have hw := hs.loops.specs i sr hi
+      obtain ⟨cv', hc', -, -⟩ := hw.stored
+      have h₁ := hw.out
+      rw [hout, unspec_mkAppN (by trivial)] at h₁
+      obtain ⟨hcn, -, -⟩ := mkAppN_const_inj h₁
+      rw [← hcn, hc] at hc'
+      injection Option.some.inj hc' with _ h₂ h₃
+      rw [h₂, h₃]; exact hw.le
     have hterm : sr.term ((args.extract rP args.size).toList.map (unspec s.loops.specs)) =
         unspec s.loops.specs (mkAppN (.const c us) args.toList) := by
       rw [hext, hue, SpecRec.term]
