@@ -1,4 +1,4 @@
---#export loopTuple loopOpen loopRespec loopStuck loopStuckSucc loopBigLit loopK loopStruct loopStuckArg loopSuccField loopInduct loopArity loopClash
+--#export loopTuple loopOpen loopRespec loopStuck loopStuckSucc loopBigLit loopK loopStruct loopStuckArg loopSuccField loopPartialOp loopInduct loopArity loopClash
 /- End-to-end fixture (task #682): the partial evaluation of loops
    (`--loop-partial-evaluation`, `ConLeche/Cached/LoopSpec.lean`), one theorem or
    inductive type per corner.  Accepted with the flag on and off.
@@ -22,6 +22,8 @@
      rule has reduced: the answer has the scrutinee as it was.
    * `loopSuccField`: a loop that matches on `x + 1`, where `x` is `1 + 1`: the field is the
      literal `2`.
+   * `loopPartialOp`: a loop whose value is `Nat.add Nat.zero`, applied to `Nat.zero`: the
+     answer is the literal `0`, not `Nat.zero`, which the operation's definition gives.
    * `loopInduct`, `loopArity`: a constructor's and a type former's telescope computed by
      a loop: what the environment stores must mention no specialised recursor.
    * `loopClash`: a definition under the name of the first specialised recursor's
@@ -78,6 +80,9 @@ def preds : List Nat → List Nat
     | 0 => []
     | y + 1 => y :: preds xs
 
+noncomputable def addZeroAfter (n : Nat) : Nat → Nat :=
+  Nat.rec (motive := fun _ => Nat → Nat) (Nat.add Nat.zero) (fun _ ih => ih) n
+
 def Arrows : Nat → Type → Type
   | 0, A => A
   | n + 1, A => Nat → Arrows n A
@@ -116,6 +121,7 @@ elab "#thm " n:ident " : " t:term " := " v:term : command => liftTermElabM do
     Nat.rec (motive := fun _ => Nat) 0 (fun n _ => n) (fstId 6 q) = q.1.pred :=
   fun q : Nat × Nat => Eq.refl q.1.pred
 #thm loopSuccField : preds [1 + 1, 3, 2 + 2, 0] = [2, 3, 4, 0] := Eq.refl [2, 3, 4, 0]
+#thm loopPartialOp : Nat.succ (addZeroAfter 5 Nat.zero) = 1 := Eq.refl 1
 
 run_cmd liftCoreM <| withOptions (debug.skipKernelTC.set · true) do
   let nat := mkConst ``Nat

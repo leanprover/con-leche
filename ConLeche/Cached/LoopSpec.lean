@@ -397,10 +397,10 @@ the test alone. -/
 @[inline] def ifHypsM {α : Type} (x : CheckCM (Option α)) : CheckCM (Option α) := do
   if (← get).loops.hyps.isEmpty then pure none else x
 
-/-- `x`, where the declaration has a hot definition or `e` is open; `y` elsewhere, at the cost of
-the test alone. -/
+/-- `x`, where the declaration has specialised a recursor or `e` is open; `y` elsewhere, at the
+cost of the test alone. -/
 @[inline] def ifHotM {α : Type} (e : Expr) (x y : CheckCM α) : CheckCM α := do
-  if isOpen e || !(← get).loops.hot.isEmpty then x else y
+  if isOpen e || !(← get).loops.specs.isEmpty then x else y
 
 /-- The variable that is the field, in a rule for `Nat.succ`: the innermost one. -/
 def ruleNatVar (ctor : Name) : Option Nat := if ctor == natSuccName then some 0 else none
@@ -417,9 +417,19 @@ def inBodyM (v : Option Nat) (x : CheckCM Expr) : CheckCM Expr := do
   modifyLoops fun l => { l with openCoreC := c, openWhnfC := w, natVar := v₀ }
   pure r
 
-/-- An operation the core computes on literals. -/
-def computedOnLits (c : Name) : Bool :=
-  (NatBinOp.ofName? c).isSome || nameIsC c byteArraySizeName || nameIsC c byteArrayGetAsNatName
+/-- The number of arguments of an operation the core computes on literals. -/
+def litOpArity? (c : Name) : Option Nat :=
+  if (NatBinOp.ofName? c).isSome || nameIsC c byteArrayGetAsNatName then some 2
+  else if nameIsC c byteArraySizeName then some 1
+  else none
+
+/-- An operation the core computes on literals, `c` applied to `nargs` arguments, that is not to be
+unfolded yet in a loop's rule: an argument is a variable there (`opn`) or missing, and can be a
+literal once the rule fires. -/
+def isPendingLitOp (opn : Bool) (c : Name) (nargs : Nat) : Bool :=
+  match litOpArity? c with
+  | some n => opn || nargs < n
+  | none => false
 
 /-- Add the definitions `e` mentions to a set (a memoised walk). -/
 def calleesGo (find? : Name → Option ConstantInfo) (e : Expr) :

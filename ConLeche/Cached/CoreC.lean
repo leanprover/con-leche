@@ -243,14 +243,16 @@ def openMajorView (v : MajorView) : CheckCM MajorView := do
     else pure v
   | _ => pure v
 
-/-- Is the answer of `whnf`'s loop stuck on a major premise or a projection's scrutinee?  The
-loops keep what they have reduced it to, `whnf` answers with the term as it was. -/
+/-- Is the answer of `whnf`'s loop stuck on a major premise or a projection's scrutinee, or on an
+operation the loop leaves alone (`isPendingLitOp`)?  The loops keep what they have reduced a premise
+to, `whnf` answers with the term as it was. -/
 def isStuckAnswer (fe : FEnv) (e : Expr) : Bool :=
   match Expr.getAppFn e with
   | .proj .. => true
   | .const c _ =>
     match fe.find? c with
     | some (.recInfo ..) | none => true
+    | some (.defnInfo ..) => (litOpArity? c).isSome
     | _ => false
   | _ => false
 
@@ -1307,12 +1309,12 @@ def hotValueI (eager : Bool) (lv : Nat) (depth : Nat) (n : Name) (us : List Leve
 termination_by (lv, 28, 0, 0)
 
 /-- **δ in `whnf`**: a hot definition through its normalised value, any other one as it is stored
-(`unfoldDefinitionI`).  Inside the normalisation of a rule, an operation the core computes on
-literals is left alone: its arguments are variables there, which will be literals. -/
+(`unfoldDefinitionI`).  An operation the core computes on literals is left alone until its
+arguments are there (`isPendingLitOp`). -/
 def unfoldLoopI (eager : Bool) (lv : Nat) (depth : Nat) (e : Expr) : CheckCM (Option Expr) := do
   match Expr.getAppFn e with
   | .const n us =>
-    if isOpen e && computedOnLits n then pure none
+    if isPendingLitOp (isOpen e) n (iotaNumArgs e 0) then pure none
     else if (← get).loops.hot.contains n then
       match fe.find? n with
       | some (.defnInfo cv _ _) =>
