@@ -86,7 +86,7 @@ theorem checkBlockTeleS_spec (henv : EnvWF env) {nP : Nat}
       WScoped 0 v.1.type; ⊤⦄ := by
   sym only [conleche_grind, checkBlockTele.eq_1, unwrapOr] =>
     vcgen [checkBlockTele, unwrapOr, checkConstantValS_spec (lim := lim) henv hs,
-      checkSumTeleS_spec (env := env)] <;> finish
+      checkSumTeleS_spec (lim := lim) (env := env)] <;> finish
 
 theorem checkBlockTelesS_spec (henv : EnvWF env) {nP : Nat} :
     ∀ {mss : List MemberShape} {s₀ : CState}, CSOK (.verified lim) false env s₀ →
@@ -229,7 +229,7 @@ theorem ruleR_infer_simG {envR : Env} (henvR : EnvWF envR)
   rw [flushC_run] at hfl₀
   injection hfl₀ with hfl₀
   obtain rfl : s₀.flushed = s₀' := congrArg Prod.snd hfl₀
-  have hs₀' : CSOK (.verified lim) false envR s₀.flushed := flushC_csok hs.levels
+  have hs₀' : CSOK (.verified lim) false envR s₀.flushed := flushC_csok hs.levels hs.limit
   obtain ⟨t, s₁, hinf, hr⟩ := bindC_ok hr
   obtain ⟨hs₁, hF, hwt⟩ := triple_iff_run.mp (opI_spec henvR hs₀' hw) t s₁ hinf
   obtain ⟨u, s₂, hfl, hr⟩ := bindC_ok hr
@@ -237,7 +237,7 @@ theorem ruleR_infer_simG {envR : Env} (henvR : EnvWF envR)
   injection hfl with hfl
   obtain rfl : s₁.flushed = s₂ := congrArg Prod.snd hfl
   obtain ⟨rfl, rfl⟩ := pureC_ok hr
-  exact ⟨flushC_csok hs₁.levels, t, relEC_diag t hwt, hF⟩
+  exact ⟨flushC_csok hs₁.levels hs₁.limit, t, relEC_diag t hwt, hF⟩
 
 /-! ## 4. The assembly -/
 
