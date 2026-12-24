@@ -35,23 +35,26 @@ open Frontend Olean Cached
 
 /-- **A theorem read as a hole has the hole's constant**: `holeRecord` keeps a record's
 constants, or reads a theorem's statement as an axiom's. -/
-theorem holeRecord_constants (uses : Declaration → Array Name) (d : Declaration) :
-    (Driver.holeRecord uses d).constants = d.constants ∨
-      ∃ cv v, d = .thmDecl cv v ∧ (Driver.holeRecord uses d).constants = [.axiomInfo cv] := by
+theorem holeRecord_constants (holes : Std.HashSet Nat) (d : Declaration) :
+    (Driver.holeRecord holes d).constants = d.constants ∨
+      ∃ cv v, d = .thmDecl cv v ∧ (Driver.holeRecord holes d).constants = [.axiomInfo cv] := by
   cases d with
   | thmDecl cv v =>
-    by_cases hc : (!builtinAxiomName cv.name && (uses (.thmDecl cv v)).contains sorryAxName) = true
-    · right
-      simp only [Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at hc
-      have h1 : cv.name ≠ quotSoundName := fun e => by simp [builtinAxiomName, e] at hc
-      have h2 : cv.name ≠ sorryAxName := fun e => by simp [builtinAxiomName, e] at hc
-      refine ⟨cv, v, rfl, ?_⟩
-      have e : Driver.holeRecord uses (.thmDecl cv v) = .axiomDecl cv := by
-        simp only [Driver.holeRecord, hc.1, hc.2, Bool.not_false, Bool.and_self, ↓reduceIte]
-      rw [e]
-      simp [Declaration.constants, h1, h2]
-    · left
-      simp only [Driver.holeRecord, hc, Bool.false_eq_true, ↓reduceIte]
+    cases v with
+    | bvar code =>
+      by_cases hc : (!builtinAxiomName cv.name && holes.contains code) = true
+      · right
+        simp only [Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at hc
+        have h1 : cv.name ≠ quotSoundName := fun e => by simp [builtinAxiomName, e] at hc
+        have h2 : cv.name ≠ sorryAxName := fun e => by simp [builtinAxiomName, e] at hc
+        refine ⟨cv, _, rfl, ?_⟩
+        have e : Driver.holeRecord holes (.thmDecl cv (.bvar code)) = .axiomDecl cv := by
+          simp only [Driver.holeRecord, hc.1, hc.2, Bool.not_false, Bool.and_self, ↓reduceIte]
+        rw [e]
+        simp [Declaration.constants, h1, h2]
+      · left
+        simp only [Driver.holeRecord, hc, Bool.false_eq_true, ↓reduceIte]
+    | _ => left; rfl
   | _ => left; rfl
 
 /-- An axiom at a name no built-in axiom has passes the reserved names' check as a definition,
@@ -61,17 +64,16 @@ theorem basisNamesOk_axiom {cv : ConstantVal} (h : builtinAxiomName cv.name = fa
   have h1 : cv.name ≠ quotSoundName := fun e => by simp [builtinAxiomName, e] at h
   simp [basisNamesOk, h1]
 
-theorem basisNamesOk_holeRecord (uses : Declaration → Array Name) (d : Declaration) :
-    basisNamesOk (Driver.holeRecord uses d) = basisNamesOk d := by
-  cases d with
-  | thmDecl cv v =>
-    simp only [Driver.holeRecord]
-    split
+theorem basisNamesOk_holeRecord (holes : Std.HashSet Nat) (d : Declaration) :
+    basisNamesOk (Driver.holeRecord holes d) = basisNamesOk d := by
+  unfold Driver.holeRecord
+  split
+  · split
     · rename_i hc
       simp only [Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at hc
       rw [basisNamesOk_axiom hc.1]; rfl
     · rfl
-  | _ => rfl
+  · rfl
 
 theorem basisNamesOk_sideRecord (d : Declaration) :
     basisNamesOk (sideRecord d) = basisNamesOk d := by
@@ -113,15 +115,15 @@ theorem chalChecked_inputStored {R : Roots} (hR : R.bare = R) {C : Name} {jobs :
     {lenient homes : Bool} {fs : FS} {rd : OleanRead} {hs hs' : HS}
     (h : (readOleansAt R #[C] none jobs pace lenient homes : ModelIO _) fs hs (.ok (.ok rd)) hs')
     {cfg : Cached.Config} {pins : List NatOpPinSet} {pre : PreludeIx}
-    {envS : Env} {J : Option Solution} {n : Nat} {fe : FEnv}
-    (run : DeclsRun cfg pins J (Driver.chalChecked pre envS R fs rd).toList
+    {envS : Env} {holes : Std.HashSet Nat} {J : Option Solution} {n : Nat} {fe : FEnv}
+    (run : DeclsRun cfg pins J (Driver.chalChecked pre envS holes R fs rd).toList
       (0, mkFEnv Env.empty) (n, fe)) :
     RecordsStored (closureConstants R fs #[C]) fe.env := by
   have hfill : ∀ (F : Expr → Expr) d, (fillDecl F d).constants = d.constants := by
     intro F d; cases d <;> rfl
   refine inputStored_of hR h (pre := pre) (used := Driver.usedOf (some (R.path, rd)))
     (g := fun d => fillDecl (Driver.fillOf R fs rd.values)
-      (sideRecord (Driver.holeRecord (Driver.usedOf (some (R.path, rd))) d)))
+      (sideRecord (Driver.holeRecord holes d)))
     (declsRun_recordsStored run) (fun d hd => ?_) (declsRun_basisNamesOk run) (fun d => ?_)
     (fun d => ?_)
   · exact Array.mem_toList_iff.mpr
@@ -129,7 +131,7 @@ theorem chalChecked_inputStored {R : Roots} (hR : R.bare = R) {C : Name} {jobs :
   · rw [show ∀ x, basisNamesOk (fillDecl (Driver.fillOf R fs rd.values) x) = basisNamesOk x by
       intro x; cases x <;> rfl, basisNamesOk_sideRecord, basisNamesOk_holeRecord]
   · refine StoredAs.covers_trans
-      (covers_stmt (holeRecord_constants (Driver.usedOf (some (R.path, rd))) d)) ?_
+      (covers_stmt (holeRecord_constants holes d)) ?_
     rw [hfill]
     exact covers_stmt (constants_sideRecord _)
 
@@ -191,7 +193,7 @@ theorem Driver.runArgs_compare_stored {T D c s : String} {C S : Name} {fs : FS} 
         (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs #[C]) fe.env ∧
       ∀ m, InClosure (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs #[C] m →
         ∃ d, ViewOf (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs m d := by
-  obtain ⟨pre, rdC, rdS, n, fe, -, ⟨hs₁, hs₂, hrd⟩, -, hS, hrun, hvals⟩ :=
+  obtain ⟨pre, rdC, rdS, holes, n, fe, -, ⟨hs₁, hs₂, hrd⟩, -, hS, hrun, hvals⟩ :=
     Driver.runArgs_compare_accept hc hsol h
   refine ⟨_, _, _, n, fe, hS, hrun, ?_⟩
   have e := Driver.CmpReq.chalRoots_trustedOr

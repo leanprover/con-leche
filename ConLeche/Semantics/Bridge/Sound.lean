@@ -20,7 +20,7 @@ takes.
 namespace ConLeche.Semantics
 open ConLeche.Verify
 
-variable {pins : List NatOpPinSet}
+variable {allow : Bool} {pins : List NatOpPinSet}
 
 /-- **The `.indDecl` dispatch at the run level, at k members**: the
 kernel's own case split (`readBlock`), with the uniform arm recorded
@@ -40,8 +40,8 @@ relation records the recursor stage as one opaque conjunct
 (`checkBlockRec … = .ok rs`). -/
 theorem checkDeclRun_ofEnvFactsK {env env₂ : Env}
     {d : Declaration}
-    (h : checkDecl .verified (pureOps .verified) pins env d = .ok env₂) :
-    DeclRun (DeclIndRunDispatchK env) env d env₂ :=
+    (h : checkDecl .verified (pureOps .verified) allow pins env d = .ok env₂) :
+    DeclRun (DeclIndRunDispatchK env) allow env d env₂ :=
   checkDeclRun_of
     (fun {block nP} hh => by
       simp only [checkDeclKind] at hh

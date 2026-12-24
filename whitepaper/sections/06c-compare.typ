@@ -225,13 +225,13 @@ environment with $t$ has no model at all.
   con-leche compares two `lean4export` files,
   `con-leche --compare CHALLENGE.ndjson SOLUTION.ndjson`. It checks
   the solution's file in full, then the challenge's file
-  #src("ConLeche/Cached/Decls.lean", 99, 105)[with the solution's environment justifying its holes].
+  #src("ConLeche/Cached/Decls.lean", 104, 110)[with the solution's environment justifying its holes].
   It compares compiled modules by the same rule,
   `con-leche --olean --compare CHALLENGE SOLUTION`: the solution's
   closure is checked in full, then the challenge's closure, read from
   the trusted directories alone, is checked in full with its holes
   justified by the solution's environment; what that closure holds
-  #src("ConLeche/Verify/CompareInput.lean", 140, 143)[depends only on the files below the trusted directories],
+  #src("ConLeche/Verify/CompareInput.lean", 142, 145)[depends only on the files below the trusted directories],
   so an accepted run speaks of the trusted files alone. In both modes,
   everything the challenge imports is part of what is checked.
 
@@ -260,11 +260,11 @@ environment with $t$ has no model at all.
   The proof takes a shared inductive block whole: every constant of
   the block gets the solution model's set, and the block's laws read
   only shared constants. It renames
-  #src("ConLeche/Model/Solution.lean", 17, 26)[the solution's model to the challenge's level-parameter names]
+  #src("ConLeche/Model/Solution.lean", 18, 27)[the solution's model to the challenge's level-parameter names]
   and follows the challenge's check:
-  #src("ConLeche/Model/Solution/Fold.lean", 18, 26)[a shared record takes the solution's sets, a justified hole the solution's value, any other record its own step].
+  #src("ConLeche/Model/Solution/Fold.lean", 16, 24)[a shared record takes the solution's sets, a justified hole the solution's value, any other record its own step].
   The capstone
-  #src("ConLeche/Model/Solution.lean", 122, 130)[states] @thm:cmp-model
+  #src("ConLeche/Model/Solution.lean", 131, 139)[states] @thm:cmp-model
   for the checker's functions: if `checkDecls` accepts the solution's
   records and `checkChallenge` accepts the challenge's with them, the
   challenge's own constants have a model.

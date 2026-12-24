@@ -61,7 +61,7 @@ structure Run (pins : List NatOpPinSet) (sp : Roots) (fs : FS) where
   w : Name → WorkerRead
   jobs : Name → Nat
   facts : ∀ M ∈ C.map (·.1), WorkerFacts pins (look M) fs M (jobs M) (w M) (x M)
-  run : ∀ M ∈ C.map (·.1), PureRun pins (ownDecls (look M) fs M (w M))
+  run : ∀ M ∈ C.map (·.1), PureRun false pins (ownDecls (look M) fs M (w M))
     (streamEnv (w M).reach.ctx.toList)
     (streamEnv (ownDecls (look M) fs M (w M)) (streamEnv (w M).reach.ctx.toList))
 

@@ -729,33 +729,6 @@ theorem indRecord {i : Nat} (hok : ∀ j ≤ i, LocalOk pins dev j) {j : Nat} (h
     have h2 := hfr c (mem_recsC.mpr ⟨p, hp, hc'⟩)
     exact ⟨own_find?_of_decl hnd hp hc', by simp [homeOf, h2]⟩
 
-theorem Expr.constsAll_and {p q : Name → Prop} :
-    ∀ {e : Expr}, Expr.constsAll p e → Expr.constsAll q e → Expr.constsAll (fun n => p n ∧ q n) e := by
-  intro e
-  induction e with
-  | bvar _ => exact fun _ _ => trivial
-  | sort _ => exact fun _ _ => trivial
-  | const n _ => exact fun a b => ⟨a, b⟩
-  | lit l =>
-    cases l with
-    | natVal _ => exact fun ⟨a1, a2, a3⟩ ⟨b1, b2, b3⟩ => ⟨⟨a1, b1⟩, ⟨a2, b2⟩, ⟨a3, b3⟩⟩
-    | strVal _ =>
-      exact fun ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14⟩
-          ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14⟩ =>
-        ⟨⟨a1, b1⟩, ⟨a2, b2⟩, ⟨a3, b3⟩, ⟨a4, b4⟩, ⟨a5, b5⟩, ⟨a6, b6⟩, ⟨a7, b7⟩, ⟨a8, b8⟩,
-          ⟨a9, b9⟩, ⟨a10, b10⟩, ⟨a11, b11⟩, ⟨a12, b12⟩, ⟨a13, b13⟩, ⟨a14, b14⟩⟩
-    | byteArrayVal _ =>
-      exact fun ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12⟩
-          ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12⟩ =>
-        ⟨⟨a1, b1⟩, ⟨a2, b2⟩, ⟨a3, b3⟩, ⟨a4, b4⟩, ⟨a5, b5⟩, ⟨a6, b6⟩, ⟨a7, b7⟩, ⟨a8, b8⟩,
-          ⟨a9, b9⟩, ⟨a10, b10⟩, ⟨a11, b11⟩, ⟨a12, b12⟩⟩
-  | fvar _ _ ih => exact ih
-  | app _ _ ihf iha => exact fun ⟨a, b⟩ ⟨c, d⟩ => ⟨ihf a c, iha b d⟩
-  | lam _ _ ih1 ih2 => exact fun ⟨a, b⟩ ⟨c, d⟩ => ⟨ih1 a c, ih2 b d⟩
-  | forallE _ _ ih1 ih2 => exact fun ⟨a, b⟩ ⟨c, d⟩ => ⟨ih1 a c, ih2 b d⟩
-  | letE _ _ _ ih1 ih2 ih3 => exact fun ⟨a, b, c⟩ ⟨d, e, f⟩ => ⟨ih1 a d, ih2 b e, ih3 c f⟩
-  | proj _ _ _ ih => exact fun ⟨a, b⟩ ⟨c, d⟩ => ⟨⟨a, c⟩, ih b d⟩
-
 theorem EntryScopedP.and {p q : Name → Prop} {C : Env} {n : Name} {ci : ConstantInfo}
     (hp : EntryScopedP p C n ci) (hq : EntryScopedP q C n ci) :
     EntryScopedP (fun d => p d ∧ q d) C n ci := by

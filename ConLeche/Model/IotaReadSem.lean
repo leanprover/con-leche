@@ -16,7 +16,7 @@ the constructor's up to equivalent levels (`Expr.lvlEq`) and up to consumed anno
 (`annEq`).  On values:
 
 * `eval_lvlEq`: terms equal up to equivalent levels have one value;
-* `annEq_mem`: where the annotated domain is graded (`WellDenoted`, its application clauses), a
+* `annEq_mem`: where the annotated domain is a graded type (`WellDenoted`, `IsTy`), a
   member of the consumed domain is a member of the annotated one — the annotation is the
   identity on a type (`annIdent`, its definition's own law);
 * `fitsS_lvlEq`, `fitsS_annEq`: a fit of the consumed domains is a fit of the annotated ones.
@@ -129,42 +129,27 @@ theorem mem_of_appliesTo_lamV {A a : V} {F : V → V} (hne : lamV A F ≠ pt)
 /-- **An annotation's value**: its definition's value at the levels of its use. -/
 theorem ann_value {n : Name} {a : Nat} (hid : annIdent env.find? n a = true) (k : Nat) :
     ∃ cv v hint, env.find? n = some (.defnInfo cv v hint) ∧
-      ConLeche.annIdentVal env.find? cv.levelParams a v = true ∧
+      ConLeche.annIdentVal cv.levelParams a v = true ∧
       m.M n [k] = eval m.M (ConLeche.Level.assign cv.levelParams [k]) σ₀ ρ₀ v := by
   obtain ⟨cv, v, hint, hn, hv⟩ := ConLeche.annIdent_inv hid
   exact ⟨cv, v, hint, hn, hv, (m.defn n cv v hint hn [k]).1⟩
 
-/-- **An annotation of arity two applies as the identity**: where its two applications apply,
-its application to a type `A` with a member and anything it applies to is `A`. -/
+/-- **An annotation of arity two applies as the identity** where the result is a type: an application
+of the point is the point, which is no type, so neither function is the point, and a function that is
+not the point applies to members of its domain only.  In particular the second argument is a member of
+the domain it is asked in, whatever that is. -/
 theorem ann2_app {n : Name} (hid : annIdent env.find? n 2 = true) {k : Nat} {A B : V}
-    (h1 : AppliesTo (m.M n [k]) A) (h2 : AppliesTo (app (m.M n [k]) A) B) {x : V}
-    (hx : x ∈ˢ A) : app (app (m.M n [k]) A) B = A := by
+    (h1 : AppliesTo (m.M n [k]) A) (h2 : AppliesTo (app (m.M n [k]) A) B)
+    (hty : IsTy (app (app (m.M n [k]) A) B)) : app (app (m.M n [k]) A) B = A := by
   obtain ⟨cv, v, hint, -, hv, hval⟩ := ann_value m hid k
-  obtain ⟨p, D, hlp, rfl, hD⟩ := ConLeche.annIdentVal_two_inv hv
+  obtain ⟨p, D, hlp, rfl⟩ := ConLeche.annIdentVal_two_inv hv
   rw [hlp] at hval
-  have hk : ConLeche.Level.assign [p] [k] p = k := by simp [ConLeche.Level.assign]
-  simp only [eval_lam, eval_sort, Level.eval, hk, eval_bvar] at hval
-  -- the inner abstraction at a type `A₀`: over `D`'s value, constantly `A₀`
-  have hinner : ∀ A₀ : V, A₀ ∈ˢ univ k →
-      (∃ y, y ∈ˢ A₀) → ∃ y, y ∈ˢ eval m.M (ConLeche.Level.assign [p] [k]) σ₀ (push A₀ ρ₀) D := by
-    intro A₀ _ hy
-    rcases hD with rfl | hW
-    · simpa [eval_bvar, push] using hy
-    · obtain ⟨n', c, rfl, hc, hct, hcl⟩ := ConLeche.annWitness_inv hW
-      have hmem := (m.const_ty _ c hc [] (by simp [hcl])).2
-      rw [hct] at hmem
-      exact ⟨_, by simpa [eval_const] using hmem⟩
-  have hne : m.M n [k] ≠ (pt : V) := by
-    rw [hval]
-    refine lamV_ne_pt_of (truthTrue_mem_univ k) ?_
-    obtain ⟨y, hy⟩ := hinner _ (truthTrue_mem_univ k) ⟨pt, pt_mem_truthVal trivial⟩
-    exact lamV_ne_pt_of hy (ne_pt_of_mem_univ (truthTrue_mem_univ 0))
-  rw [hval] at hne h1 h2 ⊢
-  have hA := mem_of_appliesTo_lamV hne h1
-  rw [app_lamV hA] at h2 ⊢
-  obtain ⟨y, hy⟩ := hinner A hA ⟨x, hx⟩
-  have hne' := lamV_ne_pt_of (F := fun _ => A) hy (ne_pt_of_mem_univ hA)
-  exact app_lamV (mem_of_appliesTo_lamV hne' h2)
+  simp only [eval_lam, eval_bvar] at hval
+  have hf : app (m.M n [k]) A ≠ (pt : V) := fun h => hty.ne_pt (by rw [h, app_pt])
+  have hne : m.M n [k] ≠ (pt : V) := fun h => hf (by rw [h, app_pt])
+  rw [hval] at hne h1 h2 hf ⊢
+  rw [app_lamV (mem_of_appliesTo_lamV hne h1)] at h2 hf ⊢
+  exact app_lamV (mem_of_appliesTo_lamV hf h2)
 
 /-- **An annotation of arity one applies as the identity.** -/
 theorem ann1_app {n : Name} (hid : annIdent env.find? n 1 = true) {k : Nat} {A : V}
@@ -183,35 +168,35 @@ theorem ann1_app {n : Name} (hid : annIdent env.find? n 1 = true) {k : Nat} {A :
   rfl
 
 /-- **A member of a domain with annotations consumed is a member of the annotated domain**,
-where the annotated one is graded. -/
+where the annotated one is a graded type. -/
 theorem annEq_mem {s c : Expr} (h : annEq env.find? s c = true) {ρ : BVarIdx → V}
-    (hwd : WellDenoted m.M φ σ ρ c) {x : V} (hx : x ∈ˢ eval m.M φ σ ρ s) :
+    (hwd : WellDenoted m.M φ σ ρ c) (hty : IsTy (eval m.M φ σ ρ c)) {x : V} (hx : x ∈ˢ eval m.M φ σ ρ s) :
     x ∈ˢ eval m.M φ σ ρ c := by
-  revert h hwd hx x
+  revert h hwd hty hx x
   fun_induction annEq env.find? s c with
   | case1 n l a b ih =>
-    intro h hwd x hx
+    intro h hwd hty x hx
     simp only [Bool.or_eq_true, Bool.and_eq_true] at h
     rcases h with h | ⟨⟨-, hi⟩, hr⟩
     · rw [← eval_lvlEq _ _ ρ h]; exact hx
     · rw [WD_app, WD_app] at hwd
       obtain ⟨⟨-, hwa, hka⟩, -, hab⟩ := hwd
-      have hxA := ih hr hwa hx
-      simp only [eval_app, eval_const, List.map_cons, List.map_nil] at hka hab ⊢
-      rw [ann2_app m hi hka hab hxA]
-      exact hxA
+      simp only [eval_app, eval_const, List.map_cons, List.map_nil] at hka hab hty ⊢
+      have he := ann2_app m hi hka hab hty
+      rw [he] at hty ⊢
+      exact ih hr hwa hty hx
   | case2 n l a ih =>
-    intro h hwd x hx
+    intro h hwd hty x hx
     simp only [Bool.or_eq_true, Bool.and_eq_true] at h
     rcases h with h | ⟨⟨-, hi⟩, hr⟩
     · rw [← eval_lvlEq _ _ ρ h]; exact hx
     · rw [WD_app] at hwd
       obtain ⟨-, hwa, hka⟩ := hwd
-      simp only [eval_app, eval_const, List.map_cons, List.map_nil] at hka ⊢
-      rw [ann1_app m hi hka]
-      exact ih hr hwa hx
+      simp only [eval_app, eval_const, List.map_cons, List.map_nil] at hka hty ⊢
+      rw [ann1_app m hi hka] at hty ⊢
+      exact ih hr hwa hty hx
   | case3 c h1 h2 =>
-    intro h hwd x hx
+    intro h hwd hty x hx
     rw [← eval_lvlEq _ _ ρ h]; exact hx
 
 /-- **A fit of domains with annotations consumed is a fit of the annotated domains**, where these
@@ -229,7 +214,7 @@ theorem fitsS_annEq : ∀ (ds' ds : List Expr) (b' b b₀ : Expr) {ρ : BVarIdx 
     simp only [List.foldr_cons] at hwd
     rw [WD_forallE] at hwd
     simp only [List.length_cons, List.foldr_cons, evalTele, FitsS_cons] at h ⊢
-    have hxC := annEq_mem m hr.1 hwd.1 h.1
+    have hxC := annEq_mem m hr.1 hwd.1 hwd.2.1 h.1
     exact ⟨hxC, fitsS_annEq ds' ds b' b b₀ hr.2 (hwd.2.2.1 x hxC) h.2⟩
   | [], _ :: _, _, _, _, _, _, hr, _, _ | _ :: _, [], _, _, _, _, _, hr, _, _ => by
     simp [listRel] at hr

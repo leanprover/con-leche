@@ -154,16 +154,24 @@ theorem paths_ne (T D : String) : "--search-path=" ++ D ≠ "--" ∧ "--search-p
   ⟨append_ne _ (by decide), append_ne _ (by decide), append_ne _ (by decide),
     append_ne _ (by decide)⟩
 
-/-- The arguments `--olean --search-path=<dirs> -- <root>`: that one root, those directories,
-and every other setting at its default (the mode `.verified`, every constant). -/
-theorem parseArgs_olean (dirs root : String) :
-    parseArgs ["--olean", "--search-path=" ++ dirs, "--", root] {} =
-      { olean := true, searchPath := searchPathOf dirs, files := #[root] } := by
-  have hfst : parseArgs ["--olean", "--search-path=" ++ dirs, "--", root] {} =
-      parseArgs ["--search-path=" ++ dirs, "--", root] { olean := true } := by
-    rw [parseArgs.eq_def]
-    rfl
-  rw [hfst, parseArgs_flag _ _ (append_ne _ (by decide)) (append_ne _ (by decide))
+/-- `--allow-axioms` first. -/
+theorem parseArgs_allow (rest : List String) (a : Args) :
+    parseArgs ("--allow-axioms" :: rest) a =
+      parseArgs rest { a with config.allowAxioms := true } := by
+  rw [parseArgs.eq_def]
+  rfl
+
+/-- `--allow-axioms` asks for no help. -/
+theorem helpWanted_allow (rest : List String) :
+    helpWanted ("--allow-axioms" :: rest) = helpWanted rest := by
+  simp [helpWanted]
+
+/-- **A search path and one root**, after any other arguments. -/
+theorem parseArgs_root (dirs root : String) (a : Args) (hw : a.workerStack = none)
+    (ho : a.oleanVersion = none) :
+    parseArgs ["--search-path=" ++ dirs, "--", root] a =
+      { a with searchPath := a.searchPath ++ searchPathOf dirs, files := a.files.push root } := by
+  rw [parseArgs_flag _ _ (append_ne _ (by decide)) (append_ne _ (by decide))
       (append_ne _ (by decide)) (append_ne _ (by decide)) (append_ne _ (by decide))
       (append_ne _ (by decide)) (append_ne _ (by decide)) (append_ne _ (by decide))
       (append_ne _ (by decide)) (append_ne _ (by decide)) (append_ne _ (by decide))
@@ -175,7 +183,19 @@ theorem parseArgs_olean (dirs root : String) :
     simp only [beq_eq_false_iff_ne]
     exact append_ne _ (by decide)
   simp only [hj, Bool.false_eq_true, ↓reduceIte]
-  simp [parseArgs, Args.closed]
+  simp [parseArgs, Args.closed, hw, ho]
+
+/-- The arguments `--olean --search-path=<dirs> -- <root>`: that one root, those directories,
+and every other setting at its default (the mode `.verified`, every constant). -/
+theorem parseArgs_olean (dirs root : String) :
+    parseArgs ["--olean", "--search-path=" ++ dirs, "--", root] {} =
+      { olean := true, searchPath := searchPathOf dirs, files := #[root] } := by
+  have hfst : parseArgs ["--olean", "--search-path=" ++ dirs, "--", root] {} =
+      parseArgs ["--search-path=" ++ dirs, "--", root] { olean := true } := by
+    rw [parseArgs.eq_def]
+    rfl
+  rw [hfst, parseArgs_root _ _ _ rfl rfl]
+  simp
 
 /-- A `--help` after `--` is a file. -/
 theorem helpWanted_file (file : String) : helpWanted ["--", file] = false := by
@@ -258,6 +278,35 @@ theorem runArgs_olean_accept {dirs root : String} {fs : FS} {hs hs' : HS}
   rw [hp] at h2 h3 h4
   exact ⟨pre, rd, env, h1, h2, h3, h4⟩
 
+/-- **`runArgs` on `--allow-axioms --olean --search-path=<dirs> -- <root>`, in the model.** -/
+theorem runArgs_allow_olean_accept {dirs root : String} {fs : FS} {hs hs' : HS}
+    (h : (runArgs ["--allow-axioms", "--olean", "--search-path=" ++ dirs, "--", root] : ModelIO _)
+      fs hs (.ok 0) hs') :
+    ∃ pre rd env, builtinPreludeE = .ok pre ∧
+      ModelIO.CanGive (Olean.readOleansAt (searchPathOf dirs) (#[root].filterMap Olean.parseModName)
+        none) fs (.ok rd) ∧
+      Cached.checkDecls { allowAxioms := true } natOpPinSets
+        ((prepareD pre rd.decls (usedOf (some (searchPathOf dirs, rd)))).decls.map
+          (Cached.fillDecl (fillOf (searchPathOf dirs) fs rd.values))) = .ok env ∧
+      ∀ code ∈ rd.valueCodes, ∃ e, Olean.ValueAt (searchPathOf dirs) fs rd.values code e := by
+  have hp : parseArgs ["--allow-axioms", "--olean", "--search-path=" ++ dirs, "--", root] {} =
+      { config := { allowAxioms := true }, olean := true, searchPath := searchPathOf dirs,
+        files := #[root] } := by
+    have h2 : parseArgs ["--olean", "--search-path=" ++ dirs, "--", root]
+        { config := { allowAxioms := true } } =
+        parseArgs ["--search-path=" ++ dirs, "--", root]
+          { config := { allowAxioms := true }, olean := true } := by
+      rw [parseArgs.eq_def]
+      rfl
+    rw [parseArgs_allow, h2, parseArgs_root _ _ _ rfl rfl]
+    simp
+  obtain ⟨pre, rd, env, h1, h2, h3, h4⟩ := runArgs_oleans_accept
+    (by rw [helpWanted_allow, helpWanted_olean])
+    (by rw [hp]) (by rw [hp]) (by rw [hp]) (by rw [hp]) (by rw [hp]) (by rw [hp]) (by rw [hp])
+    (by rw [hp]) h
+  rw [hp] at h2 h3 h4
+  exact ⟨pre, rd, env, h1, h2, h3, h4⟩
+
 /-- The arguments `--check-graph --search-path=<dirs> -- <root>`: that one root, those
 directories, and every other setting at its default. -/
 theorem parseArgs_graph (dirs root : String) :
@@ -334,24 +383,44 @@ theorem runArgs_graph_accept {dirs root : String} {r : Name} {fs : FS} {hs hs' :
     · simp [hE, eprintln] at hc
   · simp
 
-/-- **`runArgs`, in the model** (task #450). -/
+/-- **`runArgs` on one file, in the model** (task #450), at any configuration the arguments give. -/
+theorem runArgs_file_accept {args : List String} {file : String} {cfg : Cached.Config}
+    (hh : helpWanted args = false)
+    (hp : parseArgs args {} = { files := #[file], config := cfg }) {fs : FS} {hs hs' : HS}
+    (h : (runArgs args : ModelIO _) fs hs (.ok 0) hs') :
+    ∃ pre b r env, builtinPreludeE = .ok pre ∧ fs.file file = some b ∧
+      parseChunks [b] = .ok r ∧
+      Cached.checkDecls cfg natOpPinSets (preparePrelude pre r.decls) = .ok env := by
+  -- every value outcome `c` of the run: `c = 0` gives the chain
+  suffices H : ModelIO.AllOk (runArgs args) fs hs
+      (fun c => c = 0 → ∃ pre b r env, builtinPreludeE = .ok pre ∧ fs.file file = some b ∧
+        parseChunks [b] = .ok r ∧
+        Cached.checkDecls cfg natOpPinSets (preparePrelude pre r.decls) = .ok env) from
+    H 0 hs' h rfl
+  -- the code is the request's, or the handler's 3
+  refine ModelIO.allOk_tryCatch ?_ fun _ _ _ => ?_
+  · simp only [hh, hp]
+    exact fun c hs₁ hc _ =>
+      checkMainG_ndjson_accept (hs := hs) (hs' := hs₁) (by subst_vars; exact hc)
+  · simp
+
+/-- **`runArgs` on `-- <file>`, in the model.** -/
 theorem runArgs_accept {file : String} {fs : FS} {hs hs' : HS}
     (h : (runArgs ["--", file] : ModelIO _) fs hs (.ok 0) hs') :
     ∃ pre b r env, builtinPreludeE = .ok pre ∧ fs.file file = some b ∧
       parseChunks [b] = .ok r ∧
-      Cached.checkDecls {} natOpPinSets (preparePrelude pre r.decls) = .ok env := by
-  -- every value outcome `c` of the run: `c = 0` gives the chain
-  suffices H : ModelIO.AllOk (runArgs ["--", file]) fs hs
-      (fun c => c = 0 → ∃ pre b r env, builtinPreludeE = .ok pre ∧ fs.file file = some b ∧
-        parseChunks [b] = .ok r ∧
-        Cached.checkDecls {} natOpPinSets (preparePrelude pre r.decls) = .ok env) from
-    H 0 hs' h rfl
-  -- the code is the request's, or the handler's 3
-  refine ModelIO.allOk_tryCatch ?_ fun _ _ _ => ?_
-  · simp only [helpWanted_file, parseArgs_file]
-    exact fun c hs₁ hc _ =>
-      checkMainG_ndjson_accept (hs := hs) (hs' := hs₁) (by subst_vars; exact hc)
-  · simp
+      Cached.checkDecls {} natOpPinSets (preparePrelude pre r.decls) = .ok env :=
+  runArgs_file_accept (helpWanted_file file) (parseArgs_file file) h
+
+/-- **`runArgs` on `--allow-axioms -- <file>`, in the model.** -/
+theorem runArgs_allow_accept {file : String} {fs : FS} {hs hs' : HS}
+    (h : (runArgs ["--allow-axioms", "--", file] : ModelIO _) fs hs (.ok 0) hs') :
+    ∃ pre b r env, builtinPreludeE = .ok pre ∧ fs.file file = some b ∧
+      parseChunks [b] = .ok r ∧
+      Cached.checkDecls { allowAxioms := true } natOpPinSets (preparePrelude pre r.decls) =
+        .ok env :=
+  runArgs_file_accept (by rw [helpWanted_allow, helpWanted_file])
+    (by rw [parseArgs_allow]; simp [parseArgs, Args.closed]) h
 
 /-- The arguments `--olean --module --search-path=<dirs> -- <root>`: that one module, those
 directories, every other setting at its default (the mode `.verified`). -/
@@ -550,16 +619,16 @@ theorem runArgs_compares_accept {args : List String} {fs : FS} {hs hs' : HS}
 
 /-- The arguments `--olean --compare --trusted-search-path=<T> --search-path=<D> -- <c> <s>`:
 those two modules, those directories, and every other setting at its default (the mode
-`.verified`, every constant). -/
-theorem parseArgs_compare (T D c s : String) :
+`.verified`, every constant), but the configuration, which stays. -/
+theorem parseArgs_compare (cfg : Cached.Config) (T D c s : String) :
     parseArgs ["--olean", "--compare", "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--",
-      c, s] {} =
-      { olean := true, compare := true, trustedPath := searchPathOf T,
+      c, s] { config := cfg } =
+      { config := cfg, olean := true, compare := true, trustedPath := searchPathOf T,
         searchPath := searchPathOf D, files := #[c, s] } := by
   have hfst : parseArgs ["--olean", "--compare", "--trusted-search-path=" ++ T,
-      "--search-path=" ++ D, "--", c, s] {} =
+      "--search-path=" ++ D, "--", c, s] { config := cfg } =
       parseArgs ["--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]
-        { olean := true, compare := true } := by
+        { config := cfg, olean := true, compare := true } := by
     rw [parseArgs.eq_def]
     rfl
   rw [hfst, parseArgs_flag _ _ (append_ne _ (by decide)) (append_ne _ (by decide))
@@ -600,6 +669,25 @@ theorem helpWanted_compare (T D c s : String) :
   have h4 : "--trusted-search-path=" ++ T ≠ "--help" := append_ne _ (by decide)
   simp [helpWanted, h1, h2.symm, h3, h4.symm]
 
+/-- **`runArgs` on arguments that ask to compare two modules, in the model**, at the configuration `cfg`
+they give: every outcome that is an exit 0 is one of `compareG`. -/
+theorem runArgs_compare_run {args : List String} {cfg : Cached.Config} {T D c s : String} {C S : Name}
+    {fs : FS} {hs hs' : HS}
+    (hc : Olean.parseModName c = some C) (hsol : Olean.parseModName s = some S)
+    (hh : helpWanted args = false)
+    (hp : parseArgs args {} =
+      { config := cfg, olean := true, compare := true, trustedPath := searchPathOf T,
+        searchPath := searchPathOf D, files := #[c, s] })
+    (h : (runArgs args : ModelIO _) fs hs (.ok 0) hs') :
+    ∃ jobs hs₁ hs₂, (compareG ⟨C, S, searchPathOf T, searchPathOf D, none, none⟩ cfg .off jobs :
+      ModelIO _) fs hs₁ (.ok 0) hs₂ := by
+  obtain ⟨C', S', jobs, hf, hs₁, hs₂, hg⟩ := runArgs_compares_accept hh
+    (by rw [hp]) (by rw [hp]) (by rw [hp]) (by rw [hp]) (by rw [hp]; rfl) h
+  rw [hp] at hf hg
+  simp only [List.filterMap_cons, List.filterMap_nil, hc, hsol] at hf
+  obtain ⟨rfl, rfl⟩ : C = C' ∧ S = S' := by simpa using hf
+  exact ⟨jobs, hs₁, hs₂, hg⟩
+
 /-- **`runArgs` on `--olean --compare --trusted-search-path=<T> --search-path=<D> -- <c> <s>`,
 in the model**: every outcome that is an exit 0 read the challenge `C` (`c`) through `T` alone
 and the solution `S` (`s`) through `T`, then `D`, every constant of both closures;
@@ -611,7 +699,7 @@ theorem runArgs_compare_accept {T D c s : String} {C S : Name} {fs : FS} {hs hs'
     (h : (runArgs ["--olean", "--compare", "--trusted-search-path=" ++ T, "--search-path=" ++ D,
       "--", c, s] : ModelIO _) fs hs (.ok 0) hs') :
     let r : CmpReq := ⟨C, S, searchPathOf T, searchPathOf D, none, none⟩
-    ∃ pre rdC rdS n fe, builtinPreludeE = .ok pre ∧
+    ∃ pre rdC rdS holes n fe, builtinPreludeE = .ok pre ∧
       ModelIO.CanGive (Olean.readOleansAt r.chalRoots #[C] none (lenient := true)
         (homes := true)) fs (.ok rdC) ∧
       ModelIO.CanGive (Olean.readOleansAt r.solRoots #[S] none (lenient := true)) fs (.ok rdS) ∧
@@ -619,18 +707,14 @@ theorem runArgs_compare_accept {T D c s : String} {C S : Name} {fs : FS} {hs hs'
         (solChecked pre r.solRoots fs rdS) = .ok (streamEnv (solChecked pre r.solRoots fs rdS).toList) ∧
       Cached.DeclsRun {} natOpPinSets
         (Cached.solutionOf (some (streamEnv (solChecked pre r.solRoots fs rdS).toList))
-          (chalChecked pre (streamEnv (solChecked pre r.solRoots fs rdS).toList) r.chalRoots fs rdC))
-        (chalChecked pre (streamEnv (solChecked pre r.solRoots fs rdS).toList) r.chalRoots fs
+          (chalChecked pre (streamEnv (solChecked pre r.solRoots fs rdS).toList) holes r.chalRoots fs rdC))
+        (chalChecked pre (streamEnv (solChecked pre r.solRoots fs rdS).toList) holes r.chalRoots fs
           rdC).toList (0, mkFEnv Env.empty) (n, fe) ∧
       ∀ code ∈ rdC.valueCodes, ∃ e, Olean.ValueAt r.chalRoots fs rdC.values code e := by
-  have hp := parseArgs_compare T D c s
-  obtain ⟨C', S', jobs, hf, _, _, hg⟩ := runArgs_compares_accept (helpWanted_compare T D c s)
-    (by rw [hp]) (by rw [hp]) (by rw [hp]) (by rw [hp]) (by rw [hp]; rfl) h
-  rw [hp] at hf hg
-  simp only [List.filterMap_cons, List.filterMap_nil, hc, hsol] at hf
-  obtain ⟨rfl, rfl⟩ : C = C' ∧ S = S' := by simpa using hf
-  obtain ⟨pre, rdC, rdS, n, fe, h1, h2, -, h4, h5, h6, h7⟩ := compareG_accept hg
-  exact ⟨pre, rdC, rdS, n, fe, h1, h2, h4, h5, h6, h7⟩
+  obtain ⟨jobs, _, _, hg⟩ := runArgs_compare_run (cfg := {}) hc hsol (helpWanted_compare T D c s)
+    (parseArgs_compare {} T D c s) h
+  obtain ⟨pre, rdC, rdS, holes, n, fe, h1, h2, -, h4, h5, h6, -, -, -, h7⟩ := compareG_accept hg
+  exact ⟨pre, rdC, rdS, holes, n, fe, h1, h2, h4, h5, h6, h7⟩
 
 /-! ## The modular comparison with a trusted path (task #608) -/
 

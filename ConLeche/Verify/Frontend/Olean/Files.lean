@@ -924,7 +924,7 @@ theorem readOleansAt_filled {sp : Roots} (hsp : sp.bare = sp) {roots : Array Nam
   have hN : ∀ (n : Name) (x : CEntry), mg.map[n]? = some x → x.name = n := fun n x hx => (hk2 n x hx).1
   -- the record's constant
   obtain ⟨E, hS, hE⟩ : ∃ E, Stored mg E ∧ entryDecl E = some (.thmDecl cv (.bvar code)) := by
-    rcases declsOf_from hN hds hd with h' | ⟨ts, cts, rcs, -, hb⟩
+    rcases declsOf_from hN hds hd with h' | ⟨ts, cts, rcs, -, -, hb⟩
     · exact h'
     · exact (declOfF_ind_thm hb).elim
   obtain ⟨all, hkE, hcv⟩ : ∃ all, E.kind = .thm (.bvar code) all ∧

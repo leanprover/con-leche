@@ -3426,6 +3426,12 @@
 # premises state the constructors' fields with the annotations consumed,
 # each stored as the identity on its type.  Official 0.
 0 stored_rec_outparam.ndjson
+# ann_missing_def (task #683): `autoParam` over a `Lean.Syntax` whose constant `missing` is a
+# definition, not a constructor; ann_no_missing: the same without that constant.  The annotation
+# counts as consumed whatever its second argument's type is, as the argument is an element of it.
+# Official 0.
+0 ann_missing_def.ndjson
+0 ann_no_missing.ndjson
 # stored_rule_dom_redex / stored_type_dom_redex
 # (`scripts/mk_stored_rec_fixtures.py`): `Nat'.rec`'s rule for `succ`,
 # resp. its type's `succ` minor premise, with a field's domain written as
@@ -3867,6 +3873,16 @@
 # a pinned axiom of another shape: `Quot.sound`, `propext`
 2 --allow-axioms -- tower_axiom.ndjson
 2 --allow-axioms -- tower_axiom_pin.ndjson
+# an axiom beside a certified operation (scripts/mk_cert_axiom_fixtures.py): a lemma `Nat.div`'s
+# certificates use, proved by a declared axiom or an axiom itself, declines, as nothing the checker
+# computes with may rest on one; an axiom nothing else uses, and a declared, unused `sorryAx`, do not
+2 cert_axiom.ndjson
+2 --allow-axioms -- cert_axiom.ndjson
+2 --allow-axioms -- cert_axiom_lemma.ndjson
+2 cert_axiom_unrelated.ndjson
+0 --allow-axioms -- cert_axiom_unrelated.ndjson
+0 cert_axiom_sorry.ndjson
+0 --allow-axioms -- cert_axiom_sorry.ndjson
 # a challenge's hole stays one the solution must justify: no constant of its name (1), another
 # statement (1); a solution may fill it with an axiom or with `sorry`
 1 --compare -- cmp_stmt_c.ndjson cmp_redecl_s.ndjson
@@ -3877,6 +3893,10 @@
 0 --allow-axioms --compare -- cmp_false_c.ndjson cmp_false_ax_s.ndjson
 2 --compare -- cmp_false_c.ndjson cmp_sorry_s.ndjson
 0 --allow-axioms --compare -- cmp_false_c.ndjson cmp_sorry_s.ndjson
+# `sorry` in a challenge's type, and not in a value, is no hole: a decline, with the flag too
+2 --compare -- cmp_sorry_type_c.ndjson cmp_stmt_s.ndjson
+2 --allow-axioms --compare -- cmp_sorry_type_c.ndjson cmp_stmt_s.ndjson
+0 --allow-axioms -- cmp_sorry_type_c.ndjson
 
 # Where `sorryAx` is declared (task #683; scripts/mk_sorry_fixtures.py): a use of it in a
 # theorem's value or in its type, `sorryAx` declared nowhere, before the theorem, or after it.

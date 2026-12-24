@@ -118,31 +118,21 @@ def autoParamName : Name := .str .anonymous "autoParam"
 def outParamName : Name := .str .anonymous "outParam"
 def semiOutParamName : Name := .str .anonymous "semiOutParam"
 
-/-- **A type a stored constant inhabits**: `T` is a constant type `n` at no levels and the
-constant `n.missing` is stored at no levels with type `T` (the prelude's `Lean.Syntax.missing`). -/
-def annWitness (find? : Name → Option ConstantInfo) : Expr → Bool
-  | D@(.const n []) =>
-    match find? (n.str "missing") with
-    | some c => c.toConstantVal.type == D && c.toConstantVal.levelParams.isEmpty
-    | none => false
-  | _ => false
-
 /-- `annIdent`'s test of the definition's level parameters and value. -/
-def annIdentVal (find? : Name → Option ConstantInfo) : List Name → Nat → Expr → Bool
+def annIdentVal : List Name → Nat → Expr → Bool
   | [p], 1, .lam (.sort (.param p')) (.bvar 0) => p == p'
-  | [p], 2, .lam (.sort (.param p')) (.lam D (.bvar 1)) =>
-    p == p' && (D == .bvar 0 || annWitness find? D)
+  | [p], 2, .lam (.sort (.param p')) (.lam _ (.bvar 1)) => p == p'
   | _, _, _ => false
 
 /-- **An annotation stored as the identity on its type argument**: `n` is a definition at one
 level parameter `p` whose value is `fun (α : Sort p) => α` (`arity` 1: `outParam`,
-`semiOutParam`), resp. `fun (α : Sort p) (_ : D) => α` (`arity` 2) with `D` either `α` itself
-(`optParam`) or a type a stored constant inhabits (`autoParam`, at `Lean.Syntax`), as the
-prelude defines them.  The second argument's type is asked to be inhabited because the reading
-of `fun _ : D => α` over an empty `D` is the proof point, not `α`. -/
+`semiOutParam`), resp. `fun (α : Sort p) (_ : D) => α` (`arity` 2: `optParam`, `autoParam`), as the
+prelude defines them.  `D` may be any type, one with no element included: where the annotation is
+applied and the result is a type, its second argument is an element of `D`
+(`ConLeche.Model.ann2_app`). -/
 def annIdent (find? : Name → Option ConstantInfo) (n : Name) (arity : Nat) : Bool :=
   match find? n with
-  | some (.defnInfo cv v _) => annIdentVal find? cv.levelParams arity v
+  | some (.defnInfo cv v _) => annIdentVal cv.levelParams arity v
   | _ => false
 
 /-- **`s` is `c` with type annotations consumed at its head** (Lean's

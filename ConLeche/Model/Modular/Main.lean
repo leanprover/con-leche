@@ -1,5 +1,6 @@
 module
 
+import ConLeche.Model.Modular.Proofs
 public import ConLeche.Model.Modular.Instance
 public import ConLeche.Model.Modular.Valid
 

@@ -168,15 +168,15 @@ private theorem covered_of_merged {mg : Merged} {ds : Array Declaration} (F : Me
     {c : CEntryF Name Expr} {e' : CEntry} (he : mg.map[c.name]? = some e')
     (hst : EntryStands e' c) {r : ConstantInfo} (hrc : r ∈ entryConstants c) : CoveredBy ds r := by
   by_cases ht : c.kind.tag < 5
-  · exact covers_entry F he hst ht hrc
+  · exact (covers_entry F he hst ht hrc).by
   · have hec : e'.toCEntryF = c := by
       rcases hst with hec | ⟨-, -, hc2⟩
       · exact hec
       · exfalso; apply ht
         rcases hc2 with hc2 | hc2 <;> rw [hc2] <;> decide
     subst hec
-    obtain ⟨d', hd', c', hc', hst'⟩ := covers_block F he (by omega) hrc
-    exact ⟨d', hd', fun _ => ⟨c', hc', hst'⟩⟩
+    obtain ⟨_, _, hd', c', hc', hst'⟩ := covers_block F he (by omega) hrc
+    exact ⟨_, hd', fun _ => ⟨c', hc', hst'⟩⟩
 
 /-- **The home's merge is a merge of its emission.** -/
 private theorem homeMergeFacts {M : Name} {jobs : Nat} {w : WorkerRead} {x : Array ImportRec} (hw : WorkerFacts pins sp fs M jobs w x) :

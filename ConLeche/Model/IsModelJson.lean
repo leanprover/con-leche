@@ -1,8 +1,10 @@
 module
 
 import ConLeche.Model.PureChecker
+import ConLeche.Model.GoodPart
 public import ConLeche.Driver.Cli
-public import ConLeche.IsModel
+import ConLeche.IsModel
+public import ConLeche.IsModelWithAxioms
 public import ConLeche.Accepts
 import ConLeche.Verify.FalseRuns
 import ConLeche.Semantics.NoFalse
@@ -50,6 +52,28 @@ theorem json_isModel (V : Type w) [SetTheory V]
   obtain ⟨model, hm⟩ := model_exists V _ rfl rfl _ _ (by rw [hc]; rfl)
   exact ⟨b, r, hb, hp, model, hm.anti fun _ => constantsOf_preparePrelude⟩
 
+/-- **A model as far as the axioms allow is one of fewer declarations**, where no declaration left
+out depends on an axiom. -/
+theorem IsModelWithAxioms.anti {V : Type w} [SetTheory V] {model : Name → List Nat → V}
+    {D D' : Declaration → Prop} (h : IsModelWithAxioms V model D') (hsub : ∀ d, D d → D' d)
+    (hout : ∀ d, D' d → ¬ D d → ∀ a, ¬ AxiomOf D' d a) : IsModelWithAxioms V model D := by
+  exact fun d hd hs => h d (hsub d hd) fun a ha => hs a (ha.restrict hout hd)
+
+/-- **An accepted file, axioms allowed, has a model as far as its axioms allow.**  The prelude's
+declarations, which are checked with the file's, depend on none. -/
+theorem json_isModelWithAxioms (V : Type w) [SetTheory V] {file : String} {fs : FS}
+    (h : ModelIO.CanGive (Driver.runArgs ["--allow-axioms", "--", file]) fs 0) :
+    ∃ b r, fs.file file = some b ∧ parseChunks [b] = .ok r ∧
+      ∃ model, IsModelWithAxioms V model (· ∈ r.decls.toList) := by
+  obtain ⟨_, _, h⟩ := h
+  obtain ⟨pre, b, r, env, hpre, hb, hp, hc⟩ := Driver.runArgs_allow_accept h
+  obtain ⟨model, hm⟩ := isModelWithAxioms_exists V _ rfl _ _ (by rw [hc]; rfl)
+  refine ⟨b, r, hb, hp, model, hm.anti (fun d hd => Array.mem_toList_iff.2
+    (Frontend.mem_preparePrelude (pre := pre) (Array.mem_toList_iff.1 hd))) fun d hd hnd => ?_⟩
+  obtain ⟨extra, hex, hperm⟩ := Frontend.preparePrelude_perm pre r.decls
+  have hd' := (List.mem_append.mp (hperm.mem_iff.mp hd)).resolve_left hnd
+  exact Model.checkDecls_builtin rfl rfl hc hd (builtinPreludeE_names hpre d (hex d hd'))
+
 /-- **No exit 0 of `-- <file>` reads a `jsonWithTheoremFalse` file.** -/
 theorem json_no_False (V : Type w) [SetTheory V]
     {file : String} {fs : FS} {b : ByteArray}
@@ -57,6 +81,6 @@ theorem json_no_False (V : Type w) [SetTheory V]
     (hF : jsonWithTheoremFalse [b]) : False := by
   obtain ⟨ds, ha, c, hc, hty⟩ := Driver.runArgs_json_false h hb hF
   exact IsModel.no_False_constant (model_exists V _ rfl rfl _ ds ha)
-    (checkDecls_declaresFalse_of_constant rfl rfl ha hc hty) hc hty
+    (checkDecls_declaresFalse_of_constant rfl ha hc hty) hc hty
 
 end ConLeche

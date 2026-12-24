@@ -54,6 +54,19 @@ DIR   = os.environ.get('PUBPLAN_DIR', '_tmp/m3')
 # a tree whose `rfl`s stop closing, so they stay public and the gate must not
 # ask for them again.
 FALLBACK = {
+    # task #683: names of the files' own public statements, which the census attributes elsewhere.
+    # MEASURED, each demoted alone: `IsModelOlean.lean:41` (unknown identifier `SetTheory`);
+    # `AxiomRule.lean:56` (invalid field `mentions`) and `:25` (unknown identifier
+    # `Driver.NeedsInv`); `BlockNames.lean:25` (unknown identifier `ConstantInfo`);
+    # `IsModelRecords.lean:91` (unknown identifier `RecReads`); `IsModelCompareOlean.lean:107`
+    # (unknown identifier `Driver.runArgs`) and `:105` (unknown identifier `SetTheory`).
+    ('ConLeche.Model.IsModelOlean', 'ConLeche.OleanInputAxioms'),
+    ('ConLeche.Model.IsModelCompareOlean', 'ConLeche.Driver.Cli'),
+    ('ConLeche.Model.IsModelCompareOlean', 'ConLeche.OleanInputAxioms'),
+    ('ConLeche.Verify.AxiomRule', 'ConLeche.IsModelWithAxioms'),
+    ('ConLeche.Verify.AxiomRule', 'ConLeche.Verify.Driver.Reach'),
+    ('ConLeche.Verify.BlockNames', 'ConLeche.Kernel.CheckDecl'),
+    ('ConLeche.Verify.IsModelRecords', 'ConLeche.Verify.Inductives.IotaRead'),
     # task #682: three edges the census attributes elsewhere since the loop proofs.  MEASURED, each
     # demoted alone: `BridgeCSDecl` (`:42`, unknown identifier `push_mkFEnv`); `BlockPushes`' own
     # statements (`:23`, unknown identifier `Expr`); `VisitPair` (`:118`, invalid field

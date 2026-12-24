@@ -39,6 +39,12 @@ noncomputable def fillOf (sp : Roots) (fs : FS) (values : Array ModRef) : Expr �
     if h : ∃ e, ValueAt sp fs values code e then h.choose else .bvar code
   | e => e
 
+theorem fillOf_other {sp : Roots} {fs : FS} {values : Array ModRef} {e : Expr}
+    (h : ∀ code, e ≠ .bvar code) : fillOf sp fs values e = e := by
+  cases e with
+  | bvar code => exact absurd rfl (h code)
+  | _ => rfl
+
 theorem fillOf_value {sp : Roots} {fs : FS} {values : Array ModRef} {code : Nat} {e : Expr}
     (h : ValueAt sp fs values code e) : fillOf sp fs values (.bvar code) = e := by
   have hex : ∃ e, ValueAt sp fs values code e := ⟨e, h⟩
@@ -267,11 +273,193 @@ theorem readOtherValues_spec {c : ValueCache} {checked : List Declaration} {code
   · exact .inl (checkedCodes_mem h)
   · exact .inr h
 
+/-! ## The axioms' check -/
+
+theorem names_fillDecl (F : Expr → Expr) (d : Declaration) : (fillDecl F d).names = d.names := by
+  cases d <;> rfl
+
+theorem declIndex_fill (F : Expr → Expr) (ds : Array Declaration) :
+    declIndex (ds.map (fillDecl F)) = declIndex ds := by
+  unfold declIndex
+  rw [Array.size_map]
+  congr 1
+  funext idx i
+  rw [Array.getElem?_map]
+  cases ds[i]? with
+  | none => rfl
+  | some d => simp only [Option.map_some, names_fillDecl]
+
+/-- The records in memory, by position. -/
+@[expose] def recordAt (ds : Array Declaration) (u : Unit) (i : Nat) :
+    Id (Unit × Except (CheckError × Nat) Declaration) :=
+  (u, match ds[i]? with
+    | some d => .ok d
+    | none => .error (.internal "the axioms' check: no such record", i))
+
+theorem recordRead_spec {ds : Array Declaration} {c : ValueCache} {i : Nat}
+    {o : ValueCache × Except (CheckError × Nat) Declaration}
+    (hgood : ∀ md ∈ values, ∃ f r a, ModelIO.CanGive (readFiles sp md.name .private) fs (.ok f) ∧
+      f.viewRegion .private = some (r, a) ∧ md.frontier.Good r)
+    (hc : CacheOK sp fs values c)
+    {hs hs' : HS} (h : (recordRead ds sp values c i : ModelIO _) fs hs (.ok o) hs') :
+    CacheOK sp fs values o.1 ∧ ∀ d, o.2 = .ok d →
+      (ds.map (fillDecl (fillOf sp fs values)))[i]? = some d := by
+  unfold recordRead at h
+  rw [Array.getElem?_map]
+  have hplain : ∀ d, fillDecl (fillOf sp fs values) d = d →
+      (pure (c, .ok d) : ModelIO _) fs hs (.ok o) hs' →
+      CacheOK sp fs values o.1 ∧ ∀ d', o.2 = .ok d' →
+        (some d).map (fillDecl (fillOf sp fs values)) = some d' := by
+    intro d hF h
+    simp only [ModelIO.pure_iff, Except.ok.injEq] at h
+    obtain ⟨rfl, -⟩ := h
+    exact ⟨hc, fun d' h => by cases h; exact congrArg some hF⟩
+  cases hd : ds[i]? with
+  | none =>
+    simp only [hd, ModelIO.pure_iff, Except.ok.injEq] at h
+    obtain ⟨rfl, -⟩ := h
+    exact ⟨hc, fun d hd => nomatch hd⟩
+  | some d =>
+    simp only [hd] at h
+    cases d with
+    | thmDecl cv v =>
+      cases v with
+      | bvar code =>
+        simp only [ModelIO.bind_ok] at h
+        obtain ⟨⟨c', y⟩, _, hx, h⟩ := h
+        obtain ⟨hc', hv⟩ := readValue_spec hgood hc hx
+        rcases y with e | v
+        · simp only [ModelIO.pure_iff, Except.ok.injEq] at h
+          obtain ⟨rfl, -⟩ := h
+          exact ⟨hc', fun d hd => nomatch hd⟩
+        · simp only [ModelIO.pure_iff, Except.ok.injEq] at h
+          obtain ⟨rfl, -⟩ := h
+          refine ⟨hc', fun d h => ?_⟩
+          cases h
+          simp only [Option.map_some, fillDecl, fillOf_value (hv v rfl)]
+      | _ => exact hplain _ rfl h
+    | _ => exact hplain _ rfl h
+
+theorem axiomWalk_spec {ds : Array Declaration} {idx : Std.HashMap Name Nat} {op : Name}
+    (hgood : ∀ md ∈ values, ∃ f r a, ModelIO.CanGive (readFiles sp md.name .private) fs (.ok f) ∧
+      f.viewRegion .private = some (r, a) ∧ md.frontier.Good r) (fuel : Nat) :
+    ∀ (ns : List Name) {c : ValueCache} {S : Std.HashSet Name}
+      {o : ValueCache × Except (CheckError × Nat) (Std.HashSet Name)} {hs hs' : HS},
+      CacheOK sp fs values c →
+      (axiomWalk idx (recordRead ds sp values) op fuel ns c S : ModelIO _) fs hs (.ok o) hs' →
+      CacheOK sp fs values o.1 ∧ ∀ S', o.2 = .ok S' →
+        axiomWalk (μ := Id) idx (recordAt (ds.map (fillDecl (fillOf sp fs values)))) op fuel ns () S =
+          pure ((), .ok S') := by
+  induction fuel with
+  | zero =>
+    intro ns
+    induction ns with
+    | nil =>
+      intro c S o hs hs' hc h
+      simp only [axiomWalk, ModelIO.pure_iff, Except.ok.injEq] at h ⊢
+      obtain ⟨rfl, -⟩ := h
+      exact ⟨hc, fun S' h => by cases h; rfl⟩
+    | cons n ns ih =>
+      intro c S o hs hs' hc h
+      rw [axiomWalk] at h ⊢
+      cases hS : S.contains n with
+      | true => simp only [hS, ↓reduceIte] at h ⊢; exact ih hc h
+      | false =>
+        cases hi : idx[n]? with
+        | none => simp only [hS, hi, Bool.false_eq_true, ↓reduceIte] at h ⊢; exact ih hc h
+        | some i =>
+          simp only [hS, hi, Bool.false_eq_true, ↓reduceIte] at h ⊢
+          simp only [ModelIO.pure_iff, Except.ok.injEq] at h
+          obtain ⟨rfl, -⟩ := h
+          exact ⟨hc, fun _ h => nomatch h⟩
+  | succ fuel ihf =>
+    intro ns
+    induction ns with
+    | nil =>
+      intro c S o hs hs' hc h
+      simp only [axiomWalk, ModelIO.pure_iff, Except.ok.injEq] at h ⊢
+      obtain ⟨rfl, -⟩ := h
+      exact ⟨hc, fun S' h => by cases h; rfl⟩
+    | cons n ns ih =>
+      intro c S o hs hs' hc h
+      rw [axiomWalk] at h ⊢
+      cases hS : S.contains n with
+      | true => simp only [hS, ↓reduceIte] at h ⊢; exact ih hc h
+      | false =>
+        cases hi : idx[n]? with
+        | none => simp only [hS, hi, Bool.false_eq_true, ↓reduceIte] at h ⊢; exact ih hc h
+        | some i =>
+          simp only [hS, hi, Bool.false_eq_true, ↓reduceIte] at h ⊢
+          simp only [ModelIO.bind_ok] at h
+          obtain ⟨⟨c', y⟩, _, hx, h⟩ := h
+          obtain ⟨hc', hd⟩ := recordRead_spec hgood hc hx
+          rcases y with e | d
+          · simp only [ModelIO.pure_iff, Except.ok.injEq] at h
+            obtain ⟨rfl, -⟩ := h
+            exact ⟨hc', fun _ h => nomatch h⟩
+          · have hd := hd d rfl
+            dsimp only at h
+            cases ha : nonStdAxiom d with
+            | true =>
+              simp only [ha, ↓reduceIte, ModelIO.pure_iff, Except.ok.injEq] at h
+              obtain ⟨rfl, -⟩ := h
+              exact ⟨hc', fun _ h => nomatch h⟩
+            | false =>
+              simp only [ha, Bool.false_eq_true, ↓reduceIte] at h
+              obtain ⟨h1, h2⟩ := ihf _ hc' h
+              refine ⟨h1, fun S' hS' => ?_⟩
+              have := h2 S' hS'
+              simp only [recordAt, hd]
+              show (if nonStdAxiom d = true then _ else _) = _
+              rw [ha]
+              exact this
+
+theorem axiomRuleGo_spec {ds : Array Declaration} {idx : Std.HashMap Name Nat}
+    {pins : List NatOpPinSet}
+    (hgood : ∀ md ∈ values, ∃ f r a, ModelIO.CanGive (readFiles sp md.name .private) fs (.ok f) ∧
+      f.viewRegion .private = some (r, a) ∧ md.frontier.Good r) :
+    ∀ (ops : List Name) {c : ValueCache} {S : Std.HashSet Name}
+      {o : ValueCache × Except (CheckError × Nat) Unit} {hs hs' : HS},
+      CacheOK sp fs values c →
+      (axiomRuleGo idx pins (recordRead ds sp values) ops c S : ModelIO _) fs hs (.ok o) hs' →
+      o.2 = .ok () →
+        axiomRuleGo (μ := Id) idx pins (recordAt (ds.map (fillDecl (fillOf sp fs values)))) ops () S =
+          pure ((), .ok ())
+  | [], _, _, _, _, _, _, _, _ => rfl
+  | op :: ops, c, S, o, _, _, hc, h, ho => by
+    simp only [axiomRuleGo, ModelIO.bind_ok] at h
+    obtain ⟨⟨c', y⟩, _, hx, h⟩ := h
+    obtain ⟨hc', hw⟩ := axiomWalk_spec hgood _ _ hc hx
+    rcases y with e | S'
+    · simp only [ModelIO.pure_iff, Except.ok.injEq] at h
+      obtain ⟨rfl, -⟩ := h
+      exact nomatch ho
+    · simp only [axiomRuleGo, hw S' rfl]
+      exact axiomRuleGo_spec hgood ops hc' h ho
+
+/-- **The axioms' check of an `--olean` run is the fold's** (`Cached.axiomRule`), on the records with
+the theorems' values in place. -/
+theorem axiomRuleG_spec {cfg : Cached.Config} {ds : Array Declaration}
+    (hgood : ∀ md ∈ values, ∃ f r a, ModelIO.CanGive (readFiles sp md.name .private) fs (.ok f) ∧
+      f.viewRegion .private = some (r, a) ∧ md.frontier.Good r) {hs hs' : HS}
+    (h : (axiomRuleG cfg ds sp values : ModelIO _) fs hs (.ok (.ok ())) hs') :
+    axiomRule cfg natOpPinSets (ds.map (fillDecl (fillOf sp fs values))) = .ok () := by
+  unfold axiomRuleG at h
+  unfold axiomRule
+  split at h
+  · rename_i ha
+    simp only [ModelIO.bind_ok, ModelIO.pure_iff, Except.ok.injEq] at h
+    obtain ⟨⟨c, r⟩, _, hx, rfl, -⟩ := h
+    have := axiomRuleGo_spec hgood _ cacheOK_empty hx rfl
+    simp only [ha, ↓reduceIte, declIndex_fill]
+    exact congrArg (fun x : Id (Unit × Except (CheckError × Nat) Unit) => x.run.2) this
+  · rename_i ha; simp only [ha]; rfl
+
 /-! ## A job -/
 
 /-- **What a job that passed establishes**, at the record holding its value. -/
 def JobFact (cfg : Cached.Config) {ds : Array Declaration} {justify : Option Env}
-    (J : Jobs cfg.allowAxioms ds justify) (F : Expr → Expr) (t : Nat) :
+    (J : Jobs cfg ds justify) (F : Expr → Expr) (t : Nat) :
     Prop :=
   ∀ ht : t < ds.size, recordJob cfg natOpPinSets J.side J.I t (fillDecl F ds[t]) = .ok ()
 
@@ -282,12 +470,12 @@ stands for. -/
   ∀ cv code, ds[t]? = some (.thmDecl cv (.bvar code)) → ∃ e, ValueAt sp fs values code e
 
 theorem JobFact.run {cfg : Cached.Config} {ds : Array Declaration} {justify : Option Env}
-    {J : Jobs cfg.allowAxioms ds justify}
+    {J : Jobs cfg ds justify}
     {F : Expr → Expr} {t : Nat} (h : JobFact cfg J F t) (ht : t < ds.size) :
     recordJob cfg natOpPinSets J.side J.I t (fillDecl F ds[t]) = .ok () := h ht
 
 theorem jobRun_ok {cfg : Cached.Config} {ds : Array Declaration} {justify : Option Env}
-    {J : Jobs cfg.allowAxioms ds justify}
+    {J : Jobs cfg ds justify}
     {t : Nat} {d : Declaration} (h : jobRun cfg J t d = .ok ()) :
     recordJob cfg natOpPinSets J.side J.I t d = .ok () := by
   unfold jobRun at h
@@ -297,7 +485,7 @@ theorem jobRun_ok {cfg : Cached.Config} {ds : Array Declaration} {justify : Opti
 
 /-- **One job's run.** -/
 theorem oleanJobRun_spec {cfg : Cached.Config} {ds : Array Declaration} {justify : Option Env}
-    {J : Jobs cfg.allowAxioms ds justify}
+    {J : Jobs cfg ds justify}
     {c : ValueCache} {t : Nat} {o : ValueCache × Except (CheckError × Nat) Unit}
     (hgood : ∀ md ∈ values, ∃ f r a, ModelIO.CanGive (readFiles sp md.name .private) fs (.ok f) ∧
       f.viewRegion .private = some (r, a) ∧ md.frontier.Good r)
@@ -362,7 +550,7 @@ theorem oleanJobRun_spec {cfg : Cached.Config} {ds : Array Declaration} {justify
 /-- **One job of the pool.** -/
 theorem oleanStep_spec {cfg : Cached.Config} {run : OleanRun} {pl : PoolLive} {ds : Array Declaration}
     {justify : Option Env}
-    {J : Jobs cfg.allowAxioms ds justify} {s : OleanWorker} {t : Nat} {o : OleanWorker × Except (CheckError × Nat) Unit}
+    {J : Jobs cfg ds justify} {s : OleanWorker} {t : Nat} {o : OleanWorker × Except (CheckError × Nat) Unit}
     (hgood : ∀ md ∈ values, ∃ f r a, ModelIO.CanGive (readFiles sp md.name .private) fs (.ok f) ∧
       f.viewRegion .private = some (r, a) ∧ md.frontier.Good r)
     (hc : CacheOK sp fs values s.cache)
@@ -380,7 +568,7 @@ theorem oleanStep_spec {cfg : Cached.Config} {run : OleanRun} {pl : PoolLive} {d
 snapshot's (`seed`). -/
 theorem oleanWorker_reach {cfg : Cached.Config} {run : OleanRun} {pl : PoolLive}
     {ds : Array Declaration} {justify : Option Env}
-    {J : Jobs cfg.allowAxioms ds justify} {seed : ValueCache}
+    {J : Jobs cfg ds justify} {seed : ValueCache}
     (hgood : ∀ md ∈ values, ∃ f r a, ModelIO.CanGive (readFiles sp md.name .private) fs (.ok f) ∧
       f.viewRegion .private = some (r, a) ∧ md.frontier.Good r)
     (hseed : CacheOK sp fs values seed) {s : OleanWorker}
@@ -415,7 +603,7 @@ theorem mapExcept_each {α β ε : Type} {f : α → ModelIO (Except ε β)} {fs
 with their values in place. -/
 theorem checkOleansG_jobs {cfg : Cached.Config} {pace : Pace}
     {t0 tIndex tParse jobs : Nat} {ds : Array Declaration} {justify : Option Env}
-    {J : Jobs cfg.allowAxioms ds justify} {start : Nat}
+    {J : Jobs cfg ds justify} {start : Nat}
     {alone : Bool} {seed : ValueCache}
     (hgood : ∀ md ∈ values, ∃ f r a, ModelIO.CanGive (readFiles sp md.name .private) fs (.ok f) ∧
       f.viewRegion .private = some (r, a) ∧ md.frontier.Good r)
@@ -440,7 +628,7 @@ with their values in place**, read with the solution the jobs read (`solutionOf`
 the solution do not look at a theorem's value (`buildIndex_fill`, `solutionOf_fill`). -/
 theorem checkOleansG_run {cfg : Cached.Config} {pace : Pace}
     {t0 tIndex tParse jobs : Nat} {ds : Array Declaration} {justify : Option Env}
-    {J : Jobs cfg.allowAxioms ds justify}
+    {J : Jobs cfg ds justify}
     (hgood : ∀ md ∈ values, ∃ f r a, ModelIO.CanGive (readFiles sp md.name .private) fs (.ok f) ∧
       f.viewRegion .private = some (r, a) ∧ md.frontier.Good r)
     {hs hs' : HS}
@@ -454,25 +642,45 @@ theorem checkOleansG_run {cfg : Cached.Config} {pace : Pace}
     (ds := ds.map (fillDecl (fillOf sp fs values))) (s := 0)
     (by simp [NodupNames, streamEnv, Env.empty]) (fun k hk _ => by
       have hk' : k < ds.size := by simpa using hk
-      rw [buildIndex_fill, solutionOf_fill, Array.getElem_map, ← J.hI, ← J.hside]
+      rw [installs_solutionOf, buildIndex_fill, solutionOf_fill, Array.getElem_map, ← J.hI, ← J.hside]
       exact (hfacts k (Nat.zero_le _) hk').1 hk')
     (ds.map (fillDecl (fillOf sp fs values))).size (Nat.zero_le _) (Nat.le_refl _)
   rw [List.take_of_length_le (by simp)] at hrun
   simp only [List.take_zero, List.drop_zero] at hrun
   exact ⟨_, fe, by simpa [streamEnv, Env.empty] using hrun⟩
 
-/-- **The check phase of an `--olean` run accepts the records with their values in place.** -/
-theorem checkOleansG_accept {cfg : Cached.Config} {pace : Pace}
-    {t0 tIndex tParse jobs : Nat} {ds : Array Declaration} {J : Jobs cfg.allowAxioms ds}
+/-- **A closure's check passes only if the check phase and the axioms' check do.** -/
+theorem checkClosureG_ok {cfg : Cached.Config} {pace : Pace}
+    {t0 tIndex tParse jobs : Nat} {ds : Array Declaration} {justify : Option Env}
+    {J : Jobs cfg ds justify}
     (hgood : ∀ md ∈ values, ∃ f r a, ModelIO.CanGive (readFiles sp md.name .private) fs (.ok f) ∧
       f.viewRegion .private = some (r, a) ∧ md.frontier.Good r)
     {hs hs' : HS}
-    (h : (checkOleansG cfg pace t0 tIndex tParse jobs sp values J : ModelIO _) fs hs
+    (h : (checkClosureG cfg pace t0 tIndex tParse jobs sp values J : ModelIO _) fs hs
+      (.ok (.ok ())) hs') :
+    (∃ hs₁, (checkOleansG cfg pace t0 tIndex tParse jobs sp values J : ModelIO _) fs hs
+      (.ok (.ok ())) hs₁) ∧
+    axiomRule cfg natOpPinSets (ds.map (fillDecl (fillOf sp fs values))) = .ok () := by
+  simp only [checkClosureG, ModelIO.bind_ok] at h
+  obtain ⟨x, _, hx, h⟩ := h
+  rcases x with e | ⟨⟩
+  · simp at h
+  · exact ⟨⟨_, hx⟩, axiomRuleG_spec hgood h⟩
+
+/-- **A closure's check accepts the records with their values in place.** -/
+theorem checkClosureG_accept {cfg : Cached.Config} {pace : Pace}
+    {t0 tIndex tParse jobs : Nat} {ds : Array Declaration} {J : Jobs cfg ds}
+    (hgood : ∀ md ∈ values, ∃ f r a, ModelIO.CanGive (readFiles sp md.name .private) fs (.ok f) ∧
+      f.viewRegion .private = some (r, a) ∧ md.frontier.Good r)
+    {hs hs' : HS}
+    (h : (checkClosureG cfg pace t0 tIndex tParse jobs sp values J : ModelIO _) fs hs
       (.ok (.ok ())) hs') :
     ∃ env, checkDecls cfg natOpPinSets (ds.map (fillDecl (fillOf sp fs values))) = .ok env := by
+  obtain ⟨⟨_, h⟩, hr⟩ := checkClosureG_ok hgood h
   have hfacts := checkOleansG_jobs hgood cacheOK_empty h
   -- every record's job passed, at the records with their values in place
-  refine ⟨_, checkDecls_of_jobs (cfg := cfg) (pins := natOpPinSets) rfl fun k hk => ?_⟩
+  refine ⟨_, checkDecls_of_jobs (cfg := cfg) (pins := natOpPinSets) (justify := none) rfl
+    (fun k hk => ?_) hr⟩
   have hk' : k < ds.size := by simpa using hk
   rw [buildIndex_fill, Array.getElem_map, ← J.hI, show solutionOf none _ = none from rfl,
     show (none : Option Solution) = solutionOf none ds from rfl, ← J.hside]
@@ -541,13 +749,13 @@ theorem checkMainG_oleans_accept {sp : Roots} (hsp : sp.bare = sp) {roots : Arra
         | exact fun h0 => absurd h0 (CheckError.exitCode_ne_zero _)
         | intro v _ hv c _ hc h0
           obtain rfl := verdictG_ok hc h0
-          obtain ⟨env, henv⟩ := checkOleansG_accept hgood hv
+          obtain ⟨env, henv⟩ := checkClosureG_accept hgood hv
           rw [fillOf_roots hT, hTp] at henv
           refine ⟨_, rd, env, rfl, ⟨_, _, hx'⟩, henv, fun code hcode => ?_⟩
           rcases readOtherValues_spec hgood cacheOK_empty hu code (by simpa using hcode) with
             ⟨cv, hm⟩ | ⟨e, he⟩
           · obtain ⟨t, ht, hdt⟩ := Array.getElem_of_mem (Array.mem_toList_iff.mp hm)
-            obtain ⟨e, he⟩ := (checkOleansG_jobs hgood cacheOK_empty hv t (Nat.zero_le _) ht).2
+            obtain ⟨e, he⟩ := (checkOleansG_jobs hgood cacheOK_empty (checkClosureG_ok hgood hv).1.choose_spec t (Nat.zero_le _) ht).2
               cv code (by rw [Array.getElem?_eq_getElem ht, hdt])
             exact ⟨e, hva he⟩
           · exact ⟨e, hva he⟩

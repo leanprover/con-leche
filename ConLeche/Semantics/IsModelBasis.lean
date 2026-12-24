@@ -1,6 +1,7 @@
 module
 
-public import ConLeche.IsModel
+public import ConLeche.IsModelWithAxioms
+import ConLeche.Kernel.StdAxioms
 
 @[expose] public section
 
@@ -140,5 +141,34 @@ theorem IsModel.no_false_record (h : IsModel V model R) (hF : DeclaresFalse R) {
       model falseName [] := rfl
   rw [he, h.false_empty hF] at hm
   exact not_mem_empty _ hm
+
+/-! ## Axioms for data -/
+
+/-- **An axiom of the type `T` can hold where one of the type `Nonempty T` can**, at any names: in a
+model of `Nonempty.intro` and `Classical.choice`, `T`'s type is non-empty if and only if `Nonempty T`'s
+is.  `T` is in the universe `u`, a proposition included. -/
+theorem satisfiable_nonempty (hI : ModelOf model nonemptyIntroA)
+    (hC : ModelOf model (.axiomInfo choiceA)) {n h : Name} {ps : List LevelParam} {T : Expr} {u : Level}
+    (hT : ∀ vals : List Nat, vals.length = ps.length →
+      Expr.eval model (Level.assign ps vals) σ₀ ρ₀ T ∈ˢ univ (Level.eval (Level.assign ps vals) u)) :
+    Satisfiable model ⟨h, ps, .app (.const nonemptyName [u]) T⟩ ↔ Satisfiable model ⟨n, ps, T⟩ := by
+  refine forall₂_congr fun vals hl => ?_
+  have hA := hT vals hl
+  have hi := (hI [Level.eval (Level.assign ps vals) u] rfl).1
+  have hc := (hC [Level.eval (Level.assign ps vals) u] rfl).1
+  generalize hφ : Level.assign ps vals = φ at hA hi hc ⊢
+  simp only [Expr.eval, List.map_cons, List.map_nil]
+  generalize Expr.eval model φ σ₀ ρ₀ T = A at hA ⊢
+  have hi : ∀ x, x ∈ˢ A → app (app (model nonemptyIntroName [Level.eval φ u]) A) x ∈ˢ
+      app (model nonemptyName [Level.eval φ u]) A := fun x hx =>
+    app_mem_piV (B := fun _ => app (model nonemptyName [Level.eval φ u]) A)
+      (app_mem_piV (A := univ (Level.eval φ u))
+        (B := fun A => piV A fun _ => app (model nonemptyName [Level.eval φ u]) A) hi hA) hx
+  have hc : ∀ x, x ∈ˢ app (model nonemptyName [Level.eval φ u]) A →
+      app (app (model choiceName [Level.eval φ u]) A) x ∈ˢ A := fun x hx =>
+    app_mem_piV (B := fun _ => A)
+      (app_mem_piV (A := univ (Level.eval φ u))
+        (B := fun A => piV (app (model nonemptyName [Level.eval φ u]) A) fun _ => A) hc hA) hx
+  exact ⟨fun ⟨x, hx⟩ => ⟨_, hc x hx⟩, fun ⟨x, hx⟩ => ⟨_, hi x hx⟩⟩
 
 end ConLeche

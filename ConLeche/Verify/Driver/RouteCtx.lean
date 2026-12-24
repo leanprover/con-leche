@@ -202,7 +202,7 @@ theorem checkConstantVal_sorry {mode : CheckMode} {env : Env} {cv : ConstantVal}
 
 /-- **An accepted definition is not at the tolerated axiom's name.** -/
 theorem _root_.ConLeche.PureRun.defn_sorry {pins : List NatOpPinSet} {ds : List Declaration}
-    {E E' : Env} (h : PureRun pins ds E E') {cv : ConstantVal} {v : Expr}
+    {E E' : Env} (h : PureRun false pins ds E E') {cv : ConstantVal} {v : Expr}
     {hh : ReducibilityHint} (hd : .defnDecl cv v hh ∈ ds) : cv.name ≠ sorryAxName := by
   induction h with
   | nil => exact nomatch hd
@@ -347,7 +347,7 @@ theorem declOfF_ind_names {em : Emit} {ts : List Frontend.IndTypeRec}
 
 /-- **An accepted quotient record is its slot's pin**: its run's `DeclQuotRun`. -/
 theorem _root_.ConLeche.PureRun.quot {pins : List NatOpPinSet} {ds : List Declaration}
-    {E E' : Env} (h : PureRun pins ds E E') {k : QuotKind} {cv : ConstantVal}
+    {E E' : Env} (h : PureRun false pins ds E E') {k : QuotKind} {cv : ConstantVal}
     (hd : .quotDecl k cv ∈ ds) : quotPinHit k cv = true := by
   induction h with
   | nil => exact nomatch hd
@@ -537,7 +537,7 @@ theorem emitted_names {h : Name} (hh : h ∈ R.names) (hx : R.x h = #[]) {p : De
   obtain ⟨f, r, a, sk, skels, hf, hreg, hsk, hskels, hcn, hcv, hload, hN, hO, hb, hem, hown⟩ :=
     home_records hw
   have hname : ci.name ∈ declNames p := List.mem_map_of_mem hci
-  rcases declsOf_from hN hem hp with ⟨c, hc, hpe⟩ | ⟨ts, cts, rcs, hrf, hdo⟩
+  rcases declsOf_from hN hem hp with ⟨c, hc, hpe⟩ | ⟨ts, cts, rcs, -, hrf, hdo⟩
   · refine ⟨c, hc, ?_⟩
     rcases hck : c.kind with _ | ⟨v, hh', sf⟩ | ⟨v, all⟩ | ⟨v, iu⟩ | q | _ | _ | _
     all_goals first

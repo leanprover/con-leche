@@ -36,7 +36,7 @@ declined:
 `sorryAx` is the only other axiom tolerated as a *declaration*: its
 record installs nothing and any use of it declines
 (`sorryAxName`, `ConLeche/Kernel/Basis/Names.lean`).  A run with
-`--allow-axioms` accepts the others too (`Cached.checkOtherAxiomC`).
+`--allow-axioms` accepts the others too (`checkOtherAxiom`).
 
 The pins below are hand-written through the builder in
 `ConLeche/Kernel/Basis/Builder.lean`.
@@ -53,20 +53,11 @@ def trueName : Name := anonymous |>.str "True"
 /-- The name `True.intro`. -/
 def trueIntroName : Name := trueName |>.str "intro"
 
-/-- The name `Lean.trustCompiler`. -/
-def trustCompilerName : Name := (anonymous |>.str "Lean") |>.str "trustCompiler"
-
 /-- The name `Lean.reduceNat`. -/
 def reduceNatName : Name := (anonymous |>.str "Lean") |>.str "reduceNat"
 
 /-- The name `Lean.reduceBool`. -/
 def reduceBoolName : Name := (anonymous |>.str "Lean") |>.str "reduceBool"
-
-/-- The name `Lean.ofReduceNat`. -/
-def ofReduceNatName : Name := (anonymous |>.str "Lean") |>.str "ofReduceNat"
-
-/-- The name `Lean.ofReduceBool`. -/
-def ofReduceBoolName : Name := (anonymous |>.str "Lean") |>.str "ofReduceBool"
 
 /-- The reduce operations pinned at their `opaque` install. -/
 def reduceOpNames : List Name := [reduceNatName, reduceBoolName]
@@ -217,6 +208,17 @@ def nativeAxiomTactic? : Name → Option String
       some (if tac = "decide" then "decide +native" else (Name.str .anonymous tac).render)
     else none
   | _ => none
+
+/-- **The names whose constant the checker computes with**: a certified operation
+(`natOpName`: on `Nat` and byte array literals, and the two of the old string-literal rule), a
+compiler-trust operation, `String` (the literals).  Such a constant is installed only by its own
+checks, which certify what the checker computes; an axiom has none to offer. -/
+def computedName (n : Name) : Bool :=
+  natOpName n || reduceOpNames.contains n || n == stringName
+
+/-- The decline message for an axiom at such a name. -/
+def computedAxiomMsg (n : Name) : String :=
+  s!"axiom {n}, a name the checker computes with; --allow-axioms does not cover it"
 
 /-- The decline message for an axiom that is none of the standard
 axioms, the compiler-trust family and `sorryAx`. -/

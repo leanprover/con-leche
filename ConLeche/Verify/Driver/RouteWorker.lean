@@ -381,7 +381,7 @@ theorem stmtRecord_fill (F : Expr → Expr) {d : Declaration} {cv : ConstantVal}
 
 /-- **An accepted `Quot.sound` axiom is its pin**: its run's quotient arm. -/
 theorem _root_.ConLeche.PureRun.quot_hit {pins : List NatOpPinSet} {ds : List Declaration}
-    {E E' : Env} (h : PureRun pins ds E E') :
+    {E E' : Env} (h : PureRun false pins ds E E') :
     ∀ cv, Declaration.axiomDecl cv ∈ ds → cv.name = quotSoundName → quotPinHit .sound cv = true := by
   induction h with
   | nil => exact fun _ h _ => nomatch h
