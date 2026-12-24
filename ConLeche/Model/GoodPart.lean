@@ -9,6 +9,7 @@ public import ConLeche.Verify.Locality.Selection
 public import ConLeche.Verify.Cached.Scoped
 public import ConLeche.Verify.Locality.Certified
 import ConLeche.Model.IndTier
+import ConLeche.Model.IsModelRename
 import ConLeche.Semantics.DeclWF
 import ConLeche.Verify.Locality.Record
 import ConLeche.Verify.Cached.PureRun
@@ -222,6 +223,15 @@ theorem checkDecls_goodRun (V : Type w) [SetTheory V] {cfg : Config} (hv : cfg.m
   have once := run.steps.declared_once
   exact pureRun_withAxioms (V := V) run once
     fun d hd n hn hc => axiomRule_sound ha hrule once hc hd hn
+
+/-- **The state after a run holds a model as far as the axioms allow.** -/
+theorem Resting.isModelWithAxioms {ds G : List Declaration} {E EG : Env} {M : Name → List Nat → V}
+    (h : Resting (· ∈ ds) pins ds G E EG M) : IsModelWithAxioms V M (· ∈ ds) := by
+  intro d hd hs c hc
+  obtain ⟨-, m, -, -, hag⟩ := h.model
+  exact isModel_of_agree m
+    (h.runG.recordsStored ((h.runG.chain (PushChain.refl _)).2.2.1 List.nodup_nil)) hag c
+    (mem_constantsOf.mpr ⟨d, (h.good d hd).mpr hs, hc⟩)
 
 /-- **Nothing a built-in constant's declaration depends on is a non-standard axiom**, in what the
 checker accepts with axioms allowed. -/

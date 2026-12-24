@@ -360,4 +360,15 @@ theorem Steps.tables {ds : List Declaration} {E₀ E : Env} (h : Steps ds E₀ E
       · exact .inl ⟨d, List.mem_cons_self, hnew t (List.mem_reverse.mp ht)⟩
       · exact .inr (hst t ht)
 
+/-- **A stored table is a record's.** -/
+theorem Steps.table_entry {ds : List Declaration} {E₀ E : Env} (h : Steps ds E₀ E) {t : ProjTable}
+    (ht : t ∈ E.tables) : (∃ d ∈ ds, t ∈ declTables d) ∨ t ∈ E₀.tables := by
+  induction h with
+  | nil => exact .inr ht
+  | @cons d ds E E₁ E' hd rest ih =>
+    rcases ih ht with ⟨d', hd', h⟩ | h
+    · exact .inl ⟨d', List.mem_cons_of_mem _ hd', h⟩
+    · rw [hd.push] at h
+      exact (List.mem_append.mp h).imp (fun h => ⟨d, List.mem_cons_self, List.mem_reverse.mp h⟩) id
+
 end ConLeche.Verify
