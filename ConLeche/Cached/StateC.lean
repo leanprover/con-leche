@@ -185,8 +185,8 @@ structure LoopState where
   hyps : Std.HashMap Expr Unit := {}
   /-- The specialised recursors; `specConst i` is the constant of number `i`. -/
   specs : Array SpecRec := #[]
-  /-- Their numbers, by the recursor at its prefix. -/
-  specIx : Std.HashMap Expr Nat := {}
+  /-- Their numbers, by the recursor at its prefix and the number of its parameters. -/
+  specIx : Std.HashMap (Expr × Nat) Nat := {}
   /-- The projected ones, by number and projection. -/
   projIx : Std.HashMap (Nat × Name × Nat) Nat := {}
   /-- The normalised rules, by number, constructor and number of extra arguments:

@@ -201,6 +201,22 @@ def specialisable (find? : Name → Option ConstantInfo) (cv : ConstantVal) (us 
       iotaNoCert find? isK induct (recFireLevelCount rl cvj.levelParams)
     | _ => false
 
+/-- The constants the core computes with are what it takes them for, where they are stored: the
+operations on literals definitions, and the truth values constructors.  Loops are specialised only
+then.  (Every operation is checked at its declaration; a type former or a constructor could take
+its name.) -/
+def litOpsOk (find? : Name → Option ConstantInfo) : Bool :=
+  [natAddName, natSubName, natMulName, natPowName, natBeqName, natBleName, natDivName, natModName,
+    natGcdName, natLandName, natLorName, natXorName, natShiftLeftName, natShiftRightName,
+    byteArraySizeName, byteArrayGetAsNatName].all (fun c =>
+      match find? c with
+      | none | some (.defnInfo ..) => true
+      | _ => false) &&
+  [boolTrueName, boolFalseName].all fun c =>
+    match find? c with
+    | none | some (.ctorInfo ..) => true
+    | _ => false
+
 /-- Add the loose bound variables of `e` at binder depth `d` to a set, as indices at depth `0`
 (a memoised walk). -/
 def looseBVarsGo (e : Expr) (d : Nat) :
@@ -240,12 +256,12 @@ def getSpecM (c : Name) (us : List Level) (mI rP : Nat) (isK : Bool)
       (Array.replicate ((ps.getD 0 0) + 1) (Expr.mkBvar 0))
     pre.map (Expr.instantiateLiftC · vs.toList)
   let key := mkAppRange (.const c us) pre 0 pre.size
-  match (← get).loops.specIx[key]? with
+  match (← get).loops.specIx[(key, k)]? with
   | some i => pure (i, ps)
   | none => do
     let out ← unspecM key
     let i ← newSpecM (fun i => { recN := c, us, k, pre, out, mI, rP, isK, rules, root := i })
-      (fun i l => { l with specIx := (l.specIx.insert key i).insertIfNew out i })
+      (fun i l => { l with specIx := (l.specIx.insert (key, k) i).insertIfNew (out, k) i })
     pure (i, ps)
 
 /-- The projection `(sn, j)` of the specialised recursor number `i`, made on first use. -/
@@ -392,21 +408,15 @@ the test alone. -/
 @[inline] def ifHypsM {α : Type} (x : CheckCM (Option α)) : CheckCM (Option α) := do
   if (← get).loops.hyps.isEmpty then pure none else x
 
-/-- A value of an operation the core computes on literals: a literal or a truth value.  The
-operation's application and its value agree as they stand, not applied to further arguments (which
-no well-typed term does). -/
-def isLitOpValue : Expr → Bool
-  | .lit _ => true
-  | .const c _ => c == boolTrueName || c == boolFalseName
-  | _ => false
-
 /-- `x`, where the declaration has specialised a recursor or `e` is open; `y` elsewhere, at the
 cost of the test alone. -/
 @[inline] def ifHotM {α : Type} (e : Expr) (x y : CheckCM α) : CheckCM α := do
   if isOpen e || !(← get).loops.specs.isEmpty then x else y
 
-/-- The variable that is the field, in a rule for `Nat.succ`: the innermost one. -/
-def ruleNatVar (ctor : Name) : Option Nat := if ctor == natSuccName then some 0 else none
+/-- The variable that is the field, in a rule for `Nat.succ` (`openMajorView`): the innermost one,
+where the major premise has been head-normalised (`first`). -/
+def ruleNatVar (first : Bool) (ctor : Name) : Option Nat :=
+  if first && ctor == natSuccName then some 0 else none
 
 /-- `x` as part of the normalisation of a body in which `v` is the field of the rule for
 `Nat.succ`, on memos of its own for the open terms. -/

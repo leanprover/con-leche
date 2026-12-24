@@ -248,24 +248,41 @@ def headNormalisedFirst (fe : FEnv) (rules : List RecRule) : Bool :=
     | _ => true
   | _ => true
 
-/-- **An open major premise `Nat.succ t`** has the field `t` only where `t` is known to be a field
-already.  `Nat.succ (1 + 1)` head-normalises to the literal `3`, so its field is `2`, not
-`1 + 1`: the ι step waits for the instance. -/
+/-- A literal or a truth value, applied to arguments.  No well-typed term is one.  The value of an
+operation on literals is not good for the operation's application to further arguments, so the
+loops read nothing off such a term. -/
+def isAppliedLit : Expr → Bool
+  | e@(.app ..) =>
+    match Expr.getAppFn e with
+    | .lit _ => true
+    | .const c _ => c == boolTrueName || c == boolFalseName
+    | _ => false
+  | _ => false
+
+/-- **An open major premise `Nat.succ t`** has the field `t` only where `t` is a literal, or known to
+be a field already (the variable `LoopState.natVar`).  `Nat.succ (1 + 1)` head-normalises to the
+literal `3`, so its field is `2`, not `1 + 1`: the ι step waits for the instance. -/
 def openMajorView (v : MajorView) : CheckCM MajorView := do
   match v.expr with
   | .app (.const c []) t =>
-    if c == natSuccName && isOpen t then
+    if c == natSuccName then
       match t, (← get).loops.natVar with
+      | .lit _, _ => pure v
       | .bvar i, some j => pure (if i == j then v else .stuck v.expr)
       | _, _ => pure (.stuck v.expr)
-    else pure v
-  | _ => pure v
+    else pure (if isAppliedLit v.expr then .stuck v.expr else v)
+  | e => pure (if isAppliedLit e then .stuck e else v)
+
+/-- The variable of `openMajorView` in the rule `rl` of a specialised recursor. -/
+def SpecRec.natVar (sr : SpecRec) (fe : FEnv) (rl : RecRule) : Option Nat :=
+  ruleNatVar (!sr.isK && headNormalisedFirst fe sr.rules) rl.ctor
 
 /-- Is `e`, an answer of `whnf`'s loop, `whnf`'s answer?  It is not where it is stuck on a major
 premise, a projection's scrutinee or an operation the loop leaves alone (`isPendingLitOp`): the
 loops keep what they have reduced a premise to, `whnf` answers with the term as it was. -/
 def isWhnfAnswer (fe : FEnv) (e : Expr) : Bool :=
   let h := Expr.getAppFn e
+  !isAppliedLit e &&
   match h with
   | .sort _ | .forallE .. | .lam .. | .lit _ => true
   | .fvar .. => (specNum? h).isNone
@@ -1211,16 +1228,13 @@ termination_by (lv, 27, 1, 0)
 /- ### Loops (`ConLeche/Cached/LoopSpec.lean`) -/
 
 /-- Head-normalise a body that is stored, and specialise what is stuck in it.  `v` is the field of
-the rule for `Nat.succ`, if that is what the body is; `ex` is the number of arguments that the
-instances of the body will be applied to. -/
-def normBodyI (eager : Bool) (lv : Nat) (depth : Nat) (v : Option Nat) (ex : Nat) (body : Expr) :
+the rule for `Nat.succ`, if that is what the body is. -/
+def normBodyI (eager : Bool) (lv : Nat) (depth : Nat) (v : Option Nat) (body : Expr) :
     CheckCM Expr := do
   let w ← inBodyM v (whnfRuleI eager lv depth body)
-  if ex != 0 && isLitOpValue w then pure body
-  else do
-    let w ← specialiseM fe.find? w
-    markHotM fe.find? w
-    pure w
+  let w ← specialiseM fe.find? w
+  markHotM fe.find? w
+  pure w
 termination_by (lv, 27, 1, 0)
 
 /-- Normalise a λ-closed body under its first `n` λs: the body itself has been, but the λs it
@@ -1230,7 +1244,7 @@ def normUnderLamsI (eager : Bool) (lv : Nat) (depth : Nat) :
   | v, n + 1, ex, .lam ty b => do pure (.lam ty (← normUnderLamsI eager lv depth v n ex b))
   | v, 0, ex + 1, .lam ty b => do
     let v := v.map (· + 1)
-    let b ← normBodyI eager lv depth v ex b
+    let b ← normBodyI eager lv depth v b
     pure (.lam ty (← normUnderLamsI eager lv depth v 0 ex b))
   | _, _, _, b => pure b
 termination_by _ n ex _ => (lv, 27, 3 + n + ex, 0)
@@ -1238,11 +1252,10 @@ termination_by _ n ex _ => (lv, 27, 3 + n + ex, 0)
 /-- Normalise the body `body` of a rule and store it, λ-closed over `n` variables: head-normalised,
 and under as many of its own λs as there are further arguments.  The raw body is stored first: a
 firing during its own normalisation reads that. -/
-def normRuleI (eager : Bool) (lv : Nat) (depth : Nat) (key : Nat × Name × Nat) (n : Nat)
-    (body : Expr) : CheckCM Expr := do
+def normRuleI (eager : Bool) (lv : Nat) (depth : Nat) (key : Nat × Name × Nat) (v : Option Nat)
+    (n : Nat) (body : Expr) : CheckCM Expr := do
   modifyLoops fun l => { l with ruleC := l.ruleC.insert key (closeLams n body) }
-  let v := ruleNatVar key.2.1
-  let w ← normBodyI eager lv depth v key.2.2 body
+  let w ← normBodyI eager lv depth v body
   let b ← normUnderLamsI eager lv depth v n key.2.2 (closeLams n w)
   modifyLoops fun l => { l with ruleC := l.ruleC.insert key b }
   pure b
@@ -1258,7 +1271,7 @@ def specRuleRootI (eager : Bool) (lv : Nat) (depth : Nat) (i : Nat) (sr : SpecRe
   | some b => pure b
   | none =>
     let body ← specRuleBodyM fe i sr rl
-    normRuleI eager lv depth (i, rl.ctor, ex) (sr.k + rl.nfields) body
+    normRuleI eager lv depth (i, rl.ctor, ex) (sr.natVar fe rl) (sr.k + rl.nfields) body
 termination_by (lv, 27, 5 + sr.k + rl.nfields + ex, 0)
 
 /-- **The rule of a specialised recursor** (`specRuleRootI`): one that stands for projections has the
@@ -1273,7 +1286,7 @@ def specRuleI (eager : Bool) (lv : Nat) (depth : Nat) (i : Nat) (sr : SpecRec) (
       let n := sr.k + rl.nfields
       let b ← specRuleRootI eager lv depth sr.root root rl 0
       let body := sr.projs.foldl (fun e (sn, j) => .proj sn j e) (b.lamBody n)
-      normRuleI eager lv depth (i, rl.ctor, ex) n body
+      normRuleI eager lv depth (i, rl.ctor, ex) (sr.natVar fe rl) n body
   | _, _ => specRuleRootI eager lv depth i sr rl ex
 termination_by (lv, 28, 0, 0)
 
@@ -1310,20 +1323,21 @@ def specStepI (eager : Bool) (lv : Nat) (depth : Nat) (e : Expr) : CheckCM (Opti
   | none => pure none
 termination_by (lv, 28, 2, 0)
 
-/-- **The second round of a loop**: the redex `e = c.{us} args` (`args` up to the major premise)
+/-- **The second round of a loop**: the redex `e = c.{us} args[:mI + 1]`, applied to the rest of `args`,
 fires through the recursor specialised to its prefix `pn`, where there is one already, or where an
 earlier ι step has produced `e` as an induction hypothesis (so `e` is closed). -/
 def loopIotaI (eager : Bool) (lv : Nat) (depth : Nat) (c : Name) (us : List Level)
     (cv : ConstantVal) (mI rP : Nat) (isK : Bool) (rules : List RecRule)
     (e pn : Expr) (args : Array Expr) : CheckCM (Option Expr) := do
   let l := (← get).loops
-  match l.specIx[pn]? with
-  | some i => specIotaI eager lv depth i (args.extract rP (mI + 1))
+  match l.specIx[(pn, 0)]? with
+  | some i => specIotaI eager lv depth i (args.extract rP args.size)
   | none =>
-    if !l.hyps.contains e || !specialisable fe.find? cv us mI rP isK rules then pure none
+    if !l.hyps.contains e || (l.specs.isEmpty && !litOpsOk fe.find?) ||
+        !specialisable fe.find? cv us mI rP isK rules then pure none
     else do
       let (i, _) ← getSpecM c us mI rP isK rules (args.extract 0 rP)
-      specIotaI eager lv depth i (args.extract rP (mI + 1))
+      specIotaI eager lv depth i (args.extract rP args.size)
 termination_by (lv, 28, 2, 0)
 
 /-- The value `v` of the hot definition `n.{us}`, head-normalised under its leading λs, for an
@@ -1336,7 +1350,7 @@ def hotValueI (eager : Bool) (lv : Nat) (depth : Nat) (n : Name) (us : List Leve
     let k := lamCount v
     -- the value itself first: an unfolding during its own normalisation reads that
     modifyLoops fun l => { l with hotC := l.hotC.insert (n, us, nargs) v }
-    let w ← normBodyI eager lv depth none (nargs - k) (v.lamBody k)
+    let w ← normBodyI eager lv depth none (v.lamBody k)
     let b ← normUnderLamsI eager lv depth none k (nargs - k) (withLamBody k v w)
     modifyLoops fun l => { l with hotC := l.hotC.insert (n, us, nargs) b }
     pure b
@@ -1472,19 +1486,15 @@ def whnfAppI (eager : Bool) (lv : Nat) (depth : Nat) (at' : CoreAt) (opn : Bool)
           if iotaNumArgs fa 0 = mI + 1 ∧ us.length = cv.levelParams.length then do
             let faArgs ← pure (getAppArgsArr fa)
             match ← (if at'.inLoops then ifHypsM (loopIotaI eager lv depth c us cv mI rP isK
-                  rules fa (Expr.dropArgs (mI + 1 - rP) fa) faArgs)
+                  rules fa (Expr.dropArgs (mI + 1 - rP) fa) (pushRange faArgs args (i + 1) args.size))
                 else pure none) with
-            | some e'' => pure (.cont (mkAppRange e'' args (i + 1) args.size))
+            | some e'' => pure (.cont e'')
             | none =>
             match ← iotaRecI eager lv at' depth c us cv mI rP isK rules fa faArgs with
             | some e'' => pure (.cont (mkAppRange e'' args (i + 1) args.size))
             | none => whnfAppI eager lv depth at' opn fa args (i + 1)
           else whnfAppI eager lv depth at' opn fa args (i + 1)
         | _ => whnfAppI eager lv depth at' opn fa args (i + 1)
-      | .fvar .. =>
-        match ← (if at'.inLoops then specStepI eager lv depth fa else pure none) with
-        | some e'' => pure (.cont (mkAppRange e'' args (i + 1) args.size))
-        | none => whnfAppI eager lv depth at' opn fa args (i + 1)
       | _ => whnfAppI eager lv depth at' opn fa args (i + 1)
   else pure (.done v)
 termination_by (lv, 30, args.size - i, 0)
@@ -1507,7 +1517,7 @@ def whnfStuckI (eager : Bool) (lv : Nat) (depth : Nat) (at' : CoreAt) (h e : Exp
         match ← (if at'.inLoops then ifHypsM (loopIotaI eager lv depth c us cv mI rP isK rules
               (Expr.dropArgs (args.size - (mI + 1)) e) (Expr.dropArgs (args.size - rP) e) args)
             else pure none) with
-        | some e'' => pure (.cont (mkAppRange e'' args (mI + 1) args.size))
+        | some e'' => pure (.cont e'')
         | none =>
         match ← iotaRecI eager lv at' depth c us cv mI rP isK rules e args with
         | some e'' => pure (.cont (mkAppRange e'' args (mI + 1) args.size))
@@ -1556,7 +1566,10 @@ def whnfCoreStepI (eager : Bool) (lv : Nat) (at' : CoreAt) (depth : Nat)
         | some f => pure (.cont (mkAppRange f args 0 args.size))
         | none =>
         let v ← whnfCoreI eager lv at' depth h
-        whnfAppI eager lv depth at' (at'.inLoops && isOpen e) v args 0
+        -- a loop fires on its whole spine
+        if at'.inLoops && (specNum? (Expr.getAppFn v)).isSome then
+          whnfStuckI eager lv depth at' (Expr.getAppFn v) (mkAppRange v args 0 args.size)
+        else whnfAppI eager lv depth at' (at'.inLoops && isOpen e) v args 0
     | .proj sn i pe => do
       match ← ifSpecsM (if at'.inLoops then foldProjM sn i pe else pure none) with
       | some f => pure (.cont f)
@@ -1712,9 +1725,7 @@ def whnfLoopI (eager : Bool) (lv : Nat) (at' : CoreAt) (depth : Nat) :
     -- reduce_nat(t)) return *v;`); a `Bool` constructor goes on (see
     -- `whnfStep`)
     | some e₂ =>
-      if e₂.isLit then pure e₂
-      else if at'.inLoops && (← hasSpecsM) then pure e₂
-      else whnfLoopI eager lv at' depth n e₂
+      if e₂.isLit then pure e₂ else whnfLoopI eager lv at' depth n e₂
     | none =>
       match ← (if at'.inLoops then ifHotM e₁ (unfoldLoopI eager lv depth e₁) (unfoldDefinitionI fe e₁)
           else unfoldDefinitionI fe e₁) with
