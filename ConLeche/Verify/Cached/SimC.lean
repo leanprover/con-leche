@@ -209,11 +209,10 @@ theorem RelC.refl (x : Expr) : RelC x x := by rfl
 The memo clauses are *functions of their keys*, so a `beq` collision,
 which pins the stored key to the query, preserves them. -/
 
-/-- The level operations' tables hold the operations' values.  This part
+/-- The level operations' table holds the operation's values.  This part
 of the invariant is free of the environment: it is what a flush keeps
 (`CState.flushed`). -/
 structure LevelTablesOK (s : CState) : Prop where
-  lnz : ∀ u b, s.lnzC[u]? = some b → b = Level.isNonZero u
   eqv : ∀ l r b, s.eqvC[(l, r)]? = some b → Level.isEquiv l r = b
 
 /-- **The tables of pure functions** hold the functions' values: the level
@@ -321,12 +320,12 @@ environment* — the transition lemma the declaration fold uses. -/
 theorem flushC_run (s : CState) : flushC s = .ok ((), s.flushed) := rfl
 
 /-- A declaration's fresh state, empty memos at its configuration. -/
-theorem LevelTablesOK.fresh (cfg : Config) : LevelTablesOK (CState.init cfg) := by
-  refine ⟨?_, ?_⟩ <;> (intros; simp_all [CState.init])
+theorem LevelTablesOK.fresh (cfg : Config) : LevelTablesOK (CState.init cfg) :=
+  ⟨by intros; simp_all [CState.init]⟩
 
 /-- Flushing keeps the level operations' tables. -/
 theorem LevelTablesOK.flushed {s : CState} (hs : LevelTablesOK s) : LevelTablesOK s.flushed :=
-  ⟨hs.lnz, hs.eqv⟩
+  ⟨hs.eqv⟩
 
 /-- After a flush the tables of pure functions are right for any
 environment: the dropped ones are empty. -/
@@ -365,7 +364,7 @@ theorem CSOK.enterEager {s : CState} (hs : CSOK mode eager env s) :
   cases eager with
   | true => exact hs
   | false =>
-    exact ⟨⟨⟨hs.lnz, hs.eqv⟩, hs.constTy, hs.constVal, hs.ruleBody, hs.instC⟩,
+    exact ⟨⟨⟨hs.eqv⟩, hs.constTy, hs.constVal, hs.ruleBody, hs.instC⟩,
       { hs.eager with loops := hs.eager.loops.enabled _ }, .empty⟩
 
 /-- The left state: the caller's plain memos, the run's six fields as
@@ -377,7 +376,7 @@ theorem CSOK.leaveEager {s₀ s₂ : CState} (hs₀ : CSOK mode eager env s₀)
   cases eager with
   | true => exact hs₂
   | false =>
-    exact ⟨⟨⟨hs₂.lnz, hs₂.eqv⟩, hs₂.constTy, hs₂.constVal, hs₂.ruleBody, hs₂.instC⟩,
+    exact ⟨⟨⟨hs₂.eqv⟩, hs₂.constTy, hs₂.constVal, hs₂.ruleBody, hs₂.instC⟩,
       hs₀.plain, hs₂.plain⟩
 
 /-- **A run on the eager tower's memos** simulates what the run

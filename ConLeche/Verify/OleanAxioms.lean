@@ -558,4 +558,32 @@ theorem axiomOf_entries {D : Declaration → Prop}
 
 end Transfer
 
+/-! ## What a read gives -/
+
+/-- **What a read of the closure of `roots` says of the files**: its records are the merge's
+(`MergeFacts`), every constant of the closure has its merged copy, and every merged copy is one of a
+constant of the closure. -/
+structure ClosureRead (sp : Roots) (fs : FS) (roots : Array Name) (rd : OleanRead) : Prop where
+  merge : MergeFacts rd.merged rd.decls
+  entry : ∀ {c : CEntryF Name Expr}, ClosureEntry sp fs roots c →
+    ∃ e', rd.merged.map[c.name]? = some e' ∧ EntryStands e' c
+  source : ∀ {n : Name} {e' : CEntry}, rd.merged.map[n]? = some e' →
+    ∃ c, ClosureEntry sp fs roots c ∧ ReadOf sp fs rd.values e' c
+
+/-- The reader's answer is one, where every value of a theorem reads. -/
+theorem ClosureRead.of_read {sp : Roots} (hsp : sp.bare = sp) {roots : Array Name} {jobs : Nat}
+    {pace : Pace} {lenient homes : Bool} {fs : FS} {rd : OleanRead} {hs hs' : HS}
+    (h : (readOleansAt sp roots none jobs pace lenient homes : ModelIO _) fs hs (.ok (.ok rd)) hs')
+    (hv : ∀ code ∈ rd.valueCodes, ∃ e, ValueAt sp fs rd.values code e) : ClosureRead sp fs roots rd := by
+  obtain ⟨mg, hmg, F, hentry⟩ := readOleansAt_entry hsp h
+  subst hmg
+  exact ⟨F, fun ⟨_, _, hcl, hd, hc⟩ => hentry hcl hd hc, fun he => merged_source hsp h hv he⟩
+
+/-- **Every record of the closure is stored by a record the reader read.** -/
+theorem ClosureRead.covers {sp : Roots} {fs : FS} {roots : Array Name} {rd : OleanRead}
+    (h : ClosureRead sp fs roots rd) {c : CEntryF Name Expr} (hc : ClosureEntry sp fs roots c)
+    {r : ConstantInfo} (hrc : r ∈ entryConstants c) : CoveredAt rd.decls c.name r :=
+  have ⟨_, he, hst⟩ := h.entry hc
+  h.merge.covers he hst hrc
+
 end ConLeche.Frontend.Olean

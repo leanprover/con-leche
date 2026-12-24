@@ -380,11 +380,10 @@ structure CState where
   we need two memos, one with and one without the flag"* — because an
   io entry witnesses fewer checks than the full-infer claims consume.
   Its invariant is the io claims' weaker (premise-form) one
-  (`CSOK.inferIOC`, `Verify/Cached/DiscC1.lean`).  Official's own
+  (`ModeMemosOK.inferIOC`, `Verify/Cached/SimC.lean`).  Official's own
   layout: the C++ kernel keys its infer cache by `infer_only`. -/
   inferIOC : Std.HashMap Expr Expr := {}
   defeqC : Std.HashMap (Expr × Expr) Bool := {}
-  lnzC : Std.HashMap Level Bool := {}
   eqvC : Std.HashMap (Level × Level) Bool := {}
   instC : Std.HashMap (Expr × List Expr × Nat) Expr := {}
   /-- **The eager tower's mode memos** (task #361): the six entry-point
@@ -508,8 +507,8 @@ not memoized). -/
 /-! ## Level operations
 
 Levels are plain trees here (there is no level arena), so the level
-memos are keyed structurally — the one place a non-`O(1)` hash is
-paid.  The *results* are cached (`lnzC`, `eqvC`), so a
+memo is keyed structurally — the one place a non-`O(1)` hash is
+paid.  The *results* are cached (`eqvC`), so a
 decided comparison is never recomputed. -/
 
 @[inline] def substLevelTreesM (ks : List Name) (us : List Level)

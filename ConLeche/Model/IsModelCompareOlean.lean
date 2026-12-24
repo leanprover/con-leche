@@ -5,14 +5,13 @@ public import ConLeche.OleanInputAxioms
 public import ConLeche.Driver.Cli
 import ConLeche.Model.IsModelOlean
 import ConLeche.Model.IsModelRename
-import ConLeche.Model.Solution.WithAxioms
+public import ConLeche.Model.Solution.WithAxioms
 import ConLeche.Verify.CompareInput
 import ConLeche.Verify.Driver.Main
-import ConLeche.Verify.Driver.CompareRun
-import ConLeche.Verify.OleanAxioms
+public import ConLeche.Verify.Driver.CompareRun
+public import ConLeche.Verify.OleanAxioms
 import ConLeche.Verify.Frontend.Prepare
 import ConLeche.Verify.Cached.IndWalksC
-import ConLeche.Semantics.DeclWF
 
 public section
 
@@ -98,6 +97,123 @@ private theorem chalRecord_eq {R : Olean.Roots} {fs : FS} {values : Array Olean.
     cases !builtinAxiomName cv.name && Expr.mentionsAnyConstC [sorryAxName] v <;> rfl
   | _ => rfl
 
+/-- **What an accepted `.olean` comparison read has a model as far as the axioms allow**, axioms
+allowed: from what the reads of the two closures say, the holes read, and the two runs of the records
+the comparison checks. -/
+theorem compare_oleans_of_runs (V : Type w) [SetTheory V] {rC rS : Olean.Roots} {C S : Array Name}
+    {fs : FS} {rdC rdS : Olean.OleanRead} (hrdC : Olean.ClosureRead rC fs C rdC)
+    (hrdS : Olean.ClosureRead rS fs S rdS) {pre : PreludeIx}
+    (hpre : ∀ d ∈ pre.decls.toList, ∃ n ∈ d.names, n ∈ builtinNames)
+    {pins : List NatOpPinSet} {envS E : Env} {holes : Std.HashSet Nat}
+    (hS : Model.RuledRun pins (Driver.solChecked pre rS fs rdS).toList envS)
+    (hR : Model.Solution.RuledChallenge pins
+      ⟨mkFEnv envS, recordMates (Driver.chalChecked pre envS holes rC fs rdC)⟩
+      (Driver.chalChecked pre envS holes rC fs rdC).toList E)
+    (hh : Driver.HolesRead rC fs rdC.values holes) :
+    ∃ modelS model, EntriesModelWithAxioms V modelS (Olean.ClosureEntry rS fs S) ∧
+      EntriesModelOfSolved V modelS model (Olean.ClosureEntry rS fs S)
+        (Olean.ClosureEntry rC fs C) := by
+  obtain ⟨GS, ESG, modelS, E, ⟨m⟩, hRS, hmC⟩ := Model.Solution.solution_filled_run V hS hR
+  obtain ⟨hentS, hbackS⟩ := entries_of_resting hrdS hpre rfl hS hRS
+  refine ⟨modelS, m.M, hentS, fun e he hsat k hk => ?_⟩
+  -- the challenge's records
+  have run' := hR.run.withoutSorry
+  have hno := run'.no_sorry
+  have hax := hR.rule
+  have hbasis := hR.run.basisNamesOk
+  -- each is the prepared record, its value in place, read with its hole
+  have each : ∀ d₀ ∈ (prepareD pre rdC.decls (Driver.usedOf (some (rC.path, rdC)))).decls,
+      fillDecl (Driver.fillOf rC fs rdC.values) (sideRecord (Driver.holeRecord holes d₀)) ∈
+        (Driver.chalChecked pre envS holes rC fs rdC).toList := fun d₀ hd₀ =>
+    Array.mem_toList_iff.mpr
+      (Array.mem_map_of_mem (Array.mem_map_of_mem (Array.mem_map_of_mem hd₀)))
+  generalize hrs : (Driver.chalChecked pre envS holes rC fs rdC).toList = rs at *
+  have sorryStays : ∀ d₀, declaresSorry (fillDecl (Driver.fillOf rC fs rdC.values)
+      (sideRecord (Driver.holeRecord holes d₀))) = declaresSorry d₀ := by
+    intro d₀
+    rw [show ∀ x, declaresSorry (fillDecl (Driver.fillOf rC fs rdC.values) x) =
+      declaresSorry x by intro x; cases x <;> rfl, Model.Solution.declaresSorry_sideRecord]
+    unfold Driver.holeRecord
+    split
+    · split
+      · rename_i hc
+        simp only [builtinAxiomName, Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true,
+          Bool.or_eq_false_iff] at hc
+        exact hc.1.1.1.1.2
+      · rfl
+    · rfl
+  have made : ∀ d₀ ∈ (prepareD pre rdC.decls (Driver.usedOf (some (rC.path, rdC)))).decls,
+      declaresSorry d₀ = false →
+      (fillDecl (Driver.fillOf rC fs rdC.values) d₀).asHole ∈
+        rs.filter Model.Solution.stores ∧
+      fillDecl (Driver.fillOf rC fs rdC.values) (sideRecord (Driver.holeRecord holes d₀)) =
+        (fillDecl (Driver.fillOf rC fs rdC.values) d₀).asHole := by
+    intro d₀ hd₀ hs₀
+    have hm : _ ∈ rs.filter Model.Solution.stores := List.mem_filter.mpr
+      ⟨each d₀ hd₀, by rw [Model.Solution.stores, sorryStays, hs₀]; rfl⟩
+    have he := chalRecord_eq hh d₀ (hno _ hm)
+    rw [he, ← Model.Solution.asHole_eq] at hm
+    exact ⟨hm, he.trans (Model.Solution.asHole_eq _).symm⟩
+  -- every checked record is the reader's or the prelude's
+  have hD : ∀ d' ∈ rs.filter Model.Solution.stores, (∃ d ∈ rdC.decls,
+      d' = (fillDecl (Driver.fillOf rC fs rdC.values) d).asHole) ∨
+      ∀ a, ¬ AxiomOf (· ∈ rs.filter Model.Solution.stores) d' a := by
+    intro d' hd'
+    obtain ⟨d₀, hd₀, rfl⟩ : ∃ d₀ ∈ (prepareD pre rdC.decls
+        (Driver.usedOf (some (rC.path, rdC)))).decls,
+        fillDecl (Driver.fillOf rC fs rdC.values)
+          (sideRecord (Driver.holeRecord holes d₀)) = d' := by
+      have := (List.mem_filter.mp hd').1
+      rw [← hrs] at this
+      obtain ⟨x, hx, rfl⟩ := Array.mem_map.mp (Array.mem_toList_iff.mp this)
+      obtain ⟨y, hy, rfl⟩ := Array.mem_map.mp hx
+      obtain ⟨z, hz, rfl⟩ := Array.mem_map.mp hy
+      exact ⟨z, hz, rfl⟩
+    have hs₀ : declaresSorry d₀ = false := by
+      have := (List.mem_filter.mp hd').2
+      rw [Model.Solution.stores, sorryStays] at this
+      simpa using this
+    have he := (made d₀ hd₀ hs₀).2
+    obtain ⟨extra, hex, hperm⟩ := Frontend.prepareD_perm pre rdC.decls
+      (Driver.usedOf (some (rC.path, rdC)))
+    rcases List.mem_append.mp (hperm.mem_iff.mp (Array.mem_toList_iff.mpr hd₀)) with h | h
+    · exact .inl ⟨d₀, Array.mem_toList_iff.mp h, he⟩
+    · obtain ⟨n, hn, hb⟩ := hpre d₀ (hex d₀ h)
+      refine .inr (hax _ hd' n ?_ (List.mem_flatMap.mpr ⟨n, hb, List.mem_append_left _
+        List.mem_cons_self⟩))
+      rw [he, (Olean.Reading.holes rC fs rdC.values).names, Driver.names_fillDecl]
+      exact hn
+  -- the record that stores the constant
+  obtain ⟨d, hd, hn, hcov⟩ := hrdC.covers he hk
+  have hd₀ := Frontend.mem_prepareD (pre := pre)
+    (used := Driver.usedOf (some (rC.path, rdC))) hd
+  have hbn : basisNamesOk d = true := by
+    have := hbasis _ (each d hd₀)
+    rwa [show ∀ x, basisNamesOk (fillDecl (Driver.fillOf rC fs rdC.values) x) =
+      basisNamesOk x by intro x; cases x <;> rfl, basisNamesOk_sideRecord,
+      basisNamesOk_holeRecord] at this
+  obtain ⟨k', hk', hst⟩ := hcov hbn
+  have hs₀ : declaresSorry d = false := by
+    cases d with
+    | axiomDecl cv =>
+      cases hs : declaresSorry (.axiomDecl cv) with
+      | false => rfl
+      | true =>
+        have hn : cv.name = sorryAxName := by simpa [declaresSorry] using hs
+        simp [Declaration.constants, hn, show sorryAxName ≠ quotSoundName by decide] at hk'
+    | _ => rfl
+  obtain ⟨hmem, -⟩ := made d hd₀ hs₀
+  refine isModel_of_agree (R := (· = k)) m ((hmC _ hmem fun a ha s' hs' hns b hb => ?_).mono
+    fun r' hr' => ?_) (fun _ _ => rfl) k rfl
+  · -- its holes are the constant's, and the axioms behind them the solution's constants'
+    have hole := Olean.axiomOf_entries (Olean.Reading.holes rC fs rdC.values) hrdC.merge hrdC.source hD ha
+      d hd rfl e hn
+    obtain ⟨t, ht, htn, hta⟩ := hbackS s' hs' b hb a.name hns
+    exact hsat a hole t ht htn b hta
+  · subst hr'
+    obtain ⟨k'', hk'', hst'⟩ := covers_stmt (constants_sideRecord
+      (fillDecl (Driver.fillOf rC fs rdC.values) d)) k' (by cases d <;> exact hk')
+    exact ⟨k'', by rw [Model.Solution.asHole_eq]; exact hk'', hst'.trans hst⟩
 /-- **An accepted `.olean` comparison, axioms allowed**: every module of both closures has its private
 view, the solution's constants have a model as far as their axioms allow, and the challenge's as far as
 the axioms behind their holes do.  The challenge is read through its own directories, the solution
@@ -119,116 +235,9 @@ theorem compare_oleans_isModelOfSolved (V : Type w) [SetTheory V] {T D c s : Str
     (by rw [Driver.parseArgs_allow]; exact Driver.parseArgs_compare _ T D c s) h
   obtain ⟨pre, rdC, rdS, holes, n, fe, hpre, ⟨_, _, hrdC⟩, -, ⟨_, _, hrdS⟩, hS, run, hrule, hh, hvS,
     hvC⟩ := Driver.compareG_accept hg
-  refine ⟨Olean.readOleansAt_views r.chalRoots_bare hrdC hvC,
-    Olean.readOleansAt_views r.solRoots_bare hrdS hvS, ?_⟩
-  obtain ⟨GS, ESG, modelS, E, ⟨m⟩, hR, hmC⟩ :=
-    Model.Solution.solution_filled_run V rfl rfl hS hrule run
-  obtain ⟨hentS, hbackS⟩ := entries_of_resting r.solRoots_bare hrdS hvS hpre rfl rfl rfl hS hR
-  refine ⟨modelS, m.M, hentS, fun e he hsat k hk => ?_⟩
-  -- the challenge's records
-  have run' := (Model.Solution.DeclsRun.solvedRun rfl run rfl Semantics.EnvWF.empty).withoutSorry
-  have hno := run'.no_sorry
-  have hax := Model.Solution.rule_stores rfl hrule run'.pureRun.steps.declared_once
-  have hbasis := declsRun_basisNamesOk run
-  -- each is the prepared record, its value in place, read with its hole
-  have each : ∀ d₀ ∈ (prepareD pre rdC.decls (Driver.usedOf (some (r.chalRoots.path, rdC)))).decls,
-      fillDecl (Driver.fillOf r.chalRoots fs rdC.values) (sideRecord (Driver.holeRecord holes d₀)) ∈
-        (Driver.chalChecked pre (streamEnv (Driver.solChecked pre r.solRoots fs rdS).toList
-          (allowAxioms := true)) holes r.chalRoots fs rdC).toList := fun d₀ hd₀ =>
-    Array.mem_toList_iff.mpr
-      (Array.mem_map_of_mem (Array.mem_map_of_mem (Array.mem_map_of_mem hd₀)))
-  generalize hrs : (Driver.chalChecked pre (streamEnv (Driver.solChecked pre r.solRoots fs rdS).toList
-    (allowAxioms := true)) holes r.chalRoots fs rdC).toList = rs at *
-  have sorryStays : ∀ d₀, declaresSorry (fillDecl (Driver.fillOf r.chalRoots fs rdC.values)
-      (sideRecord (Driver.holeRecord holes d₀))) = declaresSorry d₀ := by
-    intro d₀
-    rw [show ∀ x, declaresSorry (fillDecl (Driver.fillOf r.chalRoots fs rdC.values) x) =
-      declaresSorry x by intro x; cases x <;> rfl, Model.Solution.declaresSorry_sideRecord]
-    unfold Driver.holeRecord
-    split
-    · split
-      · rename_i hc
-        simp only [builtinAxiomName, Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true,
-          Bool.or_eq_false_iff] at hc
-        exact hc.1.1.1.1.2
-      · rfl
-    · rfl
-  have made : ∀ d₀ ∈ (prepareD pre rdC.decls (Driver.usedOf (some (r.chalRoots.path, rdC)))).decls,
-      declaresSorry d₀ = false →
-      (fillDecl (Driver.fillOf r.chalRoots fs rdC.values) d₀).asHole ∈
-        rs.filter Model.Solution.stores ∧
-      fillDecl (Driver.fillOf r.chalRoots fs rdC.values) (sideRecord (Driver.holeRecord holes d₀)) =
-        (fillDecl (Driver.fillOf r.chalRoots fs rdC.values) d₀).asHole := by
-    intro d₀ hd₀ hs₀
-    have hm : _ ∈ rs.filter Model.Solution.stores := List.mem_filter.mpr
-      ⟨each d₀ hd₀, by rw [Model.Solution.stores, sorryStays, hs₀]; rfl⟩
-    have he := chalRecord_eq hh d₀ (hno _ hm)
-    rw [he, ← Model.Solution.asHole_eq] at hm
-    exact ⟨hm, he.trans (Model.Solution.asHole_eq _).symm⟩
-  obtain ⟨mg, hmg, F, -⟩ := Olean.readOleansAt_entry r.chalRoots_bare hrdC
-  subst hmg
-  have src : ∀ {n : Name} {e' : Olean.CEntry}, rdC.merged.map[n]? = some e' →
-      ∃ c, Olean.ClosureEntry r.chalRoots fs #[C] c ∧ Olean.ReadOf r.chalRoots fs rdC.values e' c :=
-    fun hg => Olean.merged_source r.chalRoots_bare hrdC hvC hg
-  -- every checked record is the reader's or the prelude's
-  have hD : ∀ d' ∈ rs.filter Model.Solution.stores, (∃ d ∈ rdC.decls,
-      d' = (fillDecl (Driver.fillOf r.chalRoots fs rdC.values) d).asHole) ∨
-      ∀ a, ¬ AxiomOf (· ∈ rs.filter Model.Solution.stores) d' a := by
-    intro d' hd'
-    obtain ⟨d₀, hd₀, rfl⟩ : ∃ d₀ ∈ (prepareD pre rdC.decls
-        (Driver.usedOf (some (r.chalRoots.path, rdC)))).decls,
-        fillDecl (Driver.fillOf r.chalRoots fs rdC.values)
-          (sideRecord (Driver.holeRecord holes d₀)) = d' := by
-      have := (List.mem_filter.mp hd').1
-      rw [← hrs] at this
-      obtain ⟨x, hx, rfl⟩ := Array.mem_map.mp (Array.mem_toList_iff.mp this)
-      obtain ⟨y, hy, rfl⟩ := Array.mem_map.mp hx
-      obtain ⟨z, hz, rfl⟩ := Array.mem_map.mp hy
-      exact ⟨z, hz, rfl⟩
-    have hs₀ : declaresSorry d₀ = false := by
-      have := (List.mem_filter.mp hd').2
-      rw [Model.Solution.stores, sorryStays] at this
-      simpa using this
-    have he := (made d₀ hd₀ hs₀).2
-    obtain ⟨extra, hex, hperm⟩ := Frontend.prepareD_perm pre rdC.decls
-      (Driver.usedOf (some (r.chalRoots.path, rdC)))
-    rcases List.mem_append.mp (hperm.mem_iff.mp (Array.mem_toList_iff.mpr hd₀)) with h | h
-    · exact .inl ⟨d₀, Array.mem_toList_iff.mp h, he⟩
-    · obtain ⟨n, hn, hb⟩ := builtinPreludeE_names hpre d₀ (hex d₀ h)
-      refine .inr (hax _ hd' n ?_ (List.mem_flatMap.mpr ⟨n, hb, List.mem_append_left _
-        List.mem_cons_self⟩))
-      rw [he, (Olean.Reading.holes r.chalRoots fs rdC.values).names, Driver.names_fillDecl]
-      exact hn
-  -- the record that stores the constant
-  obtain ⟨d, hd, hn, hcov⟩ := Olean.readOleansAt_covers_entry r.chalRoots_bare hrdC he hk
-  have hd₀ := Frontend.mem_prepareD (pre := pre)
-    (used := Driver.usedOf (some (r.chalRoots.path, rdC))) hd
-  have hbn : basisNamesOk d = true := by
-    have := hbasis _ (each d hd₀)
-    rwa [show ∀ x, basisNamesOk (fillDecl (Driver.fillOf r.chalRoots fs rdC.values) x) =
-      basisNamesOk x by intro x; cases x <;> rfl, basisNamesOk_sideRecord,
-      basisNamesOk_holeRecord] at this
-  obtain ⟨k', hk', hst⟩ := hcov hbn
-  have hs₀ : declaresSorry d = false := by
-    cases d with
-    | axiomDecl cv =>
-      cases hs : declaresSorry (.axiomDecl cv) with
-      | false => rfl
-      | true =>
-        have hn : cv.name = sorryAxName := by simpa [declaresSorry] using hs
-        simp [Declaration.constants, hn, show sorryAxName ≠ quotSoundName by decide] at hk'
-    | _ => rfl
-  obtain ⟨hmem, -⟩ := made d hd₀ hs₀
-  refine isModel_of_agree (R := (· = k)) m ((hmC _ hmem fun a ha s' hs' hns b hb => ?_).mono
-    fun r' hr' => ?_) (fun _ _ => rfl) k rfl
-  · -- its holes are the constant's, and the axioms behind them the solution's constants'
-    have hole := Olean.axiomOf_entries (Olean.Reading.holes r.chalRoots fs rdC.values) F src hD ha
-      d hd rfl e hn
-    obtain ⟨t, ht, htn, hta⟩ := hbackS s' hs' b hb a.name hns
-    exact hsat a hole t ht htn b hta
-  · subst hr'
-    obtain ⟨k'', hk'', hst'⟩ := covers_stmt (constants_sideRecord
-      (fillDecl (Driver.fillOf r.chalRoots fs rdC.values) d)) k' (by cases d <;> exact hk')
-    exact ⟨k'', by rw [Model.Solution.asHole_eq]; exact hk'', hst'.trans hst⟩
+  exact ⟨Olean.readOleansAt_views r.chalRoots_bare hrdC hvC,
+    Olean.readOleansAt_views r.solRoots_bare hrdS hvS,
+    compare_oleans_of_runs V (.of_read r.chalRoots_bare hrdC hvC) (.of_read r.solRoots_bare hrdS hvS)
+      (builtinPreludeE_names hpre) (.of_checkDecls rfl rfl hS) (.of_declsRun rfl rfl hrule run) hh⟩
 
 end ConLeche

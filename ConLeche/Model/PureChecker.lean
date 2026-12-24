@@ -66,7 +66,7 @@ theorem isModelWithAxioms_exists (V : Type w) [SetTheory V]
     cases h : checkDecls cfg pins ds with
     | error e => rw [h] at accepted; cases accepted
     | ok env =>
-      obtain ⟨_, _, M, h⟩ := Model.checkDecls_goodRun V hv ha h
+      obtain ⟨_, _, M, h⟩ := (Model.RuledRun.of_checkDecls hv ha h).goodRun V
       exact ⟨M, h.isModelWithAxioms⟩
 
 end ConLeche

@@ -28,8 +28,8 @@ A good record mentions constants of good records only, so its check reads the sa
 the model extends along it by the step of the ordinary fold (`FoldInv.step`).  A bad record changes
 neither.  Which records are good does not change later, as a value once chosen is kept.
 
-The checker computes with constants a record does not mention.  They rest on no axiom (`hcert`, which
-`Cached.axiomRule` asks), so they are good wherever they are stored.
+The checker computes with constants a record does not mention.  They rest on no axiom (`RuledRun.rule`,
+which `Cached.axiomRule` asks), so they are good wherever they are stored.
 -/
 
 namespace ConLeche.Model
@@ -205,19 +205,35 @@ theorem constants_names {ds : List Declaration} {E₀ E : Env} (h : PureRun true
         (List.mem_map.mpr ⟨ci, hm, congrArg ConstantVal.name hst.1⟩)
     · exact ih d' hd' c hc
 
-/-- **What the checker accepts, axioms allowed, holds an accepted run of its good records**, those all
-of whose axioms have non-empty types in its model. -/
-theorem checkDecls_goodRun (V : Type w) [SetTheory V] {cfg : Config} (hv : cfg.mode = .verified)
+/-- **An accepted run of the records `ds`, axioms allowed**, in which nothing the checker computes with
+rests on an axiom. -/
+structure RuledRun (pins : List NatOpPinSet) (ds : List Declaration) (E : Env) : Prop where
+  run : PureRun true pins ds Env.empty E
+  rule : ∀ d ∈ ds, ∀ n ∈ d.names, n ∈ certNames pins → ∀ a, ¬ AxiomOf (· ∈ ds) d a
+
+/-- The checker's accept is one. -/
+theorem RuledRun.of_checkDecls {cfg : Config} (hv : cfg.mode = .verified)
     (ha : cfg.allowAxioms = true) {ds : Array Declaration} {env : Env}
-    (h : checkDecls cfg pins ds = .ok env) :
-    ∃ G EG M, Resting (V := V) (· ∈ ds.toList) pins ds.toList G env EG M := by
+    (h : checkDecls cfg pins ds = .ok env) : RuledRun pins ds.toList env := by
   obtain ⟨n, fe, r, hrule, rfl⟩ := checkDecls_run cfg h
   have run := (DeclsRun.pureRun hv r rfl EnvWF.empty).1
   rw [ha] at run
-  have once := run.steps.declared_once
-  exact pureRun_withAxioms (V := V) run once
-    fun d hd n hn hc => axiomRule_sound ha hrule (fun _ h => h)
-      (fun d hd d' hd' n h h' => .inr (once d hd d' hd' n h h')) hc hd hn
+  exact ⟨run, fun d hd n hn hc => axiomRule_sound ha hrule (fun _ h => h)
+    (fun d hd d' hd' n h h' => .inr (run.steps.declared_once d hd d' hd' n h h')) hc hd hn⟩
+
+/-- **It holds an accepted run of its good records**, those all of whose axioms have non-empty types
+in its model. -/
+theorem RuledRun.goodRun (V : Type w) [SetTheory V] {ds : List Declaration} {E : Env}
+    (h : RuledRun pins ds E) :
+    ∃ G EG M, Resting (V := V) (· ∈ ds) pins ds G E EG M :=
+  pureRun_withAxioms (V := V) h.run h.run.steps.declared_once h.rule
+
+/-- **Nothing a built-in constant's declaration depends on in it is a non-standard axiom.** -/
+theorem RuledRun.builtin {ds : List Declaration} {E : Env} (h : RuledRun pins ds E)
+    {d : Declaration} (hd : d ∈ ds) (hb : ∃ n ∈ d.names, n ∈ builtinNames) :
+    ∀ a, ¬ AxiomOf (· ∈ ds) d a :=
+  have ⟨n, hn, hb⟩ := hb
+  h.rule d hd n hn (List.mem_flatMap.mpr ⟨n, hb, List.mem_append_left _ List.mem_cons_self⟩)
 
 /-- **The state after a run holds a model as far as the axioms allow.** -/
 theorem Resting.isModelWithAxioms {ds G : List Declaration} {E EG : Env} {M : Name → List Nat → V}
@@ -227,19 +243,5 @@ theorem Resting.isModelWithAxioms {ds G : List Declaration} {E EG : Env} {M : Na
   exact isModel_of_agree m
     (h.runG.recordsStored ((h.runG.chain (PushChain.refl _)).2.2.1 List.nodup_nil)) hag c
     (mem_constantsOf.mpr ⟨d, (h.good d hd).mpr hs, hc⟩)
-
-/-- **Nothing a built-in constant's declaration depends on is a non-standard axiom**, in what the
-checker accepts with axioms allowed. -/
-theorem checkDecls_builtin {cfg : Config} (hv : cfg.mode = .verified)
-    (ha : cfg.allowAxioms = true) {ds : Array Declaration} {env : Env}
-    (h : checkDecls cfg pins ds = .ok env) {d : Declaration} (hd : d ∈ ds.toList)
-    (hb : ∃ n ∈ d.names, n ∈ builtinNames) : ∀ a, ¬ AxiomOf (· ∈ ds.toList) d a := by
-  obtain ⟨n, fe, r, hrule, -⟩ := checkDecls_run cfg h
-  have run := (DeclsRun.pureRun hv r rfl EnvWF.empty).1
-  rw [ha] at run
-  obtain ⟨n, hn, hb⟩ := hb
-  exact axiomRule_sound ha hrule (fun _ h => h)
-    (fun d hd d' hd' n h h' => .inr (run.steps.declared_once d hd d' hd' n h h'))
-    (List.mem_flatMap.mpr ⟨n, hb, List.mem_append_left _ List.mem_cons_self⟩) hd hn
 
 end ConLeche.Model

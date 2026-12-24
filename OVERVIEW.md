@@ -965,7 +965,7 @@ subterms costs as many steps as it has distinct nodes. One level is at
 most another at every assignment exactly when every piece of the first is
 dominated by a single piece of the second. Before the normal form, both
 comparisons try a cheaper reading
-([`Level.flat`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Level.lean#L375)):
+([`Level.flat`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Level.lean#L365)):
 the level as the maximum of parameters, constants and `imax`-terms, each
 plus an offset. It settles most comparisons, and it can only answer that
 two levels are equal or ordered. Both comparisons are sound and

@@ -72,7 +72,7 @@ theorem json_isModelWithAxioms (V : Type w) [SetTheory V] {file : String} {fs : 
     (Frontend.mem_preparePrelude (pre := pre) (Array.mem_toList_iff.1 hd))) fun d hd hnd => ?_⟩
   obtain ⟨extra, hex, hperm⟩ := Frontend.preparePrelude_perm pre r.decls
   have hd' := (List.mem_append.mp (hperm.mem_iff.mp hd)).resolve_left hnd
-  exact Model.checkDecls_builtin rfl rfl hc hd (builtinPreludeE_names hpre d (hex d hd'))
+  exact (Model.RuledRun.of_checkDecls rfl rfl hc).builtin hd (builtinPreludeE_names hpre d (hex d hd'))
 
 /-- **No exit 0 of `-- <file>` reads a `jsonWithTheoremFalse` file.** -/
 theorem json_no_False (V : Type w) [SetTheory V]

@@ -190,13 +190,13 @@
     55    | imax a b => imaxNat (eval φ a) (eval φ b)
     56    | param n => φ n
 
-== ConLeche/Kernel/Level.lean#L500-L505
-   500  def eval (φ : Name → Nat) : Level → Nat
-   501    | .zero => 0
-   502    | .succ l => eval φ l + 1
-   503    | .max l r => Max.max (eval φ l) (eval φ r)
-   504    | .imax l r => if eval φ r = 0 then 0 else Max.max (eval φ l) (eval φ r)
-   505    | .param n => φ n
+== ConLeche/Kernel/Level.lean#L490-L495
+   490  def eval (φ : Name → Nat) : Level → Nat
+   491    | .zero => 0
+   492    | .succ l => eval φ l + 1
+   493    | .max l r => Max.max (eval φ l) (eval φ r)
+   494    | .imax l r => if eval φ r = 0 then 0 else Max.max (eval φ l) (eval φ r)
+   495    | .param n => φ n
 
 == whitepaper/Fragment/Level.lean#L130-L145
    130  /-- **The level oracle** — the checker's decision procedures for `≤` and
@@ -216,13 +216,13 @@
    144  
    145  namespace Level
 
-== ConLeche/Kernel/Level.lean#L405-L406
-   405  def leq (l r : Level) : Bool :=
-   406    l == r || flatLe (flat l) (flat r) || leqNF l r
+== ConLeche/Kernel/Level.lean#L395-L396
+   395  def leq (l r : Level) : Bool :=
+   396    l == r || flatLe (flat l) (flat r) || leqNF l r
 
-== ConLeche/Kernel/Level.lean#L423-L424
-   423  def isEquiv (l r : Level) : Bool :=
-   424    l == r || flat l == flat r || isEquivNF l r
+== ConLeche/Kernel/Level.lean#L413-L414
+   413  def isEquiv (l r : Level) : Bool :=
+   414    l == r || flat l == flat r || isEquivNF l r
 
 == ConLeche/Verify/Level.lean#L847
    847  theorem leq_iff {l r : Level} : leq l r = true ↔ ∀ φ, eval φ l ≤ eval φ r := by
@@ -2611,21 +2611,21 @@
    120    | pi A B => pi (instL ps ls A) (instL ps ls B)
    121    | letE T v b => letE (instL ps ls T) (instL ps ls v) (instL ps ls b)
 
-== ConLeche/Kernel/Level.lean#L461-L474
-   461  def Expr.instantiateLevelParams (ks : List Name) (us : List Level) : Expr → Expr
-   462    | .bvar i => .bvar i
-   463    | .fvar idx ty => .fvar idx (ty.instantiateLevelParams ks us)
-   464    | .sort u => .sort (Level.subst ks us u)
-   465    | .const n vs => .const n (vs.map (Level.subst ks us))
-   466    | .app f a => .app (f.instantiateLevelParams ks us) (a.instantiateLevelParams ks us)
-   467    | .lam ty body =>
-   468      .lam (ty.instantiateLevelParams ks us) (body.instantiateLevelParams ks us)
-   469    | .forallE ty body =>
-   470      .forallE (ty.instantiateLevelParams ks us) (body.instantiateLevelParams ks us)
-   471    | .letE ty val body => .letE (ty.instantiateLevelParams ks us)
-   472        (val.instantiateLevelParams ks us) (body.instantiateLevelParams ks us)
-   473    | .lit l => .lit l
-   474    | .proj s i e => .proj s i (e.instantiateLevelParams ks us)
+== ConLeche/Kernel/Level.lean#L451-L464
+   451  def Expr.instantiateLevelParams (ks : List Name) (us : List Level) : Expr → Expr
+   452    | .bvar i => .bvar i
+   453    | .fvar idx ty => .fvar idx (ty.instantiateLevelParams ks us)
+   454    | .sort u => .sort (Level.subst ks us u)
+   455    | .const n vs => .const n (vs.map (Level.subst ks us))
+   456    | .app f a => .app (f.instantiateLevelParams ks us) (a.instantiateLevelParams ks us)
+   457    | .lam ty body =>
+   458      .lam (ty.instantiateLevelParams ks us) (body.instantiateLevelParams ks us)
+   459    | .forallE ty body =>
+   460      .forallE (ty.instantiateLevelParams ks us) (body.instantiateLevelParams ks us)
+   461    | .letE ty val body => .letE (ty.instantiateLevelParams ks us)
+   462        (val.instantiateLevelParams ks us) (body.instantiateLevelParams ks us)
+   463    | .lit l => .lit l
+   464    | .proj s i e => .proj s i (e.instantiateLevelParams ks us)
 
 == whitepaper/Fragment/Rules.lean#L749-L753
    749    /-- A stored constant at the right number of levels has its

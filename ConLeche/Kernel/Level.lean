@@ -279,16 +279,6 @@ def norm (l : Level) : CNF := NF.canon (normGo l none Memo.empty).1
 /-- Every piece of `a` is dominated by a piece of `b`. -/
 def normLe (a b : NF) : Bool := a.all fun key k => b.any fun key' m => pieceLe key k key' m
 
-/-- Certainly nonzero under *every* level assignment (`succ`-headed
-somewhere along every `max`, and along the `imax` right spine).
-Conservative: `false` does not mean "can be zero". -/
-def isNonZero : Level → Bool
-  | .zero => false
-  | .succ _ => true
-  | .max a b => a.isNonZero || b.isNonZero
-  | .imax _ b => b.isNonZero
-  | .param _ => false
-
 /-- The zero-ness datum of a level (task #161): the exact reading of
 `{φ | eval φ l = 0}`.  `ConLeche.Verify.PropWhen` proves
 `(zeronessOf l).holds φ = (eval φ l == 0)`.  Case notes: a `max` is

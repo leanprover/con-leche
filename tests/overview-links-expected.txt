@@ -352,8 +352,8 @@
 == ConLeche/Verify/Level.lean#L1409
   1409  theorem norm_eq_iff {l r : Level} : norm l = norm r ↔ ∀ φ, eval φ l = eval φ r := by
 
-== ConLeche/Kernel/Level.lean#L375
-   375  def flat : Level → Flat
+== ConLeche/Kernel/Level.lean#L365
+   365  def flat : Level → Flat
 
 == ConLeche/Verify/Level.lean#L847
    847  theorem leq_iff {l r : Level} : leq l r = true ↔ ∀ φ, eval φ l ≤ eval φ r := by

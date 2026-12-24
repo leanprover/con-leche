@@ -44,8 +44,8 @@ with
     | .param n => mixHash 11 (hash n)
 deriving Repr, Inhabited
 
-/-- Hashing a level is an `O(1)` field read (the memo maps keyed by
-`Level` — `lnzC`, `eqvC` — probe with this). -/
+/-- Hashing a level is an `O(1)` field read (the memo map keyed by
+`Level`, `eqvC`, probes with this). -/
 instance : Hashable Level := ⟨Level.hashData⟩
 
 /-- The specification of level equality: the structural decision. -/

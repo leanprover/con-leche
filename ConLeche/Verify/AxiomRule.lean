@@ -321,6 +321,26 @@ theorem nonStdAxiom_iff {d : Declaration} : nonStdAxiom d = false → nonStdAxio
     simp only [nonStdAxioms, List.filterMap_cons, hc, ↓reduceIte, List.filterMap_nil]
   | _ => rfl
 
+/-- **From a set of names closed under what their records mention, none a non-standard axiom's, no
+axiom is reached.** -/
+theorem not_axiomOf_of_closed {D : Declaration → Prop} {S : Name → Prop}
+    (closed : ∀ e m, D e → m ∈ e.names → S m → nonStdAxiom e = false ∧
+      ∀ k ∈ e.mentions, (∃ e', D e' ∧ k ∈ e'.names) → S k)
+    {d : Declaration} (hd : D d) {n : Name} (hn : n ∈ d.names) (hS : S n) :
+    ∀ a, ¬ AxiomOf D d a := by
+  have main : ∀ e a, AxiomOf D e a → D e → ¬ ∃ m ∈ e.names, S m := by
+    intro e a hax
+    induction hax with
+    | self hs =>
+      rintro he ⟨m, hme, hm⟩
+      rw [nonStdAxiom_iff (closed _ m he hme hm).1] at hs
+      exact nomatch hs
+    | @mention e e' a he' hm' _ ih =>
+      rintro he ⟨m, hme, hm⟩
+      obtain ⟨k, hk, hk'⟩ := hm'
+      exact ih he' ⟨k, hk', (closed _ m he hme hm).2 k hk ⟨e', he', hk'⟩⟩
+  exact fun a hax => main d a hax hd ⟨n, hn, hS⟩
+
 /-- **Where the axioms' check passes, nothing a certified constant's check reads depends on a
 non-standard axiom**, among declarations `D` of the input whose names the input declares once, but for
 non-standard axioms. -/
@@ -335,33 +355,16 @@ theorem axiomRule_sound {cfg : Config} (ha : cfg.allowAxioms = true) {pins : Lis
   rw [ite_eq_left ha] at h
   obtain ⟨S, w⟩ := axiomRuleGo_sound (ds := ds) (idx := declIndex ds) (pins := pins)
     (ops := builtinNames) (S := {}) (Prod.ext rfl h)
-  have stored : ∀ {m : Name} {e : Declaration}, S.contains m = true → D e → m ∈ e.names →
-      nonStdAxiom e = false ∧ ∀ k ∈ declReads e, (declIndex ds)[k]?.isSome = true →
-        S.contains k = true := by
-    intro m e hm he hme
-    rcases w.step m hm with h | ⟨i, e', h1, h2, h3, h4⟩
-    · simp at h
-    · obtain ⟨e'', h2', hme'⟩ := declIndex_sound h1
-      rw [h2] at h2'
-      cases h2'
-      rcases once e he e' (Array.mem_toList_iff.mpr (Array.mem_of_getElem? h2)) m hme hme' with h | rfl
-      · rw [h3] at h; exact nomatch h
-      · exact ⟨h3, h4⟩
-  have main : ∀ e a, AxiomOf D e a → D e →
-      ¬ ∃ m ∈ e.names, S.contains m = true := by
-    intro e a hax
-    induction hax with
-    | self hs =>
-      rintro he ⟨m, hme, hm⟩
-      rw [nonStdAxiom_iff (stored hm he hme).1] at hs
-      exact nomatch hs
-    | @mention e e' a he' hm' _ ih =>
-      rintro he ⟨m, hme, hm⟩
-      obtain ⟨k, hk, hk'⟩ := hm'
-      exact ih he' ⟨k, hk', (stored hm he hme).2 k (mentions_declReads k hk)
-        (declIndex_complete (hD _ he') hk')⟩
-  intro a hax
-  exact main d a hax hd ⟨n, hnd, w.start n hn
-    (declIndex_complete (hD d hd) hnd)⟩
+  refine not_axiomOf_of_closed (S := fun m => S.contains m = true) (fun e m he hme hm => ?_) hd hnd
+    (w.start n hn (declIndex_complete (hD d hd) hnd))
+  rcases w.step m hm with h | ⟨i, e', h1, h2, h3, h4⟩
+  · simp at h
+  · obtain ⟨e'', h2', hme'⟩ := declIndex_sound h1
+    rw [h2] at h2'
+    cases h2'
+    rcases once e he e' (Array.mem_toList_iff.mpr (Array.mem_of_getElem? h2)) m hme hme' with h | rfl
+    · rw [h3] at h; exact nomatch h
+    · exact ⟨h3, fun k hk ⟨_, he', hk'⟩ =>
+        h4 k (mentions_declReads k hk) (declIndex_complete (hD _ he') hk')⟩
 
 end ConLeche.Verify

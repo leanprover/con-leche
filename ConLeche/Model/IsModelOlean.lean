@@ -2,12 +2,11 @@ module
 
 public import ConLeche.Model.GoodPart
 import ConLeche.Model.IsModelBridge
-import ConLeche.Verify.OleanInput
 public import ConLeche.Verify.Driver.Main
 import ConLeche.Verify.Cached.MainC
 import ConLeche.Model.IsModelRename
 public import ConLeche.OleanInputAxioms
-import ConLeche.Verify.OleanAxioms
+public import ConLeche.Verify.OleanAxioms
 import ConLeche.Verify.Frontend.Prepare
 import ConLeche.Verify.Cached.PureRun
 import ConLeche.Verify.Cached.PushChain
@@ -55,29 +54,19 @@ theorem oleans_isModel (V : Type w) [SetTheory V]
 
 /-- **What a read closure's checked records hold, its constants hold**: from the state after the run of
 the prepared records with their values in place. -/
-theorem entries_of_resting {V : Type w} [SetTheory V] {sp : Olean.Roots} (hsp : sp.bare = sp)
-    {roots : Array Name} {jobs : Nat} {pace : Pace} {lenient homes : Bool} {fs : FS}
-    {rd : Olean.OleanRead} {hs hs' : HS}
-    (hrd : (Olean.readOleansAt sp roots none jobs pace lenient homes : ModelIO _) fs hs
-      (.ok (.ok rd)) hs')
-    (hvals : ∀ code ∈ rd.valueCodes, ∃ e, Olean.ValueAt sp fs rd.values code e)
-    {pre : PreludeIx} (hpre : builtinPreludeE = .ok pre) {ds : Array Declaration}
+theorem entries_of_resting {V : Type w} [SetTheory V] {sp : Olean.Roots} {roots : Array Name}
+    {fs : FS} {rd : Olean.OleanRead} (hrd : Olean.ClosureRead sp fs roots rd)
+    {pre : PreludeIx} (hpre : ∀ d ∈ pre.decls.toList, ∃ n ∈ d.names, n ∈ builtinNames) {ds : Array Declaration}
     (hds : ds = (prepareD pre rd.decls (Driver.usedOf (some (sp, rd)))).decls.map
       (Cached.fillDecl (Driver.fillOf sp fs rd.values)))
-    {cfg : Cached.Config} (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = true)
-    {pins : List NatOpPinSet} {env : Env} (hchk : Cached.checkDecls cfg pins ds = .ok env)
+    {pins : List NatOpPinSet} {env : Env} (hchk : Model.RuledRun pins ds.toList env)
     {G : List Declaration} {EG : Env} {M : Name → List Nat → V}
     (hR : Model.Resting (· ∈ ds.toList) pins ds.toList G env EG M) :
     EntriesModelWithAxioms V M (Olean.ClosureEntry sp fs roots) ∧
     ∀ d ∈ ds.toList, ∀ a, AxiomOf (· ∈ ds.toList) d a → ∀ n ∈ d.names,
       ∃ s, Olean.ClosureEntry sp fs roots s ∧ s.name = n ∧
         Olean.EntryAxiomOf (Olean.ClosureEntry sp fs roots) s a := by
-  obtain ⟨mg, hmg, F, -⟩ := Olean.readOleansAt_entry hsp hrd
-  subst hmg
   obtain ⟨run, runG, ⟨-, m, -, -, hag⟩, -, hG, -⟩ := hR
-  have src : ∀ {n : Name} {e' : Olean.CEntry}, rd.merged.map[n]? = some e' →
-      ∃ c, Olean.ClosureEntry sp fs roots c ∧ Olean.ReadOf sp fs rd.values e' c :=
-    fun hg => Olean.merged_source hsp hrd hvals hg
   -- every checked record is the reader's or the prelude's
   have hD : ∀ d'' ∈ ds.toList, (∃ d ∈ rd.decls, d'' = id (Cached.fillDecl
       (Driver.fillOf sp fs rd.values) d)) ∨ ∀ a, ¬ AxiomOf (· ∈ ds.toList) d'' a := by
@@ -89,16 +78,16 @@ theorem entries_of_resting {V : Type w} [SetTheory V] {sp : Olean.Roots} (hsp : 
       (Driver.usedOf (some (sp, rd)))
     rcases List.mem_append.mp (hperm.mem_iff.mp (Array.mem_toList_iff.mpr hd₀)) with h | h
     · exact .inl ⟨d₀, Array.mem_toList_iff.mp h, rfl⟩
-    · obtain ⟨n, hn, hb⟩ := builtinPreludeE_names hpre d₀ (hex d₀ h)
-      exact .inr (Model.checkDecls_builtin hv ha hchk hd''
+    · obtain ⟨n, hn, hb⟩ := hpre d₀ (hex d₀ h)
+      exact .inr (hchk.builtin hd''
         ⟨n, by rw [Driver.names_fillDecl]; exact hn, hb⟩)
   have transfer := fun {d'} {a} (h : AxiomOf (· ∈ ds.toList) d' a) =>
-    Olean.axiomOf_entries (Olean.Reading.plain sp fs rd.values) F src hD h
+    Olean.axiomOf_entries (Olean.Reading.plain sp fs rd.values) hrd.merge hrd.source hD h
   simp only [id_eq, exists_eq_right] at transfer
   constructor
   · intro e he hs c hc
     -- the record that stores the constant, among those the fold checked
-    obtain ⟨d, hd, hn, hcov⟩ := Olean.readOleansAt_covers_entry hsp hrd he hc
+    obtain ⟨d, hd, hn, hcov⟩ := hrd.covers he hc
     have hd' : Cached.fillDecl (Driver.fillOf sp fs rd.values) d ∈ ds.toList := by
       rw [hds]
       exact Array.mem_toList_iff.mpr (Array.mem_map_of_mem (Frontend.mem_prepareD (pre := pre)
@@ -116,7 +105,7 @@ theorem entries_of_resting {V : Type w} [SetTheory V] {sp : Olean.Roots} (hsp : 
   · intro d' hd' a ha n hn
     rcases hD d' hd' with ⟨d, hd, rfl⟩ | hno
     · have hn' : n ∈ d.names := by rwa [id_eq, Driver.names_fillDecl] at hn
-      obtain ⟨s, hs, rfl⟩ := Olean.decl_entry F src hd hn'
+      obtain ⟨s, hs, rfl⟩ := Olean.decl_entry hrd.merge hrd.source hd hn'
       exact ⟨s, hs, rfl, transfer ha d hd rfl s hn'⟩
     · exact absurd ha (hno a)
 
@@ -136,8 +125,9 @@ theorem oleans_isModelWithAxioms (V : Type w) [SetTheory V]
   have hroots : (#[root].filterMap Olean.parseModName) = #[r] := by simp [hr]
   rw [hroots] at hrd
   obtain ⟨_, _, hrd⟩ := hrd
-  obtain ⟨_, _, M, hR⟩ := Model.checkDecls_goodRun V rfl rfl hchk
+  have hrun := Model.RuledRun.of_checkDecls rfl rfl hchk
+  obtain ⟨_, _, M, hR⟩ := hrun.goodRun V
   exact ⟨Olean.readOleansAt_views rfl hrd hvals, M,
-    (entries_of_resting rfl hrd hvals hpre rfl rfl rfl hchk hR).1⟩
+    (entries_of_resting (.of_read rfl hrd hvals) (builtinPreludeE_names hpre) rfl hrun hR).1⟩
 
 end ConLeche

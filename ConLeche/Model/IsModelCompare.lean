@@ -92,6 +92,6 @@ theorem compare_json_isModelOfSolved (V : Type w) [SetTheory V] {c s : String} {
     exact builtinPreludeE_names hpre d
       (hex d ((List.mem_append.mp (hperm.mem_iff.mp hd)).resolve_left hnd))
   exact ⟨bC, rC, bS, rS, hbC, hpC, hbS, hpS,
-    isModelOfSolved_part V _ rfl rfl _ _ _ hS hC inPrep added inPrep added⟩
+    isModelOfSolved_accept V _ rfl rfl _ _ _ hS hC inPrep added inPrep added⟩
 
 end ConLeche

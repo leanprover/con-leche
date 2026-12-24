@@ -131469,3 +131469,26 @@ alone (`PureFill.loops`).
 
 **Cost.**  The eleven modules with the changed walks elaborate with 170.4 G instructions, 174.5 before
 (−2.4 %); no `finish` limit changed.  `Verify/Cached` has 63 lines less.
+
+## TASK #688 — `CState.lnzC` removed; the theorems about allowed axioms from the pure run (2026-12-24, agent/688-leftovers, base master aed040791)
+
+`lnzC`, the memo of `Level.isNonZero`, was read and written by nothing; its only trace was the clause `lnz` of
+`LevelTablesOK`.  The field and the clause are gone, and with them `Level.isNonZero`, which nothing else named.
+`LevelTablesOK` keeps its one clause, `eqv`.  The comment at `CState.inferIOC` names `ModeMemosOK.inferIOC`,
+where that invariant is stated since #687.  No answer changes: the checker allocates one empty table less per
+declaration.
+
+**The theorems about runs that allow axioms** took the cached checker's accept (`checkDecls … = .ok`,
+`axiomRule … = .ok`), which con-ron, whose checker is proved against the pure one, cannot supply.  Their
+proofs used less, and the statements now ask for that:
+
+* `Model.RuledRun`: a pure run, axioms allowed, in which no name of `certNames` depends on an axiom;
+  `Model.Solution.RuledChallenge` the same of a challenge's run with a solution.  The checker's accepts
+  give both (`of_checkDecls`, `of_declsRun`).
+* `isModelOfSolved_part`, `solution_filled_run` and `entries_of_resting` are about these;
+  `isModelOfSolved_accept` is the former at the checker's accepts.  `compare_oleans_of_runs` is the part of
+  `compare_oleans_isModelOfSolved` after the driver's walk.
+* `Olean.ClosureRead`: what a read says of the files, which is all these proofs take of the reader.
+* `not_axiomOf_of_closed`: the end of `axiomRule_sound`, for any set of names closed under mention.
+
+No statement of `MainTheorem.lean` changed.

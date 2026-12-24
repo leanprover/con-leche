@@ -699,16 +699,11 @@ theorem covers_block {mg : Merged} {ds : Array Declaration} (F : MergeFacts mg d
 
 /-! ## The closure's records -/
 
-/-- **Every constant of the closure is stored by a record the reader read, of its name** (where that
-record passes the reserved names' check). -/
-theorem readOleansAt_covers_entry {sp : Roots} (hsp : sp.bare = sp) {roots : Array Name} {jobs : Nat}
-    {pace : Pace} {lenient homes : Bool} {fs : FS} {rd : OleanRead} {hs hs' : HS}
-    (h : (readOleansAt sp roots none jobs pace lenient homes : ModelIO _) fs hs (.ok (.ok rd)) hs')
-    {c : CEntryF Name Expr} (hc : ClosureEntry sp fs roots c) {r : ConstantInfo}
-    (hrc : r ∈ entryConstants c) : CoveredAt rd.decls c.name r := by
-  obtain ⟨mg, -, F, hentry⟩ := readOleansAt_entry hsp h
-  obtain ⟨m, d, hcl, hv, hc⟩ := hc
-  obtain ⟨e', he, hst⟩ := hentry hcl hv hc
+/-- **Every record of a constant whose merged copy stands is stored by a record the merge gave**, one
+of the constant's name (where that record passes the reserved names' check). -/
+theorem MergeFacts.covers {mg : Merged} {ds : Array Declaration} (F : MergeFacts mg ds)
+    {c : CEntryF Name Expr} {e' : CEntry} (he : mg.map[c.name]? = some e') (hst : EntryStands e' c)
+    {r : ConstantInfo} (hrc : r ∈ entryConstants c) : CoveredAt ds c.name r := by
   by_cases ht : c.kind.tag < 5
   · exact covers_entry F he hst ht hrc
   · have hec : e'.toCEntryF = c := by
@@ -728,7 +723,9 @@ theorem readOleansAt_covers {sp : Roots} (hsp : sp.bare = sp) {roots : Array Nam
     (h : (readOleansAt sp roots none jobs pace lenient homes : ModelIO _) fs hs (.ok (.ok rd)) hs')
     {r : ConstantInfo} (hr : closureConstants sp fs roots r) : CoveredBy rd.decls r := by
   obtain ⟨m, hcl, f, d, c, hf, hd, hc, hrc⟩ := hr
-  exact (readOleansAt_covers_entry hsp h ⟨m, d, hcl, ⟨f, hf, hd⟩, hc⟩ hrc).by
+  obtain ⟨mg, -, F, hentry⟩ := readOleansAt_entry hsp h
+  obtain ⟨e', he, hst⟩ := hentry hcl ⟨f, hf, hd⟩ hc
+  exact (F.covers he hst hrc).by
 
 /-- **A read's closure is stored where records standing for the read's records are stored**: an
 environment storing the constants of records `D`, each passing the reserved names' check, where
