@@ -120,6 +120,99 @@ def recEtaPartialC (fe : FEnv) (e : Expr) : Option Nat :=
 
 /-! ## The state -/
 
+/-! ## The loops' state (`ConLeche/Cached/LoopSpec.lean`) -/
+
+/-- **A specialised recursor**: the recursor `recN.{us}` at a fixed prefix (parameters, motives
+and minor premises), and projections of its result.  With `R` its constant (`specName`),
+
+  `R p₁ … p_k i⃗ x  =  (recN.{us} prefix[p⃗] i⃗ x).projs`
+
+for indices `i⃗` and a major premise `x`: the prefix is over `k` loose bound variables (the
+parameters, the last one `#0`), the ones it mentions in the rule or definition body it was found
+in. -/
+structure SpecRec where
+  recN : Name
+  us : List Level
+  /-- The number of parameters. -/
+  k : Nat
+  /-- The recursor's prefix, over the parameters. -/
+  pre : Array Expr
+  /-- The recursor at its prefix, `recN.{us} pre`, with the specialised recursors in the prefix
+  unfolded. -/
+  out : Expr
+  /-- The recursor's record: the position of its major premise, the length of its prefix, its K
+  flag and its rules. -/
+  mI : Nat
+  rP : Nat
+  isK : Bool
+  rules : List RecRule
+  /-- The projections of the recursor's result, innermost first. -/
+  projs : List (Name × Nat) := []
+  /-- The specialised recursor without the projections (its own number if it has none). -/
+  root : Nat
+
+/-- The position of a specialised recursor's major premise among its arguments. -/
+@[inline] def SpecRec.majorPos (sr : SpecRec) : Nat := sr.k + (sr.mI - sr.rP)
+
+/-- What a head normalisation without δ (`whnfCore`) is asked for:
+
+* `.loops` — by the loop of `whnf`, which goes on with δ.  Only here do loops run specialised, and
+  only here do terms mention specialised recursors;
+* `.full` — by the lazy δ comparison, projections reduced with `whnf`;
+* `.cheap` — by the lazy δ comparison, projections reduced with `whnfCore` alone (official's
+  `cheap_proj`). -/
+inductive CoreAt where
+  | loops
+  | full
+  | cheap
+
+/-- `.cheap`? -/
+@[inline] def CoreAt.isCheap : CoreAt → Bool
+  | .cheap => true
+  | _ => false
+
+/-- `.loops`? -/
+@[inline] def CoreAt.inLoops : CoreAt → Bool
+  | .loops => true
+  | _ => false
+
+/-- The loops of a declaration: what the core has found to loop and has specialised so far. -/
+structure LoopState where
+  /-- Loops are looked for at all (`Config.loopPartialEval`): not state, but set when the
+  declaration's state is made and only read. -/
+  enabled : Bool := true
+  /-- The induction hypotheses that ι steps have produced: reducing one of them is a loop. -/
+  hyps : Std.HashMap Expr Unit := {}
+  /-- The specialised recursors; `specName i` is the constant of number `i`. -/
+  specs : Array SpecRec := #[]
+  /-- Their numbers, by the recursor at its prefix. -/
+  specIx : Std.HashMap Expr Nat := {}
+  /-- The projected ones, by number and projection. -/
+  projIx : Std.HashMap (Nat × Name × Nat) Nat := {}
+  /-- The normalised rules, by number, constructor and number of extra arguments:
+  the λ-closed body over the parameters and the constructor's fields. -/
+  ruleC : Std.HashMap (Nat × Name × Nat) Expr := {}
+  /-- The hot definitions: those a loop's normalised rules call. -/
+  hot : Std.HashMap Name Unit := {}
+  /-- The hot definitions' normalised values, by name, levels and number of extra arguments. -/
+  hotC : Std.HashMap (Name × List Level × Nat) Expr := {}
+  /-- The memos of `whnfCore` and `whnf` inside `whnf`'s loop once a recursor is specialised:
+  their terms can mention specialised recursors (`whnfCoreC` and `whnfC` have none). -/
+  coreC : Std.HashMap Expr Expr := {}
+  whnfC : Std.HashMap Expr Expr := {}
+  /-- While a rule or definition body is normalised: the memos for the terms with loose bound
+  variables, which mean something for that body only, and the variable that is the field of the
+  rule for `Nat.succ`, if the body is that rule's (`openMajorView`). -/
+  openCoreC : Std.HashMap Expr Expr := {}
+  openWhnfC : Std.HashMap Expr Expr := {}
+  natVar : Option Nat := none
+  /-- The memo of `unspecM`: a term with its specialised recursors unfolded, `none` where it has
+  none. -/
+  outC : Std.HashMap Expr (Option Expr) := {}
+  /-- The way back: the terms with a specialised recursor that `unspecM` has unfolded, by what it
+  made of them.  Where one is head-normalised later, the loop goes on with the term it knows. -/
+  inC : Std.HashMap Expr Expr := {}
+
 /-- **The mode-dependent memos** (task #353): the six entry-point
 memos, whose entries are results of the knot at ONE mode.  The level
 memos, the stored-constant caches and the bulk-instantiation memo are
@@ -133,6 +226,7 @@ structure ModeMemos where
   inferC : Std.HashMap Expr Expr := {}
   inferIOC : Std.HashMap Expr Expr := {}
   defeqC : Std.HashMap (Expr × Expr) Bool := {}
+  loops : LoopState := {}
 
 /-! ## The maximum `Nat` size
 
@@ -262,85 +356,6 @@ def natResultRefused (maxNatSize : Nat) (op : NatBinOp) (x : Expr) : Bool :=
     | .lit (.natVal n) => natSizeBytes n > maxNatSize
     | _ => false
   | _ => false
-
-/-! ## The loops' state (`ConLeche/Cached/LoopSpec.lean`) -/
-
-/-- **A specialised recursor**: the recursor `recN.{us}` at a fixed prefix (parameters, motives
-and minor premises), and projections of its result.  With `R` its constant (`specName`),
-
-  `R p₁ … p_k i⃗ x  =  (recN.{us} prefix[p⃗] i⃗ x).projs`
-
-for indices `i⃗` and a major premise `x`: the prefix is over `k` loose bound variables (the
-parameters, the last one `#0`), the ones it mentions in the rule or definition body it was found
-in. -/
-structure SpecRec where
-  recN : Name
-  us : List Level
-  /-- The number of parameters. -/
-  k : Nat
-  /-- The recursor's prefix, over the parameters. -/
-  pre : Array Expr
-  /-- The recursor's record: the position of its major premise, the length of its prefix, its K
-  flag and its rules. -/
-  mI : Nat
-  rP : Nat
-  isK : Bool
-  rules : List RecRule
-  /-- The projections of the recursor's result, innermost first. -/
-  projs : List (Name × Nat) := []
-  /-- The specialised recursor without the projections (its own number if it has none). -/
-  root : Nat
-
-/-- The position of a specialised recursor's major premise among its arguments. -/
-@[inline] def SpecRec.majorPos (sr : SpecRec) : Nat := sr.k + (sr.mI - sr.rP)
-
-/-- What a head normalisation without δ (`whnfCore`) is asked for:
-
-* `.whnf` — by `whnf`, which goes on with δ; only here do loops run specialised;
-* `.full` — by the lazy δ comparison, projections reduced with `whnf`;
-* `.cheap` — by the lazy δ comparison, projections reduced with `whnfCore` alone (official's
-  `cheap_proj`).
-
-A specialised recursor's rules are normalised with δ, so a firing answers past the point where a
-lazy comparison wants to stop.  The last two therefore reduce the recursor behind one. -/
-inductive CoreAt where
-  | whnf
-  | full
-  | cheap
-
-/-- `.cheap`? -/
-@[inline] def CoreAt.isCheap : CoreAt → Bool
-  | .cheap => true
-  | _ => false
-
-/-- `.whnf`? -/
-@[inline] def CoreAt.isWhnf : CoreAt → Bool
-  | .whnf => true
-  | _ => false
-
-/-- The loops of a declaration: what the core has found to loop and has specialised so far. -/
-structure LoopState where
-  /-- Loops are looked for at all (`Config.loopPartialEval`): not state, but set when the
-  declaration's state is made and only read. -/
-  enabled : Bool := true
-  /-- The induction hypotheses that ι steps have produced: reducing one of them is a loop. -/
-  hyps : Std.HashMap Expr Unit := {}
-  /-- The specialised recursors; `specName i` is the constant of number `i`. -/
-  specs : Array SpecRec := #[]
-  /-- Their numbers, by the recursor at its prefix. -/
-  specIx : Std.HashMap Expr Nat := {}
-  /-- The projected ones, by number and projection. -/
-  projIx : Std.HashMap (Nat × Name × Nat) Nat := {}
-  /-- The normalised rules, by number, constructor and number of extra arguments:
-  the λ-closed body over the parameters and the constructor's fields. -/
-  ruleC : Std.HashMap (Nat × Name × Nat) Expr := {}
-  /-- The hot definitions: those a loop's normalised rules call. -/
-  hot : Std.HashMap Name Unit := {}
-  /-- The hot definitions' normalised values, by name, levels and number of extra arguments. -/
-  hotC : Std.HashMap (Name × List Level × Nat) Expr := {}
-  /-- The memo of `whnfCore` at `.full` once a recursor is specialised: `whnfCoreC` then holds
-  answers the loops have reduced further. -/
-  fullC : Std.HashMap Expr Expr := {}
 
 /-- Per-declaration state: the memo caches for the five entry points
 (the plain tower's in their own fields, the eager tower's in
@@ -603,7 +618,7 @@ def flushC : CheckCM Unit := modify (·.flushed)
 
 /-- The plain tower's mode memos, read out of the state. -/
 def CState.modeMemos (s : CState) : ModeMemos :=
-  ⟨s.whnfCoreC, s.whnfCoreCheapC, s.whnfC, s.inferC, s.inferIOC, s.defeqC⟩
+  ⟨s.whnfCoreC, s.whnfCoreCheapC, s.whnfC, s.inferC, s.inferIOC, s.defeqC, s.loops⟩
 
 /-- Enter the eager tower.  From a plain mode (`eager = false`): the
 plain memos move out (returned), the stored eager ones move into the
@@ -617,6 +632,7 @@ def CState.enterEager (eager : Bool) (s : CState) : Option ModeMemos × CState :
    { s with whnfCoreC := s.eagerMemos.whnfCoreC, whnfCoreCheapC := s.eagerMemos.whnfCoreCheapC,
             whnfC := s.eagerMemos.whnfC, inferC := s.eagerMemos.inferC,
             inferIOC := s.eagerMemos.inferIOC, defeqC := s.eagerMemos.defeqC,
+            loops := { s.eagerMemos.loops with enabled := s.loops.enabled },
             eagerMemos := {} })
 
 /-- Leave the eager tower: the six fields (now the eager tower's, with
@@ -629,7 +645,7 @@ def CState.leaveEager (s : CState) : Option ModeMemos → CState
     { s with eagerMemos := s.modeMemos,
              whnfCoreC := saved.whnfCoreC, whnfCoreCheapC := saved.whnfCoreCheapC,
              whnfC := saved.whnfC, inferC := saved.inferC, inferIOC := saved.inferIOC,
-             defeqC := saved.defeqC }
+             defeqC := saved.defeqC, loops := saved.loops }
 
 /-- **Run on the eager tower's memos** (task #361; task #353 ran it on
 fresh, empty ones): the eager comparison (`defeqEI`) runs on

@@ -1,4 +1,4 @@
---#export loopTuple loopOpen loopRespec loopStuck loopStuckSucc loopBigLit loopK loopInduct loopArity loopClash
+--#export loopTuple loopOpen loopRespec loopStuck loopStuckSucc loopBigLit loopK loopStruct loopStuckArg loopSuccField loopInduct loopArity loopClash
 /- End-to-end fixture (task #682): the partial evaluation of loops
    (`--loop-partial-evaluation`, `ConLeche/Cached/LoopSpec.lean`), one theorem or
    inductive type per corner.  Accepted with the flag on and off.
@@ -16,6 +16,12 @@
      `Char.isLower_toUpper_eq_false`).
    * `loopK`: a loop through a K-like recursor, whose rule fires on a type check: it is
      not specialised in the rule.
+   * `loopStruct`: a loop that matches on a structure: the major premise is rescued by its
+     projections, unreduced, as outside a loop.
+   * `loopStuckArg`: a loop stuck on the projection of a variable, behind a scrutinee its
+     rule has reduced: the answer has the scrutinee as it was.
+   * `loopSuccField`: a loop that matches on `x + 1`, where `x` is `1 + 1`: the field is the
+     literal `2`.
    * `loopInduct`, `loopArity`: a constructor's and a type former's telescope computed by
      a loop: what the environment stores must mention no specialised recursor.
    * `loopClash`: a definition under the name of the first specialised recursor's
@@ -55,6 +61,23 @@ def castLoop (h : Nat = Nat) : Nat → Nat → Nat
   | 0, a => a
   | n + 1, a => castLoop h n (cast h (a + 1))
 
+def pairWith (n : Nat) (p : Nat × Nat) : Nat × Nat := (p.1 + n, p.2)
+
+def swaps : Nat → Nat × Nat
+  | 0 => (1, 2)
+  | n + 1 => match pairWith n (swaps n) with
+    | (a, b) => (b, a)
+
+def fstId : Nat → Nat × Nat → Nat
+  | 0, q => (id q).1
+  | n + 1, q => fstId n (id q)
+
+def preds : List Nat → List Nat
+  | [] => []
+  | x :: xs => match x + 1 with
+    | 0 => []
+    | y + 1 => y :: preds xs
+
 def Arrows : Nat → Type → Type
   | 0, A => A
   | n + 1, A => Nat → Arrows n A
@@ -88,6 +111,11 @@ elab "#thm " n:ident " : " t:term " := " v:term : command => liftTermElabM do
   fun x : Nat => Eq.refl
     (Int.add (Int.ofNat 1) (Int.mul (Int.negSucc 0) (Int.ofNat ((x + 4294967264) % 4294967296))))
 #thm loopK : ∀ h : Nat = Nat, castLoop h 20 1 = 21 := fun _ : Nat = Nat => Eq.refl 21
+#thm loopStruct : swaps 5 = (6, 7) := Eq.refl (6, 7)
+#thm loopStuckArg : ∀ q : Nat × Nat,
+    Nat.rec (motive := fun _ => Nat) 0 (fun n _ => n) (fstId 6 q) = q.1.pred :=
+  fun q : Nat × Nat => Eq.refl q.1.pred
+#thm loopSuccField : preds [1 + 1, 3, 2 + 2, 0] = [2, 3, 4, 0] := Eq.refl [2, 3, 4, 0]
 
 run_cmd liftCoreM <| withOptions (debug.skipKernelTC.set · true) do
   let nat := mkConst ``Nat

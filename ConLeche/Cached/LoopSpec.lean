@@ -23,16 +23,15 @@ premise each time.  The core specialises such a recursor to its prefix
 * **Hot definitions.**  The definitions a normalised rule calls are normalised under their
   leading λs too, once, when `whnf` unfolds them (`hotValueI`).
 
-**Only under `whnf`.**  The rules are normalised with δ, so a firing can answer past the point where
-the lazy δ comparison wants to stop: a sum on a 32-bit literal, say, evaluated to a constructor
-term and then peeled in unary.  `whnf` unfolds that far anyway; the comparison's own head
-normalisations reduce the recursor behind a specialised one instead (`CoreAt`).
+**Only inside `whnf`.**  The rules are normalised with δ, so a firing can answer past the point
+where the lazy δ comparison wants to stop: a sum on a 32-bit literal, say, evaluated to a
+constructor term and then peeled in unary.  `whnf` unfolds that far anyway, so loops run
+specialised in its loop alone, on memos of their own (`LoopState.coreC`, `LoopState.whnfC`).
 
-The constants of the specialised recursors (`specName`) are private to the core.  No environment
-stores one: a number whose name an input has declared is not used (`newSpecM`).  The core's
-callers get their terms with every one of them unfolded (`unspecAllM`).  Where the core itself
-needs the recursor behind one, to infer a type or to compare it with another term, it unfolds it
-(`unspecM`).
+The constants of the specialised recursors (`specName`) stay there too.  A term that leaves the
+loop, as `whnf`'s answer or for the inference and comparison of a major premise's rescue, has
+every one of them unfolded (`unspecM`).  No environment stores one: a number whose name an input
+has declared is not used (`newSpecM`).
 
 The functions of the knot (`loopIotaI`, `specRuleI`, `hotValueI`) are in
 `ConLeche/Cached/CoreC.lean`.
@@ -64,6 +63,11 @@ def specRoot : Name := .str .anonymous "_conleche_spec"
 /-- The constant of the specialised recursor number `i`. -/
 def specName (i : Nat) : Name := .num specRoot i
 
+/-- The constant of the specialised recursor number `i`.  It is given a level parameter, so that
+every term that mentions one has the cached flag `Expr.hasLP`: a term without the flag is known to
+mention none. -/
+def specConst (i : Nat) : Expr := .const (specName i) [.param specRoot]
+
 /-- The number of a specialised recursor's constant (the root's cached hash first: almost every
 name fails there). -/
 def specNum? : Name → Option Nat
@@ -94,6 +98,93 @@ def specHeadM (e : Expr) : CheckCM (Option (Nat × SpecRec)) := do
     | some i => pure ((← get).loops.specs[i]?.map (i, ·))
     | none => pure none
   | _ => pure none
+
+/-! ## Unfolding one -/
+
+/-- `R args`, for `R` the constant of `sr`, as the recursor's application. -/
+def SpecRec.unfold (sr : SpecRec) (args : Array Expr) : Expr :=
+  let f := if sr.k = 0 then sr.out else instRevRangeAt (args.any isOpen) sr.out args 0 sr.k
+  let m := sr.majorPos + 1
+  mkAppRange (sr.projs.foldl (fun e (sn, j) => .proj sn j e) (mkAppRange f args sr.k m))
+    args m args.size
+
+/-- Record that `e` unfolds to `r`, in both directions. -/
+@[inline] def recordOut (e : Expr) (r : Option Expr)
+    (m : Std.HashMap Expr (Option Expr) × Std.HashMap Expr Expr) :
+    Std.HashMap Expr (Option Expr) × Std.HashMap Expr Expr :=
+  let (o, i) := m
+  (o.insert e r, match r with | some r => i.insert r e | none => i)
+
+/-- Unfold every specialised recursor in the spine `e args` (each argument with the fact that it
+has changed); `none` where there is none, so that a term without one stays the same object.  The
+memo is the declaration's (`LoopState.outC`): equal terms leave the loop as one object.  A spine's
+entry is its topmost node. -/
+def unspecGo (specs : Array SpecRec) (e : Expr) (args : List (Expr × Bool)) :
+    StateM (Std.HashMap Expr (Option Expr) × Std.HashMap Expr Expr) (Option Expr) := do
+  if !e.hasLP then return spine none else
+  match e with
+  | .app f a => do
+    if args.isEmpty then if let some r := (← get).1[e]? then return r
+    let a' ← unspecGo specs a []
+    let r ← unspecGo specs f ((a'.getD a, a'.isSome) :: args)
+    if args.isEmpty then modify (recordOut e r)
+    return r
+  | .const c _ =>
+    match (specNum? c).bind (specs[·]?) with
+    | some sr => return some (sr.unfold (args.map (·.1)).toArray)
+    | none => return spine none
+  | .bvar _ | .sort _ | .lit _ | .fvar .. => return spine none
+  | .lam t b => do
+    if let some r := (← get).1[e]? then return spine r
+    let t' ← unspecGo specs t []
+    let b' ← unspecGo specs b []
+    let r := if t'.isNone && b'.isNone then none else some (Expr.lam (t'.getD t) (b'.getD b))
+    modify (recordOut e r)
+    return spine r
+  | .forallE t b => do
+    if let some r := (← get).1[e]? then return spine r
+    let t' ← unspecGo specs t []
+    let b' ← unspecGo specs b []
+    let r := if t'.isNone && b'.isNone then none else some (Expr.forallE (t'.getD t) (b'.getD b))
+    modify (recordOut e r)
+    return spine r
+  | .letE t v b => do
+    if let some r := (← get).1[e]? then return spine r
+    let t' ← unspecGo specs t []
+    let v' ← unspecGo specs v []
+    let b' ← unspecGo specs b []
+    let r := if t'.isNone && v'.isNone && b'.isNone then none
+      else some (Expr.letE (t'.getD t) (v'.getD v) (b'.getD b))
+    modify (recordOut e r)
+    return spine r
+  | .proj sn i b => do
+    if let some r := (← get).1[e]? then return spine r
+    let r := (← unspecGo specs b []).map (Expr.proj sn i ·)
+    modify (recordOut e r)
+    return spine r
+where
+  /-- The head's answer applied to the arguments. -/
+  spine (r : Option Expr) : Option Expr :=
+    if r.isNone && args.all (!·.2) then none
+    else some (Expr.mkAppN (r.getD e) (args.map (·.1)))
+
+/-- **A term that leaves `whnf`'s loop** mentions no specialised recursor: each one unfolded. -/
+def unspecM (e : Expr) : CheckCM Expr := do
+  if (← get).loops.specs.isEmpty then return e
+  modifyGet fun s =>
+    let l := s.loops
+    let s := { s with loops := {} }
+    let (o, i) := (l.outC, l.inC)
+    let l := { l with outC := {}, inC := {} }
+    let (r, o, i) := (unspecGo l.specs e []).run (o, i)
+    (r.getD e, { s with loops := { l with outC := o, inC := i } })
+
+/-- A term that enters `whnf`'s loop, as the loop knows it if it came from there, and the loop's
+answer for it if it has one. -/
+def enterLoopM (e : Expr) : CheckCM (Expr × Option Expr) := do
+  let l := (← get).loops
+  let e := (l.inC[e]?).getD e
+  pure (e, l.whnfC[e]?)
 
 /-! ## Making one -/
 
@@ -153,8 +244,9 @@ def getSpecM (find? : Name → Option ConstantInfo) (c : Name) (us : List Level)
   match (← get).loops.specIx[key]? with
   | some i => pure (some (i, ps))
   | none => do
-    let i? ← newSpecM find? (fun i => { recN := c, us, k, pre, mI, rP, isK, rules, root := i })
-      (fun i l => { l with specIx := l.specIx.insert key i })
+    let out ← unspecM key
+    let i? ← newSpecM find? (fun i => { recN := c, us, k, pre, out, mI, rP, isK, rules, root := i })
+      (fun i l => { l with specIx := (l.specIx.insert key i).insertIfNew out i })
     pure (i?.map (·, ps))
 
 /-- The projection `(sn, j)` of the specialised recursor number `i`, made on first use. -/
@@ -175,98 +267,10 @@ def foldProjM (find? : Name → Option ConstantInfo) (sn : Name) (j : Nat) (b : 
     let args := getAppArgsArr b
     if args.size == sr.majorPos + 1 then
       match ← getProjSpecM find? i sr sn j with
-      | some i' => pure (some (mkAppRange (.const (specName i') []) args 0 args.size))
+      | some i' => pure (some (mkAppRange (specConst i') args 0 args.size))
       | none => pure none
     else pure none
   | none => pure none
-
-/-! ## Unfolding one -/
-
-/-- `R args`, for `R` the constant of `sr`, as the recursor's application. -/
-def SpecRec.unfold (sr : SpecRec) (args : Array Expr) : Expr :=
-  let pre := sr.pre.map (instRevRangeAt (args.any isOpen) · args 0 sr.k)
-  let f := mkAppRange (.const sr.recN sr.us) pre 0 pre.size
-  let m := sr.majorPos + 1
-  mkAppRange (sr.projs.foldl (fun e (sn, j) => .proj sn j e) (mkAppRange f args sr.k m))
-    args m args.size
-
-/-- A specialised recursor's application unfolded to the recursor's. -/
-def unspecM (e : Expr) : CheckCM (Option Expr) := do
-  match ← specHeadM e with
-  | some (_, sr) => pure (some (sr.unfold (getAppArgsArr e)))
-  | none => pure none
-
-/-- Unfold every specialised recursor in the spine `e args` (a memoised walk; a spine's memo entry
-is its topmost node). -/
-def unspecGo (specs : Array SpecRec) (e : Expr) (args : List Expr) :
-    StateM (Std.HashMap Expr Expr) Expr := do
-  match e with
-  | .app f a => do
-    if args.isEmpty then if let some r := (← get)[e]? then return r
-    let a' ← unspecGo specs a []
-    let r ← unspecGo specs f (a' :: args)
-    if args.isEmpty then modify (·.insert e r)
-    return r
-  | .const c _ =>
-    match specNum? c with
-    | some i =>
-      match specs[i]? with
-      | some sr => return sr.unfold args.toArray
-      | none => return Expr.mkAppN e args
-    | none => return Expr.mkAppN e args
-  | .bvar _ | .sort _ | .lit _ | .fvar .. => return Expr.mkAppN e args
-  | .lam t b => do
-    if let some r := (← get)[e]? then return Expr.mkAppN r args
-    let r : Expr := .lam (← unspecGo specs t []) (← unspecGo specs b [])
-    modify (·.insert e r)
-    return Expr.mkAppN r args
-  | .forallE t b => do
-    if let some r := (← get)[e]? then return Expr.mkAppN r args
-    let r : Expr := .forallE (← unspecGo specs t []) (← unspecGo specs b [])
-    modify (·.insert e r)
-    return Expr.mkAppN r args
-  | .letE t v b => do
-    if let some r := (← get)[e]? then return Expr.mkAppN r args
-    let r : Expr := .letE (← unspecGo specs t []) (← unspecGo specs v []) (← unspecGo specs b [])
-    modify (·.insert e r)
-    return Expr.mkAppN r args
-  | .proj sn i b => do
-    if let some r := (← get)[e]? then return Expr.mkAppN r args
-    let r : Expr := .proj sn i (← unspecGo specs b [])
-    modify (·.insert e r)
-    return Expr.mkAppN r args
-
-/-- `e` mentions a specialised recursor (a memoised walk). -/
-def mentionsSpecGo (e : Expr) : StateM (Std.HashMap Expr Unit) Bool := do
-  match e with
-  | .const c _ => return (specNum? c).isSome
-  | .bvar _ | .fvar .. | .sort _ | .lit _ => return false
-  | .app f a => do
-    if (← get).contains e then return false
-    if (← mentionsSpecGo f) || (← mentionsSpecGo a) then return true
-    modify (·.insert e ()); return false
-  | .lam t b | .forallE t b => do
-    if (← get).contains e then return false
-    if (← mentionsSpecGo t) || (← mentionsSpecGo b) then return true
-    modify (·.insert e ()); return false
-  | .letE t v b => do
-    if (← get).contains e then return false
-    if (← mentionsSpecGo t) || (← mentionsSpecGo v) || (← mentionsSpecGo b) then return true
-    modify (·.insert e ()); return false
-  | .proj _ _ b => do
-    if (← get).contains e then return false
-    if ← mentionsSpecGo b then return true
-    modify (·.insert e ()); return false
-
-/-- **The core's answers to its callers** mention no specialised recursor: each one unfolded.  A
-prefix mentions only recursors specialised before its own, so one pass over the table unfolds
-the prefixes first. -/
-def unspecAllM (e : Expr) : CheckCM Expr := do
-  if !(← hasSpecsM) then return e
-  if !((mentionsSpecGo e).run' {}).run then return e
-  let specs := (← get).loops.specs.foldl
-    (fun acc sr => acc.push { sr with pre := (sr.pre.mapM (unspecGo acc · [])).run' {} }) #[]
-  return (unspecGo specs e []).run' {}
 
 /-! ## Specialising a normalised body -/
 
@@ -293,7 +297,7 @@ the prefix).  Its loose bound variables are the constructor's fields, then the p
 def specRuleBodyM (fe : FEnv) (i : Nat) (sr : SpecRec) (rl : RecRule) : CheckCM Expr := do
   let body ← ruleBodyAtM fe sr.recN rl.ctor sr.recN rl.ctor sr.us
   let R := (List.range sr.k).foldl (fun f q => Expr.app f (.mkBvar (sr.k - 1 - q)))
-    (Expr.const (specName i) [])
+    (specConst i)
   pure (Expr.instantiateLiftC body (sr.pre.toList.reverse ++ [R]) rl.nfields)
 
 /-- The recursor `c.{us}` at the prefix `pre`, projected (`projs`) and applied to `args[s:]`, as its
@@ -314,7 +318,7 @@ def specAppM (find? : Name → Option ConstantInfo) (c : Name) (us : List Level)
     match i? with
     | none => pure none
     | some i =>
-      let f := ps.foldl (fun f j => Expr.app f (.mkBvar j)) (Expr.const (specName i) [])
+      let f := ps.foldl (fun f j => Expr.app f (.mkBvar j)) (specConst i)
       pure (some (mkAppRange f args s args.size))
 
 mutual
@@ -388,16 +392,30 @@ headed by the recursor `c`. -/
 @[inline] def markHypsM (c : Name) (e : Expr) : CheckCM Unit := do
   if (← get).loops.enabled then markHypsGo c e
 
-/-- `x`, where `e` is an induction hypothesis an ι step has produced; `none` elsewhere, at the
-cost of the test alone. -/
-@[inline] def ifHypM {α : Type} (e : Expr) (x : CheckCM (Option α)) : CheckCM (Option α) := do
-  let l := (← get).loops
-  if !l.hyps.isEmpty && l.hyps.contains e then x else pure none
+/-- `x`, where an ι step has produced an induction hypothesis; `none` elsewhere, at the cost of
+the test alone. -/
+@[inline] def ifHypsM {α : Type} (x : CheckCM (Option α)) : CheckCM (Option α) := do
+  if (← get).loops.hyps.isEmpty then pure none else x
 
 /-- `x`, where the declaration has a hot definition or `e` is open; `y` elsewhere, at the cost of
 the test alone. -/
 @[inline] def ifHotM {α : Type} (e : Expr) (x y : CheckCM α) : CheckCM α := do
   if isOpen e || !(← get).loops.hot.isEmpty then x else y
+
+/-- The variable that is the field, in a rule for `Nat.succ`: the innermost one. -/
+def ruleNatVar (ctor : Name) : Option Nat := if ctor == natSuccName then some 0 else none
+
+/-- `x` as part of the normalisation of a body in which `v` is the field of the rule for
+`Nat.succ`, on memos of its own for the open terms. -/
+def inBodyM (v : Option Nat) (x : CheckCM Expr) : CheckCM Expr := do
+  let (c, w, v₀) ← modifyGet fun s =>
+    let l := s.loops
+    let s := { s with loops := {} }
+    ((l.openCoreC, l.openWhnfC, l.natVar),
+      { s with loops := { l with openCoreC := {}, openWhnfC := {}, natVar := v } })
+  let r ← x
+  modifyLoops fun l => { l with openCoreC := c, openWhnfC := w, natVar := v₀ }
+  pure r
 
 /-- An operation the core computes on literals. -/
 def computedOnLits (c : Name) : Bool :=

@@ -48,7 +48,7 @@ def checkDefnValCI (fe : FEnv) (cv : ConstantVal)
     throw (.invalid s!"undeclared universe parameter in value of {cv.name}")
   unless constsResolveFC fe jv do
     throw (unresolvedConstsErrorLC (fe.strLit) s!"value of {cv.name}" jv)
-  let jvt ← inferTopI mode fe 0 jv
+  let jvt ← inferI mode fe false checkFuel false 0 jv
   unless ← defeqI mode fe false checkFuel 0 jvt cv.type do
     throw (.invalid s!"type mismatch in definition {cv.name}")
   pure (.defnInfo cv jv hint)
@@ -57,7 +57,7 @@ def checkDefnValCI (fe : FEnv) (cv : ConstantVal)
 record to install, unpushed: its statement alone, a theorem being opaque
 to reduction. -/
 def checkThmValCI (fe : FEnv) (cv : ConstantVal) (value : Expr) : CheckCM ConstantInfo := do
-  let jsty ← inferTopI mode fe 0 cv.type
+  let jsty ← inferI mode fe false checkFuel false 0 cv.type
   let u ← opSIxC mode fe 0 jsty
   unless Level.isEquiv u .zero do
     throw (.invalid s!"type of theorem {cv.name} is not a proposition")
@@ -70,7 +70,7 @@ def checkThmValCI (fe : FEnv) (cv : ConstantVal) (value : Expr) : CheckCM Consta
     throw (.invalid s!"undeclared universe parameter in value of {cv.name}")
   unless constsResolveFC fe jv do
     throw (unresolvedConstsErrorLC (fe.strLit) s!"value of {cv.name}" jv)
-  let jvt ← inferTopI mode fe 0 jv
+  let jvt ← inferI mode fe false checkFuel false 0 jv
   unless ← defeqI mode fe false checkFuel 0 jvt cv.type do
     throw (.invalid s!"type mismatch in theorem {cv.name}")
   pure (.thmInfo cv)
@@ -88,7 +88,7 @@ def checkOpaqueValCI (fe : FEnv) (cv : ConstantVal)
     throw (.invalid s!"undeclared universe parameter in value of {cv.name}")
   unless constsResolveFC fe jv do
     throw (unresolvedConstsErrorLC (fe.strLit) s!"value of {cv.name}" jv)
-  let jvt ← inferTopI mode fe 0 jv
+  let jvt ← inferI mode fe false checkFuel false 0 jv
   unless ← defeqI mode fe false checkFuel 0 jvt cv.type do
     throw (.invalid s!"type mismatch in opaque {cv.name}")
   pure (.axiomInfo cv)
@@ -173,7 +173,7 @@ def checkDivModCertsC (fe : FEnv) (c : Name) (annVal : Expr) :
   | [], [] => pure true
   | (hyps, eqE) :: srest, sp :: prest => do
     if divModCertGuardC fe c annVal hyps eqE sp then
-      let tp ← inferTopI mode fe 4
+      let tp ← inferI mode fe false checkFuel false 4
         (divModCertApplied sp (hyps.map (Expr.substConst0 c annVal)))
       if ← defeqI mode fe false checkFuel 4 tp (Expr.substConst0 c annVal eqE) then
         checkDivModCertsC fe c annVal srest prest
@@ -237,7 +237,7 @@ def checkStrCertsC (fe : FEnv) : List (Nat × List Expr × Expr) → List Expr �
   | [], [] => pure true
   | (vars, hyps, concl) :: srest, proof :: prest => do
     if strCertGuardC fe hyps concl proof then
-      let tp ← inferTopI mode fe 4 (strCertApplied proof vars hyps)
+      let tp ← inferI mode fe false checkFuel false 4 (strCertApplied proof vars hyps)
       if ← defeqI mode fe false checkFuel 4 tp concl then checkStrCertsC fe srest prest
       else pure false
     else pure false
@@ -299,7 +299,7 @@ def checkTeleCertsC (fe : FEnv) : List (List Expr × Expr) → List Expr → Che
   | [], [] => pure true
   | (tys, concl) :: srest, proof :: prest => do
     if teleCertGuardC fe tys concl proof then
-      let tp ← inferTopI mode fe tys.length (teleApplied proof 0 tys)
+      let tp ← inferI mode fe false checkFuel false tys.length (teleApplied proof 0 tys)
       if ← defeqI mode fe false checkFuel tys.length tp concl then checkTeleCertsC fe srest prest
       else pure false
     else pure false

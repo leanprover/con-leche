@@ -130,7 +130,7 @@ def checkStructFieldSortsC (fe : FEnv) (isProp large : Bool) (s : Level) (nP : N
   | 0 => pure ()
   | j + 1 => do
     let fv ← unwrapOr fvs[j]? (.internal "direct sum: field index")
-    let ty ← inferTopI mode fe (nP + j) fv.fvarTypeD
+    let ty ← inferI mode fe false checkFuel false (nP + j) fv.fvarTypeD
     let u ← ensureSortI mode fe false checkFuel (nP + j) ty
     if !isProp then
       unless Level.leq u s do
@@ -331,7 +331,7 @@ def targetMajorOfC (fe : FEnv) (p : BlockShape) (pfvs fvs : List Expr) (mty : Ex
 def targetPinTysC (fe : FEnv) (d : Nat) : List Expr → CheckCM Unit
   | [] => pure ()
   | x :: xs => do
-    let _ ← inferTopI mode fe d x
+    let _ ← inferI mode fe false checkFuel false d x
     targetPinTysC fe d xs
 
 /-- The cached `targetMajorPins`. -/

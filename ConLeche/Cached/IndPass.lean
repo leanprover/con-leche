@@ -59,7 +59,7 @@ def checkConstantValC (fe : FEnv) (cv : ConstantVal) (allowOp : Bool := false)
     throw (.invalid s!"undeclared universe parameter in type of {cv.name}")
   unless constsResolveFC fe cv.type do
     throw (unresolvedConstsErrorLC (fe.strLit) s!"type of {cv.name}" cv.type)
-  let jsty ← inferTopI mode fe 0 cv.type
+  let jsty ← inferI mode fe false checkFuel false 0 cv.type
   let _u ← opSIxC mode fe 0 jsty
 
 end ConLeche.Cached
