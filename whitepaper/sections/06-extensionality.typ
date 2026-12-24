@@ -151,14 +151,14 @@ not a rule of its relations.
 
 #real[
   The checker has the rule as Lean has it,
-  #src("ConLeche/Rules/Rel.lean", 445, 456)[the constructor's fields compared with the projections of the other side],
+  #src("ConLeche/Rules/Rel.lean", 450, 461)[the constructor's fields compared with the projections of the other side],
   with
   #src("ConLeche/Model/Rules/DefEqSound.lean", 415, 417)[its soundness case].
   It uses the same law when it prepares the major premise of a
   recursor on a structure that is never a proposition at the instance.
   The major is taken as found, before any head normalisation, and the
   constructor is applied to its projections, with no further check
-  (#src("ConLeche/Rules/Rel.lean", 293, 302)[the rule],
+  (#src("ConLeche/Rules/Rel.lean", 298, 307)[the rule],
   #src("ConLeche/Model/Rules/IotaSound.lean", 305, 306)[its soundness case]).
   Only if that does not give a constructor application is the major
   head-normalised, and the same expansion is tried once more on the
@@ -203,7 +203,7 @@ type-valued, and a truth value when it is proposition-valued.
 
 #real[
   The checker has the rule for
-  #src("ConLeche/Rules/Rel.lean", 482, 482)[any unit-like type] (Lean's:
+  #src("ConLeche/Rules/Rel.lean", 483, 490)[any unit-like type] (Lean's:
   a Π-type whose codomain is unit-like, or a structure whose fields are
   propositions or unit-like), with
   #src("ConLeche/Model/Rules/UnitSound.lean", 401, 401)[its soundness case].

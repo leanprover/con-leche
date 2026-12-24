@@ -118,7 +118,7 @@ fields of $ListCons$ are $X$, standing for $Tree thick alpha$, and
 $Y$, standing for $List thick (Tree thick alpha)$.
 
 *The cases.* The walk first puts a field's domain in
-#src("ConLeche/Kernel/Inductives/Positivity.lean", 932)[weak head normal form]
+#src("ConLeche/Kernel/Inductives/Positivity.lean", 931)[weak head normal form]
 $w$, and every case reads $w$, never the domain's syntax, so a
 container reached only by unfolding a definition counts as one. Inside
 the current frame, the cases are these.
@@ -288,8 +288,8 @@ level parameters and parameters
 (#src("ConLeche/Kernel/Inductives/RecCheck.lean", 444, 455)[the stored rules at a container class]).
 In the certified case of $iota$ (@sec:iota-cases), the
 constructor application's levels and parameters are compared with
-#src("ConLeche/Kernel/CoreDefs.lean", 1407, 1417)[the stored ones, instantiated at the recursor's levels and parameter arguments]
-(#src("ConLeche/Rules/Rel.lean", 241, 252)[the levels by the level oracle, the parameters definitionally]),
+#src("ConLeche/Kernel/CoreDefs.lean", 1470, 1482)[the stored ones, instantiated at the recursor's levels and parameter arguments]
+(#src("ConLeche/Rules/Rel.lean", 246, 255)[the levels by the level oracle, the parameters definitionally]),
 and the index comparison is as before. In the other cases the rule
 fires comparing nothing, as for a simple block. The constructor's fields
 are what follows its own parameters.

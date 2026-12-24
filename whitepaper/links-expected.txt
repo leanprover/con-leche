@@ -69,11 +69,11 @@
 == ConLeche/Rules/Rel.lean#L108
    108  inductive Red (env : Env) : Nat → Expr → Expr → Prop where
 
-== ConLeche/Rules/Rel.lean#L344
-   344  every `i`, `i'`, which no model satisfies.  The recursive-structure rules
+== ConLeche/Rules/Rel.lean#L349
+   349  inductive DefEq (env : Env) : Nat → Expr → Expr → Prop where
 
-== ConLeche/Rules/Rel.lean#L615
-   615        DefEqLams env (d + 1) (body₁.instantiate1 (.fvar d ty₂))
+== ConLeche/Rules/Rel.lean#L620
+   620  inductive Infer (env : Env) : Grade → Nat → Expr → Expr → Prop where
 
 == whitepaper/Fragment/Interp.lean#L139-L146
    139  noncomputable def interp (M : Name → List Nat → V) (φ : Name → Nat) : (Nat → V) → Expr → V
@@ -1059,10 +1059,10 @@
    565    | const {Γ : List Expr} {c : Name} {ls ls' : List Level} :
    566        Level.eqList ls ls' = true → DefEq env Γ (const c ls) (const c ls')
 
-== ConLeche/Rules/Rel.lean#L358-L360
-   358    rule (ruling 1).  Covers `whnfCore` of both sides (`Kernel/Core.lean`,
-   359    with `symm`), literal acceleration (`:1517-1529`), every lazy-delta
-   360    continuation (`:1537-1577`), and the string-literal expansion. -/
+== ConLeche/Rules/Rel.lean#L363-L365
+   363    /-- Two sorts (`Core.lean:1581`). -/
+   364    | sort {d : Nat} {u v : Level} :
+   365        Level.isEquiv u v = true → DefEq env d (.sort u) (.sort v)
 
 == whitepaper/Fragment/Rules.lean#L567-L575
    567    /-- `∀`-congruence (`DefEq.forallE`, `Rel.lean:399`): domains, then
@@ -1171,23 +1171,23 @@
    347  one chaining that is sound, "reduce, then continue", is `redL`, and
    348  its right-hand and δ variants are derived in `Derived.lean`. -/
 
-== ConLeche/Rules/Rel.lean#L361-L367
-   361    | redL {d : Nat} {a a' b : Expr} :
-   362        Red env d a a' → DefEq env d a' b → DefEq env d a b
-   363    /-- Two sorts (`Core.lean:1581`). -/
-   364    | sort {d : Nat} {u v : Level} :
-   365        Level.isEquiv u v = true → DefEq env d (.sort u) (.sort v)
+== ConLeche/Rules/Rel.lean#L366-L372
    366    /-- Two free variables of the same index (`Kernel/Core.lean`).  The
    367    carried types are NOT compared, as the checker does not compare them:
+   368    at a well-formed call `CtxOk` pins every opened variable's type, so
+   369    the reading ignores them.  This is one half of why the relation has
+   370    no `trans` (see the inductive's docstring). -/
+   371    | fvar {d i : Nat} {ty₁ ty₂ : Expr} :
+   372        DefEq env d (.fvar i ty₁) (.fvar i ty₂)
 
-== ConLeche/Rules/Rel.lean#L425-L431
-   425        DefEq env (d + 1) (body₁.instantiate1 (.fvar d ty₁))
-   426          (.app b (.fvar d ty₁)) →
-   427        Infer env .full (d + 1) (body₁.instantiate1 (.fvar d ty₁)) t₁ →
-   428        DefEq env (d + 1) t₁ (B.instantiate1 (.fvar d ty₁)) →
-   429        DefEq env d (.lam ty₁ body₁) b
+== ConLeche/Rules/Rel.lean#L430-L436
    430    /-- **The `isProofFast` yes-arm** (`propIrrel`, `Kernel/Core.lean`):
    431    both heads' stored data say "a proposition at every valuation"
+   432    (`prf_of_isProofFast`). -/
+   433    | proofFast {d : Nat} {a b : Expr} :
+   434        isProofFast env.find? env.findTable? a = true →
+   435          isProofFast env.find? env.findTable? b = true →
+   436        DefEq env d a b
 
 == whitepaper/Fragment/Rules.lean#L740-L748
    740  inductive Infer (env : Env) : List Expr → Expr → Expr → Prop where
@@ -1200,12 +1200,7 @@
    747    | sort {Γ : List Expr} {u : Level} :
    748        Infer env Γ (sort u) (sort (.succ u))
 
-== ConLeche/Rules/Rel.lean#L615-L631
-   615        DefEqLams env (d + 1) (body₁.instantiate1 (.fvar d ty₂))
-   616          (body₂.instantiate1 (.fvar d ty₂)) →
-   617        DefEqLams env d (.lam ty₁ body₁) (.lam ty₂ body₂)
-   618  
-   619  /-- **Type inference** at a grade. -/
+== ConLeche/Rules/Rel.lean#L620-L636
    620  inductive Infer (env : Env) : Grade → Nat → Expr → Expr → Prop where
    621    /-- `Core.lean:1114` / `:1294`. -/
    622    | sort {g : Grade} {d : Nat} {u : Level} :
@@ -1218,6 +1213,11 @@
    629    level arity. -/
    630    | const {g : Grade} {d : Nat} {n : Name} {us : List Level}
    631        {ci : ConstantInfo} :
+   632        env.find? n = some ci →
+   633        us.length = ci.toConstantVal.levelParams.length →
+   634        Infer env g d (.const n us)
+   635          (ci.toConstantVal.type.instantiateLevelParams
+   636            ci.toConstantVal.levelParams us)
 
 == whitepaper/Fragment/Rules.lean#L754-L771
    754    /-- **`∀`-formation** (`Infer.forallE`, `Rel.lean:576`): the domain's
@@ -1251,12 +1251,12 @@
    780        Infer env Γ a ta → DefEq env Γ ta A →
    781        Infer env Γ (app f a) (B.inst a)
 
-== ConLeche/Rules/Rel.lean#L687-L691
-   687    the io grade infers nothing of the argument (`g = .full →`), as
-   688    official's `infer_only`: where the head is not the point it is a
-   689    graph, and a graph determines its domain, which is therefore the
-   690    application slot's (the hereditary claim `IORel`, task #346).  The
-   691    witness `ta` is junk where its premise is vacuous. -/
+== ConLeche/Rules/Rel.lean#L692-L696
+   692    | app {g : Grade} {d : Nat} {f a tf ty body ta : Expr} :
+   693        Infer env g d f tf → Red env d tf (.forallE ty body) →
+   694        (g = .full → Infer env .full d a ta) →
+   695        (g = .full → DefEq env d ta ty) →
+   696        Infer env g d (.app f a) (body.instantiate1 a)
 
 == whitepaper/Fragment/Rules.lean#L782-L796
    782    /-- **`let`, by substitution** (official `infer_let`
@@ -2238,22 +2238,22 @@
    541                (body₁.instantiate1 (.fvar depth ty₁)))
    542              (cod₂.instantiate1 (.fvar depth ty₁)) do return false
 
-== ConLeche/Kernel/Core.lean#L820-L834
-   820      | some (.recInfo cv mI rP isK rules) =>
-   821        let args := e.getAppArgs
-   822        -- checker change #9: the recursor's level arity, guarded as
-   823        -- `unfoldDefinition` guards it (`Core.lean:174`).  The official
-   824        -- kernel tests this immediately before instantiating the rule's
-   825        -- RHS (`src/kernel/inductive.h:105`, present since v4.0.0);
-   826        -- lean4lean does the same (`Inductive/Reduce.lean:98`) and
-   827        -- nanoda's `subst_expr_levels` asserts it.  Without it
-   828        -- `rl.rhs.instantiateLevelParams cv.levelParams us` can leak a
-   829        -- level parameter the subject never had.  Ungated: the reference has it
-   830        -- unconditionally, so a mode gate would break parity.
-   831        -- task #342 L18: the stored type's syntactic arity, which the
-   832        -- uncertified recursor spine is read against
-   833        if args.length = mI + 1 ∧ us.length = cv.levelParams.length ∧
-   834            (Expr.peelPis (mI + 1) cv.type).isSome = true then
+== ConLeche/Kernel/Core.lean#L872-L886
+   872                  if ← (if mode.verifiedChecks then
+   873                      (iotaCaseAt r.whnf env.find? isK induct cmp.1 >>= fun c3 => if c3 then do
+   874                        if Level.isEquivList usj cmp.1 then
+   875                          if ← defEqList r env depth (margs.take cnP) cmp.2 then
+   876                            if ← iotaCertsFull r env depth
+   877                                (cvj.type.instantiateLevelParams cvj.levelParams usj)
+   878                                margs then
+   879                              iotaIndexOk r env depth mI rP cnP
+   880                                (cvj.type.instantiateLevelParams cvj.levelParams usj)
+   881                                margs ((args.take mI).drop rP)
+   882                            else pure false
+   883                          else pure false
+   884                        else pure false
+   885                      else pure true)
+   886                    else pure true) then
 
 == whitepaper/Fragment/ValueReading.lean#L175-L182
    175  /-- **Untyped lambda congruence is unsound** in the value-driven model: the
@@ -2640,22 +2640,21 @@
    565    | const {Γ : List Expr} {c : Name} {ls ls' : List Level} :
    566        Level.eqList ls ls' = true → DefEq env Γ (const c ls) (const c ls')
 
-== ConLeche/Rules/Rel.lean#L625-L631
-   625    type, at the leaf scope check. -/
-   626    | fvar {g : Grade} {d idx : Nat} {ty : Expr} :
-   627        idx < d → Infer env g d (.fvar idx ty) ty
-   628    /-- `Kernel/Core.lean` / `:1298-1309`: a stored constant at the right
-   629    level arity. -/
+== ConLeche/Rules/Rel.lean#L630-L636
    630    | const {g : Grade} {d : Nat} {n : Name} {us : List Level}
    631        {ci : ConstantInfo} :
+   632        env.find? n = some ci →
+   633        us.length = ci.toConstantVal.levelParams.length →
+   634        Infer env g d (.const n us)
+   635          (ci.toConstantVal.type.instantiateLevelParams
+   636            ci.toConstantVal.levelParams us)
 
-== ConLeche/Rules/Rel.lean#L367-L372
-   367    carried types are NOT compared, as the checker does not compare them:
-   368    at a well-formed call `CtxOk` pins every opened variable's type, so
-   369    the reading ignores them.  This is one half of why the relation has
-   370    no `trans` (see the inductive's docstring). -/
-   371    | fvar {d i : Nat} {ty₁ ty₂ : Expr} :
-   372        DefEq env d (.fvar i ty₁) (.fvar i ty₂)
+== ConLeche/Rules/Rel.lean#L373-L377
+   373    /-- Two constants of the same name at equivalent levels
+   374    (`Kernel/Core.lean`). -/
+   375    | const {d : Nat} {n : Name} {us us' : List Level} :
+   376        Level.isEquivList us us' = true →
+   377        DefEq env d (.const n us) (.const n us')
 
 == whitepaper/Fragment/Rules.lean#L88-L94
     88    /-- **δ** (`Red.delta`, `Rel.lean:140`): a definition unfolds to its
@@ -2934,12 +2933,13 @@
    355      (m : EnvModel V env) (hok : DefOk env c ci) :
    356      ∃ m' : EnvModel V (env.add c ci), (∀ n, (env.find? n).isSome → ∀ ls, m'.M n ls = m.M n ls) ∧
 
-== ConLeche/Model/Fold.lean#L446-L450
-   446        generalize ConLeche.quotLifted _ cv = b at hk
-   447        cases b <;> exact nomatch hk
-   448  
+== ConLeche/Model/Fold.lean#L449-L454
    449  /-- **The `def` step.** -/
    450  theorem defnStep (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
+   451      {cv : ConstantVal} {value : Expr} {hint : ReducibilityHint} {env₂ : Env}
+   452      (hR : DeclDefnRun env cv value hint env₂) (hwf₂ : EnvWF env₂)
+   453      (hnres : ConLeche.reservedBasisNames.contains cv.name = false) :
+   454      StepS V env m.M env₂ := by
 
 == whitepaper/Fragment/InstallDef.lean#L267-L270
    267  
@@ -4631,12 +4631,7 @@
    818        WellDenoted m.M φ ρ (Expr.mkAppN f xs) → interp m.M φ ρ (Expr.mkAppN f xs) ≠ pt →
    819        TeleFit m.M φ ρ T xs
 
-== ConLeche/Rules/Rel.lean#L211-L263
-   211        us.length = entry.levelParams.length →
-   212        env.find? entry.ctor = some (.ctorInfo cvC nP nF induct) →
-   213        (Expr.peelPis e.getAppArgs.length
-   214          (cvC.type.instantiateLevelParams cvC.levelParams us)).isSome = true →
-   215        Red env d (.proj sn i e) (e.getAppArgs.getD (entry.numParams + i) (.bvar 0))
+== ConLeche/Rules/Rel.lean#L216-L268
    216    /-- **ι** (`iotaRec`, `Kernel/Core.lean`): a stored recursor
    217    applied to exactly its telescope, whose prepared major (the `Red`
    218    premise: `prepareMajor`'s whnf / literal / rescue chain) is a
@@ -4685,47 +4680,52 @@
    261        (c3 = true → mI ≠ rP →
    262          piResidual (cvj.type.instantiateLevelParams cvj.levelParams usj)
    263            major.getAppArgs = some residual) →
+   264        (c3 = true → mI ≠ rP →
+   265          DefEqList env d (residual.getAppArgs.drop cnP)
+   266            ((e.getAppArgs.take mI).drop rP)) →
+   267        Red env d e
+   268          (rl.iotaReduct cv.levelParams us rP (e.getAppArgs.take rP ++ major.getAppArgs.drop cnP))
 
-== ConLeche/Model/Env/Laws.lean#L268-L306
-   268  
-   269  /-- The value of nested pin `i` of a rule under the recursor's rule prefix `zs` (the pin
-   270  read under the values `zs` pushed along the prefix). -/
-   271  @[expose] noncomputable def pinVal (M : Name → List Nat → V) (φ : Name → Nat)
-   272      (cv : ConstantVal) (us : List Level) (pins : List Expr) (i : Nat) (zs : List V) : V :=
-   273    eval M φ σ₀ (pushList zs ρ₀) ((pins.getD i default).instantiateLevelParams cv.levelParams us)
-   274  
-   275  /-- **The constructor residual's index pin** (`IotaIndexPin`): the constructor type's body
-   276  past its `n` binders is syntactically a spine whose trailing arguments, read under the
-   277  constructor's arguments `ys`, are the recursor's index arguments. -/
-   278  @[expose] def IotaIndexPin (M : Name → List Nat → V) (φ : Name → Nat) (TC : Expr) (n : Nat)
-   279      (ys : List V) (cnP mI rP : Nat) (xs : List V) : Prop :=
-   280    ∃ (H : Expr) (cargs : List Expr), piBody n TC = Expr.mkAppN H cargs ∧
-   281      (mI = rP ∨ cargs.length = cnP + (mI - rP)) ∧
-   282      ∀ i, i < mI - rP →
-   283        eval M φ σ₀ (pushList ys ρ₀) (cargs.getD (cnP + i) default) = xs.getD (rP + i) empty
-   284  
-   285  /-- The index pin compared where neither side is the point (`IotaIndexPinC`). -/
-   286  @[expose] def IotaIndexPinC (M : Name → List Nat → V) (φ : Name → Nat) (TC : Expr) (n : Nat)
-   287      (ys : List V) (cnP mI rP : Nat) (xs : List V) : Prop :=
-   288    ∃ (H : Expr) (cargs : List Expr), piBody n TC = Expr.mkAppN H cargs ∧
-   289      (mI = rP ∨ cargs.length = cnP + (mI - rP)) ∧
-   290      ∀ i, i < mI - rP →
-   291        eval M φ σ₀ (pushList ys ρ₀) (cargs.getD (cnP + i) default) ≠ pt →
-   292        xs.getD (rP + i) empty ≠ pt →
-   293        eval M φ σ₀ (pushList ys ρ₀) (cargs.getD (cnP + i) default) = xs.getD (rP + i) empty
-   294  
-   295  /-- The rule's constructor applied at levels `usj` to the values `ys`. -/
-   296  noncomputable abbrev ctorApp (M : Name → List Nat → V) (φ : Name → Nat) (rl : RecRule)
-   297      (usj : List Level) (ys : List V) : V :=
-   298    appList (M (RecRule.ctor rl) (lv φ usj)) ys
-   299  
-   300  /-- The comparand levels of the rule's constructor at the recursor's levels `us`. -/
-   301  @[expose] def cmpLevels (rl : RecRule) (cnP : Nat) (cv cvj : ConstantVal) (rP : Nat)
-   302      (us : List Level) : List Level :=
-   303    (ConLeche.recFireComparands rl cnP cv.levelParams us cvj.levelParams [] rP).1
-   304  
-   305  /-- **A rule's parameters, read in the rule prefix** (`RuleParamsRead`): the values `ps` are
-   306  the prefix's leading values, or at a nested rule its pins under the prefix. -/
+== ConLeche/Model/Env/Laws.lean#L338-L376
+   338  /-- **The ι case split's environment facts, one rule** (`RecRuleExtra`): the K, (S), (T),
+   339  (P) and (U) clauses, on values. -/
+   340  @[expose] def RecRuleExtra (env : Env) (M : Name → List Nat → V) (φ : Name → Nat)
+   341      (n : Name) (cv : ConstantVal) (mI rP : Nat) (isK : Bool) (rl : RecRule) : Prop :=
+   342    ∀ us : List Level, us.length = cv.levelParams.length →
+   343      let TV := cv.type.instantiateLevelParams cv.levelParams us
+   344      let rhs := (RecRule.rhs rl).instantiateLevelParams cv.levelParams us
+   345      -- K
+   346      (isK = true → RecRule.nfields rl = 0 ∧
+   347        ∀ (xs : List V) (a : V), xs.length = mI → FitsS (teleS M φ (mI + 1) TV) (xs ++ [a]) →
+   348          appList (M n (lv φ us)) (xs ++ [a]) = appList (evalS M φ rhs) (xs.take rP) ∧
+   349          SpineOk (evalS M φ rhs) (xs.take rP)) ∧
+   350      ∀ (cvj : ConstantVal) (cnP cnF : Nat) (iT : Name),
+   351        env.find? (RecRule.ctor rl) = some (.ctorInfo cvj cnP cnF iT) →
+   352      let cmp := cmpLevels rl cnP cv cvj rP us
+   353      -- the constructor's arity
+   354      (cvj.type.stripPis (cnP + RecRule.nfields rl)).isSome = true ∧
+   355      (isK = false →
+   356      -- (S)
+   357      (FamNZ env M φ cvj cmp →
+   358        ∀ (xs : List V) (a : V), xs.length = mI → FitsS (teleS M φ (mI + 1) TV) (xs ++ [a]) →
+   359          a ≠ pt) ∧
+   360      -- (T)
+   361      (FamNZ env M φ cvj cmp →
+   362        ∀ usj : List Level, usj.length = cvj.levelParams.length →
+   363        let TVj := cvj.type.instantiateLevelParams cvj.levelParams usj
+   364        ∀ (xs ys : List V), xs.length = mI → ys.length = cnP + RecRule.nfields rl →
+   365          FitsS (teleS M φ (mI + 1) TV) (xs ++ [ctorApp M φ rl usj ys]) →
+   366          FitsS (teleS M φ ys.length TVj) ys →
+   367          SpineOk (M (RecRule.ctor rl) (lv φ usj)) ys →
+   368          ctorApp M φ rl usj ys ≠ pt →
+   369          ∃ (usj' : List Level) (ys' : List V),
+   370            usj'.length = cvj.levelParams.length ∧
+   371            Level.substFn φ cvj.levelParams usj' = Level.substFn φ cvj.levelParams cmp ∧
+   372            ys'.length = ys.length ∧ ys'.drop cnP = ys.drop cnP ∧
+   373            FitsS (teleS M φ ys'.length (cvj.type.instantiateLevelParams cvj.levelParams usj'))
+   374              ys' ∧
+   375            SpineOk (M (RecRule.ctor rl) (lv φ usj')) ys' ∧
+   376            ctorApp M φ rl usj' ys' = ctorApp M φ rl usj ys) ∧
 
 == whitepaper/Fragment/EnvModel.lean#L121-L188
    121  /-- **The ι law of one recursor rule** (con-leche's `RecRuleLaw`,
@@ -5188,21 +5188,40 @@
   1006      RecRuleLawK (S.M₃ m.M) S.recName S.recInfo (S.nP + 1 + S.n) (S.nP + 1 + S.n + S.nI)
   1007        ⟨c.name, c.fields.length, S.ruleRhs c 0, none, S.isK⟩ := by
 
-== ConLeche/Kernel/CoreDefs.lean#L91-L99
+== ConLeche/Kernel/CoreDefs.lean#L87-L95
+    87  /-- Is a stored inductive's result sort, at the given level
+    88  instantiation, provably nonzero (official `is_never_zero`)?  The
+    89  official kernel's structure rescue (`to_cnstr_when_structure`)
+    90  requires this of the major's type; `majorToCtor`'s structure-η
     91  rescue mirrors it (`Sort u` at a concrete level such as `Unit`'s `1` passes, the
     92  parameter `u` itself does not).  The instantiated zero-ness datum is
     93  unsatisfiable exactly where the instantiated sort is never zero. -/
     94  def formerNeverZero (cvT : ConstantVal) (us : List Level) : Bool :=
     95    (Level.substPW cvT.levelParams us (formerZ cvT)).isNever
-    96  
-    97  /-- **A constructor's family**: the former and the capabilities stored at
-    98  the constructor's `induct` (the head of its type's result, `CtorWF`).
-    99  `none` where no inductive is stored there. -/
 
-== ConLeche/Kernel/CoreDefs.lean#L128-L130
-   128  /-- Unfold the (application of a) definition at the head, one step.
-   129  `none` when the head is not an unfoldable constant.  **Theorems are
-   130  opaque to reduction**: a stored `thmInfo` never unfolds, so whether a
+== ConLeche/Kernel/CoreDefs.lean#L1510-L1520
+  1510  /-- **A rule fires with no certificate, by the stored facts** (the ι case
+  1511  split's case 2 read off the records, task #573): at a K recursor, or where
+  1512  the constructor's family records a sort that is never zero
+  1513  (`IndCaps.neverZero`) and has `n` level parameters, the comparand levels'
+  1514  count. -/
+  1515  def iotaNoCert (find? : Name → Option ConstantInfo) (isK : Bool) (induct : Name) (n : Nat) :
+  1516      Bool :=
+  1517    isK ||
+  1518      match ctorFamily find? induct with
+  1519      | some (cvT, caps) => caps.neverZero && cvT.levelParams.length == n
+  1520      | none => false
+
+== ConLeche/Kernel/Core.lean#L588-L596
+   588  def iotaCase3At (wh : Nat → Expr → CheckM Expr) (find? : Name → Option ConstantInfo) (isK : Bool)
+   589      (induct : Name) (us : List Level) : CheckM Bool :=
+   590    if isK then pure false else
+   591    match ctorFamily find? induct with
+   592    | some (cvT, caps) =>
+   593      if cvT.levelParams.length == us.length then do
+   594        pure (!(← formerNeverZeroAt wh cvT caps us))
+   595      else pure true
+   596    | none => pure true
 
 == whitepaper/Fragment/Modular.lean#L224-L228
    224  inductive Checks : Env → List Decl → Prop
@@ -5297,11 +5316,12 @@
     90      (hrec : (applyAll ds Env.empty).find? recName = some (IndSpec.falseSpec name recName elim).recInfo)
     91      (e : Expr) : ¬ Infer (applyAll ds Env.empty) [] e (.const name []) := by
 
-== ConLeche/Model/Fold.lean#L984-L987
-   984  /-- **The per-declaration step, from the check**: every model of the environment extends, its
-   985  values kept, where a non-standard axiom's type is non-empty. -/
-   986  theorem FoldInv.step (hind : IndTier V) {env env₂ : Env} {d : Declaration}
-   987      {M : Name → List Nat → V} (h : FoldInv V env M)
+== ConLeche/Kernel/CheckDecl.lean#L217-L221
+   217  /-- Check a list of declarations in order, starting from the empty
+   218  environment. -/
+   219  def checkDeclsPure (ops : CheckerOps m) (allowAxioms : Bool) (pins : List NatOpPinSet)
+   220      (ds : List Declaration) : m Env :=
+   221    ds.foldlM (checkDecl mode ops allowAxioms pins) Env.empty
 
 >>> whitepaper/sections/05-nested.typ
 
@@ -5411,8 +5431,8 @@
    592      Option Expr :=
    593    (nestCanonCrest names us ds.length cty).map (·.replaceFVars (nestKeyMap ds holes))
 
-== ConLeche/Kernel/Inductives/Positivity.lean#L932
-   932      -- `const`: the reduct mentions no member and no hole; the normal
+== ConLeche/Kernel/Inductives/Positivity.lean#L931
+   931      let w ← ops.whnf env dep e
 
 == ConLeche/Kernel/Inductives/Positivity.lean#L934-L935
    934      if !w.nestOcc ctx.names ctx.nP hi then
@@ -5708,25 +5728,22 @@
    454      rules.map fun rl => { rl with fire := fire }
    455    | some _ => rules
 
-== ConLeche/Kernel/CoreDefs.lean#L1407-L1417
-  1407  (official `infer_proj`, task #480): the domains, at the use's level
-  1408  instantiation and at the constructor telescope's own variables, that
-  1409  must be propositions — the projected field's, and that of every earlier
-  1410  field a later field's type uses.  The parameters are opened, then the
-  1411  fields stepped (`projGuardRowsGo`).  Each row is a depth and a term at
-  1412  that depth.  `none` where the stored constructor does not bind what the
-  1413  entry says (the use is a reject).  Computed where it is read; nothing
-  1414  about it is stored. -/
-  1415  def projGuardRows (find? : Name → Option ConstantInfo) (entry : ProjEntry)
-  1416      (us : List Level) : Option (List (Nat × Expr)) :=
-  1417    match find? entry.ctor with
+== ConLeche/Kernel/CoreDefs.lean#L1470-L1482
+  1470  def recFireComparands (rl : RecRule) (cnP : Nat) (lps : List Name)
+  1471      (us : List Level) (cvjLps : List Name) (args : List Expr)
+  1472      (rP : Nat) : List Level × List Expr :=
+  1473    match rl.fire with
+  1474    | .nested lvls pins =>
+  1475      (lvls.map (Level.subst lps us),
+  1476       pins.map fun p => Expr.instSpine (args.take rP) (rP - 1)
+  1477         (p.instantiateLevelParams lps us))
+  1478    | .plain =>
+  1479      (cvjLps.map fun p => Level.subst lps us (.param p),
+  1480       args.take cnP)
+  1481    | .levels lvls =>
+  1482      (lvls.map (Level.subst lps us), args.take cnP)
 
-== ConLeche/Rules/Rel.lean#L241-L252
-   241        Red env d (e.getAppArgs.getD mI (.bvar 0)) major →
-   242        major.getAppFn = .const cj usj →
-   243        env.find? cj = some (.ctorInfo cvj cnP cnF induct) →
-   244        rules.find? (fun r' => r'.ctor == cj) = some rl →
-   245        major.getAppArgs.length = cnP + rl.nfields →
+== ConLeche/Rules/Rel.lean#L246-L255
    246        IotaCaseS env isK induct (recFireComparands rl cnP cv.levelParams us cvj.levelParams
    247          e.getAppArgs rP).1 c3 →
    248        (c3 = true →
@@ -5734,6 +5751,9 @@
    250            (recFireComparands rl cnP cv.levelParams us cvj.levelParams
    251              e.getAppArgs rP).1 = true) →
    252        (c3 = true →
+   253          DefEqList env d (major.getAppArgs.take cnP)
+   254            (recFireComparands rl cnP cv.levelParams us cvj.levelParams
+   255              e.getAppArgs rP).2) →
 
 == ConLeche/Kernel/Inductives/BlockRec.lean#L84-L86
     84  def blockLargeElimAllowed (p : BlockShape) (nested : Bool) : Bool :=
@@ -6145,12 +6165,7 @@
    355        = Expr.mkAppN rhs (args.take numBefore) := by
    356    simp [projApps]
 
-== ConLeche/Rules/Rel.lean#L445-L456
-   445        Infer env .io d a ta → Infer env .io d ta tta →
-   446        Red env d tta (.sort u) → Level.isEquiv u .zero = true →
-   447        Infer env .io d b tb → Infer env .io d tb ttb →
-   448        Red env d ttb (.sort v) → Level.isEquiv v .zero = true →
-   449        DefEq env d a b
+== ConLeche/Rules/Rel.lean#L450-L461
    450    /-- **Structure η** (`structEtaCert` → `structEtaCertWith`,
    451    `Kernel/Core.lean`): `a` is a fully applied constructor of an
    452    η-capable stored structure, its projection table's constructor, `b`'s
@@ -6158,23 +6173,28 @@
    454    and the table's parameter count, the parameters agree pairwise, and
    455    every field is the corresponding projection of `b`.
    456    The type application is not certified: the type is a type, so its
+   457    spine fits the former's telescope (task #342 L11b). -/
+   458    | structEta {d : Nat} {a b tb wtb : Expr} {c : Name} {us : List Level}
+   459        {cvc : ConstantVal} {cnP cnF : Nat} {cT T : Name} {us' : List Level}
+   460        {cvT : ConstantVal} {caps : IndCaps} {tbl : ProjTable} :
+   461        Infer env .io d b tb → Red env d tb wtb →
 
 == ConLeche/Model/Rules/DefEqSound.lean#L415-L417
    415  theorem DefEq.structEta_sound {env : Env} (m : EnvModel V env) {d : Nat}
    416      {a b tb wtb : Expr} {c : Name} {us : List Level} {cvc : ConstantVal}
    417      {cnP cnF : Nat} {cT T : Name} {us' : List Level} {cvT : ConstantVal}
 
-== ConLeche/Rules/Rel.lean#L293-L302
-   293        fab.fvarLeaves.all (fun l => major.fvarLeaves.contains l) = true →
-   294        Infer env .io d fab tf → DefEq env d tmaj tf →
-   295        Infer env .io d major tp → Infer env .io d tp ttp →
-   296        Red env d ttp (.sort v) → Level.isEquiv v .zero = true →
-   297        Red env d major fab
+== ConLeche/Rules/Rel.lean#L298-L307
    298    /-- **The structure-η rescue** (`majorToCtor`'s η branch,
    299    `Kernel/Core.lean`; official `to_cnstr_when_structure`): at an
    300    η-flagged single-rule recursor whose major's type is an
    301    instance of the structure (a proposition included), the constructor of the major's
    302    projections is fabricated and scope-guarded.  No certificate: the
+   303    major is the fabrication by the family's η law, and the fabrication
+   304    is graded by the η constructor's telescope coherence (task #342
+   305    L11b, `EtaCoherent`).  The constructor and the counts are the
+   306    family's projection table's, which the η law is keyed on. -/
+   307    | rescueEta {d : Nat} {major tm tmaj fab : Expr} {recName : Name}
 
 == ConLeche/Model/Rules/IotaSound.lean#L305-L306
    305  theorem Red.rescueEta_sound {env : Env} (m : EnvModel V env) {d : Nat}
@@ -6206,8 +6226,15 @@
     32        structProjBodies I.p.members[i.val].declared.name I.p.nP c.2 c.1.type = some t.bodies ∧
     33        t = ⟨I.p.members[i.val].declared.name, I.p.lps, I.p.nP, c.1.name, c.2, t.bodies⟩ := by
 
-== ConLeche/Rules/Rel.lean#L482
-   482    #342 L18). -/
+== ConLeche/Rules/Rel.lean#L483-L490
+   483    | unitLike {d : Nat} {a ta wta b tb wtb : Expr} :
+   484        Infer env .io d a ta → Red env d ta wta →
+   485        (wta.isForallE = true → a.ioNeutral = true) →
+   486        UnitLike env d wta →
+   487        Infer env .io d b tb → Red env d tb wtb →
+   488        (wtb.isForallE = true → b.ioNeutral = true) →
+   489        DefEq env d wta wtb →
+   490        DefEq env d a b
 
 == ConLeche/Model/Rules/UnitSound.lean#L401
    401  theorem DefEq.unitLike_sound {env : Env} {d : Nat} {a ta wta b tb wtb : Expr}
@@ -7344,16 +7371,16 @@
    209        i < entry.numFields →
    210        e.getAppArgs.length = entry.numParams + entry.numFields →
 
-== ConLeche/Rules/Rel.lean#L706-L714
+== ConLeche/Rules/Rel.lean#L702-L710
+   702    | proj {g : Grade} {d : Nat} {sn : Name} {i : Nat} {pe tpe te : Expr}
+   703        {us : List Level} {entry : ProjEntry} :
+   704        Infer env g d pe tpe → Red env d tpe te →
+   705        te.getAppFn = .const sn us →
    706        env.findProj? sn i = some entry →
    707        te.getAppArgs.length = entry.numParams →
    708        us.length = entry.levelParams.length →
    709        ProjGuard env entry us →
    710        Infer env g d (.proj sn i pe) (entry.typeAt us te.getAppArgs pe)
-   711  
-   712  /-- **Official's walk to a family's sort** (`formerSortLoop`): the binders, each
-   713  reached by reduction, and then a sort. -/
-   714  inductive FormerSort (env : Env) : Nat → Nat → Expr → Level → Prop where
 
 == ConLeche/Model/Inductives/Projection.lean#L228-L235
    228  theorem Stored.tableLaws (φ : Name → Nat) (t : ProjTable) (ht : t ∈ I.tables) :
@@ -7506,14 +7533,21 @@
    147    | delta {d : Nat} {e e' : Expr} :
    148        unfoldDefinition env e = some e' → Red env d e e'
 
-== ConLeche/Rules/Rel.lean#L453-L456
-   453    io-inferred type head-normalises to that structure at agreeing levels
-   454    and the table's parameter count, the parameters agree pairwise, and
-   455    every field is the corresponding projection of `b`.
-   456    The type application is not certified: the type is a type, so its
+== ConLeche/Rules/Rel.lean#L458-L461
+   458    | structEta {d : Nat} {a b tb wtb : Expr} {c : Name} {us : List Level}
+   459        {cvc : ConstantVal} {cnP cnF : Nat} {cT T : Name} {us' : List Level}
+   460        {cvT : ConstantVal} {caps : IndCaps} {tbl : ProjTable} :
+   461        Infer env .io d b tb → Red env d tb wtb →
 
-== ConLeche/Rules/Rel.lean#L551
-   551  (`unitLikeShape`). -/
+== ConLeche/Rules/Rel.lean#L483-L490
+   483    | unitLike {d : Nat} {a ta wta b tb wtb : Expr} :
+   484        Infer env .io d a ta → Red env d ta wta →
+   485        (wta.isForallE = true → a.ioNeutral = true) →
+   486        UnitLike env d wta →
+   487        Infer env .io d b tb → Red env d tb wtb →
+   488        (wtb.isForallE = true → b.ioNeutral = true) →
+   489        DefEq env d wta wtb →
+   490        DefEq env d a b
 
 == ConLeche/Rules/Rel.lean#L307-L323
    307    | rescueEta {d : Nat} {major tm tmaj fab : Expr} {recName : Name}
@@ -7555,9 +7589,9 @@
    427    | bvar (i : Nat)
    428    | fvar (idx : Nat) (type : Expr)
 
-== ConLeche/Rules/Rel.lean#L366-L367
-   366    /-- Two free variables of the same index (`Kernel/Core.lean`).  The
-   367    carried types are NOT compared, as the checker does not compare them:
+== ConLeche/Rules/Rel.lean#L371-L372
+   371    | fvar {d i : Nat} {ty₁ ty₂ : Expr} :
+   372        DefEq env d (.fvar i ty₁) (.fvar i ty₂)
 
 == ConLeche/Semantics/Eval.lean#L19-L20
     19  * `σ : Nat → V` gives every free variable a set, **by its level** (the checker's `fvar idx`
@@ -7581,32 +7615,27 @@
     53      ∀ σ : Nat → V, FvarsOk M φ σ e →
     54        WellDenoted M φ σ ρ₀ e ∧ WellDenotedTy M φ σ ρ₀ t ∧ eval M φ σ ρ₀ e ∈ˢ eval M φ σ ρ₀ t
 
-== ConLeche/Rules/Rel.lean#L784-L793
-   784          (cvT.type.instantiateLevelParams cvT.levelParams us) s →
-   785        (Level.zeronessOf s).isNever = false →
-   786        projGuardRows env.find? entry us = some rows → GuardRows env s rows →
-   787        ProjGuard env entry us
-   788  
+== ConLeche/Rules/Rel.lean#L789-L798
    789  /-- **The full-grade telescope certificate** (`iotaCertsFull`,
    790  `Kernel/Core.lean`; ι's case 3, task #342 L10): each argument's
    791  FULL-grade type is definitionally equal to its binder domain, the
    792  domains instantiated along the spine; no slot is skipped. -/
    793  inductive CertsF (env : Env) : Nat → Expr → List Expr → Prop where
-
-== ConLeche/Rules/Rel.lean#L795-L800
+   794    | nil {d : Nat} {T : Expr} : CertsF env d T []
    795    | cert {d : Nat} {ty body arg ta : Expr} {rest : List Expr} :
    796        Infer env .full d arg ta → DefEq env d ta ty →
    797        CertsF env d (body.instantiate1 arg) rest →
    798        CertsF env d (.forallE ty body) (arg :: rest)
-   799  
-   800  /-- **Pairwise definitional equality** (`defEqList`, `Kernel/Core.lean`). -/
 
-== ConLeche/Rules/Rel.lean#L573-L612
-   573    | unit {d n : Nat} {dom body : Expr} :
-   574        UnitLike env d dom →
-   575        UnitFields env (d + 1) (body.instantiate1 (.fvar d dom)) n →
-   576        UnitFields env d (.forallE dom body) (n + 1)
-   577  
+== ConLeche/Rules/Rel.lean#L800-L805
+   800  /-- **Pairwise definitional equality** (`defEqList`, `Kernel/Core.lean`). -/
+   801  inductive DefEqList (env : Env) : Nat → List Expr → List Expr → Prop where
+   802    | nil {d : Nat} : DefEqList env d [] []
+   803    | cons {d : Nat} {a b : Expr} {as bs : List Expr} :
+   804        DefEq env d a b → DefEqList env d as bs →
+   805        DefEqList env d (a :: as) (b :: bs)
+
+== ConLeche/Rules/Rel.lean#L578-L617
    578  /-- **λ-telescope congruence, typed at the innermost level only**
    579  (task #349; the fragment's `DefEqLams`).  Two λ-telescopes are compared
    580  level by level: the domains at every level, the opened bodies' FULL-grade
@@ -7642,6 +7671,11 @@
    610        DefEqLams env d (.lam ty₁ body₁) (.lam ty₂ body₂)
    611    /-- An outer level: the domains, and the opened bodies by this
    612    relation — no inference, no type comparison. -/
+   613    | outer {d : Nat} {ty₁ body₁ ty₂ body₂ : Expr} :
+   614        DefEq env d ty₁ ty₂ →
+   615        DefEqLams env (d + 1) (body₁.instantiate1 (.fvar d ty₂))
+   616          (body₂.instantiate1 (.fvar d ty₂)) →
+   617        DefEqLams env d (.lam ty₁ body₁) (.lam ty₂ body₂)
 
 == ConLeche/Verify/Rules/Bridge.lean#L32-L37
     32  theorem bridgeAt (env : Env) (eager : Bool) :

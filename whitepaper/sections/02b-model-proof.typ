@@ -659,7 +659,7 @@ take from typing. The two kinds are:
   The checks are the checker's
   #src("ConLeche/Kernel/Core.lean", 1414, 1420)[innermost lambda level],
   #src("ConLeche/Kernel/Core.lean", 537, 542)[its $eta$] and
-  #src("ConLeche/Kernel/Core.lean", 820, 834)[the case of ι]. On real
+  #src("ConLeche/Kernel/Core.lean", 872, 886)[the case of ι]. On real
   input neither kind ever fails: they never change a verdict on a
   stream the official kernel accepts. Both run at `--verified` only;
   `--trusted` skips them.
