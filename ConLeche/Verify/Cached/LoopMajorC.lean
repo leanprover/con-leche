@@ -6,11 +6,11 @@ import ConLeche.Verify.InferLemmas
 public section
 
 /-!
-# The walks inside `whnf`'s loop: major premises and ι
+# The major premise inside `whnf`'s loop
 
 What a function of the loop answers reduces as what it was asked, both unfolded (`OpenLe`,
-`MemoLe`).  This file has the relations, the hypothesis on the knot one level down (`LSim`), the
-preparation of a major premise and the ι step.
+`MemoLe`).  This file has the relations, the hypothesis on the knot one level down (`LSim`), and
+the preparation of a major premise (`prepareInLoop_run`).
 -/
 
 namespace ConLeche.Cached
