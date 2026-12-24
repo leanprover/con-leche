@@ -630,7 +630,8 @@ theorem _root_.ConLeche.PureRun.reads {ds : List Declaration} {E E' : Env} (h : 
 /-- **An accepting run of the cached fold is a run of the pure one**: from a canonical index whose
 environment is well formed, every record's cached check is a pure `checkDecl` run
 (`checkDeclStepC_run`), and the run ends at a canonical index. -/
-theorem DeclsRun.pureRun {cfg : Config} (hv : cfg.mode = .verified) {ds : List Declaration} {p q : Nat × FEnv}
+theorem DeclsRun.pureRun {cfg : Config} (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
+    {ds : List Declaration} {p q : Nat × FEnv}
     (h : DeclsRun cfg pins none ds p q) :
     p.2 = mkFEnv p.2.env → EnvWF p.2.env → PureRun pins ds p.2.env q.2.env ∧ q.2 = mkFEnv q.2.env := by
   induction h with
@@ -638,7 +639,7 @@ theorem DeclsRun.pureRun {cfg : Config} (hv : cfg.mode = .verified) {ds : List D
   | @cons pd ds p p₁ q hstep rest ih =>
     intro hfe hw
     obtain ⟨fe₁, s₁, rfl, hstepC⟩ := declStep_ok hstep
-    rw [hv, hfe] at hstepC
+    rw [hv, ha, hfe] at hstepC
     obtain ⟨-, hfe₁, hF⟩ := checkDeclStepC_run hw (CSOKF.fresh _) hstepC
     obtain ⟨hrun, hq⟩ := ih hfe₁ (checkDecl_envWF hw hF)
     exact ⟨.cons hF hrun, hq⟩
@@ -648,18 +649,19 @@ theorem DeclsRun.pureRun {cfg : Config} (hv : cfg.mode = .verified) {ds : List D
 /-- **Every environment an accepting run reaches is read-scoped**, from a read-scoped,
 well-formed start: each record's cached check is a pure `checkDecl` run (`checkDeclStepC_run`), or
 the justification route's axiom, whose statement takes no pinned name (`justifiable`). -/
-theorem declsRun_scoped {cfg : Config} (hv : cfg.mode = .verified) {J : Option Solution} {ds : List Declaration}
+theorem declsRun_scoped {cfg : Config} (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
+    {J : Option Solution} {ds : List Declaration}
     {p q : Nat × FEnv} (hrun : DeclsRun cfg pins J ds p q) :
     p.2 = mkFEnv p.2.env → EnvWF p.2.env → Scoped p.2.env → Scoped q.2.env := by
   induction hrun with
   | nil p => exact fun _ _ hS => hS
   | @cons pd ds p p₁ q hstep rest ih =>
     intro hfe hw hS
-    have hw₁ := declsRun_envWF hv (DeclsRun.cons hstep (DeclsRun.nil p₁)) hfe hw
+    have hw₁ := declsRun_envWF hv ha (DeclsRun.cons hstep (DeclsRun.nil p₁)) hfe hw
     obtain ⟨fe₁, s₁, rfl, hstepC⟩ := declStep_ok hstep
-    rw [hv, hfe] at hstepC
+    rw [hv, ha, hfe] at hstepC
     have hown : ∀ {s' : CState},
-        checkDeclStepC .verified pins (mkFEnv p.2.env) pd (.init cfg)
+        checkDeclStepC .verified false pins (mkFEnv p.2.env) pd (.init cfg)
           = .ok (fe₁, s') → Scoped q.2.env := by
       intro s' hC
       obtain ⟨-, hfe₁, hF⟩ := checkDeclStepC_run hw (CSOKF.fresh _) hC

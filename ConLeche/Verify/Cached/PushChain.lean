@@ -35,7 +35,7 @@ namespace ConLeche.Cached
 
 open ConLeche
 
-variable {pins : List NatOpPinSet}
+variable {pins : List NatOpPinSet} {allow : Bool}
 
 /-! ## Fresh chains -/
 
@@ -545,7 +545,7 @@ theorem checkQuotRecordC_push {env : Env} {fe : FEnv}
 
 theorem checkDeclKindC_push (mode : CheckMode) {env : Env} {fe : FEnv}
     (h : PushChain env fe) (pd : Declaration) :
-    Yields (checkDeclKindC mode pins fe pd) (fun fe' => PushChain env fe') := by
+    Yields (checkDeclKindC mode allow pins fe pd) (fun fe' => PushChain env fe') := by
   unfold checkDeclKindC
   cases pd with
   | defnDecl cv value hint =>
@@ -574,16 +574,11 @@ theorem checkDeclKindC_push (mode : CheckMode) {env : Env} {fe : FEnv}
     split
     · exact checkQuotRecordC_push h .sound cv
     refine Yields.bind' (checkConstantValC_fresh mode fe cv) fun _ hfr => ?_
-    by_cases ht : cv.name = sorryAxName
-    · rw [ite_eq_right (by rw [tolerated_not_std fe cv ht]; exact Bool.false_ne_true),
-        ite_eq_right (tolerated_ne_trust ht), ite_eq_right (tolerated_ne_ofReduce ht),
-        ite_eq_right (tolerated_ne_std ht), ite_eq_left ht]
-      exact Yields.pure h
-    · rw [ite_eq_right ht]
-      yields
-      all_goals first
-        | (apply Yields.pure; exact h.push hfr)
-        | exact absurd (by assumption) ht
+    unfold checkOtherAxiomC
+    yields
+    all_goals first
+      | exact Yields.pure h
+      | exact Yields.pure (h.push hfr)
   | quotDecl k cv => exact checkQuotRecordC_push h k cv
   | indDecl block nP =>
     simp only []
@@ -601,7 +596,7 @@ theorem checkDeclKindC_push (mode : CheckMode) {env : Env} {fe : FEnv}
 
 theorem checkDeclC_push (mode : CheckMode) {env : Env} {fe : FEnv}
     (h : PushChain env fe) (pd : Declaration) :
-    Yields (checkDeclC mode pins fe pd) (fun fe' => PushChain env fe') := by
+    Yields (checkDeclC mode allow pins fe pd) (fun fe' => PushChain env fe') := by
   unfold checkDeclC
   ybind
   refine Yields.bind' (checkDeclKindC_push mode h pd) fun fe₂ h₂ => ?_
@@ -611,14 +606,14 @@ theorem checkDeclC_push (mode : CheckMode) {env : Env} {fe : FEnv}
 
 theorem checkDeclStepC_push (mode : CheckMode) {env : Env} {fe : FEnv}
     (h : PushChain env fe) (pd : Declaration) :
-    Yields (checkDeclStepC mode pins fe pd) (fun fe' => PushChain env fe') := by
+    Yields (checkDeclStepC mode allow pins fe pd) (fun fe' => PushChain env fe') := by
   unfold checkDeclStepC
   ybind
   exact checkDeclC_push mode h pd
 
 theorem checkRecordC_push (mode : CheckMode) (J : Option Solution) {env : Env} {fe : FEnv}
     (h : PushChain env fe) (pd : Declaration) :
-    Yields (checkRecordC mode pins J fe pd) (fun fe' => PushChain env fe') := by
+    Yields (checkRecordC mode allow pins J fe pd) (fun fe' => PushChain env fe') := by
   unfold checkRecordC
   split
   · next _ cv _ =>

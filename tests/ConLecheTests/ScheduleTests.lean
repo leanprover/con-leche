@@ -246,6 +246,31 @@ def memLog : String :=
 #guard killLine (nm "A.B") 5000 7 2 = "killed\t«A».«B»\t5000\t7\t2"
 #guard verdictLine "0" (nm "A") 10 "≥5" 20 { decls := some 3 } 1 "-"
   = "0\t«A»\t10\t≥5\t20\t3\t-\t-\t-\t-\t1\t-"
+-- a run with `--allow-axioms` (task #683): the last field says whether the module declares
+-- non-standard axioms, read off the worker's accept line
+#guard (workerStats "con-leche: accepted 3 declarations, with non-standard axioms (…)" "").axioms
+  == some true
+#guard (workerStats "con-leche: accepted 3 declarations, without non-standard axioms (…)" "").axioms
+  == some false
+#guard (workerStats "con-leche: accepted 3 declarations (--verified)" "").decls == some 3
+#guard (workerStats "con-leche: accepted 3 declarations (--verified)" "").axioms == none
+#guard verdictLine "0" (nm "A") 10 "≥5" 20 { decls := some 3, axioms := some true } 1 "-" true
+  = "0\t«A»\t10\t≥5\t20\t3\t-\t-\t-\t-\t1\t-\taxioms"
+
+/-- A log of a run with `--allow-axioms` (`A`, `B`), and lines of one without (`C`, `D`). -/
+def axiomLog : String :=
+  verdictLine "0" (nm "A") 10 "5" 20 { axioms := some true } 1 "-" true ++ "\n" ++
+  verdictLine "0" (nm "B") 10 "5" 20 { axioms := some false } 1 "-" true ++ "\n" ++
+  verdictLine "0" (nm "C") 10 "5" 20 {} 1 "-" ++ "\n0\tD\n"
+-- a verdict counts only in a run at the same setting: an accept that allowed axioms is none of a
+-- run that does not, and a decline of one that does not is none of a run that does
+#guard (["A", "B", "C", "D"].map fun m =>
+  (parseLog ConLeche.Frontend.Olean.parseModName axiomLog).verdicts.contains (nm m))
+  == [false, false, true, true]
+#guard (["A", "B", "C", "D"].map fun m => (parseLog ConLeche.Frontend.Olean.parseModName axiomLog
+  (allowAxioms := true)).verdicts.contains (nm m)) == [true, true, false, false]
+#guard (["A", "B"].map fun m => (parseLog ConLeche.Frontend.Olean.parseModName axiomLog
+  (allowAxioms := true)).axioms.contains (nm m)) == [true, false]
 
 -- shell quoting: plain words as they are, everything else in single quotes, a quote as '\''
 #guard shellQuote "--search-path=/a/b:/c" = "--search-path=/a/b:/c"
@@ -290,6 +315,12 @@ def memLog : String :=
 #guard workerArgs { mode := .trusted, maxNatSize := 7 } (pathArgs "" "d") (some 4) (nm "M") =
   #["--olean", "--module", "--jobs=4", "--trusted", "--max-nat-size=7", "--search-path=d", "--",
     "«M»"]
+-- `--allow-axioms` (task #683) reaches the workers, the compare worker too
+#guard workerArgs { allowAxioms := true } (pathArgs "" "d") none (nm "M") =
+  #["--olean", "--module", "--verified", "--max-nat-size=134217728", "--allow-axioms",
+    "--search-path=d", "--", "«M»"]
+#guard (cmpWorkerArgs { allowAxioms := true } (pathArgs "" "d") none (nm "C") (nm "S")).contains
+  "--allow-axioms"
 
 -- the workers' stack size (`--worker-stack-size`, DESIGN #620): set in the worker's environment
 -- where given, nothing otherwise (the worker inherits the scheduler's environment)

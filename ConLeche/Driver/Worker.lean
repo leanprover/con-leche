@@ -76,11 +76,11 @@ constant's fast path reads (`pinFootprint`) that no loaded module holds is left 
 constant's own check, which asks it stored (`natOpGuard`) and gives the stream path's verdict;
 so is a name of a pin ground no loaded module holds (another toolchain's variant's, or one the
 check then finds absent and declines). -/
-def ownRoots (pins : List NatOpPinSet) (ix : NameIndex) (l : Loaded) (ds : Array Declaration) :
-    Array Name :=
+def ownRoots (pins : List NatOpPinSet) (ix : NameIndex) (l : Loaded) (ds : Array Declaration)
+    (allowAxioms : Bool := false) : Array Name :=
   let fp : Std.HashSet Name := l.constants.foldl
     (fun s c => (pinFootprint c.name).foldl (fun s n => s.insert n) s) {}
-  (ds.foldl (fun acc d => acc ++ recordReads d) #[] ++
+  (ds.foldl (fun acc d => acc ++ recordReads d allowAxioms) #[] ++
     l.constants.foldl (fun acc (c : CEntry) =>
       if c.skipped then acc else acc ++ c.uses.toArray) #[]).filter
     (fun x => ix.first.contains x || !fp.contains x) ++
@@ -126,17 +126,20 @@ Every other record is the challenge's own, checked as any module's; a hole among
 solution does not fill (`ownHoleOk`). -/
 
 /-- **A record some name of which a loaded module stores.** -/
-def loadedRec (ix : NameIndex) (d : Declaration) : Bool := (Modular.declNames d).any ix.first.contains
+def loadedRec (ix : NameIndex) (d : Declaration) (allowAxioms : Bool := false) : Bool :=
+  (Modular.declNames d allowAxioms).any ix.first.contains
 
 /-- **The own records** of a worker that adds the imports `x`, before the hoist: every emitted
 record; at a compared challenge (`x` not empty), those no name of which is loaded. -/
-def ownRecs (x : Array ImportRec) (ix : NameIndex) (ds : Array Declaration) : Array Declaration :=
-  if x.isEmpty then ds else ds.filter (!loadedRec ix ·)
+def ownRecs (x : Array ImportRec) (ix : NameIndex) (ds : Array Declaration)
+    (allowAxioms : Bool := false) : Array Declaration :=
+  if x.isEmpty then ds else ds.filter (!loadedRec ix · allowAxioms)
 
 /-- **The copies** (see above): none, but at a compared challenge, the emitted records some name of
 which is loaded. -/
-def copyRecs (x : Array ImportRec) (ix : NameIndex) (ds : Array Declaration) : Array Declaration :=
-  if x.isEmpty then #[] else ds.filter (loadedRec ix)
+def copyRecs (x : Array ImportRec) (ix : NameIndex) (ds : Array Declaration)
+    (allowAxioms : Bool := false) : Array Declaration :=
+  if x.isEmpty then #[] else ds.filter (loadedRec ix · allowAxioms)
 
 /-- **The own names** of a worker that adds the imports `x`: every constant of the private view
 (`ownNames`); at a compared challenge, those no loaded module stores. -/
@@ -149,12 +152,12 @@ def ownNamesOf (x : Array ImportRec) (ix : NameIndex) (l : Loaded) : Std.HashSet
 copies' names, whose loaded constants the comparison reads (what a copy's value reads is no
 root: the copy is the loaded constant). -/
 def rootsAt (pins : List NatOpPinSet) (x : Array ImportRec) (ix : NameIndex) (l : Loaded)
-    (ds : Array Declaration) : Array Name :=
-  if x.isEmpty then ownRoots pins ix l ds
+    (ds : Array Declaration) (allowAxioms : Bool := false) : Array Name :=
+  if x.isEmpty then ownRoots pins ix l ds allowAxioms
   else
     ownRoots pins ix { l with constants := l.constants.filter (!ix.first.contains ·.name) }
-      (ownRecs x ix ds) ++
-    (copyRecs x ix ds).flatMap fun d => (Modular.declNames d).toArray
+      (ownRecs x ix ds allowAxioms) allowAxioms ++
+    (copyRecs x ix ds allowAxioms).flatMap fun d => (Modular.declNames d allowAxioms).toArray
 
 /-- **The statement a copy may be read by**: a hole's (an axiom; a definition whose value uses
 `sorryAx`), a theorem's or an opaque constant's; none for any other record. -/
@@ -192,18 +195,21 @@ def blockReadB : Declaration → Bool
   | _ => true
 
 /-- **The context's constant of a name**: read off the record `owner` says holds it. -/
-def ctxConst (owner : Std.HashMap Name Nat) (r : Reach) (n : Name) : Option ConstantInfo :=
+def ctxConst (owner : Std.HashMap Name Nat) (r : Reach) (n : Name)
+    (allowAxioms : Bool := false) : Option ConstantInfo :=
   match owner[n]? with
-  | some k => (declConstants (r.ctx.getD k default)).find? (·.toConstantVal.name == n)
+  | some k => (declConstants (r.ctx.getD k default) allowAxioms).find? (·.toConstantVal.name == n)
   | none => none
 
 /-- **A copied block's recursors read their ι equations off their own types**
 (`Cached.blockReadsOkC`), against the context's constants; true for any other record. -/
-def copyReadsB (owner : Std.HashMap Name Nat) (r : Reach) : Declaration → Bool
+def copyReadsB (owner : Std.HashMap Name Nat) (r : Reach) (d : Declaration)
+    (allowAxioms : Bool := false) : Bool :=
+  match d with
   | .indDecl block nP =>
     match readBlock nP block with
     | .ok p =>
-      match Cached.blockReadsOkC (ctxConst owner r) p with
+      match Cached.blockReadsOkC (ctxConst owner r · allowAxioms) p with
       | .ok _ => true
       | .error _ => false
     | .error _ => false
@@ -212,10 +218,11 @@ def copyReadsB (owner : Std.HashMap Name Nat) (r : Reach) : Declaration → Bool
 /-- **A copy against the loaded constants of its names** (see above; `r`, the context; `owner`,
 the record of each of its names). -/
 def copyCheck (m : Name) (ld : HeaderLoads) (ix : NameIndex) (r : Reach)
-    (owner : Std.HashMap Name Nat) (d : Declaration) : Except CheckError Unit :=
+    (owner : Std.HashMap Name Nat) (d : Declaration) (allowAxioms : Bool := false) :
+    Except CheckError Unit :=
   let n := recKey d
   let src := ((ix.first[n]?).map fun c => ld.nameAt c.mod).getD .anonymous
-  if n == quotSoundName || n == sorryAxName then
+  if n == quotSoundName || (n == sorryAxName && !allowAxioms) then
     let what := if n == quotSoundName then "the quotient's axiom" else "the placeholder axiom"
     .error (.notImplemented s!"{n}: a hole at {what}, which installs no axiom of its own; \
       con-leche cannot fill it")
@@ -227,7 +234,7 @@ def copyCheck (m : Name) (ld : HeaderLoads) (ix : NameIndex) (r : Reach)
   | some k =>
     let e := r.ctx.getD k default
     let h := r.homes.getD k .anonymous
-    let ci? := (declConstants e).find? (·.toConstantVal.name == n)
+    let ci? := (declConstants e allowAxioms).find? (·.toConstantVal.name == n)
     match copyStmt? d, d, ci? with
     | some cv, _, some ci =>
       if Cached.sameCvUpToLevels cv ci.toConstantVal then .ok ()
@@ -237,7 +244,7 @@ def copyCheck (m : Name) (ld : HeaderLoads) (ix : NameIndex) (r : Reach)
       if sameDefUpToLevels (.defnInfo cv v hint) ci then .ok ()
       else .error (.invalid s!"{n}: the constant of {h} is not {m}'s definition")
     | none, .indDecl .., _ =>
-      if copyRecEq d e && blockReadB d && copyReadsB owner r d then .ok ()
+      if copyRecEq d e && blockReadB d && copyReadsB owner r d allowAxioms then .ok ()
       else .error (.invalid s!"{n}: the constants of {h} are not {m}'s inductive type")
     | _, _, none => .error (.internal s!"{n}: the context's record does not declare it")
     | none, _, _ => .error (.invalid s!"module {m} declares {n}, which the module {src} it \
@@ -262,15 +269,17 @@ def ownHoleOk (m : Name) (uses : Declaration → Array Name) (d : Declaration) :
 
 /-- **Every copy against the loaded constants of its names** (`copyCheck`). -/
 def copiesOk (m : Name) (x : Array ImportRec) (wr : WorkerReads) (r : Reach)
-    (ds : Array Declaration) : Except CheckError Unit :=
-  let owner := ownerMap r.ctx
-  (copyRecs x wr.index ds).toList.forM (copyCheck m wr.loads wr.index r owner)
+    (ds : Array Declaration) (allowAxioms : Bool := false) : Except CheckError Unit :=
+  let owner := ownerMap r.ctx allowAxioms
+  (copyRecs x wr.index ds allowAxioms).toList.forM
+    (copyCheck m wr.loads wr.index r owner · allowAxioms)
 
 /-- **No hole among the own records** of a compared challenge (`ownHoleOk`); nothing to ask of
 any other worker's. -/
 def ownHolesOk (m : Name) (x : Array ImportRec) (uses : Declaration → Array Name)
-    (ix : NameIndex) (ds : Array Declaration) : Except CheckError Unit :=
-  if x.isEmpty then .ok () else (ownRecs x ix ds).toList.forM (ownHoleOk m uses)
+    (ix : NameIndex) (ds : Array Declaration) (allowAxioms : Bool := false) :
+    Except CheckError Unit :=
+  if x.isEmpty then .ok () else (ownRecs x ix ds allowAxioms).toList.forM (ownHoleOk m uses)
 
 /-- **What a worker has read and checked before its jobs.** -/
 structure WorkerRead where
@@ -305,7 +314,8 @@ def workerSay {μ : Type → Type} [CheckerIO μ] (pace : Pace) (t0 : Nat) (line
 adds to its header (a compared challenge's solution: its own records are those no loaded module
 stores, `ownRecs`, and its copies are checked against the loaded constants, `copiesOk`). -/
 def workerRead {μ : Type → Type} [CheckerIO μ] (rd : OleanReads μ) (m : Name) (pace : Pace)
-    (t0 jobs : Nat) (x : Array ImportRec := #[]) : μ (Except (CheckError × Nat) WorkerRead) := do
+    (t0 jobs : Nat) (x : Array ImportRec := #[]) (allowAxioms : Bool := false) :
+    μ (Except (CheckError × Nat) WorkerRead) := do
   match ← rd.files m .private with
   | .error e => pure (.error (e, 0))
   | .ok f =>
@@ -328,21 +338,23 @@ def workerRead {μ : Type → Type} [CheckerIO μ] (rd : OleanReads μ) (m : Nam
       match ownRecords l with
       | .error e => pure (.error e)
       | .ok ds =>
-        match ownHolesOk m x (ownUses l) wr.index ds with
+        match ownHolesOk m x (ownUses l) wr.index ds allowAxioms with
         | .error e => pure (.error (e, 0))
         | .ok () =>
-        match ← reach rd m wr (ownNamesOf x wr.index l) (rootsAt natOpPinSets x wr.index l ds) with
+        match ← reach rd m wr (ownNamesOf x wr.index l)
+            (rootsAt natOpPinSets x wr.index l ds allowAxioms) allowAxioms with
         | .error e => pure (.error (e, 0))
         | .ok r =>
-          if !namesNodupGo {} (r.ctx.toList.flatMap Modular.declNames) then
+          if !namesNodupGo {} (r.ctx.toList.flatMap (Modular.declNames · allowAxioms)) then
             return .error (.invalid "a context record declares one of its names twice", 0)
-          match copiesOk m x wr r ds with
+          match copiesOk m x wr r ds allowAxioms with
           | .error e => pure (.error (e, 0))
           | .ok () =>
           let mods := (r.homes.foldl (fun (s : Std.HashSet Name) h => s.insert h) {}).size
           workerSay pace t0 s!"reach: {r.ctx.size} records from {mods} modules, \
             {r.completed.size} completed, {r.inferred} flags inferred"
-          let (ownDs, hoisted) := Frontend.hoistNatOpGround (ownUses l) (ownRecs x wr.index ds)
+          let (ownDs, hoisted) := Frontend.hoistNatOpGround (ownUses l)
+            (ownRecs x wr.index ds allowAxioms)
           pure (.ok { home := l, expo, reads := wr, emitted := ds, own := ownDs, reach := r,
                       hoisted, values })
 
@@ -360,9 +372,9 @@ def tagKind : Nat → String
 
 /-- **A copy, for the report** (`--compare`'s worker): a hole and the kind of what justifies it,
 or a constant the challenge restates, with the module it is read from. -/
-def copyLine (w : WorkerRead) (d : Declaration) : String :=
+def copyLine (w : WorkerRead) (d : Declaration) (allowAxioms : Bool := false) : String :=
   let n := recKey d
-  let h := ((ownerMap w.reach.ctx)[n]?.map fun k => w.reach.homes.getD k .anonymous).getD .anonymous
+  let h := ((ownerMap w.reach.ctx allowAxioms)[n]?.map fun k => w.reach.homes.getD k .anonymous).getD .anonymous
   let kind := tagKind (((w.reads.index.first[n]?).bind w.reads.index.at |>.map (·.tag)).getD 8)
   if isHoleRec (ownUses w.home) d then
     let label := match d with
@@ -381,11 +393,9 @@ def checkModuleG {μ : Type → Type} [CheckerIO μ] (rd : OleanReads μ) (sp : 
     (cfg : Cached.Config) (pace : Pace) (jobs : Nat) (alone : Bool := true)
     (x : Array ImportRec := #[]) : μ UInt8 := do
   let t0 ← clockMs
-  let modeTag : String := match cfg.mode with
-    | .verified => "--verified"
-    | .trusted => "--trusted"
+  let modeTag := cfg.tag
   CheckerIO.liftIO (readStarts pace s!"module {m}")
-  match ← workerRead rd m pace t0 jobs x with
+  match ← workerRead rd m pace t0 jobs x cfg.allowAxioms with
   | .error (e, _) =>
     diagLine s!"con-leche: module {m}: {e} ({modeTag})"
     return e.exitCode
@@ -403,7 +413,8 @@ def checkModuleG {μ : Type → Type} [CheckerIO μ] (rd : OleanReads μ) (sp : 
     | .ok () =>
     let ds := w.reach.ctx ++ w.own
     let tIndex ← clockMs
-    let J ← CheckerIO.liftIO (if alone then Jobs.build ds else pure (Jobs.plain ds))
+    let J ← CheckerIO.liftIO (if alone then Jobs.build cfg.allowAxioms ds
+      else pure (Jobs.plain cfg.allowAxioms ds))
     let tParse ← clockMs
     if pace.on then
       diagLine s!"con-leche: parse done: {w.own.size} records of module {m} after \
@@ -412,14 +423,14 @@ def checkModuleG {μ : Type → Type} [CheckerIO μ] (rd : OleanReads μ) (sp : 
     let c ← verdictG modeTag w.own.size t0 ds
       (← checkOleansG cfg pace t0 tIndex tParse jobs sp #[⟨m, w.home.frontier⟩] J
         w.reach.ctx.size alone w.values)
-      (if alone then "" else s!"module {m}: ")
+      (if alone then "" else s!"module {m}: ") (Cached.axiomNote cfg (w.own.any nonStdAxiom))
     if c == 0 && !x.isEmpty then
-      let cs := copyRecs x w.reads.index w.emitted
+      let cs := copyRecs x w.reads.index w.emitted cfg.allowAxioms
       CheckerIO.liftIO do
         let o ← IO.getStdout
         o.putStrLn s!"con-leche: {if alone then "" else s!"module {m}: "}{cs.size} \
           declarations of {m} are the loaded constants of their names"
-        for d in cs do o.putStrLn s!"con-leche: {copyLine w d}"
+        for d in cs do o.putStrLn s!"con-leche: {copyLine w d cfg.allowAxioms}"
     return c
 
 end ConLeche.Driver

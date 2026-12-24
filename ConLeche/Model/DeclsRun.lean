@@ -35,7 +35,7 @@ model, leaves the model on the environment it produces and *is* a pure `checkDec
 theorem checkDeclStepC_model (hind : IndTier V) {fe fe₁ : FEnv} {pd : Declaration}
     {s s₁ : CState}
     (hfe : fe = mkFEnv fe.env) (hm : FoldInv V fe.env) (hres : CSOKF s)
-    (h : checkDeclStepC .verified pins fe pd s = .ok (fe₁, s₁)) :
+    (h : checkDeclStepC .verified false pins fe pd s = .ok (fe₁, s₁)) :
     FoldInv V fe₁.env ∧ fe₁ = mkFEnv fe₁.env ∧ CSOKF s₁ ∧
       checkDecl .verified (pureOps .verified) pins fe.env pd = .ok fe₁.env := by
   obtain ⟨m⟩ := hm.nonempty
@@ -45,7 +45,7 @@ theorem checkDeclStepC_model (hind : IndTier V) {fe fe₁ : FEnv} {pd : Declarat
   exact ⟨declStepS_check hind hm hF, hcanon, hres₁, hF⟩
 
 /-- **The model along the run.** -/
-theorem declsRun_model {cfg : Config} (hv : cfg.mode = .verified)
+theorem declsRun_model {cfg : Config} (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
     (hind : IndTier V) {ds : List Declaration} {p q : Nat × FEnv}
     (hrun : DeclsRun cfg pins none ds p q) :
     p.2 = mkFEnv p.2.env → FoldInv V p.2.env → FoldInv V q.2.env := by
@@ -54,7 +54,7 @@ theorem declsRun_model {cfg : Config} (hv : cfg.mode = .verified)
   | @cons pd ds p p₁ q hstep rest ih =>
     intro hfe hm
     obtain ⟨fe₁, s₁, rfl, hstepC⟩ := declStep_ok hstep
-    rw [hv] at hstepC
+    rw [hv, ha] at hstepC
     obtain ⟨hm₁, hfe₁, -⟩ := checkDeclStepC_model hind hfe hm (CSOKF.fresh _) hstepC
     exact ih hfe₁ hm₁
 

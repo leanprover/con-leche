@@ -600,15 +600,16 @@ theorem reachGo_inv (env : ReachEnv ModelIO) (fs : FS) (rs : List Name) :
                   exact ih _ _ (hi.add hs (by simpa using hx) hm) h
 
 /-- The constants of a list's environment are its records'. -/
-theorem mem_streamEnv_consts {ci : ConstantInfo} :
+theorem mem_streamEnv_consts {ci : ConstantInfo} {allow : Bool} :
     ∀ (ds : List Declaration) (env : Env),
-      ci ∈ (streamEnv ds env).consts ↔ (∃ d ∈ ds, ci ∈ declConstants d) ∨ ci ∈ env.consts
+      ci ∈ (streamEnv ds env allow).consts ↔
+        (∃ d ∈ ds, ci ∈ declConstants d allow) ∨ ci ∈ env.consts
   | [], env => by simp [streamEnv]
   | d :: ds, env => by
     simp only [streamEnv, List.foldl_cons] at *
-    rw [show List.foldl (fun e pd => e.pushDelta (declConstants pd) (declTables pd))
-        (env.pushDelta (declConstants d) (declTables d)) ds =
-      streamEnv ds (env.pushDelta (declConstants d) (declTables d)) from rfl,
+    rw [show List.foldl (fun e pd => e.pushDelta (declConstants pd allow) (declTables pd))
+        (env.pushDelta (declConstants d allow) (declTables d)) ds =
+      streamEnv ds (env.pushDelta (declConstants d allow) (declTables d)) allow from rfl,
       mem_streamEnv_consts ds]
     simp only [Env.pushDelta, List.mem_append, List.mem_reverse, List.mem_cons, exists_eq_or_imp]
     constructor

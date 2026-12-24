@@ -25,7 +25,7 @@ namespace ConLeche.Cached
 
 open ConLeche
 
-variable {mode : CheckMode} {pins : List NatOpPinSet}
+variable {mode : CheckMode} {pins : List NatOpPinSet} {allow : Bool}
 
 /-! ## What the index answers -/
 
@@ -146,8 +146,9 @@ theorem insertTables_spec (r : Nat) {A : List (Nat × ProjTable)} :
     have := ih (A := A ++ [(r, t)]) (tbls.insertIfNew t.structName (r, t)) hstep T
     simpa [insertTables] using this
 
-/-- The constants of records, in order. -/
-def recsConsts (ds : List Declaration) : List ConstantInfo := ds.flatMap declConstants
+/-- The constants of records, in order, axioms allowed or not. -/
+def recsConsts (allow : Bool) (ds : List Declaration) : List ConstantInfo :=
+  ds.flatMap (declConstants · allow)
 
 /-- The tables of records from position `r` on, each with its record's position. -/
 def recsTables : Nat → List Declaration → List (Nat × ProjTable)
@@ -155,7 +156,7 @@ def recsTables : Nat → List Declaration → List (Nat × ProjTable)
   | r, pd :: ds => (declTables pd).map (r, ·) ++ recsTables (r + 1) ds
 
 theorem recsConsts_snoc (ds : List Declaration) (pd : Declaration) :
-    recsConsts (ds ++ [pd]) = recsConsts ds ++ declConstants pd := by
+    recsConsts allow (ds ++ [pd]) = recsConsts allow ds ++ declConstants pd allow := by
   simp [recsConsts]
 
 theorem recsTables_append (r : Nat) (A B : List Declaration) :
@@ -189,17 +190,17 @@ theorem recsTables_snd :
     simp [recsTables, recsTables_snd ds (r + 1), List.map_map, Function.comp_def]
 
 /-- **What the index of records holds.** -/
-structure IndexSpec (ds : List Declaration) (I : StreamIndex) : Prop where
-  next : I.next = (recsConsts ds).length
-  firsts : ∀ k, (hk : k < ds.length) → I.firsts[k]? = some (recsConsts (ds.take k)).length
+structure IndexSpec (allow : Bool) (ds : List Declaration) (I : StreamIndex) : Prop where
+  next : I.next = (recsConsts allow ds).length
+  firsts : ∀ k, (hk : k < ds.length) → I.firsts[k]? = some (recsConsts allow (ds.take k)).length
   size : I.firsts.size = ds.length
-  idx : ∀ n, I.base.idx[n]? = firstOcc n 0 (recsConsts ds)
+  idx : ∀ n, I.base.idx[n]? = firstOcc n 0 (recsConsts allow ds)
   tbls : ∀ T, I.base.tbls[T]? = firstTbl T (recsTables 0 ds)
 
-theorem IndexSpec.add {ds : List Declaration} {I : StreamIndex} (h : IndexSpec ds I)
-    (pd : Declaration) : IndexSpec (ds ++ [pd]) (I.add pd) := by
-  have hc := insertConsts_spec (A := recsConsts ds) (declConstants pd) I.base.idx h.idx
-  have hnext : I.next = (recsConsts ds).length := h.next
+theorem IndexSpec.add {ds : List Declaration} {I : StreamIndex} (h : IndexSpec allow ds I)
+    (pd : Declaration) : IndexSpec allow (ds ++ [pd]) (I.add allow pd) := by
+  have hc := insertConsts_spec (A := recsConsts allow ds) (declConstants pd allow) I.base.idx h.idx
+  have hnext : I.next = (recsConsts allow ds).length := h.next
   have ht := insertTables_spec ds.length (A := recsTables 0 ds) (declTables pd) I.base.tbls h.tbls
   have hsz := h.size
   constructor
@@ -222,11 +223,11 @@ theorem IndexSpec.add {ds : List Declaration} {I : StreamIndex} (h : IndexSpec d
     rw [ht T, recsTables_snoc]
     simp
 
-theorem buildIndex_spec (ds : Array Declaration) : IndexSpec ds.toList (buildIndex ds) := by
+theorem buildIndex_spec (ds : Array Declaration) : IndexSpec allow ds.toList (buildIndex allow ds) := by
   unfold buildIndex
   rw [← Array.foldl_toList]
-  suffices ∀ (l acc : List Declaration) (I : StreamIndex), IndexSpec acc I →
-      IndexSpec (acc ++ l) (l.foldl StreamIndex.add I) from
+  suffices ∀ (l acc : List Declaration) (I : StreamIndex), IndexSpec allow acc I →
+      IndexSpec allow (acc ++ l) (l.foldl (StreamIndex.add allow) I) from
     by simpa using this ds.toList [] {} ⟨rfl, by simp, rfl, by simp [recsConsts, firstOcc],
       by simp [recsTables, firstTbl]⟩
   intro l
@@ -234,7 +235,7 @@ theorem buildIndex_spec (ds : Array Declaration) : IndexSpec ds.toList (buildInd
   | nil => intro acc I h; simpa using h
   | cons pd l ih =>
     intro acc I h
-    have := ih (acc ++ [pd]) (I.add pd) (h.add pd)
+    have := ih (acc ++ [pd]) (I.add allow pd) (h.add pd)
     simpa using this
 
 /-! ## The view of a position -/
@@ -289,7 +290,7 @@ theorem firstTbl_mem {T : Name} {e : Nat × ProjTable} :
     · exact List.mem_cons_of_mem _ (firstTbl_mem h)
 
 theorem streamEnv_consts (ds : List Declaration) (env : Env) :
-    (streamEnv ds env).consts = (recsConsts ds).reverse ++ env.consts := by
+    (streamEnv ds env allow).consts = (recsConsts allow ds).reverse ++ env.consts := by
   induction ds generalizing env with
   | nil => rfl
   | cons pd ds ih =>
@@ -299,9 +300,9 @@ theorem streamEnv_consts (ds : List Declaration) (env : Env) :
 
 /-- **The names of a list of records, distinct**: its environment's names are. -/
 theorem nodupNames_streamEnv {ds : List Declaration}
-    (h : (ds.flatMap fun d => (declConstants d).map (·.name)).Nodup) :
-    NodupNames (streamEnv ds) := by
-  have hc : (streamEnv ds).consts = (recsConsts ds).reverse := by
+    (h : (ds.flatMap fun d => (declConstants d allow).map (·.name)).Nodup) :
+    NodupNames (streamEnv ds (allowAxioms := allow)) := by
+  have hc : (streamEnv ds (allowAxioms := allow)).consts = (recsConsts allow ds).reverse := by
     simpa [Env.empty] using streamEnv_consts ds Env.empty
   unfold NodupNames
   rw [hc, List.map_reverse]
@@ -309,7 +310,7 @@ theorem nodupNames_streamEnv {ds : List Declaration}
   simpa [recsConsts, List.map_flatMap] using h
 
 theorem streamEnv_tables (ds : List Declaration) (env : Env) :
-    (streamEnv ds env).tables = (ds.flatMap declTables).reverse ++ env.tables := by
+    (streamEnv ds env allow).tables = (ds.flatMap declTables).reverse ++ env.tables := by
   induction ds generalizing env with
   | nil => rfl
   | cons pd ds ih =>
@@ -339,7 +340,7 @@ theorem blockTables_sublist (p : BlockShape) :
     · exact ih.cons _
 
 theorem declTables_sublist (pd : Declaration) :
-    ((declTables pd).map (·.structName)).Sublist ((declConstants pd).map (·.name)) := by
+    ((declTables pd).map (·.structName)).Sublist ((declConstants pd allow).map (·.name)) := by
   cases pd with
   | indDecl block nP =>
     simp only [declTables, declConstants]
@@ -354,7 +355,7 @@ theorem declTables_sublist (pd : Declaration) :
 
 theorem recsTables_sublist :
     ∀ ds : List Declaration,
-      ((ds.flatMap declTables).map (·.structName)).Sublist ((recsConsts ds).map (·.name))
+      ((ds.flatMap declTables).map (·.structName)).Sublist ((recsConsts allow ds).map (·.name))
   | [] => .refl _
   | pd :: ds => by
     simp only [recsConsts, List.flatMap_cons, List.map_append]
@@ -363,8 +364,8 @@ theorem recsTables_sublist :
 /-! ## The view of a position answers as the fold's index -/
 
 theorem view_counter {pre rest : List Declaration} {I : StreamIndex}
-    (hI : IndexSpec (pre ++ rest) I) :
-    I.firsts.getD pre.length I.next = (recsConsts pre).length := by
+    (hI : IndexSpec allow (pre ++ rest) I) :
+    I.firsts.getD pre.length I.next = (recsConsts allow pre).length := by
   by_cases hk : pre.length < (pre ++ rest).length
   · have h := hI.firsts pre.length hk
     rw [List.take_left] at h
@@ -379,25 +380,25 @@ theorem view_counter {pre rest : List Declaration} {I : StreamIndex}
     simpa using hI.next
 
 theorem view_eq {pre rest : List Declaration} {I : StreamIndex}
-    (hI : IndexSpec (pre ++ rest) I) :
+    (hI : IndexSpec allow (pre ++ rest) I) :
     I.freeze.view pre.length = FEnv.ofParts ⟨[], []⟩ {}
-      { I.base with below := (recsConsts pre).length, belowRec := pre.length } [] {} := by
+      { I.base with below := (recsConsts allow pre).length, belowRec := pre.length } [] {} := by
   refine FEnv.ext_parts rfl rfl ?_ rfl rfl
   show { I.base with below := I.firsts.getD pre.length I.next, belowRec := pre.length } = _
   rw [view_counter hI]
   rfl
 
 theorem view_find {pre rest : List Declaration} {I : StreamIndex}
-    (hI : IndexSpec (pre ++ rest) I) (n : Name) :
-    (I.freeze.view pre.length).find? n = (firstOcc n 0 (recsConsts pre)).map (·.2) := by
+    (hI : IndexSpec allow (pre ++ rest) I) (n : Name) :
+    (I.freeze.view pre.length).find? n = (firstOcc n 0 (recsConsts allow pre)).map (·.2) := by
   rw [view_eq hI]
   dsimp only [FEnv.find?, FEnv.ofParts_idx, FEnv.ofParts_base, FEnv.ofParts_ovl]
   simp only [findIn, lookupIn_eq, Std.HashMap.getElem?_empty, FBase.find?]
   rw [hI.idx n]
-  have hsplit : recsConsts (pre ++ rest) = recsConsts pre ++ recsConsts rest := by
+  have hsplit : recsConsts allow (pre ++ rest) = recsConsts allow pre ++ recsConsts allow rest := by
     simp [recsConsts]
   rw [hsplit, firstOcc_append, Nat.zero_add]
-  cases hp : firstOcc n 0 (recsConsts pre) with
+  cases hp : firstOcc n 0 (recsConsts allow pre) with
   | some p =>
     obtain ⟨c, ci⟩ := p
     have := (firstOcc_ge hp).2
@@ -405,7 +406,7 @@ theorem view_find {pre rest : List Declaration} {I : StreamIndex}
     rw [ite_eq_left (by omega)]
   | none =>
     simp only [Option.or, Option.map_none]
-    cases hr : firstOcc n (recsConsts pre).length (recsConsts rest) with
+    cases hr : firstOcc n (recsConsts allow pre).length (recsConsts allow rest) with
     | none => rfl
     | some p =>
       obtain ⟨c, ci⟩ := p
@@ -414,7 +415,7 @@ theorem view_find {pre rest : List Declaration} {I : StreamIndex}
       rw [ite_eq_right (by omega)]
 
 theorem view_rawTable {pre rest : List Declaration} {I : StreamIndex}
-    (hI : IndexSpec (pre ++ rest) I) (T : Name) :
+    (hI : IndexSpec allow (pre ++ rest) I) (T : Name) :
     (I.freeze.view pre.length).rawTable? T = (firstTbl T (recsTables 0 pre)).map (·.2) := by
   rw [view_eq hI]
   dsimp only [FEnv.rawTable?, FEnv.ofParts_tbls, FEnv.ofParts_base]
@@ -438,12 +439,12 @@ theorem view_rawTable {pre rest : List Declaration} {I : StreamIndex}
 
 /-- **The view of a position is a twin of the fold's index there**, the names so far being
 distinct. -/
-theorem viewTwin {pre rest : List Declaration} {I : StreamIndex} (hI : IndexSpec (pre ++ rest) I)
-    {fe : FEnv} (hfe : fe = mkFEnv (streamEnv pre))
-    (hnd : ((recsConsts pre).map (·.name)).Nodup) : Twin fe (I.freeze.view pre.length) := by
-  have hcons : (streamEnv pre).consts = (recsConsts pre).reverse := by
+theorem viewTwin {pre rest : List Declaration} {I : StreamIndex} (hI : IndexSpec allow (pre ++ rest) I)
+    {fe : FEnv} (hfe : fe = mkFEnv (streamEnv pre (allowAxioms := allow)))
+    (hnd : ((recsConsts allow pre).map (·.name)).Nodup) : Twin fe (I.freeze.view pre.length) := by
+  have hcons : (streamEnv pre (allowAxioms := allow)).consts = (recsConsts allow pre).reverse := by
     simpa [Env.empty] using streamEnv_consts pre Env.empty
-  have htabs : (streamEnv pre).tables = (pre.flatMap declTables).reverse := by
+  have htabs : (streamEnv pre (allowAxioms := allow)).tables = (pre.flatMap declTables).reverse := by
     simpa [Env.empty] using streamEnv_tables pre Env.empty
   subst hfe
   refine ⟨?_, ?_, rfl, rfl⟩
@@ -461,14 +462,15 @@ theorem viewTwin {pre rest : List Declaration} {I : StreamIndex} (hI : IndexSpec
 /-- **Every job from position `s` on passing is an accepting run from the environment of the
 records before `s`**, position by position, where the names of those records are distinct. -/
 theorem jobs_run_from {J : Option Solution} {ds : Array Declaration} {s : Nat}
-    (hnd : NodupNames (streamEnv (ds.toList.take s)))
+    (hnd : NodupNames (streamEnv (ds.toList.take s) (allowAxioms := cfg.allowAxioms)))
     (h : ∀ k (hk : k < ds.size), s ≤ k →
-      recordJob cfg pins J (buildIndex ds).freeze k ds[k] = .ok ()) :
+      recordJob cfg pins J (buildIndex cfg.allowAxioms ds).freeze k ds[k] = .ok ()) :
     ∀ k, s ≤ k → k ≤ ds.size → ∃ fe,
       DeclsRun cfg pins J ((ds.toList.take k).drop s)
-        (s, mkFEnv (streamEnv (ds.toList.take s)))
+        (s, mkFEnv (streamEnv (ds.toList.take s) (allowAxioms := cfg.allowAxioms)))
         (k, fe) ∧
-      PushChain (streamEnv (ds.toList.take s)) fe ∧ fe = mkFEnv (streamEnv (ds.toList.take k)) := by
+      PushChain (streamEnv (ds.toList.take s) (allowAxioms := cfg.allowAxioms)) fe ∧
+      fe = mkFEnv (streamEnv (ds.toList.take k) (allowAxioms := cfg.allowAxioms)) := by
   intro k hsk
   obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hsk
   clear hsk
@@ -485,21 +487,23 @@ theorem jobs_run_from {J : Option Solution} {ds : Array Declaration} {s : Nat}
     have hk' : k < ds.size := by omega
     have hkl : (ds.toList.take k).length = k := by simp; omega
     have hsplit : ds.toList.take k ++ ds.toList.drop k = ds.toList := List.take_append_drop k _
-    have hI : IndexSpec (ds.toList.take k ++ ds.toList.drop k) (buildIndex ds) := by
+    have hI : IndexSpec cfg.allowAxioms (ds.toList.take k ++ ds.toList.drop k)
+        (buildIndex cfg.allowAxioms ds) := by
       rw [hsplit]; exact buildIndex_spec ds
-    have hnd' : ((recsConsts (ds.toList.take k)).map (·.name)).Nodup := by
+    have hnd' : ((recsConsts cfg.allowAxioms (ds.toList.take k)).map (·.name)).Nodup := by
       have hN : NodupNames fe.env := hchain.2.2.1 hnd
-      have hc : fe.env.consts = (recsConsts (ds.toList.take k)).reverse := by
+      have hc : fe.env.consts = (recsConsts cfg.allowAxioms (ds.toList.take k)).reverse := by
         rw [hfe]
-        show (streamEnv (ds.toList.take k)).consts = _
+        show (streamEnv (ds.toList.take k) (allowAxioms := cfg.allowAxioms)).consts = _
         simpa [Env.empty] using streamEnv_consts (ds.toList.take k) Env.empty
       unfold NodupNames at hN
       rw [hc, List.map_reverse] at hN
       exact (List.reverse_perm _).nodup_iff.mp hN
-    have ht : Twin fe ((buildIndex ds).freeze.view k) := hkl ▸ viewTwin hI hfe hnd'
+    have ht : Twin fe ((buildIndex cfg.allowAxioms ds).freeze.view k) := hkl ▸ viewTwin hI hfe hnd'
     have hjob := h k hk' hsk
     unfold recordJob at hjob
-    rcases checkRecordC_twin (mode := cfg.mode) pins J ht ds[k] (.init cfg) with
+    rcases checkRecordC_twin (mode := cfg.mode) (allow := cfg.allowAxioms) pins J ht ds[k]
+        (.init cfg) with
       ⟨e, -, h₂⟩ | ⟨a₁, a₂, s', h₁, h₂, L', Q', rfl, rfl⟩
     · rw [h₂] at hjob; exact nomatch hjob
     · have hpush := checkRecordC_pushes (pins := pins) cfg.mode J fe ds[k] (.init cfg) _ s' h₁
@@ -513,7 +517,8 @@ theorem jobs_run_from {J : Option Solution} {ds : Array Declaration} {s : Nat}
         rw [hL, List.drop_append_of_le_length (by omega)]
       have hchain' :=
         checkRecordC_push (pins := pins) cfg.mode J hchain ds[k] (.init cfg) _ s' h₁
-      have hfe' : FEnv.pushDelta L' Q' fe = mkFEnv (streamEnv (ds.toList.take (k + 1))) := by
+      have hfe' : FEnv.pushDelta L' Q' fe =
+          mkFEnv (streamEnv (ds.toList.take (k + 1)) (allowAxioms := cfg.allowAxioms)) := by
         rw [hpush, hfe, pushDelta_mkFEnv, hL]
         congr 1
         simp [streamEnv, List.foldl_append]
@@ -526,8 +531,9 @@ checks as they are (`sideRecords`). -/
 theorem checkDecls_of_jobs {ds : Array Declaration} {justify : Option Env}
     (hds : sideRecords justify ds = ds)
     (h : ∀ k (hk : k < ds.size), recordJob cfg pins (solutionOf justify ds)
-      (buildIndex ds).freeze k ds[k] = .ok ()) :
-    checkDeclsWith cfg pins ds justify = .ok (streamEnv ds.toList) := by
+      (buildIndex cfg.allowAxioms ds).freeze k ds[k] = .ok ()) :
+    checkDeclsWith cfg pins ds justify =
+      .ok (streamEnv ds.toList (allowAxioms := cfg.allowAxioms)) := by
   obtain ⟨fe, hrun, -, hfe⟩ := jobs_run_from (s := 0) (by simp [NodupNames, streamEnv, Env.empty])
     (fun k hk _ => h k hk) ds.size (Nat.zero_le _) (Nat.le_refl _)
   rw [List.take_of_length_le (by simp)] at hrun hfe
@@ -541,11 +547,14 @@ DESIGN #460 §3 phase 5): the index of the context's records followed by the own
 record's job at its view, all passing, where the context's names are distinct, is an accepting
 run of the own records from the context's environment, ending at the own environment. -/
 theorem checkDecls_of_jobs_from {ctx own : Array Declaration}
-    (hnd : NodupNames (streamEnv ctx.toList))
+    (hnd : NodupNames (streamEnv ctx.toList (allowAxioms := cfg.allowAxioms)))
     (h : ∀ k (hk : k < (ctx ++ own).size), ctx.size ≤ k →
-      recordJob cfg pins none (buildIndex (ctx ++ own)).freeze k (ctx ++ own)[k] = .ok ()) :
-    DeclsRun cfg pins none own.toList (ctx.size, mkFEnv (streamEnv ctx.toList))
-      (ctx.size + own.size, mkFEnv (streamEnv own.toList (streamEnv ctx.toList))) := by
+      recordJob cfg pins none (buildIndex cfg.allowAxioms (ctx ++ own)).freeze k (ctx ++ own)[k]
+        = .ok ()) :
+    DeclsRun cfg pins none own.toList
+      (ctx.size, mkFEnv (streamEnv ctx.toList (allowAxioms := cfg.allowAxioms)))
+      (ctx.size + own.size, mkFEnv (streamEnv own.toList
+        (streamEnv ctx.toList (allowAxioms := cfg.allowAxioms)) cfg.allowAxioms)) := by
   have htk : (ctx ++ own).toList.take ctx.size = ctx.toList := by simp
   obtain ⟨fe, hrun, -, hfe⟩ := jobs_run_from (ds := ctx ++ own) (s := ctx.size)
     (by rw [htk]; exact hnd) h ((ctx ++ own).size) (by simp) (Nat.le_refl _)
@@ -553,7 +562,9 @@ theorem checkDecls_of_jobs_from {ctx own : Array Declaration}
   rw [List.take_of_length_le (by simp)] at hfe
   have hd : (ctx ++ own).toList.drop ctx.size = own.toList := by simp
   rw [hd] at hrun
-  have he : streamEnv (ctx ++ own).toList = streamEnv own.toList (streamEnv ctx.toList) := by
+  have he : streamEnv (ctx ++ own).toList (allowAxioms := cfg.allowAxioms) =
+      streamEnv own.toList (streamEnv ctx.toList (allowAxioms := cfg.allowAxioms))
+        cfg.allowAxioms := by
     simp [streamEnv, List.foldl_append]
   rw [hfe, he, Array.size_append] at hrun
   exact hrun

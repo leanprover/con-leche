@@ -423,9 +423,9 @@ theorem checkBlockKS_grouping (mode : CheckMode) (fe : FEnv) (block : List Const
   rw [e₃]
 
 /-- **An accepted block step read its block** (`BlockRead`). -/
-theorem checkDeclStepC_blockRead (mode : CheckMode) (pins : List NatOpPinSet) (fe : FEnv)
+theorem checkDeclStepC_blockRead (mode : CheckMode) {allow : Bool} (pins : List NatOpPinSet) (fe : FEnv)
     (block : List ConstantInfo) (nP : Nat) :
-    Yields (checkDeclStepC mode pins fe (.indDecl block nP)) (fun _ => BlockRead nP block) := by
+    Yields (checkDeclStepC mode allow pins fe (.indDecl block nP)) (fun _ => BlockRead nP block) := by
   unfold checkDeclStepC
   ybind
   unfold checkDeclC
@@ -505,9 +505,9 @@ theorem _root_.ConLeche.PureRun.blockRead {pins : List NatOpPinSet} {ds : List D
     · exact ih d hd block nP hdb
 
 /-- **An accepted block step applied the ι reading rule** (`blockReadsOk`) at its output. -/
-theorem checkDeclStepC_reads (mode : CheckMode) (pins : List NatOpPinSet) (fe : FEnv)
+theorem checkDeclStepC_reads (mode : CheckMode) {allow : Bool} (pins : List NatOpPinSet) (fe : FEnv)
     (block : List ConstantInfo) (nP : Nat) :
-    Yields (checkDeclStepC mode pins fe (.indDecl block nP))
+    Yields (checkDeclStepC mode allow pins fe (.indDecl block nP))
       (fun fe' => ∀ p, readBlock nP block = .ok p → blockReadsOk fe'.find? p = .ok ()) := by
   unfold checkDeclStepC
   ybind
@@ -584,12 +584,27 @@ theorem declsRun_reads {cfg : Cached.Config} {pins : List NatOpPinSet}
         subst hci; exact nomatch hcr
     · exact ih hc₁ d hd ci hci
 
+/-- What a record installs without `--allow-axioms`, it installs with the flag. -/
+theorem mem_declConstants_allow {d : Declaration} {ci : ConstantInfo} (allow : Bool)
+    (h : ci ∈ declConstants d) : ci ∈ declConstants d allow := by
+  cases d with
+  | axiomDecl cv =>
+    simp only [declConstants] at h ⊢
+    split at h
+    · next hq => rw [ite_eq_left hq]; exact h
+    · next hq =>
+      rw [ite_eq_right hq]
+      split at h
+      · exact nomatch h
+      · next hs => rw [ite_eq_right hs]; exact h
+  | _ => exact h
+
 /-- **An accepting run stores its records** (`RecordsStored`). -/
 theorem declsRun_recordsStored {cfg : Cached.Config} {pins : List NatOpPinSet}
     {J : Option Solution} {ds : List Declaration} {n : Nat} {fe : FEnv}
     (run : DeclsRun cfg pins J ds (0, mkFEnv Env.empty) (n, fe)) :
     RecordsStored (· ∈ constantsOf ds) fe.env := by
-  have henv : fe.env = streamEnv ds := declsRun_env run
+  have henv : fe.env = streamEnv ds (allowAxioms := cfg.allowAxioms) := declsRun_env run
   have hnd : NodupNames fe.env :=
     (declsRun_chain run (PushChain.refl Env.empty)).2.2.1 List.nodup_nil
   have hb := declsRun_blockRead run
@@ -599,7 +614,8 @@ theorem declsRun_recordsStored {cfg : Cached.Config} {pins : List NatOpPinSet}
   obtain ⟨ci, hci, hst⟩ := records_stored (hb d hd) c hc
   have hmem : ci ∈ fe.env.consts := by
     rw [henv]
-    exact (Driver.mem_streamEnv_consts ds _).2 (.inl ⟨d, hd, hci⟩)
+    exact (Driver.mem_streamEnv_consts ds _).2
+      (.inl ⟨d, hd, mem_declConstants_allow _ hci⟩)
   have hn : c.name = ci.name := by
     show c.toConstantVal.name = ci.toConstantVal.name
     rw [hst.1]
@@ -618,10 +634,10 @@ theorem checkDecls_recordsStored {cfg : Cached.Config} {pins : List NatOpPinSet}
 
 /-- **An accepted record passed the reserved names' check** (`basisNamesOk`, after the
 record's own checks). -/
-theorem checkDeclStepC_basisNamesOk {mode : CheckMode} {pins : List NatOpPinSet} {fe : FEnv}
+theorem checkDeclStepC_basisNamesOk {mode : CheckMode} {allow : Bool} {pins : List NatOpPinSet} {fe : FEnv}
     {d : Declaration} {s : CState} {r : FEnv × CState}
-    (h : checkDeclStepC mode pins fe d s = .ok r) : basisNamesOk d = true := by
-  have hY : Yields (checkDeclStepC mode pins fe d) (fun _ => basisNamesOk d = true) := by
+    (h : checkDeclStepC mode allow pins fe d s = .ok r) : basisNamesOk d = true := by
+  have hY : Yields (checkDeclStepC mode allow pins fe d) (fun _ => basisNamesOk d = true) := by
     unfold checkDeclStepC
     ybind
     unfold checkDeclC
@@ -744,10 +760,13 @@ theorem checkDecls_pinned {cfg : Cached.Config} {pins : List NatOpPinSet}
     split at hcd
     · obtain rfl := List.mem_singleton.mp hcd
       exact absurd hcn (hnq .sound cv)
-    split at hcd
-    · exact absurd hcd List.not_mem_nil
-    · next hsnd _ =>
-      obtain rfl := List.mem_singleton.mp hcd
+    · next hsnd =>
+      obtain rfl : ci = .axiomInfo cv := by
+        split at hcd
+        · split at hcd
+          · exact List.mem_singleton.mp hcd
+          · exact absurd hcd List.not_mem_nil
+        · exact List.mem_singleton.mp hcd
       simp only [basisNamesOk, Bool.or_eq_true, beq_iff_eq, Bool.not_eq_true'] at hb
       rcases hb with hb | hb
       · exact absurd hb hsnd

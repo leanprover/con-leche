@@ -24,8 +24,8 @@ open ConLeche
 
 /-- **A record's constants are the cached twin's.** -/
 @[csimp] theorem declConstants_eq_declConstantsC : @declConstants = @declConstantsC := by
-  funext d
-  exact (declConstantsC_eq d).symm
+  funext d allow
+  exact (declConstantsC_eq d allow).symm
 
 /-- **A record's tables are the cached twin's.** -/
 @[csimp] theorem declTables_eq_declTablesC : @declTables = @declTablesC := by
@@ -34,12 +34,12 @@ open ConLeche
 
 /-- **The names a record installs are the cached twin's.** -/
 @[csimp] theorem declNames_eq_declNamesC : @Modular.declNames = @declNamesC := by
-  funext d
+  funext d allow
   simp only [Modular.declNames, declNamesC, declConstantsC_eq]
 
 /-- **The environment of a list of records is the cached twin's.** -/
 @[csimp] theorem streamEnv_eq_streamEnvC : @streamEnv = @streamEnvC := by
-  funext ds env
+  funext ds env allow
   simp only [streamEnv, streamEnvC, declConstantsC_eq, declTablesC_eq]
 
 /-- **A constant at other level-parameter names is the cached twin's** (the compared run's

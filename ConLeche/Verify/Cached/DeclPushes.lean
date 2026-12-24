@@ -24,7 +24,7 @@ namespace ConLeche.Cached
 
 open ConLeche
 
-variable {pins : List NatOpPinSet}
+variable {pins : List NatOpPinSet} {allow : Bool}
 
 /-! ## The kit: final-value reasoning for `CheckCM`
 
@@ -610,8 +610,8 @@ theorem checkBlockKS_pushes (mode : CheckMode) (fe : FEnv) (block : List Constan
 
 /-- **A declaration's own checks push what it installs**, at every mode. -/
 theorem checkDeclKindC_pushes (mode : CheckMode) (fe : FEnv) (pd : Declaration) :
-    Yields (checkDeclKindC mode pins fe pd)
-      (· = FEnv.pushDelta (declConstants pd) (declTables pd) fe) := by
+    Yields (checkDeclKindC mode allow pins fe pd)
+      (· = FEnv.pushDelta (declConstants pd allow) (declTables pd) fe) := by
   unfold checkDeclKindC
   cases pd with
   | defnDecl cv value hint =>
@@ -647,9 +647,10 @@ theorem checkDeclKindC_pushes (mode : CheckMode) (fe : FEnv) (pd : Declaration) 
       · rw [ite_eq_left ht,
           ite_eq_right (by rw [tolerated_not_std fe cv ht]; exact Bool.false_ne_true),
           ite_eq_right (tolerated_ne_trust ht), ite_eq_right (tolerated_ne_ofReduce ht),
-          ite_eq_right (tolerated_ne_std ht), ite_eq_left ht]
-        exact Yields.pure rfl
+          ite_eq_right (tolerated_ne_std ht), checkOtherAxiomC, computedName, ht]
+        cases allow <;> exact Yields.pure rfl
       · rw [ite_eq_right ht]
+        unfold checkOtherAxiomC
         yields
         all_goals first
           | exact Yields.pure rfl
@@ -670,7 +671,7 @@ theorem checkDeclKindC_pushes (mode : CheckMode) (fe : FEnv) (pd : Declaration) 
 
 /-- **An accepting step pushes what the declaration installs**, at every mode. -/
 theorem checkDeclC_pushes (mode : CheckMode) (fe : FEnv) (pd : Declaration) :
-    Yields (checkDeclC mode pins fe pd) (· = FEnv.pushDelta (declConstants pd) (declTables pd) fe) := by
+    Yields (checkDeclC mode allow pins fe pd) (· = FEnv.pushDelta (declConstants pd allow) (declTables pd) fe) := by
   unfold checkDeclC
   ybind
   refine Yields.bind' (checkDeclKindC_pushes mode fe pd) fun fe₂ h => ?_
@@ -680,8 +681,8 @@ theorem checkDeclC_pushes (mode : CheckMode) (fe : FEnv) (pd : Declaration) :
   all_goals exact Yields.pure rfl
 
 theorem checkDeclStepC_pushes (mode : CheckMode) (fe : FEnv) (pd : Declaration) :
-    Yields (checkDeclStepC mode pins fe pd)
-      (· = FEnv.pushDelta (declConstants pd) (declTables pd) fe) := by
+    Yields (checkDeclStepC mode allow pins fe pd)
+      (· = FEnv.pushDelta (declConstants pd allow) (declTables pd) fe) := by
   unfold checkDeclStepC
   ybind
   exact checkDeclC_pushes mode fe pd
@@ -691,7 +692,7 @@ theorem checkDeclStepC_pushes (mode : CheckMode) (fe : FEnv) (pd : Declaration) 
 /-- **A record that offers a statement installs it alone, as an axiom.** -/
 theorem justifiable_constants {pd : Declaration} {cv : ConstantVal}
     (h : justifiable pd = some cv) :
-    declConstants pd = [.axiomInfo cv] ∧ declTables pd = [] := by
+    declConstants pd allow = [.axiomInfo cv] ∧ declTables pd = [] := by
   cases pd with
   | axiomDecl c =>
     simp only [justifiable] at h
@@ -706,17 +707,17 @@ theorem justifiable_constants {pd : Declaration} {cv : ConstantVal}
 
 /-- **A record that offers no statement takes its own check**, solution or not. -/
 theorem checkRecordC_own (mode : CheckMode) (J : Option Solution) (fe : FEnv) {pd : Declaration}
-    (h : justifiable pd = none) : checkRecordC mode pins J fe pd = checkDeclStepC mode pins fe pd := by
+    (h : justifiable pd = none) : checkRecordC mode allow pins J fe pd = checkDeclStepC mode allow pins fe pd := by
   unfold checkRecordC
   cases J <;> simp [h]
 
 /-- **A fact both routes yield, the record check yields**: the record's own check, and the
 justification route of a record offering a statement. -/
 theorem checkRecordC_yields (mode : CheckMode) (J : Option Solution) (fe : FEnv) (pd : Declaration)
-    {P : FEnv → Prop} (hown : Yields (checkDeclStepC mode pins fe pd) P)
+    {P : FEnv → Prop} (hown : Yields (checkDeclStepC mode allow pins fe pd) P)
     (hjust : ∀ J' cv, J = some J' → justifiable pd = some cv →
-      Yields (checkRecordC mode pins J fe pd) P) :
-    Yields (checkRecordC mode pins J fe pd) P := by
+      Yields (checkRecordC mode allow pins J fe pd) P) :
+    Yields (checkRecordC mode allow pins J fe pd) P := by
   cases hj : justifiable pd with
   | none => rw [checkRecordC_own mode J fe hj]; exact hown
   | some cv =>
@@ -726,8 +727,8 @@ theorem checkRecordC_yields (mode : CheckMode) (J : Option Solution) (fe : FEnv)
 
 /-- **An accepting record check pushes what the declaration installs**, solution or not. -/
 theorem checkRecordC_pushes (mode : CheckMode) (J : Option Solution) (fe : FEnv) (pd : Declaration) :
-    Yields (checkRecordC mode pins J fe pd)
-      (· = FEnv.pushDelta (declConstants pd) (declTables pd) fe) := by
+    Yields (checkRecordC mode allow pins J fe pd)
+      (· = FEnv.pushDelta (declConstants pd allow) (declTables pd) fe) := by
   unfold checkRecordC
   split
   · next cv _ hj =>
@@ -741,7 +742,7 @@ theorem checkRecordC_pushes (mode : CheckMode) (J : Option Solution) (fe : FEnv)
 
 theorem declsRun_env {J : Option Solution} {ds : List Declaration}
     {p q : Nat × FEnv} (h : DeclsRun cfg pins J ds p q) :
-    q.2.env = streamEnv ds p.2.env := by
+    q.2.env = streamEnv ds p.2.env cfg.allowAxioms := by
   induction h with
   | nil p => rfl
   | @cons pd ds p p₁ q hstep rest ih =>
@@ -755,7 +756,7 @@ theorem declsRun_env {J : Option Solution} {ds : List Declaration}
 /-- **An accepted stream's environment is a function of the stream**, at every configuration. -/
 theorem checkDecls_env {ds : Array Declaration} {justify : Option Env}
     {env : Env} (h : checkDeclsWith cfg pins ds justify = .ok env) :
-    env = streamEnv (sideRecords justify ds).toList := by
+    env = streamEnv (sideRecords justify ds).toList (allowAxioms := cfg.allowAxioms) := by
   obtain ⟨n, fe, r, rfl⟩ := checkDecls_run cfg h
   exact declsRun_env r
 

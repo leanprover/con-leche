@@ -102,13 +102,14 @@ def blockConstantsC (p : BlockShape) : List ConstantInfo :=
   blockFormers p (blockIsRecC p) ++ blockCtors p ++ blockRecsC p p.recs
 
 /-- `declConstants` over `blockConstantsC`. -/
-def declConstantsC : Declaration → List ConstantInfo
+def declConstantsC (d : Declaration) (allowAxioms : Bool := false) : List ConstantInfo :=
+  match d with
   | .defnDecl cv value hint => [.defnInfo cv value hint]
   | .thmDecl cv _ => [.thmInfo cv]
   | .opaqueDecl cv _ => [.axiomInfo cv]
   | .axiomDecl cv =>
     if cv.name = quotSoundName then [quotAt .sound cv]
-    else if cv.name = sorryAxName then []
+    else if cv.name = sorryAxName then if allowAxioms then [.axiomInfo cv] else []
     else [.axiomInfo cv]
   | .quotDecl k cv => [quotAt k cv]
   | .indDecl block nP =>
@@ -117,8 +118,8 @@ def declConstantsC : Declaration → List ConstantInfo
     | .error _ => []
 
 /-- The names a record installs (`Modular.declNames`), over `declConstantsC`. -/
-def declNamesC (d : Declaration) : List Name :=
-  (declConstantsC d).map (·.toConstantVal.name)
+def declNamesC (d : Declaration) (allowAxioms : Bool := false) : List Name :=
+  (declConstantsC d allowAxioms).map (·.toConstantVal.name)
 
 /-- `ConstantVal.atLps` over the cached level substitution (`Expr.instLevelParams`, which keeps
 the type's sharing): the compared run renames a solution's constant at every record. -/
@@ -142,8 +143,9 @@ def _root_.ConLeche.ConstantInfo.atLpsC (ci : ConstantInfo) (ps : List Name) : C
         fire := rl.fire.atLps lps us })
 
 /-- `streamEnv` over `declConstantsC` and `declTablesC`. -/
-def streamEnvC (ds : List Declaration) (env : Env := Env.empty) : Env :=
-  ds.foldl (fun e pd => e.pushDelta (declConstantsC pd) (declTablesC pd)) env
+def streamEnvC (ds : List Declaration) (env : Env := Env.empty) (allowAxioms : Bool := false) :
+    Env :=
+  ds.foldl (fun e pd => e.pushDelta (declConstantsC pd allowAxioms) (declTablesC pd)) env
 
 variable (mode : CheckMode)
 

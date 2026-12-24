@@ -13,14 +13,16 @@ public import Std.Data.HashSet.Basic
 (`ConLeche/Driver/Schedule/Run.lean` writes it; this module holds its format and its reader).
 
 * A finished module, `verdictLine`:
-  `<verdict>\t<module>\t<ms>\t<rss>\t<at>\t<decls>\t<parse>\t<check>\t<busy>\t<slowest>\t<threads>\t<stack>`:
+  `<verdict>\t<module>\t<ms>\t<rss>\t<at>\t<decls>\t<parse>\t<check>\t<busy>\t<slowest>\t<threads>\t<stack>[\t<axioms>]`:
   the worker's wall time in ms, its peak resident set in KiB (`≥KiB`, with the sign, where it is
   the last value the scheduler sampled because the worker wrote no figure of its own), the ms
   since this run's start, and what the worker printed (`workerStats`, `-` where it printed
   nothing): its declarations, its parse and check phases in ms (to 0.1 s), its check pool's busy
   time and its slowest single check in ms (`-` below 10 s, which the worker does not print), the threads the worker ran with, and the
-  `LEAN_STACK_SIZE_KB` of the scheduler's environment (`-` where unset).  The field order is
-  fixed; new fields go at the end.
+  `LEAN_STACK_SIZE_KB` of the scheduler's environment (`-` where unset); in a run with
+  `--allow-axioms`, and only there, whether the module declares non-standard axioms (`axioms`,
+  `no-axioms`, `-` where the worker did not say).  The field order is fixed; new fields go at the
+  end.
 * A kill (for memory, or by an interrupt), `killLine`:
   `killed\t<module>\t<ms>\t<rss KiB>\t<threads>`, the last sampled set and the threads the worker
   ran with (old logs have no threads field: one).
@@ -35,6 +37,8 @@ verdict and is ignored), so a run interrupted anywhere resumes where it stopped.
 differs from the current `LEAN_STACK_SIZE_KB` (a line without the field counts as different).  So
 is a `memory` verdict whose threads field (the eleventh) is above 1: that module runs again at
 one thread (DESIGN #595); one at one thread, or an old line without the field, stays done.
+A verdict of a run with `--allow-axioms` (a line with the `<axioms>` field) counts only in a run
+with that flag, and one without the field only in a run without the flag.
 
 **Seeding** (`seed`; DESIGN #546): a resumed run reads the log's state back into admission: the
 typical peak's window starts with the last 200 exact peaks of the verdict lines (`≥` fallbacks
@@ -67,6 +71,8 @@ structure Logged where
   killSize : Std.HashMap Name Nat := {}
   /-- the modules with a `killed` line that ran with more than one thread -/
   killMulti : Std.HashSet Name := {}
+  /-- the modules whose verdict line says they declare non-standard axioms (`--allow-axioms`) -/
+  axioms : Std.HashSet Name := {}
 
 /-- The log's verdicts, by module: every line `<verdict>\t<module>(\t…)` of it, the module's name
 read by `parse`; `killed` lines are no verdicts and give no time (a lower bound of a module that
@@ -77,8 +83,9 @@ thread)).  The exact `<rss>` of the verdict lines (fourth field,
 not `≥`) fill `peaks`, the last `typWindow` of them.  The `<ms>` of a verdict
 line (the third field; old two-field lines have none) is summed for the mean module time, and with
 the `<at>` (fifth field) of each run's last line gives the previous runs' average of running
-workers. -/
-def parseLog (parse : String → Option Name) (s : String) (stackKb : String := "-") : Logged :=
+workers.  `allowAxioms`: the run's; a verdict of a run at the other setting is none. -/
+def parseLog (parse : String → Option Name) (s : String) (stackKb : String := "-")
+    (allowAxioms : Bool := false) : Logged :=
   -- the fold's state: the log so far, the closed runs' span, the open run's last `at`
   let (lg, span, lastAt) := (s.splitOn "\n").foldl (fun (lg, span, lastAt) l =>
     match l.splitOn "\t" with
@@ -101,13 +108,16 @@ def parseLog (parse : String → Option Name) (s : String) (stackKb : String := 
         -- a `memory` verdict of a worker with more than one thread is no verdict either: the
         -- module runs again at one thread (DESIGN #595), like a killed one
         let multiMem := w == "memory" && (rest[8]?.bind String.toNat?).getD 1 > 1
-        let lg := if w == "stack" && rest[9]? != some stackKb then lg
+        let lg := if rest[10]?.isSome != allowAxioms then lg
+          else if w == "stack" && rest[9]? != some stackKb then lg
           else if multiMem then
             { lg with verdicts := lg.verdicts.erase x,
                       killSize := lg.killSize.insert x
                         (max ((rest[1]?.bind String.toNat?).getD 0) (lg.killSize.getD x 0)),
                       killMulti := lg.killMulti.insert x }
-          else { lg with verdicts := lg.verdicts.insert x w }
+          else { lg with verdicts := lg.verdicts.insert x w,
+                         axioms := if rest[10]? == some "axioms" then lg.axioms.insert x
+                           else lg.axioms.erase x }
         let lg := match rest[1]?.bind String.toNat? with
           | some k => { lg with peaks := lg.peaks.push k }
           | none => lg
@@ -125,10 +135,10 @@ def parseLog (parse : String → Option Name) (s : String) (stackKb : String := 
               lg.peaks.extract (lg.peaks.size - typWindow) lg.peaks.size else lg.peaks }
 
 /-- `parseLog` of the log file `p`, nothing where there is none. -/
-def readLog (parse : String → Option Name) (p : System.FilePath) (stackKb : String) :
-    IO Logged := do
+def readLog (parse : String → Option Name) (p : System.FilePath) (stackKb : String)
+    (allowAxioms : Bool) : IO Logged := do
   if !(← p.pathExists) then return {}
-  return parseLog parse (← IO.FS.readFile p) stackKb
+  return parseLog parse (← IO.FS.readFile p) stackKb allowAxioms
 
 /-- **The state a run starts from**: the never started modules, the killed ones to run again
 (each at its position in the queue), their known sizes, the modules back at one thread, and the
@@ -160,10 +170,14 @@ def WorkerStats.logText (s : WorkerStats) : String :=
 
 /-- A finished module's log line: its verdict `w`, its wall time `ms`, its peak `rss` (KiB, `≥`
 before a sampled one), the ms since the run's start `at_`, what the worker printed, its threads
-and the stack size. -/
+and the stack size, and with `allowAxioms` whether it declares non-standard axioms. -/
 def verdictLine (w : String) (m : Name) (ms : Nat) (rss : String) (at_ : Nat) (s : WorkerStats)
-    (threads : Nat) (stackKb : String) : String :=
-  s!"{w}\t{spell m}\t{ms}\t{rss}\t{at_}{s.logText}\t{threads}\t{stackKb}"
+    (threads : Nat) (stackKb : String) (allowAxioms : Bool := false) : String :=
+  let axiomsText := if !allowAxioms then "" else match s.axioms with
+    | some true => "\taxioms"
+    | some false => "\tno-axioms"
+    | none => "\t-"
+  s!"{w}\t{spell m}\t{ms}\t{rss}\t{at_}{s.logText}\t{threads}\t{stackKb}{axiomsText}"
 
 /-- A kill's log line: the module, its run time (ms), its last sampled set (KiB), its threads. -/
 def killLine (m : Name) (ms rss threads : Nat) : String :=

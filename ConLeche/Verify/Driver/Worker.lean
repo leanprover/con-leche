@@ -267,16 +267,17 @@ environment, ending at the own environment (`ImportOk.accepted`). -/
     HomeValues sp fs m w
 
 /-- The check phase and the verdict of an accepted worker: an exit 0 is `WorkerRan`. -/
-theorem worker_tail {sp : Roots} {R : Roots} {m : Name} {cfg : Cached.Config} {pace : Pace}
+theorem worker_tail {sp : Roots} {R : Roots} {m : Name} {cfg : Cached.Config}
+    (ha : cfg.allowAxioms = false) {pace : Pace}
     {jobs : Nat} {fs : FS} {w : WorkerRead} {x : Array ImportRec} (hR : R.Ok fs) (hp : R.bare = sp)
-    (hw : WorkerFacts natOpPinSets sp fs m jobs w x) (tag who : String)
+    (hw : WorkerFacts natOpPinSets sp fs m jobs w x) (tag who note : String)
     {hs₀ hs₁ : HS}
     (hu : (readOtherValues R #[⟨m, w.home.frontier⟩] w.values w.own.toList
       w.home.valueCodes.toList : ModelIO _) fs hs₀ (.ok (.ok ())) hs₁)
-    (alone : Bool) (t0 tIndex tParse : Nat) (J : Jobs (w.reach.ctx ++ w.own)) :
+    (alone : Bool) (t0 tIndex tParse : Nat) (J : Jobs cfg.allowAxioms (w.reach.ctx ++ w.own)) :
     ∀ v hs hs', (checkOleansG cfg pace t0 tIndex tParse jobs R #[⟨m, w.home.frontier⟩] J
         w.reach.ctx.size alone w.values : ModelIO _) fs hs (.ok v) hs' →
-      ModelIO.AllOk (verdictG tag w.own.size t0 (w.reach.ctx ++ w.own) v who) fs hs'
+      ModelIO.AllOk (verdictG tag w.own.size t0 (w.reach.ctx ++ w.own) v who note) fs hs'
         (fun c => c = 0 → WorkerRan cfg sp fs m jobs x) := by
   intro v _ _ hv c _ hc h0
   obtain rfl := verdictG_ok hc h0
@@ -305,8 +306,9 @@ theorem worker_tail {sp : Roots} {R : Roots} {m : Name} {cfg : Cached.Config} {p
     (ctx := w.reach.ctx.map (fillDecl (fillOf sp fs #[⟨m, w.home.frontier⟩])))
     (own := w.own.map (fillDecl (fillOf sp fs #[⟨m, w.home.frontier⟩])))
     ?_ ?_
-  · simpa [streamEnv_fill] using hrun
+  · simpa [streamEnv_fill, ha] using hrun
   · rw [Array.toList_map, streamEnv_fill]
+    rw [ha]
     exact nodupNames_streamEnv hw.nodup
   · intro k hk hs
     simp only [Array.size_map, Array.size_append] at hk hs
@@ -317,14 +319,16 @@ theorem worker_tail {sp : Roots} {R : Roots} {m : Name} {cfg : Cached.Config} {p
     rwa [J.hside] at this
 
 /-- **An accepted worker, in the model**: every outcome of the worker at module `m` over a
-snapshot `fs` that is an exit 0 is `WorkerRan` (so, at the mode `.verified`, `WorkerAccepted`), at any `--jobs`, pace and `alone`, whatever
-the `liftIO` actions answered, for any reads `rd` that refine the search path's (the search
-path's own, `OleanReads.Within.ofPath`, or the one-process mode's tables). -/
+snapshot `fs` that is an exit 0, in a run that does not allow axioms, is `WorkerRan` (so, at the
+mode `.verified`, `WorkerAccepted`), at any `--jobs`, pace and `alone`, whatever the `liftIO`
+actions answered, for any reads `rd` that refine the search path's (the search path's own,
+`OleanReads.Within.ofPath`, or the one-process mode's tables). -/
 theorem checkModuleG_accept {rd : OleanReads ModelIO} {sp : Roots} {R : Roots} {m : Name}
     {cfg : Cached.Config} {pace : Pace} {jobs : Nat} {alone : Bool}
     {x : Array ImportRec} {fs : FS}
     (hrd : OleanReads.Within fs fs rd sp) (hR : R.Ok fs) (hRp : R.bare = sp) {hs hs' : HS}
-    (h : (checkModuleG rd R m cfg pace jobs alone x : ModelIO _) fs hs (.ok 0) hs') :
+    (h : (checkModuleG rd R m cfg pace jobs alone x : ModelIO _) fs hs (.ok 0) hs')
+    (ha : cfg.allowAxioms = false := by rfl) :
     WorkerRan cfg sp fs m jobs x := by
   suffices H : ModelIO.AllOk (checkModuleG rd R m cfg pace jobs alone x) fs hs
       (fun c => c = 0 → WorkerRan cfg sp fs m jobs x) from H 0 hs' h rfl
@@ -334,7 +338,7 @@ theorem checkModuleG_accept {rd : OleanReads ModelIO} {sp : Roots} {R : Roots} {
   · simp only [ModelIO.allOk_bind, ModelIO.liftIO_iff, ModelIO.allOk_pure]
     rintro - _ rfl h0
     exact absurd h0 (CheckError.exitCode_ne_zero _)
-  have hw := workerRead_ok hrd hy
+  have hw := workerRead_ok hrd (ha ▸ hy)
   -- the verdict, then (a `Unit` step) the copies' lines
   simp only
   by_cases hh : w.hoisted.size > 0 <;>
@@ -351,7 +355,7 @@ theorem checkModuleG_accept {rd : OleanReads ModelIO} {sp : Roots} {R : Roots} {
       simp only [hp, Bool.false_eq_true, ↓reduceIte, ModelIO.allOk_bind, ModelIO.liftIO_iff] <;>
       (first | rintro (_ : Unit) _ rfl | skip) <;>
       exact fun v hs₁ hv c hs₃ hc => by
-        have hP := worker_tail hR hRp hw _ _ hu alone t0 tIndex tParse J v _ hs₁ hv c hs₃ hc
+        have hP := worker_tail ha hR hRp hw _ _ _ hu alone t0 tIndex tParse J v _ hs₁ hv c hs₃ hc
         split <;> simp_all [ModelIO.AllOk, ModelIO.bind_ok, ModelIO.liftIO_iff, ModelIO.pure_iff]
 
 /-! ## The context -/
@@ -377,10 +381,10 @@ context's canonical index, whose environment is well formed (`worker_ctx`), so i
 pure fold (`DeclsRun.pureRun`). -/
 theorem WorkerRan.accepted {cfg : Cached.Config} {sp : Roots} {fs : FS} {m : Name}
     {jobs : Nat} {x : Array ImportRec} (h : WorkerRan cfg sp fs m jobs x)
-    (hv : cfg.mode = .verified := by rfl) :
+    (hv : cfg.mode = .verified := by rfl) (ha : cfg.allowAxioms = false := by rfl) :
     WorkerAccepted natOpPinSets sp fs m jobs x := by
   obtain ⟨w, hw, hrun, hvals⟩ := h
-  exact ⟨w, hw, (DeclsRun.pureRun hv hrun rfl (worker_ctx hw).2.2.2.1).1, hvals⟩
+  exact ⟨w, hw, (DeclsRun.pureRun hv ha hrun rfl (worker_ctx hw).2.2.2.1).1, hvals⟩
 
 /-- A classic module's views are one. -/
 theorem decodeModuleSpec_classic {f : ModFiles} (h : f.isModule = false) :

@@ -27,7 +27,7 @@ theorem compareJsonG_accept {r : JCmpReq} {cfg : Cached.Config} {pace : Pace}
       fs.file r.challenge = some bC ∧ parseChunks [bC] = .ok rC ∧
       fs.file r.solution = some bS ∧ parseChunks [bS] = .ok rS ∧
       checkDecls cfg natOpPinSets (preparePrelude pre rS.decls)
-        = .ok (streamEnv (preparePrelude pre rS.decls).toList) ∧
+        = .ok (streamEnv (preparePrelude pre rS.decls).toList (allowAxioms := cfg.allowAxioms)) ∧
       checkChallenge cfg natOpPinSets (preparePrelude pre rS.decls)
         (preparePrelude pre rC.decls) = .ok env := by
   suffices H : ModelIO.AllOk (compareJsonG r cfg pace jobs) fs hs
@@ -56,7 +56,7 @@ theorem compareJsonG_accept {r : JCmpReq} {cfg : Cached.Config} {pace : Pace}
     rcases vS with e | ⟨⟨envS', henvS⟩⟩
     · exact fun c hs6 hc h0 => absurd (verdictG_ok hc h0) (by simp)
     have hS : checkDecls cfg natOpPinSets (prepareD pre' rS.decls).decls
-        = .ok (streamEnv (prepareD pre' rS.decls).decls.toList) := by
+        = .ok (streamEnv (prepareD pre' rS.decls).decls.toList (allowAxioms := cfg.allowAxioms)) := by
       rw [checkDecls, henvS, checkDecls_env henvS]; rfl
     dsimp only
     simp only [ModelIO.allOk_bind, ModelIO.liftIO_iff, forall_eq]
