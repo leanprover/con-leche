@@ -43,7 +43,7 @@ open Expr
 
 /-- The continuation of `whnfCoreBody`'s app case after the function
 part's head normalization: uniform beta on a lambda, iota otherwise. -/
-def appStep (mode : CheckMode) (r : CoreFns) (env : Env) (depth : Nat)
+@[expose] def appStep (mode : CheckMode) (r : CoreFns) (env : Env) (depth : Nat)
     (k : Expr → CheckM Expr) (w a : Expr) : CheckM Expr :=
   match w with
   | .lam _ body => k (body.instantiate1 a)
@@ -223,7 +223,8 @@ private theorem ok_bind {α β : Type} (a : α)
 theorem whnfCore_lam (d : Nat) (ty body : Expr) :
     whnfCore mode eager env d (.lam ty body) c = .ok (.lam ty body) := by
   rw [whnfCore_unfold]; rfl
-private theorem whnfCore_mkAppN {d : Nat} {f g : Expr}
+/-- **Applying to more arguments keeps an equation of `whnfCore`s.** -/
+theorem whnfCore_mkAppN {d : Nat} {f g : Expr}
     (h : whnfCore mode eager env d f c = whnfCore mode eager env d g c) (xs : List Expr) :
     whnfCore mode eager env d (mkAppN f xs) c = whnfCore mode eager env d (mkAppN g xs) c := by
   induction xs generalizing f g with
