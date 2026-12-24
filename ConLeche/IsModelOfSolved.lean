@@ -17,9 +17,9 @@ in `model`, if the axioms behind the holes it depends on have non-empty types in
   of its statement (`Declaration.asHole`), so that what a declaration depends on (`AxiomOf`) is the holes
   it needs.
 * **The axioms behind a hole** are those the solution's declaration of the same name depends on.
-* Of a declaration that uses `sorry` otherwise, in its type say, nothing is claimed.
 
-What the challenge's holes say is not a condition: that is what the solution shows.
+In a challenge `sorry` is a hole and nothing else: the checker accepts no use of it elsewhere, in a type
+say.  What the challenge's holes say is not a condition: that is what the solution shows.
 -/
 
 namespace ConLeche
@@ -45,21 +45,21 @@ def HoleOf (C : Declaration → Prop) (d : Declaration) (h : ConstantVal) : Prop
 def IsModelOfSolved (V : Type w) [SetTheory V] (modelS model : Name → List Nat → V)
     (S C : Declaration → Prop) : Prop :=
   ∀ d, C d →
-    (∀ h, HoleOf C d h → h.name ≠ sorryAxName ∧
-      ∀ s, S s → h.name ∈ s.names → ∀ a, AxiomOf S s a → Satisfiable modelS a) →
+    (∀ h, HoleOf C d h → ∀ s, S s → h.name ∈ s.names → ∀ a, AxiomOf S s a → Satisfiable modelS a) →
     ∀ c ∈ d.constants, ModelOf model c
 
 /-! ## A solution with no axioms of its own -/
 
 /-- **Where the solution declares no axioms but the standard ones**, every declaration of the challenge
-holds that uses no `sorry` but in a hole. -/
+holds. -/
 theorem IsModelOfSolved.of_no_axioms {V : Type w} [SetTheory V] {modelS model : Name → List Nat → V}
     {S C : Declaration → Prop} (h : IsModelOfSolved V modelS model S C)
-    (hS : ∀ s, S s → nonStdAxioms [s] = []) {d : Declaration} (hd : C d)
-    (hs : ∀ a, HoleOf C d a → a.name ≠ sorryAxName) : ∀ c ∈ d.constants, ModelOf model c :=
-  h d hd fun a ha => ⟨hs a ha, fun s hs _ b hb => by
-    obtain ⟨d', hd', hb'⟩ := hb.declared hs
-    rw [hS d' hd'] at hb'
-    exact nomatch hb'⟩
+    (hS : ∀ s, S s → nonStdAxioms [s] = []) :
+    IsModel V model fun c => ∃ d, C d ∧ c ∈ d.constants := by
+  rintro c ⟨d, hd, hc⟩
+  refine h d hd (fun a _ s hs _ b hb => ?_) c hc
+  obtain ⟨d', hd', hb'⟩ := hb.declared hs
+  rw [hS d' hd'] at hb'
+  exact nomatch hb'
 
 end ConLeche

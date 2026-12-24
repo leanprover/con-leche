@@ -607,7 +607,7 @@ theorem declsRun_recordsStored {cfg : Cached.Config} {pins : List NatOpPinSet}
     {J : Option Solution} {ds : List Declaration} {n : Nat} {fe : FEnv}
     (run : DeclsRun cfg pins J ds (0, mkFEnv Env.empty) (n, fe)) :
     RecordsStored (· ∈ constantsOf ds) fe.env := by
-  have henv : fe.env = streamEnv ds (allowAxioms := cfg.allowAxioms) := declsRun_env run
+  have henv : fe.env = streamEnv ds (allowAxioms := cfg.installs J) := declsRun_env run
   have hnd : NodupNames fe.env :=
     (declsRun_chain run (PushChain.refl Env.empty)).2.2.1 List.nodup_nil
   have hb := declsRun_blockRead run

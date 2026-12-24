@@ -84,7 +84,7 @@ checks, the peak resident set.  Performance-only: printed after the verdict is k
 workers accumulate beside their proofs; stdout and the exit code do not see them. -/
 def checkDeclsIO (cfg : Cached.Config) (err : IO.FS.Stream) (pace : Pace) (t0 tIndex tParse jobs : Nat)
     {ds : Array ConLeche.Declaration} {justify : Option ConLeche.Env}
-    (J : Jobs cfg.allowAxioms ds justify)
+    (J : Jobs cfg ds justify)
     (hds : ConLeche.Cached.sideRecords justify ds = ds) :
     IO (Except (ConLeche.CheckError × Nat)
       (PLift (∃ env, ConLeche.Cached.checkDeclsWith cfg ConLeche.natOpPinSets ds justify

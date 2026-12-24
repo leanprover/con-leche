@@ -35,6 +35,15 @@ structure Config where
   condition that its axioms can hold (`IsModelWithAxioms`). -/
   allowAxioms : Bool := false
 
+/-- **Whether a run installs the axioms its input declares.**  In a challenge, checked with a
+solution `J`, it does not: an axiom there is a hole the solution fills, and so is a `sorry`, so
+`sorryAx` stands for nothing and a use of it outside a hole declines, whatever the configuration.
+What the configuration allows are the solution's axioms. -/
+def Config.installs {α : Type} (cfg : Config) (J : Option α) : Bool :=
+  match J with
+  | none => cfg.allowAxioms
+  | some _ => false
+
 /-- The mode's flag. -/
 def _root_.ConLeche.CheckMode.flag : CheckMode → String
   | .verified => "--verified"

@@ -679,7 +679,7 @@ theorem declsRun_scoped {cfg : Config} (hv : cfg.mode = .verified)
     obtain ⟨fe₁, s₁, rfl, hstepC⟩ := declStep_ok hstep
     rw [hv, hfe] at hstepC
     have hown : ∀ {s' : CState},
-        checkDeclStepC .verified cfg.allowAxioms pins (mkFEnv p.2.env) pd (.init cfg)
+        checkDeclStepC .verified (cfg.installs J) pins (mkFEnv p.2.env) pd (.init cfg)
           = .ok (fe₁, s') → Scoped q.2.env := by
       intro s' hC
       obtain ⟨-, hfe₁, hF⟩ := checkDeclStepC_run hw (CSOKF.fresh _) hC

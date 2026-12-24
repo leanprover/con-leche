@@ -51,7 +51,7 @@ inductive SolvedRun (allow : Bool) (pins : List NatOpPinSet) (J : Solution) :
 theorem DeclsRun.solvedRun {cfg : Config} (hv : cfg.mode = .verified) {ds : List Declaration}
     {p q : Nat × FEnv} (hrun : DeclsRun cfg pins (some J) ds p q) :
     p.2 = mkFEnv p.2.env → EnvWF p.2.env →
-      SolvedRun cfg.allowAxioms pins J ds p.2.env q.2.env := by
+      SolvedRun false pins J ds p.2.env q.2.env := by
   induction hrun with
   | nil p => exact fun _ _ => .nil _
   | @cons pd ds p p₁ q hstep rest ih =>

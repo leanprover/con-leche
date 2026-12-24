@@ -56,7 +56,7 @@ def compareJsonG {μ : Type → Type} [CheckerIO μ] (r : JCmpReq) (cfg : Cached
   let ⟨recsS, _, hoistedS⟩ := Frontend.prepareD prelude rS.decls
   hoistedNote hoistedS
   let tIndex ← clockMs
-  let JS ← CheckerIO.liftIO (Jobs.build cfg.allowAxioms recsS)
+  let JS ← CheckerIO.liftIO (Jobs.build cfg recsS)
   let tParse ← clockMs
   let vS ← CheckerIO.liftIO do
     checkDeclsIO cfg (← IO.getStderr) pace t0 tIndex tParse jobs JS rfl
@@ -72,7 +72,7 @@ def compareJsonG {μ : Type → Type} [CheckerIO μ] (r : JCmpReq) (cfg : Cached
   hoistedNote hoistedC
   let recsC := Cached.sideRecords (some envS) recsC₀
   let tIndexC ← clockMs
-  let JC ← CheckerIO.liftIO (Jobs.build cfg.allowAxioms recsC (some envS))
+  let JC ← CheckerIO.liftIO (Jobs.build cfg recsC (some envS))
   let tParseC ← clockMs
   let vC ← CheckerIO.liftIO do
     checkDeclsIO cfg (← IO.getStderr) pace t0 tIndexC tParseC jobs JC

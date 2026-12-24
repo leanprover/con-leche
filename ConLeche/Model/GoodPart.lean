@@ -216,7 +216,8 @@ theorem checkDecls_goodRun (V : Type w) [SetTheory V] {cfg : Config} (hv : cfg.m
   rw [ha] at run
   have once := run.steps.declared_once
   exact pureRun_withAxioms (V := V) run once
-    fun d hd n hn hc => axiomRule_sound ha hrule once hc hd hn
+    fun d hd n hn hc => axiomRule_sound ha hrule (fun _ h => h)
+      (fun d hd d' hd' n h h' => .inr (once d hd d' hd' n h h')) hc hd hn
 
 /-- **The state after a run holds a model as far as the axioms allow.** -/
 theorem Resting.isModelWithAxioms {ds G : List Declaration} {E EG : Env} {M : Name → List Nat → V}
@@ -237,7 +238,8 @@ theorem checkDecls_builtin {cfg : Config} (hv : cfg.mode = .verified)
   have run := (DeclsRun.pureRun hv r rfl EnvWF.empty).1
   rw [ha] at run
   obtain ⟨n, hn, hb⟩ := hb
-  exact axiomRule_sound ha hrule (run.steps.declared_once)
+  exact axiomRule_sound ha hrule (fun _ h => h)
+    (fun d hd d' hd' n h h' => .inr (run.steps.declared_once d hd d' hd' n h h'))
     (List.mem_flatMap.mpr ⟨n, hb, List.mem_append_left _ List.mem_cons_self⟩) hd hn
 
 end ConLeche.Model

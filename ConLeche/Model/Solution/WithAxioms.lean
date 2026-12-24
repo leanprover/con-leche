@@ -79,10 +79,10 @@ theorem checkDecl_justifiable {d : Declaration} {cv : ConstantVal} (hj : justifi
     Bool.false_and, Bool.false_eq_true, or_self, ↓reduceIte]
 
 /-- Allowing axioms changes the check of a non-standard axiom only. -/
-theorem checkDecl_standard {d : Declaration} {E E' : Env}
-    (h : checkDecl .verified (pureOps .verified) true pins E d = .ok E')
+theorem checkDecl_standard {d : Declaration} {E : Env}
     (hn : ∀ cv, d = .axiomDecl cv → standardAxioms.contains cv.name = true) :
-    checkDecl .verified (pureOps .verified) false pins E d = .ok E' := by
+    checkDecl .verified (pureOps .verified) false pins E d =
+      checkDecl .verified (pureOps .verified) true pins E d := by
   cases d with
   | axiomDecl cv =>
     have hs := hn cv rfl
@@ -106,8 +106,66 @@ theorem checkDecl_standard {d : Declaration} {E E' : Env}
         · exact absurd (.inl h) h3
         · exact absurd (.inr h) h3
       simp only [h4, ↓reduceIte]
-    rw [← h]; unfold checkDecl; rw [key]
-  | _ => exact h
+    unfold checkDecl; rw [key]
+  | _ => rfl
+
+/-- An axiom accepted without that permission is a standard one, or `sorryAx`. -/
+theorem standard_of_check {cv : ConstantVal} {E E' : Env}
+    (h : checkDecl .verified (pureOps .verified) false pins E (.axiomDecl cv) = .ok E')
+    (hs : cv.name ≠ sorryAxName) : standardAxioms.contains cv.name = true := by
+  simp only [standardAxioms, List.contains_iff_mem, List.mem_cons, List.not_mem_nil, or_false]
+  rcases (checkDeclRun_ofEnvFactsK h).2.1 with ⟨hq, -⟩ | ⟨-, t, -, -, h | h | h | h⟩
+  · simp [hq]
+  · have h := h.1
+    unfold stdAxiomOk at h
+    split at h
+    · next he => exact .inl he
+    · split at h
+      · next he => exact .inr (.inl he)
+      · exact nomatch h
+  · simp [show cv.name = _ from h.1]
+  · rcases h.1 with h | h <;> simp [show cv.name = _ from h]
+  · rcases h.2.2.2.2.2 with h | h
+    · exact absurd h.2.1 hs
+    · exact nomatch h.1
+
+/-- The records of a challenge that store something: all but `sorryAx`'s declaration. -/
+abbrev stores (d : Declaration) : Bool := !declaresSorry d
+
+/-- **A challenge's run, `sorryAx`'s declaration left out**, is one that allows axioms: that declaration
+stores nothing, and every other axiom of the challenge is a standard one or justified. -/
+theorem SolvedRun.withoutSorry {ds : List Declaration} {E E' : Env}
+    (h : SolvedRun false pins J ds E E') : SolvedRun true pins J (ds.filter stores) E E' := by
+  induction h with
+  | nil => exact .nil _
+  | @own d ds E E₁ E' hj hd _ ih =>
+    cases hs : declaresSorry d with
+    | true =>
+      rw [List.filter_cons_of_neg (by simp [stores, hs])]
+      have he : E₁ = E := by
+        cases d with
+        | axiomDecl cv =>
+          have hn : cv.name = sorryAxName := by simpa [declaresSorry] using hs
+          have := checkDecl_pushes hd
+          rw [show declConstants (.axiomDecl cv) false = [] by
+            simp [declConstants, hn, show sorryAxName ≠ quotSoundName by decide]] at this
+          exact this
+        | _ => exact nomatch hs
+      exact he ▸ ih
+    | false =>
+      rw [List.filter_cons_of_pos (by simp [stores, hs])]
+      refine .own hj ?_ ih
+      rw [← checkDecl_standard]
+      · exact hd
+      · rintro cv rfl
+        exact standard_of_check hd (by simpa [declaresSorry] using hs)
+  | @solved d cv ds E E' hj hb hJ hr _ ih =>
+    obtain ⟨rfl, hbi, -⟩ := justifiable_axiom hj
+    have hs : declaresSorry (.axiomDecl cv) = false := by
+      simp only [builtinAxiomName, Bool.or_eq_false_iff] at hbi
+      exact hbi.1.1.1.2
+    rw [List.filter_cons_of_pos (by simp [stores, hs])]
+    exact .solved hj hb hJ hr ih
 
 theorem SolvedRun.append {ds ds' : List Declaration} {E E₁ E' : Env}
     (h : SolvedRun allow pins J ds E E₁) (h' : SolvedRun allow pins J ds' E₁ E') :
@@ -164,7 +222,7 @@ theorem Split.step {P G : List Declaration} {E EG E' : Env} {d : Declaration}
     refine ⟨G ++ [d], EG', hrun, h.runG.append (.cons hdG (.nil _)), h.solved.append ?_,
       fun d' hd' => ?_, fun d' hd' => ?_, hag⟩
     · cases hj : justifiable d with
-      | none => exact .own hj (checkDecl_standard hdG (hown d hD hg hj)) (.nil _)
+      | none => exact .own hj ((checkDecl_standard (hown d hD hg hj)).trans hdG) (.nil _)
       | some cv =>
         obtain ⟨hb, hJd, hr⟩ := hjust cv hj
         obtain ⟨rfl, hbi, -⟩ := justifiable_axiom hj
@@ -244,10 +302,27 @@ theorem SolvedRun.pureRun {ds : List Declaration} {E E' : Env} (h : SolvedRun tr
 
 variable {V : Type w} [SetTheory V] {cfg : Config}
 
-/-- The holes a record of the fold depends on are filled without `sorry`, and by declarations whose
-axioms have non-empty types in `M`. -/
+/-- The holes a record of the fold depends on are filled by declarations whose axioms have non-empty
+types in `M`. -/
 @[expose] def Filled (S C : Declaration → Prop) (M : Name → List Nat → V) (d : Declaration) : Prop :=
-  ∀ h, AxiomOf C d h → h.name ≠ sorryAxName ∧ ∀ s, S s → h.name ∈ s.names → Supported S M s
+  ∀ h, AxiomOf C d h → ∀ s, S s → h.name ∈ s.names → Supported S M s
+
+/-- **What the axioms' check says of a challenge's stored records.** -/
+theorem rule_stores (ha : cfg.allowAxioms = true) {rs : Array Declaration}
+    (hrule : axiomRule cfg pins rs = .ok ())
+    (once : ∀ d ∈ rs.toList.filter stores, ∀ d' ∈ rs.toList.filter stores, ∀ n,
+      n ∈ d.names → n ∈ d'.names → d = d') :
+    ∀ d ∈ rs.toList.filter stores, ∀ n ∈ d.names, n ∈ certNames pins →
+      ∀ a, ¬ AxiomOf (· ∈ rs.toList.filter stores) d a := fun d hd n hn hc =>
+  axiomRule_sound ha hrule (fun _ h => (List.mem_filter.mp h).1) (fun d hd d' hd' n h h' => by
+    cases hs : declaresSorry d' with
+    | true =>
+      left
+      cases d' with
+      | axiomDecl cv => simpa [declaresSorry, nonStdAxiom, nonStdAxiomName] using .inr (by simpa [declaresSorry] using hs)
+      | _ => exact nomatch hs
+    | false => exact .inr (once d hd d' (List.mem_filter.mpr ⟨hd', by simp [stores, hs]⟩) n h h'))
+    hc hd hn
 
 /-- **An accepting run with a solution that may declare axioms carries a model of its filled records**:
 their constants are stored in an environment that has one.  `modelS` is a model of the solution as far as
@@ -261,33 +336,34 @@ theorem solution_filled_run (V : Type w) [SetTheory V] (hv : cfg.mode = .verifie
       (0, mkFEnv Env.empty) (n, fe)) :
     ∃ (modelS : Name → List Nat → V) (env : Env), Nonempty (EnvModel V env) ∧
       IsModelWithAxioms V modelS (· ∈ dsS.toList) ∧
-      ∀ d ∈ rs.toList, Filled (· ∈ dsS.toList) (· ∈ rs.toList) modelS d →
+      ∀ d ∈ rs.toList.filter stores,
+        Filled (· ∈ dsS.toList) (· ∈ rs.toList.filter stores) modelS d →
         RecordsStored (· ∈ d.constants) env := by
   obtain ⟨GS, ESG, M, hR⟩ := checkDecls_goodRun V hv ha hS
   have hcertS : ∀ s ∈ dsS.toList, ∀ n ∈ s.names, n ∈ certNames pins → s ∈ GS := by
     obtain ⟨_, _, _, hruleS, -⟩ := checkDecls_run cfg hS
     exact fun s hs n hn hc => (hR.good s hs).mpr fun a h =>
-      absurd h (axiomRule_sound ha hruleS hR.run.steps.declared_once hc hs hn a)
+      absurd h (axiomRule_sound ha hruleS (fun _ h => h)
+        (fun d hd d' hd' n h h' => .inr (hR.run.steps.declared_once d hd d' hd' n h h')) hc hs hn a)
   have hSide : Side pins dsS.toList GS envS ESG := ⟨hR.run.steps, hR.agree, hR.sub, hcertS⟩
   -- the challenge's run
-  have run' := DeclsRun.solvedRun hv run rfl EnvWF.empty
-  rw [ha] at run'
+  have run' := (DeclsRun.solvedRun hv run rfl EnvWF.empty).withoutSorry
   have hpure := run'.pureRun
   have once := hpure.steps.declared_once
-  have hax : ∀ d ∈ rs.toList, ∀ n ∈ d.names, n ∈ certNames pins →
-      ∀ a, ¬ AxiomOf (· ∈ rs.toList) d a := fun d hd n hn hc =>
-    axiomRule_sound ha hrule once hc hd hn
-  have start : Split (Filled (· ∈ dsS.toList) (· ∈ rs.toList) M) pins
+  have hax := rule_stores ha hrule once
+  have start : Split (Filled (· ∈ dsS.toList) (· ∈ rs.toList.filter stores) M) pins
       ⟨mkFEnv ESG, recordMates rs⟩ [] [] Env.empty Env.empty :=
     ⟨.nil _, .nil _, .nil _, fun _ h => h, (fun _ h => nomatch h), agree_empty pins⟩
-  obtain ⟨G, EG, h⟩ := Split.steps (rs := rs.toList) (J := ⟨mkFEnv envS, recordMates rs⟩) hSide rfl once
-    (fun n m => mem_recordMates)
+  obtain ⟨G, EG, h⟩ := Split.steps (rs := rs.toList.filter stores) (J := ⟨mkFEnv envS, recordMates rs⟩) hSide rfl once
+    (fun n m => mem_recordMates.trans <| by
+      simp only [List.mem_filter]
+      exact ⟨fun ⟨b, k, h1, h2⟩ => ⟨b, k, ⟨h1, rfl⟩, h2⟩, fun ⟨b, k, h1, h2⟩ => ⟨b, k, h1.1, h2⟩⟩)
     (fun d _ hg d' hd' hn a ha => hg a (.mention hd' hn ha))
     (fun d hd n hn hc a h => absurd h (hax d hd n hn hc a))
     (fun d hd hg cv hj hst => by
       obtain ⟨rfl, hbi, -⟩ := justifiable_axiom hj
       obtain ⟨s, hs, hn⟩ := ((hR.run.steps.stored_iff _).mp hst).resolve_right fun h => nomatch h
-      refine .inl ⟨s, (hR.good s hs).mpr ((hg cv (.self ?_)).2 s hs hn), hn⟩
+      refine .inl ⟨s, (hR.good s hs).mpr (hg cv (.self ?_) s hs hn), hn⟩
       refine mem_nonStdAxioms_one.mpr ⟨rfl, ?_⟩
       simp only [builtinAxiomName, Bool.or_eq_false_iff, beq_eq_false_iff_ne] at hbi
       simp [standardAxioms, hbi])
@@ -295,9 +371,10 @@ theorem solution_filled_run (V : Type w) [SetTheory V] (hv : cfg.mode = .verifie
       subst he
       apply Classical.byContradiction
       intro hstd
-      have hself : AxiomOf (· ∈ rs.toList) (.axiomDecl cv) cv :=
+      have hself : AxiomOf (· ∈ rs.toList.filter stores) (.axiomDecl cv) cv :=
         .self (mem_nonStdAxioms_one.mpr ⟨rfl, by simpa using hstd⟩)
-      have h1 := (hg cv hself).1
+      have h1 : cv.name ≠ sorryAxName := by
+        simpa [stores, declaresSorry] using (List.mem_filter.mp hd).2
       have hco : computedName cv.name = false := by
         cases hco : computedName cv.name with
         | false => rfl
@@ -330,9 +407,10 @@ theorem solution_filled_run (V : Type w) [SetTheory V] (hv : cfg.mode = .verifie
     rw [hf]
     exact Modular.find?_of_mem_nodupKey (·.structName) hnd ht
   have hm := solvedRun_model hR.model hndG htG h.solved fun pd hpd block nP he b hb b' hb' => by
-    subst he; exact recordMates_spec (h.sub _ hpd) hb hb'
+    subst he
+    exact recordMates_spec (ds := rs) (List.mem_filter.mp (h.sub _ hpd)).1 hb hb'
   refine ⟨M, EG, hm, hR.isModelWithAxioms, fun d hd hg => ?_⟩
-  have hd' : d ∈ [] ++ rs.toList := hd
+  have hd' : d ∈ [] ++ rs.toList.filter stores := hd
   exact (h.runG.recordsStored ((h.runG.chain (PushChain.refl _)).2.2.1 List.nodup_nil)).mono
     fun c hc => ⟨c, mem_constantsOf.mpr ⟨d, (h.good d hd').mpr hg, hc⟩, StoredAs.refl c⟩
 
@@ -350,6 +428,23 @@ theorem asHole_eq (d : Declaration) : d.asHole = sideRecord d := by
   | defnDecl cv v | thmDecl cv v | opaqueDecl cv v => simp only [Declaration.asHole, sideRecord, key]
   | _ => rfl
 
+theorem names_sideRecord (d : Declaration) : (sideRecord d).names = d.names := by
+  cases d <;> simp only [sideRecord] <;> first | rfl | (split <;> rfl)
+
+/-- No hole takes `sorryAx`'s name. -/
+theorem declaresSorry_sideRecord (d : Declaration) : declaresSorry (sideRecord d) = declaresSorry d := by
+  have key : ∀ (cv : ConstantVal) (b : Bool), (!builtinAxiomName cv.name && b) = true →
+      declaresSorry (.axiomDecl cv) = false := by
+    intro cv b h
+    simp only [builtinAxiomName, Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true,
+      Bool.or_eq_false_iff] at h
+    exact h.1.1.1.1.2
+  cases d <;> simp only [sideRecord] <;> first
+    | rfl
+    | (split
+       · next h => rw [key _ _ h]; rfl
+       · rfl)
+
 end ConLeche.Model.Solution
 
 namespace ConLeche
@@ -360,69 +455,82 @@ open ConLeche.Cached (checkDecls checkDeclsWith)
 universe w
 
 /-- **A challenge accepted with an accepted solution, axioms allowed**: the solution has a model as far
-as its axioms allow, and the challenge has one as far as the axioms behind its holes do. -/
+as its axioms allow, and the challenge has one as far as the axioms behind its holes do.  Declarations of
+built-in constants, which the preparation adds to both, may be left out (of `S` and `C`). -/
+theorem isModelOfSolved_part (V : Type w) [SetTheory V]
+    (cfg : Cached.Config) (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = true)
+    (pins : List NatOpPinSet) (dsS ds : Array Declaration) {envS env : Env}
+    (solution : checkDecls cfg pins dsS = .ok envS)
+    (challenge : checkDeclsWith cfg pins ds (some envS) = .ok env) {S C : Declaration → Prop}
+    (hS : ∀ d, S d → d ∈ dsS.toList)
+    (outS : ∀ d ∈ dsS.toList, ¬ S d → ∃ n ∈ d.names, n ∈ builtinNames)
+    (hC : ∀ d, C d → d ∈ ds.toList)
+    (outC : ∀ d ∈ ds.toList, ¬ C d → ∃ n ∈ d.names, n ∈ builtinNames) :
+    ∃ modelS model, IsModelWithAxioms V modelS S ∧ IsModelOfSolved V modelS model S C := by
+  obtain ⟨n, fe, run, hrule, -⟩ := Cached.checkDecls_run cfg challenge
+  obtain ⟨modelS, E, ⟨m⟩, hmS, hmC⟩ := Model.Solution.solution_filled_run V hv ha solution hrule run
+  have freeS : ∀ d ∈ dsS.toList, ¬ S d → ∀ a, ¬ AxiomOf (· ∈ dsS.toList) d a := fun d hd hnd =>
+    Model.checkDecls_builtin hv ha solution hd (outS d hd hnd)
+  refine ⟨modelS, m.M, fun d hd hs => hmS d (hS d hd) fun a h => hs a (h.restrict freeS hd),
+    fun d hd hs c hc => ?_⟩
+  have hrs : (Cached.sideRecords (some envS) ds).toList = ds.toList.map Cached.sideRecord := by
+    simp only [Cached.sideRecords, Array.toList_map]
+  rw [hrs] at hmC run
+  have once := ((Model.Solution.DeclsRun.solvedRun hv run rfl
+    Semantics.EnvWF.empty).withoutSorry).pureRun.steps.declared_once
+  have hax := Model.Solution.rule_stores (rs := Cached.sideRecords (some envS) ds) ha hrule
+    (by rw [hrs]; exact once)
+  rw [hrs] at hax
+  by_cases hsy : Cached.declaresSorry d = true
+  · -- `sorryAx`'s declaration says nothing
+    cases d with
+    | axiomDecl cv =>
+      have hn : cv.name = sorryAxName := by simpa [Cached.declaresSorry] using hsy
+      rw [show (Declaration.axiomDecl cv).constants = [] by
+        simp [Declaration.constants, hn, show sorryAxName ≠ quotSoundName by decide]] at hc
+      exact nomatch hc
+    | _ => exact nomatch hsy
+  have hmem : Cached.sideRecord d ∈ (ds.toList.map Cached.sideRecord).filter Model.Solution.stores :=
+    List.mem_filter.mpr ⟨List.mem_map_of_mem (hC d hd), by
+      rw [Model.Solution.stores, Model.Solution.declaresSorry_sideRecord]; simpa using hsy⟩
+  refine isModel_of_agree m ((hmC (Cached.sideRecord d) hmem ?_).mono
+    (covers_stmt (constants_sideRecord d))) (fun _ _ => rfl) c hc
+  intro h hh s hs' hn a hsa
+  -- the holes behind `d` are those the statement asks for
+  have hole : ∀ e h, AxiomOf (· ∈ (ds.toList.map Cached.sideRecord).filter Model.Solution.stores) e h →
+      e ∈ (ds.toList.map Cached.sideRecord).filter Model.Solution.stores →
+      (∃ d, C d ∧ d.asHole = e) → AxiomOf (fun e => ∃ c, C c ∧ c.asHole = e) e h := by
+    intro e h hh
+    induction hh with
+    | self h => exact fun _ _ => .self h
+    | @mention e e' h he' hm hh ih =>
+      intro _ _
+      obtain ⟨d', hd', rfl⟩ := List.mem_map.mp (List.mem_filter.mp he').1
+      by_cases hCd : C d'
+      · have : ∃ c, C c ∧ c.asHole = Cached.sideRecord d' :=
+          ⟨d', hCd, Model.Solution.asHole_eq d'⟩
+        exact .mention this hm (ih he' this)
+      · obtain ⟨n, hn, hb⟩ := outC d' hd' hCd
+        exact absurd hh (hax _ he' n (by rw [Model.Solution.names_sideRecord]; exact hn)
+          (List.mem_flatMap.mpr ⟨n, hb, List.mem_append_left _ List.mem_cons_self⟩) h)
+  have hh' : HoleOf C d h := by
+    unfold HoleOf
+    rw [Model.Solution.asHole_eq]
+    exact hole _ h hh hmem ⟨d, hd, Model.Solution.asHole_eq d⟩
+  by_cases hSs : S s
+  · exact hs h hh' s hSs hn a (hsa.restrict freeS hSs)
+  · exact absurd hsa (freeS s hs' hSs a)
+
+/-- **A challenge accepted with an accepted solution, axioms allowed** (`isModelOfSolved_part`, with
+every declaration). -/
 theorem isModelOfSolved_exists (V : Type w) [SetTheory V]
     (cfg : Cached.Config) (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = true)
     (pins : List NatOpPinSet) (dsS ds : Array Declaration) {envS env : Env}
     (solution : checkDecls cfg pins dsS = .ok envS)
     (challenge : checkDeclsWith cfg pins ds (some envS) = .ok env) :
     ∃ modelS model, IsModelWithAxioms V modelS (· ∈ dsS.toList) ∧
-      IsModelOfSolved V modelS model (· ∈ dsS.toList) (· ∈ ds.toList) := by
-  obtain ⟨n, fe, run, hrule, -⟩ := Cached.checkDecls_run cfg challenge
-  obtain ⟨modelS, E, ⟨m⟩, hS, hC⟩ := Model.Solution.solution_filled_run V hv ha solution hrule run
-  refine ⟨modelS, m.M, hS, fun d hd hs c hc => ?_⟩
-  have hset : (fun e => ∃ c ∈ ds.toList, c.asHole = e) = (· ∈ (Cached.sideRecords (some envS) ds).toList) := by
-    funext e
-    simp only [Cached.sideRecords, Array.toList_map, List.mem_map, Model.Solution.asHole_eq]
-  refine isModel_of_agree m ((hC (Cached.sideRecord d) ?_ ?_).mono
-    (covers_stmt (constants_sideRecord d))) (fun _ _ => rfl) c hc
-  · simp only [Cached.sideRecords, Array.toList_map]
-    exact List.mem_map_of_mem hd
-  · intro h hh
-    refine hs h ?_
-    unfold HoleOf
-    rw [hset, Model.Solution.asHole_eq]
-    exact hh
-
-/-- **No hole of a built-in constant's declaration**, in a challenge the checker accepts with axioms
-allowed. -/
-theorem checkDeclsWith_builtin {cfg : Cached.Config} (hv : cfg.mode = .verified)
-    (ha : cfg.allowAxioms = true) {pins : List NatOpPinSet} {ds : Array Declaration} {envS env : Env}
-    (h : checkDeclsWith cfg pins ds (some envS) = .ok env) {d : Declaration} (hd : d ∈ ds.toList)
-    (hb : ∃ n ∈ d.names, n ∈ builtinNames) : ∀ a, ¬ HoleOf (· ∈ ds.toList) d a := by
-  obtain ⟨_, _, run, hrule, -⟩ := Cached.checkDecls_run cfg h
-  have run' := Model.Solution.DeclsRun.solvedRun hv run rfl Semantics.EnvWF.empty
-  rw [ha] at run'
-  obtain ⟨n, hn, hb⟩ := hb
-  have hn' : n ∈ (Cached.sideRecord d).names := by
-    cases d <;> simp only [Cached.sideRecord] <;> first | exact hn | (split <;> exact hn)
-  have := Verify.axiomRule_sound ha hrule run'.pureRun.steps.declared_once
-    (List.mem_flatMap.mpr ⟨n, hb, List.mem_append_left _ List.mem_cons_self⟩)
-    (by simpa only [Cached.sideRecords, Array.toList_map] using List.mem_map_of_mem hd) hn'
-  unfold HoleOf
-  rw [show (fun e => ∃ c ∈ ds.toList, c.asHole = e) =
-      (· ∈ (Cached.sideRecords (some envS) ds).toList) from funext fun e => by
-    simp only [Cached.sideRecords, Array.toList_map, List.mem_map, Model.Solution.asHole_eq],
-    Model.Solution.asHole_eq]
-  exact this
-
-/-- **A model of a solved challenge is one of fewer declarations**, of the solution's and the
-challenge's, where none left out depends on an axiom or a hole. -/
-theorem IsModelOfSolved.anti {V : Type w} [SetTheory V] {modelS model : Name → List Nat → V}
-    {S S' C C' : Declaration → Prop} (h : IsModelOfSolved V modelS model S' C')
-    (hC : ∀ d, C d → C' d)
-    (outS : ∀ d, S' d → ¬ S d → ∀ a, ¬ AxiomOf S' d a)
-    (outC : ∀ d, C' d → ¬ C d → ∀ a, ¬ HoleOf C' d a) : IsModelOfSolved V modelS model S C := by
-  intro d hd hs
-  refine h d (hC d hd) fun a ha => ?_
-  have ha' : HoleOf C d a := AxiomOf.restrict (fun e he hne b hb => by
-    obtain ⟨c, hc, rfl⟩ := he
-    by_cases hc' : C c
-    · exact hne ⟨c, hc', rfl⟩
-    · exact outC c hc hc' b hb) ha ⟨d, hd, rfl⟩
-  refine ⟨(hs a ha').1, fun s hs' hn b hb => ?_⟩
-  by_cases hS' : S s
-  · exact (hs a ha').2 s hS' hn b (hb.restrict outS hS')
-  · exact absurd hb (outS s hs' hS' b)
+      IsModelOfSolved V modelS model (· ∈ dsS.toList) (· ∈ ds.toList) :=
+  isModelOfSolved_part V cfg hv ha pins dsS ds solution challenge (fun _ h => h)
+    (fun _ h hn => absurd h hn) (fun _ h => h) (fun _ h hn => absurd h hn)
 
 end ConLeche

@@ -740,9 +740,13 @@ theorem checkRecordC_pushes (mode : CheckMode) (J : Option Solution) (fe : FEnv)
 
 /-! ## The environment of an accepted stream -/
 
+theorem installs_solutionOf (cfg : Config) (justify : Option Env) (ds : Array Declaration) :
+    cfg.installs (solutionOf justify ds) = cfg.installs justify := by
+  cases justify <;> rfl
+
 theorem declsRun_env {J : Option Solution} {ds : List Declaration}
     {p q : Nat × FEnv} (h : DeclsRun cfg pins J ds p q) :
-    q.2.env = streamEnv ds p.2.env cfg.allowAxioms := by
+    q.2.env = streamEnv ds p.2.env (cfg.installs J) := by
   induction h with
   | nil p => rfl
   | @cons pd ds p p₁ q hstep rest ih =>
@@ -756,8 +760,8 @@ theorem declsRun_env {J : Option Solution} {ds : List Declaration}
 /-- **An accepted stream's environment is a function of the stream**, at every configuration. -/
 theorem checkDecls_env {ds : Array Declaration} {justify : Option Env}
     {env : Env} (h : checkDeclsWith cfg pins ds justify = .ok env) :
-    env = streamEnv (sideRecords justify ds).toList (allowAxioms := cfg.allowAxioms) := by
+    env = streamEnv (sideRecords justify ds).toList (allowAxioms := cfg.installs justify) := by
   obtain ⟨n, fe, r, -, rfl⟩ := checkDecls_run cfg h
-  exact declsRun_env r
+  rw [declsRun_env r, installs_solutionOf]; rfl
 
 end ConLeche.Cached

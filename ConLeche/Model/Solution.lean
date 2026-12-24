@@ -75,10 +75,11 @@ theorem solution_envModel_run (hv : cfg.mode = .verified) (ha : cfg.allowAxioms 
   rw [ha] at hpure
   have hndS : NodupNames feS.env := (declsRun_chain runS (PushChain.refl _)).2.2.1 List.nodup_nil
   have henv : feS.env = streamEnv (sideRecords none dsS).toList := by
-    rw [declsRun_env runS, ha]; rfl
+    rw [declsRun_env runS, installs_solutionOf]
+    show streamEnv _ Env.empty cfg.allowAxioms = _
+    rw [ha]
   -- the input's run
   have run' := DeclsRun.solvedRun hv run rfl EnvWF.empty
-  rw [ha] at run'
   obtain ⟨MS, -, hMS⟩ := pureRun_model (V := V) ConLeche.Model.indTier hpure FoldInv.empty
   refine solvedRun_model hMS hndS ?_ run' fun pd hpd block nP he b hb b' hb' => by
     subst he; exact recordMates_spec hpd hb hb'

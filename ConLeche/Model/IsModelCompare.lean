@@ -82,21 +82,16 @@ theorem compare_json_isModelOfSolved (V : Type w) [SetTheory V] {c s : String} {
   obtain ⟨_, _, h⟩ := h
   obtain ⟨pre, bC, rC, bS, rS, env, hpre, hbC, hpC, hbS, hpS, hS, hC⟩ :=
     Driver.runArgs_allow_compare_json_accept h
-  obtain ⟨modelS, model, hmS, hmC⟩ := isModelOfSolved_exists V _ rfl rfl _ _ _ hS hC
-  -- the declarations the preparation adds depend on no axiom, in either file
+  -- the declarations the preparation adds are the prelude's, of built-in constants
   have inPrep : ∀ {ds : Array Declaration} d, d ∈ ds.toList → d ∈ (preparePrelude pre ds).toList :=
     fun d hd => Array.mem_toList_iff.2
       (Frontend.mem_preparePrelude (pre := pre) (Array.mem_toList_iff.1 hd))
-  have added : ∀ {ds : Array Declaration} d, d ∈ (preparePrelude pre ds).toList → ¬ d ∈ ds.toList →
+  have added : ∀ {ds : Array Declaration}, ∀ d ∈ (preparePrelude pre ds).toList, ¬ d ∈ ds.toList →
       ∃ n ∈ d.names, n ∈ builtinNames := fun {ds} d hd hnd => by
     obtain ⟨extra, hex, hperm⟩ := Frontend.preparePrelude_perm pre ds
     exact builtinPreludeE_names hpre d
       (hex d ((List.mem_append.mp (hperm.mem_iff.mp hd)).resolve_left hnd))
-  have outS : ∀ d, d ∈ (preparePrelude pre rS.decls).toList → ¬ d ∈ rS.decls.toList →
-      ∀ a, ¬ AxiomOf (· ∈ (preparePrelude pre rS.decls).toList) d a := fun d hd hnd =>
-    Model.checkDecls_builtin rfl rfl hS hd (added d hd hnd)
-  refine ⟨bC, rC, bS, rS, hbC, hpC, hbS, hpS, modelS, model, hmS.anti inPrep outS,
-    hmC.anti inPrep outS fun d hd hnd =>
-      checkDeclsWith_builtin rfl rfl hC hd (added d hd hnd)⟩
+  exact ⟨bC, rC, bS, rS, hbC, hpC, hbS, hpS,
+    isModelOfSolved_part V _ rfl rfl _ _ _ hS hC inPrep added inPrep added⟩
 
 end ConLeche

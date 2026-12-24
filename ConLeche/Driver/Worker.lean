@@ -417,8 +417,8 @@ def checkModuleG {μ : Type → Type} [CheckerIO μ] (rd : OleanReads μ) (sp : 
     | .ok () =>
     let ds := w.reach.ctx ++ w.own
     let tIndex ← clockMs
-    let J ← CheckerIO.liftIO (if alone then Jobs.build cfg.allowAxioms ds
-      else pure (Jobs.plain cfg.allowAxioms ds))
+    let J ← CheckerIO.liftIO (if alone then Jobs.build cfg ds
+      else pure (Jobs.plain cfg ds))
     let tParse ← clockMs
     if pace.on then
       diagLine s!"con-leche: parse done: {w.own.size} records of module {m} after \

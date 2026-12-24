@@ -275,7 +275,7 @@ theorem worker_tail {sp : Roots} {R : Roots} {m : Name} {cfg : Cached.Config}
     {hs₀ hs₁ : HS}
     (hu : (readOtherValues R #[⟨m, w.home.frontier⟩] w.values w.own.toList
       w.home.valueCodes.toList : ModelIO _) fs hs₀ (.ok (.ok ())) hs₁)
-    (alone : Bool) (t0 tIndex tParse : Nat) (J : Jobs cfg.allowAxioms (w.reach.ctx ++ w.own)) :
+    (alone : Bool) (t0 tIndex tParse : Nat) (J : Jobs cfg (w.reach.ctx ++ w.own)) :
     ∀ v hs hs', (checkOleansG cfg pace t0 tIndex tParse jobs R #[⟨m, w.home.frontier⟩] J
         w.reach.ctx.size alone w.values : ModelIO _) fs hs (.ok v) hs' →
       ModelIO.AllOk (verdictG tag w.own.size t0 (w.reach.ctx ++ w.own) v who note uses) fs hs'
@@ -314,7 +314,7 @@ theorem worker_tail {sp : Roots} {R : Roots} {m : Name} {cfg : Cached.Config}
   · intro k hk hs
     simp only [Array.size_map, Array.size_append] at hk hs
     simp only [← Array.map_append, buildIndex_fill, Array.getElem_map]
-    rw [← J.hI]
+    rw [show (buildIndex cfg.allowAxioms (w.reach.ctx ++ w.own)).freeze = J.I from J.hI.symm]
     have hk' : k < (w.reach.ctx ++ w.own).size := by simpa using hk
     have := (hjobs k hs hk').1.run hk'
     rwa [J.hside] at this

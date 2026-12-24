@@ -453,7 +453,7 @@ theorem axiomRuleG_spec {cfg : Cached.Config} {ds : Array Declaration}
 
 /-- **What a job that passed establishes**, at the record holding its value. -/
 def JobFact (cfg : Cached.Config) {ds : Array Declaration} {justify : Option Env}
-    (J : Jobs cfg.allowAxioms ds justify) (F : Expr → Expr) (t : Nat) :
+    (J : Jobs cfg ds justify) (F : Expr → Expr) (t : Nat) :
     Prop :=
   ∀ ht : t < ds.size, recordJob cfg natOpPinSets J.side J.I t (fillDecl F ds[t]) = .ok ()
 
@@ -464,12 +464,12 @@ stands for. -/
   ∀ cv code, ds[t]? = some (.thmDecl cv (.bvar code)) → ∃ e, ValueAt sp fs values code e
 
 theorem JobFact.run {cfg : Cached.Config} {ds : Array Declaration} {justify : Option Env}
-    {J : Jobs cfg.allowAxioms ds justify}
+    {J : Jobs cfg ds justify}
     {F : Expr → Expr} {t : Nat} (h : JobFact cfg J F t) (ht : t < ds.size) :
     recordJob cfg natOpPinSets J.side J.I t (fillDecl F ds[t]) = .ok () := h ht
 
 theorem jobRun_ok {cfg : Cached.Config} {ds : Array Declaration} {justify : Option Env}
-    {J : Jobs cfg.allowAxioms ds justify}
+    {J : Jobs cfg ds justify}
     {t : Nat} {d : Declaration} (h : jobRun cfg J t d = .ok ()) :
     recordJob cfg natOpPinSets J.side J.I t d = .ok () := by
   unfold jobRun at h
@@ -479,7 +479,7 @@ theorem jobRun_ok {cfg : Cached.Config} {ds : Array Declaration} {justify : Opti
 
 /-- **One job's run.** -/
 theorem oleanJobRun_spec {cfg : Cached.Config} {ds : Array Declaration} {justify : Option Env}
-    {J : Jobs cfg.allowAxioms ds justify}
+    {J : Jobs cfg ds justify}
     {c : ValueCache} {t : Nat} {o : ValueCache × Except (CheckError × Nat) Unit}
     (hgood : ∀ md ∈ values, ∃ f r a, ModelIO.CanGive (readFiles sp md.name .private) fs (.ok f) ∧
       f.viewRegion .private = some (r, a) ∧ md.frontier.Good r)
@@ -544,7 +544,7 @@ theorem oleanJobRun_spec {cfg : Cached.Config} {ds : Array Declaration} {justify
 /-- **One job of the pool.** -/
 theorem oleanStep_spec {cfg : Cached.Config} {run : OleanRun} {pl : PoolLive} {ds : Array Declaration}
     {justify : Option Env}
-    {J : Jobs cfg.allowAxioms ds justify} {s : OleanWorker} {t : Nat} {o : OleanWorker × Except (CheckError × Nat) Unit}
+    {J : Jobs cfg ds justify} {s : OleanWorker} {t : Nat} {o : OleanWorker × Except (CheckError × Nat) Unit}
     (hgood : ∀ md ∈ values, ∃ f r a, ModelIO.CanGive (readFiles sp md.name .private) fs (.ok f) ∧
       f.viewRegion .private = some (r, a) ∧ md.frontier.Good r)
     (hc : CacheOK sp fs values s.cache)
@@ -562,7 +562,7 @@ theorem oleanStep_spec {cfg : Cached.Config} {run : OleanRun} {pl : PoolLive} {d
 snapshot's (`seed`). -/
 theorem oleanWorker_reach {cfg : Cached.Config} {run : OleanRun} {pl : PoolLive}
     {ds : Array Declaration} {justify : Option Env}
-    {J : Jobs cfg.allowAxioms ds justify} {seed : ValueCache}
+    {J : Jobs cfg ds justify} {seed : ValueCache}
     (hgood : ∀ md ∈ values, ∃ f r a, ModelIO.CanGive (readFiles sp md.name .private) fs (.ok f) ∧
       f.viewRegion .private = some (r, a) ∧ md.frontier.Good r)
     (hseed : CacheOK sp fs values seed) {s : OleanWorker}
@@ -597,7 +597,7 @@ theorem mapExcept_each {α β ε : Type} {f : α → ModelIO (Except ε β)} {fs
 with their values in place. -/
 theorem checkOleansG_jobs {cfg : Cached.Config} {pace : Pace}
     {t0 tIndex tParse jobs : Nat} {ds : Array Declaration} {justify : Option Env}
-    {J : Jobs cfg.allowAxioms ds justify} {start : Nat}
+    {J : Jobs cfg ds justify} {start : Nat}
     {alone : Bool} {seed : ValueCache}
     (hgood : ∀ md ∈ values, ∃ f r a, ModelIO.CanGive (readFiles sp md.name .private) fs (.ok f) ∧
       f.viewRegion .private = some (r, a) ∧ md.frontier.Good r)
@@ -622,7 +622,7 @@ with their values in place**, read with the solution the jobs read (`solutionOf`
 the solution do not look at a theorem's value (`buildIndex_fill`, `solutionOf_fill`). -/
 theorem checkOleansG_run {cfg : Cached.Config} {pace : Pace}
     {t0 tIndex tParse jobs : Nat} {ds : Array Declaration} {justify : Option Env}
-    {J : Jobs cfg.allowAxioms ds justify}
+    {J : Jobs cfg ds justify}
     (hgood : ∀ md ∈ values, ∃ f r a, ModelIO.CanGive (readFiles sp md.name .private) fs (.ok f) ∧
       f.viewRegion .private = some (r, a) ∧ md.frontier.Good r)
     {hs hs' : HS}
@@ -636,7 +636,7 @@ theorem checkOleansG_run {cfg : Cached.Config} {pace : Pace}
     (ds := ds.map (fillDecl (fillOf sp fs values))) (s := 0)
     (by simp [NodupNames, streamEnv, Env.empty]) (fun k hk _ => by
       have hk' : k < ds.size := by simpa using hk
-      rw [buildIndex_fill, solutionOf_fill, Array.getElem_map, ← J.hI, ← J.hside]
+      rw [installs_solutionOf, buildIndex_fill, solutionOf_fill, Array.getElem_map, ← J.hI, ← J.hside]
       exact (hfacts k (Nat.zero_le _) hk').1 hk')
     (ds.map (fillDecl (fillOf sp fs values))).size (Nat.zero_le _) (Nat.le_refl _)
   rw [List.take_of_length_le (by simp)] at hrun
@@ -646,7 +646,7 @@ theorem checkOleansG_run {cfg : Cached.Config} {pace : Pace}
 /-- **A closure's check passes only if the check phase and the axioms' check do.** -/
 theorem checkClosureG_ok {cfg : Cached.Config} {pace : Pace}
     {t0 tIndex tParse jobs : Nat} {ds : Array Declaration} {justify : Option Env}
-    {J : Jobs cfg.allowAxioms ds justify}
+    {J : Jobs cfg ds justify}
     (hgood : ∀ md ∈ values, ∃ f r a, ModelIO.CanGive (readFiles sp md.name .private) fs (.ok f) ∧
       f.viewRegion .private = some (r, a) ∧ md.frontier.Good r)
     {hs hs' : HS}
@@ -663,7 +663,7 @@ theorem checkClosureG_ok {cfg : Cached.Config} {pace : Pace}
 
 /-- **A closure's check accepts the records with their values in place.** -/
 theorem checkClosureG_accept {cfg : Cached.Config} {pace : Pace}
-    {t0 tIndex tParse jobs : Nat} {ds : Array Declaration} {J : Jobs cfg.allowAxioms ds}
+    {t0 tIndex tParse jobs : Nat} {ds : Array Declaration} {J : Jobs cfg ds}
     (hgood : ∀ md ∈ values, ∃ f r a, ModelIO.CanGive (readFiles sp md.name .private) fs (.ok f) ∧
       f.viewRegion .private = some (r, a) ∧ md.frontier.Good r)
     {hs hs' : HS}

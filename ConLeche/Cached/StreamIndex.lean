@@ -96,7 +96,7 @@ def FrozenIndex.view (F : FrozenIndex) (k : Nat) : FEnv :=
 the solution's index `J`, if any. -/
 def recordJob (cfg : Config) (pins : List NatOpPinSet) (J : Option Solution)
     (F : FrozenIndex) (k : Nat) (pd : Declaration) : Except CheckError Unit :=
-  match checkRecordC cfg.mode cfg.allowAxioms pins J (F.view k) pd (.init cfg) with
+  match checkRecordC cfg.mode (cfg.installs J) pins J (F.view k) pd (.init cfg) with
   | .ok _ => .ok ()
   | .error e => .error e
 

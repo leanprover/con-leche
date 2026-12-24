@@ -182,7 +182,7 @@ def compareG {μ : Type → Type} [CheckerIO μ] (r : CmpReq) (cfg : Cached.Conf
     (usedOf (some (r.solRoots.path, rdS)))
   hoistedNote hoistedS
   let tIndex ← clockMs
-  let JS ← CheckerIO.liftIO (Jobs.build cfg.allowAxioms recsS)
+  let JS ← CheckerIO.liftIO (Jobs.build cfg recsS)
   let tParse ← clockMs
   match ← checkClosureG cfg pace t0 tIndex tParse jobs rdS.roots rdS.values JS with
   | .error e =>
@@ -202,7 +202,7 @@ def compareG {μ : Type → Type} [CheckerIO μ] (r : CmpReq) (cfg : Cached.Conf
     return e.exitCode
   | .ok () =>
   let tIndexC ← clockMs
-  let JC ← CheckerIO.liftIO (Jobs.build cfg.allowAxioms recsC (some envS))
+  let JC ← CheckerIO.liftIO (Jobs.build cfg recsC (some envS))
   let tParseC ← clockMs
   match ← checkClosureG cfg pace t0 tIndexC tParseC jobs rdC.roots rdC.values JC with
   | .error e => verdictG modeTag rdC.decls.size t0 recsC (.error e) (uses := usesC)

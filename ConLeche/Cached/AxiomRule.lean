@@ -72,6 +72,11 @@ def NeedsSt.record (x : NeedsSt) (ci : ConstantInfo) : NeedsSt :=
   | .recInfo _ _ _ _ rules => rules.foldl (fun x r => (x.expr r.rhs).names [r.ctor]) x
   | _ => x
 
+/-- `sorryAx`'s declaration. -/
+def declaresSorry : Declaration → Bool
+  | .axiomDecl cv => cv.name == sorryAxName
+  | _ => false
+
 /-- **What a record mentions** (`Declaration.mentions`), one memoized walk. -/
 def declReads : Declaration → List Name
   | .axiomDecl cv | .quotDecl _ cv => (NeedsSt.expr ({}, #[]) cv.type).2.toList

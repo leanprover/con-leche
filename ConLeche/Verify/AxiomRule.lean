@@ -322,18 +322,20 @@ theorem nonStdAxiom_iff {d : Declaration} : nonStdAxiom d = false → nonStdAxio
   | _ => rfl
 
 /-- **Where the axioms' check passes, nothing a certified constant's check reads depends on a
-non-standard axiom**, the names of the input being declared once. -/
+non-standard axiom**, among declarations `D` of the input whose names the input declares once, but for
+non-standard axioms. -/
 theorem axiomRule_sound {cfg : Config} (ha : cfg.allowAxioms = true) {pins : List NatOpPinSet}
     {ds : Array Declaration} (h : axiomRule cfg pins ds = .ok ())
-    (once : ∀ d ∈ ds.toList, ∀ d' ∈ ds.toList, ∀ n, n ∈ d.names → n ∈ d'.names → d = d')
+    {D : Declaration → Prop} (hD : ∀ d, D d → d ∈ ds.toList)
+    (once : ∀ d, D d → ∀ d' ∈ ds.toList, ∀ n, n ∈ d.names → n ∈ d'.names →
+      nonStdAxiom d' = true ∨ d = d')
     {n : Name} (hn : n ∈ certNames pins)
-    {d : Declaration} (hd : d ∈ ds.toList) (hnd : n ∈ d.names) :
-    ∀ a, ¬ AxiomOf (· ∈ ds.toList) d a := by
+    {d : Declaration} (hd : D d) (hnd : n ∈ d.names) : ∀ a, ¬ AxiomOf D d a := by
   unfold axiomRule at h
   rw [ite_eq_left ha] at h
   obtain ⟨S, w⟩ := axiomRuleGo_sound (ds := ds) (idx := declIndex ds) (pins := pins)
     (ops := builtinNames) (S := {}) (Prod.ext rfl h)
-  have stored : ∀ {m : Name} {e : Declaration}, S.contains m = true → e ∈ ds.toList → m ∈ e.names →
+  have stored : ∀ {m : Name} {e : Declaration}, S.contains m = true → D e → m ∈ e.names →
       nonStdAxiom e = false ∧ ∀ k ∈ declReads e, (declIndex ds)[k]?.isSome = true →
         S.contains k = true := by
     intro m e hm he hme
@@ -342,9 +344,10 @@ theorem axiomRule_sound {cfg : Config} (ha : cfg.allowAxioms = true) {pins : Lis
     · obtain ⟨e'', h2', hme'⟩ := declIndex_sound h1
       rw [h2] at h2'
       cases h2'
-      obtain rfl := once e he e' (Array.mem_toList_iff.mpr (Array.mem_of_getElem? h2)) m hme hme'
-      exact ⟨h3, h4⟩
-  have main : ∀ e a, AxiomOf (· ∈ ds.toList) e a → e ∈ ds.toList →
+      rcases once e he e' (Array.mem_toList_iff.mpr (Array.mem_of_getElem? h2)) m hme hme' with h | rfl
+      · rw [h3] at h; exact nomatch h
+      · exact ⟨h3, h4⟩
+  have main : ∀ e a, AxiomOf D e a → D e →
       ¬ ∃ m ∈ e.names, S.contains m = true := by
     intro e a hax
     induction hax with
@@ -356,9 +359,9 @@ theorem axiomRule_sound {cfg : Config} (ha : cfg.allowAxioms = true) {pins : Lis
       rintro he ⟨m, hme, hm⟩
       obtain ⟨k, hk, hk'⟩ := hm'
       exact ih he' ⟨k, hk', (stored hm he hme).2 k (mentions_declReads k hk)
-        (declIndex_complete he' hk')⟩
+        (declIndex_complete (hD _ he') hk')⟩
   intro a hax
   exact main d a hax hd ⟨n, hnd, w.start n hn
-    (declIndex_complete hd hnd)⟩
+    (declIndex_complete (hD d hd) hnd)⟩
 
 end ConLeche.Verify

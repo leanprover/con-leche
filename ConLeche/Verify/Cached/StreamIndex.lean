@@ -462,15 +462,15 @@ theorem viewTwin {pre rest : List Declaration} {I : StreamIndex} (hI : IndexSpec
 /-- **Every job from position `s` on passing is an accepting run from the environment of the
 records before `s`**, position by position, where the names of those records are distinct. -/
 theorem jobs_run_from {J : Option Solution} {ds : Array Declaration} {s : Nat}
-    (hnd : NodupNames (streamEnv (ds.toList.take s) (allowAxioms := cfg.allowAxioms)))
+    (hnd : NodupNames (streamEnv (ds.toList.take s) (allowAxioms := cfg.installs J)))
     (h : ∀ k (hk : k < ds.size), s ≤ k →
-      recordJob cfg pins J (buildIndex cfg.allowAxioms ds).freeze k ds[k] = .ok ()) :
+      recordJob cfg pins J (buildIndex (cfg.installs J) ds).freeze k ds[k] = .ok ()) :
     ∀ k, s ≤ k → k ≤ ds.size → ∃ fe,
       DeclsRun cfg pins J ((ds.toList.take k).drop s)
-        (s, mkFEnv (streamEnv (ds.toList.take s) (allowAxioms := cfg.allowAxioms)))
+        (s, mkFEnv (streamEnv (ds.toList.take s) (allowAxioms := cfg.installs J)))
         (k, fe) ∧
-      PushChain (streamEnv (ds.toList.take s) (allowAxioms := cfg.allowAxioms)) fe ∧
-      fe = mkFEnv (streamEnv (ds.toList.take k) (allowAxioms := cfg.allowAxioms)) := by
+      PushChain (streamEnv (ds.toList.take s) (allowAxioms := cfg.installs J)) fe ∧
+      fe = mkFEnv (streamEnv (ds.toList.take k) (allowAxioms := cfg.installs J)) := by
   intro k hsk
   obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hsk
   clear hsk
@@ -487,22 +487,22 @@ theorem jobs_run_from {J : Option Solution} {ds : Array Declaration} {s : Nat}
     have hk' : k < ds.size := by omega
     have hkl : (ds.toList.take k).length = k := by simp; omega
     have hsplit : ds.toList.take k ++ ds.toList.drop k = ds.toList := List.take_append_drop k _
-    have hI : IndexSpec cfg.allowAxioms (ds.toList.take k ++ ds.toList.drop k)
-        (buildIndex cfg.allowAxioms ds) := by
+    have hI : IndexSpec (cfg.installs J) (ds.toList.take k ++ ds.toList.drop k)
+        (buildIndex (cfg.installs J) ds) := by
       rw [hsplit]; exact buildIndex_spec ds
-    have hnd' : ((recsConsts cfg.allowAxioms (ds.toList.take k)).map (·.name)).Nodup := by
+    have hnd' : ((recsConsts (cfg.installs J) (ds.toList.take k)).map (·.name)).Nodup := by
       have hN : NodupNames fe.env := hchain.2.2.1 hnd
-      have hc : fe.env.consts = (recsConsts cfg.allowAxioms (ds.toList.take k)).reverse := by
+      have hc : fe.env.consts = (recsConsts (cfg.installs J) (ds.toList.take k)).reverse := by
         rw [hfe]
-        show (streamEnv (ds.toList.take k) (allowAxioms := cfg.allowAxioms)).consts = _
+        show (streamEnv (ds.toList.take k) (allowAxioms := cfg.installs J)).consts = _
         simpa [Env.empty] using streamEnv_consts (ds.toList.take k) Env.empty
       unfold NodupNames at hN
       rw [hc, List.map_reverse] at hN
       exact (List.reverse_perm _).nodup_iff.mp hN
-    have ht : Twin fe ((buildIndex cfg.allowAxioms ds).freeze.view k) := hkl ▸ viewTwin hI hfe hnd'
+    have ht : Twin fe ((buildIndex (cfg.installs J) ds).freeze.view k) := hkl ▸ viewTwin hI hfe hnd'
     have hjob := h k hk' hsk
     unfold recordJob at hjob
-    rcases checkRecordC_twin (mode := cfg.mode) (allow := cfg.allowAxioms) pins J ht ds[k]
+    rcases checkRecordC_twin (mode := cfg.mode) (allow := cfg.installs J) pins J ht ds[k]
         (.init cfg) with
       ⟨e, -, h₂⟩ | ⟨a₁, a₂, s', h₁, h₂, L', Q', rfl, rfl⟩
     · rw [h₂] at hjob; exact nomatch hjob
@@ -518,7 +518,7 @@ theorem jobs_run_from {J : Option Solution} {ds : Array Declaration} {s : Nat}
       have hchain' :=
         checkRecordC_push (pins := pins) cfg.mode J hchain ds[k] (.init cfg) _ s' h₁
       have hfe' : FEnv.pushDelta L' Q' fe =
-          mkFEnv (streamEnv (ds.toList.take (k + 1)) (allowAxioms := cfg.allowAxioms)) := by
+          mkFEnv (streamEnv (ds.toList.take (k + 1)) (allowAxioms := cfg.installs J)) := by
         rw [hpush, hfe, pushDelta_mkFEnv, hL]
         congr 1
         simp [streamEnv, List.foldl_append]
@@ -531,10 +531,11 @@ checks as they are (`sideRecords`) and that pass the axioms' check. -/
 theorem checkDecls_of_jobs {ds : Array Declaration} {justify : Option Env}
     (hds : sideRecords justify ds = ds)
     (h : ∀ k (hk : k < ds.size), recordJob cfg pins (solutionOf justify ds)
-      (buildIndex cfg.allowAxioms ds).freeze k ds[k] = .ok ())
+      (buildIndex (cfg.installs justify) ds).freeze k ds[k] = .ok ())
     (hr : axiomRule cfg pins ds = .ok ()) :
     checkDeclsWith cfg pins ds justify =
-      .ok (streamEnv ds.toList (allowAxioms := cfg.allowAxioms)) := by
+      .ok (streamEnv ds.toList (allowAxioms := cfg.installs justify)) := by
+  rw [← installs_solutionOf cfg justify ds] at h ⊢
   obtain ⟨fe, hrun, -, hfe⟩ := jobs_run_from (s := 0) (by simp [NodupNames, streamEnv, Env.empty])
     (fun k hk _ => h k hk) ds.size (Nat.zero_le _) (Nat.le_refl _)
   rw [List.take_of_length_le (by simp)] at hrun hfe
@@ -567,6 +568,10 @@ theorem checkDecls_of_jobs_from {ctx own : Array Declaration}
       streamEnv own.toList (streamEnv ctx.toList (allowAxioms := cfg.allowAxioms))
         cfg.allowAxioms := by
     simp [streamEnv, List.foldl_append]
+  have hrun : DeclsRun cfg pins none own.toList
+      (ctx.size, mkFEnv (streamEnv ctx.toList (allowAxioms := cfg.allowAxioms)))
+      ((ctx ++ own).size, fe) := hrun
+  have hfe : fe = mkFEnv (streamEnv (ctx ++ own).toList (allowAxioms := cfg.allowAxioms)) := hfe
   rw [hfe, he, Array.size_append] at hrun
   exact hrun
 

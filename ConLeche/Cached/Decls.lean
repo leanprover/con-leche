@@ -43,7 +43,7 @@ variable (cfg : Config)
 the position and the index; a failure is tagged with the position. -/
 def declStep (pins : List NatOpPinSet) (J : Option Solution) (p : Nat × FEnv)
     (pd : Declaration) : Except (CheckError × Nat) (Nat × FEnv) :=
-  match checkRecordC cfg.mode cfg.allowAxioms pins J p.2 pd (.init cfg) with
+  match checkRecordC cfg.mode (cfg.installs J) pins J p.2 pd (.init cfg) with
   | .ok (fe', _) => .ok (p.1 + 1, fe')
   | .error e => .error (e, p.1)
 
@@ -61,9 +61,9 @@ theorem declStep_ok {cfg : Config} {pins : List NatOpPinSet}
     {J : Option Solution} {p q : Nat × FEnv}
     {pd : Declaration} (h : declStep cfg pins J p pd = .ok q) :
     ∃ fe' s', q = (p.1 + 1, fe') ∧
-      checkRecordC cfg.mode cfg.allowAxioms pins J p.2 pd (.init cfg) = .ok (fe', s') := by
+      checkRecordC cfg.mode (cfg.installs J) pins J p.2 pd (.init cfg) = .ok (fe', s') := by
   unfold declStep at h
-  cases hs : checkRecordC cfg.mode cfg.allowAxioms pins J p.2 pd (.init cfg) with
+  cases hs : checkRecordC cfg.mode (cfg.installs J) pins J p.2 pd (.init cfg) with
   | error e => rw [hs] at h; exact nomatch h
   | ok r =>
     obtain ⟨fe', s₁⟩ := r
