@@ -17,7 +17,7 @@ the twins of `ConLeche/Cached/IndBlock.lean` and `ConLeche/Cached/IndTail.lean`.
 namespace ConLeche
 
 variable {m : Type -> Type} [Monad m] [MonadExceptOf CheckError m]
-variable (mode : CheckMode)
+variable (cfg : CoreConfig)
 
 /-! ## The structure-shaped block's reference checks
 

@@ -854,11 +854,80 @@ def natOpEquations (d : Nat) (c : Name) : List (Expr × Expr) :=
     [(ap2 c z y, bT), (ap2 c (s x) z, bF), (ap2 c (s x) (s y), ap2 c x y)]
   else []
 
+/-! ## The maximum `Nat` size
+
+The official kernel refuses a `Nat` numeral larger than a byte bound
+(`g_nat_max_size`, `LEAN_NAT_MAX_SIZE`, default 128 MiB;
+`src/kernel/type_checker.cpp`, lean4#14849) at the four places one
+enters or grows: a literal it infers (`infer_lit`), the results of
+`Nat.succ`, `Nat.add`, `Nat.sub` and `Nat.mul` (`reduce_nat`,
+`reduce_bin_nat_op`, measured after computing: their operands are
+bounded already), and `Nat.pow` and `Nat.shiftLeft` (`reduce_pow`,
+`reduce_shiftLeft`, estimated from the operands before computing: the
+result can be exponentially larger).  Those two also refuse a second
+argument above `UINT_MAX`.  Each refusal is a kernel exception, so the
+declaration is rejected; here it is `.invalid` (exit 1).
+
+The bound is part of the core's configuration (`CoreConfig.maxNatSize`), and the specification
+refuses where the cached core does.  The rules below are stated by the operation's name, as
+`natOpResult` is; the cached core's fast form over `NatBinOp` (`natOpRefusal`,
+`ConLeche/Cached/StateC.lean`) is proved equal. -/
+
+/-- The official kernel's size of a numeral in bytes
+(`lean_nat_size_in_bytes`): one machine word for a scalar, the limbs
+for a GMP number — 8 bytes per started 64 bits, and at least 8. -/
+def natSizeBytes (n : Nat) : Nat := 8 * (n.log2 / 64 + 1)
+
+/-- The largest exponent / shift amount the official kernel evaluates
+(`get_count_arg`: it must fit in a 32-bit unsigned integer). -/
+def natCountMax : Nat := 4294967295
+
+/-- Official's `check_nat_size` message. -/
+def natNumeralTooBig : CheckError :=
+  .invalid "the kernel refused a `Nat` numeral because its size exceeds the maximum; \
+    raise it with --max-nat-size"
+
+/-- Official's `get_count_arg` message. -/
+def natCountTooBig (op : String) : CheckError :=
+  .invalid s!"the kernel refused to evaluate `{op}` because its second argument does not fit \
+    in a 32-bit unsigned integer"
+
+/-- Official's `reduce_pow` message. -/
+def natPowTooBig : CheckError :=
+  .invalid "the kernel refused to evaluate `Nat.pow` because the result would \
+    exceed the maximum numeral size; raise it with --max-nat-size"
+
+/-- **The refusal before computing** `c a b` at the maximum size `maxNatSize`
+(official `reduce_pow`, `reduce_shiftLeft`): `none` lets the operation
+compute.  `a ^ b` has at most `natSizeBytes a * b` bytes, and a base
+`≤ 1` gives `0` or `1`; `a <<< b` has about `natSizeBytes a + b / 8`
+bytes, and `0 <<< b = 0`. -/
+def natNameRefusal (maxNatSize : Nat) (c : Name) (a b : Nat) : Option CheckError :=
+  if c = natPowName then
+    if b > natCountMax then some (natCountTooBig "Nat.pow")
+    else if a > 1 && b != 0 && natSizeBytes a > maxNatSize / b then some natPowTooBig
+    else none
+  else if c = natShiftLeftName then
+    if a = 0 then none
+    else if b > natCountMax then some (natCountTooBig "Nat.shiftLeft")
+    else if natSizeBytes a + b / 8 + 1 > maxNatSize then some natNumeralTooBig
+    else none
+  else none
+
+/-- **The refusal after computing** (official `reduce_bin_nat_op`'s
+`check_size`): the result `x` of `c`, a `Nat.add`, `Nat.sub` or
+`Nat.mul`, is a numeral above the maximum size. -/
+def natNameResultRefused (maxNatSize : Nat) (c : Name) (x : Expr) : Bool :=
+  if c = natAddName ∨ c = natSubName ∨ c = natMulName then
+    match x with
+    | .lit (.natVal n) => natSizeBytes n > maxNatSize
+    | _ => false
+  else false
+
 /-- The reduct of op `c` on literal arguments (`pred` ignores the
-second slot): the computation itself, at any size.  The official
-kernel's maximum `Nat` size, which refuses a computation that would be too
-large, is the cached core's (`natOpRefusal`,
-`ConLeche/Cached/StateC.lean`). -/
+second slot): the computation itself, at any size.  The official kernel's
+maximum `Nat` size, which refuses a computation that would be too large,
+is `natNameRefusal` and `natNameResultRefused`, which `reduceNat` applies around it. -/
 def natOpResult (c : Name) (a b : Nat) : Option Expr :=
   if c = natPredName then some (.lit (.natVal (a - 1)))
   else if c = natAddName then some (.lit (.natVal (a + b)))

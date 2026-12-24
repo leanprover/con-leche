@@ -23,7 +23,7 @@ index (`FEnv`).
 namespace ConLeche
 
 variable {m : Type -> Type} [Monad m] [MonadExceptOf CheckError m]
-variable (mode : CheckMode)
+variable (cfg : CoreConfig)
 
 /-- **A non-standard axiom's record**, without `allowAxioms` (`--allow-axioms`) or with it: with
 it, the axiom is installed as an opaque constant is, except at a name the checker computes with
@@ -205,7 +205,7 @@ which justify the model's fixed meanings of the basis names.  The declaration th
 certificates in the environment before it (`checkStrCertPin`); after them, `String` is the
 structure the literal is a value of (`strTableOk`).  The mode is part of the signature
 although nothing reads it; every caller and every statement passes it. -/
-def checkDecl (_mode : CheckMode) (ops : CheckerOps m) (allowAxioms : Bool) (pins : List NatOpPinSet) (env : Env)
+def checkDecl (_cfg : CoreConfig) (ops : CheckerOps m) (allowAxioms : Bool) (pins : List NatOpPinSet) (env : Env)
     (d : Declaration) : m Env := do
   strGateBefore ops pins env d
   let env₂ ← checkDeclKind ops allowAxioms pins env d
@@ -218,7 +218,7 @@ def checkDecl (_mode : CheckMode) (ops : CheckerOps m) (allowAxioms : Bool) (pin
 environment. -/
 def checkDeclsPure (ops : CheckerOps m) (allowAxioms : Bool) (pins : List NatOpPinSet)
     (ds : List Declaration) : m Env :=
-  ds.foldlM (checkDecl mode ops allowAxioms pins) Env.empty
+  ds.foldlM (checkDecl cfg ops allowAxioms pins) Env.empty
 
 /-- **An accepting run of the pure fold, from any environment**: a chain of accepting
 `checkDecl` steps at the pure operations.  The pure fold is one from the

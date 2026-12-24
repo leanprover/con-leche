@@ -154,7 +154,7 @@ section Bodies
 /- The mode setting (`CheckMode`, `ConLeche/Kernel/Env.lean`):
 definitions below that mention `mode` take it as their first explicit
 argument (after the monad instances). -/
-variable (mode : CheckMode)
+variable (cfg : CoreConfig)
 
 /-- Literal acceleration (the official kernel's `reduceNat`, run in the
 `whnf` loop *before* delta-unfolding): pack `Nat.succ` applied to a
@@ -172,7 +172,9 @@ def reduceNat (r : CoreFns) (env : Env) (depth : Nat) (e : Expr) :
       -- missed packing here defeats the binary fast paths downstream,
       -- which then delta-grind the `brecOn` below-tower unarily
       match rawNatLit? (← r.whnf depth a) with
-      | some n => pure (some (.lit (.natVal (n + 1))))
+      | some n =>
+        if natSizeBytes (n + 1) > cfg.maxNatSize then throw natNumeralTooBig
+        else pure (some (.lit (.natVal (n + 1))))
       | none => pure none
     -- `ByteArray.size` on a byte array literal (official `reduce_byte_array_size`; a
     -- literal is read where its support is stored, as at its projection)
@@ -200,7 +202,17 @@ def reduceNat (r : CoreFns) (env : Env) (depth : Nat) (e : Expr) :
       match rawNatLit? (← r.whnf depth a) with
       | some n₁ =>
         match rawNatLit? (← r.whnf depth b) with
-        | some n₂ => pure (natOpResult c n₁ n₂)
+        | some n₂ =>
+          -- the maximum `Nat` size (official `reduce_pow`, `reduce_shiftLeft`,
+          -- `reduce_bin_nat_op`): refused before computing, or by the computed result's size
+          match natNameRefusal cfg.maxNatSize c n₁ n₂ with
+          | some err => throw err
+          | none =>
+            match natOpResult c n₁ n₂ with
+            | some x =>
+              if natNameResultRefused cfg.maxNatSize c x then throw natNumeralTooBig
+              else pure (some x)
+            | none => pure none
         | none => pure none
       | none => pure none
     -- `ByteArray.getAsNat!` on a byte array literal and a `Nat` literal (official
@@ -520,7 +532,7 @@ def structUnitCert (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
 type whnfs to a `∀` whose domain is defeq to the λ's, and the λ's body
 is pointwise the application of `b`.  The λ is then `b`'s eta-expansion
 (soundness: `SetTheory.lam_eta`). -/
-def etaCert (mode : CheckMode) (r : CoreFns) (_env : Env) (depth : Nat)
+def etaCert (cfg : CoreConfig) (r : CoreFns) (_env : Env) (depth : Nat)
     (ty₁ body₁ : Expr) (b : Expr) :
     CheckM Bool := do
   -- `b`'s head is no λ and no `let` (task #342 L18: its io claim is then
@@ -535,7 +547,7 @@ def etaCert (mode : CheckMode) (r : CoreFns) (_env : Env) (depth : Nat)
           (body₁.instantiate1 (.fvar depth ty₁))
           (.app b (.fvar depth ty₁)) do return false
       -- Task #342 S0: the λ/η tax (T2)
-      if mode.verifiedChecks then
+      if cfg.verifiedChecks then
         unless ← r.defeq (depth + 1)
             (← r.infer (depth + 1)
               (body₁.instantiate1 (.fvar depth ty₁)))
@@ -665,7 +677,7 @@ def majorToCtor (r : CoreFns) (env : Env) (depth : Nat)
                     -- check above) — gated off at the trusted mode, as
                     -- `certAtI mode (proofIrrelI ...)` gates its cached twin
                     -- (`ConLeche/Cached/CoreC.lean`).
-                    if ← (if mode.verifiedChecks then proofIrrel r depth fab major
+                    if ← (if cfg.verifiedChecks then proofIrrel r depth fab major
                         else pure true) then
                       pure fab
                     else pure major
@@ -784,16 +796,16 @@ official order fabricates `Eq.refl` from the type (`a ≡ b` by the
 def prepareMajor (r : CoreFns) (env : Env) (depth : Nat)
     (recName : Name) (isK : Bool) (rules : List RecRule) (major : Expr) : CheckM Expr := do
   if isK then
-    majorToCtor mode r env depth recName isK rules major
+    majorToCtor cfg r env depth recName isK rules major
   else
-    let majorE ← majorToCtor mode r env depth recName isK rules major
+    let majorE ← majorToCtor cfg r env depth recName isK rules major
     if isCtorApp env majorE && !majorE.isNatSuccApp then
       pure majorE
     else if ← majorIsProof r env depth rules majorE then
       pure majorE
     else
       let major₀ ← r.whnf depth majorE
-      majorToCtor mode r env depth recName isK rules (litToCtorIfNat env major₀)
+      majorToCtor cfg r env depth recName isK rules (litToCtorIfNat env major₀)
 
 /-- One iota step: the expression is a stored recursor applied to
 exactly its telescope (params, motives, minors, indices, major), the
@@ -834,7 +846,7 @@ def iotaRec (r : CoreFns) (env : Env) (depth : Nat) (e : Expr) :
           (Expr.peelPis (mI + 1) cv.type).isSome = true then
         -- the major's preparation (K rescue / whnf / literal / eta) in
         -- the official order — `prepareMajor`'s docstring
-        let major ← prepareMajor mode r env depth c isK rules
+        let major ← prepareMajor cfg r env depth c isK rules
           (args.getD mI (.bvar 0))
         match major.getAppFn with
         | .const cj usj =>
@@ -869,7 +881,7 @@ def iotaRec (r : CoreFns) (env : Env) (depth : Nat) (e : Expr) :
                 -- family (task #342 (r1)), off at the trusted mode as its
                 -- cached twin gates the whole case-3 decision through
                 -- `certAtI mode (do ...)` (`ConLeche/Cached/CoreC.lean`)
-                if ← (if mode.verifiedChecks then
+                if ← (if cfg.verifiedChecks then
                     (iotaCaseAt r.whnf env.find? isK induct cmp.1 >>= fun c3 => if c3 then do
                       if Level.isEquivList usj cmp.1 then
                         if ← defEqList r env depth (margs.take cnP) cmp.2 then
@@ -909,9 +921,9 @@ reduct's value is unknown where `f x⃗` is a proof.  Official compares no
 type here. -/
 def recEtaTele (r : CoreFns) (env : Env) : Nat → Nat → Expr → Expr → CheckM (Option Expr)
   | 0, depth, f, T => do
-    match ← iotaRec mode r env depth f with
+    match ← iotaRec cfg r env depth f with
     | some e =>
-      if mode.verifiedChecks then
+      if cfg.verifiedChecks then
         if ← r.defeq depth (← r.infer depth e) T then pure (some e)
         else pure none
       else pure (some e)
@@ -939,7 +951,7 @@ def recEtaCert (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
   match recEtaPartial env b with
   | some k =>
     let tb ← r.inferIO depth b
-    match ← recEtaTele mode r env k depth b tb with
+    match ← recEtaTele cfg r env k depth b tb with
     | some lam => r.defeq depth a lam
     | none => pure false
   | none => pure false
@@ -950,8 +962,8 @@ is `etaCert`), structural eta in either direction, unit-likeness, else
 proof irrelevance. -/
 def stuckIrrel (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
     CheckM Bool := do
-  if ← recEtaCert mode r env depth a b then pure true
-  else if ← recEtaCert mode r env depth b a then pure true
+  if ← recEtaCert cfg r env depth a b then pure true
+  else if ← recEtaCert cfg r env depth b a then pure true
   else if ← structEtaCert r env depth a b then pure true
   else if ← structEtaCert r env depth b a then pure true
   else if ← structUnitCert r env depth a b then pure true
@@ -1003,7 +1015,7 @@ def reduceProjCore (env : Env) (sn : Name) (i : Nat) (c : Expr) : Option Expr :=
             us.length = entry.levelParams.length then
           -- the certificate runs unconditionally at the verified mode;
           -- the trusted mode runs none (`projCertAt`).
-          if projCertAt env mode.verifiedChecks k args then
+          if projCertAt env cfg.verifiedChecks k args then
             some (args.getD (entry.numParams + i) (.bvar 0))
           else none
         else none
@@ -1038,7 +1050,7 @@ def whnfCoreBody (r : CoreFns) (env : Env) : Bool → Nat → Expr → CheckM Ex
         -- Task #342 S0: uniform β, no certificate
         r.whnfCore cheap depth (body.instantiate1 a)
       | f' => do
-        match ← iotaRec mode r env depth (.app f' a) with
+        match ← iotaRec cfg r env depth (.app f' a) with
         | some e'' => r.whnfCore cheap depth e''
         | none => pure (.app f' a)
     | .proj sn i pe => do
@@ -1052,7 +1064,7 @@ def whnfCoreBody (r : CoreFns) (env : Env) : Bool → Nat → Expr → CheckM Ex
       -- exponential on the self-check's `nestRoot_datF._f`,
       -- `tests/e2e/src/proj_stuck_struct.lean`).
       let c ← if cheap then r.whnfCore true depth pe else r.whnf depth pe
-      match reduceProjCore mode env sn i c with
+      match reduceProjCore cfg env sn i c with
       | some m' => r.whnfCore cheap depth m'
       | none => pure (.proj sn i pe)
     | .letE _ v b =>
@@ -1090,7 +1102,7 @@ once, with a hypothesis about `k`. -/
 def whnfStep (r : CoreFns) (env : Env) (depth : Nat)
     (k : Expr → CheckM Expr) (e : Expr) : CheckM Expr := do
   let e₁ ← r.whnfCore false depth e
-  match ← reduceNat r env depth e₁ with
+  match ← reduceNat cfg r env depth e₁ with
   | some e₂ => if e₂.isLit then pure e₂ else k e₂
   | none =>
     match unfoldDefinition env e₁ with
@@ -1103,7 +1115,7 @@ pure knot is a least fixed point, so a chain of steps either answers or
 diverges.  The cached loop (`whnfLoopI`, `ConLeche/Cached/CoreC.lean`)
 iterates the step in place, on a budget of its own. -/
 def whnfBody (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
-  fun depth e => whnfStep r env depth (r.whnf depth) e
+  fun depth e => whnfStep cfg r env depth (r.whnf depth) e
 
 /-- Ensure `e` (the type of some expression) is a sort, returning its
 level. -/
@@ -1197,8 +1209,11 @@ def inferBody (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
         unless us.length = cv.levelParams.length do
           throw (.invalid s!"incorrect number of universe levels for {n}")
         pure (cv.type.instantiateLevelParams cv.levelParams us)
-    | .lit (.natVal _) => do
-      if natLitStored env then pure (.const natName [])
+    | .lit (.natVal n) => do
+      if natLitStored env then
+        -- a numeral entering the checker is bounded by `maxNatSize` too (official `infer_lit`)
+        if natSizeBytes n > cfg.maxNatSize then throw natNumeralTooBig
+        else pure (.const natName [])
       else throw (.invalid "Nat literal without the Nat basis declarations")
     | .lit (.strVal _) => do
       -- a string literal types as `String` (the reference kernels'
@@ -1309,8 +1324,11 @@ def inferBodyIO (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
         unless us.length = cv.levelParams.length do
           throw (.invalid s!"incorrect number of universe levels for {n}")
         pure (cv.type.instantiateLevelParams cv.levelParams us)
-    | .lit (.natVal _) => do
-      if natLitStored env then pure (.const natName [])
+    | .lit (.natVal n) => do
+      if natLitStored env then
+        -- a numeral entering the checker is bounded by `maxNatSize` too (official `infer_lit`)
+        if natSizeBytes n > cfg.maxNatSize then throw natNumeralTooBig
+        else pure (.const natName [])
       else throw (.invalid "Nat literal without the Nat basis declarations")
     | .lit (.strVal _) => do
       if strLitStored env && strTableOk env then pure (.const stringName [])
@@ -1415,7 +1433,7 @@ innermost one, which is always sound. -/
 two λ-telescopes at the verified mode their FULL-grade types. -/
 def defeqBindersInner (r : CoreFns) (lam : Bool) (depth : Nat) (b₁ b₂ : Expr) : CheckM Bool := do
   unless ← r.defeq (depth + 1) b₁ b₂ do return false
-  if lam && mode.verifiedChecks then
+  if lam && cfg.verifiedChecks then
     unless ← r.defeq (depth + 1) (← r.infer (depth + 1) b₁)
         (← r.infer (depth + 1) b₂) do return false
   pure true
@@ -1448,7 +1466,7 @@ def defeqBinders (r : CoreFns) (lam : Bool) :
     | fuel + 1, some (ty₁', body₁', ty₂', body₂') =>
       defeqBinders r lam fuel (depth + 1) fvs' ty₁' body₁' ty₂' body₂'
     | _, _ =>
-      defeqBindersInner mode r lam depth (body₁.instantiateList fvs')
+      defeqBindersInner cfg r lam depth (body₁.instantiateList fvs')
         (body₂.instantiateList fvs')
 
 /-- **The easy cases** (the official kernel's `quick_is_def_eq`): the
@@ -1468,10 +1486,10 @@ def quickDefEq (r : CoreFns) (depth : Nat) (a b : Expr) : CheckM (Option Bool) :
     pure (some ok)
   | .lit l₁, .lit l₂ => pure (some (l₁ == l₂))
   | .forallE ty₁ body₁, .forallE ty₂ body₂ => do
-    let ok ← defeqBinders mode r false bindersFuel depth [] ty₁ body₁ ty₂ body₂
+    let ok ← defeqBinders cfg r false bindersFuel depth [] ty₁ body₁ ty₂ body₂
     pure (some ok)
   | .lam ty₁ body₁, .lam ty₂ body₂ => do
-    let ok ← defeqBinders mode r true bindersFuel depth [] ty₁ body₁ ty₂ body₂
+    let ok ← defeqBinders cfg r true bindersFuel depth [] ty₁ body₁ ty₂ body₂
     pure (some ok)
   | _, _ => pure none
 
@@ -1529,7 +1547,7 @@ inductive DeltaStep where
 
 /-- The end of a lazy-delta step: `quick_is_def_eq` on the new pair. -/
 def deltaQuick (r : CoreFns) (depth : Nat) (a b : Expr) : CheckM DeltaStep := do
-  match ← quickDefEq mode r depth a b with
+  match ← quickDefEq cfg r depth a b with
   | some true => pure .eq
   | some false => pure .diff
   | none => pure (.cont a b)
@@ -1558,27 +1576,27 @@ def lazyDeltaStep (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
   | false, false => pure .unknown
   | true, false =>
     match strOfListExpand env b a with
-    | some b₂ => deltaQuick mode r depth a b₂
+    | some b₂ => deltaQuick cfg r depth a b₂
     | none =>
     match ← tryUnfoldProjApp r depth b with
-    | some b₂ => deltaQuick mode r depth a b₂
+    | some b₂ => deltaQuick cfg r depth a b₂
     | none =>
       match unfoldDefinition env a with
       | some a₂ => do
         let a₃ ← r.whnfCore true depth a₂
-        deltaQuick mode r depth a₃ b
+        deltaQuick cfg r depth a₃ b
       | none => pure .unknown
   | false, true =>
     match strOfListExpand env a b with
-    | some a₂ => deltaQuick mode r depth a₂ b
+    | some a₂ => deltaQuick cfg r depth a₂ b
     | none =>
     match ← tryUnfoldProjApp r depth a with
-    | some a₂ => deltaQuick mode r depth a₂ b
+    | some a₂ => deltaQuick cfg r depth a₂ b
     | none =>
       match unfoldDefinition env b with
       | some b₂ => do
         let b₃ ← r.whnfCore true depth b₂
-        deltaQuick mode r depth a b₃
+        deltaQuick cfg r depth a b₃
       | none => pure .unknown
   | true, true =>
     let ha := headHint env a
@@ -1587,13 +1605,13 @@ def lazyDeltaStep (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
       match unfoldDefinition env a with
       | some a₂ => do
         let a₃ ← r.whnfCore true depth a₂
-        deltaQuick mode r depth a₃ b
+        deltaQuick cfg r depth a₃ b
       | none => pure .unknown
     else if ReducibilityHint.lt ha hb then
       match unfoldDefinition env b with
       | some b₂ => do
         let b₃ ← r.whnfCore true depth b₂
-        deltaQuick mode r depth a b₃
+        deltaQuick cfg r depth a b₃
       | none => pure .unknown
     else if ← (if ReducibilityHint.sameRegular ha hb && sameConstHeads a b then
         defeqSpine r env depth a b else pure false) then pure .eq
@@ -1602,7 +1620,7 @@ def lazyDeltaStep (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
       | some a₂, some b₂ => do
         let a₃ ← r.whnfCore true depth a₂
         let b₃ ← r.whnfCore true depth b₂
-        deltaQuick mode r depth a₃ b₃
+        deltaQuick cfg r depth a₃ b₃
       | _, _ => pure .unknown
 
 /-- The outcome of the lazy-delta loop: a verdict, or the pair it got
@@ -1629,18 +1647,18 @@ def lazyDeltaReduction (eager : Bool) (r : CoreFns) (env : Env) (depth : Nat)
   | some v => pure (.verdict v)
   | none =>
   match ← (if eager || (!a.hasFvar && !b.hasFvar) then
-      reduceNat r env depth a else pure none) with
+      reduceNat cfg r env depth a else pure none) with
   | some a₂ => do
     let v ← r.defeq depth a₂ b
     pure (.verdict v)
   | none =>
   match ← (if eager || (!a.hasFvar && !b.hasFvar) then
-      reduceNat r env depth b else pure none) with
+      reduceNat cfg r env depth b else pure none) with
   | some b₂ => do
     let v ← r.defeq depth a b₂
     pure (.verdict v)
   | none =>
-  match ← lazyDeltaStep mode r env depth a b with
+  match ← lazyDeltaStep cfg r env depth a b with
   | .cont a' b' => lazyDeltaReduction eager r env depth a' b'
   | .eq => pure (.verdict true)
   | .diff => pure (.verdict false)
@@ -1655,13 +1673,13 @@ fields are compared; failing that, the scrutinees themselves.  A least
 fixed point, as `lazyDeltaReduction`. -/
 def lazyDeltaProjReduction (r : CoreFns) (env : Env) (depth : Nat)
     (sn : Name) (i : Nat) (a b : Expr) : CheckM Bool := do
-  match ← lazyDeltaStep mode r env depth a b with
+  match ← lazyDeltaStep cfg r env depth a b with
   | .cont a' b' => lazyDeltaProjReduction r env depth sn i a' b'
   | .eq => pure true
   | .diff | .unknown =>
-    match reduceProjCore mode env sn i a with
+    match reduceProjCore cfg env sn i a with
     | some x =>
-      match reduceProjCore mode env sn i b with
+      match reduceProjCore cfg env sn i b with
       | some y => r.defeq depth x y
       | none => r.defeq depth a b
     | none => r.defeq depth a b
@@ -1674,7 +1692,7 @@ def defeqProjPair (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
   match a, b with
   | .proj s₁ i₁ e₁, .proj s₂ i₂ e₂ =>
     if s₁ == s₂ && i₁ == i₂ then
-      lazyDeltaProjReduction mode r env depth s₁ i₁ e₁ e₂
+      lazyDeltaProjReduction cfg r env depth s₁ i₁ e₁ e₂
     else pure false
   | _, _ => pure false
 
@@ -1692,13 +1710,13 @@ def defeqStuck (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
   match a, b with
   | .fvar i ty₁, .fvar j ty₂ =>
     if i == j then pure true
-    else stuckIrrel mode r env depth (.fvar i ty₁) (.fvar j ty₂)
+    else stuckIrrel cfg r env depth (.fvar i ty₁) (.fvar j ty₂)
   | .const n us, .const n' us' =>
     if n = n' then do
       if Level.isEquivList us us' then
         pure true
-      else stuckIrrel mode r env depth (.const n us) (.const n' us')
-    else stuckIrrel mode r env depth (.const n us) (.const n' us')
+      else stuckIrrel cfg r env depth (.const n us) (.const n' us')
+    else stuckIrrel cfg r env depth (.const n us) (.const n' us')
   | .app f₁ a₁, .app f₂ a₂ => do
     -- Stuck applications: **spine-wise** congruence (the official
     -- kernel's `is_def_eq_app`, lean4lean's `isDefEqApp`, nanoda's
@@ -1711,20 +1729,20 @@ def defeqStuck (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
           (Expr.app f₂ a₂).getAppFn then
         if ← defEqList r env depth (Expr.app f₁ a₁).getAppArgs
             (Expr.app f₂ a₂).getAppArgs then pure true
-        else stuckIrrel mode r env depth (.app f₁ a₁) (.app f₂ a₂)
-      else stuckIrrel mode r env depth (.app f₁ a₁) (.app f₂ a₂)
-    else stuckIrrel mode r env depth (.app f₁ a₁) (.app f₂ a₂)
+        else stuckIrrel cfg r env depth (.app f₁ a₁) (.app f₂ a₂)
+      else stuckIrrel cfg r env depth (.app f₁ a₁) (.app f₂ a₂)
+    else stuckIrrel cfg r env depth (.app f₁ a₁) (.app f₂ a₂)
   -- One-sided λ: eta, else the stuck fallbacks.  (Two λs never get
   -- here: `quickDefEq` decides them.)
   | .lam ty₁ body₁, b₂ => do
-    if ← etaCert mode r env depth ty₁ body₁ b₂ then pure true
-    else stuckIrrel mode r env depth (.lam ty₁ body₁) b₂
+    if ← etaCert cfg r env depth ty₁ body₁ b₂ then pure true
+    else stuckIrrel cfg r env depth (.lam ty₁ body₁) b₂
   | a₁, .lam ty₂ body₂ => do
-    if ← etaCert mode r env depth ty₂ body₂ a₁ then pure true
-    else stuckIrrel mode r env depth a₁ (.lam ty₂ body₂)
+    if ← etaCert cfg r env depth ty₂ body₂ a₁ then pure true
+    else stuckIrrel cfg r env depth a₁ (.lam ty₂ body₂)
   -- Distinct whnf-stuck head symbols: only the stuck fallbacks can
   -- equate them; `false` is always sound.
-  | e₁, e₂ => stuckIrrel mode r env depth e₁ e₂
+  | e₁, e₂ => stuckIrrel cfg r env depth e₁ e₂
 
 /-- **The lazy comparison**: the official kernel's `is_def_eq_core` past
 its syntactic fast path and its eq-true clause, clause for clause except
@@ -1754,7 +1772,7 @@ construction); the long chains — the unfoldings — are iterations of the
 lazy loops. -/
 def defeqLazy (eager : Bool) (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
     CheckM Bool := do
-  match ← quickDefEq mode r depth a b with
+  match ← quickDefEq cfg r depth a b with
   | some v => pure v
   | none =>
   -- task #333: proof irrelevance on the UNREDUCED sides, before any
@@ -1762,21 +1780,21 @@ def defeqLazy (eager : Bool) (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr
   if ← propIrrel r env depth a b then pure true else
   let a' ← r.whnfCore true depth a
   let b' ← r.whnfCore true depth b
-  match ← quickDefEq mode r depth a' b' with
+  match ← quickDefEq cfg r depth a' b' with
   | some v => pure v
   | none =>
-  match ← lazyDeltaReduction mode eager r env depth a' b' with
+  match ← lazyDeltaReduction cfg eager r env depth a' b' with
   | .verdict v => pure v
   | .unknown a₁ b₁ =>
-  if ← defeqProjPair mode r env depth a₁ b₁ then pure true else
+  if ← defeqProjPair cfg r env depth a₁ b₁ then pure true else
   -- the full `whnfCore` can only differ from the cheap one where the
   -- cheap mode left a projection stuck, which is then the spine head
   -- (`whnfCore` stops there); without one, the restart's test
   -- would find both sides unchanged, so it is skipped (cost only)
-  if !a₁.headIsProj && !b₁.headIsProj then defeqStuck mode r env depth a₁ b₁ else
+  if !a₁.headIsProj && !b₁.headIsProj then defeqStuck cfg r env depth a₁ b₁ else
   let a₂ ← r.whnfCore false depth a₁
   let b₂ ← r.whnfCore false depth b₁
-  if a₂ == a₁ && b₂ == b₁ then defeqStuck mode r env depth a₁ b₁
+  if a₂ == a₁ && b₂ == b₁ then defeqStuck cfg r env depth a₁ b₁
   else r.defeq depth a₂ b₂
 
 /-- **The definitional-equality body** (the official kernel's
@@ -1810,18 +1828,18 @@ def defeqBody (eager : Bool) (r : CoreFns) (env : Env) : Nat → Expr → Expr �
     | some c =>
       let w ← r.whnf depth a
       match ctorHeadAgainst env c w with
-      | some true => defeqLazy mode eager r env depth w b
+      | some true => defeqLazy cfg eager r env depth w b
       | some false => pure false
-      | none => defeqLazy mode eager r env depth a b
+      | none => defeqLazy cfg eager r env depth a b
     | none =>
     match ctorTargetFor env eager b a with
     | some c =>
       let w ← r.whnf depth b
       match ctorHeadAgainst env c w with
-      | some true => defeqLazy mode eager r env depth a w
+      | some true => defeqLazy cfg eager r env depth a w
       | some false => pure false
-      | none => defeqLazy mode eager r env depth a b
-    | none => defeqLazy mode eager r env depth a b
+      | none => defeqLazy cfg eager r env depth a b
+    | none => defeqLazy cfg eager r env depth a b
 
 end Bodies
 

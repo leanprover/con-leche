@@ -19,7 +19,7 @@ Verification: `ConLeche.Verify.*` (inversions and claims) and
 namespace ConLeche
 
 variable {m : Type -> Type} [Monad m] [MonadExceptOf CheckError m]
-variable (mode : CheckMode)
+variable (cfg : CoreConfig)
 
 /-- Install one pinned basis declaration (duplicate-checked). -/
 def installBasisDecl (env : Env) (ci : ConstantInfo) : m Env := do

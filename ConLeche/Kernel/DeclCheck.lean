@@ -25,7 +25,7 @@ same functions.
 
 namespace ConLeche
 
-variable (mode : CheckMode)
+variable (cfg : CoreConfig)
 
 /-- Indexed `Expr.constsResolve` (same clauses, lookups through the
 index). -/
