@@ -1500,11 +1500,17 @@ axioms it depends on, which are those that Lean's `#print axioms` lists.
 No theorem covers `--allow-axioms` with `--olean --compare` or with the
 modular modes.
 
-The model chooses the value of each axiom, knowing only its type. An axiom
-about another axiom can therefore be false in the model. After
-`axiom n : Nat` and `axiom h : n = 5`, nothing is claimed about what uses `h`.
-Declare an axiom together with its property instead, as an element of a
-subtype: `axiom n : {n : Nat // n = 5}`. The type of `sorryAx` is empty in
+An axiom assumes only that its type is non-empty. For the theorem,
+`axiom n : T` therefore says as much as an axiom `h : Nonempty T` followed by
+`opaque n : T := Classical.choice h`
+([`satisfiable_nonempty`](ConLeche/Semantics/IsModelBasis.lean)): of the value
+of `n`, only its membership in `T` is claimed. A later axiom that describes
+this value can be false in the model. After `axiom n : Nat` and
+`axiom h : n = 5`, nothing is claimed about what uses `h`. Declare an axiom
+together with its property instead, as an element of a subtype:
+`axiom n : {n : Nat // n = 5}`.
+
+The type of `sorryAx` is empty in
 every model, so nothing is claimed about a declaration that uses it.
 
 The proof needs that a declaration checks alike in the whole environment and

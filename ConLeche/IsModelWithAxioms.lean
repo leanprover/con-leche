@@ -16,9 +16,13 @@ it (`ModelOf`), if the type of every non-standard axiom it depends on is non-emp
 * **Depends on** (`AxiomOf`) is what `#print axioms` lists: through every constant a declaration
   mentions, the proof of a theorem included, whatever the order of the declarations.  An axiom
   nothing uses, `sorryAx` above all, says nothing about any other declaration.
-* **The model chooses the value of an axiom.**  So a second axiom that describes the first one may
-  be false in it: of `axiom n : Nat` and `axiom h : n = 5`, nothing is claimed of what uses `h`.
-  An axiom with a property is better declared at a subtype, `axiom x : {n : Nat // n = 5}`.
+* **An axiom assumes that its type is non-empty, and nothing else.**  For data, `axiom n : T` says as
+  much here as `axiom h : Nonempty T` followed by `opaque n : T := Classical.choice h`: the condition is
+  the same (`satisfiable_nonempty`, `ConLeche/Semantics/IsModelBasis.lean`), and of the value of `n`, as
+  of any opaque constant, only its membership in `T` is claimed (`ModelOf`).
+* So the model chooses the value, and a later axiom that describes it may be false: of `axiom n : Nat`
+  and `axiom h : n = 5`, nothing is claimed of what uses `h`.  An axiom with a property is better
+  declared at a subtype, `axiom n : {n : Nat // n = 5}`.
 * The type of `sorryAx` is empty in every model of `Bool`, so nothing is claimed of a declaration
   that uses it.
 
