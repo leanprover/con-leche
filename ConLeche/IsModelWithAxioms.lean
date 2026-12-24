@@ -88,6 +88,18 @@ theorem AxiomOf.declared {d : Declaration} {a : ConstantVal} (h : AxiomOf D d a)
   | self ha => exact ⟨_, hd, ha⟩
   | mention hd' _ _ ih => exact ih hd'
 
+/-- **A dependence is one among fewer declarations**, where no declaration left out depends on an
+axiom. -/
+theorem AxiomOf.restrict {D' : Declaration → Prop} (hout : ∀ d, D' d → ¬ D d → ∀ a, ¬ AxiomOf D' d a)
+    {d : Declaration} {a : ConstantVal} (h : AxiomOf D' d a) : D d → AxiomOf D d a := by
+  induction h with
+  | self ha => exact fun _ => .self ha
+  | @mention d d' a hd' hm ha ih =>
+    intro _
+    by_cases hD : D d'
+    · exact .mention hD hm (ih hD)
+    · exact absurd ha (hout d' hd' hD a)
+
 /-- **Every declaration holds, or it depends on an axiom whose type is empty.** -/
 theorem isModelWithAxioms_iff_or : IsModelWithAxioms V model D ↔
     ∀ d, D d → (∀ c ∈ d.constants, ModelOf model c) ∨ ∃ a, AxiomOf D d a ∧ ¬ Satisfiable model a := by

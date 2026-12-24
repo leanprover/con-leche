@@ -57,16 +57,7 @@ out depends on an axiom. -/
 theorem IsModelWithAxioms.anti {V : Type w} [SetTheory V] {model : Name → List Nat → V}
     {D D' : Declaration → Prop} (h : IsModelWithAxioms V model D') (hsub : ∀ d, D d → D' d)
     (hout : ∀ d, D' d → ¬ D d → ∀ a, ¬ AxiomOf D' d a) : IsModelWithAxioms V model D := by
-  have key : ∀ d a, AxiomOf D' d a → D d → AxiomOf D d a := by
-    intro d a ha
-    induction ha with
-    | self ha => exact fun _ => .self ha
-    | @mention d d' a hd' hm ha ih =>
-      intro _
-      by_cases hD : D d'
-      · exact .mention hD hm (ih hD)
-      · exact absurd ha (hout d' hd' hD a)
-  exact fun d hd hs => h d (hsub d hd) fun a ha => hs a (key d a ha hd)
+  exact fun d hd hs => h d (hsub d hd) fun a ha => hs a (ha.restrict hout hd)
 
 /-- **An accepted file, axioms allowed, has a model as far as its axioms allow.**  The prelude's
 declarations, which are checked with the file's, depend on none. -/

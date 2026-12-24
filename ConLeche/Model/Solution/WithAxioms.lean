@@ -386,4 +386,45 @@ theorem isModelOfSolved_exists (V : Type w) [SetTheory V]
     rw [hset, Model.Solution.asHole_eq]
     exact hh
 
+/-- **No hole of a built-in constant's declaration**, in a challenge the checker accepts with axioms
+allowed. -/
+theorem checkDeclsWith_builtin {cfg : Cached.Config} (hv : cfg.mode = .verified)
+    (ha : cfg.allowAxioms = true) {pins : List NatOpPinSet} {ds : Array Declaration} {envS env : Env}
+    (h : checkDeclsWith cfg pins ds (some envS) = .ok env) {d : Declaration} (hd : d ∈ ds.toList)
+    (hb : ∃ n ∈ d.names, n ∈ builtinNames) : ∀ a, ¬ HoleOf (· ∈ ds.toList) d a := by
+  obtain ⟨_, _, run, hrule, -⟩ := Cached.checkDecls_run cfg h
+  have run' := Model.Solution.DeclsRun.solvedRun hv run rfl Semantics.EnvWF.empty
+  rw [ha] at run'
+  obtain ⟨n, hn, hb⟩ := hb
+  have hn' : n ∈ (Cached.sideRecord d).names := by
+    cases d <;> simp only [Cached.sideRecord] <;> first | exact hn | (split <;> exact hn)
+  have := Verify.axiomRule_sound ha hrule run'.pureRun.steps.declared_once
+    (List.mem_flatMap.mpr ⟨n, hb, List.mem_append_left _ List.mem_cons_self⟩)
+    (by simpa only [Cached.sideRecords, Array.toList_map] using List.mem_map_of_mem hd) hn'
+  unfold HoleOf
+  rw [show (fun e => ∃ c ∈ ds.toList, c.asHole = e) =
+      (· ∈ (Cached.sideRecords (some envS) ds).toList) from funext fun e => by
+    simp only [Cached.sideRecords, Array.toList_map, List.mem_map, Model.Solution.asHole_eq],
+    Model.Solution.asHole_eq]
+  exact this
+
+/-- **A model of a solved challenge is one of fewer declarations**, of the solution's and the
+challenge's, where none left out depends on an axiom or a hole. -/
+theorem IsModelOfSolved.anti {V : Type w} [SetTheory V] {modelS model : Name → List Nat → V}
+    {S S' C C' : Declaration → Prop} (h : IsModelOfSolved V modelS model S' C')
+    (hC : ∀ d, C d → C' d)
+    (outS : ∀ d, S' d → ¬ S d → ∀ a, ¬ AxiomOf S' d a)
+    (outC : ∀ d, C' d → ¬ C d → ∀ a, ¬ HoleOf C' d a) : IsModelOfSolved V modelS model S C := by
+  intro d hd hs
+  refine h d (hC d hd) fun a ha => ?_
+  have ha' : HoleOf C d a := AxiomOf.restrict (fun e he hne b hb => by
+    obtain ⟨c, hc, rfl⟩ := he
+    by_cases hc' : C c
+    · exact hne ⟨c, hc', rfl⟩
+    · exact outC c hc hc' b hb) ha ⟨d, hd, rfl⟩
+  refine ⟨(hs a ha').1, fun s hs' hn b hb => ?_⟩
+  by_cases hS' : S s
+  · exact (hs a ha').2 s hS' hn b (hb.restrict outS hS')
+  · exact absurd hb (outS s hs' hS' b)
+
 end ConLeche
