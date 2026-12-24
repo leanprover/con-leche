@@ -81,7 +81,7 @@ grind_pattern [conleche_grind] whnf_easy => (pureFns mode eager env).whnf d i
 theorem CSOK.whnf_hit {s : CState} {d : Nat} {i r : Expr}
     (hs : CSOK mode eager env s) (hl : s.whnfC[i]? = some r) (hw : Expr.WScoped d i) :
     (pureFns mode eager env).whnf d i = .ok r := by
-  exact hs.whnfC i r hl d hw.to_wscopedB
+  exact hs.plain.whnfC i r hl d hw.to_wscopedB
 grind_pattern [conleche_grind] CSOK.whnf_hit =>
   CSOK mode eager env s, s.whnfC[i]?, some r, (pureFns mode eager env).whnf d i
 
@@ -91,7 +91,7 @@ own trigger: `vcgen` proves a post's conjuncts one at a time, and the
 theorem CSOK.whnf_hit_ws (henv : EnvWF env) {s : CState} {d : Nat} {i r : Expr}
     (hs : CSOK mode eager env s) (hl : s.whnfC[i]? = some r) (hw : Expr.WScoped d i) :
     Expr.WScoped d r := by
-  exact whnf_WScoped henv (hs.whnfC i r hl d hw.to_wscopedB) hw
+  exact whnf_WScoped henv (hs.plain.whnfC i r hl d hw.to_wscopedB) hw
 grind_pattern [conleche_grind] CSOK.whnf_hit_ws =>
   CSOK mode eager env s, s.whnfC[i]?, Expr.WScoped d r
 
@@ -109,9 +109,9 @@ theorem CSOK.whnf_insert (henv : EnvWF env) {s : CState} {d : Nat} {i r : Expr}
     (hs : CSOK mode eager env s) (hw : Expr.WScoped d i)
     (h : whnfBody (pureFns mode eager env) env d i = .ok r) :
     CSOK mode eager env { s with whnfC := s.whnfC.insert i r } := by
-  exact { hs with
-    whnfC := HashMap.insert_backed hs.whnfC fun d' hd' => by
-      rw [whnf_depth_inv henv hd' hw.to_wscopedB, whnf_unfold]; exact h }
+  exact { hs with plain := { hs.plain with
+    whnfC := HashMap.insert_backed hs.plain.whnfC fun d' hd' => by
+      rw [whnf_depth_inv henv hd' hw.to_wscopedB, whnf_unfold]; exact h } }
 
 /-- The whnf memo wrapper simulates the pure whnf one unfolding
 on from its body.  `CSOK.whnf_insert` is in the `sym` list instantiated at
@@ -133,7 +133,7 @@ theorem memoEI_whnf_spec (henv : EnvWF env)
 theorem CSOK.infer_hit {s : CState} {d : Nat} {i r : Expr}
     (hs : CSOK mode eager env s) (hl : s.inferC[i]? = some r) (hw : Expr.WScoped d i) :
     (pureFns mode eager env).infer d i = .ok r := by
-  exact hs.inferC i r hl d hw.to_wscopedB
+  exact hs.plain.inferC i r hl d hw.to_wscopedB
 grind_pattern [conleche_grind] CSOK.infer_hit =>
   CSOK mode eager env s, s.inferC[i]?, some r, (pureFns mode eager env).infer d i
 
@@ -143,7 +143,7 @@ own trigger: `vcgen` proves a post's conjuncts one at a time, and the
 theorem CSOK.infer_hit_ws (henv : EnvWF env) {s : CState} {d : Nat} {i r : Expr}
     (hs : CSOK mode eager env s) (hl : s.inferC[i]? = some r) (hw : Expr.WScoped d i) :
     Expr.WScoped d r := by
-  exact inferTypeCore_WScoped henv (hs.inferC i r hl d hw.to_wscopedB) hw
+  exact inferTypeCore_WScoped henv (hs.plain.inferC i r hl d hw.to_wscopedB) hw
 grind_pattern [conleche_grind] CSOK.infer_hit_ws =>
   CSOK mode eager env s, s.inferC[i]?, Expr.WScoped d r
 
@@ -158,9 +158,9 @@ theorem CSOK.infer_insert (henv : EnvWF env) {s : CState} {d : Nat} {i r : Expr}
     (hs : CSOK mode eager env s) (hw : Expr.WScoped d i)
     (h : inferBody (pureFns mode eager env) env d i = .ok r) :
     CSOK mode eager env { s with inferC := s.inferC.insert i r } := by
-  exact { hs with
-    inferC := HashMap.insert_backed hs.inferC fun d' hd' => by
-      rw [inferTypeCore_depth_inv henv hd' hw.to_wscopedB, inferTypeCore_unfold]; exact h }
+  exact { hs with plain := { hs.plain with
+    inferC := HashMap.insert_backed hs.plain.inferC fun d' hd' => by
+      rw [inferTypeCore_depth_inv henv hd' hw.to_wscopedB, inferTypeCore_unfold]; exact h } }
 
 /-- The infer memo wrapper simulates the pure infer one unfolding
 on from its body. -/
@@ -185,7 +185,7 @@ depth-universal form through `inferTypeIO_depth_inv`. -/
 theorem CSOK.inferIO_hit {s : CState} {d : Nat} {i r : Expr}
     (hs : CSOK mode eager env s) (hl : s.inferIOC[i]? = some r) (hw : Expr.WScoped d i) :
     (pureFns mode eager env).inferIO d i = .ok r := by
-  exact hs.inferIOC i r hl d hw.to_wscopedB
+  exact hs.plain.inferIOC i r hl d hw.to_wscopedB
 grind_pattern [conleche_grind] CSOK.inferIO_hit =>
   CSOK mode eager env s, s.inferIOC[i]?, some r, (pureFns mode eager env).inferIO d i
 
@@ -195,7 +195,7 @@ own trigger: `vcgen` proves a post's conjuncts one at a time, and the
 theorem CSOK.inferIO_hit_ws (henv : EnvWF env) {s : CState} {d : Nat} {i r : Expr}
     (hs : CSOK mode eager env s) (hl : s.inferIOC[i]? = some r) (hw : Expr.WScoped d i) :
     Expr.WScoped d r := by
-  exact inferTypeIO_WScoped henv (hs.inferIOC i r hl d hw.to_wscopedB) hw
+  exact inferTypeIO_WScoped henv (hs.plain.inferIOC i r hl d hw.to_wscopedB) hw
 grind_pattern [conleche_grind] CSOK.inferIO_hit_ws =>
   CSOK mode eager env s, s.inferIOC[i]?, Expr.WScoped d r
 
@@ -212,9 +212,9 @@ theorem CSOK.inferIO_insert (henv : EnvWF env) {s : CState} {d : Nat} {i r : Exp
     (hs : CSOK mode eager env s) (hw : Expr.WScoped d i)
     (h : inferBodyIO (CoreFns.ioView (pureFns mode eager env)) env d i = .ok r) :
     CSOK mode eager env { s with inferIOC := s.inferIOC.insert i r } := by
-  exact { hs with
-    inferIOC := HashMap.insert_backed hs.inferIOC fun d' hd' => by
-      rw [inferTypeIO_depth_inv henv hd' hw.to_wscopedB, inferTypeIO_unfold]; exact h }
+  exact { hs with plain := { hs.plain with
+    inferIOC := HashMap.insert_backed hs.plain.inferIOC fun d' hd' => by
+      rw [inferTypeIO_depth_inv henv hd' hw.to_wscopedB, inferTypeIO_unfold]; exact h } }
 
 /-- The io memo wrapper simulates the pure io slot one unfolding
 on from its body. -/
@@ -237,7 +237,7 @@ theorem CSOK.defeq_hit {s : CState} {d : Nat} {a b : Expr} {r : Bool}
     (hs : CSOK mode eager env s) (hl : s.defeqC[(a, b)]? = some r) (hwa : Expr.WScoped d a)
     (hwb : Expr.WScoped d b) :
     (pureFns mode eager env).defeq d a b = .ok r := by
-  exact hs.defeqC a b r hl d hwa.to_wscopedB hwb.to_wscopedB
+  exact hs.plain.defeqC a b r hl d hwa.to_wscopedB hwb.to_wscopedB
 grind_pattern [conleche_grind] CSOK.defeq_hit =>
   CSOK mode eager env s, s.defeqC[(a, b)]?, some r, (pureFns mode eager env).defeq d a b
 
@@ -253,14 +253,14 @@ theorem CSOK.defeq_insert (henv : EnvWF env) {s : CState} {d : Nat} {a b : Expr}
     (h : defeqBody mode eager (pureFns mode eager env) env d a b = .ok r) :
     CSOK mode eager env { s with defeqC := s.defeqC.insert (a, b) r } := by
   -- the clause is curried in the key pair
-  exact { hs with
+  exact { hs with plain := { hs.plain with
     defeqC := fun a' b' r' => HashMap.insert_backed
-      (P := fun k r => ∀ d, k.1.wscopedB d = true → k.2.wscopedB d = true →
+      (P := fun (k : Expr × Expr) r => ∀ d, k.1.wscopedB d = true → k.2.wscopedB d = true →
         isDefEqCore mode eager env d k.1 k.2 = .ok r)
-      (fun k v => hs.defeqC k.1 k.2 v) (fun d' hda' hdb' => by
+      (fun k v => hs.plain.defeqC k.1 k.2 v) (fun d' hda' hdb' => by
         rw [isDefEqCore_depth_inv henv hda' hdb' hwa.to_wscopedB hwb.to_wscopedB,
           isDefEqCore_unfold]
-        exact h) (a', b') r' }
+        exact h) (a', b') r' } }
 
 /-- The defeq memo wrapper simulates the pure defeq one unfolding
 on from its body. -/

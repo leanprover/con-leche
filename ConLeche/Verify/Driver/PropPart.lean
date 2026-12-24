@@ -32,8 +32,7 @@ open Std.WP
 /-! ## The cached inference is `TypeIsProp` -/
 
 private theorem csok_empty (env : Env) : CSOK .verified false env ({} : CState) := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, .empty _, ModeMemosOK.empty⟩ <;>
-    (intros; simp_all)
+  refine ⟨⟨⟨?_, ?_⟩, ?_, ?_, ?_, ?_⟩, .empty, .empty⟩ <;> (intros; simp_all)
 
 /-- **An accepted inference is `TypeIsProp`**: `typeIsPropC` answering `true` from the empty
 state at `mkFEnv E`, for a type with no free variable. -/

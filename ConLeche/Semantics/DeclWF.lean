@@ -357,16 +357,16 @@ theorem declsRun_envWF {cfg : Config} (hv : cfg.mode = .verified)
     cases hj : justifiable pd with
     | none =>
       rw [checkRecordC_own .verified J _ hj] at hstepC
-      obtain ⟨-, hfe₁, hF⟩ := checkDeclStepC_run hw (CSOKF.fresh _) hstepC
+      obtain ⟨-, hfe₁, hF⟩ := checkDeclStepC_run hw (LevelTablesOK.fresh _) hstepC
       exact ih hfe₁ (checkDecl_envWF hw hF)
     | some cv =>
       cases J with
       | none =>
-        obtain ⟨-, hfe₁, hF⟩ := checkDeclStepC_run hw (CSOKF.fresh _) hstepC
+        obtain ⟨-, hfe₁, hF⟩ := checkDeclStepC_run hw (LevelTablesOK.fresh _) hstepC
         exact ih hfe₁ (checkDecl_envWF hw hF)
       | some J =>
         -- the justification route: the statement's front door, pushed as an axiom
-        obtain ⟨-, hfe₁, -, -, hrunv⟩ := checkRecordC_justified_run hw hj (CSOKF.fresh _) hstepC
+        obtain ⟨-, hfe₁, -, -, hrunv⟩ := checkRecordC_justified_run hw hj (LevelTablesOK.fresh _) hstepC
         subst hfe₁
         refine ih (by rw [mkFEnv_env]) ?_
         rw [mkFEnv_env]

@@ -61,10 +61,10 @@ theorem DeclsRun.solvedRun {cfg : Config} (hv : cfg.mode = .verified) {ds : List
     cases hj : justifiable pd with
     | none =>
       rw [checkRecordC_own .verified (some J) _ hj] at hC
-      obtain ⟨-, hfe₁, hF⟩ := checkDeclStepC_run hw (CSOKF.fresh _) hC
+      obtain ⟨-, hfe₁, hF⟩ := checkDeclStepC_run hw (LevelTablesOK.fresh _) hC
       exact .own hj hF (ih hfe₁ (checkDecl_envWF hw hF))
     | some cv =>
-      obtain ⟨-, hfe₁, hwhy, hb, hrunv⟩ := checkRecordC_justified_run hw hj (CSOKF.fresh _) hC
+      obtain ⟨-, hfe₁, hwhy, hb, hrunv⟩ := checkRecordC_justified_run hw hj (LevelTablesOK.fresh _) hC
       subst hfe₁
       obtain ⟨cS, h1, h2, T, h3, h4⟩ := justifyWhy_cone hwhy
       rw [show (mkFEnv p.2.env).find? = p.2.env.find? from funext (mkFEnv_find? _),

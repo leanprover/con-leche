@@ -336,10 +336,6 @@ theorem headNormalisedFirst_eq : headNormalisedFirst (mkFEnv env) rules = majorF
 
 /-! ## The major premise, in the loop -/
 
-theorem run_spec {β : Type} {s₀ s' : CState} {c : CheckCM β} {Q : β → CState → Prop} {v : β}
-    (h : ⦃fun s => s = s₀⦄ c ⦃fun v s' => Q v s'; ⊤⦄) (hr : c s₀ = .ok (v, s')) : Q v s' :=
-  triple_iff_run.mp h v s' hr
-
 theorem majorToCtor_stuck {M m : Expr}
     (h : majorToCtor .verified (pureFns .verified eager env) env d n isK rules M = .ok m)
     (hm : isCtorApp env m = false) : m = M := by
@@ -810,19 +806,6 @@ theorem PrepLe.of_open_whnf (hE : LoopEnv env) {M w : Expr} (hok : SpecOK S w 0)
         · left; rw [getAppArgs_instantiateLift hu.1, hu.2, h]; rfl
         · exact .inr h
 
-theorem litToCtorIfNatI_run {w r : Expr} {s s' : CState}
-    (h : litToCtorIfNatI (mkFEnv env) w s = .ok (r, s')) : s = s' ∧ r = litToCtorIfNat env w := by
-  unfold litToCtorIfNatI at h
-  unfold litToCtorIfNat
-  cases w with
-  | lit l =>
-    cases l with
-    | natVal k =>
-      simp only [mkFEnv_natLit] at h ⊢
-      split at h <;> (obtain ⟨rfl, rfl⟩ := run_pure.mp h; simp_all)
-    | _ => obtain ⟨rfl, rfl⟩ := run_pure.mp h; exact ⟨rfl, rfl⟩
-  | _ => obtain ⟨rfl, rfl⟩ := run_pure.mp h; exact ⟨rfl, rfl⟩
-
 /-- A view that the loop answers for a closed major premise. -/
 theorem viewOK_closed {P : Expr → Prop} {v : MajorView} (hOK : v.OK env)
     (hok : SpecOK S v.expr 0) (h : v.isCtor = true → P (unspec S v.expr)) : ViewOK env S P v := by
@@ -871,7 +854,8 @@ theorem prepareInLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env r�
         obtain ⟨rfl, hf⟩ := hf
         obtain ⟨w, s₁, h₁, h⟩ := run_bind.mp h
         obtain ⟨w', s₂, h₂, h⟩ := run_bind.mp h
-        obtain ⟨rfl, rfl⟩ := litToCtorIfNatI_run h₂
+        rw [litToCtorIfNatI_eq] at h₂
+        obtain ⟨rfl, rfl⟩ := run_pure.mp h₂
         obtain ⟨rfl, hr⟩ := openMajorView_run h
         have hw := (il.inn hs hh he h₁).1
         refine ⟨hw.step, ?_⟩
@@ -1005,7 +989,8 @@ theorem prepareInLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env r�
       split at h
       · rename_i ha
         obtain ⟨w', s₄, h₄, h⟩ := run_bind.mp h
-        obtain ⟨rfl, rfl⟩ := litToCtorIfNatI_run h₄
+        rw [litToCtorIfNatI_eq] at h₄
+        obtain ⟨rfl, rfl⟩ := run_pure.mp h₄
         obtain ⟨hn, hg⟩ := isWhnfAnswer_good hw.memo.val ha
         have hcl₁ : (unspec s₁.loops.specs v₁.expr).looseBVarsBounded 0 = true := by
           rcases majorToCtor_inv hp₁ with h | ⟨-, h, -, -⟩

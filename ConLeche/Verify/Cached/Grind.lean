@@ -35,15 +35,17 @@ proofs".
    partial correctness, the exception post `⊤`.  `triple_iff_run` reads
    it as "every successful run from `s₀` …", which is what the run-level
    consumers (the knot's `SimC`, the install and driver theorems) take.
+   An operation that cannot throw has the exception post `⊥`, and
+   `triple_bot_iff_run` reads its triple as "there is a run and …".
 2. **The pure side's answer is an equation** (§2): `p = .ok v`, the
    `CheckM` computation `p` succeeds with `v`.  A post states the cached
    value AS the pure answer, never `∃ w, v = w ∧ p = .ok w`.  Three
    program equations evaluate the pure side's steps (`CheckM.ok_bind`,
    `CheckM.pure_eq`, `CheckM.pure_bind`).
-3. **The triple forms of `SimC`/`CEff`** (§3): `SimC.triple`/
+3. **The triple forms of `SimC`** (§3): `SimC.triple`/
    `SimC.of_triple` at a value relation that is equality up to a side
    condition `W`, `SimC.tripleVC`/`SimC.of_tripleVC` at `RelVC` (plain
-   equality), `CEff.triple`.
+   equality).
 4. **Scope side conditions as named predicates** (§4): `AllWS`, `OptWS`,
    `StepWS` and the generic `ListAll` over a named element predicate,
    each with one equation per constructor or list operation, so that no
@@ -61,11 +63,14 @@ proofs".
 7. **The knot's slots** (§7): `BodySpec`/`BodySpecB`, a body's
    simulation as a named predicate, so that a memo wrapper's hypothesis
    is an atom and its triple enters `vcgen`'s list as a term.
+8. **The tables of pure functions** (§8): their readers (`SimCEff.lean`)
+   speak of `PureTablesOK` and `PureFill`, a walk of `CSOK`; two patterns
+   go from `CSOK` before a reader to `CSOK` after it.
 
 What is NOT here, and why: the knot hypothesis `SSimC` and the triple
 forms of its fields (`DiscC1.lean`: they name the cached knot's
 entry points (`whnfI`, …), which this module does not import), the memo wrappers'
-triples (`SimCEff.lean`, beside their `CSOK` hit and insert lemmas), and
+triples (`KnotC.lean`, beside their `CSOK` hit and insert lemmas), and
 the shared operations' triples at the `sharedOpsC` projections
 (`SimCS.lean`, after the knot).
 -/
@@ -79,6 +84,14 @@ variable {mode : CheckMode} {eager : Bool} {env : Env}
 
 /-! ## 1. A `CheckCM` triple is a statement about the successful runs -/
 
+/-- A successful run satisfies the post, whatever the exception post. -/
+theorem run_spec {β : Type} {s₀ s' : CState} {c : CheckCM β} {Q : β → CState → Prop}
+    {E : CheckError → Prop} {v : β} (h : ⦃fun s => s = s₀⦄ c ⦃fun v s' => Q v s'; E⦄)
+    (hr : c s₀ = .ok (v, s')) : Q v s' := by
+  have := h.1 s₀ rfl
+  rw [StateT.wp_apply_eq, StateT.run, hr, Except.wp_apply_eq, Lean.Order.pushExcept_ok] at this
+  exact this
+
 /-- A partial-correctness triple from a fixed initial state is a
 statement about the successful runs. -/
 theorem triple_iff_run {β : Type} {s₀ : CState} {c : CheckCM β}
@@ -86,10 +99,7 @@ theorem triple_iff_run {β : Type} {s₀ : CState} {c : CheckCM β}
     (⦃fun s => s = s₀⦄ c ⦃fun v s' => Q v s'; ⊤⦄) ↔
       ∀ v' s', c s₀ = .ok (v', s') → Q v' s' := by
   constructor
-  · intro ⟨h⟩ v' s' hr
-    have := h s₀ rfl
-    rw [StateT.wp_apply_eq, StateT.run, hr, Except.wp_apply_eq, Lean.Order.pushExcept_ok] at this
-    exact this
+  · exact fun h _ _ hr => run_spec h hr
   · intro h
     refine ⟨fun s hs => ?_⟩
     obtain rfl : s = s₀ := hs
@@ -98,6 +108,26 @@ theorem triple_iff_run {β : Type} {s₀ : CState} {c : CheckCM β}
     | ok r => obtain ⟨v, s'⟩ := r; exact h v s' hc
     | error e =>
       rw [Lean.Order.pushExcept_error, Lean.Order.top_apply, Lean.Order.top_prop_eq]; trivial
+
+/-- With the exception post `⊥` the triple says that there is a successful
+run as well. -/
+theorem triple_bot_iff_run {β : Type} {s₀ : CState} {c : CheckCM β}
+    {Q : β → CState → Prop} :
+    (⦃fun s => s = s₀⦄ c ⦃fun v s' => Q v s'; ⊥⦄) ↔
+      ∃ v' s', c s₀ = .ok (v', s') ∧ Q v' s' := by
+  constructor
+  · intro h
+    cases hc : c s₀ with
+    | ok r => exact ⟨r.1, r.2, rfl, run_spec h hc⟩
+    | error e =>
+      have := h.1 s₀ rfl
+      rw [StateT.wp_apply_eq, StateT.run, hc, Except.wp_apply_eq, Lean.Order.pushExcept_error] at this
+      simp at this
+  · intro ⟨v', s', hr, hQ⟩
+    refine ⟨fun s hs => ?_⟩
+    obtain rfl : s = s₀ := hs
+    rw [StateT.wp_apply_eq, StateT.run, Except.wp_apply_eq, hr, Lean.Order.pushExcept_ok]
+    exact hQ
 
 /-! ## 2. The pure side's answer
 
@@ -119,7 +149,7 @@ callee spec's `x = .ok a` turns the bind `x >>= f` into `f a`), a `pure`
 @[conleche_grind =] theorem CheckM.pure_bind {α β : Type} (a : α) (f : α → CheckM β) :
     (Pure.pure a >>= f : CheckM β) = f a := rfl
 
-/-! ## 3. The triple forms of `SimC` and `CEff` -/
+/-! ## 3. The triple forms of `SimC` -/
 
 /-- A simulation whose value relation is equality up to `W` is a triple
 whose post names the cached value as the pure side's answer. -/
@@ -158,11 +188,6 @@ theorem SimC.of_tripleVC {β : Type} {s₀ : CState} {c : CheckCM β} {p : Check
   intro v' s' hr
   obtain ⟨hs', hF⟩ := triple_iff_run.mp h v' s' hr
   exact ⟨hs', v', rfl, hF⟩
-
-theorem CEff.triple {β : Type} {Q : β → Prop} {s₀ : CState} {c : CheckCM β}
-    (h : CEff mode eager env s₀ Q c) :
-    ⦃fun s => s = s₀⦄ c ⦃fun v s' => CSOK mode eager env s' ∧ Q v; ⊤⦄ :=
-  triple_iff_run.mpr h
 
 /-! ## 4. Scope side conditions
 
@@ -476,5 +501,14 @@ theorem BodySpecB.triple {body : Nat → Expr → Expr → CheckCM Bool}
     (hwb : Expr.WScoped d b) :
     ⦃fun s => s = s₀⦄ body d a b ⦃fun r s' => CSOK mode eager env s' ∧ spec d a b = .ok r; ⊤⦄ :=
   h hs hwa hwb
+
+/-! ## 8. The tables of pure functions
+
+A reader's triple asks for `PureTablesOK env s₀` and hands on
+`PureFill env s₀ s'`.  Keyed by these two atoms, so a walk that calls no
+reader has no instance of either. -/
+
+grind_pattern [conleche_grind] CSOK.tables => CSOK mode eager env s, PureTablesOK env s
+grind_pattern [conleche_grind] CSOK.fill => CSOK mode eager env s, PureFill env s s'
 
 end ConLeche.Cached

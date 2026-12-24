@@ -53,6 +53,11 @@ theorem LStep.trans {s₁ s₂ s₃ : CState} (h₁ : LStep mode eager env s₁ 
     (h₂ : LStep mode eager env s₂ s₃) : LStep mode eager env s₁ s₃ :=
   ⟨h₂.ok, h₁.le.trans h₂.le, fun hh => (h₂.nv (h₁.hot hh)).trans (h₁.nv hh)⟩
 
+/-- A step that fills the tables of pure functions leaves the loops alone. -/
+theorem LStep.of_fill {s s' : CState} (hs : CSOK mode eager env s)
+    (h : PureFill env s s') : LStep mode eager env s s' :=
+  ⟨hs.fill h, by rw [h.loops]; exact .refl _, fun _ => by rw [h.loops]⟩
+
 theorem LStep.of_hyps {s s' : CState} (h : CSOK mode eager env s') (hh : HypsOnly s s') :
     LStep mode eager env s s' := by obtain ⟨_, rfl⟩ := hh; exact ⟨h, .refl _, fun _ => rfl⟩
 
