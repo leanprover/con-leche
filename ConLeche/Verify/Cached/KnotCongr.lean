@@ -213,7 +213,8 @@ abbrev SlotsEq (mode : CheckMode) (fe₁ fe₂ : FEnv) (lv : Nat) : Prop :=
   (∀ eager, inferI mode fe₁ eager lv = inferI mode fe₂ eager lv) ∧
   (∀ eager, defeqI mode fe₁ eager lv = defeqI mode fe₂ eager lv) ∧
   (∀ eager, defeqEI mode fe₁ eager lv = defeqEI mode fe₂ eager lv) ∧
-  (∀ eager, whnfInI mode fe₁ eager lv = whnfInI mode fe₂ eager lv)
+  (∀ eager, whnfInI mode fe₁ eager lv = whnfInI mode fe₂ eager lv) ∧
+  (∀ eager, whnfRuleI mode fe₁ eager lv = whnfRuleI mode fe₂ eager lv)
 
 section Level
 
@@ -224,11 +225,22 @@ theorem whnfAtI_congr (h : SlotsEq mode fe₁ fe₂ lv) :
     whnfAtI mode fe₁ eager lv = whnfAtI mode fe₂ eager lv := by
   funext at' d e; rw [whnfAtI.eq_def, whnfAtI.eq_def]; simp only [h]
 
+/-- `isWhnfAnswer` reads `fe` only through `find?`. -/
+theorem isWhnfAnswer_congr (hfe : fe₁.find? = fe₂.find?) :
+    isWhnfAnswer fe₁ = isWhnfAnswer fe₂ := by
+  funext e; unfold isWhnfAnswer; simp only [hfe]
+
+/-- `whnfArgI` reads `fe` only through `find?`. -/
+theorem whnfArgI_congr (hfe : fe₁.find? = fe₂.find?) (h : SlotsEq mode fe₁ fe₂ lv) :
+    whnfArgI mode fe₁ eager lv = whnfArgI mode fe₂ eager lv := by
+  funext at' d e; rw [whnfArgI.eq_def, whnfArgI.eq_def]
+  simp only [whnfAtI_congr h, isWhnfAnswer_congr hfe, h]
+
 /-- `reduceNatI` reads `fe` only through `find?`. -/
 theorem reduceNatI_congr (hfe : fe₁.find? = fe₂.find?) (h : SlotsEq mode fe₁ fe₂ lv) :
     reduceNatI mode fe₁ eager lv = reduceNatI mode fe₂ eager lv := by
   funext at' depth e; rw [reduceNatI.eq_def, reduceNatI.eq_def]
-  simp only [FEnv.natLit_congr hfe, whnfAtI_congr h, hfe]
+  simp only [FEnv.natLit_congr hfe, whnfArgI_congr hfe h, hfe]
 
 /-- `iotaCertsFullIAux` only threads `fe`.  By induction on the
 arguments; at each, first at the empty accumulator (where a `bvar`
@@ -405,11 +417,6 @@ theorem headNormalisedFirst_congr (hfe : fe₁.find? = fe₂.find?)
     headNormalisedFirst fe₁ = headNormalisedFirst fe₂ := by
   funext rules; unfold headNormalisedFirst; simp only [hfe, htb]
 
-/-- `isStuckAnswer` reads `fe` only through `find?`. -/
-theorem isStuckAnswer_congr (hfe : fe₁.find? = fe₂.find?) :
-    isStuckAnswer fe₁ = isStuckAnswer fe₂ := by
-  funext e; unfold isStuckAnswer; simp only [hfe]
-
 /-- `prepareMajorI` reads `fe` only through `find?` and `findTable?`. -/
 theorem prepareMajorI_congr (hfe : fe₁.find? = fe₂.find?)
     (htb : fe₁.findTable? = fe₂.findTable?) (h : SlotsEq mode fe₁ fe₂ lv) :
@@ -417,7 +424,7 @@ theorem prepareMajorI_congr (hfe : fe₁.find? = fe₂.find?)
   funext at' depth recName isK rules major; rw [prepareMajorI.eq_def, prepareMajorI.eq_def]
   simp only [majorToCtorI_congr hfe htb h, litToCtorIfNatI_congr hfe, ctorViewC_congr hfe,
     majorIsProofI_congr hfe htb h, whnfAtI_congr h, headNormalisedFirst_congr hfe htb,
-    isStuckAnswer_congr hfe]
+    isWhnfAnswer_congr hfe]
 
 /-- `iotaRecI` reads `fe` only through `find?` and `findTable?`. -/
 theorem iotaRecI_congr (hfe : fe₁.find? = fe₂.find?)
@@ -435,6 +442,11 @@ theorem iotaRecAtI_congr (hfe : fe₁.find? = fe₂.find?)
   funext depth e; rw [iotaRecAtI.eq_def, iotaRecAtI.eq_def]
   simp only [hfe, iotaRecI_congr hfe htb h]
 
+/-- `normBodyI` reads `fe` only through `find?`. -/
+theorem normBodyI_congr (hfe : fe₁.find? = fe₂.find?) (h : SlotsEq mode fe₁ fe₂ lv) :
+    normBodyI mode fe₁ eager lv = normBodyI mode fe₂ eager lv := by
+  funext depth v ex body; rw [normBodyI.eq_def, normBodyI.eq_def]; simp only [hfe, h]
+
 /-- `normUnderLamsI` reads `fe` only through `find?`. -/
 theorem normUnderLamsI_congr (hfe : fe₁.find? = fe₂.find?) (h : SlotsEq mode fe₁ fe₂ lv) :
     normUnderLamsI mode fe₁ eager lv = normUnderLamsI mode fe₂ eager lv := by
@@ -444,26 +456,27 @@ theorem normUnderLamsI_congr (hfe : fe₁.find? = fe₂.find?) (h : SlotsEq mode
     induction ex generalizing v e with
     | zero => rw [normUnderLamsI.eq_def, normUnderLamsI.eq_def]
     | succ ex ih =>
-      rw [normUnderLamsI.eq_def, normUnderLamsI.eq_def]; cases e <;> simp only [hfe, h, ih]
+      rw [normUnderLamsI.eq_def, normUnderLamsI.eq_def]; cases e <;> simp only [normBodyI_congr hfe h, ih]
   | succ n ih =>
     rw [normUnderLamsI.eq_def, normUnderLamsI.eq_def]; cases e <;> simp only [ih]
 
 /-- `normRuleI` reads `fe` only through `find?`. -/
 theorem normRuleI_congr (hfe : fe₁.find? = fe₂.find?) (h : SlotsEq mode fe₁ fe₂ lv) :
     normRuleI mode fe₁ eager lv = normRuleI mode fe₂ eager lv := by
-  funext depth key n body; rw [normRuleI.eq_def, normRuleI.eq_def]; simp only [hfe, h]
+  funext depth key n body; rw [normRuleI.eq_def, normRuleI.eq_def]
+  simp only [normBodyI_congr hfe h, normUnderLamsI_congr hfe h]
 
 /-- `specRuleRootI` reads `fe` only through `find?`. -/
 theorem specRuleRootI_congr (hfe : fe₁.find? = fe₂.find?) (h : SlotsEq mode fe₁ fe₂ lv) :
     specRuleRootI mode fe₁ eager lv = specRuleRootI mode fe₂ eager lv := by
-  funext depth i sr rl; rw [specRuleRootI.eq_def, specRuleRootI.eq_def]
+  funext depth i sr rl ex; rw [specRuleRootI.eq_def, specRuleRootI.eq_def]
   simp only [specRuleBodyM_congr hfe, normRuleI_congr hfe h]
 
 /-- `specRuleI` reads `fe` only through `find?`. -/
 theorem specRuleI_congr (hfe : fe₁.find? = fe₂.find?) (h : SlotsEq mode fe₁ fe₂ lv) :
     specRuleI mode fe₁ eager lv = specRuleI mode fe₂ eager lv := by
   funext depth i sr rl ex; rw [specRuleI.eq_def, specRuleI.eq_def]
-  simp only [specRuleRootI_congr hfe h, normRuleI_congr hfe h, normUnderLamsI_congr hfe h]
+  simp only [specRuleRootI_congr hfe h, normRuleI_congr hfe h]
 
 /-- `specIotaI` reads `fe` only through `find?` and `findTable?`. -/
 theorem specIotaI_congr (hfe : fe₁.find? = fe₂.find?)
@@ -471,6 +484,12 @@ theorem specIotaI_congr (hfe : fe₁.find? = fe₂.find?)
     specIotaI mode fe₁ eager lv = specIotaI mode fe₂ eager lv := by
   funext depth i args; rw [specIotaI.eq_def, specIotaI.eq_def]
   simp only [prepareMajorI_congr hfe htb h, specRuleI_congr hfe h]
+
+/-- `specStepI` reads `fe` only through `find?` and `findTable?`. -/
+theorem specStepI_congr (hfe : fe₁.find? = fe₂.find?)
+    (htb : fe₁.findTable? = fe₂.findTable?) (h : SlotsEq mode fe₁ fe₂ lv) :
+    specStepI mode fe₁ eager lv = specStepI mode fe₂ eager lv := by
+  funext depth e; rw [specStepI.eq_def, specStepI.eq_def]; simp only [specIotaI_congr hfe htb h]
 
 /-- `loopIotaI` reads `fe` only through `find?` and `findTable?`. -/
 theorem loopIotaI_congr (hfe : fe₁.find? = fe₂.find?)
@@ -483,7 +502,7 @@ theorem loopIotaI_congr (hfe : fe₁.find? = fe₂.find?)
 theorem hotValueI_congr (hfe : fe₁.find? = fe₂.find?) (h : SlotsEq mode fe₁ fe₂ lv) :
     hotValueI mode fe₁ eager lv = hotValueI mode fe₂ eager lv := by
   funext depth n us v nargs; rw [hotValueI.eq_def, hotValueI.eq_def]
-  simp only [hfe, normUnderLamsI_congr hfe h, h]
+  simp only [normBodyI_congr hfe h, normUnderLamsI_congr hfe h]
 
 /-- `unfoldLoopI` reads `fe` only through `find?`. -/
 theorem unfoldLoopI_congr (hfe : fe₁.find? = fe₂.find?) (h : SlotsEq mode fe₁ fe₂ lv) :
@@ -561,7 +580,7 @@ theorem whnfAppI_congr (hfe : fe₁.find? = fe₂.find?)
     by_cases hi : i < args.size
     · rw [dite_eq_left hi, dite_eq_left hi]
       cases v <;> simp only [betaPeelI_congr hfe, hfe,
-        loopIotaI_congr hfe htb h, specIotaI_congr hfe htb h,
+        loopIotaI_congr hfe htb h, specStepI_congr hfe htb h,
         iotaRecI_congr hfe htb h, ih _ (i + 1) (by omega)]
     · rw [dite_eq_right hi, dite_eq_right hi]
 
@@ -570,7 +589,7 @@ theorem whnfStuckI_congr (hfe : fe₁.find? = fe₂.find?)
     (htb : fe₁.findTable? = fe₂.findTable?) (h : SlotsEq mode fe₁ fe₂ lv) :
     whnfStuckI mode fe₁ eager lv = whnfStuckI mode fe₂ eager lv := by
   funext depth at' hd e; rw [whnfStuckI.eq_def, whnfStuckI.eq_def]
-  simp only [hfe, loopIotaI_congr hfe htb h, specIotaI_congr hfe htb h, iotaRecI_congr hfe htb h]
+  simp only [hfe, loopIotaI_congr hfe htb h, specStepI_congr hfe htb h, iotaRecI_congr hfe htb h]
 
 /-- `whnfCoreStepI` reads `fe` only through `find?` and `findTable?`. -/
 theorem whnfCoreStepI_congr (hfe : fe₁.find? = fe₂.find?)
@@ -637,6 +656,12 @@ theorem whnfLoopI_congr (hfe : fe₁.find? = fe₂.find?) (h : SlotsEq mode fe�
 theorem whnfBodyI_congr (hfe : fe₁.find? = fe₂.find?) (h : SlotsEq mode fe₁ fe₂ lv) :
     whnfBodyI mode fe₁ eager lv = whnfBodyI mode fe₂ eager lv := by
   funext at' depth e; rw [whnfBodyI.eq_def, whnfBodyI.eq_def]; simp only [whnfLoopI_congr hfe h]
+
+/-- `whnfTopI` reads `fe` only through `find?`. -/
+theorem whnfTopI_congr (hfe : fe₁.find? = fe₂.find?) (h : SlotsEq mode fe₁ fe₂ lv) :
+    whnfTopI mode fe₁ eager lv = whnfTopI mode fe₂ eager lv := by
+  funext d e; rw [whnfTopI.eq_def, whnfTopI.eq_def]
+  simp only [whnfBodyI_congr hfe h, isWhnfAnswer_congr hfe]
 
 /-- `ensureSortI` only threads `fe`. -/
 theorem ensureSortI_congr (_hfe : fe₁.find? = fe₂.find?) (h : SlotsEq mode fe₁ fe₂ lv) :
@@ -796,24 +821,28 @@ theorem slotsEq (hfe : fe₁.find? = fe₂.find?) (htb : fe₁.findTable? = fe�
   intro lv
   induction lv with
   | zero =>
-    refine ⟨fun eager => ?_, fun eager => ?_, fun eager => ?_, fun eager => ?_, fun eager => ?_, fun eager => ?_⟩
+    refine ⟨fun eager => ?_, fun eager => ?_, fun eager => ?_, fun eager => ?_, fun eager => ?_,
+      fun eager => ?_, fun eager => ?_⟩
     · funext c d e; rw [whnfCoreI.eq_def, whnfCoreI.eq_def]
     · funext d e; rw [whnfI.eq_def, whnfI.eq_def]
     · funext io d e; rw [inferI.eq_def, inferI.eq_def]
     · funext d a b; rw [defeqI.eq_def, defeqI.eq_def]
     · funext d a b; rw [defeqEI.eq_def, defeqEI.eq_def]
     · funext d e; rw [whnfInI.eq_def, whnfInI.eq_def]
+    · funext d e; rw [whnfRuleI.eq_def, whnfRuleI.eq_def]
   | succ lv ih =>
-    refine ⟨fun eager => ?_, fun eager => ?_, fun eager => ?_, fun eager => ?_, fun eager => ?_, fun eager => ?_⟩
+    refine ⟨fun eager => ?_, fun eager => ?_, fun eager => ?_, fun eager => ?_, fun eager => ?_,
+      fun eager => ?_, fun eager => ?_⟩
     · funext c d e; rw [whnfCoreI.eq_def, whnfCoreI.eq_def]
       simp only [whnfCoreBodyI_congr hfe htb ih]
     · funext d e; rw [whnfI.eq_def, whnfI.eq_def]
-      simp only [whnfBodyI_congr hfe ih, isStuckAnswer_congr hfe]
+      simp only [whnfTopI_congr hfe ih]
     · funext io d e; rw [inferI.eq_def, inferI.eq_def]
       simp only [inferBodyI_congr hfe htb ih, inferBodyIOI_congr hfe htb ih]
     · funext d a b; rw [defeqI.eq_def, defeqI.eq_def]; simp only [defeqBodyI_congr hfe htb ih]
     · funext d a b; rw [defeqEI.eq_def, defeqEI.eq_def]; simp only [defeqBodyI_congr hfe htb ih]
     · funext d e; rw [whnfInI.eq_def, whnfInI.eq_def]; simp only [whnfBodyI_congr hfe ih]
+    · funext d e; rw [whnfRuleI.eq_def, whnfRuleI.eq_def]; simp only [whnfBodyI_congr hfe ih]
 
 /-- **The knot reads the index only through `find?` and `findTable?`**:
 its entry points, and `ensureSortI` on them, at every tower and level. -/

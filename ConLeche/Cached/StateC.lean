@@ -123,7 +123,7 @@ def recEtaPartialC (fe : FEnv) (e : Expr) : Option Nat :=
 /-! ## The loops' state (`ConLeche/Cached/LoopSpec.lean`) -/
 
 /-- **A specialised recursor**: the recursor `recN.{us}` at a fixed prefix (parameters, motives
-and minor premises), and projections of its result.  With `R` its constant (`specName`),
+and minor premises), and projections of its result.  With `R` its constant (`specConst`),
 
   `R p₁ … p_k i⃗ x  =  (recN.{us} prefix[p⃗] i⃗ x).projs`
 
@@ -183,7 +183,7 @@ structure LoopState where
   enabled : Bool := true
   /-- The induction hypotheses that ι steps have produced: reducing one of them is a loop. -/
   hyps : Std.HashMap Expr Unit := {}
-  /-- The specialised recursors; `specName i` is the constant of number `i`. -/
+  /-- The specialised recursors; `specConst i` is the constant of number `i`. -/
   specs : Array SpecRec := #[]
   /-- Their numbers, by the recursor at its prefix. -/
   specIx : Std.HashMap Expr Nat := {}
