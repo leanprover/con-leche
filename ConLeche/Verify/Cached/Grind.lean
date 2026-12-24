@@ -515,4 +515,8 @@ grind_pattern [conleche_grind] CSOK.fill => CSOK cfg eager env s, PureFill env s
 -- state's own `maxNatSize`, which `maxNatSizeM` reads.
 grind_pattern [conleche_grind] CSOK.limit => CSOK cfg eager env s, s.maxNatSize
 
+-- The verified configuration is a literal one, so that its mode is the verified mode where the
+-- cached side is stated at a mode and the pure side at a configuration.
+attribute [conleche_grind] CoreConfig.verified
+
 end ConLeche.Cached

@@ -20,7 +20,7 @@ namespace ConLeche.Cached
 open ConLeche.Expr Std.WP
 open scoped Lean.Order
 
-variable {cfg : CoreConfig} {eager : Bool}
+variable {cfg : CoreConfig} {lim : Nat} {eager : Bool}
 
 section Walks
 
@@ -56,12 +56,12 @@ section Walks2
 variable {env : Env} {r₀ : CoreFnsC}
 
 /-- `etaCertI` simulates its pure original. -/
-theorem etaCertC_spec (ih : SSimC cfg eager env r₀) {d : Nat} {ty₁ body₁ b : Expr} {s₀ : CState}
-    (hs : CSOK cfg eager env s₀) (hwty : Expr.WScoped d ty₁) (hwbody : Expr.WScoped d body₁)
+theorem etaCertC_spec (ih : SSimC (.verified lim) eager env r₀) {d : Nat} {ty₁ body₁ b : Expr} {s₀ : CState}
+    (hs : CSOK (.verified lim) eager env s₀) (hwty : Expr.WScoped d ty₁) (hwbody : Expr.WScoped d body₁)
     (hwb : Expr.WScoped d b) :
-    ⦃fun s => s = s₀⦄ etaCertI cfg.mode r₀ d ty₁ body₁ b
-    ⦃fun v s' => CSOK cfg eager env s' ∧
-        etaCert cfg (pureFns cfg eager env) env d ty₁ body₁ b = .ok v; ⊤⦄ := by
+    ⦃fun s => s = s₀⦄ etaCertI .verified r₀ d ty₁ body₁ b
+    ⦃fun v s' => CSOK (.verified lim) eager env s' ∧
+        etaCert (.verified lim) (pureFns (.verified lim) eager env) env d ty₁ body₁ b = .ok v; ⊤⦄ := by
   sym only [conleche_grind, etaCert] =>
     vcgen [etaCertI.eq_def, ih.inferIO_spec, ih.whnf_spec, ih.defeq_spec, ih.infer_spec,
       inst1M_eq] <;>
