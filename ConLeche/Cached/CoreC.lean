@@ -1256,7 +1256,8 @@ termination_by (lv, 27, 1, 0)
 that it stands for, whose type is asked for. -/
 def rescueInLoopI (eager : Bool) (lv : Nat) (depth : Nat) (recName : Name) (isK : Bool)
     (rules : List RecRule) (major : Expr) : CheckCM MajorView := do
-  let v ← majorToCtorI eager lv depth recName isK rules (← unspecM major)
+  let out ← unspecM major
+  let v ← outsideM (majorToCtorI eager lv depth recName isK rules out)
   pure (if v.isCtor then v else .stuck major)
 termination_by (lv, 26, 0, 0)
 
@@ -1282,7 +1283,9 @@ def prepareInLoopI (eager : Bool) (lv : Nat) (depth : Nat) (recName : Name) (isK
   else do
     let v ← if v.isCtor || first then pure v else rescueInLoopI eager lv depth recName isK rules major
     if v.isCtor && !v.expr.isNatSuccApp then pure v
-    else if ← (if first then pure false else do majorIsProofI eager lv depth rules (← unspecM v.expr))
+    else if ← (if first then pure false else do
+        let out ← unspecM v.expr
+        outsideM (majorIsProofI eager lv depth rules out))
       then pure v
     else do
       let w ← whnfInI eager lv depth v.expr
@@ -1315,7 +1318,8 @@ def iotaInLoopI (eager : Bool) (lv : Nat) (depth : Nat) (c : Name) (us : List Le
             pure (some red)
           else if isOpen e then pure none
           else do
-            iotaRecAtI eager lv depth (← unspecM (Expr.dropArgs (args.size - (mI + 1)) e))
+            let out ← unspecM (Expr.dropArgs (args.size - (mI + 1)) e)
+            outsideM (iotaRecAtI eager lv depth out)
         else pure none
       | none => pure none
     | .stuck _ => pure none
@@ -2526,7 +2530,9 @@ def whnfArgI (eager : Bool) (lv : Nat) (at' : CoreAt) (d : Nat) (e : Expr) : Che
   let w ← whnfAtI eager lv at' d e
   if w.isLit || isOpen e then pure w
   else if ← isAnswerM fe at' w then pure w
-  else whnfI eager lv d (← unspecM e)
+  else do
+    let out ← unspecM e
+    outsideM (whnfI eager lv d out)
 termination_by (lv, 0, 2, 0)
 
 /-- **The inference entry point**, at the full grade (`io := false`) or

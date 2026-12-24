@@ -184,6 +184,14 @@ def enterLoopM (e : Expr) : CheckCM (Expr × Option Expr) := do
   let e := (l.inC[e]?).getD e
   pure (e, l.whnfC[e]?)
 
+/-- **Leave the loop for `x`**: the core outside of it, on terms that are unfolded.  The loops' tables
+are set aside, so a term of the loop stands for the same after `x` as before. -/
+@[inline] def outsideM {α : Type} (x : CheckCM α) : CheckCM α := do
+  let l ← modifyGet fun s => (s.loops, { s with loops := { enabled := s.loops.enabled } })
+  let r ← x
+  modify fun s => { s with loops := l }
+  pure r
+
 /-! ## Making one -/
 
 /-- A recursor whose every rule fires without a certificate, at the levels `us`. -/
