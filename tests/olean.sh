@@ -1733,5 +1733,30 @@ acmp "a hole filled over the solution's axiom" 0 "theorem comm justified by the 
 acmp "a definition hole filled over sorryAx" 0 "def n justified by the solution" 0 UpDefHole UpDefHoleAxSol
 acmp "a prelude declaring sorryAx" 0 "0 axioms justified by the solution CmpSorryS" 0 CmpSorryC CmpSorryS
 
+# --- where `sorryAx` is declared (task #683) -----------------------------------
+# SxB uses SxA's `sorryAx`: declared in an imported module, a decline, and with --allow-axioms an
+# accept.  With SxN's files as SxA's nothing declares it: an unknown constant, in both modes
+d="$TMPDIR/olean-sorry"
+rm -rf "$d"; cp -r "$LIB" "$d"
+swap_ "$d" SxA SxN
+case_grep "sorryAx: declared in an import" 2 "use of the sorryAx axiom" --olean --search-path=$LIB -- SxB
+case_ "sorryAx: …allowed" 0 $AX --olean --search-path=$LIB -- SxB
+work_ "sorryAx: declared in an import, the worker" 2 "a context record reads sorryAx" "$LIB" SxB
+work_ "sorryAx: …allowed" 0 "accepted" "$LIB" SxB $AX
+case_ "sorryAx: declared in an import, --modular" 2 --olean --modular --search-path=$LIB -- SxB
+case_ "sorryAx: …allowed" 0 $AX --olean --modular --search-path=$LIB -- SxB
+for f in "" $AX; do
+  case_grep "sorryAx: undeclared ($f)" 1 "sorryAx" $f --olean --search-path=$d -- SxB
+  work_ "sorryAx: undeclared, the worker ($f)" 1 "sorryAx" "$d" SxB $f
+  case_ "sorryAx: undeclared, --modular ($f)" 1 $f --olean --modular --search-path=$d -- SxB
+  case_ "sorryAx: undeclared, --schedule ($f)" 1 $f --olean --schedule --search-path=$d -- SxB
+  # a hole is a use of a declared `sorryAx`
+  case_ "sorryAx: a hole ($f)" 0 $f --olean --compare --search-path=$LIB -- SxB SxS
+  case_ "sorryAx: a hole, the modular comparison ($f)" 0 $f --olean --modular --compare --search-path=$LIB -- SxB SxS
+  case_grep "sorryAx: a challenge using it undeclared ($f)" 1 "sorryAx" $f --olean --compare --search-path=$d -- SxB SxS
+  case_grep "sorryAx: …the compare worker ($f)" 1 "unknown constant sorryAx" $f --olean --module --compare --search-path=$d -- SxB SxS
+done
+rm -rf "$d"
+
 echo "olean gate: $ok/$total as expected"
 exit $fail

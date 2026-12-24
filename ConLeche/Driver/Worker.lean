@@ -274,12 +274,16 @@ def copiesOk (m : Name) (x : Array ImportRec) (wr : WorkerReads) (r : Reach)
   (copyRecs x wr.index ds allowAxioms).toList.forM
     (copyCheck m wr.loads wr.index r owner · allowAxioms)
 
-/-- **No hole among the own records** of a compared challenge (`ownHoleOk`); nothing to ask of
-any other worker's. -/
-def ownHolesOk (m : Name) (x : Array ImportRec) (uses : Declaration → Array Name)
+/-- **No hole among the own records** of a compared challenge (`ownHoleOk`), and no record at all
+that uses a `sorryAx` neither it nor a loaded module declares (`l`, the challenge's constants);
+nothing to ask of any other worker's. -/
+def ownHolesOk (m : Name) (x : Array ImportRec) (l : Loaded)
     (ix : NameIndex) (ds : Array Declaration) (allowAxioms : Bool := false) :
     Except CheckError Unit :=
-  if x.isEmpty then .ok () else (ownRecs x ix ds allowAxioms).toList.forM (ownHoleOk m uses)
+  if x.isEmpty then .ok ()
+  else if !ix.first.contains sorryAxName && !l.constants.any (·.name == sorryAxName) &&
+      ds.any (fun d => (ownUses l d).contains sorryAxName) then .error undeclaredSorry
+  else (ownRecs x ix ds allowAxioms).toList.forM (ownHoleOk m (ownUses l))
 
 /-- **What a worker has read and checked before its jobs.** -/
 structure WorkerRead where
@@ -338,7 +342,7 @@ def workerRead {μ : Type → Type} [CheckerIO μ] (rd : OleanReads μ) (m : Nam
       match ownRecords l with
       | .error e => pure (.error e)
       | .ok ds =>
-        match ownHolesOk m x (ownUses l) wr.index ds allowAxioms with
+        match ownHolesOk m x l wr.index ds allowAxioms with
         | .error e => pure (.error (e, 0))
         | .ok () =>
         match ← reach rd m wr (ownNamesOf x wr.index l)
@@ -424,6 +428,7 @@ def checkModuleG {μ : Type → Type} [CheckerIO μ] (rd : OleanReads μ) (sp : 
       (← checkOleansG cfg pace t0 tIndex tParse jobs sp #[⟨m, w.home.frontier⟩] J
         w.reach.ctx.size alone w.values)
       (if alone then "" else s!"module {m}: ") (Cached.axiomNote cfg (w.own.any nonStdAxiom))
+      (ownUses w.home)
     if c == 0 && !x.isEmpty then
       let cs := copyRecs x w.reads.index w.emitted cfg.allowAxioms
       CheckerIO.liftIO do

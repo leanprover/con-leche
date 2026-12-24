@@ -59,6 +59,9 @@ theorem compareJsonG_accept {r : JCmpReq} {cfg : Cached.Config} {pace : Pace}
         = .ok (streamEnv (prepareD pre' rS.decls).decls.toList (allowAxioms := cfg.allowAxioms)) := by
       rw [checkDecls, henvS, checkDecls_env henvS]; rfl
     dsimp only
+    -- a challenge that uses an undeclared `sorryAx` is no accept
+    split
+    · exact fun c hs6 hc h0 => absurd (verdictG_ok hc h0) (by simp)
     simp only [ModelIO.allOk_bind, ModelIO.liftIO_iff, forall_eq]
     intro _ _ _ _ _ _ vC
     rcases vC with e | ⟨⟨envC, henvC⟩⟩

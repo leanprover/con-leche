@@ -3871,3 +3871,28 @@
 0 --allow-axioms --compare -- cmp_false_c.ndjson cmp_false_ax_s.ndjson
 2 --compare -- cmp_false_c.ndjson cmp_sorry_s.ndjson
 0 --allow-axioms --compare -- cmp_false_c.ndjson cmp_sorry_s.ndjson
+
+# Where `sorryAx` is declared (task #683; scripts/mk_sorry_fixtures.py): a use of it in a
+# theorem's value or in its type, `sorryAx` declared nowhere, before the theorem, or after it.
+# Undeclared, or declared only later, it is an unknown constant like any other (1, as official);
+# declared before, its use declines (2) without --allow-axioms, and is a use of an axiom (0) with it.
+1 sorry_value_undeclared.ndjson
+1 --allow-axioms -- sorry_value_undeclared.ndjson
+2 sorry_value_declared.ndjson
+0 --allow-axioms -- sorry_value_declared.ndjson
+1 sorry_value_late.ndjson
+1 --allow-axioms -- sorry_value_late.ndjson
+1 sorry_type_undeclared.ndjson
+1 --allow-axioms -- sorry_type_undeclared.ndjson
+2 sorry_type_declared.ndjson
+0 --allow-axioms -- sorry_type_declared.ndjson
+1 sorry_type_late.ndjson
+1 --allow-axioms -- sorry_type_late.ndjson
+# in a challenge and in a solution: a hole is a use of a declared `sorryAx`
+0 --compare -- sorry_value_declared.ndjson sorry_value_s.ndjson
+0 --allow-axioms --compare -- sorry_value_declared.ndjson sorry_value_s.ndjson
+1 --compare -- sorry_value_undeclared.ndjson sorry_value_s.ndjson
+1 --allow-axioms --compare -- sorry_value_undeclared.ndjson sorry_value_s.ndjson
+1 --compare -- sorry_value_late.ndjson sorry_value_s.ndjson
+1 --compare -- sorry_value_s.ndjson sorry_value_undeclared.ndjson
+2 --compare -- sorry_value_s.ndjson sorry_value_declared.ndjson

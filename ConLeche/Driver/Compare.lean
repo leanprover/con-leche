@@ -187,7 +187,10 @@ def compareG {μ : Type → Type} [CheckerIO μ] (r : CmpReq) (cfg : Cached.Conf
   match ← checkOleansG cfg pace t0 tIndex tParse jobs rdS.roots rdS.values JS with
   | .error e =>
     verdictG modeTag rdS.decls.size t0 recsS (.error e) s!"the solution {r.solution}: "
+      (uses := usedOf (some (r.solRoots.path, rdS)))
   | .ok () =>
+  if let some i := firstUndeclaredSorry usesC recsC₀ then
+    return ← verdictG modeTag rdC.decls.size t0 recsC₀ (.error (undeclaredSorry, i))
   -- the challenge's closure, checked with the solution
   let envS := streamEnv recsS.toList (allowAxioms := cfg.allowAxioms)
   hoistedNote hoistedC
@@ -202,7 +205,7 @@ def compareG {μ : Type → Type} [CheckerIO μ] (r : CmpReq) (cfg : Cached.Conf
   let JC ← CheckerIO.liftIO (Jobs.build cfg.allowAxioms recsC (some envS))
   let tParseC ← clockMs
   match ← checkOleansG cfg pace t0 tIndexC tParseC jobs rdC.roots rdC.values JC with
-  | .error e => verdictG modeTag rdC.decls.size t0 recsC (.error e)
+  | .error e => verdictG modeTag rdC.decls.size t0 recsC (.error e) (uses := usesC)
   | .ok () =>
     -- the justified records, labelled as the challenge declares them
     let holes := recsC₀.filter fun d =>

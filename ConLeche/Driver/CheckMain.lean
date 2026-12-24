@@ -190,11 +190,43 @@ def nonStdAxiom : Declaration → Bool
   | .axiomDecl cv => nonStdAxiomName cv.name
   | _ => false
 
-/-- **The verdict of a run**: the line and the exit code, from the fold's result; `note` is
-appended to an accept's count (`axiomNote`). -/
+/-! ## A use of `sorryAx` that nothing declares
+
+The check of one record sees the constants stored before it, and a declared `sorryAx` stores none
+unless the run allows axioms, so at a use of it the check cannot tell a declared axiom, an
+unsupported feature (a decline), from an unknown constant (a reject).  The records tell: the
+declaration comes before the use, or there is none.  They are asked only where a check declined,
+and at a compared challenge, whose holes no check reads. -/
+
+/-- The error at a constant no record declares before its use. -/
+def undeclaredSorry : CheckError := .invalid s!"unknown constant {sorryAxName}"
+
+/-- `sorryAx`'s declaration. -/
+def declaresSorry : Declaration → Bool
+  | .axiomDecl cv => cv.name == sorryAxName
+  | _ => false
+
+/-- **A failed check's error**: a decline at a record `i` that uses a `sorryAx` no earlier record
+declares is a reject (`uses`, what a record mentions). -/
+def checkFailure (uses : Declaration → Array Name) (ds : Array Declaration) (e : CheckError)
+    (i : Nat) : CheckError :=
+  match e with
+  | .notImplemented _ =>
+    if (ds[i]?.any fun d => (uses d).contains sorryAxName) && !(ds.extract 0 i).any declaresSorry
+    then undeclaredSorry else e
+  | _ => e
+
+/-- **The first record of a challenge that uses `sorryAx` before it is declared**: no hole, but a
+use of an unknown constant. -/
+def firstUndeclaredSorry (uses : Declaration → Array Name) (ds : Array Declaration) : Option Nat :=
+  (ds.extract 0 (ds.findIdx declaresSorry)).findIdx? fun d => (uses d).contains sorryAxName
+
+/-- **The verdict of a run**: the line and the exit code, from the fold's result; `uses` is what
+a record mentions (`checkFailure`), and `note` is appended to an accept's count (`axiomNote`). -/
 def verdictG {μ : Type → Type} [CheckerIO μ] (modeTag : String) (size t0 : Nat)
     (decls : Array Declaration) (r : Except (CheckError × Nat) Unit) (who : String := "")
-    (note : String := "") : μ UInt8 := do
+    (note : String := "") (uses : Declaration → Array Name := Declaration.usedConsts) :
+    μ UInt8 := do
   match r with
   | .ok _ =>
     -- **The headline number is the FILE's declaration-record
@@ -237,6 +269,7 @@ def verdictG {μ : Type → Type} [CheckerIO μ] (modeTag : String) (size t0 : N
     -- starts with the prelude's records and drops the stream's
     -- identical copies of them (see above).  The declaration NAME
     -- is the portable handle.
+    let e := checkFailure uses decls e i
     let loc := if h : i < decls.size then
         s!" [at {declCName decls[i]}, fold position {i}]"
       else s!" [at fold position {i}]"
@@ -399,14 +432,15 @@ def checkMainG {μ : Type → Type} [CheckerIO μ] (input : Input) (cfg : Cached
         -- closure's roots resolved, and what the read kept of the merge is dropped here
         verdictG modeTag parsed.size t0 decls
           (← checkOleansG cfg pace t0 tIndex tParse jobs rd.roots rd.values J)
-          (note := Cached.axiomNote cfg (parsed.any nonStdAxiom))
+          (note := Cached.axiomNote cfg (parsed.any nonStdAxiom)) (uses := usedOf src)
 
 /-- **An exit 0 is the fold's accept**: the verdict's code is 0 only on an `.ok`. -/
 theorem verdictG_ok {modeTag : String} {size t0 : Nat} {decls : Array Declaration} {who note : String}
+    {uses : Declaration → Array Name}
     {r : Except (CheckError × Nat) Unit} {fs : FS} {hs : HS} {c : UInt8} {hs' : HS}
-    (h : (verdictG modeTag size t0 decls r who note : ModelIO _) fs hs (.ok c) hs') (h0 : c = 0) :
+    (h : (verdictG modeTag size t0 decls r who note uses : ModelIO _) fs hs (.ok c) hs') (h0 : c = 0) :
     r = .ok () := by
-  suffices H : ModelIO.AllOk (verdictG modeTag size t0 decls r who note) fs hs
+  suffices H : ModelIO.AllOk (verdictG modeTag size t0 decls r who note uses) fs hs
       (fun c => c = 0 → r = .ok ()) from
     H c hs' h h0
   cases r with

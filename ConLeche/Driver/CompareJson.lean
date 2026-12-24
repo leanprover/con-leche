@@ -67,6 +67,8 @@ def compareJsonG {μ : Type → Type} [CheckerIO μ] (r : JCmpReq) (cfg : Cached
   -- the challenge, checked with the solution
   let envS := streamEnv recsS.toList (allowAxioms := cfg.allowAxioms)
   let ⟨recsC₀, _, hoistedC⟩ := Frontend.prepareD prelude rC.decls
+  if let some i := firstUndeclaredSorry Declaration.usedConsts recsC₀ then
+    return ← verdictG modeTag rC.decls.size t0 recsC₀ (.error (undeclaredSorry, i))
   hoistedNote hoistedC
   let recsC := Cached.sideRecords (some envS) recsC₀
   let tIndexC ← clockMs

@@ -149,6 +149,11 @@ theorem compareG_accept {r : CmpReq} {cfg : Cached.Config} {pace : Pace}
     intro _ _ _ _ _ _ vS hs5 hvS
     rcases vS with e | u
     · exact fun c hs6 hc h0 => absurd (verdictG_ok hc h0) (by simp)
+    -- a challenge that uses an undeclared `sorryAx` is no accept
+    cases u
+    dsimp only
+    split
+    · exact fun c hs6 hc h0 => absurd (verdictG_ok hc h0) (by simp)
     simp only [ModelIO.allOk_bind]
     intro _ _ _ u _ hu
     rcases u with e | ⟨⟩

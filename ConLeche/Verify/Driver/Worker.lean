@@ -190,7 +190,7 @@ theorem workerRead_ok {rd : OleanReads ModelIO} {sp : Roots} {m : Name} {pace : 
   | error e => simp [hds] at h
   | ok ds =>
   simp only [hds] at h
-  cases hho : ownHolesOk m x (ownUses l) wr.index ds with
+  cases hho : ownHolesOk m x l wr.index ds with
   | error e => simp [hho] at h
   | ok u =>
   simp only [hho, ModelIO.bind_ok] at h
@@ -271,13 +271,14 @@ theorem worker_tail {sp : Roots} {R : Roots} {m : Name} {cfg : Cached.Config}
     (ha : cfg.allowAxioms = false) {pace : Pace}
     {jobs : Nat} {fs : FS} {w : WorkerRead} {x : Array ImportRec} (hR : R.Ok fs) (hp : R.bare = sp)
     (hw : WorkerFacts natOpPinSets sp fs m jobs w x) (tag who note : String)
+    (uses : Declaration → Array Name)
     {hs₀ hs₁ : HS}
     (hu : (readOtherValues R #[⟨m, w.home.frontier⟩] w.values w.own.toList
       w.home.valueCodes.toList : ModelIO _) fs hs₀ (.ok (.ok ())) hs₁)
     (alone : Bool) (t0 tIndex tParse : Nat) (J : Jobs cfg.allowAxioms (w.reach.ctx ++ w.own)) :
     ∀ v hs hs', (checkOleansG cfg pace t0 tIndex tParse jobs R #[⟨m, w.home.frontier⟩] J
         w.reach.ctx.size alone w.values : ModelIO _) fs hs (.ok v) hs' →
-      ModelIO.AllOk (verdictG tag w.own.size t0 (w.reach.ctx ++ w.own) v who note) fs hs'
+      ModelIO.AllOk (verdictG tag w.own.size t0 (w.reach.ctx ++ w.own) v who note uses) fs hs'
         (fun c => c = 0 → WorkerRan cfg sp fs m jobs x) := by
   intro v _ _ hv c _ hc h0
   obtain rfl := verdictG_ok hc h0
@@ -355,7 +356,7 @@ theorem checkModuleG_accept {rd : OleanReads ModelIO} {sp : Roots} {R : Roots} {
       simp only [hp, Bool.false_eq_true, ↓reduceIte, ModelIO.allOk_bind, ModelIO.liftIO_iff] <;>
       (first | rintro (_ : Unit) _ rfl | skip) <;>
       exact fun v hs₁ hv c hs₃ hc => by
-        have hP := worker_tail ha hR hRp hw _ _ _ hu alone t0 tIndex tParse J v _ hs₁ hv c hs₃ hc
+        have hP := worker_tail ha hR hRp hw _ _ _ _ hu alone t0 tIndex tParse J v _ hs₁ hv c hs₃ hc
         split <;> simp_all [ModelIO.AllOk, ModelIO.bind_ok, ModelIO.liftIO_iff, ModelIO.pure_iff]
 
 /-! ## The context -/
