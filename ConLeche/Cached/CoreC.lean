@@ -336,7 +336,8 @@ def isWhnfAnswer (fe : FEnv) (e : Expr) : Bool :=
   let h := Expr.getAppFn e
   !isAppliedLit e &&
   match h with
-  | .sort _ | .forallE .. | .lam .. | .lit _ => true
+  | .sort _ | .forallE .. | .lit _ => true
+  | .lam .. => (e matches .lam ..)
   | .fvar .. => (specNum? h).isNone
   | .const c _ =>
     match fe.find? c with
@@ -1284,7 +1285,7 @@ def prepareInLoopI (eager : Bool) (lv : Nat) (depth : Nat) (recName : Name) (isK
   else if v.isCtor && (isK || !v.expr.isNatSuccApp) then pure v
   else if isK then rescueInLoopI eager lv depth recName isK rules major
   else do
-    let v ← if v.isCtor || first then pure v else rescueInLoopI eager lv depth recName isK rules major
+    let v ← (if v.isCtor || first then pure v else rescueInLoopI eager lv depth recName isK rules major)
     if v.isCtor && !v.expr.isNatSuccApp then pure v
     else if ← (if first then pure false else do
         let out ← unspecM v.expr

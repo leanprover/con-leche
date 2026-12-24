@@ -277,6 +277,13 @@ structure MemoLe (mode : CheckMode) (eager : Bool) (env : Env) (S : Array SpecRe
   val : SpecOK S v 0
   le : OpenLe mode eager env nv A (unspec S k) (unspec S v)
 
+/-- An answer `Nat.succ t` of `whnf`'s loop for a closed term, unfolded, is its own `whnf`: `t` is no
+literal. -/
+@[expose] def FinalOK (mode : CheckMode) (eager : Bool) (env : Env) (S : Array SpecRec) (v : Expr) :
+    Prop :=
+  v.isNatSuccApp = true → ∀ d, WScoped d (unspec S v) →
+    whnf mode eager env d (unspec S v) = .ok (unspec S v)
+
 /-- A stored rule of the specialised recursor `sr`, for the constructor `c` and `ex` further
 arguments: λ-closed, and as the stored rule at the prefix. -/
 @[expose] def RuleOK (mode : CheckMode) (eager : Bool) (env : Env) (S : Array SpecRec) (sr : SpecRec)
@@ -310,7 +317,8 @@ structure LoopOK (mode : CheckMode) (eager : Bool) (env : Env) (l : LoopState) :
   coreC : ∀ k v, l.coreC[k]? = some v →
     k.looseBVarsBounded 0 = true ∧ MemoLe mode eager env l.specs none AnyArgs k v
   whnfC : ∀ k v, l.whnfC[k]? = some v →
-    k.looseBVarsBounded 0 = true ∧ MemoLe mode eager env l.specs none (· = 0) k v
+    k.looseBVarsBounded 0 = true ∧ MemoLe mode eager env l.specs none (· = 0) k v ∧
+      FinalOK mode eager env l.specs v
   openCoreC : ∀ k v, l.openCoreC[k]? = some v → MemoLe mode eager env l.specs l.natVar AnyArgs k v
   openWhnfC : ∀ k v, l.openWhnfC[k]? = some v → MemoLe mode eager env l.specs l.natVar (· = 0) k v
   outC : ∀ e r, l.outC[e]? = some r → SpecOK l.specs e 0 ∧ r.getD e = unspec l.specs e
@@ -353,6 +361,10 @@ theorem MemoLe.grow (hS : SpecsLe S S') {k v : Expr} (h : MemoLe mode eager env 
     MemoLe mode eager env S' nv A k v :=
   ⟨h.key.grow hS, h.val.grow hS, by rw [unspec_grow hS h.key, unspec_grow hS h.val]; exact h.le⟩
 
+theorem FinalOK.grow (hS : SpecsLe S S') {v : Expr} (hv : SpecOK S v 0)
+    (h : FinalOK mode eager env S v) : FinalOK mode eager env S' v := fun hs d hw => by
+  rw [unspec_grow hS hv] at hw ⊢; exact h hs d hw
+
 theorem RuleOK.grow (hS : SpecsLe S S') {sr : SpecRec} (hsr : SpecWF env S sr) {c : Name} {ex : Nat}
     {b : Expr} (h : RuleOK mode eager env S sr c ex b) : RuleOK mode eager env S' sr c ex b := by
   obtain ⟨cv, rl, w, h₁, h₂, h₃, h₄, h₅⟩ := h
@@ -371,7 +383,8 @@ theorem LoopOK.push {l : LoopState} (h : LoopOK mode eager env l) (hE : LoopEnv 
   refine ⟨fun _ => hE, fun i sr' hi => ?_, h.hyps, fun e k i hi => ?_, fun i sn j i' hi => ?_,
     fun i c ex b hi => ?_, fun n us nargs b hi => (h.hotC n us nargs b hi).grow hS,
     fun k v hk => ⟨(h.coreC k v hk).1, (h.coreC k v hk).2.grow hS⟩,
-    fun k v hk => ⟨(h.whnfC k v hk).1, (h.whnfC k v hk).2.grow hS⟩,
+    fun k v hk => ⟨(h.whnfC k v hk).1, (h.whnfC k v hk).2.1.grow hS,
+      (h.whnfC k v hk).2.2.grow hS (h.whnfC k v hk).2.1.val⟩,
     fun k v hk => (h.openCoreC k v hk).grow hS, fun k v hk => (h.openWhnfC k v hk).grow hS,
     fun e r he => ?_, fun e e' he => ?_⟩
   · rw [Array.getElem?_push] at hi
