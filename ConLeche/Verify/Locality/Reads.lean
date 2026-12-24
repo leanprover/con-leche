@@ -2,6 +2,7 @@ module
 
 public import ConLeche.Verify.ConstsAll
 public import ConLeche.Kernel.CoreDefs
+public import ConLeche.Kernel.Install
 import ConLeche.Verify.EnvWF
 import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.ByteLitExpr
@@ -27,25 +28,31 @@ open ConLeche
 /-- The expression mentions names of `N` only. -/
 abbrev Sc (N : Name → Prop) (e : Expr) : Prop := e.constsAll N
 
+/-- **What a stored constant mentions is in `N`**: its type; a definition's value; a constructor's
+family; a former's constructors and the members of its block; a recursor's rules, each with its
+constructor and what it fires at. -/
+def ScEntry (N : Name → Prop) (ci : ConstantInfo) : Prop :=
+  Sc N ci.toConstantVal.type ∧
+    match ci with
+    | .defnInfo _ v _ => Sc N v
+    | .ctorInfo _ _ _ T => N T
+    | .indInfo _ caps => (∀ c ∈ caps.ctors, N c) ∧ ∀ m ∈ caps.all, N m
+    | .recInfo _ _ _ _ rules => ∀ r ∈ rules, N r.ctor ∧ Sc N r.rhs ∧
+        ∀ lvls pins, r.fire = .nested lvls pins → ∀ p ∈ pins, Sc N p
+    | _ => True
+
+/-- What a projection table mentions is in `N`: its constructor's and its bodies' names. -/
+def ScTable (N : Name → Prop) (t : ProjTable) : Prop := N t.ctor ∧ ∀ b ∈ t.bodies.toList, Sc N b
+
 /-- **Two environments answer alike at the names of `N`, and `N` is closed**: with a name it has
 those the constant and the table stored there mention, and those the checker's rules read past
 them.  Neither environment need extend the other, and a name of `N` may be stored in neither. -/
 structure Agree (N : Name → Prop) (env₁ env₂ : Env) : Prop where
   find : ∀ {n}, N n → env₂.find? n = env₁.find? n
-  table : ∀ {T}, N T → env₂.findTable? T = env₁.findTable? T
-  type : ∀ {n ci}, N n → env₁.find? n = some ci → Sc N ci.toConstantVal.type
-  value : ∀ {n cv v hint}, N n → env₁.find? n = some (.defnInfo cv v hint) → Sc N v
-  /-- a constructor's family -/
-  family : ∀ {n cv nP nF T}, N n → env₁.find? n = some (.ctorInfo cv nP nF T) → N T
-  /-- a former's constructors and the members of its block -/
-  group : ∀ {n cv caps}, N n → env₁.find? n = some (.indInfo cv caps) →
-    (∀ c ∈ caps.ctors, N c) ∧ ∀ m ∈ caps.all, N m
-  /-- a recursor's rules -/
-  rule : ∀ {n cv mI rP isK rules}, N n → env₁.find? n = some (.recInfo cv mI rP isK rules) →
-    ∀ r ∈ rules, N r.ctor ∧ Sc N r.rhs ∧ ∀ lvls pins, r.fire = .nested lvls pins →
-      ∀ p ∈ pins, Sc N p
-  /-- a projection table's constructor and bodies -/
-  entry : ∀ {T tbl}, N T → env₁.findTable? T = some tbl → N tbl.ctor ∧ ∀ b ∈ tbl.bodies.toList, Sc N b
+  rawTable : ∀ {T}, N T → env₂.tables.find? (·.structName == T) =
+    env₁.tables.find? (·.structName == T)
+  stored : ∀ {n ci}, N n → env₁.find? n = some ci → ScEntry N ci
+  storedTable : ∀ {T tbl}, N T → env₁.tables.find? (·.structName == T) = some tbl → ScTable N tbl
   /-- the literals' names stand together: `Nat.zero` reads as the literal `0` -/
   nat : N natName ∨ N natZeroName ∨ N natSuccName → N natName ∧ N natZeroName ∧ N natSuccName
   /-- what the comparisons on literals answer -/
@@ -55,10 +62,77 @@ structure Agree (N : Name → Prop) (env₁ env₂ : Env) : Prop where
 
 variable {N : Name → Prop} {env₁ env₂ : Env}
 
-theorem Agree.findProj (h : Agree N env₁ env₂) {T : Name} (hT : N T) (i : Nat) :
+section Agree
+variable (h : Agree N env₁ env₂)
+include h
+
+theorem Agree.table {T : Name} (hT : N T) : env₂.findTable? T = env₁.findTable? T := by
+  unfold Env.findTable?
+  rw [h.find hT, h.rawTable hT]
+
+theorem Agree.type {n : Name} {ci : ConstantInfo} (hn : N n) (hf : env₁.find? n = some ci) :
+    Sc N ci.toConstantVal.type := (h.stored hn hf).1
+
+theorem Agree.value {n : Name} {cv : ConstantVal} {v : Expr} {hint : ReducibilityHint} (hn : N n)
+    (hf : env₁.find? n = some (.defnInfo cv v hint)) : Sc N v := (h.stored hn hf).2
+
+theorem Agree.family {n : Name} {cv : ConstantVal} {nP nF : Nat} {T : Name} (hn : N n)
+    (hf : env₁.find? n = some (.ctorInfo cv nP nF T)) : N T := (h.stored hn hf).2
+
+theorem Agree.group {n : Name} {cv : ConstantVal} {caps : IndCaps} (hn : N n)
+    (hf : env₁.find? n = some (.indInfo cv caps)) :
+    (∀ c ∈ caps.ctors, N c) ∧ ∀ m ∈ caps.all, N m := (h.stored hn hf).2
+
+theorem Agree.rule {n : Name} {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
+    (hn : N n) (hf : env₁.find? n = some (.recInfo cv mI rP isK rules)) :
+    ∀ r ∈ rules, N r.ctor ∧ Sc N r.rhs ∧ ∀ lvls pins, r.fire = .nested lvls pins →
+      ∀ p ∈ pins, Sc N p := (h.stored hn hf).2
+
+theorem Agree.entry {T : Name} {tbl : ProjTable} (hT : N T) (hf : env₁.findTable? T = some tbl) :
+    N tbl.ctor ∧ ∀ b ∈ tbl.bodies.toList, Sc N b := by
+  unfold Env.findTable? at hf
+  split at hf
+  · exact h.storedTable hT hf
+  · exact nomatch hf
+
+theorem Agree.findProj {T : Name} (hT : N T) (i : Nat) :
     env₂.findProj? T i = env₁.findProj? T i := by
   unfold Env.findProj?
   rw [h.table hT]
+
+/-- **The same push on both sides**, of constants and tables that mention names of `N` only. -/
+theorem Agree.push {L : List ConstantInfo} {Q : List ProjTable} (hL : ∀ c ∈ L, ScEntry N c)
+    (hQ : ∀ t ∈ Q, ScTable N t) : Agree N (env₁.pushDelta L Q) (env₂.pushDelta L Q) where
+  find {n} hn := by
+    unfold Env.find? Env.pushDelta
+    simp only [List.find?_append]
+    exact congrArg (Option.or _) (h.find hn)
+  rawTable {T} hT := by
+    unfold Env.pushDelta
+    simp only [List.find?_append]
+    exact congrArg (Option.or _) (h.rawTable hT)
+  stored {n ci} hn hf := by
+    unfold Env.find? Env.pushDelta at hf
+    simp only [List.find?_append, Option.or_eq_some_iff] at hf
+    rcases hf with hf | ⟨-, hf⟩
+    · exact hL ci (List.mem_reverse.mp (List.mem_of_find?_eq_some hf))
+    · exact h.stored hn hf
+  storedTable {T tbl} hT hf := by
+    unfold Env.pushDelta at hf
+    simp only [List.find?_append, Option.or_eq_some_iff] at hf
+    rcases hf with hf | ⟨-, hf⟩
+    · exact hQ tbl (List.mem_reverse.mp (List.mem_of_find?_eq_some hf))
+    · exact h.storedTable hT hf
+  nat := h.nat
+  bool := h.bool
+  oldStr := h.oldStr
+
+/-- One constant. -/
+theorem Agree.cons {c : ConstantInfo} (hc : ScEntry N c) :
+    Agree N ⟨c :: env₁.consts, env₁.tables⟩ ⟨c :: env₂.consts, env₂.tables⟩ :=
+  h.push (L := [c]) (Q := []) (fun _ hm => List.mem_singleton.mp hm ▸ hc) fun _ hm => nomatch hm
+
+end Agree
 
 /-- An entry's constructor is its table's. -/
 theorem Agree.entryCtor (h : Agree N env₁ env₂) {T : Name} (hT : N T) {i : Nat} {e : ProjEntry}
