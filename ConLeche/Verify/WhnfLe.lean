@@ -276,11 +276,12 @@ theorem whnfCore_ok_of_whnf {e v : Expr} (h : whnf mode eager env d e = .ok v) :
     byteArraySizeName, byteArrayGetAsNatName]
 
 /-- **What the loops need of the environment**: the operations are definitions, where they are
-stored, and the truth values constructors without fields. -/
+stored, the truth values constructors without fields, and `Nat.succ` a constructor. -/
 structure LoopEnv (env : Env) : Prop where
   ops : ∀ c ∈ litOpNames, ∀ ci, env.find? c = some ci → ∃ cv v h, ci = .defnInfo cv v h
   bools : ∀ c ∈ [boolTrueName, boolFalseName], ∀ ci, env.find? c = some ci →
     ∃ cv nP nF T, ci = .ctorInfo cv nP nF T ∧ cv.type.isForallE = false
+  succ : ∀ ci, env.find? natSuccName = some ci → ∃ cv nP nF T, ci = .ctorInfo cv nP nF T
 
 /-- `reduceNat` reads a spine of one or two arguments, headed by an operation or `Nat.succ`. -/
 theorem reduceNat_none_of_head {r : CoreFns} {e : Expr}

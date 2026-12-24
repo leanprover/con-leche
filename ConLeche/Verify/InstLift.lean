@@ -97,6 +97,33 @@ theorem instantiateLift_eq_self {vs : List Expr} {e : Expr} {c : Nat}
     (h : e.looseBVarsBounded c = true) : instantiateLift e vs c = e :=
   instantiateLift_of_bvarBound_le vs e c (looseBVarsBounded_iff.mp h)
 
+/-- Values past a term's bound are not read. -/
+theorem instantiateLift_append {vs us : List Expr} : ∀ {e : Expr} {c : Nat},
+    e.looseBVarsBounded (c + vs.length) = true →
+      instantiateLift e (vs ++ us) c = instantiateLift e vs c := by
+  intro e
+  induction e with
+  | bvar j =>
+    intro c h
+    simp only [looseBVarsBounded, decide_eq_true_eq] at h
+    simp only [instantiateLift]
+    by_cases h₁ : j < c
+    · rw [ite_eq_left h₁, ite_eq_left h₁]
+    · have h₂ : j - c < vs.length := by omega
+      rw [ite_eq_right h₁, ite_eq_right h₁, dite_eq_left h₂,
+        dite_eq_left (by rw [List.length_append]; omega), List.getElem_append_left h₂]
+  | lam ty b ih₁ ih₂ | forallE ty b ih₁ ih₂ =>
+    intro c h
+    simp only [looseBVarsBounded, Bool.and_eq_true] at h
+    simp only [instantiateLift, ih₁ h.1,
+      ih₂ (c := c + 1) (by rw [show c + 1 + vs.length = c + vs.length + 1 by omega]; exact h.2)]
+  | letE ty v b ih₁ ih₂ ih₃ =>
+    intro c h
+    simp only [looseBVarsBounded, Bool.and_eq_true] at h
+    simp only [instantiateLift, ih₁ h.1.1, ih₂ h.1.2,
+      ih₃ (c := c + 1) (by rw [show c + 1 + vs.length = c + vs.length + 1 by omega]; exact h.2)]
+  | _ => intro c h; simp_all [looseBVarsBounded, instantiateLift]
+
 /-- The bound of an instance at closed values. -/
 theorem looseBVarsBounded_instantiateLift {vs : List Expr} (hv : ClosedVals vs) :
     ∀ (e : Expr) (n c : Nat), e.looseBVarsBounded (c + vs.length + n) = true →
