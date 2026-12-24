@@ -131290,14 +131290,14 @@ each of its functions.
 | stream | master | now | |
 |---|---|---|---|
 | mathlib-full (oleans, v4.37.0-rc1, 799 261 declarations) | 6 454.1 | 6 438.6 | −0.24 % |
-| init-full | 277.38 | 276.41 | −0.35 % |
-| grind-field-kernel-cancel | 22.15 | 22.07 | −0.37 % |
-| gf3-matrix-product | 22.44 | 22.43 | −0.04 % |
+| init-full | 277.38 | 276.43 | −0.34 % |
+| grind-field-kernel-cancel | 22.15 | 22.07 | −0.36 % |
+| gf3-matrix-product | 22.44 | 22.43 | −0.03 % |
 | magma-list-pair-n21 | 80.79 | 80.57 | −0.27 % |
 | magma-list-deep-n21 | 2.370 | 2.366 | −0.17 % |
-| grind-ring-5 | 10.25 | 10.22 | −0.31 % |
-| church-numerals | 0.204 | 0.204 | −0.31 % |
-| shared-subterm | 0.119 | 0.119 | −0.20 % |
+| grind-ring-5 | 10.25 | 10.21 | −0.37 % |
+| church-numerals | 0.204 | 0.204 | −0.28 % |
+| shared-subterm | 0.119 | 0.119 | −0.22 % |
 
 Peak RSS on Mathlib 4.88 GiB against 4.86.  Exit codes agree with master's on 924 streams (e2e, arena,
 arena perf set), in the default mode, with `--no-loop-partial-evaluation` and with `--trusted`.  The loops'
