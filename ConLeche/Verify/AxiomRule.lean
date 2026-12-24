@@ -56,8 +56,6 @@ theorem Covers.record {x : NeedsSt} {L : List Name} (h : Covers x L) (ci : Const
     Covers (x.record ci) (L ++ ci.mentions) := by
   have h1 := h.expr ci.toConstantVal.type
   cases ci with
-  | indInfo cv caps =>
-    simpa [NeedsSt.record, ConstantInfo.mentions, List.append_assoc] using h1.names caps.ctors
   | recInfo cv mI rP isK rules =>
     have := Covers.foldl (f := fun x (r : RecRule) => (NeedsSt.expr x r.rhs).names [r.ctor])
       (g := fun r => r.ctor :: r.rhs.readNames)

@@ -78,7 +78,6 @@ def nonStdAxiom : Declaration → Bool
 def NeedsSt.record (x : NeedsSt) (ci : ConstantInfo) : NeedsSt :=
   let x := x.expr ci.toConstantVal.type
   match ci with
-  | .indInfo _ caps => x.names caps.ctors
   | .recInfo _ _ _ _ rules => rules.foldl (fun x r => (x.expr r.rhs).names [r.ctor]) x
   | _ => x
 

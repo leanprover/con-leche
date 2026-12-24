@@ -48,12 +48,11 @@ def Satisfiable {V : Type w} [SetTheory V] (model : Name → List Nat → V) (cv
   ∀ vals : List Nat, vals.length = cv.levelParams.length →
     ∃ x, x ∈ˢ Expr.eval model (Level.assign cv.levelParams vals) σ₀ ρ₀ cv.type
 
-/-- The names a constant of an inductive block mentions: its type's, a former's constructors, a
-recursor's rules'. -/
+/-- The names a constant of an inductive block mentions: its type's, and a recursor's rules'.  A
+type's constructors are constants of its block. -/
 def ConstantInfo.mentions (c : ConstantInfo) : List Name :=
   c.type.readNames ++
     match c with
-    | .indInfo _ caps => caps.ctors
     | .recInfo _ _ _ _ rules => rules.flatMap fun r => r.ctor :: r.rhs.readNames
     | _ => []
 
