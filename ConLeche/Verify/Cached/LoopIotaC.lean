@@ -16,6 +16,8 @@ public section
 
 namespace ConLeche.Cached
 
+variable {lim : Nat}
+
 open ConLeche Expr
 
 variable {eager : Bool} {env : Env} {S : Array SpecRec} {d : Nat} {r₀ : CoreFnsC}
@@ -108,7 +110,7 @@ theorem LTm.closed {l : LoopState} (hl : LoopOK .verified eager env l) {e : Expr
 /-- **The ι step inside `whnf`'s loop**: the reduct for the redex, the arguments up to the major
 premise. -/
 theorem iotaInLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀)
-    (il : LSim eager env r₀)
+    (il : LSim lim eager env r₀)
     {c : Name} {us : List Level} {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
     (hc : env.find? c = some (.recInfo cv mI rP isK rules)) (hus : us.length = cv.levelParams.length)
     {args : Array Expr} (hk : mI + 1 ≤ args.size) {o : Option Expr} {s s' : CState}

@@ -28,6 +28,8 @@ set_option experimental.vcgen true
 
 namespace ConLeche.Cached
 
+variable {lim : Nat}
+
 open ConLeche
 open ConLeche.Expr Std.WP
 open scoped Lean.Order
@@ -282,7 +284,7 @@ end Wrappers
 /-- **One unfolding of the knot keeps the simulation**: at the entry points `r₀` of a tower, and
 those of the eager one (`rE`), it holds of the bodies over them. -/
 theorem SSimC.step {env : Env} {r₀ rE : CoreFnsC} (henv : EnvWF env)
-    (ih : SSimC .verified eager env r₀) (il : LSim eager env r₀)
+    (ih : SSimC .verified eager env r₀) (il : LSim lim eager env r₀)
     (ihE : SSimC .verified true env rE) :
     SSimC .verified eager env (stepFns .verified (mkFEnv env) eager r₀ rE) where
   whnfCore hs hden hw := by
@@ -402,12 +404,12 @@ point's answers, so it holds of the least fixed point where one unfolding (`SSim
 keeps it. -/
 private theorem ssimC_all (env : Env) (henv : EnvWF env) :
     ∀ eager, SSimC .verified eager env (cachedFns .verified (mkFEnv env) eager) ∧
-      LSim eager env (cachedFns .verified (mkFEnv env) eager) := by
+      LSim lim eager env (cachedFns .verified (mkFEnv env) eager) := by
   -- the hypotheses on the seven entry points are the two records at each tower
   have pack : ∀ {f₁ f₂ f₃ f₄ f₅ f₆ f₇}, CoreP env f₁ → DefeqEP env f₂ → DefeqP env f₃ →
       InferP env f₄ → RuleP env f₅ → InP env f₆ → WhnfP env f₇ → ∀ eager,
       SSimC .verified eager env ⟨f₁ eager, f₇ eager, f₆ eager, f₅ eager, f₄ eager, f₃ eager, f₂ eager⟩ ∧
-      LSim eager env ⟨f₁ eager, f₇ eager, f₆ eager, f₅ eager, f₄ eager, f₃ eager, f₂ eager⟩ :=
+      LSim lim eager env ⟨f₁ eager, f₇ eager, f₆ eager, f₅ eager, f₄ eager, f₃ eager, f₂ eager⟩ :=
     fun h₁ h₂ h₃ h₄ h₅ h₆ h₇ eager =>
       ⟨{ whnfCore := (h₁ eager).1, whnf := h₇ eager, infer := (h₄ eager).1, defeq := h₃ eager,
          defeqE := h₂ eager, inferIO := (h₄ eager).2 },

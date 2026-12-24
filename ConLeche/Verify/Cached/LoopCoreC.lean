@@ -25,6 +25,8 @@ set_option experimental.vcgen true
 
 namespace ConLeche.Cached
 
+variable {lim : Nat}
+
 open ConLeche Expr Std.WP
 open scoped Lean.Order
 open Lean.Order (admissible_pi admissible_pi_apply)
@@ -248,7 +250,7 @@ structure TryOK (eager : Bool) (env : Env) (e : Expr) (o : Option Expr) (full : 
   full : ¬ Hot s' → full
 
 /-- The ι step at the redex `e₀ = c.{us} args[:mI + 1]`. -/
-theorem iotaAt_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il : LSim eager env r₀)
+theorem iotaAt_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il : LSim lim eager env r₀)
     {c : Name} {us : List Level} {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
     (hc : env.find? c = some (.recInfo cv mI rP isK rules)) (hus : us.length = cv.levelParams.length)
     {args : Array Expr} (hk : mI + 1 ≤ args.size) {o : Option Expr} {s s' : CState}
@@ -297,7 +299,7 @@ structure StepOK (eager : Bool) (env : Env) (e : Expr) (r : WhnfStep) (full : Pr
 
 /-- The two attempts at the ι step of the redex at the front of the spine `c.{us} args`: the loop's
 own, then the recursor's. -/
-theorem iotaBoth_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il : LSim eager env r₀)
+theorem iotaBoth_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il : LSim lim eager env r₀)
     {c : Name} {us : List Level} {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
     (hc : env.find? c = some (.recInfo cv mI rP isK rules)) (hus : us.length = cv.levelParams.length)
     {pre args : Array Expr} {rest pn : List Expr} (hpn : rP ≤ mI → pn = args.toList.take rP) (hpre : args.toList.take (mI + 1) = pre.toList.take (mI + 1))
@@ -376,7 +378,7 @@ theorem StepOK.done {e : Expr} {s : CState} {full : Prop} (hs : CSOK .verified e
   ⟨.of (.refl hs) he he (.refl _), fun _ => hf⟩
 
 /-- **The argument loop.** -/
-theorem whnfApp_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il : LSim eager env r₀)
+theorem whnfApp_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il : LSim lim eager env r₀)
     {opn : Bool} {args : Array Expr} (hcl : opn = false → ∀ a ∈ args.toList, a.looseBVarsBounded 0 = true) :
     ∀ (n i : Nat) (v : Expr) {r : WhnfStep} {s s' : CState}, args.size - i = n →
     CSOK .verified eager env s → InLoop s (mkAppN v (args.toList.drop i)) → SpecOK s.loops.specs v 0 →
@@ -571,7 +573,7 @@ theorem LRes.of_core_cold (henv : EnvWF env) {e v : Expr} {s s' : CState} (hn : 
   exact .of_core_at henv (isOpen_false.mp ho) hb hwe hws h
 
 theorem whnfStuck_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀)
-    (il : LSim eager env r₀)
+    (il : LSim lim eager env r₀)
     {e : Expr} {r : WhnfStep} {s s' : CState} (hs : CSOK .verified eager env s) (hh : InLoop s e)
     (he : LTm s.loops.specs d e)
     (h : whnfStuckI .verified (mkFEnv env) r₀ d .loops e.getAppFn e s = .ok (r, s')) :
@@ -706,7 +708,7 @@ theorem reduceProjCore_bounded {sn : Name} {i : Nat} {c m : Expr}
     (fun {x} hx => by rw [← mkAppN_getApp x, bounded_mkAppN_iff] at hx; exact hx.2)
     (fun hl => (litProj?_closed hl).2.1 k) h hb
 
-theorem projInLoop_run (henv : EnvWF env) (il : LSim eager env r₀) {sn : Name} {i : Nat} {pe : Expr}
+theorem projInLoop_run (henv : EnvWF env) (il : LSim lim eager env r₀) {sn : Name} {i : Nat} {pe : Expr}
     {r : WhnfStep} {s s' : CState} (hs : CSOK .verified eager env s) (hh : Hot s)
     (he : LTm s.loops.specs d (.proj sn i pe))
     (h : projInLoopI .verified (mkFEnv env) r₀ d sn i pe s = .ok (r, s')) :
@@ -800,7 +802,7 @@ theorem foldHead_run {h : Expr} {o : Option Expr} {s s' : CState} (hs : CSOK .ve
   | _ => obtain ⟨rfl, rfl⟩ := run_pure.mp hr; exact ⟨.refl hs, fun _ h => nomatch h⟩
 
 theorem whnfCoreStep_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀)
-    (il : LSim eager env r₀)
+    (il : LSim lim eager env r₀)
     {e : Expr} {r : WhnfStep} {s s' : CState} (hs : CSOK .verified eager env s) (hh : InLoop s e)
     (he : LTm s.loops.specs d e)
     (h : whnfCoreStepI .verified (mkFEnv env) r₀ .loops d e.getAppFn e s = .ok (r, s')) :
@@ -1113,7 +1115,7 @@ theorem storeChain_run {pend pendC : List Expr} {v : Expr} {u : Unit} {s s' : CS
 
 /-- **`whnfCore`'s loop inside `whnf`'s.** -/
 theorem whnfCoreLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀)
-    (il : LSim eager env r₀) :
+    (il : LSim lim eager env r₀) :
     ∀ (pend pendC : List Expr) (e : Expr) {v : Expr} {s s' : CState},
     CSOK .verified eager env s → InLoop s e → LTm s.loops.specs d e →
     (∀ k ∈ pend, KeyOK eager env e s k) →
@@ -1257,7 +1259,7 @@ theorem whnfCoreLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀
 
 /-- **`whnfCore` inside `whnf`'s loop.** -/
 theorem whnfCoreLoops_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀)
-    (il : LSim eager env r₀)
+    (il : LSim lim eager env r₀)
     {e v : Expr} {s s' : CState} (hs : CSOK .verified eager env s) (hh : InLoop s e)
     (he : LTm s.loops.specs d e)
     (h : whnfCoreBodyI .verified (mkFEnv env) r₀ .loops d e s = .ok (v, s')) :

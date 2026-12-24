@@ -16,6 +16,8 @@ set_option experimental.vcgen true
 
 namespace ConLeche.Cached
 
+variable {lim : Nat}
+
 open ConLeche Expr Std.WP
 open scoped Lean.Order
 
@@ -116,7 +118,7 @@ structure ArgOK (eager : Bool) (env : Env) (d : Nat) (e w : Expr) (s s' : CState
   exact_ : isOpen e = false → specNum? w.getAppFn = none ∧
     whnf .verified eager env d (unspec s.loops.specs e) = .ok (unspec s'.loops.specs w)
 
-theorem whnfArg_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il : LSim eager env r₀)
+theorem whnfArg_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il : LSim lim eager env r₀)
     {e w : Expr} {s s' : CState} (hs : CSOK .verified eager env s) (hh : Hot s)
     (he : LTm s.loops.specs d e)
     (h : whnfArgI (mkFEnv env) r₀ .loops d e s = .ok (w, s')) :
@@ -357,7 +359,7 @@ theorem natOther (hE : LoopEnv env) {l : LoopState} (hl : LoopOK .verified eager
 
 /-- **The operations on literals inside `whnf`'s loop.** -/
 theorem reduceNatLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀)
-    (il : LSim eager env r₀)
+    (il : LSim lim eager env r₀)
     {e : Expr} {o : Option Expr} {s s' : CState} (hs : CSOK .verified eager env s) (hh : Hot s)
     (he : LTm s.loops.specs d e)
     (h : reduceNatI (mkFEnv env) r₀ .loops d e s = .ok (o, s')) :

@@ -23,6 +23,8 @@ set_option experimental.vcgen true
 
 namespace ConLeche.Cached
 
+variable {lim : Nat}
+
 open ConLeche Expr Std.WP
 open scoped Lean.Order
 
@@ -80,7 +82,7 @@ theorem BodyOK.ltm {v : Option Nat} {A : Nat → Prop} {e w : Expr} {s s' : CSta
     (h : BodyOK eager env v A e w s s') (he : LTm s.loops.specs d e) : LTm s'.loops.specs d w :=
   ⟨h.ok, h.le.ws d he.ws⟩
 
-theorem normBody_run (il : LSim eager env r₀) {v : Option Nat} {body w : Expr} {s s' : CState}
+theorem normBody_run (il : LSim lim eager env r₀) {v : Option Nat} {body w : Expr} {s s' : CState}
     (hs : CSOK .verified eager env s) (hh : Hot s) (he : LTm s.loops.specs d body)
     (h : normBodyI (mkFEnv env) r₀ d v body s = .ok (w, s')) :
     BodyOK eager env v AnyArgs body w s s' := by
@@ -107,7 +109,7 @@ theorem BodyOK.refl {v : Option Nat} {A : Nat → Prop} {e : Expr} {s : CState}
     (hs : CSOK .verified eager env s) (he : SpecOK s.loops.specs e 0) : BodyOK eager env v A e e s s :=
   ⟨.refl hs, he, .refl _⟩
 
-theorem normUnderLams₀_run (il : LSim eager env r₀) : ∀ (ex : Nat) (v : Option Nat) (e : Expr)
+theorem normUnderLams₀_run (il : LSim lim eager env r₀) : ∀ (ex : Nat) (v : Option Nat) (e : Expr)
     {w : Expr} {s s' : CState}, CSOK .verified eager env s → Hot s → LTm s.loops.specs d e →
     normUnderLamsI (mkFEnv env) r₀ d v 0 ex e s = .ok (w, s') →
     BodyOK eager env v (ex ≤ ·) e w s s'
@@ -310,7 +312,7 @@ theorem LoopOK.insertRule {l : LoopState} (hl : LoopOK .verified eager env l) {i
     hl.hotC, hl.coreC, hl.whnfC, hl.openCoreC, hl.openWhnfC, hl.outC, hl.inC⟩
 
 /-- **Normalising and storing a rule.** -/
-theorem normRule_run (il : LSim eager env r₀) {i : Nat} {sr : SpecRec} {rl : RecRule} {ex : Nat}
+theorem normRule_run (il : LSim lim eager env r₀) {i : Nat} {sr : SpecRec} {rl : RecRule} {ex : Nat}
     {body b : Expr} {s s' : CState} (hs : CSOK .verified eager env s) (hh : Hot s)
     (hi : s.loops.specs[i]? = some sr) {cv : ConstantVal}
     (hc : env.find? sr.recN = some (.recInfo cv sr.mI sr.rP sr.isK sr.rules))
@@ -340,7 +342,7 @@ theorem normRule_run (il : LSim eager env r₀) {i : Nat} {sr : SpecRec} {rl : R
     exact hraw.trans ((hr₁.le.weaken fun _ _ => trivial).trans hr₂.le)
   exact ⟨⟨hst.ok.setLoops (hst.ok.loops.insertRule (hst.le i sr hi) hR), hst.le, hst.nv⟩, hR⟩
 
-theorem specRuleRoot_run (henv : EnvWF env) (il : LSim eager env r₀) {i : Nat} {sr : SpecRec}
+theorem specRuleRoot_run (henv : EnvWF env) (il : LSim lim eager env r₀) {i : Nat} {sr : SpecRec}
     {rl : RecRule} {ex : Nat} {b : Expr} {s s' : CState} (hs : CSOK .verified eager env s) (hh : Hot s)
     (hi : s.loops.specs[i]? = some sr) (hp : sr.projs = [])
     (hrl : sr.rules.find? (fun r => r.ctor == rl.ctor) = some rl)
@@ -383,7 +385,7 @@ theorem projChain_unspec : ∀ (ps : List (Name × Nat)) {e : Expr}, SpecOK S e 
   | p :: ps, e, h => projChain_unspec ps (e := .proj p.1 p.2 e) h
 
 /-- **The rule of a specialised recursor.** -/
-theorem specRule_run (henv : EnvWF env) (il : LSim eager env r₀) {i : Nat} {sr : SpecRec}
+theorem specRule_run (henv : EnvWF env) (il : LSim lim eager env r₀) {i : Nat} {sr : SpecRec}
     {rl : RecRule} {ex : Nat} {b : Expr} {s s' : CState} (hs : CSOK .verified eager env s) (hh : Hot s)
     (hi : s.loops.specs[i]? = some sr) (hrl : sr.rules.find? (fun r => r.ctor == rl.ctor) = some rl)
     (hpre : ∀ a ∈ sr.pre.toList.map (unspec s.loops.specs), WScoped d a)
@@ -448,7 +450,7 @@ theorem closeLams_unspec : ∀ (n : Nat) {w : Expr}, SpecOK S w 0 → SpecOK S (
   | n + 1, w, h => closeLams_unspec n (w := .lam (.sort .zero) w) ⟨trivial, h⟩
 
 /-- **The ι step of a specialised recursor.** -/
-theorem specIota_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il : LSim eager env r₀)
+theorem specIota_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il : LSim lim eager env r₀)
     {i : Nat} {sr : SpecRec} {args : Array Expr} {o : Option Expr} {s s' : CState}
     (hs : CSOK .verified eager env s) (hh : Hot s) (hi : s.loops.specs[i]? = some sr)
     (hargs : ∀ a ∈ args.toList, SpecOK s.loops.specs a 0)
@@ -592,7 +594,7 @@ theorem specIota_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (i
 theorem ContOK.none {e : Expr} {s s' : CState} (h : LStep .verified eager env s s') :
     ContOK eager env e none s s' := ⟨h, fun _ h => nomatch h⟩
 
-theorem specStep_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il : LSim eager env r₀)
+theorem specStep_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il : LSim lim eager env r₀)
     {e : Expr} {o : Option Expr} {s s' : CState} (hs : CSOK .verified eager env s)
     (he : LTm s.loops.specs d e)
     (h : specStepI .verified (mkFEnv env) r₀ d e s = .ok (o, s')) : ContOK eager env e o s s' := by
@@ -613,7 +615,7 @@ theorem specStep_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (i
     rwa [getAppArgsArr_toList] at this
 
 /-- **The second round of a loop.** -/
-theorem loopIota_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il : LSim eager env r₀)
+theorem loopIota_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il : LSim lim eager env r₀)
     {c : Name} {us : List Level} {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
     (hc : env.find? c = some (.recInfo cv mI rP isK rules)) {args : Array Expr}
     (hk : mI + 1 ≤ args.size) {o : Option Expr} {s s' : CState} (hs : CSOK .verified eager env s)
@@ -759,7 +761,7 @@ theorem constVal_closed (henv : EnvWF env) {n : Name} {cv : ConstantVal} {v : Ex
   obtain ⟨h₁, h₂⟩ := unfoldDefinition_value_wf henv hn us
   exact ⟨h₂, fun _ => WScoped.of_not_hasFvar h₁⟩
 
-theorem hotValue_run (henv : EnvWF env) (il : LSim eager env r₀) {n : Name} {us : List Level}
+theorem hotValue_run (henv : EnvWF env) (il : LSim lim eager env r₀) {n : Name} {us : List Level}
     {nargs : Nat} {cv : ConstantVal} {v₀ : Expr} {hint : ReducibilityHint} {b : Expr} {s s' : CState}
     (hs : CSOK .verified eager env s) (hh : Hot s) (hn : env.find? n = some (.defnInfo cv v₀ hint))
     (h : hotValueI (mkFEnv env) r₀ d n us (v₀.instantiateLevelParams cv.levelParams us) nargs s
@@ -903,7 +905,7 @@ theorem noLit (henv : EnvWF env) (hE : LoopEnv env) {nv : Option Nat} {e : Expr}
         · exact nomatch ha
 
 /-- **δ inside `whnf`'s loop.** -/
-theorem unfoldLoop_run (henv : EnvWF env) (il : LSim eager env r₀) {e : Expr} {o : Option Expr}
+theorem unfoldLoop_run (henv : EnvWF env) (il : LSim lim eager env r₀) {e : Expr} {o : Option Expr}
     {s s' : CState} (hs : CSOK .verified eager env s) (hh : Hot s) (he : LTm s.loops.specs d e)
     (hnat : isOpen e = false →
       reduceNat cfg (pureFns .verified eager env) env d (unspec s.loops.specs e) = .ok none)

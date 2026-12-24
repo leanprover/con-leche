@@ -25,6 +25,8 @@ set_option experimental.vcgen true
 
 namespace ConLeche.Cached
 
+variable {lim : Nat}
+
 open ConLeche Expr Std.WP
 open scoped Lean.Order
 open Lean.Order (admissible_pi admissible_pi_apply)
@@ -111,7 +113,7 @@ start (`H`). -/
 @[expose] def LoopArgs (H : Prop) : Nat → Prop := fun n => n = 0 ∨ H
 
 /-- **`whnf`'s loop.** -/
-theorem whnfLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il : LSim eager env r₀)
+theorem whnfLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il : LSim lim eager env r₀)
     {H : Prop} : ∀ (e : Expr) {v : Expr} {s s' : CState},
     CSOK .verified eager env s → InLoop s e → (H → Hot s) → LTm s.loops.specs d e →
     whnfLoopI (mkFEnv env) r₀ .loops d e s = .ok (v, s') →
@@ -300,7 +302,7 @@ theorem whnfLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (i
 /-! ## The entry points inside the loop -/
 
 theorem whnfBodyLoops_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀)
-    (il : LSim eager env r₀)
+    (il : LSim lim eager env r₀)
     {H : Prop} {e v : Expr} {s s' : CState} (hs : CSOK .verified eager env s) (hh : InLoop s e)
     (hH : H → Hot s) (he : LTm s.loops.specs d e)
     (h : whnfBodyI (mkFEnv env) r₀ .loops d e s = .ok (v, s')) :
@@ -453,7 +455,7 @@ theorem stepFns_defeq {a b : Expr} : (stepFns cfg fe eager r₀ rE).defeq d a b 
 
 end StepFns
 
-theorem whnfIn_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il : LSim eager env r₀)
+theorem whnfIn_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il : LSim lim eager env r₀)
     {rE : CoreFnsC} {e v : Expr} {s s' : CState} (hs : CSOK .verified eager env s) (hh : Hot s)
     (he : LTm s.loops.specs d e)
     (h : (stepFns .verified (mkFEnv env) eager r₀ rE).whnfIn d e s = .ok (v, s')) :
@@ -489,8 +491,8 @@ theorem whnfIn_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il 
     rw [hsp]; exact hF (isOpen_false.mpr hb) hot₁
 
 /-- **The loops' entry points, one unfolding on.** -/
-theorem LSim.step (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il : LSim eager env r₀)
-    (rE : CoreFnsC) : LSim eager env (stepFns .verified (mkFEnv env) eager r₀ rE) where
+theorem LSim.step (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il : LSim lim eager env r₀)
+    (rE : CoreFnsC) : LSim lim eager env (stepFns .verified (mkFEnv env) eager r₀ rE) where
   core hs hh he h := whnfCoreLoops_run henv ih il hs hh he h
   inn hs hh he h := whnfIn_run henv ih il hs hh he h
   rule {_ _ _ _ _} hs hh he h := by
@@ -518,7 +520,7 @@ theorem enterLoop_run {e e' : Expr} {o : Option Expr} {s s' : CState} (hs : CSOK
     exact ⟨h₃, h₄, h₂⟩
 
 /-- **`whnf`, with its loops run specialised, answers what the pure `whnf` answers.** -/
-theorem whnfTopC_spec (ih : SSimC .verified eager env r₀) (il : LSim eager env r₀)
+theorem whnfTopC_spec (ih : SSimC .verified eager env r₀) (il : LSim lim eager env r₀)
     (henv : EnvWF env) :
     BodySpec .verified eager env (whnfTopI (mkFEnv env) r₀)
       (whnfBody cfg (pureFns .verified eager env) env) := by
