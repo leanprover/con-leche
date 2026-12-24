@@ -225,7 +225,7 @@ environment with $t$ has no model at all.
   con-leche compares two `lean4export` files,
   `con-leche --compare CHALLENGE.ndjson SOLUTION.ndjson`. It checks
   the solution's file in full, then the challenge's file
-  #src("ConLeche/Cached/Decls.lean", 97, 103)[with the solution's environment justifying its holes].
+  #src("ConLeche/Cached/Decls.lean", 99, 105)[with the solution's environment justifying its holes].
   It compares compiled modules by the same rule,
   `con-leche --olean --compare CHALLENGE SOLUTION`: the solution's
   closure is checked in full, then the challenge's closure, read from
@@ -239,21 +239,21 @@ environment with $t$ has no model at all.
   `Classical.choice`, `Quot.sound`, the compiler-trust family), or
   #src("ConLeche/Cached/Justify.lean", 52, 61)[a definition, theorem or opaque constant whose value uses `sorry`],
   read as the axiom of its statement;
-  #src("ConLeche/Cached/Justify.lean", 69, 78)[an axiom at the name of a constant the checker computes with]
+  #src("ConLeche/Cached/Justify.lean", 69, 75)[an axiom at the name of a constant the checker computes with]
   (a certified `Nat` operation, a compiler-trust operation, `String`) takes its
   own check instead.
-  #src("ConLeche/Cached/Justify.lean", 201, 217)[The check of a hole]
+  #src("ConLeche/Cached/Justify.lean", 198, 217)[The check of a hole]
   asks for the justification, then checks the hole's type as any
   axiom's, and installs the axiom.
-  #src("ConLeche/Cached/Justify.lean", 186, 197)[The justification]
+  #src("ConLeche/Cached/Justify.lean", 183, 194)[The justification]
   looks the name up in the solution, compares the statements up to
   the names of the level parameters, and walks everything the
   statement reads: each name reached must be
-  #src("ConLeche/Cached/Justify.lean", 118, 127)[the same constant in both],
+  #src("ConLeche/Cached/Justify.lean", 115, 124)[the same constant in both],
   where a definition, theorem or axiom may be the solution's at the
   challenge's level-parameter names, and a hole the statement of the
   solution's constant. The walk follows a constant's laws, and
-  #src("ConLeche/Cached/Justify.lean", 149, 163)[from a type former its constructors and its block's recursors, and every name of the same record],
+  #src("ConLeche/Cached/Justify.lean", 146, 160)[from a type former its constructors and its block's recursors, and every name of the same record],
   so an inductive block is shared whole, at the same level-parameter
   names, or not at all.
 
@@ -264,7 +264,7 @@ environment with $t$ has no model at all.
   and follows the challenge's check:
   #src("ConLeche/Model/Solution/Fold.lean", 18, 26)[a shared record takes the solution's sets, a justified hole the solution's value, any other record its own step].
   The capstone
-  #src("ConLeche/Model/Solution.lean", 121, 128)[states] @thm:cmp-model
+  #src("ConLeche/Model/Solution.lean", 122, 130)[states] @thm:cmp-model
   for the checker's functions: if `checkDecls` accepts the solution's
   records and `checkChallenge` accepts the challenge's with them, the
   challenge's own constants have a model.
@@ -388,7 +388,7 @@ model of the compatible family.
   attack above is.
   #src("ConLeche/Driver/Worker.lean", 109, 126)[A record of the challenge some name of which a loaded module stores is a copy],
   and its names are read into the context like any imported name.
-  #src("ConLeche/Driver/Worker.lean", 212, 244)[The check of a copy]
+  #src("ConLeche/Driver/Worker.lean", 218, 251)[The check of a copy]
   asks a hole (an axiom, or a definition whose value uses `sorry`), a
   theorem or an opaque constant to have the loaded constant's
   statement, a definition its value too, both up to the names of the
@@ -397,7 +397,7 @@ model of the compatible family.
   model reads a constant's level parameters by position, so a renamed
   copy has the laws of the loaded constant. Every other record is
   checked as any module's, and
-  #src("ConLeche/Driver/Worker.lean", 254, 261)[a hole among them is rejected].
+  #src("ConLeche/Driver/Worker.lean", 261, 268)[a hole among them is rejected].
   Each module of the challenge's closure is read from the trusted
   directories alone.
 

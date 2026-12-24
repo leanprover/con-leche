@@ -92,6 +92,6 @@ def clean (s : String) : Bool := !s.any Display.unsafeChar
 -- The `_native` tactic component is input too.
 #guard nonStdAxiomMsg (mk ["f", "_native", "evil\n::error::x", "ax_1"]) ==
   "non-standard axiom (f._native.«evil\\u{000A}::error::x».ax_1), apparently added by the \
-    `«evil\\u{000A}::error::x»` tactic; con-leche does not support such axioms at the moment"
+    `«evil\\u{000A}::error::x»` tactic; con-leche accepts such axioms only with --allow-axioms"
 
 end ConLecheTests.Display

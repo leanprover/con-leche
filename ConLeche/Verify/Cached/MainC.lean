@@ -32,22 +32,23 @@ open ConLeche.Model (EnvModel IndTier FoldInv)
 
 universe w
 variable {V : Type w} [SetTheory V]
-variable {cfg : Config} (hv : cfg.mode = .verified) {pins : List NatOpPinSet}
+variable {cfg : Config} (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
+  {pins : List NatOpPinSet}
 
-include hv
+include hv ha
 
 /-- **Acceptance**: what the fold accepts carries the model. -/
 theorem checkDecls_inv {ds : Array Declaration} {env' : Env}
     (h : checkDecls cfg pins ds = .ok env') :
     FoldInv V env' := by
   obtain ⟨n, fe, r, rfl⟩ := checkDecls_run cfg h
-  exact declsRun_model (V := V) hv (ConLeche.Model.indTier) r rfl ConLeche.Model.FoldInv.empty
+  exact declsRun_model (V := V) hv ha (ConLeche.Model.indTier) r rfl ConLeche.Model.FoldInv.empty
 
 /-- **Acceptance**: what the fold accepts carries the model. -/
 theorem checkDecls_sound {ds : Array Declaration} {env' : Env}
     (h : checkDecls cfg pins ds = .ok env') :
     Nonempty (EnvModel V env') :=
-  (checkDecls_inv hv h).nonempty
+  (checkDecls_inv hv ha h).nonempty
 
 /-- **The fold's letter about `Empty`**: the checker, running a
 validating mode, never accepts a stream in which some stored constant
@@ -57,7 +58,7 @@ theorem no_proof_of_Empty_cached (V : Type w) [SetTheory V]
     (h : checkDecls cfg pins ds = .ok env') :
     ∀ c ∈ env'.consts,
       c.toConstantVal.type = .const emptyName [] → False :=
-  (checkDecls_inv (V := V) hv h).no_Empty
+  (checkDecls_inv (V := V) hv ha h).no_Empty
 
 /-- **The fold's letter about `False`** (task #181): the same letter at
 the pinned `False` block — no hypothesis about how the stream declared
@@ -67,6 +68,6 @@ theorem no_proof_of_False_cached (V : Type w) [SetTheory V]
     (h : checkDecls cfg pins ds = .ok env') :
     ∀ c ∈ env'.consts,
       c.toConstantVal.type = .const falseName [] → False :=
-  (checkDecls_inv (V := V) hv h).no_False
+  (checkDecls_inv (V := V) hv ha h).no_False
 
 end ConLeche.Cached

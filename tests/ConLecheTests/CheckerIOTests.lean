@@ -225,10 +225,10 @@ example : (ConLeche.Driver.parseArgs ["--", "--help"] {}).files = #["--help"] :=
 -- explanations or measurements. Do not raise the line budget to fit prose;
 -- a new option takes one line, and the budget grows by that line.
 #guard (ConLeche.Driver.helpText.splitOn "\n").all (·.length ≤ 80)
-#guard (ConLeche.Driver.helpText.splitOn "\n").length ≤ 51
+#guard (ConLeche.Driver.helpText.splitOn "\n").length ≤ 52
 #guard ["--verified", "--trusted", "--jobs=", "--max-nat-size=", "--progress", "--help",
     "--olean", "--search-path=", "--constant=", "--schedule", "--worker-stack-size=",
-    "--olean-version="].all
+    "--olean-version=", "--[no-]allow-axioms"].all
   (ConLeche.Driver.helpText.contains ·)
 -- `--worker-stack-size=SIZE` (DESIGN #620): a size with a unit, in KiB, only with `--schedule`
 #guard (ConLeche.Driver.parseArgs ["--olean", "--schedule", "--worker-stack-size=8G", "--", "M"]
@@ -243,6 +243,23 @@ example : (ConLeche.Driver.parseArgs ["--", "--help"] {}).files = #["--help"] :=
   {}).bad == some "--worker-stack-size takes --schedule"
 #guard (ConLeche.Driver.parseArgs ["--olean", "--worker-stack-size=8G", "M"]
   {}).bad == some "--worker-stack-size takes --schedule"
+
+/-! ## Non-standard axioms (`--[no-]allow-axioms`, task #683): off by default, the last flag
+wins, and the verdict lines and the workers' arguments name it -/
+
+#guard !(ConLeche.Driver.parseArgs ["--", "f"] {}).config.allowAxioms
+#guard (ConLeche.Driver.parseArgs ["--allow-axioms", "--", "f"] {}).config.allowAxioms
+#guard !(ConLeche.Driver.parseArgs ["--allow-axioms", "--no-allow-axioms", "--", "f"]
+  {}).config.allowAxioms
+#guard (ConLeche.Driver.parseArgs ["--", "f"] {}).config.tag == "--verified"
+#guard (ConLeche.Driver.parseArgs ["--allow-axioms", "--", "f"] {}).config.tag
+  == "--verified --allow-axioms"
+#guard (ConLeche.Driver.parseArgs ["--allow-axioms", "--trusted", "--", "f"] {}).config.tag
+  == "--trusted --allow-axioms"
+-- an accept line says whether there are any, only where the run allows them
+#guard ConLeche.Cached.axiomNote {} true == ""
+#guard ConLeche.Cached.axiomNote { allowAxioms := true } true == ", with non-standard axioms"
+#guard ConLeche.Cached.axiomNote { allowAxioms := true } false == ", without non-standard axioms"
 
 /-! ## The maximum `Nat` size (`--max-nat-size`, `natOpRefusal`; official lean4#14849) -/
 

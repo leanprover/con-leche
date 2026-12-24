@@ -477,8 +477,9 @@ theorem justifiable_names {pd : Declaration} {cv : ConstantVal} (h : justifiable
     · exact nomatch h
     · next hn =>
       obtain rfl := Option.some.inj h
-      simp only [Bool.or_eq_true, not_or, Bool.not_eq_true, beq_eq_false_iff_ne] at hn
-      exact ⟨hn.1.1.2, hn.1.2, hn.2⟩
+      simp only [computedName, Bool.or_eq_true, not_or, Bool.not_eq_true,
+        beq_eq_false_iff_ne] at hn
+      exact ⟨hn.2.1.1, hn.2.1.2, hn.2.2⟩
   | _ => simp [justifiable] at h
 
 /-! ## The quotient package's records -/

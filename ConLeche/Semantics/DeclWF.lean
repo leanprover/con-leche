@@ -342,7 +342,8 @@ theorem checkDeclsPure_envWF {ds : List Declaration} {env' : Env}
 
 /-- **The fold's run keeps the environment well formed**: each record's cached check is a pure
 `checkDecl` run (`checkDeclStepC_run`, which itself reads the environment's well-formedness). -/
-theorem declsRun_envWF {cfg : Config} (hv : cfg.mode = .verified) {J : Option Solution} {ds : List Declaration}
+theorem declsRun_envWF {cfg : Config} (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
+    {J : Option Solution} {ds : List Declaration}
     {p q : Nat × FEnv} (hrun : DeclsRun cfg pins J ds p q) :
     p.2 = mkFEnv p.2.env → EnvWF p.2.env → EnvWF q.2.env := by
   induction hrun with
@@ -350,7 +351,7 @@ theorem declsRun_envWF {cfg : Config} (hv : cfg.mode = .verified) {J : Option So
   | @cons pd ds p p₁ q hstep rest ih =>
     intro hfe hw
     obtain ⟨fe₁, s₁, rfl, hstepC⟩ := declStep_ok hstep
-    rw [hv, hfe] at hstepC
+    rw [hv, ha, hfe] at hstepC
     cases hj : justifiable pd with
     | none =>
       rw [checkRecordC_own .verified J _ hj] at hstepC
@@ -371,10 +372,11 @@ theorem declsRun_envWF {cfg : Config} (hv : cfg.mode = .verified) {J : Option So
 
 /-- **What the fold the binary runs accepts is well formed** (`checkDecls`, the subject of the
 main theorem), model-free. -/
-theorem checkDecls_envWF {cfg : Config} (hv : cfg.mode = .verified) {ds : Array Declaration} {justify : Option Env}
+theorem checkDecls_envWF {cfg : Config} (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
+    {ds : Array Declaration} {justify : Option Env}
     {env' : Env} (h : checkDeclsWith cfg pins ds justify = .ok env') :
     EnvWF env' := by
   obtain ⟨n, fe, r, rfl⟩ := checkDecls_run cfg h
-  exact declsRun_envWF hv r rfl EnvWF.empty
+  exact declsRun_envWF hv ha r rfl EnvWF.empty
 
 end ConLeche.Semantics

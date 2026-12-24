@@ -33,9 +33,10 @@ declined:
   an inhabited proposition (the hypothesis *is* the conclusion), so
   both axioms are true in the set model with the proof point as value.
 
-`sorryAx` remains the only axiom tolerated as a *declaration*: its
+`sorryAx` is the only other axiom tolerated as a *declaration*: its
 record installs nothing and any use of it declines
-(`sorryAxName`, `ConLeche/Kernel/Basis/Names.lean`).
+(`sorryAxName`, `ConLeche/Kernel/Basis/Names.lean`).  A run with
+`--allow-axioms` accepts the others too (`Cached.checkOtherAxiomC`).
 
 The pins below are hand-written through the builder in
 `ConLeche/Kernel/Basis/Builder.lean`.
@@ -223,8 +224,8 @@ def nonStdAxiomMsg (n : Name) : String :=
   match nativeAxiomTactic? n with
   | some tac =>
     s!"non-standard axiom ({n}), apparently added by the `{tac}` tactic; \
-      con-leche does not support such axioms at the moment"
+      con-leche accepts such axioms only with --allow-axioms"
   | none =>
-    s!"non-standard axiom ({n}); con-leche does not support such axioms at the moment"
+    s!"non-standard axiom ({n}); con-leche accepts such axioms only with --allow-axioms"
 
 end ConLeche

@@ -1293,6 +1293,26 @@ case_grep "--schedule: one worker per module" 0 "accepted 5 modules, one worker 
   --schedule --schedule-log="$d/log" --jobs=2 --search-path=$MSP -- NlM
 case_grep "--schedule: the log resumed" 0 "5 modules logged, 0 to run" --olean \
   --schedule --schedule-log="$d/log" --jobs=2 --search-path=$MSP -- NlM
+# (task #683: a verdict holds for its configuration only: over that `--verified` log, a run with
+# `--trusted` or another maximum `Nat` size checks every module, and so does a `--verified` run over
+# a `--trusted` log, or over one that does not say the configuration)
+case_grep "--schedule: the log of a --verified run, --trusted" 0 "^con-leche: accepted 5 modules, one worker each (--trusted)" \
+  --trusted --olean --schedule --schedule-log="$d/log" --jobs=2 --search-path=$MSP -- NlM
+total=$((total+1))
+if [ "$(grep -c "^0" "$d/log")" = 10 ]; then ok=$((ok+1))
+else echo "OLEAN FAIL (--schedule: --trusted reused a --verified log)"; fail=1; fi
+grep -- "--trusted" "$d/log" > "$d/trusted"; grep -- "--verified" "$d/log" | cut -f1-12 > "$d/old"
+for l in trusted old; do
+  case_ "--schedule: --verified over the log \"$l\"" 0 --olean --schedule --schedule-log="$d/$l" --jobs=2 --search-path=$MSP -- NlM
+  total=$((total+1))
+  if [ "$(grep -c -- "--verified" "$d/$l")" = 5 ]; then ok=$((ok+1))
+  else echo "OLEAN FAIL (--schedule: --verified reused the log \"$l\")"; fail=1; fi
+done
+case_ "--schedule: the log of another maximum Nat size" 0 --max-nat-size=1024 --olean \
+  --schedule --schedule-log="$d/log" --jobs=2 --search-path=$MSP -- NlM
+total=$((total+1))
+if [ "$(grep -c -- "--max-nat-size=1024" "$d/log")" = 5 ]; then ok=$((ok+1))
+else echo "OLEAN FAIL (--schedule: a log of another maximum Nat size reused)"; fail=1; fi
 case_grep "--schedule: the first failing module, its code" 1 "the first in the graph's order: NpAx (1)" \
   --olean --schedule --search-path=$LIB -- NpAx
 # (task #563: a non-zero finish line is marked FAILED, an accepted one shows no verdict)
@@ -1309,7 +1329,7 @@ case_grep "--schedule: a stack overflow is the verdict stack" 3 "FAILED stack  S
 case_grep "--schedule: …with the hint" 3 "rerun with a larger --worker-stack-size (now 1024 KiB" \
   --olean --schedule --worker-stack-size=1M --schedule-log="$d/stack2" --search-path=$LIB -- StackDeep
 total=$((total+1))
-if grep -qP "^stack\t«StackDeep»\t.*\t1024$" "$d/stack"; then ok=$((ok+1))
+if grep -qP "^stack\t«StackDeep»\t.*\t1024\t--verified --max-nat-size=[0-9]*\t-$" "$d/stack"; then ok=$((ok+1))
 else echo "OLEAN FAIL (--schedule: the stack log line)"; fail=1; fi
 case_grep "--schedule: a stack verdict resumed at the same size" 3 "1 modules logged, 0 to run" --olean \
   --schedule --worker-stack-size=1M --schedule-log="$d/stack" --search-path=$LIB -- StackDeep
@@ -1673,6 +1693,90 @@ case_ "modular compare: a solution module's worker through both paths" 0 \
 case_ "--trusted-search-path with --modular alone" 3 --olean --modular --trusted-search-path=$MSP -- CmpChal
 case_ "--trusted-search-path with --check-graph alone" 3 --check-graph --trusted-search-path=$MSP -- CmpChal
 rm -rf "$TRU" "$BAD" "$TRU2"
+
+# --- non-standard axioms (--allow-axioms, task #683) --------------------------
+# each run without the flag, then with it.  AlB's theorems use AlA's axioms and `Init.Prelude`'s
+# `sorryAx`: its worker reads the axioms as context records
+AX=--allow-axioms
+case_grep "axioms: a closure" 2 "accepts such axioms only with --allow-axioms" --olean --search-path=$MSP -- AlB
+case_grep "axioms: …allowed" 0 "declarations, with non-standard axioms (--verified --allow-axioms)" \
+  $AX --olean --search-path=$MSP -- AlB
+case_grep "axioms: a closure without any, allowed" 0 "declarations, without non-standard axioms (--verified --allow-axioms)" \
+  $AX --olean --search-path=$LIB -- TinyClassic
+work_ "axioms: the worker at their home" 2 "non-standard axiom" "$MSP" AlA
+work_ "axioms: …allowed" 0 "accepted 2 declarations, with non-standard axioms (--verified --allow-axioms)" "$MSP" AlA $AX
+work_ "axioms: the worker at an importer" 2 "a context record reads sorryAx" "$MSP" AlB
+work_ "axioms: …allowed" 0 "accepted 2 declarations, without non-standard axioms (--verified --allow-axioms)" "$MSP" AlB $AX
+case_ "axioms: --modular" 2 --olean --modular --search-path=$MSP -- AlB
+case_grep "axioms: --modular, allowed" 0 "accepted 3 modules, with non-standard axioms (--verified --allow-axioms)" \
+  $AX --olean --modular --search-path=$MSP -- AlB
+case_grep "axioms: --modular without any, allowed" 0 "accepted 2 modules, without non-standard axioms (" \
+  $AX --olean --modular --search-path=$LIB -- TinyUse
+# a certified operation's name stays refused, and two data axioms of one name are no proofs
+case_grep "axioms: at a certified Nat operation's name, allowed" 1 "not a definition: Nat.div" \
+  $AX --olean --search-path=$LIB -- NpAx
+work_ "axioms: …its worker" 1 "not a definition: Nat.div" "$LIB" NpAx $AX
+d="$TMPDIR/olean-axioms"
+rm -rf "$d"; cp -r "$LIB" "$d"
+swap_ "$d" AxNX AxNB
+work_ "axioms: one data axiom in two modules, allowed" 1 "store different constants named axn" "$d:$INIT" AxNM $AX
+# the scheduler: the flag on its workers and on the commands; the axioms read off the workers'
+# lines and the log; a log's verdicts count only for a run at the same setting
+d="$TMPDIR/olean-axioms"
+rm -rf "$d"; mkdir -p "$d"
+case_grep "axioms: --schedule" 2 "not accepted" --olean --schedule --schedule-log="$d/log" --search-path=$MSP -- AlB
+case_grep "axioms: --schedule, allowed, over the log of the run before" 0 \
+  "accepted 3 modules, one worker each, with non-standard axioms (--verified --allow-axioms)" \
+  $AX --olean --schedule --schedule-log="$d/log" --search-path=$MSP -- AlB
+case_grep "axioms: --schedule, allowed, resumed" 0 "3 modules logged, 0 to run" \
+  $AX --olean --schedule --schedule-log="$d/log" --search-path=$MSP -- AlB
+case_grep "axioms: …the axioms from the log" 0 "each, with non-standard axioms (" \
+  $AX --olean --schedule --schedule-log="$d/log" --search-path=$MSP -- AlB
+case_grep "axioms: --schedule without the flag, over that log" 2 "not accepted" \
+  --olean --schedule --schedule-log="$d/log" --search-path=$MSP -- AlB
+rm -rf "$d"
+case_grep "axioms: the commands" 0 "module --verified --max-nat-size=[0-9]* --allow-axioms --search-path=" \
+  $AX --olean --schedule-commands --search-path=$MSP -- AlB
+# a challenge: its holes stay the solution's to fill, with an axiom or `sorry` too
+acmp() { # <description> <merged exit> <its line's pattern> <modular exit> <C> <S>
+  case_grep "axioms: compare: $1, allowed" "$2" "$3" $AX --olean --compare --search-path=$MSP -- "$5" "$6"
+  case_ "axioms: modular compare: $1, allowed" "$4" $AX --olean --schedule --compare --jobs=2 --search-path=$MSP -- "$5" "$6"
+  case_ "axioms: modular compare: $1, allowed (one process)" "$4" \
+    $AX --olean --modular --compare --jobs=2 --search-path=$MSP -- "$5" "$6"
+}
+acmp "a hole the solution lacks" 1 "the solution has no constant easy" 1 CmpChal CmpSolMissing
+acmp "a hole stated differently" 1 "the solution's g_eq has another type" 1 CmpChal CmpSolStmt
+acmp "theorem holes filled" 0 "theorem g_eq justified by the solution" 0 CmpChal CmpSol
+acmp "a hole filled by sorry" 0 "accepted), with non-standard axioms (--verified --allow-axioms)" 0 CmpChal CmpSolSorry
+acmp "a hole filled by an axiom" 0 "axiom ax justified by the solution" 0 CmpAxC CmpAxBadS
+acmp "a hole filled over the solution's axiom" 0 "theorem comm justified by the solution" 0 UpComm UpCommAxSol
+acmp "a definition hole filled over sorryAx" 0 "def n justified by the solution" 0 UpDefHole UpDefHoleAxSol
+acmp "a prelude declaring sorryAx" 0 "0 axioms justified by the solution CmpSorryS" 0 CmpSorryC CmpSorryS
+
+# --- where `sorryAx` is declared (task #683) -----------------------------------
+# SxB uses SxA's `sorryAx`: declared in an imported module, a decline, and with --allow-axioms an
+# accept.  With SxN's files as SxA's nothing declares it: an unknown constant, in both modes
+d="$TMPDIR/olean-sorry"
+rm -rf "$d"; cp -r "$LIB" "$d"
+swap_ "$d" SxA SxN
+case_grep "sorryAx: declared in an import" 2 "use of the sorryAx axiom" --olean --search-path=$LIB -- SxB
+case_ "sorryAx: …allowed" 0 $AX --olean --search-path=$LIB -- SxB
+work_ "sorryAx: declared in an import, the worker" 2 "a context record reads sorryAx" "$LIB" SxB
+work_ "sorryAx: …allowed" 0 "accepted" "$LIB" SxB $AX
+case_ "sorryAx: declared in an import, --modular" 2 --olean --modular --search-path=$LIB -- SxB
+case_ "sorryAx: …allowed" 0 $AX --olean --modular --search-path=$LIB -- SxB
+for f in "" $AX; do
+  case_grep "sorryAx: undeclared ($f)" 1 "sorryAx" $f --olean --search-path=$d -- SxB
+  work_ "sorryAx: undeclared, the worker ($f)" 1 "sorryAx" "$d" SxB $f
+  case_ "sorryAx: undeclared, --modular ($f)" 1 $f --olean --modular --search-path=$d -- SxB
+  case_ "sorryAx: undeclared, --schedule ($f)" 1 $f --olean --schedule --search-path=$d -- SxB
+  # a hole is a use of a declared `sorryAx`
+  case_ "sorryAx: a hole ($f)" 0 $f --olean --compare --search-path=$LIB -- SxB SxS
+  case_ "sorryAx: a hole, the modular comparison ($f)" 0 $f --olean --modular --compare --search-path=$LIB -- SxB SxS
+  case_grep "sorryAx: a challenge using it undeclared ($f)" 1 "sorryAx" $f --olean --compare --search-path=$d -- SxB SxS
+  case_grep "sorryAx: …the compare worker ($f)" 1 "unknown constant sorryAx" $f --olean --module --compare --search-path=$d -- SxB SxS
+done
+rm -rf "$d"
 
 echo "olean gate: $ok/$total as expected"
 exit $fail

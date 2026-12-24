@@ -68,13 +68,10 @@ def sideRecords : Option Env → Array Declaration → Array Declaration
 
 /-- **The statement a record offers to a solution**: an axiom's, other than a built-in one (a
 record whose value uses a hole is an axiom by then, `sideRecord`), and not at a name whose
-constant the checker computes with (a certified `Nat` operation, a compiler-trust operation,
-`String`): those are installed only by their own checks. -/
+constant the checker computes with (`computedName`). -/
 def justifiable : Declaration → Option ConstantVal
   | .axiomDecl cv =>
-    if builtinAxiomName cv.name || natOpName cv.name || reduceOpNames.contains cv.name ||
-        cv.name == stringName then none
-    else some cv
+    if builtinAxiomName cv.name || computedName cv.name then none else some cv
   | _ => none
 
 /-! ## The comparison -/
@@ -202,9 +199,10 @@ def justifyWhy (J : Solution) (fe : FEnv) (cv : ConstantVal) : Option String :=
 statement (`justifiable`) takes the justification route where there is a solution: the
 statement justified (`justifyWhy`), its type checked (`checkConstantValC`), the reserved names'
 check, and its constant installed.  Every other record, and every record without a solution,
-takes its own check (`checkDeclStepC`). -/
-def checkRecordC (mode : CheckMode) (pins : List NatOpPinSet) (J : Option Solution) (fe : FEnv)
-    (pd : Declaration) : CheckCM FEnv :=
+takes its own check (`checkDeclStepC`, to which `allowAxioms` is passed: it frees no axiom a
+solution must justify). -/
+def checkRecordC (mode : CheckMode) (allowAxioms : Bool) (pins : List NatOpPinSet)
+    (J : Option Solution) (fe : FEnv) (pd : Declaration) : CheckCM FEnv :=
   match J, justifiable pd with
   | some J, some cv => do
     flushC
@@ -214,6 +212,6 @@ def checkRecordC (mode : CheckMode) (pins : List NatOpPinSet) (J : Option Soluti
     unless basisNamesOk pd do
       throw (basisNamesError pd)
     pure (fe.push (.axiomInfo cv))
-  | _, _ => checkDeclStepC mode pins fe pd
+  | _, _ => checkDeclStepC mode allowAxioms pins fe pd
 
 end ConLeche.Cached

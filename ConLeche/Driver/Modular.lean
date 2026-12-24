@@ -87,14 +87,19 @@ def modExtra (root : Name) : Option Name → Name → Array ImportRec
 def headerNode (extra : Name → Array ImportRec) (e : Graph.Node) : Graph.Node :=
   (e.1, e.2.extract 0 (e.2.size - (extra e.1).size))
 
+/-- **Does a module of the run declare a non-standard axiom** (`axiomNote`), read off its private
+part's name positions; a compared challenge's are its holes, but for `sorryAx`. -/
+def ModTables.nonStdAxioms (T : ModTables) (chal : Option Name) : Bool :=
+  T.mods.any fun t => (t.priv.map (·.consts.any fun q =>
+    q.tag == 0 && !q.skipped && nonStdAxiomName q.name &&
+      (chal != some t.name || q.name == sorryAxName))).getD false
+
 /-- **The one-process mode**, generic in the IO class (see the module docstring). -/
 def checkModularG {μ : Type → Type} [CheckerIO μ] (sp : Roots) (root : Name)
     (sol : Option Name) (pre : μ (Option CheckError)) (cfg : Cached.Config)
     (pace : Pace) (jobs : Nat) : μ UInt8 := do
   let t0 ← clockMs
-  let modeTag : String := match cfg.mode with
-    | .verified => "--verified"
-    | .trusted => "--trusted"
+  let modeTag := cfg.tag
   let say (line : String) : μ Unit := do
     if pace.on then
       let now ← clockMs
@@ -129,7 +134,8 @@ def checkModularG {μ : Type → Type} [CheckerIO μ] (sp : Roots) (root : Name)
         say "done"
         match rs.find? (·.2 != 0) with
         | none =>
-          outLine s!"con-leche: accepted {rs.length} modules ({modeTag})"
+          let note := Cached.axiomNote cfg (T.nonStdAxioms (sol.map fun _ => root))
+          outLine s!"con-leche: accepted {rs.length} modules{note} ({modeTag})"
           return 0
         | some (m, c) =>
           diagLine s!"con-leche: {(rs.filter (·.2 != 0)).length} of {rs.length} modules not \

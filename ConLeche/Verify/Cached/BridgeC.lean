@@ -314,7 +314,7 @@ generic `checkDeclKind` at the pure knot on the same declaration. -/
 theorem checkDeclKindC_spec (henv : EnvWF env)
     (hs : CSOK .verified false env s₀) {pd : Declaration}
     (hnotind : ∀ block nP, pd ≠ .indDecl block nP) :
-    ⦃fun s => s = s₀⦄ checkDeclKindC .verified pins (mkFEnv env) pd
+    ⦃fun s => s = s₀⦄ checkDeclKindC .verified false pins (mkFEnv env) pd
     ⦃fun v s' => CSOK .verified false env s' ∧
         checkDeclKind (pureOps .verified) pins env pd = .ok v.env ∧
       v = mkFEnv v.env; ⊤⦄ := by
@@ -326,7 +326,8 @@ theorem checkDeclKindC_spec (henv : EnvWF env)
   | axiomDecl cv =>
     sym only [conleche_grind, checkDeclKind, stdAxiomOkF_eq, trustCompilerOkF_eq, ofReduceAxOkF_eq,
         push_mkFEnv, mkFEnv_env] =>
-      vcgen [checkDeclKindC, checkConstantValC_spec henv hs, checkQuotRecordC_spec hs] <;> finish
+      vcgen [checkDeclKindC, checkOtherAxiomC, checkConstantValC_spec henv hs,
+        checkQuotRecordC_spec hs] <;> finish
   | thmDecl cv value =>
     sym only [conleche_grind, checkDeclKind, push_mkFEnv, mkFEnv_env] =>
       vcgen [checkDeclKindC, checkConstantValC_spec henv hs, checkThmValCI_spec henv] <;> finish
@@ -355,7 +356,7 @@ driver has no bracket and no index-range check, so the step is `flushC`
 followed by `checkDeclC`: the declaration's own checks, then the reserved names'. -/
 theorem checkDeclStepC_run {env : Env} (henv : EnvWF env) {pd : Declaration}
     {s₀ : CState} (hres : CSOKF s₀) {fe' : FEnv} {s' : CState}
-    (h : checkDeclStepC .verified pins (mkFEnv env) pd s₀ = .ok (fe', s')) :
+    (h : checkDeclStepC .verified false pins (mkFEnv env) pd s₀ = .ok (fe', s')) :
     CSOKF s' ∧ fe' = mkFEnv fe'.env ∧
     checkDecl .verified (pureOps .verified) pins env pd = .ok fe'.env := by
   unfold checkDeclStepC at h

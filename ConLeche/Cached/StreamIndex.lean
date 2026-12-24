@@ -55,15 +55,15 @@ def insertTables (tbls : Std.HashMap Name (Nat × ProjTable)) (r : Nat) :
   | t :: Q => insertTables (tbls.insertIfNew t.structName (r, t)) r Q
 
 /-- One record into the index. -/
-def StreamIndex.add (I : StreamIndex) (pd : Declaration) : StreamIndex :=
-  let (idx, next) := insertConsts I.base.idx I.next (declConstantsC pd)
+def StreamIndex.add (allowAxioms : Bool) (I : StreamIndex) (pd : Declaration) : StreamIndex :=
+  let (idx, next) := insertConsts I.base.idx I.next (declConstantsC pd allowAxioms)
   { base := { I.base with idx, tbls := insertTables I.base.tbls I.firsts.size (declTablesC pd) }
     firsts := I.firsts.push I.next
     next }
 
-/-- **The index of a stream.** -/
-def buildIndex (ds : Array Declaration) : StreamIndex :=
-  ds.foldl StreamIndex.add {}
+/-- **The index of a stream**, of a run that allows axioms or not. -/
+def buildIndex (allowAxioms : Bool) (ds : Array Declaration) : StreamIndex :=
+  ds.foldl (StreamIndex.add allowAxioms) {}
 
 /-- **The frozen index of a stream**: the index, and for each literal flag the first counter from
 which a record's view has it (`litFrom`), computed once (`StreamIndex.freeze`), so that a view sets
@@ -96,7 +96,7 @@ def FrozenIndex.view (F : FrozenIndex) (k : Nat) : FEnv :=
 the solution's index `J`, if any. -/
 def recordJob (cfg : Config) (pins : List NatOpPinSet) (J : Option Solution)
     (F : FrozenIndex) (k : Nat) (pd : Declaration) : Except CheckError Unit :=
-  match checkRecordC cfg.mode pins J (F.view k) pd (.init cfg) with
+  match checkRecordC cfg.mode cfg.allowAxioms pins J (F.view k) pd (.init cfg) with
   | .ok _ => .ok ()
   | .error e => .error e
 

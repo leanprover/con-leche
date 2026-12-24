@@ -119,12 +119,12 @@ theorem headerNode_ok {sp : Roots} {fs : FS} {extra : Name → Array ImportRec} 
 accepting outcome, and every module of it is a worker run (`WorkerRan`, at one job)
 with the imports the run adds to its header (`modExtra`: with `--compare`, `sol = some S`, the
 solution to the challenge `root`'s), whatever the `liftIO` actions answered and whatever the
-challenge's walk `pre` answered. -/
+challenge's walk `pre` answered, where the run does not allow axioms. -/
 theorem checkModularG_accept {sp : Roots} (hsp : sp.bare = sp) {root : Name} {sol : Option Name}
     {pre : ModelIO (Option CheckError)}
     {cfg : Cached.Config} {pace : Pace} {jobs : Nat} {fs : FS} {hs hs' : HS}
     (h : (checkModularG sp root sol pre cfg pace jobs : ModelIO _) fs hs
-      (.ok 0) hs') :
+      (.ok 0) hs') (ha : cfg.allowAxioms = false := by rfl) :
     ∃ C T, ModelIO.CanGive (Graph.graphOf sp [root] jobs (modExtra root sol)) fs (.ok (C, T)) ∧
       (∀ e ∈ C.toList, WorkerRan cfg sp fs e.1 1 (modExtra root sol e.1)) ∧
       ModelIO.CanGive pre fs none := by
@@ -176,17 +176,17 @@ theorem checkModularG_accept {sp : Roots} (hsp : sp.bare = sp) {root : Name} {so
     cases hsol : sol with
     | none =>
       simp only [hsol, stepCode, Option.map_none] at hc
-      simpa [modExtra] using checkModuleG_accept hrd hR hp hc
+      simpa [modExtra] using checkModuleG_accept hrd hR hp hc ha
     | some S =>
       by_cases hne : e.1 = root
       · simp only [hsol, hne, stepCode, Option.map_some, beq_self_eq_true, ↓reduceIte,
           checkCmpModuleG, ModelIO.bind_ok, ModelIO.pure_iff] at hc
         obtain ⟨_, _, ⟨h1, rfl⟩, hc⟩ := hc
         cases h1
-        simpa [modExtra, Graph.cmpExtra, hne] using checkModuleG_accept hrd hR hp hc
+        simpa [modExtra, Graph.cmpExtra, hne] using checkModuleG_accept hrd hR hp hc ha
       · have hne' : (e.1 == root) = false := by simpa using hne
         simp only [hsol, hne', stepCode, Option.map_some, Bool.false_eq_true, ↓reduceIte] at hc
-        simpa [modExtra, Graph.cmpExtra, hne] using checkModuleG_accept hrd hR hp hc
+        simpa [modExtra, Graph.cmpExtra, hne] using checkModuleG_accept hrd hR hp hc ha
   | some mc =>
     obtain ⟨m, c⟩ := mc
     simp only [hf, ModelIO.bind_ok, ModelIO.pure_iff, Except.ok.injEq] at h

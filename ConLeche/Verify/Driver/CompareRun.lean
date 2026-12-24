@@ -106,11 +106,11 @@ theorem compareG_accept {r : CmpReq} {cfg : Cached.Config} {pace : Pace}
           (usedOf (some (r.chalRoots.path, rdC)))).decls.map recKey) (lenient := true))
         fs (.ok rdS) ∧
       checkDecls cfg natOpPinSets (solChecked pre r.solRoots fs rdS)
-        = .ok (streamEnv (solChecked pre r.solRoots fs rdS).toList) ∧
+        = .ok (streamEnv (solChecked pre r.solRoots fs rdS).toList (allowAxioms := cfg.allowAxioms)) ∧
       DeclsRun cfg natOpPinSets
-        (solutionOf (some (streamEnv (solChecked pre r.solRoots fs rdS).toList))
-          (chalChecked pre (streamEnv (solChecked pre r.solRoots fs rdS).toList) r.chalRoots fs rdC))
-        (chalChecked pre (streamEnv (solChecked pre r.solRoots fs rdS).toList) r.chalRoots fs
+        (solutionOf (some (streamEnv (solChecked pre r.solRoots fs rdS).toList (allowAxioms := cfg.allowAxioms)))
+          (chalChecked pre (streamEnv (solChecked pre r.solRoots fs rdS).toList (allowAxioms := cfg.allowAxioms)) r.chalRoots fs rdC))
+        (chalChecked pre (streamEnv (solChecked pre r.solRoots fs rdS).toList (allowAxioms := cfg.allowAxioms)) r.chalRoots fs
           rdC).toList (0, mkFEnv Env.empty) (n, fe) ∧
       ∀ code ∈ rdC.valueCodes, ∃ e, ValueAt r.chalRoots fs rdC.values code e := by
   suffices H : ModelIO.AllOk (compareG r cfg pace jobs) fs hs (fun c => c = 0 → _) from
@@ -149,6 +149,11 @@ theorem compareG_accept {r : CmpReq} {cfg : Cached.Config} {pace : Pace}
     intro _ _ _ _ _ _ vS hs5 hvS
     rcases vS with e | u
     · exact fun c hs6 hc h0 => absurd (verdictG_ok hc h0) (by simp)
+    -- a challenge that uses an undeclared `sorryAx` is no accept
+    cases u
+    dsimp only
+    split
+    · exact fun c hs6 hc h0 => absurd (verdictG_ok hc h0) (by simp)
     simp only [ModelIO.allOk_bind]
     intro _ _ _ u _ hu
     rcases u with e | ⟨⟩
@@ -167,7 +172,7 @@ theorem compareG_accept {r : CmpReq} {cfg : Cached.Config} {pace : Pace}
     obtain ⟨envS, henvS⟩ := checkOleansG_accept hgoodS hvS
     rw [hfS] at henvS
     have hS : checkDecls cfg natOpPinSets (solChecked pre' r.solRoots fs rdS)
-        = .ok (streamEnv (solChecked pre' r.solRoots fs rdS).toList) := by
+        = .ok (streamEnv (solChecked pre' r.solRoots fs rdS).toList (allowAxioms := cfg.allowAxioms)) := by
       rw [solChecked, henvS, checkDecls_env henvS]; rfl
     obtain ⟨n, fe, hrun⟩ := checkOleansG_run hgoodC hvC
     rw [hfC] at hrun

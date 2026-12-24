@@ -56,7 +56,9 @@ its module mentions `sorry`, so the record is skipped and the stream
 goes on — but there is no set model for it, so a *use* is a
 positively detected unsupported feature and the run DECLINES, at the
 record that uses it.  Every other unresolved name is a malformed
-stream: a REJECT, with the message unchanged.
+stream: a REJECT, with the message unchanged; so is a `sorryAx` no
+earlier record declares, which the driver tells apart by the records
+(`Driver.checkFailure`, `ConLeche/Driver/CheckMain.lean`).
 
 This decides the question wherever inference meets the constant
 first.  Its companion `unresolvedConstsError`

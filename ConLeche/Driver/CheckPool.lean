@@ -47,10 +47,10 @@ namespace ConLeche.Driver
 open ConLeche
 
 /-- The records' frozen index, and the solution's environment and index if there is one: what
-the check phase reads. -/
-structure Jobs (ds : Array Declaration) (justify : Option ConLeche.Env := none) where
+the check phase reads; `allowAxioms` is the run's (`Config.allowAxioms`). -/
+structure Jobs (allowAxioms : Bool) (ds : Array Declaration) (justify : Option ConLeche.Env := none) where
   I : ConLeche.Cached.FrozenIndex
-  hI : I = (ConLeche.Cached.buildIndex ds).freeze
+  hI : I = (ConLeche.Cached.buildIndex allowAxioms ds).freeze
   side : Option ConLeche.Cached.Solution
   hside : side = ConLeche.Cached.solutionOf justify ds
 
@@ -66,18 +66,18 @@ The mark's result is DISCARDED: `Runtime.markPersistent` is the identity on the 
 object graph in place, so nothing downstream has to be transported across it and no verdict can turn
 on it.  It is unsafe only in that the marked closure is never freed, and the process exits right
 after. -/
-def Jobs.build (ds : Array Declaration) (justify : Option ConLeche.Env := none) :
-    IO (Jobs ds justify) := do
+def Jobs.build (allowAxioms : Bool) (ds : Array Declaration)
+    (justify : Option ConLeche.Env := none) : IO (Jobs allowAxioms ds justify) := do
   unsafe (discard (Runtime.markPersistent ds) : BaseIO Unit)
-  let J : Jobs ds justify := ⟨(ConLeche.Cached.buildIndex ds).freeze, rfl,
+  let J : Jobs allowAxioms ds justify := ⟨(ConLeche.Cached.buildIndex allowAxioms ds).freeze, rfl,
     ConLeche.Cached.solutionOf justify ds, rfl⟩
   unsafe (discard (Runtime.markPersistent J) : BaseIO Unit)
   return J
 
 /-- **The index of the records, not marked**: for a check phase that is one of many in the
 process (a module of the one-process mode), whose records and index are freed with it. -/
-def Jobs.plain (ds : Array Declaration) : Jobs ds :=
-  ⟨(ConLeche.Cached.buildIndex ds).freeze, rfl, none, rfl⟩
+def Jobs.plain (allowAxioms : Bool) (ds : Array Declaration) : Jobs allowAxioms ds :=
+  ⟨(ConLeche.Cached.buildIndex allowAxioms ds).freeze, rfl, none, rfl⟩
 
 /-- What every worker reads besides the records and the index (an `--olean` run's references to
 the values still in their files), marked persistent as they are (`Jobs.build` says why). -/
@@ -85,16 +85,19 @@ def markShared {α : Type} (x : α) : IO Unit := do
   unsafe (discard (Runtime.markPersistent x) : BaseIO Unit)
 
 /-- What the check phase establishes: every job passes. -/
-abbrev JAll (cfg : Cached.Config) {ds : Array Declaration} {justify : Option ConLeche.Env} (J : Jobs ds justify) : Prop :=
+abbrev JAll (cfg : Cached.Config) {ds : Array Declaration} {justify : Option ConLeche.Env}
+    (J : Jobs cfg.allowAxioms ds justify) : Prop :=
   ∀ k (hk : k < ds.size), ConLeche.Cached.recordJob cfg ConLeche.natOpPinSets J.side J.I k ds[k] = .ok ()
 
 /-- A job that passed: its position, with the evidence. -/
-abbrev JPass (cfg : Cached.Config) {ds : Array Declaration} {justify : Option ConLeche.Env} (J : Jobs ds justify) : Type :=
+abbrev JPass (cfg : Cached.Config) {ds : Array Declaration} {justify : Option ConLeche.Env}
+    (J : Jobs cfg.allowAxioms ds justify) : Type :=
   { t : Nat // ∀ ht : t < ds.size,
       ConLeche.Cached.recordJob cfg ConLeche.natOpPinSets J.side J.I t ds[t] = .ok () }
 
 /-- A job's result: the position whose job passed, or the failure with its position. -/
-abbrev JRes (cfg : Cached.Config) {ds : Array Declaration} {justify : Option ConLeche.Env} (J : Jobs ds justify) : Type :=
+abbrev JRes (cfg : Cached.Config) {ds : Array Declaration} {justify : Option ConLeche.Env}
+    (J : Jobs cfg.allowAxioms ds justify) : Type :=
   Except (ConLeche.CheckError × Nat) (JPass cfg J)
 
 /-- Job `t`'s label for the statistics: kind, name and fold position. -/
@@ -125,7 +128,8 @@ def checkHeartbeat (err : IO.FS.Stream) (pace : Pace) (t0 : Nat) (ds : Array Dec
     err.flush
 
 /-- Job `t`, run. -/
-def runAt (cfg : Cached.Config) {ds : Array Declaration} {justify : Option ConLeche.Env} (J : Jobs ds justify) (t : Nat) :
+def runAt (cfg : Cached.Config) {ds : Array Declaration} {justify : Option ConLeche.Env}
+    (J : Jobs cfg.allowAxioms ds justify) (t : Nat) :
     JRes cfg J :=
   if ht : t < ds.size then
     match h : ConLeche.Cached.recordJob cfg ConLeche.natOpPinSets J.side J.I t ds[t] with
@@ -134,7 +138,8 @@ def runAt (cfg : Cached.Config) {ds : Array Declaration} {justify : Option ConLe
   else .error (.internal s!"check phase: no job {t}", t)
 
 /-- The results walked in position order, from `k`: the first failure, or every job's pass. -/
-def collectFrom (cfg : Cached.Config) {ds : Array Declaration} {justify : Option ConLeche.Env} (J : Jobs ds justify)
+def collectFrom (cfg : Cached.Config) {ds : Array Declaration} {justify : Option ConLeche.Env}
+    (J : Jobs cfg.allowAxioms ds justify)
     (tab : Array (JPass cfg J)) (k : Nat)
     (acc : ∀ j (hj : j < ds.size), j < k →
       ConLeche.Cached.recordJob cfg ConLeche.natOpPinSets J.side J.I j ds[j] = .ok ()) :
@@ -152,7 +157,8 @@ def collectFrom (cfg : Cached.Config) {ds : Array Declaration} {justify : Option
   termination_by ds.size - k
 
 /-- The results, in job order, walked into the check phase's fact. -/
-def collect (cfg : Cached.Config) {ds : Array Declaration} {justify : Option ConLeche.Env} (J : Jobs ds justify)
+def collect (cfg : Cached.Config) {ds : Array Declaration} {justify : Option ConLeche.Env}
+    (J : Jobs cfg.allowAxioms ds justify)
     (rs : List (JPass cfg J)) : Except (ConLeche.CheckError × Nat) (PLift (JAll cfg J)) :=
   collectFrom cfg J rs.toArray 0 (fun _ _ h => absurd h (Nat.not_lt_zero _))
 
@@ -197,7 +203,8 @@ def jobEnd (err : IO.FS.Stream) (pace : Pace) (t0 : Nat) (ds : Array Declaration
 /-- One job of the pool, on worker `s.1`: run and timed (the job is forced before the clock, by
 the branch on its result). -/
 def checkStep (cfg : Cached.Config) (err : IO.FS.Stream) (pace : Pace) (t0 : Nat)
-    {ds : Array Declaration} {justify : Option ConLeche.Env} (J : Jobs ds justify) (pl : PoolLive) (s : Nat × WStats) (t : Nat) :
+    {ds : Array Declaration} {justify : Option ConLeche.Env}
+    (J : Jobs cfg.allowAxioms ds justify) (pl : PoolLive) (s : Nat × WStats) (t : Nat) :
     IO ((Nat × WStats) × JRes cfg J) := do
   let ts ← jobBegin pl pace s.1 t
   let r := runAt cfg J t
@@ -218,7 +225,7 @@ for the same instructions.  A worker that fails as an `IO` action (not a check f
 internal error, exit 3, never a verdict.  Beside the result, the pool's timing report (`PoolRep`,
 performance-only). -/
 def checkPool (cfg : Cached.Config) (err : IO.FS.Stream) (pace : Pace) (t0 jobs : Nat)
-    {ds : Array Declaration} {justify : Option ConLeche.Env} (J : Jobs ds justify) :
+    {ds : Array Declaration} {justify : Option ConLeche.Env} (J : Jobs cfg.allowAxioms ds justify) :
     IO (PoolRep × Except (ConLeche.CheckError × Nat) (PLift (JAll cfg J))) := do
   let m := ds.size
   let workers := max 1 (min jobs m)

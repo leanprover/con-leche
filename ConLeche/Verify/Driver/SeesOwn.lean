@@ -392,7 +392,7 @@ theorem copyCheck_ok {m : Name} {ld : HeaderLoads} {ix : NameIndex} {r : Reach}
   split at h
   · cases h
   rename_i hqs
-  simp only [Bool.or_eq_true, beq_iff_eq, not_or] at hqs
+  simp only [Bool.not_false, Bool.and_true, Bool.or_eq_true, beq_iff_eq, not_or] at hqs
   split at h
   · cases h
   rename_i hb

@@ -453,7 +453,7 @@ private def nativeAx (decl tac ax : String) : Name :=
 #guard checkDeclsPure .verified (pureOps .verified) natOpPinSets
     [.axiomDecl
       { name := nativeAx "nd" "native_decide" "ax_1_1", levelParams := [], type := .sort .zero }]
-  matches .error (.notImplemented "non-standard axiom (nd._native.native_decide.ax_1_1), apparently added by the `native_decide` tactic; con-leche does not support such axioms at the moment")
+  matches .error (.notImplemented "non-standard axiom (nd._native.native_decide.ax_1_1), apparently added by the `native_decide` tactic; con-leche accepts such axioms only with --allow-axioms")
 
 
 end ConLecheTests

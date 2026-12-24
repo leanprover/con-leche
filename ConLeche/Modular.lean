@@ -95,8 +95,8 @@ def Presents (e p : Declaration) : Prop :=
     (e = stmtOf p ∧ ∀ n ∈ (declConstants p).map (·.toConstantVal.name), n ∉ reduceOpNames)
 
 /-- The names a record installs. -/
-def declNames (d : Declaration) : List Name :=
-  (declConstants d).map (·.toConstantVal.name)
+def declNames (d : Declaration) (allowAxioms : Bool := false) : List Name :=
+  (declConstants d allowAxioms).map (·.toConstantVal.name)
 
 /-! ## What a record reads -/
 
