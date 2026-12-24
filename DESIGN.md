@@ -129958,3 +129958,61 @@ lists until it is rebuilt cold.
 (`Nat.div`), this branch's accepts (378 records).  That toolchain's whole `Init` (`leanexport
 Init`, 67148 declarations) accepted, verified mode.  When a nightly with these changes is out, a
 nightly-named dump may replace this one (same definitions).
+
+## TASK #683 — `--allow-axioms`: the flag and the permissive checker, no theorem (2026-12-24, agent/683-flag, base master 7f004a6c7)
+
+**Rulings (maintainer, 2026-12-24).**  Off by default.  With the flag every well-formed axiom is
+accepted, data axioms included; `sorryAx` is an ordinary axiom then, declared, installed and usable.
+A challenge's holes (its axioms, its `:= sorry`) stay the solution's to justify; a solution may fill
+one with an axiom or `sorry`.  All run forms.  It is for a caller that checks the allowed axioms
+itself (comparator); con-leche says whether there are non-standard ones, not which.  The flag lands
+first, without a proof; what a run with it proves is a later step (drafts on
+agent/683-allow-axioms).  In both modes a use of a `sorryAx` no earlier record declares is an
+unknown constant, a reject; the default mode's decline is for a declared one.
+
+**`Config.allowAxioms`.**  The arm of the non-standard axioms is `checkOtherAxiomC`
+(`Cached/ParsedC.lean`).  With the flag the axiom is pushed as an opaque constant's `.axiomInfo` is,
+so nothing downstream meets a new kind of constant: whatever an axiom at an ordinary name can make
+the checker do, an opaque constant could already.  What needs refusing is therefore exactly the
+names whose install has checks of its own (`computedName`): `natOpName` (the structural and the
+pinned `Nat` operations, the byte array operations and `UInt8.ofNat`, `String.ofList`,
+`Char.ofNat`), `reduceOpNames`, `String`.  `justifiable` asks the same predicate.  The reserved basis
+names stay `basisNamesOk`'s, a wrong shape at a pinned axiom's name its own arm's.  The certificates of
+the pinned operations are checked in the environment before them, so with the flag their proofs may
+rest on declared axioms; the operation's value is still the pin's by definitional equality.
+
+**What a record installs** was a function of the record; `sorryAx`'s installs nothing by default and
+its axiom with the flag.  Options weighed: a new `Declaration` constructor or marker (every match
+and the trusted `IsModel` gain an arm, for a mode the theorems do not cover); installing it always and
+declining its uses elsewhere (the default environment then holds a constant no model interprets);
+a parameter.  Taken: `declConstants`, `Modular.declNames`, `streamEnv` and their cached twins take
+`(allowAxioms : Bool := false)`, and so do the functions of the worker and its reach over them.  The
+default keeps the specification's statements textually; a caller that forgot the argument would leave
+`sorryAx` uninstalled and decline, never accept.  `buildIndex` and `Jobs` take it explicitly.
+
+**Proofs.**  The driver's evidence holds at every configuration: `checkDecls_of_jobs`,
+`checkDecls_env`, `checkRecordC_twin`, `declsRun_chain`, `checkDecls_recordsStored`,
+`checkDecls_pinned`, `checkMainG_*_accept`, `compareG_accept`, `compareJsonG_accept`.  With the flag
+that evidence says that the fold accepts, and nothing more.  `cfg.allowAxioms = false` joins
+`cfg.mode = .verified` at the bridge to the pure checker and everything on it: `DeclsRun.pureRun`,
+`declsRun_envWF`, `declsRun_scoped`, `checkDecls_envWF`, `declsRun_model`, `checkDecls_sound` and the
+letters beside it, `declsRun_proofs`, `sideFold`, `solution_*`, `challenge_isModel`,
+`declsRun_declares`, `checkDecls_consts`, `checkDecls_declaresFalse_of_constant`, `model_exists`,
+`solution_model_exists`; and, without the mode, at the worker (`checkModuleG_accept`,
+`checkModularG_accept`), whose facts are stated with the specification's `declNames`.  The capstones
+are unchanged: their argument forms fix the flag's default.
+
+**Undeclared `sorryAx`.**  A record's check sees the constants stored before it, and by default a
+declared `sorryAx` stores none, so the check cannot tell.  The driver can: where a check declines at
+a record that mentions `sorryAx`, it looks for `sorryAx`'s record before that position
+(`checkFailure`, in `verdictG`, which every run ends in) and rejects where there is none.  Nothing is
+threaded through the check, and only a decline pays.  The checking functions themselves still return
+the decline.  A worker's context finds the name in the loaded modules or rejects already.  In a
+challenge a hole is a use of a *declared* `sorryAx`: no check reads a hole's value, so
+`firstUndeclaredSorry` (merged comparisons) and `ownHolesOk` (the compare worker) ask.
+
+**The scheduler's log** did not say the configuration: a `--verified` run over a `--trusted` run's log
+counted every module as accepted (reproduced on `TinyUse`), and a run at another `--max-nat-size`
+likewise.  Every verdict line now carries the workers' flags (`configText`, so a later configuration
+flag is in it by being in `configArgs`), and a line of another configuration, or an old one without
+the field, is no verdict.  Its times and peaks still seed the estimates.
