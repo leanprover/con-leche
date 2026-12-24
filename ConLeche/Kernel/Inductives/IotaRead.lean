@@ -118,13 +118,16 @@ def autoParamName : Name := .str .anonymous "autoParam"
 def outParamName : Name := .str .anonymous "outParam"
 def semiOutParamName : Name := .str .anonymous "semiOutParam"
 
-/-- **A type a stored constant inhabits**: `T` is a constant type `n` at no levels and the
-constant `n.missing` is stored at no levels with type `T` (the prelude's `Lean.Syntax.missing`). -/
+/-- **A type a constructor of its own inhabits**: `T` is a stored inductive type `n` at no levels
+with a constructor `n.missing` of type `T` (the prelude's `Lean.Syntax.missing`).  A constructor,
+as the verdict on a declaration depends on what it mentions, and a type's constructors are the
+type's. -/
 def annWitness (find? : Name → Option ConstantInfo) : Expr → Bool
   | D@(.const n []) =>
-    match find? (n.str "missing") with
-    | some c => c.toConstantVal.type == D && c.toConstantVal.levelParams.isEmpty
-    | none => false
+    match find? n, find? (n.str "missing") with
+    | some (.indInfo _ caps), some c => caps.ctors.contains (n.str "missing") &&
+        c.toConstantVal.type == D && c.toConstantVal.levelParams.isEmpty
+    | _, _ => false
   | _ => false
 
 /-- `annIdent`'s test of the definition's level parameters and value. -/

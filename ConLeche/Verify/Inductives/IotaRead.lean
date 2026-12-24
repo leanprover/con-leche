@@ -42,9 +42,9 @@ theorem annWitness_mono {D : Expr} (h : annWitness f D = true) : annWitness g D 
   unfold annWitness at h ⊢
   split at h
   · next n =>
-    cases hn : f (n.str "missing") with
-    | none => rw [hn] at h; exact absurd h (by simp)
-    | some c => rw [hn] at h; rw [hfg _ c hn]; exact h
+    split at h
+    · next hn hm => rw [hfg _ _ hn, hfg _ _ hm]; exact h
+    · exact absurd h (by simp)
   · exact absurd h (by simp)
 
 theorem annIdent_mono {n : Name} {a : Nat} (h : annIdent f n a = true) :
@@ -238,12 +238,11 @@ theorem annWitness_inv {f : Name → Option ConstantInfo} {D : Expr} (h : annWit
   unfold annWitness at h
   split at h
   · next n =>
-    cases hn : f (n.str "missing") with
-    | none => rw [hn] at h; exact absurd h (by simp)
-    | some c =>
-      rw [hn] at h
+    split at h
+    · next caps c _ hn =>
       simp only [Bool.and_eq_true, beq_iff_eq, List.isEmpty_iff] at h
-      exact ⟨n, c, rfl, hn, h.1, h.2⟩
+      exact ⟨n, c, rfl, hn, h.1.2, h.2⟩
+    · exact absurd h (by simp)
   · exact absurd h (by simp)
 
 end ConLeche
