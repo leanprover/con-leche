@@ -519,4 +519,153 @@ theorem isOpenCtor_succ (hE : LoopEnv env) {nv : Option Nat} {t : Expr} {σ : Li
     simp only [Nat.sub_zero]
     rwa [liftLooseBVars_eq_self (looseBVarsBounded_le (hσ.closed _ (List.getElem_mem _)) (Nat.zero_le _))]
 
+theorem goodAnswer_ctor {e : Expr} {c : Name} {us : List Level} {cv : ConstantVal} {nP nF : Nat}
+    {T : Name} (hf : e.getAppFn = .const c us) (hc : env.find? c = some (.ctorInfo cv nP nF T))
+    (h : e.getAppArgs = [] ∨ (c == boolTrueName || c == boolFalseName) = false) :
+    goodAnswer env e = true := by
+  unfold goodAnswer appliedLit
+  rw [hf]
+  simp only [hc, Bool.and_true, Bool.not_eq_true']
+  rcases h with h | h
+  · simp [h]
+  · rw [h, Bool.and_false]
+
+theorem isAppliedLit_const {e : Expr} {c : Name} {us : List Level} (hf : e.getAppFn = .const c us)
+    (h : isAppliedLit e = false) :
+    e.getAppArgs = [] ∨ (c == boolTrueName || c == boolFalseName) = false := by
+  cases e with
+  | app f a => right; simpa only [isAppliedLit, hf] using h
+  | _ => left; rfl
+
+/-- An open constructor application is its own preparation. -/
+theorem PrepLe.of_open_ctor {major : Expr} {cj : Name} {usj : List Level}
+    {cvj : ConstantVal} {nP nF : Nat} {T : Name}
+    (hv : (MajorView.ctor major cj usj cvj nP nF T).OK env) (hok : SpecOK S major 0)
+    (hE : LoopEnv env) (hO : isOpenCtor nv major = true)
+    (hg : majorFirst env rules = true ∨ isK = true ∨ major.isNatSuccApp = false) :
+    PrepLe eager env nv n isK rules (unspec S major) (unspec S major) := by
+  have hu := unspec_const hok hv.1
+  have hct := (hv.unspec hok).1
+  have hsucc : ∀ t, unspec S major = .app (.const natSuccName []) t →
+      ∀ d σ, Closing .verified eager env d nv σ → (unspec S major).looseBVarsBounded σ.length = true →
+        SuccField .verified eager env d (t.instantiateLift σ) := by
+    intro t ht d σ hσ hb
+    have hs := (hv.unspec hok).2
+    rw [ht] at hs
+    obtain ⟨t', rfl⟩ := isNatSuccApp_iff.mp (hs.symm.trans (by simp [isNatSuccApp]))
+    rw [unspec_app (by trivial)] at ht hb
+    injection ht with _ ht
+    subst ht
+    simp only [looseBVarsBounded, unspec, unspecL, mkAppN, Bool.true_and] at hb
+    refine isOpenCtor_succ hE hO hσ ?_
+    have : (∃ l, t' = .lit l) ∨ ∃ i, t' = .bvar i := by
+      unfold isOpenCtor at hO
+      rw [ite_eq_left (by simp [isNatSuccApp])] at hO
+      cases t' with
+      | lit l => exact .inl ⟨l, rfl⟩
+      | bvar i => exact .inr ⟨i, rfl⟩
+      | _ => exact nomatch hO
+    rcases this with ⟨l, rfl⟩ | ⟨i, rfl⟩
+    · rfl
+    · exact hb
+  refine ⟨fun _ h => h, fun _ h => h, fun d σ hσ hw hb => ?_, fun _ _ t ht d σ hσ _ hb =>
+    hsucc t ht d σ hσ hb⟩
+  have hcσ := isCtorApp_instantiateLift hct σ
+  have hsσ := isNatSuccApp_instantiateLift hu.1 σ
+  cases isK with
+  | true => unfold prepareMajor; rw [ite_eq_left rfl]; exact majorToCtor_of_ctor hcσ
+  | false =>
+    obtain ⟨h₁, -, h₃⟩ := prepareMajor_steps (d := d) (n := n) (rules := rules) (eager := eager)
+      (majorToCtor_of_ctor (n := n) hcσ)
+    by_cases hs : major.isNatSuccApp = true
+    · have hf : majorFirst env rules = true := by
+        rcases hg with h | h | h
+        · exact h
+        · exact nomatch h
+        · rw [h] at hs; exact nomatch hs
+      obtain ⟨t, ht⟩ := isNatSuccApp_iff.mp ((hv.unspec hok).2.trans hs)
+      obtain ⟨x, hx₁, hx₂⟩ := hsucc t ht d σ hσ hb
+      have hMσ : (unspec S major).instantiateLift σ =
+          .app (.const natSuccName []) (t.instantiateLift σ) := by rw [ht]; rfl
+      refine h₃ (majorIsProof_first hf) (by rw [hsσ, (hv.unspec hok).2, hs, hcσ]; rfl) x _
+        (by rw [hMσ]; exact hx₁) ?_
+      rw [hx₂, ← hMσ]; exact majorToCtor_of_ctor hcσ
+    · exact h₁ hcσ (by rw [hsσ, (hv.unspec hok).2]; simpa using hs)
+
+theorem litToCtor_id {w : Expr} (h : ∀ k, w ≠ .lit (.natVal k)) : litToCtorIfNat env w = w := by
+  unfold litToCtorIfNat
+  split
+  · exact absurd rfl (h _)
+  · rfl
+
+/-- An open major premise head-normalised first. -/
+theorem PrepLe.of_open_whnf (hE : LoopEnv env) {M w : Expr} (hok : SpecOK S w 0)
+    (hle : OpenLe .verified eager env nv (· = 0) M (unspec S w)) (hf : majorFirst env rules = true)
+    {cj : Name} {usj : List Level} {cvj : ConstantVal} {nP nF : Nat} {T : Name}
+    (hv : (MajorView.ctor (litToCtorIfNat env w) cj usj cvj nP nF T).OK env)
+    (hO : isOpenCtor nv (litToCtorIfNat env w) = true) :
+    SpecOK S (litToCtorIfNat env w) 0 ∧
+      PrepLe eager env nv n false rules M (unspec S (litToCtorIfNat env w)) := by
+  have hn : specNum? w.getAppFn = none := by
+    cases hw : w.getAppFn with
+    | fvar i ty =>
+      have := hv.1
+      rw [litToCtor_id (fun k hk => by rw [hk] at hw; exact nomatch hw), hw] at this
+      exact nomatch this
+    | _ => rfl
+  obtain ⟨hlit, hok'⟩ := litToCtor_unspec (env := env) hok hn
+  have hP := PrepLe.of_open_ctor (n := n) (eager := eager) (isK := false) hv hok' hE hO (.inl hf)
+  refine ⟨hok', fun d hd => ?_, fun k hk => ?_, fun d σ hσ hd hb => ?_, fun hk hf t ht d σ hσ hd hb =>
+    hP.succ hk hf t ht d σ hσ ?_ ?_⟩
+  · rw [← hlit]; exact litToCtorIfNat_WScoped (hle.ws d hd)
+  · rw [← hlit]; exact litToCtorIfNat_looseBVars (hle.bd k hk)
+  rotate_left
+  · rw [← hlit]; exact litToCtorIfNat_WScoped (hle.ws d hd)
+  · rw [← hlit]; exact litToCtorIfNat_looseBVars (hle.bd _ hb)
+  -- the answer of `whnf` at the instance
+  suffices h : ∃ x, whnf .verified eager env d ((unspec S w).instantiateLift σ) = .ok x ∧
+      goodAnswer env x = true ∧
+      litToCtorIfNat env x = (unspec S (litToCtorIfNat env w)).instantiateLift σ by
+    obtain ⟨x, h₁, h₂, h₃⟩ := h
+    have hM := hle.le d σ hσ hd hb [] (by simp [InstArgs]) rfl x h₁ h₂
+    rw [← h₃]
+    exact prepareMajor_first hE hf hM (by rw [h₃]; exact isCtorApp_instantiateLift (hv.unspec hok').1 σ)
+  by_cases hl : ∃ k, w = .lit (.natVal k)
+  · obtain ⟨k, rfl⟩ := hl
+    refine ⟨.lit (.natVal k), ?_, rfl, ?_⟩
+    · show whnf _ _ _ _ (.lit (.natVal k)) = _
+      rw [whnf_unfold]; unfold whnfBody whnfStep; rw [whnfCore_def, whnfCore_unfold]; rfl
+    · rw [← hlit]
+      have : litToCtorIfNat env (.lit (.natVal k)) = unspec S (litToCtorIfNat env (.lit (.natVal k))) := hlit
+      show litToCtorIfNat env (.lit (.natVal k)) = (litToCtorIfNat env (.lit (.natVal k))).instantiateLift σ
+      rw [instantiateLift_eq_self (litToCtorIfNat_looseBVars rfl)]
+  · have hid := litToCtor_id (env := env) (w := w) (fun k hk => hl ⟨k, hk⟩)
+    rw [hid] at hv hO hok' hP ⊢
+    have hu := unspec_const hok hv.1
+    by_cases hs : w.isNatSuccApp = true
+    · obtain ⟨t, ht⟩ := isNatSuccApp_iff.mp ((hv.unspec hok).2.trans hs)
+      obtain ⟨x, hx₁, hx₂⟩ := hP.succ rfl hf t ht d σ hσ (hle.ws d hd) (hle.bd _ hb)
+      have hMσ : (unspec S w).instantiateLift σ =
+          .app (.const natSuccName []) (t.instantiateLift σ) := by rw [ht]; rfl
+      refine ⟨x, by rw [hMσ]; exact hx₁, ?_, by rw [hx₂, hMσ]⟩
+      by_cases hx : ∃ k, x = .lit (.natVal k)
+      · obtain ⟨k, rfl⟩ := hx; rfl
+      · rw [litToCtor_id (fun k hk => hx ⟨k, hk⟩)] at hx₂
+        subst hx₂
+        have hcj : cj = natSuccName := by
+          have := hu.1; rw [ht] at this; injection this with h _; exact h.symm
+        exact goodAnswer_ctor rfl (hcj ▸ hv.2) (.inr (by decide))
+    · have hcσ := isCtorApp_instantiateLift (hv.unspec hok).1 σ
+      have hidσ : litToCtorIfNat env ((unspec S w).instantiateLift σ) = (unspec S w).instantiateLift σ :=
+        litToCtorIfNat_of_ctor hcσ
+      refine ⟨_, whnf_ctor hE hcσ ?_, ?_, hidσ⟩
+      · rw [isNatSuccApp_instantiateLift hu.1, (hv.unspec hok).2]; simpa using hs
+      · refine goodAnswer_ctor (getAppFn_instantiateLift hu.1 σ 0) hv.2 ?_
+        have hna : isAppliedLit w = false := by
+          unfold isOpenCtor at hO
+          rw [ite_eq_right hs] at hO; simpa using hO
+        rcases isAppliedLit_const hv.1 hna with h | h
+        · left; rw [getAppArgs_instantiateLift hu.1, hu.2, h]; rfl
+        · exact .inr h
+
 end ConLeche.Cached
