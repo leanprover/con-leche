@@ -229,7 +229,7 @@ theorem ruleR_infer_simG {envR : Env} (henvR : EnvWF envR)
   rw [flushC_run] at hfl₀
   injection hfl₀ with hfl₀
   obtain rfl : s₀.flushed = s₀' := congrArg Prod.snd hfl₀
-  have hs₀' : CSOK (.verified lim) false envR s₀.flushed := flushC_csok hs.levels hs.limit
+  have hs₀' : CSOK (.verified lim) false envR s₀.flushed := flushC_csok hs.declState
   obtain ⟨t, s₁, hinf, hr⟩ := bindC_ok hr
   obtain ⟨hs₁, hF, hwt⟩ := triple_iff_run.mp (opI_spec henvR hs₀' hw) t s₁ hinf
   obtain ⟨u, s₂, hfl, hr⟩ := bindC_ok hr
@@ -237,7 +237,7 @@ theorem ruleR_infer_simG {envR : Env} (henvR : EnvWF envR)
   injection hfl with hfl
   obtain rfl : s₁.flushed = s₂ := congrArg Prod.snd hfl
   obtain ⟨rfl, rfl⟩ := pureC_ok hr
-  exact ⟨flushC_csok hs₁.levels hs₁.limit, t, relEC_diag t hwt, hF⟩
+  exact ⟨flushC_csok hs₁.declState, t, relEC_diag t hwt, hF⟩
 
 /-! ## 4. The assembly -/
 
