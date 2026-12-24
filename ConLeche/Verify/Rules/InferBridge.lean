@@ -113,8 +113,12 @@ theorem inferBody_natLit_inv {d k : Nat} {t : Expr}
   simp only [inferBody, pure, Except.pure] at h
   by_cases hg : natLitStored env = true
   · rw [ite_eq_left hg] at h
-    simp only [Except.ok.injEq] at h
-    exact ⟨hg, h.symm⟩
+    by_cases hs : natSizeBytes k > cfg.maxNatSize
+    · rw [ite_eq_left hs] at h
+      simp [throw, throwThe, MonadExceptOf.throw] at h
+    · rw [ite_eq_right hs] at h
+      simp only [Except.ok.injEq] at h
+      exact ⟨hg, h.symm⟩
   · rw [ite_eq_right hg] at h
     simp [throw, throwThe, MonadExceptOf.throw] at h
 

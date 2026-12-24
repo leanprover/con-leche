@@ -293,8 +293,8 @@ theorem reduceNat_rel {e : Expr} (he : Sc N e) :
           cases hr : rawNatLit? w with
           | none => exact Rel.ok resO_none
           | some n =>
-            exact Rel.ok fun x h => (Option.some.inj h) ▸ hx.natLit
-              (nat_of_rawNatLit hw hr) (n + 1)
+            exact Rel.ite (fun _ => Rel.err _) fun _ => Rel.ok fun x h =>
+              (Option.some.inj h) ▸ hx.natLit (nat_of_rawNatLit hw hr) (n + 1)
         · simp only [hs, false_and, ↓reduceIte]
           refine Rel.ite (fun _ => ?_) fun _ => Rel.ok resO_none
           refine Rel.bind (K.whnf d ha) fun w hw => ?_
@@ -343,8 +343,16 @@ theorem reduceNat_rel {e : Expr} (he : Sc N e) :
               cases rawNatLit? w₂ with
               | none => exact Rel.ok resO_none
               | some n₂ =>
-                exact Rel.ok fun x h => res_natOpResult hx hc
-                  (nat_of_rawNatLit hw₁ hr₁) h
+                dsimp only
+                cases natNameRefusal cfg.maxNatSize c n₁ n₂ with
+                | some err => exact Rel.err err
+                | none =>
+                  cases hres : natOpResult c n₁ n₂ with
+                  | none => exact Rel.ok resO_none
+                  | some x =>
+                    refine Rel.ite (fun _ => Rel.err _) fun _ => Rel.ok fun y h => ?_
+                    exact res_natOpResult hx hc (nat_of_rawNatLit hw₁ hr₁)
+                      (by rw [hres, Option.some.inj h])
 
 theorem iotaRec_rel (cfg : CoreConfig) {e : Expr} (he : Sc N e) :
     Rel (ResO N) (iotaRec cfg r₂ env₂ d e) (iotaRec cfg r₁ env₁ d e) := by
@@ -681,7 +689,8 @@ theorem inferBody_rel (d : Nat) {e : Expr} (he : Sc N e) :
   | .lit (.natVal v), he =>
     simp only [inferBody]
     rw [natLit_of_res hx he]
-    exact Rel.ite (fun _ => Rel.ok (res_const.mpr he.1)) fun _ => Rel.err _
+    exact Rel.ite (fun _ => Rel.ite (fun _ => Rel.err _) fun _ => Rel.ok (res_const.mpr he.1))
+      fun _ => Rel.err _
   | .lit (.strVal v), he =>
     simp only [inferBody]
     rw [strLit_of_res hx he, strTable_of_res hx he]
@@ -759,7 +768,8 @@ theorem inferBodyIO_rel (d : Nat) {e : Expr} (he : Sc N e) :
   | .lit (.natVal v), he =>
     simp only [inferBodyIO]
     rw [natLit_of_res hx he]
-    exact Rel.ite (fun _ => Rel.ok (res_const.mpr he.1)) fun _ => Rel.err _
+    exact Rel.ite (fun _ => Rel.ite (fun _ => Rel.err _) fun _ => Rel.ok (res_const.mpr he.1))
+      fun _ => Rel.err _
   | .lit (.strVal v), he =>
     simp only [inferBodyIO]
     rw [strLit_of_res hx he, strTable_of_res hx he]

@@ -214,7 +214,7 @@ theorem inferBody_keeps (ops : ReduceOps env P) (iops : InferOps env P) {r : Cor
         exact h ▸ iops.const hP hf
       · exact nomatch h
   | lit l =>
-    cases l <;> dsimp only [inferBody, pure, Except.pure] at h <;> split at h <;>
+    cases l <;> dsimp only [inferBody, pure, Except.pure] at h <;> repeat' split at h <;>
       first
       | (simp only [Except.ok.injEq] at h; subst h)
       | simp [throw, throwThe, MonadExceptOf.throw] at h
@@ -245,10 +245,10 @@ theorem inferBodyIO_keeps (ops : ReduceOps env P) (iops : InferOps env P) {r : C
   intro i d e t h hP
   cases e with
   | bvar _ => simp [inferBodyIO, throw, throwThe, MonadExceptOf.throw] at h
-  | sort u => exact inferBody_keeps ops iops ihInf ihWh (e := .sort u) h hP
-  | fvar k ty => exact inferBody_keeps ops iops ihInf ihWh (e := .fvar k ty) h hP
-  | const n us => exact inferBody_keeps ops iops ihInf ihWh (e := .const n us) h hP
-  | lit l => exact inferBody_keeps ops iops ihInf ihWh (e := .lit l) (by cases l <;> exact h) hP
+  | sort u => exact inferBody_keeps (cfg := cfg) ops iops ihInf ihWh (e := .sort u) h hP
+  | fvar k ty => exact inferBody_keeps (cfg := cfg) ops iops ihInf ihWh (e := .fvar k ty) h hP
+  | const n us => exact inferBody_keeps (cfg := cfg) ops iops ihInf ihWh (e := .const n us) h hP
+  | lit l => exact inferBody_keeps (cfg := cfg) ops iops ihInf ihWh (e := .lit l) (by cases l <;> exact h) hP
   | forallE _ _ =>
     obtain ⟨-, -, -, -, -, -, -, -, -, rfl⟩ := inferBodyIO_forall_inv h
     exact iops.sort _

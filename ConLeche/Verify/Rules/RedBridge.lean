@@ -51,9 +51,14 @@ theorem reduceNat_bridge (hw : WhnfBridge env r.whnf)
       | none => rw [hra] at h; simp [pure, Except.pure] at h
       | some n =>
         rw [hra] at h
-        simp only [pure, Except.pure, Except.ok.injEq, Option.some.injEq] at h
-        subst h
-        exact .natSucc hnat (hw hwa) hra
+        dsimp only at h
+        by_cases hs : natSizeBytes (n + 1) > cfg.maxNatSize
+        · rw [ite_eq_left hs] at h
+          simp [throw, throwThe, MonadExceptOf.throw] at h
+        · rw [ite_eq_right hs] at h
+          simp only [pure, Except.pure, Except.ok.injEq, Option.some.injEq] at h
+          subst h
+          exact .natSucc hnat (hw hwa) hra
     · split at h
       · next hc =>
         subst hc
@@ -100,13 +105,23 @@ theorem reduceNat_bridge (hw : WhnfBridge env r.whnf)
       | some n₂ =>
         rw [hrb] at h
         dsimp only at h
+        cases hrf : natNameRefusal cfg.maxNatSize c n₁ n₂ with
+        | some err => rw [hrf] at h; simp [throw, throwThe, MonadExceptOf.throw] at h
+        | none =>
+        rw [hrf] at h
+        dsimp only at h
         cases hres : natOpResult c n₁ n₂ with
         | none => rw [hres] at h; simp [pure, Except.pure] at h
         | some r =>
           rw [hres] at h
-          simp only [pure, Except.pure, Except.ok.injEq, Option.some.injEq] at h
-          subst h
-          exact .natOp hmem (hw hwa) hra (hw hwb) hrb hres
+          dsimp only at h
+          by_cases hs : natNameResultRefused cfg.maxNatSize c r = true
+          · rw [ite_eq_left hs] at h
+            simp [throw, throwThe, MonadExceptOf.throw] at h
+          · rw [ite_eq_right hs] at h
+            simp only [pure, Except.pure, Except.ok.injEq, Option.some.injEq] at h
+            subst h
+            exact .natOp hmem (hw hwa) hra (hw hwb) hrb hres
     · split at h
       · next hc =>
         subst hc

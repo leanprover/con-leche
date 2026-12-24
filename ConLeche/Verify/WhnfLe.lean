@@ -186,7 +186,7 @@ theorem whnf_idem {e v : Expr} (h : whnf cfg eager env d e = .ok v) :
       · exact ih eager _ _ _ hk
       · exact ih eager _ _ _ hk
       · have hn := CheckM.ok_of_le
-          (reduceNat.record_monotone _ id Lean.Order.monotone_id env d v _ _ (hle eager)) hn
+          (reduceNat.record_monotone _ cfg id Lean.Order.monotone_id env d v _ _ (hle eager)) hn
         rw [whnf_eq_bind, whnfCore_idem (CheckM.ok_of_le ((hle eager).1 _ _ _) hwc), ok_bind]
         simp only [id] at hn
         rw [hn, ok_bind, hu]; rfl)
