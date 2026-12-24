@@ -130040,6 +130040,30 @@ continuation as the body again, and the loop's lemma stays an induction on the c
 
 con-ron and con-agua mirror `whnfLoop` and `whnfLoopFuel`; their next sync follows.
 
+### Part 3: the two loops of the comparison have none either (2026-12-24)
+
+Maintainer's ruling the same day: `defeqLoopFuel` leaves the pure tier too.  `lazyDeltaReduction`
+and `lazyDeltaProjReduction` are `partial_fixpoint`s with their bodies as they were, minus the
+counter.  (The alternative, two more slots in the knot, would add a function to the record, to the
+mutual block and to every knot induction, and the loops only call themselves.)  This needs the flat
+order on `CheckM` before the bodies: it is a module of its own now, `Kernel/CheckMOrder.lean`.  The
+loops' monotonicity in the record, which `partial_fixpoint` wants for the knot, is a fixpoint
+induction in `Kernel/CoreOrder.lean`.
+
+*Proofs.*  A fact about one run is `lazyDeltaReduction.fixpoint_induct` over
+`CheckM.admissible_runs2` (the bridge to the rules, the preservation lemma).  Shift invariance
+relates two runs, at depths `d` and `d + 1`: `Verify/LazyLoop.lean` has the induction over both
+loops at once (`lazyDeltaReduction_induct₂`, from the knot's `fix_induct_pair`).  The named blocks
+of one pure iteration moved there from `DiscC5`, with the loop abstracted, and serve both.
+
+*The constants.*  Nothing pure used `whnfCoreLoopFuel` or `checkFuel` either, so all four budgets
+now stand together at the top of `Cached/CoreC.lean`.
+
+*Counters that remain in the pure tier* (not part of the ruling): `unitLikeFuel` and `bindersFuel`
+(2^62, `Kernel/Core.lean`); `whnfWalkFuel`, the depth of the type plus `fuelSlack = 1024`
+(`Kernel/Inductives/Positivity.lean`, `notImplemented` past it); and the 4 rounds of
+`unwrapIdDefs` (`Kernel/PropRead.lean`), a reader that answers "unknown" past them.
+
 ## TASK #683, part 2 — the theorem for runs with `--allow-axioms`: state at review (2026-12-24, agent/683-model, base master ce18ba0cb)
 
 Not landed.  One theorem over prefixes is proved, the target is stated, its route is tested.
@@ -130082,3 +130106,4 @@ mention.  The rule above gives that answer.  The record's half is done for a the
 1,360 lines of code that reads the environment, 2,000–3,000 (the cached simulation of the same functions is 3,300, `knot_ext`
 2,300 for the core); the certified operations' installs, 500–800; the other records, 250; the rule
 and its proof, 250; the fold over good parts, 500.  Modular checking comes on top.
+||||||| ce18ba0cb

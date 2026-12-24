@@ -375,16 +375,17 @@ reductions. -/
   | .verdict v => v = true → DefEq env d a b
   | .unknown a₁ b₁ => Red env d a a₁ ∧ Red env d b b₁
 
-/-- **The lazy-delta loop** is sound, at every budget. -/
+/-- **The lazy-delta loop** is sound. -/
 theorem lazyDeltaReduction_bridge (hwc : WhnfCoreBridge env r.whnfCore)
-    (hw : WhnfBridge env r.whnf) (hd : DefEqBridge env r.defeq) (hi : InferBridge env r.infer) {d : Nat} :
-    ∀ (n : Nat) {a b : Expr} {st : LazyRes},
-      lazyDeltaReduction .verified eager r env d n a b = .ok st →
-      LazySound env d a b st
-  | 0, _, _, _, h => by
-    simp [lazyDeltaReduction, throw, throwThe, MonadExceptOf.throw] at h
-  | n + 1, a, b, st, h => by
-    simp only [lazyDeltaReduction, Bind.bind, Except.bind] at h
+    (hw : WhnfBridge env r.whnf) (hd : DefEqBridge env r.defeq) (hi : InferBridge env r.infer)
+    {d : Nat} {a b : Expr} {st : LazyRes}
+    (h : lazyDeltaReduction .verified eager r env d a b = .ok st) : LazySound env d a b st := by
+  refine lazyDeltaReduction.fixpoint_induct .verified eager r env d
+    (fun f => ∀ a b st, f a b = .ok st → LazySound env d a b st)
+    (CheckM.admissible_runs2 _) (fun f ih => ?_) a b st h
+  · clear h
+    intro a b st h
+    simp only [Bind.bind, Except.bind] at h
     cases ho : defeqOffset r d a b with
     | error err => rw [ho] at h; exact nomatch h
     | ok o =>
@@ -456,7 +457,7 @@ theorem lazyDeltaReduction_bridge (hwc : WhnfCoreBridge env r.whnfCore)
     cases st with
     | cont a' b' =>
       obtain ⟨ha, hb⟩ := hss
-      have ih := lazyDeltaReduction_bridge hwc hw hd hi n h
+      have ih := ih _ _ _ h
       cases st with
       | verdict v => exact fun hv => .redBoth ha hb (ih hv)
       | unknown a₁ b₁ => exact ⟨.trans ha ih.1, .trans hb ih.2⟩
@@ -475,17 +476,19 @@ theorem lazyDeltaReduction_bridge (hwc : WhnfCoreBridge env r.whnfCore)
       exact ⟨.refl, .refl⟩
 
 /-- **`a.i =?= b.i` by the scrutinees** (`lazyDeltaProjReduction`) is
-sound, at every budget. -/
+sound. -/
 theorem lazyDeltaProjReduction_bridge (hwc : WhnfCoreBridge env r.whnfCore)
-    (hw : WhnfBridge env r.whnf) (hd : DefEqBridge env r.defeq) (hi : InferBridge env r.infer)
-    (hio : InferIOBridge env r.inferIO) {d : Nat} {sn : Name} {i : Nat} :
-    ∀ (n : Nat) {a b : Expr},
-      lazyDeltaProjReduction .verified r env d sn i n a b = .ok true →
-      DefEq env d (.proj sn i a) (.proj sn i b)
-  | 0, _, _, h => by
-    simp [lazyDeltaProjReduction, throw, throwThe, MonadExceptOf.throw] at h
-  | n + 1, a, b, h => by
-    simp only [lazyDeltaProjReduction, Bind.bind, Except.bind] at h
+    (hd : DefEqBridge env r.defeq) (hi : InferBridge env r.infer)
+    {d : Nat} {sn : Name} {i : Nat} {a b : Expr}
+    (h : lazyDeltaProjReduction .verified r env d sn i a b = .ok true) :
+    DefEq env d (.proj sn i a) (.proj sn i b) := by
+  refine lazyDeltaProjReduction.fixpoint_induct .verified r env d sn i
+    (fun f => ∀ a b v, f a b = .ok v → v = true → DefEq env d (.proj sn i a) (.proj sn i b))
+    (CheckM.admissible_runs2 _) (fun f ih => ?_) a b _ h rfl
+  · clear h
+    intro a b v h hv
+    subst hv
+    simp only [Bind.bind, Except.bind] at h
     cases hs : lazyDeltaStep .verified r env d a b with
     | error err => rw [hs] at h; exact nomatch h
     | ok st =>
@@ -496,7 +499,7 @@ theorem lazyDeltaProjReduction_bridge (hwc : WhnfCoreBridge env r.whnfCore)
     case cont a' b' =>
       obtain ⟨ha, hb⟩ := hss
       exact .redBoth (.projArg ha) (.projArg hb)
-        (lazyDeltaProjReduction_bridge hwc hw hd hi hio n h)
+        (ih _ _ _ h rfl)
     case eq => exact .proj hss
     all_goals
       dsimp only at h
@@ -514,8 +517,7 @@ theorem lazyDeltaProjReduction_bridge (hwc : WhnfCoreBridge env r.whnfCore)
 
 /-- The proj/proj check. -/
 theorem defeqProjPair_bridge (hwc : WhnfCoreBridge env r.whnfCore)
-    (hw : WhnfBridge env r.whnf) (hd : DefEqBridge env r.defeq) (hi : InferBridge env r.infer)
-    (hio : InferIOBridge env r.inferIO) {d : Nat} {a b : Expr}
+    (hd : DefEqBridge env r.defeq) (hi : InferBridge env r.infer) {d : Nat} {a b : Expr}
     (h : defeqProjPair .verified r env d a b = .ok true) :
     DefEq env d a b := by
   simp only [defeqProjPair] at h
@@ -524,7 +526,7 @@ theorem defeqProjPair_bridge (hwc : WhnfCoreBridge env r.whnfCore)
     · next hii =>
       simp only [Bool.and_eq_true, beq_iff_eq] at hii
       obtain ⟨rfl, rfl⟩ := hii
-      exact lazyDeltaProjReduction_bridge hwc hw hd hi hio _ h
+      exact lazyDeltaProjReduction_bridge hwc hd hi h
     · simp [pure, Except.pure] at h
   · simp [pure, Except.pure] at h
 
@@ -633,12 +635,12 @@ theorem defeqLazy_bridge (hwc : WhnfCoreBridge env r.whnfCore)
   refine DefEq.redBoth (hwc hwa) (hwc hwb) ?_
   rcases hrest with hq | hl | ⟨a₁, b₁, hl, hpp | hst | ⟨a₂, b₂, hwa₂, hwb₂, hre⟩⟩
   · exact quickDefEq_bridge hd hi hq
-  · exact lazyDeltaReduction_bridge hwc hw hd hi _ hl rfl
-  · obtain ⟨ha, hb⟩ := lazyDeltaReduction_bridge hwc hw hd hi _ hl
-    exact .redBoth ha hb (defeqProjPair_bridge hwc hw hd hi hio hpp)
-  · obtain ⟨ha, hb⟩ := lazyDeltaReduction_bridge hwc hw hd hi _ hl
+  · exact lazyDeltaReduction_bridge hwc hw hd hi hl rfl
+  · obtain ⟨ha, hb⟩ := lazyDeltaReduction_bridge hwc hw hd hi hl
+    exact .redBoth ha hb (defeqProjPair_bridge hwc hd hi hpp)
+  · obtain ⟨ha, hb⟩ := lazyDeltaReduction_bridge hwc hw hd hi hl
     exact .redBoth ha hb (defeqStuck_bridge hw hd hi hio hst)
-  · obtain ⟨ha, hb⟩ := lazyDeltaReduction_bridge hwc hw hd hi _ hl
+  · obtain ⟨ha, hb⟩ := lazyDeltaReduction_bridge hwc hw hd hi hl
     exact .redBoth ha hb (.redBoth (hwc hwa₂) (hwc hwb₂) (hd hre))
 
 /-- **The definitional-equality body is bridged**: the syntactic fast

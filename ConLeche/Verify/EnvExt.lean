@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.Verify.EnvExt.Whnf
+import ConLeche.Verify.LazyLoop
 public import ConLeche.Kernel.Inductives.BlockTail
 import ConLeche.Verify.KnotInduct
 
@@ -267,85 +268,85 @@ theorem lazyDeltaStep_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
             Rel.bind (K.whnfCore true d (res_unfoldDefinition hx hb hub)) fun b₃ hb₃ =>
               deltaQuick_rel K d mode ha₃ hb₃
 
+open Lean.Order in
 omit K hx in
-theorem lazyDeltaReduction_rel (K : KR env₁ r₂ r₁) (d : Nat) (mode : CheckMode)
-    (hx : EnvExt env₁ env₂) (eager : Bool) :
-    ∀ (n : Nat) {a b : Expr}, Res env₁ a → Res env₁ b →
-      Rel (LazyResRes env₁) (lazyDeltaReduction mode eager r₂ env₂ d n a b)
-        (lazyDeltaReduction mode eager r₁ env₁ d n a b)
-  | 0, _, _, _, _ => Rel.err _
-  | n + 1, a, b, ha, hb => by
-    simp only [lazyDeltaReduction]
-    refine Rel.bind (defeqOffset_rel K d ha hb) fun o _ => ?_
-    cases o with
-    | some v => exact Rel.ok trivial
-    | none =>
-      dsimp only
-      refine Rel.bind (Q := ResO env₁) (Rel.ite (fun _ => reduceNat_rel K d hx ha)
-        fun _ => Rel.ok resO_none) fun o ho => ?_
-      cases o with
-      | some a₂ =>
-        exact Rel.bind (K.defeq d (ho _ rfl) hb) fun _ _ => Rel.ok trivial
-      | none =>
-        dsimp only
-        refine Rel.bind (Q := ResO env₁) (Rel.ite (fun _ => reduceNat_rel K d hx hb)
-          fun _ => Rel.ok resO_none) fun o' ho' => ?_
-        cases o' with
-        | some b₂ =>
-          exact Rel.bind (K.defeq d ha (ho' _ rfl)) fun _ _ => Rel.ok trivial
-        | none =>
-          dsimp only
-          refine Rel.bind (lazyDeltaStep_rel K d mode hx ha hb) fun st hst => ?_
-          cases st with
-          | cont a' b' => exact lazyDeltaReduction_rel K d mode hx eager n hst.1 hst.2
-          | eq => exact Rel.ok trivial
-          | diff => exact Rel.ok trivial
-          | unknown => exact Rel.ok ⟨ha, hb⟩
+/-- A relation at every pair of resolved arguments is admissible for a pair of loops. -/
+theorem admissible_loops {β : Type} (Q : β → Prop) :
+    admissible (fun p : (Expr → Expr → CheckM β) ×' (Expr → Expr → CheckM β) =>
+      ∀ a b, Res env₁ a → Res env₁ b → Rel Q (p.1 a b) (p.2 a b)) :=
+  admissible_pi _ fun a => admissible_pi _ fun b => admissible_imp fun _ => admissible_imp fun _ =>
+    Rel.admissible_pair2 _ a b
 
-omit K hx in
-theorem lazyDeltaProjReduction_rel (K : KR env₁ r₂ r₁) (d : Nat) (mode : CheckMode)
-    (hx : EnvExt env₁ env₂) {sn : Name} (i : Nat) (hsn : (env₁.find? sn).isSome = true) :
-    ∀ (n : Nat) {a b : Expr}, Res env₁ a → Res env₁ b →
-      Rel TT (lazyDeltaProjReduction mode r₂ env₂ d sn i n a b)
-        (lazyDeltaProjReduction mode r₁ env₁ d sn i n a b)
-  | 0, _, _, _, _ => Rel.err _
-  | n + 1, a, b, ha, hb => by
-    simp only [lazyDeltaProjReduction]
-    have htail : Rel TT
-        (match reduceProjCore mode env₂ sn i a with
-          | some x =>
-            match reduceProjCore mode env₂ sn i b with
-            | some y => r₂.defeq d x y
-            | none => r₂.defeq d a b
-          | none => r₂.defeq d a b)
-        (match reduceProjCore mode env₁ sn i a with
-          | some x =>
-            match reduceProjCore mode env₁ sn i b with
-            | some y => r₁.defeq d x y
-            | none => r₁.defeq d a b
-          | none => r₁.defeq d a b) := by
-      obtain ⟨heqa, ho⟩ := reduceProjCore_ext hx mode i hsn ha
-      obtain ⟨heqb, ho'⟩ := reduceProjCore_ext hx mode i hsn hb
-      rw [heqa, heqb]
-      cases hra : reduceProjCore mode env₁ sn i a with
+theorem lazyDeltaReduction_rel (eager : Bool) {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
+    Rel (LazyResRes env₁) (lazyDeltaReduction mode eager r₂ env₂ d a b)
+      (lazyDeltaReduction mode eager r₁ env₁ d a b) := by
+  refine lazyDeltaReduction_induct₂ (fun k₂ k₁ => ∀ a b, Res env₁ a → Res env₁ b →
+    Rel (LazyResRes env₁) (k₂ a b) (k₁ a b)) (admissible_loops _) (fun k₂ k₁ ih a b ha hb => ?_)
+    a b ha hb
+  refine Rel.bind (defeqOffset_rel K d ha hb) fun o _ => ?_
+  cases o with
+  | some v => exact Rel.ok trivial
+  | none =>
+    refine Rel.bind (Q := ResO env₁) (Rel.ite (fun _ => reduceNat_rel K d hx ha)
+      fun _ => Rel.ok resO_none) fun o ho => ?_
+    cases o with
+    | some a₂ =>
+      exact Rel.bind (K.defeq d (ho _ rfl) hb) fun _ _ => Rel.ok trivial
+    | none =>
+      refine Rel.bind (Q := ResO env₁) (Rel.ite (fun _ => reduceNat_rel K d hx hb)
+        fun _ => Rel.ok resO_none) fun o' ho' => ?_
+      cases o' with
+      | some b₂ =>
+        exact Rel.bind (K.defeq d ha (ho' _ rfl)) fun _ _ => Rel.ok trivial
+      | none =>
+        refine Rel.bind (lazyDeltaStep_rel K d mode hx ha hb) fun st hst => ?_
+        cases st with
+        | cont a' b' => exact ih a' b' hst.1 hst.2
+        | eq => exact Rel.ok trivial
+        | diff => exact Rel.ok trivial
+        | unknown => exact Rel.ok ⟨ha, hb⟩
+
+theorem lazyDeltaProjReduction_rel {sn : Name} (i : Nat) (hsn : (env₁.find? sn).isSome = true)
+    {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
+    Rel TT (lazyDeltaProjReduction mode r₂ env₂ d sn i a b)
+      (lazyDeltaProjReduction mode r₁ env₁ d sn i a b) := by
+  refine lazyDeltaProjReduction_induct₂ (fun k₂ k₁ => ∀ a b, Res env₁ a → Res env₁ b →
+    Rel TT (k₂ a b) (k₁ a b)) (admissible_loops _) (fun k₂ k₁ ih a b ha hb => ?_) a b ha hb
+  have htail : Rel TT
+      (match reduceProjCore mode env₂ sn i a with
+        | some x =>
+          match reduceProjCore mode env₂ sn i b with
+          | some y => r₂.defeq d x y
+          | none => r₂.defeq d a b
+        | none => r₂.defeq d a b)
+      (match reduceProjCore mode env₁ sn i a with
+        | some x =>
+          match reduceProjCore mode env₁ sn i b with
+          | some y => r₁.defeq d x y
+          | none => r₁.defeq d a b
+        | none => r₁.defeq d a b) := by
+    obtain ⟨heqa, ho⟩ := reduceProjCore_ext hx mode i hsn ha
+    obtain ⟨heqb, ho'⟩ := reduceProjCore_ext hx mode i hsn hb
+    rw [heqa, heqb]
+    cases hra : reduceProjCore mode env₁ sn i a with
+    | none => exact K.defeq d ha hb
+    | some x =>
+      cases hrb : reduceProjCore mode env₁ sn i b with
       | none => exact K.defeq d ha hb
-      | some x =>
-        cases hrb : reduceProjCore mode env₁ sn i b with
-        | none => exact K.defeq d ha hb
-        | some y => exact K.defeq d (ho _ hra) (ho' _ hrb)
-    refine Rel.bind (lazyDeltaStep_rel K d mode hx ha hb) fun st hst => ?_
-    cases st with
-    | cont a' b' => exact lazyDeltaProjReduction_rel K d mode hx i hsn n hst.1 hst.2
-    | eq => exact Rel.ok trivial
-    | diff => exact htail
-    | unknown => exact htail
+      | some y => exact K.defeq d (ho _ hra) (ho' _ hrb)
+  refine Rel.bind (lazyDeltaStep_rel K d mode hx ha hb) fun st hst => ?_
+  cases st with
+  | cont a' b' => exact ih a' b' hst.1 hst.2
+  | eq => exact Rel.ok trivial
+  | diff => exact htail
+  | unknown => exact htail
 
 theorem defeqProjPair_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
     Rel TT (defeqProjPair mode r₂ env₂ d a b) (defeqProjPair mode r₁ env₁ d a b) := by
   unfold defeqProjPair
   cases a <;> cases b <;> first
     | exact Rel.ok trivial
-    | exact Rel.ite (fun _ => lazyDeltaProjReduction_rel K d mode hx _ (res_proj.mp ha).1 _
+    | exact Rel.ite (fun _ => lazyDeltaProjReduction_rel K d mode hx _ (res_proj.mp ha).1
         (res_proj.mp ha).2 (res_proj.mp hb).2) fun _ => Rel.ok trivial
 
 theorem defeqStuck_rel {a b : Expr} (ha : Res env₁ a) (hb : Res env₁ b) :
@@ -428,7 +429,7 @@ theorem defeqLazy_rel (eager : Bool) {a b : Expr} (ha : Res env₁ a) (hb : Res 
     | some v => exact Rel.ok trivial
     | none =>
       dsimp only
-      refine Rel.bind (lazyDeltaReduction_rel K d mode hx eager _ ha' hb') fun lz hlz => ?_
+      refine Rel.bind (lazyDeltaReduction_rel K d mode hx eager ha' hb') fun lz hlz => ?_
       cases lz with
       | verdict v => exact Rel.ok trivial
       | unknown a₁ b₁ =>
@@ -473,41 +474,6 @@ lemma above. -/
 
 section Knot
 open Lean.Order
-
-/-- Two slots of two arguments are the same run at a point, the second's successes satisfying
-`P`: admissible for the pair of slots. -/
-theorem Rel.admissible_pair2 {α : Type} (P : α → Prop) (d : Nat) (e : Expr) :
-    admissible (fun p : (Nat → Expr → CheckM α) ×' (Nat → Expr → CheckM α) =>
-      Rel P (p.1 d e) (p.2 d e)) :=
-  admissible_and _ _
-    (admissible_pair_eq (fun f : Nat → Expr → CheckM α => f d e) ((attained_apply e).comp_apply d)
-      (monotone_apply e _ (monotone_apply d _ monotone_id)))
-    (admissible_pprod_snd (fun g : Nat → Expr → CheckM α => ∀ y, g d e = .ok y → P y)
-      (admissible_pi _ fun y =>
-        admissible_apply (fun _ (g : Expr → CheckM α) => g e = .ok y → P y) d
-          (admissible_apply (fun _ (x : CheckM α) => x = .ok y → P y) e
-            (CheckM.admissible_eq_ok (P y) y))))
-
-/-- Two slots of three arguments are the same run at a point, the second's successes
-satisfying `P`: admissible for the pair of slots. -/
-theorem Rel.admissible_pair3 {α C : Type} (P : α → Prop) (d : Nat) (e : Expr) (c : C) :
-    admissible (fun p : (Nat → Expr → C → CheckM α) ×' (Nat → Expr → C → CheckM α) =>
-      Rel P (p.1 d e c) (p.2 d e c)) :=
-  admissible_and _ _
-    (admissible_pair_eq (fun f : Nat → Expr → C → CheckM α => f d e c)
-      (((attained_apply c).comp_apply e).comp_apply d)
-      (monotone_apply c _ (monotone_apply e _ (monotone_apply d _ monotone_id))))
-    (admissible_pprod_snd (fun g : Nat → Expr → C → CheckM α => ∀ y, g d e c = .ok y → P y)
-      (admissible_pi _ fun y =>
-        admissible_apply (fun _ (g : Expr → C → CheckM α) => g e c = .ok y → P y) d
-          (admissible_apply (fun _ (g : C → CheckM α) => g c = .ok y → P y) e
-            (admissible_apply (fun _ (x : CheckM α) => x = .ok y → P y) c
-              (CheckM.admissible_eq_ok (P y) y)))))
-
-/-- An admissible predicate under a hypothesis is admissible. -/
-theorem admissible_imp {α : Sort u} [CCPO α] {p : Prop} {Q : p → α → Prop}
-    (h : ∀ hp, admissible (Q hp)) : admissible (fun x => ∀ hp : p, Q hp x) :=
-  admissible_pi (fun x hp => Q hp x) h
 
 /-- `KR`, slot by slot: the relations `knot_induct₂` ties. -/
 abbrev KRwc (env₁ : Env) (_ : Bool) (f₂ f₁ : Nat → Expr → Bool → CheckM Expr) : Prop :=

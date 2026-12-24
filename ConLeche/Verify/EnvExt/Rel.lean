@@ -2,6 +2,7 @@ module
 
 public import ConLeche.Verify.EnvExt.Reads
 public import ConLeche.Kernel.CoreOrder
+import ConLeche.Verify.KnotInduct
 
 /-!
 # A run does not see an extension of the environment: the reduction bodies (task #480)
@@ -460,5 +461,47 @@ theorem iotaCaseAt_rel (K : KR env₁ r₂ r₁) (hx : EnvExt env₁ env₂) (is
   rw [hnc]
   exact Rel.ite (fun _ => Rel.ok trivial) fun _ => iotaCase3At_rel K hx isK hT us
 end Bodies
+
+/-! ## Admissibility -/
+
+section Admissible
+open Lean.Order
+
+/-- Two slots of two arguments are the same run at a point, the second's successes satisfying
+`P`: admissible for the pair of slots. -/
+theorem Rel.admissible_pair2 {α A B : Type} (P : α → Prop) (d : A) (e : B) :
+    admissible (fun p : (A → B → CheckM α) ×' (A → B → CheckM α) =>
+      Rel P (p.1 d e) (p.2 d e)) :=
+  admissible_and _ _
+    (admissible_pair_eq (fun f : A → B → CheckM α => f d e) ((attained_apply e).comp_apply d)
+      (monotone_apply e _ (monotone_apply d _ monotone_id)))
+    (admissible_pprod_snd (fun g : A → B → CheckM α => ∀ y, g d e = .ok y → P y)
+      (admissible_pi _ fun y =>
+        admissible_apply (fun _ (g : B → CheckM α) => g e = .ok y → P y) d
+          (admissible_apply (fun _ (x : CheckM α) => x = .ok y → P y) e
+            (CheckM.admissible_eq_ok (P y) y))))
+
+/-- Two slots of three arguments are the same run at a point, the second's successes
+satisfying `P`: admissible for the pair of slots. -/
+theorem Rel.admissible_pair3 {α C : Type} (P : α → Prop) (d : Nat) (e : Expr) (c : C) :
+    admissible (fun p : (Nat → Expr → C → CheckM α) ×' (Nat → Expr → C → CheckM α) =>
+      Rel P (p.1 d e c) (p.2 d e c)) :=
+  admissible_and _ _
+    (admissible_pair_eq (fun f : Nat → Expr → C → CheckM α => f d e c)
+      (((attained_apply c).comp_apply e).comp_apply d)
+      (monotone_apply c _ (monotone_apply e _ (monotone_apply d _ monotone_id))))
+    (admissible_pprod_snd (fun g : Nat → Expr → C → CheckM α => ∀ y, g d e c = .ok y → P y)
+      (admissible_pi _ fun y =>
+        admissible_apply (fun _ (g : Expr → C → CheckM α) => g e c = .ok y → P y) d
+          (admissible_apply (fun _ (g : C → CheckM α) => g c = .ok y → P y) e
+            (admissible_apply (fun _ (x : CheckM α) => x = .ok y → P y) c
+              (CheckM.admissible_eq_ok (P y) y)))))
+
+/-- An admissible predicate under a hypothesis is admissible. -/
+theorem admissible_imp {α : Sort u} [CCPO α] {p : Prop} {Q : p → α → Prop}
+    (h : ∀ hp, admissible (Q hp)) : admissible (fun x => ∀ hp : p, Q hp x) :=
+  admissible_pi (fun x hp => Q hp x) h
+
+end Admissible
 
 end ConLeche.Verify

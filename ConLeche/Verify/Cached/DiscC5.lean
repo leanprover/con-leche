@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.Verify.Cached.DiscC4
+public import ConLeche.Verify.LazyLoop
 
 public section
 
@@ -413,52 +414,6 @@ theorem lazyDeltaStepC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {d 
       unfoldDefinitionC_spec (mode := mode) (eager := eager) (env := env), defeqSpineC_spec ih] <;>
           finish
 
-section PureLazy
-
-variable (r : CoreFns) (env : Env) (depth : Nat)
-
-/-! The pure lazy-delta loop's continuations, named (the loop's `match`es
-on the literal accelerations share one matcher, so as lambdas `grind`
-would compare them). -/
-
-/-- Past the step. -/
-@[expose] def ldrStepP (mode : CheckMode) (eager : Bool) (n : Nat) (a b : Expr) : DeltaStep → CheckM
-    LazyRes
-  | .cont a' b' => lazyDeltaReduction mode eager r env depth n a' b'
-  | .eq => pure (.verdict true)
-  | .diff => pure (.verdict false)
-  | .unknown => pure (.unknown a b)
-
-/-- Past the right literal acceleration. -/
-@[expose] def ldrNatBP (mode : CheckMode) (eager : Bool) (n : Nat) (a b : Expr) : Option Expr → CheckM
-    LazyRes
-  | some b₂ => r.defeq depth a b₂ >>= fun v => pure (.verdict v)
-  | none => lazyDeltaStep mode r env depth a b >>= ldrStepP r env depth mode eager n a b
-
-/-- Past the left literal acceleration. -/
-@[expose] def ldrNatAP (mode : CheckMode) (eager : Bool) (n : Nat) (a b : Expr) : Option Expr → CheckM
-    LazyRes
-  | some a₂ => r.defeq depth a₂ b >>= fun v => pure (.verdict v)
-  | none =>
-    (if eager || (!a.hasFvar && !b.hasFvar) then reduceNat r env depth b
-      else pure none) >>= ldrNatBP r env depth mode eager n a b
-
-/-- Past the offset check. -/
-@[expose] def ldrOffP (mode : CheckMode) (eager : Bool) (n : Nat) (a b : Expr) : Option Bool → CheckM
-    LazyRes
-  | some v => pure (.verdict v)
-  | none =>
-    (if eager || (!a.hasFvar && !b.hasFvar) then reduceNat r env depth a
-      else pure none) >>= ldrNatAP r env depth mode eager n a b
-
-/-- The pure loop's step with its continuations named. -/
-theorem lazyDeltaReduction_succ (mode : CheckMode) (n : Nat) (a b : Expr) :
-    lazyDeltaReduction mode eager r env depth (n + 1) a b =
-      defeqOffset r depth a b >>= ldrOffP r env depth mode eager n a b := by
-  rw [lazyDeltaReduction.eq_2]; rfl
-
-end PureLazy
-
 /-- The lazy-delta loop at budget `n` simulates its specification (a
 named predicate, so that the induction hypothesis is an atom in
 `grind`'s context). -/
@@ -467,7 +422,7 @@ named predicate, so that the induction hypothesis is an atom in
     ⦃fun s => s = s₀⦄
       lazyDeltaReductionI mode (mkFEnv env) eager f d n a b
     ⦃fun v s' => CSOK mode eager env s' ∧
-      lazyDeltaReduction mode eager (pureFns mode eager env) env d n a b = .ok v ∧ LazyPairWS d
+      lazyDeltaReduction mode eager (pureFns mode eager env) env d a b = .ok v ∧ LazyPairWS d
           v; ⊤⦄
 
 theorem LazySpec.triple {d n : Nat} (h : LazySpec mode eager env f d n) {a b : Expr} {s₀ : CState}
@@ -475,7 +430,7 @@ theorem LazySpec.triple {d n : Nat} (h : LazySpec mode eager env f d n) {a b : E
     ⦃fun s => s = s₀⦄
       lazyDeltaReductionI mode (mkFEnv env) eager f d n a b
     ⦃fun v s' => CSOK mode eager env s' ∧
-      lazyDeltaReduction mode eager (pureFns mode eager env) env d n a b = .ok v ∧ LazyPairWS d
+      lazyDeltaReduction mode eager (pureFns mode eager env) env d a b = .ok v ∧ LazyPairWS d
           v; ⊤⦄ :=
   h hs hwa hwb
 
@@ -528,7 +483,7 @@ theorem ldrStepC_spec {d n : Nat} (hn : LazySpec mode eager env f d n) {a b : Ex
     ⦃fun s => s = s₀⦄ ldrStepI mode (mkFEnv env) eager f d n a
         b st
     ⦃fun v s' => CSOK mode eager env s' ∧
-      ldrStepP (pureFns mode eager env) env d mode eager n a b st = .ok v ∧ LazyPairWS d v; ⊤⦄
+      ldrStepP (lazyDeltaReduction mode eager (pureFns mode eager env) env d) a b st = .ok v ∧ LazyPairWS d v; ⊤⦄
           := by
   sym only [conleche_grind, ldrStepP] =>
     vcgen [ldrStepI, hn.triple] <;> finish
@@ -539,7 +494,8 @@ theorem ldrNatBC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {d n : Na
     ⦃fun s => s = s₀⦄ ldrNatBI mode (mkFEnv env) eager f d n a
         b o
     ⦃fun v s' => CSOK mode eager env s' ∧
-      ldrNatBP (pureFns mode eager env) env d mode eager n a b o = .ok v ∧ LazyPairWS d v; ⊤⦄ :=
+      ldrNatBP (pureFns mode eager env) env d mode
+        (lazyDeltaReduction mode eager (pureFns mode eager env) env d) a b o = .ok v ∧ LazyPairWS d v; ⊤⦄ :=
           by
   sym only [conleche_grind, ldrNatBP] =>
     vcgen [ldrNatBI, ih.defeq_spec, lazyDeltaStepC_spec ih henv, ldrStepC_spec hn] <;> finish
@@ -550,7 +506,8 @@ theorem ldrNatAC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {d n : Na
     ⦃fun s => s = s₀⦄ ldrNatAI mode (mkFEnv env) eager f d n a b
       (eager || (!Expr.hasFvar a && !Expr.hasFvar b)) o
     ⦃fun v s' => CSOK mode eager env s' ∧
-      ldrNatAP (pureFns mode eager env) env d mode eager n a b o = .ok v ∧ LazyPairWS d v; ⊤⦄ :=
+      ldrNatAP (pureFns mode eager env) env d mode eager
+        (lazyDeltaReduction mode eager (pureFns mode eager env) env d) a b o = .ok v ∧ LazyPairWS d v; ⊤⦄ :=
           by
   sym only [conleche_grind, ldrNatAP] =>
     vcgen [ldrNatAI, ih.defeq_spec, reduceNatC_spec ih, ldrNatBC_spec ih henv hn] <;> finish
@@ -561,7 +518,8 @@ theorem ldrOffC_spec (ih : SSimC mode eager env f) (henv : EnvWF env) {d n : Nat
     ⦃fun s => s = s₀⦄ ldrOffI mode (mkFEnv env) eager f d n a b
         o
     ⦃fun v s' => CSOK mode eager env s' ∧
-      ldrOffP (pureFns mode eager env) env d mode eager n a b o = .ok v ∧ LazyPairWS d v; ⊤⦄ :=
+      ldrOffP (pureFns mode eager env) env d mode eager
+        (lazyDeltaReduction mode eager (pureFns mode eager env) env d) a b o = .ok v ∧ LazyPairWS d v; ⊤⦄ :=
           by
   sym only [conleche_grind, ldrOffP] =>
     vcgen [ldrOffI, reduceNatC_spec ih, ldrNatAC_spec ih henv hn] <;> finish
@@ -575,7 +533,7 @@ theorem lazySpec_all (ih : SSimC mode eager env f) (henv : EnvWF env) {d : Nat} 
     sym only [conleche_grind] => vcgen [lazyDeltaReductionI.eq_def] <;> finish
   | succ n ihn =>
     intro a b s₀ hs _ _
-    sym only [conleche_grind, lazyDeltaReduction_succ] =>
+    sym only [conleche_grind, lazyDeltaReduction_eq (pureFns mode eager env) env d mode eager a b] =>
       vcgen [lazyDeltaReductionI_succ, defeqOffsetC_spec ih, ldrOffC_spec ih henv ihn] <;> finish
 
 /-- The lazy-delta loop simulates its specification, by induction on
@@ -586,7 +544,7 @@ theorem lazyDeltaReductionC_spec (ih : SSimC mode eager env f) (henv : EnvWF env
     ⦃fun s => s = s₀⦄
       lazyDeltaReductionI mode (mkFEnv env) eager f d n a b
     ⦃fun v s' => CSOK mode eager env s' ∧
-      lazyDeltaReduction mode eager (pureFns mode eager env) env d n a b = .ok v ∧ LazyPairWS d
+      lazyDeltaReduction mode eager (pureFns mode eager env) env d a b = .ok v ∧ LazyPairWS d
           v; ⊤⦄ :=
   LazySpec.triple (lazySpec_all ih henv n) hs hwa hwb
 
@@ -599,7 +557,7 @@ specification (the induction hypothesis as an atom). -/
     ⦃fun s => s = s₀⦄
       lazyDeltaProjReductionI mode (mkFEnv env) eager f d sn ip n a b
     ⦃fun v s' => CSOK mode eager env s' ∧
-      lazyDeltaProjReduction mode (pureFns mode eager env) env d sn ip n a b = .ok v; ⊤⦄
+      lazyDeltaProjReduction mode (pureFns mode eager env) env d sn ip a b = .ok v; ⊤⦄
 
 theorem LazyProjSpec.triple {d : Nat} {sn : Name} {ip n : Nat}
     (h : LazyProjSpec mode eager env f d sn ip n) {a b : Expr} {s₀ : CState}
@@ -607,7 +565,7 @@ theorem LazyProjSpec.triple {d : Nat} {sn : Name} {ip n : Nat}
     ⦃fun s => s = s₀⦄
       lazyDeltaProjReductionI mode (mkFEnv env) eager f d sn ip n a b
     ⦃fun v s' => CSOK mode eager env s' ∧
-      lazyDeltaProjReduction mode (pureFns mode eager env) env d sn ip n a b = .ok v; ⊤⦄ :=
+      lazyDeltaProjReduction mode (pureFns mode eager env) env d sn ip a b = .ok v; ⊤⦄ :=
   h hs hwa hwb
 
 /-- By induction on the step budget. -/
@@ -619,7 +577,8 @@ theorem lazyProjSpec_all (ih : SSimC mode eager env f) (henv : EnvWF env) {d : N
     sym only [conleche_grind] => vcgen [lazyDeltaProjReductionI.eq_def] <;> finish
   | succ n ihn =>
     intro a b s₀ hs _ _
-    sym only [conleche_grind, lazyDeltaProjReduction, reduceProjCoreF_eq] =>
+    sym only [conleche_grind, ldpStepP,
+        lazyDeltaProjReduction_eq (pureFns mode eager env) env d mode sn ip a b, reduceProjCoreF_eq] =>
       vcgen [lazyDeltaProjReductionI.eq_def, lazyDeltaStepC_spec ih henv,
         ih.defeq_spec, ihn.triple] <;> finish
 
@@ -630,7 +589,7 @@ theorem lazyDeltaProjReductionC_spec (ih : SSimC mode eager env f) (henv : EnvWF
     ⦃fun s => s = s₀⦄
       lazyDeltaProjReductionI mode (mkFEnv env) eager f d sn ip n a b
     ⦃fun v s' => CSOK mode eager env s' ∧
-      lazyDeltaProjReduction mode (pureFns mode eager env) env d sn ip n a b = .ok v; ⊤⦄ :=
+      lazyDeltaProjReduction mode (pureFns mode eager env) env d sn ip a b = .ok v; ⊤⦄ :=
   LazyProjSpec.triple (lazyProjSpec_all ih henv n) hs hwa hwb
 
 /-- The proj/proj check simulates its specification. -/
@@ -679,7 +638,7 @@ would reach `grind` as a lambda it compares by splitting). -/
 /-- Past `quickDefEq` on the cheaply normalized pair. -/
 @[expose] def bodyQ2P (mode : CheckMode) (eager : Bool) (a' b' : Expr) : Option Bool → CheckM Bool
   | some v => pure v
-  | none => lazyDeltaReduction mode eager r env depth defeqLoopFuel a' b' >>= bodyLazyP r env depth
+  | none => lazyDeltaReduction mode eager r env depth a' b' >>= bodyLazyP r env depth
       mode
 
 /-- Past proof irrelevance: the cheap normalization and `quickDefEq`. -/
