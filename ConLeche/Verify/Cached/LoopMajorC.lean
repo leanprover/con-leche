@@ -210,8 +210,18 @@ theorem ctorViewC_isCtor {e : Expr} (h : (ctorViewC (mkFEnv env) e).isCtor = tru
 
 /-! ## The successor's field -/
 
+/-- The refusing conversion of a literal within the limit is its constructor form. -/
+theorem natMajorToCtor_succLit {n : Nat} (hst : natLitStored env = true)
+    (hb : natSizeBytes (n + 1) ≤ cfg.maxNatSize) :
+    natMajorToCtor cfg env (.lit (.natVal (n + 1))) =
+      .ok (.app (.const natSuccName []) (.lit (.natVal n))) := by
+  unfold natMajorToCtor
+  rw [ite_eq_right (fun h => Nat.not_lt.mpr hb h.2)]
+  simp [litToCtorIfNat, hst, natLitToConstructor]; rfl
+
 /-- A literal is a field of `Nat.succ`'s rule. -/
-theorem _root_.ConLeche.SuccField.lit (hE : LoopEnv env) (l : Literal) :
+theorem _root_.ConLeche.SuccField.lit (hE : LoopEnv env) (l : Literal)
+    (hl : ∀ n, l = .natVal n → natLitStored env = true → natSizeBytes (n + 1) ≤ cfg.maxNatSize) :
     SuccField cfg eager env d (.lit l) := by
   have hlit : whnf cfg eager env d (.lit l) = .ok (.lit l) := by
     rw [whnf_unfold]; unfold whnfBody whnfStep; rw [whnfCore_def, whnfCore_unfold]; rfl
@@ -238,7 +248,7 @@ theorem _root_.ConLeche.SuccField.lit (hE : LoopEnv env) (l : Literal) :
           match unfoldDefinition env (.app (.const natSuccName []) (.lit l)) with
           | some e₂ => whnf cfg eager env d e₂
           | none => pure (.app (.const natSuccName []) (.lit l))) = .ok x ∧
-          litToCtorIfNat env x = .app (.const natSuccName []) (.lit l) := fun hl => by
+          natMajorToCtor cfg env x = .ok (.app (.const natSuccName []) (.lit l)) := fun hl => by
       have : reduceNat cfg (pureFns cfg eager env) env d (.app (.const natSuccName []) (.lit l)) =
           .ok none := by
         unfold reduceNat
@@ -252,10 +262,12 @@ theorem _root_.ConLeche.SuccField.lit (hE : LoopEnv env) (l : Literal) :
     | natVal n =>
       have : reduceNat cfg (pureFns cfg eager env) env d (.app (.const natSuccName []) (.lit (.natVal n))) =
           .ok (some (.lit (.natVal (n + 1)))) := by
+        have hb : ¬ natSizeBytes (n + 1) > cfg.maxNatSize := Nat.not_lt.mpr (hl n rfl hst)
         unfold reduceNat
-        rw [ite_eq_left ⟨rfl, hst⟩, whnf_def, hlit]; rfl
+        rw [ite_eq_left ⟨rfl, hst⟩, whnf_def, hlit]
+        simp only [Bind.bind, Except.bind, rawNatLit?, hb, ↓reduceIte, pure, Except.pure]
       rw [this]
-      exact ⟨_, rfl, by simp [litToCtorIfNat, hst, natLitToConstructor]⟩
+      exact ⟨_, rfl, natMajorToCtor_succLit hst (hl n rfl hst)⟩
     | _ => exact other (fun n h => nomatch h)
   · have : reduceNat cfg (pureFns cfg eager env) env d (.app (.const natSuccName []) (.lit l)) =
         .ok none := by
@@ -590,14 +602,15 @@ theorem prepareMajor_steps {M E : Expr}
     (majorIsProof (pureFns (.verified lim) eager env) env d rules E = .ok true →
       prepareMajor (.verified lim) (pureFns (.verified lim) eager env) env d n false rules M = .ok E) ∧
     (majorIsProof (pureFns (.verified lim) eager env) env d rules E = .ok false →
-      (isCtorApp env E && !E.isNatSuccApp) = false → ∀ x m,
+      (isCtorApp env E && !E.isNatSuccApp) = false → ∀ x x' m,
       whnf (.verified lim) eager env d E = .ok x →
-      majorToCtor (.verified lim) (pureFns (.verified lim) eager env) env d n false rules (litToCtorIfNat env x) =
+      natMajorToCtor (.verified lim) env x = .ok x' →
+      majorToCtor (.verified lim) (pureFns (.verified lim) eager env) env d n false rules x' =
         .ok m →
       prepareMajor (.verified lim) (pureFns (.verified lim) eager env) env d n false rules M = .ok m) := by
   unfold prepareMajor
   simp only [Bool.false_eq_true, ↓reduceIte, h]
-  refine ⟨fun h₁ h₂ => ?_, fun h₁ => ?_, fun h₁ h₂ x m h₃ h₄ => ?_⟩
+  refine ⟨fun h₁ h₂ => ?_, fun h₁ => ?_, fun h₁ h₂ x x' m h₃ hn h₄ => ?_⟩
   · show (if (isCtorApp env E && !E.isNatSuccApp) = true then _ else _) = _
     rw [h₁, h₂]; rfl
   · show (if (isCtorApp env E && !E.isNatSuccApp) = true then _ else _) = _
@@ -607,7 +620,9 @@ theorem prepareMajor_steps {M E : Expr}
   · show (if (isCtorApp env E && !E.isNatSuccApp) = true then _ else _) = _
     rw [h₂, h₁]
     show ((pureFns (.verified lim) eager env).whnf d E >>= _) = _
-    rw [whnf_def, h₃]; exact h₄
+    rw [whnf_def, h₃]
+    show (natMajorToCtor (.verified lim) env x >>= _) = _
+    rw [hn]; exact h₄
 
 theorem majorIsProof_first {r : CoreFns} {E : Expr} (h : majorFirst env rules = true) :
     majorIsProof r env d rules E = .ok false := by
@@ -615,19 +630,35 @@ theorem majorIsProof_first {r : CoreFns} {E : Expr} (h : majorFirst env rules = 
   simp only [Bool.and_eq_true] at h
   unfold majorIsProof; rw [ite_eq_left h.1]; rfl
 
-/-- The field of what a `whnf` answer is as a constructor application. -/
-theorem _root_.ConLeche.SuccField.of_lit (hE : LoopEnv env) {E x t : Expr}
-    (h : whnf cfg eager env d E = .ok x) (ht : litToCtorIfNat env x = .app (.const natSuccName []) t) :
-    SuccField cfg eager env d t := by
-  unfold litToCtorIfNat at ht
-  split at ht
-  · split at ht
-    · unfold natLitToConstructor at ht
-      split at ht
-      · exact nomatch ht
-      · injection ht with _ ht; subst ht; exact .lit hE _
-    · exact nomatch ht
-  · subst ht; exact .of_whnf h
+/-- A literal the refusing conversion answers is within the limit. -/
+theorem natMajorToCtor_bound {m : Nat} {y : Expr} (hst : natLitStored env = true)
+    (h : natMajorToCtor cfg env (.lit (.natVal m)) = .ok y) : natSizeBytes m ≤ cfg.maxNatSize := by
+  unfold natMajorToCtor at h
+  by_cases hc : natSizeBytes m > cfg.maxNatSize
+  · rw [ite_eq_left ⟨hst, hc⟩] at h; exact nomatch h
+  · exact Nat.not_lt.mp hc
+
+/-- The field of what a `whnf` answer is as a constructor application, past the (refusing)
+conversion of a literal. -/
+theorem _root_.ConLeche.SuccField.of_lit (hE : LoopEnv env) {E x x' t : Expr}
+    (h : whnf cfg eager env d E = .ok x) (hn : natMajorToCtor cfg env x = .ok x')
+    (ht : x' = .app (.const natSuccName []) t) : SuccField cfg eager env d t := by
+  have hx := natMajorToCtor_ok hn
+  rw [ht] at hx
+  unfold litToCtorIfNat at hx
+  split at hx
+  · rename_i m
+    split at hx
+    · rename_i hst
+      unfold natLitToConstructor at hx
+      split at hx
+      · exact nomatch hx
+      · injection hx with _ hx; subst hx
+        refine .lit hE _ fun n hn' hst' => ?_
+        injection hn' with hn'; subst hn'
+        exact natMajorToCtor_bound hst' hn
+    · exact nomatch hx
+  · subst hx; exact .of_whnf h
 
 theorem openMajorView_run {v v' : MajorView} {s s' : CState}
     (h : openMajorView v s = .ok (v', s')) :
@@ -641,7 +672,8 @@ theorem openMajorView_run {v v' : MajorView} {s s' : CState}
 /-- The instances of an open constructor application's field. -/
 theorem isOpenCtor_succ (hE : LoopEnv env) {nv : Option Nat} {t : Expr} {σ : List Expr}
     (h : isOpenCtor nv (.app (.const natSuccName []) t) = true) (hσ : Closing cfg eager env d nv σ)
-    (hb : t.looseBVarsBounded σ.length = true) :
+    (hb : t.looseBVarsBounded σ.length = true)
+    (hl : ∀ l, t = .lit l → SuccField cfg eager env d (.lit l)) :
     SuccField cfg eager env d ((unspec S t).instantiateLift σ) := by
   have : (∃ l, t = .lit l) ∨ ∃ i, t = .bvar i ∧ nv = some i := by
     unfold isOpenCtor at h
@@ -651,7 +683,7 @@ theorem isOpenCtor_succ (hE : LoopEnv env) {nv : Option Nat} {t : Expr} {σ : Li
     | bvar i => exact .inr ⟨i, rfl, by simpa using h⟩
     | _ => exact nomatch h
   rcases this with ⟨l, rfl⟩ | ⟨i, rfl, hi⟩
-  · exact .lit hE l
+  · exact hl l rfl
   · simp only [looseBVarsBounded, decide_eq_true_eq] at hb
     have := hσ.nat i σ[i] hi (List.getElem?_eq_getElem hb)
     show SuccField cfg eager env d (instantiateLift (.bvar i) σ)
@@ -682,7 +714,9 @@ theorem PrepLe.of_open_ctor {major : Expr} {cj : Name} {usj : List Level}
     {cvj : ConstantVal} {nP nF : Nat} {T : Name}
     (hv : (MajorView.ctor major cj usj cvj nP nF T).OK env) (hok : SpecOK S major 0)
     (hE : LoopEnv env) (hO : isOpenCtor nv major = true)
-    (hg : majorFirst env rules = true ∨ isK = true ∨ major.isNatSuccApp = false) :
+    (hg : majorFirst env rules = true ∨ isK = true ∨ major.isNatSuccApp = false)
+    (hl : ∀ l d, unspec S major = .app (.const natSuccName []) (.lit l) →
+      SuccField (.verified lim) eager env d (.lit l)) :
     PrepLe lim eager env nv n isK rules (unspec S major) (unspec S major) := by
   have hu := unspec_const hok hv.1
   have hct := (hv.unspec hok).1
@@ -690,6 +724,7 @@ theorem PrepLe.of_open_ctor {major : Expr} {cj : Name} {usj : List Level}
       ∀ d σ, Closing (.verified lim) eager env d nv σ → (unspec S major).looseBVarsBounded σ.length = true →
         SuccField (.verified lim) eager env d (t.instantiateLift σ) := by
     intro t ht d σ hσ hb
+    have ht0 := ht
     have hs := (hv.unspec hok).2
     rw [ht] at hs
     obtain ⟨t', rfl⟩ := isNatSuccApp_iff.mp (hs.symm.trans (by simp [isNatSuccApp]))
@@ -697,7 +732,9 @@ theorem PrepLe.of_open_ctor {major : Expr} {cj : Name} {usj : List Level}
     injection ht with _ ht
     subst ht
     simp only [looseBVarsBounded, unspec, unspecL, mkAppN, Bool.true_and] at hb
-    refine isOpenCtor_succ hE hO hσ ?_
+    have hl2 : ∀ l, t' = .lit l → SuccField (.verified lim) eager env d (.lit l) :=
+      fun l hl' => by subst hl'; exact hl l d ht0
+    refine isOpenCtor_succ hE hO hσ ?_ hl2
     have : (∃ l, t' = .lit l) ∨ ∃ i, t' = .bvar i := by
       unfold isOpenCtor at hO
       rw [ite_eq_left (by simp [isNatSuccApp])] at hO
@@ -727,9 +764,9 @@ theorem PrepLe.of_open_ctor {major : Expr} {cj : Name} {usj : List Level}
       obtain ⟨x, hx₁, hx₂⟩ := hsucc t ht d σ hσ hb
       have hMσ : (unspec S major).instantiateLift σ =
           .app (.const natSuccName []) (t.instantiateLift σ) := by rw [ht]; rfl
-      refine h₃ (majorIsProof_first hf) (by rw [hsσ, (hv.unspec hok).2, hs, hcσ]; rfl) x _
-        (by rw [hMσ]; exact hx₁) ?_
-      rw [hx₂, ← hMσ]; exact majorToCtor_of_ctor hcσ
+      refine h₃ (majorIsProof_first hf) (by rw [hsσ, (hv.unspec hok).2, hs, hcσ]; rfl) x _ _
+        (by rw [hMσ]; exact hx₁) hx₂ ?_
+      rw [← hMσ]; exact majorToCtor_of_ctor hcσ
     · exact h₁ hcσ (by rw [hsσ, (hv.unspec hok).2]; simpa using hs)
 
 theorem litToCtor_id {w : Expr} (h : ∀ k, w ≠ .lit (.natVal k)) : litToCtorIfNat env w = w := by

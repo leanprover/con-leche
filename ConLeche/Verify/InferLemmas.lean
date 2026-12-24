@@ -518,7 +518,15 @@ theorem natMajorToCtor_ok {env : Env} {e e' : Expr} (h : natMajorToCtor cfg env 
   · split at h
     · exact nomatch h
     · exact (Except.ok.inj h).symm
-  · exact (Except.ok.inj h).symm.trans (by simp [litToCtorIfNat])
+  · split at h
+    · exact nomatch h
+    · rw [← Except.ok.inj h]; rfl
+  · rename_i hne _
+    rw [← Except.ok.inj h]
+    unfold litToCtorIfNat
+    split
+    · exact absurd rfl (hne _)
+    · rfl
 
 /-- **The major chain's induction principle.**  `prepareMajor` runs
 `whnf`, the `Nat` literal conversion and the rescue in one of two orders

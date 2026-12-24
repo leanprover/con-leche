@@ -506,15 +506,6 @@ theorem whnf_ctor (hE : LoopEnv env) {m : Expr} (h : isCtorApp env m = true)
     · exact nomatch h
   · exact nomatch h
 
-/-- A constructor application is no literal: the refusing conversion leaves it. -/
-theorem natMajorToCtor_of_ctor {m : Expr} (h : isCtorApp env m = true) :
-    natMajorToCtor cfg env m = .ok m := by
-  unfold isCtorApp at h
-  unfold natMajorToCtor
-  split
-  · exact nomatch h
-  · rfl
-
 /-- The constructor form of a literal answer. -/
 theorem litToCtorIfNat_of_ctor {m : Expr} (h : isCtorApp env m = true) :
     litToCtorIfNat env m = m := by

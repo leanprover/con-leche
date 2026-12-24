@@ -257,7 +257,7 @@ theorem prepareTail_rel (cfg : CoreConfig) (name : Name) (isK : Bool) {rules : L
   refine Rel.bind (majorIsProof_rel K d hx hrc hmE) fun p _ => Rel.iteB p (fun _ => Rel.ok hmE) fun _ => ?_
   refine Rel.bind (K.whnf d hmE) fun m₀ hm₀ => ?_
   rw [natMajorToCtor_ext hx cfg hm₀]
-  exact Rel.bind ⟨rfl, fun _ h => res_natMajorToCtor hx hm₀ h⟩ fun v hv =>
+  exact Rel.bind ⟨rfl, fun _ h => res_natMajorToCtor hm₀ h⟩ fun v hv =>
     majorToCtor_rel K d hx cfg name isK hrc hv
 
 theorem prepareMajor_rel (cfg : CoreConfig) (name : Name) (isK : Bool) {rules : List RecRule}

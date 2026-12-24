@@ -32,10 +32,11 @@ open Expr
 
 variable {cfg : CoreConfig} {eager : Bool} {env : Env} {d : Nat}
 
-/-- `f` is the field of a prepared major premise `Nat.succ f`: preparing it again changes nothing. -/
+/-- `f` is the field of a prepared major premise `Nat.succ f`: preparing it again changes nothing
+(the conversion of the `whnf` answer, which refuses a literal over the limit, answers `Nat.succ f`). -/
 @[expose] def SuccField (cfg : CoreConfig) (eager : Bool) (env : Env) (d : Nat) (f : Expr) : Prop :=
   ∃ x, whnf cfg eager env d (.app (.const natSuccName []) f) = .ok x ∧
-    litToCtorIfNat env x = .app (.const natSuccName []) f
+    natMajorToCtor cfg env x = .ok (.app (.const natSuccName []) f)
 
 /-- The values that close a body whose field of the rule for `Nat.succ` is `nv`. -/
 structure Closing (cfg : CoreConfig) (eager : Bool) (env : Env) (d : Nat) (nv : Option Nat)
