@@ -71,7 +71,7 @@ theorem familyTelescopeF_spec (henv : EnvWF env) {cv : ConstantVal} {caps : IndC
       familyTelescope (pureOps .verified) (mkFEnv env).env cv caps = .ok v ∧
       v.hasFvar = false; ⊤⦄ := by
   rw [mkFEnv_env]
-  exact familyTelescopeS_spec henv hcl hs
+  exact familyTelescopeS_spec (lim := lim) henv hcl hs
 
 /-- A family an index holds is closed. -/
 theorem find_closed (henv : EnvWF env) {I : Name} {cv : ConstantVal} {caps : IndCaps}
@@ -125,7 +125,7 @@ theorem targetParamsDefEqS_spec (henv : EnvWF env) {d : Nat}
       sym only [conleche_grind, targetParamsDefEq.eq_2,
           fun a (h : a.fvarB ≤ pfvs.length) =>
             habs _ (targetCanonParams_WScoped hp a (fvarB_le h))] =>
-        vcgen [targetParamsDefEq, inferS_spec henv, defeqS_spec henv, ih bs] <;> finish
+        vcgen [targetParamsDefEq, inferS_spec (lim := lim) henv, defeqS_spec (lim := lim) henv, ih bs] <;> finish
 
 /-- The class match: the class's openers and parameters scoped by the
 block's parameters, the formers closed. -/
@@ -138,7 +138,7 @@ theorem targetClassMatchS_spec (henv : EnvWF env)
     ⦃fun v s' => CSOK .verified false env s' ∧
       targetClassMatch (pureOps .verified) env p formerTys pfvs us ds lvls eds = .ok v; ⊤⦄ := by
   sym only [conleche_grind, targetClassMatch.eq_1] =>
-    vcgen [targetClassMatch, targetParamsDefEqS_spec henv
+    vcgen [targetClassMatch, targetParamsDefEqS_spec (lim := lim) henv
       (targetAbs_WScoped (targetHoles_WScoped hformer pfvs.length))
       (fun x hx => (hp x hx).mono (by omega)) ds eds hs] <;> finish
 
@@ -159,7 +159,7 @@ theorem targetMajorNfsS_spec (henv : EnvWF env)
   | cons _ es ih =>
     intro _ hs
     sym only [conleche_grind, targetMajorNfs.eq_2] =>
-      vcgen [targetMajorNfs, ih hs, targetClassMatchS_spec henv hformer hp] <;> finish
+      vcgen [targetMajorNfs, ih hs, targetClassMatchS_spec (lim := lim) henv hformer hp] <;> finish
 
 theorem targetMajorOfS_spec (henv : EnvWF env) {p : BlockShape} {pfvs fvs : List Expr} {mty : Expr}
     {s₀ : CState} (hs : CSOK .verified false env s₀) :
@@ -168,7 +168,7 @@ theorem targetMajorOfS_spec (henv : EnvWF env) {p : BlockShape} {pfvs fvs : List
     ⦃fun v s' => CSOK .verified false env s' ∧
       targetMajorOf (pureOps .verified) (mkFEnv env) p pfvs fvs mty = .ok v; ⊤⦄ := by
   sym only [conleche_grind, targetMajorOf.eq_1, unwrapOr] =>
-    vcgen [targetMajorOf, unwrapOr, targetOutsideInstS_spec henv hs] <;> finish
+    vcgen [targetMajorOf, unwrapOr, targetOutsideInstS_spec (lim := lim) henv hs] <;> finish
 
 /-- The pin typing at the cached driver. -/
 theorem targetPinTysS_spec (henv : EnvWF env) {d : Nat} :
@@ -184,7 +184,7 @@ theorem targetPinTysS_spec (henv : EnvWF env) {d : Nat} :
   | cons _ xs ih =>
     intro _ _ _
     sym only [conleche_grind, targetPinTys.eq_2] =>
-      vcgen [targetPinTys, inferS_spec henv, ih] <;>
+      vcgen [targetPinTys, inferS_spec (lim := lim) henv, ih] <;>
         finish
 
 /-- `targetMajorPins` at the cached driver: nothing at a member, the
@@ -201,7 +201,7 @@ theorem targetMajorPinsS_spec (henv : EnvWF env) {rP : Nat}
     exact (henv.consts _ (Env.find?_mem hf)).1
   simp only [targetMajorPins, mkFEnv_env]
   sym only [conleche_grind, Option.isNone_iff_eq_none] =>
-    vcgen [targetPinTysS_spec henv, familyKeyCheckS_spec henv hfind] <;> finish
+    vcgen [targetPinTysS_spec (lim := lim) henv, familyKeyCheckS_spec (lim := lim) henv hfind] <;> finish
 
 theorem targetRecPinsS_spec {p : BlockShape} {block : List ConstantInfo} {s₀ : CState}
     (hs : CSOK cfg false env s₀) :
@@ -230,7 +230,7 @@ theorem targetK53S_spec (henv : EnvWF env) {p : BlockShape}
     ⦃fun v s' => CSOK .verified false env s' ∧
       targetK53 (pureOps .verified) env p formerTys Mc tele majDom f = .ok v; ⊤⦄ := by
   sym only [conleche_grind, targetK53.eq_1] =>
-    vcgen [targetK53, targetClassMatchS_spec henv hformer hMc.1 hs] <;> finish
+    vcgen [targetK53, targetClassMatchS_spec (lim := lim) henv hformer hMc.1 hs] <;> finish
 
 end Sims
 

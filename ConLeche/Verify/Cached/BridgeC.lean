@@ -73,7 +73,7 @@ theorem opSIxC_spec (henv : EnvWF env) {d : Nat} {i : Expr}
     (hs : CSOK .verified false env s₀) (hw : Expr.WScoped d i) :
     ⦃fun s => s = s₀⦄ opSIxC .verified (mkFEnv env) d i
     ⦃fun u s' => CSOK .verified false env s' ∧ (pureOps .verified).ensureSort env d i = .ok u; ⊤⦄ :=
-  opS_spec henv hs hw
+  opS_spec (lim := lim) henv hs hw
 
 /-! ## The parsed-declaration checker functions -/
 
@@ -162,7 +162,7 @@ theorem certifyNatOpEqsS_spec (henv : EnvWF env) {c : Name}
     ⦃fun r s' => CSOK .verified false env s' ∧ (certifyEqs ((pureOps .verified).isDefEq env) 2
       ((natOpEquations 0 c).map fun eq =>
         (Expr.substConst0 c v eq.1, Expr.substConst0 c v eq.2))) = .ok r; ⊤⦄ := by
-  refine certifyEqsS_spec henv (fun eq heq => ?_) hs
+  refine certifyEqsS_spec (lim := lim) henv (fun eq heq => ?_) hs
   obtain ⟨eq₀, heq₀, rfl⟩ := List.mem_map.mp heq
   obtain ⟨hs1, hs2⟩ := natOpEquations_wscopedB (by simpa using hc) eq₀ heq₀
   exact ⟨wscopedB_substConst0 hvf _ hs1, wscopedB_substConst0 hvf _ hs2⟩
@@ -179,7 +179,7 @@ theorem checkDivModPinConsS_spec (henv : EnvWF env)
     ⦃fun r s' => CSOK .verified false env s' ∧ (checkDivModPin (pureOps .verified) pins env
       ⟨ci :: env.consts, env.tables⟩ cv.name) = .ok r; ⊤⦄ := by
   subst hci
-  refine checkDivModPinS_spec henv (List.contains_iff_mem.mp hc) (fun cv' v' h' hf => ?_) hs
+  refine checkDivModPinS_spec (lim := lim) henv (List.contains_iff_mem.mp hc) (fun cv' v' h' hf => ?_) hs
   have hself : Env.find? ⟨.defnInfo cv value hint :: env.consts, env.tables⟩ cv.name
       = some (.defnInfo cv value hint) := Env.find?_cons_self _ _
   rw [hself] at hf
@@ -197,7 +197,7 @@ theorem checkOfListGateConsS_spec (henv : EnvWF env)
     ⦃fun r s' => CSOK .verified false env s' ∧ (checkOfListGate (pureOps .verified) pins env
       ⟨ci :: env.consts, env.tables⟩ cv.name) = .ok r; ⊤⦄ := by
   subst hci
-  refine checkOfListGateS_spec henv (fun cv' v' h' hf => ?_) hs
+  refine checkOfListGateS_spec (lim := lim) henv (fun cv' v' h' hf => ?_) hs
   have hself : Env.find? ⟨.defnInfo cv value hint :: env.consts, env.tables⟩ cv.name
       = some (.defnInfo cv value hint) := Env.find?_cons_self _ _
   rw [hself] at hf
@@ -223,7 +223,7 @@ theorem checkByteOpConsS_spec (henv : EnvWF env)
     ⦃fun r s' => CSOK .verified false env s' ∧ (checkByteOp (pureOps .verified) env
       ⟨ci :: env.consts, env.tables⟩ cv.name) = .ok r; ⊤⦄ := by
   subst hci
-  refine checkByteOpS_spec henv (List.contains_iff_mem.mp hc) (fun cv' v' h' hf => ?_) hs
+  refine checkByteOpS_spec (lim := lim) henv (List.contains_iff_mem.mp hc) (fun cv' v' h' hf => ?_) hs
   have hself : Env.find? ⟨.defnInfo cv value hint :: env.consts, env.tables⟩ cv.name
       = some (.defnInfo cv value hint) := Env.find?_cons_self _ _
   rw [hself] at hf
@@ -334,17 +334,17 @@ theorem checkDeclKindC_spec (henv : EnvWF env)
   | opaqueDecl cv value =>
     sym only [conleche_grind, checkDeclKind, push_mkFEnv, mkFEnv_env] =>
       vcgen [checkDeclKindC, checkConstantValC_spec henv hs, checkOpaqueValCI_spec henv,
-        checkReducePinC_overlay, checkReducePinS_spec henv] <;> finish
+        checkReducePinC_overlay, checkReducePinS_spec (lim := lim) henv] <;> finish
   | defnDecl cv value hint =>
     sym only [conleche_grind, checkDeclKind, push_mkFEnv, mkFEnv_env, natOpGuardF_overlay,
         natOpStoredOkF_overlay, find?_overlay_mkFEnv, Env.find?_cons, ConstantInfo.name,
         ConstantInfo.toConstantVal] =>
       vcgen [checkDeclKindC, checkConstantValC_spec henv hs, checkDefnValCI_spec henv,
-        checkDivModPinC_overlay, certifyNatOpEqsS_spec henv, checkByteOpF_overlay,
-        checkByteOpConsS_spec henv (cv := cv) (value := value) (hint := hint),
-        checkDivModPinConsS_spec henv (cv := cv) (value := value) (hint := hint),
+        checkDivModPinC_overlay, certifyNatOpEqsS_spec (lim := lim) henv, checkByteOpF_overlay,
+        checkByteOpConsS_spec (lim := lim) henv (cv := cv) (value := value) (hint := hint),
+        checkDivModPinConsS_spec (lim := lim) henv (cv := cv) (value := value) (hint := hint),
         checkOfListGateC_overlay,
-        checkOfListGateConsS_spec henv (cv := cv) (value := value) (hint := hint)] <;>
+        checkOfListGateConsS_spec (lim := lim) henv (cv := cv) (value := value) (hint := hint)] <;>
         -- `gen := 9` (the default 8 fails since the `String.ofList` gate, task #662): the pure
         -- side is a chain of six binds, each one E-matching generation deeper than the last
         finish (gen := 9)
@@ -373,7 +373,7 @@ theorem checkDeclStepC_run {env : Env} (henv : EnvWF env) {pd : Declaration}
     unfold strGateBeforeC at hg
     by_cases hd : declStoresString pd = true
     · rw [ite_eq_left hd, checkStrCertPinC_eq, checkStrCertPinF_eq] at hg
-      obtain ⟨hs', hpure⟩ := triple_iff_run.mp (checkStrCertPinS_spec henv hcsok₀) ug sg hg
+      obtain ⟨hs', hpure⟩ := triple_iff_run.mp (checkStrCertPinS_spec (lim := lim) henv hcsok₀) ug sg hg
       exact ⟨hs', fun _ => hpure⟩
     · rw [ite_eq_right hd] at hg
       obtain ⟨-, rfl⟩ := pureC_ok hg

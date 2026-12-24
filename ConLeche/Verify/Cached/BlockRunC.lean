@@ -39,6 +39,8 @@ set_option experimental.vcgen true
 
 namespace ConLeche.Cached
 
+variable {lim : Nat}
+
 open ConLeche
 open Expr
 open Std.WP
@@ -78,18 +80,18 @@ section Sims
 variable {env : Env}
 
 theorem checkBlockTeleS_spec (henv : EnvWF env) {nP : Nat}
-    {ms : MemberShape} {s₀ : CState} (hs : CSOK .verified false env s₀) :
+    {ms : MemberShape} {s₀ : CState} (hs : CSOK (.verified lim) false env s₀) :
     ⦃fun s => s = s₀⦄ checkBlockTele (sharedOpsC .verified (mkFEnv env)) env nP ms
-    ⦃fun v s' => CSOK .verified false env s' ∧ checkBlockTele (pureOps .verified) env nP ms = .ok v ∧
+    ⦃fun v s' => CSOK (.verified lim) false env s' ∧ checkBlockTele (pureOps (.verified lim)) env nP ms = .ok v ∧
       WScoped 0 v.1.type; ⊤⦄ := by
   sym only [conleche_grind, checkBlockTele.eq_1, unwrapOr] =>
-    vcgen [checkBlockTele, unwrapOr, checkConstantValS_spec henv hs,
+    vcgen [checkBlockTele, unwrapOr, checkConstantValS_spec (lim := lim) henv hs,
       checkSumTeleS_spec (env := env)] <;> finish
 
 theorem checkBlockTelesS_spec (henv : EnvWF env) {nP : Nat} :
-    ∀ {mss : List MemberShape} {s₀ : CState}, CSOK .verified false env s₀ →
+    ∀ {mss : List MemberShape} {s₀ : CState}, CSOK (.verified lim) false env s₀ →
       ⦃fun s => s = s₀⦄ checkBlockTeles (sharedOpsC .verified (mkFEnv env)) env nP mss
-      ⦃fun v s' => CSOK .verified false env s' ∧ checkBlockTeles (pureOps .verified) env nP mss = .ok v ∧
+      ⦃fun v s' => CSOK (.verified lim) false env s' ∧ checkBlockTeles (pureOps (.verified lim)) env nP mss = .ok v ∧
         CvsWS (v.map Prod.fst); ⊤⦄ := by
   intro mss
   induction mss with
@@ -100,16 +102,16 @@ theorem checkBlockTelesS_spec (henv : EnvWF env) {nP : Nat} :
   | cons _ rest ih =>
     intro _ _
     sym only [conleche_grind, checkBlockTeles.eq_2, List.map_cons] =>
-      vcgen [checkBlockTeles, checkBlockTeleS_spec henv, ih] <;> finish
+      vcgen [checkBlockTeles, checkBlockTeleS_spec (lim := lim) henv, ih] <;> finish
 
 theorem checkBlockDomsAtS_spec (henv : EnvWF env) {off : Nat}
     {fvs doms : List Expr}
     (hc : ∀ (i : Nat) (x : Expr), fvs[i]? = some x → WScoped (off + i) (Expr.fvarTypeD x))
     (ht : ∀ (i : Nat) (x : Expr), doms[i]? = some x → WScoped (off + i) x) :
-    ∀ {j : Nat} {s₀ : CState}, CSOK .verified false env s₀ →
+    ∀ {j : Nat} {s₀ : CState}, CSOK (.verified lim) false env s₀ →
       ⦃fun s => s = s₀⦄ checkBlockDomsAt (sharedOpsC .verified (mkFEnv env)) env off fvs doms j
-      ⦃fun v s' => CSOK .verified false env s' ∧
-        (checkBlockDomsAt (pureOps .verified) env off fvs doms j) = .ok v; ⊤⦄ := by
+      ⦃fun v s' => CSOK (.verified lim) false env s' ∧
+        (checkBlockDomsAt (pureOps (.verified lim)) env off fvs doms j) = .ok v; ⊤⦄ := by
   intro j
   induction j with
   | zero =>
@@ -118,15 +120,15 @@ theorem checkBlockDomsAtS_spec (henv : EnvWF env) {off : Nat}
   | succ j ih =>
     intro _ _
     sym only [conleche_grind, checkBlockDomsAt.eq_2, unwrapOr] =>
-      vcgen [checkBlockDomsAt, unwrapOr, defeqS_spec henv, ih] <;> finish
+      vcgen [checkBlockDomsAt, unwrapOr, defeqS_spec (lim := lim) henv, ih] <;> finish
 
 theorem checkBlockAgreeS_spec (henv : EnvWF env) {nP : Nat}
     {cvTa0 : ConstantVal} {s0 : Level} (h0 : WScoped 0 cvTa0.type) :
     ∀ {cvs : List (ConstantVal × Level)} {s₀ : CState},
-      CvsWS (cvs.map Prod.fst) → CSOK .verified false env s₀ →
+      CvsWS (cvs.map Prod.fst) → CSOK (.verified lim) false env s₀ →
       ⦃fun s => s = s₀⦄ checkBlockAgree (sharedOpsC .verified (mkFEnv env)) env nP cvTa0 s0 cvs
-      ⦃fun v s' => CSOK .verified false env s' ∧
-        checkBlockAgree (pureOps .verified) env nP cvTa0 s0 cvs = .ok v; ⊤⦄ := by
+      ⦃fun v s' => CSOK (.verified lim) false env s' ∧
+        checkBlockAgree (pureOps (.verified lim)) env nP cvTa0 s0 cvs = .ok v; ⊤⦄ := by
   intro cvs
   induction cvs with
   | nil =>
@@ -136,23 +138,23 @@ theorem checkBlockAgreeS_spec (henv : EnvWF env) {nP : Nat}
     obtain ⟨cvTa, s⟩ := x
     intro _ _ _
     sym only [conleche_grind, checkBlockAgree.eq_2, unwrapOr, List.map_cons] =>
-      vcgen [checkBlockAgree, unwrapOr, checkBlockDomsAtS_spec henv, ih] <;> finish
+      vcgen [checkBlockAgree, unwrapOr, checkBlockDomsAtS_spec (lim := lim) henv, ih] <;> finish
 
 theorem checkBlockIndsS_spec (henv : EnvWF env)
-    {p : BlockShape} {isRec : Bool} {s₀ : CState} (hs : CSOK .verified false env s₀) :
+    {p : BlockShape} {isRec : Bool} {s₀ : CState} (hs : CSOK (.verified lim) false env s₀) :
     ⦃fun s => s = s₀⦄ checkBlockInds (sharedOpsC .verified (mkFEnv env)) env p isRec
-    ⦃fun v s' => CSOK .verified false env s' ∧ checkBlockInds (pureOps .verified) env p isRec = .ok v; ⊤⦄ := by
+    ⦃fun v s' => CSOK (.verified lim) false env s' ∧ checkBlockInds (pureOps (.verified lim)) env p isRec = .ok v; ⊤⦄ := by
   sym only [conleche_grind, checkBlockInds.eq_1] =>
-    vcgen [checkBlockInds, checkBlockTeleS_spec henv hs, checkBlockTelesS_spec henv,
-      checkBlockAgreeS_spec henv] <;> finish
+    vcgen [checkBlockInds, checkBlockTeleS_spec (lim := lim) henv hs, checkBlockTelesS_spec (lim := lim) henv,
+      checkBlockAgreeS_spec (lim := lim) henv] <;> finish
 
 theorem checkBlockCtorsS_spec (henv : EnvWF env)
     {env₀ : Env} {p : BlockShape} :
     ∀ {l : List MemberShape} {s₀ : CState},
-      (∀ x ∈ l, x.cvT.type.hasFvar = false) → CSOK .verified false env s₀ →
+      (∀ x ∈ l, x.cvT.type.hasFvar = false) → CSOK (.verified lim) false env s₀ →
       ⦃fun s => s = s₀⦄ checkBlockCtors (sharedOpsC .verified (mkFEnv env)) env₀ env p l
-      ⦃fun v s' => CSOK .verified false env s' ∧
-        checkBlockCtors (pureOps .verified) env₀ env p l = .ok v; ⊤⦄ := by
+      ⦃fun v s' => CSOK (.verified lim) false env s' ∧
+        checkBlockCtors (pureOps (.verified lim)) env₀ env p l = .ok v; ⊤⦄ := by
   intro l
   induction l with
   | nil =>
@@ -161,7 +163,7 @@ theorem checkBlockCtorsS_spec (henv : EnvWF env)
   | cons ms rest ih =>
     intro _ hl _
     sym only [conleche_grind, checkBlockCtors.eq_2] =>
-      vcgen [checkBlockCtors, checkSumCtorsS_spec henv
+      vcgen [checkBlockCtors, checkSumCtorsS_spec (lim := lim) henv
           (show ms.cvT.type.hasFvar = false from hl ms List.mem_cons_self),
         ih (fun x hx => hl x (List.mem_cons_of_mem _ hx))] <;> finish
 
@@ -180,10 +182,10 @@ grind_pattern [conleche_grind] openers_drop_fvarTypeD_WScoped =>
 theorem checkBlockIdxSortsS_spec (henv : EnvWF env)
     {p : BlockShape} :
     ∀ {l : List MemberShape} {s₀ : CState},
-      (∀ x ∈ l, WScoped 0 x.cvT.type) → CSOK .verified false env s₀ →
+      (∀ x ∈ l, WScoped 0 x.cvT.type) → CSOK (.verified lim) false env s₀ →
       ⦃fun s => s = s₀⦄ checkBlockIdxSorts (sharedOpsC .verified (mkFEnv env)) env p l
-      ⦃fun v s' => CSOK .verified false env s' ∧
-        checkBlockIdxSorts (pureOps .verified) env p l = .ok v; ⊤⦄ := by
+      ⦃fun v s' => CSOK (.verified lim) false env s' ∧
+        checkBlockIdxSorts (pureOps (.verified lim)) env p l = .ok v; ⊤⦄ := by
   intro l
   induction l with
   | nil =>
@@ -193,7 +195,7 @@ theorem checkBlockIdxSortsS_spec (henv : EnvWF env)
     intro _ hl _
     sym only [conleche_grind, checkBlockIdxSorts.eq_2, unwrapOr, FvsWS,
         show WScoped 0 ms.cvT.type from hl ms List.mem_cons_self] =>
-      vcgen [checkBlockIdxSorts, unwrapOr, checkStructFieldSortsIS_spec henv,
+      vcgen [checkBlockIdxSorts, unwrapOr, checkStructFieldSortsIS_spec (lim := lim) henv,
         ih (fun x hx => hl x (List.mem_cons_of_mem _ hx))] <;> finish
 
 end Sims
@@ -218,16 +220,16 @@ environment: it flushes first and last, so it hands on a state that is
 an invariant state of ANY environment. -/
 theorem ruleR_infer_simG {envR : Env} (henvR : EnvWF envR)
     (envT : Env) {d : Nat} {e : Expr} (hw : WScoped d e) :
-    SimG (CSOK .verified false envR) (CSOK .verified false envT) (RelEC d)
+    SimG (CSOK (.verified lim) false envR) (CSOK (.verified lim) false envT) (RelEC d)
       ((sharedOpsRuleR .verified (mkFEnv envR)).inferType envR d e)
-      ((pureOps .verified).inferType envR d e) := by
+      ((pureOps (.verified lim)).inferType envR d e) := by
   intro s₀ hs v' s' hr
   simp only [sharedOpsRuleR] at hr
   obtain ⟨u₀, s₀', hfl₀, hr⟩ := bindC_ok hr
   rw [flushC_run] at hfl₀
   injection hfl₀ with hfl₀
   obtain rfl : s₀.flushed = s₀' := congrArg Prod.snd hfl₀
-  have hs₀' : CSOK .verified false envR s₀.flushed := flushC_csok hs.levels
+  have hs₀' : CSOK (.verified lim) false envR s₀.flushed := flushC_csok hs.levels
   obtain ⟨t, s₁, hinf, hr⟩ := bindC_ok hr
   obtain ⟨hs₁, hF, hwt⟩ := triple_iff_run.mp (opI_spec henvR hs₀' hw) t s₁ hinf
   obtain ⟨u, s₂, hfl, hr⟩ := bindC_ok hr

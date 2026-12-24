@@ -113,7 +113,7 @@ theorem sortS_spec (henv : EnvWF env) {d : Nat} {e : Expr}
     {s₀ : CState} (hs : CSOK (.verified lim) false env s₀) (hw : Expr.WScoped d e) :
     ⦃fun s => s = s₀⦄ (sharedOpsC .verified (mkFEnv env)).ensureSort env d e
     ⦃fun v s' => CSOK (.verified lim) false env s' ∧ (pureOps (.verified lim)).ensureSort env d e = .ok v; ⊤⦄ :=
-  opS_spec henv hs hw
+  opS_spec (lim := lim) henv hs hw
 
 end Runners
 

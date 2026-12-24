@@ -107,11 +107,11 @@ theorem whnfTelescopeS_spec (henv : EnvWF env) :
   | zero =>
     intro _ _ _ _
     sym only [conleche_grind, whnfTelescope.eq_1] =>
-      vcgen [whnfTelescope, whnfS_spec henv] <;> finish
+      vcgen [whnfTelescope, whnfS_spec (lim := lim) henv] <;> finish
   | succ n ih =>
     intro _ _ _ _
     sym only [conleche_grind, whnfTelescope.eq_2] =>
-      vcgen [whnfTelescope, whnfS_spec henv, ih] <;>
+      vcgen [whnfTelescope, whnfS_spec (lim := lim) henv, ih] <;>
         finish
 
 /-- The reduced former at the cached operations simulates its pure original. -/
@@ -121,7 +121,7 @@ theorem reducedFormerRunS_spec (henv : EnvWF env) {cv : ConstantVal} {n : Nat} {
     ⦃fun v s' => CSOK (.verified lim) false env s' ∧
       reducedFormer (pureOps (.verified lim)) env cv n = .ok v; ⊤⦄ := by
   sym only [conleche_grind, reducedFormer] =>
-    vcgen [reducedFormer, whnfTelescopeS_spec henv] <;> finish
+    vcgen [reducedFormer, whnfTelescopeS_spec (lim := lim) henv] <;> finish
 
 /-- The reduced former of a closed type at the cached operations simulates its pure
 original, and is closed. -/
@@ -131,7 +131,7 @@ theorem reducedFormerS_spec (henv : EnvWF env) {cv : ConstantVal} {n : Nat} {s�
     ⦃fun v s' => CSOK (.verified lim) false env s' ∧
       reducedFormer (pureOps (.verified lim)) env cv n = .ok v ∧ v.type.hasFvar = false; ⊤⦄ :=
   triple_iff_run.mpr fun v s' hr => by
-    obtain ⟨h₁, h₂⟩ := triple_iff_run.mp (reducedFormerRunS_spec henv (n := n) (cv := cv) hw hs) v s' hr
+    obtain ⟨h₁, h₂⟩ := triple_iff_run.mp (reducedFormerRunS_spec (lim := lim) henv (n := n) (cv := cv) hw hs) v s' hr
     exact ⟨h₁, h₂, reducedFormer_hasFvar (fun _ _ _ hw he => whnf_WScoped henv hw he) h₂
       (not_hasFvar_of_fvarsBelow_zero (WScoped.fvarsBelow hw))⟩
 
@@ -144,7 +144,7 @@ theorem familyTelescopeS_spec (henv : EnvWF env) {cv : ConstantVal} {caps : IndC
       familyTelescope (pureOps (.verified lim)) env cv caps = .ok v ∧ v.hasFvar = false; ⊤⦄ := by
   have hw : WScoped 0 cv.type := WScoped.of_not_hasFvar hcl
   sym only [conleche_grind, familyTelescope, reducedFormer] =>
-    vcgen [familyTelescope, reducedFormerS_spec henv hw] <;> finish
+    vcgen [familyTelescope, reducedFormerS_spec (lim := lim) henv hw] <;> finish
 
 /-- The arguments against a telescope at the cached operations simulate their pure original. -/
 theorem checkSpineAtS_spec (henv : EnvWF env) {d : Nat} :
@@ -162,7 +162,7 @@ theorem checkSpineAtS_spec (henv : EnvWF env) {d : Nat} :
   | cons a as ih =>
     intro T s₀ hs hds hT
     sym only [conleche_grind, checkSpineAt.eq_2] =>
-      vcgen [checkSpineAt.eq_def, inferS_spec henv, defeqS_spec henv, ih] <;> finish
+      vcgen [checkSpineAt.eq_def, inferS_spec (lim := lim) henv, defeqS_spec (lim := lim) henv, ih] <;> finish
 
 /-- A family at a key, at the cached operations. -/
 theorem familyKeyCheckS_spec (henv : EnvWF env) {find? : Name → Option ConstantInfo}
@@ -175,7 +175,7 @@ theorem familyKeyCheckS_spec (henv : EnvWF env) {find? : Name → Option Constan
   have hty : ∀ cv caps, find? c = some (.indInfo cv caps) → cv.type.hasFvar = false :=
     fun cv caps h => hfind c _ h
   sym only [conleche_grind, familyKeyCheck.eq_1] =>
-    vcgen [familyKeyCheck, familyTelescopeS_spec henv, checkSpineAtS_spec henv] <;> finish
+    vcgen [familyKeyCheck, familyTelescopeS_spec (lim := lim) henv, checkSpineAtS_spec (lim := lim) henv] <;> finish
 
 /-- A group at a key, at the cached operations. -/
 theorem familyKeyChecksS_spec (henv : EnvWF env) {find? : Name → Option ConstantInfo}
@@ -194,7 +194,7 @@ theorem familyKeyChecksS_spec (henv : EnvWF env) {find? : Name → Option Consta
   | cons c cs ih =>
     intro s₀ hs
     sym only [conleche_grind, familyKeyChecks.eq_2] =>
-      vcgen [familyKeyChecks.eq_def, familyKeyCheckS_spec henv hfind (hds := hds), ih] <;>
+      vcgen [familyKeyChecks.eq_def, familyKeyCheckS_spec (lim := lim) henv hfind (hds := hds), ih] <;>
         finish
 
 theorem nestInstTypeS_spec (henv : EnvWF env) {ctx : NestCtx} (hc : NestCtxOk ctx) {s₀ : CState}
@@ -206,7 +206,7 @@ theorem nestInstTypeS_spec (henv : EnvWF env) {ctx : NestCtx} (hc : NestCtxOk ct
   -- `gen`: E-matching evaluates the pure side bind by bind (`CheckM.pure_bind`), one
   -- generation per bind, through six binds and two guards
   sym only [conleche_grind, nestInstType.eq_1, unwrapOr.eq_1, → nestCtx_find_closed hc, → instWS_instPisWith] =>
-    vcgen [nestInstType, unwrapOr, familyTelescopeS_spec henv] <;> finish (gen := 12)
+    vcgen [nestInstType, unwrapOr, familyTelescopeS_spec (lim := lim) henv] <;> finish (gen := 12)
 
 theorem nestGrowGroupS_spec (henv : EnvWF env) {ctx : NestCtx} (hc : NestCtxOk ctx) (hi : Nat)
     (us : List Level) (ds : List Expr) :
@@ -225,7 +225,7 @@ theorem nestGrowGroupS_spec (henv : EnvWF env) {ctx : NestCtx} (hc : NestCtxOk c
   | cons c cs ih =>
     intro grp _ hs hg
     sym only [conleche_grind, nestGrowGroup.eq_2] =>
-      vcgen [nestGrowGroup, nestInstTypeS_spec henv hc, ih] <;> finish
+      vcgen [nestGrowGroup, nestInstTypeS_spec (lim := lim) henv hc, ih] <;> finish
 
 theorem nestGroupCtorsS_spec {ctx : NestCtx} (hc : NestCtxOk ctx) (nPc : Nat) :
     ∀ (cs : List Name) {s₀ : CState}, CSOK cfg false env s₀ →
@@ -367,7 +367,7 @@ theorem nestCtorsS_spec (henv : EnvWF env)
     intro st _ hs₀ hcs
     sym only [conleche_grind, nestCtors.eq_2, unwrapOr.eq_1,
         → wscoped_nestCrest (hlen := hlen) (hds := hds) (hholes := hholes)] =>
-      vcgen [nestCtors, unwrapOr, inferS_spec henv, sortS_spec henv,
+      vcgen [nestCtors, unwrapOr, inferS_spec (lim := lim) henv, sortS_spec (lim := lim) henv,
         nestFieldsS_spec (hrec _), ih] <;> finish
 
 /-- A frame's holes: its group's entries at `hi, hi + 1, …`. -/
@@ -413,8 +413,8 @@ theorem checkStructFieldSortsIS_spec (henv : EnvWF env)
   | succ j ih =>
     intro _ hs
     sym only [conleche_grind, checkStructFieldSortsI.eq_2, unwrapOr.eq_1, → hfvs.get] =>
-      vcgen [checkStructFieldSortsI, unwrapOr, inferS_spec henv,
-        sortS_spec henv, ih] <;>
+      vcgen [checkStructFieldSortsI, unwrapOr, inferS_spec (lim := lim) henv,
+        sortS_spec (lim := lim) henv, ih] <;>
         finish
 
 /-- An abstracted constructor's fields, opened at the holes' depth. -/
@@ -449,7 +449,7 @@ theorem nestFrameSortsS_spec (henv : EnvWF env) {sort : Level} {hi : Nat} :
     | cons o os =>
       intro _ hs hos
       sym only [conleche_grind, nestFrameSorts.eq_1, unwrapOr.eq_1, → fvsWS_openPis] =>
-        vcgen [nestFrameSorts, unwrapOr, checkStructFieldSortsIS_spec henv,
+        vcgen [nestFrameSorts, unwrapOr, checkStructFieldSortsIS_spec (lim := lim) henv,
           ih os] <;> finish
 
 /-- `nestFrame` with its holes named (`frameHoles`). -/
@@ -477,12 +477,12 @@ theorem nestFrameS_spec (henv : EnvWF env) {ctx : NestCtx}
     ⦃fun v s' => CSOK (.verified lim) false env s' ∧
       nestFrame ctx (pureOps (.verified lim)) env rec' prog hi us ds nPc grp st = .ok v; ⊤⦄ := by
   sym only [conleche_grind, nestFrame_eq] =>
-    vcgen [nestFrame_eq, familyKeyChecksS_spec henv hc.1 hds,
+    vcgen [nestFrame_eq, familyKeyChecksS_spec (lim := lim) henv hc.1 hds,
       nestGroupCtorsS_spec (cfg := (.verified lim)) (env := env) hc nPc,
-      nestCtorsS_spec henv (fun _ => hrec) ctx _ (hi + grp.length) us ds (grp.map Prod.fst)
+      nestCtorsS_spec (lim := lim) henv (fun _ => hrec) ctx _ (hi + grp.length) us ds (grp.map Prod.fst)
         (frameHoles hi grp) (AllWS.mono (Nat.le_add_right _ _) hds)
         (frameHoles_wscoped fun x hx => hg x hx hi hds) (by simp [frameHoles]),
-      nestFrameSortsS_spec henv] <;> finish
+      nestFrameSortsS_spec (lim := lim) henv] <;> finish
 
 /-- The walk stack's depth bounds an instantiation's parameters that are
 scoped at the enclosing one. -/
@@ -506,7 +506,7 @@ theorem nestContNewS_spec (henv : EnvWF env) {ctx : NestCtx}
     ⦃fun v s' => CSOK (.verified lim) false env s' ∧
       nestContNew ctx (pureOps (.verified lim)) env rec' prog kb n us ds nPc cty st = .ok v; ⊤⦄ := by
   sym only [conleche_grind, nestContNew.eq_1, allWS_nestWalkStack hds] =>
-    vcgen [nestContNew, nestGrowGroupS_spec henv hc, nestFrameS_spec henv hc hrec _ _ us ds nPc]
+    vcgen [nestContNew, nestGrowGroupS_spec (lim := lim) henv hc, nestFrameS_spec (lim := lim) henv hc hrec _ _ us ds nPc]
       <;> finish
 
 theorem nestContKeyS_spec (henv : EnvWF env) {ctx : NestCtx}
@@ -519,7 +519,7 @@ theorem nestContKeyS_spec (henv : EnvWF env) {ctx : NestCtx}
     ⦃fun v s' => CSOK (.verified lim) false env s' ∧
       nestContKey ctx (pureOps (.verified lim)) env rec' prog kb n us ds nPc cty st = .ok v; ⊤⦄ := by
   sym only [conleche_grind, nestContKey.eq_1] =>
-    vcgen [nestContKey, nestContNewS_spec henv hc hrec prog kb n us ds nPc hds cty hni st hs]
+    vcgen [nestContKey, nestContNewS_spec (lim := lim) henv hc hrec prog kb n us ds nPc hds cty hni st hs]
       <;> finish
 
 /-- An instantiation's parameters that pass the container case's guard
@@ -542,8 +542,8 @@ theorem nestContS_spec (henv : EnvWF env) {ctx : NestCtx}
     ⦃fun v s' => CSOK (.verified lim) false env s' ∧
       nestCont ctx (pureOps (.verified lim)) env rec' prog kb n us args st = .ok v; ⊤⦄ := by
   sym only [conleche_grind, nestCont.eq_1, unwrapOr.eq_1, allWS_take_guard hargs] =>
-    vcgen [nestCont, unwrapOr, nestInstTypeS_spec henv hc,
-      nestContKeyS_spec henv hc hrec prog kb n us] <;> finish
+    vcgen [nestCont, unwrapOr, nestInstTypeS_spec (lim := lim) henv hc,
+      nestContKeyS_spec (lim := lim) henv hc hrec prog kb n us] <;> finish
 
 end Walk
 
@@ -568,8 +568,8 @@ theorem nestPosS_spec (henv : EnvWF env) {ctx : NestCtx}
   | succ fuel ih =>
     intro prog dep kb e st s₀ hs hw
     sym only [conleche_grind, nestPos.eq_2] =>
-      vcgen [nestPos, whnfS_spec henv, ih.triple,
-        nestContS_spec henv hc ih (dep := dep)] <;> finish
+      vcgen [nestPos, whnfS_spec (lim := lim) henv, ih.triple,
+        nestContS_spec (lim := lim) henv hc ih (dep := dep)] <;> finish
 
 /-- The member holes: scoped at the walk's depth, each a variable. -/
 @[expose] def HolesOk (d : Nat) (holes : List Expr) : Prop :=
@@ -597,7 +597,7 @@ theorem nestRootS_spec (henv : EnvWF env) {ctx : NestCtx}
   | cons cs css ih =>
     intro st _ hs hcs
     sym only [conleche_grind, nestRoot.eq_2] =>
-      vcgen [nestRoot, nestCtorsS_spec henv (fun x => nestPosS_spec henv hc (whnfWalkFuel x))
+      vcgen [nestRoot, nestCtorsS_spec (lim := lim) henv (fun x => nestPosS_spec (lim := lim) henv hc (whnfWalkFuel x))
         ctx [] (ctx.hiAt 0) _ _ _ _ hpar hholes.allWS hlen,
         ih] <;> finish
 
@@ -634,7 +634,7 @@ theorem checkAbsCtorSortsS_spec (henv : EnvWF env)
     | cons o os =>
       intro _ hs hos
       sym only [conleche_grind, checkAbsCtorSorts.eq_1, unwrapOr.eq_1, → fvsWS_openPis] =>
-        vcgen [checkAbsCtorSorts, unwrapOr, checkStructFieldSortsIS_spec henv,
+        vcgen [checkAbsCtorSorts, unwrapOr, checkStructFieldSortsIS_spec (lim := lim) henv,
           ih os] <;> finish
 
 theorem checkAbsCtorSortsAllS_spec (henv : EnvWF env)
@@ -660,7 +660,7 @@ theorem checkAbsCtorSortsAllS_spec (henv : EnvWF env)
     | cons os oss =>
       intro _ hs hos
       sym only [conleche_grind, checkAbsCtorSortsAll.eq_1] =>
-        vcgen [checkAbsCtorSortsAll, checkAbsCtorSortsS_spec henv cs os,
+        vcgen [checkAbsCtorSortsAll, checkAbsCtorSortsS_spec (lim := lim) henv cs os,
           ih oss] <;> finish
 
 /-- A seed's parameters are scoped at `d`. -/
@@ -686,8 +686,8 @@ theorem nestSeedsS_spec (henv : EnvWF env) {ctx : NestCtx}
     obtain ⟨key, nPc⟩ := x
     intro st _ hs hw
     sym only [conleche_grind, nestSeeds.eq_2, List.length_nil] =>
-      vcgen [nestSeeds, nestInstTypeS_spec henv hc,
-        nestContKeyS_spec henv hc (nestPosS_spec henv hc _) [] 0 key.cname key.lvls key.ds,
+      vcgen [nestSeeds, nestInstTypeS_spec (lim := lim) henv hc,
+        nestContKeyS_spec (lim := lim) henv hc (nestPosS_spec (lim := lim) henv hc _) [] 0 key.cname key.lvls key.ds,
         ih] <;> finish
 
 /-- The pieces of the walk's context `blockNestCtx` builds. -/
@@ -753,11 +753,11 @@ theorem checkBlockPositivityS_spec (henv : EnvWF env)
     ⦃fun s => s = s₀⦄
       checkBlockPositivity (sharedOpsC .verified (mkFEnv env)) env env.find? p
     ⦃fun v s' => CSOK (.verified lim) false env s' ∧
-      checkBlockPositivity (pureOps .verified) env env.find? p = .ok v; ⊤⦄ := by
+      checkBlockPositivity (pureOps (.verified lim)) env env.find? p = .ok v; ⊤⦄ := by
   sym only [conleche_grind, checkBlockPositivity.eq_1, nestHoles_length, ctorsClosed hct] =>
-    vcgen [checkBlockPositivity, blockNestCtxS_spec (cfg := .verified) henv p hM hT,
-      nestUniformS_spec (cfg := .verified) (env := env) p.memberCtors,
-      nestRootS_spec henv, checkAbsCtorSortsAllS_spec henv] <;> finish
+    vcgen [checkBlockPositivity, blockNestCtxS_spec (cfg := (.verified lim)) henv p hM hT,
+      nestUniformS_spec (cfg := (.verified lim)) (env := env) p.memberCtors,
+      nestRootS_spec (lim := lim) henv, checkAbsCtorSortsAllS_spec (lim := lim) henv] <;> finish
 
 end Top
 

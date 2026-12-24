@@ -149,7 +149,7 @@ theorem classFormerTysS_spec (henv : EnvWF env) {formers : List ConstantVal} (Ms
     ⦃fun s => s = s₀⦄ Ms.mapM (classFormerTy (sharedOpsC .verified (mkFEnv env)) (mkFEnv env) formers)
     ⦃fun v s' => CSOK .verified false env s' ∧
       Ms.mapM (classFormerTy (pureOps .verified) (mkFEnv env) formers) = .ok v; ⊤⦄ :=
-  mapMLoopS_spec (fun _ _ hs => classFormerTyS_spec henv hs) Ms [] hs
+  mapMLoopS_spec (fun _ _ hs => classFormerTyS_spec (lim := lim) henv hs) Ms [] hs
 
 /-- A constant's type is closed. -/
 @[expose] def TyClosed (cv : ConstantVal) : Prop := WScoped 0 cv.type
@@ -164,7 +164,7 @@ theorem checkConstantValFS_spec (henv : EnvWF env)
     ⦃fun v s' => CSOK .verified false env s' ∧
       checkConstantValF (pureOps .verified) (mkFEnv env) cv = .ok v ∧ TyClosed cv; ⊤⦄ := by
   rw [checkConstantValF_eq, checkConstantValF_eq]
-  exact checkConstantValS_spec henv hs
+  exact checkConstantValS_spec (lim := lim) henv hs
 
 /-- The stream's recursor constants, checked: each closed. -/
 theorem classStreamRecsS_spec (henv : EnvWF env) :
@@ -181,7 +181,7 @@ theorem classStreamRecsS_spec (henv : EnvWF env) :
   | cons rc rcs ih =>
     intro _ hs
     sym only [conleche_grind, classStreamRecs.eq_2] =>
-      vcgen [classStreamRecs, checkConstantValFS_spec henv, ih] <;> finish
+      vcgen [classStreamRecs, checkConstantValFS_spec (lim := lim) henv, ih] <;> finish
 
 /-- **What a class checked as a major is** (`targetMajorOf` at the class
 application; the twin of `TargetRecC`'s shape lemma): a member at the
@@ -227,7 +227,7 @@ theorem classMajorOfS_spec (henv : EnvWF env) {p : BlockShape}
       targetMajorOf (pureOps .verified) (mkFEnv env) p pfvs pfvs mty = .ok v ∧
       ClassShape p pfvs pfvs mty v; ⊤⦄ :=
   triple_iff_run.mpr fun v' s' hr => by
-    obtain ⟨hs', hR⟩ := triple_iff_run.mp (targetMajorOfS_spec henv hs) v' s' hr
+    obtain ⟨hs', hR⟩ := triple_iff_run.mp (targetMajorOfS_spec (lim := lim) henv hs) v' s' hr
     exact ⟨hs', hR, classMajorOf_shape _ (mkFEnv env) p pfvs pfvs mty s₀ v' s' hr⟩
 
 /-- A class checked as a major, scoped: its openers are the parameter
@@ -276,7 +276,7 @@ theorem targetMajorPinsS_specF (henv : EnvWF env) {rP : Nat}
     ⦃fun s => s = s₀⦄ targetMajorPins (sharedOpsC .verified (mkFEnv env)) (mkFEnv env) rP M
     ⦃fun v s' => CSOK .verified false env s' ∧
       targetMajorPins (pureOps .verified) (mkFEnv env) rP M = .ok v; ⊤⦄ :=
-  targetMajorPinsS_spec henv hds hs
+  targetMajorPinsS_spec (lim := lim) henv hds hs
 
 /-- `blockNestCtx` at the shared operations, its lookups the formers'
 environment `env₁`, the state the constructors' environment's: the same
@@ -314,7 +314,7 @@ theorem classMajorsS_spec (henv : EnvWF env)
     intro _ hs hk
     sym only [conleche_grind, classMajors.eq_2, mkFEnv_env, → classMajScoped_of_shape hpl hp,
         → pinsWS_of_classMajScoped] =>
-      vcgen [classMajors, classMajorOfS_spec henv, targetMajorPinsS_specF henv,
+      vcgen [classMajors, classMajorOfS_spec (lim := lim) henv, targetMajorPinsS_specF henv,
         ih] <;> finish
 
 /-- **One class key made checkable**: its parameters scoped at
@@ -367,7 +367,7 @@ theorem checkBlockClassesS_spec (henv : EnvWF env)
   sym only [conleche_grind, checkBlockClasses.eq_1, unwrapOr.eq_1, List.mapM.eq_1] =>
     vcgen [checkBlockClasses, unwrapOr, List.mapM,
       classKeysLoopS_spec (cfg := .verified) (env := env) hpl hp,
-      classMajorsS_spec henv hpl hp] <;> finish (ematch := 8)
+      classMajorsS_spec (lim := lim) henv hpl hp] <;> finish (ematch := 8)
 
 @[conleche_grind =] theorem TargetMajScoped.nfs_eq (M : TargetMajor) (es : List NestCtorNf) :
     TargetMajScoped { M with nfs := es } = TargetMajScoped M := rfl
@@ -381,7 +381,7 @@ theorem classNfsS_spec (henv : EnvWF env)
     ⦃fun v s' => CSOK .verified false env s' ∧
       targetMajorNfs (pureOps .verified) env p formerTys M.pfvs M.lvls M.ds M.ctors es = .ok v;
       ⊤⦄ :=
-  targetMajorNfsS_spec henv hformer hM.1 es hs
+  targetMajorNfsS_spec (lim := lim) henv hformer hM.1 es hs
 
 /-- Every class's table entries: the classes stay scoped. -/
 theorem classesNfsS_spec (henv : EnvWF env) {p : BlockShape}
@@ -400,7 +400,7 @@ theorem classesNfsS_spec (henv : EnvWF env) {p : BlockShape}
   | cons M Ms ih =>
     intro _ hs hsc
     sym only [conleche_grind, classesNfs.eq_2] =>
-      vcgen [classesNfs, classNfsS_spec henv hformer, ih] <;> finish
+      vcgen [classesNfs, classNfsS_spec (lim := lim) henv hformer, ih] <;> finish
 
 /-- Node agreement at one recursive field, at every entry. -/
 theorem classNodesAgreeS_spec (henv : EnvWF env)
@@ -422,7 +422,7 @@ theorem classNodesAgreeS_spec (henv : EnvWF env)
   | cons e es ih =>
     intro _ hs
     sym only [conleche_grind, classNodesAgree.eq_2] =>
-      vcgen [classNodesAgree, targetK53S_spec henv hformer hMc, ih] <;> finish
+      vcgen [classNodesAgree, targetK53S_spec (lim := lim) henv hformer hMc, ih] <;> finish
 
 theorem targetMajScoped_getD {l : List TargetMajor} (h : ListAll TargetMajScoped l) (i : Nat) :
     TargetMajScoped (l.getD i default) :=
@@ -454,7 +454,7 @@ theorem classFieldsAgreeS_spec (henv : EnvWF env)
       intro _ hs
       sym only [conleche_grind, classFieldsAgree.eq_3, unwrapOr.eq_1] =>
         vcgen [classFieldsAgree, unwrapOr,
-          classNodesAgreeS_spec henv hformer (targetMajScoped_getD hMs t),
+          classNodesAgreeS_spec (lim := lim) henv hformer (targetMajScoped_getD hMs t),
           ih (i + 1)] <;> finish
 
 /-- One constructor of a class, read for the generator. -/
@@ -470,7 +470,7 @@ theorem classCtorOfS_spec (henv : EnvWF env)
   sym only [conleche_grind, classCtorOf.eq_1, unwrapOr.eq_1] =>
     vcgen [classCtorOf, unwrapOr, classMinorSlotS_spec (cfg := .verified) (env := env),
       classFieldsOfS_spec (cfg := .verified) (env := env),
-      classFieldsAgreeS_spec henv hformer hMs] <;> finish (gen := 12)
+      classFieldsAgreeS_spec (lim := lim) henv hformer hMs] <;> finish (gen := 12)
 
 theorem classCtorsOfS_spec (henv : EnvWF env)
     {p : BlockShape} {formerTys : List Expr} (hformer : AllWS 0 formerTys)
@@ -488,7 +488,7 @@ theorem classCtorsOfS_spec (henv : EnvWF env)
   | cons ctor cs ih =>
     intro _ hs
     sym only [conleche_grind, classCtorsOf.eq_2] =>
-      vcgen [classCtorsOf, classCtorOfS_spec henv hformer hMs, ih] <;> finish
+      vcgen [classCtorsOf, classCtorOfS_spec (lim := lim) henv hformer hMs, ih] <;> finish
 
 theorem classesCtorsS_spec (henv : EnvWF env)
     {p : BlockShape} {formerTys : List Expr} (hformer : AllWS 0 formerTys)
@@ -506,7 +506,7 @@ theorem classesCtorsS_spec (henv : EnvWF env)
   | cons M rest ih =>
     intro _ hs
     sym only [conleche_grind, classesCtors.eq_2] =>
-      vcgen [classesCtors, classCtorsOfS_spec henv hformer hMs, ih (c + 1)] <;> finish
+      vcgen [classesCtors, classCtorsOfS_spec (lim := lim) henv hformer hMs, ih (c + 1)] <;> finish
 
 theorem tyClosed_of_not_hasFvar {cv : ConstantVal} (h : cv.type.hasFvar = false) :
     TyClosed cv :=
@@ -519,7 +519,7 @@ theorem inferS_specF (henv : EnvWF env) {d : Nat}
     ⦃fun v s' => CSOK .verified false env s' ∧ (pureOps .verified).inferType (mkFEnv env).env d e = .ok v
         ∧
       WScoped d v; ⊤⦄ :=
-  inferS_spec henv hs hw
+  inferS_spec (lim := lim) henv hs hw
 
 /-- `sortS_spec` at the index's environment. -/
 theorem sortS_specF (henv : EnvWF env) {d : Nat}
@@ -527,7 +527,7 @@ theorem sortS_specF (henv : EnvWF env) {d : Nat}
     ⦃fun s => s = s₀⦄ (sharedOpsC .verified (mkFEnv env)).ensureSort (mkFEnv env).env d e
     ⦃fun v s' => CSOK .verified false env s' ∧
       (pureOps .verified).ensureSort (mkFEnv env).env d e = .ok v; ⊤⦄ :=
-  sortS_spec henv hs hw
+  sortS_spec (lim := lim) henv hs hw
 
 /-- **A generated constant, checked** (`classConstOk`): the cached twin
 of `checkConstantValS_spec` for a generated constant — the checked
@@ -546,7 +546,7 @@ theorem defeqS_specF (henv : EnvWF env) {d : Nat} {a b : Expr}
     ⦃fun s => s = s₀⦄ (sharedOpsC .verified (mkFEnv env)).isDefEq (mkFEnv env).env d a b
     ⦃fun v s' => CSOK .verified false env s' ∧ (pureOps .verified).isDefEq (mkFEnv env).env d a b = .ok v;
       ⊤⦄ :=
-  defeqS_spec henv hs hwa hwb
+  defeqS_spec (lim := lim) henv hs hwa hwb
 
 /-- **The check of a generated recursor type**: the checked constant is
 closed. -/
@@ -556,7 +556,7 @@ theorem classRecTyCheckS_spec (henv : EnvWF env)
     ⦃fun v s' => CSOK .verified false env s' ∧
       classRecTyCheck (pureOps .verified) (mkFEnv env) cvRi cvG = .ok v ∧ TyClosed cvG; ⊤⦄ := by
   sym only [conleche_grind, classRecTyCheck.eq_1, mkFEnv_env] =>
-    vcgen [classRecTyCheck, classConstOkS_spec henv hs, defeqS_specF henv] <;> finish
+    vcgen [classRecTyCheck, classConstOkS_spec (lim := lim) henv hs, defeqS_specF henv] <;> finish
 
 /-- **One recursor's generated type, checked and compared**: the stored
 constant is closed. -/
@@ -567,7 +567,7 @@ theorem classRecTyOkS_spec (henv : EnvWF env)
     ⦃fun v s' => CSOK .verified false env s' ∧
       classRecTyOk (pureOps .verified) (mkFEnv env) g k rc cvRi c = .ok v ∧ TyClosed v; ⊤⦄ := by
   sym only [conleche_grind, classRecTyOk.eq_1, unwrapOr.eq_1, mkFEnv_env] =>
-    vcgen [classRecTyOk, unwrapOr, classRecTyCheckS_spec henv hRi hs] <;> finish
+    vcgen [classRecTyOk, unwrapOr, classRecTyCheckS_spec (lim := lim) henv hRi hs] <;> finish
 
 theorem classRecTysOk_nil_left {m : Type → Type} [Monad m] [MonadExceptOf CheckError m]
     (ops : CheckerOps m) (fe : FEnv) (g : ClassGen) (k : Nat) (cvs : List ConstantVal)
@@ -616,7 +616,7 @@ theorem classRecTysOkS_spec (henv : EnvWF env)
       | cons c cs =>
         intro _ hs hw
         sym only [conleche_grind, classRecTysOk.eq_1] =>
-          vcgen [classRecTysOk, classRecTyOkS_spec henv, ih cvs cs] <;> finish
+          vcgen [classRecTysOk, classRecTyOkS_spec (lim := lim) henv, ih cvs cs] <;> finish
 
 end Sims
 
@@ -792,7 +792,7 @@ theorem recTyOpenedS_spec (henv : EnvWF env) {rec : Name}
       have hrg : WScoped n grest := by
         simpa using (ConLeche.openPisAtFvars_WScoped n g 0 hog hwg).2
       sym only [conleche_grind, recTyOpened] =>
-        vcgen [recTyOpened.eq_def, recDomsAtS_spec henv hcs hcg, defeqS_specF henv]
+        vcgen [recTyOpened.eq_def, recDomsAtS_spec (lim := lim) henv hcs hcg, defeqS_specF henv]
           <;> finish
 
 /-- **The stored type's check**, simulated. -/
@@ -804,7 +804,7 @@ theorem recTyCheckS_spec (henv : EnvWF env) {rec : Name}
       recTyCheck (pureOps .verified) (mkFEnv env) rec lps n s g = .ok v; ⊤⦄ := by
   sym only [conleche_grind, recTyCheck.eq_1, → wscoped_zero_of_hasFvar_false] =>
     vcgen [recTyCheck, inferS_specF henv, sortS_specF henv,
-      recTyOpenedS_spec henv] <;> finish
+      recTyOpenedS_spec (lim := lim) henv] <;> finish
 
 /-- **One stored rule's check**, simulated. -/
 theorem ruleAgreeS_spec (henv : EnvWF env)
@@ -849,7 +849,7 @@ theorem streamRulesCheckS_spec (henv : EnvWF env)
       intro _ hs
       sym only [conleche_grind, streamRulesCheck] =>
         vcgen [streamRulesCheck.eq_def, ruleBindsS_spec (cfg := .verified) (env := env),
-          ruleAgreeS_spec henv, ih gs] <;> finish
+          ruleAgreeS_spec (lim := lim) henv, ih gs] <;> finish
 
 /-- The stored recursors' comparison, simulated. -/
 theorem streamRecCompareS_spec (henv : EnvWF env)
@@ -860,7 +860,7 @@ theorem streamRecCompareS_spec (henv : EnvWF env)
     ⦃fun v s' => CSOK .verified false env s' ∧
       streamRecCompare (pureOps .verified) (mkFEnv env) rc g = .ok v; ⊤⦄ := by
   sym only [conleche_grind, streamRecCompare.eq_1] =>
-    vcgen [streamRecCompare, recTyCheckS_spec henv, streamRulesCheckS_spec henv] <;> finish
+    vcgen [streamRecCompare, recTyCheckS_spec (lim := lim) henv, streamRulesCheckS_spec (lim := lim) henv] <;> finish
 
 /-- The stored rules' shape (no operation), simulated. -/
 theorem streamRulesShapeS_spec {rec : Name} :
@@ -924,7 +924,7 @@ theorem streamRecCheckS_spec (henv : EnvWF env)
       streamRecCheck (pureOps .verified) (mkFEnv env) rc g = .ok v; ⊤⦄ := by
   sym only [conleche_grind, streamRecCheck.eq_1] =>
     vcgen [streamRecCheck, streamRulesShapeS_spec (cfg := .verified) (env := env),
-      streamRecCompareS_spec henv] <;> finish
+      streamRecCompareS_spec (lim := lim) henv] <;> finish
 
 theorem streamRecsCheckS_spec (henv : EnvWF env) :
     ∀ (recs : List RecShape) (out : List (ConstantVal × TargetMajor × List Expr))
@@ -949,7 +949,7 @@ theorem streamRecsCheckS_spec (henv : EnvWF env) :
     | cons g gs =>
       intro _ hs
       sym only [conleche_grind, streamRecsCheck] =>
-        vcgen [streamRecsCheck.eq_def, streamRecCheckS_spec henv, ih gs] <;> finish
+        vcgen [streamRecsCheck.eq_def, streamRecCheckS_spec (lim := lim) henv, ih gs] <;> finish
 
 /-! ## 3. The assembly -/
 
@@ -1036,10 +1036,10 @@ theorem genRecCheckS_spec {env₂ : Env}
   sym only [conleche_grind, genRecCheck.eq_1, unwrapOr.eq_1, classFeR_mkFEnv, mkFEnv_env,
       listAll_targetMajScoped hMs₀, → csok_levels, → CSOKAll.levels] =>
     vcgen [genRecCheck, unwrapOr, flushC, targetRecPinsS_spec (cfg := .verified) (env := env₂),
-      classStreamRecsS_spec henv₂, classesNfsS_spec henv₂ (allWS_types hT),
-      classesCtorsS_spec henv₂ (allWS_types hT),
-      classFormerTysS_spec henv₂,
-      classRecTysOkS_spec henv₂, classRecsRulesOkS_spec (envT := env₂)] <;>
+      classStreamRecsS_spec (lim := lim) henv₂, classesNfsS_spec (lim := lim) henv₂ (allWS_types hT),
+      classesCtorsS_spec (lim := lim) henv₂ (allWS_types hT),
+      classFormerTysS_spec (lim := lim) henv₂,
+      classRecTysOkS_spec (lim := lim) henv₂, classRecsRulesOkS_spec (envT := env₂)] <;>
       finish (gen := 12)
 
 /-- **The generated recursor stage at the cached driver** is reproduced
@@ -1056,7 +1056,7 @@ theorem genRecCheckS_run {env₂ : Env}
       s₀ = .ok (out, s')) :
     LevelTablesOK s' ∧ genRecCheck (pureOps .verified) (mkFEnv env₂) p nestedBit params tbl
       rd Ms₀ block = .ok out :=
-  triple_iff_run.mp (genRecCheckS_spec henv₂ hMs₀ hT hs) out s' h
+  triple_iff_run.mp (genRecCheckS_spec (lim := lim) henv₂ hMs₀ hT hs) out s' h
 
 /-! ## The install after the pass, at the cached driver -/
 
@@ -1457,7 +1457,7 @@ theorem checkBlockTailS_run
     unfold checkBlockBoundC at hBd
     by_cases hb : p.boundedProp = true
     · rw [ite_eq_left hb, checkBlockCtorsC_eq] at hBd
-      obtain ⟨hs', hF⟩ := triple_iff_run.mp (checkBlockCtorsS_spec henv₁
+      obtain ⟨hs', hF⟩ := triple_iff_run.mp (checkBlockCtorsS_spec (lim := lim) henv₁
         (fun x hx => ws0_hasFvar (hzT x hx)) hs) uB sB hBd
       refine ⟨hs', ?_⟩
       unfold checkBlockBound
@@ -1469,7 +1469,7 @@ theorem checkBlockTailS_run
       exact ⟨hs, by unfold checkBlockBound; rw [ite_eq_right hb]; rfl⟩
   obtain ⟨isorts, sS, hsorts, h⟩ := bindC_ok h
   obtain ⟨hsS, g₀⟩ :=
-    triple_iff_run.mp (checkBlockIdxSortsS_spec henv₁ hzT hsB) isorts sS hsorts
+    triple_iff_run.mp (checkBlockIdxSortsS_spec (lim := lim) henv₁ hzT hsB) isorts sS hsorts
   obtain ⟨u2, sC, hfl2, h⟩ := bindC_ok h
   rw [flushC_run] at hfl2
   injection hfl2 with hfl2
@@ -1507,7 +1507,7 @@ theorem checkBlockTailS_run
   obtain rfl : s₃.flushed = s₃' := congrArg Prod.snd hfl3
   obtain ⟨u4, s₄', hst, h⟩ := bindC_ok h
   obtain ⟨hs₄', hF₄⟩ := triple_iff_run.mp
-    (streamRecsCheckS_spec henv₃ p.recs (p.ruleOut out) (flushC_csok hs₃)) u4 s₄' hst
+    (streamRecsCheckS_spec (lim := lim) henv₃ p.recs (p.ruleOut out) (flushC_csok hs₃)) u4 s₄' hst
   obtain ⟨u5, s₄, hfl4, h⟩ := bindC_ok h
   rw [flushC_run] at hfl4
   injection hfl4 with hfl4
@@ -1559,7 +1559,7 @@ theorem checkBlockPassS_run {env : Env} (henv : EnvWF env)
     checkBlockPositivityC_eq, nestSeedsC_eq, classSeedsC_eq] at h
   simp only [bind_assoc, pure_bind] at h
   obtain ⟨r₁, s₁, hind, h⟩ := bindC_ok h
-  obtain ⟨hs₁, hF₁p⟩ := triple_iff_run.mp (checkBlockIndsS_spec henv hs) r₁ s₁ hind
+  obtain ⟨hs₁, hF₁p⟩ := triple_iff_run.mp (checkBlockIndsS_spec (lim := lim) henv hs) r₁ s₁ hind
   obtain ⟨env₁, p₁⟩ := r₁
   obtain ⟨henv₁, hTf⟩ := direct_block_inds_wf henv hdecl hF₁p
   have hmem := checkBlockInds_members hF₁p
@@ -1580,7 +1580,7 @@ theorem checkBlockPassS_run {env : Env} (henv : EnvWF env)
   obtain ⟨u₂, s₂, hct, h⟩ := bindC_ok h
   cases u₂
   obtain ⟨hs₂, hF₂p⟩ :=
-    triple_iff_run.mp (checkBlockCtorsS_spec henv₁ hMc (flushC_csok hs₁.levels)) () s₂ hct
+    triple_iff_run.mp (checkBlockCtorsS_spec (lim := lim) henv₁ hMc (flushC_csok hs₁.levels)) () s₂ hct
   obtain ⟨_, hF₂r⟩ := checkBlockCtors_inv hF₂p
   try simp only at h
   -- the walk's context
@@ -1594,13 +1594,13 @@ theorem checkBlockPassS_run {env : Env} (henv : EnvWF env)
   obtain ⟨rcl, sL, hL, h⟩ := bindC_ok h
   have hpl : ctx.params.length = p₁.nP := by rw [hlen, hnP]
   obtain ⟨hsL, gL, hMsc⟩ := triple_iff_run.mp
-    (checkBlockClassesS_spec henv₁ hpl hpar hsX) rcl sL hL
+    (checkBlockClassesS_spec (lim := lim) henv₁ hpl hpar hsX) rcl sL hL
   rcases rcl with ⟨rd, Ms⟩
   try simp only at h
   -- the positivity function on the stored constructors (the root frame)
   obtain ⟨⟨outs, pos⟩, sK, hK, h⟩ := bindC_ok h
   obtain ⟨hsK, gK⟩ := triple_iff_run.mp
-    (checkBlockPositivityS_spec henv₁ p₁ hMc hwT
+    (checkBlockPositivityS_spec (lim := lim) henv₁ p₁ hMc hwT
       (checkBlockCtors_types hF₂p) hsL) (outs, pos) sK hK
   try simp only at h
   -- every outside class, walked from its state
@@ -1608,7 +1608,7 @@ theorem checkBlockPassS_run {env : Env} (henv : EnvWF env)
   have hpar' : ∀ x ∈ ctx.params, WScoped (ctx.hiAt 0) x := fun x hx =>
     WScoped.mono (by rw [← hnP]; simp [NestCtx.hiAt]) (hpar x hx)
   obtain ⟨hsT, gT⟩ := triple_iff_run.mp
-    (nestSeedsS_spec henv₁ hctx _ pos hsK (fun k hk x hx => by
+    (nestSeedsS_spec (lim := lim) henv₁ hctx _ pos hsK (fun k hk x hx => by
       obtain ⟨M, hM, hMn, rfl⟩ := mem_classSeeds hk
       exact (nestSeedOf_ds hh hlen (fun y hy => Expr.fvarB_le (by
         rw [hnP]; exact (((hMsc M hM).2.1 hMn).2 y hy).2)) x hx).2 (fun y hy => (hholes y hy).1)
@@ -1645,7 +1645,7 @@ theorem reducedFormerWS_spec (henv : EnvWF env) {cv : ConstantVal} {n : Nat} {s�
     ⦃fun v s' => CSOK .verified false env s' ∧
       reducedFormer (pureOps .verified) env cv n = .ok v ∧ WScoped 0 v.type; ⊤⦄ :=
   triple_iff_run.mpr fun v s' hr => by
-    obtain ⟨h₁, h₂, h₃⟩ := triple_iff_run.mp (reducedFormerS_spec henv hw hs) v s' hr
+    obtain ⟨h₁, h₂, h₃⟩ := triple_iff_run.mp (reducedFormerS_spec (lim := lim) henv hw hs) v s' hr
     exact ⟨h₁, h₂, WScoped.of_not_hasFvar h₃⟩
 
 /-- A member's reduction at the cached operations simulates its pure original. -/
@@ -1656,8 +1656,8 @@ theorem reduceMemberS_spec (henv : EnvWF env) {nP : Nat} {ms : MemberShape} {s�
       reduceMember (pureOps .verified) env ms nP = .ok v; ⊤⦄ := by
   rw [reduceMemberS_eq]
   sym only [conleche_grind, reduceMember] =>
-    vcgen [reduceMember, reducedFormerWS_spec henv, checkConstantValS_spec henv,
-      defeqS_spec henv] <;> finish
+    vcgen [reduceMember, reducedFormerWS_spec (lim := lim) henv, checkConstantValS_spec (lim := lim) henv,
+      defeqS_spec (lim := lim) henv] <;> finish
 
 theorem reduceMembersS_run (henv : EnvWF env) {nP : Nat} :
     ∀ {l l' : List MemberShape} {s₀ s' : CState}, LevelTablesOK s₀ →
@@ -1674,7 +1674,7 @@ theorem reduceMembersS_run (henv : EnvWF env) {nP : Nat} :
     obtain rfl : s₀.flushed = sA := congrArg Prod.snd hfl0
     obtain ⟨m', s₁, hm, h⟩ := bindC_ok h
     obtain ⟨hs₁, g₁⟩ :=
-      triple_iff_run.mp (reduceMemberS_spec henv (flushC_csok hs)) m' s₁ hm
+      triple_iff_run.mp (reduceMemberS_spec (lim := lim) henv (flushC_csok hs)) m' s₁ hm
     obtain ⟨r', s₂, hr, h⟩ := bindC_ok h
     obtain ⟨hs₂, g₂⟩ := reduceMembersS_run henv hs₁.levels hr
     obtain ⟨rfl, rfl⟩ := pureC_ok h
