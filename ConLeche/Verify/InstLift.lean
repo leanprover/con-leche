@@ -266,4 +266,156 @@ theorem instantiateLift_mkAppN {vs : List Expr} {c : Nat} : ∀ (args : List Exp
   | [], _ => rfl
   | a :: args, f => by simp only [mkAppN, List.map_cons, instantiateLift_mkAppN args, instantiateLift]
 
+/-! ## Open outer values -/
+
+/-- Two lifts are one, where the outer cutoff is inside the inner amount. -/
+theorem liftLooseBVars_liftLooseBVars {k c c₀ c₁ : Nat} (h₀ : c₁ ≤ c₀) (h₁ : c₀ ≤ c₁ + c) :
+    ∀ (e : Expr) (m : Nat), liftLooseBVars k (c₀ + m) (liftLooseBVars c (c₁ + m) e) =
+      liftLooseBVars (k + c) (c₁ + m) e := by
+  intro e
+  induction e with
+  | bvar j =>
+    intro m
+    simp only [liftLooseBVars]
+    by_cases h : j ≥ c₁ + m
+    · rw [ite_eq_left h, ite_eq_left h, liftLooseBVars, ite_eq_left (by omega)]
+      congr 1; omega
+    · rw [ite_eq_right h, ite_eq_right h, liftLooseBVars, ite_eq_right (by omega)]
+  | _ => intro m; simp_all [liftLooseBVars, Nat.add_assoc]
+
+/-- A lift below the cursor comes out of a substitution, at open values too. -/
+theorem instantiateLift_lift_open (vs : List Expr) (k c : Nat) : ∀ (e : Expr) (m : Nat),
+    instantiateLift (liftLooseBVars k m e) vs (k + c + m) =
+      liftLooseBVars k m (instantiateLift e vs (c + m)) := by
+  intro e
+  induction e with
+  | bvar j =>
+    intro m
+    simp only [liftLooseBVars, instantiateLift]
+    by_cases h₁ : j ≥ m
+    · rw [ite_eq_left h₁, instantiateLift]
+      by_cases h₂ : j < c + m
+      · rw [ite_eq_left (by omega), ite_eq_left h₂, liftLooseBVars, ite_eq_left h₁]
+      · rw [ite_eq_right (by omega), ite_eq_right h₂]
+        by_cases h₃ : j - (c + m) < vs.length
+        · rw [dite_eq_left (by omega), dite_eq_left h₃]
+          have he : j + k - (k + c + m) = j - (c + m) := by omega
+          simp only [he]
+          have := liftLooseBVars_liftLooseBVars (k := k) (c := c + m) (c₀ := m) (c₁ := 0)
+            (Nat.zero_le _) (by omega) vs[j - (c + m)] 0
+          rw [Nat.add_zero, Nat.add_zero] at this
+          simp only [this, Nat.add_assoc]
+        · rw [dite_eq_right (by omega), dite_eq_right h₃, liftLooseBVars, ite_eq_left (by omega)]
+          congr 1; omega
+    · rw [ite_eq_right h₁, instantiateLift, ite_eq_left (by omega), ite_eq_left (by omega),
+        liftLooseBVars, ite_eq_right h₁]
+  | lam ty b ih₁ ih₂ | forallE ty b ih₁ ih₂ =>
+    intro m
+    simp only [liftLooseBVars, instantiateLift, ih₁]
+    have := ih₂ (m + 1)
+    rw [← Nat.add_assoc, ← Nat.add_assoc] at this
+    rw [this]
+  | letE ty v b ih₁ ih₂ ih₃ =>
+    intro m
+    simp only [liftLooseBVars, instantiateLift, ih₁, ih₂]
+    have := ih₃ (m + 1)
+    rw [← Nat.add_assoc, ← Nat.add_assoc] at this
+    rw [this]
+  | _ => intro m; simp_all [liftLooseBVars, instantiateLift]
+
+/-- A substitution into an instance of a term that the inner values close goes into the values. -/
+theorem instantiateLift_inner (us vs : List Expr) (c : Nat) : ∀ (e : Expr) (m : Nat),
+    e.looseBVarsBounded (m + vs.length) = true →
+      instantiateLift (instantiateLift e vs m) us (c + m) =
+        instantiateLift e (vs.map (instantiateLift · us c)) m := by
+  intro e
+  induction e with
+  | bvar j =>
+    intro m h
+    simp only [looseBVarsBounded, decide_eq_true_eq] at h
+    simp only [instantiateLift]
+    by_cases h₁ : j < m
+    · rw [ite_eq_left h₁, ite_eq_left h₁, instantiateLift, ite_eq_left (by omega)]
+    · have h₂ : j - m < vs.length := by omega
+      rw [ite_eq_right h₁, ite_eq_right h₁, dite_eq_left h₂, dite_eq_left (by simpa using h₂),
+        List.getElem_map]
+      have := instantiateLift_lift_open us m c vs[j - m] 0
+      rw [Nat.add_zero, Nat.add_zero] at this
+      rw [Nat.add_comm c m]; exact this
+  | lam ty b ih₁ ih₂ | forallE ty b ih₁ ih₂ =>
+    intro m h
+    simp only [looseBVarsBounded, Bool.and_eq_true] at h
+    simp only [instantiateLift, ih₁ m h.1]
+    have := ih₂ (m + 1) (by rw [show m + 1 + vs.length = m + vs.length + 1 by omega]; exact h.2)
+    rw [← Nat.add_assoc] at this
+    rw [this]
+  | letE ty v b ih₁ ih₂ ih₃ =>
+    intro m h
+    simp only [looseBVarsBounded, Bool.and_eq_true] at h
+    simp only [instantiateLift, ih₁ m h.1.1, ih₂ m h.1.2]
+    have := ih₃ (m + 1) (by rw [show m + 1 + vs.length = m + vs.length + 1 by omega]; exact h.2)
+    rw [← Nat.add_assoc] at this
+    rw [this]
+  | _ => intro m h; simp_all [looseBVarsBounded, instantiateLift]
+
+/-- Two lifts at independent cutoffs commute. -/
+theorem liftLooseBVars_comm (k m c : Nat) : ∀ (e : Expr) (t : Nat),
+    liftLooseBVars k (c + m + t) (liftLooseBVars m t e) =
+      liftLooseBVars m t (liftLooseBVars k (c + t) e) := by
+  intro e
+  induction e with
+  | bvar j =>
+    intro t
+    simp only [liftLooseBVars]
+    by_cases h₁ : j ≥ t
+    · rw [ite_eq_left h₁, liftLooseBVars]
+      by_cases h₂ : j ≥ c + t
+      · rw [ite_eq_left (by omega), ite_eq_left h₂, liftLooseBVars, ite_eq_left (by omega)]
+        congr 1; omega
+      · rw [ite_eq_right (by omega), ite_eq_right h₂, liftLooseBVars, ite_eq_left h₁]
+    · rw [ite_eq_right h₁, liftLooseBVars, ite_eq_right (by omega), ite_eq_right (by omega),
+        liftLooseBVars, ite_eq_right h₁]
+  | lam ty b ih₁ ih₂ | forallE ty b ih₁ ih₂ =>
+    intro t
+    have := ih₂ (t + 1)
+    rw [← Nat.add_assoc, ← Nat.add_assoc] at this
+    simp only [liftLooseBVars, ih₁, this]
+  | letE ty v b ih₁ ih₂ ih₃ =>
+    intro t
+    have := ih₃ (t + 1)
+    rw [← Nat.add_assoc, ← Nat.add_assoc] at this
+    simp only [liftLooseBVars, ih₁, ih₂, this]
+  | _ => intro t; simp_all [liftLooseBVars]
+
+/-- A lift of an instance of a term that the values close goes into the values. -/
+theorem liftLooseBVars_inner (vs : List Expr) (k c : Nat) : ∀ (e : Expr) (m : Nat),
+    e.looseBVarsBounded (m + vs.length) = true →
+      liftLooseBVars k (c + m) (instantiateLift e vs m) =
+        instantiateLift e (vs.map (liftLooseBVars k c)) m := by
+  intro e
+  induction e with
+  | bvar j =>
+    intro m h
+    simp only [looseBVarsBounded, decide_eq_true_eq] at h
+    simp only [instantiateLift]
+    by_cases h₁ : j < m
+    · rw [ite_eq_left h₁, ite_eq_left h₁, liftLooseBVars, ite_eq_right (by omega)]
+    · have h₂ : j - m < vs.length := by omega
+      rw [ite_eq_right h₁, ite_eq_right h₁, dite_eq_left h₂, dite_eq_left (by simpa using h₂),
+        List.getElem_map]
+      exact liftLooseBVars_comm k m c vs[j - m] 0
+  | lam ty b ih₁ ih₂ | forallE ty b ih₁ ih₂ =>
+    intro m h
+    simp only [looseBVarsBounded, Bool.and_eq_true] at h
+    have := ih₂ (m + 1) (by rw [show m + 1 + vs.length = m + vs.length + 1 by omega]; exact h.2)
+    rw [← Nat.add_assoc] at this
+    simp only [instantiateLift, liftLooseBVars, ih₁ m h.1, this]
+  | letE ty v b ih₁ ih₂ ih₃ =>
+    intro m h
+    simp only [looseBVarsBounded, Bool.and_eq_true] at h
+    have := ih₃ (m + 1) (by rw [show m + 1 + vs.length = m + vs.length + 1 by omega]; exact h.2)
+    rw [← Nat.add_assoc] at this
+    simp only [instantiateLift, liftLooseBVars, ih₁ m h.1.1, ih₂ m h.1.2, this]
+  | _ => intro m h; simp_all [looseBVarsBounded, instantiateLift, liftLooseBVars]
+
 end ConLeche.Expr
