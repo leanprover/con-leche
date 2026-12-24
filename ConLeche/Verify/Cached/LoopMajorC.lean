@@ -23,6 +23,8 @@ the preparation of a major premise (`prepareInLoop_run`).
 
 namespace ConLeche.Cached
 
+variable {lim : Nat}
+
 open ConLeche Expr Std.WP
 open scoped Lean.Order
 
@@ -92,18 +94,18 @@ theorem LRes.refl {A : Nat → Prop} {e : Expr} {s : CState} (hs : CSOK cfg eage
 /-- **The hypothesis on the loop's entry points one level down.**  `whnfCore` also runs before a
 recursor is specialised, on closed terms alone, and does what it does outside the loop if none is. -/
 structure LSim (eager : Bool) (env : Env) (r₀ : CoreFnsC) : Prop where
-  core : ∀ {s s' : CState} {d : Nat} {e v : Expr}, CSOK .verified eager env s →
+  core : ∀ {s s' : CState} {d : Nat} {e v : Expr}, CSOK (.verified lim) eager env s →
     (Hot s ∨ isOpen e = false) → LTm s.loops.specs d e →
     r₀.whnfCore .loops d e s = .ok (v, s') →
-    LRes .verified eager env AnyArgs e v s s' ∧
+    LRes (.verified lim) eager env AnyArgs e v s s' ∧
       (¬ Hot s' → r₀.whnfCore .full d e s = .ok (v, s'))
-  inn : ∀ {s s' : CState} {d : Nat} {e v : Expr}, CSOK .verified eager env s → Hot s →
+  inn : ∀ {s s' : CState} {d : Nat} {e v : Expr}, CSOK (.verified lim) eager env s → Hot s →
     LTm s.loops.specs d e → r₀.whnfIn d e s = .ok (v, s') →
-    LRes .verified eager env (· = 0) e v s s' ∧
-      (e.looseBVarsBounded 0 = true → FinalOK .verified eager env s'.loops.specs v)
-  rule : ∀ {s s' : CState} {d : Nat} {e v : Expr}, CSOK .verified eager env s → Hot s →
+    LRes (.verified lim) eager env (· = 0) e v s s' ∧
+      (e.looseBVarsBounded 0 = true → FinalOK (.verified lim) eager env s'.loops.specs v)
+  rule : ∀ {s s' : CState} {d : Nat} {e v : Expr}, CSOK (.verified lim) eager env s → Hot s →
     LTm s.loops.specs d e → r₀.whnfRule d e s = .ok (v, s') →
-    LRes .verified eager env AnyArgs e v s s'
+    LRes (.verified lim) eager env AnyArgs e v s s'
 
 /-! ## Terms with a constant at the head -/
 
@@ -285,19 +287,19 @@ structure PrepLe (eager : Bool) (env : Env) (nv : Option Nat) (n : Name) (isK : 
     (rules : List RecRule) (M m : Expr) : Prop where
   ws : ∀ d, WScoped d M → WScoped d m
   bd : ∀ k, M.looseBVarsBounded k = true → m.looseBVarsBounded k = true
-  prep : ∀ d σ, Closing .verified eager env d nv σ → WScoped d M →
+  prep : ∀ d σ, Closing (.verified lim) eager env d nv σ → WScoped d M →
     M.looseBVarsBounded σ.length = true →
-    prepareMajor .verified (pureFns .verified eager env) env d n isK rules (M.instantiateLift σ) =
+    prepareMajor (.verified lim) (pureFns (.verified lim) eager env) env d n isK rules (M.instantiateLift σ) =
       .ok (m.instantiateLift σ)
   /-- the field of `Nat.succ` is one the rule can take for a field -/
   succ : isK = false → majorFirst env rules = true → ∀ t, m = .app (.const natSuccName []) t →
-    ∀ d σ, Closing .verified eager env d nv σ → WScoped d M → M.looseBVarsBounded σ.length = true →
-      SuccField .verified eager env d (t.instantiateLift σ)
+    ∀ d σ, Closing (.verified lim) eager env d nv σ → WScoped d M → M.looseBVarsBounded σ.length = true →
+      SuccField (.verified lim) eager env d (t.instantiateLift σ)
 
 variable {nv : Option Nat} {n : Name} {isK : Bool} {rules : List RecRule}
 
 theorem prepareMajor_looseBVars (henv : EnvWF env) {M m : Expr}
-    (h : prepareMajor .verified (pureFns .verified eager env) env d n isK rules M = .ok m)
+    (h : prepareMajor (.verified lim) (pureFns (.verified lim) eager env) env d n isK rules M = .ok m)
     (hb : M.looseBVarsBounded 0 = true) : m.looseBVarsBounded 0 = true :=
   prepareMajor_ind h (·.looseBVarsBounded 0 = true)
     (fun h hb => whnf_looseBVars henv h hb)
@@ -311,12 +313,12 @@ theorem prepareMajor_looseBVars (henv : EnvWF env) {M m : Expr}
 /-- A closed major premise: one depth is every depth. -/
 theorem PrepLe.of_closed (henv : EnvWF env) {M m : Expr} (hM : M.looseBVarsBounded 0 = true)
     (hw : WScoped d M)
-    (h : prepareMajor .verified (pureFns .verified eager env) env d n isK rules M = .ok m)
+    (h : prepareMajor (.verified lim) (pureFns (.verified lim) eager env) env d n isK rules M = .ok m)
     (hs : isK = false → majorFirst env rules = true → ∀ t, m = .app (.const natSuccName []) t →
-      SuccField .verified eager env d t) : PrepLe eager env nv n isK rules M m := by
+      SuccField (.verified lim) eager env d t) : PrepLe eager env nv n isK rules M m := by
   have hm := prepareMajor_looseBVars henv h hM
   have hd : ∀ d', WScoped d' M →
-      prepareMajor .verified (pureFns .verified eager env) env d' n isK rules M = .ok m := fun d' hw' => by
+      prepareMajor (.verified lim) (pureFns (.verified lim) eager env) env d' n isK rules M = .ok m := fun d' hw' => by
     rw [prepareMajor_depth_inv henv hw'.to_wscopedB hw.to_wscopedB]; exact h
   have hws : ∀ d', WScoped d' M → WScoped d' m := fun d' hw' =>
     prepareMajor_WScoped (fun h hw => whnf_WScoped henv h hw) (hd d' hw') hw'
@@ -337,7 +339,7 @@ theorem headNormalisedFirst_eq : headNormalisedFirst (mkFEnv env) rules = majorF
 /-! ## The major premise, in the loop -/
 
 theorem majorToCtor_stuck {M m : Expr}
-    (h : majorToCtor .verified (pureFns .verified eager env) env d n isK rules M = .ok m)
+    (h : majorToCtor (.verified lim) (pureFns (.verified lim) eager env) env d n isK rules M = .ok m)
     (hm : isCtorApp env m = false) : m = M := by
   rcases majorToCtor_inv h with rfl | ⟨-, -, -, rl, cvj, cnP, cnF, tm₀, tm, T, ust, cvT, caps, -, hc, -, -,
     -, -, hr⟩
@@ -357,12 +359,12 @@ theorem majorToCtor_stuck {M m : Expr}
 
 variable {r₀ : CoreFnsC}
 
-theorem rescueInLoop_run (ih : SSimC .verified eager env r₀) {major : Expr} {v : MajorView}
-    {s s' : CState} (hs : CSOK .verified eager env s) (he : LTm s.loops.specs d major)
+theorem rescueInLoop_run (ih : SSimC (.verified lim) eager env r₀) {major : Expr} {v : MajorView}
+    {s s' : CState} (hs : CSOK (.verified lim) eager env s) (he : LTm s.loops.specs d major)
     (h : rescueInLoopI .verified (mkFEnv env) r₀ d n isK rules major s = .ok (v, s')) :
-    LStep .verified eager env s s' ∧ v.OK env ∧ LTm s'.loops.specs d v.expr ∧
+    LStep (.verified lim) eager env s s' ∧ v.OK env ∧ LTm s'.loops.specs d v.expr ∧
       (major.looseBVarsBounded 0 = true → v.expr.looseBVarsBounded 0 = true) ∧
-      majorToCtor .verified (pureFns .verified eager env) env d n isK rules
+      majorToCtor (.verified lim) (pureFns (.verified lim) eager env) env d n isK rules
         (unspec s.loops.specs major) = .ok (unspec s'.loops.specs v.expr) := by
   rw [rescueInLoopI.eq_def] at h
   obtain ⟨out, s₁, h₁, h⟩ := run_bind.mp h
@@ -370,7 +372,7 @@ theorem rescueInLoop_run (ih : SSimC .verified eager env r₀) {major : Expr} {v
   obtain ⟨rfl, rfl⟩ := run_pure.mp h
   obtain ⟨rfl, hs₁, ho⟩ := unspecM_run hs he.ok h₁
   obtain ⟨hst, -, hp, hOK, hw⟩ := outsideM_run (Q := fun v =>
-      majorToCtor .verified (pureFns .verified eager env) env d n isK rules
+      majorToCtor (.verified lim) (pureFns (.verified lim) eager env) env d n isK rules
         (unspec s.loops.specs major) = .ok v.expr ∧ v.OK env ∧ WScoped d v.expr) hs₁
     (fun s₁ v s₂ hs hr => run_spec (majorToCtorC_spec ih hs he.ws) hr) h₂
   have hst' := (LStep.of_out hs₁ ho).trans hst
@@ -582,17 +584,17 @@ theorem whnf_answer (hE : LoopEnv env) {w : Expr} (h : SpecOK S w 0)
 
 /-- The preparation off K, by its steps. -/
 theorem prepareMajor_steps {M E : Expr}
-    (h : majorToCtor .verified (pureFns .verified eager env) env d n false rules M = .ok E) :
+    (h : majorToCtor (.verified lim) (pureFns (.verified lim) eager env) env d n false rules M = .ok E) :
     (isCtorApp env E = true → E.isNatSuccApp = false →
-      prepareMajor .verified (pureFns .verified eager env) env d n false rules M = .ok E) ∧
-    (majorIsProof (pureFns .verified eager env) env d rules E = .ok true →
-      prepareMajor .verified (pureFns .verified eager env) env d n false rules M = .ok E) ∧
-    (majorIsProof (pureFns .verified eager env) env d rules E = .ok false →
+      prepareMajor (.verified lim) (pureFns (.verified lim) eager env) env d n false rules M = .ok E) ∧
+    (majorIsProof (pureFns (.verified lim) eager env) env d rules E = .ok true →
+      prepareMajor (.verified lim) (pureFns (.verified lim) eager env) env d n false rules M = .ok E) ∧
+    (majorIsProof (pureFns (.verified lim) eager env) env d rules E = .ok false →
       (isCtorApp env E && !E.isNatSuccApp) = false → ∀ x m,
-      whnf .verified eager env d E = .ok x →
-      majorToCtor .verified (pureFns .verified eager env) env d n false rules (litToCtorIfNat env x) =
+      whnf (.verified lim) eager env d E = .ok x →
+      majorToCtor (.verified lim) (pureFns (.verified lim) eager env) env d n false rules (litToCtorIfNat env x) =
         .ok m →
-      prepareMajor .verified (pureFns .verified eager env) env d n false rules M = .ok m) := by
+      prepareMajor (.verified lim) (pureFns (.verified lim) eager env) env d n false rules M = .ok m) := by
   unfold prepareMajor
   simp only [Bool.false_eq_true, ↓reduceIte, h]
   refine ⟨fun h₁ h₂ => ?_, fun h₁ => ?_, fun h₁ h₂ x m h₃ h₄ => ?_⟩
@@ -604,7 +606,7 @@ theorem prepareMajor_steps {M E : Expr}
     · rw [h₁]; rfl
   · show (if (isCtorApp env E && !E.isNatSuccApp) = true then _ else _) = _
     rw [h₂, h₁]
-    show ((pureFns .verified eager env).whnf d E >>= _) = _
+    show ((pureFns (.verified lim) eager env).whnf d E >>= _) = _
     rw [whnf_def, h₃]; exact h₄
 
 theorem majorIsProof_first {r : CoreFns} {E : Expr} (h : majorFirst env rules = true) :
@@ -685,8 +687,8 @@ theorem PrepLe.of_open_ctor {major : Expr} {cj : Name} {usj : List Level}
   have hu := unspec_const hok hv.1
   have hct := (hv.unspec hok).1
   have hsucc : ∀ t, unspec S major = .app (.const natSuccName []) t →
-      ∀ d σ, Closing .verified eager env d nv σ → (unspec S major).looseBVarsBounded σ.length = true →
-        SuccField .verified eager env d (t.instantiateLift σ) := by
+      ∀ d σ, Closing (.verified lim) eager env d nv σ → (unspec S major).looseBVarsBounded σ.length = true →
+        SuccField (.verified lim) eager env d (t.instantiateLift σ) := by
     intro t ht d σ hσ hb
     have hs := (hv.unspec hok).2
     rw [ht] at hs
@@ -738,7 +740,7 @@ theorem litToCtor_id {w : Expr} (h : ∀ k, w ≠ .lit (.natVal k)) : litToCtorI
 
 /-- An open major premise head-normalised first. -/
 theorem PrepLe.of_open_whnf (hE : LoopEnv env) {M w : Expr} (hok : SpecOK S w 0)
-    (hle : OpenLe .verified eager env nv (· = 0) M (unspec S w)) (hf : majorFirst env rules = true)
+    (hle : OpenLe (.verified lim) eager env nv (· = 0) M (unspec S w)) (hf : majorFirst env rules = true)
     {cj : Name} {usj : List Level} {cvj : ConstantVal} {nP nF : Nat} {T : Name}
     (hv : (MajorView.ctor (litToCtorIfNat env w) cj usj cvj nP nF T).OK env)
     (hO : isOpenCtor nv (litToCtorIfNat env w) = true) :
@@ -761,7 +763,7 @@ theorem PrepLe.of_open_whnf (hE : LoopEnv env) {M w : Expr} (hok : SpecOK S w 0)
   · rw [← hlit]; exact litToCtorIfNat_WScoped (hle.ws d hd)
   · rw [← hlit]; exact litToCtorIfNat_looseBVars (hle.bd _ hb)
   -- the answer of `whnf` at the instance
-  suffices h : ∃ x, whnf .verified eager env d ((unspec S w).instantiateLift σ) = .ok x ∧
+  suffices h : ∃ x, whnf (.verified lim) eager env d ((unspec S w).instantiateLift σ) = .ok x ∧
       goodAnswer env x = true ∧
       litToCtorIfNat env x = (unspec S (litToCtorIfNat env w)).instantiateLift σ by
     obtain ⟨x, h₁, h₂, h₃⟩ := h
@@ -814,11 +816,11 @@ theorem viewOK_closed {P : Expr → Prop} {v : MajorView} (hOK : v.OK env)
   | stuck => trivial
 
 /-- **The preparation of a major premise inside `whnf`'s loop.** -/
-theorem prepareInLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀)
+theorem prepareInLoop_run (henv : EnvWF env) (ih : SSimC (.verified lim) eager env r₀)
     (il : LSim eager env r₀) {major : Expr} {v : MajorView} {s s' : CState}
-    (hs : CSOK .verified eager env s) (hh : Hot s) (he : LTm s.loops.specs d major)
+    (hs : CSOK (.verified lim) eager env s) (hh : Hot s) (he : LTm s.loops.specs d major)
     (h : prepareInLoopI .verified (mkFEnv env) r₀ d n isK rules major s = .ok (v, s')) :
-    LStep .verified eager env s s' ∧ ViewOK env s'.loops.specs
+    LStep (.verified lim) eager env s s' ∧ ViewOK env s'.loops.specs
       (PrepLe eager env s.loops.natVar n isK rules (unspec s.loops.specs major)) v := by
   have hE := hs.loops.lits hh
   rw [prepareInLoopI.eq_def] at h
@@ -919,9 +921,9 @@ theorem prepareInLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env r�
     obtain rfl : isK = false := by simpa using hk
     -- the rescue of the premise as it is
     obtain ⟨v₁, s₁, h₁, h⟩ := run_bind.mp h
-    have key : LStep .verified eager env s s₁ ∧ v₁.OK env ∧ LTm s₁.loops.specs d v₁.expr ∧
+    have key : LStep (.verified lim) eager env s s₁ ∧ v₁.OK env ∧ LTm s₁.loops.specs d v₁.expr ∧
         v₁.expr.looseBVarsBounded 0 = true ∧
-        majorToCtor .verified (pureFns .verified eager env) env d n false rules
+        majorToCtor (.verified lim) (pureFns (.verified lim) eager env) env d n false rules
           (unspec s.loops.specs major) = .ok (unspec s₁.loops.specs v₁.expr) := by
       split at h₁
       · rename_i hg
@@ -957,7 +959,7 @@ theorem prepareInLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env r�
       rw [ht] at this; simp [isNatSuccApp] at this
     rename_i hng₁
     obtain ⟨b, s₂, h₂, h⟩ := run_bind.mp h
-    have key₂ : LStep .verified eager env s₁ s₂ ∧ majorIsProof (pureFns .verified eager env) env d rules
+    have key₂ : LStep (.verified lim) eager env s₁ s₂ ∧ majorIsProof (pureFns (.verified lim) eager env) env d rules
         (unspec s₁.loops.specs v₁.expr) = .ok b ∧ (b = true → majorFirst env rules = false) := by
       split at h₂
       · rename_i hf
@@ -967,7 +969,7 @@ theorem prepareInLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env r�
       · rename_i hf
         obtain ⟨out, s₃, h₃, h₂⟩ := run_bind.mp h₂
         obtain ⟨rfl, hs₃, ho⟩ := unspecM_run hst₁.ok hl₁.ok h₃
-        obtain ⟨hst, -, hp⟩ := outsideM_run (Q := fun b => majorIsProof (pureFns .verified eager env) env d
+        obtain ⟨hst, -, hp⟩ := outsideM_run (Q := fun b => majorIsProof (pureFns (.verified lim) eager env) env d
             rules (unspec s₁.loops.specs v₁.expr) = .ok b) hs₃
           (fun s₁ v s₂ hs hr => run_spec (majorIsProofC_spec ih hs hl₁.ws) hr) h₂
         exact ⟨(LStep.of_out hs₃ ho).trans hst, hp, fun _ => by simpa using hf⟩
@@ -999,7 +1001,7 @@ theorem prepareInLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env r�
         have hle := hw.memo.le
         rw [unspec_grow (hst₂.trans hw.step).le hl₁.ok] at hle
         have hwl := hw.ltm (hl₁.grow hst₂.le)
-        have hx : whnf .verified eager env d (unspec s₁.loops.specs v₁.expr) =
+        have hx : whnf (.verified lim) eager env d (unspec s₁.loops.specs v₁.expr) =
             .ok (unspec s₃.loops.specs w) :=
           hle.exact (A := (· = 0)) rfl hcl₁ hl₁.ws (whnf_answer hE hw.memo.val ha (hfin hb₁) hwl.ws) hg
         obtain ⟨hlit, hokl⟩ := litToCtor_unspec (env := env) hw.memo.val hn
@@ -1017,13 +1019,13 @@ theorem prepareInLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env r�
             rw [hng₁]; exact Bool.and_false _
         have hvx' := ctorViewC_expr (mkFEnv env) (litToCtorIfNat env w)
         have hOK' := ctorViewC_OK (env := env) (litToCtorIfNat env w)
-        have done : ∀ {v : MajorView} {s' : CState}, LStep .verified eager env s₃ s' → v.OK env →
+        have done : ∀ {v : MajorView} {s' : CState}, LStep (.verified lim) eager env s₃ s' → v.OK env →
             SpecOK s'.loops.specs v.expr 0 →
-            majorToCtor .verified (pureFns .verified eager env) env d n false rules
+            majorToCtor (.verified lim) (pureFns (.verified lim) eager env) env d n false rules
               (unspec s₃.loops.specs (litToCtorIfNat env w)) = .ok (unspec s'.loops.specs v.expr) →
             (majorFirst env rules = true →
               unspec s'.loops.specs v.expr = unspec s₃.loops.specs (litToCtorIfNat env w)) →
-            LStep .verified eager env s s' ∧ ViewOK env s'.loops.specs
+            LStep (.verified lim) eager env s s' ∧ ViewOK env s'.loops.specs
               (PrepLe eager env s.loops.natVar n false rules (unspec s.loops.specs major)) v := by
           intro v s' hst hOK hok hm hfst
           refine ⟨hst₃.trans hst, viewOK_closed hOK hok fun _ => .of_closed henv hcl he.ws

@@ -430,9 +430,9 @@ theorem proofIrrelGate_of (r : CoreFns) (depth : Nat) (a b : Expr) :
   | none => pure (.stuck major)
 
 /-- `majorToCtorI` with its blocks named. -/
-theorem majorToCtorI_eq (fe : FEnv) (r₀ : CoreFnsC) (depth : Nat) (recName : Name) (isK : Bool)
+theorem majorToCtorI_eq (mode : CheckMode) (fe : FEnv) (r₀ : CoreFnsC) (depth : Nat) (recName : Name) (isK : Bool)
     (rules : List RecRule) (major : Expr) :
-    majorToCtorI cfg.mode fe r₀ depth recName isK rules major =
+    majorToCtorI mode fe r₀ depth recName isK rules major =
     (do
       let v ← pure (ctorViewC fe major)
       if v.isCtor then pure v else
@@ -441,7 +441,7 @@ theorem majorToCtorI_eq (fe : FEnv) (r₀ : CoreFnsC) (depth : Nat) (recName : N
         match fe.find? rl.ctor with
         | some (.ctorInfo cvj cnP _cnF T) =>
           match fe.find? T with
-          | some (.indInfo cvT caps) => mtcBodyI cfg.mode fe r₀ depth major isK rl cvj cnP T cvT caps
+          | some (.indInfo cvT caps) => mtcBodyI mode fe r₀ depth major isK rl cvj cnP T cvT caps
           | _ => pure (.stuck major)
         | _ => pure (.stuck major)
       | _ => pure (.stuck major)) := by
@@ -903,18 +903,18 @@ major's `margs`, read as lists past the case decision. -/
   | _ => pure none
 
 /-- `iotaRecI` with its certificate block named. -/
-theorem iotaRecI_eq (fe : FEnv) (r₀ : CoreFnsC) (depth : Nat) (c : Name) (us : List Level)
+theorem iotaRecI_eq (mode : CheckMode) (fe : FEnv) (r₀ : CoreFnsC) (depth : Nat) (c : Name) (us : List Level)
     (cv : ConstantVal) (mI rP : Nat) (isK : Bool) (rules : List RecRule) (e : Expr)
     (args : Array Expr) :
-    iotaRecI cfg.mode fe r₀ depth c us cv mI rP isK rules e args =
+    iotaRecI mode fe r₀ depth c us cv mI rP isK rules e args =
     (if (Expr.peelPis (mI + 1) cv.type).isSome = true then do
-      match ← prepareMajorI cfg.mode fe r₀ depth c isK rules (spineArg args mI) with
+      match ← prepareMajorI mode fe r₀ depth c isK rules (spineArg args mI) with
       | .ctor major cj usj cvj cnP _ induct =>
         match findRule rules cj with
         | some rl => do
           let margs ← pure (getAppArgsArr major)
           if margs.size = cnP + rl.nfields then do
-            if ← certAtI cfg.mode
+            if ← certAtI mode
                 (iotaCertI fe r₀ depth cv mI rP isK us args (mI + 1) cj cj usj cvj induct
                   cnP rl margs) then do
               let pn ← pure (Expr.dropArgs (args.size - rP) e)
