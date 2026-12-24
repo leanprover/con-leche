@@ -50,4 +50,30 @@ theorem admissible_run_up {F : Type u} [CCPO F] {β : Type} (ap : F → CheckM �
   obtain ⟨f, hf, hr⟩ := this
   exact hQ f _ (le_csup hc hf) (h f hf hr)
 
+/-- An answer stays the answer of a greater computation. -/
+theorem CheckM.ok_of_le {β : Type} {x y : CheckM β} (h : x ⊑ y) {v : β} (hx : x = .ok v) :
+    y = .ok v := by
+  cases h with
+  | bot => exact nomatch hx
+  | refl => exact hx
+
+section Entry
+variable {A B C D α : Type}
+
+/-- A predicate on one run of a function of three arguments, admissible in the function. -/
+theorem admissible_at3 (a : A) (b : B) (c : C) (s : CState) (P : CheckM (α × CState) → Prop)
+    (hP : admissible P) : admissible (fun f : A → B → C → CheckCM α => P (f a b c s)) :=
+  admissible_apply (fun _ (f : B → C → CheckCM α) => P (f b c s)) a <|
+    admissible_apply (fun _ (f : C → CheckCM α) => P (f c s)) b <|
+      admissible_apply (fun _ (f : CheckCM α) => P (f s)) c <| admissible_apply (fun _ => P) s hP
+
+/-- … and of four. -/
+theorem admissible_at4 (a : A) (b : B) (c : C) (d : D) (s : CState)
+    (P : CheckM (α × CState) → Prop) (hP : admissible P) :
+    admissible (fun f : A → B → C → D → CheckCM α => P (f a b c d s)) :=
+  admissible_apply (fun _ (f : B → C → D → CheckCM α) => P (f b c d s)) a <|
+    admissible_at3 b c d s P hP
+
+end Entry
+
 end ConLeche.Cached

@@ -306,7 +306,7 @@ theorem whnfBodyLoops_run (henv : EnvWF env) (ih : SSimC .verified eager env r�
       (isOpen e = false → Hot s' → FinalOK .verified eager env s'.loops.specs v) ∧
       (¬ Hot s' → whnfBodyI (mkFEnv env) r₀ .full d e s = .ok (v, s')) := by
   rw [whnfBodyI.eq_def] at h ⊢
-  exact whnfLoop_run henv ih il _ e hs hh hH he h
+  exact whnfLoop_run henv ih il e hs hh hH he h
 
 theorem LoopOK.storeWhnf {l : LoopState} (hl : LoopOK .verified eager env l) {k v : Expr}
     (h : MemoLe .verified eager env l.specs l.natVar (· = 0) k v)
@@ -396,14 +396,68 @@ theorem lookupInM_run (henv : EnvWF env) {e : Expr} {o : Option Expr} {s s' : CS
     rw [hself, unspec_WScoped hwr]
     exact .of_whnf_at henv hcl hw hrun
 
+/-! ### The entry points over the knot's own
+
+One unfolding of the knot: every entry point's body, over the entry points `r₀` (those of the eager
+tower: `rE`).  The fixpoint induction on the knot (`ssimC`) goes from a claim about `r₀` to the claim
+about these. -/
+
+/-- The bodies of the entry points, over the entry points `r₀`. -/
+@[expose, instance_reducible] def stepFns (mode : CheckMode) (fe : FEnv) (eager : Bool)
+    (r₀ rE : CoreFnsC) : CoreFnsC where
+  whnfCore c d e := whnfCoreBodyI mode fe r₀ c d e
+  whnf d e := if whnfEasy e then pure e
+    else memoEI (·.whnfC) (fun st mp => { st with whnfC := mp }) (whnfTopI fe r₀) d e
+  whnfIn d e := if whnfEasy e then pure e
+    else do
+      match ← lookupInM e with
+      | some r => pure r
+      | none =>
+        let r ← whnfBodyI fe r₀ .loops d e
+        storeInM e r
+        pure r
+  whnfRule d e := whnfBodyI fe r₀ .loops d e
+  infer io d e := if io then
+      memoEI (·.inferIOC) (fun st mp => { st with inferIOC := mp }) (inferBodyIOI fe r₀) d e
+    else memoEI (·.inferC) (fun st mp => { st with inferC := mp }) (inferBodyI fe r₀ false) d e
+  defeq d a b := memoBI (defeqBodyI mode fe eager r₀) d a b
+  defeqE d a b := withEagerMemos eager (rE.defeq d a b)
+
+section StepFns
+
+variable {mode : CheckMode} {fe : FEnv} {rE : CoreFnsC} {d : Nat}
+
+theorem stepFns_whnfCore {c : CoreAt} {e : Expr} :
+    (stepFns mode fe eager r₀ rE).whnfCore c d e = whnfCoreBodyI mode fe r₀ c d e := rfl
+theorem stepFns_whnf {e : Expr} : (stepFns mode fe eager r₀ rE).whnf d e =
+    if whnfEasy e then pure e
+    else memoEI (·.whnfC) (fun st mp => { st with whnfC := mp }) (whnfTopI fe r₀) d e := rfl
+theorem stepFns_whnfIn {e : Expr} : (stepFns mode fe eager r₀ rE).whnfIn d e =
+    (if whnfEasy e then pure e
+    else do
+      match ← lookupInM e with
+      | some r => pure r
+      | none =>
+        let r ← whnfBodyI fe r₀ .loops d e
+        storeInM e r
+        pure r) := rfl
+theorem stepFns_infer {io : Bool} {e : Expr} : (stepFns mode fe eager r₀ rE).infer io d e =
+    if io then
+      memoEI (·.inferIOC) (fun st mp => { st with inferIOC := mp }) (inferBodyIOI fe r₀) d e
+    else memoEI (·.inferC) (fun st mp => { st with inferC := mp }) (inferBodyI fe r₀ false) d e :=
+  rfl
+theorem stepFns_defeq {a b : Expr} : (stepFns mode fe eager r₀ rE).defeq d a b =
+    memoBI (defeqBodyI mode fe eager r₀) d a b := rfl
+
+end StepFns
+
 theorem whnfIn_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il : LSim eager env r₀)
-    {e v : Expr} {s s' : CState} (hs : CSOK .verified eager env s) (hh : Hot s)
+    {rE : CoreFnsC} {e v : Expr} {s s' : CState} (hs : CSOK .verified eager env s) (hh : Hot s)
     (he : LTm s.loops.specs d e)
-    (h : whnfInI .verified (mkFEnv env) eager d e s = .ok (v, s')) :
+    (h : (stepFns .verified (mkFEnv env) eager r₀ rE).whnfIn d e s = .ok (v, s')) :
     LRes .verified eager env (· = 0) e v s s' ∧
       (e.looseBVarsBounded 0 = true → FinalOK .verified eager env s'.loops.specs v) := by
-  rw [whnfInI.eq_def] at h
-  simp only at h
+  rw [stepFns_whnfIn] at h
   split at h
   · rename_i heasy
     obtain ⟨rfl, rfl⟩ := run_pure.mp h
@@ -432,19 +486,12 @@ theorem whnfIn_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il 
       fun hb => ?_⟩
     rw [hsp]; exact hF (isOpen_false.mpr hb) hot₁
 
-/-- The loops' entry points at no fuel. -/
-theorem lsim_zero : LSim eager env 0 where
-  core _ _ _ h := by rw [whnfCoreI.eq_def] at h; exact absurd h run_throw
-  inn _ _ _ h := by rw [whnfInI.eq_def] at h; exact absurd h run_throw
-  rule _ _ _ h := by rw [whnfRuleI.eq_def] at h; exact absurd h run_throw
-
-/-- **The loops' entry points at one more**, over the plain ones. -/
-theorem LSim.succ (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il : LSim eager env r₀) :
-    LSim eager env (f + 1) where
+/-- **The loops' entry points, one unfolding on.** -/
+theorem LSim.step (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il : LSim eager env r₀)
+    (rE : CoreFnsC) : LSim eager env (stepFns .verified (mkFEnv env) eager r₀ rE) where
   core hs hh he h := whnfCoreLoops_run henv ih il hs hh he h
   inn hs hh he h := whnfIn_run henv ih il hs hh he h
   rule {_ _ _ _ _} hs hh he h := by
-    rw [whnfRuleI.eq_def] at h
     exact (whnfBodyLoops_run henv ih il (H := True) hs (.inl hh) (fun _ => hh) he h).1.weaken
       fun _ _ => .inr trivial
 
