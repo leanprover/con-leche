@@ -680,7 +680,7 @@ theorem runArgs_compare_accept {T D c s : String} {C S : Name} {fs : FS} {hs hs'
     (h : (runArgs ["--olean", "--compare", "--trusted-search-path=" ++ T, "--search-path=" ++ D,
       "--", c, s] : ModelIO _) fs hs (.ok 0) hs') :
     let r : CmpReq := ⟨C, S, searchPathOf T, searchPathOf D, none, none⟩
-    ∃ pre rdC rdS n fe, builtinPreludeE = .ok pre ∧
+    ∃ pre rdC rdS holes n fe, builtinPreludeE = .ok pre ∧
       ModelIO.CanGive (Olean.readOleansAt r.chalRoots #[C] none (lenient := true)
         (homes := true)) fs (.ok rdC) ∧
       ModelIO.CanGive (Olean.readOleansAt r.solRoots #[S] none (lenient := true)) fs (.ok rdS) ∧
@@ -688,8 +688,8 @@ theorem runArgs_compare_accept {T D c s : String} {C S : Name} {fs : FS} {hs hs'
         (solChecked pre r.solRoots fs rdS) = .ok (streamEnv (solChecked pre r.solRoots fs rdS).toList) ∧
       Cached.DeclsRun {} natOpPinSets
         (Cached.solutionOf (some (streamEnv (solChecked pre r.solRoots fs rdS).toList))
-          (chalChecked pre (streamEnv (solChecked pre r.solRoots fs rdS).toList) r.chalRoots fs rdC))
-        (chalChecked pre (streamEnv (solChecked pre r.solRoots fs rdS).toList) r.chalRoots fs
+          (chalChecked pre (streamEnv (solChecked pre r.solRoots fs rdS).toList) holes r.chalRoots fs rdC))
+        (chalChecked pre (streamEnv (solChecked pre r.solRoots fs rdS).toList) holes r.chalRoots fs
           rdC).toList (0, mkFEnv Env.empty) (n, fe) ∧
       ∀ code ∈ rdC.valueCodes, ∃ e, Olean.ValueAt r.chalRoots fs rdC.values code e := by
   have hp := parseArgs_compare T D c s
@@ -698,8 +698,8 @@ theorem runArgs_compare_accept {T D c s : String} {C S : Name} {fs : FS} {hs hs'
   rw [hp] at hf hg
   simp only [List.filterMap_cons, List.filterMap_nil, hc, hsol] at hf
   obtain ⟨rfl, rfl⟩ : C = C' ∧ S = S' := by simpa using hf
-  obtain ⟨pre, rdC, rdS, n, fe, h1, h2, -, h4, h5, h6, -, h7⟩ := compareG_accept hg
-  exact ⟨pre, rdC, rdS, n, fe, h1, h2, h4, h5, h6, h7⟩
+  obtain ⟨pre, rdC, rdS, holes, n, fe, h1, h2, -, h4, h5, h6, -, -, -, h7⟩ := compareG_accept hg
+  exact ⟨pre, rdC, rdS, holes, n, fe, h1, h2, h4, h5, h6, h7⟩
 
 /-! ## The modular comparison with a trusted path (task #608) -/
 

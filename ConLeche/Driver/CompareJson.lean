@@ -82,9 +82,8 @@ def compareJsonG {μ : Type → Type} [CheckerIO μ] (r : JCmpReq) (cfg : Cached
   | .ok _ =>
     -- the justified records, labelled as the challenge declares them
     let holes := recsC₀.filter fun d => (Cached.justifiable (Cached.sideRecord d)).isSome
-    -- the axioms no solution justifies: the solution's own, and the challenge's `sorryAx`
-    let note := Cached.axiomNote cfg (rS.decls.any Cached.nonStdAxiom ||
-      rC.decls.any fun d => Cached.nonStdAxiom d && (Cached.justifiable d).isNone)
+    -- the axioms no solution justifies: the solution's own
+    let note := Cached.axiomNote cfg (rS.decls.any Cached.nonStdAxiom)
     outLine s!"con-leche: accepted {rC.decls.size} declarations, {holes.size} axioms justified \
       by the solution {r.solution} ({rS.decls.size} declarations accepted){note} ({modeTag})"
     for d in holes do
