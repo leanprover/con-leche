@@ -7,6 +7,10 @@ import ConLeche.Verify.Inductives.BlockInv
 import ConLeche.Verify.Inductives.GenRecRun
 import ConLeche.Semantics.Inductives.DeclBlock
 import ConLeche.Semantics.Bridge.Sound
+import ConLeche.Verify.Driver.RouteCtx
+import ConLeche.Verify.ExceptBind
+import ConLeche.Verify.CheckDeclInv
+import ConLeche.Verify.IsModelRecords
 
 public section
 
@@ -19,7 +23,7 @@ its type; each recursor is named for a type of the block, and each type has its 
 
 namespace ConLeche.Verify
 
-open ConLeche ConLeche.Semantics
+open ConLeche ConLeche.Cached ConLeche.Semantics
 
 /-- The constants `L` of a block name each other. -/
 structure BlockNames (L : List ConstantInfo) : Prop where
@@ -38,7 +42,8 @@ theorem targetRecPins_names {q : BlockShape} {block : List ConstantInfo}
     (h : targetRecPins (m := CheckM) q block = .ok ()) :
     (∀ t ∈ q.memberNames, ∃ rc ∈ q.recs, rc.cvR.name = t.str "rec") ∧
     ∀ rc ∈ q.recs, (∃ t ∈ q.memberNames, rc.cvR.name = t.str "rec") ∨
-      ∃ s, rc.cvR.name = ((q.memberNames.head?).getD .anonymous).str s := by
+      ∃ i : Nat, rc.cvR.name =
+        ((q.memberNames.head?).getD .anonymous).str s!"rec_{i + 1}" := by
   have h1 : blockRecNameSetOk { q with recs := q.recs.filter fun rc => rc.tgt < q.k } = true := by
     apply Classical.byContradiction; intro hne
     unfold targetRecPins at h
@@ -113,9 +118,9 @@ theorem checkDecl_blockNames {block : List ConstantInfo} {nP : Nat}
         p₀.memberNames := hnames
     rw [hN] at h1 h2
     refine ⟨h1, fun rc hrc => ?_⟩
-    rcases h2 rc hrc with ⟨t, ht, hn⟩ | ⟨s, hn⟩
+    rcases h2 rc hrc with ⟨t, ht, hn⟩ | ⟨i, hn⟩
     · exact ⟨t, ht, _, hn⟩
-    · refine ⟨_, ?_, s, hn⟩
+    · refine ⟨_, ?_, _, hn⟩
       cases hc : p₀.memberNames with
       | nil =>
         change ms = ms0 :: rest at hm
@@ -213,5 +218,102 @@ theorem checkDecl_blockNames {block : List ConstantInfo} {nP : Nat}
     · obtain ⟨_, _, _, rfl⟩ := (hformers _).mp h; exact .inl ⟨_, _, rfl⟩
     · obtain ⟨_, _, _, _, rfl⟩ := (hctors _).mp h; exact .inr (.inl ⟨_, _, _, _, rfl⟩)
     · obtain ⟨_, _, rfl⟩ := (hrecs _).mp h; exact .inr (.inr ⟨_, _, _, _, _, rfl⟩)
+
+/-! ## The tolerated axiom's name -/
+
+theorem checkBlockTeles_sorry {nP : Nat} :
+    ∀ {mss : List MemberShape} {cvs : List (ConstantVal × Level)},
+      checkBlockTeles (pureOps .verified) env nP mss = .ok cvs →
+      ∀ ms ∈ mss, ms.cvT.name ≠ sorryAxName
+  | [], _, _ => fun _ h => nomatch h
+  | ms :: rest, cvs, h => by
+    unfold checkBlockTeles at h
+    obtain ⟨q, hq, h⟩ := exceptBind_ok h
+    obtain ⟨qs, hqs, -⟩ := exceptBind_ok h
+    obtain ⟨cvT, hn, -, -, hccv, -⟩ := checkBlockTele_shape hq
+    intro m hm
+    rcases List.mem_cons.mp hm with rfl | hm
+    · rw [← hn]; exact Driver.Compose.checkConstantVal_sorry hccv
+    · exact checkBlockTeles_sorry hqs m hm
+
+private theorem rec_ne_sorry (i : Nat) : s!"rec_{i + 1}" ≠ "sorryAx" := by
+  intro h
+  have h := congrArg (fun s : String => s.toList.head?) h
+  have e : (s!"rec_{i + 1}").toList = 'r' :: ("ec_".toList ++ (toString (i + 1)).toList) := by
+    simp [toString, String.toList_append]
+  simp only [e, List.head?_cons] at h
+  exact absurd h (by decide)
+
+/-- **An accepted record that declares `sorryAx` is an axiom.** -/
+theorem checkDecl_sorry_axiom {d : Declaration}
+    (h : checkDecl .verified (pureOps .verified) allow pins env d = .ok env')
+    (hn : sorryAxName ∈ d.names) : ∃ cv, d = .axiomDecl cv := by
+  have hrun := (Semantics.checkDeclRun_ofEnvFactsK h).2.1
+  have hK := (checkDecl_inv h).1
+  cases d with
+  | axiomDecl cv => exact ⟨cv, rfl⟩
+  | defnDecl cv v hint | thmDecl cv v | opaqueDecl cv v =>
+    simp only [checkDeclKind] at hK
+    obtain ⟨u, hc, -⟩ := exceptBind_ok hK
+    cases u
+    exact absurd (List.mem_singleton.mp hn).symm (Driver.Compose.checkConstantVal_sorry hc)
+  | quotDecl k cv =>
+    have := Driver.Compose.quotAt_name_of_hit hrun.1
+    rw [quotAt_name] at this
+    rw [show cv.name = sorryAxName from (List.mem_singleton.mp hn).symm] at this
+    exact absurd this (by cases k <;> decide)
+  | indDecl block nP =>
+    exfalso
+    simp only [Semantics.DeclKindRun, Semantics.DeclIndRunDispatchK] at hrun
+    obtain ⟨p, hp, -⟩ := checkDecl_blockRead h
+    rw [hp] at hrun
+    have hd := readBlock_declared hp
+    -- the block's record names are its constants'
+    have hn' : sorryAxName ∈ (blockConstants p).map (·.name) := by
+      obtain ⟨c, hc, hcn⟩ := List.mem_map.mp hn
+      obtain ⟨ci, hci, hst⟩ := blockRecords_stored (checkDecl_blockRead h) c hc
+      simp only [declConstants, hp] at hci
+      exact List.mem_map.mpr ⟨ci, hci, (congrArg ConstantVal.name hst.1).trans hcn⟩
+    rw [blockConstants_names] at hn'
+    obtain ⟨ms, hms, -, -, hndC, -, -, isRec, env₁, p₁, sortsss, ctx, holes, rd, Ms,
+      kinds, nfs, pos, st, isorts, out, -, hInd, hCtors, -, -, -, -, -, -, hRec, -, -, -, -, -⟩ := hrun
+    obtain ⟨-, -, hnames, -, hctors⟩ := reduceMembers_inv hd hms
+    obtain ⟨ms0, rest, cvTa0, s0, cvs, hm, hp1, -, htele0, hteles, -⟩ := checkBlockInds_shape hInd
+    subst hp1
+    have hM : ∀ m ∈ ms, m.cvT.name ≠ sorryAxName := by
+      intro m hm'
+      change ms = ms0 :: rest at hm
+      rw [hm] at hm'
+      rcases List.mem_cons.mp hm' with rfl | hm'
+      · obtain ⟨cvT, hn, -, -, hccv, -⟩ := checkBlockTele_shape htele0
+        rw [← hn]; exact Driver.Compose.checkConstantVal_sorry hccv
+      · exact checkBlockTeles_sorry hteles m hm'
+    rcases List.mem_append.mp hn' with hn' | hn'
+    · rcases List.mem_append.mp hn' with hn' | hn'
+      · obtain ⟨m, hm', he⟩ := List.mem_map.mp hn'
+        rw [hd m hm'] at he
+        have : sorryAxName ∈ ms.map (·.cvT.name) := by
+          rw [hnames]; exact he ▸ List.mem_map_of_mem hm'
+        obtain ⟨m', hm'', he'⟩ := List.mem_map.mp this
+        exact hM m' hm'' he'
+      · obtain ⟨c, hc, he⟩ := List.mem_map.mp hn'
+        have hc' : c ∈ (ms.map (·.ctors)).flatten := by rw [hctors]; exact hc
+        obtain ⟨_, hl, hc'⟩ := List.mem_flatten.mp hc'
+        obtain ⟨m, hm', rfl⟩ := List.mem_map.mp hl
+        obtain ⟨i, hi⟩ := List.getElem?_of_mem hm'
+        obtain ⟨sortss, -, -, -, hall⟩ := hCtors.2 i m hi
+        obtain ⟨j, hj⟩ := List.getElem?_of_mem hc'
+        obtain ⟨-, -, -, ⟨-, hccv⟩, -⟩ := hall j c c hj hj
+        exact Driver.Compose.checkConstantVal_sorry hccv he
+    · obtain ⟨rc, hrc, he⟩ := List.mem_map.mp hn'
+      unfold checkBlockRec at hRec
+      obtain ⟨R⟩ := genRecCheck_run hRec
+      rcases (targetRecPins_names R.pins).2 rc hrc with ⟨t, -, hn⟩ | ⟨i, hn⟩
+      · rw [he] at hn
+        injection hn with _ h2
+        exact absurd h2 (by decide)
+      · rw [he] at hn
+        injection hn with _ h2
+        exact rec_ne_sorry i h2.symm
 
 end ConLeche.Verify
