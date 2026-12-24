@@ -131257,6 +131257,94 @@ The fixture `loop_pe_undeclared` and `loop_pe`'s `loopClash` are gone: they test
 constant that no longer has one.  Other counters in the pure tier, left as they are: `unitLikeFuel`,
 `bindersFuel` (2^62), `whnfWalkFuel` (depth + 1024), the four rounds of `unwrapIdDefs`.
 
+## TASK #683, part 2 — the theorem for runs with `--allow-axioms`: state at review (2026-12-24, agent/683-model, base master ce18ba0cb)
+
+Not landed: the statements are up for review.
+
+**The statements.**  `IsModelWithAxioms` (`ConLeche/IsModelWithAxioms.lean`): a declaration holds if every
+non-standard axiom it depends on (`AxiomOf`, what `#print axioms` lists) has a non-empty type in the
+model.  Proved for the checking function (`isModelWithAxioms_exists`, any `allowAxioms`, any pin list), a
+file (`json_isModelWithAxioms`) and an `.olean` closure in one process (`oleans_isModelWithAxioms`).
+`IsModelOfSolved` (`ConLeche/IsModelOfSolved.lean`): a declaration of a challenge holds if the axioms
+behind the holes it depends on have non-empty types in the solution's model.  Proved for the checking
+functions (`isModelOfSolved_exists`), two files (`compare_json_isModelOfSolved`) and two `.olean`
+closures (`compare_oleans_isModelOfSolved`).  `IsModel`,
+`MainTheorem.lean` and `Challenge.lean` are as they were.
+
+An axiom assumes that its type is non-empty and nothing else: `axiom n : T` says as much as
+`axiom h : Nonempty T` with `opaque n : T := Classical.choice h` (`satisfiable_nonempty`).
+
+An `.olean` file has constants, no declarations, and two copies of a theorem may have two proofs.  So
+`EntryAxiomOf` (`ConLeche/OleanInputAxioms.lean`) has three steps: to a constant mentioned, to another of
+the same name, and from a type to its recursors.
+
+**The rule** (`Cached/AxiomRule.lean`).  Without it the target is false at an arbitrary pin list:
+certificates proved from `axiom bad : False` make a `Nat.div` that is constantly zero compute
+`4 / 2 = 2`, and `False` gets a proof that depends on no axiom (`tests/ConLecheTests/CertAxiomTests.lean`,
+now a test of the refusal).  With the flag, no constant the checker computes with, and none its
+certificates read, in any pin set, may depend on a non-standard axiom.  One memoized walk after the fold,
+over the whole input, so the place of the axiom does not matter; a decline (2) naming the operation and
+the axiom.  It runs in `checkDeclsWith` and in the drivers' one-process runs, the compared one
+included.  `--module` and `--modular` do not have it, and there is no theorem for them with the flag.
+
+**A record's verdict depends on what it mentions, and on nothing else** (`Verify/Locality/*`,
+`checkDecl_local`; 6,500 lines).  In two environments that agree on what a record depends on, its check
+succeeds in both or in neither and stores the same.  All record kinds, whole blocks included, both
+directions.  The module docstring of `Record.lean` lists the exceptions: freshness, pins and
+certificates, error messages.  Two facts of the checker were changed for it, see below.
+
+**The fold** (`Model/GoodPart.lean`).  Beside the environment of all records, keep that of the good ones,
+whose axioms all have non-empty types in the model so far.  By `checkDecl_local` the good records are an
+accepted run of their own, and the model extends along it by the ordinary step (`FoldInv.step`).
+
+**Why not the modular restriction.**  The modular proof restricts a model of one environment to a part
+and amalgamates two models (`Restrict`, `amalgamate`).  Neither is needed: there is no model of the whole
+environment to restrict, as the bad part may have none, and only one model is ever built, over the good
+part.  What was needed, that a check in the whole environment is a check in the part, is a fact about the
+checker and not about models, and the modular development does not have it: its workers check in the part
+to begin with.
+
+**The compared run** (`Model/Solution/{Run,Good,WithAxioms}.lean`).  The fold with a solution now reads a pure
+run (`SolvedRun`); `sideFold` and its callers were moved to it.  The challenge is split like a plain input,
+where a record is good if each hole behind it is filled by a good record of the solution.  A justification
+is cut down to the names good on both sides (`Justified.restrict`), which is closed as a block's constants
+name each other (`BlockNames`): a block stored alike in both is good in both as a whole.
+
+**Changes to the checker without the flag**
+
+* `annIdent` (`Kernel/Inductives/IotaRead.lean`) no longer asks that the second argument's type of an
+  annotation is inhabited (`annWitness`, by a stored constant `Lean.Syntax.missing`).  A block's verdict
+  could depend on that constant, which nothing it mentions leads to.  The proof does not need it: where
+  `autoParam α s` is a type, as a binder's domain is, neither application is one of the point, whose
+  applications are the point and no type; so `⟦s⟧` is a member of the domain, whatever that is
+  (`ann2_app`).  It accepts more: `ann_no_missing.ndjson`, rejected before, as official does.
+* `builtinPreludeE` checks that each prelude declaration is of a built-in constant (exit 3 otherwise).
+  The proofs of the file-level theorems need it to leave the prelude's declarations out.
+
+**Cost**, `init.ndjson` at v4.37.0, 61,002 declarations: 279.91 G instructions before, 280.13 G now,
+280.25 G with `--allow-axioms`.
+
+**In a challenge `sorry` is a hole and nothing else** (`Config.installs`).  A challenge's fold never
+installs `sorryAx`, whatever the flag: a use of it that is no hole declines (2), as in the default mode.
+So `IsModelOfSolved` has no clause for `sorryAx`.  The modular comparison is not changed: with the
+flag it accepts `sorry` in a type where the solution declares the same (`tests/olean.sh`, SxT and SxU).
+
+**The holes of an `.olean` challenge.**  A theorem's value is read in its check, after the index is built, and
+a hole is an axiom in the index.  The load's walk over a proof (`CEntry.uses`, a `partial def`) says which
+values may use `sorryAx`; nothing rests on it.  The values it names are read first, and the value decides
+(`readHoles`).  A theorem it missed is checked as a theorem, and that check cannot accept a use of
+`sorryAx`: no accepted record stores that name but an axiom (`checkDecl_sorry_axiom`), and the challenge's
+axiom of that name is not stored.  So on an accept the holes are the statement's (`chalRecord_eq`).  The
+solution's values that no check reads are read too, as in a plain `--olean` run: a malformed one fails
+the comparison (3).
+
+**Follow-ups.**  con-ron and con-agua: the annotations, the prelude check, the rule, `sorryAx` in a challenge, the order of
+the reads in an `.olean` comparison.  The rule and a theorem for
+`--modular`, where `Init.Data.Nat.Gcd` and `Init.Data.Nat.Bitwise.Basic` need the proofs of other modules.
+`Verify/Cached/ViewCongr.lean` stays: it says that the cached check gives the same result, errors and pushes
+included, at two indices that answer alike everywhere, for jobs that must fail where the fold fails;
+`checkDecl_local` is about the pure check, up to the error, at environments that differ.
+
 ## TASK #684 — the cached core is a least fixed point, without fuel (2026-12-24, agent/684-fuelfree, base master 0b9943074)
 
 The cached core loses its knot fuel (`checkFuel`) and its loop budgets (`whnfCoreLoopFuel`, `whnfLoopFuel`,
@@ -131317,3 +131405,4 @@ cached tier's own; `unitLikeFuel` and `bindersFuel` (2^62), `whnfWalkFuel` (dept
 of `unwrapIdDefs`, as in the pure tier.
 
 **Not looked at:** what con-ron and con-agua need for their next sync.
+||||||| 0b9943074

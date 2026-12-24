@@ -31,8 +31,18 @@ structure Config where
   premises (`ConLeche/Cached/LoopSpec.lean`). -/
   loopPartialEval : Bool := true
   /-- Accept every well-formed axiom, `sorryAx` among them, as an ordinary constant.  For a
-  caller that checks the axioms itself; the theorems do not cover it. -/
+  caller that checks the axioms itself: the theorems then speak of each declaration, under the
+  condition that its axioms can hold (`IsModelWithAxioms`). -/
   allowAxioms : Bool := false
+
+/-- **Whether a run installs the axioms its input declares.**  In a challenge, checked with a
+solution `J`, it does not: an axiom there is a hole the solution fills, and so is a `sorry`, so
+`sorryAx` stands for nothing and a use of it outside a hole declines, whatever the configuration.
+What the configuration allows are the solution's axioms. -/
+def Config.installs {α : Type} (cfg : Config) (J : Option α) : Bool :=
+  match J with
+  | none => cfg.allowAxioms
+  | some _ => false
 
 /-- The mode's flag. -/
 def _root_.ConLeche.CheckMode.flag : CheckMode → String
@@ -40,7 +50,7 @@ def _root_.ConLeche.CheckMode.flag : CheckMode → String
   | .trusted => "--trusted"
 
 /-- **The configuration as the verdict lines name it**: the mode's flag, and `--allow-axioms`
-where it is set, so that a run the theorems do not cover is never read as one they do. -/
+where it is set, so that a run whose theorem is conditional, or that has none, is never read as an unconditional one. -/
 def Config.tag (cfg : Config) : String :=
   cfg.mode.flag ++ if cfg.allowAxioms then " --allow-axioms" else ""
 

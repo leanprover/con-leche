@@ -2,6 +2,7 @@ module
 
 public import ConLeche.Frontend.ExportC
 public import ConLeche.Frontend.Prepare
+public import ConLeche.Kernel.Install
 
 @[expose] public section
 
@@ -58,8 +59,30 @@ def builtinPreludeText : String :=
 
 /-- The parsed, indexed prelude: `Except` because a committed file can
 in principle be corrupted, and a prelude that does not parse must be a
-loud error rather than a silently empty prelude. -/
-def builtinPreludeE : Except (CheckError × Nat) PreludeIx :=
-  (fun r => ⟨r.decls⟩) <$> parseExportD builtinPreludeText
+loud error rather than a silently empty prelude.  Each of its declarations is of a constant the
+checker knows (`builtinNames`); the proofs know the prelude by that and by nothing else. -/
+def builtinPreludeE : Except (CheckError × Nat) PreludeIx := do
+  let r ← parseExportD builtinPreludeText
+  unless r.decls.all fun d => d.names.any builtinNames.contains do
+    throw (.internal "the prelude declares a constant that is not built in", 0)
+  pure ⟨r.decls⟩
+
+/-- Every declaration of the prelude is of a built-in constant. -/
+theorem builtinPreludeE_names {pre : PreludeIx} (h : builtinPreludeE = .ok pre) :
+    ∀ d ∈ pre.decls.toList, ∃ n ∈ d.names, n ∈ builtinNames := by
+  unfold builtinPreludeE at h
+  cases hp : parseExportD builtinPreludeText with
+  | error e => rw [hp] at h; exact nomatch h
+  | ok r =>
+    rw [hp] at h
+    simp only [bind, Except.bind] at h
+    split at h
+    · rename_i ha
+      cases h
+      intro d hd
+      obtain ⟨n, hn, hb⟩ := List.any_eq_true.mp
+        (Array.all_eq_true_iff_forall_mem.mp ha d (Array.mem_toList_iff.mp hd))
+      exact ⟨n, hn, List.contains_iff_mem.mp hb⟩
+    · exact nomatch h
 
 end ConLeche.Frontend

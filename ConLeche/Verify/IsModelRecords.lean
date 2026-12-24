@@ -466,9 +466,9 @@ theorem declsRun_blockRead {cfg : Cached.Config} {pins : List NatOpPinSet}
 
 /-- **An accepted pure block step read its block** (`BlockRead`): its run (`BlockRun`) holds
 the grouped constructors distinct, and the recursors' pins their grouping. -/
-theorem checkDecl_blockRead {pins : List NatOpPinSet} {env env' : Env}
+theorem checkDecl_blockRead {allow : Bool} {pins : List NatOpPinSet} {env env' : Env}
     {block : List ConstantInfo} {nP : Nat}
-    (h : checkDecl .verified (pureOps .verified) pins env (.indDecl block nP) = .ok env') :
+    (h : checkDecl .verified (pureOps .verified) allow pins env (.indDecl block nP) = .ok env') :
     BlockRead nP block := by
   obtain ⟨-, hrun, -⟩ := Semantics.checkDeclRun_ofEnvFactsK h
   simp only [Semantics.DeclKindRun, Semantics.DeclIndRunDispatchK] at hrun
@@ -492,8 +492,8 @@ theorem checkDecl_blockRead {pins : List NatOpPinSet} {env env' : Env}
     exact ⟨p₀, hbp, by rw [← hNC]; exact hndC, hg⟩
 
 /-- **Every block of a pure run read.** -/
-theorem _root_.ConLeche.PureRun.blockRead {pins : List NatOpPinSet} {ds : List Declaration}
-    {E E' : Env} (h : PureRun pins ds E E') :
+theorem _root_.ConLeche.PureRun.blockRead {allow : Bool} {pins : List NatOpPinSet} {ds : List Declaration}
+    {E E' : Env} (h : PureRun allow pins ds E E') :
     ∀ d ∈ ds, ∀ block nP, d = .indDecl block nP → BlockRead nP block := by
   induction h with
   | nil => intro _ h; exact nomatch h
@@ -503,6 +503,24 @@ theorem _root_.ConLeche.PureRun.blockRead {pins : List NatOpPinSet} {ds : List D
     · subst hdb
       exact checkDecl_blockRead hs
     · exact ih d hd block nP hdb
+
+/-- **A pure run stores its records** (`RecordsStored`) at its end, where names are distinct. -/
+theorem _root_.ConLeche.PureRun.recordsStored {allow : Bool} {pins : List NatOpPinSet}
+    {ds : List Declaration} {E E' : Env} (h : PureRun allow pins ds E E') (hnd : NodupNames E') :
+    RecordsStored (· ∈ constantsOf ds) E' := by
+  have hb := h.blockRead
+  have hr := h.reads
+  intro c hc
+  obtain ⟨d, hd, hc⟩ := mem_constantsOf.1 hc
+  obtain ⟨ci, hci, hst⟩ := records_stored (hb d hd) c hc
+  have hmem : ci ∈ E'.consts := by
+    rw [h.env]
+    exact (Driver.mem_streamEnv_consts ds _).2
+      (.inl ⟨d, hd, mem_declConstants_allow _ hci⟩)
+  have hn : c.name = ci.name := by
+    show c.toConstantVal.name = ci.toConstantVal.name
+    rw [hst.1]
+  exact ⟨ci, hn ▸ Driver.find?_of_nodup hnd hmem, hst, fun _ _ _ _ _ _ => hr d hd ci hci⟩
 
 /-- **An accepted block step applied the ι reading rule** (`blockReadsOk`) at its output. -/
 theorem checkDeclStepC_reads (mode : CheckMode) {allow : Bool} (pins : List NatOpPinSet) (fe : FEnv)
@@ -584,27 +602,12 @@ theorem declsRun_reads {cfg : Cached.Config} {pins : List NatOpPinSet}
         subst hci; exact nomatch hcr
     · exact ih hc₁ d hd ci hci
 
-/-- What a record installs without `--allow-axioms`, it installs with the flag. -/
-theorem mem_declConstants_allow {d : Declaration} {ci : ConstantInfo} (allow : Bool)
-    (h : ci ∈ declConstants d) : ci ∈ declConstants d allow := by
-  cases d with
-  | axiomDecl cv =>
-    simp only [declConstants] at h ⊢
-    split at h
-    · next hq => rw [ite_eq_left hq]; exact h
-    · next hq =>
-      rw [ite_eq_right hq]
-      split at h
-      · exact nomatch h
-      · next hs => rw [ite_eq_right hs]; exact h
-  | _ => exact h
-
 /-- **An accepting run stores its records** (`RecordsStored`). -/
 theorem declsRun_recordsStored {cfg : Cached.Config} {pins : List NatOpPinSet}
     {J : Option Solution} {ds : List Declaration} {n : Nat} {fe : FEnv}
     (run : DeclsRun cfg pins J ds (0, mkFEnv Env.empty) (n, fe)) :
     RecordsStored (· ∈ constantsOf ds) fe.env := by
-  have henv : fe.env = streamEnv ds (allowAxioms := cfg.allowAxioms) := declsRun_env run
+  have henv : fe.env = streamEnv ds (allowAxioms := cfg.installs J) := declsRun_env run
   have hnd : NodupNames fe.env :=
     (declsRun_chain run (PushChain.refl Env.empty)).2.2.1 List.nodup_nil
   have hb := declsRun_blockRead run
@@ -627,7 +630,7 @@ theorem checkDecls_recordsStored {cfg : Cached.Config} {pins : List NatOpPinSet}
     {ds : Array Declaration} {justify : Option Env} {env : Env}
     (h : checkDeclsWith cfg pins ds justify = .ok env) :
     RecordsStored (· ∈ constantsOf (sideRecords justify ds).toList) env := by
-  obtain ⟨n, fe, run, rfl⟩ := checkDecls_run cfg h
+  obtain ⟨n, fe, run, -, rfl⟩ := checkDecls_run cfg h
   exact declsRun_recordsStored run
 
 /-! ## The pinned blocks an accepted stream declares -/
@@ -709,7 +712,7 @@ theorem checkDecls_pinned {cfg : Cached.Config} {pins : List NatOpPinSet}
     ∃ block nP, Declaration.indDecl block nP ∈ ds.toList ∧
       listBeqBy pinCopyOk block kind.decls = true := by
   have henv := checkDecls_env h
-  obtain ⟨n', fe, run, -⟩ := checkDecls_run cfg h
+  obtain ⟨n', fe, run, -, -⟩ := checkDecls_run cfg h
   have hbn := declsRun_basisNamesOk run
   obtain ⟨ci, hci⟩ := Option.isSome_iff_exists.mp hs
   have hcn : ci.name = n := Env.find?_name hci

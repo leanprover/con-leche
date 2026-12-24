@@ -2,7 +2,7 @@ module
 
 import ConLeche.Verify.Cached.PureRun
 public import ConLeche.Model.Modular.Restrict
-public import ConLeche.Model.Modular.Step
+import ConLeche.Model.Modular.Proofs
 import ConLeche.Modular.Generic
 import ConLeche.Verify.Cached.DeclPushes
 
@@ -35,7 +35,7 @@ con-leche's set models (`conlecheSemantics`), so that the modular theorem is the
   truth value (`ProofLeaves.thm`), so does a model of `C` agreeing with it, and so the copy's
   model.
 * **Acceptance** is the pure fold's run from the context (`PureRun`); **the step** is
-  `pureRun_proofs` (`Step.lean`).
+  `pureRun_model` (`Model/Fold.lean`).
 
 The step of an inductive block is the inductive tier's contract, so
 the instance takes it (`hind : IndTier V`; `Model.indTier`).
@@ -58,9 +58,7 @@ variable (V : Type w) [SetTheory V]
 
 /-- **A model of an environment** (see the module docstring). -/
 @[expose] def MMod (E : XEnv) : Type w :=
-  { M : Name → List Nat → V // ProofLeaves E.1 M ∧
-    ∃ m : EnvModel V E.1, LfpCover m [] ∧ NatFacts E.1 ∧
-      ∀ n, (E.1.find? n).isSome = true → m.M n = M n }
+  { M : Name → List Nat → V // FoldInv V E.1 M }
 
 variable {V}
 
@@ -207,7 +205,18 @@ theorem amalgamateX {C : XEnv} {ι : Type} {E : ι → XEnv} (h : AssembledX C E
 /-- **Acceptance**: the pure fold's run from the context's environment, every name exposed. -/
 @[expose] def AcceptsX (pins : List NatOpPinSet) (Γ : XEnv) (D : List Declaration)
     (Γ' : XEnv) : Prop :=
-  Γ'.1 = streamEnv D Γ.1 ∧ (∀ n, Γ'.2 n) ∧ ∃ E, PureRun pins D Γ.1 E
+  Γ'.1 = streamEnv D Γ.1 ∧ (∀ n, Γ'.2 n) ∧ ∃ E, PureRun false pins D Γ.1 E
+
+/-- A name stored, or pushed, is stored after a push. -/
+theorem find?_pushDelta_isSome {E : Env} {L : List ConstantInfo} {Q : List ProjTable} {n : Name}
+    (h : (E.find? n).isSome = true ∨ n ∈ L.map (·.name)) :
+    ((E.pushDelta L Q).find? n).isSome = true := by
+  unfold Env.find? Env.pushDelta at *
+  simp only [List.find?_isSome, List.mem_append, List.mem_reverse, beq_iff_eq] at h ⊢
+  rcases h with ⟨c, hc, he⟩ | h
+  · exact ⟨c, .inr hc, he⟩
+  · obtain ⟨c, hc, rfl⟩ := List.mem_map.mp h
+    exact ⟨c, .inl hc, rfl⟩
 
 theorem streamEnv_isSome_base : ∀ (D : List Declaration) {E : Env} {n : Name},
     (E.find? n).isSome = true → ((streamEnv D E).find? n).isSome = true
@@ -222,14 +231,9 @@ theorem AcceptsX.step (hind : IndTier V) {pins : List NatOpPinSet} {Γ Γ' : XEn
     {D : List Declaration} (h : AcceptsX pins Γ D Γ') (m : MMod V Γ) :
     ∃ m' : MMod V Γ', ∀ n, StoresX Γ n → StoresX Γ' n ∧ m'.1 n = m.1 n := by
   obtain ⟨hΓ', hall, E, hrun⟩ := h
-  obtain ⟨hPL, mp, hcov, hnat, hag⟩ := m.2
-  have hPL' : ProofLeaves Γ.1 mp.M := hPL.agree mp.wf fun n hn => (hag n hn).symm
-  have key := pureRun_proofs hind hrun mp hcov hnat hPL'
   have henv : E = Γ'.1 := by rw [hrun.env, hΓ']
-  rw [henv] at key
-  obtain ⟨mp', hleaf, hcov', hnat', hPL''⟩ := key
-  refine ⟨⟨mp'.M, hPL'', mp', hcov', hnat', fun _ _ => rfl⟩,
-    fun n hn => ⟨⟨?_, hall n⟩, (hleaf n hn.1).symm.trans (hag n hn.1)⟩⟩
+  obtain ⟨M', hag, hM'⟩ := pureRun_model hind hrun m.2
+  refine ⟨⟨M', henv ▸ hM'⟩, fun n hn => ⟨⟨?_, hall n⟩, (hag n hn.1).symm⟩⟩
   rw [hΓ']
   exact streamEnv_isSome_base D hn.1
 

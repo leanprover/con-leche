@@ -55,7 +55,7 @@ open ConLeche ConLeche.Modular ConLeche.Frontend ConLeche.Frontend.Olean ConLech
 /-- **The own records accepted from the context** (`worker_local`'s run, of the pure fold). -/
 @[expose] def OwnRun (pins : List NatOpPinSet) (sp : Roots) (fs : FS) (M : Name) (w : WorkerRead) :
     Prop :=
-  ∃ E, PureRun pins (ownDeclsOf sp fs M w) (streamEnv w.reach.ctx.toList) E
+  ∃ E, PureRun false pins (ownDeclsOf sp fs M w) (streamEnv w.reach.ctx.toList) E
 
 theorem find?_of_nodup {E : Env} (hn : NodupNames E) {ci : ConstantInfo} (h : ci ∈ E.consts) :
     E.find? ci.name = some ci := by
@@ -301,7 +301,7 @@ constant's, or an axiom's at no `Quot.sound`. -/
 run's `ConstantValRun`. -/
 theorem checkDecl_stmt {pins : List NatOpPinSet} {env env' : Env} {d : Declaration}
     {cv : ConstantVal} (hd : StmtRecord d cv)
-    (h : checkDecl .verified (pureOps .verified) pins env d = .ok env') :
+    (h : checkDecl .verified (pureOps .verified) false pins env d = .ok env') :
     env.find? cv.name = none ∧ cv.type.constsResolve env = true := by
   obtain ⟨-, hrun, -⟩ := Semantics.checkDeclRun_ofEnvFactsK h
   have key : ∀ {type'}, Semantics.ConstantValRun env cv type' →
@@ -325,7 +325,7 @@ theorem constsResolve_readNames {env : Env} {e : Expr} (h : e.constsResolve env 
 
 /-- **An accepted statement record's type does not read its own name.** -/
 theorem _root_.ConLeche.PureRun.stmt_fresh {pins : List NatOpPinSet} {ds : List Declaration}
-    {E E' : Env} (h : PureRun pins ds E E') :
+    {E E' : Env} (h : PureRun false pins ds E E') :
     ∀ d ∈ ds, ∀ cv, StmtRecord d cv → cv.name ∉ cv.type.readNames := by
   induction h with
   | nil => exact fun _ h => nomatch h
@@ -359,7 +359,7 @@ theorem find?_isSome_append {E E' : Env} {new : List ConstantInfo}
 
 /-- **The names an accepted statement record's type reads are stored after the run.** -/
 theorem _root_.ConLeche.PureRun.stmt_stored {pins : List NatOpPinSet} {ds : List Declaration}
-    {E E' : Env} (h : PureRun pins ds E E') :
+    {E E' : Env} (h : PureRun false pins ds E E') :
     ∀ d ∈ ds, ∀ cv, StmtRecord d cv → ∀ n ∈ cv.type.readNames, (E'.find? n).isSome = true := by
   induction h with
   | nil => exact fun _ h => nomatch h

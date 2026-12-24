@@ -32,7 +32,7 @@ namespace ConLeche.Semantics
 
 open ConLeche.Verify
 
-variable {pins : List NatOpPinSet}
+variable {allow : Bool} {pins : List NatOpPinSet}
 
 /-! ## The shared front doors, run half -/
 
@@ -204,7 +204,7 @@ record. -/
 /-- **`thmDecl`, run half.** -/
 theorem declThmRun_of {env env₂ : Env}
     {cv : ConstantVal} {value : Expr}
-    (h : checkDeclKind (pureOps .verified) pins env (.thmDecl cv value)
+    (h : checkDeclKind (pureOps .verified) allow pins env (.thmDecl cv value)
       = .ok env₂) :
     DeclThmRun env cv value env₂ := by
   simp only [checkDeclKind, checkThmVal, pureOps_inferType, pureOps_isDefEq, pureOps_ensureSort,
@@ -264,8 +264,8 @@ theorem declThmRun_of {env env₂ : Env}
 past the front door here. -/
 theorem declAxiomRun_of {env env₂ : Env}
     {cv : ConstantVal}
-    (h : checkDeclKind (pureOps .verified) pins env (.axiomDecl cv) = .ok env₂) :
-    DeclAxiomRun env cv env₂ := by
+    (h : checkDeclKind (pureOps .verified) allow pins env (.axiomDecl cv) = .ok env₂) :
+    DeclAxiomRun allow env cv env₂ := by
   simp only [checkDeclKind, Bind.bind, Except.bind] at h
   -- **`Quot.sound`**: compared with the pin before the common checks.
   by_cases hqs : cv.name = quotSoundName
@@ -285,8 +285,6 @@ theorem declAxiomRun_of {env env₂ : Env}
     simp only [pure, Except.pure, Except.ok.injEq] at h
     exact Or.inl ⟨hstd, h.symm⟩
   rw [ite_eq_right hstd] at h
-  have hstdF : stdAxiomOk env { cv with type := cv.type } = false := by
-    revert hstd; cases stdAxiomOk env { cv with type := cv.type } <;> simp
   by_cases htc : cv.name = trustCompilerName
   · rw [ite_eq_left htc] at h
     by_cases htco : trustCompilerOk env { cv with type := cv.type } = true
@@ -309,23 +307,31 @@ theorem declAxiomRun_of {env env₂ : Env}
   · rw [ite_eq_left hpc] at h
     simp [throw, throwThe, MonadExceptOf.throw] at h
   rw [ite_eq_right hpc] at h
-  by_cases htol : cv.name = sorryAxName
-  · rw [ite_eq_left htol] at h
-    simp only [pure, Except.pure, Except.ok.injEq] at h
-    refine Or.inr (Or.inr (Or.inr ⟨hstdF, htc, ?_, ?_, ?_, ?_, htol,
-      h.symm⟩))
-    · exact fun hh => hofr (Or.inl hh)
-    · exact fun hh => hofr (Or.inr hh)
-    · exact fun hh => hpc (Or.inl hh)
-    · exact fun hh => hpc (Or.inr hh)
-  · rw [ite_eq_right htol] at h
-    simp [throw, throwThe, MonadExceptOf.throw] at h
+  refine Or.inr (Or.inr (Or.inr ⟨htc, fun hh => hofr (Or.inl hh), fun hh => hofr (Or.inr hh),
+    fun hh => hpc (Or.inl hh), fun hh => hpc (Or.inr hh), ?_⟩))
+  unfold checkOtherAxiom at h
+  cases allow with
+  | true =>
+    simp only [↓reduceIte] at h
+    cases hc : computedName cv.name with
+    | true => simp [hc, throw, throwThe, MonadExceptOf.throw] at h
+    | false =>
+      simp only [hc, Bool.false_eq_true, ↓reduceIte, pure, Except.pure, Except.ok.injEq] at h
+      exact Or.inr ⟨rfl, rfl, h.symm⟩
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at h
+    by_cases htol : cv.name = sorryAxName
+    · rw [ite_eq_left htol] at h
+      simp only [pure, Except.pure, Except.ok.injEq] at h
+      exact Or.inl ⟨rfl, htol, h.symm⟩
+    · rw [ite_eq_right htol] at h
+      simp [throw, throwThe, MonadExceptOf.throw] at h
 
 /-- **`opaqueDecl`, run half**, with the compiler-trust pin's run
 inversion in place of the pin bridge. -/
 theorem declOpaqueRun_of {env env₂ : Env}
     {cv : ConstantVal} {value : Expr}
-    (h : checkDeclKind (pureOps .verified) pins env (.opaqueDecl cv value)
+    (h : checkDeclKind (pureOps .verified) allow pins env (.opaqueDecl cv value)
       = .ok env₂) :
     DeclOpaqueRun env cv value env₂ := by
   simp only [checkDeclKind, checkOpaqueVal, pureOps_inferType, pureOps_isDefEq, Bind.bind, Except.bind] at h
@@ -396,7 +402,7 @@ pin bridges.  The `key` block — the dispatch on the two pin guards — is
 pure control flow and names nothing semantic. -/
 theorem declDefnRun_of {env env₂ : Env}
     {cv : ConstantVal} {value : Expr} {hint : ReducibilityHint}
-    (h : checkDeclKind (pureOps .verified) pins env (.defnDecl cv value hint)
+    (h : checkDeclKind (pureOps .verified) allow pins env (.defnDecl cv value hint)
       = .ok env₂) :
     DeclDefnRun env cv value hint env₂ := by
   simp only [checkDeclKind, checkDefnVal, pureOps_inferType, pureOps_isDefEq, Bind.bind, Except.bind] at h
@@ -658,11 +664,11 @@ through `Ind`. -/
 theorem checkDeclRun_of
     {Ind : List ConstantInfo → Nat → Env → Prop} {env env₂ : Env}
     (hind : ∀ {block : List ConstantInfo} {nP : Nat},
-      checkDeclKind (pureOps .verified) pins env (.indDecl block nP) = .ok env₂ →
+      checkDeclKind (pureOps .verified) allow pins env (.indDecl block nP) = .ok env₂ →
       Ind block nP env₂)
     {d : Declaration}
-    (h : checkDecl .verified (pureOps .verified) pins env d = .ok env₂) :
-    DeclRun Ind env d env₂ := by
+    (h : checkDecl .verified (pureOps .verified) allow pins env d = .ok env₂) :
+    DeclRun Ind allow env d env₂ := by
   obtain ⟨h, hnames, hstr⟩ := checkDecl_inv h
   refine ⟨hnames, ?_, fun hs => ⟨strCertRun_of (hstr hs).1, (hstr hs).2⟩⟩
   cases d with

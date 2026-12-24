@@ -91,7 +91,7 @@ def headerNode (extra : Name → Array ImportRec) (e : Graph.Node) : Graph.Node 
 part's name positions; a compared challenge's are its holes, but for `sorryAx`. -/
 def ModTables.nonStdAxioms (T : ModTables) (chal : Option Name) : Bool :=
   T.mods.any fun t => (t.priv.map (·.consts.any fun q =>
-    q.tag == 0 && !q.skipped && nonStdAxiomName q.name &&
+    q.tag == 0 && !q.skipped && Cached.nonStdAxiomName q.name &&
       (chal != some t.name || q.name == sorryAxName))).getD false
 
 /-- **The one-process mode**, generic in the IO class (see the module docstring). -/

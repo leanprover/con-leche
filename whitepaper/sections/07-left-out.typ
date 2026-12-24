@@ -102,7 +102,7 @@ executable instead builds
 #src("ConLeche/Cached/StreamIndex.lean", 65, 65)[one index of the whole stream] from the declarations alone
 and checks them in parallel, each against the index's view of the
 declarations before it\;
-#src("ConLeche/Verify/Cached/StreamIndex.lean", 531, 536)[every check passing is an accept of the fold],
+#src("ConLeche/Verify/Cached/StreamIndex.lean", 531, 537)[every check passing is an accept of the fold],
 which is what the one-declaration-at-a-time argument of §3 and §4 needs.]
 
 == How the real proof differs from the fragment <sec:differs>
@@ -199,7 +199,7 @@ equality and inference. #src("ConLeche/Verify/Cached/SimC.lean", 10, 15)[A simul
 that every successful run of the cached core is a successful run of the
 pure core, with the memo tables' invariant
 preserved\; the main
-theorem #src("ConLeche/Verify/Cached/MainC.lean", 47, 50)[composes it with the fold's soundness].
+theorem #src("ConLeche/Verify/Cached/MainC.lean", 53, 56)[composes it with the fold's soundness].
 
 *Modular checking.* In the fragment, a module's context, its imported
 views, and the module each context name is read from are given, and
@@ -210,7 +210,7 @@ records. A context there is a list of the records its imports present,
 in an order in which every record reads only itself and earlier
 records. con-leche proves #src("ConLeche/Modular/Generic.lean", 278, 279)[the theorem]
 over the interface of @sec:mod-iface, and its instance for con-leche's
-models gives #src("ConLeche/Model/Modular/IsModel.lean", 64, 70)[the modular
+models gives #src("ConLeche/Model/Modular/IsModel.lean", 49, 55)[the modular
 theorem]. The executable computes a module's context from the `.olean`
 files and checks the module's own records against it, one module per
 run, and

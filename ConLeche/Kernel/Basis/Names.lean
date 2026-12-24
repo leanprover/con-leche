@@ -159,4 +159,21 @@ def sorryAxName : Name := anonymous |>.str "sorryAx"
 `allowSorry`), and its record installs nothing. -/
 def sorryAxNameAt (n : Name) : Bool := n == sorryAxName
 
+/-! ## The standard axioms' names -/
+
+/-- The name `propext`. -/
+def propextName : Name := anonymous |>.str "propext"
+
+/-- The name `Classical.choice`. -/
+def choiceName : Name := (anonymous |>.str "Classical") |>.str "choice"
+
+/-- The name `Lean.trustCompiler`. -/
+def trustCompilerName : Name := (anonymous |>.str "Lean") |>.str "trustCompiler"
+
+/-- The name `Lean.ofReduceNat`. -/
+def ofReduceNatName : Name := (anonymous |>.str "Lean") |>.str "ofReduceNat"
+
+/-- The name `Lean.ofReduceBool`. -/
+def ofReduceBoolName : Name := (anonymous |>.str "Lean") |>.str "ofReduceBool"
+
 end ConLeche

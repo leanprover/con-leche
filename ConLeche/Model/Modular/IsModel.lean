@@ -4,8 +4,6 @@ import ConLeche.Model.IndTier
 public import ConLeche.Model.Modular.Main
 public import ConLeche.Model.IsModelBridge
 import ConLeche.Verify.Cached.PureRun
-import ConLeche.Verify.Driver.Reach
-import ConLeche.Verify.Driver.Copies
 import ConLeche.Verify.IsModelRecords
 
 public section
@@ -35,21 +33,8 @@ theorem own_recordsStored {pins : List NatOpPinSet}
     {dev : Nat → Module} {j : Nat} (h : ImportOk pins dev j) :
     RecordsStored (· ∈ constantsOf (dev j).decls) (dev j).own := by
   obtain ⟨E, hq⟩ := h.accepted
-  have hnd := (ImportOk.chain h).1
-  have hb := hq.blockRead
-  have hr := hq.reads
   have henv : E = (dev j).own := by rw [hq.env]; rfl
-  intro c hc
-  obtain ⟨d, hd, hc⟩ := mem_constantsOf.1 hc
-  obtain ⟨ci, hci, hst⟩ := records_stored (hb d hd) c hc
-  have hmem : ci ∈ (dev j).own.consts :=
-    (Driver.mem_streamEnv_consts (dev j).decls _).2 (.inl ⟨d, hd, hci⟩)
-  have hn : c.name = ci.name := by
-    show c.toConstantVal.name = ci.toConstantVal.name
-    rw [hst.1]
-  refine ⟨ci, hn ▸ Driver.find?_of_nodup hnd hmem, hst, fun _ _ _ _ _ _ => ?_⟩
-  have := hr d hd ci hci
-  rwa [henv] at this
+  exact henv ▸ hq.recordsStored (henv ▸ (ImportOk.chain h).1)
 
 /-- **A model of the instance is an environment model**: its own environment model, carried to
 its values (`EnvModel.agree`). -/

@@ -46,7 +46,7 @@ namespace ConLeche.Cached
 
 open ConLeche ConLeche.Semantics ConLeche.Modular ConLeche.Verify
 
-variable {pins : List NatOpPinSet}
+variable {allow : Bool} {pins : List NatOpPinSet}
 
 /-! ## Read-scoped environments -/
 
@@ -439,7 +439,7 @@ theorem checkConstantVal_names {mode : CheckMode} {env : Env} {cv : ConstantVal}
 /-- A definition's record passed its constant check. -/
 theorem checkDeclKind_defn_ccv {env env₂ : Env} {cv : ConstantVal} {v : Expr}
     {hint : ReducibilityHint}
-    (h : checkDeclKind (pureOps .verified) pins env (.defnDecl cv v hint) = .ok env₂) :
+    (h : checkDeclKind (pureOps .verified) allow pins env (.defnDecl cv v hint) = .ok env₂) :
     checkConstantVal (pureOps .verified) env cv true = .ok () := by
   simp only [checkDeclKind, Bind.bind, Except.bind] at h
   cases hccv : checkConstantVal (pureOps .verified) env cv true with
@@ -448,7 +448,7 @@ theorem checkDeclKind_defn_ccv {env env₂ : Env} {cv : ConstantVal} {v : Expr}
 
 /-- A theorem's record passed its constant check. -/
 theorem checkDeclKind_thm_ccv {env env₂ : Env} {cv : ConstantVal} {v : Expr}
-    (h : checkDeclKind (pureOps .verified) pins env (.thmDecl cv v) = .ok env₂) :
+    (h : checkDeclKind (pureOps .verified) allow pins env (.thmDecl cv v) = .ok env₂) :
     checkConstantVal (pureOps .verified) env cv = .ok () := by
   simp only [checkDeclKind, Bind.bind, Except.bind] at h
   cases hccv : checkConstantVal (pureOps .verified) env cv with
@@ -457,7 +457,7 @@ theorem checkDeclKind_thm_ccv {env env₂ : Env} {cv : ConstantVal} {v : Expr}
 
 /-- An axiom's record other than `Quot.sound`'s passed its constant check. -/
 theorem checkDeclKind_axiom_ccv {env env₂ : Env} {cv : ConstantVal}
-    (h : checkDeclKind (pureOps .verified) pins env (.axiomDecl cv) = .ok env₂)
+    (h : checkDeclKind (pureOps .verified) allow pins env (.axiomDecl cv) = .ok env₂)
     (hqs : cv.name ≠ quotSoundName) :
     checkConstantVal (pureOps .verified) env cv false false true = .ok () := by
   simp only [checkDeclKind, Bind.bind, Except.bind] at h
@@ -601,7 +601,7 @@ theorem declAxiom_scoped {env env₂ : Env} {cv : ConstantVal}
     (hS : Scoped env) (hwf : EnvWF env₂)
     (hccv : cv.name ≠ quotSoundName →
       checkConstantVal (pureOps .verified) env cv false false true = .ok ())
-    (h : DeclAxiomRun env cv env₂) (hns : cv.name ≠ stringName) : Scoped env₂ := by
+    (h : DeclAxiomRun allow env cv env₂) (hns : cv.name ≠ stringName) : Scoped env₂ := by
   rcases h with ⟨-, hq⟩ | ⟨hqs, type', hop, -, harm⟩
   · exact declQuotRun_scoped hS hwf hq
   have hfp := footprint_of_nil (E := env₂) hop (checkConstantVal_reduce_false (hccv hqs)) hns
@@ -609,11 +609,13 @@ theorem declAxiom_scoped {env env₂ : Env} {cv : ConstantVal}
       Scoped env₂ := by
     rintro rfl
     exact hS.cons_of hwf (fun _ _ _ _ _ he => nomatch he) (fun _ _ he => nomatch he) hfp
-  rcases harm with ⟨-, he⟩ | ⟨-, -, he⟩ | ⟨-, -, he⟩ | ⟨-, -, -, -, -, -, -, rfl⟩
+  rcases harm with ⟨-, he⟩ | ⟨-, -, he⟩ | ⟨-, -, he⟩ |
+    ⟨-, -, -, -, -, ⟨-, -, rfl⟩ | ⟨-, -, he⟩⟩
   · exact hax he
   · exact hax he
   · exact hax he
   · exact hS
+  · exact hax he
 
 /-! ## One record -/
 
@@ -913,7 +915,7 @@ theorem blockRun_scoped {env env₂ : Env} {block : List ConstantInfo} {p₀ : B
 /-- **A declaration that pushes a constant named `String` stores `String`** (`declStoresString`
 reads the records' names). -/
 theorem declStoresString_of_mem {d : Declaration} {ci : ConstantInfo}
-    (h : ci ∈ declConstants d) (hn : ci.name = stringName) :
+    (h : ci ∈ declConstants d allow) (hn : ci.name = stringName) :
     declStoresString d = true := by
   cases d with
   | defnDecl cv v hint =>
@@ -931,10 +933,10 @@ theorem declStoresString_of_mem {d : Declaration} {ci : ConstantInfo}
     · simp only [List.mem_singleton] at h; subst h
       rw [quotAt_name] at hn
       exact absurd hn (by decide)
-    · split at h
-      · exact nomatch h
-      · simp only [List.mem_singleton] at h; subst h
-        exact beq_iff_eq.mpr hn
+    · repeat' split at h
+      all_goals first
+        | simp only [List.mem_singleton] at h; subst h; exact beq_iff_eq.mpr hn
+        | exact nomatch h
   | quotDecl k cv =>
     simp only [declConstants, List.mem_singleton] at h; subst h
     rw [quotAt_name] at hn
@@ -962,9 +964,9 @@ theorem declStoresString_of_mem {d : Declaration} {ci : ConstantInfo}
 
 /-- **An accepted declaration keeps the environment read-scoped.** -/
 theorem checkDecl_scoped {env env₂ : Env} {d : Declaration} (henv : EnvWF env)
-    (hS : Scoped env) (h : checkDecl .verified (pureOps .verified) pins env d = .ok env₂)
-    (hpush : env₂ = env.pushDelta (declConstants d) (declTables d))
-    (hfr : ∀ c ∈ declConstants d, env.find? c.name = none) :
+    (hS : Scoped env) (h : checkDecl .verified (pureOps .verified) allow pins env d = .ok env₂)
+    (hpush : env₂ = env.pushDelta (declConstants d allow) (declTables d))
+    (hfr : ∀ c ∈ declConstants d allow, env.find? c.name = none) :
     Scoped env₂ := by
   have hwf := checkDecl_envWF henv h
   obtain ⟨-, hR, hstrR⟩ := checkDeclRun_ofEnvFactsK h
@@ -976,7 +978,7 @@ theorem checkDecl_scoped {env env₂ : Env} {d : Declaration} (henv : EnvWF env)
     obtain ⟨c, hc, he⟩ := hn
     exact ⟨c, .inr hc, he⟩
   -- a constant named `String` the declaration pushes stores its footprint, by the gate
-  have hnew : ∀ c ∈ declConstants d, c.name = stringName →
+  have hnew : ∀ c ∈ declConstants d allow, c.name = stringName →
       declStoresString d = true ∧ ∀ x ∈ strFootprint, (env₂.find? x).isSome = true := by
     intro c hc hcn
     have hs := declStoresString_of_mem hc hcn
@@ -1015,7 +1017,7 @@ theorem checkDecl_scoped {env env₂ : Env} {d : Declaration} (henv : EnvWF env)
       · have : (env.find? c.name).isSome = true := find?_isSome_iff_mem.mpr ⟨c, hm, rfl⟩
         rw [Env.find?_name hc, hS₀] at this; exact nomatch this
   -- no declaration but a block stores `String`: elsewhere its table would be older than it
-  have hnonInd : ∀ c ∈ declConstants d, c.name = stringName → declTables d = [] → False := by
+  have hnonInd : ∀ c ∈ declConstants d allow, c.name = stringName → declTables d = [] → False := by
     intro c hc hcn htb
     obtain ⟨hs, -⟩ := hnew c hc hcn
     obtain ⟨-, hgate⟩ := hstrR hs

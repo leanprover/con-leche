@@ -29,10 +29,9 @@ solution's read the constants of the names those records install.
 
 **A theorem's hole.**  An `--olean` run reads a theorem's value in its check, after the frozen
 index is built, and a hole is an axiom in that index.  So which theorems are holes is decided
-before the index, by what the theorem's file says its value uses (`holeRecord`, from
-`OleanRead.thmUses`).  Nothing rests on that being right: a theorem read as a hole whose value
-uses no `sorry` is only the axiom of its statement, justified like any, and one read as a theorem
-whose value does use `sorry` is checked as a theorem, which no check accepts.
+before the index: the values of the theorems whose file says that they use `sorryAx` are read, and a
+value that does makes its theorem a hole (`readHoles`, `holeRecord`).  A theorem whose file is silent is
+checked as a theorem, and no check accepts a use of `sorryAx` in a challenge (`Config.installs`).
 
 **The verdict**: the solution's failed check is reported as the solution's; the challenge's as any
 check's, an axiom the solution does not justify with the reason (exit 1); on the accept the success
@@ -60,13 +59,33 @@ def recKind : Declaration → String
   | .quotDecl .. => "quotient constant"
   | .indDecl .. => "inductive type"
 
-/-- **A theorem read as the hole it is** (`--olean --compare`): a theorem whose file says its
-value uses `sorryAx` (`uses`, the file-read constants) is the axiom of its statement, where a
-solution may justify it, as `Cached.sideRecord` reads a definition or opaque constant whose value
-uses it; a theorem at a built-in axiom's name keeps its own check. -/
-def holeRecord (uses : Declaration → Array Name) : Declaration → Declaration
-  | d@(.thmDecl cv _) =>
-    if !Cached.builtinAxiomName cv.name && (uses d).contains sorryAxName then .axiomDecl cv else d
+/-- **The holes among the theorems of `ds`**: the references of the values that use `sorryAx`.  What the
+theorem's file says its value uses (`uses`) tells which values to read; the value read decides.  A theorem
+the file is silent on is no hole, and its check fails if its value uses `sorryAx`, which a challenge
+never installs (`Config.installs`). -/
+def readHoles {μ : Type → Type} [CheckerIO μ] (sp : Roots) (values : Array ModRef)
+    (uses : Declaration → Array Name) :
+    ValueCache → List Declaration → Std.HashSet Nat → μ (Except CheckError (Std.HashSet Nat))
+  | _, [], holes => pure (.ok holes)
+  | c, d :: ds, holes =>
+    match d with
+    | .thmDecl _ (.bvar code) =>
+      if (uses d).contains sorryAxName then do
+        match ← readValue sp values c code with
+        | (_, .error e) => pure (.error e)
+        | (c, .ok v) =>
+          readHoles sp values uses c ds
+            (if Expr.mentionsAnyConstC [sorryAxName] v then holes.insert code else holes)
+      else readHoles sp values uses c ds holes
+    | _ => readHoles sp values uses c ds holes
+
+/-- **A theorem read as the hole it is** (`--olean --compare`): a theorem whose value is one of
+`holes` (`readHoles`) is the axiom of its statement, where a solution may justify it, as
+`Cached.sideRecord` reads a definition or opaque constant whose value uses `sorryAx`; a theorem at a
+built-in axiom's name keeps its own check. -/
+def holeRecord (holes : Std.HashSet Nat) : Declaration → Declaration
+  | d@(.thmDecl cv (.bvar code)) =>
+    if !Cached.builtinAxiomName cv.name && holes.contains code then .axiomDecl cv else d
   | d => d
 
 /-! ## The run -/
@@ -131,13 +150,13 @@ def readFailed {μ : Type → Type} [CheckerIO μ] (modeTag label : String) :
     diagLine s!"con-leche: {label}:{line}: {msg}"
     return 3
 
-/-- **The challenge's records as its check reads them**: its prepared records, every theorem its
-file marks as a hole the axiom of its statement (`holeRecord`), and with the solution's
+/-- **The challenge's records as its check reads them**: its prepared records, every theorem
+whose value is one of `holes` the axiom of its statement (`holeRecord`), and with the solution's
 environment `envS` every definition and opaque constant whose value uses `sorryAx` too
 (`Cached.sideRecords`). -/
-def chalRecords (envS : Env) (uses : Declaration → Array Name) (recs : Array Declaration) :
+def chalRecords (envS : Env) (holes : Std.HashSet Nat) (recs : Array Declaration) :
     Array Declaration :=
-  Cached.sideRecords (some envS) (recs.map (holeRecord uses))
+  Cached.sideRecords (some envS) (recs.map (holeRecord holes))
 
 /-- **The compared run** (see the module docstring). -/
 def compareG {μ : Type → Type} [CheckerIO μ] (r : CmpReq) (cfg : Cached.Config)
@@ -182,37 +201,48 @@ def compareG {μ : Type → Type} [CheckerIO μ] (r : CmpReq) (cfg : Cached.Conf
     (usedOf (some (r.solRoots.path, rdS)))
   hoistedNote hoistedS
   let tIndex ← clockMs
-  let JS ← CheckerIO.liftIO (Jobs.build cfg.allowAxioms recsS)
+  let JS ← CheckerIO.liftIO (Jobs.build cfg recsS)
   let tParse ← clockMs
-  match ← checkOleansG cfg pace t0 tIndex tParse jobs rdS.roots rdS.values JS with
+  match ← checkClosureG cfg pace t0 tIndex tParse jobs rdS.roots rdS.values JS with
   | .error e =>
     verdictG modeTag rdS.decls.size t0 recsS (.error e) s!"the solution {r.solution}: "
       (uses := usedOf (some (r.solRoots.path, rdS)))
+  | .ok () =>
+  -- its values no check reads (a second copy), as an `--olean` run reads them (task #651)
+  match ← readOtherValues rdS.roots rdS.values {} recsS.toList rdS.valueCodes.toList with
+  | .error e =>
+    diagLine s!"con-leche: {e} ({modeTag})"
+    return e.exitCode
   | .ok () =>
   if let some i := firstUndeclaredSorry usesC recsC₀ then
     return ← verdictG modeTag rdC.decls.size t0 recsC₀ (.error (undeclaredSorry, i))
   -- the challenge's closure, checked with the solution
   let envS := streamEnv recsS.toList (allowAxioms := cfg.allowAxioms)
   hoistedNote hoistedC
-  let recsC := chalRecords envS usesC recsC₀
-  -- the values no check of the challenge reads (its holes, a second copy), read once (task #651)
-  match ← readOtherValues rdC.roots rdC.values {} recsC.toList rdC.valueCodes.toList with
+  match ← readHoles rdC.roots rdC.values usesC {} recsC₀.toList {} with
+  | .error e =>
+    diagLine s!"con-leche: {e} ({modeTag})"
+    return e.exitCode
+  | .ok holeCodes =>
+  let recsC := chalRecords envS holeCodes recsC₀
+  -- the values that neither a check of the challenge nor the holes' reading reads (task #651)
+  match ← readOtherValues rdC.roots rdC.values {} recsC.toList
+      (rdC.valueCodes.toList.filter (!holeCodes.contains ·)) with
   | .error e =>
     diagLine s!"con-leche: {e} ({modeTag})"
     return e.exitCode
   | .ok () =>
   let tIndexC ← clockMs
-  let JC ← CheckerIO.liftIO (Jobs.build cfg.allowAxioms recsC (some envS))
+  let JC ← CheckerIO.liftIO (Jobs.build cfg recsC (some envS))
   let tParseC ← clockMs
-  match ← checkOleansG cfg pace t0 tIndexC tParseC jobs rdC.roots rdC.values JC with
+  match ← checkClosureG cfg pace t0 tIndexC tParseC jobs rdC.roots rdC.values JC with
   | .error e => verdictG modeTag rdC.decls.size t0 recsC (.error e) (uses := usesC)
   | .ok () =>
     -- the justified records, labelled as the challenge declares them
     let holes := recsC₀.filter fun d =>
-      (Cached.justifiable (Cached.sideRecord (holeRecord usesC d))).isSome
-    -- the axioms no solution justifies: the solution's own, and the challenge's `sorryAx`
-    let note := Cached.axiomNote cfg (rdS.decls.any nonStdAxiom ||
-      rdC.decls.any fun d => nonStdAxiom d && (Cached.justifiable d).isNone)
+      (Cached.justifiable (Cached.sideRecord (holeRecord holeCodes d))).isSome
+    -- the axioms no solution justifies: the solution's own
+    let note := Cached.axiomNote cfg (rdS.decls.any Cached.nonStdAxiom)
     outLine s!"con-leche: accepted {rdC.decls.size} declarations, {holes.size} axioms justified \
       by the solution {r.solution} ({rdS.decls.size} declarations accepted){note} ({modeTag})"
     for d in holes do

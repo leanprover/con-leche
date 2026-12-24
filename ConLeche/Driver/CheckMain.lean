@@ -113,7 +113,7 @@ model (`ConLeche/Verify/Driver/Oleans.lean`), not a value's type. -/
 
 /-- Record `d`'s check at position `t`, its error tagged with the position. -/
 def jobRun (cfg : Cached.Config) {ds : Array Declaration} {justify : Option Env}
-    (J : Jobs cfg.allowAxioms ds justify) (t : Nat) (d : Declaration) :
+    (J : Jobs cfg ds justify) (t : Nat) (d : Declaration) :
     Except (CheckError × Nat) Unit :=
   match Cached.recordJob cfg natOpPinSets J.side J.I t d with
   | .ok () => .ok ()
@@ -124,7 +124,7 @@ file reads it and is checked with it in place, any other record as it stands.  T
 dropped when the check ends. -/
 def oleanJobRun {μ : Type → Type} [CheckerIO μ] (cfg : Cached.Config)
     {ds : Array Declaration} {justify : Option Env}
-    (J : Jobs cfg.allowAxioms ds justify) (sp : Frontend.Olean.Roots)
+    (J : Jobs cfg ds justify) (sp : Frontend.Olean.Roots)
     (values : Array Frontend.Olean.ModRef)
     (c : Frontend.Olean.ValueCache) (t : Nat) :
     μ (Frontend.Olean.ValueCache × Except (CheckError × Nat) Unit) :=
@@ -146,7 +146,7 @@ structure OleanWorker where
 /-- **One job of the pool**: timed, with the heartbeat. -/
 def oleanStep {μ : Type → Type} [CheckerIO μ] (cfg : Cached.Config)
     (run : OleanRun) (pl : PoolLive) {ds : Array Declaration} {justify : Option Env}
-    (J : Jobs cfg.allowAxioms ds justify)
+    (J : Jobs cfg ds justify)
     (sp : Frontend.Olean.Roots)
     (values : Array Frontend.Olean.ModRef) (s : OleanWorker) (t : Nat) :
     μ (OleanWorker × Except (CheckError × Nat) Unit) := do
@@ -163,7 +163,7 @@ read kept (`seed`), so that no worker reads the module's files again. -/
 def checkOleansG {μ : Type → Type} [CheckerIO μ] (cfg : Cached.Config)
     (pace : Pace) (t0 tIndex tParse jobs : Nat) (sp : Frontend.Olean.Roots)
     (values : Array Frontend.Olean.ModRef) {ds : Array Declaration} {justify : Option Env}
-    (J : Jobs cfg.allowAxioms ds justify)
+    (J : Jobs cfg ds justify)
     (start : Nat := 0) (alone : Bool := true) (seed : Frontend.Olean.ValueCache := {}) :
     μ (Except (CheckError × Nat) Unit) := do
   let run ← CheckerIO.liftIO (OleanRun.new pace t0 tIndex tParse jobs alone)
@@ -181,14 +181,38 @@ def checkOleansG {μ : Type → Type} [CheckerIO μ] (cfg : Cached.Config)
     | .error e => .error e
     | .ok _ => .ok ())
 
-/-- **A non-standard axiom's name**: other than Lean's standard ones and the compiler-trust
-family; `sorryAx` is one. -/
-def nonStdAxiomName (n : Name) : Bool := !Cached.builtinAxiomName n || n == sorryAxName
+/-- Record `i`, a theorem's value read from its file. -/
+def recordRead {μ : Type → Type} [CheckerIO μ] (ds : Array Declaration)
+    (sp : Frontend.Olean.Roots) (values : Array Frontend.Olean.ModRef)
+    (c : Frontend.Olean.ValueCache) (i : Nat) :
+    μ (Frontend.Olean.ValueCache × Except (CheckError × Nat) Declaration) :=
+  match ds[i]? with
+  | some (.thmDecl cv (.bvar code)) => do
+    match ← Frontend.Olean.readValue sp values c code with
+    | (c, .error e) => pure (c, .error (e, i))
+    | (c, .ok v) => pure (c, .ok (.thmDecl cv v))
+  | some d => pure (c, .ok d)
+  | none => pure (c, .error (.internal "the axioms' check: no such record", i))
 
-/-- **A non-standard axiom's record.** -/
-def nonStdAxiom : Declaration → Bool
-  | .axiomDecl cv => nonStdAxiomName cv.name
-  | _ => false
+/-- **The axioms' check of an `--olean` run** (`Cached.axiomRule`), which reads the values of the
+theorems it reaches. -/
+def axiomRuleG {μ : Type → Type} [CheckerIO μ] (cfg : Cached.Config) (ds : Array Declaration)
+    (sp : Frontend.Olean.Roots) (values : Array Frontend.Olean.ModRef) :
+    μ (Except (CheckError × Nat) Unit) :=
+  if cfg.allowAxioms then do
+    let (_, r) ← Cached.axiomRuleGo (Cached.declIndex ds) natOpPinSets (recordRead ds sp values)
+      builtinNames {} {}
+    pure r
+  else pure (.ok ())
+
+/-- **A closure's check**: every record's (`checkOleansG`), then the axioms' (`axiomRuleG`). -/
+def checkClosureG {μ : Type → Type} [CheckerIO μ] (cfg : Cached.Config)
+    (pace : Pace) (t0 tIndex tParse jobs : Nat) (sp : Frontend.Olean.Roots)
+    (values : Array Frontend.Olean.ModRef) {ds : Array Declaration} {justify : Option Env}
+    (J : Jobs cfg ds justify) : μ (Except (CheckError × Nat) Unit) := do
+  match ← checkOleansG cfg pace t0 tIndex tParse jobs sp values J with
+  | .error e => pure (.error e)
+  | .ok () => axiomRuleG cfg ds sp values
 
 /-! ## A use of `sorryAx` that nothing declares
 
@@ -201,25 +225,20 @@ and at a compared challenge, whose holes no check reads. -/
 /-- The error at a constant no record declares before its use. -/
 def undeclaredSorry : CheckError := .invalid s!"unknown constant {sorryAxName}"
 
-/-- `sorryAx`'s declaration. -/
-def declaresSorry : Declaration → Bool
-  | .axiomDecl cv => cv.name == sorryAxName
-  | _ => false
-
 /-- **A failed check's error**: a decline at a record `i` that uses a `sorryAx` no earlier record
 declares is a reject (`uses`, what a record mentions). -/
 def checkFailure (uses : Declaration → Array Name) (ds : Array Declaration) (e : CheckError)
     (i : Nat) : CheckError :=
   match e with
   | .notImplemented _ =>
-    if (ds[i]?.any fun d => (uses d).contains sorryAxName) && !(ds.extract 0 i).any declaresSorry
+    if (ds[i]?.any fun d => (uses d).contains sorryAxName) && !(ds.extract 0 i).any Cached.declaresSorry
     then undeclaredSorry else e
   | _ => e
 
 /-- **The first record of a challenge that uses `sorryAx` before it is declared**: no hole, but a
 use of an unknown constant. -/
 def firstUndeclaredSorry (uses : Declaration → Array Name) (ds : Array Declaration) : Option Nat :=
-  (ds.extract 0 (ds.findIdx declaresSorry)).findIdx? fun d => (uses d).contains sorryAxName
+  (ds.extract 0 (ds.findIdx Cached.declaresSorry)).findIdx? fun d => (uses d).contains sorryAxName
 
 /-- **The verdict of a run**: the line and the exit code, from the fold's result; `uses` is what
 a record mentions (`checkFailure`), and `note` is appended to an accept's count (`axiomNote`). -/
@@ -401,7 +420,7 @@ def checkMainG {μ : Type → Type} [CheckerIO μ] (input : Input) (cfg : Cached
       -- the portable handle.
       -- The records' frozen index, the last step of the parse phase.
       let tIndex ← clockMs
-      let J ← CheckerIO.liftIO (Jobs.build cfg.allowAxioms decls)
+      let J ← CheckerIO.liftIO (Jobs.build cfg decls)
       -- The heartbeat's first line (`--progress`): the parse is done,
       -- and the check phase is about to start on this many records.  It
       -- prints its own lines (`checkDeclsIO`), and the summary closes
@@ -419,7 +438,7 @@ def checkMainG {μ : Type → Type} [CheckerIO μ] (input : Input) (cfg : Cached
           checkDeclsIO cfg (← IO.getStderr) pace t0 tIndex tParse jobs J rfl
         verdictG modeTag parsed.size t0 decls (match verdict with
           | .ok _ => .ok ()
-          | .error e => .error e) (note := Cached.axiomNote cfg (parsed.any nonStdAxiom))
+          | .error e => .error e) (note := Cached.axiomNote cfg (parsed.any Cached.nonStdAxiom))
       | some (_, rd) =>
         -- the values no check reads, read once (task #651): a malformed one fails the run
         match ← Frontend.Olean.readOtherValues rd.roots rd.values {} decls.toList
@@ -431,8 +450,8 @@ def checkMainG {μ : Type → Type} [CheckerIO μ] (input : Input) (cfg : Cached
         -- the theorems' values are read in their checks, on the search path with the
         -- closure's roots resolved, and what the read kept of the merge is dropped here
         verdictG modeTag parsed.size t0 decls
-          (← checkOleansG cfg pace t0 tIndex tParse jobs rd.roots rd.values J)
-          (note := Cached.axiomNote cfg (parsed.any nonStdAxiom)) (uses := usedOf src)
+          (← checkClosureG cfg pace t0 tIndex tParse jobs rd.roots rd.values J)
+          (note := Cached.axiomNote cfg (parsed.any Cached.nonStdAxiom)) (uses := usedOf src)
 
 /-- **An exit 0 is the fold's accept**: the verdict's code is 0 only on an `.ok`. -/
 theorem verdictG_ok {modeTag : String} {size t0 : Nat} {decls : Array Declaration} {who note : String}

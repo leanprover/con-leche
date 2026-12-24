@@ -470,6 +470,8 @@ ConLeche.propextName
 
 # ConLeche.Kernel.TrustAxioms — the trust-axiom pins (constants)
 ConLeche.boolCvA
+ConLeche.computedAxiomMsg
+ConLeche.computedName
 ConLeche.nativeAxiomTactic?
 ConLeche.nonStdAxiomMsg
 ConLeche.ofReduceBoolA
@@ -505,6 +507,10 @@ ConLeche.reduceNatDeclPin
 ConLeche.strFootprint
 ConLeche.pinFootprint
 ConLeche.ofListFootprint
+
+# ConLeche.Kernel.Install — the names of the constants the checker computes with (constants), read once per run with `--allow-axioms` (`Cached.axiomRule`)
+ConLeche.builtinNames
+ConLeche.certifiedNames
 
 # ConLeche.Modular — a record's statement (one match on the record's kind, the constant's value dropped, nothing walked), once per hole by the compared run (`Driver.cmpRecord`, `chalRecord`)
 
@@ -657,7 +663,6 @@ ConLeche.RecRule.iotaParams
 ConLeche.annEq
 ConLeche.annIdent
 ConLeche.annIdentVal
-ConLeche.annWitness
 ConLeche.autoParamName
 ConLeche.iotaFrame
 ConLeche.listRel

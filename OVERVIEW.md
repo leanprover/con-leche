@@ -17,7 +17,8 @@ format, or compiled modules from their `.olean` files.
 
 Only a run that exits with code 0 in the default mode (`--verified`),
 and without `--allow-axioms`, carries the guarantee of
-[§1](#1-what-is-proved).
+[§1](#1-what-is-proved). With `--allow-axioms`, a conditional guarantee
+holds for some runs ([§8](#what-an-accept-with-allowed-axioms-shows)).
 
 ### Building
 
@@ -182,7 +183,9 @@ A `Nat` of 2^63 or more is stored as a big number:
 * `--allow-axioms`: accept every well-formed axiom, whatever it states,
   `sorryAx` included ([§8](#8-axioms)). Use it when something else
   checks which axioms are allowed, for example a comparator; ConLeche
-  does not in this mode. The theorems do not cover such a run. Its
+  does not in this mode. What such a run shows of a declaration depends
+  on the axioms behind it
+  ([§8](#what-an-accept-with-allowed-axioms-shows)). Its
   verdict line names the option after the mode, and says whether the
   checked input declares non-standard axioms, but not which:
   `accepted 14 declarations, with non-standard axioms (--verified --allow-axioms)`.
@@ -240,7 +243,10 @@ con-leche: axiom ax justified by the solution
 
 A hole that the solution does not justify is a rejection (exit 1), with
 the reason. This is so with `--allow-axioms` too: the option only lets the
-solution fill a hole with an axiom, or with `sorry`.
+solution fill a hole with an axiom, or with `sorry`. In a challenge, `sorry`
+is a hole and nothing else: a declaration that uses it in its type but not in
+its value is declined, with the option or without it. (With the option, the
+modular modes accept it if the solution declares the same.)
 
 ### Checking module by module
 
@@ -480,7 +486,7 @@ whatever the model gives them. Their own declarations fix that meaning.
 
 * Where `C` declares `False.rec` as the prelude does
   (`DeclaresFalse`), `False` denotes the empty set
-  ([`IsModel.false_empty` in `ConLeche/Semantics/IsModelBasis.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Semantics/IsModelBasis.lean#L44)).
+  ([`IsModel.false_empty` in `ConLeche/Semantics/IsModelBasis.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Semantics/IsModelBasis.lean#L45)).
 * Where `C` declares `Eq`, `Eq.refl` and `Eq.rec` as the prelude does
   (`DeclaresEq`), `@Eq A a b` denotes the truth value of `a = b`
   (`IsModel.eq_eqv` in the same file).
@@ -561,11 +567,11 @@ file without assumptions about how the parser handles those lines.
 ### The checking function
 
 Every run calls one function on parsed declarations,
-[`checkDecls`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Decls.lean#L95-L97).
+[`checkDecls`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Decls.lean#L100-L102).
 It checks every declaration of `ds` in order, each against the
 environment of the declarations before it. It accepts no axiom other
 than the built-in ones, unless its configuration allows axioms (§8). The main theorem for this function is
-[`model_exists` in `ConLeche/Model/PureChecker.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/PureChecker.lean#L31-L36):
+[`model_exists` in `ConLeche/Model/PureChecker.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/PureChecker.lean#L40-L45):
 
 ```lean
 theorem model_exists (V : Type w) [SetTheory V]
@@ -581,7 +587,7 @@ not allow axioms, and for every pin list, so consistency does not depend
 on them:
 
 * `cfg` is the checker's configuration
-  ([`Config`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Config.lean#L25-L35)):
+  ([`Config`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Config.lean#L25-L36)):
   the mode (§3); `maxNatSize`, the largest `Nat` numeral, in bytes,
   that the checker takes in or computes (§6), where a larger numeral
   only makes it reject; `loopPartialEval`, whether loops are partially
@@ -592,7 +598,7 @@ on them:
   binary runs at `natOpPinSets`.
 
 A second theorem describes how the accepted declarations are stored.
-[`checkDecls_consts` in `ConLeche/Model/StreamConsts.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/StreamConsts.lean#L213-L219)
+[`checkDecls_consts` in `ConLeche/Model/StreamConsts.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/StreamConsts.lean#L214-L220)
 says that if `checkDecls` accepts `ds`, then every definition, theorem and
 opaque of `ds`, and every axiom other than `sorryAx` and `Quot.sound`
 ([`Declaration.Declares`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/StreamConsts.lean#L84-L90)),
@@ -613,9 +619,9 @@ For two lean4export files,
 says that if `--compare -- <c> <s>` can exit 0, the run read the file
 `c`, the file parses, and its records have a model. The corresponding
 theorem for the checking functions is
-[`solution_model_exists`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Solution.lean#L124-L130):
+[`solution_model_exists`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Solution.lean#L133-L139):
 if `checkDecls` accepts the solution's records, and
-[`checkChallenge`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Decls.lean#L103-L105)
+[`checkChallenge`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Decls.lean#L108-L110)
 accepts the challenge's records with them, the challenge's records
 have a model.
 
@@ -705,7 +711,7 @@ is outside the family.
 
 The run theorems rest on a theorem about a sequence of modules
 `dev : Nat → Module`,
-[`modular_isModel` in `ConLeche/Model/Modular/IsModel.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Modular/IsModel.lean#L64-L70).
+[`modular_isModel` in `ConLeche/Model/Modular/IsModel.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Modular/IsModel.lean#L49-L55).
 If every module up to `i` passes the local checks (`LocalOk`,
 `ConLeche/Modular.lean`), then every such module has a model of its
 own constants. Its model assigns each name in its context the value
@@ -715,7 +721,7 @@ assigned by the module from which it reads that name.
 
 The theorems use Lean's three standard axioms, `propext`,
 `Classical.choice` and `Quot.sound`, and no other. The
-[axiom pin in `tests/ConLecheTests/Axioms.lean`](https://github.com/leanprover/con-leche/blob/master/tests/ConLecheTests/Axioms.lean#L126-L130)
+[axiom pin in `tests/ConLecheTests/Axioms.lean`](https://github.com/leanprover/con-leche/blob/master/tests/ConLecheTests/Axioms.lean#L135-L139)
 checks this with `#print axioms` guards under `lake test` (§8).
 
 ## 2. From the binary to the theorem
@@ -757,7 +763,7 @@ execute the code as written. Under those assumptions, an exit 0 of the
 binary is an outcome covered by the IO model.
 
 For the default lean4export invocation,
-[`runArgs_accept`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Driver/Main.lean#L338-L342)
+[`runArgs_accept`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Driver/Main.lean#L408-L412)
 connects exit 0 in the model to parsing the snapshot's bytes and
 acceptance by the declaration fold. The run theorems in §1 give the
 corresponding statements for the covered argument lists.
@@ -768,7 +774,7 @@ The stream parser produces declaration records for the checker. Its
 parallel path processes windows of lines and falls back to serial parsing
 when necessary; the result of each window carries evidence that it
 advances the serial parse. Thus
-[`checkMainG_ndjson_accept`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/CheckMain.lean#L465-L470)
+[`checkMainG_ndjson_accept`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/CheckMain.lean#L484-L489)
 relates an accepted stream run to parsing the file as a whole and
 accepting its records.
 
@@ -807,8 +813,9 @@ proofs import them.
 
 The driver can check records in parallel. It first builds an index of the
 records, then checks each record against a view that exposes only earlier
-declarations. Results are collected in record order. If all jobs pass,
-[`checkDecls_of_jobs`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/StreamIndex.lean#L531-L536)
+declarations. Results are collected in record order. If all jobs pass, and
+with `--allow-axioms` the check of what the checker computes with (§8) does,
+[`checkDecls_of_jobs`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/StreamIndex.lean#L531-L537)
 gives acceptance by the sequential fold `checkDecls`.
 
 ### From the fold to a model
@@ -821,9 +828,10 @@ The proof connects the executable checker to the model in stages:
   correspond to steps of the memo-free checker in
   `ConLeche/Kernel/`.
 * The model proof carries its environment invariant along the run
-  ([`declsRun_model`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/DeclsRun.lean#L48-L51)).
-  In particular, [`checkDecls_sound`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/MainC.lean#L48-L50)
-  gives a model for an environment accepted in verified mode.
+  ([`pureRun_model`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Fold.lean#L1004-L1007)).
+  In particular, [`checkDecls_sound`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/MainC.lean#L54-L56)
+  gives a model for an environment accepted in verified mode, without
+  `--allow-axioms`.
 * `ConLeche/Semantics/` proves the laws of the evaluation over the
   set-theory interface; `ConLeche/SetModel/` supplies the set
   constructions for inductive types. The invariant's model of the
@@ -1178,7 +1186,7 @@ generated one only after a reduction by its own recursor is rejected.
 The input must contain recursor records; the official kernel generates its own.
 The checker also verifies that the recursors' minor premises describe the
 constructors as required by the theorem's ι equations
-([`blockReadsOk` in `ConLeche/Kernel/Inductives/IotaRead.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Inductives/IotaRead.lean#L212)).
+([`blockReadsOk` in `ConLeche/Kernel/Inductives/IotaRead.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Inductives/IotaRead.lean#L202)).
 
 A type former may be declared at a type that reduces to a telescope, such as
 `def MyType := Type` followed by `inductive S : MyType`. The environment keeps
@@ -1424,7 +1432,7 @@ how it handles compiler-trust declarations.
 ### Standard axioms and `sorryAx`
 
 The checker accepts `propext` and `Classical.choice` after checking their
-[pinned types and prerequisite inductive shapes](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/StdAxioms.lean#L185-L214).
+[pinned types and prerequisite inductive shapes](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/StdAxioms.lean#L173-L202).
 Both are true in the set model: `propext` by extensionality of
 propositions and `Classical.choice` by choice. `Quot.sound` belongs to
 the pinned `Quot` block.
@@ -1445,9 +1453,8 @@ state anything, `False` included, and can stand for data. `sorryAx` is one
 of these axioms: the checker installs it, and declarations can use it. An
 axiom whose type is ill-formed is still rejected.
 
-The theorems of §1 do not cover a run with this option. An accept says that
-every declaration checks against the axioms the input declares. Whether
-those axioms are acceptable is for the caller to decide.
+An accept says that every declaration checks against the axioms the input
+declares. Whether those axioms are acceptable is for the caller to decide.
 
 The option does not cover the names whose constants the checker computes
 with. A declaration at one of these names must pass the checks that certify
@@ -1462,6 +1469,63 @@ An axiom at the name of a pinned basis declaration (`Nat`, `Eq`, `False`,
 `Empty`, `Quot` and their constructors and recursors) is refused as well. So
 is a pinned axiom, standard or compiler-trust, whose type differs from the
 pin.
+
+What the checker computes with must not rest on an axiom of the input
+either. If a declaration at one of these names depends on a non-standard
+axiom, or if one that the certificates of these operations use does, the run
+is declined, and the message names the operation and the axiom
+([`axiomRule`](ConLeche/Cached/AxiomRule.lean)). The check looks at the whole
+input, wherever the axiom is declared. The modular modes do not make it.
+
+### What an accept with allowed axioms shows
+
+An axiom can be false, so an accepted input need not have a model as a
+whole. The theorems for `--allow-axioms` are about each declaration and the
+axioms it depends on, which are those that Lean's `#print axioms` lists.
+
+* **One input.**
+  [`IsModelWithAxioms`](ConLeche/IsModelWithAxioms.lean) says that a
+  declaration holds in the model if the type of every non-standard axiom it
+  depends on is non-empty there. Every input that `checkDecls` accepts has such a
+  model
+  ([`isModelWithAxioms_exists`](ConLeche/Model/PureChecker.lean)). The
+  theorems about runs are
+  [`json_isModelWithAxioms`](ConLeche/Model/IsModelJson.lean) for
+  `--allow-axioms -- <file>` and
+  [`oleans_isModelWithAxioms`](ConLeche/Model/IsModelOlean.lean) for
+  `--allow-axioms --olean --search-path=<dirs> -- <root>`.
+* **A challenge and its solution.**
+  [`IsModelOfSolved`](ConLeche/IsModelOfSolved.lean) says that a declaration of
+  the challenge holds if the axioms behind the holes it depends on have
+  non-empty types in the solution's model.
+  The theorems about runs are
+  [`compare_json_isModelOfSolved`](ConLeche/Model/IsModelCompare.lean) for
+  `--allow-axioms --compare -- <c> <s>` and
+  [`compare_oleans_isModelOfSolved`](ConLeche/Model/IsModelCompareOlean.lean)
+  for `--allow-axioms --olean --compare --trusted-search-path=<T>
+  --search-path=<D> -- <c> <s>`.
+
+No theorem covers `--allow-axioms` with the modular modes.
+
+An axiom assumes only that its type is non-empty. For the theorem,
+`axiom n : T` therefore says as much as an axiom `h : Nonempty T` followed by
+`opaque n : T := Classical.choice h`
+([`satisfiable_nonempty`](ConLeche/Semantics/IsModelBasis.lean)): of the value
+of `n`, only its membership in `T` is claimed. A later axiom that describes
+this value can be false in the model. After `axiom n : Nat` and
+`axiom h : n = 5`, nothing is claimed about what uses `h`. Declare an axiom
+together with its property instead, as an element of a subtype:
+`axiom n : {n : Nat // n = 5}`.
+
+The type of `sorryAx` is empty in
+every model, so nothing is claimed about a declaration that uses it.
+
+The proof needs that a declaration checks alike in the whole environment and
+in the part of it that rests on true axioms only.
+[`checkDecl_local`](ConLeche/Verify/Locality/Record.lean) shows this for every
+kind of declaration: the verdict depends on what the declaration mentions, and
+on nothing else in the environment. Its documentation lists what a certified
+operation reads besides.
 
 ### Compiler-trust declarations
 
@@ -1523,8 +1587,9 @@ in [`CheckerIO`](ConLeche/Frontend/CheckerIO.lean), and
 
 ### Runs and results
 
-The run theorems cover the exact argument forms listed in §1. They do not
-cover `--trusted`, `--allow-axioms` or the scheduler's own result (`--schedule`); the modular
+The run theorems cover the exact argument forms listed in §1, and with
+`--allow-axioms` those listed in §8. They do not
+cover `--trusted` or the scheduler's own result (`--schedule`); the modular
 theorem instead composes the graph check and module worker results (§2).
 A decline or rejection carries no soundness claim.
 
@@ -1759,7 +1824,7 @@ its treatment of input records:
 * In ordinary checking, non-standard axioms, uses of `sorryAx`, and proofs
   by `native_decide` or `bv_decide` are declined, subject to the exceptions
   in §8. `--allow-axioms` accepts them, except at the names the checker
-  computes with.
+  computes with, and declines an input whose axioms these constants depend on.
 * Well-founded `Nat` operations are accelerated only when their definitions
   match supported pins; a stream matching none is declined. The official
   kernel accelerates by name (§6).

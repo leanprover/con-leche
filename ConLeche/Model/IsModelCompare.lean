@@ -4,6 +4,10 @@ import ConLeche.Model.IsModelBridge
 import ConLeche.Model.IsModelJson
 import ConLeche.Verify.Driver.CompareJsonRun
 import ConLeche.Model.Solution
+import ConLeche.Model.Solution.WithAxioms
+import ConLeche.Model.GoodPart
+public import ConLeche.IsModelOfSolved
+import ConLeche.Verify.Frontend.Prepare
 import ConLeche.Verify.CompareInput
 import ConLeche.Verify.Frontend.Olean.Local
 import ConLeche.Verify.Driver.SeesMoves
@@ -65,5 +69,29 @@ theorem compare_json_isModel (V : Type w) [SetTheory V]
   obtain ⟨model, hm⟩ :=
     solution_model_exists V _ rfl rfl _ _ _ (by rw [hS]; rfl) (by rw [hC]; rfl)
   exact ⟨bC, rC, hbC, hpC, model, hm.anti fun _ => constantsOf_preparePrelude⟩
+
+/-- **An accepted JSON comparison, axioms allowed**: the solution has a model as far as its axioms
+allow, and the challenge one as far as the axioms behind its holes do.  The prelude's declarations,
+which are checked with both files', depend on none. -/
+theorem compare_json_isModelOfSolved (V : Type w) [SetTheory V] {c s : String} {fs : FS}
+    (h : ModelIO.CanGive (Driver.runArgs ["--allow-axioms", "--compare", "--", c, s]) fs 0) :
+    ∃ bC rC bS rS, fs.file c = some bC ∧ parseChunks [bC] = .ok rC ∧
+      fs.file s = some bS ∧ parseChunks [bS] = .ok rS ∧
+      ∃ modelS model, IsModelWithAxioms V modelS (· ∈ rS.decls.toList) ∧
+        IsModelOfSolved V modelS model (· ∈ rS.decls.toList) (· ∈ rC.decls.toList) := by
+  obtain ⟨_, _, h⟩ := h
+  obtain ⟨pre, bC, rC, bS, rS, env, hpre, hbC, hpC, hbS, hpS, hS, hC⟩ :=
+    Driver.runArgs_allow_compare_json_accept h
+  -- the declarations the preparation adds are the prelude's, of built-in constants
+  have inPrep : ∀ {ds : Array Declaration} d, d ∈ ds.toList → d ∈ (preparePrelude pre ds).toList :=
+    fun d hd => Array.mem_toList_iff.2
+      (Frontend.mem_preparePrelude (pre := pre) (Array.mem_toList_iff.1 hd))
+  have added : ∀ {ds : Array Declaration}, ∀ d ∈ (preparePrelude pre ds).toList, ¬ d ∈ ds.toList →
+      ∃ n ∈ d.names, n ∈ builtinNames := fun {ds} d hd hnd => by
+    obtain ⟨extra, hex, hperm⟩ := Frontend.preparePrelude_perm pre ds
+    exact builtinPreludeE_names hpre d
+      (hex d ((List.mem_append.mp (hperm.mem_iff.mp hd)).resolve_left hnd))
+  exact ⟨bC, rC, bS, rS, hbC, hpC, hbS, hpS,
+    isModelOfSolved_part V _ rfl rfl _ _ _ hS hC inPrep added inPrep added⟩
 
 end ConLeche

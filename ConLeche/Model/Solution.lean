@@ -1,15 +1,16 @@
 module
 
+import ConLeche.Semantics.DeclWF
 import ConLeche.Model.IndTier
 public import ConLeche.Model.Solution.Fold
 import ConLeche.IsModel
-import ConLeche.Model.Modular.Step
 import ConLeche.Model.Modular.Valid
 import ConLeche.Model.IsModelBridge
 import ConLeche.Verify.IsModelSide
 import ConLeche.Verify.IsModelRecords
 import ConLeche.Verify.Cached.Mates
 import ConLeche.Verify.Cached.PushChain
+import ConLeche.Verify.Cached.PureRun
 import ConLeche.Verify.Cached.DeclPushes
 
 public section
@@ -18,7 +19,7 @@ public section
 # A stream checked with a solution has a model
 
 The solution's accepted fold carries a covered model with every proof the point
-(`declsRun_proofs`); renamed to the input's level-parameter names (`renEnv`), the same values are a
+(`pureRun_model`); renamed to the input's level-parameter names (`renEnv`), the same values are a
 model of the renamed solution (`EnvModel.copyStmt`, `ProofLeaves.copies`).  The input's fold with
 the solution then carries a model (`sideFold`), and the records the fold checked have a model
 (`isModel_of_envModelS'`), which is a model of the input (`isModel_sideRecords`).  The step of an inductive block is the inductive tier's contract
@@ -34,6 +35,31 @@ universe w
 
 variable {V : Type w} [SetTheory V] {pins : List NatOpPinSet} {cfg : Config}
 
+/-- **A run with a solution carries a model**, where the solution's environment does and its tables
+are its structures'. -/
+theorem solvedRun_model {envS E : Env} {M : Name → List Nat → V} (hM : FoldInv V envS M)
+    (hnd : NodupNames envS)
+    (htS : ∀ t ∈ envS.tables, envS.findTable? t.structName = some t ∧
+      ∃ cv caps, envS.find? t.structName = some (.indInfo cv caps))
+    {mates : Std.HashMap Name (Array Name)} {ds : List Declaration}
+    (run : SolvedRun false pins ⟨mkFEnv envS, mates⟩ ds Env.empty E)
+    (hmat : ∀ pd ∈ ds, ∀ block nP, pd = .indDecl block nP → ∀ b ∈ block, ∀ b' ∈ block,
+      b'.name ∈ mates.getD b.name #[]) :
+    Nonempty (EnvModel V E) := by
+  obtain ⟨hPL, mS₀, hcovS₀, hNS₀, hagS⟩ := hM
+  have hPLS₀ : ProofLeaves envS mS₀.M := hPL.agree mS₀.wf fun n hn => (hagS n hn).symm
+  -- the renamed solution's model
+  obtain ⟨mS, hac, hcovS⟩ := EnvModel.copyStmt mS₀ hcovS₀ (renEnv_copies (Ef := E) hnd)
+    (renEnv_stmt E envS)
+  have hNS : NatFacts (renEnv E envS) := NatFacts.copies (renEnv_copies hnd) hNS₀
+  have hPLS : ProofLeaves (renEnv E envS) mS.M := by
+    rw [hac]; exact ProofLeaves.copies mS₀.wf (renEnv_copies hnd) hPLS₀
+  obtain ⟨mq, -⟩ := sideFold ConLeche.Model.indTier (envS := envS) rfl mS hcovS hNS
+    hPLS htS run rfl hmat (L := []) rfl List.nodup_nil Scoped.empty
+    EnvModel.base (lfpCover_empty EnvModel.base_lfpBlocks)
+    ⟨fun h => by rcases h with h | h | h <;> exact nomatch h⟩ (fun x hx => nomatch hx)
+  exact ⟨mq⟩
+
 /-- **An accepting run of the fold with a solution carries a model**: over any records `rs`,
 read with the solution's environment and `rs`'s record mates (`solutionOf`). -/
 theorem solution_envModel_run (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
@@ -44,37 +70,20 @@ theorem solution_envModel_run (hv : cfg.mode = .verified) (ha : cfg.allowAxioms 
       (0, mkFEnv Env.empty) (n, fe)) :
     Nonempty (EnvModel V fe.env) := by
   -- the solution's model
-  obtain ⟨nS, feS, runS, hfeS⟩ := checkDecls_run cfg hS
-  have runS' : DeclsRun cfg pins none (sideRecords none dsS).toList
-      (0, mkFEnv Env.empty) (nS, feS) := runS
-  let m₀ : EnvModel V Env.empty := EnvModel.base
-  have hcov₀ : LfpCover m₀ [] := lfpCover_empty EnvModel.base_lfpBlocks
-  have hN₀ : NatFacts Env.empty := ⟨fun h => by rcases h with h | h | h <;> exact nomatch h⟩
-  obtain ⟨mS₀, -, hcovS₀, hNS₀, hPLS₀⟩ := declsRun_proofs hv ha (ConLeche.Model.indTier) runS' rfl m₀ hcov₀ hN₀
-    (ProofLeaves.empty _)
-  subst hfeS
-  have hchS := declsRun_chain runS (PushChain.refl Env.empty)
-  have hndS : NodupNames feS.env := hchS.2.2.1 List.nodup_nil
-  have hfeS.env : feS.env = streamEnv (sideRecords none dsS).toList := by
-    rw [declsRun_env runS, ha]; rfl
-  have htS : ∀ t ∈ feS.env.tables, feS.env.findTable? t.structName = some t ∧
-      ∃ cv caps, feS.env.find? t.structName = some (.indInfo cv caps) := by
-    rw [hfeS.env]; exact fun t ht => stream_tables_mem (hfeS.env ▸ hndS) ht
+  obtain ⟨nS, feS, runS, -, rfl⟩ := checkDecls_run cfg hS
+  have hpure := (DeclsRun.pureRun hv runS rfl EnvWF.empty).1
+  rw [ha] at hpure
+  have hndS : NodupNames feS.env := (declsRun_chain runS (PushChain.refl _)).2.2.1 List.nodup_nil
+  have henv : feS.env = streamEnv (sideRecords none dsS).toList := by
+    rw [declsRun_env runS, installs_solutionOf]
+    show streamEnv _ Env.empty cfg.allowAxioms = _
+    rw [ha]
   -- the input's run
-  let JS : Solution := ⟨mkFEnv feS.env, recordMates rs⟩
-  have run' : DeclsRun cfg pins (some JS) rs.toList (0, mkFEnv Env.empty) (n, fe) :=
-    run
-  -- the renamed solution's model
-  obtain ⟨mS, hac, hcovS⟩ := EnvModel.copyStmt mS₀ hcovS₀ (renEnv_copies (Ef := fe.env) hndS)
-    (renEnv_stmt fe.env feS.env)
-  have hNS : NatFacts (renEnv fe.env feS.env) := NatFacts.copies (renEnv_copies hndS) hNS₀
-  have hPLS : ProofLeaves (renEnv fe.env feS.env) mS.M := by
-    rw [hac]; exact ProofLeaves.copies mS₀.wf (renEnv_copies hndS) hPLS₀
-  obtain ⟨mq, -⟩ := sideFold hv ha (ConLeche.Model.indTier) (JS := JS) (envS := feS.env) (Ef := fe.env) rfl mS hcovS hNS
-    hPLS htS run' rfl (fun pd hpd block nP he b hb b' hb' => by
-      subst he; exact recordMates_spec hpd hb hb') (L := []) rfl rfl List.nodup_nil Scoped.empty
-    m₀ hcov₀ hN₀ (fun x hx => nomatch hx)
-  exact ⟨mq⟩
+  have run' := DeclsRun.solvedRun hv run rfl EnvWF.empty
+  obtain ⟨MS, -, hMS⟩ := pureRun_model (V := V) ConLeche.Model.indTier hpure FoldInv.empty
+  refine solvedRun_model hMS hndS ?_ run' fun pd hpd block nP he b hb b' hb' => by
+    subst he; exact recordMates_spec hpd hb hb'
+  rw [henv]; exact fun t ht => stream_tables_mem (henv ▸ hndS) ht
 
 /-- **The input's environment, checked with a solution, carries a model.** -/
 theorem solution_envModel (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
@@ -82,7 +91,7 @@ theorem solution_envModel (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = fa
     (hS : checkDecls cfg pins dsS = .ok envS)
     (hC : checkDeclsWith cfg pins ds (some envS) = .ok env) :
     Nonempty (EnvModel V env) := by
-  obtain ⟨n, fe, run, hfe⟩ := checkDecls_run cfg hC
+  obtain ⟨n, fe, run, -, hfe⟩ := checkDecls_run cfg hC
   exact hfe ▸ solution_envModel_run hv ha hS run
 
 /-- **A stream checked with a solution has a model.** -/

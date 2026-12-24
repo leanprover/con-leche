@@ -1068,7 +1068,7 @@ block's auxiliary recursor reads the minor premises of its own motive,
   the constants of $D$
   #src("whitepaper/Fragment/Main.lean", 46, 47)[have a model in it]:
   $ exists M. thin M "is a model of the constants of" D $
-  (#src("ConLeche/Model/PureChecker.lean", 31, 36)[con-leche's main theorem]).
+  (#src("ConLeche/Model/PureChecker.lean", 40, 45)[con-leche's main theorem]).
 ] <thm:accepted-model>
 
 #proof[
@@ -1111,7 +1111,7 @@ block's auxiliary recursor reads the minor premises of its own motive,
   #src("whitepaper/Fragment/Main.lean", 76, 79)[no constant of the input has type $I$],
   a theorem among them; this follows from
   #src("whitepaper/Fragment/Main.lean", 59, 62)[any model of constants that include $I$'s recursor]
-  (#src("ConLeche/Semantics/IsModelBasis.lean", 136, 137)[as in con-leche]).
+  (#src("ConLeche/Semantics/IsModelBasis.lean", 137, 138)[as in con-leche]).
   In the environment the input ends in,
   #src("whitepaper/Fragment/Main.lean", 89, 91)[no closed term $e$ has] $tack e => I$.
 ] <cor:consistency>
@@ -1142,7 +1142,7 @@ block's auxiliary recursor reads the minor premises of its own motive,
   corollary can read off the declarations' own clauses that `False`
   denotes the empty set and `Eq` equality, in every model of the
   input (#overview(1)); and its acceptance is the run of a program,
-  #src("ConLeche/Model/Fold.lean", 928, 933)[the declaration fold],
+  #src("ConLeche/Model/Fold.lean", 984, 987)[the declaration fold],
   rather than a relation, so a bridge theorem turns each accepting
   run into the derivations §3 and §4 consume (@sec:left-out). The
   argument in between is the one above.

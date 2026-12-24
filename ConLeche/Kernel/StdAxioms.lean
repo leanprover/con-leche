@@ -30,12 +30,6 @@ namespace ConLeche
 open Name (anonymous)
 open BasisDSL
 
-/-- The name `propext`. -/
-def propextName : Name := anonymous |>.str "propext"
-
-/-- The name `Classical.choice`. -/
-def choiceName : Name := (anonymous |>.str "Classical") |>.str "choice"
-
 /-- The name `Iff`. -/
 def iffName : Name := anonymous |>.str "Iff"
 
