@@ -503,8 +503,10 @@ def calleesGo (find? : Name → Option ConstantInfo) (e : Expr) :
 
 /-- Add names to the hot definitions.  A definition without λs, an instance say, is evaluated
 once and its value then found in the memo, so its own normalisation gains nothing: the
-definitions in its value become hot with it, transitively. -/
-partial def hotClosure (find? : Name → Option ConstantInfo) (hot : Std.HashMap Name Unit) : List Name → Std.HashMap Name Unit
+definitions in its value become hot with it, transitively.  A least
+fixed point: a stream's definitions are finitely many, but `find?` is any function here. -/
+def hotClosure (find? : Name → Option ConstantInfo) (hot : Std.HashMap Name Unit) :
+    List Name → Std.HashMap Name Unit
   | [] => hot
   | c :: cs =>
     if hot.contains c then hotClosure find? hot cs else
@@ -516,6 +518,7 @@ partial def hotClosure (find? : Name → Option ConstantInfo) (hot : Std.HashMap
         hotClosure find? hot (r.fold (fun cs c _ => c :: cs) cs)
       else hotClosure find? hot cs
     | _ => hotClosure find? hot cs
+partial_fixpoint
 
 /-- The definitions a normalised body mentions are hot. -/
 def markHotM (find? : Name → Option ConstantInfo) (e : Expr) : CheckCM Unit := do

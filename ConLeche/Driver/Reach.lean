@@ -841,7 +841,7 @@ def validateCtx (ds : Array Declaration) (hs : Array Name) (allowAxioms : Bool :
 
 /-- **Is a statement's type a proposition**, by the kernel's inference at `fe`. -/
 def typeIsPropC (fe : FEnv) (cv : ConstantVal) : CheckCM Bool := do
-  let jsty ← inferI .verified fe false checkFuel false 0 cv.type
+  let jsty ← inferI .verified fe false false 0 cv.type
   let u ← opSIxC .verified fe 0 jsty
   pure (Level.isEquiv u .zero)
 

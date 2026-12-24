@@ -6,6 +6,7 @@ public import ConLeche.Kernel.CheckerBase
 public import ConLeche.Verify.Cached.Grind
 import ConLeche.Verify.IndFrame
 import ConLeche.Verify.Cached.SimCS
+import ConLeche.Verify.Cached.DiscC5
 import ConLeche.Verify.Cached.Erase
 import ConLeche.Verify.InstLevels
 import ConLeche.Verify.Inductives.NestContInv

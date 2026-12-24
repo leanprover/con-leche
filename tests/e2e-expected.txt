@@ -3319,7 +3319,7 @@
 # shortcut `defeqSpine` compares the arguments last to first, as official
 # `is_def_eq_args`: `1 =?= 2` fails at once and both sides unfold.  (Until
 # task #353 it compared them first to last, decided `M+1 =?= M` by unary
-# succ descent and exhausted checkFuel: exit 3.)  Official accepts.
+# succ descent and exhausted the recursion budget there was then: exit 3.)  Official accepts.
 0 spine_arg_order.ndjson
 # natmul_deep_major.ndjson (cause B): `st 0 1 = st (W*200033) 1` by rfl.
 # From the challenges PeriodicGroup (`OAI.SourceBurnside.RawNumberPrep.
@@ -3328,9 +3328,8 @@
 # `OAI.MatchingFPRAS.ExecutableEstimator.upperRealizer` has the same
 # cause).  ι on `List.replicate (W*200033) false` whnfs its major, a
 # 200033-deep whnf/reduceNat first-argument recursion, which official
-# performs on its native stack.  Since task #353 checkFuel covers it
-# (500000; since #354 effectively unbounded), so con-leche does too and
-# accepts.  (At the old 100000: exit 3.)
+# performs on its native stack.  So does con-leche, and accepts.
+# (Exit 3 while the recursion had a budget of 100000, until task #353.)
 0 natmul_deep_major.ndjson
 # --- task #353, official's `eagerReduce` flag (`m_eager_reduce`).
 # eager_open_nat.ndjson: `@id (Nat.ble (x*0 + 1000000) 999999 = false)

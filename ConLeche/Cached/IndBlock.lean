@@ -14,7 +14,7 @@ their conses are (`consBlockIndsF`, `consSumCtorsF`, `consBlockCtorsF`), and of 
 (`checkBlockClasses`, `GenRec.lean`, with `classRead`, `ClassRead.lean`,
 and the major's resolution, `RecCheck.lean`): monomorphic `CheckCM`
 definitions at a mode and an environment index, calling the cached core
-(`inferI`, `defeqI`, … at `checkFuel`) directly and the cached walks of
+(`inferI`, `defeqI`, …) directly and the cached walks of
 `ConLeche/Cached/ExprOpsC.lean` (`openPisAtFvarsC`, `constsResolveFC`,
 `getAppArgsC`, `instantiate1C`, `replaceFVarsC`, `nestOccC`,
 `instPisWithC`) where the specification runs the plain ones, and the
@@ -79,7 +79,7 @@ def checkBlockDomsAtC (fe : FEnv) (off : Nat) (fvs doms : List Expr) : Nat → C
   | j + 1 => do
     let a ← unwrapOr fvs[j]? (.internal "block: domain index")
     let b ← unwrapOr doms[j]? (.internal "block: domain index")
-    unless ← defeqI mode fe false checkFuel (off + j) a.fvarTypeD b do
+    unless ← defeqI mode fe false (off + j) a.fvarTypeD b do
       throw (.invalid "parameters of all inductive datatypes must match")
     checkBlockDomsAtC fe off fvs doms j
 
@@ -120,7 +120,7 @@ def checkStructDomsAtC (fe : FEnv) (off : Nat) (fvs doms : Array Expr) : Nat →
   | j + 1 => do
     let a ← unwrapOr fvs[j]? (.internal "direct structure: domain index")
     let b ← unwrapOr doms[j]? (.internal "direct structure: domain index")
-    unless ← defeqI mode fe false checkFuel (off + j) a.fvarTypeD b do
+    unless ← defeqI mode fe false (off + j) a.fvarTypeD b do
       throw (.notImplemented "direct structure: binder domain mismatch")
     checkStructDomsAtC fe off fvs doms j
 
@@ -130,8 +130,8 @@ def checkStructFieldSortsC (fe : FEnv) (isProp large : Bool) (s : Level) (nP : N
   | 0 => pure ()
   | j + 1 => do
     let fv ← unwrapOr fvs[j]? (.internal "direct sum: field index")
-    let ty ← inferI mode fe false checkFuel false (nP + j) fv.fvarTypeD
-    let u ← ensureSortI mode fe false checkFuel (nP + j) ty
+    let ty ← inferI mode fe false false (nP + j) fv.fvarTypeD
+    let u ← ensureSortI (cachedFns mode fe false) (nP + j) ty
     if !isProp then
       unless Level.leq u s do
         throw (.invalid "a constructor field lives in a larger universe than its inductive type")
@@ -331,7 +331,7 @@ def targetMajorOfC (fe : FEnv) (p : BlockShape) (pfvs fvs : List Expr) (mty : Ex
 def targetPinTysC (fe : FEnv) (d : Nat) : List Expr → CheckCM Unit
   | [] => pure ()
   | x :: xs => do
-    let _ ← inferI mode fe false checkFuel false d x
+    let _ ← inferI mode fe false false d x
     targetPinTysC fe d xs
 
 /-- The cached `targetMajorPins`. -/

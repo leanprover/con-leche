@@ -91,18 +91,18 @@ theorem LRes.refl {A : Nat → Prop} {e : Expr} {s : CState} (hs : CSOK mode eag
 
 /-- **The hypothesis on the loop's entry points one level down.**  `whnfCore` also runs before a
 recursor is specialised, on closed terms alone, and does what it does outside the loop if none is. -/
-structure LSim (eager : Bool) (env : Env) (f : Nat) : Prop where
+structure LSim (eager : Bool) (env : Env) (r₀ : CoreFnsC) : Prop where
   core : ∀ {s s' : CState} {d : Nat} {e v : Expr}, CSOK .verified eager env s →
     (Hot s ∨ isOpen e = false) → LTm s.loops.specs d e →
-    whnfCoreI .verified (mkFEnv env) eager f .loops d e s = .ok (v, s') →
+    r₀.whnfCore .loops d e s = .ok (v, s') →
     LRes .verified eager env AnyArgs e v s s' ∧
-      (¬ Hot s' → whnfCoreI .verified (mkFEnv env) eager f .full d e s = .ok (v, s'))
+      (¬ Hot s' → r₀.whnfCore .full d e s = .ok (v, s'))
   inn : ∀ {s s' : CState} {d : Nat} {e v : Expr}, CSOK .verified eager env s → Hot s →
-    LTm s.loops.specs d e → whnfInI .verified (mkFEnv env) eager f d e s = .ok (v, s') →
+    LTm s.loops.specs d e → r₀.whnfIn d e s = .ok (v, s') →
     LRes .verified eager env (· = 0) e v s s' ∧
       (e.looseBVarsBounded 0 = true → FinalOK .verified eager env s'.loops.specs v)
   rule : ∀ {s s' : CState} {d : Nat} {e v : Expr}, CSOK .verified eager env s → Hot s →
-    LTm s.loops.specs d e → whnfRuleI .verified (mkFEnv env) eager f d e s = .ok (v, s') →
+    LTm s.loops.specs d e → r₀.whnfRule d e s = .ok (v, s') →
     LRes .verified eager env AnyArgs e v s s'
 
 /-! ## Terms with a constant at the head -/
@@ -359,11 +359,11 @@ theorem majorToCtor_stuck {M m : Expr}
   | v@(.ctor m ..) => v.OK env ∧ SpecOK S m 0 ∧ P (unspec S m)
   | .stuck _ => True
 
-variable {f : Nat}
+variable {r₀ : CoreFnsC}
 
-theorem rescueInLoop_run (ih : SSimC .verified eager env f) {major : Expr} {v : MajorView}
+theorem rescueInLoop_run (ih : SSimC .verified eager env r₀) {major : Expr} {v : MajorView}
     {s s' : CState} (hs : CSOK .verified eager env s) (he : LTm s.loops.specs d major)
-    (h : rescueInLoopI .verified (mkFEnv env) eager f d n isK rules major s = .ok (v, s')) :
+    (h : rescueInLoopI .verified (mkFEnv env) r₀ d n isK rules major s = .ok (v, s')) :
     LStep .verified eager env s s' ∧ v.OK env ∧ LTm s'.loops.specs d v.expr ∧
       (major.looseBVarsBounded 0 = true → v.expr.looseBVarsBounded 0 = true) ∧
       majorToCtor .verified (pureFns .verified eager env) env d n isK rules
@@ -831,10 +831,10 @@ theorem viewOK_closed {P : Expr → Prop} {v : MajorView} (hOK : v.OK env)
   | stuck => trivial
 
 /-- **The preparation of a major premise inside `whnf`'s loop.** -/
-theorem prepareInLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env f)
-    (il : LSim eager env f) {major : Expr} {v : MajorView} {s s' : CState}
+theorem prepareInLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀)
+    (il : LSim eager env r₀) {major : Expr} {v : MajorView} {s s' : CState}
     (hs : CSOK .verified eager env s) (hh : Hot s) (he : LTm s.loops.specs d major)
-    (h : prepareInLoopI .verified (mkFEnv env) eager f d n isK rules major s = .ok (v, s')) :
+    (h : prepareInLoopI .verified (mkFEnv env) r₀ d n isK rules major s = .ok (v, s')) :
     LStep .verified eager env s s' ∧ ViewOK env s'.loops.specs
       (PrepLe eager env s.loops.natVar n isK rules (unspec s.loops.specs major)) v := by
   have hE := hs.loops.lits hh

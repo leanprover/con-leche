@@ -48,31 +48,30 @@ variable {mode : CheckMode} {eager : Bool}
 
 @[conleche_grind =] theorem CoreAt.full_inLoops : CoreAt.full.inLoops = false := rfl
 
-/-- The cached conditional simulation at fuel `f`: every cached entry point simulates the corresponding pure entry point on
-well-scoped inputs.  Declared here so the per-body walks can
-take it as their induction hypothesis; the knot batch proves it at
-every fuel. -/
-structure SSimC (mode : CheckMode) (eager : Bool) (env : Env) (f : Nat) : Prop where
+/-- The cached conditional simulation at the entry points `r₀`: each simulates the
+corresponding pure entry point on well-scoped inputs.  Declared here so the per-body walks can
+take it as their induction hypothesis; the knot proves it of the least fixed point. -/
+structure SSimC (mode : CheckMode) (eager : Bool) (env : Env) (r₀ : CoreFnsC) : Prop where
   whnfCore : ∀ {c : Bool} {s₀ : CState} {d : Nat} {i : Expr} {e : Expr},
     CSOK mode eager env s₀ → RelC i e → Expr.WScoped d e →
     SimC mode eager env s₀ (RelEC d)
-      (whnfCoreI mode (mkFEnv env) eager f (.ofCheap c) d i)
+      (r₀.whnfCore (.ofCheap c) d i)
       ((pureFns mode eager env).whnfCore c d e)
   whnf : ∀ {s₀ : CState} {d : Nat} {i : Expr} {e : Expr},
     CSOK mode eager env s₀ → RelC i e → Expr.WScoped d e →
     SimC mode eager env s₀ (RelEC d)
-      (whnfI mode (mkFEnv env) eager f d i)
+      (r₀.whnf d i)
       ((pureFns mode eager env).whnf d e)
   infer : ∀ {s₀ : CState} {d : Nat} {i : Expr} {e : Expr},
     CSOK mode eager env s₀ → RelC i e → Expr.WScoped d e →
     SimC mode eager env s₀ (RelEC d)
-      (inferI mode (mkFEnv env) eager f false d i)
+      (r₀.infer false d i)
       ((pureFns mode eager env).infer d e)
   defeq : ∀ {s₀ : CState} {d : Nat} {i j : Expr} {a b : Expr},
     CSOK mode eager env s₀ → RelC i a → RelC j b →
     Expr.WScoped d a → Expr.WScoped d b →
     SimC mode eager env s₀ RelVC
-      (defeqI mode (mkFEnv env) eager f d i j)
+      (r₀.defeq d i j)
       ((pureFns mode eager env).defeq d a b)
   /-- the eager slot (task #353): the eager tower's comparison, under
   its own memos, simulates the pure eager slot -/
@@ -80,25 +79,15 @@ structure SSimC (mode : CheckMode) (eager : Bool) (env : Env) (f : Nat) : Prop w
     CSOK mode eager env s₀ → RelC i a → RelC j b →
     Expr.WScoped d a → Expr.WScoped d b →
     SimC mode eager env s₀ RelVC
-      (defeqEI mode (mkFEnv env) eager f d i j)
+      (r₀.defeqE d i j)
       ((pureFns mode eager env).defeqE d a b)
   /-- the io slot (task #172 B4): the memoized knot's `inferIO` entry
   simulates the pure io-slot family -/
   inferIO : ∀ {s₀ : CState} {d : Nat} {i : Expr} {e : Expr},
     CSOK mode eager env s₀ → RelC i e → Expr.WScoped d e →
     SimC mode eager env s₀ (RelEC d)
-      (inferI mode (mkFEnv env) eager f true d i)
+      (r₀.infer true d i)
       ((pureFns mode eager env).inferIO d e)
-
-/-- The base case: fuel `0` throws everywhere. -/
-theorem ssimC_zero (env : Env) : SSimC mode eager env 0 := by
-  exact
-    { whnfCore := fun _ _ _ => by rw [whnfCoreI.eq_def]; exact SimC.throw
-      whnf := fun _ _ _ => by rw [whnfI.eq_def]; exact SimC.throw
-      infer := fun _ _ _ => by rw [inferI.eq_def]; exact SimC.throw
-      defeq := fun _ _ _ _ _ => by rw [defeqI.eq_def]; exact SimC.throw
-      defeqE := fun _ _ _ _ _ => by rw [defeqEI.eq_def]; exact SimC.throw
-      inferIO := fun _ _ _ => by rw [inferI.eq_def]; exact SimC.throw }
 
 /-! ## The knot hypothesis's fields as triples
 
@@ -108,57 +97,57 @@ entry points (`whnfI`, …), which `Grind.lean` does not import. -/
 
 section SSimCSpecs
 
-variable {env : Env} {f : Nat}
+variable {env : Env} {r₀ : CoreFnsC}
 
-theorem SSimC.whnfCore_spec (ih : SSimC mode eager env f) {c : Bool} {s₀ : CState} {d : Nat}
+theorem SSimC.whnfCore_spec (ih : SSimC mode eager env r₀) {c : Bool} {s₀ : CState} {d : Nat}
     {i : Expr} (hs : CSOK mode eager env s₀) (hw : Expr.WScoped d i) :
-    ⦃fun s => s = s₀⦄ whnfCoreI mode (mkFEnv env) eager f (.ofCheap c) d i
+    ⦃fun s => s = s₀⦄ r₀.whnfCore (.ofCheap c) d i
     ⦃fun r s' => CSOK mode eager env s' ∧ (pureFns mode eager env).whnfCore c d i = .ok r ∧
       Expr.WScoped d r; ⊤⦄ :=
   (ih.whnfCore hs rfl hw).triple relEC_inv
 
-theorem SSimC.whnfCoreFull_spec (ih : SSimC mode eager env f) {s₀ : CState} {d : Nat}
+theorem SSimC.whnfCoreFull_spec (ih : SSimC mode eager env r₀) {s₀ : CState} {d : Nat}
     {i : Expr} (hs : CSOK mode eager env s₀) (hw : Expr.WScoped d i) :
-    ⦃fun s => s = s₀⦄ whnfCoreI mode (mkFEnv env) eager f .full d i
+    ⦃fun s => s = s₀⦄ r₀.whnfCore .full d i
     ⦃fun r s' => CSOK mode eager env s' ∧ (pureFns mode eager env).whnfCore false d i = .ok r ∧
       Expr.WScoped d r; ⊤⦄ := ih.whnfCore_spec (c := false) hs hw
 
-theorem SSimC.whnfCoreCheap_spec (ih : SSimC mode eager env f) {s₀ : CState} {d : Nat}
+theorem SSimC.whnfCoreCheap_spec (ih : SSimC mode eager env r₀) {s₀ : CState} {d : Nat}
     {i : Expr} (hs : CSOK mode eager env s₀) (hw : Expr.WScoped d i) :
-    ⦃fun s => s = s₀⦄ whnfCoreI mode (mkFEnv env) eager f .cheap d i
+    ⦃fun s => s = s₀⦄ r₀.whnfCore .cheap d i
     ⦃fun r s' => CSOK mode eager env s' ∧ (pureFns mode eager env).whnfCore true d i = .ok r ∧
       Expr.WScoped d r; ⊤⦄ := ih.whnfCore_spec (c := true) hs hw
 
-theorem SSimC.whnf_spec (ih : SSimC mode eager env f) {s₀ : CState} {d : Nat} {i : Expr}
+theorem SSimC.whnf_spec (ih : SSimC mode eager env r₀) {s₀ : CState} {d : Nat} {i : Expr}
     (hs : CSOK mode eager env s₀) (hw : Expr.WScoped d i) :
-    ⦃fun s => s = s₀⦄ whnfI mode (mkFEnv env) eager f d i
+    ⦃fun s => s = s₀⦄ r₀.whnf d i
     ⦃fun r s' => CSOK mode eager env s' ∧ (pureFns mode eager env).whnf d i = .ok r ∧
       Expr.WScoped d r; ⊤⦄ :=
   (ih.whnf hs rfl hw).triple relEC_inv
 
-theorem SSimC.infer_spec (ih : SSimC mode eager env f) {s₀ : CState} {d : Nat} {i : Expr}
+theorem SSimC.infer_spec (ih : SSimC mode eager env r₀) {s₀ : CState} {d : Nat} {i : Expr}
     (hs : CSOK mode eager env s₀) (hw : Expr.WScoped d i) :
-    ⦃fun s => s = s₀⦄ inferI mode (mkFEnv env) eager f false d i
+    ⦃fun s => s = s₀⦄ r₀.infer false d i
     ⦃fun r s' => CSOK mode eager env s' ∧ (pureFns mode eager env).infer d i = .ok r ∧
       Expr.WScoped d r; ⊤⦄ :=
   (ih.infer hs rfl hw).triple relEC_inv
 
-theorem SSimC.inferIO_spec (ih : SSimC mode eager env f) {s₀ : CState} {d : Nat} {i : Expr}
+theorem SSimC.inferIO_spec (ih : SSimC mode eager env r₀) {s₀ : CState} {d : Nat} {i : Expr}
     (hs : CSOK mode eager env s₀) (hw : Expr.WScoped d i) :
-    ⦃fun s => s = s₀⦄ inferI mode (mkFEnv env) eager f true d i
+    ⦃fun s => s = s₀⦄ r₀.infer true d i
     ⦃fun r s' => CSOK mode eager env s' ∧ (pureFns mode eager env).inferIO d i = .ok r ∧
       Expr.WScoped d r; ⊤⦄ :=
   (ih.inferIO hs rfl hw).triple relEC_inv
 
-theorem SSimC.defeq_spec (ih : SSimC mode eager env f) {s₀ : CState} {d : Nat} {i j : Expr}
+theorem SSimC.defeq_spec (ih : SSimC mode eager env r₀) {s₀ : CState} {d : Nat} {i j : Expr}
     (hs : CSOK mode eager env s₀) (hwi : Expr.WScoped d i) (hwj : Expr.WScoped d j) :
-    ⦃fun s => s = s₀⦄ defeqI mode (mkFEnv env) eager f d i j
+    ⦃fun s => s = s₀⦄ r₀.defeq d i j
     ⦃fun r s' => CSOK mode eager env s' ∧ (pureFns mode eager env).defeq d i j = .ok r; ⊤⦄ :=
   (ih.defeq hs rfl rfl hwi hwj).tripleVC
 
-theorem SSimC.defeqE_spec (ih : SSimC mode eager env f) {s₀ : CState} {d : Nat} {i j : Expr}
+theorem SSimC.defeqE_spec (ih : SSimC mode eager env r₀) {s₀ : CState} {d : Nat} {i j : Expr}
     (hs : CSOK mode eager env s₀) (hwi : Expr.WScoped d i) (hwj : Expr.WScoped d j) :
-    ⦃fun s => s = s₀⦄ defeqEI mode (mkFEnv env) eager f d i j
+    ⦃fun s => s = s₀⦄ r₀.defeqE d i j
     ⦃fun r s' => CSOK mode eager env s' ∧ (pureFns mode eager env).defeqE d i j = .ok r; ⊤⦄ :=
   (ih.defeqE hs rfl rfl hwi hwj).tripleVC
 
@@ -222,13 +211,13 @@ grind_pattern [conleche_grind] wscoped_piPeel =>
 
 section Walks
 
-variable {env : Env} {f : Nat}
+variable {env : Env} {r₀ : CoreFnsC}
 
 /-- The full-grade argument check simulates its pure original: the
 same argument, so the same tower (task #353). -/
-theorem defeqArgC_spec (ih : SSimC mode eager env f) {s₀ : CState} {d : Nat} {a ta ty : Expr}
+theorem defeqArgC_spec (ih : SSimC mode eager env r₀) {s₀ : CState} {d : Nat} {a ta ty : Expr}
     (hs : CSOK mode eager env s₀) (hwta : Expr.WScoped d ta) (hwty : Expr.WScoped d ty) :
-    ⦃fun s => s = s₀⦄ defeqArgI mode (mkFEnv env) eager f d a ta ty
+    ⦃fun s => s = s₀⦄ defeqArgI r₀ d a ta ty
     ⦃fun v s' => CSOK mode eager env s' ∧ defeqArg (pureFns mode eager env) d a ta ty = .ok v;
         ⊤⦄ := by
   sym only [conleche_grind, defeqArg] =>
@@ -236,10 +225,10 @@ theorem defeqArgC_spec (ih : SSimC mode eager env f) {s₀ : CState} {d : Nat} {
 
 /-- The pairwise definitional-equality helper simulates its pure
 original on well-scoped lists. -/
-theorem defEqListC_spec (ih : SSimC mode eager env f) {d : Nat} :
+theorem defEqListC_spec (ih : SSimC mode eager env r₀) {d : Nat} :
     ∀ {args brgs : List Expr} {s₀ : CState}, CSOK mode eager env s₀ →
       AllWS d args → AllWS d brgs →
-      ⦃fun s => s = s₀⦄ defEqListI mode (mkFEnv env) eager f d args brgs
+      ⦃fun s => s = s₀⦄ defEqListI r₀ d args brgs
       ⦃fun v s' => CSOK mode eager env s' ∧
           defEqList (pureFns mode eager env) env d args brgs = .ok v; ⊤⦄ := by
   intro args
@@ -291,11 +280,11 @@ theorem iotaCertsFull_instList_cons (r : CoreFns) (env : Env)
 
 /-- The bulk-accumulating full-grade certificate loop (task #342 L10)
 simulates its pure original. -/
-theorem iotaCertsFullCAux_spec (ih : SSimC mode eager env f) {d : Nat} :
+theorem iotaCertsFullCAux_spec (ih : SSimC mode eager env r₀) {d : Nat} :
     ∀ {args : List Expr} {ty : Expr} {acc : List Expr} {s₀ : CState},
       CSOK mode eager env s₀ → Expr.WScoped d (ty.instantiateList acc) → AllWS d args →
       ⦃fun s => s = s₀⦄
-        iotaCertsFullIAux mode (mkFEnv env) eager f d ty acc args
+        iotaCertsFullIAux r₀ d ty acc args
       ⦃fun v s' => CSOK mode eager env s' ∧
           iotaCertsFull (pureFns mode eager env) env d (ty.instantiateList acc) args = .ok v; ⊤⦄
   | [], _, _, _, _, _, _ => by
@@ -317,9 +306,9 @@ decreasing_by
     | (apply Prod.Lex.right' <;> simp)
 
 /-- `iotaCertsFullI` simulates its pure original. -/
-theorem iotaCertsFullC_spec (ih : SSimC mode eager env f) {d : Nat} {args : List Expr} {ty : Expr}
+theorem iotaCertsFullC_spec (ih : SSimC mode eager env r₀) {d : Nat} {args : List Expr} {ty : Expr}
     {s₀ : CState} (hs : CSOK mode eager env s₀) (hw : Expr.WScoped d ty) (hargs : AllWS d args) :
-    ⦃fun s => s = s₀⦄ iotaCertsFullI mode (mkFEnv env) eager f d ty args
+    ⦃fun s => s = s₀⦄ iotaCertsFullI r₀ d ty args
     ⦃fun v s' => CSOK mode eager env s' ∧
         iotaCertsFull (pureFns mode eager env) env d ty args = .ok v; ⊤⦄ := by
   sym only [conleche_grind, Expr.instantiateList_nil] =>
@@ -329,12 +318,12 @@ end Walks
 
 section Walks2
 
-variable {env : Env} {f : Nat}
+variable {env : Env} {r₀ : CoreFnsC}
 
 /-- `ensureSortI` simulates its pure original. -/
-theorem ensureSortC_spec (ih : SSimC mode eager env f) {d : Nat} {i : Expr} {s₀ : CState}
+theorem ensureSortC_spec (ih : SSimC mode eager env r₀) {d : Nat} {i : Expr} {s₀ : CState}
     (hs : CSOK mode eager env s₀) (hw : Expr.WScoped d i) :
-    ⦃fun s => s = s₀⦄ ensureSortI mode (mkFEnv env) eager f d i
+    ⦃fun s => s = s₀⦄ ensureSortI r₀ d i
     ⦃fun v s' => CSOK mode eager env s' ∧ ensureSort (pureFns mode eager env) env d i = .ok v;
         ⊤⦄ := by
   sym only [conleche_grind, ensureSort] =>
@@ -358,12 +347,12 @@ end Walks2
 
 section Walks3
 
-variable {env : Env} {f : Nat}
+variable {env : Env} {r₀ : CoreFnsC}
 
 /-- `defeqSpineI` simulates its pure original. -/
-theorem defeqSpineC_spec (ih : SSimC mode eager env f) {d : Nat} {a b : Expr} {s₀ : CState}
+theorem defeqSpineC_spec (ih : SSimC mode eager env r₀) {d : Nat} {a b : Expr} {s₀ : CState}
     (hs : CSOK mode eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) :
-    ⦃fun s => s = s₀⦄ defeqSpineI mode (mkFEnv env) eager f d a b
+    ⦃fun s => s = s₀⦄ defeqSpineI r₀ d a b
     ⦃fun v s' => CSOK mode eager env s' ∧ defeqSpine (pureFns mode eager env) env d a b = .ok v;
         ⊤⦄ := by
   sym only [conleche_grind, defeqSpine] =>
@@ -373,7 +362,7 @@ end Walks3
 
 section Walks4
 
-variable {env : Env} {f : Nat}
+variable {env : Env} {r₀ : CoreFnsC}
 
 /-- `reduceNat`'s dispatch in the cached twin's nested shape, one
 constructor per level (the definition's overlapping wildcard gives a
@@ -533,17 +522,17 @@ theorem isHotM_ofCheap_spec (c : Bool) {s₀ : CState} :
   exact triple_iff_run.mpr fun v s' h => by cases h; exact ⟨rfl, rfl⟩
 
 /-- `whnfArgI` outside the loops is `whnfI`. -/
-theorem whnfArgC_spec (ih : SSimC mode eager env f) {at' : CoreAt} (hat : at'.inLoops = false)
+theorem whnfArgC_spec (ih : SSimC mode eager env r₀) {at' : CoreAt} (hat : at'.inLoops = false)
     {s₀ : CState} {d : Nat} {i : Expr} (hs : CSOK mode eager env s₀) (hw : Expr.WScoped d i) :
-    ⦃fun s => s = s₀⦄ whnfArgI mode (mkFEnv env) eager f at' d i
+    ⦃fun s => s = s₀⦄ whnfArgI (mkFEnv env) r₀ at' d i
     ⦃fun r s' => CSOK mode eager env s' ∧ (pureFns mode eager env).whnf d i = .ok r ∧
       Expr.WScoped d r; ⊤⦄ := by
   rw [whnfArgI.eq_def, hat]; exact ih.whnf_spec hs hw
 
 /-- `reduceNatI` simulates its pure original. -/
-theorem reduceNatC_spec (ih : SSimC mode eager env f) {d : Nat} {i : Expr} {s₀ : CState}
+theorem reduceNatC_spec (ih : SSimC mode eager env r₀) {d : Nat} {i : Expr} {s₀ : CState}
     (hs : CSOK mode eager env s₀) (hw : Expr.WScoped d i) :
-    ⦃fun s => s = s₀⦄ reduceNatI mode (mkFEnv env) eager f .full d i
+    ⦃fun s => s = s₀⦄ reduceNatI (mkFEnv env) r₀ .full d i
     ⦃fun o s' => CSOK mode eager env s' ∧ reduceNat (pureFns mode eager env) env d i = .ok o ∧
       OptWS d o; ⊤⦄ := by
   sym only [conleche_grind, reduceNat_nested, reduceNat.eq_1, reduceNat.eq_2,

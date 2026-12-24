@@ -465,7 +465,7 @@ three stay declined by design under the axiom ceiling.
    suite (`tests/`, run via `lake test`).
 3. Termination of checker functions: the pure knot is a `partial_fixpoint`
    (no fuel; facts by unfolding and fixpoint induction, `Verify/KnotInduct.lean`);
-   local loops run on step budgets; the cached knot keeps its own fuel.
+   so are the reduction loops, and the cached knot (`Cached/CoreC.lean`, #684).
 4. Proof style: aim for high `grind` automation. Most proofs should be
    induction / `fun_induction` followed by `grind`; invest in good grind
    annotations.
@@ -131257,7 +131257,6 @@ The fixture `loop_pe_undeclared` and `loop_pe`'s `loopClash` are gone: they test
 constant that no longer has one.  Other counters in the pure tier, left as they are: `unitLikeFuel`,
 `bindersFuel` (2^62), `whnfWalkFuel` (depth + 1024), the four rounds of `unwrapIdDefs`.
 
-
 ## TASK #683, part 2 — the theorem for runs with `--allow-axioms`: state at review (2026-12-24, agent/683-model, base master ce18ba0cb)
 
 Not landed: the statements are up for review.
@@ -131345,3 +131344,64 @@ the reads in an `.olean` comparison.  The rule and a theorem for
 `Verify/Cached/ViewCongr.lean` stays: it says that the cached check gives the same result, errors and pushes
 included, at two indices that answer alike everywhere, for jobs that must fail where the fold fails;
 `checkDecl_local` is about the pure check, up to the error, at environments that differ.
+
+## TASK #684 — the cached core is a least fixed point, without fuel (2026-12-24, agent/684-fuelfree, base master 0b9943074)
+
+The cached core loses its knot fuel (`checkFuel`) and its loop budgets (`whnfCoreLoopFuel`, `whnfLoopFuel`,
+`defeqLoopFuel`), as the pure core did (#682 part 2).  A run of an entry point answers, throws or diverges.
+Why: two checkers whose step counters differ cannot be related exactly, and the cached tier is to become
+the specification that con-ron's twin is proved against.  The errors "fuel exhausted: …" (exit 3) are gone;
+at 2^62 steps no run could reach them.
+
+**Shape**, as in the pure tier.  `CoreFnsC` (`Cached/CoreOrderC.lean`) is the record of the seven entry
+points; the bodies and helpers of `CoreC.lean` are ordinary definitions over it, each taking only what it reads
+of mode, index and flag; the four loops are `partial_fixpoint`s of their own; the knot is a mutual
+`partial_fixpoint` of the seven entry points.  Monotonicity: `@[record_monotone]` (extended to
+`CheckCM`/`CoreFnsC`) for all but seven helpers, by hand for the four loops and three recursions on a
+measure.  The unit-like test takes its recursion as a callback, as the pure one.  `hotClosure`, until now a
+`partial def`, is a `partial_fixpoint` too (it is tail recursive, so any return type will do): the same
+code, with an equation the proofs can use.
+
+**The record is a `class` for the compiler's sake.**  The compiler specialises a function to an argument
+that mentions variables only where the argument's type is a class (`LCNF/Specialize.lean`, `withLetDecl`).
+With `class CoreFnsC` and `@[specialize]` bodies the knot compiles to direct calls, one instance of each
+body.  With a `structure` instead everything is accepted and runs through closures: init-full +28 %
+(355.2 G), grind-ring-5 +29 %.  A toolchain could change this silently, so `tests/binary-link.sh` now fails if a
+body, or the record itself, is linked under its own name; it was tried on the `structure` variant.
+
+**Elaboration** of `CoreC.lean` alone: 26.8 s and 0.94 GB before, 6.4 s and 0.61 GB now.  The whole
+block as one `partial_fixpoint` also elaborates (22 s, 0.66 GB), but its induction principle has a motive for
+each of its functions.
+
+**Speed** (instructions:u, one run, G; loop specialisation on, the default):
+
+| stream | master | now | |
+|---|---|---|---|
+| mathlib-full (oleans, v4.37.0-rc1, 799 261 declarations) | 6 454.1 | 6 438.6 | −0.24 % |
+| init-full | 277.38 | 276.43 | −0.34 % |
+| grind-field-kernel-cancel | 22.15 | 22.07 | −0.36 % |
+| gf3-matrix-product | 22.44 | 22.43 | −0.03 % |
+| magma-list-pair-n21 | 80.79 | 80.57 | −0.27 % |
+| magma-list-deep-n21 | 2.370 | 2.366 | −0.17 % |
+| grind-ring-5 | 10.25 | 10.21 | −0.37 % |
+| church-numerals | 0.204 | 0.204 | −0.28 % |
+| shared-subterm | 0.119 | 0.119 | −0.22 % |
+
+Peak RSS on Mathlib 4.88 GiB against 4.86.  Exit codes agree with master's on 924 streams (e2e, arena,
+arena perf set), in the default mode, with `--no-loop-partial-evaluation` and with `--trusted`.  The loops'
+self tail calls are jumps in the C code; the bodies' stack frames are within 16 bytes of master's, but for
+`inferBodyI` (72 → 120 bytes).
+
+**Proofs.**  The fuel `f` of the statements is now the record `r₀`; the walks' `vcgen` proofs are as they
+were.  By hand: the six loop inductions (now `fixpoint_induct`), the knot (`SSimC.step` and `LSim.step`: one
+unfolding, `stepFns`, keeps the claims; then `mutual_fixpoint_induct`), the index congruence (`KnotCongr`,
+shorter by 250 lines: a body is compared at one record, the fixpoints by their functionals).  Triples are
+admissible (`Verify/Cached/Admissible.lean`).  One claim is not of the routine form: `LSim.core` sets one run
+of `whnfCore` against another run of the same function; it is admissible because the second survives in a
+greater function (`admissible_run_up`).
+
+**Bounds left in the tier**: `peelFuel` (2^24, hands back to the knot) and `instCCapC` (a memo's size), the
+cached tier's own; `unitLikeFuel` and `bindersFuel` (2^62), `whnfWalkFuel` (depth + 1024) and the four rounds
+of `unwrapIdDefs`, as in the pure tier.
+
+**Not looked at:** what con-ron and con-agua need for their next sync.

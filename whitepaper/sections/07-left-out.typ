@@ -192,7 +192,7 @@ has the same shape over the fragment's terms (@def:input-model), with the rules 
 fragment's generated recursors read off their types; its proofs' model is of the environment
 too (§3), and the step from one to the other is the proof of @thm:accepted-model.
 
-*The cached checker and its simulation.* The core the executable runs is #src("ConLeche/Cached/CoreC.lean", 8, 11)[a
+*The cached checker and its simulation.* The core the executable runs is #src("ConLeche/Cached/CoreC.lean", 9, 12)[a
 copy of the pure one] over a term representation that carries a
 precomputed hash in every node, with memo tables for reduction,
 equality and inference. #src("ConLeche/Verify/Cached/SimC.lean", 10, 15)[A simulation proof] shows

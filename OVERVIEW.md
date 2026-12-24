@@ -1045,8 +1045,9 @@ monotonicity side conditions are derived per body by the
 [`lazyDeltaReduction`](./ConLeche/Kernel/Core.lean) and
 `lazyDeltaProjReduction`, are least fixed points of their own.
 
-The cached checker uses memoization, a recursion budget, and step budgets
-for its reduction loops too; exhausting a budget is an error. [`checkDeclStepC_run`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/BridgeC.lean#L357)
+The cached checker adds memoization. Its entry points
+([`CoreC.lean`](./ConLeche/Cached/CoreC.lean)) and its reduction loops are
+least fixed points in the same way. [`checkDeclStepC_run`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/BridgeC.lean#L357)
 relates a successful verified cached declaration check to a successful pure
 check.
 
@@ -1679,7 +1680,8 @@ These gates check what the checker and its proofs depend on:
 - `tests/plain-reach.sh` checks the specification-tier declarations reachable
   from the compiled `main` against a list of permitted declarations and their
   reasons. `tests/binary-link.sh` checks that the binary links no module of
-  the `Lean` package.
+  the `Lean` package, and that the compiler specialised the cached core to its
+  entry points.
 - `lake test` builds the test library, including the axiom pins for the
   proofs. The standard battery also builds that library and checks that the
   generated pin dump is current.

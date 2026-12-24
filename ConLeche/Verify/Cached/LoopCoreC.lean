@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.Verify.Cached.LoopRuleC
+import ConLeche.Verify.Cached.Admissible
 import ConLeche.Verify.Cached.DiscC4
 import ConLeche.Verify.Cached.LoopNatC
 import ConLeche.Verify.Cached.LoopIotaC
@@ -26,8 +27,9 @@ namespace ConLeche.Cached
 
 open ConLeche Expr Std.WP
 open scoped Lean.Order
+open Lean.Order (admissible_pi admissible_pi_apply)
 
-variable {eager : Bool} {env : Env} {S : Array SpecRec} {d f : Nat}
+variable {eager : Bool} {env : Env} {S : Array SpecRec} {d : Nat} {r₀ : CoreFnsC}
 
 /-! ## The relation, along a chain -/
 
@@ -157,7 +159,7 @@ theorem instRevRangeAt_eq' {opn : Bool} {t : Expr} {args : Array Expr} {i j : Na
 theorem betaPeel_run {opn : Bool} {args : Array Expr}
     (hcl : opn = false → ∀ a ∈ args.toList, a.looseBVarsBounded 0 = true) {i₀ : Nat} : ∀ (n i : Nat)
     (t : Expr) {r : WhnfStep} {s s' : CState}, args.size - i = n → i₀ ≤ i → i ≤ args.size →
-    betaPeelI .verified (mkFEnv env) eager f d opn t i₀ args i s = .ok (r, s') →
+    betaPeelI d opn t i₀ args i s = .ok (r, s') →
     s = s' ∧ r = .cont (peelBeta t ((args.toList.take i).drop i₀).reverse (args.toList.drop i)) := by
   intro n
   induction n with
@@ -246,16 +248,16 @@ structure TryOK (eager : Bool) (env : Env) (e : Expr) (o : Option Expr) (full : 
   full : ¬ Hot s' → full
 
 /-- The ι step at the redex `e₀ = c.{us} args[:mI + 1]`. -/
-theorem iotaAt_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (il : LSim eager env f)
+theorem iotaAt_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il : LSim eager env r₀)
     {c : Name} {us : List Level} {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
     (hc : env.find? c = some (.recInfo cv mI rP isK rules)) (hus : us.length = cv.levelParams.length)
     {args : Array Expr} (hk : mI + 1 ≤ args.size) {o : Option Expr} {s s' : CState}
     (hs : CSOK .verified eager env s) (hh : InLoop s (mkAppN (.const c us) args.toList))
     (he : LTm s.loops.specs d (mkAppN (.const c us) args.toList))
-    (h : iotaAtI .verified (mkFEnv env) eager f .loops d c us cv mI rP isK rules
+    (h : iotaAtI .verified (mkFEnv env) r₀ .loops d c us cv mI rP isK rules
       (mkAppN (.const c us) args.toList) args s = .ok (o, s')) :
     TryOK eager env (mkAppN (.const c us) (args.toList.take (mI + 1))) o
-      (iotaAtI .verified (mkFEnv env) eager f .full d c us cv mI rP isK rules
+      (iotaAtI .verified (mkFEnv env) r₀ .full d c us cv mI rP isK rules
         (mkAppN (.const c us) args.toList) args s = .ok (o, s')) s s' := by
   rw [iotaAtI.eq_def] at h
   obtain ⟨b, s₁, h₁, h⟩ := run_bind.mp h
@@ -295,7 +297,7 @@ structure StepOK (eager : Bool) (env : Env) (e : Expr) (r : WhnfStep) (full : Pr
 
 /-- The two attempts at the ι step of the redex at the front of the spine `c.{us} args`: the loop's
 own, then the recursor's. -/
-theorem iotaBoth_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (il : LSim eager env f)
+theorem iotaBoth_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il : LSim eager env r₀)
     {c : Name} {us : List Level} {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
     (hc : env.find? c = some (.recInfo cv mI rP isK rules)) (hus : us.length = cv.levelParams.length)
     {pre args : Array Expr} {rest pn : List Expr} (hpn : rP ≤ mI → pn = args.toList.take rP) (hpre : args.toList.take (mI + 1) = pre.toList.take (mI + 1))
@@ -307,19 +309,19 @@ theorem iotaBoth_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (il :
     (he : LTm s.loops.specs d (mkAppN (.const c us) args.toList))
     (he' : LTm s.loops.specs d (mkAppN (.const c us) pre.toList))
     (h : (do
-        match ← ifHypsM (fun _ => loopIotaI .verified (mkFEnv env) eager f d c us cv mI rP isK rules
+        match ← ifHypsM (fun _ => loopIotaI .verified (mkFEnv env) r₀ d c us cv mI rP isK rules
           (mkAppN (.const c us) (args.toList.take (mI + 1))) (mkAppN (.const c us) pn)
           args) with
         | some e'' => (pure (.cont e'') : CheckCM WhnfStep)
         | none =>
-          let o ← iotaAtI .verified (mkFEnv env) eager f .loops d c us cv mI rP isK rules
+          let o ← iotaAtI .verified (mkFEnv env) r₀ .loops d c us cv mI rP isK rules
             (mkAppN (.const c us) pre.toList) pre
           K o) s = .ok (r, s')) :
     StepOK eager env (mkAppN (.const c us) args.toList) r False s s' ∨
       ∃ o s₁, K o s₁ = .ok (r, s') ∧ LStep .verified eager env s s₁ ∧
         (∀ x, o = some x → LRes .verified eager env AnyArgs (mkAppN (.const c us) args.toList)
           (mkAppN x rest) s s₁) ∧
-        (¬ Hot s₁ → iotaAtI .verified (mkFEnv env) eager f .full d c us cv mI rP isK rules
+        (¬ Hot s₁ → iotaAtI .verified (mkFEnv env) r₀ .full d c us cv mI rP isK rules
           (mkAppN (.const c us) pre.toList) pre s = .ok (o, s₁)) := by
   obtain ⟨o₁, s₁, h₁, h⟩ := run_bind.mp h
   have key : ContOK eager env (mkAppN (.const c us) args.toList) o₁ s s₁ ∧
@@ -374,21 +376,21 @@ theorem StepOK.done {e : Expr} {s : CState} {full : Prop} (hs : CSOK .verified e
   ⟨.of (.refl hs) he he (.refl _), fun _ => hf⟩
 
 /-- **The argument loop.** -/
-theorem whnfApp_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (il : LSim eager env f)
+theorem whnfApp_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il : LSim eager env r₀)
     {opn : Bool} {args : Array Expr} (hcl : opn = false → ∀ a ∈ args.toList, a.looseBVarsBounded 0 = true) :
     ∀ (n i : Nat) (v : Expr) {r : WhnfStep} {s s' : CState}, args.size - i = n →
     CSOK .verified eager env s → InLoop s (mkAppN v (args.toList.drop i)) → SpecOK s.loops.specs v 0 →
     LTm s.loops.specs d (mkAppN v (args.toList.drop i)) →
-    whnfAppI .verified (mkFEnv env) eager f d .loops opn v args i s = .ok (r, s') →
+    whnfAppI .verified (mkFEnv env) r₀ d .loops opn v args i s = .ok (r, s') →
     StepOK eager env (mkAppN v (args.toList.drop i)) r
-      (whnfAppI .verified (mkFEnv env) eager f d .full opn v args i s = .ok (r, s')) s s' := by
+      (whnfAppI .verified (mkFEnv env) r₀ d .full opn v args i s = .ok (r, s')) s s' := by
   intro n
   induction n with
   | zero =>
     intro i v r s s' hn hs hh hv he h
     have hdrop : args.toList.drop i = [] := List.drop_of_length_le (by simp; omega)
     rw [whnfAppI.eq_def, dite_eq_right (by omega)] at h
-    have hf : whnfAppI .verified (mkFEnv env) eager f d .full opn v args i s = .ok (r, s') := by
+    have hf : whnfAppI .verified (mkFEnv env) r₀ d .full opn v args i s = .ok (r, s') := by
       rw [whnfAppI.eq_def, dite_eq_right (by omega)]; exact h
     obtain ⟨rfl, rfl⟩ := run_pure.mp h
     rw [hdrop] at he ⊢
@@ -416,7 +418,7 @@ theorem whnfApp_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (il : 
         show OpenLe _ _ _ _ _ _ (unspec s.loops.specs (peelBeta _ _ _))
         rw [hp.2, unspec_mkAppN hv]; exact .beta _ _
       · rw [whnfAppI.eq_def, dite_eq_left hlt]; exact h
-    have hstep : ∀ at', whnfAppI .verified (mkFEnv env) eager f d at' opn v args i = (do
+    have hstep : ∀ at', whnfAppI .verified (mkFEnv env) r₀ d at' opn v args i = (do
         let fa ← pure (Expr.app v args[i])
         match Expr.getAppFn fa with
         | .const c us =>
@@ -424,23 +426,23 @@ theorem whnfApp_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (il : 
           | some (.recInfo cv mI rP isK rules) =>
             if iotaNumArgs fa 0 = mI + 1 ∧ us.length = cv.levelParams.length then do
               let faArgs ← pure (getAppArgsArr fa)
-              match ← (if at'.inLoops then ifHypsM (fun _ => loopIotaI .verified (mkFEnv env) eager f d c us cv mI rP isK
+              match ← (if at'.inLoops then ifHypsM (fun _ => loopIotaI .verified (mkFEnv env) r₀ d c us cv mI rP isK
                     rules fa (Expr.dropArgs (mI + 1 - rP) fa) (pushRange faArgs args (i + 1) args.size))
                   else pure none) with
               | some e'' => pure (.cont e'')
               | none =>
-              match ← iotaAtI .verified (mkFEnv env) eager f at' d c us cv mI rP isK rules fa faArgs with
+              match ← iotaAtI .verified (mkFEnv env) r₀ at' d c us cv mI rP isK rules fa faArgs with
               | some e'' => pure (.cont (mkAppRange e'' args (i + 1) args.size))
-              | none => whnfAppI .verified (mkFEnv env) eager f d at' opn fa args (i + 1)
-            else whnfAppI .verified (mkFEnv env) eager f d at' opn fa args (i + 1)
-          | _ => whnfAppI .verified (mkFEnv env) eager f d at' opn fa args (i + 1)
-        | _ => whnfAppI .verified (mkFEnv env) eager f d at' opn fa args (i + 1)) := by
+              | none => whnfAppI .verified (mkFEnv env) r₀ d at' opn fa args (i + 1)
+            else whnfAppI .verified (mkFEnv env) r₀ d at' opn fa args (i + 1)
+          | _ => whnfAppI .verified (mkFEnv env) r₀ d at' opn fa args (i + 1)
+        | _ => whnfAppI .verified (mkFEnv env) r₀ d at' opn fa args (i + 1)) := by
       intro at'
       rw [whnfAppI.eq_def, dite_eq_left hlt]
       cases v with
       | lam ty b => exact absurd ⟨ty, b, rfl⟩ hl
       | _ => rfl
-    have h : whnfAppI .verified (mkFEnv env) eager f d .loops opn v args i s = .ok (r, s') := by
+    have h : whnfAppI .verified (mkFEnv env) r₀ d .loops opn v args i s = .ok (r, s') := by
       rw [whnfAppI.eq_def, dite_eq_left hlt]; exact h
     rw [hstep] at h ⊢
     replace h := run_pure_bind.mp h
@@ -452,10 +454,10 @@ theorem whnfApp_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (il : 
     rw [heq] at hh he ⊢
     -- one more argument
     have next : ∀ {s₁ : CState}, LStep .verified eager env s s₁ →
-        whnfAppI .verified (mkFEnv env) eager f d .loops opn (.app v args[i]) args (i + 1) s₁ = .ok (r, s') →
+        whnfAppI .verified (mkFEnv env) r₀ d .loops opn (.app v args[i]) args (i + 1) s₁ = .ok (r, s') →
         LRes .verified eager env AnyArgs (mkAppN (.app v args[i]) (args.toList.drop (i + 1))) (stepTerm r)
             s s' ∧ LStep .verified eager env s₁ s' ∧ (¬ Hot s' →
-          whnfAppI .verified (mkFEnv env) eager f d .full opn (.app v args[i]) args (i + 1) s₁ =
+          whnfAppI .verified (mkFEnv env) r₀ d .full opn (.app v args[i]) args (i + 1) s₁ =
             .ok (r, s')) := by
       intro s₁ hst h
       have hh₁ : InLoop s₁ (mkAppN (.app v args[i]) (args.toList.drop (i + 1))) := hh.imp hst.hot id
@@ -508,7 +510,7 @@ theorem whnfApp_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (il : 
             (pn := A.toList.take rP)
             (K := fun o => match o with
               | some e'' => pure (.cont (mkAppRange e'' args (i + 1) args.size))
-              | none => whnfAppI .verified (mkFEnv env) eager f d .loops opn (.app v args[i]) args (i + 1))
+              | none => whnfAppI .verified (mkFEnv env) r₀ d .loops opn (.app v args[i]) args (i + 1))
             (r := r) (s' := s')
             (fun hle => by rw [hP, List.take_append_of_le_length (by omega)]) hpre (by omega)
             (by rw [← Array.length_toList, hP, List.length_append]; omega)
@@ -568,12 +570,13 @@ theorem LRes.of_core_cold (henv : EnvWF env) {e v : Expr} {s s' : CState} (hn : 
   rw [unspec_cold hn, unspec_WScoped hw]
   exact .of_core_at henv (isOpen_false.mp ho) hb hwe hws h
 
-theorem whnfStuck_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (il : LSim eager env f)
+theorem whnfStuck_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀)
+    (il : LSim eager env r₀)
     {e : Expr} {r : WhnfStep} {s s' : CState} (hs : CSOK .verified eager env s) (hh : InLoop s e)
     (he : LTm s.loops.specs d e)
-    (h : whnfStuckI .verified (mkFEnv env) eager f d .loops e.getAppFn e s = .ok (r, s')) :
+    (h : whnfStuckI .verified (mkFEnv env) r₀ d .loops e.getAppFn e s = .ok (r, s')) :
     StepOK eager env e r
-      (whnfStuckI .verified (mkFEnv env) eager f d .full e.getAppFn e s = .ok (r, s')) s s' := by
+      (whnfStuckI .verified (mkFEnv env) r₀ d .full e.getAppFn e s = .ok (r, s')) s s' := by
   have done : ∀ {full : Prop}, (pure (.done e) : CheckCM WhnfStep) s = .ok (r, s') →
       ((pure (.done e) : CheckCM WhnfStep) s = .ok (r, s') → full) → StepOK eager env e r full s s' :=
     fun h hf => by
@@ -631,7 +634,7 @@ theorem whnfStuck_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (il 
   | fvar i ty =>
     simp only [hf] at h ⊢
     obtain ⟨o, s₁, h₁, h⟩ := run_bind.mp h
-    have h₁ : specStepI .verified (mkFEnv env) eager f d e s = .ok (o, s₁) := h₁
+    have h₁ : specStepI .verified (mkFEnv env) r₀ d e s = .ok (o, s₁) := h₁
     have hC := specStep_run henv ih il hs he h₁
     have hcold : ¬ Hot s → o = none ∧ s = s₁ := fun hn => by
       rw [specStepI.eq_def] at h₁
@@ -703,10 +706,10 @@ theorem reduceProjCore_bounded {sn : Name} {i : Nat} {c m : Expr}
     (fun {x} hx => by rw [← mkAppN_getApp x, bounded_mkAppN_iff] at hx; exact hx.2)
     (fun hl => (litProj?_closed hl).2.1 k) h hb
 
-theorem projInLoop_run (henv : EnvWF env) (il : LSim eager env f) {sn : Name} {i : Nat} {pe : Expr}
+theorem projInLoop_run (henv : EnvWF env) (il : LSim eager env r₀) {sn : Name} {i : Nat} {pe : Expr}
     {r : WhnfStep} {s s' : CState} (hs : CSOK .verified eager env s) (hh : Hot s)
     (he : LTm s.loops.specs d (.proj sn i pe))
-    (h : projInLoopI .verified (mkFEnv env) eager f d sn i pe s = .ok (r, s')) :
+    (h : projInLoopI .verified (mkFEnv env) r₀ d sn i pe s = .ok (r, s')) :
     LRes .verified eager env AnyArgs (.proj sn i pe) (stepTerm r) s s' := by
   have hE := hs.loops.lits hh
   have hpe : LTm s.loops.specs d pe := ⟨he.ok, by
@@ -796,12 +799,13 @@ theorem foldHead_run {h : Expr} {o : Option Expr} {s s' : CState} (hs : CSOK .ve
     exact .of hst hok hx₁ (by rw [hx₂]; exact .refl _)
   | _ => obtain ⟨rfl, rfl⟩ := run_pure.mp hr; exact ⟨.refl hs, fun _ h => nomatch h⟩
 
-theorem whnfCoreStep_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (il : LSim eager env f)
+theorem whnfCoreStep_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀)
+    (il : LSim eager env r₀)
     {e : Expr} {r : WhnfStep} {s s' : CState} (hs : CSOK .verified eager env s) (hh : InLoop s e)
     (he : LTm s.loops.specs d e)
-    (h : whnfCoreStepI .verified (mkFEnv env) eager f .loops d e.getAppFn e s = .ok (r, s')) :
+    (h : whnfCoreStepI .verified (mkFEnv env) r₀ .loops d e.getAppFn e s = .ok (r, s')) :
     StepOK eager env e r
-      (whnfCoreStepI .verified (mkFEnv env) eager f .full d e.getAppFn e s = .ok (r, s')) s s' := by
+      (whnfCoreStepI .verified (mkFEnv env) r₀ .full d e.getAppFn e s = .ok (r, s')) s s' := by
   have done : ∀ {full : Prop}, (pure (.done e) : CheckCM WhnfStep) s = .ok (r, s') →
       ((pure (.done e) : CheckCM WhnfStep) s = .ok (r, s') → full) → StepOK eager env e r full s s' :=
     fun h hf => by
@@ -813,35 +817,35 @@ theorem whnfCoreStep_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (
   | app g a =>
     suffices key : ∀ e, InLoop s e → LTm s.loops.specs d e →
         (if isStuckHeadC e.getAppFn then
-          whnfStuckI .verified (mkFEnv env) eager f d .loops e.getAppFn e
+          whnfStuckI .verified (mkFEnv env) r₀ d .loops e.getAppFn e
         else do
           let args ← pure (getAppArgsArr e)
           if ← isHotM .loops then
             match ← foldHeadM e.getAppFn with
             | some f => pure (.cont (mkAppRange f args 0 args.size))
             | none => do
-              let v ← whnfCoreI .verified (mkFEnv env) eager f .loops d e.getAppFn
+              let v ← r₀.whnfCore .loops d e.getAppFn
               if (specNum? (Expr.getAppFn v)).isSome then
-                whnfStuckI .verified (mkFEnv env) eager f d .loops (Expr.getAppFn v) (mkAppRange v args 0 args.size)
-              else whnfAppI .verified (mkFEnv env) eager f d .loops (isOpen e) v args 0
+                whnfStuckI .verified (mkFEnv env) r₀ d .loops (Expr.getAppFn v) (mkAppRange v args 0 args.size)
+              else whnfAppI .verified (mkFEnv env) r₀ d .loops (isOpen e) v args 0
           else do
-            let v ← whnfCoreI .verified (mkFEnv env) eager f .loops d e.getAppFn
-            whnfAppI .verified (mkFEnv env) eager f d .loops false v args 0 : CheckCM WhnfStep) s = .ok (r, s') →
+            let v ← r₀.whnfCore .loops d e.getAppFn
+            whnfAppI .verified (mkFEnv env) r₀ d .loops false v args 0 : CheckCM WhnfStep) s = .ok (r, s') →
         StepOK eager env e r ((if isStuckHeadC e.getAppFn then
-          whnfStuckI .verified (mkFEnv env) eager f d .full e.getAppFn e
+          whnfStuckI .verified (mkFEnv env) r₀ d .full e.getAppFn e
         else do
           let args ← pure (getAppArgsArr e)
           if ← isHotM .full then
             match ← foldHeadM e.getAppFn with
             | some f => pure (.cont (mkAppRange f args 0 args.size))
             | none => do
-              let v ← whnfCoreI .verified (mkFEnv env) eager f .full d e.getAppFn
+              let v ← r₀.whnfCore .full d e.getAppFn
               if (specNum? (Expr.getAppFn v)).isSome then
-                whnfStuckI .verified (mkFEnv env) eager f d .full (Expr.getAppFn v) (mkAppRange v args 0 args.size)
-              else whnfAppI .verified (mkFEnv env) eager f d .full (isOpen e) v args 0
+                whnfStuckI .verified (mkFEnv env) r₀ d .full (Expr.getAppFn v) (mkAppRange v args 0 args.size)
+              else whnfAppI .verified (mkFEnv env) r₀ d .full (isOpen e) v args 0
           else do
-            let v ← whnfCoreI .verified (mkFEnv env) eager f .full d e.getAppFn
-            whnfAppI .verified (mkFEnv env) eager f d .full false v args 0 : CheckCM WhnfStep) s = .ok (r, s')) s s' from key _ hh he h
+            let v ← r₀.whnfCore .full d e.getAppFn
+            whnfAppI .verified (mkFEnv env) r₀ d .full false v args 0 : CheckCM WhnfStep) s = .ok (r, s')) s s' from key _ hh he h
     clear h done he hh
     intro e hh he h
     split at h
@@ -935,7 +939,7 @@ theorem whnfCoreStep_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (
       have hbp : pe.looseBVarsBounded 0 = true := by
         have := isOpen_false.mp ho; simpa [looseBVarsBounded] using this
       obtain ⟨c, s₁, h₁, h⟩ := run_bind.mp h
-      have h₁' : whnfI .verified (mkFEnv env) eager f d pe s = .ok (c, s₁) := h₁
+      have h₁' : r₀.whnf d pe s = .ok (c, s₁) := h₁
       obtain ⟨hs₁, hc, hwc⟩ := run_spec (ih.whnf_spec hs hwp) h₁'
       rw [whnf_def] at hc
       rw [reduceProjCoreF_eq] at h
@@ -1109,18 +1113,29 @@ theorem storeChain_run {pend pendC : List Expr} {v : Expr} {u : Unit} {s s' : CS
   exact ⟨⟨hs.setLoops h₁, by show SpecsLe _ _; rw [h₂]; exact .refl _, fun _ => h₃⟩, h₂⟩
 
 /-- **`whnfCore`'s loop inside `whnf`'s.** -/
-theorem whnfCoreLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (il : LSim eager env f) :
-    ∀ (n : Nat) (pend pendC : List Expr) (e : Expr) {v : Expr} {s s' : CState},
+theorem whnfCoreLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀)
+    (il : LSim eager env r₀) :
+    ∀ (pend pendC : List Expr) (e : Expr) {v : Expr} {s s' : CState},
     CSOK .verified eager env s → InLoop s e → LTm s.loops.specs d e →
     (∀ k ∈ pend, KeyOK eager env e s k) →
-    whnfCoreLoopI .verified (mkFEnv env) eager f .loops d n pend pendC e s = .ok (v, s') →
+    whnfCoreLoopI .verified (mkFEnv env) r₀ .loops d pend pendC e s = .ok (v, s') →
     (Hot s' → LRes .verified eager env AnyArgs e v s s') ∧
       (¬ Hot s' → ¬ Hot s ∧
-        whnfCoreLoopI .verified (mkFEnv env) eager f .full d n pend pendC e s = .ok (v, s'))
-  | 0, _, _, _, _, _, _, _, _, _, _, h => by
-    rw [whnfCoreLoopI.eq_def] at h; exact absurd h run_throw
-  | n + 1, pend, pendC, e, v, s, s', hs, hh, he, hp, h => by
-    rw [whnfCoreLoopI.eq_def] at h ⊢
+        whnfCoreLoopI .verified (mkFEnv env) r₀ .full d pend pendC e s = .ok (v, s')) := by
+    -- the run outside the loops is the finished loop's, so the claim is admissible
+    refine whnfCoreLoopI.fixpoint_induct .verified (mkFEnv env) r₀ .loops d
+      (fun f => ∀ pend pendC e {v s s'}, CSOK .verified eager env s → InLoop s e →
+        LTm s.loops.specs d e → (∀ k ∈ pend, KeyOK eager env e s k) →
+        f pend pendC e s = .ok (v, s') →
+        (Hot s' → LRes .verified eager env AnyArgs e v s s') ∧
+          (¬ Hot s' → ¬ Hot s ∧
+            whnfCoreLoopI .verified (mkFEnv env) r₀ .full d pend pendC e s = .ok (v, s'))) ?_ ?_
+    · exact admissible_pi_apply _ fun _ => admissible_pi_apply _ fun _ =>
+        admissible_pi_apply _ fun _ => admissible_pi _ fun _ => admissible_pi _ fun _ =>
+        admissible_pi _ fun _ => admissible_pi _ fun _ => admissible_pi _ fun _ =>
+        admissible_pi _ fun _ => admissible_pi _ fun _ => CheckCM.admissible_run _ _ _
+    intro f ihf pend pendC e v s s' hs hh he hp h
+    rw [whnfCoreLoopI.eq_def]
     simp only at h ⊢
     split at h
     · -- an easy case
@@ -1235,22 +1250,22 @@ theorem whnfCoreLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (
             run_bind.mpr ⟨.done w, s₁, hS.full hot, run_bind.mpr ⟨u, s₂, h₄, rfl⟩⟩⟩⟩⟩
       | cont w =>
         simp only at h
-        obtain ⟨h₄, h₅⟩ := whnfCoreLoop_run henv ih il n _ _ w hS.res.step.ok hin hl (hpush _) h
+        obtain ⟨h₄, h₅⟩ := ihf _ _ w hS.res.step.ok hin hl (hpush _) h
         refine ⟨fun hh' => hS.res.trans (h₄ hh') hs he.ok hh, fun hn => ?_⟩
         obtain ⟨hn₁, h₆⟩ := h₅ hn
         have hn₀ : ¬ Hot s := fun h => hn₁ (hS.res.step.hot h)
         exact ⟨hn₀, run_bind.mpr ⟨none, s, hcold hn₀, run_bind.mpr ⟨.cont w, s₁, hS.full hn₁, h₆⟩⟩⟩
 
 /-- **`whnfCore` inside `whnf`'s loop.** -/
-theorem whnfCoreLoops_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (il : LSim eager env f)
+theorem whnfCoreLoops_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀)
+    (il : LSim eager env r₀)
     {e v : Expr} {s s' : CState} (hs : CSOK .verified eager env s) (hh : InLoop s e)
     (he : LTm s.loops.specs d e)
-    (h : whnfCoreI .verified (mkFEnv env) eager (f + 1) .loops d e s = .ok (v, s')) :
+    (h : whnfCoreBodyI .verified (mkFEnv env) r₀ .loops d e s = .ok (v, s')) :
     LRes .verified eager env AnyArgs e v s s' ∧
-      (¬ Hot s' → whnfCoreI .verified (mkFEnv env) eager (f + 1) .full d e s = .ok (v, s')) := by
-  rw [whnfCoreI.eq_def] at h ⊢
+      (¬ Hot s' → whnfCoreBodyI .verified (mkFEnv env) r₀ .full d e s = .ok (v, s')) := by
   simp only [whnfCoreBodyI.eq_def] at h ⊢
-  obtain ⟨h₁, h₂⟩ := whnfCoreLoop_run henv ih il _ [] [] e hs hh he (by simp) h
+  obtain ⟨h₁, h₂⟩ := whnfCoreLoop_run henv ih il [] [] e hs hh he (by simp) h
   refine ⟨?_, fun hn => (h₂ hn).2⟩
   by_cases hh' : Hot s'
   · exact h₁ hh'
@@ -1259,7 +1274,7 @@ theorem whnfCoreLoops_run (henv : EnvWF env) (ih : SSimC .verified eager env f) 
     have ho := hh.resolve_left hn
     have hw := he.ws
     rw [unspec_cold hn] at hw
-    have hrun' : whnfCoreBodyI .verified (mkFEnv env) eager f (.ofCheap false) d e s = .ok (v, s') := by
+    have hrun' : whnfCoreBodyI .verified (mkFEnv env) r₀ (.ofCheap false) d e s = .ok (v, s') := by
       rw [whnfCoreBodyI.eq_def]; exact hrun
     obtain ⟨hs', hc, hwv⟩ := run_spec (whnfCoreBodyC_spec ih henv false hs hw) hrun'
     have hc : whnfCore .verified eager env d e = .ok v := hc

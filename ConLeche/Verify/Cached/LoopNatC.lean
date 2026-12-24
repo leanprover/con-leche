@@ -19,7 +19,7 @@ namespace ConLeche.Cached
 open ConLeche Expr Std.WP
 open scoped Lean.Order
 
-variable {eager : Bool} {env : Env} {S : Array SpecRec} {d f : Nat}
+variable {eager : Bool} {env : Env} {S : Array SpecRec} {d : Nat} {r₀ : CoreFnsC}
 
 theorem litOpsOk_env (h : litOpsOk env.find? = true) : LoopEnv env := by
   unfold litOpsOk at h
@@ -116,10 +116,10 @@ structure ArgOK (eager : Bool) (env : Env) (d : Nat) (e w : Expr) (s s' : CState
   exact_ : isOpen e = false → specNum? w.getAppFn = none ∧
     whnf .verified eager env d (unspec s.loops.specs e) = .ok (unspec s'.loops.specs w)
 
-theorem whnfArg_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (il : LSim eager env f)
+theorem whnfArg_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀) (il : LSim eager env r₀)
     {e w : Expr} {s s' : CState} (hs : CSOK .verified eager env s) (hh : Hot s)
     (he : LTm s.loops.specs d e)
-    (h : whnfArgI .verified (mkFEnv env) eager f .loops d e s = .ok (w, s')) :
+    (h : whnfArgI (mkFEnv env) r₀ .loops d e s = .ok (w, s')) :
     ArgOK eager env d e w s s' := by
   have hE := hs.loops.lits hh
   rw [whnfArgI.eq_def] at h
@@ -356,14 +356,15 @@ theorem natOther (hE : LoopEnv env) {l : LoopState} (hl : LoopOK .verified eager
         | exact absurd hf (getAppFn_ne_app e _ _)
 
 /-- **The operations on literals inside `whnf`'s loop.** -/
-theorem reduceNatLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env f) (il : LSim eager env f)
+theorem reduceNatLoop_run (henv : EnvWF env) (ih : SSimC .verified eager env r₀)
+    (il : LSim eager env r₀)
     {e : Expr} {o : Option Expr} {s s' : CState} (hs : CSOK .verified eager env s) (hh : Hot s)
     (he : LTm s.loops.specs d e)
-    (h : reduceNatI .verified (mkFEnv env) eager f .loops d e s = .ok (o, s')) :
+    (h : reduceNatI (mkFEnv env) r₀ .loops d e s = .ok (o, s')) :
     NatOK eager env d e o s s' := by
   have hE := hs.loops.lits hh
   have harg : ∀ {t w : Expr} {s s' : CState}, CSOK .verified eager env s → Hot s →
-      LTm s.loops.specs d t → whnfArgI .verified (mkFEnv env) eager f .loops d t s = .ok (w, s') →
+      LTm s.loops.specs d t → whnfArgI (mkFEnv env) r₀ .loops d t s = .ok (w, s') →
       ArgOK eager env d t w s s' := fun hs hh he h => whnfArg_run henv ih il hs hh he h
   have other : (∀ c t, e ≠ .app (.const c []) t) → (∀ c a b, e ≠ .app (.app (.const c []) a) b) →
       (pure none : CheckCM (Option Expr)) s = .ok (o, s') → NatOK eager env d e o s s' :=
