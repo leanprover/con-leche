@@ -294,8 +294,35 @@ structure SpecRec where
 /-- The position of a specialised recursor's major premise among its arguments. -/
 @[inline] def SpecRec.majorPos (sr : SpecRec) : Nat := sr.k + (sr.mI - sr.rP)
 
+/-- What a head normalisation without δ (`whnfCore`) is asked for:
+
+* `.whnf` — by `whnf`, which goes on with δ; only here do loops run specialised;
+* `.full` — by the lazy δ comparison, projections reduced with `whnf`;
+* `.cheap` — by the lazy δ comparison, projections reduced with `whnfCore` alone (official's
+  `cheap_proj`).
+
+A specialised recursor's rules are normalised with δ, so a firing answers past the point where a
+lazy comparison wants to stop.  The last two therefore reduce the recursor behind one. -/
+inductive CoreAt where
+  | whnf
+  | full
+  | cheap
+
+/-- `.cheap`? -/
+@[inline] def CoreAt.isCheap : CoreAt → Bool
+  | .cheap => true
+  | _ => false
+
+/-- `.whnf`? -/
+@[inline] def CoreAt.isWhnf : CoreAt → Bool
+  | .whnf => true
+  | _ => false
+
 /-- The loops of a declaration: what the core has found to loop and has specialised so far. -/
 structure LoopState where
+  /-- Loops are looked for at all (`Config.loopPartialEval`): not state, but set when the
+  declaration's state is made and only read. -/
+  enabled : Bool := true
   /-- The induction hypotheses that ι steps have produced: reducing one of them is a loop. -/
   hyps : Std.HashMap Expr Unit := {}
   /-- The specialised recursors; `specName i` is the constant of number `i`. -/
@@ -311,6 +338,9 @@ structure LoopState where
   hot : Std.HashMap Name Unit := {}
   /-- The hot definitions' normalised values, by name, levels and number of extra arguments. -/
   hotC : Std.HashMap (Name × List Level × Nat) Expr := {}
+  /-- The memo of `whnfCore` at `.full` once a recursor is specialised: `whnfCoreC` then holds
+  answers the loops have reduced further. -/
+  fullC : Std.HashMap Expr Expr := {}
 
 /-- Per-declaration state: the memo caches for the five entry points
 (the plain tower's in their own fields, the eager tower's in
@@ -354,9 +384,6 @@ structure CState where
   takes in or computes (`natOpRefusal`).  Not a memo: set when the
   declaration's state is made (`Cached.declStep`) and only read. -/
   maxNatSize : Nat := maxNatSizeDefault
-  /-- Whether loops are partially evaluated (`Config.loopPartialEval`); like `maxNatSize`, set
-  when the declaration's state is made and only read. -/
-  loopPartialEval : Bool := true
   /-- The declaration's loops. -/
   loops : LoopState := {}
 
@@ -364,7 +391,7 @@ instance : Inhabited CState := ⟨{}⟩
 
 /-- A declaration's fresh state, under the configuration `cfg`. -/
 def CState.init (cfg : Config) : CState :=
-  { maxNatSize := cfg.maxNatSize, loopPartialEval := cfg.loopPartialEval }
+  { maxNatSize := cfg.maxNatSize, loops := { enabled := cfg.loopPartialEval } }
 
 /-- Entry bound for the persistent bulk-instantiation memo. -/
 def instCCapC : Nat := 32000000
@@ -569,7 +596,8 @@ def CState.flushed (s : CState) : CState :=
   { s with
       constTyAt := {}, constValAt := {}, ruleBodyAt := {},
       whnfCoreC := {}, whnfCoreCheapC := {}, whnfC := {}, inferC := {}, inferIOC := {},
-      defeqC := {}, instC := {}, eagerMemos := {}, loops := {} }
+      defeqC := {}, instC := {}, eagerMemos := {},
+      loops := { enabled := s.loops.enabled } }
 
 def flushC : CheckCM Unit := modify (·.flushed)
 

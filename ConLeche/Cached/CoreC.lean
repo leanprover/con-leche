@@ -353,14 +353,24 @@ stored (`b`). -/
 /-- Store a finished chain (`storeChain`): the cheap mode stores nothing
 (official stores only when not cheap), and a chain without keys has
 nothing to store. -/
-@[inline] def storeChainI (cheap : Bool) (pend pendC : List Expr) (v : Expr) : CheckCM Unit :=
-  if cheap || pend.isEmpty then pure () else modify fun st => storeChain st pend pendC v
+@[inline] def storeChainI (at' : CoreAt) (pend pendC : List Expr) (v : Expr) : CheckCM Unit :=
+  if at'.isCheap || pend.isEmpty then pure () else modify fun st =>
+    if st.loops.specs.isEmpty then storeChain st pend pendC v
+    else if at'.isWhnf then storeChain st pend [] v
+    else
+      let l := st.loops
+      let st := { st with loops := {} }
+      let m := l.fullC
+      let l := { l with fullC := {} }
+      { st with loops := { l with fullC := pend.foldl (fun m k => m.insert k v) m } }
 
 /-- The `whnfCore` memo of a mode: the full mode reads `whnfCoreC`, the
 cheap mode `whnfCoreCheapC` (see `whnfCoreLoopI`). -/
-@[inline] def whnfCoreLookupI (cheap : Bool) (e : Expr) : CheckCM (Option Expr) := do
+@[inline] def whnfCoreLookupI (at' : CoreAt) (e : Expr) : CheckCM (Option Expr) := do
   let st ← get
-  if cheap then pure st.whnfCoreCheapC[e]? else pure st.whnfCoreC[e]?
+  if at'.isCheap then pure st.whnfCoreCheapC[e]?
+  else if at'.isWhnf || st.loops.specs.isEmpty then pure st.whnfCoreC[e]?
+  else pure st.loops.fullC[e]?
 
 /-- **`whnf`'s easy cases** (official `whnf`, "Do not cache easy
 cases"): sorts, free variables, Π-types and literals, which neither
@@ -952,7 +962,7 @@ def prepareMajorI (eager : Bool) (lv : Nat) (depth : Nat)
   -- a major premise with loose bound variables (the normalisation of a loop's rule): no rescue,
   -- which would ask for its type; head-normalised only where the family is never a proposition,
   -- so that the premise is no proof
-  if !major.looseBVarsBounded 0 then
+  if isOpen major then
     let v ← pure (ctorViewC fe major)
     if v.isCtor then pure v
     else if rulesNeverZero fe.find? rules then do
@@ -1017,7 +1027,7 @@ def iotaRecI (eager : Bool) (lv : Nat) (depth : Nat) (c : Name) (us : List Level
             if iotaNoCert fe.find? isK induct (recFireLevelCount rl cvj.levelParams) then
               pure true
             -- the certificates infer types: none over loose bound variables
-            else if !(major.looseBVarsBounded 0 && rangeClosed args 0 (mI + 1)) then pure false
+            else if isOpen e || isOpen major then pure false
             else do
               let cmpLvls : List Level ←
                 match rl.fire with
@@ -1050,15 +1060,9 @@ def iotaRecI (eager : Bool) (lv : Nat) (depth : Nat) (c : Name) (us : List Level
             -- from the spine, no β-redex; the hypotheses' prefix is
             -- the redex's own prefix node (task #670)
             let pn ← pure (Expr.dropArgs (args.size - rP) e)
-            let red ← if pn.looseBVarsBounded 0 then do
-              let body ← ruleBodyAtM fe c cj c cj us
-              pure (instRevOpen body (iotaValsAt pn args rP margs cnP))
-            else do
-              -- a prefix with a loose bound variable (the normalisation
-              -- of a loop's rule): the substitution reaches into the
-              -- values, so the body is the rule's own
-              let body ← instLevelParamsM cv.levelParams us (rl.rhs.lamBody (rP + rl.nfields))
-              pure (instRevOpen body (iotaVals args (min rP (mI + 1)) margs cnP))
+            let body ← ruleBodyAtM fe c cj c cj us
+            let vs ← pure (iotaValsAt pn args rP margs cnP)
+            let red ← pure (instRevRangeAt (isOpen e) body vs 0 vs.size)
             markHypsM c red
             pure (some red)
           else pure none
@@ -1171,14 +1175,13 @@ def specIotaI (eager : Bool) (lv : Nat) (depth : Nat) (i : Nat) (args : Array Ex
     else pure none
 termination_by (lv, 28, 0, 0)
 
-/-- **The second round of a loop**: a redex `e = c.{us} args` (closed, `args` up to the major
-premise) that an earlier ι step produced as an induction hypothesis fires through the recursor
-specialised to its prefix. -/
+/-- **The second round of a loop**: a redex `c.{us} args` (`args` up to the major premise) that an
+earlier ι step produced as an induction hypothesis (`ifHypM`; so it is closed) fires through the
+recursor specialised to its prefix. -/
 def loopIotaI (eager : Bool) (lv : Nat) (depth : Nat) (c : Name) (us : List Level)
-    (cv : ConstantVal) (mI rP : Nat) (isK : Bool) (rules : List RecRule) (e : Expr)
+    (cv : ConstantVal) (mI rP : Nat) (isK : Bool) (rules : List RecRule)
     (args : Array Expr) : CheckCM (Option Expr) := do
-  if !(← get).loops.hyps.contains e then pure none
-  else if !specialisable fe.find? cv us mI isK rules then pure none
+  if !specialisable fe.find? cv us mI isK rules then pure none
   else
     match ← getSpecM fe.find? c us mI rP isK rules (args.extract 0 rP) with
     | some (i, _) => specIotaI eager lv depth i (args.extract rP (mI + 1))
@@ -1208,7 +1211,7 @@ literals is left alone: its arguments are variables there, which will be literal
 def unfoldLoopI (eager : Bool) (lv : Nat) (depth : Nat) (e : Expr) : CheckCM (Option Expr) := do
   match Expr.getAppFn e with
   | .const n us =>
-    if !e.looseBVarsBounded 0 && computedOnLits n then pure none
+    if isOpen e && computedOnLits n then pure none
     else if (← get).loops.hot.contains n then
       match fe.find? n with
       | some (.defnInfo cv _ _) =>
@@ -1218,7 +1221,7 @@ def unfoldLoopI (eager : Bool) (lv : Nat) (depth : Nat) (e : Expr) : CheckCM (Op
           let args ← pure (getAppArgsArr e)
           if k ≤ args.size then do
             let b ← hotValueI eager lv depth n us v args.size
-            pure (some (mkAppRange (instRevRangeOpen (b.lamBody k) args 0 k) args k args.size))
+            pure (some (mkAppRange (instRevRangeAt (isOpen e) (b.lamBody k) args 0 k) args k args.size))
           else unfoldDefinitionI fe e
         else pure none
       | _ => pure none
@@ -1288,18 +1291,18 @@ not memoised across calls (`instantiateRevRange`, not `instListM`), as
 official's `instantiate` keeps no cache across calls: a β redex's
 arguments, an ι reduct's above all, rarely repeat, so a memo entry is a
 miss and an insert nearly every time (task #572). -/
-def betaPeelI (eager : Bool) (lv : Nat) (depth : Nat)
+def betaPeelI (eager : Bool) (lv : Nat) (depth : Nat) (opn : Bool)
     (t : Expr) (s : Nat) (args : @& Array Expr) (i : Nat) : CheckCM WhnfStep :=
   if _hi : i < args.size then
     match t with
     | .lam _ body =>
         -- Task #342 S0: uniform β (see `whnfAppI`)
-        betaPeelI eager lv depth body s args (i + 1)
+        betaPeelI eager lv depth opn body s args (i + 1)
     | _ => do
-      let e' ← pure (instRevRangeOpen t args s i)
+      let e' ← pure (instRevRangeAt opn t args s i)
       pure (.cont (mkAppRange e' args i args.size))
   else do
-    let e' ← pure (instRevRangeOpen t args s i)
+    let e' ← pure (instRevRangeAt opn t args s i)
     pure (.cont e')
 termination_by (lv, 29, args.size - i, 0)
 
@@ -1313,13 +1316,13 @@ bulk substitution per peeled group (`ConLeche/Verify/BetaSpine.lean`
 proves the identification).  A fired ι hands the loop its reduct
 applied to the rest of the spine (`WhnfStep.cont`, task #342 R2): the
 loop, not a nested call, continues with it. -/
-def whnfAppI (eager : Bool) (lv : Nat) (depth : Nat)
+def whnfAppI (eager : Bool) (lv : Nat) (depth : Nat) (at' : CoreAt) (opn : Bool)
     (v : Expr) (args : Array Expr) (i : Nat) : CheckCM WhnfStep :=
   if hi : i < args.size then
     match v with
     | .lam _ body =>
         -- Task #342 S0: uniform β, no certificate, at every λ
-        betaPeelI eager lv depth body i args (i + 1)
+        betaPeelI eager lv depth opn body i args (i + 1)
     | _ => do
       let fa ← pure (Expr.app v args[i])
       -- the ι step is tried only where it can fire: a stored recursor
@@ -1331,22 +1334,24 @@ def whnfAppI (eager : Bool) (lv : Nat) (depth : Nat)
         | some (.recInfo cv mI rP isK rules) =>
           if iotaNumArgs fa 0 = mI + 1 ∧ us.length = cv.levelParams.length then do
             let faArgs ← pure (getAppArgsArr fa)
-            match ← loopIotaI eager lv depth c us cv mI rP isK rules fa faArgs with
+            match ← (if at'.isWhnf then ifHypM fa (loopIotaI eager lv depth c us cv mI rP isK rules faArgs)
+                else pure none) with
             | some e'' => pure (.cont (mkAppRange e'' args (i + 1) args.size))
             | none =>
             match ← iotaRecI eager lv depth c us cv mI rP isK rules fa faArgs with
             | some e'' => pure (.cont (mkAppRange e'' args (i + 1) args.size))
-            | none => whnfAppI eager lv depth fa args (i + 1)
-          else whnfAppI eager lv depth fa args (i + 1)
+            | none => whnfAppI eager lv depth at' opn fa args (i + 1)
+          else whnfAppI eager lv depth at' opn fa args (i + 1)
         | none =>
           match specNum? c with
           | some j => do
-            match ← specIotaI eager lv depth j (getAppArgsArr fa) with
+            match ← (if at'.isWhnf then specIotaI eager lv depth j (getAppArgsArr fa)
+                else unspecM fa) with
             | some e'' => pure (.cont (mkAppRange e'' args (i + 1) args.size))
-            | none => whnfAppI eager lv depth fa args (i + 1)
-          | none => whnfAppI eager lv depth fa args (i + 1)
-        | _ => whnfAppI eager lv depth fa args (i + 1)
-      | _ => whnfAppI eager lv depth fa args (i + 1)
+            | none => whnfAppI eager lv depth at' opn fa args (i + 1)
+          | none => whnfAppI eager lv depth at' opn fa args (i + 1)
+        | _ => whnfAppI eager lv depth at' opn fa args (i + 1)
+      | _ => whnfAppI eager lv depth at' opn fa args (i + 1)
   else pure (.done v)
 termination_by (lv, 30, args.size - i, 0)
 
@@ -1357,7 +1362,7 @@ one prefix where it can fire (a stored recursor at its own number of
 levels: the prefix of `mI + 1` arguments), on the spine's argument array,
 and otherwise the input itself, with nothing rebuilt.  The recursor's
 record is looked up here, once, and handed to the ι step. -/
-def whnfStuckI (eager : Bool) (lv : Nat) (depth : Nat) (h e : Expr) :
+def whnfStuckI (eager : Bool) (lv : Nat) (depth : Nat) (at' : CoreAt) (h e : Expr) :
     CheckCM WhnfStep := do
   match h with
   | .const c us =>
@@ -1365,8 +1370,9 @@ def whnfStuckI (eager : Bool) (lv : Nat) (depth : Nat) (h e : Expr) :
     | some (.recInfo cv mI rP isK rules) =>
       if us.length = cv.levelParams.length ∧ mI + 1 ≤ iotaNumArgs e 0 then do
         let args ← pure (getAppArgsArr e)
-        match ← loopIotaI eager lv depth c us cv mI rP isK rules
-            (Expr.dropArgs (args.size - (mI + 1)) e) args with
+        match ← (if at'.isWhnf then ifHypM (Expr.dropArgs (args.size - (mI + 1)) e)
+              (loopIotaI eager lv depth c us cv mI rP isK rules args)
+            else pure none) with
         | some e'' => pure (.cont (mkAppRange e'' args (mI + 1) args.size))
         | none =>
         match ← iotaRecI eager lv depth c us cv mI rP isK rules e args with
@@ -1376,7 +1382,8 @@ def whnfStuckI (eager : Bool) (lv : Nat) (depth : Nat) (h e : Expr) :
     | none =>
       match specNum? c with
       | some i => do
-        match ← specIotaI eager lv depth i (getAppArgsArr e) with
+        match ← (if at'.isWhnf then specIotaI eager lv depth i (getAppArgsArr e)
+            else unspecM e) with
         | some e'' => pure (.cont e'')
         | none => pure (.done e)
       | none => pure (.done e)
@@ -1394,7 +1401,7 @@ budget per step (task #106: a `Nat.brecOn` grind would exhaust `checkFuel`).
 `whnfCoreLoopI` continues with the step's result by a tail call; it
 passes the term's spine head `h` (`Expr.getAppFn e`), which it computes
 once per step for its memo policy as well. -/
-def whnfCoreStepI (eager : Bool) (lv : Nat) (cheap : Bool) (depth : Nat)
+def whnfCoreStepI (eager : Bool) (lv : Nat) (at' : CoreAt) (depth : Nat)
     (h e : Expr) : CheckCM WhnfStep := do
     match e with
     | .sort _ | .fvar .. | .forallE ..
@@ -1403,7 +1410,7 @@ def whnfCoreStepI (eager : Bool) (lv : Nat) (cheap : Bool) (depth : Nat)
       -- `h` is the spine head, computed by the loop
       -- a head that is its own head normal form: the spine is stuck but
       -- for ι, and is answered by itself
-      if isStuckHeadC h then whnfStuckI eager lv depth h e
+      if isStuckHeadC h then whnfStuckI eager lv depth at' h e
       else do
         -- Bulk beta (task #50): normalize the spine head once and run
         -- the argument loop over the whole spine, batching consecutive
@@ -1411,34 +1418,34 @@ def whnfCoreStepI (eager : Bool) (lv : Nat) (cheap : Bool) (depth : Nat)
         let args ← pure (getAppArgsArr e)
         -- a projection head that folds into its loop keeps its spine:
         -- the loop's firing sees all its arguments
-        match ← (match h with
+        match ← ifSpecsM (if !at'.isWhnf then pure none else match h with
             | .proj sn i pe => foldProjM fe.find? sn i pe
             | _ => pure none) with
         | some f => pure (.cont (mkAppRange f args 0 args.size))
         | none =>
-        let v ← whnfCoreI eager lv cheap depth h
-        whnfAppI eager lv depth v args 0
+        let v ← whnfCoreI eager lv at' depth h
+        whnfAppI eager lv depth at' (isOpen e) v args 0
     | .proj sn i pe => do
-      match ← foldProjM fe.find? sn i pe with
+      match ← ifSpecsM (if at'.isWhnf then foldProjM fe.find? sn i pe else pure none) with
       | some f => pure (.cont f)
       | none =>
       -- the scrutinee by `whnf`, or by the cheap `whnfCore` in the
       -- cheap mode; stuck: the input itself, scrutinee as it was (see
       -- `whnfCoreBody`)
-      let c ← if cheap then whnfCoreI eager lv true depth pe else whnfI eager lv depth pe
+      let c ← if at'.isCheap then whnfCoreI eager lv at' depth pe else whnfI eager lv depth pe
       match reduceProjCoreF fe mode.verifiedChecks sn i c with
       | some m' => pure (.cont m')
       -- in the normalisation of a loop's rule the normalised scrutinee
       -- is kept: the recursor it is stuck on is specialised
-      | none => pure (.done (if e.looseBVarsBounded 0 then e else .proj sn i c))
+      | none => pure (.done (if isOpen e then .proj sn i c else e))
     | .letE _ v b => do
       -- Task #342 S0: ζ, Lean's way (lets are stored as Lean stores
       -- them); a value with loose bound variables is not copied to its
       -- occurrences, each time lifted
-      if v.looseBVarsBounded 0 then do
+      if isOpen v then pure (.done e)
+      else do
         let e' ← inst1M b v
         pure (.cont e')
-      else pure (.done e)
     | .bvar _ => pure (.done e)
 termination_by (lv, 31, 0, 0)
 
@@ -1464,36 +1471,36 @@ own memo, `whnfCoreCheapC`, and stores nothing, as official; the full
 mode writes there the keys whose chain from the key on takes no step
 the two modes take differently (`whnfCoreCheapSafeC`; `pendC`, emptied
 at any other step and at a hit). -/
-def whnfCoreLoopI (eager : Bool) (lv : Nat) (cheap : Bool) (depth : Nat) :
+def whnfCoreLoopI (eager : Bool) (lv : Nat) (at' : CoreAt) (depth : Nat) :
     Nat → List Expr → List Expr → Expr → CheckCM Expr
   | 0, _, _, _ => throw (.internal "fuel exhausted: whnfCore loop")
   | n + 1, pend, pendC, e => do
     if whnfCoreEasy e then
-      storeChainI cheap pend pendC e
+      storeChainI at' pend pendC e
       pure e
     else
       let h := Expr.getAppFn e
       let key := whnfCoreKeyC h e
-      match ← (if key then whnfCoreLookupI cheap e else pure none) with
+      match ← (if key then whnfCoreLookupI at' e else pure none) with
       | some r =>
-        storeChainI cheap pend [] r
+        storeChainI at' pend [] r
         pure r
       | none =>
         let safe := whnfCoreCheapSafeC h e
-        match ← whnfCoreStepI eager lv cheap depth h e with
+        match ← whnfCoreStepI eager lv at' depth h e with
         | .done v =>
-          let st := !cheap && whnfCoreStoresDone key e v
-          storeChainI cheap (pushKey st e pend) (pushCheapKey safe st e pendC) v
+          let st := !at'.isCheap && whnfCoreStoresDone key e v
+          storeChainI at' (pushKey st e pend) (pushCheapKey safe st e pendC) v
           pure v
         | .cont e' =>
-          let st := !cheap && key
-          whnfCoreLoopI eager lv cheap depth n (pushKey st e pend) (pushCheapKey safe st e pendC) e'
+          let st := !at'.isCheap && key
+          whnfCoreLoopI eager lv at' depth n (pushKey st e pend) (pushCheapKey safe st e pendC) e'
 termination_by n _ _ _ => (lv, 32, n, 0)
 
 /-- Twin of `whnfCoreBody`: the head-normalization loop at its own step
 budget, with no key pending. -/
-def whnfCoreBodyI (eager : Bool) (lv : Nat) : Bool → Nat → Expr → CheckCM Expr :=
-  fun cheap depth e => whnfCoreLoopI eager lv cheap depth whnfCoreLoopFuel [] [] e
+def whnfCoreBodyI (eager : Bool) (lv : Nat) : CoreAt → Nat → Expr → CheckCM Expr :=
+  fun at' depth e => whnfCoreLoopI eager lv at' depth whnfCoreLoopFuel [] [] e
 termination_by (lv, 33, 0, 0)
 
 /-- Twin of `defeqArg`: an `eagerReduce _ _` argument's type is
@@ -1565,14 +1572,14 @@ def whnfLoopI (eager : Bool) (lv : Nat) (depth : Nat) :
     Nat → Expr → CheckCM Expr
   | 0, _ => throw (.internal "fuel exhausted: whnf loop")
   | n + 1, e => do
-    let e₁ ← whnfCoreI eager lv false depth e
+    let e₁ ← whnfCoreI eager lv .whnf depth e
     match ← reduceNatI eager lv depth e₁ with
     -- a computed literal is the answer (official `whnf`: `if (auto v =
     -- reduce_nat(t)) return *v;`); a `Bool` constructor goes on (see
     -- `whnfStep`)
     | some e₂ => if e₂.isLit then pure e₂ else whnfLoopI eager lv depth n e₂
     | none =>
-      match ← unfoldLoopI eager lv depth e₁ with
+      match ← ifHotM e₁ (unfoldLoopI eager lv depth e₁) (unfoldDefinitionI fe e₁) with
       | some e₂ => whnfLoopI eager lv depth n e₂
       | none => pure e₁
 termination_by n _ => (lv, 37, n, 0)
@@ -1745,7 +1752,7 @@ termination_by f _ _ _ _ => (lv, 47, f, 0)
 def inferBodyI (eager : Bool) (lv : Nat) (io : Bool) : Nat → Expr → CheckCM Expr :=
   fun depth e => do
     -- a specialised recursor has the type of the recursor behind it
-    match ← unspecM e with
+    match ← ifSpecsM (unspecM e) with
     | some e' => inferI eager lv io depth e'
     | none =>
     match e with
@@ -1872,7 +1879,7 @@ there at `io := true` — the grade propagates exactly as official's
 `infer_only` does. -/
 def inferBodyIOI (eager : Bool) (lv : Nat) : Nat → Expr → CheckCM Expr :=
   fun depth e => do
-    match ← unspecM e with
+    match ← ifSpecsM (unspecM e) with
     | some e' => inferI eager lv true depth e'
     | none =>
     match e with
@@ -1986,7 +1993,7 @@ termination_by (lv, 55, 0, 0)
 def tryUnfoldProjAppI (eager : Bool) (lv : Nat) (depth : Nat) (e : Expr) :
     CheckCM (Option Expr) :=
   if Expr.headIsProj e then do
-    let e' ← whnfCoreI eager lv false depth e
+    let e' ← whnfCoreI eager lv .full depth e
     if e' == e then pure none else pure (some e')
   else pure none
 termination_by (lv, 56, 0, 0)
@@ -2013,7 +2020,7 @@ def lazyDeltaStepI (eager : Bool) (lv : Nat) (depth : Nat) (a b : Expr) :
     | none =>
       match ← unfoldDefinitionI fe a with
       | some a₂ => do
-        let a₃ ← whnfCoreI eager lv true depth a₂
+        let a₃ ← whnfCoreI eager lv .cheap depth a₂
         deltaQuickI eager lv depth a₃ b
       | none => pure .unknown
   | false, true =>
@@ -2025,7 +2032,7 @@ def lazyDeltaStepI (eager : Bool) (lv : Nat) (depth : Nat) (a b : Expr) :
     | none =>
       match ← unfoldDefinitionI fe b with
       | some b₂ => do
-        let b₃ ← whnfCoreI eager lv true depth b₂
+        let b₃ ← whnfCoreI eager lv .cheap depth b₂
         deltaQuickI eager lv depth a b₃
       | none => pure .unknown
   | true, true => do
@@ -2034,13 +2041,13 @@ def lazyDeltaStepI (eager : Bool) (lv : Nat) (depth : Nat) (a b : Expr) :
     if ReducibilityHint.lt hb ha then
       match ← unfoldDefinitionI fe a with
       | some a₂ => do
-        let a₃ ← whnfCoreI eager lv true depth a₂
+        let a₃ ← whnfCoreI eager lv .cheap depth a₂
         deltaQuickI eager lv depth a₃ b
       | none => pure .unknown
     else if ReducibilityHint.lt ha hb then
       match ← unfoldDefinitionI fe b with
       | some b₂ => do
-        let b₃ ← whnfCoreI eager lv true depth b₂
+        let b₃ ← whnfCoreI eager lv .cheap depth b₂
         deltaQuickI eager lv depth a b₃
       | none => pure .unknown
     else if ← (if ReducibilityHint.sameRegular ha hb &&
@@ -2049,8 +2056,8 @@ def lazyDeltaStepI (eager : Bool) (lv : Nat) (depth : Nat) (a b : Expr) :
     else
       match ← unfoldDefinitionI fe a, ← unfoldDefinitionI fe b with
       | some a₂, some b₂ => do
-        let a₃ ← whnfCoreI eager lv true depth a₂
-        let b₃ ← whnfCoreI eager lv true depth b₂
+        let a₃ ← whnfCoreI eager lv .cheap depth a₂
+        let b₃ ← whnfCoreI eager lv .cheap depth b₂
         deltaQuickI eager lv depth a₃ b₃
       | _, _ => pure .unknown
 termination_by (lv, 58, 0, 0)
@@ -2128,7 +2135,7 @@ termination_by (lv, 62, 0, 0)
 /-- Twin of `defeqStuck`. -/
 def defeqStuckI (eager : Bool) (lv : Nat) (depth : Nat) (a b : Expr) :
     CheckCM Bool := do
-  match ← defeqSpecI eager lv depth a b with
+  match ← ifSpecsM (defeqSpecI eager lv depth a b) with
   | some v => pure v
   | none =>
   match a, b with
@@ -2169,8 +2176,8 @@ def defeqLazyI (eager : Bool) (lv : Nat) (depth : Nat) (a b : Expr) : CheckCM Bo
   | none =>
   -- task #333: proof irrelevance before any head normalization
   if ← propIrrelI eager lv depth a b then pure true else
-  let a' ← whnfCoreI eager lv true depth a
-  let b' ← whnfCoreI eager lv true depth b
+  let a' ← whnfCoreI eager lv .cheap depth a
+  let b' ← whnfCoreI eager lv .cheap depth b
   match ← quickDefEqI eager lv depth a' b' with
   | some v => pure v
   | none =>
@@ -2180,8 +2187,8 @@ def defeqLazyI (eager : Bool) (lv : Nat) (depth : Nat) (a b : Expr) : CheckCM Bo
   if ← defeqProjPairI eager lv depth a₁ b₁ then pure true else
   if !(Expr.headIsProj a₁) && !(Expr.headIsProj b₁) then
     defeqStuckI eager lv depth a₁ b₁ else
-  let a₂ ← whnfCoreI eager lv false depth a₁
-  let b₂ ← whnfCoreI eager lv false depth b₁
+  let a₂ ← whnfCoreI eager lv .full depth a₁
+  let b₂ ← whnfCoreI eager lv .full depth b₁
   if a₂ == a₁ && b₂ == b₁ then defeqStuckI eager lv depth a₁ b₁
   else defeqI eager lv depth a₂ b₂
 termination_by (lv, 63, 0, 0)
@@ -2210,7 +2217,7 @@ termination_by (lv, 64, 0, 0)
 
 /-- **The whnfCore entry point** at knot level `lv`: the loop, which
 looks its terms up in the mode's memo (`whnfCoreLoopI`). -/
-def whnfCoreI (eager : Bool) : Nat → Bool → Nat → Expr → CheckCM Expr
+def whnfCoreI (eager : Bool) : Nat → CoreAt → Nat → Expr → CheckCM Expr
   | 0, _, _, _ => throw (.internal "fuel exhausted: whnfCore")
   | lv + 1, c, d, e => whnfCoreBodyI eager lv c d e
 termination_by lv _ _ _ => (lv, 0, 0, 0)

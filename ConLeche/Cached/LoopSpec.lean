@@ -43,20 +43,13 @@ The normalisation of a rule or definition body reduces a term with loose bound v
 place.  A substitution under binders then has to lift the values it puts there.  Closed values,
 all there are outside such a normalisation, need no lifting and take the plain walks. -/
 
-/-- No argument in `args[s:i]` has a loose bound variable. -/
-def rangeClosed (args : Array Expr) (s : Nat) : Nat → Bool
-  | 0 => true
-  | i + 1 => i < s || ((args.getD i (.mkBvar 0)).looseBVarsBounded 0 && rangeClosed args s i)
+/-- `e` has a loose bound variable (the cached bound). -/
+@[inline] def isOpen (e : Expr) : Bool := e.bvarB != 0
 
-/-- `Expr.instantiateRevRange` at values that may be open. -/
-def instRevRangeOpen (t : Expr) (args : Array Expr) (s i : Nat) : Expr :=
-  if t.bvarB ≤ 0 then t
-  else if rangeClosed args s (min i args.size) then Expr.instantiateRevRange t args s i
-  else Expr.instantiateLiftC t (args.extract s i).toList.reverse
-
-/-- `Expr.instantiateRev` at values that may be open. -/
-@[inline] def instRevOpen (t : Expr) (vs : Array Expr) : Expr :=
-  instRevRangeOpen t vs 0 vs.size
+/-- `Expr.instantiateRevRange` at values that may be open (`opn`: one of them may be). -/
+@[inline] def instRevRangeAt (opn : Bool) (t : Expr) (args : Array Expr) (s i : Nat) : Expr :=
+  if opn then Expr.instantiateLiftC t (args.extract s i).toList.reverse
+  else Expr.instantiateRevRange t args s i
 
 /-! ## The specialised recursors' constants -/
 
@@ -82,6 +75,11 @@ def specNum? : Name → Option Nat
 /-- The declaration has specialised a recursor. -/
 @[inline] def hasSpecsM : CheckCM Bool := do
   pure !(← get).loops.specs.isEmpty
+
+/-- `x`, where the declaration has specialised a recursor; `none` elsewhere, at the cost of the
+test alone. -/
+@[inline] def ifSpecsM {α : Type} (x : CheckCM (Option α)) : CheckCM (Option α) := do
+  if ← hasSpecsM then x else pure none
 
 /-- The specialised recursor a spine is headed by. -/
 def specHeadM (e : Expr) : CheckCM (Option (Nat × SpecRec)) := do
@@ -121,7 +119,7 @@ def looseBVarsGo (e : Expr) (d : Nat) :
 
 /-- The loose bound variables of a prefix, outermost (largest) first. -/
 def prefixBVars (pre : Array Expr) : Array Nat :=
-  if rangeClosed pre 0 pre.size then #[] else
+  if !pre.any isOpen then #[] else
   let ((), _, r) := (pre.forM (looseBVarsGo · 0)).run ({}, {})
   (r.fold (fun a j _ => a.push j) #[]).qsort (· > ·)
 
@@ -167,8 +165,6 @@ def getProjSpecM (find? : Name → Option ConstantInfo) (i : Nat) (sr : SpecRec)
 the projected recursor's application `R_j p⃗ i⃗ x`.  A loop over a tuple of which one component is
 demanded, as compiled structural recursion is (`brecOn`), then computes that component only. -/
 def foldProjM (find? : Name → Option ConstantInfo) (sn : Name) (j : Nat) (b : Expr) : CheckCM (Option Expr) := do
-  -- nothing to fold in a declaration that has specialised no recursor
-  if !(← hasSpecsM) then return none
   match ← specHeadM b with
   | some (i, sr) =>
     let args := getAppArgsArr b
@@ -183,7 +179,7 @@ def foldProjM (find? : Name → Option ConstantInfo) (sn : Name) (j : Nat) (b : 
 
 /-- `R args`, for `R` the constant of `sr`, as the recursor's application. -/
 def SpecRec.unfold (sr : SpecRec) (args : Array Expr) : Expr :=
-  let pre := sr.pre.map (instRevRangeOpen · args 0 sr.k)
+  let pre := sr.pre.map (instRevRangeAt (args.any isOpen) · args 0 sr.k)
   let f := mkAppRange (.const sr.recN sr.us) pre 0 pre.size
   let m := sr.majorPos + 1
   mkAppRange (sr.projs.foldl (fun e (sn, j) => .proj sn j e) (mkAppRange f args sr.k m))
@@ -191,7 +187,6 @@ def SpecRec.unfold (sr : SpecRec) (args : Array Expr) : Expr :=
 
 /-- A specialised recursor's application unfolded to the recursor's. -/
 def unspecM (e : Expr) : CheckCM (Option Expr) := do
-  if !(← hasSpecsM) then return none
   match ← specHeadM e with
   | some (_, sr) => pure (some (sr.unfold (getAppArgsArr e)))
   | none => pure none
@@ -342,7 +337,7 @@ def specialiseM (find? : Name → Option ConstantInfo) (e : Expr) : CheckCM Expr
             (args.extract 0 sr.k).any (fun a => !(a matches .bvar _)) then do
           let major ← specialiseArgM find? e (args.size - 1 - sr.majorPos)
           pure ((← specAppM find? sr.recN sr.us sr.mI sr.rP sr.isK sr.rules
-            (sr.pre.map (instRevRangeOpen · args 0 sr.k)) sr.projs
+            (sr.pre.map (instRevRangeAt (args.any isOpen) · args 0 sr.k)) sr.projs
             (args.set! sr.majorPos major) sr.k).getD e)
         else pure e
       | none => pure e
@@ -372,21 +367,32 @@ end
 
 /-! ## The hypotheses and the hot definitions -/
 
+/-- The walk of `markHypsM` along the spine. -/
+def markHypsGo (c : Name) : Expr → CheckCM Unit
+  | .app f a => do
+    match Expr.getAppFn a with
+    | .const c' _ =>
+      if c' == c && !isOpen a then
+        modifyLoops fun l => { l with hyps := l.hyps.insert a () }
+    | _ => pure ()
+    markHypsGo c f
+  | _ => pure ()
+
 /-- Record the induction hypotheses among the arguments of an ι step's reduct: the closed ones
 headed by the recursor `c`. -/
-def markHypsM (c : Name) (e : Expr) : CheckCM Unit := do
-  if (← get).loopPartialEval then go e else pure ()
-where
-  /-- The walk along the spine. -/
-  go : Expr → CheckCM Unit
-    | .app f a => do
-      match Expr.getAppFn a with
-      | .const c' _ =>
-        if c' == c && a.looseBVarsBounded 0 then
-          modifyLoops fun l => { l with hyps := l.hyps.insert a () }
-      | _ => pure ()
-      go f
-    | _ => pure ()
+@[inline] def markHypsM (c : Name) (e : Expr) : CheckCM Unit := do
+  if (← get).loops.enabled then markHypsGo c e
+
+/-- `x`, where `e` is an induction hypothesis an ι step has produced; `none` elsewhere, at the
+cost of the test alone. -/
+@[inline] def ifHypM {α : Type} (e : Expr) (x : CheckCM (Option α)) : CheckCM (Option α) := do
+  let l := (← get).loops
+  if !l.hyps.isEmpty && l.hyps.contains e then x else pure none
+
+/-- `x`, where the declaration has a hot definition or `e` is open; `y` elsewhere, at the cost of
+the test alone. -/
+@[inline] def ifHotM {α : Type} (e : Expr) (x y : CheckCM α) : CheckCM α := do
+  if isOpen e || !(← get).loops.hot.isEmpty then x else y
 
 /-- An operation the core computes on literals. -/
 def computedOnLits (c : Name) : Bool :=
