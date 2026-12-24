@@ -5,6 +5,7 @@ public import ConLeche.Kernel.CheckDecl
 public import ConLeche.Verify.ConstsAll
 public import ConLeche.Verify.Cached.Scoped
 public import ConLeche.Verify.EnvWF
+public import ConLeche.Verify.BlockNames
 import ConLeche.Verify.Locality.Terms
 import ConLeche.Verify.IsModelRecords
 import ConLeche.Verify.Cached.PureRun
@@ -156,6 +157,8 @@ structure RecordStep (d : Declaration) (E E' : Env) : Prop where
   push : E' = E.pushDelta (declConstants d true) (declTables d)
   names : ∀ n, n ∈ (declConstants d true).map (·.name) ↔ n ∈ d.names
   fresh : ∀ n ∈ d.names, E.find? n = none
+  nodup : ((declConstants d true).map (·.name)).Nodup
+  block : ∀ block nP, d = .indDecl block nP → BlockNames (declConstants d true)
   mentions : EnvWF E → Scoped E → ∀ n ∈ d.mentions, (E'.find? n).isSome = true
 
 theorem recordStep_of_checkDecl
@@ -168,6 +171,8 @@ theorem recordStep_of_checkDecl
   fresh n hn := by
     obtain ⟨c, hc, rfl⟩ := List.mem_map.mp ((declConstants_names h n).mpr hn)
     exact (checkDecl_fresh h).2 c hc
+  nodup := (checkDecl_fresh h).1
+  block _ _ he := by subst he; exact checkDecl_blockNames h
   mentions hw hS := mentions_stored hw hS h
 
 /-- **A run of steps.** -/
@@ -271,6 +276,56 @@ theorem declared_once (h : Steps ds E₀ E) :
       cases h₂ with
       | head => exact absurd hn₁ (old d₁ h₁ n hn₂)
       | tail _ h₂ => exact ih d₁ h₁ d₂ h₂ n hn₁ hn₂
+
+/-- **A stored constant is a record's.** -/
+theorem entry (h : Steps ds E₀ E) {n : Name} {c : ConstantInfo} (hf : E.find? n = some c) :
+    (∃ d ∈ ds, c ∈ declConstants d true ∧ n ∈ d.names) ∨ E₀.find? n = some c := by
+  induction h with
+  | nil => exact .inr hf
+  | @cons d ds E E₁ E' hd rest ih =>
+    rcases ih hf with ⟨d', hd', h⟩ | h
+    · exact .inl ⟨d', List.mem_cons_of_mem _ hd', h⟩
+    · have hn := Env.find?_name h
+      rw [hd.push] at h
+      unfold Env.find? Env.pushDelta at h
+      rw [List.find?_append] at h
+      cases hl : (declConstants d true).reverse.find? (·.name == n) with
+      | none => rw [hl, Option.none_or] at h; exact .inr h
+      | some c' =>
+        rw [hl, Option.some_or] at h
+        obtain rfl := Option.some.inj h
+        have hc := List.mem_reverse.mp (List.mem_of_find?_eq_some hl)
+        exact .inl ⟨d, List.mem_cons_self, hc, (hd.names n).mp (List.mem_map.mpr ⟨_, hc, hn⟩)⟩
+
+theorem step_of (h : Steps ds E₀ E) : ∀ d ∈ ds, ∃ E₁ E₂, RecordStep d E₁ E₂ := by
+  induction h with
+  | nil => exact fun _ h => nomatch h
+  | cons hd _ ih =>
+    intro d hd'
+    rcases List.mem_cons.mp hd' with rfl | hd'
+    · exact ⟨_, _, hd⟩
+    · exact ih d hd'
+
+private theorem eq_of_nodup_names {c c' : ConstantInfo} (hn : c.name = c'.name) :
+    ∀ {l : List ConstantInfo}, (l.map (·.name)).Nodup → c ∈ l → c' ∈ l → c = c'
+  | a :: l, hnd, h, h' => by
+    rw [List.map_cons, List.nodup_cons] at hnd
+    rcases List.mem_cons.mp h with h₁ | h₁ <;> rcases List.mem_cons.mp h' with h₂ | h₂
+    · rw [h₁, h₂]
+    · exact absurd (h₁ ▸ hn ▸ List.mem_map_of_mem h₂) hnd.1
+    · exact absurd (h₂ ▸ hn ▸ List.mem_map_of_mem h₁) hnd.1
+    · exact eq_of_nodup_names hn hnd.2 h₁ h₂
+
+/-- **A record's constants are stored under their names.** -/
+theorem stored (h : Steps ds Env.empty E) {d : Declaration} (hd : d ∈ ds) {c : ConstantInfo}
+    (hc : c ∈ declConstants d true) : E.find? c.name = some c := by
+  obtain ⟨E₁, E₂, hs⟩ := h.step_of d hd
+  have hn : c.name ∈ d.names := (hs.names _).mp (List.mem_map_of_mem hc)
+  obtain ⟨c', hc'⟩ := Option.isSome_iff_exists.mp ((h.stored_iff c.name).mpr (.inl ⟨d, hd, hn⟩))
+  rcases h.entry hc' with ⟨d', hd', hm, hn'⟩ | h0
+  · obtain rfl := h.declared_once d hd d' hd' _ hn hn'
+    rw [hc', eq_of_nodup_names (Env.find?_name hc') hs.nodup hm hc]
+  · exact nomatch h0
 
 end Steps
 
