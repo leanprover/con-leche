@@ -39,6 +39,12 @@ noncomputable def fillOf (sp : Roots) (fs : FS) (values : Array ModRef) : Expr �
     if h : ∃ e, ValueAt sp fs values code e then h.choose else .bvar code
   | e => e
 
+theorem fillOf_other {sp : Roots} {fs : FS} {values : Array ModRef} {e : Expr}
+    (h : ∀ code, e ≠ .bvar code) : fillOf sp fs values e = e := by
+  cases e with
+  | bvar code => exact absurd rfl (h code)
+  | _ => rfl
+
 theorem fillOf_value {sp : Roots} {fs : FS} {values : Array ModRef} {code : Nat} {e : Expr}
     (h : ValueAt sp fs values code e) : fillOf sp fs values (.bvar code) = e := by
   have hex : ∃ e, ValueAt sp fs values code e := ⟨e, h⟩
