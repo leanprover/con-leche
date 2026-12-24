@@ -48,8 +48,8 @@ def checkDefnValCI (fe : FEnv) (cv : ConstantVal)
     throw (.invalid s!"undeclared universe parameter in value of {cv.name}")
   unless constsResolveFC fe jv do
     throw (unresolvedConstsErrorLC (fe.strLit) s!"value of {cv.name}" jv)
-  let jvt ← inferI mode fe false checkFuel false 0 jv
-  unless ← defeqI mode fe false checkFuel 0 jvt cv.type do
+  let jvt ← inferI mode fe false false 0 jv
+  unless ← defeqI mode fe false 0 jvt cv.type do
     throw (.invalid s!"type mismatch in definition {cv.name}")
   pure (.defnInfo cv jv hint)
 
@@ -57,7 +57,7 @@ def checkDefnValCI (fe : FEnv) (cv : ConstantVal)
 record to install, unpushed: its statement alone, a theorem being opaque
 to reduction. -/
 def checkThmValCI (fe : FEnv) (cv : ConstantVal) (value : Expr) : CheckCM ConstantInfo := do
-  let jsty ← inferI mode fe false checkFuel false 0 cv.type
+  let jsty ← inferI mode fe false false 0 cv.type
   let u ← opSIxC mode fe 0 jsty
   unless Level.isEquiv u .zero do
     throw (.invalid s!"type of theorem {cv.name} is not a proposition")
@@ -70,8 +70,8 @@ def checkThmValCI (fe : FEnv) (cv : ConstantVal) (value : Expr) : CheckCM Consta
     throw (.invalid s!"undeclared universe parameter in value of {cv.name}")
   unless constsResolveFC fe jv do
     throw (unresolvedConstsErrorLC (fe.strLit) s!"value of {cv.name}" jv)
-  let jvt ← inferI mode fe false checkFuel false 0 jv
-  unless ← defeqI mode fe false checkFuel 0 jvt cv.type do
+  let jvt ← inferI mode fe false false 0 jv
+  unless ← defeqI mode fe false 0 jvt cv.type do
     throw (.invalid s!"type mismatch in theorem {cv.name}")
   pure (.thmInfo cv)
 
@@ -88,8 +88,8 @@ def checkOpaqueValCI (fe : FEnv) (cv : ConstantVal)
     throw (.invalid s!"undeclared universe parameter in value of {cv.name}")
   unless constsResolveFC fe jv do
     throw (unresolvedConstsErrorLC (fe.strLit) s!"value of {cv.name}" jv)
-  let jvt ← inferI mode fe false checkFuel false 0 jv
-  unless ← defeqI mode fe false checkFuel 0 jvt cv.type do
+  let jvt ← inferI mode fe false false 0 jv
+  unless ← defeqI mode fe false 0 jvt cv.type do
     throw (.invalid s!"type mismatch in opaque {cv.name}")
   pure (.axiomInfo cv)
 
@@ -163,7 +163,7 @@ def divModPinGuardC (ps : NatOpPinSet) (fe : FEnv) (c : Name) : Bool :=
 def checkTypePinsC (fe : FEnv) : List (Name × Expr) → CheckCM Bool
   | [] => pure true
   | p :: rest => do
-    if ← defeqI mode fe false checkFuel 0 (typePinStoredF fe p.1) p.2 then
+    if ← defeqI mode fe false 0 (typePinStoredF fe p.1) p.2 then
       checkTypePinsC fe rest
     else pure false
 
@@ -173,9 +173,9 @@ def checkDivModCertsC (fe : FEnv) (c : Name) (annVal : Expr) :
   | [], [] => pure true
   | (hyps, eqE) :: srest, sp :: prest => do
     if divModCertGuardC fe c annVal hyps eqE sp then
-      let tp ← inferI mode fe false checkFuel false 4
+      let tp ← inferI mode fe false false 4
         (divModCertApplied sp (hyps.map (Expr.substConst0 c annVal)))
-      if ← defeqI mode fe false checkFuel 4 tp (Expr.substConst0 c annVal eqE) then
+      if ← defeqI mode fe false 4 tp (Expr.substConst0 c annVal eqE) then
         checkDivModCertsC fe c annVal srest prest
       else pure false
     else pure false
@@ -185,7 +185,7 @@ def checkDivModCertsC (fe : FEnv) (c : Name) (annVal : Expr) :
 def checkDivModPinAtC (fe : FEnv) (c : Name) (value' : Expr) (ps : NatOpPinSet)
     (sps : List Expr) : CheckCM Bool := do
   if ← checkTypePinsC mode fe (divModTypePins ps c) then
-    if ← defeqI mode fe false checkFuel 0 value' (divModDeclPin ps c) then
+    if ← defeqI mode fe false 0 value' (divModDeclPin ps c) then
       checkDivModCertsC mode fe c value' (divModCertStmts c) sps
     else pure false
   else pure false
@@ -237,8 +237,8 @@ def checkStrCertsC (fe : FEnv) : List (Nat × List Expr × Expr) → List Expr �
   | [], [] => pure true
   | (vars, hyps, concl) :: srest, proof :: prest => do
     if strCertGuardC fe hyps concl proof then
-      let tp ← inferI mode fe false checkFuel false 4 (strCertApplied proof vars hyps)
-      if ← defeqI mode fe false checkFuel 4 tp concl then checkStrCertsC fe srest prest
+      let tp ← inferI mode fe false false 4 (strCertApplied proof vars hyps)
+      if ← defeqI mode fe false 4 tp concl then checkStrCertsC fe srest prest
       else pure false
     else pure false
   | _, _ => pure false
@@ -246,7 +246,7 @@ def checkStrCertsC (fe : FEnv) : List (Nat × List Expr × Expr) → List Expr �
 /-- `checkStrCertsAtF` at the cached core. -/
 def checkStrCertsAtC (fe : FEnv) (ps : NatOpPinSet) : CheckCM Bool := do
   if ← checkTypePinsC mode fe ps.stringTypePins then
-    if ← defeqI mode fe false checkFuel 0 (utf8EncodeStoredF fe) ps.stringPin then
+    if ← defeqI mode fe false 0 (utf8EncodeStoredF fe) ps.stringPin then
       checkStrCertsC mode fe strCertStmts ps.stringProofs
     else pure false
   else pure false
@@ -299,8 +299,8 @@ def checkTeleCertsC (fe : FEnv) : List (List Expr × Expr) → List Expr → Che
   | [], [] => pure true
   | (tys, concl) :: srest, proof :: prest => do
     if teleCertGuardC fe tys concl proof then
-      let tp ← inferI mode fe false checkFuel false tys.length (teleApplied proof 0 tys)
-      if ← defeqI mode fe false checkFuel tys.length tp concl then checkTeleCertsC fe srest prest
+      let tp ← inferI mode fe false false tys.length (teleApplied proof 0 tys)
+      if ← defeqI mode fe false tys.length tp concl then checkTeleCertsC fe srest prest
       else pure false
     else pure false
   | _, _ => pure false
@@ -310,7 +310,7 @@ def checkOfListCertsAtC (fe : FEnv) (c : Name) (v : Expr) (ps : NatOpPinSet)
     (sps : List Expr) : CheckCM Bool := do
   if ← checkTypePinsC mode fe (ofListTypePinsOf ps c) then
     if c = stringOfListName then
-      if ← defeqI mode fe false checkFuel 0 (utf8EncodeStoredF fe) ps.ofListPin then
+      if ← defeqI mode fe false 0 (utf8EncodeStoredF fe) ps.ofListPin then
         checkTeleCertsC mode fe (ofListCertStmtsAt c v) sps
       else pure false
     else checkTeleCertsC mode fe (ofListCertStmtsAt c v) sps
@@ -353,7 +353,7 @@ def checkOfListGateC (pins : List NatOpPinSet) (fe fe2 : FEnv) (c : Name) : Chec
     match fe2.find? c with
     | some (.defnInfo _ value' _) =>
       if c = stringOfListName then
-        unless ← defeqI mode fe false checkFuel 1 (ofListBytesEq value').1
+        unless ← defeqI mode fe false 1 (ofListBytesEq value').1
             (ofListBytesEq value').2 do
           throw (.notImplemented "nonstandard String.ofList (its bytes are not List.utf8Encode's)")
       checkOfListLoopC mode fe c value' pins []
@@ -372,10 +372,10 @@ def checkReducePinC (fe fe2 : FEnv) (c : Name) (value : Expr) : CheckCM Unit := 
     if reducePinGuardC fe c then do
       let valA := value
       let pinA := (reduceDeclPin c)
-      let okPin ← defeqI mode fe false checkFuel 0 valA pinA
+      let okPin ← defeqI mode fe false 0 valA pinA
       if okPin then do
         let x := reduceCertVar c
-        let ok ← defeqI mode fe false checkFuel 1 (.app valA x) x
+        let ok ← defeqI mode fe false 1 (.app valA x) x
         if ok then pure ()
         else throw (.internal
           s!"pinned compiler-trust opaque is not the identity ({c})")

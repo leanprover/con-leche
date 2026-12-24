@@ -157,19 +157,19 @@ expression type (task #172 B3a). -/
 /-- Shared-state inference entry point: the cached knot's full-grade
 `inferI`. -/
 def opI (fe : FEnv) (d : Nat) (e : Expr) : CheckCM Expr :=
-  inferI mode fe false checkFuel false d e
+  inferI mode fe false false d e
 
 /-- Shared-state head-normalization entry point. -/
 def opW (fe : FEnv) (d : Nat) (e : Expr) : CheckCM Expr :=
-  whnfI mode fe false checkFuel d e
+  whnfI mode fe false d e
 
 /-- Shared-state definitional-equality entry point. -/
 def opB (fe : FEnv) (d : Nat) (a b : Expr) : CheckCM Bool :=
-  defeqI mode fe false checkFuel d a b
+  defeqI mode fe false d a b
 
 /-- Shared-state sort-ensuring entry point. -/
 def opS (fe : FEnv) (d : Nat) (e : Expr) : CheckCM Level :=
-  ensureSortI mode fe false checkFuel d e
+  ensureSortI (cachedFns mode fe false) d e
 
 /-- The per-declaration shared operations at a fixed environment
 index. -/
@@ -264,7 +264,7 @@ def reduceMemberS (fe : FEnv) (ms : MemberShape) (nP : Nat) : CheckCM MemberShap
     else do
       checkConstantValC mode fe ms.cvT
       let cvR ← reducedFormerC mode fe ms.cvT (nP + ms.nIdx)
-      unless ← defeqI mode fe false checkFuel 0 ms.cvT.type cvR.type do
+      unless ← defeqI mode fe false 0 ms.cvT.type cvR.type do
         throw (.invalid "direct sum: a type former's declared type and its reduct differ")
       pure { ms with cvT := cvR }
   else pure ms

@@ -31,12 +31,13 @@ namespace ConLeche.RecordMono
 open Lean Meta Elab
 open scoped Lean.Order
 
-/-- The monad the lemmas are stated at. -/
-def monadName : Name := `ConLeche.CheckM
+/-- The monads the lemmas are stated at, and the core records. -/
+def liftedTypes : List Name :=
+  [`ConLeche.CheckM, `ConLeche.CoreFns, `ConLeche.Cached.CheckCM, `ConLeche.Cached.CoreFnsC]
 
 /-- A parameter the lemma lifts: the core record, or a callback into `CheckM`. -/
 private def mentionsMonad (e : Expr) : Bool :=
-  (e.find? (fun x => x.isConstOf monadName || x.isConstOf `ConLeche.CoreFns)).isSome
+  (e.find? (fun x => liftedTypes.any x.isConstOf)).isSome
 
 def tac (declName : Name) (names : Array Ident) (recArg? : Option (Ident × Array Ident)) :
     MetaM Syntax := do
