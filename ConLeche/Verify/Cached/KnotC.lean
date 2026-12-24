@@ -324,35 +324,35 @@ variable (env : Env)
 
 /-- `whnfCore`: the simulation, and what it does inside `whnf`'s loop.  The last clause sets one run
 of the function against another run of it, which a greater function has too. -/
-def CoreP (f : Bool → CoreAt → Nat → Expr → CheckCM Expr) : Prop := ∀ eager,
+def CoreP (lim : Nat) (f : Bool → CoreAt → Nat → Expr → CheckCM Expr) : Prop := ∀ eager,
   (∀ {c : Bool} {s₀ : CState} {d : Nat} {i e : Expr}, CSOK (.verified lim) eager env s₀ → RelC i e →
     Expr.WScoped d e → SimC (.verified lim) eager env s₀ (RelEC d) (f eager (.ofCheap c) d i)
       ((pureFns (.verified lim) eager env).whnfCore c d e)) ∧
   (∀ {s s' : CState} {d : Nat} {e v : Expr}, CSOK (.verified lim) eager env s →
     (Hot s ∨ isOpen e = false) → LTm s.loops.specs d e → f eager .loops d e s = .ok (v, s') →
     LRes (.verified lim) eager env AnyArgs e v s s' ∧ (¬ Hot s' → f eager .full d e s = .ok (v, s')))
-def WhnfP (f : Bool → Nat → Expr → CheckCM Expr) : Prop := ∀ eager {s₀ : CState} {d : Nat}
+def WhnfP (lim : Nat) (f : Bool → Nat → Expr → CheckCM Expr) : Prop := ∀ eager {s₀ : CState} {d : Nat}
   {i e : Expr}, CSOK (.verified lim) eager env s₀ → RelC i e → Expr.WScoped d e →
   SimC (.verified lim) eager env s₀ (RelEC d) (f eager d i) ((pureFns (.verified lim) eager env).whnf d e)
-def InP (f : Bool → Nat → Expr → CheckCM Expr) : Prop := ∀ eager {s s' : CState} {d : Nat}
+def InP (lim : Nat) (f : Bool → Nat → Expr → CheckCM Expr) : Prop := ∀ eager {s s' : CState} {d : Nat}
   {e v : Expr}, CSOK (.verified lim) eager env s → Hot s → LTm s.loops.specs d e →
   f eager d e s = .ok (v, s') → LRes (.verified lim) eager env (· = 0) e v s s' ∧
     (e.looseBVarsBounded 0 = true → FinalOK (.verified lim) eager env s'.loops.specs v)
-def RuleP (f : Bool → Nat → Expr → CheckCM Expr) : Prop := ∀ eager {s s' : CState} {d : Nat}
+def RuleP (lim : Nat) (f : Bool → Nat → Expr → CheckCM Expr) : Prop := ∀ eager {s s' : CState} {d : Nat}
   {e v : Expr}, CSOK (.verified lim) eager env s → Hot s → LTm s.loops.specs d e →
   f eager d e s = .ok (v, s') → LRes (.verified lim) eager env AnyArgs e v s s'
-def InferP (f : Bool → Bool → Nat → Expr → CheckCM Expr) : Prop := ∀ eager,
+def InferP (lim : Nat) (f : Bool → Bool → Nat → Expr → CheckCM Expr) : Prop := ∀ eager,
   (∀ {s₀ : CState} {d : Nat} {i e : Expr}, CSOK (.verified lim) eager env s₀ → RelC i e →
     Expr.WScoped d e → SimC (.verified lim) eager env s₀ (RelEC d) (f eager false d i)
       ((pureFns (.verified lim) eager env).infer d e)) ∧
   (∀ {s₀ : CState} {d : Nat} {i e : Expr}, CSOK (.verified lim) eager env s₀ → RelC i e →
     Expr.WScoped d e → SimC (.verified lim) eager env s₀ (RelEC d) (f eager true d i)
       ((pureFns (.verified lim) eager env).inferIO d e))
-def DefeqP (f : Bool → Nat → Expr → Expr → CheckCM Bool) : Prop := ∀ eager {s₀ : CState} {d : Nat}
+def DefeqP (lim : Nat) (f : Bool → Nat → Expr → Expr → CheckCM Bool) : Prop := ∀ eager {s₀ : CState} {d : Nat}
   {i j a b : Expr}, CSOK (.verified lim) eager env s₀ → RelC i a → RelC j b → Expr.WScoped d a →
   Expr.WScoped d b → SimC (.verified lim) eager env s₀ RelVC (f eager d i j)
     ((pureFns (.verified lim) eager env).defeq d a b)
-def DefeqEP (f : Bool → Nat → Expr → Expr → CheckCM Bool) : Prop := ∀ eager {s₀ : CState} {d : Nat}
+def DefeqEP (lim : Nat) (f : Bool → Nat → Expr → Expr → CheckCM Bool) : Prop := ∀ eager {s₀ : CState} {d : Nat}
   {i j a b : Expr}, CSOK (.verified lim) eager env s₀ → RelC i a → RelC j b → Expr.WScoped d a →
   Expr.WScoped d b → SimC (.verified lim) eager env s₀ RelVC (f eager d i j)
     ((pureFns (.verified lim) eager env).defeqE d a b)
@@ -361,7 +361,7 @@ variable {env}
 
 open Lean.Order
 
-theorem CoreP.admissible : admissible (CoreP env) := by
+theorem CoreP.admissible : admissible (CoreP env lim) := by
   refine admissible_pi _ fun eager => admissible_and _ _ ?_ ?_
   · repeat' refine admissible_pi _ fun _ => ?_
     exact admissible_at4 _ _ _ _ _ _ (CheckM.admissible_eq_ok _ _)
@@ -371,27 +371,27 @@ theorem CoreP.admissible : admissible (CoreP env) := by
     exact admissible_run_up (fun f : Bool → CoreAt → Nat → Expr → CheckCM Expr => f eager .loops d e s)
       (fun P hP => admissible_at4 _ _ _ _ _ P hP) _ _
       fun f g hfg h => ⟨h.1, fun hn => CheckM.ok_of_le (hfg eager .full d e s) (h.2 hn)⟩
-theorem WhnfP.admissible : admissible (WhnfP env) := by
+theorem WhnfP.admissible : admissible (WhnfP env lim) := by
   unfold WhnfP
   repeat' refine admissible_pi _ fun _ => ?_
   exact admissible_at3 _ _ _ _ _ (CheckM.admissible_eq_ok _ _)
-theorem InP.admissible : admissible (InP env) := by
+theorem InP.admissible : admissible (InP env lim) := by
   unfold InP
   repeat' refine admissible_pi _ fun _ => ?_
   exact admissible_at3 _ _ _ _ _ (CheckM.admissible_eq_ok _ _)
-theorem RuleP.admissible : admissible (RuleP env) := by
+theorem RuleP.admissible : admissible (RuleP env lim) := by
   unfold RuleP
   repeat' refine admissible_pi _ fun _ => ?_
   exact admissible_at3 _ _ _ _ _ (CheckM.admissible_eq_ok _ _)
-theorem DefeqP.admissible : admissible (DefeqP env) := by
+theorem DefeqP.admissible : admissible (DefeqP env lim) := by
   unfold DefeqP
   repeat' refine admissible_pi _ fun _ => ?_
   exact admissible_at4 _ _ _ _ _ _ (CheckM.admissible_eq_ok _ _)
-theorem DefeqEP.admissible : admissible (DefeqEP env) := by
+theorem DefeqEP.admissible : admissible (DefeqEP env lim) := by
   unfold DefeqEP
   repeat' refine admissible_pi _ fun _ => ?_
   exact admissible_at4 _ _ _ _ _ _ (CheckM.admissible_eq_ok _ _)
-theorem InferP.admissible : admissible (InferP env) := by
+theorem InferP.admissible : admissible (InferP env lim) := by
   refine admissible_pi _ fun eager => admissible_and _ _ ?_ ?_ <;>
   · repeat' refine admissible_pi _ fun _ => ?_
     exact admissible_at4 _ _ _ _ _ _ (CheckM.admissible_eq_ok _ _)
@@ -406,8 +406,8 @@ private theorem ssimC_all (env : Env) (henv : EnvWF env) :
     ∀ eager, SSimC (.verified lim) eager env (cachedFns .verified (mkFEnv env) eager) ∧
       LSim lim eager env (cachedFns .verified (mkFEnv env) eager) := by
   -- the hypotheses on the seven entry points are the two records at each tower
-  have pack : ∀ {f₁ f₂ f₃ f₄ f₅ f₆ f₇}, CoreP env f₁ → DefeqEP env f₂ → DefeqP env f₃ →
-      InferP env f₄ → RuleP env f₅ → InP env f₆ → WhnfP env f₇ → ∀ eager,
+  have pack : ∀ {f₁ f₂ f₃ f₄ f₅ f₆ f₇}, CoreP env lim f₁ → DefeqEP env lim f₂ → DefeqP env lim f₃ →
+      InferP env lim f₄ → RuleP env lim f₅ → InP env lim f₆ → WhnfP env lim f₇ → ∀ eager,
       SSimC (.verified lim) eager env ⟨f₁ eager, f₇ eager, f₆ eager, f₅ eager, f₄ eager, f₃ eager, f₂ eager⟩ ∧
       LSim lim eager env ⟨f₁ eager, f₇ eager, f₆ eager, f₅ eager, f₄ eager, f₃ eager, f₂ eager⟩ :=
     fun h₁ h₂ h₃ h₄ h₅ h₆ h₇ eager =>
@@ -415,7 +415,7 @@ private theorem ssimC_all (env : Env) (henv : EnvWF env) :
          defeqE := h₂ eager, inferIO := (h₄ eager).2 },
        { core := (h₁ eager).2, inn := h₆ eager, rule := h₅ eager }⟩
   have h := whnfCoreI.mutual_fixpoint_induct .verified (mkFEnv env)
-    (CoreP env) (DefeqEP env) (DefeqP env) (InferP env) (RuleP env) (InP env) (WhnfP env)
+    (CoreP env lim) (DefeqEP env lim) (DefeqP env lim) (InferP env lim) (RuleP env lim) (InP env lim) (WhnfP env lim)
     CoreP.admissible DefeqEP.admissible DefeqP.admissible InferP.admissible RuleP.admissible
     InP.admissible WhnfP.admissible
     (fun _ _ _ _ _ _ _ h₁ h₂ h₃ h₄ h₅ h₆ h₇ eager =>
