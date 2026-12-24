@@ -663,7 +663,6 @@ ConLeche.RecRule.iotaParams
 ConLeche.annEq
 ConLeche.annIdent
 ConLeche.annIdentVal
-ConLeche.annWitness
 ConLeche.autoParamName
 ConLeche.iotaFrame
 ConLeche.listRel

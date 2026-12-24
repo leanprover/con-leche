@@ -245,7 +245,8 @@ A hole that the solution does not justify is a rejection (exit 1), with
 the reason. This is so with `--allow-axioms` too: the option only lets the
 solution fill a hole with an axiom, or with `sorry`. In a challenge, `sorry`
 is a hole and nothing else: a declaration that uses it in its type but not in
-its value is declined, with the option or without it.
+its value is declined, with the option or without it. (With the option, the
+modular modes accept it if the solution declares the same.)
 
 ### Checking module by module
 

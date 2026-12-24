@@ -131327,7 +131327,8 @@ name each other (`BlockNames`): a block stored alike in both is good in both as 
 
 **In a challenge `sorry` is a hole and nothing else** (`Config.installs`).  A challenge's fold never
 installs `sorryAx`, whatever the flag: a use of it that is no hole declines (2), as in the default mode.
-So `IsModelOfSolved` has no clause for `sorryAx`.
+So `IsModelOfSolved` has no clause for `sorryAx`.  The modular comparison is not changed: with the
+flag it accepts `sorry` in a type where the solution declares the same (`tests/olean.sh`, SxT and SxU).
 
 **The holes of an `.olean` challenge.**  A theorem's value is read in its check, after the index is built, and
 a hole is an axiom in the index.  The load's walk over a proof (`CEntry.uses`, a `partial def`) says which

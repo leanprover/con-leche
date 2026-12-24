@@ -1775,11 +1775,16 @@ for f in "" $AX; do
   case_ "sorryAx: a hole, the modular comparison ($f)" 0 $f --olean --modular --compare --search-path=$LIB -- SxB SxS
   # in a type it is no hole, and a challenge has no other use of it
   case_grep "sorryAx: in a challenge's type ($f)" 2 "use of the sorryAx axiom in type of st" $f --olean --compare --search-path=$LIB -- SxT SxS
-  case_ "sorryAx: in a challenge's type, the modular comparison ($f)" 2 $f --olean --modular --compare --search-path=$LIB -- SxT SxS
   case_grep "sorryAx: a challenge using it undeclared ($f)" 1 "sorryAx" $f --olean --compare --search-path=$d -- SxB SxS
   case_grep "sorryAx: …the compare worker ($f)" 1 "unknown constant sorryAx" $f --olean --module --compare --search-path=$d -- SxB SxS
 done
 rm -rf "$d"
+# a challenge with `sorry` in a type, whose solution declares the same: with the flag the merged
+# comparison declines still; the modular one takes the solution's constant (today's verdict)
+case_ "sorryAx: in both types" 2 --olean --compare --search-path=$LIB -- SxT SxU
+case_grep "sorryAx: …allowed" 2 "fold position 9] (--verified --allow-axioms)" $AX --olean --compare --search-path=$LIB -- SxT SxU
+case_ "sorryAx: in both types, the modular comparison" 2 --olean --modular --compare --search-path=$LIB -- SxT SxU
+case_ "sorryAx: …allowed" 0 $AX --olean --modular --compare --search-path=$LIB -- SxT SxU
 
 echo "olean gate: $ok/$total as expected"
 exit $fail
