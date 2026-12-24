@@ -1913,15 +1913,16 @@ theorem lazyDeltaStep_pres (P : Expr → Prop)
 theorem lazyDeltaReduction_pres (P : Expr → Prop)
     (hu : ∀ {x y : Expr}, unfoldDefinition env x = some y → P x → P y)
     (hC : ∀ {c : Bool} {x y : Expr}, r.whnfCore c d x = .ok y → P x → P y)
-    (hE : ∀ s, P (strLitOfList s)) :
-    ∀ (n : Nat) {a b a₁ b₁ : Expr},
-      lazyDeltaReduction mode eager r env d n a b = .ok (.unknown a₁ b₁) →
-      P a → P b → P a₁ ∧ P b₁
-  | 0, _, _, _, _, h, _, _ => by
-    simp [lazyDeltaReduction, throw, throwThe,
-      MonadExceptOf.throw] at h
-  | n + 1, a, b, a₁, b₁, h, ha, hb => by
-    simp only [lazyDeltaReduction, Bind.bind, Except.bind] at h
+    (hE : ∀ s, P (strLitOfList s)) {a b a₁ b₁ : Expr}
+    (h : lazyDeltaReduction mode eager r env d a b = .ok (.unknown a₁ b₁))
+    (ha : P a) (hb : P b) : P a₁ ∧ P b₁ := by
+  refine lazyDeltaReduction.fixpoint_induct mode eager r env d
+    (fun f => ∀ a b v, f a b = .ok v → ∀ a₁ b₁, v = .unknown a₁ b₁ → P a → P b → P a₁ ∧ P b₁)
+    (CheckM.admissible_runs2 _) (fun f ih => ?_) a b _ h _ _ rfl ha hb
+  · clear h ha hb
+    intro a b v h a₁ b₁ hv ha hb
+    subst hv
+    simp only [Bind.bind, Except.bind] at h
     cases ho : defeqOffset r d a b with
     | error err => rw [ho] at h; exact nomatch h
     | ok o =>
@@ -1967,7 +1968,7 @@ theorem lazyDeltaReduction_pres (P : Expr → Prop)
     cases st with
     | cont a' b' =>
       obtain ⟨ha', hb'⟩ := lazyDeltaStep_pres P hu hC hE hs ha hb
-      exact lazyDeltaReduction_pres P hu hC hE n h ha' hb'
+      exact ih _ _ _ h _ _ rfl ha' hb'
     | eq => simp [pure, Except.pure] at h
     | diff => simp [pure, Except.pure] at h
     | unknown =>

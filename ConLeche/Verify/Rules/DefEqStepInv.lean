@@ -266,9 +266,9 @@ theorem defeqLazy_inv {d : Nat} {a b : Expr}
     ∃ a' b', r.whnfCore true d a = .ok a' ∧
       r.whnfCore true d b = .ok b' ∧
       (quickDefEq μ r d a' b' = .ok (some true) ∨
-       lazyDeltaReduction μ eager r env d defeqLoopFuel a' b' =
+       lazyDeltaReduction μ eager r env d a' b' =
          .ok (.verdict true) ∨
-       ∃ a₁ b₁, lazyDeltaReduction μ eager r env d defeqLoopFuel a' b' =
+       ∃ a₁ b₁, lazyDeltaReduction μ eager r env d a' b' =
            .ok (.unknown a₁ b₁) ∧
          (defeqProjPair μ r env d a₁ b₁ = .ok true ∨
           defeqStuck μ r env d a₁ b₁ = .ok true ∨
@@ -320,7 +320,7 @@ theorem defeqLazy_inv {d : Nat} {a b : Expr}
     exact Or.inl rfl
   | none =>
   dsimp only at h
-  cases hl : lazyDeltaReduction μ eager r env d defeqLoopFuel a' b' with
+  cases hl : lazyDeltaReduction μ eager r env d a' b' with
   | error err => rw [hl] at h; exact nomatch h
   | ok lr =>
   rw [hl] at h

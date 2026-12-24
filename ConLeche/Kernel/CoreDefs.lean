@@ -26,7 +26,7 @@ relational description of the core's moves — a relation over `Expr`
 and `Env` — must name these without importing the executable bodies,
 and every one of them is exactly what such a relation needs.  The
 bodies (`whnfCoreBody`, `whnfBody`, `inferBody`, `defeqBody`,
-the knot and the fuel constants) stay in `Core.lean`,
+the knot) stay in `Core.lean`,
 which re-exports this module, so every importer of `Core` sees the
 names unchanged.  Nothing here was rewritten: the definitions keep
 their names, docstrings, attributes and relative order.
