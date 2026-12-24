@@ -35,10 +35,9 @@ structure JCmpReq where
 
 /-- **The run** (see the module docstring): the solution's file checked, then the challenge's
 with its axioms justified by the solution's environment. -/
-def compareJsonG {μ : Type → Type} [CheckerIO μ] (r : JCmpReq) (mode : CheckMode)
-    (maxNatSize : Nat) (pace : Pace) (jobs : Nat) : μ UInt8 := do
+def compareJsonG {μ : Type → Type} [CheckerIO μ] (r : JCmpReq) (cfg : Cached.Config) (pace : Pace) (jobs : Nat) : μ UInt8 := do
   let t0 ← clockMs
-  let modeTag : String := match mode with
+  let modeTag : String := match cfg.mode with
     | .verified => "--verified"
     | .trusted => "--trusted"
   let prelude ← match Frontend.builtinPreludeE with
@@ -62,7 +61,7 @@ def compareJsonG {μ : Type → Type} [CheckerIO μ] (r : JCmpReq) (mode : Check
   let JS ← CheckerIO.liftIO (Jobs.build recsS)
   let tParse ← clockMs
   let vS ← CheckerIO.liftIO do
-    checkDeclsIO mode maxNatSize (← IO.getStderr) pace t0 tIndex tParse jobs JS rfl
+    checkDeclsIO cfg (← IO.getStderr) pace t0 tIndex tParse jobs JS rfl
   match vS with
   | .error e =>
     verdictG modeTag rS.decls.size t0 recsS (.error e) s!"the solution {r.solution}: "
@@ -76,7 +75,7 @@ def compareJsonG {μ : Type → Type} [CheckerIO μ] (r : JCmpReq) (mode : Check
   let JC ← CheckerIO.liftIO (Jobs.build recsC (some envS))
   let tParseC ← clockMs
   let vC ← CheckerIO.liftIO do
-    checkDeclsIO mode maxNatSize (← IO.getStderr) pace t0 tIndexC tParseC jobs JC
+    checkDeclsIO cfg (← IO.getStderr) pace t0 tIndexC tParseC jobs JC
       (Cached.sideRecords_idem _ _)
   match vC with
   | .error e => verdictG modeTag rC.decls.size t0 recsC (.error e)

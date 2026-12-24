@@ -176,15 +176,14 @@ def helpText : String := String.intercalate "\n" [
   "  https://github.com/leanprover/con-leche/blob/master/OVERVIEW.md"]
 
 structure Args where
-  mode : ConLeche.CheckMode := .verified
+  /-- `--verified`/`--trusted`, `--max-nat-size=<n>`. -/
+  config : Cached.Config := {}
   /-- The progress heartbeat's pace (`--progress[=N|P%|Ss]`); `.off` is
   "no flag given", i.e. no heartbeat. -/
   progress : Pace := .off
   /-- The check phase's worker count (`--jobs=<n>`); `none` is "no flag
   given": one worker per hardware thread. -/
   jobs : Option Nat := none
-  /-- The maximum `Nat` size in bytes (`--max-nat-size=<n>`). -/
-  maxNatSize : Nat := Cached.maxNatSizeDefault
   /-- `--olean`: the positional arguments are root module names, read
   with their import closure from `.olean` files. -/
   olean : Bool := false
@@ -253,8 +252,8 @@ def parseArgs : List String → Args → Args
   -- The end of the options: every argument after it is a file, so
   -- `con-leche -- <file>` is safe for any file name.
   | "--" :: rest, a => { a with files := a.files ++ rest.toArray }.closed
-  | "--verified" :: rest, a => parseArgs rest { a with mode := .verified }
-  | "--trusted" :: rest, a => parseArgs rest { a with mode := .trusted }
+  | "--verified" :: rest, a => parseArgs rest { a with config.mode := .verified }
+  | "--trusted" :: rest, a => parseArgs rest { a with config.mode := .trusted }
   -- The progress heartbeat: a FLAG, in either order with
   -- `--verified`/`--trusted`, and independent of them — it turns on
   -- the heartbeat the ONE driver prints between the steps of its
@@ -279,7 +278,7 @@ def parseArgs : List String → Args → Args
       | .error msg => { a with bad := some msg }
     else if let some v := flagValue "--max-nat-size=" s then
       match maxNatSizeArg v with
-      | .ok n => parseArgs rest { a with maxNatSize := n }
+      | .ok n => parseArgs rest { a with config.maxNatSize := n }
       | .error msg => { a with bad := some msg }
     else if s == "--jobs" then
       { a with bad := some "--jobs takes a worker count: --jobs=<n>; omit the \
@@ -432,16 +431,15 @@ def runArgs {m : Type → Type} [CheckerIO m] (args : List String) : m UInt8 :=
                 eprintln tryHelp
                 return 3
               if a.module then
-                return ← runReq a.oleanVersion (.cmpModule a.trustedPath a.searchPath c s a.mode
-                  a.maxNatSize a.progress jobs)
+                return ← runReq a.oleanVersion (.cmpModule a.trustedPath a.searchPath c s a.config a.progress jobs)
               if a.modular then
                 return ← runReq a.oleanVersion (.modular a.trustedPath a.searchPath c (some s)
-                  a.mode a.maxNatSize a.progress jobs)
+                  a.config a.progress jobs)
               return ← runReq a.oleanVersion (.schedule a.trustedPath a.searchPath c (some s)
-                a.schedule.toList a.mode a.maxNatSize a.progress jobs a.jobs.isSome a.workerStack)
+                a.schedule.toList a.config a.progress jobs a.jobs.isSome a.workerStack)
             return ← runReq a.oleanVersion (.compare
               ⟨c, s, a.trustedPath, a.searchPath, a.rootConstants, a.oleanVersion⟩
-              a.mode a.maxNatSize a.progress jobs)
+              a.config a.progress jobs)
           | _ =>
             eprintln "con-leche: --compare takes two module names, a challenge and its \
               solution"
@@ -457,7 +455,7 @@ def runArgs {m : Type → Type} [CheckerIO m] (args : List String) : m UInt8 :=
               a.module || a.modular with
           | [m], true, false =>
             return ← runReq a.oleanVersion (.schedule [] a.searchPath m none a.schedule.toList
-                a.mode a.maxNatSize a.progress jobs a.jobs.isSome a.workerStack)
+                a.config a.progress jobs a.jobs.isSome a.workerStack)
           | _, _, _ =>
             eprintln "con-leche: --schedule takes one module name, and none of --constant, \
               --module and --modular"
@@ -468,7 +466,7 @@ def runArgs {m : Type → Type} [CheckerIO m] (args : List String) : m UInt8 :=
           match a.files.toList.filterMap Frontend.Olean.parseModName, a.constants.isEmpty,
               a.module with
           | [m], true, false =>
-            return ← runReq a.oleanVersion (.modular [] a.searchPath m none a.mode a.maxNatSize
+            return ← runReq a.oleanVersion (.modular [] a.searchPath m none a.config
               a.progress jobs)
           | _, _, _ =>
             eprintln "con-leche: --modular takes one module name, and neither --constant nor \
@@ -479,8 +477,7 @@ def runArgs {m : Type → Type} [CheckerIO m] (args : List String) : m UInt8 :=
           -- `--module`: one module, checked alone (`checkModuleG`)
           match a.files.toList.filterMap Frontend.Olean.parseModName, a.constants.isEmpty with
           | [m], true =>
-            return ← runReq a.oleanVersion (.module a.trustedPath a.searchPath m a.mode
-              a.maxNatSize a.progress
+            return ← runReq a.oleanVersion (.module a.trustedPath a.searchPath m a.config a.progress
               jobs)
           | _, _ =>
             eprintln "con-leche: --module takes one module name and no --constant"
@@ -488,7 +485,7 @@ def runArgs {m : Type → Type} [CheckerIO m] (args : List String) : m UInt8 :=
             return 3
         return ← runReq a.oleanVersion
           (.oleans a.searchPath (a.files.filterMap Frontend.Olean.parseModName)
-          a.rootConstants a.mode a.maxNatSize a.progress jobs)
+          a.rootConstants a.config a.progress jobs)
       if a.compare then
         -- `--compare` on two lean4export files: a challenge and its solution (`compareJsonG`);
         -- the exporter's selection is the file, so no `--constant`
@@ -509,7 +506,7 @@ def runArgs {m : Type → Type} [CheckerIO m] (args : List String) : m UInt8 :=
           let jobs := a.jobs.getD
             (let hw := (System.Platform.Internal.getHardwareConcurrency ()).toNat
              if hw = 0 then 1 else hw)
-          return ← runReq a.oleanVersion (.compareJson ⟨c, s⟩ a.mode a.maxNatSize a.progress jobs)
+          return ← runReq a.oleanVersion (.compareJson ⟨c, s⟩ a.config a.progress jobs)
         | _ =>
           eprintln "con-leche: --compare takes two files, a challenge and its solution"
           eprintln tryHelp
@@ -531,7 +528,7 @@ def runArgs {m : Type → Type} [CheckerIO m] (args : List String) : m UInt8 :=
         let jobs := a.jobs.getD
           (let hw := (System.Platform.Internal.getHardwareConcurrency ()).toNat
            if hw = 0 then 1 else hw)
-        runReq a.oleanVersion (.stream file a.mode a.maxNatSize a.progress jobs)
+        runReq a.oleanVersion (.stream file a.config a.progress jobs)
       | [] =>
         eprintln synopsis
         eprintln tryHelp

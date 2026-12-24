@@ -122,11 +122,11 @@ solution to the challenge `root`'s), whatever the `liftIO` actions answered and 
 challenge's walk `pre` answered. -/
 theorem checkModularG_accept {sp : Roots} (hsp : sp.bare = sp) {root : Name} {sol : Option Name}
     {pre : ModelIO (Option CheckError)}
-    {mode : CheckMode} {maxNatSize : Nat} {pace : Pace} {jobs : Nat} {fs : FS} {hs hs' : HS}
-    (h : (checkModularG sp root sol pre mode maxNatSize pace jobs : ModelIO _) fs hs
+    {cfg : Cached.Config} {pace : Pace} {jobs : Nat} {fs : FS} {hs hs' : HS}
+    (h : (checkModularG sp root sol pre cfg pace jobs : ModelIO _) fs hs
       (.ok 0) hs') :
     ∃ C T, ModelIO.CanGive (Graph.graphOf sp [root] jobs (modExtra root sol)) fs (.ok (C, T)) ∧
-      (∀ e ∈ C.toList, WorkerRan mode maxNatSize sp fs e.1 1 (modExtra root sol e.1)) ∧
+      (∀ e ∈ C.toList, WorkerRan cfg sp fs e.1 1 (modExtra root sol e.1)) ∧
       ModelIO.CanGive pre fs none := by
   simp only [checkModularG, clockMs, diagLine, outLine, ModelIO.bind_ok] at h
   obtain ⟨t0, _, -, x, _, hx, h⟩ := h

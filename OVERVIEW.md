@@ -471,7 +471,7 @@ whatever the model gives them. Their own declarations fix that meaning.
 The checker accepts a stream that declares `False` or `Eq` only if it
 declares them as the prelude does. An accepted stream that contains a
 constant of type `False` therefore declares the prelude's `False`
-([`checkDecls_declaresFalse_of_constant` in `ConLeche/Semantics/NoFalse.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Semantics/NoFalse.lean#L41-L45)).
+([`checkDecls_declaresFalse_of_constant` in `ConLeche/Semantics/NoFalse.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Semantics/NoFalse.lean#L41-L46)).
 That constant would be a member of the empty set, so an accepted
 stream contains no such constant.
 
@@ -544,31 +544,34 @@ file without assumptions about how the parser handles those lines.
 ### The checking function
 
 Every run calls one function on parsed declarations,
-[`checkDecls`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Decls.lean#L96-L98).
+[`checkDecls`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Decls.lean#L93-L95).
 It checks every declaration of `ds` in order, each against the
 environment of the declarations before it. It accepts no axiom other
 than the built-in ones. The main theorem for this function is
-[`model_exists` in `ConLeche/Model/PureChecker.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/PureChecker.lean#L31-L34):
+[`model_exists` in `ConLeche/Model/PureChecker.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/PureChecker.lean#L31-L35):
 
 ```lean
 theorem model_exists (V : Type w) [SetTheory V]
-    (pins : List NatOpPinSet) (maxNatSize : Nat) (ds : Array Declaration)
-    (accepted : (checkDecls .verified pins maxNatSize ds).isOk) :
+    (cfg : Cached.Config) (hv : cfg.mode = .verified) (pins : List NatOpPinSet)
+    (ds : Array Declaration)
+    (accepted : (checkDecls cfg pins ds).isOk) :
     ∃ model, IsModel V model (· ∈ constantsOf ds.toList)
 ```
 
-The theorem holds for every value of the two parameters, so
-consistency does not depend on them:
+The theorem holds for every configuration in the verified mode and for
+every pin list, so consistency does not depend on them:
 
+* `cfg` is the checker's configuration
+  ([`Config`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Config.lean#L23-L27)):
+  the mode (§3) and `maxNatSize`, the largest `Nat` numeral, in bytes,
+  that the checker takes in or computes (§6). A larger numeral only
+  makes it reject.
 * `pins` is the list of pinned `Nat.div`/`Nat.mod` variants that the
   checker tries when a stream declares these operations (§6). The
   binary runs at `natOpPinSets`.
-* `maxNatSize` is the largest `Nat` numeral, in bytes, that the
-  checker takes in or computes (§6). A larger numeral only makes it
-  reject.
 
 A second theorem describes how the accepted declarations are stored.
-[`checkDecls_consts` in `ConLeche/Model/StreamConsts.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/StreamConsts.lean#L215-L220)
+[`checkDecls_consts` in `ConLeche/Model/StreamConsts.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/StreamConsts.lean#L217-L222)
 says that if `checkDecls` accepts `ds`, then every definition, theorem and
 opaque of `ds`, and every axiom other than `sorryAx` and `Quot.sound`
 ([`Declaration.Declares`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/StreamConsts.lean#L84-L90)),
@@ -589,9 +592,9 @@ For two lean4export files,
 says that if `--compare -- <c> <s>` can exit 0, the run read the file
 `c`, the file parses, and its records have a model. The corresponding
 theorem for the checking functions is
-[`solution_model_exists`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Solution.lean#L123-L127):
+[`solution_model_exists`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Solution.lean#L123-L128):
 if `checkDecls` accepts the solution's records, and
-[`checkChallenge`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Decls.lean#L104-L106)
+[`checkChallenge`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Decls.lean#L101-L103)
 accepts the challenge's records with them, the challenge's records
 have a model.
 
@@ -792,13 +795,13 @@ gives acceptance by the sequential fold `checkDecls`.
 The proof connects the executable checker to the model in stages:
 
 * An acceptance of `checkDecls` gives a chain of accepting declaration
-  steps, [`DeclsRun`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Decls.lean#L53-L54).
+  steps, [`DeclsRun`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Decls.lean#L50-L51).
 * The cached checker uses memoization. Its verified accepting steps
   correspond to steps of the memo-free checker in
   `ConLeche/Kernel/`.
 * The model proof carries its environment invariant along the run
   ([`declsRun_model`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/DeclsRun.lean#L46-L48)).
-  In particular, [`checkDecls_sound`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/MainC.lean#L45-L48)
+  In particular, [`checkDecls_sound`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/MainC.lean#L47-L50)
   gives a model for an environment accepted in verified mode.
 * `ConLeche/Semantics/` proves the laws of the evaluation over the
   set-theory interface; `ConLeche/SetModel/` supplies the set
@@ -1332,7 +1335,7 @@ For `Nat.pow` and `Nat.shiftLeft`, the checker can refuse an operation before
 computing its result based on its operands. It also refuses an exponent that
 does not fit in 32 bits, and a shift count that does not fit in 32 bits when
 the shifted value is nonzero
-([`natOpRefusal`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/StateC.lean#L239-L252)).
+([`natOpRefusal`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/StateC.lean#L237-L250)).
 A refusal rejects the declaration.
 
 ## 7. The set-theory assumption

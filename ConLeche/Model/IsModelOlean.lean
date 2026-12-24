@@ -41,7 +41,7 @@ theorem oleans_isModel (V : Type w) [SetTheory V]
   have hroots : (#[root].filterMap Olean.parseModName) = #[r] := by simp [hr]
   rw [hroots] at hrd
   obtain ⟨_, _, hrd⟩ := hrd
-  obtain ⟨m⟩ := Cached.checkDecls_sound (V := V) hchk
+  obtain ⟨m⟩ := Cached.checkDecls_sound (V := V) rfl hchk
   exact ⟨Olean.readOleansAt_views rfl hrd hvals,
     isModel_of_envModelS' m (Olean.checkDecls_inputStored rfl hrd hchk)⟩
 

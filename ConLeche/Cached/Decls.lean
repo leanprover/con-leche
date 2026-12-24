@@ -7,7 +7,7 @@ public import ConLeche.Cached.Justify
 /-!
 # The declaration fold
 
-`checkDecls mode pins maxNatSize ds` is the verified implementation: the pure fold the main theorem and
+`checkDecls cfg pins ds` is the verified implementation: the pure fold the main theorem and
 main corollary are stated about (`ConLeche/MainTheorem.lean`).  At each position it checks the
 record (`checkDeclStepC`, from a fresh memo state: nothing but the index crosses from one record to
 the next), and what the record adds to the index is a function of the record alone (`declConstants`,
@@ -19,17 +19,14 @@ every check passing is an accept of this fold is `checkDecls_of_jobs`
 (`ConLeche/Verify/Cached/StreamIndex.lean`), so the driver's accept comes with the proof that
 `checkDecls` accepts.
 
-**The pin list is a parameter.**  `checkDecls`, `declStep` and below them `checkDeclStepC` and the
-`Expr`-level `checkDecl` take the list of `Nat.div`/`Nat.mod` pin variants the gate tries, as their
-second argument, right after `mode`.  The shipped checker runs at `natOpPinSets`, the variants this
-toolchain committed; the main theorem and the main corollary are stated for every list, because
-nothing the model tier consumes reads which list the matched variant came from.
-
-**So is the maximum `Nat` size.**  `maxNatSize`, right after the pin list, is the largest `Nat` numeral
-in bytes the core takes in or computes (`natOpRefusal`, `ConLeche/Cached/StateC.lean`); each
-record's fresh memo state carries it (`CState.maxNatSize`).  The shipped checker runs at
-`maxNatSizeDefault` unless `--max-nat-size` says otherwise; the theorems hold at every `maxNatSize`,
-because a refusal only ever throws.
+**The configuration and the pin list are parameters.**  `checkDecls` and `declStep` take the
+checker's configuration (`Config`, `ConLeche/Cached/Config.lean`), and each record's fresh memo
+state carries the settings the core reads (`CState.init`).  The pin list is the list of
+`Nat.div`/`Nat.mod` pin variants the gate tries, right after the configuration (the mode, below
+`declStep`).  The shipped checker runs at `natOpPinSets`, the variants this toolchain committed;
+the main theorem and the main corollary are stated for every list, because nothing the model tier
+consumes reads which list the matched variant came from, and at every configuration in the
+verified mode.
 
 Nothing here is `IO`.  A rejection carries the fold position of the declaration it names, so the
 driver reports the declaration by indexing the record array it already holds.
@@ -39,33 +36,33 @@ namespace ConLeche.Cached
 
 open ConLeche
 
-variable (mode : CheckMode)
+variable (cfg : Config)
 
 /-- **One record of the fold**: the record's check from a fresh memo state.  The accumulator is
 the position and the index; a failure is tagged with the position. -/
-def declStep (pins : List NatOpPinSet) (maxNatSize : Nat) (J : Option Solution) (p : Nat × FEnv)
+def declStep (pins : List NatOpPinSet) (J : Option Solution) (p : Nat × FEnv)
     (pd : Declaration) : Except (CheckError × Nat) (Nat × FEnv) :=
-  match checkRecordC mode pins J p.2 pd { maxNatSize := maxNatSize } with
+  match checkRecordC cfg.mode pins J p.2 pd (.init cfg) with
   | .ok (fe', _) => .ok (p.1 + 1, fe')
   | .error e => .error (e, p.1)
 
 /-- An accepting run of the fold: a chain of accepting `declStep`s. -/
-inductive DeclsRun (pins : List NatOpPinSet) (maxNatSize : Nat) (J : Option Solution) :
+inductive DeclsRun (pins : List NatOpPinSet) (J : Option Solution) :
     List Declaration → Nat × FEnv → Nat × FEnv → Prop where
-  | nil (p : Nat × FEnv) : DeclsRun pins maxNatSize J [] p p
+  | nil (p : Nat × FEnv) : DeclsRun pins J [] p p
   | cons {pd : Declaration} {ds : List Declaration} {p p₁ p' : Nat × FEnv}
-      (h : declStep mode pins maxNatSize J p pd = .ok p₁)
-      (rest : DeclsRun pins maxNatSize J ds p₁ p') :
-      DeclsRun pins maxNatSize J (pd :: ds) p p'
+      (h : declStep cfg pins J p pd = .ok p₁)
+      (rest : DeclsRun pins J ds p₁ p') :
+      DeclsRun pins J (pd :: ds) p p'
 
 /-- The accepting step's result, unfolded. -/
-theorem declStep_ok {mode : CheckMode} {pins : List NatOpPinSet} {maxNatSize : Nat}
+theorem declStep_ok {cfg : Config} {pins : List NatOpPinSet}
     {J : Option Solution} {p q : Nat × FEnv}
-    {pd : Declaration} (h : declStep mode pins maxNatSize J p pd = .ok q) :
+    {pd : Declaration} (h : declStep cfg pins J p pd = .ok q) :
     ∃ fe' s', q = (p.1 + 1, fe') ∧
-      checkRecordC mode pins J p.2 pd { maxNatSize := maxNatSize } = .ok (fe', s') := by
+      checkRecordC cfg.mode pins J p.2 pd (.init cfg) = .ok (fe', s') := by
   unfold declStep at h
-  cases hs : checkRecordC mode pins J p.2 pd { maxNatSize := maxNatSize } with
+  cases hs : checkRecordC cfg.mode pins J p.2 pd (.init cfg) with
   | error e => rw [hs] at h; exact nomatch h
   | ok r =>
     obtain ⟨fe', s₁⟩ := r
@@ -85,31 +82,31 @@ The records are the array the frontend produces (`Frontend.preparePrelude`); the
 fold as `ds.toList.foldlM` (`Array.foldlM_toList`), which is where `DeclsRun` lives.  The `× Nat` of
 the error is the failure's position: here the record's position in the fold, in the frontend's half
 of the same error type the input's line number (`ConLeche/Frontend/Export.lean`). -/
-def checkDeclsWith (mode : CheckMode) (pins : List NatOpPinSet) (maxNatSize : Nat)
+def checkDeclsWith (cfg : Config) (pins : List NatOpPinSet)
     (ds : Array Declaration) (justify : Option Env) : Except (CheckError × Nat) Env := do
   let p ← (sideRecords justify ds).foldlM
-    (declStep mode pins maxNatSize (solutionOf justify (sideRecords justify ds)))
+    (declStep cfg pins (solutionOf justify (sideRecords justify ds)))
     (0, mkFEnv Env.empty)
   pure p.2.env
 
 /-- **The checker**: the declaration fold, every axiom other than the built-in ones rejected. -/
-def checkDecls (mode : CheckMode) (pins : List NatOpPinSet) (maxNatSize : Nat)
+def checkDecls (cfg : Config) (pins : List NatOpPinSet)
     (ds : Array Declaration) : Except (CheckError × Nat) Env :=
-  checkDeclsWith mode pins maxNatSize ds none
+  checkDeclsWith cfg pins ds none
 
 /-- **A challenge checked with its axioms justified by a solution**: the fold over the
 challenge's records `ds`, with the environment of the solution's records `dsS` justifying its
 axioms (`checkDeclsWith`).  The solution itself is not checked here: the main theorem asks for
 `checkDecls` on `dsS` too. -/
-def checkChallenge (mode : CheckMode) (pins : List NatOpPinSet) (maxNatSize : Nat)
+def checkChallenge (cfg : Config) (pins : List NatOpPinSet)
     (dsS ds : Array Declaration) : Except (CheckError × Nat) Env :=
-  checkDeclsWith mode pins maxNatSize ds (some (streamEnv dsS.toList))
+  checkDeclsWith cfg pins ds (some (streamEnv dsS.toList))
 
 /-- An accepting run is an accepting `foldlM`. -/
-theorem DeclsRun.foldlM {pins : List NatOpPinSet} {maxNatSize : Nat} {J : Option Solution}
+theorem DeclsRun.foldlM {pins : List NatOpPinSet} {J : Option Solution}
     {ds : List Declaration} {p p' : Nat × FEnv}
-    (h : DeclsRun mode pins maxNatSize J ds p p') :
-    ds.foldlM (declStep mode pins maxNatSize J) p = .ok p' := by
+    (h : DeclsRun cfg pins J ds p p') :
+    ds.foldlM (declStep cfg pins J) p = .ok p' := by
   induction h with
   | nil p => rfl
   | cons hstep _ ih =>
@@ -118,9 +115,9 @@ theorem DeclsRun.foldlM {pins : List NatOpPinSet} {maxNatSize : Nat} {J : Option
     exact ih
 
 /-- An accepting `foldlM` is an accepting run. -/
-theorem DeclsRun.of_foldlM {pins : List NatOpPinSet} {maxNatSize : Nat} {J : Option Solution} :
+theorem DeclsRun.of_foldlM {pins : List NatOpPinSet} {J : Option Solution} :
     ∀ (ds : List Declaration) (p : Nat × FEnv) {p' : Nat × FEnv},
-      ds.foldlM (declStep mode pins maxNatSize J) p = .ok p' → DeclsRun mode pins maxNatSize J ds p p'
+      ds.foldlM (declStep cfg pins J) p = .ok p' → DeclsRun cfg pins J ds p p'
   | [], p, p', h => by
     simp only [List.foldlM_nil, pure, Except.pure, Except.ok.injEq] at h
     subst h
@@ -128,46 +125,46 @@ theorem DeclsRun.of_foldlM {pins : List NatOpPinSet} {maxNatSize : Nat} {J : Opt
   | pd :: ds, p, p', h => by
     rw [List.foldlM_cons] at h
     simp only [Bind.bind] at h
-    cases hstep : declStep mode pins maxNatSize J p pd with
+    cases hstep : declStep cfg pins J p pd with
     | error e => simp only [hstep, Except.bind] at h; exact nomatch h
     | ok p₁ =>
       simp only [hstep, Except.bind] at h
       exact .cons hstep (DeclsRun.of_foldlM ds p₁ h)
 
 /-- A run extends at its end by one accepting step. -/
-theorem DeclsRun.snoc {pins : List NatOpPinSet} {maxNatSize : Nat} {J : Option Solution}
+theorem DeclsRun.snoc {pins : List NatOpPinSet} {J : Option Solution}
     {ds : List Declaration} {p p' p₁ : Nat × FEnv}
-    (h : DeclsRun mode pins maxNatSize J ds p p') {pd : Declaration}
-    (hstep : declStep mode pins maxNatSize J p' pd = .ok p₁) :
-    DeclsRun mode pins maxNatSize J (ds ++ [pd]) p p₁ := by
+    (h : DeclsRun cfg pins J ds p p') {pd : Declaration}
+    (hstep : declStep cfg pins J p' pd = .ok p₁) :
+    DeclsRun cfg pins J (ds ++ [pd]) p p₁ := by
   induction h with
   | nil p => exact .cons hstep (.nil _)
   | cons h₀ _ ih => exact .cons h₀ (ih hstep)
 
 /-- **Every accept of the fold is an accepting run from the empty index**, over the records the
 fold checks (`sideRecords`: the input's, without a solution). -/
-theorem checkDecls_run {pins : List NatOpPinSet} {maxNatSize : Nat} {ds : Array Declaration}
+theorem checkDecls_run {pins : List NatOpPinSet} {ds : Array Declaration}
     {justify : Option Env} {env : Env}
-    (h : checkDeclsWith mode pins maxNatSize ds justify = .ok env) :
-    ∃ n fe, DeclsRun mode pins maxNatSize (solutionOf justify (sideRecords justify ds)) (sideRecords justify ds).toList
+    (h : checkDeclsWith cfg pins ds justify = .ok env) :
+    ∃ n fe, DeclsRun cfg pins (solutionOf justify (sideRecords justify ds)) (sideRecords justify ds).toList
       (0, mkFEnv Env.empty) (n, fe) ∧ fe.env = env := by
   unfold checkDeclsWith at h
   rw [← Array.foldlM_toList] at h
   cases hrun : (sideRecords justify ds).toList.foldlM
-      (declStep mode pins maxNatSize (solutionOf justify (sideRecords justify ds))) (0, mkFEnv Env.empty) with
+      (declStep cfg pins (solutionOf justify (sideRecords justify ds))) (0, mkFEnv Env.empty) with
   | error e => rw [hrun] at h; exact nomatch h
   | ok r =>
     obtain ⟨n, fe⟩ := r
     rw [hrun] at h
     obtain rfl : fe.env = env := Except.ok.inj h
-    exact ⟨n, fe, DeclsRun.of_foldlM mode _ _ hrun, rfl⟩
+    exact ⟨n, fe, DeclsRun.of_foldlM cfg _ _ hrun, rfl⟩
 
 /-- **An accepting run is an accept of the fold.** -/
-theorem checkDecls_of_run {pins : List NatOpPinSet} {maxNatSize : Nat} {ds : Array Declaration}
+theorem checkDecls_of_run {pins : List NatOpPinSet} {ds : Array Declaration}
     {justify : Option Env} {n : Nat} {fe : FEnv}
-    (h : DeclsRun mode pins maxNatSize (solutionOf justify (sideRecords justify ds)) (sideRecords justify ds).toList
+    (h : DeclsRun cfg pins (solutionOf justify (sideRecords justify ds)) (sideRecords justify ds).toList
       (0, mkFEnv Env.empty) (n, fe)) :
-    checkDeclsWith mode pins maxNatSize ds justify = .ok fe.env := by
+    checkDeclsWith cfg pins ds justify = .ok fe.env := by
   unfold checkDeclsWith
   rw [← Array.foldlM_toList, h.foldlM]
   rfl

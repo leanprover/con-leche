@@ -64,18 +64,18 @@ def readModTable {μ : Type → Type} [CheckerIO μ] (sp : Roots) (e : Graph.Nod
 /-- One module's code: its worker's steps over the tables; at a compared challenge (`cmp`: the
 challenge and its solution), the compare worker's. -/
 def stepCode {μ : Type → Type} [CheckerIO μ] (sp : Roots) (T : ModTables)
-    (cmp : Option (Name × Name)) (mode : CheckMode) (maxNatSize : Nat) (m : Name) : μ UInt8 :=
+    (cmp : Option (Name × Name)) (cfg : Cached.Config) (m : Name) : μ UInt8 :=
   match cmp with
   | some (C, S) =>
-    if m == C then checkCmpModuleG (T.reads sp) sp C S (pure none) mode maxNatSize .off 1 false
-    else checkModuleG (T.reads sp) sp m mode maxNatSize .off 1 false
-  | none => checkModuleG (T.reads sp) sp m mode maxNatSize .off 1 false
+    if m == C then checkCmpModuleG (T.reads sp) sp C S (pure none) cfg .off 1 false
+    else checkModuleG (T.reads sp) sp m cfg .off 1 false
+  | none => checkModuleG (T.reads sp) sp m cfg .off 1 false
 
 /-- One module of the run, with its code. -/
 def modularStep {μ : Type → Type} [CheckerIO μ] (sp : Roots) (T : ModTables)
-    (cmp : Option (Name × Name)) (mode : CheckMode) (maxNatSize : Nat)
+    (cmp : Option (Name × Name)) (cfg : Cached.Config)
     (_ : Unit) (m : Name) : μ (Unit × Except Empty (Name × UInt8)) := do
-  let c ← stepCode sp T cmp mode maxNatSize m
+  let c ← stepCode sp T cmp cfg m
   pure ((), .ok (m, c))
 
 /-- The imports a compared run adds: the solution's to the challenge's header. -/
@@ -89,10 +89,10 @@ def headerNode (extra : Name → Array ImportRec) (e : Graph.Node) : Graph.Node 
 
 /-- **The one-process mode**, generic in the IO class (see the module docstring). -/
 def checkModularG {μ : Type → Type} [CheckerIO μ] (sp : Roots) (root : Name)
-    (sol : Option Name) (pre : μ (Option CheckError)) (mode : CheckMode) (maxNatSize : Nat)
+    (sol : Option Name) (pre : μ (Option CheckError)) (cfg : Cached.Config)
     (pace : Pace) (jobs : Nat) : μ UInt8 := do
   let t0 ← clockMs
-  let modeTag : String := match mode with
+  let modeTag : String := match cfg.mode with
     | .verified => "--verified"
     | .trusted => "--trusted"
   let say (line : String) : μ Unit := do
@@ -121,7 +121,7 @@ def checkModularG {μ : Type → Type} [CheckerIO μ] (sp : Roots) (root : Name)
       say s!"tables read: {T.mods.size} modules, \
         {T.mods.foldl (fun n t => n + (t.priv.map (·.consts.size)).getD 0) 0} names"
       let (_, res) ← CheckerIO.parMapWorkers jobs (fun _ => ())
-        (modularStep sp T (sol.map (root, ·)) mode maxNatSize)
+        (modularStep sp T (sol.map (root, ·)) cfg)
         (C.toList.map (·.1))
       match res with
       | .error e => nomatch e

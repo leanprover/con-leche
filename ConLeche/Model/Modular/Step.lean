@@ -26,7 +26,7 @@ open ConLeche ConLeche.Cached ConLeche.Semantics ConLeche.Modular ConLeche.Model
 
 universe w
 
-variable {V : Type w} [SetTheory V] {pins : List NatOpPinSet} {maxNatSize : Nat}
+variable {V : Type w} [SetTheory V] {pins : List NatOpPinSet}
 
 /-- A name stored, or pushed, is stored after a push. -/
 theorem find?_pushDelta_isSome {E : Env} {L : List ConstantInfo} {Q : List ProjTable} {n : Name}
@@ -72,13 +72,14 @@ theorem pureRun_proofs (hind : IndTier V) :
 
 /-- **The same, along an accepting run of the cached fold** from a canonical index: the run is a
 run of the pure fold (`DeclsRun.pureRun`). -/
-theorem declsRun_proofs (hind : IndTier V) {ds : List Declaration} {p q : Nat × FEnv}
-    (hrun : DeclsRun .verified pins maxNatSize none ds p q) {E : Env} (hp : p.2 = mkFEnv E)
+theorem declsRun_proofs {cfg : Config} (hv : cfg.mode = .verified) (hind : IndTier V)
+    {ds : List Declaration} {p q : Nat × FEnv}
+    (hrun : DeclsRun cfg pins none ds p q) {E : Env} (hp : p.2 = mkFEnv E)
     (m : EnvModel V E) (hcov : LfpCover m []) (hN : NatFacts E) (hPL : ProofLeaves E m.M) :
     ∃ m' : EnvModel V q.2.env, AgreeOn E m.M m'.M ∧ LfpCover m' [] ∧ NatFacts q.2.env ∧
       ProofLeaves q.2.env m'.M := by
   have hE : p.2.env = E := by rw [hp]; rfl
-  obtain ⟨hpure, -⟩ := DeclsRun.pureRun hrun (by rw [hE]; exact hp) (by rw [hE]; exact m.wf)
+  obtain ⟨hpure, -⟩ := DeclsRun.pureRun hv hrun (by rw [hE]; exact hp) (by rw [hE]; exact m.wf)
   rw [hE] at hpure
   exact pureRun_proofs hind hpure m hcov hN hPL
 

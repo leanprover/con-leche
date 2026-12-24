@@ -257,7 +257,7 @@ def memLog : String :=
 
 -- the commands: the graph check first, then a worker per module, in the order given
 #guard commandLines "/bin/con-leche" (pathArgs "" "/l:/i") (nm "R") none [nm "B", nm "R"]
-    (workerArgs .verified 99 (pathArgs "" "/l:/i") none) =
+    (workerArgs { maxNatSize := 99 } (pathArgs "" "/l:/i") none) =
   ["/bin/con-leche --check-graph --search-path=/l:/i -- '«R»'",
    "/bin/con-leche --olean --module --verified --max-nat-size=99 --search-path=/l:/i -- '«B»'",
    "/bin/con-leche --olean --module --verified --max-nat-size=99 --search-path=/l:/i -- '«R»'"]
@@ -266,9 +266,9 @@ def memLog : String :=
 #guard commandLines "/bin/con-leche" #["--trusted-search-path=", "--search-path=/l:/i"] (nm "C")
     (some (nm "S")) [nm "S", nm "C"]
     (fun m => if m == nm "C" then
-        cmpWorkerArgs .verified 99 #["--trusted-search-path=", "--search-path=/l:/i"] none (nm "C")
+        cmpWorkerArgs { maxNatSize := 99 } #["--trusted-search-path=", "--search-path=/l:/i"] none (nm "C")
           (nm "S")
-      else workerArgs .verified 99 #["--trusted-search-path=", "--search-path=/l:/i"] none m) =
+      else workerArgs { maxNatSize := 99 } #["--trusted-search-path=", "--search-path=/l:/i"] none m) =
   ["/bin/con-leche --check-graph --compare --trusted-search-path= --search-path=/l:/i -- '«C»' \
 '«S»'",
    "/bin/con-leche --olean --module --verified --max-nat-size=99 --trusted-search-path= \
@@ -277,8 +277,8 @@ def memLog : String :=
 --search-path=/l:/i -- '«C»' '«S»'"]
 -- with a trusted path: every module through it, then the search path
 #guard commandLines "/bin/con-leche" (pathArgs "/t" "/l") (nm "C") (some (nm "S")) [nm "A", nm "S", nm "C"]
-    (fun m => if m == nm "C" then cmpWorkerArgs .verified 99 (pathArgs "/t" "/l") none (nm "C") (nm "S")
-      else workerArgs .verified 99 (pathArgs "/t" "/l") none m) =
+    (fun m => if m == nm "C" then cmpWorkerArgs { maxNatSize := 99 } (pathArgs "/t" "/l") none (nm "C") (nm "S")
+      else workerArgs { maxNatSize := 99 } (pathArgs "/t" "/l") none m) =
   ["/bin/con-leche --check-graph --compare --trusted-search-path=/t --search-path=/l -- '«C»' '«S»'",
    "/bin/con-leche --olean --module --verified --max-nat-size=99 --trusted-search-path=/t \
 --search-path=/l -- '«A»'",
@@ -287,7 +287,7 @@ def memLog : String :=
    "/bin/con-leche --olean --module --compare --verified --max-nat-size=99 \
 --trusted-search-path=/t --search-path=/l -- '«C»' '«S»'"]
 -- `--jobs=N` only where given; the scheduler's own workers get their share
-#guard workerArgs .trusted 7 (pathArgs "" "d") (some 4) (nm "M") =
+#guard workerArgs { mode := .trusted, maxNatSize := 7 } (pathArgs "" "d") (some 4) (nm "M") =
   #["--olean", "--module", "--jobs=4", "--trusted", "--max-nat-size=7", "--search-path=d", "--",
     "«M»"]
 
@@ -309,7 +309,7 @@ def memLog : String :=
 #guard (stackHint (nm "M") "-").contains "(now Lean's default;"
 -- the commands: with the flag every worker's line starts with the setting, the graph check's not
 #guard commandLines "/bin/con-leche" (pathArgs "" "/l") (nm "R") none [nm "B"]
-    (workerArgs .verified 99 (pathArgs "" "/l") none) (some 8388608) =
+    (workerArgs { maxNatSize := 99 } (pathArgs "" "/l") none) (some 8388608) =
   ["/bin/con-leche --check-graph --search-path=/l -- '«R»'",
    "LEAN_STACK_SIZE_KB=8388608 /bin/con-leche --olean --module --verified --max-nat-size=99 \
      --search-path=/l -- '«B»'"]
