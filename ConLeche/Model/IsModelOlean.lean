@@ -75,7 +75,7 @@ theorem oleans_isModelWithAxioms (V : Type w) [SetTheory V]
   subst hmg
   generalize hR : Driver.searchPathOf dirs = sp at hrd hchk hvals ⊢
   have hsp : (sp : Olean.Roots).bare = sp := by rw [← hR]; rfl
-  obtain ⟨M, G, EG, runG, ⟨-, m, -, -, hag⟩, hG⟩ := Model.checkDecls_goodRun V rfl rfl hchk
+  obtain ⟨G, EG, M, -, runG, ⟨-, m, -, -, hag⟩, -, hG, -⟩ := Model.checkDecls_goodRun V rfl rfl hchk
   refine ⟨M, fun e he hs c hc => ?_⟩
   -- the record that stores the constant, among those the fold checked
   obtain ⟨d, hd, hn, hcov⟩ := Olean.readOleansAt_covers_entry hsp hrd he hc
@@ -89,7 +89,7 @@ theorem oleans_isModelWithAxioms (V : Type w) [SetTheory V]
     cases d <;> exact this
   obtain ⟨c', hc', hst⟩ := hcov hbn
   -- it is a good one: its axioms are the constant's
-  have hgood := hG _ hd' fun a ha => hs a (Olean.axiomOf_entries (sp := sp) (fs := fs) F
+  have hgood := (hG _ hd').mpr fun a ha => hs a (Olean.axiomOf_entries (sp := sp) (fs := fs) F
     (fun hg => Olean.merged_source hsp hrd hvals hg) (fun d'' hd'' => ?_) ha d hd rfl e hn)
   · refine isModel_of_agree (R := (· = c)) m (RecordsStored.mono (runG.recordsStored
       ((runG.chain (Cached.PushChain.refl _)).2.2.1 List.nodup_nil)) fun r hr => ?_) hag c rfl

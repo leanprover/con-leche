@@ -94,33 +94,20 @@ theorem Resting.step (h : Resting D pins P G E EG M) (hP : ∀ d ∈ P, D d) {d 
   classical
   have hrun : PureRun true pins (P ++ [d]) Env.empty E' := h.run.append (.cons hd (.nil _))
   have hfresh := (recordStep_of_checkDecl hd).fresh
-  have hfreshG : ∀ n ∈ d.names, EG.find? n = none := fun n hn => by
-    cases hs : EG.find? n with
-    | none => rfl
-    | some c =>
-      obtain ⟨d', hd', hn'⟩ := ((h.runG.steps.stored_iff n).mp (by rw [hs]; rfl)).resolve_right
-        fun h => nomatch h
-      have := (h.run.steps.stored_iff n).mpr (.inl ⟨d', h.sub d' hd', hn'⟩)
-      rw [hfresh n hn] at this
-      exact nomatch this
   have hP' : ∀ d' ∈ P ++ [d], D d' := fun d' hd' => by
     rcases List.mem_append.mp hd' with hd' | hd'
     · exact hP d' hd'
     · exact List.mem_singleton.mp hd' ▸ hD
-  have closed' : ∀ d' ∈ P ++ [d], ∀ n ∈ d'.mentions, ∃ d'' ∈ P ++ [d], n ∈ d''.names :=
-    fun d' hd' n hn => ((hrun.steps.stored_iff n).mp
-      (hrun.steps.mentions_declared EnvWF.empty Scoped.empty d' hd' n hn)).resolve_right fun h => nomatch h
+  have closed' := mentions_before h.run hd
   by_cases hsup : Supported D M d
   · -- a good record: checked and modelled in the environment of the good ones
-    have hag := agree_more h.agree h.envWF h.envWFG hfresh hfreshG
-    have hin : RecordIn (GoodName pins (G ++ [d])) pins d := by
-      refine ⟨fun n hn => ?_, fun n hn => .inl ⟨d, by simp, hn⟩, fun _ n hn => .inr hn⟩
+    obtain ⟨EG', hdG, hag'⟩ := good_step h.run h.runG h.sub h.agree hd fun n hn => by
       obtain ⟨d', hd', hn'⟩ := closed' d (by simp) n hn
+      refine ⟨d', ?_, hn'⟩
       rcases List.mem_append.mp hd' with hdP | hdd
-      · have : Supported D M d' := fun a ha => hsup a (.mention (hP d' hdP) ⟨n, hn, hn'⟩ ha)
-        exact .inl ⟨d', List.mem_append_left _ ((h.good d' hdP).mpr this), hn'⟩
-      · exact .inl ⟨d', List.mem_append_right _ hdd, hn'⟩
-    obtain ⟨EG', hdG, hpush⟩ := (checkDecl_local (allow := true) hag hin).ok_left hd
+      · exact List.mem_append_left _ ((h.good d' hdP).mpr fun a ha =>
+          hsup a (.mention (hP d' hdP) ⟨n, hn, hn'⟩ ha))
+      · exact List.mem_append_right _ hdd
     obtain ⟨M₁, hag₁, hM₁⟩ := h.model.step indTier hdG fun _ a ha => hsup a (.self ha)
     let M' : Name → List Nat → V := fun n => if n ∈ d.names then M₁ n else M n
     have hEM : AgreeOn E M M' := fun n hn => by
@@ -145,7 +132,7 @@ theorem Resting.step (h : Resting D pins P G E EG M) (hP : ∀ d ∈ P, D d) {d 
     have hsupp : ∀ d' ∈ P ++ [d], (Supported D M d' ↔ Supported D M' d') := fun d' hd' =>
       forall₂_congr fun a ha => hsat d' hd' a ha
     refine ⟨G ++ [d], EG', M', hrun, h.runG.append (.cons hdG (.nil _)), hM₁.agree hE'M,
-      fun d' hd' => ?_, fun d' hd' => ?_, hpush.agree hag⟩
+      fun d' hd' => ?_, fun d' hd' => ?_, hag'⟩
     · exact List.mem_append.mpr ((List.mem_append.mp hd').imp_left (h.sub d'))
     · rw [← hsupp d' hd']
       constructor
@@ -158,19 +145,14 @@ theorem Resting.step (h : Resting D pins P G E EG M) (hP : ∀ d ∈ P, D d) {d 
         · exact List.mem_append_left _ ((h.good d' hd').mpr hs)
         · exact List.mem_append_right _ hd'
   · -- a bad one: nothing changes
-    have hnot : ∀ n, GoodName pins G n → n ∉ d.names := by
-      rintro n (⟨d', hd', hn'⟩ | hc) hn
-      · have := (h.run.steps.stored_iff n).mpr (.inl ⟨d', h.sub d' hd', hn'⟩)
-        rw [hfresh n hn] at this
-        exact nomatch this
-      · exact hsup fun a ha => absurd ha (hcert d hD n hn hc a)
     refine ⟨G, EG, M, hrun, h.runG, h.model, fun d' hd' => List.mem_append_left _ (h.sub d' hd'),
       fun d' hd' => ?_, ?_⟩
     · rcases List.mem_append.mp hd' with hd' | hd'
       · exact h.good d' hd'
       · obtain rfl := List.mem_singleton.mp hd'
         exact ⟨fun hg => (h.good d' (h.sub d' hg)).mp hg, fun hs => absurd hs hsup⟩
-    · exact agree_skip h.agree (recordStep_of_checkDecl hd) hnot
+    · exact other_step h.run h.sub h.agree hd fun n hn hc =>
+        hsup fun a ha => absurd ha (hcert d hD n hn hc a)
 
 /-- The rest of a run. -/
 theorem Resting.steps {ds : List Declaration} {E' : Env} (hrun : PureRun true pins ds E E') :
@@ -199,16 +181,7 @@ theorem Resting.start (D : Declaration → Prop) (pins : List NatOpPinSet) :
   model := .empty
   sub := fun _ h => nomatch h
   good := fun _ h => nomatch h
-  agree :=
-    { find := fun _ => rfl
-      rawTable := fun _ => rfl
-      stored := fun _ h => nomatch h
-      storedTable := fun _ h => nomatch h
-      nat := fun _ => ⟨goodName_cert (by decide +kernel), goodName_cert (by decide +kernel),
-        goodName_cert (by decide +kernel)⟩
-      bool := fun _ => ⟨goodName_cert (by decide +kernel), goodName_cert (by decide +kernel)⟩
-      oldStr := fun _ => ⟨goodName_cert (by decide +kernel), goodName_cert (by decide +kernel),
-        goodName_cert (by decide +kernel)⟩ }
+  agree := agree_empty pins
 
 /-- **An accepted run has a model of every declaration whose axioms have non-empty types in it**,
 where the names of the records are declared once and nothing the checker computes with rests on an
@@ -217,11 +190,10 @@ theorem pureRun_withAxioms {ds : List Declaration} {E : Env}
     (hrun : PureRun true pins ds Env.empty E)
     (once : ∀ d ∈ ds, ∀ d' ∈ ds, ∀ n, n ∈ d.names → n ∈ d'.names → d = d')
     (hcert : ∀ d ∈ ds, ∀ n ∈ d.names, n ∈ certNames pins → ∀ a, ¬ AxiomOf (· ∈ ds) d a) :
-    ∃ M : Name → List Nat → V, ∃ G EG, PureRun true pins G Env.empty EG ∧ FoldInv V EG M ∧
-      ∀ d ∈ ds, Supported (· ∈ ds) M d → d ∈ G := by
+    ∃ G EG M, Resting (V := V) (· ∈ ds) pins ds G E EG M := by
   obtain ⟨G, EG, M, h⟩ := Resting.steps once hcert hrun (Resting.start (V := V) (· ∈ ds) pins)
     (fun _ h => nomatch h) fun _ h => h
-  exact ⟨M, G, EG, h.runG, h.model, fun d hd => (h.good d (by simpa using hd)).mpr⟩
+  exact ⟨G, EG, M, by simpa using h⟩
 
 /-- The names of a record's constants are those it declares. -/
 theorem constants_names {ds : List Declaration} {E₀ E : Env} (h : PureRun true pins ds E₀ E) :
@@ -243,8 +215,7 @@ of whose axioms have non-empty types in its model. -/
 theorem checkDecls_goodRun (V : Type w) [SetTheory V] {cfg : Config} (hv : cfg.mode = .verified)
     (ha : cfg.allowAxioms = true) {ds : Array Declaration} {env : Env}
     (h : checkDecls cfg pins ds = .ok env) :
-    ∃ M : Name → List Nat → V, ∃ G EG, PureRun true pins G Env.empty EG ∧ FoldInv V EG M ∧
-      ∀ d ∈ ds.toList, Supported (· ∈ ds.toList) M d → d ∈ G := by
+    ∃ G EG M, Resting (V := V) (· ∈ ds.toList) pins ds.toList G env EG M := by
   obtain ⟨n, fe, r, hrule, rfl⟩ := checkDecls_run cfg h
   have run := (DeclsRun.pureRun hv r rfl EnvWF.empty).1
   rw [ha] at run

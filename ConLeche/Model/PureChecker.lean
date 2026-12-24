@@ -66,10 +66,10 @@ theorem isModelWithAxioms_exists (V : Type w) [SetTheory V]
     cases h : checkDecls cfg pins ds with
     | error e => rw [h] at accepted; cases accepted
     | ok env =>
-      obtain ⟨M, G, EG, runG, ⟨-, m, -, -, hag⟩, hG⟩ := Model.checkDecls_goodRun V hv ha h
+      obtain ⟨G, EG, M, -, runG, ⟨-, m, -, -, hag⟩, -, hG, -⟩ := Model.checkDecls_goodRun V hv ha h
       refine ⟨M, fun d hd hs c hc => ?_⟩
       exact isModel_of_agree m
         (runG.recordsStored ((runG.chain (Cached.PushChain.refl _)).2.2.1 List.nodup_nil)) hag c
-        (mem_constantsOf.mpr ⟨d, hG d hd hs, hc⟩)
+        (mem_constantsOf.mpr ⟨d, (hG d hd).mpr hs, hc⟩)
 
 end ConLeche

@@ -334,4 +334,30 @@ theorem RecordStep.tables_names {E E' : Env} (h : RecordStep d E E') :
     ∀ t ∈ declTables d, t.structName ∈ d.names := fun _ ht =>
   (h.names _).mp ((declTables_sublist (allow := true) d).subset (List.mem_map_of_mem ht))
 
+/-- **The tables of a run are its structures'**, one at a name. -/
+theorem Steps.tables {ds : List Declaration} {E₀ E : Env} (h : Steps ds E₀ E) :
+    (E₀.tables.map (·.structName)).Nodup → (∀ t ∈ E₀.tables, (E₀.find? t.structName).isSome = true) →
+      (E.tables.map (·.structName)).Nodup := by
+  induction h with
+  | nil => exact fun h _ => h
+  | @cons d ds E E₁ E' hd rest ih =>
+    intro hnd hst
+    have hnew : ∀ t ∈ declTables d, t.structName ∈ d.names := hd.tables_names
+    refine ih ?_ fun t ht => ?_
+    · rw [hd.push]
+      simp only [Env.pushDelta, List.map_append, List.map_reverse]
+      refine List.nodup_append.mpr ⟨(List.reverse_perm _).nodup_iff.mpr
+        ((declTables_sublist (allow := true) d).nodup hd.nodup), hnd, fun a ha b hb he => ?_⟩
+      subst he
+      obtain ⟨t, ht, rfl⟩ := List.mem_map.mp (List.mem_reverse.mp ha)
+      obtain ⟨t', ht', he⟩ := List.mem_map.mp hb
+      have := hst t' ht'
+      rw [he, hd.fresh _ (hnew t ht)] at this
+      exact nomatch this
+    · rw [(Steps.one hd).stored_iff]
+      rw [hd.push] at ht
+      rcases List.mem_append.mp ht with ht | ht
+      · exact .inl ⟨d, List.mem_cons_self, hnew t (List.mem_reverse.mp ht)⟩
+      · exact .inr (hst t ht)
+
 end ConLeche.Verify

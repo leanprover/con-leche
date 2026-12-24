@@ -3,6 +3,10 @@ module
 public import ConLeche.Verify.Mentions
 public import ConLeche.Verify.Locality.Certified
 public import ConLeche.Cached.AxiomRule
+import ConLeche.Verify.Locality.Record
+import ConLeche.Verify.Cached.PureRun
+import ConLeche.Verify.ExceptBind
+import ConLeche.Semantics.DeclWF
 
 public section
 
@@ -118,5 +122,69 @@ theorem axiomOf_inside (once : ∀ d, D d → ∀ d', D d' → ∀ n, n ∈ d.na
     obtain ⟨n, hn, hn'⟩ := hm
     obtain ⟨d'', hd'', hn''⟩ := closed d hd n hn
     exact ih (once d' hd' d'' (hP d'' hd'') n hn' hn'' ▸ hd'')
+
+/-! ## One more record -/
+
+variable {E' : Env} {d : Declaration}
+
+/-- What a record of a run mentions is declared by the records before it, or by it. -/
+theorem mentions_before (h : PureRun true pins P Env.empty E)
+    (hd : checkDecl .verified (pureOps .verified) true pins E d = .ok E') :
+    ∀ d' ∈ P ++ [d], ∀ n ∈ d'.mentions, ∃ d'' ∈ P ++ [d], n ∈ d''.names := by
+  have hrun := (h.append (.cons hd (.nil _))).steps
+  exact fun d' hd' n hn => ((hrun.stored_iff n).mp
+    (hrun.mentions_declared Semantics.EnvWF.empty Scoped.empty d' hd' n hn)).resolve_right
+      fun h => nomatch h
+
+/-- **A good record is checked in the environment of the good ones**, where what it mentions is of
+good records, or its own; and the environments go on agreeing. -/
+theorem good_step (h : PureRun true pins P Env.empty E) (hG : PureRun true pins G Env.empty EG)
+    (hsub : ∀ d ∈ G, d ∈ P) (hag : Agree (GoodName pins G) EG E)
+    (hd : checkDecl .verified (pureOps .verified) true pins E d = .ok E')
+    (hm : ∀ n ∈ d.mentions, ∃ d' ∈ G ++ [d], n ∈ d'.names) :
+    ∃ EG', checkDecl .verified (pureOps .verified) true pins EG d = .ok EG' ∧
+      Agree (GoodName pins (G ++ [d])) EG' E' := by
+  have hfresh := (recordStep_of_checkDecl hd).fresh
+  have hfreshG : ∀ n ∈ d.names, EG.find? n = none := fun n hn => by
+    cases hs : EG.find? n with
+    | none => rfl
+    | some c =>
+      obtain ⟨d', hd', hn'⟩ := ((hG.steps.stored_iff n).mp (by rw [hs]; rfl)).resolve_right
+        fun h => nomatch h
+      have := (h.steps.stored_iff n).mpr (.inl ⟨d', hsub d' hd', hn'⟩)
+      rw [hfresh n hn] at this
+      exact nomatch this
+  have hag' := agree_more hag (h.steps.envWF Semantics.EnvWF.empty)
+    (hG.steps.envWF Semantics.EnvWF.empty) hfresh hfreshG
+  obtain ⟨EG', hdG, hpush⟩ := (checkDecl_local (allow := true) hag'
+    ⟨fun n hn => .inl (hm n hn), fun n hn => .inl ⟨d, by simp, hn⟩, fun _ n hn => .inr hn⟩).ok_left hd
+  exact ⟨EG', hdG, hpush.agree hag'⟩
+
+/-- **Any other record changes the large environment only**, where it declares no name the checker
+reads for its own constants. -/
+theorem other_step (h : PureRun true pins P Env.empty E)
+    (hsub : ∀ d ∈ G, d ∈ P) (hag : Agree (GoodName pins G) EG E)
+    (hd : checkDecl .verified (pureOps .verified) true pins E d = .ok E')
+    (hc : ∀ n ∈ d.names, n ∉ certNames pins) : Agree (GoodName pins G) EG E' := by
+  have hs := recordStep_of_checkDecl hd
+  refine agree_skip hag hs ?_
+  rintro n (⟨d', hd', hn'⟩ | hn') hn
+  · have := (h.steps.stored_iff n).mpr (.inl ⟨d', hsub d' hd', hn'⟩)
+    rw [hs.fresh n hn] at this
+    exact nomatch this
+  · exact hc n hn hn'
+
+/-- Before the first record. -/
+theorem agree_empty (pins : List NatOpPinSet) :
+    Agree (GoodName pins []) Env.empty Env.empty where
+  find := fun _ => rfl
+  rawTable := fun _ => rfl
+  stored := fun _ h => nomatch h
+  storedTable := fun _ h => nomatch h
+  nat := fun _ => ⟨goodName_cert (by decide +kernel), goodName_cert (by decide +kernel),
+    goodName_cert (by decide +kernel)⟩
+  bool := fun _ => ⟨goodName_cert (by decide +kernel), goodName_cert (by decide +kernel)⟩
+  oldStr := fun _ => ⟨goodName_cert (by decide +kernel), goodName_cert (by decide +kernel),
+    goodName_cert (by decide +kernel)⟩
 
 end ConLeche.Verify
