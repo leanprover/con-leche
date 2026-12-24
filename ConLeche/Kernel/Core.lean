@@ -436,8 +436,8 @@ def isPropType (r : CoreFns) (depth : Nat) (T : Expr) : CheckM Bool := do
 
 /-- **Is a recursor's major premise a proof?** (official's
 `is_prop(infer_type(major))` in `inductive_reduce_rec`, lean4#15371): the
-recursor's rules' family first (`rulesNeverZero`: a family whose sort is
-never zero has no proofs), then the head-symbol readers (`notProofFast`,
+recursor's rules first (`rulesNeverZero`: two rules, or a family whose sort
+is never zero: no major is a proof), then the head-symbol readers (`notProofFast`,
 `isProofFast`), then the major's io-inferred type is tested by
 `isPropType`.  The answer only decides whether the major is
 head-normalized, which no claim depends on: a major left as found just

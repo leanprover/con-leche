@@ -984,7 +984,7 @@ reduce. A string or byte array literal is a value of a structure, so a
 recursor on it is reduced by the same structure rescue.
 
 A string or byte array literal reduces only under a projection
-([`litProj?`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L528-L537)).
+([`litProj?`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L536-L545)).
 Field 0 of a string literal is the byte array literal of its UTF-8 bytes,
 and field 0 of a byte array literal is `Array.mk [UInt8.ofNat b₁, …]`.
 Field 1 of a string literal is a proof and does not reduce.
@@ -992,7 +992,7 @@ Field 1 of a string literal is a proof and does not reduce.
 Older toolchains prove string facts about `String.ofList [c₁, …]`. When lazy unfolding
 compares a string literal with an application of `String.ofList`, the checker replaces the
 literal by `String.ofList [Char.ofNat c₁, …]` before either side unfolds
-([`strOfListExpand`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L477-L480)),
+([`strOfListExpand`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L485-L488)),
 so the two character lists are compared directly. The model justifies this by certificates
 checked at the declarations of `String.ofList` and `Char.ofNat` (§14).
 
@@ -1301,7 +1301,7 @@ this fast path.
 The checker certifies the recurrence equations for `Nat.add`, `Nat.sub`,
 `Nat.mul`, `Nat.pow`, `Nat.beq` and `Nat.ble`. It also certifies `Nat.pred`,
 which is used by `Nat.sub` but has no literal fast path of its own. The
-[operation list](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L709-L717)
+[operation list](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L717-L725)
 identifies the certified names.
 
 When checking a definition at one of those names, the checker verifies its
@@ -1336,7 +1336,7 @@ literal's end. Both are certified like the structural operations
 definition's type is pinned, and its recurrence equations over the
 constructor form `ByteArray.mk (Array.mk l)` hold by definitional equality
 before it is stored
-([`byteOpEquations`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L1010-L1030)).
+([`byteOpEquations`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L1018-L1038)).
 The equation for the first byte `x` gives its number `x.toBitVec.toFin.val`, read
 through the projections of `UInt8`, `BitVec` and `Fin`.
 
@@ -1349,10 +1349,10 @@ literal. The model proof derives the literal results from them
 The certification reads the declarations its equations name, such as
 `ByteArray.mk`, `Array.mk`, `List.cons` and `Nat.mod`, with their expected
 types
-([`byteOpGuard`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L1061-L1067)),
+([`byteOpGuard`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L1069-L1075)),
 and the projection tables of `UInt8`, `BitVec` and `Fin`: the first field of
 each is a `BitVec`, a `Fin` and a `Nat` respectively
-([`byteTowerOk`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L1112-L1115)).
+([`byteTowerOk`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L1120-L1123)).
 Each operation reads only declarations it depends on.
 
 ### Bool and declaration order
@@ -1360,8 +1360,8 @@ Each operation reads only declarations it depends on.
 The comparisons return `Bool` constructors, and the well-founded operations'
 certificates use `Nat.ble`. The checker therefore requires `Bool` and its
 constructors to have the expected types before accepting the relevant
-operations ([`natOpGuard`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L884-L911),
-[`natOpCod`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L943-L950)).
+operations ([`natOpGuard`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L892-L919),
+[`natOpCod`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L951-L958)).
 `Bool` is installed from the stream like other inductive blocks; it is not
 pinned.
 

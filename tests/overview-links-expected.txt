@@ -361,23 +361,23 @@
 == ConLeche/Verify/Level.lean#L1507
   1507  theorem isEquiv_iff {l r : Level} : isEquiv l r = true ↔ ∀ φ, eval φ l = eval φ r := by
 
-== ConLeche/Kernel/CoreDefs.lean#L528-L537
-   528  def litProj? (env : Env) (sn : Name) (i : Nat) : Expr → Option Expr
-   529    | .lit (.strVal s) =>
-   530      if sn == stringName && i == 0 && strLitStored env && strTableOk env then
-   531        some (.lit (.byteArrayVal s.toUTF8))
-   532      else none
-   533    | .lit (.byteArrayVal b) =>
-   534      if sn == byteArrayName && i == 0 && byteLitStored env && byteTableOk env then
-   535        some (byteLitData b)
-   536      else none
-   537    | _ => none
+== ConLeche/Kernel/CoreDefs.lean#L536-L545
+   536  def litProj? (env : Env) (sn : Name) (i : Nat) : Expr → Option Expr
+   537    | .lit (.strVal s) =>
+   538      if sn == stringName && i == 0 && strLitStored env && strTableOk env then
+   539        some (.lit (.byteArrayVal s.toUTF8))
+   540      else none
+   541    | .lit (.byteArrayVal b) =>
+   542      if sn == byteArrayName && i == 0 && byteLitStored env && byteTableOk env then
+   543        some (byteLitData b)
+   544      else none
+   545    | _ => none
 
-== ConLeche/Kernel/CoreDefs.lean#L477-L480
-   477  def strOfListExpand (env : Env) : Expr → Expr → Option Expr
-   478    | .lit (.strVal s), .app (.const c []) _ =>
-   479      if c == stringOfListName && ofListOn env then some (strLitOfList s) else none
-   480    | _, _ => none
+== ConLeche/Kernel/CoreDefs.lean#L485-L488
+   485  def strOfListExpand (env : Env) : Expr → Expr → Option Expr
+   486    | .lit (.strVal s), .app (.const c []) _ =>
+   487      if c == stringOfListName && ofListOn env then some (strLitOfList s) else none
+   488    | _, _ => none
 
 == ConLeche/Kernel/Core.lean#L1297
   1297  def inferBodyIO (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
@@ -631,16 +631,16 @@
     32      (str : ∀ N : Name → List Nat → V, AgreeOn env m.M N → StrLaw env₂ N) :
     33      ∃ m' : EnvModel V env₂, AgreeOn env m.M m'.M ∧ LfpCover m' [] ∧ NatFacts env₂ := by
 
-== ConLeche/Kernel/CoreDefs.lean#L709-L717
-   709  /-- The certified structural-`Nat` operations.  Six of them
-   710  (`add sub mul pow beq ble`) carry a literal fast path; `Nat.pred` is
-   711  here without one — it has no fast path (official's `reduce_nat` folds
-   712  nothing unary but `Nat.succ`), but `Nat.sub`'s recurrence
-   713  `sub x (succ y) = pred (sub x y)` names it, so its own recurrences
-   714  must be certified for `sub`'s literal fold to be sound. -/
-   715  def natOpNames : List Name :=
-   716    [natPredName, natAddName, natSubName, natMulName, natPowName,
-   717     natBeqName, natBleName]
+== ConLeche/Kernel/CoreDefs.lean#L717-L725
+   717  /-- The certified structural-`Nat` operations.  Six of them
+   718  (`add sub mul pow beq ble`) carry a literal fast path; `Nat.pred` is
+   719  here without one — it has no fast path (official's `reduce_nat` folds
+   720  nothing unary but `Nat.succ`), but `Nat.sub`'s recurrence
+   721  `sub x (succ y) = pred (sub x y)` names it, so its own recurrences
+   722  must be certified for `sub`'s literal fold to be sound. -/
+   723  def natOpNames : List Name :=
+   724    [natPredName, natAddName, natSubName, natMulName, natPowName,
+   725     natBeqName, natBleName]
 
 == ConLeche/Model/NatEqs.lean#L517
    517  theorem natOpsS_install {M M' : Name → List Nat → V}
@@ -679,86 +679,86 @@
    129        throw (.notImplemented s!"nonstandard byte array operation ({c})")
    130    | _ => throw (.internal s!"byte array operation not stored ({c})")
 
-== ConLeche/Kernel/CoreDefs.lean#L1010-L1030
-  1010  def byteOpEquations (d : Nat) (c : Name) : List (Expr × Expr) :=
-  1011    let natTy : Expr := .const natName []
-  1012    let x : Expr := .fvar d (.const uint8Name [])
-  1013    let l : Expr := .fvar (d + 1) (.app (.const listName [.zero]) (.const uint8Name []))
-  1014    let i : Expr := .fvar (d + 2) natTy
-  1015    let z : Expr := .const natZeroName []
-  1016    let s : Expr → Expr := (.app (.const natSuccName []) ·)
-  1017    let ap1 : Name → Expr → Expr := fun n a => .app (.const n []) a
-  1018    let ap2 : Name → Expr → Expr → Expr := fun n a b =>
-  1019      .app (.app (.const n []) a) b
-  1020    if c = byteArraySizeName then
-  1021      [(ap1 c (byteArrayOfList byteListNil), z),
-  1022       (ap1 c (byteArrayOfList (byteListCons x l)), s (ap1 c (byteArrayOfList l)))]
-  1023    else if c = byteArrayGetAsNatName then
-  1024      [(ap2 c (byteArrayOfList byteListNil) i, z),
-  1025       (ap2 c (byteArrayOfList (byteListCons x l)) (s i), ap2 c (byteArrayOfList l) i),
-  1026       (ap2 c (byteArrayOfList (byteListCons x l)) z, byteNat x)]
-  1027    else if c = uint8OfNatName then
-  1028      [(byteNat (ap1 c i), ap2 natModName i (.lit (.natVal 256)))]
-  1029    else []
-  1030  
+== ConLeche/Kernel/CoreDefs.lean#L1018-L1038
+  1018  def byteOpEquations (d : Nat) (c : Name) : List (Expr × Expr) :=
+  1019    let natTy : Expr := .const natName []
+  1020    let x : Expr := .fvar d (.const uint8Name [])
+  1021    let l : Expr := .fvar (d + 1) (.app (.const listName [.zero]) (.const uint8Name []))
+  1022    let i : Expr := .fvar (d + 2) natTy
+  1023    let z : Expr := .const natZeroName []
+  1024    let s : Expr → Expr := (.app (.const natSuccName []) ·)
+  1025    let ap1 : Name → Expr → Expr := fun n a => .app (.const n []) a
+  1026    let ap2 : Name → Expr → Expr → Expr := fun n a b =>
+  1027      .app (.app (.const n []) a) b
+  1028    if c = byteArraySizeName then
+  1029      [(ap1 c (byteArrayOfList byteListNil), z),
+  1030       (ap1 c (byteArrayOfList (byteListCons x l)), s (ap1 c (byteArrayOfList l)))]
+  1031    else if c = byteArrayGetAsNatName then
+  1032      [(ap2 c (byteArrayOfList byteListNil) i, z),
+  1033       (ap2 c (byteArrayOfList (byteListCons x l)) (s i), ap2 c (byteArrayOfList l) i),
+  1034       (ap2 c (byteArrayOfList (byteListCons x l)) z, byteNat x)]
+  1035    else if c = uint8OfNatName then
+  1036      [(byteNat (ap1 c i), ap2 natModName i (.lit (.natVal 256)))]
+  1037    else []
+  1038  
 
 == ConLeche/Model/ByteEqs.lean#L472
    472  theorem byteOpsS_install {M M' : Name → List Nat → V}
 
-== ConLeche/Kernel/CoreDefs.lean#L1061-L1067
-  1061  def byteOpGuard (env : Env) (c : Name) : Bool :=
-  1062    if c = byteArraySizeName then byteArraySupported env
-  1063    else if c = byteArrayGetAsNatName then
-  1064      byteArraySupported env && (env.find? bitVecName).isSome && (env.find? finName).isSome
-  1065    else
-  1066      natLitSupported env && uint8TyOk (env.find? uint8Name) && (env.find? bitVecName).isSome &&
-  1067        (env.find? finName).isSome && (env.find? natModName).isSome
+== ConLeche/Kernel/CoreDefs.lean#L1069-L1075
+  1069  def byteOpGuard (env : Env) (c : Name) : Bool :=
+  1070    if c = byteArraySizeName then byteArraySupported env
+  1071    else if c = byteArrayGetAsNatName then
+  1072      byteArraySupported env && (env.find? bitVecName).isSome && (env.find? finName).isSome
+  1073    else
+  1074      natLitSupported env && uint8TyOk (env.find? uint8Name) && (env.find? bitVecName).isSome &&
+  1075        (env.find? finName).isSome && (env.find? natModName).isSome
 
-== ConLeche/Kernel/CoreDefs.lean#L1112-L1115
-  1112  def byteTowerOk (env : Env) : Bool :=
-  1113    byteFieldOk env uint8Name 0 (appOfConst bitVecName) &&
-  1114    byteFieldOk env bitVecName 1 (appOfConst finName) &&
-  1115    byteFieldOk env finName 1 (· == .const natName [])
+== ConLeche/Kernel/CoreDefs.lean#L1120-L1123
+  1120  def byteTowerOk (env : Env) : Bool :=
+  1121    byteFieldOk env uint8Name 0 (appOfConst bitVecName) &&
+  1122    byteFieldOk env bitVecName 1 (appOfConst finName) &&
+  1123    byteFieldOk env finName 1 (· == .const natName [])
 
-== ConLeche/Kernel/CoreDefs.lean#L884-L911
-   884  /-- Stored-constant guards for op `c`: the `Nat` basis, every
-   885  dependency stored, and (for the `Bool`-valued ops and
-   886  the `ble`-guarded `div`/`mod`, whose semantic clauses mention the
-   887  `Bool` constructor values) the `Bool` constructors stored, level-free,
-   888  at the type `Bool` itself (their values must be members of `Bool`'s,
-   889  so that a recurrence `beq 0 0 = true` relates two members of one
-   890  type).
-   891  
-   892  A dependency is only required to be stored: what kind of constant it
-   893  is, its level parameters and its type are its own job's business.  At
-   894  a certified operation's name nothing but a definition is accepted, and
-   895  a definition there runs the operation's own install check, which pins
-   896  its type (`natOpStoredOk`) and certifies its recurrences.  Storedness
-   897  is what that leaves: an absent dependency would let a certificate pass
-   898  over a name with nothing behind it. -/
-   899  def natOpGuard (env : Env) (c : Name) : Bool :=
-   900    natLitSupported env &&
-   901    (natOpDeps c).all (fun n => (env.find? n).isSome) &&
-   902    (if c = natBeqName || c = natBleName || natDivModNames.contains c then
-   903      (match env.find? boolTrueName with
-   904        | some ci => ci.toConstantVal.levelParams.isEmpty &&
-   905            ci.toConstantVal.type == .const boolName []
-   906        | none => false) &&
-   907      (match env.find? boolFalseName with
-   908        | some ci => ci.toConstantVal.levelParams.isEmpty &&
-   909            ci.toConstantVal.type == .const boolName []
-   910        | none => false)
-   911     else true)
+== ConLeche/Kernel/CoreDefs.lean#L892-L919
+   892  /-- Stored-constant guards for op `c`: the `Nat` basis, every
+   893  dependency stored, and (for the `Bool`-valued ops and
+   894  the `ble`-guarded `div`/`mod`, whose semantic clauses mention the
+   895  `Bool` constructor values) the `Bool` constructors stored, level-free,
+   896  at the type `Bool` itself (their values must be members of `Bool`'s,
+   897  so that a recurrence `beq 0 0 = true` relates two members of one
+   898  type).
+   899  
+   900  A dependency is only required to be stored: what kind of constant it
+   901  is, its level parameters and its type are its own job's business.  At
+   902  a certified operation's name nothing but a definition is accepted, and
+   903  a definition there runs the operation's own install check, which pins
+   904  its type (`natOpStoredOk`) and certifies its recurrences.  Storedness
+   905  is what that leaves: an absent dependency would let a certificate pass
+   906  over a name with nothing behind it. -/
+   907  def natOpGuard (env : Env) (c : Name) : Bool :=
+   908    natLitSupported env &&
+   909    (natOpDeps c).all (fun n => (env.find? n).isSome) &&
+   910    (if c = natBeqName || c = natBleName || natDivModNames.contains c then
+   911      (match env.find? boolTrueName with
+   912        | some ci => ci.toConstantVal.levelParams.isEmpty &&
+   913            ci.toConstantVal.type == .const boolName []
+   914        | none => false) &&
+   915      (match env.find? boolFalseName with
+   916        | some ci => ci.toConstantVal.levelParams.isEmpty &&
+   917            ci.toConstantVal.type == .const boolName []
+   918        | none => false)
+   919     else true)
 
-== ConLeche/Kernel/CoreDefs.lean#L943-L950
-   943  def natOpCod (env : Env) (c : Name) (e : Expr) : Bool :=
-   944    if c = natBeqName || c = natBleName then
-   945      e == .const boolName [] &&
-   946      (match env.find? boolName with
-   947       | some ci => ci.toConstantVal.levelParams.isEmpty &&
-   948           ci.toConstantVal.type == .sort (.succ .zero)
-   949       | none => false)
-   950    else e == .const natName []
+== ConLeche/Kernel/CoreDefs.lean#L951-L958
+   951  def natOpCod (env : Env) (c : Name) (e : Expr) : Bool :=
+   952    if c = natBeqName || c = natBleName then
+   953      e == .const boolName [] &&
+   954      (match env.find? boolName with
+   955       | some ci => ci.toConstantVal.levelParams.isEmpty &&
+   956           ci.toConstantVal.type == .sort (.succ .zero)
+   957       | none => false)
+   958    else e == .const natName []
 
 == ConLeche/Frontend/Prepare.lean#L167-L174
    167  the prelude's declarations first (the stream's own copies where it has

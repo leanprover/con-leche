@@ -131492,3 +131492,38 @@ proofs used less, and the statements now ask for that:
 * `not_axiomOf_of_closed`: the end of `axiomRule_sound`, for any set of names closed under mention.
 
 No statement of `MainTheorem.lean` changed.
+
+## TASK #689 — a recursor with two rules has no proof as a major premise (2026-12-24, agent/689-two-rules, base master 08f2fe95a)
+
+Port of lean4#17491.  The ι step does not head-normalise a major premise that is a proof, and so asks first
+whether it can be one.  `rulesNeverZero` answered from the environment: the first rule's constructor, then its
+family's record, two lookups at every firing, specialised or not (`headNormalisedFirst`).  At two rules it is
+`true` now, with nothing looked up.  A block without a large eliminator has recursors without rules
+(`BlockShape.noRules`), and a type with two constructors has a large eliminator only where its sort is never
+zero (`blockLargeElimAllowed`).  The rescues (K, structure η) already ask for a single rule.
+
+**No invariant is needed.**  The answer only decides whether a major is head-normalised, which no claim
+depends on, and the pure and the cached checker share the function.  One proof changed, by a case split
+(`rulesNeverZero_ext`).
+
+**Not taken:** the same shortcut in `iotaNoCert`, where the answer drops a certificate.  It needs the fact as an
+invariant (`EnvWF`), and gives 0.25 points on Init, 2 on shared-subterm and at most 0.35 on the other streams below.
+
+**Numbers** (instructions:u, one run, one worker; the first five without the cost of loading the modules):
+
+| test | master | now |
+|---|---|---|
+| reachability (arena, six theorems) | 339.9 G | −4.2 % |
+| grind-field-kernel-cancel, Lean v4.37.0 | 22.48 G | −5.0 % |
+| grind-field-kernel-cancel, Lean v4.36.0 (loops on `Nat` fuel) | 54.45 G | −3.1 % |
+| `Lean.Grind.AC` certificates (`Seq.union_k`) | 1.31 G | −3.2 % |
+| `Nat` linear certificates (`Poly.cancel_k`) | 1.45 G | −1.4 % |
+| magma-list-deep-n21 | 2.34 G | −4.2 % |
+| shared-subterm | 0.118 G | −3.4 % |
+| grind-ring-5, magma-list-pair-n7, magma-string-n4, -pair-n9 | | −0.4 … −0.8 % |
+| init-full | 267.2 G | −0.56 % |
+| mathlib-full (oleans, v4.37.0-rc1, 799 261 declarations) | 6 430.9 G | −0.09 % |
+
+**Next, on its own:** a specialised recursor can find its rule by the major's head name, without the
+constructor's record (branch `spike/689-two-rules`): −12.0 % on reachability, −13.6 % on
+grind-field-kernel-cancel, the change above included.

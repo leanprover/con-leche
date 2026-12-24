@@ -5199,10 +5199,10 @@
     98  the constructor's `induct` (the head of its type's result, `CtorWF`).
     99  `none` where no inductive is stored there. -/
 
-== ConLeche/Kernel/CoreDefs.lean#L120-L122
-   120  /-- Unfold the (application of a) definition at the head, one step.
-   121  `none` when the head is not an unfoldable constant.  **Theorems are
-   122  opaque to reduction**: a stored `thmInfo` never unfolds, so whether a
+== ConLeche/Kernel/CoreDefs.lean#L128-L130
+   128  /-- Unfold the (application of a) definition at the head, one step.
+   129  `none` when the head is not an unfoldable constant.  **Theorems are
+   130  opaque to reduction**: a stored `thmInfo` never unfolds, so whether a
 
 == whitepaper/Fragment/Modular.lean#L224-L228
    224  inductive Checks : Env → List Decl → Prop
@@ -5708,18 +5708,18 @@
    454      rules.map fun rl => { rl with fire := fire }
    455    | some _ => rules
 
-== ConLeche/Kernel/CoreDefs.lean#L1399-L1409
-  1399  (official `infer_proj`, task #480): the domains, at the use's level
-  1400  instantiation and at the constructor telescope's own variables, that
-  1401  must be propositions — the projected field's, and that of every earlier
-  1402  field a later field's type uses.  The parameters are opened, then the
-  1403  fields stepped (`projGuardRowsGo`).  Each row is a depth and a term at
-  1404  that depth.  `none` where the stored constructor does not bind what the
-  1405  entry says (the use is a reject).  Computed where it is read; nothing
-  1406  about it is stored. -/
-  1407  def projGuardRows (find? : Name → Option ConstantInfo) (entry : ProjEntry)
-  1408      (us : List Level) : Option (List (Nat × Expr)) :=
-  1409    match find? entry.ctor with
+== ConLeche/Kernel/CoreDefs.lean#L1407-L1417
+  1407  (official `infer_proj`, task #480): the domains, at the use's level
+  1408  instantiation and at the constructor telescope's own variables, that
+  1409  must be propositions — the projected field's, and that of every earlier
+  1410  field a later field's type uses.  The parameters are opened, then the
+  1411  fields stepped (`projGuardRowsGo`).  Each row is a depth and a term at
+  1412  that depth.  `none` where the stored constructor does not bind what the
+  1413  entry says (the use is a reject).  Computed where it is read; nothing
+  1414  about it is stored. -/
+  1415  def projGuardRows (find? : Name → Option ConstantInfo) (entry : ProjEntry)
+  1416      (us : List Level) : Option (List (Nat × Expr)) :=
+  1417    match find? entry.ctor with
 
 == ConLeche/Rules/Rel.lean#L241-L252
    241        Red env d (e.getAppArgs.getD mI (.bvar 0)) major →

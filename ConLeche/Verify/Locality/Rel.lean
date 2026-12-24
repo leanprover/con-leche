@@ -292,6 +292,9 @@ theorem rulesNeverZero_ext (hx : Agree N env₁ env₂) {rules : List RecRule}
   cases rules with
   | nil => rfl
   | cons rl rest =>
+    cases rest with
+    | cons _ _ => rfl
+    | nil =>
     have hc := hrc rl (List.mem_cons_self ..)
     simp only [rulesNeverZero]
     rw [hx.find hc]
