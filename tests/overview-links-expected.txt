@@ -55,7 +55,7 @@
 
 == ConLeche/Semantics/NoFalse.lean#L41-L46
     41  theorem checkDecls_declaresFalse_of_constant {cfg : Cached.Config}
-    42      (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false) {pins : List NatOpPinSet}
+    42      (hv : cfg.mode = .verified) {pins : List NatOpPinSet}
     43      {ds : Array Declaration}
     44      (h : (Cached.checkDecls cfg pins ds).isOk) {c : ConstantInfo}
     45      (hc : c ∈ constantsOf ds.toList) (hty : c.type = .const falseName []) :
@@ -82,20 +82,20 @@
     62  \{\"thm\":\{\"all\":[{k}],\"levelParams\":[],\"name\":{k},\"type\":{j},\"value\":{v}}}
     63  {after}").toUTF8
 
-== ConLeche/Cached/Decls.lean#L95-L97
-    95  def checkDecls (cfg : Config) (pins : List NatOpPinSet)
-    96      (ds : Array Declaration) : Except (CheckError × Nat) Env :=
-    97    checkDeclsWith cfg pins ds none
+== ConLeche/Cached/Decls.lean#L100-L102
+   100  def checkDecls (cfg : Config) (pins : List NatOpPinSet)
+   101      (ds : Array Declaration) : Except (CheckError × Nat) Env :=
+   102    checkDeclsWith cfg pins ds none
 
-== ConLeche/Model/PureChecker.lean#L31-L36
-    31  theorem model_exists (V : Type w) [SetTheory V]
-    32      (cfg : Cached.Config) (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
-    33      (pins : List NatOpPinSet)
-    34      (ds : Array Declaration)
-    35      (accepted : (checkDecls cfg pins ds).isOk) :
-    36      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) := by
+== ConLeche/Model/PureChecker.lean#L40-L45
+    40  theorem model_exists (V : Type w) [SetTheory V]
+    41      (cfg : Cached.Config) (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
+    42      (pins : List NatOpPinSet)
+    43      (ds : Array Declaration)
+    44      (accepted : (checkDecls cfg pins ds).isOk) :
+    45      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) := by
 
-== ConLeche/Cached/Config.lean#L25-L35
+== ConLeche/Cached/Config.lean#L25-L36
     25  structure Config where
     26    /-- The checking mode. -/
     27    mode : CheckMode := .verified
@@ -105,17 +105,18 @@
     31    premises (`ConLeche/Cached/LoopSpec.lean`). -/
     32    loopPartialEval : Bool := true
     33    /-- Accept every well-formed axiom, `sorryAx` among them, as an ordinary constant.  For a
-    34    caller that checks the axioms itself; the theorems do not cover it. -/
-    35    allowAxioms : Bool := false
+    34    caller that checks the axioms itself: the theorems then speak of each declaration, under the
+    35    condition that its axioms can hold (`IsModelWithAxioms`). -/
+    36    allowAxioms : Bool := false
 
-== ConLeche/Model/StreamConsts.lean#L213-L219
-   213  theorem checkDecls_consts {cfg : Config} (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
-   214      {ds : Array Declaration} {env : Env}
-   215      (accepted : checkDecls cfg pins ds = .ok env)
-   216      {pd : Declaration} (hmem : pd ∈ ds) {cv : ConstantVal} (hcv : Declaration.Declares pd cv) :
-   217      ∃ c, env.find? cv.name = some c ∧
-   218        c.toConstantVal.levelParams = cv.levelParams ∧
-   219        c.toConstantVal.type = cv.type := by
+== ConLeche/Model/StreamConsts.lean#L214-L220
+   214  theorem checkDecls_consts {cfg : Config} (hv : cfg.mode = .verified)
+   215      {ds : Array Declaration} {env : Env}
+   216      (accepted : checkDecls cfg pins ds = .ok env)
+   217      {pd : Declaration} (hmem : pd ∈ ds) {cv : ConstantVal} (hcv : Declaration.Declares pd cv) :
+   218      ∃ c, env.find? cv.name = some c ∧
+   219        c.toConstantVal.levelParams = cv.levelParams ∧
+   220        c.toConstantVal.type = cv.type := by
 
 == ConLeche/Model/StreamConsts.lean#L84-L90
     84    | .defnDecl cv _ _, cv' => cv' = cv
@@ -132,19 +133,19 @@
     66      ∃ bC rC, fs.file c = some bC ∧ parseChunks [bC] = .ok rC ∧
     67        ∃ model, IsModel V model (· ∈ constantsOf rC.decls.toList) :=
 
-== ConLeche/Model/Solution.lean#L124-L130
-   124  theorem solution_model_exists (V : Type w) [SetTheory V]
-   125      (cfg : Cached.Config) (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
-   126      (pins : List NatOpPinSet)
-   127      (dsS ds : Array Declaration)
-   128      (solution : (checkDecls cfg pins dsS).isOk)
-   129      (challenge : (checkChallenge cfg pins dsS ds).isOk) :
-   130      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) :=
+== ConLeche/Model/Solution.lean#L131-L137
+   131  theorem solution_model_exists (V : Type w) [SetTheory V]
+   132      (cfg : Cached.Config) (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
+   133      (pins : List NatOpPinSet)
+   134      (dsS ds : Array Declaration)
+   135      (solution : (checkDecls cfg pins dsS).isOk)
+   136      (challenge : (checkChallenge cfg pins dsS ds).isOk) :
+   137      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) :=
 
-== ConLeche/Cached/Decls.lean#L103-L105
-   103  def checkChallenge (cfg : Config) (pins : List NatOpPinSet)
-   104      (dsS ds : Array Declaration) : Except (CheckError × Nat) Env :=
-   105    checkDeclsWith cfg pins ds (some (streamEnv dsS.toList (allowAxioms := cfg.allowAxioms)))
+== ConLeche/Cached/Decls.lean#L108-L110
+   108  def checkChallenge (cfg : Config) (pins : List NatOpPinSet)
+   109      (dsS ds : Array Declaration) : Except (CheckError × Nat) Env :=
+   110    checkDeclsWith cfg pins ds (some (streamEnv dsS.toList (allowAxioms := cfg.allowAxioms)))
 
 == ConLeche/MainTheorem.lean#L93-L102
     93  theorem main_compare_model (V : Type w) [SetTheory V] {T D c s : String} {C S : Name} {fs : FS}
@@ -234,21 +235,21 @@
    223        fs C .private ci)
    224      (hty : ci.type = .const falseName []) : False :=
 
-== ConLeche/Model/Modular/IsModel.lean#L64-L70
-    64  theorem modular_isModel (V : Type w) [SetTheory V]
-    65      (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat)
-    66      (hok : ∀ j ≤ i, LocalOk pins dev j) :
-    67      ∃ model : Nat → Name → List Nat → V,
-    68        (∀ j ≤ i, IsModel V (model j) (· ∈ constantsOf (dev j).decls)) ∧
-    69        ∀ j ≤ i, ∀ n, ((dev j).context.find? n).isSome = true →
-    70          (dev j).src n ≤ i ∧ model j n = model ((dev j).src n) n := by
+== ConLeche/Model/Modular/IsModel.lean#L51-L57
+    51  theorem modular_isModel (V : Type w) [SetTheory V]
+    52      (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat)
+    53      (hok : ∀ j ≤ i, LocalOk pins dev j) :
+    54      ∃ model : Nat → Name → List Nat → V,
+    55        (∀ j ≤ i, IsModel V (model j) (· ∈ constantsOf (dev j).decls)) ∧
+    56        ∀ j ≤ i, ∀ n, ((dev j).context.find? n).isSome = true →
+    57          (dev j).src n ≤ i ∧ model j n = model ((dev j).src n) n := by
 
-== tests/ConLecheTests/Axioms.lean#L126-L130
-   126  -/
-   127  #guard_msgs in
-   128  #print axioms ConLeche.main_no_False
-   129  
-   130  /-! ## The pure-checker lemmas (`ConLeche/Model/PureChecker.lean`)
+== tests/ConLecheTests/Axioms.lean#L134-L138
+   134  -/
+   135  #guard_msgs in
+   136  #print axioms ConLeche.main_no_False
+   137  
+   138  /-! ## The pure-checker lemmas (`ConLeche/Model/PureChecker.lean`)
 
 == ConLeche/Frontend/CheckerIO.lean#L163
    163  class CheckerIO (m : Type → Type) extends Monad m, MonadExceptOf IO.Error m where
@@ -256,43 +257,44 @@
 == ConLeche/Frontend/CheckerIO.lean#L356
    356  def ModelIO (α : Type) : Type := FS → HS → Except IO.Error α → HS → Prop
 
-== ConLeche/Verify/Driver/Main.lean#L338-L342
-   338  theorem runArgs_accept {file : String} {fs : FS} {hs hs' : HS}
-   339      (h : (runArgs ["--", file] : ModelIO _) fs hs (.ok 0) hs') :
-   340      ∃ pre b r env, builtinPreludeE = .ok pre ∧ fs.file file = some b ∧
-   341        parseChunks [b] = .ok r ∧
-   342        Cached.checkDecls {} natOpPinSets (preparePrelude pre r.decls) = .ok env := by
+== ConLeche/Verify/Driver/Main.lean#L408-L412
+   408  theorem runArgs_accept {file : String} {fs : FS} {hs hs' : HS}
+   409      (h : (runArgs ["--", file] : ModelIO _) fs hs (.ok 0) hs') :
+   410      ∃ pre b r env, builtinPreludeE = .ok pre ∧ fs.file file = some b ∧
+   411        parseChunks [b] = .ok r ∧
+   412        Cached.checkDecls {} natOpPinSets (preparePrelude pre r.decls) = .ok env :=
 
-== ConLeche/Driver/CheckMain.lean#L465-L470
-   465  theorem checkMainG_ndjson_accept {file : String} {cfg : Cached.Config}
-   466      {pace : Pace} {jobs : Nat} {fs : FS} {hs hs' : HS}
-   467      (h : (checkMainG (.ndjson file) cfg pace jobs : ModelIO _) fs hs (.ok 0) hs') :
-   468      ∃ pre b r env, Frontend.builtinPreludeE = .ok pre ∧ fs.file file = some b ∧
-   469        Frontend.parseChunks [b] = .ok r ∧
-   470        Cached.checkDecls cfg natOpPinSets (Frontend.preparePrelude pre r.decls) = .ok env := by
+== ConLeche/Driver/CheckMain.lean#L489-L494
+   489  theorem checkMainG_ndjson_accept {file : String} {cfg : Cached.Config}
+   490      {pace : Pace} {jobs : Nat} {fs : FS} {hs hs' : HS}
+   491      (h : (checkMainG (.ndjson file) cfg pace jobs : ModelIO _) fs hs (.ok 0) hs') :
+   492      ∃ pre b r env, Frontend.builtinPreludeE = .ok pre ∧ fs.file file = some b ∧
+   493        Frontend.parseChunks [b] = .ok r ∧
+   494        Cached.checkDecls cfg natOpPinSets (Frontend.preparePrelude pre r.decls) = .ok env := by
 
-== ConLeche/Verify/Cached/StreamIndex.lean#L531-L536
+== ConLeche/Verify/Cached/StreamIndex.lean#L531-L537
    531  theorem checkDecls_of_jobs {ds : Array Declaration} {justify : Option Env}
    532      (hds : sideRecords justify ds = ds)
    533      (h : ∀ k (hk : k < ds.size), recordJob cfg pins (solutionOf justify ds)
-   534        (buildIndex cfg.allowAxioms ds).freeze k ds[k] = .ok ()) :
-   535      checkDeclsWith cfg pins ds justify =
-   536        .ok (streamEnv ds.toList (allowAxioms := cfg.allowAxioms)) := by
+   534        (buildIndex cfg.allowAxioms ds).freeze k ds[k] = .ok ())
+   535      (hr : axiomRule cfg pins ds = .ok ()) :
+   536      checkDeclsWith cfg pins ds justify =
+   537        .ok (streamEnv ds.toList (allowAxioms := cfg.allowAxioms)) := by
 
 == ConLeche/Cached/Decls.lean#L51-L52
     51  inductive DeclsRun (pins : List NatOpPinSet) (J : Option Solution) :
     52      List Declaration → Nat × FEnv → Nat × FEnv → Prop where
 
-== ConLeche/Model/DeclsRun.lean#L48-L51
-    48  theorem declsRun_model {cfg : Config} (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
-    49      (hind : IndTier V) {ds : List Declaration} {p q : Nat × FEnv}
-    50      (hrun : DeclsRun cfg pins none ds p q) :
-    51      p.2 = mkFEnv p.2.env → FoldInv V p.2.env → FoldInv V q.2.env := by
+== ConLeche/Model/Fold.lean#L1004-L1007
+  1004  theorem pureRun_model (hind : IndTier V) {ds : List Declaration} {E E' : Env}
+  1005      (hrun : ConLeche.PureRun false pins ds E E') :
+  1006      ∀ {M : Name → List Nat → V}, FoldInv V E M →
+  1007      ∃ M' : Name → List Nat → V, AgreeOn E M M' ∧ FoldInv V E' M' := by
 
-== ConLeche/Verify/Cached/MainC.lean#L48-L50
-    48  theorem checkDecls_sound {ds : Array Declaration} {env' : Env}
-    49      (h : checkDecls cfg pins ds = .ok env') :
-    50      Nonempty (EnvModel V env') :=
+== ConLeche/Verify/Cached/MainC.lean#L53-L55
+    53  theorem checkDecls_sound (ha : cfg.allowAxioms = false) {ds : Array Declaration} {env' : Env}
+    54      (h : checkDecls cfg pins ds = .ok env') :
+    55      Nonempty (EnvModel V env') :=
 
 == tests/layering.sh#L1-L3
      1  #!/usr/bin/env bash
@@ -573,8 +575,8 @@
 == ConLeche/Kernel/Inductives/StreamRecs.lean#L192
    192  def streamRecsCheck (ops : CheckerOps m) (fe : FEnv) :
 
-== ConLeche/Kernel/Inductives/IotaRead.lean#L212
-   212  def blockReadsOk (find? : Name → Option ConstantInfo) (p : BlockShape) :
+== ConLeche/Kernel/Inductives/IotaRead.lean#L215
+   215  def blockReadsOk (find? : Name → Option ConstantInfo) (p : BlockShape) :
 
 == ConLeche/Kernel/Inductives/Positivity.lean#L99
     99  def familyTelescope (ops : CheckerOps m) (env : Env) (cv : ConstantVal) (caps : IndCaps) : m Expr :=
@@ -845,37 +847,37 @@
    201      OmegaInaccessibles.{u} → Nonempty (Σ V : Type (u + 1), ConLeche.SetTheory V) :=
    202    fun h => ⟨⟨ZFSet.{u}, setTheoryOfCarneiro h⟩⟩
 
-== ConLeche/Kernel/StdAxioms.lean#L185-L214
-   185  def stdAxiomOk (env : Env) (cv : ConstantVal) : Bool :=
-   186    if cv.name = propextName then
-   187      (env.find? eqName).isSome &&
-   188      (match env.find? iffName with
-   189       | some (.indInfo cvI _) => ConstantVal.matchesPin cvI iffA.toConstantVal
-   190       | _ => false) &&
-   191      (match env.find? iffIntroName with
-   192       | some (.ctorInfo cvIi 2 2 _) =>
-   193         ConstantVal.matchesPin cvIi iffIntroA.toConstantVal
-   194       | _ => false) &&
-   195      (match env.find? iffRecName with
-   196       | some (.recInfo cvIr 4 4 _ _) =>
-   197         ConstantVal.matchesPin cvIr iffRecA.toConstantVal
+== ConLeche/Kernel/StdAxioms.lean#L173-L202
+   173  inhabitant of an opaque family into its fields except that family's own
+   174  recursor**.  So `Iff.rec` (resp. `Nonempty.rec`) has to be pinned
+   175  alongside the type, and `Iff.intro` (resp. `Nonempty.intro`) with it,
+   176  because the recursor's minor premise is stated at the constructor.
+   177  Only the recursors' *types* are used — never their reduction rules
+   178  (DESIGN.md, task #209).  This is the reason the pins are right. -/
+   179  def stdAxiomOk (env : Env) (cv : ConstantVal) : Bool :=
+   180    if cv.name = propextName then
+   181      (env.find? eqName).isSome &&
+   182      (match env.find? iffName with
+   183       | some (.indInfo cvI _) => ConstantVal.matchesPin cvI iffA.toConstantVal
+   184       | _ => false) &&
+   185      (match env.find? iffIntroName with
+   186       | some (.ctorInfo cvIi 2 2 _) =>
+   187         ConstantVal.matchesPin cvIi iffIntroA.toConstantVal
+   188       | _ => false) &&
+   189      (match env.find? iffRecName with
+   190       | some (.recInfo cvIr 4 4 _ _) =>
+   191         ConstantVal.matchesPin cvIr iffRecA.toConstantVal
+   192       | _ => false) &&
+   193      ConstantVal.matchesPin cv propextA
+   194    else if cv.name = choiceName then
+   195      (match env.find? nonemptyName with
+   196       | some (.indInfo cvN _) =>
+   197         ConstantVal.matchesPin cvN nonemptyA.toConstantVal
    198       | _ => false) &&
-   199      ConstantVal.matchesPin cv propextA
-   200    else if cv.name = choiceName then
-   201      (match env.find? nonemptyName with
-   202       | some (.indInfo cvN _) =>
-   203         ConstantVal.matchesPin cvN nonemptyA.toConstantVal
-   204       | _ => false) &&
-   205      (match env.find? nonemptyIntroName with
-   206       | some (.ctorInfo cvNi 1 1 _) =>
-   207         ConstantVal.matchesPin cvNi nonemptyIntroA.toConstantVal
-   208       | _ => false) &&
-   209      (match env.find? nonemptyRecName with
-   210       | some (.recInfo cvNr 3 3 _ _) =>
-   211         ConstantVal.matchesPin cvNr nonemptyRecA.toConstantVal
-   212       | _ => false) &&
-   213      ConstantVal.matchesPin cv choiceA
-   214    else false
+   199      (match env.find? nonemptyIntroName with
+   200       | some (.ctorInfo cvNi 1 1 _) =>
+   201         ConstantVal.matchesPin cvNi nonemptyIntroA.toConstantVal
+   202       | _ => false) &&
 
 == ConLeche/Kernel/TrustAxioms.lean#L9-L39
      9  /-!
@@ -908,7 +910,7 @@
     36  `sorryAx` is the only other axiom tolerated as a *declaration*: its
     37  record installs nothing and any use of it declines
     38  (`sorryAxName`, `ConLeche/Kernel/Basis/Names.lean`).  A run with
-    39  `--allow-axioms` accepts the others too (`Cached.checkOtherAxiomC`).
+    39  `--allow-axioms` accepts the others too (`checkOtherAxiom`).
 
 == ConLeche/Kernel/Env.lean#L477-L480
    477  structure Env where
@@ -1094,8 +1096,8 @@
 
 >>> README.md
 
-== ConLeche/Cached/ParsedC.lean#L405
-   405    else if cv.name = sorryAxName then pure fe
+== ConLeche/Cached/ParsedC.lean#L395
+   395    else if cv.name = sorryAxName then pure fe
 
 == ConLeche/Driver/Cli.lean#L144
    144    "  --compare           Check SOLUTION, then CHALLENGE with its axioms and",
@@ -1147,9 +1149,9 @@
 == ConLeche/Driver/Run.lean#L85
     85  def checkDeclsIO (cfg : Cached.Config) (err : IO.FS.Stream) (pace : Pace) (t0 tIndex tParse jobs : Nat)
 
-== ConLeche/Cached/Decls.lean#L95-L96
-    95  def checkDecls (cfg : Config) (pins : List NatOpPinSet)
-    96      (ds : Array Declaration) : Except (CheckError × Nat) Env :=
+== ConLeche/Cached/Decls.lean#L100-L101
+   100  def checkDecls (cfg : Config) (pins : List NatOpPinSet)
+   101      (ds : Array Declaration) : Except (CheckError × Nat) Env :=
 
 == Main.lean#L95
     95  def main (args : List String) : IO Unit := do
@@ -1160,13 +1162,13 @@
 == Main.lean#L28
     28  def enableAbortOnNonlinear : IO Unit := do
 
-== ConLeche/Model/PureChecker.lean#L31-L36
-    31  theorem model_exists (V : Type w) [SetTheory V]
-    32      (cfg : Cached.Config) (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
-    33      (pins : List NatOpPinSet)
-    34      (ds : Array Declaration)
-    35      (accepted : (checkDecls cfg pins ds).isOk) :
-    36      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) := by
+== ConLeche/Model/PureChecker.lean#L40-L45
+    40  theorem model_exists (V : Type w) [SetTheory V]
+    41      (cfg : Cached.Config) (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
+    42      (pins : List NatOpPinSet)
+    43      (ds : Array Declaration)
+    44      (accepted : (checkDecls cfg pins ds).isOk) :
+    45      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) := by
 
 == ConLeche/SetTheory/Core.lean#L95-L133
     95  /-- A model of set theory of exactly the strength the checker needs:

@@ -1,6 +1,10 @@
 module
 
 public import ConLeche.MainTheorem
+public import ConLeche.Model.IsModelJson
+public import ConLeche.Model.IsModelOlean
+public import ConLeche.Model.IsModelCompare
+public import ConLeche.Verify.Locality.Record
 public import ConLeche.Model.PureChecker
 public import ConLeche.Model.Solution
 public import ConLeche.Model.Modular.IsModel
@@ -53,7 +57,7 @@ compiled behaviour was replaced by `@[implemented_by]` or read off a
 It is under the `ConLecheTests` library (`lake test`), so it can never
 enter a capstone's own dependency closure.
 
-**The twenty-one pinned theorems.**  The main theorem first — that is
+**The pinned theorems.**  The main theorem first — that is
 the statement a reader comes for — with the functionality of the
 relation it is stated over and the main corollary derived from it,
 the main corollary lifted to the driver in the IO model,
@@ -67,6 +71,9 @@ equation the compiled equality rests on.
 |---|---|
 | `ConLeche.model_exists` | pure-checker lemma (`ConLeche/Model/PureChecker.lean`): every stream `checkDecls` accepts in the verified mode, axioms not allowed, has a model in every `SetTheory V` (`IsModel`, over the input) |
 | `ConLeche.isModelWithAxioms_exists` | pure-checker lemma: axioms allowed or not, a model of every declaration whose non-standard axioms have non-empty types in it |
+| `ConLeche.json_isModelWithAxioms` / `ConLeche.oleans_isModelWithAxioms` | the same of an exit 0 of `--allow-axioms -- <file>`, and of `--allow-axioms --olean --search-path=<dirs> -- <root>` |
+| `ConLeche.compare_json_isModelOfSolved` | an exit 0 of `--allow-axioms --compare -- <c> <s>`: a model of the challenge's declarations as far as the axioms behind their holes have non-empty types in a model of the solution |
+| `ConLeche.Verify.checkDecl_local` | a record's check gives the same verdict in two environments that agree on what the record depends on |
 | `ConLeche.solution_model_exists` | pure-checker lemma, with a solution: a stream `checkDecls` accepts with the environment of another accepted stream as its solution (its own axioms justified by it) has a model in every `SetTheory V`, and declares `False` and `Eq`, where it declares them at all, as the prelude's |
 | `ConLeche.main_json_model` | an exit 0 of `-- <file>` parsed the file, and its records have such a model |
 | `ConLeche.main_compare_json_model` | an exit 0 of `--compare -- <c> <s>` parsed `c`, and the challenge's records prepared with the prelude have such a model |
@@ -145,6 +152,30 @@ info: 'ConLeche.isModelWithAxioms_exists' depends on axioms: [propext, Classical
 -/
 #guard_msgs in
 #print axioms ConLeche.isModelWithAxioms_exists
+
+/--
+info: 'ConLeche.json_isModelWithAxioms' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms ConLeche.json_isModelWithAxioms
+
+/--
+info: 'ConLeche.oleans_isModelWithAxioms' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms ConLeche.oleans_isModelWithAxioms
+
+/--
+info: 'ConLeche.compare_json_isModelOfSolved' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms ConLeche.compare_json_isModelOfSolved
+
+/--
+info: 'ConLeche.Verify.checkDecl_local' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms ConLeche.Verify.checkDecl_local
 
 /--
 info: 'ConLeche.solution_model_exists' depends on axioms: [propext, Classical.choice, Quot.sound]

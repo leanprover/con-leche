@@ -31,7 +31,8 @@ structure Config where
   premises (`ConLeche/Cached/LoopSpec.lean`). -/
   loopPartialEval : Bool := true
   /-- Accept every well-formed axiom, `sorryAx` among them, as an ordinary constant.  For a
-  caller that checks the axioms itself; the theorems do not cover it. -/
+  caller that checks the axioms itself: the theorems then speak of each declaration, under the
+  condition that its axioms can hold (`IsModelWithAxioms`). -/
   allowAxioms : Bool := false
 
 /-- The mode's flag. -/
@@ -40,7 +41,7 @@ def _root_.ConLeche.CheckMode.flag : CheckMode → String
   | .trusted => "--trusted"
 
 /-- **The configuration as the verdict lines name it**: the mode's flag, and `--allow-axioms`
-where it is set, so that a run the theorems do not cover is never read as one they do. -/
+where it is set, so that a run whose theorem is conditional, or that has none, is never read as an unconditional one. -/
 def Config.tag (cfg : Config) : String :=
   cfg.mode.flag ++ if cfg.allowAxioms then " --allow-axioms" else ""
 
