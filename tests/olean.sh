@@ -1773,6 +1773,9 @@ for f in "" $AX; do
   # a hole is a use of a declared `sorryAx`
   case_ "sorryAx: a hole ($f)" 0 $f --olean --compare --search-path=$LIB -- SxB SxS
   case_ "sorryAx: a hole, the modular comparison ($f)" 0 $f --olean --modular --compare --search-path=$LIB -- SxB SxS
+  # in a type it is no hole, and a challenge has no other use of it
+  case_grep "sorryAx: in a challenge's type ($f)" 2 "use of the sorryAx axiom in type of st" $f --olean --compare --search-path=$LIB -- SxT SxS
+  case_ "sorryAx: in a challenge's type, the modular comparison ($f)" 2 $f --olean --modular --compare --search-path=$LIB -- SxT SxS
   case_grep "sorryAx: a challenge using it undeclared ($f)" 1 "sorryAx" $f --olean --compare --search-path=$d -- SxB SxS
   case_grep "sorryAx: …the compare worker ($f)" 1 "unknown constant sorryAx" $f --olean --module --compare --search-path=$d -- SxB SxS
 done

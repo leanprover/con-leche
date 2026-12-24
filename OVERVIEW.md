@@ -243,7 +243,9 @@ con-leche: axiom ax justified by the solution
 
 A hole that the solution does not justify is a rejection (exit 1), with
 the reason. This is so with `--allow-axioms` too: the option only lets the
-solution fill a hole with an axiom, or with `sorry`.
+solution fill a hole with an axiom, or with `sorry`. In a challenge, `sorry`
+is a hole and nothing else: a declaration that uses it in its type but not in
+its value is declined, with the option or without it.
 
 ### Checking module by module
 
@@ -1494,11 +1496,14 @@ axioms it depends on, which are those that Lean's `#print axioms` lists.
   [`IsModelOfSolved`](ConLeche/IsModelOfSolved.lean) says that a declaration of
   the challenge holds if the axioms behind the holes it depends on have
   non-empty types in the solution's model.
-  [`compare_json_isModelOfSolved`](ConLeche/Model/IsModelCompare.lean) is the
-  theorem for `--allow-axioms --compare -- <c> <s>`.
+  The theorems about runs are
+  [`compare_json_isModelOfSolved`](ConLeche/Model/IsModelCompare.lean) for
+  `--allow-axioms --compare -- <c> <s>` and
+  [`compare_oleans_isModelOfSolved`](ConLeche/Model/IsModelCompareOlean.lean)
+  for `--allow-axioms --olean --compare --trusted-search-path=<T>
+  --search-path=<D> -- <c> <s>`.
 
-No theorem covers `--allow-axioms` with `--olean --compare` or with the
-modular modes.
+No theorem covers `--allow-axioms` with the modular modes.
 
 An axiom assumes only that its type is non-empty. For the theorem,
 `axiom n : T` therefore says as much as an axiom `h : Nonempty T` followed by

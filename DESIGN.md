@@ -131260,7 +131260,7 @@ constant that no longer has one.  Other counters in the pure tier, left as they 
 
 ## TASK #683, part 2 — the theorem for runs with `--allow-axioms`: state at review (2026-12-24, agent/683-model, base master ce18ba0cb)
 
-Not landed: the statements are up for review.  One run is open, `--allow-axioms --olean --compare` (below).
+Not landed: the statements are up for review.
 
 **The statements.**  `IsModelWithAxioms` (`ConLeche/IsModelWithAxioms.lean`): a declaration holds if every
 non-standard axiom it depends on (`AxiomOf`, what `#print axioms` lists) has a non-empty type in the
@@ -131268,7 +131268,8 @@ model.  Proved for the checking function (`isModelWithAxioms_exists`, any `allow
 file (`json_isModelWithAxioms`) and an `.olean` closure in one process (`oleans_isModelWithAxioms`).
 `IsModelOfSolved` (`ConLeche/IsModelOfSolved.lean`): a declaration of a challenge holds if the axioms
 behind the holes it depends on have non-empty types in the solution's model.  Proved for the checking
-functions (`isModelOfSolved_exists`) and two files (`compare_json_isModelOfSolved`).  `IsModel`,
+functions (`isModelOfSolved_exists`), two files (`compare_json_isModelOfSolved`) and two `.olean`
+closures (`compare_oleans_isModelOfSolved`).  `IsModel`,
 `MainTheorem.lean` and `Challenge.lean` are as they were.
 
 An axiom assumes that its type is non-empty and nothing else: `axiom n : T` says as much as
@@ -131312,26 +131313,33 @@ name each other (`BlockNames`): a block stored alike in both is good in both as 
 
 **Changes to the checker without the flag**
 
-* `annWitness` (`Kernel/Inductives/IotaRead.lean`) asks that `n.missing` is a constructor of the type `n`, where
-  any constant of the name and type did.  Otherwise a block's verdict could depend on a constant that
-  nothing it mentions leads to.  It accepts less: `tests/e2e/ann_missing_def.ndjson` was accepted and is
-  rejected now, though the official kernel accepts it.  No other fixture and nothing in `Init` changes.
+* `annIdent` (`Kernel/Inductives/IotaRead.lean`) no longer asks that the second argument's type of an
+  annotation is inhabited (`annWitness`, by a stored constant `Lean.Syntax.missing`).  A block's verdict
+  could depend on that constant, which nothing it mentions leads to.  The proof does not need it: where
+  `autoParam α s` is a type, as a binder's domain is, neither application is one of the point, whose
+  applications are the point and no type; so `⟦s⟧` is a member of the domain, whatever that is
+  (`ann2_app`).  It accepts more: `ann_no_missing.ndjson`, rejected before, as official does.
 * `builtinPreludeE` checks that each prelude declaration is of a built-in constant (exit 3 otherwise).
   The proofs of the file-level theorems need it to leave the prelude's declarations out.
 
 **Cost**, `init.ndjson` at v4.37.0, 61,002 declarations: 279.91 G instructions before, 280.13 G now,
 280.29 G with `--allow-axioms`.
 
-**Open: `--allow-axioms --olean --compare`.**  A theorem is a hole there if the load's walk over its proof
-met `sorryAx` (`CEntry.uses`, `holeRecord`).  That walk, `usesGo`, is a `partial def`, and nothing is
-proved about it.  The theorem without the flag does not need it, as a theorem holds by its statement
-either way.  With the flag it matters: a proof that uses `sorry` and is not marked is checked with
-`sorryAx` as an axiom, and the statement could claim it wrongly.  To prove it, `usesGo` must
-terminate visibly and list every name of the expression, through the memo, the flat array and the merge:
-500 to 800 lines, and a change to a hot path of the load.  Everything after that is there
-(`solution_filled_run`, the transfer of `Verify/OleanAxioms.lean`).
+**In a challenge `sorry` is a hole and nothing else** (`Config.installs`).  A challenge's fold never
+installs `sorryAx`, whatever the flag: a use of it that is no hole declines (2), as in the default mode.
+So `IsModelOfSolved` has no clause for `sorryAx`.
 
-**Follow-ups.**  con-ron and con-agua: `annWitness`, the prelude check, the rule.  The rule and a theorem for
+**The holes of an `.olean` challenge.**  A theorem's value is read in its check, after the index is built, and
+a hole is an axiom in the index.  The load's walk over a proof (`CEntry.uses`, a `partial def`) says which
+values may use `sorryAx`; nothing rests on it.  The values it names are read first, and the value decides
+(`readHoles`).  A theorem it missed is checked as a theorem, and that check cannot accept a use of
+`sorryAx`: no accepted record stores that name but an axiom (`checkDecl_sorry_axiom`), and the challenge's
+axiom of that name is not stored.  So on an accept the holes are the statement's (`chalRecord_eq`).  The
+solution's values that no check reads are read too, as in a plain `--olean` run: a malformed one fails
+the comparison (3).
+
+**Follow-ups.**  con-ron and con-agua: the annotations, the prelude check, the rule, `sorryAx` in a challenge, the order of
+the reads in an `.olean` comparison.  The rule and a theorem for
 `--modular`, where `Init.Data.Nat.Gcd` and `Init.Data.Nat.Bitwise.Basic` need the proofs of other modules.
 `Verify/Cached/ViewCongr.lean` stays: it says that the cached check gives the same result, errors and pushes
 included, at two indices that answer alike everywhere, for jobs that must fail where the fold fails;

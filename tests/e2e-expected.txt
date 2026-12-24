@@ -3893,6 +3893,10 @@
 0 --allow-axioms --compare -- cmp_false_c.ndjson cmp_false_ax_s.ndjson
 2 --compare -- cmp_false_c.ndjson cmp_sorry_s.ndjson
 0 --allow-axioms --compare -- cmp_false_c.ndjson cmp_sorry_s.ndjson
+# `sorry` in a challenge's type, and not in a value, is no hole: a decline, with the flag too
+2 --compare -- cmp_sorry_type_c.ndjson cmp_stmt_s.ndjson
+2 --allow-axioms --compare -- cmp_sorry_type_c.ndjson cmp_stmt_s.ndjson
+0 --allow-axioms -- cmp_sorry_type_c.ndjson
 
 # Where `sorryAx` is declared (task #683; scripts/mk_sorry_fixtures.py): a use of it in a
 # theorem's value or in its type, `sorryAx` declared nowhere, before the theorem, or after it.
