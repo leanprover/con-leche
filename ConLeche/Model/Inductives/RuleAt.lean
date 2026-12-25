@@ -129,7 +129,7 @@ theorem branchAt (c : Fin I.gen.Ms.length) (j : Fin (I.branches c).length) :
 /-- **A stored rule, located**: rule `rl` of the stored recursor `r` is the rule of branch `j`
 of class `c`, with generated right-hand side `gen` and generated type `type`, and the checker's
 facts about both. -/
-structure RuleAt (lim : Nat) (r : RecShape) (rl : RecRule) where
+structure RuleAt (r : RecShape) (rl : RecRule) where
   /-- the recursor's position in the block's recursors -/
   i : Fin I.p.recs.length
   /-- the class the recursor eliminates -/
