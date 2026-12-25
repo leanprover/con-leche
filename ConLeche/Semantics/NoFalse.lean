@@ -24,6 +24,8 @@ the input — and two facts about the input, here:
 
 namespace ConLeche
 
+variable {lim : Nat}
+
 open SetTheory
 
 universe w

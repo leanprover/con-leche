@@ -25,7 +25,7 @@ bound *by the stage itself*, so the inversions here are shape walks
 
 namespace ConLeche
 
-variable {mode : CheckMode}
+variable {cfg : CoreConfig}
 
 /-- A thrown step never succeeds. -/
 theorem structThrow_ne_ok {α : Type} {e : CheckError} {a : α}
@@ -162,9 +162,9 @@ theorem blockTables_getD_names (p : BlockShape) {t : ProjTable}
 bound carries a successful `isDefEqCore` at its own frame. -/
 theorem checkStructDomsAt_inv {env : Env} {off : Nat} {fvs doms : List Expr} :
     ∀ {j : Nat},
-      checkStructDomsAt (pureOps mode) env off fvs doms j = .ok () →
+      checkStructDomsAt (pureOps cfg) env off fvs doms j = .ok () →
       ∀ i, i < j → ∃ a b, fvs[i]? = some a ∧ doms[i]? = some b ∧
-        isDefEqCore mode false env (off + i) (Expr.fvarTypeD a) b = .ok true
+        isDefEqCore cfg false env (off + i) (Expr.fvarTypeD a) b = .ok true
   | 0, _, i, hi => absurd hi (Nat.not_lt_zero _)
   | j + 1, h, i, hi => by
     unfold checkStructDomsAt at h
@@ -174,7 +174,7 @@ theorem checkStructDomsAt_inv {env : Env} {off : Nat} {fvs doms : List Expr} :
     have hb' := unwrapOr_ok hb
     try simp only at h
     obtain ⟨c, hc, h⟩ := exceptBind_ok h
-    have hc' : isDefEqCore mode false env (off + j) (Expr.fvarTypeD a) b = .ok c := hc
+    have hc' : isDefEqCore cfg false env (off + j) (Expr.fvarTypeD a) b = .ok c := hc
     cases c with
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at h
@@ -234,12 +234,12 @@ the field domain's inferred type at the field's own frame, under
 the official universe bound (`isProp = false`) or — at a large
 eliminator on a `Prop` family — the subsingleton-elimination criterion:
 the field is a proposition OR one of the residual's index expressions. -/
-abbrev FieldSorts (mode : CheckMode) (env : Env) (isProp large : Bool)
+abbrev FieldSorts (cfg : CoreConfig) (env : Env) (isProp large : Bool)
     (s : Level) (nP : Nat) (fvs idxArgs : List Expr) (j : Nat) (sorts : List Level) : Prop :=
   sorts.length = j ∧
   ∀ i, i < j → ∃ fv ty u, fvs[i]? = some fv ∧ sorts[i]? = some u ∧
-    inferTypeCore mode false env (nP + i) (Expr.fvarTypeD fv) = .ok ty ∧
-    ensureSortCore mode false env (nP + i) ty = .ok u ∧
+    inferTypeCore cfg false env (nP + i) (Expr.fvarTypeD fv) = .ok ty ∧
+    ensureSortCore cfg false env (nP + i) ty = .ok u ∧
     (isProp = false → Level.leq u s = true) ∧
     (isProp = true → large = true →
       (Level.isEquiv u .zero) = true ∨ idxArgs.contains fv = true)
@@ -248,8 +248,8 @@ abbrev FieldSorts (mode : CheckMode) (env : Env) (isProp large : Bool)
 theorem checkStructFieldSortsI_inv {env : Env} {isProp large : Bool}
     {s : Level} {nP : Nat} {fvs idxArgs : List Expr} :
     ∀ {j : Nat},
-      checkStructFieldSortsI (pureOps mode) env isProp large s nP fvs idxArgs j = .ok () →
-      ∃ sorts, FieldSorts mode env isProp large s nP fvs idxArgs j sorts
+      checkStructFieldSortsI (pureOps cfg) env isProp large s nP fvs idxArgs j = .ok () →
+      ∃ sorts, FieldSorts cfg env isProp large s nP fvs idxArgs j sorts
   | 0, _ => ⟨[], rfl, fun i hi => absurd hi (Nat.not_lt_zero _)⟩
   | j + 1, h => by
     unfold checkStructFieldSortsI at h
@@ -257,13 +257,13 @@ theorem checkStructFieldSortsI_inv {env : Env} {isProp large : Bool}
     have hfv' := unwrapOr_ok hfv
     try simp only at h
     obtain ⟨ty, hty₀, h⟩ := exceptBind_ok h
-    have hty : inferTypeCore mode false env (nP + j) (Expr.fvarTypeD fv) = .ok ty := hty₀
+    have hty : inferTypeCore cfg false env (nP + j) (Expr.fvarTypeD fv) = .ok ty := hty₀
     obtain ⟨u, hu₀, h⟩ := exceptBind_ok h
-    have hu : ensureSortCore mode false env (nP + j) ty = .ok u := hu₀
+    have hu : ensureSortCore cfg false env (nP + j) ty = .ok u := hu₀
     try simp only at h
     -- the guard, as one fact per branch
     suffices hs :
-        checkStructFieldSortsI (pureOps mode) env isProp large s nP fvs idxArgs j = .ok () ∧
+        checkStructFieldSortsI (pureOps cfg) env isProp large s nP fvs idxArgs j = .ok () ∧
         (isProp = false → Level.leq u s = true) ∧
         (isProp = true → large = true →
           (Level.isEquiv u .zero) = true ∨ idxArgs.contains fv = true) by
@@ -310,10 +310,10 @@ theorem checkStructFieldSortsI_inv {env : Env} {isProp large : Bool}
 
 /-- **What an accepting constructor check establishes**, with the fields' sorts: the ordinary
 constant check, the result shape, the parameters' pins, the opened telescope and its fields' sorts. -/
-abbrev SumCtorRun (mode : CheckMode) (env₀ env : Env) (T : Name) (lps : List Name)
+abbrev SumCtorRun (cfg : CoreConfig) (env₀ env : Env) (T : Name) (lps : List Name)
     (nP nIdx : Nat) (resSort : Level) (isProp large : Bool) (cvC : ConstantVal) (nF : Nat)
     (cvTa cvCa : ConstantVal) (sorts : List Level) : Prop :=
-  (cvCa = cvC ∧ checkConstantVal (pureOps mode) env cvC = .ok ()) ∧
+  (cvCa = cvC ∧ checkConstantVal (pureOps cfg) env cvC = .ok ()) ∧
   (∃ cbs es, cvCa.type.stripPis (nP + nF)
     = some (cbs, Expr.mkAppN (.const T (lps.map .param)) (structPsAt nF nP ++ es)) ∧
     es.length = nIdx) ∧
@@ -321,22 +321,22 @@ abbrev SumCtorRun (mode : CheckMode) (env₀ env : Env) (T : Name) (lps : List N
     (xFvs : List Expr) (idxArgs : List Expr),
     openPisAtFvars nP cvCa.type 0 = some (fvsP, crest) ∧
     openPisAtFvars nP cvTa.type 0 = some (tfvs, trest) ∧
-    checkStructDomsAt (pureOps mode) env 0 fvsP
+    checkStructDomsAt (pureOps cfg) env 0 fvsP
       (tfvs.map Expr.fvarTypeD) nP = .ok () ∧
     openPisAtFvars nF crest nP
       = some (xFvs, Expr.mkAppN (.const T (lps.map .param)) (fvsP ++ idxArgs)) ∧
     idxArgs.length = nIdx ∧
     (∀ x ∈ xFvs, x.fvarTypeD.constsResolve env₀ = true) ∧
     (∀ e ∈ idxArgs, e.constsResolve env₀ = true) ∧
-    FieldSorts mode env isProp large resSort nP xFvs idxArgs nF sorts
+    FieldSorts cfg env isProp large resSort nP xFvs idxArgs nF sorts
 
 /-- `checkSumCtor`, inverted. -/
 theorem checkSumCtor_inv {env₀ env : Env} {T : Name} {lps : List Name}
     {nP nIdx : Nat} {resSort : Level} {isProp large : Bool} {cvC cvTa : ConstantVal}
     {nF : Nat}
-    (h : checkSumCtor (pureOps mode) env₀ env T lps nP nIdx resSort isProp large
+    (h : checkSumCtor (pureOps cfg) env₀ env T lps nP nIdx resSort isProp large
       cvC nF cvTa = .ok ()) :
-    ∃ sorts, SumCtorRun mode env₀ env T lps nP nIdx resSort isProp large cvC nF cvTa cvC sorts := by
+    ∃ sorts, SumCtorRun cfg env₀ env T lps nP nIdx resSort isProp large cvC nF cvTa cvC sorts := by
   unfold checkSumCtor at h
   obtain ⟨u₀, hccv₀, h⟩ := exceptBind_ok h
   cases u₀
@@ -389,21 +389,21 @@ theorem checkSumCtor_inv {env₀ env : Env} {T : Name} {lps : List Name}
 
 /-- **What an accepting constructor loop establishes**, positionally: every entry is its constructor's
 run, with its fields' sorts. -/
-abbrev SumCtorsRun (mode : CheckMode) (env₀ env : Env) (T : Name) (lps : List Name)
+abbrev SumCtorsRun (cfg : CoreConfig) (env₀ env : Env) (T : Name) (lps : List Name)
     (nP nIdx : Nat) (resSort : Level) (isProp large : Bool) (cvTa : ConstantVal)
     (cs ctorList : List (ConstantVal × Nat)) (sortss : List (List Level)) : Prop :=
   ctorList.length = cs.length ∧ sortss.length = cs.length ∧
   ∀ (j : Nat) (c ctor : ConstantVal × Nat), cs[j]? = some c → ctorList[j]? = some ctor →
     ctor.2 = c.2 ∧
     ∃ sorts, sortss[j]? = some sorts ∧
-    SumCtorRun mode env₀ env T lps nP nIdx resSort isProp large c.1 c.2 cvTa ctor.1 sorts
+    SumCtorRun cfg env₀ env T lps nP nIdx resSort isProp large c.1 c.2 cvTa ctor.1 sorts
 
 /-- All constructors, positionally. -/
 theorem checkSumCtors_inv {env₀ env : Env} {T : Name} {lps : List Name}
     {nP nIdx : Nat} {resSort : Level} {isProp large : Bool} {cvTa : ConstantVal} :
     ∀ {cs : List (ConstantVal × Nat)},
-      checkSumCtors (pureOps mode) env₀ env T lps nP nIdx resSort isProp large cvTa cs = .ok () →
-      ∃ sortss, SumCtorsRun mode env₀ env T lps nP nIdx resSort isProp large cvTa cs cs sortss
+      checkSumCtors (pureOps cfg) env₀ env T lps nP nIdx resSort isProp large cvTa cs = .ok () →
+      ∃ sortss, SumCtorsRun cfg env₀ env T lps nP nIdx resSort isProp large cvTa cs cs sortss
   | [], _ => ⟨[], rfl, rfl, fun j c ctor hc _ => by simp at hc⟩
   | c :: cs, h => by
     unfold checkSumCtors at h
@@ -437,7 +437,7 @@ closed and bounded. -/
 theorem direct_sum_ctor_typeWF {env₀ env : Env} {T : Name} {lps : List Name}
     {nP nIdx : Nat} {resSort : Level} {isProp large : Bool} {cvC cvTa cvCa : ConstantVal}
     {nF : Nat} {sorts : List Level}
-    (h : SumCtorRun mode env₀ env T lps nP nIdx resSort isProp large cvC nF cvTa cvCa sorts) :
+    (h : SumCtorRun cfg env₀ env T lps nP nIdx resSort isProp large cvC nF cvTa cvCa sorts) :
     cvCa.type.hasFvar = false ∧ cvCa.type.allLevelParamsDefined cvCa.levelParams = true ∧
     cvCa.type.constsResolve env = true ∧ cvCa.type.looseBVarsBounded 0 = true ∧
     LitShapeAt cvCa := by
@@ -493,7 +493,7 @@ theorem piResult_getAppFn_of_stripPis {I : Name} {us : List Level} :
 theorem SumCtorRun.head {env₀ env₁ : Env} {T : Name} {lps : List Name}
     {nP nIdx : Nat} {resSort : Level} {isProp large : Bool} {cvC cvTa cvCa : ConstantVal}
     {nF : Nat} {sorts : List Level}
-    (h : SumCtorRun mode env₀ env₁ T lps nP nIdx resSort isProp large cvC nF cvTa cvCa sorts) :
+    (h : SumCtorRun cfg env₀ env₁ T lps nP nIdx resSort isProp large cvC nF cvTa cvCa sorts) :
     ∃ us, cvCa.type.piResult.getAppFn = .const T us := by
   obtain ⟨-, ⟨cbs, es, hst, -⟩, -⟩ := h
   exact ⟨_, piResult_getAppFn_of_stripPis _ hst⟩

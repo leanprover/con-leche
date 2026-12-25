@@ -21,6 +21,8 @@ block's tables.
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w

@@ -28,6 +28,8 @@ constructors up in `env₂`.
 
 namespace ConLeche.Model.IndSig
 
+variable {lim : Nat}
+
 universe w
 
 section
@@ -36,7 +38,7 @@ open Sem SetModel SetTheory Tower
 
 variable {V : Type w} [SetTheory V]
   {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
-  (I : IndSig env block raw env₂)
+  (I : IndSig lim env block raw env₂)
 
 @[expose] def member (c : Nat) := I.p.members.getD c default
 
@@ -165,7 +167,7 @@ section
 open Semantics
 
 variable {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
-  (I : IndSig env block raw env₂)
+  (I : IndSig lim env block raw env₂)
 
 /-- **Where the block is stored**: `env₂` is `env` with the block's constants (formers,
 constructors, recursors) and its projection tables pushed, under names fresh in `env` and none
@@ -177,7 +179,7 @@ structure Stored : Prop where
 
 /-- An accepted run of a block whose names are unreserved stores it. -/
 theorem stored {n : Nat} (read : readBlock n block = .ok raw)
-    (run : BlockRun env block raw env₂)
+    (run : BlockRun lim env block raw env₂)
     (free : ∀ ci ∈ block, reservedBasisNames.contains ci.name = false) : I.Stored := by
   have hd := readBlock_declared read
   have ⟨cs, ts⟩ := blockInstall_reduced hd I.reduced
@@ -218,7 +220,7 @@ theorem stored {n : Nat} (read : readBlock n block = .ok raw)
   rw [← eq]
   exact free c hc
 
-theorem memberAt (i : Fin I.p.members.length) : MemberAt env I.p.nP I.p.members[i.val] := by
+theorem memberAt (i : Fin I.p.members.length) : MemberAt lim env I.p.nP I.p.members[i.val] := by
   have ⟨_, _, _, _, _, _, eq, _⟩ := checkBlockInds_shape I.inds
   have h := List.getElem_mem (l := I.p.members) i.isLt
   have hm := checkBlockInds_members I.inds

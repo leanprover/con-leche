@@ -19,7 +19,7 @@ set_option linter.unusedSimpArgs false
 
 namespace ConLeche
 
-variable {mode : CheckMode}
+variable {cfg : CoreConfig}
 
 open Expr
 
@@ -28,15 +28,15 @@ declaration-checker inversions unfold through these (never through
 `pureOps` itself, so record spellings in hypotheses keep matching). -/
 
 theorem pureOps_inferType (env : Env) (d : Nat) (e : Expr) :
-    (pureOps mode).inferType env d e = inferTypeCore mode false env d e := rfl
+    (pureOps cfg).inferType env d e = inferTypeCore cfg false env d e := rfl
 theorem pureOps_isDefEq (env : Env) (d : Nat) (a b : Expr) :
-    (pureOps mode).isDefEq env d a b = isDefEqCore mode false env d a b := rfl
+    (pureOps cfg).isDefEq env d a b = isDefEqCore cfg false env d a b := rfl
 theorem pureOps_ensureSort (env : Env) (d : Nat) (e : Expr) :
-    (pureOps mode).ensureSort env d e = ensureSortCore mode false env d e := rfl
+    (pureOps cfg).ensureSort env d e = ensureSortCore cfg false env d e := rfl
 
 /-- Inversion for `checkConstantVal`. -/
 theorem checkConstantVal_inv {env : Env} {cv : ConstantVal} {a b c : Bool}
-    (h : checkConstantVal (pureOps mode) env cv a b c = .ok ()) :
+    (h : checkConstantVal (pureOps cfg) env cv a b c = .ok ()) :
     env.find? cv.name = none ∧
     Name.nodup cv.levelParams = true ∧
     cv.type.looseBVarsBounded 0 = true ∧
@@ -44,8 +44,8 @@ theorem checkConstantVal_inv {env : Env} {cv : ConstantVal} {a b c : Bool}
     ∃ stype u,
       cv.type.allLevelParamsDefined cv.levelParams = true ∧
       cv.type.constsResolve env = true ∧
-      inferTypeCore mode false env 0 cv.type = .ok stype ∧
-      ensureSortCore mode false env 0 stype = .ok u := by
+      inferTypeCore cfg false env 0 cv.type = .ok stype ∧
+      ensureSortCore cfg false env 0 stype = .ok u := by
   simp only [checkConstantVal, pureOps_inferType, pureOps_isDefEq,
     pureOps_ensureSort, Bind.bind, Except.bind, Pure.pure, Except.pure] at h
   by_cases hfind : (env.find? cv.name).isSome = true
@@ -84,12 +84,12 @@ theorem checkConstantVal_inv {env : Env} {cv : ConstantVal} {a b c : Bool}
   by_cases htr : cv.type.constsResolve env = true
   case neg => simp [htr] at h
   simp only [htr] at h
-  cases hst : inferTypeCore mode false env 0 cv.type with
+  cases hst : inferTypeCore cfg false env 0 cv.type with
   | error e => rw [hst] at h; exact nomatch h
   | ok stype =>
   rw [hst] at h
   try dsimp only at h
-  cases hsort : ensureSortCore mode false env 0 stype with
+  cases hsort : ensureSortCore cfg false env 0 stype with
   | error e => rw [hsort] at h; exact nomatch h
   | ok u =>
   rw [hsort] at h
@@ -102,7 +102,7 @@ theorem checkConstantVal_inv {env : Env} {cv : ConstantVal} {a b c : Bool}
 
 /-- A constant's check says its shape at a literal's name. -/
 theorem checkConstantVal_shape {env : Env} {cv : ConstantVal} {a b c : Bool}
-    (h : checkConstantVal (pureOps mode) env cv a b c = .ok ()) :
+    (h : checkConstantVal (pureOps cfg) env cv a b c = .ok ()) :
     litShapeOk (.axiomInfo cv) = true := by
   by_cases hs : litShapeOk (.axiomInfo cv) = true
   · exact hs
@@ -126,12 +126,12 @@ theorem checkConstantVal_shape {env : Env} {cv : ConstantVal} {a b c : Bool}
   simp [hs] at h
 
 theorem checkConstantVal_litShapeAt {env : Env} {cv : ConstantVal} {a b c : Bool}
-    (h : checkConstantVal (pureOps mode) env cv a b c = .ok ()) : LitShapeAt cv :=
+    (h : checkConstantVal (pureOps cfg) env cv a b c = .ok ()) : LitShapeAt cv :=
   litShapeAt_of_check (checkConstantVal_shape h)
 
 /-- Only a definition takes a certified operation's name. -/
 theorem checkConstantVal_opName {env : Env} {cv : ConstantVal} {a b c : Bool}
-    (h : checkConstantVal (pureOps mode) env cv a b c = .ok ())
+    (h : checkConstantVal (pureOps cfg) env cv a b c = .ok ())
     (hn : natOpName cv.name = true) : a = true := by
   cases a with
   | true => rfl
@@ -146,7 +146,7 @@ theorem checkConstantVal_opName {env : Env} {cv : ConstantVal} {a b c : Bool}
 
 /-- Only a definition takes a certified operation's name, at `allowOp`'s default. -/
 theorem checkConstantVal_opName_false {env : Env} {cv : ConstantVal} {b c : Bool}
-    (h : checkConstantVal (pureOps mode) env cv false b c = .ok ()) :
+    (h : checkConstantVal (pureOps cfg) env cv false b c = .ok ()) :
     natOpName cv.name = false := by
   cases hn : natOpName cv.name with
   | false => rfl

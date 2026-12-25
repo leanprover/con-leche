@@ -30,8 +30,10 @@ walk of such a class at this frame.
 
 namespace ConLeche.Model.IndSig
 
+variable {lim : Nat}
+
 variable {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
-  (I : IndSig env block raw env₂)
+  (I : IndSig lim env block raw env₂)
 
 /-- The walk's key for the nested occurrence of class `c` (`nestSeedOf`): the container and its
 levels, and its parameter arguments with every member application replaced by its hole. -/
@@ -46,10 +48,10 @@ constructor normal forms recorded (`TreeRec`). -/
 theorem seedData :
     (∀ e ∈ I.pos.ctorNfs.toList, e ∈ I.gen.st.ctorNfs.toList) ∧
     ∀ c : Fin I.gen.Ms.length, (I.row c).member = none →
-      ∃ grp ts, PosD (pureOps .verified) I.E I.gen.ctx
+      ∃ grp ts, PosD (pureOps (.verified lim)) I.E I.gen.ctx
           (.frame [] (I.seedKey c).lvls (I.seedKey c).ds grp) ts ∧
         (I.row c).ind ∈ grp.map (·.1) ∧
-        TreeRec (pureOps .verified) I.E I.gen.ctx I.gen.st.ctorNfs.toList
+        TreeRec (pureOps (.verified lim)) I.E I.gen.ctx I.gen.st.ctorNfs.toList
           [.node [] [] (I.seedKey c) grp ts] := by
   have hfind (n : Name) : I.gen.ctx.find? n = I.E.find? n := by rw [I.rootCtx.1]; rfl
   have ⟨len, lookup⟩ := classMajors_run I.gen.hMs₀

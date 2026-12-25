@@ -26,12 +26,14 @@ The induction's frame stack (`Stack`, `VisitRoot.lean`) carries it.
 -/
 
 namespace ConLeche.Model.IndSig
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
   {M : Name → List Nat → V} {ls : List Nat} {xs : List V}
-  {prog : List NestHole} {τ : Nat → V} (I : IndSig env block raw env₂)
+  {prog : List NestHole} {τ : Nat → V} (I : IndSig lim env block raw env₂)
 
 /-- **The holes read back at `τ`**: below the frames `prog`, every variable's image (the variable
 itself off the holes) has, at the recursor prefix `xs`, the variable's value under `τ`. -/
@@ -117,7 +119,7 @@ theorem InductReadback.read (h : I.InductReadback M ls xs prog τ) (sc : ProgScB
 theorem InductReadback.push (h : I.InductReadback M ls xs prog τ)
     (sc : ProgScB I.gen.ctx prog) {a : EnvModel V I.E} {D : LfpDatum V}
     {us : List Level} {ds : List Expr} {grp : List (Name × Expr)}
-    (F : FrameAt a I.gen.ctx prog us ds grp D) (ws : ∀ x ∈ ds, x.fvarsBelow (I.gen.ctx.hiAt prog.length))
+    (F : FrameAt lim a I.gen.ctx prog us ds grp D) (ws : ∀ x ∈ ds, x.fvarsBelow (I.gen.ctx.hiAt prog.length))
     (ha : a.M = I.heads M)
     (fit : FitsS (D.params (FrameAt.assign D (I.recAssign ls) us))
       (FrameAt.values a.M (I.recAssign ls) ds τ)) :

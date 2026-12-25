@@ -310,7 +310,7 @@ generated type a well-denoted type.
 The block #src("whitepaper/Fragment/Decl.lean", 532, 573)[adds three kinds of constant] to the
 environment, the ones @sec:env left to this section
 (#src("whitepaper/Fragment/Env.lean", 65, 81)[the kinds],
-#src("ConLeche/Kernel/Env.lean", 134, 142)[as in con-leche]). Written
+#src("ConLeche/Kernel/Env.lean", 151, 159)[as in con-leche]). Written
 with the notation of @sec:env, a stored declaration is one of
 
 - $(c.\{arrow(p)\} : T := v)$, a definition (@sec:env);
@@ -542,9 +542,9 @@ which holds in both cases, is used here only for monotonicity.
   its fibres types, is
   #src("ConLeche/Model/Inductives/SupportPi.lean", 168, 177)[accessible with its body's bound glued over the domain]
   (the reflexive field); a hole applied to hole-free arguments is
-  #src("ConLeche/Model/Inductives/SupportField.lean", 33, 37)[accessible with the bound ${pt}$]
+  #src("ConLeche/Model/Inductives/SupportField.lean", 35, 39)[accessible with the bound ${pt}$]
   (the recursive field). Assembled along the fields, that is
-  #src("ConLeche/Model/Inductives/Support.lean", 139, 142)[the fit's accessibility, for both kinds of family, with a bound in the universe for a type-valued one]
+  #src("ConLeche/Model/Inductives/Support.lean", 141, 144)[the fit's accessibility, for both kinds of family, with a bound in the universe for a type-valued one]
   (#src("ConLeche/SetModel/Access.lean", 56, 63)[the notion above]), and
   #src("ConLeche/Model/Env/Lfp.lean", 260, 263)[the operator's monotonicity] follows from it, as in the fragment.
   The fragment's simplification is to take the field kinds from the
@@ -745,7 +745,7 @@ is read by its values, and there is nothing to construct.
   #src("ConLeche/SetModel/Recursor.lean", 196, 197)[the $iota$ law].
   The premise on decodings is the elimination rule of
   @sec:ind-checks, read three ways
-  (#src("ConLeche/Model/Inductives/MotiveFit.lean", 148, 158)[the three cases]).
+  (#src("ConLeche/Model/Inductives/MotiveFit.lean", 150, 160)[the three cases]).
   At $ell = 0$ the motive's values are truth values; at a type-valued
   family, tagged tuples are injective; at a proposition-valued family
   with a large eliminator, the subsingleton criterion makes the
@@ -852,7 +852,7 @@ and #src("ConLeche/Model/Rules/IotaSound.lean", 923)[the law] gives the rest.
   Every rule of the recursor of an accepted block
   #src("whitepaper/Fragment/InstallIota.lean", 827, 833)[satisfies its $iota$ law] in the model of @sec:ind-model.
   (Via #src("whitepaper/Fragment/IndRec.lean", 280, 290)[the equation on the semantic recursor]\; in con-leche,
-  #src("ConLeche/Model/Inductives/FiringLaws.lean", 294, 300)[the graph's equation], lifted to the law of @def:iota-law.)
+  #src("ConLeche/Model/Inductives/FiringLaws.lean", 296, 302)[the graph's equation], lifted to the law of @def:iota-law.)
 ] <thm:iota>
 
 #proof[
@@ -997,11 +997,11 @@ without a certificate, through the projections of the major.
   #src("ConLeche/Kernel/CoreDefs.lean", 87, 95)[never a proposition]
   at the levels the rule compares with. A family whose sort is never
   zero at any levels
-  #src("ConLeche/Kernel/CoreDefs.lean", 1510, 1520)[is recorded as such]
+  #src("ConLeche/Kernel/CoreDefs.lean", 1579, 1589)[is recorded as such]
   when it is installed; for any other, the sort is read off the family's
   type where the question is asked. A K rule and a family that is never
   a proposition fire with no check; every
-  #src("ConLeche/Kernel/Core.lean", 588, 596)[other rule] is the
+  #src("ConLeche/Kernel/Core.lean", 598, 606)[other rule] is the
   certified case, as in the fragment.
 ]
 
@@ -1071,7 +1071,7 @@ block's auxiliary recursor reads the minor premises of its own motive,
   the constants of $D$
   #src("whitepaper/Fragment/Main.lean", 46, 47)[have a model in it]:
   $ exists M. thin M "is a model of the constants of" D $
-  (#src("ConLeche/Model/PureChecker.lean", 40, 45)[con-leche's main theorem]).
+  (#src("ConLeche/Model/PureChecker.lean", 42, 47)[con-leche's main theorem]).
 ] <thm:accepted-model>
 
 #proof[
@@ -1100,7 +1100,7 @@ block's auxiliary recursor reads the minor premises of its own motive,
 
 #real[
   The block step is one theorem,
-  #src("ConLeche/Model/Inductives/Install.lean", 28, 33)[the install of a block],
+  #src("ConLeche/Model/Inductives/Install.lean", 30, 35)[the install of a block],
   read off the checker's run stage by stage. The rules of a stored
   recursor are read off its type there as here, and the checker
   accepts a recursor only where that reading is the one through its

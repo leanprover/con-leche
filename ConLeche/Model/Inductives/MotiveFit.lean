@@ -32,6 +32,8 @@ call (`motiveFit`, via `Opened.motive`); `Stored.child` uses it for the recursiv
 -/
 
 namespace ConLeche.Model.IndSig
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -39,7 +41,7 @@ universe w
 section
 
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {I : IndSig env block raw env₂} {M : Name → List Nat → V}
+  {raw : BlockShape} {I : IndSig lim env block raw env₂} {M : Name → List Nat → V}
   {ψ : Name → Nat} {ps fs gs : List V} {C : TargetMajor}
 
 /-- A constructor's parameters and fitting fields fit its stored type, and the type's indices
@@ -130,7 +132,7 @@ theorem Stored.uniqueFields (S : I.Stored) (m : EnvModel V env) (off : OffBase e
     unfold Selected.φ ClassModel.assign
     rw [A.plain (by rw [member]; rfl), Level.substFn_param_self]
   have wd := (S.domains m off (N := I.heads m.M) (fun _ _ => rfl) i l A.φ).1
-  have claim := harvestClaims_of_inputs (S.headInputs m off (S.formersExt m.wf) a ha A.φ)
+  have claim := harvestClaims_of_inputs (lim := lim) (S.headInputs m off (S.formersExt m.wf) a ha A.φ)
   rw [ha] at claim
   exact ⟨rfl, fieldsDetermined a.wf claim (checkConstantVal_closed check) wd.1 opened
     (Verify.openPisAtFvars_length _ op) sorts (by rw [φ]; exact zero)
@@ -141,7 +143,7 @@ end
 section
 
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {I : IndSig env block raw env₂}
+  {raw : BlockShape} {I : IndSig lim env block raw env₂}
 
 /-- **Decodings are unique** (`Algebra.Sound.unique` for the generated algebra): two decodings of
 the same major are equal, or the motive is a subsingleton. -/
@@ -201,7 +203,7 @@ theorem stripSorted (sort : EndsInSort n u T) : (T.stripPis n).isSome = true := 
 binders, has arguments fitting `T`'s telescope. -/
 theorem Opened.motive {b : EnvModel V E} (inputs : Rules.RulesInputs b φ)
     {as : List Expr} (sort : EndsInSort n u T)
-    (h : Opened E b.M φ σ d d (Expr.mkAppN (.fvar i (.sort .zero)) as)
+    (h : Opened lim E b.M φ σ d d (Expr.mkAppN (.fvar i (.sort .zero)) as)
       (fun j A => j = i → Expr.ErasedEq A T) true) :
     FitsS (evalTele b.M φ σ n ρ₀ T) (as.map (eval b.M φ σ ρ₀)) := by
   cases h with
@@ -232,7 +234,7 @@ end
 section
 
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {I : IndSig env block raw env₂} {M : Name → List Nat → V}
+  {raw : BlockShape} {I : IndSig lim env block raw env₂} {M : Name → List Nat → V}
   {ls : List Nat} {xs args : List V} {x : V} {T : Expr} {d : Nat}
 
 /-- **Arguments fitting a motive are a valid call**: indices and a major that fit the generated

@@ -30,6 +30,8 @@ The statements' grammar kit (`dmNatFrag`, `dmBinNames`, `dmNatFrag_syntax`, …)
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open ConLeche.Sem ConLeche.SetModel SetTheory
 open ConLeche.Semantics (dmEvalV dmEvalV_app dmEvalV_const dmEvalV_fvar DivModClausesV
   dmLeavesOk dmLeavesOk_mem dmLeavesOk_substConst0 dmLeavesOk_leavesBounded dmApp_wscoped
@@ -391,9 +393,9 @@ theorem dmGuard {M : Name → List Nat → V} {φ : Name → Nat} {c : Name} {v 
 (the inference claim), and is the statement's value (the definitional-equality claim between
 two types), so the statement's value is inhabited. -/
 theorem certValue {M : Name → List Nat → V} {φ : Name → Nat} (hwf : EnvWF env)
-    (hinf : InferClaim env M φ) (hde : DefEqClaim env M φ)
+    (hinf : InferClaim lim env M φ) (hde : DefEqClaim lim env M φ)
     {c : Name} {annVal : Expr} {st : List Expr × Expr} {proof : Expr}
-    (hfacts : ConLeche.CertRunFacts .verified env c annVal st proof) {σ : Nat → V}
+    (hfacts : ConLeche.CertRunFacts (.verified lim) env c annVal st proof) {σ : Nat → V}
     (hFA : Frame 4 (ConLeche.divModCertApplied (Expr.substConstAll c annVal proof)
       (st.1.map (Expr.substConst0 c annVal))))
     (hσA : FvarsOk M φ σ (ConLeche.divModCertApplied (Expr.substConstAll c annVal proof)
@@ -478,9 +480,9 @@ inhabited (`certValue`), and its value is the equation's truth value, so the two
 values are equal. -/
 theorem dmStmt {M : Name → List Nat → V} {φ : Name → Nat} {c : Name} {v : Expr}
     (fr : DmFrame M φ c v) (hwf : EnvWF env)
-    (hinf : InferClaim env M φ) (hde : DefEqClaim env M φ)
+    (hinf : InferClaim lim env M φ) (hde : DefEqClaim lim env M φ)
     {hyps : List Expr} {lhs rhs proof : Expr}
-    (hfacts : ConLeche.CertRunFacts .verified env c v
+    (hfacts : ConLeche.CertRunFacts (.verified lim) env c v
       (hyps, .app (.app (.app (.const eqName [.succ .zero])
         (.const ConLeche.natName [])) lhs) rhs) proof)
     (hlhs : dmNatFrag (dmBinNames c) (dmUnNames c) lhs = true)
@@ -536,11 +538,11 @@ theorem dmStmt {M : Name → List Nat → V} {φ : Name → Nat} {c : Name} {v :
 hypothesis slot, and the statement's equation holds at the two values. -/
 theorem dmClause1 {M : Name → List Nat → V} {φ : Name → Nat} {c : Name} {v : Expr}
     (fr : DmFrame M φ c v) (hwf : EnvWF env)
-    (hinf : InferClaim env M φ) (hde : DefEqClaim env M φ)
+    (hinf : InferClaim lim env M φ) (hde : DefEqClaim lim env M φ)
     {x y : V} (hx : x ∈ˢ M ConLeche.natName []) (hy : y ∈ˢ M ConLeche.natName [])
     {t1 t2 lhs rhs proof : Expr} {bn : Name}
     (hbn : bn = ConLeche.boolTrueName ∨ bn = ConLeche.boolFalseName)
-    (hfacts : ConLeche.CertRunFacts .verified env c v
+    (hfacts : ConLeche.CertRunFacts (.verified lim) env c v
       ([Expr.app (.app (.app (.const eqName [.succ .zero]) (.const ConLeche.boolName []))
           (.app (.app (.const ConLeche.natBleName []) t1) t2)) (.const bn [])],
        Expr.app (.app (.app (.const eqName [.succ .zero])
@@ -594,12 +596,12 @@ theorem dmClause1 {M : Name → List Nat → V} {φ : Name → Nat} {c : Name} {
 /-- **A two-hypothesis guarded clause** (`Nat.div`/`Nat.mod`'s recursive certificate). -/
 theorem dmClause2 {M : Name → List Nat → V} {φ : Name → Nat} {c : Name} {v : Expr}
     (fr : DmFrame M φ c v) (hwf : EnvWF env)
-    (hinf : InferClaim env M φ) (hde : DefEqClaim env M φ)
+    (hinf : InferClaim lim env M φ) (hde : DefEqClaim lim env M φ)
     {x y : V} (hx : x ∈ˢ M ConLeche.natName []) (hy : y ∈ˢ M ConLeche.natName [])
     {t1 t2 s1 s2 lhs rhs proof : Expr} {bn cn : Name}
     (hbn : bn = ConLeche.boolTrueName ∨ bn = ConLeche.boolFalseName)
     (hcn : cn = ConLeche.boolTrueName ∨ cn = ConLeche.boolFalseName)
-    (hfacts : ConLeche.CertRunFacts .verified env c v
+    (hfacts : ConLeche.CertRunFacts (.verified lim) env c v
       ([Expr.app (.app (.app (.const eqName [.succ .zero]) (.const ConLeche.boolName []))
           (.app (.app (.const ConLeche.natBleName []) t1) t2)) (.const bn []),
         Expr.app (.app (.app (.const eqName [.succ .zero]) (.const ConLeche.boolName []))
@@ -840,7 +842,7 @@ environment's well-formedness (`hwf`), and at every `φ` the two claims and the 
 value graded and in its declared type (`hvwd`, `hvmem`). -/
 theorem divModS_install {M M' : Name → List Nat → V}
     {c : Name} {lps : List Name} {type' value' : Expr} {hint : ReducibilityHint}
-    (hwf : EnvWF env) (hinf : ∀ φ, InferClaim env M φ) (hde : ∀ φ, DefEqClaim env M φ)
+    (hwf : EnvWF env) (hinf : ∀ φ, InferClaim lim env M φ) (hde : ∀ φ, DefEqClaim lim env M φ)
     (hprev : DivMod env M) (hops : NatOps env M) (heqS : EqLaw env M)
     (hbp : BasisPinned env M) (hct : ∀ n ci, env.find? n = some ci → ConstTy M ci)
     (hcmem : c ∈ ConLeche.natDivModNames) (hfresh : env.find? c = none)
@@ -848,7 +850,7 @@ theorem divModS_install {M M' : Name → List Nat → V}
       = true)
     {ps : ConLeche.NatOpPinSet}
     (hcerts : ConLeche.checkDivModCerts (m := ConLeche.CheckM)
-      (ConLeche.pureOps .verified) env c value'
+      (ConLeche.pureOps (.verified lim)) env c value'
       (ConLeche.divModCertStmts c) (ConLeche.divModCertProofs ps c) = .ok true)
     (hvf' : value'.hasFvar = false) (hbv' : value'.looseBVarsBounded 0 = true)
     (hvwd : ∀ φ, WellDenoted M φ σ₀ ρ₀ value')

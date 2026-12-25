@@ -26,6 +26,8 @@ index sorts, each field domain to a sort below the block's result sort.  For the
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 open Model.Rules
 
@@ -37,8 +39,8 @@ variable {V : Type w} {env : Env} {M : Name → List Nat → V} {ψ : Name → N
 
 /-- An expression whose inferred type checks as the sort `u` lies in `univ u`. -/
 theorem eval_mem_univ_of_infer {d : Nat} {e t : Expr} {u : Level} (wf : EnvWF env)
-    (claims : HarvestClaims env M ψ) (inf : inferTypeCore .verified false env d e = .ok t)
-    (sort : ensureSortCore .verified false env d t = .ok u)
+    (claims : HarvestClaims lim env M ψ) (inf : inferTypeCore (.verified lim) false env d e = .ok t)
+    (sort : ensureSortCore (.verified lim) false env d t = .ok u)
     (fr : Frame d e) (ok : FvarsOk M ψ σ e) :
     eval M ψ σ ρ₀ e ∈ˢ (univ (u.eval ψ) : V) := by
   have ⟨_, ty, mem⟩ := claims.infer inf fr σ ok
@@ -110,7 +112,7 @@ section
 open Model.Rules
 
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {I : IndSig env block raw env₂}
+  {raw : BlockShape} {I : IndSig lim env block raw env₂}
   {M : Name → List Nat → V} {ψ : Name → Nat} {σ : Nat → V} {ρ : BVarIdx → V}
 
 /-- **A member's index telescope lies in its index sort** (`Positive.indices`). -/
@@ -142,7 +144,7 @@ theorem Stored.indexBound (S : I.Stored) (m : EnvModel V env) (off : OffBase env
   have ⟨fv, t, u, hf, mem, inf, sort, _⟩ := sorts k hk
   rw [List.getElem?_drop, hd, Option.some.injEq] at hf
   subst fv
-  have small := eval_mem_univ_of_infer a.wf (harvestClaims a.normalize a.normalize_offBase _) inf
+  have small := eval_mem_univ_of_infer a.wf (harvestClaims (lim := lim) a.normalize a.normalize_offBase _) inf
       sort frame ok
   have eq : piDom k (piBody I.p.nP I.p.members[i.val].cvT.type) =
       piDom (I.p.nP + k) I.p.members[i.val].cvT.type := by
@@ -156,10 +158,10 @@ end
 section
 
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {I : IndSig env block raw env₂} {ψ : Name → Nat}
+  {raw : BlockShape} {I : IndSig lim env block raw env₂} {ψ : Name → Nat}
 
 /-- The block's universe at `ψ` is the value of its result sort. -/
-theorem height_eq (I : IndSig env block raw env₂) (i : Fin I.p.members.length) (ψ : Name → Nat) :
+theorem height_eq (I : IndSig lim env block raw env₂) (i : Fin I.p.members.length) (ψ : Name → Nat) :
     I.height (I.p.lps.map ψ) = I.p.resSort.eval ψ := by
   have ⟨s, _, h, hs⟩ := I.memberSort i
   have hd := piDefined (I.p.nP + I.p.members[i.val].nIdx)
@@ -170,7 +172,7 @@ theorem height_eq (I : IndSig env block raw env₂) (i : Fin I.p.members.length)
   exact hv
 
 /-- A block whose universe is nonzero at some levels is not in `Prop`. -/
-theorem dataSort (I : IndSig env block raw env₂) (hw : I.height (I.p.lps.map ψ) ≠ 0) :
+theorem dataSort (I : IndSig lim env block raw env₂) (hw : I.height (I.p.lps.map ψ) ≠ 0) :
     I.p.isProp = false := by
   have ⟨_, _, _, _, _, _, eq, _⟩ := checkBlockInds_shape I.inds
   rw [eq, BlockShape.withSort_isProp, ← Bool.not_eq_true]
@@ -253,7 +255,7 @@ theorem Stored.fieldBound (data : I.p.isProp = false) (i : Fin I.p.members.lengt
   rw [List.getElem?_append_right (by rw [len]; omega), len, Nat.add_sub_cancel_left, hf,
     Option.some.injEq] at hd
   subst fv
-  have small := eval_mem_univ_of_infer a.wf (harvestClaims a.normalize a.normalize_offBase ψ) inf
+  have small := eval_mem_univ_of_infer a.wf (harvestClaims (lim := lim) a.normalize a.normalize_offBase ψ) inf
       sort frame ok
   have eq : piDom k (piBody I.p.nP (I.entry i j).1.type) =
       piDom (I.p.nP + k) (I.entry i j).1.type := by

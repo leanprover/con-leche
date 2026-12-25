@@ -21,9 +21,9 @@ corollary follow in @sec:ind.
 
 *The environment* $E$, fixed throughout like the valuation, is a
 #src("whitepaper/Fragment/Env.lean", 115, 131)[list of the constants] accepted so far,
-#src("ConLeche/Kernel/Env.lean", 477)[most recent first]. A
+#src("ConLeche/Kernel/Env.lean", 494)[most recent first]. A
 #src("whitepaper/Fragment/Env.lean", 66, 106)[stored constant] has its level parameters $arrow(p)$, its type (a closed
-term over $arrow(p)$) and #src("ConLeche/Kernel/Env.lean", 304, 327)[its _kind_]. We write
+term over $arrow(p)$) and #src("ConLeche/Kernel/Env.lean", 321, 344)[its _kind_]. We write
 $(c.\{arrow(p)\} : T) in E$ for "$c$ is stored with parameters
 $arrow(p)$ and type $T$", and $(c.\{arrow(p)\} : T := v) in E$ when
 it is a definition with value $v$. A
@@ -202,7 +202,7 @@ gains three cases, one per rule.
   parameters $arrow(p)$, type $T$ and value $v$ pass the four checks
   above. Then the environment
   #src("whitepaper/Fragment/InstallDef.lean", 351, 356)[extended with $c$ has a model]
-  $M'$ (#src("ConLeche/Model/Fold.lean", 449, 454)[as in con-leche])
+  $M'$ (#src("ConLeche/Model/Fold.lean", 451, 456)[as in con-leche])
   that agrees with $M$ on every constant of $E$ and gives $c$ its
   value's set: for every list $arrow(n)$ of natural numbers of the
   length of $arrow(p)$, every valuation $phi$ and every variable

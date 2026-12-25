@@ -15,6 +15,8 @@ The class readout of the stream's recursors (`classRead`), and each class resolv
 
 namespace ConLeche.Verify
 
+variable {lim : Nat}
+
 open ConLeche
 
 variable {N : Name → Prop} {env₁ env₂ : Env}
@@ -134,22 +136,22 @@ theorem classNPcOf_ext (p : BlockShape) {I : Name} (hI : N I) :
   simp only [mkFEnv_find?, hx.find hI]
 
 theorem targetPinTys_sim (d : Nat) : ∀ {xs : List Expr}, ScAll N xs →
-    Sim TT (targetPinTys (pureOps .verified) env₂ d xs) (targetPinTys (pureOps .verified) env₁ d xs)
+    Sim TT (targetPinTys (pureOps (.verified lim)) env₂ d xs) (targetPinTys (pureOps (.verified lim)) env₁ d xs)
   | [], _ => Sim.unit
   | _ :: _, h => SimR.bind (inferType_sim hx d (scAll_cons.mp h).1) fun _ _ =>
       targetPinTys_sim d (scAll_cons.mp h).2
 
 theorem targetMajorPins_sim (rP : Nat) {M : TargetMajor} (hM : ScMajor N M) :
-    Sim TT (targetMajorPins (pureOps .verified) (mkFEnv env₂) rP M)
-      (targetMajorPins (pureOps .verified) (mkFEnv env₁) rP M) := by
+    Sim TT (targetMajorPins (pureOps (.verified lim)) (mkFEnv env₂) rP M)
+      (targetMajorPins (pureOps (.verified lim)) (mkFEnv env₁) rP M) := by
   unfold targetMajorPins
   rw [mkFEnv_find?_fun, mkFEnv_find?_fun]
   refine SimR.ite (fun _ => ?_) fun _ => Sim.unit
   exact SimR.bind (targetPinTys_sim hx rP hM.ds) fun _ _ => familyKeyCheck_sim hx rP hM.ind _ hM.ds
 
 theorem targetOutsideInst_sim {I : Name} (hI : N I) (us : List Level) (ds : List Expr) :
-    Sim TT (targetOutsideInst (pureOps .verified) (mkFEnv env₂) I us ds)
-      (targetOutsideInst (pureOps .verified) (mkFEnv env₁) I us ds) := by
+    Sim TT (targetOutsideInst (pureOps (.verified lim)) (mkFEnv env₂) I us ds)
+      (targetOutsideInst (pureOps (.verified lim)) (mkFEnv env₁) I us ds) := by
   unfold targetOutsideInst
   rw [mkFEnv_find?, mkFEnv_find?, hx.find hI]
   cases hf : env₁.find? I with
@@ -167,8 +169,8 @@ theorem targetOutsideInst_sim {I : Name} (hI : N I) (us : List Level) (ds : List
 
 theorem targetMajorOf_sim {p : BlockShape} (hp : ∀ ms ∈ p.members, ScMember N ms)
     {pfvs fvs : List Expr} (hpf : ScAll N pfvs) (hfv : ScAll N fvs) {mty : Expr} (hm : Sc N mty) :
-    Sim (ScMajor N) (targetMajorOf (pureOps .verified) (mkFEnv env₂) p pfvs fvs mty)
-      (targetMajorOf (pureOps .verified) (mkFEnv env₁) p pfvs fvs mty) := by
+    Sim (ScMajor N) (targetMajorOf (pureOps (.verified lim)) (mkFEnv env₂) p pfvs fvs mty)
+      (targetMajorOf (pureOps (.verified lim)) (mkFEnv env₁) p pfvs fvs mty) := by
   unfold targetMajorOf
   dsimp only
   split
@@ -199,8 +201,8 @@ theorem classMajors_sim {p : BlockShape} (hp : ∀ ms ∈ p.members, ScMember N 
     {pfvs : List Expr} (hpf : ScAll N pfvs) : ∀ {keys : List ClassKey},
     (∀ k ∈ keys, ScClassKey N k) →
     Sim (fun Ms => Ms.length = keys.length ∧ ∀ M ∈ Ms, ScMajor N M)
-      (classMajors (pureOps .verified) (mkFEnv env₂) p pfvs keys)
-      (classMajors (pureOps .verified) (mkFEnv env₁) p pfvs keys)
+      (classMajors (pureOps (.verified lim)) (mkFEnv env₂) p pfvs keys)
+      (classMajors (pureOps (.verified lim)) (mkFEnv env₁) p pfvs keys)
   | [], _ => Sim.pure ⟨rfl, fun _ h => nomatch h⟩
   | key :: keys, h => by
     have hk := h key List.mem_cons_self
@@ -242,8 +244,8 @@ theorem checkBlockClasses_sim {p : BlockShape} (hp : ∀ ms ∈ p.members, ScMem
     (hr : ∀ rc ∈ p.recs, ScRec N rc) {params : List Expr} (hpf : ScAll N params) :
     Sim (fun q => classRead p.nP (classNPcOf p (mkFEnv env₁)) p.recs = some q.1 ∧
         q.2.length = q.1.classes.length ∧ ∀ M ∈ q.2, ScMajor N M)
-      (checkBlockClasses (pureOps .verified) (mkFEnv env₂) p params)
-      (checkBlockClasses (pureOps .verified) (mkFEnv env₁) p params) := by
+      (checkBlockClasses (pureOps (.verified lim)) (mkFEnv env₂) p params)
+      (checkBlockClasses (pureOps (.verified lim)) (mkFEnv env₁) p params) := by
   have hc := classRead_ext (fun I hI => classNPcOf_ext hx p hI) p.nP hr
   unfold checkBlockClasses
   rw [hc.1]

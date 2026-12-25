@@ -12,8 +12,8 @@ public section
 /-!
 # ι over loose bound variables
 
-The ι step of the loops on a term with loose bound variables (`OpenLe.iota`), and the firing of a
-stored rule that was normalised once (`OpenLe.fire`): the main lemma of the partial evaluation of
+The ι step of the loops on a term with loose bound variables (`OpenStep.iota`), and the firing of a
+stored rule that was normalised once (`OpenStep.fire`): the main lemma of the partial evaluation of
 loops.  A redex whose major premise is known to be prepared to a constructor application reduces as
 the normalised body of the rule at the parameters and the fields.
 -/
@@ -22,7 +22,7 @@ namespace ConLeche
 
 open Expr
 
-variable {mode : CheckMode} {eager : Bool} {env : Env} {d : Nat} {nv : Option Nat} {A : Nat → Prop}
+variable {cfg : CoreConfig} {eager : Bool} {env : Env} {d : Nat} {nv : Option Nat} {A : Nat → Prop}
 
 /-- **A stored rule's body as the ι step's memo holds it** (`ruleBodyAtM`):
 the right-hand side's body under its `rP + nfields` λs at the levels
@@ -212,20 +212,20 @@ theorem ruleAt_instantiateLift {rl : RecRule} (hr : RuleClosed rl) (c : Name) (l
 
 /-- **An ι step of an instance.**  `hprep`: the preparation of the instance's major premise answers
 the instance of `m`. -/
-theorem whnfCore_iota_inst (henv : EnvWF env) {e m : Expr} {c cj : Name} {us usj : List Level}
+theorem iota_inst (henv : EnvWF env) {e m : Expr} {c cj : Name} {us usj : List Level}
     {cv cvj : ConstantVal} {mI rP cnP cnF : Nat} {isK : Bool} {rules : List RecRule} {T : Name}
     {rl : RecRule} (hf : e.getAppFn = .const c us)
     (hc : env.find? c = some (.recInfo cv mI rP isK rules)) (hlen : e.getAppArgs.length = mI + 1)
     (hus : us.length = cv.levelParams.length) (hpi : (Expr.peelPis (mI + 1) cv.type).isSome = true)
-    {σ : List Expr} (hσ : Closing mode eager env d nv σ)
+    {σ : List Expr} (hσ : Closing cfg eager env d nv σ)
     (hb : e.looseBVarsBounded σ.length = true) (hm : m.looseBVarsBounded σ.length = true)
-    (hprep : prepareMajor mode (pureFns mode eager env) env d c isK rules
+    (hprep : prepareMajor cfg (pureFns cfg eager env) env d c isK rules
         ((e.getAppArgs.getD mI (.bvar 0)).instantiateLift σ) = .ok (m.instantiateLift σ))
     (hmf : m.getAppFn = .const cj usj) (hcj : env.find? cj = some (.ctorInfo cvj cnP cnF T))
     (hrl : rules.find? (fun r' => r'.ctor == cj) = some rl)
     (hml : m.getAppArgs.length = cnP + rl.nfields)
     (hno : iotaNoCert env.find? isK T (recFireLevelCount rl cvj.levelParams) = true) :
-    whnfCore mode eager env d (e.instantiateLift σ) = whnfCore mode eager env d
+    HeadRed cfg eager env d (e.instantiateLift σ)
       ((ruleAt rl c cv.levelParams us (e.getAppArgs.take rP)
         (m.getAppArgs.drop cnP)).instantiateLift σ) := by
   have hmem := List.mem_of_find?_eq_some hrl
@@ -244,11 +244,11 @@ theorem whnfCore_iota_inst (henv : EnvWF env) {e m : Expr} {c cj : Name} {us usj
     have hlt : mI < e.getAppArgs.length := by omega
     rw [ha', List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, List.getElem?_map,
       List.getElem?_eq_getElem hlt]; rfl
-  have hfire := iotaRec_fire (mode := mode) (r := pureFns mode eager env) (d := d) hf' hc
+  have hfire := iotaRec_fire (cfg := cfg) (r := pureFns cfg eager env) (d := d) hf' hc
     (by rw [ha', List.length_map]; exact hlen) hus hpi (by rw [hgd]; exact hprep) hmf' hcj hrl
     (by rw [hma', List.length_map]; exact hml) hno
-  rw [whnfCore_iota hf' hc (by rw [ha', List.length_map]; exact hlen) hfire,
-    ruleAt_instantiateLift hr _ _ _ hfl hσ.closed, ruleAt_closed hr _ _ _ _ _ (by simpa using hfl),
+  refine .iota (hfire.trans ?_)
+  rw [ruleAt_instantiateLift hr _ _ _ hfl hσ.closed, ruleAt_closed hr _ _ _ _ _ (by simpa using hfl),
     ha', hma', List.length_map, hpl, List.map_take, List.map_drop]
   · intro x hx
     obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hx
@@ -259,14 +259,14 @@ theorem whnfCore_iota_inst (henv : EnvWF env) {e m : Expr} {c cj : Name} {us usj
 
 /-- **An ι step over loose bound variables.**  `hprep`: at every instance, the preparation of the
 major premise answers the instance of `m`. -/
-theorem OpenLe.iota (henv : EnvWF env) {e m : Expr} {c cj : Name} {us usj : List Level}
+theorem OpenStep.iota (henv : EnvWF env) {e m : Expr} {c cj : Name} {us usj : List Level}
     {cv cvj : ConstantVal} {mI rP cnP cnF : Nat} {isK : Bool} {rules : List RecRule} {T : Name}
     {rl : RecRule} (hf : e.getAppFn = .const c us)
     (hc : env.find? c = some (.recInfo cv mI rP isK rules)) (hlen : e.getAppArgs.length = mI + 1)
     (hus : us.length = cv.levelParams.length) (hpi : (Expr.peelPis (mI + 1) cv.type).isSome = true)
-    (hprep : ∀ d σ, Closing mode eager env d nv σ → WScoped d e →
+    (hprep : ∀ d σ, Closing cfg eager env d nv σ → WScoped d e →
       e.looseBVarsBounded σ.length = true →
-      prepareMajor mode (pureFns mode eager env) env d c isK rules
+      prepareMajor cfg (pureFns cfg eager env) env d c isK rules
         ((e.getAppArgs.getD mI (.bvar 0)).instantiateLift σ) = .ok (m.instantiateLift σ))
     (hmws : ∀ d, WScoped d e → WScoped d m)
     (hmbd : ∀ k, e.looseBVarsBounded k = true → m.looseBVarsBounded k = true)
@@ -274,12 +274,12 @@ theorem OpenLe.iota (henv : EnvWF env) {e m : Expr} {c cj : Name} {us usj : List
     (hrl : rules.find? (fun r' => r'.ctor == cj) = some rl)
     (hml : m.getAppArgs.length = cnP + rl.nfields)
     (hno : iotaNoCert env.find? isK T (recFireLevelCount rl cvj.levelParams) = true) :
-    OpenLe mode eager env nv A e
+    OpenStep cfg eager env nv A e
       (ruleAt rl c cv.levelParams us (e.getAppArgs.take rP) (m.getAppArgs.drop cnP)) := by
   have hmem := List.mem_of_find?_eq_some hrl
   have hr := RuleClosed.of_mem henv hc hmem
   have hfl : (m.getAppArgs.drop cnP).length = rl.nfields := by rw [List.length_drop]; omega
-  refine .of_core (fun d hw => ?_) (fun k hb => ?_) (fun d σ hσ hw hb => ?_)
+  refine .of_head (fun d hw => ?_) (fun k hb => ?_) (fun d σ hσ hw hb => ?_)
   · exact ruleAt_WScoped hr _ _ _ (fun a ha => hw.getAppArgs a (List.mem_of_mem_take ha))
       (fun a ha => (hmws d hw).getAppArgs a (List.mem_of_mem_drop ha))
   · have hm := hmbd k hb
@@ -287,7 +287,7 @@ theorem OpenLe.iota (henv : EnvWF env) {e m : Expr} {c cj : Name} {us usj : List
     rw [← mkAppN_getApp m, bounded_mkAppN_iff] at hm
     exact ruleAt_bounded hr _ _ _ hfl (fun a ha => hb.2 a (List.mem_of_mem_take ha))
       (fun a ha => hm.2 a (List.mem_of_mem_drop ha))
-  · exact whnfCore_iota_inst henv hf hc hlen hus hpi hσ hb (hmbd _ hb) (hprep d σ hσ hw hb) hmf hcj
+  · exact iota_inst henv hf hc hlen hus hpi hσ hb (hmbd _ hb) (hprep d σ hσ hw hb) hmf hcj
       hrl hml hno
 
 end ConLeche

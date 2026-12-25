@@ -22,6 +22,8 @@ reading of the result: `eval` is total.
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open ConLeche.Sem ConLeche.SetModel SetTheory
 open ConLeche (Env Expr Name ρ₀ whnf whnfCore inferTypeCore inferTypeIO)
 open ConLeche.Model.Rules (IORel)
@@ -31,32 +33,32 @@ universe w
 variable {V : Type w} [SetTheory V]
 
 /-- Head normalisation, conditional on the point. -/
-@[expose] def WhnfCoreClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
-  ∀ {d : Nat} {e e' : Expr}, whnfCore .verified false env d e = .ok e' → Frame d e →
+@[expose] def WhnfCoreClaim (lim : Nat) (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+  ∀ {d : Nat} {e e' : Expr}, whnfCore (.verified lim) false env d e = .ok e' → Frame d e →
     ∀ σ : Nat → V, FvarsOk M φ σ e → WellDenoted M φ σ ρ₀ e → eval M φ σ ρ₀ e ≠ pt →
       WellDenoted M φ σ ρ₀ e' ∧ eval M φ σ ρ₀ e = eval M φ σ ρ₀ e'
 
 /-- The reduction loop, conditional on the point. -/
-@[expose] def WhnfClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
-  ∀ {d : Nat} {e e' : Expr}, whnf .verified false env d e = .ok e' → Frame d e →
+@[expose] def WhnfClaim (lim : Nat) (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+  ∀ {d : Nat} {e e' : Expr}, whnf (.verified lim) false env d e = .ok e' → Frame d e →
     ∀ σ : Nat → V, FvarsOk M φ σ e → WellDenoted M φ σ ρ₀ e → eval M φ σ ρ₀ e ≠ pt →
       WellDenoted M φ σ ρ₀ e' ∧ eval M φ σ ρ₀ e = eval M φ σ ρ₀ e'
 
 /-- Definitional equality, conditional on the point. -/
-@[expose] def DefEqClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
-  ∀ {d : Nat} {a b : Expr}, ConLeche.isDefEqCore .verified false env d a b = .ok true →
+@[expose] def DefEqClaim (lim : Nat) (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+  ∀ {d : Nat} {a b : Expr}, ConLeche.isDefEqCore (.verified lim) false env d a b = .ok true →
     Rules.DefEqSem M φ d a b
 
 /-- Inference, establishment: the subject's grading is a conclusion. -/
-@[expose] def InferClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
-  ∀ {d : Nat} {e t : Expr}, inferTypeCore .verified false env d e = .ok t → Frame d e →
+@[expose] def InferClaim (lim : Nat) (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+  ∀ {d : Nat} {e t : Expr}, inferTypeCore (.verified lim) false env d e = .ok t → Frame d e →
     ∀ σ : Nat → V, FvarsOk M φ σ e →
       WellDenoted M φ σ ρ₀ e ∧ WellDenotedTy M φ σ ρ₀ t ∧ eval M φ σ ρ₀ e ∈ˢ eval M φ σ ρ₀ t
 
 /-- **The io inference family, premise form**: the io lane consumes the subject's grading
 instead of establishing it. -/
-@[expose] def InferClaimIO (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
-  ∀ {d : Nat} {e t : Expr}, inferTypeIO .verified false env d e = .ok t → Frame d e →
+@[expose] def InferClaimIO (lim : Nat) (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+  ∀ {d : Nat} {e t : Expr}, inferTypeIO (.verified lim) false env d e = .ok t → Frame d e →
     ∀ σ : Nat → V, FvarsOk M φ σ e → WellDenoted M φ σ ρ₀ e →
       IORel M φ σ ρ₀ t (eval M φ σ ρ₀ e)
 
@@ -66,10 +68,10 @@ theorem eq_of_IsTy_of_ne_pt {x y : V} (hx : IsTy x) (hy : IsTy y)
   h hx.ne_pt hy.ne_pt
 
 theorem InferClaim.convert {env : Env} {M : Name → List Nat → V} {φ : Name → Nat}
-    (hinf : InferClaim env M φ) (hde : DefEqClaim env M φ) (hwf : EnvWF env)
+    (hinf : InferClaim lim env M φ) (hde : DefEqClaim lim env M φ) (hwf : EnvWF env)
     {d : Nat} {e t u : Expr} {σ : Nat → V}
-    (hi : inferTypeCore .verified false env d e = .ok t)
-    (hd : isDefEqCore .verified false env d t u = .ok true)
+    (hi : inferTypeCore (.verified lim) false env d e = .ok t)
+    (hd : isDefEqCore (.verified lim) false env d t u = .ok true)
     (hfe : Frame d e) (hσe : FvarsOk M φ σ e) (hfu : Frame d u) (hσu : FvarsOk M φ σ u)
     (hu : WellDenotedTy M φ σ ρ₀ u) :
     WellDenoted M φ σ ρ₀ e ∧ eval M φ σ ρ₀ e ∈ˢ eval M φ σ ρ₀ u := by

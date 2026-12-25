@@ -57,7 +57,7 @@ records.
 ```
 theorem modular_isModel (V : Type w) [SetTheory V]
     (pins : List NatOpPinSet) (dev : Nat → Modular.Module) (i : Nat)
-    (hok : ∀ j ≤ i, Modular.LocalOk pins dev j) :
+    (hok : ∀ j ≤ i, Modular.LocalOk lim pins dev j) :
     ∃ model : Nat → Name → List Nat → V,
       (∀ j ≤ i, IsModel V (model j) (· ∈ constantsOf (dev j).decls)) ∧
       ∀ j ≤ i, ∀ n, ((dev j).context.find? n).isSome = true →
@@ -123,9 +123,9 @@ def RecordScoped (R : Env) (d : Declaration) : Prop :=
 
 /-- **A type the kernel infers to be a proposition** at `E`: the theorem record's check of its type
 (its type's type reduces to a sort of level zero). -/
-def TypeIsProp (mode : CheckMode) (E : Env) (ty : Expr) : Prop :=
-  ∃ stype u, inferTypeCore mode false E 0 ty = .ok stype ∧
-    ensureSortCore mode false E 0 stype = .ok u ∧ Level.isEquiv u .zero = true
+def TypeIsProp (cfg : CoreConfig) (E : Env) (ty : Expr) : Prop :=
+  ∃ stype u, inferTypeCore cfg false E 0 ty = .ok stype ∧
+    ensureSortCore cfg false E 0 stype = .ok u ∧ Level.isEquiv u .zero = true
 
 /-- **The names an expression reads**: its constants, a literal's support names and a
 projection's structure (the names `Expr.constsResolve` asks stored). -/
@@ -172,7 +172,9 @@ def Module.rank (m : Module) (n : Name) : Nat := m.ctx.findIdx fun d => (declNam
 /-- **The part of the context below a name**: the records before the one installing it. -/
 def Module.part (m : Module) (n : Name) : Env := streamEnv (m.ctx.take (m.rank n))
 
-/-- **Module `b`'s copy of `n` agrees with the one module `i` reads** (see the module docstring). -/
+/-- **Module `b`'s copy of `n` agrees with the one module `i` reads** (see the module docstring).
+The inference that decides it (`inferFlags`, `ConLeche/Driver/Reach.lean`) runs at the default
+limit on the size of `Nat` numerals, so `TypeIsProp` is at that limit. -/
 inductive Agree (dev : Nat → Module) : Nat → Nat → Name → Prop
   /-- `b` is the module `i` reads `n` from -/
   | same {i b : Nat} {n : Name} : b = (dev i).src n → Agree dev i b n
@@ -187,7 +189,7 @@ inductive Agree (dev : Nat → Module) : Nat → Nat → Name → Prop
       ci'.toConstantVal = ci.toConstantVal → ci.isStmtKind = true → ci'.isStmtKind = true →
       (∀ c ∈ ci.toConstantVal.type.readNames, Agree dev i b c) →
       ci.toConstantVal.type.constsResolve ((dev i).part n) = true →
-      TypeIsProp .verified ((dev i).part n) ci.toConstantVal.type → Agree dev i b n
+      TypeIsProp (.verified maxNatSizeDefault) ((dev i).part n) ci.toConstantVal.type → Agree dev i b n
   /-- two proofs of one statement, whose names agree: an earlier module `t` stores it as a
   theorem, whose names agree too (a theorem's type is a proposition) -/
   | thm {i b t : Nat} {n : Name} {ci ci' : ConstantInfo} {cv : ConstantVal} :
@@ -214,7 +216,7 @@ structure InterfaceOk (dev : Nat → Module) (b : Nat) : Prop where
   presents : ∀ e ∈ (dev b).iface, ∃ p ∈ (dev b).decls, Presents e p
 
 /-- **An importer's checks** (at module `i`; see the module docstring). -/
-structure ImportOk (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat) : Prop where
+structure ImportOk (lim : Nat) (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat) : Prop where
   below : ∀ b ∈ (dev i).imports, b < i
   src_lt : ∀ n, ((dev i).context.find? n).isSome = true → (dev i).src n < i
   nodup : ((dev i).context.consts.map (·.toConstantVal.name)).Nodup
@@ -229,12 +231,12 @@ structure ImportOk (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat) : 
   ordered : ∀ k (h : k < (dev i).ctx.length),
     RecordScoped (streamEnv ((dev i).ctx.take (k + 1))) (dev i).ctx[k]
   /-- the own records, accepted from the context by the pure fold's step -/
-  accepted : ∃ E, PureRun false pins (dev i).decls (dev i).context E
+  accepted : ∃ E, PureRun lim false pins (dev i).decls (dev i).context E
 
 /-- **The local checks at module `i`**: its own interface's, and its checks as an importer.  A
 development every module of which passes them is the hypothesis of the modular theorem. -/
-structure LocalOk (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat) : Prop where
+structure LocalOk (lim : Nat) (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat) : Prop where
   iface : InterfaceOk dev i
-  importOk : ImportOk pins dev i
+  importOk : ImportOk lim pins dev i
 
 end ConLeche.Modular

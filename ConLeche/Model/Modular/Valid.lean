@@ -30,6 +30,8 @@ which is what makes them alike.
 
 namespace ConLeche.Model.Modular
 
+variable {lim : Nat}
+
 open ConLeche ConLeche.Cached ConLeche.Modular ConLeche.Model ConLeche.Verify
 
 /-! ## Streams of records -/
@@ -214,7 +216,7 @@ theorem Module.context_eq (m : Module) : m.context = streamEnv m.ctx := rfl
 
 /-- **An importer's own records are fresh**: its own environment pushes them, name-unique and
 fresh, on its context, each passing the reserved names' check. -/
-theorem ImportOk.chain {j : Nat} (h : ImportOk pins dev j) :
+theorem ImportOk.chain {j : Nat} (h : ImportOk lim pins dev j) :
     NodupNames (dev j).own ∧
       (∀ ci ∈ recsC (dev j).decls, (dev j).context.find? ci.name = none) ∧
       ∀ d ∈ (dev j).decls, basisNamesOk d = true := by
@@ -251,7 +253,7 @@ theorem own_find?_of_decl {j : Nat} (hnd : NodupNames (dev j).own) {d : Declarat
   exact streamEnv_find?_of_mem hnd (List.mem_append_right _ hd) hci
 
 /-- **A stored own name is a context name or an own record's.** -/
-theorem own_find?_cases {j : Nat} (hok : ImportOk pins dev j)
+theorem own_find?_cases {j : Nat} (hok : ImportOk lim pins dev j)
     {x : Name} {ci : ConstantInfo} (h : (dev j).own.find? x = some ci) :
     (dev j).context.find? x = some ci ∨
       ((dev j).context.find? x = none ∧ ∃ d ∈ (dev j).decls, ci ∈ declConstants d) := by
@@ -265,8 +267,8 @@ theorem own_find?_cases {j : Nat} (hok : ImportOk pins dev j)
 
 /-- **The owner of a context name**: the module it is read from declared it among its own
 records; the context's copy refines the owner's constant, with its table. -/
-theorem owner {i : Nat} (hi : ImportOk pins dev i) {x : Name} {ciC : ConstantInfo}
-    (hsI : InterfaceOk dev ((dev i).src x)) (hsK : ImportOk pins dev ((dev i).src x))
+theorem owner {i : Nat} (hi : ImportOk lim pins dev i) {x : Name} {ciC : ConstantInfo}
+    (hsI : InterfaceOk dev ((dev i).src x)) (hsK : ImportOk lim pins dev ((dev i).src x))
     (hx : (dev i).context.find? x = some ciC) :
     ∃ ciO, (dev ((dev i).src x)).own.find? x = some ciO ∧
       (dev ((dev i).src x)).context.find? x = none ∧
@@ -485,7 +487,7 @@ theorem findTable_none_of_stmt {L : List Declaration} (hnd : NodupNames (streamE
     exact nomatch hk
 
 /-- **Two statement-kind copies of one statement are alike**, with no table. -/
-theorem stmt_alike {i : Nat} (hok : ∀ j ≤ i, LocalOk pins dev j) {j b : Nat} {x : Name}
+theorem stmt_alike {i : Nat} (hok : ∀ j ≤ i, LocalOk lim pins dev j) {j b : Nat} {x : Name}
     (hj : j ≤ i) (hb : b ≤ i) {ci ci' : ConstantInfo} (hC' : (dev j).context.find? x = some ci)
     (hB' : (dev b).own.find? x = some ci') (hcv : ci'.toConstantVal = ci.toConstantVal)
     (hk : ci.isStmtKind = true) (hk' : ci'.isStmtKind = true) :
@@ -501,7 +503,7 @@ theorem stmt_alike {i : Nat} (hok : ∀ j ≤ i, LocalOk pins dev j) {j b : Nat}
 
 /-- **Agreeing copies are alike, with one table**: the copy module `b` holds of a name that agrees
 with module `j`'s is stored, alike with `j`'s, with its table. -/
-theorem agree_alike {i : Nat} (hok : ∀ j ≤ i, LocalOk pins dev j) :
+theorem agree_alike {i : Nat} (hok : ∀ j ≤ i, LocalOk lim pins dev j) :
     ∀ {j b : Nat} {x : Name}, Agree dev j b x → j ≤ i → b ≤ i →
       ∀ {ciC : ConstantInfo}, (dev j).context.find? x = some ciC →
         ∃ ciB, (dev b).own.find? x = some ciB ∧ Alike ciC ciB ∧
@@ -544,7 +546,7 @@ itself. -/
   if ((dev j).context.find? x).isSome = true then (dev j).src x else j
 
 /-- **Agreeing copies of an inductive kind come from one module.** -/
-theorem agree_home {i : Nat} (hok : ∀ j ≤ i, LocalOk pins dev j) :
+theorem agree_home {i : Nat} (hok : ∀ j ≤ i, LocalOk lim pins dev j) :
     ∀ {j b : Nat} {x : Name}, Agree dev j b x → j ≤ i → b ≤ i →
       ∀ {ciC : ConstantInfo}, (dev j).context.find? x = some ciC → ciC.isStmtKind = false →
         homeOf dev b x = homeOf dev j x := by
@@ -580,7 +582,7 @@ theorem agree_home {i : Nat} (hok : ∀ j ≤ i, LocalOk pins dev j) :
     rw [hk] at hk'; exact nomatch hk'
 
 /-- **Copies from one module agree.** -/
-theorem agree_of_home {i : Nat} (hok : ∀ j ≤ i, LocalOk pins dev j) {j s : Nat}
+theorem agree_of_home {i : Nat} (hok : ∀ j ≤ i, LocalOk lim pins dev j) {j s : Nat}
     {c : Name} (hs : s ≤ i) (hc : ((dev j).context.find? c).isSome = true)
     (hh : homeOf dev s c = homeOf dev j c) : Agree dev j s c := by
   have hKs := (hok s hs).importOk
@@ -610,7 +612,7 @@ theorem readsAlike_find? {i b : Nat} {d : Name} :
 
 /-- **The reading at a module passing the local checks** (the fields of `CtxRead` that need no
 record). -/
-theorem reading_basic {i : Nat} (hok : ∀ j ≤ i, LocalOk pins dev j) :
+theorem reading_basic {i : Nat} (hok : ∀ j ≤ i, LocalOk lim pins dev j) :
     let E := fun n => (dev ((dev i).src n)).own
     let R := fun n => readsAlike dev i ((dev i).src n)
     (∀ n ci, (dev i).context.find? n = some ci → ∃ ci', (E n).find? n = some ci' ∧ Refines ci ci') ∧
@@ -650,7 +652,7 @@ theorem reading_basic {i : Nat} (hok : ∀ j ≤ i, LocalOk pins dev j) :
 
 /-- **What a context constant's laws read is read alike** (`CtxRead.scope`): its record's reads
 (`ImportOk.reads`), with the former's table its record's. -/
-theorem reading_scope {i : Nat} (hK : ImportOk pins dev i) {n : Name} {ci : ConstantInfo}
+theorem reading_scope {i : Nat} (hK : ImportOk lim pins dev i) {n : Name} {ci : ConstantInfo}
     (h : (dev i).context.find? n = some ci) :
     EntryScopedP (fun d => ((readsAlike dev i ((dev i).src n)).find? d).isSome = true)
       (dev i).context n ci := by
@@ -672,7 +674,7 @@ theorem reading_scope {i : Nat} (hK : ImportOk pins dev i) {n : Name} {ci : Cons
   · intro d hd; rw [← hnm] at hd; exact h5 d hd
 
 /-- **A context constant at a `reduce*` name is its source's.** -/
-theorem reading_reduce {i : Nat} (hok : ∀ j ≤ i, LocalOk pins dev j) {n : Name}
+theorem reading_reduce {i : Nat} (hok : ∀ j ≤ i, LocalOk lim pins dev j) {n : Name}
     {ci : ConstantInfo} (h : (dev i).context.find? n = some ci) (hr : n ∈ reduceOpNames) :
     (dev ((dev i).src n)).own.find? n = some ci := by
   have hK := (hok i (Nat.le_refl i)).importOk
@@ -685,7 +687,7 @@ theorem reading_reduce {i : Nat} (hok : ∀ j ≤ i, LocalOk pins dev j) {n : Na
 /-- **The record of an inductive copy**: a module's copy of an inductive kind is installed by a
 record equal (in constants and tables) to its owner's own record, every constant of which it
 holds from the owner; a context record also reads what it reads as the owner. -/
-theorem indRecord {i : Nat} (hok : ∀ j ≤ i, LocalOk pins dev j) {j : Nat} (hj : j ≤ i)
+theorem indRecord {i : Nat} (hok : ∀ j ≤ i, LocalOk lim pins dev j) {j : Nat} (hj : j ≤ i)
     {x : Name} {ci : ConstantInfo} (hx : (dev j).own.find? x = some ci) (hk : ci.isIndKind = true) :
     ∃ t ≤ j, ∃ p ∈ (dev t).decls, ∃ r : Declaration, ci ∈ declConstants r ∧
       (declConstants r).Perm (declConstants p) ∧ declTables r = declTables p ∧
@@ -764,7 +766,7 @@ theorem recordScopedP {R C : Env} {r : Declaration} (hR : RecordScoped R r) {ci 
   · intro y hy; rw [← hd] at hy; exact h5 y hy
 
 /-- The two records of an inductive name read alike, at the importer and at the source. -/
-theorem indReadAlike {i : Nat} (hok : ∀ j ≤ i, LocalOk pins dev j) {n d : Name}
+theorem indReadAlike {i : Nat} (hok : ∀ j ≤ i, LocalOk lim pins dev j) {n d : Name}
     {ci : ConstantInfo} (hn : ((dev i).context.find? n).isSome = true)
     (hd : ((readsAlike dev i ((dev i).src n)).find? d).isSome = true)
     (hci : (dev i).context.find? d = some ci) (hk : ci.isIndKind = true) :
@@ -829,7 +831,7 @@ theorem indReadAlike {i : Nat} (hok : ∀ j ≤ i, LocalOk pins dev j) {n d : Na
   · exact nomatch hd'
 
 /-- **What an inductive kind read alike reads is read alike** (`CtxRead.deep`). -/
-theorem reading_deep {i : Nat} (hok : ∀ j ≤ i, LocalOk pins dev j) {n d : Name}
+theorem reading_deep {i : Nat} (hok : ∀ j ≤ i, LocalOk lim pins dev j) {n d : Name}
     {ci : ConstantInfo} (hn : ((dev i).context.find? n).isSome = true)
     (hd : ((readsAlike dev i ((dev i).src n)).find? d).isSome = true)
     (hci : (dev i).context.find? d = some ci) (hk : ci.isIndKind = true) :
@@ -874,7 +876,7 @@ theorem reading_deep {i : Nat} (hok : ∀ j ≤ i, LocalOk pins dev j) {n d : Na
   · exact hPi
 
 /-- **A former read alike has its constructors read alike** (`CtxRead.ctors`). -/
-theorem reading_ctors {i : Nat} (hok : ∀ j ≤ i, LocalOk pins dev j) {n d : Name}
+theorem reading_ctors {i : Nat} (hok : ∀ j ≤ i, LocalOk lim pins dev j) {n d : Name}
     {cv : ConstantVal} {caps : IndCaps} (hn : ((dev i).context.find? n).isSome = true)
     (hd : ((readsAlike dev i ((dev i).src n)).find? d).isSome = true)
     (hci : (dev i).context.find? d = some (.indInfo cv caps)) :
@@ -901,7 +903,7 @@ theorem reading_ctors {i : Nat} (hok : ∀ j ≤ i, LocalOk pins dev j) {n d : N
   if ((dev i).context.find? n).isSome then readsAlike dev i ((dev i).src n) else Env.empty
 
 /-- **The local checks give a context read from its sources.** -/
-theorem reading {i : Nat} (hok : ∀ j ≤ i, LocalOk pins dev j) :
+theorem reading {i : Nat} (hok : ∀ j ≤ i, LocalOk lim pins dev j) :
     CtxRead (dev i).context (srcOwn dev i) (srcReads dev i) := by
   have hK := (hok i (Nat.le_refl i)).importOk
   obtain ⟨hentry, hRsub, hself, halike⟩ := reading_basic hok
@@ -1038,7 +1040,7 @@ theorem srcReadsTake_isSome {i r : Nat} {n d : Name} :
 
 /-- **A closed prefix of a context is read from its sources** (the reach's lemma, at the
 instance): the part of the context below a name, with the sources' reads restricted to it. -/
-theorem reading_part {i : Nat} (hok : ∀ j ≤ i, LocalOk pins dev j) (r : Nat) :
+theorem reading_part {i : Nat} (hok : ∀ j ≤ i, LocalOk lim pins dev j) (r : Nat) :
     CtxRead (streamEnv ((dev i).ctx.take r)) (srcOwn dev i) (srcReadsTake dev i r) := by
   have hK := (hok i (Nat.le_refl i)).importOk
   have hnd : NodupNames (streamEnv (dev i).ctx) := hK.nodup

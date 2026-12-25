@@ -27,7 +27,7 @@ namespace ConLeche.Cached
 open ConLeche
 open Expr
 
-variable {mode : CheckMode}
+variable {cfg : CoreConfig}
 
 /-! ## Run-level toolkit -/
 

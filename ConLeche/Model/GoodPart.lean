@@ -34,6 +34,8 @@ which `Cached.axiomRule` asks), so they are good wherever they are stored.
 
 namespace ConLeche.Model
 
+variable {lim : Nat}
+
 open ConLeche ConLeche.SetTheory ConLeche.Cached ConLeche.Verify ConLeche.Semantics ConLeche.SetModel ConLeche.Sem
 
 universe w
@@ -46,10 +48,10 @@ variable {V : Type w} [SetTheory V] {pins : List NatOpPinSet}
 
 /-- **The state after the records `P`** of the declarations `D`: their environment `E`, the good ones
 `G`, the environment `EG` of these, and a model `M` of it. -/
-structure Resting (D : Declaration → Prop) (pins : List NatOpPinSet) (P G : List Declaration)
+structure Resting (lim : Nat) (D : Declaration → Prop) (pins : List NatOpPinSet) (P G : List Declaration)
     (E EG : Env) (M : Name → List Nat → V) : Prop where
-  run : PureRun true pins P Env.empty E
-  runG : PureRun true pins G Env.empty EG
+  run : PureRun lim true pins P Env.empty E
+  runG : PureRun lim true pins G Env.empty EG
   model : FoldInv V EG M
   sub : ∀ d ∈ G, d ∈ P
   good : ∀ d ∈ P, d ∈ G ↔ Supported D M d
@@ -59,17 +61,17 @@ section
 variable {D : Declaration → Prop} {P G : List Declaration} {E EG : Env}
   {M : Name → List Nat → V}
 
-theorem Resting.closed (h : Resting D pins P G E EG M) :
+theorem Resting.closed (h : Resting lim D pins P G E EG M) :
     ∀ d ∈ P, ∀ n ∈ d.mentions, ∃ d' ∈ P, n ∈ d'.names := fun d hd n hn =>
   ((h.run.steps.stored_iff n).mp (h.run.steps.mentions_declared EnvWF.empty Scoped.empty d hd n hn)).resolve_right
     fun h => nomatch h
 
-theorem Resting.envWF (h : Resting D pins P G E EG M) : EnvWF E := h.run.envWF EnvWF.empty
+theorem Resting.envWF (h : Resting lim D pins P G E EG M) : EnvWF E := h.run.envWF EnvWF.empty
 
-theorem Resting.envWFG (h : Resting D pins P G E EG M) : EnvWF EG := h.runG.envWF EnvWF.empty
+theorem Resting.envWFG (h : Resting lim D pins P G E EG M) : EnvWF EG := h.runG.envWF EnvWF.empty
 
 /-- The type of an axiom of the records so far resolves. -/
-theorem Resting.axiom_resolves (h : Resting D pins P G E EG M) {d : Declaration} (hd : d ∈ P)
+theorem Resting.axiom_resolves (h : Resting lim D pins P G E EG M) {d : Declaration} (hd : d ∈ P)
     {a : ConstantVal} (ha : a ∈ nonStdAxioms [d]) : a.type.constsResolve E = true := by
   cases d with
   | axiomDecl cv =>
@@ -83,11 +85,11 @@ variable (once : ∀ d, D d → ∀ d', D d' → ∀ n, n ∈ d.names → n ∈ 
 include once hcert
 
 /-- **One more record.** -/
-theorem Resting.step (h : Resting D pins P G E EG M) (hP : ∀ d ∈ P, D d) {d : Declaration} (hD : D d)
-    {E' : Env} (hd : checkDecl .verified (pureOps .verified) true pins E d = .ok E') :
-    ∃ G' EG' M', Resting (V := V) D pins (P ++ [d]) G' E' EG' M' := by
+theorem Resting.step (h : Resting lim D pins P G E EG M) (hP : ∀ d ∈ P, D d) {d : Declaration} (hD : D d)
+    {E' : Env} (hd : checkDecl (.verified lim) (pureOps (.verified lim)) true pins E d = .ok E') :
+    ∃ G' EG' M', Resting lim (V := V) D pins (P ++ [d]) G' E' EG' M' := by
   classical
-  have hrun : PureRun true pins (P ++ [d]) Env.empty E' := h.run.append (.cons hd (.nil _))
+  have hrun : PureRun lim true pins (P ++ [d]) Env.empty E' := h.run.append (.cons hd (.nil _))
   have hfresh := (recordStep_of_checkDecl hd).fresh
   have hP' : ∀ d' ∈ P ++ [d], D d' := fun d' hd' => by
     rcases List.mem_append.mp hd' with hd' | hd'
@@ -150,10 +152,10 @@ theorem Resting.step (h : Resting D pins P G E EG M) (hP : ∀ d ∈ P, D d) {d 
         hsup fun a ha => absurd ha (hcert d hD n hn hc a)
 
 /-- The rest of a run. -/
-theorem Resting.steps {ds : List Declaration} {E' : Env} (hrun : PureRun true pins ds E E') :
+theorem Resting.steps {ds : List Declaration} {E' : Env} (hrun : PureRun lim true pins ds E E') :
     ∀ {P G : List Declaration} {EG : Env} {M : Name → List Nat → V},
-      Resting D pins P G E EG M → (∀ d ∈ P, D d) → (∀ d ∈ ds, D d) →
-      ∃ G' EG' M', Resting (V := V) D pins (P ++ ds) G' E' EG' M' := by
+      Resting lim D pins P G E EG M → (∀ d ∈ P, D d) → (∀ d ∈ ds, D d) →
+      ∃ G' EG' M', Resting lim (V := V) D pins (P ++ ds) G' E' EG' M' := by
   induction hrun with
   | nil => exact fun h _ _ => ⟨_, _, _, by simpa using h⟩
   | @cons d ds E E₁ E' hd rest ih =>
@@ -170,7 +172,7 @@ end
 
 /-- The state before the first record. -/
 theorem Resting.start (D : Declaration → Prop) (pins : List NatOpPinSet) :
-    Resting (V := V) D pins [] [] Env.empty Env.empty baseM where
+    Resting lim (V := V) D pins [] [] Env.empty Env.empty baseM where
   run := .nil _
   runG := .nil _
   model := .empty
@@ -182,16 +184,16 @@ theorem Resting.start (D : Declaration → Prop) (pins : List NatOpPinSet) :
 where the names of the records are declared once and nothing the checker computes with rests on an
 axiom. -/
 theorem pureRun_withAxioms {ds : List Declaration} {E : Env}
-    (hrun : PureRun true pins ds Env.empty E)
+    (hrun : PureRun lim true pins ds Env.empty E)
     (once : ∀ d ∈ ds, ∀ d' ∈ ds, ∀ n, n ∈ d.names → n ∈ d'.names → d = d')
     (hcert : ∀ d ∈ ds, ∀ n ∈ d.names, n ∈ certNames pins → ∀ a, ¬ AxiomOf (· ∈ ds) d a) :
-    ∃ G EG M, Resting (V := V) (· ∈ ds) pins ds G E EG M := by
+    ∃ G EG M, Resting lim (V := V) (· ∈ ds) pins ds G E EG M := by
   obtain ⟨G, EG, M, h⟩ := Resting.steps once hcert hrun (Resting.start (V := V) (· ∈ ds) pins)
     (fun _ h => nomatch h) fun _ h => h
   exact ⟨G, EG, M, by simpa using h⟩
 
 /-- The names of a record's constants are those it declares. -/
-theorem constants_names {ds : List Declaration} {E₀ E : Env} (h : PureRun true pins ds E₀ E) :
+theorem constants_names {ds : List Declaration} {E₀ E : Env} (h : PureRun lim true pins ds E₀ E) :
     ∀ d ∈ ds, ∀ c ∈ d.constants, c.name ∈ d.names := by
   induction h with
   | nil => exact fun _ h => nomatch h
@@ -207,14 +209,14 @@ theorem constants_names {ds : List Declaration} {E₀ E : Env} (h : PureRun true
 
 /-- **An accepted run of the records `ds`, axioms allowed**, in which nothing the checker computes with
 rests on an axiom. -/
-structure RuledRun (pins : List NatOpPinSet) (ds : List Declaration) (E : Env) : Prop where
-  run : PureRun true pins ds Env.empty E
+structure RuledRun (lim : Nat) (pins : List NatOpPinSet) (ds : List Declaration) (E : Env) : Prop where
+  run : PureRun lim true pins ds Env.empty E
   rule : ∀ d ∈ ds, ∀ n ∈ d.names, n ∈ certNames pins → ∀ a, ¬ AxiomOf (· ∈ ds) d a
 
 /-- The checker's accept is one. -/
 theorem RuledRun.of_checkDecls {cfg : Config} (hv : cfg.mode = .verified)
     (ha : cfg.allowAxioms = true) {ds : Array Declaration} {env : Env}
-    (h : checkDecls cfg pins ds = .ok env) : RuledRun pins ds.toList env := by
+    (h : checkDecls cfg pins ds = .ok env) : RuledRun cfg.maxNatSize pins ds.toList env := by
   obtain ⟨n, fe, r, hrule, rfl⟩ := checkDecls_run cfg h
   have run := (DeclsRun.pureRun hv r rfl EnvWF.empty).1
   rw [ha] at run
@@ -224,12 +226,12 @@ theorem RuledRun.of_checkDecls {cfg : Config} (hv : cfg.mode = .verified)
 /-- **It holds an accepted run of its good records**, those all of whose axioms have non-empty types
 in its model. -/
 theorem RuledRun.goodRun (V : Type w) [SetTheory V] {ds : List Declaration} {E : Env}
-    (h : RuledRun pins ds E) :
-    ∃ G EG M, Resting (V := V) (· ∈ ds) pins ds G E EG M :=
+    (h : RuledRun lim pins ds E) :
+    ∃ G EG M, Resting lim (V := V) (· ∈ ds) pins ds G E EG M :=
   pureRun_withAxioms (V := V) h.run h.run.steps.declared_once h.rule
 
 /-- **Nothing a built-in constant's declaration depends on in it is a non-standard axiom.** -/
-theorem RuledRun.builtin {ds : List Declaration} {E : Env} (h : RuledRun pins ds E)
+theorem RuledRun.builtin {ds : List Declaration} {E : Env} (h : RuledRun lim pins ds E)
     {d : Declaration} (hd : d ∈ ds) (hb : ∃ n ∈ d.names, n ∈ builtinNames) :
     ∀ a, ¬ AxiomOf (· ∈ ds) d a :=
   have ⟨n, hn, hb⟩ := hb
@@ -237,7 +239,7 @@ theorem RuledRun.builtin {ds : List Declaration} {E : Env} (h : RuledRun pins ds
 
 /-- **The state after a run holds a model as far as the axioms allow.** -/
 theorem Resting.isModelWithAxioms {ds G : List Declaration} {E EG : Env} {M : Name → List Nat → V}
-    (h : Resting (· ∈ ds) pins ds G E EG M) : IsModelWithAxioms V M (· ∈ ds) := by
+    (h : Resting lim (· ∈ ds) pins ds G E EG M) : IsModelWithAxioms V M (· ∈ ds) := by
   intro d hd hs c hc
   obtain ⟨-, m, -, -, hag⟩ := h.model
   exact isModel_of_agree m

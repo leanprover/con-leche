@@ -456,7 +456,7 @@ theorem recKey_of_copyStmt {d : Declaration} {cv : ConstantVal} (h : copyStmt? d
   | quotDecl k cv' => cases h
   | indDecl b n => cases h
 
-variable (R : Run pins sp fs)
+variable (R : Run lim pins sp fs)
 
 /-- **What the emission covers is stored by an own record**: the emitted records are the own
 records (the hoist moves them), each passing the reserved names' check in the own run. -/

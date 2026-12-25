@@ -20,6 +20,8 @@ mentions no relation and no valuation.
 
 namespace ConLeche.Semantics
 
+variable {lim : Nat}
+
 open ConLeche.Verify
 
 /-- The certified operations' recurrences' **checker runs** (task #161 P4
@@ -29,8 +31,8 @@ conjunction of one `isDefEqCore` run per equation
 `isDefEqCore` at depth `d`), so the recorded form is the
 checker's literal output, one run per equation.  The model's
 establishment route consumes these runs through `DefEqClaim`. -/
-def EqsRun (env : Env) (d : Nat) (eqs : List (Expr × Expr)) : Prop :=
-  ∀ eq ∈ eqs, isDefEqCore .verified false env d eq.1 eq.2 = .ok true
+def EqsRun (lim : Nat) (env : Env) (d : Nat) (eqs : List (Expr × Expr)) : Prop :=
+  ∀ eq ∈ eqs, isDefEqCore (.verified lim) false env d eq.1 eq.2 = .ok true
 
 /-- **Constants pushed one by one, each under a fresh name**: what a pinned basis block's install
 is, read off its block run (`Model/Fold.lean`). -/

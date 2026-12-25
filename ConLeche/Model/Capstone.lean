@@ -26,6 +26,8 @@ Two deliverables:
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open ConLeche.Sem ConLeche.SetModel SetTheory
 open ConLeche (Env Expr Name Level ConstantInfo ρ₀ σ₀)
 
@@ -97,23 +99,23 @@ theorem rulesInputsS_of (m : EnvModel V env)
 
 /-- **The five claims at an environment** (`Rules.checkSoundAtP5`). -/
 theorem checkSound (m : EnvModel V env) (hoff : OffBase env m.M) (φ : Name → Nat) :
-    WhnfCoreClaim env m.M φ ∧ WhnfClaim env m.M φ ∧ DefEqClaim env m.M φ ∧
-      InferClaim env m.M φ ∧ InferClaimIO env m.M φ :=
+    WhnfCoreClaim lim env m.M φ ∧ WhnfClaim lim env m.M φ ∧ DefEqClaim lim env m.M φ ∧
+      InferClaim lim env m.M φ ∧ InferClaimIO lim env m.M φ :=
   Rules.checkSoundAtP5 m (rulesInputsS_of m (fun _ _ h => hoff.pt h []) φ)
 
 /-- The claims in the harvest's shape (`HarvestClaims`). -/
 theorem harvestClaims (m : EnvModel V env) (hoff : OffBase env m.M) (φ : Name → Nat) :
-    HarvestClaims env m.M φ :=
+    HarvestClaims lim env m.M φ :=
   ⟨(checkSound m hoff φ).2.1, (checkSound m hoff φ).2.2.1, (checkSound m hoff φ).2.2.2.1⟩
 
 /-- The definitional-equality claim in the literal installs' shape (`DefEqClaim`). -/
 theorem defEqClaimV (m : EnvModel V env) (hoff : OffBase env m.M) (φ : Name → Nat) :
-    DefEqClaim env m.M φ :=
+    DefEqClaim lim env m.M φ :=
   (checkSound m hoff φ).2.2.1
 
 /-- The inference claim in the literal installs' shape (`InferClaim`). -/
 theorem inferClaimV (m : EnvModel V env) (hoff : OffBase env m.M) (φ : Name → Nat) :
-    InferClaim env m.M φ :=
+    InferClaim lim env m.M φ :=
   (checkSound m hoff φ).2.2.2.1
 
 /-! ## The business end -/

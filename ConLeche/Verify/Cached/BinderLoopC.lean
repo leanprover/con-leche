@@ -8,14 +8,11 @@ public section
 /-!
 # Cached binder-loop walks (task #163)
 
-Simulation walks relating the cached binder-telescope loops
+Walks relating the cached binder-telescope loops
 (`inferLamsI`/`inferPisI`, `ConLeche/Cached/CoreC.lean`) to the pure
-mirrors (`ConLeche/Verify/BinderLoop.lean`) at the pure record, plus
-the two *tail compositions* against `inferBody`'s own λ/∀ tails.  The
-loops are `Std.WP` triples proved by `vcgen` and `grind`, each loop
-unfolded by its `eq_def`; the tail
-compositions are run-level `SimC`s (`SimC.wp`/`SimC.wr` over the pure
-loops' soundness, `inferLams_sound`), read as triples in `DiscC4.lean`.
+mirrors (`ConLeche/Verify/BinderLoop.lean`): `Std.WP` triples proved by
+`vcgen` and `grind`, each loop unfolded by its `eq_def`.  What the
+mirrors have to do with `inferBody` is `ConLeche/Verify/InferAnswers.lean`'s.
 
 **The peel fuel is not a parameter of these walks.**  Every loop
 theorem quantifies over the fuel, so the constant `peelFuel` is an
@@ -31,9 +28,9 @@ open ConLeche.Expr
 open Std.WP
 open scoped Lean.Order
 
-variable {mode : CheckMode} {eager : Bool}
+variable {cfg : CoreConfig} {eager : Bool}
 
-variable {env : Env} {r₀ : CoreFnsC}
+variable {Tot : Prop} {G : CoreFns} {env : Env} {r₀ : CoreFnsC}
 
 /-! ## The infer-λ loop walks
 
@@ -57,32 +54,34 @@ theorem inferLamsOutC_spec {d : Nat} :
     sym only [conleche_grind, inferLamsOut.eq_2] =>
       vcgen [inferLamsOutI, abstractRangeM_eq, ih] <;> finish
 
-theorem inferLamsLeafC_spec (ih : SSimC mode eager env r₀) {d : Nat} {t : Expr} {k : Nat}
-    {fvs : Array Expr} {stk : List Expr} {s₀ : CState} (hs : CSOK mode eager env s₀)
-    (hw : Expr.WScoped (d + k) (t.instantiateList fvs.toList.reverse)) :
+theorem inferLamsLeafC_spec (ih : SSimC Tot cfg eager env G r₀) {d : Nat} {t : Expr} {k : Nat}
+    {fvs : Array Expr} {stk : List Expr} {s₀ : CState} (hs : CSOK cfg eager env s₀)
+    (hw : Expr.WScoped (d + k) (t.instantiateList fvs.toList.reverse))
+    (hG : Tot → Answers (inferLamsLeaf G d t k fvs.toList.reverse stk)) :
     ⦃fun s => s = s₀⦄ inferLamsLeafI r₀ false d t k fvs stk
-    ⦃fun v s' => CSOK mode eager env s' ∧
-      inferLamsLeaf (pureFns mode eager env) d t k fvs.toList.reverse stk = .ok v; ⊤⦄ := by
+    ⦃fun v s' => CSOK cfg eager env s' ∧
+      inferLamsLeaf G d t k fvs.toList.reverse stk = .ok v; FailsOnly Tot⦄ := by
   sym only [conleche_grind, inferLamsLeaf.eq_1] =>
-    vcgen [inferLamsLeafI.eq_def, instListRevM_eq, ih.infer_spec, abstractRangeM_eq,
+    vcgen [inferLamsLeafI.eq_def, instListRevM_eq, ih.infer, abstractRangeM_eq,
       inferLamsOutC_spec] <;> finish
 
-theorem inferLamsC_spec (ih : SSimC mode eager env r₀) {d : Nat} :
+theorem inferLamsC_spec (ih : SSimC Tot cfg eager env G r₀) {d : Nat} :
     ∀ (fuel : Nat) {t : Expr} {k : Nat} {fvs : Array Expr} {stk : List Expr} {s₀ : CState},
-      CSOK mode eager env s₀ → Expr.WScoped (d + k) (t.instantiateList fvs.toList.reverse) →
+      CSOK cfg eager env s₀ → Expr.WScoped (d + k) (t.instantiateList fvs.toList.reverse) →
+      (Tot → Answers (inferLams G d fuel t k fvs.toList.reverse stk)) →
       ⦃fun s => s = s₀⦄ inferLamsI r₀ false d fuel t k fvs stk
-      ⦃fun v s' => CSOK mode eager env s' ∧
-        inferLams (pureFns mode eager env) d fuel t k fvs.toList.reverse stk = .ok v; ⊤⦄ := by
+      ⦃fun v s' => CSOK cfg eager env s' ∧
+        inferLams G d fuel t k fvs.toList.reverse stk = .ok v; FailsOnly Tot⦄ := by
   intro fuel
   induction fuel with
   | zero =>
-    intro _ _ _ _ _ hs hw
+    intro _ _ _ _ _ hs hw _
     sym only [conleche_grind, inferLams.eq_3] =>
       vcgen [inferLamsI.eq_def, inferLamsLeafC_spec ih] <;> finish
   | succ fuel ihFuel =>
-    intro _ _ _ _ _ hs hw
+    intro _ _ _ _ _ hs hw _
     sym only [conleche_grind, inferLams.eq_1, inferLams.eq_2] =>
-      vcgen [inferLamsI.eq_def, instListRevM_eq, ih.infer_spec, ih.whnf_spec, ihFuel,
+      vcgen [inferLamsI.eq_def, instListRevM_eq, ih.infer, ih.whnf, ihFuel,
         inferLamsLeafC_spec ih] <;> finish
 
 /-! ## The infer-∀ loop walks (task #100 stage 6: the ∀-rule infers
@@ -102,22 +101,24 @@ theorem inferPisOutC_spec :
     sym only [conleche_grind, inferPisOut.eq_2] =>
       vcgen [inferPisOutI, ih] <;> finish
 
-theorem inferPisLeafC_spec (ih : SSimC mode eager env r₀) {d : Nat} {t : Expr} {k : Nat}
-    {fvs : Array Expr} {stk : List Level} {s₀ : CState} (hs : CSOK mode eager env s₀)
-    (hw : Expr.WScoped (d + k) (t.instantiateList fvs.toList.reverse)) :
+theorem inferPisLeafC_spec (ih : SSimC Tot cfg eager env G r₀) {d : Nat} {t : Expr} {k : Nat}
+    {fvs : Array Expr} {stk : List Level} {s₀ : CState} (hs : CSOK cfg eager env s₀)
+    (hw : Expr.WScoped (d + k) (t.instantiateList fvs.toList.reverse))
+    (hG : Tot → Answers (inferPisLeaf G d t k fvs.toList.reverse stk)) :
     ⦃fun s => s = s₀⦄ inferPisLeafI r₀ false d t k fvs stk
-    ⦃fun v s' => CSOK mode eager env s' ∧
-      inferPisLeaf (pureFns mode eager env) d t k fvs.toList.reverse stk = .ok v; ⊤⦄ := by
+    ⦃fun v s' => CSOK cfg eager env s' ∧
+      inferPisLeaf G d t k fvs.toList.reverse stk = .ok v; FailsOnly Tot⦄ := by
   sym only [conleche_grind, inferPisLeaf.eq_1] =>
-    vcgen [inferPisLeafI.eq_def, instListRevM_eq, ih.infer_spec, ih.whnf_spec, inferPisOutC_spec]
+    vcgen [inferPisLeafI.eq_def, instListRevM_eq, ih.infer, ih.whnf, inferPisOutC_spec]
       <;> finish
 
-theorem inferPisC_spec (ih : SSimC mode eager env r₀) {d : Nat} :
+theorem inferPisC_spec (ih : SSimC Tot cfg eager env G r₀) {d : Nat} :
     ∀ (fuel : Nat) {t : Expr} {k : Nat} {fvs : Array Expr} {stk : List Level} {s₀ : CState},
-      CSOK mode eager env s₀ → Expr.WScoped (d + k) (t.instantiateList fvs.toList.reverse) →
+      CSOK cfg eager env s₀ → Expr.WScoped (d + k) (t.instantiateList fvs.toList.reverse) →
+      (Tot → Answers (inferPis G d fuel t k fvs.toList.reverse stk)) →
       ⦃fun s => s = s₀⦄ inferPisI r₀ false d fuel t k fvs stk
-      ⦃fun v s' => CSOK mode eager env s' ∧
-        inferPis (pureFns mode eager env) d fuel t k fvs.toList.reverse stk = .ok v; ⊤⦄ := by
+      ⦃fun v s' => CSOK cfg eager env s' ∧
+        inferPis G d fuel t k fvs.toList.reverse stk = .ok v; FailsOnly Tot⦄ := by
   intro fuel
   induction fuel with
   | zero =>
@@ -125,108 +126,12 @@ theorem inferPisC_spec (ih : SSimC mode eager env r₀) {d : Nat} :
     sym only [conleche_grind, inferPis.eq_3] =>
       vcgen [inferPisI.eq_def, inferPisLeafC_spec ih] <;> finish
   | succ fuel ihFuel =>
-    intro _ _ _ _ _ hs hw
+    intro _ _ _ _ _ hs hw _
     sym only [conleche_grind, inferPis.eq_1, inferPis.eq_2] =>
-      vcgen [inferPisI.eq_def, instListRevM_eq, ih.infer_spec, ih.whnf_spec, ihFuel,
+      vcgen [inferPisI.eq_def, instListRevM_eq, ih.infer, ih.whnf, ihFuel,
         inferPisLeafC_spec ih] <;> finish
 
 /-! ## Tail compositions: the infer loops against the chained bodies'
 own tails, with the result scoping recovered from the chained run -/
-
-/-- The λ-inference loop against `inferBody`'s own λ-tail (a pure
-rebuild). -/
-theorem inferLamsC_tail_sim (ih : SSimC mode eager env r₀) (henv : EnvWF env)
-    {d fuel : Nat} {b t fv : Expr} {bodyx tyx : Expr}
-    {s₀ : CState}
-    (hs : CSOK mode eager env s₀)
-    (hbody : RelC b bodyx)
-    (hty : RelC t tyx)
-    (hfv : RelC fv (.fvar d tyx))
-    (hwty : Expr.WScoped d tyx) (hwbody : Expr.WScoped d bodyx) :
-    SimC mode eager env s₀ (RelEC d)
-      (inferLamsI r₀ false d fuel b 1 #[fv]
-        [t])
-      (do
-        let bt ← (pureFns mode eager env).infer (d + 1)
-          (bodyx.instantiate1 (.fvar d tyx))
-        pure (Expr.forallE tyx (bt.abstract1 d))) := by
-  have hwopen : Expr.WScoped (d + 1)
-      (bodyx.instantiateList [Expr.fvar d tyx]) := by
-    rw [instList_single]
-    exact Expr.WScoped.instantiate1 hwty 0 hwbody
-  have hb : bodyx = b := hbody.symm
-  have ht : tyx = t := hty.symm
-  subst hb ht
-  have hf : .fvar d tyx = fv := hfv.symm
-  subst hf
-  have hcore : SimC mode eager env s₀ RelVC
-      (inferLamsI r₀ false d fuel bodyx 1 #[.fvar d tyx] [tyx])
-      (inferLams (pureFns mode eager env) d fuel bodyx 1 [Expr.fvar d tyx] [tyx]) :=
-    SimC.of_tripleVC (inferLamsC_spec ih fuel hs hwopen)
-  refine SimC.wp (SimC.wr hcore ?himp) ?hsc
-  case himp =>
-    intro res hF
-    have hchain := inferLams_sound fuel bodyx 1 [Expr.fvar d tyx] [tyx] res rfl hF
-    rw [← instList_single bodyx (Expr.fvar d tyx)]
-    exact hchain
-  case hsc =>
-    intro v' vv hden hF
-    refine ⟨hden, ?_⟩
-    obtain ⟨bt, hbt, hF⟩ := bind_okB hF
-    have hwbt : Expr.WScoped (d + 1) bt :=
-      inferTypeCore_WScoped henv hbt
-        (Expr.WScoped.instantiate1 hwty 0 hwbody)
-    have hres : vv = Expr.forallE tyx (bt.abstract1 d) := by
-      injection hF with hres
-      exact hres.symm
-    subst hres
-    exact (by
-      simp only [Expr.WScoped]
-      exact ⟨hwty, ConLeche.WScoped.abstract1 0 hwbt⟩ :
-      Expr.WScoped d (Expr.forallE tyx (bt.abstract1 d)))
-
-/-- The ∀-inference loop against `inferBody`'s own ∀-tail (the codomain
-sort is inferred). -/
-theorem inferPisC_tail_sim (ih : SSimC mode eager env r₀)
-    {d fuel : Nat} {b fv : Expr} {bodyx tyx : Expr}
-    {u : Level} {lu : Level} {s₀ : CState}
-    (hs : CSOK mode eager env s₀)
-    (hbody : RelC b bodyx)
-    (hlu : u = lu)
-    (hfv : RelC fv (.fvar d tyx))
-    (hwty : Expr.WScoped d tyx) (hwbody : Expr.WScoped d bodyx) :
-    SimC mode eager env s₀ (RelEC d)
-      (inferPisI r₀ false d fuel b 1 #[fv] [u])
-      (do
-        let v ← ensureSort (pureFns mode eager env) env (d + 1)
-          (← (pureFns mode eager env).infer (d + 1)
-            (bodyx.instantiate1 (.fvar d tyx)))
-        pure (Expr.sort (.imax lu v))) := by
-  subst hlu
-  have hwopen : Expr.WScoped (d + 1)
-      (bodyx.instantiateList [Expr.fvar d tyx]) := by
-    rw [instList_single]
-    exact Expr.WScoped.instantiate1 hwty 0 hwbody
-  have hb : bodyx = b := hbody.symm
-  have hf : .fvar d tyx = fv := hfv.symm
-  subst hb hf
-  have hcore : SimC mode eager env s₀ RelVC
-      (inferPisI r₀ false d fuel bodyx 1 #[.fvar d tyx] [u])
-      (inferPis (pureFns mode eager env) d fuel bodyx 1 [Expr.fvar d tyx] [u]) :=
-    SimC.of_tripleVC (inferPisC_spec ih fuel hs hwopen)
-  refine SimC.wp (SimC.wr hcore ?himp) ?hsc
-  case himp =>
-    intro res hF
-    have hchain := inferPis_sound fuel bodyx 1 [Expr.fvar d tyx] [u] res rfl (Nat.le_refl 1) hF
-    rw [← instList_single bodyx (Expr.fvar d tyx)]
-    exact hchain
-  case hsc =>
-    intro v' vv hden hF
-    refine ⟨hden, ?_⟩
-    obtain ⟨bt, hbt, hF⟩ := bind_okB hF
-    obtain ⟨v, hv, hF⟩ := bind_okB hF
-    injection hF with hres
-    subst hres
-    simp [Expr.WScoped]
 
 end ConLeche.Cached

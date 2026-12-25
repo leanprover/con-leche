@@ -29,18 +29,20 @@ provides them.
 -/
 
 namespace ConLeche.Model.IndSig
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower FrameAt
 
 universe w
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {I : IndSig env block raw env₂}
+  {raw : BlockShape} {I : IndSig lim env block raw env₂}
   {M : Name → List Nat → V} {ls : List Nat} {xs : List V}
   {P : Call V I.gen.Ms.length → Prop} {prog : List NestHole} {σ τ : Nat → V}
   {D : LfpDatum V} {us : List Level} {ds : List Expr} {grp : List (Name × Expr)}
 
 /-- **The induction's frame stack** below the frames `prog`, with the hole valuations `σ` (at the
 induction hypothesis) and `τ` (at the carriers). -/
-structure Stack (I : IndSig env block raw env₂) (M : Name → List Nat → V)
+structure Stack (I : IndSig lim env block raw env₂) (M : Name → List Nat → V)
     (ls : List Nat) (xs : List V) (P : Call V I.gen.Ms.length → Prop)
     (prog : List NestHole) (σ τ : Nat → V) : Prop where
   /-- `σ` grows to `τ` -/
@@ -91,7 +93,7 @@ theorem Stack.trim {anc : List NestHole} (s : Stack I M ls xs P prog σ τ)
 /-- **Pushing a frame keeps the stack**, when the growth extends to the frame and `P` holds at the
 valid calls of the frame's group whose major lies in a new hole at `σ`. -/
 theorem Stack.push {a : EnvModel V I.E} (s : Stack I M ls xs P prog σ τ)
-    (ha : a.M = I.heads M) (F : FrameAt a I.gen.ctx prog us ds grp D)
+    (ha : a.M = I.heads M) (F : FrameAt lim a I.gen.ctx prog us ds grp D)
     (args : ∀ e ∈ ds, Frame (I.gen.ctx.hiAt prog.length) e)
     (fit : FitsS (D.params (FrameAt.assign D (I.recAssign ls) us)) (values a.M (I.recAssign ls) ds τ))
     {Y : Nat → V}
@@ -144,7 +146,7 @@ theorem Stack.push {a : EnvModel V I.E} (s : Stack I M ls xs P prog σ τ)
 
 /-- A class eliminates out of a block member, at the block's parameter count, or out of an
 inductive of the prefix, with its container lookup. -/
-theorem whichClass (I : IndSig env block raw env₂) (c : Fin I.gen.Ms.length) :
+theorem whichClass (I : IndSig lim env block raw env₂) (c : Fin I.gen.Ms.length) :
     ((I.row c).member = some (I.p.memberNames.idxOf (I.row c).ind) ∧ (I.row c).nPc = I.p.nP ∧
       (I.row c).ind ∈ I.p.memberNames) ∨
     ((I.row c).ind ∉ I.p.memberNames ∧ nestContainer I.gen.ctx (I.row c).ind =
@@ -167,7 +169,7 @@ theorem whichClass (I : IndSig env block raw env₂) (c : Fin I.gen.Ms.length) :
     exact ct
 
 /-- The parameter count of a class whose inductive is not a member is its container's. -/
-theorem outerCount (I : IndSig env block raw env₂) (n : Name) (np : Nat) (L : List (ConstantVal × Nat))
+theorem outerCount (I : IndSig lim env block raw env₂) (n : Name) (np : Nat) (L : List (ConstantVal × Nat))
     (c : Fin I.gen.Ms.length) (eq : (I.row c).ind = n) (no : I.gen.ctx.names.contains n = false)
     (ct : nestContainer I.gen.ctx n = some (np, L)) : np = (I.row c).nPc := by
   subst n
@@ -178,7 +180,7 @@ theorem outerCount (I : IndSig env block raw env₂) (n : Name) (np : Nat) (L : 
 
 /-- A class whose inductive is a root hole's image is that member's class, at the block's
 parameter count. -/
-theorem rootImage (I : IndSig env block raw env₂) {i : Nat} {c : Fin I.gen.Ms.length}
+theorem rootImage (I : IndSig lim env block raw env₂) {i : Nat} {c : Fin I.gen.Ms.length}
     (hit : nestHoleImg I.gen.ctx [] i = some (Expr.mkAppN (.const (I.row c).ind us) ds)) :
     ds.length = (I.row c).nPc ∧ (I.row c).member = some (i - I.p.nP) := by
   rw [nestHoleImg] at hit
@@ -205,7 +207,7 @@ theorem rootImage (I : IndSig env block raw env₂) {i : Nat} {c : Fin I.gen.Ms.
 `xs`: the block's storage, the models of the prefix, of the formers' environment and of the
 heads' environment, the generator's scoping, the block's lfp record, and the rules' step
 for `P`. -/
-structure VisitData (I : IndSig env block raw env₂) (m : EnvModel V env) (a : EnvModel V I.E)
+structure VisitData (I : IndSig lim env block raw env₂) (m : EnvModel V env) (a : EnvModel V I.E)
     (b : EnvModel V I.headEnv) (ls : List Nat) (xs : List V) (P : Call V I.gen.Ms.length → Prop) : Prop where
   stored : I.Stored
   off : OffBase env m.M

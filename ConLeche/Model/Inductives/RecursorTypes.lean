@@ -26,6 +26,8 @@ formers and constructors.
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -58,7 +60,7 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
 
 section
 
-variable {raw : BlockShape} (I : IndSig env block raw env₂)
+variable {raw : BlockShape} (I : IndSig lim env block raw env₂)
 
 /-- The record `env₂` stores for the recursor `r`. -/
 @[expose] def recInfo (r : RecShape) : ConstantInfo :=
@@ -76,7 +78,7 @@ theorem memRec {r : RecShape} {rs : List RecShape} (hr : r ∈ rs) :
 /-- A block recursor's stored type passed the constant check at the constructors'
 environment. -/
 theorem checkedRec {r : RecShape} (hr : r ∈ I.p.recs) :
-    checkConstantVal (pureOps .verified) I.headEnv r.cvR = .ok () := by
+    checkConstantVal (pureOps (.verified lim)) I.headEnv r.cvR = .ok () := by
   have h := Cached.classStreamRecs_checked I.gen.hcvRis _ hr
   rw [checkConstantValF_eq] at h
   exact h
@@ -103,7 +105,7 @@ generated type in `heads`. -/
 theorem Stored.recRead (b : EnvModel V I.headEnv) (hb : b.M = I.heads m.M)
     (R : I.Elimination V) {i : Nat} {r : RecShape} {cv : ConstantVal}
     (hr : I.p.recs[i]? = some r) (hc : I.gen.cvGs[i]? = some cv)
-    (ok : classConstOk (pureOps .verified) (mkFEnv I.headEnv) cv = .ok ()) (ψ : Name → Nat) :
+    (ok : classConstOk (pureOps (.verified lim)) (mkFEnv I.headEnv) cv = .ok ()) (ψ : Name → Nat) :
     WellDenotedTy (R.values m.M) ψ σ₀ ρ₀ r.cvR.type ∧
     evalS (R.values m.M) ψ r.cvR.type = evalS (I.heads m.M) ψ cv.type := by
   have cmp := classStreamComparison I.gen.hcvRis I.gen.hcvGs hr hc
@@ -111,7 +113,7 @@ theorem Stored.recRead (b : EnvModel V I.headEnv) (hb : b.M = I.heads m.M)
   have ck := I.checkedRec (List.mem_of_getElem? hr)
   have ⟨_, _, bs, fs, _, _, _, cs, _⟩ := checkConstantVal_inv ck
   have ⟨_, _, bg, fg, _, cg, _, _, inf, sort⟩ := classConstOk_inv ok
-  have claims := harvestClaims b.normalize b.normalize_offBase ψ
+  have claims := harvestClaims (lim := lim) b.normalize b.normalize_offBase ψ
   have wd := checkedType b.normalize b.normalize_offBase ck ψ
   have ⟨wg, tg⟩ := sortRow claims b.wf inf sort fg bg
   have eq := claims.defeq cmp (frame0_of_closed fs bs) (frame0_of_closed fg bg)
@@ -158,7 +160,7 @@ end
 
 section
 
-variable {raw : BlockShape} (I : IndSig env block raw env₂)
+variable {raw : BlockShape} (I : IndSig lim env block raw env₂)
 
 /-- **The environment the stored rules are compared in**: the constructors' environment with
 each recursor pushed with its generated type and no rules. -/
@@ -183,7 +185,7 @@ theorem bareEq :
     List.getElem?_eq_none (by rw [List.length_map]; omega)]
 
 theorem outChecked {o : ConstantVal × TargetMajor × List Expr} (h : o ∈ I.out) :
-    classConstOk (pureOps .verified) (mkFEnv I.headEnv) o.1 = .ok () := by
+    classConstOk (pureOps (.verified lim)) (mkFEnv I.headEnv) o.1 = .ok () := by
   have ⟨i, hi⟩ := List.getElem?_of_mem h
   have ⟨_, _, _, _, _, _, _, ho, _, _, _, check, _⟩ :=
     I.gen.out_at (List.getElem?_eq_some_iff.mp hi).1
@@ -220,7 +222,7 @@ theorem Stored.generatedType (b : EnvModel V I.headEnv) (hb : b.M = I.heads m.M)
   have ⟨_, mem⟩ := S.recType m b hb scope sound (List.mem_of_getElem? hr) ls hl
   have cmp := (S.recRead m b hb R hr hcv ok ψ).2
   have ⟨_, _, bound, fv, _, cr, _, _, inf, sort⟩ := classConstOk_inv ok
-  have ⟨wd, ht⟩ := sortRow (harvestClaims b.normalize b.normalize_offBase ψ) b.wf inf sort fv bound
+  have ⟨wd, ht⟩ := sortRow (harvestClaims (lim := lim) b.normalize b.normalize_offBase ψ) b.wf inf sort fv bound
   have ag : AgreeOn I.headEnv b.normalize.M (R.values m.M) := by
     intro n hn
     rw [← b.normalize_agree n hn, hb, S.headsAgree m R n hn]
@@ -276,7 +278,7 @@ end
 
 section
 
-variable {raw : BlockShape} {I : IndSig env block raw env₂}
+variable {raw : BlockShape} {I : IndSig lim env block raw env₂}
 
 /-- **The block's lfp record** (`LfpOk`) at `env₂`, in any model `N` that agrees with `m` on
 `env` and with `heads` on the formers' environment and realizes the block, given the datum is

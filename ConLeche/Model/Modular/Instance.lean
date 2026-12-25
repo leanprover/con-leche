@@ -43,6 +43,8 @@ the instance takes it (`hind : IndTier V`; `Model.indTier`).
 
 namespace ConLeche.Model.Modular
 
+variable {lim : Nat}
+
 open ConLeche ConLeche.Modular ConLeche.Model ConLeche.Verify ConLeche.Cached ConLeche.Sem
 open ConLeche.Semantics SetTheory
 
@@ -203,9 +205,9 @@ theorem amalgamateX {C : XEnv} {ι : Type} {E : ι → XEnv} (h : AssembledX C E
 /-! ## Acceptance and the step -/
 
 /-- **Acceptance**: the pure fold's run from the context's environment, every name exposed. -/
-@[expose] def AcceptsX (pins : List NatOpPinSet) (Γ : XEnv) (D : List Declaration)
+@[expose] def AcceptsX (lim : Nat) (pins : List NatOpPinSet) (Γ : XEnv) (D : List Declaration)
     (Γ' : XEnv) : Prop :=
-  Γ'.1 = streamEnv D Γ.1 ∧ (∀ n, Γ'.2 n) ∧ ∃ E, PureRun false pins D Γ.1 E
+  Γ'.1 = streamEnv D Γ.1 ∧ (∀ n, Γ'.2 n) ∧ ∃ E, PureRun lim false pins D Γ.1 E
 
 /-- A name stored, or pushed, is stored after a push. -/
 theorem find?_pushDelta_isSome {E : Env} {L : List ConstantInfo} {Q : List ProjTable} {n : Name}
@@ -227,8 +229,8 @@ theorem streamEnv_isSome_base : ∀ (D : List Declaration) {E : Env} {n : Name},
 
 /-- **The step**: every model of the context extends to one of the own environment, with the
 same values on the context. -/
-theorem AcceptsX.step (hind : IndTier V) {pins : List NatOpPinSet} {Γ Γ' : XEnv}
-    {D : List Declaration} (h : AcceptsX pins Γ D Γ') (m : MMod V Γ) :
+theorem AcceptsX.step (hind : IndTier lim V) {pins : List NatOpPinSet} {Γ Γ' : XEnv}
+    {D : List Declaration} (h : AcceptsX lim pins Γ D Γ') (m : MMod V Γ) :
     ∃ m' : MMod V Γ', ∀ n, StoresX Γ n → StoresX Γ' n ∧ m'.1 n = m.1 n := by
   obtain ⟨hΓ', hall, E, hrun⟩ := h
   have henv : E = Γ'.1 := by rw [hrun.env, hΓ']
@@ -249,7 +251,7 @@ alike copies and one table. -/
 whose type `C` infers to be a proposition and `E` reads as `C` does. -/
 @[expose] def ProofInX (C E : XEnv) (n : Name) : Prop :=
   ∃ ci, E.1.find? n = some ci ∧ ci.isStmtKind = true ∧
-    TypeIsProp .verified C.1 ci.toConstantVal.type ∧ ReadsX C E ci.toConstantVal.type
+    TypeIsProp (.verified maxNatSizeDefault) C.1 ci.toConstantVal.type ∧ ReadsX C E ci.toConstantVal.type
 
 /-- **A proof by a theorem** (see the module docstring): `E` stores `n` as a definition, theorem or
 axiom of the statement of `E'`'s theorem `n`, which both read as `C` does. -/
@@ -314,7 +316,7 @@ theorem proofByX_val {C E E' : XEnv} {n : Name} (h : ProofByX C E E' n) (mC : MM
 variable (V) in
 /-- **Con-leche's models as a modular semantics.** -/
 @[expose, reducible] noncomputable def conlecheSemantics (pins : List NatOpPinSet)
-    (hind : IndTier V) : ModularSemantics.{0, w} where
+    (hind : IndTier lim V) : ModularSemantics.{0, w} where
   Env := XEnv
   Name := Name
   Stores := StoresX
@@ -333,7 +335,7 @@ variable (V) in
   proofBy_val h mC m m' hag hag' := proofByX_val h mC m m' (fun c hc hs => hag c hc hc hs)
     fun c hc hs => hag' c hc hc hs
   Decls := List Declaration
-  Accepts := AcceptsX pins
+  Accepts := AcceptsX lim pins
   step h m := h.step hind m
 
 end ConLeche.Model.Modular

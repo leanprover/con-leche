@@ -24,11 +24,13 @@ it.
 -/
 
 namespace ConLeche.Model.IndSig
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
-  {I : IndSig env block raw env₂} {ls : List Nat} {xs : List V} {c : Fin I.gen.Ms.length}
+  {I : IndSig lim env block raw env₂} {ls : List Nat} {xs : List V} {c : Fin I.gen.Ms.length}
 
 /-- **Matched parameters have equal values**: when class `c` matches `(us, ds)`, and both the
 class's arguments and the values of `ds` fit a telescope of types, they are equal. -/
@@ -120,7 +122,7 @@ theorem Stored.matchArguments (S : I.Stored) (m : EnvModel V env) (off : OffBase
   have ⟨_, compare⟩ := targetClassMatch_split hit
   rw [I.rowPfvs c, lenF] at compare
   rw [I.rootParamLen] at compare
-  have claims : HarvestClaims I.headEnv (I.heads m.M) φ := hb ▸ harvestClaims_of_inputs inputs
+  have claims : HarvestClaims lim I.headEnv (I.heads m.M) φ := hb ▸ harvestClaims_of_inputs inputs
   refine targetParamsDefEq_values (τ := τ) compare claims typed fitA fitB
       (fun e bound => ?_) fun e t bound run => ?_
   · exact eval_targetAbs ρ₀
@@ -152,7 +154,7 @@ theorem Stored.groupClassMatch (S : I.Stored) (m : EnvModel V env) (off : OffBas
     (scope : ClassGenScoped I.gen.g) (ag : AgreeOn env m.M (I.heads m.M))
     (fit : FitsS (I.recPrefix m.M ls) xs)
     {prog : List NestHole} {τ : Nat → V} {us : List Level} {ds : List Expr} {grp : List (Name × Expr)}
-    {D : LfpDatum V} (F : FrameAt a I.gen.ctx prog us ds grp D)
+    {D : LfpDatum V} (F : FrameAt lim a I.gen.ctx prog us ds grp D)
     (back : I.InductReadback m.M ls xs prog τ) (sc : ProgScB I.gen.ctx prog)
     (rootFit : FitsS ((I.datum m.M).params (I.recAssign ls)) (xs.take I.p.nP))
     (frame : ∀ e ∈ ds, Frame (I.gen.ctx.hiAt prog.length) e) (placed : ∀ e ∈ ds, FvarsOk a.M (I.recAssign ls) τ e)

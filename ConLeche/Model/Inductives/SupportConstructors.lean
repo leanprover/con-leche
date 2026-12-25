@@ -19,37 +19,39 @@ field supports, a premise one frame deeper, into a support of the fit; and `cres
 -/
 
 namespace ConLeche.Model.FrameAt
+
+variable {lim : Nat}
 open Sem SetTheory SetModel Tower IndSig
 
 universe w
 variable {V : Type w} [SetTheory V] {E : Env} {m : EnvModel V E} {D : LfpDatum V}
   {ctx : NestCtx} {prog : List NestHole} {us : List Level} {ds : List Expr}
   {φ : Name → Nat} {grp : List (Name × Expr)} {R : SupportFrames V}
-  {ts : List PosTree} {u : Nat} (F : FrameAt m ctx prog us ds grp D)
+  {ts : List PosTree} {u : Nat} (F : FrameAt lim m ctx prog us ds grp D)
 
 /-- **The walk of a group constructor `cv` with `n` fields**, from the `ctors` judgment: its crest,
 typed at a sort; the `tele` derivation of its fields one frame deeper, with U4 and result
 indices free of members and holes; and its subtrees among `ts`. -/
-inductive CtorWalk (E : Env) (ctx : NestCtx) (prog : List NestHole) (us : List Level)
+inductive CtorWalk (lim : Nat) (E : Env) (ctx : NestCtx) (prog : List NestHole) (us : List Level)
     (ds : List Expr) (grp : List (Name × Expr)) (ts : List PosTree) (cv : ConstantVal) (n : Nat) : Prop where
   | intro {T ty : Expr} {s : Level} {ks : List NestFieldKind} {nds : List Expr} {res : Expr}
       {ys : List PosTree} :
     nestCrest (grp.map (·.1)) us ds (grpHoles (ctx.hiAt prog.length) grp)
       (cv.type.instantiateLevelParams cv.levelParams us) = some T →
-    (pureOps .verified).inferType E (ctx.hiAt prog.length + grp.length) T = .ok ty →
-    (pureOps .verified).ensureSort E (ctx.hiAt prog.length + grp.length) ty = .ok s →
-    PosD (pureOps .verified) E ctx (.tele (more ctx prog us ds grp)
+    (pureOps (.verified lim)).inferType E (ctx.hiAt prog.length + grp.length) T = .ok ty →
+    (pureOps (.verified lim)).ensureSort E (ctx.hiAt prog.length + grp.length) ty = .ok s →
+    PosD (pureOps (.verified lim)) E ctx (.tele (more ctx prog us ds grp)
       (ctx.hiAt (more ctx prog us ds grp).length) n 0 T ks nds res) ys →
     ((List.range n).any fun i => ks.getD i .ordinary != .ordinary &&
       structUsedLater (closeTelescope nds (ctx.hiAt (more ctx prog us ds grp).length) res) 0 i) = false →
     res.getAppArgs.all (fun x => !x.nestOcc ctx.names ctx.nP (ctx.hiAt (more ctx prog us ds grp).length)) = true →
-    (∀ t ∈ ys, t ∈ ts) → CtorWalk E ctx prog us ds grp ts cv n
+    (∀ t ∈ ys, t ∈ ts) → CtorWalk lim E ctx prog us ds grp ts cv n
 
 /-- Every constructor of the `ctors` judgment's list is walked. -/
 theorem ctorWalk {cs : List (ConstantVal × Nat)} {cv : ConstantVal} {n : Nat}
-    (h : PosD (pureOps .verified) E ctx (.ctors (more ctx prog us ds grp) (ctx.hiAt prog.length + grp.length)
+    (h : PosD (pureOps (.verified lim)) E ctx (.ctors (more ctx prog us ds grp) (ctx.hiAt prog.length + grp.length)
       us ds (grp.map (·.1)) (grpHoles (ctx.hiAt prog.length) grp) cs) ts) (mem : (cv, n) ∈ cs) :
-    CtorWalk E ctx prog us ds grp ts cv n := by
+    CtorWalk lim E ctx prog us ds grp ts cv n := by
   generalize eq : PosJ.ctors (more ctx prog us ds grp) (ctx.hiAt prog.length + grp.length)
     us ds (grp.map (·.1)) (grpHoles (ctx.hiAt prog.length) grp) cs = J at h
   induction h generalizing cs with
@@ -74,7 +76,7 @@ that reads only the parameters, such that every hole fit at a valuation `σ` of 
 `τ` and tuple `Z` holding it. -/
 theorem constructorSupport {cs : List (ConstantVal × Nat)}
     (run : groupCtors ctx ds.length (grp.map (·.1)) = some cs)
-    (walk : PosD (pureOps .verified) E ctx (.ctors (more ctx prog us ds grp) (ctx.hiAt prog.length + grp.length)
+    (walk : PosD (pureOps (.verified lim)) E ctx (.ctors (more ctx prog us ds grp) (ctx.hiAt prog.length + grp.length)
       us ds (grp.map (·.1)) (grpHoles (ctx.hiAt prog.length) grp) cs) ts)
     (rel : SupportRel u ctx prog R) (inputs : ∀ ψ, Rules.RulesInputs m ψ)
     (args : ∀ e ∈ ds, Frame (ctx.hiAt prog.length) e)
@@ -83,7 +85,7 @@ theorem constructorSupport {cs : List (ConstantVal × Nat)}
     (live : ∃ σ, R σ σ ∧ FitsS (D.params (assign D φ us)) (values m.M φ ds σ))
     (sub : ∀ {qs : List PosTree} {δ : Nat} {a nd : Expr} {k : NestFieldKind} {Q : SupportFrames V},
       (∀ t ∈ qs, t ∈ ts) →
-      FieldRead E m.M φ ctx (more ctx prog us ds grp) qs δ a k nd →
+      FieldRead lim E m.M φ ctx (more ctx prog us ds grp) qs δ a k nd →
       ctx.hiAt (more ctx prog us ds grp).length ≤ δ →
       SupportRel u ctx (more ctx prog us ds grp) Q →
       (∀ σ, Q σ σ → FvarsOk m.M φ σ a ∧ WellDenotedTy m.M φ σ ρ₀ a) →

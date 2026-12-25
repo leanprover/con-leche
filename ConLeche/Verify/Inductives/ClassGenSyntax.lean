@@ -19,7 +19,7 @@ readings need, as pure syntax:
 
 namespace ConLeche
 
-variable {mode : CheckMode}
+variable {cfg : CoreConfig}
 
 open Expr
 

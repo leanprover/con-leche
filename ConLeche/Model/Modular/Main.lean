@@ -25,11 +25,13 @@ the compatible family of models (`modularModels`).
 
 namespace ConLeche.Model.Modular
 
+variable {lim : Nat}
+
 open ConLeche ConLeche.Modular ConLeche.Model ConLeche.Verify ConLeche.Cached
 
 universe w
 
-variable {V : Type w} [SetTheory V] {pins : List NatOpPinSet} {hind : IndTier V}
+variable {V : Type w} [SetTheory V] {pins : List NatOpPinSet} {hind : IndTier lim V}
 
 /-- The view module `i` reads of module `b`: `b`'s own environment, exposing what `i` reads alike
 from it. -/
@@ -60,7 +62,7 @@ theorem findIdx_le {α : Type} {p : α → Bool} :
 
 /-- **A part of the context read from the sources is assembled from them**: a part `C` of the
 context, read from the sources' own environments at parts of what is read alike. -/
-theorem assembled_reads {dev : Nat → Module} {i : Nat} (hK : ImportOk pins dev i)
+theorem assembled_reads {dev : Nat → Module} {i : Nat} (hK : ImportOk lim pins dev i)
     {C : Env} {R : Name → Env}
     (hC : ∀ n, (C.find? n).isSome = true → ((dev i).context.find? n).isSome = true)
     (hR : ∀ n d, ((dev i).context.find? n).isSome = true → ((R n).find? d).isSome = true →
@@ -96,7 +98,7 @@ theorem assembled_reads {dev : Nat → Module} {i : Nat} (hK : ImportOk pins dev
   · simp [srcOf, h] at hx
 
 /-- **A module passing the local checks is valid.** -/
-theorem toDev_valid {dev : Nat → Module} {i : Nat} (hok : ∀ j ≤ i, LocalOk pins dev j) :
+theorem toDev_valid {dev : Nat → Module} {i : Nat} (hok : ∀ j ≤ i, LocalOk lim pins dev j) :
     (toDev V pins hind dev).Valid i := by
   classical
   have hK := (hok i (Nat.le_refl i)).importOk
@@ -207,14 +209,14 @@ theorem toDev_valid {dev : Nat → Module} {i : Nat} (hok : ∀ j ≤ i, LocalOk
 
 /-- A context name is stored in the module's own environment. -/
 theorem own_stored_of_context {dev : Nat → Module} {i j : Nat}
-    (hok : ∀ j ≤ i, LocalOk pins dev j) (hj : j ≤ i) {n : Name}
+    (hok : ∀ j ≤ i, LocalOk lim pins dev j) (hj : j ≤ i) {n : Name}
     (hn : ((dev j).context.find? n).isSome = true) : ((dev j).own.find? n).isSome = true := by
   obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp hn
   rw [own_find?_of_context (ImportOk.chain (hok j hj).importOk).1 hc]; rfl
 
 /-- **The compatible family of models**, over the instance. -/
-theorem modularModels (hind : IndTier V) {dev : Nat → Module} {i : Nat}
-    (hok : ∀ j ≤ i, LocalOk pins dev j) :
+theorem modularModels (hind : IndTier lim V) {dev : Nat → Module} {i : Nat}
+    (hok : ∀ j ≤ i, LocalOk lim pins dev j) :
     ∃ m : (j : Nat) → j < i + 1 → MMod V ((dev j).own, fun _ => True),
       (toDev V pins hind dev).Compatible (i + 1) m :=
   (toDev V pins hind dev).modular (i + 1) fun j hj =>

@@ -31,6 +31,8 @@ about the runs are in `ConLeche/MainTheorem.lean`.
 
 namespace ConLeche
 
+variable {lim : Nat}
+
 open SetTheory
 open ConLeche.Cached (checkDecls checkChallenge)
 

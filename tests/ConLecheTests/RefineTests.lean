@@ -32,6 +32,7 @@ WITHOUT failing at `envS`:
 
 namespace ConLecheTests.Refine
 
+
 open ConLeche
 
 @[expose] def nm (s : String) : Name := .str .anonymous s
@@ -79,7 +80,7 @@ prelude's structural recursion on the second argument. -/
 @[expose] def envS : Env :=
   ⟨.axiomInfo ⟨nm "two", [], cNat⟩ :: shared ++ base.consts, base.tables⟩
 
-@[expose] def ops : CheckerOps CheckM := pureOps .verified
+@[expose] def ops : CheckerOps CheckM := pureOps (.verified maxNatSizeDefault)
 
 /-- `Foo : T (Nat.add two 1)`. -/
 @[expose] def cvFoo : ConstantVal :=

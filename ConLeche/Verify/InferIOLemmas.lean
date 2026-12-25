@@ -25,7 +25,7 @@ set_option linter.unusedSimpArgs false
 
 namespace ConLeche
 
-variable {mode : CheckMode} {eager : Bool}
+variable {cfg : CoreConfig} {eager : Bool}
 
 /-- Inversion for the ∀-rule of the io lane.  Compare
 `inferTypeCore_forall_inv`: the clause is `inferBody`'s verbatim, so
@@ -33,7 +33,7 @@ the only deltas are the lane of the two recursive inferences and the
 lane-folding rewrites. -/
 theorem inferBodyIO_forall_inv {r : CoreFns} {env : Env} {d : Nat}
     {ty body t : Expr}
-    (h : inferBodyIO r env d (.forallE ty body)
+    (h : inferBodyIO cfg r env d (.forallE ty body)
       = .ok t) :
     ∃ tty u bt v, r.infer d ty = .ok tty ∧
       r.whnf d tty = .ok (.sort u) ∧
@@ -79,7 +79,7 @@ theorem inferBodyIO_forall_inv {r : CoreFns} {env : Env} {d : Nat}
 and no domain-sort run (official `infer_lambda` at `infer_only`). -/
 theorem inferBodyIO_lam_inv {r : CoreFns} {env : Env} {d : Nat}
     {ty body t : Expr}
-    (h : inferBodyIO r env d (.lam ty body)
+    (h : inferBodyIO cfg r env d (.lam ty body)
       = .ok t) :
     ∃ bt,
       r.infer (d + 1)
@@ -100,7 +100,7 @@ theorem inferBodyIO_lam_inv {r : CoreFns} {env : Env} {d : Nat}
 ∀ and the result is its body at the argument; the argument is not
 checked. -/
 theorem inferBodyIO_app_inv {r : CoreFns} {env : Env} {d : Nat} {f a t : Expr}
-    (h : inferBodyIO r env d (.app f a) = .ok t) :
+    (h : inferBodyIO cfg r env d (.app f a) = .ok t) :
     ∃ tf ty' body', r.infer d f = .ok tf ∧
       r.whnf d tf = .ok (.forallE ty' body') ∧
       t = body'.instantiate1 a := by
@@ -135,7 +135,7 @@ task #342 R-C): the body's type at the value, neither the type nor the
 value checked. -/
 theorem inferBodyIO_letE_inv {r : CoreFns} {env : Env} {d : Nat}
     {ty v b t : Expr}
-    (h : inferBodyIO r env d (.letE ty v b)
+    (h : inferBodyIO cfg r env d (.letE ty v b)
       = .ok t) :
     r.infer d (b.instantiate1 v) = .ok t := by
   simpa [inferBodyIO] using h
@@ -145,7 +145,7 @@ theorem inferBodyIO_letE_inv {r : CoreFns} {env : Env} {d : Nat}
 lane, the reduction at the full one). -/
 theorem inferBodyIO_proj_inv {r : CoreFns} {env : Env} {d : Nat} {sn : Name}
     {i : Nat} {e t : Expr}
-    (h : inferBodyIO r env d (.proj sn i e) = .ok t) :
+    (h : inferBodyIO cfg r env d (.proj sn i e) = .ok t) :
     ∃ tpe te T us entry,
       r.infer d e = .ok tpe ∧
       r.whnf d tpe = .ok te ∧

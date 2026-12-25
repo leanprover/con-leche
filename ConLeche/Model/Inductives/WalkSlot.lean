@@ -22,6 +22,8 @@ dependency `SupportDepends`.
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -81,7 +83,7 @@ variable {V : Type w} [SetTheory V] {E : Env} {M : Name → List Nat → V} {ψ 
 
 /-- **A walked field's normal form**: scoped at `d`, free of members and holes when the field is
 ordinary, and read as the field type wherever the field type is placed and well denoted. -/
-theorem FieldRead.normal (h : FieldRead E M ψ ctx prog ts d a k e) :
+theorem FieldRead.normal (h : FieldRead lim E M ψ ctx prog ts d a k e) :
     ScB d e ∧ (k = .ordinary → e.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = false) ∧
     ∀ {σ}, FvarsOk M ψ σ a → WellDenotedTy M ψ σ ρ₀ a → eval M ψ σ ρ₀ e = eval M ψ σ ρ₀ a := by
   cases h with

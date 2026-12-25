@@ -131564,3 +131564,226 @@ of the premise that the pure `prepareMajor` answers (`prepareMajor_first`).
 **What is left:** plain firings, of a recursor that is not specialised, still look the constructor up.  A
 special case for plain `Bool.rec` and `Nat.rec` gave 6 points more on the `Nat` linear certificates, 0.5 on
 grind-field-kernel-cancel, and nothing on the AC certificates (spike, not kept).
+
+
+
+## TASK #690, part 1: the limit on the size of `Nat` numerals is the specification's
+
+The limit (`--max-nat-size`, `maxNatSize`) was the cached core's alone: it threw where the pure
+tier went on, so only "cached accepts, pure accepts" could be proved. Now both tiers refuse at
+the same places, so the pure run at the run's limit is the specification of the cached one.
+
+* `CoreConfig` (`Kernel/Env.lean`: `mode`, `maxNatSize`) replaces `CheckMode` in the pure tier
+  (bodies, knot, `pureFns`, `pureOps`, the declaration checkers and the fold).
+  `Cached.Config extends CoreConfig`. The pure bodies read `cfg.mode.verifiedChecks` (there is no
+  `CoreConfig.verifiedChecks`: the cached tier reads `mode.verifiedChecks`, and one form serves
+  both). `CoreConfig.verified lim` is the verified configuration at a limit; the theorems about
+  the specification are about it at every `lim`. The cached executable code keeps `mode : CheckMode`
+  and the field `CState.maxNatSize`.
+* The refusal rules are stated by the operation's name (`natNameRefusal`, `natNameResultRefused`,
+  `Kernel/CoreDefs.lean`), with `natSizeBytes`, `natCountMax`, `natNumeralTooBig`, `natCountTooBig`
+  and `natPowTooBig` moved there (allowlisted in `tests/plain-reach-allow.txt`: the cached tier
+  shares them). The cached `natOpRefusal`/`natResultRefused` over `NatBinOp` stay as the fast form
+  (equal: `natNameRefusal_op`, `natNameResultRefused_op`, `Verify/Cached/DiscC1.lean`).
+* Pure `reduceNat` (`Nat.succ`; the binary operations before and after computing) and the
+  `.lit (.natVal _)` arms of `inferBody`/`inferBodyIO` throw what the cached ones do, in the same
+  order. The cached literal check sits in `inferBodyI`, which `inferBodyIOI` falls back to, so it
+  applies at both grades.
+* The loops took a literal converted for a major premise, and an open `Nat.succ (lit n)`, without
+  `reduceNat`, so they never tested its size. Ruling (maintainer): the conversion of a major
+  premise refuses a literal over the limit, in both tiers: `natMajorToCtor` (`Kernel/Core.lean`,
+  used by `prepareMajor`) and `litToCtorIfNatI` (`Cached/CoreC.lean`, signature unchanged; all
+  three of its callers prepare major premises). Official does not test the size there; inference
+  refuses such a literal first, so no declaration's verdict is expected to change (OVERVIEW §14).
+  The loop invariant `SuccField` (`Verify/OpenLe.lean`) is stated over the refusing conversion;
+  the open case is closed by `FinalOK` (the loop's answer `Nat.succ (lit l)` is closed, hence final).
+  The refusal is its own function, `refuseBigMajorM` (`Cached/CoreC.lean`), which `litToCtorIfNatI`
+  calls and which `loopRuleI` (#691's fast path of a two-rule recursor) calls on the answer of
+  `whnfIn` before `ruleAtAnswer` turns a literal into a rule: no optimisation may get around the
+  limit (maintainer's ruling, at the merge of #691). Unit tests: `CheckerIOTests.lean`
+  ("MajorConversion", also a direct `loopRuleI` over a stub knot).
+  **The cached changes (`refuseBigMajorM`, `litToCtorIfNatI`, the call in `loopRuleI`) must be ported to con-ron.**
+* `CSOK` has the field `limit : s.maxNatSize = cfg.maxNatSize`. `DeclStateOK lim s`
+  (`Verify/Cached/SimC.lean`: `LevelTablesOK s` and `s.maxNatSize = lim`) is what a declaration's
+  state keeps across its records: `CState.init cfg` has it at `cfg.maxNatSize`, `CState.flushed`
+  keeps it, every `CSOK` state has it, and `flushC_csok` takes it as its one hypothesis.
+* The modular `Agree` (`Modular.lean`) is at `maxNatSizeDefault`: the inference that decides it
+  (`inferFlags`, `Driver/Reach.lean`) runs from the empty state, whose limit is the default; the
+  modular checks (`PureRun lim`, `ImportOk lim`, `LocalOk lim`) are at the run's limit. The
+  theorems of `Verify/Driver/Main.lean` are about `runArgs` at the default configuration, as the
+  README quotes.
+* Cached-only helpers and equations (`mtcBodyI`, `bindersLeafI`, `defeqLazyI_eq`, ...) keep
+  `(mode : CheckMode)`; simulation specs that name a cached function at `.verified` are stated at
+  `(.verified lim)` where the spec lookup cannot match `(CoreConfig.verified lim).mode`.
+* Unit tests: `tests/ConLecheTests/CheckerIOTests.lean` ("MajorConversion"): the specification and
+  the cached twin refuse a literal over the limit, accept one at it, and agree.
+
+**Cost** (`instructions:u`, `--jobs=1`, against master f5224f949): `init-prelude` +0.02 %,
+`grind-ring-5` +0.36 %.  The latter is `refuseBigMajorM` in the loops' fast path (`loopRuleI`),
+nothing else: without that call the two binaries agree.  Written as a pure test it costs the same.
+
+## TASK #690, part 2: the cached core answers where the pure core does
+
+The simulation `ssimC` says that a cached answer is the pure answer. Its converse: the cached core
+fails nowhere the pure core answers. Both are now one walk each.
+
+**The statement** (`Verify/Cached/Complete.lean`):
+
+```lean
+theorem ssimC_complete : SSimC True (.verified lim) eager env (pureFns (.verified lim) eager env)
+    (cachedFns .verified (mkFEnv env) eager)
+```
+
+under `EnvWF env`. Its fields say, from every state with `CSOK`, on
+well-scoped inputs: if the pure entry point answers, the cached one answers, with the same answer and
+`CSOK` kept. Axioms: `propext`, `Classical.choice`, `Quot.sound` (`tests/ConLecheTests/Axioms.lean`).
+
+`whnf`'s loops run specialised; that they answer is part 4.
+
+**The proof idea** (header of `Complete.lean`):
+* Every walk (`DiscC1`–`DiscC5`, `BinderLoopC`) is over a record `G : CoreFns` of pure entry points
+  and a proposition `Tot`: it takes `hG : Tot → Answers (<the pure side over G>)`, and its exception
+  post is `FailsOnly Tot` (`¬Tot`). At `Tot := False` and `G := pureFns` this is the simulation (the
+  exception post is `⊤`, `failsOnly_false`); at `Tot := True` it is completeness. One statement, no copy.
+* The pure core is a least fixed point, so it is below every record that its bodies do not lead out
+  of. `Common` is the pure core restricted to the runs the cached core answers too; it is enough that
+  each body, run over `Common`, answers only where the cached one does. Where the cached core takes a
+  chain of steps at once (`whnf`'s loops), the record to induct on (`CommonS`) also says that the chain
+  ends (`Halts`, `WhnfHalts`, `InferOK`; `Verify/Halts.lean`, `Verify/InferAnswers.lean`).
+* What a walk reads of `G` beyond its answers is `GoodRec G` (`stuckHead`), with the instance
+  `GoodRec.pureFns`.
+* The loops of the comparison (`lazyDeltaReductionI`, `lazyDeltaProjReductionI`) are proved by fixpoint
+  induction on the cached loop for the simulation; for completeness the induction is on the pure loop
+  (the cached loop's bottom approximant fails), so the walks past them take the loops' specification
+  as a hypothesis (`LazyLoopSpec`, `LazySpec`).
+* Two specs said `⊤` for runs that cannot throw: `markHypsM_spec`, `isHotM_ofCheap_spec` are now `⊥`.
+
+**Changed names** (the executable code is untouched: part 2 changes proofs only):
+* `SSimC` takes `Tot` and `G`: `SSimC Tot cfg eager env G r₀`; its fields are triples
+  (`ih.whnf hs hw hG`), not `SimC`s. `SSimCSound cfg eager env r₀` is `SSimC False … (pureFns …) r₀`.
+* `ssimC` keeps its meaning (a cached answer is the pure answer, `CSOK` kept): its type is now
+  `SSimCSound …`, and its fields are triples; `triple_sound (ih.whnf hs hw False.elim)` is the old
+  `(ih.whnf hs rfl hw).triple relEC_inv`. `SSimC.whnfCore_sim`, `whnf_sim`, `infer_sim`, `inferIO_sim`,
+  `defeq_sim`, `defeqE_sim` (`KnotC.lean`) give the old field shape.
+* Gone: `SSimC.*_spec` (the fields serve), `inferLamsC_tail_*` / `inferPisC_tail_*` (one walk over
+  `inferBodyW` / `inferBodyIOW`), the spike files.
+* New helpers (`Grind.lean`): `Answers`, `FailsOnly`, `failsOnly_false`, `triple_sound`,
+  `triple_of_top`, `run_sound`.
+
+**For con-ron**, which uses `ssimC`, `SSimC`, `cachedFns`, `CoreFnsC`, `CSOK`, `PureTablesOK`,
+`PureFill`, `KnotMemosOK`:
+* `ssimC`, `SSimC`: changed, as above.
+* `cachedFns`, `CoreFnsC`: unchanged by part 2 (part 1 changes `litToCtorIfNatI`, see part 1).
+* `CSOK`, `KnotMemosOK`: unchanged by part 2; part 1 made them take `CoreConfig` and gave `CSOK` the
+  field `limit`.
+* `PureTablesOK`, `PureFill`: unchanged.
+
+## TASK #690, part 3 — a loop's body is not normalised by steps that depend on further arguments
+
+**The bug.**  The rule of a specialised recursor, and the value of a hot definition, are
+head-normalised once and used wherever the recursor fires or the definition unfolds, with any number of
+further arguments.  An operation on literals at the head of such a body was computed there, though at
+more arguments than its own the plain loop computes nothing and unfolds the operation.  Let
+`P := Nat.pow 2 (2^40)`, which is refused:
+
+* `Nat.rec (λ _. Nat) (Nat.mul P 0) (λ n ih. ih) 3 7` is `0 7` in the specification and in the plain
+  loop; the specialised loop refused it;
+* so it did `(let x := 1; Nat.rec … 3) 7`, and the loop as a projection at the head of a spine, where
+  the loop is met while the head is normalised alone (`whnfCoreStepI`), so its firing does not even see
+  that there is a further argument.
+
+Found by the attempt to prove that the specialised loops answer where the plain ones do.
+
+**The fix.**  Bodies have a loop of their own, `whnfRuleLoopI`: `whnfCore`, then δ, and never an
+operation on literals at the head (`isPendingLitOp` at `body := true`).  The instance computes or
+unfolds it.  Operands, major premises and scrutinees are whole terms and are reduced as before.
+
+**Every step on a body, at any further arguments `as`** (`t` steps to `t'`: does `t as` step to
+`t' as`?):
+
+* `whnfCoreStepI`: β, ζ, ι (at the recursor's own number of arguments), a projection that fires, the head
+  of a spine by `whnfCore`: yes, they look at a prefix of the spine.  A projection folded into its loop
+  (`foldProjM`, `foldHeadM`) and what is specialised after the normalisation (`specialiseM`) stand for the
+  same term.  A stuck projection keeps its reduced scrutinee, a whole term.
+* `specIotaI`: yes, as ι; its rule is a body again.  The number of further arguments in the rule's key
+  (`ex`) says only under how many of the body's own λs to normalise (`normUnderLamsI`): those of
+  the arguments that are there, so the λs are applied.
+* `unfoldLoopI`: yes, but for an operation on literals at no more than its number of arguments, which is
+  left alone.  A hot definition's value is a body, and `nargs` in its key is as `ex`.
+* `whnfLoopI`: an operation on literals (`Nat.succ`, the binary ones, the byte array ones), its truth
+  values included: **no**.  It is the only one, and `whnfRuleLoopI` has it not.
+* `openMajorView`, `litToCtorIfNatI`, the rescues, the certificates: they are about the major
+  premise, a whole term.
+
+**Alternatives measured** (`instructions:u`, `--jobs=1`, 27 arena performance streams, against the code
+before): this one at most ±0.1 %; making the further arguments variables of the rule: `let-fold` +2.3 %,
+and wrong in the second case; that, and the head of a spine normalised in place: `let-fold` +14 %, others
+to −2.8 %; not normalising under the body's own λs at all: `magma-list-deep-n36` +656 %.
+
+**Can it alter a verdict?**  A wrong accept is excluded by the simulation proof, before and after.
+The old code could refuse or diverge where the plain loop answers, so in principle turn an accept into
+a reject.  In the known cases a value of type `Nat` or `Bool` is applied to an argument: every
+operation on literals has such a result, so any case of this kind is ill-typed.  No declaration
+reaches one: inference types an application's function before anything reduces the application, and
+rejects it there ("function expected"); hence a unit test (`LoopRuleFurther`,
+`tests/ConLecheTests/CheckerIOTests.lean`) and no end-to-end fixture.
+
+**Testing.**  Random terms over `Nat`, functions and pairs (recursors at literal and computed major
+premises, nested loops, `Nat.mul`, `Nat.add` and `Nat.sub`, projections, `let`, refused operands), `whnf` of
+the specification against the cached core with and without specialised loops.Aimed at
+loops whose result gets further arguments, directly or under a `let`, a projection or a redex: 11426
+terms, 7984 with an answer in the specification, 4210 of them through a specialised loop, no
+mismatch (the old code: 332 mismatches in 10596 terms, 3452 through a specialised loop).  Ill-typed in
+general: 7822 terms, 1036 through a specialised loop, no mismatch.  Well-typed: 66000 terms, 10535
+through a specialised loop, no mismatch.  Terms on which the specification itself runs for more than a
+second are left out.
+Not covered: K, structure rescues, indices, rules with certificates.
+
+con-ron, which has ported the loop specialisation, must port the change (`whnfRuleLoopI`,
+`whnfRuleI`, the parameter `body` of `isPendingLitOp` and `unfoldLoopI`).
+
+## TASK #690, part 4 — the specialised loops answer
+
+`ssimC_complete` holds under `EnvWF env` alone.  What part 2 left open was `whnf`: its loops run
+specialised and take other steps than the plain loop, more of them in places (a rule's body is
+normalised under its variables, a projection's scrutinee in place, with δ).  The argument rests on part 3:
+every step of a loop is valid at any further arguments.
+
+**The relation is reduction** (`Verify/HeadRed.lean`).  The loops' relation between a term and its answer
+was "good answers are kept" (`WhnfLe`), which says nothing about termination.  `OpenLe` now says that
+every closed instance of the term *reduces* as the same instance of the answer; that good answers are
+kept follows (`OpenLe.whnfLe`).
+* A loop writes a fired rule as the λ-closed body at its values.  That is no reduct of the redex, but its β
+  contraction is.  So β at the head (`Adm`) is apart from the other steps (`WRed`), and a term reduces as `q`
+  if it reduces to something that `q` is β steps from (`Meets`).  β at the head is deterministic, and every
+  other step can wait for it (`Adm.commute`).
+* A step makes progress (`Prog`) if there is a step on the way that is no β, or if it is β steps alone.
+
+**Termination** (`Stops`).  A term stops if every reduction from it ends, and the specification's nested
+runs answer at every term on the way (`Local`: the ι step at every prefix, the operation on literals, and
+for a projection a term that its scrutinee is a reduct of).  Where `whnf`'s body answers, its term stops
+(`stops_of_body`), what it reduces as stops too (`Stops.meets`), and progress from it comes to an end
+(`Stops.acc`).
+
+**The loops answer** (`good_of_stops`, `Verify/Cached/LoopAns*.lean`).  For a loop term `e` in a state in
+which a recursor is specialised, take a closed instance of `e`, applied to arguments (`Inst`).  If it stops,
+every entry point of the loops answers at `e`:
+* The induction is on the progress of the instance.  Each step of a loop makes progress, or folds a
+  projection, which makes the head of the term shallower (`headSize`).
+* Making a rule or a hot value is a run on its body, whose instance is the reduct of the very redex that
+  asks for it, so it is smaller.
+* A nested run (operand, major premise, scrutinee) is of a term that the specification runs `whnf` on
+  too, or of a reduct of one.  That needs no induction: the record `Common` says of `whnf` that the
+  loops answer at all the term reduces as.
+* One nested run has no counterpart: the loop head-normalises a constructor application with the
+  wrong number of arguments as a major premise.  It is its own normal form (`Leaf`).
+
+Before a recursor is specialised, the loops run as the plain loop does, asking the real `whnf` for a
+scrutinee; there the plain loop's steps are given (`Halts`, `WhnfHalts`; `LoopAnsColdC.lean`).
+
+**The state functions never fail** (`LoopTotalC.lean`).  The one failure written there ("no such
+specialised recursor") needs the two indices to be right.
+
+**For con-ron**: part 4 changes no executable code.  Names: `OpenLe.fire` is `rawFire` with
+`RawFire.fire`; `StepOK`, `ContOK` and `TryOK` say that a step makes progress; `normUnderLams` and the
+stored rules are related by `OpenMeets`.

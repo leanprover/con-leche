@@ -38,6 +38,8 @@ path alone is the theorem's family:
 
 namespace ConLeche.Driver.Compose
 
+variable {lim : Nat}
+
 variable {pins : List NatOpPinSet}
 
 open ConLeche ConLeche.Frontend ConLeche.Frontend.Olean
@@ -56,7 +58,7 @@ theorem compare_sees_isModel (V : Type w) [SetTheory V]
     (edges : ∀ e ∈ Cg, ∀ i ∈ e.2, i.module ∈ Cg.map (·.1) ∧ rk i.module < rk e.1)
     (inj : (Cg.map fun e => rk e.1).Nodup)
     (hhdr : ∀ e ∈ Cg, Frontend.Olean.HdrClosure (⟨C, S, T, D, none, none⟩ : CmpReq).solRoots fs [C, S] e.1)
-    (acc : ∀ M ∈ Cg.map (·.1), ∃ jobs, WorkerAccepted pins
+    (acc : ∀ M ∈ Cg.map (·.1), ∃ jobs, WorkerAccepted lim pins
       (⟨C, S, T, D, none, none⟩ : CmpReq).solRoots fs M jobs (Graph.cmpExtra C S M))
     (hwalk : ∃ jobs, ModelIO.CanGive (chalWalk ⟨C, S, T, D, none, none⟩ jobs) fs none) :
     ∀ fs', FS.AgreeUnder (trustedOr T D) fs fs' →
@@ -135,7 +137,7 @@ theorem compare_no_False (V : Type w) [SetTheory V]
     (edges : ∀ e ∈ Cg, ∀ i ∈ e.2, i.module ∈ Cg.map (·.1) ∧ rk i.module < rk e.1)
     (inj : (Cg.map fun e => rk e.1).Nodup)
     (hhdr : ∀ e ∈ Cg, Frontend.Olean.HdrClosure (⟨C, S, T, D, none, none⟩ : CmpReq).solRoots fs [C, S] e.1)
-    (acc : ∀ M ∈ Cg.map (·.1), ∃ jobs, WorkerAccepted pins
+    (acc : ∀ M ∈ Cg.map (·.1), ∃ jobs, WorkerAccepted lim pins
       (⟨C, S, T, D, none, none⟩ : CmpReq).solRoots fs M jobs (Graph.cmpExtra C S M))
     {m : Name} {c : ConstantInfo}
     (hcl : InClosure (trustedOr T D : Roots) fs #[C] m)
@@ -156,7 +158,7 @@ theorem compare_no_False (V : Type w) [SetTheory V]
     exact (cmp_rank_le good hC edges h2).1
   have hc : moduleConstants (R.look m) fs m c := inModulePart_trims htr hc0
   let i := R.rk m
-  have hok : ∀ j ≤ i, Modular.LocalOk pins R.dev j :=
+  have hok : ∀ j ≤ i, Modular.LocalOk lim pins R.dev j :=
     fun j _ => R.localOk j
   obtain ⟨mm, -⟩ := Model.Modular.modularModels (V := V) (pins := pins) (ConLeche.Model.indTier) hok
   obtain ⟨-, mp, -⟩ := (mm i (by omega)).2
@@ -221,7 +223,7 @@ theorem modular_compare_graph (V : Type w) [SetTheory V]
   obtain ⟨C', S', cj, hc', hs', hcw⟩ := runArgs_cmpModuleT_accept hcm
   obtain rfl : C' = C := Option.some.inj (hc'.symm.trans hc)
   obtain rfl : S' = S := Option.some.inj (hs'.symm.trans hs)
-  refine compare_sees_isModel V (pins := natOpPinSets) (parseModName_safe hc) Cg rk good hC edges
+  refine compare_sees_isModel (lim := maxNatSizeDefault) V (pins := natOpPinSets) (parseModName_safe hc) Cg rk good hC edges
     inj
     hhdr (fun M hM => ?_) ⟨gj, hwalk⟩
   by_cases hMC : M = C'
@@ -300,7 +302,7 @@ theorem modular_compare_graph_no_False (V : Type w) [SetTheory V]
   obtain ⟨C', S', cj, hc', hs', hcw⟩ := runArgs_cmpModuleT_accept hcm
   obtain rfl : C' = C := Option.some.inj (hc'.symm.trans hc)
   obtain rfl : S' = S := Option.some.inj (hs'.symm.trans hs)
-  refine compare_no_False V (pins := natOpPinSets) Cg rk good hC edges inj
+  refine compare_no_False (lim := maxNatSizeDefault) V (pins := natOpPinSets) Cg rk good hC edges inj
     hhdr (fun M hM => ?_) hcl hci hty
   by_cases hMC : M = C'
   · subst hMC

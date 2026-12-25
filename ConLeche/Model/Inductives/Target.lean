@@ -26,6 +26,8 @@ fit the member's index telescope.
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -156,18 +158,18 @@ open Sem SetModel SetTheory Tower
 
 universe w
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {I : IndSig env block raw env₂}
+  {raw : BlockShape} {I : IndSig lim env block raw env₂}
 
 section
 
 variable {M N : Name → List Nat → V} {ψ : Name → Nat} {σ : Nat → V}
 
 /-- The substitution of member applications by their holes. -/
-def replace (I : IndSig env block raw env₂) :=
+def replace (I : IndSig lim env block raw env₂) :=
   nestCanonSub I.p.memberNames (I.p.lps.map .param) I.p.nP
 
 /-- The frame of the parameters `ps` and the holes of the tuple `X`. -/
-noncomputable def frame (I : IndSig env block raw env₂) (M : Name → List Nat → V)
+noncomputable def frame (I : IndSig lim env block raw env₂) (M : Name → List Nat → V)
     (ψ : Name → Nat) (ps : List V) (X : Nat → V) :=
   crestVal ps ((I.datum M).holes ψ ps X)
 

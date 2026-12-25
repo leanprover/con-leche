@@ -40,6 +40,8 @@ public section
 
 namespace ConLeche.Driver
 
+variable {lim : Nat}
+
 open ConLeche ConLeche.Modular ConLeche.Frontend.Olean
 
 theorem PartKey.beq_iff (a b : PartKey) : (a == b) = true ↔ a = b := by

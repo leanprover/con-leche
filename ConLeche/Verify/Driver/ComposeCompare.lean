@@ -26,6 +26,8 @@ public section
 
 namespace ConLeche.Driver.Compose
 
+variable {lim : Nat}
+
 open ConLeche ConLeche.Modular ConLeche.Cached ConLeche.Frontend.Olean
 
 variable {pins : List NatOpPinSet} {sp : Roots} {fs : FS}
@@ -126,9 +128,9 @@ lookup; `dflt` the read of a name outside the closure. -/
     (inj : (C.map fun e => rk e.1).Nodup)
     (plain : ∀ e ∈ C, ∀ i ∈ e.2, Graph.cmpExtra Cn S i.module = #[])
     (acc : ∀ M ∈ C.map (·.1), ∃ jobs,
-      WorkerAccepted pins sp fs M jobs (Graph.cmpExtra Cn S M))
+      WorkerAccepted lim pins sp fs M jobs (Graph.cmpExtra Cn S M))
     (dflt : WorkerRead) :
-    Run pins sp fs where
+    Run lim pins sp fs where
   C := C
   rk := rk
   x := Graph.cmpExtra Cn S
@@ -150,7 +152,7 @@ theorem Run.ofCompare_names (Cn S : Name) (C : List Graph.Node) (rk : Name → N
     (inj : (C.map fun e => rk e.1).Nodup)
     (plain : ∀ e ∈ C, ∀ i ∈ e.2, Graph.cmpExtra Cn S i.module = #[])
     (acc : ∀ M ∈ C.map (·.1), ∃ jobs,
-      WorkerAccepted pins sp fs M jobs (Graph.cmpExtra Cn S M))
+      WorkerAccepted lim pins sp fs M jobs (Graph.cmpExtra Cn S M))
     (dflt : WorkerRead) :
     (Run.ofCompare Cn S C rk good edges inj plain acc dflt).names = C.map (·.1) := rfl
 

@@ -18,6 +18,8 @@ over a closure (`Driver.Compose.Run.ofAccepted`); the closure of the specificati
 
 namespace ConLeche.Driver.Compose
 
+variable {lim : Nat}
+
 variable {pins : List NatOpPinSet}
 
 open ConLeche ConLeche.Frontend ConLeche.Frontend.Olean
@@ -61,7 +63,7 @@ theorem closure_sees_isModel (V : Type w) [SetTheory V]
     (good : ∀ e ∈ C, ModelIO.CanGive (moduleImports sp e.1) fs (.ok e.2))
     (edges : ∀ e ∈ C, ∀ i ∈ e.2, i.module ∈ C.map (·.1) ∧ rk i.module < rk e.1)
     (inj : (C.map fun e => rk e.1).Nodup)
-    (acc : ∀ M ∈ C.map (·.1), ∃ jobs, WorkerAccepted pins sp fs M jobs)
+    (acc : ∀ M ∈ C.map (·.1), ∃ jobs, WorkerAccepted lim pins sp fs M jobs)
     {r : Name} (hr : r ∈ C.map (·.1)) :
     (∀ m, InClosure sp fs #[r] m → ∃ d, ViewOf sp fs m d) ∧
     (∀ m m' p, InClosure sp fs #[r] m → Loads sp fs m m' p → ∃ d, PartOf sp fs m' p d) ∧
@@ -113,7 +115,7 @@ theorem modular_sees_graph (V : Type w) [SetTheory V]
   obtain ⟨C, rk, good, hroots, edges, inj, hhdr⟩ :=
     Graph.checkGraphG_ok rfl (fun _ h => h) (fun _ _ h => by simp at h) hg
   replace good := fun e he => (good e he).plain
-  refine closure_sees_isModel V (pins := natOpPinSets) C rk good edges inj
+  refine closure_sees_isModel (lim := maxNatSizeDefault) V (pins := natOpPinSets) C rk good edges inj
     (fun M hM => ?_) (hroots r List.mem_cons_self)
   obtain ⟨e, he, rfl⟩ := List.mem_map.1 hM
   obtain ⟨root', hp, _, _, hw⟩ := hwork e.1 (hhdr e he)

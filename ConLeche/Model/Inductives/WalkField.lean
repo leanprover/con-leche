@@ -24,6 +24,8 @@ the recursors' field induction (`InductLeaf.lean`, `InductFieldRec.lean`) use it
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe u
@@ -34,11 +36,11 @@ variable {V : Type u} {E : Env} {M : Name → List Nat → V} {ψ : Name → Nat
 
 /-- **The whnf step reads alike**: the reduct is framed at `d`, and wherever `e` is placed and
 well denoted, the reduct reads as `e` and is placed and well denoted too. -/
-theorem whnf_eval (wf : EnvWF E) (claims : HarvestClaims E M ψ)
-    (h : (pureOps .verified).whnf E d e = .ok w) (fr : Frame d e) :
+theorem whnf_eval (wf : EnvWF E) (claims : HarvestClaims lim E M ψ)
+    (h : (pureOps (.verified lim)).whnf E d e = .ok w) (fr : Frame d e) :
     Frame d w ∧ ∀ {σ}, FvarsOk M ψ σ e → WellDenotedTy M ψ σ ρ₀ e →
       eval M ψ σ ρ₀ e = eval M ψ σ ρ₀ w ∧ FvarsOk M ψ σ w ∧ WellDenotedTy M ψ σ ρ₀ w := by
-  have sub := whnf_fvarLeaves wf (show whnf .verified false E d e = .ok w from h)
+  have sub := whnf_fvarLeaves wf (show whnf (.verified lim) false E d e = .ok w from h)
   refine ⟨⟨whnf_WScoped wf h fr.1, whnf_looseBVars wf h fr.2.1,
     fun l hl => fr.2.2 _ (sub _ hl)⟩, fun {σ} ok wd => ?_⟩
   have ⟨den, eq⟩ := claims.whnf h fr σ ok wd.1 wd.2.ne_pt
@@ -61,48 +63,48 @@ applied to hole-free indices at the hole's arity (`hole`, at a non-ordinary kind
 container instance `C.{us} (ds ++ is)` of an inductive outside the block, with hole-free
 indices, parameters scoped by the ancestor frames, and a recorded frame derivation among the
 subtrees `ts` (`nested`). -/
-inductive FieldLeaf (E : Env) (ctx : NestCtx) (prog : List NestHole) (ts : List PosTree)
+inductive FieldLeaf (lim : Nat) (E : Env) (ctx : NestCtx) (prog : List NestHole) (ts : List PosTree)
     (w : Expr) : NestFieldKind → Prop where
   | ordinary : w.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = false →
-    FieldLeaf E ctx prog ts w .ordinary
+    FieldLeaf lim E ctx prog ts w .ordinary
   | hole {i ty h k} : k ≠ .ordinary → w.getAppFn = .fvar i ty →
     nestHoleAt ctx prog i = some h → w.getAppArgs.length = h.nIdx →
     (∀ x ∈ w.getAppArgs, x.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = false) →
-    FieldLeaf E ctx prog ts w k
+    FieldLeaf lim E ctx prog ts w k
   | nested {b n us np ni L cty grp anc kids} :
     w.getAppFn = .const n us → ctx.names.contains n = false → n ≠ quotName →
     nestContainer ctx n = some (np, L) → w.getAppArgs.length = np + ni →
-    nestInstType (m := CheckM) ctx (pureOps .verified) E (ctx.hiAt prog.length)
+    nestInstType (m := CheckM) ctx (pureOps (.verified lim)) E (ctx.hiAt prog.length)
       ⟨n, us, w.getAppArgs.take np⟩ = .ok (ni, cty) →
     (∀ x ∈ w.getAppArgs.drop np, x.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = false) →
     (anc = prog ∨ anc = []) →
     (∀ x ∈ w.getAppArgs.take np, x.bvarB = 0 ∧ Expr.WScoped (ctx.hiAt anc.length) x) →
     n ∈ grp.map (·.1) → PosTree.node prog anc ⟨n, us, w.getAppArgs.take np⟩ grp kids ∈ ts →
-    PosD (pureOps .verified) E ctx (.frame anc us (w.getAppArgs.take np) grp) kids →
-    FieldLeaf E ctx prog ts w (.nested b)
+    PosD (pureOps (.verified lim)) E ctx (.frame anc us (w.getAppArgs.take np) grp) kids →
+    FieldLeaf lim E ctx prog ts w (.nested b)
 
 /-- **A walked field** `e` at the level `d`, of kind `k`, with the normal form
 `closeTelescope bs d w`: the domains `bs` mention no member and no hole, `w` is a leaf, both
 are framed at their levels, and wherever `e` is placed and well denoted it reads as the
 function space over the opened domains into `w`, with `w` placed and well denoted at every
 fit of the domains. -/
-inductive FieldRead (E : Env) (M : Name → List Nat → V) (ψ : Name → Nat)
+inductive FieldRead (lim : Nat) (E : Env) (M : Name → List Nat → V) (ψ : Name → Nat)
     (ctx : NestCtx) (prog : List NestHole) (ts : List PosTree)
     (d : Nat) (e : Expr) (k : NestFieldKind) : Expr → Prop where
   | intro {bs w} : (∀ x ∈ bs, Expr.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) x = false) →
-    FieldLeaf E ctx prog ts w k →
+    FieldLeaf lim E ctx prog ts w k →
     (∀ (i : Nat) b, bs[i]? = some b → Frame (d + i) b) → Frame (d + bs.length) w →
     (∀ {σ}, FvarsOk M ψ σ e → WellDenotedTy M ψ σ ρ₀ e →
       eval M ψ σ ρ₀ e = piTele (openTele M ψ ρ₀ σ d bs)
         (fun ys => eval M ψ (setFs σ d ys) ρ₀ w) ∧
       ∀ ys, FitsS (openTele M ψ ρ₀ σ d bs) ys →
         FvarsOk M ψ (setFs σ d ys) w ∧ WellDenotedTy M ψ (setFs σ d ys) ρ₀ w) →
-    FieldRead E M ψ ctx prog ts d e k (closeTelescope bs d w)
+    FieldRead lim E M ψ ctx prog ts d e k (closeTelescope bs d w)
 
 /-- A leaf reached by one whnf step is a walked field without domains. -/
-theorem FieldRead.leaf (wf : EnvWF E) (claims : HarvestClaims E M ψ)
-    (h : (pureOps .verified).whnf E d e = .ok w) (fr : Frame d e)
-    (leaf : FieldLeaf E ctx prog ts w k) : FieldRead E M ψ ctx prog ts d e k w := by
+theorem FieldRead.leaf (wf : EnvWF E) (claims : HarvestClaims lim E M ψ)
+    (h : (pureOps (.verified lim)).whnf E d e = .ok w) (fr : Frame d e)
+    (leaf : FieldLeaf lim E ctx prog ts w k) : FieldRead lim E M ψ ctx prog ts d e k w := by
   have ⟨fw, read⟩ := whnf_eval wf claims h fr
   refine .intro (bs := []) (by simp) leaf (by simp) fw (fun ok wd => ⟨(read ok wd).1, ?_⟩)
   intro ys hy
@@ -110,9 +112,9 @@ theorem FieldRead.leaf (wf : EnvWF E) (claims : HarvestClaims E M ψ)
   exact (read ok wd).2
 
 /-- **The derivation's `field` judgment gives a walked field.** -/
-theorem fieldRead (wf : EnvWF E) (claims : HarvestClaims E M ψ)
-    (h : PosD (pureOps .verified) E ctx (.field prog d kb e k nd) ts) (fr : Frame d e) :
-    FieldRead E M ψ ctx prog ts d e k nd := by
+theorem fieldRead (wf : EnvWF E) (claims : HarvestClaims lim E M ψ)
+    (h : PosD (pureOps (.verified lim)) E ctx (.field prog d kb e k nd) ts) (fr : Frame d e) :
+    FieldRead lim E M ψ ctx prog ts d e k nd := by
   generalize he : PosJ.field prog d kb e k nd = j at h
   induction h generalizing prog d kb e k nd with
   | const hw free =>

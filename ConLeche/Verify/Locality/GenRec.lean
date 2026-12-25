@@ -17,6 +17,8 @@ from do (`ScGen`), so its checks run alike.
 
 namespace ConLeche.Verify
 
+variable {lim : Nat}
+
 open ConLeche
 
 variable {N : Name → Prop} {env₁ env₂ : Env}
@@ -219,8 +221,8 @@ include hx
 
 theorem targetParamsDefEq_sim (d : Nat) {absM : Expr → Expr} (ha : ∀ e, Sc N e → Sc N (absM e))
     {pfvs : List Expr} (hp : ScAll N pfvs) : ∀ {as bs : List Expr}, ScAll N as → ScAll N bs →
-    Sim TT (targetParamsDefEq (pureOps .verified) env₂ d absM pfvs as bs)
-      (targetParamsDefEq (pureOps .verified) env₁ d absM pfvs as bs)
+    Sim TT (targetParamsDefEq (pureOps (.verified lim)) env₂ d absM pfvs as bs)
+      (targetParamsDefEq (pureOps (.verified lim)) env₁ d absM pfvs as bs)
   | [], [], _, _ => by simp only [targetParamsDefEq]; exact Sim.pure trivial
   | [], _ :: _, _, _ => by simp only [targetParamsDefEq]; exact Sim.pure trivial
   | _ :: _, [], _, _ => by simp only [targetParamsDefEq]; exact Sim.pure trivial
@@ -239,8 +241,8 @@ theorem targetParamsDefEq_sim (d : Nat) {absM : Expr → Expr} (ha : ∀ e, Sc N
 
 theorem targetClassMatch_sim (p : BlockShape) {tys pfvs ds eds : List Expr} (ht : ScAll N tys)
     (hp : ScAll N pfvs) (us : List Level) (hd : ScAll N ds) (ls : List Level) (he : ScAll N eds) :
-    Sim TT (targetClassMatch (pureOps .verified) env₂ p tys pfvs us ds ls eds)
-      (targetClassMatch (pureOps .verified) env₁ p tys pfvs us ds ls eds) := by
+    Sim TT (targetClassMatch (pureOps (.verified lim)) env₂ p tys pfvs us ds ls eds)
+      (targetClassMatch (pureOps (.verified lim)) env₁ p tys pfvs us ds ls eds) := by
   unfold targetClassMatch
   split
   · exact targetParamsDefEq_sim hx _ (fun _ h => sc_targetAbs (sc_targetHoles ht _) h) hp hd he
@@ -249,8 +251,8 @@ theorem targetClassMatch_sim (p : BlockShape) {tys pfvs ds eds : List Expr} (ht 
 theorem targetMajorNfs_sim (p : BlockShape) {tys pfvs ds : List Expr} (ht : ScAll N tys)
     (hp : ScAll N pfvs) (us : List Level) (hd : ScAll N ds) (cs : List (ConstantVal × Nat)) :
     ∀ {es : List NestCtorNf}, (∀ e ∈ es, ScNf N e) →
-    Sim (fun r => ∀ e ∈ r, ScNf N e) (targetMajorNfs (pureOps .verified) env₂ p tys pfvs us ds cs es)
-      (targetMajorNfs (pureOps .verified) env₁ p tys pfvs us ds cs es)
+    Sim (fun r => ∀ e ∈ r, ScNf N e) (targetMajorNfs (pureOps (.verified lim)) env₂ p tys pfvs us ds cs es)
+      (targetMajorNfs (pureOps (.verified lim)) env₁ p tys pfvs us ds cs es)
   | [], _ => Sim.pure fun _ h => nomatch h
   | e :: es, h => by
     have h1 := h e List.mem_cons_self
@@ -268,8 +270,8 @@ theorem classesNfs_sim (p : BlockShape) {tys : List Expr} (ht : ScAll N tys)
     {tbl : List NestCtorNf} (hb : ∀ e ∈ tbl, ScNf N e) : ∀ {Ms : List TargetMajor},
     (∀ M ∈ Ms, ScMajor N M) →
     Sim (fun r => r.length = Ms.length ∧ ∀ M ∈ r, ScMajor N M)
-      (classesNfs (pureOps .verified) env₂ p tys tbl Ms)
-      (classesNfs (pureOps .verified) env₁ p tys tbl Ms)
+      (classesNfs (pureOps (.verified lim)) env₂ p tys tbl Ms)
+      (classesNfs (pureOps (.verified lim)) env₁ p tys tbl Ms)
   | [], _ => Sim.pure ⟨rfl, fun _ h => nomatch h⟩
   | M :: Ms, h => by
     have hM := h M List.mem_cons_self
@@ -284,8 +286,8 @@ theorem classesNfs_sim (p : BlockShape) {tys : List Expr} (ht : ScAll N tys)
 theorem targetK53_sim (p : BlockShape) {tys : List Expr} (ht : ScAll N tys) {Mc : TargetMajor}
     (hd : ScAll N Mc.ds) (hp : ScAll N Mc.pfvs) (tele : List Expr) (dom : Expr) {f : Expr}
     (hf : Sc N f) :
-    Sim TT (targetK53 (pureOps .verified) env₂ p tys Mc tele dom f)
-      (targetK53 (pureOps .verified) env₁ p tys Mc tele dom f) := by
+    Sim TT (targetK53 (pureOps (.verified lim)) env₂ p tys Mc tele dom f)
+      (targetK53 (pureOps (.verified lim)) env₁ p tys Mc tele dom f) := by
   unfold targetK53
   split
   · exact Sim.pure trivial
@@ -299,8 +301,8 @@ theorem targetK53_sim (p : BlockShape) {tys : List Expr} (ht : ScAll N tys) {Mc 
 theorem classNodesAgree_sim (p : BlockShape) {tys : List Expr} (ht : ScAll N tys) {Mc : TargetMajor}
     (hd : ScAll N Mc.ds) (hp : ScAll N Mc.pfvs) (tele : List Expr) (leaf : Expr) {fvs : List Expr}
     (hf : ScAll N fvs) (i : Nat) (ctor : Name) : ∀ {es : List NestCtorNf}, (∀ e ∈ es, ScNf N e) →
-    Sim TT (classNodesAgree (pureOps .verified) env₂ p tys Mc tele leaf fvs i ctor es)
-      (classNodesAgree (pureOps .verified) env₁ p tys Mc tele leaf fvs i ctor es)
+    Sim TT (classNodesAgree (pureOps (.verified lim)) env₂ p tys Mc tele leaf fvs i ctor es)
+      (classNodesAgree (pureOps (.verified lim)) env₁ p tys Mc tele leaf fvs i ctor es)
   | [], _ => Sim.unit
   | e :: es, h => by
     simp only [classNodesAgree]
@@ -321,8 +323,8 @@ theorem classNodesAgree_sim (p : BlockShape) {tys : List Expr} (ht : ScAll N tys
 theorem classFieldsAgree_sim (p : BlockShape) {tys : List Expr} (ht : ScAll N tys)
     {Ms : List TargetMajor} (hM : ∀ M ∈ Ms, ScMajor N M) {fvs : List Expr} (hf : ScAll N fvs)
     (ctor : Name) {E : List NestCtorNf} (hE : ∀ e ∈ E, ScNf N e) : ∀ (i : Nat) (ks : List ClassField),
-    Sim TT (classFieldsAgree (pureOps .verified) env₂ p tys Ms fvs ctor E i ks)
-      (classFieldsAgree (pureOps .verified) env₁ p tys Ms fvs ctor E i ks)
+    Sim TT (classFieldsAgree (pureOps (.verified lim)) env₂ p tys Ms fvs ctor E i ks)
+      (classFieldsAgree (pureOps (.verified lim)) env₁ p tys Ms fvs ctor E i ks)
   | _, [] => Sim.unit
   | i, .ordinary :: ks => classFieldsAgree_sim p ht hM hf ctor hE (i + 1) ks
   | i, .recursive t tele :: ks => by
@@ -341,8 +343,8 @@ theorem classFieldsAgree_sim (p : BlockShape) {tys : List Expr} (ht : ScAll N ty
 theorem classCtorOf_sim (p : BlockShape) {tys : List Expr} (ht : ScAll N tys) (rd : ClassRead)
     {Ms : List TargetMajor} (hM : ∀ M ∈ Ms, ScMajor N M) (c : Nat) {ctor : ConstantVal × Nat}
     (hc : ScCV N ctor.1) :
-    Sim (ScClassCtor N) (classCtorOf (pureOps .verified) env₂ p tys rd Ms c ctor)
-      (classCtorOf (pureOps .verified) env₁ p tys rd Ms c ctor) := by
+    Sim (ScClassCtor N) (classCtorOf (pureOps (.verified lim)) env₂ p tys rd Ms c ctor)
+      (classCtorOf (pureOps (.verified lim)) env₁ p tys rd Ms c ctor) := by
   have hMc : ScAll N (Ms.getD c default).ds ∧ ∀ e ∈ (Ms.getD c default).nfs, ScNf N e := by
     rw [List.getD_eq_getElem?_getD]
     cases hc : Ms[c]? with
@@ -369,8 +371,8 @@ theorem classCtorOf_sim (p : BlockShape) {tys : List Expr} (ht : ScAll N tys) (r
 theorem classCtorsOf_sim (p : BlockShape) {tys : List Expr} (ht : ScAll N tys) (rd : ClassRead)
     {Ms : List TargetMajor} (hM : ∀ M ∈ Ms, ScMajor N M) (c : Nat) :
     ∀ {cs : List (ConstantVal × Nat)}, ScCtors N cs →
-    Sim (fun r => ∀ x ∈ r, ScClassCtor N x) (classCtorsOf (pureOps .verified) env₂ p tys rd Ms c cs)
-      (classCtorsOf (pureOps .verified) env₁ p tys rd Ms c cs)
+    Sim (fun r => ∀ x ∈ r, ScClassCtor N x) (classCtorsOf (pureOps (.verified lim)) env₂ p tys rd Ms c cs)
+      (classCtorsOf (pureOps (.verified lim)) env₁ p tys rd Ms c cs)
   | [], _ => Sim.pure fun _ h => nomatch h
   | a :: cs, h => by
     have ⟨ha, hcs⟩ := scCtors_cons.mp h
@@ -385,8 +387,8 @@ theorem classesCtors_sim (p : BlockShape) {tys : List Expr} (ht : ScAll N tys) (
     {Ms : List TargetMajor} (hM : ∀ M ∈ Ms, ScMajor N M) : ∀ (c : Nat) {Ms' : List TargetMajor},
     (∀ M ∈ Ms', ScMajor N M) →
     Sim (fun r => ∀ xs ∈ r, ∀ x ∈ xs, ScClassCtor N x)
-      (classesCtors (pureOps .verified) env₂ p tys rd Ms c Ms')
-      (classesCtors (pureOps .verified) env₁ p tys rd Ms c Ms')
+      (classesCtors (pureOps (.verified lim)) env₂ p tys rd Ms c Ms')
+      (classesCtors (pureOps (.verified lim)) env₁ p tys rd Ms c Ms')
   | _, [], _ => Sim.pure fun _ h => nomatch h
   | c, M :: Ms', h => by
     simp only [classesCtors]
@@ -399,8 +401,8 @@ theorem classesCtors_sim (p : BlockShape) {tys : List Expr} (ht : ScAll N tys) (
 
 theorem classFormerTy_sim {fs : List ConstantVal} (hfs : ∀ cv ∈ fs, Sc N cv.type) {M : TargetMajor}
     (hM : ScMajor N M) :
-    Sim (Sc N) (classFormerTy (pureOps .verified) (mkFEnv env₂) fs M)
-      (classFormerTy (pureOps .verified) (mkFEnv env₁) fs M) := by
+    Sim (Sc N) (classFormerTy (pureOps (.verified lim)) (mkFEnv env₂) fs M)
+      (classFormerTy (pureOps (.verified lim)) (mkFEnv env₁) fs M) := by
   unfold classFormerTy
   split
   · rename_i t _
@@ -420,8 +422,8 @@ theorem classFormerTy_sim {fs : List ConstantVal} (hfs : ∀ cv ∈ fs, Sc N cv.
 /-! ## The recursors' types and rules -/
 
 theorem classConstOk_sim {cv : ConstantVal} (h : ScCV N cv) :
-    Sim TT (classConstOk (pureOps .verified) (mkFEnv env₂) cv)
-      (classConstOk (pureOps .verified) (mkFEnv env₁) cv) := by
+    Sim TT (classConstOk (pureOps (.verified lim)) (mkFEnv env₂) cv)
+      (classConstOk (pureOps (.verified lim)) (mkFEnv env₁) cv) := by
   unfold classConstOk
   simp only [constsResolveF_eq, mkFEnv_find?, hx.find h.1, constsResolve_ext hx h.2, mkFEnv_env]
   sim
@@ -431,8 +433,8 @@ theorem classConstOk_sim {cv : ConstantVal} (h : ScCV N cv) :
 theorem classRecTyOk_sim {g : ClassGen} (hg : ScGen N g) (k : Nat) {rc : RecShape}
     (hrc : ScRec N rc) {cvRi : ConstantVal} (hi : Sc N cvRi.type) {c : Nat}
     (hc : c < g.cls.length) :
-    Sim (ScCV N) (classRecTyOk (pureOps .verified) (mkFEnv env₂) g k rc cvRi c)
-      (classRecTyOk (pureOps .verified) (mkFEnv env₁) g k rc cvRi c) := by
+    Sim (ScCV N) (classRecTyOk (pureOps (.verified lim)) (mkFEnv env₂) g k rc cvRi c)
+      (classRecTyOk (pureOps (.verified lim)) (mkFEnv env₁) g k rc cvRi c) := by
   unfold classRecTyOk classRecTyCheck
   sim
   rename_i gty hgty
@@ -445,8 +447,8 @@ theorem classRecTyOk_sim {g : ClassGen} (hg : ScGen N g) (k : Nat) {rc : RecShap
 theorem classRecTysOk_sim {g : ClassGen} (hg : ScGen N g) (k : Nat) : ∀ {rcs : List RecShape}
     {cvs : List ConstantVal} {cs : List Nat}, (∀ rc ∈ rcs, ScRec N rc) → (∀ cv ∈ cvs, Sc N cv.type) →
     (∀ c ∈ cs, c < g.cls.length) →
-    Sim (fun r => ∀ cv ∈ r, ScCV N cv) (classRecTysOk (pureOps .verified) (mkFEnv env₂) g k rcs cvs cs)
-      (classRecTysOk (pureOps .verified) (mkFEnv env₁) g k rcs cvs cs)
+    Sim (fun r => ∀ cv ∈ r, ScCV N cv) (classRecTysOk (pureOps (.verified lim)) (mkFEnv env₂) g k rcs cvs cs)
+      (classRecTysOk (pureOps (.verified lim)) (mkFEnv env₁) g k rcs cvs cs)
   | [], _, _, _, _, _ => by simp only [classRecTysOk]; exact Sim.pure fun _ h => nomatch h
   | _ :: _, [], _, _, _, _ => by simp only [classRecTysOk]; exact SimR.err
   | _ :: _, _ :: _, [], _, _, _ => by simp only [classRecTysOk]; exact SimR.err
@@ -474,8 +476,8 @@ theorem Agree.consBlockRecsBare (p : BlockShape) : ∀ (m : Nat) {cvs : List (Co
 
 theorem classRuleOk_sim {envR₁ envR₂ : Env} (hR : Agree N envR₁ envR₂) (cvR : ConstantVal) (n : Nat)
     {gen : Expr} (hg : Sc N gen) :
-    Sim (Sc N) (classRuleOk (pureOps .verified) (mkFEnv env₂) (mkFEnv envR₂) cvR n gen)
-      (classRuleOk (pureOps .verified) (mkFEnv env₁) (mkFEnv envR₁) cvR n gen) := by
+    Sim (Sc N) (classRuleOk (pureOps (.verified lim)) (mkFEnv env₂) (mkFEnv envR₂) cvR n gen)
+      (classRuleOk (pureOps (.verified lim)) (mkFEnv env₁) (mkFEnv envR₁) cvR n gen) := by
   unfold classRuleOk classRuleCheck
   simp only [constsResolveF_eq, constsResolve_ext hR hg, mkFEnv_env]
   refine SimR.bind (P := TT) ?_ fun _ _ => Sim.pure hg
@@ -492,8 +494,8 @@ theorem classRuleOk_sim {envR₁ envR₂ : Env} (hR : Agree N envR₁ envR₂) (
 theorem classRulesOk_sim {envR₁ envR₂ : Env} (hR : Agree N envR₁ envR₂) {g : ClassGen}
     (hg : ScGen N g) {recOf : Nat → Option Name} (hr : ∀ t n, recOf t = some n → N n)
     (cvR : ConstantVal) (c : Nat) : ∀ {xs : List ClassCtor}, (∀ x ∈ xs, ScClassCtor N x) →
-    Sim (ScAll N) (classRulesOk (pureOps .verified) (mkFEnv env₂) (mkFEnv envR₂) g recOf cvR c xs)
-      (classRulesOk (pureOps .verified) (mkFEnv env₁) (mkFEnv envR₁) g recOf cvR c xs)
+    Sim (ScAll N) (classRulesOk (pureOps (.verified lim)) (mkFEnv env₂) (mkFEnv envR₂) g recOf cvR c xs)
+      (classRulesOk (pureOps (.verified lim)) (mkFEnv env₁) (mkFEnv envR₁) g recOf cvR c xs)
   | [], _ => Sim.pure scAll_nil
   | x :: xs, h => by
     simp only [classRulesOk]
@@ -511,8 +513,8 @@ theorem classRecsRulesOk_sim {envR₁ envR₂ : Env} (hR : Agree N envR₁ envR�
     (hg : ScGen N g) {recOf : Nat → Option Name} (hr : ∀ t n, recOf t = some n → N n) :
     ∀ {cvs : List ConstantVal} {cs : List Nat}, (∀ cv ∈ cvs, ScCV N cv) →
     Sim (fun r => ∀ t ∈ r, ScOut N t)
-      (classRecsRulesOk (pureOps .verified) (mkFEnv env₂) (mkFEnv envR₂) g recOf cvs cs)
-      (classRecsRulesOk (pureOps .verified) (mkFEnv env₁) (mkFEnv envR₁) g recOf cvs cs)
+      (classRecsRulesOk (pureOps (.verified lim)) (mkFEnv env₂) (mkFEnv envR₂) g recOf cvs cs)
+      (classRecsRulesOk (pureOps (.verified lim)) (mkFEnv env₁) (mkFEnv envR₁) g recOf cvs cs)
   | [], _, _ => by simp only [classRecsRulesOk]; exact Sim.pure fun _ h => nomatch h
   | _ :: _, [], _ => by simp only [classRecsRulesOk]; exact Sim.pure fun _ h => nomatch h
   | cv :: cvs, c :: cs, h => by
@@ -525,8 +527,8 @@ theorem classRecsRulesOk_sim {envR₁ envR₂ : Env} (hR : Agree N envR₁ envR�
     · exact hxs t ht
 
 theorem classStreamRecs_sim : ∀ {rcs : List RecShape}, (∀ rc ∈ rcs, ScRec N rc) →
-    Sim (fun r => ∀ cv ∈ r, Sc N cv.type) (classStreamRecs (pureOps .verified) (mkFEnv env₂) rcs)
-      (classStreamRecs (pureOps .verified) (mkFEnv env₁) rcs)
+    Sim (fun r => ∀ cv ∈ r, Sc N cv.type) (classStreamRecs (pureOps (.verified lim)) (mkFEnv env₂) rcs)
+      (classStreamRecs (pureOps (.verified lim)) (mkFEnv env₁) rcs)
   | [], _ => Sim.pure fun _ h => nomatch h
   | rc :: rcs, h => by
     have h1 := h rc List.mem_cons_self
@@ -555,8 +557,8 @@ theorem genRecCheck_sim {p : BlockShape} (hp : ∀ ms ∈ p.members, ScMember N 
     (hrd : classRead p.nP f p.recs = some rd) {Ms : List TargetMajor}
     (hl : Ms.length = rd.classes.length) (hM : ∀ M ∈ Ms, ScMajor N M) (block : List ConstantInfo) :
     Sim (fun r => ∀ t ∈ r, ScOut N t)
-      (genRecCheck (pureOps .verified) (mkFEnv env₂) p nb params tbl rd Ms block)
-      (genRecCheck (pureOps .verified) (mkFEnv env₁) p nb params tbl rd Ms block) := by
+      (genRecCheck (pureOps (.verified lim)) (mkFEnv env₂) p nb params tbl rd Ms block)
+      (genRecCheck (pureOps (.verified lim)) (mkFEnv env₁) p nb params tbl rd Ms block) := by
   have hfs : ∀ cv ∈ p.formers, Sc N cv.type := fun cv hcv => by
     obtain ⟨ms, hms, rfl⟩ := List.mem_map.mp hcv
     exact (hp ms hms).1.2

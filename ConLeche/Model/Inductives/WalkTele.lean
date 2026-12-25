@@ -27,6 +27,8 @@ mentions a non-ordinary field.  `walkLift` and the recursors' field induction
 
 namespace ConLeche.Model
 
+variable {lim : Nat}
+
 universe u
 
 section
@@ -35,7 +37,7 @@ variable {E : Env} {ctx : NestCtx} {prog : List NestHole} {ts : List PosTree} {b
   {j : Nat} {e : Expr} {res : Expr} {ks : List NestFieldKind} {nds : List Expr}
 
 /-- The walk records one normal form per field, and the telescope has `n` binders. -/
-theorem posD_tele_length (h : PosD (pureOps .verified) E ctx (.tele prog base n j e ks nds res) ts) :
+theorem posD_tele_length (h : PosD (pureOps (.verified lim)) E ctx (.tele prog base n j e ks nds res) ts) :
     nds.length = n ∧ (e.stripPis n).isSome = true := by
   induction n generalizing j e ks nds ts with
   | zero => cases h; exact ⟨rfl, rfl⟩
@@ -143,11 +145,11 @@ variable {V : Type u} [SetTheory V] {E : Env} {M : Name → List Nat → V}
 
 /-- Field `i`, read at a fit of the first `i` fields: its walked field, and its opened type
 reads as the telescope's `i`-th domain. -/
-theorem walkPrefix (wf : EnvWF E) (claims : HarvestClaims E M ψ)
-    (h : PosD (pureOps .verified) E ctx (.tele prog base n j e ks nds res) ts)
+theorem walkPrefix (wf : EnvWF E) (claims : HarvestClaims lim E M ψ)
+    (h : PosD (pureOps (.verified lim)) E ctx (.tele prog base n j e ks nds res) ts)
     (fr : Frame (base + j) e) (hi : i < n) :
     ∃ a k nd us, ks[i]? = some k ∧ nds[i]? = some nd ∧ (∀ t ∈ us, t ∈ ts) ∧
-      FieldRead E M ψ ctx prog us (base + j + i) a k nd ∧
+      FieldRead lim E M ψ ctx prog us (base + j + i) a k nd ∧
       ∀ {σ fs}, FvarsOk M ψ σ e → WellDenotedTy M ψ σ ρ₀ e →
         FitsS (evalTele M ψ σ i ρ₀ e) fs →
         let τ := setFs σ (base + j) fs
@@ -198,11 +200,11 @@ theorem walkPrefix (wf : EnvWF E) (claims : HarvestClaims E M ψ)
 (`FieldRead`); and at every fit `fs` of the telescope, the opened field type `a` is placed and
 well denoted at the valuation with the earlier fields at the levels `base + j ..`, and
 contains `fs[i]`. -/
-theorem walkTele (wf : EnvWF E) (claims : HarvestClaims E M ψ)
-    (h : PosD (pureOps .verified) E ctx (.tele prog base n j e ks nds res) ts)
+theorem walkTele (wf : EnvWF E) (claims : HarvestClaims lim E M ψ)
+    (h : PosD (pureOps (.verified lim)) E ctx (.tele prog base n j e ks nds res) ts)
     (fr : Frame (base + j) e) (hi : i < n) :
     ∃ a k nd us, ks[i]? = some k ∧ nds[i]? = some nd ∧ (∀ t ∈ us, t ∈ ts) ∧
-      FieldRead E M ψ ctx prog us (base + j + i) a k nd ∧
+      FieldRead lim E M ψ ctx prog us (base + j + i) a k nd ∧
       ∀ {σ fs}, FvarsOk M ψ σ e → WellDenotedTy M ψ σ ρ₀ e →
         FitsS (evalTele M ψ σ n ρ₀ e) fs →
         let τ := setFs σ (base + j) (fs.take i)

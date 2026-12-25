@@ -23,6 +23,8 @@ the lfp record's `LfpCtorPars` (`Stored.ctorPars`).
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetTheory SetModel Tower
 
 universe w
@@ -54,7 +56,7 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
 
 section
 
-variable {raw : BlockShape} (I : IndSig env block raw env₂)
+variable {raw : BlockShape} (I : IndSig lim env block raw env₂)
 
 /-- The formers' environment is `env` with the formers pushed. -/
 theorem envFormers : I.E = env.pushDelta (blockFormers I.p (blockIsRec I.p)) [] := by
@@ -187,7 +189,7 @@ end
 
 section
 
-variable {raw : BlockShape} {I : IndSig env block raw env₂}
+variable {raw : BlockShape} {I : IndSig lim env block raw env₂}
 
 /-- `TeleEq` is transitive. -/
 theorem teleTrans {n : Nat} {S T U : TeleS V n} (h : TeleEq S T) (g : TeleEq T U) :
@@ -228,7 +230,7 @@ theorem Stored.domainsAt {N : Name → List Nat → V} (a : EnvModel V I.E)
   have cr := (checkConstantVal_typeWF h.1.2).2.2.1
   refine ⟨⟨(WD_congr_M ag ρ₀ cr).mp wd.1, ?_⟩, ?_⟩
   · rw [← eval_congr_M ag ρ₀ cr]; exact wd.2
-  have he := teleEq_of_defEq_domains (harvestClaims a.normalize a.normalize_offBase ψ)
+  have he := teleEq_of_defEq_domains (harvestClaims (lim := lim) a.normalize a.normalize_offBase ψ)
       (checkConstantVal_closed h.1.2)
     (checkConstantVal_closed cv) wd.1
     ((WD_congr_M pre ρ₀ resolved).mp (checkedType m off cv ψ).1) oa ob (checkStructDomsAt_inv doms)

@@ -25,6 +25,8 @@ are each other's mates (`recordMates`), and the justification's cone follows a n
 
 namespace ConLeche.Model.Solution
 
+variable {lim : Nat}
+
 open ConLeche ConLeche.Cached ConLeche.Model ConLeche.Model.Modular ConLeche.Verify
 open ConLeche.Semantics
 
@@ -110,12 +112,12 @@ theorem stream_ctors {L : List Declaration} {d : Name} {cv : ConstantVal} {caps 
 /-! ## The fold -/
 
 /-- **The input's fold, with the solution** (see the module docstring). -/
-theorem sideFold (hind : IndTier V) {JS : Solution} {envS Ef : Env} (hJ : JS.idx = mkFEnv envS)
+theorem sideFold (hind : IndTier lim V) {JS : Solution} {envS Ef : Env} (hJ : JS.idx = mkFEnv envS)
     (mS : EnvModel V (renEnv Ef envS)) (hcovS : LfpCover mS []) (hNS : NatFacts (renEnv Ef envS))
     (hPLS : ProofLeaves (renEnv Ef envS) mS.M)
     (htS : ∀ t ∈ envS.tables, envS.findTable? t.structName = some t ∧
       ∃ cv caps, envS.find? t.structName = some (.indInfo cv caps))
-    {ds : List Declaration} {E E' : Env} (hrun : SolvedRun false pins JS ds E E') :
+    {ds : List Declaration} {E E' : Env} (hrun : SolvedRun lim false pins JS ds E E') :
     E' = Ef → (∀ pd ∈ ds, ∀ block nP, pd = .indDecl block nP → ∀ b ∈ block, ∀ b' ∈ block,
         b'.name ∈ JS.mates.getD b.name #[]) →
       ∀ {L : List Declaration}, E = streamEnv L → NodupNames E →

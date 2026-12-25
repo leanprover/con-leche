@@ -26,6 +26,8 @@ public import ConLeche.Verify.Driver.Groups
 public import ConLeche.Verify.Driver.Modular
 public import ConLeche.Verify.Driver.Main
 public import ConLeche.Verify.Cached.MainC
+public import ConLeche.Verify.Cached.Complete
+public import ConLeche.Verify.Cached.KnotC
 public import ConLeche.Model.StreamConsts
 public import ConLeche.Model.Fold
 public import ConLeche.Model.IndTier
@@ -640,5 +642,22 @@ info: 'ConLeche.IsModelTest.no_model' depends on axioms: [propext, Classical.cho
 -/
 #guard_msgs in
 #print axioms ConLeche.IsModelTest.no_model
+
+/-! ## The cached core's answers (`ConLeche/Verify/Cached/KnotC.lean`, `Complete.lean`)
+
+The simulation `ssimC` (a cached answer is the pure one) and its converse `ssimC_complete` (the cached
+core answers where the pure one does). -/
+
+/--
+info: 'ConLeche.Cached.ssimC' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms ConLeche.Cached.ssimC
+
+/--
+info: 'ConLeche.Cached.ssimC_complete' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms ConLeche.Cached.ssimC_complete
 
 end ConLecheTests.Axioms

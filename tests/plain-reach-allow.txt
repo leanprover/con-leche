@@ -670,3 +670,11 @@ ConLeche.minorsOf
 ConLeche.optParamName
 ConLeche.outParamName
 ConLeche.semiOutParamName
+
+# The limit on the size of `Nat` numerals: the numeral's size (one machine-word arithmetic step on
+# `Nat.log2`) and the refusals' error values (constants), shared by both tiers because the
+# specification refuses at the same places (ConLeche/Kernel/CoreDefs.lean).
+ConLeche.natSizeBytes
+ConLeche.natNumeralTooBig
+ConLeche.natCountTooBig
+ConLeche.natPowTooBig

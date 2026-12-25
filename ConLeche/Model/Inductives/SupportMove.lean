@@ -31,6 +31,8 @@ index tuple.  `constructorSupport` (SupportConstructors.lean) walks the construc
 
 namespace ConLeche.Model.FrameAt
 
+variable {lim : Nat}
+
 section
 open Sem SetTheory SetModel Tower
 
@@ -38,7 +40,7 @@ universe w
 variable {V : Type w} [SetTheory V] {E : Env} {m : EnvModel V E} {D : LfpDatum V}
   {ctx : NestCtx} {prog : List NestHole} {us : List Level} {ds : List Expr}
   {φ : Name → Nat} {σ : Nat → V} {grp : List (Name × Expr)}
-  (F : FrameAt m ctx prog us ds grp D)
+  (F : FrameAt lim m ctx prog us ds grp D)
 include F
 
 omit F in
@@ -105,8 +107,8 @@ theorem crestSafe (inputs : ∀ ψ, Rules.RulesInputs m ψ)
     {T ty : Expr} {s : Level}
     (walk : nestCrest (grp.map (·.1)) us ds (grpHoles (ctx.hiAt prog.length) grp)
       (cv.type.instantiateLevelParams cv.levelParams us) = some T)
-    (inf : (pureOps .verified).inferType E (ctx.hiAt prog.length + grp.length) T = .ok ty)
-    (sort : (pureOps .verified).ensureSort E (ctx.hiAt prog.length + grp.length) ty = .ok s) :
+    (inf : (pureOps (.verified lim)).inferType E (ctx.hiAt prog.length + grp.length) T = .ok ty)
+    (sort : (pureOps (.verified lim)).ensureSort E (ctx.hiAt prog.length + grp.length) ty = .ok s) :
     let τ := insert m.M φ D us ds grp (ctx.hiAt prog.length) σ Y
     Frame (ctx.hiAt prog.length + grp.length) T ∧ FvarsOk m.M φ τ T ∧
     WellDenotedTy m.M φ τ ρ₀ T ∧
@@ -174,7 +176,7 @@ theorem crestSafe (inputs : ∀ ψ, Rules.RulesInputs m ψ)
     exact (all x hx).2 l hit
   have ⟨_, _, _, rr⟩ := F.crest args hc hj found walk
   have domains := (rr φ σ Y fit space).1
-  have claims := harvestClaims_of_inputs (inputs φ)
+  have claims := harvestClaims_of_inputs (lim := lim) (inputs φ)
   refine ⟨fr, ok, ⟨(claims.infer inf fr τ ok).1, IsTy_of_mem_univ
     (eval_mem_univ_of_infer m.wf claims inf sort fr ok)⟩, fun nz => ?_⟩
   exact teleInCongr domains ((m.lfp_ok D F.stored).1.fieldsOk q ps fit nz Y space c
@@ -189,7 +191,7 @@ universe w
 variable {V : Type w} [SetTheory V] {E : Env} {m : EnvModel V E} {D : LfpDatum V}
   {ctx : NestCtx} {prog : List NestHole} {us : List Level} {ds : List Expr}
   {φ : Name → Nat} {σ τ : Nat → V} {grp : List (Name × Expr)} {R : SupportFrames V}
-  (F : FrameAt m ctx prog us ds grp D)
+  (F : FrameAt lim m ctx prog us ds grp D)
 
 /-- The valuation `σ` with the frame's holes at the tuple `Y`: `insert` at the ancestor hole
 bound. -/

@@ -50,7 +50,9 @@ current fact changed. Before editing OVERVIEW.md, read `WRITING.md`.
 ## The cached simulation proofs
 
 `ConLeche/Verify/Cached/*` (DESIGN task #356). A walk is a `Std.WP` triple
-`⦃fun s => s = s₀⦄ c ⦃fun v s' => CSOK mode env s' ∧ Runs p v ∧ W v; ⊤⦄` (`…_spec`),
+`⦃fun s => s = s₀⦄ c ⦃fun v s' => CSOK cfg eager env s' ∧ p = .ok v ∧ W v; FailsOnly Tot⦄` (`…_spec`)
+over a record `G` of pure entry points, under `hG : Tot → Answers p` (`Tot := False`, `G := pureFns …`
+is the simulation, `Tot := True` the completeness: one statement for both),
 proved by one `sym only [conleche_grind, …] => vcgen [f, …] <;> finish` (one per
 arm or induction case). No custom tactic, macro or elab.
 

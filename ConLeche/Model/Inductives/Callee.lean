@@ -22,6 +22,8 @@ recursors' model too.  `RuleBeta` assembles the right-hand side's value from the
 
 namespace ConLeche.Model.IndSig
 
+variable {lim : Nat}
+
 universe w
 
 section
@@ -29,7 +31,7 @@ section
 open Sem SetModel SetTheory Tower
 
 variable {V : Type w} [SetTheory V] {env env₂ E : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {I : IndSig env block raw env₂} {M N : Name → List Nat → V}
+  {raw : BlockShape} {I : IndSig lim env block raw env₂} {M N : Name → List Nat → V}
   {ψ : Name → Nat} {σ : Nat → V} {ρ : BVarIdx → V}
 
 /-- Every constant of the expression is declared in `E` (a literal: its type's constants). -/
@@ -118,7 +120,7 @@ section
 open Sem SetModel SetTheory Tower
 
 variable {V : Type w} [SetTheory V] {env env₂ E : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {I : IndSig env block raw env₂} {M N : Name → List Nat → V}
+  {raw : BlockShape} {I : IndSig lim env block raw env₂} {M N : Name → List Nat → V}
   {ψ : Name → Nat} {σ : Nat → V} {ρ : BVarIdx → V}
 
 /-- A Π-telescope whose opened binder types are `visible` has the same value in two models
@@ -206,7 +208,7 @@ end
 section
 
 variable {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
-  {I : IndSig env block raw env₂} {r : RecShape} {rl : RecRule}
+  {I : IndSig lim env block raw env₂} {r : RecShape} {rl : RecRule}
 
 /-- The recursor prefix as free variables: the parameters, then a variable per motive and minor
 premise slot. -/
@@ -297,7 +299,7 @@ section
 open Sem SetModel SetTheory Tower
 
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {I : IndSig env block raw env₂} {r : RecShape} {rl : RecRule}
+  {raw : BlockShape} {I : IndSig lim env block raw env₂} {r : RecShape} {rl : RecRule}
 
 /-- `pvars` lists the free variables `0 …` of the prefix, each with a type scoped at its
 position. -/

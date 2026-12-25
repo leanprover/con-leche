@@ -57,12 +57,21 @@ def unfoldDefinitionI (fe : FEnv) (e : Expr) : CheckCM (Option Expr) := do
     | _ => pure none
   | _ => pure none
 
-/-- Twin of `litToCtorIfNat`. -/
-def litToCtorIfNatI (fe : FEnv) (e : Expr) : CheckCM Expr := do
+/-- **The refusal of a `Nat` literal over the maximum size as a major premise** (`natMajorToCtor`):
+wherever one is taken for a constructor application, in the plain path and in the loops. -/
+@[inline] def refuseBigMajorM (fe : FEnv) (e : Expr) : CheckCM Unit := do
   match e with
   | .lit (.natVal n) =>
-    if fe.natLit then pure (natLitToConstructor n)
-    else pure e
+    if fe.natLit then do
+      let maxNatSize ← maxNatSizeM
+      if natSizeBytes n > maxNatSize then throw natNumeralTooBig
+  | _ => pure ()
+
+/-- Twin of `natMajorToCtor`: `litToCtorIfNat`, refusing a literal over the maximum size. -/
+def litToCtorIfNatI (fe : FEnv) (e : Expr) : CheckCM Expr := do
+  refuseBigMajorM fe e
+  match e with
+  | .lit (.natVal n) => if fe.natLit then pure (natLitToConstructor n) else pure e
   | _ => pure e
 
 /-! ### The certificate-family switch (the twin's retirement, 2026-09-06)
@@ -1235,7 +1244,7 @@ needs one, the step of the term that the redex stands for. -/
   if ← isHotM at' then iotaInLoopI mode fe r depth c us cv mI rP isK rules e args
   else iotaRecI mode fe r depth c us cv mI rP isK rules e args
 
-/-- Head-normalise a body that is stored, and specialise what is stuck in it.  `v` is the field of
+/-- Head-normalise a body that is stored (`whnfRuleLoopI`), and specialise what is stuck in it.  `v` is the field of
 the rule for `Nat.succ`, if that is what the body is. -/
 @[specialize] def normBodyI (fe : FEnv) (r : CoreFnsC) (depth : Nat) (v : Option Nat)
     (body : Expr) :
@@ -1338,7 +1347,10 @@ rule.  Elsewhere it is prepared as the recursor's own. -/
   if !sr.isK && twoRules sr.rules && !isOpen major then
     match (if major.isNatSuccApp then none else ruleAtMajor sr major) with
     | some r => pure (some r)
-    | none => do pure (ruleAtAnswer fe sr (← r.whnfIn depth major))
+    | none => do
+      let w ← r.whnfIn depth major
+      refuseBigMajorM fe w
+      pure (ruleAtAnswer fe sr w)
   else
     match ← prepareInLoopI mode fe r depth sr.recN sr.isK sr.rules major with
     | .ctor m .. => pure (ruleAtMajor sr m)
@@ -1405,12 +1417,12 @@ application to `nargs` arguments (at least as many as the λs).  Made on first u
 
 /-- **δ in `whnf`**: a hot definition through its normalised value, any other one as it is stored
 (`unfoldDefinitionI`).  An operation the core computes on literals is left alone until its
-arguments are there (`isPendingLitOp`). -/
-@[specialize] def unfoldLoopI (fe : FEnv) (r : CoreFnsC) (depth : Nat) (e : Expr) : CheckCM
+arguments are there, at the head of a body (`body`) also where they are (`isPendingLitOp`). -/
+@[specialize] def unfoldLoopI (fe : FEnv) (r : CoreFnsC) (depth : Nat) (body : Bool) (e : Expr) : CheckCM
     (Option Expr) := do
   match Expr.getAppFn e with
   | .const n us =>
-    if isPendingLitOp (isOpen e) n (iotaNumArgs e 0) then pure none
+    if isPendingLitOp body (isOpen e) n (iotaNumArgs e 0) then pure none
     else if (← get).loops.hot.contains n then
       match fe.find? n with
       | some (.defnInfo cv _ _) =>
@@ -1781,9 +1793,22 @@ timeout instead of overflowing the stack). -/
     | some e₂ =>
       if e₂.isLit then pure e₂ else whnfLoopI fe r at' depth e₂
     | none =>
-      match ← (do if ← isHotM at' then unfoldLoopI fe r depth e₁ else unfoldDefinitionI fe e₁) with
+      match ← (do if ← isHotM at' then unfoldLoopI fe r depth false e₁ else unfoldDefinitionI fe e₁) with
       | some e₂ => whnfLoopI fe r at' depth e₂
       | none => pure e₁
+partial_fixpoint
+
+/-- **`whnf`'s loop on a body** that is stored: the rule of a specialised recursor or the value of a
+hot definition, reached with any number of further arguments, which the loop cannot see.  Its steps
+are those that do not depend on them.  β, ζ, ι, a projection and δ are the same at a longer spine;
+an operation on literals is not, being computed at its own number of arguments and unfolded at more, so
+at the head of a body it is left alone.  (Not elsewhere: an operand, a major premise and a projection's
+scrutinee are whole terms, which `whnfInI` reduces.) -/
+@[specialize] def whnfRuleLoopI (fe : FEnv) (r : CoreFnsC) (depth : Nat) (e : Expr) : CheckCM Expr := do
+  let e₁ ← r.whnfCore .loops depth e
+  match ← unfoldLoopI fe r depth true e₁ with
+  | some e₂ => whnfRuleLoopI fe r depth e₂
+  | none => pure e₁
 partial_fixpoint
 
 /-- Twin of `whnfBody`: the reduction loop. -/
@@ -2540,8 +2565,23 @@ theorem whnfLoopI.record_monotone {γ : Sort u} [PartialOrder γ] (fe : FEnv)
   | none =>
   refine CheckCM.bind_le (CheckCM.bind_le PartialOrder.rel_refl fun hot => ?_) fun o => ?_
   · split
-    · exact unfoldLoopI.record_monotone _ fe r hr depth e₁ _ _ hxy
+    · exact unfoldLoopI.record_monotone _ fe r hr depth false e₁ _ _ hxy
     · exact PartialOrder.rel_refl
+  cases o with
+  | some e₂ => exact hf e₂
+  | none => exact PartialOrder.rel_refl
+
+@[partial_fixpoint_monotone]
+theorem whnfRuleLoopI.record_monotone {γ : Sort u} [PartialOrder γ] (fe : FEnv)
+    (r : γ → CoreFnsC) (hr : monotone r) (depth : Nat) (e : Expr) :
+    monotone (fun x => whnfRuleLoopI fe (r x) depth e) := by
+  intro x y hxy
+  refine whnfRuleLoopI.fixpoint_induct fe (r x) depth
+    (fun f => f ⊑ whnfRuleLoopI fe (r y) depth)
+    (admissible_le _) (fun f hf e => ?_) e
+  rw [whnfRuleLoopI.eq_def fe (r y)]
+  refine CheckCM.bind_le (CoreFnsC.monotone_whnfCore r hr .loops depth e _ _ hxy) fun e₁ => ?_
+  refine CheckCM.bind_le (unfoldLoopI.record_monotone _ fe r hr depth true e₁ _ _ hxy) fun o => ?_
   cases o with
   | some e₂ => exact hf e₂
   | none => exact PartialOrder.rel_refl
@@ -2690,15 +2730,15 @@ def whnfInI (eager : Bool) (d : Nat) (e : Expr) : CheckCM Expr :=
       pure r
 partial_fixpoint
 
-/-- `whnf`'s loop on a body that is stored (`normBodyI`), past the memo: `whnf`'s answers there are
-good as they stand, not for a term applied to further arguments, as the instances of a body are (an
-operation computed on literals is unfolded where an argument is missing).  With no memo to keep them
-from, the easy cases (`whnfEasy`) are not tested here: the loop answers them in its first step. -/
+/-- `whnf`'s loop on a body that is stored (`whnfRuleLoopI`), past the memo: `whnf`'s answers there are
+good as they stand, not for a term applied to further arguments, as the instances of a body are.  With
+no memo to keep them from, the easy cases (`whnfEasy`) are not tested here: the loop answers them in its
+first step. -/
 def whnfRuleI (eager : Bool) (d : Nat) (e : Expr) : CheckCM Expr :=
-  whnfBodyI fe
+  whnfRuleLoopI fe
     { whnfCore := whnfCoreI eager, whnf := whnfI eager, whnfIn := whnfInI eager,
           whnfRule := whnfRuleI eager, infer := inferI eager, defeq := defeqI eager,
-          defeqE := defeqEI eager } .loops d e
+          defeqE := defeqEI eager } d e
 partial_fixpoint
 
 /-- **The inference entry point**, at the full grade (`io := false`) or

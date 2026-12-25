@@ -31,6 +31,8 @@ induction's conclusion on a tuple of carriers; `GroupClass.induct` (`Induct.lean
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -43,13 +45,13 @@ variable {V : Type w} {E : Env} {M : Name → List Nat → V} {σ : Nat → V} {
 `as` and `bs`, both fit a telescope of types, and the moved terms read as the originals and
 are framed and placed, then `as` and `bs` have the same values. -/
 theorem targetParamsDefEq_values {n : Nat} {A : TeleS V n} {as bs : List Expr}
-    (h : targetParamsDefEq (pureOps .verified) E d f pfvs as bs = .ok true)
-    (claims : HarvestClaims E M ψ) (ty : TeleTy A)
+    (h : targetParamsDefEq (pureOps (.verified lim)) E d f pfvs as bs = .ok true)
+    (claims : HarvestClaims lim E M ψ) (ty : TeleTy A)
     (fit : FitsS A (as.map (eval M ψ σ ρ₀))) (fit' : FitsS A (bs.map (eval M ψ σ ρ₀)))
     (read : ∀ e, e.fvarB ≤ pfvs.length → eval M ψ τ ρ₀ (f (targetCanonParams pfvs e)) =
       eval M ψ σ ρ₀ e)
     (frame : ∀ e t, e.fvarB ≤ pfvs.length →
-      inferTypeCore .verified false E d (f (targetCanonParams pfvs e)) = .ok t →
+      inferTypeCore (.verified lim) false E d (f (targetCanonParams pfvs e)) = .ok t →
       Frame d (f (targetCanonParams pfvs e)) ∧ FvarsOk M ψ τ (f (targetCanonParams pfvs e))) :
     as.map (eval M ψ σ ρ₀) = bs.map (eval M ψ σ ρ₀) := by
   induction as generalizing bs n with
@@ -75,7 +77,7 @@ theorem targetParamsDefEq_values {n : Nat} {A : TeleS V n} {as bs : List Expr}
           have ⟨ma, ta⟩ := FitsS_cons.mp fit
           have ⟨mb, tb⟩ := FitsS_cons.mp fit'
           have joined : eval M ψ σ ρ₀ a = eval M ψ σ ρ₀ b ∧
-              targetParamsDefEq (pureOps .verified) E d f pfvs as bs = .ok true := by
+              targetParamsDefEq (pureOps (.verified lim)) E d f pfvs as bs = .ok true := by
             dsimp only at h
             split at h
             · rename_i eq
@@ -111,9 +113,9 @@ variable {E : Env} {us : List Level} {as : List Expr} {p : BlockShape} {pfvs : L
 
 /-- A successful class match is equivalent levels and a successful parameter comparison. -/
 theorem targetClassMatch_split {tys as bs : List Expr} {us vs : List Level}
-    (h : targetClassMatch (pureOps .verified) E p tys pfvs us as vs bs = .ok true) :
+    (h : targetClassMatch (pureOps (.verified lim)) E p tys pfvs us as vs bs = .ok true) :
     Level.isEquivList us vs = true ∧
-      targetParamsDefEq (pureOps .verified) E (pfvs.length + tys.length)
+      targetParamsDefEq (pureOps (.verified lim)) E (pfvs.length + tys.length)
         (targetAbs p.memberNames (p.lps.map .param) (targetHoles tys pfvs.length)) pfvs as bs = .ok true := by
   unfold targetClassMatch at h
   split at h
@@ -132,7 +134,7 @@ holes are. -/
 theorem targetAbs_frame {names : List Name} {ls : List Level} {e t : Expr}
     (h : ∀ x ∈ pfvs ++ holes, Expr.WScoped d x ∧ Expr.LeavesBounded x ∧ FvarsOk M ψ τ x)
     (he : e.fvarB ≤ pfvs.length)
-    (run : inferTypeCore .verified false E d
+    (run : inferTypeCore (.verified lim) false E d
       (targetAbs names ls holes (targetCanonParams pfvs e)) = .ok t) :
     Frame d (targetAbs names ls holes (targetCanonParams pfvs e)) ∧
       FvarsOk M ψ τ (targetAbs names ls holes (targetCanonParams pfvs e)) := by
@@ -207,14 +209,14 @@ open Sem SetModel SetTheory Tower
 universe w
 
 variable {V : Type w} [SetTheory V] {E env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {I : IndSig env block raw env₂} {M : Name → List Nat → V}
+  {raw : BlockShape} {I : IndSig lim env block raw env₂} {M : Name → List Nat → V}
   {φ : Name → Nat} {σ : Nat → V} {n : Name} {us : List Level} {as : List Expr} {d : Nat}
 
 /-- An opened, sorted constant application: the constant is declared with as many level
 parameters as it receives, its argument values form a well-formed spine (`SpineOk`), and the
 application's value is a type. -/
-theorem Opened.spine (wf : EnvWF E) (claims : HarvestClaims E M φ)
-    (h : Opened E M φ σ d d (Expr.mkAppN (.const n us) as) (fun _ _ => True) true) :
+theorem Opened.spine (wf : EnvWF E) (claims : HarvestClaims lim E M φ)
+    (h : Opened lim E M φ σ d d (Expr.mkAppN (.const n us) as) (fun _ _ => True) true) :
     (∃ ci, E.find? n = some ci ∧ us.length = ci.toConstantVal.levelParams.length) ∧
     SpineOk (M n (lv φ us)) (as.map (eval M φ σ ρ₀)) ∧
     IsTy (appList (M n (lv φ us)) (as.map (eval M φ σ ρ₀))) := by
@@ -223,7 +225,7 @@ theorem Opened.spine (wf : EnvWF E) (claims : HarvestClaims E M φ)
     have vals : FvarsOk M φ σ e := fun l hl => (ok l hl).2 (Expr.fvarLeaves_lt_of_wscoped fr.1 _ hl)
     have wd := (claims.infer inf fr σ vals).1
     have ⟨u, red⟩ := wh rfl
-    have sort : ensureSortCore .verified false E d t = .ok u := by rw [ensureSortCore_eq, red]; rfl
+    have sort : ensureSortCore (.verified lim) false E d t = .ok u := by rw [ensureSortCore_eq, red]; rfl
     have mem := eval_mem_univ_of_infer wf claims inf sort fr vals
     obtain ⟨g, ds, rfl, head, _, _, args, _, _⟩ := erasedEq_mkAppN_parts eq fr vals
     cases g <;> simp only [Expr.ErasedEq] at head
@@ -268,7 +270,7 @@ theorem majorSpine (scope : ClassGenScoped I.gen.g)
   have f : FitsS (openTele (I.heads M) (I.recAssign ls) ρ₀ σ d (ds.map I.gen.g.binder)) args :=
     (FitsS_of_heq (by rw [List.length_map, len]) indices args).mpr hi
   have ag : ∀ i, i < d → τ i = σ i := fun _ h => setFs_lt args h
-  have claims := hb ▸ harvestClaims_of_inputs inputs
+  have claims := hb ▸ harvestClaims_of_inputs (lim := lim) inputs
   let p := d + ds.length
   have start := prefixCheck (p := p) (Γ := fun _ _ => True) (σ := τ)
     scope claims fit pre (by simp) ag

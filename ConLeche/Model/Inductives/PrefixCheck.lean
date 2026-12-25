@@ -32,6 +32,8 @@ class's constructor type in its class model (`ClassModel.declared`).  `RuleParam
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -94,9 +96,9 @@ section
 variable {V : Type w} {E : Env} {M : Name → List Nat → V} {φ : Name → Nat} [SetTheory V]
 
 /-- The harvested claims of a model with the rules tier's inputs. -/
-theorem harvestClaims_of_inputs {b : EnvModel V E} (h : Rules.RulesInputs b φ) : HarvestClaims E b.M
+theorem harvestClaims_of_inputs {b : EnvModel V E} (h : Rules.RulesInputs b φ) : HarvestClaims lim E b.M
     φ := by
-  have sound := Rules.checkSoundAtP5 b h
+  have sound := Rules.checkSoundAtP5 (lim := lim) b h
   exact ⟨sound.2.1, sound.2.2.1, sound.2.2.2.1⟩
 
 end
@@ -111,7 +113,7 @@ universe w
 section
 
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {I : IndSig env block raw env₂} {N M : Name → List Nat → V}
+  {raw : BlockShape} {I : IndSig lim env block raw env₂} {N M : Name → List Nat → V}
   {C : TargetMajor} {ψ : Name → Nat} {σ : Nat → V} {ps fs : List V} {ls : List Nat}
 
 /-- A branch's field telescope `tyD` is the constructor's type instantiated at the class's
@@ -216,23 +218,23 @@ variable {V : Type w} [SetTheory V] {E : Env} {M : Name → List Nat → V}
 /-- **A checked position in an opened telescope**: `e` equals, up to binder annotations, an
 expression `a` the checker typed at depth `d` (a type when `sorted`), each of whose free
 variables satisfies `Γ` and, below depth `p`, has a value in its type under `σ`. -/
-inductive Opened (E : Env) (M : Name → List Nat → V) (φ : Name → Nat) (σ : Nat → V)
+inductive Opened (lim : Nat) (E : Env) (M : Name → List Nat → V) (φ : Name → Nat) (σ : Nat → V)
     (p d : Nat) (e : Expr) (Γ : Nat → Expr → Prop) (sorted : Bool) : Prop where
   | intro {a t : Expr} : Expr.ErasedEq a e → Frame d a →
-    inferTypeCore .verified false E d a = .ok t →
-    (sorted = true → ∃ u, whnf .verified false E d t = .ok (.sort u)) →
+    inferTypeCore (.verified lim) false E d a = .ok t →
+    (sorted = true → ∃ u, whnf (.verified lim) false E d t = .ok (.sort u)) →
     (∀ l ∈ a.fvarLeaves, Γ l.1 l.2 ∧
       (l.1 < p → σ l.1 ∈ˢ eval M φ σ ρ₀ l.2 ∧ WellDenotedTy M φ σ ρ₀ l.2)) →
-    Opened E M φ σ p d e Γ sorted
+    Opened lim E M φ σ p d e Γ sorted
 
 /-- Passing a Π-binder: its domain is `Opened`, and so is the body at depth `d + 1` once the new
 variable is tracked and, below `p`, has a value in the domain. -/
 theorem Opened.binder {b e : Expr} {Γ : Nat → Expr → Prop}
-    (h : Opened E M φ σ p d (.forallE b (e.abstract1 d)) Γ true)
-    (claims : HarvestClaims E M φ) (bound : e.looseBVarsBounded 0 = true) :
-    Opened E M φ σ p d b Γ true ∧
+    (h : Opened lim E M φ σ p d (.forallE b (e.abstract1 d)) Γ true)
+    (claims : HarvestClaims lim E M φ) (bound : e.looseBVarsBounded 0 = true) :
+    Opened lim E M φ σ p d b Γ true ∧
       ((∀ A, Expr.ErasedEq A b → Γ d A) → (d < p → σ d ∈ˢ eval M φ σ ρ₀ b) →
-        Opened E M φ σ p (d + 1) e Γ true) := by
+        Opened lim E M φ σ p (d + 1) e Γ true) := by
   cases h with
   | @intro a t eq fr inf _ ok =>
     cases a <;> simp only [Expr.ErasedEq] at eq
@@ -268,13 +270,13 @@ variable {V : Type w} [SetTheory V] {E : Env} {M : Name → List Nat → V}
 variable {Γ : Nat → Expr → Prop}
 
 /-- `Opened.binder` along a closed telescope, up to binder `k`. -/
-theorem Opened.atBinder (h : Opened E M φ σ p d (closeTelescope bs d e) Γ true)
-    (claims : HarvestClaims E M φ) (dom : ∀ b ∈ bs, b.looseBVarsBounded 0 = true)
+theorem Opened.atBinder (h : Opened lim E M φ σ p d (closeTelescope bs d e) Γ true)
+    (claims : HarvestClaims lim E M φ) (dom : ∀ b ∈ bs, b.looseBVarsBounded 0 = true)
     (endB : e.looseBVarsBounded 0 = true) {k : Nat} {v : Expr} (slot : bs[k]? = some v)
     (val : ∀ (i : Nat) b, i < k → bs[i]? = some b →
       (∀ A, Expr.ErasedEq A b → Γ (d + i) A) ∧
       (d + i < p → σ (d + i) ∈ˢ eval M φ σ ρ₀ b)) :
-    Opened E M φ σ p (d + k) v Γ true := by
+    Opened lim E M φ σ p (d + k) v Γ true := by
   induction bs generalizing k d with
   | nil => exact nomatch slot
   | cons b bs ih =>
@@ -293,12 +295,12 @@ theorem Opened.atBinder (h : Opened E M φ σ p d (closeTelescope bs d e) Γ tru
       exact val (i + 1) w (by omega)
 
 /-- `Opened.binder` along a whole closed telescope, to its body. -/
-theorem Opened.endBody (h : Opened E M φ σ p d (closeTelescope bs d e) Γ true)
-    (claims : HarvestClaims E M φ) (ok : CloseOk closeTelescope d bs e)
+theorem Opened.endBody (h : Opened lim E M φ σ p d (closeTelescope bs d e) Γ true)
+    (claims : HarvestClaims lim E M φ) (ok : CloseOk closeTelescope d bs e)
     (val : ∀ (i : Nat) b, bs[i]? = some b →
       (∀ A, Expr.ErasedEq A b → Γ (d + i) A) ∧
       (d + i < p → σ (d + i) ∈ˢ eval M φ σ ρ₀ b)) :
-    Opened E M φ σ p (d + bs.length) e Γ true := by
+    Opened lim E M φ σ p (d + bs.length) e Γ true := by
   induction bs generalizing d with
   | nil => exact h
   | cons b bs ih =>
@@ -310,7 +312,7 @@ theorem Opened.endBody (h : Opened E M φ σ p d (closeTelescope bs d e) Γ true
     exact val (i + 1) w hi
 
 variable {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
-  {I : IndSig env block raw env₂}
+  {I : IndSig lim env block raw env₂}
 
 /-- **The rules tier's inputs in the head model**: a model of an extension `E` of `env` that
 gives the block's heads has the environment-level inputs of the rules soundness. -/
@@ -339,11 +341,11 @@ theorem Stored.headInputs (S : I.Stored) (m : EnvModel V env) (off : OffBase env
 /-- **Every binder of the recursor prefix is `Opened`**: at a fitting prefix `xs`, binder `k`'s
 type is a checked type at depth `k`, read from the generated recursor type. -/
 theorem prefixCheck (scope : ClassGenScoped I.gen.g) {ls : List Nat} {xs : List V}
-    (claims : HarvestClaims I.headEnv (I.heads M) (I.recAssign ls))
+    (claims : HarvestClaims lim I.headEnv (I.heads M) (I.recAssign ls))
     (fit : FitsS (I.recPrefix M ls) xs) {k : Nat} {T : Expr} (slot : I.gen.pre[k]? = some T)
     (track : ∀ i b, i < k → I.gen.pre[i]? = some b → ∀ A, Expr.ErasedEq A b → Γ i A)
     (ag : ∀ i, i < k → σ i = setFs σ₀ 0 xs i) :
-    Opened I.headEnv (I.heads M) (I.recAssign ls) σ p k T Γ true := by
+    Opened lim I.headEnv (I.heads M) (I.recAssign ls) σ p k T Γ true := by
   have lt : 0 < I.out.length := by
     rw [I.gen.out_length]
     have h := I.gen.hrd
@@ -352,7 +354,7 @@ theorem prefixCheck (scope : ClassGenScoped I.gen.g) {ls : List Nat} {xs : List 
     exact List.length_pos_of_mem (List.mem_of_mem_head? hr)
   have ⟨_, _, G, _, _, _, _, _, ty, _, _, ok, _⟩ := I.gen.out_at lt
   have ⟨_, _, bound, free, _, _, _, _, inf, sort⟩ := classConstOk_inv ok
-  have h : Opened I.headEnv (I.heads M) (I.recAssign ls) σ p 0 G Γ true :=
+  have h : Opened lim I.headEnv (I.heads M) (I.recAssign ls) σ p 0 G Γ true :=
     .intro (Expr.ErasedEq.rfl _) (frame0_of_closed free bound) inf
       (fun _ => ⟨_, ensureSortCore_inv sort⟩) fun l hl => by
       change G.hasFvar = false at free

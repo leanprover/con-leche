@@ -18,11 +18,13 @@ the tower law `TowerOk` at `env₂` to the laws of the new tables, which `Stored
 -/
 
 namespace ConLeche.Model.IndSig
+
+variable {lim : Nat}
 open Sem SetTheory
 
 universe w
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} (I : IndSig env block raw env₂)
+  {raw : BlockShape} (I : IndSig lim env block raw env₂)
 
 /-- **Every new table is a structure-like member's**: the member has one constructor and no
 indices, and the table lists the projection bodies of that constructor's type. -/

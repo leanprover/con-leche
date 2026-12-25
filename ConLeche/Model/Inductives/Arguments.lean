@@ -23,6 +23,8 @@ proofs.
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -224,14 +226,14 @@ section
 open Model.Rules
 
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {I : IndSig env block raw env₂} {r : RecShape} {rl : RecRule}
+  {raw : BlockShape} {I : IndSig lim env block raw env₂} {r : RecShape} {rl : RecRule}
   {M : Name → List Nat → V} {ψ : Name → Nat}
 
 /-- The checker's harvested claims hold in any model of `I.E` whose values are the recursors'
 model `R.values m.M`. -/
 theorem Stored.claims (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M)
     (R : I.Elimination V) (a : EnvModel V I.E) (ha : a.M = R.values m.M) (ψ : Name → Nat) :
-    HarvestClaims I.E a.M ψ := by
+    HarvestClaims lim I.E a.M ψ := by
   have base : ∀ c, natOpName c = true → I.E.find? c = none → a.M c [] = pt := by
     intro c op h
     have no : env.find? c = none := by
@@ -247,12 +249,12 @@ theorem Stored.claims (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M
         rw [← Env.find?_name e, entry.notOp] at op
         exact nomatch op
     simp [ha, Elimination.values, no, no', interpret, off.pt no]
-  have h := checkSoundAtP5 a (rulesInputsS_of a base ψ)
+  have h := checkSoundAtP5 (lim := lim) a (rulesInputsS_of a base ψ)
   exact ⟨h.2.1, h.2.2.1, h.2.2.2.1⟩
 
 /-- The checker inferred the types of a nested class's container parameters `ds`. -/
 theorem checkedPins (c : Fin I.gen.Ms.length) (outside : (I.row c).member = none) :
-    targetPinTys (pureOps .verified) I.E I.p.nP (I.row c).ds = .ok () := by
+    targetPinTys (pureOps (.verified lim)) I.E I.p.nP (I.row c).ds = .ok () := by
   have ⟨m, hm, eq, _⟩ := (genRun_Ms I.gen).2 _ (I.row c) (List.getElem?_eq_getElem c.isLt)
   have pins := classMajors_pins I.gen.hMs₀ _ (List.mem_of_getElem? hm)
   rw [eq] at outside ⊢
@@ -270,7 +272,7 @@ section
 open Model.Rules
 
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {I : IndSig env block raw env₂} {r : RecShape} {rl : RecRule}
+  {raw : BlockShape} {I : IndSig lim env block raw env₂} {r : RecShape} {rl : RecRule}
   {M : Name → List Nat → V} {ψ : Name → Nat}
 
 /-- A nested class's container parameter is scoped by the block's parameters, and its free
@@ -294,7 +296,7 @@ theorem pinFrame (scope : ClassGenScoped I.gen.g) (m : EnvModel V env) (off : Of
       simp [List.getD_eq_getElem?_getD, c.isLt, row]
     exact scope.ds c e (row.symm ▸ he)
   have ⟨cv, body, hcv, op, _⟩ := genRun_ctx I.gen
-  have ck : checkConstantVal (pureOps .verified) env cv = .ok () := by
+  have ck : checkConstantVal (pureOps (.verified lim)) env cv = .ok () := by
     have h := List.mem_of_mem_head? hcv
     obtain ⟨ms, hm, rfl⟩ := List.mem_map.mp h
     obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hm
@@ -333,7 +335,7 @@ theorem pinFrame (scope : ClassGenScoped I.gen.g) (m : EnvModel V env) (off : Of
 harvested claims. -/
 theorem RuleAt.pin (q : I.RuleAt r rl) (scope : ClassGenScoped I.gen.g)
     (m : EnvModel V env) (off : OffBase env m.M) (ag : AgreeOn env m.M M)
-    (claims : HarvestClaims I.E M ψ)
+    (claims : HarvestClaims lim I.E M ψ)
     {lvls : List Level} {pins : List Expr} (fire : recFire I.p r = .nested lvls pins)
     (i : Nat) (hi : i < pins.length) {xs : List V} (hx : xs.length = r.rP)
     (fit : FitsS (openTele M ψ ρ₀ σ₀ 0 I.gen.pre) xs) :
@@ -379,7 +381,7 @@ theorem Stored.rulePin (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.
   have ag : AgreeOn I.E a.M (R.values m.M) := ha.symm ▸ S.formersAgree m.M R
   let a' := a.agree ag (a.laws.agree a.wf ag)
     (fun D h => LfpOk.transport a.wf ag (fun _ _ he _ => he) (a.lfp_ok D h))
-  have claims : HarvestClaims I.E (R.values m.M) φ := S.claims m off R a' rfl φ
+  have claims : HarvestClaims lim I.E (R.values m.M) φ := S.claims m off R a' rfl φ
   rw [WD_instLevels]
   apply q.pin scope m off (R.agree m.M) claims fire i hi hx
   have ext : AgreeOn I.headEnv b.M d.M := by rw [hb, hd]; exact S.headsAgree m R

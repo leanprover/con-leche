@@ -27,13 +27,13 @@
 
 >>> whitepaper/sections/01-introduction.typ
 
-== ConLeche/Model/PureChecker.lean#L40-L45
-    40  theorem model_exists (V : Type w) [SetTheory V]
-    41      (cfg : Cached.Config) (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
-    42      (pins : List NatOpPinSet)
-    43      (ds : Array Declaration)
-    44      (accepted : (checkDecls cfg pins ds).isOk) :
-    45      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) := by
+== ConLeche/Model/PureChecker.lean#L42-L47
+    42  theorem model_exists (V : Type w) [SetTheory V]
+    43      (cfg : Cached.Config) (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
+    44      (pins : List NatOpPinSet)
+    45      (ds : Array Declaration)
+    46      (accepted : (checkDecls cfg pins ds).isOk) :
+    47      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) := by
 
 == ConLeche/IsModel.lean#L237-L238
    237  def IsModel (V : Type w) [SetTheory V] (model : Name → List Nat → V)
@@ -1275,18 +1275,18 @@
    795        Infer env Γ (b.inst v) B →
    796        Infer env Γ (letE T v b) B
 
-== ConLeche/Kernel/Core.lean#L1058-L1060
-  1058      | .letE _ v b =>
-  1059        -- Task #342 S0: ζ
-  1060        r.whnfCore cheap depth (b.instantiate1 v)
+== ConLeche/Kernel/Core.lean#L1087-L1089
+  1087      | .letE _ v b =>
+  1088        -- Task #342 S0: ζ
+  1089        r.whnfCore cheap depth (b.instantiate1 v)
 
-== ConLeche/Kernel/Core.lean#L1274-L1279
-  1274      | .letE ty v b => do
-  1275        -- Task #342 S0: official `infer_let`
-  1276        let _ ← ensureSort r env depth (← r.infer depth ty)
-  1277        unless ← r.defeq depth (← r.infer depth v) ty do
-  1278          throw (.invalid "let value type mismatch")
-  1279        r.infer depth (b.instantiate1 v)
+== ConLeche/Kernel/Core.lean#L1306-L1311
+  1306      | .letE ty v b => do
+  1307        -- Task #342 S0: official `infer_let`
+  1308        let _ ← ensureSort r env depth (← r.infer depth ty)
+  1309        unless ← r.defeq depth (← r.infer depth v) ty do
+  1310          throw (.invalid "let value type mismatch")
+  1311        r.infer depth (b.instantiate1 v)
 
 >>> whitepaper/sections/02b-model-proof.typ
 
@@ -2221,39 +2221,39 @@
    545  "reduce, then continue": `redL`.
    546  -/
 
-== ConLeche/Kernel/Core.lean#L1414-L1420
-  1414  /-- The innermost level of `defeqBinders`: the opened bodies, and for
-  1415  two λ-telescopes at the verified mode their FULL-grade types. -/
-  1416  def defeqBindersInner (r : CoreFns) (lam : Bool) (depth : Nat) (b₁ b₂ : Expr) : CheckM Bool := do
-  1417    unless ← r.defeq (depth + 1) b₁ b₂ do return false
-  1418    if lam && mode.verifiedChecks then
-  1419      unless ← r.defeq (depth + 1) (← r.infer (depth + 1) b₁)
-  1420          (← r.infer (depth + 1) b₂) do return false
+== ConLeche/Kernel/Core.lean#L1449-L1455
+  1449  /-- The innermost level of `defeqBinders`: the opened bodies, and for
+  1450  two λ-telescopes at the verified mode their FULL-grade types. -/
+  1451  def defeqBindersInner (r : CoreFns) (lam : Bool) (depth : Nat) (b₁ b₂ : Expr) : CheckM Bool := do
+  1452    unless ← r.defeq (depth + 1) b₁ b₂ do return false
+  1453    if lam && cfg.mode.verifiedChecks then
+  1454      unless ← r.defeq (depth + 1) (← r.infer (depth + 1) b₁)
+  1455          (← r.infer (depth + 1) b₂) do return false
 
-== ConLeche/Kernel/Core.lean#L537-L542
-   537        -- Task #342 S0: the λ/η tax (T2)
-   538        if mode.verifiedChecks then
-   539          unless ← r.defeq (depth + 1)
-   540              (← r.infer (depth + 1)
-   541                (body₁.instantiate1 (.fvar depth ty₁)))
-   542              (cod₂.instantiate1 (.fvar depth ty₁)) do return false
+== ConLeche/Kernel/Core.lean#L547-L552
+   547        -- Task #342 S0: the λ/η tax (T2)
+   548        if cfg.mode.verifiedChecks then
+   549          unless ← r.defeq (depth + 1)
+   550              (← r.infer (depth + 1)
+   551                (body₁.instantiate1 (.fvar depth ty₁)))
+   552              (cod₂.instantiate1 (.fvar depth ty₁)) do return false
 
-== ConLeche/Kernel/Core.lean#L872-L886
-   872                  if ← (if mode.verifiedChecks then
-   873                      (iotaCaseAt r.whnf env.find? isK induct cmp.1 >>= fun c3 => if c3 then do
-   874                        if Level.isEquivList usj cmp.1 then
-   875                          if ← defEqList r env depth (margs.take cnP) cmp.2 then
-   876                            if ← iotaCertsFull r env depth
-   877                                (cvj.type.instantiateLevelParams cvj.levelParams usj)
-   878                                margs then
-   879                              iotaIndexOk r env depth mI rP cnP
-   880                                (cvj.type.instantiateLevelParams cvj.levelParams usj)
-   881                                margs ((args.take mI).drop rP)
-   882                            else pure false
-   883                          else pure false
-   884                        else pure false
-   885                      else pure true)
-   886                    else pure true) then
+== ConLeche/Kernel/Core.lean#L901-L915
+   901                  if ← (if cfg.mode.verifiedChecks then
+   902                      (iotaCaseAt r.whnf env.find? isK induct cmp.1 >>= fun c3 => if c3 then do
+   903                        if Level.isEquivList usj cmp.1 then
+   904                          if ← defEqList r env depth (margs.take cnP) cmp.2 then
+   905                            if ← iotaCertsFull r env depth
+   906                                (cvj.type.instantiateLevelParams cvj.levelParams usj)
+   907                                margs then
+   908                              iotaIndexOk r env depth mI rP cnP
+   909                                (cvj.type.instantiateLevelParams cvj.levelParams usj)
+   910                                margs ((args.take mI).drop rP)
+   911                            else pure false
+   912                          else pure false
+   913                        else pure false
+   914                      else pure true)
+   915                    else pure true) then
 
 == whitepaper/Fragment/ValueReading.lean#L175-L182
    175  /-- **Untyped lambda congruence is unsound** in the value-driven model: the
@@ -2481,13 +2481,13 @@
    469      (hA : DefEqSem m φ Γ A₂ A₁)
    470      (hbody : DefEqSem m φ (A₁ :: Γ) b₁ (.app (b.liftN 1) (.bvar 0)))
 
-== ConLeche/Kernel/Core.lean#L1283-L1288
-  1283  /-- **The io inference body** (tasks #161, #170, #346): official's
-  1284  `infer_type_core` with `infer_only = true`.  It differs from
-  1285  `inferBody` at three clauses: an application's argument is not
-  1286  checked against the domain, a λ's domain is not checked to be a type,
-  1287  and a `let`'s type and value are not checked (the body is inferred at
-  1288  the value).  The computed types and the "function expected" rejection
+== ConLeche/Kernel/Core.lean#L1315-L1320
+  1315  /-- **The io inference body** (tasks #161, #170, #346): official's
+  1316  `infer_type_core` with `infer_only = true`.  It differs from
+  1317  `inferBody` at three clauses: an application's argument is not
+  1318  checked against the domain, a λ's domain is not checked to be a type,
+  1319  and a `let`'s type and value are not checked (the body is inferred at
+  1320  the value).  The computed types and the "function expected" rejection
 
 >>> whitepaper/sections/03-definitions.typ
 
@@ -2510,8 +2510,8 @@
    130  /-- Store one more constant. -/
    131  def add (env : Env) (n : Name) (ci : ConstInfo) : Env := ⟨(n, ci) :: env.consts⟩
 
-== ConLeche/Kernel/Env.lean#L477
-   477  structure Env where
+== ConLeche/Kernel/Env.lean#L494
+   494  structure Env where
 
 == whitepaper/Fragment/Env.lean#L66-L106
     66  inductive ConstKind where
@@ -2556,31 +2556,31 @@
    105    kind : ConstKind
    106    deriving DecidableEq
 
-== ConLeche/Kernel/Env.lean#L304-L327
-   304  inductive ConstantInfo where
-   305    | axiomInfo (val : ConstantVal)
-   306    | defnInfo (val : ConstantVal) (value : Expr) (hint : ReducibilityHint)
-   307    | thmInfo (val : ConstantVal)
-   308    /-- An inductive type former (whnf-stuck) with its capabilities. -/
-   309    | indInfo (val : ConstantVal) (caps : IndCaps)
-   310    /-- A constructor (whnf-stuck; the iota target), with its family's name
-   311    (official's `ConstructorVal.induct`): the head constant of its declared
-   312    type's result, which its install reads off the member it is checked
-   313    against (an environment invariant, `CtorWF`).  The readers that need the
-   314    family (the ι case split, the rescues, η) look it up by this name instead
-   315    of walking the type. -/
-   316    | ctorInfo (val : ConstantVal) (numParams numFields : Nat) (induct : Name)
-   317    /-- A recursor with its iota rules and the record's K flag (official's
-   318    `recursor_val::is_k`, read off the stream's record; the block's job
-   319    checks it).  Only the two sums the
-   320    firing path reads are stored: `majorIdx` (= numParams + numMotives +
-   321    numMinors + numIndices, the major premise's argument position) and
-   322    `rulePrefix` (= numParams + numMotives + numMinors, the length of the
-   323    argument prefix a rule's rhs is applied to).  The individual counts
-   324    are consumed at its check only and are not stored. -/
-   325    | recInfo (val : ConstantVal) (majorIdx rulePrefix : Nat)
-   326        (isK : Bool) (rules : List RecRule)
-   327    deriving DecidableEq, Repr, Inhabited
+== ConLeche/Kernel/Env.lean#L321-L344
+   321  inductive ConstantInfo where
+   322    | axiomInfo (val : ConstantVal)
+   323    | defnInfo (val : ConstantVal) (value : Expr) (hint : ReducibilityHint)
+   324    | thmInfo (val : ConstantVal)
+   325    /-- An inductive type former (whnf-stuck) with its capabilities. -/
+   326    | indInfo (val : ConstantVal) (caps : IndCaps)
+   327    /-- A constructor (whnf-stuck; the iota target), with its family's name
+   328    (official's `ConstructorVal.induct`): the head constant of its declared
+   329    type's result, which its install reads off the member it is checked
+   330    against (an environment invariant, `CtorWF`).  The readers that need the
+   331    family (the ι case split, the rescues, η) look it up by this name instead
+   332    of walking the type. -/
+   333    | ctorInfo (val : ConstantVal) (numParams numFields : Nat) (induct : Name)
+   334    /-- A recursor with its iota rules and the record's K flag (official's
+   335    `recursor_val::is_k`, read off the stream's record; the block's job
+   336    checks it).  Only the two sums the
+   337    firing path reads are stored: `majorIdx` (= numParams + numMotives +
+   338    numMinors + numIndices, the major premise's argument position) and
+   339    `rulePrefix` (= numParams + numMotives + numMinors, the length of the
+   340    argument prefix a rule's rhs is applied to).  The individual counts
+   341    are consumed at its check only and are not stored. -/
+   342    | recInfo (val : ConstantVal) (majorIdx rulePrefix : Nat)
+   343        (isK : Bool) (rules : List RecRule)
+   344    deriving DecidableEq, Repr, Inhabited
 
 == whitepaper/Fragment/Syntax.lean#L35-L36
     35    /-- A constant of the environment at a level instantiation. -/
@@ -2933,13 +2933,13 @@
    355      (m : EnvModel V env) (hok : DefOk env c ci) :
    356      ∃ m' : EnvModel V (env.add c ci), (∀ n, (env.find? n).isSome → ∀ ls, m'.M n ls = m.M n ls) ∧
 
-== ConLeche/Model/Fold.lean#L449-L454
-   449  /-- **The `def` step.** -/
-   450  theorem defnStep (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
-   451      {cv : ConstantVal} {value : Expr} {hint : ReducibilityHint} {env₂ : Env}
-   452      (hR : DeclDefnRun env cv value hint env₂) (hwf₂ : EnvWF env₂)
-   453      (hnres : ConLeche.reservedBasisNames.contains cv.name = false) :
-   454      StepS V env m.M env₂ := by
+== ConLeche/Model/Fold.lean#L451-L456
+   451  /-- **The `def` step.** -/
+   452  theorem defnStep (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m [])
+   453      {cv : ConstantVal} {value : Expr} {hint : ReducibilityHint} {env₂ : Env}
+   454      (hR : DeclDefnRun lim env cv value hint env₂) (hwf₂ : EnvWF env₂)
+   455      (hnres : ConLeche.reservedBasisNames.contains cv.name = false) :
+   456      StepS V env m.M env₂ := by
 
 == whitepaper/Fragment/InstallDef.lean#L267-L270
    267  
@@ -3423,16 +3423,16 @@
     80    `numIndices` indices, then the major premise — and its rules. -/
     81    | recursor (numParams numMotives numMinors numIndices : Nat) (rules : List RecRule)
 
-== ConLeche/Kernel/Env.lean#L134-L142
-   134  structure RecRule where
-   135    ctor : Name
-   136    nfields : Nat
-   137    /-- The firing mode (install-computed, parse placeholder `.plain`):
-   138    `.plain` at a member major, `.nested` at an outside one. -/
-   139    fire : RecRuleFire
-   140    rhs : Expr
-   141    deriving DecidableEq, Repr, Inhabited
-   142  
+== ConLeche/Kernel/Env.lean#L151-L159
+   151  structure RecRule where
+   152    ctor : Name
+   153    nfields : Nat
+   154    /-- The firing mode (install-computed, parse placeholder `.plain`):
+   155    `.plain` at a member major, `.nested` at an outside one. -/
+   156    fire : RecRuleFire
+   157    rhs : Expr
+   158    deriving DecidableEq, Repr, Inhabited
+   159  
 
 == whitepaper/Fragment/Env.lean#L55-L62
     55    /-- **The K flag** (Lean's `RecursorVal.k`): the rule
@@ -4004,18 +4004,18 @@
    176        (pt ∈ˢ piV (D σ) (fun x => B (setF σ d x)) ↔ pt ∈ˢ piV (D τ) (fun x => B (setF τ d x))) := by
    177      intro hu σ τ h
 
-== ConLeche/Model/Inductives/SupportField.lean#L33-L37
-    33  theorem supportOn_hole (h : SupportRel u ctx prog R) {i : Nat} {t : Expr} {h0 : NestHole}
-    34      (hd : e.getAppFn = .fvar i t) (hole : nestHoleAt ctx prog i = some h0)
-    35      (len : e.getAppArgs.length = h0.nIdx)
-    36      (free : ∀ x ∈ e.getAppArgs, x.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = false) :
-    37      SupportOn u ctx prog R (fun _ => unitSet) (fun σ => eval M ψ σ ρ₀ e) := by
+== ConLeche/Model/Inductives/SupportField.lean#L35-L39
+    35  theorem supportOn_hole (h : SupportRel u ctx prog R) {i : Nat} {t : Expr} {h0 : NestHole}
+    36      (hd : e.getAppFn = .fvar i t) (hole : nestHoleAt ctx prog i = some h0)
+    37      (len : e.getAppArgs.length = h0.nIdx)
+    38      (free : ∀ x ∈ e.getAppArgs, x.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = false) :
+    39      SupportOn u ctx prog R (fun _ => unitSet) (fun σ => eval M ψ σ ρ₀ e) := by
 
-== ConLeche/Model/Inductives/Support.lean#L139-L142
-   139  theorem Stored.support (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M)
-   140      (a : EnvModel V I.E) (ha : a.M = I.heads m.M) (ag : AgreeOn env m.M a.M)
-   141      (cover : LfpCover a I.gen.ctx.names) (ψ : Name → Nat) (ps : List V) (hp : FitsS ((I.datum m.M).params ψ) ps) :
-   142      ∃ A, SmallAt ((I.datum m.M).w ψ) A ∧ (I.datum m.M).FitAcc ψ ps A := by
+== ConLeche/Model/Inductives/Support.lean#L141-L144
+   141  theorem Stored.support (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M)
+   142      (a : EnvModel V I.E) (ha : a.M = I.heads m.M) (ag : AgreeOn env m.M a.M)
+   143      (cover : LfpCover a I.gen.ctx.names) (ψ : Name → Nat) (ps : List V) (hp : FitsS ((I.datum m.M).params ψ) ps) :
+   144      ∃ A, SmallAt ((I.datum m.M).w ψ) A ∧ (I.datum m.M).FitAcc ψ ps A := by
 
 == ConLeche/SetModel/Access.lean#L56-L63
     56  /-- **`A`-accessibility** of an operator from `kI`-tuples over `IsI` to
@@ -4519,18 +4519,18 @@
    196  theorem Sound.iota {a : Call V k} {j : Nat} {fs : List V} (ha : A.Valid a)
    197      (hc : A.ctor a j fs) : h.value a = A.step a.cls j fs h.value :=
 
-== ConLeche/Model/Inductives/MotiveFit.lean#L148-L158
-   148  theorem Stored.branchUnique (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M)
-   149      (a : EnvModel V I.E) (ha : a.M = I.heads m.M)
-   150      (b : EnvModel V I.headEnv) (hb : b.M = I.heads m.M)
-   151      (scope : ClassGenScoped I.gen.g) (ag : AgreeOn env m.M (I.heads m.M))
-   152      (classes : ∀ c, Nonempty (ClassModel env₂ (I.heads m.M) (I.row c)))
-   153      {ls : List Nat} {xs : List V} (fit : FitsS (I.recPrefix m.M ls) xs)
-   154      (v : Call V I.gen.Ms.length) (j : Nat) (fs : List V) (k : Nat) (gs : List V)
-   155      (leftB : I.Branch m.M ls xs v j fs) (rightB : I.Branch m.M ls xs v k gs) :
-   156      (j = k ∧ fs = gs) ∨ ∀ x y, x ∈ˢ (I.algebra m.M ls xs).result v →
-   157        y ∈ˢ (I.algebra m.M ls xs).result v → x = y := by
-   158    by_cases large : I.p.large = true
+== ConLeche/Model/Inductives/MotiveFit.lean#L150-L160
+   150  theorem Stored.branchUnique (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M)
+   151      (a : EnvModel V I.E) (ha : a.M = I.heads m.M)
+   152      (b : EnvModel V I.headEnv) (hb : b.M = I.heads m.M)
+   153      (scope : ClassGenScoped I.gen.g) (ag : AgreeOn env m.M (I.heads m.M))
+   154      (classes : ∀ c, Nonempty (ClassModel env₂ (I.heads m.M) (I.row c)))
+   155      {ls : List Nat} {xs : List V} (fit : FitsS (I.recPrefix m.M ls) xs)
+   156      (v : Call V I.gen.Ms.length) (j : Nat) (fs : List V) (k : Nat) (gs : List V)
+   157      (leftB : I.Branch m.M ls xs v j fs) (rightB : I.Branch m.M ls xs v k gs) :
+   158      (j = k ∧ fs = gs) ∨ ∀ x y, x ∈ˢ (I.algebra m.M ls xs).result v →
+   159        y ∈ˢ (I.algebra m.M ls xs).result v → x = y := by
+   160    by_cases large : I.p.large = true
 
 == whitepaper/Fragment/Rules.lean#L95-L174
     95    /-- **ι** (`Red.iota`, `Rel.lean:200`): a stored recursor applied to
@@ -4835,14 +4835,14 @@
    289        = appList (S.minorAt mins j)
    290            (fs.reverse ++ c.recFields.map (S.ihSem M ls ps m mins fs)) :=
 
-== ConLeche/Model/Inductives/FiringLaws.lean#L294-L300
-   294  theorem Stored.fireLaw (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M)
-   295      (a : EnvModel V I.E) (ha : a.M = I.heads m.M)
-   296      (b : EnvModel V I.headEnv) (hb : b.M = I.heads m.M)
-   297      (d : EnvModel V I.bareEnv) (scope : ClassGenScoped I.gen.g)
-   298      (sound : ∀ ls xs, FitsS (I.recPrefix m.M ls) xs → (I.algebra m.M ls xs).Sound)
-   299      (closed : ∀ ls xs, FitsS (I.recPrefix m.M ls) xs → ∀ v j fs,
-   300        I.Branch m.M ls xs v j fs → (I.algebra m.M ls xs).Valid v)
+== ConLeche/Model/Inductives/FiringLaws.lean#L296-L302
+   296  theorem Stored.fireLaw (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M)
+   297      (a : EnvModel V I.E) (ha : a.M = I.heads m.M)
+   298      (b : EnvModel V I.headEnv) (hb : b.M = I.heads m.M)
+   299      (d : EnvModel V I.bareEnv) (scope : ClassGenScoped I.gen.g)
+   300      (sound : ∀ ls xs, FitsS (I.recPrefix m.M ls) xs → (I.algebra m.M ls xs).Sound)
+   301      (closed : ∀ ls xs, FitsS (I.recPrefix m.M ls) xs → ∀ v j fs,
+   302        I.Branch m.M ls xs v j fs → (I.algebra m.M ls xs).Valid v)
 
 == whitepaper/Fragment/Ctx.lean#L161-L167
    161  /-- **Fitting values compared where neither is the point are equal**:
@@ -5199,29 +5199,29 @@
     94  def formerNeverZero (cvT : ConstantVal) (us : List Level) : Bool :=
     95    (Level.substPW cvT.levelParams us (formerZ cvT)).isNever
 
-== ConLeche/Kernel/CoreDefs.lean#L1510-L1520
-  1510  /-- **A rule fires with no certificate, by the stored facts** (the ι case
-  1511  split's case 2 read off the records, task #573): at a K recursor, or where
-  1512  the constructor's family records a sort that is never zero
-  1513  (`IndCaps.neverZero`) and has `n` level parameters, the comparand levels'
-  1514  count. -/
-  1515  def iotaNoCert (find? : Name → Option ConstantInfo) (isK : Bool) (induct : Name) (n : Nat) :
-  1516      Bool :=
-  1517    isK ||
-  1518      match ctorFamily find? induct with
-  1519      | some (cvT, caps) => caps.neverZero && cvT.levelParams.length == n
-  1520      | none => false
+== ConLeche/Kernel/CoreDefs.lean#L1579-L1589
+  1579  /-- **A rule fires with no certificate, by the stored facts** (the ι case
+  1580  split's case 2 read off the records, task #573): at a K recursor, or where
+  1581  the constructor's family records a sort that is never zero
+  1582  (`IndCaps.neverZero`) and has `n` level parameters, the comparand levels'
+  1583  count. -/
+  1584  def iotaNoCert (find? : Name → Option ConstantInfo) (isK : Bool) (induct : Name) (n : Nat) :
+  1585      Bool :=
+  1586    isK ||
+  1587      match ctorFamily find? induct with
+  1588      | some (cvT, caps) => caps.neverZero && cvT.levelParams.length == n
+  1589      | none => false
 
-== ConLeche/Kernel/Core.lean#L588-L596
-   588  def iotaCase3At (wh : Nat → Expr → CheckM Expr) (find? : Name → Option ConstantInfo) (isK : Bool)
-   589      (induct : Name) (us : List Level) : CheckM Bool :=
-   590    if isK then pure false else
-   591    match ctorFamily find? induct with
-   592    | some (cvT, caps) =>
-   593      if cvT.levelParams.length == us.length then do
-   594        pure (!(← formerNeverZeroAt wh cvT caps us))
-   595      else pure true
-   596    | none => pure true
+== ConLeche/Kernel/Core.lean#L598-L606
+   598  def iotaCase3At (wh : Nat → Expr → CheckM Expr) (find? : Name → Option ConstantInfo) (isK : Bool)
+   599      (induct : Name) (us : List Level) : CheckM Bool :=
+   600    if isK then pure false else
+   601    match ctorFamily find? induct with
+   602    | some (cvT, caps) =>
+   603      if cvT.levelParams.length == us.length then do
+   604        pure (!(← formerNeverZeroAt wh cvT caps us))
+   605      else pure true
+   606    | none => pure true
 
 == whitepaper/Fragment/Modular.lean#L224-L228
    224  inductive Checks : Env → List Decl → Prop
@@ -5267,13 +5267,13 @@
     46  theorem model_exists {ds : List Decl} (h : Checks Env.empty ds) :
     47      ∃ M : Name → List Nat → V, IsModel V M (constantsOf ds) := by
 
-== ConLeche/Model/PureChecker.lean#L40-L45
-    40  theorem model_exists (V : Type w) [SetTheory V]
-    41      (cfg : Cached.Config) (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
-    42      (pins : List NatOpPinSet)
-    43      (ds : Array Declaration)
-    44      (accepted : (checkDecls cfg pins ds).isOk) :
-    45      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) := by
+== ConLeche/Model/PureChecker.lean#L42-L47
+    42  theorem model_exists (V : Type w) [SetTheory V]
+    43      (cfg : Cached.Config) (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
+    44      (pins : List NatOpPinSet)
+    45      (ds : Array Declaration)
+    46      (accepted : (checkDecls cfg pins ds).isOk) :
+    47      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) := by
 
 == whitepaper/Fragment/Holds.lean#L247-L250
    247  theorem install_ind_holds {env : Env} {S : IndSpec} (hs : Env.Scoped env) (m : BlockModel V env)
@@ -5287,13 +5287,13 @@
    256      RuleHolds (S.M₃ m.M) (valOf S.recLparams vals) (S.M₃ m.M S.recName vals) S.recType
    257        (S.nP + 1 + S.n) i rl := by
 
-== ConLeche/Model/Inductives/Install.lean#L28-L33
-    28  theorem blockInstall {n : Nat} (m : EnvModel V env) (off : OffBase env m.M)
-    29      (cover : LfpCover m []) (nat : NatFacts env) (read : readBlock n block = .ok raw)
-    30      (free : ∀ c ∈ block, reservedBasisNames.contains c.name = false)
-    31      (run : BlockRun env block raw env₂) (wf : EnvWF env₂)
-    32      (str : ∀ N : Name → List Nat → V, AgreeOn env m.M N → StrLaw env₂ N) :
-    33      ∃ m' : EnvModel V env₂, AgreeOn env m.M m'.M ∧ LfpCover m' [] ∧ NatFacts env₂ := by
+== ConLeche/Model/Inductives/Install.lean#L30-L35
+    30  theorem blockInstall {n : Nat} (m : EnvModel V env) (off : OffBase env m.M)
+    31      (cover : LfpCover m []) (nat : NatFacts env) (read : readBlock n block = .ok raw)
+    32      (free : ∀ c ∈ block, reservedBasisNames.contains c.name = false)
+    33      (run : BlockRun lim env block raw env₂) (wf : EnvWF env₂)
+    34      (str : ∀ N : Name → List Nat → V, AgreeOn env m.M N → StrLaw env₂ N) :
+    35      ∃ m' : EnvModel V env₂, AgreeOn env m.M m'.M ∧ LfpCover m' [] ∧ NatFacts env₂ := by
 
 == whitepaper/Fragment/Main.lean#L76-L79
     76  theorem no_false_constant {ds : List Decl} (h : Checks Env.empty ds) {name recName elim : Name}
@@ -5321,7 +5321,7 @@
    218  environment. -/
    219  def checkDeclsPure (ops : CheckerOps m) (allowAxioms : Bool) (pins : List NatOpPinSet)
    220      (ds : List Declaration) : m Env :=
-   221    ds.foldlM (checkDecl mode ops allowAxioms pins) Env.empty
+   221    ds.foldlM (checkDecl cfg ops allowAxioms pins) Env.empty
 
 >>> whitepaper/sections/05-nested.typ
 
@@ -5705,14 +5705,14 @@
    207          (Expr.mkAppN (.const r rlvls) (pvars ++ idx ++ [Expr.mkAppN f xs]))))
    208    pure (closeLams (pre ++ fvs.map g.binder) 0 (Expr.mkAppN (g.slotVar s) (fvs ++ ihs)))
 
-== ConLeche/Kernel/Env.lean#L106-L112
-   106  * `.nested lvls pins` — an auxiliary recursor's rule at an outside
-   107    major (a nested block): the comparands are fixed instantiations,
-   108    the class's levels and parameters the generated recursor type's major
-   109    domain applies the container to (`auxRuleFire`) — `lvls` are levels
-   110    over the recursor's level parameters, `pins` expressions in the
-   111    recursor's rule-prefix context, instantiated at the redex's levels and
-   112    leading arguments.
+== ConLeche/Kernel/Env.lean#L123-L129
+   123  * `.nested lvls pins` — an auxiliary recursor's rule at an outside
+   124    major (a nested block): the comparands are fixed instantiations,
+   125    the class's levels and parameters the generated recursor type's major
+   126    domain applies the container to (`auxRuleFire`) — `lvls` are levels
+   127    over the recursor's level parameters, `pins` expressions in the
+   128    recursor's rule-prefix context, instantiated at the redex's levels and
+   129    leading arguments.
 
 == ConLeche/Kernel/Inductives/RecCheck.lean#L444-L455
    444  /-- **One checked recursor's stored rules, at its major**: `sumRules` at the
@@ -5728,20 +5728,20 @@
    454      rules.map fun rl => { rl with fire := fire }
    455    | some _ => rules
 
-== ConLeche/Kernel/CoreDefs.lean#L1470-L1482
-  1470  def recFireComparands (rl : RecRule) (cnP : Nat) (lps : List Name)
-  1471      (us : List Level) (cvjLps : List Name) (args : List Expr)
-  1472      (rP : Nat) : List Level × List Expr :=
-  1473    match rl.fire with
-  1474    | .nested lvls pins =>
-  1475      (lvls.map (Level.subst lps us),
-  1476       pins.map fun p => Expr.instSpine (args.take rP) (rP - 1)
-  1477         (p.instantiateLevelParams lps us))
-  1478    | .plain =>
-  1479      (cvjLps.map fun p => Level.subst lps us (.param p),
-  1480       args.take cnP)
-  1481    | .levels lvls =>
-  1482      (lvls.map (Level.subst lps us), args.take cnP)
+== ConLeche/Kernel/CoreDefs.lean#L1539-L1551
+  1539  def recFireComparands (rl : RecRule) (cnP : Nat) (lps : List Name)
+  1540      (us : List Level) (cvjLps : List Name) (args : List Expr)
+  1541      (rP : Nat) : List Level × List Expr :=
+  1542    match rl.fire with
+  1543    | .nested lvls pins =>
+  1544      (lvls.map (Level.subst lps us),
+  1545       pins.map fun p => Expr.instSpine (args.take rP) (rP - 1)
+  1546         (p.instantiateLevelParams lps us))
+  1547    | .plain =>
+  1548      (cvjLps.map fun p => Level.subst lps us (.param p),
+  1549       args.take cnP)
+  1550    | .levels lvls =>
+  1551      (lvls.map (Level.subst lps us), args.take cnP)
 
 == ConLeche/Rules/Rel.lean#L246-L255
    246        IotaCaseS env isK induct (recFireComparands rl cnP cv.levelParams us cvj.levelParams
@@ -5907,27 +5907,27 @@
     78      ∃ (B : V) (g : V → Occ V), B ⊆ˢ A σ ∧ (∀ b, b ∈ˢ B → SupportAdm ctx prog (g b) ∧ supportHolds σ (g b)) ∧
     79        ∀ τ, R σ τ → (∀ b, b ∈ˢ B → supportHolds τ (g b)) → x ∈ˢ f τ
 
-== ConLeche/Model/Inductives/SupportNested.lean#L118-L137
-   118  theorem supportNested (inputs : ∀ ψ, Rules.RulesInputs m ψ) (cover : LfpCover m ctx.names)
-   119      (lookup : ∀ n, ctx.find? n = E.find? n) (height : u = ctx.sort.eval φ)
-   120      {e : Expr} {dep np ni : Nat} {n : Name} {us : List Level} {L : List (ConstantVal × Nat)}
-   121      {cty : Expr} {grp : List (Name × Expr)} {kids : List PosTree}
-   122      (head : e.getAppFn = .const n us) (container : nestContainer ctx n = some (np, L))
-   123      (len : e.getAppArgs.length = np + ni)
-   124      (inst : nestInstType (m := CheckM) ctx (pureOps .verified) E (ctx.hiAt prog.length)
-   125        ⟨n, us, e.getAppArgs.take np⟩ = .ok (ni, cty))
-   126      (free : ∀ x ∈ e.getAppArgs.drop np, x.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = false)
-   127      (ha : anc = prog ∨ anc = [])
-   128      (keys : ∀ x ∈ e.getAppArgs.take np, x.bvarB = 0 ∧ x.WScoped (ctx.hiAt anc.length))
-   129      (mem : n ∈ grp.map (·.1))
-   130      (run : PosD (pureOps .verified) E ctx (.frame anc us (e.getAppArgs.take np) grp) kids)
-   131      (fr : Frame dep e) (rel : SupportRel u ctx prog R)
-   132      (ok : ∀ σ, R σ σ → FvarsOk m.M φ σ e ∧ WellDenotedTy m.M φ σ ρ₀ e)
-   133      (sub : ∀ {qs : List PosTree} {δ : Nat} {b nd : Expr} {k : NestFieldKind} {Q : SupportFrames V},
-   134        (∀ t ∈ qs, t ∈ kids) →
-   135        FieldRead E m.M φ ctx (more ctx anc us (e.getAppArgs.take np) grp) qs δ b k nd →
-   136        ctx.hiAt (more ctx anc us (e.getAppArgs.take np) grp).length ≤ δ →
-   137        SupportRel u ctx (more ctx anc us (e.getAppArgs.take np) grp) Q →
+== ConLeche/Model/Inductives/SupportNested.lean#L120-L139
+   120  theorem supportNested (inputs : ∀ ψ, Rules.RulesInputs m ψ) (cover : LfpCover m ctx.names)
+   121      (lookup : ∀ n, ctx.find? n = E.find? n) (height : u = ctx.sort.eval φ)
+   122      {e : Expr} {dep np ni : Nat} {n : Name} {us : List Level} {L : List (ConstantVal × Nat)}
+   123      {cty : Expr} {grp : List (Name × Expr)} {kids : List PosTree}
+   124      (head : e.getAppFn = .const n us) (container : nestContainer ctx n = some (np, L))
+   125      (len : e.getAppArgs.length = np + ni)
+   126      (inst : nestInstType (m := CheckM) ctx (pureOps (.verified lim)) E (ctx.hiAt prog.length)
+   127        ⟨n, us, e.getAppArgs.take np⟩ = .ok (ni, cty))
+   128      (free : ∀ x ∈ e.getAppArgs.drop np, x.nestOcc ctx.names ctx.nP (ctx.hiAt prog.length) = false)
+   129      (ha : anc = prog ∨ anc = [])
+   130      (keys : ∀ x ∈ e.getAppArgs.take np, x.bvarB = 0 ∧ x.WScoped (ctx.hiAt anc.length))
+   131      (mem : n ∈ grp.map (·.1))
+   132      (run : PosD (pureOps (.verified lim)) E ctx (.frame anc us (e.getAppArgs.take np) grp) kids)
+   133      (fr : Frame dep e) (rel : SupportRel u ctx prog R)
+   134      (ok : ∀ σ, R σ σ → FvarsOk m.M φ σ e ∧ WellDenotedTy m.M φ σ ρ₀ e)
+   135      (sub : ∀ {qs : List PosTree} {δ : Nat} {b nd : Expr} {k : NestFieldKind} {Q : SupportFrames V},
+   136        (∀ t ∈ qs, t ∈ kids) →
+   137        FieldRead lim E m.M φ ctx (more ctx anc us (e.getAppArgs.take np) grp) qs δ b k nd →
+   138        ctx.hiAt (more ctx anc us (e.getAppArgs.take np) grp).length ≤ δ →
+   139        SupportRel u ctx (more ctx anc us (e.getAppArgs.take np) grp) Q →
 
 == ConLeche/SetModel/Access.lean#L607-L617
    607  /-- **THE NESTED CASE: the least tuple is accessible in its parameter.**
@@ -5942,71 +5942,71 @@
    616      (hacc : AccTuple w (kX + kY) (catT kX IsX IsY) kY IsY Θ A) :
    617      AccTuple w kX IsX kY IsY (lfpP w kX kY IsY Θ) (accPaths A) := by
 
-== ConLeche/Model/Inductives/VisitPair.lean#L101-L116
-   101  theorem restriction (cover : LfpCover m ctx.names) (eq : u = ctx.sort.eval φ)
-   102      {ts : List PosTree} (walk : PosD (pureOps .verified) E ctx (.frame prog us ds grp) ts) :
-   103      InductPair D (assign D φ us) (values m.M φ ds σ) (values m.M φ ds τ) := by
-   104    constructor
-   105    · exact ps
-   106    · exact qs
-   107    · exact fun i hi => LfpDatum.idx_eq_of_holeTy
-   108        (F.sameHole inputs args left right growth.edge ps qs i hi)
-   109    intro Y space le c hc v _ j fs hf
-   110    have raised := F.grow inputs growth height args left right ps qs space le
-   111    cases walk with
-   112    | frame _ _ _ _ _ _ _ run _ deriv =>
-   113      have place : ∀ a, ends σ τ a a → ∀ e ∈ ds, FvarsOk m.M φ a e := by
-   114        intro a ha
-   115        rcases ha.1 with rfl | rfl
-   116        · exact left
+== ConLeche/Model/Inductives/VisitPair.lean#L103-L118
+   103  theorem restriction (cover : LfpCover m ctx.names) (eq : u = ctx.sort.eval φ)
+   104      {ts : List PosTree} (walk : PosD (pureOps (.verified lim)) E ctx (.frame prog us ds grp) ts) :
+   105      InductPair D (assign D φ us) (values m.M φ ds σ) (values m.M φ ds τ) := by
+   106    constructor
+   107    · exact ps
+   108    · exact qs
+   109    · exact fun i hi => LfpDatum.idx_eq_of_holeTy
+   110        (F.sameHole inputs args left right growth.edge ps qs i hi)
+   111    intro Y space le c hc v _ j fs hf
+   112    have raised := F.grow inputs growth height args left right ps qs space le
+   113    cases walk with
+   114    | frame _ _ _ _ _ _ _ run _ deriv =>
+   115      have place : ∀ a, ends σ τ a a → ∀ e ∈ ds, FvarsOk m.M φ a e := by
+   116        intro a ha
+   117        rcases ha.1 with rfl | rfl
+   118        · exact left
 
-== ConLeche/Model/Inductives/Induct.lean#L65-L92
-    65  theorem GroupClass.induct
-    66      (cl : LfpClause (I.heads M) D) (R : InductPair D φ ps qs)
-    67      (P : Call V I.gen.Ms.length → Prop)
-    68      (step : ∀ a j fs, I.Branch M ls xs a j fs →
-    69        (∀ r ∈ (I.algebra M ls xs).fields a.cls j fs, ∀ ys, FitsS r.args ys → P (r.call ys)) → P a)
-    70      (fields : ∀ Y, InTupleSpace (D.w φ) D.N (D.idx φ ps) Y →
-    71        TupleLe D.N (D.idx φ ps) Y (D.carrier φ qs) →
-    72        InductTuple P (GroupClass I M ls xs D φ qs matched) D φ qs Y →
-    73        ∀ m, m < D.N → ∀ c, GroupClass I M ls xs D φ qs matched c m →
-    74        ∀ args, FitsS (D.ids m φ qs) args → ∀ j fs,
-    75        D.HFits φ ps Y (ptAt (D.u m φ) (mkTower args)) m j fs →
-    76        D.HFits φ qs (D.carrier φ qs) (ptAt (D.u m φ) (mkTower args)) m j fs →
-    77        ∀ r ∈ (I.algebra M ls xs).fields c j fs, ∀ ys, FitsS r.args ys → P (r.call ys)) :
-    78      InductTuple P (GroupClass I M ls xs D φ qs matched) D φ qs (D.carrier φ ps) := by
-    79    let Q := fun m t x =>
-    80      x ∈ˢ SetTheory.app (D.carrier φ qs m) t ∧
-    81        ∀ c, GroupClass I M ls xs D φ qs matched c m → ∀ args, FitsS (D.ids m φ qs) args →
-    82          ptAt (D.u m φ) (mkTower args) = t → P ⟨c, args, x⟩
-    83    have all := cl.induction R.small Q (fun Y hY _ ih m hm t ht j fs hf => by
-    84      have le : TupleLe D.N (D.idx φ ps) Y (D.carrier φ qs) :=
-    85        fun m hm t ht y hy => (ih m hm t ht y hy).1
-    86      have hfull := R.lift Y hY le m hm t ht j fs hf
-    87      refine ⟨cl.inj_mem R.full hm (R.idx m hm ▸ ht) hfull, ?_⟩
-    88      intro c hc args hi eq
-    89      subst t
-    90      refine step _ _ _ (hc.branch hi hfull) (fields Y hY le ?_ m hm c hc args hi j fs hf hfull)
-    91      exact ⟨fun m hm c hc args hi x hx =>
-    92        (ih m hm _ ((R.idx m hm).symm ▸ ptAt_mkTower_mem hi) x hx).2 c hc args hi rfl⟩)
+== ConLeche/Model/Inductives/Induct.lean#L67-L94
+    67  theorem GroupClass.induct
+    68      (cl : LfpClause (I.heads M) D) (R : InductPair D φ ps qs)
+    69      (P : Call V I.gen.Ms.length → Prop)
+    70      (step : ∀ a j fs, I.Branch M ls xs a j fs →
+    71        (∀ r ∈ (I.algebra M ls xs).fields a.cls j fs, ∀ ys, FitsS r.args ys → P (r.call ys)) → P a)
+    72      (fields : ∀ Y, InTupleSpace (D.w φ) D.N (D.idx φ ps) Y →
+    73        TupleLe D.N (D.idx φ ps) Y (D.carrier φ qs) →
+    74        InductTuple P (GroupClass I M ls xs D φ qs matched) D φ qs Y →
+    75        ∀ m, m < D.N → ∀ c, GroupClass I M ls xs D φ qs matched c m →
+    76        ∀ args, FitsS (D.ids m φ qs) args → ∀ j fs,
+    77        D.HFits φ ps Y (ptAt (D.u m φ) (mkTower args)) m j fs →
+    78        D.HFits φ qs (D.carrier φ qs) (ptAt (D.u m φ) (mkTower args)) m j fs →
+    79        ∀ r ∈ (I.algebra M ls xs).fields c j fs, ∀ ys, FitsS r.args ys → P (r.call ys)) :
+    80      InductTuple P (GroupClass I M ls xs D φ qs matched) D φ qs (D.carrier φ ps) := by
+    81    let Q := fun m t x =>
+    82      x ∈ˢ SetTheory.app (D.carrier φ qs m) t ∧
+    83        ∀ c, GroupClass I M ls xs D φ qs matched c m → ∀ args, FitsS (D.ids m φ qs) args →
+    84          ptAt (D.u m φ) (mkTower args) = t → P ⟨c, args, x⟩
+    85    have all := cl.induction R.small Q (fun Y hY _ ih m hm t ht j fs hf => by
+    86      have le : TupleLe D.N (D.idx φ ps) Y (D.carrier φ qs) :=
+    87        fun m hm t ht y hy => (ih m hm t ht y hy).1
+    88      have hfull := R.lift Y hY le m hm t ht j fs hf
+    89      refine ⟨cl.inj_mem R.full hm (R.idx m hm ▸ ht) hfull, ?_⟩
+    90      intro c hc args hi eq
+    91      subst t
+    92      refine step _ _ _ (hc.branch hi hfull) (fields Y hY le ?_ m hm c hc args hi j fs hf hfull)
+    93      exact ⟨fun m hm c hc args hi x hx =>
+    94        (ih m hm _ ((R.idx m hm).symm ▸ ptAt_mkTower_mem hi) x hx).2 c hc args hi rfl⟩)
 
-== ConLeche/Model/Inductives/ClassDatum.lean#L305-L311
-   305  theorem Stored.validRead (S : I.Stored) (scope : ClassGenScoped I.gen.g)
-   306      (b : EnvModel V I.headEnv) (hb : b.M = I.heads M)
-   307      (inputs : Rules.RulesInputs b (I.recAssign ls)) (fit : FitsS (I.recPrefix M ls) xs)
-   308      (A : ClassModel env₂ (I.heads M) (I.row c)) (count : A.D.nIdx A.t = (I.row c).nIdx)
-   309      (hi : FitsS ((I.algebra M ls xs).indices c) args) :
-   310      ∃ a : I.Selected M ls xs c, a.toClassModel = A ∧
-   311        FitsS (A.D.ids A.t (A.assign (I.recAssign ls)) (I.arguments M ls xs c)) args := by
+== ConLeche/Model/Inductives/ClassDatum.lean#L307-L313
+   307  theorem Stored.validRead (S : I.Stored) (scope : ClassGenScoped I.gen.g)
+   308      (b : EnvModel V I.headEnv) (hb : b.M = I.heads M)
+   309      (inputs : Rules.RulesInputs b (I.recAssign ls)) (fit : FitsS (I.recPrefix M ls) xs)
+   310      (A : ClassModel env₂ (I.heads M) (I.row c)) (count : A.D.nIdx A.t = (I.row c).nIdx)
+   311      (hi : FitsS ((I.algebra M ls xs).indices c) args) :
+   312      ∃ a : I.Selected M ls xs c, a.toClassModel = A ∧
+   313        FitsS (A.D.ids A.t (A.assign (I.recAssign ls)) (I.arguments M ls xs c)) args := by
 
-== ConLeche/Model/Inductives/FiringLaws.lean#L294-L300
-   294  theorem Stored.fireLaw (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M)
-   295      (a : EnvModel V I.E) (ha : a.M = I.heads m.M)
-   296      (b : EnvModel V I.headEnv) (hb : b.M = I.heads m.M)
-   297      (d : EnvModel V I.bareEnv) (scope : ClassGenScoped I.gen.g)
-   298      (sound : ∀ ls xs, FitsS (I.recPrefix m.M ls) xs → (I.algebra m.M ls xs).Sound)
-   299      (closed : ∀ ls xs, FitsS (I.recPrefix m.M ls) xs → ∀ v j fs,
-   300        I.Branch m.M ls xs v j fs → (I.algebra m.M ls xs).Valid v)
+== ConLeche/Model/Inductives/FiringLaws.lean#L296-L302
+   296  theorem Stored.fireLaw (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M)
+   297      (a : EnvModel V I.E) (ha : a.M = I.heads m.M)
+   298      (b : EnvModel V I.headEnv) (hb : b.M = I.heads m.M)
+   299      (d : EnvModel V I.bareEnv) (scope : ClassGenScoped I.gen.g)
+   300      (sound : ∀ ls xs, FitsS (I.recPrefix m.M ls) xs → (I.algebra m.M ls xs).Sound)
+   301      (closed : ∀ ls xs, FitsS (I.recPrefix m.M ls) xs → ∀ v j fs,
+   302        I.Branch m.M ls xs v j fs → (I.algebra m.M ls xs).Valid v)
 
 >>> whitepaper/sections/06-extensionality.typ
 
@@ -6209,22 +6209,22 @@
     76        nparams := p.nP
     77        nIdx := nIdx
 
-== ConLeche/Model/Inductives/Components.lean#L188-L195
-   188  theorem recordEta (r : I.Realizes M N) (clause : LfpClause N (I.datum M))
-   189      (hc : c < I.p.k) (one : (I.datum M).nctors c = 1) (idx : (I.datum M).nIdx c = 0)
-   190      (len : ps.length = I.p.nP)
-   191      (fit : FamFit (N ((I.datum M).member c) (I.p.lps.map ψ)) ps)
-   192      (hx : x ∈ˢ appList (N ((I.datum M).member c) (I.p.lps.map ψ)) ps) :
-   193      x = appList (N (I.entry c 0).1.name (I.p.lps.map ψ)) (etaSpine (I.entry c 0).2 ps x) ∧
-   194      (x ≠ pt → ∃ fs, etaSpine (I.entry c 0).2 ps x = ps ++ fs ∧
-   195        FitsS ((I.datum M).params ψ) ps ∧
+== ConLeche/Model/Inductives/Components.lean#L190-L197
+   190  theorem recordEta (r : I.Realizes M N) (clause : LfpClause N (I.datum M))
+   191      (hc : c < I.p.k) (one : (I.datum M).nctors c = 1) (idx : (I.datum M).nIdx c = 0)
+   192      (len : ps.length = I.p.nP)
+   193      (fit : FamFit (N ((I.datum M).member c) (I.p.lps.map ψ)) ps)
+   194      (hx : x ∈ˢ appList (N ((I.datum M).member c) (I.p.lps.map ψ)) ps) :
+   195      x = appList (N (I.entry c 0).1.name (I.p.lps.map ψ)) (etaSpine (I.entry c 0).2 ps x) ∧
+   196      (x ≠ pt → ∃ fs, etaSpine (I.entry c 0).2 ps x = ps ++ fs ∧
+   197        FitsS ((I.datum M).params ψ) ps ∧
 
-== ConLeche/Model/Inductives/Tables.lean#L29-L33
-    29  theorem projected {t : ProjTable} (ht : t ∈ I.tables) :
-    30      ∃ i : Fin I.p.members.length, ∃ c : ConstantVal × Nat,
-    31        I.p.members[i.val].ctors = [c] ∧ I.p.members[i.val].nIdx = 0 ∧
-    32        structProjBodies I.p.members[i.val].declared.name I.p.nP c.2 c.1.type = some t.bodies ∧
-    33        t = ⟨I.p.members[i.val].declared.name, I.p.lps, I.p.nP, c.1.name, c.2, t.bodies⟩ := by
+== ConLeche/Model/Inductives/Tables.lean#L31-L35
+    31  theorem projected {t : ProjTable} (ht : t ∈ I.tables) :
+    32      ∃ i : Fin I.p.members.length, ∃ c : ConstantVal × Nat,
+    33        I.p.members[i.val].ctors = [c] ∧ I.p.members[i.val].nIdx = 0 ∧
+    34        structProjBodies I.p.members[i.val].declared.name I.p.nP c.2 c.1.type = some t.bodies ∧
+    35        t = ⟨I.p.members[i.val].declared.name, I.p.lps, I.p.nP, c.1.name, c.2, t.bodies⟩ := by
 
 == ConLeche/Rules/Rel.lean#L483-L490
    483    | unitLike {d : Nat} {a ta wta b tb wtb : Expr} :
@@ -6239,11 +6239,11 @@
 == ConLeche/Model/Rules/UnitSound.lean#L401
    401  theorem DefEq.unitLike_sound {env : Env} {d : Nat} {a ta wta b tb wtb : Expr}
 
-== ConLeche/Model/Inductives/Projection.lean#L228-L231
-   228  theorem Stored.tableLaws (φ : Name → Nat) (t : ProjTable) (ht : t ∈ I.tables) :
-   229      TowerTableLaw env₂ (R.values m.M) φ t.structName t ∧
-   230        ∀ i, i < t.numFields →
-   231          TowerEntryLaw env₂ (R.values m.M) φ t.structName i (t.entry i) := by
+== ConLeche/Model/Inductives/Projection.lean#L230-L233
+   230  theorem Stored.tableLaws (φ : Name → Nat) (t : ProjTable) (ht : t ∈ I.tables) :
+   231      TowerTableLaw env₂ (R.values m.M) φ t.structName t ∧
+   232        ∀ i, i < t.numFields →
+   233          TowerEntryLaw env₂ (R.values m.M) φ t.structName i (t.entry i) := by
 
 >>> whitepaper/sections/06b-modular.typ
 
@@ -6864,26 +6864,26 @@
    343      -- the new module's context values are its sources'
    344      have hnew : ∀ n (hn : S.Stores (dev.ctx k) n),
 
-== ConLeche/Modular.lean#L217-L235
-   217  structure ImportOk (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat) : Prop where
-   218    below : ∀ b ∈ (dev i).imports, b < i
-   219    src_lt : ∀ n, ((dev i).context.find? n).isSome = true → (dev i).src n < i
-   220    nodup : ((dev i).context.consts.map (·.toConstantVal.name)).Nodup
-   221    /-- every context record is a presentation of the module its names are read from -/
-   222    presented : ∀ d ∈ (dev i).ctx, ∀ n ∈ declNames d, d ∈ (dev ((dev i).src n)).iface
-   223    /-- a context record is read from one module: its names have one source -/
-   224    one_src : ∀ d ∈ (dev i).ctx, ∀ n ∈ declNames d, ∀ n' ∈ declNames d,
-   225      (dev i).src n = (dev i).src n'
-   226    /-- what a context record reads is stored in the context, and agrees with its source's copy -/
-   227    reads : ∀ d ∈ (dev i).ctx, ∀ n ∈ declNames d, RecordScoped (readsAlike dev i ((dev i).src n)) d
-   228    /-- a context record reads only itself and the records before it -/
-   229    ordered : ∀ k (h : k < (dev i).ctx.length),
-   230      RecordScoped (streamEnv ((dev i).ctx.take (k + 1))) (dev i).ctx[k]
-   231    /-- the own records, accepted from the context by the pure fold's step -/
-   232    accepted : ∃ E, PureRun false pins (dev i).decls (dev i).context E
-   233  
-   234  /-- **The local checks at module `i`**: its own interface's, and its checks as an importer.  A
-   235  development every module of which passes them is the hypothesis of the modular theorem. -/
+== ConLeche/Modular.lean#L219-L237
+   219  structure ImportOk (lim : Nat) (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat) : Prop where
+   220    below : ∀ b ∈ (dev i).imports, b < i
+   221    src_lt : ∀ n, ((dev i).context.find? n).isSome = true → (dev i).src n < i
+   222    nodup : ((dev i).context.consts.map (·.toConstantVal.name)).Nodup
+   223    /-- every context record is a presentation of the module its names are read from -/
+   224    presented : ∀ d ∈ (dev i).ctx, ∀ n ∈ declNames d, d ∈ (dev ((dev i).src n)).iface
+   225    /-- a context record is read from one module: its names have one source -/
+   226    one_src : ∀ d ∈ (dev i).ctx, ∀ n ∈ declNames d, ∀ n' ∈ declNames d,
+   227      (dev i).src n = (dev i).src n'
+   228    /-- what a context record reads is stored in the context, and agrees with its source's copy -/
+   229    reads : ∀ d ∈ (dev i).ctx, ∀ n ∈ declNames d, RecordScoped (readsAlike dev i ((dev i).src n)) d
+   230    /-- a context record reads only itself and the records before it -/
+   231    ordered : ∀ k (h : k < (dev i).ctx.length),
+   232      RecordScoped (streamEnv ((dev i).ctx.take (k + 1))) (dev i).ctx[k]
+   233    /-- the own records, accepted from the context by the pure fold's step -/
+   234    accepted : ∃ E, PureRun lim false pins (dev i).decls (dev i).context E
+   235  
+   236  /-- **The local checks at module `i`**: its own interface's, and its checks as an importer.  A
+   237  development every module of which passes them is the hypothesis of the modular theorem. -/
 
 == ConLeche/Modular.lean#L86-L96
     86  and the same tables (a theorem record, whatever value it carries, installs its statement), or the
@@ -6898,32 +6898,31 @@
     95      (e = stmtOf p ∧ ∀ n ∈ (declConstants p).map (·.toConstantVal.name), n ∉ reduceOpNames)
     96  
 
-== ConLeche/Modular.lean#L176-L200
-   176  inductive Agree (dev : Nat → Module) : Nat → Nat → Name → Prop
-   177    /-- `b` is the module `i` reads `n` from -/
-   178    | same {i b : Nat} {n : Name} : b = (dev i).src n → Agree dev i b n
-   179    /-- `b` reads `n`, and an earlier module's copy agrees both with `b`'s and with `i`'s: one
-   180    record, loaded through two paths -/
-   181    | via {i b t : Nat} {n : Name} : ((dev b).context.find? n).isSome = true → t < b →
-   182        Agree dev b t n → Agree dev i t n → Agree dev i b n
-   183    /-- two proofs of one statement, whose names agree: `i` infers it to be a proposition over the
-   184    part of its context below `n` -/
-   185    | proof {i b : Nat} {n : Name} {ci ci' : ConstantInfo} :
-   186        (dev i).context.find? n = some ci → (dev b).own.find? n = some ci' →
-   187        ci'.toConstantVal = ci.toConstantVal → ci.isStmtKind = true → ci'.isStmtKind = true →
-   188        (∀ c ∈ ci.toConstantVal.type.readNames, Agree dev i b c) →
-   189        ci.toConstantVal.type.constsResolve ((dev i).part n) = true →
-   190        TypeIsProp .verified ((dev i).part n) ci.toConstantVal.type → Agree dev i b n
-   191    /-- two proofs of one statement, whose names agree: an earlier module `t` stores it as a
-   192    theorem, whose names agree too (a theorem's type is a proposition) -/
-   193    | thm {i b t : Nat} {n : Name} {ci ci' : ConstantInfo} {cv : ConstantVal} :
-   194        (dev i).context.find? n = some ci → (dev b).own.find? n = some ci' →
-   195        ci'.toConstantVal = ci.toConstantVal → ci.isStmtKind = true → ci'.isStmtKind = true →
-   196        (∀ c ∈ ci.toConstantVal.type.readNames, Agree dev i b c) →
-   197        ci.toConstantVal.type.constsResolve ((dev i).part n) = true →
-   198        t < i → (dev t).own.find? n = some (.thmInfo cv) → cv = ci.toConstantVal →
-   199        (∀ c ∈ ci.toConstantVal.type.readNames, Agree dev i t c) → Agree dev i b n
-   200  
+== ConLeche/Modular.lean#L178-L201
+   178  inductive Agree (dev : Nat → Module) : Nat → Nat → Name → Prop
+   179    /-- `b` is the module `i` reads `n` from -/
+   180    | same {i b : Nat} {n : Name} : b = (dev i).src n → Agree dev i b n
+   181    /-- `b` reads `n`, and an earlier module's copy agrees both with `b`'s and with `i`'s: one
+   182    record, loaded through two paths -/
+   183    | via {i b t : Nat} {n : Name} : ((dev b).context.find? n).isSome = true → t < b →
+   184        Agree dev b t n → Agree dev i t n → Agree dev i b n
+   185    /-- two proofs of one statement, whose names agree: `i` infers it to be a proposition over the
+   186    part of its context below `n` -/
+   187    | proof {i b : Nat} {n : Name} {ci ci' : ConstantInfo} :
+   188        (dev i).context.find? n = some ci → (dev b).own.find? n = some ci' →
+   189        ci'.toConstantVal = ci.toConstantVal → ci.isStmtKind = true → ci'.isStmtKind = true →
+   190        (∀ c ∈ ci.toConstantVal.type.readNames, Agree dev i b c) →
+   191        ci.toConstantVal.type.constsResolve ((dev i).part n) = true →
+   192        TypeIsProp (.verified maxNatSizeDefault) ((dev i).part n) ci.toConstantVal.type → Agree dev i b n
+   193    /-- two proofs of one statement, whose names agree: an earlier module `t` stores it as a
+   194    theorem, whose names agree too (a theorem's type is a proposition) -/
+   195    | thm {i b t : Nat} {n : Name} {ci ci' : ConstantInfo} {cv : ConstantVal} :
+   196        (dev i).context.find? n = some ci → (dev b).own.find? n = some ci' →
+   197        ci'.toConstantVal = ci.toConstantVal → ci.isStmtKind = true → ci'.isStmtKind = true →
+   198        (∀ c ∈ ci.toConstantVal.type.readNames, Agree dev i b c) →
+   199        ci.toConstantVal.type.constsResolve ((dev i).part n) = true →
+   200        t < i → (dev t).own.find? n = some (.thmInfo cv) → cv = ci.toConstantVal →
+   201        (∀ c ∈ ci.toConstantVal.type.readNames, Agree dev i t c) → Agree dev i b n
 
 == ConLeche/Modular/Generic.lean#L278-L279
    278  theorem modular : ∀ k, (∀ i < k, dev.Valid i) →
@@ -7140,16 +7139,16 @@
     23  are each other's mates (`recordMates`), and the justification's cone follows a name's mates.
     24  -/
 
-== ConLeche/Model/Solution.lean#L131-L139
-   131  /-- **A challenge stream accepted with its axioms justified by an accepted solution stream has
-   132  a model in every set theory**. -/
-   133  theorem solution_model_exists (V : Type w) [SetTheory V]
-   134      (cfg : Cached.Config) (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
-   135      (pins : List NatOpPinSet)
-   136      (dsS ds : Array Declaration)
-   137      (solution : (checkDecls cfg pins dsS).isOk)
-   138      (challenge : (checkChallenge cfg pins dsS ds).isOk) :
-   139      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) :=
+== ConLeche/Model/Solution.lean#L133-L141
+   133  /-- **A challenge stream accepted with its axioms justified by an accepted solution stream has
+   134  a model in every set theory**. -/
+   135  theorem solution_model_exists (V : Type w) [SetTheory V]
+   136      (cfg : Cached.Config) (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
+   137      (pins : List NatOpPinSet)
+   138      (dsS ds : Array Declaration)
+   139      (solution : (checkDecls cfg pins dsS).isOk)
+   140      (challenge : (checkChallenge cfg pins dsS ds).isOk) :
+   141      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) :=
 
 == ConLeche/MainTheorem.lean#L62-L67
     62  /-- **An accepted comparison's challenge file has a model**: an exit 0 of `--compare -- <c> <s>`
@@ -7382,34 +7381,34 @@
    709        ProjGuard env entry us →
    710        Infer env g d (.proj sn i pe) (entry.typeAt us te.getAppArgs pe)
 
-== ConLeche/Model/Inductives/Projection.lean#L228-L235
-   228  theorem Stored.tableLaws (φ : Name → Nat) (t : ProjTable) (ht : t ∈ I.tables) :
-   229      TowerTableLaw env₂ (R.values m.M) φ t.structName t ∧
-   230        ∀ i, i < t.numFields →
-   231          TowerEntryLaw env₂ (R.values m.M) φ t.structName i (t.entry i) := by
-   232    have ⟨i, c, hc, idx, bodies, table⟩ := I.projected ht
-   233    have first : 0 < I.p.members[i.val].ctors.length := by simp [hc]
-   234    let k : Fin I.p.members[i.val].ctors.length := ⟨0, first⟩
-   235    have ec : I.entry i 0 = c := by
+== ConLeche/Model/Inductives/Projection.lean#L230-L237
+   230  theorem Stored.tableLaws (φ : Name → Nat) (t : ProjTable) (ht : t ∈ I.tables) :
+   231      TowerTableLaw env₂ (R.values m.M) φ t.structName t ∧
+   232        ∀ i, i < t.numFields →
+   233          TowerEntryLaw env₂ (R.values m.M) φ t.structName i (t.entry i) := by
+   234    have ⟨i, c, hc, idx, bodies, table⟩ := I.projected ht
+   235    have first : 0 < I.p.members[i.val].ctors.length := by simp [hc]
+   236    let k : Fin I.p.members[i.val].ctors.length := ⟨0, first⟩
+   237    have ec : I.entry i 0 = c := by
 
-== ConLeche/Model/Inductives/Projection.lean#L168-L174
-   168  theorem Stored.projectType {i : Fin I.p.members.length} (first : 0 < I.p.members[i.val].ctors.length)
-   169      (one : (I.datum m.M).nctors i = 1) (idx : (I.datum m.M).nIdx i = 0)
-   170      {bs : Array Expr} (bodies : structProjBodies ((I.datum m.M).member i) I.p.nP
-   171        (I.entry i 0).2 (I.entry i 0).1.type = some bs)
-   172      {φ : Name → Nat} {us : List Level} {ps : List V} {x : V}
-   173      (len : ps.length = I.p.nP) (t : Nat) (ht : t < (I.entry i 0).2)
-   174      (fit : FamFit (R.values m.M ((I.datum m.M).member i)
+== ConLeche/Model/Inductives/Projection.lean#L170-L176
+   170  theorem Stored.projectType {i : Fin I.p.members.length} (first : 0 < I.p.members[i.val].ctors.length)
+   171      (one : (I.datum m.M).nctors i = 1) (idx : (I.datum m.M).nIdx i = 0)
+   172      {bs : Array Expr} (bodies : structProjBodies ((I.datum m.M).member i) I.p.nP
+   173        (I.entry i 0).2 (I.entry i 0).1.type = some bs)
+   174      {φ : Name → Nat} {us : List Level} {ps : List V} {x : V}
+   175      (len : ps.length = I.p.nP) (t : Nat) (ht : t < (I.entry i 0).2)
+   176      (fit : FamFit (R.values m.M ((I.datum m.M).member i)
 
-== ConLeche/Model/Inductives/Components.lean#L150-L157
-   150  theorem projectIota (r : I.Realizes M N) (clause : LfpClause N (I.datum M))
-   151      (hc : c < I.p.k) (hj : 0 < (I.datum M).nctors c)
-   152      (hi : j < (I.entry c 0).2) {ys : List V}
-   153      (hl : ys.length = I.p.nP + (I.entry c 0).2)
-   154      (sp : SpineOk (N (I.entry c 0).1.name (I.p.lps.map ψ)) ys)
-   155      (ne : field (j + 1) (appList (N (I.entry c 0).1.name (I.p.lps.map ψ)) ys) ≠ pt) :
-   156      field (j + 1) (appList (N (I.entry c 0).1.name (I.p.lps.map ψ)) ys) =
-   157        ys.getD (I.p.nP + j) empty := by
+== ConLeche/Model/Inductives/Components.lean#L152-L159
+   152  theorem projectIota (r : I.Realizes M N) (clause : LfpClause N (I.datum M))
+   153      (hc : c < I.p.k) (hj : 0 < (I.datum M).nctors c)
+   154      (hi : j < (I.entry c 0).2) {ys : List V}
+   155      (hl : ys.length = I.p.nP + (I.entry c 0).2)
+   156      (sp : SpineOk (N (I.entry c 0).1.name (I.p.lps.map ψ)) ys)
+   157      (ne : field (j + 1) (appList (N (I.entry c 0).1.name (I.p.lps.map ψ)) ys) ≠ pt) :
+   158      field (j + 1) (appList (N (I.entry c 0).1.name (I.p.lps.map ψ)) ys) =
+   159        ys.getD (I.p.nP + j) empty := by
 
 == ConLeche/SetTheory/Derive/LfpTuple.lean#L8-L12
      8  
@@ -7458,11 +7457,11 @@
     20  definitionally equal to the stream's stored types and value, and whose
     21  certificates check enables the operation's fast path.  The hand-pinned certificate *statements* the proofs are checked against
 
-== ConLeche/Model/NatEqs.lean#L517-L520
-   517  theorem natOpsS_install {M M' : Name → List Nat → V}
-   518      {c : Name} {lps : List Name} {type' value' : Expr} {hint : ReducibilityHint}
-   519      (hde : ∀ φ, DefEqClaim env M φ)
-   520      (hprev : NatOps env M) (hdm : DivMod env M) (hnh : NatHeads env M)
+== ConLeche/Model/NatEqs.lean#L519-L522
+   519  theorem natOpsS_install {M M' : Name → List Nat → V}
+   520      {c : Name} {lps : List Name} {type' value' : Expr} {hint : ReducibilityHint}
+   521      (hde : ∀ φ, DefEqClaim lim env M φ)
+   522      (hprev : NatOps env M) (hdm : DivMod env M) (hnh : NatHeads env M)
 
 == ConLeche/Kernel/Basis/Quot.lean#L8-L14
      8  # The pinned `Quot` basis block
@@ -7608,12 +7607,12 @@
    654  def FvarsOk (M : Name → List Nat → V) (φ : LevelParam → Nat) (σ : Nat → V) (e : Expr) : Prop :=
    655    ∀ l ∈ e.fvarLeaves, σ l.1 ∈ˢ eval M φ σ ρ₀ l.2 ∧ WellDenotedTy M φ σ ρ₀ l.2
 
-== ConLeche/Model/Claims.lean#L50-L54
-    50  /-- Inference, establishment: the subject's grading is a conclusion. -/
-    51  @[expose] def InferClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
-    52    ∀ {d : Nat} {e t : Expr}, inferTypeCore .verified false env d e = .ok t → Frame d e →
-    53      ∀ σ : Nat → V, FvarsOk M φ σ e →
-    54        WellDenoted M φ σ ρ₀ e ∧ WellDenotedTy M φ σ ρ₀ t ∧ eval M φ σ ρ₀ e ∈ˢ eval M φ σ ρ₀ t
+== ConLeche/Model/Claims.lean#L52-L56
+    52  /-- Inference, establishment: the subject's grading is a conclusion. -/
+    53  @[expose] def InferClaim (lim : Nat) (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+    54    ∀ {d : Nat} {e t : Expr}, inferTypeCore (.verified lim) false env d e = .ok t → Frame d e →
+    55      ∀ σ : Nat → V, FvarsOk M φ σ e →
+    56        WellDenoted M φ σ ρ₀ e ∧ WellDenotedTy M φ σ ρ₀ t ∧ eval M φ σ ρ₀ e ∈ˢ eval M φ σ ρ₀ t
 
 == ConLeche/Rules/Rel.lean#L789-L798
    789  /-- **The full-grade telescope certificate** (`iotaCertsFull`,
@@ -7677,23 +7676,23 @@
    616          (body₂.instantiate1 (.fvar d ty₂)) →
    617        DefEqLams env d (.lam ty₁ body₁) (.lam ty₂ body₂)
 
-== ConLeche/Verify/Rules/Bridge.lean#L32-L37
-    32  theorem bridgeAt (env : Env) (eager : Bool) :
-    33      WhnfCoreBridge env (fun c d e => whnfCore .verified eager env d e c) ∧
-    34        WhnfBridge env (whnf .verified eager env) ∧
-    35          DefEqBridge env (isDefEqCore .verified eager env) ∧
-    36            InferBridge env (inferTypeCore .verified eager env) ∧
-    37              InferIOBridge env (inferTypeIO .verified eager env) := by
+== ConLeche/Verify/Rules/Bridge.lean#L34-L39
+    34  theorem bridgeAt (env : Env) (eager : Bool) :
+    35      WhnfCoreBridge env (fun c d e => whnfCore (.verified lim) eager env d e c) ∧
+    36        WhnfBridge env (whnf (.verified lim) eager env) ∧
+    37          DefEqBridge env (isDefEqCore (.verified lim) eager env) ∧
+    38            InferBridge env (inferTypeCore (.verified lim) eager env) ∧
+    39              InferIOBridge env (inferTypeIO (.verified lim) eager env) := by
 
 == ConLeche/Model/Rules/Sound.lean#L51-L52
     51  theorem red_sound (m : EnvModel V env) (hin : RulesInputs m φ) :
     52      ∀ {d : Nat} {e e' : Expr}, Red env d e e' → RedSem m.M φ d e e'
 
-== ConLeche/Model/Rules/Recompose.lean#L46-L49
-    46  /-- The four sealed claims. -/
-    47  theorem checkSoundAt (m : EnvModel V env) (h : RulesInputs m φ) :
-    48      WhnfCoreClaim env m.M φ ∧ WhnfClaim env m.M φ ∧ DefEqClaim env m.M φ ∧
-    49        InferClaim env m.M φ :=
+== ConLeche/Model/Rules/Recompose.lean#L48-L51
+    48  /-- The four sealed claims. -/
+    49  theorem checkSoundAt (m : EnvModel V env) (h : RulesInputs m φ) :
+    50      WhnfCoreClaim lim env m.M φ ∧ WhnfClaim lim env m.M φ ∧ DefEqClaim lim env m.M φ ∧
+    51        InferClaim lim env m.M φ :=
 
 == ConLeche/IsModel.lean#L237-L238
    237  def IsModel (V : Type w) [SetTheory V] (model : Name → List Nat → V)
@@ -7752,43 +7751,43 @@
     55      (h : checkDecls cfg pins ds = .ok env') :
     56      Nonempty (EnvModel V env') :=
 
-== ConLeche/Modular.lean#L217-L235
-   217  structure ImportOk (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat) : Prop where
-   218    below : ∀ b ∈ (dev i).imports, b < i
-   219    src_lt : ∀ n, ((dev i).context.find? n).isSome = true → (dev i).src n < i
-   220    nodup : ((dev i).context.consts.map (·.toConstantVal.name)).Nodup
-   221    /-- every context record is a presentation of the module its names are read from -/
-   222    presented : ∀ d ∈ (dev i).ctx, ∀ n ∈ declNames d, d ∈ (dev ((dev i).src n)).iface
-   223    /-- a context record is read from one module: its names have one source -/
-   224    one_src : ∀ d ∈ (dev i).ctx, ∀ n ∈ declNames d, ∀ n' ∈ declNames d,
-   225      (dev i).src n = (dev i).src n'
-   226    /-- what a context record reads is stored in the context, and agrees with its source's copy -/
-   227    reads : ∀ d ∈ (dev i).ctx, ∀ n ∈ declNames d, RecordScoped (readsAlike dev i ((dev i).src n)) d
-   228    /-- a context record reads only itself and the records before it -/
-   229    ordered : ∀ k (h : k < (dev i).ctx.length),
-   230      RecordScoped (streamEnv ((dev i).ctx.take (k + 1))) (dev i).ctx[k]
-   231    /-- the own records, accepted from the context by the pure fold's step -/
-   232    accepted : ∃ E, PureRun false pins (dev i).decls (dev i).context E
-   233  
-   234  /-- **The local checks at module `i`**: its own interface's, and its checks as an importer.  A
-   235  development every module of which passes them is the hypothesis of the modular theorem. -/
+== ConLeche/Modular.lean#L219-L237
+   219  structure ImportOk (lim : Nat) (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat) : Prop where
+   220    below : ∀ b ∈ (dev i).imports, b < i
+   221    src_lt : ∀ n, ((dev i).context.find? n).isSome = true → (dev i).src n < i
+   222    nodup : ((dev i).context.consts.map (·.toConstantVal.name)).Nodup
+   223    /-- every context record is a presentation of the module its names are read from -/
+   224    presented : ∀ d ∈ (dev i).ctx, ∀ n ∈ declNames d, d ∈ (dev ((dev i).src n)).iface
+   225    /-- a context record is read from one module: its names have one source -/
+   226    one_src : ∀ d ∈ (dev i).ctx, ∀ n ∈ declNames d, ∀ n' ∈ declNames d,
+   227      (dev i).src n = (dev i).src n'
+   228    /-- what a context record reads is stored in the context, and agrees with its source's copy -/
+   229    reads : ∀ d ∈ (dev i).ctx, ∀ n ∈ declNames d, RecordScoped (readsAlike dev i ((dev i).src n)) d
+   230    /-- a context record reads only itself and the records before it -/
+   231    ordered : ∀ k (h : k < (dev i).ctx.length),
+   232      RecordScoped (streamEnv ((dev i).ctx.take (k + 1))) (dev i).ctx[k]
+   233    /-- the own records, accepted from the context by the pure fold's step -/
+   234    accepted : ∃ E, PureRun lim false pins (dev i).decls (dev i).context E
+   235  
+   236  /-- **The local checks at module `i`**: its own interface's, and its checks as an importer.  A
+   237  development every module of which passes them is the hypothesis of the modular theorem. -/
 
 == ConLeche/Modular/Generic.lean#L278-L279
    278  theorem modular : ∀ k, (∀ i < k, dev.Valid i) →
    279      ∃ m : (i : Nat) → i < k → S.Mod (dev.own i), dev.Compatible k m
 
-== ConLeche/Model/Modular/IsModel.lean#L49-L55
-    49  theorem modular_isModel (V : Type w) [SetTheory V]
-    50      (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat)
-    51      (hok : ∀ j ≤ i, LocalOk pins dev j) :
-    52      ∃ model : Nat → Name → List Nat → V,
-    53        (∀ j ≤ i, IsModel V (model j) (· ∈ constantsOf (dev j).decls)) ∧
-    54        ∀ j ≤ i, ∀ n, ((dev j).context.find? n).isSome = true →
-    55          (dev j).src n ≤ i ∧ model j n = model ((dev j).src n) n := by
+== ConLeche/Model/Modular/IsModel.lean#L51-L57
+    51  theorem modular_isModel (V : Type w) [SetTheory V]
+    52      (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat)
+    53      (hok : ∀ j ≤ i, LocalOk lim pins dev j) :
+    54      ∃ model : Nat → Name → List Nat → V,
+    55        (∀ j ≤ i, IsModel V (model j) (· ∈ constantsOf (dev j).decls)) ∧
+    56        ∀ j ≤ i, ∀ n, ((dev j).context.find? n).isSome = true →
+    57          (dev j).src n ≤ i ∧ model j n = model ((dev j).src n) n := by
 
-== ConLeche/Verify/Driver/Routes.lean#L346-L347
-   346  theorem localOk (j : Nat) : LocalOk pins R.dev j :=
-   347    R.localOk_of (fun _ hM _ _ hh => R.home_rank hM hh) R.reads_ok j
+== ConLeche/Verify/Driver/Routes.lean#L348-L349
+   348  theorem localOk (j : Nat) : LocalOk lim pins R.dev j :=
+   349    R.localOk_of (fun _ hM _ _ hh => R.home_rank hM hh) R.reads_ok j
 
 == ConLeche/MainTheorem.lean#L119-L135
    119  theorem main_modular (V : Type w) [SetTheory V] {dirs root : String} {r : Name} {fs : FS}

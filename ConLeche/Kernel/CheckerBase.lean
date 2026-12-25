@@ -31,14 +31,14 @@ structure CheckerOps (m : Type → Type) where
   ensureSort : Env → Nat → Expr → m Level
   whnf : Env → Nat → Expr → m Expr
 
-variable (mode : CheckMode)
+variable (cfg : CoreConfig)
 
 /-- The pure instantiation. -/
 def pureOps : CheckerOps CheckM where
-  inferType env d e := inferTypeCore mode false env d e
-  isDefEq env d a b := isDefEqCore mode false env d a b
-  ensureSort env d e := ensureSortCore mode false env d e
-  whnf env d e := ConLeche.whnf mode false env d e
+  inferType env d e := inferTypeCore cfg false env d e
+  isDefEq env d a b := isDefEqCore cfg false env d a b
+  ensureSort env d e := ensureSortCore cfg false env d e
+  whnf env d e := ConLeche.whnf cfg false env d e
 
 /-- **The verdict at a term whose constants do not all resolve.**
 

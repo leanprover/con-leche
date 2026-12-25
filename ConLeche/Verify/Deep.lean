@@ -40,7 +40,7 @@ turns the bisimulation into
 
 namespace ConLeche
 
-variable {mode : CheckMode} {eager : Bool}
+variable {cfg : CoreConfig} {eager : Bool}
 
 open Expr Lean.Order
 
@@ -222,6 +222,21 @@ private theorem litToCtorIfNat_shiftFrom {env : Env} (p : Nat) (e : Expr) :
   | .lam _ _ | .forallE _ _ | .letE _ _ _ | .proj _ _ _ => rfl
   | .fvar idx ty => simp [litToCtorIfNat, shiftFrom_fvar]
 
+/-- The refusing literal-major conversion commutes with the shift. -/
+private theorem natMajorToCtor_shiftFrom {env : Env} (p : Nat) (e : Expr) :
+    natMajorToCtor cfg env (shiftFrom p e) = (natMajorToCtor cfg env e).map (shiftFrom p) := by
+  match e with
+  | .lit (.natVal n) =>
+    show natMajorToCtor cfg env (.lit (.natVal n)) = _
+    by_cases hc : natLitStored env = true ∧ natSizeBytes n > cfg.maxNatSize
+    · simp only [natMajorToCtor, hc, and_self, ↓reduceIte]; rfl
+    · simp only [natMajorToCtor, hc, ↓reduceIte, pure, Except.pure, Except.map]
+      exact congrArg Except.ok (litToCtorIfNat_shiftFrom (env := env) p (.lit (.natVal n)))
+  | .lit (.strVal _) | .lit (.byteArrayVal _) => rfl
+  | .bvar _ | .sort _ | .const _ _ | .app _ _
+  | .lam _ _ | .forallE _ _ | .letE _ _ _ | .proj _ _ _ => rfl
+  | .fvar idx ty => simp only [natMajorToCtor, pure, Except.pure, Except.map, shiftFrom_fvar]
+
 /-- Delta-unfolding commutes with the shift (stored values are closed
 by `EnvWF`). -/
 private theorem unfoldDefinition_shiftFrom {env : Env} (henv : EnvWF env)
@@ -401,8 +416,8 @@ private theorem ensureSort_shift (_henv : EnvWF env)
 private theorem reduceNat_shift (_henv : EnvWF env)
     (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {e : Expr}
     (hw : WScoped d e) :
-    reduceNat r env (d + 1) (shiftFrom p e) =
-      (reduceNat r env d e).map
+    reduceNat cfg r env (d + 1) (shiftFrom p e) =
+      (reduceNat cfg r env d e).map
         (Option.map (shiftFrom p)) := by
   match e with
   | .bvar _ | .fvar _ _ | .sort _ | .lam _ _ | .forallE _ _
@@ -422,13 +437,15 @@ private theorem reduceNat_shift (_henv : EnvWF env)
       match us with
       | _ :: _ => rfl
       | [] =>
-        show reduceNat _ env (d + 1) (.app (.const c []) (shiftFrom p a)) = _
+        show reduceNat cfg _ env (d + 1) (.app (.const c []) (shiftFrom p a)) = _
         simp only [reduceNat]
         refine ite_rel _ (fun _ => ?_) (fun _ => ?_)
         · refine bind_rel _ _ (ih.whnf hpd hwfa.2) ?_
           intro w _
           rw [rawNatLit?_shiftFrom]
-          cases rawNatLit? w <;> rfl
+          cases rawNatLit? w with
+          | none => rfl
+          | some n => dsimp only; split <;> rfl
         · refine ite_rel _ (fun _ => ?_) (fun _ => rfl)
           refine bind_rel _ _ (ih.whnf hpd hwfa.2) ?_
           intro w _
@@ -448,7 +465,7 @@ private theorem reduceNat_shift (_henv : EnvWF env)
         match us with
         | _ :: _ => rfl
         | [] =>
-          show reduceNat _ env (d + 1)
+          show reduceNat cfg _ env (d + 1)
             (.app (.app (.const c []) (shiftFrom p b)) (shiftFrom p a)) = _
           simp only [reduceNat]
           refine ite_rel _ (fun _ => ?_) (fun _ => ?_)
@@ -479,20 +496,23 @@ private theorem reduceNat_shift (_henv : EnvWF env)
               | none => rfl
               | some n₂ =>
                 dsimp only
-                cases hres : natOpResult c n₁ n₂ with
-                | none => rfl
-                | some r =>
-                  rcases natOpResult_shape hres with ⟨n', rfl⟩ | ⟨bn, rfl⟩ <;>
-                    rfl
+                cases hrf : natNameRefusal cfg.maxNatSize c n₁ n₂ with
+                | some err => rfl
+                | none =>
+                  cases hres : natOpResult c n₁ n₂ with
+                  | none => rfl
+                  | some r =>
+                    rcases natOpResult_shape hres with ⟨n', rfl⟩ | ⟨bn, rfl⟩ <;>
+                      (dsimp only; split <;> rfl)
 
 /-- `reduceNat_shift` under the defeq-side fvar guard: the pruned
 branch is `pure none` on both sides. -/
 private theorem reduceNatIf_shift (henv : EnvWF env)
     (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {e : Expr}
     (hw : WScoped d e) (g : Bool) :
-    (if g then reduceNat r env (d + 1) (shiftFrom p e)
+    (if g then reduceNat cfg r env (d + 1) (shiftFrom p e)
       else pure none) =
-      (if g then reduceNat r env d e
+      (if g then reduceNat cfg r env d e
         else (pure none : CheckM (Option Expr))).map
         (Option.map (shiftFrom p)) := by
   cases g
@@ -1008,9 +1028,9 @@ private theorem etaCert_shift (_henv : EnvWF env)
     {ty₁ body₁ : Expr} {b : Expr}
     (hwty₁ : WScoped d ty₁) (hwbody₁ : WScoped d body₁)
     (hwb : WScoped d b) :
-    etaCert mode r env (d + 1) (shiftFrom p ty₁)
+    etaCert cfg r env (d + 1) (shiftFrom p ty₁)
         (shiftFrom p body₁) (shiftFrom p b) =
-      etaCert mode r env d ty₁ body₁ b := by
+      etaCert cfg r env d ty₁ body₁ b := by
   simp only [etaCert]
   rw [ioNeutral_shiftFrom]
   refine ite_congr' (fun _ => rfl) (fun _ => ?_)
@@ -1098,9 +1118,9 @@ private theorem projCertAt_shift {p : Nat} (v : Bool) (c : Name) (args : List Ex
 private theorem majorToCtor_shift (henv : EnvWF env)
     (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) (recName : Name) (isK : Bool)
     (rules : List RecRule) {major : Expr} (hwmaj : WScoped d major) :
-    majorToCtor mode r env (d + 1) recName isK rules
+    majorToCtor cfg r env (d + 1) recName isK rules
         (shiftFrom p major) =
-      (majorToCtor mode r env d recName isK rules major).map
+      (majorToCtor cfg r env d recName isK rules major).map
         (shiftFrom p) := by
   simp only [majorToCtor]
   rw [isCtorApp_shiftFrom]
@@ -1224,7 +1244,7 @@ private theorem majorToCtor_shift (henv : EnvWF env)
 `whnfPres_WScoped` proof, factored for the bisimulation). -/
 theorem iotaRec_WScoped (henv : EnvWF env) (hs : CoreFns.Scoped r)
     {d : Nat} {e e'' : Expr}
-    (h : iotaRec mode r env d e = .ok (some e''))
+    (h : iotaRec cfg r env d e = .ok (some e''))
     (hw : WScoped d e) : WScoped d e'' := by
   obtain ⟨c, us, cv, mI, rP, isK, rules, major, cj, usj,
     cvj, cnP, cnF, induct, rl, hfn, hfc, hlen, -, hprep,
@@ -1263,8 +1283,8 @@ private theorem litProj?_shiftFrom {p : Nat} {sn : Name} {i : Nat} {c : Expr} :
 
 /-- The projection rule commutes with the shift. -/
 private theorem reduceProjCore_shift {p : Nat} {sn : Name} {i : Nat} {c : Expr} :
-    reduceProjCore mode env sn i (shiftFrom p c) =
-      (reduceProjCore mode env sn i c).map (shiftFrom p) := by
+    reduceProjCore cfg env sn i (shiftFrom p c) =
+      (reduceProjCore cfg env sn i c).map (shiftFrom p) := by
   unfold reduceProjCore
   rw [litProj?_shiftFrom]
   cases litProj? env sn i c with
@@ -1324,9 +1344,9 @@ private theorem iotaIndexOk_shift (henv : EnvWF env)
 private theorem prepareMajor_shift (henv : EnvWF env)
     (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) (recName : Name) (isK : Bool)
     (rules : List RecRule) {major : Expr} (hwmaj : WScoped d major) :
-    prepareMajor mode r env (d + 1) recName isK rules
+    prepareMajor cfg r env (d + 1) recName isK rules
         (shiftFrom p major) =
-      (prepareMajor mode r env d recName isK rules major).map
+      (prepareMajor cfg r env d recName isK rules major).map
         (shiftFrom p) := by
   simp only [prepareMajor]
   by_cases hk : isK = true
@@ -1347,14 +1367,18 @@ private theorem prepareMajor_shift (henv : EnvWF env)
     refine bind_rel _ _ (ih.whnf hpd hwE) ?_
     intro m₀ hm₀
     have hw₀ : WScoped d m₀ := ih.wsWhnf hm₀ hwE
-    rw [litToCtorIfNat_shiftFrom]
-    exact majorToCtor_shift henv ih hpd recName isK rules (litToCtorIfNat_WScoped hw₀)
+    rw [natMajorToCtor_shiftFrom]
+    cases hn : natMajorToCtor cfg env m₀ with
+    | error err => rfl
+    | ok v =>
+      exact majorToCtor_shift henv ih hpd recName isK rules
+        (natMajorToCtor_ok hn ▸ litToCtorIfNat_WScoped hw₀)
 
 private theorem iotaRec_shift (henv : EnvWF env)
     (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {e : Expr}
     (hwe : WScoped d e) :
-    iotaRec mode r env (d + 1) (shiftFrom p e) =
-      (iotaRec mode r env d e).map
+    iotaRec cfg r env (d + 1) (shiftFrom p e) =
+      (iotaRec cfg r env d e).map
         (Option.map (shiftFrom p)) := by
   simp only [iotaRec]
   rw [getAppFn_shiftFrom]
@@ -1425,7 +1449,7 @@ private theorem iotaRec_shift (henv : EnvWF env)
           -- `mode.verifiedChecks`, one `by_cases` outside the existing
           -- case split's; at the trusted mode both sides are
           -- `pure true`, closed by the `rw` alone.
-          by_cases hμ : mode.verifiedChecks = true
+          by_cases hμ : cfg.mode.verifiedChecks = true
           · rw [ite_eq_left hμ, ite_eq_left hμ]
             -- the split reads the closed former alone
             refine bind_congr_eq rfl fun c3 _ => ?_
@@ -1481,7 +1505,7 @@ private theorem iotaRec_shift (henv : EnvWF env)
 /-! ## The body step lemmas -/
 
 private theorem whnfCore_step (henv : EnvWF env)
-    (ih : ShiftClaims r) : WhnfCoreShift (whnfCoreBody mode r env) := by
+    (ih : ShiftClaims r) : WhnfCoreShift (whnfCoreBody cfg r env) := by
   intro c p d hpd e hw
   match e with
   | .bvar i => rfl
@@ -1496,9 +1520,9 @@ private theorem whnfCore_step (henv : EnvWF env)
   | .letE ty v body =>
     -- ζ: the body at the value
     simp only [WScoped] at hw
-    show whnfCoreBody mode r env c (d + 1)
+    show whnfCoreBody cfg r env c (d + 1)
         (.letE (shiftFrom p ty) (shiftFrom p v) (shiftFrom p body)) =
-      (whnfCoreBody mode r env c d (.letE ty v body)).map
+      (whnfCoreBody cfg r env c d (.letE ty v body)).map
         (shiftFrom p)
     simp only [whnfCoreBody]
     have h := ih.whnfCore (c := c) hpd (WScoped.instantiate1_gen hw.2.1 0 hw.2.2)
@@ -1512,12 +1536,12 @@ private theorem whnfCore_step (henv : EnvWF env)
     intro f' hf'
     have hwf' : WScoped d f' := ih.wsCore hf' hw.1
     have hiota : ∀ (f'' : Expr), WScoped d f'' →
-        (iotaRec mode r env (d + 1)
+        (iotaRec cfg r env (d + 1)
             (.app (shiftFrom p f'') (shiftFrom p a)) >>= fun o =>
           match o with
           | some e'' => r.whnfCore c (d + 1) e''
           | none => pure (.app (shiftFrom p f'') (shiftFrom p a))) =
-        ((iotaRec mode r env d (.app f'' a) >>= fun o =>
+        ((iotaRec cfg r env d (.app f'' a) >>= fun o =>
           match o with
           | some e'' => r.whnfCore c d e''
           | none => pure (.app f'' a)).map (shiftFrom p)) := by
@@ -1553,9 +1577,9 @@ private theorem whnfCore_step (henv : EnvWF env)
     | app f'' a'' => exact hiota _ hwf'
   | .proj sn i pe =>
     simp only [WScoped] at hw
-    show whnfCoreBody mode r env c (d + 1)
+    show whnfCoreBody cfg r env c (d + 1)
         (.proj sn i (shiftFrom p pe)) =
-      (whnfCoreBody mode r env c d (.proj sn i pe)).map
+      (whnfCoreBody cfg r env c d (.proj sn i pe)).map
         (shiftFrom p)
     cases c
     · simp only [whnfCoreBody, Bool.false_eq_true, ↓reduceIte]
@@ -1563,7 +1587,7 @@ private theorem whnfCore_step (henv : EnvWF env)
       intro e₂ he₂
       have hwe₂ : WScoped d e₂ := ih.wsWhnf he₂ hw
       rw [reduceProjCore_shift]
-      cases ho : reduceProjCore mode env sn i e₂ with
+      cases ho : reduceProjCore cfg env sn i e₂ with
       | none => rfl
       | some m =>
         simp only [Option.map_some]
@@ -1574,7 +1598,7 @@ private theorem whnfCore_step (henv : EnvWF env)
       intro e₂ he₂
       have hwe₂ : WScoped d e₂ := ih.wsCore he₂ hw
       rw [reduceProjCore_shift]
-      cases ho : reduceProjCore mode env sn i e₂ with
+      cases ho : reduceProjCore cfg env sn i e₂ with
       | none => rfl
       | some m =>
         simp only [Option.map_some]
@@ -1595,7 +1619,7 @@ private theorem recEtaPartial_shiftFrom {env : Env} (p : Nat) (e : Expr) :
 /-- The scoping of the reduced η-expansion (task #632). -/
 theorem recEtaTele_WScoped (henv : EnvWF env) (hs : CoreFns.Scoped r) :
     ∀ (k d : Nat) {f T e : Expr},
-      recEtaTele mode r env k d f T = .ok (some e) →
+      recEtaTele cfg r env k d f T = .ok (some e) →
       WScoped d f → WScoped d T → WScoped d e
   | 0, _, _, _, _, h, hwf, _ => iotaRec_WScoped henv hs (recEtaTele_zero_inv h).1 hwf
   | k + 1, d, f, T, _, h, hwf, hwT => by
@@ -1611,8 +1635,8 @@ theorem recEtaTele_WScoped (henv : EnvWF env) (hs : CoreFns.Scoped r) :
 private theorem recEtaTele_shift (henv : EnvWF env)
     (ih : ShiftClaims r) {p : Nat} :
     ∀ (k d : Nat) {f T : Expr}, p ≤ d → WScoped d f → WScoped d T →
-      recEtaTele mode r env k (d + 1) (shiftFrom p f) (shiftFrom p T) =
-        (recEtaTele mode r env k d f T).map (Option.map (shiftFrom p))
+      recEtaTele cfg r env k (d + 1) (shiftFrom p f) (shiftFrom p T) =
+        (recEtaTele cfg r env k d f T).map (Option.map (shiftFrom p))
   | 0, d, f, T, hpd, hwf, hwT => by
     simp only [recEtaTele]
     refine bind_rel _ _ (iotaRec_shift henv ih hpd hwf) ?_
@@ -1622,7 +1646,7 @@ private theorem recEtaTele_shift (henv : EnvWF env)
     | some e =>
       have hwe : WScoped d e := iotaRec_WScoped henv ih.toScoped ho hwf
       dsimp only [Option.map]
-      by_cases hv : mode.verifiedChecks = true
+      by_cases hv : cfg.mode.verifiedChecks = true
       · simp only [hv, ↓reduceIte]
         refine bind_rel _ _ (ih.infer hpd hwe) ?_
         intro te hte
@@ -1661,8 +1685,8 @@ private theorem recEtaTele_shift (henv : EnvWF env)
 private theorem recEtaCert_shift (henv : EnvWF env)
     (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {a b : Expr}
     (hwa : WScoped d a) (hwb : WScoped d b) :
-    recEtaCert mode r env (d + 1) (shiftFrom p a) (shiftFrom p b) =
-      recEtaCert mode r env d a b := by
+    recEtaCert cfg r env (d + 1) (shiftFrom p a) (shiftFrom p b) =
+      recEtaCert cfg r env d a b := by
   simp only [recEtaCert]
   rw [ioNeutral_shiftFrom, recEtaPartial_shiftFrom]
   refine ite_congr' (fun _ => rfl) (fun _ => ?_)
@@ -1682,8 +1706,8 @@ private theorem recEtaCert_shift (henv : EnvWF env)
 private theorem stuckIrrel_shift (henv : EnvWF env)
     (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {a b : Expr}
     (hwa : WScoped d a) (hwb : WScoped d b) :
-    stuckIrrel mode r env (d + 1) (shiftFrom p a) (shiftFrom p b) =
-      stuckIrrel mode r env d a b := by
+    stuckIrrel cfg r env (d + 1) (shiftFrom p a) (shiftFrom p b) =
+      stuckIrrel cfg r env d a b := by
   simp only [stuckIrrel]
   refine bind_congr_eq (recEtaCert_shift henv ih hpd hwa hwb) ?_
   intro b₁ _
@@ -1703,7 +1727,7 @@ private theorem stuckIrrel_shift (henv : EnvWF env)
   exact proofIrrel_shift henv ih hpd hwa hwb
 
 private theorem whnf_step (henv : EnvWF env)
-    (ih : ShiftClaims r) : ExprShift (whnfBody r env) := by
+    (ih : ShiftClaims r) : ExprShift (whnfBody cfg r env) := by
   intro p d hpd e hw
   simp only [whnfBody, whnfStep]
   refine bind_rel _ _ (ih.whnfCore hpd hw) ?_
@@ -1730,7 +1754,7 @@ private theorem whnf_step (henv : EnvWF env)
       exact ih.whnf hpd (unfoldDefinition_WScoped henv hu hwe₁)
 
 private theorem infer_step (henv : EnvWF env)
-    (ih : ShiftClaims r) : ExprShift (inferBody r env) := by
+    (ih : ShiftClaims r) : ExprShift (inferBody cfg r env) := by
   intro p d hpd e hw
   match e with
   | .bvar i => rfl
@@ -1738,9 +1762,9 @@ private theorem infer_step (henv : EnvWF env)
     -- official `infer_let`: the type's sort, the value against the
     -- type, the body at the value
     simp only [WScoped] at hw
-    show inferBody r env (d + 1)
+    show inferBody cfg r env (d + 1)
         (.letE (shiftFrom p ty) (shiftFrom p v) (shiftFrom p body)) =
-      (inferBody r env d (.letE ty v body)).map
+      (inferBody cfg r env d (.letE ty v body)).map
         (shiftFrom p)
     simp only [inferBody]
     refine bind_rel (shiftFrom p) _ (ih.infer hpd hw.1) ?_
@@ -1759,20 +1783,20 @@ private theorem infer_step (henv : EnvWF env)
     exact h
   | .sort u => rfl
   | .lit (.natVal n) =>
-    show inferBody r env (d + 1) (.lit (.natVal n)) =
-      (inferBody r env d (.lit (.natVal n))).map
+    show inferBody cfg r env (d + 1) (.lit (.natVal n)) =
+      (inferBody cfg r env d (.lit (.natVal n))).map
         (shiftFrom p)
     simp only [inferBody]
-    exact ite_rel _ (fun _ => rfl) (fun _ => rfl)
+    exact ite_rel _ (fun _ => ite_rel _ (fun _ => rfl) (fun _ => rfl)) (fun _ => rfl)
   | .lit (.strVal str) =>
-    show inferBody r env (d + 1) (.lit (.strVal str)) =
-      (inferBody r env d (.lit (.strVal str))).map
+    show inferBody cfg r env (d + 1) (.lit (.strVal str)) =
+      (inferBody cfg r env d (.lit (.strVal str))).map
         (shiftFrom p)
     simp only [inferBody]
     exact ite_rel _ (fun _ => rfl) (fun _ => rfl)
   | .lit (.byteArrayVal b) =>
-    show inferBody r env (d + 1) (.lit (.byteArrayVal b)) =
-      (inferBody r env d (.lit (.byteArrayVal b))).map
+    show inferBody cfg r env (d + 1) (.lit (.byteArrayVal b)) =
+      (inferBody cfg r env d (.lit (.byteArrayVal b))).map
         (shiftFrom p)
     simp only [inferBody]
     exact ite_rel _ (fun _ => rfl) (fun _ => rfl)
@@ -1788,8 +1812,8 @@ private theorem infer_step (henv : EnvWF env)
     · simp only [shiftTy, ite_eq_right hp, pure, Except.pure, map_ok]
       rw [shiftFrom_eq_self (fvarsBelow_mono (by omega) hw.2.fvarsBelow)]
   | .const n us =>
-    show inferBody r env (d + 1) (.const n us) =
-      (inferBody r env d (.const n us)).map (shiftFrom p)
+    show inferBody cfg r env (d + 1) (.const n us) =
+      (inferBody cfg r env d (.const n us)).map (shiftFrom p)
     simp only [inferBody]
     cases hf : env.find? n with
     | none => rfl
@@ -1804,9 +1828,9 @@ private theorem infer_step (henv : EnvWF env)
         shiftFrom_eq_self_of_not_hasFvar hty]
   | .forallE ty body =>
     simp only [WScoped] at hw
-    show inferBody r env (d + 1)
+    show inferBody cfg r env (d + 1)
         (.forallE (shiftFrom p ty) (shiftFrom p body)) =
-      (inferBody r env d (.forallE ty body)).map
+      (inferBody cfg r env d (.forallE ty body)).map
         (shiftFrom p)
     simp only [inferBody]
     refine bind_rel _ _ (ih.infer hpd hw.1) ?_
@@ -1831,9 +1855,9 @@ private theorem infer_step (henv : EnvWF env)
     rfl
   | .lam ty body =>
     simp only [WScoped] at hw
-    show inferBody r env (d + 1)
+    show inferBody cfg r env (d + 1)
         (.lam (shiftFrom p ty) (shiftFrom p body)) =
-      (inferBody r env d (.lam ty body)).map
+      (inferBody cfg r env d (.lam ty body)).map
         (shiftFrom p)
     simp only [inferBody]
     refine bind_rel _ _ (ih.infer hpd hw.1) ?_
@@ -1888,9 +1912,9 @@ private theorem infer_step (henv : EnvWF env)
     rfl
   | .proj sn i pe =>
     simp only [WScoped] at hw
-    show inferBody r env (d + 1)
+    show inferBody cfg r env (d + 1)
         (.proj sn i (shiftFrom p pe)) =
-      (inferBody r env d (.proj sn i pe)).map
+      (inferBody cfg r env d (.proj sn i pe)).map
         (shiftFrom p)
     simp only [inferBody]
     refine bind_rel _ _ (ih.infer hpd hw) ?_
@@ -1927,16 +1951,16 @@ private theorem infer_step (henv : EnvWF env)
 walk at the io grade.  Its record is the one the io body recurses over
 (the knot's io view), whose `infer` slot is the io slot. -/
 private theorem inferIO_step (henv : EnvWF env)
-    (ih : ShiftClaims r) : ExprShift (inferBodyIO r env) := by
+    (ih : ShiftClaims r) : ExprShift (inferBodyIO cfg r env) := by
   intro p d hpd e hw
   match e with
   | .bvar i => rfl
   | .letE ty v body =>
     -- official `infer_let` at `infer_only`: the body at the value
     simp only [WScoped] at hw
-    show inferBodyIO r env (d + 1)
+    show inferBodyIO cfg r env (d + 1)
         (.letE (shiftFrom p ty) (shiftFrom p v) (shiftFrom p body)) =
-      (inferBodyIO r env d (.letE ty v body)).map
+      (inferBodyIO cfg r env d (.letE ty v body)).map
         (shiftFrom p)
     simp only [inferBodyIO]
     have h := ih.infer hpd (WScoped.instantiate1_gen hw.2.1 0 hw.2.2)
@@ -1944,20 +1968,20 @@ private theorem inferIO_step (henv : EnvWF env)
     exact h
   | .sort u => rfl
   | .lit (.natVal n) =>
-    show inferBodyIO r env (d + 1) (.lit (.natVal n)) =
-      (inferBodyIO r env d (.lit (.natVal n))).map
+    show inferBodyIO cfg r env (d + 1) (.lit (.natVal n)) =
+      (inferBodyIO cfg r env d (.lit (.natVal n))).map
         (shiftFrom p)
     simp only [inferBodyIO]
-    exact ite_rel _ (fun _ => rfl) (fun _ => rfl)
+    exact ite_rel _ (fun _ => ite_rel _ (fun _ => rfl) (fun _ => rfl)) (fun _ => rfl)
   | .lit (.strVal str) =>
-    show inferBodyIO r env (d + 1) (.lit (.strVal str)) =
-      (inferBodyIO r env d (.lit (.strVal str))).map
+    show inferBodyIO cfg r env (d + 1) (.lit (.strVal str)) =
+      (inferBodyIO cfg r env d (.lit (.strVal str))).map
         (shiftFrom p)
     simp only [inferBodyIO]
     exact ite_rel _ (fun _ => rfl) (fun _ => rfl)
   | .lit (.byteArrayVal b) =>
-    show inferBodyIO r env (d + 1) (.lit (.byteArrayVal b)) =
-      (inferBodyIO r env d (.lit (.byteArrayVal b))).map
+    show inferBodyIO cfg r env (d + 1) (.lit (.byteArrayVal b)) =
+      (inferBodyIO cfg r env d (.lit (.byteArrayVal b))).map
         (shiftFrom p)
     simp only [inferBodyIO]
     exact ite_rel _ (fun _ => rfl) (fun _ => rfl)
@@ -1973,8 +1997,8 @@ private theorem inferIO_step (henv : EnvWF env)
     · simp only [shiftTy, ite_eq_right hp, pure, Except.pure, map_ok]
       rw [shiftFrom_eq_self (fvarsBelow_mono (by omega) hw.2.fvarsBelow)]
   | .const n us =>
-    show inferBodyIO r env (d + 1) (.const n us) =
-      (inferBodyIO r env d (.const n us)).map (shiftFrom p)
+    show inferBodyIO cfg r env (d + 1) (.const n us) =
+      (inferBodyIO cfg r env d (.const n us)).map (shiftFrom p)
     simp only [inferBodyIO]
     cases hf : env.find? n with
     | none => rfl
@@ -1989,9 +2013,9 @@ private theorem inferIO_step (henv : EnvWF env)
         shiftFrom_eq_self_of_not_hasFvar hty]
   | .forallE ty body =>
     simp only [WScoped] at hw
-    show inferBodyIO r env (d + 1)
+    show inferBodyIO cfg r env (d + 1)
         (.forallE (shiftFrom p ty) (shiftFrom p body)) =
-      (inferBodyIO r env d (.forallE ty body)).map
+      (inferBodyIO cfg r env d (.forallE ty body)).map
         (shiftFrom p)
     simp only [inferBodyIO]
     refine bind_rel _ _ (ih.infer hpd hw.1) ?_
@@ -2016,9 +2040,9 @@ private theorem inferIO_step (henv : EnvWF env)
     rfl
   | .lam ty body =>
     simp only [WScoped] at hw
-    show inferBodyIO r env (d + 1)
+    show inferBodyIO cfg r env (d + 1)
         (.lam (shiftFrom p ty) (shiftFrom p body)) =
-      (inferBodyIO r env d (.lam ty body)).map
+      (inferBodyIO cfg r env d (.lam ty body)).map
         (shiftFrom p)
     simp only [inferBodyIO]
     -- task #168 stage 2: no domain-sort run at the io λ clause
@@ -2053,9 +2077,9 @@ private theorem inferIO_step (henv : EnvWF env)
     rw [← shiftFrom_instantiate1_gen]
   | .proj sn i pe =>
     simp only [WScoped] at hw
-    show inferBodyIO r env (d + 1)
+    show inferBodyIO cfg r env (d + 1)
         (.proj sn i (shiftFrom p pe)) =
-      (inferBodyIO r env d (.proj sn i pe)).map
+      (inferBodyIO cfg r env d (.proj sn i pe)).map
         (shiftFrom p)
     simp only [inferBodyIO]
     refine bind_rel _ _ (ih.infer hpd hw) ?_
@@ -2162,9 +2186,9 @@ private theorem natPred?_shiftFrom {p : Nat} {e : Expr} :
 private theorem defeqBindersInner_shift (_henv : EnvWF env)
     (ih : ShiftClaims r) (lam : Bool) {p d : Nat} (hpd : p ≤ d) {b₁ b₂ : Expr}
     (hw₁ : WScoped (d + 1) b₁) (hw₂ : WScoped (d + 1) b₂) :
-    defeqBindersInner mode r lam (d + 1) (shiftFrom p b₁)
+    defeqBindersInner cfg r lam (d + 1) (shiftFrom p b₁)
         (shiftFrom p b₂) =
-      defeqBindersInner mode r lam d b₁ b₂ := by
+      defeqBindersInner cfg r lam d b₁ b₂ := by
   simp only [defeqBindersInner]
   refine bind_congr_eq (ih.defeq (p := p) (d := d + 1) (by omega) hw₁ hw₂) ?_
   intro bb _
@@ -2211,9 +2235,9 @@ private theorem defeqBinders_shift (henv : EnvWF env)
     ∀ (k : Nat) {p d : Nat}, p ≤ d → ∀ {fvs : List Expr} {ty₁ body₁ ty₂ body₂ : Expr},
       (∀ v ∈ fvs, WScoped d v) →
       WScoped d ty₁ → WScoped d body₁ → WScoped d ty₂ → WScoped d body₂ →
-      defeqBinders mode r lam k (d + 1) (fvs.map (shiftFrom p))
+      defeqBinders cfg r lam k (d + 1) (fvs.map (shiftFrom p))
           (shiftFrom p ty₁) (shiftFrom p body₁) (shiftFrom p ty₂) (shiftFrom p body₂) =
-        defeqBinders mode r lam k d fvs ty₁ body₁ ty₂ body₂
+        defeqBinders cfg r lam k d fvs ty₁ body₁ ty₂ body₂
   | k, p, d, hpd, fvs, ty₁, body₁, ty₂, body₂, hfv, hwt₁, hwb₁, hwt₂, hwb₂ => by
     rw [defeqBinders.eq_def, defeqBinders.eq_def]
     dsimp only
@@ -2258,8 +2282,8 @@ private theorem defeqBinders_shift (henv : EnvWF env)
 private theorem quickDefEq_shift (henv : EnvWF env)
     (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {a b : Expr}
     (hwa : WScoped d a) (hwb : WScoped d b) :
-    quickDefEq mode r (d + 1) (shiftFrom p a) (shiftFrom p b) =
-      quickDefEq mode r d a b := by
+    quickDefEq cfg r (d + 1) (shiftFrom p a) (shiftFrom p b) =
+      quickDefEq cfg r d a b := by
   unfold quickDefEq
   rw [shiftFrom_beq]
   refine ite_congr' (fun _ => rfl) (fun _ => ?_)
@@ -2272,14 +2296,14 @@ private theorem quickDefEq_shift (henv : EnvWF env)
   case forallE.forallE ty₁ body₁ ty₂ body₂ =>
     simp only [WScoped] at hwa hwb
     simp only [shiftFrom]
-    have h := defeqBinders_shift (mode := mode) henv ih false bindersFuel hpd (fvs := []) (by simp)
+    have h := defeqBinders_shift (cfg := cfg) henv ih false bindersFuel hpd (fvs := []) (by simp)
       hwa.1 hwa.2 hwb.1 hwb.2
     simp only [List.map_nil] at h
     rw [h]
   case lam.lam ty₁ body₁ ty₂ body₂ =>
     simp only [WScoped] at hwa hwb
     simp only [shiftFrom]
-    have h := defeqBinders_shift (mode := mode) henv ih true bindersFuel hpd (fvs := []) (by simp)
+    have h := defeqBinders_shift (cfg := cfg) henv ih true bindersFuel hpd (fvs := []) (by simp)
       hwa.1 hwa.2 hwb.1 hwb.2
     simp only [List.map_nil] at h
     rw [h]
@@ -2321,8 +2345,8 @@ private theorem tryUnfoldProjApp_shift
 private theorem deltaQuick_shift (henv : EnvWF env)
     (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {a b : Expr}
     (hwa : WScoped d a) (hwb : WScoped d b) :
-    deltaQuick mode r (d + 1) (shiftFrom p a) (shiftFrom p b) =
-      (deltaQuick mode r d a b).map (DeltaStep.mapE (shiftFrom p)) := by
+    deltaQuick cfg r (d + 1) (shiftFrom p a) (shiftFrom p b) =
+      (deltaQuick cfg r d a b).map (DeltaStep.mapE (shiftFrom p)) := by
   unfold deltaQuick
   refine bind_rel_eq _ (quickDefEq_shift henv ih hpd hwa hwb) ?_
   intro o _
@@ -2353,7 +2377,7 @@ theorem strOfListExpand_shiftFrom {p : Nat} (a b : Expr) :
 /-- The scoping of the step's and the loop's pairs. -/
 private theorem lazyDeltaStep_WScoped (henv : EnvWF env) (hs : CoreFns.Scoped r)
     {d : Nat} {a b a' b' : Expr}
-    (h : lazyDeltaStep mode r env d a b = .ok (.cont a' b'))
+    (h : lazyDeltaStep cfg r env d a b = .ok (.cont a' b'))
     (hwa : WScoped d a) (hwb : WScoped d b) : WScoped d a' ∧ WScoped d b' :=
   lazyDeltaStep_pres (WScoped d) (fun hu hx => unfoldDefinition_WScoped henv hu hx)
     hs.wsCore (strLitOfList_WScoped d) h hwa hwb
@@ -2361,7 +2385,7 @@ private theorem lazyDeltaStep_WScoped (henv : EnvWF env) (hs : CoreFns.Scoped r)
 private theorem lazyDeltaReduction_WScoped (henv : EnvWF env) (hs : CoreFns.Scoped r)
     {d : Nat}
     {a b a₁ b₁ : Expr}
-    (h : lazyDeltaReduction mode eager r env d a b =
+    (h : lazyDeltaReduction cfg eager r env d a b =
       .ok (.unknown a₁ b₁))
     (hwa : WScoped d a) (hwb : WScoped d b) : WScoped d a₁ ∧ WScoped d b₁ :=
   lazyDeltaReduction_pres (WScoped d) (fun hu hx => unfoldDefinition_WScoped henv hu hx)
@@ -2375,12 +2399,12 @@ private theorem unfoldQuickL_shift (henv : EnvWF env)
     (match unfoldDefinition env (shiftFrom p a) with
       | some a₂ => do
         let a₃ ← r.whnfCore true (d + 1) a₂
-        deltaQuick mode r (d + 1) a₃ (shiftFrom p b)
+        deltaQuick cfg r (d + 1) a₃ (shiftFrom p b)
       | none => pure .unknown) =
     (match unfoldDefinition env a with
       | some a₂ => do
         let a₃ ← r.whnfCore true d a₂
-        deltaQuick mode r d a₃ b
+        deltaQuick cfg r d a₃ b
       | none => pure .unknown).map (DeltaStep.mapE (shiftFrom p)) := by
   rw [unfoldDefinition_shiftFrom henv]
   cases hu : unfoldDefinition env a with
@@ -2398,12 +2422,12 @@ private theorem unfoldQuickR_shift (henv : EnvWF env)
     (match unfoldDefinition env (shiftFrom p b) with
       | some b₂ => do
         let b₃ ← r.whnfCore true (d + 1) b₂
-        deltaQuick mode r (d + 1) (shiftFrom p a) b₃
+        deltaQuick cfg r (d + 1) (shiftFrom p a) b₃
       | none => pure .unknown) =
     (match unfoldDefinition env b with
       | some b₂ => do
         let b₃ ← r.whnfCore true d b₂
-        deltaQuick mode r d a b₃
+        deltaQuick cfg r d a b₃
       | none => pure .unknown).map (DeltaStep.mapE (shiftFrom p)) := by
   rw [unfoldDefinition_shiftFrom henv]
   cases hu : unfoldDefinition env b with
@@ -2419,8 +2443,8 @@ private theorem unfoldQuickR_shift (henv : EnvWF env)
 private theorem lazyDeltaStep_shift (henv : EnvWF env)
     (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {a b : Expr}
     (hwa : WScoped d a) (hwb : WScoped d b) :
-    lazyDeltaStep mode r env (d + 1) (shiftFrom p a) (shiftFrom p b) =
-      (lazyDeltaStep mode r env d a b).map
+    lazyDeltaStep cfg r env (d + 1) (shiftFrom p a) (shiftFrom p b) =
+      (lazyDeltaStep cfg r env d a b).map
         (DeltaStep.mapE (shiftFrom p)) := by
   unfold lazyDeltaStep
   rw [unfoldableHead_shiftFrom, unfoldableHead_shiftFrom]
@@ -2431,7 +2455,7 @@ private theorem lazyDeltaStep_shift (henv : EnvWF env)
     | some a₂ =>
       dsimp only
       obtain ⟨s, _, _, _, _, rfl⟩ := strOfListExpand_some hx
-      have hq := deltaQuick_shift henv ih hpd (strLitOfList_WScoped d s) hwb (mode := mode)
+      have hq := deltaQuick_shift henv ih hpd (strLitOfList_WScoped d s) hwb (cfg := cfg)
       rwa [strLitOfList_shiftFrom] at hq
     | none =>
     dsimp only
@@ -2461,7 +2485,7 @@ private theorem lazyDeltaStep_shift (henv : EnvWF env)
     | some b₂ =>
       dsimp only
       obtain ⟨s, _, _, _, _, rfl⟩ := strOfListExpand_some hx
-      have hq := deltaQuick_shift henv ih hpd hwa (strLitOfList_WScoped d s) (mode := mode)
+      have hq := deltaQuick_shift henv ih hpd hwa (strLitOfList_WScoped d s) (cfg := cfg)
       rwa [strLitOfList_shiftFrom] at hq
     | none =>
     dsimp only
@@ -2519,8 +2543,8 @@ loops at the two depths. -/
 private theorem lazyDeltaReduction_shift (henv : EnvWF env)
     (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {a b : Expr} (hwa : WScoped d a)
     (hwb : WScoped d b) :
-    lazyDeltaReduction mode eager r env (d + 1) (shiftFrom p a) (shiftFrom p b) =
-      (lazyDeltaReduction mode eager r env d a b).map (LazyRes.mapE (shiftFrom p)) := by
+    lazyDeltaReduction cfg eager r env (d + 1) (shiftFrom p a) (shiftFrom p b) =
+      (lazyDeltaReduction cfg eager r env d a b).map (LazyRes.mapE (shiftFrom p)) := by
   refine lazyDeltaReduction_induct₂
     (fun k₂ k₁ => ∀ a b, WScoped d a → WScoped d b →
       k₂ (shiftFrom p a) (shiftFrom p b) = (k₁ a b).map (LazyRes.mapE (shiftFrom p)))
@@ -2577,8 +2601,8 @@ private theorem lazyDeltaReduction_shift (henv : EnvWF env)
 private theorem lazyDeltaProjReduction_shift (henv : EnvWF env)
     (ih : ShiftClaims r) {sn : Name} {i : Nat} {p d : Nat} (hpd : p ≤ d) {a b : Expr}
     (hwa : WScoped d a) (hwb : WScoped d b) :
-    lazyDeltaProjReduction mode r env (d + 1) sn i (shiftFrom p a) (shiftFrom p b) =
-      lazyDeltaProjReduction mode r env d sn i a b := by
+    lazyDeltaProjReduction cfg r env (d + 1) sn i (shiftFrom p a) (shiftFrom p b) =
+      lazyDeltaProjReduction cfg r env d sn i a b := by
   refine lazyDeltaProjReduction_induct₂
     (fun k₂ k₁ => ∀ a b, WScoped d a → WScoped d b →
       k₂ (shiftFrom p a) (shiftFrom p b) = k₁ a b)
@@ -2590,7 +2614,7 @@ private theorem lazyDeltaProjReduction_shift (henv : EnvWF env)
     (lazyDeltaStep_shift henv ih hpd hwa hwb) ?_
   intro st hst
   have hpc : ∀ {x : Expr}, WScoped d x → ∀ {m : Expr},
-      reduceProjCore mode env sn i x = some m → WScoped d m := fun hx _ ho =>
+      reduceProjCore cfg env sn i x = some m → WScoped d m := fun hx _ ho =>
     reduceProjCore_pres (WScoped d) (fun hx => hx.getAppArgs) (fun hl => litProj?_WScoped hl)
       ho hx
   cases st
@@ -2601,10 +2625,10 @@ private theorem lazyDeltaProjReduction_shift (henv : EnvWF env)
   all_goals
     simp only [DeltaStep.mapE, ldpStepP]
     rw [reduceProjCore_shift, reduceProjCore_shift]
-    cases hox : reduceProjCore mode env sn i a with
+    cases hox : reduceProjCore cfg env sn i a with
     | none => exact ih.defeq hpd hwa hwb
     | some x =>
-    cases hoy : reduceProjCore mode env sn i b with
+    cases hoy : reduceProjCore cfg env sn i b with
     | none => exact ih.defeq hpd hwa hwb
     | some y => exact ih.defeq hpd (hpc hwa hox) (hpc hwb hoy)
 
@@ -2612,9 +2636,9 @@ private theorem lazyDeltaProjReduction_shift (henv : EnvWF env)
 private theorem defeqProjPair_shift (henv : EnvWF env)
     (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {a b : Expr}
     (hwa : WScoped d a) (hwb : WScoped d b) :
-    defeqProjPair mode r env (d + 1) (shiftFrom p a)
+    defeqProjPair cfg r env (d + 1) (shiftFrom p a)
         (shiftFrom p b) =
-      defeqProjPair mode r env d a b := by
+      defeqProjPair cfg r env d a b := by
   unfold defeqProjPair
   cases a with
   | proj s₁ i₁ e₁ =>
@@ -2632,12 +2656,12 @@ private theorem defeqProjPair_shift (henv : EnvWF env)
 private theorem defeqStuck_shift (henv : EnvWF env)
     (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {wa wb : Expr}
     (hwwa : WScoped d wa) (hwwb : WScoped d wb) :
-    defeqStuck mode r env (d + 1) (shiftFrom p wa)
+    defeqStuck cfg r env (d + 1) (shiftFrom p wa)
         (shiftFrom p wb) =
-      defeqStuck mode r env d wa wb := by
+      defeqStuck cfg r env d wa wb := by
   unfold defeqStuck
-  have hstuck : stuckIrrel mode r env (d + 1) (shiftFrom p wa)
-      (shiftFrom p wb) = stuckIrrel mode r env d wa wb :=
+  have hstuck : stuckIrrel cfg r env (d + 1) (shiftFrom p wa)
+      (shiftFrom p wb) = stuckIrrel cfg r env d wa wb :=
     stuckIrrel_shift henv ih hpd hwwa hwwb
   cases wa <;> cases wb <;>
     try (first
@@ -2681,7 +2705,7 @@ private theorem defeqStuck_shift (henv : EnvWF env)
     exact ite_congr' (fun _ => rfl) (fun _ => hstuck)
   case lam.fvar ty1 body1 ix tt =>
     simp only [WScoped] at hwwa
-    have he := etaCert_shift (mode := mode) henv ih hpd hwwa.1 hwwa.2 hwwb
+    have he := etaCert_shift (cfg := cfg) henv ih hpd hwwa.1 hwwa.2 hwwb
     try simp only [shiftFrom_fvar] at he
     try simp only [shiftFrom_fvar] at hstuck
     try simp only [shiftFrom_fvar]
@@ -2690,49 +2714,49 @@ private theorem defeqStuck_shift (henv : EnvWF env)
     exact ite_congr' (fun _ => rfl) (fun _ => hstuck)
   case lam.sort ty1 body1 u =>
     simp only [WScoped] at hwwa
-    have he := etaCert_shift (mode := mode) henv ih hpd hwwa.1 hwwa.2 hwwb
+    have he := etaCert_shift (cfg := cfg) henv ih hpd hwwa.1 hwwa.2 hwwb
     try simp only [shiftFrom_fvar] at he
     refine bind_congr_eq he ?_
     intro bb _
     exact ite_congr' (fun _ => rfl) (fun _ => hstuck)
   case lam.const ty1 body1 cn cus =>
     simp only [WScoped] at hwwa
-    have he := etaCert_shift (mode := mode) henv ih hpd hwwa.1 hwwa.2 hwwb
+    have he := etaCert_shift (cfg := cfg) henv ih hpd hwwa.1 hwwa.2 hwwb
     try simp only [shiftFrom_fvar] at he
     refine bind_congr_eq he ?_
     intro bb _
     exact ite_congr' (fun _ => rfl) (fun _ => hstuck)
   case lam.app ty1 body1 ff aa =>
     simp only [WScoped] at hwwa
-    have he := etaCert_shift (mode := mode) henv ih hpd hwwa.1 hwwa.2 hwwb
+    have he := etaCert_shift (cfg := cfg) henv ih hpd hwwa.1 hwwa.2 hwwb
     try simp only [shiftFrom_fvar] at he
     refine bind_congr_eq he ?_
     intro bb _
     exact ite_congr' (fun _ => rfl) (fun _ => hstuck)
   case lam.forallE ty1 body1 fty fbody =>
     simp only [WScoped] at hwwa
-    have he := etaCert_shift (mode := mode) henv ih hpd hwwa.1 hwwa.2 hwwb
+    have he := etaCert_shift (cfg := cfg) henv ih hpd hwwa.1 hwwa.2 hwwb
     try simp only [shiftFrom_fvar] at he
     refine bind_congr_eq he ?_
     intro bb _
     exact ite_congr' (fun _ => rfl) (fun _ => hstuck)
   case lam.lit ty1 body1 ll =>
     simp only [WScoped] at hwwa
-    have he := etaCert_shift (mode := mode) henv ih hpd hwwa.1 hwwa.2 hwwb
+    have he := etaCert_shift (cfg := cfg) henv ih hpd hwwa.1 hwwa.2 hwwb
     try simp only [shiftFrom_fvar] at he
     refine bind_congr_eq he ?_
     intro bb _
     exact ite_congr' (fun _ => rfl) (fun _ => hstuck)
   case lam.proj ty1 body1 ps pi2 pe2 =>
     simp only [WScoped] at hwwa
-    have he := etaCert_shift (mode := mode) henv ih hpd hwwa.1 hwwa.2 hwwb
+    have he := etaCert_shift (cfg := cfg) henv ih hpd hwwa.1 hwwa.2 hwwb
     try simp only [shiftFrom_fvar] at he
     refine bind_congr_eq he ?_
     intro bb _
     exact ite_congr' (fun _ => rfl) (fun _ => hstuck)
   case fvar.lam ix tt ty2 body2 =>
     simp only [WScoped] at hwwb
-    have he := etaCert_shift (mode := mode) henv ih hpd hwwb.1 hwwb.2 hwwa
+    have he := etaCert_shift (cfg := cfg) henv ih hpd hwwb.1 hwwb.2 hwwa
     try simp only [shiftFrom_fvar] at he
     try simp only [shiftFrom_fvar] at hstuck
     try simp only [shiftFrom_fvar]
@@ -2741,42 +2765,42 @@ private theorem defeqStuck_shift (henv : EnvWF env)
     exact ite_congr' (fun _ => rfl) (fun _ => hstuck)
   case sort.lam u ty2 body2 =>
     simp only [WScoped] at hwwb
-    have he := etaCert_shift (mode := mode) henv ih hpd hwwb.1 hwwb.2 hwwa
+    have he := etaCert_shift (cfg := cfg) henv ih hpd hwwb.1 hwwb.2 hwwa
     try simp only [shiftFrom_fvar] at he
     refine bind_congr_eq he ?_
     intro bb _
     exact ite_congr' (fun _ => rfl) (fun _ => hstuck)
   case const.lam cn cus ty2 body2 =>
     simp only [WScoped] at hwwb
-    have he := etaCert_shift (mode := mode) henv ih hpd hwwb.1 hwwb.2 hwwa
+    have he := etaCert_shift (cfg := cfg) henv ih hpd hwwb.1 hwwb.2 hwwa
     try simp only [shiftFrom_fvar] at he
     refine bind_congr_eq he ?_
     intro bb _
     exact ite_congr' (fun _ => rfl) (fun _ => hstuck)
   case app.lam ff aa ty2 body2 =>
     simp only [WScoped] at hwwb
-    have he := etaCert_shift (mode := mode) henv ih hpd hwwb.1 hwwb.2 hwwa
+    have he := etaCert_shift (cfg := cfg) henv ih hpd hwwb.1 hwwb.2 hwwa
     try simp only [shiftFrom_fvar] at he
     refine bind_congr_eq he ?_
     intro bb _
     exact ite_congr' (fun _ => rfl) (fun _ => hstuck)
   case forallE.lam fty fbody ty2 body2 =>
     simp only [WScoped] at hwwb
-    have he := etaCert_shift (mode := mode) henv ih hpd hwwb.1 hwwb.2 hwwa
+    have he := etaCert_shift (cfg := cfg) henv ih hpd hwwb.1 hwwb.2 hwwa
     try simp only [shiftFrom_fvar] at he
     refine bind_congr_eq he ?_
     intro bb _
     exact ite_congr' (fun _ => rfl) (fun _ => hstuck)
   case lit.lam ll ty2 body2 =>
     simp only [WScoped] at hwwb
-    have he := etaCert_shift (mode := mode) henv ih hpd hwwb.1 hwwb.2 hwwa
+    have he := etaCert_shift (cfg := cfg) henv ih hpd hwwb.1 hwwb.2 hwwa
     try simp only [shiftFrom_fvar] at he
     refine bind_congr_eq he ?_
     intro bb _
     exact ite_congr' (fun _ => rfl) (fun _ => hstuck)
   case proj.lam ps pi2 pe2 ty2 body2 =>
     simp only [WScoped] at hwwb
-    have he := etaCert_shift (mode := mode) henv ih hpd hwwb.1 hwwb.2 hwwa
+    have he := etaCert_shift (cfg := cfg) henv ih hpd hwwb.1 hwwb.2 hwwa
     try simp only [shiftFrom_fvar] at he
     refine bind_congr_eq he ?_
     intro bb _
@@ -2786,9 +2810,9 @@ private theorem defeqStuck_shift (henv : EnvWF env)
 private theorem defeqLazy_shift (henv : EnvWF env)
     (ih : ShiftClaims r) {p d : Nat} (hpd : p ≤ d) {a b : Expr}
     (hwa : WScoped d a) (hwb : WScoped d b) :
-    defeqLazy mode eager r env (d + 1) (shiftFrom p a)
+    defeqLazy cfg eager r env (d + 1) (shiftFrom p a)
         (shiftFrom p b) =
-      defeqLazy mode eager r env d a b := by
+      defeqLazy cfg eager r env d a b := by
   unfold defeqLazy
   refine bind_congr_eq (quickDefEq_shift henv ih hpd hwa hwb) ?_
   intro o₀ _
@@ -2834,7 +2858,7 @@ private theorem defeqLazy_shift (henv : EnvWF env)
       (ih.wsCore hb₂ hwb₁))
 
 private theorem defeq_step (henv : EnvWF env)
-    (ih : ShiftClaims r) : DefEqShift (defeqBody mode eager r env) := by
+    (ih : ShiftClaims r) : DefEqShift (defeqBody cfg eager r env) := by
   intro p d hpd a b hwa hwb
   simp only [defeqBody]
   rw [shiftFrom_beq]
@@ -2900,7 +2924,7 @@ private theorem admissible_defeqSlot :
 
 /-- Below the knot, a record's slots preserve scoping: the knot's do. -/
 private theorem CoreFns.Scoped.of_le {env : Env} (henv : EnvWF env) {r : CoreFns}
-    (h : r ⊑ pureFns mode eager env) : CoreFns.Scoped r :=
+    (h : r ⊑ pureFns cfg eager env) : CoreFns.Scoped r :=
   { wsCore := fun hx => whnfCore_WScoped henv (CheckM.ok_of_le (h.1 _ _ _) hx)
     wsWhnf := fun hx => whnf_WScoped henv (CheckM.ok_of_le (h.2.1 _ _) hx)
     wsInfer := fun hx => inferTypeCore_WScoped henv (CheckM.ok_of_le (h.2.2.1 _ _) hx)
@@ -2908,7 +2932,7 @@ private theorem CoreFns.Scoped.of_le {env : Env} (henv : EnvWF env) {r : CoreFns
 
 /-- The io view below the knot's io view: its `infer` slot is the io slot. -/
 private theorem CoreFns.Scoped.of_le_io {env : Env} (henv : EnvWF env) {r : CoreFns}
-    (h : r.ioView ⊑ (pureFns mode eager env).ioView) : CoreFns.Scoped r.ioView :=
+    (h : r.ioView ⊑ (pureFns cfg eager env).ioView) : CoreFns.Scoped r.ioView :=
   { wsCore := fun hx => whnfCore_WScoped henv (CheckM.ok_of_le (h.1 _ _ _) hx)
     wsWhnf := fun hx => whnf_WScoped henv (CheckM.ok_of_le (h.2.1 _ _) hx)
     wsInfer := fun hx => inferTypeIO_WScoped henv (CheckM.ok_of_le (h.2.2.1 _ _) hx)
@@ -2929,8 +2953,8 @@ private theorem knotRec_claims {wc : Bool → Nat → Expr → Bool → CheckM E
 /-- **The bisimulation**: every entry point of the knot commutes with
 the fvar shift. -/
 theorem shiftClaims {env : Env} (henv : EnvWF env) (eager : Bool) :
-    ShiftClaims (pureFns mode eager env) := by
-  have h := knot_induct_le mode env
+    ShiftClaims (pureFns cfg eager env) := by
+  have h := knot_induct_le cfg env
     (fun _ wc => WhnfCoreShift (fun c d e => wc d e c)) (fun _ f => ExprShift f)
     (fun _ f => ExprShift f) (fun _ f => ExprShift f) (fun _ dq => DefEqShift dq)
     (fun _ => admissible_whnfCoreSlot) (fun _ => admissible_exprSlot)
@@ -2988,40 +3012,40 @@ both depths. -/
 theorem whnfCore_depth_inv (henv : EnvWF env)
     {d₁ d₂ : Nat} {e : Expr} {c : Bool} (h₁ : e.wscopedB d₁ = true)
     (h₂ : e.wscopedB d₂ = true) :
-    whnfCore mode eager env d₁ e c = whnfCore mode eager env d₂ e c := by
-  have s := shiftClaims (mode := mode) henv eager
-  exact ExprShift.depth (f := (pureFns mode eager env).whnfCore c)
+    whnfCore cfg eager env d₁ e c = whnfCore cfg eager env d₂ e c := by
+  have s := shiftClaims (cfg := cfg) henv eager
+  exact ExprShift.depth (f := (pureFns cfg eager env).whnfCore c)
     s.whnfCore s.wsCore h₁ h₂
 
 /-- **Depth invariance of the reduction loop**. -/
 theorem whnf_depth_inv (henv : EnvWF env)
     {d₁ d₂ : Nat} {e : Expr} (h₁ : e.wscopedB d₁ = true)
     (h₂ : e.wscopedB d₂ = true) :
-    whnf mode eager env d₁ e = whnf mode eager env d₂ e := by
-  have s := shiftClaims (mode := mode) henv eager
+    whnf cfg eager env d₁ e = whnf cfg eager env d₂ e := by
+  have s := shiftClaims (cfg := cfg) henv eager
   exact ExprShift.depth s.whnf s.wsWhnf h₁ h₂
 
 /-- **Depth invariance of a major premise's preparation**. -/
 theorem prepareMajor_depth_inv (henv : EnvWF env) {n : Name} {isK : Bool} {rules : List RecRule}
     {d₁ d₂ : Nat} {e : Expr} (h₁ : e.wscopedB d₁ = true) (h₂ : e.wscopedB d₂ = true) :
-    prepareMajor mode (pureFns mode eager env) env d₁ n isK rules e =
-      prepareMajor mode (pureFns mode eager env) env d₂ n isK rules e := by
-  have s := shiftClaims (mode := mode) henv eager
-  exact ExprShift.depth (f := fun d e => prepareMajor mode (pureFns mode eager env) env d n isK rules e)
+    prepareMajor cfg (pureFns cfg eager env) env d₁ n isK rules e =
+      prepareMajor cfg (pureFns cfg eager env) env d₂ n isK rules e := by
+  have s := shiftClaims (cfg := cfg) henv eager
+  exact ExprShift.depth (f := fun d e => prepareMajor cfg (pureFns cfg eager env) env d n isK rules e)
     (fun hpd _ hw => prepareMajor_shift henv s hpd n isK rules hw)
     (fun h hw => prepareMajor_WScoped (fun h hw => s.wsWhnf h hw) h hw) h₁ h₂
 
 /-- **Depth invariance of the literal operations**. -/
 theorem reduceNat_depth_inv (henv : EnvWF env) {d₁ d₂ : Nat} {e : Expr} (h₁ : e.wscopedB d₁ = true)
-    (h₂ : e.wscopedB d₂ = true) : reduceNat (pureFns mode eager env) env d₁ e =
-      reduceNat (pureFns mode eager env) env d₂ e := by
-  have s := shiftClaims (mode := mode) henv eager
-  refine depth_inv (f := fun d => reduceNat (pureFns mode eager env) env d e) fun d hd => ?_
+    (h₂ : e.wscopedB d₂ = true) : reduceNat cfg (pureFns cfg eager env) env d₁ e =
+      reduceNat cfg (pureFns cfg eager env) env d₂ e := by
+  have s := shiftClaims (cfg := cfg) henv eager
+  refine depth_inv (f := fun d => reduceNat cfg (pureFns cfg eager env) env d e) fun d hd => ?_
   have hw := scoped_between h₁ h₂ hd
-  have h := reduceNat_shift henv s (Nat.le_refl d) hw
+  have h := reduceNat_shift (cfg := cfg) henv s (Nat.le_refl d) hw
   rw [shiftFrom_eq_self hw.fvarsBelow] at h
   rw [h]
-  cases he : reduceNat (pureFns mode eager env) env d e with
+  cases he : reduceNat cfg (pureFns cfg eager env) env d e with
   | error => rfl
   | ok o =>
     cases o with
@@ -3033,15 +3057,15 @@ theorem reduceNat_depth_inv (henv : EnvWF env) {d₁ d₂ : Nat} {e : Expr} (h�
 
 /-- **Depth invariance of the ι step**. -/
 theorem iotaRec_depth_inv (henv : EnvWF env) {d₁ d₂ : Nat} {e : Expr} (h₁ : e.wscopedB d₁ = true)
-    (h₂ : e.wscopedB d₂ = true) : iotaRec mode (pureFns mode eager env) env d₁ e =
-      iotaRec mode (pureFns mode eager env) env d₂ e := by
-  have s := shiftClaims (mode := mode) henv eager
-  refine depth_inv (f := fun d => iotaRec mode (pureFns mode eager env) env d e) fun d hd => ?_
+    (h₂ : e.wscopedB d₂ = true) : iotaRec cfg (pureFns cfg eager env) env d₁ e =
+      iotaRec cfg (pureFns cfg eager env) env d₂ e := by
+  have s := shiftClaims (cfg := cfg) henv eager
+  refine depth_inv (f := fun d => iotaRec cfg (pureFns cfg eager env) env d e) fun d hd => ?_
   have hw := scoped_between h₁ h₂ hd
-  have h := iotaRec_shift (mode := mode) henv s (Nat.le_refl d) hw
+  have h := iotaRec_shift (cfg := cfg) henv s (Nat.le_refl d) hw
   rw [shiftFrom_eq_self hw.fvarsBelow] at h
   rw [h]
-  cases he : iotaRec mode (pureFns mode eager env) env d e with
+  cases he : iotaRec cfg (pureFns cfg eager env) env d e with
   | error => rfl
   | ok o =>
     cases o with
@@ -3052,16 +3076,16 @@ theorem iotaRec_depth_inv (henv : EnvWF env) {d₁ d₂ : Nat} {e : Expr} (h₁ 
 theorem inferTypeCore_depth_inv (henv : EnvWF env)
     {d₁ d₂ : Nat} {e : Expr} (h₁ : e.wscopedB d₁ = true)
     (h₂ : e.wscopedB d₂ = true) :
-    inferTypeCore mode eager env d₁ e = inferTypeCore mode eager env d₂ e := by
-  have s := shiftClaims (mode := mode) henv eager
+    inferTypeCore cfg eager env d₁ e = inferTypeCore cfg eager env d₂ e := by
+  have s := shiftClaims (cfg := cfg) henv eager
   exact ExprShift.depth s.infer s.wsInfer h₁ h₂
 
 /-- **Depth invariance of the io inference slot** (task #172 B4). -/
 theorem inferTypeIO_depth_inv (henv : EnvWF env)
     {d₁ d₂ : Nat} {e : Expr} (h₁ : e.wscopedB d₁ = true)
     (h₂ : e.wscopedB d₂ = true) :
-    inferTypeIO mode eager env d₁ e = inferTypeIO mode eager env d₂ e := by
-  have s := shiftClaims (mode := mode) henv eager
+    inferTypeIO cfg eager env d₁ e = inferTypeIO cfg eager env d₂ e := by
+  have s := shiftClaims (cfg := cfg) henv eager
   exact ExprShift.depth s.inferIO s.wsIO h₁ h₂
 
 /-- **Depth invariance of definitional equality**. -/
@@ -3069,11 +3093,11 @@ theorem isDefEqCore_depth_inv (henv : EnvWF env)
     {d₁ d₂ : Nat} {a b : Expr} (ha₁ : a.wscopedB d₁ = true)
     (hb₁ : b.wscopedB d₁ = true) (ha₂ : a.wscopedB d₂ = true)
     (hb₂ : b.wscopedB d₂ = true) :
-    isDefEqCore mode eager env d₁ a b = isDefEqCore mode eager env d₂ a b := by
-  refine depth_inv (f := fun d => isDefEqCore mode eager env d a b) fun d hd => ?_
+    isDefEqCore cfg eager env d₁ a b = isDefEqCore cfg eager env d₂ a b := by
+  refine depth_inv (f := fun d => isDefEqCore cfg eager env d a b) fun d hd => ?_
   have ha := scoped_between ha₁ ha₂ hd
   have hb := scoped_between hb₁ hb₂ hd
-  have h := (shiftClaims (mode := mode) henv eager).defeq (Nat.le_refl d) ha hb
+  have h := (shiftClaims (cfg := cfg) henv eager).defeq (Nat.le_refl d) ha hb
   rwa [shiftFrom_eq_self ha.fvarsBelow, shiftFrom_eq_self hb.fvarsBelow] at h
 
 end DepthInv

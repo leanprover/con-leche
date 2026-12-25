@@ -18,15 +18,8 @@ namespace ConLeche.Cached
 
 open ConLeche
 
-/-- The official kernel's default maximum `Nat` size, 128 MiB. -/
-def maxNatSizeDefault : Nat := 134217728
-
 /-- **The checker's configuration**; the defaults are the shipped checker's without flags. -/
-structure Config where
-  /-- The checking mode. -/
-  mode : CheckMode := .verified
-  /-- The largest `Nat` numeral, in bytes, the core takes in or computes. -/
-  maxNatSize : Nat := maxNatSizeDefault
+structure Config extends CoreConfig where
   /-- Specialise the recursor of a recursion that loops to its parameters, motives and minor
   premises (`ConLeche/Cached/LoopSpec.lean`). -/
   loopPartialEval : Bool := true

@@ -246,30 +246,10 @@ result can be exponentially larger).  Those two also refuse a second
 argument above `UINT_MAX`.  Each refusal is a kernel exception, so the
 declaration is rejected; here it is `.invalid` (exit 1).
 
-The rule is the cached core's, which is what runs: the specification
-(`natOpResult`, `ConLeche/Kernel/CoreDefs.lean`) is the computation
-itself, and a refusal only makes the cached run throw where the
-specification goes on, which the simulation's exception
-postcondition (`⊤`) admits. -/
-
-/-- The official kernel's size of a numeral in bytes
-(`lean_nat_size_in_bytes`): one machine word for a scalar, the limbs
-for a GMP number — 8 bytes per started 64 bits, and at least 8. -/
-def natSizeBytes (n : Nat) : Nat := 8 * (n.log2 / 64 + 1)
-
-/-- The largest exponent / shift amount the official kernel evaluates
-(`get_count_arg`: it must fit in a 32-bit unsigned integer). -/
-def natCountMax : Nat := 4294967295
-
-/-- Official's `check_nat_size` message. -/
-def natNumeralTooBig : CheckError :=
-  .invalid "the kernel refused a `Nat` numeral because its size exceeds the maximum; \
-    raise it with --max-nat-size"
-
-/-- Official's `get_count_arg` message. -/
-def natCountTooBig (op : String) : CheckError :=
-  .invalid s!"the kernel refused to evaluate `{op}` because its second argument does not fit \
-    in a 32-bit unsigned integer"
+The rule is the specification's (`natNameRefusal`, `natNameResultRefused`,
+`ConLeche/Kernel/CoreDefs.lean`), stated by the operation's name; this file holds the cached
+core's fast form over `NatBinOp`, which `reduceNatI` runs.  The numeral sizes themselves
+(`natSizeBytes`, `natCountMax`, `natNumeralTooBig`, `natCountTooBig`) are there too. -/
 
 /-! ## The binary `Nat` operations
 
@@ -339,9 +319,7 @@ def natOpRefusal (maxNatSize : Nat) (op : NatBinOp) (a b : Nat) : Option CheckEr
   match op with
   | .pow =>
     if b > natCountMax then some (natCountTooBig "Nat.pow")
-    else if a > 1 && b != 0 && natSizeBytes a > maxNatSize / b then
-      some (.invalid "the kernel refused to evaluate `Nat.pow` because the result would \
-        exceed the maximum numeral size; raise it with --max-nat-size")
+    else if a > 1 && b != 0 && natSizeBytes a > maxNatSize / b then some natPowTooBig
     else none
   | .shiftLeft =>
     if a = 0 then none

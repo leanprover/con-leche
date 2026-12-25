@@ -19,26 +19,28 @@ tuples.
 -/
 
 namespace ConLeche.Model.IndSig
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {I : IndSig env block raw env₂}
+  {raw : BlockShape} {I : IndSig lim env block raw env₂}
   {M : Name → List Nat → V} {ls : List Nat} {xs : List V}
   {D : LfpDatum V} {φ : Name → Nat} {ps qs : List V}
   {c : Fin I.gen.Ms.length} {matched : Fin I.gen.Ms.length → Prop} {m j : Nat} {fs args : List V}
 
 /-- **Class `c` matches the instantiation `(us, ds)`**: the checker's `targetClassMatch`
 accepts it (levels equivalent, parameters defeq with the members abstracted). -/
-@[expose] def Matches (I : IndSig env block raw env₂) (us : List Level) (ds : List Expr)
+@[expose] def Matches (I : IndSig lim env block raw env₂) (us : List Level) (ds : List Expr)
     (c : Fin I.gen.Ms.length) : Prop :=
-  targetClassMatch (pureOps .verified) I.headEnv I.p (I.p.formers.map (·.type))
+  targetClassMatch (pureOps (.verified lim)) I.headEnv I.p (I.p.formers.map (·.type))
     (I.row c).pfvs (I.row c).lvls (I.row c).ds us ds = .ok true
 
 /-- **The classes of one datum**: `GroupClass … c m` when class `c`'s selected datum is `D` at the
 assignment `φ` and the arguments `qs`, `matched c` holds, and the class's inductive is `D`'s
 component `m`. -/
-inductive GroupClass (I : IndSig env block raw env₂) (M : Name → List Nat → V)
+inductive GroupClass (I : IndSig lim env block raw env₂) (M : Name → List Nat → V)
     (ls : List Nat) (xs : List V) (D : LfpDatum V) (φ : Name → Nat) (qs : List V)
     (matched : Fin I.gen.Ms.length → Prop) :
     Fin I.gen.Ms.length → Nat → Prop where

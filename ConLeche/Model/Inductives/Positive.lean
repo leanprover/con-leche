@@ -19,6 +19,8 @@ block's run.
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open SetModel SetTheory Tower
 
 universe w
@@ -48,7 +50,7 @@ structure Positive (D : LfpDatum V) : Prop where
 namespace IndSig
 
 variable {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
-  (I : IndSig env block raw env₂) (M N : Name → List Nat → V)
+  (I : IndSig lim env block raw env₂) (M N : Name → List Nat → V)
 
 /-- **`N` interprets the block as built from `M`**: at every level list of the right length,
 each member's former is `I.former M` and each constructor is `I.constructor M`. -/

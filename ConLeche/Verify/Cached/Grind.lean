@@ -31,8 +31,10 @@ statement follows are those of `CLAUDE.md`'s "The cached simulation
 proofs".
 
 1. **Triples are statements about runs** (§1).  A walk is the triple
-   `⦃fun s => s = s₀⦄ c ⦃fun v s' => CSOK mode eager env s' ∧ p = .ok v ∧ W v; ⊤⦄`:
-   partial correctness, the exception post `⊤`.  `triple_iff_run` reads
+   `⦃fun s => s = s₀⦄ c ⦃fun v s' => CSOK mode eager env s' ∧ p = .ok v ∧ W v; FailsOnly Tot⦄`
+   over a record `G` of pure entry points, under `Tot → Answers p`: where `Tot` does not hold
+   it is partial correctness (the exception post `⊤`, `failsOnly_false`), where it does the
+   cached run fails nowhere the pure side answers (completeness).  `triple_iff_run` reads
    it as "every successful run from `s₀` …", which is what the run-level
    consumers (the knot's `SimC`, the install and driver theorems) take.
    An operation that cannot throw has the exception post `⊥`, and
@@ -80,7 +82,7 @@ namespace ConLeche.Cached
 open ConLeche Std.WP
 open scoped Lean.Order
 
-variable {mode : CheckMode} {eager : Bool} {env : Env}
+variable {cfg : CoreConfig} {eager : Bool} {env : Env}
 
 /-! ## 1. A `CheckCM` triple is a statement about the successful runs -/
 
@@ -91,6 +93,14 @@ theorem run_spec {β : Type} {s₀ s' : CState} {c : CheckCM β} {Q : β → CSt
   have := h.1 s₀ rfl
   rw [StateT.wp_apply_eq, StateT.run, hr, Except.wp_apply_eq, Lean.Order.pushExcept_ok] at this
   exact this
+
+/-- A walk at the simulation (`Tot := False`) is a statement about the successful runs
+(`triple_sound`), with nothing to say of the pure side's answering. -/
+theorem run_sound {β : Type} {P : Prop} {s₀ s' : CState} {c : CheckCM β} {Q : β → CState → Prop}
+    {E : CheckError → Prop} {v : β}
+    (h : (False → P) → ⦃fun s => s = s₀⦄ c ⦃fun v s' => Q v s'; E⦄)
+    (hr : c s₀ = .ok (v, s')) : Q v s' :=
+  run_spec (h False.elim) hr
 
 /-- A partial-correctness triple from a fixed initial state is a
 statement about the successful runs. -/
@@ -149,14 +159,86 @@ callee spec's `x = .ok a` turns the bind `x >>= f` into `f a`), a `pure`
 @[conleche_grind =] theorem CheckM.pure_bind {α β : Type} (a : α) (f : α → CheckM β) :
     (Pure.pure a >>= f : CheckM β) = f a := rfl
 
+/-! ### Completeness: what the pure side answers
+
+A walk is stated over a record `G` of pure entry points and a proposition `Tot`: its exception post
+is `FailsOnly Tot`, and it takes `Tot → Answers (the pure side)`.  At `Tot := False` that is the
+simulation (the exception post `⊤`, `failsOnly_false`); at `Tot := True` it is completeness: the
+cached run fails nowhere the pure side answers. -/
+
+/-- The pure computation answers (it neither throws nor diverges). -/
+@[expose] def Answers {α : Type} (x : CheckM α) : Prop := ∃ v, x = .ok v
+
+@[conleche_grind →] theorem Answers.of_bind {α β : Type} {x : CheckM α} {f : α → CheckM β}
+    (h : Answers (x >>= f)) : Answers x := by
+  obtain ⟨v, h⟩ := h
+  cases x with
+  | ok a => exact ⟨a, rfl⟩
+  | error e => exact nomatch h
+
+@[conleche_grind =] theorem Answers.error {α : Type} (e : CheckError) :
+    Answers (.error e : CheckM α) = False :=
+  eq_false fun ⟨_, h⟩ => nomatch h
+
+@[conleche_grind =] theorem Answers.throw {α : Type} (e : CheckError) :
+    Answers (throw e : CheckM α) = False := Answers.error e
+
+/-- A run may fail only where `Tot` does not hold. -/
+@[expose] def FailsOnly (Tot : Prop) : CheckError → Prop := fun _ => ¬Tot
+
+@[conleche_grind =] theorem failsOnly_eq (Tot : Prop) (e : CheckError) : FailsOnly Tot e = ¬Tot :=
+  rfl
+
+/-- Without `Tot` every failure is allowed: the exception post of the simulation. -/
+theorem failsOnly_false : FailsOnly False = ⊤ := by
+  funext e
+  rw [Lean.Order.top_apply, Lean.Order.top_prop_eq, failsOnly_eq]
+  exact eq_true not_false
+
+/-- The simulation's form of a walk: without `Tot` the exception post is `⊤`. -/
+theorem triple_sound {β : Type} {s₀ : CState} {c : CheckCM β} {Q : β → CState → Prop}
+    (h : ⦃fun s => s = s₀⦄ c ⦃fun v s' => Q v s'; FailsOnly False⦄) :
+    ⦃fun s => s = s₀⦄ c ⦃fun v s' => Q v s'; ⊤⦄ := failsOnly_false ▸ h
+
+/-- At `Tot := True` a triple says that there is an answer. -/
+theorem triple_total_iff_run {β : Type} {s₀ : CState} {c : CheckCM β} {Q : β → CState → Prop} :
+    (⦃fun s => s = s₀⦄ c ⦃fun v s' => Q v s'; FailsOnly True⦄) ↔
+      ∃ v' s', c s₀ = .ok (v', s') ∧ Q v' s' := by
+  constructor
+  · intro h
+    cases hc : c s₀ with
+    | ok r => exact ⟨r.1, r.2, rfl, run_spec h hc⟩
+    | error e =>
+      have := h.1 s₀ rfl
+      rw [StateT.wp_apply_eq, StateT.run, hc, Except.wp_apply_eq, Lean.Order.pushExcept_error] at this
+      exact absurd trivial this
+  · intro ⟨v', s', hr, hQ⟩
+    refine ⟨fun s hs => ?_⟩
+    obtain rfl : s = s₀ := hs
+    rw [StateT.wp_apply_eq, StateT.run, Except.wp_apply_eq, hr, Lean.Order.pushExcept_ok]
+    exact hQ
+
+/-- A weaker post, for a run that answers. -/
+theorem triple_total_imp {β : Type} {s₀ : CState} {c : CheckCM β} {Q Q' : β → CState → Prop}
+    (h : ⦃fun s => s = s₀⦄ c ⦃fun v s' => Q v s'; FailsOnly True⦄)
+    (hQ : ∀ v s', Q v s' → Q' v s') :
+    ⦃fun s => s = s₀⦄ c ⦃fun v s' => Q' v s'; FailsOnly True⦄ := by
+  obtain ⟨v, s', h₁, h₂⟩ := triple_total_iff_run.mp h
+  exact triple_total_iff_run.mpr ⟨v, s', h₁, hQ v s' h₂⟩
+
+/-- The converse of `triple_sound`. -/
+theorem triple_of_top {β : Type} {s₀ : CState} {c : CheckCM β} {Q : β → CState → Prop}
+    (h : ⦃fun s => s = s₀⦄ c ⦃fun v s' => Q v s'; ⊤⦄) :
+    ⦃fun s => s = s₀⦄ c ⦃fun v s' => Q v s'; FailsOnly False⦄ := failsOnly_false ▸ h
+
 /-! ## 3. The triple forms of `SimC` -/
 
 /-- A simulation whose value relation is equality up to `W` is a triple
 whose post names the cached value as the pure side's answer. -/
 theorem SimC.triple {β : Type} {P : β → β → Prop} {W : β → Prop} {s₀ : CState}
     {c : CheckCM β} {p : CheckM β} (hP : ∀ v' v, P v' v → v' = v ∧ W v')
-    (h : SimC mode eager env s₀ P c p) :
-    ⦃fun s => s = s₀⦄ c ⦃fun v s' => CSOK mode eager env s' ∧ p = .ok v ∧ W v; ⊤⦄ := by
+    (h : SimC cfg eager env s₀ P c p) :
+    ⦃fun s => s = s₀⦄ c ⦃fun v s' => CSOK cfg eager env s' ∧ p = .ok v ∧ W v; ⊤⦄ := by
   refine triple_iff_run.mpr fun v' s' hr => ?_
   obtain ⟨hs', v, hP', hF⟩ := h v' s' hr
   obtain ⟨rfl, hW⟩ := hP v' v hP'
@@ -166,8 +248,8 @@ theorem SimC.triple {β : Type} {P : β → β → Prop} {W : β → Prop} {s₀
 simulation for any value relation that holds on the diagonal under `W`. -/
 theorem SimC.of_triple {β : Type} {P : β → β → Prop} {W : β → Prop} {s₀ : CState}
     {c : CheckCM β} {p : CheckM β} (hP : ∀ v, W v → P v v)
-    (h : ⦃fun s => s = s₀⦄ c ⦃fun v s' => CSOK mode eager env s' ∧ p = .ok v ∧ W v; ⊤⦄) :
-    SimC mode eager env s₀ P c p := by
+    (h : ⦃fun s => s = s₀⦄ c ⦃fun v s' => CSOK cfg eager env s' ∧ p = .ok v ∧ W v; ⊤⦄) :
+    SimC cfg eager env s₀ P c p := by
   intro v' s' hr
   obtain ⟨hs', hF, hW⟩ := triple_iff_run.mp h v' s' hr
   exact ⟨hs', v', hP v' hW, hF⟩
@@ -175,16 +257,16 @@ theorem SimC.of_triple {β : Type} {P : β → β → Prop} {W : β → Prop} {s
 /-- A simulation at `RelVC` (plain equality) is a triple whose post
 names the cached value as the pure answer. -/
 theorem SimC.tripleVC {β : Type} {s₀ : CState} {c : CheckCM β} {p : CheckM β}
-    (h : SimC mode eager env s₀ RelVC c p) :
-    ⦃fun s => s = s₀⦄ c ⦃fun v s' => CSOK mode eager env s' ∧ p = .ok v; ⊤⦄ := by
+    (h : SimC cfg eager env s₀ RelVC c p) :
+    ⦃fun s => s = s₀⦄ c ⦃fun v s' => CSOK cfg eager env s' ∧ p = .ok v; ⊤⦄ := by
   refine triple_iff_run.mpr fun v' s' hr => ?_
   obtain ⟨hs', v, rfl, hF⟩ := h v' s' hr
   exact ⟨hs', hF⟩
 
 /-- The converse of `SimC.tripleVC`. -/
 theorem SimC.of_tripleVC {β : Type} {s₀ : CState} {c : CheckCM β} {p : CheckM β}
-    (h : ⦃fun s => s = s₀⦄ c ⦃fun v s' => CSOK mode eager env s' ∧ p = .ok v; ⊤⦄) :
-    SimC mode eager env s₀ RelVC c p := by
+    (h : ⦃fun s => s = s₀⦄ c ⦃fun v s' => CSOK cfg eager env s' ∧ p = .ok v; ⊤⦄) :
+    SimC cfg eager env s₀ RelVC c p := by
   intro v' s' hr
   obtain ⟨hs', hF⟩ := triple_iff_run.mp h v' s' hr
   exact ⟨hs', v', rfl, hF⟩
@@ -473,33 +555,33 @@ in sight, while the named predicate is an atom, and its triple enters
 
 /-- A unary entry point's body simulates its pure body on well-scoped
 inputs, with a well-scoped answer. -/
-@[expose] def BodySpec (mode : CheckMode) (eager : Bool) (env : Env) (body : Nat → Expr → CheckCM
+@[expose] def BodySpec (cfg : CoreConfig) (eager : Bool) (env : Env) (body : Nat → Expr → CheckCM
     Expr)
     (spec : Nat → Expr → CheckM Expr) : Prop :=
-  ∀ {s₀ : CState} {d : Nat} {i : Expr}, CSOK mode eager env s₀ → Expr.WScoped d i →
+  ∀ {s₀ : CState} {d : Nat} {i : Expr}, CSOK cfg eager env s₀ → Expr.WScoped d i →
     ⦃fun s => s = s₀⦄ body d i
-    ⦃fun r s' => CSOK mode eager env s' ∧ spec d i = .ok r ∧ Expr.WScoped d r; ⊤⦄
+    ⦃fun r s' => CSOK cfg eager env s' ∧ spec d i = .ok r ∧ Expr.WScoped d r; ⊤⦄
 
 theorem BodySpec.triple {body : Nat → Expr → CheckCM Expr} {spec : Nat → Expr → CheckM Expr}
-    (h : BodySpec mode eager env body spec) {s₀ : CState} {d : Nat} {i : Expr}
-    (hs : CSOK mode eager env s₀) (hw : Expr.WScoped d i) :
+    (h : BodySpec cfg eager env body spec) {s₀ : CState} {d : Nat} {i : Expr}
+    (hs : CSOK cfg eager env s₀) (hw : Expr.WScoped d i) :
     ⦃fun s => s = s₀⦄ body d i
-    ⦃fun r s' => CSOK mode eager env s' ∧ spec d i = .ok r ∧ Expr.WScoped d r; ⊤⦄ := h hs hw
+    ⦃fun r s' => CSOK cfg eager env s' ∧ spec d i = .ok r ∧ Expr.WScoped d r; ⊤⦄ := h hs hw
 
 /-- A binary `Bool`-valued entry point's body simulates its pure body
 on well-scoped inputs (`BodySpec` for the defeq slot). -/
-@[expose] def BodySpecB (mode : CheckMode) (eager : Bool) (env : Env) (body : Nat → Expr → Expr →
+@[expose] def BodySpecB (cfg : CoreConfig) (eager : Bool) (env : Env) (body : Nat → Expr → Expr →
     CheckCM Bool)
     (spec : Nat → Expr → Expr → CheckM Bool) : Prop :=
-  ∀ {s₀ : CState} {d : Nat} {a b : Expr}, CSOK mode eager env s₀ → Expr.WScoped d a →
+  ∀ {s₀ : CState} {d : Nat} {a b : Expr}, CSOK cfg eager env s₀ → Expr.WScoped d a →
     Expr.WScoped d b →
-    ⦃fun s => s = s₀⦄ body d a b ⦃fun r s' => CSOK mode eager env s' ∧ spec d a b = .ok r; ⊤⦄
+    ⦃fun s => s = s₀⦄ body d a b ⦃fun r s' => CSOK cfg eager env s' ∧ spec d a b = .ok r; ⊤⦄
 
 theorem BodySpecB.triple {body : Nat → Expr → Expr → CheckCM Bool}
-    {spec : Nat → Expr → Expr → CheckM Bool} (h : BodySpecB mode eager env body spec)
-    {s₀ : CState} {d : Nat} {a b : Expr} (hs : CSOK mode eager env s₀) (hwa : Expr.WScoped d a)
+    {spec : Nat → Expr → Expr → CheckM Bool} (h : BodySpecB cfg eager env body spec)
+    {s₀ : CState} {d : Nat} {a b : Expr} (hs : CSOK cfg eager env s₀) (hwa : Expr.WScoped d a)
     (hwb : Expr.WScoped d b) :
-    ⦃fun s => s = s₀⦄ body d a b ⦃fun r s' => CSOK mode eager env s' ∧ spec d a b = .ok r; ⊤⦄ :=
+    ⦃fun s => s = s₀⦄ body d a b ⦃fun r s' => CSOK cfg eager env s' ∧ spec d a b = .ok r; ⊤⦄ :=
   h hs hwa hwb
 
 /-! ## 8. The tables of pure functions
@@ -508,7 +590,11 @@ A reader's triple asks for `PureTablesOK env s₀` and hands on
 `PureFill env s₀ s'`.  Keyed by these two atoms, so a walk that calls no
 reader has no instance of either. -/
 
-grind_pattern [conleche_grind] CSOK.tables => CSOK mode eager env s, PureTablesOK env s
-grind_pattern [conleche_grind] CSOK.fill => CSOK mode eager env s, PureFill env s s'
+grind_pattern [conleche_grind] CSOK.tables => CSOK cfg eager env s, PureTablesOK env s
+grind_pattern [conleche_grind] CSOK.fill => CSOK cfg eager env s, PureFill env s s'
+
+-- The state runs at the pure run's limit on the size of `Nat` numerals; keyed by the
+-- state's own `maxNatSize`, which `maxNatSizeM` reads.
+grind_pattern [conleche_grind] CSOK.limit => CSOK cfg eager env s, s.maxNatSize
 
 end ConLeche.Cached

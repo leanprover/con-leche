@@ -19,6 +19,8 @@ on this.
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -57,7 +59,7 @@ open Sem SetModel SetTheory Tower
 
 universe w
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {I : IndSig env block raw env₂} {r : RecShape} {rl : RecRule}
+  {raw : BlockShape} {I : IndSig lim env block raw env₂} {r : RecShape} {rl : RecRule}
 
 section
 
@@ -287,7 +289,7 @@ rule-less recursors. -/
 theorem RuleAt.denoted (q : I.RuleAt r rl) (b : EnvModel V I.bareEnv) (φ : Name → Nat) :
     WellDenoted b.M φ σ₀ ρ₀ q.gen := by
   have ⟨_, inf⟩ := q.inferred
-  have claims := harvestClaims b.normalize b.normalize_offBase φ
+  have claims := harvestClaims (lim := lim) b.normalize b.normalize_offBase φ
   have ag : AgreeOn I.bareEnv b.normalize.M b.M := fun n hn => (b.normalize_agree n hn).symm
   exact (WD_congr_M ag ρ₀ q.resolved).mp
     (claims.infer inf (frame0_of_closed q.closed q.bound) σ₀

@@ -19,6 +19,8 @@ passes it to `Algebra.Sound`.
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -66,7 +68,7 @@ open Sem SetModel SetTheory Tower
 
 universe w
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {I : IndSig env block raw env₂} {M : Name → List Nat → V}
+  {raw : BlockShape} {I : IndSig lim env block raw env₂} {M : Name → List Nat → V}
   {ls : List Nat} {xs fs : List V}
 
 section
@@ -74,7 +76,7 @@ section
 /-- **The opened fields of a minor premise**: constructor `x`'s field binders opened at free
 variables `vs` from depth `d`, their domains `ws` after `targetPiDomsWith`, and fields `fs` of
 matching length, with the scope facts the induction hypotheses' reading needs. -/
-structure MinorArgs (I : IndSig env block raw env₂) (x : ClassCtor)
+structure MinorArgs (I : IndSig lim env block raw env₂) (x : ClassCtor)
     (vs ws : List Expr) (d : Nat) (fs : List V) : Prop where
   params : I.p.nP ≤ d
   data : ScB d x.tyN
@@ -92,7 +94,7 @@ structure MinorArgs (I : IndSig env block raw env₂) (x : ClassCtor)
 `r`'s class applied to `as`, whose binders open to `r`'s argument telescope and whose arguments
 evaluate to the indices and major of `r`'s call, under any assignment that agrees with `σ` below
 depth `p`. -/
-inductive HypForm (I : IndSig env block raw env₂) (M : Name → List Nat → V)
+inductive HypForm (I : IndSig lim env block raw env₂) (M : Name → List Nat → V)
     (ls : List Nat) (xs : List V) (σ : Nat → V) (p d : Nat)
     (r : RecField V I.gen.Ms.length fs) : Expr → Prop where
   | intro {bs as : List Expr} :

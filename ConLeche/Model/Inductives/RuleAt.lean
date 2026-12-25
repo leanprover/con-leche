@@ -25,6 +25,8 @@ consume them.
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -104,7 +106,7 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
 
 section
 
-variable {raw : BlockShape} (I : IndSig env block raw env₂)
+variable {raw : BlockShape} (I : IndSig lim env block raw env₂)
 
 /-- The generator's constructor list of class `c` is `I.branches c`. -/
 theorem branchList (c : Fin I.gen.Ms.length) : I.gen.g.ctors.getD c [] = I.branches c := by
@@ -151,16 +153,16 @@ structure RuleAt (r : RecShape) (rl : RecRule) where
   bound : gen.looseBVarsBounded 0 = true
   resolved : gen.constsResolve I.bareEnv = true
   defined : gen.allLevelParamsDefined r.cvR.levelParams = true
-  inferred : ∃ ty, inferTypeCore .verified false I.bareEnv 0 gen = .ok ty
+  inferred : ∃ ty, inferTypeCore (.verified lim) false I.bareEnv 0 gen = .ok ty
   /-- the generated recursor type -/
   type : Expr
   generatedTy : classGenRecTy I.gen.g c = some type
-  checkedTy : classConstOk (pureOps .verified) (mkFEnv I.headEnv) {r.cvR with type} = .ok ()
+  checkedTy : classConstOk (pureOps (.verified lim)) (mkFEnv I.headEnv) {r.cvR with type} = .ok ()
   /-- the stored type is the generated one, or the checker compared them -/
-  compareTy : r.cvR.type = type ∨ recTyCheck (pureOps .verified) (mkFEnv I.bareEnv)
+  compareTy : r.cvR.type = type ∨ recTyCheck (pureOps (.verified lim)) (mkFEnv I.bareEnv)
     r.cvR.name r.cvR.levelParams (r.mI + 1) r.cvR.type type = .ok ()
   /-- the stored right-hand side is the generated one, or the checker compared them -/
-  compare : rl.rhs = gen ∨ ruleAgree (pureOps .verified) (mkFEnv I.bareEnv)
+  compare : rl.rhs = gen ∨ ruleAgree (pureOps (.verified lim)) (mkFEnv I.bareEnv)
     r.cvR.name rl.ctor r.cvR.levelParams rl.rhs gen = .ok ()
 
 /-- **Every stored rule of a checked block is located** in the generator's output. -/
@@ -227,7 +229,7 @@ variable {I} {r : RecShape} {rl : RecRule}
 well denoted and has the generated right-hand side's value. -/
 theorem RuleAt.read (q : I.RuleAt r rl) (b : EnvModel V I.bareEnv) (ψ : Name → Nat) :
     WellDenoted b.M ψ σ₀ ρ₀ rl.rhs ∧ evalS b.M ψ rl.rhs = evalS b.M ψ q.gen := by
-  have claims := harvestClaims b.normalize b.normalize_offBase ψ
+  have claims := harvestClaims (lim := lim) b.normalize b.normalize_offBase ψ
   have ag : AgreeOn I.bareEnv b.normalize.M b.M := fun n hn => (b.normalize_agree n hn).symm
   have fg := frame0_of_closed q.closed q.bound
   have vg := fvarsOk_of_nil (M := b.normalize.M) (φ := ψ) (σ := σ₀)
@@ -269,10 +271,10 @@ end
 
 section
 
-variable {raw : BlockShape} {I : IndSig env block raw env₂} {r : RecShape} {rl : RecRule}
+variable {raw : BlockShape} {I : IndSig lim env block raw env₂} {r : RecShape} {rl : RecRule}
   {M : Name → List Nat → V} {ψ : Name → Nat} {σ : Nat → V} {ρ : BVarIdx → V}
 
-theorem bareMono (I : IndSig env block raw env₂) (n : Name) (h : (I.headEnv.find? n).isSome) :
+theorem bareMono (I : IndSig lim env block raw env₂) (n : Name) (h : (I.headEnv.find? n).isSome) :
     (I.bareEnv.find? n).isSome := by
   have ⟨cs, eq, _⟩ := consBlockRecsBare_layout I.p 0 (I.out.map fun t => (t.1, t.2.1.nIdx)) I.headEnv
   rw [bareEnv, eq]
@@ -305,12 +307,12 @@ theorem RuleAt.domains (b : EnvModel V I.headEnv) (a : EnvModel V I.bareEnv)
   have ba : AgreeOn I.headEnv b.normalize.M a.normalize.M :=
     fun n hn => (b.normalize_agree n hn).symm.trans (sb n hn).symm
   have wd := checkedType b.normalize b.normalize_offBase ck ψ
-  have wg := (sortRow (harvestClaims b.normalize b.normalize_offBase ψ) b.wf inf sort fg bg).1
+  have wg := (sortRow (harvestClaims (lim := lim) b.normalize b.normalize_offBase ψ) b.wf inf sort fg bg).1
   have ⟨_, _, _, _, _, _, as, _, bs, _, oa, ob, ds, _⟩ := recTyCheck_inv cmp
   refine teleEq_prefix (stripPis_isSome_of_openPisAtFvars _ oa)
     (stripPis_isSome_of_openPisAtFvars _ ob) ?_ le
   apply teleEq_of_defEq_domains (a := r.cvR) (b := {r.cvR with type := q.type})
-    (harvestClaims a.normalize a.normalize_offBase ψ) (checkConstantVal_closed ck) ⟨fg, bg⟩
+    (harvestClaims (lim := lim) a.normalize a.normalize_offBase ψ) (checkConstantVal_closed ck) ⟨fg, bg⟩
     ((WD_congr_M ba ρ₀ cs).mp wd.1) ((WD_congr_M ba ρ₀ cg).mp wg) oa ob
   intro i hi
   have ⟨u, v, hu, hv, he⟩ := recDomsAt_inv ds i (Nat.zero_le _) (by simpa using hi)
@@ -337,7 +339,7 @@ end
 
 section
 
-variable {raw : BlockShape} {I : IndSig env block raw env₂} {r : RecShape} {rl : RecRule}
+variable {raw : BlockShape} {I : IndSig lim env block raw env₂} {r : RecShape} {rl : RecRule}
   {M : Name → List Nat → V} {ψ : Name → Nat} {σ τ : Nat → V} {ρ : BVarIdx → V}
 
 variable (q : I.RuleAt r rl) (scope : ClassGenScoped I.gen.g)

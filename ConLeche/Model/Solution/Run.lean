@@ -22,6 +22,8 @@ of the fold with a solution is one (`DeclsRun.solvedRun`).
 
 namespace ConLeche.Model.Solution
 
+variable {lim : Nat}
+
 open ConLeche ConLeche.Cached ConLeche.Verify ConLeche.Semantics
 
 variable {allow : Bool} {pins : List NatOpPinSet} {J : Solution}
@@ -35,23 +37,23 @@ is the same constant in both. -/
       ∀ n ∈ (needsGo {} #[] cv.type).2, T n
 
 /-- **An accepting run with a solution.** -/
-inductive SolvedRun (allow : Bool) (pins : List NatOpPinSet) (J : Solution) :
+inductive SolvedRun (lim : Nat) (allow : Bool) (pins : List NatOpPinSet) (J : Solution) :
     List Declaration → Env → Env → Prop
-  | nil (E : Env) : SolvedRun allow pins J [] E E
+  | nil (E : Env) : SolvedRun lim allow pins J [] E E
   | own {d : Declaration} {ds : List Declaration} {E E₁ E' : Env} : justifiable d = none →
-      checkDecl .verified (pureOps .verified) allow pins E d = .ok E₁ →
-      SolvedRun allow pins J ds E₁ E' → SolvedRun allow pins J (d :: ds) E E'
+      checkDecl (.verified lim) (pureOps (.verified lim)) allow pins E d = .ok E₁ →
+      SolvedRun lim allow pins J ds E₁ E' → SolvedRun lim allow pins J (d :: ds) E E'
   | solved {d : Declaration} {cv : ConstantVal} {ds : List Declaration} {E E' : Env} :
       justifiable d = some cv → basisNamesOk d = true → Justified J E cv →
-      ConstantValRun E cv cv.type →
-      SolvedRun allow pins J ds ⟨.axiomInfo cv :: E.consts, E.tables⟩ E' →
-      SolvedRun allow pins J (d :: ds) E E'
+      ConstantValRun lim E cv cv.type →
+      SolvedRun lim allow pins J ds ⟨.axiomInfo cv :: E.consts, E.tables⟩ E' →
+      SolvedRun lim allow pins J (d :: ds) E E'
 
 /-- **An accepting run of the fold with a solution is one.** -/
 theorem DeclsRun.solvedRun {cfg : Config} (hv : cfg.mode = .verified) {ds : List Declaration}
     {p q : Nat × FEnv} (hrun : DeclsRun cfg pins (some J) ds p q) :
     p.2 = mkFEnv p.2.env → EnvWF p.2.env →
-      SolvedRun false pins J ds p.2.env q.2.env := by
+      SolvedRun cfg.maxNatSize false pins J ds p.2.env q.2.env := by
   induction hrun with
   | nil p => exact fun _ _ => .nil _
   | @cons pd ds p p₁ q hstep rest ih =>
@@ -61,10 +63,10 @@ theorem DeclsRun.solvedRun {cfg : Config} (hv : cfg.mode = .verified) {ds : List
     cases hj : justifiable pd with
     | none =>
       rw [checkRecordC_own .verified (some J) _ hj] at hC
-      obtain ⟨-, hfe₁, hF⟩ := checkDeclStepC_run hw (LevelTablesOK.fresh _) hC
+      obtain ⟨-, hfe₁, hF⟩ := checkDeclStepC_run hw (DeclStateOK.fresh _) hC
       exact .own hj hF (ih hfe₁ (checkDecl_envWF hw hF))
     | some cv =>
-      obtain ⟨-, hfe₁, hwhy, hb, hrunv⟩ := checkRecordC_justified_run hw hj (LevelTablesOK.fresh _) hC
+      obtain ⟨-, hfe₁, hwhy, hb, hrunv⟩ := checkRecordC_justified_run hw hj (DeclStateOK.fresh _) hC
       subst hfe₁
       obtain ⟨cS, h1, h2, T, h3, h4⟩ := justifyWhy_cone hwhy
       rw [show (mkFEnv p.2.env).find? = p.2.env.find? from funext (mkFEnv_find? _),
@@ -75,7 +77,7 @@ theorem DeclsRun.solvedRun {cfg : Config} (hv : cfg.mode = .verified) {ds : List
 
 /-- A justified statement's step: what it stores is new, and its footprint is empty. -/
 theorem solved_scoped {d : Declaration} {cv : ConstantVal} (hj : justifiable d = some cv) {E : Env}
-    (hw : EnvWF E) (hS : Scoped E) (hrun : ConstantValRun E cv cv.type) :
+    (hw : EnvWF E) (hS : Scoped E) (hrun : ConstantValRun lim E cv cv.type) :
     EnvWF ⟨.axiomInfo cv :: E.consts, E.tables⟩ ∧ Scoped ⟨.axiomInfo cv :: E.consts, E.tables⟩ := by
   have hw₁ := hrun.envWF_axiom hw
   obtain ⟨hop, hred, hstr⟩ := justifiable_names hj
@@ -83,7 +85,7 @@ theorem solved_scoped {d : Declaration} {cv : ConstantVal} (hj : justifiable d =
     (footprint_of_nil hop hred hstr)⟩
 
 /-- **Every stored entry of the start is stored at the end**, with its table. -/
-theorem SolvedRun.keep {ds : List Declaration} {E E' : Env} (h : SolvedRun allow pins J ds E E') :
+theorem SolvedRun.keep {ds : List Declaration} {E E' : Env} (h : SolvedRun lim allow pins J ds E E') :
     PushChain E (mkFEnv E') := by
   suffices H : ∀ E₀, PushChain E₀ (mkFEnv E) → PushChain E₀ (mkFEnv E') from H E (PushChain.refl E)
   induction h with

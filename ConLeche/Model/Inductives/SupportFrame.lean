@@ -19,6 +19,8 @@ other `Support*` files state their results at a `FrameAt`.
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetTheory SetModel Tower
 
 universe w
@@ -28,7 +30,7 @@ variable {V : Type w} [SetTheory V] {E : Env} {m : EnvModel V E} {D : LfpDatum V
 /-- **The frame `(us, ds, grp)` sits at the recorded block `D`**: `D` is one of the model's blocks,
 its members are the group's names, and every group member passed the walk's instance-type
 and key checks. -/
-structure FrameAt (m : EnvModel V E) (ctx : NestCtx) (prog : List NestHole)
+structure FrameAt (lim : Nat) (m : EnvModel V E) (ctx : NestCtx) (prog : List NestHole)
     (us : List Level) (ds : List Expr) (grp : List (Name × Expr)) (D : LfpDatum V) : Prop where
   stored : D ∈ m.lfpBlocks
   own : LfpOwn E D
@@ -40,10 +42,10 @@ structure FrameAt (m : EnvModel V E) (ctx : NestCtx) (prog : List NestHole)
   /-- The walk context's lookup is the environment's. -/
   lookup : ∀ n, ctx.find? n = E.find? n
   /-- Every group member's instance type is the one the walk computed. -/
-  inst : ∀ p ∈ grp, ∃ nI, nestInstType (m := CheckM) ctx (pureOps .verified) E
+  inst : ∀ p ∈ grp, ∃ nI, nestInstType (m := CheckM) ctx (pureOps (.verified lim)) E
     (ctx.hiAt prog.length) ⟨p.1, us, ds⟩ = .ok (nI, p.2)
   /-- Every group member's key check passed. -/
-  key : ∀ p ∈ grp, familyKeyCheck (pureOps .verified) E ctx.find?
+  key : ∀ p ∈ grp, familyKeyCheck (pureOps (.verified lim)) E ctx.find?
     (ctx.hiAt prog.length) p.1 us ds = .ok ()
   levels : us.length = D.lps.length
   params : ds.length = D.nP
@@ -51,7 +53,7 @@ structure FrameAt (m : EnvModel V E) (ctx : NestCtx) (prog : List NestHole)
 
 namespace FrameAt
 
-variable (F : FrameAt m ctx prog us ds grp D)
+variable (F : FrameAt lim m ctx prog us ds grp D)
 include F
 
 theorem memberAt {c : Nat} (hc : c < D.k) :
@@ -134,12 +136,12 @@ theorem frameAt (cover : LfpCover m ctx.names) (lookup : ∀ n, ctx.find? n = E.
     (outside : ctx.names.contains (grp.headD default).1 = false ∧ (grp.headD default).1 ≠ quotName)
     (ct : ∃ cs, nestContainer ctx (grp.headD default).1 = some (ds.length, cs))
     (nd : (grp.map (·.1)).Nodup)
-    (inst : ∀ p ∈ grp, ∃ nI, nestInstType (m := CheckM) ctx (pureOps .verified) E
+    (inst : ∀ p ∈ grp, ∃ nI, nestInstType (m := CheckM) ctx (pureOps (.verified lim)) E
       (ctx.hiAt prog.length) ⟨p.1, us, ds⟩ = .ok (nI, p.2))
     (mates : grp.map (·.1) = (grp.headD default).1 :: nestFrameMates ctx (grp.headD default).1)
-    (key : ∀ p ∈ grp, familyKeyCheck (pureOps .verified) E ctx.find?
+    (key : ∀ p ∈ grp, familyKeyCheck (pureOps (.verified lim)) E ctx.find?
       (ctx.hiAt prog.length) p.1 us ds = .ok ()) :
-    ∃ D, FrameAt m ctx prog us ds grp D := by
+    ∃ D, FrameAt lim m ctx prog us ds grp D := by
   have hh := headD_mem_of_ne_nil ne
   have ⟨_, h⟩ := inst _ hh
   have ⟨cv, caps, _, hf, _, facts⟩ := nestInstType_inv h

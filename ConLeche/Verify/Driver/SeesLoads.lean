@@ -128,7 +128,7 @@ theorem stmtSkel_of_entry {r : Region} {loc : Nat} {e : CEntryF Name Expr}
 
 namespace Run
 
-variable (R : Run pins sp fs)
+variable (R : Run lim pins sp fs)
 
 /-- **A quotient constant of a part of a module of the run is at its pin's name**: the private
 constant behind it is an own record, which the module's check asks pinned. -/

@@ -17,7 +17,7 @@ namespace ConLeche.Cached
 
 open ConLeche Expr
 
-variable {mode : CheckMode} {eager : Bool} {env : Env} {S : Array SpecRec} {d : Nat}
+variable {cfg : CoreConfig} {eager : Bool} {env : Env} {S : Array SpecRec} {d : Nat}
 
 /-- **A term of the loop at depth `d`**: well formed, and what it stands for is well scoped. -/
 structure LTm (S : Array SpecRec) (d : Nat) (e : Expr) : Prop where
@@ -96,14 +96,14 @@ theorem set_map_eq {α β : Type} {f : α → β} {l : List α} {i : Nat} {a b :
 
 /-- **`specialiseM` answers a term that stands for the same.** -/
 theorem specialise_run (hE : LoopEnv env) : ∀ n : Nat,
-    (∀ (e r : Expr) (s s' : CState), sizeOf e ≤ n → CSOK mode eager env s → LTm s.loops.specs d e →
-      specialiseM env.find? e s = .ok (r, s') → LStep mode eager env s s' ∧ SameAs s s' e r) ∧
-    (∀ (e r : Expr) (k : Nat) (a : Expr) (s s' : CState), sizeOf e ≤ n → CSOK mode eager env s →
+    (∀ (e r : Expr) (s s' : CState), sizeOf e ≤ n → CSOK cfg eager env s → LTm s.loops.specs d e →
+      specialiseM env.find? e s = .ok (r, s') → LStep cfg eager env s s' ∧ SameAs s s' e r) ∧
+    (∀ (e r : Expr) (k : Nat) (a : Expr) (s s' : CState), sizeOf e ≤ n → CSOK cfg eager env s →
       e.getAppArgs.reverse[k]? = some a → LTm s.loops.specs d a →
-      specialiseArgM env.find? e k s = .ok (r, s') → LStep mode eager env s s' ∧ SameAs s s' a r) ∧
-    (∀ (e r : Expr) (s s' : CState), sizeOf e ≤ n → CSOK mode eager env s → LTm s.loops.specs d e →
+      specialiseArgM env.find? e k s = .ok (r, s') → LStep cfg eager env s s' ∧ SameAs s s' a r) ∧
+    (∀ (e r : Expr) (s s' : CState), sizeOf e ≤ n → CSOK cfg eager env s → LTm s.loops.specs d e →
       (∃ sn j b, e.getAppFn = .proj sn j b) →
-      specialiseHeadM env.find? e s = .ok (r, s') → LStep mode eager env s s' ∧ SameAs s s' e r) := by
+      specialiseHeadM env.find? e s = .ok (r, s') → LStep cfg eager env s s' ∧ SameAs s s' e r) := by
   intro n
   induction n with
   | zero =>
@@ -112,8 +112,8 @@ theorem specialise_run (hE : LoopEnv env) : ∀ n : Nat,
   | succ n ih =>
     obtain ⟨ihM, ihA, ihH⟩ := ih
     have hA : ∀ (e r : Expr) (k : Nat) (a : Expr) (s s' : CState), sizeOf e ≤ n + 1 →
-        CSOK mode eager env s → e.getAppArgs.reverse[k]? = some a → LTm s.loops.specs d a →
-        specialiseArgM env.find? e k s = .ok (r, s') → LStep mode eager env s s' ∧ SameAs s s' a r := by
+        CSOK cfg eager env s → e.getAppArgs.reverse[k]? = some a → LTm s.loops.specs d a →
+        specialiseArgM env.find? e k s = .ok (r, s') → LStep cfg eager env s s' ∧ SameAs s s' a r := by
       intro e r k a s s' hsz hs hk ha h
       cases e with
       | app f b =>
@@ -128,9 +128,9 @@ theorem specialise_run (hE : LoopEnv env) : ∀ n : Nat,
           rw [specialiseArgM] at h
           exact ihA f r k a s s' (by omega) hs (by simpa using hk) ha h
       | _ => simp [getAppArgs] at hk
-    have hH : ∀ (e r : Expr) (s s' : CState), sizeOf e ≤ n + 1 → CSOK mode eager env s →
+    have hH : ∀ (e r : Expr) (s s' : CState), sizeOf e ≤ n + 1 → CSOK cfg eager env s →
         LTm s.loops.specs d e → (∃ sn j b, e.getAppFn = .proj sn j b) →
-        specialiseHeadM env.find? e s = .ok (r, s') → LStep mode eager env s s' ∧ SameAs s s' e r := by
+        specialiseHeadM env.find? e s = .ok (r, s') → LStep cfg eager env s s' ∧ SameAs s s' e r := by
       intro e r s s' hsz hs he hp h
       cases e with
       | app f a =>
@@ -163,14 +163,14 @@ theorem specialise_run (hE : LoopEnv env) : ∀ n : Nat,
         cases o with
         | some f =>
           obtain ⟨hok, heq⟩ := hf f rfl
-          exact ⟨hok, by rw [Option.getD_some, heq, hu, hsame.eq]⟩
+          exact ⟨hok, by rw [Option.getD_some, heq.1, hu, hsame.eq]⟩
         | none =>
           refine ⟨hsame.ok.grow hst₂.le, ?_⟩
           rw [Option.getD_none, hu, ← hsame.eq, ← unspec_grow hst₂.le hsame.ok]; rfl
       | _ => obtain ⟨sn, j, b, hf⟩ := hp; exact nomatch hf
     refine ⟨fun e r s s' hsz hs he h => ?_, hA, hH⟩
     have same : ∀ {s₁ : CState} {r₁ : Expr}, (pure e : CheckCM Expr) s = .ok (r₁, s₁) →
-        LStep mode eager env s s₁ ∧ SameAs s s₁ e r₁ := fun h => by
+        LStep cfg eager env s s₁ ∧ SameAs s s₁ e r₁ := fun h => by
       obtain ⟨rfl, rfl⟩ := run_pure.mp h; exact ⟨.refl hs, .refl he.ok⟩
     rw [specialiseM] at h
     cases hf : e.getAppFn with

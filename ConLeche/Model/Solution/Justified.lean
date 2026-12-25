@@ -21,6 +21,8 @@ type reads alike on both sides (`eval_congr_M`) and the solution's value inhabit
 
 namespace ConLeche.Model.Solution
 
+variable {lim : Nat}
+
 open ConLeche ConLeche.Cached ConLeche.Model ConLeche.Model.Modular ConLeche.Verify
 open ConLeche.Semantics ConLeche.Sem SetTheory
 
@@ -104,7 +106,7 @@ theorem justStep {JS : Solution} {Ef envS E : Env} (hJ : JS.idx = mkFEnv envS)
     (hEFt : ∀ x, (E.find? x).isSome = true → Ef.findTable? x = E.findTable? x)
     {pd : Declaration} {cv : ConstantVal} (hj : justifiable pd = some cv)
     (hwhy : Justified JS E cv) (hb : basisNamesOk pd = true)
-    (hrun : ConstantValRun E cv cv.type)
+    (hrun : ConstantValRun lim E cv cv.type)
     (hwf₂ : EnvWF ⟨.axiomInfo cv :: E.consts, E.tables⟩)
     (hEf : Ef.find? cv.name = some (.axiomInfo cv)) :
     ∃ mp' : EnvModel V ⟨.axiomInfo cv :: E.consts, E.tables⟩, AgreeOn E mp.M mp'.M ∧
@@ -180,7 +182,7 @@ theorem justStep {JS : Solution} {Ef envS E : Env} (hJ : JS.idx = mkFEnv envS)
     have h := (mS.const_ty cv.name c₀ hf₀ vals (by rw [hlen]; exact hl)).2
     rwa [← hty, heval] at h
   obtain ⟨mp', hM', hL, hpt, hnpt⟩ := harvestAxiom m₀ (type' := cv.type) hrun hwf₂ hnres
-    (harvestClaims m₀ hoff) hmemA hnotreduce
+    (harvestClaims (lim := lim) m₀ hoff) hmemA hnotreduce
     (ownedLawsS_fresh m₀ (c₀ := axiomC cv cv.type) hfresh hwf₂ hopn
       fun _ _ _ _ _ h => nomatch h)
     (consTransport.lfp m₀ hfresh hwf₂ (agreeOn_MWith _ hfresh))

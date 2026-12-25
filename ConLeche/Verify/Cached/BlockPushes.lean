@@ -15,7 +15,9 @@ type and right-hand sides, its rules firing as the generated ones do (`blockInst
 
 namespace ConLeche
 
-variable {mode : CheckMode}
+variable {lim : Nat}
+
+variable {cfg : CoreConfig}
 
 /-! ## Moving a major's parameters to the rule prefix -/
 
@@ -195,8 +197,8 @@ and a class's member is a member of the block. -/
 theorem genRecCheck_outMajor {fe₁ fe : FEnv} {p : BlockShape} {nestedBit : Bool}
     {params : List Expr} {tbl : List NestCtorNf} {rd : ClassRead} {Ms₀ : List TargetMajor} {block : List ConstantInfo}
     {out : List (ConstantVal × TargetMajor × List Expr)}
-    (hcls : checkBlockClasses (pureOps mode) fe₁ p params = .ok (rd, Ms₀))
-    (h : genRecCheck (pureOps mode) fe p nestedBit params tbl rd Ms₀ block
+    (hcls : checkBlockClasses (pureOps cfg) fe₁ p params = .ok (rd, Ms₀))
+    (h : genRecCheck (pureOps cfg) fe p nestedBit params tbl rd Ms₀ block
       = .ok out)
     {i : Nat} {rc : RecShape} {o : ConstantVal × TargetMajor × List Expr}
     (hrc : p.recs[i]? = some rc) (ho : out[i]? = some o) :
@@ -289,15 +291,15 @@ theorem blockInstall_of_checks {env env₁ : Env} {block : List ConstantInfo} {p
     {p₁ : BlockShape}
     {params : List Expr} {tbl : List NestCtorNf} {rd : ClassRead} {Ms₀ : List TargetMajor}
     {nestedBit : Bool} {out : List (ConstantVal × TargetMajor × List Expr)} (Q : List ProjTable)
-    (hInd : checkBlockInds (pureOps .verified) env p₀ (blockIsRec p₀) = .ok (env₁, p₁))
-    (hcls : checkBlockClasses (pureOps .verified) (mkFEnv env₁) p₁ params
+    (hInd : checkBlockInds (pureOps (.verified lim)) env p₀ (blockIsRec p₀) = .ok (env₁, p₁))
+    (hcls : checkBlockClasses (pureOps (.verified lim)) (mkFEnv env₁) p₁ params
       = .ok (rd, Ms₀))
-    (hRec : genRecCheck (pureOps .verified)
+    (hRec : genRecCheck (pureOps (.verified lim))
       (mkFEnv (consBlockCtors p₁.nP p₁.ctorGroups env₁))
       p₁ nestedBit params tbl rd Ms₀ block = .ok out)
     (hK : streamKCheck (m := CheckM) p₁ p₁.recs out = .ok ())
     {fe : FEnv}
-    (hS : streamRecsCheck (m := CheckM) (pureOps .verified) fe p₁.recs (p₁.ruleOut out)
+    (hS : streamRecsCheck (m := CheckM) (pureOps (.verified lim)) fe p₁.recs (p₁.ruleOut out)
       = .ok ()) :
     env.pushDelta (blockConstants p₀) Q =
       (consBlockRecsT p₁ 0 (streamRecs p₁.recs out)

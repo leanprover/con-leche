@@ -56,6 +56,8 @@ own run relation (`Semantics.DeclRun`).
 -/
 namespace ConLeche
 
+variable {lim : Nat}
+
 namespace Cached
 
 open ConLeche ConLeche.Semantics
@@ -122,7 +124,7 @@ record kind that declares a constant stores it under its own name, with
 its own level parameters and its declared type. -/
 theorem checkDecl_declares {env env₂ : Env}
     {pd : Declaration}
-    (h : checkDecl .verified (pureOps .verified) allow pins env pd = .ok env₂)
+    (h : checkDecl (.verified lim) (pureOps (.verified lim)) allow pins env pd = .ok env₂)
     {cv : ConstantVal} (hcv : Declaration.Declares pd cv) :
     ∃ c ∈ env₂.consts, c.name = cv.name ∧
       c.toConstantVal.levelParams = cv.levelParams ∧
@@ -195,7 +197,7 @@ theorem declsRun_declares {cfg : Config} (hv : cfg.mode = .verified)
     intro hfe hm pd' hmem cv hcv
     obtain ⟨fe₁, s₁, rfl, hstepC⟩ := declStep_ok hstep
     rw [hv, hfe] at hstepC
-    obtain ⟨-, hfe₁, hF⟩ := checkDeclStepC_run hm (LevelTablesOK.fresh _) hstepC
+    obtain ⟨-, hfe₁, hF⟩ := checkDeclStepC_run hm (DeclStateOK.fresh _) hstepC
     have hm₁ : EnvWF fe₁.env := ConLeche.Semantics.checkDecl_envWF hm hF
     rcases List.mem_cons.mp hmem with rfl | hmem'
     · obtain ⟨c, hc, h1, h2, h3⟩ := checkDecl_declares hF hcv

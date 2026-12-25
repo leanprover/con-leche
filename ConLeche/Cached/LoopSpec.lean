@@ -492,11 +492,12 @@ def litOpArity? (c : Name) : Option Nat :=
   else none
 
 /-- An operation the core computes on literals, `c` applied to `nargs` arguments, that is not to be
-unfolded yet in a loop's rule: an argument is a variable there (`opn`) or missing, and can be a
-literal once the rule fires. -/
-def isPendingLitOp (opn : Bool) (c : Name) (nargs : Nat) : Bool :=
+unfolded: an argument is a variable (`opn`) or missing, and can be a literal later.  At the head of a
+body (`body`), which will be applied to further arguments or not, one at its number of arguments is
+left alone too: only its instance is computed, or unfolded. -/
+def isPendingLitOp (body opn : Bool) (c : Name) (nargs : Nat) : Bool :=
   match litOpArity? c with
-  | some n => opn || nargs < n
+  | some n => opn || nargs < n || body && nargs == n
   | none => false
 
 /-- Add the definitions `e` mentions to a set (a memoised walk). -/

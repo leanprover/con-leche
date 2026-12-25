@@ -20,6 +20,8 @@ they agree off the holes and that every occurrence in a hole at `σ` is one at `
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower FrameAt IndSig
 
 universe w
@@ -66,7 +68,7 @@ theorem Growth.trim {anc : List NestHole} (h : Growth u ctx prog σ τ) (ha : an
   exact h.lift o (supportAdm_trim ha ad)
 
 namespace FrameAt
-variable (F : FrameAt m ctx prog us ds grp D) (inputs : ∀ ψ, Rules.RulesInputs m ψ)
+variable (F : FrameAt lim m ctx prog us ds grp D) (inputs : ∀ ψ, Rules.RulesInputs m ψ)
   (growth : Growth u ctx prog σ τ) (height : D.w (assign D φ us) = u)
   (args : ∀ e ∈ ds, Frame (ctx.hiAt prog.length) e)
   (left : ∀ e ∈ ds, FvarsOk m.M φ σ e) (right : ∀ e ∈ ds, FvarsOk m.M φ τ e)
@@ -99,7 +101,7 @@ theorem grow {Y : Nat → V}
 /-- **The frame's parameter values form an `InductPair`**: those at `σ` and those at `τ`, by the
 growth and the walk's derivation at the frame. -/
 theorem restriction (cover : LfpCover m ctx.names) (eq : u = ctx.sort.eval φ)
-    {ts : List PosTree} (walk : PosD (pureOps .verified) E ctx (.frame prog us ds grp) ts) :
+    {ts : List PosTree} (walk : PosD (pureOps (.verified lim)) E ctx (.frame prog us ds grp) ts) :
     InductPair D (assign D φ us) (values m.M φ ds σ) (values m.M φ ds τ) := by
   constructor
   · exact ps

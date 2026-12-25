@@ -27,8 +27,10 @@ proof (Support.lean), the recursors' proofs (`Visit*.lean`, `Induct*.lean`) and
 
 namespace ConLeche.Model.IndSig
 
+variable {lim : Nat}
+
 variable {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
-  (I : IndSig env block raw env₂)
+  (I : IndSig lim env block raw env₂)
 
 /-- **The walk's context** is the block shape's nest context at the parameters opened from the
 first former, and its holes are `nestHoles` of it. -/
@@ -47,11 +49,11 @@ theorem rootCtx :
 (`TreeRec`); and the run's root constructor rows (`CtorsRecRoot`) and cache (`DerivCache`). -/
 theorem walkData :
     (∀ (i : Fin I.p.members.length) (j : Fin I.p.members[i.val].ctors.length), ∃ ts,
-      MemberCtorD (pureOps .verified) I.E I.gen.ctx I.p.members[i.val].ctors[j.val].2
+      MemberCtorD (pureOps (.verified lim)) I.E I.gen.ctx I.p.members[i.val].ctors[j.val].2
         (I.ctor i j).opened ((I.kinds.getD i []).getD j []) ((I.nfs.getD i []).getD j default) ts ∧
-      TreeRec (pureOps .verified) I.E I.gen.ctx I.pos.ctorNfs.toList ts) ∧
-    CtorsRecRoot (pureOps .verified) I.E I.gen.ctx I.gen.holes I.pos.ctorNfs.toList I.p.memberCtors ∧
-    DerivCache (pureOps .verified) I.E I.gen.ctx I.pos := by
+      TreeRec (pureOps (.verified lim)) I.E I.gen.ctx I.pos.ctorNfs.toList ts) ∧
+    CtorsRecRoot (pureOps (.verified lim)) I.E I.gen.ctx I.gen.holes I.pos.ctorNfs.toList I.p.memberCtors ∧
+    DerivCache (pureOps (.verified lim)) I.E I.gen.ctx I.pos := by
   have ⟨eq, holes, cv, r, head, op⟩ := I.rootCtx
   have ⟨v, ps, b, hs, hv, hp, hh, go⟩ := checkBlockPositivity_deriv I.positive
   obtain rfl := Option.some.inj (hv.symm.trans head)

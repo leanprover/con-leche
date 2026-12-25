@@ -28,12 +28,14 @@ set_option experimental.vcgen true
 
 namespace ConLeche.Cached
 
+variable {lim : Nat}
+
 open ConLeche
 open ConLeche.Expr
 open Std.WP
 open scoped Lean.Order
 
-variable {mode : CheckMode}
+variable {cfg : CoreConfig}
 variable {pins : List NatOpPinSet}
 
 section Walks1
@@ -43,12 +45,12 @@ variable {env : Env} {s₀ : CState}
 /-- `checkConstantVal` at the cached shared operations simulates the
 pure instantiation; the checked constant's type is well-scoped. -/
 theorem checkConstantValS_spec (henv : EnvWF env)
-    {cv : ConstantVal} (hs : CSOK .verified false env s₀) :
+    {cv : ConstantVal} (hs : CSOK (.verified lim) false env s₀) :
     ⦃fun s => s = s₀⦄ checkConstantVal (sharedOpsC .verified (mkFEnv env)) env cv
-    ⦃fun v s' => CSOK .verified false env s' ∧ checkConstantVal (pureOps .verified) env cv = .ok v ∧
+    ⦃fun v s' => CSOK (.verified lim) false env s' ∧ checkConstantVal (pureOps (.verified lim)) env cv = .ok v ∧
       Expr.WScoped 0 cv.type; ⊤⦄ := by
   sym only [conleche_grind, checkConstantVal.eq_1, @wscoped_of_hasFvar_false 0 cv.type] =>
-    vcgen [checkConstantVal, inferS_spec henv hs, sortS_spec henv] <;> finish
+    vcgen [checkConstantVal, inferS_spec (lim := lim) henv hs, sortS_spec (lim := lim) henv] <;> finish
 
 /-- The identity certificate's variable is scoped at its frame. -/
 theorem wscoped_reduceCertVar (c : Name) : Expr.WScoped 1 (reduceCertVar c) := by
@@ -60,23 +62,23 @@ theorem wscoped_reduceCertVar (c : Name) : Expr.WScoped 1 (reduceCertVar c) := b
 
 /-- `checkReducePin` at the cached shared operations. -/
 theorem checkReducePinS_spec (henv : EnvWF env) {env2 : Env}
-    {c : Name} {value : Expr} (hvf : value.hasFvar = false) (hs : CSOK .verified false env s₀) :
+    {c : Name} {value : Expr} (hvf : value.hasFvar = false) (hs : CSOK (.verified lim) false env s₀) :
     ⦃fun s => s = s₀⦄ checkReducePin (sharedOpsC .verified (mkFEnv env)) env env2 c value
-    ⦃fun v s' => CSOK .verified false env s' ∧
-      checkReducePin (pureOps .verified) env env2 c value = .ok v; ⊤⦄ := by
+    ⦃fun v s' => CSOK (.verified lim) false env s' ∧
+      checkReducePin (pureOps (.verified lim)) env env2 c value = .ok v; ⊤⦄ := by
   sym only [conleche_grind, checkReducePin.eq_1, reducePinGuard, wscoped_reduceCertVar c,
       wscoped_of_hasFvar_false (d := 0) hvf, wscoped_of_hasFvar_false (d := 1) hvf,
       @wscoped_of_hasFvar_false 0 (reduceDeclPin c)] =>
-    vcgen [checkReducePin, defeqS_spec henv] <;> finish
+    vcgen [checkReducePin, defeqS_spec (lim := lim) henv] <;> finish
 
 /-- `certifyEqs` at the cached shared operations. -/
 theorem certifyEqsS_spec (henv : EnvWF env) {d : Nat} :
     ∀ {eqs : List (Expr × Expr)},
       (∀ eq ∈ eqs, (eq.1.wscopedB d = true) ∧ (eq.2.wscopedB d = true)) →
-      ∀ {s₀ : CState}, CSOK .verified false env s₀ →
+      ∀ {s₀ : CState}, CSOK (.verified lim) false env s₀ →
       ⦃fun s => s = s₀⦄ certifyEqs ((sharedOpsC .verified (mkFEnv env)).isDefEq env) d eqs
-      ⦃fun v s' => CSOK .verified false env s' ∧
-        certifyEqs ((pureOps .verified).isDefEq env) d eqs = .ok v; ⊤⦄ := by
+      ⦃fun v s' => CSOK (.verified lim) false env s' ∧
+        certifyEqs ((pureOps (.verified lim)).isDefEq env) d eqs = .ok v; ⊤⦄ := by
   intro eqs
   induction eqs with
   | nil =>
@@ -87,7 +89,7 @@ theorem certifyEqsS_spec (henv : EnvWF env) {d : Nat} :
     sym only [conleche_grind, certifyEqs.eq_2,
         Expr.WScoped.of_wscopedB (hsc eq List.mem_cons_self).1,
         Expr.WScoped.of_wscopedB (hsc eq List.mem_cons_self).2] =>
-      vcgen [certifyEqs, defeqS_spec henv hs,
+      vcgen [certifyEqs, defeqS_spec (lim := lim) henv hs,
         ih (fun e he => hsc e (List.mem_cons_of_mem _ he))] <;>
         finish
 
@@ -112,11 +114,11 @@ theorem checkDivModCertsS_spec (henv : EnvWF env) {c : Name}
     ∀ {stmts : List (List Expr × Expr)} {proofs : List Expr},
       (∀ st ∈ stmts, (∀ hyp ∈ st.1, hyp.wscopedB 2 = true) ∧
         st.2.wscopedB 4 = true) →
-      ∀ {s₀ : CState}, CSOK .verified false env s₀ →
+      ∀ {s₀ : CState}, CSOK (.verified lim) false env s₀ →
       ⦃fun s => s = s₀⦄
         checkDivModCerts (sharedOpsC .verified (mkFEnv env)) env c annVal stmts proofs
-      ⦃fun v s' => CSOK .verified false env s' ∧
-        checkDivModCerts (pureOps .verified) env c annVal stmts proofs = .ok v; ⊤⦄ := by
+      ⦃fun v s' => CSOK (.verified lim) false env s' ∧
+        checkDivModCerts (pureOps (.verified lim)) env c annVal stmts proofs = .ok v; ⊤⦄ := by
   intro stmts
   induction stmts with
   | nil =>
@@ -145,7 +147,7 @@ theorem checkDivModCertsS_spec (henv : EnvWF env) {c : Name}
           divModCertApplied_wscoped hvf (hsc (hyps, eqE) List.mem_cons_self).1,
           Expr.WScoped.of_wscopedB
             (wscopedB_substConst0 hvf _ (hsc (hyps, eqE) List.mem_cons_self).2)] =>
-        vcgen [checkDivModCerts, inferS_spec henv hs, defeqS_spec henv,
+        vcgen [checkDivModCerts, inferS_spec (lim := lim) henv hs, defeqS_spec (lim := lim) henv,
           ih (fun st hst => hsc st (List.mem_cons_of_mem _ hst))] <;> finish
 
 /-- A variant's pin is closed once its guard holds. -/
@@ -171,10 +173,10 @@ theorem divModTypePins_hasFvar {ps : NatOpPinSet} {env : Env} {c : Name} {value'
 theorem checkTypePinsS_spec (henv : EnvWF env) :
     ∀ {tps : List (Name × Expr)},
       (∀ p ∈ tps, (typePinStored env p.1).hasFvar = false ∧ p.2.hasFvar = false) →
-      ∀ {s₀ : CState}, CSOK .verified false env s₀ →
+      ∀ {s₀ : CState}, CSOK (.verified lim) false env s₀ →
       ⦃fun s => s = s₀⦄ checkTypePins (sharedOpsC .verified (mkFEnv env)) env tps
-      ⦃fun v s' => CSOK .verified false env s' ∧
-        checkTypePins (pureOps .verified) env tps = .ok v; ⊤⦄ := by
+      ⦃fun v s' => CSOK (.verified lim) false env s' ∧
+        checkTypePins (pureOps (.verified lim)) env tps = .ok v; ⊤⦄ := by
   intro tps
   induction tps with
   | nil =>
@@ -185,7 +187,7 @@ theorem checkTypePinsS_spec (henv : EnvWF env) :
     sym only [conleche_grind, checkTypePins.eq_2,
         wscoped_of_hasFvar_false (d := 0) (hc p List.mem_cons_self).1,
         wscoped_of_hasFvar_false (d := 0) (hc p List.mem_cons_self).2] =>
-      vcgen [checkTypePins, defeqS_spec henv hs,
+      vcgen [checkTypePins, defeqS_spec (lim := lim) henv hs,
         ih (fun q hq => hc q (List.mem_cons_of_mem _ hq))] <;> finish
 
 /-- One pin variant's attempt. -/
@@ -193,26 +195,26 @@ theorem checkDivModPinAtS_spec
     (henv : EnvWF env) {c : Name} (hc : c ∈ natDivModNames)
     {value' : Expr} (hvf : value'.hasFvar = false) {ps : NatOpPinSet}
     (hping : (divModPinGuard ps env c && divModCertsGuard ps env c value') = true)
-    {s₀ : CState} (hs : CSOK .verified false env s₀) :
+    {s₀ : CState} (hs : CSOK (.verified lim) false env s₀) :
     ⦃fun s => s = s₀⦄ checkDivModPinAt (sharedOpsC .verified (mkFEnv env)) env c value' ps
-    ⦃fun v s' => CSOK .verified false env s' ∧
-      checkDivModPinAt (pureOps .verified) env c value' ps = .ok v; ⊤⦄ := by
+    ⦃fun v s' => CSOK (.verified lim) false env s' ∧
+      checkDivModPinAt (pureOps (.verified lim)) env c value' ps = .ok v; ⊤⦄ := by
   sym only [conleche_grind, checkDivModPinAt.eq_1, wscoped_of_hasFvar_false (d := 0) hvf,
       wscoped_of_hasFvar_false (d := 0) (divModDeclPin_hasFvar hping)] =>
-    vcgen [checkDivModPinAt, defeqS_spec henv,
-      checkTypePinsS_spec henv (divModTypePins_hasFvar hping),
-      checkDivModCertsS_spec henv hvf (divModCertStmts_wscopedB hc)] <;> finish
+    vcgen [checkDivModPinAt, defeqS_spec (lim := lim) henv,
+      checkTypePinsS_spec (lim := lim) henv (divModTypePins_hasFvar hping),
+      checkDivModCertsS_spec (lim := lim) henv hvf (divModCertStmts_wscopedB hc)] <;> finish
 
 /-- The variant loop. -/
 theorem checkDivModPinLoopS_spec
     (henv : EnvWF env) {c : Name} (hc : c ∈ natDivModNames) {value' : Expr}
     (hvf : value'.hasFvar = false) :
     ∀ (pss : List NatOpPinSet) (tried : List String) {s₀ : CState},
-      CSOK .verified false env s₀ →
+      CSOK (.verified lim) false env s₀ →
       ⦃fun s => s = s₀⦄
         checkDivModPinLoop (sharedOpsC .verified (mkFEnv env)) env c value' pss tried
-      ⦃fun v s' => CSOK .verified false env s' ∧
-        checkDivModPinLoop (pureOps .verified) env c value' pss tried = .ok v; ⊤⦄ := by
+      ⦃fun v s' => CSOK (.verified lim) false env s' ∧
+        checkDivModPinLoop (pureOps (.verified lim)) env c value' pss tried = .ok v; ⊤⦄ := by
   intro pss
   induction pss with
   | nil =>
@@ -223,7 +225,7 @@ theorem checkDivModPinLoopS_spec
     intro tried _ hs
     by_cases hping : (divModPinGuard ps env c && divModCertsGuard ps env c value') = true
     · sym only [conleche_grind, checkDivModPinLoop.eq_2] =>
-        vcgen [checkDivModPinLoop, checkDivModPinAtS_spec henv hc hvf hping,
+        vcgen [checkDivModPinLoop, checkDivModPinAtS_spec (lim := lim) henv hc hvf hping,
           ih (tried ++ [divModAttemptReason ps])] <;> finish
     · sym only [conleche_grind, checkDivModPinLoop.eq_2] =>
         vcgen [checkDivModPinLoop, ih
@@ -235,22 +237,22 @@ theorem checkDivModPinS_spec (henv : EnvWF env) {env2 : Env}
     {c : Name} (hc : c ∈ natDivModNames)
     (hv'f : ∀ cv' v' h', env2.find? c = some (.defnInfo cv' v' h') →
       v'.hasFvar = false)
-    (hs : CSOK .verified false env s₀) :
+    (hs : CSOK (.verified lim) false env s₀) :
     ⦃fun s => s = s₀⦄ checkDivModPin (sharedOpsC .verified (mkFEnv env)) pins env env2 c
-    ⦃fun v s' => CSOK .verified false env s' ∧
-      checkDivModPin (pureOps .verified) pins env env2 c = .ok v; ⊤⦄ := by
+    ⦃fun v s' => CSOK (.verified lim) false env s' ∧
+      checkDivModPin (pureOps (.verified lim)) pins env env2 c = .ok v; ⊤⦄ := by
   sym only [conleche_grind, checkDivModPin.eq_1] =>
-    vcgen [checkDivModPin, checkDivModPinLoopS_spec henv hc] <;> finish
+    vcgen [checkDivModPin, checkDivModPinLoopS_spec (lim := lim) henv hc] <;> finish
 
 /-- The byte array operations' recurrences at a closed value, at the cached shared operations. -/
 theorem certifyByteOpEqsS_spec (henv : EnvWF env) {c : Name} (hc : c ∈ byteOpNames)
-    {v : Expr} (hvf : v.hasFvar = false) (hs : CSOK .verified false env s₀) :
+    {v : Expr} (hvf : v.hasFvar = false) (hs : CSOK (.verified lim) false env s₀) :
     ⦃fun s => s = s₀⦄ certifyEqs ((sharedOpsC .verified (mkFEnv env)).isDefEq env) 3
       ((byteOpEquations 0 c).map fun eq => (Expr.substConst0 c v eq.1, Expr.substConst0 c v eq.2))
-    ⦃fun r s' => CSOK .verified false env s' ∧ (certifyEqs ((pureOps .verified).isDefEq env) 3
+    ⦃fun r s' => CSOK (.verified lim) false env s' ∧ (certifyEqs ((pureOps (.verified lim)).isDefEq env) 3
       ((byteOpEquations 0 c).map fun eq =>
         (Expr.substConst0 c v eq.1, Expr.substConst0 c v eq.2))) = .ok r; ⊤⦄ := by
-  refine certifyEqsS_spec henv (fun eq heq => ?_) hs
+  refine certifyEqsS_spec (lim := lim) henv (fun eq heq => ?_) hs
   obtain ⟨eq₀, heq₀, rfl⟩ := List.mem_map.mp heq
   obtain ⟨hs1, hs2⟩ := byteOpEquations_wscopedB hc eq₀ heq₀
   exact ⟨wscopedB_substConst0 hvf _ hs1, wscopedB_substConst0 hvf _ hs2⟩
@@ -260,12 +262,12 @@ theorem checkByteOpS_spec (henv : EnvWF env) {env2 : Env}
     {c : Name} (hc : c ∈ byteOpNames)
     (hv'f : ∀ cv' v' h', env2.find? c = some (.defnInfo cv' v' h') →
       v'.hasFvar = false)
-    (hs : CSOK .verified false env s₀) :
+    (hs : CSOK (.verified lim) false env s₀) :
     ⦃fun s => s = s₀⦄ checkByteOp (sharedOpsC .verified (mkFEnv env)) env env2 c
-    ⦃fun v s' => CSOK .verified false env s' ∧
-      checkByteOp (pureOps .verified) env env2 c = .ok v; ⊤⦄ := by
+    ⦃fun v s' => CSOK (.verified lim) false env s' ∧
+      checkByteOp (pureOps (.verified lim)) env env2 c = .ok v; ⊤⦄ := by
   sym only [conleche_grind, checkByteOp.eq_1] =>
-    vcgen [checkByteOp, certifyByteOpEqsS_spec henv hc] <;> finish
+    vcgen [checkByteOp, certifyByteOpEqsS_spec (lim := lim) henv hc] <;> finish
 
 /-! ### The UTF-8 certificates of `String` (task #657) -/
 
@@ -290,10 +292,10 @@ theorem strCertApplied_wscoped {env : Env} {vars : Nat} {hyps : List Expr} {conc
 theorem checkStrCertsS_spec (henv : EnvWF env) :
     ∀ {stmts : List (Nat × List Expr × Expr)} {proofs : List Expr},
       (∀ st ∈ stmts, (∀ hyp ∈ st.2.1, hyp.wscopedB 2 = true) ∧ st.2.2.wscopedB 4 = true) →
-      ∀ {s₀ : CState}, CSOK .verified false env s₀ →
+      ∀ {s₀ : CState}, CSOK (.verified lim) false env s₀ →
       ⦃fun s => s = s₀⦄ checkStrCerts (sharedOpsC .verified (mkFEnv env)) env stmts proofs
-      ⦃fun v s' => CSOK .verified false env s' ∧
-        checkStrCerts (pureOps .verified) env stmts proofs = .ok v; ⊤⦄ := by
+      ⦃fun v s' => CSOK (.verified lim) false env s' ∧
+        checkStrCerts (pureOps (.verified lim)) env stmts proofs = .ok v; ⊤⦄ := by
   intro stmts
   induction stmts with
   | nil =>
@@ -321,7 +323,7 @@ theorem checkStrCertsS_spec (henv : EnvWF env) :
       sym only [conleche_grind, checkStrCerts.eq_2,
           strCertApplied_wscoped (vars := vars) (hsc (vars, hyps, concl) List.mem_cons_self).1,
           Expr.WScoped.of_wscopedB (hsc (vars, hyps, concl) List.mem_cons_self).2] =>
-        vcgen [checkStrCerts, inferS_spec henv hs, defeqS_spec henv,
+        vcgen [checkStrCerts, inferS_spec (lim := lim) henv hs, defeqS_spec (lim := lim) henv,
           ih (fun st hst => hsc st (List.mem_cons_of_mem _ hst))] <;> finish
 
 /-- A variant's type pins and the stored types they are compared with are closed once its guard
@@ -342,24 +344,24 @@ theorem stringPin_hasFvar {ps : NatOpPinSet} (h : strPinGuard env ps = true) :
 
 /-- One variant's attempt at the UTF-8 certificates. -/
 theorem checkStrCertsAtS_spec (henv : EnvWF env) {ps : NatOpPinSet}
-    (hping : strPinGuard env ps = true) {s₀ : CState} (hs : CSOK .verified false env s₀) :
+    (hping : strPinGuard env ps = true) {s₀ : CState} (hs : CSOK (.verified lim) false env s₀) :
     ⦃fun s => s = s₀⦄ checkStrCertsAt (sharedOpsC .verified (mkFEnv env)) env ps
-    ⦃fun v s' => CSOK .verified false env s' ∧
-      checkStrCertsAt (pureOps .verified) env ps = .ok v; ⊤⦄ := by
+    ⦃fun v s' => CSOK (.verified lim) false env s' ∧
+      checkStrCertsAt (pureOps (.verified lim)) env ps = .ok v; ⊤⦄ := by
   sym only [conleche_grind, checkStrCertsAt.eq_1,
       wscoped_of_hasFvar_false (d := 0) (utf8EncodeStored_hasFvar henv),
       wscoped_of_hasFvar_false (d := 0) (stringPin_hasFvar hping)] =>
-    vcgen [checkStrCertsAt, defeqS_spec henv,
-      checkTypePinsS_spec henv (strTypePins_hasFvar hping),
-      checkStrCertsS_spec henv strCertStmts_wscopedB] <;> finish
+    vcgen [checkStrCertsAt, defeqS_spec (lim := lim) henv,
+      checkTypePinsS_spec (lim := lim) henv (strTypePins_hasFvar hping),
+      checkStrCertsS_spec (lim := lim) henv strCertStmts_wscopedB] <;> finish
 
 /-- The UTF-8 certificates' variant loop. -/
 theorem checkStrCertLoopS_spec (henv : EnvWF env) :
     ∀ (pss : List NatOpPinSet) (tried : List String) {s₀ : CState},
-      CSOK .verified false env s₀ →
+      CSOK (.verified lim) false env s₀ →
       ⦃fun s => s = s₀⦄ checkStrCertLoop (sharedOpsC .verified (mkFEnv env)) env pss tried
-      ⦃fun v s' => CSOK .verified false env s' ∧
-        checkStrCertLoop (pureOps .verified) env pss tried = .ok v; ⊤⦄ := by
+      ⦃fun v s' => CSOK (.verified lim) false env s' ∧
+        checkStrCertLoop (pureOps (.verified lim)) env pss tried = .ok v; ⊤⦄ := by
   intro pss
   induction pss with
   | nil =>
@@ -370,7 +372,7 @@ theorem checkStrCertLoopS_spec (henv : EnvWF env) :
     intro tried _ hs
     by_cases hping : strPinGuard env ps = true
     · sym only [conleche_grind, checkStrCertLoop.eq_2] =>
-        vcgen [checkStrCertLoop, checkStrCertsAtS_spec henv hping,
+        vcgen [checkStrCertLoop, checkStrCertsAtS_spec (lim := lim) henv hping,
           ih (tried ++ [s!"{ps.toolchain}: a type pin, the pin or a certificate failed"])] <;>
           finish
     · sym only [conleche_grind, checkStrCertLoop.eq_2] =>
@@ -379,12 +381,12 @@ theorem checkStrCertLoopS_spec (henv : EnvWF env) :
           finish
 
 /-- `checkStrCertPin` at the cached shared operations. -/
-theorem checkStrCertPinS_spec (henv : EnvWF env) (hs : CSOK .verified false env s₀) :
+theorem checkStrCertPinS_spec (henv : EnvWF env) (hs : CSOK (.verified lim) false env s₀) :
     ⦃fun s => s = s₀⦄ checkStrCertPin (sharedOpsC .verified (mkFEnv env)) pins env
-    ⦃fun v s' => CSOK .verified false env s' ∧
-      checkStrCertPin (pureOps .verified) pins env = .ok v; ⊤⦄ := by
+    ⦃fun v s' => CSOK (.verified lim) false env s' ∧
+      checkStrCertPin (pureOps (.verified lim)) pins env = .ok v; ⊤⦄ := by
   sym only [conleche_grind, checkStrCertPin.eq_1] =>
-    vcgen [checkStrCertPin, checkStrCertLoopS_spec henv] <;> finish
+    vcgen [checkStrCertPin, checkStrCertLoopS_spec (lim := lim) henv] <;> finish
 
 /-! ### The `String.ofList` certificates (task #662) -/
 
@@ -402,10 +404,10 @@ private theorem teleApplied_wscoped {env : Env} {tys : List Expr} {concl proof :
 private theorem checkTeleCertsS_spec (henv : EnvWF env) :
     ∀ {stmts : List (List Expr × Expr)} {proofs : List Expr},
       (∀ st ∈ stmts, teleScopedB 0 st.1 = true ∧ st.2.wscopedB st.1.length = true) →
-      ∀ {s₀ : CState}, CSOK .verified false env s₀ →
+      ∀ {s₀ : CState}, CSOK (.verified lim) false env s₀ →
       ⦃fun s => s = s₀⦄ checkTeleCerts (sharedOpsC .verified (mkFEnv env)) env stmts proofs
-      ⦃fun v s' => CSOK .verified false env s' ∧
-        checkTeleCerts (pureOps .verified) env stmts proofs = .ok v; ⊤⦄ := by
+      ⦃fun v s' => CSOK (.verified lim) false env s' ∧
+        checkTeleCerts (pureOps (.verified lim)) env stmts proofs = .ok v; ⊤⦄ := by
   intro stmts
   induction stmts with
   | nil =>
@@ -433,7 +435,7 @@ private theorem checkTeleCertsS_spec (henv : EnvWF env) :
       sym only [conleche_grind, checkTeleCerts.eq_2,
           teleApplied_wscoped (hsc (tys, concl) List.mem_cons_self).1,
           Expr.WScoped.of_wscopedB (hsc (tys, concl) List.mem_cons_self).2] =>
-        vcgen [checkTeleCerts, inferS_spec henv hs, defeqS_spec henv,
+        vcgen [checkTeleCerts, inferS_spec (lim := lim) henv hs, defeqS_spec (lim := lim) henv,
           ih (fun st hst => hsc st (List.mem_cons_of_mem _ hst))] <;> finish
 
 /-- A variant's type pins of `c`'s certificates and the stored types they are compared with are
@@ -457,32 +459,32 @@ theorem ofListPin_hasFvar {v : Expr} {ps : NatOpPinSet}
 /-- One variant's attempt at `c`'s certificates. -/
 theorem checkOfListCertsAtS_spec (henv : EnvWF env) {c : Name} {v : Expr}
     (hvf : v.hasFvar = false) {ps : NatOpPinSet} (hping : ofListPinGuard env c v ps = true)
-    {s₀ : CState} (hs : CSOK .verified false env s₀) :
+    {s₀ : CState} (hs : CSOK (.verified lim) false env s₀) :
     ⦃fun s => s = s₀⦄ checkOfListCertsAt (sharedOpsC .verified (mkFEnv env)) env c v ps
-    ⦃fun r s' => CSOK .verified false env s' ∧
-      checkOfListCertsAt (pureOps .verified) env c v ps = .ok r; ⊤⦄ := by
+    ⦃fun r s' => CSOK (.verified lim) false env s' ∧
+      checkOfListCertsAt (pureOps (.verified lim)) env c v ps = .ok r; ⊤⦄ := by
   by_cases hc : c = stringOfListName
   · subst hc
     sym only [conleche_grind, checkOfListCertsAt.eq_1,
         wscoped_of_hasFvar_false (d := 0) (utf8EncodeStored_hasFvar henv),
         wscoped_of_hasFvar_false (d := 0) (ofListPin_hasFvar hping)] =>
-      vcgen [checkOfListCertsAt, defeqS_spec henv,
-        checkTypePinsS_spec henv (ofListTypePins_hasFvar hping),
-        checkTeleCertsS_spec henv (ofListCertStmtsAt_wscopedB (c := stringOfListName) hvf)] <;>
+      vcgen [checkOfListCertsAt, defeqS_spec (lim := lim) henv,
+        checkTypePinsS_spec (lim := lim) henv (ofListTypePins_hasFvar hping),
+        checkTeleCertsS_spec (lim := lim) henv (ofListCertStmtsAt_wscopedB (c := stringOfListName) hvf)] <;>
         finish
   · sym only [conleche_grind, checkOfListCertsAt.eq_1] =>
       vcgen [checkOfListCertsAt,
-        checkTypePinsS_spec henv (ofListTypePins_hasFvar hping),
-        checkTeleCertsS_spec henv (ofListCertStmtsAt_wscopedB (c := c) hvf)] <;> finish
+        checkTypePinsS_spec (lim := lim) henv (ofListTypePins_hasFvar hping),
+        checkTeleCertsS_spec (lim := lim) henv (ofListCertStmtsAt_wscopedB (c := c) hvf)] <;> finish
 
 /-- The variant loop of `c`'s certificates. -/
 theorem checkOfListLoopS_spec (henv : EnvWF env) {c : Name} {v : Expr}
     (hvf : v.hasFvar = false) :
     ∀ (pss : List NatOpPinSet) (tried : List String) {s₀ : CState},
-      CSOK .verified false env s₀ →
+      CSOK (.verified lim) false env s₀ →
       ⦃fun s => s = s₀⦄ checkOfListLoop (sharedOpsC .verified (mkFEnv env)) env c v pss tried
-      ⦃fun r s' => CSOK .verified false env s' ∧
-        checkOfListLoop (pureOps .verified) env c v pss tried = .ok r; ⊤⦄ := by
+      ⦃fun r s' => CSOK (.verified lim) false env s' ∧
+        checkOfListLoop (pureOps (.verified lim)) env c v pss tried = .ok r; ⊤⦄ := by
   intro pss
   induction pss with
   | nil =>
@@ -493,7 +495,7 @@ theorem checkOfListLoopS_spec (henv : EnvWF env) {c : Name} {v : Expr}
     intro tried _ hs
     by_cases hping : ofListPinGuard env c v ps = true
     · sym only [conleche_grind, checkOfListLoop.eq_2] =>
-        vcgen [checkOfListLoop, checkOfListCertsAtS_spec henv hvf hping,
+        vcgen [checkOfListLoop, checkOfListCertsAtS_spec (lim := lim) henv hvf hping,
           ih (tried ++ [s!"{ps.toolchain}: a type pin, the pin or a certificate failed"])] <;>
           finish
     · sym only [conleche_grind, checkOfListLoop.eq_2] =>
@@ -511,10 +513,10 @@ theorem ofListBytesEq_wscoped {v : Expr} (hvf : v.hasFvar = false) :
 /-- `checkOfListGate` at the cached shared operations, where the stored value is closed. -/
 theorem checkOfListGateS_spec (henv : EnvWF env) {env2 : Env} {c : Name}
     (hv'f : ∀ cv' v' h', env2.find? c = some (.defnInfo cv' v' h') → v'.hasFvar = false)
-    (hs : CSOK .verified false env s₀) :
+    (hs : CSOK (.verified lim) false env s₀) :
     ⦃fun s => s = s₀⦄ checkOfListGate (sharedOpsC .verified (mkFEnv env)) pins env env2 c
-    ⦃fun r s' => CSOK .verified false env s' ∧
-      checkOfListGate (pureOps .verified) pins env env2 c = .ok r; ⊤⦄ := by
+    ⦃fun r s' => CSOK (.verified lim) false env s' ∧
+      checkOfListGate (pureOps (.verified lim)) pins env env2 c = .ok r; ⊤⦄ := by
   unfold checkOfListGate
   cases hf : env2.find? c with
   | some ci =>
@@ -522,7 +524,7 @@ theorem checkOfListGateS_spec (henv : EnvWF env) {env2 : Env} {c : Name}
     | defnInfo cv' v' h' =>
       have hvf := hv'f _ _ _ hf
       sym only [conleche_grind, (ofListBytesEq_wscoped hvf).1, (ofListBytesEq_wscoped hvf).2] =>
-        vcgen [defeqS_spec henv, checkOfListLoopS_spec henv hvf] <;> finish
+        vcgen [defeqS_spec (lim := lim) henv, checkOfListLoopS_spec (lim := lim) henv hvf] <;> finish
     | _ => sym only [conleche_grind] => vcgen <;> finish
   | none => sym only [conleche_grind] => vcgen <;> finish
 

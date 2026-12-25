@@ -24,6 +24,8 @@ At an accepted step, axioms allowed, the constants a record stores have the name
 
 namespace ConLeche.Verify
 
+variable {lim : Nat}
+
 open ConLeche ConLeche.Cached
 open ConLeche.Driver.Compose (readNames_stored_of_resolve)
 
@@ -42,7 +44,7 @@ theorem quotAt_cv {k : QuotKind} {cv : ConstantVal} (h : quotPinHit k cv = true)
 
 /-- **An accepted record stores constants of the names it declares, and of no other.** -/
 theorem declConstants_names
-    (h : checkDecl .verified (pureOps .verified) true pins env d = .ok env₂) (n : Name) :
+    (h : checkDecl (.verified lim) (pureOps (.verified lim)) true pins env d = .ok env₂) (n : Name) :
     n ∈ (declConstants d true).map (·.name) ↔ n ∈ d.names := by
   obtain ⟨-, hrun, -⟩ := Semantics.checkDeclRun_ofEnvFactsK h
   cases d with
@@ -81,7 +83,7 @@ theorem declConstants_names
 
 /-- **What an accepted record mentions is stored after it.** -/
 theorem mentions_stored (hw : EnvWF env) (hS : Scoped env)
-    (h : checkDecl .verified (pureOps .verified) true pins env d = .ok env₂) :
+    (h : checkDecl (.verified lim) (pureOps (.verified lim)) true pins env d = .ok env₂) :
     ∀ n ∈ d.mentions, (env₂.find? n).isSome = true := by
   have hpush := checkDecl_pushes h
   have hS₂ := checkDecl_scoped hw hS h hpush (checkDecl_fresh h).2
@@ -159,7 +161,7 @@ structure RecordStep (d : Declaration) (E E' : Env) : Prop where
   mentions : EnvWF E → Scoped E → ∀ n ∈ d.mentions, (E'.find? n).isSome = true
 
 theorem recordStep_of_checkDecl
-    (h : checkDecl .verified (pureOps .verified) true pins env d = .ok env₂) :
+    (h : checkDecl (.verified lim) (pureOps (.verified lim)) true pins env d = .ok env₂) :
     RecordStep d env env₂ where
   wf hw := Semantics.checkDecl_envWF hw h
   readScoped hw hS := checkDecl_scoped hw hS h (checkDecl_pushes h) (checkDecl_fresh h).2
@@ -178,7 +180,7 @@ inductive Steps : List Declaration → Env → Env → Prop
   | cons {d ds E E₁ E'} : RecordStep d E E₁ → Steps ds E₁ E' → Steps (d :: ds) E E'
 
 theorem _root_.ConLeche.PureRun.steps {ds : List Declaration} {E E' : Env}
-    (h : PureRun true pins ds E E') : Steps ds E E' := by
+    (h : PureRun lim true pins ds E E') : Steps ds E E' := by
   induction h with
   | nil => exact .nil _
   | cons hd _ ih => exact .cons (recordStep_of_checkDecl hd) ih

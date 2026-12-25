@@ -23,6 +23,8 @@ carries along every agreement that keeps the stored constants (`ProofLeaves.step
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open ConLeche.Sem ConLeche.SetModel SetTheory
 open ConLeche (Env Expr Name Level ConstantInfo ConstantVal ρ₀ σ₀)
 
@@ -89,11 +91,11 @@ theorem ProofLeaves.agree {env : Env} {M M' : Name → List Nat → V} (h : Proo
 truth value at every level assignment. -/
 theorem semPropTypeS_of_prop {env : Env} (m : EnvModel V env) (hoff : OffBase env m.M)
     {ty : Expr} (hf : ty.hasFvar = false) (hb : ty.looseBVarsBounded 0 = true)
-    (hrun : ConLeche.Semantics.PropTypeRun env ty) (ps : List Name) :
+    (hrun : ConLeche.Semantics.PropTypeRun lim env ty) (ps : List Name) :
     SemPropType m.M ps ty := by
   obtain ⟨stype, u, hst, hens, hiso⟩ := hrun
   intro vals _
-  have hT := sortRow (harvestClaims m hoff (Level.assign ps vals)) m.wf hst hens hf hb
+  have hT := sortRow (harvestClaims (lim := lim) m hoff (Level.assign ps vals)) m.wf hst hens hf hb
   rw [ConLeche.Level.isEquiv_sound hiso, show Level.eval _ Level.zero = 0 from rfl,
     univ_zero] at hT
   exact hT.2
@@ -103,7 +105,7 @@ resolves alike. -/
 theorem semPropTypeS_of_prop' {env : Env} (m : EnvModel V env)
     {ty : Expr} (hf : ty.hasFvar = false) (hb : ty.looseBVarsBounded 0 = true)
     (hr : ty.constsResolve env = true)
-    (hrun : ConLeche.Semantics.PropTypeRun env ty) (ps : List Name) :
+    (hrun : ConLeche.Semantics.PropTypeRun lim env ty) (ps : List Name) :
     SemPropType m.M ps ty :=
   (semPropTypeS_congr m.normalize_agree hr ps).mpr
     (semPropTypeS_of_prop m.normalize m.normalize_offBase hf hb hrun ps)

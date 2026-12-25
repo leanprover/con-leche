@@ -20,6 +20,7 @@ cached one the e2e corpus runs.
 
 namespace ConLecheTests.RecCheck
 
+
 open ConLeche
 
 @[expose] def nm (s : String) : Name := .str .anonymous s
@@ -44,7 +45,7 @@ open ConLeche
 
 /-- The fold step's verdict on the block (`accept`/`reject`/`decline`/`error`). -/
 @[expose] def run (rhs : Expr) : String :=
-  match checkDecl .verified (pureOps .verified) false [] Env.empty (.indDecl (block rhs) 0) with
+  match checkDecl (.verified maxNatSizeDefault) (pureOps (.verified maxNatSizeDefault)) false [] Env.empty (.indDecl (block rhs) 0) with
   | .ok _ => "accept"
   | .error (.invalid _) => "reject"
   | .error (.notImplemented _) => "decline"

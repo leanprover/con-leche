@@ -274,9 +274,9 @@ wins, and the verdict lines and the workers' arguments name it -/
 #guard (ConLeche.Driver.parseArgs ["--max-nat-size=16", "--", "f"] {}).config.maxNatSize == 16
 #guard (ConLeche.Driver.parseArgs ["--max-nat-size=lots", "--", "f"] {}).bad.isSome
 -- the official size measure: a word for a scalar, 8 bytes per started 64 bits
-#guard [0, 1, 2 ^ 63, 2 ^ 64 - 1].all (ConLeche.Cached.natSizeBytes · == 8)
-#guard ConLeche.Cached.natSizeBytes (2 ^ 64) == 16
-#guard ConLeche.Cached.natSizeBytes (2 ^ 128) == 24
+#guard [0, 1, 2 ^ 63, 2 ^ 64 - 1].all (ConLeche.natSizeBytes · == 8)
+#guard ConLeche.natSizeBytes (2 ^ 64) == 16
+#guard ConLeche.natSizeBytes (2 ^ 128) == 24
 -- `2 ^ k` at the default maximum size: 8 bytes per unit of the exponent, so `2 ^ 2^24` and no further
 #guard (ConLeche.Cached.natOpRefusal 134217728 .pow 2 16777216).isNone
 #guard (ConLeche.Cached.natOpRefusal 134217728 .pow 2 16777217).isSome
@@ -304,6 +304,126 @@ wins, and the verdict lines and the workers' arguments name it -/
 #guard (ConLeche.Cached.NatBinOp.ofName? ConLeche.natSuccName).isNone
 #guard (ConLeche.Cached.NatBinOp.ofName? ConLeche.natPredName).isNone
 #guard (ConLeche.Cached.NatBinOp.ofName? (ConLeche.natName.str "addd")).isNone
+-- A `Nat` literal major premise over the maximum size is refused where it is converted to a
+-- constructor, by the specification (`natMajorToCtor`) and by the cached twin, at the limit
+-- and one word above it; `Nat.succ` of a literal still within it is the one below.
+section MajorConversion
+
+open ConLeche ConLeche.Cached
+
+private def ax (n : Name) : ConstantInfo := .axiomInfo ⟨n, [], .sort .zero⟩
+
+/-- an environment that stores the literal support -/
+private def litEnv : Env := ⟨[ax natName, ax natZeroName, ax natSuccName], []⟩
+
+private def isErr {α : Type} : Except CheckError α → Bool
+  | .error _ => true
+  | .ok _ => false
+
+private def lit (n : Nat) : Expr := .lit (.natVal n)
+
+private def cachedConv (limit : Nat) (n : Nat) : Except CheckError Expr :=
+  (litToCtorIfNatI (mkFEnv litEnv) (lit n)).run' (CState.init { maxNatSize := limit })
+
+-- the specification
+#guard !isErr (natMajorToCtor { maxNatSize := 16 } litEnv (lit (2 ^ 64)))
+#guard isErr (natMajorToCtor { maxNatSize := 8 } litEnv (lit (2 ^ 64)))
+#guard !isErr (natMajorToCtor { maxNatSize := 8 } litEnv (lit (2 ^ 64 - 1)))
+-- the refusal is the specification's `natNumeralTooBig`
+#guard match natMajorToCtor { maxNatSize := 8 } litEnv (lit (2 ^ 64)) with
+  | .error (.invalid m) => (match natNumeralTooBig with | .invalid m' => m == m' | _ => false)
+  | _ => false
+-- without the literal support the literal stays as it is
+#guard !isErr (natMajorToCtor { maxNatSize := 8 } Env.empty (lit (2 ^ 64)))
+-- anything else passes through
+#guard !isErr (natMajorToCtor { maxNatSize := 0 } litEnv (.const natZeroName []))
+
+-- the cached twin refuses at the same places, and answers what the specification answers
+#guard !isErr (cachedConv 16 (2 ^ 64))
+#guard isErr (cachedConv 8 (2 ^ 64))
+#guard !isErr (cachedConv 8 (2 ^ 64 - 1))
+#guard [0, 1, 2 ^ 64 - 1, 2 ^ 64, 2 ^ 130].all fun n =>
+  [8, 16, 24, 134217728].all fun limit =>
+    (match cachedConv limit n, natMajorToCtor { maxNatSize := limit } litEnv (lit n) with
+     | .ok a, .ok b => a == b
+     | .error _, .error _ => true
+     | _, _ => false)
+
+-- the fast path of a loop (`loopRuleI`): a specialised recursor with the rules of `Nat`, a major
+-- premise that is no constructor, and an answer of `whnf` that is a literal.  The literal is
+-- refused over the limit, and fires the rule at it
+private def natRules : List RecRule :=
+  [⟨natZeroName, 0, .plain, .sort .zero⟩, ⟨natSuccName, 1, .plain, .sort .zero⟩]
+
+private def natSpec : SpecRec :=
+  { recN := natName.str "rec", us := [], k := 0, pre := #[], out := .const (natName.str "rec") [], mI := 0, rP := 0,
+    isK := false, rules := natRules, nP := 0, isNat := true, root := 0 }
+
+/-- the stub knot: `whnf` answers the literal `n` -/
+@[instance_reducible] private def litStub (n : Nat) : CoreFnsC :=
+  ⟨fun _ _ e => pure e, fun _ e => pure e, fun _ _ => pure (lit n), fun _ e => pure e,
+    fun _ _ e => pure e, fun _ a _ => pure (a == a), fun _ a _ => pure (a == a)⟩
+
+private def cachedRule (limit : Nat) (n : Nat) : Except CheckError (Option (RecRule × Array Expr)) :=
+  (loopRuleI .verified (mkFEnv litEnv) (litStub n) 0 natSpec (.const (natName.str "x") [])).run'
+    (CState.init { maxNatSize := limit })
+
+#guard match cachedRule 8 (2 ^ 64 - 1) with | .ok (some _) => true | _ => false
+#guard isErr (cachedRule 8 (2 ^ 64))
+#guard match cachedRule 16 (2 ^ 64) with | .ok (some _) => true | _ => false
+-- the refusal on its own
+#guard isErr ((refuseBigMajorM (mkFEnv litEnv) (lit (2 ^ 64))).run' (CState.init { maxNatSize := 8 }))
+#guard !isErr ((refuseBigMajorM (mkFEnv litEnv) (lit (2 ^ 64 - 1))).run'
+  (CState.init { maxNatSize := 8 }))
+
+end MajorConversion
+
+-- An operation on literals at the head of a loop's rule (`whnfRuleLoopI`, task #690).  The loop's
+-- result, `Nat.mul P 0` with `P` an operation that is refused, is applied to an argument: the spine has
+-- three arguments, so the operation is unfolded and `P` never computed.  The specialised loop answers as
+-- the plain one and the specification do, also where the loop is met in the head of the spine alone.
+section LoopRuleFurther
+
+open ConLeche ConLeche.Cached
+
+private def nat : Expr := .const natName []
+private def app (f : Expr) (as : List Expr) : Expr := as.foldl .app f
+private def num (n : Nat) : Expr := .lit (.natVal n)
+private def natRec (z s m : Expr) : Expr :=
+  app (.const (natName.str "rec") [.succ .zero]) [.lam nat nat, z, .lam nat (.lam nat s), m]
+
+/-- the basis of `Nat`, and a `Nat.mul` by recursion on its second argument -/
+private def mulEnv : Env :=
+  ⟨.defnInfo ⟨natMulName, [], .forallE nat (.forallE nat nat)⟩
+    (.lam nat (.lam nat (natRec (.const natZeroName []) (.bvar 0) (.bvar 0)))) .abbrev :: natBasis, []⟩
+
+private def refused : Expr := app (.const natPowName []) [num 2, num (2 ^ 40)]
+
+/-- a loop of three rounds that returns `z`, applied to `args` -/
+private def loopAt (z : Expr) (args : List Expr) : Expr := app (natRec z (.bvar 0) (num 3)) args
+
+private def answers (e v : Expr) : Bool :=
+  let is (r : Except CheckError Expr) : Bool := match r with | .ok w => w == v | .error _ => false
+  is (whnf {} false mulEnv 0 e) &&
+    [false, true].all fun on =>
+      is ((whnfI .verified (mkFEnv mulEnv) false 0 e).run' (CState.init { loopPartialEval := on }))
+
+private def refuses (e : Expr) : Bool :=
+  let is (r : Except CheckError Expr) : Bool := match r with | .ok _ => false | .error _ => true
+  is (whnf {} false mulEnv 0 e) &&
+    [false, true].all fun on =>
+      is ((whnfI .verified (mkFEnv mulEnv) false 0 e).run' (CState.init { loopPartialEval := on }))
+
+#guard answers (loopAt (num 5) []) (num 5)
+#guard answers (loopAt (app (.const natMulName []) [refused, num 0]) [num 7])
+  (.app (.const natZeroName []) (num 7))
+#guard answers (.app (.letE nat (num 1) (loopAt (app (.const natMulName []) [refused, num 0]) [])) (num 7))
+  (.app (.const natZeroName []) (num 7))
+-- without the further argument the operation is computed, and refused, by all three
+#guard refuses (loopAt (app (.const natMulName []) [refused, num 0]) [])
+
+end LoopRuleFurther
+
 /-- No flag: the verified mode. -/
 example : (ConLeche.Driver.parseArgs ["--", "x"] {}).config.mode = .verified := by
   simp [ConLeche.Driver.parseArgs, ConLeche.Driver.Args.closed]

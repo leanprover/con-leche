@@ -22,6 +22,8 @@ an `IndSig` and never inverts the run again.
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Semantics
 
 /-- **One constructor's checks**, at member `ms` and constructor `ctor` (its record and field
@@ -29,10 +31,10 @@ count), with `nf` its type as the positivity check normalised it: the constructo
 and sorts, its level parameters, its type abstracted over the members (`abstracted`, which
 then mentions no member) and opened at the nesting context's holes (`opened`, which infers to
 a sort), and the field-sort check on the normalised type. -/
-structure CtorSig (E : Env) (p : BlockShape) (ctx : NestCtx) (holes : List Expr)
+structure CtorSig (lim : Nat) (E : Env) (p : BlockShape) (ctx : NestCtx) (holes : List Expr)
     (ms : MemberShape) (ctor : ConstantVal × Nat) (nf : Expr) where
   sorts : List Level
-  run : SumCtorRun .verified E E ms.cvT.name p.lps p.nP ms.nIdx p.resSort p.isProp
+  run : SumCtorRun (.verified lim) E E ms.cvT.name p.lps p.nP ms.nIdx p.resSort p.isProp
     p.large ctor.1 ctor.2 ms.cvT ctor.1 sorts
   levels : ctor.1.levelParams = p.lps
   abstracted : Expr
@@ -40,11 +42,11 @@ structure CtorSig (E : Env) (p : BlockShape) (ctx : NestCtx) (holes : List Expr)
   closed : abstracted.nestOcc p.memberNames 0 0 = false
   opened : Expr
   opening : nestCrest p.memberNames (p.lps.map .param) ctx.params holes ctor.1.type = some opened
-  typed : ∃ ty u, (pureOps .verified).inferType E (ctx.hiAt 0) opened = .ok ty ∧
-    (pureOps .verified).ensureSort E (ctx.hiAt 0) ty = .ok u
+  typed : ∃ ty u, (pureOps (.verified lim)).inferType E (ctx.hiAt 0) opened = .ok ty ∧
+    (pureOps (.verified lim)).ensureSort E (ctx.hiAt 0) ty = .ok u
   levelsDefined : nf.allLevelParamsDefined p.lps = true
   normal : ∃ xq, openPisAtFvars ctor.2 nf (ctx.hiAt 0) = some xq ∧
-    checkStructFieldSortsI (pureOps .verified) E (Level.isEquiv p.resSort .zero)
+    checkStructFieldSortsI (pureOps (.verified lim)) E (Level.isEquiv p.resSort .zero)
       false p.resSort (ctx.hiAt 0) xq.1 [] ctor.2 = .ok ()
 
 /-- **The block's signature**: the data and the facts of one accepted run of the block install
@@ -52,7 +54,7 @@ from `env` to `env₂`, recorded once.  `p` is the checked block shape, `E` the 
 with the formers added, `gen` the generated recursors' run, `ctor` each constructor's
 `CtorSig`, `positive` the positivity check, `stream`/`flags` the stored recursors' checks,
 `tables` the projection tables, and `installed` the equation for `env₂`. -/
-structure IndSig (env : Env) (block : List ConstantInfo) (raw : BlockShape) (env₂ : Env) where
+structure IndSig (lim : Nat) (env : Env) (block : List ConstantInfo) (raw : BlockShape) (env₂ : Env) where
   ms : List MemberShape
   p : BlockShape
   E : Env
@@ -62,27 +64,27 @@ structure IndSig (env : Env) (block : List ConstantInfo) (raw : BlockShape) (env
   pos : NestState
   out : List (ConstantVal × TargetMajor × List Expr)
   tables : List ProjTable
-  reduced : reduceMembers (m := CheckM) (pureOps .verified) env raw.nP raw.members = .ok ms
-  atMember : ∀ m ∈ ms, MemberAt env raw.nP m
-  inds : checkBlockInds (pureOps .verified) env {raw with members := ms}
+  reduced : reduceMembers (m := CheckM) (pureOps (.verified lim)) env raw.nP raw.members = .ok ms
+  atMember : ∀ m ∈ ms, MemberAt lim env raw.nP m
+  inds : checkBlockInds (pureOps (.verified lim)) env {raw with members := ms}
     (blockIsRec {raw with members := ms}) = .ok (E, p)
   nodup : p.memberNames.Nodup
   unique : (p.allCtors.map (·.1.name)).Nodup
   boolNames : boolTrueName ∉ p.memberNames ∧ boolFalseName ∉ p.memberNames
   levels : ∀ c ∈ p.allCtors, c.1.levelParams = p.lps
   memberLevels : ∀ m ∈ p.members, m.declared.levelParams = p.lps
-  sorts : BlockIdxSortsRun .verified E p p.members isorts
-  gen : GenRecRun .verified (mkFEnv E) E (mkFEnv (consBlockCtors p.nP p.ctorGroups E))
+  sorts : BlockIdxSortsRun (.verified lim) E p p.members isorts
+  gen : GenRecRun (.verified lim) (mkFEnv E) E (mkFEnv (consBlockCtors p.nP p.ctorGroups E))
     p (blockNestedBit p kinds) pos block out
   ctor : ∀ i : Fin p.members.length, ∀ j : Fin p.members[i.val].ctors.length,
-    CtorSig E p gen.ctx gen.holes p.members[i.val] p.members[i.val].ctors[j.val]
+    CtorSig lim E p gen.ctx gen.holes p.members[i.val] p.members[i.val].ctors[j.val]
       ((nfs.getD i []).getD j default)
-  positive : PositivityRun (pureOps .verified) E E.find? p kinds nfs pos
+  positive : PositivityRun (pureOps (.verified lim)) E E.find? p kinds nfs pos
   flags : streamKCheck (m := CheckM) p p.recs out = .ok ()
   major : ∀ (i : Nat) (r : RecShape) (o : ConstantVal × TargetMajor × List Expr),
     p.recs[i]? = some r → out[i]? = some o →
     r.tgt = o.2.1.member.getD p.k ∧ ∀ k, o.2.1.member = some k → k < p.k
-  stream : streamRecsCheck (m := CheckM) (pureOps .verified)
+  stream : streamRecsCheck (m := CheckM) (pureOps (.verified lim))
     (mkFEnv (consBlockRecsBare p 0 (out.map fun t => (t.1, t.2.1.nIdx))
       (consBlockCtors p.nP p.ctorGroups E))) p.recs (p.ruleOut out) = .ok ()
   projections : blockTables p p.projMembers = some tables
@@ -98,11 +100,11 @@ private theorem constructors {E : Env} {p : BlockShape} {ctx : NestCtx} {holes :
     {ss : List (List (List Level))} {ks : List (List (List NestFieldKind))}
     {ns : List (List Expr)} {pos : NestState}
     (hl : ∀ c ∈ p.allCtors, c.1.levelParams = p.lps)
-    (hc : BlockCtorsRun .verified E E p p.members ss)
+    (hc : BlockCtorsRun (.verified lim) E E p p.members ss)
     (hx : blockNestCtx (m := CheckM) p E.find? = .ok (ctx, holes))
-    (hp : PositivityRun (pureOps .verified) E E.find? p ks ns pos) :
+    (hp : PositivityRun (pureOps (.verified lim)) E E.find? p ks ns pos) :
     ∀ i : Fin p.members.length, ∀ j : Fin p.members[i.val].ctors.length,
-      Nonempty (CtorSig E p ctx holes p.members[i.val] p.members[i.val].ctors[j.val]
+      Nonempty (CtorSig lim E p ctx holes p.members[i.val] p.members[i.val].ctors[j.val]
         ((ns.getD i []).getD j default)) := by
   have levels : ∀ (c : Nat) (cs : List (ConstantVal × Nat)), p.memberCtors[c]? = some cs →
       ∀ a ∈ cs, a.1.levelParams = p.lps :=
@@ -126,8 +128,8 @@ private theorem constructors {E : Env} {p : BlockShape} {ctx : NestCtx} {holes :
     typed, defined, normal⟩⟩
 
 /-- **Every accepted block run has a signature.** -/
-theorem ofRun (read : readBlock n block = .ok raw) (run : BlockRun env block raw env₂) :
-    Nonempty (IndSig env block raw env₂) := by
+theorem ofRun (read : readBlock n block = .ok raw) (run : BlockRun lim env block raw env₂) :
+    Nonempty (IndSig lim env block raw env₂) := by
   have ⟨ms, reduce, atM, _, distinct, nd, names, recFlag, E, p, ss, ctx, holes, rd, majors,
     kinds, nfs, pos, st, isorts, out, Q, inds, ctors, context, classes, positive, seeds, flag,
     idx, generated, flags, stream, proj, checked, final⟩ := run
@@ -156,7 +158,7 @@ theorem ofRun (read : readBlock n block = .ok raw) (run : BlockRun env block raw
     rw [hcs, hls]
     exact (readBlock_inv read).2.2.2.2.1
   have ⟨gen⟩ := genRecRun_of (fe₁ := mkFEnv E) (fe := mkFEnv (consBlockCtors p.nP p.ctorGroups E))
-    (nestedBit := blockNestedBit p kinds) (mode := .verified) (p := p) (block := block)
+    (nestedBit := blockNestedBit p kinds) (cfg := .verified lim) (p := p) (block := block)
     (out := out) (by rw [mkFEnv_find?_fun]; exact context) classes seeds generated
   have hs : p.members = ({raw with members := ms} : BlockShape).members := hm
   have ctxEq := gen.hctx

@@ -34,6 +34,8 @@ equations.
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open ConLeche.Sem ConLeche.SetModel SetTheory
 open ConLeche (CheckMode Env Expr Name Level ConstantInfo ConstantVal ReducibilityHint ρ₀ σ₀
   eqName)
@@ -182,9 +184,9 @@ theorem teleApplied_frame {tys : List Expr} (hY : SynTele tys) {proof : Expr}
 applied proof's inferred type holds its value and is the conclusion's value, so the conclusion's
 value is inhabited. -/
 theorem teleCertValue {M : Name → List Nat → V} {φ : Name → Nat} (hwf : EnvWF env)
-    (hinf : InferClaim env M φ) (hde : DefEqClaim env M φ)
+    (hinf : InferClaim lim env M φ) (hde : DefEqClaim lim env M φ)
     {tys : List Expr} {concl proof : Expr}
-    (hfacts : ConLeche.TeleCertFacts .verified env (tys, concl) proof) (hY : SynTele tys)
+    (hfacts : ConLeche.TeleCertFacts (.verified lim) env (tys, concl) proof) (hY : SynTele tys)
     {σ : Nat → V} (hS : SemTele M φ σ tys)
     (hcw : Expr.WScoped tys.length concl) (hcb : concl.looseBVarsBounded 0 = true)
     (hcl : LeavesIn tys concl) (hE : WellDenotedTy M φ σ ρ₀ concl) :
@@ -599,10 +601,10 @@ variable {M : Name → List Nat → V} {f : V} (o : OLFrame M f) {φ : Name → 
 include o
 
 /-- **The empty list's certificate, on values**: `String.ofList []` is the empty string. -/
-theorem baseValue (hwf : EnvWF env) (hinf : InferClaim env M φ) (hde : DefEqClaim env M φ)
+theorem baseValue (hwf : EnvWF env) (hinf : InferClaim lim env M φ) (hde : DefEqClaim lim env M φ)
     {F proof : Expr} (hFf : F.hasFvar = false) (hFb : F.looseBVarsBounded 0 = true)
     (hF : ∀ σ : Nat → V, WellDenoted M φ σ ρ₀ F ∧ eval M φ σ ρ₀ F = f)
-    (hfacts : ConLeche.TeleCertFacts .verified env (OL.base F) proof) :
+    (hfacts : ConLeche.TeleCertFacts (.verified lim) env (OL.base F) proof) :
     SetTheory.app f (charListV M []) = SetTheory.app (SetTheory.app
       (M ConLeche.stringOfByteArrayName []) (baVal M (byteListVal M (bytesOf [])))) pt := by
   let σ : Nat → V := fun _ => pt
@@ -641,7 +643,7 @@ theorem baseValue (hwf : EnvWF env) (hinf : InferClaim env M φ) (hde : DefEqCla
 /-- **A range certificate, on values**: at the valuation `olσ` (`c` the character, `l` the
 tail's characters, `t` the tail's bytes), with the range hypotheses fired and the bytes `bt`
 computed to `zs`, the tail's equation (the induction hypothesis) gives the extended list's. -/
-theorem stepValue (hwf : EnvWF env) (hinf : InferClaim env M φ) (hde : DefEqClaim env M φ)
+theorem stepValue (hwf : EnvWF env) (hinf : InferClaim lim env M φ) (hde : DefEqClaim lim env M φ)
     {F proof : Expr} (hFf : F.hasFvar = false) (hFb : F.looseBVarsBounded 0 = true)
     (hF : ∀ σ : Nat → V, WellDenoted M φ σ ρ₀ F ∧ eval M φ σ ρ₀ F = f)
     {hyps : List Expr} {bt : Expr} (hhyps : ∀ h ∈ hyps, olFrag olOk h = true)
@@ -655,7 +657,7 @@ theorem stepValue (hwf : EnvWF env) (hinf : InferClaim env M φ) (hde : DefEqCla
       (baVal M (byteListVal M zs)))
     (ih : SetTheory.app f (charListV M xs) = SetTheory.app (SetTheory.app
       (M ConLeche.stringOfByteArrayName []) (baVal M (byteListVal M (bytesOf cs)))) pt)
-    (hfacts : ConLeche.TeleCertFacts .verified env (OL.step F hyps bt) proof) :
+    (hfacts : ConLeche.TeleCertFacts (.verified lim) env (OL.step F hyps bt) proof) :
     SetTheory.app f (charListV M (x :: xs)) = SetTheory.app (SetTheory.app
       (M ConLeche.stringOfByteArrayName []) (baVal M (byteListVal M zs))) pt := by
   let σ := olσ M x xs cs
@@ -809,23 +811,23 @@ theorem stepValue (hwf : EnvWF env) (hinf : InferClaim env M φ) (hde : DefEqCla
 
 /-- **Every fitting list's equation**: an induction over the characters, the empty list's
 certificate, then per character the certificate of its code point's range at `olσ`. -/
-theorem chain (hwf : EnvWF env) (hinf : InferClaim env M φ) (hde : DefEqClaim env M φ)
+theorem chain (hwf : EnvWF env) (hinf : InferClaim lim env M φ) (hde : DefEqClaim lim env M φ)
     {F : Expr} (hFf : F.hasFvar = false) (hFb : F.looseBVarsBounded 0 = true)
     (hF : ∀ σ : Nat → V, WellDenoted M φ σ ρ₀ F ∧ eval M φ σ ρ₀ F = f)
     {p0 p1 p2 p3 p4 p5 : Expr}
-    (f0 : ConLeche.TeleCertFacts .verified env (OL.base F) p0)
-    (f1 : ConLeche.TeleCertFacts .verified env
+    (f0 : ConLeche.TeleCertFacts (.verified lim) env (OL.base F) p0)
+    (f1 : ConLeche.TeleCertFacts (.verified lim) env
       (OL.step F [OL.ble OL.n (.lit (.natVal 127))] (OL.bytes [OL.u OL.n])) p1)
-    (f2 : ConLeche.TeleCertFacts .verified env
+    (f2 : ConLeche.TeleCertFacts (.verified lim) env
       (OL.step F [OL.ble (.lit (.natVal 128)) OL.n, OL.ble OL.n (.lit (.natVal 2047))]
         (OL.bytes [OL.u (OL.lead 64 32 192), OL.u OL.tail])) p2)
-    (f3 : ConLeche.TeleCertFacts .verified env
+    (f3 : ConLeche.TeleCertFacts (.verified lim) env
       (OL.step F [OL.ble (.lit (.natVal 2048)) OL.n, OL.ble OL.n (.lit (.natVal 55295))]
         (OL.bytes [OL.u (OL.lead 4096 16 224), OL.u (OL.lead 64 64 128), OL.u OL.tail])) p3)
-    (f4 : ConLeche.TeleCertFacts .verified env
+    (f4 : ConLeche.TeleCertFacts (.verified lim) env
       (OL.step F [OL.ble (.lit (.natVal 57344)) OL.n, OL.ble OL.n (.lit (.natVal 65535))]
         (OL.bytes [OL.u (OL.lead 4096 16 224), OL.u (OL.lead 64 64 128), OL.u OL.tail])) p4)
-    (f5 : ConLeche.TeleCertFacts .verified env
+    (f5 : ConLeche.TeleCertFacts (.verified lim) env
       (OL.step F [OL.ble (.lit (.natVal 65536)) OL.n, OL.ble OL.n (.lit (.natVal 1114111))]
         (OL.bytes [OL.u (OL.lead 262144 8 240), OL.u (OL.lead 4096 64 128),
           OL.u (OL.lead 64 64 128), OL.u OL.tail])) p5) :
@@ -934,14 +936,14 @@ def cnOk (i : Nat) (ty : Expr) : Bool := i == 0 && ty == OL.natTy
 /-- **One `Char.ofNat` certificate, on values**: at the code point `k` (binder `m`), with the
 range hypotheses fired, `Char.ofNat k` (valued through `G`) has the code point `k`. -/
 theorem CNFrame.certValue {M : Name → List Nat → V} {g : V} (o : CNFrame M g) {φ : Name → Nat}
-    (hwf : EnvWF env) (hinf : InferClaim env M φ) (hde : DefEqClaim env M φ)
+    (hwf : EnvWF env) (hinf : InferClaim lim env M φ) (hde : DefEqClaim lim env M φ)
     {G proof : Expr} (hGf : G.hasFvar = false) (hGb : G.looseBVarsBounded 0 = true)
     (hG : ∀ σ : Nat → V, WellDenoted M φ σ ρ₀ G ∧ eval M φ σ ρ₀ G = g)
     {hyps : List Expr} (hhyps : ∀ h ∈ hyps, olFrag cnOk h = true) (k : Nat)
     (hsem : ∀ h ∈ hyps,
       WellDenotedTy M φ (fun i => if i = 0 then natLitVal M k else pt) ρ₀ h ∧
       (pt : V) ∈ˢ eval M φ (fun i => if i = 0 then natLitVal M k else pt) ρ₀ h)
-    (hfacts : ConLeche.TeleCertFacts .verified env (OL.natTy :: hyps, OL.concl G) proof) :
+    (hfacts : ConLeche.TeleCertFacts (.verified lim) env (OL.natTy :: hyps, OL.concl G) proof) :
     charCodeV (SetTheory.app g (natLitVal M k)) = natLitVal M k := by
   let σ : Nat → V := fun i => if i = 0 then natLitVal M k else pt
   have hkm := o.fr.natMem k
@@ -1069,7 +1071,7 @@ over the characters (`OLFrame.chain`); in the grown model `String.ofList` is its
 theorem strOfListLawS_install (m : EnvModel V env) (hoff : OffBase env m.M)
     {cv : ConstantVal} {value : Expr} {hint : ReducibilityHint} {M' : Name → List Nat → V}
     (hcn : cv.name = ConLeche.stringOfListName) (hfresh : env.find? cv.name = none)
-    (hrun : ConLeche.Semantics.StringOfListRun env (env.consC (defnC cv value hint)) value)
+    (hrun : ConLeche.Semantics.StringOfListRun lim env (env.consC (defnC cv value hint)) value)
     (hvf : value.hasFvar = false) (hvb : value.looseBVarsBounded 0 = true)
     (hvwd : ∀ φ, WellDenoted m.M φ σ₀ ρ₀ value)
     (hvmem : ∀ φ, eval m.M φ σ₀ ρ₀ value ∈ˢ eval m.M φ σ₀ ρ₀ cv.type)
@@ -1155,7 +1157,7 @@ code point; in the grown model `Char.ofNat` is its value (`hval`). -/
 theorem charOfNatLawS_install (m : EnvModel V env) (hoff : OffBase env m.M)
     {cv : ConstantVal} {value : Expr} {hint : ReducibilityHint} {M' : Name → List Nat → V}
     (hcn : cv.name = ConLeche.charOfNatName) (hfresh : env.find? cv.name = none)
-    (hrun : ConLeche.Semantics.CharOfNatRun env (env.consC (defnC cv value hint)) value)
+    (hrun : ConLeche.Semantics.CharOfNatRun lim env (env.consC (defnC cv value hint)) value)
     (hvf : value.hasFvar = false) (hvb : value.looseBVarsBounded 0 = true)
     (hvwd : ∀ φ, WellDenoted m.M φ σ₀ ρ₀ value)
     (hvmem : ∀ φ, eval m.M φ σ₀ ρ₀ value ∈ˢ eval m.M φ σ₀ ρ₀ cv.type)
@@ -1233,8 +1235,8 @@ theorem charOfNatLawS_install (m : EnvModel V env) (hoff : OffBase env m.M)
   generalize ps.charOfNatProofs.map (Expr.substConstAll ConLeche.charOfNatName value) = prs
     at hruns
   cases hruns with | cons f0 r => cases r with | cons f1 r =>
-  have hinf : InferClaim env m.M (fun _ => 0) := inferClaimV m hoff _
-  have hde : DefEqClaim env m.M (fun _ => 0) := defEqClaimV m hoff _
+  have hinf : InferClaim lim env m.M (fun _ => 0) := inferClaimV m hoff _
+  have hde : DefEqClaim lim env m.M (fun _ => 0) := defEqClaimV m hoff _
   have hfr := o.fr
   -- the body, at the prefix model, moved to the grown one
   have hbody : CharOfNatBody m.M (M' cv.name []) := by

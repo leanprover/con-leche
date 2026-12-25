@@ -25,6 +25,8 @@ type.
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -56,7 +58,7 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
 
 section
 
-variable {raw : BlockShape} (I : IndSig env block raw env₂)
+variable {raw : BlockShape} (I : IndSig lim env block raw env₂)
 
 /-- Pushing the constructors onto the environment with the formers keeps it well-formed. -/
 theorem ctorEnv (wf : EnvWF I.E) :
@@ -161,7 +163,7 @@ end
 
 section
 
-variable {raw : BlockShape} {I : IndSig env block raw env₂} {M : Name → List Nat → V}
+variable {raw : BlockShape} {I : IndSig lim env block raw env₂} {M : Name → List Nat → V}
   {ψ : Name → Nat} {ρ : BVarIdx → V}
 
 /-- The type of class `c`'s recursor after the prefix: the Π-type over the indices and the
@@ -228,7 +230,7 @@ end
 
 section
 
-variable {raw : BlockShape} (I : IndSig env block raw env₂)
+variable {raw : BlockShape} (I : IndSig lim env block raw env₂)
 
 /-- The block's formers and constructors, in the order they are pushed. -/
 @[expose] def headList := blockFormers I.p (blockIsRec I.p) ++ blockCtors I.p

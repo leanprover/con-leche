@@ -170,10 +170,15 @@ theorem specRuleBodyM_congr (hfe : fe₁.find? = fe₂.find?) :
     specRuleBodyM fe₁ = specRuleBodyM fe₂ := by
   funext i sr rl; unfold specRuleBodyM; simp only [ruleBodyAtM_congr hfe]
 
+/-- `refuseBigMajorM` reads `fe` only through `find?`. -/
+theorem refuseBigMajorM_congr (hfe : fe₁.find? = fe₂.find?) :
+    refuseBigMajorM fe₁ = refuseBigMajorM fe₂ := by
+  funext e; unfold refuseBigMajorM; simp only [FEnv.natLit_congr hfe]
+
 /-- `litToCtorIfNatI` reads `fe` only through `find?`. -/
 theorem litToCtorIfNatI_congr (hfe : fe₁.find? = fe₂.find?) :
     litToCtorIfNatI fe₁ = litToCtorIfNatI fe₂ := by
-  funext e; unfold litToCtorIfNatI; simp only [FEnv.natLit_congr hfe]
+  funext e; unfold litToCtorIfNatI; simp only [refuseBigMajorM_congr hfe, FEnv.natLit_congr hfe]
 
 /-- `projCertAtF` reads `fe` only through `find?`. -/
 theorem projCertAtF_congr (hfe : fe₁.find? = fe₂.find?) :
@@ -403,7 +408,8 @@ theorem loopRuleI_congr (hfe : fe₁.find? = fe₂.find?)
     (htb : fe₁.findTable? = fe₂.findTable?) :
     loopRuleI mode fe₁ r = loopRuleI mode fe₂ r := by
   funext depth sr major; rw [loopRuleI.eq_def, loopRuleI.eq_def]
-  simp only [prepareInLoopI_congr hfe htb, ruleAtAnswer, FEnv.natLit_congr hfe]
+  simp only [prepareInLoopI_congr hfe htb, refuseBigMajorM_congr hfe, ruleAtAnswer,
+    FEnv.natLit_congr hfe]
 
 /-- `specIotaI` reads `fe` only through `find?` and `findTable?`. -/
 theorem specIotaI_congr (hfe : fe₁.find? = fe₂.find?)
@@ -434,7 +440,7 @@ theorem hotValueI_congr (hfe : fe₁.find? = fe₂.find?) :
 /-- `unfoldLoopI` reads `fe` only through `find?`. -/
 theorem unfoldLoopI_congr (hfe : fe₁.find? = fe₂.find?) :
     unfoldLoopI fe₁ r = unfoldLoopI fe₂ r := by
-  funext depth e; rw [unfoldLoopI.eq_def, unfoldLoopI.eq_def]
+  funext depth body e; rw [unfoldLoopI.eq_def, unfoldLoopI.eq_def]
   simp only [hfe, hotValueI_congr hfe, unfoldDefinitionI_congr hfe, constValAtM_congr hfe]
 
 /-- `recEtaTeleI` reads `fe` only through `find?` and `findTable?`. -/
@@ -537,6 +543,12 @@ theorem whnfLoopI_congr (hfe : fe₁.find? = fe₂.find?) :
     whnfLoopI fe₁ r = whnfLoopI fe₂ r := by
   delta whnfLoopI
   simp only [reduceNatI_congr hfe, unfoldLoopI_congr hfe, unfoldDefinitionI_congr hfe]
+
+/-- `whnfRuleLoopI` reads `fe` only through `find?`. -/
+theorem whnfRuleLoopI_congr (hfe : fe₁.find? = fe₂.find?) :
+    whnfRuleLoopI fe₁ r = whnfRuleLoopI fe₂ r := by
+  delta whnfRuleLoopI
+  simp only [unfoldLoopI_congr hfe]
 
 /-- `whnfBodyI` reads `fe` only through `find?`. -/
 theorem whnfBodyI_congr (hfe : fe₁.find? = fe₂.find?) :
@@ -644,7 +656,7 @@ theorem knotI_congr (hfe : fe₁.find? = fe₂.find?) (htb : fe₁.findTable? = 
     delta whnfCoreI whnfI whnfInI whnfRuleI inferI defeqI defeqEI
     delta whnfCoreI.mutual
     simp only [whnfCoreBodyI_congr hfe htb, whnfTopI_congr hfe, whnfBodyI_congr hfe,
-      inferBodyI_congr hfe htb, inferBodyIOI_congr hfe htb, defeqBodyI_congr hfe htb, and_self]
+      whnfRuleLoopI_congr hfe, inferBodyI_congr hfe htb, inferBodyIOI_congr hfe htb, defeqBodyI_congr hfe htb, and_self]
   obtain ⟨h₁, h₂, h₃, h₄, h₅, h₆, h₇⟩ := h
   refine ⟨h₁, h₂, h₅, h₆, ?_⟩
   funext eager

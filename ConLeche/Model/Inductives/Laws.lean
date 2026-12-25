@@ -22,6 +22,8 @@ are premises.  `blockInstall` uses it at `env₂`, `Stored.prefixModel` at the p
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetTheory
 
 universe w
@@ -64,7 +66,7 @@ open Sem SetTheory
 
 universe w
 variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInfo}
-  {raw : BlockShape} {M : Name → List Nat → V} {I : IndSig env block raw env₂}
+  {raw : BlockShape} {M : Name → List Nat → V} {I : IndSig lim env block raw env₂}
 
 /-- No constant of the block is named as a primitive `Nat` operation. -/
 theorem Entry.notOp {ci : ConstantInfo} (h : I.Entry ci) : natOpName ci.name = false := by
@@ -81,7 +83,7 @@ theorem Entry.notOp {ci : ConstantInfo} (h : I.Entry ci) : natOpName ci.name = f
 
 /-- **The primitive laws**: the fields of `EnvLaws` about the basis's primitive operations,
 which pushing the block's constants does not change. -/
-structure Primitive (E : Env) (M : Name → List Nat → V) : Prop where
+structure Primitive (lim : Nat) (E : Env) (M : Name → List Nat → V) : Prop where
   heads : NatHeads E M
   nat : NatOps E M
   div : DivMod E M
@@ -93,11 +95,11 @@ structure Primitive (E : Env) (M : Name → List Nat → V) : Prop where
 
 /-- The primitive laws survive a push of constants of a `Data` kind under fresh names that are
 neither reserved basis names nor primitive operations' names. -/
-theorem Primitive.extend {env : Env} {cs : List ConstantInfo} (h : Primitive env M)
+theorem Primitive.extend {env : Env} {cs : List ConstantInfo} (h : Primitive lim env M)
     (fresh : Cached.FreshNames env (cs.map (·.name)))
     (free : ∀ ci ∈ cs, reservedBasisNames.contains ci.name = false)
     (entries : ∀ ci ∈ cs, Data ci ∧ natOpName ci.name = false) :
-    Primitive (env.pushDelta cs []) M := by
+    Primitive lim (env.pushDelta cs []) M := by
   induction cs generalizing env with
   | nil => exact h
   | cons c cs ih =>
@@ -112,7 +114,7 @@ theorem Primitive.extend {env : Env} {cs : List ConstantInfo} (h : Primitive env
       rw [Env.find?_cons_of_fresh old he]
       rfl
     have same : AgreeOn env M M := fun _ _ => rfl
-    have step : Primitive (env.consC c) M := {
+    have step : Primitive lim (env.consC c) M := {
       heads := natHeadsS_cons_offNat h.heads same n z s
       nat := natOpsS_cons_fresh h.nat old same op
       div := divModS_cons_fresh h.div old same dm
@@ -146,7 +148,7 @@ theorem Stored.laws (m : EnvModel V env) (agree : AgreeOn env m.M M)
     (str : StrLaw E M) (proj : ProjOkT E) (tower : ∀ ψ, TowerOk E M ψ)
     (ctors : RecCtorsStored E) (rules : RecRules E M) : EnvLaws V E M := by
   have h := m.laws.agree m.wf agree
-  have base : Primitive env M := ⟨h.nat_heads, h.nat_ops, h.div_mod, h.byte_ops, h.eq_law,
+  have base : Primitive lim env M := ⟨h.nat_heads, h.nat_ops, h.div_mod, h.byte_ops, h.eq_law,
     h.reduce_ops, h.str_of_list, h.char_of_nat⟩
   have source (ci : ConstantInfo) (hc : ci ∈ cs) : ∃ c ∈ blockConstants I.p, c.name = ci.name :=
     List.mem_map.mp (names.subset (List.mem_map_of_mem hc))
@@ -156,7 +158,7 @@ theorem Stored.laws (m : EnvModel V env) (agree : AgreeOn env m.M M)
     exact S.reserved c h
   have fresh : Cached.FreshNames env (cs.map (·.name)) :=
     ⟨S.fresh.1.sublist names, fun _ hn => S.fresh.2 _ (names.subset hn)⟩
-  have b : Primitive E M := by
+  have b : Primitive lim E M := by
     rw [layout]
     have next := base.extend fresh free fun ci hc => by
       have ⟨c, h, e⟩ := source ci hc

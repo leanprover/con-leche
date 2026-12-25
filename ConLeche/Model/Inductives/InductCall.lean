@@ -29,6 +29,8 @@ replacement.
 -/
 
 namespace ConLeche.Model
+
+variable {lim : Nat}
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -104,18 +106,18 @@ universe w
 
 section
 variable {env E env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
-  {I : IndSig env block raw env₂} {p : BlockShape} {tys pfvs ds : List Expr} {us : List Level}
+  {I : IndSig lim env block raw env₂} {p : BlockShape} {tys pfvs ds : List Expr} {us : List Level}
   {ctors : List (ConstantVal × Nat)} {e : NestCtorNf}
 
 /-- **The class constructor has the recorded normal form**: an entry of the walk's table for
 constructor `k` of class `c`, which the class matches, is among that constructor's entries
 `R.E`. -/
 theorem recordFor (c : Fin I.gen.Ms.length) (k : Fin (I.branches c).length)
-    (R : ClassCtorRun .verified I.headEnv I.p (I.p.formers.map (·.type)) I.gen.rd I.gen.Ms
+    (R : ClassCtorRun (.verified lim) I.headEnv I.p (I.p.formers.map (·.type)) I.gen.rd I.gen.Ms
       c (((I.branches c).get k).cv, ((I.branches c).get k).nF) ((I.branches c).get k))
     (mem : e ∈ I.gen.st.ctorNfs.toList)
     (name : e.ctor = ((I.branches c).get k).cv.name)
-    (matchC : targetClassMatch (pureOps .verified) I.headEnv I.p (I.p.formers.map (·.type))
+    (matchC : targetClassMatch (pureOps (.verified lim)) I.headEnv I.p (I.p.formers.map (·.type))
       (I.row c).pfvs (I.row c).lvls (I.row c).ds e.lvls e.ds = .ok true) : e ∈ R.E := by
   have atC := I.branchAt c k
   have hc : c.val < I.gen.Ms₀.length := (classesNfs_run I.gen.hMs).1 ▸ c.isLt
@@ -150,7 +152,7 @@ that `targetK53` accepts for field `i` into class `t` with `k` arguments, the al
 `RecField` `(i, t, k)`.  Its argument telescope is that of `f`'s first `k` binders, the head
 of `f`'s body is class `t`'s inductive, the class matches the body's parameters, and the
 call's indices are the body's remaining arguments. -/
-theorem fieldReadback {I : IndSig env block raw env₂}
+theorem fieldReadback {I : IndSig lim env block raw env₂}
     {ls : List Nat} {xs fs : List V} {z : ClassCtor} {i t k : Nat}
     {f : Expr} {vs : List Expr} {body : Expr}
     (op : openPisAtFvars z.nF z.tyN (I.p.nP + I.p.k) = some (vs, body))
@@ -159,13 +161,13 @@ theorem fieldReadback {I : IndSig env block raw env₂}
     {tele : List Expr} {leaf : Expr}
     (strip : (vs.getD i default).fvarTypeD.stripPis k = some (tele, leaf))
     (head₀ : classLeafAt (I.row ⟨t, ht⟩) leaf = true)
-    (align : targetK53 (pureOps .verified) I.headEnv I.p (I.p.formers.map (·.type))
+    (align : targetK53 (pureOps (.verified lim)) I.headEnv I.p (I.p.formers.map (·.type))
       (I.row ⟨t, ht⟩) tele leaf f = .ok true) :
     ∃ r rest us, I.recField M ls xs z fs (i, t, k) = some r ∧ r.slot.val = i ∧ r.cls.val = t ∧
       r.arity = k ∧
       (f.stripPis k).isSome = true ∧ piBody k f = rest ∧ rest.getAppFn = .const (I.row ⟨t, ht⟩).ind us ∧
       (rest.getAppFn.mkAppN (rest.getAppArgs.take (I.row ⟨t, ht⟩).nPc)).nestOcc I.p.memberNames 0 0 = true ∧
-      targetClassMatch (pureOps .verified) I.headEnv I.p (I.p.formers.map (·.type))
+      targetClassMatch (pureOps (.verified lim)) I.headEnv I.p (I.p.formers.map (·.type))
         (I.row ⟨t, ht⟩).pfvs (I.row ⟨t, ht⟩).lvls (I.row ⟨t, ht⟩).ds us
         (rest.getAppArgs.take (I.row ⟨t, ht⟩).nPc) = .ok true ∧
       FitsS r.args = FitsS (evalTele (I.heads M) (I.recAssign ls)

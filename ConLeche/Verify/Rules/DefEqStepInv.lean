@@ -33,10 +33,12 @@ induction on their budgets.
 
 namespace ConLeche.Rules
 
-variable {μ : CheckMode} {eager : Bool} {env : Env} {r : CoreFns}
+variable {lim : Nat}
+
+variable {μ : CoreConfig} {eager : Bool} {env : Env} {r : CoreFns}
 
 /-- **The easy cases' `true` exits** (`quickDefEq`, `Kernel/Core.lean`). -/
-inductive QuickExit (μ : CheckMode) (r : CoreFns) (d : Nat) : Expr → Expr → Prop where
+inductive QuickExit (μ : CoreConfig) (r : CoreFns) (d : Nat) : Expr → Expr → Prop where
   /-- The syntactic fast path. -/
   | refl {a : Expr} : QuickExit μ r d a a
   /-- Two sorts at equivalent levels. -/
@@ -68,7 +70,7 @@ theorem defeqDomain_inv {d : Nat} {fvs : List Expr} {ty₁ ty₂ dom₂ : Expr}
 inverted**: the opened bodies compared and, for λs, their full-grade
 types inferred and compared. -/
 theorem defeqBindersInner_inv {lam : Bool} {d : Nat} {b₁ b₂ : Expr}
-    (h : defeqBindersInner .verified r lam d b₁ b₂ = .ok true) :
+    (h : defeqBindersInner (.verified lim) r lam d b₁ b₂ = .ok true) :
     r.defeq (d + 1) b₁ b₂ = .ok true ∧
     (lam = true → ∃ t₁ t₂, r.infer (d + 1) b₁ = .ok t₁ ∧
       r.infer (d + 1) b₂ = .ok t₂ ∧
@@ -163,7 +165,7 @@ theorem quickDefEq_inv {d : Nat} {a b : Expr}
 call `stuckIrrel` on the *same* pair, so one constructor stands for all
 of them.  The others are the certificates the arms run, each at the
 shapes its pattern pinned. -/
-inductive DefeqStuckExit (μ : CheckMode) (r : CoreFns) (env : Env) (d : Nat) :
+inductive DefeqStuckExit (μ : CoreConfig) (r : CoreFns) (env : Env) (d : Nat) :
     Expr → Expr → Prop where
   /-- Every non-firing arm's fallback. -/
   | fallback {a b : Expr} :

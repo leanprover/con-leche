@@ -33,6 +33,7 @@ public section
 
 namespace ConLeche.Driver
 
+
 open ConLeche ConLeche.Frontend
 
 /-- The arguments `-- <file>`: that one file, whatever it is called, and
@@ -460,10 +461,10 @@ theorem runArgs_module_accept {dirs root : String} {fs : FS} {hs hs' : HS}
     (h : (runArgs ["--olean", "--module", "--search-path=" ++ dirs, "--", root] : ModelIO _) fs hs
       (.ok 0) hs') :
     ∃ m jobs, Olean.parseModName root = some m ∧
-      WorkerAccepted natOpPinSets (searchPathOf dirs) fs m jobs := by
+      WorkerAccepted maxNatSizeDefault natOpPinSets (searchPathOf dirs) fs m jobs := by
   suffices H : ModelIO.AllOk (runArgs ["--olean", "--module", "--search-path=" ++ dirs, "--", root])
       fs hs (fun c => c = 0 → ∃ m jobs, Olean.parseModName root = some m ∧
-        WorkerAccepted natOpPinSets (searchPathOf dirs) fs m jobs) from H 0 hs' h rfl
+        WorkerAccepted maxNatSizeDefault natOpPinSets (searchPathOf dirs) fs m jobs) from H 0 hs' h rfl
   refine ModelIO.allOk_tryCatch ?_ fun _ _ _ => ?_
   · simp only [helpWanted_module, parseArgs_module, List.isEmpty_nil, Bool.and_true,
       Bool.not_true, Bool.false_eq_true, ite_false, ite_true]
@@ -532,7 +533,7 @@ theorem runArgs_modular_accept {dirs root : String} {fs : FS} {hs hs' : HS}
       m ∈ C.map (·.1) ∧
       (∀ e ∈ C, ∀ i ∈ e.2, i.module ∈ C.map (·.1) ∧ rk i.module < rk e.1) ∧
       (C.map fun e => rk e.1).Nodup ∧
-      ∀ e ∈ C, WorkerAccepted natOpPinSets (searchPathOf dirs) fs e.1 1 := by
+      ∀ e ∈ C, WorkerAccepted maxNatSizeDefault natOpPinSets (searchPathOf dirs) fs e.1 1 := by
   suffices H : ModelIO.AllOk (runArgs ["--olean", "--modular", "--search-path=" ++ dirs, "--", root])
       fs hs (fun c => c = 0 → ∃ m, Olean.parseModName root = some m ∧ ∃ C : List Graph.Node,
         ∃ rk : Name → Nat,
@@ -540,7 +541,7 @@ theorem runArgs_modular_accept {dirs root : String} {fs : FS} {hs hs' : HS}
         m ∈ C.map (·.1) ∧
         (∀ e ∈ C, ∀ i ∈ e.2, i.module ∈ C.map (·.1) ∧ rk i.module < rk e.1) ∧
         (C.map fun e => rk e.1).Nodup ∧
-        ∀ e ∈ C, WorkerAccepted natOpPinSets (searchPathOf dirs) fs e.1 1) from H 0 hs' h rfl
+        ∀ e ∈ C, WorkerAccepted maxNatSizeDefault natOpPinSets (searchPathOf dirs) fs e.1 1) from H 0 hs' h rfl
   refine ModelIO.allOk_tryCatch ?_ fun _ _ _ => ?_
   · simp only [helpWanted_modular, parseArgs_modular, List.isEmpty_nil, Bool.and_true,
       Bool.not_true, Bool.false_eq_true, ite_false, ite_true]
@@ -798,13 +799,13 @@ theorem runArgs_moduleT_accept {T D root : String} {fs : FS} {hs hs' : HS}
     (h : (runArgs ["--olean", "--module", "--trusted-search-path=" ++ T, "--search-path=" ++ D,
       "--", root] : ModelIO _) fs hs (.ok 0) hs') :
     ∃ m jobs, Olean.parseModName root = some m ∧ ∀ C S : Name,
-      WorkerAccepted natOpPinSets
+      WorkerAccepted maxNatSizeDefault natOpPinSets
         (⟨C, S, searchPathOf T, searchPathOf D, none, none⟩ : CmpReq).solRoots fs m jobs := by
   obtain ⟨n1, n2, n3, n4⟩ := paths_ne T D
   suffices H : ModelIO.AllOk (runArgs ["--olean", "--module", "--trusted-search-path=" ++ T,
       "--search-path=" ++ D, "--", root]) fs hs (fun c => c = 0 → ∃ m jobs,
         Olean.parseModName root = some m ∧ ∀ C S : Name,
-        WorkerAccepted natOpPinSets
+        WorkerAccepted maxNatSizeDefault natOpPinSets
           (⟨C, S, searchPathOf T, searchPathOf D, none, none⟩ : CmpReq).solRoots fs m jobs) from
     H 0 hs' h rfl
   refine ModelIO.allOk_tryCatch ?_ fun _ _ _ => ?_
@@ -858,7 +859,7 @@ theorem runArgs_cmpModuleT_accept {T D c s : String} {fs : FS} {hs hs' : HS}
     (h : (runArgs ["--olean", "--module", "--compare", "--trusted-search-path=" ++ T,
       "--search-path=" ++ D, "--", c, s] : ModelIO _) fs hs (.ok 0) hs') :
     ∃ C S jobs, Olean.parseModName c = some C ∧ Olean.parseModName s = some S ∧
-      WorkerAccepted natOpPinSets
+      WorkerAccepted maxNatSizeDefault natOpPinSets
         (⟨C, S, searchPathOf T, searchPathOf D, none, none⟩ : CmpReq).solRoots fs C jobs
         #[Graph.solutionImport S] := by
   obtain ⟨n1, n2, n3, n4⟩ := paths_ne T D
@@ -866,7 +867,7 @@ theorem runArgs_cmpModuleT_accept {T D c s : String} {fs : FS} {hs hs' : HS}
       "--trusted-search-path=" ++ T, "--search-path=" ++ D, "--", c, s]) fs hs
       (fun v => v = 0 → ∃ C S jobs, Olean.parseModName c = some C ∧
         Olean.parseModName s = some S ∧
-        WorkerAccepted natOpPinSets
+        WorkerAccepted maxNatSizeDefault natOpPinSets
           (⟨C, S, searchPathOf T, searchPathOf D, none, none⟩ : CmpReq).solRoots fs C jobs
           #[Graph.solutionImport S]) from
     H 0 hs' h rfl
@@ -942,7 +943,7 @@ theorem runArgs_modularCmpT_accept {T D c s : String} {fs : FS} {hs hs' : HS}
       let r : CmpReq := ⟨C, S, searchPathOf T, searchPathOf D, none, none⟩
       ∃ jobs Cg Tg, ModelIO.CanGive (Graph.graphOf r.solRoots [C] jobs
         (Graph.cmpExtra C S)) fs (.ok (Cg, Tg)) ∧
-      (∀ e ∈ Cg.toList, WorkerAccepted natOpPinSets r.solRoots fs e.1 1
+      (∀ e ∈ Cg.toList, WorkerAccepted maxNatSizeDefault natOpPinSets r.solRoots fs e.1 1
         (Graph.cmpExtra C S e.1)) ∧ ModelIO.CanGive (chalWalk r jobs) fs none := by
   obtain ⟨n1, n2, n3, n4⟩ := paths_ne T D
   suffices H : ModelIO.AllOk (runArgs ["--olean", "--modular", "--compare",
@@ -951,7 +952,7 @@ theorem runArgs_modularCmpT_accept {T D c s : String} {fs : FS} {hs hs' : HS}
         let r : CmpReq := ⟨C, S, searchPathOf T, searchPathOf D, none, none⟩
         ∃ jobs Cg Tg, ModelIO.CanGive (Graph.graphOf r.solRoots [C] jobs
           (Graph.cmpExtra C S)) fs (.ok (Cg, Tg)) ∧
-        (∀ e ∈ Cg.toList, WorkerAccepted natOpPinSets r.solRoots fs e.1 1
+        (∀ e ∈ Cg.toList, WorkerAccepted maxNatSizeDefault natOpPinSets r.solRoots fs e.1 1
           (Graph.cmpExtra C S e.1)) ∧ ModelIO.CanGive (chalWalk r jobs) fs none) from H 0 hs' h rfl
   refine ModelIO.allOk_tryCatch ?_ fun _ _ _ => ?_
   · have hhelp : helpWanted ["--olean", "--modular", "--compare", "--trusted-search-path=" ++ T,

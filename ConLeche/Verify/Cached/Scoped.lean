@@ -44,6 +44,8 @@ public section
 
 namespace ConLeche.Cached
 
+variable {lim : Nat}
+
 open ConLeche ConLeche.Semantics ConLeche.Modular ConLeche.Verify
 
 variable {allow : Bool} {pins : List NatOpPinSet}
@@ -393,8 +395,8 @@ theorem reduceElemOk_isSome {E : Env} {c : Name} (h : reduceElemOk E c = true) :
 /-! ## The checks that keep a name off the pins -/
 
 /-- Only an opaque constant takes a compiler-trust name. -/
-theorem checkConstantVal_reduce_false {mode : CheckMode} {env : Env} {cv : ConstantVal}
-    {a c : Bool} (h : checkConstantVal (pureOps mode) env cv a false c = .ok ()) :
+theorem checkConstantVal_reduce_false {cfg : CoreConfig} {env : Env} {cv : ConstantVal}
+    {a c : Bool} (h : checkConstantVal (pureOps cfg) env cv a false c = .ok ()) :
     reduceOpNames.contains cv.name = false := by
   cases hn : reduceOpNames.contains cv.name with
   | false => rfl
@@ -413,8 +415,8 @@ theorem checkConstantVal_reduce_false {mode : CheckMode} {env : Env} {cv : Const
     exact nomatch h
 
 /-- `checkConstantValF` at its defaults keeps a name off both pins. -/
-theorem checkConstantValF_names {mode : CheckMode} {fe : FEnv} {cv : ConstantVal}
-    (h : checkConstantValF (pureOps mode) fe cv = .ok ()) :
+theorem checkConstantValF_names {cfg : CoreConfig} {fe : FEnv} {cv : ConstantVal}
+    (h : checkConstantValF (pureOps cfg) fe cv = .ok ()) :
     natOpName cv.name = false ∧ reduceOpNames.contains cv.name = false := by
   simp only [checkConstantValF, Bind.bind, Except.bind, Pure.pure, Except.pure] at h
   by_cases hfind : (fe.find? cv.name).isSome = true
@@ -431,38 +433,38 @@ theorem checkConstantValF_names {mode : CheckMode} {fe : FEnv} {cv : ConstantVal
   exact ⟨hop, hred⟩
 
 /-- `checkConstantVal` at its defaults keeps a name off both pins. -/
-theorem checkConstantVal_names {mode : CheckMode} {env : Env} {cv : ConstantVal}
-    (h : checkConstantVal (pureOps mode) env cv = .ok ()) :
+theorem checkConstantVal_names {cfg : CoreConfig} {env : Env} {cv : ConstantVal}
+    (h : checkConstantVal (pureOps cfg) env cv = .ok ()) :
     natOpName cv.name = false ∧ reduceOpNames.contains cv.name = false :=
   ⟨checkConstantVal_opName_false h, checkConstantVal_reduce_false h⟩
 
 /-- A definition's record passed its constant check. -/
 theorem checkDeclKind_defn_ccv {env env₂ : Env} {cv : ConstantVal} {v : Expr}
     {hint : ReducibilityHint}
-    (h : checkDeclKind (pureOps .verified) allow pins env (.defnDecl cv v hint) = .ok env₂) :
-    checkConstantVal (pureOps .verified) env cv true = .ok () := by
+    (h : checkDeclKind (pureOps (.verified lim)) allow pins env (.defnDecl cv v hint) = .ok env₂) :
+    checkConstantVal (pureOps (.verified lim)) env cv true = .ok () := by
   simp only [checkDeclKind, Bind.bind, Except.bind] at h
-  cases hccv : checkConstantVal (pureOps .verified) env cv true with
+  cases hccv : checkConstantVal (pureOps (.verified lim)) env cv true with
   | error e => rw [hccv] at h; exact nomatch h
   | ok u => rfl
 
 /-- A theorem's record passed its constant check. -/
 theorem checkDeclKind_thm_ccv {env env₂ : Env} {cv : ConstantVal} {v : Expr}
-    (h : checkDeclKind (pureOps .verified) allow pins env (.thmDecl cv v) = .ok env₂) :
-    checkConstantVal (pureOps .verified) env cv = .ok () := by
+    (h : checkDeclKind (pureOps (.verified lim)) allow pins env (.thmDecl cv v) = .ok env₂) :
+    checkConstantVal (pureOps (.verified lim)) env cv = .ok () := by
   simp only [checkDeclKind, Bind.bind, Except.bind] at h
-  cases hccv : checkConstantVal (pureOps .verified) env cv with
+  cases hccv : checkConstantVal (pureOps (.verified lim)) env cv with
   | error e => rw [hccv] at h; exact nomatch h
   | ok u => rfl
 
 /-- An axiom's record other than `Quot.sound`'s passed its constant check. -/
 theorem checkDeclKind_axiom_ccv {env env₂ : Env} {cv : ConstantVal}
-    (h : checkDeclKind (pureOps .verified) allow pins env (.axiomDecl cv) = .ok env₂)
+    (h : checkDeclKind (pureOps (.verified lim)) allow pins env (.axiomDecl cv) = .ok env₂)
     (hqs : cv.name ≠ quotSoundName) :
-    checkConstantVal (pureOps .verified) env cv false false true = .ok () := by
+    checkConstantVal (pureOps (.verified lim)) env cv false false true = .ok () := by
   simp only [checkDeclKind, Bind.bind, Except.bind] at h
   rw [ite_eq_right hqs] at h
-  cases hccv : checkConstantVal (pureOps .verified) env cv false false true with
+  cases hccv : checkConstantVal (pureOps (.verified lim)) env cv false false true with
   | error e => rw [hccv] at h; exact nomatch h
   | ok u => rfl
 
@@ -534,8 +536,8 @@ theorem declQuotRun_scoped {env env₂ : Env} {k : QuotKind} {cv : ConstantVal}
 /-- **A definition's record keeps the environment read-scoped.** -/
 theorem declDefn_scoped {env env₂ : Env} {cv : ConstantVal} {value : Expr}
     {hint : ReducibilityHint} (hS : Scoped env) (hwf : EnvWF env₂)
-    (hccv : checkConstantVal (pureOps .verified) env cv true = .ok ())
-    (h : DeclDefnRun env cv value hint env₂) (hns : cv.name ≠ stringName) : Scoped env₂ := by
+    (hccv : checkConstantVal (pureOps (.verified lim)) env cv true = .ok ())
+    (h : DeclDefnRun lim env cv value hint env₂) (hns : cv.name ≠ stringName) : Scoped env₂ := by
   obtain ⟨type', value', -, -, rfl, hnat, hbyte, hdm, hsl, hcn⟩ := h
   refine hS.cons_of hwf (fun _ _ _ _ _ he => nomatch he) (fun _ _ he => nomatch he) ?_
   show ∀ d ∈ pinFootprint cv.name, _
@@ -570,8 +572,8 @@ theorem declDefn_scoped {env env₂ : Env} {cv : ConstantVal} {value : Expr}
 /-- **A theorem's record keeps the environment read-scoped.** -/
 theorem declThm_scoped {env env₂ : Env} {cv : ConstantVal} {value : Expr}
     (hS : Scoped env) (hwf : EnvWF env₂)
-    (hccv : checkConstantVal (pureOps .verified) env cv = .ok ())
-    (h : DeclThmRun env cv value env₂) (hns : cv.name ≠ stringName) : Scoped env₂ := by
+    (hccv : checkConstantVal (pureOps (.verified lim)) env cv = .ok ())
+    (h : DeclThmRun lim env cv value env₂) (hns : cv.name ≠ stringName) : Scoped env₂ := by
   obtain ⟨hop, type', value', -, -, -, rfl⟩ := h
   refine hS.cons_of hwf (fun _ _ _ _ _ he => nomatch he) (fun _ _ he => nomatch he) ?_
   show ∀ d ∈ pinFootprint cv.name, _
@@ -580,7 +582,7 @@ theorem declThm_scoped {env env₂ : Env} {cv : ConstantVal} {value : Expr}
 /-- **An opaque constant's record keeps the environment read-scoped**: at a compiler-trust name its
 install stores the element type. -/
 theorem declOpaque_scoped {env env₂ : Env} {cv : ConstantVal} {value : Expr}
-    (hS : Scoped env) (hwf : EnvWF env₂) (h : DeclOpaqueRun env cv value env₂)
+    (hS : Scoped env) (hwf : EnvWF env₂) (h : DeclOpaqueRun lim env cv value env₂)
     (hns : cv.name ≠ stringName) : Scoped env₂ := by
   obtain ⟨hop, type', value', -, -, rfl, hred⟩ := h
   refine hS.cons_of hwf (fun _ _ _ _ _ he => nomatch he) (fun _ _ he => nomatch he) ?_
@@ -600,8 +602,8 @@ theorem declOpaque_scoped {env env₂ : Env} {cv : ConstantVal} {value : Expr}
 theorem declAxiom_scoped {env env₂ : Env} {cv : ConstantVal}
     (hS : Scoped env) (hwf : EnvWF env₂)
     (hccv : cv.name ≠ quotSoundName →
-      checkConstantVal (pureOps .verified) env cv false false true = .ok ())
-    (h : DeclAxiomRun allow env cv env₂) (hns : cv.name ≠ stringName) : Scoped env₂ := by
+      checkConstantVal (pureOps (.verified lim)) env cv false false true = .ok ())
+    (h : DeclAxiomRun lim allow env cv env₂) (hns : cv.name ≠ stringName) : Scoped env₂ := by
   rcases h with ⟨-, hq⟩ | ⟨hqs, type', hop, -, harm⟩
   · exact declQuotRun_scoped hS hwf hq
   have hfp := footprint_of_nil (E := env₂) hop (checkConstantVal_reduce_false (hccv hqs)) hns
@@ -714,10 +716,10 @@ theorem mem_blockRecInfosTF {p : BlockShape} :
       exact ⟨t', List.mem_cons_of_mem _ ht', k, he⟩
 
 /-- The stream's recursor records, checked as constants. -/
-theorem classStreamRecs_checked {mode : CheckMode} {fe : FEnv} :
+theorem classStreamRecs_checked {cfg : CoreConfig} {fe : FEnv} :
     ∀ {recs : List RecShape} {cvs : List ConstantVal},
-      classStreamRecs (pureOps mode) fe recs = .ok cvs →
-      ∀ rc ∈ recs, checkConstantValF (pureOps mode) fe rc.cvR = .ok ()
+      classStreamRecs (pureOps cfg) fe recs = .ok cvs →
+      ∀ rc ∈ recs, checkConstantValF (pureOps cfg) fe rc.cvR = .ok ()
   | [], _, _, _, h => nomatch h
   | rc :: rcs, cvs, h, rc', hrc => by
     unfold classStreamRecs at h
@@ -731,7 +733,7 @@ theorem classStreamRecs_checked {mode : CheckMode} {fe : FEnv} :
 is checked at. -/
 theorem classMajor_ctors {env₁ : Env} {p : BlockShape} {pfvs : List Expr}
     {key : ClassKey} {M : TargetMajor}
-    (C : ClassMajorRun .verified (mkFEnv env₁) p pfvs key M) :
+    (C : ClassMajorRun (.verified lim) (mkFEnv env₁) p pfvs key M) :
     ∀ x ∈ M.ctors, (∃ ms ∈ p.members, x ∈ ms.ctors) ∨ (env₁.find? x.1.name).isSome = true := by
   cases C.major with
   | member I t ms hfn ht hms hpar nfs =>
@@ -754,8 +756,8 @@ theorem genRecCheck_out_ctors {env₁ : Env} {fe : FEnv} {p : BlockShape}
     {nestedBit : Bool} {params : List Expr} {tbl : List NestCtorNf} {rd : ClassRead}
     {Ms₀ : List TargetMajor} {block : List ConstantInfo}
     {out : List (ConstantVal × TargetMajor × List Expr)}
-    (hcls : checkBlockClasses (pureOps .verified) (mkFEnv env₁) p params = .ok (rd, Ms₀))
-    (h : genRecCheck (pureOps .verified) fe p nestedBit params tbl rd Ms₀ block = .ok out) :
+    (hcls : checkBlockClasses (pureOps (.verified lim)) (mkFEnv env₁) p params = .ok (rd, Ms₀))
+    (h : genRecCheck (pureOps (.verified lim)) fe p nestedBit params tbl rd Ms₀ block = .ok out) :
     ∀ g ∈ out, ∀ x ∈ g.2.1.ctors,
       (∃ ms ∈ p.members, x ∈ ms.ctors) ∨ (env₁.find? x.1.name).isSome = true := by
   obtain ⟨S⟩ := genRecCheck_run h
@@ -790,7 +792,7 @@ theorem genRecCheck_out_ctors {env₁ : Env} {fe : FEnv} {p : BlockShape}
 
 /-- **An inductive block's record keeps the environment read-scoped.** -/
 theorem blockRun_scoped {env env₂ : Env} {block : List ConstantInfo} {p₀ : BlockShape}
-    (hS : Scoped env) (hwf : EnvWF env₂) (h : BlockRun env block p₀ env₂)
+    (hS : Scoped env) (hwf : EnvWF env₂) (h : BlockRun lim env block p₀ env₂)
     (hstrFp : (env₂.find? stringName).isSome = true →
       ∀ d ∈ strFootprint, (env₂.find? d).isSome = true) : Scoped env₂ := by
   obtain ⟨ms, -, hall, -, hR⟩ := h
@@ -798,7 +800,7 @@ theorem blockRun_scoped {env env₂ : Env} {block : List ConstantInfo} {p₀ : B
     Q, hInd, hCtors, hctx, hcls, -, -, -, -, hRec, -, hSR, hQ, -, henv₂⟩ := hR
   have hmem₁ : p₁.members = ms := checkBlockInds_members hInd
   obtain ⟨-, -, -, -, -, -, -, henv₁, -, -, -⟩ := checkBlockInds_shape hInd
-  have hRec' : genRecCheck (pureOps .verified)
+  have hRec' : genRecCheck (pureOps (.verified lim))
       (mkFEnv (consBlockCtors p₁.nP p₁.ctorGroups env₁)) p₁ (blockNestedBit p₁ kinds)
       ctx.params st.ctorNfs.toList rd Ms₀ block = .ok out := hRec
   obtain ⟨S⟩ := genRecCheck_run hRec'
@@ -964,7 +966,7 @@ theorem declStoresString_of_mem {d : Declaration} {ci : ConstantInfo}
 
 /-- **An accepted declaration keeps the environment read-scoped.** -/
 theorem checkDecl_scoped {env env₂ : Env} {d : Declaration} (henv : EnvWF env)
-    (hS : Scoped env) (h : checkDecl .verified (pureOps .verified) allow pins env d = .ok env₂)
+    (hS : Scoped env) (h : checkDecl (.verified lim) (pureOps (.verified lim)) allow pins env d = .ok env₂)
     (hpush : env₂ = env.pushDelta (declConstants d allow) (declTables d))
     (hfr : ∀ c ∈ declConstants d allow, env.find? c.name = none) :
     Scoped env₂ := by
@@ -1046,7 +1048,7 @@ theorem checkDecl_scoped {env env₂ : Env} {d : Declaration} (henv : EnvWF env)
     exact hnonInd (.axiomInfo cv) (by simp [declConstants, hq, hsy]) hcv rfl
   | quotDecl k cv => exact declQuotRun_scoped hS hwf hR
   | indDecl block nP =>
-    change DeclIndRunDispatchK env block nP env₂ at hR
+    change DeclIndRunDispatchK lim env block nP env₂ at hR
     unfold DeclIndRunDispatchK at hR
     split at hR
     · exact blockRun_scoped hS hwf hR hstrFp
