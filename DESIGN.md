@@ -131681,42 +131681,66 @@ theorem, not an axiom. OVERVIEW.md does not mention completeness until it is dis
 * `PureTablesOK`, `PureFill`: unchanged.
 ||||||| 08f2fe95a
 
-## TASK #690, part 3 — a loop's rule is normalised at all the arguments of its firing
+## TASK #690, part 3 — a loop's body is not normalised by steps that depend on further arguments
 
-**The bug.**  A specialised recursor's rule, and a hot definition's value, were head-normalised
-without the further arguments that the firing applies the reduct to (`ex` of them), then under as many
-of their own λs (`normUnderLamsI`).  An operation on literals at the head of such a body was computed
-there, where the plain loop sees a longer spine, computes nothing and unfolds the operation.  With
-`P := Nat.pow 2 (2^40)`, which is refused, `Nat.rec (λ _. Nat) (Nat.mul P 0) (λ n ih. ih) 3 7` has the
-answer `0 7` in the specification and in the plain loop; the specialised loop refused it.  Found by
-the attempt to prove that the specialised loops answer where the plain ones do
-(`ssimC_complete`).
+**The bug.**  The rule of a specialised recursor, and the value of a hot definition, are
+head-normalised once and used wherever the recursor fires or the definition unfolds, with any number of
+further arguments.  An operation on literals at the head of such a body was computed there, though at
+more arguments than its own the plain loop computes nothing and unfolds the operation.  Let
+`P := Nat.pow 2 (2^40)`, which is refused:
 
-**The fix.**  The further arguments are variables of the rule: `applyVars ex` applies the body to them
-(its own leading λs bind the first ones) before it is normalised, and the stored rule is λ-closed over
-them too.  Every step on the body is then a step of every firing.  `normUnderLamsI` and `withLamBody`
-are gone.  In the proofs `OpenApp ex t q` (`q` is `t` applied to `ex` variables, reduced) takes the
-place of `OpenLe` "at at least `ex` arguments" with its lemma under a λ.
+* `Nat.rec (λ _. Nat) (Nat.mul P 0) (λ n ih. ih) 3 7` is `0 7` in the specification and in the plain
+  loop; the specialised loop refused it;
+* so it did `(let x := 1; Nat.rec … 3) 7`, and the loop as a projection at the head of a spine, where
+  the loop is met while the head is normalised alone (`whnfCoreStepI`), so its firing does not even see
+  that there is a further argument.
+
+Found by the attempt to prove that the specialised loops answer where the plain ones do.
+
+**The fix.**  Bodies have a loop of their own, `whnfRuleLoopI`: `whnfCore`, then δ, and never an
+operation on literals at the head (`isPendingLitOp` at `body := true`).  The instance computes or
+unfolds it.  Operands, major premises and scrutinees are whole terms and are reduced as before.
+
+**Every step on a body, at any further arguments `as`** (`t` steps to `t'`: does `t as` step to
+`t' as`?):
+
+* `whnfCoreStepI`: β, ζ, ι (at the recursor's own number of arguments), a projection that fires, the head
+  of a spine by `whnfCore`: yes, they look at a prefix of the spine.  A projection folded into its loop
+  (`foldProjM`, `foldHeadM`) and what is specialised after the normalisation (`specialiseM`) stand for the
+  same term.  A stuck projection keeps its reduced scrutinee, a whole term.
+* `specIotaI`: yes, as ι; its rule is a body again.  The number of further arguments in the rule's key
+  (`ex`) says only under how many of the body's own λs to normalise (`normUnderLamsI`): those of
+  the arguments that are there, so the λs are applied.
+* `unfoldLoopI`: yes, but for an operation on literals at no more than its number of arguments, which is
+  left alone.  A hot definition's value is a body, and `nargs` in its key is as `ex`.
+* `whnfLoopI`: an operation on literals (`Nat.succ`, the binary ones, the byte array ones), its truth
+  values included: **no**.  It is the only one, and `whnfRuleLoopI` has it not.
+* `openMajorView`, `litToCtorIfNatI`, the rescues, the certificates: they are about the major
+  premise, a whole term.
+
+**Alternatives measured** (`instructions:u`, `--jobs=1`, 27 arena performance streams, against the code
+before): this one at most ±0.1 %; making the further arguments variables of the rule: `let-fold` +2.3 %,
+and wrong in the second case; that, and the head of a spine normalised in place: `let-fold` +14 %, others
+to −2.8 %; not normalising under the body's own λs at all: `magma-list-deep-n36` +656 %.
 
 **Can it alter a verdict?**  A wrong accept is excluded by the simulation proof, before and after.
 The old code could refuse or diverge where the plain loop answers, so in principle turn an accept into
-a reject.  The known case applies a value of type `Nat` or `Bool` to an argument, and there is no
-other: every operation computed on literals has such a result type at its full number of arguments.  So
-the term is ill-typed.  No declaration reaches it: inference types an application's function before
-anything reduces the application, and rejects it there ("function expected"); hence a unit test
-(`LoopRuleFurther`, `tests/ConLecheTests/CheckerIOTests.lean`) and no end-to-end fixture.
+a reject.  In the known cases a value of type `Nat` or `Bool` is applied to an argument: every
+operation on literals has such a result, so any case of this kind is ill-typed.  No declaration
+reaches one: inference types an application's function before anything reduces the application, and
+rejects it there ("function expected"); hence a unit test (`LoopRuleFurther`,
+`tests/ConLecheTests/CheckerIOTests.lean`) and no end-to-end fixture.
 
 **Testing.**  Random terms over `Nat`, functions and pairs (recursors at literal and computed major
-premises, `Nat.mul`, `Nat.add` and `Nat.sub`, projections, `let`, refused operands), `whnf` of the
-specification against the cached core with and without specialised loops.  Well-typed: 59600 terms,
-25900 with an answer, 9700 of them through a specialised loop, no mismatch.  Ill-typed and aimed at
-this case: the old code fails on 10 of 416 terms, the new one on none of 1158.  Not covered: K,
-structure rescues, indices, rules with certificates.
+premises, nested loops, `Nat.mul`, `Nat.add` and `Nat.sub`, projections, `let`, refused operands), `whnf` of
+the specification against the cached core with and without specialised loops.Aimed at
+loops whose result gets further arguments, directly or under a `let`, a projection or a redex: 11426
+terms, 7984 with an answer in the specification, 4210 of them through a specialised loop, no
+mismatch (the old code: 332 mismatches in 10596 terms, 3452 through a specialised loop).  Ill-typed in
+general: 7822 terms, 1036 through a specialised loop, no mismatch.  Well-typed: 66000 terms, 10535
+through a specialised loop, no mismatch.  Terms on which the specification itself runs for more than a
+second are left out.
+Not covered: K, structure rescues, indices, rules with certificates.
 
-**Cost** (`instructions:u`, `--jobs=1`): 27 arena performance streams mostly within 0.1 %;
-`grind-ring-5` −0.27 %, `shared-subterm` −1.1 %, `magma-list-pair-n21` +0.99 %, `let-fold` +2.3 %.  The
-last calls definitions with more arguments than they have λs; those are now substituted with the
-others instead of being applied afterwards.
-
-con-ron, which has ported the loop specialisation, must port the change (`applyVars`, `normRuleI`,
-`hotValueI`, `unfoldLoopI`).
+con-ron, which has ported the loop specialisation, must port the change (`whnfRuleLoopI`,
+`whnfRuleI`, the parameter `body` of `isPendingLitOp` and `unfoldLoopI`).

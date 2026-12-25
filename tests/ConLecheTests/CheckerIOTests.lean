@@ -378,10 +378,10 @@ private def cachedRule (limit : Nat) (n : Nat) : Except CheckError (Option (RecR
 
 end MajorConversion
 
--- A loop's rule at further arguments (`applyVars`, task #690).  The loop's result, `Nat.mul P 0` with
--- `P` an operation that is refused, is applied to an argument: the spine has three arguments, so the
--- operation is unfolded and `P` never computed.  The specialised loop answers as the plain one and the
--- specification do.
+-- An operation on literals at the head of a loop's rule (`whnfRuleLoopI`, task #690).  The loop's
+-- result, `Nat.mul P 0` with `P` an operation that is refused, is applied to an argument: the spine has
+-- three arguments, so the operation is unfolded and `P` never computed.  The specialised loop answers as
+-- the plain one and the specification do, also where the loop is met in the head of the spine alone.
 section LoopRuleFurther
 
 open ConLeche ConLeche.Cached
@@ -416,6 +416,8 @@ private def refuses (e : Expr) : Bool :=
 
 #guard answers (loopAt (num 5) []) (num 5)
 #guard answers (loopAt (app (.const natMulName []) [refused, num 0]) [num 7])
+  (.app (.const natZeroName []) (num 7))
+#guard answers (.app (.letE nat (num 1) (loopAt (app (.const natMulName []) [refused, num 0]) [])) (num 7))
   (.app (.const natZeroName []) (num 7))
 -- without the further argument the operation is computed, and refused, by all three
 #guard refuses (loopAt (app (.const natMulName []) [refused, num 0]) [])

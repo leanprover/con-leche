@@ -1244,7 +1244,7 @@ needs one, the step of the term that the redex stands for. -/
   if ← isHotM at' then iotaInLoopI mode fe r depth c us cv mI rP isK rules e args
   else iotaRecI mode fe r depth c us cv mI rP isK rules e args
 
-/-- Head-normalise a body that is stored, and specialise what is stuck in it.  `v` is the field of
+/-- Head-normalise a body that is stored (`whnfRuleLoopI`), and specialise what is stuck in it.  `v` is the field of
 the rule for `Nat.succ`, if that is what the body is. -/
 @[specialize] def normBodyI (fe : FEnv) (r : CoreFnsC) (depth : Nat) (v : Option Nat)
     (body : Expr) :
@@ -1254,27 +1254,26 @@ the rule for `Nat.succ`, if that is what the body is. -/
   markHotM fe.find? w
   pure w
 
-/-- `body` applied to `ex` further variables, the innermost ones; its own leading λs bind the first of
-them. -/
-def applyVars : Nat → Expr → Expr
-  | ex + 1, .lam _ b => applyVars ex b
-  | 0, body => body
-  | ex, body =>
-    (List.range ex).foldl (fun f q => .app f (.mkBvar (ex - 1 - q))) (Expr.liftLooseBVarsC ex body 0)
+/-- Normalise a λ-closed body under its first `n` λs: the body itself has been, but the λs it
+begins with have not, and `ex` more of them will be applied. -/
+@[specialize] def normUnderLamsI (fe : FEnv) (r : CoreFnsC) (depth : Nat) :
+    Option Nat → Nat → Nat → Expr → CheckCM Expr
+  | v, n + 1, ex, .lam ty b => do pure (.lam ty (← normUnderLamsI fe r depth v n ex b))
+  | v, 0, ex + 1, .lam ty b => do
+    let v := v.map (· + 1)
+    let b ← normBodyI fe r depth v b
+    pure (.lam ty (← normUnderLamsI fe r depth v 0 ex b))
+  | _, _, _, b => pure b
 
-/-- Normalise the body `body` of a rule over `n` variables and store it, λ-closed over them and the
-further arguments of the firing (`key.2.2` of them).  They are variables of the body that is
-normalised, so a step on it is a step of every firing: an operation on literals, say, is not computed
-where the firing applies its value.  The body is stored as it is first: a firing during its own
-normalisation reads that. -/
+/-- Normalise the body `body` of a rule and store it, λ-closed over `n` variables: head-normalised,
+and under as many of its own λs as there are further arguments.  The raw body is stored first: a
+firing during its own normalisation reads that. -/
 @[specialize] def normRuleI (fe : FEnv) (r : CoreFnsC) (depth : Nat) (key : Nat × Name × Nat)
     (v : Option Nat)
     (n : Nat) (body : Expr) : CheckCM Expr := do
-  let ex := key.2.2
-  let body := applyVars ex body
-  modifyLoops fun l => { l with ruleC := l.ruleC.insert key (closeLams (n + ex) body) }
-  let w ← normBodyI fe r depth (v.map (· + ex)) body
-  let b := closeLams (n + ex) w
+  modifyLoops fun l => { l with ruleC := l.ruleC.insert key (closeLams n body) }
+  let w ← normBodyI fe r depth v body
+  let b ← normUnderLamsI fe r depth v n key.2.2 (closeLams n w)
   modifyLoops fun l => { l with ruleC := l.ruleC.insert key b }
   pure b
 
@@ -1400,39 +1399,40 @@ earlier ι step has produced `e` as an induction hypothesis (so `e` is closed). 
       let (i, _) ← getSpecM c us mI rP isK rules (ctorParams fe.find? rules) (args.extract 0 rP)
       specIotaI mode fe r depth i (args.extract rP args.size)
 
-/-- The value `v` of the hot definition `n.{us}` at `nargs` arguments (at least as many as its λs),
-head-normalised and λ-closed over them.  Made on first use. -/
+/-- The value `v` of the hot definition `n.{us}`, head-normalised under its leading λs, for an
+application to `nargs` arguments (at least as many as the λs).  Made on first use. -/
 @[specialize] def hotValueI (fe : FEnv) (r : CoreFnsC) (depth : Nat) (n : Name) (us : List Level)
     (v : Expr)
     (nargs : Nat) : CheckCM Expr := do
   match (← get).loops.hotC[(n, us, nargs)]? with
   | some b => pure b
   | none =>
-    let body := applyVars nargs v
+    let k := lamCount v
     -- the value itself first: an unfolding during its own normalisation reads that
-    modifyLoops fun l => { l with hotC := l.hotC.insert (n, us, nargs) (closeLams nargs body) }
-    let w ← normBodyI fe r depth none body
-    let b := closeLams nargs w
+    modifyLoops fun l => { l with hotC := l.hotC.insert (n, us, nargs) v }
+    let w ← normBodyI fe r depth none (v.lamBody k)
+    let b ← normUnderLamsI fe r depth none k (nargs - k) (withLamBody k v w)
     modifyLoops fun l => { l with hotC := l.hotC.insert (n, us, nargs) b }
     pure b
 
 /-- **δ in `whnf`**: a hot definition through its normalised value, any other one as it is stored
 (`unfoldDefinitionI`).  An operation the core computes on literals is left alone until its
-arguments are there (`isPendingLitOp`). -/
-@[specialize] def unfoldLoopI (fe : FEnv) (r : CoreFnsC) (depth : Nat) (e : Expr) : CheckCM
+arguments are there, at the head of a body (`body`) also where they are (`isPendingLitOp`). -/
+@[specialize] def unfoldLoopI (fe : FEnv) (r : CoreFnsC) (depth : Nat) (body : Bool) (e : Expr) : CheckCM
     (Option Expr) := do
   match Expr.getAppFn e with
   | .const n us =>
-    if isPendingLitOp (isOpen e) n (iotaNumArgs e 0) then pure none
+    if isPendingLitOp body (isOpen e) n (iotaNumArgs e 0) then pure none
     else if (← get).loops.hot.contains n then
       match fe.find? n with
       | some (.defnInfo cv _ _) =>
         if us.length = cv.levelParams.length then do
           let v ← constValAtM fe n n us
+          let k := lamCount v
           let args ← pure (getAppArgsArr e)
-          if lamCount v ≤ args.size then do
+          if k ≤ args.size then do
             let b ← hotValueI fe r depth n us v args.size
-            pure (some (instRevRangeAt (isOpen e) (b.lamBody args.size) args 0 args.size))
+            pure (some (mkAppRange (instRevRangeAt (isOpen e) (b.lamBody k) args 0 k) args k args.size))
           else unfoldDefinitionI fe e
         else pure none
       | _ => pure none
@@ -1793,9 +1793,22 @@ timeout instead of overflowing the stack). -/
     | some e₂ =>
       if e₂.isLit then pure e₂ else whnfLoopI fe r at' depth e₂
     | none =>
-      match ← (do if ← isHotM at' then unfoldLoopI fe r depth e₁ else unfoldDefinitionI fe e₁) with
+      match ← (do if ← isHotM at' then unfoldLoopI fe r depth false e₁ else unfoldDefinitionI fe e₁) with
       | some e₂ => whnfLoopI fe r at' depth e₂
       | none => pure e₁
+partial_fixpoint
+
+/-- **`whnf`'s loop on a body** that is stored: the rule of a specialised recursor or the value of a
+hot definition, reached with any number of further arguments, which the loop cannot see.  Its steps
+are those that do not depend on them.  β, ζ, ι, a projection and δ are the same at a longer spine;
+an operation on literals is not, being computed at its own number of arguments and unfolded at more, so
+at the head of a body it is left alone.  (Not elsewhere: an operand, a major premise and a projection's
+scrutinee are whole terms, which `whnfInI` reduces.) -/
+@[specialize] def whnfRuleLoopI (fe : FEnv) (r : CoreFnsC) (depth : Nat) (e : Expr) : CheckCM Expr := do
+  let e₁ ← r.whnfCore .loops depth e
+  match ← unfoldLoopI fe r depth true e₁ with
+  | some e₂ => whnfRuleLoopI fe r depth e₂
+  | none => pure e₁
 partial_fixpoint
 
 /-- Twin of `whnfBody`: the reduction loop. -/
@@ -2453,6 +2466,27 @@ attribute [record_monotone]
   iotaCase3I majorToCtorI prepareMajorI iotaRecI iotaRecAtI rescueInLoopI prepareInLoopI
   iotaInLoopI iotaAtI normBodyI
 
+theorem normUnderLamsI.record_monotone_aux {γ : Sort u} [PartialOrder γ] (fe : FEnv)
+    (r : γ → CoreFnsC) (hr : monotone r) (depth : Nat) : ∀ (m : Nat) (v : Option Nat) (n ex : Nat)
+    (e : Expr), n + ex ≤ m → monotone (fun x => normUnderLamsI fe (r x) depth v n ex e) := by
+  intro m
+  induction m with
+  | zero =>
+    intro v n ex e h
+    obtain ⟨rfl, rfl⟩ : n = 0 ∧ ex = 0 := by omega
+    unfold normUnderLamsI
+    exact monotone_const _
+  | succ m ih =>
+    intro v n ex e h
+    unfold normUnderLamsI
+    repeat' (first | assumption | (refine ih _ _ _ _ ?_; omega) | monotonicity)
+
+@[partial_fixpoint_monotone]
+theorem normUnderLamsI.record_monotone {γ : Sort u} [PartialOrder γ] (fe : FEnv)
+    (r : γ → CoreFnsC) (hr : monotone r) (depth : Nat) (v : Option Nat) (n ex : Nat) (e : Expr) :
+    monotone (fun x => normUnderLamsI fe (r x) depth v n ex e) :=
+  record_monotone_aux fe r hr depth _ v n ex e (Nat.le_refl _)
+
 attribute [record_monotone]
   normRuleI specRuleRootI specRuleI loopRuleI specIotaI
   specStepI loopIotaI hotValueI unfoldLoopI recEtaTeleI recEtaCertI stuckIrrelI
@@ -2531,8 +2565,23 @@ theorem whnfLoopI.record_monotone {γ : Sort u} [PartialOrder γ] (fe : FEnv)
   | none =>
   refine CheckCM.bind_le (CheckCM.bind_le PartialOrder.rel_refl fun hot => ?_) fun o => ?_
   · split
-    · exact unfoldLoopI.record_monotone _ fe r hr depth e₁ _ _ hxy
+    · exact unfoldLoopI.record_monotone _ fe r hr depth false e₁ _ _ hxy
     · exact PartialOrder.rel_refl
+  cases o with
+  | some e₂ => exact hf e₂
+  | none => exact PartialOrder.rel_refl
+
+@[partial_fixpoint_monotone]
+theorem whnfRuleLoopI.record_monotone {γ : Sort u} [PartialOrder γ] (fe : FEnv)
+    (r : γ → CoreFnsC) (hr : monotone r) (depth : Nat) (e : Expr) :
+    monotone (fun x => whnfRuleLoopI fe (r x) depth e) := by
+  intro x y hxy
+  refine whnfRuleLoopI.fixpoint_induct fe (r x) depth
+    (fun f => f ⊑ whnfRuleLoopI fe (r y) depth)
+    (admissible_le _) (fun f hf e => ?_) e
+  rw [whnfRuleLoopI.eq_def fe (r y)]
+  refine CheckCM.bind_le (CoreFnsC.monotone_whnfCore r hr .loops depth e _ _ hxy) fun e₁ => ?_
+  refine CheckCM.bind_le (unfoldLoopI.record_monotone _ fe r hr depth true e₁ _ _ hxy) fun o => ?_
   cases o with
   | some e₂ => exact hf e₂
   | none => exact PartialOrder.rel_refl
@@ -2681,15 +2730,15 @@ def whnfInI (eager : Bool) (d : Nat) (e : Expr) : CheckCM Expr :=
       pure r
 partial_fixpoint
 
-/-- `whnf`'s loop on a body that is stored (`normBodyI`), past the memo: `whnf`'s answers there are
-good as they stand, not for a term applied to further arguments, as the instances of a body are (an
-operation computed on literals is unfolded where an argument is missing).  With no memo to keep them
-from, the easy cases (`whnfEasy`) are not tested here: the loop answers them in its first step. -/
+/-- `whnf`'s loop on a body that is stored (`whnfRuleLoopI`), past the memo: `whnf`'s answers there are
+good as they stand, not for a term applied to further arguments, as the instances of a body are.  With
+no memo to keep them from, the easy cases (`whnfEasy`) are not tested here: the loop answers them in its
+first step. -/
 def whnfRuleI (eager : Bool) (d : Nat) (e : Expr) : CheckCM Expr :=
-  whnfBodyI fe
+  whnfRuleLoopI fe
     { whnfCore := whnfCoreI eager, whnf := whnfI eager, whnfIn := whnfInI eager,
           whnfRule := whnfRuleI eager, infer := inferI eager, defeq := defeqI eager,
-          defeqE := defeqEI eager } .loops d e
+          defeqE := defeqEI eager } d e
 partial_fixpoint
 
 /-- **The inference entry point**, at the full grade (`io := false`) or

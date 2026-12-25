@@ -20,10 +20,8 @@ premise each time.  The core specialises such a recursor to its prefix
   (`specRuleBodyM`) and then head-normalised, once, over loose bound variables for the
   constructor's fields.  The recursors that get stuck in it are specialised in turn
   (`specialiseM`).  Rules are made at their first firing (`specRuleI`).
-* **Further arguments.**  Where a firing's reduct is applied to further arguments, they are variables
-  of the rule too: a rule is made for their number (`applyVars`).
-* **Hot definitions.**  The definitions a normalised rule calls are normalised at variables for their
-  arguments too, once, when `whnf` unfolds them (`hotValueI`).
+* **Hot definitions.**  The definitions a normalised rule calls are normalised under their
+  leading λs too, once, when `whnf` unfolds them (`hotValueI`).
 
 **Only inside `whnf`.**  The rules are normalised with δ, so a firing can answer past the point
 where the lazy δ comparison wants to stop: a sum on a 32-bit literal, say, evaluated to a
@@ -360,6 +358,11 @@ def lamCount : Expr → Nat
   | .lam _ b => lamCount b + 1
   | _ => 0
 
+/-- `v` with the body under its `k` leading λs replaced by `w`. -/
+def withLamBody : Nat → Expr → Expr → Expr
+  | k + 1, .lam ty b, w => .lam ty (withLamBody k b w)
+  | _, _, w => w
+
 /-- The rule of the specialised recursor number `i` (`sr`, without projections) for the constructor
 of `rl`, before normalisation: the stored rule's body at the prefix, with the specialised recursor
 at its parameters for the induction hypotheses' prefix (the variable `ruleBodyAtM` binds outside
@@ -489,11 +492,12 @@ def litOpArity? (c : Name) : Option Nat :=
   else none
 
 /-- An operation the core computes on literals, `c` applied to `nargs` arguments, that is not to be
-unfolded yet in a loop's rule: an argument is a variable there (`opn`) or missing, and can be a
-literal once the rule fires. -/
-def isPendingLitOp (opn : Bool) (c : Name) (nargs : Nat) : Bool :=
+unfolded: an argument is a variable (`opn`) or missing, and can be a literal later.  At the head of a
+body (`body`), which will be applied to further arguments or not, one at its number of arguments is
+left alone too: only its instance is computed, or unfolded. -/
+def isPendingLitOp (body opn : Bool) (c : Name) (nargs : Nat) : Bool :=
   match litOpArity? c with
-  | some n => opn || nargs < n
+  | some n => opn || nargs < n || body && nargs == n
   | none => false
 
 /-- Add the definitions `e` mentions to a set (a memoised walk). -/

@@ -202,7 +202,7 @@ theorem whnfLoop_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager e
         have hnat : isOpen e₁ = false → reduceNat (.verified lim) (pureFns (.verified lim) eager env) env d
             (unspec s₂.loops.specs e₁) = .ok none := fun ho => by
           rw [unspec_grow hN.step.le hl₁.ok]; exact hN.exact_ ho
-        have hC := unfoldLoop_run henv il hN.step.ok hot₂ (hl₁.grow hN.step.le) hnat h₄
+        have hC := unfoldLoop_run henv il hN.step.ok hot₂ (hl₁.grow hN.step.le) (fun _ => hnat) h₄
         have hst := hN.step.trans hC.1
         cases o with
         | some e₂ =>
@@ -260,7 +260,7 @@ theorem whnfLoop_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager e
         obtain ⟨rfl, hb'⟩ := isHotM_loops h₅
         by_cases hot₂ : Hot s₂
         · rw [ite_eq_left (hb'.mpr hot₂)] at h₄
-          have hC := unfoldLoop_run henv il hs₂ hot₂ (hl₁.grow hst₂.le) (fun _ => hnat' _) h₄
+          have hC := unfoldLoop_run henv il hs₂ hot₂ (hl₁.grow hst₂.le) (fun _ _ => hnat' _) h₄
           have hst := hst₂.trans hC.1
           have hot₃ := hC.1.hot hot₂
           cases o with
@@ -298,6 +298,33 @@ theorem whnfLoop_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager e
             obtain ⟨h₅, h₆⟩ := fin hst fun _ => hnat' _
             exact ⟨h₅, h₆, fun hn => run_bind.mpr ⟨e₁, s₁, hf₁ hot, run_bind.mpr ⟨none, s₂, h₃,
               run_bind.mpr ⟨none, s₃, h₄, rfl⟩⟩⟩⟩
+
+/-- **`whnf`'s loop on a body**: its steps are the same whatever further arguments the body gets. -/
+theorem whnfRuleLoop_run (henv : EnvWF env) (il : LSim lim eager env r₀) :
+    ∀ (e : Expr) {v : Expr} {s s' : CState}, CSOK (.verified lim) eager env s → Hot s →
+      LTm s.loops.specs d e → whnfRuleLoopI (mkFEnv env) r₀ d e s = .ok (v, s') →
+      LRes (.verified lim) eager env AnyArgs e v s s' := by
+  refine whnfRuleLoopI.fixpoint_induct (mkFEnv env) r₀ d
+    (fun f => ∀ e {v s s'}, CSOK (.verified lim) eager env s → Hot s → LTm s.loops.specs d e →
+      f e s = .ok (v, s') → LRes (.verified lim) eager env AnyArgs e v s s') ?_ ?_
+  · exact admissible_pi_apply _ fun _ => admissible_pi _ fun _ => admissible_pi _ fun _ =>
+      admissible_pi _ fun _ => admissible_pi _ fun _ => admissible_pi _ fun _ =>
+      admissible_pi _ fun _ => CheckCM.admissible_run _ _ _
+  intro f ihf e v s s' hs hh he h
+  obtain ⟨e₁, s₁, h₁, h⟩ := run_bind.mp h
+  have hr₁ := (il.core hs (.inl hh) he h₁).1
+  have hh₁ := hr₁.step.hot hh
+  have hl₁ := hr₁.ltm he
+  obtain ⟨o, s₂, h₂, h⟩ := run_bind.mp h
+  have hC := unfoldLoop_run (body := true) henv il hr₁.step.ok hh₁ hl₁ (fun h => nomatch h) h₂
+  cases o with
+  | some e₂ =>
+    have hr := hr₁.trans (hC.res hl₁.ok) hs he.ok (.inl hh)
+    exact hr.trans (ihf e₂ hr.step.ok (hr.step.hot hh) (hr.ltm he) h) hs he.ok (.inl hh)
+  | none =>
+    obtain ⟨rfl, rfl⟩ := run_pure.mp h
+    exact hr₁.trans (.of hC.1 hl₁.ok (hl₁.ok.grow hC.1.le)
+      (by rw [unspec_grow hC.1.le hl₁.ok]; exact .refl _)) hs he.ok (.inl hh)
 
 /-! ## The entry points inside the loop -/
 
@@ -421,7 +448,7 @@ about these. -/
         let r ← whnfBodyI fe r₀ .loops d e
         storeInM e r
         pure r
-  whnfRule d e := whnfBodyI fe r₀ .loops d e
+  whnfRule d e := whnfRuleLoopI fe r₀ d e
   infer io d e := if io then
       memoEI (·.inferIOC) (fun st mp => { st with inferIOC := mp }) (inferBodyIOI fe r₀) d e
     else memoEI (·.inferC) (fun st mp => { st with inferC := mp }) (inferBodyI fe r₀ false) d e
@@ -496,9 +523,7 @@ theorem LSim.step (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager env 
     (rE : CoreFnsC) : LSim lim eager env (stepFns .verified (mkFEnv env) eager r₀ rE) where
   core hs hh he h := whnfCoreLoops_run henv ih il hs hh he h
   inn hs hh he h := whnfIn_run henv ih il hs hh he h
-  rule {_ _ _ _ _} hs hh he h := by
-    exact (whnfBodyLoops_run henv ih il (H := True) hs (.inl hh) (fun _ => hh) he h).1.weaken
-      fun _ _ => .inr trivial
+  rule hs hh he h := whnfRuleLoop_run henv il _ hs hh he h
 
 /-! ## The way out -/
 
