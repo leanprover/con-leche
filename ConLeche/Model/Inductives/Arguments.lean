@@ -249,7 +249,7 @@ theorem Stored.claims (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M
         rw [← Env.find?_name e, entry.notOp] at op
         exact nomatch op
     simp [ha, Elimination.values, no, no', interpret, off.pt no]
-  have h := checkSoundAtP5 a (rulesInputsS_of a base ψ)
+  have h := checkSoundAtP5 (lim := lim) a (rulesInputsS_of a base ψ)
   exact ⟨h.2.1, h.2.2.1, h.2.2.2.1⟩
 
 /-- The checker inferred the types of a nested class's container parameters `ds`. -/

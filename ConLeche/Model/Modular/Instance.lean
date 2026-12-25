@@ -249,9 +249,9 @@ alike copies and one table. -/
 
 /-- **A proof by `C`** (see the module docstring): `E` stores `n` as a definition, theorem or axiom
 whose type `C` infers to be a proposition and `E` reads as `C` does. -/
-@[expose] def ProofInX (lim : Nat) (C E : XEnv) (n : Name) : Prop :=
+@[expose] def ProofInX (C E : XEnv) (n : Name) : Prop :=
   ∃ ci, E.1.find? n = some ci ∧ ci.isStmtKind = true ∧
-    TypeIsProp (.verified lim) C.1 ci.toConstantVal.type ∧ ReadsX C E ci.toConstantVal.type
+    TypeIsProp (.verified maxNatSizeDefault) C.1 ci.toConstantVal.type ∧ ReadsX C E ci.toConstantVal.type
 
 /-- **A proof by a theorem** (see the module docstring): `E` stores `n` as a definition, theorem or
 axiom of the statement of `E'`'s theorem `n`, which both read as `C` does. -/
@@ -288,7 +288,7 @@ theorem ReadsX.semProp_iff {C E : XEnv} {ty : Expr} (h : ReadsX C E ty) (mC : MM
   exact hag x hC ⟨by rw [h2]; rfl, hE⟩
 
 /-- **A proof by `C` is the point** in every model agreeing on `C` with one of `C`. -/
-theorem proofInX_val {C E : XEnv} {n : Name} (h : ProofInX lim C E n) (mC : MMod V C) (m : MMod V E)
+theorem proofInX_val {C E : XEnv} {n : Name} (h : ProofInX C E n) (mC : MMod V C) (m : MMod V E)
     (hag : ∀ c, StoresX C c → StoresX E c → mC.1 c = m.1 c) : m.1 n = fun _ => pt := by
   obtain ⟨ci, hf, hk, hprop, hnames⟩ := h
   obtain ⟨-, mpC, -, -, hagC⟩ := mC.2
@@ -329,7 +329,7 @@ variable (V) in
   amalgamate h m hc := by
     obtain ⟨mC, hmC⟩ := amalgamateX h m fun n i i' hn hs hs' => hc i i' n hn hs hs'
     exact ⟨mC, fun i n hn _ hs => hmC n i hn hs⟩
-  ProofIn := ProofInX lim
+  ProofIn := ProofInX
   proof_val h mC m hag := proofInX_val h mC m fun c hc hs => hag c hc hc hs
   ProofBy := ProofByX
   proofBy_val h mC m m' hag hag' := proofByX_val h mC m m' (fun c hc hs => hag c hc hc hs)

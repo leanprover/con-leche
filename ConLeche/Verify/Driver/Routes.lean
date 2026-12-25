@@ -150,7 +150,7 @@ theorem thm_of_status {a : Roots} (ha : a.Trims sp) {y T : Name} (hT : T ∈ R.n
 /-- **A recorded inference holds over the part below its name.** -/
 theorem prop_of_pending {M : Name} (hM : M ∈ R.names) {w : String} {y : Name} {cv : ConstantVal}
     (hmem : (w, y, cv) ∈ (R.cap M).2.1) :
-    TypeIsProp .verified ((R.dev (R.rk M)).part y) cv.type := by
+    TypeIsProp (.verified maxNatSizeDefault) ((R.dev (R.rk M)).part y) cv.type := by
   obtain ⟨-, -, -, -, ⟨fl, hok, hfl⟩, -⟩ := R.cap_facts hM
   have hw := worker_ctx (R.facts M hM)
   exact (typeIsProp_part (m := R.dev (R.rk M))

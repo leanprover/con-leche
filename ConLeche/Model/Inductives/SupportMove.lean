@@ -176,7 +176,7 @@ theorem crestSafe (inputs : ∀ ψ, Rules.RulesInputs m ψ)
     exact (all x hx).2 l hit
   have ⟨_, _, _, rr⟩ := F.crest args hc hj found walk
   have domains := (rr φ σ Y fit space).1
-  have claims := harvestClaims_of_inputs (inputs φ)
+  have claims := harvestClaims_of_inputs (lim := lim) (inputs φ)
   refine ⟨fr, ok, ⟨(claims.infer inf fr τ ok).1, IsTy_of_mem_univ
     (eval_mem_univ_of_infer m.wf claims inf sort fr ok)⟩, fun nz => ?_⟩
   exact teleInCongr domains ((m.lfp_ok D F.stored).1.fieldsOk q ps fit nz Y space c

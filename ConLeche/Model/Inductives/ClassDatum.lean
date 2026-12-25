@@ -270,7 +270,7 @@ theorem majorSpine (scope : ClassGenScoped I.gen.g)
   have f : FitsS (openTele (I.heads M) (I.recAssign ls) ρ₀ σ d (ds.map I.gen.g.binder)) args :=
     (FitsS_of_heq (by rw [List.length_map, len]) indices args).mpr hi
   have ag : ∀ i, i < d → τ i = σ i := fun _ h => setFs_lt args h
-  have claims := hb ▸ harvestClaims_of_inputs inputs
+  have claims := hb ▸ harvestClaims_of_inputs (lim := lim) inputs
   let p := d + ds.length
   have start := prefixCheck (p := p) (Γ := fun _ _ => True) (σ := τ)
     scope claims fit pre (by simp) ag

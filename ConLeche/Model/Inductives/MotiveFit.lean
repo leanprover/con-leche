@@ -132,7 +132,7 @@ theorem Stored.uniqueFields (S : I.Stored) (m : EnvModel V env) (off : OffBase e
     unfold Selected.φ ClassModel.assign
     rw [A.plain (by rw [member]; rfl), Level.substFn_param_self]
   have wd := (S.domains m off (N := I.heads m.M) (fun _ _ => rfl) i l A.φ).1
-  have claim := harvestClaims_of_inputs (S.headInputs m off (S.formersExt m.wf) a ha A.φ)
+  have claim := harvestClaims_of_inputs (lim := lim) (S.headInputs m off (S.formersExt m.wf) a ha A.φ)
   rw [ha] at claim
   exact ⟨rfl, fieldsDetermined a.wf claim (checkConstantVal_closed check) wd.1 opened
     (Verify.openPisAtFvars_length _ op) sorts (by rw [φ]; exact zero)

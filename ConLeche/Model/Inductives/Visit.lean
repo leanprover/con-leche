@@ -205,7 +205,7 @@ theorem field {ts : List PosTree} {n : Nat} {e cur : Expr} {cv : ConstantVal}
     ∀ r ∈ (I.algebra m.M ls xs).fields z.cls j fs, ∀ ys, FitsS r.args ys → P (r.call ys) := by
   intro r hr ys fit
   have valid := T.stored.child T.scope b T.hb T.heads T.fit z j fs branch r hr ys fit
-  have claims := harvestClaims_of_inputs (T.inputs (I.recAssign ls))
+  have claims := harvestClaims_of_inputs (lim := lim) (T.inputs (I.recAssign ls))
   rw [T.ha] at left right small full claims
   exact T.call stack visit valid (fieldRecRead T.scope a.wf claims stack.back stack.scope tele rec hit
     branch name hr fit valid fr left.1 right.1 left.2 right.2 small full stack.growth.edge stack.count I.outerCount)

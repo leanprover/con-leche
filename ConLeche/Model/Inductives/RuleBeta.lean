@@ -289,7 +289,7 @@ rule-less recursors. -/
 theorem RuleAt.denoted (q : I.RuleAt r rl) (b : EnvModel V I.bareEnv) (φ : Name → Nat) :
     WellDenoted b.M φ σ₀ ρ₀ q.gen := by
   have ⟨_, inf⟩ := q.inferred
-  have claims := harvestClaims b.normalize b.normalize_offBase φ
+  have claims := harvestClaims (lim := lim) b.normalize b.normalize_offBase φ
   have ag : AgreeOn I.bareEnv b.normalize.M b.M := fun n hn => (b.normalize_agree n hn).symm
   exact (WD_congr_M ag ρ₀ q.resolved).mp
     (claims.infer inf (frame0_of_closed q.closed q.bound) σ₀

@@ -144,7 +144,7 @@ theorem Stored.indexBound (S : I.Stored) (m : EnvModel V env) (off : OffBase env
   have ⟨fv, t, u, hf, mem, inf, sort, _⟩ := sorts k hk
   rw [List.getElem?_drop, hd, Option.some.injEq] at hf
   subst fv
-  have small := eval_mem_univ_of_infer a.wf (harvestClaims a.normalize a.normalize_offBase _) inf
+  have small := eval_mem_univ_of_infer a.wf (harvestClaims (lim := lim) a.normalize a.normalize_offBase _) inf
       sort frame ok
   have eq : piDom k (piBody I.p.nP I.p.members[i.val].cvT.type) =
       piDom (I.p.nP + k) I.p.members[i.val].cvT.type := by
@@ -255,7 +255,7 @@ theorem Stored.fieldBound (data : I.p.isProp = false) (i : Fin I.p.members.lengt
   rw [List.getElem?_append_right (by rw [len]; omega), len, Nat.add_sub_cancel_left, hf,
     Option.some.injEq] at hd
   subst fv
-  have small := eval_mem_univ_of_infer a.wf (harvestClaims a.normalize a.normalize_offBase ψ) inf
+  have small := eval_mem_univ_of_infer a.wf (harvestClaims (lim := lim) a.normalize a.normalize_offBase ψ) inf
       sort frame ok
   have eq : piDom k (piBody I.p.nP (I.entry i j).1.type) =
       piDom (I.p.nP + k) (I.entry i j).1.type := by

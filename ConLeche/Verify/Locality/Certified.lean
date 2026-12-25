@@ -644,7 +644,7 @@ theorem checkOfListGate_sim (h : CertIn N pins) (c : Name) :
   split
   · rename_i v _ hf
     have hv := hE.value hN hf
-    have rest := checkOfListLoop_sim hx h hc hv (ps := pins) [] [] fun _ h => h
+    have rest := checkOfListLoop_sim (lim := lim) hx h hc hv (ps := pins) [] [] fun _ h => h
     dsimp only
     refine SimR.ite (fun _ => ?_) fun _ => rest
     refine SimR.bind (isDefEq_sim hx 1 ?_ ?_) fun b _ => ?_

@@ -98,7 +98,7 @@ variable {V : Type w} {E : Env} {M : Name → List Nat → V} {φ : Name → Nat
 /-- The harvested claims of a model with the rules tier's inputs. -/
 theorem harvestClaims_of_inputs {b : EnvModel V E} (h : Rules.RulesInputs b φ) : HarvestClaims lim E b.M
     φ := by
-  have sound := Rules.checkSoundAtP5 b h
+  have sound := Rules.checkSoundAtP5 (lim := lim) b h
   exact ⟨sound.2.1, sound.2.2.1, sound.2.2.2.1⟩
 
 end

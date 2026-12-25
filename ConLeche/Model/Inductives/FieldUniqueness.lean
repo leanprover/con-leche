@@ -138,12 +138,12 @@ theorem Stored.outerClass (S : I.Stored) (m : EnvModel V env) (off : OffBase env
     (sort : Level.isEquiv s I.p.resSort = true)
     (check : classFormerTy (pureOps (.verified lim)) (mkFEnv I.headEnv) I.p.formers C = .ok T) :
     ClassSort I A ψ T := by
-  have claim := harvestClaims_of_inputs (S.headInputs m off (S.formersExt m.wf) a ha (A.assign ψ))
+  have claim := harvestClaims_of_inputs (lim := lim) (S.headInputs m off (S.formersExt m.wf) a ha (A.assign ψ))
   rw [ha] at claim
   have ⟨count, _, read⟩ := outsideRead A a ha claim (S.keepPushed I.envFormers I.formersSub) inst
   refine ⟨count, ?_, fun _ hp _ hi => (read.fit hp hi).2.trans (Level.isEquiv_sound sort ψ)⟩
   have inputs := S.headInputs m off (S.prefixExt m.wf I.headLayout (I.headSub.map _)) b hb
-  have claims := harvestClaims_of_inputs (inputs (A.assign ψ))
+  have claims := harvestClaims_of_inputs (lim := lim) (inputs (A.assign ψ))
   rw [hb] at claims
   simp only [classFormerTy, member, mkFEnv_find?] at check
   split at check
