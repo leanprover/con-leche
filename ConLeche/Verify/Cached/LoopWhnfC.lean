@@ -64,29 +64,29 @@ theorem FinalOK.of_reduceNat (henv : EnvWF env) (hE : LoopEnv env) {v : Expr} (h
 /-! ## Outside the loops -/
 
 /-- An operation on literals that the pure `whnf` runs. -/
-theorem _root_.ConLeche.OpenLe.of_reduceNat (henv : EnvWF env) {nv : Option Nat} {e r : Expr}
+theorem _root_.ConLeche.OpenStep.of_reduceNat (henv : EnvWF env) {nv : Option Nat} {e r : Expr}
     (hb : e.looseBVarsBounded 0 = true) (hw : WScoped d e)
     (hc : whnfCore (.verified lim) eager env d e = .ok e)
     (h : reduceNat (.verified lim) (pureFns (.verified lim) eager env) env d e = .ok (some r)) :
-    OpenLe (.verified lim) eager env nv (· = 0) e r := by
+    OpenStep (.verified lim) eager env nv (· = 0) e r := by
   have hr := reduceNat_value h
   have hrb : r.looseBVarsBounded 0 = true := by rcases hr with ⟨l, rfl⟩ | rfl | rfl <;> rfl
   refine .of_closed hb hrb (fun d' _ => by rcases hr with ⟨l, rfl⟩ | rfl | rfl <;> simp [WScoped])
     fun d' hw' args _ ha => ?_
   obtain rfl := List.eq_nil_of_length_eq_zero ha
-  refine .of_reds (.single (.nat ?_ ?_))
+  refine (.single (.nat ?_ ?_))
   · exact (whnfCore_depth_inv henv hw'.to_wscopedB hw.to_wscopedB).trans hc
   · exact (reduceNat_depth_inv henv hw'.to_wscopedB hw.to_wscopedB).trans h
 
 /-- δ outside the loops, for the term alone. -/
-theorem _root_.ConLeche.OpenLe.of_delta (henv : EnvWF env) {nv : Option Nat} {e e₂ : Expr}
+theorem _root_.ConLeche.OpenStep.of_delta (henv : EnvWF env) {nv : Option Nat} {e e₂ : Expr}
     (hb : e.looseBVarsBounded 0 = true) (hw : WScoped d e) (h : unfoldDefinition env e = some e₂)
     (hn : reduceNat (.verified lim) (pureFns (.verified lim) eager env) env d e = .ok none) :
-    OpenLe (.verified lim) eager env nv (· = 0) e e₂ := by
+    OpenStep (.verified lim) eager env nv (· = 0) e e₂ := by
   refine .of_closed hb (unfoldDefinition_looseBVars henv h hb)
     (fun d' hw' => unfoldDefinition_WScoped henv h hw') fun d' hw' args _ ha => ?_
   obtain rfl := List.eq_nil_of_length_eq_zero ha
-  exact .of_reds (.single (.delta h
+  exact (.single (.delta h
     ((reduceNat_depth_inv henv hw'.to_wscopedB hw.to_wscopedB).trans hn)))
 
 /-! ## The loop -/
@@ -165,7 +165,7 @@ theorem whnfLoop_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager e
         obtain ⟨hval, hle⟩ := hN.value r rfl
         have hwr : WScoped 0 r := by rcases hval with ⟨l, rfl⟩ | rfl | rfl <;> simp [WScoped]
         have hr₂ : LRes (.verified lim) eager env (· = 0) e₁ r s₁ s₂ :=
-          .of hN.step hl₁.ok (SpecOK_WScoped hwr 0) (by rw [unspec_WScoped hwr]; exact hle)
+          .of hN.step hl₁.ok (SpecOK_WScoped hwr 0) (by rw [unspec_WScoped hwr]; exact hle.toLe)
         simp only at h
         split at h
         · rename_i hlit
@@ -190,7 +190,7 @@ theorem whnfLoop_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager e
           have hr₂ : LRes (.verified lim) eager env (· = 0) e₁ e₂ s₁ s₃ := by
             refine (LRes.of hst hl₁.ok (hC.2 e₂ rfl).1 ?_).weaken fun _ _ => trivial
             have := (hC.2 e₂ rfl).2
-            rwa [unspec_grow hN.step.le hl₁.ok, hN.step.nv hot] at this
+            rw [unspec_grow hN.step.le hl₁.ok, hN.step.nv hot] at this; exact this.toLe
           obtain ⟨h₅, h₆, h₇, -⟩ := next hr₂ h
           exact ⟨h₅, h₆, h₇.hot (hst.hot hot)⟩
         | none =>
@@ -216,7 +216,7 @@ theorem whnfLoop_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager e
         have hr₂ : LRes (.verified lim) eager env (· = 0) e₁ r s₁ s₂ := by
           refine .of hst₂ hl₁.ok (SpecOK_WScoped hwr 0) ?_
           rw [unspec_cold hot, unspec_WScoped hwr]
-          exact .of_reduceNat henv ho₁ hw₁ hcore hnat
+          exact (OpenStep.of_reduceNat henv ho₁ hw₁ hcore hnat).toLe
         simp only at h
         split at h
         · rename_i hlit
@@ -249,7 +249,7 @@ theorem whnfLoop_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager e
               refine (LRes.of hst hl₁.ok (hC.2 e₂ rfl).1 ?_).weaken fun _ _ => trivial
               have := (hC.2 e₂ rfl).2
               rw [unspec_grow hst₂.le hl₁.ok] at this
-              exact this.nv_closed (by rw [unspec_cold hot]; exact ho₁)
+              exact this.toLe.nv_closed (by rw [unspec_cold hot]; exact ho₁)
             obtain ⟨h₅, h₆, h₇, -⟩ := next hr₂ h
             exact ⟨h₅, h₆, fun hn => absurd (h₇.hot hot₃) hn⟩
           | none =>
@@ -268,7 +268,7 @@ theorem whnfLoop_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager e
             have hr₂ : LRes (.verified lim) eager env (· = 0) e₁ e₂ s₁ s₃ := by
               refine .of hst hl₁.ok (SpecOK_WScoped hwe₂ 0) ?_
               rw [unspec_cold hot, unspec_WScoped hwe₂]
-              exact .of_delta henv ho₁ hw₁ hu.symm hnat
+              exact (OpenStep.of_delta henv ho₁ hw₁ hu.symm hnat).toLe
             obtain ⟨h₅, h₆, -, h₇⟩ := next hr₂ h
             exact ⟨h₅, h₆, fun hn => run_bind.mpr ⟨e₁, s₁, hf₁ hot, run_bind.mpr ⟨none, s₂, h₃,
               run_bind.mpr ⟨some e₂, s₃, h₄, h₇ hn⟩⟩⟩⟩

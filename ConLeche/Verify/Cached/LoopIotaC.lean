@@ -47,10 +47,10 @@ theorem iotaRec_looseBVars (henv : EnvWF env) {e r : Expr}
     exact ha _ (List.getElem_mem _)
 
 /-- A step of the pure ι rule at one depth. -/
-theorem _root_.ConLeche.OpenLe.of_iotaRec (henv : EnvWF env) {nv : Option Nat} {A : Nat → Prop}
+theorem _root_.ConLeche.OpenStep.of_iotaRec (henv : EnvWF env) {nv : Option Nat} {A : Nat → Prop}
     {e r : Expr} (hb : e.looseBVarsBounded 0 = true) (hw : WScoped d e)
     (h : iotaRec (.verified lim) (pureFns (.verified lim) eager env) env d e = .ok (some r)) :
-    OpenLe (.verified lim) eager env nv A e r := by
+    OpenStep (.verified lim) eager env nv A e r := by
   obtain ⟨c, us, cv, mI, rP, isK, rules, major, cj, usj, cvj, cnP, cnF, T, rl, hfn, hfc, hlen, -⟩ :=
     iotaRec_inv h
   have hd : ∀ d', WScoped d' e →
@@ -58,7 +58,7 @@ theorem _root_.ConLeche.OpenLe.of_iotaRec (henv : EnvWF env) {nv : Option Nat} {
     rw [iotaRec_depth_inv henv hw'.to_wscopedB hw.to_wscopedB]; exact h
   exact .of_closed hb (iotaRec_looseBVars henv h hb)
     (fun d' hw' => iotaRec_WScoped henv (shiftClaims henv eager).toScoped (hd d' hw') hw')
-    fun d' hw' args _ _ => .of_reds (.single (.head ((HeadRed.iota (hd d' hw')).mkAppN args)))
+    fun d' hw' args _ _ => (.single (.head ((HeadRed.iota (hd d' hw')).mkAppN args)))
 
 /-! ## The ι step -/
 
@@ -119,7 +119,7 @@ theorem iotaInLoop_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager
     (h : iotaInLoopI .verified (mkFEnv env) r₀ d c us cv mI rP isK rules
       (mkAppN (.const c us) args.toList) args s = .ok (o, s')) :
     LStep (.verified lim) eager env s s' ∧ ∀ red, o = some red →
-      LRes (.verified lim) eager env AnyArgs (mkAppN (.const c us) (args.toList.take (mI + 1))) red s s' := by
+      LProg (.verified lim) eager env (mkAppN (.const c us) (args.toList.take (mI + 1))) red s s' := by
   have hsize : args.size = args.toList.length := by simp
   have hargs : ∀ a ∈ args.toList, LTm s.loops.specs d a := by
     have := he.args hs.loops.fulls
@@ -147,7 +147,7 @@ theorem iotaInLoop_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager
   obtain ⟨hst₁, hv⟩ := prepareInLoop_run henv ih il hs hh (hargs _ hmaj) h₁
   have none₁ : ∀ {o : Option Expr} {s' : CState}, (pure none : CheckCM (Option Expr)) s₁ = .ok (o, s') →
       LStep (.verified lim) eager env s s' ∧ ∀ red, o = some red →
-        LRes (.verified lim) eager env AnyArgs (mkAppN (.const c us) (args.toList.take (mI + 1))) red s s' :=
+        LProg (.verified lim) eager env (mkAppN (.const c us) (args.toList.take (mI + 1))) red s s' :=
     fun h => by obtain ⟨rfl, rfl⟩ := run_pure.mp h; exact ⟨hst₁, fun _ h => nomatch h⟩
   cases v with
   | stuck => exact none₁ h
@@ -202,10 +202,10 @@ theorem iotaInLoop_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager
           have := bounded_of_unspec hst₁.ok.loops.fulls hmok hM
           rw [← mkAppN_getApp major, bounded_mkAppN_iff] at this
           exact this.2 a (List.mem_of_mem_drop ha))
-    refine ⟨hst, he₀.ok.grow hst.le, hred.1, ?_⟩
-    rw [hred.2, unspec_grow hst.le he₀.ok, hu₀]
+    refine .of hst he₀.ok hred.1 ?_
+    rw [hred.2, hu₀]
     have hum := unspec_const hmok hmf
-    have hiota := OpenLe.iota (cfg := (.verified lim)) (eager := eager) (nv := s.loops.natVar) (A := AnyArgs) henv
+    have hiota := OpenStep.iota (cfg := (.verified lim)) (eager := eager) (nv := s.loops.natVar) (A := AnyArgs) henv
       (e := mkAppN (.const c us) ((args.toList.take (mI + 1)).map (unspec s.loops.specs)))
       (m := unspec s₁.loops.specs major) (by rw [getAppFn_mkAppN]; rfl) hc
       (by rw [getAppArgs_mkAppN]; simp [getAppArgs]; omega) hus hpi
@@ -221,7 +221,7 @@ theorem iotaInLoop_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager
           rw [← List.map_drop]
           exact unspec_map_grow hstm.le fun a ha =>
             (SpecOK.head hmok (by rw [hmf]; rfl)).2 a (List.mem_of_mem_drop ha)]
-      exact hiota
+      exact hiota.prog
     all_goals
       have hin : unspec s.loops.specs (spineArg args mI) ∈
           (args.toList.take (mI + 1)).map (unspec s.loops.specs) := by
@@ -259,9 +259,9 @@ theorem iotaInLoop_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager
       refine ⟨hst, ?_⟩
       rintro red rfl
       have hw : WScoped d red := hw
-      refine ⟨hst, he₀.ok.grow hst.le, SpecOK_WScoped hw 0, ?_⟩
-      rw [unspec_WScoped hw, unspec_grow hst₂₃.le he₁.ok]
-      refine .of_iotaRec henv ?_ he₁.ws hi
+      refine .of hst he₀.ok (SpecOK_WScoped hw 0) ?_
+      rw [unspec_WScoped hw, ← unspec_grow hst₁.le he₀.ok]
+      refine (OpenStep.of_iotaRec henv ?_ he₁.ws hi).prog
       refine unspec_bounded hst₁.ok.loops.outs he₁.ok ?_
       have := bounded_mkAppN_iff.mp (isOpen_false.mp ho)
       exact bounded_mkAppN_iff.mpr ⟨rfl, fun a ha => this.2 a (List.mem_of_mem_take ha)⟩

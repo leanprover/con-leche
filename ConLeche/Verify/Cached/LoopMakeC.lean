@@ -453,12 +453,28 @@ theorem specHeadM_run {e : Expr} {o : Option (Nat × SpecRec)} {s s' : CState}
 theorem SpecRec.need_le (sr : SpecRec) : sr.need ≤ sr.majorPos + 1 := by
   unfold SpecRec.need SpecRec.majorPos; split <;> omega
 
+/-- How deep the head of `e` is: the measure that a fold makes smaller. -/
+@[expose] def headSize : Expr → Nat
+  | .app f _ => headSize f + 1
+  | .proj _ _ b => headSize b + 1
+  | _ => 0
+
+theorem headSize_mkAppN : ∀ (as : List Expr) (f : Expr), headSize (mkAppN f as) = headSize f + as.length
+  | [], _ => rfl
+  | a :: as, f => by
+    rw [mkAppN, headSize_mkAppN as, headSize, List.length_cons]; omega
+
+theorem headSize_mkAppN_lt {f g : Expr} (h : headSize f < headSize g) (as : List Expr) :
+    headSize (mkAppN f as) < headSize (mkAppN g as) := by
+  rw [headSize_mkAppN, headSize_mkAppN]; omega
+
 /-- **A folded projection stands for the projection.** -/
 theorem foldProjM_run {sn : Name} {j : Nat} {b : Expr} {o : Option Expr} {s s' : CState}
     (hs : CSOK cfg eager env s) (hE : LoopEnv env) (hb : SpecOK s.loops.specs b 0)
     (h : foldProjM sn j b s = .ok (o, s')) : LStep cfg eager env s s' ∧
       ∀ f, o = some f → SpecOK s'.loops.specs f 0 ∧
-        unspec s'.loops.specs f = .proj sn j (unspec s.loops.specs b) := by
+        unspec s'.loops.specs f = .proj sn j (unspec s.loops.specs b) ∧
+        headSize f < headSize (.proj sn j b) := by
   unfold foldProjM at h
   obtain ⟨o₁, s₁, h₁, h⟩ := run_bind.mp h
   obtain ⟨rfl, hsp⟩ := specHeadM_run h₁
@@ -484,7 +500,12 @@ theorem foldProjM_run {sn : Name} {j : Nat} {b : Expr} {o : Option Expr} {s s' :
       rw [hx]
       have hsp := specConst_spine hget (as := b.getAppArgs)
         (by rw [hlen]; exact SpecRec.need_le _) (fun a h => (ha a h).grow hst.le)
-      refine ⟨hsp.1, ?_⟩
+      refine ⟨hsp.1, ?_, ?_⟩
+      rotate_left
+      · conv => rhs; rw [headSize, ← mkAppN_getApp b]
+        rw [headSize_mkAppN, headSize_mkAppN]
+        show 0 + _ < _
+        omega
       rw [hsp.2, unspec_spec_spine hn hi, unspec_map_grow hst.le ha, SpecRec.term_eq, SpecRec.term_eq]
       have hd : ∀ l : List Expr, l.length = sr.majorPos + 1 → l.drop (sr.majorPos + 1) = [] :=
         fun l hl => List.drop_of_length_le (by omega)

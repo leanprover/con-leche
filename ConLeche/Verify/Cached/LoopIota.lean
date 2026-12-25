@@ -12,8 +12,8 @@ public section
 /-!
 # ι over loose bound variables
 
-The ι step of the loops on a term with loose bound variables (`OpenLe.iota`), and the firing of a
-stored rule that was normalised once (`OpenLe.fire`): the main lemma of the partial evaluation of
+The ι step of the loops on a term with loose bound variables (`OpenStep.iota`), and the firing of a
+stored rule that was normalised once (`OpenStep.fire`): the main lemma of the partial evaluation of
 loops.  A redex whose major premise is known to be prepared to a constructor application reduces as
 the normalised body of the rule at the parameters and the fields.
 -/
@@ -259,7 +259,7 @@ theorem iota_inst (henv : EnvWF env) {e m : Expr} {c cj : Name} {us usj : List L
 
 /-- **An ι step over loose bound variables.**  `hprep`: at every instance, the preparation of the
 major premise answers the instance of `m`. -/
-theorem OpenLe.iota (henv : EnvWF env) {e m : Expr} {c cj : Name} {us usj : List Level}
+theorem OpenStep.iota (henv : EnvWF env) {e m : Expr} {c cj : Name} {us usj : List Level}
     {cv cvj : ConstantVal} {mI rP cnP cnF : Nat} {isK : Bool} {rules : List RecRule} {T : Name}
     {rl : RecRule} (hf : e.getAppFn = .const c us)
     (hc : env.find? c = some (.recInfo cv mI rP isK rules)) (hlen : e.getAppArgs.length = mI + 1)
@@ -274,7 +274,7 @@ theorem OpenLe.iota (henv : EnvWF env) {e m : Expr} {c cj : Name} {us usj : List
     (hrl : rules.find? (fun r' => r'.ctor == cj) = some rl)
     (hml : m.getAppArgs.length = cnP + rl.nfields)
     (hno : iotaNoCert env.find? isK T (recFireLevelCount rl cvj.levelParams) = true) :
-    OpenLe cfg eager env nv A e
+    OpenStep cfg eager env nv A e
       (ruleAt rl c cv.levelParams us (e.getAppArgs.take rP) (m.getAppArgs.drop cnP)) := by
   have hmem := List.mem_of_find?_eq_some hrl
   have hr := RuleClosed.of_mem henv hc hmem

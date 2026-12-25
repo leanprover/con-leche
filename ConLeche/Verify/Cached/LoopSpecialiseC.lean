@@ -163,7 +163,7 @@ theorem specialise_run (hE : LoopEnv env) : ∀ n : Nat,
         cases o with
         | some f =>
           obtain ⟨hok, heq⟩ := hf f rfl
-          exact ⟨hok, by rw [Option.getD_some, heq, hu, hsame.eq]⟩
+          exact ⟨hok, by rw [Option.getD_some, heq.1, hu, hsame.eq]⟩
         | none =>
           refine ⟨hsame.ok.grow hst₂.le, ?_⟩
           rw [Option.getD_none, hu, ← hsame.eq, ← unspec_grow hst₂.le hsame.ok]; rfl

@@ -176,7 +176,7 @@ structure NatOK (lim : Nat) (eager : Bool) (env : Env) (d : Nat) (e : Expr) (o :
     Prop where
   step : LStep (.verified lim) eager env s s'
   value : ∀ r, o = some r → LitOpValue r ∧
-    OpenLe (.verified lim) eager env s.loops.natVar (· = 0) (unspec s.loops.specs e) r
+    OpenStep (.verified lim) eager env s.loops.natVar (· = 0) (unspec s.loops.specs e) r
   exact_ : isOpen e = false →
     reduceNat (.verified lim) (pureFns (.verified lim) eager env) env d (unspec s.loops.specs e) = .ok o
 

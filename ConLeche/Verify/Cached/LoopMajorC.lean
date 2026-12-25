@@ -32,12 +32,12 @@ variable {cfg : CoreConfig} {eager : Bool} {env : Env} {S : Array SpecRec} {d : 
 
 /-! ## Closed terms: one depth is every depth -/
 
-theorem _root_.ConLeche.OpenLe.of_head_at {nv : Option Nat} {A : Nat → Prop}
+theorem _root_.ConLeche.OpenStep.of_head_at {nv : Option Nat} {A : Nat → Prop}
     {t q : Expr} (ht : t.looseBVarsBounded 0 = true) (hq : q.looseBVarsBounded 0 = true)
     (ws : ∀ d, WScoped d t → WScoped d q)
     (h : ∀ d, WScoped d t → HeadRed cfg eager env d t q) :
-    OpenLe cfg eager env nv A t q :=
-  .of_closed ht hq ws fun d' hw' args _ _ => .of_reds (.single (.head ((h d' hw').mkAppN args)))
+    OpenStep cfg eager env nv A t q :=
+  .of_closed ht hq ws fun d' hw' args _ _ => (.single (.head ((h d' hw').mkAppN args)))
 
 /-- An answer of the pure `whnfCore` at one depth. -/
 theorem _root_.ConLeche.OpenLe.of_whnfCore_at (henv : EnvWF env) {nv : Option Nat} {A : Nat → Prop}
@@ -87,6 +87,17 @@ theorem LRes.ltm {A : Nat → Prop} {e v : Expr} {s s' : CState} (h : LRes cfg e
 theorem LRes.refl {A : Nat → Prop} {e : Expr} {s : CState} (hs : CSOK cfg eager env s)
     (he : SpecOK s.loops.specs e 0) : LRes cfg eager env A e e s s :=
   ⟨.refl hs, he, he, .refl _⟩
+
+/-- As `LRes`, with a step on the way. -/
+structure LProg (cfg : CoreConfig) (eager : Bool) (env : Env) (e v : Expr) (s s' : CState) : Prop where
+  res : LRes cfg eager env AnyArgs e v s s'
+  prog : OpenProg cfg eager env s.loops.natVar AnyArgs (unspec s.loops.specs e) (unspec s'.loops.specs v)
+
+theorem LProg.of {e v : Expr} {s s' : CState} (hst : LStep (.verified lim) eager env s s')
+    (he : SpecOK s.loops.specs e 0) (hv : SpecOK s'.loops.specs v 0)
+    (hle : OpenProg (.verified lim) eager env s.loops.natVar AnyArgs (unspec s.loops.specs e) (unspec s'.loops.specs v)) :
+    LProg (.verified lim) eager env e v s s' :=
+  ⟨⟨hst, he.grow hst.le, hv, by rw [unspec_grow hst.le he]; exact hle.toLe⟩, hle⟩
 
 /-- **The hypothesis on the loop's entry points one level down.**  `whnfCore` also runs before a
 recursor is specialised, on closed terms alone, and does what it does outside the loop if none is. -/
