@@ -115,7 +115,7 @@ theorem modular_sees_graph (V : Type w) [SetTheory V]
   obtain ⟨C, rk, good, hroots, edges, inj, hhdr⟩ :=
     Graph.checkGraphG_ok rfl (fun _ h => h) (fun _ _ h => by simp at h) hg
   replace good := fun e he => (good e he).plain
-  refine closure_sees_isModel V (pins := natOpPinSets) C rk good edges inj
+  refine closure_sees_isModel (lim := lim) V (pins := natOpPinSets) C rk good edges inj
     (fun M hM => ?_) (hroots r List.mem_cons_self)
   obtain ⟨e, he, rfl⟩ := List.mem_map.1 hM
   obtain ⟨root', hp, _, _, hw⟩ := hwork e.1 (hhdr e he)

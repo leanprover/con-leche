@@ -501,7 +501,7 @@ built-in constants, which the preparation adds to both, may be left out (of `S` 
 theorem isModelOfSolved_part (V : Type w) [SetTheory V] {pins : List NatOpPinSet}
     {dsS ds rs : List Declaration} {envS E : Env}
     (solution : Model.RuledRun lim pins dsS envS) (hrs : rs = ds.map Cached.sideRecord)
-    (challenge : Model.Solution.RuledChallenge pins
+    (challenge : Model.Solution.RuledChallenge lim pins
       ⟨mkFEnv envS, Cached.recordMates rs.toArray⟩ rs E)
     {S C : Declaration → Prop}
     (hS : ∀ d, S d → d ∈ dsS) (outS : ∀ d ∈ dsS, ¬ S d → ∃ n ∈ d.names, n ∈ builtinNames)

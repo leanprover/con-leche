@@ -101,7 +101,7 @@ lookup (see the module docstring), with imports added at some modules (a compare
 solution, task #619): what a module sees with them (`SeesX`) is valued as its seen module values
 it. -/
 theorem sees_isModel (V : Type w) [SetTheory V]
-    (R : Run pins sp fs)
+    (R : Run lim pins sp fs)
     (hl : ∀ M, R.look M = sp) :
     ∃ model : Name → (Name → List Nat → V),
       (∀ M ∈ R.names, IsModel V (model M) (moduleConstants sp fs M)) ∧
