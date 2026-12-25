@@ -30,6 +30,16 @@ theorem CheckCM.admissible_triple {α : Type} (s₀ : CState) (Q : α → CState
     admissible_apply (fun _ (c : CheckM (α × CState)) => c = .ok (v, s') → Q v s') s₀
       (CheckM.admissible_eq_ok _ _)
 
+/-- … with the exception post of the simulation, `FailsOnly False`. -/
+theorem CheckCM.admissible_triple_sound {α : Type} (s₀ : CState) (Q : α → CState → Prop) :
+    admissible (fun c : CheckCM α =>
+      ⦃fun s => s = s₀⦄ c ⦃fun v s' => Q v s'; FailsOnly False⦄) := by
+  have : (fun c : CheckCM α => ⦃fun s => s = s₀⦄ c ⦃fun v s' => Q v s'; FailsOnly False⦄) =
+      fun c => ⦃fun s => s = s₀⦄ c ⦃fun v s' => Q v s'; ⊤⦄ :=
+    funext fun _ => by rw [failsOnly_false]
+  rw [this]
+  exact CheckCM.admissible_triple s₀ Q
+
 /-- What one run that answers implies is admissible in the program. -/
 theorem CheckCM.admissible_run {α : Type} (s : CState) (y : α × CState) (Q : Prop) :
     admissible (fun c : CheckCM α => c s = .ok y → Q) :=
