@@ -3,6 +3,7 @@ module
 import ConLeche.Verify.Cached.Admissible
 public import ConLeche.Verify.Cached.BinderLoopC
 import ConLeche.Verify.BetaSpine
+public import ConLeche.Verify.InferAnswers
 import ConLeche.Verify.Cached.IndWalksC
 import ConLeche.Verify.LooseBVar
 public import ConLeche.Verify.ProjGuard
@@ -1011,40 +1012,6 @@ theorem wscoped_typeAt (henv : EnvWF env) {T : Name} {i : Nat} {entry : ProjEntr
     (hpe : Expr.WScoped d pe) : Expr.WScoped d (entry.typeAt us targs pe) :=
   projEntry_typeAt_WScoped henv hf us hlen hargs hpe
 
-/-- The cached spine walk's answer is the chained application clause's
-(`inferSpine_sound_body`). -/
-theorem inferBody_app {d : Nat} {g a tf v : Expr}
-    (h₁ : (pureFns cfg eager env).infer d (Expr.app g a).getAppFn = .ok tf)
-    (h₂ : inferSpine (pureFns cfg eager env) d tf [] (Expr.app g a).getAppArgs = .ok v) :
-    inferBody cfg (pureFns cfg eager env) env d (.app g a) = .ok v := by
-  exact inferSpine_sound_body d g a v (by rw [h₁]; exact h₂)
-grind_pattern [conleche_grind] inferBody_app =>
-  inferSpine (pureFns cfg eager env) d tf [] (Expr.app g a).getAppArgs, @Except.ok CheckError Expr v,
-  inferBody cfg (pureFns cfg eager env) env d (.app g a)
-
-/-- The ∀-telescope loop against `inferBody`'s ∀ tail, as a triple. -/
-theorem inferPisC_tail_spec (ih : SSimCSound cfg eager env r₀) {d fuel : Nat} {b ty : Expr} {u : Level}
-    {s₀ : CState} (hs : CSOK cfg eager env s₀) (hwty : Expr.WScoped d ty)
-    (hwb : Expr.WScoped d b) :
-    ⦃fun s => s = s₀⦄ inferPisI r₀ false d fuel b 1 #[.fvar d ty] [u]
-    ⦃fun r s' => CSOK cfg eager env s' ∧
-      (do
-        let v ← ensureSort (pureFns cfg eager env) env (d + 1)
-          (← (pureFns cfg eager env).infer (d + 1) (b.instantiate1 (.fvar d ty)))
-        pure (Expr.sort (.imax u v))) = .ok r ∧ Expr.WScoped d r; ⊤⦄ :=
-  (inferPisC_tail_sim ih hs rfl rfl rfl hwty hwb).triple relEC_inv
-
-/-- The λ-telescope loop against `inferBody`'s λ tail, as a triple. -/
-theorem inferLamsC_tail_spec (ih : SSimCSound cfg eager env r₀) (henv : EnvWF env) {d fuel : Nat}
-    {b ty : Expr} {s₀ : CState} (hs : CSOK cfg eager env s₀) (hwty : Expr.WScoped d ty)
-    (hwb : Expr.WScoped d b) :
-    ⦃fun s => s = s₀⦄ inferLamsI r₀ false d fuel b 1 #[.fvar d ty] [ty]
-    ⦃fun r s' => CSOK cfg eager env s' ∧
-      (do
-        let bt ← (pureFns cfg eager env).infer (d + 1) (b.instantiate1 (.fvar d ty))
-        pure (Expr.forallE ty (bt.abstract1 d))) = .ok r ∧ Expr.WScoped d r; ⊤⦄ :=
-  (inferLamsC_tail_sim ih henv hs rfl rfl rfl hwty hwb).triple relEC_inv
-
 /-- The rows of a projection's guard simulate their pure original. -/
 theorem checkGuardRowsC_spec (ih : SSimC Tot cfg eager env G r₀) (guardSort : Level) :
     ∀ {rows : List (Nat × Expr)} {s₀ : CState}, CSOK cfg eager env s₀ → GuardRowsWS rows →
@@ -1407,41 +1374,40 @@ theorem checkProjGuardC_specIO (ih : SSimC Tot cfg eager env G r₀) (henv : Env
         (CoreFns.ioView G).whnf env entry us = .ok v; FailsOnly Tot⦄ :=
   checkProjGuardC_spec ih henv hs hG
 
-/-- The cached inference body simulates the specification body; the
-application clause through the spine walk and `inferSpine_sound_body`. -/
+/-- The cached inference body runs the specification body with its loops. -/
+theorem inferBodyWC_spec (ih : SSimC Tot cfg eager env G r₀) (henv : EnvWF env) {s₀ : CState}
+    {d : Nat} {i : Expr} (hs : CSOK cfg eager env s₀) (hw : Expr.WScoped d i)
+    (hG : Tot → Answers (inferBodyW cfg G env peelFuel d i)) :
+    ⦃fun s => s = s₀⦄ inferBodyI (mkFEnv env) r₀ false d i
+    ⦃fun v s' => CSOK cfg eager env s' ∧ inferBodyW cfg G env peelFuel d i = .ok v;
+      FailsOnly Tot⦄ := by
+  sym only [conleche_grind, inferBodyW, inferBody, mkFEnv_natLit, mkFEnv_strLit, strTableOkF_eq,
+      mkFEnv_byteLit, byteTableOkF_eq, mkFEnv_findProj?, constTyOf, ProjEntry.typeAtI_eq,
+      toListRev_empty, toListRev_singleton, Expr.instantiateList_nil, instList_single,
+      Option.isSome_some, EnvWF.constTy_closed henv, wscoped_typeAt henv] =>
+    vcgen [inferBodyI.eq_def, peelFuelM, maxNatSizeM, inst1M_eq, ih.infer, ih.whnf,
+      ih.defeq, ensureSortC_spec ih, constTyAtM_spec (env := env), inferSpineC_spec ih,
+      inferPisC_spec ih, inferLamsC_spec ih, checkProjGuardC_spec ih henv] <;> finish
+
+/-- The cached inference body simulates the specification body. -/
 theorem inferBodyC_spec (ih : SSimCSound cfg eager env r₀) (henv : EnvWF env) :
     BodySpec cfg eager env (inferBodyI (mkFEnv env) r₀ false)
       (inferBody cfg (pureFns cfg eager env) env) := by
   intro s₀ d i hs hw
-  sym only [conleche_grind, inferBody, mkFEnv_natLit, mkFEnv_strLit, strTableOkF_eq, mkFEnv_byteLit, byteTableOkF_eq,
-      mkFEnv_findProj?, constTyOf, ProjEntry.typeAtI_eq,
-      toListRev_empty, Option.isSome_some, EnvWF.constTy_closed henv, wscoped_typeAt henv] =>
-    vcgen [inferBodyI.eq_def, peelFuelM, maxNatSizeM, inst1M_eq, ih.infer, ih.whnf,
-      ih.defeq, ensureSortC_spec ih, constTyAtM_spec (env := env), inferSpineC_spec ih,
-      inferPisC_tail_spec ih, inferLamsC_tail_spec ih henv, checkProjGuardC_spec ih henv] <;> finish
+  refine triple_iff_run.mpr fun v s' h => ?_
+  obtain ⟨hs', hv⟩ := run_spec (inferBodyWC_spec ih henv hs hw False.elim) h
+  have hv := inferBodyW_sound hv
+  exact ⟨hs', hv, inferTypeCore_WScoped henv ((inferTypeCore_unfold env d i).trans hv) hw⟩
 
-/-- The cached io spine walk's answer is the io application clause's
-(`inferSpineIO_sound_body`). -/
-theorem inferBodyIO_app {d : Nat} {g a tf v : Expr}
-    (h₁ : (pureFns cfg eager env).inferIO d (Expr.app g a).getAppFn = .ok tf)
-    (h₂ : inferSpineIO (pureFns cfg eager env) d tf [] (Expr.app g a).getAppArgs = .ok v) :
-    inferBodyIO cfg (CoreFns.ioView (pureFns cfg eager env)) env d (.app g a) = .ok v := by
-  exact inferSpineIO_sound_body d g a v (by rw [h₁]; exact h₂)
-grind_pattern [conleche_grind] inferBodyIO_app =>
-  inferSpineIO (pureFns cfg eager env) d tf [] (Expr.app g a).getAppArgs, @Except.ok CheckError Expr v,
-  inferBodyIO cfg (CoreFns.ioView (pureFns cfg eager env)) env d (.app g a)
-
-/-- The io inference body's walk (task #172 B4).  The leaf and `proj`
-arms are `inferBodyI`'s at the io view; the binder and `letE` arms are
-the io lane's own chained clauses; the application arm is the io spine
-walk (`inferSpineIOI`, no argument check) with
-`inferSpineIO_sound_body`. -/
-theorem inferBodyIOC_spec (ih : SSimCSound cfg eager env r₀) (henv : EnvWF env) :
-    BodySpec cfg eager env
-      (inferBodyIOI (mkFEnv env) r₀)
-      (inferBodyIO cfg (CoreFns.ioView (pureFns cfg eager env)) env) := by
-  intro s₀ d i hs hw
-  sym only [conleche_grind, inferBodyIO, CoreFns.ioView_infer, CoreFns.ioView_whnf,
+/-- The io inference body (task #172 B4) runs the specification body with its loop.  The leaf and
+`proj` arms are `inferBodyI`'s at the io view, the application arm is the io spine walk
+(`inferSpineIOI`, no argument check). -/
+theorem inferBodyIOWC_spec (ih : SSimC Tot cfg eager env G r₀) (henv : EnvWF env) {s₀ : CState}
+    {d : Nat} {i : Expr} (hs : CSOK cfg eager env s₀) (hw : Expr.WScoped d i)
+    (hG : Tot → Answers (inferBodyIOW cfg G env d i)) :
+    ⦃fun s => s = s₀⦄ inferBodyIOI (mkFEnv env) r₀ d i
+    ⦃fun v s' => CSOK cfg eager env s' ∧ inferBodyIOW cfg G env d i = .ok v; FailsOnly Tot⦄ := by
+  sym only [conleche_grind, inferBodyIOW, inferBodyIO, CoreFns.ioView_infer, CoreFns.ioView_whnf,
       mkFEnv_natLit, mkFEnv_strLit, strTableOkF_eq, mkFEnv_byteLit, byteTableOkF_eq, mkFEnv_findProj?, constTyOf,
       ProjEntry.typeAtI_eq, toListRev_empty, Option.isSome_some,
       EnvWF.constTy_closed henv, wscoped_typeAt henv] =>
@@ -1449,6 +1415,17 @@ theorem inferBodyIOC_spec (ih : SSimCSound cfg eager env r₀) (henv : EnvWF env
       ensureSortIOC_spec ih, inst1M_eq, ih.inferIO, ih.whnf,
       constTyAtM_spec (env := env), inferSpineIOC_spec ih, checkProjGuardC_specIO ih henv] <;>
         finish
+
+/-- The io inference body simulates the specification body. -/
+theorem inferBodyIOC_spec (ih : SSimCSound cfg eager env r₀) (henv : EnvWF env) :
+    BodySpec cfg eager env
+      (inferBodyIOI (mkFEnv env) r₀)
+      (inferBodyIO cfg (CoreFns.ioView (pureFns cfg eager env)) env) := by
+  intro s₀ d i hs hw
+  refine triple_iff_run.mpr fun v s' h => ?_
+  obtain ⟨hs', hv⟩ := run_spec (inferBodyIOWC_spec ih henv hs hw False.elim) h
+  have hv := inferBodyIOW_sound hv
+  exact ⟨hs', hv, inferTypeIO_WScoped henv ((inferTypeIO_unfold env d i).trans hv) hw⟩
 
 end Walks3
 

@@ -223,6 +223,212 @@ theorem pisAnswer_of_body {G' : CoreFns} (hle : G' ⊑ G)
     · rw [inferPis_succ_ne_pi _ (fun dom b h => hl ⟨dom, b, h⟩)]
       exact inferPisLeaf_ok he hv hm ht
 
+/-! ## The bodies, loop by loop -/
+
+/-- `inferBody` with its loops: an application by the walk along its spine, a telescope by its loop
+(`fuel` is the loop's peel budget). -/
+@[expose] def inferBodyW (cfg : CoreConfig) (G : CoreFns) (env : Env) (fuel d : Nat) :
+    Expr → CheckM Expr
+  | .app f a => do
+    let tf ← G.infer d (Expr.app f a).getAppFn
+    inferSpine G d tf [] (Expr.app f a).getAppArgs
+  | .lam ty b => do
+    let tty ← G.infer d ty
+    match ← G.whnf d tty with
+    | .sort _ => inferLams G d fuel b 1 [.fvar d ty] [ty]
+    | _ => throw (.invalid "expected a sort")
+  | .forallE ty b => do
+    let tty ← G.infer d ty
+    match ← G.whnf d tty with
+    | .sort u => inferPis G d fuel b 1 [.fvar d ty] [u]
+    | _ => throw (.invalid "expected a sort")
+  | e => inferBody cfg G env d e
+
+/-- What `infer`'s answers over `G` are, for the loops. -/
+structure InferOK (G : CoreFns) (d : Nat) (e t : Expr) : Prop where
+  infers : Infers G d e t
+  lams : LamsAnswer G d e
+  pis : PisAnswer G d e t
+
+/-- **Where `infer`'s body answers, so does the body with its loops.** -/
+theorem inferBodyW_answers (hpi : PiWhnf G) {G' : CoreFns} (hle : G' ⊑ G)
+    (hG' : ∀ {d e t}, G'.infer d e = .ok t → InferOK G d e t) {fuel : Nat} {e t : Expr}
+    (h : inferBody cfg G' env d e = .ok t) : ∃ r, inferBodyW cfg G env fuel d e = .ok r := by
+  have other : ∃ r, inferBody cfg G env d e = .ok r :=
+    ⟨t, ok_of_le (inferBody.record_monotone _ cfg _ idMono env d e _ _ hle) h⟩
+  cases e with
+  | app f a => exact (infers_app hpi hle (fun h => (hG' h).infers) h).walks
+  | lam ty b =>
+    simp only [inferBody] at h
+    obtain ⟨tty, htty, h⟩ := bind_ok h
+    obtain ⟨w, hw, h⟩ := bind_ok h
+    cases w with
+    | sort u =>
+      obtain ⟨bt, hbt, -⟩ := bind_ok h
+      have htty : G.infer d ty = _ := ok_of_le (CoreFns.monotone_infer_app _ idMono _ _ _ _ hle) htty
+      have hw : G.whnf d tty = _ := ok_of_le (CoreFns.monotone_whnf_app _ idMono _ _ _ _ hle) hw
+      simp only [inferBodyW, htty, hw, ok_bind]
+      exact (hG' hbt).lams d 1 fuel b _ _ rfl (instList_single ..)
+    | _ => exact nomatch h
+  | forallE ty b =>
+    simp only [inferBody] at h
+    obtain ⟨tty, htty, h⟩ := bind_ok h
+    obtain ⟨w, hw, h⟩ := bind_ok h
+    cases w with
+    | sort u =>
+      obtain ⟨bt, hbt, h⟩ := bind_ok h
+      obtain ⟨v', hv', -⟩ := bind_ok h
+      have htty : G.infer d ty = _ := ok_of_le (CoreFns.monotone_infer_app _ idMono _ _ _ _ hle) htty
+      have hw : G.whnf d tty = _ := ok_of_le (CoreFns.monotone_whnf_app _ idMono _ _ _ _ hle) hw
+      simp only [inferBodyW, htty, hw, ok_bind]
+      refine (hG' hbt).pis ?_ d 1 fuel b _ _ rfl (instList_single ..)
+      unfold ensureSort at hv'
+      obtain ⟨x, hx, hv'⟩ := bind_ok hv'
+      cases x with
+      | sort v => exact ⟨v, ok_of_le (CoreFns.monotone_whnf_app _ idMono _ _ _ _ hle) hx⟩
+      | _ => exact nomatch hv'
+    | _ => exact nomatch h
+  | _ => exact other
+
+/-- **An answer of `infer`'s body is one for the loops**, where `infer` itself answers. -/
+theorem inferOK_of_body (hpi : PiWhnf G) {G' : CoreFns} (hle : G' ⊑ G)
+    (hG' : ∀ {d e t}, G'.infer d e = .ok t → InferOK G d e t) {e t : Expr}
+    (h : inferBody cfg G' env d e = .ok t) (he : G.infer d e = .ok t) : InferOK G d e t := by
+  refine ⟨?_, lamsAnswer_of_body hle (fun h => (hG' h).lams) he h,
+    pisAnswer_of_body hle (fun h => (hG' h).pis) he h⟩
+  by_cases ha : ∃ f a, e = Expr.app f a
+  · obtain ⟨f, a, rfl⟩ := ha
+    exact infers_app hpi hle (fun h => (hG' h).infers) h
+  · have hh : e.getAppFn = e ∧ e.getAppArgs = [] := by
+      cases e with
+      | app f a => exact absurd ⟨f, a, rfl⟩ ha
+      | _ => exact ⟨rfl, rfl⟩
+    exact ⟨t, by rw [hh.1]; exact he, fun args h => by rw [hh.2]; exact h⟩
+
+/-- **The body with its loops answers what `infer`'s body does**, over the pure core. -/
+theorem inferBodyW_sound {eager : Bool} {fuel : Nat} {e t : Expr}
+    (h : inferBodyW cfg (pureFns cfg eager env) env fuel d e = .ok t) :
+    inferBody cfg (pureFns cfg eager env) env d e = .ok t := by
+  cases e with
+  | app f a => exact inferSpine_sound_body d f a t h
+  | lam ty b =>
+    simp only [inferBodyW] at h
+    obtain ⟨tty, htty, h⟩ := bind_ok h
+    obtain ⟨w, hw, h⟩ := bind_ok h
+    cases w with
+    | sort u =>
+      simp only [inferBody, htty, hw, ok_bind]
+      have := inferLams_sound fuel b 1 [.fvar d ty] [ty] t rfl h
+      rw [instList_single] at this
+      exact this
+    | _ => exact nomatch h
+  | forallE ty b =>
+    simp only [inferBodyW] at h
+    obtain ⟨tty, htty, h⟩ := bind_ok h
+    obtain ⟨w, hw, h⟩ := bind_ok h
+    cases w with
+    | sort u =>
+      simp only [inferBody, htty, hw, ok_bind]
+      have := inferPis_sound fuel b 1 [.fvar d ty] [u] t rfl (Nat.le_refl 1) h
+      rw [instList_single] at this
+      exact this
+    | _ => exact nomatch h
+  | _ => exact h
+
+/-! ## The io grade -/
+
+/-- Pending arguments substituted now or later: the io walk is the same. -/
+theorem inferSpineIO_inst (hpi : PiWhnf G) : ∀ (args : List Expr) (t : Expr) (acc : List Expr),
+    inferSpineIO G d (t.instantiateList acc) [] args = inferSpineIO G d t acc args
+  | [], t, acc => by rw [inferSpineIO_nil, inferSpineIO_nil, instantiateList_nil]
+  | a :: rest, t, acc => by
+    by_cases ht : ∃ dom b, t = Expr.forallE dom b
+    · obtain ⟨dom, b, rfl⟩ := ht
+      rw [instList_forallE, inferSpineIO_pi, inferSpineIO_pi]
+      unfold inferSpineIOPi
+      rw [← inferSpineIO_inst hpi rest (b.instantiateList acc 1) [a],
+        instList_single, ← instList_cons0, inferSpineIO_inst hpi rest b (a :: acc)]
+    · rw [inferSpineIO_ne_pi _ _ (fun dom b h => ht ⟨dom, b, h⟩)]
+      by_cases hi : ∃ dom b, t.instantiateList acc = Expr.forallE dom b
+      · obtain ⟨dom, b, hi⟩ := hi
+        rw [hi, inferSpineIO_pi, inferSpineIOWhnf, hi, hpi, ok_bind]
+        rfl
+      · rw [inferSpineIO_ne_pi _ _ (fun dom b h => hi ⟨dom, b, h⟩)]
+        simp only [inferSpineIOWhnf, instantiateList_nil]
+
+/-- `Infers` at the io grade. -/
+@[expose] def InfersIO (G : CoreFns) (d : Nat) (e t : Expr) : Prop :=
+  ∃ th, G.inferIO d e.getAppFn = .ok th ∧
+    ∀ args, (∃ r, inferSpineIO G d t [] args = .ok r) →
+      ∃ r, inferSpineIO G d th [] (e.getAppArgs ++ args) = .ok r
+
+/-- `inferBodyIO` with its loop. -/
+@[expose] def inferBodyIOW (cfg : CoreConfig) (G : CoreFns) (env : Env) (d : Nat) :
+    Expr → CheckM Expr
+  | .app f a => do
+    let tf ← G.inferIO d (Expr.app f a).getAppFn
+    inferSpineIO G d tf [] (Expr.app f a).getAppArgs
+  | e => inferBodyIO cfg G.ioView env d e
+
+theorem infersIO_app (hpi : PiWhnf G) {G' : CoreFns} (hle : G' ⊑ G)
+    (hG' : ∀ {d e t}, G'.inferIO d e = .ok t → InfersIO G d e t) {f a t : Expr}
+    (h : inferBodyIO cfg G'.ioView env d (.app f a) = .ok t) : InfersIO G d (.app f a) t := by
+  simp only [inferBodyIO] at h
+  obtain ⟨tf, hf, h⟩ := bind_ok h
+  obtain ⟨w, hw, h⟩ := bind_ok h
+  obtain ⟨th, hth, hs⟩ := hG' hf
+  cases w with
+  | forallE dom body =>
+    cases h
+    have hw : G.whnf d tf = _ := ok_of_le (CoreFns.monotone_whnf_app _ idMono d tf _ _ hle) hw
+    refine ⟨th, hth, fun args ⟨r, hr⟩ => ?_⟩
+    rw [getAppArgs, List.append_assoc]
+    refine hs (a :: args) ⟨r, ?_⟩
+    rw [← instList_single, inferSpineIO_inst hpi] at hr
+    by_cases hp : ∃ dom b, tf = Expr.forallE dom b
+    · obtain ⟨dom', b', rfl⟩ := hp
+      rw [hpi] at hw
+      cases hw
+      rw [inferSpineIO_pi]; exact hr
+    · rw [inferSpineIO_ne_pi _ _ (fun dom b h => hp ⟨dom, b, h⟩)]
+      simp only [inferSpineIOWhnf, instantiateList_nil, hw, ok_bind]
+      exact hr
+  | _ => exact nomatch h
+
+theorem inferBodyIOW_answers (hpi : PiWhnf G) {G' : CoreFns} (hle : G' ⊑ G)
+    (hG' : ∀ {d e t}, G'.inferIO d e = .ok t → InfersIO G d e t) {e t : Expr}
+    (h : inferBodyIO cfg G'.ioView env d e = .ok t) : ∃ r, inferBodyIOW cfg G env d e = .ok r := by
+  have other : ∃ r, inferBodyIO cfg G.ioView env d e = .ok r :=
+    ⟨t, ok_of_le (inferBodyIO.record_monotone _ cfg _ (CoreFns.monotone_ioView _ idMono) env d e
+      _ _ hle) h⟩
+  cases e with
+  | app f a =>
+    obtain ⟨th, hth, hs⟩ := infersIO_app hpi hle hG' h
+    obtain ⟨r, hr⟩ := hs [] ⟨_, inferSpineIO_nil ..⟩
+    rw [List.append_nil] at hr
+    exact ⟨r, by simp only [inferBodyIOW, hth, ok_bind, hr]⟩
+  | _ => exact other
+
+theorem infersIO_of_body (hpi : PiWhnf G) {G' : CoreFns} (hle : G' ⊑ G)
+    (hG' : ∀ {d e t}, G'.inferIO d e = .ok t → InfersIO G d e t) {e t : Expr}
+    (h : inferBodyIO cfg G'.ioView env d e = .ok t) (he : G.inferIO d e = .ok t) :
+    InfersIO G d e t := by
+  by_cases ha : ∃ f a, e = Expr.app f a
+  · obtain ⟨f, a, rfl⟩ := ha
+    exact infersIO_app hpi hle hG' h
+  · have hh : e.getAppFn = e ∧ e.getAppArgs = [] := by
+      cases e with
+      | app f a => exact absurd ⟨f, a, rfl⟩ ha
+      | _ => exact ⟨rfl, rfl⟩
+    exact ⟨t, by rw [hh.1]; exact he, fun args h => by rw [hh.2]; exact h⟩
+
+theorem inferBodyIOW_sound {eager : Bool} {e t : Expr}
+    (h : inferBodyIOW cfg (pureFns cfg eager env) env d e = .ok t) :
+    inferBodyIO cfg (pureFns cfg eager env).ioView env d e = .ok t := by
+  cases e with
+  | app f a => exact inferSpineIO_sound_body d f a t h
+  | _ => exact h
+
 end
 
 end ConLeche
