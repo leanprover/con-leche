@@ -51,4 +51,13 @@ solution's declarations `dsS` justifying its axioms.  The solution itself is not
 def checkChallengePure (dsS ds : List Declaration) : CheckM Env :=
   checkDeclsPureWith cfg pins ds (some (streamEnv dsS (allowAxioms := cfg.allowAxioms)))
 
+/-- **An accepting run over declarations**, from any environment: a chain of accepting checks, with a
+solution or none.  In the verified mode and without a solution it is a `PureRun`
+(`checkRun_none`, `ConLeche/Verify/CheckDecls.lean`). -/
+inductive CheckRun (S : Option Solution) : List Declaration → Env → Env → Prop where
+  | nil (E : Env) : CheckRun S [] E E
+  | cons {d : Declaration} {ds : List Declaration} {E E₁ E' : Env}
+      (h : checkRecord cfg pins S E d = .ok E₁) (rest : CheckRun S ds E₁ E') :
+      CheckRun S (d :: ds) E E'
+
 end ConLeche

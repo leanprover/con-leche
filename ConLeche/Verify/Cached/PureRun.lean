@@ -6,7 +6,7 @@ import ConLeche.Cached.Decls
 public import ConLeche.Verify.Cached.Scoped
 public import ConLeche.Verify.Inductives.IotaRead
 import ConLeche.Semantics.Bridge.Sound
-import ConLeche.Semantics.DeclWF
+public import ConLeche.Semantics.DeclWF
 import ConLeche.Verify.Cached.BridgeC
 import ConLeche.Verify.Cached.BlockPushes
 import ConLeche.Verify.Extend.Inversions
@@ -575,14 +575,6 @@ theorem _root_.ConLeche.PureRun.chain {ds : List Declaration} {E₀ E E' : Env} 
     obtain ⟨hnd, hfr⟩ := checkDecl_fresh hs
     rw [checkDecl_pushes hs] at ih
     exact ih (pushChain_step hp hnd hfr)
-
-/-- **A run keeps the environment well formed.** -/
-theorem _root_.ConLeche.PureRun.envWF {ds : List Declaration} {E E' : Env} (h : PureRun lim allow pins ds E E')
-    (hw : EnvWF E) : EnvWF E' := by
-  induction h with
-  | nil => exact hw
-  | cons hs _ ih =>
-    exact ih (checkDecl_envWF hw hs)
 
 /-- **A run keeps the environment read-scoped.** -/
 theorem _root_.ConLeche.PureRun.scoped {ds : List Declaration} {E E' : Env} (h : PureRun lim allow pins ds E E')

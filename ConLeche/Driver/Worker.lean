@@ -40,7 +40,7 @@ Exit 0 needs every phase; a failure's exit code is its error's (`CheckError.exit
 
 namespace ConLeche.Driver
 
-open ConLeche.Cached (recordReads needsGo NeedsSt litNeeds)
+open ConLeche.Cached (recordReads needsGo NeedsSt)
 
 open ConLeche ConLeche.Frontend.Olean
 
@@ -173,7 +173,7 @@ loaded one renamed: it is checked, so its level parameters are all among its nam
 def sameDefUpToLevels (c c' : ConstantInfo) : Bool :=
   let ps := c.toConstantVal.levelParams
   let ps' := c'.toConstantVal.levelParams
-  if ps == ps' then c.beqP c' else Cached.levelsRenaming ps ps' && (c'.atLpsC ps).beqP c
+  if ps == ps' then c.beqP c' else levelsRenaming ps ps' && (c'.atLpsC ps).beqP c
 
 /-- **Two blocks, the same record.** -/
 def copyRecEq : Declaration → Declaration → Bool

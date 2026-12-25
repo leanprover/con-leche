@@ -3,6 +3,8 @@ module
 public import ConLeche.Semantics.Bridge.Sound
 import ConLeche.Semantics.Inductives.DeclBlockWF
 public import ConLeche.Cached.Decls
+public import ConLeche.Kernel.CheckDecls
+import ConLeche.Verify.CheckDecls
 import ConLeche.Verify.Cached.BridgeC
 import ConLeche.Verify.Cached.JustifyBridge
 import ConLeche.Verify.Cached.DeclPushes
@@ -324,30 +326,22 @@ theorem EnvWF.empty : EnvWF Env.empty :=
   ⟨fun _ hc => (nomatch hc), fun _ hc => (nomatch hc), fun _ ht => (nomatch ht),
     fun _ hc => (nomatch hc), fun _ hc => (nomatch hc), fun _ hc => (nomatch hc)⟩
 
-/-- **The pure fold keeps the environment well formed**, from any well-formed start. -/
-theorem foldlM_checkDecl_envWF :
-    ∀ (ds : List Declaration) {env env' : Env}, EnvWF env →
-      ds.foldlM (checkDecl (.verified lim) (pureOps (.verified lim)) allow pins) env = .ok env' → EnvWF env'
-  | [], _, _, henv, h => by
-    simp only [List.foldlM, pure, Except.pure, Except.ok.injEq] at h
-    exact h ▸ henv
-  | d :: ds, env, _, henv, h => by
-    simp only [List.foldlM, Bind.bind, Except.bind] at h
-    cases hd : checkDecl (.verified lim) (pureOps (.verified lim)) allow pins env d with
-    | error e => rw [hd] at h; exact nomatch h
-    | ok env1 =>
-      rw [hd] at h
-      exact foldlM_checkDecl_envWF ds (checkDecl_envWF henv hd) h
+/-- **An accepting run keeps the environment well formed**, from any well-formed start. -/
+theorem _root_.ConLeche.PureRun.envWF {ds : List Declaration} {E E' : Env}
+    (h : PureRun lim allow pins ds E E') (hw : EnvWF E) : EnvWF E' := by
+  induction h with
+  | nil => exact hw
+  | cons hd _ ih => exact ih (checkDecl_envWF hw hd)
 
 /-- **What the pure fold accepts is well formed.** -/
-theorem checkDeclsPure_envWF {ds : List Declaration} {env' : Env}
-    (h : checkDeclsPure (.verified lim) (pureOps (.verified lim)) allow pins ds = .ok env') : EnvWF env' :=
-  foldlM_checkDecl_envWF ds EnvWF.empty h
+theorem checkDeclsPure_envWF {cfg : CheckConfig} (hv : cfg.mode = .verified) {ds : List Declaration}
+    {env' : Env} (h : checkDeclsPure cfg pins ds = .ok env') : EnvWF env' :=
+  ((checkDeclsPure_ok hv).mp h).1.envWF EnvWF.empty
 
 /-- **The fold's run keeps the environment well formed**: each record's cached check is a pure
 `checkDecl` run (`checkDeclStepC_run`, which itself reads the environment's well-formedness). -/
 theorem declsRun_envWF {cfg : Config} (hv : cfg.mode = .verified)
-    {J : Option Solution} {ds : List Declaration}
+    {J : Option SolutionC} {ds : List Declaration}
     {p q : Nat × FEnv} (hrun : DeclsRun cfg pins J ds p q) :
     p.2 = mkFEnv p.2.env → EnvWF p.2.env → EnvWF q.2.env := by
   induction hrun with
