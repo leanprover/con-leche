@@ -294,7 +294,7 @@ theorem route {M : Name} (hM : M ∈ R.names)
     (ih : ∀ M' ∈ R.names, R.rk M' < R.rk M → R.AgreeAll M') {h y : Name}
     (hP : (h, y) ∈ (R.cap M).2.2) (hy : ((R.dev (R.rk M)).context.find? y).isSome = true)
     {s₁ : Spot} (hs₁ : copyOf (R.envOf M) (R.cap M).1 y = some s₁) (hne : s₁.part.mod ≠ h) :
-    Route lim R.dev (R.rk M) (R.Pr M) (R.rk h) y := by
+    Route R.dev (R.rk M) (R.Pr M) (R.rk h) y := by
   obtain ⟨hhn, hhr, hxh, s, hs, hsrc, hb⟩ := R.passed_open hM hP hy
   have hss : s₁ = s := Option.some.inj (hs₁.symm.trans hs)
   subst hss

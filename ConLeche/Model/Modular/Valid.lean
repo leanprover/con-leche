@@ -899,18 +899,18 @@ theorem reading_ctors {i : Nat} (hok : ∀ j ≤ i, LocalOk lim pins dev j) {n d
   if ((dev i).context.find? n).isSome then (dev ((dev i).src n)).own else Env.empty
 
 /-- The part of it read alike. -/
-@[expose] noncomputable def srcReads (lim : Nat) (dev : Nat → Module) (i : Nat) (n : Name) : Env :=
+@[expose] noncomputable def srcReads (dev : Nat → Module) (i : Nat) (n : Name) : Env :=
   if ((dev i).context.find? n).isSome then readsAlike dev i ((dev i).src n) else Env.empty
 
 /-- **The local checks give a context read from its sources.** -/
 theorem reading {i : Nat} (hok : ∀ j ≤ i, LocalOk lim pins dev j) :
-    CtxRead (dev i).context (srcOwn dev i) (srcReads lim dev i) := by
+    CtxRead (dev i).context (srcOwn dev i) (srcReads dev i) := by
   have hK := (hok i (Nat.le_refl i)).importOk
   obtain ⟨hentry, hRsub, hself, halike⟩ := reading_basic hok
   have hE : ∀ n, ((dev i).context.find? n).isSome = true →
       srcOwn dev i n = (dev ((dev i).src n)).own := fun n h => by simp [srcOwn, h]
   have hR : ∀ n, ((dev i).context.find? n).isSome = true →
-      srcReads lim dev i n = readsAlike dev i ((dev i).src n) := fun n h => by simp [srcReads, h]
+      srcReads dev i n = readsAlike dev i ((dev i).src n) := fun n h => by simp [srcReads, h]
   have hst : ∀ {n ci}, (dev i).context.find? n = some ci → ((dev i).context.find? n).isSome = true :=
     fun h => by rw [h]; rfl
   refine ⟨hK.nodup, fun n ci h => ?_, fun n d ci h => ?_, fun n h => ?_, fun n d hn hd => ?_,
@@ -1014,22 +1014,22 @@ theorem EntryScopedP.congrC {p : Name → Prop} {C C' : Env} {n : Name} {ci : Co
   exact ⟨a, fun t htt => c t (ht t htt)⟩
 
 /-- The part of a source read alike, below a prefix of the context. -/
-@[expose] noncomputable def srcReadsTake (lim : Nat) (dev : Nat → Module) (i r : Nat) (n : Name) : Env :=
-  ⟨(srcReads lim dev i n).consts.filter fun c =>
+@[expose] noncomputable def srcReadsTake (dev : Nat → Module) (i r : Nat) (n : Name) : Env :=
+  ⟨(srcReads dev i n).consts.filter fun c =>
     ((streamEnv ((dev i).ctx.take r)).find? c.toConstantVal.name).isSome, []⟩
 
 theorem srcReadsTake_find? {i r : Nat} {n d : Name} :
-    (srcReadsTake lim dev i r n).find? d =
-      if ((streamEnv ((dev i).ctx.take r)).find? d).isSome = true then (srcReads lim dev i n).find? d
+    (srcReadsTake dev i r n).find? d =
+      if ((streamEnv ((dev i).ctx.take r)).find? d).isSome = true then (srcReads dev i n).find? d
       else none := by
   unfold srcReadsTake
-  exact find?_filter_name (t := (srcReads lim dev i n).tables)
+  exact find?_filter_name (t := (srcReads dev i n).tables)
     (q := fun x => ((streamEnv ((dev i).ctx.take r)).find? x).isSome)
 
 theorem srcReadsTake_isSome {i r : Nat} {n d : Name} :
-    ((srcReadsTake lim dev i r n).find? d).isSome = true ↔
+    ((srcReadsTake dev i r n).find? d).isSome = true ↔
       ((streamEnv ((dev i).ctx.take r)).find? d).isSome = true ∧
-        ((srcReads lim dev i n).find? d).isSome = true := by
+        ((srcReads dev i n).find? d).isSome = true := by
   rw [srcReadsTake_find?]
   by_cases h : ((streamEnv ((dev i).ctx.take r)).find? d).isSome = true
   · rw [ite_eq_left h]; exact ⟨fun h' => ⟨h, h'⟩, fun h' => h'.2⟩
@@ -1041,7 +1041,7 @@ theorem srcReadsTake_isSome {i r : Nat} {n d : Name} :
 /-- **A closed prefix of a context is read from its sources** (the reach's lemma, at the
 instance): the part of the context below a name, with the sources' reads restricted to it. -/
 theorem reading_part {i : Nat} (hok : ∀ j ≤ i, LocalOk lim pins dev j) (r : Nat) :
-    CtxRead (streamEnv ((dev i).ctx.take r)) (srcOwn dev i) (srcReadsTake lim dev i r) := by
+    CtxRead (streamEnv ((dev i).ctx.take r)) (srcOwn dev i) (srcReadsTake dev i r) := by
   have hK := (hok i (Nat.le_refl i)).importOk
   have hnd : NodupNames (streamEnv (dev i).ctx) := hK.nodup
   have hR := reading hok
@@ -1057,8 +1057,8 @@ theorem reading_part {i : Nat} (hok : ∀ j ≤ i, LocalOk lim pins dev j) (r : 
     rw [← hnm]
     exact ordered_take hnd hK.ordered he ci hce
   have hcomb : ∀ {n d ci}, (streamEnv ((dev i).ctx.take r)).find? d = some ci →
-      EntryScopedP (fun y => ((srcReads lim dev i n).find? y).isSome = true) (dev i).context d ci →
-      EntryScopedP (fun y => ((srcReadsTake lim dev i r n).find? y).isSome = true)
+      EntryScopedP (fun y => ((srcReads dev i n).find? y).isSome = true) (dev i).context d ci →
+      EntryScopedP (fun y => ((srcReadsTake dev i r n).find? y).isSome = true)
         (streamEnv ((dev i).ctx.take r)) d ci := fun {n d ci} h hs =>
     ((hs.congrC fun t ht => by
         rw [Module.context_eq, ← take_findTable? hnd (by rw [h]; rfl)]; exact ht).and

@@ -511,14 +511,14 @@ reads of `u`. -/
           ((dev i).context.find? c).isSome = true)
 
 /-- **A route of a passed pair** (see the section docstring). -/
-@[expose] def Route (lim : Nat) (dev : Nat → Module) (i : Nat) (Pr : Nat → Name → Prop) (b : Nat) (y : Name) :
+@[expose] def Route (dev : Nat → Module) (i : Nat) (Pr : Nat → Name → Prop) (b : Nat) (y : Name) :
     Prop :=
   ∃ t, (t = b ∨ ((dev b).context.find? y).isSome = true ∧ t < b ∧ Agree dev b t y) ∧
     (t = (dev i).src y ∨ ProofAt dev i Pr t y)
 
 /-- **Every passed pair agrees.** -/
 theorem agree_of_routes {dev : Nat → Module} {i : Nat} {Pr : Nat → Name → Prop}
-    (hr : ∀ b y, Pr b y → ((dev i).context.find? y).isSome = true → Route lim dev i Pr b y) :
+    (hr : ∀ b y, Pr b y → ((dev i).context.find? y).isSome = true → Route dev i Pr b y) :
     ∀ b y, Pr b y → ((dev i).context.find? y).isSome = true → Agree dev i b y := by
   suffices H : ∀ r, ∀ b y, (dev i).rank y < r → Pr b y →
       ((dev i).context.find? y).isSome = true → Agree dev i b y from
