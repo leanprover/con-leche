@@ -14,16 +14,17 @@ This README is actually human written (with AI only doing copy-editing, fact che
 * It uses its own term representation, so it does not rely on Lean’s `Lean.Expr`, and thus does not rely on the unverified C++ routines for that type.
 * Term representation is locally nameless, with open variables represented as deBruijn level + type (inspired by [nanoda](https://github.com/ammkrn/nanoda_lib)).
 * Memoization of core checker routines via hash maps and hashes pre-computed using `@[computed_field]`, like in the official checker and [lean4lean](https://github.com/digama0/lean4lean/).
+* Hot loops (i.e. recursors that actually recurse) trigger specialization: Their rules are pre-reduced (partial evaluation), recursors on that hot path are specialized (parameters and minors inlined into their rules), and projections-of-recursors are also specialized. This can turn primitive recursion expressed expensively using `.brecOn` into direct recursion using `.rec` and speed up proofs by reflection. This feature can be turned off with `--no-loop-partial-evaluation`.
 * The checker has a uniform strategy for handling inductive types, including mutual and nested, based on a positivity analysis. It does not perform the nested-to-mutual reduction that the official kernel uses. (Early versions of con-leche used an extensional modelling approach based on [lean-inductive-models](https://github.com/nomeata/lean-inductive-models), but has since phased that out.)
-* In anticipation of [lean4#14896](https://github.com/leanprover/lean4/pull/14896), theorem bodies are opaque. A k-rule like hack for `And` allows processing proofs built by Lean versions before that change.
+* Theorem bodies are opaque, as they are in Lean since [lean4#14896](https://github.com/leanprover/lean4/pull/14896). The new structure eta rules are in practice sufficient to allow processing of proofs produced by versions before that change.
 * Accelerated Nat operations are performed using Lean’s `Nat` type.
-* It accepts only the three standard Lean axioms in the input stream.
+* By default, it accepts only the three standard Lean axioms in the input stream.
 
-  For practicality reasons, it silently *ignores* the [`sorryAx`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/ParsedC.lean#L395) axiom declarations from the standard library, but will complain it is actually used. The (deprecated) `trustCompiler`, `ofReduceBool` and `ofReduceNat` axioms are replaced with simple definitions of the same type.
+  For practicality reasons, it silently *ignores* the [`sorryAx`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/ParsedC.lean#L395) axiom declarations from the standard library, but will complain if it is actually used. The (deprecated) `trustCompiler`, `ofReduceBool` and `ofReduceNat` axioms are replaced with simple definitions of the same type.
 
   With [`--compare`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/Cli.lean#L144), axioms in the challenge are accepted when justified by the solution.
 
-  The checker (at the moment) will reject any other axiom.
+  With `--allow-axioms`, non-standard axioms are accepted. This is useful when another tool (e.g. `lake comparator`) is already checking for unwanted axioms.
 * The checker processes files in two phases: *parsing* the input stream and *checking*. Both stages can use parallelism with [`--jobs`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/Cli.lean#L139).
 * The JSON and olean parsers are fast agentic-hand-written parsers over the input bytes (verified with respect to naive ones).
 * It can optionally check a development in a modular fashion, and also compare challenges against solutions (see below).
@@ -33,6 +34,8 @@ This README is actually human written (with AI only doing copy-editing, fact che
 The idea of the consistency proof is that we define a model in set theory, classical and extensional, and show that our checker only accepts Lean terms that have a model in that world.
 
 Depending on your background and your level of interest you may want to look at the Main Corollary or the Main Theorem.
+
+The theorems below are for the default configuration that disallows non-standard axioms. For `--allow-axioms`, weaker theorems hold.  
 
 ### The Main Corollary
 
@@ -57,7 +60,7 @@ theorem main_json_model (V : Type w) [SetTheory V] {file : String} {fs : FS}
       ∃ model, IsModel V model (· ∈ constantsOf r.decls.toList)
 ```
 
-This is the interesting theorem if you want to be sure that con-leche interprets your Lean terms and types the way you intend them. In particular, every accepted theorem's statement is true in the model. The [`IsModel`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L236-L237) expresses that a model (a mapping from Lean names to such sets) is valid for a set of Lean declarations, expressed using the function [`Expr.eval`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L138-L139), which gives each Lean expression (types and terms) an interpretation as sets.
+This is the interesting theorem if you want to be sure that con-leche interprets your Lean terms and types the way you intend them. In particular, every accepted theorem's statement is true in the model. The [`IsModel`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L237-L238) expresses that a model (a mapping from Lean names to such sets) is valid for a set of Lean declarations, expressed using the function [`Expr.eval`](https://github.com/leanprover/con-leche/blob/master/ConLeche/IsModel.lean#L138-L139), which gives each Lean expression (types and terms) an interpretation as sets.
 
 ### Proofs about IO
 
@@ -159,7 +162,7 @@ If the scheduler does not serve you well you can use [`con-leche --schedule-comm
 
 In addition to just checking one set of declarations, con-leche can also perform comparisons between a challenge and a solution, like [`lake comparator`](https://lean-lang.org/doc/reference/latest/ValidatingProofs/#validating-comparator). This is available in all the various reading modes (JSON file, merged `--olean`, `--modular`).
 
-The rules of comparison differ from `lake comparator`. You do not explicitly specify which declarations are to be filled by the solution. Instead, [every axiom and every definition or theorem with a `:= sorry` body are holes](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Justify.lean#L56), and `con-leche` [checks that the solution has a regular declaration](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Justify.lean#L127) with the same type, with all the used definitions agreeing between challenge and solution.
+The rules of comparison differ from `lake comparator`. You do not explicitly specify which declarations are to be filled by the solution. Instead, [every axiom and every definition, theorem or opaque with a `:= sorry` body are holes](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Justify.lean#L41-L59), and `con-leche` [checks that the solution has a regular declaration](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Justify.lean#L127) with the same type, with all the used definitions agreeing between challenge and solution.
 
 The main theorem [`main_compare_json_model`](https://github.com/leanprover/con-leche/blob/master/ConLeche/MainTheorem.lean#L64-L67) shows this in action:
 

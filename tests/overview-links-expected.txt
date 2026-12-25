@@ -13,9 +13,9 @@
 == ConLeche/Driver/CheckMain.lean#L38
     38    | .notImplemented _ => 2
 
-== ConLeche/IsModel.lean#L236-L237
-   236  (`ModelOf`).  Of a declaration stream `ds`, it is a model of `(· ∈ constantsOf ds)`. -/
+== ConLeche/IsModel.lean#L237-L238
    237  def IsModel (V : Type w) [SetTheory V] (model : Name → List Nat → V)
+   238      (C : ConstantInfo → Prop) : Prop :=
 
 == ConLeche/IsModel.lean#L225-L226
    225  It reads `c` alone. -/
@@ -1113,9 +1113,9 @@
     49      ∃ b r, fs.file file = some b ∧ parseChunks [b] = .ok r ∧
     50        ∃ model, IsModel V model (· ∈ constantsOf r.decls.toList) :=
 
-== ConLeche/IsModel.lean#L236-L237
-   236  (`ModelOf`).  Of a declaration stream `ds`, it is a model of `(· ∈ constantsOf ds)`. -/
+== ConLeche/IsModel.lean#L237-L238
    237  def IsModel (V : Type w) [SetTheory V] (model : Name → List Nat → V)
+   238      (C : ConstantInfo → Prop) : Prop :=
 
 == ConLeche/IsModel.lean#L138-L139
    138  /-- **The set a term denotes**: see the module docstring. -/
@@ -1289,8 +1289,26 @@
 == ConLeche/Driver/Cli.lean#L167
    167    "  --schedule-commands       Print the worker commands instead of running them",
 
-== ConLeche/Kernel/Justify.lean#L56
+== ConLeche/Kernel/Justify.lean#L41-L59
+    41  def sideRecord : Declaration → Declaration
+    42    | d@(.defnDecl cv v _) | d@(.thmDecl cv v) | d@(.opaqueDecl cv v) =>
+    43      if !builtinAxiomName cv.name && Expr.mentionsAnyConst [sorryAxName] v then .axiomDecl cv
+    44      else d
+    45    | d => d
+    46  
+    47  /-- **The declarations a run checks**: the input's, and with a solution every one whose value
+    48  uses a hole as the axiom of its statement. -/
+    49  def sideRecords : Option Env → List Declaration → List Declaration
+    50    | none, ds => ds
+    51    | some _, ds => ds.map sideRecord
+    52  
+    53  /-- **The statement a declaration offers to a solution**: an axiom's, other than a built-in one (one
+    54  whose value uses a hole is an axiom by then, `sideRecord`), and not at a name whose
+    55  constant the checker computes with (`computedName`). -/
     56  def justifiable : Declaration → Option ConstantVal
+    57    | .axiomDecl cv =>
+    58      if builtinAxiomName cv.name || computedName cv.name then none else some cv
+    59    | _ => none
 
 == ConLeche/Cached/Justify.lean#L127
    127  def justifyWhy (J : SolutionC) (fe : FEnv) (cv : ConstantVal) : Option String :=
