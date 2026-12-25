@@ -60,7 +60,7 @@ theorem opI_spec (henv : EnvWF env) {d : Nat}
     ⦃fun s => s = s₀⦄ opI .verified (mkFEnv env) d e
     ⦃fun v s' => CSOK (.verified lim) false env s' ∧ (pureOps (.verified lim)).inferType env d e = .ok v ∧
       Expr.WScoped d v; ⊤⦄ :=
-  ((ssimC env henv).infer hs rfl hw).triple relEC_inv
+  triple_sound ((ssimC env henv).infer hs hw False.elim)
 
 /-- Shared `whnf` simulates the pure one. -/
 theorem opW_spec (henv : EnvWF env) {d : Nat}
@@ -68,14 +68,14 @@ theorem opW_spec (henv : EnvWF env) {d : Nat}
     ⦃fun s => s = s₀⦄ opW .verified (mkFEnv env) d e
     ⦃fun v s' => CSOK (.verified lim) false env s' ∧ (pureOps (.verified lim)).whnf env d e = .ok v ∧
       Expr.WScoped d v; ⊤⦄ :=
-  ((ssimC env henv).whnf hs rfl hw).triple relEC_inv
+  triple_sound ((ssimC env henv).whnf hs hw False.elim)
 
 /-- Shared `isDefEq` simulates the pure one. -/
 theorem opB_spec (henv : EnvWF env) {d : Nat} {a b : Expr}
     (hs : CSOK (.verified lim) false env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) :
     ⦃fun s => s = s₀⦄ opB .verified (mkFEnv env) d a b
     ⦃fun v s' => CSOK (.verified lim) false env s' ∧ (pureOps (.verified lim)).isDefEq env d a b = .ok v; ⊤⦄ :=
-  ((ssimC env henv).defeq hs rfl rfl hwa hwb).tripleVC
+  triple_sound ((ssimC env henv).defeq hs hwa hwb False.elim)
 
 /-- Shared `ensureSort` simulates the pure one: the body walk's answer at
 the pure helper is the shared operation's (`ensureSort_def`, by definition). -/
@@ -83,7 +83,7 @@ theorem opS_spec (henv : EnvWF env) {d : Nat} {e : Expr}
     (hs : CSOK (.verified lim) false env s₀) (hw : Expr.WScoped d e) :
     ⦃fun s => s = s₀⦄ opS .verified (mkFEnv env) d e
     ⦃fun u s' => CSOK (.verified lim) false env s' ∧ (pureOps (.verified lim)).ensureSort env d e = .ok u; ⊤⦄ :=
-  ensureSortC_spec (ssimC env henv) hs hw
+  triple_sound (ensureSortC_spec (ssimC env henv) hs hw False.elim)
 
 /-! The shared operations as triples at the `sharedOpsC` projections, the
 form a walk calls them in (`vcgen` finds a spec by the program's head). -/
