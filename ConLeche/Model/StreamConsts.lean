@@ -183,7 +183,7 @@ theorem checkDecl_declares {env env₂ : Env}
 well formed, every record's declared constant is stored — with its
 name, its level parameters and its type — and is still there at the
 end.  Well-formedness crosses each step (`checkDecl_envWF`). -/
-theorem declsRun_declares {cfg : Config} (hv : cfg.mode = (.verified lim))
+theorem declsRun_declares {cfg : Config} (hv : cfg.mode = .verified)
     {ds : List Declaration} {p q : Nat × FEnv}
     (hrun : DeclsRun cfg pins none ds p q) :
     p.2 = mkFEnv p.2.env → EnvWF p.2.env →
@@ -213,7 +213,7 @@ opaque, or an axiom whose name is not tolerated — leaves in the returned
 environment a constant of that very name, with the record's own level
 parameters and the record's own type.  An `indDecl`
 block's members are outside the claim (see the module docstring). -/
-theorem checkDecls_consts {cfg : Config} (hv : cfg.mode = (.verified lim))
+theorem checkDecls_consts {cfg : Config} (hv : cfg.mode = .verified)
     {ds : Array Declaration} {env : Env}
     (accepted : checkDecls cfg pins ds = .ok env)
     {pd : Declaration} (hmem : pd ∈ ds) {cv : ConstantVal} (hcv : Declaration.Declares pd cv) :

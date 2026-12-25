@@ -325,7 +325,7 @@ variable {allow : Bool} {pins : List NatOpPinSet}
 
 /-- The run record, both halves at once. -/
 theorem checkDecl_pushes_fresh {env env' : Env} {d : Declaration}
-    (h : checkDecl .verified (pureOps .verified) allow pins env d = .ok env') :
+    (h : checkDecl (.verified lim) (pureOps (.verified lim)) allow pins env d = .ok env') :
     env' = env.pushDelta (declConstants d allow) (declTables d) ∧
       FreshNames env ((declConstants d allow).map (·.name)) := by
   obtain ⟨-, hrun, -⟩ := checkDeclRun_ofEnvFactsK h
@@ -396,21 +396,21 @@ theorem checkDecl_pushes_fresh {env env' : Env} {d : Declaration}
 /-- **An accepted pure step pushes what its record installs**: the result environment is
 `streamEnv`'s step, a function of the record. -/
 theorem checkDecl_pushes {env env' : Env} {d : Declaration}
-    (h : checkDecl .verified (pureOps .verified) allow pins env d = .ok env') :
+    (h : checkDecl (.verified lim) (pureOps (.verified lim)) allow pins env d = .ok env') :
     env' = env.pushDelta (declConstants d allow) (declTables d) :=
   (checkDecl_pushes_fresh h).1
 
 /-- **What an accepted pure step pushes is fresh**: its names pairwise distinct and none of them
 in the environment it ran at. -/
 theorem checkDecl_fresh {env env' : Env} {d : Declaration}
-    (h : checkDecl .verified (pureOps .verified) allow pins env d = .ok env') :
+    (h : checkDecl (.verified lim) (pureOps (.verified lim)) allow pins env d = .ok env') :
     ((declConstants d allow).map (·.name)).Nodup ∧ ∀ c ∈ declConstants d allow, env.find? c.name = none := by
   obtain ⟨-, hnd, hfr⟩ := checkDecl_pushes_fresh h
   exact ⟨hnd, fun c hc => hfr _ (List.mem_map_of_mem hc)⟩
 
 /-- **An accepted pure block step applied the ι reading rule** (`blockReadsOk`) at its output. -/
 theorem checkDecl_blockReadsOk {env env' : Env} {block : List ConstantInfo} {nP : Nat}
-    (h : checkDecl .verified (pureOps .verified) allow pins env (.indDecl block nP) = .ok env')
+    (h : checkDecl (.verified lim) (pureOps (.verified lim)) allow pins env (.indDecl block nP) = .ok env')
     {p : BlockShape} (hp : readBlock nP block = .ok p) : blockReadsOk env'.find? p = .ok () := by
   obtain ⟨hK, -⟩ := ConLeche.checkDecl_inv h
   simp only [ConLeche.checkDeclKind] at hK
@@ -538,13 +538,13 @@ theorem pushChain_step {E₀ E : Env} {pd : Declaration}
 /-- The pure fold is a run. -/
 theorem _root_.ConLeche.PureRun.of_foldlM :
     ∀ (ds : List Declaration) {E E' : Env},
-      ds.foldlM (checkDecl .verified (pureOps .verified) allow pins) E = .ok E' → PureRun lim allow pins ds E E'
+      ds.foldlM (checkDecl (.verified lim) (pureOps (.verified lim)) allow pins) E = .ok E' → PureRun lim allow pins ds E E'
   | [], _, _, h => by
     simp only [List.foldlM, pure, Except.pure, Except.ok.injEq] at h
     exact h ▸ .nil _
   | d :: ds, E, _, h => by
     simp only [List.foldlM, Bind.bind, Except.bind] at h
-    cases hd : checkDecl .verified (pureOps .verified) allow pins E d with
+    cases hd : checkDecl (.verified lim) (pureOps (.verified lim)) allow pins E d with
     | error e => rw [hd] at h; exact nomatch h
     | ok E₁ =>
       rw [hd] at h
