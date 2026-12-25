@@ -131496,34 +131496,46 @@ No statement of `MainTheorem.lean` changed.
 
 ## TASK #690, part 1: the limit on the size of `Nat` numerals is the specification's
 
-**State at the end of this lane's session: unfinished** (see "Open" below).
+The limit (`--max-nat-size`, `maxNatSize`) was the cached core's alone: it threw where the pure
+tier went on, so only "cached accepts, pure accepts" could be proved. Now both tiers refuse at
+the same places, so the pure run at the run's limit is the specification of the cached one.
 
-* `CoreConfig` (`Kernel/Env.lean`: `mode`, `maxNatSize`) replaces `CheckMode` in the pure tier.
-  `Cached.Config extends CoreConfig`. The pure bodies read `cfg.mode.verifiedChecks` (no
-  `CoreConfig.verifiedChecks`), and `CoreConfig.verified lim` is the verified configuration at a
-  limit; the theorems about the pure tier are about it at every `lim`.
+* `CoreConfig` (`Kernel/Env.lean`: `mode`, `maxNatSize`) replaces `CheckMode` in the pure tier
+  (bodies, knot, `pureFns`, `pureOps`, the declaration checkers and the fold).
+  `Cached.Config extends CoreConfig`. The pure bodies read `cfg.mode.verifiedChecks` (there is no
+  `CoreConfig.verifiedChecks`: the cached tier reads `mode.verifiedChecks`, and one form serves
+  both). `CoreConfig.verified lim` is the verified configuration at a limit; the theorems about
+  the specification are about it at every `lim`. The cached executable code keeps `mode : CheckMode`
+  and the field `CState.maxNatSize`.
 * The refusal rules are stated by the operation's name (`natNameRefusal`, `natNameResultRefused`,
   `Kernel/CoreDefs.lean`), with `natSizeBytes`, `natCountMax`, `natNumeralTooBig`, `natCountTooBig`
-  moved there. The cached `natOpRefusal`/`natResultRefused` over `NatBinOp` stay as the fast form
-  (equal by `natNameRefusal_op`, `natNameResultRefused_op`, `DiscC1.lean`).
-* Pure `reduceNat` (`Nat.succ`, the binary operations before and after computing) and the literal
-  arms of `inferBody`/`inferBodyIO` throw what the cached ones do, in the same order. The cached
-  literal check sits in `inferBodyI`, which `inferBodyIOI` falls back to, so it applies at both grades.
-* The loops took an open `Nat.succ (lit n)`, and a literal converted for a major premise, without
-  `reduceNat`, so they never tested the size there. Ruling (maintainer): the conversion of a major
-  premise refuses a literal over the limit, in both tiers (`natMajorToCtor`, `Kernel/Core.lean`;
-  `litToCtorIfNatI`, `Cached/CoreC.lean`, its signature unchanged), so that `SuccField` (the loop
-  invariant, `Verify/OpenLe.lean`) holds. `litToCtorIfNatI` also refuses `Nat.succ` of a literal whose
-  successor is over the limit (`SuccLitBound`); the pure side does not test that case, because `whnf`
-  never answers one where the literal support is stored.
-  **This changes cached executable code (`litToCtorIfNatI`): port it to con-ron.**
-* `CSOK` has the field `limit : s.maxNatSize = cfg.maxNatSize`.
-
-Open (not done in this session):
-
-* The proofs after `Verify/Cached/GenRecC.lean` do not build: the flushed states
-  (`LevelTablesOK`-only statements: `genRecCheckS_run` and its siblings, `BridgeC`, `JustifyBridge`)
-  lose the limit, so they need `s.maxNatSize = lim` carried (`flushC_csok` takes it as `hl`).
-* `PureRun.lean`, `MainC.lean`, the driver, the model-side `lim` parameters (`PureRun`, `ImportOk`,
-  `LocalOk`, `Agree`, ...: reviewed only by build), the unit tests, the gates and the fixtures.
-* The `lim` parameter is explicit on many definitions where another argument determines it.
+  and `natPowTooBig` moved there (allowlisted in `tests/plain-reach-allow.txt`: the cached tier
+  shares them). The cached `natOpRefusal`/`natResultRefused` over `NatBinOp` stay as the fast form
+  (equal: `natNameRefusal_op`, `natNameResultRefused_op`, `Verify/Cached/DiscC1.lean`).
+* Pure `reduceNat` (`Nat.succ`; the binary operations before and after computing) and the
+  `.lit (.natVal _)` arms of `inferBody`/`inferBodyIO` throw what the cached ones do, in the same
+  order. The cached literal check sits in `inferBodyI`, which `inferBodyIOI` falls back to, so it
+  applies at both grades.
+* The loops took a literal converted for a major premise, and an open `Nat.succ (lit n)`, without
+  `reduceNat`, so they never tested its size. Ruling (maintainer): the conversion of a major
+  premise refuses a literal over the limit, in both tiers: `natMajorToCtor` (`Kernel/Core.lean`,
+  used by `prepareMajor`) and `litToCtorIfNatI` (`Cached/CoreC.lean`, signature unchanged; all
+  three of its callers prepare major premises). Official does not test the size there; inference
+  refuses such a literal first, so no declaration's verdict is expected to change (OVERVIEW §14).
+  The loop invariant `SuccField` (`Verify/OpenLe.lean`) is stated over the refusing conversion;
+  the open case is closed by `FinalOK` (the loop's answer `Nat.succ (lit l)` is closed, hence final).
+  **The cached change (`litToCtorIfNatI`) must be ported to con-ron.**
+* `CSOK` has the field `limit : s.maxNatSize = cfg.maxNatSize`. `DeclStateOK lim s`
+  (`Verify/Cached/SimC.lean`: `LevelTablesOK s` and `s.maxNatSize = lim`) is what a declaration's
+  state keeps across its records: `CState.init cfg` has it at `cfg.maxNatSize`, `CState.flushed`
+  keeps it, every `CSOK` state has it, and `flushC_csok` takes it as its one hypothesis.
+* The modular `Agree` (`Modular.lean`) is at `maxNatSizeDefault`: the inference that decides it
+  (`inferFlags`, `Driver/Reach.lean`) runs from the empty state, whose limit is the default; the
+  modular checks (`PureRun lim`, `ImportOk lim`, `LocalOk lim`) are at the run's limit. The
+  theorems of `Verify/Driver/Main.lean` are about `runArgs` at the default configuration, as the
+  README quotes.
+* Cached-only helpers and equations (`mtcBodyI`, `bindersLeafI`, `defeqLazyI_eq`, ...) keep
+  `(mode : CheckMode)`; simulation specs that name a cached function at `.verified` are stated at
+  `(.verified lim)` where the spec lookup cannot match `(CoreConfig.verified lim).mode`.
+* Unit tests: `tests/ConLecheTests/CheckerIOTests.lean` ("MajorConversion"): the specification and
+  the cached twin refuse a literal over the limit, accept one at it, and agree.

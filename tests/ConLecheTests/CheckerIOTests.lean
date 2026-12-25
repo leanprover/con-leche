@@ -304,6 +304,53 @@ wins, and the verdict lines and the workers' arguments name it -/
 #guard (ConLeche.Cached.NatBinOp.ofName? ConLeche.natSuccName).isNone
 #guard (ConLeche.Cached.NatBinOp.ofName? ConLeche.natPredName).isNone
 #guard (ConLeche.Cached.NatBinOp.ofName? (ConLeche.natName.str "addd")).isNone
+-- A `Nat` literal major premise over the maximum size is refused where it is converted to a
+-- constructor, by the specification (`natMajorToCtor`) and by the cached twin, at the limit
+-- and one word above it; `Nat.succ` of a literal still within it is the one below.
+section MajorConversion
+
+open ConLeche ConLeche.Cached
+
+private def ax (n : Name) : ConstantInfo := .axiomInfo ⟨n, [], .sort .zero⟩
+
+/-- an environment that stores the literal support -/
+private def litEnv : Env := ⟨[ax natName, ax natZeroName, ax natSuccName], []⟩
+
+private def isErr {α : Type} : Except CheckError α → Bool
+  | .error _ => true
+  | .ok _ => false
+
+private def lit (n : Nat) : Expr := .lit (.natVal n)
+
+private def cachedConv (limit : Nat) (n : Nat) : Except CheckError Expr :=
+  (litToCtorIfNatI (mkFEnv litEnv) (lit n)).run' (CState.init { maxNatSize := limit })
+
+-- the specification
+#guard !isErr (natMajorToCtor { maxNatSize := 16 } litEnv (lit (2 ^ 64)))
+#guard isErr (natMajorToCtor { maxNatSize := 8 } litEnv (lit (2 ^ 64)))
+#guard !isErr (natMajorToCtor { maxNatSize := 8 } litEnv (lit (2 ^ 64 - 1)))
+-- the refusal is the specification's `natNumeralTooBig`
+#guard match natMajorToCtor { maxNatSize := 8 } litEnv (lit (2 ^ 64)) with
+  | .error (.invalid m) => (match natNumeralTooBig with | .invalid m' => m == m' | _ => false)
+  | _ => false
+-- without the literal support the literal stays as it is
+#guard !isErr (natMajorToCtor { maxNatSize := 8 } Env.empty (lit (2 ^ 64)))
+-- anything else passes through
+#guard !isErr (natMajorToCtor { maxNatSize := 0 } litEnv (.const natZeroName []))
+
+-- the cached twin refuses at the same places, and answers what the specification answers
+#guard !isErr (cachedConv 16 (2 ^ 64))
+#guard isErr (cachedConv 8 (2 ^ 64))
+#guard !isErr (cachedConv 8 (2 ^ 64 - 1))
+#guard [0, 1, 2 ^ 64 - 1, 2 ^ 64, 2 ^ 130].all fun n =>
+  [8, 16, 24, 134217728].all fun limit =>
+    (match cachedConv limit n, natMajorToCtor { maxNatSize := limit } litEnv (lit n) with
+     | .ok a, .ok b => a == b
+     | .error _, .error _ => true
+     | _, _ => false)
+
+end MajorConversion
+
 /-- No flag: the verified mode. -/
 example : (ConLeche.Driver.parseArgs ["--", "x"] {}).config.mode = .verified := by
   simp [ConLeche.Driver.parseArgs, ConLeche.Driver.Args.closed]
