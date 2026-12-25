@@ -140,9 +140,10 @@ theorem specIota_ans (C : Ctx lim eager env G r₀) {i : Nat} {sr : SpecRec} {ar
     (hi : s.loops.specs[i]? = some sr) (hargs : ∀ a ∈ args.toList, SpecOK s.loops.specs a 0)
     (hterm : WScoped d (sr.term (args.toList.map (unspec s.loops.specs))))
     (hz : InstT lim eager env d s.loops.natVar σ (sr.term (args.toList.map (unspec s.loops.specs))) args' z)
-    (hS : Stops G (.verified lim) eager env d z)
+    {n m : Nat} (hI : IotaAt lim env G d n m z) (hn : n < sr.mI + 1) (hm : sr.mI + 1 ≤ m)
+    (hP : sr.projs ≠ [] → Local G (.verified lim) eager env d z)
     (H : ∀ z', Strict (.verified lim) eager env d z z' → Good lim eager env r₀ d z')
-    (hleaf : ∀ M, Leaf env M → WAns lim eager env r₀ d M) :
+    (hleaf : ¬ Leaf env z → ∀ M, Leaf env M → WAns lim eager env r₀ d M) :
     Ans (specIotaI .verified (mkFEnv env) r₀ d i args) s := by
   have hE := hs.loops.lits hh
   have hw := hs.loops.specs i sr hi
@@ -185,15 +186,16 @@ theorem specIota_ans (C : Ctx lim eager env G r₀) {i : Nat} {sr : SpecRec} {ar
     cases hp : sr.projs with
     | nil =>
       rw [hp] at hzeq
-      obtain ⟨o, ho⟩ := hS.here.iota (e₀.instantiateLift σ) _ hzeq
+      obtain ⟨o, ho⟩ := hI (e₀.instantiateLift σ) _ _ _ _ _ _ _ _ hzeq h₂' hc h₃' hn hm
       obtain ⟨m, hm⟩ := iotaRec_prepared h₂' hc h₃' hus hpi ho
       rw [h₄'] at hm
-      exact loopRule_ans C hs hh hem him hm (hleaf _)
+      exact loopRule_ans C hs hh hem him hm
+        (hleaf (not_leaf (by rw [hzeq, getAppFn_mkAppN]; exact h₂') hc) _)
     | cons p ps =>
       obtain ⟨qs, q, hq⟩ : ∃ qs q, sr.projs = qs ++ [q] :=
         ⟨_, _, (List.dropLast_concat_getLast (l := sr.projs) (by rw [hp]; simp)).symm⟩
       rw [hq, projChain_append] at hzeq
-      obtain ⟨pe₀, c, hg, hm⟩ := hS.here.proj q.1 q.2 (projChain qs (e₀.instantiateLift σ)) _ hzeq
+      obtain ⟨pe₀, c, hg, hm⟩ := (hP (by rw [hp]; simp)).proj q.1 q.2 (projChain qs (e₀.instantiateLift σ)) _ hzeq
       have := C.inner hg _ hm _ (Scr.projChain (e₀.instantiateLift σ) qs [] fun _ => rfl)
       exact this.maj hs hh hw hem him h₂' h₃' h₄'
   refine hR.bind fun v s₁ h₁ => ?_
@@ -214,9 +216,9 @@ theorem specIota_ans (C : Ctx lim eager env G r₀) {i : Nat} {sr : SpecRec} {ar
 /-- The ι step at a spine headed by a specialised recursor. -/
 theorem specStep_ans (C : Ctx lim eager env G r₀) {e z : Expr} {σ args : List Expr} {s : CState}
     (hs : CSOK (.verified lim) eager env s) (he : LTm s.loops.specs d e)
-    (hz : Inst lim eager env d s σ e args z) (hS : Stops G (.verified lim) eager env d z)
+    (hz : Inst lim eager env d s σ e args z) (hL : Local G (.verified lim) eager env d z)
     (H : ∀ z', Strict (.verified lim) eager env d z z' → Good lim eager env r₀ d z')
-    (hleaf : LoopEnv env → ∀ M, Leaf env M → WAns lim eager env r₀ d M) :
+    (hleaf : LoopEnv env → ¬ Leaf env z → ∀ M, Leaf env M → WAns lim eager env r₀ d M) :
     Ans (specStepI .verified (mkFEnv env) r₀ d e) s := by
   rw [specStepI.eq_def]
   cases hn : specNum? e.getAppFn with
@@ -229,7 +231,8 @@ theorem specStep_ans (C : Ctx lim eager env G r₀) {e z : Expr} {σ args : List
     unfold Inst at hz
     rw [hu] at hw hz
     exact specIota_ans C hs hh hi (args := getAppArgsArr e) (by rw [getAppArgsArr_toList]; exact hargs)
-      (by rw [getAppArgsArr_toList]; exact hw) (by rw [getAppArgsArr_toList]; exact hz) hS H
+      (by rw [getAppArgsArr_toList]; exact hw) (by rw [getAppArgsArr_toList]; exact hz)
+      (hL.iotaAt 0 (sr.mI + 1)) (Nat.succ_pos _) (Nat.le_refl _) (fun _ => hL) H
       (hleaf (hs.loops.lits hh))
 
 /-- **The second round of a loop.** -/
@@ -240,9 +243,9 @@ theorem loopIota_ans (C : Ctx lim eager env G r₀) {c : Name} {us : List Level}
     (he : LTm s.loops.specs d (mkAppN (.const c us) args.toList)) {pn : List Expr}
     (hpn : rP ≤ mI → pn = args.toList.take rP)
     (hz : Inst lim eager env d s σ (mkAppN (.const c us) args.toList) args' z)
-    (hS : Stops G (.verified lim) eager env d z)
+    {n m : Nat} (hI : IotaAt lim env G d n m z) (hn : n < mI + 1) (hm : mI + 1 ≤ m)
     (H : ∀ z', Strict (.verified lim) eager env d z z' → Good lim eager env r₀ d z')
-    (hleaf : LoopEnv env → ∀ M, Leaf env M → WAns lim eager env r₀ d M) :
+    (hleaf : LoopEnv env → ¬ Leaf env z → ∀ M, Leaf env M → WAns lim eager env r₀ d M) :
     Ans (loopIotaI .verified (mkFEnv env) r₀ d c us cv mI rP isK rules
       (mkAppN (.const c us) (args.toList.take (mI + 1))) (mkAppN (.const c us) pn) args) s := by
   have hargs := loopIota_args hs he
@@ -255,10 +258,11 @@ theorem loopIota_ans (C : Ctx lim eager env G r₀) {c : Name} {us : List Level}
   dsimp only
   cases hix : s.loops.specIx[(mkAppN (.const c us) pn, 0)]? with
   | some i =>
-    obtain ⟨sr, hi, hh', hterm⟩ := loopIota_hit hs hc hpn hix
+    obtain ⟨sr, hi, hp, hh', hmI, hterm⟩ := loopIota_hit hs hc hpn hix
     unfold Inst at hz
     rw [← hterm] at hz
-    exact specIota_ans C hs hh' hi (fun a ha => (hargs a (hextok a ha)).ok) (by rw [hterm]; exact he.ws) hz hS H
+    exact specIota_ans C hs hh' hi (fun a ha => (hargs a (hextok a ha)).ok) (by rw [hterm]; exact he.ws) hz hI
+      (by rw [hmI]; exact hn) (by rw [hmI]; exact hm) (fun h => absurd hp h) H
       (hleaf (hs.loops.lits hh'))
   | none =>
     dsimp only
@@ -267,14 +271,14 @@ theorem loopIota_ans (C : Ctx lim eager env G r₀) {c : Name} {us : List Level}
     rename_i hg
     refine (getSpecM_ansIx hs.loops.ix).ans.bind fun p s₁ h₁ => ?_
     obtain ⟨i, ps⟩ := p
-    obtain ⟨hst, hE, sr, hi, hterm⟩ := loopIota_new hc hk hs he hg h₁
+    obtain ⟨hst, hE, sr, hi, hp, hmI, hterm⟩ := loopIota_new hc hk hs he hg h₁
     have hh₁ : Hot s₁ := fun h => by rw [h] at hi; exact nomatch hi
     obtain ⟨σ₁, hz₁⟩ := hz.grow hst hs hh he
     have hz₁ : InstT lim eager env d s₁.loops.natVar σ₁ (unspec s₁.loops.specs (mkAppN (.const c us) args.toList))
         args' z := hz₁
     rw [unspec_grow hst.le he.ok, ← hterm] at hz₁
     exact specIota_ans C hst.ok hh₁ hi (fun a ha => ((hargs a (hextok a ha)).grow hst.le).ok)
-      (by rw [hterm]; exact he.ws) hz₁ hS H (hleaf hE)
+      (by rw [hterm]; exact he.ws) hz₁ hI (by rw [hmI]; exact hn) (by rw [hmI]; exact hm) (fun h => absurd hp h) H (hleaf hE)
 
 /-! ## δ -/
 

@@ -842,25 +842,25 @@ theorem loopIota_hit {c : Name} {us : List Level} {cv : ConstantVal} {mI rP : Na
     {rules : List RecRule} {args : Array Expr} {pn : List Expr} {i : Nat} {s : CState}
     (hs : CSOK (.verified lim) eager env s) (hc : env.find? c = some (.recInfo cv mI rP isK rules))
     (hpn : rP ≤ mI → pn = args.toList.take rP) (hix : s.loops.specIx[(mkAppN (.const c us) pn, 0)]? = some i) :
-    ∃ sr, s.loops.specs[i]? = some sr ∧ Hot s ∧
+    ∃ sr, s.loops.specs[i]? = some sr ∧ sr.projs = [] ∧ Hot s ∧ sr.mI = mI ∧
       sr.term ((args.extract rP args.size).toList.map (unspec s.loops.specs)) =
         unspec s.loops.specs (mkAppN (.const c us) args.toList) := by
   have hue : unspec s.loops.specs (mkAppN (.const c us) args.toList) =
       mkAppN (.const c us) (args.toList.map (unspec s.loops.specs)) := unspec_mkAppN (by trivial) _
   obtain ⟨sr, hi, hp, hk0, hok, hout⟩ := hs.loops.specIx _ _ _ hix
   have hh : Hot s := fun h => by rw [h] at hi; exact nomatch hi
-  refine ⟨sr, hi, hh, ?_⟩
-  obtain rfl : pn = args.toList.take rP := by
-    -- the hit is a recursor specialised to a prefix of `c`
-    refine hpn ?_
-    have hw := hs.loops.specs i sr hi
+  -- the hit is a recursor specialised to a prefix of `c`
+  have hw := hs.loops.specs i sr hi
+  obtain ⟨hmI, hrP⟩ : sr.mI = mI ∧ sr.rP = rP := by
     obtain ⟨cv', hc', -, -⟩ := hw.stored
     have h₁ := hw.out
     rw [hout, unspec_mkAppN (by trivial)] at h₁
     obtain ⟨hcn, -, -⟩ := mkAppN_const_inj h₁
     rw [← hcn, hc] at hc'
     injection Option.some.inj hc' with _ h₂ h₃
-    rw [h₂, h₃]; exact hw.le
+    exact ⟨h₂.symm, h₃.symm⟩
+  refine ⟨sr, hi, hp, hh, hmI, ?_⟩
+  obtain rfl : pn = args.toList.take rP := hpn (by rw [← hmI, ← hrP]; exact hw.le)
   rw [loopIota_ext, hue, SpecRec.term]
   simp only [hp, List.isEmpty_nil, ↓reduceIte, hk0, List.take_zero, List.reverse_nil, List.drop_zero]
   have hbd := hs.loops.outs i sr hi
@@ -879,7 +879,7 @@ theorem loopIota_new {c : Name} {us : List Level} {cv : ConstantVal} {mI rP : Na
         !specialisable (mkFEnv env).find? cv us mI rP isK rules) = true)
     (h₁ : getSpecM c us mI rP isK rules (ctorParams (mkFEnv env).find? rules) (args.extract 0 rP) s =
       .ok ((i, ps), s₁)) :
-    LStep (.verified lim) eager env s s₁ ∧ LoopEnv env ∧ ∃ sr, s₁.loops.specs[i]? = some sr ∧
+    LStep (.verified lim) eager env s s₁ ∧ LoopEnv env ∧ ∃ sr, s₁.loops.specs[i]? = some sr ∧ sr.projs = [] ∧ sr.mI = mI ∧
       sr.term ((args.extract rP args.size).toList.map (unspec s₁.loops.specs)) =
         unspec s.loops.specs (mkAppN (.const c us) args.toList) := by
   have hargs := loopIota_args hs he
@@ -922,7 +922,7 @@ theorem loopIota_new {c : Name} {us : List Level} {cv : ConstantVal} {mI rP : Na
       List.drop_zero, List.map_nil] at hout ⊢
     rw [hout, hpl, unspec_map_grow hst.le fun a ha => (hargs a (List.mem_of_mem_take ha)).ok,
       ← mkAppN_append, List.map_take, List.take_append_drop]
-  exact ⟨hst, hE, sr, hsr.get, hterm⟩
+  exact ⟨hst, hE, sr, hsr.get, hsr.projs, hsr.mI_eq, hterm⟩
 
 /-- **The second round of a loop.** -/
 theorem loopIota_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager env r₀) (il : LSim lim eager env r₀)
@@ -947,7 +947,7 @@ theorem loopIota_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager e
   cases hix : s.loops.specIx[(mkAppN (.const c us) pn, 0)]? with
   | some i =>
     simp only [hix] at h
-    obtain ⟨sr, hi, hh, hterm⟩ := loopIota_hit hs hc hpn hix
+    obtain ⟨sr, hi, -, hh, -, hterm⟩ := loopIota_hit hs hc hpn hix
     have := specIota_run henv ih il hs hh hi (args := args.extract rP args.size)
       (fun a ha => (hargs a (hextok a ha)).ok) (by rw [hterm]; exact he.ws) h
     rw [hterm] at this
@@ -958,7 +958,7 @@ theorem loopIota_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager e
     · obtain ⟨rfl, rfl⟩ := run_pure.mp h; exact ⟨.none (.refl hs), fun _ => ⟨rfl, rfl⟩⟩
     rename_i hg
     obtain ⟨⟨i, ps⟩, s₁, h₁, h⟩ := run_bind.mp h
-    obtain ⟨hst, hE, sr, hsr, hterm⟩ := loopIota_new hc hk hs he hg h₁
+    obtain ⟨hst, hE, sr, hsr, -, -, hterm⟩ := loopIota_new hc hk hs he hg h₁
     have := specIota_run henv ih il hst.ok (fun h => by rw [h] at hsr; exact nomatch hsr) hsr
       (args := args.extract rP args.size) (fun a ha => ((hargs a (hextok a ha)).grow hst.le).ok)
       (by rw [hterm]; exact he.ws) h

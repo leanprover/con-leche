@@ -40,12 +40,23 @@ abbrev Inst (lim : Nat) (eager : Bool) (env : Env) (d : Nat) (s : CState) (σ : 
     List Expr → Expr → Prop :=
   InstT lim eager env d s.loops.natVar σ (unspec s.loops.specs e)
 
-/-- **The loops answer at every loop term that `z` is an instance of.** -/
+/-- **The loops answer at every loop term that `z` is an instance of**, once a recursor is specialised. -/
 structure WAns (lim : Nat) (eager : Bool) (env : Env) (r₀ : CoreFnsC) (d : Nat) (z : Expr) : Prop where
-  core : ∀ {s σ e args}, CSOK (.verified lim) eager env s → InLoop s e → LTm s.loops.specs d e →
-    Inst lim eager env d s σ e args z → Ans (r₀.whnfCore .loops d e) s
+  core : ∀ {s σ e args}, CSOK (.verified lim) eager env s → Hot s → LTm s.loops.specs d e →
+    Inst lim eager env d s σ e args z → ∀ pend pendC : List Expr,
+      Ans (whnfCoreLoopI .verified (mkFEnv env) r₀ .loops d pend pendC e) s
   rule : ∀ {s σ e args}, CSOK (.verified lim) eager env s → Hot s → LTm s.loops.specs d e →
     Inst lim eager env d s σ e args z → Ans (r₀.whnfRule d e) s
+  app : ∀ {s σ v opn} {args : Array Expr} {args'}, CSOK (.verified lim) eager env s → Hot s →
+    SpecOK s.loops.specs v 0 → LTm s.loops.specs d (mkAppN v args.toList) →
+    Inst lim eager env d s σ (mkAppN v args.toList) args' z →
+    (opn = false → ∀ a ∈ args.toList, a.looseBVarsBounded 0 = true) →
+    Ans (whnfAppI .verified (mkFEnv env) r₀ d .loops opn v args 0) s
+  stuck : ∀ {s σ e args}, CSOK (.verified lim) eager env s → Hot s → LTm s.loops.specs d e →
+    Inst lim eager env d s σ e args z →
+    Ans (whnfStuckI .verified (mkFEnv env) r₀ d .loops e.getAppFn e) s
+  loop : ∀ {s σ e}, CSOK (.verified lim) eager env s → Hot s → LTm s.loops.specs d e →
+    Inst lim eager env d s σ e [] z → Ans (whnfLoopI (mkFEnv env) r₀ .loops d e) s
   inn : ∀ {s σ e}, CSOK (.verified lim) eager env s → Hot s → LTm s.loops.specs d e →
     Inst lim eager env d s σ e [] z → Ans (r₀.whnfIn d e) s
   /-- the preparation of the major premise, where `z` is the redex of a specialised recursor -/
@@ -64,6 +75,14 @@ inductive Scr : Expr → Expr → Prop
 @[expose] def Good (lim : Nat) (eager : Bool) (env : Env) (r₀ : CoreFnsC) (d : Nat) (z : Expr) : Prop :=
   ∀ t, Scr t z → WAns lim eager env r₀ d t
 
+/-- **`whnfCore` at the start of a loop answers**, before a recursor is specialised, at the closed term `e`:
+if the loops answer, once one is, at all that `e` reduces as, applied to further arguments. -/
+@[expose] def ColdAns (lim : Nat) (eager : Bool) (env : Env) (r₀ : CoreFnsC) (d : Nat) (e : Expr) : Prop :=
+  ∀ {s : CState} {args : List Expr}, CSOK (.verified lim) eager env s → ¬ Hot s → WScoped d e →
+    e.looseBVarsBounded 0 = true → InstArgs d args →
+    (∀ z, Meets (.verified lim) eager env d (mkAppN e args) z → Good lim eager env r₀ d z) →
+    ∀ pend pendC : List Expr, Ans (whnfCoreLoopI .verified (mkFEnv env) r₀ .loops d pend pendC e) s
+
 /-- The setting: `G` is a record of answers that the cached core has too, and where it answers `whnf` of
 a term, the loops answer at all it reduces as. -/
 structure Ctx (lim : Nat) (eager : Bool) (env : Env) (G : CoreFns) (r₀ : CoreFnsC) : Prop where
@@ -74,6 +93,7 @@ structure Ctx (lim : Nat) (eager : Bool) (env : Env) (G : CoreFns) (r₀ : CoreF
   le : G ⊑ pureFns (.verified lim) eager env
   inner : ∀ {d e v}, G.whnf d e = .ok v → ∀ z, Meets (.verified lim) eager env d e z →
     Good lim eager env r₀ d z
+  cold : ∀ {d e v}, G.whnfCore false d e = .ok v → ColdAns lim eager env r₀ d e
   core_eq : ∀ d e, r₀.whnfCore .loops d e = whnfCoreLoopI .verified (mkFEnv env) r₀ .loops d [] [] e
   rule_eq : ∀ d e, r₀.whnfRule d e = whnfRuleLoopI (mkFEnv env) r₀ d e
   inn_eq : ∀ d e, r₀.whnfIn d e = if whnfEasy e then pure e else do
@@ -158,6 +178,21 @@ premise; the specification does not. -/
 
 /-- A constructor application, but of `Nat.succ` to one argument. -/
 @[expose] def Leaf (env : Env) (M : Expr) : Prop := isCtorApp env M = true ∧ M.isNatSuccApp = false
+
+theorem not_leaf {z : Expr} {c : Name} {us : List Level} {cv : ConstantVal} {mI rP : Nat} {isK : Bool}
+    {rules : List RecRule} (hf : z.getAppFn = .const c us)
+    (hc : env.find? c = some (.recInfo cv mI rP isK rules)) : ¬ Leaf env z := fun h => by
+  have := h.1; simp [isCtorApp, hf, hc] at this
+
+/-- The specification runs the ι step at `z`'s prefixes of more than `n` and at most `m` arguments. -/
+@[expose] def IotaAt (lim : Nat) (env : Env) (G : CoreFns) (d n m : Nat) (z : Expr) : Prop :=
+  ∀ (t : Expr) (rest : List Expr) (c : Name) (us : List Level) (cv : ConstantVal) (mI rP : Nat) (isK : Bool)
+    (rules : List RecRule), z = mkAppN t rest → t.getAppFn = .const c us →
+    env.find? c = some (.recInfo cv mI rP isK rules) → t.getAppArgs.length = mI + 1 → n < mI + 1 → mI + 1 ≤ m →
+    ∃ o, iotaRec (.verified lim) G env d t = .ok o
+
+theorem _root_.ConLeche.Local.iotaAt {z : Expr} (h : Local G (.verified lim) eager env d z) (n m : Nat) :
+    IotaAt lim env G d n m z := fun t rest _ _ _ _ _ _ _ hz _ _ _ _ _ => h.iota t rest hz
 
 theorem prepareMajor_first_G {n : Name} {rules : List RecRule} {M m : Expr}
     (h : prepareMajor (.verified lim) G env d n false rules M = .ok m) (hf : majorFirst env rules = true) :
