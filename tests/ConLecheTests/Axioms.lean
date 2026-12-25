@@ -660,4 +660,35 @@ info: 'ConLeche.Cached.ssimC_complete' depends on axioms: [propext, Classical.ch
 #guard_msgs in
 #print axioms ConLeche.Cached.ssimC_complete
 
+/-! ## The declaration checkers' answers (`ConLeche/Verify/Cached/BridgeC.lean`, `DeclsComplete.lean`)
+
+The cached step answers wherever the pure `checkDecl` does (`checkDeclStepC_ok`, with its
+one-record equivalence `checkDeclStepC_iff`), and the cached fold accepts a list of records exactly
+when the pure fold does (`pureRun_iff_declsRun`, `DeclsRun.of_pureRun` its converse of
+`DeclsRun.pureRun`). -/
+
+/--
+info: 'ConLeche.Cached.checkDeclStepC_ok' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms ConLeche.Cached.checkDeclStepC_ok
+
+/--
+info: 'ConLeche.Cached.checkDeclStepC_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms ConLeche.Cached.checkDeclStepC_iff
+
+/--
+info: 'ConLeche.Cached.DeclsRun.of_pureRun' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms ConLeche.Cached.DeclsRun.of_pureRun
+
+/--
+info: 'ConLeche.Cached.pureRun_iff_declsRun' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms ConLeche.Cached.pureRun_iff_declsRun
+
 end ConLecheTests.Axioms

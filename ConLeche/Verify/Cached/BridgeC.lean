@@ -84,7 +84,7 @@ theorem opSIxC_spec (henv : EnvWF env) {d : Nat} {i : Expr}
 
 /-- `checkConstantValC` simulates the generic `checkConstantVal` at the
 pure knot; the checked type is well scoped. -/
-theorem checkConstantValC_spec (henv : EnvWF env)
+theorem checkConstantValC_tot (henv : EnvWF env)
     {cv : ConstantVal} {a b c : Bool} (hs : CSOK (.verified lim) false env s₀)
     (hG : Tot → Answers (checkConstantVal (pureOps (.verified lim)) env cv a b c)) :
     ⦃fun s => s = s₀⦄ checkConstantValC .verified (mkFEnv env) cv a b c
@@ -94,6 +94,14 @@ theorem checkConstantValC_spec (henv : EnvWF env)
       Expr.allLevelParamsDefinedC_spec, constsResolveFC_spec, constsResolveF_eq,
       @wscoped_of_hasFvar_false 0 cv.type] =>
     vcgen [checkConstantValC, inferK_spec (lim := lim) henv hs, opSIxC_spec (lim := lim) henv] <;> finish
+
+/-- `checkConstantValC_tot` without the completeness: the form the soundness users read. -/
+theorem checkConstantValC_spec (henv : EnvWF env)
+    {cv : ConstantVal} {a b c : Bool} (hs : CSOK (.verified lim) false env s₀) :
+    ⦃fun s => s = s₀⦄ checkConstantValC .verified (mkFEnv env) cv a b c
+    ⦃fun v s' => CSOK (.verified lim) false env s' ∧
+      checkConstantVal (pureOps (.verified lim)) env cv a b c = .ok v ∧ Expr.WScoped 0 cv.type; ⊤⦄ :=
+  triple_sound (checkConstantValC_tot (lim := lim) henv hs False.elim)
 
 /-! ## The pinned arms' overlay
 
@@ -369,20 +377,20 @@ theorem checkDeclKindC_spec (henv : EnvWF env)
   | axiomDecl cv =>
     sym only [conleche_grind, checkDeclKind, checkOtherAxiom, stdAxiomOkF_eq, trustCompilerOkF_eq, ofReduceAxOkF_eq,
         push_mkFEnv, mkFEnv_env] =>
-      vcgen [checkDeclKindC, checkOtherAxiomC, checkConstantValC_spec (lim := lim) henv hs,
+      vcgen [checkDeclKindC, checkOtherAxiomC, checkConstantValC_tot (lim := lim) henv hs,
         checkQuotRecordC_spec hs] <;> finish
   | thmDecl cv value =>
     sym only [conleche_grind, checkDeclKind, push_mkFEnv, mkFEnv_env] =>
-      vcgen [checkDeclKindC, checkConstantValC_spec (lim := lim) henv hs, checkThmValCI_spec (lim := lim) henv] <;> finish
+      vcgen [checkDeclKindC, checkConstantValC_tot (lim := lim) henv hs, checkThmValCI_spec (lim := lim) henv] <;> finish
   | opaqueDecl cv value =>
     sym only [conleche_grind, checkDeclKind, push_mkFEnv, mkFEnv_env] =>
-      vcgen [checkDeclKindC, checkConstantValC_spec (lim := lim) henv hs, checkOpaqueValCI_spec (lim := lim) henv,
+      vcgen [checkDeclKindC, checkConstantValC_tot (lim := lim) henv hs, checkOpaqueValCI_spec (lim := lim) henv,
         checkReducePinC_overlay, checkReducePinS_spec (lim := lim) henv] <;> finish
   | defnDecl cv value hint =>
     sym only [conleche_grind, checkDeclKind, push_mkFEnv, mkFEnv_env, natOpGuardF_overlay,
         natOpStoredOkF_overlay, find?_overlay_mkFEnv, Env.find?_cons, ConstantInfo.name,
         ConstantInfo.toConstantVal] =>
-      vcgen [checkDeclKindC, checkConstantValC_spec (lim := lim) henv hs, checkDefnValCI_spec (lim := lim) henv,
+      vcgen [checkDeclKindC, checkConstantValC_tot (lim := lim) henv hs, checkDefnValCI_spec (lim := lim) henv,
         checkDivModPinC_overlay, certifyNatOpEqsS_spec (lim := lim) henv, checkByteOpF_overlay,
         checkByteOpConsS_spec (lim := lim) henv (cv := cv) (value := value) (hint := hint),
         checkDivModPinConsS_spec (lim := lim) henv (cv := cv) (value := value) (hint := hint),
