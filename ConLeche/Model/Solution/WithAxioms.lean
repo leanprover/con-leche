@@ -370,7 +370,7 @@ structure RuledChallenge (lim : Nat) (pins : List NatOpPinSet) (J : Solution) (r
 theorem RuledChallenge.of_declsRun (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = true)
     {rs : Array Declaration} {n : Nat} {fe : FEnv} (hrule : axiomRule cfg pins rs = .ok ())
     (run : DeclsRun cfg pins (some J) rs.toList (0, mkFEnv Env.empty) (n, fe)) :
-    RuledChallenge lim pins J rs.toList fe.env :=
+    RuledChallenge cfg.maxNatSize pins J rs.toList fe.env :=
   have run' := DeclsRun.solvedRun hv run rfl EnvWF.empty
   ⟨run', rule_stores ha hrule run'.withoutSorry.pureRun.steps.declared_once⟩
 

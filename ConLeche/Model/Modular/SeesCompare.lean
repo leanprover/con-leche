@@ -223,7 +223,7 @@ theorem modular_compare_graph (V : Type w) [SetTheory V]
   obtain ⟨C', S', cj, hc', hs', hcw⟩ := runArgs_cmpModuleT_accept hcm
   obtain rfl : C' = C := Option.some.inj (hc'.symm.trans hc)
   obtain rfl : S' = S := Option.some.inj (hs'.symm.trans hs)
-  refine compare_sees_isModel V (pins := natOpPinSets) (parseModName_safe hc) Cg rk good hC edges
+  refine compare_sees_isModel (lim := maxNatSizeDefault) V (pins := natOpPinSets) (parseModName_safe hc) Cg rk good hC edges
     inj
     hhdr (fun M hM => ?_) ⟨gj, hwalk⟩
   by_cases hMC : M = C'
@@ -302,7 +302,7 @@ theorem modular_compare_graph_no_False (V : Type w) [SetTheory V]
   obtain ⟨C', S', cj, hc', hs', hcw⟩ := runArgs_cmpModuleT_accept hcm
   obtain rfl : C' = C := Option.some.inj (hc'.symm.trans hc)
   obtain rfl : S' = S := Option.some.inj (hs'.symm.trans hs)
-  refine compare_no_False V (pins := natOpPinSets) Cg rk good hC edges inj
+  refine compare_no_False (lim := maxNatSizeDefault) V (pins := natOpPinSets) Cg rk good hC edges inj
     hhdr (fun M hM => ?_) hcl hci hty
   by_cases hMC : M = C'
   · subst hMC
