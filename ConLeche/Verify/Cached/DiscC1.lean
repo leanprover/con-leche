@@ -529,9 +529,9 @@ theorem isHotM_plain {at' : CoreAt} (hat : at'.inLoops = false) : isHotM at' = p
 
 /-- Outside the loops nothing runs specialised. -/
 theorem isHotM_ofCheap_spec (c : Bool) {s₀ : CState} :
-    ⦃fun s => s = s₀⦄ isHotM (.ofCheap c) ⦃fun b s' => s' = s₀ ∧ b = false; ⊤⦄ := by
+    ⦃fun s => s = s₀⦄ isHotM (.ofCheap c) ⦃fun b s' => s' = s₀ ∧ b = false; ⊥⦄ := by
   rw [isHotM_plain (CoreAt.ofCheap_inLoops c)]
-  exact triple_iff_run.mpr fun v s' h => by cases h; exact ⟨rfl, rfl⟩
+  exact triple_bot_iff_run.mpr ⟨false, s₀, rfl, rfl, rfl⟩
 
 /-- `whnfArgI` outside the loops is `whnfI`. -/
 theorem whnfArgC_spec (ih : SSimC Tot cfg eager env G r₀) {at' : CoreAt}
