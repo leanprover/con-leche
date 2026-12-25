@@ -346,7 +346,7 @@ theorem checkDeclsPure_envWF {ds : List Declaration} {env' : Env}
 
 /-- **The fold's run keeps the environment well formed**: each record's cached check is a pure
 `checkDecl` run (`checkDeclStepC_run`, which itself reads the environment's well-formedness). -/
-theorem declsRun_envWF {cfg : Config} (hv : cfg.mode = (.verified lim))
+theorem declsRun_envWF {cfg : Config} (hv : cfg.mode = .verified)
     {J : Option Solution} {ds : List Declaration}
     {p q : Nat × FEnv} (hrun : DeclsRun cfg pins J ds p q) :
     p.2 = mkFEnv p.2.env → EnvWF p.2.env → EnvWF q.2.env := by
@@ -358,17 +358,17 @@ theorem declsRun_envWF {cfg : Config} (hv : cfg.mode = (.verified lim))
     rw [hv, hfe] at hstepC
     cases hj : justifiable pd with
     | none =>
-      rw [checkRecordC_own (.verified lim) J _ hj] at hstepC
-      obtain ⟨-, hfe₁, hF⟩ := checkDeclStepC_run hw (LevelTablesOK.fresh _) hstepC
+      rw [checkRecordC_own .verified J _ hj] at hstepC
+      obtain ⟨-, hfe₁, hF⟩ := checkDeclStepC_run hw (DeclStateOK.fresh _) hstepC
       exact ih hfe₁ (checkDecl_envWF hw hF)
     | some cv =>
       cases J with
       | none =>
-        obtain ⟨-, hfe₁, hF⟩ := checkDeclStepC_run hw (LevelTablesOK.fresh _) hstepC
+        obtain ⟨-, hfe₁, hF⟩ := checkDeclStepC_run hw (DeclStateOK.fresh _) hstepC
         exact ih hfe₁ (checkDecl_envWF hw hF)
       | some J =>
         -- the justification route: the statement's front door, pushed as an axiom
-        obtain ⟨-, hfe₁, -, -, hrunv⟩ := checkRecordC_justified_run hw hj (LevelTablesOK.fresh _) hstepC
+        obtain ⟨-, hfe₁, -, -, hrunv⟩ := checkRecordC_justified_run hw hj (DeclStateOK.fresh _) hstepC
         subst hfe₁
         refine ih (by rw [mkFEnv_env]) ?_
         rw [mkFEnv_env]
@@ -376,7 +376,7 @@ theorem declsRun_envWF {cfg : Config} (hv : cfg.mode = (.verified lim))
 
 /-- **What the fold the binary runs accepts is well formed** (`checkDecls`, the subject of the
 main theorem), model-free. -/
-theorem checkDecls_envWF {cfg : Config} (hv : cfg.mode = (.verified lim))
+theorem checkDecls_envWF {cfg : Config} (hv : cfg.mode = .verified)
     {ds : Array Declaration} {justify : Option Env}
     {env' : Env} (h : checkDeclsWith cfg pins ds justify = .ok env') :
     EnvWF env' := by

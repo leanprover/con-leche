@@ -44,7 +44,7 @@ theorem presents_names {d p : Declaration} (h : Presents d p) {n : Name} (hn : n
 
 namespace Run
 
-variable (R : Run pins sp fs)
+variable (R : Run lim pins sp fs)
 
 /-- The reach's environment at module `M`'s worker. -/
 @[expose] def envOf (M : Name) : ReachEnv ModelIO :=
@@ -140,12 +140,12 @@ theorem find?_filter_name' {l : List ConstantInfo} {t : List ProjTable} {q : Nam
 
 /-- **A name `i` reads alike from `b`**: stored by `i`'s context, agreeing, and stored by `b`. -/
 theorem readsAlike_isSome {dev : Nat → Module} {i b : Nat} {y : Name}
-    (hc : ((dev i).context.find? y).isSome = true) (ha : Agree lim dev i b y)
-    (hb : ((dev b).own.find? y).isSome = true) : ((readsAlike lim dev i b).find? y).isSome = true := by
+    (hc : ((dev i).context.find? y).isSome = true) (ha : Agree dev i b y)
+    (hb : ((dev b).own.find? y).isSome = true) : ((readsAlike dev i b).find? y).isSome = true := by
   classical
   unfold readsAlike
   rw [find?_filter_name' (t := (dev b).own.tables)
-    (q := fun n => decide (((dev i).context.find? n).isSome = true ∧ Agree lim dev i b n))]
+    (q := fun n => decide (((dev i).context.find? n).isSome = true ∧ Agree dev i b n))]
   split
   · exact hb
   · next hn => exact absurd (by simpa using And.intro hc ha) hn
@@ -167,7 +167,7 @@ route for each passed read from the modules of smaller rank. -/
 theorem agree_all
     (hroute : ∀ M ∈ R.names, (∀ M' ∈ R.names, R.rk M' < R.rk M → R.AgreeAll M') →
       ∀ b y, R.Pr M b y → ((R.dev (R.rk M)).context.find? y).isSome = true →
-        Route lim R.dev (R.rk M) (R.Pr M) b y) :
+        Route R.dev (R.rk M) (R.Pr M) b y) :
     ∀ M ∈ R.names, R.AgreeAll M := by
   suffices H : ∀ n, ∀ M ∈ R.names, R.rk M < n → R.AgreeAll M from
     fun M hM => H _ M hM (Nat.lt_succ_self _)
@@ -287,7 +287,7 @@ theorem passed_open {M : Name} (hM : M ∈ R.names) {h y : Name} (hP : (h, y) �
 theorem route_same {M : Name} (hM : M ∈ R.names) {h y : Name} (hP : (h, y) ∈ (R.cap M).2.2)
     (hy : ((R.dev (R.rk M)).context.find? y).isSome = true) {s₁ : Spot}
     (hs₁ : copyOf (R.envOf M) (R.cap M).1 y = some s₁) (hmod : s₁.part.mod = h) :
-    Route lim R.dev (R.rk M) (R.Pr M) (R.rk h) y := by
+    Route R.dev (R.rk M) (R.Pr M) (R.rk h) y := by
   obtain ⟨-, -, -, s, hs, hsrc, -⟩ := R.passed_open hM hP hy
   obtain rfl : s₁ = s := Option.some.inj (hs₁.symm.trans hs)
   exact ⟨R.rk h, .inl rfl, .inl (by rw [hsrc, hmod])⟩
@@ -298,7 +298,7 @@ theorem reads_of_routes
     (hroute : ∀ M ∈ R.names, (∀ M' ∈ R.names, R.rk M' < R.rk M → R.AgreeAll M') →
       ∀ h y, (h, y) ∈ (R.cap M).2.2 → ((R.dev (R.rk M)).context.find? y).isSome = true →
       ∀ s₁, copyOf (R.envOf M) (R.cap M).1 y = some s₁ → s₁.part.mod ≠ h →
-        Route lim R.dev (R.rk M) (R.Pr M) (R.rk h) y) :
+        Route R.dev (R.rk M) (R.Pr M) (R.rk h) y) :
     ∀ M ∈ R.names, ∀ d ∈ R.ctx M, ∀ n ∈ declNames d,
       RecordScoped (readsAlike R.dev (R.rk M) ((R.dev (R.rk M)).src n)) d := by
   refine R.reads_of_agree (R.agree_all fun M hM ih b y hPr hy => ?_)

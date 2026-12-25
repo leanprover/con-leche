@@ -64,7 +64,7 @@ theorem solvedRun_model {envS E : Env} {M : Name → List Nat → V} (hM : FoldI
 
 /-- **An accepting run of the fold with a solution carries a model**: over any records `rs`,
 read with the solution's environment and `rs`'s record mates (`solutionOf`). -/
-theorem solution_envModel_run (hv : cfg.mode = (.verified lim)) (ha : cfg.allowAxioms = false)
+theorem solution_envModel_run (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
     {dsS rs : Array Declaration} {envS : Env}
     {n : Nat} {fe : FEnv}
     (hS : checkDecls cfg pins dsS = .ok envS)
@@ -88,7 +88,7 @@ theorem solution_envModel_run (hv : cfg.mode = (.verified lim)) (ha : cfg.allowA
   rw [henv]; exact fun t ht => stream_tables_mem (henv ▸ hndS) ht
 
 /-- **The input's environment, checked with a solution, carries a model.** -/
-theorem solution_envModel (hv : cfg.mode = (.verified lim)) (ha : cfg.allowAxioms = false)
+theorem solution_envModel (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
     {dsS ds : Array Declaration} {envS env : Env}
     (hS : checkDecls cfg pins dsS = .ok envS)
     (hC : checkDeclsWith cfg pins ds (some envS) = .ok env) :
@@ -97,7 +97,7 @@ theorem solution_envModel (hv : cfg.mode = (.verified lim)) (ha : cfg.allowAxiom
   exact hfe ▸ solution_envModel_run hv ha hS run
 
 /-- **A stream checked with a solution has a model.** -/
-theorem solution_isModel (hv : cfg.mode = (.verified lim)) (ha : cfg.allowAxioms = false)
+theorem solution_isModel (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
     {dsS ds : Array Declaration} {envS env : Env}
     (hS : checkDecls cfg pins dsS = .ok envS)
     (hC : checkDeclsWith cfg pins ds (some envS) = .ok env) :
@@ -107,7 +107,7 @@ theorem solution_isModel (hv : cfg.mode = (.verified lim)) (ha : cfg.allowAxioms
   exact ⟨model, (isModel_sideRecords _ (some envS) ds).mp hm⟩
 
 /-- **A challenge checked with an accepted solution has a model** (`checkChallenge`). -/
-theorem challenge_isModel (hv : cfg.mode = (.verified lim)) (ha : cfg.allowAxioms = false)
+theorem challenge_isModel (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
     {dsS ds : Array Declaration}
     (solution : (checkDecls cfg pins dsS).isOk)
     (challenge : (checkChallenge cfg pins dsS ds).isOk) :
@@ -133,7 +133,7 @@ open ConLeche.Cached (checkDecls checkChallenge)
 /-- **A challenge stream accepted with its axioms justified by an accepted solution stream has
 a model in every set theory**. -/
 theorem solution_model_exists (V : Type w) [SetTheory V]
-    (cfg : Cached.Config) (hv : cfg.mode = (.verified lim)) (ha : cfg.allowAxioms = false)
+    (cfg : Cached.Config) (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
     (pins : List NatOpPinSet)
     (dsS ds : Array Declaration)
     (solution : (checkDecls cfg pins dsS).isOk)

@@ -48,7 +48,7 @@ end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 open Sem SetTheory SetModel Tower
 
 universe w
@@ -230,7 +230,7 @@ theorem Stored.domainsAt {N : Name → List Nat → V} (a : EnvModel V I.E)
   have cr := (checkConstantVal_typeWF h.1.2).2.2.1
   refine ⟨⟨(WD_congr_M ag ρ₀ cr).mp wd.1, ?_⟩, ?_⟩
   · rw [← eval_congr_M ag ρ₀ cr]; exact wd.2
-  have he := teleEq_of_defEq_domains (harvestClaims a.normalize a.normalize_offBase ψ)
+  have he := teleEq_of_defEq_domains (harvestClaims (lim := lim) a.normalize a.normalize_offBase ψ)
       (checkConstantVal_closed h.1.2)
     (checkConstantVal_closed cv) wd.1
     ((WD_congr_M pre ρ₀ resolved).mp (checkedType m off cv ψ).1) oa ob (checkStructDomsAt_inv doms)
@@ -268,4 +268,4 @@ theorem Stored.ctorPars {N : Name → List Nat → V} (ag : AgreeOn I.E (I.heads
 
 end
 
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

@@ -18,7 +18,7 @@ valid call from one such tuple per class.  `VisitData.all` (`Visit.lean`) suppli
 tuples.
 -/
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 
 variable {lim : Nat}
 open Sem SetModel SetTheory Tower
@@ -32,7 +32,7 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
 
 /-- **Class `c` matches the instantiation `(us, ds)`**: the checker's `targetClassMatch`
 accepts it (levels equivalent, parameters defeq with the members abstracted). -/
-@[expose] def Matches (lim : Nat) (I : IndSig lim env block raw env₂) (us : List Level) (ds : List Expr)
+@[expose] def Matches (I : IndSig lim env block raw env₂) (us : List Level) (ds : List Expr)
     (c : Fin I.gen.Ms.length) : Prop :=
   targetClassMatch (pureOps (.verified lim)) I.headEnv I.p (I.p.formers.map (·.type))
     (I.row c).pfvs (I.row c).lvls (I.row c).ds us ds = .ok true
@@ -40,17 +40,17 @@ accepts it (levels equivalent, parameters defeq with the members abstracted). -/
 /-- **The classes of one datum**: `GroupClass … c m` when class `c`'s selected datum is `D` at the
 assignment `φ` and the arguments `qs`, `matched c` holds, and the class's inductive is `D`'s
 component `m`. -/
-inductive GroupClass (lim : Nat) (I : IndSig lim env block raw env₂) (M : Name → List Nat → V)
+inductive GroupClass (I : IndSig lim env block raw env₂) (M : Name → List Nat → V)
     (ls : List Nat) (xs : List V) (D : LfpDatum V) (φ : Name → Nat) (qs : List V)
     (matched : Fin I.gen.Ms.length → Prop) :
     Fin I.gen.Ms.length → Nat → Prop where
   | intro {c : Fin I.gen.Ms.length} (A : I.Selected M ls xs c) :
     A.D = D → A.φ = φ → I.arguments M ls xs c = qs → matched c →
-    GroupClass lim I M ls xs D φ qs matched c A.t
+    GroupClass I M ls xs D φ qs matched c A.t
 
 /-- At a class of the group, the encoded value of a hole fit at the carriers decodes as its
 constructor and fields. -/
-theorem GroupClass.branch (g : GroupClass lim I M ls xs D φ qs matched c m)
+theorem GroupClass.branch (g : GroupClass I M ls xs D φ qs matched c m)
     (hi : FitsS (D.ids m φ qs) args)
     (hf : D.HFits φ qs (D.carrier φ qs) (ptAt (D.u m φ) (mkTower args)) m j fs) :
     I.Branch M ls xs ⟨c, args, D.inj φ m j fs⟩ j fs := by
@@ -71,16 +71,16 @@ theorem GroupClass.induct
       (∀ r ∈ (I.algebra M ls xs).fields a.cls j fs, ∀ ys, FitsS r.args ys → P (r.call ys)) → P a)
     (fields : ∀ Y, InTupleSpace (D.w φ) D.N (D.idx φ ps) Y →
       TupleLe D.N (D.idx φ ps) Y (D.carrier φ qs) →
-      InductTuple P (GroupClass lim I M ls xs D φ qs matched) D φ qs Y →
-      ∀ m, m < D.N → ∀ c, GroupClass lim I M ls xs D φ qs matched c m →
+      InductTuple P (GroupClass I M ls xs D φ qs matched) D φ qs Y →
+      ∀ m, m < D.N → ∀ c, GroupClass I M ls xs D φ qs matched c m →
       ∀ args, FitsS (D.ids m φ qs) args → ∀ j fs,
       D.HFits φ ps Y (ptAt (D.u m φ) (mkTower args)) m j fs →
       D.HFits φ qs (D.carrier φ qs) (ptAt (D.u m φ) (mkTower args)) m j fs →
       ∀ r ∈ (I.algebra M ls xs).fields c j fs, ∀ ys, FitsS r.args ys → P (r.call ys)) :
-    InductTuple P (GroupClass lim I M ls xs D φ qs matched) D φ qs (D.carrier φ ps) := by
+    InductTuple P (GroupClass I M ls xs D φ qs matched) D φ qs (D.carrier φ ps) := by
   let Q := fun m t x =>
     x ∈ˢ SetTheory.app (D.carrier φ qs m) t ∧
-      ∀ c, GroupClass lim I M ls xs D φ qs matched c m → ∀ args, FitsS (D.ids m φ qs) args →
+      ∀ c, GroupClass I M ls xs D φ qs matched c m → ∀ args, FitsS (D.ids m φ qs) args →
         ptAt (D.u m φ) (mkTower args) = t → P ⟨c, args, x⟩
   have all := cl.induction R.small Q (fun Y hY _ ih m hm t ht j fs hf => by
     have le : TupleLe D.N (D.idx φ ps) Y (D.carrier φ qs) :=
@@ -107,7 +107,7 @@ theorem Stored.inductionFromTuples (S : I.Stored) (m : EnvModel V env) (off : Of
     (all : ∀ (c : Fin I.gen.Ms.length) (args : List V),
       FitsS ((I.algebra m.M ls xs).indices c) args →
       ∃ (A : I.Selected m.M ls xs c) (matched : Fin I.gen.Ms.length → Prop), matched c ∧
-        InductTuple P (GroupClass lim I m.M ls xs A.D A.φ (I.arguments m.M ls xs c) matched)
+        InductTuple P (GroupClass I m.M ls xs A.D A.φ (I.arguments m.M ls xs c) matched)
           A.D A.φ (I.arguments m.M ls xs c) (A.D.carrier A.φ (I.arguments m.M ls xs c))) :
     ∀ a, (I.algebra m.M ls xs).Valid a → P a := by
   intro call h
@@ -120,4 +120,4 @@ theorem Stored.inductionFromTuples (S : I.Stored) (m : EnvModel V env) (off : Of
     rw [A.majorEq idx] at hx
     exact proved.holds A.bound (.intro A rfl rfl rfl hit) idx hx
 
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

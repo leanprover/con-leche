@@ -98,7 +98,7 @@ end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -129,7 +129,7 @@ theorem branchAt (c : Fin I.gen.Ms.length) (j : Fin (I.branches c).length) :
 /-- **A stored rule, located**: rule `rl` of the stored recursor `r` is the rule of branch `j`
 of class `c`, with generated right-hand side `gen` and generated type `type`, and the checker's
 facts about both. -/
-structure RuleAt (lim : Nat) (r : RecShape) (rl : RecRule) where
+structure RuleAt (r : RecShape) (rl : RecRule) where
   /-- the recursor's position in the block's recursors -/
   i : Fin I.p.recs.length
   /-- the class the recursor eliminates -/
@@ -229,7 +229,7 @@ variable {I} {r : RecShape} {rl : RecRule}
 well denoted and has the generated right-hand side's value. -/
 theorem RuleAt.read (q : I.RuleAt r rl) (b : EnvModel V I.bareEnv) (ψ : Name → Nat) :
     WellDenoted b.M ψ σ₀ ρ₀ rl.rhs ∧ evalS b.M ψ rl.rhs = evalS b.M ψ q.gen := by
-  have claims := harvestClaims b.normalize b.normalize_offBase ψ
+  have claims := harvestClaims (lim := lim) b.normalize b.normalize_offBase ψ
   have ag : AgreeOn I.bareEnv b.normalize.M b.M := fun n hn => (b.normalize_agree n hn).symm
   have fg := frame0_of_closed q.closed q.bound
   have vg := fvarsOk_of_nil (M := b.normalize.M) (φ := ψ) (σ := σ₀)
@@ -307,12 +307,12 @@ theorem RuleAt.domains (b : EnvModel V I.headEnv) (a : EnvModel V I.bareEnv)
   have ba : AgreeOn I.headEnv b.normalize.M a.normalize.M :=
     fun n hn => (b.normalize_agree n hn).symm.trans (sb n hn).symm
   have wd := checkedType b.normalize b.normalize_offBase ck ψ
-  have wg := (sortRow (harvestClaims b.normalize b.normalize_offBase ψ) b.wf inf sort fg bg).1
+  have wg := (sortRow (harvestClaims (lim := lim) b.normalize b.normalize_offBase ψ) b.wf inf sort fg bg).1
   have ⟨_, _, _, _, _, _, as, _, bs, _, oa, ob, ds, _⟩ := recTyCheck_inv cmp
   refine teleEq_prefix (stripPis_isSome_of_openPisAtFvars _ oa)
     (stripPis_isSome_of_openPisAtFvars _ ob) ?_ le
   apply teleEq_of_defEq_domains (a := r.cvR) (b := {r.cvR with type := q.type})
-    (harvestClaims a.normalize a.normalize_offBase ψ) (checkConstantVal_closed ck) ⟨fg, bg⟩
+    (harvestClaims (lim := lim) a.normalize a.normalize_offBase ψ) (checkConstantVal_closed ck) ⟨fg, bg⟩
     ((WD_congr_M ba ρ₀ cs).mp wd.1) ((WD_congr_M ba ρ₀ cg).mp wg) oa ob
   intro i hi
   have ⟨u, v, hu, hv, he⟩ := recDomsAt_inv ds i (Nat.zero_le _) (by simpa using hi)
@@ -405,4 +405,4 @@ theorem RuleAt.first (M : Name → List Nat → V) (φ : Name → Nat) :
 
 end
 
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

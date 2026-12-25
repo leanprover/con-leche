@@ -47,7 +47,7 @@ structure Positive (D : LfpDatum V) : Prop where
     FitsS (D.fields ψ c j ps (D.holes ψ ps (D.carrier ψ ps))) fs →
     FitsS (D.ids c ψ ps) (D.resIdx ψ c j ps (D.holes ψ ps (D.carrier ψ ps)) fs)
 
-namespace IndSig lim
+namespace IndSig
 
 variable {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
   (I : IndSig lim env block raw env₂) (M N : Name → List Nat → V)
@@ -92,7 +92,7 @@ theorem clause (h : Positive (I.datum M)) (r : I.Realizes M N) :
   injFrame _ _ hw hw' _ := blockInj_frame hw hw'
   fieldsOk := h.fields
 
-end IndSig lim
+end IndSig
 
 namespace LfpClause
 

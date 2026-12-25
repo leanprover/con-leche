@@ -62,7 +62,7 @@ end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -218,13 +218,13 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
 
 /-- **A class model at a prefix**: a class model of class `c` in the head model whose parameter
 telescope admits the class's parameter arguments at the prefix `xs`. -/
-structure Selected (lim : Nat) (I : IndSig lim env block raw env₂) (M : Name → List Nat → V)
+structure Selected (I : IndSig lim env block raw env₂) (M : Name → List Nat → V)
     (ls : List Nat) (xs : List V) (c : Fin I.gen.Ms.length) extends
     ClassModel env₂ (I.heads M) (I.row c) where
   scope : ClassGenScoped I.gen.g
   params : FitsS (D.params (toClassModel.assign (I.recAssign ls))) (I.arguments M ls xs c)
 
-namespace Selected lim
+namespace Selected
 
 variable (A : I.Selected M ls xs c)
 
@@ -304,7 +304,7 @@ theorem recover {φ : Name → Nat} (hj : j < A.D.nctors A.t)
     (frame.symm.trans eq)
   exact A.branch.mpr ⟨hj, hy, indices, frame⟩
 
-end Selected lim
+end Selected
 
 end
 
@@ -324,7 +324,7 @@ theorem memberArgs {c : Fin I.gen.Ms.length} (h : (I.row c).member.isSome) :
   | member => exact ⟨rfl, rfl, rfl⟩
   | outside => exact nomatch h
 
-namespace RuleAt lim
+namespace RuleAt
 
 variable (q : I.RuleAt r rl)
 
@@ -420,8 +420,8 @@ theorem parameters (scope : ClassGenScoped I.gen.g) (ag : AgreeOn I.headEnv (I.h
     rw [eval_instLevels_assign hu defn, ← eval_congr_M ag _ res, q.levels, ← hx]
     exact (eval_abstractPrefix xs [] ((ds _ mem).1.mono (hx.symm ▸ le)) (ds _ mem).2).2.symm
 
-end RuleAt lim
+end RuleAt
 
 end
 
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

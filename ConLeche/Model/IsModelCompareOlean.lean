@@ -108,7 +108,7 @@ theorem compare_oleans_of_runs (V : Type w) [SetTheory V] {rC rS : Olean.Roots} 
     (hpre : ∀ d ∈ pre.decls.toList, ∃ n ∈ d.names, n ∈ builtinNames)
     {pins : List NatOpPinSet} {envS E : Env} {holes : Std.HashSet Nat}
     (hS : Model.RuledRun lim pins (Driver.solChecked pre rS fs rdS).toList envS)
-    (hR : Model.Solution.RuledChallenge pins
+    (hR : Model.Solution.RuledChallenge lim pins
       ⟨mkFEnv envS, recordMates (Driver.chalChecked pre envS holes rC fs rdC)⟩
       (Driver.chalChecked pre envS holes rC fs rdC).toList E)
     (hh : Driver.HolesRead rC fs rdC.values holes) :

@@ -133,7 +133,7 @@ end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 
 section
 open Sem SetModel SetTheory Tower
@@ -220,4 +220,4 @@ section
 open Sem
 
 end
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

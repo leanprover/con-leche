@@ -108,9 +108,9 @@ theorem checkBlock_pushes {ops : CheckerOps CheckM} {env env' : Env}
     all_goals exact (Except.ok.inj h).symm
 
 /-- Every member's former was checked fresh at the base. -/
-theorem checkBlockTeles_fresh {mode : CheckMode} {env : Env} {nP : Nat} :
+theorem checkBlockTeles_fresh {cfg : CoreConfig} {env : Env} {nP : Nat} :
     ∀ {mss : List MemberShape} {cvs : List (ConstantVal × Level)},
-      checkBlockTeles (pureOps mode) env nP mss = .ok cvs →
+      checkBlockTeles (pureOps cfg) env nP mss = .ok cvs →
       ∀ ms ∈ mss, env.find? ms.cvT.name = none
   | [], _, _ => fun _ h => nomatch h
   | ms :: rest, cvs, h => by
@@ -150,11 +150,11 @@ theorem targetRecPins_grouping {q : BlockShape} {block : List ConstantInfo}
   all_goals simp_all
 
 /-- The generated family carries the records' names, in order. -/
-theorem genRecCheck_out_names {mode : CheckMode} {fe : FEnv} {p : BlockShape}
+theorem genRecCheck_out_names {cfg : CoreConfig} {fe : FEnv} {p : BlockShape}
     {nestedBit : Bool} {params : List Expr} {tbl : List NestCtorNf} {rd : ClassRead}
     {Ms₀ : List TargetMajor} {block : List ConstantInfo}
     {out : List (ConstantVal × TargetMajor × List Expr)}
-    (h : genRecCheck (pureOps mode) fe p nestedBit params tbl rd Ms₀
+    (h : genRecCheck (pureOps cfg) fe p nestedBit params tbl rd Ms₀
       block = .ok out) :
     out.map (·.1.name) = p.recs.map (·.cvR.name) := by
   obtain ⟨R⟩ := genRecCheck_run h
@@ -325,7 +325,7 @@ variable {allow : Bool} {pins : List NatOpPinSet}
 
 /-- The run record, both halves at once. -/
 theorem checkDecl_pushes_fresh {env env' : Env} {d : Declaration}
-    (h : checkDecl .verified (pureOps .verified) allow pins env d = .ok env') :
+    (h : checkDecl (.verified lim) (pureOps (.verified lim)) allow pins env d = .ok env') :
     env' = env.pushDelta (declConstants d allow) (declTables d) ∧
       FreshNames env ((declConstants d allow).map (·.name)) := by
   obtain ⟨-, hrun, -⟩ := checkDeclRun_ofEnvFactsK h
@@ -396,21 +396,21 @@ theorem checkDecl_pushes_fresh {env env' : Env} {d : Declaration}
 /-- **An accepted pure step pushes what its record installs**: the result environment is
 `streamEnv`'s step, a function of the record. -/
 theorem checkDecl_pushes {env env' : Env} {d : Declaration}
-    (h : checkDecl .verified (pureOps .verified) allow pins env d = .ok env') :
+    (h : checkDecl (.verified lim) (pureOps (.verified lim)) allow pins env d = .ok env') :
     env' = env.pushDelta (declConstants d allow) (declTables d) :=
   (checkDecl_pushes_fresh h).1
 
 /-- **What an accepted pure step pushes is fresh**: its names pairwise distinct and none of them
 in the environment it ran at. -/
 theorem checkDecl_fresh {env env' : Env} {d : Declaration}
-    (h : checkDecl .verified (pureOps .verified) allow pins env d = .ok env') :
+    (h : checkDecl (.verified lim) (pureOps (.verified lim)) allow pins env d = .ok env') :
     ((declConstants d allow).map (·.name)).Nodup ∧ ∀ c ∈ declConstants d allow, env.find? c.name = none := by
   obtain ⟨-, hnd, hfr⟩ := checkDecl_pushes_fresh h
   exact ⟨hnd, fun c hc => hfr _ (List.mem_map_of_mem hc)⟩
 
 /-- **An accepted pure block step applied the ι reading rule** (`blockReadsOk`) at its output. -/
 theorem checkDecl_blockReadsOk {env env' : Env} {block : List ConstantInfo} {nP : Nat}
-    (h : checkDecl .verified (pureOps .verified) allow pins env (.indDecl block nP) = .ok env')
+    (h : checkDecl (.verified lim) (pureOps (.verified lim)) allow pins env (.indDecl block nP) = .ok env')
     {p : BlockShape} (hp : readBlock nP block = .ok p) : blockReadsOk env'.find? p = .ok () := by
   obtain ⟨hK, -⟩ := ConLeche.checkDecl_inv h
   simp only [ConLeche.checkDeclKind] at hK
@@ -538,13 +538,13 @@ theorem pushChain_step {E₀ E : Env} {pd : Declaration}
 /-- The pure fold is a run. -/
 theorem _root_.ConLeche.PureRun.of_foldlM :
     ∀ (ds : List Declaration) {E E' : Env},
-      ds.foldlM (checkDecl .verified (pureOps .verified) allow pins) E = .ok E' → PureRun lim allow pins ds E E'
+      ds.foldlM (checkDecl (.verified lim) (pureOps (.verified lim)) allow pins) E = .ok E' → PureRun lim allow pins ds E E'
   | [], _, _, h => by
     simp only [List.foldlM, pure, Except.pure, Except.ok.injEq] at h
     exact h ▸ .nil _
   | d :: ds, E, _, h => by
     simp only [List.foldlM, Bind.bind, Except.bind] at h
-    cases hd : checkDecl .verified (pureOps .verified) allow pins E d with
+    cases hd : checkDecl (.verified lim) (pureOps (.verified lim)) allow pins E d with
     | error e => rw [hd] at h; exact nomatch h
     | ok E₁ =>
       rw [hd] at h
@@ -653,14 +653,14 @@ theorem DeclsRun.pureRun {cfg : Config} (hv : cfg.mode = .verified)
     {ds : List Declaration} {p q : Nat × FEnv}
     (h : DeclsRun cfg pins none ds p q) :
     p.2 = mkFEnv p.2.env → EnvWF p.2.env →
-      PureRun cfg.allowAxioms pins ds p.2.env q.2.env ∧ q.2 = mkFEnv q.2.env := by
+      PureRun cfg.maxNatSize cfg.allowAxioms pins ds p.2.env q.2.env ∧ q.2 = mkFEnv q.2.env := by
   induction h with
   | nil p => exact fun hfe _ => ⟨.nil _, hfe⟩
   | @cons pd ds p p₁ q hstep rest ih =>
     intro hfe hw
     obtain ⟨fe₁, s₁, rfl, hstepC⟩ := declStep_ok hstep
     rw [hv, hfe] at hstepC
-    obtain ⟨-, hfe₁, hF⟩ := checkDeclStepC_run hw (LevelTablesOK.fresh _) hstepC
+    obtain ⟨-, hfe₁, hF⟩ := checkDeclStepC_run hw (DeclStateOK.fresh _) hstepC
     obtain ⟨hrun, hq⟩ := ih hfe₁ (checkDecl_envWF hw hF)
     exact ⟨.cons hF hrun, hq⟩
 
@@ -684,7 +684,7 @@ theorem declsRun_scoped {cfg : Config} (hv : cfg.mode = .verified)
         checkDeclStepC .verified (cfg.installs J) pins (mkFEnv p.2.env) pd (.init cfg)
           = .ok (fe₁, s') → Scoped q.2.env := by
       intro s' hC
-      obtain ⟨-, hfe₁, hF⟩ := checkDeclStepC_run hw (LevelTablesOK.fresh _) hC
+      obtain ⟨-, hfe₁, hF⟩ := checkDeclStepC_run hw (DeclStateOK.fresh _) hC
       exact ih hfe₁ hw₁ (checkDecl_scoped hw hS hF (checkDecl_pushes hF)
         (checkDecl_fresh hF).2)
     cases hj : justifiable pd with
@@ -696,7 +696,7 @@ theorem declsRun_scoped {cfg : Config} (hv : cfg.mode = .verified)
       | none => exact hown hstepC
       | some J =>
         -- the justification route: the statement pushed as an axiom
-        obtain ⟨-, hfe₁, -, -, -⟩ := checkRecordC_justified_run hw hj (LevelTablesOK.fresh _) hstepC
+        obtain ⟨-, hfe₁, -, -, -⟩ := checkRecordC_justified_run hw hj (DeclStateOK.fresh _) hstepC
         subst hfe₁
         rw [mkFEnv_env] at hw₁
         refine ih (by rw [mkFEnv_env]) hw₁ ?_

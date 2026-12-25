@@ -98,14 +98,14 @@ variable {V : Type w} {E : Env} {M : Name → List Nat → V} {φ : Name → Nat
 /-- The harvested claims of a model with the rules tier's inputs. -/
 theorem harvestClaims_of_inputs {b : EnvModel V E} (h : Rules.RulesInputs b φ) : HarvestClaims lim E b.M
     φ := by
-  have sound := Rules.checkSoundAtP5 b h
+  have sound := Rules.checkSoundAtP5 (lim := lim) b h
   exact ⟨sound.2.1, sound.2.2.1, sound.2.2.2.1⟩
 
 end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -376,4 +376,4 @@ theorem prefixCheck (scope : ClassGenScoped I.gen.g) {ls : List Nat} {xs : List 
 
 end
 
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

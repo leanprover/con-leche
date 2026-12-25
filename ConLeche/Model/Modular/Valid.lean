@@ -504,7 +504,7 @@ theorem stmt_alike {i : Nat} (hok : ∀ j ≤ i, LocalOk lim pins dev j) {j b : 
 /-- **Agreeing copies are alike, with one table**: the copy module `b` holds of a name that agrees
 with module `j`'s is stored, alike with `j`'s, with its table. -/
 theorem agree_alike {i : Nat} (hok : ∀ j ≤ i, LocalOk lim pins dev j) :
-    ∀ {j b : Nat} {x : Name}, Agree lim dev j b x → j ≤ i → b ≤ i →
+    ∀ {j b : Nat} {x : Name}, Agree dev j b x → j ≤ i → b ≤ i →
       ∀ {ciC : ConstantInfo}, (dev j).context.find? x = some ciC →
         ∃ ciB, (dev b).own.find? x = some ciB ∧ Alike ciC ciB ∧
           (dev j).context.findTable? x = (dev b).own.findTable? x := by
@@ -547,7 +547,7 @@ itself. -/
 
 /-- **Agreeing copies of an inductive kind come from one module.** -/
 theorem agree_home {i : Nat} (hok : ∀ j ≤ i, LocalOk lim pins dev j) :
-    ∀ {j b : Nat} {x : Name}, Agree lim dev j b x → j ≤ i → b ≤ i →
+    ∀ {j b : Nat} {x : Name}, Agree dev j b x → j ≤ i → b ≤ i →
       ∀ {ciC : ConstantInfo}, (dev j).context.find? x = some ciC → ciC.isStmtKind = false →
         homeOf dev b x = homeOf dev j x := by
   intro j b x h
@@ -584,7 +584,7 @@ theorem agree_home {i : Nat} (hok : ∀ j ≤ i, LocalOk lim pins dev j) :
 /-- **Copies from one module agree.** -/
 theorem agree_of_home {i : Nat} (hok : ∀ j ≤ i, LocalOk lim pins dev j) {j s : Nat}
     {c : Name} (hs : s ≤ i) (hc : ((dev j).context.find? c).isSome = true)
-    (hh : homeOf dev s c = homeOf dev j c) : Agree lim dev j s c := by
+    (hh : homeOf dev s c = homeOf dev j c) : Agree dev j s c := by
   have hKs := (hok s hs).importOk
   unfold homeOf at hh
   simp only [hc, ↓reduceIte] at hh
@@ -600,13 +600,13 @@ open Classical in
 /-- **What module `i` reads alike from module `b`**: the names its context stores whose copies
 agree, at `b`'s copies. -/
 theorem readsAlike_find? {i b : Nat} {d : Name} :
-    (readsAlike lim dev i b).find? d =
-      if ((dev i).context.find? d).isSome = true ∧ Agree lim dev i b d then
+    (readsAlike dev i b).find? d =
+      if ((dev i).context.find? d).isSome = true ∧ Agree dev i b d then
         (dev b).own.find? d else none := by
   unfold readsAlike
   rw [find?_filter_name (t := (dev b).own.tables)
-    (q := fun n => decide (((dev i).context.find? n).isSome = true ∧ Agree lim dev i b n))]
-  by_cases hq : ((dev i).context.find? d).isSome = true ∧ Agree lim dev i b d
+    (q := fun n => decide (((dev i).context.find? n).isSome = true ∧ Agree dev i b n))]
+  by_cases hq : ((dev i).context.find? d).isSome = true ∧ Agree dev i b d
   · rw [ite_eq_left (by simpa using hq), ite_eq_left hq]
   · rw [ite_eq_right (by simpa using hq), ite_eq_right hq]
 
@@ -614,7 +614,7 @@ theorem readsAlike_find? {i b : Nat} {d : Name} :
 record). -/
 theorem reading_basic {i : Nat} (hok : ∀ j ≤ i, LocalOk lim pins dev j) :
     let E := fun n => (dev ((dev i).src n)).own
-    let R := fun n => readsAlike lim dev i ((dev i).src n)
+    let R := fun n => readsAlike dev i ((dev i).src n)
     (∀ n ci, (dev i).context.find? n = some ci → ∃ ci', (E n).find? n = some ci' ∧ Refines ci ci') ∧
     (∀ n d ci, (R n).find? d = some ci → (E n).find? d = some ci ∧
       ((dev i).context.find? d).isSome = true) ∧
@@ -654,13 +654,13 @@ theorem reading_basic {i : Nat} (hok : ∀ j ≤ i, LocalOk lim pins dev j) :
 (`ImportOk.reads`), with the former's table its record's. -/
 theorem reading_scope {i : Nat} (hK : ImportOk lim pins dev i) {n : Name} {ci : ConstantInfo}
     (h : (dev i).context.find? n = some ci) :
-    EntryScopedP (fun d => ((readsAlike lim dev i ((dev i).src n)).find? d).isSome = true)
+    EntryScopedP (fun d => ((readsAlike dev i ((dev i).src n)).find? d).isSome = true)
       (dev i).context n ci := by
   obtain ⟨e, he, hce, hnm⟩ := streamEnv_find?_some (L := (dev i).ctx) h
   have hxe : n ∈ declNames e := List.mem_map.mpr ⟨ci, hce, hnm⟩
   obtain ⟨hents, htabs⟩ := hK.reads e he n hxe
   obtain ⟨h1, h2, h3, h4, h5⟩ := hents ci hce
-  have hR := fun {x : Expr} (hx : x.constsResolve (readsAlike lim dev i ((dev i).src n)) = true) =>
+  have hR := fun {x : Expr} (hx : x.constsResolve (readsAlike dev i ((dev i).src n)) = true) =>
     (Expr.constsResolve_iff _).mp hx
   refine ⟨hR h1, fun cv v hh he' => hR (h2 cv v hh he'),
     fun cv mI rP isK rules he' r hr => ?_, fun cv caps he' => ?_, ?_⟩
@@ -692,7 +692,7 @@ theorem indRecord {i : Nat} (hok : ∀ j ≤ i, LocalOk lim pins dev j) {j : Nat
     ∃ t ≤ j, ∃ p ∈ (dev t).decls, ∃ r : Declaration, ci ∈ declConstants r ∧
       (declConstants r).Perm (declConstants p) ∧ declTables r = declTables p ∧
       (∀ c ∈ declConstants r, (dev j).own.find? c.name = some c ∧ homeOf dev j c.name = t) ∧
-      ((r ∈ (dev j).ctx ∧ RecordScoped (readsAlike lim dev j t) r) ∨ (t = j ∧ r ∈ (dev j).decls)) := by
+      ((r ∈ (dev j).ctx ∧ RecordScoped (readsAlike dev j t) r) ∨ (t = j ∧ r ∈ (dev j).decls)) := by
   have hK := (hok j hj).importOk
   obtain ⟨hndO, -, -⟩ := ImportOk.chain hK
   rcases own_find?_cases hK hx with hc | ⟨-, p, hp, hcp⟩
@@ -768,15 +768,15 @@ theorem recordScopedP {R C : Env} {r : Declaration} (hR : RecordScoped R r) {ci 
 /-- The two records of an inductive name read alike, at the importer and at the source. -/
 theorem indReadAlike {i : Nat} (hok : ∀ j ≤ i, LocalOk lim pins dev j) {n d : Name}
     {ci : ConstantInfo} (hn : ((dev i).context.find? n).isSome = true)
-    (hd : ((readsAlike lim dev i ((dev i).src n)).find? d).isSome = true)
+    (hd : ((readsAlike dev i ((dev i).src n)).find? d).isSome = true)
     (hci : (dev i).context.find? d = some ci) (hk : ci.isIndKind = true) :
     ∃ t, ∃ ri rs : Declaration, ri ∈ (dev i).ctx ∧ ci ∈ declConstants ri ∧
       (declConstants rs).Perm (declConstants ri) ∧ declTables rs = declTables ri ∧
-      RecordScoped (readsAlike lim dev i t) ri ∧
+      RecordScoped (readsAlike dev i t) ri ∧
       (∀ c ∈ declConstants ri, homeOf dev i c.name = t) ∧
       (∀ c ∈ declConstants rs, (dev ((dev i).src n)).own.find? c.name = some c ∧
         homeOf dev ((dev i).src n) c.name = t) ∧
-      ((rs ∈ (dev ((dev i).src n)).ctx ∧ RecordScoped (readsAlike lim dev ((dev i).src n) t) rs) ∨
+      ((rs ∈ (dev ((dev i).src n)).ctx ∧ RecordScoped (readsAlike dev ((dev i).src n) t) rs) ∨
         t = (dev i).src n) := by
   have hK := (hok i (Nat.le_refl i)).importOk
   have hsi : (dev i).src n < i := hK.src_lt n hn
@@ -818,7 +818,7 @@ theorem indReadAlike {i : Nat} (hok : ∀ j ≤ i, LocalOk lim pins dev j) {n d 
       rw [ha] at hb
       obtain rfl := Option.some.inj hb
       exact ⟨rfl, rfl⟩
-    have hri_ctx : ri ∈ (dev i).ctx ∧ RecordScoped (readsAlike lim dev i t) ri := by
+    have hri_ctx : ri ∈ (dev i).ctx ∧ RecordScoped (readsAlike dev i t) ri := by
       rcases hcase1 with h | ⟨rfl, -⟩
       · exact h
       · omega
@@ -833,9 +833,9 @@ theorem indReadAlike {i : Nat} (hok : ∀ j ≤ i, LocalOk lim pins dev j) {n d 
 /-- **What an inductive kind read alike reads is read alike** (`CtxRead.deep`). -/
 theorem reading_deep {i : Nat} (hok : ∀ j ≤ i, LocalOk lim pins dev j) {n d : Name}
     {ci : ConstantInfo} (hn : ((dev i).context.find? n).isSome = true)
-    (hd : ((readsAlike lim dev i ((dev i).src n)).find? d).isSome = true)
+    (hd : ((readsAlike dev i ((dev i).src n)).find? d).isSome = true)
     (hci : (dev i).context.find? d = some ci) (hk : ci.isIndKind = true) :
-    EntryScopedP (fun y => ((readsAlike lim dev i ((dev i).src n)).find? y).isSome = true)
+    EntryScopedP (fun y => ((readsAlike dev i ((dev i).src n)).find? y).isSome = true)
       (dev i).context d ci := by
   have hK := (hok i (Nat.le_refl i)).importOk
   obtain ⟨t, ri, rs, hri, hcri, hcs, hts, hRi, -, hall2, hcase⟩ := indReadAlike hok hn hd hci hk
@@ -878,9 +878,9 @@ theorem reading_deep {i : Nat} (hok : ∀ j ≤ i, LocalOk lim pins dev j) {n d 
 /-- **A former read alike has its constructors read alike** (`CtxRead.ctors`). -/
 theorem reading_ctors {i : Nat} (hok : ∀ j ≤ i, LocalOk lim pins dev j) {n d : Name}
     {cv : ConstantVal} {caps : IndCaps} (hn : ((dev i).context.find? n).isSome = true)
-    (hd : ((readsAlike lim dev i ((dev i).src n)).find? d).isSome = true)
+    (hd : ((readsAlike dev i ((dev i).src n)).find? d).isSome = true)
     (hci : (dev i).context.find? d = some (.indInfo cv caps)) :
-    ∀ x ∈ caps.ctors, ((readsAlike lim dev i ((dev i).src n)).find? x).isSome = true := by
+    ∀ x ∈ caps.ctors, ((readsAlike dev i ((dev i).src n)).find? x).isSome = true := by
   intro x hx
   have hK := (hok i (Nat.le_refl i)).importOk
   obtain ⟨t, ri, rs, hri, hcri, hcs, -, -, hki, hall, -⟩ := indReadAlike hok hn hd hci rfl
@@ -899,18 +899,18 @@ theorem reading_ctors {i : Nat} (hok : ∀ j ≤ i, LocalOk lim pins dev j) {n d
   if ((dev i).context.find? n).isSome then (dev ((dev i).src n)).own else Env.empty
 
 /-- The part of it read alike. -/
-@[expose] noncomputable def srcReads (lim : Nat) (dev : Nat → Module) (i : Nat) (n : Name) : Env :=
-  if ((dev i).context.find? n).isSome then readsAlike lim dev i ((dev i).src n) else Env.empty
+@[expose] noncomputable def srcReads (dev : Nat → Module) (i : Nat) (n : Name) : Env :=
+  if ((dev i).context.find? n).isSome then readsAlike dev i ((dev i).src n) else Env.empty
 
 /-- **The local checks give a context read from its sources.** -/
 theorem reading {i : Nat} (hok : ∀ j ≤ i, LocalOk lim pins dev j) :
-    CtxRead (dev i).context (srcOwn dev i) (srcReads lim dev i) := by
+    CtxRead (dev i).context (srcOwn dev i) (srcReads dev i) := by
   have hK := (hok i (Nat.le_refl i)).importOk
   obtain ⟨hentry, hRsub, hself, halike⟩ := reading_basic hok
   have hE : ∀ n, ((dev i).context.find? n).isSome = true →
       srcOwn dev i n = (dev ((dev i).src n)).own := fun n h => by simp [srcOwn, h]
   have hR : ∀ n, ((dev i).context.find? n).isSome = true →
-      srcReads lim dev i n = readsAlike lim dev i ((dev i).src n) := fun n h => by simp [srcReads, h]
+      srcReads dev i n = readsAlike dev i ((dev i).src n) := fun n h => by simp [srcReads, h]
   have hst : ∀ {n ci}, (dev i).context.find? n = some ci → ((dev i).context.find? n).isSome = true :=
     fun h => by rw [h]; rfl
   refine ⟨hK.nodup, fun n ci h => ?_, fun n d ci h => ?_, fun n h => ?_, fun n d hn hd => ?_,
@@ -1014,22 +1014,22 @@ theorem EntryScopedP.congrC {p : Name → Prop} {C C' : Env} {n : Name} {ci : Co
   exact ⟨a, fun t htt => c t (ht t htt)⟩
 
 /-- The part of a source read alike, below a prefix of the context. -/
-@[expose] noncomputable def srcReadsTake (lim : Nat) (dev : Nat → Module) (i r : Nat) (n : Name) : Env :=
-  ⟨(srcReads lim dev i n).consts.filter fun c =>
+@[expose] noncomputable def srcReadsTake (dev : Nat → Module) (i r : Nat) (n : Name) : Env :=
+  ⟨(srcReads dev i n).consts.filter fun c =>
     ((streamEnv ((dev i).ctx.take r)).find? c.toConstantVal.name).isSome, []⟩
 
 theorem srcReadsTake_find? {i r : Nat} {n d : Name} :
-    (srcReadsTake lim dev i r n).find? d =
-      if ((streamEnv ((dev i).ctx.take r)).find? d).isSome = true then (srcReads lim dev i n).find? d
+    (srcReadsTake dev i r n).find? d =
+      if ((streamEnv ((dev i).ctx.take r)).find? d).isSome = true then (srcReads dev i n).find? d
       else none := by
   unfold srcReadsTake
-  exact find?_filter_name (t := (srcReads lim dev i n).tables)
+  exact find?_filter_name (t := (srcReads dev i n).tables)
     (q := fun x => ((streamEnv ((dev i).ctx.take r)).find? x).isSome)
 
 theorem srcReadsTake_isSome {i r : Nat} {n d : Name} :
-    ((srcReadsTake lim dev i r n).find? d).isSome = true ↔
+    ((srcReadsTake dev i r n).find? d).isSome = true ↔
       ((streamEnv ((dev i).ctx.take r)).find? d).isSome = true ∧
-        ((srcReads lim dev i n).find? d).isSome = true := by
+        ((srcReads dev i n).find? d).isSome = true := by
   rw [srcReadsTake_find?]
   by_cases h : ((streamEnv ((dev i).ctx.take r)).find? d).isSome = true
   · rw [ite_eq_left h]; exact ⟨fun h' => ⟨h, h'⟩, fun h' => h'.2⟩
@@ -1041,7 +1041,7 @@ theorem srcReadsTake_isSome {i r : Nat} {n d : Name} :
 /-- **A closed prefix of a context is read from its sources** (the reach's lemma, at the
 instance): the part of the context below a name, with the sources' reads restricted to it. -/
 theorem reading_part {i : Nat} (hok : ∀ j ≤ i, LocalOk lim pins dev j) (r : Nat) :
-    CtxRead (streamEnv ((dev i).ctx.take r)) (srcOwn dev i) (srcReadsTake lim dev i r) := by
+    CtxRead (streamEnv ((dev i).ctx.take r)) (srcOwn dev i) (srcReadsTake dev i r) := by
   have hK := (hok i (Nat.le_refl i)).importOk
   have hnd : NodupNames (streamEnv (dev i).ctx) := hK.nodup
   have hR := reading hok
@@ -1057,8 +1057,8 @@ theorem reading_part {i : Nat} (hok : ∀ j ≤ i, LocalOk lim pins dev j) (r : 
     rw [← hnm]
     exact ordered_take hnd hK.ordered he ci hce
   have hcomb : ∀ {n d ci}, (streamEnv ((dev i).ctx.take r)).find? d = some ci →
-      EntryScopedP (fun y => ((srcReads lim dev i n).find? y).isSome = true) (dev i).context d ci →
-      EntryScopedP (fun y => ((srcReadsTake lim dev i r n).find? y).isSome = true)
+      EntryScopedP (fun y => ((srcReads dev i n).find? y).isSome = true) (dev i).context d ci →
+      EntryScopedP (fun y => ((srcReadsTake dev i r n).find? y).isSome = true)
         (streamEnv ((dev i).ctx.take r)) d ci := fun {n d ci} h hs =>
     ((hs.congrC fun t ht => by
         rw [Module.context_eq, ← take_findTable? hnd (by rw [h]; rfl)]; exact ht).and

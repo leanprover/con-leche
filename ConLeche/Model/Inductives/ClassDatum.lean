@@ -203,7 +203,7 @@ end
 end ConLeche.Model
 
 namespace ConLeche.Model
-namespace IndSig lim
+namespace IndSig
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -270,7 +270,7 @@ theorem majorSpine (scope : ClassGenScoped I.gen.g)
   have f : FitsS (openTele (I.heads M) (I.recAssign ls) ρ₀ σ d (ds.map I.gen.g.binder)) args :=
     (FitsS_of_heq (by rw [List.length_map, len]) indices args).mpr hi
   have ag : ∀ i, i < d → τ i = σ i := fun _ h => setFs_lt args h
-  have claims := hb ▸ harvestClaims_of_inputs inputs
+  have claims := hb ▸ harvestClaims_of_inputs (lim := lim) inputs
   let p := d + ds.length
   have start := prefixCheck (p := p) (Γ := fun _ _ => True) (σ := τ)
     scope claims fit pre (by simp) ag
@@ -338,7 +338,7 @@ theorem Stored.validRead (S : I.Stored) (scope : ClassGenScoped I.gen.g)
   have hp := (A.ok.1.parsFit _ A.t.isLt _ _).mp parts.1
   exact ⟨⟨A, scope, hp⟩, rfl, parts.2⟩
 
-namespace Selected lim
+namespace Selected
 
 variable (A : I.Selected M ls xs c)
 
@@ -370,11 +370,11 @@ theorem branchFrom (hi : FitsS (A.D.ids A.t A.φ (I.arguments M ls xs c)) args)
     exact same.symm
   exact A.branch.mpr ⟨hj, hf, eq, rfl⟩
 
-end Selected lim
+end Selected
 
 variable {p : BlockShape} {ψ : Name → Nat} {τ : Nat → V} {pfvs holes : List Expr} {f : Expr → Expr}
 
-end IndSig lim
+end IndSig
 
 section
 open SetModel SetTheory Tower

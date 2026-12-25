@@ -53,13 +53,13 @@
 == ConLeche/Semantics/IsModelBasis.lean#L45
     45  theorem IsModel.false_empty (h : IsModel V model R) (hF : DeclaresFalse R) :
 
-== ConLeche/Semantics/NoFalse.lean#L41-L46
-    41  theorem checkDecls_declaresFalse_of_constant {cfg : Cached.Config}
-    42      (hv : cfg.mode = .verified) {pins : List NatOpPinSet}
-    43      {ds : Array Declaration}
-    44      (h : (Cached.checkDecls cfg pins ds).isOk) {c : ConstantInfo}
-    45      (hc : c ∈ constantsOf ds.toList) (hty : c.type = .const falseName []) :
-    46      DeclaresFalse (· ∈ constantsOf ds.toList) := by
+== ConLeche/Semantics/NoFalse.lean#L43-L48
+    43  theorem checkDecls_declaresFalse_of_constant {cfg : Cached.Config}
+    44      (hv : cfg.mode = .verified) {pins : List NatOpPinSet}
+    45      {ds : Array Declaration}
+    46      (h : (Cached.checkDecls cfg pins ds).isOk) {c : ConstantInfo}
+    47      (hc : c ∈ constantsOf ds.toList) (hty : c.type = .const falseName []) :
+    48      DeclaresFalse (· ∈ constantsOf ds.toList) := by
 
 == ConLeche/Frontend/CheckerIO.lean#L371
    371  def ModelIO.CanGive {α : Type} (x : ModelIO α) (fs : FS) (v : α) : Prop :=
@@ -87,45 +87,41 @@
    101      (ds : Array Declaration) : Except (CheckError × Nat) Env :=
    102    checkDeclsWith cfg pins ds none
 
-== ConLeche/Model/PureChecker.lean#L40-L45
-    40  theorem model_exists (V : Type w) [SetTheory V]
-    41      (cfg : Cached.Config) (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
-    42      (pins : List NatOpPinSet)
-    43      (ds : Array Declaration)
-    44      (accepted : (checkDecls cfg pins ds).isOk) :
-    45      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) := by
+== ConLeche/Model/PureChecker.lean#L42-L47
+    42  theorem model_exists (V : Type w) [SetTheory V]
+    43      (cfg : Cached.Config) (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
+    44      (pins : List NatOpPinSet)
+    45      (ds : Array Declaration)
+    46      (accepted : (checkDecls cfg pins ds).isOk) :
+    47      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) := by
 
-== ConLeche/Cached/Config.lean#L25-L36
-    25  structure Config where
-    26    /-- The checking mode. -/
-    27    mode : CheckMode := .verified
-    28    /-- The largest `Nat` numeral, in bytes, the core takes in or computes. -/
-    29    maxNatSize : Nat := maxNatSizeDefault
-    30    /-- Specialise the recursor of a recursion that loops to its parameters, motives and minor
-    31    premises (`ConLeche/Cached/LoopSpec.lean`). -/
-    32    loopPartialEval : Bool := true
-    33    /-- Accept every well-formed axiom, `sorryAx` among them, as an ordinary constant.  For a
-    34    caller that checks the axioms itself: the theorems then speak of each declaration, under the
-    35    condition that its axioms can hold (`IsModelWithAxioms`). -/
-    36    allowAxioms : Bool := false
+== ConLeche/Cached/Config.lean#L22-L29
+    22  structure Config extends CoreConfig where
+    23    /-- Specialise the recursor of a recursion that loops to its parameters, motives and minor
+    24    premises (`ConLeche/Cached/LoopSpec.lean`). -/
+    25    loopPartialEval : Bool := true
+    26    /-- Accept every well-formed axiom, `sorryAx` among them, as an ordinary constant.  For a
+    27    caller that checks the axioms itself: the theorems then speak of each declaration, under the
+    28    condition that its axioms can hold (`IsModelWithAxioms`). -/
+    29    allowAxioms : Bool := false
 
-== ConLeche/Model/StreamConsts.lean#L214-L220
-   214  theorem checkDecls_consts {cfg : Config} (hv : cfg.mode = .verified)
-   215      {ds : Array Declaration} {env : Env}
-   216      (accepted : checkDecls cfg pins ds = .ok env)
-   217      {pd : Declaration} (hmem : pd ∈ ds) {cv : ConstantVal} (hcv : Declaration.Declares pd cv) :
-   218      ∃ c, env.find? cv.name = some c ∧
-   219        c.toConstantVal.levelParams = cv.levelParams ∧
-   220        c.toConstantVal.type = cv.type := by
+== ConLeche/Model/StreamConsts.lean#L216-L222
+   216  theorem checkDecls_consts {cfg : Config} (hv : cfg.mode = .verified)
+   217      {ds : Array Declaration} {env : Env}
+   218      (accepted : checkDecls cfg pins ds = .ok env)
+   219      {pd : Declaration} (hmem : pd ∈ ds) {cv : ConstantVal} (hcv : Declaration.Declares pd cv) :
+   220      ∃ c, env.find? cv.name = some c ∧
+   221        c.toConstantVal.levelParams = cv.levelParams ∧
+   222        c.toConstantVal.type = cv.type := by
 
-== ConLeche/Model/StreamConsts.lean#L84-L90
-    84    | .defnDecl cv _ _, cv' => cv' = cv
-    85    | .thmDecl cv _, cv' => cv' = cv
-    86    | .opaqueDecl cv _, cv' => cv' = cv
-    87    | .axiomDecl cv, cv' => cv' = cv ∧ cv.name ≠ sorryAxName ∧ cv.name ≠ quotSoundName
-    88    | .indDecl _ _, _ => False
-    89    | .quotDecl _ _, _ => False
-    90  
+== ConLeche/Model/StreamConsts.lean#L86-L92
+    86    | .defnDecl cv _ _, cv' => cv' = cv
+    87    | .thmDecl cv _, cv' => cv' = cv
+    88    | .opaqueDecl cv _, cv' => cv' = cv
+    89    | .axiomDecl cv, cv' => cv' = cv ∧ cv.name ≠ sorryAxName ∧ cv.name ≠ quotSoundName
+    90    | .indDecl _ _, _ => False
+    91    | .quotDecl _ _, _ => False
+    92  
 
 == ConLeche/MainTheorem.lean#L64-L67
     64  theorem main_compare_json_model (V : Type w) [SetTheory V] {c s : String} {fs : FS}
@@ -133,14 +129,14 @@
     66      ∃ bC rC, fs.file c = some bC ∧ parseChunks [bC] = .ok rC ∧
     67        ∃ model, IsModel V model (· ∈ constantsOf rC.decls.toList) :=
 
-== ConLeche/Model/Solution.lean#L133-L139
-   133  theorem solution_model_exists (V : Type w) [SetTheory V]
-   134      (cfg : Cached.Config) (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
-   135      (pins : List NatOpPinSet)
-   136      (dsS ds : Array Declaration)
-   137      (solution : (checkDecls cfg pins dsS).isOk)
-   138      (challenge : (checkChallenge cfg pins dsS ds).isOk) :
-   139      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) :=
+== ConLeche/Model/Solution.lean#L135-L141
+   135  theorem solution_model_exists (V : Type w) [SetTheory V]
+   136      (cfg : Cached.Config) (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
+   137      (pins : List NatOpPinSet)
+   138      (dsS ds : Array Declaration)
+   139      (solution : (checkDecls cfg pins dsS).isOk)
+   140      (challenge : (checkChallenge cfg pins dsS ds).isOk) :
+   141      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) :=
 
 == ConLeche/Cached/Decls.lean#L108-L110
    108  def checkChallenge (cfg : Config) (pins : List NatOpPinSet)
@@ -235,14 +231,14 @@
    223        fs C .private ci)
    224      (hty : ci.type = .const falseName []) : False :=
 
-== ConLeche/Model/Modular/IsModel.lean#L49-L55
-    49  theorem modular_isModel (V : Type w) [SetTheory V]
-    50      (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat)
-    51      (hok : ∀ j ≤ i, LocalOk pins dev j) :
-    52      ∃ model : Nat → Name → List Nat → V,
-    53        (∀ j ≤ i, IsModel V (model j) (· ∈ constantsOf (dev j).decls)) ∧
-    54        ∀ j ≤ i, ∀ n, ((dev j).context.find? n).isSome = true →
-    55          (dev j).src n ≤ i ∧ model j n = model ((dev j).src n) n := by
+== ConLeche/Model/Modular/IsModel.lean#L51-L57
+    51  theorem modular_isModel (V : Type w) [SetTheory V]
+    52      (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat)
+    53      (hok : ∀ j ≤ i, LocalOk lim pins dev j) :
+    54      ∃ model : Nat → Name → List Nat → V,
+    55        (∀ j ≤ i, IsModel V (model j) (· ∈ constantsOf (dev j).decls)) ∧
+    56        ∀ j ≤ i, ∀ n, ((dev j).context.find? n).isSome = true →
+    57          (dev j).src n ≤ i ∧ model j n = model ((dev j).src n) n := by
 
 == tests/ConLecheTests/Axioms.lean#L135-L139
    135  -/
@@ -257,12 +253,12 @@
 == ConLeche/Frontend/CheckerIO.lean#L356
    356  def ModelIO (α : Type) : Type := FS → HS → Except IO.Error α → HS → Prop
 
-== ConLeche/Verify/Driver/Main.lean#L408-L412
-   408  theorem runArgs_accept {file : String} {fs : FS} {hs hs' : HS}
-   409      (h : (runArgs ["--", file] : ModelIO _) fs hs (.ok 0) hs') :
-   410      ∃ pre b r env, builtinPreludeE = .ok pre ∧ fs.file file = some b ∧
-   411        parseChunks [b] = .ok r ∧
-   412        Cached.checkDecls {} natOpPinSets (preparePrelude pre r.decls) = .ok env :=
+== ConLeche/Verify/Driver/Main.lean#L409-L413
+   409  theorem runArgs_accept {file : String} {fs : FS} {hs hs' : HS}
+   410      (h : (runArgs ["--", file] : ModelIO _) fs hs (.ok 0) hs') :
+   411      ∃ pre b r env, builtinPreludeE = .ok pre ∧ fs.file file = some b ∧
+   412        parseChunks [b] = .ok r ∧
+   413        Cached.checkDecls {} natOpPinSets (preparePrelude pre r.decls) = .ok env :=
 
 == ConLeche/Driver/CheckMain.lean#L484-L489
    484  theorem checkMainG_ndjson_accept {file : String} {cfg : Cached.Config}
@@ -285,11 +281,11 @@
     51  inductive DeclsRun (pins : List NatOpPinSet) (J : Option Solution) :
     52      List Declaration → Nat × FEnv → Nat × FEnv → Prop where
 
-== ConLeche/Model/Fold.lean#L1004-L1007
-  1004  theorem pureRun_model (hind : IndTier V) {ds : List Declaration} {E E' : Env}
-  1005      (hrun : ConLeche.PureRun false pins ds E E') :
-  1006      ∀ {M : Name → List Nat → V}, FoldInv V E M →
-  1007      ∃ M' : Name → List Nat → V, AgreeOn E M M' ∧ FoldInv V E' M' := by
+== ConLeche/Model/Fold.lean#L1006-L1009
+  1006  theorem pureRun_model (hind : IndTier lim V) {ds : List Declaration} {E E' : Env}
+  1007      (hrun : ConLeche.PureRun lim false pins ds E E') :
+  1008      ∀ {M : Name → List Nat → V}, FoldInv V E M →
+  1009      ∃ M' : Name → List Nat → V, AgreeOn E M M' ∧ FoldInv V E' M' := by
 
 == ConLeche/Verify/Cached/MainC.lean#L54-L56
     54  theorem checkDecls_sound (ha : cfg.allowAxioms = false) {ds : Array Declaration} {env' : Env}
@@ -319,32 +315,32 @@
 == ConLeche/Kernel/Env.lean#L55
     55  inductive CheckMode where
 
-== ConLeche/Kernel/Core.lean#L1105
-  1105  def whnfBody (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
+== ConLeche/Kernel/Core.lean#L1134
+  1134  def whnfBody (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
 
-== ConLeche/Kernel/Core.lean#L1806-L1824
-  1806  def defeqBody (eager : Bool) (r : CoreFns) (env : Env) : Nat → Expr → Expr → CheckM Bool :=
-  1807    fun depth a b => do
-  1808      if a == b then pure true else
-  1809      match ctorTargetFor env eager a b with
-  1810      | some c =>
-  1811        let w ← r.whnf depth a
-  1812        match ctorHeadAgainst env c w with
-  1813        | some true => defeqLazy mode eager r env depth w b
-  1814        | some false => pure false
-  1815        | none => defeqLazy mode eager r env depth a b
-  1816      | none =>
-  1817      match ctorTargetFor env eager b a with
-  1818      | some c =>
-  1819        let w ← r.whnf depth b
-  1820        match ctorHeadAgainst env c w with
-  1821        | some true => defeqLazy mode eager r env depth a w
-  1822        | some false => pure false
-  1823        | none => defeqLazy mode eager r env depth a b
-  1824      | none => defeqLazy mode eager r env depth a b
+== ConLeche/Kernel/Core.lean#L1804-L1822
+  1804    | .verdict v => pure v
+  1805    | .unknown a₁ b₁ =>
+  1806    if ← defeqProjPair cfg r env depth a₁ b₁ then pure true else
+  1807    -- the full `whnfCore` can only differ from the cheap one where the
+  1808    -- cheap mode left a projection stuck, which is then the spine head
+  1809    -- (`whnfCore` stops there); without one, the restart's test
+  1810    -- would find both sides unchanged, so it is skipped (cost only)
+  1811    if !a₁.headIsProj && !b₁.headIsProj then defeqStuck cfg r env depth a₁ b₁ else
+  1812    let a₂ ← r.whnfCore false depth a₁
+  1813    let b₂ ← r.whnfCore false depth b₁
+  1814    if a₂ == a₁ && b₂ == b₁ then defeqStuck cfg r env depth a₁ b₁
+  1815    else r.defeq depth a₂ b₂
+  1816  
+  1817  /-- **The definitional-equality body** (the official kernel's
+  1818  `is_def_eq_core`): the syntactic fast path, the constructor shortcut,
+  1819  then the lazy comparison (`defeqLazy`).
+  1820  
+  1821  **The constructor shortcut** generalises official `is_def_eq_core`'s
+  1822  eq-true clause (`type_checker.cpp:1093-1101`: the right side
 
-== ConLeche/Kernel/Core.lean#L936
-   936  def recEtaCert (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
+== ConLeche/Kernel/Core.lean#L965
+   965  def recEtaCert (r : CoreFns) (env : Env) (depth : Nat) (a b : Expr) :
 
 == ConLeche/Kernel/Level.lean#L277
    277  def norm (l : Level) : CNF := NF.canon (normGo l none Memo.empty).1
@@ -379,11 +375,11 @@
    479      if c == stringOfListName && ofListOn env then some (strLitOfList s) else none
    480    | _, _ => none
 
-== ConLeche/Kernel/Core.lean#L1297
-  1297  def inferBodyIO (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
+== ConLeche/Kernel/Core.lean#L1329
+  1329  def inferBodyIO (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
 
-== ConLeche/Verify/Cached/BridgeC.lean#L357
-   357  theorem checkDeclStepC_run {env : Env} (henv : EnvWF env) {pd : Declaration}
+== ConLeche/Verify/Cached/BridgeC.lean#L359
+   359  theorem checkDeclStepC_run {env : Env} (henv : EnvWF env) {pd : Declaration}
 
 == ConLeche/IsModel.lean#L138-L139
    138  /-- **The set a term denotes**: see the module docstring. -/
@@ -452,36 +448,36 @@
    104    /-- every recorded block's lfp clause and records -/
    105    lfp_ok : ∀ D ∈ lfpBlocks, LfpOk env M D
 
-== ConLeche/Model/Claims.lean#L33-L61
-    33  /-- Head normalisation, conditional on the point. -/
-    34  @[expose] def WhnfCoreClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
-    35    ∀ {d : Nat} {e e' : Expr}, whnfCore .verified false env d e = .ok e' → Frame d e →
-    36      ∀ σ : Nat → V, FvarsOk M φ σ e → WellDenoted M φ σ ρ₀ e → eval M φ σ ρ₀ e ≠ pt →
-    37        WellDenoted M φ σ ρ₀ e' ∧ eval M φ σ ρ₀ e = eval M φ σ ρ₀ e'
-    38  
-    39  /-- The reduction loop, conditional on the point. -/
-    40  @[expose] def WhnfClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
-    41    ∀ {d : Nat} {e e' : Expr}, whnf .verified false env d e = .ok e' → Frame d e →
-    42      ∀ σ : Nat → V, FvarsOk M φ σ e → WellDenoted M φ σ ρ₀ e → eval M φ σ ρ₀ e ≠ pt →
-    43        WellDenoted M φ σ ρ₀ e' ∧ eval M φ σ ρ₀ e = eval M φ σ ρ₀ e'
-    44  
-    45  /-- Definitional equality, conditional on the point. -/
-    46  @[expose] def DefEqClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
-    47    ∀ {d : Nat} {a b : Expr}, ConLeche.isDefEqCore .verified false env d a b = .ok true →
-    48      Rules.DefEqSem M φ d a b
-    49  
-    50  /-- Inference, establishment: the subject's grading is a conclusion. -/
-    51  @[expose] def InferClaim (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
-    52    ∀ {d : Nat} {e t : Expr}, inferTypeCore .verified false env d e = .ok t → Frame d e →
-    53      ∀ σ : Nat → V, FvarsOk M φ σ e →
-    54        WellDenoted M φ σ ρ₀ e ∧ WellDenotedTy M φ σ ρ₀ t ∧ eval M φ σ ρ₀ e ∈ˢ eval M φ σ ρ₀ t
-    55  
-    56  /-- **The io inference family, premise form**: the io lane consumes the subject's grading
-    57  instead of establishing it. -/
-    58  @[expose] def InferClaimIO (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
-    59    ∀ {d : Nat} {e t : Expr}, inferTypeIO .verified false env d e = .ok t → Frame d e →
-    60      ∀ σ : Nat → V, FvarsOk M φ σ e → WellDenoted M φ σ ρ₀ e →
-    61        IORel M φ σ ρ₀ t (eval M φ σ ρ₀ e)
+== ConLeche/Model/Claims.lean#L35-L63
+    35  /-- Head normalisation, conditional on the point. -/
+    36  @[expose] def WhnfCoreClaim (lim : Nat) (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+    37    ∀ {d : Nat} {e e' : Expr}, whnfCore (.verified lim) false env d e = .ok e' → Frame d e →
+    38      ∀ σ : Nat → V, FvarsOk M φ σ e → WellDenoted M φ σ ρ₀ e → eval M φ σ ρ₀ e ≠ pt →
+    39        WellDenoted M φ σ ρ₀ e' ∧ eval M φ σ ρ₀ e = eval M φ σ ρ₀ e'
+    40  
+    41  /-- The reduction loop, conditional on the point. -/
+    42  @[expose] def WhnfClaim (lim : Nat) (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+    43    ∀ {d : Nat} {e e' : Expr}, whnf (.verified lim) false env d e = .ok e' → Frame d e →
+    44      ∀ σ : Nat → V, FvarsOk M φ σ e → WellDenoted M φ σ ρ₀ e → eval M φ σ ρ₀ e ≠ pt →
+    45        WellDenoted M φ σ ρ₀ e' ∧ eval M φ σ ρ₀ e = eval M φ σ ρ₀ e'
+    46  
+    47  /-- Definitional equality, conditional on the point. -/
+    48  @[expose] def DefEqClaim (lim : Nat) (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+    49    ∀ {d : Nat} {a b : Expr}, ConLeche.isDefEqCore (.verified lim) false env d a b = .ok true →
+    50      Rules.DefEqSem M φ d a b
+    51  
+    52  /-- Inference, establishment: the subject's grading is a conclusion. -/
+    53  @[expose] def InferClaim (lim : Nat) (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+    54    ∀ {d : Nat} {e t : Expr}, inferTypeCore (.verified lim) false env d e = .ok t → Frame d e →
+    55      ∀ σ : Nat → V, FvarsOk M φ σ e →
+    56        WellDenoted M φ σ ρ₀ e ∧ WellDenotedTy M φ σ ρ₀ t ∧ eval M φ σ ρ₀ e ∈ˢ eval M φ σ ρ₀ t
+    57  
+    58  /-- **The io inference family, premise form**: the io lane consumes the subject's grading
+    59  instead of establishing it. -/
+    60  @[expose] def InferClaimIO (lim : Nat) (env : Env) (M : Name → List Nat → V) (φ : Name → Nat) : Prop :=
+    61    ∀ {d : Nat} {e t : Expr}, inferTypeIO (.verified lim) false env d e = .ok t → Frame d e →
+    62      ∀ σ : Nat → V, FvarsOk M φ σ e → WellDenoted M φ σ ρ₀ e →
+    63        IORel M φ σ ρ₀ t (eval M φ σ ρ₀ e)
 
 == ConLeche/Model/Rules/IORel.lean#L52-L78
     52  
@@ -544,24 +540,24 @@
     46    no check of the value (the `g = .full →` premises).  Its claim is the
     47    hereditary `IORel`, keyed on the type's syntax, not membership.
 
-== ConLeche/Verify/Rules/Bridge.lean#L32-L37
-    32  theorem bridgeAt (env : Env) (eager : Bool) :
-    33      WhnfCoreBridge env (fun c d e => whnfCore .verified eager env d e c) ∧
-    34        WhnfBridge env (whnf .verified eager env) ∧
-    35          DefEqBridge env (isDefEqCore .verified eager env) ∧
-    36            InferBridge env (inferTypeCore .verified eager env) ∧
-    37              InferIOBridge env (inferTypeIO .verified eager env) := by
+== ConLeche/Verify/Rules/Bridge.lean#L34-L39
+    34  theorem bridgeAt (env : Env) (eager : Bool) :
+    35      WhnfCoreBridge env (fun c d e => whnfCore (.verified lim) eager env d e c) ∧
+    36        WhnfBridge env (whnf (.verified lim) eager env) ∧
+    37          DefEqBridge env (isDefEqCore (.verified lim) eager env) ∧
+    38            InferBridge env (inferTypeCore (.verified lim) eager env) ∧
+    39              InferIOBridge env (inferTypeIO (.verified lim) eager env) := by
 
 == ConLeche/Model/Rules/Sound.lean#L51-L52
     51  theorem red_sound (m : EnvModel V env) (hin : RulesInputs m φ) :
     52      ∀ {d : Nat} {e e' : Expr}, Red env d e e' → RedSem m.M φ d e e'
 
-== ConLeche/Model/Rules/Recompose.lean#L29-L33
-    29  /-- **The soundness at one environment — the five claims**, recomposed from the bridge and the
-    30  rules soundness. -/
-    31  theorem checkSoundAtP5 (m : EnvModel V env) (h : RulesInputs m φ) :
-    32      WhnfCoreClaim env m.M φ ∧ WhnfClaim env m.M φ ∧ DefEqClaim env m.M φ ∧
-    33        InferClaim env m.M φ ∧ InferClaimIO env m.M φ := by
+== ConLeche/Model/Rules/Recompose.lean#L31-L35
+    31  /-- **The soundness at one environment — the five claims**, recomposed from the bridge and the
+    32  rules soundness. -/
+    33  theorem checkSoundAtP5 (m : EnvModel V env) (h : RulesInputs m φ) :
+    34      WhnfCoreClaim lim env m.M φ ∧ WhnfClaim lim env m.M φ ∧ DefEqClaim lim env m.M φ ∧
+    35        InferClaim lim env m.M φ ∧ InferClaimIO lim env m.M φ := by
 
 == ConLeche/Kernel/Inductives/BlockTail.lean#L169
    169  def checkBlock (ops : CheckerOps m) (env : Env) (block : List ConstantInfo) (p₀ : BlockShape) :
@@ -623,13 +619,13 @@
 == ConLeche/SetModel/Recursor.lean#L172
    172  theorem Sound.total (a : Call V k) (ha : A.Valid a) : ∃ v, A.Eval a v := by
 
-== ConLeche/Model/Inductives/Install.lean#L28-L33
-    28  theorem blockInstall {n : Nat} (m : EnvModel V env) (off : OffBase env m.M)
-    29      (cover : LfpCover m []) (nat : NatFacts env) (read : readBlock n block = .ok raw)
-    30      (free : ∀ c ∈ block, reservedBasisNames.contains c.name = false)
-    31      (run : BlockRun env block raw env₂) (wf : EnvWF env₂)
-    32      (str : ∀ N : Name → List Nat → V, AgreeOn env m.M N → StrLaw env₂ N) :
-    33      ∃ m' : EnvModel V env₂, AgreeOn env m.M m'.M ∧ LfpCover m' [] ∧ NatFacts env₂ := by
+== ConLeche/Model/Inductives/Install.lean#L30-L35
+    30  theorem blockInstall {n : Nat} (m : EnvModel V env) (off : OffBase env m.M)
+    31      (cover : LfpCover m []) (nat : NatFacts env) (read : readBlock n block = .ok raw)
+    32      (free : ∀ c ∈ block, reservedBasisNames.contains c.name = false)
+    33      (run : BlockRun lim env block raw env₂) (wf : EnvWF env₂)
+    34      (str : ∀ N : Name → List Nat → V, AgreeOn env m.M N → StrLaw env₂ N) :
+    35      ∃ m' : EnvModel V env₂, AgreeOn env m.M m'.M ∧ LfpCover m' [] ∧ NatFacts env₂ := by
 
 == ConLeche/Kernel/CoreDefs.lean#L709-L717
    709  /-- The certified structural-`Nat` operations.  Six of them
@@ -642,8 +638,8 @@
    716    [natPredName, natAddName, natSubName, natMulName, natPowName,
    717     natBeqName, natBleName]
 
-== ConLeche/Model/NatEqs.lean#L517
-   517  theorem natOpsS_install {M M' : Name → List Nat → V}
+== ConLeche/Model/NatEqs.lean#L519
+   519  theorem natOpsS_install {M M' : Name → List Nat → V}
 
 == ConLeche/Kernel/NatOpPins.lean#L1-L16
      1  module
@@ -663,8 +659,8 @@
     15  variants are listed in `natOpPinSets` in the order below.  That list is
     16  what the shipped binary hands the fold as its PIN-LIST PARAMETER (task
 
-== ConLeche/Model/DivModCert.lean#L841
-   841  theorem divModS_install {M M' : Name → List Nat → V}
+== ConLeche/Model/DivModCert.lean#L843
+   843  theorem divModS_install {M M' : Name → List Nat → V}
 
 == ConLeche/Kernel/Checker.lean#L120-L130
    120  def checkByteOp (ops : CheckerOps m) (env env2 : Env) (c : Name) : m Unit := do
@@ -679,86 +675,86 @@
    129        throw (.notImplemented s!"nonstandard byte array operation ({c})")
    130    | _ => throw (.internal s!"byte array operation not stored ({c})")
 
-== ConLeche/Kernel/CoreDefs.lean#L1010-L1030
-  1010  def byteOpEquations (d : Nat) (c : Name) : List (Expr × Expr) :=
-  1011    let natTy : Expr := .const natName []
-  1012    let x : Expr := .fvar d (.const uint8Name [])
-  1013    let l : Expr := .fvar (d + 1) (.app (.const listName [.zero]) (.const uint8Name []))
-  1014    let i : Expr := .fvar (d + 2) natTy
-  1015    let z : Expr := .const natZeroName []
-  1016    let s : Expr → Expr := (.app (.const natSuccName []) ·)
-  1017    let ap1 : Name → Expr → Expr := fun n a => .app (.const n []) a
-  1018    let ap2 : Name → Expr → Expr → Expr := fun n a b =>
-  1019      .app (.app (.const n []) a) b
-  1020    if c = byteArraySizeName then
-  1021      [(ap1 c (byteArrayOfList byteListNil), z),
-  1022       (ap1 c (byteArrayOfList (byteListCons x l)), s (ap1 c (byteArrayOfList l)))]
-  1023    else if c = byteArrayGetAsNatName then
-  1024      [(ap2 c (byteArrayOfList byteListNil) i, z),
-  1025       (ap2 c (byteArrayOfList (byteListCons x l)) (s i), ap2 c (byteArrayOfList l) i),
-  1026       (ap2 c (byteArrayOfList (byteListCons x l)) z, byteNat x)]
-  1027    else if c = uint8OfNatName then
-  1028      [(byteNat (ap1 c i), ap2 natModName i (.lit (.natVal 256)))]
-  1029    else []
-  1030  
+== ConLeche/Kernel/CoreDefs.lean#L1079-L1099
+  1079  def byteOpEquations (d : Nat) (c : Name) : List (Expr × Expr) :=
+  1080    let natTy : Expr := .const natName []
+  1081    let x : Expr := .fvar d (.const uint8Name [])
+  1082    let l : Expr := .fvar (d + 1) (.app (.const listName [.zero]) (.const uint8Name []))
+  1083    let i : Expr := .fvar (d + 2) natTy
+  1084    let z : Expr := .const natZeroName []
+  1085    let s : Expr → Expr := (.app (.const natSuccName []) ·)
+  1086    let ap1 : Name → Expr → Expr := fun n a => .app (.const n []) a
+  1087    let ap2 : Name → Expr → Expr → Expr := fun n a b =>
+  1088      .app (.app (.const n []) a) b
+  1089    if c = byteArraySizeName then
+  1090      [(ap1 c (byteArrayOfList byteListNil), z),
+  1091       (ap1 c (byteArrayOfList (byteListCons x l)), s (ap1 c (byteArrayOfList l)))]
+  1092    else if c = byteArrayGetAsNatName then
+  1093      [(ap2 c (byteArrayOfList byteListNil) i, z),
+  1094       (ap2 c (byteArrayOfList (byteListCons x l)) (s i), ap2 c (byteArrayOfList l) i),
+  1095       (ap2 c (byteArrayOfList (byteListCons x l)) z, byteNat x)]
+  1096    else if c = uint8OfNatName then
+  1097      [(byteNat (ap1 c i), ap2 natModName i (.lit (.natVal 256)))]
+  1098    else []
+  1099  
 
-== ConLeche/Model/ByteEqs.lean#L472
-   472  theorem byteOpsS_install {M M' : Name → List Nat → V}
+== ConLeche/Model/ByteEqs.lean#L474
+   474  theorem byteOpsS_install {M M' : Name → List Nat → V}
 
-== ConLeche/Kernel/CoreDefs.lean#L1061-L1067
-  1061  def byteOpGuard (env : Env) (c : Name) : Bool :=
-  1062    if c = byteArraySizeName then byteArraySupported env
-  1063    else if c = byteArrayGetAsNatName then
-  1064      byteArraySupported env && (env.find? bitVecName).isSome && (env.find? finName).isSome
-  1065    else
-  1066      natLitSupported env && uint8TyOk (env.find? uint8Name) && (env.find? bitVecName).isSome &&
-  1067        (env.find? finName).isSome && (env.find? natModName).isSome
+== ConLeche/Kernel/CoreDefs.lean#L1130-L1136
+  1130  def byteOpGuard (env : Env) (c : Name) : Bool :=
+  1131    if c = byteArraySizeName then byteArraySupported env
+  1132    else if c = byteArrayGetAsNatName then
+  1133      byteArraySupported env && (env.find? bitVecName).isSome && (env.find? finName).isSome
+  1134    else
+  1135      natLitSupported env && uint8TyOk (env.find? uint8Name) && (env.find? bitVecName).isSome &&
+  1136        (env.find? finName).isSome && (env.find? natModName).isSome
 
-== ConLeche/Kernel/CoreDefs.lean#L1112-L1115
-  1112  def byteTowerOk (env : Env) : Bool :=
-  1113    byteFieldOk env uint8Name 0 (appOfConst bitVecName) &&
-  1114    byteFieldOk env bitVecName 1 (appOfConst finName) &&
-  1115    byteFieldOk env finName 1 (· == .const natName [])
+== ConLeche/Kernel/CoreDefs.lean#L1181-L1184
+  1181  def byteTowerOk (env : Env) : Bool :=
+  1182    byteFieldOk env uint8Name 0 (appOfConst bitVecName) &&
+  1183    byteFieldOk env bitVecName 1 (appOfConst finName) &&
+  1184    byteFieldOk env finName 1 (· == .const natName [])
 
-== ConLeche/Kernel/CoreDefs.lean#L884-L911
-   884  /-- Stored-constant guards for op `c`: the `Nat` basis, every
-   885  dependency stored, and (for the `Bool`-valued ops and
-   886  the `ble`-guarded `div`/`mod`, whose semantic clauses mention the
-   887  `Bool` constructor values) the `Bool` constructors stored, level-free,
-   888  at the type `Bool` itself (their values must be members of `Bool`'s,
-   889  so that a recurrence `beq 0 0 = true` relates two members of one
-   890  type).
-   891  
-   892  A dependency is only required to be stored: what kind of constant it
-   893  is, its level parameters and its type are its own job's business.  At
-   894  a certified operation's name nothing but a definition is accepted, and
-   895  a definition there runs the operation's own install check, which pins
-   896  its type (`natOpStoredOk`) and certifies its recurrences.  Storedness
-   897  is what that leaves: an absent dependency would let a certificate pass
-   898  over a name with nothing behind it. -/
-   899  def natOpGuard (env : Env) (c : Name) : Bool :=
-   900    natLitSupported env &&
-   901    (natOpDeps c).all (fun n => (env.find? n).isSome) &&
-   902    (if c = natBeqName || c = natBleName || natDivModNames.contains c then
-   903      (match env.find? boolTrueName with
-   904        | some ci => ci.toConstantVal.levelParams.isEmpty &&
-   905            ci.toConstantVal.type == .const boolName []
-   906        | none => false) &&
-   907      (match env.find? boolFalseName with
-   908        | some ci => ci.toConstantVal.levelParams.isEmpty &&
-   909            ci.toConstantVal.type == .const boolName []
-   910        | none => false)
-   911     else true)
+== ConLeche/Kernel/CoreDefs.lean#L953-L980
+   953  /-- Stored-constant guards for op `c`: the `Nat` basis, every
+   954  dependency stored, and (for the `Bool`-valued ops and
+   955  the `ble`-guarded `div`/`mod`, whose semantic clauses mention the
+   956  `Bool` constructor values) the `Bool` constructors stored, level-free,
+   957  at the type `Bool` itself (their values must be members of `Bool`'s,
+   958  so that a recurrence `beq 0 0 = true` relates two members of one
+   959  type).
+   960  
+   961  A dependency is only required to be stored: what kind of constant it
+   962  is, its level parameters and its type are its own job's business.  At
+   963  a certified operation's name nothing but a definition is accepted, and
+   964  a definition there runs the operation's own install check, which pins
+   965  its type (`natOpStoredOk`) and certifies its recurrences.  Storedness
+   966  is what that leaves: an absent dependency would let a certificate pass
+   967  over a name with nothing behind it. -/
+   968  def natOpGuard (env : Env) (c : Name) : Bool :=
+   969    natLitSupported env &&
+   970    (natOpDeps c).all (fun n => (env.find? n).isSome) &&
+   971    (if c = natBeqName || c = natBleName || natDivModNames.contains c then
+   972      (match env.find? boolTrueName with
+   973        | some ci => ci.toConstantVal.levelParams.isEmpty &&
+   974            ci.toConstantVal.type == .const boolName []
+   975        | none => false) &&
+   976      (match env.find? boolFalseName with
+   977        | some ci => ci.toConstantVal.levelParams.isEmpty &&
+   978            ci.toConstantVal.type == .const boolName []
+   979        | none => false)
+   980     else true)
 
-== ConLeche/Kernel/CoreDefs.lean#L943-L950
-   943  def natOpCod (env : Env) (c : Name) (e : Expr) : Bool :=
-   944    if c = natBeqName || c = natBleName then
-   945      e == .const boolName [] &&
-   946      (match env.find? boolName with
-   947       | some ci => ci.toConstantVal.levelParams.isEmpty &&
-   948           ci.toConstantVal.type == .sort (.succ .zero)
-   949       | none => false)
-   950    else e == .const natName []
+== ConLeche/Kernel/CoreDefs.lean#L1012-L1019
+  1012  def natOpCod (env : Env) (c : Name) (e : Expr) : Bool :=
+  1013    if c = natBeqName || c = natBleName then
+  1014      e == .const boolName [] &&
+  1015      (match env.find? boolName with
+  1016       | some ci => ci.toConstantVal.levelParams.isEmpty &&
+  1017           ci.toConstantVal.type == .sort (.succ .zero)
+  1018       | none => false)
+  1019    else e == .const natName []
 
 == ConLeche/Frontend/Prepare.lean#L167-L174
    167  the prelude's declarations first (the stream's own copies where it has
@@ -778,21 +774,19 @@
    175      ∃ extra : List Declaration, (∀ d ∈ extra, d ∈ pre.decls.toList) ∧
    176        (preparePrelude pre ds).toList.Perm (ds.toList ++ extra) := by
 
-== ConLeche/Cached/StateC.lean#L331-L344
-   331  compute.  `a ^ b` has at most `natSizeBytes a * b` bytes, and a base
-   332  `≤ 1` gives `0` or `1`; `a <<< b` has about `natSizeBytes a + b / 8`
-   333  bytes, and `0 <<< b = 0`. -/
-   334  def natOpRefusal (maxNatSize : Nat) (op : NatBinOp) (a b : Nat) : Option CheckError :=
-   335    match op with
-   336    | .pow =>
-   337      if b > natCountMax then some (natCountTooBig "Nat.pow")
-   338      else if a > 1 && b != 0 && natSizeBytes a > maxNatSize / b then
-   339        some (.invalid "the kernel refused to evaluate `Nat.pow` because the result would \
-   340          exceed the maximum numeral size; raise it with --max-nat-size")
-   341      else none
-   342    | .shiftLeft =>
-   343      if a = 0 then none
-   344      else if b > natCountMax then some (natCountTooBig "Nat.shiftLeft")
+== ConLeche/Cached/StateC.lean#L311-L322
+   311  compute.  `a ^ b` has at most `natSizeBytes a * b` bytes, and a base
+   312  `≤ 1` gives `0` or `1`; `a <<< b` has about `natSizeBytes a + b / 8`
+   313  bytes, and `0 <<< b = 0`. -/
+   314  def natOpRefusal (maxNatSize : Nat) (op : NatBinOp) (a b : Nat) : Option CheckError :=
+   315    match op with
+   316    | .pow =>
+   317      if b > natCountMax then some (natCountTooBig "Nat.pow")
+   318      else if a > 1 && b != 0 && natSizeBytes a > maxNatSize / b then some natPowTooBig
+   319      else none
+   320    | .shiftLeft =>
+   321      if a = 0 then none
+   322      else if b > natCountMax then some (natCountTooBig "Nat.shiftLeft")
 
 == ConLeche/SetTheory/Core.lean#L95-L133
     95  /-- A model of set theory of exactly the strength the checker needs:
@@ -912,89 +906,89 @@
     38  (`sorryAxName`, `ConLeche/Kernel/Basis/Names.lean`).  A run with
     39  `--allow-axioms` accepts the others too (`checkOtherAxiom`).
 
-== ConLeche/Kernel/Env.lean#L477-L480
-   477  structure Env where
-   478    consts : List ConstantInfo
-   479    tables : List ProjTable
-   480    deriving Repr, Inhabited
+== ConLeche/Kernel/Env.lean#L494-L497
+   494  structure Env where
+   495    consts : List ConstantInfo
+   496    tables : List ProjTable
+   497    deriving Repr, Inhabited
 
-== ConLeche/Kernel/Env.lean#L203-L238
-   203  structure IndCaps where
-   204    /-- Official's `is_non_rec_structure`: one constructor, no index, a block that
-   205    is not recursive.  A proposition may have it: a proof is the point, and the
-   206    η laws speak of what is not. -/
-   207    eta : Bool := false
-   208    /-- **The block's members** (official's `all`): the formers installed
-   209    together with this one, in block
-   210    order, itself included.  Read by nested positivity alone — a container
-   211    frame's restart (`nestFrame`) abstracts only group-mates listed here,
-   212    so an accepted frame's holes are members of ONE recorded block (a pinned
-   213    basis type records `[T]`, as official does; `Quot` alone keeps `[]`). -/
-   214    all : List Name := []
-   215    /-- **The family's parameter count** (official's `inductive_val.nparams`):
-   216    the block's declared parameter count, recorded at every install
-   217    (uniform: `BlockShape.nP`; basis: the pin's).  Read by nested positivity
-   218    alone, and only for a
-   219    container WITHOUT constructors (`nestContainer`), whose parameter count
-   220    no constructor record carries. -/
-   221    nparams : Nat := 0
-   222    /-- **The family's index count** (official's `inductive_val.nindices`), read
-   223    off the block's recursor record: how many binders past the parameters the
-   224    reading of the family's sort walks (`formerSortLoop`). -/
-   225    nIdx : Nat := 0
-   226    /-- **The family's constructors, in declaration order** (official's
-   227    `inductive_val.cnstrs`): recorded at its check (uniform: the member's
-   228    constructors; basis: the pin's).  Read by nested positivity alone
-   229    (`nestContainer`): a container's constructors are looked up by name,
-   230    never by a scan of the environment.  `Quot` records none (it is no
-   231    container). -/
-   232    ctors : List Name := []
-   233    /-- **The family's sort is never zero** (official's `is_never_zero` at
-   234    every level instantiation): the former's stored type ends in a sort
-   235    whose zero-ness datum is unsatisfiable (`formerZ`), read off it at its
-   236    check (`blockCapsAt`).  `false` claims nothing.  The ι step's case split
-   237    reads it in place of the walk to the family's sort. -/
-   238    neverZero : Bool := false
+== ConLeche/Kernel/Env.lean#L220-L255
+   220  structure IndCaps where
+   221    /-- Official's `is_non_rec_structure`: one constructor, no index, a block that
+   222    is not recursive.  A proposition may have it: a proof is the point, and the
+   223    η laws speak of what is not. -/
+   224    eta : Bool := false
+   225    /-- **The block's members** (official's `all`): the formers installed
+   226    together with this one, in block
+   227    order, itself included.  Read by nested positivity alone — a container
+   228    frame's restart (`nestFrame`) abstracts only group-mates listed here,
+   229    so an accepted frame's holes are members of ONE recorded block (a pinned
+   230    basis type records `[T]`, as official does; `Quot` alone keeps `[]`). -/
+   231    all : List Name := []
+   232    /-- **The family's parameter count** (official's `inductive_val.nparams`):
+   233    the block's declared parameter count, recorded at every install
+   234    (uniform: `BlockShape.nP`; basis: the pin's).  Read by nested positivity
+   235    alone, and only for a
+   236    container WITHOUT constructors (`nestContainer`), whose parameter count
+   237    no constructor record carries. -/
+   238    nparams : Nat := 0
+   239    /-- **The family's index count** (official's `inductive_val.nindices`), read
+   240    off the block's recursor record: how many binders past the parameters the
+   241    reading of the family's sort walks (`formerSortLoop`). -/
+   242    nIdx : Nat := 0
+   243    /-- **The family's constructors, in declaration order** (official's
+   244    `inductive_val.cnstrs`): recorded at its check (uniform: the member's
+   245    constructors; basis: the pin's).  Read by nested positivity alone
+   246    (`nestContainer`): a container's constructors are looked up by name,
+   247    never by a scan of the environment.  `Quot` records none (it is no
+   248    container). -/
+   249    ctors : List Name := []
+   250    /-- **The family's sort is never zero** (official's `is_never_zero` at
+   251    every level instantiation): the former's stored type ends in a sort
+   252    whose zero-ness datum is unsatisfiable (`formerZ`), read off it at its
+   253    check (`blockCapsAt`).  `false` claims nothing.  The ι step's case split
+   254    reads it in place of the walk to the family's sort. -/
+   255    neverZero : Bool := false
 
-== ConLeche/Kernel/Env.lean#L304-L326
-   304  inductive ConstantInfo where
-   305    | axiomInfo (val : ConstantVal)
-   306    | defnInfo (val : ConstantVal) (value : Expr) (hint : ReducibilityHint)
-   307    | thmInfo (val : ConstantVal)
-   308    /-- An inductive type former (whnf-stuck) with its capabilities. -/
-   309    | indInfo (val : ConstantVal) (caps : IndCaps)
-   310    /-- A constructor (whnf-stuck; the iota target), with its family's name
-   311    (official's `ConstructorVal.induct`): the head constant of its declared
-   312    type's result, which its install reads off the member it is checked
-   313    against (an environment invariant, `CtorWF`).  The readers that need the
-   314    family (the ι case split, the rescues, η) look it up by this name instead
-   315    of walking the type. -/
-   316    | ctorInfo (val : ConstantVal) (numParams numFields : Nat) (induct : Name)
-   317    /-- A recursor with its iota rules and the record's K flag (official's
-   318    `recursor_val::is_k`, read off the stream's record; the block's job
-   319    checks it).  Only the two sums the
-   320    firing path reads are stored: `majorIdx` (= numParams + numMotives +
-   321    numMinors + numIndices, the major premise's argument position) and
-   322    `rulePrefix` (= numParams + numMotives + numMinors, the length of the
-   323    argument prefix a rule's rhs is applied to).  The individual counts
-   324    are consumed at its check only and are not stored. -/
-   325    | recInfo (val : ConstantVal) (majorIdx rulePrefix : Nat)
-   326        (isK : Bool) (rules : List RecRule)
+== ConLeche/Kernel/Env.lean#L321-L343
+   321  inductive ConstantInfo where
+   322    | axiomInfo (val : ConstantVal)
+   323    | defnInfo (val : ConstantVal) (value : Expr) (hint : ReducibilityHint)
+   324    | thmInfo (val : ConstantVal)
+   325    /-- An inductive type former (whnf-stuck) with its capabilities. -/
+   326    | indInfo (val : ConstantVal) (caps : IndCaps)
+   327    /-- A constructor (whnf-stuck; the iota target), with its family's name
+   328    (official's `ConstructorVal.induct`): the head constant of its declared
+   329    type's result, which its install reads off the member it is checked
+   330    against (an environment invariant, `CtorWF`).  The readers that need the
+   331    family (the ι case split, the rescues, η) look it up by this name instead
+   332    of walking the type. -/
+   333    | ctorInfo (val : ConstantVal) (numParams numFields : Nat) (induct : Name)
+   334    /-- A recursor with its iota rules and the record's K flag (official's
+   335    `recursor_val::is_k`, read off the stream's record; the block's job
+   336    checks it).  Only the two sums the
+   337    firing path reads are stored: `majorIdx` (= numParams + numMotives +
+   338    numMinors + numIndices, the major premise's argument position) and
+   339    `rulePrefix` (= numParams + numMotives + numMinors, the length of the
+   340    argument prefix a rule's rhs is applied to).  The individual counts
+   341    are consumed at its check only and are not stored. -/
+   342    | recInfo (val : ConstantVal) (majorIdx rulePrefix : Nat)
+   343        (isK : Bool) (rules : List RecRule)
 
-== ConLeche/Kernel/Env.lean#L134-L140
-   134  structure RecRule where
-   135    ctor : Name
-   136    nfields : Nat
-   137    /-- The firing mode (install-computed, parse placeholder `.plain`):
-   138    `.plain` at a member major, `.nested` at an outside one. -/
-   139    fire : RecRuleFire
-   140    rhs : Expr
+== ConLeche/Kernel/Env.lean#L151-L157
+   151  structure RecRule where
+   152    ctor : Name
+   153    nfields : Nat
+   154    /-- The firing mode (install-computed, parse placeholder `.plain`):
+   155    `.plain` at a member major, `.nested` at an outside one. -/
+   156    fire : RecRuleFire
+   157    rhs : Expr
 
-== ConLeche/Kernel/Env.lean#L118-L121
-   118  inductive RecRuleFire where
-   119    | plain
-   120    | nested (lvls : List Level) (pins : List Expr)
-   121    | levels (lvls : List Level)
+== ConLeche/Kernel/Env.lean#L135-L138
+   135  inductive RecRuleFire where
+   136    | plain
+   137    | nested (lvls : List Level) (pins : List Expr)
+   138    | levels (lvls : List Level)
 
 == ConLeche/Kernel/Install.lean#L38-L50
     38  the index binders to the rule prefix. -/
@@ -1011,19 +1005,19 @@
     49        | _ => .plain
     50      | _ => .plain
 
-== ConLeche/Kernel/Env.lean#L268-L279
-   268  structure ProjTable where
-   269    structName : Name
-   270    /-- the parent type former's level parameters -/
-   271    levelParams : List Name
-   272    /-- the parent's parameter count -/
-   273    numParams : Nat
-   274    /-- the single constructor (the structural rule's head) -/
-   275    ctor : Name
-   276    /-- its field count -/
-   277    numFields : Nat
-   278    /-- per field, the projection's result-type body (see above) -/
-   279    bodies : Array Expr
+== ConLeche/Kernel/Env.lean#L285-L296
+   285  structure ProjTable where
+   286    structName : Name
+   287    /-- the parent type former's level parameters -/
+   288    levelParams : List Name
+   289    /-- the parent's parameter count -/
+   290    numParams : Nat
+   291    /-- the single constructor (the structural rule's head) -/
+   292    ctor : Name
+   293    /-- its field count -/
+   294    numFields : Nat
+   295    /-- per field, the projection's result-type body (see above) -/
+   296    bodies : Array Expr
 
 == ConLeche/Kernel/Install.lean#L60-L69
     60  its constructor's type (`structProjBodies`).  `none` where a structure-like member's constructor
@@ -1037,18 +1031,18 @@
     68        (structProjBodies ms.declared.name p.nP c.2 c.1.type).bind fun bodies =>
     69          (blockTables p rest).map (⟨ms.declared.name, p.lps, p.nP, c.1.name, c.2, bodies⟩ :: ·)
 
-== ConLeche/Kernel/Core.lean#L1153-L1163
-  1153  def checkProjGuard (inf wh : Nat → Expr → CheckM Expr) (env : Env) (entry : ProjEntry)
-  1154      (us : List Level) : CheckM Unit :=
-  1155    match env.find? entry.structName with
-  1156    | some (.indInfo cvT caps) => do
-  1157      match ← projGuardSort wh cvT caps us with
-  1158      | none => pure ()
-  1159      | some guardSort =>
-  1160        match projGuardRows env.find? entry us with
-  1161        | some rows => checkGuardRows inf wh guardSort rows
-  1162        | none => throw (.invalid "projection from a propositional structure must be a proposition")
-  1163    | _ => throw (.invalid "projection from a propositional structure must be a proposition")
+== ConLeche/Kernel/Core.lean#L1182-L1192
+  1182  def checkProjGuard (inf wh : Nat → Expr → CheckM Expr) (env : Env) (entry : ProjEntry)
+  1183      (us : List Level) : CheckM Unit :=
+  1184    match env.find? entry.structName with
+  1185    | some (.indInfo cvT caps) => do
+  1186      match ← projGuardSort wh cvT caps us with
+  1187      | none => pure ()
+  1188      | some guardSort =>
+  1189        match projGuardRows env.find? entry us with
+  1190        | some rows => checkGuardRows inf wh guardSort rows
+  1191        | none => throw (.invalid "projection from a propositional structure must be a proposition")
+  1192    | _ => throw (.invalid "projection from a propositional structure must be a proposition")
 
 == ConLeche/Kernel/FEnv.lean#L203-L228
    203  structure FEnv where
@@ -1162,13 +1156,13 @@
 == Main.lean#L28
     28  def enableAbortOnNonlinear : IO Unit := do
 
-== ConLeche/Model/PureChecker.lean#L40-L45
-    40  theorem model_exists (V : Type w) [SetTheory V]
-    41      (cfg : Cached.Config) (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
-    42      (pins : List NatOpPinSet)
-    43      (ds : Array Declaration)
-    44      (accepted : (checkDecls cfg pins ds).isOk) :
-    45      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) := by
+== ConLeche/Model/PureChecker.lean#L42-L47
+    42  theorem model_exists (V : Type w) [SetTheory V]
+    43      (cfg : Cached.Config) (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
+    44      (pins : List NatOpPinSet)
+    45      (ds : Array Declaration)
+    46      (accepted : (checkDecls cfg pins ds).isOk) :
+    47      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) := by
 
 == ConLeche/SetTheory/Core.lean#L95-L133
     95  /-- A model of set theory of exactly the strength the checker needs:

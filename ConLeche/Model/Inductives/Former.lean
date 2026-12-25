@@ -53,7 +53,7 @@ theorem piBody_piBody {a b : Nat} {e : Expr} (h : (e.stripPis (a + b)).isSome = 
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -103,7 +103,7 @@ theorem checkedType {cv : ConstantVal}
     (h : checkConstantVal (pureOps (.verified lim)) env cv = .ok ()) (ψ : Name → Nat) :
     WellDenotedTy m.M ψ σ₀ ρ₀ cv.type := by
   have ⟨_, _, bound, closed, _, _, _, _, infer, sort⟩ := checkConstantVal_inv h
-  have ⟨wd, ht⟩ := sortRow (harvestClaims m off ψ) m.wf infer sort closed bound
+  have ⟨wd, ht⟩ := sortRow (harvestClaims (lim := lim) m off ψ) m.wf infer sort closed bound
   exact ⟨wd, IsTy_of_mem_univ ht⟩
 
 /-- A member's declared type is well denoted and has the value of its reduced type `cvT`. -/
@@ -118,7 +118,7 @@ theorem declaration (i : Fin I.p.members.length) (ψ : Name → Nat) :
   have ⟨_, _, bd, fd, _⟩ := checkConstantVal_inv hd
   have ⟨_, _, bt, ft, _⟩ := checkConstantVal_inv hc
   rw [pureOps_isDefEq] at heq
-  exact ⟨wd, (harvestClaims m off ψ).defeq heq (frame0_of_closed fd bd) (frame0_of_closed ft bt)
+  exact ⟨wd, (harvestClaims (lim := lim) m off ψ).defeq heq (frame0_of_closed fd bd) (frame0_of_closed ft bt)
     σ₀ (fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar fd))
     (fvarsOk_of_nil (Expr.fvarLeaves_eq_nil_of_not_hasFvar ft)) wd.1 ht.1 wd.2.ne_pt ht.2.ne_pt⟩
 
@@ -264,4 +264,4 @@ theorem memberType {N : Name → List Nat → V} (ag : AgreeOn env m.M N)
         piTele (I.indices m.M ls ps i) fun _ => univ (I.height ls)) (fun _ _ => rfl)]
     exact leaf ls hl
 
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

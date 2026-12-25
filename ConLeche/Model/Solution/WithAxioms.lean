@@ -367,10 +367,10 @@ structure RuledChallenge (lim : Nat) (pins : List NatOpPinSet) (J : Solution) (r
     ∀ a, ¬ AxiomOf (· ∈ rs.filter stores) d a
 
 /-- An accepting run of the checker is one. -/
-theorem RuledChallenge.of_declsRun (hv : cfg.mode = (.verified lim)) (ha : cfg.allowAxioms = true)
+theorem RuledChallenge.of_declsRun (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = true)
     {rs : Array Declaration} {n : Nat} {fe : FEnv} (hrule : axiomRule cfg pins rs = .ok ())
     (run : DeclsRun cfg pins (some J) rs.toList (0, mkFEnv Env.empty) (n, fe)) :
-    RuledChallenge lim pins J rs.toList fe.env :=
+    RuledChallenge cfg.maxNatSize pins J rs.toList fe.env :=
   have run' := DeclsRun.solvedRun hv run rfl EnvWF.empty
   ⟨run', rule_stores ha hrule run'.withoutSorry.pureRun.steps.declared_once⟩
 
@@ -501,7 +501,7 @@ built-in constants, which the preparation adds to both, may be left out (of `S` 
 theorem isModelOfSolved_part (V : Type w) [SetTheory V] {pins : List NatOpPinSet}
     {dsS ds rs : List Declaration} {envS E : Env}
     (solution : Model.RuledRun lim pins dsS envS) (hrs : rs = ds.map Cached.sideRecord)
-    (challenge : Model.Solution.RuledChallenge pins
+    (challenge : Model.Solution.RuledChallenge lim pins
       ⟨mkFEnv envS, Cached.recordMates rs.toArray⟩ rs E)
     {S C : Declaration → Prop}
     (hS : ∀ d, S d → d ∈ dsS) (outS : ∀ d ∈ dsS, ¬ S d → ∃ n ∈ d.names, n ∈ builtinNames)
@@ -559,7 +559,7 @@ theorem isModelOfSolved_part (V : Type w) [SetTheory V] {pins : List NatOpPinSet
 /-- **A challenge accepted with an accepted solution, axioms allowed** (`isModelOfSolved_part`, at the
 checker's accepts). -/
 theorem isModelOfSolved_accept (V : Type w) [SetTheory V]
-    (cfg : Cached.Config) (hv : cfg.mode = (.verified lim)) (ha : cfg.allowAxioms = true)
+    (cfg : Cached.Config) (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = true)
     (pins : List NatOpPinSet) (dsS ds : Array Declaration) {envS env : Env}
     (solution : checkDecls cfg pins dsS = .ok envS)
     (challenge : checkDeclsWith cfg pins ds (some envS) = .ok env) {S C : Declaration → Prop}
@@ -576,7 +576,7 @@ theorem isModelOfSolved_accept (V : Type w) [SetTheory V]
 /-- **A challenge accepted with an accepted solution, axioms allowed** (`isModelOfSolved_accept`, with
 every declaration). -/
 theorem isModelOfSolved_exists (V : Type w) [SetTheory V]
-    (cfg : Cached.Config) (hv : cfg.mode = (.verified lim)) (ha : cfg.allowAxioms = true)
+    (cfg : Cached.Config) (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = true)
     (pins : List NatOpPinSet) (dsS ds : Array Declaration) {envS env : Env}
     (solution : checkDecls cfg pins dsS = .ok envS)
     (challenge : checkDeclsWith cfg pins ds (some envS) = .ok env) :

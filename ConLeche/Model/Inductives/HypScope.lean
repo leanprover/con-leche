@@ -18,7 +18,7 @@ or the opened fields'.  The minor premise, callee and rule proofs (`MinorType`, 
 `RuleBeta`, `RuleParams`, `Child`) start from these.
 -/
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 
 variable {lim : Nat}
 open Sem SetModel SetTheory Tower
@@ -175,4 +175,4 @@ theorem ihScope {p : Nat} {m f : Expr} (k : Nat) (g : ClassGen)
 
 end
 
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

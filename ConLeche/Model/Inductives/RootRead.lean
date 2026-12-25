@@ -80,7 +80,7 @@ end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -380,4 +380,4 @@ theorem rootRead (I : IndSig lim env block raw env₂) (m : EnvModel V env) (a :
   exact ⟨eq.trans read,
       fun fs => (vals fs).trans (getAppArgs_eval_erasedEq body (pushList fs ρ₀)).symm⟩
 
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

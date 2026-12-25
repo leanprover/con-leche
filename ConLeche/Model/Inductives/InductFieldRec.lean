@@ -24,7 +24,7 @@ reading of the constructor's telescope (`walkTele`) and places each recursive ca
 frame.
 -/
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 
 variable {lim : Nat}
 open Sem SetModel SetTheory Tower
@@ -89,7 +89,7 @@ theorem fieldRecRead
       ds.length = (I.row c).nPc)
     (nestArity : ∀ n np cs c, (I.row c).ind = n → I.gen.ctx.names.contains n = false →
       nestContainer I.gen.ctx n = some (np, cs) → np = (I.row c).nPc) :
-    FieldDest lim I (I.heads M) (I.recAssign ls) prog ts σ τ (r.call ys) := by
+    FieldDest I (I.heads M) (I.recAssign ls) prog ts σ τ (r.call ys) := by
   cases branch with
   | intro c j fs hf =>
     let z := (I.branches c).get j
@@ -233,4 +233,4 @@ theorem fieldRecRead
     | hole adm hm himg matched => exact .hole adm hm himg matched
     | nested tree hn ha walk a b c d e f g h i => exact .nested (sub _ tree) hn ha walk a b c d e f g h i
 
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

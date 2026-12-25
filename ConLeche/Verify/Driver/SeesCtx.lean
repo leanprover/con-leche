@@ -129,7 +129,7 @@ variable {pins : List NatOpPinSet} {sp : Roots} {fs : FS}
 
 namespace Run
 
-variable (R : Run pins sp fs)
+variable (R : Run lim pins sp fs)
 
 /-- **Every passed read agrees, at every module of the run.** -/
 theorem agreeAll : ∀ M ∈ R.names, R.AgreeAll M :=

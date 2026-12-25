@@ -77,7 +77,7 @@ theorem compare_sees_isModel (V : Type w) [SetTheory V]
     rwa [CmpReq.chalRoots_trustedOr] at this
   have plain := cmp_plain good hC edges hhdr
   obtain ⟨_, w0, -⟩ := acc C hC
-  let R := Run.ofCompare lim C S Cg rk good edges inj plain acc w0
+  let R := Run.ofCompare C S Cg rk good edges inj plain acc w0
   have hnames : R.names = Cg.map (·.1) := Run.ofCompare_names C S Cg rk good edges inj plain acc _
   obtain ⟨model, hM, hS⟩ := Run.sees_isModel V R (fun _ => rfl)
   intro fs' hag
@@ -149,7 +149,7 @@ theorem compare_no_False (V : Type w) [SetTheory V]
     rwa [CmpReq.chalRoots_trustedOr] at this
   have plain := cmp_plain good hC edges hhdr
   obtain ⟨_, w0, -⟩ := acc C hC
-  let R := Run.ofCompare lim C S Cg rk good edges inj plain acc w0
+  let R := Run.ofCompare C S Cg rk good edges inj plain acc w0
   have hnames : R.names = Cg.map (·.1) := Run.ofCompare_names C S Cg rk good edges inj plain acc _
   have hmR : m ∈ R.names := by
     have h2 := hdrClosure_mono (roots' := [C, S]) (fun x hx => by simp at hx; simp [hx])
@@ -223,7 +223,7 @@ theorem modular_compare_graph (V : Type w) [SetTheory V]
   obtain ⟨C', S', cj, hc', hs', hcw⟩ := runArgs_cmpModuleT_accept hcm
   obtain rfl : C' = C := Option.some.inj (hc'.symm.trans hc)
   obtain rfl : S' = S := Option.some.inj (hs'.symm.trans hs)
-  refine compare_sees_isModel V (pins := natOpPinSets) (parseModName_safe hc) Cg rk good hC edges
+  refine compare_sees_isModel (lim := maxNatSizeDefault) V (pins := natOpPinSets) (parseModName_safe hc) Cg rk good hC edges
     inj
     hhdr (fun M hM => ?_) ⟨gj, hwalk⟩
   by_cases hMC : M = C'
@@ -302,7 +302,7 @@ theorem modular_compare_graph_no_False (V : Type w) [SetTheory V]
   obtain ⟨C', S', cj, hc', hs', hcw⟩ := runArgs_cmpModuleT_accept hcm
   obtain rfl : C' = C := Option.some.inj (hc'.symm.trans hc)
   obtain rfl : S' = S := Option.some.inj (hs'.symm.trans hs)
-  refine compare_no_False V (pins := natOpPinSets) Cg rk good hC edges inj
+  refine compare_no_False (lim := maxNatSizeDefault) V (pins := natOpPinSets) Cg rk good hC edges inj
     hhdr (fun M hM => ?_) hcl hci hty
   by_cases hMC : M = C'
   · subst hMC

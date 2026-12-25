@@ -50,7 +50,7 @@ end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -64,7 +64,7 @@ variable {raw : BlockShape} {I : IndSig lim env block raw env₂} {N : Name → 
 /-- **A class's family type and sort**: `T` (the class's former type) reads as the class model's
 family, the datum's index count is the major's, and the datum's sort at the class's assignment
 is the block's result sort `I.p.resSort`. -/
-structure ClassSort (lim : Nat) (I : IndSig lim env block raw env₂) (A : ClassModel env₂ N C)
+structure ClassSort (I : IndSig lim env block raw env₂) (A : ClassModel env₂ N C)
     (ψ : Name → Nat) (T : Expr) : Prop where
   count : A.D.nIdx A.t = C.nIdx
   read : ∃ s, FamilyRead A ψ T s
@@ -77,7 +77,7 @@ theorem Stored.memberClass (S : I.Stored) (m : EnvModel V env) (off : OffBase en
     (member : C.member = some i.val) (name : C.ind = I.p.members[i.val].cvT.name)
     (np : C.nPc = I.p.nP) (ni : C.nIdx = I.p.members[i.val].nIdx)
     (check : classFormerTy (pureOps (.verified lim)) (mkFEnv I.headEnv) I.p.formers C = .ok T) :
-    ClassSort lim I A ψ T := by
+    ClassSort I A ψ T := by
   have hm : C.member.isSome := by rw [member]; rfl
   have φ : A.assign ψ = ψ := by rw [ClassModel.assign, A.plain hm, Level.substFn_param_self]
   have ⟨_, _, stored, _, len, _, read, _⟩ := A.ok.2.2.1 _ A.t.isLt
@@ -137,13 +137,13 @@ theorem Stored.outerClass (S : I.Stored) (m : EnvModel V env) (off : OffBase env
     (inst : targetOutsideInst (pureOps (.verified lim)) (mkFEnv I.E) C.ind C.lvls C.ds = .ok (C.nIdx, s))
     (sort : Level.isEquiv s I.p.resSort = true)
     (check : classFormerTy (pureOps (.verified lim)) (mkFEnv I.headEnv) I.p.formers C = .ok T) :
-    ClassSort lim I A ψ T := by
-  have claim := harvestClaims_of_inputs (S.headInputs m off (S.formersExt m.wf) a ha (A.assign ψ))
+    ClassSort I A ψ T := by
+  have claim := harvestClaims_of_inputs (lim := lim) (S.headInputs m off (S.formersExt m.wf) a ha (A.assign ψ))
   rw [ha] at claim
   have ⟨count, _, read⟩ := outsideRead A a ha claim (S.keepPushed I.envFormers I.formersSub) inst
   refine ⟨count, ?_, fun _ hp _ hi => (read.fit hp hi).2.trans (Level.isEquiv_sound sort ψ)⟩
   have inputs := S.headInputs m off (S.prefixExt m.wf I.headLayout (I.headSub.map _)) b hb
-  have claims := harvestClaims_of_inputs (inputs (A.assign ψ))
+  have claims := harvestClaims_of_inputs (lim := lim) (inputs (A.assign ψ))
   rw [hb] at claims
   simp only [classFormerTy, member, mkFEnv_find?] at check
   split at check
@@ -168,7 +168,7 @@ theorem Stored.classSort (S : I.Stored) (m : EnvModel V env) (off : OffBase env 
     (b : EnvModel V I.headEnv) (hb : b.M = I.heads m.M)
     (ag : AgreeOn env m.M (I.heads m.M))
     (c : Fin I.gen.Ms.length) (A : ClassModel env₂ (I.heads m.M) (I.row c)) (ψ : Name → Nat) :
-    ClassSort lim I A ψ (I.gen.formerTysC.getD c default) := by
+    ClassSort I A ψ (I.gen.formerTysC.getD c default) := by
   have ⟨T, ht, run⟩ := mapM_ok_getElem? I.gen.hformer _ _ (List.getElem?_eq_getElem c.isLt)
   rw [List.getD_eq_getElem?_getD, ht, Option.getD_some]
   change classFormerTy (pureOps (.verified lim)) (mkFEnv I.headEnv) I.p.formers (I.row c) = .ok T at run
@@ -188,7 +188,7 @@ theorem Stored.classSort (S : I.Stored) (m : EnvModel V env) (off : OffBase env 
 /-- The datum's index telescope at the class's parameters admits only what the algebra's index
 telescope admits. -/
 theorem Selected.indices (A : I.Selected M ls xs c)
-    (sort : ClassSort lim I A.toClassModel (I.recAssign ls) (I.gen.formerTysC.getD c default))
+    (sort : ClassSort I A.toClassModel (I.recAssign ls) (I.gen.formerTysC.getD c default))
     (args : List V) (hi : FitsS (A.D.ids A.t A.φ (I.arguments M ls xs c)) args) :
     FitsS ((I.algebra M ls xs).indices c) args := by
   have ⟨_, T, _, mot, _⟩ := I.motiveAt A.scope c
@@ -306,4 +306,4 @@ theorem fieldsDetermined {cv : ConstantVal} {s : Level} {nP nF : Nat} {prop : Bo
 
 end
 
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

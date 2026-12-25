@@ -85,7 +85,7 @@ end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -204,4 +204,4 @@ theorem projectionBody {T : Name} {ps fs : List V} {x : V} {p t : Nat} {rows : A
   simpa [τ, pushList, push, Array.getD, List.getD_eq_getElem?_getD, h,
     List.getElem?_eq_none (Nat.le_of_not_lt h)] using res
 
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

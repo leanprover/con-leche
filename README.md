@@ -78,7 +78,7 @@ In the model, we assume nothing about `liftIO a` or its return value, except of 
 
 The real [`main`](https://github.com/leanprover/con-leche/blob/master/Main.lean#L95) calls the generic [`runArgs`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Driver/Cli.lean#L347) at the `IO` instance, and additionally takes care of [enabling the linearity protection](https://github.com/leanprover/con-leche/blob/master/Main.lean#L28), flushing the output and exiting the process.
 
-If you find this deeply unnerving, you can look at [`model_exists`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/PureChecker.lean#L40-L45) theorem that talks about the pure parts of the checker, and convince yourself that that is what the driver calculates.
+If you find this deeply unnerving, you can look at [`model_exists`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/PureChecker.lean#L42-L47) theorem that talks about the pure parts of the checker, and convince yourself that that is what the driver calculates.
 
 ### Set theory assumption
 

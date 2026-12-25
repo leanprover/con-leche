@@ -494,7 +494,7 @@ whatever the model gives them. Their own declarations fix that meaning.
 The checker accepts a stream that declares `False` or `Eq` only if it
 declares them as the prelude does. An accepted stream that contains a
 constant of type `False` therefore declares the prelude's `False`
-([`checkDecls_declaresFalse_of_constant` in `ConLeche/Semantics/NoFalse.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Semantics/NoFalse.lean#L41-L46)).
+([`checkDecls_declaresFalse_of_constant` in `ConLeche/Semantics/NoFalse.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Semantics/NoFalse.lean#L43-L48)).
 That constant would be a member of the empty set, so an accepted
 stream contains no such constant.
 
@@ -571,7 +571,7 @@ Every run calls one function on parsed declarations,
 It checks every declaration of `ds` in order, each against the
 environment of the declarations before it. It accepts no axiom other
 than the built-in ones, unless its configuration allows axioms (§8). The main theorem for this function is
-[`model_exists` in `ConLeche/Model/PureChecker.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/PureChecker.lean#L40-L45):
+[`model_exists` in `ConLeche/Model/PureChecker.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/PureChecker.lean#L42-L47):
 
 ```lean
 theorem model_exists (V : Type w) [SetTheory V]
@@ -587,7 +587,7 @@ not allow axioms, and for every pin list, so consistency does not depend
 on them:
 
 * `cfg` is the checker's configuration
-  ([`Config`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Config.lean#L25-L36)):
+  ([`Config`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Config.lean#L22-L29)):
   the mode (§3); `maxNatSize`, the largest `Nat` numeral, in bytes,
   that the checker takes in or computes (§6), where a larger numeral
   only makes it reject; `loopPartialEval`, whether loops are partially
@@ -598,10 +598,10 @@ on them:
   binary runs at `natOpPinSets`.
 
 A second theorem describes how the accepted declarations are stored.
-[`checkDecls_consts` in `ConLeche/Model/StreamConsts.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/StreamConsts.lean#L214-L220)
+[`checkDecls_consts` in `ConLeche/Model/StreamConsts.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/StreamConsts.lean#L216-L222)
 says that if `checkDecls` accepts `ds`, then every definition, theorem and
 opaque of `ds`, and every axiom other than `sorryAx` and `Quot.sound`
-([`Declaration.Declares`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/StreamConsts.lean#L84-L90)),
+([`Declaration.Declares`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/StreamConsts.lean#L86-L92)),
 has a constant with the same name in the returned environment, with the
 record's own level parameters and type. The members of an inductive
 block are outside this claim: the checker may store a type former's
@@ -619,7 +619,7 @@ For two lean4export files,
 says that if `--compare -- <c> <s>` can exit 0, the run read the file
 `c`, the file parses, and its records have a model. The corresponding
 theorem for the checking functions is
-[`solution_model_exists`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Solution.lean#L133-L139):
+[`solution_model_exists`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Solution.lean#L135-L141):
 if `checkDecls` accepts the solution's records, and
 [`checkChallenge`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Decls.lean#L108-L110)
 accepts the challenge's records with them, the challenge's records
@@ -711,7 +711,7 @@ is outside the family.
 
 The run theorems rest on a theorem about a sequence of modules
 `dev : Nat → Module`,
-[`modular_isModel` in `ConLeche/Model/Modular/IsModel.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Modular/IsModel.lean#L49-L55).
+[`modular_isModel` in `ConLeche/Model/Modular/IsModel.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Modular/IsModel.lean#L51-L57).
 If every module up to `i` passes the local checks (`LocalOk`,
 `ConLeche/Modular.lean`), then every such module has a model of its
 own constants. Its model assigns each name in its context the value
@@ -763,7 +763,7 @@ execute the code as written. Under those assumptions, an exit 0 of the
 binary is an outcome covered by the IO model.
 
 For the default lean4export invocation,
-[`runArgs_accept`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Driver/Main.lean#L408-L412)
+[`runArgs_accept`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Driver/Main.lean#L409-L413)
 connects exit 0 in the model to parsing the snapshot's bytes and
 acceptance by the declaration fold. The run theorems in §1 give the
 corresponding statements for the covered argument lists.
@@ -828,7 +828,7 @@ The proof connects the executable checker to the model in stages:
   correspond to steps of the memo-free checker in
   `ConLeche/Kernel/`.
 * The model proof carries its environment invariant along the run
-  ([`pureRun_model`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Fold.lean#L1004-L1007)).
+  ([`pureRun_model`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Fold.lean#L1006-L1009)).
   In particular, [`checkDecls_sound`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/MainC.lean#L54-L56)
   gives a model for an environment accepted in verified mode, without
   `--allow-axioms`.
@@ -935,16 +935,16 @@ results.
 
 The checker reduces terms to weak-head normal form and uses reduction to
 compare terms for definitional equality. `whnfCore` performs β, ζ, ι,
-projection and quotient reduction; [`whnf`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1105)
+projection and quotient reduction; [`whnf`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1134)
 also unfolds definitions and reduces supported `Nat` operations on literals.
 Theorems are opaque: reduction never unfolds their values.
 
-[Definitional equality](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1806-L1824)
+[Definitional equality](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1804-L1822)
 uses lazy unfolding, function and structure η, proof irrelevance, and the
 inductive type's flags for unit-likeness and K-like reduction. A recursor of a
 K-like or η type, applied to fewer arguments than its major premise needs, is
 η-expanded and ι-reduced
-([`recEtaCert`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L936)). It tries easy
+([`recEtaCert`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L965)). It tries easy
 cases and proof irrelevance before head-normalizing the terms. For certain
 fully applied constructors of non-propositional types, it can head-normalize
 the other term immediately to compare constructor heads.
@@ -1025,7 +1025,7 @@ then normalizing.
 ### Type inference
 
 The checker uses full inference for a declaration's own terms and
-[infer-only inference](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1297)
+[infer-only inference](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1329)
 for terms encountered during reduction and equality checking. Infer-only
 inference skips checks on application arguments, lambda domains, and
 let-expression types and values. Verified mode also compares the types of
@@ -1047,7 +1047,7 @@ monotonicity side conditions are derived per body by the
 
 The cached checker adds memoization. Its entry points
 ([`CoreC.lean`](./ConLeche/Cached/CoreC.lean)) and its reduction loops are
-least fixed points in the same way. [`checkDeclStepC_run`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/BridgeC.lean#L357)
+least fixed points in the same way. [`checkDeclStepC_run`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/BridgeC.lean#L359)
 relates a successful verified cached declaration check to a successful pure
 check.
 
@@ -1097,7 +1097,7 @@ least-fixed-point records of the installed inductive blocks.
 The proof states semantic claims for successful reduction, equality
 checking and inference, at every valuation of the free variables that
 satisfies `FvarsOk`, subject to scoping assumptions. The
-[claim definitions](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Claims.lean#L33-L61)
+[claim definitions](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Claims.lean#L35-L63)
 give the precise conditions:
 
 * Reduction preserves the value and `WellDenoted` when the original
@@ -1129,13 +1129,13 @@ needed for soundness while leaving dispatch details out.
 
 The argument has three steps:
 
-1. The [bridge](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Rules/Bridge.lean#L32-L37)
+1. The [bridge](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Rules/Bridge.lean#L34-L39)
    turns a successful checker run into a derivation of the corresponding
    relation.
 2. The [soundness proof](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Rules/Sound.lean#L51-L52)
    proves the semantic conclusion by induction on the derivation, using
    laws of the environment.
-3. [Recomposition](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Rules/Recompose.lean#L29-L33)
+3. [Recomposition](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Rules/Recompose.lean#L31-L35)
    combines the bridge and soundness to establish the checker claims.
 
 The proof does not need Π-injectivity. For an application, inference
@@ -1288,7 +1288,7 @@ indices and major fit
 [`Algebra.Sound.total`](https://github.com/leanprover/con-leche/blob/master/ConLeche/SetModel/Recursor.lean#L172)), and the
 recursor denotes that value.
 The model construction for an installed block is proved by
-[`blockInstall` in `ConLeche/Model/Inductives/Install.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Inductives/Install.lean#L28-L33).
+[`blockInstall` in `ConLeche/Model/Inductives/Install.lean`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Inductives/Install.lean#L30-L35).
 
 ## 6. The Nat operations
 
@@ -1310,7 +1310,7 @@ It performs the equation checks before storing the operation, so the operation's
 own fast path cannot justify them. A definition that fails these checks is
 declined. The model proof derives the literal results
 from the certified equations
-([`natOpsS_install`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/NatEqs.lean#L517)).
+([`natOpsS_install`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/NatEqs.lean#L519)).
 
 ### Well-founded operations
 
@@ -1323,7 +1323,7 @@ To accept a definition, the checker must match it by definitional equality to
 a pinned definition, match the relevant pinned types, and check the associated
 certificate proofs. The certificates characterize the operation using
 `Nat.ble`; the model proof uses their checked statements to justify literal
-reduction ([`divModS_install`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/DivModCert.lean#L841)).
+reduction ([`divModS_install`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/DivModCert.lean#L843)).
 The soundness theorem is parameterized by the list of pins.
 
 ### Byte array operations
@@ -1336,7 +1336,7 @@ literal's end. Both are certified like the structural operations
 definition's type is pinned, and its recurrence equations over the
 constructor form `ByteArray.mk (Array.mk l)` hold by definitional equality
 before it is stored
-([`byteOpEquations`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L1010-L1030)).
+([`byteOpEquations`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L1079-L1099)).
 The equation for the first byte `x` gives its number `x.toBitVec.toFin.val`, read
 through the projections of `UInt8`, `BitVec` and `Fin`.
 
@@ -1344,15 +1344,15 @@ through the projections of `UInt8`, `BitVec` and `Fin`.
 `(UInt8.ofNat n).toBitVec.toFin.val` is `Nat.mod n 256` by definitional
 equality. Together the two equations give the number of each byte of a
 literal. The model proof derives the literal results from them
-([`byteOpsS_install`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/ByteEqs.lean#L472)).
+([`byteOpsS_install`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/ByteEqs.lean#L474)).
 
 The certification reads the declarations its equations name, such as
 `ByteArray.mk`, `Array.mk`, `List.cons` and `Nat.mod`, with their expected
 types
-([`byteOpGuard`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L1061-L1067)),
+([`byteOpGuard`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L1130-L1136)),
 and the projection tables of `UInt8`, `BitVec` and `Fin`: the first field of
 each is a `BitVec`, a `Fin` and a `Nat` respectively
-([`byteTowerOk`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L1112-L1115)).
+([`byteTowerOk`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L1181-L1184)).
 Each operation reads only declarations it depends on.
 
 ### Bool and declaration order
@@ -1360,8 +1360,8 @@ Each operation reads only declarations it depends on.
 The comparisons return `Bool` constructors, and the well-founded operations'
 certificates use `Nat.ble`. The checker therefore requires `Bool` and its
 constructors to have the expected types before accepting the relevant
-operations ([`natOpGuard`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L884-L911),
-[`natOpCod`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L943-L950)).
+operations ([`natOpGuard`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L953-L980),
+[`natOpCod`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/CoreDefs.lean#L1012-L1019)).
 `Bool` is installed from the stream like other inductive blocks; it is not
 pinned.
 
@@ -1387,7 +1387,7 @@ For `Nat.pow` and `Nat.shiftLeft`, the checker can refuse an operation before
 computing its result based on its operands. It also refuses an exponent that
 does not fit in 32 bits, and a shift count that does not fit in 32 bits when
 the shifted value is nonzero
-([`natOpRefusal`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/StateC.lean#L331-L344)).
+([`natOpRefusal`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/StateC.lean#L311-L322)).
 A refusal rejects the declaration.
 
 ## 7. The set-theory assumption
@@ -1716,7 +1716,7 @@ it if needed, then run `tests/overview-links.sh --update`.
 
 ## 13. What the environment stores beyond Lean's
 
-The checker's [`Env`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L477-L480)
+The checker's [`Env`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L494-L497)
 stores constants and projection tables derived from declarations. Some stored
 information corresponds to Lean's environment; other information is computed
 from the declarations to support checking.
@@ -1725,8 +1725,8 @@ from the declarations to support checking.
 
 The environment records information about inductive families, constructors
 and recursors alongside their types
-([`IndCaps`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L203-L238) and
-[`ConstantInfo`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L304-L326)).
+([`IndCaps`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L220-L255) and
+[`ConstantInfo`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L321-L343)).
 
 | Entry | Stored information |
 |---|---|
@@ -1734,16 +1734,16 @@ and recursors alongside their types
 | Constructor | Its family name and its parameter and field counts. |
 | Recursor | Its major premise's argument position, the length of the argument prefix used by its rules, its K flag and its rules. |
 
-A [`RecRule`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L134-L140)
+A [`RecRule`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L151-L157)
 stores the constructor, field count and right-hand side, as Lean's rule does.
-It also stores a [firing mode](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L118-L121): ordinary, nested, or the level instantiation used
+It also stores a [firing mode](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L135-L138): ordinary, nested, or the level instantiation used
 by a quotient eliminator. The installer derives the mode for inductive rules
 from the recursor declaration
 ([`recFire`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Install.lean#L38-L50)).
 
 ### Projection tables
 
-A [`ProjTable`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L268-L279)
+A [`ProjTable`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L285-L296)
 stores the constructor and the result-type body of each field projection of a
 structure-like member, or, where the record declares flags, of a member with
 `hasProjections`. The installer derives the table from the constructor type
@@ -1751,7 +1751,7 @@ structure-like member, or, where the record declares flags, of a member with
 Lean's kernel instead computes projection types from the constructor type when
 needed. For a projection from a propositional structure, the checker verifies
 the required proposition restrictions at the use, rather than storing them
-([`checkProjGuard`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1153-L1163)).
+([`checkProjGuard`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1182-L1192)).
 
 ### Lookup indexes and omitted values
 

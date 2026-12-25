@@ -141,7 +141,7 @@ end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -158,7 +158,7 @@ parameters is constructor `q.j` of the class model at the recursor levels `us` a
 `xs`, with the facts of its stored declaration. -/
 structure RuleEntry (lim : Nat) (q : I.RuleAt r rl) (M N : Name → List Nat → V) (ψ : Name → Nat)
     (us : List Level) (xs : List V) (cv : ConstantVal) (np : Nat) extends
-    Selected lim I M (lv ψ us) xs q.c where
+    Selected I M (lv ψ us) xs q.c where
   /-- the model `N` the law is stated in agrees with the head model -/
   ag : AgreeOn I.headEnv (I.heads M) N
   hu : us.length = r.cvR.levelParams.length
@@ -440,4 +440,4 @@ theorem RuleEntry.atPoint (lx : xs.length = r.mI) (ly : ys.length = np + rl.nfie
 
 end
 
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

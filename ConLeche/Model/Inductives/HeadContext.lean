@@ -50,7 +50,7 @@ end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -311,4 +311,4 @@ theorem Stored.headContext (off : OffBase env m.M) (a : EnvModel V I.E)
 
 end
 
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

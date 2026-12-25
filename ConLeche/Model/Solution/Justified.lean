@@ -182,7 +182,7 @@ theorem justStep {JS : Solution} {Ef envS E : Env} (hJ : JS.idx = mkFEnv envS)
     have h := (mS.const_ty cv.name c₀ hf₀ vals (by rw [hlen]; exact hl)).2
     rwa [← hty, heval] at h
   obtain ⟨mp', hM', hL, hpt, hnpt⟩ := harvestAxiom m₀ (type' := cv.type) hrun hwf₂ hnres
-    (harvestClaims m₀ hoff) hmemA hnotreduce
+    (harvestClaims (lim := lim) m₀ hoff) hmemA hnotreduce
     (ownedLawsS_fresh m₀ (c₀ := axiomC cv cv.type) hfresh hwf₂ hopn
       fun _ _ _ _ _ h => nomatch h)
     (consTransport.lfp m₀ hfresh hwf₂ (agreeOn_MWith _ hfresh))

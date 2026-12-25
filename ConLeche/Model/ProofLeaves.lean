@@ -95,7 +95,7 @@ theorem semPropTypeS_of_prop {env : Env} (m : EnvModel V env) (hoff : OffBase en
     SemPropType m.M ps ty := by
   obtain ⟨stype, u, hst, hens, hiso⟩ := hrun
   intro vals _
-  have hT := sortRow (harvestClaims m hoff (Level.assign ps vals)) m.wf hst hens hf hb
+  have hT := sortRow (harvestClaims (lim := lim) m hoff (Level.assign ps vals)) m.wf hst hens hf hb
   rw [ConLeche.Level.isEquiv_sound hiso, show Level.eval _ Level.zero = 0 from rfl,
     univ_zero] at hT
   exact hT.2

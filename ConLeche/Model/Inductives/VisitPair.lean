@@ -67,7 +67,7 @@ theorem Growth.trim {anc : List NestHole} (h : Growth u ctx prog σ τ) (ha : an
   rw [ite_eq_left ad.bounds.2, ite_eq_left ad.bounds.2]
   exact h.lift o (supportAdm_trim ha ad)
 
-namespace FrameAt lim
+namespace FrameAt
 variable (F : FrameAt lim m ctx prog us ds grp D) (inputs : ∀ ψ, Rules.RulesInputs m ψ)
   (growth : Growth u ctx prog σ τ) (height : D.w (assign D φ us) = u)
   (args : ∀ e ∈ ds, Frame (ctx.hiAt prog.length) e)
@@ -124,5 +124,5 @@ theorem restriction (cover : LfpCover m ctx.names) (eq : u = ctx.sort.eval φ)
     exact lift τ ⟨.inl rfl, .inr rfl⟩ qs _ (lfpTuple_mem _ _ _ _)
       fun b hb => raised.lift _ (held b hb).1 (held b hb).2
 
-end FrameAt lim
+end FrameAt
 end ConLeche.Model

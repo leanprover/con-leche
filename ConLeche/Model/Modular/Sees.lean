@@ -56,7 +56,7 @@ theorem modular_posModels (V : Type w) [SetTheory V]
       (∀ j ≤ i, ∃ mp : EnvModel V (dev j).own, mp.M = base j) ∧
       (∀ j ≤ i, ∀ n, ((dev j).context.find? n).isSome = true →
         (dev j).src n ≤ i ∧ base j n = base ((dev j).src n) n) ∧
-      (∀ j ≤ i, ∀ b < j, ∀ n, ((dev j).context.find? n).isSome = true → Agree lim dev j b n →
+      (∀ j ≤ i, ∀ b < j, ∀ n, ((dev j).context.find? n).isSome = true → Agree dev j b n →
         ((dev b).own.find? n).isSome = true → base j n = base b n) := by
   classical
   obtain ⟨mm, hc⟩ := modularModels (V := V) (pins := pins) (ConLeche.Model.indTier) hok
@@ -75,7 +75,7 @@ theorem modular_posModels (V : Type w) [SetTheory V]
     exact he
   · have hbi : b ≤ i := by omega
     obtain ⟨hs, he, hsrcs⟩ := hc j (by omega) n ⟨hn, trivial⟩
-    have hy : (b, viewOf lim dev j b) ∈ (toDev lim V pins (ConLeche.Model.indTier) dev).sources j :=
+    have hy : (b, viewOf dev j b) ∈ (toDev (lim := lim) V pins (ConLeche.Model.indTier (lim := lim)) dev).sources j :=
       List.mem_map.2 ⟨b, List.mem_range.2 hbj, rfl⟩
     have hb' := hsrcs _ hy (by omega) ⟨hbn, hn, hag⟩
     rw [hbase j hj, hbase b hbi]
@@ -101,7 +101,7 @@ lookup (see the module docstring), with imports added at some modules (a compare
 solution, task #619): what a module sees with them (`SeesX`) is valued as its seen module values
 it. -/
 theorem sees_isModel (V : Type w) [SetTheory V]
-    (R : Run pins sp fs)
+    (R : Run lim pins sp fs)
     (hl : ∀ M, R.look M = sp) :
     ∃ model : Name → (Name → List Nat → V),
       (∀ M ∈ R.names, IsModel V (model M) (moduleConstants sp fs M)) ∧

@@ -223,10 +223,10 @@ theorem checkDeclKind_defn_sim {cv : ConstantVal} {v : Expr} {hint : Reducibilit
     · exact checkOfListGate_sim hx hE (key _ (by decide +kernel) h) _
     · unfold checkOfListGate; simp only [h]; exact Sim.unit
   have h3 := SimR.ite (c := natDivModNames.contains cv.name = true)
-    (fun h => SimR.bind (checkDivModPin_sim hx hE (key _ (by decide +kernel) h) h) fun _ _ => h4)
+    (fun h => SimR.bind (checkDivModPin_sim (lim := lim) hx hE (key _ (by decide +kernel) h) h) fun _ _ => h4)
     fun _ => h4
   have h2 := SimR.ite (c := byteOpNames.contains cv.name = true)
-    (fun h => SimR.bind (checkByteOp_sim hx hE (key _ (by decide +kernel) h).fixed h) fun _ _ => h3)
+    (fun h => SimR.bind (checkByteOp_sim (lim := lim) hx hE (key _ (by decide +kernel) h).fixed h) fun _ _ => h3)
     fun _ => h3
   refine SimR.ite (fun h => ?_) fun _ => h2
   have hF := (key _ (by decide +kernel) h).fixed

@@ -360,7 +360,7 @@ theorem streamRecsCheck_sim : ∀ {rcs : List RecShape} {gs : List (ConstantVal 
       (fun a ha => h a (List.mem_cons_of_mem _ ha)) fun a ha => hg a (List.mem_cons_of_mem _ ha)
     unfold streamRecCheck streamRecCompare
     refine SimR.bind (P := TT) (Sim.self fun _ _ => trivial) fun _ _ => ?_
-    have rest := streamRulesCheck_sim hx g.1.name g.1.levelParams rc.rP h1.2 g1.2
+    have rest := streamRulesCheck_sim (lim := lim) hx g.1.name g.1.levelParams rc.rP h1.2 g1.2
     sim
     · exact rest
     exact SimR.bind (recTyCheck_sim hx _ _ _ h1.1.2 g1.1.2) fun _ _ => rest

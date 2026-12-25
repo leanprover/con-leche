@@ -70,12 +70,12 @@ structure Run (lim : Nat) (pins : List NatOpPinSet) (sp : Roots) (fs : FS) where
 variable {pins : List NatOpPinSet} {sp : Roots} {fs : FS}
 
 /-- **The run of a closure every module of which has an accepted worker.** -/
-noncomputable def Run.ofAccepted (lim : Nat) (C : List Graph.Node) (rk : Name → Nat)
+noncomputable def Run.ofAccepted (C : List Graph.Node) (rk : Name → Nat)
     (good : ∀ e ∈ C, ModelIO.CanGive (moduleImports sp e.1) fs (.ok e.2))
     (edges : ∀ e ∈ C, ∀ i ∈ e.2, i.module ∈ C.map (·.1) ∧ rk i.module < rk e.1)
     (inj : (C.map fun e => rk e.1).Nodup)
     (acc : ∀ M ∈ C.map (·.1), ∃ jobs, WorkerAccepted lim pins sp fs M jobs)
-    (dflt : WorkerRead) : Run pins sp fs := by
+    (dflt : WorkerRead) : Run lim pins sp fs := by
   classical
   exact
   { C, rk, x := fun _ => #[], edges, inj
@@ -90,7 +90,7 @@ noncomputable def Run.ofAccepted (lim : Nat) (C : List Graph.Node) (rk : Name �
 
 namespace Run
 
-variable (R : Run pins sp fs)
+variable (R : Run lim pins sp fs)
 
 /-- The run's modules. -/
 @[expose] def names : List Name := R.C.map (·.1)
@@ -108,7 +108,7 @@ theorem ofAccepted_names (C : List Graph.Node) (rk : Name → Nat)
     (edges : ∀ e ∈ C, ∀ i ∈ e.2, i.module ∈ C.map (·.1) ∧ rk i.module < rk e.1)
     (inj : (C.map fun e => rk e.1).Nodup)
     (acc : ∀ M ∈ C.map (·.1), ∃ jobs, WorkerAccepted lim pins sp fs M jobs) (dflt : WorkerRead) :
-    (Run.ofAccepted lim C rk good edges inj acc dflt).names = C.map (·.1) := by
+    (Run.ofAccepted C rk good edges inj acc dflt).names = C.map (·.1) := by
   classical
   rfl
 
@@ -119,7 +119,7 @@ theorem ofAccepted_look (C : List Graph.Node) (rk : Name → Nat)
     (inj : (C.map fun e => rk e.1).Nodup)
     (acc : ∀ M ∈ C.map (·.1), ∃ jobs, WorkerAccepted lim pins sp fs M jobs)
     (dflt : WorkerRead) (m : Name) :
-    (Run.ofAccepted lim C rk good edges inj acc dflt).look m = sp := by
+    (Run.ofAccepted C rk good edges inj acc dflt).look m = sp := by
   classical
   rfl
 
@@ -505,23 +505,23 @@ reads of `u`. -/
     (∀ c ∈ ci.toConstantVal.type.readNames, Pr t c ∧ (dev i).rank c < (dev i).rank y ∧
       ((dev i).context.find? c).isSome = true) ∧
     ci.toConstantVal.type.constsResolve ((dev i).part y) = true ∧
-    (TypeIsProp .verified ((dev i).part y) ci.toConstantVal.type ∨
+    (TypeIsProp (.verified maxNatSizeDefault) ((dev i).part y) ci.toConstantVal.type ∨
       ∃ u cv, u < i ∧ (dev u).own.find? y = some (.thmInfo cv) ∧ cv = ci.toConstantVal ∧
         ∀ c ∈ ci.toConstantVal.type.readNames, Pr u c ∧ (dev i).rank c < (dev i).rank y ∧
           ((dev i).context.find? c).isSome = true)
 
 /-- **A route of a passed pair** (see the section docstring). -/
-@[expose] def Route (lim : Nat) (dev : Nat → Module) (i : Nat) (Pr : Nat → Name → Prop) (b : Nat) (y : Name) :
+@[expose] def Route (dev : Nat → Module) (i : Nat) (Pr : Nat → Name → Prop) (b : Nat) (y : Name) :
     Prop :=
-  ∃ t, (t = b ∨ ((dev b).context.find? y).isSome = true ∧ t < b ∧ Agree lim dev b t y) ∧
+  ∃ t, (t = b ∨ ((dev b).context.find? y).isSome = true ∧ t < b ∧ Agree dev b t y) ∧
     (t = (dev i).src y ∨ ProofAt dev i Pr t y)
 
 /-- **Every passed pair agrees.** -/
 theorem agree_of_routes {dev : Nat → Module} {i : Nat} {Pr : Nat → Name → Prop}
-    (hr : ∀ b y, Pr b y → ((dev i).context.find? y).isSome = true → Route lim dev i Pr b y) :
-    ∀ b y, Pr b y → ((dev i).context.find? y).isSome = true → Agree lim dev i b y := by
+    (hr : ∀ b y, Pr b y → ((dev i).context.find? y).isSome = true → Route dev i Pr b y) :
+    ∀ b y, Pr b y → ((dev i).context.find? y).isSome = true → Agree dev i b y := by
   suffices H : ∀ r, ∀ b y, (dev i).rank y < r → Pr b y →
-      ((dev i).context.find? y).isSome = true → Agree lim dev i b y from
+      ((dev i).context.find? y).isSome = true → Agree dev i b y from
     fun b y hp hy => H _ b y (Nat.lt_succ_self _) hp hy
   intro r
   induction r with
@@ -529,10 +529,10 @@ theorem agree_of_routes {dev : Nat → Module} {i : Nat} {Pr : Nat → Name → 
   | succ r ih =>
     intro b y hlt hp hy
     obtain ⟨t, htb, hts⟩ := hr b y hp hy
-    have hit : Agree lim dev i t y := by
+    have hit : Agree dev i t y := by
       rcases hts with rfl | ⟨ci, ci', h1, h2, h3, h4, h5, h6, hres, h7⟩
       · exact .same rfl
-      · have hn : ∀ c ∈ ci.toConstantVal.type.readNames, Agree lim dev i t c := fun c hc =>
+      · have hn : ∀ c ∈ ci.toConstantVal.type.readNames, Agree dev i t c := fun c hc =>
           ih t c (by have := (h6 c hc).2.1; omega) (h6 c hc).1 (h6 c hc).2.2
         rcases h7 with h7 | ⟨u, cv, hu, h8, h9, h10⟩
         · exact .proof h1 h2 h3 h4 h5 hn hres h7
@@ -546,7 +546,7 @@ theorem agree_of_routes {dev : Nat → Module} {i : Nat} {Pr : Nat → Name → 
 
 namespace Run
 
-variable (R : Run pins sp fs)
+variable (R : Run lim pins sp fs)
 
 /-- **What a module reaches by imports, from its own header.** -/
 theorem rootImports {a : Roots} (ha : a.Trims sp) {M : Name} (hM : M ∈ R.names)

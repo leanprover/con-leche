@@ -27,7 +27,7 @@ stack or by a child frame (`call`).  `root` is the same induction at the root fr
 assembles the classes: a member's class from the root, any other class from its seed frame.
 -/
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 
 variable {lim : Nat}
 open Sem SetModel SetTheory Tower FrameAt
@@ -44,7 +44,7 @@ variable {m : EnvModel V env} {a : EnvModel V I.E} {b : EnvModel V I.headEnv}
 
 /-- Constructor `j` of a group class's component is the class's branch `j`, and the class is
 matched. -/
-theorem GroupClass.name (g : GroupClass lim I M ls xs D φ ps matched c k)
+theorem GroupClass.name (g : GroupClass I M ls xs D φ ps matched c k)
     (hj : j < D.nctors k) {cv : ConstantVal} (nm : D.ctorName k j = cv.name) :
     matched c ∧ ∃ b : Fin (I.branches c).length, b.val = j ∧ ((I.branches c).get b).cv.name = cv.name := by
   cases g with
@@ -56,22 +56,22 @@ theorem GroupClass.name (g : GroupClass lim I M ls xs D φ ps matched c k)
 
 /-- The classes of a frame with datum `D` and key `(us, ds)`: the group classes at the key's levels
 and its parameter values at `τ`, matched by the key read back below `prog`. -/
-noncomputable abbrev frameClasses (lim : Nat) (I : IndSig lim env block raw env₂) (M N : Name → List Nat → V)
+noncomputable abbrev frameClasses (I : IndSig lim env block raw env₂) (M N : Name → List Nat → V)
     (ls : List Nat) (xs : List V) (D : LfpDatum V) (prog : List NestHole)
     (us : List Level) (ds : List Expr) (τ : Nat → V) :=
-  GroupClass lim I M ls xs D (FrameAt.assign D (I.recAssign ls) us) (values N (I.recAssign ls) ds τ)
+  GroupClass I M ls xs D (FrameAt.assign D (I.recAssign ls) us) (values N (I.recAssign ls) ds τ)
     (I.Matches us (ds.map (·.replaceFVars (nestHoleImg I.gen.ctx prog))))
 
 /-- **The induction at the walk frame `t`**: given the walk's derivation at the frame, its datum
 `D`, a stack with valuations `σ` and `τ` that place the key's arguments, and the key's
 parameter values at `σ` and at `τ` fitting `D`, `P` holds on `D`'s carriers at the values at
 `σ`, for every class of the frame. -/
-def Visit (lim : Nat) (I : IndSig lim env block raw env₂) (M : Name → List Nat → V)
+def Visit (I : IndSig lim env block raw env₂) (M : Name → List Nat → V)
     (a : EnvModel V I.E) (ls : List Nat) (xs : List V)
     (P : Call V I.gen.Ms.length → Prop) (t : PosTree) : Prop :=
   PosD (pureOps (.verified lim)) I.E I.gen.ctx (.frame t.anc t.key.lvls t.key.ds t.grp) t.kids →
     ∀ D, FrameAt lim a I.gen.ctx t.anc t.key.lvls t.key.ds t.grp D →
-    ∀ σ τ, Stack lim I M ls xs P t.anc σ τ →
+    ∀ σ τ, Stack I M ls xs P t.anc σ τ →
     (∀ e ∈ t.key.ds, Frame (I.gen.ctx.hiAt t.anc.length) e ∧
       FvarsOk a.M (I.recAssign ls) σ e ∧ FvarsOk a.M (I.recAssign ls) τ e) →
     let q := FrameAt.assign D (I.recAssign ls) t.key.lvls
@@ -82,18 +82,18 @@ def Visit (lim : Nat) (I : IndSig lim env block raw env₂) (M : Name → List N
 
 /-- A tuple for a group gives `Stored.inductionFromTuples` its premise at each class of the
 group. -/
-theorem GroupClass.unpack (h : GroupClass lim I M ls xs D φ ps matched c k)
-    (ih : InductTuple P (GroupClass lim I M ls xs D φ ps matched) D φ ps (D.carrier φ ps)) :
+theorem GroupClass.unpack (h : GroupClass I M ls xs D φ ps matched c k)
+    (ih : InductTuple P (GroupClass I M ls xs D φ ps matched) D φ ps (D.carrier φ ps)) :
     ∃ (A : I.Selected M ls xs c) (r : Fin I.gen.Ms.length → Prop), r c ∧
-      InductTuple P (GroupClass lim I M ls xs A.D A.φ (I.arguments M ls xs c) r)
+      InductTuple P (GroupClass I M ls xs A.D A.φ (I.arguments M ls xs c) r)
         A.D A.φ (I.arguments M ls xs c) (A.D.carrier A.φ (I.arguments M ls xs c)) := by
   cases h with
   | intro A d u v hit =>
     subst D φ ps
     exact ⟨A, matched, hit, ih⟩
 
-namespace VisitData lim
-variable (T : VisitData lim I m a b ls xs P)
+namespace VisitData
+variable (T : VisitData I m a b ls xs P)
 include T
 
 /-- Every frame of the walk has a datum. -/
@@ -105,7 +105,7 @@ theorem frameOf {kids : List PosTree}
     exact frameAt T.cover (by rw [I.rootCtx.1]; exact fun _ => rfl) ne outside ct nd ii eq key
 
 /-- The datum of a group class has the universe level of the walk's sort. -/
-theorem level (g : GroupClass lim I m.M ls xs D φ ps matched c k)
+theorem level (g : GroupClass I m.M ls xs D φ ps matched c k)
     (hi : FitsS (D.ids k φ ps) args) :
     D.w φ = I.gen.ctx.sort.eval (I.recAssign ls) := by
   cases g with
@@ -131,7 +131,7 @@ theorem context (F : FrameAt lim a I.gen.ctx prog us ds grp D) (hn : (I.row c).i
 /-- **A matched class at a frame of the stack**: `Stored.groupClassMatch` at the stack's
 readback. -/
 theorem matchAt (F : FrameAt lim a I.gen.ctx prog us ds grp D)
-    (stack : Stack lim I m.M ls xs P prog σ τ)
+    (stack : Stack I m.M ls xs P prog σ τ)
     (data : ∀ e ∈ ds, Frame (I.gen.ctx.hiAt prog.length) e ∧
       FvarsOk a.M (I.recAssign ls) σ e ∧ FvarsOk a.M (I.recAssign ls) τ e)
     (hit : I.Matches us (ds.map (·.replaceFVars (nestHoleImg I.gen.ctx prog))) c)
@@ -145,17 +145,17 @@ theorem matchAt (F : FrameAt lim a I.gen.ctx prog us ds grp D)
 
 /-- **A landed call satisfies `P`**: in a hole, by the stack; in a nested frame, by that frame's
 `Visit`. -/
-theorem call {ts : List PosTree} (stack : Stack lim I m.M ls xs P prog σ τ)
-    (visit : ∀ t ∈ ts, Visit lim I m.M a ls xs P t)
+theorem call {ts : List PosTree} (stack : Stack I m.M ls xs P prog σ τ)
+    (visit : ∀ t ∈ ts, Visit I m.M a ls xs P t)
     {z : Call V I.gen.Ms.length} (valid : (I.algebra m.M ls xs).Valid z)
-    (dest : FieldDest lim I (I.heads m.M) (I.recAssign ls) prog ts σ τ z) : P z := by
+    (dest : FieldDest I (I.heads m.M) (I.recAssign ls) prog ts σ τ z) : P z := by
   rw [← T.ha] at dest
   cases dest with
   | hole ad held img hit => exact stack.holds _ _ _ _ valid ad held img hit
   | @nested anc us ds is vs vs' grp kids node hn ha walk data eq eq' wd wd' len idx mem hit =>
     let ψ := I.recAssign ls
     let t := PosTree.node prog anc ⟨(I.row z.cls).ind, us, ds⟩ grp kids
-    have v : Visit lim I m.M a ls xs P t := visit _ node
+    have v : Visit I m.M a ls xs P t := visit _ node
     have ⟨D, F⟩ := T.frameOf walk
     have ⟨lt, name⟩ := context F hn
     let cut := paramPart (V := V) (I.gen.ctx.hiAt anc.length)
@@ -189,10 +189,10 @@ theorem call {ts : List PosTree} (stack : Stack lim I m.M ls xs P prog σ τ)
 fields fit at both `σ` and `τ`, every recursive call of the decoding satisfies `P`. -/
 theorem field {ts : List PosTree} {n : Nat} {e cur : Expr} {cv : ConstantVal}
     {kinds : List NestFieldKind} {nds : List Expr} {z : Call V I.gen.Ms.length}
-    (stack : Stack lim I m.M ls xs P prog σ τ)
+    (stack : Stack I m.M ls xs P prog σ τ)
     (tele : PosD (pureOps (.verified lim)) I.E I.gen.ctx
       (.tele prog (I.gen.ctx.hiAt prog.length) n 0 e kinds nds cur) ts)
-    (visit : ∀ t ∈ ts, Visit lim I m.M a ls xs P t)
+    (visit : ∀ t ∈ ts, Visit I m.M a ls xs P t)
     (rec : nestCtorNf I.gen.ctx prog (I.gen.ctx.hiAt prog.length) us ds cv nds cur ∈ I.gen.st.ctorNfs.toList)
     (hit : I.Matches us (ds.map (·.replaceFVars (nestHoleImg I.gen.ctx prog))) z.cls)
     (branch : I.Branch m.M ls xs z j fs)
@@ -205,7 +205,7 @@ theorem field {ts : List PosTree} {n : Nat} {e cur : Expr} {cv : ConstantVal}
     ∀ r ∈ (I.algebra m.M ls xs).fields z.cls j fs, ∀ ys, FitsS r.args ys → P (r.call ys) := by
   intro r hr ys fit
   have valid := T.stored.child T.scope b T.hb T.heads T.fit z j fs branch r hr ys fit
-  have claims := harvestClaims_of_inputs (T.inputs (I.recAssign ls))
+  have claims := harvestClaims_of_inputs (lim := lim) (T.inputs (I.recAssign ls))
   rw [T.ha] at left right small full claims
   exact T.call stack visit valid (fieldRecRead T.scope a.wf claims stack.back stack.scope tele rec hit
     branch name hr fit valid fr left.1 right.1 left.2 right.2 small full stack.growth.edge stack.count I.outerCount)
@@ -214,8 +214,8 @@ theorem field {ts : List PosTree} {n : Nat} {e cur : Expr} {cv : ConstantVal}
 forms of its subtree; by recursion on the tree's height. -/
 theorem visit {t : PosTree}
     (record : ∀ u ∈ t.nodes, FrameRec (pureOps (.verified lim)) I.E I.gen.ctx I.gen.st.ctorNfs.toList
-      u.anc u.key.lvls u.key.ds u.grp) : Visit lim I m.M a ls xs P t := by
-  have child : ∀ k ∈ t.kids, Visit lim I m.M a ls xs P k :=
+      u.anc u.key.lvls u.key.ds u.grp) : Visit I m.M a ls xs P t := by
+  have child : ∀ k ∈ t.kids, Visit I m.M a ls xs P k :=
     fun k hk => visit (t := k) (fun u hu => record u (PosTree.mem_nodes.mpr (.inr (PosTree.mem_forest hk hu))))
   have record := record t (PosTree.mem_nodes.mpr (.inl rfl))
   let prog := t.anc
@@ -281,7 +281,7 @@ theorem root :
     let D := I.datum m.M
     let ψ := I.recAssign ls
     let ps := xs.take I.p.nP
-    InductTuple P (GroupClass lim I m.M ls xs D ψ ps (I.Matches (I.p.lps.map Level.param) I.gen.ctx.params))
+    InductTuple P (GroupClass I m.M ls xs D ψ ps (I.Matches (I.p.lps.map Level.param) I.gen.ctx.params))
       D ψ ps (D.carrier ψ ps) := by
   intro D ψ ps
   have ⟨walk, recorded, _⟩ := I.walkData
@@ -308,7 +308,7 @@ theorem root :
         e.instantiateLevelParams us (I.p.lps.map Level.param) = e := by
       intro us eq; subst us; exact Expr.instantiateLevelParams_self _
     exact (congrArg (nestCrest _ _ _ _) (same (I.ctor i l).levels _)).trans (I.ctor i l).opening) tele
-  have visit : ∀ t ∈ ts, Visit lim I m.M a ls xs P t := fun t ht =>
+  have visit : ∀ t ∈ ts, Visit I m.M a ls xs P t := fun t ht =>
     T.visit (t := t) (fun u hu => (tree.mono lift) u (PosTree.mem_forest ht hu))
   have ⟨hit, name⟩ := g.name hf.1 (cv := I.p.members[i.val].ctors[l.val].1)
     (congrArg (fun x => x.1.name) (I.entry_eq i l))
@@ -344,5 +344,5 @@ theorem all : ∀ z, (I.algebra m.M ls xs).Valid z → P z := by
     have ⟨g, idx⟩ := T.matchAt F stack data (I.seedMatches T.scope c) hn hi
     exact g.unpack (v walk D F _ _ stack data qs qs (T.level g idx))
 
-end VisitData lim
-end ConLeche.Model.IndSig lim
+end VisitData
+end ConLeche.Model.IndSig

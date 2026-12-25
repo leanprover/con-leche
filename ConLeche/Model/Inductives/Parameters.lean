@@ -107,7 +107,7 @@ end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 open Model.Rules Sem SetModel SetTheory Tower
 
 universe w
@@ -149,8 +149,8 @@ theorem common (i : Fin I.p.members.length) (ls : List Nat) :
     have ⟨_, _, _, _, _, ob, oa, _, doms⟩ := checkBlockAgree_inv agree p (List.mem_of_getElem? hp)
     rw [he] at oa
     rw [hn]
-    exact teleEq_of_defEq_domains (harvestClaims m off _) (checkConstantVal_closed ca)
+    exact teleEq_of_defEq_domains (harvestClaims (lim := lim) m off _) (checkConstantVal_closed ca)
         (checkConstantVal_closed cb) wa wb oa ob
       (checkBlockDomsAt_inv doms)
 
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

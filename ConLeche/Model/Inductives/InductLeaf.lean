@@ -78,7 +78,7 @@ theorem nestOcc_leaf_of_closeTelescope {g : Nat → Option Expr} {bs : List Expr
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -87,7 +87,7 @@ variable {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
 
 /-- **Where a recursive call's major lies**, below the frames `prog` with the walk's subtrees
 `ts`. -/
-inductive FieldDest (lim : Nat) {V : Type w} [SetTheory V] (I : IndSig lim env block raw env₂) (N : Name → List Nat → V)
+inductive FieldDest {V : Type w} [SetTheory V] (I : IndSig lim env block raw env₂) (N : Name → List Nat → V)
     (ψ : Name → Nat) (prog : List NestHole) (ts : List PosTree)
     (σ τ : Nat → V) (z : Call V I.gen.Ms.length) : Prop where
   /-- In an admissible hole at `σ` whose image is the class's inductive applied to parameters
@@ -96,7 +96,7 @@ inductive FieldDest (lim : Nat) {V : Type w} [SetTheory V] (I : IndSig lim env b
     SupportAdm I.gen.ctx prog (i, z.indices, z.major) →
     supportHolds σ (i, z.indices, z.major) →
     nestHoleImg I.gen.ctx prog i = some (Expr.mkAppN (.const (I.row z.cls).ind us) ds) →
-    I.Matches us ds z.cls → FieldDest lim I N ψ prog ts σ τ z
+    I.Matches us ds z.cls → FieldDest I N ψ prog ts σ τ z
   /-- In the class's inductive applied to the parameter values at `σ` and the call's indices,
   where the inductive is in the group of a subtree frame whose key the class matches, read
   back; the key's parameters are framed and placed at `σ` and `τ`. -/
@@ -115,7 +115,7 @@ inductive FieldDest (lim : Nat) {V : Type w} [SetTheory V] (I : IndSig lim env b
     z.major ∈ˢ appList (N (I.row z.cls).ind (lv ψ us))
       (ds.map (eval N ψ σ ρ₀) ++ z.indices) →
     I.Matches us (ds.map (·.replaceFVars (nestHoleImg I.gen.ctx anc))) z.cls →
-    FieldDest lim I N ψ prog ts σ τ z
+    FieldDest I N ψ prog ts σ τ z
 
 variable {V : Type w} [SetTheory V] {I : IndSig lim env block raw env₂}
   {M : Name → List Nat → V} {ls : List Nat} {xs fs ys : List V}
@@ -159,7 +159,7 @@ theorem fieldDestination
       ds.length = (I.row c).nPc)
     (nestArity : ∀ n np cs c, (I.row c).ind = n → I.gen.ctx.names.contains n = false →
       nestContainer I.gen.ctx n = some (np, cs) → np = (I.row c).nPc) :
-    FieldDest lim I (I.heads M) (I.recAssign ls) prog ts σ τ (r.call ys) := by
+    FieldDest I (I.heads M) (I.recAssign ls) prog ts σ τ (r.call ys) := by
   cases h with
   | @intro bs w free leaf binders body meaning =>
     have ⟨⟨doms, last⟩, hf⟩ := Option.isSome_iff_exists.mp strip
@@ -277,4 +277,4 @@ theorem fieldDestination
           (FvarsOk.getAppArgs small (List.mem_of_mem_take h)),
         fvarsOk_of_agree_below (dsScope a h) (fun i hi => tEq i (Nat.lt_of_lt_of_le hi ha))
           (FvarsOk.getAppArgs full (List.mem_of_mem_take h))⟩
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

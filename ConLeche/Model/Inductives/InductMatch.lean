@@ -55,7 +55,7 @@ theorem targetParamsDefEq_of_erased {E : Env} {d : Nat} {f : Expr → Expr} {pfv
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 
 variable {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
   {I : IndSig lim env block raw env₂}
@@ -104,7 +104,7 @@ theorem Stored.rootClassMatch (S : I.Stored) (scope : ClassGenScoped I.gen.g)
     (record : LfpOk env₂ (I.heads M) (I.datum M))
     (hp : FitsS ((I.datum M).params (I.recAssign ls)) (xs.take I.p.nP))
     (hc : (I.row c).member = some i) :
-    GroupClass lim I M ls xs (I.datum M) (I.recAssign ls) (xs.take I.p.nP)
+    GroupClass I M ls xs (I.datum M) (I.recAssign ls) (xs.take I.p.nP)
       (I.Matches (I.p.lps.map Level.param) I.gen.ctx.params) c i := by
   have ⟨C, _, _, eq, ⟨run⟩⟩ := I.rowRun c
   have mem : C.member = some i := by rwa [eq] at hc
@@ -271,4 +271,4 @@ theorem Stored.seedFit (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.
 
 end Values
 
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

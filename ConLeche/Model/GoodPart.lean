@@ -214,9 +214,9 @@ structure RuledRun (lim : Nat) (pins : List NatOpPinSet) (ds : List Declaration)
   rule : ∀ d ∈ ds, ∀ n ∈ d.names, n ∈ certNames pins → ∀ a, ¬ AxiomOf (· ∈ ds) d a
 
 /-- The checker's accept is one. -/
-theorem RuledRun.of_checkDecls {cfg : Config} (hv : cfg.mode = (.verified lim))
+theorem RuledRun.of_checkDecls {cfg : Config} (hv : cfg.mode = .verified)
     (ha : cfg.allowAxioms = true) {ds : Array Declaration} {env : Env}
-    (h : checkDecls cfg pins ds = .ok env) : RuledRun lim pins ds.toList env := by
+    (h : checkDecls cfg pins ds = .ok env) : RuledRun cfg.maxNatSize pins ds.toList env := by
   obtain ⟨n, fe, r, hrule, rfl⟩ := checkDecls_run cfg h
   have run := (DeclsRun.pureRun hv r rfl EnvWF.empty).1
   rw [ha] at run

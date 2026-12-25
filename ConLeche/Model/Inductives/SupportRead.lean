@@ -101,7 +101,7 @@ theorem bodySubstitution {b : Nat} (s : Nat → Expr) {n : Nat} {A : Expr}
     simp only [Expr.substFvars, Expr.stripPis, Option.isSome_map, piBody]
     exact ih tail
 
-namespace FrameAt lim
+namespace FrameAt
 
 section
 variable (F : FrameAt lim m ctx prog us ds grp D)
@@ -261,11 +261,11 @@ theorem crest (args : ∀ e ∈ ds, Frame (ctx.hiAt prog.length) e)
     (by rwa [Expr.getAppArgs_mkAppN]))).symm
 
 end
-end FrameAt lim
+end FrameAt
 
-namespace IndSig lim
+namespace IndSig
 variable {σ τ : Nat → V}
 
-end IndSig lim
+end IndSig
 
 end ConLeche.Model

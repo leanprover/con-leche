@@ -119,7 +119,7 @@ theorem at_mod_lt {wr : WorkerReads} (hsize : wr.index.parts.size = wr.loads.ord
 
 namespace Run
 
-variable {pins : List NatOpPinSet} {sp : Roots} {fs : FS} (R : Run pins sp fs)
+variable {pins : List NatOpPinSet} {sp : Roots} {fs : FS} (R : Run lim pins sp fs)
 
 /-- The own records' run is an `OwnRun`. -/
 theorem ownRun {M : Name} (hM : M ∈ R.names) :
@@ -150,7 +150,7 @@ theorem thm_of_status {a : Roots} (ha : a.Trims sp) {y T : Name} (hT : T ∈ R.n
 /-- **A recorded inference holds over the part below its name.** -/
 theorem prop_of_pending {M : Name} (hM : M ∈ R.names) {w : String} {y : Name} {cv : ConstantVal}
     (hmem : (w, y, cv) ∈ (R.cap M).2.1) :
-    TypeIsProp .verified ((R.dev (R.rk M)).part y) cv.type := by
+    TypeIsProp (.verified maxNatSizeDefault) ((R.dev (R.rk M)).part y) cv.type := by
   obtain ⟨-, -, -, -, ⟨fl, hok, hfl⟩, -⟩ := R.cap_facts hM
   have hw := worker_ctx (R.facts M hM)
   exact (typeIsProp_part (m := R.dev (R.rk M))
@@ -294,7 +294,7 @@ theorem route {M : Name} (hM : M ∈ R.names)
     (ih : ∀ M' ∈ R.names, R.rk M' < R.rk M → R.AgreeAll M') {h y : Name}
     (hP : (h, y) ∈ (R.cap M).2.2) (hy : ((R.dev (R.rk M)).context.find? y).isSome = true)
     {s₁ : Spot} (hs₁ : copyOf (R.envOf M) (R.cap M).1 y = some s₁) (hne : s₁.part.mod ≠ h) :
-    Route lim R.dev (R.rk M) (R.Pr M) (R.rk h) y := by
+    Route R.dev (R.rk M) (R.Pr M) (R.rk h) y := by
   obtain ⟨hhn, hhr, hxh, s, hs, hsrc, hb⟩ := R.passed_open hM hP hy
   have hss : s₁ = s := Option.some.inj (hs₁.symm.trans hs)
   subst hss

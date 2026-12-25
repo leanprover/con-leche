@@ -303,7 +303,7 @@ constant's, or an axiom's at no `Quot.sound`. -/
 run's `ConstantValRun`. -/
 theorem checkDecl_stmt {pins : List NatOpPinSet} {env env' : Env} {d : Declaration}
     {cv : ConstantVal} (hd : StmtRecord d cv)
-    (h : checkDecl .verified (pureOps .verified) false pins env d = .ok env') :
+    (h : checkDecl (.verified lim) (pureOps (.verified lim)) false pins env d = .ok env') :
     env.find? cv.name = none ∧ cv.type.constsResolve env = true := by
   obtain ⟨-, hrun, -⟩ := Semantics.checkDeclRun_ofEnvFactsK h
   have key : ∀ {type'}, Semantics.ConstantValRun lim env cv type' →

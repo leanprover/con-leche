@@ -61,7 +61,7 @@ theorem LfpClause.introType (h : LfpClause N D) (ψ : Name → Nat)
   exact lamTele_mem _ (fun ps hp => lamTele_mem _ (fun _ hf => h.introduce hp hc hj hf)
     (typed ps hp)) (fun ps hp => IsTy_piTele _ (typed ps hp))
 
-namespace IndSig lim
+namespace IndSig
 
 variable (I : IndSig lim env block raw env₂) (M : Name → List Nat → V)
 
@@ -122,5 +122,5 @@ theorem Realizes.constructorType (r : I.Realizes M N) (h : LfpClause N (I.datum 
   rw [(read _).2, I.realizeCtor M r i.isLt hj ls hl]
   exact h.introType _ i.isLt hj
 
-end IndSig lim
+end IndSig
 end ConLeche.Model

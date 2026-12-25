@@ -91,7 +91,7 @@ theorem piBody_replaceApps {n : Nat} {r : Expr} (strip : (r.stripPis n).isSome =
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 open Sem
 
 universe w
@@ -348,4 +348,4 @@ theorem crestApp {c n : Nat} {A : Expr} {args : List Expr}
 
 end
 
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

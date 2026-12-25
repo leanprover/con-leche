@@ -52,7 +52,7 @@ theorem consBlockRecsBare_layout (p : BlockShape) (d : Nat) (xs : List (Constant
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -113,7 +113,7 @@ theorem Stored.recRead (b : EnvModel V I.headEnv) (hb : b.M = I.heads m.M)
   have ck := I.checkedRec (List.mem_of_getElem? hr)
   have ⟨_, _, bs, fs, _, _, _, cs, _⟩ := checkConstantVal_inv ck
   have ⟨_, _, bg, fg, _, cg, _, _, inf, sort⟩ := classConstOk_inv ok
-  have claims := harvestClaims b.normalize b.normalize_offBase ψ
+  have claims := harvestClaims (lim := lim) b.normalize b.normalize_offBase ψ
   have wd := checkedType b.normalize b.normalize_offBase ck ψ
   have ⟨wg, tg⟩ := sortRow claims b.wf inf sort fg bg
   have eq := claims.defeq cmp (frame0_of_closed fs bs) (frame0_of_closed fg bg)
@@ -222,7 +222,7 @@ theorem Stored.generatedType (b : EnvModel V I.headEnv) (hb : b.M = I.heads m.M)
   have ⟨_, mem⟩ := S.recType m b hb scope sound (List.mem_of_getElem? hr) ls hl
   have cmp := (S.recRead m b hb R hr hcv ok ψ).2
   have ⟨_, _, bound, fv, _, cr, _, _, inf, sort⟩ := classConstOk_inv ok
-  have ⟨wd, ht⟩ := sortRow (harvestClaims b.normalize b.normalize_offBase ψ) b.wf inf sort fv bound
+  have ⟨wd, ht⟩ := sortRow (harvestClaims (lim := lim) b.normalize b.normalize_offBase ψ) b.wf inf sort fv bound
   have ag : AgreeOn I.headEnv b.normalize.M (R.values m.M) := by
     intro n hn
     rw [← b.normalize_agree n hn, hb, S.headsAgree m R n hn]
@@ -328,4 +328,4 @@ theorem Stored.record (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M
 
 end
 
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

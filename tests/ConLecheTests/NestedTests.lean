@@ -22,6 +22,7 @@ its parameter `N α | mk : (α → Nat) → N α`, and the member `T : Type`
 
 namespace ConLecheTests.Nested
 
+
 open ConLeche
 
 @[expose] def nm (s : String) : Name := .str .anonymous s
@@ -52,7 +53,7 @@ name must exist). -/
 
 /-- `T` with one constructor `T.mk : dom → T`. -/
 @[expose] def runT (dom : Expr) : Except CheckError NestedPositivity :=
-  nestedBlockPositivity (pureOps .verified) envT ctxT
+  nestedBlockPositivity (pureOps (.verified maxNatSizeDefault)) envT ctxT
     [[(⟨nm "T.mk", [], pi dom cT⟩, 1)]]
 
 @[expose] def kindsOf : Except CheckError NestedPositivity → Option (List NestFieldKind)
@@ -79,7 +80,7 @@ name must exist). -/
 #guard runT (pi (.app cL cT) cNat) matches .error (.invalid _)
 -- `(x : Type) → L (x → T) → T`: a container parameter mentioning a
 -- field ("parameters cannot contain local variables")
-#guard (nestedBlockPositivity (pureOps .verified) envT ctxT
+#guard (nestedBlockPositivity (pureOps (.verified maxNatSizeDefault)) envT ctxT
     [[(⟨nm "T.mk", [], pi ty1 (pi (.app cL (pi (.bvar 0) cT)) cT)⟩, 2)]])
   matches .error (.invalid _)
 
@@ -97,7 +98,7 @@ reduces with the kernel's whnf (`(fun _ => T) Nat ⇝ T`). -/
 @[expose] def ctxF : NestCtx :=
   ⟨[nm "T"], [], 0, [0], [], .succ .zero, envF.find?, [⟨nm "T", [], ty1⟩], false⟩
 @[expose] def runF (dom : Expr) : Except CheckError NestedPositivity :=
-  nestedBlockPositivity (pureOps .verified) envF ctxF [[(⟨nm "T.mk", [], pi dom cT⟩, 1)]]
+  nestedBlockPositivity (pureOps (.verified maxNatSizeDefault)) envF ctxF [[(⟨nm "T.mk", [], pi dom cT⟩, 1)]]
 
 -- `LF (fun _ => T)`: the λ-pin is an ordinary instantiation
 #guard kindsOf (runF (.app cLF (.lam ty1 cT))) == some [.nested false]
@@ -128,7 +129,7 @@ the frame's holes. -/
 @[expose] def ctxM : NestCtx :=
   ⟨[nm "T"], [], 0, [0], [], .succ .zero, envM.find?, [⟨nm "T", [], ty1⟩], false⟩
 @[expose] def runM (dom : Expr) : Except CheckError NestedPositivity :=
-  nestedBlockPositivity (pureOps .verified) envM ctxM [[(⟨nm "T.mk", [], pi dom cT⟩, 1)]]
+  nestedBlockPositivity (pureOps (.verified maxNatSizeDefault)) envM ctxM [[(⟨nm "T.mk", [], pi dom cT⟩, 1)]]
 
 -- `A T`: accepted; `A T`'s frame abstracts the whole block `[A, B]`, so
 -- both are walked in one frame
@@ -149,7 +150,7 @@ block member, so it is not a nested occurrence). -/
   .indInfo ⟨nm "Nat", [], ty1⟩ {}], []⟩
 @[expose] def ctxW : NestCtx :=
   ⟨[nm "T"], [], 0, [0], [], .succ .zero, envW.find?, [⟨nm "T", [], ty1⟩], false⟩
-#guard (nestedBlockPositivity (pureOps .verified) envW ctxW
+#guard (nestedBlockPositivity (pureOps (.verified maxNatSizeDefault)) envW ctxW
     [[(⟨nm "T.mk", [], pi (.app cW cT) cT⟩, 1)]]) matches .ok _
 
 /-- A cycle through an intermediate container (`F α | mk : L (G α) → F α`,
@@ -174,7 +175,7 @@ block member, so it is not a nested occurrence). -/
 @[expose] def ctxC : NestCtx :=
   ⟨[nm "T"], [], 0, [0], [], .succ .zero, envC.find?, [⟨nm "T", [], ty1⟩], false⟩
 @[expose] def runC (dom : Expr) : Except CheckError NestedPositivity :=
-  nestedBlockPositivity (pureOps .verified) envC ctxC [[(⟨nm "T.mk", [], pi dom cT⟩, 1)]]
+  nestedBlockPositivity (pureOps (.verified maxNatSizeDefault)) envC ctxC [[(⟨nm "T.mk", [], pi dom cT⟩, 1)]]
 
 #guard (runC (.app cF cT)) matches .ok _
 #guard (runC (.app cP cT)) matches .ok _
@@ -192,7 +193,7 @@ environment). -/
   .ctorInfo ⟨nm "A.mk", [], pi ty1 (pi (.app cB (.bvar 0)) (.app ctor (.bvar 1)))⟩ 1 1 (nm "A"),
   .indInfo ⟨nm "B", [], pi ty1 ty1⟩ { ctors := [nm "B.mk"] },
   .indInfo ⟨nm "A", [], pi ty1 ty1⟩ { ctors := [nm "A.mk"] }], []⟩
-#guard (nestedBlockPositivity (pureOps .verified) envM0
+#guard (nestedBlockPositivity (pureOps (.verified maxNatSizeDefault)) envM0
     ⟨[nm "T"], [], 0, [0], [], .succ .zero, envM0.find?, [⟨nm "T", [], ty1⟩], false⟩
     [[(⟨nm "T.mk", [], pi (.app ctor cT) cT⟩, 1)]]) matches .error (.invalid _)
 
@@ -225,7 +226,7 @@ is unreached from the first and negative in its parameter. -/
   .indInfo ⟨nm "L", [], pi ty1 ty1⟩ { all := [nm "L"], nparams := 1, ctors := [nm "L.nil", nm "L.cons"] },
   .indInfo ⟨nm "Nat", [], ty1⟩ {}], []⟩
 @[expose] def runS (dom : Expr) : Except CheckError NestedPositivity :=
-  nestedBlockPositivity (pureOps .verified) envS
+  nestedBlockPositivity (pureOps (.verified maxNatSizeDefault)) envS
     ⟨[nm "T"], [], 0, [0], [], .succ .zero, envS.find?, [⟨nm "T", [], ty1⟩], false⟩
     [[(⟨nm "T.mk", [], pi dom cT⟩, 1)]]
 /-- `(fun _ => Nat) x`: a redex whnf reduces to `Nat`, erasing `x`. -/
@@ -251,13 +252,13 @@ occurs at levels other than the block's, inside a redex its whnf
 drops: the abstracted constructor type still names `T`. -/
 @[expose] def envLv : Env := ⟨[
   .indInfo ⟨nm "T", [nm "u"], ty1⟩ {}] ++ envT.consts, envT.tables⟩
-#guard (nestedBlockPositivity (pureOps .verified) envLv
+#guard (nestedBlockPositivity (pureOps (.verified maxNatSizeDefault)) envLv
     ⟨[nm "T"], [nm "u"], 0, [0], [], .succ .zero, envLv.find?, [⟨nm "T", [nm "u"], ty1⟩], false⟩
     [[(⟨nm "T.mk", [nm "u"], pi (.app (.lam ty1 cNat)
         (.app cL (.const (nm "T") [.zero]))) (.const (nm "T") [.param (nm "u")])⟩, 1)]])
   matches .error (.invalid _)
 -- the same at the block's own levels is a hole-free field
-#guard (nestedBlockPositivity (pureOps .verified) envLv
+#guard (nestedBlockPositivity (pureOps (.verified maxNatSizeDefault)) envLv
     ⟨[nm "T"], [nm "u"], 0, [0], [], .succ .zero, envLv.find?, [⟨nm "T", [nm "u"], ty1⟩], false⟩
     [[(⟨nm "T.mk", [nm "u"], pi (.app (.lam ty1 cNat)
         (.app cL (.const (nm "T") [.param (nm "u")]))) (.const (nm "T") [.param (nm "u")])⟩,
@@ -275,7 +276,7 @@ index mentioning the block — official's "non valid occurrence". -/
   .indInfo ⟨nm "T", [], ty1⟩ {},
   .indInfo ⟨nm "E", [], pi ty1 ty1⟩ { all := [nm "E"], nparams := n }], []⟩
 @[expose] def runE (n : Nat) (dom : Expr) : Except CheckError NestedPositivity :=
-  nestedBlockPositivity (pureOps .verified) (envE n)
+  nestedBlockPositivity (pureOps (.verified maxNatSizeDefault)) (envE n)
     ⟨[nm "T"], [], 0, [0], [], .succ .zero, (envE n).find?, [⟨nm "T", [], ty1⟩], false⟩
     [[(⟨nm "T.mk", [], pi dom cT⟩, 1)]]
 #guard (runE 1 (.app cE cT)) matches .ok _
@@ -295,7 +296,7 @@ index mentioning the block — official's "non valid occurrence". -/
   .indInfo ⟨nm "V", [], pi ty1 (pi cNat ty1)⟩ { ctors := [nm "V.mk"] },
   .indInfo ⟨nm "Nat", [], ty1⟩ {}], []⟩
 @[expose] def runV (dom : Expr) : Except CheckError NestedPositivity :=
-  nestedBlockPositivity (pureOps .verified) envV
+  nestedBlockPositivity (pureOps (.verified maxNatSizeDefault)) envV
     ⟨[nm "T"], [], 0, [0], [], .succ .zero, envV.find?, [⟨nm "T", [], ty1⟩], false⟩
     [[(⟨nm "T.mk", [], pi dom cT⟩, 1)]]
 #guard runV (.app cV cT) matches .error (.invalid _)
@@ -321,12 +322,12 @@ the one function's Π-type. -/
   ⟨[nm "T"], [], 0, [0], [], .succ .zero, envU.find?, [⟨nm "T", [], ty1⟩], false⟩
 
 -- `(t : T) → F4 t → T`: a later field uses the recursive field: REJECTED
-#guard (nestedBlockPositivity (pureOps .verified) envU ctxU
+#guard (nestedBlockPositivity (pureOps (.verified maxNatSizeDefault)) envU ctxU
     [[(⟨nm "T.mk", [], pi cT (pi (.app cF4 (.bvar 0)) cT)⟩, 2)]])
   matches .error (.invalid _)
 -- `Id' T → T`: recursive after δβ; normalised to `T → T` (the member
 -- abstracted to its hole, the free variable `0`)
-#guard (nestedBlockPositivity (pureOps .verified) envU ctxU
+#guard (nestedBlockPositivity (pureOps (.verified maxNatSizeDefault)) envU ctxU
     [[(⟨nm "T.mk", [], pi (.app cId cT) cT⟩, 1)]]).toOption.map (·.normals)
   == some [[pi (.fvar 0 ty1) (.fvar 0 ty1)]]
 

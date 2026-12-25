@@ -22,7 +22,7 @@ turns hole items into occurrences in the tuple (`InTup`), and the bound is the u
 constructors.  `blockInstall` uses `Stored.support`.
 -/
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 
 variable {lim : Nat}
 open Sem SetModel SetTheory Tower
@@ -146,7 +146,7 @@ theorem Stored.support (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.
   let D := I.datum m.M
   let space := InTupleSpace (D.w ψ) D.N (D.idx ψ ps)
   have inputs := S.headInputs m off (S.formersExt m.wf) a ha
-  have claims := harvestClaims_of_inputs (inputs ψ)
+  have claims := harvestClaims_of_inputs (lim := lim) (inputs ψ)
   have lookup : ∀ n, I.gen.ctx.find? n = I.E.find? n := by rw [I.rootCtx.1]; exact fun _ => rfl
   have height : D.w ψ = I.gen.ctx.sort.eval ψ := by
     rw [I.rootCtx.1]; exact I.height_eq ⟨0, I.gen.hk⟩ ψ
@@ -205,4 +205,4 @@ theorem Stored.support (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.
   exact ⟨B, g, fun b hb => subset_finUnion (f := U) hc _
     (subset_finUnion (f := A c) hf.1 _ (sub b hb)), ok, lift⟩
 
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

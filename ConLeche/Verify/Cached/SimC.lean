@@ -337,11 +337,31 @@ theorem PureTablesOK.of_flushed {env' : Env} {s : CState} (hs : LevelTablesOK s)
     PureTablesOK env' s.flushed := by
   refine ⟨hs.flushed, ?_, ?_, ?_, ?_⟩ <;> (intros; simp_all [CState.flushed])
 
+/-- **What a declaration's state keeps across its records**: the level operations' tables are
+right, and it runs at the limit `lim` on the size of `Nat` numerals.  Flushing keeps both; a fresh
+state has them, and every `CSOK` state does. -/
+structure DeclStateOK (lim : Nat) (s : CState) : Prop extends levels : LevelTablesOK s where
+  /-- the limit on the size of `Nat` numerals -/
+  limit : s.maxNatSize = lim
+
+/-- A declaration's fresh state is at its configuration's limit. -/
+theorem DeclStateOK.fresh (cfg : Config) : DeclStateOK cfg.maxNatSize (CState.init cfg) :=
+  ⟨.fresh cfg, rfl⟩
+
+/-- Flushing keeps both. -/
+theorem DeclStateOK.flushed {lim : Nat} {s : CState} (hs : DeclStateOK lim s) :
+    DeclStateOK lim s.flushed :=
+  ⟨hs.levels.flushed, hs.limit⟩
+
+/-- An invariant state is one. -/
+theorem CSOK.declState {s : CState} (hs : CSOK cfg eager env s) : DeclStateOK cfg.maxNatSize s :=
+  ⟨hs.levels, hs.limit⟩
+
 /-- After a flush the invariant holds for any environment: the knot's
 memos are empty. -/
-theorem flushC_csok {env' : Env} {s : CState} (hs : LevelTablesOK s)
-    (hl : s.maxNatSize = cfg.maxNatSize) : CSOK cfg eager env' s.flushed :=
-  ⟨.of_flushed hs, ⟨.empty, .empty⟩, hl⟩
+theorem flushC_csok {env' : Env} {s : CState} (hs : DeclStateOK cfg.maxNatSize s) :
+    CSOK cfg eager env' s.flushed :=
+  ⟨.of_flushed hs.levels, ⟨.empty, .empty⟩, hs.limit⟩
 
 /-! ## The simulation relation -/
 
