@@ -130,7 +130,7 @@ lookup; `dflt` the read of a name outside the closure. -/
     (acc : ∀ M ∈ C.map (·.1), ∃ jobs,
       WorkerAccepted lim pins sp fs M jobs (Graph.cmpExtra Cn S M))
     (dflt : WorkerRead) :
-    Run pins sp fs where
+    Run lim pins sp fs where
   C := C
   rk := rk
   x := Graph.cmpExtra Cn S

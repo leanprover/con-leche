@@ -493,7 +493,7 @@ theorem part_resolve {m : Module} {y : Name} {ty : Expr}
 
 namespace Run
 
-variable {pins : List NatOpPinSet} {sp : Roots} {fs : FS} (R : Run pins sp fs)
+variable {pins : List NatOpPinSet} {sp : Roots} {fs : FS} (R : Run lim pins sp fs)
 
 /-- **An emitted record of a module of the run passed the reserved names' check.** -/
 theorem own_basis {h : Name} (hh : h ∈ R.names) (hx : R.x h = #[]) {p : Declaration} (hp : p ∈ (R.w h).emitted) :

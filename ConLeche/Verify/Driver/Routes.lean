@@ -119,7 +119,7 @@ theorem at_mod_lt {wr : WorkerReads} (hsize : wr.index.parts.size = wr.loads.ord
 
 namespace Run
 
-variable {pins : List NatOpPinSet} {sp : Roots} {fs : FS} (R : Run pins sp fs)
+variable {pins : List NatOpPinSet} {sp : Roots} {fs : FS} (R : Run lim pins sp fs)
 
 /-- The own records' run is an `OwnRun`. -/
 theorem ownRun {M : Name} (hM : M ∈ R.names) :

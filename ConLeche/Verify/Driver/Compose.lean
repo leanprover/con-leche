@@ -75,7 +75,7 @@ noncomputable def Run.ofAccepted (C : List Graph.Node) (rk : Name → Nat)
     (edges : ∀ e ∈ C, ∀ i ∈ e.2, i.module ∈ C.map (·.1) ∧ rk i.module < rk e.1)
     (inj : (C.map fun e => rk e.1).Nodup)
     (acc : ∀ M ∈ C.map (·.1), ∃ jobs, WorkerAccepted lim pins sp fs M jobs)
-    (dflt : WorkerRead) : Run pins sp fs := by
+    (dflt : WorkerRead) : Run lim pins sp fs := by
   classical
   exact
   { C, rk, x := fun _ => #[], edges, inj
@@ -90,7 +90,7 @@ noncomputable def Run.ofAccepted (C : List Graph.Node) (rk : Name → Nat)
 
 namespace Run
 
-variable (R : Run pins sp fs)
+variable (R : Run lim pins sp fs)
 
 /-- The run's modules. -/
 @[expose] def names : List Name := R.C.map (·.1)
@@ -546,7 +546,7 @@ theorem agree_of_routes {dev : Nat → Module} {i : Nat} {Pr : Nat → Name → 
 
 namespace Run
 
-variable (R : Run pins sp fs)
+variable (R : Run lim pins sp fs)
 
 /-- **What a module reaches by imports, from its own header.** -/
 theorem rootImports {a : Roots} (ha : a.Trims sp) {M : Name} (hM : M ∈ R.names)
