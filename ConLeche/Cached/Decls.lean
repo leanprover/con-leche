@@ -1,5 +1,6 @@
 module
 
+public import ConLeche.Cached.Justify
 public import ConLeche.Cached.AxiomRule
 
 @[expose] public section

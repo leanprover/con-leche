@@ -1,6 +1,7 @@
 module
 
 import ConLeche.Verify.CheckerF
+public import ConLeche.Model.Solution.Run
 public import ConLeche.Model.Solution.Justified
 import ConLeche.Model.Modular.Scoped
 import ConLeche.Verify.Cached.PushChain

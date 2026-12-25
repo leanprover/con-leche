@@ -1,11 +1,10 @@
 module
 
 public import ConLeche.Verify.Cached.PureRun
-public import ConLeche.Kernel.CheckDecls
+import ConLeche.Kernel.CheckDecls
 import ConLeche.Verify.CheckDecls
 import ConLeche.Verify.Cached.AxiomRuleC
 import ConLeche.Semantics.DeclWF
-import ConLeche.Verify.Cached.DeclPushes
 import ConLeche.Verify.CheckerF
 
 /-!

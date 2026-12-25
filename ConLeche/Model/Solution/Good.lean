@@ -1,13 +1,11 @@
 module
 
-import ConLeche.Verify.Driver.Reach
-public import ConLeche.Model.Solution.Run
+public import ConLeche.Verify.Justify
 public import ConLeche.Verify.Locality.Selection
-public import ConLeche.Verify.Driver.Copies
+import ConLeche.Verify.Driver.Copies
 import ConLeche.Model.Solution.Rename
 import ConLeche.Model.Solution.Shared
 import ConLeche.Verify.Driver.RouteWorker
-import ConLeche.Verify.Cached.DeclNames
 
 public section
 

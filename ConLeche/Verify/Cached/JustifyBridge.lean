@@ -1,7 +1,6 @@
 module
 
 public import ConLeche.Verify.Cached.BridgeC
-public import ConLeche.Semantics.DeclRun
 public import ConLeche.Cached.Justify
 import ConLeche.Verify.Cached.BridgeCS4
 import ConLeche.Verify.CheckerF
@@ -21,7 +20,7 @@ namespace ConLeche.Cached
 
 variable {lim : Nat}
 
-open ConLeche ConLeche.Semantics
+open ConLeche
 
 variable {allow : Bool} {pins : List NatOpPinSet}
 

@@ -1,6 +1,5 @@
 module
 
-import ConLeche.Semantics.DeclWF
 public import ConLeche.Model.Fold
 import ConLeche.Cached.Decls
 import ConLeche.Model.IndTier

@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Cached.Justify
-public import ConLeche.Verify.Justify
+import ConLeche.Verify.Justify
 import ConLeche.Verify.Closure
 import ConLeche.Verify.EnvBound
 import ConLeche.Verify.Cached.DeclNames

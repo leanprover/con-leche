@@ -8,7 +8,6 @@ import ConLeche.Model.Modular.Valid
 import ConLeche.Model.IsModelBridge
 import ConLeche.Verify.IsModelSide
 import ConLeche.Verify.IsModelRecords
-import ConLeche.Verify.Cached.Mates
 import ConLeche.Verify.Cached.PushChain
 import ConLeche.Verify.Cached.CheckDeclsC
 import ConLeche.Verify.CheckDecls

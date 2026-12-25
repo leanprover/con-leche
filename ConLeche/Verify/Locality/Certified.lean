@@ -1,7 +1,6 @@
 module
 
 public import ConLeche.Verify.Locality.Block
-import ConLeche.Verify.AxiomRule
 import ConLeche.Kernel.CheckDecl
 import ConLeche.Verify.Driver.RouteWorker
 

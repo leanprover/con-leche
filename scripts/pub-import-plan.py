@@ -54,6 +54,14 @@ DIR   = os.environ.get('PUBPLAN_DIR', '_tmp/m3')
 # a tree whose `rfl`s stop closing, so they stay public and the gate must not
 # ask for them again.
 FALLBACK = {
+    # task #693: names of the files' own public statements, which the census attributes elsewhere.
+    # MEASURED, each demoted alone: `Cone.lean:30` (unknown identifier `ConstantVal`);
+    # `AxiomRuleC.lean:47` (unknown identifier `Declaration`); `PureRun.lean:633` (invalid field
+    # `SolutionC.Of`) and `:646` (unknown identifier `DeclStateOK`).
+    ('ConLeche.Verify.Cached.Cone', 'ConLeche.Cached.Justify'),
+    ('ConLeche.Verify.Cached.AxiomRuleC', 'ConLeche.Cached.AxiomRule'),
+    ('ConLeche.Verify.Cached.PureRun', 'ConLeche.Verify.Cached.Cone'),
+    ('ConLeche.Verify.Cached.PureRun', 'ConLeche.Verify.Cached.SimC'),
     # task #683: names of the files' own public statements, which the census attributes elsewhere.
     # MEASURED, each demoted alone: `IsModelOlean.lean:41` (unknown identifier `SetTheory`);
     # `AxiomRule.lean:56` (invalid field `mentions`) and `:25` (unknown identifier

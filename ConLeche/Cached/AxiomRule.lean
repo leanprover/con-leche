@@ -1,6 +1,8 @@
 module
 
-public import ConLeche.Cached.Justify
+public import ConLeche.Kernel.AxiomRule
+public import ConLeche.Cached.Needs
+public import ConLeche.Cached.Config
 
 @[expose] public section
 

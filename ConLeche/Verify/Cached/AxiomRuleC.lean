@@ -1,7 +1,6 @@
 module
 
 public import ConLeche.Cached.AxiomRule
-public import ConLeche.Kernel.CheckDecls
 import ConLeche.Verify.Closure
 import ConLeche.Verify.AxiomRule
 import ConLeche.Verify.Cached.NeedsC

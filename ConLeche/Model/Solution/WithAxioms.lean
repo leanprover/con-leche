@@ -3,13 +3,13 @@ module
 public import ConLeche.IsModelOfSolved
 public import ConLeche.Model.GoodPart
 public import ConLeche.Verify.IsModelRecords
-import ConLeche.Model.Solution.Run
+public import ConLeche.Model.Solution.Run
 public import ConLeche.Model.Solution.Good
 import ConLeche.Model.Solution
 import ConLeche.Model.IsModelRename
 import ConLeche.Verify.AxiomRule
 import ConLeche.Verify.Cached.AxiomRuleC
-public import ConLeche.Kernel.CheckDecls
+import ConLeche.Kernel.CheckDecls
 import ConLeche.Verify.Cached.DeclPushes
 import ConLeche.Verify.Cached.PushChain
 import ConLeche.Verify.IsModelSide
@@ -17,7 +17,6 @@ import ConLeche.Verify.Cached.CheckDeclsC
 import ConLeche.Verify.CheckDecls
 import ConLeche.Model.Modular.Valid
 import ConLeche.Verify.CompareInput
-import ConLeche.Verify.Cached.IndWalksC
 import ConLeche.Verify.Driver.RouteCtx
 import ConLeche.Semantics.Bridge.Sound
 import ConLeche.Semantics.DeclWF

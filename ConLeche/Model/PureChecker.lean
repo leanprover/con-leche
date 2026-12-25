@@ -5,7 +5,6 @@ import ConLeche.Cached.Decls
 import ConLeche.Model.IsModelRename
 import ConLeche.Verify.Cached.MainC
 import ConLeche.Model.GoodPart
-import ConLeche.Semantics.DeclWF
 import ConLeche.Verify.Cached.CheckDeclsC
 import ConLeche.Verify.CheckDecls
 import ConLeche.Verify.Cached.PushChain

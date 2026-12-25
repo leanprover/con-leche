@@ -6,7 +6,7 @@ import ConLeche.Cached.Decls
 public import ConLeche.Verify.Cached.Scoped
 public import ConLeche.Verify.Inductives.IotaRead
 import ConLeche.Semantics.Bridge.Sound
-public import ConLeche.Semantics.DeclWF
+import ConLeche.Semantics.DeclWF
 import ConLeche.Verify.Cached.BridgeC
 import ConLeche.Verify.Cached.BlockPushes
 import ConLeche.Verify.Extend.Inversions

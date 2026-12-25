@@ -1,10 +1,8 @@
 module
 
-public import ConLeche.Model.Solution.Run
 public import ConLeche.Model.Solution.Shared
 import ConLeche.Model.Fold
 import ConLeche.Model.Modular.Proofs
-import ConLeche.Verify.Cached.DeclNames
 
 public section
 
