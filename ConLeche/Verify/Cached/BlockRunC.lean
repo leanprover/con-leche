@@ -225,12 +225,12 @@ chain of operations can change environment where a flush lets it. -/
 /-- The rule stage's `inferType` at the rule-less recursors'
 environment: it flushes first and last, so it hands on a state that is
 an invariant state of ANY environment.  A triple, so that it also says where it answers. -/
-theorem ruleR_infer_spec {envR : Env} (henvR : EnvWF envR)
-    (envT : Env) {d : Nat} {e : Expr} (hw : WScoped d e) {s₀ : CState}
+theorem ruleR_infer_tot {envR : Env} (henvR : EnvWF envR)
+    {d : Nat} {e : Expr} (hw : WScoped d e) {s₀ : CState}
     (hs : CSOK (.verified lim) false envR s₀)
     (hG : Tot → Answers ((pureOps (.verified lim)).inferType envR d e)) :
     ⦃fun s => s = s₀⦄ (sharedOpsRuleR .verified (mkFEnv envR)).inferType envR d e
-    ⦃fun t s' => CSOK (.verified lim) false envT s' ∧
+    ⦃fun t s' => (∀ envT, CSOK (.verified lim) false envT s') ∧
       (pureOps (.verified lim)).inferType envR d e = .ok t ∧ WScoped d t; FailsOnly Tot⦄ := by
   have hs₀' : CSOK (.verified lim) false envR s₀.flushed := flushC_csok hs.declState
   have hT := triple_tot_iff_run.mp (opI_spec (Tot := Tot) henvR hs₀' hw hG)
@@ -247,7 +247,7 @@ theorem ruleR_infer_spec {envR : Env} (henvR : EnvWF envR)
     injection hfl with hfl
     obtain rfl : s₁.flushed = s₂ := congrArg Prod.snd hfl
     obtain ⟨rfl, rfl⟩ := pureC_ok hr
-    exact ⟨flushC_csok hs₁.declState, hF, hwt⟩
+    exact ⟨fun _ => flushC_csok hs₁.declState, hF, hwt⟩
   · simp only [sharedOpsRuleR] at hr
     rcases bindC_error hr with h | ⟨u₀, s₀', hfl₀, hr⟩
     · rw [flushC_run] at h; exact nomatch h
@@ -273,8 +273,8 @@ theorem ruleR_infer_simG {envR : Env} (henvR : EnvWF envR)
       ((pureOps (.verified lim)).inferType envR d e) := by
   intro s₀ hs v' s' hr
   obtain ⟨hs', hF, hwt⟩ := (triple_tot_iff_run.mp
-    (ruleR_infer_spec (Tot := False) (lim := lim) henvR envT hw hs False.elim)).1 v' s' hr
-  exact ⟨hs', v', relEC_diag v' hwt, hF⟩
+    (ruleR_infer_tot (Tot := False) (lim := lim) henvR hw hs False.elim)).1 v' s' hr
+  exact ⟨hs' envT, v', relEC_diag v' hwt, hF⟩
 
 /-! ## 4. The assembly -/
 

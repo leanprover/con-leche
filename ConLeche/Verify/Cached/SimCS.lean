@@ -175,6 +175,16 @@ theorem triple_tot_imp {β : Type} {Tot : Prop} {s₀ : CState} {c : CheckCM β}
   obtain ⟨h₁, h₂⟩ := triple_tot_iff_run.mp h
   exact triple_tot_iff_run.mpr ⟨fun v s' hr => hQ v s' (h₁ v s' hr), h₂⟩
 
+/-- A weaker post, where the step may read the run itself: the strengthening a walk takes from a
+fact about the cached run (its shape). -/
+theorem triple_tot_imp_run {β : Type} {Tot : Prop} {s₀ : CState} {c : CheckCM β}
+    {Q Q' : β → CState → Prop}
+    (h : ⦃fun s => s = s₀⦄ c ⦃fun v s' => Q v s'; FailsOnly Tot⦄)
+    (hQ : ∀ v s', c s₀ = .ok (v, s') → Q v s' → Q' v s') :
+    ⦃fun s => s = s₀⦄ c ⦃fun v s' => Q' v s'; FailsOnly Tot⦄ := by
+  obtain ⟨h₁, h₂⟩ := triple_tot_iff_run.mp h
+  exact triple_tot_iff_run.mpr ⟨fun v s' hr => hQ v s' hr (h₁ v s' hr), h₂⟩
+
 end Runners
 
 end ConLeche.Cached
