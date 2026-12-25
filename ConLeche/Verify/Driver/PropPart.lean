@@ -52,14 +52,14 @@ theorem typeIsPropC_sound {E : Env} (henv : EnvWF E) {cv : ConstantVal}
   obtain ⟨jsty, s₁⟩ := r
   rw [hi] at h
   simp only [Except.bind] at h
-  obtain ⟨hs₁, hF₁, hw₁⟩ := triple_iff_run.mp (inferK_spec henv hs hw) jsty s₁ hi
+  obtain ⟨hs₁, hF₁, hw₁⟩ := triple_iff_run.mp (triple_sound (inferK_spec henv hs hw False.elim)) jsty s₁ hi
   cases ho : opSIxC .verified (mkFEnv E) 0 jsty s₁ with
   | error e => rw [ho] at h; exact nomatch h
   | ok r =>
   obtain ⟨u, s₂⟩ := r
   rw [ho] at h
   simp only at h
-  obtain ⟨-, hF₂⟩ := triple_iff_run.mp (opSIxC_spec henv hs₁ hw₁) u s₂ ho
+  obtain ⟨-, hF₂⟩ := triple_iff_run.mp (triple_sound (opSIxC_spec henv hs₁ hw₁ False.elim)) u s₂ ho
   have hq : Level.isEquiv u .zero = true := by
     cases hq : Level.isEquiv u .zero with
     | false => rw [hq] at h; exact nomatch h

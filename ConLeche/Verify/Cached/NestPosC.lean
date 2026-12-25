@@ -92,56 +92,60 @@ theorem instWS_instPisWith {ds : List Expr} {ty : Expr} {ks : List Name} {us : L
 
 section Pure
 
-variable {env : Env}
+variable {env : Env} {Tot : Prop}
 
 /-- Official's telescope loop (task #195) at the shared operations:
 every `whnf` is the shared one, on a well-scoped input at its depth
 (the opened body is well-scoped one deeper). -/
 theorem whnfTelescopeS_spec (henv : EnvWF env) :
     ∀ {i n : Nat} {e : Expr} {s₀ : CState}, CSOK (.verified lim) false env s₀ → WScoped i e →
+      (Tot → Answers (whnfTelescope (pureOps (.verified lim)) env i n e)) →
       ⦃fun s => s = s₀⦄ whnfTelescope (sharedOpsC .verified (mkFEnv env)) env i n e
       ⦃fun v s' => CSOK (.verified lim) false env s' ∧
-        whnfTelescope (pureOps (.verified lim)) env i n e = .ok v; ⊤⦄ := by
+        whnfTelescope (pureOps (.verified lim)) env i n e = .ok v; FailsOnly Tot⦄ := by
   intro i n
   induction n generalizing i with
   | zero =>
-    intro _ _ _ _
-    sym only [conleche_grind, whnfTelescope.eq_1] =>
+    intro _ _ _ _ _
+    sym only [conleche_grind, whnfTelescope.eq_1, whnfTelescope.eq_2] =>
       vcgen [whnfTelescope, whnfS_spec (lim := lim) henv] <;> finish
   | succ n ih =>
-    intro _ _ _ _
-    sym only [conleche_grind, whnfTelescope.eq_2] =>
+    intro _ _ _ _ _
+    sym only [conleche_grind, whnfTelescope.eq_2, whnfTelescope.eq_1] =>
       vcgen [whnfTelescope, whnfS_spec (lim := lim) henv, ih] <;>
         finish
 
 /-- The reduced former at the cached operations simulates its pure original. -/
 theorem reducedFormerRunS_spec (henv : EnvWF env) {cv : ConstantVal} {n : Nat} {s₀ : CState}
-    (hw : WScoped 0 cv.type) (hs : CSOK (.verified lim) false env s₀) :
+    (hw : WScoped 0 cv.type) (hs : CSOK (.verified lim) false env s₀)
+    (hG : Tot → Answers (reducedFormer (pureOps (.verified lim)) env cv n)) :
     ⦃fun s => s = s₀⦄ reducedFormer (sharedOpsC .verified (mkFEnv env)) env cv n
     ⦃fun v s' => CSOK (.verified lim) false env s' ∧
-      reducedFormer (pureOps (.verified lim)) env cv n = .ok v; ⊤⦄ := by
+      reducedFormer (pureOps (.verified lim)) env cv n = .ok v; FailsOnly Tot⦄ := by
   sym only [conleche_grind, reducedFormer] =>
     vcgen [reducedFormer, whnfTelescopeS_spec (lim := lim) henv] <;> finish
 
 /-- The reduced former of a closed type at the cached operations simulates its pure
 original, and is closed. -/
 theorem reducedFormerS_spec (henv : EnvWF env) {cv : ConstantVal} {n : Nat} {s₀ : CState}
-    (hw : WScoped 0 cv.type) (hs : CSOK (.verified lim) false env s₀) :
+    (hw : WScoped 0 cv.type) (hs : CSOK (.verified lim) false env s₀)
+    (hG : Tot → Answers (reducedFormer (pureOps (.verified lim)) env cv n)) :
     ⦃fun s => s = s₀⦄ reducedFormer (sharedOpsC .verified (mkFEnv env)) env cv n
     ⦃fun v s' => CSOK (.verified lim) false env s' ∧
-      reducedFormer (pureOps (.verified lim)) env cv n = .ok v ∧ v.type.hasFvar = false; ⊤⦄ :=
-  triple_iff_run.mpr fun v s' hr => by
-    obtain ⟨h₁, h₂⟩ := triple_iff_run.mp (reducedFormerRunS_spec (lim := lim) henv (n := n) (cv := cv) hw hs) v s' hr
+      reducedFormer (pureOps (.verified lim)) env cv n = .ok v ∧ v.type.hasFvar = false; FailsOnly Tot⦄ :=
+  triple_tot_imp (reducedFormerRunS_spec (lim := lim) henv (n := n) (cv := cv) hw hs hG)
+    fun v s' ⟨h₁, h₂⟩ => by
     exact ⟨h₁, h₂, reducedFormer_hasFvar (fun _ _ _ hw he => whnf_WScoped henv hw he) h₂
       (not_hasFvar_of_fvarsBelow_zero (WScoped.fvarsBelow hw))⟩
 
 /-- A family's telescope at the cached operations simulates its pure original, and is closed
 where its stored type is. -/
 theorem familyTelescopeS_spec (henv : EnvWF env) {cv : ConstantVal} {caps : IndCaps} {s₀ : CState}
-    (hcl : cv.type.hasFvar = false) (hs : CSOK (.verified lim) false env s₀) :
+    (hcl : cv.type.hasFvar = false) (hs : CSOK (.verified lim) false env s₀)
+    (hG : Tot → Answers (familyTelescope (pureOps (.verified lim)) env cv caps)) :
     ⦃fun s => s = s₀⦄ familyTelescope (sharedOpsC .verified (mkFEnv env)) env cv caps
     ⦃fun v s' => CSOK (.verified lim) false env s' ∧
-      familyTelescope (pureOps (.verified lim)) env cv caps = .ok v ∧ v.hasFvar = false; ⊤⦄ := by
+      familyTelescope (pureOps (.verified lim)) env cv caps = .ok v ∧ v.hasFvar = false; FailsOnly Tot⦄ := by
   have hw : WScoped 0 cv.type := WScoped.of_not_hasFvar hcl
   sym only [conleche_grind, familyTelescope, reducedFormer] =>
     vcgen [familyTelescope, reducedFormerS_spec (lim := lim) henv hw] <;> finish
@@ -150,28 +154,30 @@ theorem familyTelescopeS_spec (henv : EnvWF env) {cv : ConstantVal} {caps : IndC
 theorem checkSpineAtS_spec (henv : EnvWF env) {d : Nat} :
     ∀ (ds : List Expr) (T : Expr) {s₀ : CState}, CSOK (.verified lim) false env s₀ → AllWS d ds →
       WScoped d T →
+      (Tot → Answers (checkSpineAt (pureOps (.verified lim)) env d T ds)) →
       ⦃fun s => s = s₀⦄ checkSpineAt (sharedOpsC .verified (mkFEnv env)) env d T ds
       ⦃fun v s' => CSOK (.verified lim) false env s' ∧
-        checkSpineAt (pureOps (.verified lim)) env d T ds = .ok v; ⊤⦄ := by
+        checkSpineAt (pureOps (.verified lim)) env d T ds = .ok v; FailsOnly Tot⦄ := by
   intro ds
   induction ds with
   | nil =>
-    intro T _ hs _ _
-    sym only [conleche_grind, checkSpineAt.eq_1] =>
+    intro T _ hs _ _ _
+    sym only [conleche_grind, checkSpineAt.eq_1, checkSpineAt.eq_2, checkSpineAt.eq_3] =>
       vcgen [checkSpineAt.eq_def] <;> finish
   | cons a as ih =>
-    intro T s₀ hs hds hT
-    sym only [conleche_grind, checkSpineAt.eq_2] =>
-      vcgen [checkSpineAt.eq_def, inferS_spec (lim := lim) henv, defeqS_spec (lim := lim) henv, ih] <;> finish
+    intro T s₀ hs hds hT _
+    sym only [conleche_grind, checkSpineAt.eq_2, checkSpineAt.eq_1, checkSpineAt.eq_3] =>
+      vcgen [checkSpineAt.eq_def, inferS_spec (lim := lim) henv, defeqS_spec (lim := lim) henv, ih] <;> finish +verbose
 
 /-- A family at a key, at the cached operations. -/
 theorem familyKeyCheckS_spec (henv : EnvWF env) {find? : Name → Option ConstantInfo}
     (hfind : ∀ n ci, find? n = some ci → ci.toConstantVal.type.hasFvar = false) {d : Nat} {c : Name}
     {us : List Level} {ds : List Expr} {s₀ : CState} (hs : CSOK (.verified lim) false env s₀)
-    (hds : AllWS d ds) :
+    (hds : AllWS d ds)
+    (hG : Tot → Answers (familyKeyCheck (pureOps (.verified lim)) env find? d c us ds)) :
     ⦃fun s => s = s₀⦄ familyKeyCheck (sharedOpsC .verified (mkFEnv env)) env find? d c us ds
     ⦃fun v s' => CSOK (.verified lim) false env s' ∧
-      familyKeyCheck (pureOps (.verified lim)) env find? d c us ds = .ok v; ⊤⦄ := by
+      familyKeyCheck (pureOps (.verified lim)) env find? d c us ds = .ok v; FailsOnly Tot⦄ := by
   have hty : ∀ cv caps, find? c = some (.indInfo cv caps) → cv.type.hasFvar = false :=
     fun cv caps h => hfind c _ h
   sym only [conleche_grind, familyKeyCheck.eq_1] =>
@@ -182,65 +188,69 @@ theorem familyKeyChecksS_spec (henv : EnvWF env) {find? : Name → Option Consta
     (hfind : ∀ n ci, find? n = some ci → ci.toConstantVal.type.hasFvar = false) {d : Nat}
     {us : List Level} {ds : List Expr} (hds : AllWS d ds) :
     ∀ (cs : List Name) {s₀ : CState}, CSOK (.verified lim) false env s₀ →
+      (Tot → Answers (familyKeyChecks (pureOps (.verified lim)) env find? d us ds cs)) →
       ⦃fun s => s = s₀⦄ familyKeyChecks (sharedOpsC .verified (mkFEnv env)) env find? d us ds cs
       ⦃fun v s' => CSOK (.verified lim) false env s' ∧
-        familyKeyChecks (pureOps (.verified lim)) env find? d us ds cs = .ok v; ⊤⦄ := by
+        familyKeyChecks (pureOps (.verified lim)) env find? d us ds cs = .ok v; FailsOnly Tot⦄ := by
   intro cs
   induction cs with
   | nil =>
-    intro _ hs
-    sym only [conleche_grind, familyKeyChecks.eq_1] =>
+    intro _ hs _
+    sym only [conleche_grind, familyKeyChecks.eq_1, familyKeyChecks.eq_2] =>
       vcgen [familyKeyChecks.eq_def] <;> finish
   | cons c cs ih =>
-    intro s₀ hs
-    sym only [conleche_grind, familyKeyChecks.eq_2] =>
+    intro s₀ hs _
+    sym only [conleche_grind, familyKeyChecks.eq_2, familyKeyChecks.eq_1] =>
       vcgen [familyKeyChecks.eq_def, familyKeyCheckS_spec (lim := lim) henv hfind (hds := hds), ih] <;>
         finish
 
 theorem nestInstTypeS_spec (henv : EnvWF env) {ctx : NestCtx} (hc : NestCtxOk ctx) {s₀ : CState}
-    (hs : CSOK (.verified lim) false env s₀) (hi : Nat) (key : NestKey) :
+    (hs : CSOK (.verified lim) false env s₀) (hi : Nat) (key : NestKey)
+    (hG : Tot → Answers (nestInstType ctx (pureOps (.verified lim)) env hi key)) :
     ⦃fun s => s = s₀⦄ nestInstType ctx (sharedOpsC .verified (mkFEnv env)) env hi key
     ⦃fun v s' => CSOK (.verified lim) false env s' ∧
       nestInstType ctx (pureOps (.verified lim)) env hi key = .ok v ∧
-      InstWS key.ds v.2; ⊤⦄ := by
+      InstWS key.ds v.2; FailsOnly Tot⦄ := by
   -- `gen`: E-matching evaluates the pure side bind by bind (`CheckM.pure_bind`), one
   -- generation per bind, through six binds and two guards
-  sym only [conleche_grind, nestInstType.eq_1, unwrapOr.eq_1, → nestCtx_find_closed hc, → instWS_instPisWith] =>
+  sym only [conleche_grind, nestInstType.eq_1, unwrapOr.eq_1, unwrapOr.eq_2, → nestCtx_find_closed hc, → instWS_instPisWith] =>
     vcgen [nestInstType, unwrapOr, familyTelescopeS_spec (lim := lim) henv] <;> finish (gen := 12)
 
 theorem nestGrowGroupS_spec (henv : EnvWF env) {ctx : NestCtx} (hc : NestCtxOk ctx) (hi : Nat)
     (us : List Level) (ds : List Expr) :
     ∀ (cs : List Name) (grp : List (Name × Expr)) {s₀ : CState}, CSOK (.verified lim) false env s₀ →
       ListAll (GrpWS ds) grp →
+      (Tot → Answers (nestGrowGroup ctx (pureOps (.verified lim)) env hi us ds cs grp)) →
       ⦃fun s => s = s₀⦄ nestGrowGroup ctx (sharedOpsC .verified (mkFEnv env)) env hi us ds cs grp
       ⦃fun v s' => CSOK (.verified lim) false env s' ∧
         nestGrowGroup ctx (pureOps (.verified lim)) env hi us ds cs grp = .ok v ∧
-        ListAll (GrpWS ds) v; ⊤⦄ := by
+        ListAll (GrpWS ds) v; FailsOnly Tot⦄ := by
   intro cs
   induction cs with
   | nil =>
-    intro grp _ hs hg
-    sym only [conleche_grind, nestGrowGroup.eq_1] =>
+    intro grp _ hs hg _
+    sym only [conleche_grind, nestGrowGroup.eq_1, nestGrowGroup.eq_2] =>
       vcgen [nestGrowGroup] <;> finish
   | cons c cs ih =>
-    intro grp _ hs hg
-    sym only [conleche_grind, nestGrowGroup.eq_2] =>
+    intro grp _ hs hg _
+    sym only [conleche_grind, nestGrowGroup.eq_2, nestGrowGroup.eq_1] =>
       vcgen [nestGrowGroup, nestInstTypeS_spec (lim := lim) henv hc, ih] <;> finish
 
 theorem nestGroupCtorsS_spec {ctx : NestCtx} (hc : NestCtxOk ctx) (nPc : Nat) :
     ∀ (cs : List Name) {s₀ : CState}, CSOK cfg false env s₀ →
+      (Tot → Answers ((nestGroupCtors (m := CheckM) ctx nPc cs))) →
       ⦃fun s => s = s₀⦄ nestGroupCtors (m := CheckCM) ctx nPc cs
       ⦃fun v s' => CSOK cfg false env s' ∧ (nestGroupCtors (m := CheckM) ctx nPc cs) = .ok v ∧
-        ListAll CtorClosed v; ⊤⦄ := by
+        ListAll CtorClosed v; FailsOnly Tot⦄ := by
   intro cs
   induction cs with
   | nil =>
-    intro _ hs
-    sym only [conleche_grind, nestGroupCtors.eq_1] =>
+    intro _ hs _
+    sym only [conleche_grind, nestGroupCtors.eq_1, nestGroupCtors.eq_2] =>
       vcgen [nestGroupCtors] <;> finish
   | cons c cs ih =>
-    intro _ hs
-    sym only [conleche_grind, nestGroupCtors.eq_2, unwrapOr.eq_1, nestContainer_closed hc] =>
+    intro _ hs _
+    sym only [conleche_grind, nestGroupCtors.eq_2, nestGroupCtors.eq_1, unwrapOr.eq_1, unwrapOr.eq_2, nestContainer_closed hc] =>
       vcgen [nestGroupCtors, unwrapOr, ih] <;> finish
 
 end Pure
@@ -249,30 +259,32 @@ end Pure
 
 section Walk
 
-variable {env : Env}
+variable {env : Env} {Tot : Prop}
 
 /-- **The triple a walk's recursive call provides**: at a well-scoped
 input. -/
-@[expose] def RecSpec (cfg : CoreConfig) (env : Env)
+@[expose] def RecSpec (Tot : Prop) (cfg : CoreConfig) (env : Env)
     (rec : List NestHole → Nat → Nat → Expr → NestState →
       CheckCM (NestFieldKind × Expr × NestState))
     (rec' : List NestHole → Nat → Nat → Expr → NestState →
       CheckM (NestFieldKind × Expr × NestState)) : Prop :=
   ∀ (prog : List NestHole) (dep kb : Nat) (e : Expr) (st : NestState) {s₀ : CState},
-    CSOK cfg false env s₀ → WScoped dep e →
+    CSOK cfg false env s₀ → WScoped dep e → (Tot → Answers (rec' prog dep kb e st)) →
     ⦃fun s => s = s₀⦄ rec prog dep kb e st
-    ⦃fun v s' => CSOK cfg false env s' ∧ rec' prog dep kb e st = .ok v ∧ WScoped dep v.2.1; ⊤⦄
+    ⦃fun v s' => CSOK cfg false env s' ∧ rec' prog dep kb e st = .ok v ∧ WScoped dep v.2.1;
+      FailsOnly Tot⦄
 
 variable {rec : List NestHole → Nat → Nat → Expr → NestState →
     CheckCM (NestFieldKind × Expr × NestState)}
   {rec' : List NestHole → Nat → Nat → Expr → NestState →
     CheckM (NestFieldKind × Expr × NestState)}
 
-theorem RecSpec.triple (h : RecSpec cfg env rec rec') (prog : List NestHole) (dep kb : Nat)
-    (e : Expr) (st : NestState) {s₀ : CState} (hs : CSOK cfg false env s₀) (hw : WScoped dep e) :
+theorem RecSpec.triple (h : RecSpec Tot cfg env rec rec') (prog : List NestHole) (dep kb : Nat)
+    (e : Expr) (st : NestState) {s₀ : CState} (hs : CSOK cfg false env s₀) (hw : WScoped dep e)
+    (hG : Tot → Answers (rec' prog dep kb e st)) :
     ⦃fun s => s = s₀⦄ rec prog dep kb e st
-    ⦃fun v s' => CSOK cfg false env s' ∧ rec' prog dep kb e st = .ok v ∧ WScoped dep v.2.1; ⊤⦄ :=
-  h prog dep kb e st hs hw
+    ⦃fun v s' => CSOK cfg false env s' ∧ rec' prog dep kb e st = .ok v ∧ WScoped dep v.2.1; FailsOnly Tot⦄ :=
+  h prog dep kb e st hs hw hG
 
 /-- A field telescope opened from depth `i`: its `k`-th domain scoped
 at `i + k`. -/
@@ -296,23 +308,24 @@ at `i + k`. -/
       have := h k nd (by simpa using hk)
       rwa [show i + 1 + k = i + (k + 1) by omega] at this
 
-theorem nestFieldsS_spec (hrec : RecSpec cfg env rec rec')
+theorem nestFieldsS_spec (hrec : RecSpec Tot cfg env rec rec')
     (prog : List NestHole) (base : Nat) (err : CheckError) :
     ∀ (nF j : Nat) (cur : Expr) (st : NestState) {s₀ : CState}, CSOK cfg false env s₀ →
       WScoped (base + j) cur →
+      (Tot → Answers (nestFields rec' prog base err nF j cur st)) →
       ⦃fun s => s = s₀⦄ nestFields rec prog base err nF j cur st
       ⦃fun v s' => CSOK cfg false env s' ∧
         nestFields rec' prog base err nF j cur st = .ok v ∧
-        TeleWS (base + j) v.2.1 ∧ WScoped (base + j + v.2.1.length) v.2.2.1; ⊤⦄ := by
+        TeleWS (base + j) v.2.1 ∧ WScoped (base + j + v.2.1.length) v.2.2.1; FailsOnly Tot⦄ := by
   intro nF
   induction nF with
   | zero =>
-    intro j cur st _ hs hw
-    sym only [conleche_grind, nestFields.eq_1, List.length_nil] =>
+    intro j cur st _ hs hw _
+    sym only [conleche_grind, nestFields.eq_1, nestFields.eq_2, nestFields.eq_3, List.length_nil] =>
       vcgen [nestFields] <;> finish
   | succ nF ih =>
-    intro j cur st _ hs hw
-    sym only [conleche_grind, nestFields.eq_2, nestFields.eq_3, List.length_cons] =>
+    intro j cur st _ hs hw _
+    sym only [conleche_grind, nestFields.eq_2, nestFields.eq_1, nestFields.eq_3, List.length_cons] =>
       vcgen [nestFields.eq_def, hrec.triple,
         ih (j + 1)] <;> finish
 
@@ -344,28 +357,29 @@ theorem nestCtorsS_spec (henv : EnvWF env)
       CheckCM (NestFieldKind × Expr × NestState)}
     {recC' : Expr → List NestHole → Nat → Nat → Expr → NestState →
       CheckM (NestFieldKind × Expr × NestState)}
-    (hrec : ∀ x, RecSpec (.verified lim) env (recC x) (recC' x)) (ctx : NestCtx)
+    (hrec : ∀ x, RecSpec Tot (.verified lim) env (recC x) (recC' x)) (ctx : NestCtx)
     (prog : List NestHole)
     (hi : Nat) (us : List Level) (ds : List Expr) (names : List Name) (holes : List Expr)
     (hds : AllWS hi ds) (hholes : AllWS hi holes)
     (hlen : names.length ≤ holes.length) :
     ∀ (cs : List (ConstantVal × Nat)) (st : NestState) {s₀ : CState}, CSOK (.verified lim) false env s₀ →
       ListAll CtorClosed cs →
+      (Tot → Answers (nestCtors ctx (pureOps (.verified lim)) env recC' prog hi us ds names holes cs st)) →
       ⦃fun s => s = s₀⦄
         nestCtors ctx (sharedOpsC .verified (mkFEnv env)) env recC prog hi us ds names holes cs st
       ⦃fun v s' => CSOK (.verified lim) false env s' ∧
         nestCtors ctx (pureOps (.verified lim)) env recC' prog hi us ds names holes cs st = .ok v ∧
-        ListAll (OutWS hi) v.1; ⊤⦄ := by
+        ListAll (OutWS hi) v.1; FailsOnly Tot⦄ := by
   intro cs
   induction cs with
   | nil =>
-    intro st _ hs _
-    sym only [conleche_grind, nestCtors.eq_1] =>
+    intro st _ hs _ _
+    sym only [conleche_grind, nestCtors.eq_1, nestCtors.eq_2] =>
       vcgen [nestCtors] <;> finish
   | cons x cs ih =>
     obtain ⟨cv, nF⟩ := x
-    intro st _ hs₀ hcs
-    sym only [conleche_grind, nestCtors.eq_2, unwrapOr.eq_1,
+    intro st _ hs₀ hcs _
+    sym only [conleche_grind, nestCtors.eq_2, unwrapOr.eq_1, unwrapOr.eq_2,
         → wscoped_nestCrest (hlen := hlen) (hds := hds) (hholes := hholes)] =>
       vcgen [nestCtors, unwrapOr, inferS_spec (lim := lim) henv, sortS_spec (lim := lim) henv,
         nestFieldsS_spec (hrec _), ih] <;> finish
@@ -399,20 +413,21 @@ theorem checkStructFieldSortsIS_spec (henv : EnvWF env)
     {isProp large : Bool} {s : Level} {nP : Nat} {fvs idxArgs : List Expr}
     (hfvs : FvsWS nP fvs) :
     ∀ {j : Nat} {s₀ : CState}, CSOK (.verified lim) false env s₀ →
+      (Tot → Answers (checkStructFieldSortsI (pureOps (.verified lim)) env isProp large s nP fvs idxArgs j)) →
       ⦃fun s => s = s₀⦄
         checkStructFieldSortsI (sharedOpsC .verified (mkFEnv env)) env isProp large s nP fvs idxArgs j
       ⦃fun v s' => CSOK (.verified lim) false env s' ∧
         checkStructFieldSortsI (pureOps (.verified lim)) env isProp large s nP fvs idxArgs j = .ok v;
-        ⊤⦄ := by
+        FailsOnly Tot⦄ := by
   intro j
   induction j with
   | zero =>
-    intro _ hs
-    sym only [conleche_grind, checkStructFieldSortsI.eq_1] =>
+    intro _ hs _
+    sym only [conleche_grind, checkStructFieldSortsI.eq_1, checkStructFieldSortsI.eq_2] =>
       vcgen [checkStructFieldSortsI] <;> finish
   | succ j ih =>
-    intro _ hs
-    sym only [conleche_grind, checkStructFieldSortsI.eq_2, unwrapOr.eq_1, → hfvs.get] =>
+    intro _ hs _
+    sym only [conleche_grind, checkStructFieldSortsI.eq_2, checkStructFieldSortsI.eq_1, unwrapOr.eq_1, unwrapOr.eq_2, → hfvs.get] =>
       vcgen [checkStructFieldSortsI, unwrapOr, inferS_spec (lim := lim) henv,
         sortS_spec (lim := lim) henv, ih] <;>
         finish
@@ -430,25 +445,26 @@ theorem fvsWS_openPis {n d : Nat} {e : Expr} {fvs : List Expr} {body : Expr}
 theorem nestFrameSortsS_spec (henv : EnvWF env) {sort : Level} {hi : Nat} :
     ∀ (cs : List (ConstantVal × Nat)) (os : List (List NestFieldKind × Expr)) {s₀ : CState},
       CSOK (.verified lim) false env s₀ → ListAll (OutWS hi) os →
+      (Tot → Answers (nestFrameSorts (pureOps (.verified lim)) env sort hi cs os)) →
       ⦃fun s => s = s₀⦄ nestFrameSorts (sharedOpsC .verified (mkFEnv env)) env sort hi cs os
       ⦃fun v s' => CSOK (.verified lim) false env s' ∧
-        nestFrameSorts (pureOps (.verified lim)) env sort hi cs os = .ok v; ⊤⦄ := by
+        nestFrameSorts (pureOps (.verified lim)) env sort hi cs os = .ok v; FailsOnly Tot⦄ := by
   intro cs
   induction cs with
   | nil =>
-    intro os _ hs _
+    intro os _ hs _ _
     sym only [conleche_grind, nestFrameSorts] =>
       vcgen [nestFrameSorts.eq_def] <;> finish
   | cons c cs ih =>
     intro os
     cases os with
     | nil =>
-      intro _ hs _
+      intro _ hs _ _
       sym only [conleche_grind, nestFrameSorts] =>
         vcgen [nestFrameSorts.eq_def] <;> finish
     | cons o os =>
-      intro _ hs hos
-      sym only [conleche_grind, nestFrameSorts.eq_1, unwrapOr.eq_1, → fvsWS_openPis] =>
+      intro _ hs hos _
+      sym only [conleche_grind, nestFrameSorts.eq_1, nestFrameSorts.eq_2, unwrapOr.eq_1, unwrapOr.eq_2, → fvsWS_openPis] =>
         vcgen [nestFrameSorts, unwrapOr, checkStructFieldSortsIS_spec (lim := lim) henv,
           ih os] <;> finish
 
@@ -469,13 +485,14 @@ theorem nestFrame_eq {m : Type → Type} [Monad m] [MonadExceptOf CheckError m] 
       pure st) := rfl
 
 theorem nestFrameS_spec (henv : EnvWF env) {ctx : NestCtx}
-    (hc : NestCtxOk ctx) (hrec : RecSpec (.verified lim) env rec rec')
+    (hc : NestCtxOk ctx) (hrec : RecSpec Tot (.verified lim) env rec rec')
     (prog : List NestHole) (hi : Nat) (us : List Level) (ds : List Expr) (nPc : Nat)
     (hds : AllWS hi ds) (grp : List (Name × Expr)) (st : NestState) {s₀ : CState}
-    (hs : CSOK (.verified lim) false env s₀) (hg : ListAll (GrpWS ds) grp) :
+    (hs : CSOK (.verified lim) false env s₀) (hg : ListAll (GrpWS ds) grp)
+    (hG : Tot → Answers (nestFrame ctx (pureOps (.verified lim)) env rec' prog hi us ds nPc grp st)) :
     ⦃fun s => s = s₀⦄ nestFrame ctx (sharedOpsC .verified (mkFEnv env)) env rec prog hi us ds nPc grp st
     ⦃fun v s' => CSOK (.verified lim) false env s' ∧
-      nestFrame ctx (pureOps (.verified lim)) env rec' prog hi us ds nPc grp st = .ok v; ⊤⦄ := by
+      nestFrame ctx (pureOps (.verified lim)) env rec' prog hi us ds nPc grp st = .ok v; FailsOnly Tot⦄ := by
   sym only [conleche_grind, nestFrame_eq] =>
     vcgen [nestFrame_eq, familyKeyChecksS_spec (lim := lim) henv hc.1 hds,
       nestGroupCtorsS_spec (cfg := (.verified lim)) (env := env) hc nPc,
@@ -497,27 +514,29 @@ theorem allWS_nestWalkStack {ctx : NestCtx} {prog : List NestHole} {ds : List Ex
   · exact hds
 
 theorem nestContNewS_spec (henv : EnvWF env) {ctx : NestCtx}
-    (hc : NestCtxOk ctx) (hrec : RecSpec (.verified lim) env rec rec')
+    (hc : NestCtxOk ctx) (hrec : RecSpec Tot (.verified lim) env rec rec')
     (prog : List NestHole) (kb : Nat) (n : Name) (us : List Level) (ds : List Expr) (nPc : Nat)
     (hds : AllWS (ctx.hiAt prog.length) ds) (cty : Expr) (hni : InstWS ds cty)
-    (st : NestState) {s₀ : CState} (hs : CSOK (.verified lim) false env s₀) :
+    (st : NestState) {s₀ : CState} (hs : CSOK (.verified lim) false env s₀)
+    (hG : Tot → Answers (nestContNew ctx (pureOps (.verified lim)) env rec' prog kb n us ds nPc cty st)) :
     ⦃fun s => s = s₀⦄
       nestContNew ctx (sharedOpsC .verified (mkFEnv env)) env rec prog kb n us ds nPc cty st
     ⦃fun v s' => CSOK (.verified lim) false env s' ∧
-      nestContNew ctx (pureOps (.verified lim)) env rec' prog kb n us ds nPc cty st = .ok v; ⊤⦄ := by
+      nestContNew ctx (pureOps (.verified lim)) env rec' prog kb n us ds nPc cty st = .ok v; FailsOnly Tot⦄ := by
   sym only [conleche_grind, nestContNew.eq_1, allWS_nestWalkStack hds] =>
     vcgen [nestContNew, nestGrowGroupS_spec (lim := lim) henv hc, nestFrameS_spec (lim := lim) henv hc hrec _ _ us ds nPc]
       <;> finish
 
 theorem nestContKeyS_spec (henv : EnvWF env) {ctx : NestCtx}
-    (hc : NestCtxOk ctx) (hrec : RecSpec (.verified lim) env rec rec')
+    (hc : NestCtxOk ctx) (hrec : RecSpec Tot (.verified lim) env rec rec')
     (prog : List NestHole) (kb : Nat) (n : Name) (us : List Level) (ds : List Expr) (nPc : Nat)
     (hds : AllWS (ctx.hiAt prog.length) ds) (cty : Expr) (hni : InstWS ds cty)
-    (st : NestState) {s₀ : CState} (hs : CSOK (.verified lim) false env s₀) :
+    (st : NestState) {s₀ : CState} (hs : CSOK (.verified lim) false env s₀)
+    (hG : Tot → Answers (nestContKey ctx (pureOps (.verified lim)) env rec' prog kb n us ds nPc cty st)) :
     ⦃fun s => s = s₀⦄
       nestContKey ctx (sharedOpsC .verified (mkFEnv env)) env rec prog kb n us ds nPc cty st
     ⦃fun v s' => CSOK (.verified lim) false env s' ∧
-      nestContKey ctx (pureOps (.verified lim)) env rec' prog kb n us ds nPc cty st = .ok v; ⊤⦄ := by
+      nestContKey ctx (pureOps (.verified lim)) env rec' prog kb n us ds nPc cty st = .ok v; FailsOnly Tot⦄ := by
   sym only [conleche_grind, nestContKey.eq_1] =>
     vcgen [nestContKey, nestContNewS_spec (lim := lim) henv hc hrec prog kb n us ds nPc hds cty hni st hs]
       <;> finish
@@ -534,14 +553,15 @@ theorem allWS_take_guard {dep D n : Nat} {args : List Expr} (hargs : AllWS dep a
   exact WScoped.of_fvarsBelow (hargs d (List.mem_of_mem_take hd)) (fvarB_le h1.2)
 
 theorem nestContS_spec (henv : EnvWF env) {ctx : NestCtx}
-    (hc : NestCtxOk ctx) (hrec : RecSpec (.verified lim) env rec rec')
+    (hc : NestCtxOk ctx) (hrec : RecSpec Tot (.verified lim) env rec rec')
     (prog : List NestHole) (kb : Nat) (n : Name) (us : List Level) (args : List Expr)
     {dep : Nat} (hargs : AllWS dep args) (st : NestState) {s₀ : CState}
-    (hs : CSOK (.verified lim) false env s₀) :
+    (hs : CSOK (.verified lim) false env s₀)
+    (hG : Tot → Answers (nestCont ctx (pureOps (.verified lim)) env rec' prog kb n us args st)) :
     ⦃fun s => s = s₀⦄ nestCont ctx (sharedOpsC .verified (mkFEnv env)) env rec prog kb n us args st
     ⦃fun v s' => CSOK (.verified lim) false env s' ∧
-      nestCont ctx (pureOps (.verified lim)) env rec' prog kb n us args st = .ok v; ⊤⦄ := by
-  sym only [conleche_grind, nestCont.eq_1, unwrapOr.eq_1, allWS_take_guard hargs] =>
+      nestCont ctx (pureOps (.verified lim)) env rec' prog kb n us args st = .ok v; FailsOnly Tot⦄ := by
+  sym only [conleche_grind, nestCont.eq_1, unwrapOr.eq_1, unwrapOr.eq_2, allWS_take_guard hargs] =>
     vcgen [nestCont, unwrapOr, nestInstTypeS_spec (lim := lim) henv hc,
       nestContKeyS_spec (lim := lim) henv hc hrec prog kb n us] <;> finish
 
@@ -551,23 +571,23 @@ end Walk
 
 section Top
 
-variable {env : Env}
+variable {env : Env} {Tot : Prop}
 
 /-- **`nestPos` at the shared operations**: every successful cached run
 is a pure one, with the same result. -/
 theorem nestPosS_spec (henv : EnvWF env) {ctx : NestCtx}
     (hc : NestCtxOk ctx) :
-    ∀ fuel, RecSpec (.verified lim) env (nestPos (sharedOpsC .verified (mkFEnv env)) env ctx fuel)
+    ∀ fuel, RecSpec Tot (.verified lim) env (nestPos (sharedOpsC .verified (mkFEnv env)) env ctx fuel)
       (nestPos (pureOps (.verified lim)) env ctx fuel) := by
   intro fuel
   induction fuel with
   | zero =>
     intro prog dep kb e st s₀ hs hw
-    sym only [conleche_grind, nestPos.eq_1] =>
+    sym only [conleche_grind, nestPos.eq_1, nestPos.eq_2] =>
       vcgen [nestPos] <;> finish
   | succ fuel ih =>
     intro prog dep kb e st s₀ hs hw
-    sym only [conleche_grind, nestPos.eq_2] =>
+    sym only [conleche_grind, nestPos.eq_2, nestPos.eq_1] =>
       vcgen [nestPos, whnfS_spec (lim := lim) henv, ih.triple,
         nestContS_spec (lim := lim) henv hc ih (dep := dep)] <;> finish
 
@@ -584,19 +604,20 @@ theorem nestRootS_spec (henv : EnvWF env) {ctx : NestCtx}
     (hlen : ctx.names.length ≤ holes.length) (hpar : AllWS (ctx.hiAt 0) ctx.params) :
     ∀ (css : List (List (ConstantVal × Nat))) (st : NestState) {s₀ : CState},
       CSOK (.verified lim) false env s₀ → ListAll (ListAll CtorClosed) css →
+      (Tot → Answers (nestRoot (pureOps (.verified lim)) env ctx holes css st)) →
       ⦃fun s => s = s₀⦄ nestRoot (sharedOpsC .verified (mkFEnv env)) env ctx holes css st
       ⦃fun v s' => CSOK (.verified lim) false env s' ∧
         nestRoot (pureOps (.verified lim)) env ctx holes css st = .ok v ∧
-        ListAll (ListAll (OutWS (ctx.hiAt 0))) v.1; ⊤⦄ := by
+        ListAll (ListAll (OutWS (ctx.hiAt 0))) v.1; FailsOnly Tot⦄ := by
   intro css
   induction css with
   | nil =>
-    intro st _ hs _
-    sym only [conleche_grind, nestRoot.eq_1] =>
+    intro st _ hs _ _
+    sym only [conleche_grind, nestRoot.eq_1, nestRoot.eq_2] =>
       vcgen [nestRoot] <;> finish
   | cons cs css ih =>
-    intro st _ hs hcs
-    sym only [conleche_grind, nestRoot.eq_2] =>
+    intro st _ hs hcs _
+    sym only [conleche_grind, nestRoot.eq_2, nestRoot.eq_1] =>
       vcgen [nestRoot, nestCtorsS_spec (lim := lim) henv (fun x => nestPosS_spec (lim := lim) henv hc (whnfWalkFuel x))
         ctx [] (ctx.hiAt 0) _ _ _ _ hpar hholes.allWS hlen,
         ih] <;> finish
@@ -604,9 +625,10 @@ theorem nestRootS_spec (henv : EnvWF env) {ctx : NestCtx}
 /-- Official's uniform-occurrence check at the shared operations (no
 operation: the same verdict). -/
 theorem nestUniformS_spec {ctx : NestCtx}
-    (ctorss : List (List (ConstantVal × Nat))) {s₀ : CState} (hs : CSOK cfg false env s₀) :
+    (ctorss : List (List (ConstantVal × Nat))) {s₀ : CState} (hs : CSOK cfg false env s₀)
+    (hG : Tot → Answers ((nestUniform (m := CheckM) ctx ctorss))) :
     ⦃fun s => s = s₀⦄ nestUniform (m := CheckCM) ctx ctorss
-    ⦃fun v s' => CSOK cfg false env s' ∧ (nestUniform (m := CheckM) ctx ctorss) = .ok v; ⊤⦄ := by
+    ⦃fun v s' => CSOK cfg false env s' ∧ (nestUniform (m := CheckM) ctx ctorss) = .ok v; FailsOnly Tot⦄ := by
   sym only [conleche_grind, nestUniform.eq_1] =>
     vcgen [nestUniform] <;> finish
 
@@ -615,25 +637,26 @@ theorem checkAbsCtorSortsS_spec (henv : EnvWF env)
     {ctx : NestCtx} :
     ∀ (cs : List (ConstantVal × Nat)) (os : List (List NestFieldKind × Expr)) {s₀ : CState},
       CSOK (.verified lim) false env s₀ → ListAll (OutWS (ctx.hiAt 0)) os →
+      (Tot → Answers (checkAbsCtorSorts (pureOps (.verified lim)) env ctx cs os)) →
       ⦃fun s => s = s₀⦄ checkAbsCtorSorts (sharedOpsC .verified (mkFEnv env)) env ctx cs os
       ⦃fun v s' => CSOK (.verified lim) false env s' ∧
-        checkAbsCtorSorts (pureOps (.verified lim)) env ctx cs os = .ok v; ⊤⦄ := by
+        checkAbsCtorSorts (pureOps (.verified lim)) env ctx cs os = .ok v; FailsOnly Tot⦄ := by
   intro cs
   induction cs with
   | nil =>
-    intro os _ hs _
+    intro os _ hs _ _
     sym only [conleche_grind, checkAbsCtorSorts] =>
       vcgen [checkAbsCtorSorts.eq_def] <;> finish
   | cons c cs ih =>
     intro os
     cases os with
     | nil =>
-      intro _ hs _
+      intro _ hs _ _
       sym only [conleche_grind, checkAbsCtorSorts] =>
         vcgen [checkAbsCtorSorts.eq_def] <;> finish
     | cons o os =>
-      intro _ hs hos
-      sym only [conleche_grind, checkAbsCtorSorts.eq_1, unwrapOr.eq_1, → fvsWS_openPis] =>
+      intro _ hs hos _
+      sym only [conleche_grind, checkAbsCtorSorts.eq_1, checkAbsCtorSorts.eq_2, unwrapOr.eq_1, unwrapOr.eq_2, → fvsWS_openPis] =>
         vcgen [checkAbsCtorSorts, unwrapOr, checkStructFieldSortsIS_spec (lim := lim) henv,
           ih os] <;> finish
 
@@ -641,25 +664,26 @@ theorem checkAbsCtorSortsAllS_spec (henv : EnvWF env)
     {ctx : NestCtx} :
     ∀ (css : List (List (ConstantVal × Nat))) (oss : List (List (List NestFieldKind × Expr)))
       {s₀ : CState}, CSOK (.verified lim) false env s₀ → ListAll (ListAll (OutWS (ctx.hiAt 0))) oss →
+      (Tot → Answers (checkAbsCtorSortsAll (pureOps (.verified lim)) env ctx css oss)) →
       ⦃fun s => s = s₀⦄ checkAbsCtorSortsAll (sharedOpsC .verified (mkFEnv env)) env ctx css oss
       ⦃fun v s' => CSOK (.verified lim) false env s' ∧
-        checkAbsCtorSortsAll (pureOps (.verified lim)) env ctx css oss = .ok v; ⊤⦄ := by
+        checkAbsCtorSortsAll (pureOps (.verified lim)) env ctx css oss = .ok v; FailsOnly Tot⦄ := by
   intro css
   induction css with
   | nil =>
-    intro oss _ hs _
+    intro oss _ hs _ _
     sym only [conleche_grind, checkAbsCtorSortsAll] =>
       vcgen [checkAbsCtorSortsAll.eq_def] <;> finish
   | cons cs css ih =>
     intro oss
     cases oss with
     | nil =>
-      intro _ hs _
+      intro _ hs _ _
       sym only [conleche_grind, checkAbsCtorSortsAll] =>
         vcgen [checkAbsCtorSortsAll.eq_def] <;> finish
     | cons os oss =>
-      intro _ hs hos
-      sym only [conleche_grind, checkAbsCtorSortsAll.eq_1] =>
+      intro _ hs hos _
+      sym only [conleche_grind, checkAbsCtorSortsAll.eq_1, checkAbsCtorSortsAll.eq_2] =>
         vcgen [checkAbsCtorSortsAll, checkAbsCtorSortsS_spec (lim := lim) henv cs os,
           ih oss] <;> finish
 
@@ -673,19 +697,20 @@ theorem nestSeedsS_spec (henv : EnvWF env) {ctx : NestCtx}
     (hc : NestCtxOk ctx) :
     ∀ (ks : List (NestKey × Nat)) (st : NestState) {s₀ : CState}, CSOK (.verified lim) false env s₀ →
       ListAll (SeedWS (ctx.hiAt 0)) ks →
+      (Tot → Answers (nestSeeds (pureOps (.verified lim)) env ctx ks st)) →
       ⦃fun s => s = s₀⦄ nestSeeds (sharedOpsC .verified (mkFEnv env)) env ctx ks st
-      ⦃fun v s' => CSOK (.verified lim) false env s' ∧ nestSeeds (pureOps (.verified lim)) env ctx ks st = .ok v; ⊤⦄
+      ⦃fun v s' => CSOK (.verified lim) false env s' ∧ nestSeeds (pureOps (.verified lim)) env ctx ks st = .ok v; FailsOnly Tot⦄
           := by
   intro ks
   induction ks with
   | nil =>
-    intro st _ hs _
-    sym only [conleche_grind, nestSeeds.eq_1] =>
+    intro st _ hs _ _
+    sym only [conleche_grind, nestSeeds.eq_1, nestSeeds.eq_2] =>
       vcgen [nestSeeds] <;> finish
   | cons x ks ih =>
     obtain ⟨key, nPc⟩ := x
-    intro st _ hs hw
-    sym only [conleche_grind, nestSeeds.eq_2, List.length_nil] =>
+    intro st _ hs hw _
+    sym only [conleche_grind, nestSeeds.eq_2, nestSeeds.eq_1, List.length_nil] =>
       vcgen [nestSeeds, nestInstTypeS_spec (lim := lim) henv hc,
         nestContKeyS_spec (lim := lim) henv hc (nestPosS_spec (lim := lim) henv hc _) [] 0 key.cname key.lvls key.ds,
         ih] <;> finish
@@ -725,14 +750,15 @@ closed, its holes and canonical variables well scoped at its depth, one
 canonical variable per parameter. -/
 theorem blockNestCtxS_spec (henv : EnvWF env) (p : BlockShape)
     (hM : ∀ ms ∈ p.members, ms.cvT.type.hasFvar = false)
-    (hT : ∀ cv ∈ p.formers, WScoped 0 cv.type) {s₀ : CState} (hs : CSOK cfg false env s₀) :
+    (hT : ∀ cv ∈ p.formers, WScoped 0 cv.type) {s₀ : CState} (hs : CSOK cfg false env s₀)
+    (hG : Tot → Answers ((blockNestCtx (m := CheckM) p env.find?))) :
     ⦃fun s => s = s₀⦄ blockNestCtx (m := CheckCM) p env.find?
     ⦃fun v s' => CSOK cfg false env s' ∧ (blockNestCtx (m := CheckM) p env.find?) = .ok v ∧
       NestCtxOk v.1 ∧ HolesOk (v.1.hiAt 0) v.2 ∧ AllWS (v.1.hiAt 0) v.1.params ∧
-      v.1.params.length = v.1.nP ∧ nestHoles v.1 = some v.2 ∧ v.1.nP = p.nP; ⊤⦄ := by
+      v.1.params.length = v.1.nP ∧ nestHoles v.1 = some v.2 ∧ v.1.nP = p.nP; FailsOnly Tot⦄ := by
   -- `ematch`: one E-matching round per pure-side bind (`CheckM.pure_bind`), and the
   -- context's facts after the last one
-  sym only [conleche_grind, blockNestCtx.eq_1, unwrapOr.eq_1, → blockNestCtx_ok henv hM hT,
+  sym only [conleche_grind, blockNestCtx.eq_1, unwrapOr.eq_1, unwrapOr.eq_2, → blockNestCtx_ok henv hM hT,
       → holesOk_nestHoles, → allWS_hiAt] =>
     vcgen [blockNestCtx, unwrapOr] <;> finish (ematch := 8)
 
@@ -749,11 +775,12 @@ theorem checkBlockPositivityS_spec (henv : EnvWF env)
     (hM : ∀ ms ∈ p.members, ms.cvT.type.hasFvar = false)
     (hT : ∀ cv ∈ p.formers, WScoped 0 cv.type)
     (hct : ∀ ctorList ∈ p.memberCtors, ∀ c ∈ ctorList, WScoped 0 c.1.type)
-    {s₀ : CState} (hs : CSOK (.verified lim) false env s₀) :
+    {s₀ : CState} (hs : CSOK (.verified lim) false env s₀)
+    (hG : Tot → Answers (checkBlockPositivity (pureOps (.verified lim)) env env.find? p)) :
     ⦃fun s => s = s₀⦄
       checkBlockPositivity (sharedOpsC .verified (mkFEnv env)) env env.find? p
     ⦃fun v s' => CSOK (.verified lim) false env s' ∧
-      checkBlockPositivity (pureOps (.verified lim)) env env.find? p = .ok v; ⊤⦄ := by
+      checkBlockPositivity (pureOps (.verified lim)) env env.find? p = .ok v; FailsOnly Tot⦄ := by
   sym only [conleche_grind, checkBlockPositivity.eq_1, nestHoles_length, ctorsClosed hct] =>
     vcgen [checkBlockPositivity, blockNestCtxS_spec (cfg := (.verified lim)) henv p hM hT,
       nestUniformS_spec (cfg := (.verified lim)) (env := env) p.memberCtors,
