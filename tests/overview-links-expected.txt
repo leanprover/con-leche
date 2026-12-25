@@ -240,12 +240,12 @@
     56        ∀ j ≤ i, ∀ n, ((dev j).context.find? n).isSome = true →
     57          (dev j).src n ≤ i ∧ model j n = model ((dev j).src n) n := by
 
-== tests/ConLecheTests/Axioms.lean#L135-L139
-   135  -/
-   136  #guard_msgs in
-   137  #print axioms ConLeche.main_no_False
-   138  
-   139  /-! ## The pure-checker lemmas (`ConLeche/Model/PureChecker.lean`)
+== tests/ConLecheTests/Axioms.lean#L136-L140
+   136  -/
+   137  #guard_msgs in
+   138  #print axioms ConLeche.main_no_False
+   139  
+   140  /-! ## The pure-checker lemmas (`ConLeche/Model/PureChecker.lean`)
 
 == ConLeche/Frontend/CheckerIO.lean#L163
    163  class CheckerIO (m : Type → Type) extends Monad m, MonadExceptOf IO.Error m where

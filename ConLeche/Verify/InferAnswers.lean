@@ -1,8 +1,6 @@
 module
 
 public import ConLeche.Verify.BinderLoop
-public import ConLeche.Kernel.CoreOrder
-import ConLeche.Verify.InferLemmas
 
 public section
 

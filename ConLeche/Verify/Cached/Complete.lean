@@ -3,9 +3,7 @@ module
 public import ConLeche.Verify.Cached.KnotC
 public import ConLeche.Verify.Cached.DiscC5
 public import ConLeche.Verify.Halts
-public import ConLeche.Verify.InferAnswers
 import ConLeche.Verify.InferLemmas
-import ConLeche.Verify.EnvBound
 
 public section
 

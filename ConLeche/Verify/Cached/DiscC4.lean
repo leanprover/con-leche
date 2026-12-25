@@ -2,7 +2,6 @@ module
 
 import ConLeche.Verify.Cached.Admissible
 public import ConLeche.Verify.Cached.BinderLoopC
-import ConLeche.Verify.BetaSpine
 public import ConLeche.Verify.InferAnswers
 import ConLeche.Verify.Cached.IndWalksC
 import ConLeche.Verify.LooseBVar

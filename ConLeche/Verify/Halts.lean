@@ -1,7 +1,7 @@
 module
 
 public import ConLeche.Verify.BetaSpine
-public import ConLeche.Kernel.CoreOrder
+import ConLeche.Kernel.CoreOrder
 import ConLeche.Verify.InferLemmas
 
 public section

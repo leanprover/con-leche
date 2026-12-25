@@ -187,7 +187,6 @@ ConLeche/Driver/CmpReq.lean	public import ConLeche.Frontend.Olean.Snapshot	# the
 ConLeche/Modular.lean	public import ConLeche.Cached.Decls	# measured (task #629, con-ron #166): removing it breaks Verify/Cached/DeclNames (declConstantsC, streamEnvC unresolved) and the bare `open ConLeche.Cached`; ImportOk no longer names DeclsRun, but the umbrella re-export is still read downstream
 ConLeche/Kernel/CoreOrder.lean	meta import ConLeche.Kernel.RecordMono	# REVERTED BY THE BUILD: the `@[record_monotone]` attribute is registered there (unknown attribute without it)
 ConLeche/Cached/CoreC.lean	meta import ConLeche.Kernel.RecordMono	# REVERTED BY THE BUILD: the `@[record_monotone]` attribute is registered there (unknown attribute without it)
-ConLeche/Verify/Cached/Admissible.lean	public import ConLeche.Verify.Cached.Grind	# REVERTED BY THE BUILD: the public statements are Std.WP triples over CheckCM, proved from `triple_iff_run` (unknown namespace Std.WP without it)
 ConLeche/Verify/Cached/NestPosC.lean	import ConLeche.Verify.Cached.DiscC5	# REVERTED BY THE BUILD: `finish` uses the @[conleche_grind] facts of the walks (it fails without them; no constant records the need)
 ConLeche/Verify/BetaSpine.lean	public import ConLeche.Verify.Knot	# compensated: +public import ConLeche.Kernel.TypeChecker in ConLeche/Verify/BetaSpine.lean
 ConLeche/Verify/Cached/SimC.lean	public import ConLeche.Verify.Deep	# compensated: +import ConLeche.Verify.Deep in ConLeche/Verify/Cached/{DiscC2,DiscC4,KnotC}.lean; +public import ConLeche.Kernel.TypeChecker in ConLeche/Verify/Cached/SimC.lean (+12 more)
@@ -389,3 +388,5 @@ ConLeche/Verify/Subst.lean	public import ConLeche.Verify.Shift	# compensated: +p
 ConLeche/Verify/Locality/Certified.lean	public import ConLeche.Verify.Locality.Block	# compensated (task #683): asks for public import ConLeche.Verify.Locality.Sim, Terms and nine others in Certified.lean, and public import Block back in Record.lean
 ConLeche/Verify/Locality/Sim.lean	public import ConLeche.Verify.Locality.Terms	# compensated (task #683): asks for public import ConLeche.Verify.Locality.Rel and import Knot in Sim.lean, and public import Terms in Install.lean
 ConLeche/Verify/Locality/Terms.lean	public import ConLeche.Verify.Locality.Knot	# compensated (task #683): asks for public import ConLeche.Verify.Locality.Reads and three others in Terms.lean
+ConLeche/Verify/Cached/Complete.lean	public import ConLeche.Verify.Cached.KnotC	# REVERTED BY THE BUILD: the public statements speak of `CheckCM`, `CSOK` and the knot's records, which KnotC re-exports
+ConLeche/Verify/Cached/Complete.lean	public import ConLeche.Verify.Cached.DiscC5	# REVERTED BY THE BUILD: the public statements are over `SSimC`, `LazySpec` and the walks' vocabulary

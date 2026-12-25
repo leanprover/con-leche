@@ -1,7 +1,6 @@
 module
 
 public import ConLeche.Verify.Cached.Grind
-import ConLeche.Cached.CoreOrderC
 -- `admissible` is not exposed in core
 import all Init.Internal.Order.Basic
 
