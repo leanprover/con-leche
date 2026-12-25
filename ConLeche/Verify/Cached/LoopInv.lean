@@ -104,10 +104,10 @@ theorem projChain_instantiateLift (ps : List (Name × Nat)) (e : Expr) (us : Lis
 variable {nv : Option Nat} {A : Nat → Prop}
 
 /-- A step, under a chain of projections. -/
-theorem _root_.ConLeche.HeadRed.projs {d : Nat} : ∀ (ps : List (Name × Nat)) {t q : Expr},
+theorem _root_.ConLeche.HeadRed.projs (hE : LoopEnv env) {d : Nat} : ∀ (ps : List (Name × Nat)) {t q : Expr},
     HeadRed cfg eager env d t q → HeadRed cfg eager env d (projChain ps t) (projChain ps q)
   | [], _, _, h => h
-  | p :: ps, _, _, h => HeadRed.projs ps (.projArg p.1 p.2 (.head h))
+  | p :: ps, _, _, h => HeadRed.projs hE ps (.projArg hE p.1 p.2 (.head h))
 
 /-- `SpecRec.term`, in one form. -/
 theorem SpecRec.term_eq (sr : SpecRec) (as : List Expr) :
@@ -127,7 +127,7 @@ theorem SpecRec.term_eq (sr : SpecRec) (as : List Expr) :
 /-- **The firing of a normalised rule.**  `R as`, for `R` a specialised recursor and `m` what its
 major premise is prepared to at every instance, reduces as the rule stored for `m`'s constructor,
 at the parameters, the constructor's fields and the further arguments. -/
-theorem _root_.ConLeche.OpenStep.fire (henv : EnvWF env) {S : Array SpecRec} {sr : SpecRec} (hsr : SpecWF env S sr) {cv : ConstantVal}
+theorem _root_.ConLeche.OpenStep.fire (henv : EnvWF env) (hE : LoopEnv env) {S : Array SpecRec} {sr : SpecRec} (hsr : SpecWF env S sr) {cv : ConstantVal}
     (hc : env.find? sr.recN = some (.recInfo cv sr.mI sr.rP sr.isK sr.rules))
     {as : List Expr} (hpos : sr.majorPos < as.length) {m : Expr} {cj : Name} {usj : List Level}
     {cvj : ConstantVal} {cnF : Nat} {T : Name} {rl : RecRule} {nv' : Option Nat} {w : Expr}
@@ -247,7 +247,7 @@ theorem _root_.ConLeche.OpenStep.fire (henv : EnvWF env) {S : Array SpecRec} {sr
       rw [htake] at hcore
       rw [hterm, instantiateLift_mkAppN, instantiateLift_mkAppN, projChain_instantiateLift,
         projChain_instantiateLift]
-      exact (.single (.head (((hcore.projs sr.projs).mkAppN _).mkAppN args)))
+      exact (.single (.head (((hcore.projs hE sr.projs).mkAppN _).mkAppN args)))
   · intro d hd
     have hpre : ∀ a ∈ sr.pre.toList.map (unspec S), WScoped d a := fun a ha =>
       WScoped_of_instantiateLift a 0

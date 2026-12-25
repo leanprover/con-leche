@@ -729,7 +729,7 @@ theorem specIota_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager e
   have hgd : (args.toList.map (unspec s.loops.specs)).getD sr.majorPos (.bvar 0) =
       unspec s.loops.specs (spineArg args sr.majorPos) := by
     rw [hmajq, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem hposl]; rfl
-  refine OpenStep.fire (S := s₂.loops.specs) (nv' := sr.natVar (mkFEnv env) rl') henv hw₂ hc
+  refine OpenStep.fire (S := s₂.loops.specs) (nv' := sr.natVar (mkFEnv env) rl') henv hE hw₂ hc
     (cj := cj) (usj := usj) (ex := args.size - (sr.majorPos + 1)) (by simpa using hposl)
     (by simp; omega) ?_ (fun d hd => ⟨fun a ha => ?_, hP.ws d (hwa hd _ hmaj)⟩)
     (fun k hk => ⟨fun a ha => ?_, hP.bd k (hba hk _ hmaj)⟩) hum.1 hcj hrl
