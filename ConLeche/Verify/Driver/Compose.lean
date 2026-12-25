@@ -505,7 +505,7 @@ reads of `u`. -/
     (∀ c ∈ ci.toConstantVal.type.readNames, Pr t c ∧ (dev i).rank c < (dev i).rank y ∧
       ((dev i).context.find? c).isSome = true) ∧
     ci.toConstantVal.type.constsResolve ((dev i).part y) = true ∧
-    (TypeIsProp .verified ((dev i).part y) ci.toConstantVal.type ∨
+    (TypeIsProp (.verified lim) ((dev i).part y) ci.toConstantVal.type ∨
       ∃ u cv, u < i ∧ (dev u).own.find? y = some (.thmInfo cv) ∧ cv = ci.toConstantVal ∧
         ∀ c ∈ ci.toConstantVal.type.readNames, Pr u c ∧ (dev i).rank c < (dev i).rank y ∧
           ((dev i).context.find? c).isSome = true)

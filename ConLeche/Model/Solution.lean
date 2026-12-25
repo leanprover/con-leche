@@ -133,7 +133,7 @@ open ConLeche.Cached (checkDecls checkChallenge)
 /-- **A challenge stream accepted with its axioms justified by an accepted solution stream has
 a model in every set theory**. -/
 theorem solution_model_exists (V : Type w) [SetTheory V]
-    (cfg : Cached.Config) (hv : cfg.mode = (.verified lim)) (ha : cfg.allowAxioms = false)
+    (cfg : Cached.Config) (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
     (pins : List NatOpPinSet)
     (dsS ds : Array Declaration)
     (solution : (checkDecls cfg pins dsS).isOk)

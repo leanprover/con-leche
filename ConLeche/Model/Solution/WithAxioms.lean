@@ -559,7 +559,7 @@ theorem isModelOfSolved_part (V : Type w) [SetTheory V] {pins : List NatOpPinSet
 /-- **A challenge accepted with an accepted solution, axioms allowed** (`isModelOfSolved_part`, at the
 checker's accepts). -/
 theorem isModelOfSolved_accept (V : Type w) [SetTheory V]
-    (cfg : Cached.Config) (hv : cfg.mode = (.verified lim)) (ha : cfg.allowAxioms = true)
+    (cfg : Cached.Config) (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = true)
     (pins : List NatOpPinSet) (dsS ds : Array Declaration) {envS env : Env}
     (solution : checkDecls cfg pins dsS = .ok envS)
     (challenge : checkDeclsWith cfg pins ds (some envS) = .ok env) {S C : Declaration → Prop}
@@ -576,7 +576,7 @@ theorem isModelOfSolved_accept (V : Type w) [SetTheory V]
 /-- **A challenge accepted with an accepted solution, axioms allowed** (`isModelOfSolved_accept`, with
 every declaration). -/
 theorem isModelOfSolved_exists (V : Type w) [SetTheory V]
-    (cfg : Cached.Config) (hv : cfg.mode = (.verified lim)) (ha : cfg.allowAxioms = true)
+    (cfg : Cached.Config) (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = true)
     (pins : List NatOpPinSet) (dsS ds : Array Declaration) {envS env : Env}
     (solution : checkDecls cfg pins dsS = .ok envS)
     (challenge : checkDeclsWith cfg pins ds (some envS) = .ok env) :

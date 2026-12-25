@@ -385,7 +385,7 @@ pure fold (`DeclsRun.pureRun`). -/
 theorem WorkerRan.accepted {cfg : Cached.Config} {sp : Roots} {fs : FS} {m : Name}
     {jobs : Nat} {x : Array ImportRec} (h : WorkerRan cfg sp fs m jobs x)
     (hv : cfg.mode = .verified := by rfl) (ha : cfg.allowAxioms = false := by rfl) :
-    WorkerAccepted lim natOpPinSets sp fs m jobs x := by
+    WorkerAccepted cfg.maxNatSize natOpPinSets sp fs m jobs x := by
   obtain ⟨w, hw, hrun, hvals⟩ := h
   exact ⟨w, hw, ha ▸ (DeclsRun.pureRun hv hrun rfl (worker_ctx hw).2.2.2.1).1, hvals⟩
 
