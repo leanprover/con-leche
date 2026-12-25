@@ -56,7 +56,7 @@ namespace ConLeche.Model
 variable {lim : Nat}
 open ConLeche.Sem ConLeche.SetModel SetTheory
 open ConLeche.Semantics (DeclRun DeclIndRunDispatchK DeclDefnRun DeclThmRun DeclOpaqueRun
-  DeclAxiomRun lim DeclQuotRun BasisInstallRun BlockRun)
+  DeclAxiomRun DeclQuotRun BasisInstallRun BlockRun)
 open ConLeche (CheckMode Env Expr Name Level ConstantInfo ConstantVal ReducibilityHint
   Declaration checkDecl checkDeclsPure pureOps ρ₀ σ₀)
 

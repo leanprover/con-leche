@@ -108,9 +108,9 @@ theorem checkBlock_pushes {ops : CheckerOps CheckM} {env env' : Env}
     all_goals exact (Except.ok.inj h).symm
 
 /-- Every member's former was checked fresh at the base. -/
-theorem checkBlockTeles_fresh {mode : CheckMode} {env : Env} {nP : Nat} :
+theorem checkBlockTeles_fresh {cfg : CoreConfig} {env : Env} {nP : Nat} :
     ∀ {mss : List MemberShape} {cvs : List (ConstantVal × Level)},
-      checkBlockTeles (pureOps mode) env nP mss = .ok cvs →
+      checkBlockTeles (pureOps cfg) env nP mss = .ok cvs →
       ∀ ms ∈ mss, env.find? ms.cvT.name = none
   | [], _, _ => fun _ h => nomatch h
   | ms :: rest, cvs, h => by
@@ -150,11 +150,11 @@ theorem targetRecPins_grouping {q : BlockShape} {block : List ConstantInfo}
   all_goals simp_all
 
 /-- The generated family carries the records' names, in order. -/
-theorem genRecCheck_out_names {mode : CheckMode} {fe : FEnv} {p : BlockShape}
+theorem genRecCheck_out_names {cfg : CoreConfig} {fe : FEnv} {p : BlockShape}
     {nestedBit : Bool} {params : List Expr} {tbl : List NestCtorNf} {rd : ClassRead}
     {Ms₀ : List TargetMajor} {block : List ConstantInfo}
     {out : List (ConstantVal × TargetMajor × List Expr)}
-    (h : genRecCheck (pureOps mode) fe p nestedBit params tbl rd Ms₀
+    (h : genRecCheck (pureOps cfg) fe p nestedBit params tbl rd Ms₀
       block = .ok out) :
     out.map (·.1.name) = p.recs.map (·.cvR.name) := by
   obtain ⟨R⟩ := genRecCheck_run h
@@ -653,7 +653,7 @@ theorem DeclsRun.pureRun {cfg : Config} (hv : cfg.mode = .verified)
     {ds : List Declaration} {p q : Nat × FEnv}
     (h : DeclsRun cfg pins none ds p q) :
     p.2 = mkFEnv p.2.env → EnvWF p.2.env →
-      PureRun cfg.allowAxioms pins ds p.2.env q.2.env ∧ q.2 = mkFEnv q.2.env := by
+      PureRun cfg.maxNatSize cfg.allowAxioms pins ds p.2.env q.2.env ∧ q.2 = mkFEnv q.2.env := by
   induction h with
   | nil p => exact fun hfe _ => ⟨.nil _, hfe⟩
   | @cons pd ds p p₁ q hstep rest ih =>
