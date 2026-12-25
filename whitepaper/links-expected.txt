@@ -2510,8 +2510,8 @@
    130  /-- Store one more constant. -/
    131  def add (env : Env) (n : Name) (ci : ConstInfo) : Env := ⟨(n, ci) :: env.consts⟩
 
-== ConLeche/Kernel/Env.lean#L494
-   494  structure Env where
+== ConLeche/Kernel/Env.lean#L511
+   511  structure Env where
 
 == whitepaper/Fragment/Env.lean#L66-L106
     66  inductive ConstKind where
@@ -2556,31 +2556,31 @@
    105    kind : ConstKind
    106    deriving DecidableEq
 
-== ConLeche/Kernel/Env.lean#L321-L344
-   321  inductive ConstantInfo where
-   322    | axiomInfo (val : ConstantVal)
-   323    | defnInfo (val : ConstantVal) (value : Expr) (hint : ReducibilityHint)
-   324    | thmInfo (val : ConstantVal)
-   325    /-- An inductive type former (whnf-stuck) with its capabilities. -/
-   326    | indInfo (val : ConstantVal) (caps : IndCaps)
-   327    /-- A constructor (whnf-stuck; the iota target), with its family's name
-   328    (official's `ConstructorVal.induct`): the head constant of its declared
-   329    type's result, which its install reads off the member it is checked
-   330    against (an environment invariant, `CtorWF`).  The readers that need the
-   331    family (the ι case split, the rescues, η) look it up by this name instead
-   332    of walking the type. -/
-   333    | ctorInfo (val : ConstantVal) (numParams numFields : Nat) (induct : Name)
-   334    /-- A recursor with its iota rules and the record's K flag (official's
-   335    `recursor_val::is_k`, read off the stream's record; the block's job
-   336    checks it).  Only the two sums the
-   337    firing path reads are stored: `majorIdx` (= numParams + numMotives +
-   338    numMinors + numIndices, the major premise's argument position) and
-   339    `rulePrefix` (= numParams + numMotives + numMinors, the length of the
-   340    argument prefix a rule's rhs is applied to).  The individual counts
-   341    are consumed at its check only and are not stored. -/
-   342    | recInfo (val : ConstantVal) (majorIdx rulePrefix : Nat)
-   343        (isK : Bool) (rules : List RecRule)
-   344    deriving DecidableEq, Repr, Inhabited
+== ConLeche/Kernel/Env.lean#L338-L361
+   338  inductive ConstantInfo where
+   339    | axiomInfo (val : ConstantVal)
+   340    | defnInfo (val : ConstantVal) (value : Expr) (hint : ReducibilityHint)
+   341    | thmInfo (val : ConstantVal)
+   342    /-- An inductive type former (whnf-stuck) with its capabilities. -/
+   343    | indInfo (val : ConstantVal) (caps : IndCaps)
+   344    /-- A constructor (whnf-stuck; the iota target), with its family's name
+   345    (official's `ConstructorVal.induct`): the head constant of its declared
+   346    type's result, which its install reads off the member it is checked
+   347    against (an environment invariant, `CtorWF`).  The readers that need the
+   348    family (the ι case split, the rescues, η) look it up by this name instead
+   349    of walking the type. -/
+   350    | ctorInfo (val : ConstantVal) (numParams numFields : Nat) (induct : Name)
+   351    /-- A recursor with its iota rules and the record's K flag (official's
+   352    `recursor_val::is_k`, read off the stream's record; the block's job
+   353    checks it).  Only the two sums the
+   354    firing path reads are stored: `majorIdx` (= numParams + numMotives +
+   355    numMinors + numIndices, the major premise's argument position) and
+   356    `rulePrefix` (= numParams + numMotives + numMinors, the length of the
+   357    argument prefix a rule's rhs is applied to).  The individual counts
+   358    are consumed at its check only and are not stored. -/
+   359    | recInfo (val : ConstantVal) (majorIdx rulePrefix : Nat)
+   360        (isK : Bool) (rules : List RecRule)
+   361    deriving DecidableEq, Repr, Inhabited
 
 == whitepaper/Fragment/Syntax.lean#L35-L36
     35    /-- A constant of the environment at a level instantiation. -/
@@ -3423,16 +3423,16 @@
     80    `numIndices` indices, then the major premise — and its rules. -/
     81    | recursor (numParams numMotives numMinors numIndices : Nat) (rules : List RecRule)
 
-== ConLeche/Kernel/Env.lean#L151-L159
-   151  structure RecRule where
-   152    ctor : Name
-   153    nfields : Nat
-   154    /-- The firing mode (install-computed, parse placeholder `.plain`):
-   155    `.plain` at a member major, `.nested` at an outside one. -/
-   156    fire : RecRuleFire
-   157    rhs : Expr
-   158    deriving DecidableEq, Repr, Inhabited
-   159  
+== ConLeche/Kernel/Env.lean#L168-L176
+   168  structure RecRule where
+   169    ctor : Name
+   170    nfields : Nat
+   171    /-- The firing mode (install-computed, parse placeholder `.plain`):
+   172    `.plain` at a member major, `.nested` at an outside one. -/
+   173    fire : RecRuleFire
+   174    rhs : Expr
+   175    deriving DecidableEq, Repr, Inhabited
+   176  
 
 == whitepaper/Fragment/Env.lean#L55-L62
     55    /-- **The K flag** (Lean's `RecursorVal.k`): the rule
@@ -5316,12 +5316,17 @@
     90      (hrec : (applyAll ds Env.empty).find? recName = some (IndSpec.falseSpec name recName elim).recInfo)
     91      (e : Expr) : ¬ Infer (applyAll ds Env.empty) [] e (.const name []) := by
 
-== ConLeche/Kernel/CheckDecl.lean#L217-L221
-   217  /-- Check a list of declarations in order, starting from the empty
-   218  environment. -/
-   219  def checkDeclsPure (ops : CheckerOps m) (allowAxioms : Bool) (pins : List NatOpPinSet)
-   220      (ds : List Declaration) : m Env :=
-   221    ds.foldlM (checkDecl cfg ops allowAxioms pins) Env.empty
+== ConLeche/Kernel/CheckDecls.lean#L38-L47
+    38  /-- **The check of a file, with a solution's environment or none**: every declaration in order,
+    39  from the empty environment, then the axioms' check where axioms are allowed. -/
+    40  def checkDeclsPureWith (ds : List Declaration) (justify : Option Env) : CheckM Env := do
+    41    let ds := sideRecords justify ds
+    42    let env ← ds.foldlM (checkRecord cfg pins (solutionOf justify ds)) Env.empty
+    43    if cfg.allowAxioms then checkAxiomRule pins ds
+    44    pure env
+    45  
+    46  /-- **The specification of the checker.** -/
+    47  def checkDeclsPure (ds : List Declaration) : CheckM Env := checkDeclsPureWith cfg pins ds none
 
 >>> whitepaper/sections/05-nested.typ
 
@@ -5705,14 +5710,14 @@
    207          (Expr.mkAppN (.const r rlvls) (pvars ++ idx ++ [Expr.mkAppN f xs]))))
    208    pure (closeLams (pre ++ fvs.map g.binder) 0 (Expr.mkAppN (g.slotVar s) (fvs ++ ihs)))
 
-== ConLeche/Kernel/Env.lean#L123-L129
-   123  * `.nested lvls pins` — an auxiliary recursor's rule at an outside
-   124    major (a nested block): the comparands are fixed instantiations,
-   125    the class's levels and parameters the generated recursor type's major
-   126    domain applies the container to (`auxRuleFire`) — `lvls` are levels
-   127    over the recursor's level parameters, `pins` expressions in the
-   128    recursor's rule-prefix context, instantiated at the redex's levels and
-   129    leading arguments.
+== ConLeche/Kernel/Env.lean#L140-L146
+   140  * `.nested lvls pins` — an auxiliary recursor's rule at an outside
+   141    major (a nested block): the comparands are fixed instantiations,
+   142    the class's levels and parameters the generated recursor type's major
+   143    domain applies the container to (`auxRuleFire`) — `lvls` are levels
+   144    over the recursor's level parameters, `pins` expressions in the
+   145    recursor's rule-prefix context, instantiated at the redex's levels and
+   146    leading arguments.
 
 == ConLeche/Kernel/Inductives/RecCheck.lean#L444-L455
    444  /-- **One checked recursor's stored rules, at its major**: `sumRules` at the
@@ -7024,131 +7029,116 @@
    109      (dsS ds : Array Declaration) : Except (CheckError × Nat) Env :=
    110    checkDeclsWith cfg pins ds (some (streamEnv dsS.toList (allowAxioms := cfg.allowAxioms)))
 
-== ConLeche/Verify/CompareInput.lean#L142-L145
-   142  theorem closureConstants_local {dirs : SearchPath} {fs₁ fs₂ : FS}
-   143      (h : FS.AgreeUnder dirs fs₁ fs₂) {roots : Array Name}
-   144      (hr : ∀ r ∈ roots, safeModName r = true) :
-   145      closureConstants (dirs : Roots) fs₁ roots = closureConstants (dirs : Roots) fs₂ roots := by
+== ConLeche/Verify/CompareInput.lean#L143-L146
+   143  theorem closureConstants_local {dirs : SearchPath} {fs₁ fs₂ : FS}
+   144      (h : FS.AgreeUnder dirs fs₁ fs₂) {roots : Array Name}
+   145      (hr : ∀ r ∈ roots, safeModName r = true) :
+   146      closureConstants (dirs : Roots) fs₁ roots = closureConstants (dirs : Roots) fs₂ roots := by
 
-== ConLeche/Cached/Justify.lean#L52-L61
-    52  
-    53  /-- **A definition, theorem or opaque constant whose value uses a hole is the axiom of its
-    54  statement**, where a solution may justify it (`IsModel` reads it so: `Declaration.records` reads
-    55  such a definition, every theorem and every opaque constant by its statement).  A record at a
-    56  built-in axiom's name keeps its own check. -/
-    57  def sideRecord : Declaration → Declaration
-    58    | d@(.defnDecl cv v _) | d@(.thmDecl cv v) | d@(.opaqueDecl cv v) =>
-    59      if !builtinAxiomName cv.name && Expr.mentionsAnyConstC [sorryAxName] v then .axiomDecl cv
-    60      else d
-    61    | d => d
+== ConLeche/Kernel/Justify.lean#L37-L45
+    37  /-- **A definition, theorem or opaque constant whose value uses a hole is the axiom of its
+    38  statement**, where a solution may justify it (`IsModel` reads it so: `Declaration.records` reads
+    39  such a definition, every theorem and every opaque constant by its statement).  A declaration at a
+    40  built-in axiom's name keeps its own check. -/
+    41  def sideRecord : Declaration → Declaration
+    42    | d@(.defnDecl cv v _) | d@(.thmDecl cv v) | d@(.opaqueDecl cv v) =>
+    43      if !builtinAxiomName cv.name && Expr.mentionsAnyConst [sorryAxName] v then .axiomDecl cv
+    44      else d
+    45    | d => d
 
-== ConLeche/Cached/Justify.lean#L69-L75
-    69  /-- **The statement a record offers to a solution**: an axiom's, other than a built-in one (a
-    70  record whose value uses a hole is an axiom by then, `sideRecord`), and not at a name whose
-    71  constant the checker computes with (`computedName`). -/
-    72  def justifiable : Declaration → Option ConstantVal
-    73    | .axiomDecl cv =>
-    74      if builtinAxiomName cv.name || computedName cv.name then none else some cv
-    75    | _ => none
+== ConLeche/Kernel/Justify.lean#L53-L59
+    53  /-- **The statement a declaration offers to a solution**: an axiom's, other than a built-in one (one
+    54  whose value uses a hole is an axiom by then, `sideRecord`), and not at a name whose
+    55  constant the checker computes with (`computedName`). -/
+    56  def justifiable : Declaration → Option ConstantVal
+    57    | .axiomDecl cv =>
+    58      if builtinAxiomName cv.name || computedName cv.name then none else some cv
+    59    | _ => none
 
-== ConLeche/Cached/Justify.lean#L198-L217
-   198  /-- **The check of one record**, with a solution's index `J` or none.  A record that offers a
-   199  statement (`justifiable`) takes the justification route where there is a solution: the
-   200  statement justified (`justifyWhy`), its type checked (`checkConstantValC`), the reserved names'
-   201  check, and its constant installed.  Every other record, and every record without a solution,
-   202  takes its own check (`checkDeclStepC`, to which `allowAxioms` is passed: it frees no axiom a
-   203  solution must justify). -/
-   204  def checkRecordC (mode : CheckMode) (allowAxioms : Bool) (pins : List NatOpPinSet)
-   205      (J : Option Solution) (fe : FEnv) (pd : Declaration) : CheckCM FEnv :=
-   206    match J, justifiable pd with
-   207    | some J, some cv => do
-   208      flushC
-   209      if let some why := justifyWhy J fe cv then
-   210        throw (.invalid s!"{declCLabel pd} is not justified by the solution: {why}")
-   211      checkConstantValC mode fe cv
-   212      unless basisNamesOk pd do
-   213        throw (basisNamesError pd)
-   214      pure (fe.push (.axiomInfo cv))
-   215    | _, _ => checkDeclStepC mode allowAxioms pins fe pd
-   216  
-   217  end ConLeche.Cached
+== ConLeche/Kernel/CheckDecls.lean#L24-L36
+    24  /-- **One declaration's check**, with a solution or none.  One that offers a statement
+    25  (`justifiable`) is, where there is a solution, justified by it: its type is checked, and its
+    26  constant installed as an axiom.  Every other one takes its own check (`checkDecl`). -/
+    27  def checkRecord (S : Option Solution) (env : Env) (d : Declaration) : CheckM Env :=
+    28    match S, justifiable d with
+    29    | some S, some cv => do
+    30      unless S.justifies env cv do
+    31        throw (.invalid s!"{cv.name} is not justified by the solution")
+    32      checkConstantVal (pureOps cfg.toCoreConfig) env cv
+    33      unless basisNamesOk d do
+    34        throw (basisNamesError d)
+    35      pure ⟨.axiomInfo cv :: env.consts, env.tables⟩
+    36    | _, _ => checkDecl cfg.toCoreConfig (pureOps cfg.toCoreConfig) (cfg.installs S) pins env d
 
-== ConLeche/Cached/Justify.lean#L183-L194
-   183  /-- **Is the statement `cv` justified by the solution `J`**, at the input's index `fe`: `none`,
-   184  or why not. -/
-   185  def justifyWhy (J : Solution) (fe : FEnv) (cv : ConstantVal) : Option String :=
-   186    match J.idx.find? cv.name with
-   187    | none => some s!"the solution has no constant {cv.name}"
-   188    | some cS =>
-   189      if !sameCvUpToLevels cv cS.toConstantVal then
-   190        some s!"the solution's {cv.name} has another type"
-   191      else
-   192        match coneGo J fe.find? fe.findTable? (J.idx.idx.size + 1) {} (needsGo {} #[] cv.type).2.toList with
-   193        | none => none
-   194        | some n => some s!"its type reads {n}, which the solution does not declare alike"
+== ConLeche/Kernel/Justify.lean#L138-L145
+   138  /-- **The solution justifies the statement `cv`** at the input's environment `E`: it has a constant
+   139  of the name with this statement, and shares everything the type reads, and what that reads in
+   140  turn. -/
+   141  def Solution.justifies (S : Solution) (E : Env) (cv : ConstantVal) : Bool :=
+   142    match S.env.find? cv.name with
+   143    | none => false
+   144    | some c => sameStatement cv c.toConstantVal &&
+   145        (closeNames (S.follows E) E.consts.length cv.type.needs).all (S.shares E)
 
-== ConLeche/Cached/Justify.lean#L115-L124
-   115  /-- **The input's copy is the solution's**: a copy of it (`copyB`: the same, or at other
-   116  level-parameter names), or a copy of the statement (an axiom of the same name and type) of a
-   117  solution definition, theorem or axiom — but not at a compiler-trust operation's name, whose
-   118  constant the checker computes with and reads only as itself. -/
-   119  def refinesB (ci ci' : ConstantInfo) : Bool :=
-   120    copyB ci' ci ||
-   121      match ci with
-   122      | .axiomInfo _ => ci'.isStmtKind && !reduceOpNames.contains ci'.toConstantVal.name &&
-   123        copyB (.axiomInfo ci'.toConstantVal) ci
-   124      | _ => false
+== ConLeche/Kernel/Justify.lean#L83-L91
+    83  /-- **The input's constant refines the solution's**: a copy of it, or a copy of the statement of a
+    84  solution definition, theorem or axiom, but not at a compiler-trust operation's name, whose
+    85  constant the checker computes with and reads only as itself. -/
+    86  def refines (ci ci' : ConstantInfo) : Bool :=
+    87    copyOf ci' ci ||
+    88      match ci with
+    89      | .axiomInfo _ => ci'.isStmtKind && !reduceOpNames.contains ci'.toConstantVal.name &&
+    90        copyOf (.axiomInfo ci'.toConstantVal) ci
+    91      | _ => false
 
-== ConLeche/Cached/Justify.lean#L146-L160
-   146  /-- **What the justification follows from a constant**: its laws' names (`NeedsSt.const`), a
-   147  type former's constructors and its block's recursors (`T.rec` at every member, the names
-   148  `blockRecNameSetOk` gives them), the names of its projection table, and its record's mates
-   149  (`recordMates`).  So a block is shared whole or not at all. -/
-   150  def entryNeeds (mates : Std.HashMap Name (Array Name)) (findT : Name → Option ProjTable)
-   151      (ci : ConstantInfo) : Array Name :=
-   152    let x := NeedsSt.const ({}, #[]) ci
-   153    let x := match ci with
-   154      | .indInfo _ caps => x.names (caps.ctors ++ caps.all.map (fun m : Name => m.str "rec"))
-   155      | _ => x
-   156    let x := x.names (mates.getD ci.toConstantVal.name #[]).toList
-   157    match findT ci.toConstantVal.name with
-   158    | some t => (x.table t).2
-   159    | none => x.2
-   160  
+== ConLeche/Kernel/Justify.lean#L111-L123
+   111  /-- **What the justification follows from a constant**: what its laws read, a type former's
+   112  constructors and its block's recursors (`T.rec` at every member), its mates in the input, and
+   113  what its projection table reads.  So a block is shared whole or not at all. -/
+   114  def Solution.entryNeeds (S : Solution) (findT : Name → Option ProjTable) (ci : ConstantInfo) :
+   115      List Name :=
+   116    ci.needs ++
+   117      (match ci with
+   118        | .indInfo _ caps => caps.ctors ++ caps.all.map (·.str "rec")
+   119        | _ => []) ++
+   120      S.mates ci.toConstantVal.name ++
+   121      (match findT ci.toConstantVal.name with
+   122        | some t => t.needs
+   123        | none => [])
 
-== ConLeche/Model/Solution.lean#L18-L27
-    18  /-!
-    19  # A stream checked with a solution has a model
-    20  
-    21  The solution's accepted fold carries a covered model with every proof the point
-    22  (`pureRun_model`); renamed to the input's level-parameter names (`renEnv`), the same values are a
-    23  model of the renamed solution (`EnvModel.copyStmt`, `ProofLeaves.copies`).  The input's fold with
-    24  the solution then carries a model (`sideFold`), and the records the fold checked have a model
-    25  (`isModel_of_envModelS'`), which is a model of the input (`isModel_sideRecords`).  The step of an inductive block is the inductive tier's contract
-    26  (`IndTier`, `Model/Fold.lean`), here `indTier` (`Model/IndTier.lean`).
-    27  -/
+== ConLeche/Model/Solution.lean#L19-L28
+    19  /-!
+    20  # A stream checked with a solution has a model
+    21  
+    22  The solution's accepted fold carries a covered model with every proof the point
+    23  (`pureRun_model`); renamed to the input's level-parameter names (`renEnv`), the same values are a
+    24  model of the renamed solution (`EnvModel.copyStmt`, `ProofLeaves.copies`).  The input's fold with
+    25  the solution then carries a model (`sideFold`), and the records the fold checked have a model
+    26  (`isModel_of_envModelS'`), which is a model of the input (`isModel_sideRecords`).  The step of an inductive block is the inductive tier's contract
+    27  (`IndTier`, `Model/Fold.lean`), here `indTier` (`Model/IndTier.lean`).
+    28  -/
 
-== ConLeche/Model/Solution/Fold.lean#L16-L24
-    16  /-!
-    17  # The input's fold, with a solution
-    18  
-    19  The input's accepted fold with the solution `JS` carries a covered model whose values on every
-    20  shared name (`Shared`) are the renamed solution model's: a record whose names are shared takes
-    21  the solution's values (`sharedStep`), a justified axiom the solution's value (`justStep`), any other
-    22  record its own step (`declStepS`).  A record has all its names shared or none: its names
-    23  are each other's mates (`recordMates`), and the justification's cone follows a name's mates.
-    24  -/
+== ConLeche/Model/Solution/Fold.lean#L17-L25
+    17  /-!
+    18  # The input's fold, with a solution
+    19  
+    20  The input's accepted fold with the solution `JS` carries a covered model whose values on every
+    21  shared name (`Shared`) are the renamed solution model's: a record whose names are shared takes
+    22  the solution's values (`sharedStep`), a justified axiom the solution's value (`justStep`), any other
+    23  record its own step (`declStepS`).  A record has all its names shared or none: its names
+    24  are each other's mates (`Solution.mates`), and the justification's cone follows a name's mates.
+    25  -/
 
-== ConLeche/Model/Solution.lean#L133-L141
-   133  /-- **A challenge stream accepted with its axioms justified by an accepted solution stream has
-   134  a model in every set theory**. -/
-   135  theorem solution_model_exists (V : Type w) [SetTheory V]
-   136      (cfg : Cached.Config) (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
-   137      (pins : List NatOpPinSet)
-   138      (dsS ds : Array Declaration)
-   139      (solution : (checkDecls cfg pins dsS).isOk)
-   140      (challenge : (checkChallenge cfg pins dsS ds).isOk) :
-   141      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) :=
+== ConLeche/Model/Solution.lean#L130-L138
+   130  /-- **A challenge stream accepted with its axioms justified by an accepted solution stream has
+   131  a model in every set theory**. -/
+   132  theorem solution_model_exists (V : Type w) [SetTheory V]
+   133      (cfg : Cached.Config) (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
+   134      (pins : List NatOpPinSet)
+   135      (dsS ds : Array Declaration)
+   136      (solution : (checkDecls cfg pins dsS).isOk)
+   137      (challenge : (checkChallenge cfg pins dsS ds).isOk) :
+   138      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) :=
 
 == ConLeche/MainTheorem.lean#L62-L67
     62  /-- **An accepted comparison's challenge file has a model**: an exit 0 of `--compare -- <c> <s>`
@@ -7249,7 +7239,7 @@
    237      let ci? := (declConstants e allowAxioms).find? (·.toConstantVal.name == n)
    238      match copyStmt? d, d, ci? with
    239      | some cv, _, some ci =>
-   240        if Cached.sameCvUpToLevels cv ci.toConstantVal then .ok ()
+   240        if Cached.sameStatementC cv ci.toConstantVal then .ok ()
    241        else .error (.invalid s!"{n}: the constant of {h} is not of the statement of {m}'s \
    242          {recKind d}")
    243      | none, .defnDecl cv v hint, some ci =>
@@ -7576,8 +7566,8 @@
 
 == ConLeche/Verify/Cached/StreamIndex.lean#L531-L537
    531  theorem checkDecls_of_jobs {ds : Array Declaration} {justify : Option Env}
-   532      (hds : sideRecords justify ds = ds)
-   533      (h : ∀ k (hk : k < ds.size), recordJob cfg pins (solutionOf justify ds)
+   532      (hds : sideRecordsC justify ds = ds)
+   533      (h : ∀ k (hk : k < ds.size), recordJob cfg pins (solutionOfC justify ds)
    534        (buildIndex (cfg.installs justify) ds).freeze k ds[k] = .ok ())
    535      (hr : axiomRule cfg pins ds = .ok ()) :
    536      checkDeclsWith cfg pins ds justify =
@@ -7745,11 +7735,11 @@
     14  cached and pure sides are *the same terms*, so the value relation is
     15  equality.
 
-== ConLeche/Verify/Cached/MainC.lean#L53-L56
-    53  /-- **Acceptance**: what the fold accepts carries the model. -/
-    54  theorem checkDecls_sound (ha : cfg.allowAxioms = false) {ds : Array Declaration} {env' : Env}
-    55      (h : checkDecls cfg pins ds = .ok env') :
-    56      Nonempty (EnvModel V env') :=
+== ConLeche/Verify/Cached/MainC.lean#L46-L49
+    46  /-- **Acceptance**: what the fold accepts carries the model. -/
+    47  theorem checkDecls_sound (ha : cfg.allowAxioms = false) {ds : Array Declaration} {env' : Env}
+    48      (h : checkDecls cfg pins ds = .ok env') :
+    49      Nonempty (EnvModel V env') :=
 
 == ConLeche/Modular.lean#L219-L237
    219  structure ImportOk (lim : Nat) (pins : List NatOpPinSet) (dev : Nat → Module) (i : Nat) : Prop where

@@ -282,7 +282,7 @@ takes the constructor's levels and parameters to be the recursor's
 own. At a container class they are not: $ListCons$ in the class
 $List thick (Tree thick alpha)$ has the parameter $Tree thick alpha$,
 not the recursor's $alpha$, and $List$'s level names, not $Tree$'s. So
-#src("ConLeche/Kernel/Env.lean", 123, 129)[each rule of a recursor at a container class stores the instantiation],
+#src("ConLeche/Kernel/Env.lean", 140, 146)[each rule of a recursor at a container class stores the instantiation],
 that is, the class's levels and parameters as terms in the recursor's
 level parameters and parameters
 (#src("ConLeche/Kernel/Inductives/RecCheck.lean", 444, 455)[the stored rules at a container class]).

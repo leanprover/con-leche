@@ -587,7 +587,7 @@ not allow axioms, and for every pin list, so consistency does not depend
 on them:
 
 * `cfg` is the checker's configuration
-  ([`Config`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Config.lean#L22-L29)):
+  ([`Config`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Config.lean#L22-L25)):
   the pure checker's configuration
   ([`CheckConfig`](./ConLeche/Kernel/Env.lean)) and `loopPartialEval`,
   whether loops are partially evaluated (§3). A `CheckConfig` has the
@@ -621,7 +621,7 @@ For two lean4export files,
 says that if `--compare -- <c> <s>` can exit 0, the run read the file
 `c`, the file parses, and its records have a model. The corresponding
 theorem for the checking functions is
-[`solution_model_exists`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Solution.lean#L135-L141):
+[`solution_model_exists`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Solution.lean#L132-L138):
 if `checkDecls` accepts the solution's records, and
 [`checkChallenge`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Decls.lean#L108-L110)
 accepts the challenge's records with them, the challenge's records
@@ -731,7 +731,7 @@ assigned by the module from which it reads that name.
 
 The theorems use Lean's three standard axioms, `propext`,
 `Classical.choice` and `Quot.sound`, and no other. The
-[axiom pin in `tests/ConLecheTests/Axioms.lean`](https://github.com/leanprover/con-leche/blob/master/tests/ConLecheTests/Axioms.lean#L138-L142)
+[axiom pin in `tests/ConLecheTests/Axioms.lean`](https://github.com/leanprover/con-leche/blob/master/tests/ConLecheTests/Axioms.lean#L140-L144)
 checks this with `#print axioms` guards under `lake test` (§8).
 
 ## 2. From the binary to the theorem
@@ -839,7 +839,7 @@ The proof connects the executable checker to the model in stages:
   `ConLeche/Kernel/`.
 * The model proof carries its environment invariant along the run
   ([`pureRun_model`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Fold.lean#L1006-L1009)).
-  In particular, [`checkDecls_sound`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/MainC.lean#L54-L56)
+  In particular, [`checkDecls_sound`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/MainC.lean#L47-L49)
   gives a model for an environment accepted in verified mode, without
   `--allow-axioms`.
 * `ConLeche/Semantics/` proves the laws of the evaluation over the
@@ -1749,7 +1749,7 @@ it if needed, then run `tests/overview-links.sh --update`.
 
 ## 13. What the environment stores beyond Lean's
 
-The checker's [`Env`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L494-L497)
+The checker's [`Env`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L511-L514)
 stores constants and projection tables derived from declarations. Some stored
 information corresponds to Lean's environment; other information is computed
 from the declarations to support checking.
@@ -1758,8 +1758,8 @@ from the declarations to support checking.
 
 The environment records information about inductive families, constructors
 and recursors alongside their types
-([`IndCaps`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L220-L255) and
-[`ConstantInfo`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L321-L343)).
+([`IndCaps`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L237-L272) and
+[`ConstantInfo`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L338-L360)).
 
 | Entry | Stored information |
 |---|---|
@@ -1767,16 +1767,16 @@ and recursors alongside their types
 | Constructor | Its family name and its parameter and field counts. |
 | Recursor | Its major premise's argument position, the length of the argument prefix used by its rules, its K flag and its rules. |
 
-A [`RecRule`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L151-L157)
+A [`RecRule`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L168-L174)
 stores the constructor, field count and right-hand side, as Lean's rule does.
-It also stores a [firing mode](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L135-L138): ordinary, nested, or the level instantiation used
+It also stores a [firing mode](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L152-L155): ordinary, nested, or the level instantiation used
 by a quotient eliminator. The installer derives the mode for inductive rules
 from the recursor declaration
 ([`recFire`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Install.lean#L38-L50)).
 
 ### Projection tables
 
-A [`ProjTable`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L285-L296)
+A [`ProjTable`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L302-L313)
 stores the constructor and the result-type body of each field projection of a
 structure-like member, or, where the record declares flags, of a member with
 `hasProjections`. The installer derives the table from the constructor type

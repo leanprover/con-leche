@@ -8,12 +8,11 @@ public import ConLeche.Cached.AxiomRule
 /-!
 # The declaration fold
 
-`checkDecls cfg pins ds` is the verified implementation: the pure fold the main theorem and
-main corollary are stated about (`ConLeche/MainTheorem.lean`).  At each position it checks the
-record (`checkDeclStepC`, from a fresh memo state: nothing but the index crosses from one record to
-the next), and what the record adds to the index is a function of the record and of whether axioms
-are allowed (`declConstants`, `declTables`, `ConLeche/Kernel/Install.lean`;
-`checkDeclStepC_pushes`).
+`checkDecls cfg pins ds` is the checker the binary runs; its specification is `checkDeclsPure`
+(`checkDecls_iff`, `ConLeche/Verify/Cached/DeclsComplete.lean`).  It checks each record
+(`checkDeclStepC`, from a fresh memo state: only the index crosses from one record to the next);
+what a record adds to the index is a function of the record and of whether axioms are allowed
+(`declConstants`, `declTables`, `ConLeche/Kernel/Install.lean`; `checkDeclStepC_pushes`).
 
 The binary's driver (`ConLeche/Driver/*`) builds the index of the whole stream first and runs the
 checks in any order, each at the view of its position (`ConLeche/Cached/StreamIndex.lean`); that
