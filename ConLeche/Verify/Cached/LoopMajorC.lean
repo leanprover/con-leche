@@ -927,6 +927,60 @@ theorem viewOK_closed {P : Expr → Prop} {v : MajorView} (hOK : v.OK env)
   | ctor m => exact ⟨hOK, hok, h rfl⟩
   | stuck => trivial
 
+theorem majorView_unspec {S : Array SpecRec} {v : MajorView} (hOK : v.OK env) (hok : SpecOK S v.expr 0)
+    (hc : v.isCtor = true) : isCtorApp env (unspec S v.expr) = true ∧
+      (unspec S v.expr).isNatSuccApp = v.expr.isNatSuccApp := by
+  cases v with
+  | ctor m => exact hOK.unspec hok
+  | stuck => exact nomatch hc
+
+/-- What a closed major premise is rescued to before it is head-normalised. -/
+theorem firstView_run (ih : SSimCSound (.verified lim) eager env r₀) {major : Expr} {v₁ : MajorView}
+    {s s₁ : CState} (hs : CSOK (.verified lim) eager env s) (he : LTm s.loops.specs d major)
+    (hop : isOpen major = false)
+    (h₁ : (if (ctorViewC (mkFEnv env) major).isCtor || (!false && majorFirst env rules) then
+        pure (ctorViewC (mkFEnv env) major)
+      else rescueInLoopI .verified (mkFEnv env) r₀ d n false rules major : CheckCM MajorView) s = .ok (v₁, s₁)) :
+    LStep (.verified lim) eager env s s₁ ∧ v₁.OK env ∧ LTm s₁.loops.specs d v₁.expr ∧
+      v₁.expr.looseBVarsBounded 0 = true ∧
+      majorToCtor (.verified lim) (pureFns (.verified lim) eager env) env d n false rules
+        (unspec s.loops.specs major) = .ok (unspec s₁.loops.specs v₁.expr) := by
+  have hvx := ctorViewC_expr (mkFEnv env) major
+  have hOK₀ := ctorViewC_OK (env := env) major
+  split at h₁
+  · rename_i hg
+    obtain ⟨rfl, rfl⟩ := run_pure.mp h₁
+    refine ⟨.refl hs, hOK₀, by rw [hvx]; exact he, by rw [hvx]; exact isOpen_false.mp hop, ?_⟩
+    rw [hvx]
+    simp only [Bool.or_eq_true, Bool.and_eq_true] at hg
+    rcases hg with hg | hg
+    · obtain ⟨cj, usj, cvj, nP, nF, T, hv, hOK⟩ := ctorViewC_isCtor hg
+      exact majorToCtor_of_ctor (hOK.unspec he.ok).1
+    · exact majorToCtor_first hg.2
+  · obtain ⟨hst, hOK, hl, hb, hp⟩ := rescueInLoop_run ih hs he h₁
+    exact ⟨hst, hOK, hl, hb (isOpen_false.mp hop), hp⟩
+
+/-- Whether a closed major premise is a proof. -/
+theorem isProofInLoop_run (ih : SSimCSound (.verified lim) eager env r₀) {v₁ : MajorView} {b : Bool}
+    {s₁ s₂ : CState} (hs₁ : CSOK (.verified lim) eager env s₁) (hl₁ : LTm s₁.loops.specs d v₁.expr)
+    (h₂ : (if (!false && majorFirst env rules) = true then pure false else do
+        let out ← unspecM v₁.expr
+        outsideM (majorIsProofI (mkFEnv env) r₀ d rules out) : CheckCM Bool) s₁ = .ok (b, s₂)) :
+    LStep (.verified lim) eager env s₁ s₂ ∧ majorIsProof (pureFns (.verified lim) eager env) env d rules
+        (unspec s₁.loops.specs v₁.expr) = .ok b ∧ (b = true → majorFirst env rules = false) := by
+  split at h₂
+  · rename_i hf
+    obtain ⟨rfl, rfl⟩ := run_pure.mp h₂
+    simp only [Bool.and_eq_true] at hf
+    exact ⟨.refl hs₁, majorIsProof_first hf.2, fun h => nomatch h⟩
+  · rename_i hf
+    obtain ⟨out, s₃, h₃, h₂⟩ := run_bind.mp h₂
+    obtain ⟨rfl, hs₃, ho⟩ := unspecM_run hs₁ hl₁.ok h₃
+    obtain ⟨hst, -, hp⟩ := outsideM_run (Q := fun b => majorIsProof (pureFns (.verified lim) eager env) env d
+        rules (unspec s₁.loops.specs v₁.expr) = .ok b) hs₃
+      (fun s₁ v s₂ hs hr => run_sound (majorIsProofC_spec ih hs hl₁.ws) hr) h₂
+    exact ⟨(LStep.of_out hs₃ ho).trans hst, hp, fun _ => by simpa using hf⟩
+
 /-- **The preparation of a major premise inside `whnf`'s loop.** -/
 theorem prepareInLoop_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager env r₀)
     (il : LSim lim eager env r₀) {major : Expr} {v : MajorView} {s s' : CState}
@@ -1040,32 +1094,11 @@ theorem prepareInLoop_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) ea
     obtain rfl : isK = false := by simpa using hk
     -- the rescue of the premise as it is
     obtain ⟨v₁, s₁, h₁, h⟩ := run_bind.mp h
-    have key : LStep (.verified lim) eager env s s₁ ∧ v₁.OK env ∧ LTm s₁.loops.specs d v₁.expr ∧
-        v₁.expr.looseBVarsBounded 0 = true ∧
-        majorToCtor (.verified lim) (pureFns (.verified lim) eager env) env d n false rules
-          (unspec s.loops.specs major) = .ok (unspec s₁.loops.specs v₁.expr) := by
-      split at h₁
-      · rename_i hg
-        obtain ⟨rfl, rfl⟩ := run_pure.mp h₁
-        refine ⟨.refl hs, hOK₀, by rw [hvx]; exact he, by rw [hvx]; exact isOpen_false.mp hop, ?_⟩
-        rw [hvx]
-        simp only [Bool.or_eq_true, Bool.and_eq_true] at hg
-        rcases hg with hg | hg
-        · obtain ⟨cj, usj, cvj, nP, nF, T, hv, hOK⟩ := ctorViewC_isCtor hg
-          exact majorToCtor_of_ctor (hOK.unspec he.ok).1
-        · exact majorToCtor_first hg.2
-      · obtain ⟨hst, hOK, hl, hb, hp⟩ := rescueInLoop_run ih hs he h₁
-        exact ⟨hst, hOK, hl, hb (isOpen_false.mp hop), hp⟩
+    have key := firstView_run ih hs he hop h₁
     obtain ⟨hst₁, hOK₁, hl₁, hb₁, hp₁⟩ := key
     obtain ⟨p₁, p₂, p₃⟩ := prepareMajor_steps hp₁
     -- what a view is, unfolded
-    have hview : ∀ {S : Array SpecRec} {v : MajorView}, v.OK env → SpecOK S v.expr 0 → v.isCtor = true →
-        isCtorApp env (unspec S v.expr) = true ∧
-          (unspec S v.expr).isNatSuccApp = v.expr.isNatSuccApp := by
-      intro S v hOK hok hc
-      cases v with
-      | ctor m => exact hOK.unspec hok
-      | stuck => exact nomatch hc
+    have hview := @majorView_unspec env
     split at h
     · -- a constructor application, not of `Nat.succ`
       rename_i hg
@@ -1078,20 +1111,7 @@ theorem prepareInLoop_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) ea
       rw [ht] at this; simp [isNatSuccApp] at this
     rename_i hng₁
     obtain ⟨b, s₂, h₂, h⟩ := run_bind.mp h
-    have key₂ : LStep (.verified lim) eager env s₁ s₂ ∧ majorIsProof (pureFns (.verified lim) eager env) env d rules
-        (unspec s₁.loops.specs v₁.expr) = .ok b ∧ (b = true → majorFirst env rules = false) := by
-      split at h₂
-      · rename_i hf
-        obtain ⟨rfl, rfl⟩ := run_pure.mp h₂
-        simp only [Bool.and_eq_true] at hf
-        exact ⟨.refl hst₁.ok, majorIsProof_first hf.2, fun h => nomatch h⟩
-      · rename_i hf
-        obtain ⟨out, s₃, h₃, h₂⟩ := run_bind.mp h₂
-        obtain ⟨rfl, hs₃, ho⟩ := unspecM_run hst₁.ok hl₁.ok h₃
-        obtain ⟨hst, -, hp⟩ := outsideM_run (Q := fun b => majorIsProof (pureFns (.verified lim) eager env) env d
-            rules (unspec s₁.loops.specs v₁.expr) = .ok b) hs₃
-          (fun s₁ v s₂ hs hr => run_sound (majorIsProofC_spec ih hs hl₁.ws) hr) h₂
-        exact ⟨(LStep.of_out hs₃ ho).trans hst, hp, fun _ => by simpa using hf⟩
+    have key₂ := isProofInLoop_run ih hst₁.ok hl₁ h₂
     obtain ⟨hst₂, hprf, hb⟩ := key₂
     have hst₁₂ := hst₁.trans hst₂
     have hun : unspec s₂.loops.specs v₁.expr = unspec s₁.loops.specs v₁.expr :=
