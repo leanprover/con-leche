@@ -31,8 +31,10 @@ statement follows are those of `CLAUDE.md`'s "The cached simulation
 proofs".
 
 1. **Triples are statements about runs** (§1).  A walk is the triple
-   `⦃fun s => s = s₀⦄ c ⦃fun v s' => CSOK mode eager env s' ∧ p = .ok v ∧ W v; ⊤⦄`:
-   partial correctness, the exception post `⊤`.  `triple_iff_run` reads
+   `⦃fun s => s = s₀⦄ c ⦃fun v s' => CSOK mode eager env s' ∧ p = .ok v ∧ W v; FailsOnly Tot⦄`
+   over a record `G` of pure entry points, under `Tot → Answers p`: where `Tot` does not hold
+   it is partial correctness (the exception post `⊤`, `failsOnly_false`), where it does the
+   cached run fails nowhere the pure side answers (completeness).  `triple_iff_run` reads
    it as "every successful run from `s₀` …", which is what the run-level
    consumers (the knot's `SimC`, the install and driver theorems) take.
    An operation that cannot throw has the exception post `⊥`, and
@@ -91,6 +93,14 @@ theorem run_spec {β : Type} {s₀ s' : CState} {c : CheckCM β} {Q : β → CSt
   have := h.1 s₀ rfl
   rw [StateT.wp_apply_eq, StateT.run, hr, Except.wp_apply_eq, Lean.Order.pushExcept_ok] at this
   exact this
+
+/-- A walk at the simulation (`Tot := False`) is a statement about the successful runs
+(`triple_sound`), with nothing to say of the pure side's answering. -/
+theorem run_sound {β : Type} {P : Prop} {s₀ s' : CState} {c : CheckCM β} {Q : β → CState → Prop}
+    {E : CheckError → Prop} {v : β}
+    (h : (False → P) → ⦃fun s => s = s₀⦄ c ⦃fun v s' => Q v s'; E⦄)
+    (hr : c s₀ = .ok (v, s')) : Q v s' :=
+  run_spec (h False.elim) hr
 
 /-- A partial-correctness triple from a fixed initial state is a
 statement about the successful runs. -/
@@ -189,6 +199,11 @@ theorem failsOnly_false : FailsOnly False = ⊤ := by
 theorem triple_sound {β : Type} {s₀ : CState} {c : CheckCM β} {Q : β → CState → Prop}
     (h : ⦃fun s => s = s₀⦄ c ⦃fun v s' => Q v s'; FailsOnly False⦄) :
     ⦃fun s => s = s₀⦄ c ⦃fun v s' => Q v s'; ⊤⦄ := failsOnly_false ▸ h
+
+/-- The converse of `triple_sound`. -/
+theorem triple_of_top {β : Type} {s₀ : CState} {c : CheckCM β} {Q : β → CState → Prop}
+    (h : ⦃fun s => s = s₀⦄ c ⦃fun v s' => Q v s'; ⊤⦄) :
+    ⦃fun s => s = s₀⦄ c ⦃fun v s' => Q v s'; FailsOnly False⦄ := failsOnly_false ▸ h
 
 /-! ## 3. The triple forms of `SimC` -/
 

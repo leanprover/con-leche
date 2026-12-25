@@ -109,7 +109,7 @@ theorem LTm.closed {l : LoopState} (hl : LoopOK (.verified lim) eager env l) {e 
 
 /-- **The ι step inside `whnf`'s loop**: the reduct for the redex, the arguments up to the major
 premise. -/
-theorem iotaInLoop_run (henv : EnvWF env) (ih : SSimC (.verified lim) eager env r₀)
+theorem iotaInLoop_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager env r₀)
     (il : LSim lim eager env r₀)
     {c : Name} {us : List Level} {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
     (hc : env.find? c = some (.recInfo cv mI rP isK rules)) (hus : us.length = cv.levelParams.length)
@@ -253,7 +253,7 @@ theorem iotaInLoop_run (henv : EnvWF env) (ih : SSimC (.verified lim) eager env 
       obtain ⟨hst₃, -, hi, hw⟩ := outsideM_run (Q := fun o =>
           iotaRec (.verified lim) (pureFns (.verified lim) eager env) env d (unspec s₁.loops.specs
             (mkAppN (.const c us) (args.toList.take (mI + 1)))) = .ok o ∧ OptWS d o) hs₂
-        (fun s₁ v s₂ hs hr => run_spec (iotaRecAtC_spec ih henv hs he₁.ws) hr) h
+        (fun s₁ v s₂ hs hr => run_sound (iotaRecAtC_spec ih henv hs he₁.ws) hr) h
       have hst₂₃ := (LStep.of_out hs₂ hout).trans hst₃
       have hst := hst₁.trans hst₂₃
       refine ⟨hst, ?_⟩

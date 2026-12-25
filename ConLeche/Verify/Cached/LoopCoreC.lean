@@ -250,7 +250,7 @@ structure TryOK (lim : Nat) (eager : Bool) (env : Env) (e : Expr) (o : Option Ex
   full : ¬ Hot s' → full
 
 /-- The ι step at the redex `e₀ = c.{us} args[:mI + 1]`. -/
-theorem iotaAt_run (henv : EnvWF env) (ih : SSimC (.verified lim) eager env r₀) (il : LSim lim eager env r₀)
+theorem iotaAt_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager env r₀) (il : LSim lim eager env r₀)
     {c : Name} {us : List Level} {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
     (hc : env.find? c = some (.recInfo cv mI rP isK rules)) (hus : us.length = cv.levelParams.length)
     {args : Array Expr} (hk : mI + 1 ≤ args.size) {o : Option Expr} {s s' : CState}
@@ -273,7 +273,7 @@ theorem iotaAt_run (henv : EnvWF env) (ih : SSimC (.verified lim) eager env r₀
     have hnh : ¬ Hot s := fun h => hbf (hb.mpr h)
     have ho : isOpen (mkAppN (.const c us) args.toList) = false := hh.resolve_left hnh
     obtain ⟨-, hargs⟩ := he.mkAppN_inv (e := .const c us) trivial
-    obtain ⟨hs', hi, hw⟩ := run_spec (iotaRecC_spec ih henv hs hc hus hk
+    obtain ⟨hs', hi, hw⟩ := run_sound (iotaRecC_spec ih henv hs hc hus hk
       (fun a ha => by have := (hargs a ha).ws; rwa [unspec_cold hnh] at this) rfl) h
     have hst := LStep.of_cold hnh hs'
     refine ⟨hst, ?_, fun _ => ?_⟩
@@ -299,7 +299,7 @@ structure StepOK (lim : Nat) (eager : Bool) (env : Env) (e : Expr) (r : WhnfStep
 
 /-- The two attempts at the ι step of the redex at the front of the spine `c.{us} args`: the loop's
 own, then the recursor's. -/
-theorem iotaBoth_run (henv : EnvWF env) (ih : SSimC (.verified lim) eager env r₀) (il : LSim lim eager env r₀)
+theorem iotaBoth_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager env r₀) (il : LSim lim eager env r₀)
     {c : Name} {us : List Level} {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
     (hc : env.find? c = some (.recInfo cv mI rP isK rules)) (hus : us.length = cv.levelParams.length)
     {pre args : Array Expr} {rest pn : List Expr} (hpn : rP ≤ mI → pn = args.toList.take rP) (hpre : args.toList.take (mI + 1) = pre.toList.take (mI + 1))
@@ -378,7 +378,7 @@ theorem StepOK.done {e : Expr} {s : CState} {full : Prop} (hs : CSOK (.verified 
   ⟨.of (.refl hs) he he (.refl _), fun _ => hf⟩
 
 /-- **The argument loop.** -/
-theorem whnfApp_run (henv : EnvWF env) (ih : SSimC (.verified lim) eager env r₀) (il : LSim lim eager env r₀)
+theorem whnfApp_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager env r₀) (il : LSim lim eager env r₀)
     {opn : Bool} {args : Array Expr} (hcl : opn = false → ∀ a ∈ args.toList, a.looseBVarsBounded 0 = true) :
     ∀ (n i : Nat) (v : Expr) {r : WhnfStep} {s s' : CState}, args.size - i = n →
     CSOK (.verified lim) eager env s → InLoop s (mkAppN v (args.toList.drop i)) → SpecOK s.loops.specs v 0 →
@@ -572,7 +572,7 @@ theorem LRes.of_core_cold (henv : EnvWF env) {e v : Expr} {s s' : CState} (hn : 
   rw [unspec_cold hn, unspec_WScoped hw]
   exact .of_core_at henv (isOpen_false.mp ho) hb hwe hws h
 
-theorem whnfStuck_run (henv : EnvWF env) (ih : SSimC (.verified lim) eager env r₀)
+theorem whnfStuck_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager env r₀)
     (il : LSim lim eager env r₀)
     {e : Expr} {r : WhnfStep} {s s' : CState} (hs : CSOK (.verified lim) eager env s) (hh : InLoop s e)
     (he : LTm s.loops.specs d e)
@@ -801,7 +801,7 @@ theorem foldHead_run {h : Expr} {o : Option Expr} {s s' : CState} (hs : CSOK (.v
     exact .of hst hok hx₁ (by rw [hx₂]; exact .refl _)
   | _ => obtain ⟨rfl, rfl⟩ := run_pure.mp hr; exact ⟨.refl hs, fun _ h => nomatch h⟩
 
-theorem whnfCoreStep_run (henv : EnvWF env) (ih : SSimC (.verified lim) eager env r₀)
+theorem whnfCoreStep_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager env r₀)
     (il : LSim lim eager env r₀)
     {e : Expr} {r : WhnfStep} {s s' : CState} (hs : CSOK (.verified lim) eager env s) (hh : InLoop s e)
     (he : LTm s.loops.specs d e)
@@ -942,7 +942,7 @@ theorem whnfCoreStep_run (henv : EnvWF env) (ih : SSimC (.verified lim) eager en
         have := isOpen_false.mp ho; simpa [looseBVarsBounded] using this
       obtain ⟨c, s₁, h₁, h⟩ := run_bind.mp h
       have h₁' : r₀.whnf d pe s = .ok (c, s₁) := h₁
-      obtain ⟨hs₁, hc, hwc⟩ := run_spec (ih.whnf_spec hs hwp) h₁'
+      obtain ⟨hs₁, hc, hwc⟩ := run_sound (ih.whnf hs hwp) h₁'
       rw [whnf_def] at hc
       rw [reduceProjCoreF_eq (cfg := .verified lim)] at h
       cases hm : reduceProjCore (.verified lim) env sn i c with
@@ -1114,7 +1114,7 @@ theorem storeChain_run {pend pendC : List Expr} {v : Expr} {u : Unit} {s s' : CS
   exact ⟨⟨hs.setLoops h₁, by show SpecsLe _ _; rw [h₂]; exact .refl _, fun _ => h₃⟩, h₂⟩
 
 /-- **`whnfCore`'s loop inside `whnf`'s.** -/
-theorem whnfCoreLoop_run (henv : EnvWF env) (ih : SSimC (.verified lim) eager env r₀)
+theorem whnfCoreLoop_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager env r₀)
     (il : LSim lim eager env r₀) :
     ∀ (pend pendC : List Expr) (e : Expr) {v : Expr} {s s' : CState},
     CSOK (.verified lim) eager env s → InLoop s e → LTm s.loops.specs d e →
@@ -1258,7 +1258,7 @@ theorem whnfCoreLoop_run (henv : EnvWF env) (ih : SSimC (.verified lim) eager en
         exact ⟨hn₀, run_bind.mpr ⟨none, s, hcold hn₀, run_bind.mpr ⟨.cont w, s₁, hS.full hn₁, h₆⟩⟩⟩
 
 /-- **`whnfCore` inside `whnf`'s loop.** -/
-theorem whnfCoreLoops_run (henv : EnvWF env) (ih : SSimC (.verified lim) eager env r₀)
+theorem whnfCoreLoops_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager env r₀)
     (il : LSim lim eager env r₀)
     {e v : Expr} {s s' : CState} (hs : CSOK (.verified lim) eager env s) (hh : InLoop s e)
     (he : LTm s.loops.specs d e)

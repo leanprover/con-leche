@@ -12,15 +12,15 @@ public section
 
 Per-helper simulation walks: each cached twin
 (`ConLeche/Cached/CoreC.lean`) simulates its `Expr` original at the
-pure record on well-scoped inputs, stated as a `Std.WP` triple whose
+pure record `G` on well-scoped inputs (completeness at `Tot := True`, the simulation at `Tot := False`), stated as a `Std.WP` triple whose
 post names the cached value as the pure answer (`p = .ok v`) and proved by
 `vcgen` and `grind` (`ConLeche/Verify/Cached/Grind.lean`).  The list
 loops (`defEqListC_spec`, `iotaCertsFullCAux_spec`) recurse one
 `sym … => vcgen … <;> finish` per list arm, the induction hypothesis a
 term in `vcgen`'s list.
 
-The module also declares the knot's hypothesis `SSimC` and, after it,
-the triple forms of its fields, with the `grind` vocabulary the walks of
+The module also declares the knot's hypothesis `SSimC` (its fields are the walks' form, so
+`vcgen` takes them as they are) and, after it, the `grind` vocabulary the walks of
 this module and `DiscC2.lean` add (the η projections `projsOf`, the
 native `Nat` operations' answers, the peel steps' scope).
 -/

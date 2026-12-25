@@ -451,7 +451,7 @@ theorem closeLams_unspec : ∀ (n : Nat) {w : Expr}, SpecOK S w 0 → SpecOK S (
   | n + 1, w, h => closeLams_unspec n (w := .lam (.sort .zero) w) ⟨trivial, h⟩
 
 /-- **The ι step of a specialised recursor.** -/
-theorem specIota_run (henv : EnvWF env) (ih : SSimC (.verified lim) eager env r₀) (il : LSim lim eager env r₀)
+theorem specIota_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager env r₀) (il : LSim lim eager env r₀)
     {i : Nat} {sr : SpecRec} {args : Array Expr} {o : Option Expr} {s s' : CState}
     (hs : CSOK (.verified lim) eager env s) (hh : Hot s) (hi : s.loops.specs[i]? = some sr)
     (hargs : ∀ a ∈ args.toList, SpecOK s.loops.specs a 0)
@@ -595,7 +595,7 @@ theorem specIota_run (henv : EnvWF env) (ih : SSimC (.verified lim) eager env r�
 theorem ContOK.none {e : Expr} {s s' : CState} (h : LStep (.verified lim) eager env s s') :
     ContOK lim eager env e none s s' := ⟨h, fun _ h => nomatch h⟩
 
-theorem specStep_run (henv : EnvWF env) (ih : SSimC (.verified lim) eager env r₀) (il : LSim lim eager env r₀)
+theorem specStep_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager env r₀) (il : LSim lim eager env r₀)
     {e : Expr} {o : Option Expr} {s s' : CState} (hs : CSOK (.verified lim) eager env s)
     (he : LTm s.loops.specs d e)
     (h : specStepI .verified (mkFEnv env) r₀ d e s = .ok (o, s')) : ContOK lim eager env e o s s' := by
@@ -616,7 +616,7 @@ theorem specStep_run (henv : EnvWF env) (ih : SSimC (.verified lim) eager env r�
     rwa [getAppArgsArr_toList] at this
 
 /-- **The second round of a loop.** -/
-theorem loopIota_run (henv : EnvWF env) (ih : SSimC (.verified lim) eager env r₀) (il : LSim lim eager env r₀)
+theorem loopIota_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager env r₀) (il : LSim lim eager env r₀)
     {c : Name} {us : List Level} {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
     (hc : env.find? c = some (.recInfo cv mI rP isK rules)) {args : Array Expr}
     (hk : mI + 1 ≤ args.size) {o : Option Expr} {s s' : CState} (hs : CSOK (.verified lim) eager env s)

@@ -10,8 +10,8 @@ public section
 /-!
 # The cached knot: memo wrappers and the conditional simulation
 
-`SSimC mode eager env r₀` (task #163; declared in
-`ConLeche/Verify/Cached/DiscC1.lean`): every entry point of the record `r₀`
+`SSimCSound mode eager env r₀` (task #163; `SSimC` at `Tot := False` and the pure record,
+declared in `ConLeche/Verify/Cached/DiscC1.lean`): every entry point of the record `r₀`
 (`r₀.whnf`, …) simulates the
 corresponding pure entry point on well-scoped inputs.  This module
 proves the *memo-wrapper step*: from the per-body simulation walks over
@@ -281,38 +281,90 @@ end Wrappers
 
 /-! ## The knot induction -/
 
+/-! ### The simulation at run level
+
+The fields of `SSimCSound` as the run-level simulations `SimC` (the knot's motives speak of
+runs, `SimCEff.lean`). -/
+
+section Sim
+
+variable {lim : Nat} {eager : Bool} {env : Env} {r₀ : CoreFnsC}
+
+theorem SSimC.whnfCore_sim (ih : SSimCSound (.verified lim) eager env r₀) {c : Bool} {s₀ : CState}
+    {d : Nat} {i e : Expr} (hs : CSOK (.verified lim) eager env s₀) (hr : RelC i e)
+    (hw : Expr.WScoped d e) :
+    SimC (.verified lim) eager env s₀ (RelEC d) (r₀.whnfCore (.ofCheap c) d i)
+      ((pureFns (.verified lim) eager env).whnfCore c d e) := by
+  obtain rfl := hr
+  exact SimC.of_triple relEC_diag (triple_sound (ih.whnfCore hs hw False.elim))
+
+theorem SSimC.whnf_sim (ih : SSimCSound (.verified lim) eager env r₀) {s₀ : CState} {d : Nat}
+    {i e : Expr} (hs : CSOK (.verified lim) eager env s₀) (hr : RelC i e) (hw : Expr.WScoped d e) :
+    SimC (.verified lim) eager env s₀ (RelEC d) (r₀.whnf d i)
+      ((pureFns (.verified lim) eager env).whnf d e) := by
+  obtain rfl := hr
+  exact SimC.of_triple relEC_diag (triple_sound (ih.whnf hs hw False.elim))
+
+theorem SSimC.infer_sim (ih : SSimCSound (.verified lim) eager env r₀) {s₀ : CState} {d : Nat}
+    {i e : Expr} (hs : CSOK (.verified lim) eager env s₀) (hr : RelC i e) (hw : Expr.WScoped d e) :
+    SimC (.verified lim) eager env s₀ (RelEC d) (r₀.infer false d i)
+      ((pureFns (.verified lim) eager env).infer d e) := by
+  obtain rfl := hr
+  exact SimC.of_triple relEC_diag (triple_sound (ih.infer hs hw False.elim))
+
+theorem SSimC.inferIO_sim (ih : SSimCSound (.verified lim) eager env r₀) {s₀ : CState} {d : Nat}
+    {i e : Expr} (hs : CSOK (.verified lim) eager env s₀) (hr : RelC i e) (hw : Expr.WScoped d e) :
+    SimC (.verified lim) eager env s₀ (RelEC d) (r₀.infer true d i)
+      ((pureFns (.verified lim) eager env).inferIO d e) := by
+  obtain rfl := hr
+  exact SimC.of_triple relEC_diag (triple_sound (ih.inferIO hs hw False.elim))
+
+theorem SSimC.defeq_sim (ih : SSimCSound (.verified lim) eager env r₀) {s₀ : CState} {d : Nat}
+    {i j a b : Expr} (hs : CSOK (.verified lim) eager env s₀) (hi : RelC i a) (hj : RelC j b)
+    (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) :
+    SimC (.verified lim) eager env s₀ RelVC (r₀.defeq d i j)
+      ((pureFns (.verified lim) eager env).defeq d a b) := by
+  obtain rfl := hi
+  obtain rfl := hj
+  exact SimC.of_tripleVC (triple_sound (ih.defeq hs hwa hwb False.elim))
+
+theorem SSimC.defeqE_sim (ih : SSimCSound (.verified lim) eager env r₀) {s₀ : CState} {d : Nat}
+    {i j a b : Expr} (hs : CSOK (.verified lim) eager env s₀) (hi : RelC i a) (hj : RelC j b)
+    (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) :
+    SimC (.verified lim) eager env s₀ RelVC (r₀.defeqE d i j)
+      ((pureFns (.verified lim) eager env).defeqE d a b) := by
+  obtain rfl := hi
+  obtain rfl := hj
+  exact SimC.of_tripleVC (triple_sound (ih.defeqE hs hwa hwb False.elim))
+
+end Sim
+
 /-- **One unfolding of the knot keeps the simulation**: at the entry points `r₀` of a tower, and
 those of the eager one (`rE`), it holds of the bodies over them. -/
 theorem SSimC.step {env : Env} {r₀ rE : CoreFnsC} (henv : EnvWF env)
-    (ih : SSimC (.verified lim) eager env r₀) (il : LSim lim eager env r₀)
-    (ihE : SSimC (.verified lim) true env rE) :
-    SSimC (.verified lim) eager env (stepFns .verified (mkFEnv env) eager r₀ rE) where
-  whnfCore hs hden hw := by
-    obtain rfl := hden
-    exact SimC.of_triple relEC_diag (whnfCoreI_spec (whnfCoreBodyC_spec ih henv) hs hw)
-  whnf hs hden hw := by
-    obtain rfl := hden
-    exact SimC.of_triple relEC_diag (memoEI_whnf_spec henv (whnfTopC_spec ih il henv) hs hw)
-  infer hs hden hw := by
-    obtain rfl := hden
-    exact SimC.of_triple relEC_diag (memoEI_infer_spec henv (inferBodyC_spec ih henv) hs hw)
-  defeq hs hdena hdenb hwa hwb := by
-    obtain rfl := hdena
-    obtain rfl := hdenb
-    exact SimC.of_tripleVC (memoBI_defeq_spec henv
-      (fun hs hwa hwb => defeqBodyC_spec ih henv hs hwa hwb) hs hwa hwb)
+    (ih : SSimCSound (.verified lim) eager env r₀) (il : LSim lim eager env r₀)
+    (ihE : SSimCSound (.verified lim) true env rE) :
+    SSimCSound (.verified lim) eager env (stepFns .verified (mkFEnv env) eager r₀ rE) where
+  whnfCore hs hw _ := triple_of_top (whnfCoreI_spec (whnfCoreBodyC_spec ih henv) hs hw)
+  whnf hs hw _ := triple_of_top (memoEI_whnf_spec henv (whnfTopC_spec ih il henv) hs hw)
+  infer hs hw _ := triple_of_top (memoEI_infer_spec henv (inferBodyC_spec ih henv) hs hw)
+  defeq hs hwa hwb _ := triple_of_top (memoBI_defeq_spec henv
+    (fun hs hwa hwb => triple_sound
+      (defeqBodyC_spec ih henv (lazyLoopSpec ih henv) hs hwa hwb False.elim))
+    hs hwa hwb)
   -- the eager slot (task #353): the eager tower's memoized `defeq`
   -- on the eager tower's memos (task #361); its pure side has the
   -- eager tower's runs (`defeqE_def`)
-  defeqE {s₀ d i j a b} hs hdena hdenb hwa hwb := by
-    show SimC (.verified lim) eager env s₀ RelVC (withEagerMemos eager (rE.defeq d i j))
-      ((pureFns (.verified lim) true env).defeq d a b)
-    exact SimC.eagerMemos hs (fun hs₁ => ihE.defeq hs₁ hdena hdenb hwa hwb)
+  defeqE {s₀ d a b} hs hwa hwb _ := by
+    show ⦃fun s => s = s₀⦄ withEagerMemos eager (rE.defeq d a b)
+      ⦃fun v s' => CSOK (.verified lim) eager env s' ∧
+        (pureFns (.verified lim) true env).defeq d a b = .ok v; FailsOnly False⦄
+    exact triple_of_top (SimC.eagerMemos (cfg := .verified lim) (env := env) hs
+      (fun hs₁ => ihE.defeq_sim hs₁ rfl rfl hwa hwb)).tripleVC
   -- the io slot (task #172 B4): the io body at every mode, in both
   -- knots
-  inferIO hs hden hw := by
-    obtain rfl := hden
-    exact SimC.of_triple relEC_diag (memoEI_inferIO_spec henv (inferBodyIOC_spec ih henv) hs hw)
+  inferIO hs hw _ :=
+    triple_of_top (memoEI_inferIO_spec henv (inferBodyIOC_spec ih henv) hs hw)
 
 /-! ### What the induction claims of each entry point
 
@@ -403,16 +455,20 @@ end Motives
 point's answers, so it holds of the least fixed point where one unfolding (`SSimC.step`, `LSim.step`)
 keeps it. -/
 private theorem ssimC_all (env : Env) (henv : EnvWF env) :
-    ∀ eager, SSimC (.verified lim) eager env (cachedFns .verified (mkFEnv env) eager) ∧
+    ∀ eager, SSimCSound (.verified lim) eager env (cachedFns .verified (mkFEnv env) eager) ∧
       LSim lim eager env (cachedFns .verified (mkFEnv env) eager) := by
   -- the hypotheses on the seven entry points are the two records at each tower
   have pack : ∀ {f₁ f₂ f₃ f₄ f₅ f₆ f₇}, CoreP env lim f₁ → DefeqEP env lim f₂ → DefeqP env lim f₃ →
       InferP env lim f₄ → RuleP env lim f₅ → InP env lim f₆ → WhnfP env lim f₇ → ∀ eager,
-      SSimC (.verified lim) eager env ⟨f₁ eager, f₇ eager, f₆ eager, f₅ eager, f₄ eager, f₃ eager, f₂ eager⟩ ∧
+      SSimCSound (.verified lim) eager env ⟨f₁ eager, f₇ eager, f₆ eager, f₅ eager, f₄ eager, f₃ eager, f₂ eager⟩ ∧
       LSim lim eager env ⟨f₁ eager, f₇ eager, f₆ eager, f₅ eager, f₄ eager, f₃ eager, f₂ eager⟩ :=
     fun h₁ h₂ h₃ h₄ h₅ h₆ h₇ eager =>
-      ⟨{ whnfCore := (h₁ eager).1, whnf := h₇ eager, infer := (h₄ eager).1, defeq := h₃ eager,
-         defeqE := h₂ eager, inferIO := (h₄ eager).2 },
+      ⟨{ whnfCore := fun hs hw _ => triple_of_top (((h₁ eager).1 hs rfl hw).triple relEC_inv)
+         whnf := fun hs hw _ => triple_of_top ((h₇ eager hs rfl hw).triple relEC_inv)
+         infer := fun hs hw _ => triple_of_top (((h₄ eager).1 hs rfl hw).triple relEC_inv)
+         defeq := fun hs hwa hwb _ => triple_of_top (h₃ eager hs rfl rfl hwa hwb).tripleVC
+         defeqE := fun hs hwa hwb _ => triple_of_top (h₂ eager hs rfl rfl hwa hwb).tripleVC
+         inferIO := fun hs hw _ => triple_of_top (((h₄ eager).2 hs rfl hw).triple relEC_inv) },
        { core := (h₁ eager).2, inn := h₆ eager, rule := h₅ eager }⟩
   have h := whnfCoreI.mutual_fixpoint_induct .verified (mkFEnv env)
     (CoreP env lim) (DefeqEP env lim) (DefeqP env lim) (InferP env lim) (RuleP env lim) (InP env lim) (WhnfP env lim)
@@ -420,7 +476,7 @@ private theorem ssimC_all (env : Env) (henv : EnvWF env) :
     InP.admissible WhnfP.admissible
     (fun _ _ _ _ _ _ _ h₁ h₂ h₃ h₄ h₅ h₆ h₇ eager =>
       have h := pack h₁ h₂ h₃ h₄ h₅ h₆ h₇
-      ⟨(SSimC.step henv (h eager).1 (h eager).2 (h true).1).whnfCore,
+      ⟨(SSimC.step henv (h eager).1 (h eager).2 (h true).1).whnfCore_sim,
         (LSim.step henv (h eager).1 (h eager).2 (cachedFns .verified (mkFEnv env) true)).core⟩)
     -- the eager slot (task #353): the eager tower's memoized `defeq`
     -- on the eager tower's memos (task #361)
@@ -428,11 +484,11 @@ private theorem ssimC_all (env : Env) (henv : EnvWF env) :
       SimC.eagerMemos hs (fun hs₁ => h₃ true hs₁ hda hdb hwa hwb))
     (fun _ _ _ _ _ _ _ h₁ h₂ h₃ h₄ h₅ h₆ h₇ eager =>
       have h := pack h₁ h₂ h₃ h₄ h₅ h₆ h₇
-      (SSimC.step henv (h eager).1 (h eager).2 (h true).1).defeq)
+      (SSimC.step henv (h eager).1 (h eager).2 (h true).1).defeq_sim)
     (fun _ _ _ _ _ _ _ h₁ h₂ h₃ h₄ h₅ h₆ h₇ eager =>
       have h := pack h₁ h₂ h₃ h₄ h₅ h₆ h₇
       have h := SSimC.step henv (h eager).1 (h eager).2 (h true).1
-      ⟨h.infer, h.inferIO⟩)
+      ⟨h.infer_sim, h.inferIO_sim⟩)
     (fun _ _ _ _ _ _ _ h₁ h₂ h₃ h₄ h₅ h₆ h₇ eager =>
       have h := pack h₁ h₂ h₃ h₄ h₅ h₆ h₇
       (LSim.step henv (h eager).1 (h eager).2 (cachedFns .verified (mkFEnv env) true)).rule)
@@ -441,13 +497,13 @@ private theorem ssimC_all (env : Env) (henv : EnvWF env) :
       (LSim.step henv (h eager).1 (h eager).2 (cachedFns .verified (mkFEnv env) true)).inn)
     (fun _ _ _ _ _ _ _ h₁ h₂ h₃ h₄ h₅ h₆ h₇ eager =>
       have h := pack h₁ h₂ h₃ h₄ h₅ h₆ h₇
-      (SSimC.step henv (h eager).1 (h eager).2 (h true).1).whnf)
+      (SSimC.step henv (h eager).1 (h eager).2 (h true).1).whnf_sim)
   obtain ⟨h₁, h₂, h₃, h₄, h₅, h₆, h₇⟩ := h
   exact pack h₁ h₂ h₃ h₄ h₅ h₆ h₇
 
 /-- The cached knot simulates the pure knot. -/
 theorem ssimC (env : Env) (henv : EnvWF env) :
-    SSimC (.verified lim) eager env (cachedFns .verified (mkFEnv env) eager) :=
+    SSimCSound (.verified lim) eager env (cachedFns .verified (mkFEnv env) eager) :=
   (ssimC_all env henv eager).1
 
 end ConLeche.Cached

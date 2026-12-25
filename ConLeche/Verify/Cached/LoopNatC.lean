@@ -118,7 +118,7 @@ structure ArgOK (lim : Nat) (eager : Bool) (env : Env) (d : Nat) (e w : Expr) (s
   exact_ : isOpen e = false → specNum? w.getAppFn = none ∧
     whnf (.verified lim) eager env d (unspec s.loops.specs e) = .ok (unspec s'.loops.specs w)
 
-theorem whnfArg_run (henv : EnvWF env) (ih : SSimC (.verified lim) eager env r₀) (il : LSim lim eager env r₀)
+theorem whnfArg_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager env r₀) (il : LSim lim eager env r₀)
     {e w : Expr} {s s' : CState} (hs : CSOK (.verified lim) eager env s) (hh : Hot s)
     (he : LTm s.loops.specs d e)
     (h : whnfArgI (mkFEnv env) r₀ .loops d e s = .ok (w, s')) :
@@ -158,7 +158,7 @@ theorem whnfArg_run (henv : EnvWF env) (ih : SSimC (.verified lim) eager env r�
     obtain ⟨rfl, hs₂, hout⟩ := unspecM_run hr.step.ok he₁.ok h₂
     obtain ⟨hst₃, -, hi, hw⟩ := outsideM_run (Q := fun w =>
         whnf (.verified lim) eager env d (unspec s₁.loops.specs e) = .ok w ∧ WScoped d w) hs₂
-      (fun s₁ v s₂ hs hr => run_spec (ih.whnf_spec hs he₁.ws) hr) h
+      (fun s₁ v s₂ hs hr => run_sound (ih.whnf hs he₁.ws) hr) h
     rw [unspec_grow hr.step.le he.ok] at hi
     have hst := hr.step.trans ((LStep.of_out hs₂ hout).trans hst₃)
     refine ⟨hst, SpecOK_WScoped hw 0, ?_, fun _ => ⟨specNum?_WScoped hw.getAppFn, ?_⟩⟩
@@ -350,7 +350,7 @@ theorem natOther (hE : LoopEnv env) {l : LoopState} (hl : LoopOK (.verified lim)
         | exact absurd hf (getAppFn_ne_app e _ _)
 
 /-- **The operations on literals inside `whnf`'s loop.** -/
-theorem reduceNatLoop_run (henv : EnvWF env) (ih : SSimC (.verified lim) eager env r₀)
+theorem reduceNatLoop_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager env r₀)
     (il : LSim lim eager env r₀)
     {e : Expr} {o : Option Expr} {s s' : CState} (hs : CSOK (.verified lim) eager env s) (hh : Hot s)
     (he : LTm s.loops.specs d e)
