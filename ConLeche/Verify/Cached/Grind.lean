@@ -200,6 +200,32 @@ theorem triple_sound {β : Type} {s₀ : CState} {c : CheckCM β} {Q : β → CS
     (h : ⦃fun s => s = s₀⦄ c ⦃fun v s' => Q v s'; FailsOnly False⦄) :
     ⦃fun s => s = s₀⦄ c ⦃fun v s' => Q v s'; ⊤⦄ := failsOnly_false ▸ h
 
+/-- At `Tot := True` a triple says that there is an answer. -/
+theorem triple_total_iff_run {β : Type} {s₀ : CState} {c : CheckCM β} {Q : β → CState → Prop} :
+    (⦃fun s => s = s₀⦄ c ⦃fun v s' => Q v s'; FailsOnly True⦄) ↔
+      ∃ v' s', c s₀ = .ok (v', s') ∧ Q v' s' := by
+  constructor
+  · intro h
+    cases hc : c s₀ with
+    | ok r => exact ⟨r.1, r.2, rfl, run_spec h hc⟩
+    | error e =>
+      have := h.1 s₀ rfl
+      rw [StateT.wp_apply_eq, StateT.run, hc, Except.wp_apply_eq, Lean.Order.pushExcept_error] at this
+      exact absurd trivial this
+  · intro ⟨v', s', hr, hQ⟩
+    refine ⟨fun s hs => ?_⟩
+    obtain rfl : s = s₀ := hs
+    rw [StateT.wp_apply_eq, StateT.run, Except.wp_apply_eq, hr, Lean.Order.pushExcept_ok]
+    exact hQ
+
+/-- A weaker post, for a run that answers. -/
+theorem triple_total_imp {β : Type} {s₀ : CState} {c : CheckCM β} {Q Q' : β → CState → Prop}
+    (h : ⦃fun s => s = s₀⦄ c ⦃fun v s' => Q v s'; FailsOnly True⦄)
+    (hQ : ∀ v s', Q v s' → Q' v s') :
+    ⦃fun s => s = s₀⦄ c ⦃fun v s' => Q' v s'; FailsOnly True⦄ := by
+  obtain ⟨v, s', h₁, h₂⟩ := triple_total_iff_run.mp h
+  exact triple_total_iff_run.mpr ⟨v, s', h₁, hQ v s' h₂⟩
+
 /-- The converse of `triple_sound`. -/
 theorem triple_of_top {β : Type} {s₀ : CState} {c : CheckCM β} {Q : β → CState → Prop}
     (h : ⦃fun s => s = s₀⦄ c ⦃fun v s' => Q v s'; ⊤⦄) :

@@ -434,24 +434,25 @@ theorem lazyDeltaStepC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (h
       ih.whnfCoreFull, ih.whnfCoreCheap, unfoldDefinitionC_spec (env := env),
       defeqSpineC_spec ih] <;> finish
 
-/-- What the lazy-delta loop is to satisfy, of a function in the loop's place (a
-named predicate, so that the induction hypothesis is an atom in
+/-- What the lazy-delta loop is to satisfy, of the functions `k` and `f` in the place of the pure
+and the cached loop (a named predicate, so that the induction hypothesis is an atom in
 `grind`'s context). -/
-@[expose] def LazySpec (Tot : Prop) (cfg : CoreConfig) (eager : Bool) (env : Env) (G : CoreFns)
-    (d : Nat) (f : Expr → Expr → CheckCM LazyRes) : Prop :=
+@[expose] def LazySpec (Tot : Prop) (cfg : CoreConfig) (eager : Bool) (env : Env) (d : Nat)
+    (k : Expr → Expr → CheckM LazyRes) (f : Expr → Expr → CheckCM LazyRes) : Prop :=
   ∀ a b {s₀ : CState}, CSOK cfg eager env s₀ → Expr.WScoped d a → Expr.WScoped d b →
-    (Tot → Answers (lazyDeltaReduction cfg eager G env d a b)) →
+    (Tot → Answers (k a b)) →
     ⦃fun s => s = s₀⦄ f a b
     ⦃fun v s' => CSOK cfg eager env s' ∧
-      lazyDeltaReduction cfg eager G env d a b = .ok v ∧ LazyPairWS d v; FailsOnly Tot⦄
+      k a b = .ok v ∧ LazyPairWS d v; FailsOnly Tot⦄
 
-theorem LazySpec.triple {d : Nat} {f : Expr → Expr → CheckCM LazyRes}
-    (h : LazySpec Tot (.verified lim) eager env G d f) {a b : Expr} {s₀ : CState}
+theorem LazySpec.triple {d : Nat} {k : Expr → Expr → CheckM LazyRes}
+    {f : Expr → Expr → CheckCM LazyRes}
+    (h : LazySpec Tot (.verified lim) eager env d k f) {a b : Expr} {s₀ : CState}
     (hs : CSOK (.verified lim) eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b)
-    (hG : Tot → Answers (lazyDeltaReduction (.verified lim) eager G env d a b)) :
+    (hG : Tot → Answers (k a b)) :
     ⦃fun s => s = s₀⦄ f a b
     ⦃fun v s' => CSOK (.verified lim) eager env s' ∧
-      lazyDeltaReduction (.verified lim) eager G env d a b = .ok v ∧ LazyPairWS d v;
+      k a b = .ok v ∧ LazyPairWS d v;
       FailsOnly Tot⦄ :=
   h a b hs hwa hwb hG
 
@@ -495,127 +496,226 @@ block its own triple (one short bind chain each). -/
     (if fold then reduceNatI fe r₀ .full depth a else pure none) >>= ldrNatAI mode fe r₀ f depth a b
         fold
 
-theorem ldrStepC_spec {d : Nat} {f : Expr → Expr → CheckCM LazyRes}
-    (hn : LazySpec Tot (.verified lim) eager env G d f) {a b : Expr} {s₀ : CState}
+theorem ldrStepC_spec {d : Nat} {k : Expr → Expr → CheckM LazyRes}
+    {f : Expr → Expr → CheckCM LazyRes}
+    (hn : LazySpec Tot (.verified lim) eager env d k f) {a b : Expr} {s₀ : CState}
     (hs : CSOK (.verified lim) eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) (st : DeltaStep)
     (hst : StepPairWS d st)
-    (hG : Tot → Answers (ldrStepP (lazyDeltaReduction (.verified lim) eager G env d) a b st)) :
+    (hG : Tot → Answers (ldrStepP k a b st)) :
     ⦃fun s => s = s₀⦄ ldrStepI f a
         b st
     ⦃fun v s' => CSOK (.verified lim) eager env s' ∧
-      ldrStepP (lazyDeltaReduction (.verified lim) eager G env d) a b st = .ok v ∧ LazyPairWS d v;
+      ldrStepP k a b st = .ok v ∧ LazyPairWS d v;
       FailsOnly Tot⦄ := by
   sym only [conleche_grind, ldrStepP] =>
     vcgen [ldrStepI, hn.triple] <;> finish
 
 theorem ldrNatBC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv : EnvWF env) {d : Nat}
+    {k : Expr → Expr → CheckM LazyRes}
     {f : Expr → Expr → CheckCM LazyRes}
-    (hn : LazySpec Tot (.verified lim) eager env G d f) {a b : Expr} {s₀ : CState} (hs : CSOK (.verified lim) eager env s₀)
+    (hn : LazySpec Tot (.verified lim) eager env d k f) {a b : Expr} {s₀ : CState} (hs : CSOK (.verified lim) eager env s₀)
     (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) (o : Option Expr) (ho : OptWS d o)
-    (hG : Tot → Answers (ldrNatBP G env d (.verified lim) (lazyDeltaReduction (.verified lim) eager G env d) a b o)) :
+    (hG : Tot → Answers (ldrNatBP G env d (.verified lim) k a b o)) :
     ⦃fun s => s = s₀⦄ ldrNatBI .verified (mkFEnv env) r₀ f d a
         b o
     ⦃fun v s' => CSOK (.verified lim) eager env s' ∧
       ldrNatBP G env d (.verified lim)
-        (lazyDeltaReduction (.verified lim) eager G env d) a b o = .ok v ∧ LazyPairWS d v; FailsOnly Tot⦄ :=
+        k a b o = .ok v ∧ LazyPairWS d v; FailsOnly Tot⦄ :=
           by
   sym only [conleche_grind, ldrNatBP] =>
     vcgen [ldrNatBI, ih.defeq, lazyDeltaStepC_spec ih henv, ldrStepC_spec hn] <;> finish
 
 theorem ldrNatAC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv : EnvWF env) {d : Nat}
+    {k : Expr → Expr → CheckM LazyRes}
     {f : Expr → Expr → CheckCM LazyRes}
-    (hn : LazySpec Tot (.verified lim) eager env G d f) {a b : Expr} {s₀ : CState} (hs : CSOK (.verified lim) eager env s₀)
+    (hn : LazySpec Tot (.verified lim) eager env d k f) {a b : Expr} {s₀ : CState} (hs : CSOK (.verified lim) eager env s₀)
     (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) (o : Option Expr) (ho : OptWS d o)
-    (hG : Tot → Answers (ldrNatAP G env d (.verified lim) eager (lazyDeltaReduction (.verified lim) eager G env d) a b o)) :
+    (hG : Tot → Answers (ldrNatAP G env d (.verified lim) eager k a b o)) :
     ⦃fun s => s = s₀⦄ ldrNatAI .verified (mkFEnv env) r₀ f d a b
       (eager || (!Expr.hasFvar a && !Expr.hasFvar b)) o
     ⦃fun v s' => CSOK (.verified lim) eager env s' ∧
       ldrNatAP G env d (.verified lim) eager
-        (lazyDeltaReduction (.verified lim) eager G env d) a b o = .ok v ∧ LazyPairWS d v; FailsOnly Tot⦄ :=
+        k a b o = .ok v ∧ LazyPairWS d v; FailsOnly Tot⦄ :=
           by
   sym only [conleche_grind, ldrNatAP] =>
     vcgen [ldrNatAI, ih.defeq, reduceNatC_spec ih, ldrNatBC_spec ih henv hn] <;> finish
 
 theorem ldrOffC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv : EnvWF env) {d : Nat}
+    {k : Expr → Expr → CheckM LazyRes}
     {f : Expr → Expr → CheckCM LazyRes}
-    (hn : LazySpec Tot (.verified lim) eager env G d f) {a b : Expr} {s₀ : CState} (hs : CSOK (.verified lim) eager env s₀)
+    (hn : LazySpec Tot (.verified lim) eager env d k f) {a b : Expr} {s₀ : CState} (hs : CSOK (.verified lim) eager env s₀)
     (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) (o : Option Bool)
-    (hG : Tot → Answers (ldrOffP G env d (.verified lim) eager (lazyDeltaReduction (.verified lim) eager G env d) a b o)) :
+    (hG : Tot → Answers (ldrOffP G env d (.verified lim) eager k a b o)) :
     ⦃fun s => s = s₀⦄ ldrOffI .verified (mkFEnv env) eager r₀ f d a b
         o
     ⦃fun v s' => CSOK (.verified lim) eager env s' ∧
       ldrOffP G env d (.verified lim) eager
-        (lazyDeltaReduction (.verified lim) eager G env d) a b o = .ok v ∧ LazyPairWS d v; FailsOnly Tot⦄ :=
+        k a b o = .ok v ∧ LazyPairWS d v; FailsOnly Tot⦄ :=
           by
   sym only [conleche_grind, ldrOffP] =>
     vcgen [ldrOffI, reduceNatC_spec ih, ldrNatAC_spec ih henv hn] <;> finish
 
-/-- The lazy-delta loop simulates its specification, by fixpoint induction (the induction is on
-the cached loop, so it is the simulation: for completeness it would be on the pure one). -/
+/-- One round of the lazy-delta loop, before the functions `k` and `f` in the loops' place. -/
+theorem ldrRoundC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv : EnvWF env) {d : Nat}
+    {k : Expr → Expr → CheckM LazyRes} {f : Expr → Expr → CheckCM LazyRes}
+    (hn : LazySpec Tot (.verified lim) eager env d k f) {a b : Expr} {s₀ : CState}
+    (hs : CSOK (.verified lim) eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b)
+    (hG : Tot → Answers (defeqOffset G d a b >>= ldrOffP G env d (.verified lim) eager k a b)) :
+    ⦃fun s => s = s₀⦄
+      (defeqOffsetI r₀ d a b >>= ldrOffI .verified (mkFEnv env) eager r₀ f d a b)
+    ⦃fun v s' => CSOK (.verified lim) eager env s' ∧
+      (defeqOffset G d a b >>= ldrOffP G env d (.verified lim) eager k a b) = .ok v ∧
+      LazyPairWS d v; FailsOnly Tot⦄ := by
+  sym only [conleche_grind] =>
+    vcgen [defeqOffsetC_spec ih, ldrOffC_spec ih henv hn] <;> finish
+
+/-- The lazy-delta loop simulates its specification, by fixpoint induction on the cached loop. -/
 theorem lazyDeltaReductionC_spec (ih : SSimCSound (.verified lim) eager env r₀) (henv : EnvWF env)
     {d : Nat} :
-    LazySpec False (.verified lim) eager env (pureFns (.verified lim) eager env) d
+    LazySpec False (.verified lim) eager env d
+      (lazyDeltaReduction (.verified lim) eager (pureFns (.verified lim) eager env) env d)
       (lazyDeltaReductionI .verified (mkFEnv env) eager r₀ d) := by
   refine lazyDeltaReductionI.fixpoint_induct .verified (mkFEnv env) eager r₀ d
-    (LazySpec False (.verified lim) eager env (pureFns (.verified lim) eager env) d) ?_
-    fun f ihf a b s₀ hs _ _ _ => ?_
+    (LazySpec False (.verified lim) eager env d
+      (lazyDeltaReduction (.verified lim) eager (pureFns (.verified lim) eager env) env d)) ?_
+    fun f ihf a b s₀ hs hwa hwb _ => ?_
   · exact admissible_pi_apply _ fun _ => admissible_pi_apply _ fun _ => admissible_pi _ fun s₀ =>
       admissible_pi _ fun _ => admissible_pi _ fun _ => admissible_pi _ fun _ =>
       admissible_pi _ fun _ => CheckCM.admissible_triple_sound s₀ _
-  · show ⦃fun s => s = s₀⦄
-        (defeqOffsetI r₀ d a b >>= ldrOffI .verified (mkFEnv env) eager r₀ f d a b)
-      ⦃fun v s' => CSOK (.verified lim) eager env s' ∧
-        lazyDeltaReduction (.verified lim) eager (pureFns (.verified lim) eager env) env d a b = .ok v ∧
-        LazyPairWS d v; FailsOnly False⦄
-    sym only [conleche_grind, lazyDeltaReduction_eq (pureFns (.verified lim) eager env) env d (.verified lim) eager a b] =>
-      vcgen [defeqOffsetC_spec ih, ldrOffC_spec ih henv ihf] <;> finish
+  · rw [lazyDeltaReduction_eq]
+    exact ldrRoundC_spec ih henv ihf hs hwa hwb False.elim
 
-/-- What the projection loop is to satisfy, of a function in its place. -/
-@[expose] def LazyProjSpec (Tot : Prop) (cfg : CoreConfig) (eager : Bool) (env : Env) (G : CoreFns)
-    (d : Nat) (sn : Name) (ip : Nat) (f : Expr → Expr → CheckCM Bool) : Prop :=
+/-- **The lazy-delta loop answers where its specification does**, by fixpoint induction on the
+specification. -/
+theorem lazyDeltaReductionC_total (ih : SSimC True (.verified lim) eager env G r₀) (henv : EnvWF env)
+    {d : Nat} :
+    LazySpec True (.verified lim) eager env d (lazyDeltaReduction (.verified lim) eager G env d)
+      (lazyDeltaReductionI .verified (mkFEnv env) eager r₀ d) := by
+  have key := lazyDeltaReduction.fixpoint_induct (.verified lim) eager G env d
+    (fun k => ∀ a b v, k a b = .ok v → ∀ {s₀ : CState}, CSOK (.verified lim) eager env s₀ →
+      Expr.WScoped d a → Expr.WScoped d b →
+      ⦃fun s => s = s₀⦄ lazyDeltaReductionI .verified (mkFEnv env) eager r₀ d a b
+      ⦃fun v' s' => CSOK (.verified lim) eager env s' ∧ v = v' ∧ LazyPairWS d v'; FailsOnly True⦄)
+    (CheckM.admissible_runs2 _) fun k ihk a b v h s₀ hs hwa hwb => by
+      have hn : LazySpec True (.verified lim) eager env d k
+          (lazyDeltaReductionI .verified (mkFEnv env) eager r₀ d) := fun a b s₀ hs hwa hwb hG => by
+        obtain ⟨v, hv⟩ := hG trivial
+        refine triple_total_imp (ihk a b v hv hs hwa hwb) fun v' s' h => ⟨h.1, ?_, h.2.2⟩
+        rw [hv, h.2.1]
+      have h : (defeqOffset G d a b >>= ldrOffP G env d (.verified lim) eager k a b) = .ok v := h
+      rw [lazyDeltaReductionI.eq_def]
+      refine triple_total_imp (ldrRoundC_spec ih henv hn hs hwa hwb fun _ => ⟨v, h⟩)
+        fun v' s' h' => ⟨h'.1, ?_, h'.2.2⟩
+      have := h.symm.trans h'.2.1
+      exact Except.ok.inj this
+  intro a b s₀ hs hwa hwb hG
+  obtain ⟨v, hv⟩ := hG trivial
+  refine triple_total_imp (key a b v hv hs hwa hwb) fun v' s' h => ⟨h.1, ?_, h.2.2⟩
+  rw [hv, h.2.1]
+
+/-- What the projection loop is to satisfy, of the functions `k` and `f` in the place of the pure
+and the cached loop. -/
+@[expose] def LazyProjSpec (Tot : Prop) (cfg : CoreConfig) (eager : Bool) (env : Env)
+    (d : Nat) (k : Expr → Expr → CheckM Bool) (f : Expr → Expr → CheckCM Bool) : Prop :=
   ∀ a b {s₀ : CState}, CSOK cfg eager env s₀ → Expr.WScoped d a → Expr.WScoped d b →
-    (Tot → Answers (lazyDeltaProjReduction cfg G env d sn ip a b)) →
+    (Tot → Answers (k a b)) →
     ⦃fun s => s = s₀⦄ f a b
-    ⦃fun v s' => CSOK cfg eager env s' ∧
-      lazyDeltaProjReduction cfg G env d sn ip a b = .ok v; FailsOnly Tot⦄
+    ⦃fun v s' => CSOK cfg eager env s' ∧ k a b = .ok v; FailsOnly Tot⦄
 
-theorem LazyProjSpec.triple {d : Nat} {sn : Name} {ip : Nat} {f : Expr → Expr → CheckCM Bool}
-    (h : LazyProjSpec Tot (.verified lim) eager env G d sn ip f) {a b : Expr} {s₀ : CState}
+theorem LazyProjSpec.triple {d : Nat} {k : Expr → Expr → CheckM Bool} {f : Expr → Expr → CheckCM Bool}
+    (h : LazyProjSpec Tot (.verified lim) eager env d k f) {a b : Expr} {s₀ : CState}
     (hs : CSOK (.verified lim) eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b)
-    (hG : Tot → Answers (lazyDeltaProjReduction (.verified lim) G env d sn ip a b)) :
+    (hG : Tot → Answers (k a b)) :
     ⦃fun s => s = s₀⦄ f a b
-    ⦃fun v s' => CSOK (.verified lim) eager env s' ∧
-      lazyDeltaProjReduction (.verified lim) G env d sn ip a b = .ok v; FailsOnly Tot⦄ :=
+    ⦃fun v s' => CSOK (.verified lim) eager env s' ∧ k a b = .ok v; FailsOnly Tot⦄ :=
   h a b hs hwa hwb hG
 
-/-- `lazy_delta_proj_reduction` simulates its specification, by fixpoint induction (the
-simulation, as the lazy-delta loop's). -/
+/-- One round of the projection loop, before the functions `k` and `f` in the loops' place. -/
+theorem ldpRoundC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv : EnvWF env) {d : Nat}
+    {sn : Name} {ip : Nat} {k : Expr → Expr → CheckM Bool} {f : Expr → Expr → CheckCM Bool}
+    (hn : LazyProjSpec Tot (.verified lim) eager env d k f) {a b : Expr} {s₀ : CState}
+    (hs : CSOK (.verified lim) eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b)
+    (hG : Tot → Answers (lazyDeltaStep (.verified lim) G env d a b >>=
+      ldpStepP G env d (.verified lim) sn ip k a b)) :
+    ⦃fun s => s = s₀⦄ (do
+      match ← lazyDeltaStepI .verified (mkFEnv env) r₀ d a b with
+      | .cont a' b' => f a' b'
+      | .eq => pure true
+      | .diff | .unknown =>
+        match reduceProjCoreF (mkFEnv env) CheckMode.verified.verifiedChecks sn ip a with
+        | some x =>
+          match reduceProjCoreF (mkFEnv env) CheckMode.verified.verifiedChecks sn ip b with
+          | some y => r₀.defeq d x y
+          | none => r₀.defeq d a b
+        | none => r₀.defeq d a b)
+    ⦃fun v s' => CSOK (.verified lim) eager env s' ∧
+      (lazyDeltaStep (.verified lim) G env d a b >>=
+        ldpStepP G env d (.verified lim) sn ip k a b) = .ok v; FailsOnly Tot⦄ := by
+  sym only [conleche_grind, ldpStepP, reduceProjCoreF_eq (cfg := .verified lim)] =>
+    vcgen [lazyDeltaStepC_spec ih henv, ih.defeq, hn.triple] <;> finish
+
+/-- `lazy_delta_proj_reduction` simulates its specification, by fixpoint induction on the cached
+loop. -/
 theorem lazyDeltaProjReductionC_spec (ih : SSimCSound (.verified lim) eager env r₀)
     (henv : EnvWF env) {d : Nat} {sn : Name} {ip : Nat} :
-    LazyProjSpec False (.verified lim) eager env (pureFns (.verified lim) eager env) d sn ip
+    LazyProjSpec False (.verified lim) eager env d
+      (lazyDeltaProjReduction (.verified lim) (pureFns (.verified lim) eager env) env d sn ip)
       (lazyDeltaProjReductionI .verified (mkFEnv env) r₀ d sn ip) := by
   refine lazyDeltaProjReductionI.fixpoint_induct .verified (mkFEnv env) r₀ d sn ip
-    (LazyProjSpec False (.verified lim) eager env (pureFns (.verified lim) eager env) d sn ip) ?_
-    fun f ihf a b s₀ hs _ _ _ => ?_
+    (LazyProjSpec False (.verified lim) eager env d
+      (lazyDeltaProjReduction (.verified lim) (pureFns (.verified lim) eager env) env d sn ip)) ?_
+    fun f ihf a b s₀ hs hwa hwb _ => ?_
   · exact admissible_pi_apply _ fun _ => admissible_pi_apply _ fun _ => admissible_pi _ fun s₀ =>
       admissible_pi _ fun _ => admissible_pi _ fun _ => admissible_pi _ fun _ =>
       admissible_pi _ fun _ => CheckCM.admissible_triple_sound s₀ _
-  · sym only [conleche_grind, ldpStepP,
-        lazyDeltaProjReduction_eq (pureFns (.verified lim) eager env) env d (.verified lim) sn ip a b, reduceProjCoreF_eq (cfg := .verified lim)] =>
-      vcgen [lazyDeltaStepC_spec ih henv, ih.defeq, ihf.triple] <;> finish
+  · rw [lazyDeltaProjReduction_eq]
+    exact ldpRoundC_spec ih henv ihf hs hwa hwb False.elim
 
-/-- **The two comparison loops' specifications**, as the walks past them take them: the
-induction hypothesis of the lazy-delta loop and the projection loop's, at every projection. -/
+/-- **The projection loop answers where its specification does.** -/
+theorem lazyDeltaProjReductionC_total (ih : SSimC True (.verified lim) eager env G r₀)
+    (henv : EnvWF env) {d : Nat} {sn : Name} {ip : Nat} :
+    LazyProjSpec True (.verified lim) eager env d
+      (lazyDeltaProjReduction (.verified lim) G env d sn ip)
+      (lazyDeltaProjReductionI .verified (mkFEnv env) r₀ d sn ip) := by
+  have key := lazyDeltaProjReduction.fixpoint_induct (.verified lim) G env d sn ip
+    (fun k => ∀ a b v, k a b = .ok v → ∀ {s₀ : CState}, CSOK (.verified lim) eager env s₀ →
+      Expr.WScoped d a → Expr.WScoped d b →
+      ⦃fun s => s = s₀⦄ lazyDeltaProjReductionI .verified (mkFEnv env) r₀ d sn ip a b
+      ⦃fun v' s' => CSOK (.verified lim) eager env s' ∧ v = v'; FailsOnly True⦄)
+    (CheckM.admissible_runs2 _) fun k ihk a b v h s₀ hs hwa hwb => by
+      have hn : LazyProjSpec True (.verified lim) eager env d k
+          (lazyDeltaProjReductionI .verified (mkFEnv env) r₀ d sn ip) := fun a b s₀ hs hwa hwb hG => by
+        obtain ⟨v, hv⟩ := hG trivial
+        refine triple_total_imp (ihk a b v hv hs hwa hwb) fun v' s' h => ⟨h.1, ?_⟩
+        rw [hv, h.2]
+      have h : (lazyDeltaStep (.verified lim) G env d a b >>=
+          ldpStepP G env d (.verified lim) sn ip k a b) = .ok v := by
+        rw [← h]; rfl
+      rw [lazyDeltaProjReductionI.eq_def]
+      refine triple_total_imp (ldpRoundC_spec ih henv hn hs hwa hwb fun _ => ⟨v, h⟩)
+        fun v' s' h' => ⟨h'.1, ?_⟩
+      exact Except.ok.inj (h.symm.trans h'.2)
+  intro a b s₀ hs hwa hwb hG
+  obtain ⟨v, hv⟩ := hG trivial
+  refine triple_total_imp (key a b v hv hs hwa hwb) fun v' s' h => ⟨h.1, ?_⟩
+  rw [hv, h.2]
+
+/-- **The two comparison loops' specifications**, as the walks past them take them. -/
 structure LazyLoopSpec (Tot : Prop) (lim : Nat) (eager : Bool) (env : Env) (G : CoreFns)
     (r₀ : CoreFnsC) (d : Nat) : Prop where
-  delta : LazySpec Tot (.verified lim) eager env G d
+  delta : LazySpec Tot (.verified lim) eager env d (lazyDeltaReduction (.verified lim) eager G env d)
     (lazyDeltaReductionI .verified (mkFEnv env) eager r₀ d)
-  proj : ∀ {sn : Name} {ip : Nat}, LazyProjSpec Tot (.verified lim) eager env G d sn ip
+  proj : ∀ {sn : Name} {ip : Nat}, LazyProjSpec Tot (.verified lim) eager env d
+    (lazyDeltaProjReduction (.verified lim) G env d sn ip)
     (lazyDeltaProjReductionI .verified (mkFEnv env) r₀ d sn ip)
 
 theorem lazyLoopSpec (ih : SSimCSound (.verified lim) eager env r₀) (henv : EnvWF env) {d : Nat} :
     LazyLoopSpec False lim eager env (pureFns (.verified lim) eager env) r₀ d :=
   ⟨lazyDeltaReductionC_spec ih henv, lazyDeltaProjReductionC_spec ih henv⟩
+
+theorem lazyLoopSpec_total (ih : SSimC True (.verified lim) eager env G r₀) (henv : EnvWF env)
+    {d : Nat} : LazyLoopSpec True lim eager env G r₀ d :=
+  ⟨lazyDeltaReductionC_total ih henv, lazyDeltaProjReductionC_total ih henv⟩
 
 /-- The proj/proj check simulates its specification. -/
 theorem defeqProjPairC_spec
