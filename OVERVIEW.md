@@ -721,7 +721,7 @@ assigned by the module from which it reads that name.
 
 The theorems use Lean's three standard axioms, `propext`,
 `Classical.choice` and `Quot.sound`, and no other. The
-[axiom pin in `tests/ConLecheTests/Axioms.lean`](https://github.com/leanprover/con-leche/blob/master/tests/ConLecheTests/Axioms.lean#L137-L141)
+[axiom pin in `tests/ConLecheTests/Axioms.lean`](https://github.com/leanprover/con-leche/blob/master/tests/ConLecheTests/Axioms.lean#L138-L142)
 checks this with `#print axioms` guards under `lake test` (§8).
 
 ## 2. From the binary to the theorem
