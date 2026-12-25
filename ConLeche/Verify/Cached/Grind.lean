@@ -149,6 +149,42 @@ callee spec's `x = .ok a` turns the bind `x >>= f` into `f a`), a `pure`
 @[conleche_grind =] theorem CheckM.pure_bind {α β : Type} (a : α) (f : α → CheckM β) :
     (Pure.pure a >>= f : CheckM β) = f a := rfl
 
+/-! ### Completeness: what the pure side answers
+
+A walk is stated over a record `G` of pure entry points and a proposition `Tot`: its exception post
+is `FailsOnly Tot`, and it takes `Tot → Answers (the pure side)`.  At `Tot := False` that is the
+simulation (the exception post `⊤`, `failsOnly_false`); at `Tot := True` it is completeness: the
+cached run fails nowhere the pure side answers. -/
+
+/-- The pure computation answers (it neither throws nor diverges). -/
+@[expose] def Answers {α : Type} (x : CheckM α) : Prop := ∃ v, x = .ok v
+
+@[conleche_grind →] theorem Answers.of_bind {α β : Type} {x : CheckM α} {f : α → CheckM β}
+    (h : Answers (x >>= f)) : Answers x := by
+  obtain ⟨v, h⟩ := h
+  cases x with
+  | ok a => exact ⟨a, rfl⟩
+  | error e => exact nomatch h
+
+@[conleche_grind =] theorem Answers.error {α : Type} (e : CheckError) :
+    Answers (.error e : CheckM α) = False :=
+  eq_false fun ⟨_, h⟩ => nomatch h
+
+@[conleche_grind =] theorem Answers.throw {α : Type} (e : CheckError) :
+    Answers (throw e : CheckM α) = False := Answers.error e
+
+/-- A run may fail only where `Tot` does not hold. -/
+@[expose] def FailsOnly (Tot : Prop) : CheckError → Prop := fun _ => ¬Tot
+
+@[conleche_grind =] theorem failsOnly_eq (Tot : Prop) (e : CheckError) : FailsOnly Tot e = ¬Tot :=
+  rfl
+
+/-- Without `Tot` every failure is allowed: the exception post of the simulation. -/
+theorem failsOnly_false : FailsOnly False = ⊤ := by
+  funext e
+  rw [Lean.Order.top_apply, Lean.Order.top_prop_eq, failsOnly_eq]
+  exact eq_true not_false
+
 /-! ## 3. The triple forms of `SimC` -/
 
 /-- A simulation whose value relation is equality up to `W` is a triple
