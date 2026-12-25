@@ -490,7 +490,7 @@ theorem checkDeclStepC_spec {env : Env} (henv : EnvWF env) {pd : Declaration}
   obtain ⟨rfl, ha⟩ := hQa
   have hG₃ := tot_step ha hG₂
   by_cases hb : basisNamesOk pd = true
-  · simp only [hb, ↓reduceIte, pure_bind]
+  · simp only [hb, ↓reduceIte]
     refine triple_tot_pure ⟨hs₂, hfe, ?_⟩
     refine checkDecl_of_kind hF hb fun hd => ⟨?_, ?_⟩
     · unfold strGateBefore at hg
