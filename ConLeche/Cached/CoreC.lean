@@ -1254,26 +1254,27 @@ the rule for `Nat.succ`, if that is what the body is. -/
   markHotM fe.find? w
   pure w
 
-/-- Normalise a λ-closed body under its first `n` λs: the body itself has been, but the λs it
-begins with have not, and `ex` more of them will be applied. -/
-@[specialize] def normUnderLamsI (fe : FEnv) (r : CoreFnsC) (depth : Nat) :
-    Option Nat → Nat → Nat → Expr → CheckCM Expr
-  | v, n + 1, ex, .lam ty b => do pure (.lam ty (← normUnderLamsI fe r depth v n ex b))
-  | v, 0, ex + 1, .lam ty b => do
-    let v := v.map (· + 1)
-    let b ← normBodyI fe r depth v b
-    pure (.lam ty (← normUnderLamsI fe r depth v 0 ex b))
-  | _, _, _, b => pure b
+/-- `body` applied to `ex` further variables, the innermost ones; its own leading λs bind the first of
+them. -/
+def applyVars : Nat → Expr → Expr
+  | ex + 1, .lam _ b => applyVars ex b
+  | 0, body => body
+  | ex, body =>
+    (List.range ex).foldl (fun f q => .app f (.mkBvar (ex - 1 - q))) (Expr.liftLooseBVarsC ex body 0)
 
-/-- Normalise the body `body` of a rule and store it, λ-closed over `n` variables: head-normalised,
-and under as many of its own λs as there are further arguments.  The raw body is stored first: a
-firing during its own normalisation reads that. -/
+/-- Normalise the body `body` of a rule over `n` variables and store it, λ-closed over them and the
+further arguments of the firing (`key.2.2` of them).  They are variables of the body that is
+normalised, so a step on it is a step of every firing: an operation on literals, say, is not computed
+where the firing applies its value.  The body is stored as it is first: a firing during its own
+normalisation reads that. -/
 @[specialize] def normRuleI (fe : FEnv) (r : CoreFnsC) (depth : Nat) (key : Nat × Name × Nat)
     (v : Option Nat)
     (n : Nat) (body : Expr) : CheckCM Expr := do
-  modifyLoops fun l => { l with ruleC := l.ruleC.insert key (closeLams n body) }
-  let w ← normBodyI fe r depth v body
-  let b ← normUnderLamsI fe r depth v n key.2.2 (closeLams n w)
+  let ex := key.2.2
+  let body := applyVars ex body
+  modifyLoops fun l => { l with ruleC := l.ruleC.insert key (closeLams (n + ex) body) }
+  let w ← normBodyI fe r depth (v.map (· + ex)) body
+  let b := closeLams (n + ex) w
   modifyLoops fun l => { l with ruleC := l.ruleC.insert key b }
   pure b
 
@@ -1399,19 +1400,19 @@ earlier ι step has produced `e` as an induction hypothesis (so `e` is closed). 
       let (i, _) ← getSpecM c us mI rP isK rules (ctorParams fe.find? rules) (args.extract 0 rP)
       specIotaI mode fe r depth i (args.extract rP args.size)
 
-/-- The value `v` of the hot definition `n.{us}`, head-normalised under its leading λs, for an
-application to `nargs` arguments (at least as many as the λs).  Made on first use. -/
+/-- The value `v` of the hot definition `n.{us}` at `nargs` arguments (at least as many as its λs),
+head-normalised and λ-closed over them.  Made on first use. -/
 @[specialize] def hotValueI (fe : FEnv) (r : CoreFnsC) (depth : Nat) (n : Name) (us : List Level)
     (v : Expr)
     (nargs : Nat) : CheckCM Expr := do
   match (← get).loops.hotC[(n, us, nargs)]? with
   | some b => pure b
   | none =>
-    let k := lamCount v
+    let body := applyVars nargs v
     -- the value itself first: an unfolding during its own normalisation reads that
-    modifyLoops fun l => { l with hotC := l.hotC.insert (n, us, nargs) v }
-    let w ← normBodyI fe r depth none (v.lamBody k)
-    let b ← normUnderLamsI fe r depth none k (nargs - k) (withLamBody k v w)
+    modifyLoops fun l => { l with hotC := l.hotC.insert (n, us, nargs) (closeLams nargs body) }
+    let w ← normBodyI fe r depth none body
+    let b := closeLams nargs w
     modifyLoops fun l => { l with hotC := l.hotC.insert (n, us, nargs) b }
     pure b
 
@@ -1428,11 +1429,10 @@ arguments are there (`isPendingLitOp`). -/
       | some (.defnInfo cv _ _) =>
         if us.length = cv.levelParams.length then do
           let v ← constValAtM fe n n us
-          let k := lamCount v
           let args ← pure (getAppArgsArr e)
-          if k ≤ args.size then do
+          if lamCount v ≤ args.size then do
             let b ← hotValueI fe r depth n us v args.size
-            pure (some (mkAppRange (instRevRangeAt (isOpen e) (b.lamBody k) args 0 k) args k args.size))
+            pure (some (instRevRangeAt (isOpen e) (b.lamBody args.size) args 0 args.size))
           else unfoldDefinitionI fe e
         else pure none
       | _ => pure none
@@ -2452,27 +2452,6 @@ attribute [record_monotone]
   unitLikeStructI unitLikeLoopI structUnitCertI etaCertI formerSortLoopI formerNeverZeroI
   iotaCase3I majorToCtorI prepareMajorI iotaRecI iotaRecAtI rescueInLoopI prepareInLoopI
   iotaInLoopI iotaAtI normBodyI
-
-theorem normUnderLamsI.record_monotone_aux {γ : Sort u} [PartialOrder γ] (fe : FEnv)
-    (r : γ → CoreFnsC) (hr : monotone r) (depth : Nat) : ∀ (m : Nat) (v : Option Nat) (n ex : Nat)
-    (e : Expr), n + ex ≤ m → monotone (fun x => normUnderLamsI fe (r x) depth v n ex e) := by
-  intro m
-  induction m with
-  | zero =>
-    intro v n ex e h
-    obtain ⟨rfl, rfl⟩ : n = 0 ∧ ex = 0 := by omega
-    unfold normUnderLamsI
-    exact monotone_const _
-  | succ m ih =>
-    intro v n ex e h
-    unfold normUnderLamsI
-    repeat' (first | assumption | (refine ih _ _ _ _ ?_; omega) | monotonicity)
-
-@[partial_fixpoint_monotone]
-theorem normUnderLamsI.record_monotone {γ : Sort u} [PartialOrder γ] (fe : FEnv)
-    (r : γ → CoreFnsC) (hr : monotone r) (depth : Nat) (v : Option Nat) (n ex : Nat) (e : Expr) :
-    monotone (fun x => normUnderLamsI fe (r x) depth v n ex e) :=
-  record_monotone_aux fe r hr depth _ v n ex e (Nat.le_refl _)
 
 attribute [record_monotone]
   normRuleI specRuleRootI specRuleI loopRuleI specIotaI

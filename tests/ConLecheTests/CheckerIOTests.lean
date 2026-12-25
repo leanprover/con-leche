@@ -378,6 +378,50 @@ private def cachedRule (limit : Nat) (n : Nat) : Except CheckError (Option (RecR
 
 end MajorConversion
 
+-- A loop's rule at further arguments (`applyVars`, task #690).  The loop's result, `Nat.mul P 0` with
+-- `P` an operation that is refused, is applied to an argument: the spine has three arguments, so the
+-- operation is unfolded and `P` never computed.  The specialised loop answers as the plain one and the
+-- specification do.
+section LoopRuleFurther
+
+open ConLeche ConLeche.Cached
+
+private def nat : Expr := .const natName []
+private def app (f : Expr) (as : List Expr) : Expr := as.foldl .app f
+private def num (n : Nat) : Expr := .lit (.natVal n)
+private def natRec (z s m : Expr) : Expr :=
+  app (.const (natName.str "rec") [.succ .zero]) [.lam nat nat, z, .lam nat (.lam nat s), m]
+
+/-- the basis of `Nat`, and a `Nat.mul` by recursion on its second argument -/
+private def mulEnv : Env :=
+  ⟨.defnInfo ⟨natMulName, [], .forallE nat (.forallE nat nat)⟩
+    (.lam nat (.lam nat (natRec (.const natZeroName []) (.bvar 0) (.bvar 0)))) .abbrev :: natBasis, []⟩
+
+private def refused : Expr := app (.const natPowName []) [num 2, num (2 ^ 40)]
+
+/-- a loop of three rounds that returns `z`, applied to `args` -/
+private def loopAt (z : Expr) (args : List Expr) : Expr := app (natRec z (.bvar 0) (num 3)) args
+
+private def answers (e v : Expr) : Bool :=
+  let is (r : Except CheckError Expr) : Bool := match r with | .ok w => w == v | .error _ => false
+  is (whnf {} false mulEnv 0 e) &&
+    [false, true].all fun on =>
+      is ((whnfI .verified (mkFEnv mulEnv) false 0 e).run' (CState.init { loopPartialEval := on }))
+
+private def refuses (e : Expr) : Bool :=
+  let is (r : Except CheckError Expr) : Bool := match r with | .ok _ => false | .error _ => true
+  is (whnf {} false mulEnv 0 e) &&
+    [false, true].all fun on =>
+      is ((whnfI .verified (mkFEnv mulEnv) false 0 e).run' (CState.init { loopPartialEval := on }))
+
+#guard answers (loopAt (num 5) []) (num 5)
+#guard answers (loopAt (app (.const natMulName []) [refused, num 0]) [num 7])
+  (.app (.const natZeroName []) (num 7))
+-- without the further argument the operation is computed, and refused, by all three
+#guard refuses (loopAt (app (.const natMulName []) [refused, num 0]) [])
+
+end LoopRuleFurther
+
 /-- No flag: the verified mode. -/
 example : (ConLeche.Driver.parseArgs ["--", "x"] {}).config.mode = .verified := by
   simp [ConLeche.Driver.parseArgs, ConLeche.Driver.Args.closed]

@@ -131680,3 +131680,43 @@ theorem, not an axiom. OVERVIEW.md does not mention completeness until it is dis
   field `limit`.
 * `PureTablesOK`, `PureFill`: unchanged.
 ||||||| 08f2fe95a
+
+## TASK #690, part 3 — a loop's rule is normalised at all the arguments of its firing
+
+**The bug.**  A specialised recursor's rule, and a hot definition's value, were head-normalised
+without the further arguments that the firing applies the reduct to (`ex` of them), then under as many
+of their own λs (`normUnderLamsI`).  An operation on literals at the head of such a body was computed
+there, where the plain loop sees a longer spine, computes nothing and unfolds the operation.  With
+`P := Nat.pow 2 (2^40)`, which is refused, `Nat.rec (λ _. Nat) (Nat.mul P 0) (λ n ih. ih) 3 7` has the
+answer `0 7` in the specification and in the plain loop; the specialised loop refused it.  Found by
+the attempt to prove that the specialised loops answer where the plain ones do
+(`ssimC_complete`).
+
+**The fix.**  The further arguments are variables of the rule: `applyVars ex` applies the body to them
+(its own leading λs bind the first ones) before it is normalised, and the stored rule is λ-closed over
+them too.  Every step on the body is then a step of every firing.  `normUnderLamsI` and `withLamBody`
+are gone.  In the proofs `OpenApp ex t q` (`q` is `t` applied to `ex` variables, reduced) takes the
+place of `OpenLe` "at at least `ex` arguments" with its lemma under a λ.
+
+**Can it alter a verdict?**  A wrong accept is excluded by the simulation proof, before and after.
+The old code could refuse or diverge where the plain loop answers, so in principle turn an accept into
+a reject.  The known case applies a value of type `Nat` or `Bool` to an argument, and there is no
+other: every operation computed on literals has such a result type at its full number of arguments.  So
+the term is ill-typed.  No declaration reaches it: inference types an application's function before
+anything reduces the application, and rejects it there ("function expected"); hence a unit test
+(`LoopRuleFurther`, `tests/ConLecheTests/CheckerIOTests.lean`) and no end-to-end fixture.
+
+**Testing.**  Random terms over `Nat`, functions and pairs (recursors at literal and computed major
+premises, `Nat.mul`, `Nat.add` and `Nat.sub`, projections, `let`, refused operands), `whnf` of the
+specification against the cached core with and without specialised loops.  Well-typed: 59600 terms,
+25900 with an answer, 9700 of them through a specialised loop, no mismatch.  Ill-typed and aimed at
+this case: the old code fails on 10 of 416 terms, the new one on none of 1158.  Not covered: K,
+structure rescues, indices, rules with certificates.
+
+**Cost** (`instructions:u`, `--jobs=1`): 27 arena performance streams mostly within 0.1 %;
+`grind-ring-5` −0.27 %, `shared-subterm` −1.1 %, `magma-list-pair-n21` +0.99 %, `let-fold` +2.3 %.  The
+last calls definitions with more arguments than they have λs; those are now substituted with the
+others instead of being applied afterwards.
+
+con-ron, which has ported the loop specialisation, must port the change (`applyVars`, `normRuleI`,
+`hotValueI`, `unfoldLoopI`).

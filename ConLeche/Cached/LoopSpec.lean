@@ -20,8 +20,10 @@ premise each time.  The core specialises such a recursor to its prefix
   (`specRuleBodyM`) and then head-normalised, once, over loose bound variables for the
   constructor's fields.  The recursors that get stuck in it are specialised in turn
   (`specialiseM`).  Rules are made at their first firing (`specRuleI`).
-* **Hot definitions.**  The definitions a normalised rule calls are normalised under their
-  leading λs too, once, when `whnf` unfolds them (`hotValueI`).
+* **Further arguments.**  Where a firing's reduct is applied to further arguments, they are variables
+  of the rule too: a rule is made for their number (`applyVars`).
+* **Hot definitions.**  The definitions a normalised rule calls are normalised at variables for their
+  arguments too, once, when `whnf` unfolds them (`hotValueI`).
 
 **Only inside `whnf`.**  The rules are normalised with δ, so a firing can answer past the point
 where the lazy δ comparison wants to stop: a sum on a 32-bit literal, say, evaluated to a
@@ -357,11 +359,6 @@ def closeLams : Nat → Expr → Expr
 def lamCount : Expr → Nat
   | .lam _ b => lamCount b + 1
   | _ => 0
-
-/-- `v` with the body under its `k` leading λs replaced by `w`. -/
-def withLamBody : Nat → Expr → Expr → Expr
-  | k + 1, .lam ty b, w => .lam ty (withLamBody k b w)
-  | _, _, w => w
 
 /-- The rule of the specialised recursor number `i` (`sr`, without projections) for the constructor
 of `rl`, before normalisation: the stored rule's body at the prefix, with the specialised recursor

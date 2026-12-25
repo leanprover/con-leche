@@ -370,24 +370,11 @@ theorem normBodyI_congr (hfe : fe₁.find? = fe₂.find?) :
     normBodyI fe₁ r = normBodyI fe₂ r := by
   funext depth v body; rw [normBodyI.eq_def, normBodyI.eq_def]; simp only [hfe]
 
-/-- `normUnderLamsI` reads `fe` only through `find?`. -/
-theorem normUnderLamsI_congr (hfe : fe₁.find? = fe₂.find?) :
-    normUnderLamsI fe₁ r = normUnderLamsI fe₂ r := by
-  funext depth v n ex e
-  induction n generalizing ex e with
-  | zero =>
-    induction ex generalizing v e with
-    | zero => rw [normUnderLamsI.eq_def, normUnderLamsI.eq_def]
-    | succ ex ih =>
-      rw [normUnderLamsI.eq_def, normUnderLamsI.eq_def]; cases e <;> simp only [normBodyI_congr hfe, ih]
-  | succ n ih =>
-    rw [normUnderLamsI.eq_def, normUnderLamsI.eq_def]; cases e <;> simp only [ih]
-
 /-- `normRuleI` reads `fe` only through `find?`. -/
 theorem normRuleI_congr (hfe : fe₁.find? = fe₂.find?) :
     normRuleI fe₁ r = normRuleI fe₂ r := by
   funext depth key v n body; rw [normRuleI.eq_def, normRuleI.eq_def]
-  simp only [normBodyI_congr hfe, normUnderLamsI_congr hfe]
+  simp only [normBodyI_congr hfe]
 
 /-- `specRuleRootI` reads `fe` only through `find?` and `findTable?`. -/
 theorem specRuleRootI_congr (hfe : fe₁.find? = fe₂.find?)
@@ -435,7 +422,7 @@ theorem loopIotaI_congr (hfe : fe₁.find? = fe₂.find?)
 theorem hotValueI_congr (hfe : fe₁.find? = fe₂.find?) :
     hotValueI fe₁ r = hotValueI fe₂ r := by
   funext depth n us v nargs; rw [hotValueI.eq_def, hotValueI.eq_def]
-  simp only [normBodyI_congr hfe, normUnderLamsI_congr hfe]
+  simp only [normBodyI_congr hfe]
 
 /-- `unfoldLoopI` reads `fe` only through `find?`. -/
 theorem unfoldLoopI_congr (hfe : fe₁.find? = fe₂.find?) :

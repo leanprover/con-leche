@@ -144,13 +144,13 @@ theorem _root_.ConLeche.OpenLe.fire (henv : EnvWF env) (hμ : cfg.mode.verifiedC
     (hmf : m.getAppFn = .const cj usj) (hcj : env.find? cj = some (.ctorInfo cvj sr.nP cnF T))
     (hrl : sr.rules.find? (fun r' => r'.ctor == cj) = some rl)
     (hml : m.getAppArgs.length = sr.nP + rl.nfields)
-    (hw : OpenLe cfg eager env nv' (ex ≤ ·) (rawRule S sr cv.levelParams rl) w)
+    (hw : OpenApp cfg eager env ex nv' (rawRule S sr cv.levelParams rl) w)
     (hn : ∀ d σ, Closing cfg eager env d nv σ → WScoped d (sr.term as) →
       (sr.term as).looseBVarsBounded σ.length = true → ∀ j a, nv' = some j →
       ((as.take sr.k) ++ m.getAppArgs.drop sr.nP).reverse[j]? = some a →
       SuccField cfg eager env d (a.instantiateLift σ)) :
     OpenLe cfg eager env nv AnyArgs (sr.term as)
-      (mkAppN (closeLams (sr.k + rl.nfields) w)
+      (mkAppN (closeLams (sr.k + rl.nfields + ex) w)
         ((as.take sr.k ++ m.getAppArgs.drop sr.nP) ++ as.drop (sr.majorPos + 1))) := by
   obtain ⟨cv', hc', hus, hpi⟩ := hsr.stored
   obtain rfl : cv' = cv := by rw [hc] at hc'; injection Option.some.inj hc' with h; exact h.symm
@@ -221,15 +221,19 @@ theorem _root_.ConLeche.OpenLe.fire (henv : EnvWF env) (hμ : cfg.mode.verifiedC
       · exact hp v hv
       · rw [hsr.out, bounded_mkAppN_iff]; exact ⟨rfl, hp⟩
   have hwb := hw.bd _ hrawb
-  refine OpenLe.toRule (nv' := nv') (A := (ex ≤ ·)) (raw := rawRule S sr cv'.levelParams rl) ?_
-    (by simpa using closeLams_hasLams (sr.k + rl.nfields) w 0 trivial)
-    (by
-      have := lamBody_closeLams (sr.k + rl.nfields) w 0
-      have h0 : w.lamBody 0 = w := by cases w <;> rfl
-      rw [Nat.add_zero, h0] at this
-      rwa [this])
-    (by rw [List.length_append, hpsl, hFl]) (closeLams_bounded _ _ 0 (by rwa [Nat.zero_add])) ?_
-    hrawb (fun n _ => by rw [List.length_drop]; omega) ?_ ?_ hn
+  have hvl : (as.take sr.k ++ m.getAppArgs.drop sr.nP).length = sr.k + rl.nfields := by
+    rw [List.length_append, hpsl, hFl]
+  have hrl' : (as.drop (sr.majorPos + 1)).length = ex := by rw [List.length_drop]; omega
+  have hal : ((as.take sr.k ++ m.getAppArgs.drop sr.nP) ++ as.drop (sr.majorPos + 1)).length =
+      sr.k + rl.nfields + ex := by rw [List.length_append, hvl, hrl']
+  refine OpenLe.toRule (nv' := nv') (t := rawRule S sr cv'.levelParams rl) ?_
+    (by rw [hal]; have := lamBody_closeLams (sr.k + rl.nfields + ex) w 0
+        have h0 : w.lamBody 0 = w := by cases w <;> rfl
+        rw [Nat.add_zero, h0] at this
+        rwa [this]) hrl'
+    (by rw [hal]; simpa using closeLams_hasLams (sr.k + rl.nfields + ex) w 0 trivial)
+    (closeLams_bounded _ _ 0 (by rwa [Nat.zero_add, Nat.add_comm])) ?_
+    (by rwa [hvl]) ?_ ?_ hn
   · -- the recursor's step, projected and applied
     rw [hraw]
     refine ⟨fun d hd => ?_, fun j hj => ?_, fun d σ hσ hd hj args hi _ => ?_⟩
@@ -295,21 +299,19 @@ structure MemoLe (cfg : CoreConfig) (eager : Bool) (env : Env) (S : Array SpecRe
     whnf cfg eager env d (unspec S v) = .ok (unspec S v)
 
 /-- A stored rule of the specialised recursor `sr`, for the constructor `c` and `ex` further
-arguments: λ-closed, and as the stored rule at the prefix. -/
+arguments: λ-closed over those too, and as the stored rule at the prefix, applied to them. -/
 @[expose] def RuleOK (cfg : CoreConfig) (eager : Bool) (env : Env) (S : Array SpecRec) (sr : SpecRec)
     (c : Name) (ex : Nat) (b : Expr) : Prop :=
   ∃ cv rl w, env.find? sr.recN = some (.recInfo cv sr.mI sr.rP sr.isK sr.rules) ∧
-    sr.rules.find? (fun r => r.ctor == c) = some rl ∧ b = closeLams (sr.k + rl.nfields) w ∧
-    SpecOK S w 0 ∧ OpenLe cfg eager env (sr.natVar (mkFEnv env) rl) (ex ≤ ·)
+    sr.rules.find? (fun r => r.ctor == c) = some rl ∧ b = closeLams (sr.k + rl.nfields + ex) w ∧
+    SpecOK S w 0 ∧ OpenApp cfg eager env ex (sr.natVar (mkFEnv env) rl)
       (rawRule S sr cv.levelParams rl) (unspec S w)
 
-/-- A normalised value of the definition `n.{us}`, for `nargs` arguments. -/
+/-- A normalised value of the definition `n.{us}` at `nargs` arguments. -/
 @[expose] def HotOK (cfg : CoreConfig) (eager : Bool) (env : Env) (S : Array SpecRec) (n : Name)
     (us : List Level) (nargs : Nat) (b : Expr) : Prop :=
-  ∃ cv v h w, env.find? n = some (.defnInfo cv v h) ∧
-    let v := v.instantiateLevelParams cv.levelParams us
-    b = withLamBody (lamCount v) v w ∧ SpecOK S w 0 ∧
-      OpenLe cfg eager env none (nargs - lamCount v ≤ ·) (v.lamBody (lamCount v)) (unspec S w)
+  ∃ cv v h w, env.find? n = some (.defnInfo cv v h) ∧ b = closeLams nargs w ∧ SpecOK S w 0 ∧
+    OpenApp cfg eager env nargs none (v.instantiateLevelParams cv.levelParams us) (unspec S w)
 
 /-- **The invariant of the loops' state.** -/
 structure LoopOK (cfg : CoreConfig) (eager : Bool) (env : Env) (l : LoopState) : Prop where
