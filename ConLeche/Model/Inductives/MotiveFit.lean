@@ -31,7 +31,7 @@ datum's encoding is injective; at `Prop` the block has one member with at most o
 call (`motiveFit`, via `Opened.motive`); `Stored.child` uses it for the recursive calls.
 -/
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 
 variable {lim : Nat}
 open Sem SetModel SetTheory Tower
@@ -284,4 +284,4 @@ theorem motiveFit (scope : ClassGenScoped I.gen.g) (c : Fin I.gen.Ms.length)
 
 end
 
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

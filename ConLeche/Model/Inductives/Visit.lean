@@ -27,7 +27,7 @@ stack or by a child frame (`call`).  `root` is the same induction at the root fr
 assembles the classes: a member's class from the root, any other class from its seed frame.
 -/
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 
 variable {lim : Nat}
 open Sem SetModel SetTheory Tower FrameAt
@@ -92,7 +92,7 @@ theorem GroupClass.unpack (h : GroupClass lim I M ls xs D φ ps matched c k)
     subst D φ ps
     exact ⟨A, matched, hit, ih⟩
 
-namespace VisitData lim
+namespace VisitData
 variable (T : VisitData lim I m a b ls xs P)
 include T
 
@@ -344,5 +344,5 @@ theorem all : ∀ z, (I.algebra m.M ls xs).Valid z → P z := by
     have ⟨g, idx⟩ := T.matchAt F stack data (I.seedMatches T.scope c) hn hi
     exact g.unpack (v walk D F _ _ stack data qs qs (T.level g idx))
 
-end VisitData lim
-end ConLeche.Model.IndSig lim
+end VisitData
+end ConLeche.Model.IndSig

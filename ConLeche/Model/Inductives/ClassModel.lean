@@ -19,7 +19,7 @@ proof (`blockInstall`) passes them to the motive, rule and firing proofs (`Store
 `Stored.branchUnique`, `Stored.fireLaw`).
 -/
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 
 variable {lim : Nat}
 open Sem SetModel SetTheory Tower
@@ -124,4 +124,4 @@ theorem Stored.classModel (S : I.Stored) (m : EnvModel V env) (cover : LfpCover 
     rw [← ag _ (by rw [h]; rfl)]
     exact m.former_app_eq hd hi hp
 
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

@@ -102,7 +102,7 @@ end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -269,4 +269,4 @@ theorem Stored.fieldBound (data : I.p.isProp = false) (i : Fin I.p.members.lengt
 
 end
 
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

@@ -53,7 +53,7 @@ theorem piBody_piBody {a b : Nat} {e : Expr} (h : (e.stripPis (a + b)).isSome = 
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -264,4 +264,4 @@ theorem memberType {N : Name → List Nat → V} (ag : AgreeOn env m.M N)
         piTele (I.indices m.M ls ps i) fun _ => univ (I.height ls)) (fun _ _ => rfl)]
     exact leaf ls hl
 
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

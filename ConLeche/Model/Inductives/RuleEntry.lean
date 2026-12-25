@@ -141,7 +141,7 @@ end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -440,4 +440,4 @@ theorem RuleEntry.atPoint (lx : xs.length = r.mI) (ly : ys.length = np + rl.nfie
 
 end
 
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

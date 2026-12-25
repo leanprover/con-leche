@@ -51,7 +51,7 @@ structure FrameAt (lim : Nat) (m : EnvModel V E) (ctx : NestCtx) (prog : List Ne
   params : ds.length = D.nP
   nodup : (grp.map (·.1)).Nodup
 
-namespace FrameAt lim
+namespace FrameAt
 
 variable (F : FrameAt lim m ctx prog us ds grp D)
 include F
@@ -128,7 +128,7 @@ theorem install {c : Nat} (hc : c < D.k) {np : Nat} {cs : List (ConstantVal × N
         D.ctorName c j = cs[j].1.name ∧ D.nF c j = cs[j].2 :=
   constructorRows F.own (m.lfp_ok D F.stored).2.2.2.1 hc ((nestContainer_ctx F.lookup _).symm.trans ct)
 
-end FrameAt lim
+end FrameAt
 
 /-- **Every container frame of the walk sits at a recorded block**, by the model's coverage. -/
 theorem frameAt (cover : LfpCover m ctx.names) (lookup : ∀ n, ctx.find? n = E.find? n)

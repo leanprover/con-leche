@@ -107,7 +107,7 @@ end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 open Model.Rules Sem SetModel SetTheory Tower
 
 universe w
@@ -153,4 +153,4 @@ theorem common (i : Fin I.p.members.length) (ls : List Nat) :
         (checkConstantVal_closed cb) wa wb oa ob
       (checkBlockDomsAt_inv doms)
 
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

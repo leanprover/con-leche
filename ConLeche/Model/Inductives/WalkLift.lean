@@ -41,7 +41,7 @@ end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -204,4 +204,4 @@ theorem walkLift (wf : EnvWF E) (claims : HarvestClaims lim E M ψ) (rel : Suppo
   apply fitsS_evalTele_snoc strip hi pf
   simpa [List.getD_eq_getElem?_getD, lt] using here
 
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

@@ -29,7 +29,7 @@ index tuple.  `constructorSupport` (SupportConstructors.lean) walks the construc
 `Move`; `supportNested` uses `values_fit`.
 -/
 
-namespace ConLeche.Model.FrameAt lim
+namespace ConLeche.Model.FrameAt
 
 variable {lim : Nat}
 
@@ -328,4 +328,4 @@ theorem moveRel {u : Nat} (rel : SupportRel u ctx prog R) (level : D.w (assign D
         (by rwa [LfpDatum.holes_getD hc])
 
 end
-end ConLeche.Model.FrameAt lim
+end ConLeche.Model.FrameAt

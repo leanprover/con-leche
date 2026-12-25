@@ -55,7 +55,7 @@ theorem targetParamsDefEq_of_erased {E : Env} {d : Nat} {f : Expr → Expr} {pfv
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 
 variable {env env₂ : Env} {block : List ConstantInfo} {raw : BlockShape}
   {I : IndSig lim env block raw env₂}
@@ -271,4 +271,4 @@ theorem Stored.seedFit (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.
 
 end Values
 
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

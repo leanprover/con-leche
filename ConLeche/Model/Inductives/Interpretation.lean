@@ -19,7 +19,7 @@ records the lfp clause's bookkeeping facts about the stored block (`Stored.prese
 `Stored.own`).
 -/
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 
 variable {lim : Nat}
 open SetTheory
@@ -306,4 +306,4 @@ theorem Elimination.arity {ci : ConstantInfo} (he : I.Entry ci) : CtorArity (R.v
 
 end
 
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

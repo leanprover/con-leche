@@ -19,7 +19,7 @@ seed key are framed at the root depth and placed at the root valuation at the ca
 (`Visit.lean`) starts the walk of a nested class at its placed seed key.
 -/
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 
 variable {lim : Nat}
 open Sem SetTheory SetModel Tower
@@ -102,4 +102,4 @@ theorem seedPlaced (m : EnvModel V env) (off : OffBase env m.M)
     have ⟨x, hx, hit⟩ := lv l hl
     exact ok x hx l hit
 
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

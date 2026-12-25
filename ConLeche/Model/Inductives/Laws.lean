@@ -61,7 +61,7 @@ end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 open Sem SetTheory
 
 universe w
@@ -167,4 +167,4 @@ theorem Stored.laws (m : EnvModel V env) (agree : AgreeOn env m.M M)
   exact ⟨proj, ctors, b.heads, b.nat, b.div, b.byte, str, b.list, b.char, b.eq,
     rules, b.reduce, tower, basisPinned_push h.basis_pinned h.rec_ctors keep layout free⟩
 
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

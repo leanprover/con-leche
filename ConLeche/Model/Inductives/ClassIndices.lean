@@ -28,7 +28,7 @@ major valid, once its indices fit the algebra's index telescope.  `FieldUniquene
 to read the class's sort and its index telescope.
 -/
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 
 variable {lim : Nat}
 open Sem SetModel SetTheory Tower
@@ -325,4 +325,4 @@ theorem Selected.call {c : Fin I.gen.Ms.length} {ls : List Nat} {xs : List V}
 
 end
 
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

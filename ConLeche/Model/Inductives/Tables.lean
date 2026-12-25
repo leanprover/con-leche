@@ -17,7 +17,7 @@ the tower law `TowerOk` at `env₂` to the laws of the new tables, which `Stored
 (`Model/Inductives/Projection.lean`) proves.
 -/
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 
 variable {lim : Nat}
 open Sem SetTheory
@@ -133,4 +133,4 @@ theorem Stored.tower (m : EnvModel V env) {N : Name → List Nat → V} (ag : Ag
   rw [← (Env.findTable?_mem ht).2.1]
   exact (new t added).2 _ hi
 
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

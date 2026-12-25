@@ -52,7 +52,7 @@ end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 open Sem SetTheory SetModel Tower FrameAt
 
 universe w
@@ -287,4 +287,4 @@ theorem supportField (inputs : ∀ ψ, Rules.RulesInputs m ψ) (cover : LfpCover
         PosTree.height_kid (t := .node prog _ _ _ _) (incl t ht)) (Nat.succ_pos _))
         (eq ▸ PosTree.height_le_forestHeight node)
 
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

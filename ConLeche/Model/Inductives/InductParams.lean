@@ -23,7 +23,7 @@ parameter values.  The induction step at a frame (`VisitData.matchAt`, `Visit.le
 it.
 -/
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 
 variable {lim : Nat}
 open Sem SetModel SetTheory Tower
@@ -236,4 +236,4 @@ theorem Stored.groupClassMatch (S : I.Stored) (m : EnvModel V env) (off : OffBas
   change FitsS (A.D.ids A.t A.φ (I.arguments m.M ls xs c)) args at idx
   rwa [tEq, qEq, parEq, dEq] at idx
 
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

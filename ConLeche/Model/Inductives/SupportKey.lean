@@ -165,7 +165,7 @@ theorem occurrencesOfPi {T : Expr} {n : Nat} {s : Level} {names : List Name} {lo
     rw [Expr.piBinders, List.any_cons, Bool.or_eq_false_iff] at free
     exact Bool.or_eq_false_iff.mpr ⟨free.1, ih rest shape free.2⟩
 
-namespace FrameAt lim
+namespace FrameAt
 variable (F : FrameAt lim m ctx prog us ds grp D)
 include F
 
@@ -259,5 +259,5 @@ theorem keyRead (inputs : ∀ ψ, Rules.RulesInputs m ψ)
   refine ⟨tail, fun is hi => ?_⟩
   exact (piTele_univ_fitsS_of_eq tail.symm hi).2.trans (Level.isEquiv_sound equiv φ)
 
-end FrameAt lim
+end FrameAt
 end ConLeche.Model

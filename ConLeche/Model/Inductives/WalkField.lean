@@ -50,7 +50,7 @@ end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
 universe u
@@ -177,4 +177,4 @@ theorem fieldRead (wf : EnvWF E) (claims : HarvestClaims lim E M ψ)
         (scope.getAppArgs x (List.mem_of_mem_take hx)) (Expr.fvarB_le (ds x hx).2)⟩) mem List.mem_cons_self frame)
   | _ => cases he
 
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

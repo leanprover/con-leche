@@ -73,7 +73,7 @@ end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -134,4 +134,4 @@ theorem prefixInv {res : Expr} {nds : List Expr} {fs pre : List V}
     rw [nestOcc_later_field_false len u4 hj h eq hd] at occ
     exact nomatch occ
 
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

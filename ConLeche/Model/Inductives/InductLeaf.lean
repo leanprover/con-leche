@@ -78,7 +78,7 @@ theorem nestOcc_leaf_of_closeTelescope {g : Nat → Option Expr} {bs : List Expr
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -277,4 +277,4 @@ theorem fieldDestination
           (FvarsOk.getAppArgs small (List.mem_of_mem_take h)),
         fvarsOk_of_agree_below (dsScope a h) (fun i hi => tEq i (Nat.lt_of_lt_of_le hi ha))
           (FvarsOk.getAppArgs full (List.mem_of_mem_take h))⟩
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

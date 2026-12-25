@@ -99,7 +99,7 @@ def BlockRun (lim : Nat) (env : Env) (block : List ConstantInfo)
     (p₀ : BlockShape) (env₂ : Env) : Prop :=
   ∃ ms : List MemberShape,
     reduceMembers (m := ConLeche.CheckM) (pureOps (.verified lim)) env p₀.nP p₀.members = .ok ms ∧
-    (∀ m ∈ ms, ConLeche.MemberAt env p₀.nP m) ∧
+    (∀ m ∈ ms, ConLeche.MemberAt lim env p₀.nP m) ∧
     ms.map (·.declared) = p₀.members.map (·.declared) ∧
     DeclBlockRun lim env block { p₀ with members := ms } env₂
 

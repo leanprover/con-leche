@@ -52,7 +52,7 @@ theorem consBlockRecsBare_layout (p : BlockShape) (d : Nat) (xs : List (Constant
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -328,4 +328,4 @@ theorem Stored.record (S : I.Stored) (m : EnvModel V env) (off : OffBase env m.M
 
 end
 
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

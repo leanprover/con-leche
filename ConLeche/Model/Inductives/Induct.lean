@@ -18,7 +18,7 @@ valid call from one such tuple per class.  `VisitData.all` (`Visit.lean`) suppli
 tuples.
 -/
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 
 variable {lim : Nat}
 open Sem SetModel SetTheory Tower
@@ -120,4 +120,4 @@ theorem Stored.inductionFromTuples (S : I.Stored) (m : EnvModel V env) (off : Of
     rw [A.majorEq idx] at hx
     exact proved.holds A.bound (.intro A rfl rfl rfl hit) idx hx
 
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

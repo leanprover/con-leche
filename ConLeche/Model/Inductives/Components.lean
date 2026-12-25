@@ -101,7 +101,7 @@ end
 
 end ConLeche.Model
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 open Sem SetModel SetTheory Tower
 
 universe w
@@ -287,4 +287,4 @@ theorem fieldsOk {n : Nat} {T : TeleS V n} {fs : List V}
 
 end
 
-end ConLeche.Model.IndSig lim
+end ConLeche.Model.IndSig

@@ -28,7 +28,7 @@ carriers.  `VisitData` collects the hypotheses of the induction field as `blockI
 provides them.
 -/
 
-namespace ConLeche.Model.IndSig lim
+namespace ConLeche.Model.IndSig
 
 variable {lim : Nat}
 open Sem SetModel SetTheory Tower FrameAt
@@ -223,7 +223,7 @@ structure VisitData (lim : Nat) (I : IndSig lim env block raw env₂) (m : EnvMo
   step : ∀ z j fs, I.Branch m.M ls xs z j fs →
     (∀ r ∈ (I.algebra m.M ls xs).fields z.cls j fs, ∀ ys, FitsS r.args ys → P (r.call ys)) → P z
 
-namespace VisitData lim
+namespace VisitData
 variable {m : EnvModel V env} {a : EnvModel V I.E} {b : EnvModel V I.headEnv}
   (T : VisitData lim I m a b ls xs P)
 include T
@@ -291,5 +291,5 @@ theorem rootStack {Y : Nat → V}
     rw [LfpDatum.holeVal_app idx] at mem
     exact ih.holds q.1 g idx mem
 
-end VisitData lim
-end ConLeche.Model.IndSig lim
+end VisitData
+end ConLeche.Model.IndSig
