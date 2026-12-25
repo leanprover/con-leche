@@ -3,7 +3,6 @@ module
 public import ConLeche.Model.Solution.Rename
 import ConLeche.Model.Modular.Restrict
 import ConLeche.Model.Modular.Proofs
-import ConLeche.Verify.Driver.Reach
 import ConLeche.Model.Modular.Valid
 
 public section
@@ -62,88 +61,46 @@ theorem constsAll_of_needs {p : Name → Prop} :
     simp only [Expr.needs, List.mem_cons] at h
     exact ⟨h s (.inl rfl), constsAll_of_needs fun n hn => h n (.inr hn)⟩
 
-private theorem covers_all {acc : Array Name} {e : Expr} (h : Driver.Covers acc e) :
-    Expr.constsAll (· ∈ acc) e :=
-  constsAll_of_needs h
-
-/-- **`entryNeeds` covers what a constant's laws read**, its table's included. -/
-private theorem entryNeeds_spec (mates : Std.HashMap Name (Array Name)) (findT : Name → Option ProjTable)
-    (ci : ConstantInfo) :
-    Driver.ConstCovered (entryNeeds mates findT ci) ci ∧
-    (∀ t, findT ci.toConstantVal.name = some t →
-      Driver.TableCovered (entryNeeds mates findT ci) t) ∧
-    (∀ cv caps, ci = .indInfo cv caps → ∀ x ∈ caps.ctors, x ∈ entryNeeds mates findT ci) ∧
-    (∀ x ∈ mates.getD ci.toConstantVal.name #[], x ∈ entryNeeds mates findT ci) := by
-  have h0 : Driver.NeedsInv (({} : Std.HashSet Expr), (#[] : Array Name)) := fun k hk => by
-    simp at hk
-  obtain ⟨⟨h1, -⟩, hc⟩ := NeedsSt.const_spec h0 ci
-  -- the former's names
-  obtain ⟨x2, hx2, hi2, hg2, hct⟩ : ∃ x2 : NeedsSt,
-      x2 = (match ci with
-        | .indInfo _ caps => (NeedsSt.const ({}, #[]) ci).names
-            (caps.ctors ++ caps.all.map (fun m : Name => m.str "rec"))
-        | _ => NeedsSt.const ({}, #[]) ci) ∧
-      Driver.NeedsInv x2 ∧ (∀ n ∈ (NeedsSt.const ({}, #[]) ci).2, n ∈ x2.2) ∧
-      (∀ cv caps, ci = .indInfo cv caps → ∀ x ∈ caps.ctors, x ∈ x2.2) := by
-    cases ci with
-    | indInfo cv caps =>
-      obtain ⟨a, b, c⟩ := NeedsSt.names_spec h1 (caps.ctors ++ caps.all.map (fun m : Name => m.str "rec"))
-      refine ⟨_, rfl, a, b, fun cv' caps' he x hx => ?_⟩
-      cases he
-      exact c x (List.mem_append_left _ hx)
-    | _ => exact ⟨_, rfl, h1, fun _ h => h, fun _ _ he => nomatch he⟩
-  obtain ⟨hi3, hg3, hm3⟩ := NeedsSt.names_spec hi2 (mates.getD ci.toConstantVal.name #[]).toList
-  have hdef : entryNeeds mates findT ci =
-      (match findT ci.toConstantVal.name with
-        | some t => ((x2.names (mates.getD ci.toConstantVal.name #[]).toList).table t).2
-        | none => (x2.names (mates.getD ci.toConstantVal.name #[]).toList).2) := by
-    rw [hx2]; unfold entryNeeds; cases ci <;> rfl
-  have hgrow : ∀ n ∈ (x2.names (mates.getD ci.toConstantVal.name #[]).toList).2,
-      n ∈ entryNeeds mates findT ci := by
-    intro n hn
-    rw [hdef]
-    split
-    · next t _ => exact (NeedsSt.table_spec hi3 t).1.2 n hn
-    · exact hn
-  have hall : ∀ n ∈ (NeedsSt.const ({}, #[]) ci).2, n ∈ entryNeeds mates findT ci :=
-    fun n hn => hgrow n (hg3 n (hg2 n hn))
-  refine ⟨hc.mono hall, fun t ht => ?_, fun cv caps he x hx => hgrow x (hg3 x (hct cv caps he x hx)),
-    fun x hx => hgrow x (hm3 x (Array.mem_toList_iff.mpr hx))⟩
-  rw [hdef, ht]
-  exact (NeedsSt.table_spec hi3 t).2
-
-/-- **What a constant's laws read, it follows** (`EntryScopedP` over `entryNeeds`). -/
-theorem entryScoped_needs (mates : Std.HashMap Name (Array Name)) {C : Env} {n : Name}
+/-- **What a constant's laws read, it follows** (`EntryScopedP` over `Solution.entryNeeds`). -/
+theorem entryScoped_needs (JS : Solution) {C : Env} {n : Name}
     {ci : ConstantInfo} (hn : ci.toConstantVal.name = n) :
-    EntryScopedP (fun d => d ∈ entryNeeds mates C.findTable? ci) C n ci := by
-  obtain ⟨⟨c1, c2, c3, c4, c5⟩, ht, -, -⟩ := entryNeeds_spec mates C.findTable? ci
-  refine ⟨covers_all c1, fun cv v hh he => covers_all (c2 cv v hh he),
-    fun cv mI rP isK rules he r hr => ?_, fun cv caps he => ⟨c4 cv caps he, fun t htt => ?_⟩,
-    fun d hd => c5 d (hn ▸ hd)⟩
-  · obtain ⟨r1, r2, r3⟩ := c3 cv mI rP isK rules he r hr
-    exact ⟨covers_all r1, r2, fun lvls pins hf q hq => covers_all (r3 lvls pins hf q hq)⟩
-  · obtain ⟨t1, t2, t3⟩ := ht t (hn ▸ htt)
-    exact ⟨t2, fun b hb => covers_all (t3 b hb)⟩
+    EntryScopedP (fun d => d ∈ JS.entryNeeds C.findTable? ci) C n ci := by
+  have laws : ∀ {x}, x ∈ ci.needs → x ∈ JS.entryNeeds C.findTable? ci := fun h =>
+    List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _ h))
+  have kind : ∀ {x}, x ∈ (match ci with
+      | .defnInfo _ v _ => v.needs
+      | .recInfo _ _ _ _ rules => rules.flatMap RecRule.needs
+      | .indInfo _ caps => caps.all
+      | _ => []) → x ∈ JS.entryNeeds C.findTable? ci := fun h =>
+    laws (List.mem_append_left _ (List.mem_append_right _ h))
+  refine ⟨constsAll_of_needs fun x hx => laws (List.mem_append_left _ (List.mem_append_left _ hx)),
+    fun cv v hh he => ?_, fun cv mI rP isK rules he r hr => ?_, fun cv caps he => ⟨?_, fun t htt => ?_⟩,
+    fun d hd => laws (List.mem_append_right _ (hn ▸ hd))⟩
+  · subst he; exact constsAll_of_needs fun x hx => kind hx
+  · subst he
+    have rule : ∀ {x}, x ∈ r.needs → x ∈ JS.entryNeeds C.findTable? (.recInfo cv mI rP isK rules) :=
+      fun h => kind (List.mem_flatMap.mpr ⟨r, hr, h⟩)
+    refine ⟨constsAll_of_needs fun x hx => rule (List.mem_append_left _ (List.mem_cons_of_mem _ hx)),
+      rule List.mem_cons_self, fun lvls pins hf q hq => constsAll_of_needs fun x hx => rule ?_⟩
+    refine List.mem_append_right _ ?_
+    rw [hf]; exact List.mem_flatMap.mpr ⟨q, hq, hx⟩
+  · subst he; exact fun x hx => kind hx
+  · have tab : ∀ {x}, x ∈ t.needs → x ∈ JS.entryNeeds C.findTable? ci := fun h =>
+      List.mem_append_right _ (by rw [hn, htt]; exact h)
+    exact ⟨tab (List.mem_cons_of_mem _ List.mem_cons_self), fun b hb => constsAll_of_needs fun x hx =>
+      tab (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_flatMap.mpr ⟨b, hb, hx⟩)))⟩
 
 /-- A former's constructors are among what it follows. -/
-theorem entryNeeds_ctor (mates : Std.HashMap Name (Array Name)) (findT : Name → Option ProjTable)
+theorem entryNeeds_ctor (JS : Solution) (findT : Name → Option ProjTable)
     {cv : ConstantVal} {caps : IndCaps} {x : Name} (hx : x ∈ caps.ctors) :
-    x ∈ entryNeeds mates findT (.indInfo cv caps) :=
-  (entryNeeds_spec mates findT _).2.2.1 cv caps rfl x hx
+    x ∈ JS.entryNeeds findT (.indInfo cv caps) :=
+  List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _ (List.mem_append_left _ hx)))
 
 /-- A constant's record mates are among what it follows. -/
-theorem entryNeeds_mates (mates : Std.HashMap Name (Array Name)) (findT : Name → Option ProjTable)
-    {ci : ConstantInfo} {x : Name} (hx : x ∈ mates.getD ci.toConstantVal.name #[]) :
-    x ∈ entryNeeds mates findT ci :=
-  (entryNeeds_spec mates findT ci).2.2.2 x hx
-
-theorem tableBeqP_eq {a b : Option ProjTable} (h : tableBeqP a b = true) : a = b := by
-  cases a <;> cases b <;> simp_all [tableBeqP]
-  rename_i x y
-  simp only [ProjTable.beqP, Bool.and_eq_true, beq_iff_eq] at h
-  obtain ⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩ := h
-  cases x; cases y; simp_all
-
+theorem entryNeeds_mates (JS : Solution) (findT : Name → Option ProjTable)
+    {ci : ConstantInfo} {x : Name} (hx : x ∈ JS.mates ci.toConstantVal.name) :
+    x ∈ JS.entryNeeds findT ci :=
+  List.mem_append_left _ (List.mem_append_right _ hx)
 
 theorem renS_of_not_stmt (Ef : Env) {c : ConstantInfo} (h : c.isStmtKind = false) :
     renS Ef c = c := by
@@ -215,7 +172,7 @@ theorem srcEnv_nat {E S : Env} (h1 : NatFacts E) (h2 : NatFacts S) : ∀ b, NatF
   | false => h2
 
 /-- **A shared record's step** (see the module docstring). -/
-theorem sharedStep {JS : Solution} {Ef envS E C : Env} (hJ : JS.idx = mkFEnv envS)
+theorem sharedStep {JS : Solution} {Ef envS E C : Env} (hJ : JS.env = envS)
     (mp : EnvModel V E) (hcov : LfpCover mp []) (hN : NatFacts E)
     (mS : EnvModel V (renEnv Ef envS)) (hcovS : LfpCover mS []) (hNS : NatFacts (renEnv Ef envS))
     (hagree : ∀ x, (E.find? x).isSome = true → Shared JS Ef x → mp.M x = mS.M x)
@@ -288,8 +245,8 @@ theorem sharedStep {JS : Solution} {Ef envS E C : Env} (hJ : JS.idx = mkFEnv env
     intro d ci hsh hf
     have hfE : Ef.find? d = some ci := hCF d ci hf
     have hnm : ci.toConstantVal.name = d := by rw [cv_name_eq]; exact Env.find?_name hf
-    have h1 := entryScoped_needs JS.mates (C := C) hnm
-    have hcl := (shared_closed JS Ef d hsh).2 ci hfE
+    have h1 := entryScoped_needs JS (C := C) hnm
+    have hcl := (shared_closed JS Ef).follow hsh hfE
     have hT : C.findTable? ci.toConstantVal.name = Ef.findTable? ci.toConstantVal.name := by
       rw [hnm]; exact (hCFt d (hCsome hf)).symm
     rw [entryNeeds_congr hT] at h1
@@ -356,8 +313,8 @@ theorem sharedStep {JS : Solution} {Ef envS E C : Env} (hJ : JS.idx = mkFEnv env
         · obtain ⟨h1, h2⟩ := hEnew ho
           rw [h2] at hd; rw [h1]
           obtain ⟨hsh, hCd⟩ := (hRS d).mp hd
-          obtain ⟨-, -, -, -, -, ht⟩ := (shared_closed JS Ef d hsh).1
-          rw [← hCFt d hCd, tableBeqP_eq ht, hJ, mkFEnv_findTable?, renEnv_findTable]
+          obtain ⟨-, -, -, -, -, ht⟩ := Solution.shares_iff.mp (shared_closed JS Ef d hsh).1
+          rw [← hCFt d hCd, ht, hJ, renEnv_findTable]
       scope := fun n ci hf => hsc n (hCsome hf) n ci (hself n (hCsome hf)) hf
       ctors := by
         intro n d cv caps hn hd hfd x hx
@@ -366,8 +323,8 @@ theorem sharedStep {JS : Solution} {Ef envS E C : Env} (hJ : JS.idx = mkFEnv env
           exact hctE d cv caps (hEfind hd hfd) x hx
         · rw [(hEnew ho).2] at hd ⊢
           obtain ⟨hsh, -⟩ := (hRS d).mp hd
-          have hcl := (shared_closed JS Ef d hsh).2 _ (hCF d _ hfd) x
-            (entryNeeds_ctor JS.mates Ef.findTable? hx)
+          have hcl := (shared_closed JS Ef).follow hsh (hCF d _ hfd) x
+            (entryNeeds_ctor JS Ef.findTable? hx)
           exact (hRS x).mpr ⟨hcl, hctC d cv caps hfd x hx⟩
       deep := fun n d ci hn hd hfd _ => hsc n hn d ci hd hfd
       reduce := by

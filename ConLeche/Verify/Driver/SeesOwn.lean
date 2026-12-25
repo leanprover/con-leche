@@ -369,7 +369,7 @@ theorem sameCv_cases {cv : ConstantVal} {ci : ConstantInfo}
   unfold Cached.sameStatementC at h
   split at h
   · exact .inl (ConstantVal.eq_of_beqP h)
-  · simp only [Bool.and_eq_true, Cached.levelsRenaming, beq_iff_eq, decide_eq_true_eq] at h
+  · simp only [Bool.and_eq_true, levelsRenaming, beq_iff_eq, decide_eq_true_eq] at h
     obtain ⟨⟨⟨hl, hn1⟩, hn2⟩, he⟩ := h
     refine .inr ⟨hn2, hn1, hl.symm, ?_⟩
     rw [← ConstantVal.eq_of_beqP he]
@@ -657,7 +657,7 @@ theorem own_covers_x {M : Name} (hM : M ∈ R.names) {c : ConstantInfo}
           fun _ _ h => by simp at h, fun cv₁ mI rP isK rules hc1 => ?_⟩
         obtain ⟨_, _, h1, -⟩ := hst'.2.2.1 cv₁ mI rP isK rules hc1
         cases h1
-      · simp only [Bool.and_eq_true, Cached.levelsRenaming, beq_iff_eq, decide_eq_true_eq] at hsame
+      · simp only [Bool.and_eq_true, levelsRenaming, beq_iff_eq, decide_eq_true_eq] at hsame
         obtain ⟨⟨⟨hl, hn1⟩, hn2⟩, he⟩ := hsame
         have he' := ConstantInfo.eq_of_beqP he
         cases ci with

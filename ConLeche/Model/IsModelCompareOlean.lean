@@ -5,13 +5,14 @@ public import ConLeche.OleanInputAxioms
 public import ConLeche.Driver.Cli
 import ConLeche.Model.IsModelOlean
 import ConLeche.Model.IsModelRename
-public import ConLeche.Model.SolutionC.WithAxioms
+public import ConLeche.Model.Solution.WithAxioms
 import ConLeche.Verify.CompareInput
 import ConLeche.Verify.Driver.Main
 public import ConLeche.Verify.Driver.CompareRun
 public import ConLeche.Verify.OleanAxioms
 import ConLeche.Verify.Frontend.Prepare
 import ConLeche.Verify.Cached.IndWalksC
+import ConLeche.Verify.Cached.Cone
 
 public section
 
@@ -108,14 +109,13 @@ theorem compare_oleans_of_runs (V : Type w) [SetTheory V] {rC rS : Olean.Roots} 
     (hpre : ∀ d ∈ pre.decls.toList, ∃ n ∈ d.names, n ∈ builtinNames)
     {pins : List NatOpPinSet} {envS E : Env} {holes : Std.HashSet Nat}
     (hS : Model.RuledRun lim pins (Driver.solChecked pre rS fs rdS).toList envS)
-    (hR : Model.SolutionC.RuledChallenge lim pins
-      ⟨mkFEnv envS, recordMates (Driver.chalChecked pre envS holes rC fs rdC)⟩
-      (Driver.chalChecked pre envS holes rC fs rdC).toList E)
+    (hR : Model.Solution.RuledChallenge lim pins
+      envS (Driver.chalChecked pre envS holes rC fs rdC).toList E)
     (hh : Driver.HolesRead rC fs rdC.values holes) :
     ∃ modelS model, EntriesModelWithAxioms V modelS (Olean.ClosureEntry rS fs S) ∧
       EntriesModelOfSolved V modelS model (Olean.ClosureEntry rS fs S)
         (Olean.ClosureEntry rC fs C) := by
-  obtain ⟨GS, ESG, modelS, E, ⟨m⟩, hRS, hmC⟩ := Model.SolutionC.solution_filled_run V hS hR
+  obtain ⟨GS, ESG, modelS, E, ⟨m⟩, hRS, hmC⟩ := Model.Solution.solution_filled_run V hS hR
   obtain ⟨hentS, hbackS⟩ := entries_of_resting hrdS hpre rfl hS hRS
   refine ⟨modelS, m.M, hentS, fun e he hsat k hk => ?_⟩
   -- the challenge's records
@@ -134,7 +134,7 @@ theorem compare_oleans_of_runs (V : Type w) [SetTheory V] {rC rS : Olean.Roots} 
       (sideRecordC (Driver.holeRecord holes d₀))) = declaresSorry d₀ := by
     intro d₀
     rw [show ∀ x, declaresSorry (fillDecl (Driver.fillOf rC fs rdC.values) x) =
-      declaresSorry x by intro x; cases x <;> rfl, Model.SolutionC.declaresSorry_sideRecord]
+      declaresSorry x by intro x; cases x <;> rfl, sideRecordC_eq, Model.Solution.declaresSorry_sideRecord]
     unfold Driver.holeRecord
     split
     · split
@@ -147,19 +147,19 @@ theorem compare_oleans_of_runs (V : Type w) [SetTheory V] {rC rS : Olean.Roots} 
   have made : ∀ d₀ ∈ (prepareD pre rdC.decls (Driver.usedOf (some (rC.path, rdC)))).decls,
       declaresSorry d₀ = false →
       (fillDecl (Driver.fillOf rC fs rdC.values) d₀).asHole ∈
-        rs.filter Model.SolutionC.stores ∧
+        rs.filter Model.Solution.stores ∧
       fillDecl (Driver.fillOf rC fs rdC.values) (sideRecordC (Driver.holeRecord holes d₀)) =
         (fillDecl (Driver.fillOf rC fs rdC.values) d₀).asHole := by
     intro d₀ hd₀ hs₀
-    have hm : _ ∈ rs.filter Model.SolutionC.stores := List.mem_filter.mpr
-      ⟨each d₀ hd₀, by rw [Model.SolutionC.stores, sorryStays, hs₀]; rfl⟩
+    have hm : _ ∈ rs.filter Model.Solution.stores := List.mem_filter.mpr
+      ⟨each d₀ hd₀, by rw [Model.Solution.stores, sorryStays, hs₀]; rfl⟩
     have he := chalRecord_eq hh d₀ (hno _ hm)
-    rw [he, ← Model.SolutionC.asHole_eq] at hm
-    exact ⟨hm, he.trans (Model.SolutionC.asHole_eq _).symm⟩
+    rw [he, sideRecordC_eq, ← Model.Solution.asHole_eq] at hm
+    exact ⟨hm, he.trans ((sideRecordC_eq _).trans (Model.Solution.asHole_eq _).symm)⟩
   -- every checked record is the reader's or the prelude's
-  have hD : ∀ d' ∈ rs.filter Model.SolutionC.stores, (∃ d ∈ rdC.decls,
+  have hD : ∀ d' ∈ rs.filter Model.Solution.stores, (∃ d ∈ rdC.decls,
       d' = (fillDecl (Driver.fillOf rC fs rdC.values) d).asHole) ∨
-      ∀ a, ¬ AxiomOf (· ∈ rs.filter Model.SolutionC.stores) d' a := by
+      ∀ a, ¬ AxiomOf (· ∈ rs.filter Model.Solution.stores) d' a := by
     intro d' hd'
     obtain ⟨d₀, hd₀, rfl⟩ : ∃ d₀ ∈ (prepareD pre rdC.decls
         (Driver.usedOf (some (rC.path, rdC)))).decls,
@@ -173,7 +173,7 @@ theorem compare_oleans_of_runs (V : Type w) [SetTheory V] {rC rS : Olean.Roots} 
       exact ⟨z, hz, rfl⟩
     have hs₀ : declaresSorry d₀ = false := by
       have := (List.mem_filter.mp hd').2
-      rw [Model.SolutionC.stores, sorryStays] at this
+      rw [Model.Solution.stores, sorryStays] at this
       simpa using this
     have he := (made d₀ hd₀ hs₀).2
     obtain ⟨extra, hex, hperm⟩ := Frontend.prepareD_perm pre rdC.decls
@@ -215,7 +215,7 @@ theorem compare_oleans_of_runs (V : Type w) [SetTheory V] {rC rS : Olean.Roots} 
   · subst hr'
     obtain ⟨k'', hk'', hst'⟩ := covers_stmt (constants_sideRecord
       (fillDecl (Driver.fillOf rC fs rdC.values) d)) k' (by cases d <;> exact hk')
-    exact ⟨k'', by rw [Model.SolutionC.asHole_eq]; exact hk'', hst'.trans hst⟩
+    exact ⟨k'', by rw [Model.Solution.asHole_eq]; exact hk'', hst'.trans hst⟩
 /-- **An accepted `.olean` comparison, axioms allowed**: every module of both closures has its private
 view, the solution's constants have a model as far as their axioms allow, and the challenge's as far as
 the axioms behind their holes do.  The challenge is read through its own directories, the solution

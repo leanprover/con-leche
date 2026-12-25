@@ -1,8 +1,7 @@
 module
 
 public import ConLeche.IsModel
-public import ConLeche.Cached.Justify
-import ConLeche.Verify.Cached.IndWalksC
+public import ConLeche.Kernel.Justify
 
 /-!
 # A model of the records a fold with a solution checks is a model of the input
@@ -17,8 +16,6 @@ of one statement say the same (`ModelOf` reads neither's kind).
 public section
 
 namespace ConLeche
-
-open ConLeche.Cached
 
 universe w
 
@@ -35,16 +32,16 @@ theorem constants_sideRecord (d : Declaration) :
   cases d with
   | defnDecl cv v hint =>
     left
-    by_cases hc : (!builtinAxiomName cv.name && Expr.mentionsAnyConstC [sorryAxName] v) = true
+    by_cases hc : (!builtinAxiomName cv.name && Expr.mentionsAnyConst [sorryAxName] v) = true
     · simp only [Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at hc
       have hs : usesSorry v = true := by
-        rw [usesSorry, ← Expr.mentionsAnyConstC_spec]; exact hc.2
+        exact hc.2
       rw [show sideRecord (.defnDecl cv v hint) = .axiomDecl cv by
         simp only [sideRecord, hc.1, hc.2, Bool.not_false, Bool.and_self, ↓reduceIte], hax cv hc.1]
       simp only [Declaration.constants, hs, ↓reduceIte]
     · simp only [sideRecord, hc, Bool.false_eq_true, ↓reduceIte]
   | thmDecl cv v =>
-    by_cases hc : (!builtinAxiomName cv.name && Expr.mentionsAnyConstC [sorryAxName] v) = true
+    by_cases hc : (!builtinAxiomName cv.name && Expr.mentionsAnyConst [sorryAxName] v) = true
     · right
       simp only [Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at hc
       refine ⟨cv, v, rfl, ?_⟩
@@ -53,7 +50,7 @@ theorem constants_sideRecord (d : Declaration) :
     · left; simp only [sideRecord, hc, Bool.false_eq_true, ↓reduceIte]
   | opaqueDecl cv v =>
     left
-    by_cases hc : (!builtinAxiomName cv.name && Expr.mentionsAnyConstC [sorryAxName] v) = true
+    by_cases hc : (!builtinAxiomName cv.name && Expr.mentionsAnyConst [sorryAxName] v) = true
     · simp only [Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at hc
       rw [show sideRecord (.opaqueDecl cv v) = .axiomDecl cv by
         simp only [sideRecord, hc.1, hc.2, Bool.not_false, Bool.and_self, ↓reduceIte], hax cv hc.1]
@@ -65,13 +62,13 @@ variable {V : Type w} [SetTheory V]
 
 /-- **The fold's records and the input have the same models.** -/
 theorem isModel_sideRecords (model : Name → List Nat → V) (j : Option Env)
-    (ds : Array Declaration) :
-    IsModel V model (· ∈ constantsOf (sideRecords j ds).toList) ↔
-      IsModel V model (· ∈ constantsOf ds.toList) := by
+    (ds : List Declaration) :
+    IsModel V model (· ∈ constantsOf (sideRecords j ds)) ↔
+      IsModel V model (· ∈ constantsOf ds) := by
   cases j with
   | none => exact Iff.rfl
   | some e =>
-    simp only [sideRecords, Array.toList_map]
+    simp only [sideRecords]
     unfold IsModel
     have hthm : ∀ cv : ConstantVal,
         ModelOf model (.axiomInfo cv) ↔ ModelOf model (.thmInfo cv) := fun _ => Iff.rfl

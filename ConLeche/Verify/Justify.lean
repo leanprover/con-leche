@@ -2,6 +2,7 @@ module
 
 public import ConLeche.Kernel.Justify
 import ConLeche.Verify.Closure
+import ConLeche.Verify.InstLevels
 
 /-!
 # The solution's justification, read
@@ -25,6 +26,23 @@ namespace ConLeche
 @[expose] def Solution.Justified (S : Solution) (E : Env) (cv : ConstantVal) : Prop :=
   ∃ c, S.env.find? cv.name = some c ∧ sameStatement cv c.toConstantVal = true ∧
     ∃ T : Name → Prop, S.Cone E T ∧ ∀ n ∈ cv.type.needs, T n
+
+/-- Two names are mates if an inductive block of the input declares both. -/
+theorem Solution.mem_mates {S : Solution} {n m : Name} : m ∈ S.mates n ↔
+    ∃ block nP, Declaration.indDecl block nP ∈ S.input ∧ n ∈ block.map (·.name) ∧
+      m ∈ block.map (·.name) := by
+  simp only [Solution.mates, List.mem_flatMap]
+  constructor
+  · rintro ⟨d, h1, h2⟩
+    cases d with
+    | indDecl block nP =>
+      simp only at h2
+      split at h2
+      · next hc => exact ⟨block, nP, h1, by simpa using hc, h2⟩
+      · exact nomatch h2
+    | _ => exact nomatch h2
+  · rintro ⟨block, nP, h1, h2, h3⟩
+    exact ⟨_, h1, by simpa [List.contains_eq_mem, h2] using h3⟩
 
 /-- What a shared name is. -/
 theorem Solution.shares_iff {S : Solution} {E : Env} {n : Name} :
@@ -64,5 +82,49 @@ theorem Solution.justifies_iff {S : Solution} {E : Env} {cv : ConstantVal} :
         fun n hn => .start hn⟩
     · rintro ⟨T, hT, hn⟩ n h
       exact (hT n (((hmem n).mp h).closed hn fun n h => (hT n h).2)).1
+
+/-- What a constant of a shared cone follows is in the cone. -/
+theorem Solution.Cone.follow {S : Solution} {E : Env} {T : Name → Prop} (h : S.Cone E T) {n : Name}
+    (hn : T n) {ci : ConstantInfo} (hf : E.find? n = some ci) :
+    ∀ m ∈ S.entryNeeds E.findTable? ci, T m := fun m hm =>
+  (h n hn).2 m (by unfold Solution.follows; rw [hf]; exact hm)
+
+/-! ## The comparisons, read -/
+
+/-- A constant's data at its own level-parameter names. -/
+theorem ConstantVal.atLps_self (cv : ConstantVal) : cv.atLps cv.levelParams = cv := by
+  unfold ConstantVal.atLps; rw [Expr.instantiateLevelParams_self]
+
+/-- A statement's constant at its own level-parameter names. -/
+theorem ConstantInfo.atLps_self {ci : ConstantInfo} (hk : ci.isStmtKind = true) :
+    ci.atLps ci.toConstantVal.levelParams = ci := by
+  cases ci with
+  | axiomInfo cv | thmInfo cv => exact congrArg _ (ConstantVal.atLps_self cv)
+  | defnInfo cv v h =>
+    simp only [ConstantInfo.atLps, ConstantInfo.toConstantVal, ConstantVal.atLps_self,
+      Expr.instantiateLevelParams_self]
+  | _ => exact nomatch hk
+
+theorem sameStatement_spec {cv cv' : ConstantVal} (h : sameStatement cv cv' = true) :
+    cv' = cv ∨ cv.levelParams ≠ cv'.levelParams ∧
+      levelsRenaming cv.levelParams cv'.levelParams = true ∧ cv'.atLps cv.levelParams = cv := by
+  simp only [sameStatement, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h
+  rcases h with h | ⟨h1, h2⟩
+  · exact .inl h
+  · by_cases hl : cv.levelParams = cv'.levelParams
+    · rw [hl, ConstantVal.atLps_self] at h2; exact .inl h2
+    · exact .inr ⟨hl, h1, h2⟩
+
+theorem copyOf_spec {ci' ci : ConstantInfo} (h : copyOf ci' ci = true) :
+    ci' = ci ∨ ci.toConstantVal.levelParams ≠ ci'.toConstantVal.levelParams ∧
+      ci'.isStmtKind = true ∧ reservedBasisNames.contains ci'.toConstantVal.name = false ∧
+      levelsRenaming ci'.toConstantVal.levelParams ci.toConstantVal.levelParams = true ∧
+      ci'.atLps ci.toConstantVal.levelParams = ci := by
+  simp only [copyOf, Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at h
+  rcases h with h | ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩
+  · exact .inl h
+  · by_cases hl : ci.toConstantVal.levelParams = ci'.toConstantVal.levelParams
+    · rw [hl, ConstantInfo.atLps_self h1] at h4; exact .inl h4
+    · exact .inr ⟨hl, h1, h2, h3, h4⟩
 
 end ConLeche

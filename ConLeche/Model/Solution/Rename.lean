@@ -2,16 +2,15 @@ module
 
 public import ConLeche.Model.CopyStmt
 import ConLeche.Model.ProofLeaves
-public import ConLeche.Verify.Cached.Cone
+public import ConLeche.Verify.Justify
 public import ConLeche.Model.Modular.Read
-import ConLeche.Verify.Cached.DeclNames
 
 public section
 
 /-!
 # The solution at the input's level-parameter names
 
-A justified input reads a solution statement at its own level-parameter names (`copyB`'s second
+A justified input reads a solution statement at its own level-parameter names (`copyOf`'s second
 branch).  `renEnv Ef envS` is the solution's environment with each such statement renamed to the
 input's names (read off the input's final environment `Ef`); `Model/CopyStmt.lean` carries the
 solution's model across, unchanged (the model is positional), with every proof the point
@@ -145,66 +144,49 @@ theorem ProofLeaves.copies {V : Type w} [SetTheory V] {env env' : Env}
 /-- **The names the input shares with the solution**: those of some shared cone read in the
 input's final environment. -/
 @[expose] def Shared (JS : Solution) (Ef : Env) (n : Name) : Prop :=
-  ∃ T, ConeClosed JS Ef.find? Ef.findTable? T ∧ T n
+  ∃ T, JS.Cone Ef T ∧ T n
 
 theorem shared_closed (JS : Solution) (Ef : Env) :
-    ConeClosed JS Ef.find? Ef.findTable? (Shared JS Ef) := by
+    JS.Cone Ef (Shared JS Ef) := by
   intro n ⟨T, hT, hn⟩
   obtain ⟨hg, hc⟩ := hT n hn
-  exact ⟨hg, fun ci hci m hm => ⟨T, hT, hc ci hci m hm⟩⟩
+  exact ⟨hg, fun m hm => ⟨T, hT, hc m hm⟩⟩
 
-theorem entryNeeds_congr {mates : Std.HashMap Name (Array Name)}
+theorem entryNeeds_congr {JS : Solution}
     {f g : Name → Option ProjTable} {ci : ConstantInfo}
     (h : f ci.toConstantVal.name = g ci.toConstantVal.name) :
-    entryNeeds mates f ci = entryNeeds mates g ci := by
-  simp only [entryNeeds, h]
+    JS.entryNeeds f ci = JS.entryNeeds g ci := by
+  simp only [Solution.entryNeeds, h]
 
 /-- **A cone read at an earlier environment is one of the final environment**, whose entries and
 tables at the earlier names are the earlier ones. -/
 theorem coneClosed_lift {JS : Solution} {E Ef : Env} {T : Name → Prop}
     (hfind : ∀ x ci, E.find? x = some ci → Ef.find? x = some ci)
     (htab : ∀ x, (E.find? x).isSome = true → Ef.findTable? x = E.findTable? x)
-    (h : ConeClosed JS E.find? E.findTable? T) : ConeClosed JS Ef.find? Ef.findTable? T := by
+    (h : JS.Cone E T) : JS.Cone Ef T := by
   intro n hn
-  obtain ⟨⟨ci, ci', h1, h2, h3, h4⟩, hc⟩ := h n hn
-  have hs : (E.find? n).isSome = true := by rw [h1]; rfl
-  refine ⟨⟨ci, ci', hfind n ci h1, h2, h3, by rw [htab n hs]; exact h4⟩, fun c hc' m hm => ?_⟩
-  rw [hfind n ci h1] at hc'
-  obtain rfl := Option.some.inj hc'
+  obtain ⟨ci, ci', h1, h2, h3, h4⟩ := Solution.shares_iff.mp (h n hn).1
+  have ht : Ef.findTable? n = E.findTable? n := htab n (by rw [h1]; rfl)
+  refine ⟨Solution.shares_iff.mpr ⟨ci, ci', hfind n ci h1, h2, h3, by rw [ht]; exact h4⟩,
+    fun m hm => ?_⟩
+  unfold Solution.follows at hm
+  rw [hfind n ci h1] at hm
   have hnm : ci.toConstantVal.name = n := Env.find?_name h1
-  rw [entryNeeds_congr (g := E.findTable?) (by rw [hnm]; exact htab n hs)] at hm
-  exact hc ci h1 m hm
+  dsimp only at hm
+  rw [entryNeeds_congr (g := E.findTable?) (by rw [hnm]; exact ht)] at hm
+  exact h.follow hn h1 m hm
 
 /-! ## A shared name's copies -/
-
-theorem copyB_spec {ci' ci : ConstantInfo} (h : copyB ci' ci = true) :
-    (ci.toConstantVal.levelParams = ci'.toConstantVal.levelParams ∧ ci = ci') ∨
-    (ci.toConstantVal.levelParams ≠ ci'.toConstantVal.levelParams ∧ ci'.isStmtKind = true ∧
-      reservedBasisNames.contains ci'.name = false ∧
-      levelsRenaming ci'.toConstantVal.levelParams ci.toConstantVal.levelParams = true ∧
-      ci = ci'.atLps ci.toConstantVal.levelParams) := by
-  unfold copyB at h
-  dsimp only at h
-  split at h
-  · next he => exact .inl ⟨by simpa using he, ConstantInfo.eq_of_beqP h⟩
-  · next he =>
-    simp only [Bool.and_eq_true, Bool.not_eq_true'] at h
-    obtain ⟨⟨⟨hk, hr⟩, hl⟩, hb⟩ := h
-    refine .inr ⟨by simpa using he, hk, ?_, hl, ?_⟩
-    · have : ci'.toConstantVal.name = ci'.name := by cases ci' <;> rfl
-      rw [← this]; exact hr
-    · rw [← ConLeche.Cached.ConstantInfo.atLps_eq_atLpsC] at hb
-      exact (ConstantInfo.eq_of_beqP hb).symm
 
 theorem cv_name_eq (c : ConstantInfo) : c.toConstantVal.name = c.name := by cases c <;> rfl
 
 /-- **A shared name's input copy refines the renamed solution's.** -/
-theorem refines_ren {JS : Solution} {Ef envS : Env} (hJ : JS.idx = mkFEnv envS) {n : Name}
-    (hg : ConeGood JS Ef.find? Ef.findTable? n) :
+theorem refines_ren {JS : Solution} {Ef envS : Env} (hJ : JS.env = envS) {n : Name}
+    (hg : JS.shares Ef n = true) :
     ∃ ci ci', Ef.find? n = some ci ∧ (renEnv Ef envS).find? n = some ci' ∧ Refines ci ci' ∧
       (reduceOpNames.contains n = true → ci' = ci) := by
-  obtain ⟨ci, cS, h1, h2, h3, -⟩ := hg
-  rw [hJ, mkFEnv_find?] at h2
+  obtain ⟨ci, cS, h1, h2, h3, -⟩ := Solution.shares_iff.mp hg
+  rw [hJ] at h2
   suffices hs : Refines ci (renS Ef cS) ∧ (reduceOpNames.contains n = true → renS Ef cS = ci) from
     ⟨ci, renS Ef cS, h1, by rw [renEnv_find, h2]; rfl, hs⟩
   have hnS : cS.name = n := Env.find?_name h2
@@ -226,22 +208,24 @@ theorem refines_ren {JS : Solution} {Ef envS : Env} (hJ : JS.idx = mkFEnv envS) 
     intro hl
     rw [hrenS]
     simp [hl]
-  unfold refinesB at h3
+  unfold refines at h3
   rcases Bool.or_eq_true_iff.mp h3 with h3 | h3
-  · rcases copyB_spec h3 with ⟨hl, rfl⟩ | ⟨hl, hk, hr, hlr, he⟩
-    · rw [hno hl]; exact ⟨.inl rfl, fun _ => rfl⟩
-    · rw [hyes hk hr hl hlr]; exact ⟨.inl he, fun _ => he.symm⟩
+  · rcases copyOf_spec h3 with rfl | ⟨hl, hk, hr, hlr, he⟩
+    · rw [hno rfl]; exact ⟨.inl rfl, fun _ => rfl⟩
+    · rw [cv_name_eq] at hr
+      rw [hyes hk hr hl hlr]; exact ⟨.inl he.symm, fun _ => he⟩
   · cases ci with
     | axiomInfo cv =>
       simp only [Bool.and_eq_true, Bool.not_eq_true'] at h3
       obtain ⟨⟨hk, hro⟩, hc⟩ := h3
       have hro' : reduceOpNames.contains n = true → False := fun h => by
         rw [cv_name_eq, hnS, h] at hro; exact nomatch hro
-      rcases copyB_spec hc with ⟨hl, he⟩ | ⟨hl, -, hr, hlr, he⟩
-      · rw [hno hl]; exact ⟨.inr ⟨he, hk⟩, fun h => (hro' h).elim⟩
-      · rw [hyes hk hr hl hlr]
+      rcases copyOf_spec hc with he | ⟨hl, -, hr, hlr, he⟩
+      · rw [hno (by rw [← he]; rfl)]; exact ⟨.inr ⟨he.symm, hk⟩, fun h => (hro' h).elim⟩
+      · have hr' : reservedBasisNames.contains cS.name = false := by rw [← cv_name_eq]; exact hr
+        rw [hyes hk hr' hl hlr]
         refine ⟨.inr ⟨?_, by rw [atLps_isStmtKind]; exact hk⟩, fun h => (hro' h).elim⟩
-        rw [he, atLps_cv]
+        rw [← he, atLps_cv]
         rfl
     | _ => simp at h3
 

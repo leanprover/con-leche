@@ -5,6 +5,7 @@ import ConLeche.Semantics.Inductives.DeclBlockWF
 public import ConLeche.Cached.Decls
 public import ConLeche.Kernel.CheckDecls
 import ConLeche.Verify.CheckDecls
+import ConLeche.Semantics.Bridge.DeclRun
 import ConLeche.Verify.Cached.BridgeC
 import ConLeche.Verify.Cached.JustifyBridge
 import ConLeche.Verify.Cached.DeclPushes
@@ -333,6 +334,42 @@ theorem _root_.ConLeche.PureRun.envWF {ds : List Declaration} {E E' : Env}
   | nil => exact hw
   | cons hd _ ih => exact ih (checkDecl_envWF hw hd)
 
+/-- **What one record's check takes the environment to**, with a solution or none: its own check's, or
+the statement the solution justifies, an axiom. -/
+theorem _root_.ConLeche.checkRecord_run {cfg : CheckConfig} (hv : cfg.mode = .verified)
+    {S : Option Solution} {E E₁ : Env} {d : Declaration} (h : checkRecord cfg pins S E d = .ok E₁) :
+    checkDecl (.verified cfg.maxNatSize) (pureOps (.verified cfg.maxNatSize)) (cfg.installs S) pins E d
+        = .ok E₁ ∧ (S = none ∨ justifiable d = none) ∨
+      ∃ J cv, S = some J ∧ justifiable d = some cv ∧ J.justifies E cv = true ∧ basisNamesOk d = true ∧
+        ConstantValRun cfg.maxNatSize E cv cv.type ∧ E₁ = ⟨.axiomInfo cv :: E.consts, E.tables⟩ := by
+  unfold checkRecord at h
+  rw [CheckConfig.core_verified hv] at h
+  cases S with
+  | none => exact .inl ⟨h, .inl rfl⟩
+  | some J =>
+    cases hj : justifiable d with
+    | none => rw [hj] at h; exact .inl ⟨h, .inr rfl⟩
+    | some cv =>
+      rw [hj] at h
+      refine .inr ⟨J, cv, rfl, rfl, ?_⟩
+      by_cases h1 : J.justifies E cv = true
+      · cases h3 : checkConstantVal (pureOps (.verified cfg.maxNatSize)) E cv with
+        | error e => simp [h1, h3, bind, Except.bind] at h
+        | ok u =>
+          by_cases h2 : basisNamesOk d = true
+          · simp only [h1, h2, h3, bind, Except.bind, pure, Except.pure, ↓reduceIte] at h
+            exact ⟨h1, h2, (constantValRun_of h3).2.2, (Except.ok.inj h).symm⟩
+          · simp [h1, h2, h3, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
+      · simp [h1, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
+
+/-- One record's check keeps the environment well formed, with a solution or none. -/
+theorem _root_.ConLeche.checkRecord_envWF {cfg : CheckConfig} (hv : cfg.mode = .verified)
+    {S : Option Solution} {E E₁ : Env} {d : Declaration} (hw : EnvWF E)
+    (h : checkRecord cfg pins S E d = .ok E₁) : EnvWF E₁ := by
+  rcases checkRecord_run hv h with ⟨h, -⟩ | ⟨_, _, -, -, -, -, hr, rfl⟩
+  · exact checkDecl_envWF hw h
+  · exact hr.envWF_axiom hw
+
 /-- **What the pure fold accepts is well formed.** -/
 theorem checkDeclsPure_envWF {cfg : CheckConfig} (hv : cfg.mode = .verified) {ds : List Declaration}
     {env' : Env} (h : checkDeclsPure cfg pins ds = .ok env') : EnvWF env' :=
@@ -366,7 +403,7 @@ theorem declsRun_envWF {cfg : Config} (hv : cfg.mode = .verified)
         subst hfe₁
         refine ih (by rw [mkFEnv_env]) ?_
         rw [mkFEnv_env]
-        exact hrunv.envWF_axiom hw
+        exact (constantValRun_of hrunv).2.2.envWF_axiom hw
 
 /-- **What the fold the binary runs accepts is well formed** (`checkDecls`, the subject of the
 main theorem), model-free. -/

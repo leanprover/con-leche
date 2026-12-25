@@ -20,7 +20,7 @@ The input's accepted fold with the solution `JS` carries a covered model whose v
 shared name (`Shared`) are the renamed solution model's: a record whose names are shared takes
 the solution's values (`sharedStep`), a justified axiom the solution's value (`justStep`), any other
 record its own step (`declStepS`).  A record has all its names shared or none: its names
-are each other's mates (`recordMates`), and the justification's cone follows a name's mates.
+are each other's mates (`Solution.mates`), and the justification's cone follows a name's mates.
 -/
 
 namespace ConLeche.Model.Solution
@@ -71,9 +71,9 @@ private theorem blockNames_mem {nPd : Nat} {block : List ConstantInfo} {p₀ : B
 /-- **A record's names are each other's mates**, where the solution's mates hold its blocks. -/
 theorem record_mates {JS : Solution} {pd : Declaration}
     (hmat : ∀ block nP, pd = .indDecl block nP → ∀ b ∈ block, ∀ b' ∈ block,
-      b'.name ∈ JS.mates.getD b.name #[])
+      b'.name ∈ JS.mates b.name)
     {c c' : ConstantInfo} (hc : c ∈ declConstants pd) (hc' : c' ∈ declConstants pd) :
-    c = c' ∨ c'.name ∈ JS.mates.getD c.name #[] := by
+    c = c' ∨ c'.name ∈ JS.mates c.name := by
   by_cases hk : ∃ block nP, pd = .indDecl block nP
   · right
     obtain ⟨block, nP, rfl⟩ := hk
@@ -91,14 +91,14 @@ theorem record_mates {JS : Solution} {pd : Declaration}
 /-- **A record's names are all shared or none.** -/
 theorem record_shared {JS : Solution} {Ef : Env} {pd : Declaration}
     (hmat : ∀ block nP, pd = .indDecl block nP → ∀ b ∈ block, ∀ b' ∈ block,
-      b'.name ∈ JS.mates.getD b.name #[])
+      b'.name ∈ JS.mates b.name)
     (hst : ∀ c ∈ declConstants pd, Ef.find? c.name = some c)
     {c c' : ConstantInfo} (hc : c ∈ declConstants pd) (hc' : c' ∈ declConstants pd)
     (hs : Shared JS Ef c.name) : Shared JS Ef c'.name := by
   rcases record_mates hmat hc hc' with rfl | hm
   · exact hs
-  · exact (shared_closed JS Ef c.name hs).2 c (hst c hc) c'.name
-      (entryNeeds_mates JS.mates Ef.findTable? (by rw [cv_name_eq]; exact hm))
+  · exact (shared_closed JS Ef).follow hs (hst c hc) c'.name
+      (entryNeeds_mates JS Ef.findTable? (by rw [cv_name_eq]; exact hm))
 
 /-- A stream's former's constructors are stored. -/
 theorem stream_ctors {L : List Declaration} {d : Name} {cv : ConstantVal} {caps : IndCaps}
@@ -112,14 +112,14 @@ theorem stream_ctors {L : List Declaration} {d : Name} {cv : ConstantVal} {caps 
 /-! ## The fold -/
 
 /-- **The input's fold, with the solution** (see the module docstring). -/
-theorem sideFold (hind : IndTier lim V) {JS : Solution} {envS Ef : Env} (hJ : JS.idx = mkFEnv envS)
+theorem sideFold (hind : IndTier lim V) {JS : Solution} {envS Ef : Env} (hJ : JS.env = envS)
     (mS : EnvModel V (renEnv Ef envS)) (hcovS : LfpCover mS []) (hNS : NatFacts (renEnv Ef envS))
     (hPLS : ProofLeaves (renEnv Ef envS) mS.M)
     (htS : ∀ t ∈ envS.tables, envS.findTable? t.structName = some t ∧
       ∃ cv caps, envS.find? t.structName = some (.indInfo cv caps))
     {ds : List Declaration} {E E' : Env} (hrun : SolvedRun lim false pins JS ds E E') :
     E' = Ef → (∀ pd ∈ ds, ∀ block nP, pd = .indDecl block nP → ∀ b ∈ block, ∀ b' ∈ block,
-        b'.name ∈ JS.mates.getD b.name #[]) →
+        b'.name ∈ JS.mates b.name) →
       ∀ {L : List Declaration}, E = streamEnv L → NodupNames E →
       Scoped E → ∀ mp : EnvModel V E, LfpCover mp [] → NatFacts E →
       (∀ x, (E.find? x).isSome = true → Shared JS Ef x → mp.M x = mS.M x) →

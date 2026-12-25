@@ -5,15 +5,14 @@ public import ConLeche.Semantics.DeclRun
 public import ConLeche.Cached.Justify
 import ConLeche.Verify.Cached.BridgeCS4
 import ConLeche.Verify.CheckerF
-import ConLeche.Semantics.Bridge.DeclRun
 
 /-!
 # The justification route, as a pure run
 
 `checkRecordC`'s justification route (a record offering a statement, a solution given) is, from a
 canonical index of a well-formed environment: the statement justified (`justifyWhy`), its type's
-front door as the pure checker runs it (`ConstantValRun`), the reserved names' check, and the
-statement pushed as an axiom.  The model's step for a justified axiom starts here.
+front door as the pure checker runs it (`checkConstantVal`), the reserved names' check, and the
+statement pushed as an axiom.
 -/
 
 public section
@@ -33,7 +32,7 @@ theorem checkRecordC_justified_run {env : Env} (henv : EnvWF env) {J : SolutionC
     (h : checkRecordC .verified allow pins (some J) (mkFEnv env) pd s₀ = .ok (fe', s')) :
     DeclStateOK lim s' ∧ fe' = mkFEnv ⟨.axiomInfo cv :: env.consts, env.tables⟩ ∧
       justifyWhy J (mkFEnv env) cv = none ∧ basisNamesOk pd = true ∧
-      ConstantValRun lim env cv cv.type := by
+      checkConstantVal (pureOps (.verified lim)) env cv = .ok () := by
   unfold checkRecordC at h
   simp only [hj] at h
   obtain ⟨u, s₁, hflush, h⟩ := bindC_ok h
@@ -50,7 +49,6 @@ theorem checkRecordC_justified_run {env : Env} (henv : EnvWF env) {J : SolutionC
     rw [hw] at h
     obtain ⟨u₂, s₂, hcv, h⟩ := bindC_ok h
     obtain ⟨hs₂, hF, -⟩ := triple_iff_run.mp (checkConstantValC_spec (lim := lim) henv hcsok) u₂ s₂ hcv
-    obtain ⟨-, -, hrun⟩ := constantValRun_of hF
     have hb : basisNamesOk pd = true := by
       by_cases hb : basisNamesOk pd = true
       · exact hb
@@ -59,7 +57,7 @@ theorem checkRecordC_justified_run {env : Env} (henv : EnvWF env) {J : SolutionC
     simp only [hb, ↓reduceIte] at h
     obtain ⟨hfe, hst⟩ := pureC_ok h
     subst hst
-    refine ⟨hs₂.declState, ?_, rfl, hb, hrun⟩
+    refine ⟨hs₂.declState, ?_, rfl, hb, hF⟩
     rw [← hfe, push_mkFEnv]
 
 end ConLeche.Cached

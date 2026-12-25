@@ -4,7 +4,6 @@ public import ConLeche.Model.Solution.Run
 public import ConLeche.Model.Solution.Shared
 import ConLeche.Model.Fold
 import ConLeche.Model.Modular.Proofs
-import ConLeche.Verify.Driver.Reach
 import ConLeche.Verify.Cached.DeclNames
 
 public section
@@ -34,7 +33,7 @@ variable {V : Type w} [SetTheory V]
 justified statement's name reads, at the input's level values, as the statement's type. -/
 theorem justified_type {Ef : Env} {cv : ConstantVal} {cS : ConstantInfo}
     (hEf : Ef.find? cv.name = some (.axiomInfo cv)) (hn : cS.name = cv.name)
-    (hs : sameCvUpToLevels cv cS.toConstantVal = true)
+    (hs : sameStatement cv cS.toConstantVal = true)
     (hdef : (renS Ef cS).toConstantVal.type.allLevelParamsDefined
       (renS Ef cS).toConstantVal.levelParams = true) :
     (renS Ef cS).toConstantVal.levelParams.length = cv.levelParams.length ∧
@@ -48,21 +47,11 @@ theorem justified_type {Ef : Env} {cv : ConstantVal} {cS : ConstantInfo}
         levelsRenaming cS.toConstantVal.levelParams cv.levelParams
       then cS.atLps cv.levelParams else cS) := by
     unfold renS; rw [hn, hEf]; rfl
-  unfold sameCvUpToLevels at hs
-  split at hs
-  · next he =>
-    have hcv := ConstantVal.eq_of_beqP hs
-    have hl : cv.levelParams = cS.toConstantVal.levelParams := by simpa using he
-    have hr : renS Ef cS = cS := by rw [hren]; simp [hl]
-    rw [hr, ← hcv]
+  rcases sameStatement_spec hs with hcv | ⟨hne, hlr, hcv⟩
+  · have hr : renS Ef cS = cS := by rw [hren]; simp [hcv]
+    rw [hr, hcv]
     exact ⟨rfl, fun _ _ => rfl, fun _ => rfl⟩
-  · next he =>
-    simp only [Bool.and_eq_true] at hs
-    obtain ⟨hlr, hb⟩ := hs
-    obtain ⟨hlen, hnd, -⟩ := levelsRenaming_spec hlr
-    rw [← ConLeche.Cached.ConstantVal.atLps_eq_atLpsC] at hb
-    have hcv : cS.toConstantVal.atLps cv.levelParams = cv := ConstantVal.eq_of_beqP hb
-    have hne : cv.levelParams ≠ cS.toConstantVal.levelParams := by simpa using he
+  · obtain ⟨hlen, hnd, -⟩ := levelsRenaming_spec hlr
     have hlr' : levelsRenaming cS.toConstantVal.levelParams cv.levelParams = true := by
       obtain ⟨a, b, c⟩ := levelsRenaming_spec hlr
       simp [levelsRenaming, a, b, c]
@@ -90,22 +79,15 @@ theorem justified_type {Ef : Env} {cv : ConstantVal} {cS : ConstantInfo}
         · have := congrArg ConstantInfo.toConstantVal h
           exact this.symm.trans rfl
 
-
-/-- The names a needs walk from scratch lists are all of an expression's names. -/
-private theorem needs_mem {e : Expr} {n : Name} (h : n ∈ e.needs) : n ∈ (needsGo {} #[] e).2 := by
-  have h0 : Driver.NeedsInv (({} : Std.HashSet Expr), (#[] : Array Name)) := fun k hk => by
-    simp at hk
-  exact (NeedsSt.expr_spec h0 e).2.2 n h
-
 /-- **A justified axiom's step** (see the module docstring). -/
-theorem justStep {JS : Solution} {Ef envS E : Env} (hJ : JS.idx = mkFEnv envS)
+theorem justStep {JS : Solution} {Ef envS E : Env} (hJ : JS.env = envS)
     (mp : EnvModel V E) (hcov : LfpCover mp []) (hN : NatFacts E)
     (mS : EnvModel V (renEnv Ef envS)) (hPL : ProofLeaves (renEnv Ef envS) mS.M)
     (hagree : ∀ x, (E.find? x).isSome = true → Shared JS Ef x → mp.M x = mS.M x)
     (hEF : ∀ x ci, E.find? x = some ci → Ef.find? x = some ci)
     (hEFt : ∀ x, (E.find? x).isSome = true → Ef.findTable? x = E.findTable? x)
     {pd : Declaration} {cv : ConstantVal} (hj : justifiable pd = some cv)
-    (hwhy : Justified JS E cv) (hb : basisNamesOk pd = true)
+    (hwhy : JS.Justified E cv) (hb : basisNamesOk pd = true)
     (hrun : ConstantValRun lim E cv cv.type)
     (hwf₂ : EnvWF ⟨.axiomInfo cv :: E.consts, E.tables⟩)
     (hEf : Ef.find? cv.name = some (.axiomInfo cv)) :
@@ -139,7 +121,7 @@ theorem justStep {JS : Solution} {Ef envS E : Env} (hJ : JS.idx = mkFEnv envS)
   -- the justification
   obtain ⟨cS, hfS, hs, T, hT, hTn⟩ := hwhy
   have hTsh : ∀ n, T n → Shared JS Ef n := fun n hn => ⟨T, coneClosed_lift hEF hEFt hT, hn⟩
-  rw [hJ, mkFEnv_find?] at hfS
+  rw [hJ] at hfS
   have hnS : cS.name = cv.name := Env.find?_name hfS
   let S' := renEnv Ef envS
   let c₀ := renS Ef cS
@@ -165,7 +147,7 @@ theorem justStep {JS : Solution} {Ef envS E : Env} (hJ : JS.idx = mkFEnv envS)
   have hres : cv.type.constsResolve R = true := by
     obtain ⟨-, -, -, -, -, -, htr, -, -⟩ := hrun
     have h1 : Expr.constsAll (Shared JS Ef) cv.type :=
-      constsAll_of_needs fun n hn => hTsh n (hTn n (needs_mem hn))
+      constsAll_of_needs fun n hn => hTsh n (hTn n hn)
     have h2 := (Expr.constsResolve_iff E).mp htr
     refine (Expr.constsResolve_iff R).mpr (Expr.constsAll_mono (fun n hn => ?_)
       (Expr.constsAll_and h1 h2))

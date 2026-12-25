@@ -1,5 +1,6 @@
 module
 
+import ConLeche.Verify.Cached.Cone
 import ConLeche.Verify.OleanInput
 public import ConLeche.OleanInput
 public import ConLeche.Verify.IsModelRecords
@@ -132,7 +133,7 @@ theorem chalChecked_inputStored {R : Roots} (hR : R.bare = R) {C : Name} {jobs :
       intro x; cases x <;> rfl, basisNamesOk_sideRecord, basisNamesOk_holeRecord]
   · refine StoredAs.covers_trans
       (covers_stmt (holeRecord_constants holes d)) ?_
-    rw [hfill]
+    rw [hfill, sideRecordC_eq]
     exact covers_stmt (constants_sideRecord _)
 
 /-! ## The closure through a path -/

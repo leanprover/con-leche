@@ -15,7 +15,7 @@ denote (the solution `envS`); and the fold with `envS` as the solution has an ac
 the challenge's records as its check reads them (`chalChecked`: every hole the axiom of its
 statement, the theorems' values in place), which pass the axioms' check (`axiomRule`).  The run, not `checkDeclsWith`: a theorem the
 challenge's file does not mark as a hole is checked as a theorem whatever its value, and the
-model needs only the run (`Model.SolutionC.solution_envModel_run`).
+model needs only the run (`Model.Solution.solution_envModel_run`).
 -/
 
 public section

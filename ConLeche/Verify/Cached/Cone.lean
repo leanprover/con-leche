@@ -3,7 +3,6 @@ module
 public import ConLeche.Cached.Justify
 public import ConLeche.Verify.Justify
 import ConLeche.Verify.Closure
-import ConLeche.Verify.InstLevels
 import ConLeche.Verify.EnvBound
 import ConLeche.Verify.Cached.DeclNames
 import ConLeche.Verify.Cached.IndWalksC
@@ -61,9 +60,6 @@ theorem tableBeqP_eq (a b : Option ProjTable) : tableBeqP a b = decide (a = b) :
       rw [Bool.eq_iff_iff]
       simp [tableBeqP, ProjTable.beqP, and_assoc]
 
-private theorem atLps_self (cv : ConstantVal) : cv.atLps cv.levelParams = cv := by
-  unfold ConstantVal.atLps; rw [Expr.instantiateLevelParams_self]
-
 /-- The cached comparison of two statements is the specification's. -/
 theorem sameStatementC_eq (cv cv' : ConstantVal) : sameStatementC cv cv' = sameStatement cv cv' := by
   unfold sameStatementC sameStatement
@@ -72,20 +68,11 @@ theorem sameStatementC_eq (cv cv' : ConstantVal) : sameStatementC cv cv' = sameS
   · rw [ite_eq_left (by simpa using h)]
     by_cases he : cv' = cv
     · simp [he]
-    · have : ¬ cv'.atLps cv.levelParams = cv := by rw [h, atLps_self]; exact he
+    · have : ¬ cv'.atLps cv.levelParams = cv := by rw [h, ConstantVal.atLps_self]; exact he
       simp [he, this, Ne.symm he]
   · rw [ite_eq_right (by simpa using h)]
     have he : ¬ cv' = cv := fun he => h (by rw [he])
     simp [he]
-
-private theorem info_atLps_self {ci : ConstantInfo} (hk : ci.isStmtKind = true) :
-    ci.atLps ci.toConstantVal.levelParams = ci := by
-  cases ci with
-  | axiomInfo cv | thmInfo cv => exact congrArg _ (atLps_self cv)
-  | defnInfo cv v h =>
-    simp only [ConstantInfo.atLps, ConstantInfo.toConstantVal, atLps_self,
-      Expr.instantiateLevelParams_self]
-  | _ => exact nomatch hk
 
 theorem copyOfC_eq (ci' ci : ConstantInfo) : copyOfC ci' ci = copyOf ci' ci := by
   unfold copyOfC copyOf
@@ -96,7 +83,7 @@ theorem copyOfC_eq (ci' ci : ConstantInfo) : copyOfC ci' ci = copyOf ci' ci := b
     by_cases he : ci' = ci
     · simp [he]
     · by_cases hk : ci'.isStmtKind = true
-      · have : ¬ ci'.atLps ci.toConstantVal.levelParams = ci := by rw [h, info_atLps_self hk]; exact he
+      · have : ¬ ci'.atLps ci.toConstantVal.levelParams = ci := by rw [h, ConstantInfo.atLps_self hk]; exact he
         simp [he, this, Ne.symm he]
       · simp [he, Ne.symm he, hk]
   · rw [ite_eq_right (by simpa using h)]
@@ -118,20 +105,7 @@ structure SolutionC.Of (J : SolutionC) (S : Solution) : Prop where
 theorem solutionOfC_of (e : Env) (ds : Array Declaration) :
     SolutionC.Of ⟨mkFEnv e, recordMates ds⟩ ⟨e, ds.toList⟩ where
   idx := rfl
-  mates n m := by
-    rw [mem_recordMates]
-    simp only [Solution.mates, List.mem_flatMap]
-    constructor
-    · rintro ⟨block, nP, h1, h2, h3⟩
-      exact ⟨_, h1, by simpa [List.contains_eq_mem, h2] using h3⟩
-    · rintro ⟨d, h1, h2⟩
-      cases d with
-      | indDecl block nP =>
-        simp only at h2
-        split at h2
-        · next hc => exact ⟨block, nP, h1, by simpa using hc, h2⟩
-        · exact nomatch h2
-      | _ => exact nomatch h2
+  mates _ _ := mem_recordMates.trans (Solution.mem_mates (S := ⟨e, ds.toList⟩)).symm
 
 variable {J : SolutionC} {S : Solution}
 
