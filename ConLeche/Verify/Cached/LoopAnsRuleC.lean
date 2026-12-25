@@ -276,4 +276,117 @@ theorem loopIota_ans (C : Ctx lim eager env G r₀) {c : Name} {us : List Level}
     exact specIota_ans C hst.ok hh₁ hi (fun a ha => ((hargs a (hextok a ha)).grow hst.le).ok)
       (by rw [hterm]; exact he.ws) hz₁ hS H (hleaf hE)
 
+/-! ## δ -/
+
+/-- **The value of a hot definition is made**, where the loops answer at all its body reduces as. -/
+theorem hotValue_ans (C : Ctx lim eager env G r₀) {n : Name} {us : List Level} {nargs : Nat}
+    {cv : ConstantVal} {v₀ v z : Expr} {hint : ReducibilityHint} {σ args : List Expr} {s : CState}
+    (hs : CSOK (.verified lim) eager env s) (hh : Hot s) (hn : env.find? n = some (.defnInfo cv v₀ hint))
+    (hv : v₀.instantiateLevelParams cv.levelParams us = v)
+    (hz : InstT lim eager env d none σ (v.lamBody (lamCount v)) args z) (hex : nargs - lamCount v ≤ args.length)
+    (H : ∀ z', Meets (.verified lim) eager env d z z' → WAns lim eager env r₀ d z') :
+    Ans (hotValueI (mkFEnv env) r₀ d n us v nargs) s := by
+  rw [hotValueI.eq_def]
+  refine Ans.step (x := get) (s₁ := s) (a := s) rfl ?_
+  split
+  · exact .pure _ _
+  obtain ⟨hcl, hws⟩ := constVal_closed C.henv hn us
+  rw [hv] at hcl hws
+  refine (modifyLoops_ans _ _).bind fun _ s₁ h₁ => ?_
+  obtain rfl := run_modifyLoops.mp h₁
+  have hbw := HasLams.lamBody_WScoped (d := d) (hasLams_lamCount v) (hws d)
+  have hbl : ∀ S : Array SpecRec, LTm S d (v.lamBody (lamCount v)) := fun S => .of_WScoped hbw
+  have hs₁ := hs.setLoops (hs.loops.insertHot (n := n) (us := us) (nargs := nargs) (b := v)
+    ⟨cv, v₀, hint, v.lamBody (lamCount v), hn, by rw [hv]; exact (withLamBody_self v).symm, (hbl _).ok, by
+      rw [hv, unspec_WScoped hbw]; exact OpenLe.meets (.refl _)⟩)
+  have hz₁ : ∀ S : Array SpecRec, InstT lim eager env d none σ (unspec S (v.lamBody (lamCount v))) args z :=
+    fun S => by rw [unspec_WScoped hbw]; exact hz
+  refine (normBody_ans C hs₁ hh (hbl _) (hz₁ _) (H z (.refl _))).bind fun w s₂ h₂ => ?_
+  have hr₁ := normBody_run C.loops hs₁ hh (hbl _) h₂
+  obtain ⟨z₂, hi₂, hm₂⟩ := (hz₁ _).meets hr₁.le (hbl _).ws trivial
+  refine (normUnderLams_with_ans _ _ _ rfl (normUnderLams₀_ans C _ _ w hr₁.step.ok (hr₁.step.hot hh)
+    (hr₁.ltm (hbl _)) hi₂ hex fun z' hz' => H z' (hm₂.trans hz'))).bind fun _ _ _ => ?_
+  exact (modifyLoops_ans _ _).bind fun _ _ _ => .pure _ _
+
+/-- **δ inside `whnf`'s loop answers.** -/
+theorem unfoldLoop_ans (C : Ctx lim eager env G r₀) {body : Bool} {e z : Expr} {σ args : List Expr}
+    {s : CState} (hs : CSOK (.verified lim) eager env s) (hh : Hot s) (he : LTm s.loops.specs d e)
+    (hnat : body = false → isOpen e = false →
+      reduceNat (.verified lim) (pureFns (.verified lim) eager env) env d (unspec s.loops.specs e) = .ok none)
+    (hz : Inst lim eager env d s σ e args z)
+    (H : ∀ z', Strict (.verified lim) eager env d z z' → Good lim eager env r₀ d z') :
+    Ans (unfoldLoopI (mkFEnv env) r₀ d body e) s := by
+  have hE := hs.loops.lits hh
+  have plain : ∀ {s₁ : CState}, CSOK (.verified lim) eager env s₁ → Ans (unfoldDefinitionI (mkFEnv env) e) s₁ :=
+    fun hs₁ => .of_triple (unfoldDefinitionC_spec hs₁.tables e)
+  rw [unfoldLoopI.eq_def]
+  cases hf : e.getAppFn with
+  | const n us =>
+    dsimp only
+    split
+    · exact .pure _ _
+    rename_i hp
+    simp only [Bool.not_eq_true] at hp
+    refine Ans.step (x := get) (s₁ := s) (a := s) rfl ?_
+    split
+    rotate_left
+    · exact plain hs
+    simp only [mkFEnv_find?]
+    cases hn : env.find? n with
+    | none => exact .pure _ _
+    | some ci =>
+    cases ci with
+    | defnInfo cv v₀ hint =>
+      dsimp only
+      split
+      rotate_left
+      · exact .pure _ _
+      rename_i hl
+      have hcs := constValAtM_spec_of_find (nI := n) (n := n) (us := us) hs.tables hn
+      refine (Ans.of_triple hcs).bind fun v s₁ h₁ => ?_
+      obtain ⟨hf₁, rfl⟩ := run_spec hcs h₁
+      have hst₁ : LStep (.verified lim) eager env s s₁ := .of_fill hs hf₁
+      refine Ans.step (x := pure _) rfl ?_
+      split
+      rotate_left
+      · exact plain hst₁.ok
+      rename_i hk
+      rw [getAppArgsArr_size] at hk
+      refine Ans.bind ?_ fun _ _ _ => .pure _ _
+      -- the unfolded term, and its β steps
+      obtain ⟨hcl, hws⟩ := constVal_closed C.henv hn us
+      generalize hv : v₀.instantiateLevelParams cv.levelParams us = v at *
+      have hu := unspec_const he.ok hf
+      have hud : unfoldDefinition env (unspec s.loops.specs e) =
+          some (mkAppN v (e.getAppArgs.map (unspec s.loops.specs))) := by
+        unfold unfoldDefinition
+        simp only [hu.1, hn, hl, ↓reduceIte, hu.2, hv]
+      have hδ : OpenStep (.verified lim) eager env s.loops.natVar AnyArgs _ _ :=
+        OpenStep.delta C.henv hud (noLit C.henv hE hf hn he.ok hs.loops.outs he.ws hp hnat)
+      have hstr := hδ.le d σ hz.closing he.ws hz.bd args hz.inst trivial
+      have hbd := hδ.bd _ hz.bd
+      have hwd := hδ.ws d he.ws
+      rw [← hz.eq, instantiateLift_mkAppN, instantiateLift_eq_self hcl, ← mkAppN_append] at hstr
+      rw [bounded_mkAppN_iff] at hbd
+      rw [WScoped_mkAppN_iff] at hwd
+      have has := (hz.closing.inst_args hwd.2 hbd.2).append hz.inst
+      generalize hA : (e.getAppArgs.map (unspec s.loops.specs)).map (instantiateLift · σ) ++ args = A at hstr has
+      have hAl : e.getAppArgs.length ≤ A.length := by rw [← hA]; simp
+      have hβ := adms_betaN (cfg := .verified lim) (eager := eager) (env := env) (d := d) (k := lamCount v)
+        (as := A) (t := v) (σ := []) (hasLams_lamCount v) (by omega) (by simp [ClosedVals])
+        fun a ha => (has a ha).2
+      rw [instantiateLift_eq_self hcl, List.append_nil] at hβ
+      refine hotValue_ans C hst₁.ok (hst₁.hot hh) hn hv (σ := (A.take (lamCount v)).reverse)
+        (args := A.drop (lamCount v)) ⟨⟨fun x hx => ?_, fun x hx => ?_, fun _ _ h => nomatch h⟩, ?_, ?_, rfl⟩ ?_
+        fun z' hz' => H z' ((hstr.adms hβ).meets hz') z' (.refl _)
+      · exact (has x (List.mem_of_mem_take (List.mem_reverse.mp hx))).2
+      · exact (has x (List.mem_of_mem_take (List.mem_reverse.mp hx))).1
+      · have := (hasLams_lamCount v).lamBody_bounded hcl
+        rw [Nat.zero_add] at this
+        rw [List.length_reverse, List.length_take, Nat.min_eq_left (by omega)]; exact this
+      · exact fun a ha => has a (List.mem_of_mem_drop ha)
+      · rw [getAppArgsArr_size, List.length_drop]; omega
+    | _ => exact .pure _ _
+  | _ => exact .pure _ _
+
 end ConLeche.Cached
