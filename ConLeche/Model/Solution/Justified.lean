@@ -120,7 +120,7 @@ theorem justStep {JS : Solution} {Ef envS E : Env} (hJ : JS.env = envS)
   have hfresh : E.find? cv.name = none := Option.isNone_iff_eq_none.mp hrun.1
   -- the justification
   obtain ⟨cS, hfS, hs, T, hT, hTn⟩ := hwhy
-  have hTsh : ∀ n, T n → Shared JS Ef n := fun n hn => ⟨T, coneClosed_lift hEF hEFt hT, hn⟩
+  have hTsh : ∀ n, T n → Shared JS Ef n := fun n hn => ⟨T, cone_lift hEF hEFt hT, hn⟩
   rw [hJ] at hfS
   have hnS : cS.name = cv.name := Env.find?_name hfS
   let S' := renEnv Ef envS

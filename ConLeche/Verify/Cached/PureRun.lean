@@ -539,21 +539,6 @@ theorem pushChain_step {E₀ E : Env} {pd : Declaration}
 
 /-! ## The run -/
 
-/-- The pure fold is a run. -/
-theorem _root_.ConLeche.PureRun.of_foldlM :
-    ∀ (ds : List Declaration) {E E' : Env},
-      ds.foldlM (checkDecl (.verified lim) (pureOps (.verified lim)) allow pins) E = .ok E' → PureRun lim allow pins ds E E'
-  | [], _, _, h => by
-    simp only [List.foldlM, pure, Except.pure, Except.ok.injEq] at h
-    exact h ▸ .nil _
-  | d :: ds, E, _, h => by
-    simp only [List.foldlM, Bind.bind, Except.bind] at h
-    cases hd : checkDecl (.verified lim) (pureOps (.verified lim)) allow pins E d with
-    | error e => rw [hd] at h; exact nomatch h
-    | ok E₁ =>
-      rw [hd] at h
-      exact .cons hd (PureRun.of_foldlM ds h)
-
 /-- Two runs, one after the other. -/
 theorem _root_.ConLeche.PureRun.append {ds ds' : List Declaration} {E E₁ E₂ : Env}
     (h : PureRun lim allow pins ds E E₁) (h' : PureRun lim allow pins ds' E₁ E₂) : PureRun lim allow pins (ds ++ ds') E E₂ := by

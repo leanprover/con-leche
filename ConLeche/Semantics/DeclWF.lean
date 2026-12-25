@@ -341,7 +341,7 @@ theorem _root_.ConLeche.checkRecord_run {cfg : CheckConfig} (hv : cfg.mode = .ve
     checkDecl (.verified cfg.maxNatSize) (pureOps (.verified cfg.maxNatSize)) (cfg.installs S) pins E d
         = .ok E₁ ∧ (S = none ∨ justifiable d = none) ∨
       ∃ J cv, S = some J ∧ justifiable d = some cv ∧ J.justifies E cv = true ∧ basisNamesOk d = true ∧
-        ConstantValRun cfg.maxNatSize E cv cv.type ∧ E₁ = ⟨.axiomInfo cv :: E.consts, E.tables⟩ := by
+        checkConstantVal (pureOps (.verified cfg.maxNatSize)) E cv = .ok () ∧ E₁ = ⟨.axiomInfo cv :: E.consts, E.tables⟩ := by
   unfold checkRecord at h
   rw [CheckConfig.core_verified hv] at h
   cases S with
@@ -358,7 +358,7 @@ theorem _root_.ConLeche.checkRecord_run {cfg : CheckConfig} (hv : cfg.mode = .ve
         | ok u =>
           by_cases h2 : basisNamesOk d = true
           · simp only [h1, h2, h3, bind, Except.bind, pure, Except.pure, ↓reduceIte] at h
-            exact ⟨h1, h2, (constantValRun_of h3).2.2, (Except.ok.inj h).symm⟩
+            exact ⟨h1, h2, rfl, (Except.ok.inj h).symm⟩
           · simp [h1, h2, h3, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
       · simp [h1, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
 
@@ -368,7 +368,7 @@ theorem _root_.ConLeche.checkRecord_envWF {cfg : CheckConfig} (hv : cfg.mode = .
     (h : checkRecord cfg pins S E d = .ok E₁) : EnvWF E₁ := by
   rcases checkRecord_run hv h with ⟨h, -⟩ | ⟨_, _, -, -, -, -, hr, rfl⟩
   · exact checkDecl_envWF hw h
-  · exact hr.envWF_axiom hw
+  · exact (constantValRun_of hr).2.2.envWF_axiom hw
 
 /-- **What the pure fold accepts is well formed.** -/
 theorem checkDeclsPure_envWF {cfg : CheckConfig} (hv : cfg.mode = .verified) {ds : List Declaration}

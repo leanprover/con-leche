@@ -216,7 +216,7 @@ def checkDecl (_cfg : CoreConfig) (ops : CheckerOps m) (allowAxioms : Bool) (pin
 
 /-- **An accepting run of the pure fold, from any environment**: a chain of accepting
 `checkDecl` steps at the pure operations.  The pure fold without a solution is one from the
-empty environment (`PureRun.of_checkDeclsPure`); the modular checks accept a module's own records by
+empty environment (`checkDeclsPure_ok`); the modular checks accept a module's own records by
 one from its context (`Modular.ImportOk.accepted`); every accepting run of the cached fold the
 binary runs, from a well-formed canonical index, is one (`Cached.DeclsRun.pureRun`,
 `ConLeche/Verify/Cached/PureRun.lean`).  `lim` is the maximum `Nat` size the run

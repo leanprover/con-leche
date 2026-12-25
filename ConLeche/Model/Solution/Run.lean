@@ -8,6 +8,7 @@ import ConLeche.Kernel.CheckDecl
 public import ConLeche.Verify.Cached.Scoped
 import ConLeche.Verify.Cached.PureRun
 import ConLeche.Semantics.DeclWF
+import ConLeche.Semantics.Bridge.DeclRun
 
 public section
 
@@ -51,7 +52,7 @@ theorem _root_.ConLeche.CheckRun.solvedRun {cfg : CheckConfig} (hv : cfg.mode = 
     · exact nomatch h
     · exact .own hj hd ih
     · obtain rfl := Option.some.inj hJ
-      exact .solved hj hb (Solution.justifies_iff.mp hjust) hr ih
+      exact .solved hj hb (Solution.justifies_iff.mp hjust) (constantValRun_of hr).2.2 ih
 
 /-- A justified statement's step: what it stores is new, and its footprint is empty. -/
 theorem solved_scoped {d : Declaration} {cv : ConstantVal} (hj : justifiable d = some cv) {E : Env}

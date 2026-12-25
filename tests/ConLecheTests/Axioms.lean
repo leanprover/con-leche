@@ -28,6 +28,9 @@ public import ConLeche.Verify.Driver.Main
 public import ConLeche.Verify.Cached.MainC
 public import ConLeche.Verify.Cached.Complete
 public import ConLeche.Verify.Cached.KnotC
+public import ConLeche.Verify.Cached.CheckDeclsC
+public import ConLeche.Verify.Cached.Cone
+public import ConLeche.Verify.Cached.AxiomRuleC
 public import ConLeche.Model.StreamConsts
 public import ConLeche.Model.Fold
 public import ConLeche.Model.IndTier
@@ -659,5 +662,34 @@ info: 'ConLeche.Cached.ssimC_complete' depends on axioms: [propext, Classical.ch
 -/
 #guard_msgs in
 #print axioms ConLeche.Cached.ssimC_complete
+
+/-! ## The binary's check and the specification's (`ConLeche/Verify/Cached/CheckDeclsC.lean`)
+
+The axioms' check and the justification by a solution answer in the cached checker as in the
+specification, and what the binary's check accepts, the specification accepts. -/
+
+/--
+info: 'ConLeche.Cached.axiomRule_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms ConLeche.Cached.axiomRule_iff
+
+/--
+info: 'ConLeche.Cached.justifyWhy_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms ConLeche.Cached.justifyWhy_iff
+
+/--
+info: 'ConLeche.Cached.checkDeclsWith_pure' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms ConLeche.Cached.checkDeclsWith_pure
+
+/--
+info: 'ConLeche.Cached.checkDeclsWith_iff_of' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms ConLeche.Cached.checkDeclsWith_iff_of
 
 end ConLecheTests.Axioms

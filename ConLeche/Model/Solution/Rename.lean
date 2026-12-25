@@ -160,7 +160,7 @@ theorem entryNeeds_congr {JS : Solution}
 
 /-- **A cone read at an earlier environment is one of the final environment**, whose entries and
 tables at the earlier names are the earlier ones. -/
-theorem coneClosed_lift {JS : Solution} {E Ef : Env} {T : Name → Prop}
+theorem cone_lift {JS : Solution} {E Ef : Env} {T : Name → Prop}
     (hfind : ∀ x ci, E.find? x = some ci → Ef.find? x = some ci)
     (htab : ∀ x, (E.find? x).isSome = true → Ef.findTable? x = E.findTable? x)
     (h : JS.Cone E T) : JS.Cone Ef T := by
