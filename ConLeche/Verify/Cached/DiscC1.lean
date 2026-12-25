@@ -84,6 +84,10 @@ structure SSimC (Tot : Prop) (cfg : CoreConfig) (eager : Bool) (env : Env) (G : 
     ⦃fun v s' => CSOK cfg eager env s' ∧ G.inferIO d i = .ok v ∧ Expr.WScoped d v;
       FailsOnly Tot⦄
 
+/-- The simulation proper: no completeness, the pure entry points of the run. -/
+abbrev SSimCSound (cfg : CoreConfig) (eager : Bool) (env : Env) (r₀ : CoreFnsC) : Prop :=
+  SSimC False cfg eager env (pureFns cfg eager env) r₀
+
 /-- The two flags of `whnfCore` outside the loops, as the cached `CoreAt`s. -/
 theorem SSimC.whnfCoreFull {Tot : Prop} {G : CoreFns} {env : Env} {r₀ : CoreFnsC}
     (ih : SSimC Tot cfg eager env G r₀) {s₀ : CState} {d : Nat} {i : Expr}

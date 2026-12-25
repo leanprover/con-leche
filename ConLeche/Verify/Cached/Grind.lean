@@ -185,6 +185,11 @@ theorem failsOnly_false : FailsOnly False = ⊤ := by
   rw [Lean.Order.top_apply, Lean.Order.top_prop_eq, failsOnly_eq]
   exact eq_true not_false
 
+/-- The simulation's form of a walk: without `Tot` the exception post is `⊤`. -/
+theorem triple_sound {β : Type} {s₀ : CState} {c : CheckCM β} {Q : β → CState → Prop}
+    (h : ⦃fun s => s = s₀⦄ c ⦃fun v s' => Q v s'; FailsOnly False⦄) :
+    ⦃fun s => s = s₀⦄ c ⦃fun v s' => Q v s'; ⊤⦄ := failsOnly_false ▸ h
+
 /-! ## 3. The triple forms of `SimC` -/
 
 /-- A simulation whose value relation is equality up to `W` is a triple
