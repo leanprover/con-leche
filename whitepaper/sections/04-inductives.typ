@@ -310,7 +310,7 @@ generated type a well-denoted type.
 The block #src("whitepaper/Fragment/Decl.lean", 532, 573)[adds three kinds of constant] to the
 environment, the ones @sec:env left to this section
 (#src("whitepaper/Fragment/Env.lean", 65, 81)[the kinds],
-#src("ConLeche/Kernel/Env.lean", 151, 159)[as in con-leche]). Written
+#src("ConLeche/Kernel/Env.lean", 168, 176)[as in con-leche]). Written
 with the notation of @sec:env, a stored declaration is one of
 
 - $(c.\{arrow(p)\} : T := v)$, a definition (@sec:env);
@@ -1145,7 +1145,7 @@ block's auxiliary recursor reads the minor premises of its own motive,
   corollary can read off the declarations' own clauses that `False`
   denotes the empty set and `Eq` equality, in every model of the
   input (#overview(1)); and its acceptance is the run of a program,
-  #src("ConLeche/Kernel/CheckDecl.lean", 217, 221)[the declaration fold],
+  #src("ConLeche/Kernel/CheckDecls.lean", 38, 47)[the declaration fold],
   rather than a relation, so a bridge theorem turns each accepting
   run into the derivations §3 and §4 consume (@sec:left-out). The
   argument in between is the one above.

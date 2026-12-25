@@ -77,7 +77,7 @@ private theorem fold_spec :
     · exact fold_spec ds _ h b hb b' hb'
 
 /-- **Two names one block of the input declares are each other's mates.** -/
-theorem recordMates_spec {ds : Array Declaration} {block : List ConstantInfo} {nP : Nat}
+private theorem recordMates_spec {ds : Array Declaration} {block : List ConstantInfo} {nP : Nat}
     (h : Declaration.indDecl block nP ∈ ds.toList) {b b' : ConstantInfo} (hb : b ∈ block)
     (hb' : b' ∈ block) : b'.name ∈ (recordMates ds).getD b.name #[] := by
   have he : recordMates ds = ds.toList.foldl step {} := by

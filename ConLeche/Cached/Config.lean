@@ -7,35 +7,22 @@ public import ConLeche.Kernel.Env
 /-!
 # The checker's configuration
 
-One record for the settings a run checks with: the mode (`CheckMode`), the largest `Nat`
-numeral in bytes the core takes in or computes (`--max-nat-size`), whether loops are partially
-evaluated (`--loop-partial-evaluation`), and whether non-standard axioms are accepted
-(`--allow-axioms`).  `checkDecls` and the functions below it take it in place of separate
-parameters.
+One record for the settings a run checks with: what the specification depends on (`CheckConfig`:
+the mode, `--max-nat-size`, `--allow-axioms`), and whether loops are partially evaluated
+(`--loop-partial-evaluation`), which changes no answer.  `checkDecls` and the functions below it take
+it in place of separate parameters.
 -/
 
 namespace ConLeche.Cached
 
 open ConLeche
 
-/-- **The checker's configuration**; the defaults are the shipped checker's without flags. -/
-structure Config extends CoreConfig where
+/-- **The checker's configuration**; the defaults are the shipped checker's without flags.  Beyond the
+specification's configuration it only says how the answer is computed. -/
+structure Config extends CheckConfig where
   /-- Specialise the recursor of a recursion that loops to its parameters, motives and minor
   premises (`ConLeche/Cached/LoopSpec.lean`). -/
   loopPartialEval : Bool := true
-  /-- Accept every well-formed axiom, `sorryAx` among them, as an ordinary constant.  For a
-  caller that checks the axioms itself: the theorems then speak of each declaration, under the
-  condition that its axioms can hold (`IsModelWithAxioms`). -/
-  allowAxioms : Bool := false
-
-/-- **Whether a run installs the axioms its input declares.**  In a challenge, checked with a
-solution `J`, it does not: an axiom there is a hole the solution fills, and so is a `sorry`, so
-`sorryAx` stands for nothing and a use of it outside a hole declines, whatever the configuration.
-What the configuration allows are the solution's axioms. -/
-def Config.installs {α : Type} (cfg : Config) (J : Option α) : Bool :=
-  match J with
-  | none => cfg.allowAxioms
-  | some _ => false
 
 /-- The mode's flag. -/
 def _root_.ConLeche.CheckMode.flag : CheckMode → String

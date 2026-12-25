@@ -131864,3 +131864,87 @@ converse. Nothing is conditional.
 facts of `GenRecC`, `BridgeCS1`, `BridgeCS3`, `NestPosC`, `TargetRecC`, `BlockRunC` that con-ron
 uses keep their names and statements; the `*_spec` triples above changed as said, and a con-ron
 file that uses one reads it through `triple_sound (… False.elim)`.
+
+## TASK #693 — the pure checker is the whole checker
+
+Maintainer: "Pull the axiom check into the pure checker.  I want all functional behavior in the pure one,
+so that the cached one is really just a representation and optimization."
+
+**What was missing.**  The pure tier had one record's check and a fold.  The axioms' check of
+`--allow-axioms`, the solution's justification and the comparison's fold, and the settings `allowAxioms`
+and `installs` were written in the cached tier only.  The rest of `Cached/*` without a pure counterpart
+(`StreamIndex`, `ParsedC`, the constants a record declares) is representation.
+
+**The specification** (`Kernel/*`).
+* `Reads.lean`: the names a term, a stored constant, a table and a declaration read, as lists, and
+  `closeNames next k ns`, the closure of a list of names.
+* `AxiomRule.lean`: `axiomBehind pins ds`, a non-standard axiom among the names that the certificates'
+  reads (`certNames`) depend on (`dependsOn`), if there is one; `checkAxiomRule` declines it.
+* `Justify.lean`: `Solution` is the solution's environment with the input's declarations.
+  `Solution.justifies E cv` asks for a constant of the same statement (`sameStatement`) and that every
+  name in the closure of the statement's reads under `Solution.follows` is shared (`Solution.shares`: the
+  input's constant `refines` the solution's, with the same projection table).
+* `CheckDecls.lean`: `checkRecord` checks one declaration, with a solution or none; `checkDeclsPureWith`,
+  `checkDeclsPure` and `checkChallengePure` check a file; `CheckRun` is an accepting run.
+* `Env.lean`: `CheckConfig` is `CoreConfig` with `allowAxioms`; `Cached.Config` adds only
+  `loopPartialEval`.
+
+Both checks have the same shape, a closure and then a test of its members.  `closeNames` takes the
+number of rounds; with as many rounds as there are names with successors it is exactly reachability
+(`mem_closeNames`, `Verify/Closure.lean`), so neither check has a bound that a reader must trust.
+
+**The cached tier agrees.**
+* `axiomRule_iff` (`Verify/Cached/AxiomRuleC.lean`): the walk accepts exactly if `axiomBehind` finds
+  nothing.
+* `justifyWhy_iff` (`Verify/Cached/Cone.lean`): the walk has no objection exactly if the solution
+  justifies the statement.  The fuel of the walk, the number of the solution's names, suffices.
+* `DeclsRun.checkRun`, `DeclsRun.of_checkRun` (`Verify/Cached/PureRun.lean`): a run of the cached fold is a
+  run of the specification, and the converse, with a solution or none.
+* `checkDecls_iff`, `checkChallenge_iff`, `checkDeclsWith_iff` (`Verify/Cached/DeclsComplete.lean`): the
+  cached check of a file gives an environment exactly if the specification gives it.  For a comparison
+  nothing is assumed of the solution's declarations.  The converse direction rests on task #692
+  (`checkDeclStepC_ok`, `checkConstantValC_tot`).
+
+The proof found no input on which the two tiers differ.  Messages, and the position a rejection
+names, are not compared.  In the trusted mode the cached core runs fewer checks by design, so all of this is
+about the verified mode.
+
+**The model's theorems** read the specification: `RuledRun.of_checkDeclsPure`,
+`CheckRun.solvedRun`, `RuledChallenge.of_checkRun`, `axiomBehind_sound`, `checkDeclsPure_inv`; the cached
+checker's statements follow from `checkDeclsWith_iff`.  The main theorems' statements are unchanged.
+
+**What the driver adds.**  Outside both tiers, these still decide verdicts: the prelude's declarations put
+first and the certificates' ground hoisted (`Frontend.prepareD`), the choice of the holes among an
+`.olean` challenge's theorems (`readHoles`, `holeRecord`), the rejection of a `sorryAx` that nothing declares
+(`checkFailure`, `firstUndeclaredSorry`), the refusal of a solution that imports its challenge, and the
+modular worker's checks of copies and reads.
+
+**No executable change**: `Cached/*` and `Driver/*` differ in names and in what moved.
+
+**Names, for con-ron.**
+
+| before | after |
+|---|---|
+| `checkDeclsPure cfg ops allow pins ds` | `checkDeclsPure cfg pins ds`, `cfg : CheckConfig`; `checkDecl` and `PureRun` as before |
+| `Cached.Config.installs` | `CheckConfig.installs` |
+| `Cached.{builtinAxiomName, nonStdAxiomName, nonStdAxiom, certExprs, certFootprint, certNames}` | the same names in `ConLeche` |
+| `Cached.certReads` | `Cached.certReadsC`; `certReads` is the specification's |
+| `Cached.{justifiable, levelsRenaming}` | `justifiable`, `levelsRenaming` |
+| `Cached.{sideRecord, sideRecords}` | `sideRecordC`, `sideRecordsC`; the plain names are the specification's |
+| `Cached.{sameCvUpToLevels, copyB, refinesB}` | `sameStatementC`, `copyOfC`, `refinesC`; specification `sameStatement`, `copyOf`, `refines` |
+| `Cached.Solution`, `solutionOf`, `entryNeeds` | `SolutionC`, `solutionOfC`, `entryNeedsC`; specification `Solution`, `solutionOf`, `Solution.entryNeeds` |
+| `litNeeds`, `Expr.needs` of `Cached/Needs` | `Kernel/Reads` |
+| `ConeGood`, `ConeClosed` | `Solution.shares`, `Solution.Cone` |
+| `Model.Solution.Justified` | `Solution.Justified` |
+| `justifyWhy_cone` | `justifyWhy_iff` with `Solution.justifies_iff` |
+| `axiomRule_sound` | `axiomBehind_sound`, with `axiomRule_iff` |
+| `checkRecordC_justified_run`: `ConstantValRun` | `checkConstantVal … = .ok ()` (`constantValRun_of`) |
+| `Justified.restrict` | `restrict_justified` |
+| `RuledChallenge lim pins J rs E` | `RuledChallenge lim pins envS rs E` |
+
+con-ron's own definitions that these replace: `MixedStep` and `MixedRun` (`Bridge/Compare/Model.lean`) are
+`checkRecord` and `CheckRun` with a solution (`checkRecord_run` gives the two cases);
+`coneGo_none_of_cone`, `justifyWhy_of_cone` and `countP_lt` there are superseded, since con-ron's walk can be
+compared with `Solution.justifies` directly (`Solution.justifies_iff`, `mem_closeNames`); and its axioms'
+check (`Bridge/Compare/AxiomRule.lean`) can be compared with `axiomBehind`
+(`axiomBehind_eq_none`: no reachable non-standard axiom) in place of its own facts.

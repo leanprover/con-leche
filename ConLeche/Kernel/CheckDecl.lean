@@ -9,8 +9,8 @@ public import ConLeche.Kernel.Inductives.IotaRead
 # The checker's fold step
 
 `checkDecl` checks one declaration against the current environment and,
-on success, returns the extended environment.  `checkDeclsPure` folds it
-over a list of declarations, starting from the empty environment.  The
+on success, returns the extended environment; `checkDeclsPure`
+(`ConLeche/Kernel/CheckDecls.lean`) folds it over a file.  The
 stages it dispatches to live in `ConLeche/Kernel/Checker.lean` (values,
 basis, `Nat` operations), `ConLeche/Kernel/Inductives/BlockTail.lean`
 (the inductive installer, which takes every inductive block
@@ -214,15 +214,9 @@ def checkDecl (_cfg : CoreConfig) (ops : CheckerOps m) (allowAxioms : Bool) (pin
     throw (basisNamesError d)
   pure env₂
 
-/-- Check a list of declarations in order, starting from the empty
-environment. -/
-def checkDeclsPure (ops : CheckerOps m) (allowAxioms : Bool) (pins : List NatOpPinSet)
-    (ds : List Declaration) : m Env :=
-  ds.foldlM (checkDecl cfg ops allowAxioms pins) Env.empty
-
 /-- **An accepting run of the pure fold, from any environment**: a chain of accepting
-`checkDecl` steps at the pure operations.  The pure fold is one from the
-empty environment (`PureRun.of_foldlM`); the modular checks accept a module's own records by
+`checkDecl` steps at the pure operations.  The pure fold without a solution is one from the
+empty environment (`checkDeclsPure_ok`); the modular checks accept a module's own records by
 one from its context (`Modular.ImportOk.accepted`); every accepting run of the cached fold the
 binary runs, from a well-formed canonical index, is one (`Cached.DeclsRun.pureRun`,
 `ConLeche/Verify/Cached/PureRun.lean`).  `lim` is the maximum `Nat` size the run

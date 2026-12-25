@@ -95,15 +95,11 @@
     46      (accepted : (checkDecls cfg pins ds).isOk) :
     47      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) := by
 
-== ConLeche/Cached/Config.lean#L22-L29
-    22  structure Config extends CoreConfig where
+== ConLeche/Cached/Config.lean#L22-L25
+    22  structure Config extends CheckConfig where
     23    /-- Specialise the recursor of a recursion that loops to its parameters, motives and minor
     24    premises (`ConLeche/Cached/LoopSpec.lean`). -/
     25    loopPartialEval : Bool := true
-    26    /-- Accept every well-formed axiom, `sorryAx` among them, as an ordinary constant.  For a
-    27    caller that checks the axioms itself: the theorems then speak of each declaration, under the
-    28    condition that its axioms can hold (`IsModelWithAxioms`). -/
-    29    allowAxioms : Bool := false
 
 == ConLeche/Model/StreamConsts.lean#L216-L222
    216  theorem checkDecls_consts {cfg : Config} (hv : cfg.mode = .verified)
@@ -129,14 +125,14 @@
     66      ∃ bC rC, fs.file c = some bC ∧ parseChunks [bC] = .ok rC ∧
     67        ∃ model, IsModel V model (· ∈ constantsOf rC.decls.toList) :=
 
-== ConLeche/Model/Solution.lean#L135-L141
-   135  theorem solution_model_exists (V : Type w) [SetTheory V]
-   136      (cfg : Cached.Config) (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
-   137      (pins : List NatOpPinSet)
-   138      (dsS ds : Array Declaration)
-   139      (solution : (checkDecls cfg pins dsS).isOk)
-   140      (challenge : (checkChallenge cfg pins dsS ds).isOk) :
-   141      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) :=
+== ConLeche/Model/Solution.lean#L132-L138
+   132  theorem solution_model_exists (V : Type w) [SetTheory V]
+   133      (cfg : Cached.Config) (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = false)
+   134      (pins : List NatOpPinSet)
+   135      (dsS ds : Array Declaration)
+   136      (solution : (checkDecls cfg pins dsS).isOk)
+   137      (challenge : (checkChallenge cfg pins dsS ds).isOk) :
+   138      ∃ model, IsModel V model (· ∈ constantsOf ds.toList) :=
 
 == ConLeche/Cached/Decls.lean#L108-L110
    108  def checkChallenge (cfg : Config) (pins : List NatOpPinSet)
@@ -240,12 +236,12 @@
     56        ∀ j ≤ i, ∀ n, ((dev j).context.find? n).isSome = true →
     57          (dev j).src n ≤ i ∧ model j n = model ((dev j).src n) n := by
 
-== tests/ConLecheTests/Axioms.lean#L138-L142
-   138  /--
-   139  info: 'ConLeche.main_no_False' depends on axioms: [propext, Classical.choice, Quot.sound]
-   140  -/
-   141  #guard_msgs in
-   142  #print axioms ConLeche.main_no_False
+== tests/ConLecheTests/Axioms.lean#L140-L144
+   140  /--
+   141  info: 'ConLeche.main_no_False' depends on axioms: [propext, Classical.choice, Quot.sound]
+   142  -/
+   143  #guard_msgs in
+   144  #print axioms ConLeche.main_no_False
 
 == ConLeche/Frontend/CheckerIO.lean#L163
    163  class CheckerIO (m : Type → Type) extends Monad m, MonadExceptOf IO.Error m where
@@ -270,15 +266,15 @@
 
 == ConLeche/Verify/Cached/StreamIndex.lean#L531-L537
    531  theorem checkDecls_of_jobs {ds : Array Declaration} {justify : Option Env}
-   532      (hds : sideRecords justify ds = ds)
-   533      (h : ∀ k (hk : k < ds.size), recordJob cfg pins (solutionOf justify ds)
+   532      (hds : sideRecordsC justify ds = ds)
+   533      (h : ∀ k (hk : k < ds.size), recordJob cfg pins (solutionOfC justify ds)
    534        (buildIndex (cfg.installs justify) ds).freeze k ds[k] = .ok ())
    535      (hr : axiomRule cfg pins ds = .ok ()) :
    536      checkDeclsWith cfg pins ds justify =
    537        .ok (streamEnv ds.toList (allowAxioms := cfg.installs justify)) := by
 
 == ConLeche/Cached/Decls.lean#L51-L52
-    51  inductive DeclsRun (pins : List NatOpPinSet) (J : Option Solution) :
+    51  inductive DeclsRun (pins : List NatOpPinSet) (J : Option SolutionC) :
     52      List Declaration → Nat × FEnv → Nat × FEnv → Prop where
 
 == ConLeche/Model/Fold.lean#L1006-L1009
@@ -287,10 +283,10 @@
   1008      ∀ {M : Name → List Nat → V}, FoldInv V E M →
   1009      ∃ M' : Name → List Nat → V, AgreeOn E M M' ∧ FoldInv V E' M' := by
 
-== ConLeche/Verify/Cached/MainC.lean#L54-L56
-    54  theorem checkDecls_sound (ha : cfg.allowAxioms = false) {ds : Array Declaration} {env' : Env}
-    55      (h : checkDecls cfg pins ds = .ok env') :
-    56      Nonempty (EnvModel V env') :=
+== ConLeche/Verify/Cached/MainC.lean#L47-L49
+    47  theorem checkDecls_sound (ha : cfg.allowAxioms = false) {ds : Array Declaration} {env' : Env}
+    48      (h : checkDecls cfg pins ds = .ok env') :
+    49      Nonempty (EnvModel V env') :=
 
 == tests/layering.sh#L1-L3
      1  #!/usr/bin/env bash
@@ -906,89 +902,89 @@
     38  (`sorryAxName`, `ConLeche/Kernel/Basis/Names.lean`).  A run with
     39  `--allow-axioms` accepts the others too (`checkOtherAxiom`).
 
-== ConLeche/Kernel/Env.lean#L494-L497
-   494  structure Env where
-   495    consts : List ConstantInfo
-   496    tables : List ProjTable
-   497    deriving Repr, Inhabited
+== ConLeche/Kernel/Env.lean#L511-L514
+   511  structure Env where
+   512    consts : List ConstantInfo
+   513    tables : List ProjTable
+   514    deriving Repr, Inhabited
 
-== ConLeche/Kernel/Env.lean#L220-L255
-   220  structure IndCaps where
-   221    /-- Official's `is_non_rec_structure`: one constructor, no index, a block that
-   222    is not recursive.  A proposition may have it: a proof is the point, and the
-   223    η laws speak of what is not. -/
-   224    eta : Bool := false
-   225    /-- **The block's members** (official's `all`): the formers installed
-   226    together with this one, in block
-   227    order, itself included.  Read by nested positivity alone — a container
-   228    frame's restart (`nestFrame`) abstracts only group-mates listed here,
-   229    so an accepted frame's holes are members of ONE recorded block (a pinned
-   230    basis type records `[T]`, as official does; `Quot` alone keeps `[]`). -/
-   231    all : List Name := []
-   232    /-- **The family's parameter count** (official's `inductive_val.nparams`):
-   233    the block's declared parameter count, recorded at every install
-   234    (uniform: `BlockShape.nP`; basis: the pin's).  Read by nested positivity
-   235    alone, and only for a
-   236    container WITHOUT constructors (`nestContainer`), whose parameter count
-   237    no constructor record carries. -/
-   238    nparams : Nat := 0
-   239    /-- **The family's index count** (official's `inductive_val.nindices`), read
-   240    off the block's recursor record: how many binders past the parameters the
-   241    reading of the family's sort walks (`formerSortLoop`). -/
-   242    nIdx : Nat := 0
-   243    /-- **The family's constructors, in declaration order** (official's
-   244    `inductive_val.cnstrs`): recorded at its check (uniform: the member's
-   245    constructors; basis: the pin's).  Read by nested positivity alone
-   246    (`nestContainer`): a container's constructors are looked up by name,
-   247    never by a scan of the environment.  `Quot` records none (it is no
-   248    container). -/
-   249    ctors : List Name := []
-   250    /-- **The family's sort is never zero** (official's `is_never_zero` at
-   251    every level instantiation): the former's stored type ends in a sort
-   252    whose zero-ness datum is unsatisfiable (`formerZ`), read off it at its
-   253    check (`blockCapsAt`).  `false` claims nothing.  The ι step's case split
-   254    reads it in place of the walk to the family's sort. -/
-   255    neverZero : Bool := false
+== ConLeche/Kernel/Env.lean#L237-L272
+   237  structure IndCaps where
+   238    /-- Official's `is_non_rec_structure`: one constructor, no index, a block that
+   239    is not recursive.  A proposition may have it: a proof is the point, and the
+   240    η laws speak of what is not. -/
+   241    eta : Bool := false
+   242    /-- **The block's members** (official's `all`): the formers installed
+   243    together with this one, in block
+   244    order, itself included.  Read by nested positivity alone — a container
+   245    frame's restart (`nestFrame`) abstracts only group-mates listed here,
+   246    so an accepted frame's holes are members of ONE recorded block (a pinned
+   247    basis type records `[T]`, as official does; `Quot` alone keeps `[]`). -/
+   248    all : List Name := []
+   249    /-- **The family's parameter count** (official's `inductive_val.nparams`):
+   250    the block's declared parameter count, recorded at every install
+   251    (uniform: `BlockShape.nP`; basis: the pin's).  Read by nested positivity
+   252    alone, and only for a
+   253    container WITHOUT constructors (`nestContainer`), whose parameter count
+   254    no constructor record carries. -/
+   255    nparams : Nat := 0
+   256    /-- **The family's index count** (official's `inductive_val.nindices`), read
+   257    off the block's recursor record: how many binders past the parameters the
+   258    reading of the family's sort walks (`formerSortLoop`). -/
+   259    nIdx : Nat := 0
+   260    /-- **The family's constructors, in declaration order** (official's
+   261    `inductive_val.cnstrs`): recorded at its check (uniform: the member's
+   262    constructors; basis: the pin's).  Read by nested positivity alone
+   263    (`nestContainer`): a container's constructors are looked up by name,
+   264    never by a scan of the environment.  `Quot` records none (it is no
+   265    container). -/
+   266    ctors : List Name := []
+   267    /-- **The family's sort is never zero** (official's `is_never_zero` at
+   268    every level instantiation): the former's stored type ends in a sort
+   269    whose zero-ness datum is unsatisfiable (`formerZ`), read off it at its
+   270    check (`blockCapsAt`).  `false` claims nothing.  The ι step's case split
+   271    reads it in place of the walk to the family's sort. -/
+   272    neverZero : Bool := false
 
-== ConLeche/Kernel/Env.lean#L321-L343
-   321  inductive ConstantInfo where
-   322    | axiomInfo (val : ConstantVal)
-   323    | defnInfo (val : ConstantVal) (value : Expr) (hint : ReducibilityHint)
-   324    | thmInfo (val : ConstantVal)
-   325    /-- An inductive type former (whnf-stuck) with its capabilities. -/
-   326    | indInfo (val : ConstantVal) (caps : IndCaps)
-   327    /-- A constructor (whnf-stuck; the iota target), with its family's name
-   328    (official's `ConstructorVal.induct`): the head constant of its declared
-   329    type's result, which its install reads off the member it is checked
-   330    against (an environment invariant, `CtorWF`).  The readers that need the
-   331    family (the ι case split, the rescues, η) look it up by this name instead
-   332    of walking the type. -/
-   333    | ctorInfo (val : ConstantVal) (numParams numFields : Nat) (induct : Name)
-   334    /-- A recursor with its iota rules and the record's K flag (official's
-   335    `recursor_val::is_k`, read off the stream's record; the block's job
-   336    checks it).  Only the two sums the
-   337    firing path reads are stored: `majorIdx` (= numParams + numMotives +
-   338    numMinors + numIndices, the major premise's argument position) and
-   339    `rulePrefix` (= numParams + numMotives + numMinors, the length of the
-   340    argument prefix a rule's rhs is applied to).  The individual counts
-   341    are consumed at its check only and are not stored. -/
-   342    | recInfo (val : ConstantVal) (majorIdx rulePrefix : Nat)
-   343        (isK : Bool) (rules : List RecRule)
+== ConLeche/Kernel/Env.lean#L338-L360
+   338  inductive ConstantInfo where
+   339    | axiomInfo (val : ConstantVal)
+   340    | defnInfo (val : ConstantVal) (value : Expr) (hint : ReducibilityHint)
+   341    | thmInfo (val : ConstantVal)
+   342    /-- An inductive type former (whnf-stuck) with its capabilities. -/
+   343    | indInfo (val : ConstantVal) (caps : IndCaps)
+   344    /-- A constructor (whnf-stuck; the iota target), with its family's name
+   345    (official's `ConstructorVal.induct`): the head constant of its declared
+   346    type's result, which its install reads off the member it is checked
+   347    against (an environment invariant, `CtorWF`).  The readers that need the
+   348    family (the ι case split, the rescues, η) look it up by this name instead
+   349    of walking the type. -/
+   350    | ctorInfo (val : ConstantVal) (numParams numFields : Nat) (induct : Name)
+   351    /-- A recursor with its iota rules and the record's K flag (official's
+   352    `recursor_val::is_k`, read off the stream's record; the block's job
+   353    checks it).  Only the two sums the
+   354    firing path reads are stored: `majorIdx` (= numParams + numMotives +
+   355    numMinors + numIndices, the major premise's argument position) and
+   356    `rulePrefix` (= numParams + numMotives + numMinors, the length of the
+   357    argument prefix a rule's rhs is applied to).  The individual counts
+   358    are consumed at its check only and are not stored. -/
+   359    | recInfo (val : ConstantVal) (majorIdx rulePrefix : Nat)
+   360        (isK : Bool) (rules : List RecRule)
 
-== ConLeche/Kernel/Env.lean#L151-L157
-   151  structure RecRule where
-   152    ctor : Name
-   153    nfields : Nat
-   154    /-- The firing mode (install-computed, parse placeholder `.plain`):
-   155    `.plain` at a member major, `.nested` at an outside one. -/
-   156    fire : RecRuleFire
-   157    rhs : Expr
+== ConLeche/Kernel/Env.lean#L168-L174
+   168  structure RecRule where
+   169    ctor : Name
+   170    nfields : Nat
+   171    /-- The firing mode (install-computed, parse placeholder `.plain`):
+   172    `.plain` at a member major, `.nested` at an outside one. -/
+   173    fire : RecRuleFire
+   174    rhs : Expr
 
-== ConLeche/Kernel/Env.lean#L135-L138
-   135  inductive RecRuleFire where
-   136    | plain
-   137    | nested (lvls : List Level) (pins : List Expr)
-   138    | levels (lvls : List Level)
+== ConLeche/Kernel/Env.lean#L152-L155
+   152  inductive RecRuleFire where
+   153    | plain
+   154    | nested (lvls : List Level) (pins : List Expr)
+   155    | levels (lvls : List Level)
 
 == ConLeche/Kernel/Install.lean#L38-L50
     38  the index binders to the rule prefix. -/
@@ -1005,19 +1001,19 @@
     49        | _ => .plain
     50      | _ => .plain
 
-== ConLeche/Kernel/Env.lean#L285-L296
-   285  structure ProjTable where
-   286    structName : Name
-   287    /-- the parent type former's level parameters -/
-   288    levelParams : List Name
-   289    /-- the parent's parameter count -/
-   290    numParams : Nat
-   291    /-- the single constructor (the structural rule's head) -/
-   292    ctor : Name
-   293    /-- its field count -/
-   294    numFields : Nat
-   295    /-- per field, the projection's result-type body (see above) -/
-   296    bodies : Array Expr
+== ConLeche/Kernel/Env.lean#L302-L313
+   302  structure ProjTable where
+   303    structName : Name
+   304    /-- the parent type former's level parameters -/
+   305    levelParams : List Name
+   306    /-- the parent's parameter count -/
+   307    numParams : Nat
+   308    /-- the single constructor (the structural rule's head) -/
+   309    ctor : Name
+   310    /-- its field count -/
+   311    numFields : Nat
+   312    /-- per field, the projection's result-type body (see above) -/
+   313    bodies : Array Expr
 
 == ConLeche/Kernel/Install.lean#L60-L69
     60  its constructor's type (`structProjBodies`).  `none` where a structure-like member's constructor
@@ -1293,11 +1289,11 @@
 == ConLeche/Driver/Cli.lean#L167
    167    "  --schedule-commands       Print the worker commands instead of running them",
 
-== ConLeche/Cached/Justify.lean#L72
-    72  def justifiable : Declaration → Option ConstantVal
+== ConLeche/Kernel/Justify.lean#L56
+    56  def justifiable : Declaration → Option ConstantVal
 
-== ConLeche/Cached/Justify.lean#L185
-   185  def justifyWhy (J : Solution) (fe : FEnv) (cv : ConstantVal) : Option String :=
+== ConLeche/Cached/Justify.lean#L127
+   127  def justifyWhy (J : SolutionC) (fe : FEnv) (cv : ConstantVal) : Option String :=
 
 == ConLeche/MainTheorem.lean#L64-L67
     64  theorem main_compare_json_model (V : Type w) [SetTheory V] {c s : String} {fs : FS}

@@ -587,11 +587,13 @@ not allow axioms, and for every pin list, so consistency does not depend
 on them:
 
 * `cfg` is the checker's configuration
-  ([`Config`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Config.lean#L22-L29)):
-  the mode (§3); `maxNatSize`, the largest `Nat` numeral, in bytes,
-  that the checker takes in or computes (§6), where a larger numeral
-  only makes it reject; `loopPartialEval`, whether loops are partially
-  evaluated (§3); and `allowAxioms`, whether it accepts non-standard
+  ([`Config`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Config.lean#L22-L25)):
+  the pure checker's configuration
+  ([`CheckConfig`](./ConLeche/Kernel/Env.lean)) and `loopPartialEval`,
+  whether loops are partially evaluated (§3). A `CheckConfig` has the
+  mode (§3); `maxNatSize`, the largest `Nat` numeral, in bytes, that
+  the checker takes in or computes (§6), where a larger numeral only
+  makes it reject; and `allowAxioms`, whether it accepts non-standard
   axioms (§8).
 * `pins` is the list of pinned `Nat.div`/`Nat.mod` variants that the
   checker tries when a stream declares these operations (§6). The
@@ -619,7 +621,7 @@ For two lean4export files,
 says that if `--compare -- <c> <s>` can exit 0, the run read the file
 `c`, the file parses, and its records have a model. The corresponding
 theorem for the checking functions is
-[`solution_model_exists`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Solution.lean#L135-L141):
+[`solution_model_exists`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Solution.lean#L132-L138):
 if `checkDecls` accepts the solution's records, and
 [`checkChallenge`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Decls.lean#L108-L110)
 accepts the challenge's records with them, the challenge's records
@@ -636,6 +638,14 @@ those directories, has its view, and the closure has a model. [`FS.AgreeUnder`](
 says that two snapshots give the same answers at every absolute path
 below the directories; it mentions no module, so the theorem says that
 the closure's files are below the challenge's directories.
+
+The solution justifies a hole
+([`Solution.justifies`](./ConLeche/Kernel/Justify.lean)) if it has a
+constant of that name with the same statement, and if every constant
+that the statement reads, directly or through other constants, is the
+same in the challenge and in the solution. Names of universe parameters
+may differ, and a hole of the challenge matches the solution's constant
+with its statement.
 
 The solution's files are not in the conclusion. The challenge's
 directories alone fix what the challenge means, and the solution only
@@ -721,7 +731,7 @@ assigned by the module from which it reads that name.
 
 The theorems use Lean's three standard axioms, `propext`,
 `Classical.choice` and `Quot.sound`, and no other. The
-[axiom pin in `tests/ConLecheTests/Axioms.lean`](https://github.com/leanprover/con-leche/blob/master/tests/ConLecheTests/Axioms.lean#L138-L142)
+[axiom pin in `tests/ConLecheTests/Axioms.lean`](https://github.com/leanprover/con-leche/blob/master/tests/ConLecheTests/Axioms.lean#L140-L144)
 checks this with `#print axioms` guards under `lake test` (§8).
 
 ## 2. From the binary to the theorem
@@ -829,7 +839,7 @@ The proof connects the executable checker to the model in stages:
   `ConLeche/Kernel/`.
 * The model proof carries its environment invariant along the run
   ([`pureRun_model`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Model/Fold.lean#L1006-L1009)).
-  In particular, [`checkDecls_sound`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/MainC.lean#L54-L56)
+  In particular, [`checkDecls_sound`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/MainC.lean#L47-L49)
   gives a model for an environment accepted in verified mode, without
   `--allow-axioms`.
 * `ConLeche/Semantics/` proves the laws of the evaluation over the
@@ -1053,11 +1063,19 @@ check. For each entry point the converse is proved too: where the pure one
 answers, the cached one gives the same answer
 ([`ssimC_complete`](./ConLeche/Verify/Cached/Complete.lean)).
 
-The same holds for declarations. Where the pure `checkDecl` accepts a record, the cached step
-accepts it, from a fresh memo state
-([`checkDeclStepC_ok`](./ConLeche/Verify/Cached/BridgeC.lean)). The cached fold accepts a list of
-records exactly when the pure fold does
-([`pureRun_iff_declsRun`](./ConLeche/Verify/Cached/DeclsComplete.lean)).
+The pure checker specifies the check of a whole file as well
+([`CheckDecls.lean`](./ConLeche/Kernel/CheckDecls.lean)). `checkDeclsPure`
+checks every declaration in order and, where axioms are allowed, applies
+the rule for them (§8). `checkChallengePure` also takes the solution's
+declarations and lets them justify the challenge's holes (§1).
+
+In the verified mode, the cached functions accept the same files as the
+pure ones, with the same environment:
+[`checkDecls_iff`](./ConLeche/Verify/Cached/DeclsComplete.lean) states this
+for `checkDecls`, and `checkChallenge_iff` for `checkChallenge`, whatever
+the solution's declarations are. The cached checker thus differs from the
+pure one only in how it represents data and avoids repeated work. The
+theorems about accepted files (§1) are proved from the pure functions.
 
 ## 4. The proof idea
 
@@ -1485,6 +1503,13 @@ is declined, and the message names the operation and the axiom
 ([`axiomRule`](ConLeche/Cached/AxiomRule.lean)). The check looks at the whole
 input, wherever the axiom is declared. The modular modes do not make it.
 
+The pure checker states the rule with a closure
+([`axiomBehind`](ConLeche/Kernel/AxiomRule.lean)): it collects the names that
+these checks read, then the names that the declarations of those names mention,
+and so on. None of the collected names may be a non-standard axiom. The cached
+checker visits each constant once and gives the same answer
+([`axiomRule_iff`](ConLeche/Verify/Cached/AxiomRuleC.lean)).
+
 ### What an accept with allowed axioms shows
 
 An axiom can be false, so an accepted input need not have a model as a
@@ -1724,7 +1749,7 @@ it if needed, then run `tests/overview-links.sh --update`.
 
 ## 13. What the environment stores beyond Lean's
 
-The checker's [`Env`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L494-L497)
+The checker's [`Env`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L511-L514)
 stores constants and projection tables derived from declarations. Some stored
 information corresponds to Lean's environment; other information is computed
 from the declarations to support checking.
@@ -1733,8 +1758,8 @@ from the declarations to support checking.
 
 The environment records information about inductive families, constructors
 and recursors alongside their types
-([`IndCaps`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L220-L255) and
-[`ConstantInfo`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L321-L343)).
+([`IndCaps`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L237-L272) and
+[`ConstantInfo`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L338-L360)).
 
 | Entry | Stored information |
 |---|---|
@@ -1742,16 +1767,16 @@ and recursors alongside their types
 | Constructor | Its family name and its parameter and field counts. |
 | Recursor | Its major premise's argument position, the length of the argument prefix used by its rules, its K flag and its rules. |
 
-A [`RecRule`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L151-L157)
+A [`RecRule`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L168-L174)
 stores the constructor, field count and right-hand side, as Lean's rule does.
-It also stores a [firing mode](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L135-L138): ordinary, nested, or the level instantiation used
+It also stores a [firing mode](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L152-L155): ordinary, nested, or the level instantiation used
 by a quotient eliminator. The installer derives the mode for inductive rules
 from the recursor declaration
 ([`recFire`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Install.lean#L38-L50)).
 
 ### Projection tables
 
-A [`ProjTable`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L285-L296)
+A [`ProjTable`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Env.lean#L302-L313)
 stores the constructor and the result-type body of each field projection of a
 structure-like member, or, where the record declares flags, of a member with
 `hasProjections`. The installer derives the table from the constructor type

@@ -17,6 +17,11 @@ import ConLeche.Verify.Inductives.DirectInv
 import ConLeche.Semantics.Inductives.DeclBlock
 import ConLeche.Verify.CheckDeclInv
 import ConLeche.Verify.Cached.JustifyBridge
+import ConLeche.Verify.CheckDecls
+import ConLeche.Verify.CheckerF
+public import ConLeche.Verify.Cached.Cone
+public import ConLeche.Verify.Cached.SimC
+public import ConLeche.Kernel.CheckDecls
 
 public section
 
@@ -535,21 +540,6 @@ theorem pushChain_step {E₀ E : Env} {pd : Declaration}
 
 /-! ## The run -/
 
-/-- The pure fold is a run. -/
-theorem _root_.ConLeche.PureRun.of_foldlM :
-    ∀ (ds : List Declaration) {E E' : Env},
-      ds.foldlM (checkDecl (.verified lim) (pureOps (.verified lim)) allow pins) E = .ok E' → PureRun lim allow pins ds E E'
-  | [], _, _, h => by
-    simp only [List.foldlM, pure, Except.pure, Except.ok.injEq] at h
-    exact h ▸ .nil _
-  | d :: ds, E, _, h => by
-    simp only [List.foldlM, Bind.bind, Except.bind] at h
-    cases hd : checkDecl (.verified lim) (pureOps (.verified lim)) allow pins E d with
-    | error e => rw [hd] at h; exact nomatch h
-    | ok E₁ =>
-      rw [hd] at h
-      exact .cons hd (PureRun.of_foldlM ds h)
-
 /-- Two runs, one after the other. -/
 theorem _root_.ConLeche.PureRun.append {ds ds' : List Declaration} {E E₁ E₂ : Env}
     (h : PureRun lim allow pins ds E E₁) (h' : PureRun lim allow pins ds' E₁ E₂) : PureRun lim allow pins (ds ++ ds') E E₂ := by
@@ -575,14 +565,6 @@ theorem _root_.ConLeche.PureRun.chain {ds : List Declaration} {E₀ E E' : Env} 
     obtain ⟨hnd, hfr⟩ := checkDecl_fresh hs
     rw [checkDecl_pushes hs] at ih
     exact ih (pushChain_step hp hnd hfr)
-
-/-- **A run keeps the environment well formed.** -/
-theorem _root_.ConLeche.PureRun.envWF {ds : List Declaration} {E E' : Env} (h : PureRun lim allow pins ds E E')
-    (hw : EnvWF E) : EnvWF E' := by
-  induction h with
-  | nil => exact hw
-  | cons hs _ ih =>
-    exact ih (checkDecl_envWF hw hs)
 
 /-- **A run keeps the environment read-scoped.** -/
 theorem _root_.ConLeche.PureRun.scoped {ds : List Declaration} {E E' : Env} (h : PureRun lim allow pins ds E E')
@@ -646,49 +628,129 @@ theorem _root_.ConLeche.PureRun.reads {ds : List Declaration} {E E' : Env} (h : 
 
 /-! ## The cached fold's run is a pure one -/
 
-/-- **An accepting run of the cached fold is a run of the pure one**: from a canonical index whose
-environment is well formed, every record's cached check is a pure `checkDecl` run
-(`checkDeclStepC_run`), and the run ends at a canonical index. -/
-theorem DeclsRun.pureRun {cfg : Config} (hv : cfg.mode = .verified)
-    {ds : List Declaration} {p q : Nat × FEnv}
-    (h : DeclsRun cfg pins none ds p q) :
+/-- An index of a solution is one of nothing exactly where there is none. -/
+@[expose] def SolutionC.OfOption : Option SolutionC → Option Solution → Prop
+  | none, none => True
+  | some J, some S => J.Of S
+  | _, _ => False
+
+theorem solutionOfC_ofOption (justify : Option Env) (ds : Array Declaration) :
+    SolutionC.OfOption (solutionOfC justify ds) (solutionOf justify ds.toList) := by
+  cases justify with
+  | none => trivial
+  | some e => exact solutionOfC_of e ds
+
+/-- **One record's cached check is the specification's**: from a canonical index whose environment is
+well formed, an accept is one of `checkRecord`, at a canonical index. -/
+theorem checkRecordC_run {cfg : CheckConfig} (hv : cfg.mode = .verified)
+    {J : Option SolutionC} {S : Option Solution} (hJ : SolutionC.OfOption J S) {E : Env} (hw : EnvWF E)
+    {pd : Declaration} {s₀ : CState} (hres : DeclStateOK cfg.maxNatSize s₀) {fe' : FEnv} {s' : CState}
+    (h : checkRecordC .verified (cfg.installs J) pins J (mkFEnv E) pd s₀ = .ok (fe', s')) :
+    DeclStateOK cfg.maxNatSize s' ∧ fe' = mkFEnv fe'.env ∧
+      checkRecord cfg pins S E pd = .ok fe'.env := by
+  unfold checkRecord
+  rw [CheckConfig.core_verified hv]
+  cases J with
+  | none =>
+    cases S with
+    | some _ => exact hJ.elim
+    | none => exact checkDeclStepC_run hw hres h
+  | some J =>
+    cases S with
+    | none => exact hJ.elim
+    | some S =>
+      cases hj : justifiable pd with
+      | none =>
+        rw [checkRecordC_own .verified (some J) _ hj] at h
+        exact checkDeclStepC_run hw hres h
+      | some cv =>
+        obtain ⟨hs, rfl, hwhy, hb, hcv⟩ := checkRecordC_justified_run hw hj hres h
+        have := (justifyWhy_iff hJ (funext (mkFEnv_find? _)) (funext (mkFEnv_findTable? _))).mp hwhy
+        refine ⟨hs, by rw [mkFEnv_env], ?_⟩
+        simp only [this, hcv, hb, mkFEnv_env, bind, Except.bind, pure, Except.pure, ↓reduceIte]
+
+/-- **An accepting run of the cached fold is a run of the specification**: from a canonical index whose
+environment is well formed, and the run ends at a canonical index. -/
+theorem DeclsRun.checkRun {cfg : Config} (hv : cfg.mode = .verified)
+    {J : Option SolutionC} {S : Option Solution} (hJ : SolutionC.OfOption J S)
+    {ds : List Declaration} {p q : Nat × FEnv} (h : DeclsRun cfg pins J ds p q) :
     p.2 = mkFEnv p.2.env → EnvWF p.2.env →
-      PureRun cfg.maxNatSize cfg.allowAxioms pins ds p.2.env q.2.env ∧ q.2 = mkFEnv q.2.env := by
+      CheckRun cfg.toCheckConfig pins S ds p.2.env q.2.env ∧ q.2 = mkFEnv q.2.env := by
   induction h with
   | nil p => exact fun hfe _ => ⟨.nil _, hfe⟩
   | @cons pd ds p p₁ q hstep rest ih =>
     intro hfe hw
     obtain ⟨fe₁, s₁, rfl, hstepC⟩ := declStep_ok hstep
     rw [hv, hfe] at hstepC
-    obtain ⟨-, hfe₁, hF⟩ := checkDeclStepC_run hw (DeclStateOK.fresh _) hstepC
-    obtain ⟨hrun, hq⟩ := ih hfe₁ (checkDecl_envWF hw hF)
+    obtain ⟨-, hfe₁, hF⟩ := checkRecordC_run (cfg := cfg.toCheckConfig) hv hJ hw (DeclStateOK.fresh _) hstepC
+    obtain ⟨hrun, hq⟩ := ih hfe₁ (checkRecord_envWF (cfg := cfg.toCheckConfig) hv hw hF)
     exact ⟨.cons hF hrun, hq⟩
 
-/-- **A pure run is a run of the cached fold** (the converse of `DeclsRun.pureRun`): from the
-canonical index of a well-formed environment, if the pure checker accepts the records, the
-cached fold accepts them, and ends at the canonical index of the pure run's end.  Each record's
-step is `checkDeclStepC_ok`, from a fresh memo state. -/
+/-- **An accepting run of the cached fold without a solution is a `PureRun`.** -/
+theorem DeclsRun.pureRun {cfg : Config} (hv : cfg.mode = .verified)
+    {ds : List Declaration} {p q : Nat × FEnv}
+    (h : DeclsRun cfg pins none ds p q) (hfe : p.2 = mkFEnv p.2.env) (hw : EnvWF p.2.env) :
+    PureRun cfg.maxNatSize cfg.allowAxioms pins ds p.2.env q.2.env ∧ q.2 = mkFEnv q.2.env :=
+  (h.checkRun hv (J := none) (S := none) trivial hfe hw).imp_left (checkRun_none (cfg := cfg.toCheckConfig) hv).mp
+
+/-- **One record that the specification accepts, the cached check accepts**, with a solution or none, and
+at the canonical index of the same environment. -/
+theorem checkRecordC_ok {cfg : CheckConfig} (hv : cfg.mode = .verified)
+    {J : Option SolutionC} {S : Option Solution} (hJ : SolutionC.OfOption J S) {E E₁ : Env}
+    (hw : EnvWF E) {d : Declaration} {s₀ : CState} (hres : DeclStateOK cfg.maxNatSize s₀)
+    (h : checkRecord cfg pins S E d = .ok E₁) :
+    ∃ s', checkRecordC .verified (cfg.installs J) pins J (mkFEnv E) d s₀ = .ok (mkFEnv E₁, s') := by
+  have hi : cfg.installs J = cfg.installs S := by
+    cases J <;> cases S <;> first | rfl | exact hJ.elim
+  rcases checkRecord_run hv h with ⟨hd, h0⟩ | ⟨S', cv, rfl, hj, hjust, hb, hcv, rfl⟩
+  · have hown : checkRecordC .verified (cfg.installs J) pins J (mkFEnv E) d
+        = checkDeclStepC .verified (cfg.installs J) pins (mkFEnv E) d := by
+      cases J with
+      | none => rfl
+      | some J =>
+        cases S with
+        | none => exact hJ.elim
+        | some S => exact checkRecordC_own .verified (some J) _ (h0.resolve_left fun h => nomatch h)
+    obtain ⟨_, s', hr, -, rfl⟩ := checkDeclStepC_ok hw hres hd
+    exact ⟨s', by rw [hown, hi]; exact hr⟩
+  · cases J with
+    | none => exact hJ.elim
+    | some J =>
+      obtain ⟨_, s', hs', -⟩ := triple_total_iff_run.mp
+        (checkConstantValC_tot (Tot := True) (lim := cfg.maxNatSize) hw (flushC_csok hres)
+          fun _ => ⟨(), hcv⟩)
+      have hwhy := (justifyWhy_iff hJ (funext (mkFEnv_find? E)) (funext (mkFEnv_findTable? E))).mpr hjust
+      refine ⟨s', ?_⟩
+      unfold checkRecordC
+      simp only [hj, hwhy, hb, ↓reduceIte, bind, StateT.bind, flushC_run, Except.bind, pure,
+        StateT.pure, Except.pure, hs', push_mkFEnv]
+
+/-- **A run of the specification is a run of the cached fold** (the converse of `DeclsRun.checkRun`):
+from the canonical index of a well-formed environment to the canonical index of the run's end. -/
+theorem DeclsRun.of_checkRun {cfg : Config} (hv : cfg.mode = .verified)
+    {J : Option SolutionC} {S : Option Solution} (hJ : SolutionC.OfOption J S)
+    {ds : List Declaration} {E E' : Env} (h : CheckRun cfg.toCheckConfig pins S ds E E') (hw : EnvWF E)
+    (n : Nat) : DeclsRun cfg pins J ds (n, mkFEnv E) (n + ds.length, mkFEnv E') := by
+  induction h generalizing n with
+  | nil => exact .nil _
+  | @cons d ds E E₁ E' hd _ ih =>
+    obtain ⟨s', hs'⟩ := checkRecordC_ok (cfg := cfg.toCheckConfig) hv hJ hw (DeclStateOK.fresh cfg) hd
+    have hstep : declStep cfg pins J (n, mkFEnv E) d = .ok (n + 1, mkFEnv E₁) := by
+      unfold declStep
+      rw [hv]
+      simp only [hs']
+    refine .cons hstep ?_
+    have := ih (checkRecord_envWF (cfg := cfg.toCheckConfig) hv hw hd) (n + 1)
+    rwa [show n + 1 + ds.length = n + (d :: ds).length by simp only [List.length_cons]; omega] at this
+
+/-- **A pure run is a run of the cached fold** (the converse of `DeclsRun.pureRun`), without a
+solution. -/
 theorem DeclsRun.of_pureRun {cfg : Config} (hv : cfg.mode = .verified)
     {ds : List Declaration} {E E' : Env}
     (h : PureRun cfg.maxNatSize cfg.allowAxioms pins ds E E') (hw : EnvWF E) (n : Nat) :
-    DeclsRun cfg pins none ds (n, mkFEnv E) (n + ds.length, mkFEnv E') := by
-  induction h generalizing n with
-  | nil E => exact DeclsRun.nil _
-  | @cons d ds E E₁ E' hF rest ih =>
-    obtain ⟨fe', s', hr, -, hfe⟩ :=
-      checkDeclStepC_ok (lim := cfg.maxNatSize) (allow := cfg.allowAxioms) (pins := pins) hw
-        (DeclStateOK.fresh cfg) hF
-    subst hfe
-    have hstep : declStep cfg pins none (n, mkFEnv E) d = .ok (n + 1, mkFEnv E₁) := by
-      unfold declStep
-      have : checkRecordC cfg.mode (cfg.installs (none : Option Solution)) pins none (mkFEnv E) d (CState.init cfg) =
-          .ok (mkFEnv E₁, s') := by
-        show checkDeclStepC cfg.mode cfg.allowAxioms pins (mkFEnv E) d (CState.init cfg) = _
-        rw [hv]; exact hr
-      simp only [this]
-    refine DeclsRun.cons hstep ?_
-    have := ih (checkDecl_envWF hw hF) (n + 1)
-    rwa [show n + 1 + ds.length = n + (d :: ds).length by simp only [List.length_cons]; omega] at this
+    DeclsRun cfg pins none ds (n, mkFEnv E) (n + ds.length, mkFEnv E') :=
+  .of_checkRun hv (J := none) (S := none) trivial
+    ((checkRun_none (cfg := cfg.toCheckConfig) hv).mpr h) hw n
 
 /-! ## The fold -/
 
@@ -696,7 +758,7 @@ theorem DeclsRun.of_pureRun {cfg : Config} (hv : cfg.mode = .verified)
 well-formed start: each record's cached check is a pure `checkDecl` run (`checkDeclStepC_run`), or
 the justification route's axiom, whose statement takes no pinned name (`justifiable`). -/
 theorem declsRun_scoped {cfg : Config} (hv : cfg.mode = .verified)
-    {J : Option Solution} {ds : List Declaration}
+    {J : Option SolutionC} {ds : List Declaration}
     {p q : Nat × FEnv} (hrun : DeclsRun cfg pins J ds p q) :
     p.2 = mkFEnv p.2.env → EnvWF p.2.env → Scoped p.2.env → Scoped q.2.env := by
   induction hrun with

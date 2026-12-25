@@ -5,7 +5,7 @@ public import ConLeche.Cached.Decls
 /-!
 # The records a fold with a solution checks
 
-`sideRecord` reads a definition, theorem or opaque constant whose value uses `sorryAx` as the axiom of its statement; doing so
+`sideRecordC` reads a definition, theorem or opaque constant whose value uses `sorryAx` as the axiom of its statement; doing so
 twice is doing it once (`sideRecords_idem`), so the driver may hand the fold the records it
 already read so (`checkDeclsIO`'s premise).
 -/
@@ -16,24 +16,24 @@ namespace ConLeche.Cached
 
 open ConLeche
 
-theorem sideRecord_idem (d : Declaration) : sideRecord (sideRecord d) = sideRecord d := by
+theorem sideRecord_idem (d : Declaration) : sideRecordC (sideRecordC d) = sideRecordC d := by
   cases d with
   | defnDecl cv v _ | thmDecl cv v | opaqueDecl cv v =>
     by_cases hc : (!builtinAxiomName cv.name && Expr.mentionsAnyConstC [sorryAxName] v) = true
-    · simp only [sideRecord, hc, ↓reduceIte]
-    · simp only [sideRecord, hc, Bool.false_eq_true, ↓reduceIte]
+    · simp only [sideRecordC, hc, ↓reduceIte]
+    · simp only [sideRecordC, hc, Bool.false_eq_true, ↓reduceIte]
   | _ => rfl
 
 theorem sideRecords_idem (j : Option Env) (ds : Array Declaration) :
-    sideRecords j (sideRecords j ds) = sideRecords j ds := by
+    sideRecordsC j (sideRecordsC j ds) = sideRecordsC j ds := by
   cases j with
   | none => rfl
-  | some e => simp [sideRecords, Array.map_map, Function.comp_def, sideRecord_idem]
+  | some e => simp [sideRecordsC, Array.map_map, Function.comp_def, sideRecord_idem]
 
-/-- The fold reads its records through `sideRecords` itself. -/
+/-- The fold reads its records through `sideRecordsC` itself. -/
 theorem checkDecls_sideRecords (cfg : Config) (pins : List NatOpPinSet)
     (j : Option Env) (ds : Array Declaration) :
-    checkDeclsWith cfg pins (sideRecords j ds) j =
+    checkDeclsWith cfg pins (sideRecordsC j ds) j =
       checkDeclsWith cfg pins ds j := by
   unfold checkDeclsWith
   rw [sideRecords_idem]

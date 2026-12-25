@@ -15,7 +15,7 @@ environment is the **solution** of the challenge's check (`checkDecls … (some 
 `ConLeche/Cached/Justify.lean`).  The challenge's file is checked as any input is, its definitions,
 theorems and inductive types included; only its axioms other than the built-in ones, and its
 declarations whose value uses `sorryAx` (the holes: a definition's is read as the axiom of its
-statement, `sideRecord`), take the justification route: the solution holds a constant of the same
+statement, `sideRecordC`), take the justification route: the solution holds a constant of the same
 name and type, up to the names of its level parameters, and everything the type reads is the
 same constant in both.  An axiom the solution does not justify is a rejection, exit 1, with the
 reason.
@@ -70,7 +70,7 @@ def compareJsonG {μ : Type → Type} [CheckerIO μ] (r : JCmpReq) (cfg : Cached
   if let some i := firstUndeclaredSorry Declaration.usedConsts recsC₀ then
     return ← verdictG modeTag rC.decls.size t0 recsC₀ (.error (undeclaredSorry, i))
   hoistedNote hoistedC
-  let recsC := Cached.sideRecords (some envS) recsC₀
+  let recsC := Cached.sideRecordsC (some envS) recsC₀
   let tIndexC ← clockMs
   let JC ← CheckerIO.liftIO (Jobs.build cfg recsC (some envS))
   let tParseC ← clockMs
@@ -81,9 +81,9 @@ def compareJsonG {μ : Type → Type} [CheckerIO μ] (r : JCmpReq) (cfg : Cached
   | .error e => verdictG modeTag rC.decls.size t0 recsC (.error e)
   | .ok _ =>
     -- the justified records, labelled as the challenge declares them
-    let holes := recsC₀.filter fun d => (Cached.justifiable (Cached.sideRecord d)).isSome
+    let holes := recsC₀.filter fun d => (justifiable (Cached.sideRecordC d)).isSome
     -- the axioms no solution justifies: the solution's own
-    let note := Cached.axiomNote cfg (rS.decls.any Cached.nonStdAxiom)
+    let note := Cached.axiomNote cfg (rS.decls.any nonStdAxiom)
     outLine s!"con-leche: accepted {rC.decls.size} declarations, {holes.size} axioms justified \
       by the solution {r.solution} ({rS.decls.size} declarations accepted){note} ({modeTag})"
     for d in holes do

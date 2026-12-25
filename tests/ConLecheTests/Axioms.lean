@@ -28,6 +28,8 @@ public import ConLeche.Verify.Driver.Main
 public import ConLeche.Verify.Cached.MainC
 public import ConLeche.Verify.Cached.Complete
 public import ConLeche.Verify.Cached.KnotC
+public import ConLeche.Verify.Cached.Cone
+public import ConLeche.Verify.Cached.AxiomRuleC
 public import ConLeche.Verify.Cached.BridgeC
 public import ConLeche.Verify.Cached.DeclsComplete
 public import ConLeche.Verify.Cached.PureRun
@@ -693,5 +695,34 @@ info: 'ConLeche.Cached.pureRun_iff_declsRun' depends on axioms: [propext, Classi
 -/
 #guard_msgs in
 #print axioms ConLeche.Cached.pureRun_iff_declsRun
+
+/-! ## A whole file: the cached checker and its specification (`ConLeche/Verify/Cached/DeclsComplete.lean`)
+
+In the verified mode the two accept the same files with the same environments, without a solution and
+with one.  The axioms' check and the justification by a solution are part of this. -/
+
+/--
+info: 'ConLeche.Cached.axiomRule_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms ConLeche.Cached.axiomRule_iff
+
+/--
+info: 'ConLeche.Cached.justifyWhy_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms ConLeche.Cached.justifyWhy_iff
+
+/--
+info: 'ConLeche.Cached.checkDecls_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms ConLeche.Cached.checkDecls_iff
+
+/--
+info: 'ConLeche.Cached.checkChallenge_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms ConLeche.Cached.checkChallenge_iff
 
 end ConLecheTests.Axioms

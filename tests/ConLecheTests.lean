@@ -28,6 +28,7 @@ import ConLecheTests.ExprHashTests
 import ConLecheTests.IotaEqTests
 import ConLecheTests.IsModelTests
 import ConLecheTests.LevelTests
+import ConLecheTests.PureCheckTests
 /- The suite's `#guard`s are EVALUATED, so every constant they name must be
 reachable from meta code too; a module needed at both levels is imported
 twice (`public import` for the `example`s' statements, `meta import` for
@@ -103,7 +104,7 @@ def dummyAxiom : Declaration :=
   matches .error _
 
 -- The empty list of declarations is accepted.
-#guard (checkDeclsPure (.verified maxNatSizeDefault) (pureOps (.verified maxNatSizeDefault)) false natOpPinSets []).toBool == true
+#guard (checkDeclsPure {} natOpPinSets []).toBool == true
 
 /-! ## Sort-fragment definitions -/
 
@@ -113,50 +114,50 @@ private def mkDef (n : String) (ps : List String) (type value : Expr) : Declarat
     (.regular 0)
 
 -- `def basicDef : Type := Prop` (tutorial test 001)
-#guard (checkDeclsPure (.verified maxNatSizeDefault) (pureOps (.verified maxNatSizeDefault)) false natOpPinSets [mkDef "basicDef" [] (.sort (.succ .zero)) (.sort .zero)]).toBool
+#guard (checkDeclsPure {} natOpPinSets [mkDef "basicDef" [] (.sort (.succ .zero)) (.sort .zero)]).toBool
 
 -- `def bad : Prop := Type` is rejected (type mismatch).
-#guard checkDeclsPure (.verified maxNatSizeDefault) (pureOps (.verified maxNatSizeDefault)) false natOpPinSets [mkDef "bad" [] (.sort .zero) (.sort (.succ .zero))]
+#guard checkDeclsPure {} natOpPinSets [mkDef "bad" [] (.sort .zero) (.sort (.succ .zero))]
   matches .error (.invalid _)
 
 -- Duplicate universe parameters are rejected.
-#guard checkDeclsPure (.verified maxNatSizeDefault) (pureOps (.verified maxNatSizeDefault)) false natOpPinSets [mkDef "dup" ["u", "u"] (.sort (.succ .zero)) (.sort .zero)]
+#guard checkDeclsPure {} natOpPinSets [mkDef "dup" ["u", "u"] (.sort (.succ .zero)) (.sort .zero)]
   matches .error (.invalid _)
 
 -- Undeclared universe parameter in the type is rejected.
-#guard checkDeclsPure (.verified maxNatSizeDefault) (pureOps (.verified maxNatSizeDefault)) false natOpPinSets [mkDef "undecl" [] (.sort (.succ (.param (.str .anonymous "u"))))
+#guard checkDeclsPure {} natOpPinSets [mkDef "undecl" [] (.sort (.succ (.param (.str .anonymous "u"))))
     (.sort (.param (.str .anonymous "u")))]
   matches .error (.invalid _)
 
 -- Duplicate declarations are rejected.
-#guard checkDeclsPure (.verified maxNatSizeDefault) (pureOps (.verified maxNatSizeDefault)) false natOpPinSets [mkDef "d" [] (.sort (.succ .zero)) (.sort .zero),
+#guard checkDeclsPure {} natOpPinSets [mkDef "d" [] (.sort (.succ .zero)) (.sort .zero),
                    mkDef "d" [] (.sort (.succ .zero)) (.sort .zero)]
   matches .error (.invalid _)
 
 -- `def levelComp4.{u} : Type 0 := Sort (imax u 0)` (tutorial test 018)
-#guard (checkDeclsPure (.verified maxNatSizeDefault) (pureOps (.verified maxNatSizeDefault)) false natOpPinSets [mkDef "levelComp4" ["u"] (.sort (.succ .zero))
+#guard (checkDeclsPure {} natOpPinSets [mkDef "levelComp4" ["u"] (.sort (.succ .zero))
     (.sort (.imax (.param (.str .anonymous "u")) .zero))]).toBool
 
 /-! ## Dependent function types -/
 
 -- `def arrowType : Type := Prop → Prop` (tutorial test 003)
-#guard (checkDeclsPure (.verified maxNatSizeDefault) (pureOps (.verified maxNatSizeDefault)) false natOpPinSets [mkDef "arrowType" [] (.sort (.succ .zero))
+#guard (checkDeclsPure {} natOpPinSets [mkDef "arrowType" [] (.sort (.succ .zero))
   (.forallE (.sort .zero) (.sort .zero))]).toBool
 
 -- `def dependentType : Prop := ∀ (p : Prop), p` (tutorial test 004):
 -- impredicativity, in both modes.
-#guard (checkDeclsPure (.verified maxNatSizeDefault) (pureOps (.verified maxNatSizeDefault)) false natOpPinSets [mkDef "dependentType" [] (.sort .zero)
+#guard (checkDeclsPure {} natOpPinSets [mkDef "dependentType" [] (.sort .zero)
   (.forallE (.sort .zero) (.bvar 0))]).toBool
-#guard (checkDeclsPure { mode := .trusted } (pureOps { mode := .trusted }) false natOpPinSets [mkDef "dependentType" [] (.sort .zero)
+#guard (checkDeclsPure { mode := .trusted } natOpPinSets [mkDef "dependentType" [] (.sort .zero)
   (.forallE (.sort .zero) (.bvar 0))]).toBool
 
 -- `∀ (p : Prop), p : Type` is rejected (it is a Prop).
-#guard checkDeclsPure (.verified maxNatSizeDefault) (pureOps (.verified maxNatSizeDefault)) false natOpPinSets [mkDef "bad2" [] (.sort (.succ .zero))
+#guard checkDeclsPure {} natOpPinSets [mkDef "bad2" [] (.sort (.succ .zero))
     (.forallE (.sort .zero) (.bvar 0))]
   matches .error (.invalid _)
 
 -- Input expressions containing fvars are rejected.
-#guard checkDeclsPure (.verified maxNatSizeDefault) (pureOps (.verified maxNatSizeDefault)) false natOpPinSets [mkDef "sneaky" [] (.sort (.succ .zero))
+#guard checkDeclsPure {} natOpPinSets [mkDef "sneaky" [] (.sort (.succ .zero))
     (.fvar 0 (.sort (.succ .zero)))]
   matches .error (.invalid _)
 
@@ -167,18 +168,18 @@ private def mkThm (n : String) (type value : Expr) : Declaration :=
 
 -- `theorem t : ∀ (p : Prop), p → p`-shaped: a Prop-typed theorem is accepted
 -- when its (in-fragment) value matches.
-#guard (checkDeclsPure (.verified maxNatSizeDefault) (pureOps (.verified maxNatSizeDefault)) false natOpPinSets [mkThm "t"
+#guard (checkDeclsPure {} natOpPinSets [mkThm "t"
     (.forallE (.sort .zero) (.sort .zero))
     (.forallE (.sort .zero) (.bvar 0))])
   matches .error (.invalid _)  -- value `∀ p, p : Prop` vs type `Prop → Prop : Prop`? mismatch
 
 -- A theorem whose type is not a proposition is rejected (tutorial 012).
-#guard checkDeclsPure (.verified maxNatSizeDefault) (pureOps (.verified maxNatSizeDefault)) false natOpPinSets [mkThm "bad3" (.sort (.succ .zero)) (.sort .zero)]
+#guard checkDeclsPure {} natOpPinSets [mkThm "bad3" (.sort (.succ .zero)) (.sort .zero)]
   matches .error (.invalid _)
 
 -- A theorem stating an accepted Prop with a matching proof-shaped value:
 -- `theorem t2 : Prop-valued-forall` where value has exactly that type.
-#guard (checkDeclsPure (.verified maxNatSizeDefault) (pureOps (.verified maxNatSizeDefault)) false natOpPinSets [mkDef "prp" [] (.sort .zero)
+#guard (checkDeclsPure {} natOpPinSets [mkDef "prp" [] (.sort .zero)
     (.forallE (.sort .zero) (.bvar 0)),
   mkThm "t2" (.sort .zero) (.const (.str .anonymous "prp") [])]).toBool == false
   -- (const prp : Prop, but Prop ≠ prp's type Prop... value `prp : Prop`; type `Prop`:
@@ -412,7 +413,7 @@ private def zRecK (block : List ConstantInfo) : Except CheckError Nat := do
 #guard zRecK (zBlock (zNm "ZT") (.const (zNm "ZT") [])) matches .error (.invalid _)
 
 -- And so does the whole fold.
-#guard checkDeclsPure (.verified maxNatSizeDefault) (pureOps (.verified maxNatSizeDefault)) false natOpPinSets
+#guard checkDeclsPure {} natOpPinSets
     [.indDecl (zBlock (zNm "ZT") (.const ((zNm "ZT").str "c") [])) 0]
   matches .error (.invalid _)
 
@@ -428,12 +429,12 @@ private def zMutual (rA rB : Expr) : Declaration :=
       [zRule (B.str "c") rB]] 0
 
 -- Rejected at two members too, with the right rules …
-#guard checkDeclsPure (.verified maxNatSizeDefault) (pureOps (.verified maxNatSizeDefault)) false natOpPinSets
+#guard checkDeclsPure {} natOpPinSets
     [zMutual (.const ((zNm "ZA").str "c") []) (.const ((zNm "ZB").str "c") [])]
   matches .error (.invalid _)
 
 -- … and with a wrong one.
-#guard checkDeclsPure (.verified maxNatSizeDefault) (pureOps (.verified maxNatSizeDefault)) false natOpPinSets
+#guard checkDeclsPure {} natOpPinSets
     [zMutual (.const ((zNm "ZA").str "c") []) (.const (zNm "ZB") [])]
   matches .error (.invalid _)
 
@@ -452,7 +453,7 @@ private def nativeAx (decl tac ax : String) : Name :=
 #guard nativeAxiomTactic? (nativeAx "nd" "native_decide" "decl_1") == none
 
 -- The installer declines such an axiom with that message.
-#guard checkDeclsPure (.verified maxNatSizeDefault) (pureOps (.verified maxNatSizeDefault)) false natOpPinSets
+#guard checkDeclsPure {} natOpPinSets
     [.axiomDecl
       { name := nativeAx "nd" "native_decide" "ax_1_1", levelParams := [], type := .sort .zero }]
   matches .error (.notImplemented "non-standard axiom (nd._native.native_decide.ax_1_1), apparently added by the `native_decide` tactic; con-leche accepts such axioms only with --allow-axioms")

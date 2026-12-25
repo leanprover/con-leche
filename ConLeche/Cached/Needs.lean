@@ -1,15 +1,15 @@
 module
 
-public import ConLeche.Kernel.Install
+public import ConLeche.Kernel.Reads
 
 @[expose] public section
 
 /-!
 # What a record reads
 
-The names a term, a constant's laws and a record read, as `Expr.constsResolve` and
-`Modular.RecordScoped` ask them stored (`Expr.needs`, the specification), and the walk that
-computes them, one memoized walk of each expression's DAG (`needsGo`).  Shared by the
+The names a term, a constant's laws and a record read (`Expr.needs`, `ConstantInfo.needs`,
+`ProjTable.needs`, `ConLeche/Kernel/Reads.lean`), by one memoized walk of each expression's DAG
+(`needsGo`).  Shared by the
 solution's justification (`ConLeche/Cached/Justify.lean`) and the modular worker's reach
 (`ConLeche/Driver/Reach.lean`).
 -/
@@ -19,28 +19,7 @@ namespace ConLeche.Cached
 open ConLeche
 
 
-/-! ## What a record reads -/
-
-/-- The names a literal reads (`Expr.constsResolve`'s): the `Nat` basis, for a byte array the
-byte-array-support constants, and for a string those and `String`, `String.ofByteArray`. -/
-def litNeeds : Literal → List Name
-  | .natVal _ => [natName, natZeroName, natSuccName]
-  | .strVal _ => [natName, natZeroName, natSuccName, byteArrayName, byteArrayMkName,
-      arrayName, arrayMkName, uint8Name, uint8OfNatName, listName, listNilName, listConsName,
-      stringName, stringOfByteArrayName]
-  | .byteArrayVal _ => [natName, natZeroName, natSuccName, byteArrayName, byteArrayMkName,
-      arrayName, arrayMkName, uint8Name, uint8OfNatName, listName, listNilName, listConsName]
-
-/-- **The names `Expr.constsResolve` asks stored**: the specification of `needsGo`. -/
-def _root_.ConLeche.Expr.needs : Expr → List Name
-  | .bvar _ | .sort _ => []
-  | .lit l => litNeeds l
-  | .const n _ => [n]
-  | .fvar _ ty => ty.needs
-  | .app f a => f.needs ++ a.needs
-  | .lam ty b | .forallE ty b => ty.needs ++ b.needs
-  | .letE ty v b => ty.needs ++ v.needs ++ b.needs
-  | .proj s _ e => s :: e.needs
+/-! ## The walk -/
 
 /-- **`Expr.needs`, one memoized walk of the DAG**: `seen` the compound subterms walked,
 `acc` the names so far.  A subterm is recorded after its children. -/
@@ -80,14 +59,14 @@ def NeedsSt.expr (x : NeedsSt) (e : Expr) : NeedsSt := needsGo x.1 x.2 e
 /-- Some names. -/
 def NeedsSt.names (x : NeedsSt) (ns : List Name) : NeedsSt := (x.1, x.2 ++ ns)
 
-/-- What a recursor rule reads: its right-hand side, its constructor, a nested datum's pins. -/
+/-- `RecRule.needs`. -/
 def NeedsSt.rule (x : NeedsSt) (r : RecRule) : NeedsSt :=
   let x := (x.expr r.rhs).names [r.ctor]
   match r.fire with
   | .nested _ pins => pins.foldl NeedsSt.expr x
   | _ => x
 
-/-- **What a constant's laws read** (`EntryScoped`'s names). -/
+/-- **What a constant's laws read** (`ConstantInfo.needs`). -/
 def NeedsSt.const (x : NeedsSt) (ci : ConstantInfo) : NeedsSt :=
   let x := x.expr ci.toConstantVal.type
   let x := match ci with
@@ -97,10 +76,8 @@ def NeedsSt.const (x : NeedsSt) (ci : ConstantInfo) : NeedsSt :=
     | _ => x
   x.names (pinFootprint ci.toConstantVal.name)
 
-/-- What a table reads: its structure, its constructor, its bodies. -/
+/-- `ProjTable.needs`. -/
 def NeedsSt.table (x : NeedsSt) (t : ProjTable) : NeedsSt :=
   t.bodies.toList.foldl NeedsSt.expr (x.names [t.structName, t.ctor])
-
-
 
 end ConLeche.Cached

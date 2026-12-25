@@ -2,89 +2,43 @@ module
 
 public import ConLeche.Cached.ParsedC
 public import ConLeche.Cached.Needs
+public import ConLeche.Kernel.Justify
 
 @[expose] public section
 
 /-!
-# Axioms justified by a solution
+# Axioms justified by a solution, over the index
 
-A stream may declare more axioms than the standard ones when a **solution** justifies them: a
-second stream, checked as usual, whose environment holds a constant of the same name and the
-same type.  Holes and axioms are one concept: a definition, theorem or opaque constant whose
-value uses `sorryAx` is the axiom of its statement (`sideRecord` makes it the axiom record; the
-checker reads a theorem and an axiom alike, neither unfolds).
-
-**The rule** (`justifyWhy`).  An axiom `cv` of the input, at the input's index `fe`, is
-justified by the solution's index `J` when
-
-* `J` stores a constant of `cv`'s name whose statement is `cv` up to a positional renaming of
-  the level parameters (`sameCvUpToLevels`: as many names, neither list with a repeat, the
-  solution's at the input's names equal to `cv`), of any kind; and
-* everything `cv`'s type reads is the same constant in both indices up to the names of its
-  level parameters, closed under reads (`coneGo`): the input's copy is the solution's
-  (`refinesB`: the solution's constant, or the statement of a solution definition, theorem or
-  axiom, each up to a positional renaming of a definition's, theorem's or axiom's level
-  parameters, `copyB`), with the same projection table, and what that copy reads is again
-  shared — its
-  type, a definition's value, a recursor's rules, a type former's block members and
-  constructors and recursors, a pinned constant's fast-path names, a table's names
-  (`entryNeeds`).
-
-So the input's model can take the solution model's value for the axiom: the two models agree on
-everything its type reads.  The built-in axioms (`propext`, `Classical.choice`, `Quot.sound`
-with the pinned `Quot` block, the compiler-trust family) and the placeholder `sorryAx` keep
-their own route.  Without a solution, every record takes its own check (`checkRecordC` at
-`none` is `checkDeclStepC`), so the verdicts of plain checking are unchanged; with one, an
-axiom the solution does not justify is rejected, with the reason.
+The solution's justification of an axiom (`ConLeche/Kernel/Justify.lean`) over the index
+(`justifyWhy`): each shared name is compared once, constants and tables pointer-first, and the
+input's blocks are a map (`recordMates`).  It answers with the reason where the solution does not
+justify the axiom.  `checkRecordC` is `checkRecord` with it; without a solution it is
+`checkDeclStepC`.
 -/
 
 namespace ConLeche.Cached
 
 open ConLeche
 
-/-! ## Which records offer a statement -/
+/-! ## The records a run checks -/
 
-/-- **The built-in axioms**: they keep their own check (`checkDeclKindC`'s axiom arm), solution
-or not. -/
-def builtinAxiomName (n : Name) : Bool :=
-  n == propextName || n == choiceName || n == quotSoundName || n == sorryAxName ||
-    n == trustCompilerName || n == ofReduceNatName || n == ofReduceBoolName
-
-/-- **A definition, theorem or opaque constant whose value uses a hole is the axiom of its
-statement**, where a solution may justify it (`IsModel` reads it so: `Declaration.records` reads
-such a definition, every theorem and every opaque constant by its statement).  A record at a
-built-in axiom's name keeps its own check. -/
-def sideRecord : Declaration → Declaration
+/-- `sideRecord`, the hole found by the cached walk. -/
+def sideRecordC : Declaration → Declaration
   | d@(.defnDecl cv v _) | d@(.thmDecl cv v) | d@(.opaqueDecl cv v) =>
     if !builtinAxiomName cv.name && Expr.mentionsAnyConstC [sorryAxName] v then .axiomDecl cv
     else d
   | d => d
 
-/-- **The records a fold checks**: the input's, and with a solution every record whose value
-uses a hole as the axiom of its statement (`sideRecord`). -/
-def sideRecords : Option Env → Array Declaration → Array Declaration
+/-- `sideRecords`, over the frontend's array. -/
+def sideRecordsC : Option Env → Array Declaration → Array Declaration
   | none, ds => ds
-  | some _, ds => ds.map sideRecord
-
-/-- **The statement a record offers to a solution**: an axiom's, other than a built-in one (a
-record whose value uses a hole is an axiom by then, `sideRecord`), and not at a name whose
-constant the checker computes with (`computedName`). -/
-def justifiable : Declaration → Option ConstantVal
-  | .axiomDecl cv =>
-    if builtinAxiomName cv.name || computedName cv.name then none else some cv
-  | _ => none
+  | some _, ds => ds.map sideRecordC
 
 /-! ## The comparison -/
 
-/-- Two lists of level-parameter names a renaming relates: as many, neither with a repeat. -/
-def levelsRenaming (ps ps' : List Name) : Bool :=
-  ps.length == ps'.length && decide ps.Nodup && decide ps'.Nodup
-
-/-- **The input's statement, the solution's up to the names of its level parameters**: the same,
-or as many names, each list without repeats, and the solution's (`cv'`) at the input's names the
-input's.  The solution's is the one renamed: it is checked, so its level parameters are all among
-its names, and the renaming reads it whole. -/
-def sameCvUpToLevels (cv cv' : ConstantVal) : Bool :=
+/-- `sameStatement`: the solution's statement is the one renamed, as it is checked, so its level
+parameters are all among its names, and the renaming reads it whole. -/
+def sameStatementC (cv cv' : ConstantVal) : Bool :=
   if cv.levelParams == cv'.levelParams then cv.beqP cv'
   else levelsRenaming cv.levelParams cv'.levelParams && (cv'.atLpsC cv.levelParams).beqP cv
 
@@ -100,33 +54,24 @@ def tableBeqP : Option ProjTable → Option ProjTable → Bool
   | some a, some b => a.beqP b
   | _, _ => false
 
-/-- **The input's constant `ci` is a copy of the solution's `ci'`** (the model's `ConstCopy ci'
-ci`): the same, or, for a definition, theorem or axiom at a name no pin reserves, the solution's
-at the input's level-parameter names, as many, neither list with a repeat (a pinned constant is
-read at its pin's names).  A constant of an inductive block
-is copied as it is: ι reads a recursor's rules and its constructors at their own names, and a
-block's constants share its level-parameter names. -/
-def copyB (ci' ci : ConstantInfo) : Bool :=
+/-- `copyOf`, pointer-first. -/
+def copyOfC (ci' ci : ConstantInfo) : Bool :=
   let ps := ci.toConstantVal.levelParams
   if ps == ci'.toConstantVal.levelParams then ci.beqP ci'
   else ci'.isStmtKind && !reservedBasisNames.contains ci'.toConstantVal.name &&
     levelsRenaming ci'.toConstantVal.levelParams ps && (ci'.atLpsC ps).beqP ci
 
-/-- **The input's copy is the solution's**: a copy of it (`copyB`: the same, or at other
-level-parameter names), or a copy of the statement (an axiom of the same name and type) of a
-solution definition, theorem or axiom — but not at a compiler-trust operation's name, whose
-constant the checker computes with and reads only as itself. -/
-def refinesB (ci ci' : ConstantInfo) : Bool :=
-  copyB ci' ci ||
+/-- `refines`, pointer-first. -/
+def refinesC (ci ci' : ConstantInfo) : Bool :=
+  copyOfC ci' ci ||
     match ci with
     | .axiomInfo _ => ci'.isStmtKind && !reduceOpNames.contains ci'.toConstantVal.name &&
-      copyB (.axiomInfo ci'.toConstantVal) ci
+      copyOfC (.axiomInfo ci'.toConstantVal) ci
     | _ => false
 
-/-- **The solution, as the justification reads it**: its index, and the input's record mates
-(`recordMates`): for each name an inductive block of the input declares, every name that block
-declares. -/
-structure Solution where
+/-- **The solution, as the justification reads it** (`Solution`): its index, and the input's record
+mates (`recordMates`). -/
+structure SolutionC where
   idx : FEnv
   mates : Std.HashMap Name (Array Name)
 
@@ -140,14 +85,11 @@ def recordMates (ds : Array Declaration) : Std.HashMap Name (Array Name) :=
     | _ => m) {}
 
 /-- **The solution a fold over `ds` reads**: the solution's environment indexed, with the input's record mates. -/
-def solutionOf (justify : Option Env) (ds : Array Declaration) : Option Solution :=
+def solutionOfC (justify : Option Env) (ds : Array Declaration) : Option SolutionC :=
   justify.map fun e => ⟨mkFEnv e, recordMates ds⟩
 
-/-- **What the justification follows from a constant**: its laws' names (`NeedsSt.const`), a
-type former's constructors and its block's recursors (`T.rec` at every member, the names
-`blockRecNameSetOk` gives them), the names of its projection table, and its record's mates
-(`recordMates`).  So a block is shared whole or not at all. -/
-def entryNeeds (mates : Std.HashMap Name (Array Name)) (findT : Name → Option ProjTable)
+/-- `Solution.entryNeeds`, by the memoized walk. -/
+def entryNeedsC (mates : Std.HashMap Name (Array Name)) (findT : Name → Option ProjTable)
     (ci : ConstantInfo) : Array Name :=
   let x := NeedsSt.const ({}, #[]) ci
   let x := match ci with
@@ -159,11 +101,11 @@ def entryNeeds (mates : Std.HashMap Name (Array Name)) (findT : Name → Option 
   | none => x.2
 
 /-- **The cone walk**: every name of `work`, and everything it reads, is the same constant in
-the input's index (its lookups `find`, `findT`) and the solution's `J` (`refinesB`, the same
+the input's index (its lookups `find`, `findT`) and the solution's `J` (`refinesC`, the same
 table); `none`, or the first name that is not.  Each name is compared once (`seen`); `fuel`
 bounds the names compared, and the solution's name count bounds those (every compared name is
 the solution's). -/
-def coneGo (J : Solution) (find : Name → Option ConstantInfo) (findT : Name → Option ProjTable)
+def coneGo (J : SolutionC) (find : Name → Option ConstantInfo) (findT : Name → Option ProjTable)
     (fuel : Nat) (seen : Std.HashSet Name) (work : List Name) : Option Name :=
   match work with
   | [] => none
@@ -174,19 +116,19 @@ def coneGo (J : Solution) (find : Name → Option ConstantInfo) (findT : Name �
       | fuel + 1 =>
         match find n, J.idx.find? n with
         | some ci, some ci' =>
-          if refinesB ci ci' && tableBeqP (findT n) (J.idx.findTable? n) then
-            coneGo J find findT fuel (seen.insert n) ((entryNeeds J.mates findT ci).toList ++ work)
+          if refinesC ci ci' && tableBeqP (findT n) (J.idx.findTable? n) then
+            coneGo J find findT fuel (seen.insert n) ((entryNeedsC J.mates findT ci).toList ++ work)
           else some n
         | _, _ => some n
 termination_by (fuel, work.length)
 
-/-- **Is the statement `cv` justified by the solution `J`**, at the input's index `fe`: `none`,
-or why not. -/
-def justifyWhy (J : Solution) (fe : FEnv) (cv : ConstantVal) : Option String :=
+/-- **Is the statement `cv` justified by the solution `J`** (`Solution.justifies`), at the input's
+index `fe`: `none`, or why not. -/
+def justifyWhy (J : SolutionC) (fe : FEnv) (cv : ConstantVal) : Option String :=
   match J.idx.find? cv.name with
   | none => some s!"the solution has no constant {cv.name}"
   | some cS =>
-    if !sameCvUpToLevels cv cS.toConstantVal then
+    if !sameStatementC cv cS.toConstantVal then
       some s!"the solution's {cv.name} has another type"
     else
       match coneGo J fe.find? fe.findTable? (J.idx.idx.size + 1) {} (needsGo {} #[] cv.type).2.toList with
@@ -195,14 +137,10 @@ def justifyWhy (J : Solution) (fe : FEnv) (cv : ConstantVal) : Option String :=
 
 /-! ## The check of one record, with a solution -/
 
-/-- **The check of one record**, with a solution's index `J` or none.  A record that offers a
-statement (`justifiable`) takes the justification route where there is a solution: the
-statement justified (`justifyWhy`), its type checked (`checkConstantValC`), the reserved names'
-check, and its constant installed.  Every other record, and every record without a solution,
-takes its own check (`checkDeclStepC`, to which `allowAxioms` is passed: it frees no axiom a
-solution must justify). -/
+/-- **The check of one record** (`checkRecord`), with a solution's index `J` or none.
+`allowAxioms` frees no axiom a solution must justify. -/
 def checkRecordC (mode : CheckMode) (allowAxioms : Bool) (pins : List NatOpPinSet)
-    (J : Option Solution) (fe : FEnv) (pd : Declaration) : CheckCM FEnv :=
+    (J : Option SolutionC) (fe : FEnv) (pd : Declaration) : CheckCM FEnv :=
   match J, justifiable pd with
   | some J, some cv => do
     flushC

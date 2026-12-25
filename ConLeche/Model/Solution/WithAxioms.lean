@@ -3,19 +3,21 @@ module
 public import ConLeche.IsModelOfSolved
 public import ConLeche.Model.GoodPart
 public import ConLeche.Verify.IsModelRecords
-import ConLeche.Model.Solution.Run
+public import ConLeche.Model.Solution.Run
 public import ConLeche.Model.Solution.Good
 import ConLeche.Model.Solution
 import ConLeche.Model.IsModelRename
 import ConLeche.Verify.AxiomRule
-import ConLeche.Verify.Cached.Mates
+import ConLeche.Verify.Cached.AxiomRuleC
+import ConLeche.Kernel.CheckDecls
 import ConLeche.Verify.Cached.DeclPushes
 import ConLeche.Verify.Cached.PushChain
 import ConLeche.Verify.IsModelSide
+import ConLeche.Verify.Cached.DeclsComplete
 import ConLeche.Verify.Cached.PureRun
+import ConLeche.Verify.CheckDecls
 import ConLeche.Model.Modular.Valid
 import ConLeche.Verify.CompareInput
-import ConLeche.Verify.Cached.IndWalksC
 import ConLeche.Verify.Driver.RouteCtx
 import ConLeche.Semantics.Bridge.Sound
 import ConLeche.Semantics.DeclWF
@@ -27,7 +29,7 @@ public section
 
 `isModelOfSolved_run`: the challenge is split as a plain input is (`Verify/Locality/Selection.lean`).  A
 record is good if each hole it depends on is filled by a good record of the solution.  The good records
-are an accepted run with the solution's good records (`Justified.restrict`), without axioms of its own,
+are an accepted run with the solution's good records (`restrict_justified`), without axioms of its own,
 and such a run has a model (`solvedRun_model`).
 -/
 
@@ -191,9 +193,9 @@ structure Split (lim : Nat) (Good : Declaration → Prop) (pins : List NatOpPinS
 
 section
 variable {rs dsS GS : List Declaration} {ES ESG : Env} (hS : Side pins dsS GS ES ESG)
-  (hJ : J.idx = mkFEnv ES)
+  (hJ : J.env = ES)
   (once : ∀ d ∈ rs, ∀ d' ∈ rs, ∀ n, n ∈ d.names → n ∈ d'.names → d = d')
-  (hmat : ∀ n m, m ∈ J.mates.getD n #[] ↔
+  (hmat : ∀ n m, m ∈ J.mates n ↔
     ∃ block nP, Declaration.indDecl block nP ∈ rs ∧ n ∈ block.map (·.name) ∧ m ∈ block.map (·.name))
   {Good : Declaration → Prop}
   (hmention : ∀ d ∈ rs, Good d → ∀ d' ∈ rs, (∃ n ∈ d.mentions, n ∈ d'.names) → Good d')
@@ -206,11 +208,11 @@ include hS hJ once hmat hmention hcert hfilled hown
 
 /-- **One more record of the challenge.** -/
 theorem Split.step {P G : List Declaration} {E EG E' : Env} {d : Declaration}
-    (h : Split lim Good pins ⟨mkFEnv ESG, J.mates⟩ P G E EG) (hP : ∀ d ∈ P, d ∈ rs) (hD : d ∈ rs)
+    (h : Split lim Good pins ⟨ESG, J.input⟩ P G E EG) (hP : ∀ d ∈ P, d ∈ rs) (hD : d ∈ rs)
     (hd : checkDecl (.verified lim) (pureOps (.verified lim)) true pins E d = .ok E')
-    (hjust : ∀ cv, justifiable d = some cv → basisNamesOk d = true ∧ Justified J E cv ∧
+    (hjust : ∀ cv, justifiable d = some cv → basisNamesOk d = true ∧ J.Justified E cv ∧
       ConstantValRun lim E cv cv.type) :
-    ∃ G' EG', Split lim Good pins ⟨mkFEnv ESG, J.mates⟩ (P ++ [d]) G' E' EG' := by
+    ∃ G' EG', Split lim Good pins ⟨ESG, J.input⟩ (P ++ [d]) G' E' EG' := by
   classical
   have hrun := h.run.append (.cons hd (.nil _))
   by_cases hg : Good d
@@ -232,7 +234,7 @@ theorem Split.step {P G : List Declaration} {E EG E' : Env} {d : Declaration}
           (h.good d' hd').mpr (hcert d' (hP d' hd') n hn hc)⟩
         have hst : (ES.find? cv.name).isSome = true := by
           obtain ⟨cS, h1, -⟩ := hJd
-          rw [hJ, mkFEnv_find?] at h1; rw [h1]; rfl
+          rw [hJ] at h1; rw [h1]; rfl
         have hty : ∀ n ∈ cv.type.readNames, GoodName pins G n := by
           intro n hn
           have hst := Driver.Compose.readNames_stored_of_resolve hr.2.2.2.2.2.2.1 n hn
@@ -240,7 +242,7 @@ theorem Split.step {P G : List Declaration} {E EG E' : Env} {d : Declaration}
             fun h => nomatch h
           exact .inl ⟨d', (h.good d' hd').mpr
             (hmention _ hD hg d' (hP d' hd') ⟨n, hn, hn'⟩), hn'⟩
-        have hJG := Justified.restrict hS hC hJ once hP hmat hJd
+        have hJG := restrict_justified hS hC hJ once hP hmat hJd
           (hfilled _ hD hg cv hj hst) hty
         have hrG : ConstantValRun lim EG cv cv.type := by
           rcases (checkDeclRun_ofEnvFactsK hdG).2.1 with ⟨hq, -⟩ | ⟨-, t, -, hrt, -⟩
@@ -267,9 +269,9 @@ theorem Split.step {P G : List Declaration} {E EG E' : Env} {d : Declaration}
 
 /-- The rest of a run. -/
 theorem Split.steps {ds : List Declaration} {E E' : Env} (hrun : SolvedRun lim true pins J ds E E') :
-    ∀ {P G : List Declaration} {EG : Env}, Split lim Good pins ⟨mkFEnv ESG, J.mates⟩ P G E EG →
+    ∀ {P G : List Declaration} {EG : Env}, Split lim Good pins ⟨ESG, J.input⟩ P G E EG →
       (∀ d ∈ P, d ∈ rs) → (∀ d ∈ ds, d ∈ rs) →
-      ∃ G' EG', Split lim Good pins ⟨mkFEnv ESG, J.mates⟩ (P ++ ds) G' E' EG' := by
+      ∃ G' EG', Split lim Good pins ⟨ESG, J.input⟩ (P ++ ds) G' E' EG' := by
   have more : ∀ {P : List Declaration} {d}, (∀ d ∈ P, d ∈ rs) → d ∈ rs → ∀ d' ∈ P ++ [d], d' ∈ rs :=
     fun hP hd d' hd' => (List.mem_append.mp hd').elim (hP d') fun h => List.mem_singleton.mp h ▸ hd
   induction hrun with
@@ -342,13 +344,12 @@ theorem SolvedRun.no_sorry {ds : List Declaration} {E : Env}
   simp [stores, declaresSorry, (List.mem_singleton.mp hn).symm] at this
 
 /-- **What the axioms' check says of a challenge's stored records.** -/
-theorem rule_stores (ha : cfg.allowAxioms = true) {rs : Array Declaration}
-    (hrule : axiomRule cfg pins rs = .ok ())
-    (once : ∀ d ∈ rs.toList.filter stores, ∀ d' ∈ rs.toList.filter stores, ∀ n,
+theorem rule_stores {rs : List Declaration} (hrule : axiomBehind pins rs = none)
+    (once : ∀ d ∈ rs.filter stores, ∀ d' ∈ rs.filter stores, ∀ n,
       n ∈ d.names → n ∈ d'.names → d = d') :
-    ∀ d ∈ rs.toList.filter stores, ∀ n ∈ d.names, n ∈ certNames pins →
-      ∀ a, ¬ AxiomOf (· ∈ rs.toList.filter stores) d a := fun d hd n hn hc =>
-  axiomRule_sound ha hrule (fun _ h => (List.mem_filter.mp h).1) (fun d hd d' hd' n h h' => by
+    ∀ d ∈ rs.filter stores, ∀ n ∈ d.names, n ∈ certNames pins →
+      ∀ a, ¬ AxiomOf (· ∈ rs.filter stores) d a := fun d hd n hn hc =>
+  axiomBehind_sound hrule (fun _ h => (List.mem_filter.mp h).1) (fun d hd d' hd' n h h' => by
     cases hs : declaresSorry d' with
     | true =>
       left
@@ -358,32 +359,40 @@ theorem rule_stores (ha : cfg.allowAxioms = true) {rs : Array Declaration}
     | false => exact .inr (once d hd d' (List.mem_filter.mpr ⟨hd', by simp [stores, hs]⟩) n h h'))
     hc hd hn
 
-/-- **A challenge's accepted run with the solution `J`**, in which nothing the checker computes with
+/-- **A challenge's accepted run with the solution of environment `envS`**, in which nothing the checker computes with
 rests on an axiom, or on a hole. -/
-structure RuledChallenge (lim : Nat) (pins : List NatOpPinSet) (J : Solution) (rs : List Declaration) (E : Env) :
-    Prop where
-  run : SolvedRun lim false pins J rs Env.empty E
+structure RuledChallenge (lim : Nat) (pins : List NatOpPinSet) (envS : Env) (rs : List Declaration)
+    (E : Env) : Prop where
+  run : SolvedRun lim false pins ⟨envS, rs⟩ rs Env.empty E
   rule : ∀ d ∈ rs.filter stores, ∀ n ∈ d.names, n ∈ certNames pins →
     ∀ a, ¬ AxiomOf (· ∈ rs.filter stores) d a
+
+/-- An accepting run of the specification is one. -/
+theorem RuledChallenge.of_checkRun {cfg : CheckConfig} (hv : cfg.mode = .verified)
+    {rs : List Declaration} {E : Env} (hrule : axiomBehind pins rs = none)
+    (run : CheckRun cfg pins (some ⟨envS, rs⟩) rs Env.empty E) :
+    RuledChallenge cfg.maxNatSize pins envS rs E :=
+  have run' := run.solvedRun hv
+  ⟨run', rule_stores hrule run'.withoutSorry.pureRun.steps.declared_once⟩
 
 /-- An accepting run of the checker is one. -/
 theorem RuledChallenge.of_declsRun (hv : cfg.mode = .verified) (ha : cfg.allowAxioms = true)
     {rs : Array Declaration} {n : Nat} {fe : FEnv} (hrule : axiomRule cfg pins rs = .ok ())
-    (run : DeclsRun cfg pins (some J) rs.toList (0, mkFEnv Env.empty) (n, fe)) :
-    RuledChallenge cfg.maxNatSize pins J rs.toList fe.env :=
-  have run' := DeclsRun.solvedRun hv run rfl EnvWF.empty
-  ⟨run', rule_stores ha hrule run'.withoutSorry.pureRun.steps.declared_once⟩
+    (run : DeclsRun cfg pins (solutionOfC (some envS) rs) rs.toList (0, mkFEnv Env.empty) (n, fe)) :
+    RuledChallenge cfg.maxNatSize pins envS rs.toList fe.env :=
+  .of_checkRun (cfg := cfg.toCheckConfig) hv (axiomRule_iff.mp hrule ha)
+    (run.checkRun hv (solutionOfC_ofOption (some envS) rs) rfl EnvWF.empty).1
 
 /-- **An accepting run with a solution that may declare axioms carries a model of its filled records**:
 their constants are stored in an environment that has one.  `modelS` is a model of the solution as far as
 its axioms allow (`Resting`). -/
 theorem solution_filled_run (V : Type w) [SetTheory V] {dsS : List Declaration}
-    {rs : Array Declaration} {envS E : Env} (hS : RuledRun lim pins dsS envS)
-    (hC : RuledChallenge lim pins ⟨mkFEnv envS, recordMates rs⟩ rs.toList E) :
+    {rs : List Declaration} {envS E : Env} (hS : RuledRun lim pins dsS envS)
+    (hC : RuledChallenge lim pins envS rs E) :
     ∃ (GS : List Declaration) (ESG : Env) (modelS : Name → List Nat → V) (env : Env),
       Nonempty (EnvModel V env) ∧ Resting lim (· ∈ dsS) pins dsS GS envS ESG modelS ∧
-      ∀ d ∈ rs.toList.filter stores,
-        Filled (· ∈ dsS) (· ∈ rs.toList.filter stores) modelS d →
+      ∀ d ∈ rs.filter stores,
+        Filled (· ∈ dsS) (· ∈ rs.filter stores) modelS d →
         RecordsStored (· ∈ d.constants) env := by
   obtain ⟨GS, ESG, M, hR⟩ := hS.goodRun V
   have hSide : Side pins dsS GS envS ESG := ⟨hR.run.steps, hR.agree, hR.sub, fun s hs n hn hc =>
@@ -392,11 +401,11 @@ theorem solution_filled_run (V : Type w) [SetTheory V] {dsS : List Declaration}
   have run' := hC.run.withoutSorry
   have once := run'.pureRun.steps.declared_once
   have hax := hC.rule
-  have start : Split lim (Filled (· ∈ dsS) (· ∈ rs.toList.filter stores) M) pins
-      ⟨mkFEnv ESG, recordMates rs⟩ [] [] Env.empty Env.empty :=
+  have start : Split lim (Filled (· ∈ dsS) (· ∈ rs.filter stores) M) pins
+      ⟨ESG, rs⟩ [] [] Env.empty Env.empty :=
     ⟨.nil _, .nil _, .nil _, fun _ h => h, (fun _ h => nomatch h), agree_empty pins⟩
-  obtain ⟨G, EG, h⟩ := Split.steps (rs := rs.toList.filter stores) (J := ⟨mkFEnv envS, recordMates rs⟩) hSide rfl once
-    (fun n m => mem_recordMates.trans <| by
+  obtain ⟨G, EG, h⟩ := Split.steps (rs := rs.filter stores) (J := ⟨envS, rs⟩) hSide rfl once
+    (fun n m => Solution.mem_mates.trans <| by
       simp only [List.mem_filter]
       exact ⟨fun ⟨b, k, h1, h2⟩ => ⟨b, k, ⟨h1, rfl⟩, h2⟩, fun ⟨b, k, h1, h2⟩ => ⟨b, k, h1.1, h2⟩⟩)
     (fun d _ hg d' hd' hn a ha => hg a (.mention hd' hn ha))
@@ -412,7 +421,7 @@ theorem solution_filled_run (V : Type w) [SetTheory V] {dsS : List Declaration}
       subst he
       apply Classical.byContradiction
       intro hstd
-      have hself : AxiomOf (· ∈ rs.toList.filter stores) (.axiomDecl cv) cv :=
+      have hself : AxiomOf (· ∈ rs.filter stores) (.axiomDecl cv) cv :=
         .self (mem_nonStdAxioms_one.mpr ⟨rfl, by simpa using hstd⟩)
       have h1 : cv.name ≠ sorryAxName := by
         simpa [stores, declaresSorry] using (List.mem_filter.mp hd).2
@@ -447,11 +456,10 @@ theorem solution_filled_run (V : Type w) [SetTheory V] {dsS : List Declaration}
     unfold Env.findTable?
     rw [hf]
     exact Modular.find?_of_mem_nodupKey (·.structName) hnd ht
-  have hm := solvedRun_model hR.model hndG htG h.solved fun pd hpd block nP he b hb b' hb' => by
-    subst he
-    exact recordMates_spec (ds := rs) (List.mem_filter.mp (h.sub _ hpd)).1 hb hb'
+  have hm := solvedRun_model hR.model hndG htG h.solved fun pd hpd =>
+    (List.mem_filter.mp (h.sub _ hpd)).1
   refine ⟨GS, ESG, M, EG, hm, hR, fun d hd hg => ?_⟩
-  have hd' : d ∈ [] ++ rs.toList.filter stores := hd
+  have hd' : d ∈ [] ++ rs.filter stores := hd
   exact (h.runG.recordsStored ((h.runG.chain (PushChain.refl _)).2.2.1 List.nodup_nil)).mono
     fun c hc => ⟨c, mem_constantsOf.mpr ⟨d, (h.good d hd').mpr hg, hc⟩, StoredAs.refl c⟩
 
@@ -459,9 +467,9 @@ theorem solution_filled_run (V : Type w) [SetTheory V] {dsS : List Declaration}
 theorem asHole_eq (d : Declaration) : d.asHole = sideRecord d := by
   have key : ∀ (cv : ConstantVal) (v : Expr),
       (usesSorry v && !(standardAxioms.contains cv.name || cv.name == sorryAxName)) =
-        (!builtinAxiomName cv.name && Expr.mentionsAnyConstC [sorryAxName] v) := by
+        (!builtinAxiomName cv.name && Expr.mentionsAnyConst [sorryAxName] v) := by
     intro cv v
-    rw [usesSorry, ← Expr.mentionsAnyConstC_spec, Bool.and_comm]
+    rw [usesSorry, Bool.and_comm]
     congr 2
     simp only [standardAxioms, builtinAxiomName, List.contains_cons, List.contains_nil, Bool.or_false]
     ac_rfl
@@ -500,16 +508,16 @@ as its axioms allow, and the challenge has one as far as the axioms behind its h
 built-in constants, which the preparation adds to both, may be left out (of `S` and `C`). -/
 theorem isModelOfSolved_part (V : Type w) [SetTheory V] {pins : List NatOpPinSet}
     {dsS ds rs : List Declaration} {envS E : Env}
-    (solution : Model.RuledRun lim pins dsS envS) (hrs : rs = ds.map Cached.sideRecord)
+    (solution : Model.RuledRun lim pins dsS envS) (hrs : rs = ds.map sideRecord)
     (challenge : Model.Solution.RuledChallenge lim pins
-      ⟨mkFEnv envS, Cached.recordMates rs.toArray⟩ rs E)
+      envS rs E)
     {S C : Declaration → Prop}
     (hS : ∀ d, S d → d ∈ dsS) (outS : ∀ d ∈ dsS, ¬ S d → ∃ n ∈ d.names, n ∈ builtinNames)
     (hC : ∀ d, C d → d ∈ ds) (outC : ∀ d ∈ ds, ¬ C d → ∃ n ∈ d.names, n ∈ builtinNames) :
     ∃ modelS model, IsModelWithAxioms V modelS S ∧ IsModelOfSolved V modelS model S C := by
   subst hrs
   obtain ⟨_, _, modelS, E, ⟨m⟩, hR, hmC⟩ := Model.Solution.solution_filled_run V solution
-    (rs := (ds.map Cached.sideRecord).toArray) challenge
+    (rs := ds.map sideRecord) challenge
   have hmS := hR.isModelWithAxioms
   have freeS : ∀ d ∈ dsS, ¬ S d → ∀ a, ¬ AxiomOf (· ∈ dsS) d a := fun d hd hnd =>
     solution.builtin hd (outS d hd hnd)
@@ -525,15 +533,15 @@ theorem isModelOfSolved_part (V : Type w) [SetTheory V] {pins : List NatOpPinSet
         simp [Declaration.constants, hn, show sorryAxName ≠ quotSoundName by decide]] at hc
       exact nomatch hc
     | _ => exact nomatch hsy
-  have hmem : Cached.sideRecord d ∈ (ds.map Cached.sideRecord).filter Model.Solution.stores :=
+  have hmem : sideRecord d ∈ (ds.map sideRecord).filter Model.Solution.stores :=
     List.mem_filter.mpr ⟨List.mem_map_of_mem (hC d hd), by
       rw [Model.Solution.stores, Model.Solution.declaresSorry_sideRecord]; simpa using hsy⟩
-  refine isModel_of_agree m ((hmC (Cached.sideRecord d) hmem ?_).mono
+  refine isModel_of_agree m ((hmC (sideRecord d) hmem ?_).mono
     (covers_stmt (constants_sideRecord d))) (fun _ _ => rfl) c hc
   intro h hh s hs' hn a hsa
   -- the holes behind `d` are those the statement asks for
-  have hole : ∀ e h, AxiomOf (· ∈ (ds.map Cached.sideRecord).filter Model.Solution.stores) e h →
-      e ∈ (ds.map Cached.sideRecord).filter Model.Solution.stores →
+  have hole : ∀ e h, AxiomOf (· ∈ (ds.map sideRecord).filter Model.Solution.stores) e h →
+      e ∈ (ds.map sideRecord).filter Model.Solution.stores →
       (∃ d, C d ∧ d.asHole = e) → AxiomOf (fun e => ∃ c, C c ∧ c.asHole = e) e h := by
     intro e h hh
     induction hh with
@@ -542,7 +550,7 @@ theorem isModelOfSolved_part (V : Type w) [SetTheory V] {pins : List NatOpPinSet
       intro _ _
       obtain ⟨d', hd', rfl⟩ := List.mem_map.mp (List.mem_filter.mp he').1
       by_cases hCd : C d'
-      · have : ∃ c, C c ∧ c.asHole = Cached.sideRecord d' :=
+      · have : ∃ c, C c ∧ c.asHole = sideRecord d' :=
           ⟨d', hCd, Model.Solution.asHole_eq d'⟩
         exact .mention this hm (ih he' this)
       · obtain ⟨n, hn, hb⟩ := outC d' hd' hCd
@@ -568,9 +576,9 @@ theorem isModelOfSolved_accept (V : Type w) [SetTheory V]
     (hC : ∀ d, C d → d ∈ ds.toList)
     (outC : ∀ d ∈ ds.toList, ¬ C d → ∃ n ∈ d.names, n ∈ builtinNames) :
     ∃ modelS model, IsModelWithAxioms V modelS S ∧ IsModelOfSolved V modelS model S C := by
-  obtain ⟨n, fe, run, hrule, -⟩ := Cached.checkDecls_run cfg challenge
-  exact isModelOfSolved_part V (.of_checkDecls hv ha solution)
-    (by simp only [Cached.sideRecords, Array.toList_map]) (.of_declsRun hv ha hrule run)
+  obtain ⟨run, hrule⟩ := checkDeclsPureWith_ok.mp ((Cached.checkDeclsWith_iff hv).mp challenge)
+  exact isModelOfSolved_part V (.of_checkDecls hv ha solution) rfl
+    (.of_checkRun (cfg := cfg.toCheckConfig) hv (hrule ha) run)
     hS outS hC outC
 
 /-- **A challenge accepted with an accepted solution, axioms allowed** (`isModelOfSolved_accept`, with

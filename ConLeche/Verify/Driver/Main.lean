@@ -707,7 +707,7 @@ theorem runArgs_compare_accept {T D c s : String} {C S : Name} {fs : FS} {hs hs'
       Cached.checkDecls {} natOpPinSets
         (solChecked pre r.solRoots fs rdS) = .ok (streamEnv (solChecked pre r.solRoots fs rdS).toList) ∧
       Cached.DeclsRun {} natOpPinSets
-        (Cached.solutionOf (some (streamEnv (solChecked pre r.solRoots fs rdS).toList))
+        (Cached.solutionOfC (some (streamEnv (solChecked pre r.solRoots fs rdS).toList))
           (chalChecked pre (streamEnv (solChecked pre r.solRoots fs rdS).toList) holes r.chalRoots fs rdC))
         (chalChecked pre (streamEnv (solChecked pre r.solRoots fs rdS).toList) holes r.chalRoots fs
           rdC).toList (0, mkFEnv Env.empty) (n, fe) ∧

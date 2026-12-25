@@ -4,6 +4,7 @@ public import ConLeche.IsModel
 import ConLeche.Verify.Cached.IotaReadC
 import ConLeche.Cached.Decls
 import ConLeche.Verify.Cached.DeclPushes
+import ConLeche.Verify.Cached.Cone
 public import ConLeche.Verify.Inductives.IotaRead
 import ConLeche.Verify.Cached.WalkersC
 import ConLeche.Verify.Cached.IndBlockC
@@ -452,7 +453,7 @@ theorem checkDeclStepC_blockRead (mode : CheckMode) {allow : Bool} (pins : List 
 
 /-- Every block of an accepting run read. -/
 theorem declsRun_blockRead {cfg : Cached.Config} {pins : List NatOpPinSet}
-    {J : Option Solution} {ds : List Declaration} {p q : Nat × FEnv}
+    {J : Option SolutionC} {ds : List Declaration} {p q : Nat × FEnv}
     (h : DeclsRun cfg pins J ds p q) :
     ∀ d ∈ ds, ∀ block nP, d = .indDecl block nP → BlockRead nP block := by
   induction h with
@@ -559,7 +560,7 @@ theorem checkDeclStepC_reads (mode : CheckMode) {allow : Bool} (pins : List NatO
 /-- **Every recursor an accepting run installs reads** at the run's end, or is a quotient
 constant. -/
 theorem declsRun_reads {cfg : Cached.Config} {pins : List NatOpPinSet}
-    {J : Option Solution} {ds : List Declaration} {p q : Nat × FEnv}
+    {J : Option SolutionC} {ds : List Declaration} {p q : Nat × FEnv}
     (h : DeclsRun cfg pins J ds p q) {env₀ : Env} (hc : PushChain env₀ p.2) :
     ∀ d ∈ ds, ∀ ci ∈ declConstants d, RecReads q.2.env.find? ci ∨ ∃ k cv, ci = quotAt k cv := by
   induction h with
@@ -606,7 +607,7 @@ theorem declsRun_reads {cfg : Cached.Config} {pins : List NatOpPinSet}
 
 /-- **An accepting run stores its records** (`RecordsStored`). -/
 theorem declsRun_recordsStored {cfg : Cached.Config} {pins : List NatOpPinSet}
-    {J : Option Solution} {ds : List Declaration} {n : Nat} {fe : FEnv}
+    {J : Option SolutionC} {ds : List Declaration} {n : Nat} {fe : FEnv}
     (run : DeclsRun cfg pins J ds (0, mkFEnv Env.empty) (n, fe)) :
     RecordsStored (· ∈ constantsOf ds) fe.env := by
   have henv : fe.env = streamEnv ds (allowAxioms := cfg.installs J) := declsRun_env run
@@ -631,8 +632,9 @@ a solution, `sideRecords`). -/
 theorem checkDecls_recordsStored {cfg : Cached.Config} {pins : List NatOpPinSet}
     {ds : Array Declaration} {justify : Option Env} {env : Env}
     (h : checkDeclsWith cfg pins ds justify = .ok env) :
-    RecordsStored (· ∈ constantsOf (sideRecords justify ds).toList) env := by
+    RecordsStored (· ∈ constantsOf (sideRecords justify ds.toList)) env := by
   obtain ⟨n, fe, run, -, rfl⟩ := checkDecls_run cfg h
+  rw [sideRecordsC_toList] at run
   exact declsRun_recordsStored run
 
 /-! ## The pinned blocks an accepted stream declares -/
@@ -657,7 +659,7 @@ theorem checkDeclStepC_basisNamesOk {mode : CheckMode} {allow : Bool} {pins : Li
 
 /-- Every record of an accepting run passed the reserved names' check. -/
 theorem declsRun_basisNamesOk {cfg : Cached.Config} {pins : List NatOpPinSet}
-    {J : Option Solution} {ds : List Declaration} {p q : Nat × FEnv}
+    {J : Option SolutionC} {ds : List Declaration} {p q : Nat × FEnv}
     (h : DeclsRun cfg pins J ds p q) :
     ∀ d ∈ ds, basisNamesOk d = true := by
   induction h with
@@ -686,15 +688,15 @@ theorem declsRun_basisNamesOk {cfg : Cached.Config} {pins : List NatOpPinSet}
 /-- The four pinned inductive blocks. -/
 @[expose] def pinnedKinds : List BasisKind := [.eqK, .natK, .emptyK, .falseK]
 
-/-- A block the fold reads with a solution is the input's. -/
-theorem mem_sideRecords_ind {j : Option Env} {ds : Array Declaration}
+/-- A block a run reads with a solution is the input's. -/
+theorem mem_sideRecords_ind {j : Option Env} {ds : List Declaration}
     {block : List ConstantInfo} {nP : Nat}
-    (h : Declaration.indDecl block nP ∈ (sideRecords j ds).toList) :
-    Declaration.indDecl block nP ∈ ds.toList := by
+    (h : Declaration.indDecl block nP ∈ sideRecords j ds) :
+    Declaration.indDecl block nP ∈ ds := by
   cases j with
   | none => exact h
   | some e =>
-    simp only [sideRecords, Array.toList_map, List.mem_map] at h
+    simp only [sideRecords, List.mem_map] at h
     obtain ⟨d, hd, he⟩ := h
     cases d with
     | indDecl b n => simp only [sideRecord] at he; rw [← he]; exact hd
@@ -715,13 +717,14 @@ theorem checkDecls_pinned {cfg : Cached.Config} {pins : List NatOpPinSet}
       listBeqBy pinCopyOk block kind.decls = true := by
   have henv := checkDecls_env h
   obtain ⟨n', fe, run, -, -⟩ := checkDecls_run cfg h
+  rw [sideRecordsC_toList] at henv run
   have hbn := declsRun_basisNamesOk run
   obtain ⟨ci, hci⟩ := Option.isSome_iff_exists.mp hs
   have hcn : ci.name = n := Env.find?_name hci
   have hmem := Env.find?_mem hci
   rw [henv] at hmem
   obtain ⟨d, hd, hcd⟩ | hnil :=
-    (Driver.mem_streamEnv_consts (sideRecords justify ds).toList _).1 hmem
+    (Driver.mem_streamEnv_consts (sideRecords justify ds.toList) _).1 hmem
   case inr => exact absurd hnil List.not_mem_nil
   have hb := hbn d hd
   -- the name is reserved, and none of the quotient package's

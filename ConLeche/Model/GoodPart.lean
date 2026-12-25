@@ -1,6 +1,7 @@
 module
 
 public import ConLeche.Model.Fold
+public import ConLeche.Kernel.CheckDecls
 import ConLeche.IsModelWithAxioms
 import ConLeche.Cached.Decls
 import ConLeche.Verify.AxiomRule
@@ -9,7 +10,9 @@ import ConLeche.Verify.Cached.Scoped
 import ConLeche.Model.IndTier
 import ConLeche.Model.IsModelRename
 import ConLeche.Semantics.DeclWF
+import ConLeche.Verify.Cached.DeclsComplete
 import ConLeche.Verify.Cached.PureRun
+import ConLeche.Verify.CheckDecls
 import ConLeche.Model.Modular.Proofs
 import ConLeche.Verify.IsModelRecords
 
@@ -213,15 +216,20 @@ structure RuledRun (lim : Nat) (pins : List NatOpPinSet) (ds : List Declaration)
   run : PureRun lim true pins ds Env.empty E
   rule : ∀ d ∈ ds, ∀ n ∈ d.names, n ∈ certNames pins → ∀ a, ¬ AxiomOf (· ∈ ds) d a
 
+/-- The specification's accept is one. -/
+theorem RuledRun.of_checkDeclsPure {cfg : CheckConfig} (hv : cfg.mode = .verified)
+    (ha : cfg.allowAxioms = true) {ds : List Declaration} {env : Env}
+    (h : checkDeclsPure cfg pins ds = .ok env) : RuledRun cfg.maxNatSize pins ds env := by
+  obtain ⟨run, hrule⟩ := (checkDeclsPure_ok hv).mp h
+  rw [ha] at run
+  exact ⟨run, fun d hd n hn hc => axiomBehind_sound (hrule ha) (fun _ h => h)
+    (fun d hd d' hd' n h h' => .inr (run.steps.declared_once d hd d' hd' n h h')) hc hd hn⟩
+
 /-- The checker's accept is one. -/
 theorem RuledRun.of_checkDecls {cfg : Config} (hv : cfg.mode = .verified)
     (ha : cfg.allowAxioms = true) {ds : Array Declaration} {env : Env}
-    (h : checkDecls cfg pins ds = .ok env) : RuledRun cfg.maxNatSize pins ds.toList env := by
-  obtain ⟨n, fe, r, hrule, rfl⟩ := checkDecls_run cfg h
-  have run := (DeclsRun.pureRun hv r rfl EnvWF.empty).1
-  rw [ha] at run
-  exact ⟨run, fun d hd n hn hc => axiomRule_sound ha hrule (fun _ h => h)
-    (fun d hd d' hd' n h h' => .inr (run.steps.declared_once d hd d' hd' n h h')) hc hd hn⟩
+    (h : checkDecls cfg pins ds = .ok env) : RuledRun cfg.maxNatSize pins ds.toList env :=
+  .of_checkDeclsPure hv ha ((checkDecls_iff hv).mp h)
 
 /-- **It holds an accepted run of its good records**, those all of whose axioms have non-empty types
 in its model. -/

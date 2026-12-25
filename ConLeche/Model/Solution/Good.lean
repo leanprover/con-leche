@@ -1,13 +1,11 @@
 module
 
-import ConLeche.Verify.Driver.Reach
-public import ConLeche.Model.Solution.Run
+public import ConLeche.Verify.Justify
 public import ConLeche.Verify.Locality.Selection
-public import ConLeche.Verify.Driver.Copies
+import ConLeche.Verify.Driver.Copies
 import ConLeche.Model.Solution.Rename
 import ConLeche.Model.Solution.Shared
 import ConLeche.Verify.Driver.RouteWorker
-import ConLeche.Verify.Cached.DeclNames
 
 public section
 
@@ -16,7 +14,7 @@ public section
 
 A run of all records and the run of its good ones agree on what the good ones' checks read (`Side`).
 Where both the challenge and the solution are split so, a statement the solution justifies is justified
-by the solution's good records at the challenge's good records (`Justified.restrict`), if what its type
+by the solution's good records at the challenge's good records (`restrict_justified`), if what its type
 mentions is good in the challenge and the solution's constant of its name is good.  The shared cone is
 cut down to the names that are good on both sides, and that set is closed: what a constant reads is
 good with it, and a block of the challenge is good in the solution as a whole, since its constants are
@@ -79,68 +77,54 @@ theorem footprint_cert {n m : Name} (h : m ∈ pinFootprint n) : m ∈ certNames
     | exact h
     | (rename_i hk; subst hk; rw [hne _ (by simp)] at h; exact nomatch h)
 
-/-- **What a good constant reads is good.** -/
-theorem constReads_good {ci : ConstantInfo} (h : ScEntry (GoodName pins G) ci) {m : Name}
-    (hm : Driver.ConstReads ci m) : GoodName pins G m := by
-  rcases hm with hm | ⟨cv, v, hh, rfl, hm⟩ | ⟨cv, mI, rP, isK, rules, rfl, r, hr, hm⟩ |
-      ⟨cv, caps, rfl, hm⟩ | hm
-  · exact sc_needs h.1 m hm
-  · exact sc_needs h.2 m hm
-  · obtain ⟨h1, h2, h3⟩ := h.2 r hr
-    rcases hm with hm | rfl | ⟨lvls, ps, hf, p, hp, hm⟩
-    · exact sc_needs h2 m hm
-    · exact h1
-    · exact sc_needs (h3 lvls ps hf p hp) m hm
-  · exact h.2.2 m hm
+/-- **What a good constant's laws read is good.** -/
+theorem needs_good {ci : ConstantInfo} (h : ScEntry (GoodName pins G) ci) {m : Name}
+    (hm : m ∈ ci.needs) : GoodName pins G m := by
+  unfold ConstantInfo.needs at hm
+  rcases List.mem_append.mp hm with hm | hm
+  · rcases List.mem_append.mp hm with hm | hm
+    · exact sc_needs h.1 m hm
+    · cases ci with
+      | defnInfo cv v hh => exact sc_needs h.2 m hm
+      | indInfo cv caps => exact h.2.2 m hm
+      | recInfo cv mI rP isK rules =>
+        obtain ⟨r, hr, hm⟩ := List.mem_flatMap.mp hm
+        obtain ⟨h1, h2, h3⟩ := h.2 r hr
+        unfold RecRule.needs at hm
+        rcases List.mem_append.mp hm with hm | hm
+        · rcases List.mem_cons.mp hm with rfl | hm
+          · exact h1
+          · exact sc_needs h2 m hm
+        · split at hm
+          · next lvls ps hf =>
+            obtain ⟨p, hp, hm⟩ := List.mem_flatMap.mp hm
+            exact sc_needs (h3 lvls ps hf p hp) m hm
+          · exact nomatch hm
+      | _ => exact nomatch hm
   · exact .inr (footprint_cert hm)
 
-/-- **What the cone follows from a constant**, exactly. -/
-theorem entryNeeds_sound {mates : Std.HashMap Name (Array Name)} {findT : Name → Option ProjTable}
-    {ci : ConstantInfo} {m : Name} (h : m ∈ entryNeeds mates findT ci) :
-    Driver.ConstReads ci m ∨
+/-- **What the justification follows from a constant**, by its reasons. -/
+theorem entryNeeds_cases {J : Solution} {findT : Name → Option ProjTable}
+    {ci : ConstantInfo} {m : Name} (h : m ∈ J.entryNeeds findT ci) :
+    m ∈ ci.needs ∨
     (∃ cv caps, ci = .indInfo cv caps ∧ (m ∈ caps.ctors ∨ ∃ t ∈ caps.all, m = t.str "rec")) ∨
-    m ∈ mates.getD ci.toConstantVal.name #[] ∨
-    ∃ t, findT ci.toConstantVal.name = some t ∧ Driver.TableReads t m := by
-  have hc : ∀ n ∈ (NeedsSt.const ({}, #[]) ci).2, Driver.ConstReads ci n := fun n hn =>
-    (Driver.const_sound _ ci n hn).resolve_left (by simp)
-  have h2 : ∀ x : NeedsSt, (∀ n ∈ x.2, n ∈ (NeedsSt.const ({}, #[]) ci).2 ∨
-        ∃ cv caps, ci = .indInfo cv caps ∧ (n ∈ caps.ctors ∨ ∃ t ∈ caps.all, n = t.str "rec")) →
-      ∀ n ∈ (x.names (mates.getD ci.toConstantVal.name #[]).toList).2,
-        Driver.ConstReads ci n ∨
-        (∃ cv caps, ci = .indInfo cv caps ∧ (n ∈ caps.ctors ∨ ∃ t ∈ caps.all, n = t.str "rec")) ∨
-        n ∈ mates.getD ci.toConstantVal.name #[] := by
-    intro x hx n hn
-    rcases Driver.mem_appendList.1 hn with hn | hn
-    · exact (hx n hn).imp (hc n) .inl
-    · exact .inr (.inr (Array.mem_toList_iff.mp hn))
-  have h1 : ∀ n ∈ (match ci with
-      | .indInfo _ caps => (NeedsSt.const ({}, #[]) ci).names
-          (caps.ctors ++ caps.all.map (fun m : Name => m.str "rec"))
-      | _ => NeedsSt.const ({}, #[]) ci).2, n ∈ (NeedsSt.const ({}, #[]) ci).2 ∨
-      ∃ cv caps, ci = .indInfo cv caps ∧ (n ∈ caps.ctors ∨ ∃ t ∈ caps.all, n = t.str "rec") := by
-    intro n hn
-    cases ci with
-    | indInfo cv caps =>
-      rcases Driver.mem_appendList.1 hn with hn | hn
-      · exact .inl hn
-      · refine .inr ⟨cv, caps, rfl, (List.mem_append.mp hn).imp_right fun hn => ?_⟩
-        obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hn
-        exact ⟨t, ht, rfl⟩
-    | _ => exact .inl hn
-  unfold entryNeeds at h
-  dsimp only at h
-  split at h
-  · next t ht =>
-    rcases Driver.table_sound _ t m h with h | h
-    · rcases h2 _ h1 m h with h | h | h
+    m ∈ J.mates ci.toConstantVal.name ∨
+    ∃ t, findT ci.toConstantVal.name = some t ∧ m ∈ t.needs := by
+  unfold Solution.entryNeeds at h
+  rcases List.mem_append.mp h with h | h
+  · rcases List.mem_append.mp h with h | h
+    · rcases List.mem_append.mp h with h | h
       · exact .inl h
-      · exact .inr (.inl h)
-      · exact .inr (.inr (.inl h))
-    · exact .inr (.inr (.inr ⟨t, ht, h⟩))
-  · rcases h2 _ h1 m h with h | h | h
-    · exact .inl h
-    · exact .inr (.inl h)
+      · cases ci with
+        | indInfo cv caps =>
+          refine .inr (.inl ⟨cv, caps, rfl, (List.mem_append.mp h).imp_right fun h => ?_⟩)
+          obtain ⟨t, ht, rfl⟩ := List.mem_map.mp h
+          exact ⟨t, ht, rfl⟩
+        | _ => exact nomatch h
     · exact .inr (.inr (.inl h))
+  · split at h
+    · next t ht => exact .inr (.inr (.inr ⟨t, ht, h⟩))
+    · exact nomatch h
 
 theorem scEntry_atLps {N : Name → Prop} {ci : ConstantInfo} (hk : ci.isStmtKind = true)
     (h : ScEntry N ci) (ps : List Name) : ScEntry N (ci.atLps ps) := by
@@ -153,14 +137,14 @@ theorem scEntry_atLps {N : Name → Prop} {ci : ConstantInfo} (hk : ci.isStmtKin
   | _ => exact nomatch hk
 
 /-- **What the solution's constant mentions, the input's copy does.** -/
-theorem scEntry_refines {N : Name → Prop} {ci ci' : ConstantInfo} (h : refinesB ci ci' = true)
+theorem scEntry_refines {N : Name → Prop} {ci ci' : ConstantInfo} (h : refines ci ci' = true)
     (hs : ScEntry N ci') : ScEntry N ci := by
-  have copy : ∀ {c : ConstantInfo}, copyB c ci = true → ScEntry N c → ScEntry N ci := by
+  have copy : ∀ {c : ConstantInfo}, copyOf c ci = true → ScEntry N c → ScEntry N ci := by
     intro c hc hs
-    rcases copyB_spec hc with ⟨-, rfl⟩ | ⟨-, hk, -, -, he⟩
+    rcases copyOf_spec hc with rfl | ⟨-, hk, -, -, he⟩
     · exact hs
-    · rw [he]; exact scEntry_atLps hk hs _
-  unfold refinesB at h
+    · rw [← he]; exact scEntry_atLps hk hs _
+  unfold refines at h
   rcases Bool.or_eq_true_iff.mp h with h | h
   · exact copy h hs
   · cases ci with
@@ -170,28 +154,23 @@ theorem scEntry_refines {N : Name → Prop} {ci ci' : ConstantInfo} (h : refines
     | _ => exact nomatch h
 
 /-- A constant of a block is copied as it is. -/
-theorem refines_block {ci ci' : ConstantInfo} (h : refinesB ci ci' = true)
+theorem refines_block {ci ci' : ConstantInfo} (h : refines ci ci' = true)
     (hk : ci.isStmtKind = false) : ci' = ci := by
-  unfold refinesB at h
+  unfold refines at h
   rcases Bool.or_eq_true_iff.mp h with h | h
-  · rcases copyB_spec h with ⟨-, rfl⟩ | ⟨-, hk', -, -, he⟩
+  · rcases copyOf_spec h with rfl | ⟨-, hk', -, -, he⟩
     · rfl
-    · rw [he, atLps_isStmtKind, hk'] at hk; exact nomatch hk
+    · rw [← he, atLps_isStmtKind, hk'] at hk; exact nomatch hk
   · cases ci with
     | axiomInfo cv => exact nomatch hk
     | _ => exact nomatch h
 
 /-- What the statements agree on up to level names, they mention alike. -/
-theorem sc_sameCv {N : Name → Prop} {cv cv' : ConstantVal} (h : sameCvUpToLevels cv cv' = true)
+theorem sc_sameStatement {N : Name → Prop} {cv cv' : ConstantVal} (h : sameStatement cv cv' = true)
     (hs : Sc N cv'.type) : Sc N cv.type := by
-  unfold sameCvUpToLevels at h
-  split at h
-  · rw [ConstantVal.eq_of_beqP h]; exact hs
-  · simp only [Bool.and_eq_true] at h
-    have hb := h.2
-    rw [← ConLeche.Cached.ConstantVal.atLps_eq_atLpsC] at hb
-    rw [← ConstantVal.eq_of_beqP hb]
-    exact res_inst _ _ hs
+  rcases sameStatement_spec h with rfl | ⟨-, -, he⟩
+  · exact hs
+  · rw [← he]; exact res_inst _ _ hs
 
 /-- **A recursor is good with its type**, whatever the record. -/
 theorem Side.recursor (h : Side pins ds G E EG) {cv : ConstantVal} {mI rP : Nat} {isK : Bool}
@@ -264,40 +243,38 @@ theorem Side.block (h : Side pins ds G E EG) {L : List ConstantInfo} (hL : Block
 
 /-- **A justified statement, at the good records of both sides** (see the module docstring).  `rs` are
 all records of the challenge, `ds` those before the statement. -/
-theorem Justified.restrict {J : Solution} {dsS GS rs : List Declaration} {ES ESG : Env}
-    (hS : Side pins dsS GS ES ESG) (hC : Side pins ds G E EG) (hJ : J.idx = mkFEnv ES)
+theorem restrict_justified {J : Solution} {dsS GS rs : List Declaration} {ES ESG : Env}
+    (hS : Side pins dsS GS ES ESG) (hC : Side pins ds G E EG) (hJ : J.env = ES)
     (once : ∀ d ∈ rs, ∀ d' ∈ rs, ∀ n, n ∈ d.names → n ∈ d'.names → d = d')
     (hsub : ∀ d ∈ ds, d ∈ rs)
-    (hmat : ∀ n m, m ∈ J.mates.getD n #[] ↔
+    (hmat : ∀ n m, m ∈ J.mates n ↔
       ∃ block nP, Declaration.indDecl block nP ∈ rs ∧ n ∈ block.map (·.name) ∧
         m ∈ block.map (·.name))
-    {cv : ConstantVal} (h : Justified J E cv) (hcv : GoodName pins GS cv.name)
+    {cv : ConstantVal} (h : J.Justified E cv) (hcv : GoodName pins GS cv.name)
     (hty : ∀ n ∈ cv.type.readNames, GoodName pins G n) :
-    Justified ⟨mkFEnv ESG, J.mates⟩ EG cv := by
+    (⟨ESG, J.input⟩ : Solution).Justified EG cv := by
   obtain ⟨cS, hcS, hsame, T, hT, hTty⟩ := h
-  rw [hJ, mkFEnv_find?] at hcS
+  rw [hJ] at hcS
   have hcS' : ESG.find? cv.name = some cS := (hS.agree.find hcv).symm.trans hcS
-  have h0 : Driver.NeedsInv (({} : Std.HashSet Expr), (#[] : Array Name)) := fun k hk => by
-    simp at hk
-  refine ⟨cS, by rw [mkFEnv_find?]; exact hcS', hsame,
+  refine ⟨cS, hcS', hsame,
     fun n => T n ∧ GoodName pins G n ∧ GoodName pins GS n, fun n ⟨hTn, hCn, hSn⟩ => ?_,
     fun n hn => ?_⟩
   · -- the entries
-    obtain ⟨⟨ci, ci', h1, h2, h3, h4⟩, hcl⟩ := hT n hTn
+    obtain ⟨ci, ci', h1, h2, h3, h4⟩ := Solution.shares_iff.mp (hT n hTn).1
+    have hcl := hT.follow hTn h1
     rw [hJ] at h2 h4
-    rw [mkFEnv_find?] at h2
-    rw [mkFEnv_findTable?] at h4
     have hnm : ci.toConstantVal.name = n := Env.find?_name h1
     have h1' : EG.find? n = some ci := (hC.agree.find hCn).symm.trans h1
     have h2' : ESG.find? n = some ci' := (hS.agree.find hSn).symm.trans h2
-    refine ⟨⟨ci, ci', h1', by rw [mkFEnv_find?]; exact h2', h3, ?_⟩, fun c hc m hm => ?_⟩
-    · rw [mkFEnv_findTable?, ← hC.agree.table hCn, ← hS.agree.table hSn]; exact h4
-    rw [h1'] at hc
-    obtain rfl := Option.some.inj hc
+    refine ⟨Solution.shares_iff.mpr ⟨ci, ci', h1', h2', h3, ?_⟩, fun m hm => ?_⟩
+    · rw [← hC.agree.table hCn, ← hS.agree.table hSn]; exact h4
+    unfold Solution.follows at hm
+    rw [h1'] at hm
+    change m ∈ J.entryNeeds EG.findTable? ci at hm
     rw [entryNeeds_congr (g := E.findTable?) (by rw [hnm]; exact (hC.agree.table hCn).symm)] at hm
     have hscC := hC.agree.stored hCn h1'
     have hscS := scEntry_refines h3 (hS.agree.stored hSn h2')
-    refine ⟨hcl ci h1 m hm, ?_⟩
+    refine ⟨hcl m hm, ?_⟩
     -- a block of the challenge that declares `n`
     have mate : ∀ block nP, Declaration.indDecl block nP ∈ ds → n ∈ block.map (·.name) →
         m ∈ block.map (·.name) → GoodName pins G m ∧ GoodName pins GS m := by
@@ -307,21 +284,21 @@ theorem Justified.restrict {J : Solution} {dsS GS rs : List Declaration} {ES ESG
       have hL := hs.block block nP rfl
       have hstS : ∀ c ∈ declConstants (.indDecl block nP) true, ES.find? c.name = some c := by
         intro c hc
-        have hTc : T c.name := hcl ci h1 _ (entryNeeds_mates _ _ (by
+        have hTc : T c.name := hcl _ (entryNeeds_mates _ _ (by
           rw [hnm]
           exact (hmat _ _).mpr ⟨block, nP, hsub _ hd, hnb,
             (hs.names _).mp (List.mem_map_of_mem hc)⟩))
-        obtain ⟨⟨k, k', g1, g2, g3, -⟩, -⟩ := hT _ hTc
+        obtain ⟨k, k', g1, g2, g3, -⟩ := Solution.shares_iff.mp (hT _ hTc).1
         rw [hC.steps.stored hd hc] at g1
         obtain rfl := Option.some.inj g1
-        rw [hJ, mkFEnv_find?] at g2
+        rw [hJ] at g2
         rw [g2, refines_block g3 (by
           rcases hL.kinds c hc with ⟨_, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ <;> rfl)]
       obtain ⟨c₀, hc₀, hn₀⟩ := List.mem_map.mp ((hs.names n).mpr hnb)
       obtain ⟨c, hc, hn⟩ := List.mem_map.mp ((hs.names m).mpr hmb)
       exact hn ▸ hS.block hL hstS hc₀ (hn₀ ▸ hSn) c hc
-    rcases entryNeeds_sound hm with hm | ⟨cvI, caps, rfl, hi⟩ | hm | ⟨t, ht, hm⟩
-    · exact ⟨constReads_good hscC hm, constReads_good hscS hm⟩
+    rcases entryNeeds_cases hm with hm | ⟨cvI, caps, rfl, hi⟩ | hm | ⟨t, ht, hm⟩
+    · exact ⟨needs_good hscC hm, needs_good hscS hm⟩
     · rcases hi with hi | ⟨t, ht, rfl⟩
       · exact ⟨hscC.2.1 m hi, hscS.2.1 m hi⟩
       · rcases hC.steps.entry h1 with ⟨d, hd, hc, hnd⟩ | h0
@@ -353,15 +330,15 @@ theorem Justified.restrict {J : Solution} {dsS GS rs : List Declaration} {ES ESG
         exact mate block nP hd' hnb hmb
       · exact nomatch h0
     · rw [hnm] at ht
-      have htS : ES.findTable? n = some t := by rw [← tableBeqP_eq h4]; exact ht
+      have htS : ES.findTable? n = some t := by rw [← h4]; exact ht
       have eC := hC.agree.entry hCn ((hC.agree.table hCn).symm.trans ht)
       have eS := hS.agree.entry hSn ((hS.agree.table hSn).symm.trans htS)
+      simp only [ProjTable.needs, List.mem_cons, List.mem_flatMap] at hm
       rcases hm with rfl | rfl | ⟨b, hb, hm⟩
       · rw [(Env.findTable?_mem ht).2.1]; exact ⟨hCn, hSn⟩
       · exact ⟨eC.1, eS.1⟩
       · exact ⟨sc_needs (eC.2 b hb) m hm, sc_needs (eS.2 b hb) m hm⟩
-  · have hn' := (Driver.needsGo_sound cv.type {} #[] n hn).resolve_left (by simp)
-    exact ⟨hTty n hn, hty n (Driver.needs_eq_readNames cv.type ▸ hn'),
-      sc_needs (sc_sameCv hsame (hS.agree.stored hcv hcS').1) n hn'⟩
+  · exact ⟨hTty n hn, hty n (Driver.needs_eq_readNames cv.type ▸ hn),
+      sc_needs (sc_sameStatement hsame (hS.agree.stored hcv hcS').1) n hn⟩
 
 end ConLeche.Model.Solution

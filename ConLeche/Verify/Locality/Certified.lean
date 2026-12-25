@@ -1,8 +1,8 @@
 module
 
 public import ConLeche.Verify.Locality.Block
-import ConLeche.Verify.AxiomRule
 import ConLeche.Kernel.CheckDecl
+import ConLeche.Verify.Driver.RouteWorker
 
 public section
 
@@ -11,7 +11,7 @@ public section
 
 The checks of the operations the checker computes with look up constants the operation's record does
 not mention: what the certificates' statements and proofs and the guards name.  `CertIn N pins` says
-that `N` holds them all (`Cached.certNames`).
+that `N` holds them all (`certNames`).
 -/
 
 namespace ConLeche.Verify
@@ -40,18 +40,11 @@ theorem CertIn.fixed (h : CertIn N pins) : ∀ n ∈ fixedNames, N n := by
     exact h n (List.mem_flatMap.mpr ⟨op, certified_builtin hop,
       List.mem_append_left _ (List.mem_cons_of_mem _ hn)⟩)
 
-theorem foldl_expr_mem {n : Name} : ∀ {l : List Expr}, (∃ e ∈ l, n ∈ e.readNames) →
-    n ∈ (l.foldl NeedsSt.expr (({}, #[]) : NeedsSt)).2.toList := by
-  intro l ⟨e, he, hn⟩
-  have := Covers.foldl (g := Expr.readNames) (fun _ _ e h => h.expr e) l Covers.empty
-  exact Array.mem_toList_iff.mpr (this.mem n (List.mem_append_right _
-    (List.mem_flatMap.mpr ⟨e, he, hn⟩)))
-
 /-- What a pin set holds for a certified operation. -/
 theorem CertIn.pin (h : CertIn N pins) {ps : NatOpPinSet} (hp : ps ∈ pins) {op : Name}
     (hop : op ∈ certifiedNames) : ScAll N (certExprs ps op) := fun e he =>
   sc_of_readNames fun n hn => h n (List.mem_flatMap.mpr ⟨op, certified_builtin hop, List.mem_append_right _
-    (foldl_expr_mem ⟨e, List.mem_flatMap.mpr ⟨ps, hp, he⟩, hn⟩)⟩)
+    (List.mem_flatMap.mpr ⟨e, List.mem_flatMap.mpr ⟨ps, hp, he⟩, Driver.needs_eq_readNames e ▸ hn⟩)⟩)
 
 /-! ## Closed terms over the fixed names -/
 

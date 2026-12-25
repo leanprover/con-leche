@@ -148,7 +148,7 @@ theorem compareG_accept {r : CmpReq} {cfg : Cached.Config} {pace : Pace}
       checkDecls cfg natOpPinSets (solChecked pre r.solRoots fs rdS)
         = .ok (streamEnv (solChecked pre r.solRoots fs rdS).toList (allowAxioms := cfg.allowAxioms)) ∧
       DeclsRun cfg natOpPinSets
-        (solutionOf (some (streamEnv (solChecked pre r.solRoots fs rdS).toList (allowAxioms := cfg.allowAxioms)))
+        (solutionOfC (some (streamEnv (solChecked pre r.solRoots fs rdS).toList (allowAxioms := cfg.allowAxioms)))
           (chalChecked pre (streamEnv (solChecked pre r.solRoots fs rdS).toList (allowAxioms := cfg.allowAxioms)) holes r.chalRoots fs rdC))
         (chalChecked pre (streamEnv (solChecked pre r.solRoots fs rdS).toList (allowAxioms := cfg.allowAxioms)) holes r.chalRoots fs
           rdC).toList (0, mkFEnv Env.empty) (n, fe) ∧

@@ -231,40 +231,40 @@ environment with $t$ has no model at all.
   closure is checked in full, then the challenge's closure, read from
   the trusted directories alone, is checked in full with its holes
   justified by the solution's environment; what that closure holds
-  #src("ConLeche/Verify/CompareInput.lean", 142, 145)[depends only on the files below the trusted directories],
+  #src("ConLeche/Verify/CompareInput.lean", 143, 146)[depends only on the files below the trusted directories],
   so an accepted run speaks of the trusted files alone. In both modes,
   everything the challenge imports is part of what is checked.
 
   A hole is an axiom other than the built-in ones (`propext`,
   `Classical.choice`, `Quot.sound`, the compiler-trust family), or
-  #src("ConLeche/Cached/Justify.lean", 52, 61)[a definition, theorem or opaque constant whose value uses `sorry`],
+  #src("ConLeche/Kernel/Justify.lean", 37, 45)[a definition, theorem or opaque constant whose value uses `sorry`],
   read as the axiom of its statement;
-  #src("ConLeche/Cached/Justify.lean", 69, 75)[an axiom at the name of a constant the checker computes with]
+  #src("ConLeche/Kernel/Justify.lean", 53, 59)[an axiom at the name of a constant the checker computes with]
   (a certified `Nat` operation, a compiler-trust operation, `String`) takes its
   own check instead.
-  #src("ConLeche/Cached/Justify.lean", 198, 217)[The check of a hole]
+  #src("ConLeche/Kernel/CheckDecls.lean", 24, 36)[The check of a hole]
   asks for the justification, then checks the hole's type as any
   axiom's, and installs the axiom.
-  #src("ConLeche/Cached/Justify.lean", 183, 194)[The justification]
+  #src("ConLeche/Kernel/Justify.lean", 138, 145)[The justification]
   looks the name up in the solution, compares the statements up to
   the names of the level parameters, and walks everything the
   statement reads: each name reached must be
-  #src("ConLeche/Cached/Justify.lean", 115, 124)[the same constant in both],
+  #src("ConLeche/Kernel/Justify.lean", 83, 91)[the same constant in both],
   where a definition, theorem or axiom may be the solution's at the
   challenge's level-parameter names, and a hole the statement of the
   solution's constant. The walk follows a constant's laws, and
-  #src("ConLeche/Cached/Justify.lean", 146, 160)[from a type former its constructors and its block's recursors, and every name of the same record],
+  #src("ConLeche/Kernel/Justify.lean", 111, 123)[from a type former its constructors and its block's recursors, and every name of the same record],
   so an inductive block is shared whole, at the same level-parameter
   names, or not at all.
 
   The proof takes a shared inductive block whole: every constant of
   the block gets the solution model's set, and the block's laws read
   only shared constants. It renames
-  #src("ConLeche/Model/Solution.lean", 18, 27)[the solution's model to the challenge's level-parameter names]
+  #src("ConLeche/Model/Solution.lean", 19, 28)[the solution's model to the challenge's level-parameter names]
   and follows the challenge's check:
-  #src("ConLeche/Model/Solution/Fold.lean", 16, 24)[a shared record takes the solution's sets, a justified hole the solution's value, any other record its own step].
+  #src("ConLeche/Model/Solution/Fold.lean", 17, 25)[a shared record takes the solution's sets, a justified hole the solution's value, any other record its own step].
   The capstone
-  #src("ConLeche/Model/Solution.lean", 133, 141)[states] @thm:cmp-model
+  #src("ConLeche/Model/Solution.lean", 130, 138)[states] @thm:cmp-model
   for the checker's functions: if `checkDecls` accepts the solution's
   records and `checkChallenge` accepts the challenge's with them, the
   challenge's own constants have a model.

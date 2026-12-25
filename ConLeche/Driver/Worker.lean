@@ -40,7 +40,7 @@ Exit 0 needs every phase; a failure's exit code is its error's (`CheckError.exit
 
 namespace ConLeche.Driver
 
-open ConLeche.Cached (recordReads needsGo NeedsSt litNeeds)
+open ConLeche.Cached (recordReads needsGo NeedsSt)
 
 open ConLeche ConLeche.Frontend.Olean
 
@@ -173,7 +173,7 @@ loaded one renamed: it is checked, so its level parameters are all among its nam
 def sameDefUpToLevels (c c' : ConstantInfo) : Bool :=
   let ps := c.toConstantVal.levelParams
   let ps' := c'.toConstantVal.levelParams
-  if ps == ps' then c.beqP c' else Cached.levelsRenaming ps ps' && (c'.atLpsC ps).beqP c
+  if ps == ps' then c.beqP c' else levelsRenaming ps ps' && (c'.atLpsC ps).beqP c
 
 /-- **Two blocks, the same record.** -/
 def copyRecEq : Declaration → Declaration → Bool
@@ -237,7 +237,7 @@ def copyCheck (m : Name) (ld : HeaderLoads) (ix : NameIndex) (r : Reach)
     let ci? := (declConstants e allowAxioms).find? (·.toConstantVal.name == n)
     match copyStmt? d, d, ci? with
     | some cv, _, some ci =>
-      if Cached.sameCvUpToLevels cv ci.toConstantVal then .ok ()
+      if Cached.sameStatementC cv ci.toConstantVal then .ok ()
       else .error (.invalid s!"{n}: the constant of {h} is not of the statement of {m}'s \
         {recKind d}")
     | none, .defnDecl cv v hint, some ci =>
@@ -253,7 +253,7 @@ def copyCheck (m : Name) (ld : HeaderLoads) (ix : NameIndex) (r : Reach)
 /-- **A hole** (an axiom other than a built-in one; a definition, opaque constant or theorem whose
 value uses `sorryAx`; `uses`, what a theorem's value read off the file). -/
 def isHoleRec (uses : Declaration → Array Name) : Declaration → Bool
-  | .axiomDecl cv => !Cached.builtinAxiomName cv.name
+  | .axiomDecl cv => !builtinAxiomName cv.name
   | .defnDecl _ v _ | .opaqueDecl _ v => Expr.mentionsAnyConstC [sorryAxName] v
   | d@(.thmDecl ..) => (uses d).contains sorryAxName
   | _ => false
@@ -427,7 +427,7 @@ def checkModuleG {μ : Type → Type} [CheckerIO μ] (rd : OleanReads μ) (sp : 
     let c ← verdictG modeTag w.own.size t0 ds
       (← checkOleansG cfg pace t0 tIndex tParse jobs sp #[⟨m, w.home.frontier⟩] J
         w.reach.ctx.size alone w.values)
-      (if alone then "" else s!"module {m}: ") (Cached.axiomNote cfg (w.own.any Cached.nonStdAxiom))
+      (if alone then "" else s!"module {m}: ") (Cached.axiomNote cfg (w.own.any nonStdAxiom))
       (ownUses w.home)
     if c == 0 && !x.isEmpty then
       let cs := copyRecs x w.reads.index w.emitted cfg.allowAxioms
