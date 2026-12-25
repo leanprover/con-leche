@@ -131618,6 +131618,9 @@ the same places, so the pure run at the run's limit is the specification of the 
 * Unit tests: `tests/ConLecheTests/CheckerIOTests.lean` ("MajorConversion"): the specification and
   the cached twin refuse a literal over the limit, accept one at it, and agree.
 
+**Cost** (`instructions:u`, `--jobs=1`, against master f5224f949): `init-prelude` +0.02 %,
+`grind-ring-5` +0.36 %.  The latter is `refuseBigMajorM` in the loops' fast path (`loopRuleI`),
+nothing else: without that call the two binaries agree.  Written as a pure test it costs the same.
 
 ## TASK #690, part 2: the cached core answers where the pure core does
 

@@ -59,7 +59,7 @@ def unfoldDefinitionI (fe : FEnv) (e : Expr) : CheckCM (Option Expr) := do
 
 /-- **The refusal of a `Nat` literal over the maximum size as a major premise** (`natMajorToCtor`):
 wherever one is taken for a constructor application, in the plain path and in the loops. -/
-def refuseBigMajorM (fe : FEnv) (e : Expr) : CheckCM Unit := do
+@[inline] def refuseBigMajorM (fe : FEnv) (e : Expr) : CheckCM Unit := do
   match e with
   | .lit (.natVal n) =>
     if fe.natLit then do
