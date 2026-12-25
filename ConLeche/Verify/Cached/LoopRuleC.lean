@@ -616,7 +616,7 @@ theorem loopRule_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager e
       have hle := hwr.memo.le
       rw [unspec_grow hwr.step.le he.ok] at hle
       have hx : whnf (.verified lim) eager env d (unspec s.loops.specs major) = .ok (unspec s₁.loops.specs w) :=
-        hle.exact (A := (· = 0)) rfl hcl he.ws
+        hle.exact rfl hE (A := (· = 0)) rfl hcl he.ws
           (whnf_answer hE hwr.memo.val ha (hfin (.inl hop)) (hwr.ltm he).ws) hgd
       obtain ⟨hlit, hokl⟩ := litToCtor_unspec (env := env) hwr.memo.val hn
       -- the conversion of the unfolded answer is within the limit too
@@ -729,7 +729,7 @@ theorem specIota_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager e
   have hgd : (args.toList.map (unspec s.loops.specs)).getD sr.majorPos (.bvar 0) =
       unspec s.loops.specs (spineArg args sr.majorPos) := by
     rw [hmajq, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem hposl]; rfl
-  refine OpenLe.fire (S := s₂.loops.specs) (nv' := sr.natVar (mkFEnv env) rl') henv rfl hE hw₂ hc
+  refine OpenLe.fire (S := s₂.loops.specs) (nv' := sr.natVar (mkFEnv env) rl') henv hw₂ hc
     (cj := cj) (usj := usj) (ex := args.size - (sr.majorPos + 1)) (by simpa using hposl)
     (by simp; omega) ?_ (fun d hd => ⟨fun a ha => ?_, hP.ws d (hwa hd _ hmaj)⟩)
     (fun k hk => ⟨fun a ha => ?_, hP.bd k (hba hk _ hmaj)⟩) hum.1 hcj hrl

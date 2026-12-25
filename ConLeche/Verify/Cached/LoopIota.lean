@@ -212,7 +212,7 @@ theorem ruleAt_instantiateLift {rl : RecRule} (hr : RuleClosed rl) (c : Name) (l
 
 /-- **An ι step of an instance.**  `hprep`: the preparation of the instance's major premise answers
 the instance of `m`. -/
-theorem whnfCore_iota_inst (henv : EnvWF env) {e m : Expr} {c cj : Name} {us usj : List Level}
+theorem iota_inst (henv : EnvWF env) {e m : Expr} {c cj : Name} {us usj : List Level}
     {cv cvj : ConstantVal} {mI rP cnP cnF : Nat} {isK : Bool} {rules : List RecRule} {T : Name}
     {rl : RecRule} (hf : e.getAppFn = .const c us)
     (hc : env.find? c = some (.recInfo cv mI rP isK rules)) (hlen : e.getAppArgs.length = mI + 1)
@@ -225,7 +225,7 @@ theorem whnfCore_iota_inst (henv : EnvWF env) {e m : Expr} {c cj : Name} {us usj
     (hrl : rules.find? (fun r' => r'.ctor == cj) = some rl)
     (hml : m.getAppArgs.length = cnP + rl.nfields)
     (hno : iotaNoCert env.find? isK T (recFireLevelCount rl cvj.levelParams) = true) :
-    whnfCore cfg eager env d (e.instantiateLift σ) = whnfCore cfg eager env d
+    HeadRed cfg eager env d (e.instantiateLift σ)
       ((ruleAt rl c cv.levelParams us (e.getAppArgs.take rP)
         (m.getAppArgs.drop cnP)).instantiateLift σ) := by
   have hmem := List.mem_of_find?_eq_some hrl
@@ -247,8 +247,8 @@ theorem whnfCore_iota_inst (henv : EnvWF env) {e m : Expr} {c cj : Name} {us usj
   have hfire := iotaRec_fire (cfg := cfg) (r := pureFns cfg eager env) (d := d) hf' hc
     (by rw [ha', List.length_map]; exact hlen) hus hpi (by rw [hgd]; exact hprep) hmf' hcj hrl
     (by rw [hma', List.length_map]; exact hml) hno
-  rw [whnfCore_iota hf' hc (by rw [ha', List.length_map]; exact hlen) hfire,
-    ruleAt_instantiateLift hr _ _ _ hfl hσ.closed, ruleAt_closed hr _ _ _ _ _ (by simpa using hfl),
+  refine .iota (hfire.trans ?_)
+  rw [ruleAt_instantiateLift hr _ _ _ hfl hσ.closed, ruleAt_closed hr _ _ _ _ _ (by simpa using hfl),
     ha', hma', List.length_map, hpl, List.map_take, List.map_drop]
   · intro x hx
     obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hx
@@ -279,7 +279,7 @@ theorem OpenLe.iota (henv : EnvWF env) {e m : Expr} {c cj : Name} {us usj : List
   have hmem := List.mem_of_find?_eq_some hrl
   have hr := RuleClosed.of_mem henv hc hmem
   have hfl : (m.getAppArgs.drop cnP).length = rl.nfields := by rw [List.length_drop]; omega
-  refine .of_core (fun d hw => ?_) (fun k hb => ?_) (fun d σ hσ hw hb => ?_)
+  refine .of_head (fun d hw => ?_) (fun k hb => ?_) (fun d σ hσ hw hb => ?_)
   · exact ruleAt_WScoped hr _ _ _ (fun a ha => hw.getAppArgs a (List.mem_of_mem_take ha))
       (fun a ha => (hmws d hw).getAppArgs a (List.mem_of_mem_drop ha))
   · have hm := hmbd k hb
@@ -287,7 +287,7 @@ theorem OpenLe.iota (henv : EnvWF env) {e m : Expr} {c cj : Name} {us usj : List
     rw [← mkAppN_getApp m, bounded_mkAppN_iff] at hm
     exact ruleAt_bounded hr _ _ _ hfl (fun a ha => hb.2 a (List.mem_of_mem_take ha))
       (fun a ha => hm.2 a (List.mem_of_mem_drop ha))
-  · exact whnfCore_iota_inst henv hf hc hlen hus hpi hσ hb (hmbd _ hb) (hprep d σ hσ hw hb) hmf hcj
+  · exact iota_inst henv hf hc hlen hus hpi hσ hb (hmbd _ hb) (hprep d σ hσ hw hb) hmf hcj
       hrl hml hno
 
 end ConLeche

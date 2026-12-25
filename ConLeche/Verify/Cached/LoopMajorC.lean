@@ -32,15 +32,12 @@ variable {cfg : CoreConfig} {eager : Bool} {env : Env} {S : Array SpecRec} {d : 
 
 /-! ## Closed terms: one depth is every depth -/
 
-theorem _root_.ConLeche.OpenLe.of_core_at (henv : EnvWF env) {nv : Option Nat} {A : Nat → Prop}
+theorem _root_.ConLeche.OpenLe.of_head_at {nv : Option Nat} {A : Nat → Prop}
     {t q : Expr} (ht : t.looseBVarsBounded 0 = true) (hq : q.looseBVarsBounded 0 = true)
-    (hw : WScoped d t) (ws : ∀ d, WScoped d t → WScoped d q)
-    (h : whnfCore cfg eager env d t = whnfCore cfg eager env d q) :
+    (ws : ∀ d, WScoped d t → WScoped d q)
+    (h : ∀ d, WScoped d t → HeadRed cfg eager env d t q) :
     OpenLe cfg eager env nv A t q :=
-  .of_closed ht hq ws fun d' hw' args _ _ => by
-    refine WhnfLe.of_core_eq ?_ args
-    rw [whnfCore_depth_inv henv hw'.to_wscopedB hw.to_wscopedB, h,
-      whnfCore_depth_inv henv (ws d hw).to_wscopedB (ws d' hw').to_wscopedB]
+  .of_closed ht hq ws fun d' hw' args _ _ => .of_reds (.single (.head ((h d' hw').mkAppN args)))
 
 /-- An answer of the pure `whnfCore` at one depth. -/
 theorem _root_.ConLeche.OpenLe.of_whnfCore_at (henv : EnvWF env) {nv : Option Nat} {A : Nat → Prop}
@@ -49,8 +46,8 @@ theorem _root_.ConLeche.OpenLe.of_whnfCore_at (henv : EnvWF env) {nv : Option Na
   .of_closed ht hv
     (fun _ hw' => whnfCore_WScoped henv
       ((whnfCore_depth_inv henv hw'.to_wscopedB hw.to_wscopedB).trans h) hw')
-    fun _ hw' args _ _ => WhnfLe.of_whnfCore
-      ((whnfCore_depth_inv henv hw'.to_wscopedB hw.to_wscopedB).trans h) args
+    fun _ hw' args _ _ => .of_reds (reds_of_whnfCore
+      ((whnfCore_depth_inv henv hw'.to_wscopedB hw.to_wscopedB).trans h) args)
 
 /-- An answer of the pure `whnf` at one depth: for the term alone. -/
 theorem _root_.ConLeche.OpenLe.of_whnf_at (henv : EnvWF env) {nv : Option Nat}
@@ -62,14 +59,14 @@ theorem _root_.ConLeche.OpenLe.of_whnf_at (henv : EnvWF env) {nv : Option Nat}
       ((whnf_depth_inv henv hw'.to_wscopedB hw.to_wscopedB).trans h) hw')
     fun d' hw' args _ ha => by
       obtain rfl := List.eq_nil_of_length_eq_zero ha
-      exact WhnfLe₀.of_whnf ((whnf_depth_inv henv hw'.to_wscopedB hw.to_wscopedB).trans h)
+      exact .of_reds (reds_of_whnf ((whnf_depth_inv henv hw'.to_wscopedB hw.to_wscopedB).trans h))
 
 /-- **A closed term's good answer in the loop is the pure one.** -/
-theorem _root_.ConLeche.OpenLe.exact {nv : Option Nat} {A : Nat → Prop} (hA : A 0) {t q v : Expr}
+theorem _root_.ConLeche.OpenLe.exact (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env) {nv : Option Nat} {A : Nat → Prop} (hA : A 0) {t q v : Expr}
     (h : OpenLe cfg eager env nv A t q) (ht : t.looseBVarsBounded 0 = true) (hw : WScoped d t)
     (hq : whnf cfg eager env d q = .ok v) (hg : goodAnswer env v = true) :
     whnf cfg eager env d t = .ok v :=
-  h.closed ht hw [] (by simp [InstArgs]) hA v hq hg
+  (h.closed ht hw [] (by simp [InstArgs]) hA).whnfLe hμ hE v hq hg
 
 /-! ## The relations -/
 
@@ -867,7 +864,7 @@ theorem PrepLe.of_open_whnf (hE : LoopEnv env) {M w : Expr} (hok : SpecOK S w 0)
       litToCtorIfNat env x = (unspec S (litToCtorIfNat env w)).instantiateLift σ ∧
       natMajorToCtor (.verified lim) env x = .ok ((unspec S (litToCtorIfNat env w)).instantiateLift σ) by
     obtain ⟨x, h₁, h₂, h₃, h₄⟩ := h
-    have hM := hle.le d σ hσ hd hb [] (by simp [InstArgs]) rfl x h₁ h₂
+    have hM := hle.whnfLe rfl hE hσ hd hb (args := []) (by simp [InstArgs]) rfl x h₁ h₂
     rw [← h₃]
     exact prepareMajor_first hE hf hM (by rw [h₃]; exact isCtorApp_instantiateLift (hv.unspec hok').1 σ)
       (by rw [h₃]; exact h₄)
@@ -1117,7 +1114,7 @@ theorem prepareInLoop_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) ea
         have hwl := hw.ltm (hl₁.grow hst₂.le)
         have hx : whnf (.verified lim) eager env d (unspec s₁.loops.specs v₁.expr) =
             .ok (unspec s₃.loops.specs w) :=
-          hle.exact (A := (· = 0)) rfl hcl₁ hl₁.ws (whnf_answer hE hw.memo.val ha (hfin (.inl (isOpen_false.mpr hb₁))) hwl.ws) hg
+          hle.exact rfl hE (A := (· = 0)) rfl hcl₁ hl₁.ws (whnf_answer hE hw.memo.val ha (hfin (.inl (isOpen_false.mpr hb₁))) hwl.ws) hg
         obtain ⟨hlit, hokl⟩ := litToCtor_unspec (env := env) hw.memo.val hn
         have hll : LTm s₃.loops.specs d (litToCtorIfNat env w) :=
           ⟨hokl, by rw [← hlit]; exact litToCtorIfNat_WScoped hwl.ws⟩

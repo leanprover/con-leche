@@ -560,17 +560,15 @@ theorem whnfApp_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager en
 
 /-! ## The spine, stuck but for ι -/
 
-/-- An answer of the pure `whnfCore` outside the loops, of a closed term. -/
-theorem LRes.of_core_cold (henv : EnvWF env) {e v : Expr} {s s' : CState} (hn : ¬ Hot s)
+/-- A step of the pure `whnfCore` outside the loops, of a closed term. -/
+theorem LRes.of_head_cold {e v : Expr} {s s' : CState} (hn : ¬ Hot s)
     (hs' : CSOK (.verified lim) eager env s') (he : LTm s.loops.specs d e) (ho : isOpen e = false)
     (hw : WScoped d v) (hb : v.looseBVarsBounded 0 = true) (hws : ∀ d, WScoped d e → WScoped d v)
-    (h : whnfCore (.verified lim) eager env d e = whnfCore (.verified lim) eager env d v) :
+    (h : ∀ d, WScoped d e → HeadRed (.verified lim) eager env d e v) :
     LRes (.verified lim) eager env AnyArgs e v s s' := by
-  have hwe := he.ws
-  rw [unspec_cold hn] at hwe
   refine .of (.of_cold hn hs') he.ok (SpecOK_WScoped hw 0) ?_
   rw [unspec_cold hn, unspec_WScoped hw]
-  exact .of_core_at henv (isOpen_false.mp ho) hb hwe hws h
+  exact .of_head_at (isOpen_false.mp ho) hb hws h
 
 theorem whnfStuck_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager env r₀)
     (il : LSim lim eager env r₀)
@@ -692,14 +690,8 @@ theorem reduceProjCore_unspec {sn : Name} {i : Nat} {c m : Expr} (hok : SpecOK S
       List.getElem?_eq_getElem (by omega)]
     rfl
 
-theorem whnfCore_proj_fire {sn : Name} {i : Nat} {pe c m : Expr}
-    (h : whnf (.verified lim) eager env d pe = .ok c) (hr : reduceProjCore (.verified lim) env sn i c = some m) :
-    whnfCore (.verified lim) eager env d (.proj sn i pe) = whnfCore (.verified lim) eager env d m := by
-  rw [whnfCore_unfold]
-  show whnf (.verified lim) eager env d _ >>= _ = _
-  rw [h]
-  show (match reduceProjCore (.verified lim) env sn i _ with | some m' => _ | none => _) = _
-  rw [hr]; rfl
+theorem proj_ws {sn : Name} {i : Nat} {pe : Expr} {d : Nat} (h : WScoped d (.proj sn i pe)) :
+    WScoped d pe := by simpa [WScoped] using h
 
 theorem reduceProjCore_bounded {sn : Name} {i : Nat} {c m : Expr}
     (h : reduceProjCore (.verified lim) env sn i c = some m) {k : Nat} (hb : c.looseBVarsBounded k = true) :
@@ -767,11 +759,12 @@ theorem projInLoop_run (henv : EnvWF env) (il : LSim lim eager env r₀) {sn : N
         rename_i ha
         obtain ⟨hum, hokm⟩ := reduceProjCore_unspec hcl.ok hm
         have hpc := hpe.closed hs.loops ho
-        have hw := hle.exact (A := (· = 0)) rfl hpc hpe.ws
+        have hw := hle.exact rfl hE (A := (· = 0)) rfl hpc hpe.ws
           (whnf_answer hE hcl.ok ha (hfin (.inl ho)) hcl.ws) (isWhnfAnswer_good hcl.ok ha).2
         have hbc := hle.bd 0 hpc
-        refine .of hst he.ok hokm (.of_core_at (d := d) henv hpc (reduceProjCore_bounded hum hbc) he.ws
-          (fun d' hd' => ?_) (whnfCore_proj_fire hw hum))
+        refine .of hst he.ok hokm (.of_head_at hpc (reduceProjCore_bounded hum hbc)
+          (fun d' hd' => ?_) fun d' hd' => .proj (.trans
+            (whnf_depth_inv henv (proj_ws hd').to_wscopedB hpe.ws.to_wscopedB) hw) hum)
         have : WScoped d' (unspec s₂.loops.specs c) := hle.ws d' (by
           simpa [unspec, unspecL, mkAppN, WScoped] using hd')
         exact reduceProjCore_pres (WScoped d') (fun hx => hx.getAppArgs)
@@ -949,7 +942,8 @@ theorem whnfCoreStep_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eag
       | some m =>
         simp only [hm] at h
         obtain ⟨rfl, rfl⟩ := run_pure.mp h
-        refine ⟨.of_core_cold henv hnh hs₁ he ho ?_ ?_ (fun d' hd' => ?_) (whnfCore_proj_fire hc hm), fun _ =>
+        refine ⟨.of_head_cold hnh hs₁ he ho ?_ ?_ (fun d' hd' => ?_) (fun d' hd' => .proj (.trans
+            (whnf_depth_inv henv (proj_ws hd').to_wscopedB hwp.to_wscopedB) hc) hm), fun _ =>
           run_bind.mpr ⟨false, s, rfl, run_bind.mpr ⟨c, s₁, h₁', by
             rw [reduceProjCoreF_eq (cfg := .verified lim)]; simp only [hm]; rfl⟩⟩⟩
         · exact reduceProjCore_pres (WScoped d) (fun hx => hx.getAppArgs)

@@ -58,7 +58,7 @@ theorem _root_.ConLeche.OpenLe.of_iotaRec (henv : EnvWF env) {nv : Option Nat} {
     rw [iotaRec_depth_inv henv hw'.to_wscopedB hw.to_wscopedB]; exact h
   exact .of_closed hb (iotaRec_looseBVars henv h hb)
     (fun d' hw' => iotaRec_WScoped henv (shiftClaims henv eager).toScoped (hd d' hw') hw')
-    fun d' hw' args _ _ => WhnfLe.of_core_eq (whnfCore_iota hfn hfc hlen (hd d' hw')) args
+    fun d' hw' args _ _ => .of_reds (.single (.head ((HeadRed.iota (hd d' hw')).mkAppN args)))
 
 /-! ## The ι step -/
 

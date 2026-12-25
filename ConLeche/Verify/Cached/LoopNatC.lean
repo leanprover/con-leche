@@ -88,7 +88,7 @@ theorem LitArg.inst (hE : LoopEnv env) {nv : Option Nat} {T w : Expr} (h : LitAr
     (hσ : Closing (.verified lim) eager env d nv σ) (hw : WScoped d T)
     (hb : T.looseBVarsBounded σ.length = true) :
     ConLeche.whnf (.verified lim) eager env d (T.instantiateLift σ) = .ok w := by
-  have := hle.le d σ hσ hw hb [] (by simp [InstArgs]) rfl
+  have := hle.whnfLe rfl hE hσ hw hb (args := []) (by simp [InstArgs]) rfl
   refine this w ?_ (h.whnf (lim := lim) (eager := eager) (d := d) hE).2
   have hin : w.instantiateLift σ = w := by rcases h with ⟨l, rfl⟩ | rfl <;> rfl
   show ConLeche.whnf _ _ _ _ (w.instantiateLift σ) = _
@@ -135,7 +135,7 @@ theorem whnfArg_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager en
   have fin : ∀ hop : isOpen e = false, whnf (.verified lim) eager env d (unspec s₁.loops.specs w₁) =
       .ok (unspec s₁.loops.specs w₁) → goodAnswer env (unspec s₁.loops.specs w₁) = true →
       whnf (.verified lim) eager env d (unspec s.loops.specs e) = .ok (unspec s₁.loops.specs w₁) :=
-    fun hop hw hg => hle.exact (A := (· = 0)) rfl (he.closed hs.loops hop) he.ws hw hg
+    fun hop hw hg => hle.exact rfl hE (A := (· = 0)) rfl (he.closed hs.loops hop) he.ws hw hg
   split at h
   · rename_i hc
     obtain ⟨rfl, rfl⟩ := run_pure.mp h
@@ -176,7 +176,7 @@ structure NatOK (lim : Nat) (eager : Bool) (env : Env) (d : Nat) (e : Expr) (o :
     Prop where
   step : LStep (.verified lim) eager env s s'
   value : ∀ r, o = some r → LitOpValue r ∧
-    OpenLe (.verified lim) eager env s.loops.natVar AnyArgs (unspec s.loops.specs e) r
+    OpenLe (.verified lim) eager env s.loops.natVar (· = 0) (unspec s.loops.specs e) r
   exact_ : isOpen e = false →
     reduceNat (.verified lim) (pureFns (.verified lim) eager env) env d (unspec s.loops.specs e) = .ok o
 

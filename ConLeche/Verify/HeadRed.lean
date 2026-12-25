@@ -3,6 +3,7 @@ module
 public import ConLeche.Verify.Halts
 public import ConLeche.Verify.WhnfLe
 import ConLeche.Verify.InferLemmas
+import ConLeche.Verify.KnotInduct
 
 public section
 
@@ -147,6 +148,251 @@ theorem WReds.whnfLe (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env) {
   induction h with
   | refl => exact .refl _
   | step h _ ih => exact (h.whnfLe hμ hE).trans ih
+
+/-! ## Administrative β
+
+A loop writes a fired rule as the λ-closed body at its values.  That term is no reduct of the redex; its
+contraction is.  So "`t` reduces as `q`" (`Reach`) lets `q` be contracted, at the head of its spine or of
+a scrutinee's. -/
+
+/-- One β step at the head, through projections.  `hw`: what the projection fires with is not lost. -/
+inductive Adm (cfg : CoreConfig) (eager : Bool) (env : Env) (d : Nat) : Expr → Expr → Prop
+  | beta (ty b a : Expr) : Adm cfg eager env d (.app (.lam ty b) a) (b.instantiate1 a)
+  | app {f f' : Expr} (h : Adm cfg eager env d f f') (a : Expr) :
+      Adm cfg eager env d (.app f a) (.app f' a)
+  | projArg {sn : Name} {i : Nat} {pe pe' : Expr} (h : Adm cfg eager env d pe pe')
+      (hw : ∀ c m, whnf cfg eager env d pe = .ok c → reduceProjCore cfg env sn i c = some m →
+        whnf cfg eager env d pe' = .ok c) :
+      Adm cfg eager env d (.proj sn i pe) (.proj sn i pe')
+
+/-- Any number of them. -/
+inductive Adms (cfg : CoreConfig) (eager : Bool) (env : Env) (d : Nat) : Expr → Expr → Prop
+  | refl (e : Expr) : Adms cfg eager env d e e
+  | step {e e' e'' : Expr} (h : Adm cfg eager env d e e') (h' : Adms cfg eager env d e' e'') :
+      Adms cfg eager env d e e''
+
+theorem Adms.trans {e e' e'' : Expr} (h : Adms cfg eager env d e e')
+    (h' : Adms cfg eager env d e' e'') : Adms cfg eager env d e e'' := by
+  induction h with
+  | refl => exact h'
+  | step h _ ih => exact .step h (ih h')
+
+theorem Adm.mkAppN {e e' : Expr} (h : Adm cfg eager env d e e') :
+    ∀ args : List Expr, Adm cfg eager env d (Expr.mkAppN e args) (Expr.mkAppN e' args)
+  | [] => h
+  | a :: args => Adm.mkAppN (h.app a) args
+
+theorem Adms.mkAppN {e e' : Expr} (h : Adms cfg eager env d e e') (args : List Expr) :
+    Adms cfg eager env d (Expr.mkAppN e args) (Expr.mkAppN e' args) := by
+  induction h with
+  | refl => exact .refl _
+  | step h _ ih => exact .step (h.mkAppN args) ih
+
+/-- The head of what has such a step is no constant. -/
+theorem Adm.head {e e' : Expr} (h : Adm cfg eager env d e e') : ∀ c us, e.getAppFn ≠ .const c us := by
+  induction h with
+  | beta => exact fun _ _ h => nomatch h
+  | app _ _ ih => exact ih
+  | projArg => exact fun _ _ h => nomatch h
+
+theorem Adm.commute_head {e e' : Expr} (h : Adm cfg eager env d e e') :
+    ∀ {z : Expr}, WRed cfg eager env d e z →
+      HeadRed cfg eager env d e z ∧ (z = e' ∨ HeadRed cfg eager env d e' z) := by
+  have noHead : ∀ {e e' z : Expr}, Adm cfg eager env d e e' → WRed cfg eager env d e z →
+      HeadRed cfg eager env d e z := by
+    intro e e' z h hz
+    cases hz with
+    | head hz => exact hz
+    | delta hz => obtain ⟨k, us, _, _, _, hf, _⟩ := unfoldDefinition_head hz; exact absurd hf (h.head k us)
+    | nat _ hz =>
+      by_cases hc : ∀ c us, e.getAppFn = .const c us → c ∉ litOpNames ∧ c ≠ natSuccName
+      · rw [reduceNat_none_of_head hc] at hz; exact nomatch hz
+      · exact absurd (fun c us hf => absurd hf (h.head c us)) hc
+  induction h with
+  | beta ty b a =>
+    intro z hz
+    have hz' := noHead (.beta ty b a) hz
+    refine ⟨hz', ?_⟩
+    cases hz' with
+    | beta => exact .inl rfl
+    | iota h => rw [iotaRec_none_of_head fun c us hp => by simp [getAppFn] at hp] at h; exact nomatch h
+    | app h =>
+      cases h with
+      | iota h => rw [iotaRec_none_of_head fun c us hp => by simp [getAppFn] at hp] at h; exact nomatch h
+  | @app f f' h a ih =>
+    intro z hz
+    have hz' := noHead (h.app a) hz
+    refine ⟨hz', ?_⟩
+    cases hz' with
+    | beta ty b => cases h
+    | iota hi => rw [iotaRec_none_of_head (h.app a).head] at hi; exact nomatch hi
+    | app hf =>
+      rcases (ih (.head hf)).2 with rfl | h
+      · exact .inl rfl
+      · exact .inr (h.app a)
+  | @projArg sn i pe pe' h hw ih =>
+    intro z hz
+    have hz' := noHead (.projArg h hw) hz
+    refine ⟨hz', ?_⟩
+    cases hz' with
+    | iota h => rw [iotaRec_none_of_head fun c us hp => by simp [getAppFn] at hp] at h; exact nomatch h
+    | proj hc hr => exact .inr (.proj (hw _ _ hc hr) hr)
+    | projArg _ _ hs =>
+      rcases (ih hs).2 with rfl | h
+      · exact .inl rfl
+      · exact .inr (.projArg _ _ (.head h))
+
+/-- They are reductions. -/
+theorem Adm.headRed {e e' : Expr} (h : Adm cfg eager env d e e') : HeadRed cfg eager env d e e' := by
+  induction h with
+  | beta => exact .beta _ _ _
+  | app _ _ ih => exact .app ih _
+  | projArg _ _ ih => exact .projArg _ _ (.head ih)
+
+theorem Adms.reds {e e' : Expr} (h : Adms cfg eager env d e e') : WReds cfg eager env d e e' := by
+  induction h with
+  | refl => exact .refl _
+  | step h _ ih => exact .step (.head h.headRed) ih
+
+/-- A reduction from a term with administrative steps stops before their end or goes on from there. -/
+theorem Adms.commute {e x : Expr} (h : Adms cfg eager env d e x) :
+    ∀ {z : Expr}, WReds cfg eager env d e z → Adms cfg eager env d z x ∨ WReds cfg eager env d x z := by
+  induction h with
+  | refl => exact .inr
+  | @step e e' x h h' ih =>
+    intro z hz
+    cases hz with
+    | refl => exact .inl (.step h h')
+    | step hz hzs =>
+      rcases (h.commute_head hz).2 with rfl | hz
+      · exact ih hzs
+      · exact ih (.step (.head hz) hzs)
+
+/-- **`t` reduces as `q`**: to `q`, up to administrative steps from `q`. -/
+@[expose] def Reach (cfg : CoreConfig) (eager : Bool) (env : Env) (d : Nat) (t q : Expr) : Prop :=
+  ∃ x, WReds cfg eager env d t x ∧ Adms cfg eager env d q x
+
+theorem Reach.refl (t : Expr) : Reach cfg eager env d t t := ⟨t, .refl _, .refl _⟩
+
+theorem Reach.of_reds {t q : Expr} (h : WReds cfg eager env d t q) : Reach cfg eager env d t q :=
+  ⟨q, h, .refl _⟩
+
+theorem Reach.trans {t q r : Expr} (h₁ : Reach cfg eager env d t q) (h₂ : Reach cfg eager env d q r) :
+    Reach cfg eager env d t r := by
+  obtain ⟨x, h₁, hx⟩ := h₁
+  obtain ⟨y, h₂, hy⟩ := h₂
+  rcases hx.commute h₂ with h | h
+  · exact ⟨x, h₁, hy.trans h⟩
+  · exact ⟨y, h₁.trans h, hy⟩
+
+/-- `q` may be written with more administrative steps to go. -/
+theorem Reach.expand {t q r : Expr} (h : Reach cfg eager env d t q) (hr : Adms cfg eager env d r q) :
+    Reach cfg eager env d t r := by
+  obtain ⟨x, h, hx⟩ := h
+  exact ⟨x, h, hr.trans hx⟩
+
+/-- An administrative step keeps good answers too. -/
+theorem Adm.whnfLe (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env) {e e' : Expr}
+    (h : Adm cfg eager env d e e') : WhnfLe cfg eager env d e' e := by
+  induction h with
+  | beta ty b a => exact .of_core_eq (by
+      rw [whnfCore_unfold (e := .app (.lam ty b) a), whnfCoreBody_app, whnfCore_def, whnfCore_lam]; rfl)
+  | app _ a ih => exact ih.app [a]
+  | projArg _ _ ih => exact .projArg hμ hE ih.zero _ _
+
+/-- **A good answer of `q` is `t`'s.** -/
+theorem Reach.whnfLe (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env) {t q : Expr}
+    (h : Reach cfg eager env d t q) : WhnfLe₀ cfg eager env d t q := by
+  obtain ⟨x, h, hx⟩ := h
+  refine (h.whnfLe hμ hE).trans ?_
+  clear h
+  induction hx with
+  | refl => exact .refl _
+  | step h _ ih => exact ih.trans (h.whnfLe hμ hE).zero
+
+/-- A projection's scrutinee. -/
+theorem Reach.projArg (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env) {t q : Expr}
+    (h : Reach cfg eager env d t q) (sn : Name) (i : Nat) (args : List Expr) :
+    Reach cfg eager env d (Expr.mkAppN (.proj sn i t) args) (Expr.mkAppN (.proj sn i q) args) := by
+  obtain ⟨x, h, hx⟩ := h
+  refine ⟨Expr.mkAppN (.proj sn i x) args, ?_, ?_⟩
+  · clear hx
+    induction h with
+    | refl => exact .refl _
+    | step h _ ih => exact .step (.head ((HeadRed.projArg sn i h).mkAppN args)) ih
+  · clear h
+    induction hx with
+    | refl => exact .refl _
+    | step h _ ih =>
+      exact .step ((Adm.projArg h fun c m hc hr =>
+        (h.whnfLe hμ hE).zero c hc (reduceProjCore_good hμ hE hr)).mkAppN args) ih
+
+/-! ## The runs of `whnfCore` and `whnf` are reductions -/
+
+/-- **`whnfCore` reduces the head of any spine.** -/
+theorem reds_of_whnfCore {e v : Expr} (h : whnfCore cfg eager env d e = .ok v) (args : List Expr) :
+    WReds cfg eager env d (Expr.mkAppN e args) (Expr.mkAppN v args) := by
+  have key := knot_induct_le cfg env
+    (fun eager wc => ∀ d e c v, wc d e c = .ok v → c = false → ∀ args : List Expr,
+      WReds cfg eager env d (Expr.mkAppN e args) (Expr.mkAppN v args))
+    (fun _ _ => True) (fun _ _ => True) (fun _ _ => True) (fun _ _ => True)
+    (fun _ => CheckM.admissible_runs3 _)
+    (fun _ => Lean.Order.admissible_const_true) (fun _ => Lean.Order.admissible_const_true)
+    (fun _ => Lean.Order.admissible_const_true) (fun _ => Lean.Order.admissible_const_true)
+    (fun wc io dq inf wh ih _ _ _ _ hle eager d e c v h hc args => by
+      subst hc
+      have hle := hle eager
+      change whnfCoreBody cfg _ env false d e = .ok v at h
+      cases e with
+      | bvar => exact nomatch h
+      | letE ty w b =>
+        exact .step (.head ((HeadRed.zeta ty w b).mkAppN args)) (ih eager _ _ _ _ (whnfCoreBody_letE_inv h) rfl args)
+      | app f a =>
+        obtain ⟨f', hf, h⟩ := whnfCoreBody_app_inv h
+        refine (ih eager _ _ _ _ hf rfl (a :: args)).trans ?_
+        rcases h with ⟨ty, b, rfl, h⟩ | ⟨e'', hi, h⟩ | rfl
+        · exact .step (.head ((HeadRed.beta ty b a).mkAppN args)) (ih eager _ _ _ _ h rfl args)
+        · have hi := CheckM.ok_of_le
+            (iotaRec.record_monotone _ cfg id Lean.Order.monotone_id env d (.app f' a) _ _ hle) hi
+          simp only [id] at hi
+          exact .step (.head ((HeadRed.iota hi).mkAppN args)) (ih eager _ _ _ _ h rfl args)
+        · exact .refl _
+      | proj sn i pe =>
+        obtain ⟨c, hst, rfl | ⟨m, hr, hk⟩⟩ := whnfCoreBody_proj_inv h
+        · exact .refl _
+        · have hst := hst.resolve_left fun h => nomatch h.1
+          exact .step (.head ((HeadRed.proj (CheckM.ok_of_le (hle.2.1 _ _) hst.2) hr).mkAppN args))
+            (ih eager _ _ _ _ hk rfl args)
+      | _ => obtain rfl := Except.ok.inj h; exact .refl _)
+    (fun _ _ _ _ _ _ _ _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ _ _ _ _ _ => trivial)
+    (fun _ _ _ _ _ _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ _ _ _ _ _ => trivial)
+  exact (key eager).1 _ _ _ _ h rfl args
+
+/-- **`whnf` reduces the term.** -/
+theorem reds_of_whnf {e v : Expr} (h : whnf cfg eager env d e = .ok v) : WReds cfg eager env d e v := by
+  have key := knot_induct_le cfg env
+    (fun _ _ => True) (fun eager wh => ∀ d e v, wh d e = .ok v → WReds cfg eager env d e v)
+    (fun _ _ => True) (fun _ _ => True) (fun _ _ => True)
+    (fun _ => Lean.Order.admissible_const_true) (fun _ => CheckM.admissible_runs2 _)
+    (fun _ => Lean.Order.admissible_const_true) (fun _ => Lean.Order.admissible_const_true)
+    (fun _ => Lean.Order.admissible_const_true)
+    (fun _ _ _ _ _ _ _ _ _ _ _ _ => trivial)
+    (fun wc io dq inf wh _ _ _ _ ih hle eager d e v h => by
+      have hle := hle eager
+      obtain ⟨e₁, hwc, hcase⟩ := whnfStep_inv h
+      have hwc := CheckM.ok_of_le (hle.1 _ _ _) hwc
+      refine (reds_of_whnfCore hwc []).trans ?_
+      have hn : ∀ o, reduceNat cfg _ env d e₁ = .ok o →
+          reduceNat cfg (pureFns cfg eager env) env d e₁ = .ok o := fun o h => CheckM.ok_of_le
+        (reduceNat.record_monotone _ cfg id Lean.Order.monotone_id env d e₁ _ _ hle) h
+      rcases hcase with ⟨e₂, h₂, ⟨-, rfl⟩ | hk⟩ | ⟨h₂, e₂, hu, hk⟩ | ⟨-, -, rfl⟩
+      · exact .single (.nat (whnfCore_idem hwc) (hn _ h₂))
+      · exact .step (.nat (whnfCore_idem hwc) (hn _ h₂)) (ih eager _ _ _ hk)
+      · exact .step (.delta hu (hn _ h₂)) (ih eager _ _ _ hk)
+      · exact .refl _)
+    (fun _ _ _ _ _ _ _ _ _ _ _ _ => trivial)
+    (fun _ _ _ _ _ _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ _ _ _ _ _ => trivial)
+  exact (key eager).2.1 _ _ _ h
 
 /-! ## The steps from a spine -/
 

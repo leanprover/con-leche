@@ -199,10 +199,6 @@ theorem WhnfLe₀.of_whnf {t v : Expr} (h : whnf cfg eager env d t = .ok v) :
     WhnfLe₀ cfg eager env d t v := fun w hw _ => by
   rw [whnf_idem h] at hw; exact Except.ok.inj hw ▸ h
 
-/-- **`whnfCore`'s answer** is `WhnfLe`-above the term. -/
-theorem WhnfLe.of_whnfCore {t v : Expr} (h : whnfCore cfg eager env d t = .ok v) :
-    WhnfLe cfg eager env d t v := .of_core_eq (h.trans (whnfCore_idem h).symm)
-
 /-! ## Spines that do not reduce -/
 
 /-- No ι step fires where the head is no recursor, or is applied past its major premise. -/

@@ -74,21 +74,9 @@ theorem _root_.ConLeche.OpenLe.of_reduceNat (henv : EnvWF env) {nv : Option Nat}
   refine .of_closed hb hrb (fun d' _ => by rcases hr with ⟨l, rfl⟩ | rfl | rfl <;> simp [WScoped])
     fun d' hw' args _ ha => ?_
   obtain rfl := List.eq_nil_of_length_eq_zero ha
-  intro v hv _
-  show whnf (.verified lim) eager env d' e = .ok v
-  have hv : whnf (.verified lim) eager env d' r = .ok v := hv
-  rw [whnf_eq_bind, whnfCore_depth_inv henv hw'.to_wscopedB hw.to_wscopedB, hc]
-  show (reduceNat (.verified lim) _ env d' _ >>= _) = _
-  rw [reduceNat_depth_inv henv hw'.to_wscopedB hw.to_wscopedB, h]
-  show (if r.isLit = true then _ else _) = _
-  split
-  · rename_i hl
-    cases r with
-    | lit l =>
-      rw [whnf_unfold] at hv; unfold whnfBody whnfStep at hv
-      rw [whnfCore_def, whnfCore_unfold] at hv; exact hv
-    | _ => exact absurd hl Bool.false_ne_true
-  · exact hv
+  refine .of_reds (.single (.nat ?_ ?_))
+  · exact (whnfCore_depth_inv henv hw'.to_wscopedB hw.to_wscopedB).trans hc
+  · exact (reduceNat_depth_inv henv hw'.to_wscopedB hw.to_wscopedB).trans h
 
 /-- δ outside the loops, for the term alone. -/
 theorem _root_.ConLeche.OpenLe.of_delta (henv : EnvWF env) {nv : Option Nat} {e e₂ : Expr}
@@ -98,8 +86,8 @@ theorem _root_.ConLeche.OpenLe.of_delta (henv : EnvWF env) {nv : Option Nat} {e 
   refine .of_closed hb (unfoldDefinition_looseBVars henv h hb)
     (fun d' hw' => unfoldDefinition_WScoped henv h hw') fun d' hw' args _ ha => ?_
   obtain rfl := List.eq_nil_of_length_eq_zero ha
-  show WhnfLe₀ _ _ _ _ e e₂
-  exact .delta h (by rw [reduceNat_depth_inv henv hw'.to_wscopedB hw.to_wscopedB]; exact hn)
+  exact .of_reds (.single (.delta h
+    ((reduceNat_depth_inv henv hw'.to_wscopedB hw.to_wscopedB).trans hn)))
 
 /-! ## The loop -/
 
@@ -108,58 +96,52 @@ theorem LRes.weaken {A B : Nat → Prop} {e v : Expr} {s s' : CState}
     LRes (.verified lim) eager env B e v s s' :=
   ⟨h.step, h.memo.key, h.memo.val, h.memo.le.weaken hB⟩
 
-/-- For which arguments the loop's answers are good: any, where a recursor was specialised from the
-start (`H`). -/
-@[expose] def LoopArgs (H : Prop) : Nat → Prop := fun n => n = 0 ∨ H
-
 /-- **`whnf`'s loop.** -/
-theorem whnfLoop_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager env r₀) (il : LSim lim eager env r₀)
-    {H : Prop} : ∀ (e : Expr) {v : Expr} {s s' : CState},
-    CSOK (.verified lim) eager env s → InLoop s e → (H → Hot s) → LTm s.loops.specs d e →
+theorem whnfLoop_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager env r₀) (il : LSim lim eager env r₀) :
+    ∀ (e : Expr) {v : Expr} {s s' : CState},
+    CSOK (.verified lim) eager env s → InLoop s e → LTm s.loops.specs d e →
     whnfLoopI (mkFEnv env) r₀ .loops d e s = .ok (v, s') →
-    LRes (.verified lim) eager env (LoopArgs H) e v s s' ∧
+    LRes (.verified lim) eager env (· = 0) e v s s' ∧
       (isOpen e = false ∨ isOpen v = false → Hot s' → FinalOK (.verified lim) eager env s'.loops.specs v) ∧
       (¬ Hot s' → whnfLoopI (mkFEnv env) r₀ .full d e s = .ok (v, s')) := by
     refine whnfLoopI.fixpoint_induct (mkFEnv env) r₀ .loops d
-      (fun f => ∀ e {v s s'}, CSOK (.verified lim) eager env s → InLoop s e → (H → Hot s) →
-        LTm s.loops.specs d e → f e s = .ok (v, s') →
-        LRes (.verified lim) eager env (LoopArgs H) e v s s' ∧
+      (fun f => ∀ e {v s s'}, CSOK (.verified lim) eager env s → InLoop s e → LTm s.loops.specs d e → f e s = .ok (v, s') →
+        LRes (.verified lim) eager env (· = 0) e v s s' ∧
           (isOpen e = false ∨ isOpen v = false → Hot s' → FinalOK (.verified lim) eager env s'.loops.specs v) ∧
           (¬ Hot s' → whnfLoopI (mkFEnv env) r₀ .full d e s = .ok (v, s'))) ?_ ?_
     · exact admissible_pi_apply _ fun _ => admissible_pi _ fun _ => admissible_pi _ fun _ =>
         admissible_pi _ fun _ => admissible_pi _ fun _ => admissible_pi _ fun _ =>
-        admissible_pi _ fun _ => admissible_pi _ fun _ => CheckCM.admissible_run _ _ _
-    intro f ihf e v s s' hs hh hH he h
+        admissible_pi _ fun _ => CheckCM.admissible_run _ _ _
+    intro f ihf e v s s' hs hh he h
     simp only at h
     rw [whnfLoopI_full]
     obtain ⟨e₁, s₁, h₁, h⟩ := run_bind.mp h
     obtain ⟨hr₁, hf₁⟩ := il.core hs hh he h₁
     have hin₁ := hr₁.inLoop hs he.ok hh
     have hl₁ := hr₁.ltm he
-    have hr₁' : LRes (.verified lim) eager env (LoopArgs H) e e₁ s s₁ := hr₁.weaken fun _ _ => trivial
+    have hr₁' : LRes (.verified lim) eager env (· = 0) e e₁ s s₁ := hr₁.weaken fun _ _ => trivial
     have hclosed : isOpen e = false → isOpen e₁ = false := fun ho => by
       rcases hr₁.inLoop (s := s) hs he.ok (.inr ho) with _ | h
       · refine isOpen_false.mpr (bounded_of_unspec hr₁.step.ok.loops.fulls hr₁.memo.val ?_)
         exact (hr₁.le' he.ok).bd 0 (he.closed hs.loops ho)
       · exact h
     -- the rest of the chain, from `e₂`
-    have next : ∀ {e₂ : Expr} {s₂ : CState}, LRes (.verified lim) eager env (LoopArgs H) e₁ e₂ s₁ s₂ →
+    have next : ∀ {e₂ : Expr} {s₂ : CState}, LRes (.verified lim) eager env (· = 0) e₁ e₂ s₁ s₂ →
         f e₂ s₂ = .ok (v, s') →
-        LRes (.verified lim) eager env (LoopArgs H) e v s s' ∧
+        LRes (.verified lim) eager env (· = 0) e v s s' ∧
           (isOpen e = false ∨ isOpen v = false → Hot s' → FinalOK (.verified lim) eager env s'.loops.specs v) ∧
           LStep (.verified lim) eager env s₂ s' ∧
           (¬ Hot s' → whnfLoopI (mkFEnv env) r₀ .full d e₂ s₂ = .ok (v, s')) := by
       intro e₂ s₂ hr₂ h
       have hr := hr₁'.trans hr₂ hs he.ok hh
-      obtain ⟨h₃, h₄, h₅⟩ := ihf e₂ hr.step.ok (hr.inLoop hs he.ok hh)
-        (fun h => hr.step.hot (hH h)) (hr.ltm he) h
+      obtain ⟨h₃, h₄, h₅⟩ := ihf e₂ hr.step.ok (hr.inLoop hs he.ok hh) (hr.ltm he) h
       refine ⟨hr.trans h₃ hs he.ok hh, fun ho => h₄ (ho.imp (fun ho => ?_) id), h₃.step, h₅⟩
       refine isOpen_false.mpr (bounded_of_unspec hr.step.ok.loops.fulls hr.memo.val ?_)
       exact (hr.le' he.ok).bd 0 (he.closed hs.loops ho)
     -- the chain ends at `e₁`
     have fin : ∀ {s₂ : CState}, LStep (.verified lim) eager env s₁ s₂ →
         (isOpen e = false ∨ isOpen e₁ = false → reduceNat (.verified lim) (pureFns (.verified lim) eager env) env d (unspec s₁.loops.specs e₁) =
-          .ok none) → LRes (.verified lim) eager env (LoopArgs H) e e₁ s s₂ ∧
+          .ok none) → LRes (.verified lim) eager env (· = 0) e e₁ s s₂ ∧
           (isOpen e = false ∨ isOpen e₁ = false → Hot s₂ → FinalOK (.verified lim) eager env s₂.loops.specs e₁) := by
       intro s₂ hst hn
       refine ⟨hr₁'.trans (.of hst hl₁.ok (hl₁.ok.grow hst.le)
@@ -174,7 +156,7 @@ theorem whnfLoop_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager e
       have hE := hr₁.step.ok.loops.lits hot
       rw [ite_eq_left (hb.mpr hot)] at h₃
       have hN := reduceNatLoop_run henv ih il hr₁.step.ok hot hl₁ h₃
-      suffices h : LRes (.verified lim) eager env (LoopArgs H) e v s s' ∧
+      suffices h : LRes (.verified lim) eager env (· = 0) e v s s' ∧
           (isOpen e = false ∨ isOpen v = false → Hot s' → FinalOK (.verified lim) eager env s'.loops.specs v) ∧ Hot s' from
         ⟨h.1, h.2.1, fun hn => absurd h.2.2 hn⟩
       have hot₂ := hN.step.hot hot
@@ -182,9 +164,8 @@ theorem whnfLoop_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager e
       | some r =>
         obtain ⟨hval, hle⟩ := hN.value r rfl
         have hwr : WScoped 0 r := by rcases hval with ⟨l, rfl⟩ | rfl | rfl <;> simp [WScoped]
-        have hr₂ : LRes (.verified lim) eager env (LoopArgs H) e₁ r s₁ s₂ :=
-          (LRes.of hN.step hl₁.ok (SpecOK_WScoped hwr 0) (by rw [unspec_WScoped hwr]; exact hle)).weaken
-            fun _ _ => trivial
+        have hr₂ : LRes (.verified lim) eager env (· = 0) e₁ r s₁ s₂ :=
+          .of hN.step hl₁.ok (SpecOK_WScoped hwr 0) (by rw [unspec_WScoped hwr]; exact hle)
         simp only at h
         split at h
         · rename_i hlit
@@ -206,7 +187,7 @@ theorem whnfLoop_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager e
         have hst := hN.step.trans hC.1
         cases o with
         | some e₂ =>
-          have hr₂ : LRes (.verified lim) eager env (LoopArgs H) e₁ e₂ s₁ s₃ := by
+          have hr₂ : LRes (.verified lim) eager env (· = 0) e₁ e₂ s₁ s₃ := by
             refine (LRes.of hst hl₁.ok (hC.2 e₂ rfl).1 ?_).weaken fun _ _ => trivial
             have := (hC.2 e₂ rfl).2
             rwa [unspec_grow hN.step.le hl₁.ok, hN.step.nv hot] at this
@@ -232,11 +213,10 @@ theorem whnfLoop_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager e
       cases o with
       | some r =>
         have hwr : WScoped d r := hwo
-        have hr₂ : LRes (.verified lim) eager env (LoopArgs H) e₁ r s₁ s₂ := by
+        have hr₂ : LRes (.verified lim) eager env (· = 0) e₁ r s₁ s₂ := by
           refine .of hst₂ hl₁.ok (SpecOK_WScoped hwr 0) ?_
           rw [unspec_cold hot, unspec_WScoped hwr]
-          exact (OpenLe.of_reduceNat henv ho₁ hw₁ hcore hnat).weaken fun n hn =>
-            hn.resolve_right fun h => hn₀ (hH h)
+          exact .of_reduceNat henv ho₁ hw₁ hcore hnat
         simp only at h
         split at h
         · rename_i hlit
@@ -265,7 +245,7 @@ theorem whnfLoop_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager e
           have hot₃ := hC.1.hot hot₂
           cases o with
           | some e₂ =>
-            have hr₂ : LRes (.verified lim) eager env (LoopArgs H) e₁ e₂ s₁ s₃ := by
+            have hr₂ : LRes (.verified lim) eager env (· = 0) e₁ e₂ s₁ s₃ := by
               refine (LRes.of hst hl₁.ok (hC.2 e₂ rfl).1 ?_).weaken fun _ _ => trivial
               have := (hC.2 e₂ rfl).2
               rw [unspec_grow hst₂.le hl₁.ok] at this
@@ -285,11 +265,10 @@ theorem whnfLoop_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager e
           cases o with
           | some e₂ =>
             have hwe₂ := unfoldDefinition_WScoped henv hu.symm hw₁
-            have hr₂ : LRes (.verified lim) eager env (LoopArgs H) e₁ e₂ s₁ s₃ := by
+            have hr₂ : LRes (.verified lim) eager env (· = 0) e₁ e₂ s₁ s₃ := by
               refine .of hst hl₁.ok (SpecOK_WScoped hwe₂ 0) ?_
               rw [unspec_cold hot, unspec_WScoped hwe₂]
-              exact (OpenLe.of_delta henv ho₁ hw₁ hu.symm hnat).weaken fun n hn =>
-                hn.resolve_right fun h => hn₀ (hH h)
+              exact .of_delta henv ho₁ hw₁ hu.symm hnat
             obtain ⟨h₅, h₆, -, h₇⟩ := next hr₂ h
             exact ⟨h₅, h₆, fun hn => run_bind.mpr ⟨e₁, s₁, hf₁ hot, run_bind.mpr ⟨none, s₂, h₃,
               run_bind.mpr ⟨some e₂, s₃, h₄, h₇ hn⟩⟩⟩⟩
@@ -330,14 +309,14 @@ theorem whnfRuleLoop_run (henv : EnvWF env) (il : LSim lim eager env r₀) :
 
 theorem whnfBodyLoops_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager env r₀)
     (il : LSim lim eager env r₀)
-    {H : Prop} {e v : Expr} {s s' : CState} (hs : CSOK (.verified lim) eager env s) (hh : InLoop s e)
-    (hH : H → Hot s) (he : LTm s.loops.specs d e)
+    {e v : Expr} {s s' : CState} (hs : CSOK (.verified lim) eager env s) (hh : InLoop s e)
+    (he : LTm s.loops.specs d e)
     (h : whnfBodyI (mkFEnv env) r₀ .loops d e s = .ok (v, s')) :
-    LRes (.verified lim) eager env (LoopArgs H) e v s s' ∧
+    LRes (.verified lim) eager env (· = 0) e v s s' ∧
       (isOpen e = false ∨ isOpen v = false → Hot s' → FinalOK (.verified lim) eager env s'.loops.specs v) ∧
       (¬ Hot s' → whnfBodyI (mkFEnv env) r₀ .full d e s = .ok (v, s')) := by
   rw [whnfBodyI.eq_def] at h ⊢
-  exact whnfLoop_run henv ih il e hs hh hH he h
+  exact whnfLoop_run henv ih il e hs hh he h
 
 theorem LoopOK.storeWhnf {l : LoopState} (hl : LoopOK (.verified lim) eager env l) {k v : Expr}
     (h : MemoLe (.verified lim) eager env l.specs l.natVar (· = 0) k v)
@@ -509,8 +488,7 @@ theorem whnfIn_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager env
     obtain ⟨r, s₁, h₂, h⟩ := run_bind.mp h
     obtain ⟨u, s₂, h₃, h⟩ := run_bind.mp h
     obtain ⟨rfl, rfl⟩ := run_pure.mp h
-    obtain ⟨hr, hF, -⟩ := whnfBodyLoops_run henv ih il (H := False) hs (.inl hh) (fun h => h.elim) he h₂
-    have hr := hr.weaken (B := (· = 0)) fun _ h => .inl h
+    obtain ⟨hr, hF, -⟩ := whnfBodyLoops_run henv ih il hs (.inl hh) he h₂
     have hot₁ := hr.step.hot hh
     obtain ⟨hst, hsp⟩ := storeInM_run hr.step.ok (by rw [hr.step.nv hh]; exact hr.memo)
       (fun ho => hF ho hot₁) h₃
@@ -577,9 +555,9 @@ theorem whnfTopC_spec (ih : SSimCSound (.verified lim) eager env r₀) (il : LSi
       have hn : ¬ Hot s₂ := by
         simp only [Bool.not_not, Array.isEmpty_iff] at hc; exact fun h => h hc
       have hself := unspec_cold hn e
-      obtain ⟨hr, hF, hfull⟩ := whnfBodyLoops_run henv ih il (H := False) hs (.inr ho) (fun h => h.elim)
+      obtain ⟨hr, hF, hfull⟩ := whnfBodyLoops_run henv ih il hs (.inr ho)
         (.of_WScoped hw) h₁
-      exact ⟨e, SpecOK_WScoped hw 0, hself, hr.weaken fun _ h => .inl h, hF (.inl ho), hfull⟩
+      exact ⟨e, SpecOK_WScoped hw 0, hself, hr, hF (.inl ho), hfull⟩
     · rename_i hc
       have hh : Hot s₂ := by
         simp only [Bool.not_not, Array.isEmpty_iff] at hc; exact hc
@@ -595,8 +573,8 @@ theorem whnfTopC_spec (ih : SSimCSound (.verified lim) eager env r₀) (il : LSi
         exact ⟨e', hok, hu, ⟨.refl hs, h₄.key, h₄.val, h₄.le.nv_closed (he'.closed hs.loops hop)⟩,
           fun _ => h₅, fun hn => absurd hh hn⟩
       | none =>
-        obtain ⟨hr, hF, -⟩ := whnfBodyLoops_run henv ih il (H := False) hs (.inl hh) (fun h => h.elim) he' h₁
-        exact ⟨e', hok, hu, hr.weaken fun _ h => .inl h, hF (.inl hop), fun hn => absurd (hr.step.hot hh) hn⟩
+        obtain ⟨hr, hF, -⟩ := whnfBodyLoops_run henv ih il hs (.inl hh) he' h₁
+        exact ⟨e', hok, hu, hr, hF (.inl hop), fun hn => absurd (hr.step.hot hh) hn⟩
   obtain ⟨e', hok, hu, hr, hF, hfull⟩ := key
   obtain ⟨b, s₂, h₂, h⟩ := run_bind.mp h
   obtain ⟨rfl, rfl⟩ := run_hasSpecs.mp h₂
@@ -617,7 +595,7 @@ theorem whnfTopC_spec (ih : SSimCSound (.verified lim) eager env r₀) (il : LSi
     rw [hu] at hle
     have hwr := hle.ws d hw
     have hrun : whnf (.verified lim) eager env d e = .ok (unspec s₂.loops.specs r) :=
-      hle.exact (A := (· = 0)) rfl (isOpen_false.mp ho) hw
+      hle.exact rfl hE (A := (· = 0)) rfl (isOpen_false.mp ho) hw
         (whnf_answer hE hr.memo.val ha (hF hh) hwr) (isWhnfAnswer_good hr.memo.val ha).2
     exact ⟨hs', by rw [← whnf_unfold]; exact hrun, hwr⟩
   · exact plain hr.step.ok h
