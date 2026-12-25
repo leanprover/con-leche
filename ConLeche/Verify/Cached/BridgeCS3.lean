@@ -81,7 +81,7 @@ grind_pattern [conleche_grind] openers_body_WScoped =>
 
 section Walks3
 
-variable {env : Env} {s₀ : CState}
+variable {env : Env} {s₀ : CState} {Tot : Prop}
 
 /-- The per-frame binder-domain pins at the shared operations. -/
 theorem checkStructDomsAtS_spec (henv : EnvWF env) {off : Nat}
@@ -89,25 +89,27 @@ theorem checkStructDomsAtS_spec (henv : EnvWF env) {off : Nat}
     (hc : ∀ (i : Nat) (x : Expr), fvs[i]? = some x → WScoped (off + i) (Expr.fvarTypeD x))
     (ht : ∀ (i : Nat) (x : Expr), doms[i]? = some x → WScoped (off + i) x) :
     ∀ {j : Nat} {s₀ : CState}, CSOK (.verified lim) false env s₀ →
+      (Tot → Answers ((checkStructDomsAt (pureOps (.verified lim)) env off fvs doms j))) →
       ⦃fun s => s = s₀⦄ checkStructDomsAt (sharedOpsC .verified (mkFEnv env)) env off fvs doms j
       ⦃fun v s' => CSOK (.verified lim) false env s' ∧
-        (checkStructDomsAt (pureOps (.verified lim)) env off fvs doms j) = .ok v; ⊤⦄ := by
+        (checkStructDomsAt (pureOps (.verified lim)) env off fvs doms j) = .ok v; FailsOnly Tot⦄ := by
   intro j
   induction j with
   | zero =>
-    intro _ _
+    intro _ _ _
     sym only [conleche_grind, checkStructDomsAt.eq_1] => vcgen [checkStructDomsAt] <;> finish
   | succ j ih =>
-    intro _ _
+    intro _ _ _
     sym only [conleche_grind, checkStructDomsAt.eq_2, unwrapOr] =>
       vcgen [checkStructDomsAt, unwrapOr, defeqS_spec (lim := lim) henv, ih] <;> finish
 
 /-- The former's telescope stage: the former, scoped. -/
 theorem checkSumTeleS_spec {n : Nat} {cvTa₀ : ConstantVal}
-    (hs : CSOK (.verified lim) false env s₀) (hTw : WScoped 0 cvTa₀.type) :
+    (hs : CSOK (.verified lim) false env s₀) (hTw : WScoped 0 cvTa₀.type)
+    (hG : Tot → Answers ((checkSumTele n cvTa₀ : CheckM _))) :
     ⦃fun s => s = s₀⦄ (checkSumTele n cvTa₀ : CheckCM _)
     ⦃fun v s' => CSOK (.verified lim) false env s' ∧ (checkSumTele n cvTa₀ : CheckM _) = .ok v ∧
-      WScoped 0 v.1.type; ⊤⦄ := by
+      WScoped 0 v.1.type; FailsOnly Tot⦄ := by
   sym only [conleche_grind, checkSumTele.eq_1] =>
     vcgen [checkSumTele] <;> finish
 
@@ -116,11 +118,12 @@ explicit) at the shared operations. -/
 theorem checkSumCtorS_spec (henv : EnvWF env) {env₀ : Env}
     {T : Name} {lps : List Name} {nP nIdx : Nat} {resSort : Level} {isProp large : Bool}
     {cvC : ConstantVal} {nF : Nat} {cvTa : ConstantVal}
-    (hTf : cvTa.type.hasFvar = false) (hs : CSOK (.verified lim) false env s₀) :
+    (hTf : cvTa.type.hasFvar = false) (hs : CSOK (.verified lim) false env s₀)
+    (hG : Tot → Answers (checkSumCtor (pureOps (.verified lim)) env₀ env T lps nP nIdx resSort isProp large cvC nF cvTa)) :
     ⦃fun s => s = s₀⦄ checkSumCtor (sharedOpsC .verified (mkFEnv env)) env₀ env T lps nP
         nIdx resSort isProp large cvC nF cvTa
     ⦃fun v s' => CSOK (.verified lim) false env s' ∧ checkSumCtor (pureOps (.verified lim)) env₀ env T lps nP
-        nIdx resSort isProp large cvC nF cvTa = .ok v; ⊤⦄ := by
+        nIdx resSort isProp large cvC nF cvTa = .ok v; FailsOnly Tot⦄ := by
   -- `gen := 13` (the default 8 fails): the pure side is a chain of ten binds, each one
   -- E-matching generation deeper than the last
   sym only [conleche_grind, checkSumCtor.eq_1, unwrapOr, FvsWS,
@@ -136,17 +139,18 @@ theorem checkSumCtorsS_spec (henv : EnvWF env) {env₀ : Env}
     {T : Name} {lps : List Name} {nP nIdx : Nat} {resSort : Level} {isProp large : Bool}
     {cvTa : ConstantVal} (hTf : cvTa.type.hasFvar = false) :
     ∀ {cs : List (ConstantVal × Nat)} {s₀ : CState}, CSOK (.verified lim) false env s₀ →
+      (Tot → Answers (checkSumCtors (pureOps (.verified lim)) env₀ env T lps nP nIdx resSort isProp large cvTa cs)) →
       ⦃fun s => s = s₀⦄ checkSumCtors (sharedOpsC .verified (mkFEnv env)) env₀ env T lps
           nP nIdx resSort isProp large cvTa cs
       ⦃fun v s' => CSOK (.verified lim) false env s' ∧ checkSumCtors (pureOps (.verified lim)) env₀ env T lps
-          nP nIdx resSort isProp large cvTa cs = .ok v; ⊤⦄ := by
+          nP nIdx resSort isProp large cvTa cs = .ok v; FailsOnly Tot⦄ := by
   intro cs
   induction cs with
   | nil =>
-    intro _ _
+    intro _ _ _
     sym only [conleche_grind, checkSumCtors.eq_1] => vcgen [checkSumCtors] <;> finish
   | cons _ cs ih =>
-    intro _ _
+    intro _ _ _
     sym only [conleche_grind, checkSumCtors.eq_2] =>
       vcgen [checkSumCtors, checkSumCtorS_spec (lim := lim) henv hTf, ih] <;> finish
 

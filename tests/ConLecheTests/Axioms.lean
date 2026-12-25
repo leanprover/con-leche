@@ -28,9 +28,11 @@ public import ConLeche.Verify.Driver.Main
 public import ConLeche.Verify.Cached.MainC
 public import ConLeche.Verify.Cached.Complete
 public import ConLeche.Verify.Cached.KnotC
-public import ConLeche.Verify.Cached.CheckDeclsC
 public import ConLeche.Verify.Cached.Cone
 public import ConLeche.Verify.Cached.AxiomRuleC
+public import ConLeche.Verify.Cached.BridgeC
+public import ConLeche.Verify.Cached.DeclsComplete
+public import ConLeche.Verify.Cached.PureRun
 public import ConLeche.Model.StreamConsts
 public import ConLeche.Model.Fold
 public import ConLeche.Model.IndTier
@@ -663,10 +665,41 @@ info: 'ConLeche.Cached.ssimC_complete' depends on axioms: [propext, Classical.ch
 #guard_msgs in
 #print axioms ConLeche.Cached.ssimC_complete
 
-/-! ## The binary's check and the specification's (`ConLeche/Verify/Cached/CheckDeclsC.lean`)
+/-! ## The declaration checkers' answers (`ConLeche/Verify/Cached/BridgeC.lean`, `DeclsComplete.lean`)
 
-The axioms' check and the justification by a solution answer in the cached checker as in the
-specification, and what the binary's check accepts, the specification accepts. -/
+The cached step answers wherever the pure `checkDecl` does (`checkDeclStepC_ok`, with its
+one-record equivalence `checkDeclStepC_iff`), and the cached fold accepts a list of records exactly
+when the pure fold does (`pureRun_iff_declsRun`, `DeclsRun.of_pureRun` its converse of
+`DeclsRun.pureRun`). -/
+
+/--
+info: 'ConLeche.Cached.checkDeclStepC_ok' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms ConLeche.Cached.checkDeclStepC_ok
+
+/--
+info: 'ConLeche.Cached.checkDeclStepC_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms ConLeche.Cached.checkDeclStepC_iff
+
+/--
+info: 'ConLeche.Cached.DeclsRun.of_pureRun' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms ConLeche.Cached.DeclsRun.of_pureRun
+
+/--
+info: 'ConLeche.Cached.pureRun_iff_declsRun' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms ConLeche.Cached.pureRun_iff_declsRun
+
+/-! ## A whole file: the cached checker and its specification (`ConLeche/Verify/Cached/DeclsComplete.lean`)
+
+In the verified mode the two accept the same files with the same environments, without a solution and
+with one.  The axioms' check and the justification by a solution are part of this. -/
 
 /--
 info: 'ConLeche.Cached.axiomRule_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -681,15 +714,15 @@ info: 'ConLeche.Cached.justifyWhy_iff' depends on axioms: [propext, Classical.ch
 #print axioms ConLeche.Cached.justifyWhy_iff
 
 /--
-info: 'ConLeche.Cached.checkDeclsWith_pure' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'ConLeche.Cached.checkDecls_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
-#print axioms ConLeche.Cached.checkDeclsWith_pure
+#print axioms ConLeche.Cached.checkDecls_iff
 
 /--
-info: 'ConLeche.Cached.checkDeclsWith_iff_of' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: 'ConLeche.Cached.checkChallenge_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
-#print axioms ConLeche.Cached.checkDeclsWith_iff_of
+#print axioms ConLeche.Cached.checkChallenge_iff
 
 end ConLecheTests.Axioms

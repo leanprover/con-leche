@@ -731,7 +731,7 @@ assigned by the module from which it reads that name.
 
 The theorems use Lean's three standard axioms, `propext`,
 `Classical.choice` and `Quot.sound`, and no other. The
-[axiom pin in `tests/ConLecheTests/Axioms.lean`](https://github.com/leanprover/con-leche/blob/master/tests/ConLecheTests/Axioms.lean#L137-L141)
+[axiom pin in `tests/ConLecheTests/Axioms.lean`](https://github.com/leanprover/con-leche/blob/master/tests/ConLecheTests/Axioms.lean#L138-L142)
 checks this with `#print axioms` guards under `lake test` (§8).
 
 ## 2. From the binary to the theorem
@@ -1057,7 +1057,7 @@ monotonicity side conditions are derived per body by the
 
 The cached checker adds memoization. Its entry points
 ([`CoreC.lean`](./ConLeche/Cached/CoreC.lean)) and its reduction loops are
-least fixed points in the same way. [`checkDeclStepC_run`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/BridgeC.lean#L359)
+least fixed points in the same way. [`checkDeclStepC_run`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/BridgeC.lean#L515)
 relates a successful verified cached declaration check to a successful pure
 check. For each entry point the converse is proved too: where the pure one
 answers, the cached one gives the same answer
@@ -1067,10 +1067,14 @@ The pure checker specifies the check of a whole file as well
 ([`CheckDecls.lean`](./ConLeche/Kernel/CheckDecls.lean)). `checkDeclsPure`
 checks every declaration in order and, where axioms are allowed, applies
 the rule for them (§8). `checkChallengePure` also takes the solution's
-declarations and lets them justify the challenge's holes (§1). What the
-cached `checkDecls` or `checkChallenge` accepts in the verified mode, the
-pure function accepts with the same environment
-([`checkDeclsWith_pure`](./ConLeche/Verify/Cached/CheckDeclsC.lean)). The
+declarations and lets them justify the challenge's holes (§1).
+
+In the verified mode, the cached functions accept the same files as the
+pure ones, with the same environment:
+[`checkDecls_iff`](./ConLeche/Verify/Cached/DeclsComplete.lean) states this
+for `checkDecls`, and `checkChallenge_iff` for `checkChallenge`, whatever
+the solution's declarations are. The cached checker thus differs from the
+pure one only in how it represents data and avoids repeated work. The
 theorems about accepted files (§1) are proved from the pure functions.
 
 ## 4. The proof idea

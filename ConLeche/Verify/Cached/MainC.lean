@@ -3,8 +3,7 @@ module
 public import ConLeche.Model.Fold
 import ConLeche.Cached.Decls
 import ConLeche.Model.IndTier
-import ConLeche.Verify.Cached.CheckDeclsC
-import ConLeche.Verify.Cached.PushChain
+import ConLeche.Verify.Cached.DeclsComplete
 public section
 
 /-!
@@ -13,7 +12,7 @@ public section
 `checkDecls` (`ConLeche/Cached/Decls.lean`) is the declaration fold the binary's driver returns the
 accept of (`checkDecls_of_jobs`) and the subject of the main theorem (`ConLeche.model_exists`,
 `ConLeche/MainTheorem.lean`).  An accept of the fold is an accepting run, and the run carries the
-graded model: the accept is the specification's (`checkDecls_pure`), along whose run every model extends
+graded model: the accept is the specification's (`checkDecls_iff`), along whose run every model extends
 (`pureRun_model`, `ConLeche/Model/Fold.lean`), and no constant of type `False` (or `Empty`) is
 stored.  The letters are stated in the verified mode, the one the model covers, and where no axioms
 are allowed; for a run that allows them see `ConLeche/Model/GoodPart.lean`.
@@ -42,7 +41,7 @@ include hv
 theorem checkDecls_inv (ha : cfg.allowAxioms = false) {ds : Array Declaration} {env' : Env}
     (h : checkDecls cfg pins ds = .ok env') :
     (∃ M : Name → List Nat → V, FoldInv V env' M) ∧ (env'.consts.map (·.name)).Nodup :=
-  ConLeche.Model.checkDeclsPure_inv (cfg := cfg.toCheckConfig) hv ha (checkDecls_pure hv h)
+  ConLeche.Model.checkDeclsPure_inv (cfg := cfg.toCheckConfig) hv ha ((checkDecls_iff hv).mp h)
 
 /-- **Acceptance**: what the fold accepts carries the model. -/
 theorem checkDecls_sound (ha : cfg.allowAxioms = false) {ds : Array Declaration} {env' : Env}

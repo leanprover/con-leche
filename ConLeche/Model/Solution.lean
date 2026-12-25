@@ -9,7 +9,8 @@ import ConLeche.Model.IsModelBridge
 import ConLeche.Verify.IsModelSide
 import ConLeche.Verify.IsModelRecords
 import ConLeche.Verify.Cached.PushChain
-import ConLeche.Verify.Cached.CheckDeclsC
+import ConLeche.Verify.Cached.DeclsComplete
+import ConLeche.Verify.Cached.PureRun
 import ConLeche.Verify.CheckDecls
 import ConLeche.Verify.Cached.DeclPushes
 
@@ -71,7 +72,7 @@ theorem solution_envModel_run (hv : cfg.mode = .verified) (ha : cfg.allowAxioms 
       (0, mkFEnv Env.empty) (n, fe)) :
     Nonempty (EnvModel V fe.env) := by
   -- the solution's model
-  have hpure := ((checkDeclsPure_ok (cfg := cfg.toCheckConfig) hv).mp (checkDecls_pure hv hS)).1
+  have hpure := ((checkDeclsPure_ok (cfg := cfg.toCheckConfig) hv).mp ((checkDecls_iff hv).mp hS)).1
   rw [ha] at hpure
   have hndS : NodupNames envS := (hpure.chain (PushChain.refl _)).2.2.1 List.nodup_nil
   have henv : envS = streamEnv dsS.toList := (checkDecls_env hS).trans (by

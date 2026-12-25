@@ -10,7 +10,8 @@ import ConLeche.Verify.Cached.Scoped
 import ConLeche.Model.IndTier
 import ConLeche.Model.IsModelRename
 import ConLeche.Semantics.DeclWF
-import ConLeche.Verify.Cached.CheckDeclsC
+import ConLeche.Verify.Cached.DeclsComplete
+import ConLeche.Verify.Cached.PureRun
 import ConLeche.Verify.CheckDecls
 import ConLeche.Model.Modular.Proofs
 import ConLeche.Verify.IsModelRecords
@@ -228,7 +229,7 @@ theorem RuledRun.of_checkDeclsPure {cfg : CheckConfig} (hv : cfg.mode = .verifie
 theorem RuledRun.of_checkDecls {cfg : Config} (hv : cfg.mode = .verified)
     (ha : cfg.allowAxioms = true) {ds : Array Declaration} {env : Env}
     (h : checkDecls cfg pins ds = .ok env) : RuledRun cfg.maxNatSize pins ds.toList env :=
-  .of_checkDeclsPure hv ha (checkDecls_pure hv h)
+  .of_checkDeclsPure hv ha ((checkDecls_iff hv).mp h)
 
 /-- **It holds an accepted run of its good records**, those all of whose axioms have non-empty types
 in its model. -/

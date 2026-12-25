@@ -240,12 +240,12 @@
     56        ∀ j ≤ i, ∀ n, ((dev j).context.find? n).isSome = true →
     57          (dev j).src n ≤ i ∧ model j n = model ((dev j).src n) n := by
 
-== tests/ConLecheTests/Axioms.lean#L137-L141
-   137  -/
-   138  #guard_msgs in
-   139  #print axioms ConLeche.main_no_False
-   140  
-   141  /-! ## The pure-checker lemmas (`ConLeche/Model/PureChecker.lean`)
+== tests/ConLecheTests/Axioms.lean#L138-L142
+   138  /--
+   139  info: 'ConLeche.main_no_False' depends on axioms: [propext, Classical.choice, Quot.sound]
+   140  -/
+   141  #guard_msgs in
+   142  #print axioms ConLeche.main_no_False
 
 == ConLeche/Frontend/CheckerIO.lean#L163
    163  class CheckerIO (m : Type → Type) extends Monad m, MonadExceptOf IO.Error m where
@@ -378,8 +378,8 @@
 == ConLeche/Kernel/Core.lean#L1329
   1329  def inferBodyIO (r : CoreFns) (env : Env) : Nat → Expr → CheckM Expr :=
 
-== ConLeche/Verify/Cached/BridgeC.lean#L359
-   359  theorem checkDeclStepC_run {env : Env} (henv : EnvWF env) {pd : Declaration}
+== ConLeche/Verify/Cached/BridgeC.lean#L515
+   515  theorem checkDeclStepC_run {env : Env} (henv : EnvWF env) {pd : Declaration}
 
 == ConLeche/IsModel.lean#L138-L139
    138  /-- **The set a term denotes**: see the module docstring. -/

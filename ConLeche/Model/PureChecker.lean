@@ -5,7 +5,7 @@ import ConLeche.Cached.Decls
 import ConLeche.Model.IsModelRename
 import ConLeche.Verify.Cached.MainC
 import ConLeche.Model.GoodPart
-import ConLeche.Verify.Cached.CheckDeclsC
+import ConLeche.Verify.Cached.DeclsComplete
 import ConLeche.Verify.CheckDecls
 import ConLeche.Verify.Cached.PushChain
 
@@ -48,7 +48,7 @@ theorem model_exists (V : Type w) [SetTheory V]
   cases h : checkDecls cfg pins ds with
   | error e => rw [h] at accepted; cases accepted
   | ok env =>
-    have run := ((checkDeclsPure_ok hv).mp (Cached.checkDecls_pure hv h)).1
+    have run := ((checkDeclsPure_ok hv).mp ((Cached.checkDecls_iff hv).mp h)).1
     obtain ⟨⟨M, -, m, -, -, hag⟩, hnd⟩ := Cached.checkDecls_inv (V := V) hv ha h
     exact ⟨M, isModel_of_agree m (run.recordsStored hnd) hag⟩
 

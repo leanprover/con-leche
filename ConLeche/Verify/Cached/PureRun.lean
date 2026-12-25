@@ -18,6 +18,7 @@ import ConLeche.Semantics.Inductives.DeclBlock
 import ConLeche.Verify.CheckDeclInv
 import ConLeche.Verify.Cached.JustifyBridge
 import ConLeche.Verify.CheckDecls
+import ConLeche.Verify.CheckerF
 public import ConLeche.Verify.Cached.Cone
 public import ConLeche.Verify.Cached.SimC
 public import ConLeche.Kernel.CheckDecls
@@ -691,6 +692,65 @@ theorem DeclsRun.pureRun {cfg : Config} (hv : cfg.mode = .verified)
     (h : DeclsRun cfg pins none ds p q) (hfe : p.2 = mkFEnv p.2.env) (hw : EnvWF p.2.env) :
     PureRun cfg.maxNatSize cfg.allowAxioms pins ds p.2.env q.2.env ∧ q.2 = mkFEnv q.2.env :=
   (h.checkRun hv (J := none) (S := none) trivial hfe hw).imp_left (checkRun_none (cfg := cfg.toCheckConfig) hv).mp
+
+/-- **One record that the specification accepts, the cached check accepts**, with a solution or none, and
+at the canonical index of the same environment. -/
+theorem checkRecordC_ok {cfg : CheckConfig} (hv : cfg.mode = .verified)
+    {J : Option SolutionC} {S : Option Solution} (hJ : SolutionC.OfOption J S) {E E₁ : Env}
+    (hw : EnvWF E) {d : Declaration} {s₀ : CState} (hres : DeclStateOK cfg.maxNatSize s₀)
+    (h : checkRecord cfg pins S E d = .ok E₁) :
+    ∃ s', checkRecordC .verified (cfg.installs J) pins J (mkFEnv E) d s₀ = .ok (mkFEnv E₁, s') := by
+  have hi : cfg.installs J = cfg.installs S := by
+    cases J <;> cases S <;> first | rfl | exact hJ.elim
+  rcases checkRecord_run hv h with ⟨hd, h0⟩ | ⟨S', cv, rfl, hj, hjust, hb, hcv, rfl⟩
+  · have hown : checkRecordC .verified (cfg.installs J) pins J (mkFEnv E) d
+        = checkDeclStepC .verified (cfg.installs J) pins (mkFEnv E) d := by
+      cases J with
+      | none => rfl
+      | some J =>
+        cases S with
+        | none => exact hJ.elim
+        | some S => exact checkRecordC_own .verified (some J) _ (h0.resolve_left fun h => nomatch h)
+    obtain ⟨_, s', hr, -, rfl⟩ := checkDeclStepC_ok hw hres hd
+    exact ⟨s', by rw [hown, hi]; exact hr⟩
+  · cases J with
+    | none => exact hJ.elim
+    | some J =>
+      obtain ⟨_, s', hs', -⟩ := triple_total_iff_run.mp
+        (checkConstantValC_tot (Tot := True) (lim := cfg.maxNatSize) hw (flushC_csok hres)
+          fun _ => ⟨(), hcv⟩)
+      have hwhy := (justifyWhy_iff hJ (funext (mkFEnv_find? E)) (funext (mkFEnv_findTable? E))).mpr hjust
+      refine ⟨s', ?_⟩
+      unfold checkRecordC
+      simp only [hj, hwhy, hb, ↓reduceIte, bind, StateT.bind, flushC_run, Except.bind, pure,
+        StateT.pure, Except.pure, hs', push_mkFEnv]
+
+/-- **A run of the specification is a run of the cached fold** (the converse of `DeclsRun.checkRun`):
+from the canonical index of a well-formed environment to the canonical index of the run's end. -/
+theorem DeclsRun.of_checkRun {cfg : Config} (hv : cfg.mode = .verified)
+    {J : Option SolutionC} {S : Option Solution} (hJ : SolutionC.OfOption J S)
+    {ds : List Declaration} {E E' : Env} (h : CheckRun cfg.toCheckConfig pins S ds E E') (hw : EnvWF E)
+    (n : Nat) : DeclsRun cfg pins J ds (n, mkFEnv E) (n + ds.length, mkFEnv E') := by
+  induction h generalizing n with
+  | nil => exact .nil _
+  | @cons d ds E E₁ E' hd _ ih =>
+    obtain ⟨s', hs'⟩ := checkRecordC_ok (cfg := cfg.toCheckConfig) hv hJ hw (DeclStateOK.fresh cfg) hd
+    have hstep : declStep cfg pins J (n, mkFEnv E) d = .ok (n + 1, mkFEnv E₁) := by
+      unfold declStep
+      rw [hv]
+      simp only [hs']
+    refine .cons hstep ?_
+    have := ih (checkRecord_envWF (cfg := cfg.toCheckConfig) hv hw hd) (n + 1)
+    rwa [show n + 1 + ds.length = n + (d :: ds).length by simp only [List.length_cons]; omega] at this
+
+/-- **A pure run is a run of the cached fold** (the converse of `DeclsRun.pureRun`), without a
+solution. -/
+theorem DeclsRun.of_pureRun {cfg : Config} (hv : cfg.mode = .verified)
+    {ds : List Declaration} {E E' : Env}
+    (h : PureRun cfg.maxNatSize cfg.allowAxioms pins ds E E') (hw : EnvWF E) (n : Nat) :
+    DeclsRun cfg pins none ds (n, mkFEnv E) (n + ds.length, mkFEnv E') :=
+  .of_checkRun hv (J := none) (S := none) trivial
+    ((checkRun_none (cfg := cfg.toCheckConfig) hv).mpr h) hw n
 
 /-! ## The fold -/
 

@@ -13,7 +13,8 @@ import ConLeche.Kernel.CheckDecls
 import ConLeche.Verify.Cached.DeclPushes
 import ConLeche.Verify.Cached.PushChain
 import ConLeche.Verify.IsModelSide
-import ConLeche.Verify.Cached.CheckDeclsC
+import ConLeche.Verify.Cached.DeclsComplete
+import ConLeche.Verify.Cached.PureRun
 import ConLeche.Verify.CheckDecls
 import ConLeche.Model.Modular.Valid
 import ConLeche.Verify.CompareInput
@@ -575,7 +576,7 @@ theorem isModelOfSolved_accept (V : Type w) [SetTheory V]
     (hC : ∀ d, C d → d ∈ ds.toList)
     (outC : ∀ d ∈ ds.toList, ¬ C d → ∃ n ∈ d.names, n ∈ builtinNames) :
     ∃ modelS model, IsModelWithAxioms V modelS S ∧ IsModelOfSolved V modelS model S C := by
-  obtain ⟨run, hrule⟩ := checkDeclsPureWith_ok.mp (Cached.checkDeclsWith_pure hv challenge)
+  obtain ⟨run, hrule⟩ := checkDeclsPureWith_ok.mp ((Cached.checkDeclsWith_iff hv).mp challenge)
   exact isModelOfSolved_part V (.of_checkDecls hv ha solution) rfl
     (.of_checkRun (cfg := cfg.toCheckConfig) hv (hrule ha) run)
     hS outS hC outC
