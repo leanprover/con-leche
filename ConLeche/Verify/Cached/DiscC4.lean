@@ -522,7 +522,8 @@ theorem recEtaTeleC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv
       vcgen [recEtaTeleI.eq_def, ih.whnf, inst1M_eq, abstract1M_eq, ihk] <;> finish
 
 /-- `recEtaCertI` simulates its pure original. -/
-theorem recEtaCertC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv : EnvWF env) {d : Nat}
+theorem recEtaCertC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv : EnvWF env)
+    {d : Nat}
     {a b : Expr} {s₀ : CState} (hs : CSOK (.verified lim) eager env s₀) (hwa : Expr.WScoped d a)
     (hwb : Expr.WScoped d b)
     (hG : Tot → Answers (recEtaCert (.verified lim) G env d a b)) :
@@ -534,7 +535,8 @@ theorem recEtaCertC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv
       finish
 
 /-- `stuckIrrelI` simulates its pure original. -/
-theorem stuckIrrelC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv : EnvWF env) {d : Nat}
+theorem stuckIrrelC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv : EnvWF env)
+    {d : Nat}
     {a b : Expr} {s₀ : CState}
     (hs : CSOK (.verified lim) eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b)
     (hG : Tot → Answers (stuckIrrel (.verified lim) G env d a b)) :
@@ -559,7 +561,8 @@ theorem whnfCoreStepC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (hg
   subst hh
   sym only [conleche_grind, whnfCoreStepW, List.drop_zero, reduceProjCoreF_eq (cfg := .verified lim)] =>
     vcgen [whnfCoreStepI.eq_def, isHotM_ofCheap_spec c, inst1M_eq, ih.whnfCore, ih.whnf,
-      whnfAppC_spec ih henv c _ (Nat.sub_zero _), whnfStuckC_spec (c := c) ih hgood henv c] <;> finish
+      whnfAppC_spec ih henv c _ (Nat.sub_zero _), whnfStuckC_spec (c := c) ih hgood henv c] <;>
+      finish
 
 /-! ### The head-normalization loop and its memo policy
 
@@ -1292,7 +1295,10 @@ theorem projGuardRowsC_some {nP idx : Nat} {cty r : Expr} {fvs : List Expr}
 theorem projRowsC_spec (ih : SSimC Tot cfg eager env G r₀) (henv : EnvWF env)
     {entry : ProjEntry} {us : List Level} {guardSort : Level} {s₀ : CState}
     (hs : CSOK cfg eager env s₀)
-    (hG : Tot → Answers ((match projGuardRows env.find? entry us with | some rows => checkGuardRows G.inferIO G.whnf guardSort rows | none => throw (.invalid "projection from a propositional structure must be a proposition") : CheckM _))) :
+    (hG : Tot → Answers (match projGuardRows env.find? entry us with
+      | some rows => checkGuardRows G.inferIO G.whnf guardSort rows
+      | none => throw (.invalid "projection from a propositional structure must be a proposition")
+      : CheckM _)) :
     ⦃fun s => s = s₀⦄ checkProjRowsI (mkFEnv env) r₀
       entry us guardSort
     ⦃fun v s' => CSOK cfg eager env s' ∧
@@ -1366,7 +1372,8 @@ theorem checkProjGuardC_spec (ih : SSimC Tot cfg eager env G r₀) (henv : EnvWF
 /-- `checkProjGuardC_spec` at the io views the io body runs it at. -/
 theorem checkProjGuardC_specIO (ih : SSimC Tot cfg eager env G r₀) (henv : EnvWF env)
     {entry : ProjEntry} {us : List Level} {s₀ : CState} (hs : CSOK cfg eager env s₀)
-    (hG : Tot → Answers (checkProjGuard (CoreFns.ioView G).infer (CoreFns.ioView G).whnf env entry us)) :
+    (hG : Tot → Answers
+      (checkProjGuard (CoreFns.ioView G).infer (CoreFns.ioView G).whnf env entry us)) :
     ⦃fun s => s = s₀⦄ checkProjGuardI (mkFEnv env) r₀
       entry us
     ⦃fun v s' => CSOK cfg eager env s' ∧

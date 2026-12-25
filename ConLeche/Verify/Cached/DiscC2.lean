@@ -58,7 +58,8 @@ section Walks2
 variable {Tot : Prop} {G : CoreFns} {env : Env} {r₀ : CoreFnsC}
 
 /-- `etaCertI` simulates its pure original. -/
-theorem etaCertC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) {d : Nat} {ty₁ body₁ b : Expr} {s₀ : CState}
+theorem etaCertC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) {d : Nat} {ty₁ body₁ b : Expr}
+    {s₀ : CState}
     (hs : CSOK (.verified lim) eager env s₀) (hwty : Expr.WScoped d ty₁) (hwbody : Expr.WScoped d body₁)
     (hwb : Expr.WScoped d b)
     (hG : Tot → Answers (etaCert (.verified lim) G env d ty₁ body₁ b)) :

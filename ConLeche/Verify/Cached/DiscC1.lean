@@ -12,7 +12,8 @@ public section
 
 Per-helper simulation walks: each cached twin
 (`ConLeche/Cached/CoreC.lean`) simulates its `Expr` original at the
-pure record `G` on well-scoped inputs (completeness at `Tot := True`, the simulation at `Tot := False`), stated as a `Std.WP` triple whose
+pure record `G` on well-scoped inputs (completeness at `Tot := True`, the simulation at
+`Tot := False`), stated as a `Std.WP` triple whose
 post names the cached value as the pure answer (`p = .ok v`) and proved by
 `vcgen` and `grind` (`ConLeche/Verify/Cached/Grind.lean`).  The list
 loops (`defEqListC_spec`, `iotaCertsFullCAux_spec`) recurse one
@@ -91,14 +92,16 @@ abbrev SSimCSound (cfg : CoreConfig) (eager : Bool) (env : Env) (r₀ : CoreFnsC
 /-- The two flags of `whnfCore` outside the loops, as the cached `CoreAt`s. -/
 theorem SSimC.whnfCoreFull {Tot : Prop} {G : CoreFns} {env : Env} {r₀ : CoreFnsC}
     (ih : SSimC Tot cfg eager env G r₀) {s₀ : CState} {d : Nat} {i : Expr}
-    (hs : CSOK cfg eager env s₀) (hw : Expr.WScoped d i) (hG : Tot → Answers (G.whnfCore false d i)) :
+    (hs : CSOK cfg eager env s₀) (hw : Expr.WScoped d i)
+    (hG : Tot → Answers (G.whnfCore false d i)) :
     ⦃fun s => s = s₀⦄ r₀.whnfCore .full d i
     ⦃fun r s' => CSOK cfg eager env s' ∧ G.whnfCore false d i = .ok r ∧ Expr.WScoped d r;
       FailsOnly Tot⦄ := ih.whnfCore (c := false) hs hw hG
 
 theorem SSimC.whnfCoreCheap {Tot : Prop} {G : CoreFns} {env : Env} {r₀ : CoreFnsC}
     (ih : SSimC Tot cfg eager env G r₀) {s₀ : CState} {d : Nat} {i : Expr}
-    (hs : CSOK cfg eager env s₀) (hw : Expr.WScoped d i) (hG : Tot → Answers (G.whnfCore true d i)) :
+    (hs : CSOK cfg eager env s₀) (hw : Expr.WScoped d i)
+    (hG : Tot → Answers (G.whnfCore true d i)) :
     ⦃fun s => s = s₀⦄ r₀.whnfCore .cheap d i
     ⦃fun r s' => CSOK cfg eager env s' ∧ G.whnfCore true d i = .ok r ∧ Expr.WScoped d r;
       FailsOnly Tot⦄ := ih.whnfCore (c := true) hs hw hG

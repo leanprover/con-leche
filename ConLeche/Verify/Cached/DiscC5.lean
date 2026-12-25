@@ -172,9 +172,11 @@ variable {Tot : Prop} {G : CoreFns} {env : Env} {r₀ : CoreFnsC}
 /-- The innermost level of the binder-telescope comparison: the
 opened bodies, then (for λs at the verified mode) their full-grade
 types. -/
-theorem defeqBindersInnerC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) {lam : Bool} {d : Nat}
+theorem defeqBindersInnerC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) {lam : Bool}
+    {d : Nat}
     {b₁ b₂ : Expr} {s₀ : CState}
-    (hs : CSOK (.verified lim) eager env s₀) (h1 : Expr.WScoped (d + 1) b₁) (h2 : Expr.WScoped (d + 1) b₂)
+    (hs : CSOK (.verified lim) eager env s₀) (h1 : Expr.WScoped (d + 1) b₁)
+    (h2 : Expr.WScoped (d + 1) b₂)
     (hG : Tot → Answers (defeqBindersInner (.verified lim) G lam d b₁ b₂)) :
     ⦃fun s => s = s₀⦄ defeqBindersInnerI .verified r₀ lam d b₁ b₂
     ⦃fun v s' => CSOK (.verified lim) eager env s' ∧
@@ -183,7 +185,8 @@ theorem defeqBindersInnerC_spec (ih : SSimC Tot (.verified lim) eager env G r₀
     vcgen [defeqBindersInnerI.eq_def, ih.defeq, ih.infer] <;> finish
 
 /-- One level's domain comparison. -/
-theorem defeqDomainC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) {d : Nat} {fvs : Array Expr}
+theorem defeqDomainC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) {d : Nat}
+    {fvs : Array Expr}
     {ty₁ ty₂ dom₂ : Expr} {s₀ : CState} (hs : CSOK (.verified lim) eager env s₀)
     (h1 : Expr.WScoped d (ty₁.instantiateList fvs.toList.reverse)) (h2 : Expr.WScoped d dom₂)
     (hG : Tot → Answers ((defeqDomain G d fvs.toList.reverse ty₁ ty₂ dom₂))) :
@@ -313,7 +316,8 @@ theorem BindersSpec.triple {n : Nat} (h : BindersSpec Tot lim eager env G r₀ n
         ty₁ body₁ ty₂ body₂ = .ok v; FailsOnly Tot⦄ :=
   h hs h1 h2 h3 h4 hG
 
-theorem bindersLeafC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) {lam : Bool} {d : Nat} {fvs : Array Expr}
+theorem bindersLeafC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) {lam : Bool} {d : Nat}
+    {fvs : Array Expr}
     {b₁ b₂ : Expr} {s₀ : CState} (hs : CSOK (.verified lim) eager env s₀)
     (h1 : Expr.WScoped (d + 1) (b₁.instantiateList fvs.toList.reverse))
     (h2 : Expr.WScoped (d + 1) (b₂.instantiateList fvs.toList.reverse))
@@ -353,7 +357,8 @@ theorem bindersSpec_all (ih : SSimC Tot (.verified lim) eager env G r₀) (fuel 
         <;> finish
 
 /-- The binder-telescope comparison simulates its pure original. -/
-theorem defeqBindersC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (fuel : Nat) {lam : Bool} {d : Nat}
+theorem defeqBindersC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (fuel : Nat) {lam : Bool}
+    {d : Nat}
     {ty₁ body₁ ty₂ body₂ : Expr} {s₀ : CState} (hs : CSOK (.verified lim) eager env s₀)
     (h1 : Expr.WScoped d ty₁) (h2 : Expr.WScoped d body₁) (h3 : Expr.WScoped d ty₂)
     (h4 : Expr.WScoped d body₂)
@@ -379,7 +384,8 @@ theorem quickDefEq_self (r : CoreFns) {d : Nat} {a b : Expr} (h : a = b) :
 grind_pattern [conleche_grind] quickDefEq_self => quickDefEq (.verified lim) r d a b
 
 /-- The easy cases simulate their specification. -/
-theorem quickDefEqC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) {d : Nat} {a b : Expr} {s₀ : CState}
+theorem quickDefEqC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) {d : Nat} {a b : Expr}
+    {s₀ : CState}
     (hs : CSOK (.verified lim) eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b)
     (hG : Tot → Answers (quickDefEq (.verified lim) G d a b)) :
     ⦃fun s => s = s₀⦄ quickDefEqI .verified r₀ d a b
@@ -390,7 +396,8 @@ theorem quickDefEqC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) {d : 
       finish
 
 /-- Offsets simulate their specification. -/
-theorem defeqOffsetC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) {d : Nat} {a b : Expr} {s₀ : CState}
+theorem defeqOffsetC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) {d : Nat} {a b : Expr}
+    {s₀ : CState}
     (hs : CSOK (.verified lim) eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b)
     (hG : Tot → Answers (defeqOffset G d a b)) :
     ⦃fun s => s = s₀⦄ defeqOffsetI r₀ d a b
@@ -400,7 +407,8 @@ theorem defeqOffsetC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) {d :
     vcgen [defeqOffsetI.eq_def, ih.defeq] <;> finish
 
 /-- `try_unfold_proj_app` simulates its specification. -/
-theorem tryUnfoldProjAppC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) {d : Nat} {e : Expr} {s₀ : CState}
+theorem tryUnfoldProjAppC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) {d : Nat} {e : Expr}
+    {s₀ : CState}
     (hs : CSOK (.verified lim) eager env s₀) (hw : Expr.WScoped d e)
     (hG : Tot → Answers (tryUnfoldProjApp G d e)) :
     ⦃fun s => s = s₀⦄ tryUnfoldProjAppI r₀ d e
@@ -410,7 +418,8 @@ theorem tryUnfoldProjAppC_spec (ih : SSimC Tot (.verified lim) eager env G r₀)
     vcgen [tryUnfoldProjAppI.eq_def, ih.whnfCoreFull, ih.whnfCoreCheap] <;> finish
 
 /-- The end of a step simulates its specification. -/
-theorem deltaQuickC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) {d : Nat} {a b : Expr} {s₀ : CState}
+theorem deltaQuickC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) {d : Nat} {a b : Expr}
+    {s₀ : CState}
     (hs : CSOK (.verified lim) eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b)
     (hG : Tot → Answers (deltaQuick (.verified lim) G d a b)) :
     ⦃fun s => s = s₀⦄ deltaQuickI .verified r₀ d a b
@@ -421,8 +430,10 @@ theorem deltaQuickC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) {d : 
     vcgen [deltaQuickI.eq_def, quickDefEqC_spec ih] <;> finish
 
 /-- One lazy-delta step simulates its specification. -/
-theorem lazyDeltaStepC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv : EnvWF env) {d : Nat} {a b : Expr}
-    {s₀ : CState} (hs : CSOK (.verified lim) eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b)
+theorem lazyDeltaStepC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv : EnvWF env)
+    {d : Nat} {a b : Expr}
+    {s₀ : CState} (hs : CSOK (.verified lim) eager env s₀) (hwa : Expr.WScoped d a)
+    (hwb : Expr.WScoped d b)
     (hG : Tot → Answers (lazyDeltaStep (.verified lim) G env d a b)) :
     ⦃fun s => s = s₀⦄ lazyDeltaStepI .verified (mkFEnv env) r₀ d a b
     ⦃fun v s' => CSOK (.verified lim) eager env s' ∧ lazyDeltaStep (.verified lim) G env d
@@ -513,7 +524,8 @@ theorem ldrStepC_spec {d : Nat} {k : Expr → Expr → CheckM LazyRes}
 theorem ldrNatBC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv : EnvWF env) {d : Nat}
     {k : Expr → Expr → CheckM LazyRes}
     {f : Expr → Expr → CheckCM LazyRes}
-    (hn : LazySpec Tot (.verified lim) eager env d k f) {a b : Expr} {s₀ : CState} (hs : CSOK (.verified lim) eager env s₀)
+    (hn : LazySpec Tot (.verified lim) eager env d k f) {a b : Expr} {s₀ : CState}
+    (hs : CSOK (.verified lim) eager env s₀)
     (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) (o : Option Expr) (ho : OptWS d o)
     (hG : Tot → Answers (ldrNatBP G env d (.verified lim) k a b o)) :
     ⦃fun s => s = s₀⦄ ldrNatBI .verified (mkFEnv env) r₀ f d a
@@ -528,7 +540,8 @@ theorem ldrNatBC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv : 
 theorem ldrNatAC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv : EnvWF env) {d : Nat}
     {k : Expr → Expr → CheckM LazyRes}
     {f : Expr → Expr → CheckCM LazyRes}
-    (hn : LazySpec Tot (.verified lim) eager env d k f) {a b : Expr} {s₀ : CState} (hs : CSOK (.verified lim) eager env s₀)
+    (hn : LazySpec Tot (.verified lim) eager env d k f) {a b : Expr} {s₀ : CState}
+    (hs : CSOK (.verified lim) eager env s₀)
     (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) (o : Option Expr) (ho : OptWS d o)
     (hG : Tot → Answers (ldrNatAP G env d (.verified lim) eager k a b o)) :
     ⦃fun s => s = s₀⦄ ldrNatAI .verified (mkFEnv env) r₀ f d a b
@@ -543,7 +556,8 @@ theorem ldrNatAC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv : 
 theorem ldrOffC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv : EnvWF env) {d : Nat}
     {k : Expr → Expr → CheckM LazyRes}
     {f : Expr → Expr → CheckCM LazyRes}
-    (hn : LazySpec Tot (.verified lim) eager env d k f) {a b : Expr} {s₀ : CState} (hs : CSOK (.verified lim) eager env s₀)
+    (hn : LazySpec Tot (.verified lim) eager env d k f) {a b : Expr} {s₀ : CState}
+    (hs : CSOK (.verified lim) eager env s₀)
     (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b) (o : Option Bool)
     (hG : Tot → Answers (ldrOffP G env d (.verified lim) eager k a b o)) :
     ⦃fun s => s = s₀⦄ ldrOffI .verified (mkFEnv env) eager r₀ f d a b
@@ -587,7 +601,8 @@ theorem lazyDeltaReductionC_spec (ih : SSimCSound (.verified lim) eager env r₀
 
 /-- **The lazy-delta loop answers where its specification does**, by fixpoint induction on the
 specification. -/
-theorem lazyDeltaReductionC_total (ih : SSimC True (.verified lim) eager env G r₀) (henv : EnvWF env)
+theorem lazyDeltaReductionC_total (ih : SSimC True (.verified lim) eager env G r₀)
+    (henv : EnvWF env)
     {d : Nat} :
     LazySpec True (.verified lim) eager env d (lazyDeltaReduction (.verified lim) eager G env d)
       (lazyDeltaReductionI .verified (mkFEnv env) eager r₀ d) := by
@@ -622,7 +637,8 @@ and the cached loop. -/
     ⦃fun s => s = s₀⦄ f a b
     ⦃fun v s' => CSOK cfg eager env s' ∧ k a b = .ok v; FailsOnly Tot⦄
 
-theorem LazyProjSpec.triple {d : Nat} {k : Expr → Expr → CheckM Bool} {f : Expr → Expr → CheckCM Bool}
+theorem LazyProjSpec.triple {d : Nat} {k : Expr → Expr → CheckM Bool}
+    {f : Expr → Expr → CheckCM Bool}
     (h : LazyProjSpec Tot (.verified lim) eager env d k f) {a b : Expr} {s₀ : CState}
     (hs : CSOK (.verified lim) eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b)
     (hG : Tot → Answers (k a b)) :
@@ -720,7 +736,8 @@ theorem lazyLoopSpec_total (ih : SSimC True (.verified lim) eager env G r₀) (h
 /-- The proj/proj check simulates its specification. -/
 theorem defeqProjPairC_spec
     {d : Nat} (hl : LazyLoopSpec Tot lim eager env G r₀ d) {a b : Expr}
-    {s₀ : CState} (hs : CSOK (.verified lim) eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b)
+    {s₀ : CState} (hs : CSOK (.verified lim) eager env s₀) (hwa : Expr.WScoped d a)
+    (hwb : Expr.WScoped d b)
     (hG : Tot → Answers (defeqProjPair (.verified lim) G env d a b)) :
     ⦃fun s => s = s₀⦄
       defeqProjPairI .verified (mkFEnv env) r₀ d a b
@@ -730,7 +747,8 @@ theorem defeqProjPairC_spec
     vcgen [defeqProjPairI.eq_def, hl.proj.triple] <;> finish
 
 /-- The stuck comparison simulates its specification. -/
-theorem defeqStuckC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv : EnvWF env) {d : Nat}
+theorem defeqStuckC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv : EnvWF env)
+    {d : Nat}
     {a b : Expr}
     {s₀ : CState}
     (hs : CSOK (.verified lim) eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b)
@@ -907,14 +925,15 @@ theorem defeqBodyI_eq (fe : FEnv) (r₀ : CoreFnsC) (depth : Nat) (a b : Expr) :
 
 theorem bodyTailC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv : EnvWF env)
     {d : Nat} (hl : LazyLoopSpec Tot lim eager env G r₀ d) {a b : Expr}
-    {s₀ : CState} (hs : CSOK (.verified lim) eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b)
+    {s₀ : CState} (hs : CSOK (.verified lim) eager env s₀) (hwa : Expr.WScoped d a)
+    (hwb : Expr.WScoped d b)
     (hG : Tot → Answers (bodyTailP G env d (.verified lim) a b)) :
     ⦃fun s => s = s₀⦄ bodyTailI .verified (mkFEnv env) r₀ d a b
     ⦃fun v s' => CSOK (.verified lim) eager env s' ∧
       bodyTailP G env d (.verified lim) a b = .ok v; FailsOnly Tot⦄ := by
   sym only [conleche_grind, bodyTailP] =>
-    vcgen [bodyTailI, defeqProjPairC_spec hl, defeqStuckC_spec ih henv, ih.whnfCoreFull, ih.whnfCoreCheap,
-      ih.defeq] <;> finish
+    vcgen [bodyTailI, defeqProjPairC_spec hl, defeqStuckC_spec ih henv, ih.whnfCoreFull,
+      ih.whnfCoreCheap, ih.defeq] <;> finish
 
 theorem bodyLazyC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv : EnvWF env)
     {d : Nat} (hl : LazyLoopSpec Tot lim eager env G r₀ d)
@@ -929,7 +948,8 @@ theorem bodyLazyC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv :
 
 theorem bodyQ2C_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv : EnvWF env)
     {d : Nat} (hl : LazyLoopSpec Tot lim eager env G r₀ d) {a b : Expr}
-    {s₀ : CState} (hs : CSOK (.verified lim) eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b)
+    {s₀ : CState} (hs : CSOK (.verified lim) eager env s₀) (hwa : Expr.WScoped d a)
+    (hwb : Expr.WScoped d b)
     (o : Option Bool)
     (hG : Tot → Answers (bodyQ2P G env d (.verified lim) eager a b o)) :
     ⦃fun s => s = s₀⦄ bodyQ2I .verified (mkFEnv env) eager r₀ d a b o
@@ -940,7 +960,8 @@ theorem bodyQ2C_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv : E
 
 theorem bodyPIC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv : EnvWF env)
     {d : Nat} (hl : LazyLoopSpec Tot lim eager env G r₀ d) {a b : Expr}
-    {s₀ : CState} (hs : CSOK (.verified lim) eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b)
+    {s₀ : CState} (hs : CSOK (.verified lim) eager env s₀) (hwa : Expr.WScoped d a)
+    (hwb : Expr.WScoped d b)
     (hG : Tot → Answers (bodyPIP G env d (.verified lim) eager a b)) :
     ⦃fun s => s = s₀⦄ bodyPII .verified (mkFEnv env) eager r₀ d a b
     ⦃fun v s' => CSOK (.verified lim) eager env s' ∧
@@ -951,7 +972,8 @@ theorem bodyPIC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv : E
 
 theorem bodyQ1C_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv : EnvWF env)
     {d : Nat} (hl : LazyLoopSpec Tot lim eager env G r₀ d) {a b : Expr}
-    {s₀ : CState} (hs : CSOK (.verified lim) eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b)
+    {s₀ : CState} (hs : CSOK (.verified lim) eager env s₀) (hwa : Expr.WScoped d a)
+    (hwb : Expr.WScoped d b)
     (o : Option Bool)
     (hG : Tot → Answers (bodyQ1P G env d (.verified lim) eager a b o)) :
     ⦃fun s => s = s₀⦄ bodyQ1I .verified (mkFEnv env) eager r₀ d a b o
@@ -961,10 +983,12 @@ theorem bodyQ1C_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv : E
     vcgen [bodyQ1I, bodyPIC_spec ih henv hl] <;> finish
 
 /-- The lazy comparison simulates its specification. -/
-theorem defeqLazyC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv : EnvWF env) {s₀ : CState}
+theorem defeqLazyC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv : EnvWF env)
+    {s₀ : CState}
    
     {d : Nat} (hl : LazyLoopSpec Tot lim eager env G r₀ d)
-    {a b : Expr} (hs : CSOK (.verified lim) eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b)
+    {a b : Expr} (hs : CSOK (.verified lim) eager env s₀) (hwa : Expr.WScoped d a)
+    (hwb : Expr.WScoped d b)
     (hG : Tot → Answers (defeqLazy (.verified lim) eager G env d a b)) :
     ⦃fun s => s = s₀⦄ defeqLazyI .verified (mkFEnv env) eager r₀ d a b
     ⦃fun v s' => CSOK (.verified lim) eager env s' ∧ defeqLazy (.verified lim) eager G
@@ -1017,10 +1041,12 @@ theorem ctorRightTC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv
     vcgen [ctorRightTI, ih.whnf, ctorRightC_spec ih henv hl, ctorLeftTC_spec ih henv hl] <;> finish
 
 /-- The definitional-equality body simulates its specification. -/
-theorem defeqBodyC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv : EnvWF env) {s₀ : CState}
+theorem defeqBodyC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv : EnvWF env)
+    {s₀ : CState}
    
     {d : Nat} (hl : LazyLoopSpec Tot lim eager env G r₀ d)
-    {a b : Expr} (hs : CSOK (.verified lim) eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b)
+    {a b : Expr} (hs : CSOK (.verified lim) eager env s₀) (hwa : Expr.WScoped d a)
+    (hwb : Expr.WScoped d b)
     (hG : Tot → Answers (defeqBody (.verified lim) eager G env d a b)) :
     ⦃fun s => s = s₀⦄ defeqBodyI .verified (mkFEnv env) eager r₀ d a b
     ⦃fun v s' => CSOK (.verified lim) eager env s' ∧ defeqBody (.verified lim) eager G env

@@ -609,7 +609,8 @@ theorem formerSortLoopC_spec (ih : SSimC Tot cfg eager env G r₀) :
       vcgen [formerSortLoopI.eq_def, ih.whnf, inst1M_eq, ihn] <;> finish
 
 /-- A family's sort at a use simulates its pure original; the former is closed. -/
-theorem formerNeverZeroC_spec (ih : SSimC Tot cfg eager env G r₀) {cvT : ConstantVal} {caps : IndCaps}
+theorem formerNeverZeroC_spec (ih : SSimC Tot cfg eager env G r₀) {cvT : ConstantVal}
+    {caps : IndCaps}
     {us : List Level} {s₀ : CState} (hcl : cvT.type.hasFvar = false)
     (hs : CSOK cfg eager env s₀)
     (hG : Tot → Answers (formerNeverZeroAt G.whnf cvT caps us)) :
@@ -683,7 +684,8 @@ theorem prepareMajorC_spec (ih : SSimC Tot (.verified lim) eager env G r₀)
       m.OK env ∧ Expr.WScoped d m.expr; FailsOnly Tot⦄ := by
   sym only [conleche_grind, prepareMajor] =>
     vcgen [prepareMajorI.eq_def, majorToCtorC_spec (eager := eager) (env := env) ih,
-      majorIsProofC_spec (eager := eager) (env := env) ih, litToCtorIfNatC_spec (cfg := .verified lim) (eager := eager) (env := env), ih.whnf] <;>
+      majorIsProofC_spec (eager := eager) (env := env) ih,
+      litToCtorIfNatC_spec (cfg := .verified lim) (eager := eager) (env := env), ih.whnf] <;>
       finish
 
 /-! ### The ι step's named pieces -/
@@ -1126,13 +1128,16 @@ theorem iotaCase3C_spec (ih : SSimC Tot cfg eager env G r₀) (henv : EnvWF env)
     sym only [conleche_grind] => vcgen <;> finish
 
 /-- The case-3 certificate block simulates its pure original. -/
-theorem iotaCertC_spec (ih : SSimC Tot cfg eager env G r₀) (henv : EnvWF env) {d : Nat} {s₀ : CState}
+theorem iotaCertC_spec (ih : SSimC Tot cfg eager env G r₀) (henv : EnvWF env) {d : Nat}
+    {s₀ : CState}
     (hs : CSOK cfg eager env s₀) (cv : ConstantVal) (mI rP : Nat) (isK : Bool) (us : List Level)
     {args : Array Expr} {k : Nat} (hargs : AllWS d (args.toList.take k)) (cj cjn : Name)
     (usj : List Level) {cvj : ConstantVal} (hfj : ctorVal? env cjn = some cvj) (induct : Name)
     (cnP : Nat)
-    {rl : RecRule} (hrl : OptRuleOK rP mI (some rl)) {margs : Array Expr} (hm : AllWS d margs.toList)
-    (hG : Tot → Answers (iotaCertP G env d cv mI rP isK us (args.toList.take k) usj cvj induct cnP rl margs.toList)) :
+    {rl : RecRule} (hrl : OptRuleOK rP mI (some rl)) {margs : Array Expr}
+    (hm : AllWS d margs.toList)
+    (hG : Tot → Answers (iotaCertP G env d cv mI rP isK us (args.toList.take k) usj cvj induct cnP
+      rl margs.toList)) :
     ⦃fun s => s = s₀⦄
       iotaCertI (mkFEnv env) r₀ d cv mI rP isK us args k cj cjn usj cvj induct
         cnP rl margs
@@ -1155,7 +1160,8 @@ theorem iotaRecC_spec (ih : SSimC Tot (.verified lim) eager env G r₀)
     (hs : CSOK (.verified lim) eager env s₀) (hfc : env.find? c = some (.recInfo cv mI rP isK rules))
     (hlvl : us.length = cv.levelParams.length) (hk : mI + 1 ≤ args.size)
     (hw : AllWS d args.toList) {e : Expr} (he : e = Expr.mkAppN (.const c us) args.toList)
-    (hG : Tot → Answers ((iotaRec (.verified lim) G env d (Expr.mkAppN (.const c us) (args.toList.take (mI + 1)))))) :
+    (hG : Tot → Answers (iotaRec (.verified lim) G env d
+      (Expr.mkAppN (.const c us) (args.toList.take (mI + 1))))) :
     ⦃fun s => s = s₀⦄ iotaRecI .verified (mkFEnv env) r₀ d c us cv mI rP isK rules e args
     ⦃fun o s' => CSOK (.verified lim) eager env s' ∧
       (iotaRec (.verified lim) G env d
