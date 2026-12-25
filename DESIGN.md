@@ -131634,13 +131634,11 @@ theorem ssimC_complete : SSimC True (.verified lim) eager env (pureFns (.verifie
     (cachedFns .verified (mkFEnv env) eager)
 ```
 
-under `EnvWF env` and `LoopsAnswer lim env`. Its fields say, from every state with `CSOK`, on
+under `EnvWF env`. Its fields say, from every state with `CSOK`, on
 well-scoped inputs: if the pure entry point answers, the cached one answers, with the same answer and
 `CSOK` kept. Axioms: `propext`, `Classical.choice`, `Quot.sound` (`tests/ConLecheTests/Axioms.lean`).
 
-**The one assumption, still open**: `LoopsAnswer lim env`: `whnf` with its loops run specialised
-answers wherever the steps of its plain loop come to an end (`WhnfHalts`). It is a hypothesis of the
-theorem, not an axiom. OVERVIEW.md does not mention completeness until it is discharged.
+`whnf`'s loops run specialised; that they answer is part 4.
 
 **The proof idea** (header of `Complete.lean`):
 * Every walk (`DiscC1`–`DiscC5`, `BinderLoopC`) is over a record `G : CoreFns` of pure entry points
@@ -131679,7 +131677,6 @@ theorem, not an axiom. OVERVIEW.md does not mention completeness until it is dis
 * `CSOK`, `KnotMemosOK`: unchanged by part 2; part 1 made them take `CoreConfig` and gave `CSOK` the
   field `limit`.
 * `PureTablesOK`, `PureFill`: unchanged.
-||||||| 08f2fe95a
 
 ## TASK #690, part 3 — a loop's body is not normalised by steps that depend on further arguments
 
@@ -131744,3 +131741,49 @@ Not covered: K, structure rescues, indices, rules with certificates.
 
 con-ron, which has ported the loop specialisation, must port the change (`whnfRuleLoopI`,
 `whnfRuleI`, the parameter `body` of `isPendingLitOp` and `unfoldLoopI`).
+
+## TASK #690, part 4 — the specialised loops answer
+
+`ssimC_complete` holds under `EnvWF env` alone.  What part 2 left open was `whnf`: its loops run
+specialised and take other steps than the plain loop, more of them in places (a rule's body is
+normalised under its variables, a projection's scrutinee in place, with δ).  The argument rests on part 3:
+every step of a loop is valid at any further arguments.
+
+**The relation is reduction** (`Verify/HeadRed.lean`).  The loops' relation between a term and its answer
+was "good answers are kept" (`WhnfLe`), which says nothing about termination.  `OpenLe` now says that
+every closed instance of the term *reduces* as the same instance of the answer; that good answers are
+kept follows (`OpenLe.whnfLe`).
+* A loop writes a fired rule as the λ-closed body at its values.  That is no reduct of the redex, but its β
+  contraction is.  So β at the head (`Adm`) is apart from the other steps (`WRed`), and a term reduces as `q`
+  if it reduces to something that `q` is β steps from (`Meets`).  β at the head is deterministic, and every
+  other step can wait for it (`Adm.commute`).
+* A step makes progress (`Prog`) if there is a step on the way that is no β, or if it is β steps alone.
+
+**Termination** (`Stops`).  A term stops if every reduction from it ends, and the specification's nested
+runs answer at every term on the way (`Local`: the ι step at every prefix, the operation on literals, and
+for a projection a term that its scrutinee is a reduct of).  Where `whnf`'s body answers, its term stops
+(`stops_of_body`), what it reduces as stops too (`Stops.meets`), and progress from it comes to an end
+(`Stops.acc`).
+
+**The loops answer** (`good_of_stops`, `Verify/Cached/LoopAns*.lean`).  For a loop term `e` in a state in
+which a recursor is specialised, take a closed instance of `e`, applied to arguments (`Inst`).  If it stops,
+every entry point of the loops answers at `e`:
+* The induction is on the progress of the instance.  Each step of a loop makes progress, or folds a
+  projection, which makes the head of the term shallower (`headSize`).
+* Making a rule or a hot value is a run on its body, whose instance is the reduct of the very redex that
+  asks for it, so it is smaller.
+* A nested run (operand, major premise, scrutinee) is of a term that the specification runs `whnf` on
+  too, or of a reduct of one.  That needs no induction: the record `Common` says of `whnf` that the
+  loops answer at all the term reduces as.
+* One nested run has no counterpart: the loop head-normalises a constructor application with the
+  wrong number of arguments as a major premise.  It is its own normal form (`Leaf`).
+
+Before a recursor is specialised, the loops run as the plain loop does, asking the real `whnf` for a
+scrutinee; there the plain loop's steps are given (`Halts`, `WhnfHalts`; `LoopAnsColdC.lean`).
+
+**The state functions never fail** (`LoopTotalC.lean`).  The one failure written there ("no such
+specialised recursor") needs the two indices to be right.
+
+**For con-ron**: part 4 changes no executable code.  Names: `OpenLe.fire` is `rawFire` with
+`RawFire.fire`; `StepOK`, `ContOK` and `TryOK` say that a step makes progress; `normUnderLams` and the
+stored rules are related by `OpenMeets`.

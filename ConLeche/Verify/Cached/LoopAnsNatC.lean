@@ -2,9 +2,11 @@ module
 
 public import ConLeche.Verify.Cached.LoopAnsC
 public import ConLeche.Verify.Cached.LoopNatC
-import ConLeche.Verify.InferLemmas
-import ConLeche.Verify.ExceptBind
+import ConLeche.Verify.Cached.GuardsC
 import ConLeche.Verify.Cached.LoopIotaC
+import ConLeche.Verify.EnvBound
+import ConLeche.Verify.ExceptBind
+import ConLeche.Verify.InferLemmas
 
 public section
 

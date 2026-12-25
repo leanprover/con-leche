@@ -505,6 +505,12 @@ FALLBACK = {
     # attributes to the importing module.  MEASURED by demoting it alone
     # (unknown identifier `streamRecs`).
     ('ConLeche.Verify.Cached.GenRecC', 'ConLeche.Verify.Inductives.StreamRecsInv'),
+    # task #690: the files' own public statements.  MEASURED, each demoted alone: `LoopTotalC.lean:42`
+    # (unknown constant `Std.WP.Triple`) and `:115` (unknown identifier `OutOnly`); `WhnfLe.lean:39`
+    # (unknown identifier `Expr`).
+    ('ConLeche.Verify.Cached.LoopTotalC', 'ConLeche.Verify.Cached.Grind'),
+    ('ConLeche.Verify.Cached.LoopTotalC', 'ConLeche.Verify.Cached.LoopOutC'),
+    ('ConLeche.Verify.WhnfLe', 'ConLeche.Kernel.TypeChecker'),
 }
 
 # `whitepaper/` (task #324) is its own lake library — the paper's Lean

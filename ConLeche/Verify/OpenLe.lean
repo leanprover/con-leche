@@ -3,9 +3,8 @@ module
 public import ConLeche.Verify.EnvWF
 public import ConLeche.Verify.HeadRed
 public import ConLeche.Verify.InstLift
-import ConLeche.Verify.BetaSpine
-import ConLeche.Verify.InstSpine
 import ConLeche.Verify.InferLemmas
+import ConLeche.Verify.InstSpine
 
 public section
 
@@ -115,11 +114,6 @@ theorem OpenLe.trans_prog {t q r : Expr} (h₁ : OpenLe cfg eager env nv A t q)
     (h₂ : OpenProg cfg eager env nv A q r) : OpenProg cfg eager env nv A t r :=
   ⟨fun d h => h₂.ws d (h₁.ws d h), fun k h => h₂.bd k (h₁.bd k h), fun d σ hσ hw hb args hi ha =>
     (h₁.le d σ hσ hw hb args hi ha).prog (h₂.le d σ hσ (h₁.ws d hw) (h₁.bd _ hb) args hi ha)⟩
-
-theorem OpenProg.trans_le {t q r : Expr} (h₁ : OpenProg cfg eager env nv A t q)
-    (h₂ : OpenLe cfg eager env nv A q r) : OpenProg cfg eager env nv A t r :=
-  ⟨fun d h => h₂.ws d (h₁.ws d h), fun k h => h₂.bd k (h₁.bd k h), fun d σ hσ hw hb args hi ha =>
-    (h₁.le d σ hσ hw hb args hi ha).trans_reach (h₂.le d σ hσ (h₁.ws d hw) (h₁.bd _ hb) args hi ha)⟩
 
 /-- `trans`, where the second step rests on what `t` says of its parts (`q` need not mention them). -/
 theorem OpenStep.trans' {t q r : Expr} (h₁ : OpenStep cfg eager env nv A t q)

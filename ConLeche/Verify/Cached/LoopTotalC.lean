@@ -1,6 +1,10 @@
 module
 
-public import ConLeche.Verify.Cached.LoopRuleC
+public import ConLeche.Verify.Cached.Grind
+public import ConLeche.Verify.Cached.LoopOutC
+import ConLeche.Verify.Cached.Erase
+import ConLeche.Verify.Cached.LoopMakeC
+import Std.Data.HashMap.Lemmas
 
 public section
 

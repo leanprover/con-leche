@@ -388,5 +388,3 @@ ConLeche/Verify/Subst.lean	public import ConLeche.Verify.Shift	# compensated: +p
 ConLeche/Verify/Locality/Certified.lean	public import ConLeche.Verify.Locality.Block	# compensated (task #683): asks for public import ConLeche.Verify.Locality.Sim, Terms and nine others in Certified.lean, and public import Block back in Record.lean
 ConLeche/Verify/Locality/Sim.lean	public import ConLeche.Verify.Locality.Terms	# compensated (task #683): asks for public import ConLeche.Verify.Locality.Rel and import Knot in Sim.lean, and public import Terms in Install.lean
 ConLeche/Verify/Locality/Terms.lean	public import ConLeche.Verify.Locality.Knot	# compensated (task #683): asks for public import ConLeche.Verify.Locality.Reads and three others in Terms.lean
-ConLeche/Verify/Cached/Complete.lean	public import ConLeche.Verify.Cached.KnotC	# REVERTED BY THE BUILD: the public statements speak of `CheckCM`, `CSOK` and the knot's records, which KnotC re-exports
-ConLeche/Verify/Cached/Complete.lean	public import ConLeche.Verify.Cached.DiscC5	# REVERTED BY THE BUILD: the public statements are over `SSimC`, `LazySpec` and the walks' vocabulary

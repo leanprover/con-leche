@@ -1,12 +1,11 @@
 module
 
-public import ConLeche.Verify.Cached.LoopAnsRuleC
-import ConLeche.Verify.InferLemmas
-import ConLeche.Verify.ExceptBind
-import ConLeche.Verify.Cached.LoopIotaC
-import ConLeche.Verify.Cached.LoopCoreC
+public import ConLeche.Verify.Cached.LoopAnsC
 import ConLeche.Verify.Cached.DiscC4
-import ConLeche.Verify.Cached.DiscC5
+import ConLeche.Verify.Cached.LoopAnsRuleC
+import ConLeche.Verify.Cached.LoopIotaC
+import ConLeche.Verify.EnvBound
+import ConLeche.Verify.InferLemmas
 
 public section
 
@@ -76,7 +75,8 @@ theorem iotaInLoop_ans (C : Ctx lim eager env G r₀) {c : Name} {us : List Leve
     (hz : Inst lim eager env d s σ (mkAppN (.const c us) args.toList) args' z) {n m : Nat}
     (hI : IotaAt lim env G d n m z) (hn : n < mI + 1) (hm : mI + 1 ≤ m)
     (hleaf : LoopEnv env → ¬ Leaf env z → ∀ M, Leaf env M → WAns lim eager env r₀ d M) :
-    Ans (iotaInLoopI .verified (mkFEnv env) r₀ d c us cv mI rP isK rules (mkAppN (.const c us) args.toList) args) s := by
+    Ans (iotaInLoopI .verified (mkFEnv env) r₀ d c us cv mI rP isK rules (mkAppN (.const c us) args.toList)
+      args) s := by
   have hargs := loopIota_args hs he
   have hmajq : spineArg args mI = args.toList[mI]'(by simp; omega) := by
     unfold spineArg

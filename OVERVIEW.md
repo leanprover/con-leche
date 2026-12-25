@@ -721,7 +721,7 @@ assigned by the module from which it reads that name.
 
 The theorems use Lean's three standard axioms, `propext`,
 `Classical.choice` and `Quot.sound`, and no other. The
-[axiom pin in `tests/ConLecheTests/Axioms.lean`](https://github.com/leanprover/con-leche/blob/master/tests/ConLecheTests/Axioms.lean#L136-L140)
+[axiom pin in `tests/ConLecheTests/Axioms.lean`](https://github.com/leanprover/con-leche/blob/master/tests/ConLecheTests/Axioms.lean#L137-L141)
 checks this with `#print axioms` guards under `lake test` (§8).
 
 ## 2. From the binary to the theorem
@@ -1018,7 +1018,7 @@ Inside `whnf`, a constant that no input can contain stands for a specialised
 recursor. Before a term leaves `whnf`, the checker replaces each such
 constant by the original recursor at its parameters, motives and minor
 premises. The central lemma,
-[`OpenLe.fire`](./ConLeche/Verify/Cached/LoopInv.lean), says that applying
+[`RawFire.fire`](./ConLeche/Verify/Cached/LoopInv.lean), says that applying
 the normalized rule has the same result as applying the original one and
 then normalizing.
 
@@ -1049,7 +1049,9 @@ The cached checker adds memoization. Its entry points
 ([`CoreC.lean`](./ConLeche/Cached/CoreC.lean)) and its reduction loops are
 least fixed points in the same way. [`checkDeclStepC_run`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/BridgeC.lean#L359)
 relates a successful verified cached declaration check to a successful pure
-check.
+check. For each entry point the converse is proved too: where the pure one
+answers, the cached one gives the same answer
+([`ssimC_complete`](./ConLeche/Verify/Cached/Complete.lean)).
 
 ## 4. The proof idea
 

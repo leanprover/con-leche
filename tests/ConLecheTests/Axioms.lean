@@ -27,6 +27,7 @@ public import ConLeche.Verify.Driver.Modular
 public import ConLeche.Verify.Driver.Main
 public import ConLeche.Verify.Cached.MainC
 public import ConLeche.Verify.Cached.Complete
+public import ConLeche.Verify.Cached.KnotC
 public import ConLeche.Model.StreamConsts
 public import ConLeche.Model.Fold
 public import ConLeche.Model.IndTier

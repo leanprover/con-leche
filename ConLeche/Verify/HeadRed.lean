@@ -511,7 +511,8 @@ theorem reds_of_whnfCore {e v : Expr} (h : whnfCore cfg eager env d e = .ok v) (
       cases e with
       | bvar => exact nomatch h
       | letE ty w b =>
-        exact .step (.inr (.head ((HeadRed.zeta ty w b).mkAppN args))) (ih eager _ _ _ _ (whnfCoreBody_letE_inv h) rfl args)
+        exact .step (.inr (.head ((HeadRed.zeta ty w b).mkAppN args)))
+          (ih eager _ _ _ _ (whnfCoreBody_letE_inv h) rfl args)
       | app f a =>
         obtain ⟨f', hf, h⟩ := whnfCoreBody_app_inv h
         refine (ih eager _ _ _ _ hf rfl (a :: args)).trans ?_

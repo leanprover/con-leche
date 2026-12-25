@@ -1,12 +1,14 @@
 module
 
-public import ConLeche.Verify.Cached.LoopAnsHotC
-public import ConLeche.Verify.Halts
-public import ConLeche.Verify.Cached.DiscC5
-import ConLeche.Verify.InferLemmas
-import ConLeche.Verify.ExceptBind
+public import ConLeche.Verify.Cached.DiscC4
+public import ConLeche.Verify.Cached.LoopAnsC
+import ConLeche.Verify.Cached.LoopAnsHotC
+import ConLeche.Verify.Cached.LoopAnsRuleC
+import ConLeche.Verify.Cached.LoopAnsRunC
 import ConLeche.Verify.Cached.LoopIotaC
-import ConLeche.Verify.Cached.LoopCoreC
+import ConLeche.Verify.ExceptBind
+import ConLeche.Verify.InferLeaves
+import ConLeche.Verify.InferLemmas
 
 public section
 
@@ -340,7 +342,9 @@ theorem coldWhnf_ans (C : Ctx lim eager env G r₀) {e : Expr} (h : WhnfHalts (.
     exact next (by simp [whnfNext, hl]) (.nat hcore hp₂) hwo hb₂ hs₂
   | none =>
     dsimp only
-    refine Ans.bind (x := do if ← isHotM .loops then unfoldLoopI (mkFEnv env) r₀ d false e₁ else unfoldDefinitionI (mkFEnv env) e₁) ?_ fun o₂ s₃ hr₃ => ?_
+    refine Ans.bind (x := do
+          if ← isHotM .loops then unfoldLoopI (mkFEnv env) r₀ d false e₁
+          else unfoldDefinitionI (mkFEnv env) e₁) ?_ fun o₂ s₃ hr₃ => ?_
     all_goals by_cases hot₂ : Hot s₂
     · -- the argument of an operation has specialised one
       refine Ans.step (isHotM_loops_eq s₂) ?_

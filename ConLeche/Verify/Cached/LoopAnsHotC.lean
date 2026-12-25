@@ -1,11 +1,11 @@
 module
 
-public import ConLeche.Verify.Cached.LoopAnsRunC
-public import ConLeche.Verify.Cached.LoopAnsNatC
+public import ConLeche.Verify.Cached.LoopAnsC
+import ConLeche.Verify.Cached.LoopAnsNatC
+import ConLeche.Verify.Cached.LoopAnsRuleC
+import ConLeche.Verify.Cached.LoopAnsRunC
 import ConLeche.Verify.InferLemmas
-import ConLeche.Verify.ExceptBind
-import ConLeche.Verify.Cached.LoopIotaC
-import ConLeche.Verify.Cached.LoopCoreC
+import Std.WP.Triple.SpecLemmas
 
 public section
 
@@ -43,7 +43,8 @@ theorem projInLoop_ans (C : Ctx lim eager env G r₀) {sn : Name} {i : Nat} {pe 
   | some _ => exact .pure _ _
   | none =>
     have hbd : (Expr.proj sn i (unspec s.loops.specs pe)).looseBVarsBounded σ.length = true := hz.bd
-    have hip : Inst lim eager env d s σ pe [] _ := ⟨hz.closing, by simpa [looseBVarsBounded] using hbd, by simp [InstArgs], rfl⟩
+    have hip : Inst lim eager env d s σ pe [] _ := 
+      ⟨hz.closing, by simpa [looseBVarsBounded] using hbd, by simp [InstArgs], rfl⟩
     obtain ⟨σ₁, hip₁⟩ := hip.grow hst₁ hs (.inl hh) hpe
     obtain ⟨pe₀, c, hg, hm⟩ := hL.proj sn i (mkAppN ((unspec s.loops.specs pe).instantiateLift σ) []) args hz.eq
     refine ((C.inner hg _ hm _ (.refl _)).inn hst₁.ok (hst₁.hot hh) (hpe.grow hst₁.le) hip₁).bind fun c s₂ _ => ?_
@@ -200,7 +201,9 @@ theorem hotRound_ans (C : Ctx lim eager env G r₀) {z e₁ : Expr} {σ : List E
       | some e₂ =>
         if e₂.isLit then pure e₂ else whnfLoopI (mkFEnv env) r₀ .loops d e₂
       | none =>
-        match ← (do if ← isHotM .loops then unfoldLoopI (mkFEnv env) r₀ d false e₁ else unfoldDefinitionI (mkFEnv env) e₁) with
+        match ← (do
+          if ← isHotM .loops then unfoldLoopI (mkFEnv env) r₀ d false e₁
+          else unfoldDefinitionI (mkFEnv env) e₁) with
         | some e₂ => whnfLoopI (mkFEnv env) r₀ .loops d e₂
         | none => pure e₁) s := by
   have hE := hs.loops.lits hh
@@ -244,7 +247,9 @@ theorem hotRound_ans (C : Ctx lim eager env G r₀) {z e₁ : Expr} {σ : List E
     have hnat : isOpen e₁ = false → reduceNat (.verified lim) (pureFns (.verified lim) eager env) env d
         (unspec s₁.loops.specs e₁) = .ok none := fun ho => by
       rw [unspec_grow hO.step.le he.ok]; exact hO.exact_ ho
-    have hu : ∀ x, (do if ← isHotM .loops then unfoldLoopI (mkFEnv env) r₀ d false e₁ else unfoldDefinitionI (mkFEnv env) e₁ : CheckCM (Option Expr)) s₁ = x ↔
+    have hu : ∀ x, (do
+          if ← isHotM .loops then unfoldLoopI (mkFEnv env) r₀ d false e₁
+          else unfoldDefinitionI (mkFEnv env) e₁ : CheckCM (Option Expr)) s₁ = x ↔
         unfoldLoopI (mkFEnv env) r₀ d false e₁ s₁ = x := fun x => by
       show ((if (!s₁.loops.specs.isEmpty) = true then _ else _ : CheckCM _) s₁ = x) ↔ _
       rw [ite_eq_left (hot hh₁)]
@@ -300,9 +305,6 @@ theorem hot_ans (C : Ctx lim eager env G r₀) {z : Expr} (hS : Stops G (.verifi
     exact whnfApp_ans C (n := 0) (hS.here.iotaAt 0 _) (fun z' h => H z' h.prog) (hleaf z (.refl _)) _ 0 v rfl hs
       (.inl hh) hv (by rw [List.drop_zero]; exact he) (by unfold Inst; rw [List.drop_zero]; exact hz)
       (Nat.zero_le _) (Nat.le_refl _)
-  · intro s σ e args hs hh he hz
-    exact whnfStuck_ans C (hS.here.iotaAt 0 _) rfl (Nat.le_refl _) (fun _ => hS.here)
-      (fun z' h => H z' h.prog) (hleaf z (.refl _)) hs (.inl hh) he hz
   · exact loop
   · intro s σ e hs hh he hz
     rw [C.inn_eq]

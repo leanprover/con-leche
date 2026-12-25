@@ -1,13 +1,12 @@
 module
 
-public import ConLeche.Verify.Cached.LoopWhnfC
+public import ConLeche.Verify.Cached.LoopCoreC
 public import ConLeche.Verify.Cached.LoopTotalC
-import ConLeche.Verify.InferLemmas
-import ConLeche.Verify.ExceptBind
-import ConLeche.Verify.Cached.DiscC4
+import ConLeche.Verify.Cached.DiscC2
 import ConLeche.Verify.Cached.LoopIotaC
 import ConLeche.Verify.Cached.LoopNatC
-import ConLeche.Verify.Cached.LoopCoreC
+import ConLeche.Verify.ExceptBind
+import ConLeche.Verify.InferLemmas
 
 public section
 
@@ -52,9 +51,6 @@ structure WAns (lim : Nat) (eager : Bool) (env : Env) (r₀ : CoreFnsC) (d : Nat
     Inst lim eager env d s σ (mkAppN v args.toList) args' z →
     (opn = false → ∀ a ∈ args.toList, a.looseBVarsBounded 0 = true) →
     Ans (whnfAppI .verified (mkFEnv env) r₀ d .loops opn v args 0) s
-  stuck : ∀ {s σ e args}, CSOK (.verified lim) eager env s → Hot s → LTm s.loops.specs d e →
-    Inst lim eager env d s σ e args z →
-    Ans (whnfStuckI .verified (mkFEnv env) r₀ d .loops e.getAppFn e) s
   loop : ∀ {s σ e}, CSOK (.verified lim) eager env s → Hot s → LTm s.loops.specs d e →
     Inst lim eager env d s σ e [] z → Ans (whnfLoopI (mkFEnv env) r₀ .loops d e) s
   inn : ∀ {s σ e}, CSOK (.verified lim) eager env s → Hot s → LTm s.loops.specs d e →

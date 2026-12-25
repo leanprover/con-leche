@@ -1,10 +1,8 @@
 module
 
 public import ConLeche.Verify.Cached.LoopAnsC
+import ConLeche.Verify.EnvBound
 import ConLeche.Verify.InferLemmas
-import ConLeche.Verify.ExceptBind
-import ConLeche.Verify.Cached.LoopIotaC
-import ConLeche.Verify.Cached.LoopCoreC
 
 public section
 
@@ -278,7 +276,8 @@ theorem loopIota_ans (C : Ctx lim eager env G r₀) {c : Name} {us : List Level}
         args' z := hz₁
     rw [unspec_grow hst.le he.ok, ← hterm] at hz₁
     exact specIota_ans C hst.ok hh₁ hi (fun a ha => ((hargs a (hextok a ha)).grow hst.le).ok)
-      (by rw [hterm]; exact he.ws) hz₁ hI (by rw [hmI]; exact hn) (by rw [hmI]; exact hm) (fun h => absurd hp h) H (hleaf hE)
+      (by rw [hterm]; exact he.ws) hz₁ hI (by rw [hmI]; exact hn) (by rw [hmI]; exact hm)
+      (fun h => absurd hp h) H (hleaf hE)
 
 /-! ## δ -/
 

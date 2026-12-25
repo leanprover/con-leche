@@ -1,9 +1,10 @@
 module
 
-public import ConLeche.Verify.Cached.KnotC
-public import ConLeche.Verify.Cached.DiscC5
-public import ConLeche.Verify.Halts
 public import ConLeche.Verify.Cached.LoopAnsColdC
+public import ConLeche.Verify.Cached.LoopWhnfC
+import ConLeche.Verify.Cached.DiscC5
+import ConLeche.Verify.Cached.KnotC
+import ConLeche.Verify.Cached.LoopAnsHotC
 import ConLeche.Verify.InferLemmas
 
 public section

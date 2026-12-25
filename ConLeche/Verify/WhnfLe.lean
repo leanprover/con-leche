@@ -70,12 +70,6 @@ theorem WhnfLe₀.trans {t q r : Expr} (h₁ : WhnfLe₀ cfg eager env d t q)
     (h₂ : WhnfLe₀ cfg eager env d q r) : WhnfLe₀ cfg eager env d t r :=
   fun v h hg => h₁ v (h₂ v h hg) hg
 
-theorem WhnfLe.refl (t : Expr) : WhnfLe cfg eager env d t t := fun _ => .refl _
-
-theorem WhnfLe.trans {t q r : Expr} (h₁ : WhnfLe cfg eager env d t q)
-    (h₂ : WhnfLe cfg eager env d q r) : WhnfLe cfg eager env d t r :=
-  fun args => (h₁ args).trans (h₂ args)
-
 theorem WhnfLe.zero {t q : Expr} (h : WhnfLe cfg eager env d t q) :
     WhnfLe₀ cfg eager env d t q := h []
 
@@ -193,11 +187,6 @@ theorem whnf_idem {e v : Expr} (h : whnf cfg eager env d e = .ok v) :
     (fun _ _ _ _ _ _ _ _ _ _ _ _ => trivial)
     (fun _ _ _ _ _ _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ _ _ _ _ _ => trivial)
   exact (key eager).2.1 _ _ _ h
-
-/-- **`whnf`'s answer** is `WhnfLe₀`-above the term. -/
-theorem WhnfLe₀.of_whnf {t v : Expr} (h : whnf cfg eager env d t = .ok v) :
-    WhnfLe₀ cfg eager env d t v := fun w hw _ => by
-  rw [whnf_idem h] at hw; exact Except.ok.inj hw ▸ h
 
 /-! ## Spines that do not reduce -/
 
@@ -334,11 +323,6 @@ theorem WhnfLe₀.delta {e e₂ : Expr} (h : unfoldDefinition env e = some e₂)
   obtain ⟨k, us, cv, val, hint, hf, hk⟩ := unfoldDefinition_head h
   rw [whnf_eq_bind, whnfCore_const hf (by simp [hk]), ok_bind, hn, ok_bind, h]
   exact hv
-
-theorem WhnfLe.delta {e e₂ : Expr} (h : unfoldDefinition env e = some e₂)
-    (hn : ∀ args, reduceNat cfg (pureFns cfg eager env) env d (mkAppN e args) = .ok none) :
-    WhnfLe cfg eager env d e e₂ := fun args =>
-  .delta (unfoldDefinition_mkAppN h args) (hn args)
 
 /-! ## Projection -/
 
