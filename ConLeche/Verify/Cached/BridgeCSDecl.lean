@@ -65,4 +65,24 @@ theorem checkStructProjTableS_run {t : ProjTable} (env : Env) {s₀ : CState} {u
     · exact nomatch h
   · exact nomatch h
 
+/-- The converse: where the pure stage accepts, the cached driver does, from every state. -/
+theorem checkStructProjTableS_ok {t : ProjTable} (env : Env)
+    (h : checkStructProjTable (m := CheckM) t env = .ok ()) (s₀ : CState) :
+    checkStructProjTable (m := CheckCM) t env s₀ = .ok ((), s₀) := by
+  unfold checkStructProjTable at h ⊢
+  dsimp only at h ⊢
+  split at h
+  · next hg =>
+    rw [ite_eq_left hg]
+    split at h
+    · next hT =>
+      rw [ite_eq_left hT]
+      split at h
+      · next hn =>
+        rw [ite_eq_left hn]
+        rfl
+      · exact nomatch h
+    · exact nomatch h
+  · exact nomatch h
+
 end ConLeche.Cached
