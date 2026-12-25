@@ -149,7 +149,7 @@ theorem whnfArg_run (henv : EnvWF env) (ih : SSimC (.verified lim) eager env r�
       have hl : LitArg (.lit l) := .inl ⟨l, rfl⟩
       exact ⟨rfl, fin hop (hl.whnf (lim := lim) hE).1 (hl.whnf (lim := lim) (d := d) (eager := eager) hE).2⟩
     · obtain ⟨hn, hg⟩ := isWhnfAnswer_good hr.memo.val ha
-      exact ⟨hn, fin hop (whnf_answer hE hr.memo.val ha (hfin (isOpen_false.mp hop)) hwl.ws) hg⟩
+      exact ⟨hn, fin hop (whnf_answer hE hr.memo.val ha (hfin (.inl hop)) hwl.ws) hg⟩
   · rename_i hc
     simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at hc
     replace hc := hc.1
@@ -507,9 +507,9 @@ theorem reduceNatLoop_run (henv : EnvWF env) (ih : SSimC (.verified lim) eager e
                 simp only [Bind.bind, Except.bind, hr₁]
                 rw [whnf_def, hw₂]
                 cases hr₂ : rawNatLit? w₂ with
-                | none => simp only [Bind.bind, Except.bind, hr₂]; rfl
+                | none => simp only [hr₂]; rfl
                 | some n₂ =>
-                  simp only [Bind.bind, Except.bind, hr₂]
+                  simp only [hr₂]
                   obtain ⟨h₁, h₂⟩ := hP n₁ n₂ hr₁ hr₂
                   have h₁' := (NatBinOp.refusal_eq hop _ n₁ n₂).trans h₁
                   have h₂' : natNameResultRefused (CoreConfig.verified lim).maxNatSize c (op.result n₁ n₂) =
@@ -611,7 +611,7 @@ theorem reduceNatLoop_run (henv : EnvWF env) (ih : SSimC (.verified lim) eager e
                 | some n₁ =>
                   simp only [Bind.bind, Except.bind, hr₁]
                   rw [whnf_def, hw₂]
-                  simp only [Bind.bind, Except.bind]
+                  simp only
                   cases rawNatLit? w₂ <;> rfl
               replace h := run_pure_bind.mp h
               cases hr₁ : rawByteLit? w₁ with

@@ -337,7 +337,7 @@ def WhnfP (lim : Nat) (f : Bool → Nat → Expr → CheckCM Expr) : Prop := ∀
 def InP (lim : Nat) (f : Bool → Nat → Expr → CheckCM Expr) : Prop := ∀ eager {s s' : CState} {d : Nat}
   {e v : Expr}, CSOK (.verified lim) eager env s → Hot s → LTm s.loops.specs d e →
   f eager d e s = .ok (v, s') → LRes (.verified lim) eager env (· = 0) e v s s' ∧
-    (e.looseBVarsBounded 0 = true → FinalOK (.verified lim) eager env s'.loops.specs v)
+    (isOpen e = false ∨ isOpen v = false → FinalOK (.verified lim) eager env s'.loops.specs v)
 def RuleP (lim : Nat) (f : Bool → Nat → Expr → CheckCM Expr) : Prop := ∀ eager {s s' : CState} {d : Nat}
   {e v : Expr}, CSOK (.verified lim) eager env s → Hot s → LTm s.loops.specs d e →
   f eager d e s = .ok (v, s') → LRes (.verified lim) eager env AnyArgs e v s s'

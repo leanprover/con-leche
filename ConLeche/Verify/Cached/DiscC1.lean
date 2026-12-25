@@ -328,44 +328,12 @@ theorem ensureSortC_spec (ih : SSimC cfg eager env r₀) {d : Nat} {i : Expr} {s
   sym only [conleche_grind, ensureSort] =>
     vcgen [ensureSortI.eq_def, ih.whnf_spec] <;> finish
 
-/-- The successor of a literal major premise is within the limit (where the literal support is
-stored). -/
-@[expose] def SuccLitBound (cfg : CoreConfig) (env : Env) (e : Expr) : Prop :=
-  ∀ n, e = .app (.const natSuccName []) (.lit (.natVal n)) → natLitStored env = true →
-    natSizeBytes (n + 1) ≤ cfg.maxNatSize
-
-/-- The cached twin computes the spec's `natMajorToCtor` (the refusing `litToCtorIfNat`), and
-refuses a literal's successor over the limit as well. -/
+/-- The cached twin computes the spec's `natMajorToCtor` (the refusing `litToCtorIfNat`). -/
 theorem litToCtorIfNatC_spec {s₀ : CState} (hs : CSOK cfg eager env s₀) (i : Expr) :
     ⦃fun s => s = s₀⦄ litToCtorIfNatI (mkFEnv env) i
-    ⦃fun v s' => s' = s₀ ∧ natMajorToCtor cfg env i = .ok v ∧ SuccLitBound cfg env i; ⊤⦄ := by
-  by_cases hl : ∃ n, i = .lit (.natVal n)
-  · obtain ⟨n, rfl⟩ := hl
-    sym only [conleche_grind, natMajorToCtor, litToCtorIfNat, SuccLitBound, mkFEnv_natLit] =>
-      vcgen [litToCtorIfNatI, maxNatSizeM] <;> finish
-  by_cases ha : ∃ c n, i = .app (.const c []) (.lit (.natVal n))
-  · obtain ⟨c, n, rfl⟩ := ha
-    sym only [conleche_grind, natMajorToCtor, SuccLitBound, mkFEnv_natLit] =>
-      vcgen [litToCtorIfNatI, maxNatSizeM] <;> finish
-  · rw [natMajorToCtor_other cfg (fun n h => hl ⟨n, h⟩)]
-    have hb : SuccLitBound cfg env i := fun n h => absurd ⟨natSuccName, n, h⟩ ha
-    cases i with
-    | lit l => cases l with
-      | natVal n => exact absurd ⟨n, rfl⟩ hl
-      | strVal _ => sym only [conleche_grind] => vcgen [litToCtorIfNatI] <;> finish
-      | byteArrayVal _ => sym only [conleche_grind] => vcgen [litToCtorIfNatI] <;> finish
-    | app f a =>
-      cases f with
-      | const c us => cases us with
-        | nil => cases a with
-          | lit l => cases l with
-            | natVal n => exact absurd ⟨c, n, rfl⟩ ha
-            | strVal _ => sym only [conleche_grind] => vcgen [litToCtorIfNatI] <;> finish
-            | byteArrayVal _ => sym only [conleche_grind] => vcgen [litToCtorIfNatI] <;> finish
-          | _ => sym only [conleche_grind] => vcgen [litToCtorIfNatI] <;> finish
-        | cons => sym only [conleche_grind] => vcgen [litToCtorIfNatI] <;> finish
-      | _ => sym only [conleche_grind] => vcgen [litToCtorIfNatI] <;> finish
-    | _ => sym only [conleche_grind] => vcgen [litToCtorIfNatI] <;> finish
+    ⦃fun v s' => s' = s₀ ∧ natMajorToCtor cfg env i = .ok v; ⊤⦄ := by
+  sym only [conleche_grind, natMajorToCtor, litToCtorIfNat, mkFEnv_natLit] =>
+    vcgen [litToCtorIfNatI, maxNatSizeM] <;> finish
 
 /-- The cached twin computes the spec's pure `unfoldDefinition`. -/
 theorem unfoldDefinitionC_spec {s₀ : CState} (hs : PureTablesOK env s₀) (i : Expr) :

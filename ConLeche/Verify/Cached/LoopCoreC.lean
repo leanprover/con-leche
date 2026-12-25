@@ -768,7 +768,7 @@ theorem projInLoop_run (henv : EnvWF env) (il : LSim lim eager env r₀) {sn : N
         obtain ⟨hum, hokm⟩ := reduceProjCore_unspec hcl.ok hm
         have hpc := hpe.closed hs.loops ho
         have hw := hle.exact (A := (· = 0)) rfl hpc hpe.ws
-          (whnf_answer hE hcl.ok ha (hfin (isOpen_false.mp ho)) hcl.ws) (isWhnfAnswer_good hcl.ok ha).2
+          (whnf_answer hE hcl.ok ha (hfin (.inl ho)) hcl.ws) (isWhnfAnswer_good hcl.ok ha).2
         have hbc := hle.bd 0 hpc
         refine .of hst he.ok hokm (.of_core_at (d := d) henv hpc (reduceProjCore_bounded hum hbc) he.ws
           (fun d' hd' => ?_) (whnfCore_proj_fire hw hum))

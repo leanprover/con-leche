@@ -118,13 +118,13 @@ theorem whnfLoop_run (henv : EnvWF env) (ih : SSimC (.verified lim) eager env r�
     CSOK (.verified lim) eager env s → InLoop s e → (H → Hot s) → LTm s.loops.specs d e →
     whnfLoopI (mkFEnv env) r₀ .loops d e s = .ok (v, s') →
     LRes (.verified lim) eager env (LoopArgs H) e v s s' ∧
-      (isOpen e = false → Hot s' → FinalOK (.verified lim) eager env s'.loops.specs v) ∧
+      (isOpen e = false ∨ isOpen v = false → Hot s' → FinalOK (.verified lim) eager env s'.loops.specs v) ∧
       (¬ Hot s' → whnfLoopI (mkFEnv env) r₀ .full d e s = .ok (v, s')) := by
     refine whnfLoopI.fixpoint_induct (mkFEnv env) r₀ .loops d
       (fun f => ∀ e {v s s'}, CSOK (.verified lim) eager env s → InLoop s e → (H → Hot s) →
         LTm s.loops.specs d e → f e s = .ok (v, s') →
         LRes (.verified lim) eager env (LoopArgs H) e v s s' ∧
-          (isOpen e = false → Hot s' → FinalOK (.verified lim) eager env s'.loops.specs v) ∧
+          (isOpen e = false ∨ isOpen v = false → Hot s' → FinalOK (.verified lim) eager env s'.loops.specs v) ∧
           (¬ Hot s' → whnfLoopI (mkFEnv env) r₀ .full d e s = .ok (v, s'))) ?_ ?_
     · exact admissible_pi_apply _ fun _ => admissible_pi _ fun _ => admissible_pi _ fun _ =>
         admissible_pi _ fun _ => admissible_pi _ fun _ => admissible_pi _ fun _ =>
@@ -146,21 +146,21 @@ theorem whnfLoop_run (henv : EnvWF env) (ih : SSimC (.verified lim) eager env r�
     have next : ∀ {e₂ : Expr} {s₂ : CState}, LRes (.verified lim) eager env (LoopArgs H) e₁ e₂ s₁ s₂ →
         f e₂ s₂ = .ok (v, s') →
         LRes (.verified lim) eager env (LoopArgs H) e v s s' ∧
-          (isOpen e = false → Hot s' → FinalOK (.verified lim) eager env s'.loops.specs v) ∧
+          (isOpen e = false ∨ isOpen v = false → Hot s' → FinalOK (.verified lim) eager env s'.loops.specs v) ∧
           LStep (.verified lim) eager env s₂ s' ∧
           (¬ Hot s' → whnfLoopI (mkFEnv env) r₀ .full d e₂ s₂ = .ok (v, s')) := by
       intro e₂ s₂ hr₂ h
       have hr := hr₁'.trans hr₂ hs he.ok hh
       obtain ⟨h₃, h₄, h₅⟩ := ihf e₂ hr.step.ok (hr.inLoop hs he.ok hh)
         (fun h => hr.step.hot (hH h)) (hr.ltm he) h
-      refine ⟨hr.trans h₃ hs he.ok hh, fun ho => h₄ ?_, h₃.step, h₅⟩
+      refine ⟨hr.trans h₃ hs he.ok hh, fun ho => h₄ (ho.imp (fun ho => ?_) id), h₃.step, h₅⟩
       refine isOpen_false.mpr (bounded_of_unspec hr.step.ok.loops.fulls hr.memo.val ?_)
       exact (hr.le' he.ok).bd 0 (he.closed hs.loops ho)
     -- the chain ends at `e₁`
     have fin : ∀ {s₂ : CState}, LStep (.verified lim) eager env s₁ s₂ →
-        (isOpen e = false → reduceNat (.verified lim) (pureFns (.verified lim) eager env) env d (unspec s₁.loops.specs e₁) =
+        (isOpen e = false ∨ isOpen e₁ = false → reduceNat (.verified lim) (pureFns (.verified lim) eager env) env d (unspec s₁.loops.specs e₁) =
           .ok none) → LRes (.verified lim) eager env (LoopArgs H) e e₁ s s₂ ∧
-          (isOpen e = false → Hot s₂ → FinalOK (.verified lim) eager env s₂.loops.specs e₁) := by
+          (isOpen e = false ∨ isOpen e₁ = false → Hot s₂ → FinalOK (.verified lim) eager env s₂.loops.specs e₁) := by
       intro s₂ hst hn
       refine ⟨hr₁'.trans (.of hst hl₁.ok (hl₁.ok.grow hst.le)
         (by rw [unspec_grow hst.le hl₁.ok]; exact .refl _)) hs he.ok hh, fun ho hh₂ => ?_⟩
@@ -175,7 +175,7 @@ theorem whnfLoop_run (henv : EnvWF env) (ih : SSimC (.verified lim) eager env r�
       rw [ite_eq_left (hb.mpr hot)] at h₃
       have hN := reduceNatLoop_run henv ih il hr₁.step.ok hot hl₁ h₃
       suffices h : LRes (.verified lim) eager env (LoopArgs H) e v s s' ∧
-          (isOpen e = false → Hot s' → FinalOK (.verified lim) eager env s'.loops.specs v) ∧ Hot s' from
+          (isOpen e = false ∨ isOpen v = false → Hot s' → FinalOK (.verified lim) eager env s'.loops.specs v) ∧ Hot s' from
         ⟨h.1, h.2.1, fun hn => absurd h.2.2 hn⟩
       have hot₂ := hN.step.hot hot
       cases o with
@@ -214,7 +214,7 @@ theorem whnfLoop_run (henv : EnvWF env) (ih : SSimC (.verified lim) eager env r�
           exact ⟨h₅, h₆, h₇.hot (hst.hot hot)⟩
         | none =>
           obtain ⟨rfl, rfl⟩ := run_pure.mp h
-          obtain ⟨h₅, h₆⟩ := fin hst fun ho => hN.exact_ (hclosed ho)
+          obtain ⟨h₅, h₆⟩ := fin hst fun ho => hN.exact_ (ho.elim hclosed id)
           exact ⟨h₅, h₆, hst.hot hot⟩
     · -- not yet
       rw [ite_eq_right (fun h => hot (hb.mp h))] at h₃
@@ -307,14 +307,14 @@ theorem whnfBodyLoops_run (henv : EnvWF env) (ih : SSimC (.verified lim) eager e
     (hH : H → Hot s) (he : LTm s.loops.specs d e)
     (h : whnfBodyI (mkFEnv env) r₀ .loops d e s = .ok (v, s')) :
     LRes (.verified lim) eager env (LoopArgs H) e v s s' ∧
-      (isOpen e = false → Hot s' → FinalOK (.verified lim) eager env s'.loops.specs v) ∧
+      (isOpen e = false ∨ isOpen v = false → Hot s' → FinalOK (.verified lim) eager env s'.loops.specs v) ∧
       (¬ Hot s' → whnfBodyI (mkFEnv env) r₀ .full d e s = .ok (v, s')) := by
   rw [whnfBodyI.eq_def] at h ⊢
   exact whnfLoop_run henv ih il e hs hh hH he h
 
 theorem LoopOK.storeWhnf {l : LoopState} (hl : LoopOK (.verified lim) eager env l) {k v : Expr}
     (h : MemoLe (.verified lim) eager env l.specs l.natVar (· = 0) k v)
-    (hF : isOpen k = false → FinalOK (.verified lim) eager env l.specs v) :
+    (hF : isOpen k = false ∨ isOpen v = false → FinalOK (.verified lim) eager env l.specs v) :
     LoopOK (.verified lim) eager env (l.storeWhnf k v) := by
   unfold LoopState.storeWhnf
   split
@@ -325,7 +325,7 @@ theorem LoopOK.storeWhnf {l : LoopState} (hl : LoopOK (.verified lim) eager env 
     · rename_i heq
       obtain rfl := eq_of_beq heq
       obtain rfl := Option.some.inj h'
-      exact h
+      exact ⟨h, fun ho => hF (.inr ho)⟩
     · exact hl.openWhnfC k' v' h'
   · rename_i ho
     have ho : isOpen k = false := by simpa using ho
@@ -337,12 +337,12 @@ theorem LoopOK.storeWhnf {l : LoopState} (hl : LoopOK (.verified lim) eager env 
     · rename_i heq
       obtain rfl := eq_of_beq heq
       obtain rfl := Option.some.inj h'
-      exact ⟨hc, ⟨h.key, h.val, h.le.nv_closed (unspec_bounded hl.outs h.key hc)⟩, hF ho⟩
+      exact ⟨hc, ⟨h.key, h.val, h.le.nv_closed (unspec_bounded hl.outs h.key hc)⟩, hF (.inl ho)⟩
     · exact hl.whnfC k' v' h'
 
 theorem storeInM_run {e r : Expr} {u : Unit} {s s' : CState} (hs : CSOK (.verified lim) eager env s)
     (h : MemoLe (.verified lim) eager env s.loops.specs s.loops.natVar (· = 0) e r)
-    (hF : isOpen e = false → FinalOK (.verified lim) eager env s.loops.specs r)
+    (hF : isOpen e = false ∨ isOpen r = false → FinalOK (.verified lim) eager env s.loops.specs r)
     (hr : storeInM e r s = .ok (u, s')) :
     LStep (.verified lim) eager env s s' ∧ s'.loops.specs = s.loops.specs := by
   have h' := Except.ok.inj hr
@@ -365,13 +365,14 @@ theorem FinalOK.of_whnf (henv : EnvWF env) {e v : Expr} (hw : WScoped d v)
 theorem lookupInM_run (henv : EnvWF env) {e : Expr} {o : Option Expr} {s s' : CState}
     (hs : CSOK (.verified lim) eager env s) (he : LTm s.loops.specs d e) (h : lookupInM e s = .ok (o, s')) :
     s = s' ∧ ∀ r, o = some r → LRes (.verified lim) eager env (· = 0) e r s s ∧
-      (isOpen e = false → FinalOK (.verified lim) eager env s.loops.specs r) := by
+      (isOpen e = false ∨ isOpen r = false → FinalOK (.verified lim) eager env s.loops.specs r) := by
   unfold lookupInM at h
   replace h := run_get_bind.mp h
   split at h
   · rename_i ho
     obtain ⟨rfl, rfl⟩ := run_pure.mp h
-    exact ⟨rfl, fun r hr => ⟨⟨.refl hs, hs.loops.openWhnfC e r hr⟩, fun h => by
+    exact ⟨rfl, fun r hr => ⟨⟨.refl hs, (hs.loops.openWhnfC e r hr).1⟩, fun h => by
+      refine (hs.loops.openWhnfC e r hr).2 (h.resolve_left fun h => ?_)
       rw [ho] at h; exact nomatch h⟩⟩
   rename_i ho
   have ho : isOpen e = false := by simpa using ho
@@ -460,7 +461,7 @@ theorem whnfIn_run (henv : EnvWF env) (ih : SSimC (.verified lim) eager env r₀
     (he : LTm s.loops.specs d e)
     (h : (stepFns .verified (mkFEnv env) eager r₀ rE).whnfIn d e s = .ok (v, s')) :
     LRes (.verified lim) eager env (· = 0) e v s s' ∧
-      (e.looseBVarsBounded 0 = true → FinalOK (.verified lim) eager env s'.loops.specs v) := by
+      (isOpen e = false ∨ isOpen v = false → FinalOK (.verified lim) eager env s'.loops.specs v) := by
   rw [stepFns_whnfIn] at h
   split at h
   · rename_i heasy
@@ -475,7 +476,7 @@ theorem whnfIn_run (henv : EnvWF env) (ih : SSimC (.verified lim) eager env r₀
   | some r =>
     obtain ⟨rfl, rfl⟩ := run_pure.mp h
     obtain ⟨h₂, h₃⟩ := hm r rfl
-    exact ⟨h₂, fun hb => h₃ (isOpen_false.mpr hb)⟩
+    exact ⟨h₂, h₃⟩
   | none =>
     simp only at h
     obtain ⟨r, s₁, h₂, h⟩ := run_bind.mp h
@@ -488,7 +489,7 @@ theorem whnfIn_run (henv : EnvWF env) (ih : SSimC (.verified lim) eager env r₀
       (fun ho => hF ho hot₁) h₃
     refine ⟨.of (hr.step.trans hst) he.ok (hr.memo.val.grow hst.le) (by rw [hsp]; exact hr.le' he.ok),
       fun hb => ?_⟩
-    rw [hsp]; exact hF (isOpen_false.mpr hb) hot₁
+    rw [hsp]; exact hF hb hot₁
 
 /-- **The loops' entry points, one unfolding on.** -/
 theorem LSim.step (henv : EnvWF env) (ih : SSimC (.verified lim) eager env r₀) (il : LSim lim eager env r₀)
@@ -553,7 +554,7 @@ theorem whnfTopC_spec (ih : SSimC (.verified lim) eager env r₀) (il : LSim lim
       have hself := unspec_cold hn e
       obtain ⟨hr, hF, hfull⟩ := whnfBodyLoops_run henv ih il (H := False) hs (.inr ho) (fun h => h.elim)
         (.of_WScoped hw) h₁
-      exact ⟨e, SpecOK_WScoped hw 0, hself, hr.weaken fun _ h => .inl h, hF ho, hfull⟩
+      exact ⟨e, SpecOK_WScoped hw 0, hself, hr.weaken fun _ h => .inl h, hF (.inl ho), hfull⟩
     · rename_i hc
       have hh : Hot s₂ := by
         simp only [Bool.not_not, Array.isEmpty_iff] at hc; exact hc
@@ -570,7 +571,7 @@ theorem whnfTopC_spec (ih : SSimC (.verified lim) eager env r₀) (il : LSim lim
           fun _ => h₅, fun hn => absurd hh hn⟩
       | none =>
         obtain ⟨hr, hF, -⟩ := whnfBodyLoops_run henv ih il (H := False) hs (.inl hh) (fun h => h.elim) he' h₁
-        exact ⟨e', hok, hu, hr.weaken fun _ h => .inl h, hF hop, fun hn => absurd (hr.step.hot hh) hn⟩
+        exact ⟨e', hok, hu, hr.weaken fun _ h => .inl h, hF (.inl hop), fun hn => absurd (hr.step.hot hh) hn⟩
   obtain ⟨e', hok, hu, hr, hF, hfull⟩ := key
   obtain ⟨b, s₂, h₂, h⟩ := run_bind.mp h
   obtain ⟨rfl, rfl⟩ := run_hasSpecs.mp h₂
