@@ -472,9 +472,9 @@ theorem majorToCtor_first {r : CoreFns} {n : Name} {rules : List RecRule} {m : E
       · rfl
     · rfl
 
-/-- `whnf` of a constructor application that is no `Nat.succ x` is the term itself. -/
-theorem whnf_ctor (hE : LoopEnv env) {m : Expr} (h : isCtorApp env m = true)
-    (hs : m.isNatSuccApp = false) : whnf cfg eager env d m = .ok m := by
+/-- No operation on literals is a constructor application that is no `Nat.succ x`. -/
+theorem reduceNat_ctor (hE : LoopEnv env) {r : CoreFns} {m : Expr} (h : isCtorApp env m = true)
+    (hs : m.isNatSuccApp = false) : reduceNat cfg r env d m = .ok none := by
   unfold isCtorApp at h
   split at h
   · rename_i c us hf
@@ -482,20 +482,31 @@ theorem whnf_ctor (hE : LoopEnv env) {m : Expr} (h : isCtorApp env m = true)
     · rename_i cv nP nF T hc
       have hno : c ∉ litOpNames := fun hm => by
         obtain ⟨_, _, _, h⟩ := hE.ops c hm _ hc; exact nomatch h
-      have hred : reduceNat cfg (pureFns cfg eager env) env d m = .ok none := by
-        unfold reduceNat
-        split
-        · rename_i c' a
-          have hcc : c' = c := by simp only [getAppFn, Expr.const.injEq] at hf; exact hf.1
-          simp only [isNatSuccApp, beq_eq_false_iff_ne, ne_eq] at hs
-          simp only [litOpNames, List.mem_cons, not_or] at hno
-          rw [hcc] at hs
-          simp [hcc, hs, hno, pure, Except.pure]
-        · rename_i c' a b
-          have hcc : c' = c := by simp only [getAppFn, Expr.const.injEq] at hf; exact hf.1
-          simp only [litOpNames, List.mem_cons, not_or] at hno
-          simp [hcc, hno, pure, Except.pure]
-        · rfl
+      unfold reduceNat
+      split
+      · rename_i c' a
+        have hcc : c' = c := by simp only [getAppFn, Expr.const.injEq] at hf; exact hf.1
+        simp only [isNatSuccApp, beq_eq_false_iff_ne, ne_eq] at hs
+        simp only [litOpNames, List.mem_cons, not_or] at hno
+        rw [hcc] at hs
+        simp [hcc, hs, hno, pure, Except.pure]
+      · rename_i c' a b
+        have hcc : c' = c := by simp only [getAppFn, Expr.const.injEq] at hf; exact hf.1
+        simp only [litOpNames, List.mem_cons, not_or] at hno
+        simp [hcc, hno, pure, Except.pure]
+      · rfl
+    · exact nomatch h
+  · exact nomatch h
+
+/-- `whnf` of a constructor application that is no `Nat.succ x` is the term itself. -/
+theorem whnf_ctor (hE : LoopEnv env) {m : Expr} (h : isCtorApp env m = true)
+    (hs : m.isNatSuccApp = false) : whnf cfg eager env d m = .ok m := by
+  have hred := reduceNat_ctor (cfg := cfg) (d := d) hE (r := pureFns cfg eager env) h hs
+  unfold isCtorApp at h
+  split at h
+  · rename_i c us hf
+    split at h
+    · rename_i cv nP nF T hc
       rw [whnf_eq_bind, whnfCore_const hf (by simp [hc]), ok_bind, hred, ok_bind]
       have hu : unfoldDefinition env m = none := by unfold unfoldDefinition; rw [hf]; simp only [hc]
       rw [hu]; rfl

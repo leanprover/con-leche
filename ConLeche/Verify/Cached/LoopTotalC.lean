@@ -61,23 +61,24 @@ theorem storeChainI_ans (at' : CoreAt) (pend pendC : List Expr) (v : Expr) (s : 
       · exact ⟨_, _, rfl⟩
       · rw [ite_eq_left rfl]; exact modifyLoops_ans _ _
 
-theorem whnfCoreLookupI_ans (at' : CoreAt) (e : Expr) (s : CState) : Ans (whnfCoreLookupI at' e) s := by
+theorem whnfCoreLookupI_eq (at' : CoreAt) (e : Expr) (s : CState) :
+    ∃ o, whnfCoreLookupI at' e s = .ok (o, s) := by
   unfold whnfCoreLookupI
-  refine Ans.step (x := get) (s₁ := s) (a := s) rfl ?_
+  simp only [run_get_bind]
   split
-  · exact .pure _ _
+  · exact ⟨_, rfl⟩
   · split
     · split
-      · exact .pure _ _
-      · split <;> exact .pure _ _
-    · exact .pure _ _
+      · exact ⟨_, rfl⟩
+      · cases s.loops.coreC[e]? <;> exact ⟨_, rfl⟩
+    · exact ⟨_, rfl⟩
 
-theorem lookupInM_ans (e : Expr) (s : CState) : Ans (lookupInM e) s := by
+theorem lookupInM_eq (e : Expr) (s : CState) : ∃ o, lookupInM e s = .ok (o, s) := by
   unfold lookupInM
-  refine Ans.step (x := get) (s₁ := s) (a := s) rfl ?_
+  simp only [run_get_bind]
   split
-  · exact .pure _ _
-  · split <;> exact .pure _ _
+  · exact ⟨_, rfl⟩
+  · cases s.loops.whnfC[e]? <;> exact ⟨_, rfl⟩
 
 theorem storeInM_ans (e r : Expr) (s : CState) : Ans (storeInM e r) s := ⟨_, _, rfl⟩
 
