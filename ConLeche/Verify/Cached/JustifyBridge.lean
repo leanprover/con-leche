@@ -27,7 +27,7 @@ open ConLeche ConLeche.Semantics
 variable {allow : Bool} {pins : List NatOpPinSet}
 
 /-- **A justified record's check, run.** -/
-theorem checkRecordC_justified_run {env : Env} (henv : EnvWF env) {J : Solution} {pd : Declaration}
+theorem checkRecordC_justified_run {env : Env} (henv : EnvWF env) {J : SolutionC} {pd : Declaration}
     {cv : ConstantVal} (hj : justifiable pd = some cv) {s₀ : CState} (hres : DeclStateOK lim s₀)
     {fe' : FEnv} {s' : CState}
     (h : checkRecordC .verified allow pins (some J) (mkFEnv env) pd s₀ = .ok (fe', s')) :

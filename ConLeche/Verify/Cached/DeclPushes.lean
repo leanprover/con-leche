@@ -706,14 +706,14 @@ theorem justifiable_constants {pd : Declaration} {cv : ConstantVal}
   | _ => simp [justifiable] at h
 
 /-- **A record that offers no statement takes its own check**, solution or not. -/
-theorem checkRecordC_own (mode : CheckMode) (J : Option Solution) (fe : FEnv) {pd : Declaration}
+theorem checkRecordC_own (mode : CheckMode) (J : Option SolutionC) (fe : FEnv) {pd : Declaration}
     (h : justifiable pd = none) : checkRecordC mode allow pins J fe pd = checkDeclStepC mode allow pins fe pd := by
   unfold checkRecordC
   cases J <;> simp [h]
 
 /-- **A fact both routes yield, the record check yields**: the record's own check, and the
 justification route of a record offering a statement. -/
-theorem checkRecordC_yields (mode : CheckMode) (J : Option Solution) (fe : FEnv) (pd : Declaration)
+theorem checkRecordC_yields (mode : CheckMode) (J : Option SolutionC) (fe : FEnv) (pd : Declaration)
     {P : FEnv → Prop} (hown : Yields (checkDeclStepC mode allow pins fe pd) P)
     (hjust : ∀ J' cv, J = some J' → justifiable pd = some cv →
       Yields (checkRecordC mode allow pins J fe pd) P) :
@@ -726,7 +726,7 @@ theorem checkRecordC_yields (mode : CheckMode) (J : Option Solution) (fe : FEnv)
     | some J' => exact hjust J' cv rfl hj
 
 /-- **An accepting record check pushes what the declaration installs**, solution or not. -/
-theorem checkRecordC_pushes (mode : CheckMode) (J : Option Solution) (fe : FEnv) (pd : Declaration) :
+theorem checkRecordC_pushes (mode : CheckMode) (J : Option SolutionC) (fe : FEnv) (pd : Declaration) :
     Yields (checkRecordC mode allow pins J fe pd)
       (· = FEnv.pushDelta (declConstants pd allow) (declTables pd) fe) := by
   unfold checkRecordC
@@ -741,10 +741,10 @@ theorem checkRecordC_pushes (mode : CheckMode) (J : Option Solution) (fe : FEnv)
 /-! ## The environment of an accepted stream -/
 
 theorem installs_solutionOf (cfg : Config) (justify : Option Env) (ds : Array Declaration) :
-    cfg.installs (solutionOf justify ds) = cfg.installs justify := by
+    cfg.installs (solutionOfC justify ds) = cfg.installs justify := by
   cases justify <;> rfl
 
-theorem declsRun_env {J : Option Solution} {ds : List Declaration}
+theorem declsRun_env {J : Option SolutionC} {ds : List Declaration}
     {p q : Nat × FEnv} (h : DeclsRun cfg pins J ds p q) :
     q.2.env = streamEnv ds p.2.env (cfg.installs J) := by
   induction h with
@@ -760,7 +760,7 @@ theorem declsRun_env {J : Option Solution} {ds : List Declaration}
 /-- **An accepted stream's environment is a function of the stream**, at every configuration. -/
 theorem checkDecls_env {ds : Array Declaration} {justify : Option Env}
     {env : Env} (h : checkDeclsWith cfg pins ds justify = .ok env) :
-    env = streamEnv (sideRecords justify ds).toList (allowAxioms := cfg.installs justify) := by
+    env = streamEnv (sideRecordsC justify ds).toList (allowAxioms := cfg.installs justify) := by
   obtain ⟨n, fe, r, -, rfl⟩ := checkDecls_run cfg h
   rw [declsRun_env r, installs_solutionOf]; rfl
 

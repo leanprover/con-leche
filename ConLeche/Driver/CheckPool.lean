@@ -51,8 +51,8 @@ the check phase reads. -/
 structure Jobs (cfg : ConLeche.Cached.Config) (ds : Array Declaration) (justify : Option ConLeche.Env := none) where
   I : ConLeche.Cached.FrozenIndex
   hI : I = (ConLeche.Cached.buildIndex (cfg.installs justify) ds).freeze
-  side : Option ConLeche.Cached.Solution
-  hside : side = ConLeche.Cached.solutionOf justify ds
+  side : Option ConLeche.Cached.SolutionC
+  hside : side = ConLeche.Cached.solutionOfC justify ds
 
 /-- **The step between the read and the check**: the frozen index of the records, built here, and
 the records and the index marked PERSISTENT.  Both are read-only from here on.  The check phase runs
@@ -70,7 +70,7 @@ def Jobs.build (cfg : ConLeche.Cached.Config) (ds : Array Declaration)
     (justify : Option ConLeche.Env := none) : IO (Jobs cfg ds justify) := do
   unsafe (discard (Runtime.markPersistent ds) : BaseIO Unit)
   let J : Jobs cfg ds justify := ⟨(ConLeche.Cached.buildIndex (cfg.installs justify) ds).freeze, rfl,
-    ConLeche.Cached.solutionOf justify ds, rfl⟩
+    ConLeche.Cached.solutionOfC justify ds, rfl⟩
   unsafe (discard (Runtime.markPersistent J) : BaseIO Unit)
   return J
 

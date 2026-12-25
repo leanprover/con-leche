@@ -97,6 +97,23 @@ structure CoreConfig where
 about this one, at every limit. -/
 @[reducible] def CoreConfig.verified (lim : Nat) : CoreConfig := { mode := .verified, maxNatSize := lim }
 
+/-- **What a check depends on**, beside the input: the core's configuration, and whether
+non-standard axioms are accepted. -/
+structure CheckConfig extends CoreConfig where
+  /-- Accept every well-formed axiom, `sorryAx` among them, as an ordinary constant.  For a
+  caller that checks the axioms itself: the theorems then speak of each declaration, under the
+  condition that its axioms can hold (`IsModelWithAxioms`). -/
+  allowAxioms : Bool := false
+
+/-- **Whether a run installs the axioms its input declares.**  In a challenge, checked with a
+solution `J`, it does not: an axiom there is a hole the solution fills, and so is a `sorry`, so
+`sorryAx` stands for nothing and a use of it outside a hole declines, whatever the configuration.
+What the configuration allows are the solution's axioms. -/
+def CheckConfig.installs {α : Type} (cfg : CheckConfig) (J : Option α) : Bool :=
+  match J with
+  | none => cfg.allowAxioms
+  | some _ => false
+
 /-- Data common to all constants: name, universe parameters, type. -/
 structure ConstantVal where
   name : Name

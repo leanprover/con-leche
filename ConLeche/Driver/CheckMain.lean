@@ -438,7 +438,7 @@ def checkMainG {μ : Type → Type} [CheckerIO μ] (input : Input) (cfg : Cached
           checkDeclsIO cfg (← IO.getStderr) pace t0 tIndex tParse jobs J rfl
         verdictG modeTag parsed.size t0 decls (match verdict with
           | .ok _ => .ok ()
-          | .error e => .error e) (note := Cached.axiomNote cfg (parsed.any Cached.nonStdAxiom))
+          | .error e => .error e) (note := Cached.axiomNote cfg (parsed.any nonStdAxiom))
       | some (_, rd) =>
         -- the values no check reads, read once (task #651): a malformed one fails the run
         match ← Frontend.Olean.readOtherValues rd.roots rd.values {} decls.toList
@@ -451,7 +451,7 @@ def checkMainG {μ : Type → Type} [CheckerIO μ] (input : Input) (cfg : Cached
         -- closure's roots resolved, and what the read kept of the merge is dropped here
         verdictG modeTag parsed.size t0 decls
           (← checkClosureG cfg pace t0 tIndex tParse jobs rd.roots rd.values J)
-          (note := Cached.axiomNote cfg (parsed.any Cached.nonStdAxiom)) (uses := usedOf src)
+          (note := Cached.axiomNote cfg (parsed.any nonStdAxiom)) (uses := usedOf src)
 
 /-- **An exit 0 is the fold's accept**: the verdict's code is 0 only on an `.ok`. -/
 theorem verdictG_ok {modeTag : String} {size t0 : Nat} {decls : Array Declaration} {who note : String}

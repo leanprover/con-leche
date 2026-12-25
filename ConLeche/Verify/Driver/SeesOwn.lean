@@ -359,14 +359,14 @@ theorem blockRead_of_B {block : List ConstantInfo} {nP : Nat}
 /-- **A copy statement, the stored one's up to level names**: the same, or the stored one
 renamed. -/
 theorem sameCv_cases {cv : ConstantVal} {ci : ConstantInfo}
-    (h : Cached.sameCvUpToLevels cv ci.toConstantVal = true) :
+    (h : Cached.sameStatementC cv ci.toConstantVal = true) :
     cv = ci.toConstantVal ∨
       (ci.toConstantVal.levelParams.Nodup ∧ cv.levelParams.Nodup ∧
         ci.toConstantVal.levelParams.length = cv.levelParams.length ∧
         cv = ⟨ci.toConstantVal.name, cv.levelParams,
           ci.toConstantVal.type.instantiateLevelParams ci.toConstantVal.levelParams
             (cv.levelParams.map Level.param)⟩) := by
-  unfold Cached.sameCvUpToLevels at h
+  unfold Cached.sameStatementC at h
   split at h
   · exact .inl (ConstantVal.eq_of_beqP h)
   · simp only [Bool.and_eq_true, Cached.levelsRenaming, beq_iff_eq, decide_eq_true_eq] at h
@@ -381,7 +381,7 @@ theorem copyCheck_ok {m : Name} {ld : HeaderLoads} {ix : NameIndex} {r : Reach}
     recKey d ≠ quotSoundName ∧ recKey d ≠ sorryAxName ∧ basisNamesOk d = true ∧
     ∃ k, owner[recKey d]? = some k ∧
       ((∃ cv ci, copyStmt? d = some cv ∧ ci ∈ declConstants (r.ctx.getD k default) ∧
-          ci.toConstantVal.name = recKey d ∧ Cached.sameCvUpToLevels cv ci.toConstantVal = true) ∨
+          ci.toConstantVal.name = recKey d ∧ Cached.sameStatementC cv ci.toConstantVal = true) ∨
        (∃ cv v hint ci, d = .defnDecl cv v hint ∧ copyStmt? d = none ∧
           ci ∈ declConstants (r.ctx.getD k default) ∧ ci.toConstantVal.name = recKey d ∧
           sameDefUpToLevels (.defnInfo cv v hint) ci = true) ∨

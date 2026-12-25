@@ -461,7 +461,7 @@ theorem viewTwin {pre rest : List Declaration} {I : StreamIndex} (hI : IndexSpec
 
 /-- **Every job from position `s` on passing is an accepting run from the environment of the
 records before `s`**, position by position, where the names of those records are distinct. -/
-theorem jobs_run_from {J : Option Solution} {ds : Array Declaration} {s : Nat}
+theorem jobs_run_from {J : Option SolutionC} {ds : Array Declaration} {s : Nat}
     (hnd : NodupNames (streamEnv (ds.toList.take s) (allowAxioms := cfg.installs J)))
     (h : ∀ k (hk : k < ds.size), s ≤ k →
       recordJob cfg pins J (buildIndex (cfg.installs J) ds).freeze k ds[k] = .ok ()) :
@@ -527,10 +527,10 @@ theorem jobs_run_from {J : Option Solution} {ds : Array Declaration} {s : Nat}
 
 /-- **Every job passing is an accept of the fold**, at the environment the records denote, with
 the solution's environment `justify`, if any, the jobs' solution index, over records the fold
-checks as they are (`sideRecords`) and that pass the axioms' check. -/
+checks as they are (`sideRecordsC`) and that pass the axioms' check. -/
 theorem checkDecls_of_jobs {ds : Array Declaration} {justify : Option Env}
-    (hds : sideRecords justify ds = ds)
-    (h : ∀ k (hk : k < ds.size), recordJob cfg pins (solutionOf justify ds)
+    (hds : sideRecordsC justify ds = ds)
+    (h : ∀ k (hk : k < ds.size), recordJob cfg pins (solutionOfC justify ds)
       (buildIndex (cfg.installs justify) ds).freeze k ds[k] = .ok ())
     (hr : axiomRule cfg pins ds = .ok ()) :
     checkDeclsWith cfg pins ds justify =

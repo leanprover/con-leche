@@ -624,7 +624,7 @@ theorem checkOleansG_jobs {cfg : Cached.Config} {pace : Pace}
   exact (oleanStep_spec hgood (oleanWorker_reach hgood hseed hreach) hs).2 rfl
 
 /-- **The check phase, with a solution or none, is an accepting run of the fold over the records
-with their values in place**, read with the solution the jobs read (`solutionOf`): the index and
+with their values in place**, read with the solution the jobs read (`solutionOfC`): the index and
 the solution do not look at a theorem's value (`buildIndex_fill`, `solutionOf_fill`). -/
 theorem checkOleansG_run {cfg : Cached.Config} {pace : Pace}
     {t0 tIndex tParse jobs : Nat} {ds : Array Declaration} {justify : Option Env}
@@ -635,10 +635,10 @@ theorem checkOleansG_run {cfg : Cached.Config} {pace : Pace}
     (h : (checkOleansG cfg pace t0 tIndex tParse jobs sp values J : ModelIO _) fs hs
       (.ok (.ok ())) hs') :
     ∃ n fe, DeclsRun cfg natOpPinSets
-      (solutionOf justify (ds.map (fillDecl (fillOf sp fs values))))
+      (solutionOfC justify (ds.map (fillDecl (fillOf sp fs values))))
       (ds.map (fillDecl (fillOf sp fs values))).toList (0, mkFEnv Env.empty) (n, fe) := by
   have hfacts := checkOleansG_jobs hgood cacheOK_empty h
-  obtain ⟨fe, hrun, -, -⟩ := jobs_run_from (cfg := cfg) (pins := natOpPinSets) (J := solutionOf justify (ds.map (fillDecl (fillOf sp fs values))))
+  obtain ⟨fe, hrun, -, -⟩ := jobs_run_from (cfg := cfg) (pins := natOpPinSets) (J := solutionOfC justify (ds.map (fillDecl (fillOf sp fs values))))
     (ds := ds.map (fillDecl (fillOf sp fs values))) (s := 0)
     (by simp [NodupNames, streamEnv, Env.empty]) (fun k hk _ => by
       have hk' : k < ds.size := by simpa using hk
@@ -682,8 +682,8 @@ theorem checkClosureG_accept {cfg : Cached.Config} {pace : Pace}
   refine ⟨_, checkDecls_of_jobs (cfg := cfg) (pins := natOpPinSets) (justify := none) rfl
     (fun k hk => ?_) hr⟩
   have hk' : k < ds.size := by simpa using hk
-  rw [buildIndex_fill, Array.getElem_map, ← J.hI, show solutionOf none _ = none from rfl,
-    show (none : Option Solution) = solutionOf none ds from rfl, ← J.hside]
+  rw [buildIndex_fill, Array.getElem_map, ← J.hI, show solutionOfC none _ = none from rfl,
+    show (none : Option SolutionC) = solutionOfC none ds from rfl, ← J.hside]
   exact (hfacts k (Nat.zero_le _) hk').1 hk'
 
 /-- **An accepted `--olean` run, in the model**: every outcome of the driver's run on the import

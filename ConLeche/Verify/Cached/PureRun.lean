@@ -670,7 +670,7 @@ theorem DeclsRun.pureRun {cfg : Config} (hv : cfg.mode = .verified)
 well-formed start: each record's cached check is a pure `checkDecl` run (`checkDeclStepC_run`), or
 the justification route's axiom, whose statement takes no pinned name (`justifiable`). -/
 theorem declsRun_scoped {cfg : Config} (hv : cfg.mode = .verified)
-    {J : Option Solution} {ds : List Declaration}
+    {J : Option SolutionC} {ds : List Declaration}
     {p q : Nat × FEnv} (hrun : DeclsRun cfg pins J ds p q) :
     p.2 = mkFEnv p.2.env → EnvWF p.2.env → Scoped p.2.env → Scoped q.2.env := by
   induction hrun with

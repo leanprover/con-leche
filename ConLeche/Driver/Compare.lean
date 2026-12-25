@@ -81,11 +81,11 @@ def readHoles {μ : Type → Type} [CheckerIO μ] (sp : Roots) (values : Array M
 
 /-- **A theorem read as the hole it is** (`--olean --compare`): a theorem whose value is one of
 `holes` (`readHoles`) is the axiom of its statement, where a solution may justify it, as
-`Cached.sideRecord` reads a definition or opaque constant whose value uses `sorryAx`; a theorem at a
+`Cached.sideRecordC` reads a definition or opaque constant whose value uses `sorryAx`; a theorem at a
 built-in axiom's name keeps its own check. -/
 def holeRecord (holes : Std.HashSet Nat) : Declaration → Declaration
   | d@(.thmDecl cv (.bvar code)) =>
-    if !Cached.builtinAxiomName cv.name && holes.contains code then .axiomDecl cv else d
+    if !builtinAxiomName cv.name && holes.contains code then .axiomDecl cv else d
   | d => d
 
 /-! ## The run -/
@@ -153,10 +153,10 @@ def readFailed {μ : Type → Type} [CheckerIO μ] (modeTag label : String) :
 /-- **The challenge's records as its check reads them**: its prepared records, every theorem
 whose value is one of `holes` the axiom of its statement (`holeRecord`), and with the solution's
 environment `envS` every definition and opaque constant whose value uses `sorryAx` too
-(`Cached.sideRecords`). -/
+(`Cached.sideRecordsC`). -/
 def chalRecords (envS : Env) (holes : Std.HashSet Nat) (recs : Array Declaration) :
     Array Declaration :=
-  Cached.sideRecords (some envS) (recs.map (holeRecord holes))
+  Cached.sideRecordsC (some envS) (recs.map (holeRecord holes))
 
 /-- **The compared run** (see the module docstring). -/
 def compareG {μ : Type → Type} [CheckerIO μ] (r : CmpReq) (cfg : Cached.Config)
@@ -240,9 +240,9 @@ def compareG {μ : Type → Type} [CheckerIO μ] (r : CmpReq) (cfg : Cached.Conf
   | .ok () =>
     -- the justified records, labelled as the challenge declares them
     let holes := recsC₀.filter fun d =>
-      (Cached.justifiable (Cached.sideRecord (holeRecord holeCodes d))).isSome
+      (justifiable (Cached.sideRecordC (holeRecord holeCodes d))).isSome
     -- the axioms no solution justifies: the solution's own
-    let note := Cached.axiomNote cfg (rdS.decls.any Cached.nonStdAxiom)
+    let note := Cached.axiomNote cfg (rdS.decls.any nonStdAxiom)
     outLine s!"con-leche: accepted {rdC.decls.size} declarations, {holes.size} axioms justified \
       by the solution {r.solution} ({rdS.decls.size} declarations accepted){note} ({modeTag})"
     for d in holes do

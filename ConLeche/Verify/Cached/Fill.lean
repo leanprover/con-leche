@@ -62,7 +62,7 @@ theorem recordMates_fill (ds : Array Declaration) :
 
 /-- **Nor does the solution a fold reads.** -/
 theorem solutionOf_fill (justify : Option Env) (ds : Array Declaration) :
-    solutionOf justify (ds.map (fillDecl F)) = solutionOf justify ds := by
-  simp only [solutionOf, recordMates_fill]
+    solutionOfC justify (ds.map (fillDecl F)) = solutionOfC justify ds := by
+  simp only [solutionOfC, recordMates_fill]
 
 end ConLeche.Cached

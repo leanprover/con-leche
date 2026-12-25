@@ -18,28 +18,28 @@ namespace ConLeche.Cached
 
 open ConLeche
 
-/-- **A name the two indices share**: the input's copy is the solution's (`refinesB`), with the
+/-- **A name the two indices share**: the input's copy is the solution's (`refinesC`), with the
 same projection table. -/
-@[expose] def ConeGood (J : Solution) (find : Name → Option ConstantInfo)
+@[expose] def ConeGood (J : SolutionC) (find : Name → Option ConstantInfo)
     (findT : Name → Option ProjTable) (n : Name) : Prop :=
-  ∃ ci ci', find n = some ci ∧ J.idx.find? n = some ci' ∧ refinesB ci ci' = true ∧
+  ∃ ci ci', find n = some ci ∧ J.idx.find? n = some ci' ∧ refinesC ci ci' = true ∧
     tableBeqP (findT n) (J.idx.findTable? n) = true
 
 /-- **A shared cone**: every name of `T` is shared, and what its constant follows reads only names
 of `T`. -/
-@[expose] def ConeClosed (J : Solution) (find : Name → Option ConstantInfo)
+@[expose] def ConeClosed (J : SolutionC) (find : Name → Option ConstantInfo)
     (findT : Name → Option ProjTable) (T : Name → Prop) : Prop :=
   ∀ n, T n → ConeGood J find findT n ∧
-    ∀ ci, find n = some ci → ∀ m ∈ entryNeeds J.mates findT ci, T m
+    ∀ ci, find n = some ci → ∀ m ∈ entryNeedsC J.mates findT ci, T m
 
 /-- **The walk's accept, read** (generalized over the names already compared). -/
-theorem coneGo_none_gen (J : Solution) (find : Name → Option ConstantInfo)
+theorem coneGo_none_gen (J : SolutionC) (find : Name → Option ConstantInfo)
     (findT : Name → Option ProjTable) :
     ∀ (fuel : Nat) (seen : Std.HashSet Name) (work : List Name),
       coneGo J find findT fuel seen work = none →
       ∃ T : Name → Prop, (∀ n ∈ work, seen.contains n = true ∨ T n) ∧
         ∀ n, T n → ConeGood J find findT n ∧
-          ∀ ci, find n = some ci → ∀ m ∈ entryNeeds J.mates findT ci,
+          ∀ ci, find n = some ci → ∀ m ∈ entryNeedsC J.mates findT ci,
             seen.contains m = true ∨ T m := by
   intro fuel seen work
   induction fuel, seen, work using coneGo.induct (J := J) (find := find) (findT := findT) with
@@ -110,9 +110,9 @@ theorem coneGo_none_gen (J : Solution) (find : Name → Option ConstantInfo)
 
 /-- **A justified statement**: the solution's constant of its name, the same statement up to level
 names, and a shared cone holding everything its type reads. -/
-theorem justifyWhy_cone {J : Solution} {fe : FEnv} {cv : ConstantVal}
+theorem justifyWhy_cone {J : SolutionC} {fe : FEnv} {cv : ConstantVal}
     (h : justifyWhy J fe cv = none) :
-    ∃ cS, J.idx.find? cv.name = some cS ∧ sameCvUpToLevels cv cS.toConstantVal = true ∧
+    ∃ cS, J.idx.find? cv.name = some cS ∧ sameStatementC cv cS.toConstantVal = true ∧
       ∃ T : Name → Prop, ConeClosed J fe.find? fe.findTable? T ∧
         ∀ n ∈ (needsGo {} #[] cv.type).2, T n := by
   unfold justifyWhy at h

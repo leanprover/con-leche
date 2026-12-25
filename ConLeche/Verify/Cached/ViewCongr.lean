@@ -1440,13 +1440,13 @@ theorem checkDeclStepC_twin (pins : List NatOpPinSet) {fe₁ fe₂ : FEnv} (ht :
   exact RelRun.bind_same fun _ => checkDeclC_twin pins ht pd
 
 /-- The justification reads the input's index through its lookups alone. -/
-theorem justifyWhy_congr (J : Solution) {fe₁ fe₂ : FEnv} (hfe : fe₁.find? = fe₂.find?)
+theorem justifyWhy_congr (J : SolutionC) {fe₁ fe₂ : FEnv} (hfe : fe₁.find? = fe₂.find?)
     (htb : fe₁.findTable? = fe₂.findTable?) (cv : ConstantVal) :
     justifyWhy J fe₁ cv = justifyWhy J fe₂ cv := by
   simp only [justifyWhy, hfe, htb]
 
 /-- **The record check, with a solution or not, at twin indices.** -/
-theorem checkRecordC_twin (pins : List NatOpPinSet) (J : Option Solution) {fe₁ fe₂ : FEnv}
+theorem checkRecordC_twin (pins : List NatOpPinSet) (J : Option SolutionC) {fe₁ fe₂ : FEnv}
     (ht : Twin fe₁ fe₂) (pd : Declaration) :
     RelRun (PushedFrom fe₁ fe₂) (checkRecordC mode allow pins J fe₁ pd)
       (checkRecordC mode allow pins J fe₂ pd) := by

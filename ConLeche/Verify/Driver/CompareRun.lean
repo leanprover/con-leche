@@ -15,7 +15,7 @@ denote (the solution `envS`); and the fold with `envS` as the solution has an ac
 the challenge's records as its check reads them (`chalChecked`: every hole the axiom of its
 statement, the theorems' values in place), which pass the axioms' check (`axiomRule`).  The run, not `checkDeclsWith`: a theorem the
 challenge's file does not mark as a hole is checked as a theorem whatever its value, and the
-model needs only the run (`Model.Solution.solution_envModel_run`).
+model needs only the run (`Model.SolutionC.solution_envModel_run`).
 -/
 
 public section
@@ -148,7 +148,7 @@ theorem compareG_accept {r : CmpReq} {cfg : Cached.Config} {pace : Pace}
       checkDecls cfg natOpPinSets (solChecked pre r.solRoots fs rdS)
         = .ok (streamEnv (solChecked pre r.solRoots fs rdS).toList (allowAxioms := cfg.allowAxioms)) ∧
       DeclsRun cfg natOpPinSets
-        (solutionOf (some (streamEnv (solChecked pre r.solRoots fs rdS).toList (allowAxioms := cfg.allowAxioms)))
+        (solutionOfC (some (streamEnv (solChecked pre r.solRoots fs rdS).toList (allowAxioms := cfg.allowAxioms)))
           (chalChecked pre (streamEnv (solChecked pre r.solRoots fs rdS).toList (allowAxioms := cfg.allowAxioms)) holes r.chalRoots fs rdC))
         (chalChecked pre (streamEnv (solChecked pre r.solRoots fs rdS).toList (allowAxioms := cfg.allowAxioms)) holes r.chalRoots fs
           rdC).toList (0, mkFEnv Env.empty) (n, fe) ∧

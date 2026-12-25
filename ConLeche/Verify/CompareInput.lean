@@ -19,7 +19,7 @@ with `envS` as the solution has an accepting run whose environment stores every 
 closure of `C` through `T`, or `D` where `T` names no directory (`Driver.trustedOr`, the lookup the
 challenge is read through; `Olean.closureConstants`).  Every record of the challenge's read
 stands in that run as itself, or a theorem or a hole as the axiom of its statement
-(`holeRecord`, `sideRecord`), and `StoredAs` compares a statement kind by its statement alone.
+(`holeRecord`, `sideRecordC`), and `StoredAs` compares a statement kind by its statement alone.
 
 `closureConstants_local`: the closure's constants through a search path are the same on two
 snapshots that agree below its directories, the roots safe module names.
@@ -76,10 +76,10 @@ theorem basisNamesOk_holeRecord (holes : Std.HashSet Nat) (d : Declaration) :
   · rfl
 
 theorem basisNamesOk_sideRecord (d : Declaration) :
-    basisNamesOk (sideRecord d) = basisNamesOk d := by
+    basisNamesOk (sideRecordC d) = basisNamesOk d := by
   cases d with
   | defnDecl cv v h | thmDecl cv v | opaqueDecl cv v =>
-    simp only [sideRecord]
+    simp only [sideRecordC]
     split
     · rename_i hc
       simp only [Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true] at hc
@@ -115,7 +115,7 @@ theorem chalChecked_inputStored {R : Roots} (hR : R.bare = R) {C : Name} {jobs :
     {lenient homes : Bool} {fs : FS} {rd : OleanRead} {hs hs' : HS}
     (h : (readOleansAt R #[C] none jobs pace lenient homes : ModelIO _) fs hs (.ok (.ok rd)) hs')
     {cfg : Cached.Config} {pins : List NatOpPinSet} {pre : PreludeIx}
-    {envS : Env} {holes : Std.HashSet Nat} {J : Option Solution} {n : Nat} {fe : FEnv}
+    {envS : Env} {holes : Std.HashSet Nat} {J : Option SolutionC} {n : Nat} {fe : FEnv}
     (run : DeclsRun cfg pins J (Driver.chalChecked pre envS holes R fs rd).toList
       (0, mkFEnv Env.empty) (n, fe)) :
     RecordsStored (closureConstants R fs #[C]) fe.env := by
@@ -123,7 +123,7 @@ theorem chalChecked_inputStored {R : Roots} (hR : R.bare = R) {C : Name} {jobs :
     intro F d; cases d <;> rfl
   refine inputStored_of hR h (pre := pre) (used := Driver.usedOf (some (R.path, rd)))
     (g := fun d => fillDecl (Driver.fillOf R fs rd.values)
-      (sideRecord (Driver.holeRecord holes d)))
+      (sideRecordC (Driver.holeRecord holes d)))
     (declsRun_recordsStored run) (fun d hd => ?_) (declsRun_basisNamesOk run) (fun d => ?_)
     (fun d => ?_)
   · exact Array.mem_toList_iff.mpr
@@ -187,7 +187,7 @@ theorem Driver.runArgs_compare_stored {T D c s : String} {C S : Name} {fs : FS} 
       "--search-path=" ++ D, "--", c, s] : ModelIO _) fs hs (.ok 0) hs') :
     ∃ (dsS : Array Declaration) (envS : Env) (rs : Array Declaration) (n : Nat) (fe : FEnv),
       checkDecls {} natOpPinSets dsS = .ok envS ∧
-      DeclsRun {} natOpPinSets (solutionOf (some envS) rs) rs.toList
+      DeclsRun {} natOpPinSets (solutionOfC (some envS) rs) rs.toList
         (0, mkFEnv Env.empty) (n, fe) ∧
       RecordsStored (closureConstants
         (Driver.trustedOr (Driver.searchPathOf T) (Driver.searchPathOf D)) fs #[C]) fe.env ∧
