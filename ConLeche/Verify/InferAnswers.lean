@@ -30,7 +30,7 @@ where the walk of `t` over those does. -/
     ∀ args, Walks G d t [] args → Walks G d th [] (e.getAppArgs ++ args)
 
 section
-variable {G : CoreFns} {env : Env} {d : Nat}
+variable {cfg : CoreConfig} {G : CoreFns} {env : Env} {d : Nat}
 
 private theorem bind_ok {α β : Type} {x : CheckM α} {f : α → CheckM β} {b : β}
     (h : (x >>= f) = .ok b) : ∃ a, x = .ok a ∧ f a = .ok b := by
@@ -78,7 +78,7 @@ theorem inferSpine_inst (hpi : PiWhnf G) : ∀ (args : List Expr) (t : Expr) (ac
 answers at the function are of that kind. -/
 theorem infers_app (hpi : PiWhnf G) {G' : CoreFns} (hle : G' ⊑ G)
     (hG' : ∀ {d e t}, G'.infer d e = .ok t → Infers G d e t) {f a t : Expr}
-    (h : inferBody G' env d (.app f a) = .ok t) : Infers G d (.app f a) t := by
+    (h : inferBody cfg G' env d (.app f a) = .ok t) : Infers G d (.app f a) t := by
   simp only [inferBody] at h
   obtain ⟨tf, hf, h⟩ := bind_ok h
   obtain ⟨w, hw, h⟩ := bind_ok h
@@ -161,7 +161,7 @@ private theorem inferPisLeaf_ok {m : Nat} {e ty : Expr} (he : G.infer m e = .ok 
 /-- **Where `infer`'s body answers, so does the λ-loop.** -/
 theorem lamsAnswer_of_body {G' : CoreFns} (hle : G' ⊑ G)
     (hG' : ∀ {m e t}, G'.infer m e = .ok t → LamsAnswer G m e) {m : Nat} {e ty : Expr}
-    (he : G.infer m e = .ok ty) {ty' : Expr} (h : inferBody G' env m e = .ok ty') :
+    (he : G.infer m e = .ok ty) {ty' : Expr} (h : inferBody cfg G' env m e = .ok ty') :
     LamsAnswer G m e := by
   intro d k fuel t fvs stk hm ht
   cases fuel with
@@ -190,7 +190,7 @@ theorem lamsAnswer_of_body {G' : CoreFns} (hle : G' ⊑ G)
 /-- **Where `infer`'s body answers, so does the ∀-loop.** -/
 theorem pisAnswer_of_body {G' : CoreFns} (hle : G' ⊑ G)
     (hG' : ∀ {m e t}, G'.infer m e = .ok t → PisAnswer G m e t) {m : Nat} {e ty : Expr}
-    (he : G.infer m e = .ok ty) (h : inferBody G' env m e = .ok ty) : PisAnswer G m e ty := by
+    (he : G.infer m e = .ok ty) (h : inferBody cfg G' env m e = .ok ty) : PisAnswer G m e ty := by
   intro ⟨v, hv⟩ d k fuel t fvs stk hm ht
   cases fuel with
   | zero => exact inferPisLeaf_ok he hv hm ht

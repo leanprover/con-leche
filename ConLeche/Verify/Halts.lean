@@ -21,40 +21,40 @@ open Expr
 open Lean.Order
 
 /-- The loop's steps from `e` come to an end. -/
-inductive Halts (G : CoreFns) (env : Env) (c : Bool) (d : Nat) : Expr → Prop
-  | done {e v : Expr} (h : whnfCoreStepW .verified G env c d e = .ok (.done v)) :
-      Halts G env c d e
-  | cont {e e' : Expr} (h : whnfCoreStepW .verified G env c d e = .ok (.cont e'))
-      (h' : Halts G env c d e') : Halts G env c d e
+inductive Halts (cfg : CoreConfig) (G : CoreFns) (env : Env) (c : Bool) (d : Nat) : Expr → Prop
+  | done {e v : Expr} (h : whnfCoreStepW cfg G env c d e = .ok (.done v)) :
+      Halts cfg G env c d e
+  | cont {e e' : Expr} (h : whnfCoreStepW cfg G env c d e = .ok (.cont e'))
+      (h' : Halts cfg G env c d e') : Halts cfg G env c d e
 
 /-- The loop halts after this step. -/
-@[expose] def StepHalts (G : CoreFns) (env : Env) (c : Bool) (d : Nat) : WhnfStep → Prop
+@[expose] def StepHalts (cfg : CoreConfig) (G : CoreFns) (env : Env) (c : Bool) (d : Nat) : WhnfStep → Prop
   | .done _ => True
-  | .cont e => Halts G env c d e
+  | .cont e => Halts cfg G env c d e
 
 /-- **A head normal form**, as `whnfCore` builds one: an application's function is one, and its ι
 step does not fire; nor does a projection. -/
-inductive HeadNF (G : CoreFns) (env : Env) (c : Bool) (d : Nat) : Expr → Prop
-  | sort (u) : HeadNF G env c d (.sort u)
-  | fvar (i ty) : HeadNF G env c d (.fvar i ty)
-  | forallE (ty b) : HeadNF G env c d (.forallE ty b)
-  | lam (ty b) : HeadNF G env c d (.lam ty b)
-  | const (n us) : HeadNF G env c d (.const n us)
-  | lit (l) : HeadNF G env c d (.lit l)
-  | app {f a : Expr} (hf : HeadNF G env c d f) (hl : ∀ ty b, f ≠ .lam ty b)
-      (hi : iotaRec .verified G env d (.app f a) = .ok none) : HeadNF G env c d (.app f a)
+inductive HeadNF (cfg : CoreConfig) (G : CoreFns) (env : Env) (c : Bool) (d : Nat) : Expr → Prop
+  | sort (u) : HeadNF cfg G env c d (.sort u)
+  | fvar (i ty) : HeadNF cfg G env c d (.fvar i ty)
+  | forallE (ty b) : HeadNF cfg G env c d (.forallE ty b)
+  | lam (ty b) : HeadNF cfg G env c d (.lam ty b)
+  | const (n us) : HeadNF cfg G env c d (.const n us)
+  | lit (l) : HeadNF cfg G env c d (.lit l)
+  | app {f a : Expr} (hf : HeadNF cfg G env c d f) (hl : ∀ ty b, f ≠ .lam ty b)
+      (hi : iotaRec cfg G env d (.app f a) = .ok none) : HeadNF cfg G env c d (.app f a)
   | proj {sn : Name} {i : Nat} {pe w : Expr}
       (hw : (if c then G.whnfCore true d pe else G.whnf d pe) = .ok w)
-      (hr : reduceProjCore .verified env sn i w = none) : HeadNF G env c d (.proj sn i pe)
+      (hr : reduceProjCore cfg env sn i w = none) : HeadNF cfg G env c d (.proj sn i pe)
 
 /-- `e` reaches the head normal form `v`: whatever the arguments, the loop halts on `e` applied to
 them where it halts on `v` applied to them. -/
-structure Reaches (G : CoreFns) (env : Env) (c : Bool) (d : Nat) (e v : Expr) : Prop where
-  nf : HeadNF G env c d v
-  halts : ∀ args, Halts G env c d (mkAppN v args) → Halts G env c d (mkAppN e args)
+structure Reaches (cfg : CoreConfig) (G : CoreFns) (env : Env) (c : Bool) (d : Nat) (e v : Expr) : Prop where
+  nf : HeadNF cfg G env c d v
+  halts : ∀ args, Halts cfg G env c d (mkAppN v args) → Halts cfg G env c d (mkAppN e args)
 
 section
-variable {G : CoreFns} {env : Env} {c : Bool} {d : Nat}
+variable {cfg : CoreConfig} {G : CoreFns} {env : Env} {c : Bool} {d : Nat}
 
 private theorem bind_ok {α β : Type} {x : CheckM α} {f : α → CheckM β} {b : β}
     (h : (x >>= f) = .ok b) : ∃ a, x = .ok a ∧ f a = .ok b := by
@@ -66,14 +66,14 @@ private theorem ok_bind {α β : Type} (a : α) (f : α → CheckM β) :
     ((Except.ok a : CheckM α) >>= f) = f a := rfl
 
 theorem Halts.of_step {e : Expr} {st : WhnfStep}
-    (h : whnfCoreStepW .verified G env c d e = .ok st) (hs : StepHalts G env c d st) :
-    Halts G env c d e := by
+    (h : whnfCoreStepW cfg G env c d e = .ok st) (hs : StepHalts cfg G env c d st) :
+    Halts cfg G env c d e := by
   cases st with
   | done v => exact .done h
   | cont e' => exact .cont h hs
 
-theorem Halts.step {e : Expr} (h : Halts G env c d e) :
-    ∃ st, whnfCoreStepW .verified G env c d e = .ok st ∧ StepHalts G env c d st := by
+theorem Halts.step {e : Expr} (h : Halts cfg G env c d e) :
+    ∃ st, whnfCoreStepW cfg G env c d e = .ok st ∧ StepHalts cfg G env c d st := by
   cases h with
   | done h => exact ⟨_, h, trivial⟩
   | cont h h' => exact ⟨_, h, h'⟩
@@ -88,28 +88,28 @@ private theorem idMono : monotone (fun r : CoreFns => r) := fun _ _ h => h
 
 /-- What the argument asks of the record: its answers are the pure core's, and `whnfCore` answers
 where the loop halts. -/
-structure HaltsRec (G : CoreFns) (eager : Bool) (env : Env) : Prop where
-  le : G ⊑ pureFns .verified eager env
-  core : ∀ {c d e}, Halts G env c d e → ∃ v, G.whnfCore c d e = .ok v
+structure HaltsRec (cfg : CoreConfig) (G : CoreFns) (eager : Bool) (env : Env) : Prop where
+  le : G ⊑ pureFns cfg eager env
+  core : ∀ {c d e}, Halts cfg G env c d e → ∃ v, G.whnfCore c d e = .ok v
 
 variable {eager : Bool}
 
-theorem HaltsRec.val (hG : HaltsRec G eager env) {e v : Expr} (h : G.whnfCore c d e = .ok v) :
-    whnfCore .verified eager env d e c = .ok v :=
+theorem HaltsRec.val (hG : HaltsRec cfg G eager env) {e v : Expr} (h : G.whnfCore c d e = .ok v) :
+    whnfCore cfg eager env d e c = .ok v :=
   ok_of_le (CoreFns.monotone_whnfCore_app _ idMono c d e _ _ hG.le) h
 
-theorem HaltsRec.whnfVal (hG : HaltsRec G eager env) {e v : Expr} (h : G.whnf d e = .ok v) :
-    whnf .verified eager env d e = .ok v :=
+theorem HaltsRec.whnfVal (hG : HaltsRec cfg G eager env) {e v : Expr} (h : G.whnf d e = .ok v) :
+    whnf cfg eager env d e = .ok v :=
   ok_of_le (CoreFns.monotone_whnf_app _ idMono d e _ _ hG.le) h
 
-theorem HaltsRec.iotaVal (hG : HaltsRec G eager env) {e : Expr} {o : Option Expr}
-    (h : iotaRec .verified G env d e = .ok o) :
-    iotaRec .verified (pureFns .verified eager env) env d e = .ok o :=
-  ok_of_le (iotaRec.record_monotone _ .verified _ idMono env d e _ _ hG.le) h
+theorem HaltsRec.iotaVal (hG : HaltsRec cfg G eager env) {e : Expr} {o : Option Expr}
+    (h : iotaRec cfg G env d e = .ok o) :
+    iotaRec cfg (pureFns cfg eager env) env d e = .ok o :=
+  ok_of_le (iotaRec.record_monotone _ cfg _ idMono env d e _ _ hG.le) h
 
 /-- A head normal form is its own `whnfCore`. -/
-theorem HeadNF.self (hG : HaltsRec G eager env) {v : Expr} (h : HeadNF G env c d v) :
-    whnfCore .verified eager env d v c = .ok v := by
+theorem HeadNF.self (hG : HaltsRec cfg G eager env) {v : Expr} (h : HeadNF cfg G env c d v) :
+    whnfCore cfg eager env d v c = .ok v := by
   induction h with
   | @app f a hf hl hi ih =>
     rw [whnfCore_unfold, whnfCoreBody_app, whnfCore_def, ih, ok_bind]
@@ -131,29 +131,29 @@ theorem HeadNF.self (hG : HaltsRec G eager env) {v : Expr} (h : HeadNF G env c d
   | _ => rw [whnfCore_unfold]; rfl
 
 private theorem stepW_proj (sn : Name) (i : Nat) (pe : Expr) :
-    whnfCoreStepW .verified G env c d (.proj sn i pe) =
+    whnfCoreStepW cfg G env c d (.proj sn i pe) =
       (if c then G.whnfCore true d pe else G.whnf d pe) >>= fun w =>
-        match reduceProjCore .verified env sn i w with
+        match reduceProjCore cfg env sn i w with
         | some m => pure (.cont m)
         | none => pure (.done (.proj sn i pe)) := by
   cases c <;> rfl
 
 private theorem body_proj (sn : Name) (i : Nat) (pe : Expr) :
-    whnfCoreBody .verified G env c d (.proj sn i pe) =
+    whnfCoreBody cfg G env c d (.proj sn i pe) =
       (if c then G.whnfCore true d pe else G.whnf d pe) >>= fun w =>
-        match reduceProjCore .verified env sn i w with
+        match reduceProjCore cfg env sn i w with
         | some m => G.whnfCore c d m
         | none => pure (.proj sn i pe) := by
   cases c <;> rfl
 
 /-- The head of a head normal form, on which the loop stops at once. -/
-theorem HeadNF.head {v : Expr} (h : HeadNF G env c d v) :
-    Halts G env c d v.getAppFn ∧ HeadNF G env c d v.getAppFn := by
+theorem HeadNF.head {v : Expr} (h : HeadNF cfg G env c d v) :
+    Halts cfg G env c d v.getAppFn ∧ HeadNF cfg G env c d v.getAppFn := by
   induction h with
   | app hf hl hi ih => exact ih
   | @proj sn i pe w hw hr =>
     refine ⟨.done (v := .proj sn i pe) ?_, .proj hw hr⟩
-    show whnfCoreStepW .verified G env c d (.proj sn i pe) = _
+    show whnfCoreStepW cfg G env c d (.proj sn i pe) = _
     rw [stepW_proj, hw, ok_bind, hr]; rfl
   | sort => exact ⟨.done rfl, .sort _⟩
   | fvar => exact ⟨.done rfl, .fvar _ _⟩
@@ -162,7 +162,7 @@ theorem HeadNF.head {v : Expr} (h : HeadNF G env c d v) :
   | const => exact ⟨.done rfl, .const _ _⟩
   | lit => exact ⟨.done rfl, .lit _⟩
 
-theorem HeadNF.headVal (hG : HaltsRec G eager env) {v : Expr} (h : HeadNF G env c d v) :
+theorem HeadNF.headVal (hG : HaltsRec cfg G eager env) {v : Expr} (h : HeadNF cfg G env c d v) :
     G.whnfCore c d v.getAppFn = .ok v.getAppFn := by
   obtain ⟨w, hw⟩ := hG.core h.head.1
   have := hG.val hw
@@ -171,8 +171,8 @@ theorem HeadNF.headVal (hG : HaltsRec G eager env) {v : Expr} (h : HeadNF G env 
   exact hw
 
 /-- The spine loop passes over a head normal form's own arguments. -/
-theorem HeadNF.whnfAppW {v : Expr} (h : HeadNF G env c d v) (args : List Expr) :
-    whnfAppW .verified G env d v.getAppFn (v.getAppArgs ++ args) = whnfAppW .verified G env d v args := by
+theorem HeadNF.whnfAppW {v : Expr} (h : HeadNF cfg G env c d v) (args : List Expr) :
+    whnfAppW cfg G env d v.getAppFn (v.getAppArgs ++ args) = whnfAppW cfg G env d v args := by
   induction h generalizing args with
   | @app f a hf hl hi ih =>
     rw [getAppFn, getAppArgs, List.append_assoc, ih, List.singleton_append,
@@ -181,8 +181,8 @@ theorem HeadNF.whnfAppW {v : Expr} (h : HeadNF G env c d v) (args : List Expr) :
 
 private theorem stepW_mkAppN {h : Expr} (hh : h.getAppFn = h ∧ h.getAppArgs = []) {args : List Expr}
     (ha : args ≠ []) :
-    whnfCoreStepW .verified G env c d (mkAppN h args) =
-      G.whnfCore c d h >>= fun v => ConLeche.whnfAppW .verified G env d v args := by
+    whnfCoreStepW cfg G env c d (mkAppN h args) =
+      G.whnfCore c d h >>= fun v => ConLeche.whnfAppW cfg G env d v args := by
   have h1 : (mkAppN h args).getAppFn = h := by rw [getAppFn_mkAppN, hh.1]
   have h2 : (mkAppN h args).getAppArgs = args := by rw [getAppArgs_mkAppN, hh.2]; rfl
   cases hm : mkAppN h args with
@@ -192,22 +192,22 @@ private theorem stepW_mkAppN {h : Expr} (hh : h.getAppFn = h ∧ h.getAppArgs = 
     exact absurd h2.symm ha
 
 /-- The step on a head normal form applied to arguments is the spine loop at it. -/
-theorem HeadNF.step (hG : HaltsRec G eager env) {v : Expr} (h : HeadNF G env c d v)
+theorem HeadNF.step (hG : HaltsRec cfg G eager env) {v : Expr} (h : HeadNF cfg G env c d v)
     {args : List Expr} (ha : args ≠ []) :
-    whnfCoreStepW .verified G env c d (mkAppN v args) = ConLeche.whnfAppW .verified G env d v args := by
+    whnfCoreStepW cfg G env c d (mkAppN v args) = ConLeche.whnfAppW cfg G env d v args := by
   have hne : v.getAppArgs ++ args ≠ [] := by simp [ha]
   have hh : v.getAppFn.getAppFn = v.getAppFn ∧ v.getAppFn.getAppArgs = [] := by
     clear hG h hne
     induction v with
     | app f a ih _ => exact ih
     | _ => exact ⟨rfl, rfl⟩
-  have := stepW_mkAppN (G := G) (env := env) (c := c) (d := d) hh hne
+  have := stepW_mkAppN (cfg := cfg) (G := G) (env := env) (c := c) (d := d) hh hne
   rw [Expr.mkAppN_append, mkAppN_getApp, h.headVal hG, ok_bind, h.whnfAppW] at this
   exact this
 
 /-- A head normal form: the loop halts. -/
-theorem HeadNF.halts (hG : HaltsRec G eager env) {v : Expr} (h : HeadNF G env c d v) :
-    Halts G env c d v := by
+theorem HeadNF.halts (hG : HaltsRec cfg G eager env) {v : Expr} (h : HeadNF cfg G env c d v) :
+    Halts cfg G env c d v := by
   cases h with
   | @app f a hf hl hi =>
     have := hf.step hG (args := [a]) (by simp)
@@ -218,13 +218,13 @@ theorem HeadNF.halts (hG : HaltsRec G eager env) {v : Expr} (h : HeadNF G env c 
 
 /-! ### β -/
 
-private theorem lam_step (hG : HaltsRec G eager env) (ty body a : Expr) (rest : List Expr) :
-    whnfCoreStepW .verified G env c d (mkAppN (.lam ty body) (a :: rest)) =
-      betaPeelW .verified G env d body [a] rest := by
+private theorem lam_step (hG : HaltsRec cfg G eager env) (ty body a : Expr) (rest : List Expr) :
+    whnfCoreStepW cfg G env c d (mkAppN (.lam ty body) (a :: rest)) =
+      betaPeelW cfg G env d body [a] rest := by
   rw [(HeadNF.lam ty body).step hG (by simp), whnfAppW_lam]
 
 private theorem betaPeelW_cont (t : Expr) (acc args : List Expr) :
-    ∃ x, betaPeelW .verified G env d t acc args = .ok (.cont x) := by
+    ∃ x, betaPeelW cfg G env d t acc args = .ok (.cont x) := by
   induction args generalizing t acc with
   | nil => exact ⟨_, betaPeelW_nil ..⟩
   | cons a args ih =>
@@ -234,9 +234,9 @@ private theorem betaPeelW_cont (t : Expr) (acc args : List Expr) :
     · exact ⟨_, betaPeelW_ne_lam _ _ _ (fun ty b h => hl ⟨ty, b, h⟩) ..⟩
 
 /-- The bulk β step and the steps binder by binder halt alike. -/
-private theorem beta_iff (hG : HaltsRec G eager env) : ∀ (args : List Expr) (t : Expr)
-    (acc : List Expr) (x : Expr), betaPeelW .verified G env d t acc args = .ok (.cont x) →
-    (Halts G env c d (mkAppN (t.instantiateList acc) args) ↔ Halts G env c d x)
+private theorem beta_iff (hG : HaltsRec cfg G eager env) : ∀ (args : List Expr) (t : Expr)
+    (acc : List Expr) (x : Expr), betaPeelW cfg G env d t acc args = .ok (.cont x) →
+    (Halts cfg G env c d (mkAppN (t.instantiateList acc) args) ↔ Halts cfg G env c d x)
   | [], t, acc, x, h => by
     rw [betaPeelW_nil] at h
     cases h; exact Iff.rfl
@@ -257,9 +257,9 @@ private theorem beta_iff (hG : HaltsRec G eager env) : ∀ (args : List Expr) (t
     · rw [betaPeelW_ne_lam _ _ _ (fun ty b h => hl ⟨ty, b, h⟩)] at h
       cases h; exact Iff.rfl
 
-theorem Halts.beta (hG : HaltsRec G eager env) {ty body a : Expr} {args : List Expr}
-    (h : Halts G env c d (mkAppN (body.instantiate1 a) args)) :
-    Halts G env c d (mkAppN (.lam ty body) (a :: args)) := by
+theorem Halts.beta (hG : HaltsRec cfg G eager env) {ty body a : Expr} {args : List Expr}
+    (h : Halts cfg G env c d (mkAppN (body.instantiate1 a) args)) :
+    Halts cfg G env c d (mkAppN (.lam ty body) (a :: args)) := by
   obtain ⟨x, hx⟩ := betaPeelW_cont (G := G) (env := env) (d := d) body [a] args
   refine .cont ((lam_step hG ..).trans hx) ((beta_iff hG args body [a] x hx).mp ?_)
   rw [instList_single]; exact h
@@ -267,10 +267,10 @@ theorem Halts.beta (hG : HaltsRec G eager env) {ty body a : Expr} {args : List E
 /-! ### The body -/
 
 /-- A head that is no application, applied to arguments. -/
-private theorem Halts.of_head (hG : HaltsRec G eager env) {e v : Expr}
-    (he : e.getAppFn = e ∧ e.getAppArgs = []) (hv : whnfCore .verified eager env d e c = .ok v)
-    (hnf : HeadNF G env c d v) (hh : Halts G env c d e) {args : List Expr}
-    (h : Halts G env c d (mkAppN v args)) : Halts G env c d (mkAppN e args) := by
+private theorem Halts.of_head (hG : HaltsRec cfg G eager env) {e v : Expr}
+    (he : e.getAppFn = e ∧ e.getAppArgs = []) (hv : whnfCore cfg eager env d e c = .ok v)
+    (hnf : HeadNF cfg G env c d v) (hh : Halts cfg G env c d e) {args : List Expr}
+    (h : Halts cfg G env c d (mkAppN v args)) : Halts cfg G env c d (mkAppN e args) := by
   by_cases ha : args = []
   · subst ha; exact hh
   obtain ⟨w, hw⟩ := hG.core hh
@@ -282,12 +282,12 @@ private theorem Halts.of_head (hG : HaltsRec G eager env) {e v : Expr}
 
 /-- **Where `whnfCore`'s body answers, its term reaches the answer**, if the record's `whnfCore`
 answers do. -/
-theorem reaches_of_body (hG : HaltsRec G eager env) {G' : CoreFns} (hle : G' ⊑ G)
-    (hG' : ∀ {c d e v}, G'.whnfCore c d e = .ok v → Reaches G env c d e v) {e v : Expr}
-    (h : whnfCoreBody .verified G' env c d e = .ok v) : Reaches G env c d e v := by
-  have hval : whnfCore .verified eager env d e c = .ok v := by
+theorem reaches_of_body (hG : HaltsRec cfg G eager env) {G' : CoreFns} (hle : G' ⊑ G)
+    (hG' : ∀ {c d e v}, G'.whnfCore c d e = .ok v → Reaches cfg G env c d e v) {e v : Expr}
+    (h : whnfCoreBody cfg G' env c d e = .ok v) : Reaches cfg G env c d e v := by
+  have hval : whnfCore cfg eager env d e c = .ok v := by
     rw [whnfCore_unfold]
-    exact ok_of_le (whnfCoreBody.record_monotone _ .verified _ idMono env c d e _ _
+    exact ok_of_le (whnfCoreBody.record_monotone _ cfg _ idMono env c d e _ _
       (PartialOrder.rel_trans hle hG.le)) h
   cases e with
   | bvar => exact nomatch h
@@ -302,8 +302,8 @@ theorem reaches_of_body (hG : HaltsRec G eager env) {G' : CoreFns} (hle : G' ⊑
     · rename_i hl
       have hl : ∀ ty b, f' ≠ .lam ty b := hl
       obtain ⟨o, ho, h⟩ := bind_ok h
-      have hio : iotaRec .verified G env d (.app f' a) = .ok o :=
-        ok_of_le (iotaRec.record_monotone _ .verified _ idMono env d _ _ _ hle) ho
+      have hio : iotaRec cfg G env d (.app f' a) = .ok o :=
+        ok_of_le (iotaRec.record_monotone _ cfg _ idMono env d _ _ _ hle) ho
       cases o with
       | some e'' =>
         have hb := hG' h
@@ -323,7 +323,7 @@ theorem reaches_of_body (hG : HaltsRec G eager env) {G' : CoreFns} (hle : G' ⊑
       cases c with
       | true => exact ok_of_le (CoreFns.monotone_whnfCore_app _ idMono true d pe _ _ hle) hw
       | false => exact ok_of_le (CoreFns.monotone_whnf_app _ idMono d pe _ _ hle) hw
-    cases hr : reduceProjCore .verified env sn i w with
+    cases hr : reduceProjCore cfg env sn i w with
     | some m =>
       rw [hr] at h
       have hb := hG' (e := m) h
