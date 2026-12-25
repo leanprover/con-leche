@@ -286,8 +286,8 @@ structure MemoLe (cfg : CoreConfig) (eager : Bool) (env : Env) (S : Array SpecRe
   val : SpecOK S v 0
   le : OpenLe cfg eager env nv A (unspec S k) (unspec S v)
 
-/-- An answer `Nat.succ t` of `whnf`'s loop for a closed term, unfolded, is its own `whnf`: `t` is no
-literal. -/
+/-- An answer `Nat.succ t` of `whnf`'s loop, for a closed term or closed itself, unfolded, is its own
+`whnf`: `t` is no literal. -/
 @[expose] def FinalOK (cfg : CoreConfig) (eager : Bool) (env : Env) (S : Array SpecRec) (v : Expr) :
     Prop :=
   v.isNatSuccApp = true → ∀ d, WScoped d (unspec S v) →
@@ -329,7 +329,9 @@ structure LoopOK (cfg : CoreConfig) (eager : Bool) (env : Env) (l : LoopState) :
     k.looseBVarsBounded 0 = true ∧ MemoLe cfg eager env l.specs none (· = 0) k v ∧
       FinalOK cfg eager env l.specs v
   openCoreC : ∀ k v, l.openCoreC[k]? = some v → MemoLe cfg eager env l.specs l.natVar AnyArgs k v
-  openWhnfC : ∀ k v, l.openWhnfC[k]? = some v → MemoLe cfg eager env l.specs l.natVar (· = 0) k v
+  openWhnfC : ∀ k v, l.openWhnfC[k]? = some v →
+    MemoLe cfg eager env l.specs l.natVar (· = 0) k v ∧
+      (isOpen v = false → FinalOK cfg eager env l.specs v)
   outC : ∀ e r, l.outC[e]? = some r → SpecOK l.specs e 0 ∧ r.getD e = unspec l.specs e
   inC : ∀ e e', l.inC[e]? = some e' → SpecOK l.specs e' 0 ∧ unspec l.specs e' = e
 
@@ -394,7 +396,8 @@ theorem LoopOK.push {l : LoopState} (h : LoopOK cfg eager env l) (hE : LoopEnv e
     fun k v hk => ⟨(h.coreC k v hk).1, (h.coreC k v hk).2.grow hS⟩,
     fun k v hk => ⟨(h.whnfC k v hk).1, (h.whnfC k v hk).2.1.grow hS,
       (h.whnfC k v hk).2.2.grow hS (h.whnfC k v hk).2.1.val⟩,
-    fun k v hk => (h.openCoreC k v hk).grow hS, fun k v hk => (h.openWhnfC k v hk).grow hS,
+    fun k v hk => (h.openCoreC k v hk).grow hS, fun k v hk => ⟨(h.openWhnfC k v hk).1.grow hS, fun ho =>
+      ((h.openWhnfC k v hk).2 ho).grow hS (h.openWhnfC k v hk).1.val⟩,
     fun e r he => ?_, fun e e' he => ?_⟩
   · rw [Array.getElem?_push] at hi
     split at hi

@@ -59,7 +59,8 @@ theorem inBodyM_run {v : Option Nat} {x : CheckCM Expr} {r : Expr} {s s' : CStat
     have hle' : SpecsLe s.loops.specs s₂.loops.specs := by rw [← hs₁] at hle; exact hle
     exact hs₂.setLoops ⟨hl₂.lits, hl₂.specs, hl₂.hyps, hl₂.specIx, hl₂.projIx, hl₂.ruleC, hl₂.hotC,
       hl₂.coreC, hl₂.whnfC, fun k v h => (hl.openCoreC k v h).grow hle',
-      fun k v h => (hl.openWhnfC k v h).grow hle', hl₂.outC, hl₂.inC⟩
+      fun k v h => ⟨(hl.openWhnfC k v h).1.grow hle', fun ho =>
+        ((hl.openWhnfC k v h).2 ho).grow hle' (hl.openWhnfC k v h).1.val⟩, hl₂.outC, hl₂.inC⟩
   · rw [← hs₁] at hle; exact hle
 
 theorem markHotM_run {find? : Name → Option ConstantInfo} {e : Expr} {u : Unit} {s s' : CState}
