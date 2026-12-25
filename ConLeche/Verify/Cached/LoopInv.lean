@@ -15,7 +15,7 @@ public section
 (`OpenLe`): a specialised recursor stands for the stored recursor at its prefix (`SpecWF`), and a
 stored rule, value or memo entry reduces as the term it was made from.
 
-`OpenStep.fire` is the main lemma of the partial evaluation of loops: a redex of a specialised
+`rawFire` is the main lemma of the partial evaluation of loops: a redex of a specialised
 recursor reduces as its rule, normalised once, at the parameters and the fields.
 -/
 
@@ -124,14 +124,42 @@ theorem SpecRec.term_eq (sr : SpecRec) (as : List Expr) :
     rw [List.drop_drop, show sr.k + (sr.majorPos + 1 - sr.k) = sr.majorPos + 1 by omega]
   · rfl
 
-/-- **The firing of a normalised rule.**  `R as`, for `R` a specialised recursor and `m` what its
-major premise is prepared to at every instance, reduces as the rule stored for `m`'s constructor,
-at the parameters, the constructor's fields and the further arguments. -/
-theorem _root_.ConLeche.OpenStep.fire (henv : EnvWF env) (hE : LoopEnv env) {S : Array SpecRec} {sr : SpecRec} (hsr : SpecWF env S sr) {cv : ConstantVal}
+/-- The redex `t` fires: a step from it leads to the rule's body `raw` at the values `vals` of its `k`
+variables, applied to `rest`.  The variable `nv'` of the body, where there is one, is `Nat.succ`'s field. -/
+structure RawFire (cfg : CoreConfig) (eager : Bool) (env : Env) (nv nv' : Option Nat) (k : Nat)
+    (t raw : Expr) (vals rest : List Expr) : Prop where
+  step : OpenStep cfg eager env nv AnyArgs t (mkAppN (raw.instantiateLift vals.reverse) rest)
+  len : vals.length = k
+  rawBd : raw.looseBVarsBounded k = true
+  rawWs : ∀ d, WScoped d t → WScoped d raw
+  bd : ∀ j, t.looseBVarsBounded j = true → ∀ v ∈ vals ++ rest, v.looseBVarsBounded j = true
+  ws : ∀ d, WScoped d t → ∀ v ∈ vals ++ rest, WScoped d v
+  nat : ∀ d σ, Closing cfg eager env d nv σ → WScoped d t → t.looseBVarsBounded σ.length = true →
+    ∀ j a, nv' = some j → vals.reverse[j]? = some a → SuccField cfg eager env d (a.instantiateLift σ)
+
+/-- **The firing of a normalised rule.** -/
+theorem RawFire.fire {nv nv' : Option Nat} {k ex : Nat} {t raw w : Expr} {vals rest : List Expr}
+    (h : RawFire cfg eager env nv nv' k t raw vals rest) (hw : OpenMeets cfg eager env nv' (ex ≤ ·) raw w)
+    (hex : ex ≤ rest.length) :
+    OpenStep cfg eager env nv AnyArgs t (mkAppN (closeLams k w) (vals ++ rest)) :=
+  OpenStep.toRule (nv' := nv') (A := (ex ≤ ·)) (raw := raw) h.step
+    (by simpa using closeLams_hasLams k w 0 trivial)
+    (by
+      have := lamBody_closeLams k w 0
+      have h0 : w.lamBody 0 = w := by cases w <;> rfl
+      rw [Nat.add_zero, h0] at this
+      rwa [this])
+    h.len (closeLams_bounded _ _ 0 (by rw [Nat.zero_add]; exact hw.bd _ h.rawBd))
+    (fun d hd => ⟨h.rawWs d hd, closeLams_WScoped _ _ (hw.ws d (h.rawWs d hd))⟩)
+    h.rawBd (fun n _ => by omega) h.bd h.ws h.nat
+
+/-- **A redex of a specialised recursor.**  `R as`, for `R` a specialised recursor and `m` what its
+major premise is prepared to at every instance, fires the rule for `m`'s constructor, at the
+parameters and the constructor's fields. -/
+theorem rawFire (henv : EnvWF env) (hE : LoopEnv env) {S : Array SpecRec} {sr : SpecRec} (hsr : SpecWF env S sr) {cv : ConstantVal}
     (hc : env.find? sr.recN = some (.recInfo cv sr.mI sr.rP sr.isK sr.rules))
     {as : List Expr} (hpos : sr.majorPos < as.length) {m : Expr} {cj : Name} {usj : List Level}
-    {cvj : ConstantVal} {cnF : Nat} {T : Name} {rl : RecRule} {nv' : Option Nat} {w : Expr}
-    {ex : Nat} (hex : as.length = sr.majorPos + 1 + ex)
+    {cvj : ConstantVal} {cnF : Nat} {T : Name} {rl : RecRule} {nv' : Option Nat}
     (hprep : ∀ d σ, Closing cfg eager env d nv σ → WScoped d (sr.term as) →
       (sr.term as).looseBVarsBounded σ.length = true →
       prepareMajor cfg (pureFns cfg eager env) env d sr.recN sr.isK sr.rules
@@ -142,14 +170,12 @@ theorem _root_.ConLeche.OpenStep.fire (henv : EnvWF env) (hE : LoopEnv env) {S :
     (hmf : m.getAppFn = .const cj usj) (hcj : env.find? cj = some (.ctorInfo cvj sr.nP cnF T))
     (hrl : sr.rules.find? (fun r' => r'.ctor == cj) = some rl)
     (hml : m.getAppArgs.length = sr.nP + rl.nfields)
-    (hw : OpenMeets cfg eager env nv' (ex ≤ ·) (rawRule S sr cv.levelParams rl) w)
     (hn : ∀ d σ, Closing cfg eager env d nv σ → WScoped d (sr.term as) →
       (sr.term as).looseBVarsBounded σ.length = true → ∀ j a, nv' = some j →
       ((as.take sr.k) ++ m.getAppArgs.drop sr.nP).reverse[j]? = some a →
       SuccField cfg eager env d (a.instantiateLift σ)) :
-    OpenStep cfg eager env nv AnyArgs (sr.term as)
-      (mkAppN (closeLams (sr.k + rl.nfields) w)
-        ((as.take sr.k ++ m.getAppArgs.drop sr.nP) ++ as.drop (sr.majorPos + 1))) := by
+    RawFire cfg eager env nv nv' (sr.k + rl.nfields) (sr.term as) (rawRule S sr cv.levelParams rl)
+      (as.take sr.k ++ m.getAppArgs.drop sr.nP) (as.drop (sr.majorPos + 1)) := by
   obtain ⟨cv', hc', hus, hpi⟩ := hsr.stored
   obtain rfl : cv' = cv := by rw [hc] at hc'; injection Option.some.inj hc' with h; exact h.symm
   have hmem := List.mem_of_find?_eq_some hrl
@@ -218,16 +244,7 @@ theorem _root_.ConLeche.OpenStep.fire (henv : EnvWF env) (hE : LoopEnv env) {S :
       rcases hv with hv | rfl
       · exact hp v hv
       · rw [hsr.out, bounded_mkAppN_iff]; exact ⟨rfl, hp⟩
-  have hwb := hw.bd _ hrawb
-  refine OpenStep.toRule (nv' := nv') (A := (ex ≤ ·)) (raw := rawRule S sr cv'.levelParams rl) ?_
-    (by simpa using closeLams_hasLams (sr.k + rl.nfields) w 0 trivial)
-    (by
-      have := lamBody_closeLams (sr.k + rl.nfields) w 0
-      have h0 : w.lamBody 0 = w := by cases w <;> rfl
-      rw [Nat.add_zero, h0] at this
-      rwa [this])
-    (by rw [List.length_append, hpsl, hFl]) (closeLams_bounded _ _ 0 (by rwa [Nat.zero_add])) ?_
-    hrawb (fun n _ => by rw [List.length_drop]; omega) ?_ ?_ hn
+  refine ⟨?_, by rw [List.length_append, hpsl, hFl], hrawb, ?_, ?_, ?_, hn⟩
   · -- the recursor's step, projected and applied
     rw [hraw]
     refine ⟨fun d hd => ?_, fun j hj => ?_, fun d σ hσ hd hj args hi _ => ?_⟩
@@ -252,15 +269,13 @@ theorem _root_.ConLeche.OpenStep.fire (henv : EnvWF env) (hE : LoopEnv env) {S :
     have hpre : ∀ a ∈ sr.pre.toList.map (unspec S), WScoped d a := fun a ha =>
       WScoped_of_instantiateLift a 0
         (he₀w d hd _ (List.mem_append_left _ (List.mem_map.mpr ⟨a, ha, rfl⟩)))
-    have hrw : WScoped d (rawRule S sr cv'.levelParams rl) := by
-      unfold rawRule
-      refine (projChain_WScoped _ _).mpr ((WScoped_instantiateLift (fun v hv => ?_) _ _).mpr
-        (WScoped.of_not_hasFvar (hr.folded_hasFvar ..)))
-      simp only [List.mem_append, List.mem_reverse, List.mem_singleton] at hv
-      rcases hv with hv | rfl
-      · exact hpre v hv
-      · rw [hsr.out]; exact WScoped_mkAppN_iff.mpr ⟨by simp [WScoped], hpre⟩
-    exact ⟨hrw, closeLams_WScoped _ _ (hw.ws d hrw)⟩
+    unfold rawRule
+    refine (projChain_WScoped _ _).mpr ((WScoped_instantiateLift (fun v hv => ?_) _ _).mpr
+      (WScoped.of_not_hasFvar (hr.folded_hasFvar ..)))
+    simp only [List.mem_append, List.mem_reverse, List.mem_singleton] at hv
+    rcases hv with hv | rfl
+    · exact hpre v hv
+    · rw [hsr.out]; exact WScoped_mkAppN_iff.mpr ⟨by simp [WScoped], hpre⟩
   · intro j hj v hv
     rcases List.mem_append.mp hv with hv | hv
     · rcases List.mem_append.mp hv with hv | hv

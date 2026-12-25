@@ -193,6 +193,19 @@ theorem Closing.inst_args {σ : List Expr} (hσ : Closing cfg eager env d nv σ)
   obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hx
   exact ⟨(WScoped_instantiateLift hσ.ws a 0).mpr (hw a ha), hσ.inst_closed (hb a ha)⟩
 
+/-- One more value: that of a λ's variable. -/
+theorem Closing.cons {σ : List Expr} (hσ : Closing cfg eager env d nv σ) {a : Expr} (haw : WScoped d a)
+    (hac : a.looseBVarsBounded 0 = true) : Closing cfg eager env d (nv.map (· + 1)) (a :: σ) := by
+  refine ⟨fun x hx => ?_, fun x hx => ?_, fun j f hj hf => ?_⟩
+  · rcases List.mem_cons.mp hx with rfl | hx
+    · exact hac
+    · exact hσ.closed x hx
+  · rcases List.mem_cons.mp hx with rfl | hx
+    · exact haw
+    · exact hσ.ws x hx
+  · obtain ⟨i, hi, rfl⟩ := Option.map_eq_some_iff.mp hj
+    exact hσ.nat i f hi (by simpa using hf)
+
 theorem InstArgs.append {as bs : List Expr} (h₁ : InstArgs d as) (h₂ : InstArgs d bs) :
     InstArgs d (as ++ bs) := fun a ha =>
   (List.mem_append.mp ha).elim (h₁ a) (h₂ a)
@@ -509,18 +522,7 @@ theorem OpenMeets.lam (ty : Expr) {b b' : Expr} {m : Nat}
       obtain ⟨haw, hac⟩ := hi a (by simp)
       simp only [WScoped] at hw
       simp only [looseBVarsBounded, Bool.and_eq_true] at hb
-      have hρ : Closing cfg eager env d (nv.map (· + 1)) (a :: σ) := by
-        refine ⟨?_, ?_, fun j f hj hf => ?_⟩
-        · intro x hx
-          rcases List.mem_cons.mp hx with rfl | hx
-          · exact hac
-          · exact hσ.closed x hx
-        · intro x hx
-          rcases List.mem_cons.mp hx with rfl | hx
-          · exact haw
-          · exact hσ.ws x hx
-        · obtain ⟨i, hi, rfl⟩ := Option.map_eq_some_iff.mp hj
-          exact hσ.nat i f hi (by simpa using hf)
+      have hρ := hσ.cons haw hac
       exact Meets.trans ⟨_, .step (.inl (adm_beta_inst hσ.closed hac ty b as)) (.refl _), .refl _⟩
         ((h.le d _ hρ hw.2 (by simpa using hb.2) as (fun x hx => hi x (by simp [hx]))
           (by simpa using ha)).expand (.step (adm_beta_inst hσ.closed hac ty b' as) (.refl _)))
