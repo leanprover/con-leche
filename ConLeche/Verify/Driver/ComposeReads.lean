@@ -140,12 +140,12 @@ theorem find?_filter_name' {l : List ConstantInfo} {t : List ProjTable} {q : Nam
 
 /-- **A name `i` reads alike from `b`**: stored by `i`'s context, agreeing, and stored by `b`. -/
 theorem readsAlike_isSome {dev : Nat → Module} {i b : Nat} {y : Name}
-    (hc : ((dev i).context.find? y).isSome = true) (ha : Agree lim dev i b y)
-    (hb : ((dev b).own.find? y).isSome = true) : ((readsAlike lim dev i b).find? y).isSome = true := by
+    (hc : ((dev i).context.find? y).isSome = true) (ha : Agree dev i b y)
+    (hb : ((dev b).own.find? y).isSome = true) : ((readsAlike dev i b).find? y).isSome = true := by
   classical
   unfold readsAlike
   rw [find?_filter_name' (t := (dev b).own.tables)
-    (q := fun n => decide (((dev i).context.find? n).isSome = true ∧ Agree lim dev i b n))]
+    (q := fun n => decide (((dev i).context.find? n).isSome = true ∧ Agree dev i b n))]
   split
   · exact hb
   · next hn => exact absurd (by simpa using And.intro hc ha) hn

@@ -36,7 +36,7 @@ variable {V : Type w} [SetTheory V] {pins : List NatOpPinSet} {hind : IndTier li
 /-- The view module `i` reads of module `b`: `b`'s own environment, exposing what `i` reads alike
 from it. -/
 @[expose] def viewOf (lim : Nat) (dev : Nat → Module) (i b : Nat) : XEnv :=
-  ((dev b).own, fun n => ((dev i).context.find? n).isSome = true ∧ Agree lim dev i b n)
+  ((dev b).own, fun n => ((dev i).context.find? n).isSome = true ∧ Agree dev i b n)
 
 variable (V pins hind) in
 /-- **A development of modules over the instance.** -/
@@ -88,7 +88,7 @@ theorem assembled_reads {dev : Nat → Module} {i : Nat} (hK : ImportOk lim pins
   by_cases h : ((dev i).context.find? n).isSome = true
   · simp only [srcOf, dite_eq_left h] at hx
     obtain rfl := Option.some.inj hx
-    show ((dev i).context.find? d).isSome = true ∧ Agree lim dev i ((dev i).src n) d
+    show ((dev i).context.find? d).isSome = true ∧ Agree dev i ((dev i).src n) d
     have hd' := hR n d h hd
     simp only [srcReads, h, ↓reduceIte] at hd'
     rw [readsAlike_find?] at hd'
@@ -111,7 +111,7 @@ theorem toDev_valid {dev : Nat → Module} {i : Nat} (hok : ∀ j ≤ i, LocalOk
   have hmem : ∀ {j b}, b < j → (b, viewOf lim dev j b) ∈ (toDev lim V pins hind dev).sources j := fun h =>
     List.mem_map.mpr ⟨_, List.mem_range.mpr h, rfl⟩
   -- an agreeing copy is stored
-  have hstored : ∀ {j b x}, Agree lim dev j b x → j ≤ i → b ≤ i →
+  have hstored : ∀ {j b x}, Agree dev j b x → j ≤ i → b ≤ i →
       ((dev j).context.find? x).isSome = true → ((dev b).own.find? x).isSome = true := by
     intro j b x h hj hb hx
     obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp hx
@@ -129,7 +129,7 @@ theorem toDev_valid {dev : Nat → Module} {i : Nat} (hok : ∀ j ≤ i, LocalOk
     obtain ⟨ciC, hciC⟩ := Option.isSome_iff_exists.mp hnC
     -- a copy whose type's names agree and resolve below the name reads the type as the part does
     have reads : ∀ b, b < i → ∀ {ty : Expr}, ty.constsResolve ((dev i).part n) = true →
-        (∀ c ∈ ty.readNames, Agree lim dev i b c) →
+        (∀ c ∈ ty.readNames, Agree dev i b c) →
         ReadsX ((dev i).part n, fun _ => True) (viewOf lim dev i b) ty := by
       intro b hb ty hres hnames c hc
       have hcP : (((dev i).part n).find? c).isSome = true :=
@@ -163,7 +163,7 @@ theorem toDev_valid {dev : Nat → Module} {i : Nat} (hok : ∀ j ≤ i, LocalOk
       -- the record's reads
       have hsrcCopy : ciC.isStmtKind = true → ∃ ciO, (dev ((dev i).src n)).own.find? n = some ciO ∧
           ciO.isStmtKind = true ∧ ciO.toConstantVal = ciC.toConstantVal ∧
-          ∀ c ∈ ciC.toConstantVal.type.readNames, Agree lim dev i ((dev i).src n) c := fun hk => by
+          ∀ c ∈ ciC.toConstantVal.type.readNames, Agree dev i ((dev i).src n) c := fun hk => by
         obtain ⟨ciO, hO, hal, -⟩ := agree_alike hok (.same rfl) (Nat.le_refl i)
           (Nat.le_of_lt hsn) hciC
         obtain ⟨e, he, hce, hnm⟩ := streamEnv_find?_some hciC

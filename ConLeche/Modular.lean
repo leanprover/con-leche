@@ -25,7 +25,7 @@ adds is what a module is for con-leche and what its checks are.
   any order) and tables, or the record's statement (`stmtOf`): a definition, theorem or opaque constant as an axiom
   of its name, level parameters and type.  An inductive group is presented as its record, so it
   reaches an importer whole.
-* **Agreement** (`Agree lim dev i b n`): module `b`'s copy of a name of `i`'s context stands for the
+* **Agreement** (`Agree dev i b n`): module `b`'s copy of a name of `i`'s context stands for the
   copy `i` reads, because `b` is the module `i` reads it from, or `b` reads it and an earlier
   module's copy agrees both with `b`'s and with `i`'s (one record, loaded through two paths), or
   both copies are proofs of one statement whose names agree: a statement of which an earlier
@@ -172,39 +172,41 @@ def Module.rank (m : Module) (n : Name) : Nat := m.ctx.findIdx fun d => (declNam
 /-- **The part of the context below a name**: the records before the one installing it. -/
 def Module.part (m : Module) (n : Name) : Env := streamEnv (m.ctx.take (m.rank n))
 
-/-- **Module `b`'s copy of `n` agrees with the one module `i` reads** (see the module docstring). -/
-inductive Agree (lim : Nat) (dev : Nat → Module) : Nat → Nat → Name → Prop
+/-- **Module `b`'s copy of `n` agrees with the one module `i` reads** (see the module docstring).
+The inference that decides it (`inferFlags`, `ConLeche/Driver/Reach.lean`) runs at the default
+limit on the size of `Nat` numerals, so `TypeIsProp` is at that limit. -/
+inductive Agree (dev : Nat → Module) : Nat → Nat → Name → Prop
   /-- `b` is the module `i` reads `n` from -/
-  | same {i b : Nat} {n : Name} : b = (dev i).src n → Agree lim dev i b n
+  | same {i b : Nat} {n : Name} : b = (dev i).src n → Agree dev i b n
   /-- `b` reads `n`, and an earlier module's copy agrees both with `b`'s and with `i`'s: one
   record, loaded through two paths -/
   | via {i b t : Nat} {n : Name} : ((dev b).context.find? n).isSome = true → t < b →
-      Agree lim dev b t n → Agree lim dev i t n → Agree lim dev i b n
+      Agree dev b t n → Agree dev i t n → Agree dev i b n
   /-- two proofs of one statement, whose names agree: `i` infers it to be a proposition over the
   part of its context below `n` -/
   | proof {i b : Nat} {n : Name} {ci ci' : ConstantInfo} :
       (dev i).context.find? n = some ci → (dev b).own.find? n = some ci' →
       ci'.toConstantVal = ci.toConstantVal → ci.isStmtKind = true → ci'.isStmtKind = true →
-      (∀ c ∈ ci.toConstantVal.type.readNames, Agree lim dev i b c) →
+      (∀ c ∈ ci.toConstantVal.type.readNames, Agree dev i b c) →
       ci.toConstantVal.type.constsResolve ((dev i).part n) = true →
-      TypeIsProp (.verified lim) ((dev i).part n) ci.toConstantVal.type → Agree lim dev i b n
+      TypeIsProp (.verified maxNatSizeDefault) ((dev i).part n) ci.toConstantVal.type → Agree dev i b n
   /-- two proofs of one statement, whose names agree: an earlier module `t` stores it as a
   theorem, whose names agree too (a theorem's type is a proposition) -/
   | thm {i b t : Nat} {n : Name} {ci ci' : ConstantInfo} {cv : ConstantVal} :
       (dev i).context.find? n = some ci → (dev b).own.find? n = some ci' →
       ci'.toConstantVal = ci.toConstantVal → ci.isStmtKind = true → ci'.isStmtKind = true →
-      (∀ c ∈ ci.toConstantVal.type.readNames, Agree lim dev i b c) →
+      (∀ c ∈ ci.toConstantVal.type.readNames, Agree dev i b c) →
       ci.toConstantVal.type.constsResolve ((dev i).part n) = true →
       t < i → (dev t).own.find? n = some (.thmInfo cv) → cv = ci.toConstantVal →
-      (∀ c ∈ ci.toConstantVal.type.readNames, Agree lim dev i t c) → Agree lim dev i b n
+      (∀ c ∈ ci.toConstantVal.type.readNames, Agree dev i t c) → Agree dev i b n
 
 open Classical in
 /-- **The part of module `b`'s own environment that module `i` reads as `b` does**: its constants
 whose names `i`'s context stores and whose copies agree with `i`'s. -/
-noncomputable def readsAlike (lim : Nat) (dev : Nat → Module) (i b : Nat) : Env :=
+noncomputable def readsAlike (dev : Nat → Module) (i b : Nat) : Env :=
   ⟨(dev b).own.consts.filter fun c =>
     decide (((dev i).context.find? c.toConstantVal.name).isSome = true ∧
-      Agree lim dev i b c.toConstantVal.name), []⟩
+      Agree dev i b c.toConstantVal.name), []⟩
 
 /-! ## The local checks -/
 
@@ -224,7 +226,7 @@ structure ImportOk (lim : Nat) (pins : List NatOpPinSet) (dev : Nat → Module) 
   one_src : ∀ d ∈ (dev i).ctx, ∀ n ∈ declNames d, ∀ n' ∈ declNames d,
     (dev i).src n = (dev i).src n'
   /-- what a context record reads is stored in the context, and agrees with its source's copy -/
-  reads : ∀ d ∈ (dev i).ctx, ∀ n ∈ declNames d, RecordScoped (readsAlike lim dev i ((dev i).src n)) d
+  reads : ∀ d ∈ (dev i).ctx, ∀ n ∈ declNames d, RecordScoped (readsAlike dev i ((dev i).src n)) d
   /-- a context record reads only itself and the records before it -/
   ordered : ∀ k (h : k < (dev i).ctx.length),
     RecordScoped (streamEnv ((dev i).ctx.take (k + 1))) (dev i).ctx[k]

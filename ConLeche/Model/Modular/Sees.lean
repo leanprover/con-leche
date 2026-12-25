@@ -56,7 +56,7 @@ theorem modular_posModels (V : Type w) [SetTheory V]
       (∀ j ≤ i, ∃ mp : EnvModel V (dev j).own, mp.M = base j) ∧
       (∀ j ≤ i, ∀ n, ((dev j).context.find? n).isSome = true →
         (dev j).src n ≤ i ∧ base j n = base ((dev j).src n) n) ∧
-      (∀ j ≤ i, ∀ b < j, ∀ n, ((dev j).context.find? n).isSome = true → Agree lim dev j b n →
+      (∀ j ≤ i, ∀ b < j, ∀ n, ((dev j).context.find? n).isSome = true → Agree dev j b n →
         ((dev b).own.find? n).isSome = true → base j n = base b n) := by
   classical
   obtain ⟨mm, hc⟩ := modularModels (V := V) (pins := pins) (ConLeche.Model.indTier) hok

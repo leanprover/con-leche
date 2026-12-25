@@ -513,15 +513,15 @@ reads of `u`. -/
 /-- **A route of a passed pair** (see the section docstring). -/
 @[expose] def Route (lim : Nat) (dev : Nat → Module) (i : Nat) (Pr : Nat → Name → Prop) (b : Nat) (y : Name) :
     Prop :=
-  ∃ t, (t = b ∨ ((dev b).context.find? y).isSome = true ∧ t < b ∧ Agree lim dev b t y) ∧
+  ∃ t, (t = b ∨ ((dev b).context.find? y).isSome = true ∧ t < b ∧ Agree dev b t y) ∧
     (t = (dev i).src y ∨ ProofAt dev i Pr t y)
 
 /-- **Every passed pair agrees.** -/
 theorem agree_of_routes {dev : Nat → Module} {i : Nat} {Pr : Nat → Name → Prop}
     (hr : ∀ b y, Pr b y → ((dev i).context.find? y).isSome = true → Route lim dev i Pr b y) :
-    ∀ b y, Pr b y → ((dev i).context.find? y).isSome = true → Agree lim dev i b y := by
+    ∀ b y, Pr b y → ((dev i).context.find? y).isSome = true → Agree dev i b y := by
   suffices H : ∀ r, ∀ b y, (dev i).rank y < r → Pr b y →
-      ((dev i).context.find? y).isSome = true → Agree lim dev i b y from
+      ((dev i).context.find? y).isSome = true → Agree dev i b y from
     fun b y hp hy => H _ b y (Nat.lt_succ_self _) hp hy
   intro r
   induction r with
@@ -529,10 +529,10 @@ theorem agree_of_routes {dev : Nat → Module} {i : Nat} {Pr : Nat → Name → 
   | succ r ih =>
     intro b y hlt hp hy
     obtain ⟨t, htb, hts⟩ := hr b y hp hy
-    have hit : Agree lim dev i t y := by
+    have hit : Agree dev i t y := by
       rcases hts with rfl | ⟨ci, ci', h1, h2, h3, h4, h5, h6, hres, h7⟩
       · exact .same rfl
-      · have hn : ∀ c ∈ ci.toConstantVal.type.readNames, Agree lim dev i t c := fun c hc =>
+      · have hn : ∀ c ∈ ci.toConstantVal.type.readNames, Agree dev i t c := fun c hc =>
           ih t c (by have := (h6 c hc).2.1; omega) (h6 c hc).1 (h6 c hc).2.2
         rcases h7 with h7 | ⟨u, cv, hu, h8, h9, h10⟩
         · exact .proof h1 h2 h3 h4 h5 hn hres h7

@@ -49,7 +49,7 @@ theorem checkRecordC_justified_run {env : Env} (henv : EnvWF env) {J : Solution}
   | none =>
     rw [hw] at h
     obtain ⟨u₂, s₂, hcv, h⟩ := bindC_ok h
-    obtain ⟨hs₂, hF, -⟩ := triple_iff_run.mp (checkConstantValC_spec henv hcsok) u₂ s₂ hcv
+    obtain ⟨hs₂, hF, -⟩ := triple_iff_run.mp (checkConstantValC_spec (lim := lim) henv hcsok) u₂ s₂ hcv
     obtain ⟨-, -, hrun⟩ := constantValRun_of hF
     have hb : basisNamesOk pd = true := by
       by_cases hb : basisNamesOk pd = true
@@ -59,7 +59,7 @@ theorem checkRecordC_justified_run {env : Env} (henv : EnvWF env) {J : Solution}
     simp only [hb, ↓reduceIte] at h
     obtain ⟨hfe, hst⟩ := pureC_ok h
     subst hst
-    refine ⟨hs₂.levels, ?_, rfl, hb, hrun⟩
+    refine ⟨hs₂.declState, ?_, rfl, hb, hrun⟩
     rw [← hfe, push_mkFEnv]
 
 end ConLeche.Cached
