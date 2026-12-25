@@ -237,23 +237,23 @@ environment with $t$ has no model at all.
 
   A hole is an axiom other than the built-in ones (`propext`,
   `Classical.choice`, `Quot.sound`, the compiler-trust family), or
-  #src("ConLeche/Cached/Justify.lean", 52, 61)[a definition, theorem or opaque constant whose value uses `sorry`],
+  #src("ConLeche/Kernel/Justify.lean", 37, 45)[a definition, theorem or opaque constant whose value uses `sorry`],
   read as the axiom of its statement;
-  #src("ConLeche/Cached/Justify.lean", 69, 75)[an axiom at the name of a constant the checker computes with]
+  #src("ConLeche/Kernel/Justify.lean", 53, 59)[an axiom at the name of a constant the checker computes with]
   (a certified `Nat` operation, a compiler-trust operation, `String`) takes its
   own check instead.
-  #src("ConLeche/Cached/Justify.lean", 198, 217)[The check of a hole]
+  #src("ConLeche/Kernel/CheckDecls.lean", 24, 36)[The check of a hole]
   asks for the justification, then checks the hole's type as any
   axiom's, and installs the axiom.
-  #src("ConLeche/Cached/Justify.lean", 183, 194)[The justification]
+  #src("ConLeche/Kernel/Justify.lean", 138, 145)[The justification]
   looks the name up in the solution, compares the statements up to
   the names of the level parameters, and walks everything the
   statement reads: each name reached must be
-  #src("ConLeche/Cached/Justify.lean", 115, 124)[the same constant in both],
+  #src("ConLeche/Kernel/Justify.lean", 83, 91)[the same constant in both],
   where a definition, theorem or axiom may be the solution's at the
   challenge's level-parameter names, and a hole the statement of the
   solution's constant. The walk follows a constant's laws, and
-  #src("ConLeche/Cached/Justify.lean", 146, 160)[from a type former its constructors and its block's recursors, and every name of the same record],
+  #src("ConLeche/Kernel/Justify.lean", 111, 123)[from a type former its constructors and its block's recursors, and every name of the same record],
   so an inductive block is shared whole, at the same level-parameter
   names, or not at all.
 

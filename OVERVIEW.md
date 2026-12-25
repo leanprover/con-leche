@@ -588,10 +588,12 @@ on them:
 
 * `cfg` is the checker's configuration
   ([`Config`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/Config.lean#L22-L29)):
-  the mode (§3); `maxNatSize`, the largest `Nat` numeral, in bytes,
-  that the checker takes in or computes (§6), where a larger numeral
-  only makes it reject; `loopPartialEval`, whether loops are partially
-  evaluated (§3); and `allowAxioms`, whether it accepts non-standard
+  the pure checker's configuration
+  ([`CheckConfig`](./ConLeche/Kernel/Env.lean)) and `loopPartialEval`,
+  whether loops are partially evaluated (§3). A `CheckConfig` has the
+  mode (§3); `maxNatSize`, the largest `Nat` numeral, in bytes, that
+  the checker takes in or computes (§6), where a larger numeral only
+  makes it reject; and `allowAxioms`, whether it accepts non-standard
   axioms (§8).
 * `pins` is the list of pinned `Nat.div`/`Nat.mod` variants that the
   checker tries when a stream declares these operations (§6). The
@@ -636,6 +638,14 @@ those directories, has its view, and the closure has a model. [`FS.AgreeUnder`](
 says that two snapshots give the same answers at every absolute path
 below the directories; it mentions no module, so the theorem says that
 the closure's files are below the challenge's directories.
+
+The solution justifies a hole
+([`Solution.justifies`](./ConLeche/Kernel/Justify.lean)) if it has a
+constant of that name with the same statement, and if every constant
+that the statement reads, directly or through other constants, is the
+same in the challenge and in the solution. Names of universe parameters
+may differ, and a hole of the challenge matches the solution's constant
+with its statement.
 
 The solution's files are not in the conclusion. The challenge's
 directories alone fix what the challenge means, and the solution only
@@ -1052,6 +1062,16 @@ relates a successful verified cached declaration check to a successful pure
 check. For each entry point the converse is proved too: where the pure one
 answers, the cached one gives the same answer
 ([`ssimC_complete`](./ConLeche/Verify/Cached/Complete.lean)).
+
+The pure checker specifies the check of a whole file as well
+([`CheckDecls.lean`](./ConLeche/Kernel/CheckDecls.lean)). `checkDeclsPure`
+checks every declaration in order and, where axioms are allowed, applies
+the rule for them (§8). `checkChallengePure` also takes the solution's
+declarations and lets them justify the challenge's holes (§1). What the
+cached `checkDecls` or `checkChallenge` accepts in the verified mode, the
+pure function accepts with the same environment
+([`checkDeclsWith_pure`](./ConLeche/Verify/Cached/CheckDeclsC.lean)). The
+theorems about accepted files (§1) are proved from the pure functions.
 
 ## 4. The proof idea
 
@@ -1478,6 +1498,13 @@ axiom, or if one that the certificates of these operations use does, the run
 is declined, and the message names the operation and the axiom
 ([`axiomRule`](ConLeche/Cached/AxiomRule.lean)). The check looks at the whole
 input, wherever the axiom is declared. The modular modes do not make it.
+
+The pure checker states the rule with a closure
+([`axiomBehind`](ConLeche/Kernel/AxiomRule.lean)): it collects the names that
+these checks read, then the names that the declarations of those names mention,
+and so on. None of the collected names may be a non-standard axiom. The cached
+checker visits each constant once and gives the same answer
+([`axiomRule_iff`](ConLeche/Verify/Cached/AxiomRuleC.lean)).
 
 ### What an accept with allowed axioms shows
 

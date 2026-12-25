@@ -678,3 +678,23 @@ ConLeche.natSizeBytes
 ConLeche.natNumeralTooBig
 ConLeche.natCountTooBig
 ConLeche.natPowTooBig
+
+# ConLeche.Kernel.AxiomRule — the names and pinned terms the axioms' check starts from, and which
+# axioms count (constants and name tests; a list of pinned terms per operation, no term walked), read
+# once per run with `--allow-axioms`; the walk over the file is the cached tier's.
+ConLeche.builtinAxiomName
+ConLeche.certExprs
+ConLeche.certFootprint
+ConLeche.nonStdAxiom
+ConLeche.nonStdAxiomName
+
+# ConLeche.Kernel.Justify — a record's statement (one match on its kind, two name tests), and two
+# short name lists compared: once per hole
+ConLeche.justifiable
+ConLeche.levelsRenaming
+
+# ConLeche.Kernel.Reads — the names a literal reads (fixed lists)
+ConLeche.litNeeds
+
+# ConLeche.Kernel.Env — whether a run installs its axioms (one flag)
+ConLeche.CheckConfig.installs
