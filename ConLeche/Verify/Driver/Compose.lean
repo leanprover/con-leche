@@ -70,7 +70,7 @@ structure Run (lim : Nat) (pins : List NatOpPinSet) (sp : Roots) (fs : FS) where
 variable {pins : List NatOpPinSet} {sp : Roots} {fs : FS}
 
 /-- **The run of a closure every module of which has an accepted worker.** -/
-noncomputable def Run.ofAccepted (lim : Nat) (C : List Graph.Node) (rk : Name → Nat)
+noncomputable def Run.ofAccepted (C : List Graph.Node) (rk : Name → Nat)
     (good : ∀ e ∈ C, ModelIO.CanGive (moduleImports sp e.1) fs (.ok e.2))
     (edges : ∀ e ∈ C, ∀ i ∈ e.2, i.module ∈ C.map (·.1) ∧ rk i.module < rk e.1)
     (inj : (C.map fun e => rk e.1).Nodup)
@@ -108,7 +108,7 @@ theorem ofAccepted_names (C : List Graph.Node) (rk : Name → Nat)
     (edges : ∀ e ∈ C, ∀ i ∈ e.2, i.module ∈ C.map (·.1) ∧ rk i.module < rk e.1)
     (inj : (C.map fun e => rk e.1).Nodup)
     (acc : ∀ M ∈ C.map (·.1), ∃ jobs, WorkerAccepted lim pins sp fs M jobs) (dflt : WorkerRead) :
-    (Run.ofAccepted lim C rk good edges inj acc dflt).names = C.map (·.1) := by
+    (Run.ofAccepted C rk good edges inj acc dflt).names = C.map (·.1) := by
   classical
   rfl
 
@@ -119,7 +119,7 @@ theorem ofAccepted_look (C : List Graph.Node) (rk : Name → Nat)
     (inj : (C.map fun e => rk e.1).Nodup)
     (acc : ∀ M ∈ C.map (·.1), ∃ jobs, WorkerAccepted lim pins sp fs M jobs)
     (dflt : WorkerRead) (m : Name) :
-    (Run.ofAccepted lim C rk good edges inj acc dflt).look m = sp := by
+    (Run.ofAccepted C rk good edges inj acc dflt).look m = sp := by
   classical
   rfl
 

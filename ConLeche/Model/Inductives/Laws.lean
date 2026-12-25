@@ -84,7 +84,7 @@ theorem Entry.notOp {ci : ConstantInfo} (h : I.Entry ci) : natOpName ci.name = f
 /-- **The primitive laws**: the fields of `EnvLaws` about the basis's primitive operations,
 which pushing the block's constants does not change. -/
 structure Primitive (lim : Nat) (E : Env) (M : Name → List Nat → V) : Prop where
-  heads lim : NatHeads E M
+  heads : NatHeads E M
   nat : NatOps E M
   div : DivMod E M
   byte : ByteOps E M
@@ -115,7 +115,7 @@ theorem Primitive.extend {env : Env} {cs : List ConstantInfo} (h : Primitive lim
       rfl
     have same : AgreeOn env M M := fun _ _ => rfl
     have step : Primitive lim (env.consC c) M := {
-      heads lim := natHeadsS_cons_offNat h.heads same n z s
+      heads := natHeadsS_cons_offNat h.heads same n z s
       nat := natOpsS_cons_fresh h.nat old same op
       div := divModS_cons_fresh h.div old same dm
       byte := byteOpsS_cons_fresh h.byte old same byte

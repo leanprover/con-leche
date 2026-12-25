@@ -44,7 +44,7 @@ theorem solvedRun_model {envS E : Env} {M : Name → List Nat → V} (hM : FoldI
     (htS : ∀ t ∈ envS.tables, envS.findTable? t.structName = some t ∧
       ∃ cv caps, envS.find? t.structName = some (.indInfo cv caps))
     {mates : Std.HashMap Name (Array Name)} {ds : List Declaration}
-    (run : SolvedRun lim false pins ⟨mkFEnv envS, mates⟩ ds Env.empty E)
+    (run : SolvedRun false pins ⟨mkFEnv envS, mates⟩ ds Env.empty E)
     (hmat : ∀ pd ∈ ds, ∀ block nP, pd = .indDecl block nP → ∀ b ∈ block, ∀ b' ∈ block,
       b'.name ∈ mates.getD b.name #[]) :
     Nonempty (EnvModel V E) := by

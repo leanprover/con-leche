@@ -218,7 +218,7 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
 
 /-- **A class model at a prefix**: a class model of class `c` in the head model whose parameter
 telescope admits the class's parameter arguments at the prefix `xs`. -/
-structure Selected (lim : Nat) (I : IndSig lim env block raw env₂) (M : Name → List Nat → V)
+structure Selected (I : IndSig lim env block raw env₂) (M : Name → List Nat → V)
     (ls : List Nat) (xs : List V) (c : Fin I.gen.Ms.length) extends
     ClassModel env₂ (I.heads M) (I.row c) where
   scope : ClassGenScoped I.gen.g

@@ -252,7 +252,7 @@ def DeclAxiomRun (lim : Nat) (allowAxioms : Bool) (env : Env)
 
 /-- **A declaration's own checks' run relation**: the kind dispatch, with the inductive kind's
 payload taken as a parameter (see the module docstring). -/
-def DeclKindRun (lim : Nat) 
+def DeclKindRun (lim : Nat)
     (Ind : List ConstantInfo → Nat → Env → Prop) (allowAxioms : Bool) (env : Env) :
     Declaration → Env → Prop
   | .defnDecl cv value hint, env₂ => DeclDefnRun lim env cv value hint env₂

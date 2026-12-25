@@ -42,7 +42,7 @@ variable {V : Type w} [SetTheory V] {env env₂ : Env} {block : List ConstantInf
 
 /-- **The induction's frame stack** below the frames `prog`, with the hole valuations `σ` (at the
 induction hypothesis) and `τ` (at the carriers). -/
-structure Stack (lim : Nat) (I : IndSig lim env block raw env₂) (M : Name → List Nat → V)
+structure Stack (I : IndSig lim env block raw env₂) (M : Name → List Nat → V)
     (ls : List Nat) (xs : List V) (P : Call V I.gen.Ms.length → Prop)
     (prog : List NestHole) (σ τ : Nat → V) : Prop where
   /-- `σ` grows to `τ` -/
@@ -63,9 +63,9 @@ structure Stack (lim : Nat) (I : IndSig lim env block raw env₂) (M : Name → 
     I.Matches us ds z.cls → P z
 
 /-- Cut to an ancestor (the frames themselves or the root), the stack holds there. -/
-theorem Stack.trim {anc : List NestHole} (s : Stack lim I M ls xs P prog σ τ)
+theorem Stack.trim {anc : List NestHole} (s : Stack I M ls xs P prog σ τ)
     (ha : anc = prog ∨ anc = []) :
-    Stack lim I M ls xs P anc (paramPart (I.gen.ctx.hiAt anc.length) σ)
+    Stack I M ls xs P anc (paramPart (I.gen.ctx.hiAt anc.length) σ)
       (paramPart (I.gen.ctx.hiAt anc.length) τ) := by
   have keep : ∀ i, i < I.gen.ctx.hiAt anc.length →
       nestHoleImg I.gen.ctx anc i = nestHoleImg I.gen.ctx prog i := by
@@ -92,7 +92,7 @@ theorem Stack.trim {anc : List NestHole} (s : Stack lim I M ls xs P prog σ τ)
 
 /-- **Pushing a frame keeps the stack**, when the growth extends to the frame and `P` holds at the
 valid calls of the frame's group whose major lies in a new hole at `σ`. -/
-theorem Stack.push {a : EnvModel V I.E} (s : Stack lim I M ls xs P prog σ τ)
+theorem Stack.push {a : EnvModel V I.E} (s : Stack I M ls xs P prog σ τ)
     (ha : a.M = I.heads M) (F : FrameAt lim a I.gen.ctx prog us ds grp D)
     (args : ∀ e ∈ ds, Frame (I.gen.ctx.hiAt prog.length) e)
     (fit : FitsS (D.params (FrameAt.assign D (I.recAssign ls) us)) (values a.M (I.recAssign ls) ds τ))
@@ -106,7 +106,7 @@ theorem Stack.push {a : EnvModel V I.E} (s : Stack lim I M ls xs P prog σ τ)
       I.Matches us (ds.map (·.replaceFVars (nestHoleImg I.gen.ctx prog))) z.cls →
       z.major ∈ˢ appList (D.holeVal (FrameAt.assign D (I.recAssign ls) us)
         (values a.M (I.recAssign ls) ds σ) Y (D.names.idxOf (I.row z.cls).ind)) z.indices → P z) :
-    Stack lim I M ls xs P (more I.gen.ctx prog us ds grp)
+    Stack I M ls xs P (more I.gen.ctx prog us ds grp)
       (extend D a.M (I.recAssign ls) I.gen.ctx prog us ds grp σ Y)
       (extend D a.M (I.recAssign ls) I.gen.ctx prog us ds grp τ
         (D.carrier (FrameAt.assign D (I.recAssign ls) us) (values a.M (I.recAssign ls) ds τ))) := by
@@ -207,7 +207,7 @@ theorem rootImage (I : IndSig lim env block raw env₂) {i : Nat} {c : Fin I.gen
 `xs`: the block's storage, the models of the prefix, of the formers' environment and of the
 heads' environment, the generator's scoping, the block's lfp record, and the rules' step
 for `P`. -/
-structure VisitData (lim : Nat) (I : IndSig lim env block raw env₂) (m : EnvModel V env) (a : EnvModel V I.E)
+structure VisitData (I : IndSig lim env block raw env₂) (m : EnvModel V env) (a : EnvModel V I.E)
     (b : EnvModel V I.headEnv) (ls : List Nat) (xs : List V) (P : Call V I.gen.Ms.length → Prop) : Prop where
   stored : I.Stored
   off : OffBase env m.M
@@ -225,7 +225,7 @@ structure VisitData (lim : Nat) (I : IndSig lim env block raw env₂) (m : EnvMo
 
 namespace VisitData
 variable {m : EnvModel V env} {a : EnvModel V I.E} {b : EnvModel V I.headEnv}
-  (T : VisitData lim I m a b ls xs P)
+  (T : VisitData I m a b ls xs P)
 include T
 
 /-- The first `nP` prefix values fit the block's parameters. -/
@@ -235,7 +235,7 @@ theorem params : FitsS ((I.datum m.M).params (I.recAssign ls)) (xs.take I.p.nP) 
 theorem inputs : ∀ ψ, Rules.RulesInputs a ψ :=
   T.stored.headInputs m T.off (T.stored.formersExt m.wf) a T.ha
 
-theorem heads lim : Rules.RulesInputs b (I.recAssign ls) :=
+theorem heads : Rules.RulesInputs b (I.recAssign ls) :=
   T.stored.headInputs m T.off (T.stored.prefixExt m.wf I.headLayout (I.headSub.map _)) b T.hb _
 
 /-- **The stack at the root**: for a tuple `Y` below the carriers on which `P` holds for the root
@@ -245,13 +245,13 @@ theorem rootStack {Y : Nat → V}
       ((I.datum m.M).idx (I.recAssign ls) (xs.take I.p.nP)) Y)
     (le : TupleLe (I.datum m.M).N ((I.datum m.M).idx (I.recAssign ls) (xs.take I.p.nP)) Y
       ((I.datum m.M).carrier (I.recAssign ls) (xs.take I.p.nP)))
-    (ih : InductTuple P (GroupClass lim I m.M ls xs (I.datum m.M) (I.recAssign ls) (xs.take I.p.nP)
+    (ih : InductTuple P (GroupClass I m.M ls xs (I.datum m.M) (I.recAssign ls) (xs.take I.p.nP)
       (I.Matches (I.p.lps.map Level.param) I.gen.ctx.params))
       (I.datum m.M) (I.recAssign ls) (xs.take I.p.nP) Y) :
     let D := I.datum m.M
     let ψ := I.recAssign ls
     let ps := xs.take I.p.nP
-    Stack lim I m.M ls xs P [] (I.rootVal (M := m.M) ψ ps Y) (I.rootVal (M := m.M) ψ ps (D.carrier ψ ps)) := by
+    Stack I m.M ls xs P [] (I.rootVal (M := m.M) ψ ps Y) (I.rootVal (M := m.M) ψ ps (D.carrier ψ ps)) := by
   intro D ψ ps
   have height : D.w ψ = I.gen.ctx.sort.eval ψ := by
     rw [I.rootCtx.1]; exact I.height_eq ⟨0, I.gen.hk⟩ ψ

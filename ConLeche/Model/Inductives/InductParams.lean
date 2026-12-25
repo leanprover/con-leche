@@ -164,7 +164,7 @@ theorem Stored.groupClassMatch (S : I.Stored) (m : EnvModel V env) (off : OffBas
     let q := FrameAt.assign D (I.recAssign ls) us
     let ps := FrameAt.values a.M (I.recAssign ls) ds τ
     let j := D.names.idxOf (I.row c).ind
-    GroupClass lim I m.M ls xs D q ps (I.Matches us (ds.map (·.replaceFVars (nestHoleImg I.gen.ctx prog)))) c j ∧
+    GroupClass I m.M ls xs D q ps (I.Matches us (ds.map (·.replaceFVars (nestHoleImg I.gen.ctx prog)))) c j ∧
       FitsS (D.ids j q ps) args := by
   let φ := I.recAssign ls
   let q := FrameAt.assign D φ us

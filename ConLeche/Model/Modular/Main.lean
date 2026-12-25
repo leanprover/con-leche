@@ -40,7 +40,7 @@ from it. -/
 
 variable (V pins hind) in
 /-- **A development of modules over the instance.** -/
-@[expose] noncomputable def toDev (lim : Nat) (dev : Nat → Module) : Development (conlecheSemantics lim V pins hind) where
+@[expose] noncomputable def toDev (dev : Nat → Module) : Development (conlecheSemantics V pins hind) where
   ctx j := ((dev j).context, fun _ => True)
   decls j := (dev j).decls
   own j := ((dev j).own, fun _ => True)
@@ -68,14 +68,14 @@ theorem assembled_reads {dev : Nat → Module} {i : Nat} (hK : ImportOk lim pins
     (hR : ∀ n d, ((dev i).context.find? n).isSome = true → ((R n).find? d).isSome = true →
       ((srcReads lim dev i n).find? d).isSome = true)
     (hread : CtxRead C (srcOwn dev i) R) :
-    AssembledX (C, fun _ => True) (fun x : (toDev lim V pins hind dev).Src i => x.1.2) := by
+    AssembledX (C, fun _ => True) (fun x : (toDev V pins hind dev).Src i => x.1.2) := by
   classical
-  let srcOf : Name → Option ((toDev lim V pins hind dev).Src i) := fun n =>
+  let srcOf : Name → Option ((toDev V pins hind dev).Src i) := fun n =>
     if h : ((dev i).context.find? n).isSome = true then
       some ⟨((dev i).src n, viewOf lim dev i ((dev i).src n)),
         List.mem_map.mpr ⟨(dev i).src n, List.mem_range.mpr (hK.src_lt n h), rfl⟩⟩
     else none
-  have hsE : srcEnv (fun x : (toDev lim V pins hind dev).Src i => x.1.2) srcOf = srcOwn dev i := by
+  have hsE : srcEnv (fun x : (toDev V pins hind dev).Src i => x.1.2) srcOf = srcOwn dev i := by
     funext n
     by_cases h : ((dev i).context.find? n).isSome = true
     · simp [srcEnv, srcOf, srcOwn, h, viewOf]
@@ -99,16 +99,16 @@ theorem assembled_reads {dev : Nat → Module} {i : Nat} (hK : ImportOk lim pins
 
 /-- **A module passing the local checks is valid.** -/
 theorem toDev_valid {dev : Nat → Module} {i : Nat} (hok : ∀ j ≤ i, LocalOk lim pins dev j) :
-    (toDev lim V pins hind dev).Valid i := by
+    (toDev V pins hind dev).Valid i := by
   classical
   have hK := (hok i (Nat.le_refl i)).importOk
   have hnd : NodupNames (streamEnv (dev i).ctx) := hK.nodup
   obtain ⟨q, hq⟩ := hK.accepted
   -- the sources
-  have hsrcs : ∀ x ∈ (toDev lim V pins hind dev).sources i, ∃ b < i, x = (b, viewOf lim dev i b) := fun x hx => by
+  have hsrcs : ∀ x ∈ (toDev V pins hind dev).sources i, ∃ b < i, x = (b, viewOf lim dev i b) := fun x hx => by
     obtain ⟨b, hb, rfl⟩ := List.mem_map.mp hx
     exact ⟨b, List.mem_range.mp hb, rfl⟩
-  have hmem : ∀ {j b}, b < j → (b, viewOf lim dev j b) ∈ (toDev lim V pins hind dev).sources j := fun h =>
+  have hmem : ∀ {j b}, b < j → (b, viewOf lim dev j b) ∈ (toDev V pins hind dev).sources j := fun h =>
     List.mem_map.mpr ⟨_, List.mem_range.mpr h, rfl⟩
   -- an agreeing copy is stored
   have hstored : ∀ {j b x}, Agree dev j b x → j ≤ i → b ≤ i →
@@ -218,8 +218,8 @@ theorem own_stored_of_context {dev : Nat → Module} {i j : Nat}
 theorem modularModels (hind : IndTier lim V) {dev : Nat → Module} {i : Nat}
     (hok : ∀ j ≤ i, LocalOk lim pins dev j) :
     ∃ m : (j : Nat) → j < i + 1 → MMod V ((dev j).own, fun _ => True),
-      (toDev lim V pins hind dev).Compatible (i + 1) m :=
-  (toDev lim V pins hind dev).modular (i + 1) fun j hj =>
+      (toDev V pins hind dev).Compatible (i + 1) m :=
+  (toDev V pins hind dev).modular (i + 1) fun j hj =>
     toDev_valid fun k hk => hok k (by omega)
 
 end ConLeche.Model.Modular

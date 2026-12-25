@@ -37,17 +37,17 @@ is the same constant in both. -/
       ∀ n ∈ (needsGo {} #[] cv.type).2, T n
 
 /-- **An accepting run with a solution.** -/
-inductive SolvedRun (lim : Nat) (allow : Bool) (pins : List NatOpPinSet) (J : Solution) :
+inductive SolvedRun (allow : Bool) (pins : List NatOpPinSet) (J : Solution) :
     List Declaration → Env → Env → Prop
-  | nil (E : Env) : SolvedRun lim allow pins J [] E E
+  | nil (E : Env) : SolvedRun allow pins J [] E E
   | own {d : Declaration} {ds : List Declaration} {E E₁ E' : Env} : justifiable d = none →
       checkDecl (.verified lim) (pureOps (.verified lim)) allow pins E d = .ok E₁ →
-      SolvedRun lim allow pins J ds E₁ E' → SolvedRun lim allow pins J (d :: ds) E E'
+      SolvedRun allow pins J ds E₁ E' → SolvedRun allow pins J (d :: ds) E E'
   | solved {d : Declaration} {cv : ConstantVal} {ds : List Declaration} {E E' : Env} :
       justifiable d = some cv → basisNamesOk d = true → Justified J E cv →
       ConstantValRun lim E cv cv.type →
-      SolvedRun lim allow pins J ds ⟨.axiomInfo cv :: E.consts, E.tables⟩ E' →
-      SolvedRun lim allow pins J (d :: ds) E E'
+      SolvedRun allow pins J ds ⟨.axiomInfo cv :: E.consts, E.tables⟩ E' →
+      SolvedRun allow pins J (d :: ds) E E'
 
 /-- **An accepting run of the fold with a solution is one.** -/
 theorem DeclsRun.solvedRun {cfg : Config} (hv : cfg.mode = .verified) {ds : List Declaration}
@@ -85,7 +85,7 @@ theorem solved_scoped {d : Declaration} {cv : ConstantVal} (hj : justifiable d =
     (footprint_of_nil hop hred hstr)⟩
 
 /-- **Every stored entry of the start is stored at the end**, with its table. -/
-theorem SolvedRun.keep {ds : List Declaration} {E E' : Env} (h : SolvedRun lim allow pins J ds E E') :
+theorem SolvedRun.keep {ds : List Declaration} {E E' : Env} (h : SolvedRun allow pins J ds E E') :
     PushChain E (mkFEnv E') := by
   suffices H : ∀ E₀, PushChain E₀ (mkFEnv E) → PushChain E₀ (mkFEnv E') from H E (PushChain.refl E)
   induction h with

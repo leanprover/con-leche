@@ -165,11 +165,11 @@ section
 variable {M N : Name → List Nat → V} {ψ : Name → Nat} {σ : Nat → V}
 
 /-- The substitution of member applications by their holes. -/
-def replace (lim : Nat) (I : IndSig lim env block raw env₂) :=
+def replace (I : IndSig lim env block raw env₂) :=
   nestCanonSub I.p.memberNames (I.p.lps.map .param) I.p.nP
 
 /-- The frame of the parameters `ps` and the holes of the tuple `X`. -/
-noncomputable def frame (lim : Nat) (I : IndSig lim env block raw env₂) (M : Name → List Nat → V)
+noncomputable def frame (I : IndSig lim env block raw env₂) (M : Name → List Nat → V)
     (ψ : Name → Nat) (ps : List V) (X : Nat → V) :=
   crestVal ps ((I.datum M).holes ψ ps X)
 

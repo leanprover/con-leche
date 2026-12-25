@@ -156,9 +156,9 @@ variable {xs ps fs : List V} {q : I.RuleAt r rl} {cv : ConstantVal} {np : Nat}
 /-- **A rule's constructor, read in the class model**: the stored constructor `cv` with `np`
 parameters is constructor `q.j` of the class model at the recursor levels `us` and prefix
 `xs`, with the facts of its stored declaration. -/
-structure RuleEntry (lim : Nat) (q : I.RuleAt r rl) (M N : Name → List Nat → V) (ψ : Name → Nat)
+structure RuleEntry (q : I.RuleAt r rl) (M N : Name → List Nat → V) (ψ : Name → Nat)
     (us : List Level) (xs : List V) (cv : ConstantVal) (np : Nat) extends
-    Selected lim I M (lv ψ us) xs q.c where
+    Selected I M (lv ψ us) xs q.c where
   /-- the model `N` the law is stated in agrees with the head model -/
   ag : AgreeOn I.headEnv (I.heads M) N
   hu : us.length = r.cvR.levelParams.length
@@ -189,7 +189,7 @@ theorem Stored.ruleEntry (S : I.Stored) (scope : ClassGenScoped I.gen.g)
     (A : ClassModel env₂ (I.heads M) (I.row q.c)) (ag : AgreeOn I.headEnv (I.heads M) N)
     (hu : us.length = r.cvR.levelParams.length) (hx : xs.length = r.rP)
     {nf : Nat} {T : Name} (lookup : env₂.find? rl.ctor = some (.ctorInfo cv np nf T)) :
-    Nonempty (RuleEntry lim q M N ψ us xs cv np) := by
+    Nonempty (RuleEntry q M N ψ us xs cv np) := by
   have ⟨hp, present⟩ := S.classFit scope b hb inputs fit q.c q.j A (fun _ _ => rfl)
   rw [← q.ctor] at present
   have ⟨_, atHead⟩ := Option.isSome_iff_exists.mp present
@@ -218,7 +218,7 @@ theorem Stored.ruleEntry (S : I.Stored) (scope : ClassGenScoped I.gen.g)
 
 open RuleEntry
 
-variable (e : RuleEntry lim q M N ψ us xs cv np)
+variable (e : RuleEntry q M N ψ us xs cv np)
 
 /-- Levels `vs` that agree with the rule's comparand levels give the class model's level
 values. -/
@@ -280,7 +280,7 @@ variable {xs ps fs ys : List V} {q : I.RuleAt r rl} {cv : ConstantVal} {np : Nat
 
 open RuleEntry
 
-variable (e : RuleEntry lim q M N ψ us xs cv np)
+variable (e : RuleEntry q M N ψ us xs cv np)
 
 /-- **The constructor type's telescope** admits `ps ++ fs` exactly when `ps` fits the datum's
 parameters and `fs` the constructor's fields. -/
@@ -384,7 +384,7 @@ variable {xs ps fs ys : List V} {q : I.RuleAt r rl} {cv : ConstantVal} {np : Nat
 
 open RuleEntry
 
-variable (e : RuleEntry lim q M N ψ us (xs.take r.rP) cv np)
+variable (e : RuleEntry q M N ψ us (xs.take r.rP) cv np)
 
 /-- The class's parameter arguments at the rule prefix `xs.take r.rP`. -/
 noncomputable abbrev RuleEntry.actual (q : I.RuleAt r rl) (M : Name → List Nat → V)

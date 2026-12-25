@@ -315,7 +315,7 @@ theorem proofByX_val {C E E' : XEnv} {n : Name} (h : ProofByX C E E' n) (mC : MM
 
 variable (V) in
 /-- **Con-leche's models as a modular semantics.** -/
-@[expose, reducible] noncomputable def conlecheSemantics (lim : Nat) (pins : List NatOpPinSet)
+@[expose, reducible] noncomputable def conlecheSemantics (pins : List NatOpPinSet)
     (hind : IndTier lim V) : ModularSemantics.{0, w} where
   Env := XEnv
   Name := Name

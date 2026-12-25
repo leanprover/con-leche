@@ -218,7 +218,7 @@ variable (M : Name → List Nat → V)
 
 /-- The value of a new name `n`, by the kind of its stored record: a former, a constructor
 (the point at a wrong number of levels), or a recursor (`recValue`); `M` otherwise. -/
-@[expose] noncomputable def interpret (lim : Nat) (I : IndSig lim env block raw env₂)
+@[expose] noncomputable def interpret (I : IndSig lim env block raw env₂)
     (recValue : Fin I.p.recs.length → List Nat → V) (n : Name) (ls : List Nat) :
     Option ConstantInfo → V
   | some (.indInfo _ _) => I.former M ls (I.p.memberNames.idxOf n)
@@ -234,7 +234,7 @@ variable (M : Name → List Nat → V)
 
 /-- The model with the block's formers and constructors and with the recursors left to `M`:
 what the recursors' types are read in before the recursors exist. -/
-@[expose] noncomputable def heads (lim : Nat) (I : IndSig lim env block raw env₂) (n : Name) (ls : List Nat) : V :=
+@[expose] noncomputable def heads (I : IndSig lim env block raw env₂) (n : Name) (ls : List Nat) : V :=
   if (env.find? n).isSome then M n ls else I.interpret M (fun _ => M n) n ls (env₂.find? n)
 
 /-- **The model at the installed environment**: `M` on the prefix, the block's constants

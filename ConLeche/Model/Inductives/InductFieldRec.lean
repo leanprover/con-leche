@@ -89,7 +89,7 @@ theorem fieldRecRead
       ds.length = (I.row c).nPc)
     (nestArity : ∀ n np cs c, (I.row c).ind = n → I.gen.ctx.names.contains n = false →
       nestContainer I.gen.ctx n = some (np, cs) → np = (I.row c).nPc) :
-    FieldDest lim I (I.heads M) (I.recAssign ls) prog ts σ τ (r.call ys) := by
+    FieldDest I (I.heads M) (I.recAssign ls) prog ts σ τ (r.call ys) := by
   cases branch with
   | intro c j fs hf =>
     let z := (I.branches c).get j

@@ -71,7 +71,7 @@ theorem closure_sees_isModel (V : Type w) [SetTheory V]
       (∀ m, InClosure sp fs #[r] m → IsModel V (model m) (moduleConstants sp fs m)) ∧
       (∀ m n m', InClosure sp fs #[r] m → Sees sp fs m n m' → model m n = model m' n) := by
   obtain ⟨_, w, -⟩ := acc r hr
-  let R := Run.ofAccepted lim C rk good edges inj acc w
+  let R := Run.ofAccepted C rk good edges inj acc w
   have hnames : R.names = C.map (·.1) := Run.ofAccepted_names C rk good edges inj acc w
   obtain ⟨model, hM, hS⟩ := Run.sees_isModel V R
     (Run.ofAccepted_look C rk good edges inj acc w)
