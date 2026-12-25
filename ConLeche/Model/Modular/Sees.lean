@@ -75,7 +75,7 @@ theorem modular_posModels (V : Type w) [SetTheory V]
     exact he
   · have hbi : b ≤ i := by omega
     obtain ⟨hs, he, hsrcs⟩ := hc j (by omega) n ⟨hn, trivial⟩
-    have hy : (b, viewOf lim dev j b) ∈ (toDev V pins (ConLeche.Model.indTier) dev).sources j :=
+    have hy : (b, viewOf lim dev j b) ∈ (toDev lim V pins (ConLeche.Model.indTier) dev).sources j :=
       List.mem_map.2 ⟨b, List.mem_range.2 hbj, rfl⟩
     have hb' := hsrcs _ hy (by omega) ⟨hbn, hn, hag⟩
     rw [hbase j hj, hbase b hbi]

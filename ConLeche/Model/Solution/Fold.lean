@@ -117,7 +117,7 @@ theorem sideFold (hind : IndTier lim V) {JS : Solution} {envS Ef : Env} (hJ : JS
     (hPLS : ProofLeaves (renEnv Ef envS) mS.M)
     (htS : ∀ t ∈ envS.tables, envS.findTable? t.structName = some t ∧
       ∃ cv caps, envS.find? t.structName = some (.indInfo cv caps))
-    {ds : List Declaration} {E E' : Env} (hrun : SolvedRun false pins JS ds E E') :
+    {ds : List Declaration} {E E' : Env} (hrun : SolvedRun lim false pins JS ds E E') :
     E' = Ef → (∀ pd ∈ ds, ∀ block nP, pd = .indDecl block nP → ∀ b ∈ block, ∀ b' ∈ block,
         b'.name ∈ JS.mates.getD b.name #[]) →
       ∀ {L : List Declaration}, E = streamEnv L → NodupNames E →

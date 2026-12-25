@@ -137,7 +137,7 @@ abbrev stores (d : Declaration) : Bool := !declaresSorry d
 /-- **A challenge's run, `sorryAx`'s declaration left out**, is one that allows axioms: that declaration
 stores nothing, and every other axiom of the challenge is a standard one or justified. -/
 theorem SolvedRun.withoutSorry {ds : List Declaration} {E E' : Env}
-    (h : SolvedRun false pins J ds E E') : SolvedRun true pins J (ds.filter stores) E E' := by
+    (h : SolvedRun lim false pins J ds E E') : SolvedRun lim true pins J (ds.filter stores) E E' := by
   induction h with
   | nil => exact .nil _
   | @own d ds E E₁ E' hj hd _ ih =>
@@ -170,8 +170,8 @@ theorem SolvedRun.withoutSorry {ds : List Declaration} {E E' : Env}
     exact .solved hj hb hJ hr ih
 
 theorem SolvedRun.append {ds ds' : List Declaration} {E E₁ E' : Env}
-    (h : SolvedRun allow pins J ds E E₁) (h' : SolvedRun allow pins J ds' E₁ E') :
-    SolvedRun allow pins J (ds ++ ds') E E' := by
+    (h : SolvedRun lim allow pins J ds E E₁) (h' : SolvedRun lim allow pins J ds' E₁ E') :
+    SolvedRun lim allow pins J (ds ++ ds') E E' := by
   induction h with
   | nil => exact h'
   | own hj hd _ ih => exact .own hj hd (ih h')
@@ -184,7 +184,7 @@ structure Split (lim : Nat) (Good : Declaration → Prop) (pins : List NatOpPinS
     (P G : List Declaration) (E EG : Env) : Prop where
   run : PureRun lim true pins P Env.empty E
   runG : PureRun lim true pins G Env.empty EG
-  solved : SolvedRun false pins J G Env.empty EG
+  solved : SolvedRun lim false pins J G Env.empty EG
   sub : ∀ d ∈ G, d ∈ P
   good : ∀ d ∈ P, d ∈ G ↔ Good d
   agree : Agree (GoodName pins G) EG E
@@ -266,7 +266,7 @@ theorem Split.step {P G : List Declaration} {E EG E' : Env} {d : Declaration}
       exact ⟨fun hm => (h.good d' (h.sub d' hm)).mp hm, fun hg' => absurd hg' hg⟩
 
 /-- The rest of a run. -/
-theorem Split.steps {ds : List Declaration} {E E' : Env} (hrun : SolvedRun true pins J ds E E') :
+theorem Split.steps {ds : List Declaration} {E E' : Env} (hrun : SolvedRun lim true pins J ds E E') :
     ∀ {P G : List Declaration} {EG : Env}, Split lim Good pins ⟨mkFEnv ESG, J.mates⟩ P G E EG →
       (∀ d ∈ P, d ∈ rs) → (∀ d ∈ ds, d ∈ rs) →
       ∃ G' EG', Split lim Good pins ⟨mkFEnv ESG, J.mates⟩ (P ++ ds) G' E' EG' := by
@@ -293,7 +293,7 @@ theorem Split.steps {ds : List Declaration} {E E' : Env} (hrun : SolvedRun true 
 end
 
 /-- A run with a solution is one of the pure checker that takes what the solution justifies as axioms. -/
-theorem SolvedRun.pureRun {ds : List Declaration} {E E' : Env} (h : SolvedRun true pins J ds E E') :
+theorem SolvedRun.pureRun {ds : List Declaration} {E E' : Env} (h : SolvedRun lim true pins J ds E E') :
     PureRun lim true pins ds E E' := by
   induction h with
   | nil => exact .nil _
@@ -302,7 +302,7 @@ theorem SolvedRun.pureRun {ds : List Declaration} {E E' : Env} (h : SolvedRun tr
 
 /-- Every record of such a run passed the reserved names' check. -/
 theorem SolvedRun.basisNamesOk {ds : List Declaration} {E E' : Env}
-    (h : SolvedRun allow pins J ds E E') : ∀ d ∈ ds, ConLeche.basisNamesOk d = true := by
+    (h : SolvedRun lim allow pins J ds E E') : ∀ d ∈ ds, ConLeche.basisNamesOk d = true := by
   induction h with
   | nil => exact fun _ h => nomatch h
   | own _ hd _ ih =>
@@ -321,7 +321,7 @@ types in `M`. -/
 
 /-- **No record of a challenge's accepted run mentions `sorryAx`**: none stores it. -/
 theorem SolvedRun.no_sorry {ds : List Declaration} {E : Env}
-    (h : SolvedRun true pins J (ds.filter stores) Env.empty E) :
+    (h : SolvedRun lim true pins J (ds.filter stores) Env.empty E) :
     ∀ d ∈ ds.filter stores, sorryAxName ∉ d.mentions := by
   intro d hd hm
   have hs := h.pureRun.steps
@@ -362,7 +362,7 @@ theorem rule_stores (ha : cfg.allowAxioms = true) {rs : Array Declaration}
 rests on an axiom, or on a hole. -/
 structure RuledChallenge (lim : Nat) (pins : List NatOpPinSet) (J : Solution) (rs : List Declaration) (E : Env) :
     Prop where
-  run : SolvedRun false pins J rs Env.empty E
+  run : SolvedRun lim false pins J rs Env.empty E
   rule : ∀ d ∈ rs.filter stores, ∀ n ∈ d.names, n ∈ certNames pins →
     ∀ a, ¬ AxiomOf (· ∈ rs.filter stores) d a
 

@@ -460,7 +460,7 @@ theorem defnStep (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover 
   obtain ⟨hvlb, hvhf, hannv, hvp, -, ⟨vtype, hvrun, hvde⟩⟩ := hvfr
   subst hann; subst value'
   have hfresh : env.find? cv.name = none := Option.isNone_iff_eq_none.mp hfind
-  have hcl := harvestClaims m hoff
+  have hcl := harvestClaims (lim := lim) m hoff
   -- the value's rows at every level assignment
   have hrow : ∀ φ : Name → Nat, WellDenoted m.M φ σ₀ ρ₀ value ∧
       eval m.M φ σ₀ ρ₀ value ∈ˢ eval m.M φ σ₀ ρ₀ cv.type := by
@@ -565,7 +565,7 @@ theorem thmStep (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover m
   obtain ⟨hfind, -, hlbt, hitf, hann, -, htr, -⟩ := hcv
   subst hann
   have hfresh : env.find? cv.name = none := Option.isNone_iff_eq_none.mp hfind
-  obtain ⟨-, m', hM', hL⟩ := harvestThm m hR₀ hwf₂ hnres (harvestClaims m hoff)
+  obtain ⟨-, m', hM', hL⟩ := harvestThm m hR₀ hwf₂ hnres (harvestClaims (lim := lim) m hoff)
     (ownedLawsS_fresh m (c₀ := thmC cv) hfresh hwf₂ hop fun _ _ _ _ _ h => nomatch h)
     (consTransport.lfp m hfresh hwf₂ (agreeOn_MWith _ hfresh))
   have hag' : AgreeOn env m.M m'.M := by rw [hM']; exact agreeOn_MWith _ hfresh
@@ -588,7 +588,7 @@ theorem opaqueReduceStep (m : EnvModel V env) (hoff : OffBase env m.M)
   obtain ⟨hvlb, hvhf, hannv, -, -, ⟨vtype, hvrun, hvde⟩⟩ := hvfr
   subst hann; subst value'
   have hfresh : env.find? cv.name = none := Option.isNone_iff_eq_none.mp hfind
-  have hcl := harvestClaims m hoff
+  have hcl := harvestClaims (lim := lim) m hoff
   let φ₀ : Name → Nat := fun _ => 0
   have hT := sortRow (hcl φ₀) m.wf hst hens hitf hlbt
   have hrow := valueRow (hcl φ₀) m.wf hvrun hvde hvhf hvlb hitf hlbt
@@ -655,7 +655,7 @@ theorem opaqueStep (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCove
   obtain ⟨-, -, hannv, hvp, -⟩ := hvfr
   subst hann; subst value'
   have hfresh : env.find? cv.name = none := Option.isNone_iff_eq_none.mp hfind
-  obtain ⟨-, m', hM', hL, hpt⟩ := harvestOpaque m hR₀ hwf₂ hnres (harvestClaims m hoff)
+  obtain ⟨-, m', hM', hL, hpt⟩ := harvestOpaque m hR₀ hwf₂ hnres (harvestClaims (lim := lim) m hoff)
     (fun h => absurd h hred)
     (ownedLawsS_fresh m (c₀ := opaqueC cv) hfresh hwf₂ hop fun _ _ _ _ _ h => nomatch h)
     (consTransport.lfp m hfresh hwf₂ (agreeOn_MWith _ hfresh))
@@ -678,7 +678,7 @@ theorem axiomCons (m : EnvModel V env) (hoff : OffBase env m.M) (hcov : LfpCover
     (hnotreduce : cv.name ∉ ConLeche.reduceOpNames) :
     StepS V env m.M (env.consC (axiomC cv type')) := by
   have hfresh : env.find? cv.name = none := Option.isNone_iff_eq_none.mp hcv.1
-  obtain ⟨m', hM', hL, hpt, -⟩ := harvestAxiom m hcv hwf₂ hnres (harvestClaims m hoff) hmemA
+  obtain ⟨m', hM', hL, hpt, -⟩ := harvestAxiom m hcv hwf₂ hnres (harvestClaims (lim := lim) m hoff) hmemA
     hnotreduce
     (ownedLawsS_fresh m (c₀ := axiomC cv type') hfresh hwf₂ hop
       fun _ _ _ _ _ h => nomatch h)
@@ -1004,7 +1004,7 @@ theorem FoldInv.step (hind : IndTier lim V) {env env₂ : Env} {d : Declaration}
 
 /-- **Every model of an environment extends along a run that allows no axioms.** -/
 theorem pureRun_model (hind : IndTier lim V) {ds : List Declaration} {E E' : Env}
-    (hrun : ConLeche.PureRun false pins ds E E') :
+    (hrun : ConLeche.PureRun lim false pins ds E E') :
     ∀ {M : Name → List Nat → V}, FoldInv V E M →
     ∃ M' : Name → List Nat → V, AgreeOn E M M' ∧ FoldInv V E' M' := by
   induction hrun with

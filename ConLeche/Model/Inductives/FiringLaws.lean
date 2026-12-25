@@ -41,7 +41,7 @@ section
 
 open RuleEntry
 
-variable (e : RuleEntry q M N ψ us (xs.take r.rP) cv np)
+variable (e : RuleEntry lim q M N ψ us (xs.take r.rP) cv np)
   (sound : (I.algebra M (lv ψ us) (xs.take r.rP)).Sound)
 
 /-- A constructor application fitting the constructor's type is the datum's encoding of its
@@ -128,7 +128,7 @@ section
 
 open RuleEntry
 
-variable (e : RuleEntry q M N ψ us (xs.take r.rP) cv np)
+variable (e : RuleEntry lim q M N ψ us (xs.take r.rP) cv np)
 
 /-- The constructor's level values at `vs`, by the datum's level parameters. -/
 theorem RuleEntry.assignment (hv : vs.length = cv.levelParams.length) :
@@ -205,7 +205,7 @@ section
 
 open RuleEntry
 
-variable (e : RuleEntry q M N ψ us (xs.take r.rP) cv np)
+variable (e : RuleEntry lim q M N ψ us (xs.take r.rP) cv np)
 
 include e in
 /-- **(T)**: a constructor application that is not the point equals the constructor at the
@@ -241,7 +241,7 @@ theorem RuleEntry.reapply (sound : (I.algebra M (lv ψ us) (xs.take r.rP)).Sound
     by rw [size]; exact good, e.spine len good, (e.ctor levels e.params field).trans
       (frame.symm.trans value.symm)⟩
 
-variable (a : RuleEntry q M N ψ us xs cv np)
+variable (a : RuleEntry lim q M N ψ us xs cv np)
 include a
 
 /-- The rule's parameters fit the constructor type's parameter binders. -/
