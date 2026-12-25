@@ -282,13 +282,13 @@ takes the constructor's levels and parameters to be the recursor's
 own. At a container class they are not: $ListCons$ in the class
 $List thick (Tree thick alpha)$ has the parameter $Tree thick alpha$,
 not the recursor's $alpha$, and $List$'s level names, not $Tree$'s. So
-#src("ConLeche/Kernel/Env.lean", 106, 112)[each rule of a recursor at a container class stores the instantiation],
+#src("ConLeche/Kernel/Env.lean", 123, 129)[each rule of a recursor at a container class stores the instantiation],
 that is, the class's levels and parameters as terms in the recursor's
 level parameters and parameters
 (#src("ConLeche/Kernel/Inductives/RecCheck.lean", 444, 455)[the stored rules at a container class]).
 In the certified case of $iota$ (@sec:iota-cases), the
 constructor application's levels and parameters are compared with
-#src("ConLeche/Kernel/CoreDefs.lean", 1399, 1409)[the stored ones, instantiated at the recursor's levels and parameter arguments]
+#src("ConLeche/Kernel/CoreDefs.lean", 1468, 1478)[the stored ones, instantiated at the recursor's levels and parameter arguments]
 (#src("ConLeche/Rules/Rel.lean", 241, 252)[the levels by the level oracle, the parameters definitionally]),
 and the index comparison is as before. In the other cases the rule
 fires comparing nothing, as for a simple block. The constructor's fields
@@ -352,7 +352,7 @@ container's own family; the field ranges over its least fixed point
 $op("lfp")(H_W)$. Read as an operator of the two arguments, the
 container's operator is accessible by
 #src("ConLeche/Model/Inductives/SupportPi.lean", 68, 79)[the same accessibility condition as in §4],
-#src("ConLeche/Model/Inductives/SupportNested.lean", 118, 137)[run on the frame]\;
+#src("ConLeche/Model/Inductives/SupportNested.lean", 120, 139)[run on the frame]\;
 and
 #src("ConLeche/SetModel/Access.lean", 607, 617)[the least fixed point of such an operator is accessible in its first argument]:
 the supports of an element's sub-values are collected along paths into
@@ -363,7 +363,7 @@ instantiation is what makes the argument go through.
 
 #real[
   For the recursor, con-leche uses the constructor's accessibility to
-  #src("ConLeche/Model/Inductives/VisitPair.lean", 101, 116)[transport a fit]
+  #src("ConLeche/Model/Inductives/VisitPair.lean", 103, 118)[transport a fit]
   from the smaller valuation to the container's actual parameters.
 ]
 
@@ -399,8 +399,8 @@ induction over all the classes together: the induction principle of
 `Tree`'s family, which at the nested field `List (Tree α)` hands over
 to the induction principle of `List`'s family at that instantiation,
 and so on as deep as the walk went
-(#src("ConLeche/Model/Inductives/Induct.lean", 65, 92)[the induction over the classes],
-#src("ConLeche/Model/Inductives/ClassDatum.lean", 305, 311)[read at the recursors' classes]).
+(#src("ConLeche/Model/Inductives/Induct.lean", 67, 94)[the induction over the classes],
+#src("ConLeche/Model/Inductives/ClassDatum.lean", 307, 313)[read at the recursors' classes]).
 Each recursor is then this relation restricted to its class, curried
 over its arguments.
 
@@ -409,7 +409,7 @@ $TreeRec1$ the major is an application of a constructor of `List`.
 The recursor's fit puts its value in the class at the recursor's
 parameters, and `List`'s fixed-point equation at that instantiation
 identifies its constructor and fields with the rule's
-(#src("ConLeche/Model/Inductives/FiringLaws.lean", 294, 300)[the graph's equation, lifted to the law]).
+(#src("ConLeche/Model/Inductives/FiringLaws.lean", 296, 302)[the graph's equation, lifted to the law]).
 
 The family, the recursors and their $iota$ laws are what the
 installation argument of @sec:ind-model reads, so a nested block
