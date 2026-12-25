@@ -131787,3 +131787,80 @@ specialised recursor") needs the two indices to be right.
 **For con-ron**: part 4 changes no executable code.  Names: `OpenLe.fire` is `rawFire` with
 `RawFire.fire`; `StepOK`, `ContOK` and `TryOK` say that a step makes progress; `normUnderLams` and the
 stored rules are related by `OpenMeets`.
+
+## TASK #692 — the declaration checkers answer wherever the pure ones do
+
+Task #690 proved that every entry point of the cached core answers wherever the pure one does
+(`ssimC_complete`). This task does the same for the declaration checkers above the core, in the
+verified mode and without a solution (`J = none`): the cached step `checkDeclStepC` answers
+wherever the pure `checkDecl` does, and the cached fold accepts a list of records exactly when the
+pure fold does. **No finding**: in no walk did the cached code throw, run out of a budget, or
+evaluate where the pure code answers, and no walk was left at soundness. (The scope was cut by the
+maintainer to the runs: the headline equivalence of `checkDecls` with the pure fold, with
+`axiomRule` and the challenge check, is stated when #693 has given those to the pure side.)
+
+**The statements** (`Verify/Cached/BridgeC.lean`, `PureRun.lean`, `DeclsComplete.lean`; axioms
+pinned in `tests/ConLecheTests/Axioms.lean`, all `propext`, `Classical.choice`, `Quot.sound`):
+
+```lean
+theorem checkDeclStepC_ok (henv : EnvWF env) (hres : DeclStateOK lim s₀)
+    (h : checkDecl (.verified lim) (pureOps (.verified lim)) allow pins env pd = .ok env₁) :
+    ∃ fe' s', checkDeclStepC .verified allow pins (mkFEnv env) pd s₀ = .ok (fe', s') ∧
+      DeclStateOK lim s' ∧ fe' = mkFEnv env₁
+
+theorem DeclsRun.of_pureRun (hv : cfg.mode = .verified)
+    (h : PureRun cfg.maxNatSize cfg.allowAxioms pins ds E E') (hw : EnvWF E) (n : Nat) :
+    DeclsRun cfg pins none ds (n, mkFEnv E) (n + ds.length, mkFEnv E')
+
+theorem pureRun_iff_declsRun (hv : cfg.mode = .verified) (hw : EnvWF E) (n : Nat) :
+    PureRun cfg.maxNatSize cfg.allowAxioms pins ds E E' ↔
+      DeclsRun cfg pins none ds (n, mkFEnv E) (n + ds.length, mkFEnv E')
+```
+
+with `checkDeclStepC_iff` for one record, both directions. They hold at every `allowAxioms`: the
+step is `checkDeclStepC` at `cfg.allowAxioms` (`checkRecordC` at `none` is `checkDeclStepC`).
+
+**How.** Every walk of the cached declaration checkers is stated once, over a proposition `Tot`:
+the hypothesis `hG : Tot → Answers (<pure side>)` and the exception post `FailsOnly Tot` (`⊤`
+at `Tot := False`, so the old statements are `triple_sound (… False.elim)`). The recipe is that of
+#690: the pure function's fall-through equations (`F.eq_2`, `unwrapOr.eq_2`) go into the `sym`
+list next to the arm's own, so that the pure side's `throw` is evaluated where the cached side's
+guard fails. Where a walk was a run-level statement (the assemblies `checkBlockTailS`,
+`checkBlockPassS`, `reduceMembersS`, `checkBlockKS`, the `.indDecl` dispatch, `checkDeclStepC`) it
+is now a triple proved by `triple_tot_bind` stage by stage, from the stages' triples; the old
+`*_run` lemma is one line from it, under its old name and statement. The pure side is peeled
+with `tot_step` (a step whose answer the stage's post gives). `ssimC_tot`
+(`SimCS.lean`) is `ssimC` at `Tot := False` and `ssimC_complete` at `Tot := True`, and the shared
+operations' triples (`opI_spec`, …, `inferS_spec`, …) are over it.
+
+The positivity walk's memo, the stored recursors against the generated ones (`checkBlockTail`,
+`genRecCheckC`), the overlay at the rule-less recursors and the flushes all needed no change of
+the executable code. The twin walks of `IndWalksC`, `IndPositivityC`, `IndRecC`, `IndTailC`,
+`IndBlockC` are program equalities of the cached function with the pure one at the shared
+operations (`nestPosC_eq`, …), so they serve both directions as they are; the positivity budget is
+the same on both sides (`whnfWalkFuelC_eq`).
+
+**Changed names.** All executable code is untouched. In `SimCS`, `BridgeCS1`, `BridgeCS3`,
+`NestPosC` (`RecSpec` takes `Tot`), `BlockRunC`, `TargetRecC`, `GenRecC`, `BridgeC`: every `…_spec`
+triple has `{Tot}`, `hG` and `FailsOnly Tot`. `ruleR_infer_spec` (`GenRecC`) likewise;
+`BlockRunC.ruleR_infer_tot` is its general form over any later environment. `checkConstantValC_spec`
+(`BridgeC`) keeps its old form (`JustifyBridge.lean` reads it), the general one is
+`checkConstantValC_tot`. New: `ssimC_tot`, `triple_tot_iff_run`, `triple_tot_imp`,
+`triple_tot_imp_run` (`SimCS`), `triple_tot_bind`, `triple_tot_pure`, `bindC_error` (`BridgeCS4`),
+`checkStructProjTableS_ok`, `checkBlockTablesS_ok`, `streamKCheckS_spec`, `checkBlockBoundS_spec`,
+`checkBlockTailS_spec`, `checkBlockPassS_spec`, `reduceMembersS_spec`, `checkBlockKS_spec`,
+`checkModeledOrNativeSF_spec`, `strGateBeforeC_spec`, `strGateAfterF_spec`,
+`checkDeclStepC_spec`, `checkDeclStepC_ok`, `checkDeclStepC_iff`, `DeclsRun.of_pureRun`,
+`pureRun_iff_declsRun`. `Driver/PropPart.lean` reads two of the changed specs through
+`triple_sound`.
+
+**Not general.** The run-level lemmas that stay run-level (`checkStructProjTableS_run`,
+`checkBlockTablesS_run`, `streamKCheck_run`, the scoping and inversion facts of `GenRecC` and
+`BlockRunC`) are soundness statements about a cached run that exists; each assembly that needs the
+converse takes it from a triple (`streamKCheckS_spec`, `checkBlockTablesS_spec`) or from a `_ok`
+converse. Nothing is conditional.
+
+**For con-ron.** `ssimC`, `SSimC`, `cachedFns`, `CoreFnsC`, `CSOK`: unchanged by this task. The side
+facts of `GenRecC`, `BridgeCS1`, `BridgeCS3`, `NestPosC`, `TargetRecC`, `BlockRunC` that con-ron
+uses keep their names and statements; the `*_spec` triples above changed as said, and a con-ron
+file that uses one reads it through `triple_sound (… False.elim)`.

@@ -1047,11 +1047,17 @@ monotonicity side conditions are derived per body by the
 
 The cached checker adds memoization. Its entry points
 ([`CoreC.lean`](./ConLeche/Cached/CoreC.lean)) and its reduction loops are
-least fixed points in the same way. [`checkDeclStepC_run`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/BridgeC.lean#L359)
+least fixed points in the same way. [`checkDeclStepC_run`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Verify/Cached/BridgeC.lean#L515)
 relates a successful verified cached declaration check to a successful pure
 check. For each entry point the converse is proved too: where the pure one
 answers, the cached one gives the same answer
 ([`ssimC_complete`](./ConLeche/Verify/Cached/Complete.lean)).
+
+The same holds for declarations. Where the pure `checkDecl` accepts a record, the cached step
+accepts it, from a fresh memo state
+([`checkDeclStepC_ok`](./ConLeche/Verify/Cached/BridgeC.lean)). The cached fold accepts a list of
+records exactly when the pure fold does
+([`pureRun_iff_declsRun`](./ConLeche/Verify/Cached/DeclsComplete.lean)).
 
 ## 4. The proof idea
 
