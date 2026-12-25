@@ -71,4 +71,31 @@ theorem throwC_bind_ok {α β : Type} {e : CheckError} {k : α → CheckCM β}
     (h : ((throw e : CheckCM α) >>= k) s₀ = .ok (v, s')) : False := by
   exact nomatch h
 
+/-! ## Triples at `FailsOnly Tot`: the bind -/
+
+open Std.WP in
+/-- **The bind of two triples at `FailsOnly Tot`**: the first step's post is what the rest is
+proved from (it may read the first step's run). -/
+theorem triple_tot_bind {α β : Type} {Tot : Prop} {s₀ : CState} {x : CheckCM α}
+    {k : α → CheckCM β} {Qa : α → CState → Prop} {Q : β → CState → Prop}
+    (h₁ : ⦃fun s => s = s₀⦄ x ⦃fun a s₁ => Qa a s₁; FailsOnly Tot⦄)
+    (h₂ : ∀ a s₁, x s₀ = .ok (a, s₁) → Qa a s₁ →
+      ⦃fun s => s = s₁⦄ k a ⦃fun v s' => Q v s'; FailsOnly Tot⦄) :
+    ⦃fun s => s = s₀⦄ (x >>= k) ⦃fun v s' => Q v s'; FailsOnly Tot⦄ := by
+  obtain ⟨hx₁, hx₂⟩ := triple_tot_iff_run.mp h₁
+  refine triple_tot_iff_run.mpr ⟨fun v s' hr => ?_, fun e hr => ?_⟩
+  · obtain ⟨a, s₁, hxa, hk⟩ := bindC_ok hr
+    exact (triple_tot_iff_run.mp (h₂ a s₁ hxa (hx₁ a s₁ hxa))).1 v s' hk
+  · rcases bindC_error hr with hxe | ⟨a, s₁, hxa, hk⟩
+    · exact hx₂ e hxe
+    · exact (triple_tot_iff_run.mp (h₂ a s₁ hxa (hx₁ a s₁ hxa))).2 e hk
+
+open Std.WP in
+/-- A step that cannot fail, as a triple. -/
+theorem triple_tot_pure {α : Type} {Tot : Prop} {s₀ : CState} {a : α}
+    {Q : α → CState → Prop} (h : Q a s₀) :
+    ⦃fun s => s = s₀⦄ (pure a : CheckCM α) ⦃fun v s' => Q v s'; FailsOnly Tot⦄ :=
+  triple_tot_iff_run.mpr ⟨fun v s' hr => by obtain ⟨rfl, rfl⟩ := pureC_ok hr; exact h,
+    fun e hr => nomatch hr⟩
+
 end ConLeche.Cached
