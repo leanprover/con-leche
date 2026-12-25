@@ -30,6 +30,7 @@ public import ConLeche.Verify.Cached.Complete
 public import ConLeche.Verify.Cached.KnotC
 public import ConLeche.Verify.Cached.BridgeC
 public import ConLeche.Verify.Cached.DeclsComplete
+public import ConLeche.Verify.Cached.PureRun
 public import ConLeche.Model.StreamConsts
 public import ConLeche.Model.Fold
 public import ConLeche.Model.IndTier
