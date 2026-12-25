@@ -778,21 +778,21 @@
    175      ∃ extra : List Declaration, (∀ d ∈ extra, d ∈ pre.decls.toList) ∧
    176        (preparePrelude pre ds).toList.Perm (ds.toList ++ extra) := by
 
-== ConLeche/Cached/StateC.lean#L331-L344
-   331  compute.  `a ^ b` has at most `natSizeBytes a * b` bytes, and a base
-   332  `≤ 1` gives `0` or `1`; `a <<< b` has about `natSizeBytes a + b / 8`
-   333  bytes, and `0 <<< b = 0`. -/
-   334  def natOpRefusal (maxNatSize : Nat) (op : NatBinOp) (a b : Nat) : Option CheckError :=
-   335    match op with
-   336    | .pow =>
-   337      if b > natCountMax then some (natCountTooBig "Nat.pow")
-   338      else if a > 1 && b != 0 && natSizeBytes a > maxNatSize / b then
-   339        some (.invalid "the kernel refused to evaluate `Nat.pow` because the result would \
-   340          exceed the maximum numeral size; raise it with --max-nat-size")
-   341      else none
-   342    | .shiftLeft =>
-   343      if a = 0 then none
-   344      else if b > natCountMax then some (natCountTooBig "Nat.shiftLeft")
+== ConLeche/Cached/StateC.lean#L335-L348
+   335  compute.  `a ^ b` has at most `natSizeBytes a * b` bytes, and a base
+   336  `≤ 1` gives `0` or `1`; `a <<< b` has about `natSizeBytes a + b / 8`
+   337  bytes, and `0 <<< b = 0`. -/
+   338  def natOpRefusal (maxNatSize : Nat) (op : NatBinOp) (a b : Nat) : Option CheckError :=
+   339    match op with
+   340    | .pow =>
+   341      if b > natCountMax then some (natCountTooBig "Nat.pow")
+   342      else if a > 1 && b != 0 && natSizeBytes a > maxNatSize / b then
+   343        some (.invalid "the kernel refused to evaluate `Nat.pow` because the result would \
+   344          exceed the maximum numeral size; raise it with --max-nat-size")
+   345      else none
+   346    | .shiftLeft =>
+   347      if a = 0 then none
+   348      else if b > natCountMax then some (natCountTooBig "Nat.shiftLeft")
 
 == ConLeche/SetTheory/Core.lean#L95-L133
     95  /-- A model of set theory of exactly the strength the checker needs:

@@ -1296,6 +1296,54 @@ rule of the recursor without them (`SpecRec.root`), projected. -/
       normRuleI fe r depth (i, rl.ctor, ex) (sr.natVar fe rl) n body
   | _, _ => specRuleRootI fe r depth i sr rl ex
 
+/-- **The rule that the major premise `m` fires**, and the arguments of its constructor: the rule
+named by the head of `m`, where `m` has as many arguments as the constructor (`SpecRec.nP`).  The
+constructor itself is not looked up.  `Nat.succ` has its one field, which the rule can take for a field
+(`SpecRec.natVar`). -/
+def ruleAtMajor (sr : SpecRec) (m : Expr) : Option (RecRule × Array Expr) :=
+  match Expr.getAppFn m with
+  | .const cj _ =>
+    match sr.rules.find? (fun r' => nameIsC r'.ctor cj) with
+    | some rl =>
+      let margs := getAppArgsArr m
+      if margs.size = sr.nP + rl.nfields ∧
+          (!nameIsC cj natSuccName || m.isNatSuccApp && rl.nfields == 1) then some (rl, margs)
+      else none
+    | none => none
+  | _ => none
+
+/-- `ruleAtMajor` at the literal `n`, as `Nat.zero` or `Nat.succ` of a literal, which is not built where
+the rules are `Nat`'s (`SpecRec.isNat`). -/
+def ruleAtNat (sr : SpecRec) (n : Nat) : Option (RecRule × Array Expr) :=
+  match sr.isNat, sr.rules, n with
+  | true, rz :: _, 0 => some (rz, #[])
+  | true, _ :: rs :: _, k + 1 => some (rs, #[.lit (.natVal k)])
+  | _, _, _ => ruleAtMajor sr (natLitToConstructor n)
+
+/-- `ruleAtMajor` at an answer of `whnf`'s loop: none at an applied truth value (`isAppliedLit`). -/
+def ruleAtAnswer (fe : FEnv) (sr : SpecRec) (w : Expr) : Option (RecRule × Array Expr) :=
+  match w with
+  | .lit (.natVal n) => if fe.natLit then ruleAtNat sr n else none
+  | _ =>
+    match ruleAtMajor sr w with
+    | some (rl, margs) => if margs.isEmpty || !isAppliedLit w then some (rl, margs) else none
+    | none => none
+
+/-- **The rule that a specialised recursor fires at `major`**, and the arguments of the constructor.
+At two rules (no major premise is a proof, and none is rescued: `rulesNeverZero`) a closed major
+premise is head-normalised, unless it is a constructor application already, and its head names the
+rule.  Elsewhere it is prepared as the recursor's own. -/
+@[specialize] def loopRuleI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (depth : Nat)
+    (sr : SpecRec) (major : Expr) : CheckCM (Option (RecRule × Array Expr)) := do
+  if !sr.isK && twoRules sr.rules && !isOpen major then
+    match (if major.isNatSuccApp then none else ruleAtMajor sr major) with
+    | some r => pure (some r)
+    | none => do pure (ruleAtAnswer fe sr (← r.whnfIn depth major))
+  else
+    match ← prepareInLoopI mode fe r depth sr.recN sr.isK sr.rules major with
+    | .ctor m .. => pure (ruleAtMajor sr m)
+    | .stuck _ => pure none
+
 /-- **The ι step of a specialised recursor**, number `i`, on the arguments `args` (parameters,
 indices, major premise and any more): the major premise prepared as the recursor's own, then the
 rule at the parameters and the fields.  The reduct is a β-redex: the memo of `whnfCore`
@@ -1307,21 +1355,12 @@ rule at the parameters and the fields.  The reduct is a β-redex: the memo of `w
   | none => pure none
   | some sr =>
     if sr.majorPos < args.size then
-      match ← prepareInLoopI mode fe r depth sr.recN sr.isK sr.rules (spineArg args sr.majorPos) with
-      | .ctor major cj _ _ cnP _ _ =>
-        match sr.rules.find? (fun r' => r'.ctor == cj) with
-        | some rl => do
-          let margs ← pure (getAppArgsArr major)
-          -- `Nat.succ` has its one field, which the rule can take for a field (`SpecRec.natVar`)
-          if margs.size = cnP + rl.nfields ∧
-              (cj != natSuccName || major.isNatSuccApp && rl.nfields == 1) then do
-            let ex := args.size - (sr.majorPos + 1)
-            let b ← specRuleI fe r depth i sr rl ex
-            let f := mkAppRange (mkAppRange b args 0 sr.k) margs cnP margs.size
-            pure (some (mkAppRange f args (sr.majorPos + 1) args.size))
-          else pure none
-        | none => pure none
-      | .stuck _ => pure none
+      match ← loopRuleI mode fe r depth sr (spineArg args sr.majorPos) with
+      | some (rl, margs) => do
+        let b ← specRuleI fe r depth i sr rl (args.size - (sr.majorPos + 1))
+        let f := mkAppRange (mkAppRange b args 0 sr.k) margs sr.nP margs.size
+        pure (some (mkAppRange f args (sr.majorPos + 1) args.size))
+      | none => pure none
     else pure none
 
 /-- The ι step at a spine headed by a specialised recursor (`none` at any other). -/
@@ -1345,7 +1384,7 @@ earlier ι step has produced `e` as an induction hypothesis (so `e` is closed). 
     if !l.hyps.contains e || (l.specs.isEmpty && !litOpsOk fe.find?) ||
         !specialisable fe.find? cv us mI rP isK rules then pure none
     else do
-      let (i, _) ← getSpecM c us mI rP isK rules (args.extract 0 rP)
+      let (i, _) ← getSpecM c us mI rP isK rules (ctorParams fe.find? rules) (args.extract 0 rP)
       specIotaI mode fe r depth i (args.extract rP args.size)
 
 /-- The value `v` of the hot definition `n.{us}`, head-normalised under its leading λs, for an
@@ -2424,7 +2463,7 @@ theorem normUnderLamsI.record_monotone {γ : Sort u} [PartialOrder γ] (fe : FEn
   record_monotone_aux fe r hr depth _ v n ex e (Nat.le_refl _)
 
 attribute [record_monotone]
-  normRuleI specRuleRootI specRuleI specIotaI
+  normRuleI specRuleRootI specRuleI loopRuleI specIotaI
   specStepI loopIotaI hotValueI unfoldLoopI recEtaTeleI recEtaCertI stuckIrrelI
 
 theorem whnfAppI.record_monotone_aux {γ : Sort u} [PartialOrder γ] (mode : CheckMode) (fe : FEnv)

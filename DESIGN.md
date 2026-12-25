@@ -131527,3 +131527,40 @@ invariant (`EnvWF`), and gives 0.25 points on Init, 2 on shared-subterm and at m
 **Next, on its own:** a specialised recursor can find its rule by the major's head name, without the
 constructor's record (branch `spike/689-two-rules`): −12.0 % on reachability, −13.6 % on
 grind-field-kernel-cancel, the change above included.
+
+## TASK #691 — a loop finds its rule by the major premise's head (2026-12-25, agent/691-rule-by-name, base master acac8a3fe)
+
+A firing of a specialised recursor looked its major premise's constructor up in the environment twice after
+head-normalising it: to see that the answer is no stuck term (`isWhnfAnswer`), and for its record
+(`ctorViewC`).  Then it searched the rules for the constructor's name.  The search alone decides: a head that
+one of the rules names is that constructor, stored, as the rules were checked when the recursor was specialised
+(`SpecWF.noCert`).
+
+* `ruleAtMajor` is the search, with the number of arguments checked.  That needs the number of the
+  constructor's parameters, which `SpecRec.nP` keeps; `specialisable` asks that it is the same for all rules.
+* `loopRuleI` prepares the major premise.  At two rules and a closed premise (no proof, no rescue, #689) it is
+  head-normalised and searched for.  Everywhere else `prepareInLoopI` prepares it as before.
+* `ruleAtNat`: a literal fires `Nat`'s rules without the constructor form being built.  Whether the rules are
+  `Nat`'s is decided when the recursor is specialised (`SpecRec.isNat`): the names of a stream are not the
+  checker's objects, so the comparison reads strings, 1 % of magma-list-deep.
+
+No answer changes.  The proof is `loopRule_run` (`Verify/Cached/LoopRuleC.lean`): the rule found is the one
+of the premise that the pure `prepareMajor` answers (`prepareMajor_first`).
+
+**Numbers** (instructions:u, one run, one worker; the first four without the cost of loading the modules):
+
+| test | #689 | now |
+|---|---|---|
+| reachability (arena, six theorems) | 325.7 G | −7.6 % |
+| grind-field-kernel-cancel, Lean v4.37.0 | 21.37 G | −8.5 % |
+| `Lean.Grind.AC` certificates | 1.26 G | −4.7 % |
+| `Nat` linear certificates | 1.43 G | −2.3 % |
+| magma-list-deep-n21 | 2.24 G | −5.6 % |
+| shared-subterm | 0.113 G | −2.5 % |
+| magma-list-pair-n7, magma-string-pair-n9, grind-ring-5 | | −1.2, −0.7, −0.3 % |
+| init-full | 265.7 G | −0.20 % |
+| mathlib-full (oleans, v4.37.0-rc1, 799 261 declarations) | 6 425.1 G | −0.06 % |
+
+**What is left:** plain firings, of a recursor that is not specialised, still look the constructor up.  A
+special case for plain `Bool.rec` and `Nat.rec` gave 6 points more on the `Nat` linear certificates, 0.5 on
+grind-field-kernel-cancel, and nothing on the AC certificates (spike, not kept).

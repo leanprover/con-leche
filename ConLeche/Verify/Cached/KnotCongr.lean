@@ -398,12 +398,19 @@ theorem specRuleI_congr (hfe : fe₁.find? = fe₂.find?)
   funext depth i sr rl ex; rw [specRuleI.eq_def, specRuleI.eq_def]
   simp only [specRuleRootI_congr hfe htb, normRuleI_congr hfe, specNatVar_congr hfe htb]
 
+/-- `loopRuleI` reads `fe` only through `find?` and `findTable?`. -/
+theorem loopRuleI_congr (hfe : fe₁.find? = fe₂.find?)
+    (htb : fe₁.findTable? = fe₂.findTable?) :
+    loopRuleI mode fe₁ r = loopRuleI mode fe₂ r := by
+  funext depth sr major; rw [loopRuleI.eq_def, loopRuleI.eq_def]
+  simp only [prepareInLoopI_congr hfe htb, ruleAtAnswer, FEnv.natLit_congr hfe]
+
 /-- `specIotaI` reads `fe` only through `find?` and `findTable?`. -/
 theorem specIotaI_congr (hfe : fe₁.find? = fe₂.find?)
     (htb : fe₁.findTable? = fe₂.findTable?) :
     specIotaI mode fe₁ r = specIotaI mode fe₂ r := by
   funext depth i args; rw [specIotaI.eq_def, specIotaI.eq_def]
-  simp only [prepareInLoopI_congr hfe htb, specRuleI_congr hfe htb]
+  simp only [loopRuleI_congr hfe htb, specRuleI_congr hfe htb]
 
 /-- `specStepI` reads `fe` only through `find?` and `findTable?`. -/
 theorem specStepI_congr (hfe : fe₁.find? = fe₂.find?)
