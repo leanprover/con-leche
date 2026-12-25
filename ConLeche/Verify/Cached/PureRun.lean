@@ -660,7 +660,7 @@ theorem DeclsRun.pureRun {cfg : Config} (hv : cfg.mode = .verified)
     intro hfe hw
     obtain ⟨fe₁, s₁, rfl, hstepC⟩ := declStep_ok hstep
     rw [hv, hfe] at hstepC
-    obtain ⟨-, hfe₁, hF⟩ := checkDeclStepC_run hw (LevelTablesOK.fresh _) hstepC
+    obtain ⟨-, hfe₁, hF⟩ := checkDeclStepC_run hw (DeclStateOK.fresh _) hstepC
     obtain ⟨hrun, hq⟩ := ih hfe₁ (checkDecl_envWF hw hF)
     exact ⟨.cons hF hrun, hq⟩
 
@@ -684,7 +684,7 @@ theorem declsRun_scoped {cfg : Config} (hv : cfg.mode = .verified)
         checkDeclStepC .verified (cfg.installs J) pins (mkFEnv p.2.env) pd (.init cfg)
           = .ok (fe₁, s') → Scoped q.2.env := by
       intro s' hC
-      obtain ⟨-, hfe₁, hF⟩ := checkDeclStepC_run hw (LevelTablesOK.fresh _) hC
+      obtain ⟨-, hfe₁, hF⟩ := checkDeclStepC_run hw (DeclStateOK.fresh _) hC
       exact ih hfe₁ hw₁ (checkDecl_scoped hw hS hF (checkDecl_pushes hF)
         (checkDecl_fresh hF).2)
     cases hj : justifiable pd with
@@ -696,7 +696,7 @@ theorem declsRun_scoped {cfg : Config} (hv : cfg.mode = .verified)
       | none => exact hown hstepC
       | some J =>
         -- the justification route: the statement pushed as an axiom
-        obtain ⟨-, hfe₁, -, -, -⟩ := checkRecordC_justified_run hw hj (LevelTablesOK.fresh _) hstepC
+        obtain ⟨-, hfe₁, -, -, -⟩ := checkRecordC_justified_run hw hj (DeclStateOK.fresh _) hstepC
         subst hfe₁
         rw [mkFEnv_env] at hw₁
         refine ih (by rw [mkFEnv_env]) hw₁ ?_

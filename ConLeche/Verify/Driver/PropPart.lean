@@ -26,19 +26,21 @@ public section
 
 namespace ConLeche.Driver
 
+variable {lim : Nat}
+
 open ConLeche ConLeche.Modular ConLeche.Cached
 open Std.WP
 
 /-! ## The cached inference is `TypeIsProp` -/
 
-private theorem csok_empty (env : Env) : CSOK .verified false env ({} : CState) := by
+private theorem csok_empty (env : Env) : CSOK (.verified lim) false env ({} : CState) := by
   refine ⟨⟨⟨?_⟩, ?_, ?_, ?_, ?_⟩, .empty, .empty⟩ <;> (intros; simp_all)
 
 /-- **An accepted inference is `TypeIsProp`**: `typeIsPropC` answering `true` from the empty
 state at `mkFEnv E`, for a type with no free variable. -/
 theorem typeIsPropC_sound {E : Env} (henv : EnvWF E) {cv : ConstantVal}
     (hfv : cv.type.hasFvar = false) {s' : CState}
-    (h : typeIsPropC (mkFEnv E) cv {} = .ok (true, s')) : TypeIsProp .verified E cv.type := by
+    (h : typeIsPropC (mkFEnv E) cv {} = .ok (true, s')) : TypeIsProp (.verified lim) E cv.type := by
   have hs := csok_empty E
   have hw : Expr.WScoped 0 cv.type := wscoped_of_hasFvar_false hfv
   unfold typeIsPropC at h
@@ -70,7 +72,7 @@ private theorem inferFlags_head {ctx : List Declaration} {w : String} {y : Name}
     (henv : EnvWF (streamEnv (ctxPart ctx y)))
     (h : inferFlags ctx ((w, y, cv) :: rest) = .ok ()) :
     (exprOk cv.levelParams 0 cv.type = true ∧ cv.type.constsResolve (streamEnv (ctxPart ctx y)) = true ∧
-      TypeIsProp .verified (streamEnv (ctxPart ctx y)) cv.type) ∧ inferFlags ctx rest = .ok () := by
+      TypeIsProp (.verified lim) (streamEnv (ctxPart ctx y)) cv.type) ∧ inferFlags ctx rest = .ok () := by
   unfold inferFlags at h
   simp only at h
   generalize streamEnv (ctxPart ctx y) = E at henv h ⊢
@@ -105,7 +107,7 @@ theorem inferFlags_typeIsProp {ctx : List Declaration}
       ∀ {w : String} {y : Name} {cv : ConstantVal}, (w, y, cv) ∈ ps →
         exprOk cv.levelParams 0 cv.type = true ∧
           cv.type.constsResolve (streamEnv (ctxPart ctx y)) = true ∧
-          TypeIsProp .verified (streamEnv (ctxPart ctx y)) cv.type
+          TypeIsProp (.verified lim) (streamEnv (ctxPart ctx y)) cv.type
   | [], _, _, _, _, hm => nomatch hm
   | (w', y', cv') :: rest, h, w, y, cv, hm => by
     obtain ⟨hhd, htl⟩ := inferFlags_head (henv y') h
@@ -124,7 +126,7 @@ there.  The reach is proved over any such inference (`reachWith`); the binary's 
     ∀ {ps : List (String × Name × ConstantVal)}, fl ctx ps = .ok () →
       ∀ {w : String} {y : Name} {cv : ConstantVal}, (w, y, cv) ∈ ps →
         cv.type.constsResolve (streamEnv (ctxPart ctx y)) = true ∧
-          TypeIsProp .verified (streamEnv (ctxPart ctx y)) cv.type
+          TypeIsProp (.verified lim) (streamEnv (ctxPart ctx y)) cv.type
 
 /-- **The binary's inference is sound** (`inferFlags_typeIsProp`). -/
 theorem inferFlags_flagsOk : FlagsOk inferFlags := fun henv _ h _ _ _ hm =>
@@ -290,7 +292,7 @@ theorem typeIsProp_part {m : Module}
     {fl : FlagInfer} (hok : FlagsOk fl)
     {ps : List (String × Name × ConstantVal)} (hfl : fl m.ctx ps = .ok ())
     {w : String} {y : Name} {cv : ConstantVal} (hmem : (w, y, cv) ∈ ps) :
-    cv.type.constsResolve (m.part y) = true ∧ TypeIsProp .verified (m.part y) cv.type :=
+    cv.type.constsResolve (m.part y) = true ∧ TypeIsProp (.verified lim) (m.part y) cv.type :=
   hok (fun _ => envWF_prefix hord hwf) hfl hmem
 
 end ConLeche.Driver

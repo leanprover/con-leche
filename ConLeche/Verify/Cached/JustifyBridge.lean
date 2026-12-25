@@ -28,10 +28,10 @@ variable {allow : Bool} {pins : List NatOpPinSet}
 
 /-- **A justified record's check, run.** -/
 theorem checkRecordC_justified_run {env : Env} (henv : EnvWF env) {J : Solution} {pd : Declaration}
-    {cv : ConstantVal} (hj : justifiable pd = some cv) {s₀ : CState} (hres : LevelTablesOK s₀)
+    {cv : ConstantVal} (hj : justifiable pd = some cv) {s₀ : CState} (hres : DeclStateOK lim s₀)
     {fe' : FEnv} {s' : CState}
     (h : checkRecordC .verified allow pins (some J) (mkFEnv env) pd s₀ = .ok (fe', s')) :
-    LevelTablesOK s' ∧ fe' = mkFEnv ⟨.axiomInfo cv :: env.consts, env.tables⟩ ∧
+    DeclStateOK lim s' ∧ fe' = mkFEnv ⟨.axiomInfo cv :: env.consts, env.tables⟩ ∧
       justifyWhy J (mkFEnv env) cv = none ∧ basisNamesOk pd = true ∧
       ConstantValRun lim env cv cv.type := by
   unfold checkRecordC at h
@@ -40,7 +40,7 @@ theorem checkRecordC_justified_run {env : Env} (henv : EnvWF env) {J : Solution}
   rw [flushC_run] at hflush
   injection hflush with hflush
   obtain rfl : s₀.flushed = s₁ := congrArg Prod.snd hflush
-  have hcsok : CSOK .verified false env s₀.flushed := flushC_csok hres
+  have hcsok : CSOK (.verified lim) false env s₀.flushed := flushC_csok hres
   cases hw : justifyWhy J (mkFEnv env) cv with
   | some why =>
     rw [hw] at h

@@ -158,7 +158,7 @@ theorem ofRun (read : readBlock n block = .ok raw) (run : BlockRun lim env block
     rw [hcs, hls]
     exact (readBlock_inv read).2.2.2.2.1
   have ⟨gen⟩ := genRecRun_of (fe₁ := mkFEnv E) (fe := mkFEnv (consBlockCtors p.nP p.ctorGroups E))
-    (nestedBit := blockNestedBit p kinds) (mode := (.verified lim)) (p := p) (block := block)
+    (nestedBit := blockNestedBit p kinds) (cfg := .verified lim) (p := p) (block := block)
     (out := out) (by rw [mkFEnv_find?_fun]; exact context) classes seeds generated
   have hs : p.members = ({raw with members := ms} : BlockShape).members := hm
   have ctxEq := gen.hctx

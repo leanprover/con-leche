@@ -357,9 +357,9 @@ declaration, and the residue threads to the next step.  The cached
 driver has no bracket and no index-range check, so the step is `flushC`
 followed by `checkDeclC`: the declaration's own checks, then the reserved names'. -/
 theorem checkDeclStepC_run {env : Env} (henv : EnvWF env) {pd : Declaration}
-    {s₀ : CState} (hres : LevelTablesOK s₀) {fe' : FEnv} {s' : CState}
+    {s₀ : CState} (hres : DeclStateOK lim s₀) {fe' : FEnv} {s' : CState}
     (h : checkDeclStepC .verified allow pins (mkFEnv env) pd s₀ = .ok (fe', s')) :
-    LevelTablesOK s' ∧ fe' = mkFEnv fe'.env ∧
+    DeclStateOK lim s' ∧ fe' = mkFEnv fe'.env ∧
     checkDecl (.verified lim) (pureOps (.verified lim)) allow pins env pd = .ok fe'.env := by
   unfold checkDeclStepC at h
   obtain ⟨u, s₁, hflush, h⟩ := bindC_ok h
@@ -381,7 +381,7 @@ theorem checkDeclStepC_run {env : Env} (henv : EnvWF env) {pd : Declaration}
       obtain ⟨-, rfl⟩ := pureC_ok hg
       exact ⟨hcsok₀, fun h => absurd h hd⟩
   have hcsok : CSOK (.verified lim) false env sg := hgate.1
-  have hresg : LevelTablesOK sg := hcsok.levels
+  have hresg : DeclStateOK lim sg := hcsok.declState
   obtain ⟨fe₂, s₂, hk, h⟩ := bindC_ok h
   -- the structure's table, at the declaration storing `String`
   obtain ⟨ua, sa, ha, h⟩ := bindC_ok h
@@ -408,7 +408,7 @@ theorem checkDeclStepC_run {env : Env} (henv : EnvWF env) {pd : Declaration}
   simp only [hb, ↓reduceIte] at h
   obtain ⟨hfe, hst⟩ := pureC_ok h
   rw [← hfe, ← hst]
-  suffices hkind : LevelTablesOK s₂ ∧ fe₂ = mkFEnv fe₂.env ∧
+  suffices hkind : DeclStateOK lim s₂ ∧ fe₂ = mkFEnv fe₂.env ∧
       checkDeclKind (pureOps (.verified lim)) allow pins env pd = .ok fe₂.env by
     obtain ⟨h1, h2, hF⟩ := hkind
     refine ⟨h1, h2, checkDecl_of_kind hF hb fun hd => ⟨hgate.2 hd, ?_⟩⟩
@@ -436,7 +436,7 @@ theorem checkDeclStepC_run {env : Env} (henv : EnvWF env) {pd : Declaration}
   | _ =>
     obtain ⟨hs', hF, hmk⟩ := triple_iff_run.mp
       (checkDeclKindC_spec (lim := lim) henv hcsok (fun _ _ h => Declaration.noConfusion h)) fe₂ s₂ hk
-    exact ⟨hs'.levels, hmk, hF⟩
+    exact ⟨hs'.declState, hmk, hF⟩
 
 end WalksP
 

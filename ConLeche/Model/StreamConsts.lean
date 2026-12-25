@@ -197,7 +197,7 @@ theorem declsRun_declares {cfg : Config} (hv : cfg.mode = (.verified lim))
     intro hfe hm pd' hmem cv hcv
     obtain ⟨fe₁, s₁, rfl, hstepC⟩ := declStep_ok hstep
     rw [hv, hfe] at hstepC
-    obtain ⟨-, hfe₁, hF⟩ := checkDeclStepC_run hm (LevelTablesOK.fresh _) hstepC
+    obtain ⟨-, hfe₁, hF⟩ := checkDeclStepC_run hm (DeclStateOK.fresh _) hstepC
     have hm₁ : EnvWF fe₁.env := ConLeche.Semantics.checkDecl_envWF hm hF
     rcases List.mem_cons.mp hmem with rfl | hmem'
     · obtain ⟨c, hc, h1, h2, h3⟩ := checkDecl_declares hF hcv
