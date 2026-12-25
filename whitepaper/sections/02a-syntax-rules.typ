@@ -144,7 +144,7 @@ never takes a symmetry step; the rule is there so that each one-sided
 rule below (red-l, $eta$) need be written once, and its mirror image
 follows. The test interleaves with reduction in one way: reduce the
 left side, then continue.  Sorts
-are #src("ConLeche/Rules/Rel.lean", 358, 360)[compared through the level oracle].
+are #src("ConLeche/Rules/Rel.lean", 363, 365)[compared through the level oracle].
 
 #rules(
   rule(name: "refl", $Gamma tack a equiv a$),
@@ -231,9 +231,9 @@ reductions: it reduces a side, then continues (red-l).
 #real[
   In con-leche a transitivity rule would also combine two rules that
   are each sound alone into an unsound one. Free variables are
-  #src("ConLeche/Rules/Rel.lean", 361, 367)[compared by index], not by
+  #src("ConLeche/Rules/Rel.lean", 366, 372)[compared by index], not by
   the types they carry, and a
-  #src("ConLeche/Rules/Rel.lean", 425, 431)[fast path] equates two
+  #src("ConLeche/Rules/Rel.lean", 430, 436)[fast path] equates two
   terms whose heads' declared types say they are proofs. Chained, the
   two would equate any two variables: give each the type of a
   proposition, then compare the two proofs.
@@ -242,7 +242,7 @@ reductions: it reduces a side, then continues (red-l).
 === Inference <sec:infer>
 
 A variable's type is #src("whitepaper/Fragment/Rules.lean", 740, 748)[read off the context], and a sort
-#src("ConLeche/Rules/Rel.lean", 615, 631)[has the next sort]. The rules
+#src("ConLeche/Rules/Rel.lean", 620, 636)[has the next sort]. The rules
 of this subsection are the checker's _full inference_. The checker
 also has a cheaper mode, `infer_only`, which skips some of their
 checks; @sec:io presents it.
@@ -271,7 +271,7 @@ the sort of that type is not computed.
 )
 
 An #src("whitepaper/Fragment/Rules.lean", 772, 781)[application infers the head's type], reduces it to a Π-type,
-infers the argument's type and #src("ConLeche/Rules/Rel.lean", 687, 691)[compares it with the domain].
+infers the argument's type and #src("ConLeche/Rules/Rel.lean", 692, 696)[compares it with the domain].
 A #src("whitepaper/Fragment/Rules.lean", 782, 796)[let-expression] checks that its type has a
 sort and that its value's type agrees with it, as the official kernel does, and then
 infers the type of the body with the value substituted.

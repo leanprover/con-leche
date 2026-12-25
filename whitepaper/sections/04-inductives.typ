@@ -796,14 +796,14 @@ that is the function space's domain, which therefore holds the argument.
 #real[
   The checker substitutes the arguments and fields into $R_j$'s body
   under its leading lambdas at once, the application's β steps
-  (#src("ConLeche/Rules/Rel.lean", 211, 263)[the rule there]).
+  (#src("ConLeche/Rules/Rel.lean", 216, 268)[the rule there]).
   In the checker's rule every premise on the constructor application
   is conditional on the certified case. A K rule, and a family that is
   never a proposition, fire comparing nothing, as in the official
   kernel. The law there is proved without the comparisons: when the
   redex is not the point, the major is a tagged tuple, which ties the
   constructor application to the recursor's levels and parameters
-  (#src("ConLeche/Model/Env/Laws.lean", 268, 306)[what the law
+  (#src("ConLeche/Model/Env/Laws.lean", 338, 376)[what the law
   provides instead]).
 ]
 
@@ -992,13 +992,16 @@ For a structure, @sec:ext-eta shows a further way to fire $iota$
 without a certificate, through the projections of the major.
 
 #real[
-  The checker decides the case with one level test per redex: whether
+  The checker decides the case with one test per redex: whether
   the constructor's family is
-  #src("ConLeche/Kernel/CoreDefs.lean", 91, 99)[never a proposition]
-  at the levels the rule compares with, read off the family's type where
-  the question is asked. A K rule and a family that is never
+  #src("ConLeche/Kernel/CoreDefs.lean", 87, 95)[never a proposition]
+  at the levels the rule compares with. A family whose sort is never
+  zero at any levels
+  #src("ConLeche/Kernel/CoreDefs.lean", 1579, 1589)[is recorded as such]
+  when it is installed; for any other, the sort is read off the family's
+  type where the question is asked. A K rule and a family that is never
   a proposition fire with no check; every
-  #src("ConLeche/Kernel/CoreDefs.lean", 120, 122)[other rule] is the
+  #src("ConLeche/Kernel/Core.lean", 598, 606)[other rule] is the
   certified case, as in the fragment.
 ]
 
@@ -1142,7 +1145,7 @@ block's auxiliary recursor reads the minor premises of its own motive,
   corollary can read off the declarations' own clauses that `False`
   denotes the empty set and `Eq` equality, in every model of the
   input (#overview(1)); and its acceptance is the run of a program,
-  #src("ConLeche/Model/Fold.lean", 986, 989)[the declaration fold],
+  #src("ConLeche/Kernel/CheckDecl.lean", 217, 221)[the declaration fold],
   rather than a relation, so a bridge theorem turns each accepting
   run into the derivations §3 and §4 consume (@sec:left-out). The
   argument in between is the one above.

@@ -14,8 +14,8 @@ architecture differs from the fragment's on the features they share.
 field of a structure value `e`. For every inductive type with one
 constructor and no index the checker stores #src("ConLeche/Kernel/Install.lean", 63, 70)[a
 projection table], the fields' types read off the constructor. The
-real checker #src("ConLeche/Rules/Rel.lean", 195, 210)[reduces a projection of a
-constructor application to that field] and #src("ConLeche/Rules/Rel.lean", 706, 714)[infers its type from
+real checker #src("ConLeche/Rules/Rel.lean", 200, 215)[reduces a projection of a
+constructor application to that field] and #src("ConLeche/Rules/Rel.lean", 702, 710)[infers its type from
 the table]\; in the model a structure value is the tagged tuple of
 @sec:ext-eta and a projection reads a component, which
 #src("ConLeche/Model/Inductives/Projection.lean", 230, 237)[the
@@ -35,7 +35,7 @@ more indices, so this document skips it.]
 strings are terms of their own; the checker expands a numeral to its
 constructor form when reduction needs it
 (#src("ConLeche/Rules/Rel.lean", 151, 153)[natLit]), reduces a string's
-first field to its bytes (#src("ConLeche/Rules/Rel.lean", 157, 159)[strProj]) and folds #src("ConLeche/Rules/Rel.lean", 168, 171)[`Nat.succ`] and #src("ConLeche/Rules/Rel.lean", 175, 180)[the
+first field to its bytes (#src("ConLeche/Rules/Rel.lean", 157, 159)[strProj]) and folds #src("ConLeche/Rules/Rel.lean", 173, 176)[`Nat.succ`] and #src("ConLeche/Rules/Rel.lean", 180, 185)[the
 binary `Nat` operations] on literals with machine arithmetic. The folding is sound only for
 the operations as the toolchain defines them, so the checker compares
 each stream's definition against #src("ConLeche/Kernel/NatOpPins.lean", 8, 21)[a pinned copy] and the model
@@ -81,8 +81,8 @@ checker never unfolds a theorem or an opaque: #src("ConLeche/Rules/Rel.lean", 14
 unfolds].]
 
 #left-out[Structure η and unit-likeness][The checker has
-#src("ConLeche/Rules/Rel.lean", 453, 456)[structure η] and
-#src("ConLeche/Rules/Rel.lean", 551, 551)[unit-likeness] as Lean has them;
+#src("ConLeche/Rules/Rel.lean", 458, 461)[structure η] and
+#src("ConLeche/Rules/Rel.lean", 483, 490)[unit-likeness] as Lean has them;
 @sec:ext-eta and @sec:ext-unit derive both from extensionality.]
 
 #left-out[Recursors on stuck structure values][A recursor whose major
@@ -117,7 +117,7 @@ context. The real checker keeps no context at all. When it opens a binder it
 substitutes a free variable that carries its own type,
 #src("ConLeche/Kernel/Expr.lean", 426, 428)[`fvar idx type`], identified by the depth at which it was opened\; so a variable is never
 looked up, the relations are indexed by the opening depth in place of a
-context, and two free variables are #src("ConLeche/Rules/Rel.lean", 366, 367)[compared by depth alone]. Stored types are closed
+context, and two free variables are #src("ConLeche/Rules/Rel.lean", 371, 372)[compared by depth alone]. Stored types are closed
 terms.
 
 *One evaluation, on the checker's terms.* The real proof interprets the
@@ -131,18 +131,18 @@ of the free variables, #src("ConLeche/Semantics/Eval.lean", 19, 20)[by the depth
 So opening a binder at a value only sets that valuation at one depth,
 and no variable is ever shifted; a stored term, having no free
 variable, reads alike at every valuation. The
-#src("ConLeche/Semantics/EvalWD.lean", 112, 114)[semantic invariant] is
+#src("ConLeche/Semantics/EvalWD.lean", 141, 143)[semantic invariant] is
 the paper's on the same terms, with clauses for projections and
 literals. In place of a satisfied context, the claims ask that
-#src("ConLeche/Semantics/EvalWD.lean", 594, 597)[every free variable's value lies in what its own type annotation denotes]
+#src("ConLeche/Semantics/EvalWD.lean", 652, 655)[every free variable's value lies in what its own type annotation denotes]
 (#src("ConLeche/Model/Claims.lean", 52, 56)[the inference claim], for instance).
 
 *Six relations, and a mode index.* Beside reduction,
 definitional equality and inference the real description has three
-more: #src("ConLeche/Rules/Rel.lean", 784, 793)[the certification of an argument spine against
+more: #src("ConLeche/Rules/Rel.lean", 789, 798)[the certification of an argument spine against
 a binder telescope] (the certified case of $iota$),
-#src("ConLeche/Rules/Rel.lean", 795, 800)[pairwise definitional equality], and
-#src("ConLeche/Rules/Rel.lean", 573, 612)[the congruence of two lambda telescopes]
+#src("ConLeche/Rules/Rel.lean", 800, 805)[pairwise definitional equality], and
+#src("ConLeche/Rules/Rel.lean", 578, 617)[the congruence of two lambda telescopes]
 (@sec:tax). A rule with a premise about a list or a telescope needs a
 relation of its own in a mutual block; the paper inlines them into the
 rules that use them. Inference also carries a
@@ -183,7 +183,7 @@ is equality because of their declarations' own clauses, and the checker accepts 
 declaring them only as the prelude does, which the corollaries use.
 
 The proofs' own model is of the environment the checker builds:
-#src("ConLeche/Model/Env/EnvModel.lean", 72, 91)[an assignment of the same shape], read by the same
+#src("ConLeche/Model/Env/EnvModel.lean", 76, 95)[an assignment of the same shape], read by the same
 `Expr.eval`, with laws about the stored constants. Since the checker stores every record
 as the stream carries it,
 #src("ConLeche/Model/IsModelBridge.lean", 256, 257)[the bridge] reads the input's clauses off

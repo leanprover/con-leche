@@ -349,6 +349,33 @@ private def cachedConv (limit : Nat) (n : Nat) : Except CheckError Expr :=
      | .error _, .error _ => true
      | _, _ => false)
 
+-- the fast path of a loop (`loopRuleI`): a specialised recursor with the rules of `Nat`, a major
+-- premise that is no constructor, and an answer of `whnf` that is a literal.  The literal is
+-- refused over the limit, and fires the rule at it
+private def natRules : List RecRule :=
+  [⟨natZeroName, 0, .plain, .sort .zero⟩, ⟨natSuccName, 1, .plain, .sort .zero⟩]
+
+private def natSpec : SpecRec :=
+  { recN := natName.str "rec", us := [], k := 0, pre := #[], out := .const (natName.str "rec") [], mI := 0, rP := 0,
+    isK := false, rules := natRules, nP := 0, isNat := true, root := 0 }
+
+/-- the stub knot: `whnf` answers the literal `n` -/
+@[instance_reducible] private def litStub (n : Nat) : CoreFnsC :=
+  ⟨fun _ _ e => pure e, fun _ e => pure e, fun _ _ => pure (lit n), fun _ e => pure e,
+    fun _ _ e => pure e, fun _ a _ => pure (a == a), fun _ a _ => pure (a == a)⟩
+
+private def cachedRule (limit : Nat) (n : Nat) : Except CheckError (Option (RecRule × Array Expr)) :=
+  (loopRuleI .verified (mkFEnv litEnv) (litStub n) 0 natSpec (.const (natName.str "x") [])).run'
+    (CState.init { maxNatSize := limit })
+
+#guard match cachedRule 8 (2 ^ 64 - 1) with | .ok (some _) => true | _ => false
+#guard isErr (cachedRule 8 (2 ^ 64))
+#guard match cachedRule 16 (2 ^ 64) with | .ok (some _) => true | _ => false
+-- the refusal on its own
+#guard isErr ((refuseBigMajorM (mkFEnv litEnv) (lit (2 ^ 64))).run' (CState.init { maxNatSize := 8 }))
+#guard !isErr ((refuseBigMajorM (mkFEnv litEnv) (lit (2 ^ 64 - 1))).run'
+  (CState.init { maxNatSize := 8 }))
+
 end MajorConversion
 
 /-- No flag: the verified mode. -/

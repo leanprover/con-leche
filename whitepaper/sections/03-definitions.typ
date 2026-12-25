@@ -21,7 +21,7 @@ corollary follow in @sec:ind.
 
 *The environment* $E$, fixed throughout like the valuation, is a
 #src("whitepaper/Fragment/Env.lean", 115, 131)[list of the constants] accepted so far,
-#src("ConLeche/Kernel/Env.lean", 477)[most recent first]. A
+#src("ConLeche/Kernel/Env.lean", 494)[most recent first]. A
 #src("whitepaper/Fragment/Env.lean", 66, 106)[stored constant] has its level parameters $arrow(p)$, its type (a closed
 term over $arrow(p)$) and #src("ConLeche/Kernel/Env.lean", 321, 344)[its _kind_]. We write
 $(c.\{arrow(p)\} : T) in E$ for "$c$ is stored with parameters
@@ -51,8 +51,8 @@ of constants
 #src("whitepaper/Fragment/Rules.lean", 749, 753)[has its declared type] at the
 levels it is used at, and two constants of the same name
 #src("whitepaper/Fragment/Rules.lean", 563, 566)[are compared] through the level oracle
-(in con-leche: #src("ConLeche/Rules/Rel.lean", 625, 631)[inference]
-and #src("ConLeche/Rules/Rel.lean", 367, 372)[equality]).
+(in con-leche: #src("ConLeche/Rules/Rel.lean", 630, 636)[inference]
+and #src("ConLeche/Rules/Rel.lean", 373, 377)[equality]).
 
 #rules(
   rule(name: "const",
@@ -159,7 +159,7 @@ environment gives one (@thm:accepted-model).
 
 #real[
   The real proof's model carries the same two laws among others
-  (#src("ConLeche/Model/Env/EnvModel.lean", 72, 91)[the environment model]).
+  (#src("ConLeche/Model/Env/EnvModel.lean", 76, 95)[the environment model]).
 ]
 
 The empty environment #src("whitepaper/Fragment/EnvModel.lean", 366, 375)[has a model]:
@@ -202,7 +202,7 @@ gains three cases, one per rule.
   parameters $arrow(p)$, type $T$ and value $v$ pass the four checks
   above. Then the environment
   #src("whitepaper/Fragment/InstallDef.lean", 351, 356)[extended with $c$ has a model]
-  $M'$ (#src("ConLeche/Model/Fold.lean", 448, 452)[as in con-leche])
+  $M'$ (#src("ConLeche/Model/Fold.lean", 451, 456)[as in con-leche])
   that agrees with $M$ on every constant of $E$ and gives $c$ its
   value's set: for every list $arrow(n)$ of natural numbers of the
   length of $arrow(p)$, every valuation $phi$ and every variable

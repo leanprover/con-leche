@@ -275,13 +275,22 @@ theorem ensureSortC_spec (ih : SSimC Tot cfg eager env G r₀) {d : Nat} {i : Ex
   sym only [conleche_grind, ensureSort] =>
     vcgen [ensureSortI.eq_def, ih.whnf] <;> finish
 
+/-- The refusal of a large literal is `natMajorToCtor`'s. -/
+theorem refuseBigMajorM_spec {s₀ : CState} (hs : CSOK cfg eager env s₀) (i : Expr)
+    (hG : Tot → Answers (natMajorToCtor cfg env i)) :
+    ⦃fun s => s = s₀⦄ refuseBigMajorM (mkFEnv env) i
+    ⦃fun _ s' => s' = s₀ ∧ natMajorToCtor cfg env i = .ok (litToCtorIfNat env i);
+      FailsOnly Tot⦄ := by
+  sym only [conleche_grind, natMajorToCtor, litToCtorIfNat, mkFEnv_natLit] =>
+    vcgen [refuseBigMajorM, maxNatSizeM] <;> finish
+
 /-- The cached twin computes the spec's `natMajorToCtor` (the refusing `litToCtorIfNat`). -/
 theorem litToCtorIfNatC_spec {s₀ : CState} (hs : CSOK cfg eager env s₀) (i : Expr)
     (hG : Tot → Answers (natMajorToCtor cfg env i)) :
     ⦃fun s => s = s₀⦄ litToCtorIfNatI (mkFEnv env) i
     ⦃fun v s' => s' = s₀ ∧ natMajorToCtor cfg env i = .ok v; FailsOnly Tot⦄ := by
   sym only [conleche_grind, natMajorToCtor, litToCtorIfNat, mkFEnv_natLit] =>
-    vcgen [litToCtorIfNatI, maxNatSizeM] <;> finish
+    vcgen [litToCtorIfNatI, refuseBigMajorM_spec hs] <;> finish
 
 /-- The cached twin computes the spec's pure `unfoldDefinition`. -/
 theorem unfoldDefinitionC_spec {s₀ : CState} (hs : PureTablesOK env s₀) (i : Expr) :

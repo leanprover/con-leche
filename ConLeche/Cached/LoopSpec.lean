@@ -203,14 +203,37 @@ are set aside, so a term of the loop stands for the same after `x` as before. -/
 
 /-! ## Making one -/
 
-/-- A recursor whose every rule fires without a certificate, at the levels `us`. -/
+/-- At least two rules. -/
+@[inline] def twoRules : List RecRule → Bool
+  | _ :: _ :: _ => true
+  | _ => false
+
+/-- The number of parameters of the constructor of the first rule. -/
+def ctorParams (find? : Name → Option ConstantInfo) : List RecRule → Nat
+  | rl :: _ =>
+    match find? rl.ctor with
+    | some (.ctorInfo _ nP _ _) => nP
+    | _ => 0
+  | [] => 0
+
+/-- Are the rules those for `Nat.zero` and `Nat.succ`, in this order?  (`nP`: the number of parameters
+of their constructors.) -/
+def isNatRules (nP : Nat) : List RecRule → Bool
+  | rz :: rs :: _ =>
+    nameIsC rz.ctor natZeroName && nameIsC rs.ctor natSuccName && nP == 0 && rz.nfields == 0 &&
+      rs.nfields == 1
+  | _ => false
+
+/-- A recursor whose every rule fires without a certificate, at the levels `us`, and whose rules'
+constructors have the same number of parameters (`SpecRec.nP`). -/
 def specialisable (find? : Name → Option ConstantInfo) (cv : ConstantVal) (us : List Level)
     (mI rP : Nat) (isK : Bool) (rules : List RecRule) : Bool :=
   us.length == cv.levelParams.length && rP ≤ mI && (Expr.peelPis (mI + 1) cv.type).isSome &&
   rules.all fun rl =>
     match find? rl.ctor with
-    | some (.ctorInfo cvj _ _ induct) =>
-      iotaNoCert find? isK induct (recFireLevelCount rl cvj.levelParams)
+    | some (.ctorInfo cvj nP _ induct) =>
+      nP == ctorParams find? rules &&
+        iotaNoCert find? isK induct (recFireLevelCount rl cvj.levelParams)
     | _ => false
 
 /-- The constants the core computes with are what it takes them for, where they are stored: the
@@ -279,7 +302,7 @@ def newSpecM (sr : Nat → SpecRec) (ix : Nat → LoopState → LoopState) : Che
 /-- The specialised recursor of `c.{us} pre`, made on first use: its number, and the bound
 variables that are its parameters' values here. -/
 def getSpecM (c : Name) (us : List Level) (mI rP : Nat) (isK : Bool)
-    (rules : List RecRule) (pre : Array Expr) : CheckCM (Nat × List Nat) := do
+    (rules : List RecRule) (nP : Nat) (pre : Array Expr) : CheckCM (Nat × List Nat) := do
   let ps := prefixBVars pre.toList
   let k := ps.length
   let pre ← pure <| if k = 0 then pre else
@@ -290,7 +313,8 @@ def getSpecM (c : Name) (us : List Level) (mI rP : Nat) (isK : Bool)
   | some i => pure (i, ps)
   | none => do
     let out ← unspecM key
-    let i ← newSpecM (fun i => { recN := c, us, k, pre, out, mI, rP, isK, rules, root := i })
+    let i ← newSpecM (fun i =>
+        { recN := c, us, k, pre, out, mI, rP, isK, rules, nP, isNat := isNatRules nP rules, root := i })
       (fun i l => { l with specIx := (l.specIx.insert (key, k) i).insertIfNew (out, k) i })
     pure (i, ps)
 
@@ -360,9 +384,9 @@ def getProjSpecsM (i : Nat) : List (Name × Nat) → CheckCM Nat
 /-- The recursor `c.{us}` at the prefix `pre`, projected (`projs`) and applied to `args[s:]`, as its
 specialised recursor's application. -/
 def specAppM (c : Name) (us : List Level) (mI rP : Nat) (isK : Bool)
-    (rules : List RecRule) (pre : Array Expr) (projs : List (Name × Nat)) (args : Array Expr)
+    (rules : List RecRule) (nP : Nat) (pre : Array Expr) (projs : List (Name × Nat)) (args : Array Expr)
     (s : Nat) : CheckCM Expr := do
-  let (i, ps) ← getSpecM c us mI rP isK rules pre
+  let (i, ps) ← getSpecM c us mI rP isK rules nP pre
   let i ← getProjSpecsM i projs
   let f := ps.foldl (fun f j => Expr.app f (.mkBvar j)) (specConst i)
   pure (mkAppRange f args s args.size)
@@ -380,7 +404,7 @@ def specialiseM (find? : Name → Option ConstantInfo) (e : Expr) : CheckCM Expr
     | some (.recInfo cv mI rP isK rules) =>
       if mI < args.size && specialisable find? cv us mI rP isK rules then do
         let major ← specialiseArgM find? e (args.size - 1 - mI)
-        specAppM c us mI rP isK rules (args.extract 0 rP) [] (args.set! mI major) rP
+        specAppM c us mI rP isK rules (ctorParams find? rules) (args.extract 0 rP) [] (args.set! mI major) rP
       else pure e
     | _ => pure e
   | .fvar .. => do
@@ -391,7 +415,7 @@ def specialiseM (find? : Name → Option ConstantInfo) (e : Expr) : CheckCM Expr
       if sr.majorPos < args.size &&
           (args.extract 0 sr.k).any (fun a => !(a matches .bvar _)) then do
         let major ← specialiseArgM find? e (args.size - 1 - sr.majorPos)
-        specAppM sr.recN sr.us sr.mI sr.rP sr.isK sr.rules
+        specAppM sr.recN sr.us sr.mI sr.rP sr.isK sr.rules sr.nP
           (sr.pre.map (instRevRangeAt (args.any isOpen) · args 0 sr.k)) sr.projs
           (args.set! sr.majorPos major) sr.k
       else pure e

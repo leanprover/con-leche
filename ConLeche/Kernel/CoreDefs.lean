@@ -103,11 +103,19 @@ def ctorFamily (find? : Name → Option ConstantInfo) (induct : Name) :
   | some (.indInfo cvT caps) => some (cvT, caps)
   | _ => none
 
-/-- **A recursor's majors are never proofs**: the family of its first
-rule's constructor records a sort that is never zero (`IndCaps.neverZero`).
-A major of the recursor has that family as its type's head, so its type is
-not a proposition.  `false` claims nothing. -/
+/-- **A recursor's majors are never proofs**, by its rules.
+
+* Two rules or more: nothing is looked up (lean4#17491).  A recursor has rules only if it eliminates
+  into every sort, and a type with two constructors has such a recursor only where its sort is never
+  zero (`blockLargeElimAllowed`).
+* Otherwise the family of the first rule's constructor records a sort that is never zero
+  (`IndCaps.neverZero`).  A major of the recursor has that family as its type's head, so its type is
+  not a proposition.
+
+`false` claims nothing.  No theorem needs `true` to be right either: the answer only decides whether
+a major is head-normalised (`majorIsProof`). -/
 def rulesNeverZero (find? : Name → Option ConstantInfo) : List RecRule → Bool
+  | _ :: _ :: _ => true
   | rl :: _ =>
     match find? rl.ctor with
     | some (.ctorInfo _ _ _ T) =>

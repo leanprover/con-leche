@@ -146,6 +146,10 @@ structure SpecRec where
   rP : Nat
   isK : Bool
   rules : List RecRule
+  /-- The number of parameters of the rules' constructors, one type's (`ctorParams`). -/
+  nP : Nat
+  /-- The rules are those for `Nat.zero` and `Nat.succ`, in this order (`isNatRules`). -/
+  isNat : Bool
   /-- The projections of the recursor's result, innermost first. -/
   projs : List (Name × Nat) := []
   /-- The specialised recursor without the projections (its own number if it has none). -/

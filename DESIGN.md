@@ -131493,6 +131493,79 @@ proofs used less, and the statements now ask for that:
 
 No statement of `MainTheorem.lean` changed.
 
+## TASK #689 — a recursor with two rules has no proof as a major premise (2026-12-24, agent/689-two-rules, base master 08f2fe95a)
+
+Port of lean4#17491.  The ι step does not head-normalise a major premise that is a proof, and so asks first
+whether it can be one.  `rulesNeverZero` answered from the environment: the first rule's constructor, then its
+family's record, two lookups at every firing, specialised or not (`headNormalisedFirst`).  At two rules it is
+`true` now, with nothing looked up.  A block without a large eliminator has recursors without rules
+(`BlockShape.noRules`), and a type with two constructors has a large eliminator only where its sort is never
+zero (`blockLargeElimAllowed`).  The rescues (K, structure η) already ask for a single rule.
+
+**No invariant is needed.**  The answer only decides whether a major is head-normalised, which no claim
+depends on, and the pure and the cached checker share the function.  One proof changed, by a case split
+(`rulesNeverZero_ext`).
+
+**Not taken:** the same shortcut in `iotaNoCert`, where the answer drops a certificate.  It needs the fact as an
+invariant (`EnvWF`), and gives 0.25 points on Init, 2 on shared-subterm and at most 0.35 on the other streams below.
+
+**Numbers** (instructions:u, one run, one worker; the first five without the cost of loading the modules):
+
+| test | master | now |
+|---|---|---|
+| reachability (arena, six theorems) | 339.9 G | −4.2 % |
+| grind-field-kernel-cancel, Lean v4.37.0 | 22.48 G | −5.0 % |
+| grind-field-kernel-cancel, Lean v4.36.0 (loops on `Nat` fuel) | 54.45 G | −3.1 % |
+| `Lean.Grind.AC` certificates (`Seq.union_k`) | 1.31 G | −3.2 % |
+| `Nat` linear certificates (`Poly.cancel_k`) | 1.45 G | −1.4 % |
+| magma-list-deep-n21 | 2.34 G | −4.2 % |
+| shared-subterm | 0.118 G | −3.4 % |
+| grind-ring-5, magma-list-pair-n7, magma-string-n4, -pair-n9 | | −0.4 … −0.8 % |
+| init-full | 267.2 G | −0.56 % |
+| mathlib-full (oleans, v4.37.0-rc1, 799 261 declarations) | 6 430.9 G | −0.09 % |
+
+**Next, on its own:** a specialised recursor can find its rule by the major's head name, without the
+constructor's record (branch `spike/689-two-rules`): −12.0 % on reachability, −13.6 % on
+grind-field-kernel-cancel, the change above included.
+
+## TASK #691 — a loop finds its rule by the major premise's head (2026-12-25, agent/691-rule-by-name, base master acac8a3fe)
+
+A firing of a specialised recursor looked its major premise's constructor up in the environment twice after
+head-normalising it: to see that the answer is no stuck term (`isWhnfAnswer`), and for its record
+(`ctorViewC`).  Then it searched the rules for the constructor's name.  The search alone decides: a head that
+one of the rules names is that constructor, stored, as the rules were checked when the recursor was specialised
+(`SpecWF.noCert`).
+
+* `ruleAtMajor` is the search, with the number of arguments checked.  That needs the number of the
+  constructor's parameters, which `SpecRec.nP` keeps; `specialisable` asks that it is the same for all rules.
+* `loopRuleI` prepares the major premise.  At two rules and a closed premise (no proof, no rescue, #689) it is
+  head-normalised and searched for.  Everywhere else `prepareInLoopI` prepares it as before.
+* `ruleAtNat`: a literal fires `Nat`'s rules without the constructor form being built.  Whether the rules are
+  `Nat`'s is decided when the recursor is specialised (`SpecRec.isNat`): the names of a stream are not the
+  checker's objects, so the comparison reads strings, 1 % of magma-list-deep.
+
+No answer changes.  The proof is `loopRule_run` (`Verify/Cached/LoopRuleC.lean`): the rule found is the one
+of the premise that the pure `prepareMajor` answers (`prepareMajor_first`).
+
+**Numbers** (instructions:u, one run, one worker; the first four without the cost of loading the modules):
+
+| test | #689 | now |
+|---|---|---|
+| reachability (arena, six theorems) | 325.7 G | −7.6 % |
+| grind-field-kernel-cancel, Lean v4.37.0 | 21.37 G | −8.5 % |
+| `Lean.Grind.AC` certificates | 1.26 G | −4.7 % |
+| `Nat` linear certificates | 1.43 G | −2.3 % |
+| magma-list-deep-n21 | 2.24 G | −5.6 % |
+| shared-subterm | 0.113 G | −2.5 % |
+| magma-list-pair-n7, magma-string-pair-n9, grind-ring-5 | | −1.2, −0.7, −0.3 % |
+| init-full | 265.7 G | −0.20 % |
+| mathlib-full (oleans, v4.37.0-rc1, 799 261 declarations) | 6 425.1 G | −0.06 % |
+
+**What is left:** plain firings, of a recursor that is not specialised, still look the constructor up.  A
+special case for plain `Bool.rec` and `Nat.rec` gave 6 points more on the `Nat` linear certificates, 0.5 on
+grind-field-kernel-cancel, and nothing on the AC certificates (spike, not kept).
+
+
 
 ## TASK #690, part 1: the limit on the size of `Nat` numerals is the specification's
 
@@ -131524,7 +131597,12 @@ the same places, so the pure run at the run's limit is the specification of the 
   refuses such a literal first, so no declaration's verdict is expected to change (OVERVIEW §14).
   The loop invariant `SuccField` (`Verify/OpenLe.lean`) is stated over the refusing conversion;
   the open case is closed by `FinalOK` (the loop's answer `Nat.succ (lit l)` is closed, hence final).
-  **The cached change (`litToCtorIfNatI`) must be ported to con-ron.**
+  The refusal is its own function, `refuseBigMajorM` (`Cached/CoreC.lean`), which `litToCtorIfNatI`
+  calls and which `loopRuleI` (#691's fast path of a two-rule recursor) calls on the answer of
+  `whnfIn` before `ruleAtAnswer` turns a literal into a rule: no optimisation may get around the
+  limit (maintainer's ruling, at the merge of #691). Unit tests: `CheckerIOTests.lean`
+  ("MajorConversion", also a direct `loopRuleI` over a stub knot).
+  **The cached changes (`refuseBigMajorM`, `litToCtorIfNatI`, the call in `loopRuleI`) must be ported to con-ron.**
 * `CSOK` has the field `limit : s.maxNatSize = cfg.maxNatSize`. `DeclStateOK lim s`
   (`Verify/Cached/SimC.lean`: `LevelTablesOK s` and `s.maxNatSize = lim`) is what a declaration's
   state keeps across its records: `CState.init cfg` has it at `cfg.maxNatSize`, `CState.flushed`
@@ -131598,3 +131676,4 @@ theorem, not an axiom. OVERVIEW.md does not mention completeness until it is dis
 * `CSOK`, `KnotMemosOK`: unchanged by part 2; part 1 made them take `CoreConfig` and gave `CSOK` the
   field `limit`.
 * `PureTablesOK`, `PureFill`: unchanged.
+||||||| 08f2fe95a

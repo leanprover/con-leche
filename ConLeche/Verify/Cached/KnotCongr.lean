@@ -170,10 +170,15 @@ theorem specRuleBodyM_congr (hfe : fe₁.find? = fe₂.find?) :
     specRuleBodyM fe₁ = specRuleBodyM fe₂ := by
   funext i sr rl; unfold specRuleBodyM; simp only [ruleBodyAtM_congr hfe]
 
+/-- `refuseBigMajorM` reads `fe` only through `find?`. -/
+theorem refuseBigMajorM_congr (hfe : fe₁.find? = fe₂.find?) :
+    refuseBigMajorM fe₁ = refuseBigMajorM fe₂ := by
+  funext e; unfold refuseBigMajorM; simp only [FEnv.natLit_congr hfe]
+
 /-- `litToCtorIfNatI` reads `fe` only through `find?`. -/
 theorem litToCtorIfNatI_congr (hfe : fe₁.find? = fe₂.find?) :
     litToCtorIfNatI fe₁ = litToCtorIfNatI fe₂ := by
-  funext e; unfold litToCtorIfNatI; simp only [FEnv.natLit_congr hfe]
+  funext e; unfold litToCtorIfNatI; simp only [refuseBigMajorM_congr hfe, FEnv.natLit_congr hfe]
 
 /-- `projCertAtF` reads `fe` only through `find?`. -/
 theorem projCertAtF_congr (hfe : fe₁.find? = fe₂.find?) :
@@ -398,12 +403,20 @@ theorem specRuleI_congr (hfe : fe₁.find? = fe₂.find?)
   funext depth i sr rl ex; rw [specRuleI.eq_def, specRuleI.eq_def]
   simp only [specRuleRootI_congr hfe htb, normRuleI_congr hfe, specNatVar_congr hfe htb]
 
+/-- `loopRuleI` reads `fe` only through `find?` and `findTable?`. -/
+theorem loopRuleI_congr (hfe : fe₁.find? = fe₂.find?)
+    (htb : fe₁.findTable? = fe₂.findTable?) :
+    loopRuleI mode fe₁ r = loopRuleI mode fe₂ r := by
+  funext depth sr major; rw [loopRuleI.eq_def, loopRuleI.eq_def]
+  simp only [prepareInLoopI_congr hfe htb, refuseBigMajorM_congr hfe, ruleAtAnswer,
+    FEnv.natLit_congr hfe]
+
 /-- `specIotaI` reads `fe` only through `find?` and `findTable?`. -/
 theorem specIotaI_congr (hfe : fe₁.find? = fe₂.find?)
     (htb : fe₁.findTable? = fe₂.findTable?) :
     specIotaI mode fe₁ r = specIotaI mode fe₂ r := by
   funext depth i args; rw [specIotaI.eq_def, specIotaI.eq_def]
-  simp only [prepareInLoopI_congr hfe htb, specRuleI_congr hfe htb]
+  simp only [loopRuleI_congr hfe htb, specRuleI_congr hfe htb]
 
 /-- `specStepI` reads `fe` only through `find?` and `findTable?`. -/
 theorem specStepI_congr (hfe : fe₁.find? = fe₂.find?)

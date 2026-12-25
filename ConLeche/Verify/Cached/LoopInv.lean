@@ -34,8 +34,9 @@ structure SpecWF (env : Env) (S : Array SpecRec) (sr : SpecRec) : Prop where
   stored : ∃ cv, env.find? sr.recN = some (.recInfo cv sr.mI sr.rP sr.isK sr.rules) ∧
     sr.us.length = cv.levelParams.length ∧ (Expr.peelPis (sr.mI + 1) cv.type).isSome = true
   le : sr.rP ≤ sr.mI
-  noCert : ∀ rl ∈ sr.rules, ∃ cvj nP nF T, env.find? rl.ctor = some (.ctorInfo cvj nP nF T) ∧
+  noCert : ∀ rl ∈ sr.rules, ∃ cvj nF T, env.find? rl.ctor = some (.ctorInfo cvj sr.nP nF T) ∧
     iotaNoCert env.find? sr.isK T (recFireLevelCount rl cvj.levelParams) = true
+  isNat : sr.isNat = isNatRules sr.nP sr.rules
   size : sr.pre.size = sr.rP
   ok : ∀ a ∈ sr.pre.toList, SpecOK S a 0
   bd : ∀ a ∈ sr.pre.toList.map (unspec S), a.looseBVarsBounded sr.k = true
@@ -131,7 +132,7 @@ theorem _root_.ConLeche.OpenLe.fire (henv : EnvWF env) (hμ : cfg.mode.verifiedC
     (hE : LoopEnv env) {S : Array SpecRec} {sr : SpecRec} (hsr : SpecWF env S sr) {cv : ConstantVal}
     (hc : env.find? sr.recN = some (.recInfo cv sr.mI sr.rP sr.isK sr.rules))
     {as : List Expr} (hpos : sr.majorPos < as.length) {m : Expr} {cj : Name} {usj : List Level}
-    {cvj : ConstantVal} {cnP cnF : Nat} {T : Name} {rl : RecRule} {nv' : Option Nat} {w : Expr}
+    {cvj : ConstantVal} {cnF : Nat} {T : Name} {rl : RecRule} {nv' : Option Nat} {w : Expr}
     {ex : Nat} (hex : as.length = sr.majorPos + 1 + ex)
     (hprep : ∀ d σ, Closing cfg eager env d nv σ → WScoped d (sr.term as) →
       (sr.term as).looseBVarsBounded σ.length = true →
@@ -140,30 +141,30 @@ theorem _root_.ConLeche.OpenLe.fire (henv : EnvWF env) (hμ : cfg.mode.verifiedC
     (has : ∀ d, WScoped d (sr.term as) → (∀ a ∈ as, WScoped d a) ∧ WScoped d m)
     (hab : ∀ k, (sr.term as).looseBVarsBounded k = true →
       (∀ a ∈ as, a.looseBVarsBounded k = true) ∧ m.looseBVarsBounded k = true)
-    (hmf : m.getAppFn = .const cj usj) (hcj : env.find? cj = some (.ctorInfo cvj cnP cnF T))
+    (hmf : m.getAppFn = .const cj usj) (hcj : env.find? cj = some (.ctorInfo cvj sr.nP cnF T))
     (hrl : sr.rules.find? (fun r' => r'.ctor == cj) = some rl)
-    (hml : m.getAppArgs.length = cnP + rl.nfields)
+    (hml : m.getAppArgs.length = sr.nP + rl.nfields)
     (hw : OpenLe cfg eager env nv' (ex ≤ ·) (rawRule S sr cv.levelParams rl) w)
     (hn : ∀ d σ, Closing cfg eager env d nv σ → WScoped d (sr.term as) →
       (sr.term as).looseBVarsBounded σ.length = true → ∀ j a, nv' = some j →
-      ((as.take sr.k) ++ m.getAppArgs.drop cnP).reverse[j]? = some a →
+      ((as.take sr.k) ++ m.getAppArgs.drop sr.nP).reverse[j]? = some a →
       SuccField cfg eager env d (a.instantiateLift σ)) :
     OpenLe cfg eager env nv AnyArgs (sr.term as)
       (mkAppN (closeLams (sr.k + rl.nfields) w)
-        ((as.take sr.k ++ m.getAppArgs.drop cnP) ++ as.drop (sr.majorPos + 1))) := by
+        ((as.take sr.k ++ m.getAppArgs.drop sr.nP) ++ as.drop (sr.majorPos + 1))) := by
   obtain ⟨cv', hc', hus, hpi⟩ := hsr.stored
   obtain rfl : cv' = cv := by rw [hc] at hc'; injection Option.some.inj hc' with h; exact h.symm
   have hmem := List.mem_of_find?_eq_some hrl
   have hr := RuleClosed.of_mem henv hc hmem
-  obtain ⟨cvj', nP', nF', T', hcj', hno⟩ := hsr.noCert rl hmem
+  obtain ⟨cvj', nF', T', hcj', hno⟩ := hsr.noCert rl hmem
   have hctor : rl.ctor = cj := by simpa using List.find?_some hrl
   rw [hctor, hcj] at hcj'
   injection Option.some.inj hcj' with h₁ h₂ h₃ h₄
-  subst h₁ h₂ h₃ h₄
+  subst h₁ h₃ h₄
   have hk : sr.k ≤ sr.majorPos := by unfold SpecRec.majorPos; omega
   -- the parameters, the indices with the major premise, the fields
   have hpsl : (as.take sr.k).length = sr.k := by rw [List.length_take]; omega
-  have hFl : (m.getAppArgs.drop cnP).length = rl.nfields := by rw [List.length_drop]; omega
+  have hFl : (m.getAppArgs.drop sr.nP).length = rl.nfields := by rw [List.length_drop]; omega
   -- the recursor's own redex
   let pre := (sr.pre.toList.map (unspec S)).map (instantiateLift · (as.take sr.k).reverse)
   have hprel : pre.length = sr.rP := by simp [pre, hsr.size]
@@ -195,12 +196,12 @@ theorem _root_.ConLeche.OpenLe.fire (henv : EnvWF env) (hμ : cfg.mode.verifiedC
       exact hj.1
   -- the raw rule at the parameters and the fields
   have hraw : (rawRule S sr cv'.levelParams rl).instantiateLift
-      (as.take sr.k ++ m.getAppArgs.drop cnP).reverse =
-      projChain sr.projs (ruleAt rl sr.recN cv'.levelParams sr.us pre (m.getAppArgs.drop cnP)) := by
+      (as.take sr.k ++ m.getAppArgs.drop sr.nP).reverse =
+      projChain sr.projs (ruleAt rl sr.recN cv'.levelParams sr.us pre (m.getAppArgs.drop sr.nP)) := by
     unfold rawRule ruleAt
     rw [projChain_instantiateLift, List.reverse_append]
     have := instantiateLift_past ((sr.pre.toList.map (unspec S)).reverse ++ [sr.out])
-      (m.getAppArgs.drop cnP).reverse (as.take sr.k).reverse
+      (m.getAppArgs.drop sr.nP).reverse (as.take sr.k).reverse
       (rl.foldedBody sr.recN cv'.levelParams sr.us sr.rP) 0
       (looseBVarsBounded_le (hr.folded_bounded ..) (by simp [hFl, hsr.size]; omega))
     rw [Nat.zero_add, List.length_reverse, hFl] at this
@@ -357,6 +358,7 @@ theorem SpecWF.grow (hS : SpecsLe S S') {sr : SpecRec} (h : SpecWF env S sr) : S
   stored := h.stored
   le := h.le
   noCert := h.noCert
+  isNat := h.isNat
   size := h.size
   ok a ha := (h.ok a ha).grow hS
   bd := by rw [unspec_map_grow hS h.ok]; exact h.bd

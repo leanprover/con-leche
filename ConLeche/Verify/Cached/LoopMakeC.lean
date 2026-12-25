@@ -86,27 +86,29 @@ theorem outsideM_run {α : Type} {x : CheckCM α} {Q : α → Prop} {s s' : CSta
 
 /-- What `specialisable` says of a stored recursor at its levels. -/
 structure SpecFacts (env : Env) (c : Name) (us : List Level) (mI rP : Nat) (isK : Bool)
-    (rules : List RecRule) : Prop where
+    (rules : List RecRule) (nP : Nat) : Prop where
   stored : ∃ cv, env.find? c = some (.recInfo cv mI rP isK rules) ∧
     us.length = cv.levelParams.length ∧ (Expr.peelPis (mI + 1) cv.type).isSome = true
   le : rP ≤ mI
-  noCert : ∀ rl ∈ rules, ∃ cvj nP nF T, env.find? rl.ctor = some (.ctorInfo cvj nP nF T) ∧
+  noCert : ∀ rl ∈ rules, ∃ cvj nF T, env.find? rl.ctor = some (.ctorInfo cvj nP nF T) ∧
     iotaNoCert env.find? isK T (recFireLevelCount rl cvj.levelParams) = true
 
 theorem specialisable_facts {c : Name} {cv : ConstantVal} {us : List Level} {mI rP : Nat} {isK : Bool}
     {rules : List RecRule} (hc : env.find? c = some (.recInfo cv mI rP isK rules))
     (h : specialisable env.find? cv us mI rP isK rules = true) :
-    SpecFacts env c us mI rP isK rules := by
+    SpecFacts env c us mI rP isK rules (ctorParams env.find? rules) := by
   simp only [specialisable, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, List.all_eq_true] at h
   obtain ⟨⟨⟨h₁, h₂⟩, h₃⟩, h₄⟩ := h
   refine ⟨⟨cv, hc, h₁, h₃⟩, h₂, fun rl hrl => ?_⟩
   have := h₄ rl hrl
   split at this
-  · rename_i cvj nP nF T hj; exact ⟨cvj, nP, nF, T, hj, this⟩
+  · rename_i cvj nP nF T hj
+    obtain ⟨hnP, hno⟩ := (Bool.and_eq_true _ _).mp this
+    exact ⟨cvj, nF, T, eq_of_beq hnP ▸ hj, hno⟩
   · exact nomatch this
 
 theorem SpecWF.facts {S : Array SpecRec} {sr : SpecRec} (h : SpecWF env S sr) :
-    SpecFacts env sr.recN sr.us sr.mI sr.rP sr.isK sr.rules := ⟨h.stored, h.le, h.noCert⟩
+    SpecFacts env sr.recN sr.us sr.mI sr.rP sr.isK sr.rules sr.nP := ⟨h.stored, h.le, h.noCert⟩
 
 /-- The specialised recursor of `c.{us} pre` at the bound variables `ps`. -/
 structure SpecFor (S : Array SpecRec) (c : Name) (us : List Level) (mI rP : Nat) (isK : Bool)
@@ -173,11 +175,11 @@ theorem newSpecM_run {sr : Nat → SpecRec} {ix : Nat → LoopState → LoopStat
 /-- **`getSpecM`**: the specialised recursor it answers, at the variables it answers, stands for the
 recursor at the prefix. -/
 theorem getSpecM_run {c : Name} {us : List Level} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
-    {pre : Array Expr} {i : Nat} {ps : List Nat} {s s' : CState} (hs : CSOK cfg eager env s)
-    (hE : LoopEnv env) (hf : SpecFacts env c us mI rP isK rules) (hpre : pre.size = rP)
+    {nP : Nat} {pre : Array Expr} {i : Nat} {ps : List Nat} {s s' : CState} (hs : CSOK cfg eager env s)
+    (hE : LoopEnv env) (hf : SpecFacts env c us mI rP isK rules nP) (hpre : pre.size = rP)
     (hok : ∀ a ∈ pre.toList, SpecOK s.loops.specs a 0) {d : Nat}
     (hws : ∀ a ∈ pre.toList, WScoped d (unspec s.loops.specs a))
-    (h : getSpecM c us mI rP isK rules pre s = .ok ((i, ps), s')) :
+    (h : getSpecM c us mI rP isK rules nP pre s = .ok ((i, ps), s')) :
     LStep cfg eager env s s' ∧ ps = prefixBVars pre.toList ∧
       ∃ sr, SpecFor s'.loops.specs c us mI rP isK rules pre.toList i ps sr := by
   let ps' := prefixBVars pre.toList
@@ -292,13 +294,13 @@ theorem getSpecM_run {c : Name} {us : List Level} {mI rP : Nat} {isK : Bool} {ru
     let sr : SpecRec :=
       { recN := c, us := us, k := ps'.length, pre := P,
         out := unspec S (mkAppN (.const c us) pre'), mI := mI, rP := rP, isK := isK, rules := rules,
-        root := S.size }
+        nP := nP, isNat := isNatRules nP rules, root := S.size }
     have hSle : SpecsLe S (S.push sr) := .push S sr
     have hget : (S.push sr)[S.size]? = some sr := by simp
     have hmap : pre'.map (unspec (S.push sr)) = pre'.map (unspec S) :=
       unspec_map_grow hSle hok'
     have hwf : SpecWF env (S.push sr) sr := by
-      refine ⟨hf.stored, hf.le, hf.noCert, ?_, ?_, ?_, ?_, ?_, ⟨sr, hget, rfl⟩⟩
+      refine ⟨hf.stored, hf.le, hf.noCert, rfl, ?_, ?_, ?_, ?_, ?_, ⟨sr, hget, rfl⟩⟩
       · show P.size = rP
         rw [← Array.length_toList, show P.toList = pre' from hpre']; simp [pre', hpre]
       · show ∀ a ∈ P.toList, _
@@ -375,7 +377,7 @@ theorem getProjSpecM_run {i : Nat} {sr : SpecRec} {sn : Name} {j i' : Nat} {s s'
     have hget : (s.loops.specs.push sr')[s.loops.specs.size]? = some sr' := by simp
     have hw := (hs.loops.specs i sr hi).grow hSle
     have hwf : SpecWF env (s.loops.specs.push sr') sr' :=
-      ⟨hw.stored, hw.le, hw.noCert, hw.size, hw.ok, hw.bd, hw.out, hw.full, by
+      ⟨hw.stored, hw.le, hw.noCert, hw.isNat, hw.size, hw.ok, hw.bd, hw.out, hw.full, by
         obtain ⟨r, h₁, h₂⟩ := hw.root; exact ⟨r, h₁, h₂⟩⟩
     have hL := hs.loops.push hE hwf
     refine ⟨⟨hs.setLoops { hL with projIx := fun k sn' j' k' hk => ?_ }, hSle, fun _ => rfl⟩, hget⟩
@@ -519,14 +521,14 @@ theorem foldl_app_bvars : ∀ (ps : List Nat) (f : Expr),
 
 /-- **`specAppM`'s answer stands for the recursor's application.** -/
 theorem specAppM_run {c : Name} {us : List Level} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
-    {pre : Array Expr} {projs : List (Name × Nat)} {args : Array Expr} {k : Nat} {r : Expr}
+    {nP : Nat} {pre : Array Expr} {projs : List (Name × Nat)} {args : Array Expr} {k : Nat} {r : Expr}
     {s s' : CState} (hs : CSOK cfg eager env s) (hE : LoopEnv env)
-    (hf : SpecFacts env c us mI rP isK rules) (hpre : pre.size = rP)
+    (hf : SpecFacts env c us mI rP isK rules nP) (hpre : pre.size = rP)
     (hok : ∀ a ∈ pre.toList, SpecOK s.loops.specs a 0) {d : Nat}
     (hws : ∀ a ∈ pre.toList, WScoped d (unspec s.loops.specs a))
     (hargs : ∀ a ∈ args.toList.drop k, SpecOK s.loops.specs a 0)
     (hlen : mI - rP + 1 ≤ (args.toList.drop k).length)
-    (h : specAppM c us mI rP isK rules pre projs args k s = .ok (r, s')) :
+    (h : specAppM c us mI rP isK rules nP pre projs args k s = .ok (r, s')) :
     LStep cfg eager env s s' ∧ SpecOK s'.loops.specs r 0 ∧
       unspec s'.loops.specs r = mkAppN (projChain projs (mkAppN (.const c us)
         (pre.toList.map (unspec s.loops.specs) ++
