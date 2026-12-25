@@ -506,4 +506,8 @@ theorem ssimC (env : Env) (henv : EnvWF env) :
     SSimCSound (.verified lim) eager env (cachedFns .verified (mkFEnv env) eager) :=
   (ssimC_all env henv eager).1
 
+/-- The loops' entry points of the cached knot reduce as the specification. -/
+theorem lsimC (env : Env) (henv : EnvWF env) :
+    LSim lim eager env (cachedFns .verified (mkFEnv env) eager) := (ssimC_all env henv eager).2
+
 end ConLeche.Cached

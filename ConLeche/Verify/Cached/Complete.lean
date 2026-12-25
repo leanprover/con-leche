@@ -3,6 +3,7 @@ module
 public import ConLeche.Verify.Cached.KnotC
 public import ConLeche.Verify.Cached.DiscC5
 public import ConLeche.Verify.Halts
+public import ConLeche.Verify.Cached.LoopAnsColdC
 import ConLeche.Verify.InferLemmas
 
 public section
@@ -21,8 +22,9 @@ run over the restricted record, answers only where the cached core does.  Where 
 a whole chain of steps at once, the record to induct on (`CommonS`) also says that the chain ends
 (`Halts`, `WhnfHalts`, `InferOK`).
 
-**What is assumed**: that `whnf` with its loops run specialised answers where its plain loop does
-(`LoopsAnswer`).
+`whnf` runs its loops specialised, which take other steps than the plain loop.  That they answer rests on
+the fact that where `whnf` answers, *every* reduction from the term comes to an end (`Stops`), and that
+their steps are reductions of the closed instances of their terms (`good_of_stops`).
 -/
 
 namespace ConLeche.Cached
@@ -79,11 +81,17 @@ private theorem idMono : monotone (fun r : CoreFns => r) := fun _ _ h => h
 @[expose] def Runs (lim : Nat) (eager : Bool) (env : Env) {α : Type} (x : CheckCM α) : Prop :=
   ∀ s, CSOK (.verified lim) eager env s → ∃ r, x s = .ok r
 
-/-- **The pure core, restricted to the runs that the cached core answers.** -/
+/-- **The pure core, restricted to the runs that the cached core answers**, its loops included: where
+`whnf` answers, they answer at all the term reduces as; and where `whnfCore` does, before a recursor is
+specialised. -/
 noncomputable def Common (lim : Nat) (eager : Bool) (env : Env) : CoreFns where
   whnfCore c d e := gate ((pureFns (.verified lim) eager env).whnfCore c d e)
-    (WScoped d e → Runs lim eager env ((cachedFns .verified (mkFEnv env) eager).whnfCore (.ofCheap c) d e))
-  whnf d e := gate ((pureFns (.verified lim) eager env).whnf d e) (WScoped d e → Runs lim eager env ((cachedFns .verified (mkFEnv env) eager).whnf d e))
+    ((WScoped d e → Runs lim eager env ((cachedFns .verified (mkFEnv env) eager).whnfCore (.ofCheap c) d e)) ∧
+      (c = false → ColdAns lim eager env (cachedFns .verified (mkFEnv env) eager) d e))
+  whnf d e := gate ((pureFns (.verified lim) eager env).whnf d e)
+    ((WScoped d e → Runs lim eager env ((cachedFns .verified (mkFEnv env) eager).whnf d e)) ∧
+      ∀ z, Meets (.verified lim) eager env d e z →
+        Good lim eager env (cachedFns .verified (mkFEnv env) eager) d z)
   infer d e := gate ((pureFns (.verified lim) eager env).infer d e)
     (WScoped d e → Runs lim eager env ((cachedFns .verified (mkFEnv env) eager).infer false d e))
   defeq d a b := gate ((pureFns (.verified lim) eager env).defeq d a b)
@@ -106,13 +114,13 @@ theorem ssimC_common (henv : EnvWF env) :
   · intro c s₀ d i hs hw hG
     obtain ⟨v, hv⟩ := hG trivial
     have hv' := gate_ok.mp hv
-    obtain ⟨⟨r, s'⟩, hr⟩ := hv'.2 hw s₀ hs
+    obtain ⟨⟨r, s'⟩, hr⟩ := hv'.2.1 hw s₀ hs
     obtain ⟨h₁, h₂, h₃⟩ := run_spec (h.whnfCore hs hw False.elim) hr
     exact triple_total_iff_run.mpr ⟨r, s', hr, h₁, gate_ok.mpr ⟨h₂, hv'.2⟩, h₃⟩
   · intro s₀ d i hs hw hG
     obtain ⟨v, hv⟩ := hG trivial
     have hv' := gate_ok.mp hv
-    obtain ⟨⟨r, s'⟩, hr⟩ := hv'.2 hw s₀ hs
+    obtain ⟨⟨r, s'⟩, hr⟩ := hv'.2.1 hw s₀ hs
     obtain ⟨h₁, h₂, h₃⟩ := run_spec (h.whnf hs hw False.elim) hr
     exact triple_total_iff_run.mpr ⟨r, s', hr, h₁, gate_ok.mpr ⟨h₂, hv'.2⟩, h₃⟩
   · intro s₀ d i hs hw hG
@@ -255,18 +263,6 @@ theorem whnfCoreLoop_runs (henv : EnvWF env) {G : CoreFns} {r₀ : CoreFnsC}
   | done h => exact round h fun e' h => nomatch h
   | cont h _ ih => exact round h fun e' h => by cases h; exact ih
 
-/-- What `whnf`'s loop goes on with, from the head normal form `e₁` and the answer `o` of the
-operations on literals. -/
-@[expose] def whnfNext (env : Env) (e₁ : Expr) : Option Expr → Option Expr
-  | some e₂ => if e₂.isLit then none else some e₂
-  | none => unfoldDefinition env e₁
-
-/-- The steps of `whnf`'s plain loop from `e` come to an end. -/
-inductive WhnfHalts (cfg : CoreConfig) (G : CoreFns) (env : Env) (d : Nat) : Expr → Prop
-  | intro {e e₁ : Expr} {o : Option Expr} (h₁ : G.whnfCore false d e = .ok e₁)
-      (h₂ : reduceNat cfg G env d e₁ = .ok o)
-      (h₃ : ∀ e₂, whnfNext env e₁ o = some e₂ → WhnfHalts cfg G env d e₂) : WhnfHalts cfg G env d e
-
 /-- **`whnf`'s plain loop answers where its steps come to an end.** -/
 theorem whnfLoop_runs (henv : EnvWF env) {G : CoreFns} {r₀ : CoreFnsC}
     (ih : SSimC True (.verified lim) eager env G r₀) {d : Nat} {e : Expr}
@@ -300,29 +296,51 @@ theorem whnfLoop_runs (henv : EnvWF env) {G : CoreFns} {r₀ : CoreFnsC}
         exact ⟨(e₁, s₃), run_bind.mpr ⟨_, _, hr₁, run_bind.mpr ⟨_, _, hr₂,
           run_bind.mpr ⟨_, _, hr₃, rfl⟩⟩⟩⟩
 
-/-- **The assumption on the loops**: `whnf`, with its loops run specialised, answers where the steps
-of its plain loop come to an end. -/
-@[expose] def LoopsAnswer (lim : Nat) (env : Env) : Prop :=
-  ∀ {eager : Bool} {G : CoreFns} {d : Nat} {e : Expr},
-    SSimC True (.verified lim) eager env G (cachedFns .verified (mkFEnv env) eager) →
-    G ⊑ pureFns (.verified lim) eager env → WScoped d e → WhnfHalts (.verified lim) G env d e →
-    Runs lim eager env (whnfTopI (mkFEnv env) (cachedFns .verified (mkFEnv env) eager) d e)
-
 /-! ## The record of the induction -/
+
+/-- **The loops' setting.** -/
+theorem ctx_common (henv : EnvWF env) :
+    Ctx lim eager env (Common lim eager env) (cachedFns .verified (mkFEnv env) eager) where
+  henv := henv
+  total := ssimC_common henv
+  sound := ssimC env henv
+  loops := lsimC env henv
+  le := Common.le
+  inner h := (gate_ok.mp h).2.2
+  cold h := (gate_ok.mp h).2.2 rfl
+  core_eq d e := by conv => lhs; rw [cachedFns_eq]
+                    rfl
+  rule_eq d e := by
+    show whnfRuleI .verified (mkFEnv env) eager d e = _
+    rw [whnfRuleI.eq_def]; rfl
+  inn_eq d e := by conv => lhs; rw [cachedFns_eq]
+                   rfl
 
 theorem GoodRec.common : GoodRec (Common lim eager env) where
   stuckHead {c d h} hh := by
-    refine gate_ok.mpr ⟨(GoodRec.pureFns (.verified lim) eager env).stuckHead hh, fun _ s _ => ?_⟩
+    have hc : whnfCoreEasy h = true := by cases h <;> first | rfl | exact nomatch hh
+    refine gate_ok.mpr ⟨(GoodRec.pureFns (.verified lim) eager env).stuckHead hh, fun _ s _ => ?_,
+      fun _ s _ _ _ _ _ _ _ pend pendC => ?_⟩
+    rotate_left
+    · rw [whnfCoreLoopI.eq_def]
+      dsimp only
+      rw [ite_eq_left hc]
+      exact (storeChainI_ans _ _ _ _ _).bind fun _ _ _ => .pure _ _
     rw [cachedFns_eq]
     show ∃ r, whnfCoreLoopI .verified (mkFEnv env) _ (.ofCheap c) d [] [] h s = .ok r
     rw [whnfCoreLoopI.eq_def]
     dsimp only
-    rw [ite_eq_left (by cases h <;> first | rfl | exact nomatch hh)]
+    rw [ite_eq_left hc]
     obtain ⟨s', h'⟩ := storeChainI_ok c [] [] h s
     exact ⟨(h, s'), run_bind.mpr ⟨(), s', h', rfl⟩⟩
 
-theorem piWhnf_common : PiWhnf (Common lim eager env) := fun d ty b =>
-  gate_ok.mpr ⟨whnf_forallE d ty b, fun _ s _ => by rw [cachedFns_eq]; exact ⟨(_, s), rfl⟩⟩
+theorem piWhnf_common (henv : EnvWF env) : PiWhnf (Common lim eager env) := fun d ty b =>
+  gate_ok.mpr ⟨whnf_forallE d ty b, fun _ s _ => by rw [cachedFns_eq]; exact ⟨(_, s), rfl⟩, fun z hz => by
+    refine good_of_stops (ctx_common henv) (Stops.meets (G := Common lim eager env) (.of_head (f := .forallE ty b) (as := [])
+      (fun _ _ h => nomatch h) (fun _ _ _ h => nomatch h) (fun z hz => ?_) fun z hz => by cases hz) hz)
+    cases hz with
+    | iota h =>
+      rw [iotaRec_none_of_head fun c us hp => by simp [Expr.mkAppN, getAppFn] at hp] at h; exact nomatch h⟩
 
 /-- A spine step over a smaller record is one over a greater one. -/
 theorem whnfAppW_le {cfg : CoreConfig} {G G' : CoreFns} (hle : G ⊑ G') {d : Nat} :
@@ -403,20 +421,34 @@ theorem _root_.ConLeche.Halts.pure {G : CoreFns} (hle : G ⊑ pureFns (.verified
     obtain ⟨v, hv⟩ := ih
     exact ⟨v, whnfCore_of_stepW_cont (whnfCoreStepW_le hle h) hv⟩
 
+/-- `whnfCore` is in the record where the plain loop halts. -/
+theorem common_core (henv : EnvWF env) {c : Bool} {d : Nat} {e : Expr}
+    (h : Halts (.verified lim) (Common lim eager env) env c d e) :
+    (WScoped d e → Runs lim eager env ((cachedFns .verified (mkFEnv env) eager).whnfCore (.ofCheap c) d e)) ∧
+      (c = false → ColdAns lim eager env (cachedFns .verified (mkFEnv env) eager) d e) := by
+  refine ⟨fun hw => ?_, fun hc => ?_⟩
+  · rw [cachedFns_eq]
+    exact whnfCoreLoop_runs henv (ssimC_common henv) GoodRec.common h [] [] hw
+  · subst hc
+    exact coldCore_ans (ctx_common henv) GoodRec.common h
+
 theorem haltsRec_common (henv : EnvWF env) :
     HaltsRec (.verified lim) (Common lim eager env) eager env where
   le := Common.le
   core {c d e} h := by
     obtain ⟨v, hv⟩ := h.pure Common.le
-    refine ⟨v, gate_ok.mpr ⟨hv, fun hw => ?_⟩⟩
-    rw [cachedFns_eq]
-    exact whnfCoreLoop_runs henv (ssimC_common henv) GoodRec.common h [] [] hw
+    exact ⟨v, gate_ok.mpr ⟨hv, common_core henv h⟩⟩
 
-/-- **The record of the induction**: the runs that both cores answer, whose chains of steps end. -/
+/-- **The record of the induction**: the runs that both cores answer, whose chains of steps end; and
+where `whnf` answers, so does every reduction from the term. -/
 noncomputable def CommonS (lim : Nat) (eager : Bool) (env : Env) : CoreFns where
   whnfCore c d e := gate ((pureFns (.verified lim) eager env).whnfCore c d e)
-    (∀ v, (pureFns (.verified lim) eager env).whnfCore c d e = .ok v → Reaches (.verified lim) (Common lim eager env) env c d e v)
-  whnf d e := gate ((pureFns (.verified lim) eager env).whnf d e) (WhnfHalts (.verified lim) (Common lim eager env) env d e)
+    (∀ v, (pureFns (.verified lim) eager env).whnfCore c d e = .ok v →
+      Reaches (.verified lim) (Common lim eager env) env c d e v ∧
+        (c = false → CoreStops (Common lim eager env) (.verified lim) eager env d e v))
+  whnf d e := gate ((pureFns (.verified lim) eager env).whnf d e)
+    (WhnfHalts (.verified lim) (Common lim eager env) env d e ∧
+      Stops (Common lim eager env) (.verified lim) eager env d e)
   infer d e := gate ((pureFns (.verified lim) eager env).infer d e)
     ((WScoped d e → Runs lim eager env ((cachedFns .verified (mkFEnv env) eager).infer false d e)) ∧
       ∀ t, (pureFns (.verified lim) eager env).infer d e = .ok t → InferOK (Common lim eager env) d e t)
@@ -426,67 +458,127 @@ noncomputable def CommonS (lim : Nat) (eager : Bool) (env : Env) : CoreFns where
     ((WScoped d e → Runs lim eager env ((cachedFns .verified (mkFEnv env) eager).infer true d e)) ∧
       ∀ t, (pureFns (.verified lim) eager env).inferIO d e = .ok t → InfersIO (Common lim eager env) d e t)
 
-theorem whnf_runs (henv : EnvWF env) (hloops : LoopsAnswer lim env) {d : Nat} {e : Expr}
-    (h : WhnfHalts (.verified lim) (Common lim eager env) env d e) (hw : WScoped d e) :
+/-- **`whnf` answers**, its loops run specialised, where the steps of its plain loop come to an end and
+so does every reduction. -/
+theorem whnf_runs (henv : EnvWF env) {d : Nat} {e : Expr}
+    (h : WhnfHalts (.verified lim) (Common lim eager env) env d e)
+    (hS : Stops (Common lim eager env) (.verified lim) eager env d e) (hw : WScoped d e) :
     Runs lim eager env ((cachedFns .verified (mkFEnv env) eager).whnf d e) := by
   rw [cachedFns_eq]
   show Runs lim eager env (if whnfEasy e then pure e else memoEI _ _ _ d e)
   split
   · exact fun s _ => ⟨(e, s), rfl⟩
-  · exact memoEI_runs (hloops (ssimC_common henv) Common.le hw h)
+  refine memoEI_runs fun s hs => ?_
+  have plain : ∀ {s : CState}, CSOK (.verified lim) eager env s →
+      Ans (whnfBodyI (mkFEnv env) (cachedFns .verified (mkFEnv env) eager) .full d e) s := fun hs => by
+    obtain ⟨⟨r, s'⟩, h⟩ := whnfLoop_runs henv (ssimC_common henv) h hw _ hs
+    exact ⟨r, s', by rw [whnfBodyI.eq_def]; exact h⟩
+  suffices h : Ans (whnfTopI (mkFEnv env) (cachedFns .verified (mkFEnv env) eager) d e) s by
+    obtain ⟨r, s', h⟩ := h; exact ⟨(r, s'), h⟩
+  rw [whnfTopI.eq_def]
+  refine Ans.step (x := get) (s₁ := s) (a := s) rfl ?_
+  split
+  · exact plain hs
+  rename_i hc
+  have ho : isOpen e = false := by
+    simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at hc; exact hc.1
+  have hb := isOpen_false.mp ho
+  have C := ctx_common (lim := lim) (eager := eager) henv
+  refine Ans.bind ?_ fun r s₁ h₁ => ?_
+  · -- into the loop
+    rw [whnfEnterI.eq_def]
+    refine Ans.step (x := hasSpecsM) (s₁ := s) (a := !s.loops.specs.isEmpty) rfl ?_
+    split
+    · rename_i hn
+      have hn : ¬ Hot s := by
+        simp only [Bool.not_not, Array.isEmpty_iff] at hn; exact fun h => h hn
+      rw [whnfBodyI.eq_def]
+      exact coldWhnf_ans C h hS hw hb hs hn
+    · rename_i hn
+      have hh : Hot s := by
+        simp only [Bool.not_not, Array.isEmpty_iff] at hn; exact hn
+      obtain ⟨⟨e', o⟩, s₂, h₂⟩ := enterLoopM_ans e s
+      obtain ⟨rfl, hok, hu, -⟩ := enterLoop_run hs hw h₂
+      refine Ans.step h₂ ?_
+      cases o with
+      | some r => exact .pure _ _
+      | none =>
+        dsimp only
+        rw [whnfBodyI.eq_def]
+        have he' : LTm s.loops.specs d e' := ⟨hok, by rw [hu]; exact hw⟩
+        have hz := Inst.of_closed (lim := lim) (eager := eager) (env := env) (d := d) (s := s) (e := e')
+          (by rw [hu]; exact hb)
+        rw [hu] at hz
+        exact (good_of_stops C hS _ (.refl _)).loop hs hh he' hz
+  · refine Ans.step (x := hasSpecsM) (s₁ := s₁) (a := !s₁.loops.specs.isEmpty) rfl ?_
+    split
+    · exact .pure _ _
+    split
+    · exact unspecM_ans _ _
+    · obtain ⟨_, _, _, hr, -⟩ := whnfEnter_run C.sound C.loops henv hs hw ho h₁
+      exact plain hr.step.ok
 
-theorem CommonS.le (henv : EnvWF env) (hloops : LoopsAnswer lim env) :
-    CommonS lim eager env ⊑ Common lim eager env := by
+theorem CommonS.le (henv : EnvWF env) : CommonS lim eager env ⊑ Common lim eager env := by
   refine ⟨fun c d e => ?_, fun d e => ?_, fun d e => gate_mono And.left,
     fun _ _ _ => PartialOrder.rel_refl, fun _ _ _ => PartialOrder.rel_refl,
     fun d e => gate_mono And.left⟩
-  · refine le_gate (gate_le _ _) fun v hv hw => ?_
+  · refine le_gate (gate_le _ _) fun v hv => ?_
     obtain ⟨hv, hr⟩ := gate_ok.mp hv
-    have hr := hr v hv
-    have hh : Halts (.verified lim) (Common lim eager env) env c d e :=
-      hr.halts [] (hr.nf.halts (haltsRec_common henv))
-    rw [cachedFns_eq]
-    exact whnfCoreLoop_runs henv (ssimC_common henv) GoodRec.common hh [] [] hw
-  · exact gate_mono fun h hw => whnf_runs henv hloops h hw
+    have hr := (hr v hv).1
+    exact common_core henv (hr.halts [] (hr.nf.halts (haltsRec_common henv)))
+  · exact gate_mono fun h => ⟨whnf_runs henv h.1 h.2, fun z hz =>
+      good_of_stops (ctx_common henv) (h.2.meets hz)⟩
 
 /-! ## The bodies do not lead out of the record -/
 
 section Bodies
 
-variable (henv : EnvWF env) (hloops : LoopsAnswer lim env)
-include henv hloops
+variable (henv : EnvWF env)
+include henv
+
+omit henv in
+private theorem coreStopsS {d : Nat} {e v : Expr} (h : (CommonS lim eager env).whnfCore false d e = .ok v) :
+    CoreStops (Common lim eager env) (.verified lim) eager env d e v :=
+  ((gate_ok.mp h).2 v (gate_ok.mp h).1).2 rfl
+
+omit henv in
+private theorem stopsS {d : Nat} {e v : Expr} (h : (CommonS lim eager env).whnf d e = .ok v) :
+    Stops (Common lim eager env) (.verified lim) eager env d e := (gate_ok.mp h).2.2
 
 private theorem lePure : CommonS lim eager env ⊑ pureFns (.verified lim) eager env :=
-  PartialOrder.rel_trans (CommonS.le henv hloops) Common.le
+  PartialOrder.rel_trans (CommonS.le henv) Common.le
 
 theorem whnfCoreBody_le (c : Bool) (d : Nat) (e : Expr) :
     whnfCoreBody (.verified lim) (CommonS lim eager env) env c d e ⊑
       (CommonS lim eager env).whnfCore c d e := by
   have hb := whnfCoreBody.record_monotone _ (.verified lim) _ idMono env c d e _ _
-    (lePure (eager := eager) henv hloops)
+    (lePure (lim := lim) (eager := eager) henv)
   have hu : whnfCoreBody (.verified lim) (pureFns (.verified lim) eager env) env c d e =
       (pureFns (.verified lim) eager env).whnfCore c d e := (whnfCore_unfold env d e).symm
   refine le_gate (hu ▸ hb) fun v hv v' hv' => ?_
   have hv₂ := hu.symm.trans (ok_of_le hb hv)
   rw [hv'] at hv₂
   cases hv₂
-  exact reaches_of_body (haltsRec_common henv) (CommonS.le henv hloops)
-    (fun h => (gate_ok.mp h).2 _ (gate_ok.mp h).1) hv
+  refine ⟨reaches_of_body (haltsRec_common henv) (CommonS.le henv)
+    (fun h => ((gate_ok.mp h).2 _ (gate_ok.mp h).1).1) hv, fun hc => ?_⟩
+  subst hc
+  exact coreStops_of_body rfl Common.le (CommonS.le henv) coreStopsS stopsS hv
 
 theorem whnfBody_le (d : Nat) (e : Expr) :
     whnfBody (.verified lim) (CommonS lim eager env) env d e ⊑ (CommonS lim eager env).whnf d e := by
   have hb := whnfBody.record_monotone _ (.verified lim) _ idMono env d e _ _
-    (lePure (eager := eager) henv hloops)
+    (lePure (lim := lim) (eager := eager) henv)
   have hu : whnfBody (.verified lim) (pureFns (.verified lim) eager env) env d e =
       (pureFns (.verified lim) eager env).whnf d e := (whnf_unfold env d e).symm
-  refine le_gate (hu ▸ hb) fun v hv => ?_
+  refine le_gate (hu ▸ hb) fun v hv => ⟨?_, stops_of_body rfl Common.le (CommonS.le henv) coreStopsS
+    stopsS hv⟩
   unfold whnfBody whnfStep at hv
   obtain ⟨e₁, h₁, hv⟩ := bind_okB hv
   obtain ⟨o, h₂, hv⟩ := bind_okB hv
   refine .intro (e₁ := e₁) (o := o)
-    (ok_of_le (CoreFns.monotone_whnfCore_app _ idMono _ _ _ _ _ (CommonS.le henv hloops)) h₁)
+    (ok_of_le (CoreFns.monotone_whnfCore_app _ idMono _ _ _ _ _ (CommonS.le henv)) h₁)
     (ok_of_le (reduceNat.record_monotone _ (.verified lim) _ idMono env d e₁ _ _
-      (CommonS.le henv hloops)) h₂) fun e₂ hn => ?_
+      (CommonS.le henv)) h₂) fun e₂ hn => ?_
   cases o with
   | some e' =>
     simp only [whnfNext] at hn
@@ -496,17 +588,17 @@ theorem whnfBody_le (d : Nat) (e : Expr) :
       cases hn
       dsimp only at hv
       rw [ite_eq_right hl] at hv
-      exact (gate_ok.mp hv).2
+      exact (gate_ok.mp hv).2.1
   | none =>
     simp only [whnfNext] at hn
     dsimp only at hv
     rw [hn] at hv
-    exact (gate_ok.mp hv).2
+    exact (gate_ok.mp hv).2.1
 
 theorem inferBody_le (d : Nat) (e : Expr) :
     inferBody (.verified lim) (CommonS lim eager env) env d e ⊑ (CommonS lim eager env).infer d e := by
   have hb := inferBody.record_monotone _ (.verified lim) _ idMono env d e _ _
-    (lePure (eager := eager) henv hloops)
+    (lePure (lim := lim) (eager := eager) henv)
   have hu : inferBody (.verified lim) (pureFns (.verified lim) eager env) env d e =
       (pureFns (.verified lim) eager env).infer d e := (inferTypeCore_unfold env d e).symm
   have hG' : ∀ {d e t}, (CommonS lim eager env).infer d e = .ok t →
@@ -516,7 +608,7 @@ theorem inferBody_le (d : Nat) (e : Expr) :
   have hr : WScoped d e →
       Runs lim eager env ((cachedFns .verified (mkFEnv env) eager).infer false d e) := by
     intro hw
-    obtain ⟨r, hr⟩ := inferBodyW_answers (fuel := peelFuel) piWhnf_common (CommonS.le henv hloops) hG' ht
+    obtain ⟨r, hr⟩ := inferBodyW_answers (fuel := peelFuel) (piWhnf_common henv) (CommonS.le henv) hG' ht
     rw [cachedFns_eq]
     show Runs lim eager env ((stepFns .verified (mkFEnv env) eager
       (cachedFns .verified (mkFEnv env) eager) (cachedFns .verified (mkFEnv env) true)).infer false d e)
@@ -528,13 +620,13 @@ theorem inferBody_le (d : Nat) (e : Expr) :
   refine ⟨hr, fun t' ht' => ?_⟩
   rw [hp] at ht'
   cases ht'
-  exact inferOK_of_body piWhnf_common (CommonS.le henv hloops) hG' ht (gate_ok.mpr ⟨hp, hr⟩)
+  exact inferOK_of_body (piWhnf_common henv) (CommonS.le henv) hG' ht (gate_ok.mpr ⟨hp, hr⟩)
 
 theorem inferBodyIO_le (d : Nat) (e : Expr) :
     inferBodyIO (.verified lim) (CommonS lim eager env).ioView env d e ⊑
       (CommonS lim eager env).inferIO d e := by
   have hb := inferBodyIO.record_monotone _ (.verified lim) _ (CoreFns.monotone_ioView _ idMono) env d e
-    _ _ (lePure (eager := eager) henv hloops)
+    _ _ (lePure (lim := lim) (eager := eager) henv)
   have hu : inferBodyIO (.verified lim) (pureFns (.verified lim) eager env).ioView env d e =
       (pureFns (.verified lim) eager env).inferIO d e := (inferTypeIO_unfold env d e).symm
   have hG' : ∀ {d e t}, (CommonS lim eager env).inferIO d e = .ok t →
@@ -544,7 +636,7 @@ theorem inferBodyIO_le (d : Nat) (e : Expr) :
   have hr : WScoped d e →
       Runs lim eager env ((cachedFns .verified (mkFEnv env) eager).infer true d e) := by
     intro hw
-    obtain ⟨r, hr⟩ := inferBodyIOW_answers piWhnf_common (CommonS.le henv hloops) hG' ht
+    obtain ⟨r, hr⟩ := inferBodyIOW_answers (piWhnf_common henv) (CommonS.le henv) hG' ht
     rw [cachedFns_eq]
     show Runs lim eager env ((stepFns .verified (mkFEnv env) eager
       (cachedFns .verified (mkFEnv env) eager) (cachedFns .verified (mkFEnv env) true)).infer true d e)
@@ -556,18 +648,18 @@ theorem inferBodyIO_le (d : Nat) (e : Expr) :
   refine ⟨hr, fun t' ht' => ?_⟩
   rw [hp] at ht'
   cases ht'
-  exact infersIO_of_body piWhnf_common (CommonS.le henv hloops) hG' ht (gate_ok.mpr ⟨hp, hr⟩)
+  exact infersIO_of_body (piWhnf_common henv) (CommonS.le henv) hG' ht (gate_ok.mpr ⟨hp, hr⟩)
 
 theorem defeqBody_le (d : Nat) (a b : Expr) :
     defeqBody (.verified lim) eager (CommonS lim eager env) env d a b ⊑
       (CommonS lim eager env).defeq d a b := by
   have hb := defeqBody.record_monotone _ (.verified lim) eager _ idMono env d a b _ _
-    (lePure (eager := eager) henv hloops)
+    (lePure (lim := lim) (eager := eager) henv)
   have hu : defeqBody (.verified lim) eager (pureFns (.verified lim) eager env) env d a b =
       (pureFns (.verified lim) eager env).defeq d a b := (isDefEqCore_unfold env d a b).symm
   refine le_gate (hu ▸ hb) fun v hv hwa hwb => ?_
   have hv := ok_of_le (defeqBody.record_monotone _ (.verified lim) eager _ idMono env d a b _ _
-    (CommonS.le henv hloops)) hv
+    (CommonS.le henv)) hv
   rw [cachedFns_eq]
   refine memoBI_runs fun s hs => ?_
   obtain ⟨v, s', h, -⟩ := triple_total_iff_run.mp
@@ -575,7 +667,7 @@ theorem defeqBody_le (d : Nat) (a b : Expr) :
       fun _ => ⟨v, hv⟩)
   exact ⟨_, h⟩
 
-omit henv hloops in
+omit henv in
 /-- The eager slot of either tower: the eager tower's comparison, on its own memos. -/
 theorem defeqE_le (d : Nat) (a b : Expr) :
     (CommonS lim true env).defeq d a b ⊑ (CommonS lim eager env).defeqE d a b := by
@@ -610,31 +702,31 @@ theorem pure_le_commonS : ∀ eager, pureFns (.verified lim) eager env ⊑ Commo
     (admissible_le (fun eager d e => (CommonS lim eager env).whnf d e))
     (fun _ _ _ _ _ h₁ h₂ h₃ h₄ h₅ eager d e c => PartialOrder.rel_trans
       (whnfCoreBody.record_monotone _ (.verified lim) _ idMono env c d e _ _ (pack h₁ h₂ h₃ h₄ h₅ eager))
-      (whnfCoreBody_le henv hloops c d e))
+      (whnfCoreBody_le henv c d e))
     (fun _ _ _ _ h₁ h₂ h₃ h₅ eager d e => PartialOrder.rel_trans
       (inferBodyIO.record_monotone _ (.verified lim) _ idMono env d e _ (CommonS lim eager env).ioView
         ⟨fun c d e => h₁ eager d e c, h₅ eager, h₂ eager, h₃ eager,
           fun d a b => PartialOrder.rel_trans (h₃ true d a b) (defeqE_le d a b), h₂ eager⟩)
-      (inferBodyIO_le henv hloops d e))
+      (inferBodyIO_le henv d e))
     (fun _ _ _ _ _ h₁ h₂ h₃ h₄ h₅ eager d a b => PartialOrder.rel_trans
       (defeqBody.record_monotone _ (.verified lim) eager _ idMono env d a b _ _ (pack h₁ h₂ h₃ h₄ h₅ eager))
-      (defeqBody_le henv hloops d a b))
+      (defeqBody_le henv d a b))
     (fun _ _ _ _ _ h₁ h₂ h₃ h₄ h₅ eager d e => PartialOrder.rel_trans
       (inferBody.record_monotone _ (.verified lim) _ idMono env d e _ _ (pack h₁ h₂ h₃ h₄ h₅ eager))
-      (inferBody_le henv hloops d e))
+      (inferBody_le henv d e))
     (fun _ _ _ _ _ h₁ h₂ h₃ h₄ h₅ eager d e => PartialOrder.rel_trans
       (whnfBody.record_monotone _ (.verified lim) _ idMono env d e _ _ (pack h₁ h₂ h₃ h₄ h₅ eager))
-      (whnfBody_le henv hloops d e))
+      (whnfBody_le henv d e))
   obtain ⟨h₁, h₂, h₃, h₄, h₅⟩ := h
   exact pack h₁ h₂ h₃ h₄ h₅
 
 /-- **The cached core answers where the pure core does**, with the same answer, from every state
-that is right, if its specialised loops answer where the plain ones do. -/
+that is right. -/
 theorem ssimC_complete : SSimC True (.verified lim) eager env (pureFns (.verified lim) eager env)
     (cachedFns .verified (mkFEnv env) eager) := by
   have h : pureFns (.verified lim) eager env = Common lim eager env :=
     PartialOrder.rel_antisymm
-      (PartialOrder.rel_trans (pure_le_commonS henv hloops eager) (CommonS.le henv hloops)) Common.le
+      (PartialOrder.rel_trans (pure_le_commonS henv eager) (CommonS.le henv)) Common.le
   rw [h]
   exact ssimC_common henv
 

@@ -523,6 +523,42 @@ theorem enterLoop_run {e e' : Expr} {o : Option Expr} {s s' : CState} (hs : CSOK
     obtain ⟨h₃, h₄⟩ := hs.loops.inC e x hi
     exact ⟨h₃, h₄, h₂⟩
 
+/-- **The loop's answer for a term that enters it.** -/
+theorem whnfEnter_run (ih : SSimCSound (.verified lim) eager env r₀) (il : LSim lim eager env r₀)
+    (henv : EnvWF env) {e r : Expr} {s₀ s₁ : CState} (hs : CSOK (.verified lim) eager env s₀)
+    (hw : WScoped d e) (ho : isOpen e = false) (h₁ : whnfEnterI (mkFEnv env) r₀ d e s₀ = .ok (r, s₁)) :
+    ∃ e', SpecOK s₀.loops.specs e' 0 ∧ unspec s₀.loops.specs e' = e ∧
+      LRes (.verified lim) eager env (· = 0) e' r s₀ s₁ ∧ (Hot s₁ → FinalOK (.verified lim) eager env s₁.loops.specs r) ∧
+      (¬ Hot s₁ → whnfBodyI (mkFEnv env) r₀ .full d e s₀ = .ok (r, s₁)) := by
+  rw [whnfEnterI.eq_def] at h₁
+  obtain ⟨b, s₂, h₂, h₁⟩ := run_bind.mp h₁
+  obtain ⟨rfl, rfl⟩ := run_hasSpecs.mp h₂
+  split at h₁
+  · rename_i hc
+    have hn : ¬ Hot s₂ := by
+      simp only [Bool.not_not, Array.isEmpty_iff] at hc; exact fun h => h hc
+    have hself := unspec_cold hn e
+    obtain ⟨hr, hF, hfull⟩ := whnfBodyLoops_run henv ih il hs (.inr ho)
+      (.of_WScoped hw) h₁
+    exact ⟨e, SpecOK_WScoped hw 0, hself, hr, hF (.inl ho), hfull⟩
+  · rename_i hc
+    have hh : Hot s₂ := by
+      simp only [Bool.not_not, Array.isEmpty_iff] at hc; exact hc
+    obtain ⟨⟨e', o⟩, s₃, h₃, h₁⟩ := run_bind.mp h₁
+    obtain ⟨rfl, hok, hu, ho'⟩ := enterLoop_run hs hw h₃
+    have he' : LTm s₂.loops.specs d e' := ⟨hok, by rw [hu]; exact hw⟩
+    have hop : isOpen e' = false := isOpen_false.mpr
+      (bounded_of_unspec hs.loops.fulls hok (by rw [hu]; exact isOpen_false.mp ho))
+    cases o with
+    | some x =>
+      obtain ⟨rfl, rfl⟩ := run_pure.mp h₁
+      obtain ⟨-, h₄, h₅⟩ := hs.loops.whnfC e' x ho'
+      exact ⟨e', hok, hu, ⟨.refl hs, h₄.key, h₄.val, h₄.le.nv_closed (he'.closed hs.loops hop)⟩,
+        fun _ => h₅, fun hn => absurd hh hn⟩
+    | none =>
+      obtain ⟨hr, hF, -⟩ := whnfBodyLoops_run henv ih il hs (.inl hh) he' h₁
+      exact ⟨e', hok, hu, hr, hF (.inl hop), fun hn => absurd (hr.step.hot hh) hn⟩
+
 /-- **`whnf`, with its loops run specialised, answers what the pure `whnf` answers.** -/
 theorem whnfTopC_spec (ih : SSimCSound (.verified lim) eager env r₀) (il : LSim lim eager env r₀)
     (henv : EnvWF env) :
@@ -544,38 +580,7 @@ theorem whnfTopC_spec (ih : SSimCSound (.verified lim) eager env r₀) (il : LSi
   clear hc
   obtain ⟨r, s₁, h₁, h⟩ := run_bind.mp h
   -- the loop's answer
-  have key : ∃ e', SpecOK s₀.loops.specs e' 0 ∧ unspec s₀.loops.specs e' = e ∧
-      LRes (.verified lim) eager env (· = 0) e' r s₀ s₁ ∧ (Hot s₁ → FinalOK (.verified lim) eager env s₁.loops.specs r) ∧
-      (¬ Hot s₁ → whnfBodyI (mkFEnv env) r₀ .full d e s₀ = .ok (r, s₁)) := by
-    rw [whnfEnterI.eq_def] at h₁
-    obtain ⟨b, s₂, h₂, h₁⟩ := run_bind.mp h₁
-    obtain ⟨rfl, rfl⟩ := run_hasSpecs.mp h₂
-    split at h₁
-    · rename_i hc
-      have hn : ¬ Hot s₂ := by
-        simp only [Bool.not_not, Array.isEmpty_iff] at hc; exact fun h => h hc
-      have hself := unspec_cold hn e
-      obtain ⟨hr, hF, hfull⟩ := whnfBodyLoops_run henv ih il hs (.inr ho)
-        (.of_WScoped hw) h₁
-      exact ⟨e, SpecOK_WScoped hw 0, hself, hr, hF (.inl ho), hfull⟩
-    · rename_i hc
-      have hh : Hot s₂ := by
-        simp only [Bool.not_not, Array.isEmpty_iff] at hc; exact hc
-      obtain ⟨⟨e', o⟩, s₃, h₃, h₁⟩ := run_bind.mp h₁
-      obtain ⟨rfl, hok, hu, ho'⟩ := enterLoop_run hs hw h₃
-      have he' : LTm s₂.loops.specs d e' := ⟨hok, by rw [hu]; exact hw⟩
-      have hop : isOpen e' = false := isOpen_false.mpr
-        (bounded_of_unspec hs.loops.fulls hok (by rw [hu]; exact isOpen_false.mp ho))
-      cases o with
-      | some x =>
-        obtain ⟨rfl, rfl⟩ := run_pure.mp h₁
-        obtain ⟨-, h₄, h₅⟩ := hs.loops.whnfC e' x ho'
-        exact ⟨e', hok, hu, ⟨.refl hs, h₄.key, h₄.val, h₄.le.nv_closed (he'.closed hs.loops hop)⟩,
-          fun _ => h₅, fun hn => absurd hh hn⟩
-      | none =>
-        obtain ⟨hr, hF, -⟩ := whnfBodyLoops_run henv ih il hs (.inl hh) he' h₁
-        exact ⟨e', hok, hu, hr, hF (.inl hop), fun hn => absurd (hr.step.hot hh) hn⟩
-  obtain ⟨e', hok, hu, hr, hF, hfull⟩ := key
+  obtain ⟨e', hok, hu, hr, hF, hfull⟩ := whnfEnter_run ih il henv hs hw ho h₁
   obtain ⟨b, s₂, h₂, h⟩ := run_bind.mp h
   obtain ⟨rfl, rfl⟩ := run_hasSpecs.mp h₂
   split at h

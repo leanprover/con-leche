@@ -645,8 +645,7 @@ info: 'ConLeche.IsModelTest.no_model' depends on axioms: [propext, Classical.cho
 /-! ## The cached core's answers (`ConLeche/Verify/Cached/KnotC.lean`, `Complete.lean`)
 
 The simulation `ssimC` (a cached answer is the pure one) and its converse `ssimC_complete` (the cached
-core answers where the pure one does, if its specialised loops do: its assumption `LoopsAnswer` is
-a hypothesis of the theorem, not an axiom). -/
+core answers where the pure one does). -/
 
 /--
 info: 'ConLeche.Cached.ssimC' depends on axioms: [propext, Classical.choice, Quot.sound]
