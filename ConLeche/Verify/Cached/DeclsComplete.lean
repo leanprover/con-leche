@@ -1,7 +1,9 @@
 module
 
-public import ConLeche.Verify.Cached.PureRun
+public import ConLeche.Cached.Decls
+public import ConLeche.Kernel.CheckDecl
 public import ConLeche.Verify.Cached.SimC
+import ConLeche.Verify.Cached.PureRun
 import ConLeche.Verify.Cached.BridgeC
 import ConLeche.Verify.CheckerF
 
