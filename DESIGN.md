@@ -131539,3 +131539,62 @@ the same places, so the pure run at the run's limit is the specification of the 
   `(.verified lim)` where the spec lookup cannot match `(CoreConfig.verified lim).mode`.
 * Unit tests: `tests/ConLecheTests/CheckerIOTests.lean` ("MajorConversion"): the specification and
   the cached twin refuse a literal over the limit, accept one at it, and agree.
+
+
+## TASK #690, part 2: the cached core answers where the pure core does
+
+The simulation `ssimC` says that a cached answer is the pure answer. Its converse: the cached core
+fails nowhere the pure core answers. Both are now one walk each.
+
+**The statement** (`Verify/Cached/Complete.lean`):
+
+```lean
+theorem ssimC_complete : SSimC True (.verified lim) eager env (pureFns (.verified lim) eager env)
+    (cachedFns .verified (mkFEnv env) eager)
+```
+
+under `EnvWF env` and `LoopsAnswer lim env`. Its fields say, from every state with `CSOK`, on
+well-scoped inputs: if the pure entry point answers, the cached one answers, with the same answer and
+`CSOK` kept. Axioms: `propext`, `Classical.choice`, `Quot.sound` (`tests/ConLecheTests/Axioms.lean`).
+
+**The one assumption, still open**: `LoopsAnswer lim env`: `whnf` with its loops run specialised
+answers wherever the steps of its plain loop come to an end (`WhnfHalts`). It is a hypothesis of the
+theorem, not an axiom. OVERVIEW.md does not mention completeness until it is discharged.
+
+**The proof idea** (header of `Complete.lean`):
+* Every walk (`DiscC1`–`DiscC5`, `BinderLoopC`) is over a record `G : CoreFns` of pure entry points
+  and a proposition `Tot`: it takes `hG : Tot → Answers (<the pure side over G>)`, and its exception
+  post is `FailsOnly Tot` (`¬Tot`). At `Tot := False` and `G := pureFns` this is the simulation (the
+  exception post is `⊤`, `failsOnly_false`); at `Tot := True` it is completeness. One statement, no copy.
+* The pure core is a least fixed point, so it is below every record that its bodies do not lead out
+  of. `Common` is the pure core restricted to the runs the cached core answers too; it is enough that
+  each body, run over `Common`, answers only where the cached one does. Where the cached core takes a
+  chain of steps at once (`whnf`'s loops), the record to induct on (`CommonS`) also says that the chain
+  ends (`Halts`, `WhnfHalts`, `InferOK`; `Verify/Halts.lean`, `Verify/InferAnswers.lean`).
+* What a walk reads of `G` beyond its answers is `GoodRec G` (`stuckHead`), with the instance
+  `GoodRec.pureFns`.
+* The loops of the comparison (`lazyDeltaReductionI`, `lazyDeltaProjReductionI`) are proved by fixpoint
+  induction on the cached loop for the simulation; for completeness the induction is on the pure loop
+  (the cached loop's bottom approximant fails), so the walks past them take the loops' specification
+  as a hypothesis (`LazyLoopSpec`, `LazySpec`).
+* Two specs said `⊤` for runs that cannot throw: `markHypsM_spec`, `isHotM_ofCheap_spec` are now `⊥`.
+
+**Changed names** (the executable code is untouched: part 2 changes proofs only):
+* `SSimC` takes `Tot` and `G`: `SSimC Tot cfg eager env G r₀`; its fields are triples
+  (`ih.whnf hs hw hG`), not `SimC`s. `SSimCSound cfg eager env r₀` is `SSimC False … (pureFns …) r₀`.
+* `ssimC` keeps its meaning (a cached answer is the pure answer, `CSOK` kept): its type is now
+  `SSimCSound …`, and its fields are triples; `triple_sound (ih.whnf hs hw False.elim)` is the old
+  `(ih.whnf hs rfl hw).triple relEC_inv`. `SSimC.whnfCore_sim`, `whnf_sim`, `infer_sim`, `inferIO_sim`,
+  `defeq_sim`, `defeqE_sim` (`KnotC.lean`) give the old field shape.
+* Gone: `SSimC.*_spec` (the fields serve), `inferLamsC_tail_*` / `inferPisC_tail_*` (one walk over
+  `inferBodyW` / `inferBodyIOW`), the spike files.
+* New helpers (`Grind.lean`): `Answers`, `FailsOnly`, `failsOnly_false`, `triple_sound`,
+  `triple_of_top`, `run_sound`.
+
+**For con-ron**, which uses `ssimC`, `SSimC`, `cachedFns`, `CoreFnsC`, `CSOK`, `PureTablesOK`,
+`PureFill`, `KnotMemosOK`:
+* `ssimC`, `SSimC`: changed, as above.
+* `cachedFns`, `CoreFnsC`: unchanged by part 2 (part 1 changes `litToCtorIfNatI`, see part 1).
+* `CSOK`, `KnotMemosOK`: unchanged by part 2; part 1 made them take `CoreConfig` and gave `CSOK` the
+  field `limit`.
+* `PureTablesOK`, `PureFill`: unchanged.
