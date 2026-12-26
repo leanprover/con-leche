@@ -2,6 +2,7 @@ module
 
 public import ConLeche.Verify.Cached.LoopStateC
 public import ConLeche.Verify.Cached.LoopOutC
+public import ConLeche.Verify.Cached.LoopKeepsC
 import ConLeche.Verify.InferLemmas
 import ConLeche.Verify.Cached.DiscC3
 import ConLeche.Verify.Cached.LoopVarsC
@@ -64,23 +65,50 @@ theorem LStep.of_hyps {s s' : CState} (h : CSOK cfg eager env s') (hh : HypsOnly
 theorem LStep.of_out {s s' : CState} (h : CSOK cfg eager env s') (hh : OutOnly s s') :
     LStep cfg eager env s s' := by obtain ⟨_, _, rfl⟩ := hh; exact ⟨h, .refl _, fun _ => rfl⟩
 
-/-! ## Outside the loop -/
+/-! ## In a body, and outside the loop -/
 
-/-- A run of the plain core from the loop: the loop's tables are as before. -/
-theorem outsideM_run {α : Type} {x : CheckCM α} {Q : α → Prop} {s s' : CState} {a : α}
-    (hs : CSOK cfg eager env s)
-    (hx : ∀ s₁ a s₂, CSOK cfg eager env s₁ → x s₁ = .ok (a, s₂) → CSOK cfg eager env s₂ ∧ Q a)
-    (h : outsideM x s = .ok (a, s')) :
-    LStep cfg eager env s s' ∧ s'.loops = s.loops ∧ Q a := by
-  unfold outsideM at h
-  obtain ⟨l, s₁, h₁, h⟩ := run_bind.mp h
-  obtain ⟨r, s₂, h₂, h⟩ := run_bind.mp h
-  obtain ⟨_, s₃, h₃, h⟩ := run_bind.mp h
+/-- **A run on the loops' tables, in a body of its own** (`inBodyM`): `x` starts with the recursors
+there are, and where it keeps the invariant and the recursors, so does the whole. -/
+theorem inBodyM_run {α : Type} {v : Option Nat} {x : CheckCM α} {r : α} {s s' : CState}
+    (hs : CSOK cfg eager env s) (h : inBodyM v x s = .ok (r, s')) :
+    ∃ s₁ s₂, CSOK cfg eager env s₁ ∧ s₁.loops.specs = s.loops.specs ∧ s₁.loops.natVar = v ∧
+      x s₁ = .ok (r, s₂) ∧ (CSOK cfg eager env s₂ → SpecsLe s₁.loops.specs s₂.loops.specs →
+        LStep cfg eager env s s' ∧ s'.loops.specs = s₂.loops.specs) := by
+  unfold inBodyM at h
+  obtain ⟨⟨c, w, v₀⟩, s₁, h₁, h⟩ := run_bind.mp h
+  obtain ⟨r₂, s₂, h₂, h⟩ := run_bind.mp h
+  obtain ⟨u, s₃, h₃, h⟩ := run_bind.mp h
   obtain ⟨rfl, rfl⟩ := run_pure.mp h
-  cases h₁
-  obtain ⟨h₄, h₅⟩ := hx _ _ _ (hs.setLoops (.empty _)) h₂
-  cases h₃
-  exact ⟨⟨h₄.setLoops hs.loops, .refl _, fun _ => rfl⟩, rfl, h₅⟩
+  obtain rfl := run_modifyLoops.mp h₃
+  have h₁' : ((s.loops.openCoreC, s.loops.openWhnfC, s.loops.natVar),
+      { s with loops := { s.loops with openCoreC := {}, openWhnfC := {}, natVar := v } }) =
+      ((c, w, v₀), s₁) := Except.ok.inj h₁
+  injection h₁' with hc hs₁
+  injection hc with hc hw
+  injection hw with hw hv
+  subst hc hw hv
+  have hl := hs.loops
+  refine ⟨s₁, s₂, ?_, by rw [← hs₁], by rw [← hs₁], h₂, fun hs₂ hle => ⟨⟨?_, ?_, fun _ => rfl⟩, rfl⟩⟩
+  · rw [← hs₁]
+    refine hs.setLoops ⟨hl.lits, hl.specs, hl.hyps, hl.specIx, hl.projIx, hl.ruleC, hl.hotC, hl.coreC,
+      hl.whnfC, ?_, ?_, hl.outC, hl.inC⟩ <;> (intros; simp_all)
+  · have hl₂ := hs₂.loops
+    have hle' : SpecsLe s.loops.specs s₂.loops.specs := by rw [← hs₁] at hle; exact hle
+    exact hs₂.setLoops ⟨hl₂.lits, hl₂.specs, hl₂.hyps, hl₂.specIx, hl₂.projIx, hl₂.ruleC, hl₂.hotC,
+      hl₂.coreC, hl₂.whnfC, fun k v h => (hl.openCoreC k v h).grow hle',
+      fun k v h => ⟨(hl.openWhnfC k v h).1.grow hle', fun ho =>
+        ((hl.openWhnfC k v h).2 ho).grow hle' (hl.openWhnfC k v h).1.val⟩, hl₂.outC, hl₂.inC⟩
+  · rw [← hs₁] at hle; exact hle
+
+/-- **A run of the plain core from the loop**, on the loops' own tables: it may specialise more
+recursors, and keeps those there are. -/
+theorem outsideM_run {α : Type} {x : CheckCM α} {Q : α → Prop} {s s' : CState} {a : α}
+    (hs : CSOK cfg eager env s) (hk : ∀ S, Keeps S x)
+    (hx : ∀ s₁ a s₂, CSOK cfg eager env s₁ → x s₁ = .ok (a, s₂) → CSOK cfg eager env s₂ ∧ Q a)
+    (h : outsideM x s = .ok (a, s')) : LStep cfg eager env s s' ∧ Q a := by
+  obtain ⟨s₁, s₂, hs₁, -, -, hr, hst⟩ := inBodyM_run hs h
+  obtain ⟨hs₂, hQ⟩ := hx _ _ _ hs₁ hr
+  exact ⟨(hst hs₂ (keeps_iff_run.mp (hk _) _ _ _ hr (.refl _))).1, hQ⟩
 
 /-! ## A new recursor -/
 

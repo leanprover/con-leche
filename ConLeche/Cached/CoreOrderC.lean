@@ -98,16 +98,14 @@ section
 variable {γ : Sort u} [PartialOrder γ]
 
 @[partial_fixpoint_monotone]
-theorem outsideM.monotone {α : Type} (x : γ → CheckCM α) (h : monotone x) :
-    monotone (fun c => outsideM (x c)) := by
-  unfold outsideM
-  repeat' (first | assumption | exact monotone_apply _ _ h | monotonicity)
-
-@[partial_fixpoint_monotone]
-theorem inBodyM.monotone (v : Option Nat) (x : γ → CheckCM Expr) (h : monotone x) :
+theorem inBodyM.monotone {α : Type} (v : Option Nat) (x : γ → CheckCM α) (h : monotone x) :
     monotone (fun c => inBodyM v (x c)) := by
   unfold inBodyM
   repeat' (first | assumption | exact monotone_apply _ _ h | monotonicity)
+
+@[partial_fixpoint_monotone]
+theorem outsideM.monotone {α : Type} (x : γ → CheckCM α) (h : monotone x) :
+    monotone (fun c => outsideM (x c)) := inBodyM.monotone none x h
 
 @[partial_fixpoint_monotone]
 theorem ifHypsM.monotone {α : Type} (x : γ → Unit → CheckCM (Option α)) (h : monotone x) :

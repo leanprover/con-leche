@@ -496,12 +496,39 @@ theorem whnfIn_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager env
       fun hb => ?_⟩
     rw [hsp]; exact hF hb hot₁
 
+/-- What the entry points keep, the bodies over them keep: those of the eager tower (`rE`) too, from
+which the eager comparison starts. -/
+theorem KeepsC.step {S : Array SpecRec} {mode : CheckMode} {fe : FEnv} {rE : CoreFnsC}
+    (h : KeepsC S r₀) (hE : KeepsC S rE) : KeepsC S (stepFns mode fe eager r₀ rE) where
+  whnfCore := whnfCoreBodyI_keeps h
+  whnf d e := by
+    rw [stepFns_whnf]
+    split
+    · vcgen
+    · exact memoEI_keeps S (set' := fun st mp => { st with whnfC := mp }) (fun _ _ => rfl)
+        (whnfTopI_keeps h) d e
+  whnfIn d e := by
+    rw [stepFns_whnfIn]
+    vcgen [lookupInM_keeps S, whnfBodyI, whnfLoopI_keeps h, storeInM_keeps S]
+  whnfRule := whnfRuleLoopI_keeps h
+  infer io d e := by
+    rw [stepFns_infer]
+    split
+    · exact memoEI_keeps S (set' := fun st mp => { st with inferIOC := mp }) (fun _ _ => rfl)
+        (inferBodyIOI_keeps h) d e
+    · exact memoEI_keeps S (set' := fun st mp => { st with inferC := mp }) (fun _ _ => rfl)
+        (inferBodyI_keeps h _) d e
+  defeq := memoBI_keeps S (defeqBodyI_keeps h)
+  defeqE d a b := withEagerMemos_keeps S fun _ => hE.defeq d a b
+
 /-- **The loops' entry points, one unfolding on.** -/
 theorem LSim.step (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager env r₀) (il : LSim lim eager env r₀)
-    (rE : CoreFnsC) : LSim lim eager env (stepFns .verified (mkFEnv env) eager r₀ rE) where
+    {rE : CoreFnsC} (hE : ∀ S, KeepsC S rE) :
+    LSim lim eager env (stepFns .verified (mkFEnv env) eager r₀ rE) where
   core hs hh he h := whnfCoreLoops_run henv ih il hs hh he h
   inn hs hh he h := whnfIn_run henv ih il hs hh he h
   rule hs hh he h := whnfRuleLoop_run henv il _ hs hh he h
+  keeps S := (il.keeps S).step (hE S)
 
 /-! ## The way out -/
 

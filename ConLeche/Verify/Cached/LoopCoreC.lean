@@ -1112,10 +1112,6 @@ theorem LoopOK.storeCore {l : LoopState} (hl : LoopOK (.verified lim) eager env 
       exact ⟨hc, h.key, h.val, h.le.nv_closed (unspec_bounded hl.outs h.key hc)⟩
     · exact hl.coreC k' v' h'
 
-theorem storeCore_specs (l : LoopState) (k v : Expr) :
-    (l.storeCore k v).specs = l.specs ∧ (l.storeCore k v).natVar = l.natVar := by
-  unfold LoopState.storeCore; split <;> exact ⟨rfl, rfl⟩
-
 theorem LoopOK.storePend {v : Expr} : ∀ (pend : List Expr) {l : LoopState}, LoopOK (.verified lim) eager env l →
     (∀ k ∈ pend, MemoLe (.verified lim) eager env l.specs l.natVar AnyArgs k v) →
     LoopOK (.verified lim) eager env (pend.foldl (fun l k => l.storeCore k v) l) ∧

@@ -100,7 +100,9 @@ theorem LProg.of {e v : Expr} {s s' : CState} (hst : LStep (.verified lim) eager
   ⟨⟨hst, he.grow hst.le, hv, by rw [unspec_grow hst.le he]; exact hle.toLe⟩, hle⟩
 
 /-- **The hypothesis on the loop's entry points one level down.**  `whnfCore` also runs before a
-recursor is specialised, on closed terms alone, and does what it does outside the loop if none is. -/
+recursor is specialised, on closed terms alone, and does what it does outside the loop if none is.
+The entry points outside the loop are called in the middle of it (`outsideM`), so all of them keep the
+specialised recursors. -/
 structure LSim (lim : Nat) (eager : Bool) (env : Env) (r₀ : CoreFnsC) : Prop where
   core : ∀ {s s' : CState} {d : Nat} {e v : Expr}, CSOK (.verified lim) eager env s →
     (Hot s ∨ isOpen e = false) → LTm s.loops.specs d e →
@@ -114,6 +116,7 @@ structure LSim (lim : Nat) (eager : Bool) (env : Env) (r₀ : CoreFnsC) : Prop w
   rule : ∀ {s s' : CState} {d : Nat} {e v : Expr}, CSOK (.verified lim) eager env s → Hot s →
     LTm s.loops.specs d e → r₀.whnfRule d e s = .ok (v, s') →
     LRes (.verified lim) eager env AnyArgs e v s s'
+  keeps : ∀ S, KeepsC S r₀
 
 /-! ## Terms with a constant at the head -/
 
@@ -384,7 +387,8 @@ theorem majorToCtor_stuck {M m : Expr}
 
 variable {r₀ : CoreFnsC}
 
-theorem rescueInLoop_run (ih : SSimCSound (.verified lim) eager env r₀) {major : Expr} {v : MajorView}
+theorem rescueInLoop_run (ih : SSimCSound (.verified lim) eager env r₀) (hk : ∀ S, KeepsC S r₀)
+    {major : Expr} {v : MajorView}
     {s s' : CState} (hs : CSOK (.verified lim) eager env s) (he : LTm s.loops.specs d major)
     (h : rescueInLoopI .verified (mkFEnv env) r₀ d n isK rules major s = .ok (v, s')) :
     LStep (.verified lim) eager env s s' ∧ v.OK env ∧ LTm s'.loops.specs d v.expr ∧
@@ -396,9 +400,10 @@ theorem rescueInLoop_run (ih : SSimCSound (.verified lim) eager env r₀) {major
   obtain ⟨v₀, s₂, h₂, h⟩ := run_bind.mp h
   obtain ⟨rfl, rfl⟩ := run_pure.mp h
   obtain ⟨rfl, hs₁, ho⟩ := unspecM_run hs he.ok h₁
-  obtain ⟨hst, -, hp, hOK, hw⟩ := outsideM_run (Q := fun v =>
+  obtain ⟨hst, hp, hOK, hw⟩ := outsideM_run (Q := fun v =>
       majorToCtor (.verified lim) (pureFns (.verified lim) eager env) env d n isK rules
         (unspec s.loops.specs major) = .ok v.expr ∧ v.OK env ∧ WScoped d v.expr) hs₁
+    (fun S => majorToCtorI_keeps (hk S) ..)
     (fun s₁ v s₂ hs hr => run_sound (majorToCtorC_spec ih hs he.ws) hr) h₂
   have hst' := (LStep.of_out hs₁ ho).trans hst
   cases hv : v₀.isCtor with
@@ -935,7 +940,8 @@ theorem majorView_unspec {S : Array SpecRec} {v : MajorView} (hOK : v.OK env) (h
   | stuck => exact nomatch hc
 
 /-- What a closed major premise is rescued to before it is head-normalised. -/
-theorem firstView_run (ih : SSimCSound (.verified lim) eager env r₀) {major : Expr} {v₁ : MajorView}
+theorem firstView_run (ih : SSimCSound (.verified lim) eager env r₀) (hk : ∀ S, KeepsC S r₀)
+    {major : Expr} {v₁ : MajorView}
     {s s₁ : CState} (hs : CSOK (.verified lim) eager env s) (he : LTm s.loops.specs d major)
     (hop : isOpen major = false)
     (h₁ : (if (ctorViewC (mkFEnv env) major).isCtor || (!false && majorFirst env rules) then
@@ -957,11 +963,12 @@ theorem firstView_run (ih : SSimCSound (.verified lim) eager env r₀) {major : 
     · obtain ⟨cj, usj, cvj, nP, nF, T, hv, hOK⟩ := ctorViewC_isCtor hg
       exact majorToCtor_of_ctor (hOK.unspec he.ok).1
     · exact majorToCtor_first hg.2
-  · obtain ⟨hst, hOK, hl, hb, hp⟩ := rescueInLoop_run ih hs he h₁
+  · obtain ⟨hst, hOK, hl, hb, hp⟩ := rescueInLoop_run ih hk hs he h₁
     exact ⟨hst, hOK, hl, hb (isOpen_false.mp hop), hp⟩
 
 /-- Whether a closed major premise is a proof. -/
-theorem isProofInLoop_run (ih : SSimCSound (.verified lim) eager env r₀) {v₁ : MajorView} {b : Bool}
+theorem isProofInLoop_run (ih : SSimCSound (.verified lim) eager env r₀) (hk : ∀ S, KeepsC S r₀)
+    {v₁ : MajorView} {b : Bool}
     {s₁ s₂ : CState} (hs₁ : CSOK (.verified lim) eager env s₁) (hl₁ : LTm s₁.loops.specs d v₁.expr)
     (h₂ : (if (!false && majorFirst env rules) = true then pure false else do
         let out ← unspecM v₁.expr
@@ -976,8 +983,8 @@ theorem isProofInLoop_run (ih : SSimCSound (.verified lim) eager env r₀) {v₁
   · rename_i hf
     obtain ⟨out, s₃, h₃, h₂⟩ := run_bind.mp h₂
     obtain ⟨rfl, hs₃, ho⟩ := unspecM_run hs₁ hl₁.ok h₃
-    obtain ⟨hst, -, hp⟩ := outsideM_run (Q := fun b => majorIsProof (pureFns (.verified lim) eager env) env d
-        rules (unspec s₁.loops.specs v₁.expr) = .ok b) hs₃
+    obtain ⟨hst, hp⟩ := outsideM_run (Q := fun b => majorIsProof (pureFns (.verified lim) eager env) env d
+        rules (unspec s₁.loops.specs v₁.expr) = .ok b) hs₃ (fun S => majorIsProofI_keeps (hk S) ..)
       (fun s₁ v s₂ hs hr => run_sound (majorIsProofC_spec ih hs hl₁.ws) hr) h₂
     exact ⟨(LStep.of_out hs₃ ho).trans hst, hp, fun _ => by simpa using hf⟩
 
@@ -1087,14 +1094,14 @@ theorem prepareInLoop_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) ea
     · -- K
       rename_i hk
       subst hk
-      obtain ⟨hst, hOK, hl, -, hp⟩ := rescueInLoop_run ih hs he h
+      obtain ⟨hst, hOK, hl, -, hp⟩ := rescueInLoop_run ih il.keeps hs he h
       exact ⟨hst, viewOK_closed hOK hl.ok fun _ => .of_closed henv hcl he.ws
         (by unfold prepareMajor; rw [ite_eq_left rfl]; exact hp) (fun h => nomatch h)⟩
     rename_i hk
     obtain rfl : isK = false := by simpa using hk
     -- the rescue of the premise as it is
     obtain ⟨v₁, s₁, h₁, h⟩ := run_bind.mp h
-    have key := firstView_run ih hs he hop h₁
+    have key := firstView_run ih il.keeps hs he hop h₁
     obtain ⟨hst₁, hOK₁, hl₁, hb₁, hp₁⟩ := key
     obtain ⟨p₁, p₂, p₃⟩ := prepareMajor_steps hp₁
     -- what a view is, unfolded
@@ -1111,7 +1118,7 @@ theorem prepareInLoop_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) ea
       rw [ht] at this; simp [isNatSuccApp] at this
     rename_i hng₁
     obtain ⟨b, s₂, h₂, h⟩ := run_bind.mp h
-    have key₂ := isProofInLoop_run ih hst₁.ok hl₁ h₂
+    have key₂ := isProofInLoop_run ih il.keeps hst₁.ok hl₁ h₂
     obtain ⟨hst₂, hprf, hb⟩ := key₂
     have hst₁₂ := hst₁.trans hst₂
     have hun : unspec s₂.loops.specs v₁.expr = unspec s₁.loops.specs v₁.expr :=
@@ -1196,7 +1203,7 @@ theorem prepareInLoop_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) ea
             exact majorToCtor_of_ctor (hOK.unspec hokl).1
           · exact majorToCtor_first hg'.2
         · rename_i hg'
-          obtain ⟨hst, hOK, hl, -, hp⟩ := rescueInLoop_run ih hw.step.ok hll h
+          obtain ⟨hst, hOK, hl, -, hp⟩ := rescueInLoop_run ih il.keeps hw.step.ok hll h
           exact done hst hOK hl.ok hp fun hf => absurd (by simp [hf]) hg'
       · obtain ⟨rfl, rfl⟩ := run_pure.mp h
         exact ⟨hst₃, trivial⟩
