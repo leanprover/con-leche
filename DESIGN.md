@@ -132132,3 +132132,13 @@ the difference was not measured.  Round 25 also kept an exit rule plain however 
 (`agent/696-second-firing`), all proved; #695's first form and V3's 002ac3918 (`spike/695-spec-cost`).
 
 **For con-ron**: the value in the hypothesis table, `fired`, and `specRuleI`'s two cases.
+
+## TASK #697 — the unit test of a literal operation in a loop's rule reads the normalised rule (2026-12-26)
+
+`LoopRuleFurther` (`tests/ConLecheTests/CheckerIOTests.lean`, #690) tested less than it says.  Its `Nat`
+was the bare basis block, without `neverZero`, and a loop over it is not specialised; so all its checks ran
+the plain path.  And since #696 a loop's exit, where the operation stands, is not normalised at its first
+firing.  Now the environment has the flag as an install sets it, `answers` checks that a recursor was
+specialised, and `exitNormalised` runs the loop twice in one state: the exit is stored normalised after the
+second run only, and answers right there.  With `whnfRuleLoopI` computing literal operations again (the
+flaw that #690 repaired) this last check fails, and it alone.  Found by con-ron's lane for #696.

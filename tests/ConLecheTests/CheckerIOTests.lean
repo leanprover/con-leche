@@ -392,27 +392,33 @@ private def num (n : Nat) : Expr := .lit (.natVal n)
 private def natRec (z s m : Expr) : Expr :=
   app (.const (natName.str "rec") [.succ .zero]) [.lam nat nat, z, .lam nat (.lam nat s), m]
 
-/-- the basis of `Nat`, and a `Nat.mul` by recursion on its second argument -/
+/-- the basis of `Nat`, never a proposition as an install finds it (a loop over it is specialised only
+then), and a `Nat.mul` by recursion on its second argument -/
 private def mulEnv : Env :=
+  let basis := natBasis.map fun
+    | .indInfo cv caps => .indInfo cv { caps with neverZero := true }
+    | c => c
   ⟨.defnInfo ⟨natMulName, [], .forallE nat (.forallE nat nat)⟩
-    (.lam nat (.lam nat (natRec (.const natZeroName []) (.bvar 0) (.bvar 0)))) .abbrev :: natBasis, []⟩
+    (.lam nat (.lam nat (natRec (.const natZeroName []) (.bvar 0) (.bvar 0)))) .abbrev :: basis, []⟩
 
 private def refused : Expr := app (.const natPowName []) [num 2, num (2 ^ 40)]
 
 /-- a loop of three rounds that returns `z`, applied to `args` -/
 private def loopAt (z : Expr) (args : List Expr) : Expr := app (natRec z (.bvar 0) (num 3)) args
 
+/-- `whnf` of `e` with the loops specialised or not, and whether one was. -/
+private def cached (on : Bool) (e : Expr) : Except CheckError (Expr × Bool) :=
+  (do return (← whnfI .verified (mkFEnv mulEnv) false 0 e, !(← get).loops.specs.isEmpty) : CheckCM _).run'
+    (CState.init { loopPartialEval := on })
+
 private def answers (e v : Expr) : Bool :=
-  let is (r : Except CheckError Expr) : Bool := match r with | .ok w => w == v | .error _ => false
-  is (whnf {} false mulEnv 0 e) &&
+  (match whnf {} false mulEnv 0 e with | .ok w => w == v | .error _ => false) &&
     [false, true].all fun on =>
-      is ((whnfI .verified (mkFEnv mulEnv) false 0 e).run' (CState.init { loopPartialEval := on }))
+      match cached on e with | .ok (w, spec) => w == v && spec == on | .error _ => false
 
 private def refuses (e : Expr) : Bool :=
-  let is (r : Except CheckError Expr) : Bool := match r with | .ok _ => false | .error _ => true
-  is (whnf {} false mulEnv 0 e) &&
-    [false, true].all fun on =>
-      is ((whnfI .verified (mkFEnv mulEnv) false 0 e).run' (CState.init { loopPartialEval := on }))
+  (match whnf {} false mulEnv 0 e with | .ok _ => false | .error _ => true) &&
+    [false, true].all fun on => match cached on e with | .ok _ => false | .error _ => true
 
 #guard answers (loopAt (num 5) []) (num 5)
 #guard answers (loopAt (app (.const natMulName []) [refused, num 0]) [num 7])
@@ -421,6 +427,21 @@ private def refuses (e : Expr) : Bool :=
   (.app (.const natZeroName []) (num 7))
 -- without the further argument the operation is computed, and refused, by all three
 #guard refuses (loopAt (app (.const natMulName []) [refused, num 0]) [])
+
+/-- For each `n` in turn, in one state: the loop applied to `n` answers `0 n`, and whether its exit is then
+stored normalised. -/
+private def exitNormalised (ns : List Nat) : CheckCM (List (Bool × Bool)) :=
+  ns.mapM fun n => do
+    let e := loopAt (app (.const natMulName []) [refused, num 0]) [num n]
+    let w ← whnfI .verified (mkFEnv mulEnv) false 0 e
+    let l := (← get).loops
+    pure (w == .app (.const natZeroName []) (num n), l.ruleC.contains (0, natZeroName, 1))
+
+-- the exit fires once in each run of the loop: as it is stored the first time, normalised the second.
+-- The runs above end at the first, so this is the one that reads the normalised operation.
+#guard match (exitNormalised [7, 8]).run' (CState.init {}) with
+  | .ok r => r == [(true, false), (true, true)]
+  | .error _ => false
 
 end LoopRuleFurther
 
