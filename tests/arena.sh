@@ -340,6 +340,9 @@ arena_half() {
 # loop_outside: BELOW the default — checks in under a second, and a
 # loop that calls the plain core without the loops' tables (DESIGN #694)
 # is quadratic, a minute or more.
+# loop_open_subst: BELOW the default — checks in milliseconds, and a
+# substitution of open values that copies a value per occurrence (DESIGN
+# #695) is exponential in time and memory, about 1 GB a second.
 # whnf_delta_loop, whnf_core_loop: their expected verdict IS the timeout
 # (exit 124: a head normalization that does not terminate, run in
 # constant stack); 5 s is plenty to tell it from a stack overflow.
@@ -358,6 +361,7 @@ declare -A E2E_TIMEOUT=(
   [k_rescue_stuck.ndjson]=10
   [lit_hash_low_bits.ndjson]=10
   [loop_outside.ndjson]=10
+  [loop_open_subst.ndjson]=5
 )
 
 # Per-fixture checker flags, each with its reason.

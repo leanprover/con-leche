@@ -57,7 +57,7 @@ design, as landed:
   probed and, on a miss, recorded after the rebuild.  The table is
   created at the first shared compound node (`none` until then); the
   root is never probed (it cannot be reached again within its own
-  walk).  The official kernel's `replace_fn` caches exactly the
+  walk), but a value that `instantiateLiftXP` lifts is (`liftValueP`).  The official kernel's `replace_fn` caches exactly the
   `!is_likely_unshared(e)` nodes.
 * **Key the memo by address and cursor.**  The key is the node's
   address, read by `withPtrAddr` (`Expr.withAddr`) at the top of the
@@ -252,14 +252,23 @@ abbrev ResXP0 (s : Expr → Expr) (e : Expr) := { r : Expr // r = s e } × MemoX
     (rec : Unit → Squash (ResXP0 s e)) : Squash (ResXP0 s e) :=
   MemoXP.shared (s := fun e _ => s e) memo e 0 rec
 
-/-! ### `liftLooseBVarsC` (task #498)
+/-! ### `liftLooseBVarsC` and `instantiateLiftC`
 
-`Expr.liftLooseBVars`: every loose bound variable at or above the
-cursor bumped by a fixed amount.  The section's walk, with the `bvarB`
-cutoff (a node bounded at or below the cursor has nothing to lift and
-is returned unchanged); `liftLooseBVarsP_spec`
-(`ConLeche/Verify/Cached/OpsC.lean`) reads the descent as
-`Expr.liftLooseBVars`.  `instantiateLiftXP` lifts its values with it. -/
+`Expr.liftLooseBVars` (task #498): every loose bound variable at or above the cursor bumped by a
+fixed amount.  `Expr.instantiateLift` (task #495): the capture-avoiding substitution of several
+variables at once, which lifts a value by the binders above its occurrence.  `structProjBodiesC` runs
+it once per field over that field's raw domain, and the normalisation of a loop's rule
+(`ConLeche/Cached/LoopSpec.lean`) at each of its β, ι and δ steps.
+
+Each is the section's walk, with the `bvarB` cutoff (a node bounded at or below the cursor is
+returned unchanged), and **the two share one memo** (`MemoL`).  So a part of the values is lifted
+once per amount, whichever value it is reached through and at however many occurrences, and a value at
+no binder is the value itself, not a copy.  The result is then as shared as the body and the values
+are.  This matters where substitutions follow each other, one's result among the next one's values:
+with a copy per occurrence, each step would copy the copies of the step before (task #695).
+
+`liftLooseBVarsC_spec` and `instantiateLiftC_spec` (`ConLeche/Verify/Cached/OpsC.lean`) read them as
+the specification's. -/
 
 /-- The plain descent of `liftLooseBVarsC`: the reference
 `liftLooseBVarsXP` carries its own proof against. -/
@@ -282,71 +291,10 @@ theorem liftLooseBVarsP_cut {amount : Nat} {e : Expr} {c : Nat} (h : e.bvarB ≤
     liftLooseBVarsP amount e c = e := by
   rw [liftLooseBVarsP.eq_def]; simp [h]
 
-/-- The child step of `liftLooseBVarsXP`: the cutoff, the compound
-test, the exclusivity read. -/
-@[inline] def enterLLP (amount : Nat) (e : @& Expr) (c : Nat)
-    (memo : MemoXP (liftLooseBVarsP amount))
-    (rec : (hcut : ¬ e.bvarB ≤ c) → Squash (ResXP (liftLooseBVarsP amount) e c)) :
-    Squash (ResXP (liftLooseBVarsP amount) e c) :=
-  if hcut : e.bvarB ≤ c then Squash.mk (⟨e, (liftLooseBVarsP_cut hcut).symm⟩, memo)
-  else if !isCompound e then rec hcut
-  else withExcl e fun excl =>
-    if excl then rec hcut else memo.shared e c fun _ => rec hcut
-
-/-- The walk of `liftLooseBVarsC` (the node is past the cutoff). -/
-def liftLooseBVarsXP (amount : Nat) (memo : MemoXP (liftLooseBVarsP amount)) (e : @& Expr)
-    (c : Nat) (hcut : ¬ e.bvarB ≤ c) : Squash (ResXP (liftLooseBVarsP amount) e c) :=
-  match e with
-  | .bvar i .. =>
-    Squash.mk (⟨if i ≥ c then Expr.mkBvar (i + amount) else .bvar i,
-      by rw [liftLooseBVarsP]; simp [hcut]⟩, memo)
-  | .fvar idx ty .. => Squash.mk (⟨.fvar idx ty, by rw [liftLooseBVarsP]; simp [hcut]⟩, memo)
-  | .sort u .. => Squash.mk (⟨.sort u, by rw [liftLooseBVarsP]; simp [hcut]⟩, memo)
-  | .const n us .. => Squash.mk (⟨.const n us, by rw [liftLooseBVarsP]; simp [hcut]⟩, memo)
-  | .lit l .. => Squash.mk (⟨.lit l, by rw [liftLooseBVarsP]; simp [hcut]⟩, memo)
-  | .app f a .. =>
-    enterLLP amount f c memo (fun h => liftLooseBVarsXP amount memo f c h) |>.lift fun (⟨f', hf⟩, memo) =>
-    enterLLP amount a c memo (fun h => liftLooseBVarsXP amount memo a c h) |>.lift fun (⟨a', ha⟩, memo) =>
-    Squash.mk (⟨mkApp f' a', by rw [liftLooseBVarsP]; simp [hcut, hf, ha, mkApp]⟩, memo)
-  | .lam ty body .. =>
-    enterLLP amount ty c memo (fun h => liftLooseBVarsXP amount memo ty c h) |>.lift fun (⟨ty', ht⟩, memo) =>
-    enterLLP amount body (c + 1) memo (fun h => liftLooseBVarsXP amount memo body (c + 1) h) |>.lift fun (⟨b', hb⟩, memo) =>
-    Squash.mk (⟨mkLam ty' b', by rw [liftLooseBVarsP]; simp [hcut, ht, hb, mkLam]⟩, memo)
-  | .forallE ty body .. =>
-    enterLLP amount ty c memo (fun h => liftLooseBVarsXP amount memo ty c h) |>.lift fun (⟨ty', ht⟩, memo) =>
-    enterLLP amount body (c + 1) memo (fun h => liftLooseBVarsXP amount memo body (c + 1) h) |>.lift fun (⟨b', hb⟩, memo) =>
-    Squash.mk (⟨mkForallE ty' b', by rw [liftLooseBVarsP]; simp [hcut, ht, hb, mkForallE]⟩, memo)
-  | .letE ty val body .. =>
-    enterLLP amount ty c memo (fun h => liftLooseBVarsXP amount memo ty c h) |>.lift fun (⟨ty', ht⟩, memo) =>
-    enterLLP amount val c memo (fun h => liftLooseBVarsXP amount memo val c h) |>.lift fun (⟨v', hv⟩, memo) =>
-    enterLLP amount body (c + 1) memo (fun h => liftLooseBVarsXP amount memo body (c + 1) h) |>.lift fun (⟨b', hb⟩, memo) =>
-    Squash.mk (⟨mkLetE ty' v' b', by rw [liftLooseBVarsP]; simp [hcut, ht, hv, hb, mkLetE]⟩, memo)
-  | .proj sn i sub .. =>
-    enterLLP amount sub c memo (fun h => liftLooseBVarsXP amount memo sub c h) |>.lift fun (⟨s', hs⟩, memo) =>
-    Squash.mk (⟨mkProj sn i s', by rw [liftLooseBVarsP]; simp [hcut, hs, mkProj]⟩, memo)
-
-/-- The cached `Expr.liftLooseBVars amount c`: the cutoff, then the
-walk. -/
-def liftLooseBVarsC (amount : Nat) (e : @& Expr) (c : Nat := 0) : Expr :=
-  if hcut : e.bvarB ≤ c then e else
-  resTerm (liftLooseBVarsXP amount none e c hcut)
-
-/-- The walk is its plain descent (whatever the memo did). -/
-theorem liftLooseBVarsC_eqP (amount : Nat) (e : Expr) (c : Nat) :
-    liftLooseBVarsC amount e c = liftLooseBVarsP amount e c := by
-  rw [liftLooseBVarsC]
-  split
-  · rename_i hcut; exact (liftLooseBVarsP_cut hcut).symm
-  · exact resTerm_eq _
-
-/-! ### `instantiateLiftC`
-
-The capture-avoiding substitution of several variables at once,
-`Expr.instantiateLift`: what `structProjBodiesC` runs once per field
-over that field's raw domain (task #495's algorithm).  The twin is the
-section's walk, with the `bvarB` cutoff (a node bounded at or below the
-cursor is returned unchanged).  `instantiateLiftC_spec`
-(`ConLeche/Verify/Cached/OpsC.lean`) reads it as `Expr.instantiateLift`. -/
+/-- A lift by nothing. -/
+theorem liftLooseBVarsP_zero (e : Expr) (c : Nat) : liftLooseBVarsP 0 e c = e := by
+  induction e generalizing c <;> rw [liftLooseBVarsP] <;>
+    simp_all [mkApp, mkLam, mkForallE, mkLetE, mkProj]
 
 /-- The plain descent of `instantiateLiftC`: the reference
 `instantiateLiftXP` carries its own proof against. -/
@@ -372,50 +320,177 @@ theorem instantiateLiftP_cut {vs : Array Expr} {e : Expr} {d : Nat} (h : e.bvarB
     instantiateLiftP vs e d = e := by
   rw [instantiateLiftP.eq_def]; simp [h]
 
+/-- What a node is rebuilt to: at `0` by the substitution of `vs`, at `n + 1` by a lift by `n + 1`.
+(A lift by `0` rebuilds nothing.) -/
+def substLiftP (vs : Array Expr) : Nat → Expr → Nat → Expr
+  | 0 => instantiateLiftP vs
+  | n + 1 => liftLooseBVarsP (n + 1)
+
+/-- An entry of the shared memo: a `PEnt` that names what its node was rebuilt by (`substLiftP`). -/
+structure LEnt (vs : Array Expr) where
+  node : Expr
+  val : Expr
+  amount : Nat
+  depth : Nat
+  eq : val = substLiftP vs amount node depth
+
+/-- The memo of a substitution of `vs` and its lifts, `MemoXP`'s twin. -/
+abbrev MemoL (vs : Array Expr) := Option (Std.HashMap PKey (LEnt vs))
+
+/-- `ResXP`'s twin. -/
+abbrev ResL (vs : Array Expr) (amount : Nat) (e : Expr) (c : Nat) :=
+  { r : Expr // r = substLiftP vs amount e c } × MemoL vs
+
+/-- The packed key: `pkey`, with the amount mixed in by a multiplicative hash, and one bit less, so
+that the `Nat` is a tagged scalar.  An entry validates itself, so a clash costs a rebuild only. -/
+@[inline] def lkey (addr : USize) (amount c : Nat) : Nat :=
+  (((addr.toUInt64 / 8 * 65536 + (UInt64.ofNat c &&& 65535)) ^^^
+    (UInt64.ofNat amount * 0x9E3779B97F4A7C15)) &&& 0x7FFFFFFFFFFFFFFF).toNat
+
+/-- `MemoXP.insert`'s twin. -/
+@[inline] def MemoL.insert {vs : Array Expr} (memo : MemoL vs) (key : Nat) (p : LEnt vs) : MemoL vs :=
+  match memo with
+  | none => some (({} : Std.HashMap PKey (LEnt vs)).insert ⟨key⟩ p)
+  | some m => some (m.insert ⟨key⟩ p)
+
+/-- The shared-node step, `MemoXP.shared`'s twin. -/
+@[inline] def MemoL.shared {vs : Array Expr} (memo : MemoL vs) (amount : Nat) (e : Expr) (c : Nat)
+    (rec : Unit → Squash (ResL vs amount e c)) : Squash (ResL vs amount e c) :=
+  withAddr e fun addr =>
+  let key := lkey addr amount c
+  let miss := fun (_ : Unit) =>
+    Squash.lift (rec ()) fun (⟨r, hr⟩, memo) =>
+      Squash.mk (⟨r, hr⟩, memo.insert key ⟨e, r, amount, c, hr⟩)
+  match memo with
+  | none => miss ()
+  | some m =>
+    match m[(⟨key⟩ : PKey)]? with
+    | some p =>
+      if hd : p.depth = c ∧ p.amount = amount then
+        match Expr.ptrDec p.node e with
+        | isTrue hn => Squash.mk (⟨p.val, by rw [p.eq, hn, hd.1, hd.2]⟩, memo)
+        | isFalse _ => miss ()
+      else miss ()
+    | none => miss ()
+
+/-- The child step of `liftLooseBVarsXP`: the cutoff, the compound
+test, the exclusivity read. -/
+@[inline] def enterLLP {vs : Array Expr} (n : Nat) (e : @& Expr) (c : Nat) (memo : MemoL vs)
+    (rec : (hcut : ¬ e.bvarB ≤ c) → Squash (ResL vs (n + 1) e c)) :
+    Squash (ResL vs (n + 1) e c) :=
+  if hcut : e.bvarB ≤ c then Squash.mk (⟨e, (liftLooseBVarsP_cut hcut).symm⟩, memo)
+  else if !isCompound e then rec hcut
+  else withExcl e fun excl =>
+    if excl then rec hcut else memo.shared (n + 1) e c fun _ => rec hcut
+
+/-- The walk of a lift by `n + 1` (the node is past the cutoff). -/
+def liftLooseBVarsXP {vs : Array Expr} (n : Nat) (memo : MemoL vs) (e : @& Expr)
+    (c : Nat) (hcut : ¬ e.bvarB ≤ c) : Squash (ResL vs (n + 1) e c) :=
+  match e with
+  | .bvar i .. =>
+    Squash.mk (⟨if i ≥ c then Expr.mkBvar (i + (n + 1)) else .bvar i,
+      by rw [substLiftP, liftLooseBVarsP]; simp [hcut]⟩, memo)
+  | .fvar idx ty .. => Squash.mk (⟨.fvar idx ty, by rw [substLiftP, liftLooseBVarsP]; simp [hcut]⟩, memo)
+  | .sort u .. => Squash.mk (⟨.sort u, by rw [substLiftP, liftLooseBVarsP]; simp [hcut]⟩, memo)
+  | .const n us .. => Squash.mk (⟨.const n us, by rw [substLiftP, liftLooseBVarsP]; simp [hcut]⟩, memo)
+  | .lit l .. => Squash.mk (⟨.lit l, by rw [substLiftP, liftLooseBVarsP]; simp [hcut]⟩, memo)
+  | .app f a .. =>
+    enterLLP n f c memo (fun h => liftLooseBVarsXP n memo f c h) |>.lift fun (⟨f', hf⟩, memo) =>
+    enterLLP n a c memo (fun h => liftLooseBVarsXP n memo a c h) |>.lift fun (⟨a', ha⟩, memo) =>
+    Squash.mk (⟨mkApp f' a', by rw [substLiftP, liftLooseBVarsP]; simp [substLiftP, hcut, hf, ha, mkApp]⟩, memo)
+  | .lam ty body .. =>
+    enterLLP n ty c memo (fun h => liftLooseBVarsXP n memo ty c h) |>.lift fun (⟨ty', ht⟩, memo) =>
+    enterLLP n body (c + 1) memo (fun h => liftLooseBVarsXP n memo body (c + 1) h) |>.lift fun (⟨b', hb⟩, memo) =>
+    Squash.mk (⟨mkLam ty' b', by rw [substLiftP, liftLooseBVarsP]; simp [substLiftP, hcut, ht, hb, mkLam]⟩, memo)
+  | .forallE ty body .. =>
+    enterLLP n ty c memo (fun h => liftLooseBVarsXP n memo ty c h) |>.lift fun (⟨ty', ht⟩, memo) =>
+    enterLLP n body (c + 1) memo (fun h => liftLooseBVarsXP n memo body (c + 1) h) |>.lift fun (⟨b', hb⟩, memo) =>
+    Squash.mk (⟨mkForallE ty' b', by rw [substLiftP, liftLooseBVarsP]; simp [substLiftP, hcut, ht, hb, mkForallE]⟩, memo)
+  | .letE ty val body .. =>
+    enterLLP n ty c memo (fun h => liftLooseBVarsXP n memo ty c h) |>.lift fun (⟨ty', ht⟩, memo) =>
+    enterLLP n val c memo (fun h => liftLooseBVarsXP n memo val c h) |>.lift fun (⟨v', hv⟩, memo) =>
+    enterLLP n body (c + 1) memo (fun h => liftLooseBVarsXP n memo body (c + 1) h) |>.lift fun (⟨b', hb⟩, memo) =>
+    Squash.mk (⟨mkLetE ty' v' b', by rw [substLiftP, liftLooseBVarsP]; simp [substLiftP, hcut, ht, hv, hb, mkLetE]⟩, memo)
+  | .proj sn i sub .. =>
+    enterLLP n sub c memo (fun h => liftLooseBVarsXP n memo sub c h) |>.lift fun (⟨s', hs⟩, memo) =>
+    Squash.mk (⟨mkProj sn i s', by rw [substLiftP, liftLooseBVarsP]; simp [substLiftP, hcut, hs, mkProj]⟩, memo)
+
+/-- The cached `Expr.liftLooseBVars amount c`: the cutoffs (nothing to lift by, nothing to lift),
+then the walk. -/
+def liftLooseBVarsC (amount : Nat) (e : @& Expr) (c : Nat := 0) : Expr :=
+  match amount with
+  | 0 => e
+  | n + 1 =>
+    if hcut : e.bvarB ≤ c then e else
+    resTerm (liftLooseBVarsXP (vs := #[]) n none e c hcut)
+
+/-- The walk is its plain descent (whatever the memo did). -/
+theorem liftLooseBVarsC_eqP (amount : Nat) (e : Expr) (c : Nat) :
+    liftLooseBVarsC amount e c = liftLooseBVarsP amount e c := by
+  cases amount with
+  | zero => exact (liftLooseBVarsP_zero e c).symm
+  | succ n =>
+    rw [liftLooseBVarsC]
+    split
+    · rename_i hcut; exact (liftLooseBVarsP_cut hcut).symm
+    · exact resTerm_eq _
+
+/-- **A value at an occurrence under `d` binders**: the value itself under none, else lifted.  Unlike
+a walk's own root it is probed, and however it is held: its variable can occur again. -/
+@[inline] def liftValueP {vs : Array Expr} (d : Nat) (v : @& Expr) (memo : MemoL vs) :
+    Squash ({ r : Expr // r = liftLooseBVarsP d v 0 } × MemoL vs) :=
+  match d with
+  | 0 => Squash.mk (⟨v, (liftLooseBVarsP_zero v 0).symm⟩, memo)
+  | n + 1 =>
+    if hcut : v.bvarB ≤ 0 then Squash.mk (⟨v, (liftLooseBVarsP_cut hcut).symm⟩, memo)
+    else if !isCompound v then liftLooseBVarsXP n memo v 0 hcut
+    else memo.shared (n + 1) v 0 fun _ => liftLooseBVarsXP n memo v 0 hcut
+
 /-- The child step of `instantiateLiftXP`: the cutoff, the compound
 test, the exclusivity read. -/
 @[inline] def enterLiftP (vs : @& Array Expr) (e : @& Expr) (d : Nat)
-    (memo : MemoXP (instantiateLiftP vs))
-    (rec : (hcut : ¬ e.bvarB ≤ d) → Squash (ResXP (instantiateLiftP vs) e d)) :
-    Squash (ResXP (instantiateLiftP vs) e d) :=
+    (memo : MemoL vs)
+    (rec : (hcut : ¬ e.bvarB ≤ d) → Squash (ResL vs 0 e d)) :
+    Squash (ResL vs 0 e d) :=
   if hcut : e.bvarB ≤ d then Squash.mk (⟨e, (instantiateLiftP_cut hcut).symm⟩, memo)
   else if !isCompound e then rec hcut
   else withExcl e fun excl =>
-    if excl then rec hcut else memo.shared e d fun _ => rec hcut
+    if excl then rec hcut else memo.shared 0 e d fun _ => rec hcut
 
 /-- The walk of `instantiateLiftC`. -/
-def instantiateLiftXP (vs : @& Array Expr) (memo : MemoXP (instantiateLiftP vs)) (e : @& Expr)
-    (d : Nat) (hcut : ¬ e.bvarB ≤ d) : Squash (ResXP (instantiateLiftP vs) e d) :=
+def instantiateLiftXP (vs : @& Array Expr) (memo : MemoL vs) (e : @& Expr)
+    (d : Nat) (hcut : ¬ e.bvarB ≤ d) : Squash (ResL vs 0 e d) :=
   match e with
   | .bvar i .. =>
-    Squash.mk (⟨if i < d then .bvar i
-        else if h : i - d < vs.size then liftLooseBVarsC d vs[i - d] 0
-        else Expr.mkBvar (i - vs.size),
-      by rw [instantiateLiftP]; simp [hcut, liftLooseBVarsC_eqP]⟩, memo)
-  | .fvar idx ty .. => Squash.mk (⟨.fvar idx ty, by rw [instantiateLiftP]; simp [hcut]⟩, memo)
-  | .sort u .. => Squash.mk (⟨.sort u, by rw [instantiateLiftP]; simp [hcut]⟩, memo)
-  | .const n us .. => Squash.mk (⟨.const n us, by rw [instantiateLiftP]; simp [hcut]⟩, memo)
-  | .lit l .. => Squash.mk (⟨.lit l, by rw [instantiateLiftP]; simp [hcut]⟩, memo)
+    if hi : i < d then Squash.mk (⟨.bvar i, by rw [substLiftP, instantiateLiftP]; simp [hcut, hi]⟩, memo)
+    else if h : i - d < vs.size then
+      Squash.lift (liftValueP d vs[i - d] memo) fun (q : _ × MemoL vs) =>
+      Squash.mk (⟨q.1.1, by rw [substLiftP, instantiateLiftP]; simp [hcut, hi, h, q.1.2]⟩, q.2)
+    else Squash.mk (⟨Expr.mkBvar (i - vs.size), by rw [substLiftP, instantiateLiftP]; simp [hcut, hi, h]⟩, memo)
+  | .fvar idx ty .. => Squash.mk (⟨.fvar idx ty, by rw [substLiftP, instantiateLiftP]; simp [hcut]⟩, memo)
+  | .sort u .. => Squash.mk (⟨.sort u, by rw [substLiftP, instantiateLiftP]; simp [hcut]⟩, memo)
+  | .const n us .. => Squash.mk (⟨.const n us, by rw [substLiftP, instantiateLiftP]; simp [hcut]⟩, memo)
+  | .lit l .. => Squash.mk (⟨.lit l, by rw [substLiftP, instantiateLiftP]; simp [hcut]⟩, memo)
   | .app f a .. =>
     enterLiftP vs f d memo (fun h => instantiateLiftXP vs memo f d h) |>.lift fun (⟨f', hf⟩, memo) =>
     enterLiftP vs a d memo (fun h => instantiateLiftXP vs memo a d h) |>.lift fun (⟨a', ha⟩, memo) =>
-    Squash.mk (⟨mkApp f' a', by rw [instantiateLiftP]; simp [hcut, hf, ha, mkApp]⟩, memo)
+    Squash.mk (⟨mkApp f' a', by rw [substLiftP, instantiateLiftP]; simp [substLiftP, hcut, hf, ha, mkApp]⟩, memo)
   | .lam ty body .. =>
     enterLiftP vs ty d memo (fun h => instantiateLiftXP vs memo ty d h) |>.lift fun (⟨ty', ht⟩, memo) =>
     enterLiftP vs body (d + 1) memo (fun h => instantiateLiftXP vs memo body (d + 1) h) |>.lift fun (⟨b', hb⟩, memo) =>
-    Squash.mk (⟨mkLam ty' b', by rw [instantiateLiftP]; simp [hcut, ht, hb, mkLam]⟩, memo)
+    Squash.mk (⟨mkLam ty' b', by rw [substLiftP, instantiateLiftP]; simp [substLiftP, hcut, ht, hb, mkLam]⟩, memo)
   | .forallE ty body .. =>
     enterLiftP vs ty d memo (fun h => instantiateLiftXP vs memo ty d h) |>.lift fun (⟨ty', ht⟩, memo) =>
     enterLiftP vs body (d + 1) memo (fun h => instantiateLiftXP vs memo body (d + 1) h) |>.lift fun (⟨b', hb⟩, memo) =>
-    Squash.mk (⟨mkForallE ty' b', by rw [instantiateLiftP]; simp [hcut, ht, hb, mkForallE]⟩, memo)
+    Squash.mk (⟨mkForallE ty' b', by rw [substLiftP, instantiateLiftP]; simp [substLiftP, hcut, ht, hb, mkForallE]⟩, memo)
   | .letE ty val body .. =>
     enterLiftP vs ty d memo (fun h => instantiateLiftXP vs memo ty d h) |>.lift fun (⟨ty', ht⟩, memo) =>
     enterLiftP vs val d memo (fun h => instantiateLiftXP vs memo val d h) |>.lift fun (⟨v', hv⟩, memo) =>
     enterLiftP vs body (d + 1) memo (fun h => instantiateLiftXP vs memo body (d + 1) h) |>.lift fun (⟨b', hb⟩, memo) =>
-    Squash.mk (⟨mkLetE ty' v' b', by rw [instantiateLiftP]; simp [hcut, ht, hv, hb, mkLetE]⟩, memo)
+    Squash.mk (⟨mkLetE ty' v' b', by rw [substLiftP, instantiateLiftP]; simp [substLiftP, hcut, ht, hv, hb, mkLetE]⟩, memo)
   | .proj sn i sub .. =>
     enterLiftP vs sub d memo (fun h => instantiateLiftXP vs memo sub d h) |>.lift fun (⟨s', hs⟩, memo) =>
-    Squash.mk (⟨mkProj sn i s', by rw [instantiateLiftP]; simp [hcut, hs, mkProj]⟩, memo)
+    Squash.mk (⟨mkProj sn i s', by rw [substLiftP, instantiateLiftP]; simp [substLiftP, hcut, hs, mkProj]⟩, memo)
 
 /-- The cached `Expr.instantiateLift`: the cutoff (a closed binder
 domain costs neither the values' `Array` nor a memo), then the walk. -/
