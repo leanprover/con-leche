@@ -145,7 +145,7 @@ theorem iotaInLoop_ans (C : Ctx lim eager env G r₀) {c : Name} {us : List Leve
   · refine Ans.step (x := pure _) rfl ?_
     refine (Ans.of_triple (ruleBodyAtM_spec_of_find hst₁.ok.tables hc hrl)).bind fun _ _ _ => ?_
     refine Ans.step (x := pure _) rfl (Ans.step (x := pure _) rfl ?_)
-    exact (markHypsM_ans _ _ _).bind fun _ _ _ => .pure _ _
+    exact (markHypsM_ans _ _ _ _).bind fun _ _ _ => .pure _ _
   split
   · exact .pure _ _
   rename_i hop

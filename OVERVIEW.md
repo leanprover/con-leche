@@ -1015,11 +1015,12 @@ A recursor that fires repeatedly on its own induction hypotheses is a
 loop. When head normalization reduces an induction hypothesis that an
 earlier step produced, the checker specialises the recursor to its
 parameters, motives and minor premises
-([`LoopSpec.lean`](./ConLeche/Cached/LoopSpec.lean)). It normalizes each
-rule of the specialised recursor once, unfolding definitions, and then
-reuses it for every further step of the loop. The checker does this only
-within `whnf`, which unfolds definitions anyway. Lazy unfolding compares
-the original recursors.
+([`LoopSpec.lean`](./ConLeche/Cached/LoopSpec.lean)). The first time a
+rule fires, the checker uses it as it stands; the step that produced the
+induction hypothesis counts as a firing. The second time, it normalizes the
+rule, unfolding definitions, and then reuses the result for every further
+step of the loop. The checker does this only within `whnf`, which unfolds
+definitions anyway. Lazy unfolding compares the original recursors.
 
 The pure checker does not specialise recursors, so this mechanism needs no
 place in the model. [`whnfTopC_spec`](./ConLeche/Verify/Cached/LoopWhnfC.lean)
@@ -1413,7 +1414,7 @@ For `Nat.pow` and `Nat.shiftLeft`, the checker can refuse an operation before
 computing its result based on its operands. It also refuses an exponent that
 does not fit in 32 bits, and a shift count that does not fit in 32 bits when
 the shifted value is nonzero
-([`natOpRefusal`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/StateC.lean#L315-L326)).
+([`natOpRefusal`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/StateC.lean#L322-L333)).
 A refusal rejects the declaration.
 
 ## 7. The set-theory assumption

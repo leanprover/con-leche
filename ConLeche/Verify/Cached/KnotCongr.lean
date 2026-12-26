@@ -396,12 +396,19 @@ theorem specRuleRootI_congr (hfe : fe₁.find? = fe₂.find?)
   funext depth i sr rl ex; rw [specRuleRootI.eq_def, specRuleRootI.eq_def]
   simp only [specRuleBodyM_congr hfe, normRuleI_congr hfe, specNatVar_congr hfe htb]
 
+/-- `normSpecRuleI` reads `fe` only through `find?` and `findTable?`. -/
+theorem normSpecRuleI_congr (hfe : fe₁.find? = fe₂.find?)
+    (htb : fe₁.findTable? = fe₂.findTable?) :
+    normSpecRuleI fe₁ r = normSpecRuleI fe₂ r := by
+  funext depth i sr rl ex; rw [normSpecRuleI.eq_def, normSpecRuleI.eq_def]
+  simp only [specRuleRootI_congr hfe htb, normRuleI_congr hfe, specNatVar_congr hfe htb]
+
 /-- `specRuleI` reads `fe` only through `find?` and `findTable?`. -/
 theorem specRuleI_congr (hfe : fe₁.find? = fe₂.find?)
     (htb : fe₁.findTable? = fe₂.findTable?) :
     specRuleI fe₁ r = specRuleI fe₂ r := by
   funext depth i sr rl ex; rw [specRuleI.eq_def, specRuleI.eq_def]
-  simp only [specRuleRootI_congr hfe htb, normRuleI_congr hfe, specNatVar_congr hfe htb]
+  simp only [normSpecRuleI_congr hfe htb, specRuleBodyM_congr hfe]
 
 /-- `loopRuleI` reads `fe` only through `find?` and `findTable?`. -/
 theorem loopRuleI_congr (hfe : fe₁.find? = fe₂.find?)

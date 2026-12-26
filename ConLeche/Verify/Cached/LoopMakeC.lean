@@ -568,6 +568,14 @@ theorem foldl_app_bvars : ∀ (ps : List Nat) (f : Expr),
     rw [List.foldl_cons, Expr.mkBvar_eq]
     exact foldl_app_bvars ps _
 
+/-- The invariant says nothing of the rules that have fired. -/
+theorem markFiredM_run {i : Nat} {cj : Name} {u : Unit} {s s' : CState} (hs : CSOK cfg eager env s)
+    (h : markFiredM i cj s = .ok (u, s')) : LStep cfg eager env s s' ∧ s'.loops.specs = s.loops.specs := by
+  obtain rfl := run_modifyLoops.mp h
+  have hl := hs.loops
+  exact ⟨⟨hs.setLoops ⟨hl.lits, hl.specs, hl.hyps, hl.specIx, hl.projIx, hl.ruleC, hl.hotC, hl.coreC,
+    hl.whnfC, hl.openCoreC, hl.openWhnfC, hl.outC, hl.inC⟩, (LStep.refl hs).le, fun _ => rfl⟩, rfl⟩
+
 /-- **`specAppM`'s answer stands for the recursor's application.** -/
 theorem specAppM_run {c : Name} {us : List Level} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
     {nP : Nat} {pre : Array Expr} {projs : List (Name × Nat)} {args : Array Expr} {k : Nat} {r : Expr}

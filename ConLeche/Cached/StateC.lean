@@ -185,8 +185,9 @@ structure LoopState where
   /-- Loops are looked for at all (`Config.loopPartialEval`): not state, but set when the
   declaration's state is made and only read. -/
   enabled : Bool := true
-  /-- The induction hypotheses that ι steps have produced: reducing one of them is a loop. -/
-  hyps : Std.HashMap Expr Unit := {}
+  /-- The induction hypotheses that ι steps have produced, each with the constructor whose rule has
+  produced it: reducing one of them is a loop, in which that rule has fired. -/
+  hyps : Std.HashMap Expr Name := {}
   /-- The specialised recursors; `specConst i` is the constant of number `i`. -/
   specs : Array SpecRec := #[]
   /-- Their numbers, by the recursor at its prefix and the number of its parameters. -/
@@ -196,6 +197,9 @@ structure LoopState where
   /-- The normalised rules, by number, constructor and number of extra arguments:
   the λ-closed body over the parameters and the constructor's fields. -/
   ruleC : Std.HashMap (Nat × Name × Nat) Expr := {}
+  /-- The rules that have fired, by the number of the recursor without projections (`SpecRec.root`) and
+  the constructor. -/
+  fired : Std.HashMap (Nat × Name) Unit := {}
   /-- The hot definitions: those a loop's normalised rules call. -/
   hot : Std.HashMap Name Unit := {}
   /-- The hot definitions' normalised values, by name, levels and number of extra arguments. -/

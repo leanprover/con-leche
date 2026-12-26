@@ -1128,7 +1128,7 @@ arguments and the constructor's fields. -/
             if pn.looseBVarsBounded 0 then do
               let body ← ruleBodyAtM fe c cj c cj us
               let red ← pure (Expr.instantiateRev body (iotaValsAt pn args rP margs cnP))
-              markHypsM c red
+              markHypsM c cj red
               pure (some red)
             else do
               -- a prefix with a loose bound variable (no term the
@@ -1225,7 +1225,7 @@ needs one, the step of the term that the redex stands for. -/
             let body ← ruleBodyAtM fe c cj c cj us
             let vs ← pure (iotaValsAt pn args rP margs cnP)
             let red ← pure (instRevRangeAt (isOpen e) body vs 0 vs.size)
-            markHypsM c red
+            markHypsM c cj red
             pure (some red)
           else if isOpen e then pure none
           else do
@@ -1289,9 +1289,9 @@ hypotheses folded, normalised. -/
     let body ← specRuleBodyM fe i sr rl
     normRuleI fe r depth (i, rl.ctor, ex) (sr.natVar fe rl) (sr.k + rl.nfields) body
 
-/-- **The rule of a specialised recursor** (`specRuleRootI`): one that stands for projections has the
-rule of the recursor without them (`SpecRec.root`), projected. -/
-@[specialize] def specRuleI (fe : FEnv) (r : CoreFnsC) (depth : Nat) (i : Nat) (sr : SpecRec)
+/-- The normalised rule of a specialised recursor (`specRuleRootI`): one that stands for projections has
+the rule of the recursor without them (`SpecRec.root`), projected. -/
+@[specialize] def normSpecRuleI (fe : FEnv) (r : CoreFnsC) (depth : Nat) (i : Nat) (sr : SpecRec)
     (rl : RecRule)
     (ex : Nat) : CheckCM Expr := do
   match sr.projs, (← get).loops.specs[sr.root]? with
@@ -1304,6 +1304,21 @@ rule of the recursor without them (`SpecRec.root`), projected. -/
       let body := sr.projs.foldl (fun e (sn, j) => .proj sn j e) (b.lamBody n)
       normRuleI fe r depth (i, rl.ctor, ex) (sr.natVar fe rl) n body
   | _, _ => specRuleRootI fe r depth i sr rl ex
+
+/-- **The rule of a specialised recursor that fires**: normalised (`normSpecRuleI`) from its second
+firing on, the first time as it is stored (`specRuleBodyM`). -/
+@[specialize] def specRuleI (fe : FEnv) (r : CoreFnsC) (depth : Nat) (i : Nat) (sr : SpecRec)
+    (rl : RecRule)
+    (ex : Nat) : CheckCM Expr := do
+  let l := (← get).loops
+  match l.ruleC[(i, rl.ctor, ex)]? with
+  | some b => pure b
+  | none =>
+  if l.fired.contains (sr.root, rl.ctor) then normSpecRuleI fe r depth i sr rl ex
+  else do
+    let body ← specRuleBodyM fe sr.root sr rl
+    markFiredM sr.root rl.ctor
+    pure (closeLams (sr.k + rl.nfields) (sr.projs.foldl (fun e (sn, j) => .proj sn j e) body))
 
 /-- **The rule that the major premise `m` fires**, and the arguments of its constructor: the rule
 named by the head of `m`, where `m` has as many arguments as the constructor (`SpecRec.nP`).  The
@@ -1384,7 +1399,8 @@ rule at the parameters and the fields.  The reduct is a β-redex: the memo of `w
 
 /-- **The second round of a loop**: the redex `e = c.{us} args[:mI + 1]`, applied to the rest of `args`,
 fires through the recursor specialised to its prefix `pn`, where there is one already, or where an
-earlier ι step has produced `e` as an induction hypothesis (so `e` is closed). -/
+earlier ι step has produced `e` as an induction hypothesis (so `e` is closed), by a rule that has so
+fired once at the prefix. -/
 @[specialize] def loopIotaI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (depth : Nat) (c : Name)
     (us : List Level)
     (cv : ConstantVal) (mI rP : Nat) (isK : Bool) (rules : List RecRule)
@@ -1393,10 +1409,14 @@ earlier ι step has produced `e` as an induction hypothesis (so `e` is closed). 
   match l.specIx[(pn, 0)]? with
   | some i => specIotaI mode fe r depth i (args.extract rP args.size)
   | none =>
-    if !l.hyps.contains e || (l.specs.isEmpty && !litOpsOk fe.find?) ||
-        !specialisable fe.find? cv us mI rP isK rules then pure none
+    match l.hyps[e]? with
+    | none => pure none
+    | some cj =>
+    if (l.specs.isEmpty && !litOpsOk fe.find?) || !specialisable fe.find? cv us mI rP isK rules then
+      pure none
     else do
       let (i, _) ← getSpecM c us mI rP isK rules (ctorParams fe.find? rules) (args.extract 0 rP)
+      markFiredM i cj
       specIotaI mode fe r depth i (args.extract rP args.size)
 
 /-- The value `v` of the hot definition `n.{us}`, head-normalised under its leading λs, for an
@@ -2488,7 +2508,7 @@ theorem normUnderLamsI.record_monotone {γ : Sort u} [PartialOrder γ] (fe : FEn
   record_monotone_aux fe r hr depth _ v n ex e (Nat.le_refl _)
 
 attribute [record_monotone]
-  normRuleI specRuleRootI specRuleI loopRuleI specIotaI
+  normRuleI specRuleRootI normSpecRuleI specRuleI loopRuleI specIotaI
   specStepI loopIotaI hotValueI unfoldLoopI recEtaTeleI recEtaCertI stuckIrrelI
 
 theorem whnfAppI.record_monotone_aux {γ : Sort u} [PartialOrder γ] (mode : CheckMode) (fe : FEnv)

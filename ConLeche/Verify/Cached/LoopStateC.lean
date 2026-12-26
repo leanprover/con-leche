@@ -76,13 +76,13 @@ theorem isOpen_false {e : Expr} : isOpen e = false ↔ e.looseBVarsBounded 0 = t
   rw [Expr.looseBVarsBounded_iff, ← Expr.bvarB_eq]
   simp
 
-theorem LoopOK.setHyps {l : LoopState} (h : LoopOK cfg eager env l) {m : Std.HashMap Expr Unit}
-    (hm : ∀ (e : Expr) (u : Unit), m[e]? = some u → e.looseBVarsBounded 0 = true) :
+theorem LoopOK.setHyps {l : LoopState} (h : LoopOK cfg eager env l) {m : Std.HashMap Expr Name}
+    (hm : ∀ (e : Expr) (u : Name), m[e]? = some u → e.looseBVarsBounded 0 = true) :
     LoopOK cfg eager env { l with hyps := m } :=
   { h with hyps := hm }
 
-theorem markHypM_run {c : Name} {a : Expr} {s s' : CState} {u : Unit} (hs : CSOK cfg eager env s)
-    (h : markHypM c a s = .ok (u, s')) : CSOK cfg eager env s' ∧ HypsOnly s s' := by
+theorem markHypM_run {c cj : Name} {a : Expr} {s s' : CState} {u : Unit} (hs : CSOK cfg eager env s)
+    (h : markHypM c cj a s = .ok (u, s')) : CSOK cfg eager env s' ∧ HypsOnly s s' := by
   have hsame : ∀ {u' : Unit}, (pure u' : CheckCM Unit) s = .ok (u, s') →
       CSOK cfg eager env s' ∧ HypsOnly s s' := fun h => by
     obtain ⟨-, rfl⟩ := run_pure.mp h; exact ⟨hs, _, rfl⟩
@@ -101,8 +101,8 @@ theorem markHypM_run {c : Name} {a : Expr} {s s' : CState} {u : Unit} (hs : CSOK
     · exact hs.loops.hyps e u he
   · exact hsame h
 
-theorem markHypsGo_run (c : Name) : ∀ (e : Expr) {s s' : CState} {u : Unit},
-    CSOK cfg eager env s → markHypsGo c e s = .ok (u, s') →
+theorem markHypsGo_run (c cj : Name) : ∀ (e : Expr) {s s' : CState} {u : Unit},
+    CSOK cfg eager env s → markHypsGo c cj e s = .ok (u, s') →
       CSOK cfg eager env s' ∧ HypsOnly s s' := by
   intro e
   induction e with
@@ -116,17 +116,17 @@ theorem markHypsGo_run (c : Name) : ∀ (e : Expr) {s s' : CState} {u : Unit},
     exact ⟨hs', h', rfl⟩
   | _ => intro s s' u hs h; obtain ⟨-, rfl⟩ := run_pure.mp h; exact ⟨hs, _, rfl⟩
 
-theorem markHypsM_run {c : Name} {e : Expr} {s s' : CState} {u : Unit}
-    (hs : CSOK cfg eager env s) (h : markHypsM c e s = .ok (u, s')) :
+theorem markHypsM_run {c cj : Name} {e : Expr} {s s' : CState} {u : Unit}
+    (hs : CSOK cfg eager env s) (h : markHypsM c cj e s = .ok (u, s')) :
     CSOK cfg eager env s' ∧ HypsOnly s s' := by
   unfold markHypsM at h
   obtain ⟨t, s₁, h₁, h₂⟩ := run_bind.mp h
   obtain ⟨rfl, rfl⟩ := run_get.mp h₁
   split at h₂
-  · exact markHypsGo_run c e hs h₂
+  · exact markHypsGo_run c cj e hs h₂
   · obtain ⟨-, rfl⟩ := run_pure.mp h₂; exact ⟨hs, _, rfl⟩
 
-theorem markHypM_ok (c : Name) (a : Expr) (s : CState) : ∃ r, markHypM c a s = .ok r := by
+theorem markHypM_ok (c cj : Name) (a : Expr) (s : CState) : ∃ r, markHypM c cj a s = .ok r := by
   unfold markHypM
   generalize Expr.getAppFn a = f
   cases f with
@@ -135,26 +135,26 @@ theorem markHypM_ok (c : Name) (a : Expr) (s : CState) : ∃ r, markHypM c a s =
       exact ⟨_, rfl⟩
   | _ => exact ⟨_, rfl⟩
 
-theorem markHypsGo_ok (c : Name) : ∀ (e : Expr) (s : CState), ∃ r, markHypsGo c e s = .ok r := by
+theorem markHypsGo_ok (c cj : Name) : ∀ (e : Expr) (s : CState), ∃ r, markHypsGo c cj e s = .ok r := by
   intro e
   induction e with
   | app f a ihf _ =>
     intro s
-    obtain ⟨⟨u, s₁⟩, h₁⟩ := markHypM_ok c a s
+    obtain ⟨⟨u, s₁⟩, h₁⟩ := markHypM_ok c cj a s
     obtain ⟨r, h₂⟩ := ihf s₁
-    exact ⟨r, by rw [markHypsGo]; show (markHypM c a s >>= fun p => markHypsGo c f p.2) = _
+    exact ⟨r, by rw [markHypsGo]; show (markHypM c cj a s >>= fun p => markHypsGo c cj f p.2) = _
                  rw [h₁]; exact h₂⟩
   | _ => intro s; exact ⟨_, by rw [markHypsGo] <;> first | rfl | (intro f a h; cases h)⟩
 
 /-- Marking the hypotheses answers: it throws nowhere. -/
-theorem markHypsM_spec {s₀ : CState} (hs : CSOK cfg eager env s₀) (c : Name) (e : Expr) :
-    ⦃fun s => s = s₀⦄ markHypsM c e ⦃fun _ s' => CSOK cfg eager env s'; ⊥⦄ := by
-  have hex : ∃ r, markHypsM c e s₀ = .ok r := by
+theorem markHypsM_spec {s₀ : CState} (hs : CSOK cfg eager env s₀) (c cj : Name) (e : Expr) :
+    ⦃fun s => s = s₀⦄ markHypsM c cj e ⦃fun _ s' => CSOK cfg eager env s'; ⊥⦄ := by
+  have hex : ∃ r, markHypsM c cj e s₀ = .ok r := by
     unfold markHypsM
-    show ∃ r, (if s₀.loops.enabled = true then markHypsGo c e else pure () : CheckCM Unit) s₀ = .ok r
+    show ∃ r, (if s₀.loops.enabled = true then markHypsGo c cj e else pure () : CheckCM Unit) s₀ = .ok r
     cases h : s₀.loops.enabled
     · simp only [Bool.false_eq_true, ↓reduceIte]; exact ⟨_, rfl⟩
-    · simp only [↓reduceIte]; exact markHypsGo_ok c e s₀
+    · simp only [↓reduceIte]; exact markHypsGo_ok c cj e s₀
   obtain ⟨⟨u, s'⟩, hr⟩ := hex
   exact triple_bot_iff_run.mpr ⟨u, s', hr, (markHypsM_run hs hr).1⟩
 

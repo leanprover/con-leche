@@ -343,6 +343,9 @@ arena_half() {
 # loop_open_subst: BELOW the default — checks in milliseconds, and a
 # substitution of open values that copies a value per occurrence (DESIGN
 # #695) is exponential in time and memory, about 1 GB a second.
+# loop_exit_once: BELOW the default — checks in milliseconds, and where
+# the rule of a loop is normalised at its first firing (DESIGN #696),
+# each of 2,048 loops reads a large term, 4 s.
 # whnf_delta_loop, whnf_core_loop: their expected verdict IS the timeout
 # (exit 124: a head normalization that does not terminate, run in
 # constant stack); 5 s is plenty to tell it from a stack overflow.
@@ -362,6 +365,7 @@ declare -A E2E_TIMEOUT=(
   [lit_hash_low_bits.ndjson]=10
   [loop_outside.ndjson]=10
   [loop_open_subst.ndjson]=5
+  [loop_exit_once.ndjson]=2
 )
 
 # Per-fixture checker flags, each with its reason.

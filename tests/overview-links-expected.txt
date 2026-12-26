@@ -770,19 +770,19 @@
    175      ∃ extra : List Declaration, (∀ d ∈ extra, d ∈ pre.decls.toList) ∧
    176        (preparePrelude pre ds).toList.Perm (ds.toList ++ extra) := by
 
-== ConLeche/Cached/StateC.lean#L315-L326
-   315  compute.  `a ^ b` has at most `natSizeBytes a * b` bytes, and a base
-   316  `≤ 1` gives `0` or `1`; `a <<< b` has about `natSizeBytes a + b / 8`
-   317  bytes, and `0 <<< b = 0`. -/
-   318  def natOpRefusal (maxNatSize : Nat) (op : NatBinOp) (a b : Nat) : Option CheckError :=
-   319    match op with
-   320    | .pow =>
-   321      if b > natCountMax then some (natCountTooBig "Nat.pow")
-   322      else if a > 1 && b != 0 && natSizeBytes a > maxNatSize / b then some natPowTooBig
-   323      else none
-   324    | .shiftLeft =>
-   325      if a = 0 then none
-   326      else if b > natCountMax then some (natCountTooBig "Nat.shiftLeft")
+== ConLeche/Cached/StateC.lean#L322-L333
+   322  def natOpRefusal (maxNatSize : Nat) (op : NatBinOp) (a b : Nat) : Option CheckError :=
+   323    match op with
+   324    | .pow =>
+   325      if b > natCountMax then some (natCountTooBig "Nat.pow")
+   326      else if a > 1 && b != 0 && natSizeBytes a > maxNatSize / b then some natPowTooBig
+   327      else none
+   328    | .shiftLeft =>
+   329      if a = 0 then none
+   330      else if b > natCountMax then some (natCountTooBig "Nat.shiftLeft")
+   331      else if natSizeBytes a + b / 8 + 1 > maxNatSize then some natNumeralTooBig
+   332      else none
+   333    | _ => none
 
 == ConLeche/SetTheory/Core.lean#L95-L133
     95  /-- A model of set theory of exactly the strength the checker needs:

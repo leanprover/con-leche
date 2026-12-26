@@ -3845,6 +3845,10 @@
 # a tree that holds its argument twice.  Exponential where the substitution of an open value copies it
 # per occurrence (tests/arena.sh's timeout for it).
 0 loop_open_subst.ndjson
+# loop_exit_once (task #696): 2,048 loops of three rounds, each with an exit of its own over a large
+# closed term that nothing demands.  The exits fire once, so none is normalised; where they are, each
+# loop reads the term (tests/arena.sh's timeout for it).
+0 loop_exit_once.ndjson
 
 # --allow-axioms (task #683): every well-formed axiom is accepted as an opaque constant is, a
 # data axiom and `sorryAx` too, but at a name the checker computes with.  Each file without the

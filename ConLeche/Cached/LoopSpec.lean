@@ -17,9 +17,13 @@ premise each time.  The core specialises such a recursor to its prefix
   through the prefix's *specialised recursor* (`SpecRec`, `loopIotaI`).
 * **The rules.**  A specialised recursor's rule for a constructor is the stored rule at the
   prefix, with its induction hypotheses folded back into the specialised recursor
-  (`specRuleBodyM`) and then head-normalised, once, over loose bound variables for the
+  (`specRuleBodyM`) and head-normalised, once, over loose bound variables for the
   constructor's fields.  The recursors that get stuck in it are specialised in turn
-  (`specialiseM`).  Rules are made at their first firing (`specRuleI`).
+  (`specialiseM`).
+* **When a rule is normalised.**  At its second firing at the prefix, where the plain ι step that has
+  produced the loop's hypothesis counts as one (`LoopState.fired`): a rule that fires once, as a
+  loop's exit often does, would not repay it.  Until then a rule fires as it is stored, at the prefix and
+  with its induction hypotheses folded (`specRuleI`).
 * **Hot definitions.**  The definitions a normalised rule calls are normalised under their
   leading λs too, once, when `whnf` unfolds them (`hotValueI`).
 
@@ -392,6 +396,10 @@ def getProjSpecsM (i : Nat) : List (Name × Nat) → CheckCM Nat
     | some sr => getProjSpecsM (← getProjSpecM i sr sn j) projs
     | none => throw (.internal "getProjSpecsM: no such specialised recursor")
 
+/-- Record that the rule for `cj` of the specialised recursor number `i` has fired. -/
+@[inline] def markFiredM (i : Nat) (cj : Name) : CheckCM Unit :=
+  modifyLoops fun l => { l with fired := l.fired.insert (i, cj) () }
+
 /-- The recursor `c.{us}` at the prefix `pre`, projected (`projs`) and applied to `args[s:]`, as its
 specialised recursor's application. -/
 def specAppM (c : Name) (us : List Level) (mI rP : Nat) (isK : Bool)
@@ -456,23 +464,24 @@ end
 
 /-! ## The hypotheses and the hot definitions -/
 
-/-- Record `a` where it is an induction hypothesis: closed, and headed by the recursor `c`. -/
-@[inline] def markHypM (c : Name) (a : Expr) : CheckCM Unit :=
+/-- Record `a` where it is an induction hypothesis, from the rule for `cj`: closed, and headed by the
+recursor `c`. -/
+@[inline] def markHypM (c cj : Name) (a : Expr) : CheckCM Unit :=
   match Expr.getAppFn a with
   | .const c' _ =>
-    if c' == c && !isOpen a then modifyLoops fun l => { l with hyps := l.hyps.insert a () }
+    if c' == c && !isOpen a then modifyLoops fun l => { l with hyps := l.hyps.insert a cj }
     else pure ()
   | _ => pure ()
 
 /-- The walk of `markHypsM` along the spine. -/
-def markHypsGo (c : Name) : Expr → CheckCM Unit
-  | .app f a => do markHypM c a; markHypsGo c f
+def markHypsGo (c cj : Name) : Expr → CheckCM Unit
+  | .app f a => do markHypM c cj a; markHypsGo c cj f
   | _ => pure ()
 
-/-- Record the induction hypotheses among the arguments of an ι step's reduct: the closed ones
-headed by the recursor `c`. -/
-@[inline] def markHypsM (c : Name) (e : Expr) : CheckCM Unit := do
-  if (← get).loops.enabled then markHypsGo c e
+/-- Record the induction hypotheses among the arguments of an ι step's reduct, from the rule for `cj`:
+the closed ones headed by the recursor `c`. -/
+@[inline] def markHypsM (c cj : Name) (e : Expr) : CheckCM Unit := do
+  if (← get).loops.enabled then markHypsGo c cj e
 
 /-- `x`, where an ι step has produced an induction hypothesis; `none` elsewhere, at the cost of
 the test alone (`x` is a function so that its arguments are computed only where it runs). -/

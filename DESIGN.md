@@ -132064,3 +132064,71 @@ argument twice.  Before, 0.3 G instructions at 16 definitions and 4.5 G at 20, a
 
 **For con-ron**: nothing.  It interns every node, so equal copies are one object; this may be why the project
 cost it +2 % only.
+
+## TASK #696 — a specialised rule is normalised at its second firing (2026-12-26, agent/696-second-use, base master 6f9ebd0b6)
+
+**Why.**  After #695 the partial evaluation of loops still cost +1.0 % on Mathlib.  #682 normalised a rule at its
+first firing: head-normalised it with δ, specialised what was stuck in it, and marked the definitions in it as
+hot.  Counted over Mathlib, 43 % of the 1.1 million normalised rules were never used again.
+
+**The rule** (the maintainer's): a rule is normalised when it fires for the second time at its prefix, and the
+plain ι step that produced the loop's induction hypothesis counts as a firing.  At `[a, b, c]`, the rule for
+`List.cons` fires plainly at `a`, and is normalised at `b`, where the recursor is specialised.  The rule for
+`List.nil` fires once, as it is stored.  This is the reason that specialises a recursor, its second round, asked of
+each rule, and no number is chosen.
+
+**The code.**  `LoopState.hyps` keeps with each hypothesis the constructor whose rule produced it.
+`LoopState.fired` holds the rules that have fired, by `SpecRec.root` and constructor, so the firings of a
+recursor and of its projections count together, whatever the number of further arguments.  `specRuleI` returns the stored
+normalised rule, or makes it (`normSpecRuleI`, what `specRuleI` was) if the rule has fired, or else gives the rule as
+it is (`specRuleBodyM`) and records the firing.  The invariant says nothing of `fired`.  The proof that the raw rule
+is good is `rawRule_run`.
+
+**Three variants were measured**:
+
+* V1: as above, but the rules of a recursor that is met while a body is normalised are normalised at their first
+  firing, since that is inside a loop already.
+* V2: as above, no exception.  The maintainer chose this one.
+* V3: every rule waits for its second firing as a specialised rule; the plain step does not count.
+
+| input (instructions:u, one run) | #695 | V1 | V2 | V3 | option off |
+|---|---|---|---|---|---|
+| Mathlib (753,993 declarations) | 6067.0 G | −0.49 % | −0.68 % | −0.71 % | −0.96 % |
+| init-full | 272.53 G | −0.41 % | 0.00 % | +0.39 % | +1.81 % |
+| `euler_breakdown_R3` | 2097.9 G | 2096.2 G | 2096.3 G | 2095.6 G | 2083.3 G |
+| reachability, the six theorems | 131.90 G | −0.04 % | +0.05 % | +0.19 % | +56 % |
+| gf3-matrix-product | 22.18 G | −0.01 % | −3.18 % | −3.19 % | −3.1 % |
+| grind-field-kernel-cancel | 19.90 G | −0.73 % | −0.75 % | −0.97 % | +59 % |
+| loop-unfolded-once | 1.88 G | −0.28 % | −0.32 % | −0.58 % | −2.8 % |
+
+Every other perf stream moves by at most 0.25 %.  The landed code measures as V2: Mathlib 6027.1 G, init-full −0.02 %.
+
+The rules normalised in the 27,197 declarations of Mathlib that specialise a recursor, in thousands, and in
+parentheses how many of them never fired again after the firing they were normalised for:
+
+| | #695 | V1 | V2 | V3 |
+|---|---|---|---|---|
+| triggering recursor, rule with a hypothesis | 129 (49) | 128 (49) | 136 (54) | 100 (29) |
+| triggering recursor, rule without | 126 (62) | 60 (25) | 64 (28) | 60 (24) |
+| recursor met in a body, rule with a hypothesis | 231 (86) | 208 (77) | 106 (27) | 87 (22) |
+| recursor met in a body, rule without | 620 (280) | 554 (243) | 257 (79) | 213 (61) |
+| all | 1,106 | 950 | 563 | 461 |
+| firings of a rule as it is stored | 0 | 134 | 708 | 778 |
+
+V1 avoids few normalisations, but they are dear: 190 k instructions each, as an exit rule not normalised also
+spares the recursors that would be met in it.  The further ones that V2 avoids cost 30 k each.  Counting the
+plain step costs nothing on Mathlib (V2 against V3) and saves 0.4 % on init-full, where a loop's recursive rule is
+used one round earlier in its normal form.
+
+**#666, round 25, found the opposite**: plain bodies for the exit rules of triggering recursors gave at most 0.1 %, and the
+idea was dropped.  That does not hold for this checker: V1, which is close to it, gives 0.49 % on Mathlib.  The base has
+changed in several ways since (loops confined to `whnf`, the tables kept by #694, the sharing of #695); which of them makes
+the difference was not measured.  Round 25 also kept an exit rule plain however often it fired.
+
+**Fixture** `loop_exit_once`: 2,048 loops of three rounds, each with an exit of its own over one large closed term.
+52 G instructions with the exits normalised at their first firing, 0.6 G now; its timeout is 2 s.
+
+**Commits of the spikes**: V1 0be2a9423 (`spike/696-v1`), V2 b65fee072 (`spike/696-v2`), V3 fc4bec341
+(`agent/696-second-firing`), all proved; #695's first form and V3's 002ac3918 (`spike/695-spec-cost`).
+
+**For con-ron**: the value in the hypothesis table, `fired`, and `specRuleI`'s two cases.

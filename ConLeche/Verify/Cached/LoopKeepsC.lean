@@ -149,6 +149,9 @@ theorem foldProjM_keeps (sn j b) : Keeps S (foldProjM sn j b) := by
 theorem foldHeadM_keeps (h) : Keeps S (foldHeadM h) := by
   vcgen [foldHeadM, foldProjM_keeps S]
 
+theorem markFiredM_keeps (i cj) : Keeps S (markFiredM i cj) := by
+  vcgen [markFiredM, modifyLoops] <;> assumption
+
 theorem specAppM_keeps (c us mI rP isK rules nP pre projs args k) :
     Keeps S (specAppM c us mI rP isK rules nP pre projs args k) := by
   vcgen [specAppM, getSpecM_keeps S, getProjSpecsM_keeps S]
@@ -178,10 +181,10 @@ theorem specialiseM_keeps (e) : Keeps S (specialiseM find? e) :=
 theorem specRuleBodyM_keeps (i sr rl) : Keeps S (specRuleBodyM fe i sr rl) := by
   vcgen [specRuleBodyM, ruleBodyAtM_keeps S]
 
-theorem markHypsGo_keeps (c e) : Keeps S (markHypsGo c e) := by
+theorem markHypsGo_keeps (c cj e) : Keeps S (markHypsGo c cj e) := by
   induction e <;> vcgen [markHypsGo.eq_def, markHypM, modifyLoops, *] <;> assumption
 
-theorem markHypsM_keeps (c e) : Keeps S (markHypsM c e) := by
+theorem markHypsM_keeps (c cj e) : Keeps S (markHypsM c cj e) := by
   vcgen [markHypsM, markHypsGo_keeps S]
 
 theorem markHotM_keeps (e) : Keeps S (markHotM find? e) := by
@@ -388,8 +391,11 @@ theorem normRuleI_keeps (d key v n body) : Keeps S (normRuleI fe r d key v n bod
 theorem specRuleRootI_keeps (d i sr rl ex) : Keeps S (specRuleRootI fe r d i sr rl ex) := by
   vcgen [specRuleRootI, specRuleBodyM_keeps S, normRuleI_keeps h]
 
+theorem normSpecRuleI_keeps (d i sr rl ex) : Keeps S (normSpecRuleI fe r d i sr rl ex) := by
+  vcgen [normSpecRuleI, specRuleRootI_keeps h, normRuleI_keeps h]
+
 theorem specRuleI_keeps (d i sr rl ex) : Keeps S (specRuleI fe r d i sr rl ex) := by
-  vcgen [specRuleI, specRuleRootI_keeps h, normRuleI_keeps h]
+  vcgen [specRuleI, normSpecRuleI_keeps h, specRuleBodyM_keeps S, markFiredM_keeps S]
 
 theorem loopRuleI_keeps (d sr major) : Keeps S (loopRuleI mode fe r d sr major) := by
   vcgen [loopRuleI, h.whnfIn, refuseBigMajorM, maxNatSizeM, prepareInLoopI_keeps h]
@@ -402,7 +408,7 @@ theorem specStepI_keeps (d e) : Keeps S (specStepI mode fe r d e) := by
 
 theorem loopIotaI_keeps (d c us cv mI rP isK rules e pn args) :
     Keeps S (loopIotaI mode fe r d c us cv mI rP isK rules e pn args) := by
-  vcgen [loopIotaI, specIotaI_keeps h, getSpecM_keeps S]
+  vcgen [loopIotaI, specIotaI_keeps h, getSpecM_keeps S, markFiredM_keeps S]
 
 theorem hotValueI_keeps (d n us v nargs) : Keeps S (hotValueI fe r d n us v nargs) := by
   vcgen [hotValueI, modifyLoops, normBodyI_keeps h, normUnderLamsI_keeps h] <;> assumption

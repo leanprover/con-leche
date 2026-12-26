@@ -20,8 +20,8 @@ open scoped Lean.Order
 
 variable {lim : Nat} {eager : Bool} {env : Env} {G : CoreFns} {r₀ : CoreFnsC} {d : Nat}
 
-/-- **The rule of a specialised recursor is made**, where the loops answer at all its body reduces as. -/
-theorem specRule_ans (C : Ctx lim eager env G r₀) {i : Nat} {sr : SpecRec} {rl : RecRule} {ex : Nat}
+/-- **The rule of a specialised recursor is normalised**, where the loops answer at all its body reduces as. -/
+theorem normSpecRule_ans (C : Ctx lim eager env G r₀) {i : Nat} {sr : SpecRec} {rl : RecRule} {ex : Nat}
     {z : Expr} {σ args : List Expr} {s : CState} (hs : CSOK (.verified lim) eager env s) (hh : Hot s)
     (hi : s.loops.specs[i]? = some sr) {cv : ConstantVal}
     (hc : env.find? sr.recN = some (.recInfo cv sr.mI sr.rP sr.isK sr.rules))
@@ -30,13 +30,13 @@ theorem specRule_ans (C : Ctx lim eager env G r₀) {i : Nat} {sr : SpecRec} {rl
     (hz : InstT lim eager env d (sr.natVar (mkFEnv env) rl) σ (rawRule s.loops.specs sr cv.levelParams rl) args z)
     (hex : ex ≤ args.length)
     (H : ∀ z', Meets (.verified lim) eager env d z z' → Good lim eager env r₀ d z') :
-    Ans (specRuleI (mkFEnv env) r₀ d i sr rl ex) s := by
+    Ans (normSpecRuleI (mkFEnv env) r₀ d i sr rl ex) s := by
   have hE := hs.loops.lits hh
   have hw := hs.loops.specs i sr hi
   obtain ⟨root, hroot, hreq⟩ := hw.root
   have HW : ∀ z', Meets (.verified lim) eager env d z z' → WAns lim eager env r₀ d z' :=
     fun z' h => H z' h z' (.refl _)
-  rw [specRuleI.eq_def]
+  rw [normSpecRuleI.eq_def]
   refine Ans.step (x := get) (s₁ := s) (a := s) rfl ?_
   simp only [hroot]
   cases hp : sr.projs with
@@ -84,6 +84,27 @@ theorem specRule_ans (C : Ctx lim eager env G r₀) {i : Nat} {sr : SpecRec} {rl
       rw [← hp]
       exact normRule_ans (body := projChain sr.projs w) C hst.ok (hst.hot hh) (hst.le i sr hi) hc hrl
         ⟨hok', hraw.ws d hrw⟩ (hraw.weaken fun _ _ => trivial) hi₂ hex fun z' hz' => HW z' (hm₂.trans hz')
+
+/-- **The rule of a specialised recursor that fires is found**, where the loops answer at all its body reduces as. -/
+theorem specRule_ans (C : Ctx lim eager env G r₀) {i : Nat} {sr : SpecRec} {rl : RecRule} {ex : Nat}
+    {z : Expr} {σ args : List Expr} {s : CState} (hs : CSOK (.verified lim) eager env s) (hh : Hot s)
+    (hi : s.loops.specs[i]? = some sr) {cv : ConstantVal}
+    (hc : env.find? sr.recN = some (.recInfo cv sr.mI sr.rP sr.isK sr.rules))
+    (hrl : sr.rules.find? (fun r => r.ctor == rl.ctor) = some rl)
+    (hpre : ∀ a ∈ sr.pre.toList.map (unspec s.loops.specs), WScoped d a)
+    (hz : InstT lim eager env d (sr.natVar (mkFEnv env) rl) σ (rawRule s.loops.specs sr cv.levelParams rl) args z)
+    (hex : ex ≤ args.length)
+    (H : ∀ z', Meets (.verified lim) eager env d z z' → Good lim eager env r₀ d z') :
+    Ans (specRuleI (mkFEnv env) r₀ d i sr rl ex) s := by
+  rw [specRuleI.eq_def]
+  refine Ans.step (x := get) (s₁ := s) (a := s) rfl ?_
+  dsimp only
+  split
+  · exact .pure _ _
+  split
+  · exact normSpecRule_ans C hs hh hi hc hrl hpre hz hex H
+  · refine (specRuleBodyM_ans hs hc hrl).bind fun _ _ _ => ?_
+    exact (modifyLoops_ans _ _).bind fun _ _ _ => .pure _ _
 
 /-- The instance of a rule's body, at an instance of the redex. -/
 theorem RawFire.inst {nv nv' : Option Nat} {k : Nat} {t raw z : Expr} {vals rest σ args : List Expr}
@@ -264,12 +285,20 @@ theorem loopIota_ans (C : Ctx lim eager env G r₀) {c : Name} {us : List Level}
       (hleaf (hs.loops.lits hh'))
   | none =>
     dsimp only
+    cases hhyp : s.loops.hyps[mkAppN (.const c us) (args.toList.take (mI + 1))]? with
+    | none => exact .pure _ _
+    | some cj =>
+    dsimp only
     split
     · exact .pure _ _
     rename_i hg
-    refine (getSpecM_ansIx hs.loops.ix).ans.bind fun p s₁ h₁ => ?_
+    refine (getSpecM_ansIx hs.loops.ix).ans.bind fun p s₀ h₀ => ?_
     obtain ⟨i, ps⟩ := p
-    obtain ⟨hst, hE, sr, hi, hp, hmI, hterm⟩ := loopIota_new hc hk hs he hg h₁
+    refine (modifyLoops_ans _ _).bind fun _ s₁ h₁ => ?_
+    obtain ⟨hst, hE, sr, hi, hp, hmI, hterm⟩ := loopIota_new hc hk hs he hhyp hg h₀
+    obtain ⟨hstr, heq⟩ := markFiredM_run hst.ok h₁
+    rw [← heq] at hi hterm
+    replace hst := hst.trans hstr
     have hh₁ : Hot s₁ := fun h => by rw [h] at hi; exact nomatch hi
     obtain ⟨σ₁, hz₁⟩ := hz.grow hst hs hh he
     have hz₁ : InstT lim eager env d s₁.loops.natVar σ₁ (unspec s₁.loops.specs (mkAppN (.const c us) args.toList))

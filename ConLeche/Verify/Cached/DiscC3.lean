@@ -934,7 +934,7 @@ theorem iotaRecI_eq (mode : CheckMode) (fe : FEnv) (r₀ : CoreFnsC) (depth : Na
               if pn.looseBVarsBounded 0 then do
                 let body ← ruleBodyAtM fe c cj c cj us
                 let red ← pure (Expr.instantiateRev body (iotaValsAt pn args rP margs cnP))
-                markHypsM c red
+                markHypsM c cj red
                 pure (some red)
               else do
                 let body ← instLevelParamsM cv.levelParams us (rl.rhs.lamBody (rP + rl.nfields))

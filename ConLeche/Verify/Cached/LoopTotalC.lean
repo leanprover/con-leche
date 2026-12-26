@@ -90,13 +90,13 @@ theorem specHeadM_ans (e : Expr) (s : CState) : Ans (specHeadM e) s := by
   unfold specHeadM
   split <;> exact ⟨_, _, rfl⟩
 
-theorem markHypsM_ans (c : Name) (e : Expr) (s : CState) : Ans (markHypsM c e) s := by
+theorem markHypsM_ans (c cj : Name) (e : Expr) (s : CState) : Ans (markHypsM c cj e) s := by
   unfold markHypsM
   refine Ans.step (x := get) (s₁ := s) (a := s) rfl ?_
   split
   rotate_left
   · exact .pure _ _
-  have key : ∀ (e : Expr) (s : CState), Ans (markHypsGo c e) s := by
+  have key : ∀ (e : Expr) (s : CState), Ans (markHypsGo c cj e) s := by
     intro e
     induction e with
     | app f a ihf _ =>

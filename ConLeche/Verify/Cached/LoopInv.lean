@@ -328,7 +328,7 @@ arguments: λ-closed, and as the stored rule at the prefix. -/
 structure LoopOK (cfg : CoreConfig) (eager : Bool) (env : Env) (l : LoopState) : Prop where
   lits : l.specs ≠ #[] → LoopEnv env
   specs : ∀ (i : Nat) (sr : SpecRec), l.specs[i]? = some sr → SpecWF env l.specs sr
-  hyps : ∀ (e : Expr) (u : Unit), l.hyps[e]? = some u → e.looseBVarsBounded 0 = true
+  hyps : ∀ (e : Expr) (u : Name), l.hyps[e]? = some u → e.looseBVarsBounded 0 = true
   specIx : ∀ (e : Expr) (k i : Nat), l.specIx[(e, k)]? = some i → ∃ sr, l.specs[i]? = some sr ∧
     sr.projs = [] ∧ sr.k = k ∧ SpecOK l.specs e 0 ∧ sr.out = unspec l.specs e
   projIx : ∀ (i : Nat) (sn : Name) (j i' : Nat), l.projIx[(i, sn, j)]? = some i' →
