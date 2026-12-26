@@ -132004,3 +132004,63 @@ same loops and showed the same regression on reachability, so this cause does no
 Not measured: there is no build of that project here.
 
 **For con-ron**: `outsideM` as above; `inBodyM` at any result type; the growth of `specs` through the knot.
+
+## TASK #695 — a substitution at open values keeps their sharing (2026-12-26, agent/695-open-subst, base master b5b03cb86)
+
+**The regression.**  The arena's `navier-stokes-euler` was at +11 % for con-leche after the release (open in
+#694).  In the project's `Euler.euler_breakdown_R3` the partial evaluation of loops costs +200 G of 2083 G,
+all of it in some 27 declarations that take a second or more each instead of 0.05 s.
+
+**The mechanism.**  A loop's rule and a hot definition are normalised in place, over loose bound variables.  A
+β step there substitutes open values (`instRevRangeAt`, `instantiateLiftC`), and since #682 this substitution
+lost the values' sharing.  Its walk remembered the body's nodes, not the values': every occurrence of a
+variable got a copy, lifted with a memo of its own, and an occurrence under no binder a copy lifted by nothing.  The
+next β step has these copies among its values and copies them again.  The number of reduction steps is not
+larger than without the option, and the terms are not larger when equal subterms are counted once; the objects
+are.  `EulerCorrectionOperators.coordinateProduct`, in the summand of a `Finset.sum` over `Fin 3`, has a normal
+form of 3,298 different subterms.  It was built as 1,856,774 objects, by a chain of substitutions with results of
+52,031, 228,891, 1,023,667 and 1,856,774.  Now they are 7,103.
+
+| | recursors / rules / firings | δ steps on (plain + hot) | δ steps off |
+|---|---|---|---|
+| `rawSourcePath_eq_realization` | 20 / 38 / 65 | 2,551 + 2,826 | 5,455 |
+| `rawSource_oddReflection` | 22 / 42 / 77 | 8,043 + 6,287 | 14,242 |
+| `approximationResidual._proof_8` | 22 / 42 / 65 | 4,002 + 2,063 | 6,233 |
+
+(The first report blamed `solution_eq_realization` and `correctionParitySpace`.  It took the time between two
+progress lines for the first line's declaration; it belongs to the second's.)
+
+**Now** the walk and the lifts of its values share one memo (`MemoL`): a part of the values is lifted once per
+amount, whichever value it is reached through, and a value under no binder is itself.  `liftLooseBVarsC` is the same walk without values.
+The entries prove themselves, as the other walks' do, so no proof outside
+`Cached/ExprOpsC.lean` changed.  The generated C reads every node's count before it is retained.
+
+*Tried and measured, not taken*: only the value under no binder uncopied (2124 G on `euler_breakdown_R3`, still
+exponential on the fixture's shape); a copy per value and depth, without sharing between the values (removed
+about half of the extra cost of three modules).
+
+**Numbers** (instructions:u, one run):
+
+| input | before | after | option off |
+|---|---|---|---|
+| `euler_breakdown_R3` | 2283.3 G, 6.00 GiB | 2097.9 G, 4.23 GiB | 2083.3 G, 4.19 GiB |
+| module of `rawSourcePath_eq_realization` | 37.85 G | 22.42 G | 22.12 G |
+| module of `rawSource_oddReflection` | 27.09 G | 20.88 G | 20.71 G |
+| module of `approximationResidual._proof_8` | 38.18 G | 25.83 G | 25.58 G |
+| Mathlib (that project's, 753,993 declarations) | 6114.3 G | 6067.0 G | 6008.7 G |
+| init-full | 274.04 G | −0.55 % | +1.25 % |
+| reachability, the six theorems | 131.86 G | +0.02 % | +56 % |
+| gf3-matrix-product | 22.38 G | −0.9 % | −3.9 % |
+| grind-field-kernel-cancel | 19.52 G | +2.0 % | +63 % |
+| let-fold | 5.11 G | +1.7 % | +62 % |
+| proj-applied-struct, unfold-before-literal, -fallback | 29.04 G | +3.5 % | +169 % |
+
+The other perf streams move by less than 1 %.  The three at +3.5 % take the same steps as before.  In the
+profile the difference is in the memo of `instantiateRevXP`: a stored rule now has a node that occurs twice as
+one object, so each firing makes a table for it, which costs more than the few nodes it saves.
+
+**Fixture** `loop_open_subst`: a rule normalised through 28 definitions, each passing on a tree that holds its
+argument twice.  Before, 0.3 G instructions at 16 definitions and 4.5 G at 20, and at 28 the timeout of 5 s; now 0.04 G.
+
+**For con-ron**: nothing.  It interns every node, so equal copies are one object; this may be why the project
+cost it +2 % only.
