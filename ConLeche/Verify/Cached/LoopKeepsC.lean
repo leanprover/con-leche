@@ -35,6 +35,7 @@ open Lean.Order
 abbrev Keeps {α : Type} (S : Array SpecRec) (x : CheckCM α) : Prop :=
   ⦃fun s => SpecsLe S s.loops.specs⦄ x ⦃fun _ s => SpecsLe S s.loops.specs; ⊤⦄
 
+/-- … that is, every run that answers does. -/
 theorem keeps_iff_run {α : Type} {S : Array SpecRec} {x : CheckCM α} : Keeps S x ↔
     ∀ a s s', x s = .ok (a, s') → SpecsLe S s.loops.specs → SpecsLe S s'.loops.specs := by
   constructor
@@ -56,16 +57,6 @@ theorem keeps_admissible {α : Type} {S : Array SpecRec} :
   simp only [keeps_iff_run]
   exact admissible_pi _ fun a => admissible_pi _ fun s => admissible_pi _ fun s' =>
     CheckCM.admissible_run s (a, s') _
-
-/-- The entry points keep the specialised recursors `S`. -/
-structure KeepsC (S : Array SpecRec) (r : CoreFnsC) : Prop where
-  whnfCore : ∀ c d e, Keeps S (r.whnfCore c d e)
-  whnf : ∀ d e, Keeps S (r.whnf d e)
-  whnfIn : ∀ d e, Keeps S (r.whnfIn d e)
-  whnfRule : ∀ d e, Keeps S (r.whnfRule d e)
-  infer : ∀ io d e, Keeps S (r.infer io d e)
-  defeq : ∀ d a b, Keeps S (r.defeq d a b)
-  defeqE : ∀ d a b, Keeps S (r.defeqE d a b)
 
 /-- … in a function of one argument, … -/
 theorem admissible_keeps1 {A α : Type} {S : Array SpecRec} :
@@ -90,6 +81,16 @@ theorem admissible_keeps4 {A B C D α : Type} {S : Array SpecRec} :
   admissible_pi _ fun a =>
     admissible_apply (fun _ (f : B → C → D → CheckCM α) => ∀ b c d, Keeps S (f b c d)) a
       admissible_keeps3
+
+/-- The entry points keep the specialised recursors `S`. -/
+structure KeepsC (S : Array SpecRec) (r : CoreFnsC) : Prop where
+  whnfCore : ∀ c d e, Keeps S (r.whnfCore c d e)
+  whnf : ∀ d e, Keeps S (r.whnf d e)
+  whnfIn : ∀ d e, Keeps S (r.whnfIn d e)
+  whnfRule : ∀ d e, Keeps S (r.whnfRule d e)
+  infer : ∀ io d e, Keeps S (r.infer io d e)
+  defeq : ∀ d a b, Keeps S (r.defeq d a b)
+  defeqE : ∀ d a b, Keeps S (r.defeqE d a b)
 
 /-! ## The operations on the state -/
 
