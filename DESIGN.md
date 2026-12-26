@@ -132009,7 +132009,7 @@ Not measured: there is no build of that project here.
 
 **The regression.**  The arena's `navier-stokes-euler` was at +11 % for con-leche after the release (open in
 #694).  In the project's `Euler.euler_breakdown_R3` the partial evaluation of loops costs +200 G of 2083 G,
-all of it in some 27 declarations that take a second or more each instead of 0.05 s.
+all of it in some 27 declarations that take 0.3 to 1.6 s each instead of 0.1 s or less.
 
 **The mechanism.**  A loop's rule and a hot definition are normalised in place, over loose bound variables.  A
 β step there substitutes open values (`instRevRangeAt`, `instantiateLiftC`), and since #682 this substitution
@@ -132035,8 +132035,8 @@ amount, whichever value it is reached through, and a value under no binder is it
 The entries prove themselves, as the other walks' do, so no proof outside
 `Cached/ExprOpsC.lean` changed.  The generated C reads every node's count before it is retained.
 
-*Tried and measured, not taken*: only the value under no binder uncopied (2124 G on `euler_breakdown_R3`, still
-exponential on the fixture's shape); a copy per value and depth, without sharing between the values (removed
+*Tried and measured, not taken*: only the value under no binder uncopied (2124 G on `euler_breakdown_R3`, and
+by construction still a copy per occurrence under a binder, the fixture's shape); a copy per value and depth, without sharing between the values (removed
 about half of the extra cost of three modules).
 
 **Numbers** (instructions:u, one run):
