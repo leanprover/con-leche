@@ -131948,3 +131948,59 @@ con-ron's own definitions that these replace: `MixedStep` and `MixedRun` (`Bridg
 compared with `Solution.justifies` directly (`Solution.justifies_iff`, `mem_closeNames`); and its axioms'
 check (`Bridge/Compare/AxiomRule.lean`) can be compared with `axiomBehind`
 (`axiomBehind_eq_none`: no reachable non-standard axiom) in place of its own facts.
+
+## TASK #694 — a loop's calls to the plain core keep the loops' tables (2026-12-26, agent/694-outside, base master 542178dca)
+
+**The regression.**  The kernel arena showed its test `reachability` at 324 G instructions after the release,
+110.7 G before; con-ron went from 83 G to 194 G.  #682 landed without measuring reachability (its record says
+"no export at hand"), so nobody saw it.  Bisected to afd729232: `outsideM` ran a call from `whnf`'s loop to
+the plain core (the rescue of a major premise, whether it is a proof, a plain ι step, `whnfArgI`) on an
+empty `LoopState` and put the old one back.  Every such call found its loops again, specialised the
+recursors again, normalised the rules again, and threw all of it away.  It had made the proof simple.
+
+**Now** `outsideM x` is `inBodyM none x`: `x` runs on the loops' own tables, but for the three fields that
+belong to the body that is being normalised (`openCoreC`, `openWhnfC`, `natVar`), which are set aside and
+put back.  Table by table, what may a nested call change under the loop that waits?
+
+* `specs`: it is only appended to, so a number keeps its recursor and a term its meaning.
+* `specIx`, `projIx`, `ruleC`, `hotC`, `coreC`, `whnfC`, `outC`, `inC`: each entry is true by itself
+  (`LoopOK`), whoever made it.  `hot` and `hyps` decide what is worth specialising, not what is right.
+* `openCoreC`, `openWhnfC`: their keys have loose variables, which mean something for one body.  The terms
+  of a plain call are closed, so these could stay too, but `natVar` would then have to be proved unchanged
+  by the whole knot, for no gain.
+
+`inBodyM` takes the tables out of the state before it changes them, so nothing is copied.
+
+**The proof.**  The invariant `LoopOK` is as it was.  New is that the whole cached core only adds
+recursors: `Keeps S x`, "`x` keeps the specialised recursors `S`", one short `vcgen` proof per function
+(`Verify/Cached/LoopKeepsC.lean`, some 110 functions, about a second), as the precondition and the
+postcondition are the same.  The knot's induction carries it next to the simulation (`LSim.keeps`), and
+`outsideM_run` says "the loop has made a step" (`LStep`) in place of "the loops' state is as before".  No
+caller used more than the step.  The eager tower has loops of its own and the plain tower's are put back
+(`withEagerMemos_keeps`).  The completeness side needed nothing: it asks a plain call to answer from
+every state with the invariant.  No theorem about `checkDecls` changed.
+
+**Numbers** (instructions:u, one worker, one run):
+
+| input | before | after |
+|---|---|---|
+| reachability, the six theorems | 406.8 G | 131.9 G (206.1 G with the option off) |
+| `path_reachable` alone | 243.3 G | 115.8 G (138.1 G with the option off) |
+| short-circuit-and | 23.51 G | 14.51 G |
+| magma-list-pair n7 / n21 | 6.12 / 79.46 G | 6.22 / 80.43 G |
+| init-full | 265.04 G | 264.99 G |
+| mathlib-full (oleans, v4.37.0-rc1) | 6 378.3 G | 6 351.7 G |
+
+The other 41 perf streams of the arena move by at most 0.3 %.  On magma-list-pair the profile has less
+reduction and substitution, and more time freeing terms: what the tables hold now lives to the end of the
+declaration.
+
+**Fixture** `loop_outside`: 20,000 rounds of a loop, each leaving it to compare a loop's value with `true`;
+1.5 G instructions.  On empty tables it is quadratic (77 G at 5,000 rounds against 0.4 G) and fails by its
+timeout of 10 s.
+
+**Open.**  The arena's `navier-stokes-euler` is at +11 % for con-leche and +2 % for con-ron.  con-ron has the
+same loops and showed the same regression on reachability, so this cause does not explain the difference.
+Not measured: there is no build of that project here.
+
+**For con-ron**: `outsideM` as above; `inBodyM` at any result type; the growth of `specs` through the knot.

@@ -337,6 +337,9 @@ arena_half() {
 # lit_hash_low_bits: BELOW the default — checks in under a second, and a
 # literal hash that reads only the low 64 bits (lean4#15686) makes it
 # quadratic, minutes, so it fails here instead.
+# loop_outside: BELOW the default — checks in under a second, and a
+# loop that calls the plain core without the loops' tables (DESIGN #694)
+# is quadratic, a minute or more.
 # whnf_delta_loop, whnf_core_loop: their expected verdict IS the timeout
 # (exit 124: a head normalization that does not terminate, run in
 # constant stack); 5 s is plenty to tell it from a stack overflow.
@@ -354,6 +357,7 @@ declare -A E2E_TIMEOUT=(
   [omega_demo2.ndjson]=10
   [k_rescue_stuck.ndjson]=10
   [lit_hash_low_bits.ndjson]=10
+  [loop_outside.ndjson]=10
 )
 
 # Per-fixture checker flags, each with its reason.

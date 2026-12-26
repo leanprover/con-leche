@@ -193,13 +193,24 @@ def enterLoopM (e : Expr) : CheckCM (Expr × Option Expr) := do
   let e := (l.inC[e]?).getD e
   pure (e, l.whnfC[e]?)
 
-/-- **Leave the loop for `x`**: the core outside of it, on terms that are unfolded.  The loops' tables
-are set aside, so a term of the loop stands for the same after `x` as before. -/
-@[inline] def outsideM {α : Type} (x : CheckCM α) : CheckCM α := do
-  let l ← modifyGet fun s => (s.loops, { s with loops := { enabled := s.loops.enabled } })
+/-- `x` as part of the normalisation of a body in which `v` is the field of the rule for
+`Nat.succ`, on memos of its own for the open terms: what the loops know of a body's variables means
+something for that body only.  All their other tables stay, and keep what `x` adds to them. -/
+@[inline] def inBodyM {α : Type} (v : Option Nat) (x : CheckCM α) : CheckCM α := do
+  let (c, w, v₀) ← modifyGet fun s =>
+    let l := s.loops
+    let s := { s with loops := {} }
+    ((l.openCoreC, l.openWhnfC, l.natVar),
+      { s with loops := { l with openCoreC := {}, openWhnfC := {}, natVar := v } })
   let r ← x
-  modify fun s => { s with loops := l }
+  modifyLoops fun l => { l with openCoreC := c, openWhnfC := w, natVar := v₀ }
   pure r
+
+/-- **Leave the loop for `x`**: the core outside of it, on terms that are unfolded, and in no body.
+The recursors specialised so far, their rules and the memos of the closed terms serve `x` too, whose
+`whnf` enters loops again.  It only adds recursors, so a term of the loop stands for the same after
+`x` as before. -/
+@[inline] def outsideM {α : Type} (x : CheckCM α) : CheckCM α := inBodyM none x
 
 /-! ## Making one -/
 
@@ -472,18 +483,6 @@ the test alone (`x` is a function so that its arguments are computed only where 
 where the major premise has been head-normalised (`first`). -/
 def ruleNatVar (first : Bool) (ctor : Name) : Option Nat :=
   if first && ctor == natSuccName then some 0 else none
-
-/-- `x` as part of the normalisation of a body in which `v` is the field of the rule for
-`Nat.succ`, on memos of its own for the open terms. -/
-def inBodyM (v : Option Nat) (x : CheckCM Expr) : CheckCM Expr := do
-  let (c, w, v₀) ← modifyGet fun s =>
-    let l := s.loops
-    let s := { s with loops := {} }
-    ((l.openCoreC, l.openWhnfC, l.natVar),
-      { s with loops := { l with openCoreC := {}, openWhnfC := {}, natVar := v } })
-  let r ← x
-  modifyLoops fun l => { l with openCoreC := c, openWhnfC := w, natVar := v₀ }
-  pure r
 
 /-- The number of arguments of an operation the core computes on literals. -/
 def litOpArity? (c : Name) : Option Nat :=

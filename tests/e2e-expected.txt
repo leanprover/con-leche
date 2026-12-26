@@ -3837,6 +3837,10 @@
 # a loop evaluates.
 0 loop_pe.ndjson
 1 loop_pe_bad.ndjson
+# loop_outside (task #694): 20,000 rounds of a loop, each of which leaves the loop to compare the
+# value of a loop with `true`.  Linear while the plain core runs on the loops' tables, quadratic
+# without them (tests/arena.sh's timeout for it).
+0 loop_outside.ndjson
 
 # --allow-axioms (task #683): every well-formed axiom is accepted as an opaque constant is, a
 # data axiom and `sorryAx` too, but at a name the checker computes with.  Each file without the

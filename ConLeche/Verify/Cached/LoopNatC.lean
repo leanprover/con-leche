@@ -156,8 +156,8 @@ theorem whnfArg_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager en
     obtain ⟨out, s₂, h₂, h⟩ := run_bind.mp h
     have he₁ := he.grow hr.step.le
     obtain ⟨rfl, hs₂, hout⟩ := unspecM_run hr.step.ok he₁.ok h₂
-    obtain ⟨hst₃, -, hi, hw⟩ := outsideM_run (Q := fun w =>
-        whnf (.verified lim) eager env d (unspec s₁.loops.specs e) = .ok w ∧ WScoped d w) hs₂
+    obtain ⟨hst₃, hi, hw⟩ := outsideM_run (Q := fun w =>
+        whnf (.verified lim) eager env d (unspec s₁.loops.specs e) = .ok w ∧ WScoped d w) hs₂ (fun S => (il.keeps S).whnf ..)
       (fun s₁ v s₂ hs hr => run_sound (ih.whnf hs he₁.ws) hr) h
     rw [unspec_grow hr.step.le he.ok] at hi
     have hst := hr.step.trans ((LStep.of_out hs₂ hout).trans hst₃)

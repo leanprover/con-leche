@@ -32,37 +32,6 @@ variable {eager : Bool} {env : Env} {S : Array SpecRec} {d : Nat} {r₀ : CoreFn
 
 /-! ## Normalising a body -/
 
-theorem inBodyM_run {v : Option Nat} {x : CheckCM Expr} {r : Expr} {s s' : CState}
-    (hs : CSOK (.verified lim) eager env s) (h : inBodyM v x s = .ok (r, s')) :
-    ∃ s₁ s₂, CSOK (.verified lim) eager env s₁ ∧ s₁.loops.specs = s.loops.specs ∧ s₁.loops.natVar = v ∧
-      x s₁ = .ok (r, s₂) ∧ (CSOK (.verified lim) eager env s₂ → SpecsLe s₁.loops.specs s₂.loops.specs →
-        LStep (.verified lim) eager env s s' ∧ s'.loops.specs = s₂.loops.specs) := by
-  unfold inBodyM at h
-  obtain ⟨⟨c, w, v₀⟩, s₁, h₁, h⟩ := run_bind.mp h
-  obtain ⟨r₂, s₂, h₂, h⟩ := run_bind.mp h
-  obtain ⟨u, s₃, h₃, h⟩ := run_bind.mp h
-  obtain ⟨rfl, rfl⟩ := run_pure.mp h
-  obtain rfl := run_modifyLoops.mp h₃
-  have h₁' : ((s.loops.openCoreC, s.loops.openWhnfC, s.loops.natVar),
-      { s with loops := { s.loops with openCoreC := {}, openWhnfC := {}, natVar := v } }) =
-      ((c, w, v₀), s₁) := Except.ok.inj h₁
-  injection h₁' with hc hs₁
-  injection hc with hc hw
-  injection hw with hw hv
-  subst hc hw hv
-  have hl := hs.loops
-  refine ⟨s₁, s₂, ?_, by rw [← hs₁], by rw [← hs₁], h₂, fun hs₂ hle => ⟨⟨?_, ?_, fun _ => rfl⟩, rfl⟩⟩
-  · rw [← hs₁]
-    refine hs.setLoops ⟨hl.lits, hl.specs, hl.hyps, hl.specIx, hl.projIx, hl.ruleC, hl.hotC, hl.coreC,
-      hl.whnfC, ?_, ?_, hl.outC, hl.inC⟩ <;> (intros; simp_all)
-  · have hl₂ := hs₂.loops
-    have hle' : SpecsLe s.loops.specs s₂.loops.specs := by rw [← hs₁] at hle; exact hle
-    exact hs₂.setLoops ⟨hl₂.lits, hl₂.specs, hl₂.hyps, hl₂.specIx, hl₂.projIx, hl₂.ruleC, hl₂.hotC,
-      hl₂.coreC, hl₂.whnfC, fun k v h => (hl.openCoreC k v h).grow hle',
-      fun k v h => ⟨(hl.openWhnfC k v h).1.grow hle', fun ho =>
-        ((hl.openWhnfC k v h).2 ho).grow hle' (hl.openWhnfC k v h).1.val⟩, hl₂.outC, hl₂.inC⟩
-  · rw [← hs₁] at hle; exact hle
-
 theorem markHotM_run {find? : Name → Option ConstantInfo} {e : Expr} {u : Unit} {s s' : CState}
     (hs : CSOK (.verified lim) eager env s) (h : markHotM find? e s = .ok (u, s')) :
     LStep (.verified lim) eager env s s' ∧ s'.loops.specs = s.loops.specs := by

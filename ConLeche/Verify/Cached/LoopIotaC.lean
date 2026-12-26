@@ -250,9 +250,10 @@ theorem iotaInLoop_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager
       rw [dropArgs_mkAppN] at h₂
       have he₁ := he₀.grow hst₁.le
       obtain ⟨rfl, hs₂, hout⟩ := unspecM_run hst₁.ok he₁.ok h₂
-      obtain ⟨hst₃, -, hi, hw⟩ := outsideM_run (Q := fun o =>
+      obtain ⟨hst₃, hi, hw⟩ := outsideM_run (Q := fun o =>
           iotaRec (.verified lim) (pureFns (.verified lim) eager env) env d (unspec s₁.loops.specs
             (mkAppN (.const c us) (args.toList.take (mI + 1)))) = .ok o ∧ OptWS d o) hs₂
+        (fun S => iotaRecAtI_keeps (il.keeps S) ..)
         (fun s₁ v s₂ hs hr => run_sound (iotaRecAtC_spec ih henv hs he₁.ws) hr) h
       have hst₂₃ := (LStep.of_out hs₂ hout).trans hst₃
       have hst := hst₁.trans hst₂₃

@@ -450,6 +450,7 @@ theorem InferP.admissible : admissible (InferP env lim) := by
 
 end Motives
 
+open Lean.Order in
 /-- **The cached knot simulates the pure knot**, in both towers, and its entry points inside
 `whnf`'s loop do what they claim (`LSim`).  By fixpoint induction: every clause speaks of an entry
 point's answers, so it holds of the least fixed point where one unfolding (`SSimC.step`, `LSim.step`)
@@ -457,47 +458,75 @@ keeps it. -/
 private theorem ssimC_all (env : Env) (henv : EnvWF env) :
     ∀ eager, SSimCSound (.verified lim) eager env (cachedFns .verified (mkFEnv env) eager) ∧
       LSim lim eager env (cachedFns .verified (mkFEnv env) eager) := by
+  -- beside its claim every entry point keeps the specialised recursors
+  let K₃ {A B C α : Type} (f : A → B → C → CheckCM α) : Prop := ∀ S a b c, Keeps S (f a b c)
+  let K₄ {A B C D α : Type} (f : A → B → C → D → CheckCM α) : Prop := ∀ S a b c d, Keeps S (f a b c d)
+  have hK₃ {A B C α : Type} : admissible (K₃ (A := A) (B := B) (C := C) (α := α)) :=
+    admissible_pi _ fun _ => admissible_keeps3
+  have hK₄ {A B C D α : Type} : admissible (K₄ (A := A) (B := B) (C := C) (D := D) (α := α)) :=
+    admissible_pi _ fun _ => admissible_keeps4
   -- the hypotheses on the seven entry points are the two records at each tower
-  have pack : ∀ {f₁ f₂ f₃ f₄ f₅ f₆ f₇}, CoreP env lim f₁ → DefeqEP env lim f₂ → DefeqP env lim f₃ →
-      InferP env lim f₄ → RuleP env lim f₅ → InP env lim f₆ → WhnfP env lim f₇ → ∀ eager,
+  have pack : ∀ {f₁ f₂ f₃ f₄ f₅ f₆ f₇}, CoreP env lim f₁ ∧ K₄ f₁ → DefeqEP env lim f₂ ∧ K₄ f₂ →
+      DefeqP env lim f₃ ∧ K₄ f₃ → InferP env lim f₄ ∧ K₄ f₄ → RuleP env lim f₅ ∧ K₃ f₅ →
+      InP env lim f₆ ∧ K₃ f₆ → WhnfP env lim f₇ ∧ K₃ f₇ → ∀ eager,
       SSimCSound (.verified lim) eager env ⟨f₁ eager, f₇ eager, f₆ eager, f₅ eager, f₄ eager, f₃ eager, f₂ eager⟩ ∧
       LSim lim eager env ⟨f₁ eager, f₇ eager, f₆ eager, f₅ eager, f₄ eager, f₃ eager, f₂ eager⟩ :=
     fun h₁ h₂ h₃ h₄ h₅ h₆ h₇ eager =>
-      ⟨{ whnfCore := fun hs hw _ => triple_of_top (((h₁ eager).1 hs rfl hw).triple relEC_inv)
-         whnf := fun hs hw _ => triple_of_top ((h₇ eager hs rfl hw).triple relEC_inv)
-         infer := fun hs hw _ => triple_of_top (((h₄ eager).1 hs rfl hw).triple relEC_inv)
-         defeq := fun hs hwa hwb _ => triple_of_top (h₃ eager hs rfl rfl hwa hwb).tripleVC
-         defeqE := fun hs hwa hwb _ => triple_of_top (h₂ eager hs rfl rfl hwa hwb).tripleVC
-         inferIO := fun hs hw _ => triple_of_top (((h₄ eager).2 hs rfl hw).triple relEC_inv) },
-       { core := (h₁ eager).2, inn := h₆ eager, rule := h₅ eager }⟩
-  have h := whnfCoreI.mutual_fixpoint_induct .verified (mkFEnv env)
-    (CoreP env lim) (DefeqEP env lim) (DefeqP env lim) (InferP env lim) (RuleP env lim) (InP env lim) (WhnfP env lim)
-    CoreP.admissible DefeqEP.admissible DefeqP.admissible InferP.admissible RuleP.admissible
-    InP.admissible WhnfP.admissible
-    (fun _ _ _ _ _ _ _ h₁ h₂ h₃ h₄ h₅ h₆ h₇ eager =>
+      ⟨{ whnfCore := fun hs hw _ => triple_of_top (((h₁.1 eager).1 hs rfl hw).triple relEC_inv)
+         whnf := fun hs hw _ => triple_of_top ((h₇.1 eager hs rfl hw).triple relEC_inv)
+         infer := fun hs hw _ => triple_of_top (((h₄.1 eager).1 hs rfl hw).triple relEC_inv)
+         defeq := fun hs hwa hwb _ => triple_of_top (h₃.1 eager hs rfl rfl hwa hwb).tripleVC
+         defeqE := fun hs hwa hwb _ => triple_of_top (h₂.1 eager hs rfl rfl hwa hwb).tripleVC
+         inferIO := fun hs hw _ => triple_of_top (((h₄.1 eager).2 hs rfl hw).triple relEC_inv) },
+       { core := (h₁.1 eager).2, inn := h₆.1 eager, rule := h₅.1 eager
+         keeps := fun S => ⟨h₁.2 S eager, h₇.2 S eager, h₆.2 S eager, h₅.2 S eager, h₄.2 S eager,
+           h₃.2 S eager, h₂.2 S eager⟩ }⟩
+  -- one unfolding of the knot, at each tower
+  have step : ∀ {f₁ f₂ f₃ f₄ f₅ f₆ f₇}, CoreP env lim f₁ ∧ K₄ f₁ → DefeqEP env lim f₂ ∧ K₄ f₂ →
+      DefeqP env lim f₃ ∧ K₄ f₃ → InferP env lim f₄ ∧ K₄ f₄ → RuleP env lim f₅ ∧ K₃ f₅ →
+      InP env lim f₆ ∧ K₃ f₆ → WhnfP env lim f₇ ∧ K₃ f₇ → ∀ eager,
+      let r₀ (eager) : CoreFnsC :=
+        ⟨f₁ eager, f₇ eager, f₆ eager, f₅ eager, f₄ eager, f₃ eager, f₂ eager⟩
+      SSimCSound (.verified lim) eager env (stepFns .verified (mkFEnv env) eager (r₀ eager) (r₀ true)) ∧
+      LSim lim eager env (stepFns .verified (mkFEnv env) eager (r₀ eager) (r₀ true)) :=
+    fun h₁ h₂ h₃ h₄ h₅ h₆ h₇ eager =>
       have h := pack h₁ h₂ h₃ h₄ h₅ h₆ h₇
-      ⟨(SSimC.step henv (h eager).1 (h eager).2 (h true).1).whnfCore_sim,
-        (LSim.step henv (h eager).1 (h eager).2 (cachedFns .verified (mkFEnv env) true)).core⟩)
+      ⟨SSimC.step henv (h eager).1 (h eager).2 (h true).1,
+        LSim.step henv (h eager).1 (h eager).2 (h true).2.keeps⟩
+  have h := whnfCoreI.mutual_fixpoint_induct .verified (mkFEnv env)
+    (fun f => CoreP env lim f ∧ K₄ f) (fun f => DefeqEP env lim f ∧ K₄ f)
+    (fun f => DefeqP env lim f ∧ K₄ f) (fun f => InferP env lim f ∧ K₄ f)
+    (fun f => RuleP env lim f ∧ K₃ f) (fun f => InP env lim f ∧ K₃ f) (fun f => WhnfP env lim f ∧ K₃ f)
+    (admissible_and _ _ CoreP.admissible hK₄) (admissible_and _ _ DefeqEP.admissible hK₄)
+    (admissible_and _ _ DefeqP.admissible hK₄) (admissible_and _ _ InferP.admissible hK₄)
+    (admissible_and _ _ RuleP.admissible hK₃) (admissible_and _ _ InP.admissible hK₃)
+    (admissible_and _ _ WhnfP.admissible hK₃)
+    (fun _ _ _ _ _ _ _ h₁ h₂ h₃ h₄ h₅ h₆ h₇ =>
+      have h := step h₁ h₂ h₃ h₄ h₅ h₆ h₇
+      ⟨fun eager => ⟨(h eager).1.whnfCore_sim, (h eager).2.core⟩,
+        fun S eager => ((h eager).2.keeps S).whnfCore⟩)
     -- the eager slot (task #353): the eager tower's memoized `defeq`
     -- on the eager tower's memos (task #361)
-    (fun _ h₃ eager _ _ _ _ _ _ hs hda hdb hwa hwb =>
-      SimC.eagerMemos hs (fun hs₁ => h₃ true hs₁ hda hdb hwa hwb))
-    (fun _ _ _ _ _ _ _ h₁ h₂ h₃ h₄ h₅ h₆ h₇ eager =>
-      have h := pack h₁ h₂ h₃ h₄ h₅ h₆ h₇
-      (SSimC.step henv (h eager).1 (h eager).2 (h true).1).defeq_sim)
-    (fun _ _ _ _ _ _ _ h₁ h₂ h₃ h₄ h₅ h₆ h₇ eager =>
-      have h := pack h₁ h₂ h₃ h₄ h₅ h₆ h₇
-      have h := SSimC.step henv (h eager).1 (h eager).2 (h true).1
-      ⟨h.infer_sim, h.inferIO_sim⟩)
-    (fun _ _ _ _ _ _ _ h₁ h₂ h₃ h₄ h₅ h₆ h₇ eager =>
-      have h := pack h₁ h₂ h₃ h₄ h₅ h₆ h₇
-      (LSim.step henv (h eager).1 (h eager).2 (cachedFns .verified (mkFEnv env) true)).rule)
-    (fun _ _ _ _ _ _ _ h₁ h₂ h₃ h₄ h₅ h₆ h₇ eager =>
-      have h := pack h₁ h₂ h₃ h₄ h₅ h₆ h₇
-      (LSim.step henv (h eager).1 (h eager).2 (cachedFns .verified (mkFEnv env) true)).inn)
-    (fun _ _ _ _ _ _ _ h₁ h₂ h₃ h₄ h₅ h₆ h₇ eager =>
-      have h := pack h₁ h₂ h₃ h₄ h₅ h₆ h₇
-      (SSimC.step henv (h eager).1 (h eager).2 (h true).1).whnf_sim)
+    (fun _ h₃ =>
+      ⟨fun eager _ _ _ _ _ _ hs hda hdb hwa hwb =>
+        SimC.eagerMemos hs (fun hs₁ => h₃.1 true hs₁ hda hdb hwa hwb),
+        fun S _ _ _ _ => withEagerMemos_keeps S fun _ => h₃.2 S true _ _ _⟩)
+    (fun _ _ _ _ _ _ _ h₁ h₂ h₃ h₄ h₅ h₆ h₇ =>
+      have h := step h₁ h₂ h₃ h₄ h₅ h₆ h₇
+      ⟨fun eager => (h eager).1.defeq_sim, fun S eager => ((h eager).2.keeps S).defeq⟩)
+    (fun _ _ _ _ _ _ _ h₁ h₂ h₃ h₄ h₅ h₆ h₇ =>
+      have h := step h₁ h₂ h₃ h₄ h₅ h₆ h₇
+      ⟨fun eager => ⟨(h eager).1.infer_sim, (h eager).1.inferIO_sim⟩,
+        fun S eager => ((h eager).2.keeps S).infer⟩)
+    (fun _ _ _ _ _ _ _ h₁ h₂ h₃ h₄ h₅ h₆ h₇ =>
+      have h := step h₁ h₂ h₃ h₄ h₅ h₆ h₇
+      ⟨fun eager => (h eager).2.rule, fun S eager => ((h eager).2.keeps S).whnfRule⟩)
+    (fun _ _ _ _ _ _ _ h₁ h₂ h₃ h₄ h₅ h₆ h₇ =>
+      have h := step h₁ h₂ h₃ h₄ h₅ h₆ h₇
+      ⟨fun eager => (h eager).2.inn, fun S eager => ((h eager).2.keeps S).whnfIn⟩)
+    (fun _ _ _ _ _ _ _ h₁ h₂ h₃ h₄ h₅ h₆ h₇ =>
+      have h := step h₁ h₂ h₃ h₄ h₅ h₆ h₇
+      ⟨fun eager => (h eager).1.whnf_sim, fun S eager => ((h eager).2.keeps S).whnf⟩)
   obtain ⟨h₁, h₂, h₃, h₄, h₅, h₆, h₇⟩ := h
   exact pack h₁ h₂ h₃ h₄ h₅ h₆ h₇
 

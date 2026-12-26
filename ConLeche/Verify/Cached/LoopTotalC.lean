@@ -140,17 +140,10 @@ theorem markHotM_ans (find? : Name → Option ConstantInfo) (e : Expr) (s : CSta
 
 variable {cfg : CoreConfig} {lim : Nat} {eager : Bool} {env : Env}
 
-/-- **Outside the loop**, from every state that is right. -/
-theorem outsideM_ans {α : Type} {x : CheckCM α} {s : CState} (hs : CSOK cfg eager env s)
-    (h : ∀ s₁, CSOK cfg eager env s₁ → Ans x s₁) : Ans (outsideM x) s := by
-  unfold outsideM
-  refine Ans.step (s₁ := { s with loops := { enabled := s.loops.enabled } }) (a := s.loops) rfl ?_
-  exact (h _ (hs.setLoops (.empty _))).bind fun r s₁ _ => ⟨_, _, rfl⟩
-
 /-- **In a body.** -/
-theorem inBodyM_ans {v : Option Nat} {x : CheckCM Expr} {s : CState}
-    (hs : CSOK (.verified lim) eager env s)
-    (h : ∀ s₁, CSOK (.verified lim) eager env s₁ → s₁.loops.specs = s.loops.specs → s₁.loops.natVar = v →
+theorem inBodyM_ans {α : Type} {v : Option Nat} {x : CheckCM α} {s : CState}
+    (hs : CSOK cfg eager env s)
+    (h : ∀ s₁, CSOK cfg eager env s₁ → s₁.loops.specs = s.loops.specs → s₁.loops.natVar = v →
       Ans x s₁) : Ans (inBodyM v x) s := by
   unfold inBodyM
   refine Ans.step (s₁ := { s with loops := { s.loops with openCoreC := {}, openWhnfC := {}, natVar := v } })
@@ -160,6 +153,11 @@ theorem inBodyM_ans {v : Option Nat} {x : CheckCM Expr} {s : CState}
   have hl := hs.loops
   refine hs.setLoops ⟨hl.lits, hl.specs, hl.hyps, hl.specIx, hl.projIx, hl.ruleC, hl.hotC, hl.coreC,
     hl.whnfC, ?_, ?_, hl.outC, hl.inC⟩ <;> (intros; simp_all)
+
+/-- **Outside the loop**, from every state that is right. -/
+theorem outsideM_ans {α : Type} {x : CheckCM α} {s : CState} (hs : CSOK cfg eager env s)
+    (h : ∀ s₁, CSOK cfg eager env s₁ → Ans x s₁) : Ans (outsideM x) s :=
+  inBodyM_ans hs fun s₁ hs₁ _ _ => h s₁ hs₁
 
 /-! ## Making a specialised recursor -/
 
