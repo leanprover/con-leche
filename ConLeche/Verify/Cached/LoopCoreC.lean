@@ -645,6 +645,9 @@ theorem keepMajor_run (il : LSim lim eager env r₀) {isK : Bool} {rules : List 
   obtain ⟨rfl, rfl⟩ := run_pure.mp hr
   have hw := (il.inn hs hhot (hargs _ hm) h₁).1
   refine ⟨?_, fun h => by rw [hoe] at h; exact nomatch h⟩
+  split
+  · rw [ite_eq_left rfl]; exact .wait hw.step he
+  rw [ite_eq_right (by decide)]
   have hsplit : args.toList = args.toList.take pos ++ spineArg args pos :: args.toList.drop (pos + 1) := by
     rw [hmq, ← List.drop_eq_getElem_cons hposl, List.take_append_drop]
   have hset : (args.set! pos w).toList = args.toList.take pos ++ w :: args.toList.drop (pos + 1) := by

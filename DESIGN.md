@@ -132159,6 +132159,7 @@ one recursive argument gets the rule one would write by hand, `R (x :: xs) a := 
    `Decidable.decide (x < p)`, though the attempt to fire it had reduced that to `Nat.ble (x + 1) p`.  Every round
    reduced it again.  `keepMajorI` stores the reduced one, where every instance head-normalises the premise before
    anything else (`headNormalisedFirst`: not K, no structure, never a proof) and the recursor can be specialised.
+   A premise that comes down to a projection stays as it was, see below.
 3. *Open `let`.*  A `let` whose value has a variable stopped the normalisation, since the value would have been
    copied.  #695 keeps the sharing, so it is reduced.
 
@@ -132216,20 +132217,27 @@ excludes a rule that compares the major premise's parameters.  No theorem about 
 | even/odd, three functions | 0.30, 0.37 G | −89, −91 % |
 | loops that had the direct rule (sum, `zip` of lists, four arguments) | 0.48, 0.85, 1.98 G | +0.6, +0.6, +0.3 % |
 | 250 `insert`s in a search tree | 0.53 G | +29 % |
-| sum of `Array.range 400` | 4.98 G | +29 % |
+| sum of `Array.range 400` | 4.98 G | +0.8 % |
 | grind-field-kernel-cancel | 19.75 G | −4.0 % |
 | proj-applied-struct, unfold-before-literal, -fallback | 29.99 G | −3.0 % |
 | magma-list-deep n21 / n36, short-circuit-and, ite-taken-branch | 2.13, 18.76, 14.48, 15.16 G | +1.2, +1.9, +1.2, +1.0 % |
 | reachability: dag; grid; path | 14.78, 11.21, 13.37 G | −12.8, −1.5, +0.1 % |
-| init-full | 263.42 G | +0.46 % |
-| `euler_breakdown_R3` (16 workers, whole run) | 2095.4 G | −0.02 % |
+| init-full | 263.42 G | +0.23 % |
+| `euler_breakdown_R3` (16 workers, whole run) | 2095.4 G | −0.03 % |
 
-The other perf streams move by less than 0.7 %, the other three reachability theorems by at most 0.2 %.  On init-full 1 costs 0.21 %, 2 0.25 %, 3
-nothing; grind-field without 2 is at 0.0 %, without 3 at −3.0 %, and dag's gain is 2's.
+The other perf streams move by less than 0.7 %, the other three reachability theorems by at most 0.2 %.  On init-full 1 costs 0.21 %, 2 and 3 next to
+nothing; the cost on magma-list-deep is 1's (the firings are the same, each is dearer); grind-field without 2 is at 0.0 %, without 3 at −3.0 %, and dag's gain is 2's.
 The `insert`s fire 4,630 normalised rules instead of 7,017 but prepare rules for each of the 250 keys, which fire some six
-times each.  `Array.range 400`, a list built by 400 `push`es, is evaluated once more: item 2 leaves its rounds as they were, but the
-list is now reached through a differently specialised `List.concat`, whose terms the memo does not know.  Both
-the first and the second evaluation are quadratic.
+times each.
+
+*A premise that is a projection.*  At first every reduced premise was stored, and the sum of `Array.range 400` cost
+29 % more, init-full 0.46 %.  In the value of `Array.getInternal` the premise `Array.toList a` became `a.1`.  The loop's
+bound had evaluated the list before, as `Array.toList Nat (Array.range 400)`, and `whnf`'s memo has an answer under the term
+that was asked for, not under the terms on the way.  The element access now asked for `(Array.range 400).1`, which it does not
+know, and evaluated the list, quadratic in its length, a second time.  Storing the answer under the terms
+after each δ step too does not help: the first evaluation ran before a recursor was specialised, in the plain loop.  So a premise
+stays as it was where its normal form is a projection.  That saves the unfolding of an accessor, no more, and costs at
+most what the rule cost before.  The rule prepared for `match b.data with` is pinned (`r_field`).
 
 *Tried and not taken*: `specialiseM` looking into the major premise of a recursor that is specialised already.  It
 does specialise more (`Int`'s decision procedures get their constants), but no perf stream and no reachability

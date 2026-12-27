@@ -130,6 +130,8 @@ private def expected : List (String × List String) := [
   ("r_findFin", ["R4.1 (cons a b) := R5 a b (beq (val 5 a) (val 5 (mk 3 1))) _"]),
   -- a `match` on a computed value
   ("r_classify", ["R4.1 (cons a b) c := R6 b c (sub a 2)"]),
+  -- on a field: stored by its accessor, not as `b.1`
+  ("r_field", ["R4.1 (succ a) b c := R6 a c (data b)"]),
   -- a `let` is reduced, whatever its value depends on
   ("r_letAcc", ["R4.1 (cons a b) c := R6 b c (sub a c)"])]
 

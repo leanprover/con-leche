@@ -1639,13 +1639,17 @@ termination_by args.size - i
 /-- **The answer for the spine `e = h args` that is stuck on its major premise**, the argument `pos`,
 in the normalisation of a body: the premise is stored as it has been reduced (`prepareInLoopI`), not to be
 reduced again in every round.  Its normal form is read from the memo.  Only where every instance
-head-normalises the premise before anything else (`headNormalisedFirst`). -/
+head-normalises the premise before anything else (`headNormalisedFirst`).
+
+Not where it has come down to a projection, as `Array.toList a` does to `a.1`: that saves the unfolding of
+an accessor, and the memo has the instance of the accessor's application, which the rest of the program
+asks for, but not of the projection.  The value would be evaluated a second time. -/
 @[specialize] def keepMajorI (fe : FEnv) (r : CoreFnsC) (depth : Nat) (isK : Bool)
     (rules : List RecRule) (pos : Nat) (h : Expr) (args : Array Expr) (e : Expr) : CheckCM Expr := do
   let major := spineArg args pos
   if pos < args.size && isOpen major && !isK && !(ctorViewC fe major).isCtor && headNormalisedFirst fe rules then
     let w ← r.whnfIn depth major
-    pure (mkAppRange h (args.set! pos w) 0 args.size)
+    pure (if w matches .proj .. then e else mkAppRange h (args.set! pos w) 0 args.size)
   else pure e
 
 /-- A spine `e` whose head `h` is its own head normal form and not a
