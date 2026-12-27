@@ -618,7 +618,8 @@ theorem specAppM_run {c : Name} {us : List Level} {mI rP : Nat} {isK : Bool} {ru
       unspec s'.loops.specs r = mkAppN (projChain projs (mkAppN (.const c us)
         (pre.toList.map (unspec s.loops.specs) ++
           ((args.toList.drop k).map (unspec s.loops.specs)).take (mI - rP + 1))))
-        (((args.toList.drop k).map (unspec s.loops.specs)).drop (mI - rP + 1)) := by
+        (((args.toList.drop k).map (unspec s.loops.specs)).drop (mI - rP + 1)) ∧
+      ¬ MarkHead s'.loops.specs r := by
   unfold specAppM at h
   obtain ⟨⟨i, ps⟩, s₁, h₁, h⟩ := run_bind.mp h
   obtain ⟨i', s₂, h₂, h⟩ := run_bind.mp h
@@ -642,7 +643,14 @@ theorem specAppM_run {c : Name} {us : List Level} {mI rP : Nat} {isK : Bool} {ru
       rcases List.mem_append.mp ha with ha | ha
       · obtain ⟨n, -, rfl⟩ := List.mem_map.mp ha; trivial
       · exact (hargs a ha).grow hst.le)
-  refine ⟨hst, hsp.1, ?_⟩
+  refine ⟨hst, hsp.1, ?_, ?_⟩
+  rotate_left
+  · rintro ⟨j, sr₁, hj, hsr₁, hmk⟩
+    rw [getAppFn_mkAppN, show (specConst i').getAppFn = specConst i' from rfl, specNum?_specConst] at hj
+    obtain rfl := Option.some.inj hj
+    rw [hi'] at hsr₁
+    obtain rfl := Option.some.inj hsr₁
+    exact hmk hsr.isRec
   rw [hsp.2, SpecRec.term_eq, List.map_append, unspec_map_grow hst.le hargs]
   have hb : (ps.map Expr.bvar).map (unspec s₂.loops.specs) = ps.map Expr.bvar := by
     rw [List.map_map]; exact List.map_congr_left fun _ _ => rfl
