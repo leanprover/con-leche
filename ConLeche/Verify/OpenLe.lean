@@ -11,7 +11,7 @@ public section
 /-!
 # Reducing a term with loose bound variables: `OpenLe`
 
-The partial evaluation of loops head-normalises the body of a rule or a definition once, over
+The partial evaluation of loops head-normalises the body of a rule once, over
 loose bound variables, and instantiates the result at every use.  `OpenLe t q` says that this is
 right: every closed instance of `t` reduces as the same instance of `q` (`Reach`).  So `t`'s instances
 have `q`'s good answers (`OpenLe.whnfLe`), and `q`'s stop where `t`'s do.  A closed term is its own

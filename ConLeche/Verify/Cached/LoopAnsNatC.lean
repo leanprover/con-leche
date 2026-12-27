@@ -24,7 +24,7 @@ variable {lim : Nat} {eager : Bool} {env : Env} {G : CoreFns} {r₀ : CoreFnsC} 
 /-- An argument of an operation is evaluated where the specification does; and if the loop's answer is a
 literal, it is the specification's. -/
 theorem whnfArg_ans (C : Ctx lim eager env G r₀) {e z v : Expr} {σ : List Expr} {s : CState}
-    (hs : CSOK (.verified lim) eager env s) (hh : Hot s) (he : LTm s.loops.specs d e)
+    (hs : CSOK (.verified lim) eager env s) (hh : HasSpecs s) (he : LTm s.loops.specs d e)
     (hz : Inst lim eager env d s σ e [] z) (hg : G.whnf d z = .ok v) :
     ∃ w s', whnfArgI (mkFEnv env) r₀ .loops d e s = .ok (w, s') ∧ LStep (.verified lim) eager env s s' ∧
       (LitArg w → v = w) := by
@@ -56,7 +56,7 @@ theorem whnfArg_ans (C : Ctx lim eager env G r₀) {e z v : Expr} {σ : List Exp
 
 /-- **The operations on literals answer** where the specification's do. -/
 theorem reduceNat_ans (C : Ctx lim eager env G r₀) {e z : Expr} {o : Option Expr} {σ : List Expr} {s : CState}
-    (hs : CSOK (.verified lim) eager env s) (hh : Hot s) (he : LTm s.loops.specs d e)
+    (hs : CSOK (.verified lim) eager env s) (hh : HasSpecs s) (he : LTm s.loops.specs d e)
     (hz : Inst lim eager env d s σ e [] z) (hN : reduceNat (.verified lim) G env d z = .ok o) :
     Ans (reduceNatI (mkFEnv env) r₀ .loops d e) s := by
   have limit : ∀ {s : CState} {f : Nat → CheckCM (Option Expr)}, CSOK (.verified lim) eager env s →
@@ -153,7 +153,7 @@ theorem reduceNat_ans (C : Ctx lim eager env G r₀) {e z : Expr} {o : Option Ex
               obtain ⟨v₂, hg₂, hN⟩ := exceptBind_ok hN
               obtain ⟨σ₁, hib₁⟩ := hib.grow hst₁ hs (.inl hh) hb
               obtain ⟨w₂, s₂, h₂, hst₂, hv₂⟩ :=
-                whnfArg_ans C hst₁.ok (hst₁.hot hh) (hb.grow hst₁.le) hib₁ hg₂
+                whnfArg_ans C hst₁.ok (hst₁.hasSpecs hh) (hb.grow hst₁.le) hib₁ hg₂
               refine Ans.step h₂ (Ans.step (x := pure _) rfl ?_)
               rw [rawNatLitC?_spec]
               cases hr₂ : rawNatLit? w₂ with
@@ -194,7 +194,7 @@ theorem reduceNat_ans (C : Ctx lim eager env G r₀) {e z : Expr} {o : Option Ex
                 obtain ⟨v₂, hg₂, hN⟩ := exceptBind_ok hN
                 obtain ⟨σ₁, hib₁⟩ := hib.grow hst₁ hs (.inl hh) hb
                 obtain ⟨w₂, s₂, h₂, hst₂, hv₂⟩ :=
-                  whnfArg_ans C hst₁.ok (hst₁.hot hh) (hb.grow hst₁.le) hib₁ hg₂
+                  whnfArg_ans C hst₁.ok (hst₁.hasSpecs hh) (hb.grow hst₁.le) hib₁ hg₂
                 refine Ans.step h₂ (Ans.step (x := pure _) rfl ?_)
                 split <;> exact .pure _ _
             · exact .pure _ _

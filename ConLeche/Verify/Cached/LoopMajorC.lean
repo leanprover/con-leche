@@ -1,6 +1,7 @@
 module
 
-public import ConLeche.Verify.Cached.LoopMarkC
+public import ConLeche.Verify.Cached.LoopSpecialiseC
+import ConLeche.Verify.Cached.LoopMarkC
 public import ConLeche.Verify.Cached.DiscC3
 import ConLeche.Verify.EnvGuards
 import ConLeche.Verify.Subst
@@ -106,16 +107,16 @@ The entry points outside the loop are called in the middle of it (`outsideM`), s
 specialised recursors. -/
 structure LSim (lim : Nat) (eager : Bool) (env : Env) (r₀ : CoreFnsC) : Prop where
   core : ∀ {s s' : CState} {d : Nat} {e v : Expr}, CSOK (.verified lim) eager env s →
-    (Hot s ∨ isOpen e = false) → LTm s.loops.specs d e →
+    (HasSpecs s ∨ isOpen e = false) → LTm s.loops.specs d e →
     r₀.whnfCore .loops d e s = .ok (v, s') →
     LRes (.verified lim) eager env AnyArgs e v s s' ∧
-      (¬ Hot s' → r₀.whnfCore .full d e s = .ok (v, s'))
-  inn : ∀ {s s' : CState} {d : Nat} {e v : Expr}, CSOK (.verified lim) eager env s → Hot s →
+      (¬ HasSpecs s' → r₀.whnfCore .full d e s = .ok (v, s'))
+  inn : ∀ {s s' : CState} {d : Nat} {e v : Expr}, CSOK (.verified lim) eager env s → HasSpecs s →
     LTm s.loops.specs d e → r₀.whnfIn d e s = .ok (v, s') →
     LRes (.verified lim) eager env (· = 0) e v s s' ∧
       (isOpen e = false ∨ isOpen v = false → FinalOK (.verified lim) eager env s'.loops.specs v) ∧
       (MarkHead s'.loops.specs v → v = e ∧ whnfEasy e = true)
-  rule : ∀ {s s' : CState} {d : Nat} {e v : Expr}, CSOK (.verified lim) eager env s → Hot s →
+  rule : ∀ {s s' : CState} {d : Nat} {e v : Expr}, CSOK (.verified lim) eager env s → HasSpecs s →
     LTm s.loops.specs d e → r₀.whnfRule d e s = .ok (v, s') →
     LRes (.verified lim) eager env AnyArgs e v s s' ∧ ¬ MarkHead s'.loops.specs v
   keeps : ∀ S, KeepsC S r₀
@@ -985,7 +986,7 @@ theorem isProofInLoop_run (ih : SSimCSound (.verified lim) eager env r₀) (hk :
 /-- **The preparation of a major premise inside `whnf`'s loop.** -/
 theorem prepareInLoop_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager env r₀)
     (il : LSim lim eager env r₀) {major : Expr} {v : MajorView} {s s' : CState}
-    (hs : CSOK (.verified lim) eager env s) (hh : Hot s) (he : LTm s.loops.specs d major)
+    (hs : CSOK (.verified lim) eager env s) (hh : HasSpecs s) (he : LTm s.loops.specs d major)
     (h : prepareInLoopI .verified (mkFEnv env) r₀ d n isK rules major s = .ok (v, s')) :
     LStep (.verified lim) eager env s s' ∧ ViewOK env s'.loops.specs
       (PrepLe lim eager env s.loops.natVar n isK rules (unspec s.loops.specs major)) v := by
@@ -1126,7 +1127,7 @@ theorem prepareInLoop_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) ea
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at h
       obtain ⟨w, s₃, h₃, h⟩ := run_bind.mp h
-      obtain ⟨hw, hfin, -⟩ := il.inn hst₁₂.ok (hst₁₂.hot hh) (hl₁.grow hst₂.le) h₃
+      obtain ⟨hw, hfin, -⟩ := il.inn hst₁₂.ok (hst₁₂.hasSpecs hh) (hl₁.grow hst₂.le) h₃
       have hst₃ := hst₁₂.trans hw.step
       split at h
       · rename_i ha

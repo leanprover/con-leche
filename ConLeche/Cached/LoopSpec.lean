@@ -52,8 +52,7 @@ open ConLeche
 
 /-! ## Open values
 
-The normalisation of a rule or definition body reduces a term with loose bound variables in
-place.  A substitution under binders then has to lift the values it puts there.  Closed values,
+The normalisation of a rule reduces a term with loose bound variables in place.  A substitution under binders then has to lift the values it puts there.  Closed values,
 all there are outside such a normalisation, need no lifting and take the plain walks. -/
 
 /-- `e` has a loose bound variable (the cached bound). -/
@@ -402,16 +401,6 @@ every use applies them all. -/
 def closeLams : Nat → Expr → Expr
   | 0, b => b
   | n + 1, b => closeLams n (.lam (.sort .zero) b)
-
-/-- The number of leading λs. -/
-def lamCount : Expr → Nat
-  | .lam _ b => lamCount b + 1
-  | _ => 0
-
-/-- `v` with the body under its `k` leading λs replaced by `w`. -/
-def withLamBody : Nat → Expr → Expr → Expr
-  | k + 1, .lam ty b, w => .lam ty (withLamBody k b w)
-  | _, _, w => w
 
 /-- The rule of the specialised recursor number `i` (`sr`, without projections) for the constructor
 of `rl`, before normalisation: the stored rule's body at the prefix, with the specialised recursor

@@ -1,8 +1,9 @@
---#export r_toList r_accum r_beq r_lookup r_eval r_three r_half r_fold2 r_even r_count r_countB r_classify r_findFin r_letAcc r_field r_letLam r_chain r_succ
-/- End-to-end fixture (task #698): one compiled recursive function per theorem, each evaluated by `rfl`.
+--#export r_toList r_accum r_beq r_lookup r_eval r_three r_half r_fold2 r_even r_count r_countB r_classify r_findFin r_letAcc r_field r_letLam r_chain r_succ r_accSum r_arith r_elem r_insert r_cps r_below r_enter r_steps
+/- End-to-end fixture (tasks #698, #699): one compiled recursive function per theorem, each evaluated by `rfl`.
    `tests/ConLecheTests/LoopRulesTests.lean` reads the file, evaluates the left-hand sides and pins the
    rules the loops prepare for them: recursive calls that are called directly, with all their arguments
-   and without the pairs of `brecOn`, and conditions reduced as far as the variables allow.
+   and without the pairs of `brecOn`, conditions reduced as far as the variables allow, and what is not
+   evaluated yet behind markers.
 
    Exported with Lean v4.37.0 and its lean4export, where `Decidable` is the structure around a `Bool`:
 
@@ -111,3 +112,48 @@ theorem r_chain : chain [1, 2, 3, 4] ((0, 0), 0) = 3 := rfl
 def succOf (x : Nat) : Nat := Nat.succ (Nat.sub x 1)
 def viaSucc : List Nat → Nat → Nat | [], a => a | x :: xs, a => match succOf x with | 0 => a | y + 1 => viaSucc xs (Nat.sub y a)
 theorem r_succ : viaSucc [3, 5, 2, 4] 0 = 3 := rfl
+
+/-! ## What a rule does not evaluate yet -/
+
+/- an accumulator: each round adds to a term that is evaluated at the end -/
+def accSum : List Nat → Nat → Nat | [], a => a | x :: xs, a => accSum xs (a + x)
+theorem r_accSum : accSum [1, 2, 3, 4] 0 = 10 := rfl
+
+/- a larger term, whose operands are arithmetic too -/
+def arith : List Nat → Nat → Nat | [], a => a | x :: xs, a => arith xs (a * 31 + (x - 7) * 2)
+theorem r_arith : arith [10, 20, 30] 1 = 36409 := rfl
+
+/- a class-generic loop at one instance, whose comparison looks at a field.  (`Fin`'s own instance comes from
+   `Fin.instLinearOrderPackage`, 2 MB of order lemmas.) -/
+structure Key where id : Nat
+instance : BEq Key := ⟨fun a b => a.id == b.id⟩
+theorem r_elem : List.elem (⟨3⟩ : Key) [⟨0⟩, ⟨1⟩, ⟨2⟩, ⟨3⟩] = true := rfl
+
+/- a loop called with many keys: they are a parameter of its recursor -/
+def T2.insert (x : Nat) : T2 → T2
+  | .leaf => .node .leaf x .leaf
+  | .node l k r => if x < k then .node (l.insert x) k r else if k < x then .node l k (r.insert x) else .node l k r
+def T2.ofList : List Nat → T2 → T2 | [], t => t | x :: xs, t => T2.ofList xs (t.insert x)
+theorem r_insert : (T2.ofList [4, 2, 6, 1, 3, 5, 2] .leaf).toList [] = [1, 2, 3, 4, 5, 6] := rfl
+
+/- a function that a rule passes on -/
+def cps : Nat → (Nat → Nat) → Nat | 0, k => k 0 | n + 1, k => cps n (fun x => k x + x * n)
+theorem r_cps : cps 4 (fun x => Nat.sub (x * 2 + 5) x) = 5 := rfl
+
+/- a function that is only wrapped: there is nothing to prepare under its `λ`s -/
+def allBelow : (n : Nat) → ((i : Nat) → i < n → Bool) → Bool
+  | 0, _ => true
+  | n + 1, f => f n (Nat.lt_succ_self n) && allBelow n fun i h => f i (Nat.lt_succ_of_lt h)
+theorem r_below : allBelow 5 (fun i _ => Nat.ble i 4) = true := rfl
+
+/- a function with which a loop is entered; `cps` with the bare recursor, whose arguments include it -/
+noncomputable def cpsRec (n : Nat) : (Nat → Nat) → Nat :=
+  Nat.rec (motive := fun _ => (Nat → Nat) → Nat) (fun k => k 0) (fun n ih k => ih fun x => k x + x * n) n
+theorem r_enter : cpsRec 4 (fun x => Nat.sub (x * 2 + 5) x) = 5 := rfl
+
+/- the rule of the outer loop runs the inner one, over a list that is known, at a variable -/
+def step (n : Nat) : List (Nat × Nat) → Option Nat | [] => none | (a, b) :: es => if a = n then some b else step n es
+def steps : Nat → Nat → Option Nat
+  | 0, n => some n
+  | k + 1, n => match step n [(1, 2), (2, 3), (3, 1)] with | none => none | some m => steps k m
+theorem r_steps : steps 7 1 = some 2 := rfl

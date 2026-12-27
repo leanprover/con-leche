@@ -50,17 +50,17 @@ theorem Ans.of_triple {α : Type} {s₀ : CState} {c : CheckCM α} {Q : α → C
 
 theorem modifyLoops_ans (f : LoopState → LoopState) (s : CState) : Ans (modifyLoops f) s := ⟨_, _, rfl⟩
 
-theorem isHotM_ans (at' : CoreAt) (s : CState) : Ans (isHotM at') s := by
+theorem hasSpecsAtM_ans (at' : CoreAt) (s : CState) : Ans (hasSpecsAtM at') s := by
   cases at' <;> exact ⟨_, _, rfl⟩
 
-theorem isHotM_loops_eq (s : CState) : isHotM .loops s = .ok (!s.loops.specs.isEmpty, s) := rfl
+theorem hasSpecsAtM_loops_eq (s : CState) : hasSpecsAtM .loops s = .ok (!s.loops.specs.isEmpty, s) := rfl
 
 theorem storeChainI_ans (at' : CoreAt) (pend pendC : List Expr) (v : Expr) (s : CState) :
     Ans (storeChainI at' pend pendC v) s := by
   unfold storeChainI
   split
   · exact .pure _ _
-  · exact (isHotM_ans at' s).bind fun b s₁ _ => by
+  · exact (hasSpecsAtM_ans at' s).bind fun b s₁ _ => by
       cases b
       · exact ⟨_, _, rfl⟩
       · rw [ite_eq_left rfl]; exact modifyLoops_ans _ _

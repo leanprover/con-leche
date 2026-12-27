@@ -1,7 +1,6 @@
 module
 
 public import ConLeche.Verify.Cached.LoopAnsC
-import ConLeche.Verify.EnvBound
 import ConLeche.Verify.InferLemmas
 
 public section
@@ -22,7 +21,7 @@ variable {lim : Nat} {eager : Bool} {env : Env} {G : CoreFns} {r₀ : CoreFnsC} 
 
 /-- **The rule of a specialised recursor is normalised**, where the loops answer at all its body reduces as. -/
 theorem normSpecRule_ans (C : Ctx lim eager env G r₀) {i : Nat} {sr : SpecRec} {rl : RecRule} {ex : Nat}
-    {z : Expr} {σ args : List Expr} {s : CState} (hs : CSOK (.verified lim) eager env s) (hh : Hot s)
+    {z : Expr} {σ args : List Expr} {s : CState} (hs : CSOK (.verified lim) eager env s) (hh : HasSpecs s)
     (hi : s.loops.specs[i]? = some sr) (hm : sr.mark = none) {cv : ConstantVal}
     (hc : env.find? sr.recN = some (.recInfo cv sr.mI sr.rP sr.isK sr.rules))
     (hrl : sr.rules.find? (fun r => r.ctor == rl.ctor) = some rl)
@@ -82,12 +81,12 @@ theorem normSpecRule_ans (C : Ctx lim eager env G r₀) {i : Nat} {sr : SpecRec}
       rw [← rawRule_grow hst.le hw] at hz
       obtain ⟨z₂, hi₂, hm₂⟩ := hz.reach hraw hrw trivial
       rw [← hp]
-      exact normRule_ans (body := projChain sr.projs w) C hst.ok (hst.hot hh) (hst.le i sr hi) hm hc hrl
+      exact normRule_ans (body := projChain sr.projs w) C hst.ok (hst.hasSpecs hh) (hst.le i sr hi) hm hc hrl
         ⟨hok', hraw.ws d hrw⟩ (hraw.weaken fun _ _ => trivial) hi₂ hex fun z' hz' => HW z' (hm₂.meets.trans hz')
 
 /-- **The rule of a specialised recursor that fires is found**, where the loops answer at all its body reduces as. -/
 theorem specRule_ans (C : Ctx lim eager env G r₀) {i : Nat} {sr : SpecRec} {rl : RecRule} {ex : Nat}
-    {z : Expr} {σ args : List Expr} {s : CState} (hs : CSOK (.verified lim) eager env s) (hh : Hot s)
+    {z : Expr} {σ args : List Expr} {s : CState} (hs : CSOK (.verified lim) eager env s) (hh : HasSpecs s)
     (hi : s.loops.specs[i]? = some sr) (hm : sr.mark = none) {cv : ConstantVal}
     (hc : env.find? sr.recN = some (.recInfo cv sr.mI sr.rP sr.isK sr.rules))
     (hrl : sr.rules.find? (fun r => r.ctor == rl.ctor) = some rl)
@@ -157,7 +156,7 @@ theorem SpecWF.redex {S : Array SpecRec} {sr : SpecRec} (hsr : SpecWF env S sr) 
 head-normalised, where that comes first. -/
 theorem specMajor_ans (C : Ctx lim eager env G r₀) {i : Nat} {sr : SpecRec} {args : Array Expr} {z : Expr}
     {σ args' : List Expr} {s : CState}
-    (hs : CSOK (.verified lim) eager env s) (hh : Hot s)
+    (hs : CSOK (.verified lim) eager env s) (hh : HasSpecs s)
     (hi : s.loops.specs[i]? = some sr) (hm : sr.mark = none) (hargs : ∀ a ∈ args.toList, SpecOK s.loops.specs a 0)
     (hterm : WScoped d (sr.term (args.toList.map (unspec s.loops.specs))))
     (hz : InstT lim eager env d s.loops.natVar σ (sr.term (args.toList.map (unspec s.loops.specs))) args' z)
@@ -214,7 +213,7 @@ theorem specMajor_ans (C : Ctx lim eager env G r₀) {i : Nat} {sr : SpecRec} {a
 
 /-- **The ι step of a specialised recursor answers.** -/
 theorem specIota_ans (C : Ctx lim eager env G r₀) {i : Nat} {sr : SpecRec} {args : Array Expr} {z : Expr}
-    {σ args' : List Expr} {s : CState} (hs : CSOK (.verified lim) eager env s) (hh : Hot s)
+    {σ args' : List Expr} {s : CState} (hs : CSOK (.verified lim) eager env s) (hh : HasSpecs s)
     (hi : s.loops.specs[i]? = some sr) (hm : sr.mark = none) (hargs : ∀ a ∈ args.toList, SpecOK s.loops.specs a 0)
     (hterm : WScoped d (sr.term (args.toList.map (unspec s.loops.specs))))
     (hz : InstT lim eager env d s.loops.natVar σ (sr.term (args.toList.map (unspec s.loops.specs))) args' z)
@@ -259,7 +258,7 @@ theorem specIota_ans (C : Ctx lim eager env G r₀) {i : Nat} {sr : SpecRec} {ar
   have hctor : rl.ctor = cj := by simpa using List.find?_some hrl
   have hF := specRedex C.henv hs hh hi hm hpos hst₁ hr hmok hP hc
   obtain ⟨σ', args'', z', hz', hstr, hlen⟩ := hF.inst hz hterm
-  refine (specRule_ans C hst₁.ok (hst₁.hot hh) (hst₁.le i sr hi) hm hc (by rw [hctor]; exact hrl)
+  refine (specRule_ans C hst₁.ok (hst₁.hasSpecs hh) (hst₁.le i sr hi) hm hc (by rw [hctor]; exact hrl)
     (by rw [unspec_map_grow hst₁.le hw.ok]; exact hw.pre_ws hterm) hz'
     (Nat.le_trans (by simp) hlen) fun z'' hz'' => H z'' (hstr.meets hz'')).bind fun _ _ _ => .pure _ _
 
@@ -276,7 +275,7 @@ theorem specStep_ans (C : Ctx lim eager env G r₀) {e z : Expr} {σ args : List
   | none => exact .pure _ _
   | some i =>
     obtain ⟨sr, hi, -, hargs⟩ := he.ok.spine hn
-    have hh : Hot s := fun h => by rw [h] at hi; exact nomatch hi
+    have hh : HasSpecs s := fun h => by rw [h] at hi; exact nomatch hi
     by_cases hm : sr.mark = none
     rotate_left
     · dsimp only; rw [getAppArgsArr] <;> exact ⟨_, _, specIota_mark hi hm⟩
@@ -316,7 +315,7 @@ theorem loopIota_ans (C : Ctx lim eager env G r₀) {c : Name} {us : List Level}
     obtain ⟨σ₁, hz₁⟩ := hz.grow hst hs hh he
     unfold Inst at hz₁
     rw [unspec_grow hst.le he.ok, ← hterm, ← heq] at hz₁
-    exact specIota_ans C hst.ok (hst.hot hh') (hst.le i sr hi) hmk hrs (by rw [heq, hterm]; exact he.ws) hz₁ hI
+    exact specIota_ans C hst.ok (hst.hasSpecs hh') (hst.le i sr hi) hmk hrs (by rw [heq, hterm]; exact he.ws) hz₁ hI
       (by rw [hmI]; exact hn) (by rw [hmI]; exact hm) (fun h => absurd hp h) H (hleaf (hs.loops.lits hh'))
   | none =>
     dsimp only
@@ -337,7 +336,7 @@ theorem loopIota_ans (C : Ctx lim eager env G r₀) {c : Name} {us : List Level}
     refine (markEntryM_ans _ _ _ _).bind fun rs s₁ h₁ => ?_
     rw [mkFEnv_find_fun] at h₁
     obtain ⟨hst₂, hrs, heq⟩ := markEntry_run hE hst.ok (fun a ha => ((hargs a ha).grow hst.le).ok) h₁
-    have hh₁ : Hot s₁ := fun h => by have := hst₂.le i sr hi; rw [h] at this; exact nomatch this
+    have hh₁ : HasSpecs s₁ := fun h => by have := hst₂.le i sr hi; rw [h] at this; exact nomatch this
     rw [← heq] at hterm
     obtain ⟨hal, hterm⟩ := loopIota_params hterm
     obtain ⟨σ₁, hz₁⟩ := hz.grow (hst.trans hst₂) hs hh he
@@ -366,7 +365,7 @@ theorem InstT.body {nv : Option Nat} {k : Nat} {t z : Expr} {vals rest σ args :
 
 /-- **The rule of a marker is made**, where the loops answer at its term here and at all that is further on. -/
 theorem markRule_ans (C : Ctx lim eager env G r₀) {i ex : Nat} {sr : SpecRec} {body z : Expr} {σ args : List Expr}
-    {s : CState} (hs : CSOK (.verified lim) eager env s) (hh : Hot s) (hi : s.loops.specs[i]? = some sr)
+    {s : CState} (hs : CSOK (.verified lim) eager env s) (hh : HasSpecs s) (hi : s.loops.specs[i]? = some sr)
     (hm : sr.mark = some body) (he : LTm s.loops.specs d body)
     (hz : InstT lim eager env d none σ (unspec s.loops.specs body) args z) (hex : ex ≤ args.length)
     (hA : ∀ {s₁ : CState}, CSOK (.verified lim) eager env s₁ → s₁.loops.specs = s.loops.specs →
@@ -385,9 +384,9 @@ theorem markRule_ans (C : Ctx lim eager env G r₀) {i ex : Nat} {sr : SpecRec} 
 /-- **δ inside `whnf`'s loop answers**: a marker's term is normalised at the same instance (`hA`), without a marker
 at its head. -/
 theorem unfoldLoop_ans (C : Ctx lim eager env G r₀) {body : Bool} {e z : Expr} {σ args : List Expr}
-    {s : CState} (hs : CSOK (.verified lim) eager env s) (hh : Hot s) (he : LTm s.loops.specs d e)
+    {s : CState} (hs : CSOK (.verified lim) eager env s) (hh : HasSpecs s) (he : LTm s.loops.specs d e)
     (hz : Inst lim eager env d s σ e args z)
-    (hA : MarkHead s.loops.specs e → ∀ {s₁ σ b args}, CSOK (.verified lim) eager env s₁ → Hot s₁ →
+    (hA : MarkHead s.loops.specs e → ∀ {s₁ σ b args}, CSOK (.verified lim) eager env s₁ → HasSpecs s₁ →
       LTm s₁.loops.specs d b → ¬ MarkHead s₁.loops.specs b → Inst lim eager env d s₁ σ b args z →
       Ans (r₀.whnfRule d b) s₁)
     (H : ∀ z', Prog (.verified lim) eager env d z z' → WAns lim eager env r₀ d z') :
@@ -432,7 +431,7 @@ theorem unfoldLoop_ans (C : Ctx lim eager env G r₀) {body : Bool} {e z : Expr}
     have heb : LTm s.loops.specs d b := ⟨hw.ok, WScoped_of_instantiateLift _ _ (WScoped_mkAppN_iff.mp hws).1⟩
     refine (markRule_ans C hs hh hi hm heb hz₁ (by rw [getAppArgsArr_size]; simp) (fun hs₁ hsp hnv => ?_) H).bind
       fun _ _ _ => .pure _ _
-    refine hA ⟨i, sr, hn, hi, by rw [hm]; exact fun h => nomatch h⟩ hs₁ (by unfold Hot; rw [hsp]; exact hh)
+    refine hA ⟨i, sr, hn, hi, by rw [hm]; exact fun h => nomatch h⟩ hs₁ (by unfold HasSpecs; rw [hsp]; exact hh)
       (by rw [hsp]; exact heb) (not_markHead hw.noSpec) (by unfold Inst; rw [hsp, hnv]; exact hz₁)
   | _ => exact .pure _ _
 

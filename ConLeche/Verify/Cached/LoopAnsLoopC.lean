@@ -31,7 +31,7 @@ variable {lim : Nat} {eager : Bool} {env : Env} {G : CoreFns} {r₀ : CoreFnsC} 
     ∀ M, ToLeaf (.verified lim) eager env d M → WAns lim eager env r₀ d M
 
 theorem projInLoop_ans (C : Ctx lim eager env G r₀) {sn : Name} {i : Nat} {pe z : Expr} {σ args : List Expr}
-    {s : CState} (hs : CSOK (.verified lim) eager env s) (hh : Hot s) (he : LTm s.loops.specs d (.proj sn i pe))
+    {s : CState} (hs : CSOK (.verified lim) eager env s) (hh : HasSpecs s) (he : LTm s.loops.specs d (.proj sn i pe))
     (hz : Inst lim eager env d s σ (.proj sn i pe) args z) (hL : Local G (.verified lim) eager env d z) :
     Ans (projInLoopI .verified (mkFEnv env) r₀ d sn i pe) s := by
   have hE := hs.loops.lits hh
@@ -48,18 +48,18 @@ theorem projInLoop_ans (C : Ctx lim eager env G r₀) {sn : Name} {i : Nat} {pe 
       ⟨hz.closing, by simpa [looseBVarsBounded] using hbd, by simp [InstArgs], rfl⟩
     obtain ⟨σ₁, hip₁⟩ := hip.grow hst₁ hs (.inl hh) hpe
     obtain ⟨pe₀, c, hg, hm⟩ := hL.proj sn i (mkAppN ((unspec s.loops.specs pe).instantiateLift σ) []) args hz.eq
-    refine ((C.inner hg _ hm _ (.refl _)).inn hst₁.ok (hst₁.hot hh) (hpe.grow hst₁.le) hip₁).bind fun c s₂ _ => ?_
+    refine ((C.inner hg _ hm _ (.refl _)).inn hst₁.ok (hst₁.hasSpecs hh) (hpe.grow hst₁.le) hip₁).bind fun c s₂ _ => ?_
     split <;> exact .pure _ _
 
 /-- **One step answers**, the head's normalisation given. -/
-theorem hotStep_ans (C : Ctx lim eager env G r₀) {e z : Expr} {σ args : List Expr} {s : CState}
+theorem loopStep_ans (C : Ctx lim eager env G r₀) {e z : Expr} {σ args : List Expr} {s : CState}
     (hS : Stops G (.verified lim) eager env d z)
     (H : ∀ z', Prog (.verified lim) eager env d z z' → Good lim eager env r₀ d z')
     (hleaf : LeafAns lim eager env r₀ d z)
-    (hs : CSOK (.verified lim) eager env s) (hh : Hot s) (he : LTm s.loops.specs d e)
+    (hs : CSOK (.verified lim) eager env s) (hh : HasSpecs s) (he : LTm s.loops.specs d e)
     (hz : Inst lim eager env d s σ e args z)
     (hhead : ∀ {s : CState} {σ : List Expr} {h : Expr} {args : List Expr}, CSOK (.verified lim) eager env s →
-      Hot s → LTm s.loops.specs d h → Inst lim eager env d s σ h args z → headSize h < headSize e →
+      HasSpecs s → LTm s.loops.specs d h → Inst lim eager env d s σ h args z → headSize h < headSize e →
       Ans (r₀.whnfCore .loops d h) s) :
     Ans (whnfCoreStepI .verified (mkFEnv env) r₀ .loops d e.getAppFn e) s := by
   have hE := hs.loops.lits hh
@@ -72,8 +72,8 @@ theorem hotStep_ans (C : Ctx lim eager env G r₀) {e z : Expr} {σ args : List 
     · exact whnfStuck_ans C (fun _ => hh) (hS.here.iotaAt 0 _) rfl (Nat.le_refl _) (fun _ => hS.here)
         (fun z' h => H z' h.prog) (hleaf z (.refl _)) hs (.inl hh) he hz
     rename_i hst
-    refine Ans.step (x := pure _) rfl (Ans.step (isHotM_loops_eq s) ?_)
-    rw [ite_eq_left (by simpa [Hot] using hh)]
+    refine Ans.step (x := pure _) rfl (Ans.step (hasSpecsAtM_loops_eq s) ?_)
+    rw [ite_eq_left (by simpa [HasSpecs] using hh)]
     have hn : specNum? (Expr.app g a).getAppFn = none := by
       cases hf : (Expr.app g a).getAppFn with
       | fvar i ty => rw [hf] at hst; exact absurd rfl hst
@@ -104,13 +104,13 @@ theorem hotStep_ans (C : Ctx lim eager env G r₀) {e z : Expr} {σ args : List 
     obtain ⟨σ₁, hz₁⟩ := hz.grow hst₁ hs (.inl hh) he
     have he₁ := he.grow hst₁.le
     have hl₁ := hl.grow hst₁.le
-    have hh₁ := hst₁.hot hh
+    have hh₁ := hst₁.hasSpecs hh
     obtain ⟨as, hzh, -⟩ := hz₁.front he₁ hl₁.ok
     refine (hhead hst₁.ok hh₁ hl₁ hzh hsz).bind fun v s₂ h₂ => ?_
     have hr := (C.loops.core hst₁.ok (.inl hh₁) hl₁ h₂).1
     have ha := hr.app hl₁.ok fun a ha => (hoka a ha).grow hst₁.le
     have hlv := ha.ltm he₁
-    have hh₂ := hr.step.hot hh₁
+    have hh₂ := hr.step.hasSpecs hh₁
     obtain ⟨σ₂, z₂, hz₂, hm⟩ := hz₁.res ha hst₁.ok (.inl hh₁) he₁ trivial
     have hS₂ := hS.meets hm.meets
     have H₂ : ∀ z', Strict (.verified lim) eager env d z₂ z' → Good lim eager env r₀ d z' :=
@@ -126,28 +126,28 @@ theorem hotStep_ans (C : Ctx lim eager env G r₀) {e z : Expr} {σ args : List 
         (Nat.zero_le _) (Nat.le_refl _)
   | proj sn i pe =>
     dsimp only
-    refine Ans.step (isHotM_loops_eq s) ?_
-    rw [ite_eq_left (by simpa [Hot] using hh)]
+    refine Ans.step (hasSpecsAtM_loops_eq s) ?_
+    rw [ite_eq_left (by simpa [HasSpecs] using hh)]
     exact projInLoop_ans C hs hh he hz hS.here
   | letE t v b =>
     dsimp only
-    refine Ans.bind (by split; exact isHotM_ans _ _; exact .pure _ _) fun x s₁ _ => ?_
+    refine Ans.bind (by split; exact hasSpecsAtM_ans _ _; exact .pure _ _) fun x s₁ _ => ?_
     split
     · exact .pure _ _
     · rw [inst1M_eq]; exact Ans.step (x := pure _) rfl (.pure _ _)
   | bvar i =>
     dsimp only
-    refine Ans.step (isHotM_loops_eq s) ?_
-    rw [ite_eq_left (by simpa [Hot] using hh)]
+    refine Ans.step (hasSpecsAtM_loops_eq s) ?_
+    rw [ite_eq_left (by simpa [HasSpecs] using hh)]
     exact .pure _ _
 
 /-- **`whnfCore`'s loop answers.** -/
-theorem hotCore_ans (C : Ctx lim eager env G r₀) {z : Expr}
+theorem loopCore_ans (C : Ctx lim eager env G r₀) {z : Expr}
     (hS : Stops G (.verified lim) eager env d z)
     (H : ∀ z', Prog (.verified lim) eager env d z z' → Good lim eager env r₀ d z')
     (hleaf : LeafAns lim eager env r₀ d z) :
     ∀ (n : Nat) {e : Expr} {σ args : List Expr} {s : CState}, headSize e ≤ n →
-    CSOK (.verified lim) eager env s → Hot s → LTm s.loops.specs d e → Inst lim eager env d s σ e args z →
+    CSOK (.verified lim) eager env s → HasSpecs s → LTm s.loops.specs d e → Inst lim eager env d s σ e args z →
     ∀ pend pendC : List Expr, Ans (whnfCoreLoopI .verified (mkFEnv env) r₀ .loops d pend pendC e) s := by
   intro n
   induction n with
@@ -167,13 +167,13 @@ theorem hotCore_ans (C : Ctx lim eager env G r₀) {z : Expr}
   | some r => exact (storeChainI_ans _ _ _ _ _).bind fun _ _ _ => .pure _ _
   | none =>
   dsimp only
-  refine (hotStep_ans C hS H hleaf hs hh he hz fun hs hh he hz hlt => ?_).bind fun r s₁ h₂ => ?_
+  refine (loopStep_ans C hS H hleaf hs hh he hz fun hs hh he hz hlt => ?_).bind fun r s₁ h₂ => ?_
   · rw [C.core_eq]
     first
     | exact absurd hlt (by omega)
     | exact ih (by omega) hs hh he hz _ _
   have hO := whnfCoreStep_run C.henv C.sound C.loops hs (.inl hh) he h₂
-  have hh₁ := hO.res.step.hot hh
+  have hh₁ := hO.res.step.hasSpecs hh
   have hl := hO.res.ltm he
   cases r with
   | done v => exact (storeChainI_ans _ _ _ _ _).bind fun _ _ _ => .pure _ _
@@ -193,7 +193,7 @@ theorem hotCore_ans (C : Ctx lim eager env G r₀) {z : Expr}
 
 /-- What δ answers, at the instance: a step further, or fewer markers at the head. -/
 theorem UnfoldOK.inst {e e₂ z : Expr} {σ args : List Expr} {s s₂ : CState}
-    (h : UnfoldOK lim eager env e (some e₂) s s₂) (hs : CSOK (.verified lim) eager env s) (hh : Hot s)
+    (h : UnfoldOK lim eager env e (some e₂) s s₂) (hs : CSOK (.verified lim) eager env s) (hh : HasSpecs s)
     (he : LTm s.loops.specs d e) (hz : Inst lim eager env d s σ e args z) :
     LTm s₂.loops.specs d e₂ ∧ ∃ σ₂ z₂, Inst lim eager env d s₂ σ₂ e₂ args z₂ ∧
       Reach (.verified lim) eager env d z z₂ ∧ (Strict (.verified lim) eager env d z z₂ ∨
@@ -207,32 +207,32 @@ theorem UnfoldOK.inst {e e₂ z : Expr} {σ args : List Expr} {s s₂ : CState}
 
 /-- The rest of a round of `whnf`'s loop, after `whnfCore`: `hA` answers for the term of a marker at the head, `K` for
 the next round. -/
-theorem hotRound_ans (C : Ctx lim eager env G r₀) {z e₁ : Expr} {σ : List Expr} {s : CState}
+theorem loopRound_ans (C : Ctx lim eager env G r₀) {z e₁ : Expr} {σ : List Expr} {s : CState}
     (hS : Stops G (.verified lim) eager env d z)
     (H : ∀ z', Prog (.verified lim) eager env d z z' → WAns lim eager env r₀ d z')
-    (hs : CSOK (.verified lim) eager env s) (hh : Hot s) (he : LTm s.loops.specs d e₁)
+    (hs : CSOK (.verified lim) eager env s) (hh : HasSpecs s) (he : LTm s.loops.specs d e₁)
     (hz : Inst lim eager env d s σ e₁ [] z)
-    (hA : MarkHead s.loops.specs e₁ → ∀ {s₁ σ b args}, CSOK (.verified lim) eager env s₁ → Hot s₁ →
+    (hA : MarkHead s.loops.specs e₁ → ∀ {s₁ σ b args}, CSOK (.verified lim) eager env s₁ → HasSpecs s₁ →
       LTm s₁.loops.specs d b → ¬ MarkHead s₁.loops.specs b → Inst lim eager env d s₁ σ b args z →
       Ans (r₀.whnfRule d b) s₁)
-    (K : ∀ {s₂ σ₂ e₂ z₂}, CSOK (.verified lim) eager env s₂ → Hot s₂ → LTm s₂.loops.specs d e₂ →
+    (K : ∀ {s₂ σ₂ e₂ z₂}, CSOK (.verified lim) eager env s₂ → HasSpecs s₂ → LTm s₂.loops.specs d e₂ →
       Inst lim eager env d s₂ σ₂ e₂ [] z₂ → Reach (.verified lim) eager env d z z₂ →
       (Strict (.verified lim) eager env d z z₂ ∨ markDepth s₂.loops.specs e₂ < markDepth s.loops.specs e₁) →
       Ans (whnfLoopI (mkFEnv env) r₀ .loops d e₂) s₂) :
     Ans (do
-      match ← reduceNatI (mkFEnv env) r₀ (if ← isHotM .loops then .loops else .full) d e₁ with
+      match ← reduceNatI (mkFEnv env) r₀ (if ← hasSpecsAtM .loops then .loops else .full) d e₁ with
       | some e₂ =>
         if e₂.isLit then pure e₂ else whnfLoopI (mkFEnv env) r₀ .loops d e₂
       | none =>
         match ← (do
-          if ← isHotM .loops then unfoldLoopI (mkFEnv env) r₀ d false e₁
+          if ← hasSpecsAtM .loops then unfoldLoopI (mkFEnv env) r₀ d false e₁
           else unfoldDefinitionI (mkFEnv env) e₁) with
         | some e₂ => whnfLoopI (mkFEnv env) r₀ .loops d e₂
         | none => pure e₁) s := by
   have hE := hs.loops.lits hh
-  have hot : ∀ {s : CState}, Hot s → (!s.loops.specs.isEmpty) = true := fun h => by simpa [Hot] using h
-  refine Ans.step (isHotM_loops_eq s) ?_
-  rw [ite_eq_left (hot hh)]
+  have spd : ∀ {s : CState}, HasSpecs s → (!s.loops.specs.isEmpty) = true := fun h => by simpa [HasSpecs] using h
+  refine Ans.step (hasSpecsAtM_loops_eq s) ?_
+  rw [ite_eq_left (spd hh)]
   -- an operation on literals
   have hN : Ans (reduceNatI (mkFEnv env) r₀ .loops d e₁) s := by
     by_cases hc : ∃ c us, e₁.getAppFn = .const c us ∧ (c ∈ litOpNames ∨ c = natSuccName)
@@ -251,7 +251,7 @@ theorem hotRound_ans (C : Ctx lim eager env G r₀) {z e₁ : Expr} {σ : List E
     · exact reduceNat_ans_other fun c us hf => ⟨fun h => hc ⟨c, us, hf, .inl h⟩, fun h => hc ⟨c, us, hf, .inr h⟩⟩
   refine hN.bind fun o s₁ h₁ => ?_
   have hO := reduceNatLoop_run C.henv C.sound C.loops hs hh he h₁
-  have hh₁ := hO.step.hot hh
+  have hh₁ := hO.step.hasSpecs hh
   cases o with
   | some r =>
     dsimp only
@@ -268,11 +268,11 @@ theorem hotRound_ans (C : Ctx lim eager env G r₀) {z e₁ : Expr} {σ : List E
     obtain ⟨σ₁, hz₁⟩ := hz.grow hO.step hs (.inl hh) he
     have he₁ := he.grow hO.step.le
     have hu : ∀ x, (do
-          if ← isHotM .loops then unfoldLoopI (mkFEnv env) r₀ d false e₁
+          if ← hasSpecsAtM .loops then unfoldLoopI (mkFEnv env) r₀ d false e₁
           else unfoldDefinitionI (mkFEnv env) e₁ : CheckCM (Option Expr)) s₁ = x ↔
         unfoldLoopI (mkFEnv env) r₀ d false e₁ s₁ = x := fun x => by
       show ((if (!s₁.loops.specs.isEmpty) = true then _ else _ : CheckCM _) s₁ = x) ↔ _
-      rw [ite_eq_left (hot hh₁)]
+      rw [ite_eq_left (spd hh₁)]
     obtain ⟨o, s₂, h₂⟩ := unfoldLoop_ans (body := false) C hO.step.ok hh₁ he₁ hz₁
       (fun h => hA (h.of_grow hO.step.le he.ok)) H
     refine Ans.step ((hu _).mpr h₂) ?_
@@ -283,14 +283,14 @@ theorem hotRound_ans (C : Ctx lim eager env G r₀) {z e₁ : Expr} {σ : List E
     | some e₂ =>
       obtain ⟨hl, σ₂, z₂, hz₂, hr, hp⟩ := hC.inst hO.step.ok hh₁ he₁ hz₁
       rw [show markDepth s₁.loops.specs e₁ = _ from markDepthL_grow hO.step.le he.ok _] at hp
-      exact K hC.step.ok (hC.step.hot hh₁) hl hz₂ hr hp
+      exact K hC.step.ok (hC.step.hasSpecs hh₁) hl hz₂ hr hp
 
 /-- **`whnf`'s loops answer**, at a term with fewer than `k` markers nested at its head. -/
-theorem hotLoops_ans (C : Ctx lim eager env G r₀) : ∀ (k : Nat) {z : Expr},
+theorem loops_ans (C : Ctx lim eager env G r₀) : ∀ (k : Nat) {z : Expr},
     Stops G (.verified lim) eager env d z →
     (∀ z', Prog (.verified lim) eager env d z z' → Good lim eager env r₀ d z') →
     LeafAns lim eager env r₀ d z → ∀ {s : CState} {σ args : List Expr} {e : Expr},
-      CSOK (.verified lim) eager env s → Hot s → LTm s.loops.specs d e → markDepth s.loops.specs e < k →
+      CSOK (.verified lim) eager env s → HasSpecs s → LTm s.loops.specs d e → markDepth s.loops.specs e < k →
       Inst lim eager env d s σ e args z → (args = [] → Ans (whnfLoopI (mkFEnv env) r₀ .loops d e) s) ∧
         Ans (whnfRuleLoopI (mkFEnv env) r₀ d e) s := by
   intro k
@@ -299,10 +299,10 @@ theorem hotLoops_ans (C : Ctx lim eager env G r₀) : ∀ (k : Nat) {z : Expr},
   | succ k ih =>
   intro z hS H hleaf s σ args e hs hh he hd hz
   obtain ⟨e₁, s₁, h₁⟩ : Ans (r₀.whnfCore .loops d e) s := by
-    rw [C.core_eq]; exact hotCore_ans C hS H hleaf _ (Nat.le_refl _) hs hh he hz _ _
+    rw [C.core_eq]; exact loopCore_ans C hS H hleaf _ (Nat.le_refl _) hs hh he hz _ _
   have hr := (C.loops.core hs (.inl hh) he h₁).1
   have hs₁ := hr.step.ok
-  have hh₁ := hr.step.hot hh
+  have hh₁ := hr.step.hasSpecs hh
   have he₁ := hr.ltm he
   -- a marker at the head was there, or there is progress
   obtain ⟨σ₁, z₁, hz₁, hm, hmk⟩ : ∃ σ₁ z₁, Inst lim eager env d s₁ σ₁ e₁ args z₁ ∧
@@ -320,7 +320,7 @@ theorem hotLoops_ans (C : Ctx lim eager env G r₀) : ∀ (k : Nat) {z : Expr},
   have H₁ : ∀ z', Prog (.verified lim) eager env d z₁ z' → Good lim eager env r₀ d z' := fun z' h => H z' (hm.prog h)
   have hleaf₁ : LeafAns lim eager env r₀ d z₁ := fun z' h => hleaf z' (hm.trans h)
   -- the term of a marker at the head
-  have hA : MarkHead s₁.loops.specs e₁ → ∀ {s₂ σ b args}, CSOK (.verified lim) eager env s₂ → Hot s₂ →
+  have hA : MarkHead s₁.loops.specs e₁ → ∀ {s₂ σ b args}, CSOK (.verified lim) eager env s₂ → HasSpecs s₂ →
       LTm s₂.loops.specs d b → ¬ MarkHead s₂.loops.specs b → Inst lim eager env d s₂ σ b args z₁ →
       Ans (r₀.whnfRule d b) s₂ := by
     intro h s₂ σ b args hs₂ hh₂ hb hnm hz₂
@@ -331,7 +331,7 @@ theorem hotLoops_ans (C : Ctx lim eager env G r₀) : ∀ (k : Nat) {z : Expr},
       have := h.depth_pos; omega
     · exact (H z₁ hp _ (.refl _)).rule hs₂ hh₂ hb hz₂
   -- the next round
-  have K : ∀ {s₂ σ₂ e₂ z₂}, CSOK (.verified lim) eager env s₂ → Hot s₂ → LTm s₂.loops.specs d e₂ →
+  have K : ∀ {s₂ σ₂ e₂ z₂}, CSOK (.verified lim) eager env s₂ → HasSpecs s₂ → LTm s₂.loops.specs d e₂ →
       Inst lim eager env d s₂ σ₂ e₂ args z₂ → Reach (.verified lim) eager env d z₁ z₂ →
       (Strict (.verified lim) eager env d z₁ z₂ ∨ markDepth s₂.loops.specs e₂ < markDepth s₁.loops.specs e₁) →
       (args = [] → Ans (whnfLoopI (mkFEnv env) r₀ .loops d e₂) s₂) ∧ Ans (whnfRuleLoopI (mkFEnv env) r₀ d e₂) s₂ := by
@@ -353,7 +353,7 @@ theorem hotLoops_ans (C : Ctx lim eager env G r₀) : ∀ (k : Nat) {z : Expr},
   constructor
   · rintro rfl
     rw [whnfLoopI.eq_def]
-    exact Ans.step h₁ (hotRound_ans C hS₁ (fun z' h => H₁ z' h _ (.refl _)) hs₁ hh₁ he₁ hz₁ hA
+    exact Ans.step h₁ (loopRound_ans C hS₁ (fun z' h => H₁ z' h _ (.refl _)) hs₁ hh₁ he₁ hz₁ hA
       fun hs hh he hz hr hp => (K hs hh he hz hr hp).1 rfl)
   · rw [whnfRuleLoopI.eq_def]
     refine Ans.step h₁ ((unfoldLoop_ans (body := true) C hs₁ hh₁ he₁ hz₁ hA
@@ -363,20 +363,20 @@ theorem hotLoops_ans (C : Ctx lim eager env G r₀) : ∀ (k : Nat) {z : Expr},
     | none => exact .pure _ _
     | some e₂ =>
       obtain ⟨hl, σ₂, z₂, hz₂, hr, hp⟩ := hC.inst hs₁ hh₁ he₁ hz₁
-      exact (K hC.step.ok (hC.step.hot hh₁) hl hz₂ hr hp).2
+      exact (K hC.step.ok (hC.step.hasSpecs hh₁) hl hz₂ hr hp).2
 
 /-- **One round of the induction.** -/
-theorem hot_ans (C : Ctx lim eager env G r₀) {z : Expr} (hS : Stops G (.verified lim) eager env d z)
+theorem loopAll_ans (C : Ctx lim eager env G r₀) {z : Expr} (hS : Stops G (.verified lim) eager env d z)
     (H : ∀ z', Prog (.verified lim) eager env d z z' → Good lim eager env r₀ d z')
     (hleaf : LeafAns lim eager env r₀ d z) : WAns lim eager env r₀ d z := by
-  have loop : ∀ {s σ e}, CSOK (.verified lim) eager env s → Hot s → LTm s.loops.specs d e →
+  have loop : ∀ {s σ e}, CSOK (.verified lim) eager env s → HasSpecs s → LTm s.loops.specs d e →
       Inst lim eager env d s σ e [] z → Ans (whnfLoopI (mkFEnv env) r₀ .loops d e) s :=
-    fun hs hh he hz => (hotLoops_ans C _ hS H hleaf hs hh he (Nat.lt_succ_self _) hz).1 rfl
+    fun hs hh he hz => (loops_ans C _ hS H hleaf hs hh he (Nat.lt_succ_self _) hz).1 rfl
   constructor
-  · exact fun hs hh he hz => hotCore_ans C hS H hleaf _ (Nat.le_refl _) hs hh he hz
+  · exact fun hs hh he hz => loopCore_ans C hS H hleaf _ (Nat.le_refl _) hs hh he hz
   · intro s σ e args hs hh he hz
     rw [C.rule_eq]
-    exact (hotLoops_ans C _ hS H hleaf hs hh he (Nat.lt_succ_self _) hz).2
+    exact (loops_ans C _ hS H hleaf hs hh he (Nat.lt_succ_self _) hz).2
   · intro s σ v opn args args' hs hh hv he hz hopn
     exact whnfApp_ans C (n := 0) (hS.here.iotaAt 0 _) (fun z' h => H z' h.prog) (hleaf z (.refl _)) _ 0 v rfl hs
       (fun _ => hh) (.inl hh) hv (by rw [List.drop_zero]; exact he) (by unfold Inst; rw [List.drop_zero]; exact hz)
@@ -434,14 +434,14 @@ theorem good_of_stops (C : Ctx lim eager env G r₀) {z : Expr} (hS : Stops G (.
     have hacc := (hM.stops (G := G) hE).acc
     induction hacc with
     | intro M _ ih =>
-      refine hot_ans C (hM.stops hE) (fun z' h => ?_) fun z₁ h _ hn => absurd (hM.meets hE h.meets) hn
+      refine loopAll_ans C (hM.stops hE) (fun z' h => ?_) fun z₁ h _ hn => absurd (hM.meets hE h.meets) hn
       have hz' := hM.meets hE h.reach.meets
       exact scr (hz'.stops hE) (ih z' h hz')
   have hacc := hS.acc
   induction hacc with
   | intro z _ ih =>
     have hW : WAns lim eager env r₀ d z :=
-      hot_ans C hS (fun z' h => ih z' h (hS.meets h.reach.meets)) fun _ _ hE _ => leaf hE
+      loopAll_ans C hS (fun z' h => ih z' h (hS.meets h.reach.meets)) fun _ _ hE _ => leaf hE
     exact scr hS hW
 
 end ConLeche.Cached

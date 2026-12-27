@@ -128,8 +128,9 @@ and minor premises), and projections of its result.  With `R` its constant (`spe
   `R p₁ … p_k i⃗ x  =  (recN.{us} prefix[p⃗] i⃗ x).projs`
 
 for indices `i⃗` and a major premise `x`: the prefix is over `k` loose bound variables (the
-parameters, the last one `#0`), the ones it mentions in the rule or definition body it was found
-in. -/
+parameters, the last one `#0`), the ones it mentions in the rule it was found in.
+
+A marker has a constant of the same kind, and is in the same array (`mark`). -/
 structure SpecRec where
   recN : Name
   us : List Level
@@ -197,8 +198,12 @@ structure LoopState where
   specIx : Std.HashMap (Expr × Nat) Nat := {}
   /-- The projected ones, by number and projection. -/
   projIx : Std.HashMap (Nat × Name × Nat) Nat := {}
+  /-- The markers, by the term they stand for and the number of its parameters. -/
+  markIx : Std.HashMap (Expr × Nat) Nat := {}
+  /-- The memo of `markArgM`, during one walk (`markStoredM`). -/
+  markC : Std.HashMap Expr Expr := {}
   /-- The normalised rules, by number, constructor and number of extra arguments:
-  the λ-closed body over the parameters and the constructor's fields. -/
+  the λ-closed body over the parameters and the constructor's fields.  A marker's has no constructor. -/
   ruleC : Std.HashMap (Nat × Name × Nat) Expr := {}
   /-- The rules that have fired, by the number of the recursor without projections (`SpecRec.root`) and
   the constructor. -/
@@ -207,7 +212,7 @@ structure LoopState where
   their terms can mention specialised recursors (`whnfCoreC` and `whnfC` have none). -/
   coreC : Std.HashMap Expr Expr := {}
   whnfC : Std.HashMap Expr Expr := {}
-  /-- While a rule or definition body is normalised: the memos for the terms with loose bound
+  /-- While the body of a rule is normalised: the memos for the terms with loose bound
   variables, which mean something for that body only, and the variable that is the field of the
   rule for `Nat.succ`, if the body is that rule's (`openMajorView`). -/
   openCoreC : Std.HashMap Expr Expr := {}
@@ -216,10 +221,6 @@ structure LoopState where
   /-- The memo of `unspecM`: a term with its specialised recursors unfolded, `none` where it has
   none. -/
   outC : Std.HashMap Expr (Option Expr) := {}
-  /-- The markers, by the body and the number of its parameters. -/
-  markIx : Std.HashMap (Expr × Nat) Nat := {}
-  /-- The memo of `markArgM`, during one walk (`markStoredM`). -/
-  markC : Std.HashMap Expr Expr := {}
   /-- The way back: the terms with a specialised recursor that `unspecM` has unfolded, by what it
   made of them.  Where one is head-normalised later, the loop goes on with the term it knows. -/
   inC : Std.HashMap Expr Expr := {}

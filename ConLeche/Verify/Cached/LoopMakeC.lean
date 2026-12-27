@@ -26,7 +26,7 @@ open ConLeche Expr
 variable {cfg : CoreConfig} {eager : Bool} {env : Env}
 
 /-- Some recursor is specialised. -/
-@[expose] def Hot (s : CState) : Prop := s.loops.specs ≠ #[]
+@[expose] def HasSpecs (s : CState) : Prop := s.loops.specs ≠ #[]
 
 /-- **A step inside `whnf`'s loop**: the invariant holds after it, the specialised recursors are
 still there, and so is the body that is being normalised. -/
@@ -34,12 +34,12 @@ structure LStep (cfg : CoreConfig) (eager : Bool) (env : Env) (s s' : CState) : 
   ok : CSOK cfg eager env s'
   le : SpecsLe s.loops.specs s'.loops.specs
   /-- (before a recursor is specialised the variable is of no interest) -/
-  nv : Hot s → s'.loops.natVar = s.loops.natVar
+  nv : HasSpecs s → s'.loops.natVar = s.loops.natVar
 
 theorem LStep.refl {s : CState} (h : CSOK cfg eager env s) : LStep cfg eager env s s :=
   ⟨h, .refl _, fun _ => rfl⟩
 
-theorem LStep.hot {s s' : CState} (h : LStep cfg eager env s s') (hh : Hot s) : Hot s' := by
+theorem LStep.hasSpecs {s s' : CState} (h : LStep cfg eager env s s') (hh : HasSpecs s) : HasSpecs s' := by
   intro he
   apply hh
   apply Array.eq_empty_of_size_eq_zero
@@ -52,7 +52,7 @@ theorem LStep.hot {s s' : CState} (h : LStep cfg eager env s s') (hh : Hot s) : 
 
 theorem LStep.trans {s₁ s₂ s₃ : CState} (h₁ : LStep cfg eager env s₁ s₂)
     (h₂ : LStep cfg eager env s₂ s₃) : LStep cfg eager env s₁ s₃ :=
-  ⟨h₂.ok, h₁.le.trans h₂.le, fun hh => (h₂.nv (h₁.hot hh)).trans (h₁.nv hh)⟩
+  ⟨h₂.ok, h₁.le.trans h₂.le, fun hh => (h₂.nv (h₁.hasSpecs hh)).trans (h₁.nv hh)⟩
 
 /-- A step that fills the tables of pure functions leaves the loops alone. -/
 theorem LStep.of_fill {s s' : CState} (hs : CSOK cfg eager env s)

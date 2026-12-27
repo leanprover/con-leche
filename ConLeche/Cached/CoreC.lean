@@ -299,7 +299,7 @@ def isWhnfAnswer (fe : FEnv) (e : Expr) : Bool :=
 
 /-- Do the loops run specialised for `at'`?  Until a recursor is specialised, `.loops` does what
 `.full` does, but that it looks for a loop. -/
-@[inline] def isHotM (at' : CoreAt) : CheckCM Bool :=
+@[inline] def hasSpecsAtM (at' : CoreAt) : CheckCM Bool :=
   if at'.inLoops then hasSpecsM else pure false
 
 /-- Twin of `projCert`, through the index. -/
@@ -518,7 +518,7 @@ stored (`b`). -/
 nothing to store. -/
 @[inline] def storeChainI (at' : CoreAt) (pend pendC : List Expr) (v : Expr) : CheckCM Unit :=
   if at'.isCheap || pend.isEmpty then pure () else do
-    if ← isHotM at' then modifyLoops fun l => pend.foldl (fun l k => l.storeCore k v) l
+    if ← hasSpecsAtM at' then modifyLoops fun l => pend.foldl (fun l k => l.storeCore k v) l
     else modify fun st => storeChain st pend pendC v
 
 /-- The `whnfCore` memo of a mode: the full mode reads `whnfCoreC`, the
@@ -1299,7 +1299,7 @@ needs one, the step of the term that the redex stands for. -/
     (depth : Nat) (c : Name) (us : List Level)
     (cv : ConstantVal) (mI rP : Nat) (isK : Bool) (rules : List RecRule) (e : Expr)
     (args : Array Expr) : CheckCM (Option Expr) := do
-  if ← isHotM at' then iotaInLoopI mode fe r depth c us cv mI rP isK rules e args
+  if ← hasSpecsAtM at' then iotaInLoopI mode fe r depth c us cv mI rP isK rules e args
   else iotaRecI mode fe r depth c us cv mI rP isK rules e args
 
 /-- Head-normalise a body that is stored (`whnfRuleLoopI`), and specialise what is stuck in it.  `v` is the field of
@@ -1456,8 +1456,9 @@ rule at the parameters and the fields.  The reduct is a β-redex: the memo of `w
 
 /-- **The second round of a loop**: the redex `e = c.{us} args[:mI + 1]`, applied to the rest of `args`,
 fires through the recursor specialised to its prefix `pn`, where there is one already, or where an
-earlier ι step has produced `e` as an induction hypothesis (so `e` is closed), by a rule that has so
-fired once at the prefix. -/
+earlier ι step has produced `e` as an induction hypothesis, by a rule that has so fired once at the
+prefix.  In the normalisation of a rule `e` can have loose bound variables; the prefix's are then the
+recursor's parameters. -/
 @[specialize] def loopIotaI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (depth : Nat) (c : Name)
     (us : List Level)
     (cv : ConstantVal) (mI rP : Nat) (isK : Bool) (rules : List RecRule)
@@ -1733,7 +1734,7 @@ once per step for its memo policy as well. -/
         -- the argument loop over the whole spine, batching consecutive
         -- lambda binders into one substitution.
         let args ← pure (getAppArgsArr e)
-        if ← isHotM at' then
+        if ← hasSpecsAtM at' then
           -- a projection head that is resolved keeps its spine: a
           -- loop's firing sees all its arguments
           match ← resolveHeadM fe mode.verifiedChecks h with
@@ -1748,7 +1749,7 @@ once per step for its memo policy as well. -/
           let v ← r.whnfCore at' depth h
           whnfAppI mode fe r depth at' false v args 0
     | .proj sn i pe =>
-      if ← isHotM at' then projInLoopI mode fe r depth sn i pe
+      if ← hasSpecsAtM at' then projInLoopI mode fe r depth sn i pe
       else do
         -- the scrutinee by `whnf`, or by the cheap `whnfCore` in the
         -- cheap mode; stuck: the input itself, scrutinee as it was (see
@@ -1760,13 +1761,13 @@ once per step for its memo policy as well. -/
     | .letE _ v b => do
       -- Task #342 S0: ζ, Lean's way (lets are stored as Lean stores
       -- them); in a loop's rule the value can have loose bound variables
-      if ← (if isOpen v then isHotM at' else pure false) then
+      if ← (if isOpen v then hasSpecsAtM at' else pure false) then
         pure (.cont (Expr.instantiateLiftC b [v]))
       else do
         let e' ← inst1M b v
         pure (.cont e')
     | .bvar _ => do
-      if ← isHotM at' then pure (.done e)
+      if ← hasSpecsAtM at' then pure (.done e)
       else throw (.notImplemented "whnf beyond the supported fragment")
 
 /-- Iterate `whnfCoreStepI`, with official
@@ -1886,14 +1887,14 @@ timeout instead of overflowing the stack). -/
 @[specialize] def whnfLoopI (fe : FEnv) (r : CoreFnsC) (at' : CoreAt) (depth : Nat)
     (e : Expr) : CheckCM Expr := do
     let e₁ ← r.whnfCore at' depth e
-    match ← reduceNatI fe r (if ← isHotM at' then .loops else .full) depth e₁ with
+    match ← reduceNatI fe r (if ← hasSpecsAtM at' then .loops else .full) depth e₁ with
     -- a computed literal is the answer (official `whnf`: `if (auto v =
     -- reduce_nat(t)) return *v;`); a `Bool` constructor goes on (see
     -- `whnfStep`)
     | some e₂ =>
       if e₂.isLit then pure e₂ else whnfLoopI fe r at' depth e₂
     | none =>
-      match ← (do if ← isHotM at' then unfoldLoopI fe r depth false e₁ else unfoldDefinitionI fe e₁) with
+      match ← (do if ← hasSpecsAtM at' then unfoldLoopI fe r depth false e₁ else unfoldDefinitionI fe e₁) with
       | some e₂ => whnfLoopI fe r at' depth e₂
       | none => pure e₁
 partial_fixpoint
@@ -2654,7 +2655,7 @@ theorem whnfLoopI.record_monotone {γ : Sort u} [PartialOrder γ] (fe : FEnv)
     (admissible_le _) (fun f hf e => ?_) e
   rw [whnfLoopI.eq_def fe (r y)]
   refine CheckCM.bind_le (CoreFnsC.monotone_whnfCore r hr at' depth e _ _ hxy) fun e₁ => ?_
-  refine CheckCM.bind_le PartialOrder.rel_refl fun hot => ?_
+  refine CheckCM.bind_le PartialOrder.rel_refl fun spd => ?_
   refine CheckCM.bind_le (reduceNatI.record_monotone _ fe r hr _ depth e₁ _ _ hxy) fun o => ?_
   cases o with
   | some e₂ =>
@@ -2663,7 +2664,7 @@ theorem whnfLoopI.record_monotone {γ : Sort u} [PartialOrder γ] (fe : FEnv)
     · exact PartialOrder.rel_refl
     · exact hf e₂
   | none =>
-  refine CheckCM.bind_le (CheckCM.bind_le PartialOrder.rel_refl fun hot => ?_) fun o => ?_
+  refine CheckCM.bind_le (CheckCM.bind_le PartialOrder.rel_refl fun spd => ?_) fun o => ?_
   · split
     · exact unfoldLoopI.record_monotone _ fe r hr depth false e₁ _ _ hxy
     · exact PartialOrder.rel_refl

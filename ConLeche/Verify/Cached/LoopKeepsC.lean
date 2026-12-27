@@ -274,7 +274,7 @@ theorem storeChainI_keeps (at' pend pendC v) : Keeps S (storeChainI at' pend pen
     induction pend generalizing l with
     | nil => rfl
     | cons k ks ih => exact (ih _).trans (storeCore_specs ..).1
-  vcgen [storeChainI, isHotM, hasSpecsM, modifyLoops] <;> grind [storeChain]
+  vcgen [storeChainI, hasSpecsAtM, hasSpecsM, modifyLoops] <;> grind [storeChain]
 
 theorem whnfCoreLookupI_keeps (at' e) : Keeps S (whnfCoreLookupI at' e) := by
   vcgen [whnfCoreLookupI]
@@ -436,7 +436,7 @@ theorem iotaInLoopI_keeps (d c us cv mI rP isK rules e args) :
 
 theorem iotaAtI_keeps (at' d c us cv mI rP isK rules e args) :
     Keeps S (iotaAtI mode fe r at' d c us cv mI rP isK rules e args) := by
-  vcgen [iotaAtI, isHotM, hasSpecsM, iotaInLoopI_keeps h, iotaRecI_keeps h]
+  vcgen [iotaAtI, hasSpecsAtM, hasSpecsM, iotaInLoopI_keeps h, iotaRecI_keeps h]
 
 theorem normBodyI_keeps (d v body) : Keeps S (normBodyI fe r d v body) := by
   vcgen [normBodyI, inBodyM, modifyLoops, h.whnfRule, specialiseM_keeps S, markStoredM_keeps S] <;> assumption
@@ -528,7 +528,7 @@ theorem projInLoopI_keeps (d sn i pe) : Keeps S (projInLoopI mode fe r d sn i pe
   vcgen [projInLoopI, resolveProjM, foldProjsM_keeps S, resolveProjsM_keeps S, h.whnfIn]
 
 theorem whnfCoreStepI_keeps (at' d hd e) : Keeps S (whnfCoreStepI mode fe r at' d hd e) := by
-  vcgen [whnfCoreStepI, whnfStuckI_keeps h, isHotM, hasSpecsM, resolveHeadM_keeps S, h.whnfCore, h.whnf,
+  vcgen [whnfCoreStepI, whnfStuckI_keeps h, hasSpecsAtM, hasSpecsM, resolveHeadM_keeps S, h.whnfCore, h.whnf,
     whnfAppI_keeps h, projInLoopI_keeps h, inst1M]
 
 theorem whnfCoreLoopI_keeps (at' d pend pendC e) :
@@ -544,7 +544,7 @@ theorem whnfCoreBodyI_keeps (at' d e) : Keeps S (whnfCoreBodyI mode fe r at' d e
 theorem whnfLoopI_keeps (at' d e) : Keeps S (whnfLoopI fe r at' d e) := by
   refine whnfLoopI.fixpoint_induct fe r at' d (fun f => ∀ e, Keeps S (f e)) ?_ (fun f hf e => ?_) e
   · exact admissible_keeps1
-  · vcgen [h.whnfCore, isHotM, hasSpecsM, reduceNatI_keeps h, unfoldLoopI_keeps h,
+  · vcgen [h.whnfCore, hasSpecsAtM, hasSpecsM, reduceNatI_keeps h, unfoldLoopI_keeps h,
       unfoldDefinitionI_keeps S, hf]
 
 theorem whnfRuleLoopI_keeps (d e) : Keeps S (whnfRuleLoopI fe r d e) := by
