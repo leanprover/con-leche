@@ -154,6 +154,9 @@ structure SpecRec where
   projs : List (Name × Nat) := []
   /-- The specialised recursor without the projections (its own number if it has none). -/
   root : Nat
+  /-- The term that a marker (`markM`) stands for, over the parameters; `none` for a recursor.  A marker has
+  one rule, this term, and no major premise: the recursor's fields say nothing. -/
+  mark : Option Expr := none
 
 /-- The position of a specialised recursor's major premise among its arguments. -/
 @[inline] def SpecRec.majorPos (sr : SpecRec) : Nat := sr.k + (sr.mI - sr.rP)
@@ -200,10 +203,6 @@ structure LoopState where
   /-- The rules that have fired, by the number of the recursor without projections (`SpecRec.root`) and
   the constructor. -/
   fired : Std.HashMap (Nat × Name) Unit := {}
-  /-- The hot definitions: those a loop's normalised rules call. -/
-  hot : Std.HashMap Name Unit := {}
-  /-- The hot definitions' normalised values, by name, levels and number of extra arguments. -/
-  hotC : Std.HashMap (Name × List Level × Nat) Expr := {}
   /-- The memos of `whnfCore` and `whnf` inside `whnf`'s loop once a recursor is specialised:
   their terms can mention specialised recursors (`whnfCoreC` and `whnfC` have none). -/
   coreC : Std.HashMap Expr Expr := {}
@@ -217,6 +216,10 @@ structure LoopState where
   /-- The memo of `unspecM`: a term with its specialised recursors unfolded, `none` where it has
   none. -/
   outC : Std.HashMap Expr (Option Expr) := {}
+  /-- The markers, by the body and the number of its parameters. -/
+  markIx : Std.HashMap (Expr × Nat) Nat := {}
+  /-- The memo of `markArgM`, during one walk (`markStoredM`). -/
+  markC : Std.HashMap Expr Expr := {}
   /-- The way back: the terms with a specialised recursor that `unspecM` has unfolded, by what it
   made of them.  Where one is head-normalised later, the loop goes on with the term it knows. -/
   inC : Std.HashMap Expr Expr := {}
