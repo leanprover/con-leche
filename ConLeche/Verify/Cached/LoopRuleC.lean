@@ -12,10 +12,11 @@ import ConLeche.Verify.Cached.LoopNatC
 public section
 
 /-!
-# The rules of the specialised recursors, and the hot definitions
+# The rules of the specialised recursors and of the markers
 
-Making a rule (`specRuleI`) or the value of a hot definition (`hotValueI`) keeps the invariant: what
-is stored reduces as the stored rule at the prefix, or as the stored value (`RuleOK`, `HotOK`).
+Making a rule (`specRuleI`, `markRuleI`) keeps the invariant: what is stored reduces as the stored rule at the
+prefix, or as the term that the marker stands for (`RuleOK`, `MarkRuleOK`).  Then the ι step of a specialised
+recursor and δ inside `whnf`'s loop (`unfoldLoopI`), at a marker too.
 -/
 
 set_option experimental.vcgen true
@@ -31,21 +32,14 @@ variable {eager : Bool} {env : Env} {S : Array SpecRec} {d : Nat} {r₀ : CoreFn
 
 /-! ## Normalising a body -/
 
-theorem markHotM_run {find? : Name → Option ConstantInfo} {e : Expr} {u : Unit} {s s' : CState}
-    (hs : CSOK (.verified lim) eager env s) (h : markHotM find? e s = .ok (u, s')) :
-    LStep (.verified lim) eager env s s' ∧ s'.loops.specs = s.loops.specs := by
-  unfold markHotM at h
-  obtain rfl := run_modifyLoops.mp h
-  have hl := hs.loops
-  exact ⟨⟨hs.setLoops ⟨hl.lits, hl.specs, hl.hyps, hl.specIx, hl.projIx, hl.ruleC, hl.hotC, hl.coreC,
-    hl.whnfC, hl.openCoreC, hl.openWhnfC, hl.outC, hl.inC⟩, .refl _, fun _ => rfl⟩, rfl⟩
-
 /-- What the normalisation of a body answers: `v` is the variable that is `Nat.succ`'s field. -/
 structure BodyOK (lim : Nat) (eager : Bool) (env : Env) (v : Option Nat) (A : Nat → Prop) (e w : Expr)
     (s s' : CState) : Prop where
   step : LStep (.verified lim) eager env s s'
   ok : SpecOK s'.loops.specs w 0
   le : OpenLe (.verified lim) eager env v A (unspec s.loops.specs e) (unspec s'.loops.specs w)
+  /-- a marker at the head was there -/
+  mark : MarkHead s'.loops.specs w → MarkHead s.loops.specs e
 
 theorem BodyOK.ltm {v : Option Nat} {A : Nat → Prop} {e w : Expr} {s s' : CState}
     (h : BodyOK lim eager env v A e w s s') (he : LTm s.loops.specs d e) : LTm s'.loops.specs d w :=
@@ -58,25 +52,23 @@ theorem normBody_run (il : LSim lim eager env r₀) {v : Option Nat} {body w : E
   have hE := hs.loops.lits hh
   rw [normBodyI.eq_def] at h
   obtain ⟨w₁, s₁, h₁, h⟩ := run_bind.mp h
-  obtain ⟨w₂, s₂, h₂, h⟩ := run_bind.mp h
-  obtain ⟨u, s₃, h₃, h⟩ := run_bind.mp h
-  obtain ⟨rfl, rfl⟩ := run_pure.mp h
+  obtain ⟨w₂, s₂, h₂, h₃⟩ := run_bind.mp h
   obtain ⟨t₁, t₂, ht₁, hsp, hnv, hx, hfin⟩ := inBodyM_run hs h₁
   have he₁ : LTm t₁.loops.specs d body := by rw [hsp]; exact he
-  have hr := il.rule ht₁ (by unfold Hot; rw [hsp]; exact hh) he₁ hx
+  obtain ⟨hr, hnm⟩ := il.rule ht₁ (by unfold Hot; rw [hsp]; exact hh) he₁ hx
   obtain ⟨hst₁, hs₁⟩ := hfin hr.step.ok hr.step.le
   have hw₁ : LTm s₁.loops.specs d w₁ := by rw [hs₁]; exact hr.ltm he₁
-  rw [mkFEnv_find_fun] at h₂
-  obtain ⟨hst₂, hsame⟩ := (specialise_run hE _).1 w₁ w₂ s₁ s₂ (Nat.le_refl _) hst₁.ok hw₁ h₂
-  obtain ⟨hst₃, hs₃⟩ := markHotM_run hst₂.ok h₃
+  rw [mkFEnv_find_fun] at h₂ h₃
+  obtain ⟨hst₂, hsame, hm₂⟩ := (specialise_run hE _).1 w₁ w₂ s₁ s₂ (Nat.le_refl _) hst₁.ok hw₁ h₂
+  obtain ⟨hst₃, hsame₃, hm₃⟩ := markStored_run hE hst₂.ok hsame.ok h₃
   have hle := hr.memo.le
   rw [unspec_grow hr.step.le he₁.ok, hsp, hnv, ← hs₁] at hle
-  refine ⟨hst₁.trans (hst₂.trans hst₃), by rw [hs₃]; exact hsame.ok, ?_⟩
-  rw [hs₃, hsame.eq]; exact hle.meets
+  exact ⟨hst₁.trans (hst₂.trans hst₃), hsame₃.ok, by rw [hsame₃.eq, hsame.eq]; exact hle, fun hm =>
+    absurd (hm₂ (hm₃ hm)) (by rw [hs₁]; exact hnm)⟩
 
 theorem BodyOK.refl {v : Option Nat} {A : Nat → Prop} {e : Expr} {s : CState}
     (hs : CSOK (.verified lim) eager env s) (he : SpecOK s.loops.specs e 0) : BodyOK lim eager env v A e e s s :=
-  ⟨.refl hs, he, .refl _⟩
+  ⟨.refl hs, he, .refl _, id⟩
 
 theorem normUnderLams₀_run (il : LSim lim eager env r₀) : ∀ (ex : Nat) (v : Option Nat) (e : Expr)
     {w : Expr} {s s' : CState}, CSOK (.verified lim) eager env s → Hot s → LTm s.loops.specs d e →
@@ -100,7 +92,7 @@ theorem normUnderLams₀_run (il : LSim lim eager env r₀) : ∀ (ex : Nat) (v 
       have hr₁ := normBody_run il hs hh hb h₁
       have hr₂ := normUnderLams₀_run il ex _ b₁ hr₁.step.ok (hr₁.step.hot hh) (hr₁.ltm hb) h₂
       have hst := hr₁.step.trans hr₂.step
-      refine ⟨hst, ⟨he.ok.1.grow hst.le, hr₂.ok⟩, ?_⟩
+      refine ⟨hst, ⟨he.ok.1.grow hst.le, hr₂.ok⟩, ?_, fun h => absurd h (not_markHead rfl)⟩
       show OpenLe _ _ _ _ _ (.lam (unspec s.loops.specs ty) (unspec s.loops.specs b))
         (.lam (unspec s₂.loops.specs ty) (unspec s₂.loops.specs b₂))
       rw [unspec_grow hst.le he.ok.1]
@@ -127,24 +119,6 @@ theorem normUnderLams_close {v : Option Nat} {ex : Nat} : ∀ (n : Nat) (w : Exp
     obtain ⟨rfl, rfl⟩ := run_pure.mp h
     obtain ⟨w', h₂, rfl⟩ := normUnderLams_close n w h₁
     exact ⟨w', h₂, (closeLams_succ n w').symm⟩
-
-theorem normUnderLams_with {v : Option Nat} {ex : Nat} : ∀ (n : Nat) (e w : Expr) {r : Expr}
-    {s s' : CState}, n = lamCount e →
-    normUnderLamsI (mkFEnv env) r₀ d v n ex (withLamBody n e w) s = .ok (r, s') →
-    ∃ w', normUnderLamsI (mkFEnv env) r₀ d v 0 ex w s = .ok (w', s') ∧
-      r = withLamBody n e w'
-  | 0, e, w, r, s, s', _, h => by
-    have hw : ∀ w, withLamBody 0 e w = w := fun w => by cases e <;> rfl
-    rw [hw] at h; exact ⟨r, h, (hw r).symm⟩
-  | n + 1, e, w, r, s, s', hn, h => by
-    cases e with
-    | lam ty b =>
-      rw [withLamBody, normUnderLamsI.eq_def] at h
-      obtain ⟨b', s₁, h₁, h⟩ := run_bind.mp h
-      obtain ⟨rfl, rfl⟩ := run_pure.mp h
-      obtain ⟨w', h₂, rfl⟩ := normUnderLams_with n b w (by simp only [lamCount] at hn; omega) h₁
-      exact ⟨w', h₂, rfl⟩
-    | _ => exact nomatch hn
 
 /-! ## The rule of a specialised recursor -/
 
@@ -200,7 +174,7 @@ theorem foldl_app_params (k : Nat) (f : Expr) :
       List.length_range]
 
 theorem specRuleBody_run {i : Nat} {sr : SpecRec} {rl : RecRule} {b : Expr} {s s' : CState}
-    (hs : CSOK (.verified lim) eager env s) (henv : EnvWF env) (hi : s.loops.specs[i]? = some sr)
+    (hs : CSOK (.verified lim) eager env s) (henv : EnvWF env) (hi : s.loops.specs[i]? = some sr) (hm : sr.mark = none)
     (hp : sr.projs = []) {cv : ConstantVal}
     (hc : env.find? sr.recN = some (.recInfo cv sr.mI sr.rP sr.isK sr.rules))
     (hrl : sr.rules.find? (fun r => r.ctor == rl.ctor) = some rl)
@@ -214,7 +188,7 @@ theorem specRuleBody_run {i : Nat} {sr : SpecRec} {rl : RecRule} {b : Expr} {s s
   have hs₁ := hs.fill hf₁
   have hst : LStep (.verified lim) eager env s s₁ := .of_fill hs hf₁
   have hi₁ := hst.le i sr hi
-  have hw := hs₁.loops.specs i sr hi₁
+  have hw := hs₁.loops.specs i sr hi₁ hm
   have hr := RuleClosed.of_mem henv hc (List.mem_of_find?_eq_some hrl)
   have hbw : WScoped 0 (rl.foldedBody sr.recN cv.levelParams sr.us sr.rP) :=
     WScoped.of_not_hasFvar (hr.folded_hasFvar ..)
@@ -266,9 +240,11 @@ theorem rawRule_WScoped (henv : EnvWF env) {sr : SpecRec} (hw : SpecWF env S sr)
 
 theorem LoopOK.insertRule {l : LoopState} (hl : LoopOK (.verified lim) eager env l) {i : Nat} {c : Name}
     {ex : Nat} {b : Expr} {sr : SpecRec} (hi : l.specs[i]? = some sr)
-    (hb : RuleOK (.verified lim) eager env l.specs sr c ex b) :
+    (hb : sr.mark = none → RuleOK (.verified lim) eager env l.specs sr c ex b)
+    (hm : ∀ body, sr.mark = some body → MarkRuleOK (.verified lim) eager env l.specs sr.k body ex b) :
     LoopOK (.verified lim) eager env { l with ruleC := l.ruleC.insert (i, c, ex) b } :=
-  ⟨hl.lits, hl.specs, hl.hyps, hl.specIx, hl.projIx, fun i' c' ex' b' h => by
+  { hl with
+    ruleC := fun i' c' ex' b' h => by
       simp only [Std.HashMap.getElem?_insert] at h
       split at h
       · rename_i heq
@@ -276,21 +252,17 @@ theorem LoopOK.insertRule {l : LoopState} (hl : LoopOK (.verified lim) eager env
         injection heq with h₁ h₂; injection h₂ with h₂ h₃
         subst h₁ h₂ h₃
         obtain rfl := Option.some.inj h
-        exact ⟨sr, hi, hb⟩
-      · exact hl.ruleC i' c' ex' b' h,
-    hl.hotC, hl.coreC, hl.whnfC, hl.openCoreC, hl.openWhnfC, hl.outC, hl.inC⟩
+        exact ⟨sr, hi, hb, hm⟩
+      · exact hl.ruleC i' c' ex' b' h }
 
-/-- **Normalising and storing a rule.** -/
-theorem normRule_run (il : LSim lim eager env r₀) {i : Nat} {sr : SpecRec} {rl : RecRule} {ex : Nat}
+/-- **Normalising a body and storing it**, where what is stored on the way may be stored (`hins`). -/
+theorem normStore_run (il : LSim lim eager env r₀) {key : Nat × Name × Nat} {v : Option Nat} {n : Nat}
     {body b : Expr} {s s' : CState} (hs : CSOK (.verified lim) eager env s) (hh : Hot s)
-    (hi : s.loops.specs[i]? = some sr) {cv : ConstantVal}
-    (hc : env.find? sr.recN = some (.recInfo cv sr.mI sr.rP sr.isK sr.rules))
-    (hrl : sr.rules.find? (fun r => r.ctor == rl.ctor) = some rl) (he : LTm s.loops.specs d body)
-    (hraw : OpenLe (.verified lim) eager env (sr.natVar (mkFEnv env) rl) (ex ≤ ·)
-      (rawRule s.loops.specs sr cv.levelParams rl) (unspec s.loops.specs body))
-    (h : normRuleI (mkFEnv env) r₀ d (i, rl.ctor, ex) (sr.natVar (mkFEnv env) rl)
-      (sr.k + rl.nfields) body s = .ok (b, s')) :
-    LStep (.verified lim) eager env s s' ∧ RuleOK (.verified lim) eager env s'.loops.specs sr rl.ctor ex b := by
+    (he : LTm s.loops.specs d body)
+    (hins : ∀ {t : CState} {w : Expr}, BodyOK lim eager env v (key.2.2 ≤ ·) body w s t →
+      LoopOK (.verified lim) eager env { t.loops with ruleC := t.loops.ruleC.insert key (closeLams n w) })
+    (h : normRuleI (mkFEnv env) r₀ d key v n body s = .ok (b, s')) :
+    ∃ w, b = closeLams n w ∧ BodyOK lim eager env v (key.2.2 ≤ ·) body w s s' := by
   rw [normRuleI.eq_def] at h
   obtain ⟨u, s₁, h₁, h⟩ := run_bind.mp h
   obtain ⟨w, s₂, h₂, h⟩ := run_bind.mp h
@@ -299,45 +271,62 @@ theorem normRule_run (il : LSim lim eager env r₀) {i : Nat} {sr : SpecRec} {rl
   obtain ⟨rfl, rfl⟩ := run_pure.mp h
   obtain rfl := run_modifyLoops.mp h₁
   obtain rfl := run_modifyLoops.mp h₄
-  have hs₁ := hs.setLoops (hs.loops.insertRule hi
-    (b := closeLams (sr.k + rl.nfields) body) ⟨cv, rl, body, hc, hrl, rfl, he.ok, hraw⟩)
-  have hr₁ := normBody_run il hs₁ hh he h₂
+  have hr₁ := normBody_run il (hs.setLoops (hins (.refl hs he.ok))) hh he h₂
   obtain ⟨w', h₅, rfl⟩ := normUnderLams_close _ _ h₃
   have hr₂ := normUnderLams₀_run il _ _ w hr₁.step.ok (hr₁.step.hot hh) (hr₁.ltm he) h₅
-  have hst : LStep (.verified lim) eager env _ s₃ := hr₁.step.trans hr₂.step
-  have hR : RuleOK (.verified lim) eager env s₃.loops.specs sr rl.ctor ex (closeLams (sr.k + rl.nfields) w') := by
-    refine ⟨cv, rl, w', hc, hrl, rfl, hr₂.ok, ?_⟩
-    rw [rawRule_grow hst.le (hs.loops.specs i sr hi)]
-    exact hraw.trans (OpenLe.trans (hr₁.le.weaken fun _ _ => trivial) hr₂.le)
-  exact ⟨⟨hst.ok.setLoops (hst.ok.loops.insertRule (hst.le i sr hi) hR), hst.le, hst.nv⟩, hR⟩
+  have hst : LStep (.verified lim) eager env s s₃ := ⟨hr₂.step.ok, hr₁.step.le.trans hr₂.step.le, fun hh =>
+    (hr₂.step.nv (hr₁.step.hot hh)).trans (hr₁.step.nv hh)⟩
+  have hle₁ : OpenLe (.verified lim) eager env v (key.2.2 ≤ ·) _ _ := hr₁.le.weaken fun _ _ => trivial
+  have hB : BodyOK lim eager env v (key.2.2 ≤ ·) body w' s s₃ := by
+    exact ⟨hst, hr₂.ok, hle₁.trans hr₂.le, fun hm => hr₁.mark (hr₂.mark hm)⟩
+  exact ⟨w', rfl, ⟨hst.ok.setLoops (hins hB), hst.le, hst.nv⟩, hB.ok, hB.le, hB.mark⟩
+
+/-- **Normalising and storing a rule** of a specialised recursor. -/
+theorem normRule_run (il : LSim lim eager env r₀) {i : Nat} {sr : SpecRec} {rl : RecRule} {ex : Nat}
+    {body b : Expr} {s s' : CState} (hs : CSOK (.verified lim) eager env s) (hh : Hot s)
+    (hi : s.loops.specs[i]? = some sr) (hm : sr.mark = none) {cv : ConstantVal}
+    (hc : env.find? sr.recN = some (.recInfo cv sr.mI sr.rP sr.isK sr.rules))
+    (hrl : sr.rules.find? (fun r => r.ctor == rl.ctor) = some rl) (he : LTm s.loops.specs d body)
+    (hraw : OpenLe (.verified lim) eager env (sr.natVar (mkFEnv env) rl) (ex ≤ ·)
+      (rawRule s.loops.specs sr cv.levelParams rl) (unspec s.loops.specs body))
+    (h : normRuleI (mkFEnv env) r₀ d (i, rl.ctor, ex) (sr.natVar (mkFEnv env) rl)
+      (sr.k + rl.nfields) body s = .ok (b, s')) :
+    LStep (.verified lim) eager env s s' ∧ RuleOK (.verified lim) eager env s'.loops.specs sr rl.ctor ex b := by
+  have rule : ∀ {t : CState} {w : Expr}, BodyOK lim eager env (sr.natVar (mkFEnv env) rl) (ex ≤ ·) body w s t →
+      RuleOK (.verified lim) eager env t.loops.specs sr rl.ctor ex (closeLams (sr.k + rl.nfields) w) := fun hB =>
+    ⟨cv, rl, _, hc, hrl, rfl, hB.ok, by
+      rw [rawRule_grow hB.step.le (hs.loops.specs i sr hi hm)]; exact hraw.trans hB.le⟩
+  obtain ⟨w, rfl, hB⟩ := normStore_run il hs hh he (fun hB =>
+    hB.step.ok.loops.insertRule (hB.step.le i sr hi) (fun _ => rule hB) fun _ h => by rw [hm] at h; exact nomatch h) h
+  exact ⟨hB.step, rule hB⟩
 
 theorem specRuleRoot_run (henv : EnvWF env) (il : LSim lim eager env r₀) {i : Nat} {sr : SpecRec}
     {rl : RecRule} {ex : Nat} {b : Expr} {s s' : CState} (hs : CSOK (.verified lim) eager env s) (hh : Hot s)
-    (hi : s.loops.specs[i]? = some sr) (hp : sr.projs = [])
+    (hi : s.loops.specs[i]? = some sr) (hm : sr.mark = none) (hp : sr.projs = [])
     (hrl : sr.rules.find? (fun r => r.ctor == rl.ctor) = some rl)
     (hpre : ∀ a ∈ sr.pre.toList.map (unspec s.loops.specs), WScoped d a)
     (h : specRuleRootI (mkFEnv env) r₀ d i sr rl ex s = .ok (b, s')) :
     LStep (.verified lim) eager env s s' ∧ RuleOK (.verified lim) eager env s'.loops.specs sr rl.ctor ex b := by
   rw [specRuleRootI.eq_def] at h
   replace h := run_get_bind.mp h
-  cases hm : s.loops.ruleC[(i, rl.ctor, ex)]? with
+  cases hC : s.loops.ruleC[(i, rl.ctor, ex)]? with
   | some b' =>
-    simp only [hm] at h
+    simp only [hC] at h
     obtain ⟨rfl, rfl⟩ := run_pure.mp h
-    obtain ⟨sr', hi', hR⟩ := hs.loops.ruleC _ _ _ _ hm
+    obtain ⟨sr', hi', hR⟩ := hs.loops.ruleC _ _ _ _ hC
     rw [hi] at hi'; obtain rfl := Option.some.inj hi'
-    exact ⟨.refl hs, hR⟩
+    exact ⟨.refl hs, hR.1 hm⟩
   | none =>
-    simp only [hm] at h
+    simp only [hC] at h
     obtain ⟨body, s₁, h₁, h⟩ := run_bind.mp h
-    obtain ⟨cv, hc, -, -⟩ := (hs.loops.specs i sr hi).stored
-    obtain ⟨hst, hok, hu⟩ := specRuleBody_run hs henv hi hp hc hrl h₁
-    have hw₁ := hst.ok.loops.specs i sr (hst.le i sr hi)
-    obtain ⟨hst₂, hR⟩ := normRule_run il hst.ok (hst.hot hh) (hst.le i sr hi) hc hrl
+    obtain ⟨cv, hc, -, -⟩ := (hs.loops.specs i sr hi hm).stored
+    obtain ⟨hst, hok, hu⟩ := specRuleBody_run hs henv hi hm hp hc hrl h₁
+    have hw₁ := hst.ok.loops.specs i sr (hst.le i sr hi) hm
+    obtain ⟨hst₂, hR⟩ := normRule_run il hst.ok (hst.hot hh) (hst.le i sr hi) hm hc hrl
       ⟨hok, by
         rw [hu]
         refine rawRule_WScoped henv hw₁ hc (List.mem_of_find?_eq_some hrl) ?_
-        rw [unspec_map_grow hst.le (hs.loops.specs i sr hi).ok]; exact hpre⟩
+        rw [unspec_map_grow hst.le (hs.loops.specs i sr hi hm).ok]; exact hpre⟩
       (by rw [hu]; exact .refl _) h
     exact ⟨hst.trans hst₂, hR⟩
 
@@ -356,33 +345,33 @@ theorem projChain_unspec : ∀ (ps : List (Name × Nat)) {e : Expr}, SpecOK S e 
 /-- **The normalised rule of a specialised recursor.** -/
 theorem normSpecRule_run (henv : EnvWF env) (il : LSim lim eager env r₀) {i : Nat} {sr : SpecRec}
     {rl : RecRule} {ex : Nat} {b : Expr} {s s' : CState} (hs : CSOK (.verified lim) eager env s) (hh : Hot s)
-    (hi : s.loops.specs[i]? = some sr) (hrl : sr.rules.find? (fun r => r.ctor == rl.ctor) = some rl)
+    (hi : s.loops.specs[i]? = some sr) (hm : sr.mark = none) (hrl : sr.rules.find? (fun r => r.ctor == rl.ctor) = some rl)
     (hpre : ∀ a ∈ sr.pre.toList.map (unspec s.loops.specs), WScoped d a)
     (h : normSpecRuleI (mkFEnv env) r₀ d i sr rl ex s = .ok (b, s')) :
     LStep (.verified lim) eager env s s' ∧ RuleOK (.verified lim) eager env s'.loops.specs sr rl.ctor ex b := by
   have hE := hs.loops.lits hh
-  have hw := hs.loops.specs i sr hi
+  have hw := hs.loops.specs i sr hi hm
   obtain ⟨root, hroot, hreq⟩ := hw.root
   rw [normSpecRuleI.eq_def] at h
   replace h := run_get_bind.mp h
   simp only [hroot] at h
   cases hp : sr.projs with
-  | nil => simp only [hp] at h; exact specRuleRoot_run henv il hs hh hi hp hrl hpre h
+  | nil => simp only [hp] at h; exact specRuleRoot_run henv il hs hh hi hm hp hrl hpre h
   | cons p ps =>
     simp only [hp] at h
     replace h := run_get_bind.mp h
-    cases hm : s.loops.ruleC[(i, rl.ctor, ex)]? with
+    cases hC : s.loops.ruleC[(i, rl.ctor, ex)]? with
     | some b' =>
-      simp only [hm] at h
+      simp only [hC] at h
       obtain ⟨rfl, rfl⟩ := run_pure.mp h
-      obtain ⟨sr', hi', hR⟩ := hs.loops.ruleC _ _ _ _ hm
+      obtain ⟨sr', hi', hR⟩ := hs.loops.ruleC _ _ _ _ hC
       rw [hi] at hi'; obtain rfl := Option.some.inj hi'
-      exact ⟨.refl hs, hR⟩
+      exact ⟨.refl hs, hR.1 hm⟩
     | none =>
-      simp only [hm] at h
+      simp only [hC] at h
       obtain ⟨b₀, s₁, h₁, h⟩ := run_bind.mp h
       obtain ⟨hst, cv, rl', w, hc, hrl', rfl, hok, hle⟩ := specRuleRoot_run henv il hs hh hroot
-        (by rw [hreq]) (by rw [hreq]; exact hrl) (by rw [hreq]; exact hpre) h₁
+        (by rw [hreq]; exact hm) (by rw [hreq]) (by rw [hreq]; exact hrl) (by rw [hreq]; exact hpre) h₁
       subst hreq
       simp only at hc hrl' hok hle h
       obtain rfl : rl' = rl := by rw [hrl] at hrl'; exact (Option.some.inj hrl').symm
@@ -397,28 +386,28 @@ theorem normSpecRule_run (henv : EnvWF env) (il : LSim lim eager env r₀) {i : 
           (unspec s₁.loops.specs (projChain sr.projs w)) := by
         rw [hu']
         exact .projs hE sr.projs (hle.weaken fun _ _ => Nat.zero_le _)
-      have hw₁ := hst.ok.loops.specs i sr (hst.le i sr hi)
+      have hw₁ := hst.ok.loops.specs i sr (hst.le i sr hi) hm
       have hc' : env.find? sr.recN = some (.recInfo cv sr.mI sr.rP sr.isK sr.rules) := hc
       have hpre₁ : ∀ a ∈ sr.pre.toList.map (unspec s₁.loops.specs), WScoped d a := by
         rw [unspec_map_grow hst.le hw.ok]; exact hpre
       rw [← hp] at h
       obtain ⟨hst₂, hR⟩ := normRule_run (body := projChain sr.projs w) il hst.ok (hst.hot hh)
-        (hst.le i sr hi) hc' hrl ⟨hok', hraw.ws d (rawRule_WScoped henv hw₁ hc'
+        (hst.le i sr hi) hm hc' hrl ⟨hok', hraw.ws d (rawRule_WScoped henv hw₁ hc'
           (List.mem_of_find?_eq_some hrl) hpre₁)⟩ (hraw.weaken fun _ _ => trivial) h
       exact ⟨hst.trans hst₂, hR⟩
 
 /-- **The rule as it is stored**, at the prefix. -/
 theorem rawRule_run (henv : EnvWF env) {i : Nat} {sr : SpecRec}
     {rl : RecRule} {ex : Nat} {body : Expr} {s s' : CState} (hs : CSOK (.verified lim) eager env s) (hh : Hot s)
-    (hi : s.loops.specs[i]? = some sr) (hrl : sr.rules.find? (fun r => r.ctor == rl.ctor) = some rl)
+    (hi : s.loops.specs[i]? = some sr) (hm : sr.mark = none) (hrl : sr.rules.find? (fun r => r.ctor == rl.ctor) = some rl)
     (h : specRuleBodyM (mkFEnv env) sr.root sr rl s = .ok (body, s')) :
     LStep (.verified lim) eager env s s' ∧ RuleOK (.verified lim) eager env s'.loops.specs sr rl.ctor ex
       (closeLams (sr.k + rl.nfields) (projChain sr.projs body)) := by
   have hE := hs.loops.lits hh
-  obtain ⟨root, hroot, hreq⟩ := (hs.loops.specs i sr hi).root
-  obtain ⟨cv, hc, -, -⟩ := (hs.loops.specs i sr hi).stored
+  obtain ⟨root, hroot, hreq⟩ := (hs.loops.specs i sr hi hm).root
+  obtain ⟨cv, hc, -, -⟩ := (hs.loops.specs i sr hi hm).stored
   subst hreq
-  obtain ⟨hst, hok, hu⟩ := specRuleBody_run hs henv hroot rfl (cv := cv) (by exact hc) (by exact hrl) h
+  obtain ⟨hst, hok, hu⟩ := specRuleBody_run hs henv hroot hm rfl (cv := cv) (by exact hc) (by exact hrl) h
   obtain ⟨hok', hu'⟩ := projChain_unspec sr.projs hok
   refine ⟨hst, cv, rl, _, hc, hrl, rfl, hok', ?_⟩
   rw [hu', hu]
@@ -427,27 +416,27 @@ theorem rawRule_run (henv : EnvWF env) {i : Nat} {sr : SpecRec}
 /-- **The rule of a specialised recursor.** -/
 theorem specRule_run (henv : EnvWF env) (il : LSim lim eager env r₀) {i : Nat} {sr : SpecRec}
     {rl : RecRule} {ex : Nat} {b : Expr} {s s' : CState} (hs : CSOK (.verified lim) eager env s) (hh : Hot s)
-    (hi : s.loops.specs[i]? = some sr) (hrl : sr.rules.find? (fun r => r.ctor == rl.ctor) = some rl)
+    (hi : s.loops.specs[i]? = some sr) (hm : sr.mark = none) (hrl : sr.rules.find? (fun r => r.ctor == rl.ctor) = some rl)
     (hpre : ∀ a ∈ sr.pre.toList.map (unspec s.loops.specs), WScoped d a)
     (h : specRuleI (mkFEnv env) r₀ d i sr rl ex s = .ok (b, s')) :
     LStep (.verified lim) eager env s s' ∧ RuleOK (.verified lim) eager env s'.loops.specs sr rl.ctor ex b := by
   rw [specRuleI.eq_def] at h
   replace h := run_get_bind.mp h
-  cases hm : s.loops.ruleC[(i, rl.ctor, ex)]? with
+  cases hC : s.loops.ruleC[(i, rl.ctor, ex)]? with
   | some b' =>
-    simp only [hm] at h
+    simp only [hC] at h
     obtain ⟨rfl, rfl⟩ := run_pure.mp h
-    obtain ⟨sr', hi', hR⟩ := hs.loops.ruleC _ _ _ _ hm
+    obtain ⟨sr', hi', hR⟩ := hs.loops.ruleC _ _ _ _ hC
     rw [hi] at hi'; obtain rfl := Option.some.inj hi'
-    exact ⟨.refl hs, hR⟩
+    exact ⟨.refl hs, hR.1 hm⟩
   | none =>
-    simp only [hm] at h
+    simp only [hC] at h
     split at h
-    · exact normSpecRule_run henv il hs hh hi hrl hpre h
+    · exact normSpecRule_run henv il hs hh hi hm hrl hpre h
     · obtain ⟨body, s₁, h₁, h⟩ := run_bind.mp h
       obtain ⟨_, s₂, h₂, h⟩ := run_bind.mp h
       obtain ⟨rfl, rfl⟩ := run_pure.mp h
-      obtain ⟨hst, hR⟩ := rawRule_run henv hs hh hi hrl h₁
+      obtain ⟨hst, hR⟩ := rawRule_run henv hs hh hi hm hrl h₁
       obtain ⟨hst₂, heq⟩ := markFiredM_run hst.ok h₂
       exact ⟨hst.trans hst₂, by rw [heq]; exact hR⟩
 
@@ -655,7 +644,7 @@ theorem loopRule_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager e
 
 /-- **The redex of a specialised recursor fires** the rule found for its major premise `major`. -/
 theorem specRedex (henv : EnvWF env) {i : Nat} {sr : SpecRec} {args : Array Expr} {s s₁ : CState}
-    (hs : CSOK (.verified lim) eager env s) (hh : Hot s) (hi : s.loops.specs[i]? = some sr)
+    (hs : CSOK (.verified lim) eager env s) (hh : Hot s) (hi : s.loops.specs[i]? = some sr) (hm : sr.mark = none)
     (hpos : sr.majorPos < args.size) (hst₁ : LStep (.verified lim) eager env s s₁) {rl : RecRule}
     {margs : Array Expr} {major : Expr} (hr : ruleAtMajor sr major = some (rl, margs))
     (hmok : SpecOK s₁.loops.specs major 0)
@@ -668,7 +657,7 @@ theorem specRedex (henv : EnvWF env) {i : Nat} {sr : SpecRec} {args : Array Expr
         (unspec s₁.loops.specs major).getAppArgs.drop sr.nP)
       ((args.toList.map (unspec s.loops.specs)).drop (sr.majorPos + 1)) := by
   have hE := hs.loops.lits hh
-  have hw := hs.loops.specs i sr hi
+  have hw := hs.loops.specs i sr hi hm
   have hfull := hs.loops.fulls i sr hi
   have hwa : ∀ {d}, WScoped d (sr.term (args.toList.map (unspec s.loops.specs))) →
       ∀ a ∈ args.toList, WScoped d (unspec s.loops.specs a) := fun h a ha =>
@@ -683,7 +672,7 @@ theorem specRedex (henv : EnvWF env) {i : Nat} {sr : SpecRec} {args : Array Expr
   have hmaj : spineArg args sr.majorPos ∈ args.toList := by rw [hmajq]; exact List.getElem_mem _
   obtain ⟨cj, usj, cvj, cnF, T, ⟨hmf, hcj⟩, hrl, rfl, hml, hsu⟩ := ruleAtMajor_some hw hr
   have hctor : rl.ctor = cj := by simpa using List.find?_some hrl
-  have hw₁ := hst₁.ok.loops.specs i sr (hst₁.le i sr hi)
+  have hw₁ := hst₁.ok.loops.specs i sr (hst₁.le i sr hi) hm
   have hum := unspec_const hmok hmf
   have hgd : (args.toList.map (unspec s.loops.specs)).getD sr.majorPos (.bvar 0) =
       unspec s.loops.specs (spineArg args sr.majorPos) := by
@@ -724,7 +713,7 @@ theorem specRedex (henv : EnvWF env) {i : Nat} {sr : SpecRec} {args : Array Expr
 /-- **The ι step of a specialised recursor.** -/
 theorem specIota_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager env r₀) (il : LSim lim eager env r₀)
     {i : Nat} {sr : SpecRec} {args : Array Expr} {o : Option Expr} {s s' : CState}
-    (hs : CSOK (.verified lim) eager env s) (hh : Hot s) (hi : s.loops.specs[i]? = some sr)
+    (hs : CSOK (.verified lim) eager env s) (hh : Hot s) (hi : s.loops.specs[i]? = some sr) (hm : sr.mark = none)
     (hargs : ∀ a ∈ args.toList, SpecOK s.loops.specs a 0)
     (hterm : WScoped d (sr.term (args.toList.map (unspec s.loops.specs))))
     (h : specIotaI .verified (mkFEnv env) r₀ d i args s = .ok (o, s')) :
@@ -732,7 +721,7 @@ theorem specIota_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager e
       OpenStep (.verified lim) eager env s.loops.natVar AnyArgs
         (sr.term (args.toList.map (unspec s.loops.specs))) (unspec s'.loops.specs r) := by
   have hE := hs.loops.lits hh
-  have hw := hs.loops.specs i sr hi
+  have hw := hs.loops.specs i sr hi hm
   have hfull := hs.loops.fulls i sr hi
   obtain ⟨cv, hc, -, -⟩ := hw.stored
   have hwa : ∀ {d}, WScoped d (sr.term (args.toList.map (unspec s.loops.specs))) →
@@ -748,6 +737,7 @@ theorem specIota_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager e
   rotate_left
   · obtain ⟨rfl, rfl⟩ := run_pure.mp h; exact ⟨.refl hs, fun _ h => nomatch h⟩
   rename_i hpos
+  replace hpos : sr.majorPos < args.size := by simpa [hm] using hpos
   have hposl : sr.majorPos < args.toList.length := by simpa using hpos
   have hmajq : spineArg args sr.majorPos = args.toList[sr.majorPos] := by
     unfold spineArg
@@ -764,14 +754,14 @@ theorem specIota_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager e
   have hctor : rl.ctor = cj := by simpa using List.find?_some hrl
   obtain ⟨b, s₂, h₂, h⟩ := run_bind.mp h
   obtain ⟨rfl, rfl⟩ := run_pure.mp h
-  have hw₁ := hst₁.ok.loops.specs i sr (hst₁.le i sr hi)
+  have hw₁ := hst₁.ok.loops.specs i sr (hst₁.le i sr hi) hm
   obtain ⟨hst₂, cv', rl', w, hc', hrl', rfl, hwok, hle⟩ := specRule_run henv il hst₁.ok (hst₁.hot hh)
-    (hst₁.le i sr hi) (by rw [hctor]; exact hrl)
+    (hst₁.le i sr hi) hm (by rw [hctor]; exact hrl)
     (by rw [unspec_map_grow hst₁.le hw.ok]; exact hw.pre_ws hterm) h₂
   obtain rfl : cv' = cv := by rw [hc] at hc'; injection Option.some.inj hc' with h; exact h.symm
   obtain rfl : rl' = rl := by rw [hctor, hrl] at hrl'; exact (Option.some.inj hrl').symm
   have hst := hst₁.trans hst₂
-  have hw₂ := hst.ok.loops.specs i sr (hst.le i sr hi)
+  have hw₂ := hst.ok.loops.specs i sr (hst.le i sr hi) hm
   have hum := unspec_const hmok hmf
   have hmargs := (SpecOK.head hmok (by rw [hmf]; rfl)).2
   have hkm : sr.k ≤ sr.majorPos := by unfold SpecRec.majorPos; omega
@@ -806,11 +796,20 @@ theorem specIota_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager e
       unspec_map_grow hst.le fun a ha => hargs a (List.mem_of_mem_drop ha),
       unspec_map_grow hst₂.le fun a ha => hmargs a (List.mem_of_mem_drop ha)]
   rw [hmap]
-  have hR := specRedex henv hs hh hi hpos hst₁ hr hmok hP hc
+  have hR := specRedex henv hs hh hi hm hpos hst₁ hr hmok hP hc
   rw [← rawRule_grow hst₂.le hw₁] at hR
   exact hR.fire hle (by simp)
 
-/-- What a step of the loop answers for `e`: a term to go on with. -/
+/-- A marker has no ι step. -/
+theorem specIota_mark {i : Nat} {sr : SpecRec} {args : Array Expr} {s : CState} (hi : s.loops.specs[i]? = some sr)
+    (hm : sr.mark ≠ none) : specIotaI .verified (mkFEnv env) r₀ d i args s = .ok (none, s) := by
+  rw [specIotaI.eq_def]
+  show (match s.loops.specs[i]? with | none => _ | some sr => _ : CheckCM (Option Expr)) s = _
+  simp only [hi]
+  rw [ite_eq_right (by cases h : sr.mark with | none => exact absurd h hm | some _ => simp)]
+  rfl
+
+/-- What an ι step of the loop answers for `e`: a term to go on with. -/
 @[expose] def ContOK (lim : Nat) (eager : Bool) (env : Env) (e : Expr) (o : Option Expr) (s s' : CState) : Prop :=
   LStep (.verified lim) eager env s s' ∧ ∀ r, o = some r → SpecOK s'.loops.specs r 0 ∧
     OpenStep (.verified lim) eager env s.loops.natVar AnyArgs (unspec s.loops.specs e) (unspec s'.loops.specs r)
@@ -829,12 +828,16 @@ theorem specStep_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager e
     simp only [hn] at h
     obtain ⟨sr, hi, -, hargs⟩ := he.ok.spine hn
     have hh : Hot s := fun h => by rw [h] at hi; exact nomatch hi
+    by_cases hm : sr.mark = none
+    rotate_left
+    · rw [specIota_mark hi hm] at h
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Except.ok.inj h); exact .none (.refl hs)
     have hu := unspec_spec_spine hn hi
     have hw := he.ws
     rw [hu] at hw
     unfold ContOK
     rw [hu]
-    have := specIota_run henv ih il hs hh hi (args := getAppArgsArr e)
+    have := specIota_run henv ih il hs hh hi hm (args := getAppArgsArr e)
       (by rw [getAppArgsArr_toList]; exact hargs) (by rw [getAppArgsArr_toList]; exact hw) h
     rwa [getAppArgsArr_toList] at this
 
@@ -844,25 +847,20 @@ theorem loopIota_args {c : Name} {us : List Level} {args : Array Expr} {s : CSta
   have := he.args hs.loops.fulls
   rw [getAppArgs_mkAppN] at this; simpa [getAppArgs] using this
 
-/-- The specialised recursor's application that the redex of a second round is. -/
-theorem loopIota_ext {args : Array Expr} {rP : Nat} (S : Array SpecRec) :
-    (args.extract rP args.size).toList.map (unspec S) = (args.toList.map (unspec S)).drop rP := by
-  rw [Array.toList_extract, List.extract_eq_take_drop, List.take_of_length_le (by simp), List.map_drop]
-
 /-- The recursor of a second round is there already. -/
 theorem loopIota_hit {c : Name} {us : List Level} {cv : ConstantVal} {mI rP : Nat} {isK : Bool}
     {rules : List RecRule} {args : Array Expr} {pn : List Expr} {i : Nat} {s : CState}
     (hs : CSOK (.verified lim) eager env s) (hc : env.find? c = some (.recInfo cv mI rP isK rules))
     (hpn : rP ≤ mI → pn = args.toList.take rP) (hix : s.loops.specIx[(mkAppN (.const c us) pn, 0)]? = some i) :
-    ∃ sr, s.loops.specs[i]? = some sr ∧ sr.projs = [] ∧ Hot s ∧ sr.mI = mI ∧
-      sr.term ((args.extract rP args.size).toList.map (unspec s.loops.specs)) =
+    ∃ sr, s.loops.specs[i]? = some sr ∧ sr.mark = none ∧ sr.projs = [] ∧ Hot s ∧ sr.mI = mI ∧
+      sr.term ((args.toList.map (unspec s.loops.specs)).drop rP) =
         unspec s.loops.specs (mkAppN (.const c us) args.toList) := by
   have hue : unspec s.loops.specs (mkAppN (.const c us) args.toList) =
       mkAppN (.const c us) (args.toList.map (unspec s.loops.specs)) := unspec_mkAppN (by trivial) _
-  obtain ⟨sr, hi, hp, hk0, hok, hout⟩ := hs.loops.specIx _ _ _ hix
+  obtain ⟨sr, hi, hm, hp, hk0, hok, hout⟩ := hs.loops.specIx _ _ _ hix
   have hh : Hot s := fun h => by rw [h] at hi; exact nomatch hi
   -- the hit is a recursor specialised to a prefix of `c`
-  have hw := hs.loops.specs i sr hi
+  have hw := hs.loops.specs i sr hi hm
   obtain ⟨hmI, hrP⟩ : sr.mI = mI ∧ sr.rP = rP := by
     obtain ⟨cv', hc', -, -⟩ := hw.stored
     have h₁ := hw.out
@@ -871,9 +869,9 @@ theorem loopIota_hit {c : Name} {us : List Level} {cv : ConstantVal} {mI rP : Na
     rw [← hcn, hc] at hc'
     injection Option.some.inj hc' with _ h₂ h₃
     exact ⟨h₂.symm, h₃.symm⟩
-  refine ⟨sr, hi, hp, hh, hmI, ?_⟩
+  refine ⟨sr, hi, hm, hp, hh, hmI, ?_⟩
   obtain rfl : pn = args.toList.take rP := hpn (by rw [← hmI, ← hrP]; exact hw.le)
-  rw [loopIota_ext, hue, SpecRec.term]
+  rw [hue, SpecRec.term]
   simp only [hp, List.isEmpty_nil, ↓reduceIte, hk0, List.take_zero, List.reverse_nil, List.drop_zero]
   have hbd := hs.loops.outs i sr hi
   rw [hk0] at hbd
@@ -886,13 +884,13 @@ theorem loopIota_new {c : Name} {us : List Level} {cv : ConstantVal} {mI rP : Na
     {rules : List RecRule} (hc : env.find? c = some (.recInfo cv mI rP isK rules)) {args : Array Expr}
     (hk : mI + 1 ≤ args.size) {i : Nat} {ps : List Nat} {s s₁ : CState}
     (hs : CSOK (.verified lim) eager env s) (he : LTm s.loops.specs d (mkAppN (.const c us) args.toList))
-    {cj : Name} (hhyp : s.loops.hyps[mkAppN (.const c us) (args.toList.take (mI + 1))]? = some cj)
     (hg : ¬ ((s.loops.specs.isEmpty && !litOpsOk (mkFEnv env).find?) ||
         !specialisable (mkFEnv env).find? cv us mI rP isK rules) = true)
     (h₁ : getSpecM c us mI rP isK rules (ctorParams (mkFEnv env).find? rules) (args.extract 0 rP) s =
       .ok ((i, ps), s₁)) :
-    LStep (.verified lim) eager env s s₁ ∧ LoopEnv env ∧ ∃ sr, s₁.loops.specs[i]? = some sr ∧ sr.projs = [] ∧ sr.mI = mI ∧
-      sr.term ((args.extract rP args.size).toList.map (unspec s₁.loops.specs)) =
+    LStep (.verified lim) eager env s s₁ ∧ LoopEnv env ∧ ∃ sr, s₁.loops.specs[i]? = some sr ∧ sr.mark = none ∧
+      sr.projs = [] ∧ sr.mI = mI ∧
+      sr.term (ps.map Expr.bvar ++ (args.toList.map (unspec s₁.loops.specs)).drop rP) =
         unspec s.loops.specs (mkAppN (.const c us) args.toList) := by
   have hargs := loopIota_args hs he
   have hue : unspec s.loops.specs (mkAppN (.const c us) args.toList) =
@@ -905,34 +903,21 @@ theorem loopIota_new {c : Name} {us : List Level} {cv : ConstantVal} {mI rP : Na
     by_cases hh : s.loops.specs = #[]
     · exact litOpsOk_env (by simpa using hlit (by simp [hh]))
     · exact hs.loops.lits hh
-  have hcl : ∀ a ∈ args.toList.take (mI + 1), a.looseBVarsBounded 0 = true := by
-    exact (bounded_mkAppN_iff.mp (hs.loops.hyps _ cj hhyp)).2
   have hle := hfacts.le
   have hpl : (args.extract 0 rP).toList = args.toList.take rP := by simp
-  have hpcl : ∀ a ∈ (args.extract 0 rP).toList, a.looseBVarsBounded 0 = true := by
-    rw [hpl]
-    intro a ha
-    refine hcl a ?_
-    rw [show rP = min rP (mI + 1) by omega, ← List.take_take] at ha
-    exact List.mem_of_mem_take ha
   simp only [mkFEnv_find_fun] at h₁
-  obtain ⟨hst, hps, sr, hsr⟩ := getSpecM_run (d := d) hs hE hfacts (by simp; omega)
+  obtain ⟨hst, sr, hsr⟩ := getSpecM_run (d := d) hs hE hfacts (by simp; omega)
     (fun a ha => (hargs a (by rw [hpl] at ha; exact List.mem_of_mem_take ha)).ok)
     (fun a ha => (hargs a (by rw [hpl] at ha; exact List.mem_of_mem_take ha)).ws) h₁
-  rw [prefixBVars_closed hpcl] at hps
-  subst hps
-  have hk0 : sr.k = 0 := hsr.k_eq
   have hmapg : (args.toList.map (unspec s₁.loops.specs)) = args.toList.map (unspec s.loops.specs) :=
     unspec_map_grow hst.le fun a ha => (hargs a ha).ok
-  have hterm : sr.term ((args.extract rP args.size).toList.map (unspec s₁.loops.specs)) =
-      unspec s.loops.specs (mkAppN (.const c us) args.toList) := by
-    rw [loopIota_ext, hue, SpecRec.term, hmapg]
-    have hout := hsr.out
-    simp only [hsr.projs, List.isEmpty_nil, ↓reduceIte, hk0, List.take_zero, List.reverse_nil,
-      List.drop_zero, List.map_nil] at hout ⊢
-    rw [hout, hpl, unspec_map_grow hst.le fun a ha => (hargs a (List.mem_of_mem_take ha)).ok,
-      ← mkAppN_append, List.map_take, List.take_append_drop]
-  exact ⟨hst, hE, sr, hsr.get, hsr.projs, hsr.mI_eq, hterm⟩
+  have hk' : sr.k = (ps.map Expr.bvar).length := by rw [List.length_map]; exact hsr.k_eq
+  refine ⟨hst, hE, sr, hsr.get, hsr.isRec, hsr.projs, hsr.mI_eq, ?_⟩
+  rw [hue, SpecRec.term, hmapg]
+  have hout := hsr.out
+  simp only [hsr.projs, List.isEmpty_nil, ↓reduceIte, hk', List.take_left' rfl, List.drop_left' rfl] at hout ⊢
+  rw [hout, hpl, unspec_map_grow hst.le fun a ha => (hargs a (List.mem_of_mem_take ha)).ok,
+    ← mkAppN_append, List.map_take, List.take_append_drop]
 
 /-- **The second round of a loop.** -/
 theorem loopIota_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager env r₀) (il : LSim lim eager env r₀)
@@ -947,21 +932,20 @@ theorem loopIota_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager e
         .ok (o, s')) :
     ContOK lim eager env (mkAppN (.const c us) args.toList) o s s' ∧ (¬ Hot s' → o = none ∧ s = s') := by
   have hargs := loopIota_args hs he
-  have hel : (args.extract rP args.size).toList = args.toList.drop rP := by
-    rw [Array.toList_extract, List.extract_eq_take_drop, List.take_of_length_le (by simp)]
-  have hextok : ∀ a ∈ (args.extract rP args.size).toList, a ∈ args.toList := fun a ha => by
-    rw [hel] at ha; exact List.mem_of_mem_drop ha
   rw [loopIotaI.eq_def] at h
   replace h := run_get_bind.mp h
   simp only at h
   cases hix : s.loops.specIx[(mkAppN (.const c us) pn, 0)]? with
   | some i =>
     simp only [hix] at h
-    obtain ⟨sr, hi, -, hh, -, hterm⟩ := loopIota_hit hs hc hpn hix
-    have := specIota_run henv ih il hs hh hi (args := args.extract rP args.size)
-      (fun a ha => (hargs a (hextok a ha)).ok) (by rw [hterm]; exact he.ws) h
-    rw [hterm] at this
-    exact ⟨this, fun hn => absurd (this.1.hot hh) hn⟩
+    obtain ⟨sr, hi, hm, -, hh, -, hterm⟩ := loopIota_hit hs hc hpn hix
+    obtain ⟨rs, s₁, h₁, h⟩ := run_bind.mp h
+    rw [mkFEnv_find_fun] at h₁
+    obtain ⟨hst, hrs, heq⟩ := markEntry_run (hs.loops.lits hh) hs (fun a ha => (hargs a ha).ok) h₁
+    rw [← heq] at hterm
+    have := specIota_run henv ih il hst.ok (hst.hot hh) (hst.le i sr hi) hm hrs (by rw [hterm]; exact he.ws) h
+    rw [hterm, hst.nv hh] at this
+    exact ⟨⟨hst.trans this.1, this.2⟩, fun hn => absurd (this.1.hot (hst.hot hh)) hn⟩
   | none =>
     simp only [hix] at h
     cases hhyp : s.loops.hyps[mkAppN (.const c us) (args.toList.take (mI + 1))]? with
@@ -975,51 +959,38 @@ theorem loopIota_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager e
     rename_i hg
     obtain ⟨⟨i, ps⟩, s₀, h₀, h⟩ := run_bind.mp h
     obtain ⟨_, s₁, h₁, h⟩ := run_bind.mp h
-    obtain ⟨hst, hE, sr, hsr, -, -, hterm⟩ := loopIota_new hc hk hs he hhyp hg h₀
+    obtain ⟨hst, hE, sr, hsr, hm, -, -, hterm⟩ := loopIota_new hc hk hs he hg h₀
     obtain ⟨hstr, heq⟩ := markFiredM_run hst.ok h₁
     rw [← heq] at hsr hterm
     replace hst := hst.trans hstr
-    have := specIota_run henv ih il hst.ok (fun h => by rw [h] at hsr; exact nomatch hsr) hsr
-      (args := args.extract rP args.size) (fun a ha => ((hargs a (hextok a ha)).grow hst.le).ok)
-      (by rw [hterm]; exact he.ws) h
-    rw [hterm] at this
+    obtain ⟨rs, s₂, h₂, h⟩ := run_bind.mp h
+    rw [mkFEnv_find_fun] at h₂
+    obtain ⟨hst₂, hrs, heq₂⟩ := markEntry_run hE hst.ok (fun a ha => ((hargs a ha).grow hst.le).ok) h₂
     have hh₁ : Hot s₁ := fun h => by rw [h] at hsr; exact nomatch hsr
+    -- the parameters are variables here
+    have hbv : ∀ S : Array SpecRec, (ps.map Expr.bvar).map (unspec S) = ps.map Expr.bvar := fun S => by
+      rw [List.map_map]; exact List.map_congr_left fun _ _ => rfl
+    have hmk : ps.map Expr.mkBvar = ps.map Expr.bvar := List.map_congr_left fun _ _ => Expr.mkBvar_eq _
+    have hal : ((ps.map Expr.mkBvar).toArray ++ rs).toList = ps.map Expr.bvar ++ rs.toList := by simp [hmk]
+    rw [← heq₂] at hterm
+    have hterm : sr.term (((ps.map Expr.mkBvar).toArray ++ rs).toList.map (unspec s₂.loops.specs)) =
+        unspec s.loops.specs (mkAppN (.const c us) args.toList) := by
+      rw [hal, List.map_append, hbv]; exact hterm
+    have := specIota_run henv ih il hst₂.ok (hst₂.hot hh₁) (hst₂.le i sr hsr) hm (fun a ha => by
+      rw [hal] at ha
+      rcases List.mem_append.mp ha with ha | ha
+      · obtain ⟨n, -, rfl⟩ := List.mem_map.mp ha; trivial
+      · exact hrs a ha) (by rw [hterm]; exact he.ws) h
+    rw [hterm] at this
+    replace hst := hst.trans hst₂
+    replace hh₁ := hst₂.hot hh₁
     refine ⟨⟨hst.trans this.1, fun r hr => ⟨(this.2 r hr).1, ?_⟩⟩, fun hn => absurd (this.1.hot hh₁) hn⟩
     have hle := (this.2 r hr).2
     rcases hh with hh | hop
     · rwa [hst.nv hh] at hle
     · exact hle.nv_closed (he.closed hs.loops hop)
 
-/-! ## Hot definitions -/
-
-theorem hasLams_lamCount : ∀ v : Expr, HasLams (lamCount v) v
-  | .lam _ b => hasLams_lamCount b
-  | .bvar _ | .fvar .. | .sort _ | .const .. | .app .. | .forallE .. | .letE .. | .lit _ | .proj .. =>
-    trivial
-
-theorem withLamBody_self : ∀ v : Expr, withLamBody (lamCount v) v (v.lamBody (lamCount v)) = v
-  | .lam ty b => congrArg (Expr.lam ty) (withLamBody_self b)
-  | .bvar _ | .fvar .. | .sort _ | .const .. | .app .. | .forallE .. | .letE .. | .lit _ | .proj .. => rfl
-
-theorem lamBody_withLamBody (w : Expr) : ∀ v : Expr, (withLamBody (lamCount v) v w).lamBody (lamCount v) = w
-  | .lam ty b => lamBody_withLamBody w b
-  | .bvar _ | .fvar .. | .sort _ | .const .. | .app .. | .forallE .. | .letE .. | .lit _ | .proj .. => by
-    show w.lamBody 0 = w; cases w <;> rfl
-
-theorem LoopOK.insertHot {l : LoopState} (hl : LoopOK (.verified lim) eager env l) {n : Name}
-    {us : List Level} {nargs : Nat} {b : Expr} (hb : HotOK (.verified lim) eager env l.specs n us nargs b) :
-    LoopOK (.verified lim) eager env { l with hotC := l.hotC.insert (n, us, nargs) b } :=
-  ⟨hl.lits, hl.specs, hl.hyps, hl.specIx, hl.projIx, hl.ruleC, fun n' us' nargs' b' h => by
-      simp only [Std.HashMap.getElem?_insert] at h
-      split at h
-      · rename_i heq
-        have heq := eq_of_beq heq
-        injection heq with h₁ h₂; injection h₂ with h₂ h₃
-        subst h₁ h₂ h₃
-        obtain rfl := Option.some.inj h
-        exact hb
-      · exact hl.hotC n' us' nargs' b' h,
-    hl.coreC, hl.whnfC, hl.openCoreC, hl.openWhnfC, hl.outC, hl.inC⟩
+/-! ## δ -/
 
 /-- What the stored value of a definition is. -/
 theorem constVal_closed (henv : EnvWF env) {n : Name} {cv : ConstantVal} {v : Expr} {h : ReducibilityHint}
@@ -1028,47 +999,6 @@ theorem constVal_closed (henv : EnvWF env) {n : Name} {cv : ConstantVal} {v : Ex
       ∀ d, WScoped d (v.instantiateLevelParams cv.levelParams us) := by
   obtain ⟨h₁, h₂⟩ := unfoldDefinition_value_wf henv hn us
   exact ⟨h₂, fun _ => WScoped.of_not_hasFvar h₁⟩
-
-theorem hotValue_run (henv : EnvWF env) (il : LSim lim eager env r₀) {n : Name} {us : List Level}
-    {nargs : Nat} {cv : ConstantVal} {v₀ : Expr} {hint : ReducibilityHint} {b : Expr} {s s' : CState}
-    (hs : CSOK (.verified lim) eager env s) (hh : Hot s) (hn : env.find? n = some (.defnInfo cv v₀ hint))
-    (h : hotValueI (mkFEnv env) r₀ d n us (v₀.instantiateLevelParams cv.levelParams us) nargs s
-      = .ok (b, s')) :
-    LStep (.verified lim) eager env s s' ∧ HotOK (.verified lim) eager env s'.loops.specs n us nargs b := by
-  rw [hotValueI.eq_def] at h
-  replace h := run_get_bind.mp h
-  cases hm : s.loops.hotC[(n, us, nargs)]? with
-  | some b' =>
-    simp only [hm] at h
-    obtain ⟨rfl, rfl⟩ := run_pure.mp h
-    exact ⟨.refl hs, hs.loops.hotC _ _ _ _ hm⟩
-  | none =>
-    simp only [hm] at h
-    obtain ⟨hcl, hws⟩ := constVal_closed henv hn us
-    generalize hv : v₀.instantiateLevelParams cv.levelParams us = v at h hcl hws
-    obtain ⟨u, s₁, h₁, h⟩ := run_bind.mp h
-    obtain ⟨w, s₂, h₂, h⟩ := run_bind.mp h
-    obtain ⟨b', s₃, h₃, h⟩ := run_bind.mp h
-    obtain ⟨u', s₄, h₄, h⟩ := run_bind.mp h
-    obtain ⟨rfl, rfl⟩ := run_pure.mp h
-    obtain rfl := run_modifyLoops.mp h₁
-    obtain rfl := run_modifyLoops.mp h₄
-    have hbw := HasLams.lamBody_WScoped (d := d) (hasLams_lamCount v) (hws d)
-    have hbl : ∀ S : Array SpecRec, LTm S d (v.lamBody (lamCount v)) := fun S => .of_WScoped hbw
-    have hs₁ := hs.setLoops (hs.loops.insertHot (n := n) (us := us) (nargs := nargs) (b := v)
-      ⟨cv, v₀, hint, v.lamBody (lamCount v), hn, by rw [hv]; exact (withLamBody_self v).symm, (hbl _).ok, by
-        rw [hv, unspec_WScoped hbw]; exact .refl _⟩)
-    have hr₁ := normBody_run il hs₁ hh (hbl _) h₂
-    obtain ⟨w', h₅, rfl⟩ := normUnderLams_with _ _ _ rfl h₃
-    have hr₂ := normUnderLams₀_run il _ _ w hr₁.step.ok (hr₁.step.hot hh) (hr₁.ltm (hbl _)) h₅
-    have hst : LStep (.verified lim) eager env _ s₃ := hr₁.step.trans hr₂.step
-    have hle := OpenLe.trans (hr₁.le.weaken fun _ _ => trivial) hr₂.le
-    rw [unspec_WScoped hbw] at hle
-    have hR : HotOK (.verified lim) eager env s₃.loops.specs n us nargs (withLamBody (lamCount v) v w') :=
-      ⟨cv, v₀, hint, w', hn, by rw [hv], hr₂.ok, by rw [hv]; exact hle⟩
-    exact ⟨⟨hst.ok.setLoops (hst.ok.loops.insertHot hR), hst.le, hst.nv⟩, hR⟩
-
-/-! ## δ -/
 
 theorem unfoldDefinition_unspec (henv : EnvWF env) {e r : Expr} (h : SpecOK S e 0)
     (hr : unfoldDefinition env e = some r) :
@@ -1180,95 +1110,159 @@ theorem noLit (henv : EnvWF env) (hE : LoopEnv env) {nv : Option Nat} {body : Bo
       | false => rfl
       | true => simp at hb hlt; omega
 
+/-- What δ in the loop answers for `e`: a term to go on with, that is a step further or has markers less deeply
+nested at its head; and none only where no marker is at the head. -/
+structure UnfoldOK (lim : Nat) (eager : Bool) (env : Env) (e : Expr) (o : Option Expr) (s s' : CState) : Prop where
+  step : LStep (.verified lim) eager env s s'
+  none : o = none → ¬ MarkHead s.loops.specs e
+  ok : ∀ r, o = some r → SpecOK s'.loops.specs r 0
+  le : ∀ r, o = some r → OpenLe (.verified lim) eager env s.loops.natVar AnyArgs (unspec s.loops.specs e)
+    (unspec s'.loops.specs r)
+  prog : ∀ r, o = some r → OpenStep (.verified lim) eager env s.loops.natVar AnyArgs (unspec s.loops.specs e)
+    (unspec s'.loops.specs r) ∨ markDepth s'.loops.specs r < markDepth s.loops.specs e
+
+/-- **The rule of a marker**: its term, normalised. -/
+theorem markRule_run (il : LSim lim eager env r₀) {i : Nat} {sr : SpecRec} {body b : Expr} {ex : Nat}
+    {s s' : CState} (hs : CSOK (.verified lim) eager env s) (hh : Hot s) (hi : s.loops.specs[i]? = some sr)
+    (hm : sr.mark = some body) (he : LTm s.loops.specs d body)
+    (h : markRuleI (mkFEnv env) r₀ d i sr.k body ex s = .ok (b, s')) :
+    LStep (.verified lim) eager env s s' ∧ MarkRuleOK (.verified lim) eager env s'.loops.specs sr.k body ex b := by
+  rw [markRuleI.eq_def] at h
+  replace h := run_get_bind.mp h
+  cases hC : s.loops.ruleC[(i, Name.anonymous, ex)]? with
+  | some b' =>
+    simp only [hC] at h
+    obtain ⟨rfl, rfl⟩ := run_pure.mp h
+    obtain ⟨sr', hi', -, hR⟩ := hs.loops.ruleC _ _ _ _ hC
+    rw [hi] at hi'; obtain rfl := Option.some.inj hi'
+    exact ⟨.refl hs, hR body hm⟩
+  | none =>
+    simp only [hC] at h
+    have hw := hs.loops.marks i sr body hi hm
+    have rule : ∀ {t : CState} {w : Expr}, BodyOK lim eager env none (ex ≤ ·) body w s t →
+        MarkRuleOK (.verified lim) eager env t.loops.specs sr.k body ex (closeLams sr.k w) := fun hB =>
+      ⟨_, rfl, hB.ok, by rw [unspec_grow hB.step.le hw.ok]; exact hB.le,
+        fun hmk => not_markHead hw.noSpec (hB.mark hmk)⟩
+    obtain ⟨w, rfl, hB⟩ := normStore_run il hs hh he (fun hB =>
+      hB.step.ok.loops.insertRule (hB.step.le i sr hi) (fun h => by rw [hm] at h; exact nomatch h) fun b h => by
+        rw [hm] at h; obtain rfl := Option.some.inj h; exact rule hB) h
+    exact ⟨hB.step, rule hB⟩
+
+/-- **A marker unfolds.** -/
+theorem unfoldMark_run (il : LSim lim eager env r₀) {e : Expr} {i : Nat} {o : Option Expr}
+    {s s' : CState} (hs : CSOK (.verified lim) eager env s) (hh : Hot s) (he : LTm s.loops.specs d e)
+    (hn : specNum? e.getAppFn = some i)
+    (h : unfoldMarkI (mkFEnv env) r₀ d i (isOpen e) (getAppArgsArr e) s = .ok (o, s')) :
+    UnfoldOK lim eager env e o s s' := by
+  obtain ⟨sr, hi, hneed, hargs⟩ := he.ok.spine hn
+  have noMark : sr.mark = none → ¬ MarkHead s.loops.specs e := by
+    rintro hm ⟨j, sr', hj, hi', hmk⟩
+    rw [hn] at hj; obtain rfl := Option.some.inj hj
+    rw [hi] at hi'; obtain rfl := Option.some.inj hi'
+    exact hmk hm
+  rw [unfoldMarkI.eq_def] at h
+  replace h := run_get_bind.mp h
+  simp only [hi] at h
+  cases hm : sr.mark with
+  | none =>
+    simp only [hm] at h
+    obtain ⟨rfl, rfl⟩ := run_pure.mp h
+    exact ⟨.refl hs, fun _ => noMark hm, fun _ h => (nomatch h), fun _ h => (nomatch h), fun _ h => (nomatch h)⟩
+  | some body =>
+    simp only [hm] at h
+    have hw := hs.loops.marks i sr body hi hm
+    have hk : sr.k ≤ e.getAppArgs.length := by rw [← hw.need]; exact hneed
+    rw [ite_eq_left (by rw [getAppArgsArr_size]; exact hk)] at h
+    -- what the marker stands for here
+    have hterm := unspec_spec_spine hn hi
+    rw [hw.term] at hterm
+    have hws := he.ws
+    rw [hterm, WScoped_mkAppN_iff] at hws
+    have heb : LTm s.loops.specs d body := ⟨hw.ok, WScoped_of_instantiateLift _ _ hws.1⟩
+    obtain ⟨b, s₁, h₁, h⟩ := run_bind.mp h
+    obtain ⟨rfl, rfl⟩ := run_pure.mp h
+    obtain ⟨hst, w, rfl, hwok, hle, hnm⟩ := markRule_run il hs hh hi hm heb h₁
+    rw [getAppArgsArr_size] at hle
+    have hlb : (closeLams sr.k w).lamBody sr.k = w := by
+      have := lamBody_closeLams sr.k w 0
+      have h0 : w.lamBody 0 = w := by cases w <;> rfl
+      rwa [Nat.add_zero, h0] at this
+    rw [hlb, instRevRangeAt_eq (fun ho a ha => by
+        rw [getAppArgsArr_toList] at ha
+        have := isOpen_false.mp ho
+        rw [← mkAppN_getApp e, bounded_mkAppN_iff] at this
+        exact this.2 a (List.mem_of_mem_take ha)), mkAppRange_size, getAppArgsArr_toList]
+    have hvok : ∀ x ∈ (e.getAppArgs.take sr.k).reverse, SpecOK s₁.loops.specs x 0 := fun a ha =>
+      (hargs a (List.mem_of_mem_take (List.mem_reverse.mp ha))).grow hst.le
+    have hiok := SpecOK.instantiateLift hvok 0 hwok
+    refine ⟨hst, fun h => (nomatch h), ?_, ?_, ?_⟩ <;> rintro r ⟨⟩
+    · exact SpecOK_mkAppN.mpr ⟨hiok.mono (Nat.zero_le _), fun a ha => (hargs a (List.mem_of_mem_drop ha)).grow hst.le⟩
+    · rw [unspec_mkAppN hiok, unspec_instantiateLift hst.ok.loops.outs hvok 0 hwok, List.map_reverse,
+        unspec_map_grow hst.le fun a ha => hargs a (List.mem_of_mem_take ha),
+        unspec_map_grow hst.le fun a ha => hargs a (List.mem_of_mem_drop ha), List.map_take, List.map_drop, hterm]
+      rw [unspec_grow hst.le hw.ok] at hle
+      have hfull := hs.loops.fulls i sr hi
+      have hsp : unspec s.loops.specs e = sr.term (e.getAppArgs.map (unspec s.loops.specs)) := unspec_spec_spine hn hi
+      rw [hw.term] at hsp
+      refine hle.inst (by simp [Nat.min_eq_left hk]) hw.bd (fun n _ => by simp) (fun j hb v hv => ?_) (fun d' hw' v hv => ?_)
+        fun _ _ _ _ _ _ _ h => nomatch h
+      · rw [← hw.term] at hb
+        exact SpecRec.term_args_bounded hfull hb v (List.mem_of_mem_take hv)
+      · rw [← hw.term] at hw'
+        exact SpecRec.term_WScoped hfull hw' v (List.mem_of_mem_take hv)
+    · refine .inr ?_
+      rw [markDepth_mkAppN hiok]
+      have hd := markDepth_param hn hi (by rw [hm]; exact fun h => nomatch h)
+      refine markDepth_instantiateLift hvok (fun v hv => ?_) ?_ hnm
+      · have hv := List.mem_reverse.mp hv
+        rw [markDepth, markDepthL_grow hst.le (hargs v (List.mem_of_mem_take hv))]
+        exact hd v hv
+      · refine Nat.pos_of_ne_zero fun h0 => ?_
+        conv at h0 => lhs; rw [← mkAppN_getApp e]
+        rw [markDepth, markDepthL_mkAppN, List.append_nil] at h0
+        cases hf : e.getAppFn with
+        | fvar k ty => rw [hf] at hn h0; simp [markDepthL, hn, hi, hm] at h0
+        | _ => rw [hf] at hn; simp [specNum?] at hn
+
 /-- **δ inside `whnf`'s loop.** -/
 theorem unfoldLoop_run (henv : EnvWF env) (il : LSim lim eager env r₀) {body : Bool} {e : Expr} {o : Option Expr}
     {s s' : CState} (hs : CSOK (.verified lim) eager env s) (hh : Hot s) (he : LTm s.loops.specs d e)
-    (hnat : body = false → isOpen e = false →
+    (hnat : body = false → isOpen e = false → ¬ MarkHead s.loops.specs e →
       reduceNat (.verified lim) (pureFns (.verified lim) eager env) env d (unspec s.loops.specs e) = .ok none)
     (h : unfoldLoopI (mkFEnv env) r₀ d body e s = .ok (o, s')) :
-    ContOK lim eager env e o s s' := by
+    UnfoldOK lim eager env e o s s' := by
   have hE := hs.loops.lits hh
+  have none : ¬ MarkHead s.loops.specs e → (pure none : CheckCM (Option Expr)) s = .ok (o, s') →
+      UnfoldOK lim eager env e o s s' := fun hm h => by
+    obtain ⟨rfl, rfl⟩ := run_pure.mp h
+    exact ⟨.refl hs, fun _ => hm, fun _ h => (nomatch h), fun _ h => (nomatch h), fun _ h => (nomatch h)⟩
   rw [unfoldLoopI.eq_def] at h
   cases hf : e.getAppFn with
   | const n us =>
     simp only [hf] at h
+    have hm : ¬ MarkHead s.loops.specs e := not_markHead (by rw [hf]; rfl)
     split at h
-    · obtain ⟨rfl, rfl⟩ := run_pure.mp h; exact .none (.refl hs)
+    · exact none hm h
     rename_i hp
     simp only [Bool.not_eq_true] at hp
-    -- the definition as it is stored
-    have plain : ∀ {s₁ s' : CState}, LStep (.verified lim) eager env s s₁ →
-        unfoldDefinitionI (mkFEnv env) e s₁ = .ok (o, s') → ContOK lim eager env e o s s' := by
-      intro s₁ s' hst₁ h
-      obtain ⟨hf', hr⟩ := run_spec (unfoldDefinitionC_spec hst₁.ok.tables e) h
-      have hst := hst₁.trans (.of_fill hst₁.ok hf')
-      refine ⟨hst, fun r hr' => ?_⟩
+    obtain ⟨hf', hr⟩ := run_spec (unfoldDefinitionC_spec hs.tables e) h
+    have hst : LStep (.verified lim) eager env s s' := .of_fill hs hf'
+    have key : ∀ r, o = some r → SpecOK s'.loops.specs r 0 ∧
+        OpenStep (.verified lim) eager env s.loops.natVar AnyArgs (unspec s.loops.specs e)
+          (unspec s'.loops.specs r) := fun r hr' => by
       rw [hr'] at hr
       obtain ⟨hu, hok⟩ := unfoldDefinition_unspec henv (he.ok.grow hst.le) hr.symm
       refine ⟨hok, ?_⟩
       rw [unspec_grow hst.le he.ok] at hu
       obtain ⟨n', us', cv, v, hint, hf', hn⟩ := unfoldDefinition_head hr.symm
       rw [hf] at hf'; injection hf' with h₁ _; subst h₁
-      exact .delta henv hu (noLit henv hE hf hn he.ok hs.loops.outs he.ws hp hnat)
-    replace h := run_get_bind.mp h
-    split at h
-    rotate_left
-    · exact plain (.refl hs) h
-    simp only [mkFEnv_find?] at h
-    cases hn : env.find? n with
-    | none => simp only [hn] at h; obtain ⟨rfl, rfl⟩ := run_pure.mp h; exact .none (.refl hs)
-    | some ci =>
-    cases ci with
-    | defnInfo cv v₀ hint =>
-      simp only [hn] at h
-      split at h
-      rotate_left
-      · obtain ⟨rfl, rfl⟩ := run_pure.mp h; exact .none (.refl hs)
-      rename_i hl
-      obtain ⟨v, s₁, h₁, h⟩ := run_bind.mp h
-      obtain ⟨hf₁, rfl⟩ := run_spec (constValAtM_spec_of_find hs.tables hn) h₁
-      have hst₁ : LStep (.verified lim) eager env s s₁ := .of_fill hs hf₁
-      replace h := run_pure_bind.mp h
-      split at h
-      rotate_left
-      · exact plain hst₁ h
-      rename_i hk
-      obtain ⟨b, s₂, h₂, h⟩ := run_bind.mp h
-      obtain ⟨rfl, rfl⟩ := run_pure.mp h
-      obtain ⟨hst₂, cv', v₁, hint', w, hn', rfl, hwok, hle⟩ := hotValue_run henv il hst₁.ok (hst₁.hot hh) hn h₂
-      rw [hn] at hn'
-      obtain ⟨rfl, rfl, rfl⟩ : cv' = cv ∧ v₁ = v₀ ∧ hint' = hint := by
-        injection Option.some.inj hn' with h₁ h₂ h₃; exact ⟨h₁.symm, h₂.symm, h₃.symm⟩
-      have hst := hst₁.trans hst₂
-      obtain ⟨hcl, hws⟩ := constVal_closed henv hn us
-      generalize hv : v₁.instantiateLevelParams cv'.levelParams us = v at *
-      rw [lamBody_withLamBody]
-      have hargs := (he.ok.head (by rw [hf]; rfl)).2
-      rw [instRevRangeAt_eq (fun ho a ha => by
-          rw [getAppArgsArr_toList] at ha
-          have := isOpen_false.mp ho
-          rw [← mkAppN_getApp e, bounded_mkAppN_iff] at this
-          exact this.2 a (List.mem_of_mem_take ha)), mkAppRange_size, getAppArgsArr_toList]
-      rw [getAppArgsArr_size] at hk hle
-      have hvok : ∀ x ∈ (e.getAppArgs.take (lamCount v)).reverse, SpecOK s₂.loops.specs x 0 := fun a ha =>
-        (hargs a (List.mem_of_mem_take (List.mem_reverse.mp ha))).grow hst.le
-      refine ⟨hst, ?_⟩
-      rintro r ⟨⟩
-      have hiok := SpecOK.instantiateLift hvok 0 hwok
-      refine ⟨SpecOK_mkAppN.mpr ⟨hiok.mono (Nat.zero_le _),
-        fun a ha => (hargs a (List.mem_of_mem_drop ha)).grow hst.le⟩, ?_⟩
-      rw [unspec_mkAppN hiok, unspec_instantiateLift hst.ok.loops.outs hvok 0 hwok, List.map_reverse,
-        unspec_map_grow hst.le fun a ha => hargs a (List.mem_of_mem_take ha),
-        unspec_map_grow hst.le fun a ha => hargs a (List.mem_of_mem_drop ha), List.map_take, List.map_drop]
-      have hu := unspec_const he.ok hf
-      have hud : unfoldDefinition env (unspec s.loops.specs e) =
-          some (mkAppN v (e.getAppArgs.map (unspec s.loops.specs))) := by
-        unfold unfoldDefinition
-        simp only [hu.1, hn, hl, ↓reduceIte, hu.2, hv]
-      refine (OpenStep.delta henv hud (noLit henv hE hf hn he.ok hs.loops.outs he.ws hp hnat)).trans_meets ?_
-      exact .betaInst (nv' := none) (hasLams_lamCount v) hle (by simpa using hk) hcl
-        (fun n _ => by simp) (fun _ _ _ _ _ _ _ h => nomatch h)
-    | _ => simp only [hn] at h; obtain ⟨rfl, rfl⟩ := run_pure.mp h; exact .none (.refl hs)
-  | _ => simp only [hf] at h; obtain ⟨rfl, rfl⟩ := run_pure.mp h; exact .none (.refl hs)
+      exact .delta henv hu (noLit henv hE hf hn he.ok hs.loops.outs he.ws hp fun h₁ h₂ => hnat h₁ h₂ hm)
+    exact ⟨hst, fun _ => hm, fun r h => (key r h).1, fun r h => (key r h).2.toLe, fun r h => .inl (key r h).2⟩
+  | fvar j ty =>
+    simp only [hf] at h
+    cases hn : specNum? (.fvar j ty) with
+    | none => simp only [hn] at h; exact none (not_markHead (by rw [hf]; exact hn)) h
+    | some i => simp only [hn] at h; exact unfoldMark_run il hs hh he (by rw [hf]; exact hn) h
+  | _ => simp only [hf] at h; exact none (not_markHead (by rw [hf]; rfl)) h
 
 end ConLeche.Cached

@@ -496,4 +496,127 @@ theorem markEntry_run (hE : LoopEnv env) {args rs : Array Expr} {k : Nat} {s s' 
   · obtain ⟨rfl, rfl⟩ := run_pure.mp h
     exact ⟨.refl hs, by rw [hel]; exact hok, by rw [hel, List.map_drop]⟩
 
+/-! ## How deep markers nest at the head
+
+A marker that fires may leave what it stands for as it is.  Its term, normalised, has no marker at the head, but
+its head can be a variable, and the marker's argument for that has one.  So the nesting gets smaller. -/
+
+/-- The nesting of markers at the head of the spine `e`, `ds` being the nestings of further arguments. -/
+@[expose] def markDepthL (S : Array SpecRec) : Expr → List Nat → Nat
+  | .app f a, ds => markDepthL S f (markDepthL S a [] :: ds)
+  | .fvar i ty, ds =>
+    match (specNum? (.fvar i ty)).bind (S[·]?) with
+    | some sr => if sr.mark.isSome then (ds.take sr.k).foldl max 0 + 1 else 0
+    | none => 0
+  | _, _ => 0
+
+/-- The nesting of markers at the head of `e`: `0` without one, else one more than the deepest of its arguments. -/
+abbrev markDepth (S : Array SpecRec) (e : Expr) : Nat := markDepthL S e []
+
+theorem markDepthL_mkAppN : ∀ (as : List Expr) (e : Expr) (ds : List Nat),
+    markDepthL S (mkAppN e as) ds = markDepthL S e (as.map (markDepth S) ++ ds)
+  | [], _, _ => rfl
+  | a :: as, e, ds => by rw [mkAppN, markDepthL_mkAppN as]; rfl
+
+/-- Further arguments do not count. -/
+theorem markDepthL_append : ∀ {e : Expr} {ds : List Nat}, SpecOK S e ds.length → ∀ es : List Nat,
+    markDepthL S e (ds ++ es) = markDepthL S e ds := by
+  intro e
+  induction e with
+  | app f a ihf _ => intro ds h es; exact ihf (ds := markDepthL S a [] :: ds) h.1 es
+  | fvar i ty =>
+    intro ds h es
+    simp only [markDepthL]
+    cases hj : specNum? (.fvar i ty) with
+    | none => rfl
+    | some j =>
+      obtain ⟨sr, hs, hn⟩ := h j hj
+      simp only [Option.bind_some, hs]
+      rw [List.take_append_of_le_length (Nat.le_trans sr.k_le_need hn)]
+  | _ => intro ds _ es; rfl
+
+theorem markDepth_mkAppN {e : Expr} (h : SpecOK S e 0) (as : List Expr) :
+    markDepth S (mkAppN e as) = markDepth S e := by
+  rw [markDepth, markDepthL_mkAppN, List.append_nil]
+  exact markDepthL_append (ds := []) h _
+
+theorem markDepthL_grow {S' : Array SpecRec} (hS : SpecsLe S S') : ∀ {e : Expr} {n : Nat}, SpecOK S e n →
+    ∀ ds : List Nat, markDepthL S' e ds = markDepthL S e ds := by
+  intro e
+  induction e with
+  | app f a ihf iha => intro n h ds; simp only [markDepthL, ihf h.1, iha h.2]
+  | fvar i ty =>
+    intro n h ds
+    simp only [markDepthL]
+    cases hj : specNum? (.fvar i ty) with
+    | none => rfl
+    | some j =>
+      obtain ⟨sr, hs, _⟩ := h j hj
+      simp only [Option.bind_some, hs, hS j sr hs]
+  | _ => intro n _ ds; rfl
+
+/-- Without a marker at the head it is zero. -/
+theorem markDepthL_zero : ∀ {e : Expr}, ¬ MarkHead S e → ∀ ds : List Nat, markDepthL S e ds = 0 := by
+  intro e
+  induction e with
+  | app f a ihf _ => intro h ds; exact ihf h _
+  | fvar i ty =>
+    intro h ds
+    simp only [markDepthL]
+    cases hj : specNum? (.fvar i ty) with
+    | none => rfl
+    | some j =>
+      cases hs : S[j]? with
+      | none => simp [hs]
+      | some sr =>
+        simp only [Option.bind_some, hs]
+        refine ite_eq_right fun hm => h ⟨j, sr, hj, hs, fun h => ?_⟩
+        rw [h] at hm; exact nomatch hm
+  | _ => intro _ ds; rfl
+
+theorem le_foldl_max_of_mem {l : List Nat} {x : Nat} (h : x ∈ l) : x ≤ l.foldl max 0 :=
+  (le_foldl_max id l 0).2 x h
+
+/-- At a marker, that of its parameters' values is smaller. -/
+theorem markDepth_param {i : Nat} {sr : SpecRec} {e : Expr} (hn : specNum? e.getAppFn = some i) (hi : S[i]? = some sr)
+    (hm : sr.mark ≠ none) : ∀ a ∈ e.getAppArgs.take sr.k, markDepth S a < markDepth S e := by
+  intro a ha
+  have he : markDepth S e = ((e.getAppArgs.map (markDepth S)).take sr.k).foldl max 0 + 1 := by
+    conv => lhs; rw [← mkAppN_getApp e]
+    rw [markDepth, markDepthL_mkAppN, List.append_nil]
+    cases hf : e.getAppFn with
+    | fvar k ty =>
+      rw [hf] at hn
+      simp only [markDepthL, hn, Option.bind_some, hi]
+      exact ite_eq_left (Option.isSome_iff_ne_none.mpr hm)
+    | _ => rw [hf] at hn; simp [specNum?] at hn
+  rw [he, ← List.map_take]
+  exact Nat.lt_succ_of_le (le_foldl_max_of_mem (List.mem_map.mpr ⟨a, ha, rfl⟩))
+
+/-- A body without a marker at its head, at values: as deep as the value at its head, if that is a variable. -/
+theorem markDepth_instantiateLift {vs : List Expr} {n : Nat} (hv : ∀ v ∈ vs, SpecOK S v 0)
+    (hd : ∀ v ∈ vs, markDepth S v < n) (h0 : 0 < n) {w : Expr} (hm : ¬ MarkHead S w) :
+    markDepth S (w.instantiateLift vs) < n := by
+  by_cases hb : ∃ j, w.getAppFn = .bvar j
+  · obtain ⟨j, hj⟩ := hb
+    have hwe : w = mkAppN (.bvar j) w.getAppArgs := by rw [← hj, mkAppN_getApp]
+    rw [hwe, instantiateLift_mkAppN]
+    have hok : SpecOK S ((Expr.bvar j).instantiateLift vs) 0 := SpecOK.instantiateLift hv 0 (by trivial)
+    rw [markDepth_mkAppN hok]
+    simp only [Expr.instantiateLift, Nat.not_lt_zero, ↓reduceIte, Nat.sub_zero]
+    split
+    · rename_i hl
+      rw [liftLooseBVars_amount_zero]
+      exact hd _ (List.getElem_mem hl)
+    · exact h0
+  · have hf := getAppFn_instantiateLift' (vs := vs) (c := 0) fun j hj => hb ⟨j, hj⟩
+    refine Nat.lt_of_le_of_lt (Nat.le_of_eq (markDepthL_zero (fun h => hm ?_) [])) h0
+    obtain ⟨i, sr, hn, hi, hmk⟩ := h
+    rw [hf] at hn
+    refine ⟨i, sr, ?_, hi, hmk⟩
+    cases hg : w.getAppFn with
+    | fvar k ty => rw [hg] at hn; exact hn
+    | bvar j => exact absurd ⟨j, hg⟩ hb
+    | _ => rw [hg] at hn; simp [Expr.instantiateLift, specNum?] at hn
+
 end ConLeche.Cached

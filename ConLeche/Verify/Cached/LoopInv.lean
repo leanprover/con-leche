@@ -16,8 +16,8 @@ public section
 term (`MarkWF`), and a stored rule or memo entry reduces as the term it was made from.
 
 A marker that fires may be no step of the pure `whnf`: what it stands for can be a head normal form already.
-So the invariant also says where a marker can be at the head of an answer or of a stored rule: only where the
-pure `whnf` has made a step (`MarkHead`).
+So the invariant also says where a marker can be at the head (`MarkHead`): of a stored rule never, of an answer
+only where the pure `whnf` has made a step.
 
 `rawFire` is the main lemma of the partial evaluation of loops: a redex of a specialised
 recursor reduces as its rule, normalised once, at the parameters and the fields.
@@ -335,11 +335,12 @@ arguments: λ-closed, and as the stored rule at the prefix. -/
     SpecOK S w 0 ∧ OpenLe cfg eager env (sr.natVar (mkFEnv env) rl) (ex ≤ ·)
       (rawRule S sr cv.levelParams rl) (unspec S w)
 
-/-- A stored rule of the marker for `body` with `k` parameters, for `ex` further arguments. -/
+/-- A stored rule of the marker for `body` with `k` parameters, for `ex` further arguments: no marker is at its
+head. -/
 @[expose] def MarkRuleOK (cfg : CoreConfig) (eager : Bool) (env : Env) (S : Array SpecRec) (k : Nat)
     (body : Expr) (ex : Nat) (b : Expr) : Prop :=
   ∃ w, b = closeLams k w ∧ SpecOK S w 0 ∧ OpenLe cfg eager env none (ex ≤ ·) (unspec S body) (unspec S w) ∧
-    (MarkHead S w → OpenProg cfg eager env none (ex ≤ ·) (unspec S body) (unspec S w))
+    ¬ MarkHead S w
 
 /-- **The invariant of the loops' state.** -/
 structure LoopOK (cfg : CoreConfig) (eager : Bool) (env : Env) (l : LoopState) : Prop where
@@ -446,8 +447,8 @@ theorem RuleOK.grow (hS : SpecsLe S S') {sr : SpecRec} (hsr : SpecWF env S sr) {
 theorem MarkRuleOK.grow (hS : SpecsLe S S') {k : Nat} {body : Expr} (hb : SpecOK S body 0) {ex : Nat} {b : Expr}
     (h : MarkRuleOK cfg eager env S k body ex b) : MarkRuleOK cfg eager env S' k body ex b := by
   obtain ⟨w, h₁, h₂, h₃, h₄⟩ := h
-  exact ⟨w, h₁, h₂.grow hS, by rw [unspec_grow hS hb, unspec_grow hS h₂]; exact h₃, fun hm => by
-    rw [unspec_grow hS hb, unspec_grow hS h₂]; exact h₄ (hm.of_grow hS h₂)⟩
+  exact ⟨w, h₁, h₂.grow hS, by rw [unspec_grow hS hb, unspec_grow hS h₂]; exact h₃,
+    fun hm => h₄ (hm.of_grow hS h₂)⟩
 
 /-- **One more specialised constant keeps the invariant.** -/
 theorem LoopOK.push {l : LoopState} (h : LoopOK cfg eager env l) (hE : LoopEnv env) {sr : SpecRec}

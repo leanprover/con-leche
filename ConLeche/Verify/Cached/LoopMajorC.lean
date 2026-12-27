@@ -1,6 +1,6 @@
 module
 
-public import ConLeche.Verify.Cached.LoopSpecialiseC
+public import ConLeche.Verify.Cached.LoopMarkC
 public import ConLeche.Verify.Cached.DiscC3
 import ConLeche.Verify.EnvGuards
 import ConLeche.Verify.Subst
@@ -86,7 +86,7 @@ theorem LRes.ltm {A : Nat → Prop} {e v : Expr} {s s' : CState} (h : LRes cfg e
 
 theorem LRes.refl {A : Nat → Prop} {e : Expr} {s : CState} (hs : CSOK cfg eager env s)
     (he : SpecOK s.loops.specs e 0) : LRes cfg eager env A e e s s :=
-  ⟨.refl hs, he, he, .refl _⟩
+  ⟨.refl hs, he, he, .refl _, fun _ => .inl rfl⟩
 
 /-- As `LRes`, with a step on the way. -/
 structure LProg (cfg : CoreConfig) (eager : Bool) (env : Env) (e v : Expr) (s s' : CState) : Prop where
@@ -97,7 +97,8 @@ theorem LProg.of {e v : Expr} {s s' : CState} (hst : LStep (.verified lim) eager
     (he : SpecOK s.loops.specs e 0) (hv : SpecOK s'.loops.specs v 0)
     (hle : OpenProg (.verified lim) eager env s.loops.natVar AnyArgs (unspec s.loops.specs e) (unspec s'.loops.specs v)) :
     LProg (.verified lim) eager env e v s s' :=
-  ⟨⟨hst, he.grow hst.le, hv, by rw [unspec_grow hst.le he]; exact hle.toLe⟩, hle⟩
+  ⟨⟨hst, he.grow hst.le, hv, by rw [unspec_grow hst.le he]; exact hle.toLe, fun _ => .inr (by
+    rw [unspec_grow hst.le he]; exact hle)⟩, hle⟩
 
 /-- **The hypothesis on the loop's entry points one level down.**  `whnfCore` also runs before a
 recursor is specialised, on closed terms alone, and does what it does outside the loop if none is.
@@ -115,7 +116,7 @@ structure LSim (lim : Nat) (eager : Bool) (env : Env) (r₀ : CoreFnsC) : Prop w
       (isOpen e = false ∨ isOpen v = false → FinalOK (.verified lim) eager env s'.loops.specs v)
   rule : ∀ {s s' : CState} {d : Nat} {e v : Expr}, CSOK (.verified lim) eager env s → Hot s →
     LTm s.loops.specs d e → r₀.whnfRule d e s = .ok (v, s') →
-    LRes (.verified lim) eager env AnyArgs e v s s'
+    LRes (.verified lim) eager env AnyArgs e v s s' ∧ ¬ MarkHead s'.loops.specs v
   keeps : ∀ S, KeepsC S r₀
 
 /-! ## Terms with a constant at the head -/
@@ -171,33 +172,62 @@ theorem MajorView.OK.unspec {e : Expr} {cj : Name} {usj : List Level} {cvj : Con
       (Cached.unspec S e).isNatSuccApp = e.isNatSuccApp :=
   ⟨isCtorApp_iff.mpr ⟨_, _, _, _, _, _, (unspec_const h hv.1).1, hv.2⟩, isNatSuccApp_unspec h hv.1⟩
 
+/-- … at a head that is no specialised constant. -/
+theorem isCtorApp_unspec_spine {e : Expr} (h : SpecOK S e 0) (hn : specNum? e.getAppFn = none) :
+    isCtorApp env (unspec S e) = isCtorApp env e := by
+  have hfn : (unspec S e).getAppFn = (unspec S e.getAppFn).getAppFn := by
+    conv => lhs; rw [unspec_spine h hn]
+    rw [getAppFn_mkAppN]
+  unfold isCtorApp
+  rw [hfn]
+  cases hf : e.getAppFn with
+  | app f a => exact absurd hf (getAppFn_ne_app e f a)
+  | fvar i ty =>
+    rw [hf] at hn
+    have : unspec S (.fvar i ty) = .fvar i ty := by simp [unspec, unspecL, hn, mkAppN]
+    rw [this]; rfl
+  | _ => rfl
+
+/-- The head of what stands behind a marker is no variable there either. -/
+theorem MarkWF.head {sr : SpecRec} {body : Expr} (h : MarkWF env S sr body) :
+    ∀ j, (unspec S body).getAppFn ≠ .bvar j := by
+  intro j
+  rw [unspec_spine h.ok h.noSpec, getAppFn_mkAppN]
+  have hn := h.noSpec
+  cases hf : body.getAppFn with
+  | app f a => exact absurd hf (getAppFn_ne_app body f a)
+  | bvar i => exact absurd hf (h.noVar i)
+  | fvar i ty => rw [hf] at hn; simp [unspec, unspecL, hn, mkAppN, getAppFn]
+  | _ => simp [unspec, unspecL, mkAppN, getAppFn]
+
 /-- A term of the loop is a constructor application where it stands for one. -/
 theorem isCtorApp_unspec {l : LoopState} (hl : LoopOK cfg eager env l) {e : Expr}
     (h : SpecOK l.specs e 0) : isCtorApp env (unspec l.specs e) = isCtorApp env e := by
   cases hn : specNum? e.getAppFn with
-  | none =>
-    have hfn : (unspec l.specs e).getAppFn = (unspec l.specs e.getAppFn).getAppFn := by
-      conv => lhs; rw [unspec_spine h hn]
-      rw [getAppFn_mkAppN]
-    unfold isCtorApp
-    rw [hfn]
-    cases hf : e.getAppFn with
-    | app f a => exact absurd hf (getAppFn_ne_app e f a)
-    | fvar i ty =>
-      rw [hf] at hn
-      have : unspec l.specs (.fvar i ty) = .fvar i ty := by simp [unspec, unspecL, hn, mkAppN]
-      rw [this]; rfl
-    | _ => rfl
+  | none => exact isCtorApp_unspec_spine h hn
   | some i =>
     obtain ⟨sr, hi, -, -⟩ := h.spine hn
-    have hw := hl.specs i sr hi
-    obtain ⟨cv, hc, -, -⟩ := hw.stored
     have h₁ : isCtorApp env e = false := by
       unfold isCtorApp
       split
       · rename_i c us hf; rw [hf] at hn; exact nomatch hn
       · rfl
-    rw [h₁, unspec_spec_spine hn hi, sr.term_eq]
+    rw [h₁, unspec_spec_spine hn hi]
+    cases hm : sr.mark with
+    | some body =>
+      have hw := hl.marks i sr body hi hm
+      have hc := (isCtorApp_unspec_spine hw.ok hw.noSpec).trans hw.noCtor
+      rw [hw.term]
+      unfold isCtorApp at hc ⊢
+      rw [getAppFn_mkAppN, getAppFn_instantiateLift' hw.head]
+      cases hf : (unspec l.specs body).getAppFn with
+      | bvar j => exact absurd hf (hw.head j)
+      | const c us => rw [hf] at hc; exact hc
+      | _ => rfl
+    | none =>
+    have hw := hl.specs i sr hi hm
+    obtain ⟨cv, hc, -, -⟩ := hw.stored
+    rw [sr.term_eq]
     unfold isCtorApp
     rw [getAppFn_mkAppN]
     split
