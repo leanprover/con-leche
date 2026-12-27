@@ -472,40 +472,20 @@ theorem isWhnfAnswer_good {w : Expr} (h : SpecOK S w 0) (ha : isWhnfAnswer (mkFE
       exact ha.2
     | _ => rfl
   refine ⟨hn, ?_⟩
-  have hargs : (unspec S w).getAppArgs = (unspec S w.getAppFn).getAppArgs ++ w.getAppArgs.map (unspec S) := by
-    conv => lhs; rw [unspec_spine h hn]
-    rw [getAppArgs_mkAppN]
   have hfn : (unspec S w).getAppFn = (unspec S w.getAppFn).getAppFn := by
     conv => lhs; rw [unspec_spine h hn]
     rw [getAppFn_mkAppN]
-  have hempty : w.getAppArgs.isEmpty = false → ∃ f a, w = .app f a := fun he => by
-    cases w with
-    | app f a => exact ⟨f, a, rfl⟩
-    | _ => simp [getAppArgs] at he
   simp only [isWhnfAnswer, Bool.and_eq_true] at ha
-  obtain ⟨ha₁, ha₂⟩ := ha
-  unfold goodAnswer appliedLit
-  rw [hargs, hfn]
+  have ha₂ := ha.2
+  unfold goodAnswer
+  rw [hfn]
   cases hf : w.getAppFn with
   | app f a => exact absurd hf (getAppFn_ne_app w f a)
-  | lit l =>
-    simp only [unspec, unspecL, mkAppN, getAppFn, getAppArgs, List.nil_append, Bool.and_true]
-    cases he : w.getAppArgs.isEmpty with
-    | true => simp [List.isEmpty_iff.mp he]
-    | false =>
-      obtain ⟨f, a, rfl⟩ := hempty he
-      simp [isAppliedLit, hf] at ha₁
+  | lit l => simp [unspec, unspecL, mkAppN, getAppFn]
   | const c us =>
     simp only [hf, mkFEnv_find?] at ha₂
-    simp only [unspec, unspecL, mkAppN, getAppFn, getAppArgs, List.nil_append, Bool.and_eq_true]
-    refine ⟨?_, ha₂⟩
-    cases he : w.getAppArgs.isEmpty with
-    | true => simp [List.isEmpty_iff.mp he]
-    | false =>
-      obtain ⟨f, a, rfl⟩ := hempty he
-      simp only [isAppliedLit, hf] at ha₁
-      simp only [Bool.not_eq_true'] at ha₁ ⊢
-      simp [ha₁]
+    simp only [unspec, unspecL, mkAppN, getAppFn]
+    exact ha₂
   | fvar i ty =>
     rw [hf] at hn
     have : unspec S (.fvar i ty) = .fvar i ty := by simp [unspec, unspecL, hn, mkAppN]
@@ -733,22 +713,11 @@ theorem isOpenCtor_succ {nv : Option Nat} {t : Expr} {σ : List Expr}
     rwa [liftLooseBVars_eq_self (looseBVarsBounded_le (hσ.closed _ (List.getElem_mem _)) (Nat.zero_le _))]
 
 theorem goodAnswer_ctor {e : Expr} {c : Name} {us : List Level} {cv : ConstantVal} {nP nF : Nat}
-    {T : Name} (hf : e.getAppFn = .const c us) (hc : env.find? c = some (.ctorInfo cv nP nF T))
-    (h : e.getAppArgs = [] ∨ (c == boolTrueName || c == boolFalseName) = false) :
+    {T : Name} (hf : e.getAppFn = .const c us) (hc : env.find? c = some (.ctorInfo cv nP nF T)) :
     goodAnswer env e = true := by
-  unfold goodAnswer appliedLit
+  unfold goodAnswer
   rw [hf]
-  simp only [hc, Bool.and_true, Bool.not_eq_true']
-  rcases h with h | h
-  · simp [h]
-  · rw [h, Bool.and_false]
-
-theorem isAppliedLit_const {e : Expr} {c : Name} {us : List Level} (hf : e.getAppFn = .const c us)
-    (h : isAppliedLit e = false) :
-    e.getAppArgs = [] ∨ (c == boolTrueName || c == boolFalseName) = false := by
-  cases e with
-  | app f a => right; simpa only [isAppliedLit, hf] using h
-  | _ => left; rfl
+  simp only [hc]
 
 /-- An open constructor application is its own preparation. -/
 theorem PrepLe.of_open_ctor {major : Expr} {cj : Name} {usj : List Level}
@@ -910,20 +879,14 @@ theorem PrepLe.of_open_whnf (hE : LoopEnv env) {M w : Expr} (hok : SpecOK S w 0)
         subst hxm
         have hcj : cj = natSuccName := by
           have := hu.1; rw [ht] at this; injection this with h _; exact h.symm
-        exact goodAnswer_ctor rfl (hcj ▸ hv.2) (.inr (by decide))
+        exact goodAnswer_ctor rfl (hcj ▸ hv.2)
     · have hcσ := isCtorApp_instantiateLift (hv.unspec hok).1 σ
       have hidσ : litToCtorIfNat env ((unspec S w).instantiateLift σ) = (unspec S w).instantiateLift σ :=
         litToCtorIfNat_of_ctor hcσ
       have hnsσ : ((unspec S w).instantiateLift σ).isNatSuccApp = false := by
         rw [isNatSuccApp_instantiateLift hu.1, (hv.unspec hok).2]; simpa using hs
       refine ⟨_, whnf_ctor hE hcσ hnsσ, ?_, hidσ, natMajorToCtor_of_ctor hcσ⟩
-      · refine goodAnswer_ctor (getAppFn_instantiateLift hu.1 σ 0) hv.2 ?_
-        have hna : isAppliedLit w = false := by
-          unfold isOpenCtor at hO
-          rw [ite_eq_right hs] at hO; simpa using hO
-        rcases isAppliedLit_const hv.1 hna with h | h
-        · left; rw [getAppArgs_instantiateLift hu.1, hu.2, h]; rfl
-        · exact .inr h
+      · exact goodAnswer_ctor (getAppFn_instantiateLift hu.1 σ 0) hv.2
 
 /-- A view that the loop answers for a closed major premise. -/
 theorem viewOK_closed {P : Expr → Prop} {v : MajorView} (hOK : v.OK env)

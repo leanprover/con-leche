@@ -610,7 +610,7 @@ theorem OpenLe.projArg (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env)
     fun d σ hσ hw hb args _ _ => by
       simp only [WScoped] at hw
       simp only [looseBVarsBounded] at hb
-      exact Reach.projArg hμ hE (h.le d σ hσ hw hb [] (by simp [InstArgs]) rfl) sn i args⟩
+      exact (InPlace.proj hμ hE sn i args).reach (h.le d σ hσ hw hb [] (by simp [InstArgs]) rfl)⟩
 
 theorem OpenStep.projArg (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env) {t q : Expr}
     (h : OpenStep cfg eager env nv (· = 0) t q) (sn : Name) (i : Nat) :
@@ -620,7 +620,7 @@ theorem OpenStep.projArg (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv en
     fun d σ hσ hw hb args _ _ => by
       simp only [WScoped] at hw
       simp only [looseBVarsBounded] at hb
-      exact Strict.projArg hμ hE (h.le d σ hσ hw hb [] (by simp [InstArgs]) rfl) sn i args⟩
+      exact (InPlace.proj hμ hE sn i args).strict (h.le d σ hσ hw hb [] (by simp [InstArgs]) rfl)⟩
 
 theorem OpenMeets.projArg (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env) {t q : Expr}
     (h : OpenMeets cfg eager env nv (· = 0) t q) (sn : Name) (i : Nat) :
@@ -630,7 +630,26 @@ theorem OpenMeets.projArg (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv e
     fun d σ hσ hw hb args _ _ => by
       simp only [WScoped] at hw
       simp only [looseBVarsBounded] at hb
-      exact Meets.projArg hμ hE (h.le d σ hσ hw hb [] (by simp [InstArgs]) rfl) sn i args⟩
+      exact (InPlace.proj hμ hE sn i args).meets (h.le d σ hσ hw hb [] (by simp [InstArgs]) rfl)⟩
+
+theorem MajorAt.instantiateLift {f : Expr} (hf : MajorAt env f) (σ : List Expr) :
+    MajorAt env (f.instantiateLift σ) := by
+  obtain ⟨c, us, cv, mI, rP, rules, hfn, hc, hl, h⟩ := hf
+  exact ⟨c, us, cv, mI, rP, rules, getAppFn_instantiateLift hfn σ 0, hc, by
+    rw [getAppArgs_instantiateLift hfn, List.length_map, hl], h⟩
+
+/-- **A major premise.** -/
+theorem OpenLe.majorArg (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env) {f t q : Expr}
+    (hf : MajorAt env f) (h : OpenLe cfg eager env nv (· = 0) t q) :
+    OpenLe cfg eager env nv A (.app f t) (.app f q) :=
+  ⟨fun d hw => by simp only [WScoped] at hw ⊢; exact ⟨hw.1, h.ws d hw.2⟩,
+    fun k hb => by
+      simp only [looseBVarsBounded, Bool.and_eq_true] at hb ⊢; exact ⟨hb.1, h.bd k hb.2⟩,
+    fun d σ hσ hw hb args _ _ => by
+      simp only [WScoped] at hw
+      simp only [looseBVarsBounded, Bool.and_eq_true] at hb
+      exact (InPlace.major hμ hE (hf.instantiateLift σ) args).reach
+        (h.le d σ hσ hw.2 hb.2 [] (by simp [InstArgs]) rfl)⟩
 
 theorem isNatSuccApp_instantiateLift {e : Expr} {k : Name} {us : List Level}
     (h : e.getAppFn = .const k us) (σ : List Expr) :

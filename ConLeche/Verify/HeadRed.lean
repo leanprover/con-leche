@@ -14,7 +14,8 @@ What `whnf` does with a term, one step at a time (`Step`).  β at the head of th
 (`Adm`): a loop writes a fired rule as the λ-closed body at its values, which is no reduct of the redex,
 but its contraction is.  All other steps (`WRed`) are ζ, ι and the projections at the head of the spine
 (`HeadRed`, whatever the arguments after it), δ and the operations on literals of the whole term.  A
-projection's scrutinee may be reduced in place, which `whnf` does not do and its loops do.
+projection's scrutinee may be reduced in place, and so may a major premise that the recursor head-normalises
+first (`MajorAt`); `whnf` does neither, its loops do.
 
 * `Meets t q`: `t` reduces as `q` does, up to β steps from `q`.  Then `t` has `q`'s good answers
   (`Meets.whnfLe`), and `q` stops where `t` does (`Stops.meets`).
@@ -40,6 +41,8 @@ inductive HeadRed (cfg : CoreConfig) (eager : Bool) (env : Env) (d : Nat) : Expr
       (hr : reduceProjCore cfg env sn i c = some m) : HeadRed cfg eager env d (.proj sn i pe) m
   | projArg (hE : LoopEnv env) (sn : Name) (i : Nat) {pe pe' : Expr} (h : WRed cfg eager env d pe pe') :
       HeadRed cfg eager env d (.proj sn i pe) (.proj sn i pe')
+  | majorArg (hE : LoopEnv env) {f : Expr} (hf : MajorAt env f) {pe pe' : Expr}
+      (h : WRed cfg eager env d pe pe') : HeadRed cfg eager env d (.app f pe) (.app f pe')
   | app {f f' : Expr} (h : HeadRed cfg eager env d f f') (a : Expr) :
       HeadRed cfg eager env d (.app f a) (.app f' a)
 
@@ -53,7 +56,8 @@ inductive WRed (cfg : CoreConfig) (eager : Bool) (env : Env) (d : Nat) : Expr �
 
 end
 
-/-- One β step at the head, through projections.  `hw`: what the projection fires with is not lost. -/
+/-- One β step at the head, through projections and major premises.  `hw`: what the projection fires with,
+or the ι step's reduct, is not lost. -/
 inductive Adm (cfg : CoreConfig) (eager : Bool) (env : Env) (d : Nat) : Expr → Expr → Prop
   | beta (ty b a : Expr) : Adm cfg eager env d (.app (.lam ty b) a) (b.instantiate1 a)
   | app {f f' : Expr} (h : Adm cfg eager env d f f') (a : Expr) :
@@ -62,6 +66,11 @@ inductive Adm (cfg : CoreConfig) (eager : Bool) (env : Env) (d : Nat) : Expr →
       (hw : ∀ c m, whnf cfg eager env d pe = .ok c → reduceProjCore cfg env sn i c = some m →
         whnf cfg eager env d pe' = .ok c) :
       Adm cfg eager env d (.proj sn i pe) (.proj sn i pe')
+  | majorArg (hE : LoopEnv env) {f : Expr} (hf : MajorAt env f) {pe pe' : Expr}
+      (h : Adm cfg eager env d pe pe')
+      (hw : ∀ r, iotaRec cfg (pureFns cfg eager env) env d (.app f pe) = .ok (some r) →
+        iotaRec cfg (pureFns cfg eager env) env d (.app f pe') = .ok (some r)) :
+      Adm cfg eager env d (.app f pe) (.app f pe')
 
 /-- Any number of them. -/
 inductive Adms (cfg : CoreConfig) (eager : Bool) (env : Env) (d : Nat) : Expr → Expr → Prop
@@ -151,8 +160,9 @@ theorem HeadRed.whnfLe (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env)
       obtain ⟨c, us, cv, mI, rP, isK, rules, hf, hc, hl⟩ := iotaRec_redex h
       exact .of_core_eq (whnfCore_iota hf hc hl h)
   | .proj h hr => .of_core_eq (by rw [whnfCore_proj, h, ok_bind, hr])
-  | .projArg _ sn i h => .projArg hμ hE (WRed.whnfLe hμ hE h) sn i
+  | .projArg _ sn i h => .projArg hμ (WRed.whnfLe hμ hE h) sn i
   | .app h a => (HeadRed.whnfLe hμ hE h).app [a]
+  | .majorArg _ hf h => .majorArg hE hf (WRed.whnfLe hμ hE h)
 
 theorem WRed.whnfLe (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env) {e e' : Expr} :
     WRed cfg eager env d e e' → WhnfLe₀ cfg eager env d e e'
@@ -169,7 +179,8 @@ theorem Adm.whnfLe (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env) {e 
   | beta ty b a => exact .of_core_eq (by
       rw [whnfCore_unfold (e := .app (.lam ty b) a), whnfCoreBody_app, whnfCore_def, whnfCore_lam]; rfl)
   | app _ a ih => exact ih.app [a]
-  | projArg _ _ _ ih => exact .projArg hμ hE ih.zero _ _
+  | projArg _ _ _ ih => exact .projArg hμ ih.zero _ _
+  | majorArg _ hf _ _ ih => exact .majorArg hE hf ih.zero
 
 /-- The other way round, a β step takes nothing away. -/
 theorem Adm.whnfGe (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env) {e e' : Expr}
@@ -178,7 +189,8 @@ theorem Adm.whnfGe (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env) {e 
   | beta ty b a => exact .of_core_eq (by
       rw [whnfCore_unfold (e := .app (.lam ty b) a), whnfCoreBody_app, whnfCore_def, whnfCore_lam]; rfl)
   | app _ a ih => exact ih.app [a]
-  | projArg _ _ _ ih => exact .projArg hμ hE ih.zero _ _
+  | projArg _ _ _ ih => exact .projArg hμ ih.zero _ _
+  | majorArg _ hf _ _ ih => exact .majorArg hE hf ih.zero
 
 /-- **Backwards**: a good answer of a reduct is the term's. -/
 theorem WReds.whnfLe (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env) {e e' : Expr}
@@ -187,6 +199,13 @@ theorem WReds.whnfLe (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env) {
   | refl => exact .refl _
   | step h _ ih =>
     exact (h.elim (fun h => (h.whnfLe hμ hE).zero) fun h => h.whnfLe hμ hE).trans ih
+
+/-- β steps take nothing away. -/
+theorem Adms.whnfGe (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env) {e e' : Expr}
+    (h : Adms cfg eager env d e e') : WhnfLe₀ cfg eager env d e' e := by
+  induction h with
+  | refl => exact .refl _
+  | step h _ ih => exact ih.trans (h.whnfGe hμ hE).zero
 
 /-! ## β at the head -/
 
@@ -212,12 +231,66 @@ theorem Adms.reds {e e' : Expr} (h : Adms cfg eager env d e e') : WReds cfg eage
   | refl => exact .refl _
   | step h _ ih => exact .step (.inl h) ih
 
-/-- The head of what has such a step is no constant. -/
-theorem Adm.head {e e' : Expr} (h : Adm cfg eager env d e e') : ∀ c us, e.getAppFn ≠ .const c us := by
+/-- What has such a step is headed by a constant only where it is stuck on a major premise. -/
+theorem Adm.head_const {e e' : Expr} (h : Adm cfg eager env d e e') : ∀ {c us}, e.getAppFn = .const c us →
+    LoopEnv env ∧ ∃ cv mI rP rules, env.find? c = some (.recInfo cv mI rP false rules) ∧
+      mI < e.getAppArgs.length := by
   induction h with
-  | beta => exact fun _ _ h => nomatch h
-  | app _ _ ih => exact ih
-  | projArg => exact fun _ _ h => nomatch h
+  | beta => exact fun h => nomatch h
+  | app _ _ ih =>
+    intro c us hf
+    obtain ⟨hE, cv, mI, rP, rules, hc, hl⟩ := ih hf
+    exact ⟨hE, cv, mI, rP, rules, hc, by simp [getAppArgs]; omega⟩
+  | projArg => exact fun h => nomatch h
+  | majorArg hE hf =>
+    intro c us hf'
+    obtain ⟨c', us', cv, mI, rP, rules, hfn, hc, hl, _⟩ := hf
+    simp only [getAppFn, hfn] at hf'
+    injection hf' with h₁ _
+    subst h₁
+    exact ⟨hE, cv, mI, rP, rules, hc, by simp [getAppArgs, hl]⟩
+
+/-- It keeps such a head. -/
+theorem Adm.keeps_head {e e' : Expr} (h : Adm cfg eager env d e e') : ∀ {c us}, e.getAppFn = .const c us →
+    e'.getAppFn = e.getAppFn := by
+  induction h with
+  | beta => exact fun h => nomatch h
+  | app _ _ ih => exact fun h => ih h
+  | projArg => exact fun h => nomatch h
+  | majorArg => exact fun _ => rfl
+
+/-- Before its major premise a recursor has no such step. -/
+theorem MajorAt.noAdm {f g : Expr} (hf : MajorAt env f) : ¬ Adm cfg eager env d f g := fun h => by
+  obtain ⟨c, us, cv, mI, rP, rules, hfn, hc, hl, _⟩ := hf
+  obtain ⟨-, _, _, _, _, hc', hl'⟩ := h.head_const hfn
+  rw [hc] at hc'
+  injection Option.some.inj hc' with _ h₂
+  omega
+
+/-- What has such a step is no operation on literals. -/
+theorem Adm.head_op {e e' : Expr} (h : Adm cfg eager env d e e') : ∀ c us, e.getAppFn = .const c us →
+    c ∉ litOpNames ∧ c ≠ natSuccName := fun c us hf => by
+  obtain ⟨hE, _, _, _, _, hc, -⟩ := h.head_const hf
+  refine ⟨fun hm => ?_, ?_⟩
+  · obtain ⟨_, _, _, h⟩ := hE.ops c hm _ hc; exact nomatch h
+  · rintro rfl
+    obtain ⟨_, _, _, _, h⟩ := hE.succ _ hc; exact nomatch h
+
+/-- Nor does it unfold. -/
+theorem Adm.no_delta {e e' z : Expr} (h : Adm cfg eager env d e e') : unfoldDefinition env e ≠ some z := fun hz => by
+  obtain ⟨k, us, _, _, _, hf, hk⟩ := unfoldDefinition_head hz
+  obtain ⟨-, _, _, _, _, hc, -⟩ := h.head_const hf
+  rw [hc] at hk; exact nomatch hk
+
+/-- Where a function has such a step, one more argument makes no ι-redex. -/
+theorem Adm.iota_none {r : CoreFns} {f f' : Expr} (h : Adm cfg eager env d f f') (a : Expr) :
+    iotaRec cfg r env d (.app f a) = .ok none :=
+  iotaRec_none fun c us cv mI rP isK rules hf hc => by
+    obtain ⟨-, _, _, _, _, hc', hl⟩ := h.head_const hf
+    rw [hc] at hc'
+    injection Option.some.inj hc' with _ h₂
+    simp only [getAppArgs, List.length_append, List.length_singleton]
+    omega
 
 theorem Adm.det {e e₁ : Expr} (h : Adm cfg eager env d e e₁) :
     ∀ {e₂ : Expr}, Adm cfg eager env d e e₂ → e₁ = e₂ := by
@@ -227,15 +300,23 @@ theorem Adm.det {e e₁ : Expr} (h : Adm cfg eager env d e e₁) :
     cases h with
     | beta => rfl
     | app h => cases h
+    | majorArg _ hf => exact absurd rfl (hf.noLam _ _)
   | app h _ ih =>
     intro e₂ h'
     cases h' with
     | beta => cases h
     | app h' => rw [ih h']
+    | majorArg _ hf => exact absurd h hf.noAdm
   | projArg _ _ _ ih =>
     intro e₂ h'
     cases h' with
     | projArg _ h' => rw [ih h']
+  | majorArg _ hf _ _ ih =>
+    intro e₂ h'
+    cases h' with
+    | beta => exact absurd rfl (hf.noLam _ _)
+    | app h' => exact absurd h' hf.noAdm
+    | majorArg _ _ h' => rw [ih h']
 
 /-- Of two terms on one chain, one is before the other. -/
 theorem Adms.total {e x : Expr} (h : Adms cfg eager env d e x) :
@@ -253,11 +334,83 @@ theorem Adm.headRed {e e' z : Expr} (h : Adm cfg eager env d e e') (hz : WRed cf
     HeadRed cfg eager env d e z := by
   cases hz with
   | head hz => exact hz
-  | delta hz => obtain ⟨k, us, _, _, _, hf, _⟩ := unfoldDefinition_head hz; exact absurd hf (h.head k us)
-  | nat _ hz =>
-    by_cases hc : ∀ c us, e.getAppFn = .const c us → c ∉ litOpNames ∧ c ≠ natSuccName
-    · rw [reduceNat_none_of_head hc] at hz; exact nomatch hz
-    · exact absurd (fun c us hf => absurd hf (h.head c us)) hc
+  | delta hz => exact absurd hz h.no_delta
+  | nat _ hz => rw [reduceNat_none_of_head h.head_op] at hz; exact nomatch hz
+
+/-- A step at the head of a constant's spine is a recursor's, with its major premise. -/
+theorem HeadRed.head_rec {c : Name} {us : List Level} : ∀ {t z : Expr}, HeadRed cfg eager env d t z →
+    t.getAppFn = .const c us → ∃ cv mI rP isK rules, env.find? c = some (.recInfo cv mI rP isK rules) ∧
+      mI < t.getAppArgs.length := by
+  intro t
+  induction t with
+  | app f a ihf _ =>
+    intro z hz hf
+    cases hz with
+    | iota h =>
+      obtain ⟨c', us', cv', mI', rP', isK', rules', hf', hc', hl'⟩ := iotaRec_redex h
+      rw [hf] at hf'; injection hf' with h₁ _
+      exact ⟨_, _, _, _, _, h₁ ▸ hc', by omega⟩
+    | app h =>
+      obtain ⟨cv, mI, rP, isK, rules, hc, hl⟩ := ihf h hf
+      exact ⟨_, _, _, _, _, hc, by simp only [getAppArgs, List.length_append, List.length_singleton]; omega⟩
+    | majorArg _ hf' =>
+      obtain ⟨c', us', cv', mI', rP', rules', hfn', hc', hl', _⟩ := hf'
+      simp only [getAppFn, hfn'] at hf; injection hf with h₁ _
+      exact ⟨_, _, _, _, _, h₁ ▸ hc', by simp [getAppArgs, hl']⟩
+  | const k vs =>
+    intro z hz hf
+    cases hz with
+    | iota h => obtain ⟨_, _, _, _, _, _, _, _, _, h⟩ := iotaRec_redex h; simp [getAppArgs] at h
+  | _ => intro z _ hf; exact nomatch hf
+
+/-- Before its major premise a recursor has no step at all. -/
+theorem MajorAt.noHead {f g : Expr} (hf : MajorAt env f) : ¬ HeadRed cfg eager env d f g := fun h => by
+  obtain ⟨c, us, cv, mI, rP, rules, hfn, hc, hl, _⟩ := hf
+  obtain ⟨_, _, _, _, _, hc', hl'⟩ := h.head_rec hfn
+  rw [hc] at hc'
+  injection Option.some.inj hc' with _ h₂
+  omega
+
+/-- The recursor of a longer spine is not before its major premise again. -/
+theorem MajorAt.not_longer {f pe : Expr} (hf : MajorAt env f) (as : List Expr) :
+    ¬ MajorAt env (Expr.mkAppN (.app f pe) as) := fun h => by
+  obtain ⟨c, us, cv, mI, rP, rules, hfn, hc, hl, _⟩ := hf
+  obtain ⟨c', us', cv', mI', rP', rules', hfn', hc', hl', _⟩ := h
+  rw [getAppFn_mkAppN] at hfn'
+  simp only [getAppFn, hfn] at hfn'
+  injection hfn' with h₁ _
+  rw [← h₁, hc] at hc'
+  injection Option.some.inj hc' with _ h₂
+  rw [getAppArgs_mkAppN] at hl'
+  simp only [getAppArgs, List.length_append, List.length_singleton] at hl'
+  omega
+
+/-- No ι step at a spine that is still short of its major premise. -/
+theorem MajorAt.iota_none {r : CoreFns} {p : Expr} {as : List Expr} (h : MajorAt env (Expr.mkAppN p as)) :
+    iotaRec cfg r env d p = .ok none := iotaRec_none fun c us cv mI rP isK rules hp hc => by
+  obtain ⟨c', us', cv', mI', rP', rules', hfn', hc', hl', _⟩ := h
+  rw [getAppFn_mkAppN, hp] at hfn'
+  injection hfn' with h₁ _
+  rw [← h₁, hc] at hc'
+  injection Option.some.inj hc' with _ h₂
+  rw [getAppArgs_mkAppN, List.length_append] at hl'
+  omega
+
+/-- A spine that is a recursor's, short of its major premise, is headed by a constant. -/
+theorem MajorAt.head {p : Expr} {as : List Expr} (h : MajorAt env (Expr.mkAppN p as)) :
+    ∃ c us, p.getAppFn = .const c us := by
+  obtain ⟨c', us', _, _, _, _, hfn', _⟩ := h
+  rw [getAppFn_mkAppN] at hfn'; exact ⟨_, _, hfn'⟩
+
+/-- Such a step is at a major premise, or at no ι-redex. -/
+theorem Adm.at_major {p p' : Expr} (h : Adm cfg eager env d p p') :
+    (∃ f pe pe', p = .app f pe ∧ p' = .app f pe' ∧ LoopEnv env ∧ MajorAt env f ∧ Adm cfg eager env d pe pe') ∨
+      ∀ r, iotaRec cfg r env d p = .ok none := by
+  cases h with
+  | beta => exact .inr fun _ => iotaRec_none_of_head fun c us hp => by simp [getAppFn] at hp
+  | app h a => exact .inr fun _ => h.iota_none a
+  | projArg => exact .inr fun _ => iotaRec_none_of_head fun c us hp => by simp [getAppFn] at hp
+  | majorArg hE hf h => exact .inl ⟨_, _, _, rfl, rfl, hE, hf, h⟩
 
 /-- **Any other step can wait** for a β step at the head. -/
 theorem Adm.commute {e e' : Expr} (h : Adm cfg eager env d e e') :
@@ -270,17 +423,25 @@ theorem Adm.commute {e e' : Expr} (h : Adm cfg eager env d e e') :
     | app h =>
       cases h with
       | iota h => rw [iotaRec_none_of_head fun c us hp => by simp [getAppFn] at hp] at h; exact nomatch h
+    | majorArg _ hf => exact absurd rfl (hf.noLam _ _)
   | @app f f' h a ih =>
     intro z hz
     cases (h.app a).headRed hz with
-    | iota hi => rw [iotaRec_none_of_head (h.app a).head] at hi; exact nomatch hi
+    | iota hi => rw [h.iota_none] at hi; exact nomatch hi
     | app hf => exact .app (ih (.head hf)) a
+    | majorArg _ hf => exact absurd h hf.noAdm
   | @projArg hE sn i pe pe' h hw ih =>
     intro z hz
     cases (Adm.projArg hE h hw).headRed hz with
     | iota h => rw [iotaRec_none_of_head fun c us hp => by simp [getAppFn] at hp] at h; exact nomatch h
     | proj hc hr => exact .proj (hw _ _ hc hr) hr
     | projArg _ _ _ hs => exact .projArg hE _ _ (.head (ih hs))
+  | @majorArg hE f hf pe pe' h hw ih =>
+    intro z hz
+    cases (Adm.majorArg hE hf h hw).headRed hz with
+    | iota h => exact .iota (hw _ h)
+    | app h => exact absurd h hf.noHead
+    | majorArg _ _ hs => exact .majorArg hE hf (.head (ih hs))
 
 theorem Adms.commute {e x z : Expr} (h : Adms cfg eager env d e x) (hz : WRed cfg eager env d e z) :
     WRed cfg eager env d x z := by
@@ -452,51 +613,53 @@ theorem Meets.whnfLe (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env) {
 theorem Reach.whnfLe (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env) {t q : Expr}
     (h : Reach cfg eager env d t q) : WhnfLe₀ cfg eager env d t q := h.meets.whnfLe hμ hE
 
-/-! ### A projection's scrutinee -/
+/-! ### A projection's scrutinee, a recursor's major premise -/
 
-theorem Adms.projArg (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env) {q x : Expr}
-    (h : Adms cfg eager env d q x) (sn : Name) (i : Nat) (args : List Expr) :
-    Adms cfg eager env d (Expr.mkAppN (.proj sn i q) args) (Expr.mkAppN (.proj sn i x) args) := by
+/-- **`C` is a place whose term is reduced**: a step of a term is one of `C` of it. -/
+structure InPlace (cfg : CoreConfig) (eager : Bool) (env : Env) (d : Nat) (C : Expr → Expr) : Prop where
+  adm : ∀ {t q}, Adm cfg eager env d t q → Adm cfg eager env d (C t) (C q)
+  red : ∀ {t q}, WRed cfg eager env d t q → WRed cfg eager env d (C t) (C q)
+
+theorem InPlace.proj (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env) (sn : Name) (i : Nat)
+    (args : List Expr) : InPlace cfg eager env d fun t => Expr.mkAppN (.proj sn i t) args :=
+  ⟨fun h => (Adm.projArg hE h fun c _ hc hr =>
+      (h.whnfGe hμ hE).zero c hc (reduceProjCore_good hμ hr)).mkAppN args,
+    fun h => .head ((HeadRed.projArg hE sn i h).mkAppN args)⟩
+
+theorem InPlace.major (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env) {f : Expr} (hf : MajorAt env f)
+    (args : List Expr) : InPlace cfg eager env d fun t => Expr.mkAppN (.app f t) args :=
+  ⟨fun h => (Adm.majorArg hE hf h fun _ hi => iotaRec_major hE hf (h.whnfGe hμ hE).zero hi).mkAppN args,
+    fun h => .head ((HeadRed.majorArg hE hf h).mkAppN args)⟩
+
+variable {C : Expr → Expr}
+
+theorem InPlace.adms (hC : InPlace cfg eager env d C) {q x : Expr} (h : Adms cfg eager env d q x) :
+    Adms cfg eager env d (C q) (C x) := by
   induction h with
   | refl => exact .refl _
-  | step h _ ih =>
-    exact .step ((Adm.projArg hE h fun c m hc hr =>
-      (h.whnfGe hμ hE).zero c hc (reduceProjCore_good hμ hE hr)).mkAppN args) ih
+  | step h _ ih => exact .step (hC.adm h) ih
 
-theorem WRed.projArg (hE : LoopEnv env) {t q : Expr} (h : WRed cfg eager env d t q) (sn : Name) (i : Nat)
-    (args : List Expr) :
-    WRed cfg eager env d (Expr.mkAppN (.proj sn i t) args) (Expr.mkAppN (.proj sn i q) args) :=
-  .head ((HeadRed.projArg hE sn i h).mkAppN args)
-
-theorem WReds.projArg (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env) {t q : Expr}
-    (h : WReds cfg eager env d t q) (sn : Name) (i : Nat) (args : List Expr) :
-    WReds cfg eager env d (Expr.mkAppN (.proj sn i t) args) (Expr.mkAppN (.proj sn i q) args) := by
+theorem InPlace.reds (hC : InPlace cfg eager env d C) {t q : Expr} (h : WReds cfg eager env d t q) :
+    WReds cfg eager env d (C t) (C q) := by
   induction h with
   | refl => exact .refl _
-  | step h _ ih =>
-    rcases h with h | h
-    · exact (Adms.projArg hμ hE (.step h (.refl _)) sn i args).reds.trans ih
-    · exact .step (.inr (h.projArg hE sn i args)) ih
+  | step h _ ih => exact .step (h.imp hC.adm hC.red) ih
 
-theorem Meets.projArg (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env) {t q : Expr}
-    (h : Meets cfg eager env d t q) (sn : Name) (i : Nat) (args : List Expr) :
-    Meets cfg eager env d (Expr.mkAppN (.proj sn i t) args) (Expr.mkAppN (.proj sn i q) args) := by
+theorem InPlace.meets (hC : InPlace cfg eager env d C) {t q : Expr} (h : Meets cfg eager env d t q) :
+    Meets cfg eager env d (C t) (C q) := by
   obtain ⟨x, h, hx⟩ := h
-  exact ⟨_, h.projArg hμ hE sn i args, hx.projArg hμ hE sn i args⟩
+  exact ⟨_, hC.reds h, hC.adms hx⟩
 
-theorem Strict.projArg (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env) {t q : Expr}
-    (h : Strict cfg eager env d t q) (sn : Name) (i : Nat) (args : List Expr) :
-    Strict cfg eager env d (Expr.mkAppN (.proj sn i t) args) (Expr.mkAppN (.proj sn i q) args) := by
+theorem InPlace.strict (hC : InPlace cfg eager env d C) {t q : Expr} (h : Strict cfg eager env d t q) :
+    Strict cfg eager env d (C t) (C q) := by
   obtain ⟨y, y', x, h, hr, hs, hx⟩ := h
-  exact ⟨_, _, _, h.projArg hμ hE sn i args, hr.projArg hE sn i args, hs.projArg hμ hE sn i args,
-    hx.projArg hμ hE sn i args⟩
+  exact ⟨_, _, _, hC.adms h, hC.red hr, hC.reds hs, hC.adms hx⟩
 
-theorem Reach.projArg (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env) {t q : Expr}
-    (h : Reach cfg eager env d t q) (sn : Name) (i : Nat) (args : List Expr) :
-    Reach cfg eager env d (Expr.mkAppN (.proj sn i t) args) (Expr.mkAppN (.proj sn i q) args) := by
+theorem InPlace.reach (hC : InPlace cfg eager env d C) {t q : Expr} (h : Reach cfg eager env d t q) :
+    Reach cfg eager env d (C t) (C q) := by
   rcases Prog.cases_reach h with h | h
-  · exact .inr (.inl (h.projArg hμ hE sn i args))
-  · exact (h.projArg hμ hE sn i args).reach
+  · exact .inr (.inl (hC.strict h))
+  · exact (hC.adms h).reach
 
 /-! ## The runs of `whnfCore` and `whnf` are reductions -/
 
@@ -644,31 +807,38 @@ theorem HeadNF.iota {G : CoreFns} {v : Expr} (h : HeadNF cfg G env false d v) : 
 
 /-! ## The steps from a spine -/
 
-/-- A step from a spine is one of its function, or ι at a longer prefix. -/
+/-- A step from a spine is one of its function, ι at a longer prefix, or one of a major premise. -/
 theorem HeadRed.spine_inv : ∀ {as : List Expr} {f z : Expr}, HeadRed cfg eager env d (Expr.mkAppN f as) z →
     (∃ f', HeadRed cfg eager env d f f' ∧ z = Expr.mkAppN f' as) ∨
-    ∃ as₁ as₂ r, as₁ ≠ [] ∧ as = as₁ ++ as₂ ∧
+    (∃ as₁ as₂ r, as₁ ≠ [] ∧ as = as₁ ++ as₂ ∧
       iotaRec cfg (pureFns cfg eager env) env d (Expr.mkAppN f as₁) = .ok (some r) ∧
-      z = Expr.mkAppN r as₂
+      z = Expr.mkAppN r as₂) ∨
+    ∃ as₁, MajorAt env (Expr.mkAppN f as₁)
   | [], f, z, h => .inl ⟨z, h, rfl⟩
   | a :: as, f, z, h => by
-    rcases HeadRed.spine_inv (as := as) (f := .app f a) h with ⟨g, hg, rfl⟩ | ⟨as₁, as₂, r, _, rfl, hr, rfl⟩
+    rcases HeadRed.spine_inv (as := as) (f := .app f a) h with
+      ⟨g, hg, rfl⟩ | ⟨as₁, as₂, r, _, rfl, hr, rfl⟩ | ⟨as₁, h⟩
     · cases hg with
-      | iota h => exact .inr ⟨[a], as, _, by simp, rfl, h, rfl⟩
+      | iota h => exact .inr (.inl ⟨[a], as, _, by simp, rfl, h, rfl⟩)
       | app hf => exact .inl ⟨_, hf, rfl⟩
-    · exact .inr ⟨a :: as₁, as₂, r, by simp, rfl, hr, rfl⟩
+      | majorArg _ hf => exact .inr (.inr ⟨[], hf⟩)
+    · exact .inr (.inl ⟨a :: as₁, as₂, r, by simp, rfl, hr, rfl⟩)
+    · exact .inr (.inr ⟨a :: as₁, h⟩)
 
-/-- A β step from a spine is one of its function, or β at its first argument. -/
+/-- A β step from a spine is one of its function, β at its first argument, or one of a major premise. -/
 theorem Adm.spine_inv : ∀ {as : List Expr} {f z : Expr}, Adm cfg eager env d (Expr.mkAppN f as) z →
     (∃ f', Adm cfg eager env d f f' ∧ z = Expr.mkAppN f' as) ∨
-    ∃ ty b a rest, f = .lam ty b ∧ as = a :: rest ∧ z = Expr.mkAppN (b.instantiate1 a) rest
+    (∃ ty b a rest, f = .lam ty b ∧ as = a :: rest ∧ z = Expr.mkAppN (b.instantiate1 a) rest) ∨
+    ∃ as₁, MajorAt env (Expr.mkAppN f as₁)
   | [], f, z, h => .inl ⟨z, h, rfl⟩
   | a :: as, f, z, h => by
-    rcases Adm.spine_inv (as := as) (f := .app f a) h with ⟨g, hg, rfl⟩ | ⟨_, _, _, _, h, _⟩
+    rcases Adm.spine_inv (as := as) (f := .app f a) h with ⟨g, hg, rfl⟩ | ⟨_, _, _, _, h, _⟩ | ⟨as₁, h⟩
     · cases hg with
-      | beta ty b => exact .inr ⟨ty, b, a, as, rfl, rfl, rfl⟩
+      | beta ty b => exact .inr (.inl ⟨ty, b, a, as, rfl, rfl, rfl⟩)
       | app hf => exact .inl ⟨_, hf, rfl⟩
+      | majorArg _ hf => exact .inr (.inr ⟨[], hf⟩)
     · exact nomatch h
+    · exact .inr (.inr ⟨a :: as₁, h⟩)
 
 /-- What unfolds, and what is computed on literals, is headed by a constant. -/
 theorem reduceNat_head {r : CoreFns} {e v : Expr} (h : reduceNat cfg r env d e = .ok (some v)) :
@@ -684,12 +854,27 @@ theorem reduceNat_head {r : CoreFns} {e v : Expr} (h : reduceNat cfg r env d e =
 
 /-! ## Forwards: termination -/
 
-/-- The nested runs of `whnf` at `e` answer: at every prefix of the spine the ι step, for the whole
-term, where no ι step fires, the operation on literals, and at a projection a term that its scrutinee is
-a reduct of. -/
+/-- A constructor application, but of `Nat.succ` to one argument: `whnf`'s answer for itself, and a major
+premise that the specification does not head-normalise. -/
+@[expose] def Leaf (env : Env) (M : Expr) : Prop := isCtorApp env M = true ∧ M.isNatSuccApp = false
+
+/-- `e` is β steps from a constructor application. -/
+@[expose] def ToLeaf (cfg : CoreConfig) (eager : Bool) (env : Env) (d : Nat) (e : Expr) : Prop :=
+  ∃ m, Adms cfg eager env d e m ∧ Leaf env m
+
+/-- The specification prepares a major premise that `e` is a reduct of, where major premises are
+head-normalised first: a constructor application, or a term whose `whnf` it asks for. -/
+@[expose] def MajorAns (G : CoreFns) (cfg : CoreConfig) (eager : Bool) (env : Env) (d : Nat) (e : Expr) : Prop :=
+  ToLeaf cfg eager env d e ∨ ∃ pe₀ x y, G.whnf d pe₀ = .ok x ∧ natMajorToCtor cfg env x = .ok y ∧
+    Meets cfg eager env d pe₀ e
+
+/-- The nested runs of `whnf` at `e` answer: at every prefix of the spine the ι step, or the preparation of
+a term that the major premise is a reduct of; for the whole term, where no ι step fires, the operation on
+literals; and at a projection a term that its scrutinee is a reduct of. -/
 structure Local (G : CoreFns) (cfg : CoreConfig) (eager : Bool) (env : Env) (d : Nat) (e : Expr) :
     Prop where
-  iota : ∀ p as, e = Expr.mkAppN p as → ∃ o, iotaRec cfg G env d p = .ok o
+  iota : ∀ p as, e = Expr.mkAppN p as → (∃ o, iotaRec cfg G env d p = .ok o) ∨
+    ∃ f pe, p = .app f pe ∧ MajorAt env f ∧ MajorAns G cfg eager env d pe
   nat : (∀ p as, e = Expr.mkAppN p as → iotaRec cfg (pureFns cfg eager env) env d p = .ok none) →
     ∃ o, reduceNat cfg G env d e = .ok o
   proj : ∀ sn i pe as, e = Expr.mkAppN (.proj sn i pe) as →
@@ -721,7 +906,7 @@ theorem Stops.of_head {f : Expr} {as : List Expr} (hc : ∀ c us, (Expr.mkAppN f
     (h : ∀ z, HeadRed cfg eager env d (Expr.mkAppN f as) z → Stops G cfg eager env d z)
     (hβ : ∀ z, Adm cfg eager env d (Expr.mkAppN f as) z → Stops G cfg eager env d z) :
     Stops G cfg eager env d (Expr.mkAppN f as) := by
-  refine .intro ⟨fun p bs he => ⟨none, iotaRec_none_of_head fun c us hf => ?_⟩, fun _ => ⟨none, ?_⟩,
+  refine .intro ⟨fun p bs he => .inl ⟨none, iotaRec_none_of_head fun c us hf => ?_⟩, fun _ => ⟨none, ?_⟩,
     fun sn i pe bs he => ?_⟩ fun z hz => ?_
   · exact hc c us (by rw [he, getAppFn_mkAppN]; exact hf)
   · exact reduceNat_none_of_head fun c us hf => absurd hf (hc c us)
@@ -763,7 +948,7 @@ theorem Stops.proj (hμ : cfg.mode.verifiedChecks = true)
   | @intro pe _ _ ih =>
   have hf : (Expr.mkAppN (.proj sn i pe) as).getAppFn = .proj sn i pe := by rw [getAppFn_mkAppN]; rfl
   have hr' : Meets cfg eager env d pe₀ pe := hr.elim (fun h => h ▸ .refl _) (·.2)
-  refine .intro ⟨fun p bs he => ⟨none, iotaRec_none_of_head fun c us hp => ?_⟩, fun _ => ⟨none, ?_⟩,
+  refine .intro ⟨fun p bs he => .inl ⟨none, iotaRec_none_of_head fun c us hp => ?_⟩, fun _ => ⟨none, ?_⟩,
     fun sn' i' pe' bs he => ⟨pe₀, w, hw, ?_⟩⟩ fun z hz => ?_
   · rw [he, getAppFn_mkAppN, hp] at hf; exact nomatch hf
   · exact reduceNat_none_of_head fun c us hp => by rw [hf] at hp; exact nomatch hp
@@ -771,13 +956,16 @@ theorem Stops.proj (hμ : cfg.mode.verifiedChecks = true)
     injection hf with _ _ h
     exact h ▸ hr'
   · rcases hz with hz | hz
-    · rcases hz.spine_inv with ⟨f', hf', rfl⟩ | ⟨_, _, _, _, h, _⟩
+    · rcases hz.spine_inv with ⟨f', hf', rfl⟩ | ⟨_, _, _, _, h, _⟩ | ⟨_, h⟩
       · cases hf' with
         | projArg hE h => exact ih _ (.inl h) (.inr ⟨hE, hr'.trans ⟨_, .step (.inl h) (.refl _), .refl _⟩⟩)
       · exact nomatch h
+      · obtain ⟨_, _, h⟩ := h.head; exact nomatch h
     cases hz with
     | head hz =>
-      rcases hz.spine_inv with ⟨f', hf', rfl⟩ | ⟨as₁, as₂, r, _, _, h, _⟩
+      rcases hz.spine_inv with ⟨f', hf', rfl⟩ | ⟨as₁, as₂, r, _, _, h, _⟩ | ⟨_, h⟩
+      rotate_right
+      · obtain ⟨_, _, h⟩ := h.head; exact nomatch h
       · cases hf' with
         | iota h => rw [iotaRec_none_of_head fun c us hp => by simp [getAppFn] at hp] at h; exact nomatch h
         | @proj _ _ _ c _ hc hp =>
@@ -785,7 +973,7 @@ theorem Stops.proj (hμ : cfg.mode.verifiedChecks = true)
           have : whnf cfg eager env d pe₀ = .ok c := by
             rcases hr with rfl | ⟨hE, hr⟩
             · exact hc
-            · exact hr.whnfLe hμ hE _ hc (reduceProjCore_good hμ hE hp)
+            · exact hr.whnfLe hμ hE _ hc (reduceProjCore_good hμ hp)
           rw [hw₀] at this
           cases this
           exact hm _ hp
@@ -795,20 +983,105 @@ theorem Stops.proj (hμ : cfg.mode.verifiedChecks = true)
     | delta hz => obtain ⟨k, us, _, _, _, hp, _⟩ := unfoldDefinition_head hz; rw [hf] at hp; exact nomatch hp
     | nat _ hz => obtain ⟨k, us, hp, _⟩ := reduceNat_head hz; rw [hf] at hp; exact nomatch hp
 
+/-- A constructor application takes no step. -/
+theorem Leaf.noStep (hE : LoopEnv env) {M z : Expr} (hM : Leaf env M) : ¬ Step cfg eager env d M z := by
+  obtain ⟨hM, hs⟩ := hM
+  have hr := reduceNat_ctor (cfg := cfg) (d := d) (r := pureFns cfg eager env) hE hM hs
+  unfold isCtorApp at hM
+  split at hM
+  rotate_left
+  · exact nomatch hM
+  rename_i c us hf
+  split at hM
+  rotate_left
+  · exact nomatch hM
+  rename_i hc
+  rintro (h | h)
+  · obtain ⟨-, _, _, _, _, hc', -⟩ := h.head_const hf
+    rw [hc] at hc'; exact nomatch hc'
+  · cases h with
+    | head h =>
+      obtain ⟨_, _, _, _, _, hc', -⟩ := h.head_rec hf
+      rw [hc] at hc'; exact nomatch hc'
+    | delta h =>
+      obtain ⟨k, _, _, _, _, hk, hd⟩ := unfoldDefinition_head h
+      rw [hf] at hk; injection hk with hk _
+      rw [← hk, hc] at hd; exact nomatch hd
+    | nat _ h => rw [hr] at h; exact nomatch h
+
+theorem Leaf.toLeaf {M : Expr} (hM : Leaf env M) : ToLeaf cfg eager env d M := ⟨M, .refl _, hM⟩
+
+theorem ToLeaf.adm {t q : Expr} (h : Adm cfg eager env d t q) (hq : ToLeaf cfg eager env d q) :
+    ToLeaf cfg eager env d t := by
+  obtain ⟨m, hm, hl⟩ := hq; exact ⟨m, .step h hm, hl⟩
+
+/-- Such a term takes β steps alone. -/
+theorem ToLeaf.noRed (hE : LoopEnv env) {t z : Expr} (ht : ToLeaf cfg eager env d t) : ¬ WRed cfg eager env d t z :=
+  fun h => by
+  obtain ⟨m, hm, hl⟩ := ht; exact hl.noStep hE (.inr (hm.commute h))
+
+theorem ToLeaf.step (hE : LoopEnv env) {t z : Expr} (ht : ToLeaf cfg eager env d t) (h : Step cfg eager env d t z) :
+    ToLeaf cfg eager env d z := by
+  rcases h with h | h
+  · obtain ⟨m, hm, hl⟩ := ht
+    cases hm with
+    | refl => exact absurd (.inl h) (hl.noStep hE)
+    | step h' hm => cases h.det h'; exact ⟨m, hm, hl⟩
+  · exact absurd h (ht.noRed hE)
+
+theorem ToLeaf.meets (hE : LoopEnv env) {t q : Expr} (ht : ToLeaf cfg eager env d t)
+    (h : Meets cfg eager env d t q) : ToLeaf cfg eager env d q := by
+  obtain ⟨x, hr, hx⟩ := h
+  have hx' : ToLeaf cfg eager env d x := by
+    clear hx
+    induction hr with
+    | refl => exact ht
+    | step h _ ih => exact ih (ht.step hE h)
+  clear hr
+  induction hx with
+  | refl => exact hx'
+  | step h _ ih => exact .adm h (ih hx')
+
+theorem MajorAns.meets (hE : LoopEnv env) {t q : Expr} (h : MajorAns G cfg eager env d t)
+    (hr : Meets cfg eager env d t q) : MajorAns G cfg eager env d q :=
+  h.imp (·.meets hE hr) fun ⟨pe₀, x, y, h₁, h₂, h₃⟩ => ⟨pe₀, x, y, h₁, h₂, h₃.trans hr⟩
+
+theorem MajorAns.adm {t q : Expr} (h : Adm cfg eager env d t q) (hq : MajorAns G cfg eager env d q) :
+    MajorAns G cfg eager env d t :=
+  hq.imp (.adm h) fun ⟨pe₀, x, y, h₁, h₂, h₃⟩ => ⟨pe₀, x, y, h₁, h₂, h₃.expand (.step h (.refl _))⟩
+
+/-- Where the ι step answers, the major premise is prepared. -/
+theorem MajorAns.of_iota {f pe : Expr} {o : Option Expr} (hf : MajorAt env f)
+    (h : iotaRec cfg G env d (.app f pe) = .ok o) : MajorAns G cfg eager env d pe := by
+  obtain ⟨n, rules, hm, -, hp⟩ := iotaRec_congr_major (cfg := cfg) hf G d
+  obtain ⟨m, hp, -⟩ := hp _ _ h
+  rcases prepareMajor_first_inv hp hm with ⟨h₁, h₂, -⟩ | ⟨x, hx, hy⟩
+  · exact .inl (Leaf.toLeaf ⟨h₁, h₂⟩)
+  · exact .inr ⟨pe, x, m, hx, hy, .refl _⟩
+
 /-- What stops after a β step stops before it. -/
 theorem Stops.adm {e e' : Expr} (h : Adm cfg eager env d e e') (hs : Stops G cfg eager env d e') :
     Stops G cfg eager env d e := by
-  refine .intro ⟨fun p as he => ⟨none, iotaRec_none_of_head fun c us hp => ?_⟩,
-    fun _ => ⟨none, reduceNat_none_of_head fun c us hf => absurd hf (h.head c us)⟩, fun sn i pe as he => ?_⟩
+  refine .intro ⟨fun p as he => ?_, fun _ => ⟨none, reduceNat_none_of_head h.head_op⟩, fun sn i pe as he => ?_⟩
     fun z hz => ?_
-  · exact h.head c us (by rw [he, getAppFn_mkAppN, hp])
   · subst he
-    rcases h.spine_inv with ⟨f', hf, rfl⟩ | ⟨_, _, _, _, h, _⟩
+    rcases h.spine_inv with ⟨p', hp, rfl⟩ | ⟨_, _, _, _, rfl, _⟩ | ⟨_, h⟩
+    · rcases hp.at_major with ⟨f, pe, pe', rfl, rfl, hE, hf, h'⟩ | h
+      · refine .inr ⟨f, pe, rfl, hf, .adm h' ?_⟩
+        rcases hs.here.iota _ as rfl with ⟨o, ho⟩ | ⟨f₁, pe₁, he, -, ha⟩
+        · exact .of_iota hf ho
+        · cases he; exact ha
+      · exact .inl ⟨none, h G⟩
+    · exact .inl ⟨none, iotaRec_none_of_head fun _ _ h => nomatch h⟩
+    · exact .inl ⟨none, h.iota_none⟩
+  · subst he
+    rcases h.spine_inv with ⟨f', hf, rfl⟩ | ⟨_, _, _, _, h, _⟩ | ⟨_, h⟩
     · cases hf with
       | projArg _ h' =>
         obtain ⟨pe₀, c, hc, hm⟩ := hs.here.proj _ _ _ _ rfl
         exact ⟨pe₀, c, hc, hm.expand (.step h' (.refl _))⟩
     · exact nomatch h
+    · obtain ⟨_, _, h⟩ := h.head; exact nomatch h
   · rcases hz with hz | hz
     · cases h.det hz; exact hs
     · exact hs.next (.inr (.head (h.commute hz)))
@@ -871,11 +1144,155 @@ structure CoreStops (G : CoreFns) (cfg : CoreConfig) (eager : Bool) (env : Env) 
   /-- a scrutinee it is stuck on stops -/
   scrut : ∀ sn i pe, v.getAppFn = .proj sn i pe → Stops G cfg eager env d pe
   stops : ∀ as, Stops G cfg eager env d (Expr.mkAppN v as) → Stops G cfg eager env d (Expr.mkAppN e as)
+  /-- a major premise it is stuck on stops -/
+  major : ∀ f pe as, v = Expr.mkAppN (.app f pe) as → MajorAt env f → LoopEnv env → Stops G cfg eager env d pe
 
-/-- **An ι-redex stops** where its reduct does. -/
-theorem Stops.iota (hle : G ⊑ pureFns cfg eager env) {e r : Expr} {as : List Expr}
-    (h : iotaRec cfg G env d e = .ok (some r)) (hs : Stops G cfg eager env d (Expr.mkAppN r as)) :
+/-- A constructor application stops. -/
+theorem Leaf.stops (hE : LoopEnv env) {M : Expr} (hM : Leaf env M) : Stops G cfg eager env d M := by
+  have hc := hM.1
+  unfold isCtorApp at hc
+  split at hc
+  rotate_left
+  · exact nomatch hc
+  rename_i c us hf
+  split at hc
+  rotate_left
+  · exact nomatch hc
+  rename_i hc
+  refine .intro ⟨fun p as hp => .inl ⟨none, iotaRec_none fun c' us' cv' mI rP isK rules hf' hc' => ?_⟩,
+    fun _ => ⟨none, reduceNat_ctor hE hM.1 hM.2⟩, fun sn i pe as hp => ?_⟩ fun z h => absurd h (hM.noStep hE)
+  · rw [hp, getAppFn_mkAppN, hf'] at hf; injection hf with h _
+    subst h; rw [hc] at hc'; exact nomatch hc'
+  · rw [hp, getAppFn_mkAppN] at hf; exact nomatch hf
+
+theorem ToLeaf.stops (hE : LoopEnv env) {M : Expr} (hM : ToLeaf cfg eager env d M) :
+    Stops G cfg eager env d M := by
+  obtain ⟨m, hm, hl⟩ := hM
+  induction hm with
+  | refl => exact hl.stops hE
+  | step h _ ih => exact .adm h (ih hl)
+
+/-- One step from a recursor with its major premise `pe`, whose other parts stop. -/
+theorem Stops.major_step {f pe : Expr} {as : List Expr} (hf : MajorAt env f)
+    (ha : (∃ o, iotaRec cfg G env d (.app f pe) = .ok o) ∨ MajorAns G cfg eager env d pe)
+    (hi : ∀ r, iotaRec cfg (pureFns cfg eager env) env d (.app f pe) = .ok (some r) →
+      Stops G cfg eager env d (Expr.mkAppN r as))
+    (hn : (∀ p bs, Expr.mkAppN (.app f pe) as = Expr.mkAppN p bs →
+      iotaRec cfg (pureFns cfg eager env) env d p = .ok none) →
+      ∃ o, reduceNat cfg G env d (Expr.mkAppN (.app f pe) as) = .ok o)
+    (hnat : ∀ r, whnfCore cfg eager env d (Expr.mkAppN (.app f pe) as) = .ok (Expr.mkAppN (.app f pe) as) →
+      reduceNat cfg (pureFns cfg eager env) env d (Expr.mkAppN (.app f pe) as) = .ok (some r) →
+        Stops G cfg eager env d r)
+    (next : ∀ pe', LoopEnv env → Step cfg eager env d pe pe' →
+      Stops G cfg eager env d (Expr.mkAppN (.app f pe') as)) :
+    Stops G cfg eager env d (Expr.mkAppN (.app f pe) as) := by
+  have hf₀ := hf
+  obtain ⟨c, us, cv, mI, rP, rules, hfn, hc, hl, _⟩ := hf₀
+  have hfs : ∀ p bs, Expr.mkAppN (.app f pe) as = Expr.mkAppN p bs → p.getAppFn = .const c us := fun p bs he => by
+    have := congrArg getAppFn he
+    rw [getAppFn_mkAppN, getAppFn_mkAppN] at this
+    simp only [getAppFn, hfn] at this; exact this.symm
+  -- at any other length the ι step does not fire
+  have other : ∀ (r : CoreFns) (p : Expr), p.getAppFn = .const c us → p.getAppArgs.length ≠ mI + 1 →
+      iotaRec cfg r env d p = .ok none := fun r p hp hn =>
+    iotaRec_none fun c' us' cv' mI' rP' isK' rules' hf' hc' => by
+      rw [hp] at hf'; injection hf' with h₁ _
+      rw [← h₁, hc] at hc'; injection Option.some.inj hc' with _ h₂
+      rw [← h₂]; exact hn
+  refine .intro ⟨fun p bs he => ?_, hn, fun sn i pe' bs he => nomatch hfs _ bs he⟩ fun z hz => ?_
+  · by_cases hp : p.getAppArgs.length = mI + 1
+    · -- the prefix is the recursor with its major premise
+      have h₁ := congrArg getAppArgs he
+      rw [getAppArgs_mkAppN, getAppArgs_mkAppN] at h₁
+      obtain ⟨h₁, -⟩ := List.append_inj h₁ (by simp [getAppArgs, hl, hp])
+      have hpe : p = .app f pe := by
+        rw [← mkAppN_getApp p, ← mkAppN_getApp (.app f pe), h₁, hfs p bs he]; simp only [getAppFn, hfn]
+      subst hpe
+      exact ha.imp id fun h => ⟨f, pe, rfl, hf, h⟩
+    · exact .inl ⟨none, other G p (hfs p bs he) hp⟩
+  rcases hz with hz | hz
+  · rcases hz.spine_inv with ⟨g, hg, rfl⟩ | ⟨_, _, _, _, h, _⟩ | ⟨_, h⟩
+    · cases hg with
+      | beta => exact absurd rfl (hf.noLam _ _)
+      | app h => exact absurd h hf.noAdm
+      | majorArg hE _ h => exact next _ hE (.inl h)
+    · exact nomatch h
+    · exact absurd h (hf.not_longer _)
+  cases hz with
+  | head hz =>
+    rcases hz.spine_inv with ⟨g, hg, rfl⟩ | ⟨as₁, as₂, r, has, _, h, _⟩ | ⟨_, h⟩
+    · cases hg with
+      | iota h => exact hi _ h
+      | app h => exact absurd h hf.noHead
+      | majorArg hE _ h => exact next _ hE (.inr h)
+    · rw [other _ _ (by rw [getAppFn_mkAppN]; simpa only [getAppFn] using hfn) (by
+        have := List.length_pos_iff.mpr has
+        rw [getAppArgs_mkAppN]; simp only [getAppArgs, List.length_append, List.length_singleton, hl]; omega)] at h
+      exact nomatch h
+    · exact absurd h (hf.not_longer _)
+  | delta hz =>
+    obtain ⟨k, us', cv', v, hint, hp, hk⟩ := unfoldDefinition_head hz
+    rw [hfs _ [] rfl] at hp; injection hp with h₁ _
+    rw [← h₁, hc] at hk; exact nomatch hk
+  | nat hc h => exact hnat _ hc h
+
+/-- **A recursor with its major premise stops** where the specification's ι step answers, its reduct stops,
+and the major premise does. -/
+theorem Stops.major (hμ : cfg.mode.verifiedChecks = true) {f pe₀ : Expr} {as : List Expr} (hf : MajorAt env f)
+    (h₀ : ∃ o, iotaRec cfg G env d (.app f pe₀) = .ok o)
+    (hi : ∀ r, iotaRec cfg (pureFns cfg eager env) env d (.app f pe₀) = .ok (some r) →
+      Stops G cfg eager env d (Expr.mkAppN r as))
+    (hn : (∀ p bs, Expr.mkAppN (.app f pe₀) as = Expr.mkAppN p bs →
+      iotaRec cfg (pureFns cfg eager env) env d p = .ok none) →
+      ∃ o, reduceNat cfg G env d (Expr.mkAppN (.app f pe₀) as) = .ok o)
+    (hnat : ∀ r, whnfCore cfg eager env d (Expr.mkAppN (.app f pe₀) as) = .ok (Expr.mkAppN (.app f pe₀) as) →
+      reduceNat cfg (pureFns cfg eager env) env d (Expr.mkAppN (.app f pe₀) as) = .ok (some r) →
+        Stops G cfg eager env d r)
+    (hs : LoopEnv env → Stops G cfg eager env d pe₀) :
+    Stops G cfg eager env d (Expr.mkAppN (.app f pe₀) as) := by
+  by_cases hE : LoopEnv env
+  rotate_left
+  · exact .major_step hf (.inl h₀) hi hn hnat fun _ h => absurd h hE
+  obtain ⟨o, h₀⟩ := h₀
+  have ha₀ : MajorAns G cfg eager env d pe₀ := .of_iota hf h₀
+  -- no operation on literals is a recursor
+  have hop : ∀ (r : CoreFns) (pe : Expr), reduceNat cfg r env d (Expr.mkAppN (.app f pe) as) = .ok none :=
+    fun r pe => reduceNat_none_of_head fun c' us' hf' => by
+      obtain ⟨c, us, cv, mI, rP, rules, hfn, hc, _⟩ := hf
+      rw [getAppFn_mkAppN] at hf'
+      simp only [getAppFn, hfn] at hf'; injection hf' with h₁ _
+      subst h₁
+      refine ⟨fun hm => ?_, ?_⟩
+      · obtain ⟨_, _, _, h⟩ := hE.ops c hm _ hc; exact nomatch h
+      · rintro rfl
+        obtain ⟨_, _, _, _, h⟩ := hE.succ _ hc; exact nomatch h
+  suffices H : ∀ pe, Stops G cfg eager env d pe → Meets cfg eager env d pe₀ pe →
+      Stops G cfg eager env d (Expr.mkAppN (.app f pe) as) from H pe₀ (hs hE) (.refl _)
+  intro pe hs
+  induction hs with
+  | @intro pe _ _ ih =>
+  intro hr
+  refine .major_step hf (.inr (ha₀.meets hE hr)) (fun r h => hi r ?_) (fun _ => ⟨none, hop _ _⟩)
+    (fun r _ h => by rw [hop] at h; exact nomatch h) fun pe' _ h => ih _ h (hr.trans ⟨_, .step h (.refl _), .refl _⟩)
+  exact iotaRec_major hE hf (hr.whnfLe hμ hE) h
+
+/-- **An ι-redex stops** where its reduct does, and its major premise. -/
+theorem Stops.iota (hμ : cfg.mode.verifiedChecks = true) (hle : G ⊑ pureFns cfg eager env) {e r : Expr}
+    {as : List Expr} (h : iotaRec cfg G env d e = .ok (some r)) (hs : Stops G cfg eager env d (Expr.mkAppN r as))
+    (hm : ∀ f pe, e = .app f pe → MajorAt env f → LoopEnv env → Stops G cfg eager env d pe) :
     Stops G cfg eager env d (Expr.mkAppN e as) := by
+  have hfire := iota_le hle h
+  have hno : ¬ ∀ p bs, Expr.mkAppN e as = Expr.mkAppN p bs →
+      iotaRec cfg (pureFns cfg eager env) env d p = .ok none := fun hn => by
+    rw [hn e as rfl] at hfire; exact nomatch hfire
+  have hnat : ∀ z, whnfCore cfg eager env d (Expr.mkAppN e as) ≠ .ok z ∨ z ≠ Expr.mkAppN e as := fun z =>
+    Classical.or_iff_not_imp_left.mpr fun hc hz => hno fun p bs hp =>
+      (headNF_of_whnfCore (hz ▸ Classical.not_not.mp hc)).iota p bs hp
+  by_cases hmaj : ∃ f pe, e = .app f pe ∧ MajorAt env f
+  · obtain ⟨f, pe, rfl, hf⟩ := hmaj
+    refine .major hμ hf ⟨_, h⟩ (fun r' h' => ?_) (fun hn => absurd hn hno)
+      (fun _ hc _ => absurd hc ((hnat _).resolve_right fun h => h rfl)) (hm f pe rfl hf)
+    rw [hfire] at h'; cases h'; exact hs
   obtain ⟨c, us, cv, mI, rP, isK, rules, hf, hc, hl⟩ := iotaRec_redex h
   -- at any other length the ι step does not fire
   have other : ∀ (r : CoreFns) (p : Expr), p.getAppFn = .const c us → p.getAppArgs.length ≠ mI + 1 →
@@ -887,55 +1304,55 @@ theorem Stops.iota (hle : G ⊑ pureFns cfg eager env) {e r : Expr} {as : List E
   have hfs : ∀ p bs, Expr.mkAppN e as = Expr.mkAppN p bs → p.getAppFn = .const c us := fun p bs he => by
     have := congrArg getAppFn he
     rw [getAppFn_mkAppN, getAppFn_mkAppN, hf] at this; exact this.symm
-  -- a prefix of `e`'s length is `e`
-  have hpe : ∀ p bs, Expr.mkAppN e as = Expr.mkAppN p bs → p.getAppArgs.length = mI + 1 →
-      p = e ∧ bs = as := fun p bs he hp => by
-    have := congrArg getAppArgs he
-    rw [getAppArgs_mkAppN, getAppArgs_mkAppN] at this
-    obtain ⟨h₁, h₂⟩ := List.append_inj this (by rw [hl, hp])
-    refine ⟨?_, h₂.symm⟩
-    rw [← mkAppN_getApp p, ← mkAppN_getApp e, h₁, hfs p bs he, hf]
-  have hfire := iota_le hle h
-  refine .intro ⟨fun p bs he => ?_, fun hn => ?_, fun sn i pe bs he => ?_⟩ fun z hz => ?_
+  have hlong : ∀ as₁, ¬ MajorAt env (Expr.mkAppN e as₁) := fun as₁ h => by
+    obtain ⟨c', us', cv', mI', rP', rules', hfn', hc', hl', _⟩ := h
+    rw [getAppFn_mkAppN, hf] at hfn'; injection hfn' with h₁ _
+    rw [← h₁, hc] at hc'; injection Option.some.inj hc' with _ h₂
+    rw [getAppArgs_mkAppN, List.length_append] at hl'; omega
+  refine .intro ⟨fun p bs he => .inl ?_, fun hn => absurd hn hno, fun sn i pe bs he => nomatch hfs _ bs he⟩
+    fun z hz => ?_
   · by_cases hp : p.getAppArgs.length = mI + 1
-    · rw [(hpe p bs he hp).1]; exact ⟨_, h⟩
+    · have h₁ := congrArg getAppArgs he
+      rw [getAppArgs_mkAppN, getAppArgs_mkAppN] at h₁
+      obtain ⟨h₁, -⟩ := List.append_inj h₁ (by rw [hl, hp])
+      rw [← mkAppN_getApp p, ← h₁, hfs p bs he, ← hf, mkAppN_getApp]; exact ⟨_, h⟩
     · exact ⟨none, other G p (hfs p bs he) hp⟩
-  · rw [hn e as rfl] at hfire; exact nomatch hfire
-  · exact nomatch hfs _ bs he
-  · rcases hz with hz | hz
-    · exact absurd (by rw [getAppFn_mkAppN, hf]) (hz.head c us)
-    cases hz with
-    | head hz =>
-      have key : ∀ {t z : Expr}, HeadRed cfg eager env d t z → ∀ bs, Expr.mkAppN e as = Expr.mkAppN t bs →
-          Expr.mkAppN z bs = Expr.mkAppN r as := by
-        intro t
-        induction t with
-        | app f a ihf _ =>
-          intro z hz bs he
-          cases hz with
-          | iota hi =>
-            by_cases hp : (Expr.app f a).getAppArgs.length = mI + 1
-            · obtain ⟨h₁, h₂⟩ := hpe _ bs he hp
-              rw [h₁, iota_le hle h] at hi
-              cases hi; rw [h₂]
-            · rw [other _ _ (hfs _ bs he) hp] at hi; exact nomatch hi
-          | app hf' => exact ihf hf' (a :: bs) he
-        | const n vs =>
-          intro z hz bs he
-          cases hz with
-          | iota hi =>
-            by_cases hp : (Expr.const n vs).getAppArgs.length = mI + 1
-            · simp [getAppArgs] at hp
-            · rw [other _ _ (hfs _ bs he) hp] at hi; exact nomatch hi
-        | _ => intro z _ bs he; exact nomatch hfs _ bs he
-      have := key hz [] rfl
-      rw [show Expr.mkAppN z [] = z from rfl] at this
-      exact this ▸ hs
-    | delta hz =>
-      obtain ⟨k, us', cv', v, hint, hp, hk⟩ := unfoldDefinition_head hz
-      rw [getAppFn_mkAppN, hf] at hp; injection hp with h₁ _
-      rw [← h₁, hc] at hk; exact nomatch hk
-    | nat hc _ => rw [(headNF_of_whnfCore hc).iota e as rfl] at hfire; exact nomatch hfire
+  rcases hz with hz | hz
+  · rcases hz.spine_inv with ⟨g, hg, rfl⟩ | ⟨_, _, _, _, rfl, _⟩ | ⟨_, h⟩
+    · rcases hg.at_major with ⟨f, pe, _, rfl, _, _, h, _⟩ | h
+      · exact absurd ⟨f, pe, rfl, h⟩ hmaj
+      · rw [h] at hfire; exact nomatch hfire
+    · exact nomatch hf
+    · exact absurd h (hlong _)
+  cases hz with
+  | head hz =>
+    rcases hz.spine_inv with ⟨g, hg, rfl⟩ | ⟨as₁, as₂, r', has, _, h', _⟩ | ⟨_, h⟩
+    · cases hg with
+      | iota h' => rw [hfire] at h'; cases h'; exact hs
+      | app h' =>
+        obtain ⟨_, _, _, _, _, hc', hl'⟩ := h'.head_rec hf
+        rw [hc] at hc'; injection Option.some.inj hc' with _ h₂
+        simp only [getAppArgs, List.length_append, List.length_singleton] at hl
+        omega
+      | majorArg _ h' => exact absurd ⟨_, _, rfl, h'⟩ hmaj
+      | _ => exact nomatch hf
+    · rw [other _ _ (by rw [getAppFn_mkAppN]; exact hf) (by
+        have := List.length_pos_iff.mpr has
+        rw [getAppArgs_mkAppN, List.length_append, hl]; omega)] at h'
+      exact nomatch h'
+    · exact absurd h (hlong _)
+  | delta hz =>
+    obtain ⟨k, us', cv', v, hint, hp, hk⟩ := unfoldDefinition_head hz
+    rw [getAppFn_mkAppN, hf] at hp; injection hp with h₁ _
+    rw [← h₁, hc] at hk; exact nomatch hk
+  | nat hc _ => exact absurd hc ((hnat _).resolve_right fun h => h rfl)
+
+/-- Nothing but a recursor's spine is stuck on a major premise. -/
+theorem no_major {v : Expr} (hv : ∀ c us, v.getAppFn ≠ .const c us) {P : Expr → Prop} :
+    ∀ f pe as, v = Expr.mkAppN (.app f pe) as → MajorAt env f → LoopEnv env → P pe := fun f pe as h hf _ => by
+  obtain ⟨c, us, _, _, _, _, hfn, _⟩ := hf
+  refine absurd ?_ (hv c us)
+  rw [h, getAppFn_mkAppN]; exact hfn
 
 /-- **Where `whnfCore`'s body answers, its term stops where the answer does**, whatever the arguments. -/
 theorem coreStops_of_body (hμ : cfg.mode.verifiedChecks = true)
@@ -949,48 +1366,68 @@ theorem coreStops_of_body (hμ : cfg.mode.verifiedChecks = true)
     rw [whnfCoreBody_app] at h
     obtain ⟨f', hf, h⟩ := bind_ok h
     have hf := hC hf
+    -- the major premise, where the ι step is asked for
+    have hm : ∀ {o}, iotaRec cfg G' env d (.app f' a) = .ok o → MajorAt env f' → LoopEnv env →
+        Stops G cfg eager env d a := fun {o} hi hf hE => by
+      obtain ⟨n, rules, hm, -, hp⟩ := iotaRec_congr_major (cfg := cfg) hf G' d
+      obtain ⟨m, hp, -⟩ := hp _ _ hi
+      rcases prepareMajor_first_inv hp hm with ⟨h₁, h₂, -⟩ | ⟨x, hx, -⟩
+      · exact Leaf.stops hE ⟨h₁, h₂⟩
+      · exact hW hx
     unfold appStep at h
     split at h
     · rename_i ty b _
       have hb := hC h
-      refine ⟨hb.nf, hb.scrut, fun as hs => hf.stops (a :: as) ?_⟩
+      refine ⟨hb.nf, hb.scrut, fun as hs => hf.stops (a :: as) ?_, hb.major⟩
       refine .of_head (f := .lam ty b) (as := a :: as) (fun c us h => ?_) (fun sn i pe h => ?_)
         (fun z hz => ?_) fun z hz => ?_
       · rw [getAppFn_mkAppN] at h; exact nomatch h
       · rw [getAppFn_mkAppN] at h; exact nomatch h
-      · rcases hz.spine_inv with ⟨f', hf', rfl⟩ | ⟨as₁, as₂, r, _, _, h, _⟩
+      · rcases hz.spine_inv with ⟨f', hf', rfl⟩ | ⟨as₁, as₂, r, _, _, h, _⟩ | ⟨_, h⟩
+        rotate_right
+        · obtain ⟨_, _, h⟩ := h.head; exact nomatch h
         · cases hf' with
           | iota h => rw [iotaRec_none_of_head fun c us hp => by simp [getAppFn] at hp] at h; exact nomatch h
         · rw [iotaRec_none_of_head fun c us hp => by rw [getAppFn_mkAppN] at hp; exact nomatch hp] at h
           exact nomatch h
-      · rcases hz.spine_inv with ⟨f', hf', rfl⟩ | ⟨_, _, _, _, h₁, h₂, rfl⟩
+      · rcases hz.spine_inv with ⟨f', hf', rfl⟩ | ⟨_, _, _, _, h₁, h₂, rfl⟩ | ⟨_, h⟩
         · cases hf'
         · cases h₁; cases h₂; exact hb.stops as hs
+        · obtain ⟨_, _, h⟩ := h.head; exact nomatch h
     · rename_i hl
       obtain ⟨o, ho, h⟩ := bind_ok h
+      have hm := hm ho
       have ho := iota_le hle' ho
       cases o with
       | some r =>
         have hr := hC h
-        exact ⟨hr.nf, hr.scrut, fun as hs => hf.stops (a :: as) (.iota (e := .app f' a) hle ho (hr.stops as hs))⟩
+        exact ⟨hr.nf, hr.scrut, fun as hs => hf.stops (a :: as) (.iota (e := .app f' a) hμ hle ho
+          (hr.stops as hs) fun f pe h => by cases h; exact hm), hr.major⟩
       | none =>
         cases h
-        exact ⟨.app hf.nf hl ho, hf.scrut, fun as hs => hf.stops (a :: as) hs⟩
+        refine ⟨.app hf.nf hl ho, hf.scrut, fun as hs => hf.stops (a :: as) hs, fun f pe as he => ?_⟩
+        rcases List.eq_nil_or_concat as with rfl | ⟨bs, b, rfl⟩
+        · cases he; exact hm
+        · rw [List.concat_eq_append, Expr.mkAppN_append] at he
+          cases he; exact hf.major f pe bs rfl
   | letE ty w b =>
     have hb := hC (e := b.instantiate1 w) h
     refine ⟨hb.nf, hb.scrut, fun as hs => .of_head (fun c us h => ?_) (fun sn i pe h => ?_) (fun z hz => ?_)
-      fun z hz => ?_⟩
+      fun z hz => ?_, hb.major⟩
     · rw [getAppFn_mkAppN] at h; exact nomatch h
     · rw [getAppFn_mkAppN] at h; exact nomatch h
-    · rcases hz.spine_inv with ⟨f', hf', rfl⟩ | ⟨as₁, as₂, r, _, _, h, _⟩
+    · rcases hz.spine_inv with ⟨f', hf', rfl⟩ | ⟨as₁, as₂, r, _, _, h, _⟩ | ⟨_, h⟩
+      rotate_right
+      · obtain ⟨_, _, h⟩ := h.head; exact nomatch h
       · cases hf' with
         | zeta => exact hb.stops as hs
         | iota h => rw [iotaRec_none_of_head fun c us hp => by simp [getAppFn] at hp] at h; exact nomatch h
       · rw [iotaRec_none_of_head fun c us hp => by rw [getAppFn_mkAppN] at hp; exact nomatch hp] at h
         exact nomatch h
-    · rcases hz.spine_inv with ⟨f', hf', rfl⟩ | ⟨_, _, _, _, h₁, _⟩
+    · rcases hz.spine_inv with ⟨f', hf', rfl⟩ | ⟨_, _, _, _, h₁, _⟩ | ⟨_, h⟩
       · cases hf'
       · exact nomatch h₁
+      · obtain ⟨_, _, h⟩ := h.head; exact nomatch h
   | proj sn i pe =>
     have h : (G'.whnf d pe >>= fun c =>
         match reduceProjCore cfg env sn i c with
@@ -1004,27 +1441,46 @@ theorem coreStops_of_body (hμ : cfg.mode.verifiedChecks = true)
       rw [hr] at h
       have hm := hC (e := m) h
       exact ⟨hm.nf, hm.scrut, fun as h' => .proj hμ hle hw
-        (fun m' hm' => by rw [hr] at hm'; cases hm'; exact hm.stops as h') hs (.inl rfl)⟩
+        (fun m' hm' => by rw [hr] at hm'; cases hm'; exact hm.stops as h') hs (.inl rfl), hm.major⟩
     | none =>
       rw [hr] at h
       cases h
-      exact ⟨.proj (by simpa using hw) hr, fun _ _ _ h => by cases h; exact hs, fun _ h => h⟩
-  | sort => cases h; exact ⟨.sort _, fun _ _ _ h => by simp [getAppFn] at h, fun _ h => h⟩
-  | fvar => cases h; exact ⟨.fvar _ _, fun _ _ _ h => by simp [getAppFn] at h, fun _ h => h⟩
-  | forallE => cases h; exact ⟨.forallE _ _, fun _ _ _ h => by simp [getAppFn] at h, fun _ h => h⟩
-  | lam => cases h; exact ⟨.lam _ _, fun _ _ _ h => by simp [getAppFn] at h, fun _ h => h⟩
-  | const => cases h; exact ⟨.const _ _, fun _ _ _ h => by simp [getAppFn] at h, fun _ h => h⟩
-  | lit => cases h; exact ⟨.lit _, fun _ _ _ h => by simp [getAppFn] at h, fun _ h => h⟩
+      exact ⟨.proj (by simpa using hw) hr, fun _ _ _ h => by cases h; exact hs, fun _ h => h,
+        no_major (by simp [getAppFn])⟩
+  | sort => cases h; exact ⟨.sort _, fun _ _ _ h => by simp [getAppFn] at h, fun _ h => h,
+      no_major (by simp [getAppFn])⟩
+  | fvar => cases h; exact ⟨.fvar _ _, fun _ _ _ h => by simp [getAppFn] at h, fun _ h => h,
+      no_major (by simp [getAppFn])⟩
+  | forallE => cases h; exact ⟨.forallE _ _, fun _ _ _ h => by simp [getAppFn] at h, fun _ h => h,
+      no_major (by simp [getAppFn])⟩
+  | lam => cases h; exact ⟨.lam _ _, fun _ _ _ h => by simp [getAppFn] at h, fun _ h => h,
+      no_major (by simp [getAppFn])⟩
+  | const =>
+    cases h
+    refine ⟨.const _ _, fun _ _ _ h => by simp [getAppFn] at h, fun _ h => h, fun f pe as h => ?_⟩
+    have := congrArg getAppArgs h
+    rw [getAppArgs_mkAppN] at this
+    simp [getAppArgs] at this
+  | lit => cases h; exact ⟨.lit _, fun _ _ _ h => by simp [getAppFn] at h, fun _ h => h,
+      no_major (by simp [getAppFn])⟩
 
-/-- A head normal form takes no step at its head but in a stuck projection's scrutinee. -/
+/-- What a head normal form is stuck on, where that can be reduced in place. -/
+@[expose] def StuckOn (env : Env) (v : Expr) : Prop :=
+  (∃ sn i pe, v.getAppFn = .proj sn i pe) ∨ ∃ f pe as, v = Expr.mkAppN (.app f pe) as ∧ MajorAt env f
+
+theorem StuckOn.app {v : Expr} (h : StuckOn env v) (a : Expr) : StuckOn env (.app v a) :=
+  h.imp id fun ⟨f, pe, as, h, hf⟩ => ⟨f, pe, as ++ [a], by rw [h, Expr.mkAppN_append]; rfl, hf⟩
+
+/-- A head normal form takes no step at its head but in place. -/
 theorem HeadNF.headRed (hle : G ⊑ pureFns cfg eager env) {v z : Expr} (h : HeadNF cfg G env false d v)
-    (hz : HeadRed cfg eager env d v z) : ∃ sn i pe, v.getAppFn = .proj sn i pe := by
+    (hz : HeadRed cfg eager env d v z) : StuckOn env v := by
   induction h generalizing z with
   | app hf hl hi ih =>
     cases hz with
     | iota h => rw [iota_le hle hi] at h; exact nomatch h
-    | app h => exact ih h
-  | @proj sn i pe => exact ⟨sn, i, pe, rfl⟩
+    | app h => exact (ih h).app _
+    | majorArg _ hf => exact .inr ⟨_, _, [], rfl, hf⟩
+  | @proj sn i pe => exact .inl ⟨sn, i, pe, rfl⟩
   | const n us =>
     cases hz with
     | iota h =>
@@ -1035,13 +1491,14 @@ theorem HeadNF.headRed (hle : G ⊑ pureFns cfg eager env) {v z : Expr} (h : Hea
 
 /-- Nor has it a β step but there. -/
 theorem HeadNF.adm {v z : Expr} (h : HeadNF cfg G env false d v) (hz : Adm cfg eager env d v z) :
-    ∃ sn i pe, v.getAppFn = .proj sn i pe := by
+    StuckOn env v := by
   induction h generalizing z with
   | app hf hl hi ih =>
     cases hz with
     | beta ty b => exact absurd rfl (hl ty b)
-    | app h => exact ih h
-  | @proj sn i pe => exact ⟨sn, i, pe, rfl⟩
+    | app h => exact (ih h).app _
+    | majorArg _ hf => exact .inr ⟨_, _, [], rfl, hf⟩
+  | @proj sn i pe => exact .inl ⟨sn, i, pe, rfl⟩
   | _ => cases hz
 
 /-- A term that is stuck but for a constant's unfolding or an operation on literals. -/
@@ -1064,6 +1521,18 @@ theorem stops_of_body (hμ : cfg.mode.verifiedChecks = true)
   have ho := nat_le hle' h₂
   refine hc.stops [] ?_
   show Stops G cfg eager env d e₁
+  -- the operation on literals, computed
+  have hN : ∀ r, reduceNat cfg (pureFns cfg eager env) env d e₁ = .ok (some r) → Stops G cfg eager env d r := by
+    intro r hr
+    rw [nat_le hle ho] at hr
+    cases hr
+    dsimp only at h
+    split at h
+    · rename_i hl
+      cases r with
+      | lit l => exact .lit l
+      | _ => exact absurd hl Bool.false_ne_true
+    · exact hW h
   by_cases hp : ∃ sn i pe, e₁.getAppFn = .proj sn i pe
   · -- a stuck projection
     obtain ⟨sn, i, pe, hf⟩ := hp
@@ -1074,27 +1543,25 @@ theorem stops_of_body (hμ : cfg.mode.verifiedChecks = true)
       rw [← mkAppN_getApp e₁, hf]
       exact .proj hμ hle (by simpa using hw) (fun m hm => by rw [hr] at hm; exact nomatch hm)
         (hc.scrut sn i pe hf) (.inl rfl)
-  refine .intro ⟨fun p as he => ⟨none, hc.nf.iota p as he⟩, fun _ => ⟨o, ho⟩, fun sn i pe as he => ?_⟩ fun z hz => ?_
+  by_cases hm : ∃ f pe as, e₁ = Expr.mkAppN (.app f pe) as ∧ MajorAt env f
+  · -- a recursor stuck on its major premise
+    obtain ⟨f, pe, as, rfl, hf⟩ := hm
+    have hi := hc.nf.iota _ as rfl
+    exact .major hμ hf ⟨_, hi⟩ (fun r hr => by rw [iota_le hle hi] at hr; exact nomatch hr) (fun _ => ⟨o, ho⟩)
+      (fun r _ hr => hN r hr) (hc.major f pe as rfl hf)
+  have hst : ¬ StuckOn env e₁ := fun h => h.elim hp hm
+  refine .intro ⟨fun p as he => .inl ⟨none, hc.nf.iota p as he⟩, fun _ => ⟨o, ho⟩, fun sn i pe as he => ?_⟩ fun z hz => ?_
   · exact absurd ⟨sn, i, pe, by rw [he, getAppFn_mkAppN]; rfl⟩ hp
   · rcases hz with hz | hz
-    · exact absurd (hc.nf.adm hz) hp
+    · exact absurd (hc.nf.adm hz) hst
     cases hz with
-    | head hz => exact absurd (hc.nf.headRed hle hz) hp
+    | head hz => exact absurd (hc.nf.headRed hle hz) hst
     | delta hz hn =>
       rw [nat_le hle ho] at hn
       cases hn
       dsimp only at h
       rw [hz] at h
       exact hW h
-    | nat _ hn =>
-      rw [nat_le hle ho] at hn
-      cases hn
-      dsimp only at h
-      split at h
-      · rename_i hl
-        cases z with
-        | lit l => exact .lit l
-        | _ => exact absurd hl Bool.false_ne_true
-      · exact hW h
+    | nat _ hn => exact hN z hn
 
 end ConLeche

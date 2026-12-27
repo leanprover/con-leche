@@ -72,9 +72,10 @@ theorem iotaInLoop_ans (C : Ctx lim eager env G r₀) {c : Name} {us : List Leve
     (hus : us.length = cv.levelParams.length) {args : Array Expr} (hk : mI + 1 ≤ args.size)
     {z : Expr} {σ args' : List Expr} {s : CState} (hs : CSOK (.verified lim) eager env s) (hh : Hot s)
     (he : LTm s.loops.specs d (mkAppN (.const c us) args.toList))
-    (hz : Inst lim eager env d s σ (mkAppN (.const c us) args.toList) args' z) {n m : Nat}
-    (hI : IotaAt lim env G d n m z) (hn : n < mI + 1) (hm : mI + 1 ≤ m)
-    (hleaf : LoopEnv env → ¬ Leaf env z → ∀ M, Leaf env M → WAns lim eager env r₀ d M) :
+    (hz : Inst lim eager env d s σ (mkAppN (.const c us) args.toList) args' z) {n m : Nat} {P : Prop}
+    (hI : IotaAt lim eager env G P d n m z) (hn : n < mI + 1) (hm : mI + 1 ≤ m)
+    (hleaf : LoopEnv env → ¬ ToLeaf (.verified lim) eager env d z → ∀ M, ToLeaf (.verified lim) eager env d M →
+      WAns lim eager env r₀ d M) :
     Ans (iotaInLoopI .verified (mkFEnv env) r₀ d c us cv mI rP isK rules (mkAppN (.const c us) args.toList)
       args) s := by
   have hargs := loopIota_args hs he
@@ -113,13 +114,13 @@ theorem iotaInLoop_ans (C : Ctx lim eager env G r₀) {c : Name} {us : List Leve
     rw [hmajq]
     exact List.mem_take_iff_getElem.mpr ⟨mI, by simp; omega, rfl⟩
   have him : Inst lim eager env d s σ (spineArg args mI) [] _ := ⟨hz.closing, hbd, by simp [InstArgs], rfl⟩
-  obtain ⟨o, ho⟩ := hI _ _ _ _ _ _ _ _ _ hzeq hf₁ hc hl₁ hn hm
+  have ho := (hI _ _ _ _ _ _ _ _ _ hzeq hf₁ hc hl₁ hn hm).imp id (·.2)
   rw [iotaInLoopI.eq_def]
   split
   rotate_left
   · exact .pure _ _
   rename_i hpi
-  obtain ⟨m', hp⟩ := iotaRec_prepared hf₁ hc hl₁ hus hpi ho
+  have hp := PrepAns.of_iota hf₁ hc hl₁ hus hpi ho
   have hgd : ((unspec s.loops.specs (mkAppN (.const c us) (args.toList.take (mI + 1)))).instantiateLift
       σ).getAppArgs.getD mI (.bvar 0) = mkAppN ((unspec s.loops.specs (spineArg args mI)).instantiateLift σ) [] := by
     rw [ha₁, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_map, List.getElem?_take,
@@ -127,16 +128,17 @@ theorem iotaInLoop_ans (C : Ctx lim eager env G r₀) {c : Name} {us : List Leve
     rfl
   rw [hgd] at hp
   have hE := hs.loops.lits hh
-  have hnl : ¬ Leaf env z := not_leaf (by rw [hzeq, getAppFn_mkAppN]; exact hf₁) hc
+  have hnl : ¬ ToLeaf (.verified lim) eager env d z := not_leaf (by rw [hzeq, getAppFn_mkAppN]; exact hf₁) hc
   refine (prepareInLoop_ans C hs hh (hargs _ hmaj) him hp (hleaf hE hnl _)).bind fun v s₁ h₁ => ?_
-  obtain ⟨hst₁, -⟩ := prepareInLoop_run C.henv C.sound C.loops hs hh (hargs _ hmaj) h₁
+  obtain ⟨hst₁, hv⟩ := prepareInLoop_run C.henv C.sound C.loops hs hh (hargs _ hmaj) h₁
   split
   rotate_left
   · exact .pure _ _
   split
   rotate_left
   · exact .pure _ _
-  rename_i cj _ _ _ _ _ rl hrl
+  rename_i cj _ _ _ _ _ _ rl hrl
+  obtain ⟨⟨-, hcj⟩, -⟩ := hv
   refine Ans.step (x := pure _) rfl ?_
   split
   rotate_left
@@ -151,6 +153,20 @@ theorem iotaInLoop_ans (C : Ctx lim eager env G r₀) {c : Name} {us : List Leve
   rename_i hop
   have hop : isOpen (mkAppN (.const c us) args.toList) = false := by simpa using hop
   rw [dropArgs_mkAppN]
+  rename_i hno _
+  -- the specification's ι step answers: a rule that needs a certificate reduces no major premise in place
+  obtain ⟨o, ho⟩ := ho.resolve_right fun ⟨f, pe, hp, hm, _⟩ => hno (by
+    obtain ⟨c', us', cv', mI', rP', rules', hfn, hc', -, -, -, -, -, hnc⟩ := hm
+    rw [hp] at hf₁
+    simp only [getAppFn, hfn] at hf₁
+    injection hf₁ with h₁ _
+    rw [h₁, hc] at hc'
+    cases hc'
+    obtain ⟨_, _, _, _, hk, hnc⟩ := hnc rl (List.mem_of_find?_eq_some hrl)
+    have hcj' : rl.ctor = cj := by simpa using List.find?_some hrl
+    rw [hcj', hcj] at hk
+    cases hk
+    simpa only [mkFEnv_find_fun] using hnc)
   refine (unspecM_ans _ _).bind fun out s₂ h₂ => ?_
   have he₀ : LTm s.loops.specs d (mkAppN (.const c us) (args.toList.take (mI + 1))) :=
     (he'.mkAppN_inv hok₀).1
@@ -168,9 +184,10 @@ theorem iotaAt_ans (C : Ctx lim eager env G r₀) {c : Name} {us : List Level} {
     {z : Expr} {σ args' : List Expr} {s : CState} (hs : CSOK (.verified lim) eager env s)
     (hh : InLoop s (mkAppN (.const c us) args.toList))
     (he : LTm s.loops.specs d (mkAppN (.const c us) args.toList))
-    (hz : Inst lim eager env d s σ (mkAppN (.const c us) args.toList) args' z) {n m : Nat}
-    (hI : IotaAt lim env G d n m z) (hn : n < mI + 1) (hm : mI + 1 ≤ m)
-    (hleaf : LoopEnv env → ¬ Leaf env z → ∀ M, Leaf env M → WAns lim eager env r₀ d M) :
+    (hz : Inst lim eager env d s σ (mkAppN (.const c us) args.toList) args' z) {n m : Nat} {P : Prop}
+    (hP : P → Hot s) (hI : IotaAt lim eager env G P d n m z) (hn : n < mI + 1) (hm : mI + 1 ≤ m)
+    (hleaf : LoopEnv env → ¬ ToLeaf (.verified lim) eager env d z → ∀ M, ToLeaf (.verified lim) eager env d M →
+      WAns lim eager env r₀ d M) :
     Ans (iotaAtI .verified (mkFEnv env) r₀ .loops d c us cv mI rP isK rules (mkAppN (.const c us) args.toList)
       args) s := by
   rw [iotaAtI.eq_def]
@@ -187,18 +204,20 @@ theorem iotaAt_ans (C : Ctx lim eager env G r₀) {c : Name} {us : List Level} {
     rw [instantiateLift_eq_self hcl, unspec_cold hnh] at hzeq
     rw [unspec_cold hnh, WScoped_mkAppN_iff] at hw
     refine .of_total (iotaRecC_spec C.total C.henv hs hc hus hk hw.2 rfl fun _ => ?_)
-    refine hI _ (args.toList.drop (mI + 1) ++ args') c us cv mI rP isK rules ?_ ?_ hc ?_ hn hm
+    refine (hI _ (args.toList.drop (mI + 1) ++ args') c us cv mI rP isK rules ?_ ?_ hc ?_ hn hm).resolve_right
+      fun h => hnh (hP h.1)
     · rw [hzeq, ← mkAppN_append, ← mkAppN_append, ← List.append_assoc, List.take_append_drop]
     · rw [getAppFn_mkAppN]; rfl
     · rw [getAppArgs_mkAppN]; simp [getAppArgs]; omega
 
 /-- **The argument loop answers.**  `hn`: no redex of `n` or fewer arguments is tried. -/
-theorem whnfApp_ans (C : Ctx lim eager env G r₀) {opn : Bool} {args : Array Expr} {z : Expr} {n m : Nat}
-    (hI : IotaAt lim env G d n m z)
+theorem whnfApp_ans (C : Ctx lim eager env G r₀) {opn : Bool} {args : Array Expr} {z : Expr} {n m : Nat} {P : Prop}
+    (hI : IotaAt lim eager env G P d n m z)
     (H : ∀ z', Strict (.verified lim) eager env d z z' → Good lim eager env r₀ d z')
-    (hleaf : LoopEnv env → ¬ Leaf env z → ∀ M, Leaf env M → WAns lim eager env r₀ d M) :
+    (hleaf : LoopEnv env → ¬ ToLeaf (.verified lim) eager env d z → ∀ M, ToLeaf (.verified lim) eager env d M →
+      WAns lim eager env r₀ d M) :
     ∀ (k i : Nat) (v : Expr) {σ args' : List Expr} {s : CState}, args.size - i = k →
-    CSOK (.verified lim) eager env s → InLoop s (mkAppN v (args.toList.drop i)) → SpecOK s.loops.specs v 0 →
+    CSOK (.verified lim) eager env s → (P → Hot s) → InLoop s (mkAppN v (args.toList.drop i)) → SpecOK s.loops.specs v 0 →
     LTm s.loops.specs d (mkAppN v (args.toList.drop i)) →
     Inst lim eager env d s σ (mkAppN v (args.toList.drop i)) args' z →
     n ≤ v.getAppArgs.length → v.getAppArgs.length + (args.size - i) ≤ m →
@@ -206,10 +225,10 @@ theorem whnfApp_ans (C : Ctx lim eager env G r₀) {opn : Bool} {args : Array Ex
   intro k
   induction k with
   | zero =>
-    intro i v σ args' s hk hs hh hv he hz hn hm
+    intro i v σ args' s hk hs hhot hh hv he hz hn hm
     rw [whnfAppI.eq_def, dite_eq_right (by omega)]; exact .pure _ _
   | succ k ihk =>
-    intro i v σ args' s hk hs hh hv he hz hn hm
+    intro i v σ args' s hk hs hhot hh hv he hz hn hm
     have hlt : i < args.size := by omega
     have hdrop : args.toList.drop i = args[i] :: args.toList.drop (i + 1) := by
       rw [List.drop_eq_getElem_cons (by simpa using hlt)]; simp
@@ -230,7 +249,7 @@ theorem whnfApp_ans (C : Ctx lim eager env G r₀) {opn : Bool} {args : Array Ex
         Ans (whnfAppI .verified (mkFEnv env) r₀ d .loops opn (.app v args[i]) args (i + 1)) s₁ := by
       intro s₁ hst
       obtain ⟨σ₁, hz₁⟩ := Inst.grow hz hst hs hh he
-      exact ihk (i + 1) _ (by omega) hst.ok (hh.imp hst.hot id) (hfa.grow hst.le) (he.grow hst.le) hz₁
+      exact ihk (i + 1) _ (by omega) hst.ok (hst.hot ∘ hhot) (hh.imp hst.hot id) (hfa.grow hst.le) (he.grow hst.le) hz₁
         (by omega) (by omega)
     cases hf : (Expr.app v args[i]).getAppFn with
     | const c us =>
@@ -294,7 +313,7 @@ theorem whnfApp_ans (C : Ctx lim eager env G r₀) {opn : Bool} {args : Array Ex
         rw [hfaeq] at hhf hz₂ hlf
         refine Ans.bind (by
           conv => arg 1; rw [hfaeq]
-          exact iotaAt_ans C hc' hus (by omega) hst₁.ok hhf hlf hz₂ hI (by omega) (by omega) hleaf) fun o₂ s₂ h₂ => ?_
+          exact iotaAt_ans C hc' hus (by omega) hst₁.ok hhf hlf hz₂ (hst₁.hot ∘ hhot) hI (by omega) (by omega) hleaf) fun o₂ s₂ h₂ => ?_
         have hst₂ : LStep (.verified lim) eager env s₁ s₂ := by
           rw [show Expr.app v args[i] = _ from hfaeq] at h₂
           exact (iotaAt_run C.henv C.sound C.loops hc' hus (by omega) hst₁.ok hhf hlf h₂).step
@@ -305,11 +324,12 @@ theorem whnfApp_ans (C : Ctx lim eager env G r₀) {opn : Bool} {args : Array Ex
     | _ => exact next (.refl hs)
 
 /-- **A spine stuck but for ι answers.** -/
-theorem whnfStuck_ans (C : Ctx lim eager env G r₀) {e z : Expr} {σ args' : List Expr} {s : CState} {n m : Nat}
-    (hI : IotaAt lim env G d n m z) (hn : n = 0) (hm : e.getAppArgs.length ≤ m)
+theorem whnfStuck_ans (C : Ctx lim eager env G r₀) {e z : Expr} {σ args' : List Expr} {s : CState} {n m : Nat} {P : Prop}
+    (hP : P → Hot s) (hI : IotaAt lim eager env G P d n m z) (hn : n = 0) (hm : e.getAppArgs.length ≤ m)
     (hL : Hot s → Local G (.verified lim) eager env d z)
     (H : ∀ z', Strict (.verified lim) eager env d z z' → Good lim eager env r₀ d z')
-    (hleaf : LoopEnv env → ¬ Leaf env z → ∀ M, Leaf env M → WAns lim eager env r₀ d M)
+    (hleaf : LoopEnv env → ¬ ToLeaf (.verified lim) eager env d z → ∀ M, ToLeaf (.verified lim) eager env d M →
+      WAns lim eager env r₀ d M)
     (hs : CSOK (.verified lim) eager env s) (hh : InLoop s e) (he : LTm s.loops.specs d e)
     (hz : Inst lim eager env d s σ e args' z) :
     Ans (whnfStuckI .verified (mkFEnv env) r₀ d .loops e.getAppFn e) s := by
@@ -354,7 +374,7 @@ theorem whnfStuck_ans (C : Ctx lim eager env G r₀) {e z : Expr} {σ args' : Li
       obtain ⟨σ₁, hz₁⟩ := Inst.grow hz hst₁ hs hh he
       refine Ans.bind (by
         conv => arg 1; rw [heq]
-        exact iotaAt_ans C hc' hus hsz hst₁.ok (hh.imp hst₁.hot id) (he.grow hst₁.le) hz₁ hI (by omega) (by omega)
+        exact iotaAt_ans C hc' hus hsz hst₁.ok (hh.imp hst₁.hot id) (he.grow hst₁.le) hz₁ (hst₁.hot ∘ hP) hI (by omega) (by omega)
           hleaf) fun o₂ s₂ _ => ?_
       cases o₂ <;> exact .pure _ _
     | _ => exact .pure _ _

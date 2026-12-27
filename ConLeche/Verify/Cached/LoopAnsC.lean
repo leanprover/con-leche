@@ -167,48 +167,75 @@ theorem Inst.eq_closed (hi : Inst lim eager env d s σ e args z)
 
 end Inst
 
-/-! ## Constructor applications
+/-! ## Major premises
 
 The loop head-normalises a constructor application with the wrong number of arguments as a major
 premise; the specification does not. -/
 
-/-- A constructor application, but of `Nat.succ` to one argument. -/
-@[expose] def Leaf (env : Env) (M : Expr) : Prop := isCtorApp env M = true ∧ M.isNatSuccApp = false
-
 theorem not_leaf {z : Expr} {c : Name} {us : List Level} {cv : ConstantVal} {mI rP : Nat} {isK : Bool}
     {rules : List RecRule} (hf : z.getAppFn = .const c us)
-    (hc : env.find? c = some (.recInfo cv mI rP isK rules)) : ¬ Leaf env z := fun h => by
-  have := h.1; simp [isCtorApp, hf, hc] at this
+    (hc : env.find? c = some (.recInfo cv mI rP isK rules)) : ¬ ToLeaf (.verified lim) eager env d z := by
+  rintro ⟨m, hm, hl⟩
+  have hf' : m.getAppFn = .const c us := by
+    induction hm with
+    | refl => exact hf
+    | step h _ ih => exact ih ((h.keeps_head hf).trans hf) hl
+  have := hl.1; simp [isCtorApp, hf', hc] at this
 
-/-- The specification runs the ι step at `z`'s prefixes of more than `n` and at most `m` arguments. -/
-@[expose] def IotaAt (lim : Nat) (env : Env) (G : CoreFns) (d n m : Nat) (z : Expr) : Prop :=
+/-- The specification prepares the major premise `M`, or one that `M` is a reduct of. -/
+@[expose] def PrepAns (lim : Nat) (eager : Bool) (env : Env) (G : CoreFns) (d : Nat) (n : Name) (isK : Bool)
+    (rules : List RecRule) (M : Expr) : Prop :=
+  (∃ m, prepareMajor (.verified lim) G env d n isK rules M = .ok m) ∨
+    isK = false ∧ majorFirst env rules = true ∧ MajorAns G (.verified lim) eager env d M
+
+theorem PrepAns.first {n : Name} {rules : List RecRule} {M : Expr}
+    (h : PrepAns lim eager env G d n false rules M) (hf : majorFirst env rules = true) :
+    MajorAns G (.verified lim) eager env d M := by
+  rcases h with ⟨m, h⟩ | ⟨-, -, h⟩
+  · rcases prepareMajor_first_inv h hf with ⟨h₁, h₂, -⟩ | ⟨x, hx, hy⟩
+    · exact .inl (Leaf.toLeaf ⟨h₁, h₂⟩)
+    · exact .inr ⟨M, x, m, hx, hy, .refl _⟩
+  · exact h
+
+/-- The specification runs the ι step at `z`'s prefixes of more than `n` and at most `m` arguments, or
+prepares a major premise that the prefix's is a reduct of.  (`P`: a recursor is specialised.  Before, no major
+premise has been reduced in place.) -/
+@[expose] def IotaAt (lim : Nat) (eager : Bool) (env : Env) (G : CoreFns) (P : Prop) (d n m : Nat)
+    (z : Expr) : Prop :=
   ∀ (t : Expr) (rest : List Expr) (c : Name) (us : List Level) (cv : ConstantVal) (mI rP : Nat) (isK : Bool)
     (rules : List RecRule), z = mkAppN t rest → t.getAppFn = .const c us →
     env.find? c = some (.recInfo cv mI rP isK rules) → t.getAppArgs.length = mI + 1 → n < mI + 1 → mI + 1 ≤ m →
-    ∃ o, iotaRec (.verified lim) G env d t = .ok o
+    (∃ o, iotaRec (.verified lim) G env d t = .ok o) ∨
+      P ∧ ∃ f pe, t = .app f pe ∧ MajorAt env f ∧ MajorAns G (.verified lim) eager env d pe
 
 theorem _root_.ConLeche.Local.iotaAt {z : Expr} (h : Local G (.verified lim) eager env d z) (n m : Nat) :
-    IotaAt lim env G d n m z := fun t rest _ _ _ _ _ _ _ hz _ _ _ _ _ => h.iota t rest hz
+    IotaAt lim eager env G True d n m z := fun t rest _ _ _ _ _ _ _ hz _ _ _ _ _ =>
+  (h.iota t rest hz).imp id (⟨trivial, ·⟩)
 
-theorem prepareMajor_first_G {n : Name} {rules : List RecRule} {M m : Expr}
-    (h : prepareMajor (.verified lim) G env d n false rules M = .ok m) (hf : majorFirst env rules = true) :
-    Leaf env M ∨ ∃ x y, G.whnf d M = .ok x ∧ natMajorToCtor (.verified lim) env x = .ok y := by
-  unfold prepareMajor at h
-  rw [ite_eq_right (by decide)] at h
-  obtain ⟨E, h₁, h⟩ := exceptBind_ok h
-  rw [majorToCtor_first hf] at h₁
-  cases h₁
-  by_cases hl : isCtorApp env M = true ∧ M.isNatSuccApp = false
-  · exact .inl hl
-  right
-  rw [ite_eq_right (by simpa using hl)] at h
-  obtain ⟨b, h₂, h⟩ := exceptBind_ok h
-  rw [majorIsProof_first hf] at h₂
-  cases h₂
-  rw [ite_eq_right (by decide)] at h
-  obtain ⟨x, hx, h⟩ := exceptBind_ok h
-  obtain ⟨y, hy, -⟩ := exceptBind_ok h
-  exact ⟨x, y, hx, hy⟩
+/-- What the ι step in the specification prepares. -/
+theorem PrepAns.of_iota {c : Name} {us : List Level} {cv : ConstantVal} {mI rP : Nat} {isK : Bool}
+    {rules : List RecRule} {p : Expr} (hf : p.getAppFn = .const c us)
+    (hc : env.find? c = some (.recInfo cv mI rP isK rules)) (hl : p.getAppArgs.length = mI + 1)
+    (hus : us.length = cv.levelParams.length) (hpi : (Expr.peelPis (mI + 1) cv.type).isSome = true)
+    (h : (∃ o, iotaRec (.verified lim) G env d p = .ok o) ∨
+      ∃ f pe, p = .app f pe ∧ MajorAt env f ∧ MajorAns G (.verified lim) eager env d pe) :
+    PrepAns lim eager env G d c isK rules (p.getAppArgs.getD mI (.bvar 0)) := by
+  rcases h with ⟨o, h⟩ | ⟨f, pe, rfl, hm, ha⟩
+  · unfold iotaRec at h
+    rw [hf] at h; dsimp only at h
+    rw [hc] at h; dsimp only at h
+    rw [ite_eq_left ⟨hl, hus, hpi⟩] at h
+    obtain ⟨m, hm, -⟩ := exceptBind_ok h
+    exact .inl ⟨m, hm⟩
+  · obtain ⟨c', us', cv', mI', rP', rules', hfn, hc', hl', -, -, -, hfst, -⟩ := hm
+    simp only [getAppFn, hfn] at hf
+    injection hf with h₁ _
+    rw [h₁, hc] at hc'
+    cases hc'
+    refine .inr ⟨rfl, hfst, ?_⟩
+    simp only [getAppArgs]
+    rw [List.getD_eq_getElem?_getD, List.getElem?_append_right (by omega), hl']
+    simpa using ha
 
 theorem openMajorView_ans (v : MajorView) (s : CState) : Ans (openMajorView v) s := by
   unfold openMajorView
@@ -219,7 +246,7 @@ theorem openMajorView_ans (v : MajorView) (s : CState) : Ans (openMajorView v) s
 theorem natMajor_answers (C : Ctx lim eager env G r₀) (hE : LoopEnv env) {s s' : CState} {σ : List Expr}
     {major w M : Expr} (hw : LRes (.verified lim) eager env (· = 0) major w s s')
     (he : LTm s.loops.specs d major) (hi : Inst lim eager env d s σ major [] M)
-    (hM : Leaf env M ∨ ∃ x y, G.whnf d M = .ok x ∧ natMajorToCtor (.verified lim) env x = .ok y) :
+    (hM : MajorAns G (.verified lim) eager env d M) :
     Answers (natMajorToCtor (.verified lim) env w) := by
   by_cases hl : ∃ k, w = .lit (.natVal k)
   · obtain ⟨k, rfl⟩ := hl
@@ -227,12 +254,15 @@ theorem natMajor_answers (C : Ctx lim eager env G r₀) (hE : LoopEnv env) {s s'
       have := (hw.le' he.ok).whnfLe rfl hE hi.closing he.ws hi.bd hi.inst rfl (.lit (.natVal k))
         (LitArg.whnf (lim := lim) (d := d) (eager := eager) hE (.inl ⟨_, rfl⟩)).1 rfl
       rw [hi.eq]; exact this
-    rcases hM with hM | ⟨x, y, h₁, h₂⟩
-    · rw [whnf_ctor hE hM.1 hM.2] at hx
-      cases hx
-      exact absurd hM.1 (by simp [isCtorApp, getAppFn])
-    · rw [C.whnf_le h₁] at hx
-      cases hx
+    rcases hM with ⟨m, hm, hl⟩ | ⟨pe₀, x, y, h₁, h₂, hr⟩
+    · -- a constructor application is its own answer
+      have := hm.whnfGe rfl hE _ hx rfl
+      rw [whnf_ctor hE hl.1 hl.2] at this
+      cases this
+      exact absurd hl.1 (by simp [isCtorApp, getAppFn])
+    · have := hr.whnfLe rfl hE _ hx rfl
+      rw [C.whnf_le h₁] at this
+      cases this
       exact ⟨y, h₂⟩
   · exact ⟨_, natMajorToCtor_other _ fun k hk => hl ⟨k, hk⟩⟩
 
@@ -250,10 +280,10 @@ theorem rescueInLoop_ans (C : Ctx lim eager env G r₀) {n : Name} {isK : Bool} 
 
 /-- **The preparation of a major premise answers** where the specification's does. -/
 theorem prepareInLoop_ans (C : Ctx lim eager env G r₀) {n : Name} {isK : Bool} {rules : List RecRule}
-    {major M m : Expr} {σ : List Expr} {s : CState} (hs : CSOK (.verified lim) eager env s) (hh : Hot s)
+    {major M : Expr} {σ : List Expr} {s : CState} (hs : CSOK (.verified lim) eager env s) (hh : Hot s)
     (he : LTm s.loops.specs d major) (hi : Inst lim eager env d s σ major [] M)
-    (hp : prepareMajor (.verified lim) G env d n isK rules M = .ok m)
-    (hleaf : Leaf env M → WAns lim eager env r₀ d M) :
+    (hp : PrepAns lim eager env G d n isK rules M)
+    (hleaf : ToLeaf (.verified lim) eager env d M → WAns lim eager env r₀ d M) :
     Ans (prepareInLoopI .verified (mkFEnv env) r₀ d n isK rules major) s := by
   have hE := hs.loops.lits hh
   rw [prepareInLoopI.eq_def]
@@ -270,8 +300,8 @@ theorem prepareInLoop_ans (C : Ctx lim eager env G r₀) {n : Name} {isK : Bool}
     · rename_i hf
       simp only [Bool.and_eq_true, Bool.not_eq_true'] at hf
       obtain ⟨rfl, hf⟩ := hf
-      have hM := prepareMajor_first_G hp hf
-      have hA : WAns lim eager env r₀ d M := hM.elim hleaf fun ⟨_, _, h, _⟩ => C.asked h
+      have hM := hp.first hf
+      have hA : WAns lim eager env r₀ d M := hM.elim hleaf fun ⟨_, _, _, h, _, hr⟩ => C.inner h M hr M (.refl _)
       refine (hA.inn hs hh he hi).bind fun w s₁ h₁ => ?_
       have hw := (C.loops.inn hs hh he h₁).1
       exact (Ans.of_total (litToCtorIfNatC_spec hw.step.ok w fun _ => natMajor_answers C hE hw he hi hM)).bind
@@ -280,7 +310,30 @@ theorem prepareInLoop_ans (C : Ctx lim eager env G r₀) {n : Name} {isK : Bool}
   | false =>
     have hcl := he.closed hs.loops hop
     obtain rfl := hi.eq_closed hcl
-    replace hp : prepareMajor (.verified lim) G env d n isK rules (unspec s.loops.specs major) = .ok m := hp
+    by_cases hfirst : isK = false ∧ majorFirst env rules = true
+    · -- head-normalised first
+      obtain ⟨rfl, hf⟩ := hfirst
+      have hM := hp.first hf
+      have hA : WAns lim eager env r₀ d (unspec s.loops.specs major) :=
+        hM.elim hleaf fun ⟨_, _, _, h, _, hr⟩ => C.inner h _ hr _ (.refl _)
+      simp only [hf, Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.and_self, Bool.or_true, Bool.false_or]
+      split
+      · exact .pure _ _
+      refine Ans.step (x := pure _) rfl ?_
+      split
+      · exact .pure _ _
+      refine Ans.step (x := pure _) rfl ?_
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      rw [show (ctorViewC (mkFEnv env) major).expr = major from ctorViewC_expr _ _]
+      refine (hA.inn hs hh he hi).bind fun w s₁ h₁ => ?_
+      have hw := (C.loops.inn hs hh he h₁).1
+      split
+      · exact (Ans.of_total (litToCtorIfNatC_spec hw.step.ok w fun _ => natMajor_answers C hE hw he hi hM)).bind
+          fun _ _ _ => Ans.step (x := pure _) rfl (.pure _ _)
+      · exact .pure _ _
+    replace hp : ∃ m, prepareMajor (.verified lim) G env d n isK rules (unspec s.loops.specs major) = .ok m :=
+      hp.resolve_right fun h => hfirst ⟨h.1, h.2.1⟩
+    obtain ⟨m, hp⟩ := hp
     simp only [Bool.false_eq_true, ↓reduceIte]
     split
     · exact .pure _ _
@@ -350,7 +403,7 @@ theorem prepareInLoop_ans (C : Ctx lim eager env G r₀) {n : Name} {isK : Bool}
       · exact .pure _ _
       rename_i ha
       refine (Ans.of_total (litToCtorIfNatC_spec hw.step.ok w fun _ =>
-        natMajor_answers C hE hw hl₂ hi₂ (.inr ⟨x, y, hx, hy⟩))).bind fun w' s₄ hr₄ => ?_
+        natMajor_answers C hE hw hl₂ hi₂ (.inr ⟨_, x, y, hx, hy, .refl _⟩))).bind fun w' s₄ hr₄ => ?_
       obtain ⟨rfl, hnw⟩ := run_sound
         (litToCtorIfNatC_spec (cfg := .verified lim) (eager := eager) (env := env) hw.step.ok w) hr₄
       obtain rfl := natMajorToCtor_ok hnw
@@ -373,26 +426,12 @@ theorem prepareInLoop_ans (C : Ctx lim eager env G r₀) {n : Name} {isK : Bool}
       rw [hlit] at hp
       exact rescueInLoop_ans C hw.step.ok ⟨hokl, by rw [← hlit]; exact litToCtorIfNat_WScoped hwl.ws⟩ hp
 
-/-- What the ι step in the specification prepares. -/
-theorem iotaRec_prepared {c : Name} {us : List Level} {cv : ConstantVal} {mI rP : Nat} {isK : Bool}
-    {rules : List RecRule} {p : Expr} {o : Option Expr} (hf : p.getAppFn = .const c us)
-    (hc : env.find? c = some (.recInfo cv mI rP isK rules)) (hl : p.getAppArgs.length = mI + 1)
-    (hus : us.length = cv.levelParams.length) (hpi : (Expr.peelPis (mI + 1) cv.type).isSome = true)
-    (h : iotaRec (.verified lim) G env d p = .ok o) :
-    ∃ m, prepareMajor (.verified lim) G env d c isK rules (p.getAppArgs.getD mI (.bvar 0)) = .ok m := by
-  unfold iotaRec at h
-  rw [hf] at h; dsimp only at h
-  rw [hc] at h; dsimp only at h
-  rw [ite_eq_left ⟨hl, hus, hpi⟩] at h
-  obtain ⟨m, hm, -⟩ := exceptBind_ok h
-  exact ⟨m, hm⟩
-
 /-- **The rule of a specialised recursor is found** where the specification prepares its major premise. -/
-theorem loopRule_ans (C : Ctx lim eager env G r₀) {sr : SpecRec} {major M m : Expr} {σ : List Expr}
+theorem loopRule_ans (C : Ctx lim eager env G r₀) {sr : SpecRec} {major M : Expr} {σ : List Expr}
     {s : CState} (hs : CSOK (.verified lim) eager env s) (hh : Hot s) (he : LTm s.loops.specs d major)
     (hi : Inst lim eager env d s σ major [] M)
-    (hp : prepareMajor (.verified lim) G env d sr.recN sr.isK sr.rules M = .ok m)
-    (hleaf : Leaf env M → WAns lim eager env r₀ d M) :
+    (hp : PrepAns lim eager env G d sr.recN sr.isK sr.rules M)
+    (hleaf : ToLeaf (.verified lim) eager env d M → WAns lim eager env r₀ d M) :
     Ans (loopRuleI .verified (mkFEnv env) r₀ d sr major) s := by
   have hE := hs.loops.lits hh
   rw [loopRuleI.eq_def]
@@ -403,8 +442,8 @@ theorem loopRule_ans (C : Ctx lim eager env G r₀) {sr : SpecRec} {major M m : 
     rw [hk] at hp
     split
     · exact .pure _ _
-    have hM := prepareMajor_first_G hp (majorFirst_two htwo)
-    have hA : WAns lim eager env r₀ d M := hM.elim hleaf fun ⟨_, _, h, _⟩ => C.asked h
+    have hM := hp.first (majorFirst_two htwo)
+    have hA : WAns lim eager env r₀ d M := hM.elim hleaf fun ⟨_, _, _, h, _, hr⟩ => C.inner h M hr M (.refl _)
     refine (hA.inn hs hh he hi).bind fun w s₁ h₁ => ?_
     have hw := (C.loops.inn hs hh he h₁).1
     exact (Ans.of_total (refuseBigMajorM_spec hw.step.ok w fun _ => natMajor_answers C hE hw he hi hM)).bind
@@ -578,6 +617,6 @@ theorem Meets.projChain (hE : LoopEnv env) {t q : Expr} (h : Meets (.verified li
   | cons p qs ih =>
     intro as _
     rw [List.reverse_cons, projChain_append, projChain_append]
-    exact Meets.projArg rfl hE (ih [] fun _ => rfl) p.1 p.2 as
+    exact (InPlace.proj rfl hE p.1 p.2 as).meets (ih [] fun _ => rfl)
 
 end ConLeche.Cached
