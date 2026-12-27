@@ -371,7 +371,8 @@ structure LoopOK (cfg : CoreConfig) (eager : Bool) (env : Env) (l : LoopState) :
     MemoLe cfg eager env l.specs l.natVar (· = 0) k v ∧ ¬ MarkHead l.specs v ∧
       (isOpen v = false → FinalOK cfg eager env l.specs v)
   outC : ∀ e r, l.outC[e]? = some r → SpecOK l.specs e 0 ∧ r.getD e = unspec l.specs e
-  inC : ∀ e e', l.inC[e]? = some e' → SpecOK l.specs e' 0 ∧ unspec l.specs e' = e
+  inC : ∀ e e', l.inC[e]? = some e' → SpecOK l.specs e' 0 ∧ unspec l.specs e' = e ∧
+    mentionsSpec e' = true
 
 /-- A declaration's loops at its start. -/
 theorem LoopOK.empty (b : Bool) : LoopOK cfg eager env { enabled := b } := by
@@ -502,8 +503,8 @@ theorem LoopOK.push {l : LoopState} (h : LoopOK cfg eager env l) (hE : LoopEnv e
     exact ⟨h₁.grow hS, h₂.grow hS, by rw [unspec_grow hS h₁, unspec_grow hS h₂]; exact h₃⟩
   · obtain ⟨h₁, h₂⟩ := h.outC e r he
     exact ⟨h₁.grow hS, by rw [unspec_grow hS h₁]; exact h₂⟩
-  · obtain ⟨h₁, h₂⟩ := h.inC e e' he
-    exact ⟨h₁.grow hS, by rw [unspec_grow hS h₁]; exact h₂⟩
+  · obtain ⟨h₁, h₂, h₃⟩ := h.inC e e' he
+    exact ⟨h₁.grow hS, by rw [unspec_grow hS h₁]; exact h₂, h₃⟩
 
 theorem LoopOK.fulls {l : LoopState} (h : LoopOK cfg eager env l) : OutsFull l.specs :=
   fun j sr hj i hi => by

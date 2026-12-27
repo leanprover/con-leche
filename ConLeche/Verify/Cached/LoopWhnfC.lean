@@ -521,7 +521,8 @@ end StepFns
 /-- The term as the loop knows it. -/
 theorem knownAsM_run {e : Expr} {o : Option Expr} {s s' : CState} (hs : CSOK (.verified lim) eager env s)
     (h : knownAsM e s = .ok (o, s')) : s = s' ∧ ∀ e', o = some e' →
-      isOpen e = false ∧ SpecOK s.loops.specs e' 0 ∧ unspec s.loops.specs e = e ∧ unspec s.loops.specs e' = e := by
+      isOpen e = false ∧ SpecOK s.loops.specs e' 0 ∧ unspec s.loops.specs e = e ∧ unspec s.loops.specs e' = e ∧
+        mentionsSpec e' = true := by
   unfold knownAsM at h
   split at h
   · obtain ⟨rfl, rfl⟩ := run_pure.mp h; exact ⟨rfl, fun _ h => nomatch h⟩
@@ -529,8 +530,8 @@ theorem knownAsM_run {e : Expr} {o : Option Expr} {s s' : CState} (hs : CSOK (.v
   simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at hc
   obtain ⟨rfl, rfl⟩ := run_get_pure.mp h
   refine ⟨rfl, fun e' he => ?_⟩
-  obtain ⟨h₁, h₂⟩ := hs.loops.inC e e' he
-  exact ⟨hc.1, h₁, unspecL_of_not_mentions hc.2 [], h₂⟩
+  obtain ⟨h₁, h₂, hm⟩ := hs.loops.inC e e' he
+  exact ⟨hc.1, h₁, unspecL_of_not_mentions hc.2 [], h₂, hm⟩
 
 /-- A marker that `whnf` does not look at stands for a λ-expression. -/
 theorem markHead_easy {l : LoopState} (hl : LoopOK (.verified lim) eager env l) {e : Expr} (h : SpecOK l.specs e 0)
@@ -599,7 +600,7 @@ theorem whnfIn_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager env
     cases k with
     | some e' =>
       obtain ⟨r, s₁, h₂, h⟩ := run_bind.mp h
-      obtain ⟨ho, hok, hself, hu⟩ := hk e' rfl
+      obtain ⟨ho, hok, hself, hu, -⟩ := hk e' rfl
       have he' : LTm s.loops.specs d e' := ⟨hok, by rw [hu, ← hself]; exact he.ws⟩
       have ho' : isOpen e' = false := isOpen_false.mpr
         (bounded_of_unspec hs.loops.fulls hok (by rw [hu]; exact isOpen_false.mp ho))
@@ -666,7 +667,7 @@ theorem enterLoop_run {e e' : Expr} {o : Option Expr} {s s' : CState} (hs : CSOK
     exact ⟨SpecOK_WScoped he 0, unspec_WScoped he, h₂⟩
   | some x =>
     rw [hi] at h₂
-    obtain ⟨h₃, h₄⟩ := hs.loops.inC e x hi
+    obtain ⟨h₃, h₄, -⟩ := hs.loops.inC e x hi
     exact ⟨h₃, h₄, h₂⟩
 
 /-- **The loop's answer for a term that enters it.** -/

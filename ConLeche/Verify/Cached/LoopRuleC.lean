@@ -919,6 +919,22 @@ theorem loopIota_new {c : Name} {us : List Level} {cv : ConstantVal} {mI rP : Na
   rw [hout, hpl, unspec_map_grow hst.le fun a ha => (hargs a (List.mem_of_mem_take ha)).ok,
     ← mkAppN_append, List.map_take, List.take_append_drop]
 
+/-- The parameters of a new recursor are variables here. -/
+theorem loopIota_params {sr : SpecRec} {ps : List Nat} {rs : Array Expr} {t : Expr}
+    (h : sr.term (ps.map Expr.bvar ++ rs.toList.map (unspec S)) = t) :
+    ((∀ a ∈ rs.toList, SpecOK S a 0) → ∀ a ∈ ((ps.map Expr.mkBvar).toArray ++ rs).toList, SpecOK S a 0) ∧
+      sr.term (((ps.map Expr.mkBvar).toArray ++ rs).toList.map (unspec S)) = t := by
+  have hmk : ps.map Expr.mkBvar = ps.map Expr.bvar := List.map_congr_left fun _ _ => Expr.mkBvar_eq _
+  have hal : ((ps.map Expr.mkBvar).toArray ++ rs).toList = ps.map Expr.bvar ++ rs.toList := by simp [hmk]
+  rw [hal]
+  refine ⟨fun hrs a ha => ?_, ?_⟩
+  · rcases List.mem_append.mp ha with ha | ha
+    · obtain ⟨n, -, rfl⟩ := List.mem_map.mp ha; trivial
+    · exact hrs a ha
+  · have hbv : (ps.map Expr.bvar).map (unspec S) = ps.map Expr.bvar := by
+      rw [List.map_map]; exact List.map_congr_left fun _ _ => rfl
+    rw [List.map_append, hbv]; exact h
+
 /-- **The second round of a loop.** -/
 theorem loopIota_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager env r₀) (il : LSim lim eager env r₀)
     {c : Name} {us : List Level} {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
@@ -967,20 +983,10 @@ theorem loopIota_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager e
     rw [mkFEnv_find_fun] at h₂
     obtain ⟨hst₂, hrs, heq₂⟩ := markEntry_run hE hst.ok (fun a ha => ((hargs a ha).grow hst.le).ok) h₂
     have hh₁ : Hot s₁ := fun h => by rw [h] at hsr; exact nomatch hsr
-    -- the parameters are variables here
-    have hbv : ∀ S : Array SpecRec, (ps.map Expr.bvar).map (unspec S) = ps.map Expr.bvar := fun S => by
-      rw [List.map_map]; exact List.map_congr_left fun _ _ => rfl
-    have hmk : ps.map Expr.mkBvar = ps.map Expr.bvar := List.map_congr_left fun _ _ => Expr.mkBvar_eq _
-    have hal : ((ps.map Expr.mkBvar).toArray ++ rs).toList = ps.map Expr.bvar ++ rs.toList := by simp [hmk]
     rw [← heq₂] at hterm
-    have hterm : sr.term (((ps.map Expr.mkBvar).toArray ++ rs).toList.map (unspec s₂.loops.specs)) =
-        unspec s.loops.specs (mkAppN (.const c us) args.toList) := by
-      rw [hal, List.map_append, hbv]; exact hterm
-    have := specIota_run henv ih il hst₂.ok (hst₂.hot hh₁) (hst₂.le i sr hsr) hm (fun a ha => by
-      rw [hal] at ha
-      rcases List.mem_append.mp ha with ha | ha
-      · obtain ⟨n, -, rfl⟩ := List.mem_map.mp ha; trivial
-      · exact hrs a ha) (by rw [hterm]; exact he.ws) h
+    obtain ⟨hal, hterm⟩ := loopIota_params hterm
+    have := specIota_run henv ih il hst₂.ok (hst₂.hot hh₁) (hst₂.le i sr hsr) hm (hal hrs)
+      (by rw [hterm]; exact he.ws) h
     rw [hterm] at this
     replace hst := hst.trans hst₂
     replace hh₁ := hst₂.hot hh₁

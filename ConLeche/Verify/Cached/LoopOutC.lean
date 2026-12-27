@@ -76,7 +76,7 @@ theorem unspecL_of_not_mentions : ∀ {e : Expr}, mentionsSpec e = false → ∀
 structure OutOK (S : Array SpecRec)
     (m : Std.HashMap Expr (Option Expr) × Std.HashMap Expr Expr) : Prop where
   out : ∀ (e : Expr) (r : Option Expr), m.1[e]? = some r → SpecOK S e 0 ∧ r.getD e = unspec S e
-  back : ∀ (e e' : Expr), m.2[e]? = some e' → SpecOK S e' 0 ∧ unspec S e' = e
+  back : ∀ (e e' : Expr), m.2[e]? = some e' → SpecOK S e' 0 ∧ unspec S e' = e ∧ mentionsSpec e' = true
 
 /-- What the walk answers at the spine `e as`: the unfolded spine, or `none` where it is the spine
 itself and no argument has changed. -/
@@ -91,8 +91,8 @@ theorem OutAns.getD {e : Expr} {r : Option Expr} (h : OutAns S e [] r) : r.getD 
   | none => exact h.1.symm
 
 theorem OutOK.record {m : Std.HashMap Expr (Option Expr) × Std.HashMap Expr Expr} (hm : OutOK S m)
-    {e : Expr} {r : Option Expr} (he : SpecOK S e 0) (hr : r.getD e = unspec S e) :
-    OutOK S (recordOut e r m) := by
+    {e : Expr} {r : Option Expr} (he : SpecOK S e 0) (hms : mentionsSpec e = true)
+    (hr : r.getD e = unspec S e) : OutOK S (recordOut e r m) := by
   obtain ⟨o, i⟩ := m
   refine ⟨fun e' r' h => ?_, fun e' e'' h => ?_⟩
   · simp only [recordOut, Std.HashMap.getElem?_insert] at h
@@ -110,7 +110,7 @@ theorem OutOK.record {m : Std.HashMap Expr (Option Expr) × Std.HashMap Expr Exp
       · rename_i hb
         obtain rfl := eq_of_beq hb
         obtain rfl := Option.some.inj h
-        exact ⟨he, hr.symm⟩
+        exact ⟨he, hr.symm, hms⟩
       · exact hm.back e' e'' h
 
 /-- The head's answer applied to the arguments (`unspecGo.spine`), at a head that is no
@@ -175,7 +175,8 @@ theorem outM_bind {α β : Type} (x : OutM α) (f : α → OutM β)
     (x >>= f) m = f (x m).1 (x m).2 := rfl
 
 theorem memoOut_ok {e : Expr} {x : OutM (Option Expr)}
-    {m : Std.HashMap Expr (Option Expr) × Std.HashMap Expr Expr} (he : SpecOK S e 0) (hm : OutOK S m)
+    {m : Std.HashMap Expr (Option Expr) × Std.HashMap Expr Expr} (he : SpecOK S e 0)
+    (hms : mentionsSpec e = true) (hm : OutOK S m)
     (hx : (x m).1.getD e = unspec S e ∧ OutOK S (x m).2) :
     (memoOut e x m).1.getD e = unspec S e ∧ OutOK S (memoOut e x m).2 := by
   unfold memoOut
@@ -187,7 +188,7 @@ theorem memoOut_ok {e : Expr} {x : OutM (Option Expr)}
   | some r =>
     exact ⟨(hm.out e r h).2, hm⟩
   | none =>
-    exact ⟨hx.1, hx.2.record he hx.1⟩
+    exact ⟨hx.1, hx.2.record he hms hx.1⟩
 
 /-- An application's answer, from its parts'. -/
 theorem outAns_app {f a : Expr} {args : List (Expr × Bool)} {a' r : Option Expr}
@@ -214,13 +215,13 @@ theorem unspecGo_ans (hS : OutsOK S) : ∀ (e : Expr) (args : List (Expr × Bool
     OutOK S m → OutAns S e args (unspecGo S e args m).1 ∧ OutOK S (unspecGo S e args m).2 := by
   -- a node that is no application, from its own answer
   have node : ∀ {e : Expr} {args : List (Expr × Bool)} {x : OutM (Option Expr)}
-      {m : Std.HashMap Expr (Option Expr) × Std.HashMap Expr Expr}, SpecOK S e 0 → OutOK S m →
-      (∀ as, unspecL S e as = mkAppN (unspec S e) as) →
+      {m : Std.HashMap Expr (Option Expr) × Std.HashMap Expr Expr}, SpecOK S e 0 →
+      mentionsSpec e = true → OutOK S m → (∀ as, unspecL S e as = mkAppN (unspec S e) as) →
       (x m).1.getD e = unspec S e ∧ OutOK S (x m).2 →
       OutAns S e args ((memoOut e x >>= fun r => pure (unspecGo.spine e args r) : OutM _) m).1 ∧
         OutOK S ((memoOut e x >>= fun r => pure (unspecGo.spine e args r) : OutM _) m).2 := by
-    intro e args x m he hm hsp hx
-    have := memoOut_ok he hm hx
+    intro e args x m he hms hm hsp hx
+    have := memoOut_ok he hms hm hx
     exact ⟨outAns_spine (r := (memoOut e x m).1) fun as => by rw [this.1]; exact hsp as, this.2⟩
   intro e
   induction e with
@@ -230,7 +231,8 @@ theorem unspecGo_ans (hS : OutsOK S) : ∀ (e : Expr) (args : List (Expr × Bool
     split
     · rename_i hms
       exact ⟨outAns_spine (r := none) (unspecL_of_not_mentions (by simpa using hms)), hm⟩
-    · have ha := iha [] m he.2 hm
+    · rename_i hms
+      have ha := iha [] m he.2 hm
       have step : ∀ args : List (Expr × Bool), SpecOK S f (args.length + 1) →
           OutAns S (.app f a) args ((do
             let a' ← unspecGo S a []
@@ -244,7 +246,7 @@ theorem unspecGo_ans (hS : OutsOK S) : ∀ (e : Expr) (args : List (Expr × Bool
       · rename_i hemp
         obtain rfl := List.isEmpty_iff.mp hemp
         have h1 := step [] he.1
-        have h2 := memoOut_ok (e := .app f a) he hm ⟨h1.1.getD, h1.2⟩
+        have h2 := memoOut_ok (e := .app f a) he (by simpa using hms) hm ⟨h1.1.getD, h1.2⟩
         exact ⟨outAns_nil h2.1, h2.2⟩
       · exact step args he.1
   | fvar i ty =>
@@ -269,7 +271,8 @@ theorem unspecGo_ans (hS : OutsOK S) : ∀ (e : Expr) (args : List (Expr × Bool
     split
     · rename_i hms
       exact ⟨outAns_spine (r := none) (unspecL_of_not_mentions (by simpa using hms)), hm⟩
-    · refine node he hm (fun as => by simp only [unspecL]; rfl) ?_
+    · rename_i hms
+      refine node he (by simpa using hms) hm (fun as => by simp only [unspecL]; rfl) ?_
       have h₁ := ih₁ [] m he.1 hm
       have h₂ := ih₂ [] _ he.2 h₁.2
       refine ⟨?_, h₂.2⟩
@@ -289,7 +292,8 @@ theorem unspecGo_ans (hS : OutsOK S) : ∀ (e : Expr) (args : List (Expr × Bool
     split
     · rename_i hms
       exact ⟨outAns_spine (r := none) (unspecL_of_not_mentions (by simpa using hms)), hm⟩
-    · refine node he hm (fun as => by simp only [unspecL]; rfl) ?_
+    · rename_i hms
+      refine node he (by simpa using hms) hm (fun as => by simp only [unspecL]; rfl) ?_
       have h₁ := ih₁ [] m he.1 hm
       have h₂ := ih₂ [] _ he.2.1 h₁.2
       have h₃ := ih₃ [] _ he.2.2 h₂.2
@@ -311,7 +315,8 @@ theorem unspecGo_ans (hS : OutsOK S) : ∀ (e : Expr) (args : List (Expr × Bool
     split
     · rename_i hms
       exact ⟨outAns_spine (r := none) (unspecL_of_not_mentions (by simpa using hms)), hm⟩
-    · refine node he hm (fun as => by simp only [unspecL]; rfl) ?_
+    · rename_i hms
+      refine node he (by simpa using hms) hm (fun as => by simp only [unspecL]; rfl) ?_
       have h₁ := ih [] m he hm
       refine ⟨?_, h₁.2⟩
       have g₁ := h₁.1.getD

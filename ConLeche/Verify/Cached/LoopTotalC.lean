@@ -436,11 +436,12 @@ theorem markBody_ans (find? : Name → Option ConstantInfo) : ∀ n : Nat,
       intro e m s he
       rw [markSpineM.eq_def]
       split
-      · refine Ans.bind ?_ fun _ _ _ => ?_
-        · split
-          · exact ih.2.1 _ _ (by simp at he; omega)
-          · exact markArgM_ans _ _ _
-        · exact (ih.2.2 _ _ _ (by simp at he; omega)).bind fun _ _ _ => .pure _ _
+      · dsimp only
+        split
+        · refine (ih.2.1 _ _ (by simp at he; omega)).bind fun _ _ _ => ?_
+          exact (ih.2.2 _ _ _ (by simp at he; omega)).bind fun _ _ _ => .pure _ _
+        · refine (markArgM_ans _ _ _).bind fun _ _ _ => ?_
+          exact (ih.2.2 _ _ _ (by simp at he; omega)).bind fun _ _ _ => .pure _ _
       · exact (ih.2.1 _ _ (by simp at he; omega)).bind fun _ _ _ => .pure _ _
       · exact .pure _ _
     have hB : ∀ (e : Expr) (s : CState), sizeOf e ≤ n + 1 → Ans (markBodyM find? e) s := by
