@@ -299,7 +299,7 @@ def isWhnfAnswer (fe : FEnv) (e : Expr) : Bool :=
 
 /-- Do the loops run specialised for `at'`?  Until a recursor is specialised, `.loops` does what
 `.full` does, but that it looks for a loop. -/
-@[inline] def isHotM (at' : CoreAt) : CheckCM Bool :=
+@[inline] def hasSpecsAtM (at' : CoreAt) : CheckCM Bool :=
   if at'.inLoops then hasSpecsM else pure false
 
 /-- Twin of `projCert`, through the index. -/
@@ -518,7 +518,7 @@ stored (`b`). -/
 nothing to store. -/
 @[inline] def storeChainI (at' : CoreAt) (pend pendC : List Expr) (v : Expr) : CheckCM Unit :=
   if at'.isCheap || pend.isEmpty then pure () else do
-    if ← isHotM at' then modifyLoops fun l => pend.foldl (fun l k => l.storeCore k v) l
+    if ← hasSpecsAtM at' then modifyLoops fun l => pend.foldl (fun l k => l.storeCore k v) l
     else modify fun st => storeChain st pend pendC v
 
 /-- The `whnfCore` memo of a mode: the full mode reads `whnfCoreC`, the
@@ -1299,7 +1299,7 @@ needs one, the step of the term that the redex stands for. -/
     (depth : Nat) (c : Name) (us : List Level)
     (cv : ConstantVal) (mI rP : Nat) (isK : Bool) (rules : List RecRule) (e : Expr)
     (args : Array Expr) : CheckCM (Option Expr) := do
-  if ← isHotM at' then iotaInLoopI mode fe r depth c us cv mI rP isK rules e args
+  if ← hasSpecsAtM at' then iotaInLoopI mode fe r depth c us cv mI rP isK rules e args
   else iotaRecI mode fe r depth c us cv mI rP isK rules e args
 
 /-- Head-normalise a body that is stored (`whnfRuleLoopI`), and specialise what is stuck in it.  `v` is the field of
@@ -1309,8 +1309,7 @@ the rule for `Nat.succ`, if that is what the body is. -/
     CheckCM Expr := do
   let w ← inBodyM v (r.whnfRule depth body)
   let w ← specialiseM fe.find? w
-  markHotM fe.find? w
-  pure w
+  markStoredM fe.find? w
 
 /-- Normalise a λ-closed body under its first `n` λs: the body itself has been, but the λs it
 begins with have not, and `ex` more of them will be applied. -/
@@ -1439,7 +1438,7 @@ rule at the parameters and the fields.  The reduct is a β-redex: the memo of `w
   match (← get).loops.specs[i]? with
   | none => pure none
   | some sr =>
-    if sr.majorPos < args.size then
+    if sr.mark.isNone && sr.majorPos < args.size then
       match ← loopRuleI mode fe r depth sr (spineArg args sr.majorPos) with
       | some (rl, margs) => do
         let b ← specRuleI fe r depth i sr rl (args.size - (sr.majorPos + 1))
@@ -1457,15 +1456,16 @@ rule at the parameters and the fields.  The reduct is a β-redex: the memo of `w
 
 /-- **The second round of a loop**: the redex `e = c.{us} args[:mI + 1]`, applied to the rest of `args`,
 fires through the recursor specialised to its prefix `pn`, where there is one already, or where an
-earlier ι step has produced `e` as an induction hypothesis (so `e` is closed), by a rule that has so
-fired once at the prefix. -/
+earlier ι step has produced `e` as an induction hypothesis, by a rule that has so fired once at the
+prefix.  In the normalisation of a rule `e` can have loose bound variables; the prefix's are then the
+recursor's parameters. -/
 @[specialize] def loopIotaI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (depth : Nat) (c : Name)
     (us : List Level)
     (cv : ConstantVal) (mI rP : Nat) (isK : Bool) (rules : List RecRule)
     (e pn : Expr) (args : Array Expr) : CheckCM (Option Expr) := do
   let l := (← get).loops
   match l.specIx[(pn, 0)]? with
-  | some i => specIotaI mode fe r depth i (args.extract rP args.size)
+  | some i => specIotaI mode fe r depth i (← markEntryM fe.find? args rP)
   | none =>
     match l.hyps[e]? with
     | none => pure none
@@ -1473,48 +1473,45 @@ fired once at the prefix. -/
     if (l.specs.isEmpty && !litOpsOk fe.find?) || !specialisable fe.find? cv us mI rP isK rules then
       pure none
     else do
-      let (i, _) ← getSpecM c us mI rP isK rules (ctorParams fe.find? rules) (args.extract 0 rP)
+      let (i, ps) ← getSpecM c us mI rP isK rules (ctorParams fe.find? rules) (args.extract 0 rP)
       markFiredM i cj
-      specIotaI mode fe r depth i (args.extract rP args.size)
+      specIotaI mode fe r depth i ((ps.map Expr.mkBvar).toArray ++ (← markEntryM fe.find? args rP))
 
-/-- The value `v` of the hot definition `n.{us}`, head-normalised under its leading λs, for an
-application to `nargs` arguments (at least as many as the λs).  Made on first use. -/
-@[specialize] def hotValueI (fe : FEnv) (r : CoreFnsC) (depth : Nat) (n : Name) (us : List Level)
-    (v : Expr)
-    (nargs : Nat) : CheckCM Expr := do
-  match (← get).loops.hotC[(n, us, nargs)]? with
+/-- The term `body` behind the marker number `i` with `k` parameters, where the marker is applied to `ex`
+arguments beyond these: normalised, and λ-closed over the parameters.  Made on first use. -/
+@[specialize] def markRuleI (fe : FEnv) (r : CoreFnsC) (depth : Nat) (i k : Nat) (body : Expr) (ex : Nat) :
+    CheckCM Expr := do
+  match (← get).loops.ruleC[(i, Name.anonymous, ex)]? with
   | some b => pure b
-  | none =>
-    let k := lamCount v
-    -- the value itself first: an unfolding during its own normalisation reads that
-    modifyLoops fun l => { l with hotC := l.hotC.insert (n, us, nargs) v }
-    let w ← normBodyI fe r depth none (v.lamBody k)
-    let b ← normUnderLamsI fe r depth none k (nargs - k) (withLamBody k v w)
-    modifyLoops fun l => { l with hotC := l.hotC.insert (n, us, nargs) b }
-    pure b
+  | none => normRuleI fe r depth (i, Name.anonymous, ex) none k body
 
-/-- **δ in `whnf`**: a hot definition through its normalised value, any other one as it is stored
-(`unfoldDefinitionI`).  An operation the core computes on literals is left alone until its
-arguments are there, at the head of a body (`body`) also where they are (`isPendingLitOp`). -/
+/-- The marker number `i` at the arguments `args` unfolds to what it stands for, normalised (`none` at a
+specialised recursor).  `opn`: an argument may have loose bound variables. -/
+@[specialize] def unfoldMarkI (fe : FEnv) (r : CoreFnsC) (depth : Nat) (i : Nat) (opn : Bool) (args : Array Expr) :
+    CheckCM (Option Expr) := do
+  match (← get).loops.specs[i]? with
+  | some sr =>
+    match sr.mark with
+    | some body =>
+      if sr.k ≤ args.size then do
+        let b ← markRuleI fe r depth i sr.k body (args.size - sr.k)
+        pure (some (mkAppRange (instRevRangeAt opn (b.lamBody sr.k) args 0 sr.k) args sr.k args.size))
+      else pure none
+    | none => pure none
+  | none => pure none
+
+/-- **δ in `whnf`** (`unfoldDefinitionI`), and at a marker.  An operation the core computes on literals is left
+alone until its arguments are there, at the head of a body (`body`) also where they are (`isPendingLitOp`). -/
 @[specialize] def unfoldLoopI (fe : FEnv) (r : CoreFnsC) (depth : Nat) (body : Bool) (e : Expr) : CheckCM
     (Option Expr) := do
   match Expr.getAppFn e with
-  | .const n us =>
+  | .const n _ =>
     if isPendingLitOp body (isOpen e) n (iotaNumArgs e 0) then pure none
-    else if (← get).loops.hot.contains n then
-      match fe.find? n with
-      | some (.defnInfo cv _ _) =>
-        if us.length = cv.levelParams.length then do
-          let v ← constValAtM fe n n us
-          let k := lamCount v
-          let args ← pure (getAppArgsArr e)
-          if k ≤ args.size then do
-            let b ← hotValueI fe r depth n us v args.size
-            pure (some (mkAppRange (instRevRangeAt (isOpen e) (b.lamBody k) args 0 k) args k args.size))
-          else unfoldDefinitionI fe e
-        else pure none
-      | _ => pure none
     else unfoldDefinitionI fe e
+  | h@(.fvar ..) =>
+    match specNum? h with
+    | some i => unfoldMarkI fe r depth i (isOpen e) (getAppArgsArr e)
+    | none => pure none
   | _ => pure none
 
 /-- Twin of `recEtaTele`. -/
@@ -1737,7 +1734,7 @@ once per step for its memo policy as well. -/
         -- the argument loop over the whole spine, batching consecutive
         -- lambda binders into one substitution.
         let args ← pure (getAppArgsArr e)
-        if ← isHotM at' then
+        if ← hasSpecsAtM at' then
           -- a projection head that is resolved keeps its spine: a
           -- loop's firing sees all its arguments
           match ← resolveHeadM fe mode.verifiedChecks h with
@@ -1752,7 +1749,7 @@ once per step for its memo policy as well. -/
           let v ← r.whnfCore at' depth h
           whnfAppI mode fe r depth at' false v args 0
     | .proj sn i pe =>
-      if ← isHotM at' then projInLoopI mode fe r depth sn i pe
+      if ← hasSpecsAtM at' then projInLoopI mode fe r depth sn i pe
       else do
         -- the scrutinee by `whnf`, or by the cheap `whnfCore` in the
         -- cheap mode; stuck: the input itself, scrutinee as it was (see
@@ -1764,13 +1761,13 @@ once per step for its memo policy as well. -/
     | .letE _ v b => do
       -- Task #342 S0: ζ, Lean's way (lets are stored as Lean stores
       -- them); in a loop's rule the value can have loose bound variables
-      if ← (if isOpen v then isHotM at' else pure false) then
+      if ← (if isOpen v then hasSpecsAtM at' else pure false) then
         pure (.cont (Expr.instantiateLiftC b [v]))
       else do
         let e' ← inst1M b v
         pure (.cont e')
     | .bvar _ => do
-      if ← isHotM at' then pure (.done e)
+      if ← hasSpecsAtM at' then pure (.done e)
       else throw (.notImplemented "whnf beyond the supported fragment")
 
 /-- Iterate `whnfCoreStepI`, with official
@@ -1890,20 +1887,20 @@ timeout instead of overflowing the stack). -/
 @[specialize] def whnfLoopI (fe : FEnv) (r : CoreFnsC) (at' : CoreAt) (depth : Nat)
     (e : Expr) : CheckCM Expr := do
     let e₁ ← r.whnfCore at' depth e
-    match ← reduceNatI fe r (if ← isHotM at' then .loops else .full) depth e₁ with
+    match ← reduceNatI fe r (if ← hasSpecsAtM at' then .loops else .full) depth e₁ with
     -- a computed literal is the answer (official `whnf`: `if (auto v =
     -- reduce_nat(t)) return *v;`); a `Bool` constructor goes on (see
     -- `whnfStep`)
     | some e₂ =>
       if e₂.isLit then pure e₂ else whnfLoopI fe r at' depth e₂
     | none =>
-      match ← (do if ← isHotM at' then unfoldLoopI fe r depth false e₁ else unfoldDefinitionI fe e₁) with
+      match ← (do if ← hasSpecsAtM at' then unfoldLoopI fe r depth false e₁ else unfoldDefinitionI fe e₁) with
       | some e₂ => whnfLoopI fe r at' depth e₂
       | none => pure e₁
 partial_fixpoint
 
 /-- **`whnf`'s loop on a body** that is stored: the rule of a specialised recursor or the value of a
-hot definition, reached with any number of further arguments, which the loop cannot see.  Its steps
+marker, reached with any number of further arguments, which the loop cannot see.  Its steps
 are those that do not depend on them.  β, ζ, ι, a projection and δ are the same at a longer spine;
 an operation on literals is not, being computed at its own number of arguments and unfolded at more, so
 at the head of a body it is left alone.  (Not elsewhere: an operand, a major premise and a projection's
@@ -2593,7 +2590,7 @@ theorem normUnderLamsI.record_monotone {γ : Sort u} [PartialOrder γ] (fe : FEn
 
 attribute [record_monotone]
   normRuleI specRuleRootI normSpecRuleI specRuleI loopRuleI specIotaI
-  specStepI loopIotaI hotValueI unfoldLoopI recEtaTeleI recEtaCertI stuckIrrelI
+  specStepI loopIotaI markRuleI unfoldMarkI unfoldLoopI recEtaTeleI recEtaCertI stuckIrrelI
 
 theorem whnfAppI.record_monotone_aux {γ : Sort u} [PartialOrder γ] (mode : CheckMode) (fe : FEnv)
     (r : γ → CoreFnsC) (hr : monotone r) (depth : Nat) (at' : CoreAt) (opn : Bool)
@@ -2658,7 +2655,7 @@ theorem whnfLoopI.record_monotone {γ : Sort u} [PartialOrder γ] (fe : FEnv)
     (admissible_le _) (fun f hf e => ?_) e
   rw [whnfLoopI.eq_def fe (r y)]
   refine CheckCM.bind_le (CoreFnsC.monotone_whnfCore r hr at' depth e _ _ hxy) fun e₁ => ?_
-  refine CheckCM.bind_le PartialOrder.rel_refl fun hot => ?_
+  refine CheckCM.bind_le PartialOrder.rel_refl fun spd => ?_
   refine CheckCM.bind_le (reduceNatI.record_monotone _ fe r hr _ depth e₁ _ _ hxy) fun o => ?_
   cases o with
   | some e₂ =>
@@ -2667,7 +2664,7 @@ theorem whnfLoopI.record_monotone {γ : Sort u} [PartialOrder γ] (fe : FEnv)
     · exact PartialOrder.rel_refl
     · exact hf e₂
   | none =>
-  refine CheckCM.bind_le (CheckCM.bind_le PartialOrder.rel_refl fun hot => ?_) fun o => ?_
+  refine CheckCM.bind_le (CheckCM.bind_le PartialOrder.rel_refl fun spd => ?_) fun o => ?_
   · split
     · exact unfoldLoopI.record_monotone _ fe r hr depth false e₁ _ _ hxy
     · exact PartialOrder.rel_refl
@@ -2819,17 +2816,21 @@ partial_fixpoint
 
 /-- **`whnf` inside its own loop**, once a recursor is specialised: the answer can mention
 specialised recursors.  Its easy cases are `whnf`'s (`whnfEasy`), with loose bound variables too: a
-lambda-expression in a loop's rule is its own answer as it stands. -/
+lambda-expression in a loop's rule is its own answer as it stands.  A term that has left the loop
+before is asked for under the name it had there (`knownAsM`), which the memo knows. -/
 def whnfInI (eager : Bool) (d : Nat) (e : Expr) : CheckCM Expr :=
   if whnfEasy e then pure e
   else do
     match ← lookupInM e with
     | some r => pure r
     | none =>
-      let r ← whnfBodyI fe
-        { whnfCore := whnfCoreI eager, whnf := whnfI eager, whnfIn := whnfInI eager,
-          whnfRule := whnfRuleI eager, infer := inferI eager, defeq := defeqI eager,
-          defeqE := defeqEI eager } .loops d e
+      let r ← match ← knownAsM e with
+        | some e' => whnfInI eager d e'
+        | none =>
+          whnfBodyI fe
+            { whnfCore := whnfCoreI eager, whnf := whnfI eager, whnfIn := whnfInI eager,
+              whnfRule := whnfRuleI eager, infer := inferI eager, defeq := defeqI eager,
+              defeqE := defeqEI eager } .loops d e
       storeInM e r
       pure r
 partial_fixpoint

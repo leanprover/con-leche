@@ -536,13 +536,13 @@ theorem NatBinOp.ofName?_none {c : Name} (h : NatBinOp.ofName? c = none) :
   simp only [not_or]; exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14⟩
 grind_pattern [conleche_grind] NatBinOp.ofName?_none => NatBinOp.ofName? c
 
-theorem isHotM_plain {at' : CoreAt} (hat : at'.inLoops = false) : isHotM at' = pure false := by
-  unfold isHotM; rw [hat]; rfl
+theorem hasSpecsAtM_plain {at' : CoreAt} (hat : at'.inLoops = false) : hasSpecsAtM at' = pure false := by
+  unfold hasSpecsAtM; rw [hat]; rfl
 
 /-- Outside the loops nothing runs specialised. -/
-theorem isHotM_ofCheap_spec (c : Bool) {s₀ : CState} :
-    ⦃fun s => s = s₀⦄ isHotM (.ofCheap c) ⦃fun b s' => s' = s₀ ∧ b = false; ⊥⦄ := by
-  rw [isHotM_plain (CoreAt.ofCheap_inLoops c)]
+theorem hasSpecsAtM_ofCheap_spec (c : Bool) {s₀ : CState} :
+    ⦃fun s => s = s₀⦄ hasSpecsAtM (.ofCheap c) ⦃fun b s' => s' = s₀ ∧ b = false; ⊥⦄ := by
+  rw [hasSpecsAtM_plain (CoreAt.ofCheap_inLoops c)]
   exact triple_bot_iff_run.mpr ⟨false, s₀, rfl, rfl, rfl⟩
 
 /-- `whnfArgI` outside the loops is `whnfI`. -/

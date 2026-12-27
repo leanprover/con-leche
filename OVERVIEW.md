@@ -1022,16 +1022,27 @@ rule, unfolding definitions, and then reuses the result for every further
 step of the loop. The checker does this only within `whnf`, which unfolds
 definitions anyway. Lazy unfolding compares the original recursors.
 
+Normalizing a rule reduces only its head. An argument that the rule passes
+on, such as the sum `a + x` for an accumulator, stays unevaluated. The
+checker puts a *marker* in its place: a constant that stands for the
+argument, applied to the variables that the argument mentions
+([`markM`](./ConLeche/Cached/LoopSpec.lean)). When a marker is first
+evaluated, the checker normalizes the argument in the same way as a rule,
+and reuses the result whenever the marker is evaluated again. A
+lambda-expression that a rule passes on, or with which a loop is entered,
+gets a marker if its body contains something to reduce.
+
 The pure checker does not specialise recursors, so this mechanism needs no
 place in the model. [`whnfTopC_spec`](./ConLeche/Verify/Cached/LoopWhnfC.lean)
 proves that every answer of the cached `whnf` is an answer of the pure one.
 Inside `whnf`, a constant that no input can contain stands for a specialised
-recursor. Before a term leaves `whnf`, the checker replaces each such
-constant by the original recursor at its parameters, motives and minor
-premises. The central lemma,
-[`RawFire.fire`](./ConLeche/Verify/Cached/LoopInv.lean), says that applying
-the normalized rule has the same result as applying the original one and
-then normalizing.
+recursor or is a marker. Before a term leaves `whnf`, the checker replaces
+each such constant by what it stands for: the original recursor at its
+parameters, motives and minor premises, or the marked argument. The central
+lemma, [`RawFire.fire`](./ConLeche/Verify/Cached/LoopInv.lean), says that
+applying the normalized rule has the same result as applying the original
+one and then normalizing. For a marker, [`OpenRel.inst`](./ConLeche/Verify/OpenLe.lean)
+says the same of its argument.
 
 ### Type inference
 
@@ -1414,7 +1425,7 @@ For `Nat.pow` and `Nat.shiftLeft`, the checker can refuse an operation before
 computing its result based on its operands. It also refuses an exponent that
 does not fit in 32 bits, and a shift count that does not fit in 32 bits when
 the shifted value is nonzero
-([`natOpRefusal`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/StateC.lean#L322-L333)).
+([`natOpRefusal`](https://github.com/leanprover/con-leche/blob/master/ConLeche/Cached/StateC.lean#L326-L337)).
 A refusal rejects the declaration.
 
 ## 7. The set-theory assumption
@@ -1843,7 +1854,7 @@ ConLeche uses the following conversion and elimination rules:
   incomplete: the checker can reject a declaration that Lean accepts by
   reducing a proof (§3).
 * A recursor that loops is specialised to its parameters, motives and minor
-  premises, and its rules are normalized once (§3). This changes the cost of
+  premises, and its rules and their arguments are normalized once (§3). This changes the cost of
   a reduction, not its result. The option `--no-loop-partial-evaluation` turns
   it off.
 * The head normal form of a lambda-expression is not stored in a memo: the

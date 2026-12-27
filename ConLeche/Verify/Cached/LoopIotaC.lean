@@ -114,7 +114,7 @@ theorem iotaInLoop_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager
     {c : Name} {us : List Level} {cv : ConstantVal} {mI rP : Nat} {isK : Bool} {rules : List RecRule}
     (hc : env.find? c = some (.recInfo cv mI rP isK rules)) (hus : us.length = cv.levelParams.length)
     {args : Array Expr} (hk : mI + 1 ≤ args.size) {o : Option Expr} {s s' : CState}
-    (hs : CSOK (.verified lim) eager env s) (hh : Hot s)
+    (hs : CSOK (.verified lim) eager env s) (hh : HasSpecs s)
     (he : LTm s.loops.specs d (mkAppN (.const c us) args.toList))
     (h : iotaInLoopI .verified (mkFEnv env) r₀ d c us cv mI rP isK rules
       (mkAppN (.const c us) args.toList) args s = .ok (o, s')) :

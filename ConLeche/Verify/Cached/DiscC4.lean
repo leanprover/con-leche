@@ -367,7 +367,7 @@ theorem iotaAtC_spec (ih : SSimC Tot (.verified lim) eager env G r₀)
       (iotaRec (.verified lim) G env d
         (Expr.mkAppN (.const c us) (args.toList.take (mI + 1)))) = .ok o ∧
       OptWS d o; FailsOnly Tot⦄ := by
-  rw [iotaAtI.eq_def, isHotM_plain (CoreAt.ofCheap_inLoops ch)]
+  rw [iotaAtI.eq_def, hasSpecsAtM_plain (CoreAt.ofCheap_inLoops ch)]
   exact iotaRecC_spec ih henv hs hfc hlvl hk hw he hG
 
 /-- The peel loop simulates its pure mirror: the peeled range
@@ -559,7 +559,7 @@ theorem whnfCoreStepC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (hg
       whnfCoreStepW (.verified lim) G env c d i = .ok v ∧ StepWS d v; FailsOnly Tot⦄ := by
   subst hh
   sym only [conleche_grind, whnfCoreStepW, List.drop_zero, reduceProjCoreF_eq (cfg := .verified lim)] =>
-    vcgen [whnfCoreStepI.eq_def, isHotM_ofCheap_spec c, inst1M_eq, ih.whnfCore, ih.whnf,
+    vcgen [whnfCoreStepI.eq_def, hasSpecsAtM_ofCheap_spec c, inst1M_eq, ih.whnfCore, ih.whnf,
       whnfAppC_spec ih henv c _ (Nat.sub_zero _), whnfStuckC_spec (c := c) ih hgood henv c] <;>
       finish
 
@@ -850,7 +850,7 @@ theorem whnfCoreLoopC_spec (ih : SSimCSound (.verified lim) eager env r₀)
   · sym only [conleche_grind, CSOK.chainStored henv, CSOK.chainStored_nil henv,
         CSOK.chainStoredDone henv, CSOK.whnfCore_hit, CSOK.whnfCore_hit_ws henv,
         CSOK.whnfCoreCheap_hit, CSOK.whnfCoreCheap_hit_ws henv] =>
-      vcgen [storeChainI, isHotM_ofCheap_spec c, whnfCoreLookupI,
+      vcgen [storeChainI, hasSpecsAtM_ofCheap_spec c, whnfCoreLookupI,
         whnfCoreStepC_spec ih (GoodRec.pureFns _ _ _) henv, ihf] <;> finish
 
 /-- The cached head-normalization body answers the chained `whnfCore`:
@@ -905,7 +905,7 @@ theorem whnfLoopC_spec (ih : SSimCSound cfg eager env r₀) (henv : EnvWF env) {
   · exact admissible_pi_apply _ fun _ => admissible_pi _ fun s₀ => admissible_pi _ fun _ =>
       admissible_pi _ fun _ => CheckCM.admissible_triple s₀ _
   · -- outside the loops that run specialised
-    simp only [show isHotM .full = pure false from rfl, pure_bind, Bool.false_eq_true, ite_false]
+    simp only [show hasSpecsAtM .full = pure false from rfl, pure_bind, Bool.false_eq_true, ite_false]
     sym only [conleche_grind, whnfBody_step d i, whnfStep, unfoldDefinition_WScoped henv] =>
       vcgen [ih.whnfCoreFull, reduceNatC_spec ih, unfoldDefinitionC_spec (env := env), ihf] <;>
         finish

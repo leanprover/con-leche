@@ -3849,12 +3849,20 @@
 # closed term that nothing demands.  The exits fire once, so none is normalised; where they are, each
 # loop reads the term (tests/arena.sh's timeout for it).
 0 loop_exit_once.ndjson
-# loop_rules (task #698): compiled recursive functions over constructors with two and three recursive
+# loop_rules (tasks #698, #699): compiled recursive functions over constructors with two and three recursive
 # fields, with accumulators, conditions and calls two constructors down, each evaluated by `rfl`;
 # tests/ConLecheTests/LoopRulesTests.lean pins the rules their loops prepare.
 0 loop_rules.ndjson
 # loop_rules_bad: a false equation of the same kind.
 1 loop_rules_bad.ndjson
+# loop_markers (task #699): the terms that a loop's rule leaves unevaluated, where something other than the
+# loop looks at them: in its value, in a major premise whose type is inferred, in a comparison, and in a cast
+# that goes away and one that does not.
+0 loop_markers.ndjson
+# loop_markers_bad, loop_markers_bad_cast: a false equation that is seen in such a term only, and a cast left
+# out that does not go away.
+1 loop_markers_bad.ndjson
+1 loop_markers_bad_cast.ndjson
 
 # --allow-axioms (task #683): every well-formed axiom is accepted as an opaque constant is, a
 # data axiom and `sorryAx` too, but at a name the checker computes with.  Each file without the

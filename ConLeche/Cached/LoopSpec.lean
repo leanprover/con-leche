@@ -28,8 +28,10 @@ premise each time.  The core specialises such a recursor to its prefix
   produced the loop's hypothesis counts as one (`LoopState.fired`): a rule that fires once, as a
   loop's exit often does, would not repay it.  Until then a rule fires as it is stored, at the prefix and
   with its induction hypotheses folded (`specRuleI`).
-* **Hot definitions.**  The definitions a normalised rule calls are normalised under their
-  leading λs too, once, when `whnf` unfolds them (`hotValueI`).
+* **Markers.**  An argument of a normalised rule that is not evaluated yet is replaced by a marker, a constant
+  that stands for it, applied to its variables (`markM`).  The term behind a marker is normalised when it is first
+  evaluated (`markRuleI`), and its own unevaluated arguments become markers in turn.  So is a λ-expression that is
+  passed on, in a rule or by the term that enters a loop (`markEntryM`).
 
 **Only inside `whnf`.**  The rules are normalised with δ, so a firing can answer past the point
 where the lazy δ comparison wants to stop: a sum on a 32-bit literal, say, evaluated to a
@@ -40,7 +42,7 @@ The terms that stand for the specialised recursors (`specConst`) stay there too.
 leaves the loop, as `whnf`'s answer or for the inference and comparison of a major premise's
 rescue, has every one of them unfolded (`unspecM`).
 
-The functions of the knot (`loopIotaI`, `specRuleI`, `hotValueI`) and `resolveProjsM` are in
+The functions of the knot (`loopIotaI`, `specRuleI`, `markRuleI`) and `resolveProjsM` are in
 `ConLeche/Cached/CoreC.lean`.
 -/
 
@@ -50,8 +52,7 @@ open ConLeche
 
 /-! ## Open values
 
-The normalisation of a rule or definition body reduces a term with loose bound variables in
-place.  A substitution under binders then has to lift the values it puts there.  Closed values,
+The normalisation of a rule reduces a term with loose bound variables in place.  A substitution under binders then has to lift the values it puts there.  Closed values,
 all there are outside such a normalisation, need no lifting and take the plain walks. -/
 
 /-- `e` has a loose bound variable (the cached bound). -/
@@ -95,10 +96,13 @@ def specNum? : Expr → Option Nat
 @[inline] def hasSpecsM : CheckCM Bool := do
   pure !(← get).loops.specs.isEmpty
 
-/-- The specialised recursor a spine is headed by. -/
+/-- The specialised recursor a spine is headed by; none at a marker. -/
 def specHeadM (e : Expr) : CheckCM (Option (Nat × SpecRec)) := do
   match specNum? (Expr.getAppFn e) with
-  | some i => pure ((← get).loops.specs[i]?.map (i, ·))
+  | some i =>
+    match (← get).loops.specs[i]? with
+    | some sr => pure (if sr.mark.isSome then none else some (i, sr))
+    | none => pure none
   | none => pure none
 
 /-! ## Unfolding one -/
@@ -204,6 +208,11 @@ def enterLoopM (e : Expr) : CheckCM (Expr × Option Expr) := do
   let l := (← get).loops
   let e := (l.inC[e]?).getD e
   pure (e, l.whnfC[e]?)
+
+/-- The closed term `e` of the loop as it was called there before it left, if it mentions no specialised
+constant and has left before. -/
+@[inline] def knownAsM (e : Expr) : CheckCM (Option Expr) := do
+  if isOpen e || mentionsSpec e then pure none else pure (← get).loops.inC[e]?
 
 /-- `x` as part of the normalisation of a body in which `v` is the field of the rule for
 `Nat.succ`, on memos of its own for the open terms: what the loops know of a body's variables means
@@ -322,32 +331,46 @@ def newSpecM (sr : Nat → SpecRec) (ix : Nat → LoopState → LoopState) : Che
   modifyLoops fun l => ix i { l with specs := l.specs.push (sr i) }
   pure i
 
+/-- The arguments `pre` with their loose bound variables renumbered as parameters, and these variables,
+the parameters' values here. -/
+def abstractVars (pre : Array Expr) : List Nat × Array Expr :=
+  -- one variable that is `#0` already
+  if pre.all (·.bvarB ≤ 1) then (if pre.any isOpen then [0] else [], pre) else
+  let ps := prefixBVars pre.toList
+  if ps.isEmpty then (ps, pre) else
+    let vs := renumber ps
+    (ps, pre.map (Expr.instantiateLiftC · vs))
+
 /-- The specialised recursor of `c.{us} pre`, made on first use: its number, and the bound
-variables that are its parameters' values here. -/
+variables that are its parameters' values here.  A prefix that is known with its specialised constants
+unfolded is the same recursor's. -/
 def getSpecM (c : Name) (us : List Level) (mI rP : Nat) (isK : Bool)
     (rules : List RecRule) (nP : Nat) (pre : Array Expr) : CheckCM (Nat × List Nat) := do
-  let ps := prefixBVars pre.toList
+  let (ps, pre) := abstractVars pre
   let k := ps.length
-  let pre ← pure <| if k = 0 then pre else
-    let vs := renumber ps
-    pre.map (Expr.instantiateLiftC · vs)
   let key := mkAppRange (.const c us) pre 0 pre.size
   match (← get).loops.specIx[(key, k)]? with
   | some i => pure (i, ps)
   | none => do
     let out ← unspecM key
-    let i ← newSpecM (fun i =>
-        { recN := c, us, k, pre, out, mI, rP, isK, rules, nP, isNat := isNatRules nP rules, root := i })
-      (fun i l => { l with specIx := (l.specIx.insert (key, k) i).insertIfNew (out, k) i })
-    pure (i, ps)
+    match (← get).loops.specIx[(out, k)]? with
+    | some i => do
+      modifyLoops fun l => { l with specIx := l.specIx.insert (key, k) i }
+      pure (i, ps)
+    | none => do
+      let i ← newSpecM (fun i =>
+          { recN := c, us, k, pre, out, mI, rP, isK, rules, nP, isNat := isNatRules nP rules, root := i })
+        (fun i l => { l with specIx := (l.specIx.insert (key, k) i).insertIfNew (out, k) i })
+      pure (i, ps)
 
 /-- The projection `(sn, j)` of the specialised recursor number `i`, made on first use. -/
 def getProjSpecM (i : Nat) (sr : SpecRec) (sn : Name) (j : Nat) : CheckCM Nat := do
   match (← get).loops.projIx[(i, sn, j)]? with
   | some i' => pure i'
   | none =>
-    newSpecM (fun _ => { sr with projs := sr.projs ++ [(sn, j)] })
+    let i' ← newSpecM (fun _ => { sr with projs := sr.projs ++ [(sn, j)] })
       (fun i' l => { l with projIx := l.projIx.insert (i, sn, j) i' })
+    pure i'
 
 /-- The specialised recursor number `i`, projected by `projs`. -/
 def getProjSpecsM (i : Nat) : List (Name × Nat) → CheckCM Nat
@@ -378,16 +401,6 @@ every use applies them all. -/
 def closeLams : Nat → Expr → Expr
   | 0, b => b
   | n + 1, b => closeLams n (.lam (.sort .zero) b)
-
-/-- The number of leading λs. -/
-def lamCount : Expr → Nat
-  | .lam _ b => lamCount b + 1
-  | _ => 0
-
-/-- `v` with the body under its `k` leading λs replaced by `w`. -/
-def withLamBody : Nat → Expr → Expr → Expr
-  | k + 1, .lam ty b, w => .lam ty (withLamBody k b w)
-  | _, _, w => w
 
 /-- The rule of the specialised recursor number `i` (`sr`, without projections) for the constructor
 of `rl`, before normalisation: the stored rule's body at the prefix, with the specialised recursor
@@ -465,14 +478,14 @@ termination_by (sizeOf e, 0)
 
 end
 
-/-! ## The hypotheses and the hot definitions -/
+/-! ## The hypotheses -/
 
-/-- Record `a` where it is an induction hypothesis, from the rule for `cj`: closed, and headed by the
-recursor `c`. -/
+/-- Record `a` where it is an induction hypothesis, from the rule for `cj`: headed by the recursor
+`c`; with loose bound variables too, in the normalisation of a body. -/
 @[inline] def markHypM (c cj : Name) (a : Expr) : CheckCM Unit :=
   match Expr.getAppFn a with
   | .const c' _ =>
-    if c' == c && !isOpen a then modifyLoops fun l => { l with hyps := l.hyps.insert a cj }
+    if c' == c then modifyLoops fun l => { l with hyps := l.hyps.insert a cj }
     else pure ()
   | _ => pure ()
 
@@ -482,7 +495,7 @@ def markHypsGo (c cj : Name) : Expr → CheckCM Unit
   | _ => pure ()
 
 /-- Record the induction hypotheses among the arguments of an ι step's reduct, from the rule for `cj`:
-the closed ones headed by the recursor `c`. -/
+the ones headed by the recursor `c`. -/
 @[inline] def markHypsM (c cj : Name) (e : Expr) : CheckCM Unit := do
   if (← get).loops.enabled then markHypsGo c cj e
 
@@ -511,55 +524,164 @@ def isPendingLitOp (body opn : Bool) (c : Name) (nargs : Nat) : Bool :=
   | some n => opn || nargs < n || body && nargs == n
   | none => false
 
-/-- Add the definitions `e` mentions to a set (a memoised walk). -/
-def calleesGo (find? : Name → Option ConstantInfo) (e : Expr) :
-    StateM (Std.HashMap Expr Unit × Std.HashMap Name Unit) Unit := do
-  match e with
-  | .bvar _ | .fvar .. | .sort _ | .lit _ => return
+/-! ## Markers -/
+
+/-- The number of the marker of the term `body` with `k` parameters, made on first use.  Equal terms have
+one marker. -/
+def getMarkM (body : Expr) (k : Nat) : CheckCM Nat := do
+  match (← get).loops.markIx[(body, k)]? with
+  | some i => pure i
+  | none => do
+    let out ← unspecM body
+    newSpecM
+      (fun i => { recN := .anonymous, us := [], k, pre := #[], out, mI := 0, rP := 0, isK := false, rules := [],
+                  nP := 0, isNat := false, root := i, mark := some body })
+      (fun i l => { l with markIx := l.markIx.insert (body, k) i })
+
+/-- **The marker of the term `e`**: a constant that stands for `e`, with its loose bound variables as
+parameters, applied to these variables. -/
+def markM (e : Expr) : CheckCM Expr := do
+  let (ps, pre) := abstractVars #[e]
+  let i ← getMarkM (spineArg pre 0) ps.length
+  pure (ps.foldl (fun f j => Expr.app f (.mkBvar j)) (specConst i))
+
+/-- A term that does not wait for its evaluation: an application of a variable or of a specialised constant,
+or a chain of projections of one, which takes no step before the variable has a value, or is a step of a loop. -/
+def isDirect : Expr → Bool
+  | .bvar _ | .fvar .. => true
+  | .app f _ => isDirect f
+  | .proj _ _ b => isDirect b
+  | _ => false
+
+/-- An application that stays in a rule, with its arguments marked: one that is direct, or whose head is
+a constructor or a type former, so that it is its own weak head normal form. -/
+def keepsHead (find? : Name → Option ConstantInfo) (e : Expr) : Bool :=
+  match Expr.getAppFn e with
   | .const c _ =>
     match find? c with
-    | some (.defnInfo ..) => modify fun (v, r) => (v, r.insert c ())
-    | _ => pure ()
-  | .app f a => do
-    if (← get).1.contains e then return
-    modify fun (v, r) => (v.insert e (), r)
-    calleesGo find? f; calleesGo find? a
-  | .lam t b | .forallE t b => do
-    if (← get).1.contains e then return
-    modify fun (v, r) => (v.insert e (), r)
-    calleesGo find? t; calleesGo find? b
-  | .letE t v b => do
-    if (← get).1.contains e then return
-    modify fun (v, r) => (v.insert e (), r)
-    calleesGo find? t; calleesGo find? v; calleesGo find? b
-  | .proj _ _ b => do
-    if (← get).1.contains e then return
-    modify fun (v, r) => (v.insert e (), r)
-    calleesGo find? b
+    | some (.ctorInfo ..) | some (.indInfo ..) => true
+    | _ => false
+  | h => isDirect h
 
-/-- Add names to the hot definitions.  A definition without λs, an instance say, is evaluated
-once and its value then found in the memo, so its own normalisation gains nothing: the
-definitions in its value become hot with it, transitively.  A least
-fixed point: a stream's definitions are finitely many, but `find?` is any function here. -/
-def hotClosure (find? : Name → Option ConstantInfo) (hot : Std.HashMap Name Unit) :
-    List Name → Std.HashMap Name Unit
-  | [] => hot
-  | c :: cs =>
-    if hot.contains c then hotClosure find? hot cs else
-    let hot := hot.insert c ()
+/-- Is `e` a λ-expression with something to prepare under its λs?  Not where its body is a variable, a value or an
+application that stays in a rule (`keepsHead`): `λ i h. P i (lt_succ_of_lt h)` hands its arguments on. -/
+def isCode (find? : Name → Option ConstantInfo) : Expr → Bool
+  | .lam _ b =>
+    match b with
+    | .lam .. => isCode find? b
+    | .app .. | .proj .. => !keepsHead find? b
+    | .letE .. => true
+    | _ => false
+  | _ => false
+
+/-- `e = f a` with `f` and `a` replaced; the same object where they are the same. -/
+@[inline] def updApp (e f a f' a' : Expr) : Expr := if f' == f && a' == a then e else .app f' a'
+
+/-- `e = b.j` with `b` replaced; the same object where it is the same. -/
+@[inline] def updProj (e : Expr) (sn : Name) (j : Nat) (b b' : Expr) : Expr :=
+  if b' == b then e else .proj sn j b'
+
+/-- `x`, memoized in `LoopState.markC`. -/
+@[inline] def memoMark (e : Expr) (x : CheckCM Expr) : CheckCM Expr := do
+  match (← get).loops.markC[e]? with
+  | some r => pure r
+  | none => do
+    let r ← x
+    modifyLoops fun l => { l with markC := l.markC.insert e r }
+    pure r
+
+mutual
+
+/-- **An argument of a prepared rule, which is not evaluated yet**: a marker for it (`markM`), so that what is
+in it is prepared when, and if, it is evaluated.  A term without variables of the rule stays, being evaluated
+once and then found in the memo; and so does what is a weak head normal form, with the fields of a
+constructor application treated alike. -/
+def markArgM (find? : Name → Option ConstantInfo) (e : Expr) : CheckCM Expr := do
+  if !isOpen e then pure e else
+  match e with
+  | .lam .. => if isCode find? e then markM e else pure e
+  | .app f a => memoMark e do
+    if keepsHead find? f then pure (updApp e f a (← markArgsM find? f) (← markArgM find? a))
+    else markM e
+  | .proj sn j b => if isDirect b then pure (updProj e sn j b (← markArgM find? b)) else markM e
+  | .letE .. => markM e
+  | _ => pure e
+termination_by (sizeOf e, 1)
+
+/-- The spine `e` with its arguments marked. -/
+def markArgsM (find? : Name → Option ConstantInfo) (e : Expr) : CheckCM Expr := do
+  match e with
+  | .app f a => pure (updApp e f a (← markArgsM find? f) (← markArgM find? a))
+  | .proj sn j b => pure (updProj e sn j b (← markArgM find? b))
+  | e => pure e
+termination_by (sizeOf e, 0)
+
+end
+
+mutual
+
+/-- **Mark what is not evaluated in a head-normalised body**: the arguments, but not what the head is stuck on
+(`markForcedM`). -/
+def markBodyM (find? : Name → Option ConstantInfo) (e : Expr) : CheckCM Expr := do
+  match Expr.getAppFn e with
+  | .proj .. => markSpineM find? e none
+  | .const c _ =>
     match find? c with
-    | some (.defnInfo _ v _) =>
-      if lamCount v == 0 then
-        let ((), _, r) := (calleesGo find? v).run ({}, {})
-        hotClosure find? hot (r.fold (fun cs c _ => c :: cs) cs)
-      else hotClosure find? hot cs
-    | _ => hotClosure find? hot cs
-partial_fixpoint
+    | some (.recInfo _ mI _ _ _) =>
+      let n := iotaNumArgs e 0
+      markSpineM find? e (if mI < n then some (n - 1 - mI) else none)
+    | _ => markSpineM find? e none
+  | .fvar .. => do
+    match ← specHeadM e with
+    | some (_, sr) =>
+      let n := iotaNumArgs e 0
+      markSpineM find? e (if sr.majorPos < n then some (n - 1 - sr.majorPos) else none)
+    | none => markSpineM find? e none
+  | _ => markSpineM find? e none
+termination_by (sizeOf e, 2)
 
-/-- The definitions a normalised body mentions are hot. -/
-def markHotM (find? : Name → Option ConstantInfo) (e : Expr) : CheckCM Unit := do
-  let ((), _, r) := (calleesGo find? e).run ({}, {})
-  modifyLoops fun l =>
-    { l with hot := hotClosure find? l.hot (r.fold (fun cs c _ => c :: cs) []) }
+/-- What a head is stuck on: a head normal form as a body, any other term as an argument. -/
+def markForcedM (find? : Name → Option ConstantInfo) (e : Expr) : CheckCM Expr := do
+  match Expr.getAppFn e with
+  | .const c _ =>
+    match find? c with
+    | some (.defnInfo ..) => if (litOpArity? c).isSome then markBodyM find? e else markArgM find? e
+    | _ => markBodyM find? e
+  | .lam .. | .letE .. => markArgM find? e
+  | _ => markBodyM find? e
+termination_by (sizeOf e, 3)
+
+/-- The spine `e` with its arguments marked; the one at position `n` from the end is what the head is stuck on. -/
+def markSpineM (find? : Name → Option ConstantInfo) (e : Expr) (n : Option Nat) : CheckCM Expr := do
+  match e with
+  | .app f a => do
+    let a' ← if n == some 0 then markForcedM find? a else markArgM find? a
+    let f' ← markSpineM find? f (match n with | some (n + 1) => some n | _ => none)
+    pure (updApp e f a f' a')
+  | .proj sn j b => pure (updProj e sn j b (← markForcedM find? b))
+  | e => pure e
+termination_by (sizeOf e, 1)
+
+end
+
+/-- **Mark what is not evaluated in a body that is stored.**  The memo is for this walk only: a body with a
+second reference to its nodes would be instantiated as a term that shares them, with a table each time. -/
+def markStoredM (find? : Name → Option ConstantInfo) (e : Expr) : CheckCM Expr := do
+  let r ← markBodyM find? e
+  unless (← get).loops.markC.isEmpty do modifyLoops fun l => { l with markC := {} }
+  pure r
+
+/-- A marker for each closed λ-expression in a list that has something to prepare. -/
+def markCodeM (find? : Name → Option ConstantInfo) : List Expr → CheckCM (List Expr)
+  | [] => pure []
+  | a :: as => do
+    let a ← if isCode find? a && !isOpen a then markM a else pure a
+    pure (a :: (← markCodeM find? as))
+
+/-- The arguments `args[s:]` with which a loop is entered: a closed λ-expression among them is code that the
+loop runs, and gets a marker. -/
+def markEntryM (find? : Name → Option ConstantInfo) (args : Array Expr) (s : Nat) : CheckCM (Array Expr) := do
+  let args ← pure (args.extract s args.size)
+  if args.any (isCode find?) then pure (← markCodeM find? args.toList).toArray else pure args
 
 end ConLeche.Cached

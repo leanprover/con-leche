@@ -39,15 +39,6 @@ theorem Expr.liftLooseBVars_succ_instantiate1 {v : Expr} :
       rw [ite_eq_right (by omega), ite_eq_right (by omega)]
   | _ => intro k c; simp_all [Expr.liftLooseBVars, Expr.instantiate1]
 
-theorem Expr.liftLooseBVars_amount_zero : ∀ (e : Expr) (c : Nat), e.liftLooseBVars 0 c = e := by
-  intro e
-  induction e with
-  | bvar i =>
-    intro c
-    simp only [Expr.liftLooseBVars]
-    split <;> simp
-  | _ => intro c; simp_all [Expr.liftLooseBVars]
-
 theorem Expr.dropVars_lift (e : Expr) : ∀ n, Expr.dropVars n (e.liftLooseBVars n 0) = e
   | 0 => Expr.liftLooseBVars_amount_zero e 0
   | n + 1 => by

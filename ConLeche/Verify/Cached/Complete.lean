@@ -4,7 +4,7 @@ public import ConLeche.Verify.Cached.LoopAnsColdC
 public import ConLeche.Verify.Cached.LoopWhnfC
 import ConLeche.Verify.Cached.DiscC5
 import ConLeche.Verify.Cached.KnotC
-import ConLeche.Verify.Cached.LoopAnsHotC
+import ConLeche.Verify.Cached.LoopAnsLoopC
 import ConLeche.Verify.InferLemmas
 
 public section
@@ -208,7 +208,7 @@ private theorem storeChainI_ok (c : Bool) (pend pendC : List Expr) (v : Expr) (s
   unfold storeChainI
   split
   · exact ⟨s, rfl⟩
-  · rw [isHotM_plain (CoreAt.ofCheap_inLoops c)]; exact ⟨_, rfl⟩
+  · rw [hasSpecsAtM_plain (CoreAt.ofCheap_inLoops c)]; exact ⟨_, rfl⟩
 
 private theorem whnfCoreLookupI_ok (c : Bool) (e : Expr) (s : CState) :
     ∃ o, whnfCoreLookupI (.ofCheap c) e s = .ok (o, s) := by
@@ -491,12 +491,12 @@ theorem whnf_runs (henv : EnvWF env) {d : Nat} {e : Expr}
     refine Ans.step (x := hasSpecsM) (s₁ := s) (a := !s.loops.specs.isEmpty) rfl ?_
     split
     · rename_i hn
-      have hn : ¬ Hot s := by
+      have hn : ¬ HasSpecs s := by
         simp only [Bool.not_not, Array.isEmpty_iff] at hn; exact fun h => h hn
       rw [whnfBodyI.eq_def]
       exact coldWhnf_ans C h hS hw hb hs hn
     · rename_i hn
-      have hh : Hot s := by
+      have hh : HasSpecs s := by
         simp only [Bool.not_not, Array.isEmpty_iff] at hn; exact hn
       obtain ⟨⟨e', o⟩, s₂, h₂⟩ := enterLoopM_ans e s
       obtain ⟨rfl, hok, hu, -⟩ := enterLoop_run hs hw h₂

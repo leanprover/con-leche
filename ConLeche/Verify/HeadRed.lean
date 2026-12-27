@@ -19,9 +19,9 @@ first (`MajorAt`); `whnf` does neither, its loops do.
 
 * `Meets t q`: `t` reduces as `q` does, up to β steps from `q`.  Then `t` has `q`'s good answers
   (`Meets.whnfLe`), and `q` stops where `t` does (`Stops.meets`).
-* `Prog t q` says so of a `q` that is closer to the end: there is a step that is no β, or `q` is a β step
-  from `t`.  The loops' steps make progress in this sense (`Reach`: or do nothing), and where `t` stops,
-  progress comes to an end (`Stops.acc`).
+* `Prog t q` says so of a `q` that is closer to the end: there is a step that is no β, or `q` has fewer β steps
+  to go to a common reduct.  The loops' steps make progress in this sense, or are no further from the end
+  (`Reach`), and where `t` stops, progress comes to an end (`Stops.acc`).
 * A term *stops* (`Stops`) where every reduction from it ends and `whnf`'s nested runs answer at every
   term on the way.  Where `whnf`'s body answers, its term stops (`stops_of_body`).
 -/
@@ -460,35 +460,99 @@ theorem Adms.commute {e x z : Expr} (h : Adms cfg eager env d e x) (hz : WRed cf
   ∃ y y' x, Adms cfg eager env d t y ∧ WRed cfg eager env d y y' ∧ WReds cfg eager env d y' x ∧
     Adms cfg eager env d q x
 
-/-- **Progress from `t` to `q`**: a step that is no β, or β steps alone. -/
+/-- `n` β steps at the head. -/
+@[expose] def AdmsN (cfg : CoreConfig) (eager : Bool) (env : Env) (d : Nat) : Nat → Expr → Expr → Prop
+  | 0, e, x => e = x
+  | n + 1, e, x => ∃ e', Adm cfg eager env d e e' ∧ AdmsN cfg eager env d n e' x
+
+/-- `t` and `q` are `n` and `m` β steps from a common reduct. -/
+@[expose] def Joins (cfg : CoreConfig) (eager : Bool) (env : Env) (d : Nat) (n m : Nat) (t q : Expr) : Prop :=
+  ∃ x, AdmsN cfg eager env d n t x ∧ AdmsN cfg eager env d m q x
+
+/-- **Progress from `t` to `q`**: a step that is no β, or β steps alone, of which `q` has fewer to go.  (`q` need
+not be a reduct of `t`: a body that is normalised under a λ is not one of the body.) -/
 @[expose] def Prog (cfg : CoreConfig) (eager : Bool) (env : Env) (d : Nat) (t q : Expr) : Prop :=
-  Strict cfg eager env d t q ∨ ∃ t', Adm cfg eager env d t t' ∧ Adms cfg eager env d t' q
+  Strict cfg eager env d t q ∨ ∃ n m, m < n ∧ Joins cfg eager env d n m t q
 
-/-- Progress, or nothing. -/
+/-- Progress, or no fewer steps to go. -/
 @[expose] def Reach (cfg : CoreConfig) (eager : Bool) (env : Env) (d : Nat) (t q : Expr) : Prop :=
-  t = q ∨ Prog cfg eager env d t q
+  Strict cfg eager env d t q ∨ ∃ n m, m ≤ n ∧ Joins cfg eager env d n m t q
 
-theorem Prog.reach {t q : Expr} (h : Prog cfg eager env d t q) : Reach cfg eager env d t q := .inr h
+theorem AdmsN.adms : ∀ {n : Nat} {t x : Expr}, AdmsN cfg eager env d n t x → Adms cfg eager env d t x
+  | 0, _, _, h => by cases h; exact .refl _
+  | _ + 1, _, _, ⟨_, h, h'⟩ => .step h h'.adms
+
+theorem Adms.count {t x : Expr} (h : Adms cfg eager env d t x) : ∃ n, AdmsN cfg eager env d n t x := by
+  induction h with
+  | refl => exact ⟨0, rfl⟩
+  | step h _ ih => obtain ⟨n, ih⟩ := ih; exact ⟨n + 1, _, h, ih⟩
+
+theorem AdmsN.trans : ∀ {n m : Nat} {t x y : Expr}, AdmsN cfg eager env d n t x →
+    AdmsN cfg eager env d m x y → AdmsN cfg eager env d (n + m) t y
+  | 0, m, _, _, _, h, h' => by cases h; rw [Nat.zero_add]; exact h'
+  | n + 1, m, _, _, _, ⟨_, h, h₁⟩, h' => by
+    rw [Nat.succ_add]; exact ⟨_, h, h₁.trans h'⟩
+
+/-- Two β chains from one term: one goes on where the other ends. -/
+theorem AdmsN.total : ∀ {n m : Nat} {e x y : Expr}, AdmsN cfg eager env d n e x →
+    AdmsN cfg eager env d m e y → (∃ j, m = n + j ∧ AdmsN cfg eager env d j x y) ∨
+      ∃ j, n = m + j ∧ AdmsN cfg eager env d j y x
+  | 0, m, _, _, _, h, h' => by cases h; exact .inl ⟨m, by omega, h'⟩
+  | n + 1, 0, _, _, _, h, h' => by cases h'; exact .inr ⟨n + 1, by omega, h⟩
+  | n + 1, m + 1, _, _, _, ⟨_, h, h₁⟩, ⟨_, h', h₂⟩ => by
+    cases h.det h'
+    rcases h₁.total h₂ with ⟨j, hj, h⟩ | ⟨j, hj, h⟩
+    · exact .inl ⟨j, by omega, h⟩
+    · exact .inr ⟨j, by omega, h⟩
+
+/-- The steps saved add up. -/
+theorem Joins.trans {n m n' m' : Nat} {t q r : Expr} (h₁ : Joins cfg eager env d n m t q)
+    (h₂ : Joins cfg eager env d n' m' q r) :
+    ∃ a b, a + m + m' = b + n + n' ∧ Joins cfg eager env d a b t r := by
+  obtain ⟨x, ht, hq⟩ := h₁
+  obtain ⟨y, hq', hr⟩ := h₂
+  rcases hq.total hq' with ⟨j, hj, h⟩ | ⟨j, hj, h⟩
+  · exact ⟨n + j, m', by omega, y, ht.trans h, hr⟩
+  · exact ⟨n, m' + j, by omega, x, ht, hr.trans h⟩
+
+theorem Joins.meets {n m : Nat} {t q : Expr} (h : Joins cfg eager env d n m t q) : Meets cfg eager env d t q := by
+  obtain ⟨x, h₁, h₂⟩ := h
+  exact ⟨x, h₁.adms.reds, h₂.adms⟩
+
+/-- Both sides, one β step before. -/
+theorem Joins.step {n m : Nat} {t t' q q' : Expr} (ht : Adm cfg eager env d t t') (hq : Adm cfg eager env d q q')
+    (h : Joins cfg eager env d n m t' q') : Joins cfg eager env d (n + 1) (m + 1) t q := by
+  obtain ⟨x, h₁, h₂⟩ := h
+  exact ⟨x, ⟨_, ht, h₁⟩, ⟨_, hq, h₂⟩⟩
+
+theorem Prog.reach {t q : Expr} (h : Prog cfg eager env d t q) : Reach cfg eager env d t q :=
+  h.imp id fun ⟨n, m, h, h'⟩ => ⟨n, m, Nat.le_of_lt h, h'⟩
 
 theorem Strict.prog {t q : Expr} (h : Strict cfg eager env d t q) : Prog cfg eager env d t q := .inl h
+
+/-- What is no progress has as many steps to go. -/
+theorem Reach.cases {t q : Expr} (h : Reach cfg eager env d t q) :
+    Prog cfg eager env d t q ∨ ∃ n, Joins cfg eager env d n n t q := by
+  rcases h with h | ⟨n, m, hle, h⟩
+  · exact .inl (.inl h)
+  · rcases Nat.lt_or_eq_of_le hle with hlt | rfl
+    · exact .inl (.inr ⟨n, m, hlt, h⟩)
+    · exact .inr ⟨m, h⟩
 
 theorem Strict.single {t q : Expr} (h : WRed cfg eager env d t q) : Strict cfg eager env d t q :=
   ⟨t, q, q, .refl _, h, .refl _, .refl _⟩
 
-theorem Reach.refl (t : Expr) : Reach cfg eager env d t t := .inl rfl
+theorem Reach.refl (t : Expr) : Reach cfg eager env d t t := .inr ⟨0, 0, Nat.le_refl _, t, rfl, rfl⟩
 
 theorem Adms.reach {t q : Expr} (h : Adms cfg eager env d t q) : Reach cfg eager env d t q := by
-  cases h with
-  | refl => exact .refl _
-  | step h h' => exact .inr (.inr ⟨_, h, h'⟩)
+  obtain ⟨n, h⟩ := h.count
+  exact .inr ⟨n, 0, Nat.zero_le _, q, h, rfl⟩
 
-/-- Progress is one or the other. -/
-theorem Prog.cases_reach {t q : Expr} (h : Reach cfg eager env d t q) :
-    Strict cfg eager env d t q ∨ Adms cfg eager env d t q := by
-  rcases h with rfl | h | ⟨t', h, h'⟩
-  · exact .inr (.refl _)
-  · exact .inl h
-  · exact .inr (.step h h')
+/-- β steps are progress. -/
+theorem Adm.prog {t t' q : Expr} (h : Adm cfg eager env d t t') (h' : Adms cfg eager env d t' q) :
+    Prog cfg eager env d t q := by
+  obtain ⟨n, h'⟩ := h'.count
+  exact .inr ⟨n + 1, 0, Nat.succ_pos _, q, ⟨_, h, h'⟩, rfl⟩
 
 theorem Adms.strict {t q r : Expr} (h₁ : Adms cfg eager env d t q) (h₂ : Strict cfg eager env d q r) :
     Strict cfg eager env d t r := by
@@ -517,54 +581,75 @@ theorem Strict.expand {t q r : Expr} (h : Strict cfg eager env d t q) (hr : Adms
   obtain ⟨y, y', x, h, hy, hs, hx⟩ := h
   exact ⟨y, y', x, h, hy, hs, hr.trans hx⟩
 
+theorem Joins.strict {n m : Nat} {t q r : Expr} (h₁ : Joins cfg eager env d n m t q)
+    (h₂ : Strict cfg eager env d q r) : Strict cfg eager env d t r := by
+  obtain ⟨x, ht, hq⟩ := h₁
+  obtain ⟨y, y', w, hy, hr, hs, hw⟩ := h₂
+  rcases hq.adms.total hy with h | h
+  · exact ⟨y, y', w, ht.adms.trans h, hr, hs, hw⟩
+  · exact ⟨x, y', w, ht.adms, h.commute hr, hs, hw⟩
+
+theorem Strict.joins {n m : Nat} {t q r : Expr} (h₁ : Strict cfg eager env d t q)
+    (h₂ : Joins cfg eager env d n m q r) : Strict cfg eager env d t r := by
+  obtain ⟨x, hq, hr⟩ := h₂
+  exact (h₁.adms hq.adms).expand hr.adms
+
 theorem Reach.trans {t q r : Expr} (h₁ : Reach cfg eager env d t q) (h₂ : Reach cfg eager env d q r) :
     Reach cfg eager env d t r := by
-  rcases Prog.cases_reach h₁ with h₁ | h₁ <;> rcases Prog.cases_reach h₂ with h₂ | h₂
-  · exact .inr (.inl (h₁.trans h₂))
-  · exact .inr (.inl (h₁.adms h₂))
-  · exact .inr (.inl (h₁.strict h₂))
-  · exact (h₁.trans h₂).reach
+  rcases h₁ with h₁ | ⟨n, m, hle, h₁⟩ <;> rcases h₂ with h₂ | ⟨n', m', hle', h₂⟩
+  · exact .inl (h₁.trans h₂)
+  · exact .inl (h₁.joins h₂)
+  · exact .inl (h₁.strict h₂)
+  · obtain ⟨a, b, hab, h⟩ := h₁.trans h₂
+    exact .inr ⟨a, b, by omega, h⟩
 
 theorem Reach.strict {t q r : Expr} (h₁ : Reach cfg eager env d t q) (h₂ : Strict cfg eager env d q r) :
     Strict cfg eager env d t r := by
-  rcases Prog.cases_reach h₁ with h₁ | h₁
+  rcases h₁ with h₁ | ⟨_, _, _, h₁⟩
   · exact h₁.trans h₂
   · exact h₁.strict h₂
 
 theorem Strict.reach {t q r : Expr} (h₁ : Strict cfg eager env d t q) (h₂ : Reach cfg eager env d q r) :
     Strict cfg eager env d t r := by
-  rcases Prog.cases_reach h₂ with h₂ | h₂
+  rcases h₂ with h₂ | ⟨_, _, _, h₂⟩
   · exact h₁.trans h₂
-  · exact h₁.adms h₂
+  · exact h₁.joins h₂
 
 theorem Reach.prog {t q r : Expr} (h₁ : Reach cfg eager env d t q) (h₂ : Prog cfg eager env d q r) :
     Prog cfg eager env d t r := by
-  rcases h₂ with h₂ | ⟨q', h₂, h₂'⟩
+  rcases h₂ with h₂ | ⟨n', m', hlt, h₂⟩
   · exact .inl (h₁.strict h₂)
-  · rcases Prog.cases_reach h₁ with h₁ | h₁
-    · exact .inl (h₁.adms (.step h₂ h₂'))
-    · cases h₁ with
-      | refl => exact .inr ⟨q', h₂, h₂'⟩
-      | step h h' => exact .inr ⟨_, h, h'.trans (.step h₂ h₂')⟩
+  · rcases h₁ with h₁ | ⟨n, m, hle, h₁⟩
+    · exact .inl (h₁.joins h₂)
+    · obtain ⟨a, b, hab, h⟩ := h₁.trans h₂
+      exact .inr ⟨a, b, by omega, h⟩
 
 theorem Prog.trans_reach {t q r : Expr} (h₁ : Prog cfg eager env d t q) (h₂ : Reach cfg eager env d q r) :
     Prog cfg eager env d t r := by
-  rcases h₁ with h₁ | ⟨t', h, h'⟩
+  rcases h₁ with h₁ | ⟨n, m, hlt, h₁⟩
   · exact .inl (h₁.reach h₂)
-  · rcases Prog.cases_reach h₂ with h₂ | h₂
-    · exact .inl (Adms.strict (.step h h') h₂)
-    · exact .inr ⟨t', h, h'.trans h₂⟩
+  · rcases h₂ with h₂ | ⟨n', m', hle, h₂⟩
+    · exact .inl (h₁.strict h₂)
+    · obtain ⟨a, b, hab, h⟩ := h₁.trans h₂
+      exact .inr ⟨a, b, by omega, h⟩
+
+/-- Both sides, one β step before. -/
+theorem Reach.step {t t' q q' : Expr} (ht : Adm cfg eager env d t t') (hq : Adm cfg eager env d q q')
+    (h : Reach cfg eager env d t' q') : Reach cfg eager env d t q := by
+  rcases h with h | ⟨n, m, hle, h⟩
+  · exact .inl ((Adms.strict (.step ht (.refl _)) h).expand (.step hq (.refl _)))
+  · exact .inr ⟨n + 1, m + 1, Nat.succ_le_succ hle, h.step ht hq⟩
 
 theorem Reach.of_reds {t q : Expr} (h : WReds cfg eager env d t q) : Reach cfg eager env d t q := by
   induction h with
   | refl => exact .refl _
   | step h _ ih =>
-    exact Reach.trans (h.elim (fun h => .inr (.inr ⟨_, h, .refl _⟩)) fun h => .inr (.inl (.single h))) ih
+    exact Reach.trans (h.elim (fun h => (Adm.prog h (.refl _)).reach) fun h => .inl (.single h)) ih
 
 theorem Reach.meets {t q : Expr} (h : Reach cfg eager env d t q) : Meets cfg eager env d t q := by
-  rcases Prog.cases_reach h with ⟨y, y', x, h, hr, hs, hx⟩ | h
+  rcases h with ⟨y, y', x, h, hr, hs, hx⟩ | ⟨_, _, _, h⟩
   · exact ⟨x, h.reds.trans (.step (.inr hr) hs), hx⟩
-  · exact ⟨q, h.reds, .refl _⟩
+  · exact h.meets
 
 theorem Meets.refl (t : Expr) : Meets cfg eager env d t t := ⟨t, .refl _, .refl _⟩
 
@@ -655,11 +740,14 @@ theorem InPlace.strict (hC : InPlace cfg eager env d C) {t q : Expr} (h : Strict
   obtain ⟨y, y', x, h, hr, hs, hx⟩ := h
   exact ⟨_, _, _, hC.adms h, hC.red hr, hC.reds hs, hC.adms hx⟩
 
+theorem InPlace.admsN (hC : InPlace cfg eager env d C) : ∀ {n : Nat} {t x : Expr}, AdmsN cfg eager env d n t x →
+    AdmsN cfg eager env d n (C t) (C x)
+  | 0, _, _, h => congrArg C h
+  | _ + 1, _, _, ⟨_, h, h'⟩ => ⟨_, hC.adm h, hC.admsN h'⟩
+
 theorem InPlace.reach (hC : InPlace cfg eager env d C) {t q : Expr} (h : Reach cfg eager env d t q) :
-    Reach cfg eager env d (C t) (C q) := by
-  rcases Prog.cases_reach h with h | h
-  · exact .inr (.inl (hC.strict h))
-  · exact (hC.adms h).reach
+    Reach cfg eager env d (C t) (C q) :=
+  h.imp hC.strict fun ⟨n, m, hle, x, h₁, h₂⟩ => ⟨n, m, hle, C x, hC.admsN h₁, hC.admsN h₂⟩
 
 /-! ## The runs of `whnfCore` and `whnf` are reductions -/
 
@@ -1114,27 +1202,23 @@ theorem Stops.acc {e : Expr} (h : Stops G cfg eager env d e) :
   cases hy with
   | step hz hy => exact later hz hy hq
   | refl =>
-    induction hq with
-    | refl q =>
-      refine .intro _ fun q' h => ?_
-      rcases h with ⟨z, z', u, hz, hr, hu, hq'⟩ | ⟨t', h, h'⟩
-      · cases hz with
+    -- by the number of β steps to `x`
+    replace hq := hq.count
+    obtain ⟨c, hq⟩ := hq
+    induction c using Nat.strongRecOn generalizing q with
+    | ind c ihc =>
+    refine .intro _ fun q' h => ?_
+    rcases h with ⟨z, z', u, hz, hr, hu, hq'⟩ | ⟨n, m, hlt, z, hz, hq'⟩
+    · rcases hq.adms.total hz with hx | hx
+      · cases hx with
         | refl => exact later (.inr hr) hu hq'
         | step hz hz' => exact later (.inl hz) (hz'.reds.trans (.step (.inr hr) hu)) hq'
-      · exact later (.inl h) h'.reds (.refl _)
-    | @step q q₁ x hq hq₁ ihq =>
-      have ihq := ihq ‹_› ‹_› ih later
-      refine .intro _ fun q' h => ?_
-      rcases h with ⟨z, z', u, hz, hr, hu, hq'⟩ | ⟨t', h, h'⟩
-      · rcases (Adms.step hq hq₁).total hz with hx | hx
-        · cases hx with
-          | refl => exact later (.inr hr) hu hq'
-          | step hz hz' => exact later (.inl hz) (hz'.reds.trans (.step (.inr hr) hu)) hq'
-        · exact later (.inr (hx.commute hr)) hu hq'
-      · cases hq.det h
-        cases h' with
-        | refl => exact ihq
-        | step h h' => exact ihq.inv (.inr ⟨_, h, h'⟩)
+      · exact later (.inr (hx.commute hr)) hu hq'
+    · rcases hq.total hz with ⟨j, hj, hx⟩ | ⟨j, hj, hx⟩
+      · cases j with
+        | zero => cases hx; exact ihc m (by omega) q' hq'
+        | succ j => obtain ⟨_, h, h'⟩ := hx; exact later (.inl h) h'.adms.reds hq'.adms
+      · exact ihc (m + j) (by omega) q' (hq'.trans hx)
 
 /-- `whnfCore`'s answer `v` for `e`, for the reduction: whatever the arguments, `e` applied to them
 stops where `v` does. -/

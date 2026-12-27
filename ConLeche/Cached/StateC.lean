@@ -128,8 +128,9 @@ and minor premises), and projections of its result.  With `R` its constant (`spe
   `R p₁ … p_k i⃗ x  =  (recN.{us} prefix[p⃗] i⃗ x).projs`
 
 for indices `i⃗` and a major premise `x`: the prefix is over `k` loose bound variables (the
-parameters, the last one `#0`), the ones it mentions in the rule or definition body it was found
-in. -/
+parameters, the last one `#0`), the ones it mentions in the rule it was found in.
+
+A marker has a constant of the same kind, and is in the same array (`mark`). -/
 structure SpecRec where
   recN : Name
   us : List Level
@@ -154,6 +155,9 @@ structure SpecRec where
   projs : List (Name × Nat) := []
   /-- The specialised recursor without the projections (its own number if it has none). -/
   root : Nat
+  /-- The term that a marker (`markM`) stands for, over the parameters; `none` for a recursor.  A marker has
+  one rule, this term, and no major premise: the recursor's fields say nothing. -/
+  mark : Option Expr := none
 
 /-- The position of a specialised recursor's major premise among its arguments. -/
 @[inline] def SpecRec.majorPos (sr : SpecRec) : Nat := sr.k + (sr.mI - sr.rP)
@@ -194,21 +198,21 @@ structure LoopState where
   specIx : Std.HashMap (Expr × Nat) Nat := {}
   /-- The projected ones, by number and projection. -/
   projIx : Std.HashMap (Nat × Name × Nat) Nat := {}
+  /-- The markers, by the term they stand for and the number of its parameters. -/
+  markIx : Std.HashMap (Expr × Nat) Nat := {}
+  /-- The memo of `markArgM`, during one walk (`markStoredM`). -/
+  markC : Std.HashMap Expr Expr := {}
   /-- The normalised rules, by number, constructor and number of extra arguments:
-  the λ-closed body over the parameters and the constructor's fields. -/
+  the λ-closed body over the parameters and the constructor's fields.  A marker's has no constructor. -/
   ruleC : Std.HashMap (Nat × Name × Nat) Expr := {}
   /-- The rules that have fired, by the number of the recursor without projections (`SpecRec.root`) and
   the constructor. -/
   fired : Std.HashMap (Nat × Name) Unit := {}
-  /-- The hot definitions: those a loop's normalised rules call. -/
-  hot : Std.HashMap Name Unit := {}
-  /-- The hot definitions' normalised values, by name, levels and number of extra arguments. -/
-  hotC : Std.HashMap (Name × List Level × Nat) Expr := {}
   /-- The memos of `whnfCore` and `whnf` inside `whnf`'s loop once a recursor is specialised:
   their terms can mention specialised recursors (`whnfCoreC` and `whnfC` have none). -/
   coreC : Std.HashMap Expr Expr := {}
   whnfC : Std.HashMap Expr Expr := {}
-  /-- While a rule or definition body is normalised: the memos for the terms with loose bound
+  /-- While the body of a rule is normalised: the memos for the terms with loose bound
   variables, which mean something for that body only, and the variable that is the field of the
   rule for `Nat.succ`, if the body is that rule's (`openMajorView`). -/
   openCoreC : Std.HashMap Expr Expr := {}

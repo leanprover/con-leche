@@ -438,17 +438,23 @@ theorem loopIotaI_congr (hfe : fe₁.find? = fe₂.find?)
   funext depth c us cv mI rP isK rules e pn args; rw [loopIotaI.eq_def, loopIotaI.eq_def]
   simp only [hfe, specIotaI_congr hfe htb]
 
-/-- `hotValueI` reads `fe` only through `find?`. -/
-theorem hotValueI_congr (hfe : fe₁.find? = fe₂.find?) :
-    hotValueI fe₁ r = hotValueI fe₂ r := by
-  funext depth n us v nargs; rw [hotValueI.eq_def, hotValueI.eq_def]
-  simp only [normBodyI_congr hfe, normUnderLamsI_congr hfe]
+/-- `markRuleI` reads `fe` only through `find?`. -/
+theorem markRuleI_congr (hfe : fe₁.find? = fe₂.find?) :
+    markRuleI fe₁ r = markRuleI fe₂ r := by
+  funext depth i k body ex; rw [markRuleI.eq_def, markRuleI.eq_def]
+  simp only [normRuleI_congr hfe]
+
+/-- `unfoldMarkI` reads `fe` only through `find?`. -/
+theorem unfoldMarkI_congr (hfe : fe₁.find? = fe₂.find?) :
+    unfoldMarkI fe₁ r = unfoldMarkI fe₂ r := by
+  funext depth i opn args; rw [unfoldMarkI.eq_def, unfoldMarkI.eq_def]
+  simp only [markRuleI_congr hfe]
 
 /-- `unfoldLoopI` reads `fe` only through `find?`. -/
 theorem unfoldLoopI_congr (hfe : fe₁.find? = fe₂.find?) :
     unfoldLoopI fe₁ r = unfoldLoopI fe₂ r := by
   funext depth body e; rw [unfoldLoopI.eq_def, unfoldLoopI.eq_def]
-  simp only [hfe, hotValueI_congr hfe, unfoldDefinitionI_congr hfe, constValAtM_congr hfe]
+  simp only [unfoldMarkI_congr hfe, unfoldDefinitionI_congr hfe]
 
 /-- `recEtaTeleI` reads `fe` only through `find?` and `findTable?`. -/
 theorem recEtaTeleI_congr (hfe : fe₁.find? = fe₂.find?)

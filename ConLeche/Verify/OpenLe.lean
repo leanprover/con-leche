@@ -11,7 +11,7 @@ public section
 /-!
 # Reducing a term with loose bound variables: `OpenLe`
 
-The partial evaluation of loops head-normalises the body of a rule or a definition once, over
+The partial evaluation of loops head-normalises the body of a rule once, over
 loose bound variables, and instantiates the result at every use.  `OpenLe t q` says that this is
 right: every closed instance of `t` reduces as the same instance of `q` (`Reach`).  So `t`'s instances
 have `q`'s good answers (`OpenLe.whnfLe`), and `q`'s stop where `t`'s do.  A closed term is its own
@@ -21,7 +21,7 @@ instance, so the same relation serves the loops' closed terms.
   fields of a prepared major premise (`SuccField`), so `Nat.succ` of it needs no `whnf`.
 * `A` says to how many arguments the terms may be applied.
 
-This file proves the relation of the loops' steps: β (`OpenLe.beta`), ζ, δ, an operation on
+This file proves the relation of the loops' steps: β (`OpenProg.beta`), ζ, δ, an operation on
 literals, a projection's scrutinee and its firing, and the congruences.  ι is in
 `ConLeche/Verify/Cached/LoopInv.lean`, with the rules.
 -/
@@ -71,10 +71,6 @@ abbrev OpenStep (cfg : CoreConfig) (eager : Bool) (env : Env) : Option Nat → (
 abbrev OpenProg (cfg : CoreConfig) (eager : Bool) (env : Env) : Option Nat → (Nat → Prop) → Expr → Expr → Prop :=
   OpenRel (Prog cfg eager env) cfg eager env
 
-/-- As `OpenLe`, up to β steps from `q`: what is stored under λs. -/
-abbrev OpenMeets (cfg : CoreConfig) (eager : Bool) (env : Env) : Option Nat → (Nat → Prop) → Expr → Expr → Prop :=
-  OpenRel (Meets cfg eager env) cfg eager env
-
 /-- Any number of arguments. -/
 @[expose] def AnyArgs : Nat → Prop := fun _ => True
 
@@ -89,18 +85,10 @@ theorem OpenStep.prog {t q : Expr} (h : OpenStep cfg eager env nv A t q) : OpenP
   h.mono fun _ _ _ => .inl
 
 theorem OpenProg.toLe {t q : Expr} (h : OpenProg cfg eager env nv A t q) : OpenLe cfg eager env nv A t q :=
-  h.mono fun _ _ _ => .inr
+  h.mono fun _ _ _ => Prog.reach
 
 theorem OpenStep.toLe {t q : Expr} (h : OpenStep cfg eager env nv A t q) : OpenLe cfg eager env nv A t q :=
   h.prog.toLe
-
-theorem OpenLe.meets {t q : Expr} (h : OpenLe cfg eager env nv A t q) : OpenMeets cfg eager env nv A t q :=
-  h.mono fun _ _ _ => Reach.meets
-
-theorem OpenMeets.trans {t q r : Expr} (h₁ : OpenMeets cfg eager env nv A t q)
-    (h₂ : OpenMeets cfg eager env nv A q r) : OpenMeets cfg eager env nv A t r :=
-  ⟨fun d h => h₂.ws d (h₁.ws d h), fun k h => h₂.bd k (h₁.bd k h), fun d σ hσ hw hb args hi ha =>
-    (h₁.le d σ hσ hw hb args hi ha).trans (h₂.le d σ hσ (h₁.ws d hw) (h₁.bd _ hb) args hi ha)⟩
 
 theorem OpenLe.refl (t : Expr) : OpenLe cfg eager env nv A t t :=
   ⟨fun _ h => h, fun _ h => h, fun _ _ _ _ _ _ _ _ => .refl _⟩
@@ -127,10 +115,10 @@ theorem OpenStep.trans' {t q r : Expr} (h₁ : OpenStep cfg eager env nv A t q)
   ⟨h₂.1, h₂.2.1, fun d σ hσ hw hb args hi ha =>
     (h₁.le d σ hσ hw hb args hi ha).meets (h₂.2.2 d σ hσ hw hb args hi ha)⟩
 
-theorem OpenStep.trans_meets {t q r : Expr} (h₁ : OpenStep cfg eager env nv A t q)
-    (h₂ : OpenMeets cfg eager env nv A q r) : OpenStep cfg eager env nv A t r :=
+theorem OpenStep.trans_le {t q r : Expr} (h₁ : OpenStep cfg eager env nv A t q)
+    (h₂ : OpenLe cfg eager env nv A q r) : OpenStep cfg eager env nv A t r :=
   h₁.trans' ⟨fun d h => h₂.ws d (h₁.ws d h), fun k h => h₂.bd k (h₁.bd k h),
-    fun d σ hσ hw hb => h₂.le d σ hσ (h₁.ws d hw) (h₁.bd _ hb)⟩
+    fun d σ hσ hw hb args hi ha => (h₂.le d σ hσ (h₁.ws d hw) (h₁.bd _ hb) args hi ha).meets⟩
 
 theorem OpenRel.weaken {R : Nat → Expr → Expr → Prop} {t q : Expr} (h : OpenRel R cfg eager env nv A t q)
     (hB : ∀ n, B n → A n) :
@@ -222,62 +210,6 @@ theorem OpenRel.app {R : Nat → Expr → Expr → Prop} {t q : Expr} {as : List
 
 /-! ## β -/
 
-/-- The term `t as` with its leading λs' variables instantiated at once, `acc` (innermost first)
-being the arguments met so far: what the core's β does with a spine. -/
-@[expose] def peelBeta : Expr → List Expr → List Expr → Expr
-  | .lam _ b, acc, a :: as => peelBeta b (a :: acc) as
-  | t, acc, as => mkAppN (t.instantiateLift acc) as
-
-theorem peelBeta_nil (t : Expr) (acc : List Expr) :
-    peelBeta t acc [] = t.instantiateLift acc := by cases t <;> rfl
-
-theorem peelBeta_ne_lam {t : Expr} (h : ∀ ty b, t ≠ .lam ty b) (acc as : List Expr) :
-    peelBeta t acc as = mkAppN (t.instantiateLift acc) as := by
-  cases t <;> first | rfl | exact absurd rfl (h _ _)
-
-theorem peelBeta_instantiateLift {σ : List Expr} (hσ : ClosedVals σ) : ∀ (as : List Expr) (t : Expr)
-    (acc : List Expr), (peelBeta t acc as).instantiateLift σ =
-      peelBeta t (acc.map (instantiateLift · σ) ++ σ) (as.map (instantiateLift · σ))
-  | [], t, acc => by
-    rw [peelBeta_nil, List.map_nil, peelBeta_nil, instantiateLift_instantiateLift hσ]
-  | a :: as, t, acc => by
-    by_cases hl : ∃ ty b, t = .lam ty b
-    · obtain ⟨ty, b, rfl⟩ := hl
-      exact peelBeta_instantiateLift hσ as b (a :: acc)
-    · have hl : ∀ ty b, t ≠ .lam ty b := fun ty b h => hl ⟨ty, b, h⟩
-      rw [peelBeta_ne_lam hl, peelBeta_ne_lam hl, instantiateLift_mkAppN,
-        instantiateLift_instantiateLift hσ]
-
-theorem peelBeta_WScoped : ∀ {as : List Expr} {t : Expr} {acc : List Expr}, WScoped d t →
-    (∀ a ∈ acc, WScoped d a) → (∀ a ∈ as, WScoped d a) → WScoped d (peelBeta t acc as)
-  | [], t, acc, ht, hacc, _ => by
-    rw [peelBeta_nil]; exact (WScoped_instantiateLift hacc t 0).mpr ht
-  | a :: as, t, acc, ht, hacc, has => by
-    by_cases hl : ∃ ty b, t = .lam ty b
-    · obtain ⟨ty, b, rfl⟩ := hl
-      simp only [WScoped] at ht
-      exact peelBeta_WScoped (as := as) ht.2 (by simp_all) (by simp_all)
-    · rw [peelBeta_ne_lam (fun ty b h => hl ⟨ty, b, h⟩), WScoped_mkAppN_iff]
-      exact ⟨(WScoped_instantiateLift hacc t 0).mpr ht, has⟩
-
-theorem peelBeta_bounded {k : Nat} : ∀ {as : List Expr} {t : Expr} {acc : List Expr},
-    t.looseBVarsBounded (acc.length + k) = true → (∀ a ∈ acc, a.looseBVarsBounded k = true) →
-    (∀ a ∈ as, a.looseBVarsBounded k = true) → (peelBeta t acc as).looseBVarsBounded k = true
-  | [], t, acc, ht, hacc, _ => by
-    rw [peelBeta_nil]
-    have := looseBVarsBounded_instantiateLift_open hacc t 0 (by rwa [Nat.zero_add])
-    rwa [Nat.zero_add] at this
-  | a :: as, t, acc, ht, hacc, has => by
-    by_cases hl : ∃ ty b, t = .lam ty b
-    · obtain ⟨ty, b, rfl⟩ := hl
-      simp only [looseBVarsBounded, Bool.and_eq_true] at ht
-      exact peelBeta_bounded (as := as)
-        (by rw [List.length_cons, show acc.length + 1 + k = acc.length + k + 1 by omega]; exact ht.2)
-        (by simp_all) (by simp_all)
-    · rw [peelBeta_ne_lam (fun ty b h => hl ⟨ty, b, h⟩), bounded_mkAppN_iff]
-      have := looseBVarsBounded_instantiateLift_open hacc t 0 (by rwa [Nat.zero_add])
-      exact ⟨by rwa [Nat.zero_add] at this, has⟩
-
 /-- One β step of a closed instance. -/
 theorem adm_beta_inst {σ : List Expr} (hσ : ClosedVals σ) {a : Expr}
     (ha : a.looseBVarsBounded 0 = true) (ty b : Expr) (as : List Expr) :
@@ -288,47 +220,6 @@ theorem adm_beta_inst {σ : List Expr} (hσ : ClosedVals σ) {a : Expr}
     instList_lam, instList_cons0]
   exact (Adm.beta _ _ _).mkAppN as
 
-theorem adms_peelBeta : ∀ {as : List Expr} {t : Expr} {σ : List Expr}, ClosedVals σ →
-    ClosedVals as → Adms cfg eager env d (mkAppN (t.instantiateLift σ) as) (peelBeta t σ as)
-  | [], t, σ, _, _ => by rw [peelBeta_nil]; exact .refl _
-  | a :: as, t, σ, hσ, has => by
-    by_cases hl : ∃ ty b, t = .lam ty b
-    · obtain ⟨ty, b, rfl⟩ := hl
-      exact .step (adm_beta_inst hσ (has a (by simp)) ty b as)
-        (adms_peelBeta (as := as) (by simp_all [ClosedVals]) (by simp_all [ClosedVals]))
-    · rw [peelBeta_ne_lam (fun ty b h => hl ⟨ty, b, h⟩)]; exact .refl _
-
-/-- **β**, over a whole spine. -/
-theorem OpenLe.beta (t : Expr) (as : List Expr) :
-    OpenLe cfg eager env nv A (mkAppN t as) (peelBeta t [] as) := by
-  refine ⟨fun d hw => ?_, fun k hb => ?_, fun d σ hσ hw hb args _ _ => ?_⟩
-  · rw [WScoped_mkAppN_iff] at hw; exact peelBeta_WScoped hw.1 (by simp) hw.2
-  · rw [bounded_mkAppN_iff] at hb
-    exact peelBeta_bounded (by simpa using hb.1) (by simp) hb.2
-  · rw [bounded_mkAppN_iff] at hb
-    rw [instantiateLift_mkAppN, peelBeta_instantiateLift hσ.closed, List.map_nil, List.nil_append]
-    refine .of_reds (((adms_peelBeta hσ.closed fun a ha => ?_).mkAppN args).reds)
-    obtain ⟨a', ha', rfl⟩ := List.mem_map.mp ha
-    exact hσ.inst_closed (hb.2 a' ha')
-
-/-- With a λ and an argument, that is progress. -/
-theorem OpenProg.beta (ty b a : Expr) (as : List Expr) :
-    OpenProg cfg eager env nv A (mkAppN (.lam ty b) (a :: as)) (peelBeta (.lam ty b) [] (a :: as)) := by
-  refine ⟨(OpenLe.beta (nv := nv) (A := A) (cfg := cfg) (eager := eager) (env := env) _ _).ws,
-    (OpenLe.beta (nv := nv) (A := A) (cfg := cfg) (eager := eager) (env := env) _ _).bd,
-    fun d σ hσ hw hb args _ _ => ?_⟩
-  rw [bounded_mkAppN_iff] at hb
-  have hcl : ClosedVals ((a :: as).map (instantiateLift · σ)) := fun x hx => by
-    obtain ⟨a', ha', rfl⟩ := List.mem_map.mp hx
-    exact hσ.inst_closed (hb.2 a' ha')
-  rw [instantiateLift_mkAppN, peelBeta_instantiateLift hσ.closed, List.map_nil, List.nil_append]
-  refine .inr ⟨_, (adm_beta_inst hσ.closed (hcl _ (List.mem_cons_self ..)) ty b _).mkAppN args, ?_⟩
-  exact (adms_peelBeta (as := as.map (instantiateLift · σ)) (t := b) (by
-    intro x hx
-    rcases List.mem_cons.mp hx with rfl | hx
-    · exact hcl _ (List.mem_cons_self ..)
-    · exact hσ.closed x hx) fun x hx => hcl x (List.mem_cons_of_mem _ hx)).mkAppN args
-
 /-- **ζ**, at a value that may have loose bound variables. -/
 theorem OpenStep.zeta (ty v b : Expr) :
     OpenStep cfg eager env nv A (.letE ty v b) (b.instantiateLift [v]) := by
@@ -336,8 +227,9 @@ theorem OpenStep.zeta (ty v b : Expr) :
   · simp only [WScoped] at hw
     exact (WScoped_instantiateLift (by simpa using hw.2.1) b 0).mpr hw.2.2
   · simp only [looseBVarsBounded, Bool.and_eq_true] at hb
-    rw [← peelBeta_nil]
-    exact peelBeta_bounded (as := []) (by simpa [Nat.add_comm] using hb.2) (by simpa using hb.1.2) (by simp)
+    have := looseBVarsBounded_instantiateLift_open (vs := [v]) (k := k) (by simpa using hb.1.2) b 0
+      (by simpa [Nat.add_comm] using hb.2)
+    rwa [Nat.zero_add] at this
   · simp only [looseBVarsBounded, Bool.and_eq_true] at hb
     have hcons : ClosedVals (v.instantiateLift σ :: σ) := by
       intro x hx
@@ -388,73 +280,95 @@ theorem HasLams.lamBody_WScoped : ∀ {k : Nat} {t : Expr}, HasLams k t → WSco
     simp only [WScoped] at hb
     exact HasLams.lamBody_WScoped (k := k) (t := b) h hb.2
 
-/-- **A normalised body at arguments.**  `t` begins with `k` λs, `w` is `t`'s body, normalised; `t`
-at the arguments `as` reduces as `w` with the first `k` of them substituted, applied to the rest.
-`hn`: where `w`'s variable `nv'` is the field of the rule for `Nat.succ`, the argument for it is
-one. -/
-theorem OpenMeets.betaInst {nv' : Option Nat} {k : Nat} {t w : Expr} {as : List Expr}
-    (hl : HasLams k t) (h : OpenMeets cfg eager env nv' A (t.lamBody k) w) (hk : k ≤ as.length)
-    (ht : t.looseBVarsBounded 0 = true) (hB : ∀ n, B n → A (as.length - k + n))
-    (hn : ∀ d σ, Closing cfg eager env d nv σ → WScoped d (Expr.mkAppN t as) →
-      (∀ a ∈ as, a.looseBVarsBounded σ.length = true) → ∀ j a, nv' = some j →
-      (as.take k).reverse[j]? = some a → SuccField cfg eager env d (a.instantiateLift σ)) :
-    OpenMeets cfg eager env nv B (Expr.mkAppN t as)
-      (Expr.mkAppN (w.instantiateLift (as.take k).reverse) (as.drop k)) := by
-  have hbb : (t.lamBody k).looseBVarsBounded k = true := by simpa using hl.lamBody_bounded ht
-  refine ⟨fun d hw => ?_, fun j hb => ?_, fun d σ hσ hw hb args hi ha => ?_⟩
+/-- With a λ and an argument, that is progress. -/
+theorem prog_betaN {k : Nat} {as : List Expr} {t : Expr} {σ : List Expr} (h : HasLams (k + 1) t)
+    (hk : k + 1 ≤ as.length) (hσ : ClosedVals σ) (has : ClosedVals as) :
+    Prog cfg eager env d (mkAppN (t.instantiateLift σ) as)
+      (mkAppN ((t.lamBody (k + 1)).instantiateLift ((as.take (k + 1)).reverse ++ σ)) (as.drop (k + 1))) := by
+  match as, t, h, hk, has with
+  | a :: as, .lam ty b, h, hk, has =>
+    refine Adm.prog (adm_beta_inst hσ (has a (by simp)) ty b as) ?_
+    have := adms_betaN (cfg := cfg) (eager := eager) (env := env) (d := d) (k := k) (as := as) (t := b) (σ := a :: σ)
+      h (by simpa using hk) (by simp_all [ClosedVals]) (by simp_all [ClosedVals])
+    simpa [Expr.lamBody] using this
+
+/-- **β**, for `k + 1` arguments at once: what the core does with a spine headed by a λ. -/
+theorem OpenProg.beta {k : Nat} {t : Expr} {as : List Expr} (h : HasLams (k + 1) t) (hk : k + 1 ≤ as.length) :
+    OpenProg cfg eager env nv A (mkAppN t as)
+      (mkAppN ((t.lamBody (k + 1)).instantiateLift (as.take (k + 1)).reverse) (as.drop (k + 1))) := by
+  have hlen : (as.take (k + 1)).reverse.length = k + 1 := by simp; omega
+  refine ⟨fun d hw => ?_, fun j hb => ?_, fun d σ hσ hw hb args hi _ => ?_⟩
   · rw [WScoped_mkAppN_iff] at hw ⊢
-    refine ⟨(WScoped_instantiateLift (fun v hv => ?_) w 0).mpr (h.ws d (hl.lamBody_WScoped hw.1)),
-      fun a ha => hw.2 a (List.mem_of_mem_drop ha)⟩
-    exact hw.2 v (List.mem_of_mem_take (List.mem_reverse.mp hv))
+    exact ⟨(WScoped_instantiateLift (fun v hv => hw.2 v (List.mem_of_mem_take (List.mem_reverse.mp hv))) _ 0).mpr
+      (h.lamBody_WScoped hw.1), fun v hv => hw.2 v (List.mem_of_mem_drop hv)⟩
   · rw [bounded_mkAppN_iff] at hb ⊢
-    refine ⟨?_, fun a ha => hb.2 a (List.mem_of_mem_drop ha)⟩
-    have := looseBVarsBounded_instantiateLift_open (k := j) (vs := (as.take k).reverse)
-      (fun v hv => hb.2 v (List.mem_of_mem_take (List.mem_reverse.mp hv))) w 0
-      (looseBVarsBounded_le (h.bd k hbb) (by simp; omega))
+    refine ⟨?_, fun v hv => hb.2 v (List.mem_of_mem_drop hv)⟩
+    have := looseBVarsBounded_instantiateLift_open (k := j)
+      (fun v hv => hb.2 v (List.mem_of_mem_take (List.mem_reverse.mp hv))) (t.lamBody (k + 1)) 0
+      (by rw [hlen, show 0 + (k + 1) + j = j + (k + 1) by omega]; exact h.lamBody_bounded hb.1)
     rwa [Nat.zero_add] at this
-  · have hw' := hw
+  · rw [bounded_mkAppN_iff] at hb
+    rw [WScoped_mkAppN_iff] at hw
+    have hcl : ClosedVals (as.map (instantiateLift · σ)) := fun x hx => (hσ.inst_args hw.2 hb.2 x hx).2
+    have := prog_betaN (cfg := cfg) (eager := eager) (env := env) (d := d) (as := as.map (instantiateLift · σ) ++ args)
+      h (by simp; omega) hσ.closed fun x hx => (List.mem_append.mp hx).elim (hcl x) fun hx => (hi x hx).2
+    rw [List.take_append_of_le_length (by simpa using hk), List.drop_append_of_le_length (by simpa using hk),
+      mkAppN_append, mkAppN_append, ← instantiateLift_mkAppN, ← List.map_take, ← List.map_drop, ← List.map_reverse,
+      ← instantiateLift_instantiateLift hσ.closed, ← instantiateLift_mkAppN] at this
+    exact this
+
+/-- **A normalised body at values.**  `w` is the body `t` over `k` variables, normalised; at the values
+`vals`, applied to `rest`, the one reduces as the other. -/
+theorem OpenRel.inst {R : Nat → Expr → Expr → Prop} {nv' : Option Nat} {k : Nat} {t w : Expr} {vals rest : List Expr}
+    (h : OpenRel R cfg eager env nv' A t w) (hk : vals.length = k) (ht : t.looseBVarsBounded k = true)
+    (hB : ∀ n, B n → A (rest.length + n))
+    (hbd : ∀ j, (Expr.mkAppN (t.instantiateLift vals.reverse) rest).looseBVarsBounded j = true →
+      ∀ v ∈ vals, v.looseBVarsBounded j = true)
+    (hws : ∀ d, WScoped d (Expr.mkAppN (t.instantiateLift vals.reverse) rest) → ∀ v ∈ vals, WScoped d v)
+    (hn : ∀ d σ, Closing cfg eager env d nv σ → WScoped d (Expr.mkAppN (t.instantiateLift vals.reverse) rest) →
+      (Expr.mkAppN (t.instantiateLift vals.reverse) rest).looseBVarsBounded σ.length = true →
+      ∀ j a, nv' = some j → vals.reverse[j]? = some a → SuccField cfg eager env d (a.instantiateLift σ)) :
+    OpenRel R cfg eager env nv B (Expr.mkAppN (t.instantiateLift vals.reverse) rest)
+      (Expr.mkAppN (w.instantiateLift vals.reverse) rest) := by
+  have hwb := h.bd k ht
+  refine ⟨fun d hw => ?_, fun j hb => ?_, fun d σ hσ hw hb args hi ha => ?_⟩
+  · have hv := hws d hw
+    rw [WScoped_mkAppN_iff] at hw ⊢
+    exact ⟨(WScoped_instantiateLift (fun v hx => hv v (List.mem_reverse.mp hx)) w 0).mpr
+      (h.ws d (WScoped_of_instantiateLift t 0 hw.1)), hw.2⟩
+  · have hv := hbd j hb
+    rw [bounded_mkAppN_iff] at hb ⊢
+    refine ⟨?_, hb.2⟩
+    have := looseBVarsBounded_instantiateLift_open (k := j) (vs := vals.reverse)
+      (fun v hx => hv v (List.mem_reverse.mp hx)) w 0 (looseBVarsBounded_le hwb (by simp; omega))
+    rwa [Nat.zero_add] at this
+  · have hv := hσ.inst_args (hws d hw) (hbd _ hb)
+    have hn := hn d σ hσ hw hb
     rw [WScoped_mkAppN_iff] at hw
     rw [bounded_mkAppN_iff] at hb
-    have hcl : ∀ a ∈ as, (a.instantiateLift σ).looseBVarsBounded 0 = true :=
-      fun a ha => hσ.inst_closed (hb.2 a ha)
-    have hasc : ClosedVals (as.map (instantiateLift · σ)) := fun x hx => by
-      obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hx; exact hcl a ha
-    -- the values that close the body
-    have hρ : Closing cfg eager env d nv' ((as.map (instantiateLift · σ)).take k).reverse := by
-      refine ⟨fun x hx => hasc x (List.mem_of_mem_take (List.mem_reverse.mp hx)), fun x hx => ?_,
+    have hρ : Closing cfg eager env d nv' (vals.map (instantiateLift · σ)).reverse := by
+      refine ⟨fun x hx => (hv x (List.mem_reverse.mp hx)).2, fun x hx => (hv x (List.mem_reverse.mp hx)).1,
         fun j f hj hf => ?_⟩
-      · obtain ⟨a, ha, rfl⟩ := List.mem_map.mp (List.mem_of_mem_take (List.mem_reverse.mp hx))
-        exact (WScoped_instantiateLift hσ.ws a 0).mpr (hw.2 a ha)
-      · rw [← List.map_take, ← List.map_reverse, List.getElem?_map] at hf
-        obtain ⟨a, ha, rfl⟩ := Option.map_eq_some_iff.mp hf
-        exact hn d σ hσ hw' hb.2 j a hj ha
-    have hlen : ((as.map (instantiateLift · σ)).take k).reverse.length = k := by
-      simp [Nat.min_eq_left hk]
-    have key := h.le d _ hρ (hl.lamBody_WScoped hw.1) (by rw [hlen]; exact hbb)
-      ((as.map (instantiateLift · σ)).drop k ++ args)
-      (InstArgs.append (fun a ha => hσ.inst_args hw.2 hb.2 a (List.mem_of_mem_drop ha)) hi) (by
-        rw [List.length_append, List.length_drop, List.length_map]; exact hB _ ha)
-    rw [Expr.mkAppN_append, Expr.mkAppN_append] at key
-    -- both sides are the bodies at those values
-    have hL := adms_betaN (cfg := cfg) (eager := eager) (env := env) (d := d) (k := k)
-      (as := as.map (instantiateLift · σ)) (t := t) (σ := []) hl (by simpa using hk)
-      (by simp [ClosedVals]) hasc
-    rw [instantiateLift_eq_self ht, List.append_nil] at hL
-    have hR : (Expr.mkAppN (w.instantiateLift (as.take k).reverse) (as.drop k)).instantiateLift σ =
-        Expr.mkAppN (w.instantiateLift ((as.map (instantiateLift · σ)).take k).reverse)
-          ((as.map (instantiateLift · σ)).drop k) := by
-      rw [instantiateLift_mkAppN, instantiateLift_instantiateLift hσ.closed, List.map_drop,
-        ← List.map_take, ← List.map_reverse]
-      congr 1
-      exact instantiateLift_append (looseBVarsBounded_le (h.bd k hbb) (by simp; omega))
-    rw [instantiateLift_mkAppN, instantiateLift_eq_self ht, hR]
-    exact Meets.trans ⟨_, (hL.mkAppN args).reds, .refl _⟩ key
+      rw [← List.map_reverse, List.getElem?_map] at hf
+      obtain ⟨a, ha, rfl⟩ := Option.map_eq_some_iff.mp hf
+      exact hn j a hj ha
+    have key := h.le d _ hρ (WScoped_of_instantiateLift t 0 hw.1) (by simpa [hk] using ht)
+      (rest.map (instantiateLift · σ) ++ args) ((hσ.inst_args hw.2 hb.2).append hi)
+      (by rw [List.length_append, List.length_map]; exact hB _ ha)
+    have hat : ∀ e : Expr, e.looseBVarsBounded k = true →
+        Expr.mkAppN ((Expr.mkAppN (e.instantiateLift vals.reverse) rest).instantiateLift σ) args =
+          Expr.mkAppN (e.instantiateLift (vals.map (instantiateLift · σ)).reverse)
+            (rest.map (instantiateLift · σ) ++ args) := fun e he => by
+      rw [instantiateLift_mkAppN, instantiateLift_instantiateLift hσ.closed, ← List.map_reverse,
+        instantiateLift_append (looseBVarsBounded_le he (by simp [hk])), Expr.mkAppN_append]
+    rw [hat t ht, hat w hwb]
+    exact key
 
 /-- **A stored rule.**  Where `e` reduces as the raw body at the values `vals`, applied to `rest`,
 it reduces as the λ-closed normalised body `t` at `vals` and `rest`. -/
 theorem OpenStep.toRule {nv' : Option Nat} {k : Nat} {e raw t : Expr} {vals rest : List Expr}
     (he : OpenStep cfg eager env nv B e (Expr.mkAppN (raw.instantiateLift vals.reverse) rest))
-    (hl : HasLams k t) (h : OpenMeets cfg eager env nv' A raw (t.lamBody k)) (hk : vals.length = k)
+    (hl : HasLams k t) (h : OpenLe cfg eager env nv' A raw (t.lamBody k)) (hk : vals.length = k)
     (ht : t.looseBVarsBounded 0 = true) (htw : ∀ d, WScoped d e → WScoped d raw ∧ WScoped d t)
     (hraw : raw.looseBVarsBounded k = true) (hB : ∀ n, B n → A (rest.length + n))
     (hbd : ∀ j, e.looseBVarsBounded j = true → ∀ v ∈ vals ++ rest, v.looseBVarsBounded j = true)
@@ -494,14 +408,14 @@ theorem OpenStep.toRule {nv' : Option Nat} {k : Nat} {e raw t : Expr} {vals rest
       congr 1
       exact instantiateLift_append (looseBVarsBounded_le hraw (by simp [hk]))
     rw [hL, instantiateLift_mkAppN, instantiateLift_eq_self ht, List.map_append, ← Expr.mkAppN_append]
-    refine key.expand ?_
+    refine key.meets.expand ?_
     have := hβ.mkAppN args
     rwa [← Expr.mkAppN_append (as := rest.map (instantiateLift · σ))] at this
 
 /-- **Under a λ** that will be applied. -/
-theorem OpenMeets.lam (ty : Expr) {b b' : Expr} {m : Nat}
-    (h : OpenMeets cfg eager env (nv.map (· + 1)) (m ≤ ·) b b') :
-    OpenMeets cfg eager env nv (m + 1 ≤ ·) (.lam ty b) (.lam ty b') := by
+theorem OpenLe.lam (ty : Expr) {b b' : Expr} {m : Nat}
+    (h : OpenLe cfg eager env (nv.map (· + 1)) (m ≤ ·) b b') :
+    OpenLe cfg eager env nv (m + 1 ≤ ·) (.lam ty b) (.lam ty b') := by
   refine ⟨fun d hw => ?_, fun k hb => ?_, fun d σ hσ hw hb args hi ha => ?_⟩
   · simp only [WScoped] at hw ⊢; exact ⟨hw.1, h.ws d hw.2⟩
   · simp only [looseBVarsBounded, Bool.and_eq_true] at hb ⊢; exact ⟨hb.1, h.bd _ hb.2⟩
@@ -512,9 +426,8 @@ theorem OpenMeets.lam (ty : Expr) {b b' : Expr} {m : Nat}
       simp only [WScoped] at hw
       simp only [looseBVarsBounded, Bool.and_eq_true] at hb
       have hρ := hσ.cons haw hac
-      exact Meets.trans ⟨_, .step (.inl (adm_beta_inst hσ.closed hac ty b as)) (.refl _), .refl _⟩
-        ((h.le d _ hρ hw.2 (by simpa using hb.2) as (fun x hx => hi x (by simp [hx]))
-          (by simpa using ha)).expand (.step (adm_beta_inst hσ.closed hac ty b' as) (.refl _)))
+      exact .step (adm_beta_inst hσ.closed hac ty b as) (adm_beta_inst hσ.closed hac ty b' as)
+        (h.le d _ hρ hw.2 (by simpa using hb.2) as (fun x hx => hi x (by simp [hx])) (by simpa using ha))
 
 /-! ## Spines under a substitution -/
 
@@ -621,16 +534,6 @@ theorem OpenStep.projArg (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv en
       simp only [WScoped] at hw
       simp only [looseBVarsBounded] at hb
       exact (InPlace.proj hμ hE sn i args).strict (h.le d σ hσ hw hb [] (by simp [InstArgs]) rfl)⟩
-
-theorem OpenMeets.projArg (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env) {t q : Expr}
-    (h : OpenMeets cfg eager env nv (· = 0) t q) (sn : Name) (i : Nat) :
-    OpenMeets cfg eager env nv A (.proj sn i t) (.proj sn i q) :=
-  ⟨fun d hw => by simp only [WScoped] at hw ⊢; exact h.ws d hw,
-    fun k hb => by simp only [looseBVarsBounded] at hb ⊢; exact h.bd k hb,
-    fun d σ hσ hw hb args _ _ => by
-      simp only [WScoped] at hw
-      simp only [looseBVarsBounded] at hb
-      exact (InPlace.proj hμ hE sn i args).meets (h.le d σ hσ hw hb [] (by simp [InstArgs]) rfl)⟩
 
 theorem MajorAt.instantiateLift {f : Expr} (hf : MajorAt env f) (σ : List Expr) :
     MajorAt env (f.instantiateLift σ) := by

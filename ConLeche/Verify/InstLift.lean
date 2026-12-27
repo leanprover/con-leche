@@ -23,6 +23,16 @@ namespace ConLeche.Expr
 theorem looseBVarsBounded_le {e : Expr} {m n : Nat} (h : e.looseBVarsBounded m = true)
     (hle : m ≤ n) : e.looseBVarsBounded n = true := looseBVarsBounded_mono hle h
 
+/-- A lift by nothing. -/
+theorem liftLooseBVars_amount_zero : ∀ (e : Expr) (c : Nat), e.liftLooseBVars 0 c = e := by
+  intro e
+  induction e with
+  | bvar i =>
+    intro c
+    simp only [liftLooseBVars]
+    split <;> simp
+  | _ => intro c; simp_all [liftLooseBVars]
+
 /-- A lift inside a substitution at closed values comes out of it. -/
 theorem instantiateLift_lift {vs : List Expr} (hv : ClosedVals vs) (k : Nat) :
     ∀ (e : Expr) (c : Nat), instantiateLift (liftLooseBVars k c e) vs (k + c) =

@@ -94,16 +94,27 @@ theorem set_map_eq {α β : Type} {f : α → β} {l : List α} {i : Nat} {a b :
     simp [h, hlt]
   · rfl
 
-/-- **`specialiseM` answers a term that stands for the same.** -/
+theorem MarkHead.app {f a : Expr} : MarkHead S (.app f a) ↔ MarkHead S f := Iff.rfl
+
+theorem MarkHead.mkAppN {f : Expr} {as : List Expr} : MarkHead S (mkAppN f as) ↔ MarkHead S f := by
+  unfold MarkHead; rw [getAppFn_mkAppN]
+
+/-- A marker at the head is the head's: a term with another head has none. -/
+theorem not_markHead {e : Expr} (h : specNum? e.getAppFn = none) : ¬ MarkHead S e := by
+  rintro ⟨i, sr, hn, -⟩; rw [h] at hn; exact nomatch hn
+
+/-- **`specialiseM` answers a term that stands for the same**, and puts no marker at its head. -/
 theorem specialise_run (hE : LoopEnv env) : ∀ n : Nat,
     (∀ (e r : Expr) (s s' : CState), sizeOf e ≤ n → CSOK cfg eager env s → LTm s.loops.specs d e →
-      specialiseM env.find? e s = .ok (r, s') → LStep cfg eager env s s' ∧ SameAs s s' e r) ∧
+      specialiseM env.find? e s = .ok (r, s') → LStep cfg eager env s s' ∧ SameAs s s' e r ∧
+        (MarkHead s'.loops.specs r → MarkHead s.loops.specs e)) ∧
     (∀ (e r : Expr) (k : Nat) (a : Expr) (s s' : CState), sizeOf e ≤ n → CSOK cfg eager env s →
       e.getAppArgs.reverse[k]? = some a → LTm s.loops.specs d a →
       specialiseArgM env.find? e k s = .ok (r, s') → LStep cfg eager env s s' ∧ SameAs s s' a r) ∧
     (∀ (e r : Expr) (s s' : CState), sizeOf e ≤ n → CSOK cfg eager env s → LTm s.loops.specs d e →
       (∃ sn j b, e.getAppFn = .proj sn j b) →
-      specialiseHeadM env.find? e s = .ok (r, s') → LStep cfg eager env s s' ∧ SameAs s s' e r) := by
+      specialiseHeadM env.find? e s = .ok (r, s') → LStep cfg eager env s s' ∧ SameAs s s' e r ∧
+        ¬ MarkHead s'.loops.specs r) := by
   intro n
   induction n with
   | zero =>
@@ -123,14 +134,16 @@ theorem specialise_run (hE : LoopEnv env) : ∀ n : Nat,
         | zero =>
           obtain rfl := Option.some.inj hk
           rw [specialiseArgM] at h
-          exact ihM b r s s' (by omega) hs ha h
+          obtain ⟨h₁, h₂, -⟩ := ihM b r s s' (by omega) hs ha h
+          exact ⟨h₁, h₂⟩
         | succ k =>
           rw [specialiseArgM] at h
           exact ihA f r k a s s' (by omega) hs (by simpa using hk) ha h
       | _ => simp [getAppArgs] at hk
     have hH : ∀ (e r : Expr) (s s' : CState), sizeOf e ≤ n + 1 → CSOK cfg eager env s →
         LTm s.loops.specs d e → (∃ sn j b, e.getAppFn = .proj sn j b) →
-        specialiseHeadM env.find? e s = .ok (r, s') → LStep cfg eager env s s' ∧ SameAs s s' e r := by
+        specialiseHeadM env.find? e s = .ok (r, s') → LStep cfg eager env s s' ∧ SameAs s s' e r ∧
+          ¬ MarkHead s'.loops.specs r := by
       intro e r s s' hsz hs he hp h
       cases e with
       | app f a =>
@@ -145,8 +158,8 @@ theorem specialise_run (hE : LoopEnv env) : ∀ n : Nat,
         have hws := he.ws
         rw [unspec_app hf0] at hws
         simp only [WScoped] at hws
-        obtain ⟨hst, hsame⟩ := ihH f f' s s₁ (by omega) hs ⟨hf0, hws.1⟩ hp h₁
-        refine ⟨hst, ⟨hsame.ok.mono (Nat.zero_le _), he.ok.2.grow hst.le⟩, ?_⟩
+        obtain ⟨hst, hsame, hnm⟩ := ihH f f' s s₁ (by omega) hs ⟨hf0, hws.1⟩ hp h₁
+        refine ⟨hst, ⟨⟨hsame.ok.mono (Nat.zero_le _), he.ok.2.grow hst.le⟩, ?_⟩, hnm⟩
         rw [unspec_app hsame.ok, unspec_app hf0, hsame.eq, unspec_grow hst.le he.ok.2]
       | proj sn j b =>
         simp only [Expr.proj.sizeOf_spec] at hsz
@@ -156,25 +169,28 @@ theorem specialise_run (hE : LoopEnv env) : ∀ n : Nat,
         obtain ⟨rfl, rfl⟩ := run_pure.mp h
         have hws := he.ws
         simp only [unspec, unspecL, mkAppN, WScoped] at hws
-        obtain ⟨hst, hsame⟩ := ihM b b' s s₁ (by omega) hs ⟨he.ok, hws⟩ h₁
+        obtain ⟨hst, hsame, -⟩ := ihM b b' s s₁ (by omega) hs ⟨he.ok, hws⟩ h₁
         obtain ⟨hst₂, hf⟩ := foldProjsM_run hst.ok hE hsame.ok h₂
         refine ⟨hst.trans hst₂, ?_⟩
         have hu : unspec s.loops.specs (.proj sn j b) = .proj sn j (unspec s.loops.specs b) := rfl
         cases o with
         | some f =>
-          obtain ⟨hok, heq⟩ := hf f rfl
-          exact ⟨hok, by rw [Option.getD_some, heq.1, hu, hsame.eq]; rfl⟩
+          obtain ⟨hok, heq, -, hnm⟩ := hf f rfl
+          exact ⟨⟨hok, by rw [Option.getD_some, heq, hu, hsame.eq]; rfl⟩, hnm⟩
         | none =>
-          refine ⟨hsame.ok.grow hst₂.le, ?_⟩
+          refine ⟨⟨hsame.ok.grow hst₂.le, ?_⟩, not_markHead rfl⟩
           rw [Option.getD_none, hu, ← hsame.eq, ← unspec_grow hst₂.le hsame.ok]; rfl
       | _ => obtain ⟨sn, j, b, hf⟩ := hp; exact nomatch hf
     refine ⟨fun e r s s' hsz hs he h => ?_, hA, hH⟩
     have same : ∀ {s₁ : CState} {r₁ : Expr}, (pure e : CheckCM Expr) s = .ok (r₁, s₁) →
-        LStep cfg eager env s s₁ ∧ SameAs s s₁ e r₁ := fun h => by
-      obtain ⟨rfl, rfl⟩ := run_pure.mp h; exact ⟨.refl hs, .refl he.ok⟩
+        LStep cfg eager env s s₁ ∧ SameAs s s₁ e r₁ ∧ (MarkHead s₁.loops.specs r₁ → MarkHead s.loops.specs e) :=
+      fun h => by obtain ⟨rfl, rfl⟩ := run_pure.mp h; exact ⟨.refl hs, .refl he.ok, id⟩
     rw [specialiseM] at h
     cases hf : e.getAppFn with
-    | proj sn j b => simp only [hf] at h; exact hH e r s s' hsz hs he ⟨_, _, _, hf⟩ h
+    | proj sn j b =>
+      simp only [hf] at h
+      obtain ⟨h₁, h₂, h₃⟩ := hH e r s s' hsz hs he ⟨_, _, _, hf⟩ h
+      exact ⟨h₁, h₂, fun h => absurd h h₃⟩
     | const c us =>
       simp only [hf] at h
       cases hc : env.find? c with
@@ -214,12 +230,12 @@ theorem specialise_run (hE : LoopEnv env) : ∀ n : Nat,
               e.getAppArgs.map (unspec s.loops.specs) := by
             rw [← unspec_map_grow hst.le fun a ha => (hargs a ha).ok]
             exact set_map_eq hmaj (by rw [hsame.eq, unspec_grow hst.le (hargs _ (List.getElem_mem hlt)).ok])
-          obtain ⟨hst₂, hok, heq⟩ := specAppM_run (d := d) hst.ok hE hfacts
+          obtain ⟨hst₂, hok, heq, hnm⟩ := specAppM_run (d := d) hst.ok hE hfacts
             (by simp [getAppArgsArr_size]; omega)
             (by rw [hpre]; exact fun a ha => ((hargs a (List.mem_of_mem_take ha)).ok).grow hst.le)
             (by rw [hpre]; exact fun a ha => ((hargs a (List.mem_of_mem_take ha)).grow hst.le).ws)
             (by rw [hset]; exact hokset) (by rw [hset]; simp; omega) h
-          refine ⟨hst.trans hst₂, hok, ?_⟩
+          refine ⟨hst.trans hst₂, ⟨hok, ?_⟩, fun h => absurd h hnm⟩
           rw [heq, hset, hpre]
           show mkAppN (mkAppN _ _) _ = _
           rw [unspec_spine he.ok hn, hf]
@@ -237,13 +253,13 @@ theorem specialise_run (hE : LoopEnv env) : ∀ n : Nat,
       | none => exact same h
       | some p =>
         obtain ⟨num, sr⟩ := p
-        obtain ⟨hn, hi⟩ := hsp num sr rfl
+        obtain ⟨hn, hi, hm⟩ := hsp num sr rfl
         simp only at h
         split at h
         · rename_i hcond
           simp only [Bool.and_eq_true, decide_eq_true_eq] at hcond
           obtain ⟨hlt, -⟩ := hcond
-          have hwf := hs.loops.specs num sr hi
+          have hwf := hs.loops.specs num sr hi hm
           obtain ⟨major, s₁, h₁, h⟩ := run_bind.mp h
           rw [getAppArgsArr_size] at hlt h₁
           have hmaj : e.getAppArgs[sr.majorPos]? = some e.getAppArgs[sr.majorPos] :=
@@ -304,13 +320,13 @@ theorem specialise_run (hE : LoopEnv env) : ∀ n : Nat,
               (fun ps e h => (foldl_proj_WScoped ps e).mp h) hws).1
             rw [hout, WScoped_mkAppN_iff] at this
             exact this.2 _ (List.mem_map.mpr ⟨a, ha, rfl⟩)
-          obtain ⟨hst₂, hok, heq⟩ := specAppM_run (d := d) hst.ok hE hwf.facts
+          obtain ⟨hst₂, hok, heq, hnm⟩ := specAppM_run (d := d) hst.ok hE hwf.facts
             (by rw [Array.size_map]; exact hwf.size)
             (by rw [hprel]; exact fun a ha => (hpreok a ha).grow hst.le)
             (by rw [hprel]; exact fun a ha => by rw [unspec_grow hst.le (hpreok a ha)]; exact hprew a ha)
             (by rw [hset]; exact hokset)
             (by rw [hset]; simp; unfold SpecRec.majorPos at hlt; omega) h
-          refine ⟨hst.trans hst₂, hok, ?_⟩
+          refine ⟨hst.trans hst₂, ⟨hok, ?_⟩, fun h => absurd h hnm⟩
           have hpos : sr.majorPos + 1 - sr.k = sr.mI - sr.rP + 1 := by unfold SpecRec.majorPos; omega
           rw [heq, hset, hprel, unspec_map_grow hst.le hpreok, List.map_drop, hmapset, hterm,
             SpecRec.term_eq, hout, ← mkAppN_append, hpos, List.drop_drop,
