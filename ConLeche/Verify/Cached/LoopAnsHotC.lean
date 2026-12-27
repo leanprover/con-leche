@@ -5,7 +5,6 @@ import ConLeche.Verify.Cached.LoopAnsNatC
 import ConLeche.Verify.Cached.LoopAnsRuleC
 import ConLeche.Verify.Cached.LoopAnsRunC
 import ConLeche.Verify.InferLemmas
-import Std.WP.Triple.SpecLemmas
 
 public section
 

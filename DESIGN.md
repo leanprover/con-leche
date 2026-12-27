@@ -132217,15 +132217,15 @@ excludes a rule that compares the major premise's parameters.  No theorem about 
 | loops that had the direct rule (sum, `zip` of lists, four arguments) | 0.48, 0.85, 1.98 G | +0.6, +0.6, +0.3 % |
 | 250 `insert`s in a search tree | 0.53 G | +29 % |
 | sum of `Array.range 400` | 4.98 G | +29 % |
-| grind-field-kernel-cancel | 19.75 G | −4.1 % |
-| proj-applied-struct, unfold-before-literal, -fallback | 29.99 G | −3.1 % |
+| grind-field-kernel-cancel | 19.75 G | −4.0 % |
+| proj-applied-struct, unfold-before-literal, -fallback | 29.99 G | −3.0 % |
 | magma-list-deep n21 / n36, short-circuit-and, ite-taken-branch | 2.13, 18.76, 14.48, 15.16 G | +1.2, +1.9, +1.2, +1.0 % |
 | reachability: dag; grid; path | 14.78, 11.21, 13.37 G | −12.8, −1.5, +0.1 % |
 | init-full | 263.42 G | +0.46 % |
 | `euler_breakdown_R3` (16 workers, whole run) | 2095.4 G | −0.02 % |
 
-The other perf streams move by less than 0.7 %, the other three reachability theorems by less than 0.1 %.  On init-full 1 costs 0.21 %, 2 0.25 %, 3
-nothing; on grind-field 2 gives 3.9 %.
+The other perf streams move by less than 0.7 %, the other three reachability theorems by at most 0.2 %.  On init-full 1 costs 0.21 %, 2 0.25 %, 3
+nothing; grind-field without 2 is at 0.0 %, without 3 at −3.0 %, and dag's gain is 2's.
 The `insert`s fire 4,630 normalised rules instead of 7,017 but prepare rules for each of the 250 keys, which fire some six
 times each.  `Array.range 400`, a list built by 400 `push`es, is evaluated once more: item 2 leaves its rounds as they were, but the
 list is now reached through a differently specialised `List.concat`, whose terms the memo does not know.  Both
