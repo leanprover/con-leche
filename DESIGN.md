@@ -132142,3 +132142,102 @@ firing.  Now the environment has the flag as an install sets it, `answers` check
 specialised, and `exitNormalised` runs the loop twice in one state: the exit is stored normalised after the
 second run only, and answers right there.  With `whnfRuleLoopI` computing literal operations again (the
 flaw that #690 repaired) this last check fails, and it alone.  Found by con-ron's lane for #696.
+
+## TASK #698 — the rules of loops: chains of projections, reduced scrutinees, open `let`s (2026-12-27, agent/698-pe-gaps, base master ee811aeff)
+
+**Why.**  A review of the rules that compiled functions prepare (`spike/698-pe-gaps`) found that a function with
+one recursive argument gets the rule one would write by hand, `R (x :: xs) a := R xs (a + x)`, and others do not.
+
+1. *Chains of projections.*  A recursive call is a projection of `brecOn`'s pair: `(R n).1` at a constructor with
+   one recursive field, but `⟨R a, R b⟩.1.1` with two, and `(R n).1.2` for a mutual block.  Only the first was
+   folded into the loop; for the others `projInLoopI` evaluated what is under the outer projection, a pair of all
+   earlier results, in every round.  `resolveProjsM` walks down the chain with the projections it has passed, takes
+   the field of a constructor application and folds all that are left at a specialised recursor (`foldProjsM`).
+   It recurses on the term, so there is no limit.  At the head of a spine (`resolveHeadM`) the arguments stay, so the
+   call is with all of them.
+2. *Reduced scrutinee.*  A recursor stuck on an open major premise was stored with the premise as it was,
+   `Decidable.decide (x < p)`, though the attempt to fire it had reduced that to `Nat.ble (x + 1) p`.  Every round
+   reduced it again.  `keepMajorI` stores the reduced one, where every instance head-normalises the premise before
+   anything else (`headNormalisedFirst`: not K, no structure, never a proof) and the recursor can be specialised.
+3. *Open `let`.*  A `let` whose value has a variable stopped the normalisation, since the value would have been
+   copied.  #695 keeps the sharing, so it is reduced.
+
+**The rules** (`tests/ConLecheTests/LoopRulesTests.lean` prints and pins them, for the functions of the new fixture
+`loop_rules`; `R4.1` is the loop number 4 projected to its first component, `R0` the loop itself):
+
+| function | rule |
+|---|---|
+| `toList (node l k r) s = toList l (k :: toList r s)` | `R4.1 (node a b c) d := R4.1 a (b :: ⟨R0 a, R0 c⟩.2.1 d)` |
+| three recursive fields, accumulator | `R4.1 (node a b c) d := R4.1 c (⟨R0 a, ⟨R0 b, R0 c⟩⟩.2.1.1 (⟨…⟩.1.1 d))` |
+| `eval (ite c a b) e` | `R4.1 (ite a b c) d := R8 a b c d (R4.1 a d)`, `R8` the `match` on the condition |
+| `ev`/`od` | `R4.1.2 (succ a) := R5.1.1 a`, `R5.1.1 (succ a) := R4.1.2 a` |
+| `count p (x :: xs)`, `if x < 3` | `R4.1 (cons a b) := R5 a b (ble (succ a) 3) _` |
+| `if x = p` in `Fin 5` | `R4.1 (cons a b) := R5 a b (beq (val 5 a) (val 5 (mk 3 1))) _` |
+
+**Where the direct rule is not reached, and why**:
+
+* *Arguments that are not demanded* keep the pair's syntax (`⟨R0 a, R0 c⟩.2.1 d` above).  The answer of `whnf` can
+  contain such a term, and it has to be the pure core's.  When it is demanded the chain is resolved, so no
+  pair is evaluated; what is left is the instantiation of a few nodes, the pair's types among them.
+* *A second argument that is matched on too* (`beq` of two trees): the rule of the inner `match` takes the pair as a further
+  argument, as the compiled function does.  Its projections are resolved when they are used.
+* *A call two constructors down* (`f (n + 2)` calls `f n`) goes through the inner `match` and one projected recursor
+  per constructor in between: `R5.1 (succ a) := R2 a (R0 a)`, `R2 (succ a) b := succ b.2.1`,
+  `R4.2.1 (succ a) := R5.1 a`.  Fusing nested matches would be a new mechanism.
+* *A fixed parameter that differs from call to call* (`insert x` in a fold): it is part of the prefix, so each `x`
+  specialises the recursor anew.  This is about which parameters are fixed, and not this task's.
+* *Hypotheses of another recursor of the block* are not marked: `markHypM` wants the recursor whose rule has
+  fired, so a loop that alternates between the recursors of a mutual or a nested inductive type is not found (a
+  nested type's loop along its list is).  *Hypotheses under a λ* (`W`-types) are not marked either.  Checked on
+  one example each; nothing done.
+
+**The proof.**  The simulation rests on a reduction relation, `HeadRed` (#690).  A loop's term reduces as the original
+one, up to steps the pure `whnf` does not take, and termination is on that relation.  1 needs only the step for a projection's
+scrutinee, which was there.  3 is ζ at any value (`OpenStep.zeta`).  2 needs a new step: a major premise reduced in place
+(`HeadRed.majorArg`, `Adm.majorArg`), at a recursor for which that changes no answer (`MajorAt`).  Where the premise reduces as
+another, the recursor's application does (`WhnfLe.majorArg`), and it stops where the ι step's reduct and the premise
+stop (`Stops.major`).  The specification may never be asked for the ι step at the reduced premise, only at the
+original; `Local.iota` and `MajorAns` say so.  A projection's scrutinee and a major premise share their congruence lemmas
+(`InPlace`).  `goodAnswer` lost its exception for applied truth values, which nothing needed since #690.
+
+`keepMajorI` asks at a stored recursor whether it is `specialisable`.  That is when `specialiseM` will take it, and it
+excludes a rule that compares the major premise's parameters.  No theorem about `checkDecls` changed.
+
+**Numbers** (instructions:u, one worker, one run; without the load of the library where there is one):
+
+| input | before | after |
+|---|---|---|
+| binary tree: sum, `toList` with accumulator, `beq`, `zip` | 1.56, 1.20, 1.50, 1.46 G | −24, −43, −27, −30 % |
+| ternary tree: sum, accumulator, `beq` | 3.22, 2.98, 1.66 G | −24, −34, −19 % |
+| expressions with an environment and if-then-else | 1.27 G | −25 % |
+| interpreter without / with two calls (`b_eval`, `b_tree`) | 0.67, 0.61 G | −42, −34 % |
+| `if` on a `Nat` comparison, on a `Bool` | 0.67, 0.37 G | −22, −47 % |
+| `f (n + 2)`, `f (n + 4)` | 0.23, 0.23 G | −47, −49 % |
+| even/odd, three functions | 0.30, 0.37 G | −89, −91 % |
+| loops that had the direct rule (sum, `zip` of lists, four arguments) | 0.48, 0.85, 1.98 G | +0.6, +0.6, +0.3 % |
+| 250 `insert`s in a search tree | 0.53 G | +29 % |
+| sum of `Array.range 400` | 4.98 G | +29 % |
+| grind-field-kernel-cancel | 19.75 G | −4.1 % |
+| proj-applied-struct, unfold-before-literal, -fallback | 29.99 G | −3.1 % |
+| magma-list-deep n21 / n36, short-circuit-and, ite-taken-branch | 2.13, 18.76, 14.48, 15.16 G | +1.2, +1.9, +1.2, +1.0 % |
+| reachability: dag; grid; path | 14.78, 11.21, 13.37 G | −12.8, −1.5, +0.1 % |
+| init-full | 263.42 G | +0.46 % |
+| `euler_breakdown_R3` (16 workers, whole run) | 2095.4 G | −0.02 % |
+
+The other perf streams move by less than 0.7 %, the other three reachability theorems by less than 0.1 %.  On init-full 1 costs 0.21 %, 2 0.25 %, 3
+nothing; on grind-field 2 gives 3.9 %.
+The `insert`s fire 4,630 normalised rules instead of 7,017 but prepare rules for each of the 250 keys, which fire some six
+times each.  `Array.range 400`, a list built by 400 `push`es, is evaluated once more: item 2 leaves its rounds as they were, but the
+list is now reached through a differently specialised `List.concat`, whose terms the memo does not know.  Both
+the first and the second evaluation are quadratic.
+
+*Tried and not taken*: `specialiseM` looking into the major premise of a recursor that is specialised already.  It
+does specialise more (`Int`'s decision procedures get their constants), but no perf stream and no reachability
+theorem moves by 0.1 %.  *Measured on the way*: asking for the constructor field before the
+specialised recursor costs 8 % on short-circuit-and (two lookups per firing); testing a single projection of a constructor
+application, 7 % on tight loops.  That one is left to the evaluation of the scrutinee.
+
+**Fixtures** `loop_rules` and `loop_rules_bad`.
+
+**For con-ron**: `resolveProjsM`, `foldProjsM` with a list of projections, `keepMajorI`, the `let` arm of `whnfCoreStepI`; the step
+`majorArg` in the relation.

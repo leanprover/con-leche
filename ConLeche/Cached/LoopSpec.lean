@@ -19,7 +19,11 @@ premise each time.  The core specialises such a recursor to its prefix
   prefix, with its induction hypotheses folded back into the specialised recursor
   (`specRuleBodyM`) and head-normalised, once, over loose bound variables for the
   constructor's fields.  The recursors that get stuck in it are specialised in turn
-  (`specialiseM`).
+  (`specialiseM`), each kept on its major premise as that has been reduced (`keepMajorI`).
+* **Projections.**  Compiled structural recursion evaluates to a pair of the result and all earlier
+  ones, and a recursive call is a projection of one, `(R n).1.2` or, at a constructor with more recursive
+  fields, `⟨R a, R b⟩.1.1`.  Such a chain is resolved without evaluating a pair (`resolveProjsM`), to a
+  recursor specialised to the projections too (`foldProjsM`).
 * **When a rule is normalised.**  At its second firing at the prefix, where the plain ι step that has
   produced the loop's hypothesis counts as one (`LoopState.fired`): a rule that fires once, as a
   loop's exit often does, would not repay it.  Until then a rule fires as it is stored, at the prefix and
@@ -36,7 +40,7 @@ The terms that stand for the specialised recursors (`specConst`) stay there too.
 leaves the loop, as `whnf`'s answer or for the inference and comparison of a major premise's
 rescue, has every one of them unfolded (`unspecM`).
 
-The functions of the knot (`loopIotaI`, `specRuleI`, `hotValueI`) are in
+The functions of the knot (`loopIotaI`, `specRuleI`, `hotValueI`) and `resolveProjsM` are in
 `ConLeche/Cached/CoreC.lean`.
 -/
 
