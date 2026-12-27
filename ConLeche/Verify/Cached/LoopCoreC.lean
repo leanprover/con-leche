@@ -1010,7 +1010,7 @@ theorem resolveProjsM_run (hE : LoopEnv env) (e : Expr) (ps : List (Name × Nat)
         rcases hr.prog with ⟨hfu, -⟩ | hp
         · rw [hfu, (projChain_unspec ps hokm).2]; exact hstep.prog
         · rw [(projChain_unspec ps hokm).2, hst₁.nv hh] at hp
-          exact (hstep.trans_meets hp.toLe.meets).prog
+          exact (hstep.trans_le hp.toLe).prog
 
 theorem resolveProjM_run (hE : LoopEnv env) {sn : Name} {j : Nat} {b : Expr} {o : Option Expr} {s s' : CState}
     (hs : CSOK (.verified lim) eager env s) (hh : Hot s) (hb : SpecOK s.loops.specs b 0)

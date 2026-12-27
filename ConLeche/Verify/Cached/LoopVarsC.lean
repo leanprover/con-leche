@@ -337,4 +337,74 @@ theorem renumber_back {pre : List Expr} {a : Expr} (ha : a ∈ pre) :
   simp only [hx, (List.getElem?_eq_some_iff.mp hq).2, liftLooseBVars, Nat.zero_le, ge_iff_le,
     ↓reduceIte, Nat.add_zero]
 
+/-- **`abstractVars`** answers the variables, and the terms with them renumbered. -/
+theorem abstractVars_spec (pre : Array Expr) : (abstractVars pre).1 = prefixBVars pre.toList ∧
+    (abstractVars pre).2.toList = pre.toList.map (·.instantiateLift (renumber (prefixBVars pre.toList))) := by
+  obtain ⟨hn, hall, hocc⟩ := prefixBVars_spec pre.toList
+  have hid : (∀ a ∈ pre.toList, ∀ j, a.hasLooseBVar j = true →
+      (renumber (prefixBVars pre.toList))[j]? = some (.bvar j)) →
+      pre.toList = pre.toList.map (·.instantiateLift (renumber (prefixBVars pre.toList))) := fun h => by
+    conv => lhs; rw [← List.map_id pre.toList]
+    exact List.map_congr_left fun a ha =>
+      (instantiateLift_id a 0 fun j hj => h a ha j (by rwa [Nat.zero_add] at hj)).symm
+  have hnil : prefixBVars pre.toList = [] → ∀ a ∈ pre.toList, ∀ j, a.hasLooseBVar j = true → False :=
+    fun h a ha j hj => by have := hall a ha j hj; rw [h] at this; exact nomatch this
+  unfold abstractVars
+  split
+  · -- at most the variable `0`
+    rename_i h1
+    have hlt : ∀ a ∈ pre.toList, ∀ j, a.hasLooseBVar j = true → j = 0 := fun a ha j hj => by
+      have hb := Array.all_eq_true_iff_forall_mem.mp h1 a (by simpa using ha)
+      simp only [decide_eq_true_eq] at hb
+      apply Classical.byContradiction
+      intro h0
+      rw [Expr.hasLooseBVar_eq_false_of_bound _ _ (by rw [← Expr.bvarB_eq]; omega)] at hj
+      exact nomatch hj
+    have hps : (if pre.any isOpen then [0] else []) = prefixBVars pre.toList := by
+      cases hp : prefixBVars pre.toList with
+      | nil =>
+        refine ite_eq_right fun h => ?_
+        obtain ⟨a, ha, ho'⟩ := Array.any_eq_true'.mp h
+        have ho : a.looseBVarsBounded 0 = true := bounded_of_loose fun j hj =>
+          absurd (hnil hp a (by simpa using ha) j hj) id
+        simp only [isOpen, bne_iff_ne, ne_eq, Expr.bvarB_eq] at ho'
+        exact ho' (Nat.le_zero.mp (Expr.looseBVarsBounded_iff.mp ho))
+      | cons j ps =>
+        rw [hp] at hn hocc
+        have h0 : ∀ i ∈ j :: ps, i = 0 := fun i hi => by
+          obtain ⟨a, ha, hi⟩ := hocc i hi; exact hlt a ha i hi
+        obtain rfl := h0 j (.head _)
+        obtain rfl : ps = [] := by
+          cases ps with
+          | nil => rfl
+          | cons i ps =>
+            obtain rfl := h0 i (.tail _ (.head _))
+            simp at hn
+        obtain ⟨a, ha, hj⟩ := hocc 0 (.head _)
+        refine ite_eq_left (Array.any_eq_true'.mpr ⟨a, by simpa using ha, ?_⟩)
+        simp only [isOpen, bne_iff_ne, ne_eq]
+        intro h0
+        rw [Expr.hasLooseBVar_eq_false_of_bound _ _ (by rw [← Expr.bvarB_eq]; omega)] at hj
+        exact nomatch hj
+    refine ⟨hps, hid fun a ha j hj => ?_⟩
+    obtain rfl := hlt a ha j hj
+    have hm := hall a ha 0 hj
+    obtain ⟨q, hq⟩ := List.getElem?_of_mem hm
+    have := renumber_get hn hq
+    have hl : (prefixBVars pre.toList).length = 1 := by
+      rw [← hps] at hm ⊢
+      split at hm
+      · rename_i h; rw [ite_eq_left h]; rfl
+      · exact nomatch hm
+    rw [this, hl]
+    simp
+  · simp only
+    split
+    · rename_i h
+      have h := List.isEmpty_iff.mp h
+      exact ⟨rfl, hid fun a ha j hj => (hnil h a ha j hj).elim⟩
+    · refine ⟨rfl, ?_⟩
+      rw [Array.toList_map]
+      exact List.map_congr_left fun a _ => instantiateLiftC_spec _ _ _
+
 end ConLeche.Cached

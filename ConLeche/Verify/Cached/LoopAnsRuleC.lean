@@ -70,7 +70,7 @@ theorem normSpecRule_ans (C : Ctx lim eager env G r₀) {i : Nat} {sr : SpecRec}
         rwa [Nat.add_zero, h0] at this
       rw [hlb]
       obtain ⟨hok', hu'⟩ := projChain_unspec sr.projs hok
-      have hraw : OpenMeets (.verified lim) eager env (sr.natVar (mkFEnv env) rl') AnyArgs
+      have hraw : OpenLe (.verified lim) eager env (sr.natVar (mkFEnv env) rl') AnyArgs
           (rawRule s₁.loops.specs sr cv'.levelParams rl')
           (unspec s₁.loops.specs (projChain sr.projs w)) := by
         rw [hu']
@@ -362,7 +362,7 @@ theorem hotValue_ans (C : Ctx lim eager env G r₀) {n : Name} {us : List Level}
   have hbl : ∀ S : Array SpecRec, LTm S d (v.lamBody (lamCount v)) := fun S => .of_WScoped hbw
   have hs₁ := hs.setLoops (hs.loops.insertHot (n := n) (us := us) (nargs := nargs) (b := v)
     ⟨cv, v₀, hint, v.lamBody (lamCount v), hn, by rw [hv]; exact (withLamBody_self v).symm, (hbl _).ok, by
-      rw [hv, unspec_WScoped hbw]; exact OpenLe.meets (.refl _)⟩)
+      rw [hv, unspec_WScoped hbw]; exact .refl _⟩)
   have hz₁ : ∀ S : Array SpecRec, InstT lim eager env d none σ (unspec S (v.lamBody (lamCount v))) args z :=
     fun S => by rw [unspec_WScoped hbw]; exact hz
   refine (normBody_ans C hs₁ hh (hbl _) (hz₁ _) (H z (.refl _))).bind fun w s₂ h₂ => ?_

@@ -464,7 +464,7 @@ theorem loopRule_ans (C : Ctx lim eager env G r₀) {sr : SpecRec} {major M : Ex
 /-! ## The normalisation of a body -/
 
 theorem InstT.meets {nv : Option Nat} {A : Nat → Prop} {σ args : List Expr} {t q z : Expr}
-    (hi : InstT lim eager env d nv σ t args z) (h : OpenMeets (.verified lim) eager env nv A t q)
+    (hi : InstT lim eager env d nv σ t args z) (h : OpenLe (.verified lim) eager env nv A t q)
     (hw : WScoped d t) (hA : A args.length) :
     ∃ z', InstT lim eager env d nv σ q args z' ∧ Meets (.verified lim) eager env d z z' :=
   ⟨_, ⟨hi.closing, h.bd _ hi.bd, hi.inst, rfl⟩, by
@@ -546,7 +546,7 @@ theorem normRule_ans (C : Ctx lim eager env G r₀) {i : Nat} {sr : SpecRec} {rl
     (hi : s.loops.specs[i]? = some sr) {cv : ConstantVal}
     (hc : env.find? sr.recN = some (.recInfo cv sr.mI sr.rP sr.isK sr.rules))
     (hrl : sr.rules.find? (fun r => r.ctor == rl.ctor) = some rl) (he : LTm s.loops.specs d body)
-    (hraw : OpenMeets (.verified lim) eager env (sr.natVar (mkFEnv env) rl) (ex ≤ ·)
+    (hraw : OpenLe (.verified lim) eager env (sr.natVar (mkFEnv env) rl) (ex ≤ ·)
       (rawRule s.loops.specs sr cv.levelParams rl) (unspec s.loops.specs body))
     (hz : InstT lim eager env d (sr.natVar (mkFEnv env) rl) σ (unspec s.loops.specs body) args z)
     (hex : ex ≤ args.length)
@@ -592,7 +592,7 @@ theorem specRuleRoot_ans (C : Ctx lim eager env G r₀) {i : Nat} {sr : SpecRec}
   have hw₁ := hst.ok.loops.specs i sr (hst.le i sr hi)
   have hgr := rawRule_grow hst.le hw cv.levelParams rl
   refine normRule_ans C hst.ok (hst.hot hh) (hst.le i sr hi) hc hrl ⟨hok, ?_⟩
-    (by rw [hu]; exact OpenLe.meets (.refl _)) (by rw [hu, hgr]; exact hz) hex H
+    (by rw [hu]; exact .refl _) (by rw [hu, hgr]; exact hz) hex H
   rw [hu]
   refine rawRule_WScoped C.henv hw₁ hc (List.mem_of_find?_eq_some hrl) ?_
   rw [unspec_map_grow hst.le hw.ok]; exact hpre

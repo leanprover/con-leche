@@ -135,7 +135,7 @@ theorem newSpecM_keeps (sr ix) (hix : ∀ i l, (ix i l).specs = l.specs) : Keeps
 
 theorem getSpecM_keeps (c us mI rP isK rules nP pre) :
     Keeps S (getSpecM c us mI rP isK rules nP pre) := by
-  vcgen [getSpecM, unspecM_keeps S, newSpecM_keeps S] <;> grind
+  vcgen [getSpecM, unspecM_keeps S, newSpecM_keeps S, modifyLoops] <;> grind
 
 theorem getProjSpecM_keeps (i sr sn j) : Keeps S (getProjSpecM i sr sn j) := by
   vcgen [getProjSpecM, newSpecM_keeps S] <;> grind
@@ -212,9 +212,55 @@ theorem markHypsGo_keeps (c cj e) : Keeps S (markHypsGo c cj e) := by
 theorem markHypsM_keeps (c cj e) : Keeps S (markHypsM c cj e) := by
   vcgen [markHypsM, markHypsGo_keeps S]
 
-theorem markHotM_keeps (e) : Keeps S (markHotM find? e) := by
-  vcgen [markHotM, modifyLoops]
-  assumption
+theorem getMarkM_keeps (body k) : Keeps S (getMarkM body k) := by
+  vcgen [getMarkM, unspecM_keeps S, newSpecM_keeps S] <;> grind
+
+theorem markM_keeps (e) : Keeps S (markM e) := by
+  vcgen [markM, getMarkM_keeps S]
+
+theorem markArg_keeps (n : Nat) : (∀ e, sizeOf e ≤ n → Keeps S (markArgM find? e)) ∧
+    ∀ e, sizeOf e ≤ n → Keeps S (markArgsM find? e) := by
+  induction n with
+  | zero =>
+    have (e : Expr) : ¬ sizeOf e ≤ 0 := by cases e <;> simp
+    exact ⟨fun e h => absurd h (this e), fun e h => absurd h (this e)⟩
+  | succ n ih =>
+    obtain ⟨ih₁, ih₂⟩ := ih
+    constructor <;> intro e he
+    · unfold markArgM
+      vcgen [ih₁, ih₂, markM_keeps S, memoMark, modifyLoops] <;> subst_vars <;>
+        first | assumption | (simp at he; omega)
+    · unfold markArgsM
+      vcgen [ih₁, ih₂] <;> subst_vars <;> simp at he <;> omega
+
+theorem markArgM_keeps (e) : Keeps S (markArgM find? e) := (markArg_keeps S find? _).1 e (Nat.le_refl _)
+
+theorem markBody_keeps (n : Nat) : (∀ e, sizeOf e ≤ n → Keeps S (markBodyM find? e)) ∧
+    (∀ e, sizeOf e ≤ n → Keeps S (markForcedM find? e)) ∧
+    ∀ e k, sizeOf e ≤ n → Keeps S (markSpineM find? e k) := by
+  induction n with
+  | zero =>
+    have (e : Expr) : ¬ sizeOf e ≤ 0 := by cases e <;> simp
+    exact ⟨fun e h => absurd h (this e), fun e h => absurd h (this e), fun e _ h => absurd h (this e)⟩
+  | succ n ih =>
+    obtain ⟨-, ih₂, ih₃⟩ := ih
+    have hS (e k) (he : sizeOf e ≤ n + 1) : Keeps S (markSpineM find? e k) := by
+      unfold markSpineM
+      vcgen [ih₂, ih₃, markArgM_keeps S] <;> subst_vars <;> simp at he <;> omega
+    have hB (e) (he : sizeOf e ≤ n + 1) : Keeps S (markBodyM find? e) := by
+      unfold markBodyM
+      vcgen [hS, specHeadM] <;> assumption
+    refine ⟨hB, fun e he => ?_, hS⟩
+    unfold markForcedM
+    vcgen [hB, markArgM_keeps S] <;> assumption
+
+theorem markStoredM_keeps (e) : Keeps S (markStoredM find? e) := by
+  vcgen [markStoredM, (markBody_keeps S find? _).1 e (Nat.le_refl _), modifyLoops] <;> assumption
+
+theorem markEntryM_keeps (args s) : Keeps S (markEntryM find? args s) := by
+  have h (as) : Keeps S (markCodeM find? as) := by
+    induction as <;> vcgen [markCodeM.eq_def, markM_keeps S, *]
+  vcgen [markEntryM, h]
 
 theorem storeCore_specs (l : LoopState) (k v : Expr) :
     (l.storeCore k v).specs = l.specs ∧ (l.storeCore k v).natVar = l.natVar := by
@@ -393,7 +439,7 @@ theorem iotaAtI_keeps (at' d c us cv mI rP isK rules e args) :
   vcgen [iotaAtI, isHotM, hasSpecsM, iotaInLoopI_keeps h, iotaRecI_keeps h]
 
 theorem normBodyI_keeps (d v body) : Keeps S (normBodyI fe r d v body) := by
-  vcgen [normBodyI, inBodyM, modifyLoops, h.whnfRule, specialiseM_keeps S, markHotM_keeps S] <;> assumption
+  vcgen [normBodyI, inBodyM, modifyLoops, h.whnfRule, specialiseM_keeps S, markStoredM_keeps S] <;> assumption
 
 theorem normUnderLamsI_keeps (d v n ex e) : Keeps S (normUnderLamsI fe r d v n ex e) := by
   generalize hm : n + ex = m
@@ -433,13 +479,16 @@ theorem specStepI_keeps (d e) : Keeps S (specStepI mode fe r d e) := by
 
 theorem loopIotaI_keeps (d c us cv mI rP isK rules e pn args) :
     Keeps S (loopIotaI mode fe r d c us cv mI rP isK rules e pn args) := by
-  vcgen [loopIotaI, specIotaI_keeps h, getSpecM_keeps S, markFiredM_keeps S]
+  vcgen [loopIotaI, specIotaI_keeps h, getSpecM_keeps S, markFiredM_keeps S, markEntryM_keeps S]
 
-theorem hotValueI_keeps (d n us v nargs) : Keeps S (hotValueI fe r d n us v nargs) := by
-  vcgen [hotValueI, modifyLoops, normBodyI_keeps h, normUnderLamsI_keeps h] <;> assumption
+theorem markRuleI_keeps (d i k body ex) : Keeps S (markRuleI fe r d i k body ex) := by
+  vcgen [markRuleI, normRuleI_keeps h]
+
+theorem unfoldMarkI_keeps (d i opn args) : Keeps S (unfoldMarkI fe r d i opn args) := by
+  vcgen [unfoldMarkI, markRuleI_keeps h]
 
 theorem unfoldLoopI_keeps (d body e) : Keeps S (unfoldLoopI fe r d body e) := by
-  vcgen [unfoldLoopI, constValAtM_keeps S, hotValueI_keeps h, unfoldDefinitionI_keeps S]
+  vcgen [unfoldLoopI, unfoldMarkI_keeps h, unfoldDefinitionI_keeps S]
 
 /-! ### `whnfCore` and `whnf` -/
 

@@ -682,12 +682,17 @@ def markStoredM (find? : Name → Option ConstantInfo) (e : Expr) : CheckCM Expr
   unless (← get).loops.markC.isEmpty do modifyLoops fun l => { l with markC := {} }
   pure r
 
-/-- The arguments `args[s:]` with which a loop is entered: a closed λ among them is code that the loop runs, and
-gets a marker. -/
+/-- A marker for each closed λ-expression in a list that has something to prepare. -/
+def markCodeM (find? : Name → Option ConstantInfo) : List Expr → CheckCM (List Expr)
+  | [] => pure []
+  | a :: as => do
+    let a ← if isCode find? a && !isOpen a then markM a else pure a
+    pure (a :: (← markCodeM find? as))
+
+/-- The arguments `args[s:]` with which a loop is entered: a closed λ-expression among them is code that the
+loop runs, and gets a marker. -/
 def markEntryM (find? : Name → Option ConstantInfo) (args : Array Expr) (s : Nat) : CheckCM (Array Expr) := do
   let args ← pure (args.extract s args.size)
-  if args.any (isCode find?) then
-    args.mapM fun a => if isCode find? a && !isOpen a then markM a else pure a
-  else pure args
+  if args.any (isCode find?) then pure (← markCodeM find? args.toList).toArray else pure args
 
 end ConLeche.Cached

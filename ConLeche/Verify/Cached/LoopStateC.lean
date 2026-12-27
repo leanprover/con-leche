@@ -65,7 +65,7 @@ theorem CSOK.setLoops {s : CState} (hs : CSOK cfg eager env s) {l : LoopState}
     (hl : LoopOK cfg eager env l) : CSOK cfg eager env { s with loops := l } :=
   { hs with plain := { hs.plain with loops := hl } }
 
-/-! ## The marks -/
+/-! ## The induction hypotheses -/
 
 /-- The state differs in the marked hypotheses alone. -/
 @[expose] def HypsOnly (s s' : CState) : Prop :=
@@ -76,11 +76,6 @@ theorem isOpen_false {e : Expr} : isOpen e = false ↔ e.looseBVarsBounded 0 = t
   rw [Expr.looseBVarsBounded_iff, ← Expr.bvarB_eq]
   simp
 
-theorem LoopOK.setHyps {l : LoopState} (h : LoopOK cfg eager env l) {m : Std.HashMap Expr Name}
-    (hm : ∀ (e : Expr) (u : Name), m[e]? = some u → e.looseBVarsBounded 0 = true) :
-    LoopOK cfg eager env { l with hyps := m } :=
-  { h with hyps := hm }
-
 theorem markHypM_run {c cj : Name} {a : Expr} {s s' : CState} {u : Unit} (hs : CSOK cfg eager env s)
     (h : markHypM c cj a s = .ok (u, s')) : CSOK cfg eager env s' ∧ HypsOnly s s' := by
   have hsame : ∀ {u' : Unit}, (pure u' : CheckCM Unit) s = .ok (u, s') →
@@ -89,16 +84,8 @@ theorem markHypM_run {c cj : Name} {a : Expr} {s s' : CState} {u : Unit} (hs : C
   unfold markHypM at h
   cases hf : Expr.getAppFn a <;> simp only [hf] at h <;> try exact hsame h
   split at h
-  · rename_i hc
-    simp only [Bool.and_eq_true, Bool.not_eq_true'] at hc
-    obtain rfl := run_modifyLoops.mp h
-    refine ⟨hs.setLoops (hs.loops.setHyps fun e u he => ?_), _, rfl⟩
-    rw [Std.HashMap.getElem?_insert] at he
-    split at he
-    · rename_i hae
-      obtain rfl := eq_of_beq hae
-      exact isOpen_false.mp hc.2
-    · exact hs.loops.hyps e u he
+  · obtain rfl := run_modifyLoops.mp h
+    exact ⟨hs.setLoops { hs.loops with }, _, rfl⟩
   · exact hsame h
 
 theorem markHypsGo_run (c cj : Name) : ∀ (e : Expr) {s s' : CState} {u : Unit},
@@ -131,8 +118,8 @@ theorem markHypM_ok (c cj : Name) (a : Expr) (s : CState) : ∃ r, markHypM c cj
   generalize Expr.getAppFn a = f
   cases f with
   | const c' us =>
-    cases hb : (c' == c && !isOpen a) <;> simp only [hb, Bool.false_eq_true, ↓reduceIte] <;>
-      exact ⟨_, rfl⟩
+    show ∃ r, (if (c' == c) = true then _ else _ : CheckCM Unit) s = .ok r
+    split <;> exact ⟨_, rfl⟩
   | _ => exact ⟨_, rfl⟩
 
 theorem markHypsGo_ok (c cj : Name) : ∀ (e : Expr) (s : CState), ∃ r, markHypsGo c cj e s = .ok r := by
