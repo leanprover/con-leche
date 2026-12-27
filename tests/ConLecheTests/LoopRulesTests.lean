@@ -112,7 +112,9 @@ private def expected : List (String × List String) := [
   -- mutual recursion alternates
   ("r_even", ["R4.1.2 (succ a) := R5.1.1 a", "R5.1.1 (succ a) := R4.1.2 a"]),
   -- a call two constructors down passes through the inner `match`
-  ("r_half", ["R4.2.1 (succ a) := R5.1 a", "R5.1 (succ a) := R2 a (R0 a)", "R2 (succ a) b := succ b.2.1"])]
+  ("r_half", ["R4.2.1 (succ a) := R5.1 a", "R5.1 (succ a) := R2 a (R0 a)", "R2 (succ a) b := succ b.2.1"]),
+  -- a `let` is reduced, whatever its value depends on
+  ("r_letAcc", ["R4.1 (cons a b) c := R6 b c (sub a c)"])]
 
 #eval show IO Unit from do
   let (env, thms) ← load

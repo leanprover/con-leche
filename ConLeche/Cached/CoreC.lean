@@ -1737,9 +1737,9 @@ once per step for its memo policy as well. -/
         | none => pure (.done e)
     | .letE _ v b => do
       -- Task #342 S0: ζ, Lean's way (lets are stored as Lean stores
-      -- them); a value with loose bound variables is not copied to its
-      -- occurrences, each time lifted
-      if ← (if isOpen v then isHotM at' else pure false) then pure (.done e)
+      -- them); in a loop's rule the value can have loose bound variables
+      if ← (if isOpen v then isHotM at' else pure false) then
+        pure (.cont (Expr.instantiateLiftC b [v]))
       else do
         let e' ← inst1M b v
         pure (.cont e')

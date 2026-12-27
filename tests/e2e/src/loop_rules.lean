@@ -1,4 +1,4 @@
---#export r_toList r_accum r_beq r_lookup r_eval r_three r_half r_fold2 r_even r_count r_countB r_classify r_findFin
+--#export r_toList r_accum r_beq r_lookup r_eval r_three r_half r_fold2 r_even r_count r_countB r_classify r_findFin r_letAcc
 /- End-to-end fixture (task #698): one compiled recursive function per theorem, each evaluated by `rfl`.
    `tests/ConLecheTests/LoopRulesTests.lean` reads the file, evaluates the left-hand sides and pins the
    rules the loops prepare for them: recursive calls that are called directly, with all their arguments
@@ -80,6 +80,12 @@ def classify : List Nat → Nat → Nat
   | [], a => a
   | x :: xs, a => match Nat.sub x 2 with | 0 => classify xs a | y + 1 => classify xs y
 theorem r_classify : classify [1, 5, 2, 4, 1] 0 = 1 := rfl
+
+/- a `let` whose value depends on the variables -/
+def letAcc : List Nat → Nat → Nat
+  | [], a => a
+  | x :: xs, a => let y := Nat.sub x a; match y with | 0 => letAcc xs a | z + 1 => letAcc xs z
+theorem r_letAcc : letAcc [1, 5, 2, 4, 1] 0 = 4 := rfl
 
 /- the decidable equality of a structure -/
 def findFin (n : Nat) (p : Fin n) : List (Fin n) → Bool | [] => false | x :: xs => if x = p then true else findFin n p xs

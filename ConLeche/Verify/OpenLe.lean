@@ -329,29 +329,24 @@ theorem OpenProg.beta (ty b a : Expr) (as : List Expr) :
     · exact hcl _ (List.mem_cons_self ..)
     · exact hσ.closed x hx) fun x hx => hcl x (List.mem_cons_of_mem _ hx)).mkAppN args
 
-/-- **ζ**, at a closed value. -/
-theorem OpenStep.zeta (ty : Expr) {v : Expr} (hv : v.looseBVarsBounded 0 = true) (b : Expr) :
-    OpenStep cfg eager env nv A (.letE ty v b) (b.instantiate1 v) := by
-  have hv1 : ClosedVals [v] := by simpa [ClosedVals] using hv
-  have e1 : ∀ b : Expr, b.instantiate1 v = b.instantiateLift [v] := fun b => by
-    rw [instantiateLift_eq_instantiateList hv1, instList_single]
+/-- **ζ**, at a value that may have loose bound variables. -/
+theorem OpenStep.zeta (ty v b : Expr) :
+    OpenStep cfg eager env nv A (.letE ty v b) (b.instantiateLift [v]) := by
   refine .of_head (fun d hw => ?_) (fun k hb => ?_) (fun d σ hσ hw hb => ?_)
   · simp only [WScoped] at hw
-    rw [e1]; exact (WScoped_instantiateLift (by simpa using hw.2.1) b 0).mpr hw.2.2
+    exact (WScoped_instantiateLift (by simpa using hw.2.1) b 0).mpr hw.2.2
   · simp only [looseBVarsBounded, Bool.and_eq_true] at hb
-    rw [e1]
-    have := looseBVarsBounded_instantiateLift hv1 b k 0
-      (by rw [show 0 + [v].length + k = k + 1 by simp; omega]; exact hb.2)
-    rwa [Nat.zero_add] at this
-  · have hcons : ClosedVals (v :: σ) := by
+    rw [← peelBeta_nil]
+    exact peelBeta_bounded (as := []) (by simpa [Nat.add_comm] using hb.2) (by simpa using hb.1.2) (by simp)
+  · simp only [looseBVarsBounded, Bool.and_eq_true] at hb
+    have hcons : ClosedVals (v.instantiateLift σ :: σ) := by
       intro x hx
       rcases List.mem_cons.mp hx with rfl | hx
-      · exact hv
+      · exact hσ.inst_closed hb.1.2
       · exact hσ.closed x hx
-    rw [e1, instantiateLift_instantiateLift hσ.closed, List.map_cons, List.map_nil,
-      instantiateLift_eq_self hv, List.singleton_append, instantiateLift_eq_instantiateList hcons,
-      instList_cons0]
-    simp only [instantiateLift, instantiateLift_eq_self hv]
+    rw [instantiateLift_instantiateLift hσ.closed, List.map_cons, List.map_nil,
+      List.singleton_append, instantiateLift_eq_instantiateList hcons, instList_cons0]
+    simp only [instantiateLift]
     rw [← instantiateLift_eq_instantiateList hσ.closed]
     exact .zeta _ _ _
 

@@ -1134,6 +1134,12 @@ theorem whnfCoreStep_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eag
     obtain ⟨x, s₁, h₁, h⟩ := run_bind.mp h
     have hws : WScoped d (.letE (unspec s.loops.specs t) (unspec s.loops.specs v) (unspec s.loops.specs b)) :=
       he.ws
+    have hvok : ∀ x ∈ [v], SpecOK s.loops.specs x 0 := fun x hx => by
+      rw [List.mem_singleton.mp hx]; exact he.ok.2.1
+    have hP : LProg (.verified lim) eager env (.letE t v b) (b.instantiateLift [v]) s s := by
+      refine .of (.refl hs) he.ok (.instantiateLift hvok 0 he.ok.2.2) ?_
+      rw [unspec_instantiateLift hs.loops.outs hvok 0 he.ok.2.2]
+      exact (OpenStep.zeta _ _ _).prog
     cases ho : isOpen v with
     | true =>
       simp only [ho, ↓reduceIte] at h₁
@@ -1142,7 +1148,8 @@ theorem whnfCoreStep_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eag
       · rename_i hbt
         have hhot := hb.mp hbt
         obtain ⟨rfl, rfl⟩ := run_pure.mp h
-        exact ⟨.refl hs he.ok, (fun _ h => nomatch h), fun hn => absurd hhot hn⟩
+        rw [instantiateLiftC_spec]
+        exact ⟨hP.res, fun _ h => by cases h; exact .inl hP, fun hn => absurd hhot hn⟩
       · rename_i hbf
         have hnh : ¬ Hot s := fun h => hbf (hb.mpr h)
         have := isOpen_false.mp (hh.resolve_left hnh)
@@ -1153,20 +1160,12 @@ theorem whnfCoreStep_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eag
       obtain ⟨rfl, rfl⟩ := run_pure.mp h₁
       simp only [Bool.false_eq_true, ↓reduceIte] at h
       have hbv := isOpen_false.mp ho
-      have hbuv := unspec_bounded hs.loops.outs he.ok.2.1 hbv
       obtain ⟨e', s₁, h₂, h⟩ := run_bind.mp h
       obtain ⟨rfl, rfl⟩ := run_pure.mp h
       have hrun := h₂
       rw [inst1M_eq] at h₂
       obtain ⟨rfl, rfl⟩ := run_pure.mp h₂
-      have hvok : ∀ x ∈ [v], SpecOK s.loops.specs x 0 := fun x hx => by
-        rw [List.mem_singleton.mp hx]; exact he.ok.2.1
-      have hP : LProg (.verified lim) eager env (.letE t v b) (b.instantiate1 v) s s := by
-        refine .of (.refl hs) he.ok ?_ ?_
-        · rw [instantiate1_closed hbv]; exact .instantiateLift hvok 0 he.ok.2.2
-        · rw [instantiate1_closed hbv, unspec_instantiateLift hs.loops.outs hvok 0 he.ok.2.2,
-            List.map_singleton, ← instantiate1_closed hbuv]
-          exact (OpenStep.zeta _ hbuv _).prog
+      rw [← instantiate1_closed hbv] at hP
       exact ⟨hP.res, fun _ h => by cases h; exact .inl hP, fun _ => run_bind.mpr ⟨false, s, rfl,
         run_bind.mpr ⟨_, s, hrun, rfl⟩⟩⟩
   | bvar i =>
