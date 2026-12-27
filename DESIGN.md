@@ -132249,3 +132249,116 @@ application, 7 % on tight loops.  That one is left to the evaluation of the scru
 
 **For con-ron**: `resolveProjsM`, `foldProjsM` with a list of projections, `keepMajorI`, the `let` arm of `whnfCoreStepI`; the step
 `majorArg` in the relation.
+
+## TASK #699 — markers for the unevaluated arguments of a loop's rule (2026-12-27, agent/699-markers, base master b16b7c525)
+
+The spike, with every variant, its binary's numbers and its scripts, is on `agent/699-static-args`.
+
+**The gap.**  Preparing a rule reduces its head.  A definition in an argument was only marked, and prepared by
+name, for all its uses: `HAdd.hAdd Nat Nat Nat inst a x` was unfolded through the instance in every round, and
+`List.elem (Fin 100) inst a xs` ran a loop that calls `inst.1 a x`.
+
+**Markers (the maintainer's design).**  Do not look for definitions in what is not evaluated.  An argument that is not forced
+and not trivial becomes a marker applied to its variables, `R xs (A a x)`, with `A a x := HAdd.hAdd Nat Nat Nat inst a x`: a
+thunk with its code and its free variables.  When it is evaluated its term is prepared as a rule is, here to `Nat.add a x`.  A
+marker is a specialised recursor with one rule and no major premise (`SpecRec.mark`) and shares their numbers,
+tables and `unspecM`.  The definitions prepared by name are gone (`LoopState.hot`, `hotC`, `hotClosure`, `markHotM`, `hotValueI`).
+
+**What stays in place**: a term without variables of the rule (evaluated once); a constructor's or type former's
+application, with its fields treated alike; an application of a variable or a specialised constant, and
+a chain of projections of one (`isDirect`); a Π-type; a λ-expression with nothing to prepare under its λs (`isCode`).
+
+**The rules** (pinned in `LoopRulesTests.lean`, `M6` a marker): `accSum`: `R5.1 (cons a b) c := R5.1 b (M6 a c)`,
+`M6 a b := add b a`.  `a * 31 + (x - 7) * 2`: a marker for each operation.  Tree insert:
+`R8.1 a (node b c d) := R13 a b c d (ble (succ a) c) (M14 a c)`, the key a parameter, no longer a recursor for each key.
+
+**What had to be right, each found by a regression:**
+
+* *A marker is prepared at its first firing*, unlike a rule (#696): waiting for the second costs 0.7 % on Init and
+  17 % on magma-string-pair-n9.
+* *A term that left the loop comes back under its old name* (`whnfInI` asks `inC`).  Without it a state machine is at
+  +41 %, `BitVec` arithmetic at +15 %, grind-field at +11 %.
+* *Nothing else may refer to a stored rule's nodes.*  The substitution shares a node that has a second reference, with a
+  table at each firing.  The marking walk's memo, kept, cost 5 % on proj-applied-struct; it is dropped after each walk.
+* *Projections of a variable are no code*: with markers for them the interpreter `eval` is at +24 %, without at −24 %.
+
+**λ-expressions.**  `decide (∀ x y, P x y)` runs `Nat.decidableBallLT`, whose predicate is an argument *after* the major
+premise and is wrapped anew in each round, `λ i h. P i (lt_succ_of_lt h)`.  The λ can be in no prefix, and it comes from
+the input, so no rule has it.  A λ is therefore an argument like any other: one with variables gets a marker in a rule, a closed one
+where a term enters a loop (`markEntryM`; the only markers without parameters).  The wrappers must stay λs: they
+have no code, and the lazy comparison outside the loop writes them as λs too; with markers for them short-circuit-and evaluates
+each level of `Nat.all` again (+121 %).
+
+**A loop inside a preparation.**  A recursor with an open prefix at a known constructor was unrolled by plain ι
+steps (`Option` monad loop over a fixed list, +12.5 %).  An induction hypothesis with loose variables is recorded too, so the
+second round is specialised as elsewhere (−8 %), and `loopIotaI` fires with parameters.
+
+**Tried and not taken** (against master, or against the variant they changed)
+
+| variant | result |
+|---|---|
+| a constant for each definition at its arguments without variables (`D_i`, 8174bd5ee) | short-circuit-and +159 %, reachability +3 to +4 %, Init +2.5 %: it names every definition twice |
+| every closed λ prepared at its second application (7795a8a24) | magma-string-pair −24.5 %, mutual inductive −56 %, but Init +9.6 %, short-circuit-and +12 %; half of the prepared ones never fire again |
+| definitions prepared by name too: at the second use in a loop; those a preparation unfolds; those that head a marker; master's | Init +2.4 %; reachability +35 %; trees +11 to +16 %; Init +5.1 % |
+| a marker that fires asks the memo for the term it stands for | no gain, 5 to 25 points on tight loops |
+| operands of literal operations left as they are | let-fold +8 % instead of −40 % |
+| a marker for the body under a λ, not for the λ | short-circuit-and +127 %, magma-list-pair-n21 +13 % |
+| proof terms left as they are | up to 7 % more on small loops |
+
+**The proof.**  `checkDecls_iff` and everything above it have their old statements; the cached core still answers exactly what
+the pure one does.  New is `LoopMarkC.lean`; `HotOK` and its lemmas are gone.
+
+* *Marking is invisible.*  `unspec` of the marked term is `unspec` of the term (`markStored_run`, `markEntry_run`); so a stored
+  rule is right for the reason it was before.  A marker's own rule is its term normalised (`MarkRuleOK`), and firing it is
+  that relation at values (`OpenRel.inst`, `unfoldMark_run`).
+* *Termination.*  A marker that fires may take no step of the pure `whnf`: its term is what it stands for.  The old
+  argument, that every step in a loop is one that is no β, fails.  Two measures replace it.
+  `Prog`/`Reach` count β steps to a common reduct, so a β step is progress and "no further from the end" composes.
+  Without progress a marker's term, normalised, has no marker at its head (`MarkRuleOK`), so what it leaves at the head comes
+  from its arguments, and the nesting of markers at the head has become smaller (`markDepth`).  `whnf`'s loops go by
+  induction on progress, then on `markDepth` (`loops_ans`).
+* *What the memos say about markers.*  `whnfCore` stops at a marker, so its answer can have one at the head; then it is the question
+  itself, or progress has been made (`MemoLe.mark`).  `whnf`'s answers have none.
+* *The way back.*  `inC` maps only to terms that mention a specialised constant, so `whnfInI` calls itself at most once.
+* *β with a marker for a λ.*  The core stops peeling λs at a marker, the pure core does not; `OpenProg.beta` is about the
+  λs that are there.
+
+**Numbers** (instructions:u, one worker, one run, against master; without the library's load where there is one):
+
+| input | master | markers |
+|---|---|---|
+| sum; four arguments; pairs; `zip` of lists | 0.48, 1.99, 0.62, 0.86 G | −39, −47, −28, −33 % |
+| trees: sum, ternary sum, accumulator, `zip`, `beq` | 1.18, 2.44, 1.97, 1.03, 1.10 G | −34, −41, −33, −28, −7 % |
+| tree inserts; nested inductive; interpreter | 0.69, 0.69, 0.38 G | −59, −61, −24 % |
+| `let` and `%`; `BitVec`; `UInt8`; `Array.range 400` | 0.90, 0.38, 0.39, 5.02 G | −17, −25, −23, −10 % |
+| let-fold; proj-app-lazy-delta; short-circuit-and | 5.21, 3.18, 14.64 G | −42, −48, −6 % |
+| magma-string-pair-n9; list-pair n7, n21; list-deep n21, n36 | 10.97, 6.20, 80.36, 2.15, 19.10 G | −29, −11, −17, −6, −4 % |
+| grind-field-kernel-cancel; ite-taken-branch | 18.97, 15.32 G | −3, −2 % |
+| reachability: grid; dag; the other four | 11.1, 12.9, 7.8 to 13.4 G | −7, −4, −0.8 to −1.6 % |
+| `euler_breakdown_R3` (16 workers, whole run) | 2095.6 G | −0.4 % |
+| Mathlib (753,993 declarations, 40 workers) | 6048.9 G | −0.01 % |
+| init-full | 264.02 G | **+1.5 %** |
+| magma-string-n4 | 4.58 G | +1.1 % |
+
+No other input is more than 1 % slower.
+
+**Init and magma-string-n4** are slower for the same reason: `omega`'s certificates.  They are straight-line code on
+integer literals (`LinearCombo.sub`, `tidy?`, `Int.add`), called by the input and not by a loop.  By name it was
+prepared because some loop of the declaration mentions `Int.add`.  3,585 declarations of Init take 917,000 more reduction steps (of 4.6
+million); in magma-string-n4 plain δ steps go from 27,000 to 37,000, `Int.casesOn` from 1,200 to 3,100.  No trigger that
+follows from a loop finds this code, and the by-name ones above cost more than they give.
+
+**Fixtures**: `loop_rules` has eight more functions; `loop_markers`, `loop_markers_bad` and `loop_markers_bad_cast` have markers in
+an answer, in a major premise whose type is inferred, in a comparison, and in a cast that does not go away.
+
+**For con-ron**
+
+* `SpecRec.mark`, `LoopState.markIx`, `markC`; `hot`, `hotC` and what filled them go.
+* `getMarkM`, `markM`, `isDirect`, `keepsHead`, `isCode`; the walks `markArgM`/`markArgsM`, `markBodyM`/`markForcedM`/`markSpineM`,
+  `markStoredM` (drops `markC` at its end: linearity of the stored rule), `markCodeM`, `markEntryM`.
+* `normBodyI` ends with `markStoredM`.  `markRuleI` and `unfoldMarkI` in the place of `hotValueI`; `unfoldLoopI` branches on the head.
+* `specHeadM` and `specIotaI` answer none at a marker.
+* `markHypM` records open hypotheses; `loopIotaI` puts the recursor's parameters before the arguments and marks these.
+* `abstractVars` (one variable that is `#0` needs no renumbering); `getSpecM` looks a new prefix up unfolded, too.
+* `whnfInI` asks `knownAsM` and calls itself.
+* The relation: `Prog`/`Reach` by counts, `markDepth`, `OpenRel.inst`.
