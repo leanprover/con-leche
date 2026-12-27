@@ -1223,12 +1223,7 @@ theorem unfoldMark_run (il : LSim lim eager env r₀) {e : Expr} {i : Nat} {o : 
       · have hv := List.mem_reverse.mp hv
         rw [markDepth, markDepthL_grow hst.le (hargs v (List.mem_of_mem_take hv))]
         exact hd v hv
-      · refine Nat.pos_of_ne_zero fun h0 => ?_
-        conv at h0 => lhs; rw [← mkAppN_getApp e]
-        rw [markDepth, markDepthL_mkAppN, List.append_nil] at h0
-        cases hf : e.getAppFn with
-        | fvar k ty => rw [hf] at hn h0; simp [markDepthL, hn, hi, hm] at h0
-        | _ => rw [hf] at hn; simp [specNum?] at hn
+      · exact MarkHead.depth_pos ⟨i, sr, hn, hi, by rw [hm]; exact fun h => nomatch h⟩
 
 /-- **δ inside `whnf`'s loop.** -/
 theorem unfoldLoop_run (henv : EnvWF env) (il : LSim lim eager env r₀) {body : Bool} {e : Expr} {o : Option Expr}

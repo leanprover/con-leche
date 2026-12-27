@@ -589,6 +589,18 @@ theorem markDepthL_zero : ∀ {e : Expr}, ¬ MarkHead S e → ∀ ds : List Nat,
 theorem le_foldl_max_of_mem {l : List Nat} {x : Nat} (h : x ∈ l) : x ≤ l.foldl max 0 :=
   (le_foldl_max id l 0).2 x h
 
+/-- With one it is not. -/
+theorem MarkHead.depth_pos {e : Expr} (h : MarkHead S e) : 0 < markDepth S e := by
+  obtain ⟨i, sr, hn, hi, hm⟩ := h
+  rw [← mkAppN_getApp e, markDepth, markDepthL_mkAppN, List.append_nil]
+  cases hf : e.getAppFn with
+  | fvar k ty =>
+    rw [hf] at hn
+    simp only [markDepthL, hn, Option.bind_some, hi]
+    rw [ite_eq_left (Option.isSome_iff_ne_none.mpr hm)]
+    exact Nat.succ_pos _
+  | _ => rw [hf] at hn; simp [specNum?] at hn
+
 /-- At a marker, that of its parameters' values is smaller. -/
 theorem markDepth_param {i : Nat} {sr : SpecRec} {e : Expr} (hn : specNum? e.getAppFn = some i) (hi : S[i]? = some sr)
     (hm : sr.mark ≠ none) : ∀ a ∈ e.getAppArgs.take sr.k, markDepth S a < markDepth S e := by

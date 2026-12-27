@@ -465,7 +465,7 @@ theorem whnfStuck_ans (C : Ctx lim eager env G r₀) {e z : Expr} {σ args' : Li
     | none => exact .pure _ _
     | some p =>
     obtain ⟨j, sr⟩ := p
-    obtain ⟨hn, hi⟩ := hsp j sr rfl
+    obtain ⟨hn, hi, hmk⟩ := hsp j sr rfl
     refine (keepMajor_ans fun hpos hk hfst => ?_).bind fun _ _ _ => .pure _ _
     obtain ⟨σ₁, hz₁⟩ := Inst.grow hz hst₁ hs hh he
     have he₁ := he.grow hst₁.le
@@ -473,7 +473,7 @@ theorem whnfStuck_ans (C : Ctx lim eager env G r₀) {e z : Expr} {σ args' : Li
     have hu := unspec_spec_spine hn hi
     unfold Inst at hz₁
     rw [hu, ← getAppArgsArr_toList] at hw hz₁
-    exact (specMajor_ans C hst₁.ok (hst₁.hot hot) hi (by
+    exact (specMajor_ans C hst₁.ok (hst₁.hot hot) hi hmk (by
       rw [getAppArgsArr_toList]; exact (he₁.ok.spine hn).elim fun _ h => h.2.2) hw hz₁
       ((hL hot).iotaAt 0 (sr.mI + 1)) (Nat.succ_pos _) (Nat.le_refl _) (fun _ => hL hot)
       (hleaf (hst₁.ok.loops.lits (hst₁.hot hot))) hpos).2 hk hfst
