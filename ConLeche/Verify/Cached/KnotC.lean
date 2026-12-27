@@ -389,10 +389,12 @@ def WhnfP (lim : Nat) (f : Bool → Nat → Expr → CheckCM Expr) : Prop := ∀
 def InP (lim : Nat) (f : Bool → Nat → Expr → CheckCM Expr) : Prop := ∀ eager {s s' : CState} {d : Nat}
   {e v : Expr}, CSOK (.verified lim) eager env s → Hot s → LTm s.loops.specs d e →
   f eager d e s = .ok (v, s') → LRes (.verified lim) eager env (· = 0) e v s s' ∧
-    (isOpen e = false ∨ isOpen v = false → FinalOK (.verified lim) eager env s'.loops.specs v)
+    (isOpen e = false ∨ isOpen v = false → FinalOK (.verified lim) eager env s'.loops.specs v) ∧
+    (MarkHead s'.loops.specs v → v = e ∧ whnfEasy e = true)
 def RuleP (lim : Nat) (f : Bool → Nat → Expr → CheckCM Expr) : Prop := ∀ eager {s s' : CState} {d : Nat}
   {e v : Expr}, CSOK (.verified lim) eager env s → Hot s → LTm s.loops.specs d e →
-  f eager d e s = .ok (v, s') → LRes (.verified lim) eager env AnyArgs e v s s'
+  f eager d e s = .ok (v, s') → LRes (.verified lim) eager env AnyArgs e v s s' ∧
+    ¬ MarkHead s'.loops.specs v
 def InferP (lim : Nat) (f : Bool → Bool → Nat → Expr → CheckCM Expr) : Prop := ∀ eager,
   (∀ {s₀ : CState} {d : Nat} {i e : Expr}, CSOK (.verified lim) eager env s₀ → RelC i e →
     Expr.WScoped d e → SimC (.verified lim) eager env s₀ (RelEC d) (f eager false d i)

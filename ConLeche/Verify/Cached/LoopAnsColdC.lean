@@ -8,6 +8,7 @@ import ConLeche.Verify.Cached.LoopAnsRunC
 import ConLeche.Verify.Cached.LoopIotaC
 import ConLeche.Verify.ExceptBind
 import ConLeche.Verify.InferLeaves
+import ConLeche.Verify.Cached.LoopWhnfC
 import ConLeche.Verify.InferLemmas
 
 public section
@@ -293,7 +294,11 @@ theorem coldWhnf_ans (C : Ctx lim eager env G r₀) {e : Expr} (h : WhnfHalts (.
   obtain ⟨σ₁, z₁, hz₁, hm⟩ := hc.inst.res hr hs hc.inLoop hc.ltm trivial
   by_cases hot : Hot s₁
   · -- a recursor is specialised
-    exact hotRound_ans C (hS.meets hm.meets) (fun z' h => hG z' (hm.meets.trans h.reach.meets)) hr.step.ok hot hl₁ hz₁
+    have hG₁ : ∀ z', Meets (.verified lim) eager env d z₁ z' → WAns lim eager env r₀ d z' :=
+      fun z' h => hG z' (hm.meets.trans h) _ (.refl _)
+    exact hotRound_ans C (hS.meets hm.meets) (fun z' h => hG₁ z' h.reach.meets) hr.step.ok hot hl₁ hz₁
+      (fun _ _ _ _ _ hs hh hb _ hz => (hG₁ _ (.refl _)).rule hs hh hb hz)
+      fun hs hh he hz h _ => (hG₁ _ h.meets).loop hs hh he hz
   have hcl₁ := hl₁.closed hr.step.ok.loops ((hr.inLoop hs hc.ltm.ok hc.inLoop).resolve_left hot)
   have hzeq := hz₁.eq_closed hcl₁
   have hw₁ := hl₁.ws
@@ -350,9 +355,8 @@ theorem coldWhnf_ans (C : Ctx lim eager env G r₀) {e : Expr} (h : WhnfHalts (.
     · -- the argument of an operation has specialised one
       refine Ans.step (isHotM_loops_eq s₂) ?_
       rw [ite_eq_left (by simpa [Hot] using hot₂)]
-      refine unfoldLoop_ans (z := e₁) (σ := []) (args := []) C hs₂ hot₂ (.of_WScoped hw₁)
-        (fun _ _ => by rw [unspec_WScoped hw₁]; exact hp₂) ?_
-        fun z' h => hG z' (hm.meets.trans h.prog.reach.meets)
+      refine unfoldLoop_ans (z := e₁) (σ := []) (args := []) C hs₂ hot₂ (.of_WScoped hw₁) ?_
+        (fun h => absurd h (not_markHead_WScoped hw₁)) fun z' h => hG z' (hm.meets.trans h.reach.meets) _ (.refl _)
       have hu : unspec s₂.loops.specs e₁ = e₁ := unspec_WScoped hw₁
       exact ⟨⟨by simp [ClosedVals], by simp, by simp⟩, by rw [hu]; exact hcl₁, by simp [InstArgs], by
         rw [hu, instantiateLift_eq_self hcl₁]; rfl⟩
@@ -365,16 +369,15 @@ theorem coldWhnf_ans (C : Ctx lim eager env G r₀) {e : Expr} (h : WhnfHalts (.
       have hlw : LTm s₂.loops.specs d e₁ := .of_WScoped hw₁
       have hu : unspec s₂.loops.specs e₁ = e₁ := unspec_WScoped hw₁
       have hC := unfoldLoop_run C.henv C.loops hs₂ hot₂ hlw
-        (fun _ _ => by rw [hu]; exact hp₂) hr₃
+        (fun _ _ _ => by rw [hu]; exact hp₂) hr₃
       cases o₂ with
       | none => exact .pure _ _
       | some e₂ =>
         have hz : Inst lim eager env d s₂ [] e₁ [] e₁ :=
           ⟨⟨by simp [ClosedVals], by simp, by simp⟩, by rw [hu]; exact hcl₁, by simp [InstArgs], by
             rw [hu, instantiateLift_eq_self hcl₁]; rfl⟩
-        obtain ⟨σ₂, z₂, hz₂, hpr⟩ := hz.prog (hC.prog hlw.ok) hs₂ (.inl hot₂) hlw
-        exact (hG z₂ (hm.meets.trans hpr.reach.meets) _ (.refl _)).loop hC.1.ok (hC.1.hot hot₂)
-          ((hC.res hlw.ok).ltm hlw) hz₂
+        obtain ⟨hl₂, σ₂, z₂, hz₂, hr₂, -⟩ := hC.inst hs₂ hot₂ hlw hz
+        exact (hG z₂ (hm.meets.trans hr₂.meets) _ (.refl _)).loop hC.step.ok (hC.step.hot hot₂) hl₂ hz₂
     · obtain ⟨b, s₂', hb₂, hr₃⟩ := run_bind.mp hr₃
       obtain ⟨rfl, hbt⟩ := isHotM_loops hb₂
       rw [ite_eq_right (fun h => hot₂ (hbt.mp h))] at hr₃
