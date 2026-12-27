@@ -37,8 +37,8 @@ theorem projInLoop_ans (C : Ctx lim eager env G r₀) {sn : Name} {i : Nat} {pe 
   have hpe : LTm s.loops.specs d pe := ⟨he.ok, by
     have := he.ws; simpa [unspec, unspecL, mkAppN, WScoped] using this⟩
   rw [projInLoopI.eq_def]
-  refine (foldProjM_ansIx hs.loops.ix).ans.bind fun o s₁ h₁ => ?_
-  obtain ⟨hst₁, -⟩ := foldProjM_run hs hE hpe.ok h₁
+  refine (resolveProjM_ansIx hs.loops.ix).ans.bind fun o s₁ h₁ => ?_
+  obtain ⟨hst₁, -⟩ := resolveProjM_run hE hs hh hpe.ok h₁
   cases o with
   | some _ => exact .pure _ _
   | none =>
@@ -94,8 +94,8 @@ theorem hotStep_ans (C : Ctx lim eager env G r₀) {e z : Expr} {σ args : List 
     subst heq
     have hoka : ∀ a ∈ A.toList, SpecOK s.loops.specs a 0 := (SpecOK_mkAppN.mp he.ok).2
     have hl := (he.mkAppN_inv hokh).1
-    refine (foldHeadM_ansIx hs.loops.ix).ans.bind fun o s₁ h₁ => ?_
-    obtain ⟨hst₁, -⟩ := foldHead_run hs hE hokh h₁
+    refine (resolveHeadM_ansIx hs.loops.ix).ans.bind fun o s₁ h₁ => ?_
+    obtain ⟨hst₁, -⟩ := resolveHead_run hs hE hh hokh h₁
     cases o with
     | some _ => exact .pure _ _
     | none =>

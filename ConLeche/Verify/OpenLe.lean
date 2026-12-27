@@ -617,6 +617,16 @@ theorem OpenLe.projArg (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env)
       simp only [looseBVarsBounded] at hb
       exact Reach.projArg hμ hE (h.le d σ hσ hw hb [] (by simp [InstArgs]) rfl) sn i args⟩
 
+theorem OpenStep.projArg (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env) {t q : Expr}
+    (h : OpenStep cfg eager env nv (· = 0) t q) (sn : Name) (i : Nat) :
+    OpenStep cfg eager env nv A (.proj sn i t) (.proj sn i q) :=
+  ⟨fun d hw => by simp only [WScoped] at hw ⊢; exact h.ws d hw,
+    fun k hb => by simp only [looseBVarsBounded] at hb ⊢; exact h.bd k hb,
+    fun d σ hσ hw hb args _ _ => by
+      simp only [WScoped] at hw
+      simp only [looseBVarsBounded] at hb
+      exact Strict.projArg hμ hE (h.le d σ hσ hw hb [] (by simp [InstArgs]) rfl) sn i args⟩
+
 theorem OpenMeets.projArg (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env) {t q : Expr}
     (h : OpenMeets cfg eager env nv (· = 0) t q) (sn : Name) (i : Nat) :
     OpenMeets cfg eager env nv A (.proj sn i t) (.proj sn i q) :=

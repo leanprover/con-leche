@@ -157,13 +157,13 @@ theorem specialise_run (hE : LoopEnv env) : ∀ n : Nat,
         have hws := he.ws
         simp only [unspec, unspecL, mkAppN, WScoped] at hws
         obtain ⟨hst, hsame⟩ := ihM b b' s s₁ (by omega) hs ⟨he.ok, hws⟩ h₁
-        obtain ⟨hst₂, hf⟩ := foldProjM_run hst.ok hE hsame.ok h₂
+        obtain ⟨hst₂, hf⟩ := foldProjsM_run hst.ok hE hsame.ok h₂
         refine ⟨hst.trans hst₂, ?_⟩
         have hu : unspec s.loops.specs (.proj sn j b) = .proj sn j (unspec s.loops.specs b) := rfl
         cases o with
         | some f =>
           obtain ⟨hok, heq⟩ := hf f rfl
-          exact ⟨hok, by rw [Option.getD_some, heq.1, hu, hsame.eq]⟩
+          exact ⟨hok, by rw [Option.getD_some, heq.1, hu, hsame.eq]; rfl⟩
         | none =>
           refine ⟨hsame.ok.grow hst₂.le, ?_⟩
           rw [Option.getD_none, hu, ← hsame.eq, ← unspec_grow hst₂.le hsame.ok]; rfl

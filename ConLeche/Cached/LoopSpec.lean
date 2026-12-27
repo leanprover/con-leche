@@ -99,6 +99,10 @@ def specHeadM (e : Expr) : CheckCM (Option (Nat × SpecRec)) := do
 
 /-! ## Unfolding one -/
 
+/-- The projections `ps` of `e`, innermost first. -/
+def projChain (ps : List (Name × Nat)) (e : Expr) : Expr :=
+  ps.foldl (fun e (p : Name × Nat) => .proj p.1 p.2 e) e
+
 /-- The number of arguments the constant of `sr` always has: its parameters, and where it stands for
 projections of the recursor's result all up to the major premise. -/
 def SpecRec.need (sr : SpecRec) : Nat := if sr.projs.isEmpty then sr.k else sr.majorPos + 1
@@ -107,7 +111,7 @@ def SpecRec.need (sr : SpecRec) : Nat := if sr.projs.isEmpty then sr.k else sr.m
 def SpecRec.unfold (sr : SpecRec) (args : Array Expr) : Expr :=
   let f := if sr.k = 0 then sr.out else instRevRangeAt (args.any isOpen) sr.out args 0 sr.k
   let m := sr.majorPos + 1
-  mkAppRange (sr.projs.foldl (fun e (sn, j) => .proj sn j e) (mkAppRange f args sr.k m))
+  mkAppRange (projChain sr.projs (mkAppRange f args sr.k m))
     args m args.size
 
 /-- Record that `e` unfolds to `r`, in both directions. -/
@@ -341,24 +345,27 @@ def getProjSpecM (i : Nat) (sr : SpecRec) (sn : Name) (j : Nat) : CheckCM Nat :=
     newSpecM (fun _ => { sr with projs := sr.projs ++ [(sn, j)] })
       (fun i' l => { l with projIx := l.projIx.insert (i, sn, j) i' })
 
-/-- **A projection folded into the loop**: `(R p⃗ i⃗ x).j`, with `R` a specialised recursor, is
-the projected recursor's application `R_j p⃗ i⃗ x`.  A loop over a tuple of which one component is
-demanded, as compiled structural recursion is (`brecOn`), then computes that component only. -/
-def foldProjM (sn : Name) (j : Nat) (b : Expr) : CheckCM (Option Expr) := do
+/-- The specialised recursor number `i`, projected by `projs`. -/
+def getProjSpecsM (i : Nat) : List (Name × Nat) → CheckCM Nat
+  | [] => pure i
+  | (sn, j) :: projs => do
+    match (← get).loops.specs[i]? with
+    | some sr => getProjSpecsM (← getProjSpecM i sr sn j) projs
+    | none => throw (.internal "getProjSpecsM: no such specialised recursor")
+
+/-- **Projections folded into the loop**: `(R p⃗ i⃗ x).j`, with `R` a specialised recursor, is
+the projected recursor's application `R_j p⃗ i⃗ x`, and so for more projections (`ps`, innermost first).  A
+loop over a tuple of which one component is demanded, as compiled structural recursion is (`brecOn`), then
+computes that component only. -/
+def foldProjsM (b : Expr) (sn : Name) (j : Nat) (ps : List (Name × Nat)) : CheckCM (Option Expr) := do
   match ← specHeadM b with
   | some (i, sr) =>
     let args := getAppArgsArr b
     if args.size == sr.majorPos + 1 then
-      let i' ← getProjSpecM i sr sn j
+      let i' ← getProjSpecsM (← getProjSpecM i sr sn j) ps
       pure (some (mkAppRange (specConst i') args 0 args.size))
     else pure none
   | none => pure none
-
-/-- `foldProjM` at a spine's head (`none` where it is no projection). -/
-def foldHeadM (h : Expr) : CheckCM (Option Expr) :=
-  match h with
-  | .proj sn j b => foldProjM sn j b
-  | _ => pure none
 
 /-! ## Specialising a normalised body -/
 
@@ -387,14 +394,6 @@ def specRuleBodyM (fe : FEnv) (i : Nat) (sr : SpecRec) (rl : RecRule) : CheckCM 
   let R := (List.range sr.k).foldl (fun f q => Expr.app f (.mkBvar (sr.k - 1 - q)))
     (specConst i)
   pure (Expr.instantiateLiftC body (sr.pre.toList.reverse ++ [R]) rl.nfields)
-
-/-- The specialised recursor number `i`, projected by `projs`. -/
-def getProjSpecsM (i : Nat) : List (Name × Nat) → CheckCM Nat
-  | [] => pure i
-  | (sn, j) :: projs => do
-    match (← get).loops.specs[i]? with
-    | some sr => getProjSpecsM (← getProjSpecM i sr sn j) projs
-    | none => throw (.internal "getProjSpecsM: no such specialised recursor")
 
 /-- Record that the rule for `cj` of the specialised recursor number `i` has fired. -/
 @[inline] def markFiredM (i : Nat) (cj : Name) : CheckCM Unit :=
@@ -456,7 +455,7 @@ def specialiseHeadM (find? : Name → Option ConstantInfo) (e : Expr) : CheckCM 
   | .app f a => pure (.app (← specialiseHeadM find? f) a)
   | .proj sn j b => do
     let b ← specialiseM find? b
-    pure ((← foldProjM sn j b).getD (.proj sn j b))
+    pure ((← foldProjsM b sn j []).getD (.proj sn j b))
   | e => pure e
 termination_by (sizeOf e, 0)
 

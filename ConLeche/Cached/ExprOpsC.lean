@@ -31,6 +31,18 @@ def getAppArgsAccC : Expr → List Expr → List Expr
   | .app f a .., acc => getAppArgsAccC f (a :: acc)
   | _, acc => acc
 
+theorem sizeOf_getAppArgsAccC : ∀ (e : Expr) (acc : List Expr) {m : Expr}, m ∈ getAppArgsAccC e acc →
+    m ∈ acc ∨ sizeOf m < sizeOf e
+  | .app f a, acc, m, h => by
+    rw [getAppArgsAccC] at h
+    rcases sizeOf_getAppArgsAccC f (a :: acc) h with h | h
+    · rcases List.mem_cons.mp h with rfl | h
+      · right; simp; omega
+      · exact .inl h
+    · right; simp; omega
+  | .bvar _, _, _, h | .fvar .., _, _, h | .sort _, _, _, h | .const .., _, _, h | .lam .., _, _, h
+  | .forallE .., _, _, h | .letE .., _, _, h | .lit _, _, _, h | .proj .., _, _, h => .inl h
+
 /-- The arguments of an application spine, outermost last. -/
 @[inline] def getAppArgsC (e : Expr) : List Expr := getAppArgsAccC e []
 

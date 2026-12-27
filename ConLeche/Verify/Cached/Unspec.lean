@@ -26,8 +26,7 @@ open ConLeche Expr
   let f := sr.out.instantiateLift (as.take sr.k).reverse
   if sr.projs.isEmpty then mkAppN f (as.drop sr.k)
   else
-    mkAppN (sr.projs.foldl (fun e (p : Name × Nat) => .proj p.1 p.2 e)
-        (mkAppN f ((as.drop sr.k).take (sr.majorPos + 1 - sr.k))))
+    mkAppN (projChain sr.projs (mkAppN f ((as.drop sr.k).take (sr.majorPos + 1 - sr.k))))
       (as.drop (sr.majorPos + 1))
 
 /-- The spine `e as` with the specialised recursors `S` in `e` unfolded (`as` are unfolded). -/
@@ -227,8 +226,8 @@ theorem unspec_grow (hS : SpecsLe S S') {e : Expr} {n : Nat} (h : SpecOK S e n) 
 /-! ## Substitution -/
 
 theorem foldl_proj_instantiateLift (us : List Expr) (c : Nat) : ∀ (ps : List (Name × Nat)) (e : Expr),
-    (ps.foldl (fun e (p : Name × Nat) => Expr.proj p.1 p.2 e) e).instantiateLift us c =
-      ps.foldl (fun e (p : Name × Nat) => Expr.proj p.1 p.2 e) (e.instantiateLift us c)
+    (projChain ps e).instantiateLift us c =
+      projChain ps (e.instantiateLift us c)
   | [], _ => rfl
   | p :: ps, e => foldl_proj_instantiateLift us c ps (.proj p.1 p.2 e)
 
@@ -253,8 +252,8 @@ theorem SpecOK.lift : ∀ {e : Expr} {n : Nat} (k c : Nat), SpecOK S e n →
   | _ => intro n k c h; simp_all [SpecOK, liftLooseBVars]
 
 theorem foldl_proj_lift (k c : Nat) : ∀ (ps : List (Name × Nat)) (e : Expr),
-    liftLooseBVars k c (ps.foldl (fun e (p : Name × Nat) => Expr.proj p.1 p.2 e) e) =
-      ps.foldl (fun e (p : Name × Nat) => Expr.proj p.1 p.2 e) (liftLooseBVars k c e)
+    liftLooseBVars k c (projChain ps e) =
+      projChain ps (liftLooseBVars k c e)
   | [], _ => rfl
   | p :: ps, e => foldl_proj_lift k c ps (.proj p.1 p.2 e)
 
@@ -399,7 +398,7 @@ theorem unspec_instantiateLift (hO : OutsOK S) {vs : List Expr} (hv : ∀ v ∈ 
 /-! ## Bounds -/
 
 theorem foldl_proj_bounded {k : Nat} : ∀ (ps : List (Name × Nat)) (e : Expr),
-    (ps.foldl (fun e (p : Name × Nat) => Expr.proj p.1 p.2 e) e).looseBVarsBounded k =
+    (projChain ps e).looseBVarsBounded k =
       e.looseBVarsBounded k
   | [], _ => rfl
   | p :: ps, e => (foldl_proj_bounded ps (.proj p.1 p.2 e)).trans (by simp [looseBVarsBounded])
@@ -473,12 +472,12 @@ theorem unspec_bounded (hO : OutsOK S) {e : Expr} {k : Nat} (h : SpecOK S e 0)
   ∀ (j : Nat) (sr : SpecRec), S[j]? = some sr → ∀ i < sr.k, sr.out.hasLooseBVar i = true
 
 theorem foldl_proj_hasLooseBVar {j : Nat} : ∀ (ps : List (Name × Nat)) (e : Expr),
-    (ps.foldl (fun e (p : Name × Nat) => Expr.proj p.1 p.2 e) e).hasLooseBVar j = e.hasLooseBVar j
+    (projChain ps e).hasLooseBVar j = e.hasLooseBVar j
   | [], _ => rfl
   | p :: ps, e => (foldl_proj_hasLooseBVar ps (.proj p.1 p.2 e)).trans (by simp [hasLooseBVar])
 
 theorem foldl_proj_WScoped {d : Nat} : ∀ (ps : List (Name × Nat)) (e : Expr),
-    WScoped d (ps.foldl (fun e (p : Name × Nat) => Expr.proj p.1 p.2 e) e) ↔ WScoped d e
+    WScoped d (projChain ps e) ↔ WScoped d e
   | [], _ => Iff.rfl
   | p :: ps, e => (foldl_proj_WScoped ps (.proj p.1 p.2 e)).trans (by simp [WScoped])
 
@@ -496,7 +495,7 @@ theorem SpecRec.arg_cases {sr : SpecRec} {as : List Expr} {a : Expr} (ha : a ∈
 /-- The arguments of `sr.term as` past the parameters occur as they are. -/
 theorem SpecRec.term_rest {P : Expr → Prop} {sr : SpecRec} {as : List Expr}
     (happ : ∀ f args, P (mkAppN f args) → P f ∧ ∀ a ∈ args, P a)
-    (hproj : ∀ (ps : List (Name × Nat)) (e : Expr), P (ps.foldl (fun e (p : Name × Nat) => Expr.proj p.1 p.2 e) e) → P e)
+    (hproj : ∀ (ps : List (Name × Nat)) (e : Expr), P (projChain ps e) → P e)
     (h : P (sr.term as)) : P (sr.out.instantiateLift (as.take sr.k).reverse) ∧
       ∀ a ∈ as.drop sr.k, P a := by
   unfold SpecRec.term at h

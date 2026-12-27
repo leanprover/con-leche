@@ -484,12 +484,18 @@ theorem Meets.projArg (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env) 
   obtain ⟨x, h, hx⟩ := h
   exact ⟨_, h.projArg hμ hE sn i args, hx.projArg hμ hE sn i args⟩
 
+theorem Strict.projArg (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env) {t q : Expr}
+    (h : Strict cfg eager env d t q) (sn : Name) (i : Nat) (args : List Expr) :
+    Strict cfg eager env d (Expr.mkAppN (.proj sn i t) args) (Expr.mkAppN (.proj sn i q) args) := by
+  obtain ⟨y, y', x, h, hr, hs, hx⟩ := h
+  exact ⟨_, _, _, h.projArg hμ hE sn i args, hr.projArg hE sn i args, hs.projArg hμ hE sn i args,
+    hx.projArg hμ hE sn i args⟩
+
 theorem Reach.projArg (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env) {t q : Expr}
     (h : Reach cfg eager env d t q) (sn : Name) (i : Nat) (args : List Expr) :
     Reach cfg eager env d (Expr.mkAppN (.proj sn i t) args) (Expr.mkAppN (.proj sn i q) args) := by
-  rcases Prog.cases_reach h with ⟨y, y', x, h, hr, hs, hx⟩ | h
-  · exact .inr (.inl ⟨_, _, _, h.projArg hμ hE sn i args, hr.projArg hE sn i args,
-      hs.projArg hμ hE sn i args, hx.projArg hμ hE sn i args⟩)
+  rcases Prog.cases_reach h with h | h
+  · exact .inr (.inl (h.projArg hμ hE sn i args))
   · exact (h.projArg hμ hE sn i args).reach
 
 /-! ## The runs of `whnfCore` and `whnf` are reductions -/

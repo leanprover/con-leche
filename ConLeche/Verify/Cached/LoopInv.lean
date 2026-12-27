@@ -25,10 +25,6 @@ open ConLeche Expr
 
 variable {cfg : CoreConfig} {eager : Bool} {env : Env}
 
-/-- The projections `ps` of `e`, innermost first. -/
-@[expose] def projChain (ps : List (Name × Nat)) (e : Expr) : Expr :=
-  ps.foldl (fun e (p : Name × Nat) => .proj p.1 p.2 e) e
-
 /-- **A specialised recursor stands for the stored recursor at its prefix.** -/
 structure SpecWF (env : Env) (S : Array SpecRec) (sr : SpecRec) : Prop where
   stored : ∃ cv, env.find? sr.recN = some (.recInfo cv sr.mI sr.rP sr.isK sr.rules) ∧

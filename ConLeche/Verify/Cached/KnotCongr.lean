@@ -516,12 +516,40 @@ theorem whnfStuckI_congr (hfe : fe₁.find? = fe₂.find?)
   funext depth at' hd e; rw [whnfStuckI.eq_def, whnfStuckI.eq_def]
   simp only [hfe, loopIotaI_congr hfe htb, specStepI_congr hfe htb, iotaAtI_congr hfe htb]
 
+/-- `ctorField?` reads `fe` only through `find?` and `findTable?`. -/
+theorem ctorField?_congr (hfe : fe₁.find? = fe₂.find?)
+    (htb : fe₁.findTable? = fe₂.findTable?) : ctorField? fe₁ = ctorField? fe₂ := by
+  funext verified sn i e; rw [ctorField?.eq_def, ctorField?.eq_def]
+  simp only [reduceProjCoreF_congr hfe htb]
+
+/-- `resolveProjsM` reads `fe` only through `find?` and `findTable?`. -/
+theorem resolveProjsM_congr (hfe : fe₁.find? = fe₂.find?)
+    (htb : fe₁.findTable? = fe₂.findTable?) : resolveProjsM fe₁ = resolveProjsM fe₂ := by
+  funext verified e ps
+  have hc : ∀ sn i e, ctorField? fe₁ verified sn i e = ctorField? fe₂ verified sn i e := fun _ _ _ => by
+    rw [ctorField?_congr hfe htb]
+  induction e, ps using resolveProjsM.induct fe₁ verified with
+  | case1 sn j b ps ih => rw [resolveProjsM.eq_1, resolveProjsM.eq_1, ih]
+  | case2 e he => rw [resolveProjsM.eq_2 _ _ _ he, resolveProjsM.eq_2 _ _ _ he]
+  | case3 e sn j ps he ih =>
+    rw [resolveProjsM.eq_3 _ _ _ _ _ _ he, resolveProjsM.eq_3 _ _ _ _ _ _ he]
+    congr 1; funext o
+    split
+    · rfl
+    split <;> split <;> simp_all
+
+/-- `resolveProjM` reads `fe` only through `find?` and `findTable?`. -/
+theorem resolveProjM_congr (hfe : fe₁.find? = fe₂.find?)
+    (htb : fe₁.findTable? = fe₂.findTable?) : resolveProjM fe₁ = resolveProjM fe₂ := by
+  funext verified sn j b; rw [resolveProjM.eq_def, resolveProjM.eq_def, resolveProjsM_congr hfe htb]
+
 /-- `projInLoopI` reads `fe` only through `find?` and `findTable?`. -/
 theorem projInLoopI_congr (hfe : fe₁.find? = fe₂.find?)
     (htb : fe₁.findTable? = fe₂.findTable?) :
     projInLoopI mode fe₁ r = projInLoopI mode fe₂ r := by
   funext depth sn i pe; rw [projInLoopI.eq_def, projInLoopI.eq_def]
-  simp only [reduceProjCoreF_congr hfe htb, isWhnfAnswer_congr hfe]
+  simp only [reduceProjCoreF_congr hfe htb, isWhnfAnswer_congr hfe,
+    resolveProjM_congr hfe htb]
 
 /-- `whnfCoreStepI` reads `fe` only through `find?` and `findTable?`. -/
 theorem whnfCoreStepI_congr (hfe : fe₁.find? = fe₂.find?)
@@ -529,7 +557,8 @@ theorem whnfCoreStepI_congr (hfe : fe₁.find? = fe₂.find?)
     whnfCoreStepI mode fe₁ r = whnfCoreStepI mode fe₂ r := by
   funext at' depth hd e; rw [whnfCoreStepI.eq_def, whnfCoreStepI.eq_def]
   simp only [whnfAppI_congr hfe htb, whnfStuckI_congr hfe htb,
-    reduceProjCoreF_congr hfe htb, projInLoopI_congr hfe htb]
+    reduceProjCoreF_congr hfe htb, projInLoopI_congr hfe htb, resolveHeadM.eq_def,
+    resolveProjM_congr hfe htb]
 
 /-- `whnfCoreLoopI` reads `fe` only through `find?` and `findTable?`. -/
 theorem whnfCoreLoopI_congr (hfe : fe₁.find? = fe₂.find?)

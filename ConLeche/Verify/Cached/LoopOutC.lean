@@ -161,7 +161,7 @@ theorem SpecRec.unfold_eq {sr : SpecRec} (ho : sr.out.looseBVarsBounded sr.k = t
   simp only
   split
   · rename_i hp
-    rw [List.isEmpty_iff.mp hp, List.foldl_nil, ← mkAppN_append]
+    rw [List.isEmpty_iff.mp hp, projChain, List.foldl_nil, ← mkAppN_append]
     congr 1
     rw [List.drop_take]
     conv => rhs; rw [← List.take_append_drop (sr.majorPos + 1 - sr.k) (args.toList.drop sr.k)]

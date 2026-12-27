@@ -143,11 +143,36 @@ theorem getProjSpecM_keeps (i sr sn j) : Keeps S (getProjSpecM i sr sn j) := by
 theorem getProjSpecsM_keeps (i projs) : Keeps S (getProjSpecsM i projs) := by
   induction projs generalizing i <;> vcgen [getProjSpecsM.eq_def, getProjSpecM_keeps S, *]
 
-theorem foldProjM_keeps (sn j b) : Keeps S (foldProjM sn j b) := by
-  vcgen [foldProjM, specHeadM, getProjSpecM_keeps S]
+theorem foldProjsM_keeps (b sn j ps) : Keeps S (foldProjsM b sn j ps) := by
+  vcgen [foldProjsM, specHeadM, getProjSpecM_keeps S, getProjSpecsM_keeps S]
 
-theorem foldHeadM_keeps (h) : Keeps S (foldHeadM h) := by
-  vcgen [foldHeadM, foldProjM_keeps S]
+theorem resolveProjsM_cons {fe : FEnv} {verified : Bool} {e : Expr} {sn : Name} {j : Nat}
+    {ps : List (Name × Nat)} (he : ∀ sn j b, e = .proj sn j b → False) :
+    resolveProjsM fe verified e ((sn, j) :: ps) = (do
+      match ← foldProjsM e sn j ps with
+      | some f => pure (some f)
+      | none =>
+        match ctorField? fe verified sn j e with
+        | some m => resolveProjsM fe verified m ps
+        | none => pure none) := by
+  rw [resolveProjsM.eq_3 _ _ _ _ _ _ he]
+  congr 1; funext o
+  split
+  · rfl
+  split <;> simp_all
+
+theorem resolveProjsM_keeps (fe verified e ps) : Keeps S (resolveProjsM fe verified e ps) := by
+  induction e, ps using resolveProjsM.induct fe verified with
+  | case1 sn j b ps ih => rw [resolveProjsM.eq_1]; exact ih
+  | case2 e he => rw [resolveProjsM.eq_2 _ _ _ he]; vcgen
+  | case3 e sn j ps he ih =>
+    rw [resolveProjsM_cons he]
+    cases hc : ctorField? fe verified sn j e with
+    | none => vcgen [foldProjsM_keeps S]
+    | some m => vcgen [foldProjsM_keeps S, ih m hc]
+
+theorem resolveHeadM_keeps (fe verified h) : Keeps S (resolveHeadM fe verified h) := by
+  vcgen [resolveHeadM, resolveProjM, foldProjsM_keeps S, resolveProjsM_keeps S]
 
 theorem markFiredM_keeps (i cj) : Keeps S (markFiredM i cj) := by
   vcgen [markFiredM, modifyLoops] <;> assumption
@@ -170,7 +195,7 @@ theorem specialise_keeps (n : Nat) : (∀ e, sizeOf e ≤ n → Keeps S (special
       vcgen [ih₁, ih₂] <;> subst_vars <;> simp at he <;> omega
     have hH (e) (he : sizeOf e ≤ n + 1) : Keeps S (specialiseHeadM find? e) := by
       unfold specialiseHeadM
-      vcgen [ih₁, ih₃, foldProjM_keeps S] <;> subst_vars <;> simp at he <;> omega
+      vcgen [ih₁, ih₃, foldProjsM_keeps S] <;> subst_vars <;> simp at he <;> omega
     refine ⟨fun e he => ?_, hA, hH⟩
     unfold specialiseM
     vcgen [hA, hH, specHeadM, specAppM_keeps S] <;> assumption
@@ -447,10 +472,10 @@ theorem whnfStuckI_keeps (d at' hd e) : Keeps S (whnfStuckI mode fe r d at' hd e
   vcgen [whnfStuckI, ifHypsM, loopIotaI_keeps h, iotaAtI_keeps h, specStepI_keeps h]
 
 theorem projInLoopI_keeps (d sn i pe) : Keeps S (projInLoopI mode fe r d sn i pe) := by
-  vcgen [projInLoopI, foldProjM_keeps S, h.whnfIn]
+  vcgen [projInLoopI, resolveProjM, foldProjsM_keeps S, resolveProjsM_keeps S, h.whnfIn]
 
 theorem whnfCoreStepI_keeps (at' d hd e) : Keeps S (whnfCoreStepI mode fe r at' d hd e) := by
-  vcgen [whnfCoreStepI, whnfStuckI_keeps h, isHotM, hasSpecsM, foldHeadM_keeps S, h.whnfCore, h.whnf,
+  vcgen [whnfCoreStepI, whnfStuckI_keeps h, isHotM, hasSpecsM, resolveHeadM_keeps S, h.whnfCore, h.whnf,
     whnfAppI_keeps h, projInLoopI_keeps h, inst1M]
 
 theorem whnfCoreLoopI_keeps (at' d pend pendC e) :
