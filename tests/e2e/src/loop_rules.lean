@@ -1,4 +1,4 @@
---#export r_toList r_accum r_beq r_lookup r_eval r_three r_half r_fold2 r_even r_count r_countB r_classify r_findFin r_letAcc
+--#export r_toList r_accum r_beq r_lookup r_eval r_three r_half r_fold2 r_even r_count r_countB r_classify r_findFin r_letAcc r_letLam r_chain r_succ
 /- End-to-end fixture (task #698): one compiled recursive function per theorem, each evaluated by `rfl`.
    `tests/ConLecheTests/LoopRulesTests.lean` reads the file, evaluates the left-hand sides and pins the
    rules the loops prepare for them: recursive calls that are called directly, with all their arguments
@@ -91,3 +91,18 @@ theorem r_letAcc : letAcc [1, 5, 2, 4, 1] 0 = 4 := rfl
 def findFin (n : Nat) (p : Fin n) : List (Fin n) → Bool | [] => false | x :: xs => if x = p then true else findFin n p xs
 def mk (i n : Nat) : Fin (n + i + 1) := ⟨i, Nat.lt_succ_of_le (Nat.le_add_left i n)⟩
 theorem r_findFin : findFin 5 (mk 3 1) [mk 0 4, mk 1 3, mk 2 2, mk 3 1] = true := rfl
+
+/-! ## Corners -/
+
+/- a `let` whose value, with its variables, goes under a binder -/
+def letLam : List Nat → Nat → Nat | [], a => a | x :: xs, a => let y := Nat.sub x a; letLam xs ((fun z => Nat.sub z y) x)
+theorem r_letLam : letLam [3, 5, 2, 4, 1] 1 = 1 := rfl
+
+/- projections of projections that no constructor resolves in the rule -/
+def chain : List Nat → (Nat × Nat) × Nat → Nat | [], s => s.1.1 | x :: xs, s => chain xs ((s.1.2, x), s.1.1)
+theorem r_chain : chain [1, 2, 3, 4] ((0, 0), 0) = 3 := rfl
+
+/- a scrutinee that reduces to `Nat.succ` of a computed term: its field is `Nat.sub x 1` only once that is computed -/
+def succOf (x : Nat) : Nat := Nat.succ (Nat.sub x 1)
+def viaSucc : List Nat → Nat → Nat | [], a => a | x :: xs, a => match succOf x with | 0 => a | y + 1 => viaSucc xs (Nat.sub y a)
+theorem r_succ : viaSucc [3, 5, 2, 4] 0 = 3 := rfl
