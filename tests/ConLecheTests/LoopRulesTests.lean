@@ -1,0 +1,126 @@
+module
+
+public import ConLeche.Frontend.Prelude
+public import ConLeche.Frontend.Prepare
+public import ConLeche.Cached.Decls
+/- The tests below are EVALUATED, so the constants they name have to be
+reachable from meta code too; a module needed at both levels is imported
+twice. -/
+meta import ConLeche.Frontend.Prelude
+meta import ConLeche.Frontend.Prepare
+meta import ConLeche.Cached.Decls
+
+public section
+
+/-!
+# The rules that loops prepare (task #698)
+
+`tests/e2e/loop_rules.ndjson` has one compiled recursive function per theorem `r_f : f a⃗ = v`.  Each left-hand
+side is evaluated here, and the rules that matter among those that the evaluation has prepared are pinned.
+
+A rule is printed as `R4.1 (node a b c) x := …`: the recursor number 4, there for its first projection, at a
+constructor application and further arguments.
+-/
+
+namespace ConLecheTests.LoopRules
+
+open ConLeche ConLeche.Cached
+
+private def last : Name → String
+  | .str _ s => s
+  | .num _ n => s!"{n}"
+  | .anonymous => "_"
+
+/-- A term, its variables named by `vs` (innermost first), its loops by number and projections.  Types are
+not printed: neither a λ's domain nor the arguments of a pair but its components. -/
+private partial def pp (specs : Array SpecRec) (vs : List String) (e : Expr) (atom : Bool := true) : String :=
+  let par (s : String) := if atom then s!"({s})" else s
+  match e with
+  | .bvar i => vs[i]?.getD s!"#{i}"
+  | .fvar .. =>
+    match specNum? e with
+    | some i => s!"R{i}" ++ String.join ((specs[i]?.map (·.projs)).getD [] |>.map fun p => s!".{p.2 + 1}")
+    | none => "x"
+  | .sort _ => "Sort"
+  | .const c _ => last c
+  | .lit (.natVal n) => s!"{n}"
+  | .lit _ => "lit"
+  | .proj _ j b => s!"{pp specs vs b}.{j + 1}"
+  | .lam _ b => let v := s!"y{vs.length}"; par s!"λ {v}, {pp specs (v :: vs) b false}"
+  | .forallE .. => "Π"
+  | .letE _ v b => let x := s!"y{vs.length}"; par s!"let {x} := {pp specs vs v false}; {pp specs (x :: vs) b false}"
+  | .app .. =>
+    let args := e.getAppArgs
+    match e.getAppFn, args with
+    | .const (.str (.str .anonymous "PProd") "mk") _, [_, _, a, b] => s!"⟨{pp specs vs a false}, {pp specs vs b false}⟩"
+    | f, _ => par (" ".intercalate (pp specs vs f :: args.map (pp specs vs ·)))
+
+private def letters : List String := (List.range 26).map fun i => String.singleton (Char.ofNat (97 + i))
+
+/-- The rule at the key `(i, c, ex)`: parameters, fields, then the further arguments. -/
+private def ppRule (specs : Array SpecRec) (sr : SpecRec) (i : Nat) (c : Name) (ex : Nat) (b : Expr) : String :=
+  let nf := ((sr.rules.find? (·.ctor == c)).map (·.nfields)).getD 0
+  let n := sr.k + nf
+  let vs := letters.take n
+  let head := pp specs [] (specConst i) false
+  let ctor := " ".intercalate (last c :: vs.drop sr.k)
+  let rec peel : Nat → List String → Expr → List String × Expr
+    | m + 1, ws, .lam _ b => peel m (letters[ws.length]?.getD "?" :: ws) b
+    | _, ws, b => (ws, b)
+  let (ws, body) := peel ex vs.reverse (b.lamBody n)
+  let lhs := " ".intercalate (head :: vs.take sr.k ++ [if nf = 0 then last c else s!"({ctor})"] ++ ws.reverse.drop n)
+  s!"{lhs} := {pp specs ws body false}"
+
+/-- The environment of the fixture, and the statements of its theorems. -/
+private def load : IO (Env × List (Name × Expr)) := do
+  let b ← IO.FS.readBinFile "tests/e2e/loop_rules.ndjson"
+  let fail {ε α : Type} (what : String) : Except ε α → IO α
+    | .ok a => pure a
+    | .error _ => throw <| IO.userError what
+  let pre ← fail "prelude" Frontend.builtinPreludeE
+  let r ← fail "parse" (Frontend.parseBytes b)
+  let env ← fail "check" (checkDecls {} natOpPinSets (Frontend.preparePrelude pre r.decls))
+  pure (env, r.decls.toList.filterMap fun | .thmDecl cv _ => some (cv.name, cv.type) | _ => none)
+
+/-- The rules prepared while `whnf` evaluates the left-hand side of `ty`, in the order of the recursors'
+numbers. -/
+private def rulesOf (env : Env) (ty : Expr) : Option (List String) :=
+  match ty.getAppArgs with
+  | [_, lhs, _] =>
+    match (do let _ ← whnfI .verified (mkFEnv env) false 0 lhs; return (← get).loops : CheckCM _).run'
+        (CState.init {}) with
+    | .ok l =>
+      let ks := l.ruleC.toList.filterMap fun ((i, c, ex), b) =>
+        l.specs[i]?.map fun sr => ((i, last c, ex), ppRule l.specs sr i c ex b)
+      some ((ks.mergeSort fun a b => (compare a.1.1 b.1.1 |>.then (compare a.1.2.1 b.1.2.1) |>.then
+        (compare a.1.2.2 b.1.2.2)).isLE).map (·.2))
+    | .error _ => none
+  | _ => none
+
+/-- Rules that the evaluation for each theorem has to prepare. -/
+private def expected : List (String × List String) := [
+  -- a recursive call is the projected loop, called with all the function's arguments
+  ("r_three", ["R2.1 (succ a) b c d := R2.1 a c d b"]),
+  -- two and three recursive fields: `⟨R0 a, R0 b⟩.1.1` at the head is the call `R.1 a` too.  What is not
+  -- demanded yet stays as it is: an answer may contain it.
+  ("r_toList", ["R4.1 (node a b c) d := R4.1 a (cons Nat b (⟨R0 a, R0 c⟩.2.1 d))"]),
+  ("r_accum", ["R4.1 (node a b c) d := R4.1 c (⟨R0 a, ⟨R0 b, R0 c⟩⟩.2.1.1 (⟨R0 a, ⟨R0 b, R0 c⟩⟩.1.1 d))"]),
+  ("r_eval", ["R4.1 (bind a b) c := R4.1 b (⟨R0 a, R0 b⟩.1.1 c)",
+    "R4.1 (ite a b c) d := R8 a b c d (⟨R0 a, ⟨R0 b, R0 c⟩⟩.1.1 d)", "R9 a b (succ c) := b.2.1.1 a"]),
+  -- the second tree is matched on with the pair as a further argument
+  ("r_beq", ["R6.1 (node a b c) d := R4 a b c d ⟨R0 a, R0 c⟩", "R10 a b true := b.2.1 a"]),
+  -- mutual recursion alternates
+  ("r_even", ["R4.1.2 (succ a) := R5.1.1 a", "R5.1.1 (succ a) := R4.1.2 a"]),
+  -- a call two constructors down passes through the inner `match`
+  ("r_half", ["R4.2.1 (succ a) := R5.1 a", "R5.1 (succ a) := R2 a (R0 a)", "R2 (succ a) b := succ b.2.1"])]
+
+#eval show IO Unit from do
+  let (env, thms) ← load
+  for (thm, rules) in expected do
+    let some (_, ty) := thms.find? (last ·.1 == thm) | throw <| IO.userError s!"no theorem {thm}"
+    let some found := rulesOf env ty | throw <| IO.userError s!"{thm}: no answer"
+    for r in rules do
+      unless found.contains r do
+        throw <| IO.userError s!"{thm}: no rule\n  {r}\namong\n  {"\n  ".intercalate found}"
+
+end ConLecheTests.LoopRules
