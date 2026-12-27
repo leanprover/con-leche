@@ -468,8 +468,12 @@ theorem whnfAppI_keeps (d at' opn v args i) : Keeps S (whnfAppI mode fe r d at' 
     have ih (v) := ih v (i + 1) (by omega)
     vcgen [whnfAppI.eq_def, betaPeelI_keeps S, ifHypsM, loopIotaI_keeps h, iotaAtI_keeps h, ih]
 
+theorem keepMajorI_keeps (d isK rules pos hd args e) : Keeps S (keepMajorI fe r d isK rules pos hd args e) := by
+  vcgen [keepMajorI, h.whnfIn]
+
 theorem whnfStuckI_keeps (d at' hd e) : Keeps S (whnfStuckI mode fe r d at' hd e) := by
-  vcgen [whnfStuckI, ifHypsM, loopIotaI_keeps h, iotaAtI_keeps h, specStepI_keeps h]
+  vcgen [whnfStuckI, ifHypsM, loopIotaI_keeps h, iotaAtI_keeps h, specStepI_keeps h, specHeadM,
+    keepMajorI_keeps h]
 
 theorem projInLoopI_keeps (d sn i pe) : Keeps S (projInLoopI mode fe r d sn i pe) := by
   vcgen [projInLoopI, resolveProjM, foldProjsM_keeps S, resolveProjsM_keeps S, h.whnfIn]

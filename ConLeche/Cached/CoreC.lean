@@ -1636,12 +1636,25 @@ loop, not a nested call, continues with it. -/
   else pure (.done v)
 termination_by args.size - i
 
+/-- **The answer for the spine `e = h args` that is stuck on its major premise**, the argument `pos`,
+in the normalisation of a body: the premise is stored as it has been reduced (`prepareInLoopI`), not to be
+reduced again in every round.  Its normal form is read from the memo.  Only where every instance
+head-normalises the premise before anything else (`headNormalisedFirst`). -/
+@[specialize] def keepMajorI (fe : FEnv) (r : CoreFnsC) (depth : Nat) (isK : Bool)
+    (rules : List RecRule) (pos : Nat) (h : Expr) (args : Array Expr) (e : Expr) : CheckCM Expr := do
+  let major := spineArg args pos
+  if pos < args.size && isOpen major && !isK && !(ctorViewC fe major).isCtor && headNormalisedFirst fe rules then
+    let w ← r.whnfIn depth major
+    pure (mkAppRange h (args.set! pos w) 0 args.size)
+  else pure e
+
 /-- A spine `e` whose head `h` is its own head normal form and not a
 lambda (official `whnf_core`'s `f == f0` arm,
 `src/kernel/type_checker.cpp:525-536`): the ι step, tried once, at the
 one prefix where it can fire (a stored recursor at its own number of
 levels: the prefix of `mI + 1` arguments), on the spine's argument array,
-and otherwise the input itself, with nothing rebuilt.  The recursor's
+and otherwise the input itself, with nothing rebuilt but for the major
+premise in a loop's rule (`keepMajorI`).  The recursor's
 record is looked up here, once, and handed to the ι step. -/
 @[specialize] def whnfStuckI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (depth : Nat)
     (at' : CoreAt) (h e : Expr) :
@@ -1659,13 +1672,22 @@ record is looked up here, once, and handed to the ι step. -/
         | none =>
         match ← iotaAtI mode fe r at' depth c us cv mI rP isK rules e args with
         | some e'' => pure (.cont (mkAppRange e'' args (mI + 1) args.size))
-        | none => pure (.done e)
+        | none =>
+          -- in a loop's rule, a recursor that will be specialised
+          if at'.inLoops && isOpen e && specialisable fe.find? cv us mI rP isK rules then do
+            pure (.done (← keepMajorI fe r depth isK rules mI h args e))
+          else pure (.done e)
       else pure (.done e)
     | _ => pure (.done e)
-  | .fvar .. => do
-    match ← (if at'.inLoops then specStepI mode fe r depth e else pure none) with
+  | .fvar .. =>
+    if !at'.inLoops then pure (.done e) else do
+    match ← specStepI mode fe r depth e with
     | some e'' => pure (.cont e'')
-    | none => pure (.done e)
+    | none =>
+      match ← specHeadM e with
+      | some (_, sr) => do
+        pure (.done (← keepMajorI fe r depth sr.isK sr.rules sr.majorPos h (getAppArgsArr e) e))
+      | none => pure (.done e)
   | _ => pure (.done e)
 
 /-- **The projection inside `whnf`'s loop**, once a recursor is specialised: resolved
@@ -2592,7 +2614,7 @@ theorem whnfAppI.record_monotone {γ : Sort u} [PartialOrder γ] (mode : CheckMo
     monotone (fun x => whnfAppI mode fe (r x) depth at' opn v args i) :=
   record_monotone_aux mode fe r hr depth at' opn args _ i v (Nat.le_refl _)
 
-attribute [record_monotone] whnfStuckI projInLoopI whnfCoreStepI
+attribute [record_monotone] keepMajorI whnfStuckI projInLoopI whnfCoreStepI
 
 /-! The loops are least fixed points themselves, so their monotonicity in the record is a
 fixpoint induction. -/

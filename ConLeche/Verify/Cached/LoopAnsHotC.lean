@@ -321,7 +321,8 @@ theorem hot_ans (C : Ctx lim eager env G r₀) {z : Expr} (hS : Stops G (.verifi
     obtain ⟨cv, hc, hus, hpi⟩ := hw.stored
     have hm := PrepAns.of_iota hf hc hl hus hpi (hS.here.iota z [] rfl)
     rw [hM] at hm
-    exact loopRule_ans C hs hh he hz hm (hleaf z (.refl _) (hs.loops.lits hh) (not_leaf hf hc) M)
+    have hl := hleaf z (.refl _) (hs.loops.lits hh) (not_leaf hf hc) M
+    exact ⟨loopRule_ans C hs hh he hz hm hl, fun hk hf => PrepAns.inn C hs hh he hz (hk ▸ hm) hf hl⟩
 
 /-! ## The induction -/
 

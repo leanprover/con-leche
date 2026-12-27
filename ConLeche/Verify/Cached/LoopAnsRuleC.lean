@@ -153,6 +153,65 @@ theorem SpecWF.redex {S : Array SpecRec} {sr : SpecRec} (hsr : SpecWF env S sr) 
       List.getElem?_take, ite_eq_left (by unfold SpecRec.majorPos; omega), List.getElem?_drop]
     rfl
 
+/-- **The major premise of a specialised recursor's application**: its rule is found, and it is
+head-normalised, where that comes first. -/
+theorem specMajor_ans (C : Ctx lim eager env G r₀) {i : Nat} {sr : SpecRec} {args : Array Expr} {z : Expr}
+    {σ args' : List Expr} {s : CState}
+    (hs : CSOK (.verified lim) eager env s) (hh : Hot s)
+    (hi : s.loops.specs[i]? = some sr) (hargs : ∀ a ∈ args.toList, SpecOK s.loops.specs a 0)
+    (hterm : WScoped d (sr.term (args.toList.map (unspec s.loops.specs))))
+    (hz : InstT lim eager env d s.loops.natVar σ (sr.term (args.toList.map (unspec s.loops.specs))) args' z)
+    {P : Prop} {n m : Nat} (hI : IotaAt lim eager env G P d n m z) (hn : n < sr.mI + 1) (hm : sr.mI + 1 ≤ m)
+    (hP : sr.projs ≠ [] → Local G (.verified lim) eager env d z)
+    (hleaf : ¬ ToLeaf (.verified lim) eager env d z → ∀ M, ToLeaf (.verified lim) eager env d M →
+      WAns lim eager env r₀ d M) (hpos : sr.majorPos < args.size) :
+    Ans (loopRuleI .verified (mkFEnv env) r₀ d sr (spineArg args sr.majorPos)) s ∧
+      (sr.isK = false → majorFirst env sr.rules = true → Ans (r₀.whnfIn d (spineArg args sr.majorPos)) s) := by
+  have hw := hs.loops.specs i sr hi
+  have hfull := hs.loops.fulls i sr hi
+  obtain ⟨cv, hc, hus, hpi⟩ := hw.stored
+  have hposl : sr.majorPos < args.toList.length := by simpa using hpos
+  have hmajq : spineArg args sr.majorPos = args.toList[sr.majorPos] := by
+    unfold spineArg
+    rw [Array.getD_eq_getD_getElem?, Array.getElem?_eq_getElem hpos]; simp
+  have hmaj : spineArg args sr.majorPos ∈ args.toList := by rw [hmajq]; exact List.getElem_mem _
+  have hmem : unspec s.loops.specs (spineArg args sr.majorPos) ∈ args.toList.map (unspec s.loops.specs) :=
+    List.mem_map.mpr ⟨_, hmaj, rfl⟩
+  have hem : LTm s.loops.specs d (spineArg args sr.majorPos) :=
+    ⟨hargs _ hmaj, SpecRec.term_WScoped hfull hterm _ hmem⟩
+  have him : Inst lim eager env d s σ (spineArg args sr.majorPos) [] _ :=
+    ⟨hz.closing, SpecRec.term_args_bounded hfull hz.bd _ hmem, by simp [InstArgs], rfl⟩
+  obtain ⟨e₀, h₁, h₂, h₃, h₄⟩ := hw.redex (as := args.toList.map (unspec s.loops.specs)) (by simpa using hposl)
+  have hgd : (args.toList.map (unspec s.loops.specs)).getD sr.majorPos (.bvar 0) =
+      unspec s.loops.specs (spineArg args sr.majorPos) := by
+    rw [hmajq, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem hposl]; rfl
+  have h₂' := getAppFn_instantiateLift h₂ σ 0
+  have h₃' : (e₀.instantiateLift σ).getAppArgs.length = sr.mI + 1 := by
+    rw [getAppArgs_instantiateLift h₂, List.length_map]; exact h₃
+  have h₄' : (e₀.instantiateLift σ).getAppArgs.getD sr.mI (.bvar 0) =
+      (unspec s.loops.specs (spineArg args sr.majorPos)).instantiateLift σ := by
+    rw [← hgd, ← h₄, getAppArgs_instantiateLift h₂, List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
+      List.getElem?_map, List.getElem?_eq_getElem (by omega)]
+    rfl
+  have hzeq := hz.eq
+  rw [h₁, instantiateLift_mkAppN, projChain_instantiateLift, ← mkAppN_append] at hzeq
+  cases hp : sr.projs with
+  | nil =>
+    rw [hp] at hzeq
+    have hm := PrepAns.of_iota h₂' hc h₃' hus hpi
+      ((hI (e₀.instantiateLift σ) _ _ _ _ _ _ _ _ hzeq h₂' hc h₃' hn hm).imp id (·.2))
+    rw [h₄'] at hm
+    have hl := hleaf (not_leaf (by rw [hzeq, getAppFn_mkAppN]; exact h₂') hc) (mkAppN ((unspec s.loops.specs
+      (spineArg args sr.majorPos)).instantiateLift σ) [])
+    exact ⟨loopRule_ans C hs hh hem him hm hl, fun hk hf => PrepAns.inn C hs hh hem him (hk ▸ hm) hf hl⟩
+  | cons p ps =>
+    obtain ⟨qs, q, hq⟩ : ∃ qs q, sr.projs = qs ++ [q] :=
+      ⟨_, _, (List.dropLast_concat_getLast (l := sr.projs) (by rw [hp]; simp)).symm⟩
+    rw [hq, projChain_append] at hzeq
+    obtain ⟨pe₀, c, hg, hm⟩ := (hP (by rw [hp]; simp)).proj q.1 q.2 (projChain qs (e₀.instantiateLift σ)) _ hzeq
+    have := C.inner hg _ hm _ (Scr.projChain (e₀.instantiateLift σ) qs [] fun _ => rfl)
+    exact this.maj hs hh hw hem him h₂' h₃' h₄'
+
 /-- **The ι step of a specialised recursor answers.** -/
 theorem specIota_ans (C : Ctx lim eager env G r₀) {i : Nat} {sr : SpecRec} {args : Array Expr} {z : Expr}
     {σ args' : List Expr} {s : CState} (hs : CSOK (.verified lim) eager env s) (hh : Hot s)
@@ -187,37 +246,7 @@ theorem specIota_ans (C : Ctx lim eager env G r₀) {i : Nat} {sr : SpecRec} {ar
     ⟨hargs _ hmaj, SpecRec.term_WScoped hfull hterm _ hmem⟩
   have him : Inst lim eager env d s σ (spineArg args sr.majorPos) [] _ :=
     ⟨hz.closing, SpecRec.term_args_bounded hfull hz.bd _ hmem, by simp [InstArgs], rfl⟩
-  -- the major premise
-  have hR : Ans (loopRuleI .verified (mkFEnv env) r₀ d sr (spineArg args sr.majorPos)) s := by
-    obtain ⟨e₀, h₁, h₂, h₃, h₄⟩ := hw.redex (as := args.toList.map (unspec s.loops.specs)) (by simpa using hposl)
-    have hgd : (args.toList.map (unspec s.loops.specs)).getD sr.majorPos (.bvar 0) =
-        unspec s.loops.specs (spineArg args sr.majorPos) := by
-      rw [hmajq, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem hposl]; rfl
-    have h₂' := getAppFn_instantiateLift h₂ σ 0
-    have h₃' : (e₀.instantiateLift σ).getAppArgs.length = sr.mI + 1 := by
-      rw [getAppArgs_instantiateLift h₂, List.length_map]; exact h₃
-    have h₄' : (e₀.instantiateLift σ).getAppArgs.getD sr.mI (.bvar 0) =
-        (unspec s.loops.specs (spineArg args sr.majorPos)).instantiateLift σ := by
-      rw [← hgd, ← h₄, getAppArgs_instantiateLift h₂, List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
-        List.getElem?_map, List.getElem?_eq_getElem (by omega)]
-      rfl
-    have hzeq := hz.eq
-    rw [h₁, instantiateLift_mkAppN, projChain_instantiateLift, ← mkAppN_append] at hzeq
-    cases hp : sr.projs with
-    | nil =>
-      rw [hp] at hzeq
-      have hm := PrepAns.of_iota h₂' hc h₃' hus hpi
-        ((hI (e₀.instantiateLift σ) _ _ _ _ _ _ _ _ hzeq h₂' hc h₃' hn hm).imp id (·.2))
-      rw [h₄'] at hm
-      exact loopRule_ans C hs hh hem him hm
-        (hleaf (not_leaf (by rw [hzeq, getAppFn_mkAppN]; exact h₂') hc) _)
-    | cons p ps =>
-      obtain ⟨qs, q, hq⟩ : ∃ qs q, sr.projs = qs ++ [q] :=
-        ⟨_, _, (List.dropLast_concat_getLast (l := sr.projs) (by rw [hp]; simp)).symm⟩
-      rw [hq, projChain_append] at hzeq
-      obtain ⟨pe₀, c, hg, hm⟩ := (hP (by rw [hp]; simp)).proj q.1 q.2 (projChain qs (e₀.instantiateLift σ)) _ hzeq
-      have := C.inner hg _ hm _ (Scr.projChain (e₀.instantiateLift σ) qs [] fun _ => rfl)
-      exact this.maj hs hh hw hem him h₂' h₃' h₄'
+  have hR := (specMajor_ans C hs hh hi hargs hterm hz hI hn hm hP hleaf hpos).1
   refine hR.bind fun v s₁ h₁ => ?_
   obtain ⟨hst₁, hv⟩ := loopRule_run C.henv C.sound C.loops hs hh hw hem h₁
   cases v with

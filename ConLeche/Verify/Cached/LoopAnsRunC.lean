@@ -66,18 +66,15 @@ theorem InstT.front {nv : Option Nat} {S : Array SpecRec} {f z : Expr} {rest σ 
   rw [instantiateLift_mkAppN, ← mkAppN_append] at heq
   exact ⟨_, ⟨hi.closing, hbd.1, (hi.closing.inst_args hw.2 hbd.2).append hi.inst, heq⟩, heq⟩
 
-/-- **The ι step inside the loop answers.** -/
-theorem iotaInLoop_ans (C : Ctx lim eager env G r₀) {c : Name} {us : List Level} {cv : ConstantVal} {mI rP : Nat}
-    {isK : Bool} {rules : List RecRule} (hc : env.find? c = some (.recInfo cv mI rP isK rules))
-    (hus : us.length = cv.levelParams.length) {args : Array Expr} (hk : mI + 1 ≤ args.size)
-    {z : Expr} {σ args' : List Expr} {s : CState} (hs : CSOK (.verified lim) eager env s) (hh : Hot s)
+/-- **The redex at the front of a spine `c.{us} args`** of which `z` is an instance, and its major premise. -/
+theorem recMajor_inst {c : Name} {us : List Level} {mI : Nat} {args : Array Expr} (hk : mI + 1 ≤ args.size)
+    {z : Expr} {σ args' : List Expr} {s : CState} (hs : CSOK (.verified lim) eager env s)
     (he : LTm s.loops.specs d (mkAppN (.const c us) args.toList))
-    (hz : Inst lim eager env d s σ (mkAppN (.const c us) args.toList) args' z) {n m : Nat} {P : Prop}
-    (hI : IotaAt lim eager env G P d n m z) (hn : n < mI + 1) (hm : mI + 1 ≤ m)
-    (hleaf : LoopEnv env → ¬ ToLeaf (.verified lim) eager env d z → ∀ M, ToLeaf (.verified lim) eager env d M →
-      WAns lim eager env r₀ d M) :
-    Ans (iotaInLoopI .verified (mkFEnv env) r₀ d c us cv mI rP isK rules (mkAppN (.const c us) args.toList)
-      args) s := by
+    (hz : Inst lim eager env d s σ (mkAppN (.const c us) args.toList) args' z) :
+    ∃ (t M : Expr) (as : List Expr), t = (unspec s.loops.specs (mkAppN (.const c us)
+        (args.toList.take (mI + 1)))).instantiateLift σ ∧ z = mkAppN t as ∧ t.getAppFn = .const c us ∧
+      t.getAppArgs.length = mI + 1 ∧ t.getAppArgs.getD mI (.bvar 0) = M ∧
+      Inst lim eager env d s σ (spineArg args mI) [] M ∧ LTm s.loops.specs d (spineArg args mI) := by
   have hargs := loopIota_args hs he
   have hmajq : spineArg args mI = args.toList[mI]'(by simp; omega) := by
     unfold spineArg
@@ -114,6 +111,33 @@ theorem iotaInLoop_ans (C : Ctx lim eager env G r₀) {c : Name} {us : List Leve
     rw [hmajq]
     exact List.mem_take_iff_getElem.mpr ⟨mI, by simp; omega, rfl⟩
   have him : Inst lim eager env d s σ (spineArg args mI) [] _ := ⟨hz.closing, hbd, by simp [InstArgs], rfl⟩
+  have hgd : ((unspec s.loops.specs (mkAppN (.const c us) (args.toList.take (mI + 1)))).instantiateLift
+      σ).getAppArgs.getD mI (.bvar 0) = mkAppN ((unspec s.loops.specs (spineArg args mI)).instantiateLift σ) [] := by
+    rw [ha₁, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_map, List.getElem?_take,
+      ite_eq_left (by omega), List.getElem?_eq_getElem (by simp; omega), hmajq]
+    rfl
+  exact ⟨_, _, as, rfl, hzeq, hf₁, hl₁, hgd, him, hargs _ hmaj⟩
+
+/-- **The ι step inside the loop answers.** -/
+theorem iotaInLoop_ans (C : Ctx lim eager env G r₀) {c : Name} {us : List Level} {cv : ConstantVal} {mI rP : Nat}
+    {isK : Bool} {rules : List RecRule} (hc : env.find? c = some (.recInfo cv mI rP isK rules))
+    (hus : us.length = cv.levelParams.length) {args : Array Expr} (hk : mI + 1 ≤ args.size)
+    {z : Expr} {σ args' : List Expr} {s : CState} (hs : CSOK (.verified lim) eager env s) (hh : Hot s)
+    (he : LTm s.loops.specs d (mkAppN (.const c us) args.toList))
+    (hz : Inst lim eager env d s σ (mkAppN (.const c us) args.toList) args' z) {n m : Nat} {P : Prop}
+    (hI : IotaAt lim eager env G P d n m z) (hn : n < mI + 1) (hm : mI + 1 ≤ m)
+    (hleaf : LoopEnv env → ¬ ToLeaf (.verified lim) eager env d z → ∀ M, ToLeaf (.verified lim) eager env d M →
+      WAns lim eager env r₀ d M) :
+    Ans (iotaInLoopI .verified (mkFEnv env) r₀ d c us cv mI rP isK rules (mkAppN (.const c us) args.toList)
+      args) s := by
+  have he' := he
+  have hsplit : mkAppN (.const c us) args.toList =
+      mkAppN (mkAppN (.const c us) (args.toList.take (mI + 1))) (args.toList.drop (mI + 1)) := by
+    rw [← mkAppN_append, List.take_append_drop]
+  rw [hsplit] at he'
+  have hok₀ : SpecOK s.loops.specs (mkAppN (.const c us) (args.toList.take (mI + 1))) 0 :=
+    SpecOK_mkAppN.mpr ⟨trivial, fun a ha => (loopIota_args hs he a (List.mem_of_mem_take ha)).ok⟩
+  obtain ⟨t, M, as, ht, hzeq, hf₁, hl₁, hgd, him, hem⟩ := recMajor_inst hk hs he hz
   have ho := (hI _ _ _ _ _ _ _ _ _ hzeq hf₁ hc hl₁ hn hm).imp id (·.2)
   rw [iotaInLoopI.eq_def]
   split
@@ -121,16 +145,11 @@ theorem iotaInLoop_ans (C : Ctx lim eager env G r₀) {c : Name} {us : List Leve
   · exact .pure _ _
   rename_i hpi
   have hp := PrepAns.of_iota hf₁ hc hl₁ hus hpi ho
-  have hgd : ((unspec s.loops.specs (mkAppN (.const c us) (args.toList.take (mI + 1)))).instantiateLift
-      σ).getAppArgs.getD mI (.bvar 0) = mkAppN ((unspec s.loops.specs (spineArg args mI)).instantiateLift σ) [] := by
-    rw [ha₁, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_map, List.getElem?_take,
-      ite_eq_left (by omega), List.getElem?_eq_getElem (by simp; omega), hmajq]
-    rfl
   rw [hgd] at hp
   have hE := hs.loops.lits hh
   have hnl : ¬ ToLeaf (.verified lim) eager env d z := not_leaf (by rw [hzeq, getAppFn_mkAppN]; exact hf₁) hc
-  refine (prepareInLoop_ans C hs hh (hargs _ hmaj) him hp (hleaf hE hnl _)).bind fun v s₁ h₁ => ?_
-  obtain ⟨hst₁, hv⟩ := prepareInLoop_run C.henv C.sound C.loops hs hh (hargs _ hmaj) h₁
+  refine (prepareInLoop_ans C hs hh hem him hp (hleaf hE hnl _)).bind fun v s₁ h₁ => ?_
+  obtain ⟨hst₁, hv⟩ := prepareInLoop_run C.henv C.sound C.loops hs hh hem h₁
   split
   rotate_left
   · exact .pure _ _
@@ -174,7 +193,7 @@ theorem iotaInLoop_ans (C : Ctx lim eager env G r₀) {c : Name} {us : List Leve
   obtain ⟨rfl, hs₂, -⟩ := unspecM_run hst₁.ok he₁.ok h₂
   refine outsideM_ans hs₂ fun s₃ hs₃ => .of_total (iotaRecAtC_spec C.total C.henv hs₃ he₁.ws fun _ => ⟨o, ?_⟩)
   have hcl := he₀.closed hs.loops (isOpen_mkAppN (hsplit ▸ hop)).1
-  rw [instantiateLift_eq_self hcl] at ho
+  rw [ht, instantiateLift_eq_self hcl] at ho
   rw [unspec_grow hst₁.le he₀.ok]; exact ho
 
 /-- The ι step at the redex at the front of a spine, in either phase. -/
@@ -323,6 +342,18 @@ theorem whnfApp_ans (C : Ctx lim eager env G r₀) {opn : Bool} {args : Array Ex
       | _ => exact next (.refl hs)
     | _ => exact next (.refl hs)
 
+/-- **Keeping the reduced major premise answers**, where its head normalisation does. -/
+theorem keepMajor_ans {isK : Bool} {rules : List RecRule} {pos : Nat} {h e : Expr} {args : Array Expr} {s : CState}
+    (hm : pos < args.size → isK = false → majorFirst env rules = true → Ans (r₀.whnfIn d (spineArg args pos)) s) :
+    Ans (keepMajorI (mkFEnv env) r₀ d isK rules pos h args e) s := by
+  rw [keepMajorI.eq_def]
+  dsimp only
+  split
+  · rename_i hc
+    simp only [Bool.and_eq_true, Bool.not_eq_true', headNormalisedFirst_eq, decide_eq_true_eq] at hc
+    exact (hm hc.1.1.1.1 hc.1.1.2 hc.2).bind fun _ _ _ => .pure _ _
+  · exact .pure _ _
+
 /-- **A spine stuck but for ι answers.** -/
 theorem whnfStuck_ans (C : Ctx lim eager env G r₀) {e z : Expr} {σ args' : List Expr} {s : CState} {n m : Nat} {P : Prop}
     (hP : P → Hot s) (hI : IotaAt lim eager env G P d n m z) (hn : n = 0) (hm : e.getAppArgs.length ≤ m)
@@ -375,21 +406,77 @@ theorem whnfStuck_ans (C : Ctx lim eager env G r₀) {e z : Expr} {σ args' : Li
       refine Ans.bind (by
         conv => arg 1; rw [heq]
         exact iotaAt_ans C hc' hus hsz hst₁.ok (hh.imp hst₁.hot id) (he.grow hst₁.le) hz₁ (hst₁.hot ∘ hP) hI (by omega) (by omega)
-          hleaf) fun o₂ s₂ _ => ?_
-      cases o₂ <;> exact .pure _ _
+          hleaf) fun o₂ s₂ h₂ => ?_
+      cases o₂ with
+      | some _ => exact .pure _ _
+      | none =>
+      dsimp only
+      split
+      rotate_left
+      · exact .pure _ _
+      rename_i hg
+      simp only [Bool.and_eq_true] at hg
+      obtain ⟨⟨-, hop⟩, hsp⟩ := hg
+      rw [mkFEnv_find_fun] at hsp
+      have hhot : Hot s₁ := (hh.imp hst₁.hot id).resolve_right fun h => by
+        rw [← heq] at h; rw [hop] at h; exact nomatch h
+      have hst₂ : LStep (.verified lim) eager env s₁ s₂ := by
+        rw [show e = _ from heq] at h₂
+        exact (iotaAt_run C.henv C.sound C.loops hc' hus hsz hst₁.ok (hh.imp hst₁.hot id) (he.grow hst₁.le) h₂).step
+      have he₂ := (he.grow hst₁.le).grow hst₂.le
+      obtain ⟨σ₂, hz₂⟩ := Inst.grow hz₁ hst₂ hst₁.ok (.inl hhot) (he.grow hst₁.le)
+      refine (keepMajor_ans fun _ hk hfst => ?_).bind fun _ _ _ => .pure _ _
+      subst hk
+      obtain ⟨t, M, as, -, hzeq, hf₁, hl₁, hgd, him, hem⟩ := recMajor_inst hsz hst₂.ok he₂ hz₂
+      obtain ⟨cv', hc'', -, hpi⟩ := (specialisable_facts hc' hsp).stored
+      rw [hc'] at hc''
+      cases hc''
+      have hp := PrepAns.of_iota hf₁ hc' hl₁ hus hpi
+        ((hI _ _ _ _ _ _ _ _ _ hzeq hf₁ hc' hl₁ (by omega) (by omega)).imp id (·.2))
+      rw [hgd] at hp
+      exact PrepAns.inn C hst₂.ok (hst₂.hot hhot) hem him hp hfst
+        (hleaf (hst₂.ok.loops.lits (hst₂.hot hhot)) (not_leaf (by rw [hzeq, getAppFn_mkAppN]; exact hf₁) hc') _)
     | _ => exact .pure _ _
   | fvar i ty =>
     dsimp only
-    refine Ans.bind ?_ fun o s₁ _ => by cases o <;> exact .pure _ _
-    show Ans (specStepI .verified (mkFEnv env) r₀ d e) s
+    simp only [CoreAt.inLoops, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
     by_cases hot : Hot s
-    · exact specStep_ans C hs he hz (hL hot) H hleaf
-    · rw [specStepI.eq_def]
-      split
-      · rename_i i hi
-        obtain ⟨sr, hi, -⟩ := he.ok.spine hi
-        rw [Classical.not_not.mp hot] at hi; exact nomatch hi
-      · exact .pure _ _
+    rotate_left
+    · -- no recursor is specialised
+      have hn : specNum? e.getAppFn = none := by
+        cases hn : specNum? e.getAppFn with
+        | none => rfl
+        | some i =>
+          obtain ⟨sr, hi, -⟩ := he.ok.spine hn
+          rw [Classical.not_not.mp hot] at hi; exact nomatch hi
+      have h₁ : specStepI .verified (mkFEnv env) r₀ d e s = .ok (none, s) := by rw [specStepI.eq_def, hn]; rfl
+      have h₂ : specHeadM e s = .ok (none, s) := by unfold specHeadM; rw [hn]; rfl
+      exact Ans.step h₁ (Ans.step h₂ (.pure _ _))
+    refine (specStep_ans C hs he hz (hL hot) H hleaf).bind fun o s₁ h₁ => ?_
+    have hst₁ := (specStep_run C.henv C.sound C.loops hs he h₁).1
+    cases o with
+    | some _ => exact .pure _ _
+    | none =>
+    dsimp only
+    obtain ⟨p, s₂, h₂⟩ := specHeadM_ans e s₁
+    obtain ⟨rfl, hsp⟩ := specHeadM_run h₂
+    refine Ans.step h₂ ?_
+    cases p with
+    | none => exact .pure _ _
+    | some p =>
+    obtain ⟨j, sr⟩ := p
+    obtain ⟨hn, hi⟩ := hsp j sr rfl
+    refine (keepMajor_ans fun hpos hk hfst => ?_).bind fun _ _ _ => .pure _ _
+    obtain ⟨σ₁, hz₁⟩ := Inst.grow hz hst₁ hs hh he
+    have he₁ := he.grow hst₁.le
+    have hw := he₁.ws
+    have hu := unspec_spec_spine hn hi
+    unfold Inst at hz₁
+    rw [hu, ← getAppArgsArr_toList] at hw hz₁
+    exact (specMajor_ans C hst₁.ok (hst₁.hot hot) hi (by
+      rw [getAppArgsArr_toList]; exact (he₁.ok.spine hn).elim fun _ h => h.2.2) hw hz₁
+      ((hL hot).iotaAt 0 (sr.mI + 1)) (Nat.succ_pos _) (Nat.le_refl _) (fun _ => hL hot)
+      (hleaf (hst₁.ok.loops.lits (hst₁.hot hot))) hpos).2 hk hfst
   | _ => exact .pure _ _
 
 end ConLeche.Cached

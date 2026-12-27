@@ -55,11 +55,13 @@ structure WAns (lim : Nat) (eager : Bool) (env : Env) (r₀ : CoreFnsC) (d : Nat
     Inst lim eager env d s σ e [] z → Ans (whnfLoopI (mkFEnv env) r₀ .loops d e) s
   inn : ∀ {s σ e}, CSOK (.verified lim) eager env s → Hot s → LTm s.loops.specs d e →
     Inst lim eager env d s σ e [] z → Ans (r₀.whnfIn d e) s
-  /-- the preparation of the major premise, where `z` is the redex of a specialised recursor -/
+  /-- the preparation of the major premise, where `z` is the redex of a specialised recursor, and its
+  head normalisation, where that comes first -/
   maj : ∀ {s σ sr major M}, CSOK (.verified lim) eager env s → Hot s → SpecWF env s.loops.specs sr →
     LTm s.loops.specs d major → Inst lim eager env d s σ major [] M →
     z.getAppFn = .const sr.recN sr.us → z.getAppArgs.length = sr.mI + 1 →
-    z.getAppArgs.getD sr.mI (.bvar 0) = M → Ans (loopRuleI .verified (mkFEnv env) r₀ d sr major) s
+    z.getAppArgs.getD sr.mI (.bvar 0) = M → Ans (loopRuleI .verified (mkFEnv env) r₀ d sr major) s ∧
+      (sr.isK = false → majorFirst env sr.rules = true → Ans (r₀.whnfIn d major) s)
 
 /-- `t` is the term itself, or a projection's scrutinee at its head, at any depth. -/
 inductive Scr : Expr → Expr → Prop
@@ -425,6 +427,14 @@ theorem prepareInLoop_ans (C : Ctx lim eager env G r₀) {n : Name} {isK : Bool}
       obtain rfl := natMajorToCtor_ok hy
       rw [hlit] at hp
       exact rescueInLoop_ans C hw.step.ok ⟨hokl, by rw [← hlit]; exact litToCtorIfNat_WScoped hwl.ws⟩ hp
+
+/-- A major premise that is head-normalised first is, where the specification prepares it. -/
+theorem PrepAns.inn (C : Ctx lim eager env G r₀) {n : Name} {rules : List RecRule} {major M : Expr}
+    {σ : List Expr} {s : CState} (hs : CSOK (.verified lim) eager env s) (hh : Hot s)
+    (he : LTm s.loops.specs d major) (hi : Inst lim eager env d s σ major [] M)
+    (hp : PrepAns lim eager env G d n false rules M) (hf : majorFirst env rules = true)
+    (hleaf : ToLeaf (.verified lim) eager env d M → WAns lim eager env r₀ d M) : Ans (r₀.whnfIn d major) s :=
+  ((hp.first hf).elim hleaf fun ⟨_, _, _, h, _, hr⟩ => C.inner h M hr M (.refl _)).inn hs hh he hi
 
 /-- **The rule of a specialised recursor is found** where the specification prepares its major premise. -/
 theorem loopRule_ans (C : Ctx lim eager env G r₀) {sr : SpecRec} {major M : Expr} {σ : List Expr}

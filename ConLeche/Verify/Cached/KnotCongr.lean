@@ -509,12 +509,20 @@ theorem whnfAppI_congr (hfe : fe₁.find? = fe₂.find?)
         iotaAtI_congr hfe htb, ih _ (i + 1) (by omega)]
     · rw [dite_eq_right hi, dite_eq_right hi]
 
+/-- `keepMajorI` reads `fe` only through `find?` and `findTable?`. -/
+theorem keepMajorI_congr (hfe : fe₁.find? = fe₂.find?)
+    (htb : fe₁.findTable? = fe₂.findTable?) :
+    keepMajorI fe₁ r = keepMajorI fe₂ r := by
+  funext depth isK rules pos h args e; rw [keepMajorI.eq_def, keepMajorI.eq_def]
+  simp only [ctorViewC_congr hfe, headNormalisedFirst_congr hfe htb]
+
 /-- `whnfStuckI` reads `fe` only through `find?` and `findTable?`. -/
 theorem whnfStuckI_congr (hfe : fe₁.find? = fe₂.find?)
     (htb : fe₁.findTable? = fe₂.findTable?) :
     whnfStuckI mode fe₁ r = whnfStuckI mode fe₂ r := by
   funext depth at' hd e; rw [whnfStuckI.eq_def, whnfStuckI.eq_def]
-  simp only [hfe, loopIotaI_congr hfe htb, specStepI_congr hfe htb, iotaAtI_congr hfe htb]
+  simp only [hfe, loopIotaI_congr hfe htb, specStepI_congr hfe htb, iotaAtI_congr hfe htb,
+    keepMajorI_congr hfe htb]
 
 /-- `ctorField?` reads `fe` only through `find?` and `findTable?`. -/
 theorem ctorField?_congr (hfe : fe₁.find? = fe₂.find?)
