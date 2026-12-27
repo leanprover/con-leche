@@ -5,7 +5,6 @@ import ConLeche.Verify.Cached.LoopAnsNatC
 import ConLeche.Verify.Cached.LoopAnsRuleC
 import ConLeche.Verify.Cached.LoopAnsRunC
 import ConLeche.Verify.InferLemmas
-import Std.WP.Triple.SpecLemmas
 
 public section
 
@@ -26,8 +25,8 @@ variable {lim : Nat} {eager : Bool} {env : Env} {G : CoreFns} {r₀ : CoreFnsC} 
 
 /-- What is known of the constructor applications, at all that `z` leads to. -/
 @[expose] def LeafAns (lim : Nat) (eager : Bool) (env : Env) (r₀ : CoreFnsC) (d : Nat) (z : Expr) : Prop :=
-  ∀ z₁, Reach (.verified lim) eager env d z z₁ → LoopEnv env → ¬ Leaf env z₁ →
-    ∀ M, Leaf env M → WAns lim eager env r₀ d M
+  ∀ z₁, Reach (.verified lim) eager env d z z₁ → LoopEnv env → ¬ ToLeaf (.verified lim) eager env d z₁ →
+    ∀ M, ToLeaf (.verified lim) eager env d M → WAns lim eager env r₀ d M
 
 theorem projInLoop_ans (C : Ctx lim eager env G r₀) {sn : Name} {i : Nat} {pe z : Expr} {σ args : List Expr}
     {s : CState} (hs : CSOK (.verified lim) eager env s) (hh : Hot s) (he : LTm s.loops.specs d (.proj sn i pe))
@@ -37,8 +36,8 @@ theorem projInLoop_ans (C : Ctx lim eager env G r₀) {sn : Name} {i : Nat} {pe 
   have hpe : LTm s.loops.specs d pe := ⟨he.ok, by
     have := he.ws; simpa [unspec, unspecL, mkAppN, WScoped] using this⟩
   rw [projInLoopI.eq_def]
-  refine (foldProjM_ansIx hs.loops.ix).ans.bind fun o s₁ h₁ => ?_
-  obtain ⟨hst₁, -⟩ := foldProjM_run hs hE hpe.ok h₁
+  refine (resolveProjM_ansIx hs.loops.ix).ans.bind fun o s₁ h₁ => ?_
+  obtain ⟨hst₁, -⟩ := resolveProjM_run hE hs hh hpe.ok h₁
   cases o with
   | some _ => exact .pure _ _
   | none =>
@@ -68,7 +67,7 @@ theorem hotStep_ans (C : Ctx lim eager env G r₀) {e z : Expr} {σ args : List 
   | app g a =>
     dsimp only
     split
-    · exact whnfStuck_ans C (hS.here.iotaAt 0 _) rfl (Nat.le_refl _) (fun _ => hS.here)
+    · exact whnfStuck_ans C (fun _ => hh) (hS.here.iotaAt 0 _) rfl (Nat.le_refl _) (fun _ => hS.here)
         (fun z' h => H z' h.prog) (hleaf z (.refl _)) hs (.inl hh) he hz
     rename_i hst
     refine Ans.step (x := pure _) rfl (Ans.step (isHotM_loops_eq s) ?_)
@@ -94,8 +93,8 @@ theorem hotStep_ans (C : Ctx lim eager env G r₀) {e z : Expr} {σ args : List 
     subst heq
     have hoka : ∀ a ∈ A.toList, SpecOK s.loops.specs a 0 := (SpecOK_mkAppN.mp he.ok).2
     have hl := (he.mkAppN_inv hokh).1
-    refine (foldHeadM_ansIx hs.loops.ix).ans.bind fun o s₁ h₁ => ?_
-    obtain ⟨hst₁, -⟩ := foldHead_run hs hE hokh h₁
+    refine (resolveHeadM_ansIx hs.loops.ix).ans.bind fun o s₁ h₁ => ?_
+    obtain ⟨hst₁, -⟩ := resolveHead_run hs hE hh hokh h₁
     cases o with
     | some _ => exact .pure _ _
     | none =>
@@ -118,9 +117,9 @@ theorem hotStep_ans (C : Ctx lim eager env G r₀) {e z : Expr} {σ args : List 
     · rw [mkAppRange_size, List.drop_zero]
       have hgf : v.getAppFn = (mkAppN v A.toList).getAppFn := by rw [getAppFn_mkAppN]
       rw [hgf]
-      exact whnfStuck_ans C (hS₂.here.iotaAt 0 _) rfl (Nat.le_refl _) (fun _ => hS₂.here) H₂ (hleaf z₂ hm)
+      exact whnfStuck_ans C (fun _ => hh₂) (hS₂.here.iotaAt 0 _) rfl (Nat.le_refl _) (fun _ => hS₂.here) H₂ (hleaf z₂ hm)
         hr.step.ok (.inl hh₂) hlv hz₂
-    · exact whnfApp_ans C (n := 0) (hS₂.here.iotaAt 0 _) H₂ (hleaf z₂ hm) _ 0 v rfl hr.step.ok (.inl hh₂)
+    · exact whnfApp_ans C (n := 0) (hS₂.here.iotaAt 0 _) H₂ (hleaf z₂ hm) _ 0 v rfl hr.step.ok (fun _ => hh₂) (.inl hh₂)
         hr.memo.val (by rw [List.drop_zero]; exact hlv) (by unfold Inst; rw [List.drop_zero]; exact hz₂)
         (Nat.zero_le _) (Nat.le_refl _)
   | proj sn i pe =>
@@ -303,7 +302,7 @@ theorem hot_ans (C : Ctx lim eager env G r₀) {z : Expr} (hS : Stops G (.verifi
       exact this
   · intro s σ v opn args args' hs hh hv he hz hopn
     exact whnfApp_ans C (n := 0) (hS.here.iotaAt 0 _) (fun z' h => H z' h.prog) (hleaf z (.refl _)) _ 0 v rfl hs
-      (.inl hh) hv (by rw [List.drop_zero]; exact he) (by unfold Inst; rw [List.drop_zero]; exact hz)
+      (fun _ => hh) (.inl hh) hv (by rw [List.drop_zero]; exact he) (by unfold Inst; rw [List.drop_zero]; exact hz)
       (Nat.zero_le _) (Nat.le_refl _)
   · exact loop
   · intro s σ e hs hh he hz
@@ -319,73 +318,37 @@ theorem hot_ans (C : Ctx lim eager env G r₀) {z : Expr} (hS : Stops G (.verifi
       exact (storeInM_ans _ _ _).bind fun _ _ _ => .pure _ _
   · intro s σ sr major M hs hh hw he hz hf hl hM
     obtain ⟨cv, hc, hus, hpi⟩ := hw.stored
-    obtain ⟨o, ho⟩ := hS.here.iota z [] rfl
-    obtain ⟨m, hm⟩ := iotaRec_prepared hf hc hl hus hpi ho
+    have hm := PrepAns.of_iota hf hc hl hus hpi (hS.here.iota z [] rfl)
     rw [hM] at hm
-    exact loopRule_ans C hs hh he hz hm (hleaf z (.refl _) (hs.loops.lits hh) (not_leaf hf hc) M)
-
-/-! ## Constructor applications -/
-
-theorem Leaf.noStep (hE : LoopEnv env) {M z : Expr} (hM : Leaf env M) :
-    ¬ Step (.verified lim) eager env d M z := by
-  obtain ⟨c, us, cv, nP, nF, T, hf, hc⟩ := isCtorApp_iff.mp hM.1
-  have hcore : whnfCore (.verified lim) eager env d M = .ok M :=
-    whnfCore_const hf fun _ _ _ _ _ h => by rw [hc] at h; exact nomatch h
-  rintro (h | h)
-  · exact h.head c us hf
-  · cases h with
-    | head h =>
-      obtain ⟨sn, i, pe, hp⟩ := (headNF_of_whnfCore hcore).headRed PartialOrder.rel_refl h
-      rw [hf] at hp; exact nomatch hp
-    | delta h =>
-      obtain ⟨k, _, _, _, _, hk, hd⟩ := unfoldDefinition_head h
-      rw [hf] at hk; injection hk with hk _
-      rw [← hk, hc] at hd; exact nomatch hd
-    | nat _ h => rw [reduceNat_ctor hE hM.1 hM.2] at h; exact nomatch h
-
-theorem Leaf.stops (hE : LoopEnv env) {M : Expr} (hM : Leaf env M) :
-    Stops G (.verified lim) eager env d M := by
-  obtain ⟨c, us, cv, nP, nF, T, hf, hc⟩ := isCtorApp_iff.mp hM.1
-  refine .intro ⟨fun p as hp => ⟨none, iotaRec_none fun c' us' cv' mI rP isK rules hf' hc' => ?_⟩,
-    fun _ => ⟨none, reduceNat_ctor hE hM.1 hM.2⟩, fun sn i pe as hp => ?_⟩ fun z h => absurd h (hM.noStep hE)
-  · rw [hp, getAppFn_mkAppN, hf'] at hf; injection hf with h _
-    subst h; rw [hc] at hc'; exact nomatch hc'
-  · rw [hp, getAppFn_mkAppN] at hf; exact nomatch hf
-
-theorem Leaf.reach (hE : LoopEnv env) {M z : Expr} (hM : Leaf env M)
-    (h : Reach (.verified lim) eager env d M z) : z = M := by
-  rcases h with rfl | ⟨y, y', x, h, hr, -⟩ | ⟨t', h, -⟩
-  · rfl
-  · cases h with
-    | refl => exact absurd (.inr hr) (hM.noStep hE)
-    | step h _ => exact absurd (.inl h) (hM.noStep hE)
-  · exact absurd (.inl h) (hM.noStep hE)
+    have hl := hleaf z (.refl _) (hs.loops.lits hh) (not_leaf hf hc) M
+    exact ⟨loopRule_ans C hs hh he hz hm hl, fun hk hf => PrepAns.inn C hs hh he hz (hk ▸ hm) hf hl⟩
 
 /-! ## The induction -/
 
 /-- **The loops answer at every term that stops**, and at the scrutinees at its head. -/
 theorem good_of_stops (C : Ctx lim eager env G r₀) {z : Expr} (hS : Stops G (.verified lim) eager env d z) :
     Good lim eager env r₀ d z := by
-  have leaf : LoopEnv env → ∀ M, Leaf env M → WAns lim eager env r₀ d M := fun hE M hM =>
-    hot_ans C (hM.stops hE)
-      (fun z' h => by
-        obtain rfl := hM.reach hE h.reach
-        rcases h with ⟨y, y', x, h, hr, -⟩ | ⟨t', h, -⟩
-        · cases h with
-          | refl => exact absurd (.inr hr) (hM.noStep hE)
-          | step h _ => exact absurd (.inl h) (hM.noStep hE)
-        · exact absurd (.inl h) (hM.noStep hE))
-      fun z₁ h _ hn => absurd (by rw [hM.reach hE h]; exact hM) hn
+  -- the scrutinees at the head of a term that stops
+  have scr : ∀ {z}, Stops G (.verified lim) eager env d z → WAns lim eager env r₀ d z → Good lim eager env r₀ d z :=
+    fun hS hW t ht => by
+      cases ht with
+      | refl => exact hW
+      | proj h sn i as =>
+        obtain ⟨pe₀, c, hg, hm⟩ := hS.here.proj sn i _ as rfl
+        exact C.inner hg _ hm t h
+  have leaf : LoopEnv env → ∀ M, ToLeaf (.verified lim) eager env d M → WAns lim eager env r₀ d M := by
+    intro hE M hM
+    have hacc := (hM.stops (G := G) hE).acc
+    induction hacc with
+    | intro M _ ih =>
+      refine hot_ans C (hM.stops hE) (fun z' h => ?_) fun z₁ h _ hn => absurd (hM.meets hE h.meets) hn
+      have hz' := hM.meets hE h.reach.meets
+      exact scr (hz'.stops hE) (ih z' h hz')
   have hacc := hS.acc
   induction hacc with
   | intro z _ ih =>
     have hW : WAns lim eager env r₀ d z :=
       hot_ans C hS (fun z' h => ih z' h (hS.meets h.reach.meets)) fun _ _ hE _ => leaf hE
-    intro t ht
-    cases ht with
-    | refl => exact hW
-    | proj h sn i as =>
-      obtain ⟨pe₀, c, hg, hm⟩ := hS.here.proj sn i _ as rfl
-      exact C.inner hg _ hm t h
+    exact scr hS hW
 
 end ConLeche.Cached

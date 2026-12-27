@@ -15,7 +15,7 @@ public section
 
 The operations that add to `LoopState.specs` (`getSpecM`, `getProjSpecM`) keep the invariant, and
 what they answer stands for the recursor they were asked for.  With them, folding a projection
-(`foldProjM`) and specialising what a normalised body is stuck on (`specialiseM`) change nothing of
+(`foldProjsM`) and specialising what a normalised body is stuck on (`specialiseM`) change nothing of
 what a term stands for.
 -/
 
@@ -496,14 +496,29 @@ theorem headSize_mkAppN_lt {f g : Expr} (h : headSize f < headSize g) (as : List
     headSize (mkAppN f as) < headSize (mkAppN g as) := by
   rw [headSize_mkAppN, headSize_mkAppN]; omega
 
-/-- **A folded projection stands for the projection.** -/
-theorem foldProjM_run {sn : Name} {j : Nat} {b : Expr} {o : Option Expr} {s s' : CState}
-    (hs : CSOK cfg eager env s) (hE : LoopEnv env) (hb : SpecOK s.loops.specs b 0)
-    (h : foldProjM sn j b s = .ok (o, s')) : LStep cfg eager env s s' ∧
+theorem getProjSpecsM_run : ∀ (projs : List (Name × Nat)) {i i' : Nat} {sr : SpecRec} {s s' : CState},
+    CSOK cfg eager env s → LoopEnv env → s.loops.specs[i]? = some sr →
+    getProjSpecsM i projs s = .ok (i', s') → LStep cfg eager env s s' ∧
+      s'.loops.specs[i']? = some { sr with projs := sr.projs ++ projs }
+  | [], i, i', sr, s, s', hs, _, hi, h => by
+    obtain ⟨rfl, rfl⟩ := run_pure.mp h
+    exact ⟨.refl hs, by simpa using hi⟩
+  | (sn, j) :: projs, i, i', sr, s, s', hs, hE, hi, h => by
+    rw [getProjSpecsM, run_get_bind] at h
+    simp only [hi] at h
+    obtain ⟨i₁, s₁, h₁, h⟩ := run_bind.mp h
+    obtain ⟨hst, hi₁⟩ := getProjSpecM_run hs hE hi h₁
+    obtain ⟨hst', hi'⟩ := getProjSpecsM_run projs hst.ok hE hi₁ h
+    exact ⟨hst.trans hst', by simpa [List.append_assoc] using hi'⟩
+
+/-- **Folded projections stand for the projections.** -/
+theorem foldProjsM_run {sn : Name} {j : Nat} {ps : List (Name × Nat)} {b : Expr} {o : Option Expr}
+    {s s' : CState} (hs : CSOK cfg eager env s) (hE : LoopEnv env) (hb : SpecOK s.loops.specs b 0)
+    (h : foldProjsM b sn j ps s = .ok (o, s')) : LStep cfg eager env s s' ∧
       ∀ f, o = some f → SpecOK s'.loops.specs f 0 ∧
-        unspec s'.loops.specs f = .proj sn j (unspec s.loops.specs b) ∧
+        unspec s'.loops.specs f = projChain ps (.proj sn j (unspec s.loops.specs b)) ∧
         headSize f < headSize (.proj sn j b) := by
-  unfold foldProjM at h
+  unfold foldProjsM at h
   obtain ⟨o₁, s₁, h₁, h⟩ := run_bind.mp h
   obtain ⟨rfl, hsp⟩ := specHeadM_run h₁
   cases o₁ with
@@ -514,9 +529,12 @@ theorem foldProjM_run {sn : Name} {j : Nat} {b : Expr} {o : Option Expr} {s s' :
     simp only at h
     split at h
     · rename_i hsz
+      obtain ⟨i₁, s₁, h₁, h⟩ := run_bind.mp h
       obtain ⟨i', s₂, h₂, h⟩ := run_bind.mp h
       obtain ⟨rfl, rfl⟩ := run_pure.mp h
-      obtain ⟨hst, hget⟩ := getProjSpecM_run hs hE hi h₂
+      obtain ⟨hst₁, hget₁⟩ := getProjSpecM_run hs hE hi h₁
+      obtain ⟨hst₂, hget⟩ := getProjSpecsM_run ps hst₁.ok hE hget₁ h₂
+      have hst := hst₁.trans hst₂
       refine ⟨hst, fun f hf => ?_⟩
       obtain rfl := Option.some.inj hf
       obtain ⟨_, _, _, ha⟩ := hb.spine hn
@@ -538,28 +556,13 @@ theorem foldProjM_run {sn : Name} {j : Nat} {b : Expr} {o : Option Expr} {s s' :
       have hd : ∀ l : List Expr, l.length = sr.majorPos + 1 → l.drop (sr.majorPos + 1) = [] :=
         fun l hl => List.drop_of_length_le (by omega)
       have hl : (b.getAppArgs.map (unspec s.loops.specs)).length = sr.majorPos + 1 := by simp [hlen]
-      show mkAppN (projChain (sr.projs ++ [(sn, j)]) _) ((_ : List Expr).drop (sr.majorPos + 1)) = _
+      show mkAppN (projChain (sr.projs ++ [(sn, j)] ++ ps) _) ((_ : List Expr).drop (sr.majorPos + 1)) = _
       rw [hd _ hl]
       simp [projChain, List.foldl_append, mkAppN]
       rfl
     · obtain ⟨rfl, rfl⟩ := run_pure.mp h; exact ⟨.refl hs, fun _ h => nomatch h⟩
 
 /-! ## Specialising what a body is stuck on -/
-
-theorem getProjSpecsM_run : ∀ (projs : List (Name × Nat)) {i i' : Nat} {sr : SpecRec} {s s' : CState},
-    CSOK cfg eager env s → LoopEnv env → s.loops.specs[i]? = some sr →
-    getProjSpecsM i projs s = .ok (i', s') → LStep cfg eager env s s' ∧
-      s'.loops.specs[i']? = some { sr with projs := sr.projs ++ projs }
-  | [], i, i', sr, s, s', hs, _, hi, h => by
-    obtain ⟨rfl, rfl⟩ := run_pure.mp h
-    exact ⟨.refl hs, by simpa using hi⟩
-  | (sn, j) :: projs, i, i', sr, s, s', hs, hE, hi, h => by
-    rw [getProjSpecsM, run_get_bind] at h
-    simp only [hi] at h
-    obtain ⟨i₁, s₁, h₁, h⟩ := run_bind.mp h
-    obtain ⟨hst, hi₁⟩ := getProjSpecM_run hs hE hi h₁
-    obtain ⟨hst', hi'⟩ := getProjSpecsM_run projs hst.ok hE hi₁ h
-    exact ⟨hst.trans hst', by simpa [List.append_assoc] using hi'⟩
 
 theorem foldl_app_bvars : ∀ (ps : List Nat) (f : Expr),
     ps.foldl (fun f j => Expr.app f (.mkBvar j)) f = mkAppN f (ps.map Expr.bvar)

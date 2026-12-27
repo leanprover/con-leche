@@ -260,24 +260,47 @@ theorem specAppM_ansIx {c : Name} {us : List Level} {mI rP : Nat} {isK : Bool} {
   refine (getSpecM_ansIx hs).bind fun p s₁ h₁ _ hp => ?_
   exact (getProjSpecsM_ansIx projs h₁ hp).bind fun i s₂ h₂ _ _ => .pure h₂ trivial
 
-theorem foldProjM_ansIx {sn : Name} {j : Nat} {b : Expr} {s : CState} (hs : IxOK s.loops) :
-    AnsIx (foldProjM sn j b) s fun _ _ => True := by
-  unfold foldProjM
+theorem foldProjsM_ansIx {sn : Name} {j : Nat} {ps : List (Name × Nat)} {b : Expr} {s : CState}
+    (hs : IxOK s.loops) : AnsIx (foldProjsM b sn j ps) s fun _ _ => True := by
+  unfold foldProjsM
   obtain ⟨o, s₁, h₁⟩ := specHeadM_ans b s
   obtain ⟨rfl, -⟩ := specHeadM_run h₁
   refine AnsIx.bind (P := fun _ _ => True) ⟨o, _, h₁, hs, Nat.le_refl _, trivial⟩ fun o s₁ h₁ _ _ => ?_
   split
   · dsimp only
     split
-    · exact (getProjSpecM_ansIx h₁).bind fun i s₂ h₂ _ _ => .pure h₂ trivial
+    · refine (getProjSpecM_ansIx h₁).bind fun i s₂ h₂ _ hi => ?_
+      exact (getProjSpecsM_ansIx ps h₂ hi).bind fun i s₃ h₃ _ _ => .pure h₃ trivial
     · exact .pure h₁ trivial
   · exact .pure h₁ trivial
 
-theorem foldHeadM_ansIx {h : Expr} {s : CState} (hs : IxOK s.loops) :
-    AnsIx (foldHeadM h) s fun _ _ => True := by
-  unfold foldHeadM
+theorem resolveProjsM_ansIx {fe : FEnv} {verified : Bool} (e : Expr) (ps : List (Name × Nat)) :
+    ∀ {s : CState}, IxOK s.loops → AnsIx (resolveProjsM fe verified e ps) s fun _ _ => True := by
+  induction e, ps using resolveProjsM.induct fe verified with
+  | case1 sn j b ps ih => intro s hs; rw [resolveProjsM.eq_1]; exact ih hs
+  | case2 e he => intro s hs; rw [resolveProjsM.eq_2 _ _ _ he]; exact .pure hs trivial
+  | case3 e sn j ps he ih =>
+    intro s hs
+    rw [resolveProjsM.eq_3 _ _ _ _ _ _ he]
+    refine (foldProjsM_ansIx hs).bind fun o s₁ h₁ _ _ => ?_
+    split
+    · exact .pure h₁ trivial
+    split
+    · exact ih _ ‹_› h₁
+    · exact .pure h₁ trivial
+
+theorem resolveProjM_ansIx {fe : FEnv} {verified : Bool} {sn : Name} {j : Nat} {b : Expr} {s : CState}
+    (hs : IxOK s.loops) : AnsIx (resolveProjM fe verified sn j b) s fun _ _ => True := by
+  unfold resolveProjM
   split
-  · exact foldProjM_ansIx hs
+  · exact resolveProjsM_ansIx _ _ hs
+  · exact foldProjsM_ansIx hs
+
+theorem resolveHeadM_ansIx {fe : FEnv} {verified : Bool} {h : Expr} {s : CState} (hs : IxOK s.loops) :
+    AnsIx (resolveHeadM fe verified h) s fun _ _ => True := by
+  unfold resolveHeadM
+  split
+  · exact resolveProjM_ansIx hs
   · exact .pure hs trivial
 
 theorem specialise_ansIx (find? : Name → Option ConstantInfo) : ∀ n : Nat,
@@ -307,7 +330,7 @@ theorem specialise_ansIx (find? : Name → Option ConstantInfo) : ∀ n : Nat,
       split
       · exact (ih.2.2 _ _ (by simp at he; omega) hs).bind fun _ _ h _ _ => .pure h trivial
       · refine (ih.1 _ _ (by simp at he; omega) hs).bind fun b s₁ h₁ _ _ => ?_
-        exact (foldProjM_ansIx h₁).bind fun _ _ h _ _ => .pure h trivial
+        exact (foldProjsM_ansIx h₁).bind fun _ _ h _ _ => .pure h trivial
       · exact .pure hs trivial
     refine ⟨fun e s he hs => ?_, hA, hH⟩
     rw [specialiseM.eq_def]

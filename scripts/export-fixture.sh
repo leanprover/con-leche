@@ -15,7 +15,8 @@
 # The toolchain is PINNED where the arena corpus was built — Lean
 # v4.29.1 and `lean4export` at `caccfbe` — so a fixture regenerated
 # here and a corpus fixture differ in their content and in nothing
-# else.  `LEAN4EXPORT_DIR` reuses an existing clone (default
+# else; a source that needs a later one says so in its header, and
+# `TOOLCHAIN` overrides the pin.  `LEAN4EXPORT_DIR` reuses an existing clone (default
 # `_tmp/lean4export`, which the reference checkouts already provide).
 #
 # Sources are `prelude` modules (no imports), so the export is small;
@@ -31,7 +32,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SRC="$ROOT/tests/e2e/src"
 OUT="${OUT_DIR:-$ROOT/tests/e2e}"
-TOOLCHAIN="leanprover/lean4:v4.29.1"
+TOOLCHAIN="${TOOLCHAIN:-leanprover/lean4:v4.29.1}"
 EXPORT_DIR="${LEAN4EXPORT_DIR:-$ROOT/_tmp/lean4export}"
 
 command -v elan >/dev/null || { echo "elan is not on PATH" >&2; exit 2; }

@@ -336,6 +336,64 @@ def reduceProjCoreF (fe : FEnv) (verified : Bool) (sn : Name) (i : Nat) (c : Exp
       | _ => none
     | none => none
 
+/-- The field that the projection `(sn, i)` of the application `e` is, where `e` is a constructor
+application; not of `Nat.succ`, which may stand for a literal (`isOpenCtor`). -/
+def ctorField? (fe : FEnv) (verified : Bool) (sn : Name) (i : Nat) (e : Expr) : Option Expr :=
+  match e with
+  | .app .. => if e.isNatSuccApp then none else reduceProjCoreF fe verified sn i e
+  | _ => none
+
+theorem ctorField?_lt {fe : FEnv} {verified : Bool} {sn : Name} {i : Nat} {e m : Expr}
+    (h : ctorField? fe verified sn i e = some m) : sizeOf m < sizeOf e := by
+  unfold ctorField? at h
+  split at h <;> try contradiction
+  split at h <;> try contradiction
+  simp only [reduceProjCoreF, litProjF?] at h
+  repeat split at h <;> try contradiction
+  obtain rfl := Option.some.inj h
+  rename_i entry _ _ _ _ _ hc _
+  have hl := Nat.add_lt_add_left hc.2.1 entry.numParams
+  rw [← hc.2.2.1] at hl
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hl]
+  exact (Expr.sizeOf_getAppArgsAccC _ [] (List.getElem_mem hl)).resolve_left (by simp)
+
+/-- **The projections `ps` (innermost first) of `e`, where the syntax alone resolves them**: of a
+constructor application the field, of a specialised recursor its projection (`foldProjsM`).  A compiled
+recursive function reaches a recursive call through such a chain, `(R n).1.2` or `⟨R a, R b⟩.1.1`, and
+evaluating what is under a projection would compute all of the pair. -/
+def resolveProjsM (fe : FEnv) (verified : Bool) (e : Expr) (ps : List (Name × Nat)) :
+    CheckCM (Option Expr) :=
+  match e, ps with
+  | .proj sn j b, ps => resolveProjsM fe verified b ((sn, j) :: ps)
+  | e, [] => pure (some e)
+  | e, (sn, j) :: ps => do
+    match ← foldProjsM e sn j ps with
+    | some f => pure (some f)
+    | none =>
+      match _h : ctorField? fe verified sn j e with
+      | some m => resolveProjsM fe verified m ps
+      | none => pure none
+termination_by sizeOf e
+decreasing_by
+  · simp
+    omega
+  · exact ctorField?_lt _h
+
+/-- The projection `(sn, j)` of `b` in `whnf`'s loop, where the syntax alone resolves it
+(`resolveProjsM`).  One projection of a constructor application is left to the evaluation of the scrutinee,
+which finds nothing to do: most scrutinees are of a type class's instance, and the memo knows them. -/
+def resolveProjM (fe : FEnv) (verified : Bool) (sn : Name) (j : Nat) (b : Expr) :
+    CheckCM (Option Expr) :=
+  match b with
+  | .proj .. => resolveProjsM fe verified b [(sn, j)]
+  | b => foldProjsM b sn j []
+
+/-- `resolveProjM` at a spine's head (`none` where it is no projection). -/
+def resolveHeadM (fe : FEnv) (verified : Bool) (h : Expr) : CheckCM (Option Expr) :=
+  match h with
+  | .proj sn j b => resolveProjM fe verified sn j b
+  | _ => pure none
+
 /-- Rebuild loop of `inferLamsI`: fold the stack (innermost binder
 first, `j` its binder level relative to the ambient depth `d`).  The
 intermediate `∀`-node inferences of the chained body are
@@ -1301,7 +1359,7 @@ the rule of the recursor without them (`SpecRec.root`), projected. -/
     | none => do
       let n := sr.k + rl.nfields
       let b ← specRuleRootI fe r depth sr.root root rl 0
-      let body := sr.projs.foldl (fun e (sn, j) => .proj sn j e) (b.lamBody n)
+      let body := projChain sr.projs (b.lamBody n)
       normRuleI fe r depth (i, rl.ctor, ex) (sr.natVar fe rl) n body
   | _, _ => specRuleRootI fe r depth i sr rl ex
 
@@ -1318,7 +1376,7 @@ firing on, the first time as it is stored (`specRuleBodyM`). -/
   else do
     let body ← specRuleBodyM fe sr.root sr rl
     markFiredM sr.root rl.ctor
-    pure (closeLams (sr.k + rl.nfields) (sr.projs.foldl (fun e (sn, j) => .proj sn j e) body))
+    pure (closeLams (sr.k + rl.nfields) (projChain sr.projs body))
 
 /-- **The rule that the major premise `m` fires**, and the arguments of its constructor: the rule
 named by the head of `m`, where `m` has as many arguments as the constructor (`SpecRec.nP`).  The
@@ -1578,12 +1636,29 @@ loop, not a nested call, continues with it. -/
   else pure (.done v)
 termination_by args.size - i
 
+/-- **The answer for the spine `e = h args` that is stuck on its major premise**, the argument `pos`,
+in the normalisation of a body: the premise is stored as it has been reduced (`prepareInLoopI`), not to be
+reduced again in every round.  Its normal form is read from the memo.  Only where every instance
+head-normalises the premise before anything else (`headNormalisedFirst`).
+
+Not where it has come down to a projection, as `Array.toList a` does to `a.1`: that saves the unfolding of
+an accessor, and the memo has the instance of the accessor's application, which the rest of the program
+asks for, but not of the projection.  The value would be evaluated a second time. -/
+@[specialize] def keepMajorI (fe : FEnv) (r : CoreFnsC) (depth : Nat) (isK : Bool)
+    (rules : List RecRule) (pos : Nat) (h : Expr) (args : Array Expr) (e : Expr) : CheckCM Expr := do
+  let major := spineArg args pos
+  if pos < args.size && isOpen major && !isK && !(ctorViewC fe major).isCtor && headNormalisedFirst fe rules then
+    let w ← r.whnfIn depth major
+    pure (if w matches .proj .. then e else mkAppRange h (args.set! pos w) 0 args.size)
+  else pure e
+
 /-- A spine `e` whose head `h` is its own head normal form and not a
 lambda (official `whnf_core`'s `f == f0` arm,
 `src/kernel/type_checker.cpp:525-536`): the ι step, tried once, at the
 one prefix where it can fire (a stored recursor at its own number of
 levels: the prefix of `mI + 1` arguments), on the spine's argument array,
-and otherwise the input itself, with nothing rebuilt.  The recursor's
+and otherwise the input itself, with nothing rebuilt but for the major
+premise in a loop's rule (`keepMajorI`).  The recursor's
 record is looked up here, once, and handed to the ι step. -/
 @[specialize] def whnfStuckI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (depth : Nat)
     (at' : CoreAt) (h e : Expr) :
@@ -1601,23 +1676,32 @@ record is looked up here, once, and handed to the ι step. -/
         | none =>
         match ← iotaAtI mode fe r at' depth c us cv mI rP isK rules e args with
         | some e'' => pure (.cont (mkAppRange e'' args (mI + 1) args.size))
-        | none => pure (.done e)
+        | none =>
+          -- in a loop's rule, a recursor that will be specialised
+          if at'.inLoops && isOpen e && specialisable fe.find? cv us mI rP isK rules then do
+            pure (.done (← keepMajorI fe r depth isK rules mI h args e))
+          else pure (.done e)
       else pure (.done e)
     | _ => pure (.done e)
-  | .fvar .. => do
-    match ← (if at'.inLoops then specStepI mode fe r depth e else pure none) with
+  | .fvar .. =>
+    if !at'.inLoops then pure (.done e) else do
+    match ← specStepI mode fe r depth e with
     | some e'' => pure (.cont e'')
-    | none => pure (.done e)
+    | none =>
+      match ← specHeadM e with
+      | some (_, sr) => do
+        pure (.done (← keepMajorI fe r depth sr.isK sr.rules sr.majorPos h (getAppArgsArr e) e))
+      | none => pure (.done e)
   | _ => pure (.done e)
 
-/-- **The projection inside `whnf`'s loop**, once a recursor is specialised: folded into the loop
-(`foldProjM`), or fired on the loop's answer for the scrutinee.  Not on `Nat.succ` of a term with a
+/-- **The projection inside `whnf`'s loop**, once a recursor is specialised: resolved
+(`resolveProjM`), or fired on the loop's answer for the scrutinee.  Not on `Nat.succ` of a term with a
 variable, which is no answer (`openMajorView`).  In the normalisation of a loop's rule a stuck one
 keeps the normalised scrutinee: the recursor it is stuck on is specialised. -/
 @[specialize] def projInLoopI (mode : CheckMode) (fe : FEnv) (r : CoreFnsC) (depth : Nat)
     (sn : Name) (i : Nat) (pe : Expr) :
     CheckCM WhnfStep := do
-  match ← foldProjM sn i pe with
+  match ← resolveProjM fe mode.verifiedChecks sn i pe with
   | some f => pure (.cont f)
   | none =>
     let c ← r.whnfIn depth pe
@@ -1654,9 +1738,9 @@ once per step for its memo policy as well. -/
         -- lambda binders into one substitution.
         let args ← pure (getAppArgsArr e)
         if ← isHotM at' then
-          -- a projection head that folds into its loop keeps its spine:
-          -- the loop's firing sees all its arguments
-          match ← foldHeadM h with
+          -- a projection head that is resolved keeps its spine: a
+          -- loop's firing sees all its arguments
+          match ← resolveHeadM fe mode.verifiedChecks h with
           | some f => pure (.cont (mkAppRange f args 0 args.size))
           | none => do
             let v ← r.whnfCore at' depth h
@@ -1679,9 +1763,9 @@ once per step for its memo policy as well. -/
         | none => pure (.done e)
     | .letE _ v b => do
       -- Task #342 S0: ζ, Lean's way (lets are stored as Lean stores
-      -- them); a value with loose bound variables is not copied to its
-      -- occurrences, each time lifted
-      if ← (if isOpen v then isHotM at' else pure false) then pure (.done e)
+      -- them); in a loop's rule the value can have loose bound variables
+      if ← (if isOpen v then isHotM at' else pure false) then
+        pure (.cont (Expr.instantiateLiftC b [v]))
       else do
         let e' ← inst1M b v
         pure (.cont e')
@@ -2534,7 +2618,7 @@ theorem whnfAppI.record_monotone {γ : Sort u} [PartialOrder γ] (mode : CheckMo
     monotone (fun x => whnfAppI mode fe (r x) depth at' opn v args i) :=
   record_monotone_aux mode fe r hr depth at' opn args _ i v (Nat.le_refl _)
 
-attribute [record_monotone] whnfStuckI projInLoopI whnfCoreStepI
+attribute [record_monotone] keepMajorI whnfStuckI projInLoopI whnfCoreStepI
 
 /-! The loops are least fixed points themselves, so their monotonicity in the record is a
 fixpoint induction. -/

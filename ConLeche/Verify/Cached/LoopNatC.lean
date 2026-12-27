@@ -80,7 +80,7 @@ theorem LitArg.whnf (hE : LoopEnv env) {w : Expr} (h : LitArg w) :
     rw [whnf_unfold]; unfold whnfBody whnfStep; rw [whnfCore_def, whnfCore_unfold]; rfl
   · obtain ⟨cv, nP, nF, T, hz⟩ := hE.zero
     exact ⟨whnf_ctor hE (isCtorApp_iff.mpr ⟨_, _, _, _, _, _, rfl, hz⟩) rfl,
-      goodAnswer_ctor rfl hz (.inl rfl)⟩
+      goodAnswer_ctor rfl hz⟩
 
 /-- An argument that the loop answers with a literal is one at every instance. -/
 theorem LitArg.inst (hE : LoopEnv env) {nv : Option Nat} {T w : Expr} (h : LitArg w)

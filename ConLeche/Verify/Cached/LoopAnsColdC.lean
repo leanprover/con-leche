@@ -39,7 +39,7 @@ inductive WhnfHalts (cfg : CoreConfig) (G : CoreFns) (env : Env) (d : Nat) : Exp
       (h₂ : reduceNat cfg G env d e₁ = .ok o)
       (h₃ : ∀ e₂, whnfNext env e₁ o = some e₂ → WhnfHalts cfg G env d e₂) : WhnfHalts cfg G env d e
 
-theorem Ctx.leaf (C : Ctx lim eager env G r₀) (hE : LoopEnv env) {M : Expr} (hM : Leaf env M) :
+theorem Ctx.leaf (C : Ctx lim eager env G r₀) (hE : LoopEnv env) {M : Expr} (hM : ToLeaf (.verified lim) eager env d M) :
     WAns lim eager env r₀ d M := good_of_stops C (hM.stops hE) M (.refl _)
 
 /-! ## The ι steps of a run -/
@@ -81,7 +81,7 @@ theorem whnfAppW_iota {cfg : CoreConfig} : ∀ {xs : List Expr} {v : Expr} {st :
 /-- The specification's run over the spine `v xs` covers the redexes longer than `v`. -/
 theorem iotaAt_of_run {v : Expr} {xs args : List Expr} {st : WhnfStep}
     (h : whnfAppW (.verified lim) G env d v xs = .ok st) :
-    IotaAt lim env G d v.getAppArgs.length (v.getAppArgs.length + xs.length) (mkAppN (mkAppN v xs) args) := by
+    IotaAt lim eager env G False d v.getAppArgs.length (v.getAppArgs.length + xs.length) (mkAppN (mkAppN v xs) args) := by
   intro t rest c us cv mI rP isK rules hz hf hc hl hn hm
   have h₁ := congrArg getAppFn hz
   have h₂ := congrArg getAppArgs hz
@@ -101,7 +101,7 @@ theorem iotaAt_of_run {v : Expr} {xs args : List Expr} {st : WhnfStep}
     rw [List.length_take, List.length_nil] at this
     omega
   rw [ht] at hl ⊢
-  exact whnfAppW_iota h _ (xs.drop _) (List.take_append_drop ..) hne h₁ hc hl
+  exact .inl <| whnfAppW_iota h _ (xs.drop _) (List.take_append_drop ..) hne h₁ hc hl
 
 /-! ## `whnfCore` -/
 
@@ -134,7 +134,8 @@ theorem Cold.H (h : Cold lim eager env r₀ d s e args) :
   fun z' h' => h.good z' h'.prog.reach.meets
 
 theorem Cold.leaf (C : Ctx lim eager env G r₀) (z : Expr) :
-    LoopEnv env → ¬ Leaf env z → ∀ M, Leaf env M → WAns lim eager env r₀ d M := fun hE _ _ hM => C.leaf hE hM
+    LoopEnv env → ¬ ToLeaf (.verified lim) eager env d z → ∀ M, ToLeaf (.verified lim) eager env d M →
+      WAns lim eager env r₀ d M := fun hE _ _ hM => C.leaf hE hM
 
 /-- **One step answers** where the plain loop's does. -/
 theorem coldStep_ans (C : Ctx lim eager env G r₀) (hgood : GoodRec G) (hc : Cold lim eager env r₀ d s e args)
@@ -156,11 +157,11 @@ theorem coldStep_ans (C : Ctx lim eager env G r₀) (hgood : GoodRec G) (hc : Co
       have hself := hgood.stuckHead (c := false) (d := d) (h := (Expr.app g a).getAppFn) hst
       rw [hself] at hv₀
       cases hv₀
-      refine whnfStuck_ans C (n := 0) (m := (Expr.app g a).getAppArgs.length) ?_ rfl (Nat.le_refl _)
+      refine whnfStuck_ans C (n := 0) (m := (Expr.app g a).getAppArgs.length) False.elim ?_ rfl (Nat.le_refl _)
         (fun h => absurd h hc.cold) hc.H (Cold.leaf C _) hc.ok hc.inLoop hc.ltm hc.inst
       have hz : (Expr.app g a).getAppFn.getAppArgs = [] := by
         cases hf : (Expr.app g a).getAppFn <;> first | rfl | (rw [hf] at hst; exact nomatch hst)
-      have := iotaAt_of_run (args := args) hW
+      have := iotaAt_of_run (eager := eager) (args := args) hW
       rwa [hz, List.length_nil, Nat.zero_add, mkAppN_getApp] at this
     refine Ans.step (x := pure _) rfl (Ans.step (isHotM_loops_eq s) ?_)
     rw [ite_eq_right (by rw [hf]; decide)]
@@ -198,7 +199,7 @@ theorem coldStep_ans (C : Ctx lim eager env G r₀) (hgood : GoodRec G) (hc : Co
         rw [hz₁.eq_closed hcl, unspec_cold hot]
       refine whnfApp_ans C (n := v₀.getAppArgs.length) (m := v₀.getAppArgs.length + A.toList.length)
         (by rw [hzeq]; exact iotaAt_of_run hW) (fun z' h => hc.good z' (hm.meets.trans h.prog.reach.meets))
-        (Cold.leaf C _) _ 0 v₀ rfl hr.step.ok (by rw [List.drop_zero]; exact hin) hr.memo.val
+        (Cold.leaf C _) _ 0 v₀ rfl hr.step.ok False.elim (by rw [List.drop_zero]; exact hin) hr.memo.val
         (by rw [List.drop_zero]; exact hlv) (by unfold Inst; rw [List.drop_zero]; exact hz₁) (Nat.le_refl _)
         (by simp)
   | proj sn i pe =>

@@ -28,6 +28,7 @@ import ConLecheTests.ExprHashTests
 import ConLecheTests.IotaEqTests
 import ConLecheTests.IsModelTests
 import ConLecheTests.LevelTests
+import ConLecheTests.LoopRulesTests
 import ConLecheTests.PureCheckTests
 /- The suite's `#guard`s are EVALUATED, so every constant they name must be
 reachable from meta code too; a module needed at both levels is imported

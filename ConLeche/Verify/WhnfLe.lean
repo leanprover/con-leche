@@ -34,20 +34,9 @@ variable {cfg : CoreConfig} {eager : Bool} {env : Env} {d : Nat}
 
 open Expr
 
-/-- A literal or a truth value, applied to arguments: no well-typed term, and what an operation on
-literals reduces to where its application to further arguments does not (`WhnfLe.litOp`). -/
-@[expose] def appliedLit (v : Expr) : Bool :=
-  !v.getAppArgs.isEmpty &&
-  match v.getAppFn with
-  | .lit _ => true
-  | .const c _ => c == boolTrueName || c == boolFalseName
-  | _ => false
-
 /-- An answer of `whnf` that is not stuck: a sort, a `∀`, a λ, a literal, or a variable, a
-constructor, a type former, an axiom, a theorem at the head of a spine; but not a literal or a truth
-value that is applied (`appliedLit`). -/
+constructor, a type former, an axiom, a theorem at the head of a spine. -/
 @[expose] def goodAnswer (env : Env) (v : Expr) : Bool :=
-  !appliedLit v &&
   match v.getAppFn with
   | .sort _ | .forallE .. | .lam .. | .lit _ | .fvar .. => true
   | .const c _ =>
@@ -331,15 +320,15 @@ theorem peelPis_not_forallE {ty : Expr} {k : Nat} (h : ty.isForallE = false) :
   cases ty <;> first | rfl | exact nomatch h
 
 /-- What a projection reduces is a good answer. -/
-theorem reduceProjCore_good (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env) {sn : Name} {i : Nat} {c m : Expr}
+theorem reduceProjCore_good (hμ : cfg.mode.verifiedChecks = true) {sn : Name} {i : Nat} {c m : Expr}
     (h : reduceProjCore cfg env sn i c = some m) : goodAnswer env c = true := by
   unfold reduceProjCore at h
   split at h
   · rename_i hl
     unfold litProj? at hl
     split at hl
-    · simp [goodAnswer, appliedLit, getAppFn, getAppArgs]
-    · simp [goodAnswer, appliedLit, getAppFn, getAppArgs]
+    · simp [goodAnswer, getAppFn]
+    · simp [goodAnswer, getAppFn]
     · exact nomatch hl
   · split at h
     · split at h
@@ -351,27 +340,10 @@ theorem reduceProjCore_good (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv
             rw [projCertAt, ite_eq_left hμ, projCert] at hc
             split at hc
             · rename_i cv nP nF T hk
-              have hb : appliedLit c = false := by
-                unfold appliedLit
-                rw [hf]
-                cases ha : c.getAppArgs with
-                | nil => rfl
-                | cons a as =>
-                  simp only [List.isEmpty_cons, Bool.not_false, Bool.true_and, Bool.or_eq_false_iff,
-                    beq_eq_false_iff_ne, ne_eq]
-                  have key : ∀ b ∈ [boolTrueName, boolFalseName], ¬ k = b := by
-                    rintro b hb rfl
-                    obtain ⟨cv', _, _, _, h₁, h₂⟩ := hE.bools _ hb _ hk
-                    injection h₁ with h₁
-                    subst h₁
-                    rw [ha] at hc
-                    rw [teleArityOk, List.length_cons, peelPis_not_forallE h₂] at hc
-                    exact nomatch hc
-                  exact ⟨key _ (by simp), key _ (by simp)⟩
               unfold goodAnswer
-              rw [hb, hf]
+              rw [hf]
               dsimp only
-              rw [hk]; rfl
+              rw [hk]
             · exact nomatch hc
           · exact nomatch h
         · exact nomatch h
@@ -379,7 +351,7 @@ theorem reduceProjCore_good (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv
     · exact nomatch h
 
 /-- **A projection's scrutinee**: where the scrutinee reduces as `q`, the projection does. -/
-theorem WhnfLe.projArg (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env) {t q : Expr}
+theorem WhnfLe.projArg (hμ : cfg.mode.verifiedChecks = true) {t q : Expr}
     (h : WhnfLe₀ cfg eager env d t q) (sn : Name) (i : Nat) :
     WhnfLe cfg eager env d (.proj sn i t) (.proj sn i q) := fun args v hv hg => by
   have key : ∀ e, whnfCore cfg eager env d (.proj sn i e) = whnf cfg eager env d e >>= fun c =>
@@ -393,7 +365,7 @@ theorem WhnfLe.projArg (hμ : cfg.mode.verifiedChecks = true) (hE : LoopEnv env)
   obtain ⟨c, hc, hp⟩ := exceptBind_ok hp
   cases hr : reduceProjCore cfg env sn i c with
   | some m =>
-    have ht := h c hc (reduceProjCore_good hμ hE hr)
+    have ht := h c hc (reduceProjCore_good hμ hr)
     rw [whnf_of_core_eq (whnfCore_mkAppN (g := .proj sn i q) _ args), hv]
     rw [key, key, hc, ht, ok_bind, ok_bind, hr]
   | none =>
@@ -587,5 +559,217 @@ theorem whnfCore_iota {e red : Expr} {c : Name} {us : List Level} {cv : Constant
       appStep_ne_lam (fun ty b h => by rw [h] at hf; exact nomatch hf), h, ok_bind]
     rfl
   | _ => simp [getAppArgs] at hlen
+
+/-! ## A major premise in place
+
+The normalisation of a loop's rule keeps the major premise that a recursor is stuck on as it has reduced
+it.  Where the recursor head-normalises its major premises first, that changes no answer. -/
+
+/-- **An argument of `f` is a major premise that is head-normalised first**, of a recursor whose rules
+fire without a certificate. -/
+@[expose] def MajorAt (env : Env) (f : Expr) : Prop :=
+  ∃ c us cv mI rP rules, f.getAppFn = .const c us ∧
+    env.find? c = some (.recInfo cv mI rP false rules) ∧ f.getAppArgs.length = mI ∧
+    us.length = cv.levelParams.length ∧ (Expr.peelPis (mI + 1) cv.type).isSome = true ∧ rP ≤ mI ∧
+    majorFirst env rules = true ∧
+    ∀ rl ∈ rules, ∃ cvj nP nF T, env.find? rl.ctor = some (.ctorInfo cvj nP nF T) ∧
+      iotaNoCert env.find? false T (recFireLevelCount rl cvj.levelParams) = true
+
+/-- What preparing such a major premise answers, and from what. -/
+theorem prepareMajor_first_inv {r : CoreFns} {n : Name} {rules : List RecRule} {M m : Expr}
+    (h : prepareMajor cfg r env d n false rules M = .ok m) (hf : majorFirst env rules = true) :
+    (isCtorApp env M = true ∧ M.isNatSuccApp = false ∧ m = M) ∨
+      ∃ x, r.whnf d M = .ok x ∧ natMajorToCtor cfg env x = .ok m := by
+  unfold prepareMajor at h
+  rw [ite_eq_right (by decide)] at h
+  obtain ⟨E, h₁, h⟩ := exceptBind_ok h
+  rw [majorToCtor_first hf] at h₁
+  cases h₁
+  by_cases hl : isCtorApp env M = true ∧ M.isNatSuccApp = false
+  · rw [ite_eq_left (by simpa using hl)] at h
+    cases h
+    exact .inl ⟨hl.1, hl.2, rfl⟩
+  right
+  rw [ite_eq_right (by simpa using hl)] at h
+  obtain ⟨b, h₂, h⟩ := exceptBind_ok h
+  have hp : majorIsProof r env d rules M = .ok false := by
+    unfold majorIsProof
+    unfold majorFirst at hf
+    simp only [Bool.and_eq_true] at hf
+    rw [ite_eq_left hf.1]; rfl
+  rw [hp] at h₂
+  cases h₂
+  rw [ite_eq_right (by decide)] at h
+  obtain ⟨x, hx, h⟩ := exceptBind_ok h
+  obtain ⟨y, hy, h⟩ := exceptBind_ok h
+  rw [majorToCtor_first hf] at h
+  cases h
+  exact ⟨x, hx, hy⟩
+
+/-- The ι step reads such a major premise through its preparation alone. -/
+theorem iotaRec_congr_major {f : Expr} (hf : MajorAt env f) (r : CoreFns) (d : Nat) :
+    ∃ n rules, majorFirst env rules = true ∧
+      (∀ M M', prepareMajor cfg r env d n false rules M = prepareMajor cfg r env d n false rules M' →
+        iotaRec cfg r env d (.app f M) = iotaRec cfg r env d (.app f M')) ∧
+      ∀ M o, iotaRec cfg r env d (.app f M) = .ok o →
+        ∃ m, prepareMajor cfg r env d n false rules M = .ok m ∧ (o ≠ none → isCtorApp env m = true) := by
+  obtain ⟨c, us, cv, mI, rP, rules, hfn, hc, hl, hus, hpi, hrP, hm, hno⟩ := hf
+  have hmaj : ∀ M, (f.getAppArgs ++ [M]).getD mI (.bvar 0) = M := fun M => by
+    rw [List.getD_eq_getElem?_getD, List.getElem?_append_right (by omega), hl]; simp
+  have ht : ∀ M n, n ≤ mI → (f.getAppArgs ++ [M]).take n = f.getAppArgs.take n := fun M n hn =>
+    List.take_append_of_le_length (by omega)
+  refine ⟨c, rules, hm, fun M M' h => ?_, fun M o h => ?_⟩
+  · unfold iotaRec
+    simp only [getAppFn, getAppArgs, hfn, hc, hmaj, h, List.length_append, List.length_singleton,
+      ht M rP hrP, ht M' rP hrP]
+    split
+    rotate_left
+    · rfl
+    congr 1; funext m
+    split
+    rotate_left
+    · rfl
+    split
+    rotate_left
+    · rfl
+    rename_i cj _ _ _ cvj nP _ T hcj
+    split
+    rotate_left
+    · rfl
+    rename_i rl hrl
+    split
+    rotate_left
+    · rfl
+    -- no certificate, so the comparands are not read
+    obtain ⟨_, _, _, _, hk, hnc⟩ := hno rl (List.mem_of_find?_eq_some hrl)
+    have hcj' : rl.ctor = cj := by simpa using List.find?_some hrl
+    rw [hcj', hcj] at hk
+    cases hk
+    have hcase : ∀ as, iotaCaseAt r.whnf env.find? false T (recFireComparands rl nP cv.levelParams us
+        cvj.levelParams as rP).1 = .ok false := fun as => by
+      unfold iotaCaseAt
+      rw [recFireComparands_fst_length, ite_eq_left hnc]; rfl
+    rw [hcase, hcase]
+    rfl
+  · unfold iotaRec at h
+    simp only [getAppFn, getAppArgs, hfn, hc, hmaj] at h
+    rw [ite_eq_left ⟨by simp [hl], hus, hpi⟩] at h
+    obtain ⟨m, hp, h⟩ := exceptBind_ok h
+    refine ⟨m, hp, fun ho => ?_⟩
+    unfold isCtorApp
+    split at h
+    · rename_i hf'
+      rw [hf']; dsimp only
+      split at h
+      · rename_i hk; rw [hk]
+      · cases h; exact absurd rfl ho
+    · cases h; exact absurd rfl ho
+
+/-- **The ι step answers alike** where the major premise reduces as another. -/
+theorem iotaRec_major (hE : LoopEnv env) {f pe pe' v : Expr} (hf : MajorAt env f)
+    (h : WhnfLe₀ cfg eager env d pe pe')
+    (hi : iotaRec cfg (pureFns cfg eager env) env d (.app f pe') = .ok (some v)) :
+    iotaRec cfg (pureFns cfg eager env) env d (.app f pe) = .ok (some v) := by
+  obtain ⟨n, rules, hm, hcongr, hctor⟩ := iotaRec_congr_major (cfg := cfg) hf (pureFns cfg eager env) d
+  obtain ⟨m, hp, hc⟩ := hctor _ _ hi
+  replace hc := hc (by simp)
+  suffices hx : ∃ x, whnf cfg eager env d pe' = .ok x ∧ natMajorToCtor cfg env x = .ok m by
+    obtain ⟨x, hx, hy⟩ := hx
+    obtain rfl := natMajorToCtor_ok hy
+    have hg : goodAnswer env x = true := by
+      by_cases hl : ∃ k, x = .lit (.natVal k)
+      · obtain ⟨k, rfl⟩ := hl; rfl
+      · have hxm : litToCtorIfNat env x = x := by
+          unfold litToCtorIfNat; split
+          · exact absurd ⟨_, rfl⟩ hl
+          · rfl
+        rw [hxm] at hc
+        unfold isCtorApp at hc
+        unfold goodAnswer
+        split at hc
+        · rename_i hf'; rw [hf']; dsimp only
+          split at hc
+          · rename_i hk; rw [hk]
+          · exact nomatch hc
+        · exact nomatch hc
+    rw [hcongr pe pe' ((prepareMajor_first hE hm (h x hx hg) hc hy).trans hp.symm)]; exact hi
+  rcases prepareMajor_first_inv hp hm with ⟨h₁, h₂, rfl⟩ | hx
+  · refine ⟨_, whnf_ctor hE h₁ h₂, natMajorToCtor_other _ fun n hn => ?_⟩
+    rw [hn] at h₁; exact nomatch h₁
+  · exact hx
+
+theorem MajorAt.noLam {f : Expr} (hf : MajorAt env f) : ∀ ty b, f ≠ .lam ty b := by
+  obtain ⟨c, us, _, _, _, _, hfn, _⟩ := hf
+  rintro ty b rfl; exact nomatch hfn
+
+/-- `whnfCore` at such a major premise: the ι step, or nothing. -/
+theorem whnfCore_majorAt {f : Expr} (hf : MajorAt env f) (M : Expr) :
+    whnfCore cfg eager env d (.app f M) =
+      iotaRec cfg (pureFns cfg eager env) env d (.app f M) >>= fun
+        | some v => whnfCore cfg eager env d v
+        | none => pure (.app f M) := by
+  have hl := hf.noLam
+  obtain ⟨c, us, cv, mI, rP, rules, hfn, hc, hlen, _⟩ := hf
+  have hcore : whnfCore cfg eager env d f = .ok f := by
+    have := whnfCore_spine (cfg := cfg) (eager := eager) (env := env) (d := d) (c := false)
+      (v := .const c us) (by rw [whnfCore_unfold]; rfl) (fun _ _ h => nomatch h) f.getAppArgs
+      (fun as _ hp => iotaRec_none fun c' us' cv' mI' rP' isK' rules' hf' hc' => by
+        rw [getAppFn_mkAppN] at hf'
+        injection hf' with h₁ _
+        rw [← h₁, hc] at hc'
+        injection Option.some.inj hc' with _ h₂
+        rw [getAppArgs_mkAppN]
+        have := hp.length_le
+        simp only [getAppArgs, List.nil_append]
+        omega)
+    rwa [← hfn, mkAppN_getApp] at this
+  rw [whnfCore_unfold, whnfCoreBody_app, whnfCore_def, hcore, ok_bind, appStep_ne_lam hl]
+  rfl
+
+/-- **A major premise in place**: where it reduces as another, the recursor's application does. -/
+theorem WhnfLe.majorArg (hE : LoopEnv env) {f pe pe' : Expr} (hf : MajorAt env f)
+    (h : WhnfLe₀ cfg eager env d pe pe') : WhnfLe cfg eager env d (.app f pe) (.app f pe') :=
+  fun args v hv hg => by
+  obtain ⟨w, hw⟩ := whnfCore_ok_of_whnf hv
+  obtain ⟨p, hp⟩ := whnfCore_ok_of_mkAppN hw
+  have hp' := hp
+  rw [whnfCore_majorAt hf] at hp
+  obtain ⟨o, ho, hp⟩ := exceptBind_ok hp
+  cases o with
+  | some r =>
+    refine WhnfLe.of_core_eq ?_ args v hv hg
+    rw [whnfCore_majorAt hf, whnfCore_majorAt hf, ho, iotaRec_major hE hf h ho]
+    rfl
+  | none =>
+    -- the recursor is stuck, and so is the answer
+    exfalso
+    cases hp
+    obtain ⟨c, us, cv, mI, rP, rules, hfn, hc, hlen, _⟩ := hf
+    have hfn' : ∀ as, (mkAppN (.app f pe') as).getAppFn = .const c us := fun as => by
+      rw [getAppFn_mkAppN]; exact hfn
+    have hcore := whnfCore_spine (cfg := cfg) (eager := eager) (env := env) hp'
+      (fun _ _ h => nomatch h) args (fun as has _ => iotaRec_none fun c' us' cv' mI' _ _ _ hf' hc' => by
+        rw [hfn'] at hf'
+        injection hf' with h₁ _
+        rw [← h₁, hc] at hc'
+        injection Option.some.inj hc' with _ h₂
+        rw [getAppArgs_mkAppN, getAppArgs, List.length_append, List.length_append]
+        have := List.length_pos_iff.mpr has
+        simp only [List.length_singleton]
+        omega)
+    have hno : c ∉ litOpNames ∧ c ≠ natSuccName := by
+      refine ⟨fun hm => ?_, ?_⟩
+      · obtain ⟨_, _, _, h⟩ := hE.ops c hm _ hc; exact nomatch h
+      · rintro rfl
+        obtain ⟨_, _, _, _, h⟩ := hE.succ _ hc; exact nomatch h
+    rw [whnf_eq_bind, hcore, ok_bind, reduceNat_none_of_head (fun c' us' hf' => by
+      rw [hfn'] at hf'; injection hf' with h₁ _; exact h₁ ▸ hno), ok_bind] at hv
+    have hu : unfoldDefinition env (mkAppN (.app f pe') args) = none := by
+      unfold unfoldDefinition; rw [hfn']; simp only [hc]
+    rw [hu] at hv
+    cases hv
+    unfold goodAnswer at hg
+    rw [hfn'] at hg
+    simp [hc] at hg
 
 end ConLeche
