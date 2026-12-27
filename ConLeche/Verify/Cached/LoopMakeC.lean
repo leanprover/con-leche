@@ -95,8 +95,9 @@ theorem inBodyM_run {α : Type} {v : Option Nat} {x : CheckCM α} {r : α} {s s'
     have hle' : SpecsLe s.loops.specs s₂.loops.specs := by rw [← hs₁] at hle; exact hle
     exact hs₂.setLoops { hl₂ with
       openCoreC := fun k v h => (hl.openCoreC k v h).grow hle'
-      openWhnfC := fun k v h => ⟨(hl.openWhnfC k v h).1.grow hle', fun ho =>
-        ((hl.openWhnfC k v h).2 ho).grow hle' (hl.openWhnfC k v h).1.val⟩ }
+      openWhnfC := fun k v h => ⟨(hl.openWhnfC k v h).1.grow hle',
+        fun hm => (hl.openWhnfC k v h).2.1 (hm.of_grow hle' (hl.openWhnfC k v h).1.val), fun ho =>
+        ((hl.openWhnfC k v h).2.2 ho).grow hle' (hl.openWhnfC k v h).1.val⟩ }
   · rw [← hs₁] at hle; exact hle
 
 /-- **A run of the plain core from the loop**, on the loops' own tables: it may specialise more

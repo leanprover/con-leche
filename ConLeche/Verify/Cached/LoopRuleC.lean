@@ -598,7 +598,7 @@ theorem loopRule_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager e
       -- its head normal form
       simp only [hx] at h
       obtain ⟨w, s₁, h₁, h₀⟩ := run_bind.mp h
-      obtain ⟨hwr, hfin⟩ := il.inn hs hh he h₁
+      obtain ⟨hwr, hfin, -⟩ := il.inn hs hh he h₁
       obtain ⟨u, s₂, h₂, h₃⟩ := run_bind.mp h₀
       obtain ⟨hs₂, hnw⟩ := run_spec (refuseBigMajorM_spec (cfg := .verified lim) (eager := eager)
         (env := env) hwr.step.ok w False.elim) h₂

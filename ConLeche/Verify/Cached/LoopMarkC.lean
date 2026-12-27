@@ -65,6 +65,7 @@ theorem getMarkM_run {body : Expr} {k i : Nat} {s s' : CState} (hs : CSOK cfg ea
     (hb : Markable env body) (hok : SpecOK s.loops.specs body 0)
     (hbd : (unspec s.loops.specs body).looseBVarsBounded k = true)
     (hfull : ∀ j < k, (unspec s.loops.specs body).hasLooseBVar j = true)
+    (h0 : k = 0 → ∃ ty b, body = .lam ty b)
     (h : getMarkM body k s = .ok (i, s')) :
     LStep cfg eager env s s' ∧ ∃ sr, s'.loops.specs[i]? = some sr ∧ sr.mark = some body ∧ sr.k = k := by
   unfold getMarkM at h
@@ -88,7 +89,7 @@ theorem getMarkM_run {body : Expr} {k i : Nat} {s s' : CState} (hs : CSOK cfg ea
     have hL := hs₁.loops.push hE (sr := sr) (fun h => nomatch h) fun b h => by
       obtain rfl := Option.some.inj h
       exact ⟨rfl, hok.grow hSle, (unspec_grow hSle hok).symm, by rw [unspec_grow hSle hok]; exact hbd,
-        by rw [unspec_grow hSle hok]; exact hfull, hb.noSpec, hb.noVar, hb.noCtor⟩
+        by rw [unspec_grow hSle hok]; exact hfull, hb.noSpec, hb.noVar, hb.noCtor, h0⟩
     refine ⟨⟨hs₁.setLoops { hL with markIx := fun b k' i hi => ?_ }, hSle, fun _ => rfl⟩, sr, hget, rfl, rfl⟩
     have hi' : (s.loops.markIx.insert (body, k) S.size)[(b, k')]? = some i := hi
     rw [Std.HashMap.getElem?_insert] at hi'
@@ -111,7 +112,8 @@ theorem MarkWF.need {sr : SpecRec} {body : Expr} (h : MarkWF env S sr body) : sr
 
 /-- **The marker of `e` stands for `e`.** -/
 theorem markM_run {e r : Expr} {s s' : CState} (hs : CSOK cfg eager env s) (hE : LoopEnv env)
-    (hm : Markable env e) (he : SpecOK s.loops.specs e 0) (h : markM e s = .ok (r, s')) :
+    (hm : Markable env e) (he : SpecOK s.loops.specs e 0)
+    (hc : isOpen e = false → ∃ ty b, e = .lam ty b) (h : markM e s = .ok (r, s')) :
     LStep cfg eager env s s' ∧ SameAs s s' e r := by
   obtain ⟨hps, hpre'⟩ := abstractVars_spec #[e]
   obtain ⟨hok, hbd, hback, hfull⟩ := abstract_facts hs.loops (pre := [e]) (by simpa using he)
@@ -123,8 +125,16 @@ theorem markM_run {e r : Expr} {s s' : CState} (hs : CSOK cfg eager env s) (hE :
   simp only [List.map_cons, List.map_nil, List.mem_singleton, forall_eq] at hok hbd hback hfull
   obtain ⟨i, s₁, h₁, h⟩ := run_bind.mp h
   obtain ⟨rfl, rfl⟩ := run_pure.mp h
+  have h0 : (prefixBVars [e]).length = 0 → ∃ ty b, e.instantiateLift (renumber (prefixBVars [e])) = .lam ty b := by
+    intro h0
+    have hcl : isOpen e = false := isOpen_false.mpr (bounded_of_loose fun j hj => by
+      have := (prefixBVars_spec [e]).2.1 e (by simp) j hj
+      rw [List.eq_nil_of_length_eq_zero h0] at this
+      exact absurd this List.not_mem_nil)
+    obtain ⟨ty, b, rfl⟩ := hc hcl
+    exact ⟨_, _, rfl⟩
   obtain ⟨hst, sr, hi, hmk, hk⟩ := getMarkM_run hs hE (hm.instantiateLift _ 0) hok hbd
-    (fun j hj => by simpa using hfull j hj) h₁
+    (fun j hj => by simpa using hfull j hj) h0 h₁
   have hw := hst.ok.loops.marks i sr _ hi hmk
   rw [foldl_app_bvars]
   have hl : (List.map Expr.bvar (prefixBVars [e])).length = sr.k := by rw [List.length_map]; exact hk.symm
@@ -288,11 +298,13 @@ theorem markArg_run (hE : LoopEnv env) : ∀ n : Nat,
       rw [markArgM.eq_def] at h
       split at h
       · exact same h
+      rename_i hop
+      have hop : isOpen e = false → ∃ ty b, e = .lam ty b := fun h => by rw [h] at hop; exact absurd rfl hop
       cases e with
       | lam t b =>
         dsimp only at h
         split at h
-        · exact markM_run hs hE (markable_head rfl fun _ _ h => nomatch h) he h
+        · exact markM_run hs hE (markable_head rfl fun _ _ h => nomatch h) he hop h
         · exact same h
       | app f a =>
         simp only [Expr.app.sizeOf_spec] at hsz
@@ -301,15 +313,15 @@ theorem markArg_run (hE : LoopEnv env) : ∀ n : Nat,
         split at h
         · obtain ⟨h₁, h₂⟩ := app (by omega) hs he h; exact ⟨h₁, h₂.same⟩
         · rename_i hk
-          exact markM_run hs hE (markable_of_not_keeps (by rw [keepsHead_head]; simpa using hk)) he h
+          exact markM_run hs hE (markable_of_not_keeps (by rw [keepsHead_head]; simpa using hk)) he hop h
       | proj sn j b =>
         simp only [Expr.proj.sizeOf_spec] at hsz
         dsimp only at h
         split at h
         · obtain ⟨h₁, h₂⟩ := proj (by omega) hs he h; exact ⟨h₁, h₂.same⟩
         · rename_i hk
-          exact markM_run hs hE (markable_head (by simpa [isDirect] using hk) fun _ _ h => nomatch h) he h
-      | letE t v b => exact markM_run hs hE (markable_head rfl fun _ _ h => nomatch h) he h
+          exact markM_run hs hE (markable_head (by simpa [isDirect] using hk) fun _ _ h => nomatch h) he hop h
+      | letE t v b => exact markM_run hs hE (markable_head rfl fun _ _ h => nomatch h) he hop h
       | _ => exact same h
     · intro e r m s s' hsz hs he h
       rw [markArgsM.eq_def] at h
@@ -463,7 +475,7 @@ theorem markCode_run (hE : LoopEnv env) : ∀ {as rs : List Expr} {s s' : CState
       · rename_i hc
         obtain ⟨t, b, rfl⟩ := isCode_lam ((Bool.and_eq_true _ _).mp hc).1
         obtain ⟨r, s₁, h₁, h⟩ := run_bind.mp h
-        exact ⟨r, s₁, markM_run hs hE (markable_head rfl fun _ _ h => nomatch h) hok h₁, h⟩
+        exact ⟨r, s₁, markM_run hs hE (markable_head rfl fun _ _ h => nomatch h) hok (fun _ => ⟨_, _, rfl⟩) h₁, h⟩
       · obtain ⟨r, s₁, h₁, h⟩ := run_bind.mp h
         obtain ⟨rfl, rfl⟩ := run_pure.mp h₁
         exact ⟨_, _, ⟨.refl hs, .refl hok⟩, h⟩

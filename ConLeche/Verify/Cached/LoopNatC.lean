@@ -127,7 +127,7 @@ theorem whnfArg_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager en
   rw [whnfArgI.eq_def] at h
   simp only [CoreAt.inLoops, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h
   obtain ⟨w₁, s₁, h₁, h⟩ := run_bind.mp h
-  obtain ⟨hr, hfin⟩ := il.inn hs hh he h₁
+  obtain ⟨hr, hfin, -⟩ := il.inn hs hh he h₁
   have hle := hr.memo.le
   rw [unspec_grow hr.step.le he.ok] at hle
   have hwl := hr.ltm he

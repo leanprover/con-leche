@@ -1040,7 +1040,7 @@ theorem projInLoop_run (henv : EnvWF env) (il : LSim lim eager env r₀) {sn : N
   | none =>
     simp only at h
     obtain ⟨c, s₂, h₂, h⟩ := run_bind.mp h
-    obtain ⟨hr, hfin⟩ := il.inn hst₁.ok (hst₁.hot hh) (hpe.grow hst₁.le) h₂
+    obtain ⟨hr, hfin, -⟩ := il.inn hst₁.ok (hst₁.hot hh) (hpe.grow hst₁.le) h₂
     have hst := hst₁.trans hr.step
     have hcl := hr.ltm (hpe.grow hst₁.le)
     have hle := hr.le' (hpe.grow hst₁.le).ok

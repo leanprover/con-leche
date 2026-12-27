@@ -113,7 +113,8 @@ structure LSim (lim : Nat) (eager : Bool) (env : Env) (r₀ : CoreFnsC) : Prop w
   inn : ∀ {s s' : CState} {d : Nat} {e v : Expr}, CSOK (.verified lim) eager env s → Hot s →
     LTm s.loops.specs d e → r₀.whnfIn d e s = .ok (v, s') →
     LRes (.verified lim) eager env (· = 0) e v s s' ∧
-      (isOpen e = false ∨ isOpen v = false → FinalOK (.verified lim) eager env s'.loops.specs v)
+      (isOpen e = false ∨ isOpen v = false → FinalOK (.verified lim) eager env s'.loops.specs v) ∧
+      (MarkHead s'.loops.specs v → v = e ∧ whnfEasy e = true)
   rule : ∀ {s s' : CState} {d : Nat} {e v : Expr}, CSOK (.verified lim) eager env s → Hot s →
     LTm s.loops.specs d e → r₀.whnfRule d e s = .ok (v, s') →
     LRes (.verified lim) eager env AnyArgs e v s s' ∧ ¬ MarkHead s'.loops.specs v
@@ -1027,7 +1028,7 @@ theorem prepareInLoop_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) ea
         obtain ⟨rfl, hf⟩ := hf
         obtain ⟨w, s₁, h₁, h⟩ := run_bind.mp h
         obtain ⟨w', s₂, h₂, h⟩ := run_bind.mp h
-        obtain ⟨hw, hfin⟩ := il.inn hs hh he h₁
+        obtain ⟨hw, hfin, -⟩ := il.inn hs hh he h₁
         obtain ⟨rfl, hnw⟩ := run_sound
           (litToCtorIfNatC_spec (cfg := .verified lim) (eager := eager) (env := env) hw.step.ok w) h₂
         obtain rfl := natMajorToCtor_ok hnw
@@ -1125,7 +1126,7 @@ theorem prepareInLoop_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) ea
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at h
       obtain ⟨w, s₃, h₃, h⟩ := run_bind.mp h
-      obtain ⟨hw, hfin⟩ := il.inn hst₁₂.ok (hst₁₂.hot hh) (hl₁.grow hst₂.le) h₃
+      obtain ⟨hw, hfin, -⟩ := il.inn hst₁₂.ok (hst₁₂.hot hh) (hl₁.grow hst₂.le) h₃
       have hst₃ := hst₁₂.trans hw.step
       split at h
       · rename_i ha

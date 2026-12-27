@@ -57,6 +57,8 @@ structure MarkWF (env : Env) (S : Array SpecRec) (sr : SpecRec) (body : Expr) : 
   noSpec : specNum? body.getAppFn = none
   noVar : ∀ j, body.getAppFn ≠ .bvar j
   noCtor : isCtorApp env body = false
+  /-- without parameters it is a λ-expression with which a loop is entered -/
+  closed : sr.k = 0 → ∃ ty b, body = .lam ty b
 
 /-- A marker is at the head of `e`. -/
 @[expose] def MarkHead (S : Array SpecRec) (e : Expr) : Prop :=
@@ -363,10 +365,10 @@ structure LoopOK (cfg : CoreConfig) (eager : Bool) (env : Env) (l : LoopState) :
     k.looseBVarsBounded 0 = true ∧ MemoLe cfg eager env l.specs none AnyArgs k v
   whnfC : ∀ k v, l.whnfC[k]? = some v →
     k.looseBVarsBounded 0 = true ∧ MemoLe cfg eager env l.specs none (· = 0) k v ∧
-      FinalOK cfg eager env l.specs v
+      ¬ MarkHead l.specs v ∧ FinalOK cfg eager env l.specs v
   openCoreC : ∀ k v, l.openCoreC[k]? = some v → MemoLe cfg eager env l.specs l.natVar AnyArgs k v
   openWhnfC : ∀ k v, l.openWhnfC[k]? = some v →
-    MemoLe cfg eager env l.specs l.natVar (· = 0) k v ∧
+    MemoLe cfg eager env l.specs l.natVar (· = 0) k v ∧ ¬ MarkHead l.specs v ∧
       (isOpen v = false → FinalOK cfg eager env l.specs v)
   outC : ∀ e r, l.outC[e]? = some r → SpecOK l.specs e 0 ∧ r.getD e = unspec l.specs e
   inC : ∀ e e', l.inC[e]? = some e' → SpecOK l.specs e' 0 ∧ unspec l.specs e' = e
@@ -398,6 +400,7 @@ theorem MarkWF.grow (hS : SpecsLe S S') {sr : SpecRec} {body : Expr} (h : MarkWF
   noSpec := h.noSpec
   noVar := h.noVar
   noCtor := h.noCtor
+  closed := h.closed
 
 /-- The constant at the head of a well-formed term is known: more of them change nothing. -/
 theorem MarkHead.of_grow (hS : SpecsLe S S') {e : Expr} (h : SpecOK S e 0) (hm : MarkHead S' e) : MarkHead S e := by
@@ -412,6 +415,9 @@ theorem MarkHead.of_grow (hS : SpecsLe S S') {e : Expr} (h : SpecOK S e 0) (hm :
     obtain rfl := Option.some.inj this
     exact ⟨i, sr, by rw [hf]; exact hn, hi', hm⟩
   | _ => rw [hf] at hn; simp [specNum?] at hn
+
+theorem MarkHead.grow (hS : SpecsLe S S') {e : Expr} : MarkHead S e → MarkHead S' e :=
+  fun ⟨i, sr, hn, hi, hm⟩ => ⟨i, sr, hn, hS i sr hi, hm⟩
 
 theorem SpecWF.grow (hS : SpecsLe S S') {sr : SpecRec} (h : SpecWF env S sr) : SpecWF env S' sr where
   isRec := h.isRec
@@ -467,10 +473,12 @@ theorem LoopOK.push {l : LoopState} (h : LoopOK cfg eager env l) (hE : LoopEnv e
       markC := fun k v hk => ?_
       coreC := fun k v hk => ⟨(h.coreC k v hk).1, (h.coreC k v hk).2.grow hS⟩
       whnfC := fun k v hk => ⟨(h.whnfC k v hk).1, (h.whnfC k v hk).2.1.grow hS,
-        (h.whnfC k v hk).2.2.grow hS (h.whnfC k v hk).2.1.val⟩
+        fun hm => (h.whnfC k v hk).2.2.1 (hm.of_grow hS (h.whnfC k v hk).2.1.val),
+        (h.whnfC k v hk).2.2.2.grow hS (h.whnfC k v hk).2.1.val⟩
       openCoreC := fun k v hk => (h.openCoreC k v hk).grow hS
-      openWhnfC := fun k v hk => ⟨(h.openWhnfC k v hk).1.grow hS, fun ho =>
-        ((h.openWhnfC k v hk).2 ho).grow hS (h.openWhnfC k v hk).1.val⟩
+      openWhnfC := fun k v hk => ⟨(h.openWhnfC k v hk).1.grow hS,
+        fun hm => (h.openWhnfC k v hk).2.1 (hm.of_grow hS (h.openWhnfC k v hk).1.val), fun ho =>
+        ((h.openWhnfC k v hk).2.2 ho).grow hS (h.openWhnfC k v hk).1.val⟩
       outC := fun e r he => ?_
       inC := fun e e' he => ?_ }
   · rw [Array.getElem?_push] at hi
