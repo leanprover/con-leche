@@ -88,7 +88,14 @@ theorem storeInM_ans (e r : Expr) (s : CState) : Ans (storeInM e r) s := ⟨_, _
 
 theorem specHeadM_ans (e : Expr) (s : CState) : Ans (specHeadM e) s := by
   unfold specHeadM
-  split <;> exact ⟨_, _, rfl⟩
+  split
+  · refine Ans.step (x := get) (s₁ := s) (a := s) rfl ?_
+    split <;> exact .pure _ _
+  · exact .pure _ _
+
+theorem knownAsM_eq (e : Expr) (s : CState) : ∃ o, knownAsM e s = .ok (o, s) := by
+  unfold knownAsM
+  split <;> exact ⟨_, rfl⟩
 
 theorem markHypsM_ans (c cj : Name) (e : Expr) (s : CState) : Ans (markHypsM c cj e) s := by
   unfold markHypsM
@@ -134,10 +141,6 @@ theorem unspecM_ans (e : Expr) (s : CState) : Ans (unspecM e) s := by
 
 theorem enterLoopM_ans (e : Expr) (s : CState) : Ans (enterLoopM e) s := ⟨_, _, rfl⟩
 
-theorem markHotM_ans (find? : Name → Option ConstantInfo) (e : Expr) (s : CState) :
-    Ans (markHotM find? e) s := by
-  unfold markHotM; exact modifyLoops_ans _ _
-
 variable {cfg : CoreConfig} {lim : Nat} {eager : Bool} {env : Env}
 
 /-- **In a body.** -/
@@ -151,8 +154,7 @@ theorem inBodyM_ans {α : Type} {v : Option Nat} {x : CheckCM α} {s : CState}
   refine (h { s with loops := { s.loops with openCoreC := {}, openWhnfC := {}, natVar := v } } ?_ rfl
     rfl).bind fun r s₁ _ => ⟨_, _, rfl⟩
   have hl := hs.loops
-  refine hs.setLoops ⟨hl.lits, hl.specs, hl.hyps, hl.specIx, hl.projIx, hl.ruleC, hl.hotC, hl.coreC,
-    hl.whnfC, ?_, ?_, hl.outC, hl.inC⟩ <;> (intros; simp_all)
+  exact hs.setLoops { hl with openCoreC := by simp, openWhnfC := by simp }
 
 /-- **Outside the loop**, from every state that is right. -/
 theorem outsideM_ans {α : Type} {x : CheckCM α} {s : CState} (hs : CSOK cfg eager env s)
@@ -171,7 +173,7 @@ theorem LoopOK.ix {l : LoopState} (h : LoopOK cfg eager env l) : IxOK l where
     obtain ⟨sr, h, -⟩ := h.specIx e k i hi
     exact (Array.getElem?_eq_some_iff.mp h).1
   proj i sn j i' hi := by
-    obtain ⟨sr, -, h⟩ := h.projIx i sn j i' hi
+    obtain ⟨sr, -, -, h⟩ := h.projIx i sn j i' hi
     exact (Array.getElem?_eq_some_iff.mp h).1
 
 /-- The computation answers, with right indices and no fewer recursors. -/
@@ -196,32 +198,41 @@ theorem getSpecM_ansIx {c : Name} {us : List Level} {mI rP : Nat} {isK : Bool} {
     {nP : Nat} {pre : Array Expr} {s : CState} (hs : IxOK s.loops) :
     AnsIx (getSpecM c us mI rP isK rules nP pre) s fun p s' => p.1 < s'.loops.specs.size := by
   unfold getSpecM
+  generalize abstractVars pre = q
+  obtain ⟨ps, pre'⟩ := q
   dsimp only
-  generalize prefixBVars pre.toList = ps
-  refine AnsIx.bind (P := fun _ s' => s' = s) (.pure hs rfl) ?_
-  rintro pre' s - - rfl
+  generalize hkey : mkAppRange (.const c us) pre' 0 pre'.size = key
   refine AnsIx.bind (P := fun t s' => t = s ∧ s' = s) ⟨s, s, rfl, hs, Nat.le_refl _, rfl, rfl⟩ ?_
   rintro _ s - - ⟨rfl, rfl⟩
-  cases hi : s.loops.specIx[(mkAppRange (.const c us) pre' 0 pre'.size, ps.length)]? with
+  cases hi : s.loops.specIx[(key, ps.length)]? with
   | some i => exact .pure hs (hs.spec _ _ _ hi)
   | none =>
     dsimp only
-    obtain ⟨r, s₁, h₁, o, i, rfl⟩ := unspecM_only (mkAppRange (.const c us) pre' 0 pre'.size) s
-    refine AnsIx.bind (P := fun _ s' => _ = s') ⟨r, _, h₁, ⟨hs.spec, hs.proj⟩, Nat.le_refl _, rfl⟩ ?_
-    rintro r _ - - rfl
-    refine AnsIx.bind (P := fun i s' => i < s'.loops.specs.size) ?_ fun i s' h₁ _ h => .pure h₁ h
-    refine ⟨s.loops.specs.size, _, rfl, ⟨?_, ?_⟩, by simp, by simp⟩
-    · intro e k j hj
-      simp only [Std.HashMap.getElem?_insertIfNew, Std.HashMap.getElem?_insert] at hj
-      simp only [Array.size_push]
+    obtain ⟨out, s₁, h₁, o, i, rfl⟩ := unspecM_only key s
+    refine AnsIx.bind (P := fun _ s' => _ = s') ⟨out, _, h₁, ⟨hs.spec, hs.proj⟩, Nat.le_refl _, rfl⟩ ?_
+    rintro out _ hs - rfl
+    refine AnsIx.bind (P := fun t s' => t = _ ∧ s' = _) ⟨_, _, rfl, hs, Nat.le_refl _, rfl, rfl⟩ ?_
+    rintro _ s - - ⟨rfl, rfl⟩
+    split
+    · rename_i i hi
+      refine ⟨_, _, rfl, ⟨fun e k j hj => ?_, hs.proj⟩, Nat.le_refl _, hs.spec _ _ _ hi⟩
+      simp only [Std.HashMap.getElem?_insert] at hj
       split at hj
-      · obtain rfl := Option.some.inj hj; omega
-      · split at hj
-        · obtain rfl := Option.some.inj hj; omega
-        · exact Nat.lt_succ_of_lt (hs.spec _ _ _ hj)
-    · intro j sn q j' hj
-      simp only [Array.size_push]
-      exact Nat.lt_succ_of_lt (hs.proj _ _ _ _ hj)
+      · obtain rfl := Option.some.inj hj; exact hs.spec _ _ _ hi
+      · exact hs.spec _ _ _ hj
+    · refine AnsIx.bind (P := fun i s' => i < s'.loops.specs.size) ?_ fun i s' h₁ _ h => .pure h₁ h
+      refine ⟨_, _, rfl, ⟨?_, ?_⟩, by simp, by simp⟩
+      · intro e k j hj
+        simp only [Std.HashMap.getElem?_insertIfNew, Std.HashMap.getElem?_insert] at hj
+        simp only [Array.size_push]
+        split at hj
+        · obtain rfl := Option.some.inj hj; exact Nat.lt_succ_self _
+        · split at hj
+          · obtain rfl := Option.some.inj hj; exact Nat.lt_succ_self _
+          · exact Nat.lt_succ_of_lt (hs.spec _ _ _ hj)
+      · intro j sn q j' hj
+        simp only [Array.size_push]
+        exact Nat.lt_succ_of_lt (hs.proj _ _ _ _ hj)
 
 theorem getProjSpecM_ansIx {i : Nat} {sr : SpecRec} {sn : Name} {j : Nat} {s : CState} (hs : IxOK s.loops) :
     AnsIx (getProjSpecM i sr sn j) s fun i' s' => i' < s'.loops.specs.size := by
@@ -355,5 +366,127 @@ theorem specialise_ansIx (find? : Name → Option ConstantInfo) : ∀ n : Nat,
 
 theorem specialiseM_ans {find? : Name → Option ConstantInfo} {e : Expr} {s : CState} (hs : IxOK s.loops) :
     Ans (specialiseM find? e) s := ((specialise_ansIx find? _).1 e s (Nat.le_refl _) hs).ans
+
+/-! ## Marking -/
+
+theorem markM_ans (e : Expr) (s : CState) : Ans (markM e) s := by
+  unfold markM
+  refine Ans.bind ?_ fun _ _ _ => .pure _ _
+  unfold getMarkM
+  refine Ans.step (x := get) (s₁ := s) (a := s) rfl ?_
+  split
+  · exact .pure _ _
+  · exact (unspecM_ans _ _).bind fun _ _ _ => ⟨_, _, rfl⟩
+
+theorem memoMark_ans {e : Expr} {x : CheckCM Expr} {s : CState} (h : Ans x s) : Ans (memoMark e x) s := by
+  unfold memoMark
+  refine Ans.step (x := get) (s₁ := s) (a := s) rfl ?_
+  split
+  · exact .pure _ _
+  · exact h.bind fun _ _ _ => ⟨_, _, rfl⟩
+
+theorem markArg_ans (find? : Name → Option ConstantInfo) : ∀ n : Nat,
+    (∀ (e : Expr) (s : CState), sizeOf e ≤ n → Ans (markArgM find? e) s) ∧
+    ∀ (e : Expr) (s : CState), sizeOf e ≤ n → Ans (markArgsM find? e) s := by
+  intro n
+  induction n with
+  | zero =>
+    have : ∀ e : Expr, ¬ sizeOf e ≤ 0 := fun e => by cases e <;> simp
+    exact ⟨fun e _ h => absurd h (this e), fun e _ h => absurd h (this e)⟩
+  | succ n ih =>
+    constructor <;> intro e s he
+    · rw [markArgM.eq_def]
+      split
+      · exact .pure _ _
+      split
+      · split
+        · exact markM_ans _ _
+        · exact .pure _ _
+      · refine memoMark_ans ?_
+        split
+        · refine (ih.2 _ _ (by simp at he; omega)).bind fun _ _ _ => ?_
+          exact (ih.1 _ _ (by simp at he; omega)).bind fun _ _ _ => .pure _ _
+        · exact markM_ans _ _
+      · split
+        · exact (ih.1 _ _ (by simp at he; omega)).bind fun _ _ _ => .pure _ _
+        · exact markM_ans _ _
+      · exact markM_ans _ _
+      · exact .pure _ _
+    · rw [markArgsM.eq_def]
+      split
+      · refine (ih.2 _ _ (by simp at he; omega)).bind fun _ _ _ => ?_
+        exact (ih.1 _ _ (by simp at he; omega)).bind fun _ _ _ => .pure _ _
+      · exact (ih.1 _ _ (by simp at he; omega)).bind fun _ _ _ => .pure _ _
+      · exact .pure _ _
+
+theorem markArgM_ans (find? : Name → Option ConstantInfo) (e : Expr) (s : CState) : Ans (markArgM find? e) s :=
+  (markArg_ans find? _).1 e s (Nat.le_refl _)
+
+theorem markBody_ans (find? : Name → Option ConstantInfo) : ∀ n : Nat,
+    (∀ (e : Expr) (s : CState), sizeOf e ≤ n → Ans (markBodyM find? e) s) ∧
+    (∀ (e : Expr) (s : CState), sizeOf e ≤ n → Ans (markForcedM find? e) s) ∧
+    ∀ (e : Expr) (m : Option Nat) (s : CState), sizeOf e ≤ n → Ans (markSpineM find? e m) s := by
+  intro n
+  induction n with
+  | zero =>
+    have : ∀ e : Expr, ¬ sizeOf e ≤ 0 := fun e => by cases e <;> simp
+    exact ⟨fun e _ h => absurd h (this e), fun e _ h => absurd h (this e), fun e _ _ h => absurd h (this e)⟩
+  | succ n ih =>
+    have hS : ∀ (e : Expr) (m : Option Nat) (s : CState), sizeOf e ≤ n + 1 → Ans (markSpineM find? e m) s := by
+      intro e m s he
+      rw [markSpineM.eq_def]
+      split
+      · refine Ans.bind ?_ fun _ _ _ => ?_
+        · split
+          · exact ih.2.1 _ _ (by simp at he; omega)
+          · exact markArgM_ans _ _ _
+        · exact (ih.2.2 _ _ _ (by simp at he; omega)).bind fun _ _ _ => .pure _ _
+      · exact (ih.2.1 _ _ (by simp at he; omega)).bind fun _ _ _ => .pure _ _
+      · exact .pure _ _
+    have hB : ∀ (e : Expr) (s : CState), sizeOf e ≤ n + 1 → Ans (markBodyM find? e) s := by
+      intro e s he
+      rw [markBodyM.eq_def]
+      split
+      · exact hS _ _ _ he
+      · split <;> exact hS _ _ _ he
+      · refine (specHeadM_ans _ _).bind fun _ _ _ => ?_
+        split <;> exact hS _ _ _ he
+      · exact hS _ _ _ he
+    refine ⟨hB, fun e s he => ?_, hS⟩
+    rw [markForcedM.eq_def]
+    split
+    · split
+      · split
+        · exact hB _ _ he
+        · exact markArgM_ans _ _ _
+      · exact hB _ _ he
+    · exact markArgM_ans _ _ _
+    · exact markArgM_ans _ _ _
+    · exact hB _ _ he
+
+theorem markStoredM_ans (find? : Name → Option ConstantInfo) (e : Expr) (s : CState) :
+    Ans (markStoredM find? e) s := by
+  unfold markStoredM
+  refine ((markBody_ans find? _).1 e s (Nat.le_refl _)).bind fun r s₁ _ => ?_
+  refine Ans.step (x := get) (s₁ := s₁) (a := s₁) rfl ?_
+  split <;> exact ⟨_, _, rfl⟩
+
+theorem markEntryM_ans (find? : Name → Option ConstantInfo) (args : Array Expr) (n : Nat) (s : CState) :
+    Ans (markEntryM find? args n) s := by
+  unfold markEntryM
+  refine Ans.step (s₁ := s) (a := args.extract n args.size) rfl ?_
+  split
+  rotate_left
+  · exact .pure _ _
+  refine Ans.bind ?_ fun _ _ _ => .pure _ _
+  generalize (args.extract n args.size).toList = as
+  induction as generalizing s with
+  | nil => exact .pure _ _
+  | cons a as ih =>
+    rw [markCodeM]
+    dsimp only
+    split
+    · exact (markM_ans _ _).bind fun _ s₁ _ => (ih s₁).bind fun _ _ _ => .pure _ _
+    · exact Ans.step (s₁ := s) rfl ((ih s).bind fun _ _ _ => .pure _ _)
 
 end ConLeche.Cached
