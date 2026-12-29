@@ -32,19 +32,22 @@
 # printed even when the run never reaches the checker (`n/a` verdicts
 # `no-toolchain`, `no-exporter`, `export-failed`).
 #
-# A THIRD KIND OF DRIFT, and the silent one: a pinned constant that no
-# longer EXISTS under that name.  Both exporters answer an unknown name
-# with `panic! "Constant X not found in environment."` and still exit 0,
-# so the stream simply comes back short and the checker never sees the
-# record.  The script reads those names off the exporter's stderr.  A
-# missing NAT OPERATION makes an otherwise accepting run
-# `accept(incomplete)` and fails it: that pin was never exercised.  A
-# missing TRUST PIN (`Lean.reduceBool` / `Lean.reduceNat`) is only
-# reported: the compiler-trust family was removed from `Init` upstream
-# (lean4 master, 2026-09), the checker pins those opaques to the
-# identity only when a stream declares them, and a stream without them
-# is complete — so the run stays an accept, with the absence noted in
-# the summary's last column.
+# A THIRD KIND OF DRIFT: a pinned constant that no longer EXISTS under
+# that name.  The exporters answer an unknown name with "Constant X not
+# found in environment." on stderr: lean4export and the bundled
+# leanexport up to lean4 master of 2026-12 by a `panic!` and exit 0 (a
+# silently short stream), the bundled leanexport since by an uncaught
+# exception and a non-zero exit (no stream).  The script reads those
+# names off the exporter's stderr.  A missing NAT OPERATION fails the
+# run: a short stream's accept becomes `accept(incomplete)`, a failed
+# export `export-failed` naming the constant.  A missing TRUST PIN
+# (`Lean.reduceBool` / `Lean.reduceNat`) is only reported: the
+# compiler-trust family was removed from `Init` upstream (lean4 master,
+# 2026-09), the checker pins those opaques to the identity only when a
+# stream declares them, and a stream without them is complete — so the
+# run stays an accept, with the absence noted in the summary's last
+# column.  Each trust pin is therefore probed with an export of its own
+# first, and the cone export asks only for the present ones.
 #
 # THE EXPORTER.  Two sources, in this order:
 #
@@ -181,7 +184,6 @@ NAT_OPS=(Nat.pred Nat.add Nat.sub Nat.mul Nat.pow Nat.beq Nat.ble)
 NAT_WF_OPS=(Nat.div Nat.mod Nat.gcd Nat.land Nat.lor Nat.xor
             Nat.shiftLeft Nat.shiftRight)
 TRUST_PINS=(Lean.reduceBool Lean.reduceNat)
-CONSTANTS=("${NAT_OPS[@]}" "${NAT_WF_OPS[@]}" "${TRUST_PINS[@]}")
 
 CORE="$ROOT/ConLeche/Kernel/CoreDefs.lean"
 if [ "$VERIFY_NAMES" = 1 ] && [ -f "$CORE" ]; then
@@ -272,6 +274,29 @@ fi
 # ---------------------------------------------------------------------
 # 4. The export: the dependency cone of the pinned constants out of
 # `Init` (transitive dependencies are pulled in by the exporter).
+#
+# The trust pins first, each on its own (see the header): an absent one
+# is tolerated, so it must not be in the cone export, where the newer
+# exporter fails on it.  A probe that fails for any other reason is an
+# export failure.
+PRESENT_TRUST=(); MISSING_TRUST=""
+PROBE_ERR="$WORK/exports/trust-probe.err"
+for t in "${TRUST_PINS[@]}"; do
+  timeout "$BUILD_TIMEOUT" elan run "$TC" "$EXPORT_BIN" Init -- "$t" \
+    > /dev/null 2> "$PROBE_ERR"
+  prc=$?
+  if grep -qF "Constant $t not found in environment" "$PROBE_ERR"; then
+    MISSING_TRUST="$MISSING_TRUST $t"
+  elif [ "$prc" = 0 ]; then
+    PRESENT_TRUST+=("$t")
+  else
+    tail -20 "$PROBE_ERR" >&2
+    die export-failed "$EXPORT_BIN Init -- $t exited non-zero"
+  fi
+done
+MISSING_TRUST="${MISSING_TRUST# }"
+CONSTANTS=("${NAT_OPS[@]}" "${NAT_WF_OPS[@]}" "${PRESENT_TRUST[@]}")
+
 STREAM="$WORK/exports/natops-$(printf '%s' "$TC" | tr '/:' '--').ndjson"
 echo "natop-matrix: exporting ${#CONSTANTS[@]} constant cones from Init" >&2
 # `elan run` is what fixes the SYSROOT: the exporter calls
@@ -283,31 +308,28 @@ if ! timeout "$BUILD_TIMEOUT" elan run "$TC" "$EXPORT_BIN" Init -- "${CONSTANTS[
        > "$STREAM" 2> "$STREAM.err"; then
   echo "natop-matrix: the exporter failed:" >&2
   tail -20 "$STREAM.err" >&2
+  absent="$(sed -n 's/.*Constant \([^ ]*\) not found in environment.*/\1/p' \
+             "$STREAM.err" | sort -u | tr '\n' ' ')"
+  if [ -n "$absent" ]; then
+    FAILREC="absent from Init: ${absent% }"
+    die export-failed "PINNED NAT OPERATIONS ABSENT FROM Init: ${absent% }"
+  fi
   die export-failed "$EXPORT_BIN Init -- ... exited non-zero"
 fi
 [ -s "$STREAM" ] || die export-failed "the exporter produced an empty stream"
 echo "natop-matrix: $(wc -l < "$STREAM") stream lines in $STREAM" >&2
 
-# A REQUESTED CONSTANT THAT NO LONGER EXISTS is itself pin drift, and
-# it is a SILENT one: both exporters answer an unknown name with
-# `panic! "Constant X not found in environment."` and still exit 0, so
-# the stream comes back short and the checker never sees the record.
-# (Measured 2026-09-10: `Lean.reduceBool` / `Lean.reduceNat` are gone
-# from `Init` on lean4 master.)  The names are read off the exporter's
-# stderr — the message is the same in lean4export and in the bundled
-# leanexport.
+# A REQUESTED NAT OPERATION THAT NO LONGER EXISTS is itself pin drift,
+# and with the older exporters a SILENT one: they answer an unknown name
+# with `panic! "Constant X not found in environment."` and still exit 0,
+# so the stream comes back short and the checker never sees the record.
+# The names are read off the exporter's stderr — the message is the same
+# in lean4export and in the bundled leanexport.  (The trust pins were
+# probed above and are not in this export.)
 MISSING_ALL="$(sed -n 's/.*Constant \([^ ]*\) not found in environment.*/\1/p' \
              "$STREAM.err" | sort -u)"
-# Split the absent names: a Nat operation is a real hole in the run, a
-# trust pin is an upstream removal the checker tolerates (see the header).
-MISSING=""; MISSING_TRUST=""
-for name in $MISSING_ALL; do
-  is_trust=0
-  for t in "${TRUST_PINS[@]}"; do [ "$name" = "$t" ] && is_trust=1; done
-  if [ "$is_trust" = 1 ]; then MISSING_TRUST="$MISSING_TRUST $name"
-  else MISSING="$MISSING $name"; fi
-done
-MISSING="${MISSING# }"; MISSING_TRUST="${MISSING_TRUST# }"
+MISSING="$(printf '%s\n' $MISSING_ALL | tr '\n' ' ')"
+MISSING="${MISSING% }"; MISSING="${MISSING# }"
 if [ -n "$MISSING" ]; then
   echo "natop-matrix: PINNED NAT OPERATIONS ABSENT FROM Init: $MISSING" >&2
 fi
