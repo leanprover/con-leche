@@ -132362,3 +132362,54 @@ an answer, in a major premise whose type is inferred, in a comparison, and in a 
 * `abstractVars` (one variable that is `#0` needs no renumbering); `getSpecM` looks a new prefix up unfolded, too.
 * `whnfInI` asks `knownAsM` and calls itself.
 * The relation: `Prog`/`Reach` by counts, `markDepth`, `OpenRel.inst`.
+
+## TASK #700 — a pin variant for lean4#17478 (`WellFounded.Nat.fix` reworked), nightly-2026-12-29 (2026-12-29, agent/700-pin-nightly, base master 2899d8c10)
+
+**Ruling (maintainer, 2026-12-29).**  Pin the latest nightly; drop a pin no release ever needed,
+except the latest nightly's.
+
+**Finding.**  lean4#17478 (merged 2026-12-24) rewrote `WellFounded.Nat.fix`: an outer `Nat.rec`
+on `Nat.eager (h x + 1)` whose steps drop the decrease proof, falling back to `fix.go h F
+(h x + 1)` at zero; before, `fix.go (Nat.eager (h x + 1)) x _`.  `natFixUnfold`
+(`ConLeche/PinGen/Certs.lean`), the funext-free one-step unfolding the `gcd` and bitwise
+certificates go through, spelled the old body, so the pr-release-17298-9d42db6 variant's
+certificates are ill-typed against nightly-2026-12-24 and later (lean4 issue #17556: `lake check
+--paranoid` fails on every project).  The pinned VALUES are unchanged.
+
+**Change.**  `natFixUnfold` tries the old proof first and otherwise goes through `natFixRecGo`
+(every stage of the outer `Nat.rec` equals the fallback `fix.go h F (h x + 1)`), so one
+`Certs.lean` serves every pinner and the older dumps regenerate byte-identically.  The
+pr-release-17298-9d42db6 pinner becomes `pinners/leanprover-lean4-nightly-nightly-2026-12-29/`
+and its dump is replaced: v4.38.0-rc1/rc2 contain none of lean4#17144, #17212, #17478 and need
+the nightly-2026-12-12 variant (they contain lean4#17112), so the pr-release variant was needed
+only by the nightlies of 2026-12-18 to 2026-12-23.  Against it the new dump differs only in the
+`gcd`/`land`/`lor`/`xor` proofs; the prelude regenerates equal below the meta line.
+
+`scripts/natop-matrix.sh`: the bundled `leanexport` of nightly-2026-12-29 answers an unknown
+constant with an uncaught exception and exit 1 (before: `panic!`, exit 0), so asking for the
+removed trust pins `Lean.reduceBool`/`Lean.reduceNat` failed the export.  Each trust pin is now
+probed with an export of its own first, and the cone export asks only for the present ones; an
+absent Nat operation in a failed export is named in the summary.
+
+**Verified.**  nightly-2026-12-29: the matrix cone (376 records) and the whole `Init` (67881
+declarations) accepted, verified mode; master's binary declines the cone at `Nat.gcd` and REJECTS
+the whole `Init` at `Nat.lor` ("application type mismatch").
+
+**Known, not pursued (maintainer, 2026-12-29: "if it is hard … don't bother").**  That reject
+is the wrong verdict: an ill-typed pin certificate means "this variant does not match", but
+`checkDivModCertsC` (and every other certificate loop: `String`, `String.ofList`, `Char.ofNat`)
+infers the certificates with `inferI`, whose throw escapes the variant loop as a reject of a
+valid input.  The type pins only catch drift in types; this drift is in `WellFounded.Nat.fix`'s
+value.  A fix needs the first caught error in the checker (no `tryCatch` in `Kernel/*` or
+`Cached/*`): an exception operation in `CheckerOps m`, the cached memos' state across the caught
+region, and the `FailsOnly` posts of the `Verify/Cached` triples; the message cannot be improved
+without it either.  It shows only in the window between an upstream change to a value a
+certificate unfolds and the new pin; accepts are unaffected.
+
+**Addendum (maintainer, 2026-12-29): name a dump after its release.**  The nightly-2026-12-12
+dump is renamed to v4.38.0-rc2, the release that needs it: pinner
+`pinners/leanprover-lean4-v4.38.0-rc2/`, regenerated on that toolchain, equal to the 2026-12-12
+dump apart from its `toolchain`/`leanVersion`/`preludeFile` labels.  The naming rule
+(`pins/README.md`, `NatOpPins.lean`): a dump is named after the first release that needs it,
+the newest one, before any release has it, after the latest nightly; a set no release ever
+needed is dropped when a newer nightly's replaces it.

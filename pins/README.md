@@ -1,11 +1,13 @@
 # `pins/` — the Nat-operation pin certificates and the built-in prelude
 
 Committed **generated data**: one pin dump per DISTINCT set of
-pinned definitions (named after the toolchain that first needed it),
-and the built-in prelude of the repository's own toolchain:
+pinned definitions (named after the first release that needs it, or,
+for the newest set before any release has it, after the latest
+nightly; a set no release ever needed is dropped once a newer
+nightly's replaces it), and the built-in prelude of the repository's own toolchain:
 
-    pins/leanprover-lean4-pr-releases-pr-release-17298-9d42db6.json  lean4 master since `Nat.le`/`Nat.lt` were renamed
-    pins/leanprover-lean4-nightly-nightly-2026-12-12.json     lean4 master since the Char validity predicates were renamed
+    pins/leanprover-lean4-nightly-nightly-2026-12-29.json     lean4 master since `Nat.le`/`Nat.lt` were renamed
+    pins/leanprover-lean4-v4.38.0-rc2.json                    lean4 master since the Char validity predicates were renamed
     pins/leanprover-lean4-nightly-nightly-2026-11-16.json     the dump matching the repository toolchain (v4.37.0)
     pins/leanprover-lean4-nightly-nightly-2026-09-10.json     further dumps ("pin variants")
     pins/leanprover-lean4-v4.34.0-rc2.json
@@ -134,14 +136,16 @@ needs its own; the nightly variant covers lean4 master from the
 v4.35.0 and v4.36.0; the nightly-2026-11-16 variant covers lean4 master after those
 changes — `Nat.bitwise` and with it `Nat.land`/`Nat.lor`/`Nat.xor`
 are respelled — and also v4.37.0, the repository toolchain, which
-therefore has no dump of its own; the nightly-2026-12-12 variant covers lean4 master after
-`Nat.isValidChar` became `Nat.IsValidChar` (lean4#17112): its pinned
+therefore has no dump of its own; the v4.38.0-rc2 variant covers lean4 master after
+`Nat.isValidChar` became `Nat.IsValidChar` (lean4#17112), and
+v4.38.0-rc1/rc2: its pinned
 definitions equal the 2026-11-16 ones, only the `String`, `Char.ofNat`
-and bitwise certificates differ; the pr-release-17298-9d42db6 variant
+and bitwise certificates differ; the nightly-2026-12-29 variant
 covers lean4 master after `Nat.le`/`Nat.lt` became `Nat.LE`/`Nat.LT`
-(lean4#17144) and the well-founded relations were reworked (lean4#17212):
-`Nat.div` and `Nat.mod` are respelled, and the `gcd` and bitwise
-certificates differ).
+(lean4#17144), the well-founded relations were reworked (lean4#17212)
+and `WellFounded.Nat.fix` was rewritten (lean4#17478): `Nat.div` and
+`Nat.mod` are respelled, and the `gcd` and bitwise certificates
+differ).
 
 **The prelude is one file**, the repository toolchain's — unlike the
 dumps it IS renamed and regenerated at a toolchain bump: the root

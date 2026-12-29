@@ -242,16 +242,42 @@ private theorem natFixGoCongr {α : Sort u} {motive : α → Sort v}
     | zero => exact absurd h2 (Nat.not_succ_le_zero (h x))
     | succ f2 => exact hF x _ _ (fun y p => ih y _ f2 _)
 
+/-- Since lean4#17478 `WellFounded.Nat.fix h F x` is an outer `Nat.rec` on the fuel
+`Nat.eager (h x + 1)` whose steps drop the decrease proof, falling back to
+`fix.go h F (h x + 1)` at zero; every stage of it equals that fallback. -/
+private theorem natFixRecGo {α : Sort u} {motive : α → Sort v}
+    (h : α → Nat)
+    (F : (x : α) → ((y : α) → InvImage Nat.lt h y x → motive y) → motive x)
+    (hF : ∀ (x : α) (g1 g2 : (y : α) → InvImage Nat.lt h y x → motive y),
+      (∀ y p, g1 y p = g2 y p) → F x g1 = F x g2) :
+    ∀ (n : Nat) (x : α),
+      Nat.rec (motive := fun _ => (x : α) → motive x)
+          (fun x => WellFounded.Nat.fix.go h F (h x + 1) x (Nat.lt_succ_self _))
+          (fun _ ih x => F x (fun y _ => ih y)) n x =
+        WellFounded.Nat.fix.go h F (h x + 1) x (Nat.lt_succ_self _) := by
+  intro n
+  induction n with
+  | zero => intro x; rfl
+  | succ n ih =>
+    intro x
+    exact hF x _ _ (fun y p => (ih y).trans (natFixGoCongr h F hF _ y _ (h x) _))
+
+/-- The first alternative is the body before lean4#17478 (`fix.go` on the eager fuel), the
+second the body after it (see `natFixRecGo`). -/
 private theorem natFixUnfold {α : Sort u} {motive : α → Sort v}
     (h : α → Nat)
     (F : (x : α) → ((y : α) → InvImage Nat.lt h y x → motive y) → motive x)
     (hF : ∀ (x : α) (g1 g2 : (y : α) → InvImage Nat.lt h y x → motive y),
       (∀ y p, g1 y p = g2 y p) → F x g1 = F x g2) (x : α) :
     WellFounded.Nat.fix h F x = F x (fun y _ => WellFounded.Nat.fix h F y) := by
-  show WellFounded.Nat.fix.go h F (WellFounded.Nat.eager (h x + 1)) x _ = _
-  refine Eq.trans
-    (natFixGoCongr h F hF _ x _ (Nat.succ (h x)) (Nat.lt_succ_self _)) ?_
-  exact hF x _ _ (fun y p => natFixGoCongr h F hF (h x) y _ _ _)
+  first
+  | show WellFounded.Nat.fix.go h F (WellFounded.Nat.eager (h x + 1)) x _ = _
+    refine Eq.trans
+      (natFixGoCongr h F hF _ x _ (Nat.succ (h x)) (Nat.lt_succ_self _)) ?_
+    exact hF x _ _ (fun y p => natFixGoCongr h F hF (h x) y _ _ _)
+  | refine (natFixRecGo h F hF (WellFounded.Nat.eager (h x + 1)) x).trans ?_
+    exact hF x _ _ (fun y p => (natFixGoCongr h F hF (h x) y _ _ _).trans
+      (natFixRecGo h F hF (WellFounded.Nat.eager (h y + 1)) y).symm)
 
 private theorem bleOneFalse {x : Nat}
     (h : Nat.ble (Nat.succ Nat.zero) x = Bool.false) : x = 0 := by

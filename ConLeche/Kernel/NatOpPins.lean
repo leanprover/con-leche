@@ -43,8 +43,10 @@ toolchain first, oldest last (maintainer's ruling, task #578).  A
 variant that does not match is usually told apart by its type pins or
 its absent ground constants, before any certificate is inferred.
 
-A dump is named after the toolchain that FIRST needed it, not after
-the repository toolchain: a toolchain bump whose Init a committed pin set
+A dump is named after the first RELEASE that needs it (the newest one,
+before any release has it, after the latest nightly; a set no release
+ever needed goes when a newer nightly's replaces it), not after the
+repository toolchain: a toolchain bump whose Init a committed pin set
 still matches adds nothing (maintainer's ruling, task #328:
 *"if the previous works with the new Init we should not add one"*) —
 Today the repository toolchain is v4.37.0 and its dump is the
@@ -52,9 +54,10 @@ nightly-2026-11-16 one: lean4 master's wf-recursion changes
 (2026-11-12) needed it (task #578), v4.36.0 and older match the
 nightly-2026-09-10 one, and lean4#17112 (`Nat.isValidChar` became
 `Nat.IsValidChar`, 2026-12-11) needed the one generated on nightly-2026-12-12 (task
-#668), and lean4#17144 (`Nat.le`/`Nat.lt` became `Nat.LE`/`Nat.LT`, 2026-12-17)
-together with lean4#17212 (well-founded relations, 2026-12-18) the newest one,
-generated on lean4 master's pr-release-17298-9d42db6 (task #681).  "Matches"
+#668), regenerated on v4.38.0-rc2, the release that needs it (task #700), and lean4#17144 (`Nat.le`/`Nat.lt` became `Nat.LE`/`Nat.LT`, 2026-12-17)
+together with lean4#17212 (well-founded relations, 2026-12-18) and lean4#17478
+(`WellFounded.Nat.fix` reworked, 2026-12-24) the newest one, generated on
+nightly-2026-12-29 (tasks #681, #700).  "Matches"
 is the install gate's own criterion — the stored values definitionally
 equal to a variant's pins, its certificates checking — so it is
 decided by the checker: `tests/pindump.sh` exports the pinned
@@ -79,8 +82,8 @@ set_option maxRecDepth 1000000
 set_option maxHeartbeats 1000000
 
 #load_natop_pins
-  include_str "../../pins/leanprover-lean4-pr-releases-pr-release-17298-9d42db6.json",
-  include_str "../../pins/leanprover-lean4-nightly-nightly-2026-12-12.json",
+  include_str "../../pins/leanprover-lean4-nightly-nightly-2026-12-29.json",
+  include_str "../../pins/leanprover-lean4-v4.38.0-rc2.json",
   include_str "../../pins/leanprover-lean4-nightly-nightly-2026-11-16.json",
   include_str "../../pins/leanprover-lean4-nightly-nightly-2026-09-10.json",
   include_str "../../pins/leanprover-lean4-v4.34.0-rc2.json",
