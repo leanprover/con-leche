@@ -3197,6 +3197,18 @@
 # and runs out of the lazy-delta fuel (exit 3; the first CHEAPPROJ
 # attempt, commit 48fce542, did that).  Official accepts.
 0 proj_lazy_struct.ndjson
+# proj_pair_fields.ndjson (tasks #702, #703, tests/e2e/src/proj_pair_fields.lean, timeout 10 s in
+# tests/arena.sh): `(S24 u k).re = (S24 () k).re`, the structures equal by their arguments, the
+# fields trees of 2^24 leaves.  A step that resolves a BARE projection after an unfolding takes
+# the pair away from `defeqProjPair` and does not finish.  Official 0.
+0 proj_pair_fields.ndjson
+# proj_applied_then_bare.ndjson (tasks #702, #703, tests/e2e/src/proj_applied_then_bare.lean,
+# timeout 10 s in tests/arena.sh): `inst.f u = inst.f ()` where the field is `fun x => (S x).1` and
+# `S` folds over 2^40 elements.  After the unfolding of `inst.f` the lazy-delta step's full
+# `whnfCore` takes the whole application and evaluates `S`: the external timeout (exit 124), as
+# official (v4.29.1, v4.37.0).  Target: accept (0), with the full `whnfCore` for the head `inst.f`
+# alone (task #702's applied-projection step, not landed).
+124 proj_applied_then_bare.ndjson
 # OMEGA (task #333): a proof term `Ω` with no weak-head normal form
 # (impredicative Prop + propext + K-like `Eq.rec`; sources
 # `tests/e2e/src/omega_kloop.lean`, `omega_demo2.lean`).

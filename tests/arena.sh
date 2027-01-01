@@ -346,6 +346,11 @@ arena_half() {
 # loop_exit_once: BELOW the default — checks in milliseconds, and where
 # the rule of a loop is normalised at its first firing (DESIGN #696),
 # each of 2,048 loops reads a large term, 4 s.
+# proj_pair_fields: BELOW the default — checks in milliseconds, and a
+# comparison that reduces the bare projections does not finish.
+# proj_applied_then_bare: its expected verdict IS the timeout (exit 124:
+# the full `whnfCore` after an unfolding evaluates a structure that does not
+# finish); 10 s, the target verdict being an accept in milliseconds.
 # whnf_delta_loop, whnf_core_loop: their expected verdict IS the timeout
 # (exit 124: a head normalization that does not terminate, run in
 # constant stack); 5 s is plenty to tell it from a stack overflow.
@@ -366,6 +371,8 @@ declare -A E2E_TIMEOUT=(
   [loop_outside.ndjson]=10
   [loop_open_subst.ndjson]=5
   [loop_exit_once.ndjson]=2
+  [proj_pair_fields.ndjson]=10
+  [proj_applied_then_bare.ndjson]=10
 )
 
 # Per-fixture checker flags, each with its reason.

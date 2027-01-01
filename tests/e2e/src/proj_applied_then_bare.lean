@@ -1,17 +1,18 @@
 --#export applied_then_bare applied_then_bare_ctor
-/- End-to-end fixture (task #702): an applied projection, `inst.f x`, whose field is a bare PRIMITIVE
-   projection `(S x).1` of a structure that does not finish evaluating, a fold over `2^40` elements.
-   Resolving `inst` is cheap and needed; evaluating `S` is neither: `S u` and `S ()` are equal by their
-   arguments.  So the full `whnfCore` after an unfolding is for `inst.f` alone, not for the application
-   (`whnfCoreDelta`).  (Written `(S x).re`, the field is the projection function's application, a
-   definition, where `whnfCore` stops by itself.)
-   * `applied_then_bare`: the instance is a definition, which the cheap `whnfCore` does not unfold.  An
-     improvement: before the task con-leche put the whole application through the full `whnfCore` next
-     and did not finish, as the official kernel does not (v4.29.1, v4.37.0).
+/- End-to-end fixture (tasks #702, #703): an applied projection, `inst.f x`, whose field is a bare
+   PRIMITIVE projection `(S x).1` of a structure that does not finish evaluating, a fold over `2^40`
+   elements.  Resolving `inst` is cheap and needed; evaluating `S` is neither: `S u` and `S ()` are equal
+   by their arguments.  So a full `whnfCore` after an unfolding would be for `inst.f` alone, not for the
+   application.  (Written `(S x).re`, the field is the projection function's application, a definition,
+   where `whnfCore` stops by itself.)
+   * `applied_then_bare`: the instance is a definition, which the cheap `whnfCore` does not unfold.
+     con-leche puts the whole application through the full `whnfCore` next and does not finish (exit 124
+     at the fixture's 10 s), as the official kernel does not (v4.29.1, v4.37.0).  Task #702's step for
+     the head of an applied projection accepts it at once; it is not landed (ruling of 2027-01-01: the
+     unfolding is official's, lean4#17724 and lean4#17725).  Target: accept (exit 0).
    * `applied_then_bare_ctor`: the structure is a constructor application as it stands, so the cheap mode
      gets through, in the official kernel too.
-   The declarations are added without Lean's kernel check, which does not finish.  con-leche accepts, at
-   once (the target verdict). -/
+   The declarations are added without Lean's kernel check, which does not finish. -/
 import Lean
 open Lean
 

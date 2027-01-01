@@ -1,11 +1,12 @@
 --#export pair24
-/- End-to-end fixture (task #702): a comparison of two bare projections, `(S24 u k).re = (S24 () k).re`.
+/- End-to-end fixture (tasks #702, #703): a comparison of two bare projections, `(S24 u k).re = (S24 () k).re`.
    The structures `S24 u k` and `S24 () k` are equal by their arguments, and `defeqProjPair` sees that
    when both sides still are projections.  Their fields are trees of `2^24` leaves, each with an argument
    of its own: a checker that reduces the projections after an unfolding and compares the fields does not
    finish (the cost doubles with every level, about 100k instructions a leaf).  There is no recursion
-   anywhere, so no other limit ends it.  Official accepts; con-leche accepts, at once (the target
-   verdict). -/
+   anywhere, so no other limit ends it.  It guards a change to the lazy-delta step's head normalization
+   (task #702's applied-projection step, not landed).  Official accepts; con-leche accepts, at once (the
+   target verdict). -/
 prelude
 import Init.Core
 import Init.Data.Nat.Basic
