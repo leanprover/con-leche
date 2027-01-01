@@ -355,6 +355,10 @@ the persistent bulk-instantiation memo (task #145). -/
 structure CState where
   constTyAt : Std.HashMap (Name × List Level) Expr := {}
   constValAt : Std.HashMap (Name × List Level) Expr := {}
+  /-- The body of a stored definition's value under its first `j` leading `fun`s, at a list of levels:
+  what an unfolding that takes the β steps at `j` of them substitutes into (`unfoldDefinitionI`).  The
+  levels are instantiated in that body only, not in the domains that the β steps discard. -/
+  constBodyAt : Std.HashMap (Name × List Level × Nat) Expr := {}
   ruleBodyAt : Std.HashMap (Name × Name × List Level) Expr := {}
   whnfCoreC : Std.HashMap Expr Expr := {}
   /-- The cheap-projection head normalization's memo (`whnfCore` at
@@ -567,6 +571,23 @@ def constValAtM (fe : FEnv) (_nI : Name) (n : Name) (us : List Level) :
       pure i
     | _ => throw (.internal "constValAtM: not a stored definition")
 
+/-- The body of the stored definition `n`'s value under `j` leading `fun`s, at the levels `us`
+(`CState.constBodyAt`). -/
+def constBodyAtM (fe : FEnv) (n : Name) (us : List Level) (j : Nat) : CheckCM Expr := do
+  let hit? ← modifyGet fun s => (s.constBodyAt[(n, us, j)]?, s)
+  match hit? with
+  | some b => pure b
+  | none =>
+    match fe.find? n with
+    | some (.defnInfo cv v _) =>
+      let b ← instLevelParamsM cv.levelParams us (v.lamBody j)
+      modify fun s =>
+        let mp := s.constBodyAt
+        let s := { s with constBodyAt := ∅ }
+        { s with constBodyAt := mp.insert (n, us, j) b }
+      pure b
+    | _ => throw (.internal "constBodyAtM: not a stored definition")
+
 /-- The rule for constructor `j` of the stored recursor `c`, read for its
 ι step: its right-hand side's body under its `rulePrefix + nfields` λs
 (`lamBody`; the install checks it has them, `RuleWF`), at the levels
@@ -598,7 +619,7 @@ The environment-independent components — the level-operation memos —
 survive. -/
 def CState.flushed (s : CState) : CState :=
   { s with
-      constTyAt := {}, constValAt := {}, ruleBodyAt := {},
+      constTyAt := {}, constValAt := {}, constBodyAt := {}, ruleBodyAt := {},
       whnfCoreC := {}, whnfCoreCheapC := {}, whnfC := {}, inferC := {}, inferIOC := {},
       defeqC := {}, instC := {}, eagerMemos := {},
       loops := { enabled := s.loops.enabled } }

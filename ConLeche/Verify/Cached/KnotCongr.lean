@@ -124,6 +124,11 @@ theorem constValAtM_congr (hfe : fe₁.find? = fe₂.find?) :
     constValAtM fe₁ = constValAtM fe₂ := by
   funext nI n us; unfold constValAtM; simp only [hfe]
 
+/-- `constBodyAtM` reads `fe` only through `find?`. -/
+theorem constBodyAtM_congr (hfe : fe₁.find? = fe₂.find?) :
+    constBodyAtM fe₁ = constBodyAtM fe₂ := by
+  funext n us j; unfold constBodyAtM; simp only [hfe]
+
 /-- `ruleBodyAtM` reads `fe` only through `find?`. -/
 theorem ruleBodyAtM_congr (hfe : fe₁.find? = fe₂.find?) :
     ruleBodyAtM fe₁ = ruleBodyAtM fe₂ := by
@@ -163,7 +168,7 @@ takes none.  The loops and the knot are least fixed points of equal functionals.
 /-- `unfoldDefinitionI` reads `fe` only through `find?`. -/
 theorem unfoldDefinitionI_congr (hfe : fe₁.find? = fe₂.find?) :
     unfoldDefinitionI fe₁ = unfoldDefinitionI fe₂ := by
-  funext e; unfold unfoldDefinitionI; simp only [hfe, constValAtM_congr hfe]
+  funext opn e; unfold unfoldDefinitionI; simp only [hfe, constValAtM_congr hfe, constBodyAtM_congr hfe]
 
 /-- `specRuleBodyM` reads `fe` only through `find?`. -/
 theorem specRuleBodyM_congr (hfe : fe₁.find? = fe₂.find?) :

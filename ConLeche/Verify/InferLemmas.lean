@@ -378,6 +378,33 @@ theorem Expr.getAppArgs_mkAppN : ∀ (args : List Expr) (f : Expr),
       Expr.getAppArgs_mkAppN as]
     simp [Expr.getAppArgs]
 
+/-! ### The β steps at the head (`Expr.headBeta`) -/
+
+/-- Only an application has them. -/
+theorem Expr.headBeta_eq_self {e : Expr} (h : e.getAppArgs = []) : e.headBeta = e := by
+  unfold Expr.headBeta
+  dsimp only
+  rw [h, ite_eq_left]
+  exact Nat.min_zero _
+
+/-- They stay within the scope. -/
+theorem Expr.WScoped.headBeta {d : Nat} {e : Expr} (h : WScoped d e) : WScoped d e.headBeta := by
+  have lam : ∀ (k : Nat) {t : Expr}, WScoped d t → WScoped d (t.lamBody k) := by
+    intro k
+    induction k with
+    | zero => intro t h; cases t <;> exact h
+    | succ k ih =>
+      intro t h
+      cases t with
+      | lam ty b => simp only [WScoped] at h; exact ih h.2
+      | _ => exact h
+  unfold Expr.headBeta
+  dsimp only
+  split
+  · exact h
+  · exact .mkAppN (.instantiateList (fun v hv => h.getAppArgs v (List.mem_of_mem_take (List.mem_reverse.mp hv))) 0
+      (lam _ h.getAppFn)) fun v hv => h.getAppArgs v (List.mem_of_mem_drop hv)
+
 /-- Inversion of the literal projection (`litProj?`, lean4#16917): field 0 of `String` at a
 string literal, the byte array literal of its bytes, or field 0 of `ByteArray` at a byte array
 literal, its field `byteLitData`, each under its guards. -/

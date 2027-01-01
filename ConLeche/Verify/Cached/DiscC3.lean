@@ -331,6 +331,208 @@ theorem getAppFn_const' (c : Name) (us : List Level) :
 
 end ArraySpine
 
+/-! ## δ -/
+
+section Delta
+
+variable {env : Env}
+
+theorem unfoldedBeta_of_none {e : Expr} (h : unfoldDefinition env e = none) : unfoldedBeta env e = none := by
+  rw [unfoldedBeta, h]; rfl
+
+theorem unfoldedBeta_of_some {e v : Expr} (h : unfoldDefinition env e = some v) :
+    unfoldedBeta env e = some v.headBeta := by rw [unfoldedBeta, h]; rfl
+grind_pattern [conleche_grind] unfoldedBeta_of_none => unfoldedBeta env e
+grind_pattern [conleche_grind] unfoldedBeta_of_some => unfoldedBeta env e, unfoldDefinition env e, some v
+
+theorem unfoldedBeta_some {e r : Expr} (h : unfoldedBeta env e = some r) :
+    ∃ v, unfoldDefinition env e = some v ∧ v.headBeta = r := Option.map_eq_some_iff.mp h
+
+/-- The unfolding of `e` (`e` itself where it does not unfold). -/
+@[expose] def unfolded (env : Env) (e : Expr) : Expr := (unfoldDefinition env e).getD e
+
+/-- `unfoldedBeta_some` without the quantifier, for `grind`. -/
+theorem unfoldedBeta_unfolded {e r : Expr} (h : unfoldedBeta env e = some r) :
+    unfoldDefinition env e = some (unfolded env e) ∧ r = (unfolded env e).headBeta := by
+  obtain ⟨v, hv, rfl⟩ := unfoldedBeta_some h
+  rw [unfolded, hv]; exact ⟨rfl, rfl⟩
+grind_pattern [conleche_grind] unfoldedBeta_unfolded => unfoldedBeta env e, some r
+
+theorem unfoldedBeta_none {e : Expr} (h : unfoldedBeta env e = none) : unfoldDefinition env e = none :=
+  Option.map_eq_none_iff.mp h
+grind_pattern [conleche_grind] unfoldedBeta_none => unfoldedBeta env e
+
+/-- The answer is well scoped where the term is. -/
+theorem unfoldedBeta_wscoped (henv : EnvWF env) {d : Nat} {e r : Expr} (h : unfoldedBeta env e = some r)
+    (hw : Expr.WScoped d e) : Expr.WScoped d r := by
+  obtain ⟨_, hu, rfl⟩ := unfoldedBeta_some h
+  exact (unfoldDefinition_WScoped henv hu hw).headBeta
+
+attribute [conleche_grind =] whnfBody_headBeta
+
+/-- The twin of `Expr.headBeta` is it. -/
+theorem headBetaC_eq (e : Expr) : headBetaC e = e.headBeta := by
+  unfold headBetaC Expr.headBeta
+  dsimp only
+  rw [getAppArgsArr_size]
+  split
+  · rfl
+  · rw [← getAppArgsArr_size, mkAppRange_eq, List.take_of_length_le (by simp), instantiateRevRange_spec,
+      Array.toList_extract, getAppArgsArr_toList]
+    simp
+
+/-- What `unfoldDefinitionI` finds at the head of `e`: a stored definition whose value, at the
+levels, is `v`, with `k` leading λs. -/
+structure DeltaHead (env : Env) (e v : Expr) (k : Nat) : Prop where
+  unfold : unfoldDefinition env e = some (Expr.mkAppN v e.getAppArgs)
+  lams : v.leadingLams = k
+  pre : ∀ k, isOpen (Expr.dropArgs (iotaNumArgs e 0 - k) e) = false →
+    ∀ a ∈ e.getAppArgs.take k, a.looseBVarsBounded 0 = true
+
+theorem DeltaHead.of_find {e : Expr} {n : Name} {us : List Level} {cv : ConstantVal} {val : Expr}
+    {hint : ReducibilityHint} (hf : e.getAppFn = .const n us)
+    (hn : env.find? n = some (.defnInfo cv val hint)) (hl : us.length = cv.levelParams.length) :
+    DeltaHead env e (val.instantiateLevelParams cv.levelParams us) val.leadingLams := by
+  have hd : ∀ k, Expr.dropArgs (iotaNumArgs e 0 - k) e = Expr.mkAppN (.const n us) (e.getAppArgs.take k) :=
+    fun k => by
+      have h := dropArgs_mkAppN (Expr.const n us) (getAppArgsArr e) k
+      rwa [getAppArgsArr_size, getAppArgsArr_toList, ← hf, Expr.mkAppN_getApp, hf,
+        ← iotaNumArgs_eq_length] at h
+  refine ⟨by unfold unfoldDefinition; simp only [hf, hn, hl, ↓reduceIte],
+    Expr.leadingLams_instantiateLevelParams _ _ _, fun k ho => ?_⟩
+  rw [hd k] at ho
+  exact (looseBVarsBounded_mkAppN_inv (isOpen_false.mp ho)).2
+grind_pattern [conleche_grind] DeltaHead.of_find =>
+  Expr.getAppFn e, some (ConstantInfo.defnInfo cv val hint), constValAt? env n us
+
+/-- `headBeta` at a value with leading λs. -/
+theorem headBeta_value {v : Expr} {as : List Expr} (h0 : min v.leadingLams as.length ≠ 0) :
+    (Expr.mkAppN v as).headBeta =
+      Expr.mkAppN ((v.lamBody (min v.leadingLams as.length)).instantiateList
+          (as.take (min v.leadingLams as.length)).reverse)
+        (as.drop (min v.leadingLams as.length)) := by
+  obtain ⟨ty, b, rfl⟩ : ∃ ty b, v = Expr.lam ty b := by
+    cases v <;> first | exact ⟨_, _, rfl⟩ | exact absurd (Nat.zero_min _) h0
+  unfold Expr.headBeta
+  rw [Expr.getAppFn_mkAppN, Expr.getAppArgs_mkAppN]
+  exact ite_eq_right h0
+
+section Arms
+variable {e v : Expr} {k : Nat} (h : DeltaHead env e v k)
+include h
+
+/-- The arm without a β step at the value's leading λs. -/
+theorem DeltaHead.noBeta (hk : min k (iotaNumArgs e 0) = 0) :
+    unfoldedBeta env e = some (headRedexC false v (Expr.mkAppN v e.getAppArgs)) := by
+  rw [unfoldedBeta_of_some h.unfold]
+  congr 1
+  rw [iotaNumArgs_eq_length, ← h.lams] at hk
+  unfold headRedexC
+  split
+  · exact (headBetaC_eq _).symm
+  · rename_i hv
+    have hv : v.getAppFn = v ∧ v.getAppArgs = [] := by
+      cases v <;> first | exact ⟨rfl, rfl⟩ | exact absurd rfl (hv _ _)
+    unfold Expr.headBeta
+    rw [Expr.getAppFn_mkAppN, Expr.getAppArgs_mkAppN, hv.1, hv.2]
+    exact ite_eq_left hk
+
+/-- The arm with the β steps at `j = min k m` of the value's `k` leading λs, at `m` arguments: the body
+under them, at the first `j` arguments, applied to the others. -/
+theorem DeltaHead.beta (hk : ¬ min k (iotaNumArgs e 0) = 0) :
+    unfoldedBeta env e = some (if iotaNumArgs e 0 = min k (iotaNumArgs e 0) then
+        Expr.instantiateRevRange (v.lamBody (min k (iotaNumArgs e 0))) (getAppArgsArr e) 0
+          (min k (iotaNumArgs e 0))
+      else mkAppRange (Expr.instantiateRevRange (v.lamBody (min k (iotaNumArgs e 0)))
+          (getAppArgsArr e) 0 (min k (iotaNumArgs e 0)))
+        (getAppArgsArr e) (min k (iotaNumArgs e 0)) (iotaNumArgs e 0)) := by
+  rw [iotaNumArgs_eq_length, ← h.lams] at hk ⊢
+  rw [unfoldedBeta_of_some h.unfold, headBeta_value hk, instantiateRevRange_spec, Array.toList_extract,
+    getAppArgsArr_toList]
+  simp only [List.extract_eq_take_drop, List.drop_zero, Nat.sub_zero]
+  congr 1
+  split
+  · rename_i he; rw [← he, List.drop_length]; rfl
+  · rw [mkAppRange_eq, getAppArgsArr_toList, List.take_length]
+
+/-- There the β steps substitute closed arguments, if the prefix is closed. -/
+theorem DeltaHead.closed (hk : ¬ min k (iotaNumArgs e 0) = 0)
+    (ho : isOpen (Expr.dropArgs (iotaNumArgs e 0 - min k (iotaNumArgs e 0)) e) = false) :
+    HeadArgsClosed (Expr.mkAppN v e.getAppArgs) := by
+  rw [← h.lams] at hk ho
+  obtain ⟨ty, b, rfl⟩ : ∃ ty b, v = Expr.lam ty b := by
+    cases v <;> first | exact ⟨_, _, rfl⟩ | exact absurd (Nat.zero_min _) hk
+  unfold HeadArgsClosed
+  rw [Expr.getAppFn_mkAppN, Expr.getAppArgs_mkAppN]
+  intro a ha
+  refine h.pre _ ho a ?_
+  have ht : e.getAppArgs.take (min (Expr.lam ty b).leadingLams (iotaNumArgs e 0)) =
+      e.getAppArgs.take (Expr.lam ty b).leadingLams :=
+    List.take_eq_take_iff.mpr (by rw [iotaNumArgs_eq_length, Nat.min_assoc, Nat.min_self])
+  rw [ht]
+  simpa only [Expr.getAppFn, Expr.getAppArgs, List.nil_append] using ha
+
+end Arms
+
+grind_pattern [conleche_grind] DeltaHead.noBeta => DeltaHead env e v k, headRedexC false v (Expr.mkAppN v e.getAppArgs)
+grind_pattern [conleche_grind] DeltaHead.beta =>
+  DeltaHead env e v k, Expr.instantiateRevRange (v.lamBody (min k (iotaNumArgs e 0))) (getAppArgsArr e) 0
+    (min k (iotaNumArgs e 0))
+
+/-- **The cached twin computes the spec's `unfoldDefinition`, β-reduced at the head.** -/
+theorem unfoldDefinitionC_spec {s₀ : CState} (hs : PureTablesOK env s₀) (e : Expr) :
+    ⦃fun s => s = s₀⦄ unfoldDefinitionI (mkFEnv env) false e
+    ⦃fun o s' => PureFill env s₀ s' ∧ o = unfoldedBeta env e; ⊥⦄ := by
+  sym only [conleche_grind, unfoldDefinition, constValAt?, Option.isSome_some, Option.map_some, PureFill.refl,
+      → PureFill.tables, → PureFill.trans] =>
+    vcgen [unfoldDefinitionI, mkAppNM, constValAtM_spec (env := env), constBodyAtM_spec (env := env)] <;>
+      finish
+
+/-- What `unfoldDefinitionI` answers at a term that may have loose bound variables: the unfolding, β-reduced at
+the head only where that substitutes closed arguments. -/
+inductive UnfoldsOpen (env : Env) (e : Expr) : Option Expr → Prop
+  | raw {o : Option Expr} (h : unfoldDefinition env e = o) : UnfoldsOpen env e o
+  | beta {v r : Expr} (h : unfoldDefinition env e = some v) (hcl : HeadArgsClosed v) (hr : r = v.headBeta) :
+      UnfoldsOpen env e (some r)
+
+grind_pattern [conleche_grind] UnfoldsOpen.raw => UnfoldsOpen env e o
+
+theorem DeltaHead.unfoldsOpen {e v r : Expr} {k : Nat} (h : DeltaHead env e v k)
+    (hk : ¬ min k (iotaNumArgs e 0) = 0)
+    (ho : isOpen (Expr.dropArgs (iotaNumArgs e 0 - min k (iotaNumArgs e 0)) e) = false)
+    (hr : unfoldedBeta env e = some r) : UnfoldsOpen env e (some r) := by
+  rw [unfoldedBeta_of_some h.unfold] at hr
+  exact .beta h.unfold (h.closed hk ho) (Option.some.inj hr).symm
+grind_pattern [conleche_grind] DeltaHead.unfoldsOpen => DeltaHead env e v k, UnfoldsOpen env e (some r)
+
+theorem headRedexC_open (v r : Expr) : headRedexC true v r = r := by cases v <;> rfl
+
+theorem unfoldDefinitionC_spec_open {s₀ : CState} (hs : PureTablesOK env s₀) (e : Expr) :
+    ⦃fun s => s = s₀⦄ unfoldDefinitionI (mkFEnv env) true e
+    ⦃fun o s' => PureFill env s₀ s' ∧ UnfoldsOpen env e o; ⊥⦄ := by
+  sym only [conleche_grind, unfoldDefinition, constValAt?, Option.isSome_some, Option.map_some, PureFill.refl,
+      headRedexC_open, → PureFill.tables, → PureFill.trans] =>
+    vcgen [unfoldDefinitionI, mkAppNM, constValAtM_spec (env := env), constBodyAtM_spec (env := env)] <;>
+      finish
+
+/-- In a loop: `e` is flagged as it is. -/
+theorem unfoldDefinitionC_spec_loop (henv : EnvWF env) {s₀ : CState} (hs : PureTablesOK env s₀) (e : Expr) :
+    ⦃fun s => s = s₀⦄ unfoldDefinitionI (mkFEnv env) (isOpen e) e
+    ⦃fun o s' => PureFill env s₀ s' ∧ UnfoldsOpen env e o; ⊥⦄ := by
+  cases ho : isOpen e with
+  | true => exact unfoldDefinitionC_spec_open hs e
+  | false =>
+    obtain ⟨o, s, h, hf, ho'⟩ := triple_bot_iff_run.mp (unfoldDefinitionC_spec hs e)
+    refine triple_bot_iff_run.mpr ⟨o, s, h, hf, ?_⟩
+    subst ho'
+    cases hu : unfoldDefinition env e with
+    | none => rw [unfoldedBeta_of_none hu]; exact .raw hu
+    | some v =>
+      rw [unfoldedBeta_of_some hu]
+      exact .beta hu (.of_closed (unfoldDefinition_bounded henv hu (isOpen_false.mp ho))) rfl
+
+end Delta
+
 section Walks
 
 variable {Tot : Prop} {G : CoreFns} {env : Env} {r₀ : CoreFnsC}

@@ -2,6 +2,7 @@ module
 
 import ConLeche.Verify.EnvBound
 import ConLeche.Verify.Level
+import ConLeche.Verify.InstLevels
 public import ConLeche.Verify.Cached.SimC
 import ConLeche.Verify.Cached.Grind
 public import Std.WP
@@ -328,6 +329,51 @@ theorem constValAtM_spec (hs : PureTablesOK env s₀) (nI n : Name) (us : List L
   · rename_i cv v hint hc
     simp only [Option.some.injEq]
     exact constValAtM_spec_of_find hs hc
+  · exact nomatch hfind
+
+theorem PureTablesOK.constBody_hit {s : CState} {n : Name} {us : List Level} {j : Nat}
+    {cv : ConstantVal} {v : Expr} {hint : ReducibilityHint}
+    (hfind : env.find? n = some (.defnInfo cv v hint)) (hs : PureTablesOK env s)
+    (hne : s.constBodyAt[(n, us, j)]? ≠ none) :
+    s.constBodyAt[(n, us, j)]? = some ((v.instantiateLevelParams cv.levelParams us).lamBody j) := by
+  obtain ⟨b, hl⟩ := Option.ne_none_iff_exists'.mp hne
+  obtain ⟨cv', v', hint', hfind', rfl⟩ := hs.constBody n us j b hl
+  rw [hfind] at hfind'; cases hfind'; exact hl
+
+theorem PureTablesOK.constBody_insert {s : CState} {n : Name} {us : List Level} {j : Nat}
+    {cv : ConstantVal} {v : Expr} {hint : ReducibilityHint}
+    (hfind : env.find? n = some (.defnInfo cv v hint)) (hs : PureTablesOK env s) :
+    PureFill env s { s with constBodyAt := (s.constBodyAt.insert (n, us, j)
+      ((v.lamBody j).instantiateLevelParams cv.levelParams us)) } :=
+  ⟨{ hs with
+    constBody := fun n' us' j' => HashMap.insert_backed
+      (P := fun k b => ∃ cv v h, env.find? k.1 = some (.defnInfo cv v h) ∧
+        b = (v.instantiateLevelParams cv.levelParams k.2.1).lamBody k.2.2)
+      (i := (n, us, j)) (fun k b => hs.constBody k.1 k.2.1 k.2.2 b)
+      ⟨cv, v, hint, hfind, (Expr.lamBody_instantiateLevelParams _ _ j v).symm⟩
+      (n', us', j') }, rfl, rfl, rfl⟩
+
+/-- `constBodyAtM` under the index of `env` (the head is a stored definition). -/
+theorem constBodyAtM_spec_of_find (hs : PureTablesOK env s₀) {n : Name} {us : List Level} (j : Nat)
+    {cv : ConstantVal} {v : Expr} {hint : ReducibilityHint}
+    (hfind : env.find? n = some (.defnInfo cv v hint)) :
+    ⦃fun s => s = s₀⦄ constBodyAtM (mkFEnv env) n us j
+    ⦃fun b s' => PureFill env s₀ s' ∧ b = (v.instantiateLevelParams cv.levelParams us).lamBody j; ⊥⦄ := by
+  sym only [conleche_grind, Expr.lamBody_instantiateLevelParams,
+      PureTablesOK.constBody_hit hfind, PureTablesOK.constBody_insert hfind, PureFill.refl] =>
+    vcgen [constBodyAtM, instLevelParamsM_eq] <;> finish
+
+/-- `constBodyAtM` under the index of `env`, at a stored definition: the body of the level-instantiated
+stored value under `j` leading λs. -/
+theorem constBodyAtM_spec (hs : PureTablesOK env s₀) (n : Name) (us : List Level) (j : Nat)
+    (hfind : (constValAt? env n us).isSome = true) :
+    ⦃fun s => s = s₀⦄ constBodyAtM (mkFEnv env) n us j
+    ⦃fun b s' => PureFill env s₀ s' ∧ some b = (constValAt? env n us).map (Expr.lamBody j); ⊥⦄ := by
+  unfold constValAt? at hfind ⊢
+  split at hfind
+  · rename_i cv v hint hc
+    simp only [Option.map_some, Option.some.injEq]
+    exact constBodyAtM_spec_of_find hs j hc
   · exact nomatch hfind
 
 theorem PureTablesOK.ruleBody_hit {s : CState} {c j : Name} {us : List Level}

@@ -39,20 +39,52 @@ variable {m : Type → Type}
 
 /-! ## The helper twins outside the knot -/
 
-/-- Twin of `unfoldDefinition` (monadic: the unfolded value is read
-through the `(name, levels)` cache).  Like the spec, a theorem never
-unfolds. -/
-def unfoldDefinitionI (fe : FEnv) (e : Expr) : CheckCM (Option Expr) := do
+/-- Twin of `Expr.headBeta`. -/
+def headBetaC (e : Expr) : Expr :=
+  let v := Expr.getAppFn e
+  let args := getAppArgsArr e
+  let j := min v.leadingLams args.size
+  if j = 0 then e
+  else mkAppRange (Expr.instantiateRevRange (v.lamBody j) args 0 j) args j args.size
+
+/-- `Expr.headBeta` at `r`, a definition's value `v` applied to arguments where there are no β steps at `v`'s
+own leading `fun`s: `r`, but where `v` is itself a redex.  With `opn` a redex is left as it is. -/
+def headRedexC (opn : Bool) (v r : Expr) : Expr :=
+  match v with
+  | .app .. => if opn then r else headBetaC r
+  | _ => r
+
+/-- Twin of `unfoldDefinition` followed by `Expr.headBeta`, the β steps that `whnfCore` takes first at its
+answer: a definition whose value has `k` leading `fun`s, applied to `m` arguments, is unfolded with the β
+steps at `j = min k m` of them taken at once, as official's `unfold_app` does (lean4#17724).  The levels are
+instantiated only in the body under those `j` (lean4#17725), read through the `(name, levels, j)` cache;
+without a β step the value is read through the `(name, levels)` one.
+`opn`: `e` may have loose bound variables, as part of a loop's rule; then a prefix that has one is left
+unreduced, since the bulk substitution takes closed arguments.  Like the spec, a theorem never unfolds. -/
+def unfoldDefinitionI (fe : FEnv) (opn : Bool) (e : Expr) : CheckCM (Option Expr) := do
   match Expr.getAppFn e with
   | .const n us => do
     let nm ← pure n
     match fe.find? nm with
-    | some (.defnInfo cv _ _) =>
+    | some (.defnInfo cv v₀ _) =>
       if us.length = cv.levelParams.length then do
-        let v ← constValAtM fe n nm us
-        let args ← pure (Expr.getAppArgsC e)
-        let r ← mkAppNM v args
-        pure (some r)
+        let m ← pure (iotaNumArgs e 0)
+        let j ← pure (min v₀.leadingLams m)
+        if j = 0 then do
+          let v ← constValAtM fe n nm us
+          let args ← pure (Expr.getAppArgsC e)
+          let r ← mkAppNM v args
+          pure (some (headRedexC opn v r))
+        else if opn && isOpen (Expr.dropArgs (m - j) e) then do
+          let v ← constValAtM fe n nm us
+          let args ← pure (Expr.getAppArgsC e)
+          let r ← mkAppNM v args
+          pure (some r)
+        else do
+          let b ← constBodyAtM fe n us j
+          let args ← pure (getAppArgsArr e)
+          let r ← pure (Expr.instantiateRevRange b args 0 j)
+          pure (some (if m = j then r else mkAppRange r args j m))
       else pure none
     | _ => pure none
   | _ => pure none
@@ -1507,7 +1539,7 @@ alone until its arguments are there, at the head of a body (`body`) also where t
   match Expr.getAppFn e with
   | .const n _ =>
     if isPendingLitOp body (isOpen e) n (iotaNumArgs e 0) then pure none
-    else unfoldDefinitionI fe e
+    else unfoldDefinitionI fe (isOpen e) e
   | h@(.fvar ..) =>
     match specNum? h with
     | some i => unfoldMarkI fe r depth i (isOpen e) (getAppArgsArr e)
@@ -1894,7 +1926,7 @@ timeout instead of overflowing the stack). -/
     | some e₂ =>
       if e₂.isLit then pure e₂ else whnfLoopI fe r at' depth e₂
     | none =>
-      match ← (do if ← hasSpecsAtM at' then unfoldLoopI fe r depth false e₁ else unfoldDefinitionI fe e₁) with
+      match ← (do if ← hasSpecsAtM at' then unfoldLoopI fe r depth false e₁ else unfoldDefinitionI fe false e₁) with
       | some e₂ => whnfLoopI fe r at' depth e₂
       | none => pure e₁
 partial_fixpoint
@@ -2347,7 +2379,7 @@ one `instantiateRev` walk over it. -/
     match ← tryUnfoldProjAppI r depth b with
     | some b₂ => deltaQuickI mode r depth a b₂
     | none =>
-      match ← unfoldDefinitionI fe a with
+      match ← unfoldDefinitionI fe false a with
       | some a₂ => do
         let a₃ ← r.whnfCore .cheap depth a₂
         deltaQuickI mode r depth a₃ b
@@ -2359,7 +2391,7 @@ one `instantiateRev` walk over it. -/
     match ← tryUnfoldProjAppI r depth a with
     | some a₂ => deltaQuickI mode r depth a₂ b
     | none =>
-      match ← unfoldDefinitionI fe b with
+      match ← unfoldDefinitionI fe false b with
       | some b₂ => do
         let b₃ ← r.whnfCore .cheap depth b₂
         deltaQuickI mode r depth a b₃
@@ -2368,13 +2400,13 @@ one `instantiateRev` walk over it. -/
     let ha ← pure (headHintC fe a)
     let hb ← pure (headHintC fe b)
     if ReducibilityHint.lt hb ha then
-      match ← unfoldDefinitionI fe a with
+      match ← unfoldDefinitionI fe false a with
       | some a₂ => do
         let a₃ ← r.whnfCore .cheap depth a₂
         deltaQuickI mode r depth a₃ b
       | none => pure .unknown
     else if ReducibilityHint.lt ha hb then
-      match ← unfoldDefinitionI fe b with
+      match ← unfoldDefinitionI fe false b with
       | some b₂ => do
         let b₃ ← r.whnfCore .cheap depth b₂
         deltaQuickI mode r depth a b₃
@@ -2383,7 +2415,7 @@ one `instantiateRev` walk over it. -/
         (← pure (sameConstHeadsC a b)) then
         defeqSpineI r depth a b else pure false) then pure .eq
     else
-      match ← unfoldDefinitionI fe a, ← unfoldDefinitionI fe b with
+      match ← unfoldDefinitionI fe false a, ← unfoldDefinitionI fe false b with
       | some a₂, some b₂ => do
         let a₃ ← r.whnfCore .cheap depth a₂
         let b₃ ← r.whnfCore .cheap depth b₂

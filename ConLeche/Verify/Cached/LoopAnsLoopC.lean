@@ -226,7 +226,7 @@ theorem loopRound_ans (C : Ctx lim eager env G r₀) {z e₁ : Expr} {σ : List 
       | none =>
         match ← (do
           if ← hasSpecsAtM .loops then unfoldLoopI (mkFEnv env) r₀ d false e₁
-          else unfoldDefinitionI (mkFEnv env) e₁) with
+          else unfoldDefinitionI (mkFEnv env) false e₁) with
         | some e₂ => whnfLoopI (mkFEnv env) r₀ .loops d e₂
         | none => pure e₁) s := by
   have hE := hs.loops.lits hh
@@ -269,7 +269,7 @@ theorem loopRound_ans (C : Ctx lim eager env G r₀) {z e₁ : Expr} {σ : List 
     have he₁ := he.grow hO.step.le
     have hu : ∀ x, (do
           if ← hasSpecsAtM .loops then unfoldLoopI (mkFEnv env) r₀ d false e₁
-          else unfoldDefinitionI (mkFEnv env) e₁ : CheckCM (Option Expr)) s₁ = x ↔
+          else unfoldDefinitionI (mkFEnv env) false e₁ : CheckCM (Option Expr)) s₁ = x ↔
         unfoldLoopI (mkFEnv env) r₀ d false e₁ s₁ = x := fun x => by
       show ((if (!s₁.loops.specs.isEmpty) = true then _ else _ : CheckCM _) s₁ = x) ↔ _
       rw [ite_eq_left (spd hh₁)]

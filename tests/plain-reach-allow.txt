@@ -322,7 +322,7 @@ ConLeche.levelHasParam
 ConLeche.levelsHash
 ConLeche.levelsHaveParam
 
-# ConLeche.Kernel.ExprOps — O(spine) readers (getAppFn, mkAppN, piResult, stripPis, peelPis, lamBody: the ι step's peel, once per rule and declaration) and the field-read guards (bvarB, fvarB, looseBVarsBounded, hasFvar)
+# ConLeche.Kernel.ExprOps — O(spine) readers (getAppFn, mkAppN, piResult, stripPis, peelPis, lamBody: the ι step's peel, once per rule and declaration; leadingLams: the λs at the top of a definition's value, counted at an unfolding, one step per λ) and the field-read guards (bvarB, fvarB, looseBVarsBounded, hasFvar)
 ConLeche.Expr.bvarBoundGo
 ConLeche.Expr.bvarBoundMemo
 ConLeche.Expr.fvarRangeGo
@@ -331,6 +331,7 @@ ConLeche.Expr.getAppFn
 ConLeche.Expr.hasFvarFast
 ConLeche.Expr.isForallE
 ConLeche.Expr.lamBody
+ConLeche.Expr.leadingLams
 ConLeche.Expr.binderPair?
 ConLeche.Expr.looseBVarsBoundedFast
 ConLeche.Expr.mkAppN

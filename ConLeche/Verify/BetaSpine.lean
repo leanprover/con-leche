@@ -234,6 +234,26 @@ theorem whnfCore_mkAppN {d : Nat} {f g : Expr}
     rw [whnfCore_unfold, whnfCore_unfold (e := .app g a), whnfCoreBody_app, whnfCoreBody_app]
     simp only [whnfCore_def, h]
 
+/-- **β at `k` leading λs at once** keeps `whnfCore`. -/
+theorem whnfCore_betaN {d : Nat} : ∀ {k : Nat} {t : Expr} {acc xs : List Expr}, k ≤ t.leadingLams →
+    k ≤ xs.length →
+    whnfCore cfg eager env d (mkAppN (t.instantiateList acc) xs) c =
+      whnfCore cfg eager env d
+        (mkAppN ((t.lamBody k).instantiateList ((xs.take k).reverse ++ acc)) (xs.drop k)) c
+  | 0, t, acc, xs, _, _ => by
+    have h : t.lamBody 0 = t := by cases t <;> rfl
+    rw [h]; rfl
+  | k + 1, .lam ty b, acc, a :: xs, hk, hl => by
+    rw [instList_lam, mkAppN]
+    have h := whnfCore_betaN (d := d) (acc := a :: acc) (Nat.le_of_succ_le_succ hk)
+      (Nat.le_of_succ_le_succ hl)
+    simp only [List.take_succ_cons, List.reverse_cons, List.append_assoc, List.singleton_append,
+      List.drop_succ_cons, Expr.lamBody]
+    rw [← h]
+    apply whnfCore_mkAppN
+    rw [instList_cons0, whnfCore_unfold, whnfCoreBody_app, whnfCore_def, whnfCore_lam]
+    rfl
+
 private theorem betaPeelW_sound {d : Nat} {t : Expr} {acc xs : List Expr} {s : WhnfStep}
     (hs : betaPeelW cfg (pureFns cfg eager env) env d t acc xs = .ok s) :
     whnfCore cfg eager env d (mkAppN (t.instantiateList acc) xs) c =
@@ -331,6 +351,30 @@ theorem whnfCore_of_stepW_done {d : Nat} {e v : Expr}
     whnfCore cfg eager env d e c = .ok v := by
   rw [whnfCoreStepW_sound hs]
   rfl
+
+/-! ### The first step taken ahead
+
+`Expr.headBeta e` is the term that the first step of `whnfCore` at a β-redex `e` continues with: the leading λs
+of the head that have an argument are gone.  `unfoldDefinitionI` answers with it. -/
+
+/-- `whnfCore` does not see the difference. -/
+theorem whnfCore_headBeta {d : Nat} (e : Expr) :
+    whnfCore cfg eager env d e.headBeta c = whnfCore cfg eager env d e c := by
+  unfold Expr.headBeta
+  dsimp only
+  split
+  · rfl
+  · have h := whnfCore_betaN (cfg := cfg) (eager := eager) (env := env) (c := c) (d := d)
+      (k := min e.getAppFn.leadingLams e.getAppArgs.length) (t := e.getAppFn) (acc := []) (xs := e.getAppArgs)
+      (Nat.min_le_left _ _) (Nat.min_le_right _ _)
+    rw [Expr.instantiateList_nil, List.append_nil, Expr.mkAppN_getApp] at h
+    exact h.symm
+
+/-- So `whnf`'s body does not either. -/
+theorem whnfBody_headBeta {d : Nat} (e : Expr) :
+    whnfBody cfg (pureFns cfg eager env) env d e.headBeta = whnfBody cfg (pureFns cfg eager env) env d e := by
+  unfold whnfBody whnfStep
+  rw [whnfCore_def, whnfCore_def, whnfCore_headBeta]
 
 end Sound
 

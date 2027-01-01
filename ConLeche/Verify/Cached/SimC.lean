@@ -216,9 +216,13 @@ of the invariant is free of the environment: it is what a flush keeps
 structure LevelTablesOK (s : CState) : Prop where
   eqv : ∀ l r b, s.eqvC[(l, r)]? = some b → Level.isEquiv l r = b
 
+/-- `e` unfolded and β-reduced at the head: what `unfoldDefinitionI` answers. -/
+@[expose] def unfoldedBeta (env : Env) (e : Expr) : Option Expr := (unfoldDefinition env e).map Expr.headBeta
+
 /-- **The tables of pure functions** hold the functions' values: the level
 operations, the stored constants' types, values and rule bodies at a list
-of levels, and bulk instantiation.  Nothing here speaks of the knot. -/
+of levels, the stored definitions' bodies under their leading λs at a list of levels, and bulk
+instantiation.  Nothing here speaks of the knot. -/
 structure PureTablesOK (env : Env) (s : CState) : Prop extends levels : LevelTablesOK s where
   constTy : ∀ n us i, s.constTyAt[(n, us)]? = some i → ∃ ci,
     env.find? n = some ci ∧
@@ -226,6 +230,9 @@ structure PureTablesOK (env : Env) (s : CState) : Prop extends levels : LevelTab
   constVal : ∀ n us i, s.constValAt[(n, us)]? = some i → ∃ cv v h,
     env.find? n = some (.defnInfo cv v h) ∧
     i = v.instantiateLevelParams cv.levelParams us
+  constBody : ∀ n us j b, s.constBodyAt[(n, us, j)]? = some b → ∃ cv v h,
+    env.find? n = some (.defnInfo cv v h) ∧
+    b = (v.instantiateLevelParams cv.levelParams us).lamBody j
   ruleBody : ∀ c j us i, s.ruleBodyAt[(c, j, us)]? = some i →
     ∃ cv mI rP isK rules rl,
     env.find? c = some (.recInfo cv mI rP isK rules) ∧
@@ -335,7 +342,7 @@ theorem LevelTablesOK.flushed {s : CState} (hs : LevelTablesOK s) : LevelTablesO
 environment: the dropped ones are empty. -/
 theorem PureTablesOK.of_flushed {env' : Env} {s : CState} (hs : LevelTablesOK s) :
     PureTablesOK env' s.flushed := by
-  refine ⟨hs.flushed, ?_, ?_, ?_, ?_⟩ <;> (intros; simp_all [CState.flushed])
+  refine ⟨hs.flushed, ?_, ?_, ?_, ?_, ?_⟩ <;> (intros; simp_all [CState.flushed])
 
 /-- **What a declaration's state keeps across its records**: the level operations' tables are
 right, and it runs at the limit `lim` on the size of `Nat` numerals.  Flushing keeps both; a fresh
@@ -388,7 +395,7 @@ theorem CSOK.enterEager {s : CState} (hs : CSOK cfg eager env s) :
   cases eager with
   | true => exact hs
   | false =>
-    exact ⟨⟨⟨hs.eqv⟩, hs.constTy, hs.constVal, hs.ruleBody, hs.instC⟩,
+    exact ⟨⟨⟨hs.eqv⟩, hs.constTy, hs.constVal, hs.constBody, hs.ruleBody, hs.instC⟩,
       ⟨{ hs.eager with loops := hs.eager.loops.enabled _ }, .empty⟩, hs.limit⟩
 
 /-- The left state: the caller's plain memos, the run's six fields as
@@ -400,7 +407,7 @@ theorem CSOK.leaveEager {s₀ s₂ : CState} (hs₀ : CSOK cfg eager env s₀)
   cases eager with
   | true => exact hs₂
   | false =>
-    exact ⟨⟨⟨hs₂.eqv⟩, hs₂.constTy, hs₂.constVal, hs₂.ruleBody, hs₂.instC⟩,
+    exact ⟨⟨⟨hs₂.eqv⟩, hs₂.constTy, hs₂.constVal, hs₂.constBody, hs₂.ruleBody, hs₂.instC⟩,
       ⟨hs₀.plain, hs₂.plain⟩, hs₂.limit⟩
 
 /-- **A run on the eager tower's memos** simulates what the run

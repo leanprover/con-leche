@@ -35,7 +35,7 @@ open Std.WP
 
 private theorem csok_empty (env : Env) :
     CSOK (.verified maxNatSizeDefault) false env ({} : CState) := by
-  refine ⟨⟨⟨?_⟩, ?_, ?_, ?_, ?_⟩, ⟨.empty, .empty⟩, rfl⟩ <;> (intros; simp_all)
+  refine ⟨⟨⟨?_⟩, ?_, ?_, ?_, ?_, ?_⟩, ⟨.empty, .empty⟩, rfl⟩ <;> (intros; simp_all)
 
 /-- **An accepted inference is `TypeIsProp`**: `typeIsPropC` answering `true` from the empty
 state at `mkFEnv E`, for a type with no free variable. -/

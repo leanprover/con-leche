@@ -180,4 +180,21 @@ theorem Expr.instantiateLevelParams_self (ks : List Name) :
   induction e <;>
     simp_all [Expr.instantiateLevelParams, Level.subst_param_self, hmap]
 
+/-- Level instantiation keeps the leading λs… -/
+theorem Expr.leadingLams_instantiateLevelParams (ks : List Name) (us : List Level) :
+    ∀ e : Expr, (e.instantiateLevelParams ks us).leadingLams = e.leadingLams
+  | .lam _ b => by
+    simp only [Expr.instantiateLevelParams, Expr.leadingLams, leadingLams_instantiateLevelParams ks us b]
+  | .bvar _ | .sort _ | .const .. | .app .. | .forallE .. | .letE .. | .lit _ | .proj .. | .fvar .. => rfl
+
+/-- …and instantiating below them is instantiating the body under them: the β steps at an unfolding
+discard the domains, so their levels need not be instantiated (lean4#17725). -/
+theorem Expr.lamBody_instantiateLevelParams (ks : List Name) (us : List Level) :
+    ∀ (j : Nat) (e : Expr), (e.instantiateLevelParams ks us).lamBody j = (e.lamBody j).instantiateLevelParams ks us
+  | 0, e => by cases e <;> rfl
+  | j + 1, .lam _ b => by
+    simp only [Expr.instantiateLevelParams, Expr.lamBody, lamBody_instantiateLevelParams ks us j b]
+  | _ + 1, .bvar _ | _ + 1, .sort _ | _ + 1, .const .. | _ + 1, .app .. | _ + 1, .forallE ..
+  | _ + 1, .letE .. | _ + 1, .lit _ | _ + 1, .proj .. | _ + 1, .fvar .. => rfl
+
 end ConLeche

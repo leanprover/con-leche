@@ -312,11 +312,12 @@ theorem whnfLoop_run (henv : EnvWF env) (ih : SSimCSound (.verified lim) eager e
             unfold HasSpecs at spd₂ ⊢; rw [hf₃.loops]; exact spd₂
           cases o with
           | some e₂ =>
-            have hwe₂ := unfoldDefinition_WScoped henv hu.symm hw₁
+            have hwe₂ := unfoldedBeta_wscoped henv hu.symm hw₁
+            obtain ⟨e', hu, hβ⟩ := unfoldedBeta_some hu.symm
             have hr₂ : LGo lim eager env (· = 0) e₁ e₂ s₁ s₃ := by
               refine ⟨hst, SpecOK_WScoped hwe₂ 0, ?_⟩
               rw [unspec_cold spd, unspec_WScoped hwe₂]
-              exact (OpenStep.of_delta henv ho₁ hw₁ hu.symm hnat).toLe
+              exact ((OpenStep.of_delta henv ho₁ hw₁ hu hnat).trans_le (hβ ▸ .headBeta (.of_closed (unfoldDefinition_looseBVars henv hu ho₁)))).toLe
             obtain ⟨h₅, h₆, hnm, -, h₇⟩ := next hr₂ h
             exact ⟨h₅, h₆, hnm, fun hn => run_bind.mpr ⟨e₁, s₁, hf₁ spd, run_bind.mpr ⟨none, s₂, h₃,
               run_bind.mpr ⟨some e₂, s₃, h₄, h₇ hn⟩⟩⟩⟩
