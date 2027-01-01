@@ -437,16 +437,20 @@ theorem whnfCore_stuckHead {c : Bool} {d : Nat} {h : Expr} (hh : isStuckHeadC h 
 /-- **What a walk reads of the pure entry points `G` beyond their answers**: the facts of
 `pureFns` that the walks over a general record take as hypotheses (`GoodRec.pureFns` is the
 instance the simulation uses). -/
-structure GoodRec (G : CoreFns) : Prop where
+structure GoodRec (Tot : Prop) (G : CoreFns) : Prop where
   /-- a stuck head is its own head normal form -/
   stuckHead : ∀ {c : Bool} {d : Nat} {h : Expr}, isStuckHeadC h = true → G.whnfCore c d h = .ok h
+  /-- the β steps that `unfoldDefinitionI` takes ahead do not change the answer (in the
+  completeness proof, where there is one) -/
+  beta : ∀ {c : Bool} {d : Nat} {e : Expr}, (Tot → Answers (G.whnfCore c d e)) →
+    G.whnfCore c d e.headBeta = G.whnfCore c d e
 
-theorem GoodRec.pureFns (cfg : CoreConfig) (eager : Bool) (env : Env) :
-    GoodRec (pureFns cfg eager env) := ⟨whnfCore_stuckHead⟩
+theorem GoodRec.pureFns (Tot : Prop) (cfg : CoreConfig) (eager : Bool) (env : Env) :
+    GoodRec Tot (pureFns cfg eager env) := ⟨whnfCore_stuckHead, fun _ => whnfCore_headBeta _⟩
 
 /-- The stuck arm simulates the mirror's application step: the head is its own head
 normal form, and the spine loop at it is the stuck arm's reading (`whnfAppW_stuck`). -/
-theorem whnfStuckC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (hgood : GoodRec G)
+theorem whnfStuckC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (hgood : GoodRec Tot G)
     (henv : EnvWF env) (ch : Bool) {c : Bool} {d : Nat} {i : Expr} {s₀ : CState}
     (hs : CSOK (.verified lim) eager env s₀) (hw : Expr.WScoped d i)
     (hh : isStuckHeadC i.getAppFn = true)
@@ -549,7 +553,7 @@ theorem stuckIrrelC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv
 /-- One head-normalization step simulates its pure mirror.  The head is a
 variable with its equation `hh`: the loop passes its `have h := i.getAppFn`,
 which `vcgen` introduces as a local, and `finish` discharges `hh` there. -/
-theorem whnfCoreStepC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (hgood : GoodRec G)
+theorem whnfCoreStepC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (hgood : GoodRec Tot G)
     (henv : EnvWF env) {c : Bool} {d : Nat} {h i : Expr} {s₀ : CState} (hs : CSOK (.verified lim) eager env s₀)
     (hw : Expr.WScoped d i) (hh : h = i.getAppFn)
     (hG : Tot → Answers (whnfCoreStepW (.verified lim) G env c d i)) :
@@ -851,7 +855,7 @@ theorem whnfCoreLoopC_spec (ih : SSimCSound (.verified lim) eager env r₀)
         CSOK.chainStoredDone henv, CSOK.whnfCore_hit, CSOK.whnfCore_hit_ws henv,
         CSOK.whnfCoreCheap_hit, CSOK.whnfCoreCheap_hit_ws henv] =>
       vcgen [storeChainI, hasSpecsAtM_ofCheap_spec c, whnfCoreLookupI,
-        whnfCoreStepC_spec ih (GoodRec.pureFns _ _ _) henv, ihf] <;> finish
+        whnfCoreStepC_spec ih (GoodRec.pureFns _ _ _ _) henv, ihf] <;> finish
 
 /-- The cached head-normalization body answers the chained `whnfCore`:
 the loop with no key pending. -/
@@ -886,7 +890,7 @@ theorem whnfLoopI_full {fe : FEnv} {d : Nat} {e : Expr} :
       match ← reduceNatI fe r₀ .full d e₁ with
       | some e₂ => if e₂.isLit then pure e₂ else whnfLoopI fe r₀ .full d e₂
       | none =>
-        match ← unfoldDefinitionI fe e₁ with
+        match ← unfoldDefinitionI fe false e₁ with
         | some e₂ => whnfLoopI fe r₀ .full d e₂
         | none => pure e₁) := by
   rw [whnfLoopI.eq_def]; rfl
@@ -906,7 +910,7 @@ theorem whnfLoopC_spec (ih : SSimCSound cfg eager env r₀) (henv : EnvWF env) {
       admissible_pi _ fun _ => CheckCM.admissible_triple s₀ _
   · -- outside the loops that run specialised
     simp only [show hasSpecsAtM .full = pure false from rfl, pure_bind, Bool.false_eq_true, ite_false]
-    sym only [conleche_grind, whnfBody_step d i, whnfStep, unfoldDefinition_WScoped henv] =>
+    sym only [conleche_grind, whnfBody_step d i, whnfStep, → unfoldedBeta_wscoped henv] =>
       vcgen [ih.whnfCoreFull, reduceNatC_spec ih, unfoldDefinitionC_spec (env := env), ihf] <;>
         finish
 

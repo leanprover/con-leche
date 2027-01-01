@@ -430,7 +430,8 @@ theorem deltaQuickC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) {d : 
     vcgen [deltaQuickI.eq_def, quickDefEqC_spec ih] <;> finish
 
 /-- One lazy-delta step simulates its specification. -/
-theorem lazyDeltaStepC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv : EnvWF env)
+theorem lazyDeltaStepC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (hgood : GoodRec Tot G)
+    (henv : EnvWF env)
     {d : Nat} {a b : Expr}
     {s₀ : CState} (hs : CSOK (.verified lim) eager env s₀) (hwa : Expr.WScoped d a)
     (hwb : Expr.WScoped d b)
@@ -439,7 +440,8 @@ theorem lazyDeltaStepC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (h
     ⦃fun v s' => CSOK (.verified lim) eager env s' ∧ lazyDeltaStep (.verified lim) G env d
         a b = .ok v ∧
       StepPairWS d v; FailsOnly Tot⦄ := by
-  sym only [conleche_grind, lazyDeltaStep, unfoldDefinition_WScoped henv,
+  by_cases Tot <;>
+  sym only [conleche_grind, lazyDeltaStep, → unfoldedBeta_wscoped henv, hgood.beta,
       strOfListExpand_WScoped (d := d)] =>
     vcgen [lazyDeltaStepI.eq_def, tryUnfoldProjAppC_spec ih, deltaQuickC_spec ih,
       ih.whnfCoreFull, ih.whnfCoreCheap, unfoldDefinitionC_spec (env := env),
@@ -521,7 +523,8 @@ theorem ldrStepC_spec {d : Nat} {k : Expr → Expr → CheckM LazyRes}
   sym only [conleche_grind, ldrStepP] =>
     vcgen [ldrStepI, hn.triple] <;> finish
 
-theorem ldrNatBC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv : EnvWF env) {d : Nat}
+theorem ldrNatBC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (hgood : GoodRec Tot G)
+    (henv : EnvWF env) {d : Nat}
     {k : Expr → Expr → CheckM LazyRes}
     {f : Expr → Expr → CheckCM LazyRes}
     (hn : LazySpec Tot (.verified lim) eager env d k f) {a b : Expr} {s₀ : CState}
@@ -535,9 +538,10 @@ theorem ldrNatBC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv : 
         k a b o = .ok v ∧ LazyPairWS d v; FailsOnly Tot⦄ :=
           by
   sym only [conleche_grind, ldrNatBP] =>
-    vcgen [ldrNatBI, ih.defeq, lazyDeltaStepC_spec ih henv, ldrStepC_spec hn] <;> finish
+    vcgen [ldrNatBI, ih.defeq, lazyDeltaStepC_spec ih hgood henv, ldrStepC_spec hn] <;> finish
 
-theorem ldrNatAC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv : EnvWF env) {d : Nat}
+theorem ldrNatAC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (hgood : GoodRec Tot G)
+    (henv : EnvWF env) {d : Nat}
     {k : Expr → Expr → CheckM LazyRes}
     {f : Expr → Expr → CheckCM LazyRes}
     (hn : LazySpec Tot (.verified lim) eager env d k f) {a b : Expr} {s₀ : CState}
@@ -551,9 +555,10 @@ theorem ldrNatAC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv : 
         k a b o = .ok v ∧ LazyPairWS d v; FailsOnly Tot⦄ :=
           by
   sym only [conleche_grind, ldrNatAP] =>
-    vcgen [ldrNatAI, ih.defeq, reduceNatC_spec ih, ldrNatBC_spec ih henv hn] <;> finish
+    vcgen [ldrNatAI, ih.defeq, reduceNatC_spec ih, ldrNatBC_spec ih hgood henv hn] <;> finish
 
-theorem ldrOffC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv : EnvWF env) {d : Nat}
+theorem ldrOffC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (hgood : GoodRec Tot G)
+    (henv : EnvWF env) {d : Nat}
     {k : Expr → Expr → CheckM LazyRes}
     {f : Expr → Expr → CheckCM LazyRes}
     (hn : LazySpec Tot (.verified lim) eager env d k f) {a b : Expr} {s₀ : CState}
@@ -567,10 +572,11 @@ theorem ldrOffC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv : E
         k a b o = .ok v ∧ LazyPairWS d v; FailsOnly Tot⦄ :=
           by
   sym only [conleche_grind, ldrOffP] =>
-    vcgen [ldrOffI, reduceNatC_spec ih, ldrNatAC_spec ih henv hn] <;> finish
+    vcgen [ldrOffI, reduceNatC_spec ih, ldrNatAC_spec ih hgood henv hn] <;> finish
 
 /-- One round of the lazy-delta loop, before the functions `k` and `f` in the loops' place. -/
-theorem ldrRoundC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv : EnvWF env) {d : Nat}
+theorem ldrRoundC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (hgood : GoodRec Tot G)
+    (henv : EnvWF env) {d : Nat}
     {k : Expr → Expr → CheckM LazyRes} {f : Expr → Expr → CheckCM LazyRes}
     (hn : LazySpec Tot (.verified lim) eager env d k f) {a b : Expr} {s₀ : CState}
     (hs : CSOK (.verified lim) eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b)
@@ -581,7 +587,7 @@ theorem ldrRoundC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv :
       (defeqOffset G d a b >>= ldrOffP G env d (.verified lim) eager k a b) = .ok v ∧
       LazyPairWS d v; FailsOnly Tot⦄ := by
   sym only [conleche_grind] =>
-    vcgen [defeqOffsetC_spec ih, ldrOffC_spec ih henv hn] <;> finish
+    vcgen [defeqOffsetC_spec ih, ldrOffC_spec ih hgood henv hn] <;> finish
 
 /-- The lazy-delta loop simulates its specification, by fixpoint induction on the cached loop. -/
 theorem lazyDeltaReductionC_spec (ih : SSimCSound (.verified lim) eager env r₀) (henv : EnvWF env)
@@ -597,11 +603,11 @@ theorem lazyDeltaReductionC_spec (ih : SSimCSound (.verified lim) eager env r₀
       admissible_pi _ fun _ => admissible_pi _ fun _ => admissible_pi _ fun _ =>
       admissible_pi _ fun _ => CheckCM.admissible_triple_sound s₀ _
   · rw [lazyDeltaReduction_eq]
-    exact ldrRoundC_spec ih henv ihf hs hwa hwb False.elim
+    exact ldrRoundC_spec ih (GoodRec.pureFns _ _ _ _) henv ihf hs hwa hwb False.elim
 
 /-- **The lazy-delta loop answers where its specification does**, by fixpoint induction on the
 specification. -/
-theorem lazyDeltaReductionC_total (ih : SSimC True (.verified lim) eager env G r₀)
+theorem lazyDeltaReductionC_total (ih : SSimC True (.verified lim) eager env G r₀) (hgood : GoodRec True G)
     (henv : EnvWF env)
     {d : Nat} :
     LazySpec True (.verified lim) eager env d (lazyDeltaReduction (.verified lim) eager G env d)
@@ -619,7 +625,7 @@ theorem lazyDeltaReductionC_total (ih : SSimC True (.verified lim) eager env G r
         rw [hv, h.2.1]
       have h : (defeqOffset G d a b >>= ldrOffP G env d (.verified lim) eager k a b) = .ok v := h
       rw [lazyDeltaReductionI.eq_def]
-      refine triple_total_imp (ldrRoundC_spec ih henv hn hs hwa hwb fun _ => ⟨v, h⟩)
+      refine triple_total_imp (ldrRoundC_spec ih hgood henv hn hs hwa hwb fun _ => ⟨v, h⟩)
         fun v' s' h' => ⟨h'.1, ?_, h'.2.2⟩
       have := h.symm.trans h'.2.1
       exact Except.ok.inj this
@@ -647,7 +653,8 @@ theorem LazyProjSpec.triple {d : Nat} {k : Expr → Expr → CheckM Bool}
   h a b hs hwa hwb hG
 
 /-- One round of the projection loop, before the functions `k` and `f` in the loops' place. -/
-theorem ldpRoundC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv : EnvWF env) {d : Nat}
+theorem ldpRoundC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (hgood : GoodRec Tot G)
+    (henv : EnvWF env) {d : Nat}
     {sn : Name} {ip : Nat} {k : Expr → Expr → CheckM Bool} {f : Expr → Expr → CheckCM Bool}
     (hn : LazyProjSpec Tot (.verified lim) eager env d k f) {a b : Expr} {s₀ : CState}
     (hs : CSOK (.verified lim) eager env s₀) (hwa : Expr.WScoped d a) (hwb : Expr.WScoped d b)
@@ -668,7 +675,7 @@ theorem ldpRoundC_spec (ih : SSimC Tot (.verified lim) eager env G r₀) (henv :
       (lazyDeltaStep (.verified lim) G env d a b >>=
         ldpStepP G env d (.verified lim) sn ip k a b) = .ok v; FailsOnly Tot⦄ := by
   sym only [conleche_grind, ldpStepP, reduceProjCoreF_eq (cfg := .verified lim)] =>
-    vcgen [lazyDeltaStepC_spec ih henv, ih.defeq, hn.triple] <;> finish
+    vcgen [lazyDeltaStepC_spec ih hgood henv, ih.defeq, hn.triple] <;> finish
 
 /-- `lazy_delta_proj_reduction` simulates its specification, by fixpoint induction on the cached
 loop. -/
@@ -685,10 +692,10 @@ theorem lazyDeltaProjReductionC_spec (ih : SSimCSound (.verified lim) eager env 
       admissible_pi _ fun _ => admissible_pi _ fun _ => admissible_pi _ fun _ =>
       admissible_pi _ fun _ => CheckCM.admissible_triple_sound s₀ _
   · rw [lazyDeltaProjReduction_eq]
-    exact ldpRoundC_spec ih henv ihf hs hwa hwb False.elim
+    exact ldpRoundC_spec ih (GoodRec.pureFns _ _ _ _) henv ihf hs hwa hwb False.elim
 
 /-- **The projection loop answers where its specification does.** -/
-theorem lazyDeltaProjReductionC_total (ih : SSimC True (.verified lim) eager env G r₀)
+theorem lazyDeltaProjReductionC_total (ih : SSimC True (.verified lim) eager env G r₀) (hgood : GoodRec True G)
     (henv : EnvWF env) {d : Nat} {sn : Name} {ip : Nat} :
     LazyProjSpec True (.verified lim) eager env d
       (lazyDeltaProjReduction (.verified lim) G env d sn ip)
@@ -708,7 +715,7 @@ theorem lazyDeltaProjReductionC_total (ih : SSimC True (.verified lim) eager env
           ldpStepP G env d (.verified lim) sn ip k a b) = .ok v := by
         rw [← h]; rfl
       rw [lazyDeltaProjReductionI.eq_def]
-      refine triple_total_imp (ldpRoundC_spec ih henv hn hs hwa hwb fun _ => ⟨v, h⟩)
+      refine triple_total_imp (ldpRoundC_spec ih hgood henv hn hs hwa hwb fun _ => ⟨v, h⟩)
         fun v' s' h' => ⟨h'.1, ?_⟩
       exact Except.ok.inj (h.symm.trans h'.2)
   intro a b s₀ hs hwa hwb hG
@@ -729,9 +736,9 @@ theorem lazyLoopSpec (ih : SSimCSound (.verified lim) eager env r₀) (henv : En
     LazyLoopSpec False lim eager env (pureFns (.verified lim) eager env) r₀ d :=
   ⟨lazyDeltaReductionC_spec ih henv, lazyDeltaProjReductionC_spec ih henv⟩
 
-theorem lazyLoopSpec_total (ih : SSimC True (.verified lim) eager env G r₀) (henv : EnvWF env)
+theorem lazyLoopSpec_total (ih : SSimC True (.verified lim) eager env G r₀) (hgood : GoodRec True G) (henv : EnvWF env)
     {d : Nat} : LazyLoopSpec True lim eager env G r₀ d :=
-  ⟨lazyDeltaReductionC_total ih henv, lazyDeltaProjReductionC_total ih henv⟩
+  ⟨lazyDeltaReductionC_total ih hgood henv, lazyDeltaProjReductionC_total ih hgood henv⟩
 
 /-- The proj/proj check simulates its specification. -/
 theorem defeqProjPairC_spec

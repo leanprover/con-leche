@@ -116,8 +116,11 @@ theorem constValAtM_keeps (n n' us) : Keeps S (constValAtM fe n n' us) := by
 theorem ruleBodyAtM_keeps (c' j' c j us) : Keeps S (ruleBodyAtM fe c' j' c j us) := by
   vcgen [ruleBodyAtM, instLevelParamsM] <;> assumption
 
-theorem unfoldDefinitionI_keeps (e) : Keeps S (unfoldDefinitionI fe e) := by
-  vcgen [unfoldDefinitionI, constValAtM_keeps S, mkAppNM]
+theorem constBodyAtM_keeps (n us j) : Keeps S (constBodyAtM fe n us j) := by
+  vcgen [constBodyAtM, instLevelParamsM] <;> assumption
+
+theorem unfoldDefinitionI_keeps (opn e) : Keeps S (unfoldDefinitionI fe opn e) := by
+  vcgen [unfoldDefinitionI, constValAtM_keeps S, mkAppNM, constBodyAtM_keeps S]
 
 theorem litToCtorIfNatI_keeps (e) : Keeps S (litToCtorIfNatI fe e) := by
   vcgen [litToCtorIfNatI, refuseBigMajorM, maxNatSizeM]

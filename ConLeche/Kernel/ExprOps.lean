@@ -868,6 +868,20 @@ def lamBody : Nat → Expr → Expr
   | k + 1, .lam _ b => lamBody k b
   | _, e => e
 
+/-- The number of leading lambdas. -/
+def leadingLams : Expr → Nat
+  | .lam _ b => leadingLams b + 1
+  | _ => 0
+
+/-- The application `e` with the leading lambdas of its head applied to its arguments, all at once, as many
+as there are arguments for; `e` itself where there is none. -/
+def headBeta (e : Expr) : Expr :=
+  let v := e.getAppFn
+  let as := e.getAppArgs
+  let j := min v.leadingLams as.length
+  if j = 0 then e
+  else mkAppN ((v.lamBody j).instantiateList (as.take j).reverse) (as.drop j)
+
 /-- Strip `k` leading lambdas: the binder list (outermost first) and
 the body. -/
 def stripLams : Nat → Expr → Option (List Expr × Expr)

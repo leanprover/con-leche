@@ -264,6 +264,49 @@ theorem Halts.beta (hG : HaltsRec cfg G eager env) {ty body a : Expr} {args : Li
   refine .cont ((lam_step hG ..).trans hx) ((beta_iff hG args body [a] x hx).mp ?_)
   rw [instList_single]; exact h
 
+/-- The bulk β step takes all the leading λs that have an argument. -/
+private theorem betaPeelW_min : ∀ (xs : List Expr) (t : Expr) (acc : List Expr),
+    betaPeelW cfg G env d t acc xs = .ok (.cont (mkAppN
+      ((t.lamBody (min t.leadingLams xs.length)).instantiateList
+        ((xs.take (min t.leadingLams xs.length)).reverse ++ acc))
+      (xs.drop (min t.leadingLams xs.length))))
+  | [], t, acc => by
+    have h0 : t.lamBody 0 = t := by cases t <;> rfl
+    rw [betaPeelW_nil, List.length_nil, Nat.min_zero, h0]; rfl
+  | a :: xs, t, acc => by
+    by_cases hl : ∃ ty b, t = Expr.lam ty b
+    · obtain ⟨ty, b, rfl⟩ := hl
+      rw [betaPeelW_lam, betaPeelW_min xs b (a :: acc)]
+      simp [leadingLams, lamBody, Nat.succ_min_succ]
+    · have h' : t.leadingLams = 0 ∧ t.lamBody 0 = t := by
+        cases t <;> first | exact ⟨rfl, rfl⟩ | exact absurd ⟨_, _, rfl⟩ hl
+      rw [betaPeelW_ne_lam _ _ _ (fun ty b h => hl ⟨ty, b, h⟩), h'.1, Nat.zero_min, h'.2]; rfl
+
+/-- **The β steps at the head are the loop's next step**: where the loop halts, it halts past them.
+Of the record this asks only that a λ is its own head normal form. -/
+theorem Halts.headBeta (hlam : ∀ ty b, G.whnfCore c d (.lam ty b) = .ok (.lam ty b)) {e : Expr}
+    (hh : Halts cfg G env c d e) : Halts cfg G env c d e.headBeta := by
+  unfold Expr.headBeta
+  dsimp only
+  split
+  · exact hh
+  rename_i hk
+  obtain ⟨ty, b, hv⟩ : ∃ ty b, e.getAppFn = Expr.lam ty b := by
+    cases hv : e.getAppFn <;> first | exact ⟨_, _, rfl⟩ | exact absurd (by rw [hv]; exact Nat.zero_min _) hk
+  rw [← mkAppN_getApp e] at hh
+  generalize e.getAppArgs = as at *
+  rw [hv] at hh hk ⊢
+  cases as with
+  | nil => exact absurd (Nat.min_zero _) hk
+  | cons a as =>
+    have hs := stepW_mkAppN (cfg := cfg) (G := G) (env := env) (c := c) (d := d)
+      (h := .lam ty b) ⟨rfl, rfl⟩ (args := a :: as) (by simp)
+    rw [hlam, ok_bind, whnfAppW_lam, betaPeelW_min as b [a]] at hs
+    obtain ⟨st, hst, hh⟩ := hh.step
+    rw [hs] at hst
+    cases hst
+    simpa [leadingLams, lamBody, Nat.succ_min_succ, StepHalts] using hh
+
 /-! ### The body -/
 
 /-- A head that is no application, applied to arguments. -/

@@ -397,7 +397,7 @@ theorem unfoldLoop_ans (C : Ctx lim eager env G r₀) {body : Bool} {e z : Expr}
     dsimp only
     split
     · exact .pure _ _
-    · exact .of_triple (unfoldDefinitionC_spec hs.tables e)
+    · exact .of_triple (unfoldDefinitionC_spec_loop C.henv hs.tables e)
   | fvar j ty =>
     dsimp only
     cases hn : specNum? (.fvar j ty) with

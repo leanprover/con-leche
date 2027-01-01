@@ -139,7 +139,7 @@ theorem Cold.leaf (C : Ctx lim eager env G r₀) (z : Expr) :
       WAns lim eager env r₀ d M := fun hE _ _ hM => C.leaf hE hM
 
 /-- **One step answers** where the plain loop's does. -/
-theorem coldStep_ans (C : Ctx lim eager env G r₀) (hgood : GoodRec G) (hc : Cold lim eager env r₀ d s e args)
+theorem coldStep_ans (C : Ctx lim eager env G r₀) (hgood : GoodRec True G) (hc : Cold lim eager env r₀ d s e args)
     {st : WhnfStep} (hW : whnfCoreStepW (.verified lim) G env false d e = .ok st) :
     Ans (whnfCoreStepI .verified (mkFEnv env) r₀ .loops d e.getAppFn e) s := by
   have hf : (!s.loops.specs.isEmpty) = false := by have := hc.cold; simpa [HasSpecs] using this
@@ -223,7 +223,7 @@ theorem coldStep_ans (C : Ctx lim eager env G r₀) (hgood : GoodRec G) (hc : Co
 end Cold
 
 /-- **`whnfCore` at the start of a loop answers** where the plain loop's steps come to an end. -/
-theorem coldCore_ans (C : Ctx lim eager env G r₀) (hgood : GoodRec G) {e : Expr}
+theorem coldCore_ans (C : Ctx lim eager env G r₀) (hgood : GoodRec True G) {e : Expr}
     (h : Halts (.verified lim) G env false d e) : ColdAns lim eager env r₀ d e := by
   -- one round, at the outcome `st` of the plain step
   have round : ∀ {e : Expr} {st : WhnfStep}, whnfCoreStepW (.verified lim) G env false d e = .ok st →
@@ -277,13 +277,22 @@ theorem coldCore_ans (C : Ctx lim eager env G r₀) (hgood : GoodRec G) {e : Exp
 /-! ## `whnf` -/
 
 /-- **`whnf`'s loop answers from the start**, where the plain loop's steps come to an end. -/
-theorem coldWhnf_ans (C : Ctx lim eager env G r₀) {e : Expr} (h : WhnfHalts (.verified lim) G env d e) :
+theorem coldWhnf_ans (C : Ctx lim eager env G r₀) (hgood : GoodRec True G) {e : Expr}
+    (h : WhnfHalts (.verified lim) G env d e) :
     Stops G (.verified lim) eager env d e → WScoped d e → e.looseBVarsBounded 0 = true →
     ∀ {s : CState}, CSOK (.verified lim) eager env s → ¬ HasSpecs s →
     Ans (whnfLoopI (mkFEnv env) r₀ .loops d e) s := by
+  -- the loop goes on at an unfolding with the β steps at its head taken
+  suffices H : ∀ e', e' = e ∨ e' = e.headBeta → Stops G (.verified lim) eager env d e' → WScoped d e' →
+      e'.looseBVarsBounded 0 = true → ∀ {s : CState}, CSOK (.verified lim) eager env s → ¬ HasSpecs s →
+      Ans (whnfLoopI (mkFEnv env) r₀ .loops d e') s from H e (.inl rfl)
   induction h with
-  | @intro e e₁ o h₁ h₂ h₃ ih =>
-  intro hS hw hb s hs hcold
+  | @intro e₀ e₁ o h₁ h₂ h₃ ih =>
+  intro e hβ hS hw hb s hs hcold
+  replace h₁ : G.whnfCore false d e = .ok e₁ := by
+    rcases hβ with rfl | rfl
+    · exact h₁
+    · exact (hgood.beta fun _ => ⟨_, h₁⟩).trans h₁
   have hG : ∀ z, Meets (.verified lim) eager env d (mkAppN e []) z → Good lim eager env r₀ d z :=
     fun z h => good_of_stops C (hS.meets h)
   have hc : Cold lim eager env r₀ d s e [] := ⟨hs, hcold, hw, hb, by simp [InstArgs], hG⟩
@@ -326,17 +335,18 @@ theorem coldWhnf_ans (C : Ctx lim eager env G r₀) {e : Expr} (h : WhnfHalts (.
     ok_le (reduceNat.record_monotone _ (.verified lim) _ (fun _ _ h => h) env d e₁ _ _ C.le) h₂
   have hst₂ := LStep.of_cold spd hs₂
   -- a step to the closed term `e₂`, in either phase
-  have next : ∀ {e₂ : Expr} {s₃ : CState}, whnfNext env e₁ o = some e₂ → WRed (.verified lim) eager env d e₁ e₂ →
+  have next : ∀ {e₂' e₂ : Expr} {s₃ : CState}, whnfNext env e₁ o = some e₂' → e₂ = e₂' ∨ e₂ = e₂'.headBeta →
+      Reach (.verified lim) eager env d e₁ e₂ →
       WScoped d e₂ → e₂.looseBVarsBounded 0 = true → CSOK (.verified lim) eager env s₃ →
       Ans (whnfLoopI (mkFEnv env) r₀ .loops d e₂) s₃ := by
-    intro e₂ s₃ hn hred hw₂ hb₂ hs₃
-    have hm₂ : Meets (.verified lim) eager env d e e₂ := hm.meets.trans ⟨_, .single hred, .refl _⟩
+    intro e₂' e₂ s₃ hn hβ₂ hred hw₂ hb₂ hs₃
+    have hm₂ : Meets (.verified lim) eager env d e e₂ := hm.meets.trans hred.meets
     by_cases spd₃ : HasSpecs s₃
     · refine (hG e₂ hm₂ _ (.refl _)).loop (σ := []) hs₃ spd₃ (.of_WScoped hw₂) ?_
       have hu : unspec s₃.loops.specs e₂ = e₂ := unspec_WScoped hw₂
       exact ⟨⟨by simp [ClosedVals], by simp, by simp⟩, by rw [hu]; exact hb₂, by simp [InstArgs], by
         rw [hu, instantiateLift_eq_self hb₂]; rfl⟩
-    · exact ih e₂ hn (hS.meets hm₂) hw₂ hb₂ hs₃ spd₃
+    · exact ih e₂' hn e₂ hβ₂ (hS.meets hm₂) hw₂ hb₂ hs₃ spd₃
   cases o with
   | some e₂ =>
     dsimp only
@@ -345,12 +355,12 @@ theorem coldWhnf_ans (C : Ctx lim eager env G r₀) {e : Expr} (h : WhnfHalts (.
     rename_i hl
     have hb₂ : e₂.looseBVarsBounded 0 = true := by
       rcases reduceNat_value hp₂ with ⟨l, rfl⟩ | rfl | rfl <;> rfl
-    exact next (by simp [whnfNext, hl]) (.nat hcore hp₂) hwo hb₂ hs₂
+    exact next (by simp [whnfNext, hl]) (.inl rfl) (Strict.single (.nat hcore hp₂)).prog.reach hwo hb₂ hs₂
   | none =>
     dsimp only
     refine Ans.bind (x := do
           if ← hasSpecsAtM .loops then unfoldLoopI (mkFEnv env) r₀ d false e₁
-          else unfoldDefinitionI (mkFEnv env) e₁) ?_ fun o₂ s₃ hr₃ => ?_
+          else unfoldDefinitionI (mkFEnv env) false e₁) ?_ fun o₂ s₃ hr₃ => ?_
     all_goals by_cases spd₂ : HasSpecs s₂
     · -- the argument of an operation has specialised one
       refine Ans.step (hasSpecsAtM_loops_eq s₂) ?_
@@ -385,7 +395,12 @@ theorem coldWhnf_ans (C : Ctx lim eager env G r₀) {e : Expr} (h : WhnfHalts (.
       cases o₂ with
       | none => exact .pure _ _
       | some e₂ =>
-        exact next hu.symm (.delta hu.symm hp₂) (unfoldDefinition_WScoped C.henv hu.symm hw₁)
-          (unfoldDefinition_looseBVars C.henv hu.symm hcl₁) (hs₂.fill hf₃)
+        obtain ⟨e₂', hu', rfl⟩ := unfoldedBeta_some hu.symm
+        have hw₂ := unfoldDefinition_WScoped C.henv hu' hw₁
+        have hb₂ := unfoldDefinition_looseBVars C.henv hu' hcl₁
+        have hle : OpenLe (.verified lim) eager env none AnyArgs e₂' e₂'.headBeta := .headBeta (.of_closed hb₂)
+        exact next hu' (.inr rfl) ((Strict.single (.delta hu' hp₂)).prog.reach.trans
+          (hle.closed hb₂ hw₂ [] (by simp [InstArgs]) trivial)) hw₂.headBeta (hle.bd 0 hb₂)
+          (hs₂.fill hf₃)
 
 end ConLeche.Cached

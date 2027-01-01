@@ -82,13 +82,28 @@ private theorem idMono : monotone (fun r : CoreFns => r) := fun _ _ h => h
 @[expose] def Runs (lim : Nat) (eager : Bool) (env : Env) {α : Type} (x : CheckCM α) : Prop :=
   ∀ s, CSOK (.verified lim) eager env s → ∃ r, x s = .ok r
 
+/-- `e'` is `e` after any number of rounds of the β steps at the head (`Expr.headBeta`). -/
+inductive HeadBetas : Expr → Expr → Prop
+  | refl (e : Expr) : HeadBetas e e
+  | step {e e' : Expr} (h : HeadBetas e.headBeta e') : HeadBetas e e'
+
+/-- Only an application has β steps at its head. -/
+theorem HeadBetas.eq_self {e e' : Expr} (h : HeadBetas e e') (he : e.getAppArgs = []) : e' = e := by
+  induction h with
+  | refl => rfl
+  | step _ ih => rw [Expr.headBeta_eq_self he] at ih; exact ih he
+
 /-- **The pure core, restricted to the runs that the cached core answers**, its loops included: where
 `whnf` answers, they answer at all the term reduces as; and where `whnfCore` does, before a recursor is
-specialised. -/
+specialised.  `whnfCore` is to answer past the β steps at the head too, any number of them: the cached core
+goes on there after unfolding a definition (`unfoldedBeta`), and that it answers at the term itself, where it
+may have found a memo entry, does not say so.  Any number, so that the record's answers are closed under
+these steps (`GoodRec.common`). -/
 noncomputable def Common (lim : Nat) (eager : Bool) (env : Env) : CoreFns where
   whnfCore c d e := gate ((pureFns (.verified lim) eager env).whnfCore c d e)
-    ((WScoped d e → Runs lim eager env ((cachedFns .verified (mkFEnv env) eager).whnfCore (.ofCheap c) d e)) ∧
-      (c = false → ColdAns lim eager env (cachedFns .verified (mkFEnv env) eager) d e))
+    (∀ e', HeadBetas e e' →
+      (WScoped d e' → Runs lim eager env ((cachedFns .verified (mkFEnv env) eager).whnfCore (.ofCheap c) d e')) ∧
+      (c = false → ColdAns lim eager env (cachedFns .verified (mkFEnv env) eager) d e'))
   whnf d e := gate ((pureFns (.verified lim) eager env).whnf d e)
     ((WScoped d e → Runs lim eager env ((cachedFns .verified (mkFEnv env) eager).whnf d e)) ∧
       ∀ z, Meets (.verified lim) eager env d e z →
@@ -115,7 +130,7 @@ theorem ssimC_common (henv : EnvWF env) :
   · intro c s₀ d i hs hw hG
     obtain ⟨v, hv⟩ := hG trivial
     have hv' := gate_ok.mp hv
-    obtain ⟨⟨r, s'⟩, hr⟩ := hv'.2.1 hw s₀ hs
+    obtain ⟨⟨r, s'⟩, hr⟩ := (hv'.2 i (.refl i)).1 hw s₀ hs
     obtain ⟨h₁, h₂, h₃⟩ := run_spec (h.whnfCore hs hw False.elim) hr
     exact triple_total_iff_run.mpr ⟨r, s', hr, h₁, gate_ok.mpr ⟨h₂, hv'.2⟩, h₃⟩
   · intro s₀ d i hs hw hG
@@ -218,7 +233,7 @@ private theorem whnfCoreLookupI_ok (c : Bool) (e : Expr) (s : CState) :
 
 /-- **The cached head-normalisation loop answers where its steps come to an end.** -/
 theorem whnfCoreLoop_runs (henv : EnvWF env) {G : CoreFns} {r₀ : CoreFnsC}
-    (ih : SSimC True (.verified lim) eager env G r₀) (hgood : GoodRec G) {c : Bool} {d : Nat}
+    (ih : SSimC True (.verified lim) eager env G r₀) (hgood : GoodRec True G) {c : Bool} {d : Nat}
     {e : Expr} (h : Halts (.verified lim) G env c d e) : ∀ (pend pendC : List Expr), WScoped d e →
       Runs lim eager env
         (whnfCoreLoopI .verified (mkFEnv env) r₀ (.ofCheap c) d pend pendC e) := by
@@ -266,12 +281,20 @@ theorem whnfCoreLoop_runs (henv : EnvWF env) {G : CoreFns} {r₀ : CoreFnsC}
 
 /-- **`whnf`'s plain loop answers where its steps come to an end.** -/
 theorem whnfLoop_runs (henv : EnvWF env) {G : CoreFns} {r₀ : CoreFnsC}
-    (ih : SSimC True (.verified lim) eager env G r₀) {d : Nat} {e : Expr}
+    (ih : SSimC True (.verified lim) eager env G r₀) (hgood : GoodRec True G) {d : Nat} {e : Expr}
     (h : WhnfHalts (.verified lim) G env d e) (hw : WScoped d e) :
     Runs lim eager env (whnfLoopI (mkFEnv env) r₀ .full d e) := by
+  -- the loop goes on at an unfolding with the β steps at its head taken
+  suffices H : ∀ e', e' = e ∨ e' = e.headBeta → WScoped d e' →
+      Runs lim eager env (whnfLoopI (mkFEnv env) r₀ .full d e') from H e (.inl rfl) hw
+  clear hw
   induction h with
-  | @intro e e₁ o h₁ h₂ _ ihn =>
-    intro s hs
+  | @intro e₀ e₁ o h₁ h₂ _ ihn =>
+    intro e hβ hw s hs
+    replace h₁ : G.whnfCore false d e = .ok e₁ := by
+      rcases hβ with rfl | rfl
+      · exact h₁
+      · exact (hgood.beta fun _ => ⟨_, h₁⟩).trans h₁
     rw [whnfLoopI_full]
     obtain ⟨e₁', s₁, hr₁, hs₁, hv₁, hw₁⟩ := triple_total_iff_run.mp
       (ih.whnfCore (c := false) hs hw fun _ => ⟨_, h₁⟩)
@@ -284,14 +307,16 @@ theorem whnfLoop_runs (henv : EnvWF env) {G : CoreFns} {r₀ : CoreFnsC}
       by_cases hl : e₂.isLit = true
       · exact ⟨(e₂, s₂), run_bind.mpr ⟨_, _, hr₁, run_bind.mpr ⟨_, _, hr₂, by
           dsimp only; rw [ite_eq_left hl]; rfl⟩⟩⟩
-      · obtain ⟨r, hr⟩ := ihn e₂ (by simp [whnfNext, hl]) hw₂ s₂ hs₂
+      · obtain ⟨r, hr⟩ := ihn e₂ (by simp [whnfNext, hl]) e₂ (.inl rfl) hw₂ s₂ hs₂
         exact ⟨r, run_bind.mpr ⟨_, _, hr₁, run_bind.mpr ⟨_, _, hr₂, by
           dsimp only; rw [ite_eq_right hl]; exact hr⟩⟩⟩
     | none =>
       obtain ⟨o, s₃, hr₃, hf, ho⟩ := triple_bot_iff_run.mp (unfoldDefinitionC_spec hs₂.tables e₁)
       cases o with
       | some e₂ =>
-        obtain ⟨r, hr⟩ := ihn e₂ ho.symm (unfoldDefinition_WScoped henv ho.symm hw₁) s₃ (hs₂.fill hf)
+        obtain ⟨e₂', hu, rfl⟩ := unfoldedBeta_some ho.symm
+        obtain ⟨r, hr⟩ := ihn e₂' hu _ (.inr rfl) (unfoldDefinition_WScoped henv hu hw₁).headBeta s₃
+          (hs₂.fill hf)
         exact ⟨r, run_bind.mpr ⟨_, _, hr₁, run_bind.mpr ⟨_, _, hr₂, run_bind.mpr ⟨_, _, hr₃, hr⟩⟩⟩⟩
       | none =>
         exact ⟨(e₁, s₃), run_bind.mpr ⟨_, _, hr₁, run_bind.mpr ⟨_, _, hr₂,
@@ -308,7 +333,7 @@ theorem ctx_common (henv : EnvWF env) :
   loops := lsimC env henv
   le := Common.le
   inner h := (gate_ok.mp h).2.2
-  cold h := (gate_ok.mp h).2.2 rfl
+  cold h := ((gate_ok.mp h).2 _ (.refl _)).2 rfl
   core_eq d e := by conv => lhs; rw [cachedFns_eq]
                     rfl
   rule_eq d e := by
@@ -317,23 +342,33 @@ theorem ctx_common (henv : EnvWF env) :
   inn_eq d e := by conv => lhs; rw [cachedFns_eq]
                    rfl
 
-theorem GoodRec.common : GoodRec (Common lim eager env) where
-  stuckHead {c d h} hh := by
-    have hc : whnfCoreEasy h = true := by cases h <;> first | rfl | exact nomatch hh
-    refine gate_ok.mpr ⟨(GoodRec.pureFns (.verified lim) eager env).stuckHead hh, fun _ s _ => ?_,
-      fun _ s _ _ _ _ _ _ _ pend pendC => ?_⟩
-    rotate_left
-    · rw [whnfCoreLoopI.eq_def]
-      dsimp only
-      rw [ite_eq_left hc]
-      exact (storeChainI_ans _ _ _ _ _).bind fun _ _ _ => .pure _ _
-    rw [cachedFns_eq]
-    show ∃ r, whnfCoreLoopI .verified (mkFEnv env) _ (.ofCheap c) d [] [] h s = .ok r
+/-- A term that the head-normalisation loop answers at once is its own answer in the record. -/
+theorem common_easy {c : Bool} {d : Nat} {h : Expr} (hc : whnfCoreEasy h = true) :
+    (Common lim eager env).whnfCore c d h = .ok h := by
+  refine gate_ok.mpr ⟨?_, fun e' he => ?_⟩
+  · rw [whnfCore_def, whnfCore_unfold]
+    cases h <;> first | rfl | exact nomatch hc
+  obtain rfl := he.eq_self (by cases h <;> first | rfl | exact nomatch hc)
+  refine ⟨fun _ s _ => ?_, fun _ s _ _ _ _ _ _ _ pend pendC => ?_⟩
+  · rw [cachedFns_eq]
+    show ∃ r, whnfCoreLoopI .verified (mkFEnv env) _ (.ofCheap c) d [] [] _ s = .ok r
     rw [whnfCoreLoopI.eq_def]
     dsimp only
     rw [ite_eq_left hc]
-    obtain ⟨s', h'⟩ := storeChainI_ok c [] [] h s
-    exact ⟨(h, s'), run_bind.mpr ⟨(), s', h', rfl⟩⟩
+    obtain ⟨s', h'⟩ := storeChainI_ok c [] [] _ s
+    exact ⟨(_, s'), run_bind.mpr ⟨(), s', h', rfl⟩⟩
+  · rw [whnfCoreLoopI.eq_def]
+    dsimp only
+    rw [ite_eq_left hc]
+    exact (storeChainI_ans _ _ _ _ _).bind fun _ _ _ => .pure _ _
+
+theorem GoodRec.common : GoodRec True (Common lim eager env) where
+  stuckHead {c d h} hh := common_easy (by cases h <;> first | rfl | exact nomatch hh)
+  beta {c d e} ha := by
+    obtain ⟨v, hv⟩ := ha trivial
+    obtain ⟨hp, hg⟩ := gate_ok.mp hv
+    rw [hv]
+    exact gate_ok.mpr ⟨(whnfCore_headBeta e).trans hp, fun e' h => hg e' (.step h)⟩
 
 theorem piWhnf_common (henv : EnvWF env) : PiWhnf (Common lim eager env) := fun d ty b =>
   gate_ok.mpr ⟨whnf_forallE d ty b, fun _ s _ => by rw [cachedFns_eq]; exact ⟨(_, s), rfl⟩, fun z hz => by
@@ -424,9 +459,14 @@ theorem _root_.ConLeche.Halts.pure {G : CoreFns} (hle : G ⊑ pureFns (.verified
 
 /-- `whnfCore` is in the record where the plain loop halts. -/
 theorem common_core (henv : EnvWF env) {c : Bool} {d : Nat} {e : Expr}
-    (h : Halts (.verified lim) (Common lim eager env) env c d e) :
-    (WScoped d e → Runs lim eager env ((cachedFns .verified (mkFEnv env) eager).whnfCore (.ofCheap c) d e)) ∧
-      (c = false → ColdAns lim eager env (cachedFns .verified (mkFEnv env) eager) d e) := by
+    (h : Halts (.verified lim) (Common lim eager env) env c d e) : ∀ e', HeadBetas e e' →
+    (WScoped d e' → Runs lim eager env ((cachedFns .verified (mkFEnv env) eager).whnfCore (.ofCheap c) d e')) ∧
+      (c = false → ColdAns lim eager env (cachedFns .verified (mkFEnv env) eager) d e') := by
+  intro e' he
+  replace h : Halts (.verified lim) (Common lim eager env) env c d e' := by
+    induction he with
+    | refl => exact h
+    | step _ ih => exact ih (h.headBeta fun _ _ => common_easy rfl)
   refine ⟨fun hw => ?_, fun hc => ?_⟩
   · rw [cachedFns_eq]
     exact whnfCoreLoop_runs henv (ssimC_common henv) GoodRec.common h [] [] hw
@@ -472,7 +512,7 @@ theorem whnf_runs (henv : EnvWF env) {d : Nat} {e : Expr}
   refine memoEI_runs fun s hs => ?_
   have plain : ∀ {s : CState}, CSOK (.verified lim) eager env s →
       Ans (whnfBodyI (mkFEnv env) (cachedFns .verified (mkFEnv env) eager) .full d e) s := fun hs => by
-    obtain ⟨⟨r, s'⟩, h⟩ := whnfLoop_runs henv (ssimC_common henv) h hw _ hs
+    obtain ⟨⟨r, s'⟩, h⟩ := whnfLoop_runs henv (ssimC_common henv) GoodRec.common h hw _ hs
     exact ⟨r, s', by rw [whnfBodyI.eq_def]; exact h⟩
   suffices h : Ans (whnfTopI (mkFEnv env) (cachedFns .verified (mkFEnv env) eager) d e) s by
     obtain ⟨r, s', h⟩ := h; exact ⟨(r, s'), h⟩
@@ -494,7 +534,7 @@ theorem whnf_runs (henv : EnvWF env) {d : Nat} {e : Expr}
       have hn : ¬ HasSpecs s := by
         simp only [Bool.not_not, Array.isEmpty_iff] at hn; exact fun h => h hn
       rw [whnfBodyI.eq_def]
-      exact coldWhnf_ans C h hS hw hb hs hn
+      exact coldWhnf_ans C GoodRec.common h hS hw hb hs hn
     · rename_i hn
       have hh : HasSpecs s := by
         simp only [Bool.not_not, Array.isEmpty_iff] at hn; exact hn
@@ -664,7 +704,7 @@ theorem defeqBody_le (d : Nat) (a b : Expr) :
   rw [cachedFns_eq]
   refine memoBI_runs fun s hs => ?_
   obtain ⟨v, s', h, -⟩ := triple_total_iff_run.mp
-    (defeqBodyC_spec (ssimC_common henv) henv (lazyLoopSpec_total (ssimC_common henv) henv) hs hwa hwb
+    (defeqBodyC_spec (ssimC_common henv) henv (lazyLoopSpec_total (ssimC_common henv) GoodRec.common henv) hs hwa hwb
       fun _ => ⟨v, hv⟩)
   exact ⟨_, h⟩
 

@@ -1029,6 +1029,54 @@ theorem unfoldDefinition_unspec (henv : EnvWF env) {e r : Expr} (h : SpecOK S e 
     · exact nomatch hr
   · exact nomatch hr
 
+/-- Unfolding keeps leading λs. -/
+theorem _root_.ConLeche.HasLams.unspec : ∀ {k : Nat} {t : Expr}, HasLams k t →
+    HasLams k (unspec S t) ∧ (Cached.unspec S t).lamBody k = Cached.unspec S (t.lamBody k)
+  | 0, t, _ => by
+    have h0 : ∀ e : Expr, e.lamBody 0 = e := fun e => by cases e <;> rfl
+    exact ⟨trivial, by rw [h0, h0]⟩
+  | k + 1, .lam ty b, h => HasLams.unspec (k := k) (t := b) h
+
+theorem _root_.ConLeche.HasLams.specOK : ∀ {k : Nat} {t : Expr}, HasLams k t → SpecOK S t 0 → SpecOK S (t.lamBody k) 0
+  | 0, t, _, h => by
+    have h0 : t.lamBody 0 = t := by cases t <;> rfl
+    rwa [h0]
+  | k + 1, .lam ty b, h, ht => HasLams.specOK (k := k) (t := b) h ht.2
+
+/-- **The β steps at the head**, on a loop's term. -/
+theorem headBeta_unspec (hO : OutsOK S) {nv : Option Nat} {A : Nat → Prop} {e : Expr}
+    (hcl : HeadArgsClosed e) (he : SpecOK S e 0) :
+    SpecOK S e.headBeta 0 ∧ OpenLe (.verified lim) eager env nv A (unspec S e) (unspec S e.headBeta) := by
+  unfold Expr.headBeta
+  dsimp only
+  split
+  · exact ⟨he, .refl _⟩
+  rename_i h
+  unfold HeadArgsClosed at hcl
+  rw [← mkAppN_getApp e] at he
+  rw [show Cached.unspec S e = Cached.unspec S (mkAppN e.getAppFn e.getAppArgs) by rw [mkAppN_getApp]]
+  generalize e.getAppFn = v at *
+  generalize e.getAppArgs = as at *
+  obtain ⟨k, hk⟩ := Nat.exists_eq_succ_of_ne_zero h
+  have hl := hasLams_of_le v _ (Nat.min_le_left v.leadingLams as.length)
+  have hle := Nat.min_le_right v.leadingLams as.length
+  replace hcl : ∀ a ∈ as.take (min v.leadingLams as.length), a.looseBVarsBounded 0 = true := fun a ha =>
+    hcl a (List.take_subset_take_left as (Nat.min_le_left v.leadingLams as.length) ha)
+  obtain ⟨hv, has⟩ := SpecOK_mkAppN.mp he
+  replace hv : SpecOK S v 0 := by
+    cases v with
+    | lam ty b => exact hv
+    | _ => exact absurd (Nat.zero_min _) h
+  rw [hk] at hl h hcl hle ⊢
+  have hvals : ∀ a ∈ (as.take (k + 1)).reverse, SpecOK S a 0 := fun a ha =>
+    has a (List.mem_of_mem_take (List.mem_reverse.mp ha))
+  have hb := SpecOK.instantiateLift hvals 0 (hl.specOK hv)
+  rw [← instantiateLift_eq_instantiateList fun a ha => hcl a (List.mem_reverse.mp ha)]
+  refine ⟨SpecOK_mkAppN.mpr ⟨hb.mono (Nat.zero_le _), fun a ha => has a (List.mem_of_mem_drop ha)⟩, ?_⟩
+  rw [unspec_mkAppN hb, unspec_instantiateLift hO hvals 0 (hl.specOK hv), unspec_mkAppN hv,
+    ← hl.unspec.2, List.map_reverse, List.map_take, List.map_drop]
+  exact (OpenProg.beta hl.unspec.1 (by simpa using hle)).toLe
+
 theorem litOpArity_none {n : Name} (h : litOpArity? n = none) : n ∉ litOpNames := by
   unfold litOpArity? at h
   simp only [nameIsC_eq] at h
@@ -1247,16 +1295,25 @@ theorem unfoldLoop_run (henv : EnvWF env) (il : LSim lim eager env r₀) {body :
     · exact none hm h
     rename_i hp
     simp only [Bool.not_eq_true] at hp
-    obtain ⟨hf', hr⟩ := run_spec (unfoldDefinitionC_spec hs.tables e) h
+    obtain ⟨hf', hr⟩ := run_spec (unfoldDefinitionC_spec_loop henv hs.tables e) h
     have hst : LStep (.verified lim) eager env s s' := .of_fill hs hf'
     have key : ∀ r, o = some r → SpecOK s'.loops.specs r 0 ∧
         OpenStep (.verified lim) eager env s.loops.natVar AnyArgs (unspec s.loops.specs e)
           (unspec s'.loops.specs r) := fun r hr' => by
       rw [hr'] at hr
-      obtain ⟨hu, hok⟩ := unfoldDefinition_unspec henv (he.ok.grow hst.le) hr.symm
-      refine ⟨hok, ?_⟩
+      obtain ⟨e₂, hr, hok, hle⟩ : ∃ e₂, unfoldDefinition env e = some e₂ ∧ SpecOK s'.loops.specs r 0 ∧
+          OpenLe (.verified lim) eager env s.loops.natVar AnyArgs (unspec s'.loops.specs e₂)
+            (unspec s'.loops.specs r) := by
+        cases hr with
+        | raw hr => exact ⟨r, hr, (unfoldDefinition_unspec henv (he.ok.grow hst.le) hr).2, .refl _⟩
+        | beta hr hcl h =>
+          subst h
+          exact ⟨_, hr, headBeta_unspec hst.ok.loops.outs hcl
+            (unfoldDefinition_unspec henv (he.ok.grow hst.le) hr).2⟩
+      obtain ⟨hu, -⟩ := unfoldDefinition_unspec henv (he.ok.grow hst.le) hr
+      refine ⟨hok, .trans_le ?_ hle⟩
       rw [unspec_grow hst.le he.ok] at hu
-      obtain ⟨n', us', cv, v, hint, hf', hn⟩ := unfoldDefinition_head hr.symm
+      obtain ⟨n', us', cv, v, hint, hf', hn⟩ := unfoldDefinition_head hr
       rw [hf] at hf'; injection hf' with h₁ _; subst h₁
       exact .delta henv hu (noLit henv hE hf hn he.ok hs.loops.outs he.ws hp fun h₁ h₂ => hnat h₁ h₂ hm)
     exact ⟨hst, fun _ => hm, fun r h => (key r h).1, fun r h => (key r h).2.toLe, fun r h => .inl (key r h).2⟩

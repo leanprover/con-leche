@@ -317,6 +317,40 @@ theorem OpenProg.beta {k : Nat} {t : Expr} {as : List Expr} (h : HasLams (k + 1)
       ← instantiateLift_instantiateLift hσ.closed, ← instantiateLift_mkAppN] at this
     exact this
 
+theorem hasLams_of_le : ∀ (e : Expr) (j : Nat), j ≤ e.leadingLams → HasLams j e
+  | _, 0, _ => trivial
+  | .lam _ b, j + 1, h => hasLams_of_le b j (Nat.le_of_succ_le_succ h)
+  | .bvar _, _ + 1, h | .sort _, _ + 1, h | .const .., _ + 1, h | .app .., _ + 1, h
+  | .forallE .., _ + 1, h | .letE .., _ + 1, h | .lit _, _ + 1, h | .proj .., _ + 1, h
+  | .fvar .., _ + 1, h => absurd h (Nat.not_succ_le_zero _)
+
+/-- The arguments that the β steps at `e`'s head substitute are closed. -/
+@[expose] def HeadArgsClosed (e : Expr) : Prop :=
+  ∀ a ∈ e.getAppArgs.take e.getAppFn.leadingLams, a.looseBVarsBounded 0 = true
+
+theorem HeadArgsClosed.of_closed {e : Expr} (h : e.looseBVarsBounded 0 = true) : HeadArgsClosed e := by
+  rw [← mkAppN_getApp e, bounded_mkAppN_iff] at h
+  exact fun a ha => h.2 a (List.mem_of_mem_take ha)
+
+/-- **The β steps at the head**, substituting closed arguments, are steps of every instance. -/
+theorem OpenLe.headBeta {e : Expr} (hcl : HeadArgsClosed e) : OpenLe cfg eager env nv A e e.headBeta := by
+  unfold Expr.headBeta
+  dsimp only
+  split
+  · exact .refl _
+  rename_i h
+  obtain ⟨k, hk⟩ := Nat.exists_eq_succ_of_ne_zero h
+  have hl := hasLams_of_le e.getAppFn _ (Nat.min_le_left e.getAppFn.leadingLams e.getAppArgs.length)
+  have hle := Nat.min_le_right e.getAppFn.leadingLams e.getAppArgs.length
+  have hcl' : ∀ a ∈ e.getAppArgs.take (min e.getAppFn.leadingLams e.getAppArgs.length),
+      a.looseBVarsBounded 0 = true := fun a ha =>
+    hcl a (List.take_subset_take_left e.getAppArgs (Nat.min_le_left e.getAppFn.leadingLams e.getAppArgs.length) ha)
+  rw [hk] at hl hcl' hle ⊢
+  rw [← instantiateLift_eq_instantiateList fun a ha => hcl' a (List.mem_reverse.mp ha)]
+  have := (OpenProg.beta (cfg := cfg) (eager := eager) (env := env) (nv := nv) (A := A) hl
+    (as := e.getAppArgs) hle).toLe
+  rwa [mkAppN_getApp] at this
+
 /-- **A normalised body at values.**  `w` is the body `t` over `k` variables, normalised; at the values
 `vals`, applied to `rest`, the one reduces as the other. -/
 theorem OpenRel.inst {R : Nat → Expr → Expr → Prop} {nv' : Option Nat} {k : Nat} {t w : Expr} {vals rest : List Expr}

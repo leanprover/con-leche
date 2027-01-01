@@ -132413,3 +132413,55 @@ dump apart from its `toolchain`/`leanVersion`/`preludeFile` labels.  The naming 
 (`pins/README.md`, `NatOpPins.lean`): a dump is named after the first release that needs it,
 the newest one, before any release has it, after the latest nightly; a set no release ever
 needed is dropped when a newer nightly's replaces it.
+
+## TASK #703 — a definition's application unfolded with its β steps, the levels in the body only (2027-01-01, agent/703-lean-unfold, base master 80cb2127a)
+
+**Ruling (maintainer, 2027-01-01).**  Land what Lean's kernel does since lean4#17724 and lean4#17725, and
+no more: not task #702's prefix memo (`prefixUnfoldC`), not its applied-projection step (`whnfCoreDelta`).
+The change stays in the cached tier; the pure tier's functions do not change, apart from pure helpers the
+proofs need (`Expr.leadingLams`, `Expr.headBeta`).  No new departure from the official kernel.  The
+measurements that led here are #702's two addenda (branch agent/702-unfold-memo).
+
+**The unfolding** (`unfoldDefinitionI`).  A definition whose value has `k` leading `fun`s, applied to `m`
+arguments, is unfolded with the β steps at `j = min k m` of them taken in one substitution,
+`instantiateRevRange b args 0 j`, applied to the other `m − j` arguments: partial applications too, as
+Lean's `unfold_app`.  `b` is the body under the `j` `fun`s with the levels instantiated in it alone, not
+in the domains β discards (lean4#17725), cached by `(constant, levels, j)` in `CState.constBodyAt`
+(`constBodyAtM`, flushed with the other tables).  Without a β step (`j = 0`) the value is read through
+`constValAt` as before, and where the value is itself a redex its head is β-reduced (`headRedexC`), so that
+the answer is exactly the pure unfolding's `Expr.headBeta`.  #702's open-term rule stays: with `opn` (a
+loop's rule) a prefix with a loose bound variable is left as the plain unfolding.
+
+**Not taken: Lean's `whnf_core` cache per whole application** (`m_unfold_app`).  Measured in #702's
+addendum 2 at +0.1 to +0.2 % in every combination: the cached core already memoizes `whnf` per term.
+
+**The proofs** (#702's step 1, restated through `Expr.headBeta` in d0de54181, without its memo and step 2).
+* `Expr.headBeta` now takes `min k m` λs; `whnfCore_headBeta` (by `whnfCore_betaN`, which already took
+  `k ≤ length`), `Halts.headBeta` (over `betaPeelW_min`: the bulk peel consumes partial applications),
+  `OpenLe.headBeta` (over `hasLams_of_le`), `headBeta_unspec`, `Expr.WScoped.headBeta` follow.
+* The invariant: `PureTablesOK.constBody`, an entry `(n, us, j) ↦ b` has `b` the `lamBody j` of
+  `constValAt`'s entry; its insert uses `Expr.lamBody_instantiateLevelParams`
+  (`instLevelParams (lamBody j v) = lamBody j (instLevelParams v)`).  `PureTablesOK.constBody_hit`/`_insert`
+  and `constBodyAtM_spec` mirror `constVal`'s.
+* `unfoldDefinitionC_spec` answers `unfoldedBeta env e`; `DeltaHead env e v k` (`k` the raw value's λs,
+  equal to `v`'s) has two arms, `noBeta` and `beta`.  `UnfoldsOpen`, `GoodRec Tot` with `beta`, `Common`'s
+  gate over `HeadBetas`, the lazy-delta walks, `whnfLoop_runs`, `coldWhnf_ans` and the loop proofs are #702's.
+  `lazyDeltaStepC_spec` reads the cheap `whnfCore` through `hgood.beta` (as in 8681f1fec).
+* No statement above the walks changed; axiom pins unchanged.
+
+**Fixtures** (from #702).  `proj_pair_fields`: accept.  `proj_applied_then_bare`: the external timeout
+(exit 124 at 10 s), as official; target accept, which needs #702's applied-projection step.
+
+**Numbers** (`instructions:u`, `--jobs=1`), against master:
+
+| | master | #703 | #702's measuring build "L3" |
+|---|---|---|---|
+| Init | 328.71 G | 316.73 G (−3.6 %) | 318.63 G |
+| Mathlib sample | 908.48 G | 875.62 G (−3.6 %) | 879.09 G |
+| reachability | 24.94 G | 24.69 G (−1.0 %) | 24.77 G |
+| 47 arena streams | 386.7 G | 385.6 G (−0.3 %) | 386.8 G |
+
+Below L3, probably because the arguments' array is built once here (L3 built the prefix's and the
+application's) and the prefix only for the openness test of a loop's rule; not profiled.  No stream verdict changes; none is more
+than 1 % slower (the most: `proj-applied-struct`, `unfold-before-literal*` +0.23 %); `grind-ring-5`
+−4.0 %, `magma-string-n4` −3.8 %, `loop-unfolded-once` −3.6 %, `ite-taken-branch` −1.5 %.

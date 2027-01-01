@@ -949,6 +949,14 @@ projection and quotient reduction; [`whnf`](https://github.com/leanprover/con-le
 also unfolds definitions and reduces supported `Nat` operations on literals.
 Theorems are opaque: reduction never unfolds their values.
 
+The cached checker unfolds a definition's application and takes the β steps
+at the leading lambda-expressions of its value, one per argument, in one
+substitution
+([`unfoldDefinitionI`](./ConLeche/Cached/CoreC.lean)). It instantiates the
+definition's universe levels only in the body that remains after those β
+steps. `whnfCore` takes the same β steps first at the plain unfolding, so
+both checkers reach the same normal forms.
+
 [Definitional equality](https://github.com/leanprover/con-leche/blob/master/ConLeche/Kernel/Core.lean#L1804-L1822)
 uses lazy unfolding, function and structure η, proof irrelevance, and the
 inductive type's flags for unit-likeness and K-like reduction. A recursor of a

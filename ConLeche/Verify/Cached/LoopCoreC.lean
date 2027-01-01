@@ -133,20 +133,6 @@ theorem isOpen_mkAppN {e : Expr} {as : List Expr} (h : isOpen (mkAppN e as) = fa
 
 /-! ## β -/
 
-/-- Unfolding keeps leading λs. -/
-theorem _root_.ConLeche.HasLams.unspec : ∀ {k : Nat} {t : Expr}, HasLams k t →
-    HasLams k (unspec S t) ∧ (Cached.unspec S t).lamBody k = Cached.unspec S (t.lamBody k)
-  | 0, t, _ => by
-    have h0 : ∀ e : Expr, e.lamBody 0 = e := fun e => by cases e <;> rfl
-    exact ⟨trivial, by rw [h0, h0]⟩
-  | k + 1, .lam ty b, h => HasLams.unspec (k := k) (t := b) h
-
-theorem _root_.ConLeche.HasLams.specOK : ∀ {k : Nat} {t : Expr}, HasLams k t → SpecOK S t 0 → SpecOK S (t.lamBody k) 0
-  | 0, t, _, h => by
-    have h0 : t.lamBody 0 = t := by cases t <;> rfl
-    rwa [h0]
-  | k + 1, .lam ty b, h, ht => HasLams.specOK (k := k) (t := b) h ht.2
-
 theorem extract_toList (args : Array Expr) (i j : Nat) :
     (args.extract i j).toList = (args.toList.take j).drop i := by
   rw [Array.toList_extract, List.extract_eq_take_drop, List.drop_take]

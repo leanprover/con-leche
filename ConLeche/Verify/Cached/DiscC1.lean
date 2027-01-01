@@ -3,7 +3,6 @@ module
 public import ConLeche.Verify.Cached.GuardsC
 public import ConLeche.Verify.Cached.SimCEff
 public import ConLeche.Verify.Cached.Grind
-import ConLeche.Verify.InstSpine
 
 public section
 
@@ -291,13 +290,6 @@ theorem litToCtorIfNatC_spec {s₀ : CState} (hs : CSOK cfg eager env s₀) (i :
     ⦃fun v s' => s' = s₀ ∧ natMajorToCtor cfg env i = .ok v; FailsOnly Tot⦄ := by
   sym only [conleche_grind, natMajorToCtor, litToCtorIfNat, mkFEnv_natLit] =>
     vcgen [litToCtorIfNatI, refuseBigMajorM_spec hs] <;> finish
-
-/-- The cached twin computes the spec's pure `unfoldDefinition`. -/
-theorem unfoldDefinitionC_spec {s₀ : CState} (hs : PureTablesOK env s₀) (i : Expr) :
-    ⦃fun s => s = s₀⦄ unfoldDefinitionI (mkFEnv env) i
-    ⦃fun o s' => PureFill env s₀ s' ∧ o = unfoldDefinition env i; ⊥⦄ := by
-  sym only [conleche_grind, unfoldDefinition, constValAt?, Option.isSome_some, PureFill.refl] =>
-    vcgen [unfoldDefinitionI, mkAppNM, constValAtM_spec (env := env)] <;> finish
 
 end Walks2
 
